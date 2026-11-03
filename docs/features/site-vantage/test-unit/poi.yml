@@ -722,3 +722,15 @@ cases:
     implemented: true
     input: "a. lang が ja で キーが jav と ja-x b. 同じ ID が選択中かつホバー中 c. 選択もホバーも無い d. 空の列"
     expected: "a は ja-x の値(jav は一致しない)。b はその 1 件が列の最後に 1 回だけ。c は重要度と距離だけで並ぶ。d は空"
+  - id: UT-687
+    type: blackbox
+    title: "POI の印はクロップの箱の外と天井より上では出さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の #shownAt・#drawPois"
+    design_ref: "detailed-design.md §9.4.5、detailed-design.md §13.9.2、requirements.md §3.13"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "(5, 5, 5) と (5, 5, 9) の 2 つの印を置き、天井 7 m、天井なし、中心 (5, 5, 9)・辺 2 m のクロップの箱を順に当てる"
+    expected: "描く印は、初めは 1 と 2、天井 7 m では 1 だけ、クロップでは 2 だけ"

@@ -5,7 +5,7 @@ import type { MeasureKind, MeasurePoint } from '../../shared/measure.ts';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
 import { sortForDrawing } from '../services/poi-text.ts';
 import { showBox } from './ceiling.ts';
-import { CloudNavigator, type PointerClaim, type PointerNote } from './cloud-navigator.ts';
+import { CloudNavigator, type NavState, type PointerClaim, type PointerNote } from './cloud-navigator.ts';
 import { CloudView, type CloudPreparedTree, type CloudStats, type NodeLoader } from './cloud-view.ts';
 import { type CloudCamera, screenRayDir } from './cloud-camera.ts';
 import { RESELECT_INTERVAL_MS } from './constants.ts';
@@ -124,7 +124,12 @@ export class SiteViewController {
   /** 平面図を表示しているか(詳細設計 §11.7)と、前の平面図の視点・計測を始める前の透視の視点。 */
   #planOn = false;
   #lastPlan: PlanView | null = null;
-  #beforeMeasure: CloudCamera | null = null;
+  /** 計測を始める前のナビゲータの状態(一人称かオービット)と表示の種類。 */
+  #beforeMeasure: NavState | null = null;
+  #beforeMeasureMode: ViewMode = 'normal';
+  /** カーソルの形の出どころ(クロップの取っ手 > 計測 > POI の印の順に当てる)。 */
+  #cropCursor: string = '';
+  #measureCursor: string = '';
   #overlay: VolumeLayer | null = null;
   readonly #off: (() => void)[] = [];
   /** 表示の種類(ナビゲータが視点を持つ前に受けた種類も覚える)。 */
@@ -178,7 +183,15 @@ export class SiteViewController {
             drawnVersion: () => this.view.drawnVersion,
             moving: () => this.navigator.moving,
             writer: measureDeps.writer,
-            events: measureDeps.events,
+            // カーソルは SiteViewController がクロップ・POI と合わせて当てる(#applyCursor)。
+            events: {
+              ...measureDeps.events,
+              cursor: (cursor) => {
+                this.#measureCursor = cursor;
+                this.#applyCursor();
+                measureDeps.events.cursor(cursor);
+              },
+            },
             nameFor: (kind) => measureDeps.nameFor(kind),
             newId: () => measureDeps.newId(),
             // クロップの外と天井より上の点はピック・断面に使わない(描いていない点を掴まない。pick.ts の accept)。
@@ -243,8 +256,15 @@ export class SiteViewController {
   }
 
   #setCursor(cursor: CropCursor): void {
+    this.#cropCursor = cursor;
+    this.#applyCursor();
+  }
+
+  /** カーソルの形: クロップの取っ手のホバーとドラッグ > 計測の道具 > POI の印のホバー(POI のホバーでクロップと計測のカーソルを上書きしない)。 */
+  #applyCursor(): void {
     const style = this.#cursorTarget?.style;
-    if (style !== undefined) style.cursor = cursor;
+    if (style === undefined) return;
+    style.cursor = this.#cropCursor !== '' ? this.#cropCursor : this.#measureCursor !== '' ? this.#measureCursor : this.#poiHover !== null ? 'pointer' : '';
   }
 
   /** ピックと描画のカメラ(視点が無ければ null)。行列は倍精度のまま掛ける。 */
@@ -401,7 +421,8 @@ export class SiteViewController {
 
   /** 計測を始める: 透視の視点を控え、今の視点から平面図を当てる。 */
   beginMeasure(): void {
-    this.#beforeMeasure = this.navigator.camera;
+    this.#beforeMeasure = this.navigator.state;
+    this.#beforeMeasureMode = this.#viewMode;
     this.#lastPlan = null;
     this.setPlan(true);
   }
@@ -427,7 +448,12 @@ export class SiteViewController {
     }
     this.#planOn = false;
     this.#engine.setPlan(null, null);
-    if (this.#beforeMeasure !== null) this.navigator.set(this.#beforeMeasure);
+    // 始める前の状態へ戻す(ドールハウスならオービットのまま)。計測の間に表示の種類を替えたら、setViewMode が置いた視点を残す。
+    const before = this.#beforeMeasure;
+    if (before !== null && this.#beforeMeasureMode === this.#viewMode) {
+      if (before.kind === 'orbit') this.navigator.setOrbit(before.orbit, false);
+      else this.navigator.set(before.cam);
+    }
     this.reselectNow();
   }
 
@@ -566,6 +592,7 @@ export class SiteViewController {
   setPoiState(selectedId: number | null, hoverId: number | null): void {
     this.#poiSelected = selectedId;
     this.#poiHover = hoverId;
+    this.#applyCursor();
     this.#drawPois();
   }
 
@@ -634,6 +661,8 @@ export class SiteViewController {
         this.#poiListener({ kind: 'hover', id: this.#pick(note.x, note.y), x: note.x, y: note.y });
         return;
       case 'click':
+        // 計測の道具を選んでいる間のクリックは計測の点を置くだけで、POI を選ばない(計測が優先)。
+        if (this.measure !== null && this.measure.snapshot().kind !== null) return;
         this.#poiListener({ kind: 'click', id: this.#pick(note.x, note.y) });
         return;
       default:

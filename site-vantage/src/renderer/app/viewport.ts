@@ -37,7 +37,7 @@ declare const __SV_TEST_HOOKS__: boolean;
   imports: [StatusLine, MeasureSectionBand],
   template: `
     <div class="stage">
-      <canvas #canvas data-testid="view-canvas" [style.cursor]="poi.hoverId() !== null ? 'pointer' : null"></canvas>
+      <canvas #canvas data-testid="view-canvas"></canvas>
       <div #layer class="measure-layer" data-testid="measure-layer"></div>
       @if (poi.hovered(); as h) {
         @if (tip(); as p) {
@@ -312,7 +312,8 @@ export class Viewport implements OnDestroy {
           confirmRemove: (id) => measure.requestRemove(id),
           tool: (kind) => measure.toolChanged(kind),
           section: (state) => measure.sectionChanged(state),
-          cursor: (cursor) => void (canvas.style.cursor = cursor),
+          // カーソルは SiteViewController がクロップ・計測・POI の順にまとめて当てる。
+          cursor: () => undefined,
         },
       },
       loader: this.site.nodeLoader,

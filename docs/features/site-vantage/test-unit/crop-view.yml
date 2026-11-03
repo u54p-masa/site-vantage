@@ -108,16 +108,16 @@ cases:
 
   - id: UT-838
     type: blackbox
-    title: "Escape はドラッグ中なら入力欄のフォーカスによらず取り消し、pointercancel は離した扱い"
+    title: "Escape はドラッグ中なら入力欄のフォーカスによらず取り消し、pointercancel も取り消し"
     origin: agent
     status: active
     priority: normal
     target: "src/renderer/view/cloud-navigator.ts の keydown と pointercancel と setInputEnabled"
-    design_ref: "detailed-design.md §10.4"
+    design_ref: "detailed-design.md §10.4、detailed-design.md §10.7.2"
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "pointerClaim がドラッグ中で a. フォーカスなしで Escape b. text の input にフォーカスして Escape c. pointercancel d. setInputEnabled(false)。e. ドラッグしていない間に Escape"
-    expected: "a・b は cancel を呼び既定の動作を止める。c は up を呼ぶ。d は cancel を呼ぶ。e は cancel を呼ばず既定の動作を止めない"
+    expected: "a・b は cancel を呼び既定の動作を止める。c は cancel を呼び up を呼ばない。d は cancel を呼ぶ。e は cancel を呼ばず既定の動作を止めない"
 
   - id: UT-839
     type: blackbox
@@ -352,3 +352,27 @@ cases:
     implemented: true
     input: "中心 (0, 0, 0)・辺 (10, 10, 10)・yaw 0 の箱を、箱の中心の x の面にある (0, −10, 10) から見る(y と z の軸の線が画面で同じ縦の線に写る)。(0, 0, −2) を写した位置で a. 押して 3 px 上、30 px 上へ動かして離す b. 押して (1, −2) px 動かして離す。押してすぐ取り消す"
     expected: "押した位置の候補は axis:y と axis:z。a は押しても 3 px までは箱を変えず changed を出さない。30 px で axis:z を選び(ホバーも axis:z)、中心の z だけが増え x・y と辺は変わらない。離すと changed(その箱, 真)。b は離しても changed を出さず、取り消しは changed(押した時の箱, 偽) で箱は押した時のまま"
+  - id: UT-857
+    type: blackbox
+    title: "カーソルはクロップの取っ手 > 計測の道具 > POI の印のホバーの順で、POI のホバーで上書きしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の #applyCursor・setPoiState"
+    design_ref: "detailed-design.md §10.7.2、detailed-design.md §13.9.2、functional-design.md §9.5"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "POI のホバーを置き、計測の道具 distance を選び、クロップの取っ手の上へ動かし、ホバーを替え、取っ手を押し、ホバーを替え、離してクロップを切り、道具を外し、ホバーを外す"
+    expected: "カーソルが pointer → crosshair → grab → grab → grabbing → pointer → 空の順になる"
+  - id: UT-858
+    type: blackbox
+    title: "計測の持ち手でも pointercancel は取り消しで、POI のクリックにしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-navigator.ts の cancel と attach の pointercancel・pointerup"
+    design_ref: "detailed-design.md §10.7.2、detailed-design.md §13.9.2"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "dragging が偽で押下を取る持ち手で、押して pointercancel。もう一度押して動かさずに離す"
+    expected: "pointercancel は cancel を 1 回呼び up を呼ばない。持ち手が取った押下を離しても POI の click の知らせを出さない"

@@ -410,3 +410,15 @@ cases:
     implemented: true
     input: "proxy のノードを天井の上だけ・跨ぐ・下に置き、天井 null と数の両方で選ぶ。視錐台の外で天井の上のノード"
     expected: "天井の上だけの proxy は読む対象にならず、跨ぐ・下の proxy は読む。天井 null では天井の判定を通らない"
+  - id: UT-1060
+    type: blackbox
+    title: "ドールハウスで始めた体積の計測を終えるとオービットへ戻り、計測の間に通常へ替えたら通常の視点を残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の beginMeasure・setPlan・endMeasure"
+    design_ref: "detailed-design.md §12.7.2、detailed-design.md §13.9.2"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "ドールハウスにして計測を始め、3D へ戻し、平面図へ戻して終える。もう一度始めて通常へ替えてから終える"
+    expected: "3D へ戻した時と終えた時のナビゲータの状態が始める前のオービットと同じ。通常へ替えた後に終えると、通常へ替えた時の一人称の状態のまま"

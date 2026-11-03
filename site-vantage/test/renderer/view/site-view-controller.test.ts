@@ -809,8 +809,8 @@ describe('UT-684 カメラが動いたら重なりの順を 100 ms に 1 回並�
   });
 });
 
-describe('プレビュー版の取り込みでつないだ入力の取り合いと表示の範囲', () => {
-  it('持ち手はクロップの取っ手 > 計測の順に問い、取った持ち手の dragging を列が返す', () => {
+describe('機能の間の入力の取り合いと表示の範囲(詳細設計 §13.9.2)', () => {
+  it('UT-1143 持ち手はクロップの取っ手 > 計測の順に問い、取った持ち手の dragging を列が返す', () => {
     const writer = { render: () => undefined, labelAt: () => null };
     const events = { add: vi.fn(), update: vi.fn(), select: vi.fn(), confirmRemove: vi.fn(), tool: vi.fn(), section: vi.fn(), cursor: vi.fn() };
     const h = controllerHarness(undefined, { extra: { measure: { writer, events, nameFor: () => 'n', newId: () => 'i' } } });
@@ -831,7 +831,7 @@ describe('プレビュー版の取り込みでつないだ入力の取り合い�
     expect(log).toEqual(['crop.down']);
   });
 
-  it('POI の印はクロップの箱の外と天井より上では出さない', () => {
+  it('UT-687 POI の印はクロップの箱の外と天井より上では出さない', () => {
     const h = controllerHarness();
     h.c.setDatasets([0]);
     h.c.addPrepared(0, h.prepared(0, 10));
@@ -843,5 +843,75 @@ describe('プレビュー版の取り込みでつないだ入力の取り合い�
     h.c.setCrop({ center: [5, 5, 9], size: [2, 2, 2], yaw: 0 });
     h.c.reselectNow();
     expect(h.c.poiScreenPositions().map((p) => p.id)).toEqual([2]);
+  });
+
+  const measured = () => {
+    const writer = { render: () => undefined, labelAt: () => null };
+    const events = { add: vi.fn(), update: vi.fn(), select: vi.fn(), confirmRemove: vi.fn(), tool: vi.fn(), section: vi.fn(), cursor: vi.fn() };
+    const h = controllerHarness(undefined, { extra: { measure: { writer, events, nameFor: () => 'n', newId: () => 'i' } } });
+    const canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture: () => undefined, style: { cursor: '' } });
+    h.c.attach(canvas as unknown as Parameters<SiteViewController['attach']>[0], new EventTarget() as unknown as Window);
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    return { ...h, canvas };
+  };
+
+  it('UT-857 カーソルはクロップの取っ手 > 計測の道具 > POI の印のホバーの順で、POI のホバーで上書きしない', () => {
+    const h = measured();
+    h.c.setPoiState(null, 1);
+    expect(h.canvas.style.cursor).toBe('pointer');
+    h.c.measure!.setTool('distance');
+    expect(h.canvas.style.cursor).toBe('crosshair');
+    h.c.setCrop(cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] }));
+    const [x, y] = handleAt(h.c, 'face:z+');
+    h.c.navigator.move(x, y);
+    expect(h.canvas.style.cursor).toBe('grab');
+    h.c.setPoiState(null, 2);
+    expect(h.canvas.style.cursor).toBe('grab');
+    h.c.navigator.down(x, y, 0, {});
+    h.c.setPoiState(null, 3);
+    expect(h.canvas.style.cursor).toBe('grabbing');
+    h.c.navigator.up();
+    h.c.setCrop(null);
+    h.c.navigator.move(2, 2);
+    h.c.measure!.setTool(null);
+    expect(h.canvas.style.cursor).toBe('pointer');
+    h.c.setPoiState(null, null);
+    expect(h.canvas.style.cursor).toBe('');
+  });
+
+  it('UT-1144 計測の道具を選んでいる間のクリックは POI を選ばない', () => {
+    const h = measured();
+    const events: PoiPointerEvent[] = [];
+    h.c.onPoiPointer((e) => events.push(e));
+    h.c.setPois([marker(1, [4, 4, 4])]);
+    h.c.navigator.press(10, 10, 0, false);
+    h.c.navigator.release(10, 10);
+    expect(events.filter((e) => e.kind === 'click')).toHaveLength(1);
+    h.c.measure!.setTool('point');
+    h.c.navigator.press(10, 10, 0, false);
+    h.c.navigator.release(10, 10);
+    expect(events.filter((e) => e.kind === 'click')).toHaveLength(1);
+  });
+
+  it('UT-1060 ドールハウスで始めた体積の計測を終えるとオービットへ戻り、計測の間に通常へ替えたら通常の視点を残す', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.c.setViewMode('dollhouse', false);
+    const orbit = h.c.navigator.state;
+    expect(orbit?.kind).toBe('orbit');
+    h.c.beginMeasure();
+    h.c.setPlan(false);
+    expect(h.c.navigator.state).toEqual(orbit);
+    h.c.setPlan(true);
+    h.c.endMeasure();
+    expect(h.c.navigator.state).toEqual(orbit);
+    h.c.beginMeasure();
+    h.c.setViewMode('normal', false);
+    const normal = h.c.navigator.state;
+    expect(normal?.kind).toBe('firstPerson');
+    h.c.endMeasure();
+    expect(h.c.navigator.state).toEqual(normal);
   });
 });

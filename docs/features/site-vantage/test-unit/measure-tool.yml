@@ -314,3 +314,27 @@ cases:
     implemented: true
     input: "idle の Enter・Backspace・Escape・離す・ドラッグの移動、armed の Enter・離す、dragging のクリック・Enter・Backspace を送る"
     expected: "どれも例外にならず、同じ状態の参照と空の命令の列を返す"
+  - id: UT-1143
+    type: blackbox
+    title: "持ち手はクロップの取っ手 > 計測の順に問い、取った持ち手の dragging を列が返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の combineClaims と持ち手の列"
+    design_ref: "detailed-design.md §13.9.2"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "計測を持つ SiteViewController で左の押下を送る。dragging が真の持ち手と計測の持ち手を combineClaims でまとめ、押す前と押した後の dragging を読む"
+    expected: "CropController.down が計測の down より先に呼ばれる。列の dragging は押す前が偽、先の持ち手が取った後は真で、後の持ち手の down は呼ばれない"
+  - id: UT-1144
+    type: blackbox
+    title: "計測の道具を選んでいる間のクリックは POI を選ばない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の #pointer"
+    design_ref: "detailed-design.md §13.9.2"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "POI の印を置き、道具なしでクリックし、道具 point を選んでからもう一度クリックする"
+    expected: "POI の click の知らせは道具なしの 1 回だけで、道具を選んだ後のクリックでは出ない"

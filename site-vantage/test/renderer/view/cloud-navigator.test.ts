@@ -301,7 +301,7 @@ describe('UT-837 左ボタンで修飾キーの無い押下だけを先に point
   });
 });
 
-describe('UT-838 Escape はドラッグ中なら入力欄のフォーカスによらず取り消し、pointercancel は離した扱い', () => {
+describe('UT-838 Escape はドラッグ中なら入力欄のフォーカスによらず取り消し、pointercancel は取り消し', () => {
   const escape = (target: unknown) => {
     const preventDefault = vi.fn();
     return { e: key('Escape', target, { preventDefault }), preventDefault };
@@ -319,15 +319,16 @@ describe('UT-838 Escape はドラッグ中なら入力欄のフォーカスに�
       expect(claim.up).not.toHaveBeenCalled();
     }
   });
-  it('c. pointercancel は up を呼ぶ', () => {
+  it('c. pointercancel は cancel を呼び、up を呼ばない(押した時の箱へ戻す)', () => {
     const { nav, claim } = claimHarness(true);
     const { canvas, win, fire } = targets();
     nav.attach(canvas, win);
     fire(canvas, 'pointerdown', { clientX: 10, clientY: 20, button: 0, pointerId: 1 });
     fire(canvas, 'pointercancel');
-    expect(claim.up).toHaveBeenCalledOnce();
+    expect(claim.cancel).toHaveBeenCalledOnce();
+    expect(claim.up).not.toHaveBeenCalled();
   });
-  it('c2. 取った持ち手がドラッグ中でなければ(計測)pointercancel は取り消し、POI のクリックにしない', () => {
+  it('UT-858 計測の持ち手でも pointercancel は取り消しで、POI のクリックにしない', () => {
     const notes: PointerNote[] = [];
     const { claim } = claimHarness(true);
     const plain = { ...claim, down: vi.fn<PointerClaim['down']>(() => true), dragging: false } satisfies PointerClaim;

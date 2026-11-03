@@ -454,19 +454,17 @@ export class CloudNavigator {
     return keyAccepted({ active: this.#deps.active() && this.#cam !== null, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, focus, view: this.#state?.kind ?? 'firstPerson' });
   }
 
-  /** ポインタの取り消し(pointercancel)。クリックにしない。クロップの取っ手のドラッグは離した扱いにし(詳細設計 §10.4)、計測の持ち手は取り消す(§13.9.2)。 */
+  /** ポインタの取り消し(pointercancel)。クリックにしない。持ち手(クロップの取っ手・計測)は取り消して押す前の状態へ戻す(OS やブラウザが入力を奪ったときに途中の箱や点で保存しない。機能設計 §9.5・詳細設計 §10.7・§13.9.2)。 */
   cancel(): void {
-    const press = this.#press;
     this.#press = null;
     if (this.#claimed) {
-      const claim = this.#deps.pointerClaim;
       this.#claimed = false;
-      if (claim?.dragging === true) claim.up(press?.x ?? 0, press?.y ?? 0, this.#deps.now());
-      else claim?.cancel();
+      this.#deps.pointerClaim?.cancel();
       return;
     }
     this.up();
   }
+
 
   /** keydown。受けたら真(既定の動作は止めた)。取っ手のドラッグ中の Escape は入力欄のフォーカスによらず取り消す。 */
   keydown(e: NavKeyEvent): boolean {
