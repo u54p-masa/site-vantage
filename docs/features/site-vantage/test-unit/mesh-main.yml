@@ -377,8 +377,8 @@ cases:
     design_ref: "detailed-design.md §17.3.4"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
     implemented: true
-    input: "a. state が未知の値 b. done で result が無い c. failed で failure が無い d. state を持たない {stage, ratio} の答え e. stage・ratio・detail の無い running"
-    expected: "a・b・c は badResponse。d は JobEvent にして照会を続ける。e は stage・ratio・detail を省いた JobEvent {done: 0, total: 1}"
+    input: "a. state が未知の値 b. done で result が無い c. failed で failure が無い d. state を持たない {stage, ratio} の答え e. stage・ratio・detail の無い running f. stage が空の答え(表に無い要求 ID・待ちの行)"
+    expected: "a・b・c は badResponse。d は JobEvent にして照会を続ける。e は stage・ratio・detail を省いた JobEvent {done: 0, total: 1}。f は形の不正にせず読む"
 
   - id: UT-W1116
     type: whitebox

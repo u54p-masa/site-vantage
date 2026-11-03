@@ -758,6 +758,9 @@ describe('local-provider.ts のメッシュ化', () => {
     expect(readJobProgress({ state: 'done' })).toBeNull();
     expect(readJobProgress({ state: 'failed' })).toBeNull();
     expect(readJobProgress({ stage: 'poisson', ratio: 0.2 })).toEqual({ stage: 'poisson', ratio: 0.2 });
+    // 表に無い要求 ID と待ちの行は stage が空(§17.3.4)。
+    expect(readJobProgress({ stage: '', ratio: 0 })).toEqual({ stage: '', ratio: 0 });
+    expect(readJobProgress({ state: 'queued', stage: '', ratio: 0 })).toEqual({ state: 'queued', stage: '', ratio: 0 });
     {
       const { h, p } = onHarness();
       h.script.jobProgress = async () => clientFail('response');

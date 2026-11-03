@@ -629,7 +629,7 @@ export function readJobProgress(v: unknown): JobProgressValue | null {
   if (!isRecord(v) || !hasOnlyKeys(v, [], ['requestId', 'state', 'stage', 'ratio', 'detail', 'result', 'failure'])) return null;
   const { state, stage, ratio, detail, result, failure } = v;
   if (state !== undefined && !PROGRESS_STATES.includes(state)) return null;
-  if (stage !== undefined && !(typeof stage === 'string' && stage.length > 0 && stage.length <= 64)) return null;
+  if (stage !== undefined && !(typeof stage === 'string' && stage.length <= 64)) return null; // 待ち・始めたばかり・表に無い要求 ID は空(§17.3.4)
   if (ratio !== undefined && !(isFiniteNumber(ratio) && ratio >= 0 && ratio <= 1)) return null;
   if (detail !== undefined && !isCount(detail)) return null;
   const out: { -readonly [K in keyof JobProgressValue]: JobProgressValue[K] } = {};
