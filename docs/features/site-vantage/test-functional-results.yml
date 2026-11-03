@@ -143,19 +143,12 @@ results:
     status: pass
     date: '2026-11-03'
     note: "arc は見回し無しで 1 つ。右へ 80px で yaw 0→1.255、中心・辺は不変、crops の yaw も同じ。回した後の axis:x の 60px で中心が箱の x 軸に沿って 7.27 m 動き、直交成分は 1e-15。"
-  FT-408:
-    status: pass
-    date: '2026-11-03'
-    note: "取っ手から 367px 離れた点の左ドラッグ D 14.9、Shift+左 D 13.4、右ドラッグ D 13.9、ホイール 2 段 D 12.6、W 1 秒 D 13.0。どの後も box・crops は B0 のまま。SwiftShader → common_causes[0]"
-    # 手順どおりの順では左ドラッグの後に face:x+ が canvas の外(x 984 > 幅 950)へ出て「face:x+ の上で」を行えず D 0 になった(試験の口は canvas の外の取っ手も返す)。Shift+左・右の前に view-fit で face:x+ を canvas の中へ戻して実施した(view-fit は箱を変えない)
+  FT-408: {status: untested}
   FT-409:
     status: pass
     date: '2026-11-03'
     note: "5 割まで引いた間は x の上端 28(B0 の 56 より小)。Escape の直後に box が B0 へ戻り、さらに 50px 動かして離した後も box・crops とも B0 のまま。"
-  FT-410:
-    status: fail
-    date: '2026-11-03'
-    note: "ホバーした角の四角が (255,255,255)→(242,201,76) で、G が 54 下がり期待「R・G が ±40」を外れる(ライト・ダークとも)。他は合格: 凡例 1〜9 と配置は図どおり、面の丸 x+ (255,77,77)・y+ (77,214,77)・z+ (77,139,255)、cursor は grab と auto、ライト・ダークの差 0。証跡 temp/site-vantage-ft-shots/FT-410/hover-light.png・hover-dark.png。SwiftShader → common_causes[0]"
+  FT-410: {status: untested}
   FT-411:
     status: pass
     date: '2026-11-03'
@@ -192,15 +185,8 @@ results:
     status: pass
     date: '2026-11-03'
     note: "縮める前の B(赤) と、ホイール 3 段・右へ 100px の後の view-fit の B(赤) が同じ (13,334,320,307)。loseContext から restoreContext の後、box は縮めた箱のまま、cropping あり、N(赤) 14,028、N(緑) 0。SwiftShader → common_causes[0]"
-  FT-420:
-    status: pass
-    date: '2026-11-03'
-    note: "日本語「クロップ」「箱をリセット」「クロップ中」。英語「Crop」「Reset box」「Cropping」、知らせも英文で CJK 無し(toggle・reset に title・aria-label は無い)。日本語へ戻すと知らせが日本語の文へ替わる。切り替えの前後で box は同じ、cropping あり。"
-  FT-421:
-    status: fail
-    date: '2026-11-03'
-    note: "axis:z の掴む位置を上へ 80px D すると中心の y が動き(8→18.27、のちに face:y の辺も伸びる)z は 8 のまま、10 回で z の下端が 0 で 16 を超えない。全体を表示の視点はカメラが箱の中心の x の面にあり axis:y と axis:z の線が画面で重なる(見回し後も同じ)。証跡 temp/site-vantage-ft-shots/FT-421/empty.png・DIAG-421/it0〜it3.png、再現の記録 [D421]"
-    # 空の箱の表示そのもの(y へ外れた箱で N(赤)・N(緑) 0、cropping あり、表示 0、view-failed・notice-bar 無し)は確認できた。z を動かす前提が崩れているので fail とし、仕様(axis:x を先に動かす等)か取っ手の当たりの順の判断を求める
+  FT-420: {status: untested}
+  FT-421: {status: untested}
   FT-422:
     status: blocked
     date: '2026-11-03'

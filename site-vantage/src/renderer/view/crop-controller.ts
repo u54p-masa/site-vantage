@@ -4,7 +4,7 @@
 import type { CloudCamera } from './cloud-camera.ts';
 import { metersPerPx } from './cloud-camera.ts';
 import type { CloudView } from './cloud-view.ts';
-import { cursorRay, dragCropBox, pickCropHandle, placeCropHandles, sameHandle, type CropBox, type CropHandle, type PlacedCropHandle, type Ray } from './crop-box.ts';
+import { AXIS_DECIDE_PX, chooseAxisByDrag, cursorRay, dragCropBox, pickCropCandidates, pickCropHandle, placeCropHandles, sameHandle, type CropBox, type CropHandle, type PlacedCropHandle, type Px, type Ray } from './crop-box.ts';
 import type { CropLayer } from './crop-layer.ts';
 
 /** CloudNavigator がポインタを先に渡す口(詳細設計 §10.4)。 */
@@ -43,7 +43,12 @@ export interface CropControllerDeps {
 }
 
 interface Drag {
-  readonly handle: CropHandle;
+  /** 動かす取っ手。軸の線の候補が 2 本以上で、まだ決めていない間は null(詳細設計 §10.7.1)。 */
+  handle: CropHandle | null;
+  /** 決めていない間の軸の線の候補(置いた順)。 */
+  readonly candidates: readonly PlacedCropHandle[];
+  /** 押した位置(px)。 */
+  readonly from: Px;
   readonly start: CropBox;
   readonly startRay: Ray;
 }
@@ -97,6 +102,11 @@ export class CropController implements PointerClaim {
     return placeCropHandles(box, { cam, width, height, near: this.#deps.near() });
   }
 
+  /** 描く面の大きさ(px。試験の口が取っ手が画面の中にあるかを求める)。 */
+  viewSize(): { readonly width: number; readonly height: number } {
+    return this.#deps.size();
+  }
+
   /** 描く前: 今のカメラで取っ手を置き直して層を書き換える。 */
   prepareFrame(): void {
     const box = this.#box;
@@ -117,11 +127,14 @@ export class CropController implements PointerClaim {
   down(x: number, y: number): boolean {
     const box = this.#box;
     if (box === null) return false;
-    const handle = pickCropHandle(this.handles(), [x, y]);
+    const handles = this.handles();
+    const candidates = pickCropCandidates(handles, [x, y]);
     const startRay = this.#ray(x, y);
-    if (handle === null || startRay === null) return false;
-    this.#drag = { handle, start: box, startRay };
-    this.#hover = handle;
+    if (candidates.length === 0 || startRay === null) return false;
+    // 軸の線の候補が 2 本以上なら押した時点では決めない(動いた向きで選ぶ)。ホバーの表示は当たりの 1 つ。
+    const handle = candidates.length === 1 ? candidates[0]!.handle : null;
+    this.#drag = { handle, candidates, from: [x, y], start: box, startRay };
+    this.#hover = handle ?? pickCropHandle(handles, [x, y]);
     this.#updateCursor();
     this.#deps.requestRender();
     return true;
@@ -131,6 +144,14 @@ export class CropController implements PointerClaim {
     const d = this.#drag;
     const ray = this.#ray(x, y);
     if (d === null || ray === null) return;
+    if (d.handle === null) {
+      // 軸を決めていない間は箱を変えない。AXIS_DECIDE_PX を超えて動いた時点で、画面の向きがいちばんそろう軸を選ぶ。
+      if (!(Math.hypot(x - d.from[0], y - d.from[1]) > AXIS_DECIDE_PX)) return;
+      // 候補は 2 本以上あるので null にならない。
+      d.handle = chooseAxisByDrag(d.candidates, d.from, [x, y])!;
+      this.#hover = d.handle;
+      this.#deps.requestRender();
+    }
     // 定まらない間は直前の箱のまま置く(押した時の箱へ跳ばさない)。
     const next = dragCropBox(d.start, d.handle, d.startRay, ray);
     if (next === null) return;

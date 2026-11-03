@@ -89,7 +89,9 @@
     "budgetMillion": "{count} 万点",
     "budgetOku": "{count} 億点",
     "crop": "クロップ",
-    "cropReset": "箱をリセット"
+    "cropReset": "箱をリセット",
+    "cropTitle": "点群を箱で切り取って表示する",
+    "cropResetTitle": "箱をサイトの範囲に戻す"
   },
   "siteInfo": {
     "title": "サイトの情報",

@@ -377,7 +377,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/crop-box.test.ts
     implemented: true
     input: "定数を読む"
-    expected: "辺 0.1〜100,000、行 500、角 10 px と当たり 8 px、面 14 px と当たり 10 px、円弧 70 px・16・当たり 6 px、軸の当たり 6 px、PARALLEL_COS 0.995、EDGE_ON_COS √(1 − 0.995²)、内側の許し 0.001 m"
+    expected: "辺 0.1〜100,000、行 500、角 10 px と当たり 8 px、面 14 px と当たり 10 px、円弧 70 px・16・当たり 6 px、軸の当たり 6 px、PARALLEL_COS 0.995、EDGE_ON_COS √(1 − 0.995²)、内側の許し 0.001 m、AXIS_DECIDE_PX 3 px、AXIS_TIE_COS 0.001"
 
   - id: UT-829
     type: blackbox
@@ -443,3 +443,16 @@ cases:
     implemented: true
     input: "a. 取っ手の列が空 b. 円弧を出さない配置で円弧の位置にカーソル c. 全部の取っ手から離れたカーソル"
     expected: "どれも null"
+
+  - id: UT-855
+    type: blackbox
+    title: "軸の線が当たりの内に 2 本以上あれば押した時点では決めず、ドラッグの向きがいちばんそろう軸を選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts の pickCropCandidates・chooseAxisByDrag"
+    design_ref: "detailed-design.md §10.7.1、detailed-design.md §10.9、functional-design.md §9.5"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "画面の位置を決めた取っ手の列(x の線は横、y の線は 100 px で 60 px 上がる斜め、z の線は縦で、3 本とも (100, 100) を通る)で、a. 3 本の交わる所・x だけ・z だけ・どれも外を指す b. 面の丸・角の四角・円弧も内にある c. 横・縦・斜めへ正負の両向きに引く d. y と z が画面で同じ縦の線に写る列を上へ引く(列の順を逆にもする)、向きの余弦の差が 0.001 の内と 10° 傾いた列 e. 画面で長さ 0 の線・線分の無い線・動きの無いドラッグ・空の候補"
+    expected: "a は [x, y, z]・[x]・[z]・空。b は面・角・円弧の 1 つだけ。c は横が x、縦が z、斜めが y(正負とも)。d は重なる列で置いた順の最後(z、逆の列では y)、差が 0.001 の内でも置いた順の最後、10° 傾けば列の順によらず縦の z。e は長さ 0・線分の無い線がそろい方 0 で他の軸、動きが無ければ置いた順の最後、空は null"

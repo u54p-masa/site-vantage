@@ -8,7 +8,11 @@ import {
   ARC_HIT_PX,
   ARC_RADIUS_PX,
   ARC_SEGMENTS,
+  AXIS_DECIDE_PX,
   AXIS_HIT_PX,
+  AXIS_TIE_COS,
+  chooseAxisByDrag,
+  pickCropCandidates,
   CORNER_HIT_PX,
   CORNER_SQUARE_PX,
   CROP_INSIDE_TOLERANCE_M,
@@ -426,6 +430,7 @@ describe('UT-828 クロップの定数の値', () => {
     expect(PARALLEL_COS).toBe(0.995);
     expect(EDGE_ON_COS).toBe(Math.sqrt(1 - 0.995 * 0.995));
     expect(CROP_INSIDE_TOLERANCE_M).toBe(0.001);
+    expect([AXIS_DECIDE_PX, AXIS_TIE_COS]).toEqual([3, 0.001]);
   });
 });
 
@@ -470,5 +475,57 @@ describe('UT-W402 当たりの空の場合と円弧が出ないとき', () => {
     expect(all.map((h) => cropHandleColor(h, false))).toEqual(['#ffffff', '#4dd64d', '#4d8bff', '#4d8bff']);
     expect(all.map((h) => cropHandleColor(h, true))).toEqual(['#f2c94c', '#f2c94c', '#f2c94c', '#f2c94c']);
     expect(all.map(cropHandleId)).toEqual(['corner:-++', 'face:y+', 'arc', 'axis:z']);
+  });
+});
+
+describe('UT-855 軸の線が当たりの内に 2 本以上あれば押した時点では決めず、ドラッグの向きがいちばんそろう軸を選ぶ', () => {
+  const point = (handle: CropHandle, x: number, y: number): PlacedCropHandle => ({ handle, point: { site: [0, 0, 0], px: [x, y], depth: 1 } });
+  const line = (handle: CropHandle, x0: number, y0: number, x1: number, y1: number): PlacedCropHandle => ({ handle, segments: [{ a: [0, 0, 0], b: [0, 0, 0], pa: [x0, y0], pb: [x1, y1] }] });
+  const ax: CropHandle = { kind: 'axis', axis: 0 };
+  const ay: CropHandle = { kind: 'axis', axis: 1 };
+  const az: CropHandle = { kind: 'axis', axis: 2 };
+  // x は横、y は 100 px で 60 px 上がる斜め、z は縦。3 本とも (100, 100) を通る。
+  const lines = [line(ax, 0, 100, 200, 100), line(ay, 0, 160, 200, 40), line(az, 100, 0, 100, 200)];
+  it('a. 候補: 軸の線だけが内なら内の軸を置いた順で全部、1 本なら 1 本、外なら空', () => {
+    expect(pickCropCandidates(lines, [100, 100]).map((h) => h.handle)).toEqual([ax, ay, az]);
+    expect(pickCropCandidates(lines, [180, 100]).map((h) => h.handle)).toEqual([ax]);
+    expect(pickCropCandidates(lines, [100, 30]).map((h) => h.handle)).toEqual([az]);
+    expect(pickCropCandidates(lines, [30, 30])).toEqual([]);
+  });
+  it('b. 候補: 面の丸・角の四角・円弧が内にあれば軸の線より先にその 1 つ', () => {
+    const face: CropHandle = { kind: 'face', axis: 1, sign: 1 };
+    const corner: CropHandle = { kind: 'corner', corner: 2 };
+    const arc: CropHandle = { kind: 'arc' };
+    expect(pickCropCandidates([...lines, point(face, 104, 100)], [100, 100]).map((h) => h.handle)).toEqual([face]);
+    expect(pickCropCandidates([...lines, point(corner, 95, 100)], [100, 100]).map((h) => h.handle)).toEqual([corner]);
+    expect(pickCropCandidates([...lines, line(arc, 0, 103, 200, 103)], [100, 100]).map((h) => h.handle)).toEqual([arc]);
+  });
+  it('c. 選び直し: 横・縦・斜めのドラッグはそれぞれ x・z・y、向きの正負は問わない', () => {
+    expect(chooseAxisByDrag(lines, [100, 100], [104, 100])).toEqual(ax);
+    expect(chooseAxisByDrag(lines, [100, 100], [96, 101])).toEqual(ax);
+    expect(chooseAxisByDrag(lines, [100, 100], [100, 96])).toEqual(az);
+    expect(chooseAxisByDrag(lines, [100, 100], [101, 104])).toEqual(az);
+    expect(chooseAxisByDrag(lines, [100, 100], [110, 94])).toEqual(ay);
+    expect(chooseAxisByDrag(lines, [100, 100], [90, 106])).toEqual(ay);
+  });
+  it('d. 画面で重なる線は上に描く軸(置いた順の最後)、差が AXIS_TIE_COS を超えれば向きで選ぶ', () => {
+    // y と z が同じ縦の線に写る(FT-421 の視点)。上へ引くと z。
+    const overlap = [line(ay, 100, 40, 100, 200), line(az, 100, 20, 100, 180)];
+    expect(chooseAxisByDrag(overlap, [100, 120], [100, 40])).toEqual(az);
+    expect(chooseAxisByDrag([...overlap].reverse(), [100, 120], [100, 40])).toEqual(ay);
+    // 向きがわずかに違う(余弦の差が 0.001 の内)なら同じとみなし、置いた順の最後。
+    const nearly = [line(az, 100, 0, 100, 200), line(ay, 100, 0, 104, 200)];
+    expect(chooseAxisByDrag(nearly, [100, 100], [100, 0])).toEqual(ay);
+    // 差が 0.001 を超えればそろう方(z の線は縦、y の線は 10° 傾く)。
+    const apart = [line(az, 100, 0, 100, 200), line(ay, 100, 100, 100 + 100 * Math.sin(10 * RAD), 100 + 100 * Math.cos(10 * RAD))];
+    expect(chooseAxisByDrag(apart, [100, 100], [100, 0])).toEqual(az);
+    expect(chooseAxisByDrag([...apart].reverse(), [100, 100], [100, 0])).toEqual(az);
+  });
+  it('e. 画面で長さ 0 の線・線分の無い線・動きの無いドラッグはそろい方 0、候補が無ければ null', () => {
+    const dot = line(az, 100, 100, 100, 100);
+    expect(chooseAxisByDrag([line(ax, 0, 100, 200, 100), dot], [100, 100], [110, 90])).toEqual(ax);
+    expect(chooseAxisByDrag([line(ax, 0, 100, 200, 100), { handle: ay }], [100, 100], [110, 90])).toEqual(ax);
+    expect(chooseAxisByDrag([line(ax, 0, 100, 200, 100), line(ay, 0, 100, 0, 200)], [100, 100], [100, 100])).toEqual(ay);
+    expect(chooseAxisByDrag([], [100, 100], [110, 100])).toBeNull();
   });
 });

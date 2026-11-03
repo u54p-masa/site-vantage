@@ -299,7 +299,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/app-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の settings-panel.ts・status-line.ts・app.config.ts と i18n/ja.json・en.json を読む"
-    expected: "1. 点の大きさの後にスイッチとボタンがあり、スイッチはサイトの箱が無くクロップ中でない間 disabled、ボタンはクロップ中でサイトの箱があるときだけ押せる。2. 状態行は表示点数の後にクロップ中のときだけ文言を出す。3. app.config.ts が CropService を提供する。4. 文言のキーが ja と en にある"
+    expected: "1. 点の大きさの後にスイッチとボタンがあり、スイッチはサイトの箱が無くクロップ中でない間 disabled、ボタンはクロップ中でサイトの箱があるときだけ押せる。スイッチとボタンの title と aria-label が辞書の説明(settings.cropTitle・settings.cropResetTitle)を引く。2. 状態行は表示点数の後にクロップ中のときだけ文言を出す。3. app.config.ts が CropService を提供する。4. 文言と説明のキーが ja と en にある"
 
   - id: UT-853
     type: blackbox
@@ -311,8 +311,8 @@ cases:
     design_ref: "detailed-design.md §10.1"
     spec_file: site-vantage/test/shared/test-probe.test.ts
     implemented: true
-    input: "a. 3D 表示が無い(crop の口が null) b. 箱が無い CropController の口 c. 箱と、角の四角・面の丸・3 本の折れ線の円弧・軸の線・線分の無い軸の線を持つ口を読む"
-    expected: "a は null。b は {box: null, handles: []}。c は box がそのままで、handles の各項目が {kind, id, x, y}(id は corner:+-+・face:y-・arc・axis:z の形)。x・y は点の取っ手はその点、円弧は真ん中の折れ線の中点、軸の線は − の側の端から + の側の端へ 3/4 の所で、線分の無い取っ手は返さない"
+    input: "a. 3D 表示が無い(crop の口が null) b. 箱が無い CropController の口 c. 描く面 200 × 150 px で、箱と、角の四角・面の丸・3 本の折れ線の円弧・軸の線・線分の無い軸の線と、掴む位置が (−0.5, 40)・(200, 150)・(50, 150.5) の面の丸を持つ口を読む"
+    expected: "a は null。b は {box: null, handles: []}。c は box がそのままで、handles の各項目が {kind, id, x, y, onScreen}(id は corner:+-+・face:y-・arc・axis:z の形)。x・y は点の取っ手はその点、円弧は真ん中の折れ線の中点、軸の線は − の側の端から + の側の端へ 3/4 の所で、線分の無い取っ手は返さない。onScreen は 0 ≤ x ≤ 200 かつ 0 ≤ y ≤ 150 のときだけ真((200, 150) は真、y 175 の軸の線・(−0.5, 40)・(50, 150.5) は偽)"
 
   - id: UT-W403
     type: whitebox
@@ -339,3 +339,16 @@ cases:
     implemented: true
     input: "a. クロップ中でない間の changed b. 知らせが無い間に保存が成功 c. インスタンスが選ばれていない間のサイトの組 d. サイトを閉じてから同じ組を開き直す"
     expected: "a は patch を出さない。b は clear しても例外にならない。c は null。d は写しの今の箱を引き直す"
+
+  - id: UT-856
+    type: blackbox
+    title: "軸の線の候補が 2 本以上なら、3 px を超えて動くまで箱を変えず、動いた向きで軸を選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-controller.ts の down・move・up・cancel"
+    design_ref: "detailed-design.md §10.7.1、detailed-design.md §10.7.2、functional-design.md §9.5"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "中心 (0, 0, 0)・辺 (10, 10, 10)・yaw 0 の箱を、箱の中心の x の面にある (0, −10, 10) から見る(y と z の軸の線が画面で同じ縦の線に写る)。(0, 0, −2) を写した位置で a. 押して 3 px 上、30 px 上へ動かして離す b. 押して (1, −2) px 動かして離す。押してすぐ取り消す"
+    expected: "押した位置の候補は axis:y と axis:z。a は押しても 3 px までは箱を変えず changed を出さない。30 px で axis:z を選び(ホバーも axis:z)、中心の z だけが増え x・y と辺は変わらない。離すと changed(その箱, 真)。b は離しても changed を出さず、取り消しは changed(押した時の箱, 偽) で箱は押した時のまま"

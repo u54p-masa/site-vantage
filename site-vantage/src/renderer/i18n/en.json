@@ -89,7 +89,9 @@
     "budgetMillion": "{count} million points",
     "budgetOku": "{count} million points",
     "crop": "Crop",
-    "cropReset": "Reset box"
+    "cropReset": "Reset box",
+    "cropTitle": "Show only the points inside a box",
+    "cropResetTitle": "Reset the box to the site extent"
   },
   "siteInfo": {
     "title": "Site information",

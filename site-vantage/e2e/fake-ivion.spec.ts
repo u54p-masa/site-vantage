@@ -4,6 +4,9 @@ import { brotliDecompressSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { decodeNode } from '../src/renderer/view/node-decode.ts';
 import { readHierarchyChunk } from '../src/renderer/view/potree-hierarchy.ts';
+import { CROP_AXIS_COLORS, CROP_CORNER_BORDER, CROP_CORNER_FILL, CROP_EDGE_COLOR, CROP_HOVER_COLOR } from '../src/renderer/view/crop-box.ts';
+import { DATASET_COLORS, SK_MARKER_SIZE, skMarkers } from './fake-ivion/catalog.ts';
+import { CORNER_MARKER_COLOR } from './fake-ivion/cloud.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { storedBrotli, storedBrotliSize, wrongLengthBrotli } from './fake-ivion/potree-encode.ts';
 
@@ -280,4 +283,60 @@ test('自己署名の https でも立てられる', async () => {
   });
   expect(status).toBe(200);
   await expect(fetch(`${fake.F1}/version.json`)).rejects.toThrow();
+});
+
+test('S-K の目印 243 個が格子点の 0.2 m の立方体に 1,000 点ずつあり、色が互いに違い、データセットの色が取っ手の色と ±16 で重ならない', async () => {
+  // 取っ手と辺の色(機能設計 §9.5)。製品の定数から引く。
+  const hex = (c: string): number[] => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
+  const handles = [CROP_EDGE_COLOR, CROP_HOVER_COLOR, ...CROP_AXIS_COLORS, CROP_CORNER_FILL, CROP_CORNER_BORDER].map((c) => ({ c, rgb: hex(c) }));
+  const within = (a: readonly number[], b: readonly number[], m: number): boolean => a.every((v, i) => Math.abs(v - b[i]!) <= m);
+  const to8 = (rgb: readonly number[]): number[] => rgb.map((v) => Math.floor(v / 256));
+  const overlaps: string[] = [];
+  for (const [name, rgb] of [...Object.entries(DATASET_COLORS).map(([k, v]) => [k, k.endsWith('_8') ? [...v] : to8(v)] as const), ['CORNER_MARKER_COLOR', to8(CORNER_MARKER_COLOR)] as const]) {
+    for (const h of handles) if (within(rgb, h.rgb, 16)) overlaps.push(`${name} ${h.c}`);
+  }
+  const markers = skMarkers();
+  for (const m of markers) for (const h of handles) if (within(m.rgb, h.rgb, 16)) overlaps.push(`S-K ${m.center.join(',')} ${h.c}`);
+  // 重なるのは S-A の箱の 8 隅の目印(ST-34。白)と角の四角の白だけ(総合試験で S-A の角の四角を色で探さない前提。報告済み)。
+  expect(overlaps).toEqual([`CORNER_MARKER_COLOR ${CROP_CORNER_FILL}`]);
+
+  expect(markers).toHaveLength(243);
+  const keys = new Set(markers.map((m) => m.center.join(',')));
+  expect(keys.size).toBe(243);
+  const missing: string[] = [];
+  for (const x of [0, 2, 4, 6, 8, 10, 12, 14, 16]) for (const y of [0, 2, 4, 6, 8, 10, 12, 14, 16]) for (const z of [0, 2, 4]) if (!keys.has(`${x},${y},${z}`)) missing.push(`${x},${y},${z}`);
+  expect(missing).toEqual([]);
+  // 各チャネル 32 の倍数で、背景(ライト #fff・ダーク #0d1117)と ±32 で重ならず、どの 2 色もどれかのチャネルが 32 以上違う。
+  expect(markers.filter((m) => !m.rgb.every((v) => v % 32 === 0 && v >= 0 && v <= 224) || within(m.rgb, [255, 255, 255], 32) || within(m.rgb, [13, 17, 23], 32))).toEqual([]);
+  let close = 0;
+  for (let i = 0; i < markers.length; i++) for (let j = i + 1; j < markers.length; j++) if (within(markers[i]!.rgb, markers[j]!.rgb, 31)) close++;
+  expect(close).toBe(0);
+
+  fake = await FakeIvion.start({ catalog: 'system' });
+  const token = fake.issueTokens('iv').accessToken;
+  const base = await signedUrl(token, 207, 'datasets_web/sk-markers');
+  const meta = await metadataOf(fileUrl(base, 207, 'datasets_web/sk-markers', 'cloud/metadata.json'));
+  expect(meta.points).toBe(243_000);
+  const chunk = readHierarchyChunk(new Uint8Array(await (await fetch(fileUrl(base, 207, 'datasets_web/sk-markers', 'cloud/hierarchy.bin'), { headers: rangeOf(0, meta.hierarchy.firstChunkSize) })).arrayBuffer()), 'r', false);
+  expect(chunk.nodes.map((n) => n.name)).toEqual(['r']);
+  const r = chunk.nodes[0]!;
+  const bytes = brotliDecompressSync(Buffer.from(await (await fetch(fileUrl(base, 207, 'datasets_web/sk-markers', 'cloud/octree.bin'), { headers: rangeOf(r.offset!, r.size!) })).arrayBuffer()));
+  const decoded = decodeNode({ points: r.points, bytes, mask: null, attributes: ATTRS, scale: meta.scale as [number, number, number], offset: meta.offset as [number, number, number], origin: [0, 0, 0], colorDivisor: 256 });
+  expect(decoded.points).toBe(243_000);
+  // 各点は、色の一致する目印の中心から各軸 0.1 m(+ 丸め)の内。目印ごとに 1,000 点。
+  const byColor = new Map(markers.map((m) => [m.rgb.join(','), { m, n: 0 }]));
+  const half = SK_MARKER_SIZE / 2 + 0.0015;
+  let unknown = 0;
+  let outside = 0;
+  for (let i = 0; i < decoded.points; i++) {
+    const e = byColor.get(`${decoded.colors[i * 3]},${decoded.colors[i * 3 + 1]},${decoded.colors[i * 3 + 2]}`);
+    if (e === undefined) {
+      unknown++;
+      continue;
+    }
+    for (let a = 0; a < 3; a++) if (Math.abs(decoded.positions[i * 3 + a]! - e.m.center[a]!) > half) outside++;
+    e.n++;
+  }
+  expect({ unknown, outside }).toEqual({ unknown: 0, outside: 0 });
+  expect([...byColor.values()].filter((e) => e.n !== 1000)).toEqual([]);
 });

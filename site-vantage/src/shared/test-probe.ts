@@ -25,6 +25,8 @@ export interface ProbeCropHandle {
   readonly id: string;
   readonly x: number;
   readonly y: number;
+  /** 掴む位置が描く面の中(0 ≤ x ≤ 幅、0 ≤ y ≤ 高さ)にあるか。 */
+  readonly onScreen: boolean;
 }
 
 /** クロップの今の箱と画面に写した取っ手(詳細設計 §10.1)。 */
@@ -57,7 +59,7 @@ export function handleGrabPoint(h: PlacedCropHandle): { readonly x: number; read
 export type RendererBudgetSource = Pick<CloudView, 'inFlightBytes' | 'retainedBytes' | 'evictedNodes' | 'deferredRequests'>;
 
 /** 口が読む CropController の値。 */
-export type RendererCropSource = Pick<CropController, 'box' | 'handles'>;
+export type RendererCropSource = Pick<CropController, 'box' | 'handles' | 'viewSize'>;
 
 /** view と crop は 3D 表示ができるまで null を返す。 */
 export function createRendererProbe(view: () => RendererBudgetSource | null, crop: () => RendererCropSource | null = () => null): RendererProbe {
@@ -70,9 +72,10 @@ export function createRendererProbe(view: () => RendererBudgetSource | null, cro
       const c = crop();
       if (c === null) return null;
       const handles: ProbeCropHandle[] = [];
+      const { width, height } = c.viewSize();
       for (const h of c.handles()) {
         const p = handleGrabPoint(h);
-        if (p !== null) handles.push({ kind: h.handle.kind, id: cropHandleId(h.handle), x: p.x, y: p.y });
+        if (p !== null) handles.push({ kind: h.handle.kind, id: cropHandleId(h.handle), x: p.x, y: p.y, onScreen: p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height });
       }
       return { box: c.box, handles };
     },

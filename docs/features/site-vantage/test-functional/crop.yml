@@ -149,11 +149,13 @@ cases:
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
     steps:
       - "どの取っ手からも 40px 以上離れた canvas の点で、左ドラッグで右へ 100px。"
-      - "face:x+ の上で Shift + 左ドラッグで右へ 100px。face:x+ の上で右ドラッグで下へ 100px。"
+      - "口 C の face:x+ の onScreen を読む。偽(前の操作で取っ手が画面の外へ出た)なら「全体を表示」を押して落ち着くのを待ち、もう一度読む。face:x+ の上で Shift + 左ドラッグで右へ 100px。"
+      - "同じく face:x+ が画面の中にあることを確かめ(偽なら「全体を表示」で戻す)、face:x+ の上で右ドラッグで下へ 100px。"
       - "ホイールで前へ 2 段。canvas を押してフォーカスし、W を 1 秒押す。"
-      - "各操作の前後で canvas を採り、口 C と crops を読む。"
+      - "各操作の前後で canvas を採り、口 C と crops を読む(「全体を表示」で戻したときは戻した後を操作の前とする)。"
     expected:
-      - "どの操作の後も口 C の box と crops の箱が B0 と同じ。"
+      - "Shift + 左・右ドラッグを始める時の face:x+ の onScreen が真。"
+      - "どの操作の後も口 C の box と crops の箱が B0 と同じ(「全体を表示」の後も同じ)。"
       - "各操作で画が変わる(D ≥ 2)。"
     cleanup: "§2.6"
 
@@ -189,7 +191,7 @@ cases:
     expected:
       - "凡例 1〜9 の要素があり、上下左右の順が図と同じ。"
       - "face:x+ は R、face:y+ は G、face:z+ は B が他の 2 チャネルより 80 以上大きい。h は 3 チャネルとも 200 以上。"
-      - "載せると h の B が 100 以上下がり R・G が ±40(黄)、cursor が grab。外すと戻る。"
+      - "載せると h の平均色が黄 (242, 201, 76)(機能設計 §9.5)から各成分 ±16 で、cursor が grab。外すと戻る。"
       - "ライトとダークで各取っ手の平均色が ±16 で同じ。"
     cleanup: "§2.6"
 
@@ -357,11 +359,12 @@ cases:
     design_ref: "functional-design.md §9.3, §9.8, §2.11"
     precondition: "接続先: 偽。LANGUAGE=ja で手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
     steps:
-      - "右パネルのクロップの行の名前、crop-reset、view-cropping の文字を読む。"
+      - "右パネルのクロップの行の名前、crop-reset、view-cropping の文字と、crop-toggle・crop-reset の title・aria-label を読む。"
       - "language を押して英語にする。同じものと、crop-toggle・crop-reset の title・aria-label を読む。口 C を読む。"
       - "FT-417 の 1 番目の手順で notice-bar を出して読む。language を押して日本語に戻し、notice-bar を読む。"
     expected:
       - "日本語で「クロップ」「箱をリセット」「クロップ中」。"
+      - "日本語・英語とも crop-toggle と crop-reset の title・aria-label が空でなく、各要素で title と aria-label が同じ。日本語の 4 つは CJK の文字を含み、英語の 4 つは日本語の値と異なる。"
       - "英語では 3 つとも空でなく、読んだ文字と属性に CJK の文字が無い。知らせも同じ。"
       - "日本語へ戻すと出ている知らせが日本語の文へ替わる。切り替えの前後で box が同じで view-cropping が出たまま。"
     cleanup: "§2.6"
@@ -371,7 +374,7 @@ cases:
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design.md §9.6, §9.8"
+    design_ref: "functional-design.md §9.5, §9.6, §9.8"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
     steps:
       - "axis:z を画面の上へ 80px 先へ D する。box の z の下端が 16 を超えるまで繰り返す(最大 10 回)。"
