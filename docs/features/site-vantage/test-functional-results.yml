@@ -8,14 +8,16 @@ meta:
   kind: functional
   updated: '2026-11-03'
   last_run:
-    date:                    # 実施日
-    by:                      # 実施者(エージェント名 / 人間)
-    task: ../../tasks/doing/20261103-site-vantage-ivion-site-view.md   # 実施したタスク(記録欄に詳細)
-    environment: ""         # 対象環境(URL / ローカル)
-    renderer: ""            # 実効レンダラ(GPU / SwiftShader 等。E2E は必須)
-    summary: {pass: 0, fail: 0, blocked: 0, untested: 0}
-    not_executed: ""        # 実施しなかった範囲と理由(無ければ「なし」)
-    common_causes: []        # blocked / fail の共通原因(1 件 1 行)
+    date: '2026-11-03'
+    by: functional-test-runner(Claude エージェント)
+    task: ../../tasks/doing/20261103-site-vantage-cloud-crop.md
+    environment: "ローカル。worktree sv-crop(site-vantage-crop @ 3b82f6e6a)を node scripts/build.ts --production --test-hooks でビルドし、Electron 44.7.2 を Playwright 1.64.1 の _electron で xvfb-run の下に起動。接続先は偽 IVION(127.0.0.1)。spec は site-vantage/e2e/ft-crop.spec.ts(未コミット)"
+    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    summary: {pass: 19, fail: 2, blocked: 1, untested: 0}
+    not_executed: "今回の対象は FT-400〜FT-422(crop.yml)だけ。FT-1〜FT-91 は対象外で結果を変えていない。FT-422 は blocked(→ common_causes[1])"
+    common_causes:
+      - "[0] 描画は SwiftShader(ソフトウェア描画)。色・画素・スクリーンショットの判定はこの描画での値で、実 GPU での見え方は総合試験が持つ"
+      - "[1] このブランチ(site-vantage-crop)に POI の表示(機能設計 §8)と偽 IVION の POI の口が無く、手順を組めない。POI の表示を取り込んだ版で実施する"
 
 results:
   FT-71: {status: untested}
@@ -109,3 +111,97 @@ results:
   FT-69: {status: untested}
   FT-70: {status: untested}
   FT-91: {status: untested}
+  FT-400:
+    status: pass
+    date: '2026-11-03'
+    note: "入れる前 toggle 有効・切、reset 無効、cropping 無し。入れると box 中心 (28,8,8)・辺 (56,16,16)・yaw 0、corner 8・face 6・axis 3、「クロップ中」が view-drawn の右、表示 18,000、N(赤) 14,657・N(緑) 14,458。crops は F1・101 の 1 行で box と同じ。切ると cropping 無し・box null・reset 無効・crops 空・N(緑) 14,856。SwiftShader → common_causes[0]"
+  FT-401:
+    status: pass
+    date: '2026-11-03'
+    note: "B(赤)へホイール 16 段で N(緑) 0。入れた箱は中心 (20.15,8,8)・辺 (40.29,16,16)・yaw 0 でサイトの箱の内、x の上端 40.29 < 56。view-fit の後に下へ 5,000px 見回して N(赤)・N(緑) とも 0、その画で入れた箱は中心 (28,8,8)・辺 (56,16,16)・yaw 0。SwiftShader → common_causes[0]"
+  FT-402:
+    status: pass
+    date: '2026-11-03'
+    note: "開く前と D1・D2 を hold した間は crop-toggle・crop-reset とも無効、強制で押しても切のまま・cropping 無し、範囲は空。D1 を解くと範囲 16.0 × 16.0 × 16.0 が出て toggle 有効・reset 無効のまま。crops は空。"
+  FT-403:
+    status: pass
+    date: '2026-11-03'
+    note: "離す前に x の上端 16.8(16〜40)、N(緑) 0、crops は B0 のまま。離すと中心 (8.4,8,8)・辺 (16.8,16,16) で x の下端・y・z・yaw は B0 と同じ、crops も同じ。表示 9,000、N(赤) 14,101、N(緑) 0。face:z+ 5 割で z の上端だけ 16→8.74。SwiftShader → common_causes[0]"
+  FT-404:
+    status: pass
+    date: '2026-11-03'
+    note: "face:x+ を face:x- の先へ引くと x の辺 0.1・x の下端 0 のまま、y・z・yaw は不変。face:z+ も z の辺 0.1・z の下端 0。crops は口 C と同じで辺は 0.1 以上。view-cropping あり、notice-bar 無し。"
+  FT-405:
+    status: pass
+    date: '2026-11-03'
+    note: "h = corner:+-+ を (−80,−40)px D。辺 x 56→52.39・y 16→12.46(どちらも 0.05 以上)、z の辺・中心の z・yaw は不変。対角の鉛直の辺 (x,y) は (0,16) のまま。crops は口 C と同じ。"
+  FT-406:
+    status: pass
+    date: '2026-11-03'
+    note: "axis:x を face:x+ の向きへ 60px で中心の x だけ 28→32.38。axis:z を上へ 60px で中心の z だけ 8→13.19。辺・yaw・他の成分は直前と同じ、crops も口 C と同じ。"
+  FT-407:
+    status: pass
+    date: '2026-11-03'
+    note: "arc は見回し無しで 1 つ。右へ 80px で yaw 0→1.255、中心・辺は不変、crops の yaw も同じ。回した後の axis:x の 60px で中心が箱の x 軸に沿って 7.27 m 動き、直交成分は 1e-15。"
+  FT-408:
+    status: pass
+    date: '2026-11-03'
+    note: "取っ手から 367px 離れた点の左ドラッグ D 14.9、Shift+左 D 13.4、右ドラッグ D 13.9、ホイール 2 段 D 12.6、W 1 秒 D 13.0。どの後も box・crops は B0 のまま。SwiftShader → common_causes[0]"
+    # 手順どおりの順では左ドラッグの後に face:x+ が canvas の外(x 984 > 幅 950)へ出て「face:x+ の上で」を行えず D 0 になった(試験の口は canvas の外の取っ手も返す)。Shift+左・右の前に view-fit で face:x+ を canvas の中へ戻して実施した(view-fit は箱を変えない)
+  FT-409:
+    status: pass
+    date: '2026-11-03'
+    note: "5 割まで引いた間は x の上端 28(B0 の 56 より小)。Escape の直後に box が B0 へ戻り、さらに 50px 動かして離した後も box・crops とも B0 のまま。"
+  FT-410:
+    status: fail
+    date: '2026-11-03'
+    note: "ホバーした角の四角が (255,255,255)→(242,201,76) で、G が 54 下がり期待「R・G が ±40」を外れる(ライト・ダークとも)。他は合格: 凡例 1〜9 と配置は図どおり、面の丸 x+ (255,77,77)・y+ (77,214,77)・z+ (77,139,255)、cursor は grab と auto、ライト・ダークの差 0。証跡 temp/site-vantage-ft-shots/FT-410/hover-light.png・hover-dark.png。SwiftShader → common_causes[0]"
+  FT-411:
+    status: pass
+    date: '2026-11-03'
+    note: "縮めて落ち着いた後、ホイール 5 段・右へ 200px・view-fit の間に D2 の octree.bin の要求 0、表示 9,000、N(緑) 0。リセット後は表示 18,000、N(緑) 14,458。SwiftShader → common_causes[0]"
+  FT-412:
+    status: pass
+    date: '2026-11-03'
+    note: "Deep 棟で face:x+ 3 割で x の上端 4.8(< 8)。ホイール 1 段で段 3 のノードの要求 20 本(r043・r030 等)、どれも x の最小が 8 未満、x の最小 8 以上のノードの要求 0。"
+  FT-413:
+    status: pass
+    date: '2026-11-03'
+    note: "再起動して D1 を hold した間から toggle 入り・「クロップ中」あり・box が B1(中心 (8.4,8,8)・辺 (16.8,16,16))。解いた後 D2 の octree.bin の要求 0、表示 9,000、N(緑) 0。リセットで D2 の要求 9、表示 18,000、N(緑) 14,458。"
+  FT-414:
+    status: pass
+    date: '2026-11-03'
+    note: "Beta は toggle 切・cropping 無し・box null・表示 9,000。Alpha へ戻ると toggle 入り・box B1・表示 9,000・D2 の要求 0。Beta へ戻ると B2、Alpha は切った後に開き直しても切。最後の crops は 102 の 1 行だけ。"
+  FT-415:
+    status: pass
+    date: '2026-11-03'
+    note: "D2 hold 中に入れた B1 は辺 (16,16,16)(x の上端 16)。範囲が 56.0 × 16.0 × 16.0 へ広がっても B1 のまま。円弧と face:y+ で変えた後のリセットで中心 (28,8,8)・辺 (56,16,16)・yaw 0、crops も同じ、再起動の後もその箱。"
+  FT-416:
+    status: pass
+    date: '2026-11-03'
+    note: "F2 へ替えると cropping 無し・口 C null・crops の F1 の行は残る。F1 へ戻すと B1。ログアウトで cropping が消え F1 の行は残り、ログインし直すと B1。F1 を削除すると crops に F1 の行が無い。"
+  FT-417:
+    status: pass
+    date: '2026-11-03'
+    note: "手順 W の後の縮めで notice-bar 1 件(閉じる操作あり、dialog 無し、3D の見回し D 6.8・右パネルの point-size に当たる)、cropping あり、表示 9,000、box は縮んだ箱。閉じると消え、face:z+ の D で再び出る。フォルダを消した後の axis:x の D で crops が口 C と同じ。"
+  FT-418:
+    status: pass
+    date: '2026-11-03'
+    note: "起動して notice-bar 無し。Alpha は toggle 切・cropping 無し・表示 18,000。Beta は toggle 入り・box が書いた箱 (8,8,8)/(8,8,8)。theme で書かせた後の crops は F1・102 の 1 行だけ。"
+  FT-419:
+    status: pass
+    date: '2026-11-03'
+    note: "縮める前の B(赤) と、ホイール 3 段・右へ 100px の後の view-fit の B(赤) が同じ (13,334,320,307)。loseContext から restoreContext の後、box は縮めた箱のまま、cropping あり、N(赤) 14,028、N(緑) 0。SwiftShader → common_causes[0]"
+  FT-420:
+    status: pass
+    date: '2026-11-03'
+    note: "日本語「クロップ」「箱をリセット」「クロップ中」。英語「Crop」「Reset box」「Cropping」、知らせも英文で CJK 無し(toggle・reset に title・aria-label は無い)。日本語へ戻すと知らせが日本語の文へ替わる。切り替えの前後で box は同じ、cropping あり。"
+  FT-421:
+    status: fail
+    date: '2026-11-03'
+    note: "axis:z の掴む位置を上へ 80px D すると中心の y が動き(8→18.27、のちに face:y の辺も伸びる)z は 8 のまま、10 回で z の下端が 0 で 16 を超えない。全体を表示の視点はカメラが箱の中心の x の面にあり axis:y と axis:z の線が画面で重なる(見回し後も同じ)。証跡 temp/site-vantage-ft-shots/FT-421/empty.png・DIAG-421/it0〜it3.png、再現の記録 [D421]"
+    # 空の箱の表示そのもの(y へ外れた箱で N(赤)・N(緑) 0、cropping あり、表示 0、view-failed・notice-bar 無し)は確認できた。z を動かす前提が崩れているので fail とし、仕様(axis:x を先に動かす等)か取っ手の当たりの順の判断を求める
+  FT-422:
+    status: blocked
+    date: '2026-11-03'
+    note: "POI の表示が無いブランチのため実施していない → common_causes[1]"

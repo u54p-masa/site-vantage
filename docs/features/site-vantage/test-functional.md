@@ -130,6 +130,8 @@ updated: 2026-11-03
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 未実施
+- 最終実施: 2026-11-03(FT-400〜FT-422 のみ。偽 IVION・SwiftShader。FT-1〜FT-91 は未実施)
+- 合否: pass 19 / fail 2(FT-410・FT-421)/ blocked 1(FT-422)
+- タスク: [20261103-site-vantage-cloud-crop](../../tasks/doing/20261103-site-vantage-cloud-crop.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
