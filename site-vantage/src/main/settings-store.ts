@@ -16,6 +16,7 @@ import {
   isSelectionOpacity,
 } from '../shared/bridge-api.ts';
 import { readAiLabelSettings } from '../shared/ai-api.ts';
+import { applyPlateSettingsPatch, readPlateSettings } from '../shared/plate-api.ts';
 import { applyCropPatch, readCropRows } from '../shared/crop.ts';
 import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
 import { filterSiteRows } from '../shared/site-rows.ts';
@@ -93,6 +94,8 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     showPois: typeof o['showPois'] === 'boolean' ? o['showPois'] : DEFAULT_SETTINGS.showPois,
     model3d: readModel3d(o['model3d']),
     aiLabel: readAiLabelSettings(o['aiLabel']),
+    // 無いグループの ID は読むときに外す(PlateService が withExistingGroups でグループの一覧と合わせる。詳細設計 §16.9.3)。
+    plates: readPlateSettings(o['plates']),
   };
 }
 
@@ -206,6 +209,7 @@ export class SettingsStore {
         selectionBox: { ...cur.model3d.selectionBox, ...patch.model3d?.selectionBox },
       },
       aiLabel: { ...cur.aiLabel, ...patch.aiLabel },
+      plates: applyPlateSettingsPatch(cur.plates, patch.plates),
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };

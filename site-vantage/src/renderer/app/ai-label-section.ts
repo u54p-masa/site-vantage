@@ -92,6 +92,9 @@ const RATIOS = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
           @case ('updating') {
             <div class="status" data-testid="ai-label-status">{{ i18n.t('aiLabel.updating') }}</div>
           }
+          @case ('plateRunning') {
+            <div class="status" data-testid="ai-label-status">{{ i18n.t('aiLabel.plateRunning') }}</div>
+          }
           @case ('unusable') {
             @if (status(); as s) {
               <div class="status muted" data-testid="ai-label-status">{{ line(s) }}</div>

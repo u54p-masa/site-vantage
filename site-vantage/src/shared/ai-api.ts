@@ -1,5 +1,6 @@
 // AI のラベル付けの IPC の口(詳細設計 §15.9、機能設計 §14.4)。チャネル・値の形・理由のコード・引数の検証関数を持つ。
 // どの値にも鍵・ポート・pid・導入先のパス・token・パノラマの画像・署名付き URL を載せない(§15.9.1 の不変条件)。
+import type { PlateAvailability, RunOwner } from './plate-api.ts';
 import type { Result } from './result.ts';
 
 export const AI_CHANNELS = {
@@ -101,6 +102,10 @@ export interface AiStatus {
   readonly job: AiJob | null;
   /** 知らせ(今は samSlow だけ)。 */
   readonly notices: readonly AiNoticeReason[];
+  /** 実行の錠の持ち主(AI のラベル付けとプレートの読み取りは 1 つずつ。詳細設計 §16.9.1)。 */
+  readonly running: RunOwner | null;
+  /** プレートの読み取りを使えるかと理由・OCR の部品(詳細設計 §16.9.1)。 */
+  readonly plates: PlateAvailability;
 }
 
 /** 点検の 1 行(機能設計 §14.2.2)。ok が偽なら reason。 */

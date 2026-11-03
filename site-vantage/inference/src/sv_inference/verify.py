@@ -2,6 +2,8 @@
 
 - `verify env`(段 `verifyEnv`): モデルを読まずに、PyTorch と SAM のコードの import・CUDA の小さな計算・
   `llama-server --version` が固定したタグを返し、`--list-devices` が GPU を認めることを見る。
+- `verify ocr`(段 `verifySample` の OCR。詳細設計 §16.4.6): 同梱の見本のプレート(samples/plates/)を OCR の子で読み、
+  期待の文字列がそろうかを見る。結果に 1 枚の時間の最大と PC のメモリの最大を返す。読んだ文字列は出さない。
 - `verify sample --tier <段>`(段 `verifySample`): 同梱の見本(samples/)をその段の載せ方と精度で切り出し、
   基準の結果と比べる(物ごとの切り出しの IoU 0.95 以上・物の数と箱の数の一致)。結果に精度・1 面の時間・
   ピークの GPU のメモリ(CUDA の空きの待機時からの減りの最大)・PC のメモリの最大を返す。
@@ -11,6 +13,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import unicodedata
 import threading
 import time
 from pathlib import Path
@@ -198,3 +201,60 @@ def run(action: Callable[[], dict[str, Any]], stdout: IO[str], stage: str) -> in
     emit(stdout, {"event": "progress", "stage": stage, "done": 1, "total": 1})
     emit(stdout, result)
     return 0
+
+
+# ---- verify ocr(詳細設計 §16.4.6) ----
+
+OcrRead = Callable[[int, np.ndarray, str, bool], tuple[str, list[dict[str, Any]]]]
+
+
+def normalize_text(text: str) -> str:
+    """照合の正規化: NFKC・空白を除く・英字を大文字。"""
+    return "".join(unicodedata.normalize("NFKC", text).split()).upper()
+
+
+def load_plates(directory: Path) -> list[dict[str, Any]]:
+    from PIL import Image
+
+    spec = json.loads((directory / "plates.json").read_text(encoding="utf-8"))
+    out = []
+    for entry in spec["plates"]:
+        with Image.open(directory / entry["image"]) as img:
+            pixels = np.asarray(img.convert("RGB"), dtype=np.uint8)
+        if not entry["expect"] or entry["script"] not in ("latin", "japanese", "mixed"):
+            raise VerifyError("sample")
+        out.append({"image": pixels, "script": entry["script"], "vertical": bool(entry["vertical"]),
+                    "expect": [normalize_text(e) for e in entry["expect"]]})
+    return out
+
+
+def verify_ocr(plates_dir: Path, read: OcrRead, *, ram_used: Callable[[], int | None],
+               clock: Callable[[], float] = time.monotonic,
+               progress: Callable[[int, int], None] = lambda done, total: None) -> dict[str, Any]:
+    """見本のプレートを OCR で読み、期待の文字列がすべて読みに含まれるかを見る。"""
+    try:
+        plates = load_plates(plates_dir)
+    except VerifyError:
+        raise
+    except (OSError, ValueError, KeyError, TypeError):
+        raise VerifyError("sample") from None
+    seconds: list[float] = []
+    ok = True
+    with _Peak(ram_used) as ram_peak:
+        for done, plate in enumerate(plates):
+            progress(done, len(plates))
+            start = clock()
+            try:
+                status, lines = read(done + 1, plate["image"], plate["script"], plate["vertical"])
+            except Exception:  # noqa: BLE001
+                raise VerifyError("modelFailed") from None
+            seconds.append(clock() - start)
+            if status != "ok":
+                raise VerifyError("modelFailed")
+            joined = "".join(normalize_text(str(line.get("text", ""))) for line in lines)
+            ok = ok and all(expect in joined for expect in plate["expect"])
+    progress(len(plates), len(plates))
+    if not ok:
+        raise VerifyError("sampleMismatch")
+    return {"event": "result", "ok": True, "kind": "ocr", "secondsPerImage": round(max(seconds, default=0.0), 3),
+            "peakRamMiB": ram_peak.peak}

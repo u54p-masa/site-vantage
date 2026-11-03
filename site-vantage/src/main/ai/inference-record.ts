@@ -34,6 +34,12 @@ export interface VersionVerification {
   readonly tiers: Readonly<Record<string, TierVerification>>;
 }
 
+/** OCR の環境(§16.4.6)。version は OCR の環境を作った推論の部品の版(版の環境の中の ocr/.venv)、models は取ったモデルの ID。 */
+export interface InstalledOcr {
+  readonly version: string;
+  readonly models: readonly string[];
+}
+
 export interface InstallRecord {
   readonly version: 1;
   readonly current: InstalledVersion;
@@ -43,6 +49,8 @@ export interface InstallRecord {
   readonly models: Readonly<Record<string, InstalledModel>>;
   /** 版 → 確かめの結果。 */
   readonly verification: Readonly<Record<string, VersionVerification>>;
+  /** OCR の環境(§16.4.6)。作り終えてモデルを取り終えたときだけ書く。無い記録(OCR の前の版)は null と同じ。 */
+  readonly ocr?: InstalledOcr | null;
 }
 
 export type RecordRead = { readonly state: 'missing' } | { readonly state: 'broken' } | { readonly state: 'ok'; readonly record: InstallRecord };
@@ -113,6 +121,24 @@ function verifications(v: unknown): Record<string, VersionVerification> | null {
   return out;
 }
 
+function installedOcr(v: unknown): InstalledOcr | null | undefined {
+  if (v === undefined || v === null) return null;
+  if (!isRecord(v) || !isInferenceVersion(v['version']) || !Array.isArray(v['models'])) return undefined;
+  const models = v['models'] as unknown[];
+  if (models.length === 0 || models.length > 8 || !models.every((id) => typeof id === 'string' && MODEL_ID_RE.test(id)) || new Set(models).size !== models.length) return undefined;
+  return { version: v['version'], models: [...(models as string[])] };
+}
+
+/** プレートの読み取りの OCR の導入の状態(AiStatus.plates.ocr の元。§16.4.1・§16.9.1)。
+ * installed は今の版の環境に OCR の環境があり、そのモデルがすべて記録に在るとき真。version は OCR の環境を作った推論の部品の版。 */
+export function ocrInstallState(read: RecordRead): { readonly installed: boolean; readonly version: string | null } {
+  if (read.state !== 'ok') return { installed: false, version: null };
+  const ocr = read.record.ocr ?? null;
+  if (ocr === null) return { installed: false, version: null };
+  const installed = ocr.version === read.record.current.version && ocr.models.every((id) => read.record.models[id] !== undefined);
+  return { installed, version: installed ? ocr.version : null };
+}
+
 /** install.json の値を確かめる。形が違えば null。 */
 export function parseInstallRecord(v: unknown): InstallRecord | null {
   if (!isRecord(v) || v['version'] !== INSTALL_RECORD_VERSION) return null;
@@ -124,8 +150,10 @@ export function parseInstallRecord(v: unknown): InstallRecord | null {
   if (distro !== null && distro !== WSL_DISTRO) return null;
   const models = installedModels(v['models']);
   const verification = verifications(v['verification']);
-  if (models === null || verification === null) return null;
-  return { version: INSTALL_RECORD_VERSION, current, previous, distro, models, verification };
+  const ocr = installedOcr(v['ocr']);
+  if (models === null || verification === null || ocr === undefined) return null;
+  // ocr の無い記録(OCR の前の版)はそのまま読み、書き戻しで項目を足さない。
+  return { version: INSTALL_RECORD_VERSION, current, previous, distro, models, verification, ...(v['ocr'] === undefined ? {} : { ocr }) };
 }
 
 function readJson(path: string): { readonly found: false } | { readonly found: true; readonly value: unknown; readonly parsed: boolean } {

@@ -163,3 +163,36 @@ def test_verify_run_lines() -> None:
         assert verify.run(boom, out, "verifySample") == 1
         assert json.loads(out.getvalue().splitlines()[-1]) == {"event": "error", "kind": kind}
         assert "zz-secret" not in out.getvalue()
+
+
+def test_verify_ocr_samples(tmp_path: Path) -> None:
+    """verify ocr は同梱の見本のプレートを読み、期待の文字列がそろうかを見る(詳細設計 §16.4.6)。"""
+    plates_dir = Path(__file__).resolve().parents[1] / "samples" / "plates"
+    spec = json.loads((plates_dir / "plates.json").read_text(encoding="utf-8"))
+    answers = {i + 1: [{"text": e} for e in p["expect"]] for i, p in enumerate(spec["plates"])}
+    seen: list[tuple[str, bool, tuple[int, ...]]] = []
+
+    def read(rid: int, image: Any, script: str, vertical: bool) -> tuple[str, list[dict[str, Any]]]:
+        seen.append((script, vertical, image.shape))
+        return "ok", answers[rid]
+
+    times = iter([0.0, 0.5, 1.0, 1.2, 2.0, 2.1])
+    result = verify.verify_ocr(plates_dir, read, ram_used=lambda: 900, clock=lambda: next(times))
+    assert result == {"event": "result", "ok": True, "kind": "ocr", "secondsPerImage": 0.5, "peakRamMiB": 900}
+    assert [s[:2] for s in seen] == [("latin", False), ("mixed", False), ("japanese", True)]
+    with pytest.raises(verify.VerifyError) as err:
+        verify.verify_ocr(plates_dir, lambda *a: ("ok", [{"text": "nothing"}]), ram_used=lambda: 1)
+    assert err.value.kind == "sampleMismatch"
+    for bad in (lambda *a: ("timeout", []), lambda *a: (_ for _ in ()).throw(RuntimeError("x"))):
+        with pytest.raises(verify.VerifyError) as err:
+            verify.verify_ocr(plates_dir, bad, ram_used=lambda: 1)
+        assert err.value.kind == "modelFailed"
+    with pytest.raises(verify.VerifyError) as err:
+        verify.verify_ocr(tmp_path, read, ram_used=lambda: 1)
+    assert err.value.kind == "sample"
+    (tmp_path / "plates.json").write_text('{"plates": [{"image": "x.png", "script": "greek", "vertical": false, "expect": ["a"]}]}')
+    Image.new("RGB", (4, 4)).save(tmp_path / "x.png")
+    with pytest.raises(verify.VerifyError) as err:
+        verify.verify_ocr(tmp_path, read, ram_used=lambda: 1)
+    assert err.value.kind == "sample"
+    assert verify.normalize_text(" ａｈｕ - 3f ") == "AHU-3F"

@@ -42,6 +42,7 @@
 | `JobResult` | 成功は `{ok: true, kind, value}`。`segment` の `value` は `{faces: {face, status, objects: {score, box?, mask}[], boxesInvalid, boxesOverLimit}[], tier, precision, models}`(`status` は `ok`・`badFormat`・`timeout`・`modelFailed`、`mask` は 127,008 バイトの 1 ビットの格子)、`translate` は `{phrase}`。失敗は `{ok: false, failure: FailureKind, reason?, retryAfterMs?}` |
 | `FailureKind` | `FAILURE_KINDS = ['cancelled', 'unavailable', 'badResponse', 'resource', 'authRequired', 'rateLimited', 'quotaExceeded']`。`reason` は §15.9.2 の理由のコードで、実装が細かい理由を添えるときだけ |
 
+- プレートの読み取り(§16.4.1)で、`REQUEST_KINDS` に `plateDetect`・`readText`、`Capabilities` に `readers`(使える読み手 `vlm`・`ocr` の列)と `lanes`(通り道ごとに同時に投入してよい数 `{gpu: 1, cpu: 1}`)、`limits` に `readTextLongSideMax`、関数 `laneOf(request)`(要求の通り道 `gpu`・`cpu`。`readText` の `ocr` だけが `cpu`)を足す。形と決めごとは §16.4.1 が正。
 - 型にパス・ポート・pid・鍵・資格情報・GPU の番号を持たせない。`place` は表示のための値だけとする。
 - `checkRequest(capabilities, request)`: 種類が `requestKinds` に無い、方式が `methods` に無い、`faceSize` が `faceSizeMax` を超える、面の数が `facesPerJobMax` を超える、指示が上限を超える、のどれかで理由を返す。`AiService` は投入の前にこれを通す。
 

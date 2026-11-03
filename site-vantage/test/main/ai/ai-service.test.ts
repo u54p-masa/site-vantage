@@ -112,7 +112,7 @@ describe('UT-1691 調べは 60 秒で打ち切り、最後の JSON の行を読�
 });
 
 describe('UT-1692 AiStatus は変わったときだけ ai:changed で送り、ポート・pid・鍵・パスを持たない', () => {
-  const KEYS = ['provider', 'installed', 'version', 'judgement', 'reasons', 'modes', 'tiers', 'autoTier', 'tier', 'tierFallback', 'process', 'form', 'precision', 'gpu', 'models', 'tokenSaved', 'job', 'notices'];
+  const KEYS = ['provider', 'installed', 'version', 'judgement', 'reasons', 'modes', 'tiers', 'autoTier', 'tier', 'tierFallback', 'process', 'form', 'precision', 'gpu', 'models', 'tokenSaved', 'job', 'notices', 'running', 'plates'];
 
   it('状態が変わるたびに 1 回で、同じ値の再計算では送らない', async () => {
     const provider = new FakeProvider();
@@ -459,5 +459,50 @@ describe('AiService の休ませ・導入の口・サイトの口の分岐(White
     await vi.waitFor(() => expect(workers[0]!.posted.filter((m) => m.type === 'faces')).toHaveLength(2));
     workers[0]!.emit('message', { type: 'faces', requestId: 3, faces: [new Uint8Array(3)] });
     expect(await p).toEqual({ ok: false, error: { kind: 'skipped', reason: 'panoCorrupt' } });
+  });
+});
+
+describe('UT-1928 AiStatus の plates は文の指示と OCR の部品の有無から使えるかと理由を返す', () => {
+  const OCR = { version: '1.2.3', models: ['sam3.1'] };
+  /** 本物の LocalProvider(推論の部品は止まっている)で、記録と調べの組から AiStatus を作る。 */
+  async function statusOf(read: RecordRead, probeOcr: { ok: boolean; version: string | null } | null): Promise<AiStatus> {
+    const h = makeHarness(tmp());
+    const freeMiB = read.state === 'ok' && Object.keys(read.record.models).length === 1 ? 5 * 1024 : 7 * 1024;
+    const provider = new LocalProvider({
+      process: h.process,
+      probe: async () => ({ kind: 'ok', result: probeValue({ freeMiB }), ...(probeOcr === null ? {} : { ocr: probeOcr }) }),
+      record: () => read,
+      manifest: () => (read.state === 'ok' ? manifestValue() : null),
+    });
+    const { service } = makeService({ provider: provider as unknown as FakeProvider });
+    service.start();
+    await flushAll();
+    return service.status();
+  }
+  const withOcr = (models: Parameters<typeof recordValue>[0] = ['sam', 'q2', 'q4', 'q8']): RecordRead => ({ state: 'ok', record: { ...recordValue(models), ocr: OCR } as ReturnType<typeof recordValue> });
+
+  it('a〜e', async () => {
+    // a. readers [vlm, ocr]・plateDetect あり。
+    const a = await statusOf(withOcr(), { ok: true, version: '3.1.0' });
+    expect(a.judgement).toBe('usable');
+    expect(a.plates).toEqual({ usable: true, reasons: [], ocr: { installed: true, version: '1.2.3' } });
+    expect(a.running).toBeNull();
+    // b. readers [vlm](OCR の部品を導入していない)。
+    const b = await statusOf(okRecord, null);
+    expect(b.plates).toEqual({ usable: false, reasons: ['ocrNotInstalled'], ocr: { installed: false, version: null } });
+    // c. 文の指示を使えない(plateDetect なし)。
+    const c = await statusOf(withOcr(['sam']), { ok: true, version: '3.1.0' });
+    expect(c.judgement).toBe('usable');
+    expect(c.modes).toEqual(['word']);
+    expect(c.plates).toEqual({ usable: false, reasons: ['noSentence'], ocr: { installed: true, version: '1.2.3' } });
+    // d. install.json の ocr が在り、調べの ocr.ok が偽(調べが ocr を返さないときも)。
+    for (const probe of [{ ok: false, version: null }, null]) {
+      const d = await statusOf(withOcr(), probe);
+      expect(d.plates, JSON.stringify(probe)).toEqual({ usable: false, reasons: ['ocrBroken'], ocr: { installed: true, version: '1.2.3' } });
+    }
+    // e. 推論の部品が未導入。
+    const e = await statusOf({ state: 'missing' }, null);
+    expect(e.judgement).toBe('notInstalled');
+    expect(e.plates).toEqual({ usable: false, reasons: ['notInstalled', 'ocrNotInstalled'], ocr: { installed: false, version: null } });
   });
 });

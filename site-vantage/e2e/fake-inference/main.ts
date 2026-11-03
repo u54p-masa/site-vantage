@@ -2,7 +2,8 @@
 // 形: node e2e/fake-inference/main.ts [--scenario <筋書きの JSON>] <serve|probe|verify|fetch> ...(下位のコマンドの引数はアプリが後ろに付ける)。
 // 製品のコードを読み込まない。下位のコマンドの出力の形は inference/src/sv_inference/__main__.py・probe.py・verify.py・fetch.py と同じ。
 import { type Scenario, loadScenario } from './scenario.ts';
-import { FakeInferenceServer, installedModels, readKeyLine } from './serve.ts';
+import { FAKE_OCR_ENV_VERSION } from './install.ts';
+import { FakeInferenceServer, installedModels, installedOcr, readKeyLine } from './serve.ts';
 
 const KEY_RE = /^[0-9a-f]{64}$/;
 
@@ -24,9 +25,13 @@ async function serve(scenario: Scenario, args: readonly string[]): Promise<void>
   process.stdin.resume();
 }
 
-/** `probe`: GPU がある体の調べの結果(最後の JSON の行)。モデルは導入の記録の revision でそろっていることにする。 */
+/**
+ * `probe`: GPU がある体の調べの結果(最後の JSON の行)。モデルは導入の記録の revision でそろっていることにする。
+ * ocr(§16.4.6 の `{ok, version}`)は導入の記録に ocr があれば通ったことにする(筋書きの probe で上書きできる)。
+ */
 function probe(scenario: Scenario): void {
   const models = Object.fromEntries(installedModels(process.env).map((m) => [m.id, { revision: m.revision, complete: true }]));
+  const ocr = installedOcr(process.env) ? { ocr: { ok: true, version: FAKE_OCR_ENV_VERSION } } : {};
   emit({
     devices: [{ index: 0, name: 'Fake GPU', totalMiB: 24_576, freeMiB: 22_000, capability: [8, 9] }],
     driverCuda: '12.8',
@@ -35,6 +40,7 @@ function probe(scenario: Scenario): void {
     llama: { tag: 'b6000', ok: true },
     ramMiB: 65_536,
     models,
+    ...ocr,
     ...scenario.probe,
   });
 }

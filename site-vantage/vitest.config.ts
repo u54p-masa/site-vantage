@@ -26,6 +26,10 @@ export default defineConfig({
         'src/main/ai/pano-worker.ts',
         'src/renderer/ai/label.worker.ts',
         'src/renderer/view/pano-markers.ts',
+        // プレートの読み取りの worker の入口と、記録の印の three のオブジェクト(詳細設計 §16.16)。中身は plate-db-core.ts・plate-core.ts・plate-pick.ts・plate-fly.ts で数える。
+        'src/main/plates/plate-db-worker.ts',
+        'src/renderer/plates/plate.worker.ts',
+        'src/renderer/view/plate-markers.ts',
       ],
       reportsDirectory: 'coverage',
     },

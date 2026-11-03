@@ -19,15 +19,21 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import IO, Any, Callable
 
-from . import frames, protocol
+import numpy as np
+
+from . import frames, plate_detect, protocol, read_vlm
 from . import segment as segmenter
 from . import translate as translator
 from .auth import Authenticator, body_sha256, request_canonical
+from .lanes import Lane, Lanes
+from .ocr_proc import OcrProcess, OcrStartError
 from .protocol import ProtocolError
 from .residency import GpuMemoryError, Residency
 
 API_VERSION = 1
 BODY_MAX = 64 * 1024 * 1024
+#: パスごとの本文の上限(詳細設計 §16.4.2)。他は BODY_MAX。
+BODY_LIMITS = {"/v1/read-text": 8 * 1024 * 1024, "/v1/plate-detect": 64 * 1024 * 1024}
 _DIGITS = re.compile(r"[0-9]{1,20}")
 
 log = logging.getLogger("sv_inference.server")
@@ -83,22 +89,32 @@ def _error(status: int, code: str) -> Reply:
 BAD_REQUEST = (400, "badRequest")
 
 
+def ocr_model(ocr: OcrProcess) -> dict[str, str]:
+    """`read-text` の `ocr` の応答の `model`。ID は PP-OCRv5、revision は 3 つのモデルの revision の先頭 12 字の連なり。"""
+    revisions = [str(m.get("revision", ""))[:12] for m in ocr.ready_models if isinstance(m, dict)]
+    return {"id": "pp-ocrv5", "revision": "+".join(revisions) or "unknown"}
+
+
 class App:
-    """認証の後の処理。状態(`loading`・`idle`・`busy`・`failed`)と、GPU を使う要求の 1 つの枠を持つ。"""
+    """認証の後の処理。状態(`loading`・`idle`・`busy`・`failed`)と、GPU と CPU の通り道(lanes.py)を持つ。
+
+    OCR の子(ocr_proc.py)は OCR の環境を導入済みのときだけ渡され、`read-text` の `ocr` が使う。
+    """
 
     def __init__(self, residency: Residency, *, form: str, clock: Callable[[], int],
-                 gpu_used: Callable[[], int] = lambda: 0, pid: int | None = None) -> None:
+                 gpu_used: Callable[[], int] = lambda: 0, pid: int | None = None,
+                 ocr: OcrProcess | None = None) -> None:
         self.residency = residency
         self.form = form
         self.port = 0
         self.pid = os.getpid() if pid is None else pid
+        self.ocr = ocr
         self._clock = clock
         self._gpu_used = gpu_used
-        self._gpu = threading.Lock()
+        self.lanes = Lanes()
         self._state_lock = threading.Lock()
         self._loaded = False
         self._load_error: str | None = None
-        self._busy = False
         self._current: segmenter.CancelToken | None = None
         self.on_shutdown: Callable[[], None] = lambda: None
 
@@ -111,7 +127,7 @@ class App:
                 return "failed"
             if not self._loaded:
                 return "loading"
-            return "busy" if self._busy else "idle"
+            return "busy" if self.lanes.busy else "idle"
 
     def load(self) -> None:
         """待機の形へ読み込む(起動の直後に別のスレッドで呼ぶ)。"""
@@ -146,6 +162,7 @@ class App:
         routes: dict[tuple[str, str], Callable[[str | None, bytes], Reply]] = {
             ("POST", "/v1/hello"): self._hello, ("GET", "/v1/health"): self._health,
             ("POST", "/v1/translate"): self._translate, ("POST", "/v1/segment"): self._segment,
+            ("POST", "/v1/plate-detect"): self._plate_detect, ("POST", "/v1/read-text"): self._read_text,
             ("POST", "/v1/cancel"): self._cancel, ("POST", "/v1/shutdown"): self._shutdown,
         }
         handler = routes.get((method, path))  # クエリを持つパスはここで外れる(形の不正)
@@ -180,25 +197,123 @@ class App:
         return Reply(200, protocol.json_bytes({}))
 
     def _cancel(self, content_type: str | None, body: bytes) -> Reply:
+        """要求 ID で通り道を引き、gpu は §15.1.3 の取り消しの印、cpu は OCR の子の停止(詳細設計 §16.4.2)。"""
         request_id = self._json(content_type, body, protocol.parse_cancel)
-        token = self._current
-        found = token is not None and token.request_id == request_id
-        if found and token is not None:
-            token.cancel()
+        lane = self.lanes.find(request_id)
+        found = False
+        if lane == "gpu":
+            token = self._current
+            found = token is not None and token.request_id == request_id
+            if found and token is not None:
+                token.cancel()
+        elif lane == "cpu" and self.ocr is not None:
+            self.ocr.cancel()
+            found = True
         return Reply(200, protocol.json_bytes({"found": found}))
 
-    def _gpu_slot(self) -> bool:
-        if not self._gpu.acquire(blocking=False):
-            return False
-        with self._state_lock:
-            self._busy = True
-        return True
+    def _gpu_slot(self, request_id: int | None = None) -> bool:
+        return self.lanes.acquire("gpu", request_id)
 
-    def _release(self) -> None:
+    def _release(self, lane: Lane = "gpu") -> None:
+        if lane == "gpu":
+            with self._state_lock:
+                self._current = None
+        self.lanes.release(lane)
+
+    def _frames_body(self, content_type: str | None, body: bytes) -> tuple[dict[str, Any], list[memoryview]]:
+        if protocol.media_type(content_type) != frames.CONTENT_TYPE:
+            raise ProtocolError("bad content type")
+        try:
+            return frames.parse(body)
+        except frames.FrameError:
+            raise ProtocolError("bad frame") from None
+
+    def _start_gpu(self, request_id: int) -> segmenter.CancelToken | Reply:
+        """GPU の通り道を取り、取り消しの印を置く。取れなければ応答を返す。"""
+        waiting = self._not_ready()
+        if waiting is not None:
+            return waiting
+        if not self._gpu_slot(request_id):
+            return _error(409, "busy")
+        token = segmenter.CancelToken(request_id)
         with self._state_lock:
-            self._busy = False
-            self._current = None
-        self._gpu.release()
+            self._current = token
+        return token
+
+    def _plate_detect(self, content_type: str | None, body: bytes) -> Reply:
+        request = protocol.parse_plate_detect(*self._frames_body(content_type, body))
+        token = self._start_gpu(request.request_id)
+        if isinstance(token, Reply):
+            return token
+        try:
+            results = plate_detect.run(request, self.residency, token)
+            models = [{"id": m.model_id, "revision": m.revision} for m in (self.residency.sam, self.residency.qwen)]
+            payload = protocol.build_plate_detect_response(request.request_id, self.residency.tier,
+                                                           self.residency.sam.precision, models, results)
+        except segmenter.Cancelled:
+            return _error(503, "cancelled")
+        except GpuMemoryError:
+            return _error(503, "gpuMemory")
+        except Exception:  # noqa: BLE001 — 載せ替えの失敗ほか。例外の文は返さない
+            return _error(503, "modelFailed")
+        finally:
+            self._release("gpu")
+        return Reply(200, payload, frames.CONTENT_TYPE)
+
+    def _read_text(self, content_type: str | None, body: bytes) -> Reply:
+        request = protocol.parse_read_text(*self._frames_body(content_type, body))
+        if request.reader == "ocr":
+            return self._read_ocr(request)
+        token = self._start_gpu(request.request_id)
+        if isinstance(token, Reply):
+            return token
+        ask = read_vlm.VlmAsk(request.script, request.vertical,
+                              tuple(read_vlm.Item(k, n) for k, n in request.items), request.hint, request.direction)
+        image = np.frombuffer(request.rgb, dtype=np.uint8).reshape(request.height, request.width, 3)
+        qwen = self.residency.qwen
+        try:
+            token.check()
+            result = read_vlm.read(self.residency, image, ask)
+            token.check()
+        except segmenter.Cancelled:
+            return _error(503, "cancelled")
+        except GpuMemoryError:
+            return _error(503, "gpuMemory")
+        except Exception:  # noqa: BLE001
+            return _error(503, "modelFailed")
+        finally:
+            self._release("gpu")
+        out: dict[str, Any] = {"requestId": request.request_id, "status": result.status,
+                               "model": {"id": qwen.model_id, "revision": qwen.revision}}
+        if result.status == "ok":
+            out["vlm"] = result.to_json()
+        return Reply(200, protocol.json_bytes(out))
+
+    def _read_ocr(self, request: protocol.ReadTextRequest) -> Reply:
+        waiting = self._not_ready()
+        if waiting is not None:
+            return waiting
+        ocr = self.ocr
+        if ocr is None:
+            return _error(*BAD_REQUEST)
+        if not self.lanes.acquire("cpu", request.request_id):
+            return _error(409, "busy")
+        try:
+            result = ocr.read(request.request_id, request.width, request.height, request.script,
+                              request.vertical, bytes(request.rgb))
+        except OcrStartError:
+            return _error(503, "ocrStart")
+        except Exception:  # noqa: BLE001
+            return _error(503, "modelFailed")
+        finally:
+            self.lanes.release("cpu")
+        if result.status == "cancelled":
+            return _error(503, "cancelled")
+        out: dict[str, Any] = {"requestId": request.request_id, "status": result.status,
+                               "model": ocr_model(ocr)}
+        if result.status == "ok":
+            out["ocr"] = {"lines": result.lines}
+        return Reply(200, protocol.json_bytes(out))
 
     def _translate(self, content_type: str | None, body: bytes) -> Reply:
         text = self._json(content_type, body, protocol.parse_translate)
@@ -218,21 +333,10 @@ class App:
         return Reply(200, protocol.json_bytes({"phrase": phrase}))
 
     def _segment(self, content_type: str | None, body: bytes) -> Reply:
-        if protocol.media_type(content_type) != frames.CONTENT_TYPE:
-            raise ProtocolError("bad content type")
-        try:
-            header, blobs = frames.parse(body)
-        except frames.FrameError:
-            raise ProtocolError("bad frame") from None
-        request = protocol.parse_segment(header, blobs)
-        waiting = self._not_ready()
-        if waiting is not None:
-            return waiting
-        if not self._gpu_slot():
-            return _error(409, "busy")
-        token = segmenter.CancelToken(request.request_id)
-        with self._state_lock:
-            self._current = token
+        request = protocol.parse_segment(*self._frames_body(content_type, body))
+        token = self._start_gpu(request.request_id)
+        if isinstance(token, Reply):
+            return token
         try:
             results = segmenter.run(request, self.residency, token)
             payload = protocol.build_segment_response(request.request_id, self.residency.tier,
@@ -322,7 +426,7 @@ class Handler(BaseHTTPRequestHandler):
         auth = srv.auth
         lengths = self.headers.get_all("Content-Length") or []
         if (self.headers.get_all("Transfer-Encoding") or len(lengths) != 1
-                or not _DIGITS.fullmatch(lengths[0]) or int(lengths[0]) > BODY_MAX):
+                or not _DIGITS.fullmatch(lengths[0]) or int(lengths[0]) > BODY_LIMITS.get(self.path, BODY_MAX)):
             return self._reject("bodyLimit", 413)
         hosts = raw_header_values(getattr(self, "raw_lines", []), "Host")
         if hosts != [f"127.0.0.1:{srv.port}"]:
@@ -388,8 +492,10 @@ class InferenceServer(ThreadingHTTPServer):
         log.warning("reject kind=%s count=%d", kind, count)
 
     def stop(self) -> None:
-        """llama-server を止めてから待ち受けを閉じる(詳細設計 §15.3.3)。"""
+        """llama-server と OCR の子を止めてから待ち受けを閉じる(詳細設計 §15.3.3・§16.4.5)。"""
         self.app.residency.close()
+        if self.app.ocr is not None:
+            self.app.ocr.close()
         threading.Thread(target=self.shutdown, name="server-stop", daemon=True).start()
 
     def handle_error(self, request: Any, client_address: Any) -> None:

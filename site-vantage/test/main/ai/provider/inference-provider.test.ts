@@ -13,9 +13,9 @@ const seg = (over: Partial<{ method: 'word' | 'sentence'; text: string; faceSize
 
 describe('inference-provider.ts', () => {
   it('UT-1628 要求の種類と失敗の種別は列挙で持ち、checkRequest は能力に無い種類・方式と上限を超える要求を拒む', () => {
-    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate']);
+    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'plateDetect', 'readText']);
     expect([...FAILURE_KINDS]).toEqual(['cancelled', 'unavailable', 'badResponse', 'resource', 'authRequired', 'rateLimited', 'quotaExceeded']);
-    const caps = { requestKinds: ['segment'] as const, methods: ['word', 'sentence'] as const, limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500 } };
+    const caps = { requestKinds: ['segment'] as const, methods: ['word', 'sentence'] as const, limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600 } };
     // a. segment の語・6 面。
     expect(checkRequest(caps, seg())).toBeNull();
     // b. translate。

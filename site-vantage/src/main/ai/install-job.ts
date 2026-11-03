@@ -1,6 +1,8 @@
 // 導入・更新・戻し・取り除きのジョブ(詳細設計 §15.5.3・§15.5.4、機能設計 §14.2.5)と、それを LocalAdmin(詳細設計 §15.17.3)として出す InstallJobs。
 // ジョブは同時に 1 つ。子プロセス・OS のファイルの選択・推論の部品の停止は注入で受け、試験では偽と一時フォルダで行う。
 // 子の出力は 1 行 4 KiB までの JSON の行だけを読み、画面へは段と進みと理由のコードだけを渡す(原文・パスを載せない)。
+// プレートの読み取りの OCR(§16.4.6): manifest に ocr の節があれば、OCR のモデル(kind 'ocr')を同意の列に出し、選んだときだけ
+// env の段で版の環境の ocr/.venv を作り、fetch で取り、verifySample で見本のプレートを読み、install.json の ocr を書く。
 import { spawn as nodeSpawnRaw } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
@@ -15,17 +17,19 @@ import { type CheckInput, type CheckResult, type RunLike, checkWslGpu, runInstal
 import {
   type CreatedItem,
   type InstallRecord,
+  type InstalledOcr,
   type InstalledVersion,
   type JobRecord,
   type RecordRead,
   type TierVerification,
+  ocrInstallState,
   readInstallRecord,
   readJobRecord,
   writeInstallRecord,
   writeJobRecord,
 } from './inference-record.ts';
 import { INCOMPLETE_MARK, type InferenceForm, WSL_DISTRO, WSL_HOME, inferencePaths, isInferenceVersion, sidecarCommand, toWslPath, versionDir } from './inference-paths.ts';
-import { INFERENCE_API_VERSION, MANIFEST_FILE, type Manifest, type ManifestModel, readManifest } from './manifest.ts';
+import { INFERENCE_API_VERSION, MANIFEST_FILE, type Manifest, type ManifestModel, ocrModels, readManifest } from './manifest.ts';
 import type { AdminInfo, LocalAdmin } from './provider/inference-provider.ts';
 
 /** 子の出力の 1 行の上限(§15.5.3)。 */
@@ -284,6 +288,11 @@ export class InstallJobs implements LocalAdmin {
     return this.#record;
   }
 
+  /** プレートの読み取りの OCR の導入の状態(AiStatus.plates.ocr の元。§16.4.6)。 */
+  ocrState(): { readonly installed: boolean; readonly version: string | null } {
+    return ocrInstallState(this.#record);
+  }
+
   onChanged(listener: () => void): () => void {
     this.#changed.add(listener);
     return () => void this.#changed.delete(listener);
@@ -403,8 +412,9 @@ export class InstallJobs implements LocalAdmin {
     if (!(await verifyPackageFiles(dir, manifest.files, (done, total) => this.#emit(run, 'hash', done, total)))) throw new StageFail('packageHash');
     this.#checkAborted(run);
 
-    // check
-    const needed = manifest.models.filter((m) => before?.models[m.id]?.revision !== m.revision);
+    // check(OCR のモデルは選んだときだけ取るので、見積もりと needed に入れない)
+    const ocrRows = ocrModels(manifest);
+    const needed = manifest.models.filter((m) => m.kind !== 'ocr' && before?.models[m.id]?.revision !== m.revision);
     this.#emit(run, 'check', 0, 1);
     const required = manifest.disk.env + manifest.disk.temp + needed.reduce((s, m) => s + m.sizeBytes, 0);
     const checked = await this.#check({ form, root: this.#deps.root, requiredDiskBytes: required });
@@ -426,21 +436,28 @@ export class InstallJobs implements LocalAdmin {
       if (!(await this.#verify(run, 'verifyEnv', form, version, ['verify', 'env']))) throw new StageFail('verifyFailed');
     }
 
-    // selectModels・consent → fetch
+    // selectModels・consent → (OCR の env)→ fetch。OCR のモデルは版ごとの OCR の環境と組なので、manifest に ocr があれば毎回出す。
     const fetched: ManifestModel[] = [];
     const consentAt = new Map<string, string>();
-    if (needed.length > 0) {
-      const models = needed.map(toConsentModel);
-      this.#emitProgress({ stage: 'selectModels', done: 0, total: needed.length, models });
+    const offered = [...needed, ...ocrRows];
+    let ocrChosen = false;
+    if (offered.length > 0) {
+      const models = offered.map(toConsentModel);
+      this.#emitProgress({ stage: 'selectModels', done: 0, total: offered.length, models });
       this.#setStage(run, 'selectModels');
-      this.#emit(run, 'consent', 0, needed.length, { models });
-      const answer = await this.#wait(run, 'consent', needed.map((m) => m.id));
+      this.#emit(run, 'consent', 0, offered.length, { models });
+      const answer = await this.#wait(run, 'consent', offered.map((m) => m.id));
       if (answer.kind !== 'consent' || !answer.agreed) throw new StageFail('cancelled');
       const at = this.#now().toISOString();
-      for (const m of needed) if (answer.ids.includes(m.id)) {
+      // OCR は 1 つでも選べば 3 つとも使う(行の検出・認識・行の向きの組)。取り済みの同じ revision は取り直さない。
+      ocrChosen = ocrRows.some((m) => answer.ids.includes(m.id));
+      for (const m of offered) {
+        const chosen = m.kind === 'ocr' ? ocrChosen && before?.models[m.id]?.revision !== m.revision : answer.ids.includes(m.id);
+        if (!chosen) continue;
         fetched.push(m);
         consentAt.set(m.id, at);
       }
+      if (ocrChosen) await this.#ocrEnv(run, form, version, manifest);
       for (const [i, m] of fetched.entries()) {
         this.#emit(run, 'fetch', i, fetched.length);
         await this.#fetch(run, form, version, m);
@@ -457,6 +474,7 @@ export class InstallJobs implements LocalAdmin {
       verification[String(t.tier)] = result;
       this.#emit(run, 'verifySample', i + 1, tiers.length);
     }
+    if (ocrChosen) await this.#verifyOcr(run, form, version);
 
     // record
     this.#checkAborted(run);
@@ -465,7 +483,10 @@ export class InstallJobs implements LocalAdmin {
     const current: InstalledVersion = { version, form, apiVersion: manifest.apiVersion };
     const models = { ...(before?.models ?? {}) };
     for (const m of fetched) models[m.id] = { revision: m.revision, licenseName: m.licenseName, licenseUrl: m.licenseUrl, consentAt: consentAt.get(m.id)! };
+    // OCR を選ばなかった更新は前の版の OCR の記録を残す(戻しで前の版へ戻ったときにまた使える。installed は版で決まる)。
+    const ocr: InstalledOcr | null = ocrChosen ? { version, models: ocrRows.map((m) => m.id) } : (before?.ocr ?? null);
     const record: InstallRecord = {
+      ...(ocr !== null || manifest.ocr !== null || before?.ocr !== undefined ? { ocr } : {}),
       version: 1,
       current,
       previous: op === 'update' ? before!.current : null,
@@ -473,6 +494,7 @@ export class InstallJobs implements LocalAdmin {
       models,
       verification: { ...(before?.verification ?? {}), [version]: { at: this.#now().toISOString(), tiers: verification } },
     };
+
     this.#rm(join(dir, INCOMPLETE_MARK));
     this.#writeRecord(record);
     this.#rm(this.#paths.job);
@@ -540,6 +562,40 @@ export class InstallJobs implements LocalAdmin {
     await this.#runOk(run, join(this.#system32, 'tar.exe'), ['-x', '-f', archive, '-C', llamaDir], 'envFailed');
     this.#tryRm(archive);
     this.#emit(run, 'env', 3, 3);
+  }
+
+  /** OCR の環境(§16.4.6)を版の環境の ocr/.venv に作る。native は uv venv と uv pip sync、WSL2 は setup-ocr.sh。 */
+  async #ocrEnv(run: Running, form: InferenceForm, version: string, manifest: Manifest): Promise<void> {
+    const req = manifest.ocr!.requirements;
+    const dir = versionDir(this.#deps.root, version)!;
+    this.#emit(run, 'env', 0, 2);
+    if (form === 'wsl') {
+      await this.#runOk(
+        run,
+        join(this.#system32, 'wsl.exe'),
+        ['-d', WSL_DISTRO, '-u', 'sv', '--cd', WSL_HOME, '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-ocr.sh')), version, req.wsl],
+        'envFailed',
+      );
+      this.#emit(run, 'env', 2, 2);
+      return;
+    }
+    const uv = this.#deps.uvCommand ?? 'uv';
+    const win = this.#platform === 'win32';
+    const venv = join(dir, 'ocr', '.venv');
+    const python = win ? join(venv, 'Scripts', 'python.exe') : join(venv, 'bin', 'python');
+    await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir });
+    this.#emit(run, 'env', 1, 2);
+    await this.#runOk(run, uv, ['pip', 'sync', win ? req.native : req.wsl, '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir });
+    this.#emit(run, 'env', 2, 2);
+  }
+
+  /** 見本のプレートを OCR で読む(verify ocr)。結果の形が違えば verifyFailed。 */
+  async #verifyOcr(run: Running, form: InferenceForm, version: string): Promise<void> {
+    this.#emit(run, 'verifySample', 0, 1);
+    const r = await this.#sidecar(run, form, version, ['verify', 'ocr'], 'verifyFailed', { offline: true });
+    const v = r.result;
+    if (v === null || v['ok'] !== true || v['kind'] !== 'ocr') throw new StageFail('verifyFailed');
+    this.#emit(run, 'verifySample', 1, 1);
   }
 
   /** curl.exe で取り、SHA-256 を確かめる。合わなければ消して envFailed。 */

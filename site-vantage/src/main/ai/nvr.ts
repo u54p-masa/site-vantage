@@ -1,4 +1,4 @@
-// .nvr の分解と画像の段の組み立て(詳細設計 §15.6.3)。分解の検査は bundle-editor の core の nvr/nvr-archive.ts の
+// .nvr の分解と画像の段の組み立て(詳細設計 §15.6.3・§16.5.4)。分解の検査は bundle-editor の core の nvr/nvr-archive.ts の
 // NvrArchive.parse、エントリの割り当ては nvr/layout.ts の slotOf を写す(写した部分を変えるときは BE の側と一緒に直す)。
 // 配置: NVR\x01(4)・本体(エントリの連結)・サイズ表(件数 × 4 big-endian)・フッタ 42(本体の SHA-256 32・件数 4 big-endian・版 3・RVN)。
 // 読めない・壊れているものは例外を外へ出さず null(呼び手が panoCorrupt にする)。
@@ -16,7 +16,7 @@ export const NVR_MIN_SIZE = 46;
 /** 型ごとのエントリ数。 */
 export const NVR_ENTRY_COUNT = { equirect: 160, cubemap: 240 } as const satisfies Record<NvrFormat, number>;
 /** 段ごとの画像のエントリ数(正距円筒は横 8 × 縦 4、キューブは 6 面 × 横 2 × 縦 4)。 */
-const LEVEL_ENTRIES = { equirect: 32, cubemap: 48 } as const satisfies Record<NvrFormat, number>;
+export const LEVEL_ENTRIES = { equirect: 32, cubemap: 48 } as const satisfies Record<NvrFormat, number>;
 /** 画像の段の数。 */
 export const LEVEL_COUNT = 4;
 
@@ -68,16 +68,40 @@ export function equirectWidthOf(format: NvrFormat, tileWidth: number): number {
 }
 
 /**
- * 正距円筒の横が 4,096 以上になる最も浅い段を、段 0 から順に段の最初のタイルの見出しだけを読んで選ぶ(無ければ段 3)。
+ * 正距円筒の横が minWidth(既定 4,096。細かく探すときは 8,192)以上になる最も浅い段を、段 0 から順に段の最初のタイルの見出しだけを読んで選ぶ(無ければ段 3)。
  * 見出しが読めない段に当たれば null。
  */
-export function selectLevel(archive: NvrArchive): number | null {
+export function selectLevel(archive: NvrArchive, minWidth: number = EQUIRECT_WIDTH): number | null {
   for (let level = 0; level < LEVEL_COUNT; level++) {
     const size = readTileSize(archive.entries[levelEntryIndex(archive.format, level, 0)] as Uint8Array);
     if (size === null) return null;
-    if (equirectWidthOf(archive.format, size.width) >= EQUIRECT_WIDTH) return level;
+    if (equirectWidthOf(archive.format, size.width) >= minWidth) return level;
   }
   return LEVEL_COUNT - 1;
+}
+
+/** 最も深い段(正距円筒の横の画素が最も大きい段)とそのタイルの大きさ(§16.5.4)。 */
+export interface DeepestLevel {
+  readonly level: number;
+  readonly tileWidth: number;
+  readonly tileHeight: number;
+  /** その段の正距円筒の横の画素 Wf。 */
+  readonly equirectWidth: number;
+}
+
+/**
+ * 段 0〜3 の最初のタイルの見出しだけを読み、正距円筒の横が最も大きい段を選ぶ(並べば浅い段)。
+ * 見出しが読めない段がある・縦横比が型と違えば null。
+ */
+export function deepestLevel(archive: NvrArchive): DeepestLevel | null {
+  let best: DeepestLevel | null = null;
+  for (let level = 0; level < LEVEL_COUNT; level++) {
+    const size = readTileSize(archive.entries[levelEntryIndex(archive.format, level, 0)] as Uint8Array);
+    if (size === null || !aspectOk(archive.format, size.width, size.height)) return null;
+    const width = equirectWidthOf(archive.format, size.width);
+    if (best === null || width > best.equirectWidth) best = { level, tileWidth: size.width, tileHeight: size.height, equirectWidth: width };
+  }
+  return best;
 }
 
 /** 組み立てた段の画像。正距円筒は width × height(= width / 2)の RGB、キューブは面ごとの一辺 width の RGB を 6 枚。 */
@@ -121,11 +145,11 @@ export async function decodeLevel(archive: NvrArchive, level: number, decoder: T
   return format === 'equirect' ? { format, width: canvasW, height: canvasW / 2, rgb: canvases[0] as Uint8Array } : { format, size: canvasW, faces: canvases };
 }
 
-/** 分解・段の選び・復号をまとめて行う。どこかで読めなければ null。 */
-export async function readNvrLevel(bytes: Uint8Array, decoder: TileDecoder): Promise<LevelImage | null> {
+/** 分解・段の選び・復号をまとめて行う。minWidth は selectLevel の下限(既定 4,096)。どこかで読めなければ null。 */
+export async function readNvrLevel(bytes: Uint8Array, decoder: TileDecoder, minWidth: number = EQUIRECT_WIDTH): Promise<LevelImage | null> {
   const archive = parseNvr(bytes);
   if (archive === null) return null;
-  const level = selectLevel(archive);
+  const level = selectLevel(archive, minWidth);
   if (level === null) return null;
   return decodeLevel(archive, level, decoder);
 }

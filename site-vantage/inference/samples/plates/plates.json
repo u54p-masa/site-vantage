@@ -1,0 +1,8 @@
+{
+  "comment": "OCR の見本のプレート(詳細設計 §16.4.6、機能設計 §15.6.2)。英数字の型番・斜めの日本語と型番・縦書き。expect は正規化(NFKC・空白を除く・英字を大文字)した読みの行の連なりに含まれるべき文字列。2026-11-03 に WSL2 の CPU で PP-OCRv5(mobile_det・server_rec・textline_ori)が全部を読んだ。",
+  "plates": [
+    {"image": "model.png", "script": "latin", "vertical": false, "expect": ["RXY-280A-3F", "SN2024-00917"]},
+    {"image": "japanese.png", "script": "mixed", "vertical": false, "expect": ["空調機", "機械室", "AHU-3F-01"]},
+    {"image": "vertical.png", "script": "japanese", "vertical": true, "expect": ["消火栓設備"]}
+  ]
+}

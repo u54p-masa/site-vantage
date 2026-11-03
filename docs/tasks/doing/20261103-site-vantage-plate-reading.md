@@ -41,10 +41,10 @@ PIN したサイトのパノラマ写真から、型番・製品名・部屋名�
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 要件・機能設計・詳細設計
-- [ ] 2. 単体試験仕様
-- [ ] 3. 実装 → 単体試験(AI ラベル付けの実装の後)
-- [ ] 4. 正常系の基本の機能試験仕様と E2E の見本
+- [x] 1. 要件・機能設計・詳細設計
+- [x] 2. 単体試験仕様
+- [x] 3. 実装 → 単体試験(AI ラベル付けの実装の後)
+- [ ] 4. 正常系の基本の機能試験仕様と E2E の見本(E2E の見本 `e2e/plate.spec.ts` は済み。機能試験仕様は未作成)
 - [ ] 5. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
 ## 4. 記録
@@ -58,3 +58,26 @@ PIN したサイトのパノラマ写真から、型番・製品名・部屋名�
 3. CSV の式の注入の防ぎにタブと CR を足したのは、そのまま採る。
 4. 検索は search の列の LIKE の走査で採る(FTS5 の trigram は 3 字未満に効かないため)。
 5. SQLite は node:sqlite で採る。better-sqlite3 へ移る道を既知の制約に残す扱いでよい。
+
+### 4.3. 実装の記録(2026-11-03)
+
+- AI のブランチ(site-vantage-ai、afad182c6)を取り込んだ。衝突は索引の表・範囲外の行・AiStatus の項目・単体試験の網羅の目標・UT-174/175/372 の数で、両方を生かして解いた。
+- 実装の前に設計を直した(決定済み): 床の切り出しの e2 をパノラマから遠ざかる向きに(§15.5.1・§16.5.3・UT-1832)、円筒の開いた格子の式を `r₀ × a` に(§16.5.4)、AI の §14.8 の保証の範囲を見かけの直径 16° に(UT-1719 を実装)、Qwen の時間切れの既定を 300 秒にし環境変数 `SV_QWEN_TIMEOUT_SEC`(30〜1,800 秒)で変えられるように(native の子にだけ写す)。
+- PaddleOCR(PP-OCRv5)の確かめ(WSL2 の Linux・CPU・Python 3.12、`inference/ocr/.venv`):
+  - 版: paddlepaddle 3.2.2(CPU)・paddleocr 3.7.0・paddlex 3.7.2。モデルは Hugging Face の PaddlePaddle の組織の PP-OCRv5_mobile_det・PP-OCRv5_server_rec・PP-LCNet_x1_0_textline_ori(revision は固定)。
+  - 子プロセス(`sv_ocr`)として、英数字の型番・斜めの日本語・縦書きの見本 3 枚を読めた。PaddleOCR の標準出力は付け替えで枠に混ざらなかった。
+  - 1 枚 0.25〜0.76 秒(起動を含む 1 枚目 7.5 秒、モデルの読み込み約 5.3 秒)、RSS の最大は約 1.1 GB。
+  - Windows: `pip download --platform win_amd64 --only-binary=:all: --python-version 3.12` で依存の全 72 件が win_amd64 か py3-none-any の wheel で解決できた(Windows だけの依存 colorama を win の lock に足した)。実機では未確認。
+  - 判定: 動き、重すぎないので PaddlePaddle のまま採る(RapidOCR の ONNX 版へは替えない)。
+- 推論は推論の口に要求の種類 `plateDetect`・`readText` と能力の `readers`・`lanes`、`laneOf` を足して扱う(将来の remote の口も同じ型で足せる)。LocalProvider は通り道 gpu・cpu ごとの待ち行列を持ち、vlm と ocr を並べて投入する。
+- 実装の段で決めた設計からのずれは、機能設計 §15・詳細設計 §16 へ書き戻した(reading の表の `direction` の列、移行の前の写しを `VACUUM INTO` で作る、AI の錠の 120 秒の借り、パノラマの worker の `keep`・`notHeld`・`badRequest` など)。
+
+### 4.4. 残り
+
+- 機能試験仕様(正常系の基本)の作成。E2E の見本は `e2e/plate.spec.ts`(偽 IVION のサイト 130 の板 3 枚、2 グループ)。
+- 後でまとめて(ユーザーの方針): 総合試験仕様・Codex レビュー・異常系と準異常系と負荷の E2E(偽の推論の部品の失敗の筋書きと `ocrStartFailures` の口は用意済み)。
+- Windows の実機で OCR の環境の導入と読みを確かめる。GPU の PC で SAM の `segment_box_word`(語と箱の指示を合わせる)を確かめる。
+- 配布物の manifest の基の JSON に `ocr` の節と kind `ocr` の 3 行を足す(リポジトリに基の JSON が無いため、作るときに足す)。`package.json` の `test:inference` は `inference/ocr` の pytest を流さない。
+- 画面の残り: グループの編集の場所の規則は先頭の 1 つだけを欄で直せる、グループの一覧の有効の印は表示だけ、CSV の範囲の選びはメニューの 2 項目、画像の拡大は上限を外すだけ。同意の画面で OCR の行を見分ける `kind` が `AiConsentModel` に無い。
+- パノラマの表示を持つ版への取り込みのとき、選んだ記録のパノラマを開いて向ける口(§16.11.4)をつなぐ。
+- 分岐網羅が目標に届かないもの: plate-service.ts 71%・plate-ipc.ts 83%・ai-service.ts 84%・local-provider.ts 84%・plate-records.service.ts 84%(目標 90% 以上・85% 以上のもの)。

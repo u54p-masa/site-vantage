@@ -2,6 +2,8 @@
 // node scripts/package-inference.ts --version <版> --base <manifest の files 以外の JSON> [--source <inference のフォルダ>] [--out <出力のフォルダ>]
 // 中身の全ファイルの SHA-256 を manifest.json の files に書き(manifest.json 自身を除く)、manifest.ts の検証に通してから zip にする。
 // 試験・キャッシュ・仮想環境は入れず、モデルの重みが混ざっていれば止める(要件 REQ-159)。終了コード: 0 は出力した、1 はそれ以外。
+// プレートの読み取りの OCR の子 ocr/(pyproject.toml・src/sv_ocr・requirements-*.lock)と wsl/setup-ocr.sh・samples/plates/ も
+// 同じ規則で入る(ocr/tests と ocr/.venv は入れない。詳細設計 §16.4.6)。base の ocr の節は manifest.ts が files と突き合わせる。
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -12,6 +14,8 @@ import { MANIFEST_FILE, type Manifest, parseManifest } from '../src/main/ai/mani
 /** 配布物に入れないフォルダ(試験・キャッシュ・仮想環境)。 */
 const SKIP_DIRS = new Set(['tests', '__pycache__', '.venv', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.git', 'node_modules', 'dist', 'build']);
 const SKIP_FILE = (name: string): boolean => name.endsWith('.pyc') || name === '.DS_Store' || name === MANIFEST_FILE;
+/** どの深さでも入れないファイル(pytest-cov の控え)。 */
+const SKIP_ANY = new Set(['.coverage', '.DS_Store']);
 /** モデルの重みの拡張子(入っていれば止める)。 */
 const WEIGHT_EXT = ['.safetensors', '.gguf', '.pt', '.pth', '.ckpt', '.onnx', '.bin'];
 
@@ -25,7 +29,7 @@ export function collectFiles(dir: string, prefix = ''): string[] {
     if (e.isSymbolicLink()) throw new PackageInferenceError(`シンボリックリンクは配布物に置けません: ${rel}`);
     if (e.isDirectory()) {
       if (!SKIP_DIRS.has(e.name) && !e.name.endsWith('.egg-info')) out.push(...collectFiles(join(dir, e.name), rel));
-    } else if (e.isFile() && !(prefix === '' && SKIP_FILE(e.name)) && !e.name.endsWith('.pyc')) {
+    } else if (e.isFile() && !(prefix === '' && SKIP_FILE(e.name)) && !e.name.endsWith('.pyc') && !SKIP_ANY.has(e.name)) {
       if (WEIGHT_EXT.some((x) => e.name.toLowerCase().endsWith(x))) throw new PackageInferenceError(`モデルの重みは配布物に入れません: ${rel}`);
       out.push(rel);
     }

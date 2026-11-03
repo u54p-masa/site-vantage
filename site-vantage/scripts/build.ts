@@ -1,4 +1,4 @@
-// アプリのビルド(詳細設計 §1.6): esbuild(main・preload・パノラマの worker)→ ng build(レンダラ)。依存は electron だけを外して束ねる。
+// アプリのビルド(詳細設計 §1.6): esbuild(main・preload・パノラマの worker・プレートのデータベースの worker)→ ng build(レンダラ)。依存は electron だけを外して束ねる(プレートのデータベースの worker は node:sqlite も外す)。
 // パノラマの worker が読む復号器の .wasm は node_modules から dist/main/wasm/ へ写す(詳細設計 §15.1.4)。
 // node scripts/build.ts [--production] [--test-hooks]
 import { spawnSync } from 'node:child_process';
@@ -27,8 +27,11 @@ const common = {
 await build({ ...common, entryPoints: [join(appRoot, 'src/main/main.ts')], outfile: join(appRoot, 'dist/main/main.mjs'), platform: 'node', target: 'node24', format: 'esm' });
 await build({ ...common, entryPoints: [join(appRoot, 'src/preload/preload.ts')], outfile: join(appRoot, 'dist/preload/preload.cjs'), platform: 'browser', target: 'chrome140', format: 'cjs' });
 await build({ ...common, entryPoints: [join(appRoot, 'src/main/ai/pano-worker.ts')], outfile: join(appRoot, 'dist/main/pano-worker.mjs'), platform: 'node', target: 'node24', format: 'esm' });
+// プレートのデータベースの worker(詳細設計 §16.8.6)。node:sqlite は Node の組み込みなので束ねない(§16.1.4)。
+await build({ ...common, external: ['electron', 'node:sqlite'], entryPoints: [join(appRoot, 'src/main/plates/plate-db-worker.ts')], outfile: join(appRoot, 'dist/main/plate-db-worker.mjs'), platform: 'node', target: 'node24', format: 'esm' });
 mkdirSync(join(appRoot, 'dist/main/wasm'), { recursive: true });
 for (const format of ['jpeg', 'webp'] as const) copyFileSync(join(appRoot, DECODER_WASM_SOURCES[format]), join(appRoot, 'dist/main/wasm', DECODER_WASM_FILES[format]));
+copyFileSync(join(appRoot, 'node_modules/@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm'), join(appRoot, 'dist/main/wasm/mozjpeg_enc.wasm')); // プレートの切り出しの JPEG の符号化(image-decode.ts の ENCODER_WASM_SOURCE・ENCODER_WASM_FILE と同じ名前。§16.5.4)
 
 // レンダラも同じ定数を angular.json の define で受ける(testHooks の構成で真)。
 const configuration = [production ? 'production' : 'development', ...(testHooks ? ['testHooks'] : [])].join(',');

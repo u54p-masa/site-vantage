@@ -1,9 +1,9 @@
 // 偽の推論の口(詳細設計 §15.11)。InferenceProvider を満たし、能力・状態・ジョブの結果と失敗の種別を筋書きで返す。子プロセスと HTTP を起こさない。
 // アプリの側(AiService など)の単体試験が使う。口の型に無いものは試験の操作(set*・complete・控えの配列)だけで、口のメンバとしては生やさない。
-import type {
-  Capabilities, FaceResult, FailureKind, InferenceProvider, JobEvent, JobRequest, JobResult, JobState, JobStatus, ProviderState, RestReason, SegmentValue, TierSetting,
+import {
+  type Capabilities, type FaceResult, type FailureKind, type InferenceProvider, type JobEvent, type JobFailureReason, type JobRequest, type JobResult, type JobState, type JobStatus, type Lane,
+  type PlateFaceResult, type ProviderState, type ReadTextValue, type RestReason, type SegmentValue, type TierSetting, laneOf,
 } from '../../../src/main/ai/provider/inference-provider.ts';
-import type { AiReason } from '../../../src/shared/ai-api.ts';
 
 /** 1 面のマスク(1,008² / 8 バイト)。 */
 export const MASK_BYTES = 127_008;
@@ -13,7 +13,9 @@ export function fakeCapabilities(over: Partial<Capabilities> = {}): Capabilities
   return {
     available: true,
     reasons: [],
-    requestKinds: ['segment', 'translate'],
+    requestKinds: ['segment', 'translate', 'plateDetect', 'readText'],
+    readers: ['vlm', 'ocr'],
+    lanes: { gpu: 1, cpu: 1 },
     methods: ['word', 'sentence'],
     tiers: [1, 2],
     autoTier: 2,
@@ -21,10 +23,11 @@ export function fakeCapabilities(over: Partial<Capabilities> = {}): Capabilities
     tierFallback: [],
     models: [{ id: 'sam3.1', revision: '1'.repeat(40), licenseName: 'SAM License' }],
     precision: 'bf16',
-    limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500 },
+    limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600 },
     notices: [],
     languages: { word: ['en'], sentence: ['*'], translateFrom: ['*'] },
     place: { form: 'native', gpu: { name: 'GPU A', totalMiB: 8192, freeMiB: 7000 } },
+    ocr: { installed: true, ok: true, version: '3.1.0' },
     ...over,
   };
 }
@@ -49,7 +52,38 @@ export function segmentResult(request: JobRequest, opts: { readonly statuses?: R
 
 export const translateResult = (phrase: string): JobResult => ({ ok: true, kind: 'translate', value: { phrase } });
 
-export const failureResult = (failure: FailureKind, reason?: AiReason, retryAfterMs?: number): JobResult => ({
+/** プレートを探す成功。面ごとに plates 個のプレート(候補は要求の最初のグループ)。statuses で面の状態を替える。 */
+export function plateDetectResult(request: JobRequest, opts: { readonly statuses?: Readonly<Record<number, PlateFaceResult['status']>>; readonly plates?: number } = {}): JobResult {
+  if (request.kind !== 'plateDetect') throw new Error('plateDetect only');
+  const groupId = request.payload.groups[0]?.id ?? 'g';
+  const faces: PlateFaceResult[] = request.payload.faces.map((f) => {
+    const status = opts.statuses?.[f.face] ?? 'ok';
+    const n = status === 'ok' ? (opts.plates ?? 1) : 0;
+    return {
+      face: f.face,
+      status,
+      plates: Array.from({ length: n }, () => ({ box: [100, 100, 200, 200] as const, groups: [{ id: groupId, score: 0.9 }], mask: new Uint8Array(MASK_BYTES).fill(0xff) })),
+      boxesInvalid: 0,
+      boxesOverLimit: 0,
+    };
+  });
+  return { ok: true, kind: 'plateDetect', value: { faces, tier: request.tier, precision: 'bf16', models: [{ id: 'sam3.1', revision: '1'.repeat(40), licenseName: 'SAM License' }] } };
+}
+
+/** 文字を読む成功。読み手の側だけを持つ(status が ok でなければ持たない)。 */
+export function readTextResult(request: JobRequest, opts: { readonly status?: ReadTextValue['status']; readonly lines?: readonly string[] } = {}): JobResult {
+  if (request.kind !== 'readText') throw new Error('readText only');
+  const status = opts.status ?? 'ok';
+  const lines = opts.lines ?? ['AB-123'];
+  if (status !== 'ok') return { ok: true, kind: 'readText', value: { status, model: { id: request.payload.reader, revision: 'r' } } };
+  const value: ReadTextValue =
+    request.payload.reader === 'vlm'
+      ? { status, model: { id: 'qwen3-vl-4b', revision: 'r' }, vlm: { readable: true, lines, items: {}, arrow: { kind: 'none' } } }
+      : { status, model: { id: 'pp-ocrv5', revision: 'r' }, ocr: { lines: lines.map((text) => ({ text, score: 0.95, poly: [[0, 0], [10, 0], [10, 5], [0, 5]] as const, vertical: false })) } };
+  return { ok: true, kind: 'readText', value };
+}
+
+export const failureResult = (failure: FailureKind, reason?: JobFailureReason, retryAfterMs?: number): JobResult => ({
   ok: false,
   failure,
   ...(reason === undefined ? {} : { reason }),
@@ -77,6 +111,8 @@ export class FakeProvider implements InferenceProvider {
   readonly cancelled: string[] = [];
   readonly rested: RestReason[] = [];
   readonly capabilityCalls: TierSetting[] = [];
+  /** 通り道ごとの、running のジョブの同時の数の最大(§16.4.1 の並べての投入の確かめ)。 */
+  readonly maxRunning: Record<Lane, number> = { gpu: 0, cpu: 0 };
   /** 能力の問い合わせの結果。関数なら設定の段ごとに作る。 */
   caps: Capabilities | ((tier: TierSetting) => Capabilities);
   script: JobScript;
@@ -140,12 +176,16 @@ export class FakeProvider implements InferenceProvider {
     if (this.jobs.has(jobId)) return { jobId };
     const index = this.submitted.length;
     this.submitted.push(request);
-    const job: FakeJob = { request, state: 'queued', done: 0, total: request.kind === 'segment' ? request.payload.faces.length : 1, result: null };
+    const total = request.kind === 'segment' || request.kind === 'plateDetect' ? request.payload.faces.length : 1;
+    const job: FakeJob = { request, state: 'queued', done: 0, total, result: null };
     this.jobs.set(jobId, job);
     this.emit(jobId, job);
     queueMicrotask(() => {
       if (job.result !== null) return;
       job.state = 'running';
+      const lane = laneOf(request);
+      const running = [...this.jobs.values()].filter((j) => j.state === 'running' && laneOf(j.request) === lane).length;
+      this.maxRunning[lane] = Math.max(this.maxRunning[lane], running);
       this.emit(jobId, job);
       const r = this.script(request, index);
       if (r !== 'hold') this.end(jobId, job, r);
@@ -185,7 +225,7 @@ export class FakeProvider implements InferenceProvider {
     job.result = result;
     if (result.ok) {
       job.state = 'done';
-      job.done = result.kind === 'segment' ? result.value.faces.length : job.total;
+      job.done = result.kind === 'segment' || result.kind === 'plateDetect' ? result.value.faces.length : job.total;
     } else job.state = result.failure === 'cancelled' ? 'cancelled' : 'failed';
     this.emit(jobId, job);
   }

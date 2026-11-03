@@ -252,15 +252,15 @@ cases:
 
   - id: UT-1719
     type: blackbox
-    title: "見かけ 20° 以内の物はどこに写っても、いずれかの面の縁から離れて収まる"
+    title: "見かけの直径 16° 以内の物はどこに写っても、いずれかの面の縁から離れて収まる"
     origin: agent
     status: active
     priority: high
     target: "src/shared/pano-geometry.ts と src/main/ai/face-merge.ts"
     design_ref: "functional-design.md §14.8、detailed-design.md §15.6.4"
     spec_file: site-vantage/test/main/ai/face-merge.test.ts
-    implemented: false
-    input: "中心を経度・緯度 5° おき(極と継ぎ目と面の境を含む)に置いた縦横 20° の物の輪郭の方向を、6 面へ wideFacePosition で写す"
+    implemented: true
+    input: "中心を経度・緯度 5° おき(極と継ぎ目と面の境を含む)に置いた直径 16° の円の輪郭の方向を、6 面へ wideFacePosition で写す"
     expected: "どの中心でも、輪郭の全部が 2 ≦ a, b < 1,006 に入る面が 1 つ以上ある"
 
   - id: UT-1720

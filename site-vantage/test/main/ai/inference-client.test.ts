@@ -9,8 +9,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { signResponse } from '../../../src/main/ai/hmac.ts';
 import { buildFrames } from '../../../src/main/ai/frames.ts';
 import {
-  type ClientResult, type InferenceConnection, OTHER_RESPONSE_MAX, SEGMENT_RESPONSE_MAX, cancel, health, hello, segment, shutdown, translate,
+  type ClientResult, type InferenceConnection, OTHER_RESPONSE_MAX, SEGMENT_RESPONSE_MAX, cancel, health, hello, plateDetect, readText, segment, shutdown, translate,
 } from '../../../src/main/ai/inference-client.ts';
+import { readFrames } from '../../../src/main/ai/frames.ts';
 
 const KEY = Buffer.from('SV-SECRET-KEY-MARKER-0123456789!', 'latin1');
 expect(KEY.byteLength).toBe(32);
@@ -413,5 +414,136 @@ describe('inference-client.ts', () => {
     expect((await shutdown(conn(fake.port))).ok).toBe(false);
     expect((await translate(conn(fake.port), 'x')).ok).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  describe('プレートの読み取りの口(詳細設計 §16.4.2)', () => {
+    const pdReq = (requestId = 7) => ({ requestId, faceSize: 4, faces: [{ face: 0, rgb: new Uint8Array(48).fill(1) }, { face: 3, rgb: new Uint8Array(48).fill(2) }], groups: [{ id: 'room-sign', prompt: 'room sign', samWord: 'sign' }], threshold: 0.4 });
+    const rtReq = (reader: 'vlm' | 'ocr', requestId = 8) => ({
+      requestId, reader, width: 2, height: 1, rgb: new Uint8Array(6).fill(9), script: 'mixed' as const, vertical: true,
+      ...(reader === 'vlm' ? { items: [{ key: 'model', name: '型番' }], hint: 'h', direction: 'arrow' as const } : {}),
+    });
+    const pdHeader = (requestId: number, over: Record<string, unknown> = {}) => ({
+      requestId, tier: 2, precision: 'bf16', models: [{ id: 'qwen3-vl-4b', revision: 'r' }],
+      faces: [{ face: 0, status: 'ok', plates: [{ box: [1, 2, 3, 4], groups: [{ id: 'room-sign', score: 0.8 }], mask: 0 }], boxesInvalid: 1, boxesOverLimit: 0 }, { face: 3, status: 'modelFailed', plates: [], boxesInvalid: 0, boxesOverLimit: 0 }],
+      ...over,
+    });
+    const vlm = { readable: true, lines: ['101 会議室'], items: { model: 'X' }, arrow: { kind: 'one', angleDeg: 90 } };
+    const ocrLine = { text: '101', score: 0.9, poly: [[0, 0], [1, 0], [1, 1], [0, 1]], vertical: false };
+
+    it('plate-detect は枠の形で送り、面とプレートとマスクを読む。read-text は枠の形で送り JSON を読む', async () => {
+      let respond: (req: IncomingMessage, body: Buffer, res: ServerResponse) => void = () => undefined;
+      const fake = await fakeServer((req, body, res) => respond(req, body, res));
+      const c = conn(fake.port);
+      respond = (req, _b, res) => reply(req, res, 200, Buffer.from(buildFrames(pdHeader(7), [new Uint8Array(2).fill(0xff)])), { type: 'application/x-sv-frames' });
+      const pd = await plateDetect(c, pdReq());
+      expect(pd).toEqual({
+        ok: true,
+        value: {
+          requestId: 7, tier: 2, precision: 'bf16', models: [{ id: 'qwen3-vl-4b', revision: 'r' }],
+          faces: [
+            { face: 0, status: 'ok', plates: [{ box: [1, 2, 3, 4], groups: [{ id: 'room-sign', score: 0.8 }], mask: Buffer.from([0xff, 0xff]) }], boxesInvalid: 1, boxesOverLimit: 0 },
+            { face: 3, status: 'modelFailed', plates: [], boxesInvalid: 0, boxesOverLimit: 0 },
+          ],
+        },
+      });
+      const sent = readFrames(fake.seen[0]!.body);
+      expect(fake.seen[0]?.url).toBe('/v1/plate-detect');
+      expect(fake.seen[0]?.headers['content-type']).toBe('application/x-sv-frames');
+      expect(sent.ok && sent.header).toMatchObject({ requestId: 7, faceSize: 4, faces: [{ face: 0, blob: 0 }, { face: 3, blob: 1 }], groups: [{ id: 'room-sign', prompt: 'room sign', samWord: 'sign' }], threshold: 0.4 });
+      expect(sent.ok && sent.blobs.map((b) => b.byteLength)).toEqual([48, 48]);
+      // read-text の vlm と ocr。
+      respond = (req, body, res) => {
+        const f = readFrames(body);
+        const h = f.ok ? (f.header as { requestId: number; reader: string }) : { requestId: 0, reader: '' };
+        reply(req, res, 200, JSON.stringify(h.reader === 'vlm' ? { requestId: h.requestId, status: 'ok', model: { id: 'q', revision: 'r' }, vlm } : { requestId: h.requestId, status: 'ok', model: { id: 'o', revision: 'r' }, ocr: { lines: [ocrLine] } }));
+      };
+      expect(await readText(c, rtReq('vlm'))).toEqual({ ok: true, value: { requestId: 8, status: 'ok', model: { id: 'q', revision: 'r' }, vlm } });
+      expect(await readText(c, rtReq('ocr', 9))).toEqual({ ok: true, value: { requestId: 9, status: 'ok', model: { id: 'o', revision: 'r' }, ocr: { lines: [ocrLine] } } });
+      const v = readFrames(fake.seen[1]!.body);
+      expect(v.ok && v.header).toEqual({ requestId: 8, reader: 'vlm', width: 2, height: 1, script: 'mixed', vertical: true, items: [{ key: 'model', name: '型番' }], hint: 'h', direction: 'arrow', blobs: [{ offset: 0, length: 6 }] });
+      const o = readFrames(fake.seen[2]!.body);
+      expect(o.ok && Object.keys(o.header).sort()).toEqual(['blobs', 'height', 'reader', 'requestId', 'script', 'vertical', 'width']);
+      // 503 ocrStart は推論の部品を異常にしない失敗。
+      respond = (req, _b, res) => reply(req, res, 503, JSON.stringify({ error: 'ocrStart' }));
+      expect(await readText(c, rtReq('ocr'))).toEqual({ ok: false, error: { kind: 'ocrStart', fatal: false } });
+    });
+
+    it('応答の形の不正は inferenceResponse(response)', async () => {
+      let body: Buffer = Buffer.alloc(0);
+      const fake = await fakeServer((req, _b, res) => reply(req, res, 200, body));
+      const c = conn(fake.port);
+      const frames = (h: Record<string, unknown>, blobs: Uint8Array[] = [new Uint8Array(2)]) => Buffer.from(buildFrames(h, blobs));
+      const face0 = pdHeader(7).faces[0] as Record<string, unknown>;
+      const plate0 = (face0['plates'] as Record<string, unknown>[])[0]!;
+      const badDetect = [
+        Buffer.from('not frames'),
+        frames(pdHeader(8)),
+        frames(pdHeader(7, { extra: 1 })),
+        frames(pdHeader(7, { models: [{ id: 'q' }] })),
+        frames(pdHeader(7, { models: 'x' })),
+        frames(pdHeader(7, { faces: [{ ...face0, status: 'odd' }] })),
+        frames(pdHeader(7, { faces: [{ ...face0, extra: 1 }] })),
+        frames(pdHeader(7, { faces: [{ ...face0, plates: Array.from({ length: 65 }, () => plate0) }] })),
+        frames(pdHeader(7, { faces: [{ ...face0, plates: [{ ...plate0, mask: 5 }] }] })),
+        frames(pdHeader(7, { faces: [{ ...face0, plates: [{ ...plate0, box: [1, 2, 3] }] }] })),
+        frames(pdHeader(7, { faces: [{ ...face0, plates: [{ ...plate0, groups: [{ id: 'a' }] }] }] })),
+        frames(pdHeader(7, { faces: [{ ...face0, plates: [{ ...plate0, groups: 'a' }] }] })),
+      ];
+      for (const b of badDetect) {
+        body = b;
+        expect(await plateDetect(c, pdReq()), b.byteLength.toString()).toEqual({ ok: false, error: { kind: 'response', fatal: true } });
+      }
+      const ok8 = { requestId: 8, status: 'ok', model: { id: 'q', revision: 'r' } };
+      const badRead: [unknown, 'vlm' | 'ocr'][] = [
+        [{ ...ok8, requestId: 9, vlm }, 'vlm'],
+        [{ ...ok8, extra: 1, vlm }, 'vlm'],
+        [{ ...ok8 }, 'vlm'],
+        [{ ...ok8, vlm, ocr: { lines: [] } }, 'vlm'],
+        [{ ...ok8, ocr: { lines: [] } }, 'vlm'],
+        [{ ...ok8, vlm: { ...vlm, lines: Array(65).fill('a') } }, 'vlm'],
+        [{ ...ok8, vlm: { ...vlm, lines: ['a'.repeat(501)] } }, 'vlm'],
+        [{ ...ok8, vlm: { ...vlm, items: { model: 1 } } }, 'vlm'],
+        [{ ...ok8, vlm: { ...vlm, arrow: { kind: 'left' } } }, 'vlm'],
+        [{ ...ok8, vlm: { ...vlm, arrow: { kind: 'both', angleDeg: 10 } } }, 'vlm'],
+        [{ ...ok8, vlm: { ...vlm, arrow: { kind: 'one', angleDeg: 360 } } }, 'vlm'],
+        [{ ...ok8, vlm: { ...vlm, readable: 'yes' } }, 'vlm'],
+        [{ ...ok8, ocr: { lines: [{ ...ocrLine, score: 1.5 }] } }, 'ocr'],
+        [{ ...ok8, ocr: { lines: [{ ...ocrLine, poly: [[0, 0]] }] } }, 'ocr'],
+        [{ ...ok8, ocr: { lines: [{ ...ocrLine, extra: 1 }] } }, 'ocr'],
+        [{ ...ok8, ocr: { lines: 'x' } }, 'ocr'],
+        [{ ...ok8, status: 'odd' }, 'ocr'],
+        ['not json', 'ocr'],
+      ];
+      for (const [v, reader] of badRead) {
+        body = Buffer.from(typeof v === 'string' ? v : JSON.stringify(v));
+        expect(await readText(c, rtReq(reader)), JSON.stringify(v)).toEqual({ ok: false, error: { kind: 'response', fatal: true } });
+      }
+      // status が ok でなければ読み手の側が無くてよい。
+      body = Buffer.from(JSON.stringify({ ...ok8, status: 'timeout' }));
+      expect(await readText(c, rtReq('ocr'))).toEqual({ ok: true, value: { ...ok8, status: 'timeout' } });
+      body = Buffer.from(JSON.stringify({ ...ok8, vlm: { ...vlm, arrow: { kind: 'none' } } }));
+      expect(await readText(c, rtReq('vlm'))).toEqual({ ok: true, value: { ...ok8, vlm: { ...vlm, arrow: { kind: 'none' } } } });
+    });
+
+    it('時間切れは plate-detect 5 分・read-text の vlm 60 秒・ocr 30 秒', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const fake = await fakeServer(() => undefined);
+      const c = conn(fake.port);
+      const ops: [string, number, () => Promise<ClientResult<unknown>>][] = [
+        ['plateDetect', 300_000, () => plateDetect(c, pdReq())],
+        ['vlm', 60_000, () => readText(c, rtReq('vlm'))],
+        ['ocr', 30_000, () => readText(c, rtReq('ocr'))],
+      ];
+      for (const [name, limit, run] of ops) {
+        let result: ClientResult<unknown> | undefined;
+        void run().then((r) => (result = r));
+        await until(() => fake.sockets.size === 1);
+        await vi.advanceTimersByTimeAsync(limit - 1);
+        expect(result, name).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(result, name).toEqual({ ok: false, error: { kind: 'timeout', fatal: false } });
+        await until(() => fake.sockets.size === 0);
+      }
+    });
   });
 });

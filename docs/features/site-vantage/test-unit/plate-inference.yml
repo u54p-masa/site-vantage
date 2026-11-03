@@ -12,7 +12,7 @@ cases:
     target: "inference/src/sv_inference/plate_boxes.py の問いの文"
     design_ref: "detailed-design.md §16.4.3"
     spec_file: site-vantage/inference/tests/test_plate_boxes.py
-    implemented: false
+    implemented: true
     input: "グループ room-sign・pipe-marker の ID と prompt(改行を含む)で問いの文を作る"
     expected: "2 つの ID と指示が選んだ順に 1 行ずつ現れ(指示の中の改行は空白に寄る)、box_2d と groups の id と score を持つ配列を返す指示を含む"
 
@@ -25,7 +25,7 @@ cases:
     target: "inference/src/sv_inference/plate_boxes.py の返答の読み"
     design_ref: "detailed-design.md §16.4.3、functional-design.md §15.4"
     spec_file: site-vantage/inference/tests/test_plate_boxes.py
-    implemented: false
+    implemented: true
     input: "返答に a. 正しい箱 2 つ b. groups が無い c. groups が空 d. 選んでいない ID e. score 1.2 と −0.1 f. 同じ ID が 0.4 と 0.7 g. 座標の入れ替わり h. 面積 0 i. 65 個の箱 j. コードの囲みの中の JSON"
     expected: "a は 2 つ。b〜e と h は boxesInvalid に数える。f は 0.7 の 1 つ。g は入れ替えて採る。i は確からしさの高い 64 個で 1 つを boxesOverLimit に数える。j は取り出して読む"
 
@@ -38,7 +38,7 @@ cases:
     target: "inference/src/sv_inference/plate_detect.py"
     design_ref: "detailed-design.md §16.4.3、functional-design.md §15.4"
     spec_file: site-vantage/inference/tests/test_plate_detect.py
-    implemented: false
+    implemented: true
     input: "6 面で、偽の Qwen が面 1 に箱 2 つ(候補 room-sign 0.9・equipment-nameplate 0.5 と equipment-nameplate だけ)を返し、偽の SAM が 2 つ目のマスクを空にする。呼び出しの順を控える"
     expected: "Qwen の 6 回の後に SAM が 2 回。1 回目の語が room sign、2 回目が nameplate。空のマスクの箱は返さず boxesInvalid 1。応答の plates に groups の全候補が残る"
 
@@ -51,7 +51,7 @@ cases:
     target: "inference/src/sv_inference/plate_detect.py と server.py の /v1/cancel"
     design_ref: "detailed-design.md §16.4.2、detailed-design.md §16.4.3"
     spec_file: site-vantage/inference/tests/test_plate_detect.py
-    implemented: false
+    implemented: true
     input: "偽の Qwen の 3 面目の間に /v1/cancel を送る。別に、SAM へ替える直前に送る"
     expected: "どちらも次の面・SAM を呼ばずに 503 cancelled を返す"
 
@@ -64,7 +64,7 @@ cases:
     target: "inference/src/sv_inference/server.py と protocol.py の /v1/plate-detect"
     design_ref: "detailed-design.md §16.4.2"
     spec_file: site-vantage/inference/tests/test_server_plate.py
-    implemented: false
+    implemented: true
     input: "a. 6 面とグループ 2 つの正しい要求 b. グループ 0 個と 9 個 c. 面の番号 24 d. 本文 64 MiB と +1 e. 見出しに未知のキー"
     expected: "a は 200 で、見出しの faces の各プレートの mask が塊の番号を指し、塊が 127,008 バイト。応答に署名がある。b・c・e は 400。d の +1 は本文を読む前に 413"
 
@@ -77,7 +77,7 @@ cases:
     target: "inference/src/sv_inference/server.py と protocol.py の /v1/read-text"
     design_ref: "detailed-design.md §16.4.2"
     spec_file: site-vantage/inference/tests/test_server_plate.py
-    implemented: false
+    implemented: true
     input: "a. reader vlm と ocr の正しい要求 b. reader other c. width × height × 3 が塊の長さと合わない d. 本文 8 MiB と +1 e. ocr に items を付ける"
     expected: "a は 200 の JSON で status と model と vlm か ocr の片方を持つ。b・c・e は 400。d の +1 は 413"
 
@@ -90,7 +90,7 @@ cases:
     target: "inference/src/sv_inference/lanes.py と server.py"
     design_ref: "detailed-design.md §16.4.2、functional-design.md §15.9"
     spec_file: site-vantage/inference/tests/test_lanes.py
-    implemented: false
+    implemented: true
     input: "偽のモデルを止めておき、a. vlm の読みの間に ocr の読み b. ocr の間に ocr c. plate-detect の間に vlm d. segment の間に ocr e. a の間の /v1/health"
     expected: "a・d は両方 200。b・c の 2 つ目は 409 busy。e の state は busy"
 
@@ -103,7 +103,7 @@ cases:
     target: "inference/src/sv_inference/server.py の /v1/cancel と ocr_proc.py"
     design_ref: "detailed-design.md §16.4.2、detailed-design.md §16.4.5"
     spec_file: site-vantage/inference/tests/test_server_plate.py
-    implemented: false
+    implemented: true
     input: "a. ocr の読みの間にその要求 ID で /v1/cancel b. vlm の読みの間に同じ c. 知らない要求 ID"
     expected: "a は偽の子が止められ、読みの要求が 503 cancelled、found 真。次の ocr の要求で子が起動し直す。b は §15.1.3 の取り消しで 503 cancelled。c は found 偽"
 
@@ -116,7 +116,7 @@ cases:
     target: "inference/src/sv_inference/read_vlm.py の問いの文"
     design_ref: "detailed-design.md §16.4.4"
     spec_file: site-vantage/inference/tests/test_read_vlm.py
-    implemented: false
+    implemented: true
     input: "a. equipment-nameplate の項目 5 つとヒント・mixed・縦書き偽・none b. floor-sign の arrow c. pipe-marker の flow"
     expected: "a は 5 つのキーと名前とヒントを含み、arrow を求める文を含まない。b・c は arrow の kind と angle を求める文を含む"
 
@@ -129,7 +129,7 @@ cases:
     target: "inference/src/sv_inference/read_vlm.py"
     design_ref: "detailed-design.md §16.4.4、functional-design.md §15.6.3"
     spec_file: site-vantage/inference/tests/test_read_vlm.py
-    implemented: false
+    implemented: true
     input: "1,600 × 400・1,280 × 900・640 × 32 の切り出しを偽の Qwen へ送り、受けた画像と生成の設定を控える"
     expected: "1,280 × 320・1,280 × 900・640 × 32 の PNG を受け、温度 0・max_tokens 512"
 
@@ -142,7 +142,7 @@ cases:
     target: "inference/src/sv_inference/read_vlm.py の返答の読み"
     design_ref: "detailed-design.md §16.4.4、functional-design.md §15.6.3"
     spec_file: site-vantage/inference/tests/test_read_vlm.py
-    implemented: false
+    implemented: true
     input: "返答を a. 正しい JSON b. JSON でない c. lines が無い d. 余分なキー e. items に読む項目の外のキー f. 行 65 本 g. 1 行 501 字 h. kind one で angle 360 と無し i. readable 偽で lines と items を持つ j. none のグループで arrow を省く"
     expected: "a は ok。b〜h は badFormat。i は ok で lines と items が空。j は ok で arrow の kind none"
 
@@ -155,7 +155,7 @@ cases:
     target: "inference/src/sv_inference/ocr_proc.py の起動"
     design_ref: "detailed-design.md §16.4.5、requirements.md §4.15.4"
     spec_file: site-vantage/inference/tests/test_ocr_proc.py
-    implemented: false
+    implemented: true
     input: "推論の部品の環境に鍵の変数と HF_HOME と余分な変数を置き、最初の ocr の要求で子を起動させて、起動の引数と環境と親への結び付けの呼び出しを控える"
     expected: "命令が versions/<版>/ocr/.venv の Python と -m sv_ocr --models。環境は §15.3.1 の許した変数と OMP_NUM_THREADS=4・MKL_NUM_THREADS=4・FLAGS_use_mkldnn=1 で、鍵・HF_HOME・余分な変数が無い。linux は PR_SET_PDEATHSIG、win32 は Job Object に入れる"
 
@@ -168,7 +168,7 @@ cases:
     target: "inference/src/sv_inference/ocr_proc.py の枠と時間"
     design_ref: "detailed-design.md §16.4.5"
     spec_file: site-vantage/inference/tests/test_ocr_proc.py
-    implemented: false
+    implemented: true
     input: "偽の子を a. すぐ準備し、要求に 2 行を返す b. 準備を 119 秒と 121 秒遅らせる c. 要求に 31 秒かける。時計を差し替えて回す"
     expected: "a は lines 2 行で ok。b の 119 秒は通り、121 秒は起動の失敗に数える。c は子を止めて timeout、次の要求で子が起動し直す"
 
@@ -181,7 +181,7 @@ cases:
     target: "inference/src/sv_inference/ocr_proc.py の起動の失敗"
     design_ref: "detailed-design.md §16.4.5、functional-design.md §15.12"
     spec_file: site-vantage/inference/tests/test_ocr_proc.py
-    implemented: false
+    implemented: true
     input: "偽の子を a. 準備の前に終わる・準備の枠の形の不正 の 2 回 b. 失敗 1 回の後に成功し、続けて失敗 1 回 c. 要求の間に終わる"
     expected: "a は 2 回目の後の /v1/read-text の ocr が 503 ocrStart で、その後は起動しない。b は 503 にならない。c はその要求が modelFailed で、起動の失敗に数えない"
 
@@ -194,7 +194,7 @@ cases:
     target: "inference/src/sv_inference/ocr_proc.py の枠"
     design_ref: "detailed-design.md §16.4.5"
     spec_file: site-vantage/inference/tests/test_ocr_proc.py
-    implemented: false
+    implemented: true
     input: "ocr-frames.json の全件を書いて読む。見出し 64 KiB と +1、塊 8 MiB と +1、途中で切れた枠"
     expected: "全件がベクトルのバイト列と一致して往復する。上限の内側だけを読み、+1 と切れた枠は子の失敗(modelFailed)にする"
 
@@ -207,7 +207,7 @@ cases:
     target: "inference/ocr/src/sv_ocr/frames.py"
     design_ref: "detailed-design.md §16.4.5、detailed-design.md §16.1.3"
     spec_file: site-vantage/inference/ocr/tests/test_frames.py
-    implemented: false
+    implemented: true
     input: "ocr-frames.json の全件を書いて読む。見出し 64 KiB と +1、塊 8 MiB と +1"
     expected: "全件がベクトルのバイト列と一致する。+1 は読まずに失敗する"
 
@@ -220,7 +220,7 @@ cases:
     target: "inference/ocr/src/sv_ocr/worker.py"
     design_ref: "detailed-design.md §16.4.5"
     spec_file: site-vantage/inference/ocr/tests/test_worker.py
-    implemented: false
+    implemented: true
     input: "偽の読み手が読み込みのときと読むときに print を呼ぶ。標準入出力をパイプにして worker を回し、要求 2 つ(vertical 真・偽)を送る"
     expected: "標準出力のパイプには準備の枠 {ready: true, models} と応答の枠 2 つだけが現れ、print の出力は標準エラーに出る。応答の lines が text・score・poly(4 点)・vertical を持ち、vertical 偽の要求では読み手に縦の行の検出を使わない引数が渡る"
 
@@ -233,7 +233,7 @@ cases:
     target: "inference/ocr/src/sv_ocr/worker.py"
     design_ref: "detailed-design.md §16.4.5"
     spec_file: site-vantage/inference/ocr/tests/test_worker.py
-    implemented: false
+    implemented: true
     input: "a. 見出しが JSON でない b. width × height × 3 が塊と合わない c. 読み手が例外を投げる。続けて正しい要求"
     expected: "a・b は status badFormat、c は modelFailed で、例外の文を返さない。続く正しい要求は ok"
 
@@ -246,7 +246,7 @@ cases:
     target: "inference/src/sv_inference/server.py・read_vlm.py・ocr_proc.py と inference/ocr/src/sv_ocr/worker.py"
     design_ref: "detailed-design.md §16.4.2、requirements.md §4.15.4"
     spec_file: site-vantage/inference/tests/test_server_plate.py
-    implemented: false
+    implemented: true
     input: "目印の文字列を描いた切り出しと、目印の文字列を返す偽の Qwen と偽の子で、plate-detect と read-text を通す。一時のフォルダと caplog と標準エラーを集める"
     expected: "一時のフォルダに新しいファイルが無く、ログと標準エラーに目印の文字列と画素の列が無い"
 
@@ -259,7 +259,7 @@ cases:
     target: "inference/src/sv_inference/probe.py の ocr"
     design_ref: "detailed-design.md §16.4.6"
     spec_file: site-vantage/inference/tests/test_probe.py
-    implemented: false
+    implemented: true
     input: "a. OCR の環境が版 3.1.0 を返す b. OCR の環境が無い c. import が 31 秒かかる"
     expected: "a は ocr {ok: 真, version: 3.1.0}。b・c は ok 偽で、調べの全体は失敗にしない"
 
@@ -272,7 +272,7 @@ cases:
     target: "src/main/ai/install-job.ts の OCR の段"
     design_ref: "detailed-design.md §16.4.6、requirements.md §3.15"
     spec_file: site-vantage/test/main/ai/install-job.test.ts
-    implemented: false
+    implemented: true
     input: "偽の子プロセスで導入を流し、selectModels で a. OCR を選ぶ b. 選ばない c. 選んでモデルの取得の 2 つ目で失敗させる"
     expected: "a は env の段で ocr/.venv の uv venv と uv pip sync、fetch で PaddlePaddle の 3 つのモデル、verifySample の後に install.json の ocr が書かれる。b は ocr の環境を作らず ocr が null。c は fetchFailed で install.json の ocr が null のまま、取りかけが §15.5.4 で消える"
 
@@ -285,7 +285,7 @@ cases:
     target: "src/main/ai/manifest.ts"
     design_ref: "detailed-design.md §16.4.6"
     spec_file: site-vantage/test/main/ai/manifest.test.ts
-    implemented: false
+    implemented: true
     input: "ocr を a. 正しく持つ b. 持たない c. models に models の表に無い ID d. kind ocr の行の repo が PaddlePaddle/ で始まらない e. requirements のファイルが files に無い"
     expected: "a は通る。b は通り、OCR を選べない。c・d・e は manifest で拒む"
 
@@ -298,7 +298,7 @@ cases:
     target: "src/main/ai/provider/local-provider.ts と inference-client.ts"
     design_ref: "detailed-design.md §16.4.2、detailed-design.md §16.4.1"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
-    implemented: false
+    implemented: true
     input: "偽の HTTP の相手が /v1/read-text の ocr に 503 ocrStart、vlm に 200 の status timeout、/v1/plate-detect に 200 で面 2 が modelFailed を返す"
     expected: "ocr は failure unavailable・reason ocrStartFailed。vlm は成功の結果で status timeout。plate-detect は成功の結果で面 2 の status modelFailed。どれも推論の部品を failed にしない"
 
@@ -311,7 +311,7 @@ cases:
     target: "inference/src/sv_inference/plate_boxes.py"
     design_ref: "detailed-design.md §16.4.3"
     spec_file: site-vantage/inference/tests/test_plate_boxes.py
-    implemented: false
+    implemented: true
     input: "空の配列、配列でない JSON、box_2d の要素が 3 つ・文字列、score が文字列、groups の要素が辞書でない"
     expected: "分岐の真偽の両側を通り、例外を投げない"
 
@@ -324,7 +324,7 @@ cases:
     target: "inference/src/sv_inference/read_vlm.py"
     design_ref: "detailed-design.md §16.4.4"
     spec_file: site-vantage/inference/tests/test_read_vlm.py
-    implemented: false
+    implemented: true
     input: "readable が真偽でない、items が辞書でない、lines の要素が文字列でない、kind の 4 つと angle の境 0・359"
     expected: "分岐の真偽の両側を通る"
 
@@ -337,7 +337,7 @@ cases:
     target: "inference/src/sv_inference/ocr_proc.py と lanes.py"
     design_ref: "detailed-design.md §16.4.2、detailed-design.md §16.4.5"
     spec_file: site-vantage/inference/tests/test_ocr_proc.py
-    implemented: false
+    implemented: true
     input: "子の止めの失敗(既に終わっている)、準備の枠の ready が偽、通り道の 2 回の返し、推論の部品の停止のときの子の片付け"
     expected: "分岐の真偽の両側を通り、推論の部品の停止で子が残らない"
 
@@ -350,6 +350,6 @@ cases:
     target: "inference/ocr/src/sv_ocr/worker.py と frames.py"
     design_ref: "detailed-design.md §16.4.5"
     spec_file: site-vantage/inference/ocr/tests/test_worker.py
-    implemented: false
+    implemented: true
     input: "標準入力の終わり、長さの途中での終わり、塊の長さ 0、行が 0 の読み"
     expected: "分岐の真偽の両側を通り、標準入力の終わりで 0 で終わる"

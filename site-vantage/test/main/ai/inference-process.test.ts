@@ -617,4 +617,76 @@ describe('inference-process.ts', () => {
     expect(h.process.state()).toBe('failed');
     expect(h.process.failure()).toBe('inferenceResponse');
   });
+
+  it('プレートの読み取りの要求: plate-detect と vlm は gpu で busy を経て、ocr は busy の間も並べて送り状態を変えない(詳細設計 §16.4.2)', async () => {
+    const h = makeHarness(tmp());
+    // 確かめの前は ocr も送らない。
+    const rt = (reader: 'vlm' | 'ocr', requestId: number) => ({ requestId, reader, width: 1, height: 1, rgb: new Uint8Array(3), script: 'latin' as const, vertical: false });
+    expect(await h.process.readText(rt('ocr', 1))).toEqual({ ok: false, error: { kind: 'network', fatal: false } });
+    await toIdle(h);
+    expect(await h.process.ensureShared(2)).toEqual({ ok: true });
+    expect(await h.process.plateDetect({ requestId: 2, faceSize: 4, faces: [], groups: [], threshold: 0.5 })).toMatchObject({ ok: true });
+    expect(h.states.slice(-2)).toEqual(['busy', 'idle']);
+    // gpu の要求の間に ocr を送る。
+    const gpu = deferred<ClientResult<never>>();
+    const cpu = deferred<ClientResult<never>>();
+    h.script.readText = (_c, req) => (req.reader === 'vlm' ? gpu.promise : cpu.promise);
+    const v = h.process.readText(rt('vlm', 3));
+    expect(h.process.state()).toBe('busy');
+    // busy の間でも cpu の通り道の準備は待たない。段が違えば ensureReady と同じ(止めて起動し直す)。
+    expect(await h.process.ensureShared(2)).toEqual({ ok: true });
+    const o = h.process.readText(rt('ocr', 4));
+    await tick(0);
+    expect(h.calls.filter((c) => c.op === 'readText').map((c) => (c.arg as { requestId: number }).requestId)).toEqual([3, 4]);
+    // cpu の通り道は 1 つずつ。
+    expect(await h.process.readText(rt('ocr', 5))).toEqual({ ok: false, error: { kind: 'network', fatal: false } });
+    // cpu の要求の取り消しは /v1/cancel だけを送り、状態を変えない。
+    h.process.cancel(4);
+    expect(h.calls.filter((c) => c.op === 'cancel').map((c) => c.arg)).toEqual([4]);
+    expect(h.process.state()).toBe('busy');
+    cpu.resolve(clientFail('cancelled'));
+    expect(await o).toEqual({ ok: false, error: { kind: 'cancelled', fatal: false } });
+    expect(h.process.state()).toBe('busy');
+    gpu.resolve(clientFail('modelFailed'));
+    await v;
+    expect(h.process.state()).toBe('idle');
+    // ocr の fatal な応答は異常。
+    h.script.readText = async () => clientFail('response');
+    await h.process.readText(rt('ocr', 6));
+    expect(h.process.state()).toBe('failed');
+    expect(h.process.failure()).toBe('inferenceResponse');
+  });
+
+  it('main の時間の上限で諦めた要求には /v1/cancel を送り、取り消しで送った後は送らない。SV_QWEN_TIMEOUT_SEC はアプリの環境に在るときだけ写す', async () => {
+    const h = makeHarness(tmp());
+    await toIdle(h);
+    const cancels = () => h.calls.filter((c) => c.op === 'cancel').map((c) => c.arg);
+    h.script.segment = async () => clientFail('timeout');
+    await h.process.segment(segBody(11));
+    h.script.plateDetect = async () => clientFail('timeout');
+    await h.process.plateDetect({ requestId: 12, faceSize: 4, faces: [], groups: [], threshold: 0.5 });
+    h.script.readText = async () => clientFail('timeout');
+    const rt = (reader: 'vlm' | 'ocr', requestId: number) => ({ requestId, reader, width: 1, height: 1, rgb: new Uint8Array(3), script: 'latin' as const, vertical: false });
+    await h.process.readText(rt('vlm', 13));
+    await h.process.readText(rt('ocr', 14));
+    // 時間切れでない失敗には送らない。
+    h.script.readText = async () => clientFail('modelFailed');
+    await h.process.readText(rt('ocr', 15));
+    expect(cancels()).toEqual([11, 12, 13, 14]);
+    // ocr を取り消してから時間切れが返っても 2 度送らない。
+    const late = deferred<ClientResult<never>>();
+    h.script.readText = () => late.promise;
+    const o = h.process.readText(rt('ocr', 16));
+    await tick(0);
+    h.process.cancel(16);
+    late.resolve(clientFail('timeout'));
+    await o;
+    expect(cancels()).toEqual([11, 12, 13, 14, 16]);
+    const { childEnv } = await import('../../../src/main/ai/inference-process.ts');
+    const plan = h.plan!;
+    expect(childEnv(plan, { SV_QWEN_TIMEOUT_SEC: '120' })['SV_QWEN_TIMEOUT_SEC']).toBe('120');
+    expect(childEnv(plan, { SV_QWEN_TIMEOUT_SEC: 'x; rm' })['SV_QWEN_TIMEOUT_SEC']).toBeUndefined();
+    expect(childEnv(plan, {})['SV_QWEN_TIMEOUT_SEC']).toBeUndefined();
+    expect(childEnv({ ...plan, form: 'wsl' }, { SV_QWEN_TIMEOUT_SEC: '120' })['SV_QWEN_TIMEOUT_SEC']).toBeUndefined();
+  });
 });

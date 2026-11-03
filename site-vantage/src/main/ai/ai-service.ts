@@ -1,7 +1,8 @@
-// AI のラベル付けの窓口 AiService(詳細設計 §15.1.1・§15.6.1〜§15.6.2・§15.17.3)。
+// AI のラベル付けの窓口 AiService(詳細設計 §15.1.1・§15.6.1〜§15.6.2・§15.17.3・§16.1.4・§16.9.1)。
 // 推論は推論の口(InferenceProvider)だけを通して頼み、local の部品を import しない(§15.17.1)。能力と状態と導入の管理(LocalAdmin)から
 // AiStatus を作り、変わったときだけ ai:changed を送る。切り出しは同時に 1 つで、.nvr の取得・パノラマの worker・推論のジョブを
 // 要求 ID ごとの取り消しで切り、後から届いた通知は世代で捨てる。戻りは Result(例外を外へ出さない)。
+// AI のラベル付けとプレートの読み取りの実行は実行の錠(run-lock.ts)で 1 つずつにし、AiStatus に錠の持ち主とプレートの読み取りの可否を載せる。
 import { randomUUID } from 'node:crypto';
 import {
   AI_EVENTS,
@@ -21,11 +22,13 @@ import {
   type LabelSaveRequest,
 } from '../../shared/ai-api.ts';
 import { FACE_COUNT, FACE_SIZE } from '../../shared/pano-geometry.ts';
-import { ERROR_KINDS, type ErrorKind, type Result, err, ok } from '../../shared/result.ts';
+import type { PlateAvailability } from '../../shared/plate-api.ts';
+import { ERROR_KINDS, type ErrorKind, type Result, type ResultReason, err, ok } from '../../shared/result.ts';
 import type { CloudVersionSource, CloudVersions } from './cloud-version.ts';
 import type { LabelRepository, LabelScope } from './label-repository.ts';
 import type { PanoMergeFace, PanoRequest, PanoResponse } from './pano-protocol.ts';
 import { fetchNvr, listPanoramas, type PanoImage, type PanoSourcePort } from './pano-source.ts';
+import { type RunLease, RunLock } from './run-lock.ts';
 import {
   type Capabilities,
   type FailureKind,
@@ -50,6 +53,11 @@ export const WORKER_GRACE_MS = 2_000;
 export const FACE_MASK_BYTES = (FACE_SIZE * FACE_SIZE) / 8;
 const FACE_RGB_BYTES = FACE_SIZE * FACE_SIZE * 3;
 const OBJECTS_PER_FACE = 64;
+/**
+ * AI のラベル付けの錠の猶予(§16.1.4)。AI の実行の終わり(全部を飛ばした・見つからなかった・renderer の側の失敗)は main に届かないので、
+ * ai:* の要求が途絶えてこの時間たったら錠を返す。保存の成功・取り消し・止める失敗・サイトを閉じるでは待たずに返す。
+ */
+export const LABEL_LEASE_MS = 120_000;
 
 /** パノラマの worker thread の口(node:worker_threads の Worker のうち使うもの)。 */
 export interface PanoWorkerPort {
@@ -92,6 +100,8 @@ export interface AiServiceDeps {
   /** 作業の置き場(ユーザーデータ)のディスクの空きのバイト数。 */
   readonly freeDiskBytes: () => Promise<number>;
   readonly randomUUID?: () => string;
+  /** 実行の錠(PlateService と同じ実体を main.ts が渡す)。無ければ AiService が自分で 1 つ持つ。 */
+  readonly lock?: RunLock;
 }
 
 interface SiteState extends AiOpenSite {
@@ -147,6 +157,21 @@ function adminFailure(e: unknown): Result<never> {
 /** 和を求めた能力が面の一辺に足りるか(足りなければ判定を使えないにし providerLimits を添える)。 */
 const fitsFace = (caps: Capabilities): boolean => caps.limits.faceSizeMax >= FACE_SIZE && caps.limits.facesPerJobMax >= 1;
 
+/**
+ * プレートの読み取りを使えるか(§16.9.1)。AI の判定が使えないときはその理由(§15.9.2 の判定のコード)、使えるときは
+ * 文の指示(plateDetect と vlm)が無ければ noSentence。OCR は記録に無ければ ocrNotInstalled、在るが調べが通らなければ ocrBroken。
+ */
+export function plateAvailability(caps: Capabilities | null, aiUsable: boolean, aiReasons: readonly AiReason[]): PlateAvailability {
+  if (caps === null) return { usable: false, reasons: [], ocr: { installed: false, version: null } };
+  const hasOcr = caps.readers.includes('ocr');
+  const ocr = caps.ocr ?? { installed: hasOcr, ok: hasOcr, version: null };
+  const reasons: string[] = aiUsable ? [] : [...aiReasons];
+  if (aiUsable && (!caps.requestKinds.includes('plateDetect') || !caps.requestKinds.includes('readText') || !caps.readers.includes('vlm'))) reasons.push('noSentence');
+  if (!ocr.installed) reasons.push('ocrNotInstalled');
+  else if (!ocr.ok || (aiUsable && !hasOcr)) reasons.push('ocrBroken');
+  return { usable: aiUsable && reasons.length === 0, reasons, ocr: { installed: ocr.installed, version: ocr.version } };
+}
+
 export class AiService implements AiBackendHooks {
   readonly #deps: AiServiceDeps;
   readonly #uuid: () => string;
@@ -164,6 +189,10 @@ export class AiService implements AiBackendHooks {
   #lastTier: AiLabelSettings['tier'];
   #lastAdmin: string;
   #closed = false;
+  // 実行の錠(§16.1.4)。#lease は AI のラベル付けが持つ錠。
+  readonly #lock: RunLock;
+  #lease: RunLease | null = null;
+  #leaseTimer: ReturnType<typeof setTimeout> | undefined;
   // パノラマの worker。
   #worker: PanoWorkerPort | null = null;
   #workerGen = 0;
@@ -173,6 +202,8 @@ export class AiService implements AiBackendHooks {
   constructor(deps: AiServiceDeps) {
     this.#deps = deps;
     this.#uuid = deps.randomUUID ?? randomUUID;
+    this.#lock = deps.lock ?? new RunLock();
+    this.#lock.onChanged(() => this.#publish());
     this.#lastTier = deps.settings().tier;
     this.#lastAdmin = this.#adminKey();
     let prev = deps.provider.state().state;
@@ -218,6 +249,7 @@ export class AiService implements AiBackendHooks {
     const reasons: AiReason[] = caps === null ? [] : [...caps.reasons, ...(fits ? [] : (['providerLimits'] as const))];
     const judgement: AiStatus['judgement'] =
       caps === null ? 'probing' : caps.available && fits ? 'usable' : !caps.available && caps.reasons.includes('notInstalled') ? 'notInstalled' : 'unusable';
+    const usable = judgement === 'usable';
     return {
       provider: this.#deps.provider.kind,
       installed: admin?.installed ?? true,
@@ -237,6 +269,8 @@ export class AiService implements AiBackendHooks {
       tokenSaved: admin?.tokenSaved ?? false,
       job: admin?.job ?? null,
       notices: caps?.notices ?? [],
+      running: this.#lock.owner(),
+      plates: plateAvailability(caps, usable, reasons),
     };
   }
 
@@ -299,6 +333,11 @@ export class AiService implements AiBackendHooks {
     });
   }
 
+  /** 今の能力(まだ無ければ問い合わせを待つ)。PlateService が投入の前に使う(同じ推論の口の問い合わせを 2 か所に持たない)。 */
+  capabilities(): Promise<Capabilities | null> {
+    return this.#capsNow();
+  }
+
   /** 実行の前の能力(まだ無ければ問い合わせを待つ)。 */
   async #capsNow(): Promise<Capabilities | null> {
     if (this.#refreshing !== null) await this.#refreshing;
@@ -326,22 +365,64 @@ export class AiService implements AiBackendHooks {
     if (deferred !== null) this.#recheck(deferred === 'plain' ? null : deferred);
   }
 
+  // ---- 実行の錠(§16.1.4) ----
+
+  /** AI のラベル付けの錠を取る(持っていれば持ち続ける)。プレートの読み取りが持っていれば偽。 */
+  #takeLock(): boolean {
+    if (this.#lease === null || !this.#lease.held) {
+      const lease = this.#lock.acquire('label');
+      if (lease === null) return false;
+      this.#lease = lease;
+    }
+    this.#armLease();
+    return true;
+  }
+
+  /** 猶予を測り直す。満ちたときに要求が実行中なら、もう一度測る。 */
+  #armLease(): void {
+    if (this.#leaseTimer !== undefined) clearTimeout(this.#leaseTimer);
+    this.#leaseTimer = setTimeout(() => {
+      this.#leaseTimer = undefined;
+      if (this.#inflight > 0) this.#armLease();
+      else this.#releaseLock();
+    }, LABEL_LEASE_MS);
+    this.#leaseTimer.unref?.();
+  }
+
+  /** AI のラベル付けの錠を返す(持っていなければ何もしない)。 */
+  #releaseLock(): void {
+    if (this.#leaseTimer !== undefined) clearTimeout(this.#leaseTimer);
+    this.#leaseTimer = undefined;
+    const lease = this.#lease;
+    this.#lease = null;
+    lease?.release();
+  }
+
+  /** 実行の終わりに当たる失敗(取り消し・止める失敗)なら錠を返す。 */
+  #releaseOnStop<T>(r: Result<T>): Result<T> {
+    if (!r.ok && (r.error.kind === 'aborted' || r.error.kind === 'inference')) this.#releaseLock();
+    return r;
+  }
+
   // ---- サイト(Backend の口) ----
 
   siteOpened(site: AiOpenSite): void {
     this.cancelAll();
+    this.#releaseLock();
     this.#site?.abort.abort();
     this.#site = { ...site, images: null, abort: new AbortController() };
   }
 
   siteClosed(): void {
     this.cancelAll();
+    this.#releaseLock();
     this.#site?.abort.abort();
     this.#site = null;
   }
 
   sessionLost(): void {
     this.cancelAll();
+    this.#releaseLock();
   }
 
   async instanceRemoved(instanceUrl: string): Promise<Result<void>> {
@@ -383,7 +464,11 @@ export class AiService implements AiBackendHooks {
   /** ai:cancel。.nvr の取得を切り、未完のジョブに cancel を呼んだ時点で返す(推論の部品の停止を待たない)。 */
   async cancel(requestId: number): Promise<Result<void>> {
     const a = this.#active;
-    if (a !== null && a.kind === 'segment' && a.requestId === requestId) await this.#cancelActive(a);
+    if (a !== null && a.kind === 'segment' && a.requestId === requestId) {
+      // 実行の取り消しなので錠を返す。
+      this.#releaseLock();
+      await this.#cancelActive(a);
+    }
     return ok(undefined);
   }
 
@@ -405,6 +490,7 @@ export class AiService implements AiBackendHooks {
   async shutdown(): Promise<void> {
     const a = this.#active;
     if (a !== null) await this.#cancelActive(a);
+    this.#releaseLock();
     this.#closed = true;
     if (this.#idleTimer !== undefined) clearTimeout(this.#idleTimer);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -437,10 +523,18 @@ export class AiService implements AiBackendHooks {
 
   // ---- 準備 ----
 
-  /** ai:prepare(§15.17.3)。一時ディスクを確かめ、英字の語は訳さず、英字以外を含む語だけを訳す。 */
+  /** ai:prepare(§15.17.3・§16.1.4)。実行の錠を取り、一時ディスクを確かめ、英字の語は訳さず、英字以外を含む語だけを訳す。失敗なら錠を返す。 */
   async prepare(req: AiPrepareRequest): Promise<Result<AiPrepared>> {
     if (this.#siteFor(req.handle) === null) return err('aborted');
     if (this.#active !== null) return err('invalidArgument');
+    // プレートの読み取りの実行中は始めない(機能設計 §15.12・§14.5.6)。
+    if (!this.#takeLock()) return err('busy');
+    const r = await this.#prepareLocked(req);
+    if (!r.ok) this.#releaseLock();
+    return r;
+  }
+
+  async #prepareLocked(req: AiPrepareRequest): Promise<Result<AiPrepared>> {
     const need = req.count * AI_WORK_BUDGET.fileBytes;
     const required = need + AI_WORK_BUDGET.marginBytes;
     if (need > AI_WORK_BUDGET.totalBytes) return err('inference', { reason: 'disk', detail: required });
@@ -517,19 +611,21 @@ export class AiService implements AiBackendHooks {
 
   // ---- 切り出し ----
 
-  /** ai:segment-pano(§15.6・§15.17.3)。同時に 1 つ。 */
+  /** ai:segment-pano(§15.6・§15.17.3)。同時に 1 つ。錠を持ち続け(猶予が切れていれば取り直す)、止める失敗と取り消しで返す。 */
   async segmentPano(req: AiSegmentRequest): Promise<Result<AiSegmented>> {
     const site = this.#siteFor(req.handle);
     if (site === null) return err('aborted');
     if (this.#active !== null) return err('invalidArgument');
+    if (!this.#takeLock()) return err('busy');
     const active = this.#newActive('segment', req.requestId);
     this.#active = active;
     this.#begin();
     try {
-      return await Promise.race([this.#segmentWork(site, req, active), active.cancelled]);
+      return this.#releaseOnStop(await Promise.race([this.#segmentWork(site, req, active), active.cancelled]));
     } finally {
       if (this.#active === active) this.#active = null;
       this.#end();
+      if (this.#lease?.held === true) this.#armLease();
     }
   }
 
@@ -554,7 +650,7 @@ export class AiService implements AiBackendHooks {
     const facesReply = await this.#workerCall({ type: 'faces', generation: gen, requestId: req.requestId, nvr: nvr.value }, [nvr.value.buffer as ArrayBuffer]);
     if (signal.aborted) return err('aborted');
     if (facesReply === null) return err('skipped', { reason: 'panoCorrupt' });
-    if (facesReply.type === 'failure') return err('skipped', { reason: facesReply.reason });
+    if (facesReply.type === 'failure') return err('skipped', { reason: workerSkip(facesReply.reason) });
     if (facesReply.type !== 'faces' || facesReply.faces.length !== FACE_COUNT || !facesReply.faces.every((f) => f.byteLength === FACE_RGB_BYTES)) return err('skipped', { reason: 'panoCorrupt' });
 
     const masks = await this.#segmentFaces(facesReply.faces, req, c, active);
@@ -564,7 +660,7 @@ export class AiService implements AiBackendHooks {
     const merged = await this.#workerCall({ type: 'merge', generation: gen, requestId: req.requestId, faces: masks.value }, transfer);
     if (signal.aborted) return err('aborted');
     if (merged === null) return err('skipped', { reason: 'panoCorrupt' });
-    if (merged.type === 'failure') return err('skipped', { reason: merged.reason });
+    if (merged.type === 'failure') return err('skipped', { reason: workerSkip(merged.reason) });
     if (merged.type !== 'merged') return err('skipped', { reason: 'responseShape' });
     return ok({ union: merged.union, edge: merged.edge, objects: merged.objects, pose: { position: image.position, quaternion: image.quaternion } });
   }
@@ -695,9 +791,13 @@ export class AiService implements AiBackendHooks {
     return site === null ? err('aborted') : this.#deps.labels.load(site.scope, id);
   }
 
+  /** labels:save。保存できたら AI のラベル付けの実行の終わりとして錠を返す(保存の失敗では保存し直すまで持つ)。 */
   async labelsSave(req: LabelSaveRequest): Promise<Result<{ id: string }>> {
     const site = this.#siteFor(req.handle);
-    return site === null ? err('aborted') : this.#deps.labels.save(site.scope, { record: req.record, points: req.points, replaceId: req.replaceId });
+    if (site === null) return err('aborted');
+    const r = await this.#deps.labels.save(site.scope, { record: req.record, points: req.points, replaceId: req.replaceId });
+    if (r.ok) this.#releaseLock();
+    return r;
   }
 
   async labelsRename(handle: number, id: string, name: string): Promise<Result<void>> {
@@ -742,6 +842,11 @@ export class AiService implements AiBackendHooks {
   tokenClear(): Promise<Result<void>> {
     return this.#admin((a) => a.tokenClear());
   }
+}
+
+/** パノラマの worker の失敗の理由 → 飛ばす理由。プレートの読み取りの通知だけが返す notHeld・badRequest は形の不正に寄せる。 */
+function workerSkip(reason: string): ResultReason {
+  return reason === 'panoCorrupt' || reason === 'responseShape' || reason === 'workFile' ? reason : 'panoCorrupt';
 }
 
 /** 応答の物の形(1 面 64 個まで・マスクは 1 面の格子の長さ)。 */

@@ -5,10 +5,11 @@
 #### 16.8.1. 置き場と部品
 
 - ファイル: `userData/plates/db/<インスタンスの ID>/<サイト ID>.sqlite`(と `-wal`・`-shm`)。インスタンスの ID は `instance-store.ts` の UUID、サイト ID は安全な非負の整数の 10 進だけを受け、他はパスに使わない(`plate-paths.ts`)。
-- 部品: Node の組み込みの `node:sqlite`(`DatabaseSync`)を使う。`site-vantage/package.json` の Electron 44.7.2 は Node 24.21.0・SQLite 3.53.4 を持ち、`node:sqlite` をフラグなしで、実験の警告を出さずに、main と worker thread の両方で読める。WAL・JSON の関数・BLOB・`backup` も使える。使う口は `DatabaseSync`・`prepare` と文の `run`・`get`・`all`・`iterate`・`exec`・`backup`・`enableDefensive` に限り、`plate-db-core.ts` の外から import しない(better-sqlite3 へ替えるときに直すのはこのファイルだけになる。§16.15)。
+- 部品: Node の組み込みの `node:sqlite`(`DatabaseSync`)を使う。`site-vantage/package.json` の Electron 44.7.2 は Node 24.21.0・SQLite 3.53.4 を持ち、`node:sqlite` をフラグなしで、実験の警告を出さずに、main と worker thread の両方で読める。WAL・JSON の関数・BLOB・`VACUUM INTO` も使える。使う口は `DatabaseSync`・`prepare` と文の `run`・`get`・`all`・`iterate`・`exec`・`enableDefensive` に限り、`plate-db-core.ts` の外から import しない(better-sqlite3 へ替えるときに直すのはこのファイルだけになる。§16.15)。
 - 開き方: `new DatabaseSync(path, {enableForeignKeyConstraints: true})` の後に `journal_mode=WAL`・`synchronous=NORMAL`・`temp_store=MEMORY`・`enableDefensive(true)`。接続はサイトを開いている間の 1 本だけで、`site:close`・別のサイトの `site:open`・インスタンスの削除で `wal_checkpoint(TRUNCATE)` の後に閉じる。
 - ファイルが無ければ、最初の書き込み(`plates:commit`)で作る。読むだけの口(`plates:query` など)はファイルが無ければ空の結果を返し、ファイルを作らない。
-- インスタンスの削除: そのインスタンスのフォルダの接続を閉じてから、フォルダごと消す。消せなかったフォルダは次の起動で消す(削除の印 `userData/plates/db/<ID>.removed` を先に置く)。
+- インスタンスの削除: worker の `dropInstance` がそのインスタンスのフォルダの接続を閉じ、その後に `PlateStore`(main の主スレッド)が削除の印 `userData/plates/db/<ID>.removed` を置いてフォルダごと消す。消せなかったフォルダは次の起動で `PlateStore` が消す。
+- 開いていないサイトへの要求(取り回し番号が今の開いたサイトのものでない)は `aborted`。
 
 #### 16.8.2. 表と索引
 
@@ -48,7 +49,7 @@ CREATE TABLE reading (
   run_id TEXT NOT NULL REFERENCES run(id), image_id INTEGER NOT NULL, dataset_id INTEGER NOT NULL,
   pano_x REAL NOT NULL, pano_y REAL NOT NULL, pano_z REAL NOT NULL, box TEXT NOT NULL,
   distance REAL NOT NULL, view_angle REAL NOT NULL, apparent_px REAL NOT NULL, quality REAL NOT NULL,
-  vlm TEXT NOT NULL, ocr TEXT NOT NULL, confidence TEXT NOT NULL, adopted TEXT NOT NULL,
+  vlm TEXT NOT NULL, ocr TEXT NOT NULL, confidence TEXT NOT NULL, adopted TEXT NOT NULL, direction TEXT NOT NULL,  -- direction は {class, vector} の JSON
   shape TEXT NOT NULL, outline TEXT, created_at TEXT NOT NULL) STRICT;
 CREATE TABLE reading_image (
   reading_id TEXT NOT NULL REFERENCES reading(id) ON DELETE CASCADE,
@@ -68,7 +69,8 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 - `machine_text` は機械の代表の採った文字列で、人の直しで変えない。`text` は記録の文字列(人の直しを含む)、`normalized`・`match_key` は `text` から作る。
 - 共通の列 `model`〜`guidance` はグループの読む項目の `column` の値の写しで、`items` は全部の項目(共通の列を含む)の JSON。
 - `cell_*` は中心を 1 m で切り捨てた格子(§16.7.3 の候補の索引)。
-- `search` は `text`・共通の列・`items` の値を U+001F でつないで NFKC と小文字にしたもの(§16.8.5)。
+- `search` は `text`・共通の列・共通の列に写さない項目(`column` が null)の値を U+001F でつないで NFKC と小文字にしたもの(§16.8.5)。
+- 読みの `direction` は照合した読みの向き `{class, vector}`(§16.6.2)の JSON。
 - `representative_id` は記録の読みの ID で、外部キーにしない(読みが記録を指すので輪になる)。書くときに `plate-db-core.ts` がその記録の読みであることを確かめる。
 - `label_ref` は §15.8 のラベルの ID、`external` は外部の項目の JSON で、今は書く口を持たない(要件 REQ-183)。
 - 直しの記録 `edit_log` の `before`・`after` は列の値の JSON。
@@ -76,7 +78,7 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 #### 16.8.3. 形の版と移行
 
 - 形の版は `PRAGMA user_version`。アプリが知る版は `SCHEMA_VERSION`(今は 1)で、移行は「版 v → v + 1」の段の列 `MIGRATIONS` で持つ。
-- 開くとき: 版が 0 で表が無ければ空とみなして、1 つのトランザクションで DDL を流して版を書く。版がアプリより新しければ閉じて `storage` の `dbNewer`。古ければ、`backup` で `<名前>.v<旧版>.bak` へ写してから、1 つのトランザクションで段を順に流して版を書く。途中で失敗すれば巻き戻して `dbWrite`(写しは残す)。
+- 開くとき: 版が 0 で表が無ければ空とみなして、1 つのトランザクションで DDL を流して版を書く。版がアプリより新しければ閉じて `storage` の `dbNewer`。古ければ、`VACUUM INTO '<名前>.v<旧版>.bak'` で写してから(非同期の `backup()` を使わないのは、worker の 1 通ずつの順を守るため)、1 つのトランザクションで段を順に流して版を書く。途中で失敗すれば巻き戻して `dbWrite`(写しは残す)。
 - `meta` の `instanceUrl`・`siteId` が開いたサイトと違うファイルは `dbCorrupt` とし、書かない。
 - SQLite の `SQLITE_CORRUPT`・`SQLITE_NOTADB` は `dbCorrupt`、`SQLITE_FULL` は `dbFull`、他の書き込みの失敗は `dbWrite`。どれも理由のコードだけを返し、SQLite の文言・パスを返さない。
 
@@ -88,11 +90,12 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 |---|---|
 | 実行の保存(`commit`) | グループの写し(無い `(group_id, rev)` だけ)→ 実行 → 候補の記録を読む → `plate-merge.ts` で計画 → 記録・読み・画像・消す読みを書く → 実行の数を書く。画像は main が作業の置き場から読んで要求に載せる |
 | 人の直し(`update`) | 記録の `updated_at` が引数と同じときだけ、直す列と `normalized`・`match_key`・`search`・`review`・`conflict`・`updated_at` を書き、項目ごとに `edit_log` を足す。違えば何も書かずに `conflict` |
-| 代表を替える | 同じ確かめの後、`representative_id` と記録の文字列・項目・向きを替えた読みのものにし、`review` を `edited` にする |
+| 代表を替える | 同じ確かめの後、`representative_id` と記録の文字列・項目・向きを替えた読みのものにし、`review` を `edited`・`conflict` を 0 にする |
 | 確認済み・除外・除外を戻す | 同じ確かめの後、`review` か `state` を書き、`edit_log` を足す |
 | 消す(`delete`) | 対象(グループか全部)の記録を消す(読み・画像・直しの記録は外部キーで消える) |
 
 - 人の直しの `review` は `edited`、確認済みにするは `confirmed`。人が直した記録・確認済みにした記録の `conflict` は 0 に戻す。
+- 人の直しの `items` は項目の全体の置き換えで、`edit_log` は変わった項目ごとに `field` を `items.<キー>` として足す。向きを `one` 以外にすると 3D の向き(`dir_x`〜`dir_z`)を消す。`groupId` を変えると、そのグループのデータベースにある最新の写しへ移し、写しが無ければ `invalidArgument`。
 - 実行の保存の間に届いた直しは、worker の 1 本の待ち行列で保存の後に流れる。保存は保存の時点の状態を読んで合わせるので、保存より前に書かれた直しは上書きされない(機能設計 §15.7.3)。保存で `updated_at` が変わった後に届く直しは `conflict` になり、renderer が読み直して出し直す。
 - 保存の後に、ファイルの大きさ(`page_count × page_size`)が 1 GiB を超えれば、`plates:commit` の値に `sizeWarning` を立てる。
 
@@ -111,7 +114,7 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 
 | 向き | 中身 |
 |---|---|
-| → | `{id, op, args}`。`op` は `open`・`close`・`query`・`get`・`image`・`commit`・`update`・`delete`・`exportRows`・`dropInstance`・`stats` |
+| → | `{id, op, args}`。`op` は `open`・`close`・`query`・`get`・`image`・`commit`・`update`・`delete`・`exportRows`・`dropInstance`・`stats`・`failNextDbWrite`(試験の口。次の書き込みのトランザクションを `dbWrite`・`dbFull` で失敗させる。§16.13)の 12 個 |
 | ← | `{id, ok: true, value}` か `{id, ok: false, kind, reason}` |
 
 - worker は受けた順に 1 つずつ処理する(同期の口なので、自然に順になる)。`exportRows` は 1,000 行ずつの値を `{id, chunk}` で続けて返し、最後に `ok` を返す。
@@ -129,21 +132,21 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 | `plates:groups` | なし | `{groups: GroupDef[], loadFailed}` |
 | `plates:groups-save` | `parseGroup`(§16.3.1) | `{rev}` |
 | `plates:groups-delete`・`plates:groups-reset` | ID の形。削除は初めのグループでない、戻しは初めのグループ | なし |
-| `plates:groups-export` | ID の列(1〜64 個、在るもの)か null(全部) | `{written}`。ダイアログを取りやめたら `aborted` |
+| `plates:groups-export` | ID の列(1〜64 個、在るもの)か null(全部) | `{written}`(書いたグループの数)。ダイアログを取りやめたら `aborted` |
 | `plates:groups-import` | なし、または `{token, choices}`(§16.3.3) | 1 回目は `{token, groups, duplicates}`、2 回目は `{added, replaced}` |
 | `plates:prepare` | 取り回し番号、グループの ID の列(1〜8 個、有効で重ならない)、対象の枚数(1〜100,000)、条件(§16.9.3 の範囲) | `{runId, snapshots, panoramas}`。錠が持たれていれば `busy`、使えなければ `inference` と理由、作業の置き場の空きが 2 GiB 未満なら `inference` の `disk` |
 | `plates:detect-pano` | 実行の ID(今の実行)、画像 ID(一覧にあるもの)、要求 ID(正の安全な整数で未完了と重ならない)。同時に 1 つ | `{sightings, pose: {position, quaternion}}` |
-| `plates:crop` | 実行の ID、画像 ID(探し終えたもの)、64 個までの `{sightingId, shape}`。`shape` の数値が有限、`n`・`e1`・`e2`・`axis` が単位(誤差 1e-3)で互いに直交(1e-3)、`w`・`h` が 0.005〜5 m、半径が 0.005〜2 m | `CropInfo` の列 |
-| `plates:read` | 実行の ID、切り出しの ID(今の実行で `unreadable` でないもの)、要求 ID | `Reading` |
+| `plates:crop` | 実行の ID、画像 ID(探し終えたもの)、64 個までの `{sightingId, shape}`。`shape` の数値が有限、`n`・`e1`・`e2`・`axis` が単位(誤差 1e-3)で互いに直交(1e-3)、`w`・`h` が 0.005〜5 m、半径が 0.005〜2 m。円筒は `tRange` の長さと `ρ × phiRange` の幅がそれぞれ 0.005〜5 m、`phiRange` の幅が 2π まで、`tRange`・`phiRange` が小さい順 | `CropInfo` の列 |
+| `plates:read` | 実行の ID、切り出しの ID(今の実行で `unreadable` でないもの)、要求 ID | `Reading`。`readText` の RGB は、作業の置き場の切り出しの JPEG を main が復号して作る(読めなければ `inference` の `workFile`)。読むグループは、切り出しの写りの候補のうち実行の写しにある最初のもの |
 | `plates:cancel` | 要求 ID の列(64 個まで) | なし。推論のジョブの取り消しを呼んだ時点で返す |
 | `plates:discard` | 実行の ID | なし。作業の置き場を消し、実行を捨てて錠を返す |
-| `plates:commit` | 実行の ID、終え方、まとめの列(20,000 個まで)。まとめの読みは 4 つまでで今の実行の切り出しの ID、文字列は 1 行 500 字・全体 2,000 字まで、グループの写しは実行の写し | `{newRecords, mergedRecords, excludedHits, sizeWarning}` |
+| `plates:commit` | 実行の ID、終え方、まとめの列(20,000 個まで)。まとめの読みは 4 つまでで今の実行の切り出しの ID、文字列は 1 行 500 字・全体 2,000 字まで、グループの写しは実行の写し。形の大きさの下限は 0(`fitted` 偽の仮の面を受けるため) | `{newRecords, mergedRecords, excludedHits, sizeWarning}`。読みの画像が作業の置き場に無ければ `storage` の `workFile` で、何も書かずに状態を戻す |
 | `plates:query` | 取り回し番号、§16.8.5 の条件(語は 100 字まで)、並び、`offset`(0 以上)、`limit`(1〜500) | `{rows: RecordSummary[], total, groups?}` |
 | `plates:get` | 取り回し番号、記録 ID(UUID) | `RecordDetail`(読みの列と直しの記録の新しい 50 件。画像を除く) |
 | `plates:image` | `{handle, readingId, kind}` か `{runId, cropId, kind}`。`kind` は `crop`・`context` | JPEG の `Uint8Array`(4 MiB まで) |
 | `plates:update` | 取り回し番号、記録 ID、`expectedUpdatedAt`、操作 `edit`(`text` 1〜2,000 字・`items` はグループの項目のキーだけで各 500 字まで・`groupId`・`direction`)・`confirm`・`exclude`・`unexclude`・`representative`(読みの ID)のどれか 1 つ | 更新した `RecordDetail`。先に変わっていれば `conflict` |
 | `plates:delete` | 取り回し番号、`{groupId}` か `'all'` | `{deleted}` |
-| `plates:export-csv` | 取り回し番号、`'all'` か §16.8.5 の条件 | `{written}`。ダイアログを取りやめたら `aborted` |
+| `plates:export-csv` | 取り回し番号、`'all'` か §16.8.5 の条件 | `{written}`(書いた行の数)。`'all'` の並びは `updated`。ダイアログを取りやめたら `aborted` |
 
 - M→R の `plates:changed` は `{handle, ids, all}`(`all` は消す・保存のときに一覧を読み直させる)。
 - `plates:commit` は実行の ID ごとに 1 回だけ通り、通った後は作業の置き場を消して錠を返す。失敗のときは結果と作業の置き場を残し、同じ実行の ID で `plates:commit` をやり直せる(保存し直す)。
@@ -167,7 +170,7 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 | 読みの失敗(数える) | `readFormat`・`readTimeout`・`readModel`・`readFailed`(読める写りが尽きた) |
 | 場所 | `placeMismatch` |
 | 止める | §15.9.2 の止めるのコード、`ocrStartFailed` |
-| `storage` | `dbNewer`・`dbCorrupt`・`dbWrite`・`dbFull`・`workFile` |
+| `storage` | `dbNewer`・`dbCorrupt`・`dbWrite`・`dbFull`・`workFile`(`workFile` は §15.9.2 の止めるのコードと同じ名前で、区分の間の重なりはこれだけ) |
 | グループ | `groupsBroken`・`importTooLarge`・`importFormat`・`importVersion`・`importTooMany`・`importInvalid`・`importDuplicateId`・`importExpired`・`tooMany` |
 
 #### 16.9.3. 設定
@@ -193,7 +196,8 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 | 条件・最後に選んだグループ | `settings.service.ts` の写し | 変えた時点で `settings:update` |
 | 実行 | `PlateRun` の 1 個 | 世代・`AbortController`・進捗・結果(保存の失敗の間はメモリに残す) |
 | 一覧の条件・行・総数・選んだ記録・詳細 | `plate-records.service.ts` | サイトごと。閉じると捨てる |
-| 印の表示の入切 | `plate-records.service.ts` | グループの ID の集合。保存しない |
+| 印の表示の入切 | `plate-records.service.ts` | グループの ID の集合。保存しない。印の記録は全部のグループを読み、入切は手元で絞る |
+| 対象のパノラマの選び | AI のラベル付けの選んだパノラマ(§15.10.4)を共有する | プレートの読み取りに別の選びを持たない |
 | グループの一覧と編集中の写し | `plate-groups.service.ts` | 保存していない変更の有無を持つ |
 
 #### 16.11.2. 一覧と詳細(`plate-records.service.ts`)
@@ -202,19 +206,21 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 - 末尾まで巻いたら次の 500 件を `offset` で足す。条件が変わったら行を捨てて 0 から。
 - `plates:changed`: `all` が真なら今の条件で読み直す。他は読み込んだ行のうち ID の合う行だけを `plates:get` で読み直し、選んだ記録なら詳細も読み直す。
 - `plates:update` の `conflict` は、詳細を読み直して理由を出し、直す欄の入力を捨てる。
+- 直しの `edit` は、項目を 1 つでも変えたら項目の全部を送る(main は `items` を全体で置き換える。§16.8.4)。
 - 画像は `plates:image` の JPEG から `Blob` の URL を作り、記録を替えたら `revokeObjectURL` する。
-- 印のための記録の位置は、表示中のグループの記録を `plates:query` で 500 件ずつ読み、中心・法線・大きさ・向き・色・確度だけを持つ(一覧の行と別に持つ。上限 20,000 件)。
+- 印のための記録の位置は、全部のグループの記録を `plates:query` で 500 件ずつ 20,000 件まで読み、中心・法線・大きさ・向き・色・確度だけを持つ(一覧の行と別に持つ)。表示の入切はこの写しを手元で絞り、読み直さない。
 
 #### 16.11.3. グループの編集(`plate-groups.service.ts`・`plate-groups-dialog.ts`)
 
 - 欄の確かめは `shared/plate-group.ts` の `parseGroup` を欄ごとに呼び、理由のコードを欄の下に出す。保存は `parseGroup` が通るときだけ押せる。
 - 実行の写しに含まれるグループは、`plate.service.ts` の実行の状態から読みだけにする。
-- 読み込みの答えは、1 回目の値の `duplicates` ごとに確かめのダイアログで選ばせ、2 回目の `plates:groups-import` を送る。答えの途中で閉じたら 2 回目を送らない(控えは 10 分で消える)。
+- 読み込みの答えは、グループの編集のダイアログの中で、1 回目の値の `duplicates` ごとに選ばせ、2 回目の `plates:groups-import` を送る。答えの途中で閉じたら 2 回目を送らない(控えは 10 分で消える)。
 
 #### 16.11.4. 印と飛ぶ(`plate-markers.ts`・`plate-pick.ts`・`plate-fly.ts`)
 
-- 印: 記録ごとの四角は `InstancedMesh` の 1 つ(グループごと)で、面の大きさに合わせた行列と、画面の上の 10 px の下限(頂点のシェーダで距離から伸ばす)を持つ。確度が高・中は塗り、要確認・読めないは枠の `LineSegments`。向きは 0.5 m の線と矢じり(両向きは両端)。位置は §5.6 と同じく描画の原点からの相対で置く。除外した記録は持たない。
+- 印: 記録ごとの四角は全部のグループで 1 つの `InstancedMesh` とし、色はインスタンスごとに持つ。面の軸は `planeAxes(n, center, center + n)`(§16.5.3)で求め、面の大きさに合わせた行列と、画面の上の 10 px の下限(頂点のシェーダで距離から伸ばす)を持つ。確度が高・中は塗り、要確認・読めないは枠の `LineSegments`。向きは 0.5 m の線と矢じり(両向きは両端)。位置は §5.6 と同じく描画の原点からの相対で置く。除外した記録は持たない。
 - 押した印の判定 `pickPlate(印の画面の四角の列, 押した位置, 深さ)`: 押した位置を含む四角(下限の 10 px を当てた後)のうち最も手前のもの。押してから離すまでの移動が 3 px 以内のときだけ選ぶ(§15.10.4 と同じ)。
+- 飛ぶのは、一覧で記録を選んで詳細が読めた時点とする。3D の印を押したときは選ぶだけで飛ばない。
 - 飛ぶ先 `flyTarget(center, n, longSide)`: 視点を `center + n × max(1.5, 3 × longSide)` に置き、注視点を `center` とする。円筒は `n` を中心の外向きとする。`n` が上下に近く(|n_z| > 0.95)視点がプレートの真上・真下になるときは、上の向きを `ẑ` の代わりに `e2` にする。視点の移りは §2.5.1 の補間を使う。
 - パノラマの表示を持たない版では、飛ぶと同時に詳細の画像(代表の読みの切り出しと周りの見え)を出す。パノラマの表示を取り込むときは、`plate-records.service.ts` の選んだ記録の変化に、代表の読みの画像 ID とプレートの中心の方向を渡す口をつなぐ。
 
@@ -222,14 +228,15 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 
 #### 16.12.1. 段取り(`PlateRun`)
 
-1. 準備: `plates:prepare` → `PlateRun` がプレートの worker に `begin`(§15.7.4 の形)を送る。
+1. 準備: `plates:prepare` → `PlateRun` がプレートの worker に `begin`(§15.7.4 の形。§15.16.1 の `runId` には `plates:prepare` の `runId` を入れる)を送る。`plates:prepare` の返す `panoramas` は、main が §15.6.1 の画像の一覧(`location`・`orientation` を `parseImageRow` で読む)から、`SiteSession.datasetViews()` の準備できたデータセットに属し非表示でないものに絞って作る(`SiteSession.listDatasets` を呼ばない。§15.16.1)。
 2. 探す: 対象を `pano-order.ts` で並べ、パノラマ i の `plates:detect-pano` の応答の後に i + 1 の `plates:detect-pano` を出してから(先読み 1 枚)、i の点の読み込み(`plate-nodes.ts` の判定で `need` → `cloud:read-node` → `node`)→ `platePano` → `plateShapes` → `plates:crop`(属させた写りだけ)→ `plateCrops` を行う。写りが 0 のパノラマは点を読まない。
 3. まとめる: 全部の後に `cluster` → `clusters`。
 4. 読む: まとめを順に 1 つずつ、§16.7.2 の写りの順に `plates:read` を出す。main は 1 回の `plates:read` で `vlm` と `ocr` の 2 つのジョブを別の通り道で同時に投入し、両方を待って照合する。
 5. 決める: `decide` → `decided`。
 6. 保存: `plates:commit`。まとめが 0 でも送り、実行の記録を残す。成功で `plates:changed` が来て一覧が読み直される。
 
-- 点の保持・予算・縮め・読み込みの待ち行列は §15.7.1・§15.10.2 と同じ。
+- 点の保持・予算・読み込みの待ち行列は §15.7.1・§15.10.2 と同じ。点の見積もりが上限を超えたら r を 0.8 倍ずつ縮め、下限は 3 m(`PLATE_RADIUS_MIN_M`。下限でも超えれば `memory`)。
+- `plateShapes` の形のうち `plates:crop` の形の範囲(§16.9.1)に入らないものは、切り出さずに外す。
 - まとめと読むの段階の間も、切り出しの画像は main の作業の置き場にあり、renderer は画像を持たない。
 
 #### 16.12.2. 進捗・取り消し・ここまでで終える
@@ -245,8 +252,8 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 | 失敗 | 返し方 | `PlateRun` の振る舞い |
 |---|---|---|
 | パノラマの失敗(§15.9.2 の飛ばす) | `plates:detect-pano` が `skipped` と理由 | 理由ごとに数えて次へ。持っていた `.nvr` は main が捨てる |
-| 読み手の失敗(`status` が `badFormat`・`timeout`・`modelFailed`) | `plates:read` の `Reading` の読み手ごとの `status` | 片方なら残りの 1 本で確度を付ける(高にならない)。両方なら `readFormat` などに数えて次の写りを読む。読める写りが尽きたまとめは `readFailed` に数えて保存しない |
-| 実行を止める失敗(§15.9.2 の止める、`ocrStartFailed`) | `inference` と理由 | 取り消しと同じ片付けをして結果の行に理由を出す |
+| 読み手の失敗(`status` が `badFormat`・`timeout`・`modelFailed`) | `plates:read` の `Reading` の読み手ごとの `status` | 片方なら残りの 1 本で確度を付ける(高にならない)。両方なら `vlm` の状態で `readFormat`・`readTimeout`・`readModel` に数えて進捗の `skipped` に入れ、次の写りを読む。読める写りが尽きたまとめは `readFailed` に数えて保存しない |
+| 実行を止める失敗(§15.9.2 の止める、`ocrStartFailed`) | `inference` と理由 | 取り消しと同じ片付けをして結果の行に理由を出す。main は錠を `plates:discard` まで持つ |
 | 保存の失敗 | `plates:commit` が `storage` と理由 | 結果を残し、「保存し直す」で同じ `plates:commit` を送る。「捨てる」で `plates:discard` |
 
 - 確度の「片方だけが読めたとき」は機能設計 §15.6.4 の表のとおり要確認になる。
@@ -259,7 +266,7 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 | 口 | 内容 |
 |---|---|
 | `plates()` | 実行の状態と段階、推論の口へ投入した数(`plateDetect`・`readText` の `vlm`・`ocr`)、通り道ごとの同時の投入の最大、作業の置き場のファイルの数と合計の大きさ、開いたデータベースの `{schema, records, readings, images, bytes}`(開いていなければ null)、保存のトランザクションの回数。パスは返さない |
-| `failNextDbWrite(reason)` | 次の書き込みのトランザクションを、`dbWrite`・`dbFull` の失敗にする(要件 AC-408) |
+| `failNextDbWrite(reason)` | 次の書き込みのトランザクションを、`dbWrite`・`dbFull` の失敗にする(要件 AC-408)。`PlateStore` が worker の op `failNextDbWrite` を送る(§16.8.6) |
 | `plateRun()`(renderer の口を `memoryBudget()` と同じ形で読む) | 進捗(§16.12.2)、写りの数、まとめの数、worker が持つバイト数の最大 |
 
 偽の推論の部品(§15.11 の `e2e/fake-inference/`)に足すもの:
@@ -268,7 +275,7 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 - `read-text`: 切り出しの中央の 1/3 の平均の色で筋書きの表を引き、`vlm` と `ocr` の応答(文字列・項目・矢印・行と確からしさ)を返す。表に無い色は `readable` 偽と空の行。
 - 筋書きで、読み手ごとの N 回目の `badFormat`・`timeout`・`modelFailed`、OCR の起動の失敗の回数(`ocrStart` の 503)、通り道ごとの遅れを起こせる。通り道ごとの同時の受け付けの最大を控え、§15.11 の `ai()` の要求のパスごとの回数に `plate-detect`・`read-text` を足す。
 
-推論の部品の pytest は、モデルの部品を §15.11 の偽の実装に替え、OCR の子は `tests/fake_ocr_child.py`(枠を話す偽の子。筋書きを環境変数で受け、遅れ・終わり・形の不正・準備の失敗を起こす)に替える。`sv_ocr` の pytest は `engine.py` を偽の読み手に替えて `worker.py` と `frames.py` を確かめる。
+推論の部品の pytest は、モデルの部品を §15.11 の偽の実装に替え、OCR の子は `tests/fake_ocr_child.py`(枠を話す偽の子。筋書きは `--models` のフォルダの `scenario.json` で受け(子の環境は許した変数だけなので環境変数では渡らない)、遅れ・終わり・形の不正・準備の失敗を起こす)に替える。`sv_ocr` の pytest は `engine.py` を偽の読み手に替えて `worker.py` と `frames.py` を確かめる。
 
 ### 16.14. 定数
 
@@ -344,10 +351,10 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 
 - 吊り下げた案内の上向きの矢印は、描かれた向き(面の上の `e2` の向き)のまま 3D の向きとして記録し、前方などの意味に読み替えない(要件 §6.15.3)。
 - パノラマの表示を持たない版では、選んだ記録の代表の切り出しと周りの見えの画像を詳細に出して代える。パノラマを開いて向ける動きは、パノラマの表示の取り込みのときに §16.11.4 の口へつなぐ。
-- 並べての投入: 推論の口の「投入を同時に 1 つ」(機能設計 §14.16.2)と推論の部品の「同時に 1 つ」(§14.3.3)は、取り込みのときに「CPU の要求は GPU の要求と並べてよい」(通り道ごとに 1 つ)へ直す。
+- 並べての投入: 推論の口の「投入を同時に 1 つ」(機能設計 §14.16.2)と推論の部品の「同時に 1 つ」(§14.3.3)は、「CPU の要求は GPU の要求と並べてよい」(通り道ごとに 1 つ。能力の `lanes`)へ直した。
 - `node:sqlite`: Node の文書の安定度は確定版の前の段階である。版の上げで口が変わったときは `plate-db-core.ts` の中で直し、続けられなければ better-sqlite3 へ替える(§16.15 の理由の不利を受け入れる)。
 - 検索は走査なので、記録が 10 万件を大きく超えるサイトでは 1 秒を超えうる。そのときは FTS5 の trigram を足す(形の版の移行で足せる)。
 - 判定・当てはめ・まとめ・確度の値は仮置きで、固定の試験データ(機能設計 §15.15)で決め直す。値は §16.14 の置き場の定数だけを変える。
 - 未決(実装の前に実物で決める):
-  - PaddlePaddle の CPU 版が Windows で直接動くか(動かなければ §16.4.6 の ONNX Runtime の形)、OCR のモデルの server と mobile の組、1 枚の時間とメモリ(機能設計 §15.6.2 の確かめ)。
+  - PaddlePaddle の CPU 版が Windows の実機で直接動くか(依存は win_amd64・cp312 の wheel で解決できた。動かなければ §16.4.6 の ONNX Runtime の形)。WSL2 の Linux の CPU の 1 枚の時間とメモリは確かめた(0.25〜0.76 秒、起動込みの 1 枚目 7.5 秒、RSS 約 1.1 GB。機能設計 §15.6.2)。server と mobile の組は既定の組で始め、固定の試験データで見直す。
   - libjpeg-turbo の wasm の部品が符号化の口を持つか(§15.16 の部品の選びと合わせて決める)。

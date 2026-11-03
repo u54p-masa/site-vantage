@@ -1,4 +1,4 @@
-// 正距円筒の組み立て(詳細設計 §15.6.3)。選んだ段の画像を 4,096 × 2,048 の正距円筒へ写す。
+// 正距円筒の組み立て(詳細設計 §15.6.3・§16.5.5)。選んだ段の画像を 4,096 × 2,048(細かく探すときは 8,192 × 4,096)の正距円筒へ写す。
 // 出力の画素 (x, y) の中心の方向を段の位置へ写して双線形で補い、段の外へはみ出す近傍は wrapEquirectPixel・wrapCubePixel で引く。
 // 段の横がちょうど 4,096 の正距円筒は写さずに並べたまま返す。
 import { cubePosition, EQUIRECT_HEIGHT, EQUIRECT_WIDTH, wrapCubePixel, wrapEquirectPixel, type Vec3 } from '../../shared/pano-geometry.ts';
@@ -40,7 +40,7 @@ function blend(rgb: Uint8Array, i00: number, i10: number, i01: number, i11: numb
 }
 
 /** キューブの面の画像(一辺 size)の面 face の位置 (a, b) を双線形で補う。面の外の近傍は wrapCubePixel で隣の面から引く。 */
-function sampleCube(faces: readonly Uint8Array[], size: number, face: number, a: number, b: number, out: Uint8Array, offset: number): void {
+export function sampleCube(faces: readonly Uint8Array[], size: number, face: number, a: number, b: number, out: Uint8Array, offset: number): void {
   const fa = a - 0.5;
   const fb = b - 0.5;
   const a0 = Math.floor(fa);
@@ -78,28 +78,31 @@ export interface EquirectTables {
   readonly sinLat: Float64Array;
 }
 
-let tables: EquirectTables | null = null;
+const tables = new Map<number, EquirectTables>();
 
-/** 4,096 × 2,048 の画素の中心の方向の表(equirectDirection と同じ式。1 回だけ作る)。 */
-export function equirectTables(): EquirectTables {
-  if (tables !== null) return tables;
+/** 横 width(縦は width / 2)の画素の中心の方向の表(equirectDirection と同じ式。大きさごとに 1 回だけ作る)。既定は 4,096 × 2,048。 */
+export function equirectTables(width: number = EQUIRECT_WIDTH): EquirectTables {
+  const cached = tables.get(width);
+  if (cached !== undefined) return cached;
+  const height = width / 2;
   const deg = Math.PI / 180;
-  const cosLon = new Float64Array(EQUIRECT_WIDTH);
-  const sinLon = new Float64Array(EQUIRECT_WIDTH);
-  for (let x = 0; x < EQUIRECT_WIDTH; x++) {
-    const lon = (180 - ((x + 0.5) / EQUIRECT_WIDTH) * 360) * deg;
+  const cosLon = new Float64Array(width);
+  const sinLon = new Float64Array(width);
+  for (let x = 0; x < width; x++) {
+    const lon = (180 - ((x + 0.5) / width) * 360) * deg;
     cosLon[x] = Math.cos(lon);
     sinLon[x] = Math.sin(lon);
   }
-  const cosLat = new Float64Array(EQUIRECT_HEIGHT);
-  const sinLat = new Float64Array(EQUIRECT_HEIGHT);
-  for (let y = 0; y < EQUIRECT_HEIGHT; y++) {
-    const lat = (90 - ((y + 0.5) / EQUIRECT_HEIGHT) * 180) * deg;
+  const cosLat = new Float64Array(height);
+  const sinLat = new Float64Array(height);
+  for (let y = 0; y < height; y++) {
+    const lat = (90 - ((y + 0.5) / height) * 180) * deg;
     cosLat[y] = Math.cos(lat);
     sinLat[y] = Math.sin(lat);
   }
-  tables = { cosLon, sinLon, cosLat, sinLat };
-  return tables;
+  const t = { cosLon, sinLon, cosLat, sinLat };
+  tables.set(width, t);
+  return t;
 }
 
 /** 出力の画素 (x, y) の中心の方向。 */
@@ -108,10 +111,10 @@ export function pixelDirection(t: EquirectTables, x: number, y: number): Vec3 {
   return [c * (t.cosLon[x] as number), c * (t.sinLon[x] as number), t.sinLat[y] as number];
 }
 
-/** 段の画像を 4,096 × 2,048 × 3 の正距円筒にする。 */
-export function buildEquirect(level: LevelImage): Uint8Array {
-  const W = EQUIRECT_WIDTH;
-  const H = EQUIRECT_HEIGHT;
+/** 段の画像を width × width / 2 × 3(既定 4,096 × 2,048)の正距円筒にする。 */
+export function buildEquirect(level: LevelImage, width: number = EQUIRECT_WIDTH): Uint8Array {
+  const W = width;
+  const H = width === EQUIRECT_WIDTH ? EQUIRECT_HEIGHT : width / 2;
   if (level.format === 'equirect' && level.width === W && level.height === H) return level.rgb;
   const out = new Uint8Array(W * H * 3);
   if (level.format === 'equirect') {
@@ -123,7 +126,7 @@ export function buildEquirect(level: LevelImage): Uint8Array {
     }
     return out;
   }
-  const t = equirectTables();
+  const t = equirectTables(W);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const p = cubePosition(level.size, pixelDirection(t, x, y));

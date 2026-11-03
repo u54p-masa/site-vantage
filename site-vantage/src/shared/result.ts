@@ -1,5 +1,6 @@
 // IPC の結果型とエラー種別(詳細設計 §3.3)。例外で返さないのは、ipcRenderer.invoke の拒否が独自のプロパティを落とし、メッセージに内部の文字列を混ぜるため。
 import type { AiReason } from './ai-api.ts';
+import type { PlateReason } from './plate-api.ts';
 
 export const ERROR_KINDS = [
   'network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate',
@@ -16,12 +17,15 @@ export type ErrorKind = (typeof ERROR_KINDS)[number];
 export const INVALID_REASONS = ['encoding', 'noPosition', 'noRgb', 'metadata', 'transform', 'range', 'length', 'decompress', 'signedUrl', 'response', 'icon'] as const;
 export type InvalidReason = (typeof INVALID_REASONS)[number];
 
+/** 失敗の理由のコード(文言は辞書だけに置く)。 */
+export type ResultReason = InvalidReason | AiReason | PlateReason;
+
 /** status は HTTP の状態だけで、URL・ヘッダ・本文は持たない。detail は数値だけ(cacheTooSmall の PIN の見積もりの合計。詳細設計 §8.4.2)。 */
 export interface ResultError {
   readonly kind: ErrorKind;
   readonly status?: number;
-  /** invalid・unsupported は InvalidReason、inference・skipped は AiReason(詳細設計 §15.9.2)。 */
-  readonly reason?: InvalidReason | AiReason;
+  /** invalid・unsupported は InvalidReason、inference・skipped は AiReason(詳細設計 §15.9.2)、プレートの読み取りは PlateReason も(§16.9.2)。 */
+  readonly reason?: ResultReason;
   readonly detail?: number;
   /** rateLimited のときの待つ時間(ミリ秒。分かるときだけ)。 */
   readonly retryAfterMs?: number;
@@ -31,4 +35,4 @@ export type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok
 
 export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 
-export const err = (kind: ErrorKind, detail: { readonly status?: number; readonly reason?: InvalidReason | AiReason; readonly detail?: number; readonly retryAfterMs?: number } = {}): Result<never> => ({ ok: false, error: { kind, ...detail } });
+export const err = (kind: ErrorKind, detail: { readonly status?: number; readonly reason?: ResultReason; readonly detail?: number; readonly retryAfterMs?: number } = {}): Result<never> => ({ ok: false, error: { kind, ...detail } });

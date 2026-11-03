@@ -52,6 +52,8 @@ class SamModel(Protocol):
 
     def segment_boxes(self, image: np.ndarray, boxes: list[list[float]]) -> list[Detection]: ...
 
+    def segment_box_word(self, image: np.ndarray, box: list[float], word: str) -> Detection: ...
+
 
 class QwenModel(Protocol):
     """Qwen3-VL の包み(models/qwen.py の `Qwen` と試験の偽が満たす)。"""
@@ -69,6 +71,10 @@ class QwenModel(Protocol):
     def ask_boxes(self, image: np.ndarray, sentence: str) -> str: ...
 
     def translate(self, text: str) -> str: ...
+
+    def ask_plates(self, image: np.ndarray, prompt: str) -> str: ...
+
+    def read_text(self, png: bytes, prompt: str, *, max_tokens: int, temperature: float) -> str: ...
 
 
 class Residency:

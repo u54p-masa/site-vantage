@@ -6,6 +6,7 @@ import { CACHE_LIMITS, type CacheKind, type CacheView, isCacheLimit } from './ca
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
 import { type AiBridge, type AiLabelSettings, DEFAULT_AI_LABEL_SETTINGS, parseAiLabelPatch } from './ai-api.ts';
 import type { Model3dBridge } from './model3d-api.ts';
+import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
 
@@ -98,6 +99,8 @@ export interface AppSettings {
   readonly model3d: Model3dSettings;
   /** AI のラベル付けの条件・段・推論の口の種類(詳細設計 §15.9.3)。 */
   readonly aiLabel: AiLabelSettings;
+  /** プレートの読み取りの条件と最後に選んだグループ(詳細設計 §16.9.3)。 */
+  readonly plates: PlateSettings;
 }
 
 /** settings:update の 3D モデルの項目。どの項目も省いてよい。 */
@@ -126,6 +129,8 @@ export interface SettingsPatch {
   readonly model3d?: Model3dSettingsPatch;
   /** 6 つの部分ごとに受ける(詳細設計 §15.9.3)。 */
   readonly aiLabel?: Partial<AiLabelSettings>;
+  /** 5 つの部分ごとに受ける(詳細設計 §16.9.3)。 */
+  readonly plates?: Partial<PlateSettings>;
 }
 
 /** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */
@@ -167,6 +172,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showPois: true,
   model3d: DEFAULT_MODEL3D_SETTINGS,
   aiLabel: DEFAULT_AI_LABEL_SETTINGS,
+  plates: DEFAULT_PLATE_SETTINGS,
 };
 
 /** settings:get の値。 */
@@ -547,7 +553,7 @@ export type VolumeSaved = { readonly saved: string } | { readonly exists: true }
 // ---- 口 ----
 
 /** 対象のインスタンスはメインが持つ選択中のもの(auth:*・sites:list)。 */
-export interface SiteVantageBridge extends Model3dBridge, AiBridge {
+export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge {
   settingsGet(): Promise<Result<SettingsInfo>>;
   settingsUpdate(patch: SettingsPatch): Promise<Result<SettingsUpdated>>;
   instancesList(): Promise<Result<InstanceList>>;
@@ -650,7 +656,7 @@ function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d', 'aiLabel']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d', 'aiLabel', 'plates']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -715,6 +721,11 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const aiLabel = parseAiLabelPatch(v['aiLabel']);
     if (aiLabel === null) return null;
     out.aiLabel = aiLabel;
+  }
+  if (v['plates'] !== undefined) {
+    const plates = parsePlateSettingsPatch(v['plates']);
+    if (plates === null) return null;
+    out.plates = plates;
   }
   return out;
 }

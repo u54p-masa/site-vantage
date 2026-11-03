@@ -11,7 +11,7 @@ cases:
     target: "src/shared/plate-api.ts"
     design_ref: "functional-design.md §15.10、detailed-design.md §16.9.2"
     spec_file: site-vantage/test/shared/plate-api.test.ts
-    implemented: false
+    implemented: true
     input: "チャネルの一覧と理由のコードの一覧を読む"
     expected: "1. R→M が plates:groups・plates:groups-save・plates:groups-delete・plates:groups-reset・plates:groups-export・plates:groups-import・plates:prepare・plates:detect-pano・plates:crop・plates:read・plates:cancel・plates:discard・plates:commit・plates:query・plates:get・plates:image・plates:update・plates:delete・plates:export-csv の 19 本、M→R が plates:changed。2. 理由のコードが §16.9.2 の表の新しいコードの和と一致し、§15.9.2 のコードと重ならない"
 
@@ -24,7 +24,7 @@ cases:
     target: "src/shared/plate-api.ts の検証関数"
     design_ref: "detailed-design.md §16.9.1、detailed-design.md §16.9.3"
     spec_file: site-vantage/test/shared/plate-api.test.ts
-    implemented: false
+    implemented: true
     input: "グループの ID の列 0・1・8・9 個と重なり、対象の枚数 0・1・100,000・100,001、条件の radius 2・3・15・16、readCount 0・1・4・5、mergeDistanceCm 5・10・100・105・12、fine の型違い"
     expected: "1・8 個の重ならない列、1・100,000 枚、3・15、1・4、10・100 だけを通す"
 
@@ -37,7 +37,7 @@ cases:
     target: "src/shared/plate-api.ts の検証関数"
     design_ref: "detailed-design.md §16.9.1"
     spec_file: site-vantage/test/shared/plate-api.test.ts
-    implemented: false
+    implemented: true
     input: "n の長さ 1.0009・1.0011、n と e1 の内積 0.0009・0.0011、w 0.005・0.0049・5・5.01、半径 0.005・2・2.01、座標に NaN と無限、写りの数 64・65"
     expected: "1.0009・0.0009・0.005・5・半径 0.005 と 2・64 個だけを通す"
 
@@ -50,7 +50,7 @@ cases:
     target: "src/shared/plate-api.ts の検証関数と src/main/plates/plate-service.ts"
     design_ref: "detailed-design.md §16.9.1"
     spec_file: site-vantage/test/main/plates/plate-service.test.ts
-    implemented: false
+    implemented: true
     input: "まとめ 20,000・20,001 個、読み 4・5 つ、1 行 500・501 字と全体 2,000・2,001 字、別の実行の切り出しの ID、実行の写しに無いグループの写し"
     expected: "20,000・4 つ・500 字・2,000 字だけを通し、他は invalidArgument で何も書かない"
 
@@ -63,7 +63,7 @@ cases:
     target: "src/shared/plate-api.ts の検証関数"
     design_ref: "detailed-design.md §16.9.1"
     spec_file: site-vantage/test/shared/plate-api.test.ts
-    implemented: false
+    implemented: true
     input: "query の語 100・101 字・limit 0・1・500・501・offset −1、get の UUID でない ID、image の kind other と両方の形を混ぜた引数、update の操作 2 つ同時・text 0・2,000・2,001 字・items のグループに無いキー、delete の groupId の形の不正"
     expected: "100 字・1・500・offset 0 以上・UUID・crop と context・操作 1 つ・1〜2,000 字・在るキーだけを通す"
 
@@ -76,7 +76,7 @@ cases:
     target: "src/main/plates/plate-service.ts"
     design_ref: "detailed-design.md §16.9.1"
     spec_file: site-vantage/test/main/plates/plate-service.test.ts
-    implemented: false
+    implemented: true
     input: "サイトを開き直した後に、前の取り回し番号で plates:prepare・query・get・image・update・delete・export-csv を呼ぶ"
     expected: "どれも aborted で、PlateStore に要求が届かない"
 
@@ -89,7 +89,7 @@ cases:
     target: "src/main の plates の全チャネル"
     design_ref: "detailed-design.md §16.9.1、requirements.md §4.15.4"
     spec_file: site-vantage/test/main/plates/plate-service.test.ts
-    implemented: false
+    implemented: true
     input: "偽の IVION と偽の推論の口に目印を返させ、グループの操作・実行の全段・保存・一覧・直し・消す・CSV を通し、戻り(バイナリは長さだけ)・plates:changed・console の全メソッドのスパイを集める"
     expected: "目印(4 種と鍵の 3 つの形)・userData のパス・ポート・pid が無い"
 
@@ -102,7 +102,7 @@ cases:
     target: "src/main/ai/run-lock.ts と ai-service.ts・plate-service.ts"
     design_ref: "detailed-design.md §16.1.4、functional-design.md §15.12"
     spec_file: site-vantage/test/main/ai/run-lock.test.ts
-    implemented: false
+    implemented: true
     input: "a. plates:prepare の後に ai:prepare b. ai:prepare の後に plates:prepare c. プレートの実行を commit の成功・取り消し・止める失敗・discard でそれぞれ終え、続けて ai:prepare d. commit の失敗の後に ai:prepare"
     expected: "a・b の後のほうは busy。c はどれも通る。d は busy(保存し直すか捨てるまで錠を持つ)。AiStatus の running が持ち主に合う"
 
@@ -115,7 +115,7 @@ cases:
     target: "src/main/ai/ai-service.ts の AiStatus"
     design_ref: "detailed-design.md §16.9.1、requirements.md §3.15"
     spec_file: site-vantage/test/main/ai/ai-service.test.ts
-    implemented: false
+    implemented: true
     input: "能力を a. readers [vlm, ocr]・plateDetect あり b. readers [vlm] c. 文の指示を使えない(plateDetect なし) d. install.json の ocr が在り調べの ocr.ok が偽 e. 推論の部品が未導入"
     expected: "a は usable 真。b は ocrNotInstalled、c は noSentence、d は ocrBroken、e は notInstalled と ocrNotInstalled。ocr の installed と version が記録と合う"
 
@@ -128,7 +128,7 @@ cases:
     target: "src/main/plates/plate-service.ts の plates:prepare"
     design_ref: "detailed-design.md §16.9.1、requirements.md §4.15.3"
     spec_file: site-vantage/test/main/plates/plate-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 使えない(ocrNotInstalled) b. 作業の置き場の空きが 2 GiB − 1 バイト c. 2 GiB ちょうど d. 無効のグループを含む"
     expected: "a は inference の ocrNotInstalled、b は inference の disk、d は invalidArgument で錠を取らない。c は UUID の runId・選んだグループの {groupId, rev, def}・ai:panoramas と同じ形のパノラマの列"
 
@@ -141,7 +141,7 @@ cases:
     target: "src/main/plates/plate-service.ts の plates:detect-pano"
     design_ref: "detailed-design.md §16.4.1、functional-design.md §15.9"
     spec_file: site-vantage/test/main/plates/plate-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 6 面で投入 b. 細かく探す 24 面 c. 要求 1 の間に要求 2 d. 結果の面の数が足りない e. 面 3 が badFormat f. 失敗の種別 unavailable(reason ocrStartFailed)・resource・badResponse"
     expected: "a は plateDetect のジョブ 1 つ。b は 6 面ずつ 4 つで、前が済んでから次を投入する。c の要求 2 は invalidArgument。d は skipped の responseShape。e は skipped の faceFormat。f は inference の ocrStartFailed・gpuMemory・inferenceResponse"
 
@@ -154,7 +154,7 @@ cases:
     target: "src/main/plates/plate-service.ts の plates:read"
     design_ref: "detailed-design.md §16.12.1、functional-design.md §15.9"
     spec_file: site-vantage/test/main/plates/plate-service.test.ts
-    implemented: false
+    implemented: true
     input: "偽の口が vlm の結果を 3 秒、ocr を 1 秒で返す。a. 1 回の plates:read b. 能力の lanes を {gpu: 1, cpu: 0} にする c. ocr の status が timeout"
     expected: "a は 2 つの投入が どちらの結果よりも前にそろい、通り道ごとの同時の最大が gpu 1・cpu 1、照合した読みが返る(3 秒で済む)。b は ocr を vlm の後に順に投入する。c は ocr の status timeout を持つ読み"
 
@@ -167,7 +167,7 @@ cases:
     target: "src/main/plates/plate-service.ts の plates:cancel"
     design_ref: "detailed-design.md §16.12.2"
     spec_file: site-vantage/test/main/plates/plate-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. plates:read の間に取り消す b. plates:detect-pano の .nvr の取得の間に取り消す。偽の口の cancel は解けるが、結果を後から届ける"
     expected: "a は 2 つのジョブの cancel を呼んだ時点で解け、plates:read が aborted。b は取得の signal が切れる。後から届いた結果で状態が変わらない"
 
@@ -180,7 +180,7 @@ cases:
     target: "src/main/plates/plate-service.ts の plates:commit"
     design_ref: "detailed-design.md §16.9.1、functional-design.md §15.8.3"
     spec_file: site-vantage/test/main/plates/plate-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 成功の後に同じ ID でもう一度 b. 偽の PlateStore が dbWrite を返した後に同じ ID でやり直し c. 失敗の後に plates:discard"
     expected: "a の 1 回目は数を返して作業の置き場を消し錠を返す、2 回目は invalidArgument。b はやり直しで通る(作業の置き場はそれまで残る)。c は作業の置き場が消え錠が返る"
 
@@ -193,7 +193,7 @@ cases:
     target: "src/main/plates/plate-service.ts と src/main/ipc.ts の配線"
     design_ref: "detailed-design.md §16.12.2、requirements.md §3.15"
     spec_file: site-vantage/test/main/plates/plate-service.test.ts
-    implemented: false
+    implemented: true
     input: "plates:read の間に a. site:close b. 別のサイトの site:open c. auth:changed で loggedOut"
     expected: "どれもジョブの cancel が呼ばれ、作業の置き場が無く、錠が返り、PlateStore の接続が閉じる"
 
@@ -206,7 +206,7 @@ cases:
     target: "src/main/plates/plate-service.ts"
     design_ref: "detailed-design.md §16.9.1"
     spec_file: site-vantage/test/main/plates/plate-service.test.ts
-    implemented: false
+    implemented: true
     input: "commit・delete・update の後に送られた plates:changed を集める"
     expected: "commit と delete は all 真、update は ids にその記録の ID だけ。どれも取り回し番号が今のもの"
 
@@ -219,7 +219,7 @@ cases:
     target: "src/main/ai/provider/inference-provider.ts の checkRequest・laneOf と local-provider.ts"
     design_ref: "detailed-design.md §16.4.1"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
-    implemented: false
+    implemented: true
     input: "a. readers [vlm] で ocr の readText b. 長辺 1,600・1,601 c. plateDetect のグループ 0・1・8・9 個 d. LocalProvider に vlm 2 つと ocr 2 つを続けて投入し、偽の HTTP の相手で同時の数を数える e. 文の指示と OCR の環境の有無で能力を問う"
     expected: "a・1,601・0・9 個は理由を返して投入しない。laneOf は vlm と plateDetect が gpu、ocr が cpu。d は同時の最大が gpu 1・cpu 1 で、通り道の中は投入の順。e は readers と requestKinds が §16.4.1 の条件どおり"
 
@@ -232,7 +232,7 @@ cases:
     target: "src/renderer/plates/plate-run.ts の探すの段階"
     design_ref: "detailed-design.md §16.12.1、functional-design.md §15.2"
     spec_file: site-vantage/test/renderer/plates/plate-run.test.ts
-    implemented: false
+    implemented: true
     input: "3 枚の対象で、偽の bridge と worker の呼び出しの順を控える。2 枚目は写り 0"
     expected: "detect 1 → detect 2 → 1 の点 → platePano 1 → plates:crop 1 → detect 3 → 2 は点を読まず crop も無い → … の順。plates:crop には属させた写りだけが載る"
 
@@ -245,7 +245,7 @@ cases:
     target: "src/renderer/plates/plate-run.ts の読む段階"
     design_ref: "detailed-design.md §16.12.1、detailed-design.md §16.12.3"
     spec_file: site-vantage/test/renderer/plates/plate-run.test.ts
-    implemented: false
+    implemented: true
     input: "まとめ A(写り 3)・B(写り 2)で、A の読みを high・high、B の読みを 2 つとも両方の読み手の失敗にする"
     expected: "A は 2 回、B は 2 回の plates:read。readFailed 1。commit のまとめの列に B が無い。進捗の clustersRead が 2"
 
@@ -258,7 +258,7 @@ cases:
     target: "src/renderer/plates/plate-run.ts"
     design_ref: "detailed-design.md §16.12.2、requirements.md §3.15"
     spec_file: site-vantage/test/renderer/plates/plate-run.test.ts
-    implemented: false
+    implemented: true
     input: "a. 5 枚のうち 2 枚目の点の読み込みの間に終える b. 読むの段階で終える"
     expected: "a は 2 枚目の plates:crop の後に 3 枚目の detect を plates:cancel し、1・2 枚目の写りだけでまとめ・読み・保存する。commit の終え方が early。b は受けない"
 
@@ -271,7 +271,7 @@ cases:
     target: "src/renderer/plates/plate-run.ts の取り消し"
     design_ref: "detailed-design.md §16.12.2、requirements.md §3.15"
     spec_file: site-vantage/test/renderer/plates/plate-run.test.ts
-    implemented: false
+    implemented: true
     input: "準備・探す(detect の間・点の間)・まとめる・読む・決めるのそれぞれで取り消す。worker は terminate を 2 秒の後にだけ受ける。commit を送った後に取り消す"
     expected: "どれも世代が進み、未完の要求に plates:cancel と cloud:cancel、2 秒で terminate、plates:discard を送り、commit を送らない。commit の後の取り消しは何もしない"
 
@@ -284,7 +284,7 @@ cases:
     target: "src/renderer/plates/plate-run.ts の失敗"
     design_ref: "detailed-design.md §16.12.3、functional-design.md §15.12"
     spec_file: site-vantage/test/renderer/plates/plate-run.test.ts
-    implemented: false
+    implemented: true
     input: "a. 2 枚目の detect が skipped の panoCorrupt b. 3 枚目が inference の ocrStartFailed c. plates:read が inference の gpuMemory"
     expected: "a は skipped の panoCorrupt 1 で続ける。b・c は plates:discard を送って止まり、結果の行の理由が ocrStartFailed・gpuMemory"
 
@@ -297,7 +297,7 @@ cases:
     target: "src/renderer/plates/plate-run.ts と src/renderer/services/plate.service.ts"
     design_ref: "detailed-design.md §16.12.3、functional-design.md §15.11.8"
     spec_file: site-vantage/test/renderer/plates/plate-run.test.ts
-    implemented: false
+    implemented: true
     input: "commit を storage の dbWrite で失敗させ、a. 保存し直す(成功) b. 捨てる。失敗の間に実行を押す"
     expected: "a は同じ runId とまとめの列で 2 回目の commit。b は plates:discard。失敗の間は実行を押せない"
 
@@ -310,7 +310,7 @@ cases:
     target: "src/renderer/services/plate.service.ts の節の状態"
     design_ref: "functional-design.md §15.11.8、detailed-design.md §16.11.1"
     spec_file: site-vantage/test/renderer/services/plate.service.test.ts
-    implemented: false
+    implemented: true
     input: "AiStatus と実行の状態を §15.11.8 の各行にし、使える状態ではサイト・グループ・対象の 1 つずつを空にする。使えない状態でデータベースの有り無し"
     expected: "節・読む区画・記録の区画の可否が各行と一致する。使えない状態でデータベースが無ければ節を出さない。running が label なら実行を押せず理由を出す"
 
@@ -323,7 +323,7 @@ cases:
     target: "src/renderer/services/plate-records.service.ts"
     design_ref: "detailed-design.md §16.11.2、functional-design.md §15.11.3"
     spec_file: site-vantage/test/renderer/services/plate-records.service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 語を 100 ms おきに 3 回替える b. 1 回目の応答を 2 回目の後に返す c. 1,200 件で末尾まで 2 回巻く d. 3 回目の後に絞り込みを替える"
     expected: "a は最後の入力の 300 ms 後に 1 回だけ送る。b の古い応答は捨てる。c は offset 0・500・1,000 で 1,200 行。d は行を捨てて offset 0 から"
 
@@ -336,7 +336,7 @@ cases:
     target: "src/renderer/services/plate-records.service.ts"
     design_ref: "detailed-design.md §16.11.2"
     spec_file: site-vantage/test/renderer/services/plate-records.service.test.ts
-    implemented: false
+    implemented: true
     input: "a. all の plates:changed b. 読み込んだ行の ID と読み込んでいない ID の plates:changed c. 直しの conflict d. 記録を 3 回替える"
     expected: "a は今の条件で offset 0 から読み直す。b は読み込んだ行だけを plates:get で読み直す。c は詳細を読み直し、入力を捨て、理由を出す。d は revokeObjectURL が替えた数だけ呼ばれる"
 
@@ -349,7 +349,7 @@ cases:
     target: "src/renderer/services/plate-groups.service.ts"
     design_ref: "detailed-design.md §16.11.3、functional-design.md §15.11.6"
     spec_file: site-vantage/test/renderer/services/plate-groups.service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 欄を変えて他のグループを選ぶ b. 実行中に写しのグループを選ぶ c. 読み込みで duplicates 2 つに replace と add を答える d. 答えの途中で閉じる e. color 12 を入れる"
     expected: "a は保存していない変更の印が立ち、捨てるかを確かめる。b は読みだけ。c は 2 回目の plates:groups-import の choices が答えのとおり。d は 2 回目を送らない。e は欄の下に理由のコードが出て保存を押せない"
 
@@ -362,7 +362,7 @@ cases:
     target: "src/renderer/services/plate-records.service.ts の印の記録"
     design_ref: "detailed-design.md §16.11.2、functional-design.md §15.11.5"
     spec_file: site-vantage/test/renderer/services/plate-records.service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 2 つのグループの片方を切る b. 除外の記録を含む c. 20,001 件のグループ d. 設定を読み直す"
     expected: "a は切ったグループの印が無い。b は除外の印が無い。c は 20,000 件。d は入切が残らない(保存しない)"
 
@@ -375,7 +375,7 @@ cases:
     target: "src/renderer/view/plate-pick.ts"
     design_ref: "detailed-design.md §16.11.4、functional-design.md §15.11.5"
     spec_file: site-vantage/test/renderer/view/plate-pick.test.ts
-    implemented: false
+    implemented: true
     input: "a. 画面で 4 × 4 px の四角の中心から 4.9 px と 5.1 px b. 重なる 2 つの四角(深さ 0.3 と 0.6) c. 押してから 3 px と 3.1 px 動いて離す"
     expected: "a は 4.9 px だけ選ぶ。b は深さ 0.3。c は 3 px だけ選ぶ"
 
@@ -388,7 +388,7 @@ cases:
     target: "src/renderer/view/plate-fly.ts"
     design_ref: "detailed-design.md §16.11.4、functional-design.md §15.11.5"
     spec_file: site-vantage/test/renderer/view/plate-fly.test.ts
-    implemented: false
+    implemented: true
     input: "a. 壁の 20 cm のプレート b. 長辺 0.6 m c. 円筒のプレート d. 床のプレート(n = +z)"
     expected: "a は中心 + n × 1.5、b は × 1.8、c は中心の外向き × 1.5、d は真上から見て上の向きが e2。注視点はどれも中心"
 
@@ -401,7 +401,7 @@ cases:
     target: "src/main/test-hooks.ts と src/shared/test-probe.ts の plates 系"
     design_ref: "detailed-design.md §16.13、detailed-design.md §3.4"
     spec_file: site-vantage/test/main/test-hooks.test.ts
-    implemented: false
+    implemented: true
     input: "a. 判定を偽にして起こす b. 真にして実行と保存を 1 回通し、plates() と plateRun() を読む c. failNextDbWrite('dbFull') の後に commit"
     expected: "a は 3 つの口が無い。b は投入の数・通り道の最大・作業の置き場・データベースの数・トランザクションの回数と進捗を返し、直列化にパスと目印が無い。c の commit が storage の dbFull で、次の commit は通る"
 
@@ -414,7 +414,7 @@ cases:
     target: "scripts/build.ts"
     design_ref: "detailed-design.md §16.1.4"
     spec_file: site-vantage/test/scripts/build.test.ts
-    implemented: false
+    implemented: true
     input: "build の esbuild の設定を読む"
     expected: "dist/main/plate-db-worker.mjs の入口があり、node:sqlite が外部の扱いで、束に sqlite の実装が入らない"
 
@@ -427,7 +427,7 @@ cases:
     target: "src/renderer/i18n/ja.json・en.json の plates"
     design_ref: "detailed-design.md §16.9.2、requirements.md §4.15.6"
     spec_file: site-vantage/test/renderer/i18n.test.ts
-    implemented: false
+    implemented: true
     input: "plate-api.ts の理由のコードの全部と、初めのグループの名前の辞書のキーを読む"
     expected: "全部が ja と en の plates の名前空間にあり、空でない"
 
@@ -440,7 +440,7 @@ cases:
     target: "src/shared/plate-api.ts の検証関数"
     design_ref: "detailed-design.md §16.9.1"
     spec_file: site-vantage/test/shared/plate-api.test.ts
-    implemented: false
+    implemented: true
     input: "各チャネルに 欠落・型違い・null・余分なキーを渡す"
     expected: "分岐の真偽の両側を通り、どれも例外を投げずに偽を返す"
 
@@ -453,7 +453,7 @@ cases:
     target: "src/main/plates/plate-service.ts"
     design_ref: "detailed-design.md §16.9、detailed-design.md §16.12"
     spec_file: site-vantage/test/main/plates/plate-service.test.ts
-    implemented: false
+    implemented: true
     input: "実行の無いときの detect-pano・read・commit・discard、unreadable の切り出しの read、知らない要求 ID の cancel、OS のダイアログの例外"
     expected: "分岐の真偽の両側を通り、実行の無い呼び出しは invalidArgument"
 
@@ -466,7 +466,7 @@ cases:
     target: "src/main/ai/run-lock.ts と ai-service.ts"
     design_ref: "detailed-design.md §16.1.4"
     spec_file: site-vantage/test/main/ai/run-lock.test.ts
-    implemented: false
+    implemented: true
     input: "持ち主でない側の返し、2 回の返し、AiStatus の plates の各理由の組"
     expected: "分岐の真偽の両側を通り、持ち主でない返しは何もしない"
 
@@ -479,7 +479,7 @@ cases:
     target: "src/renderer/plates/plate-run.ts"
     design_ref: "detailed-design.md §16.12"
     spec_file: site-vantage/test/renderer/plates/plate-run.test.ts
-    implemented: false
+    implemented: true
     input: "対象 1 枚、全部のパノラマが写り 0、まとめ 0 での保存、世代の古い応答の各段、worker の error イベント"
     expected: "分岐の真偽の両側を通る。まとめ 0 でも commit で実行の記録を残す"
 
@@ -492,6 +492,6 @@ cases:
     target: "src/renderer/services/plate.service.ts・plate-records.service.ts・plate-groups.service.ts、src/renderer/view/plate-pick.ts・plate-fly.ts"
     design_ref: "detailed-design.md §16.11"
     spec_file: site-vantage/test/renderer/services/plate.service.test.ts
-    implemented: false
+    implemented: true
     input: "サイトの無いとき、記録の無い一覧、四角の無い印、n_z が 0.95 ちょうどと 0.951"
     expected: "分岐の真偽の両側を通る"

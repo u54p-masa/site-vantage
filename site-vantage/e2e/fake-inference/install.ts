@@ -1,6 +1,8 @@
 // E2E の導入の置き場の用意(詳細設計 §15.11)。試験の置き場(SITE_VANTAGE_TEST_INFERENCE_ROOT)に導入の記録 install.json と
 // 版のフォルダの manifest.json を置き、偽の推論の部品を指す SITE_VANTAGE_TEST_INFERENCE_COMMAND の値を作る。
 // 形は詳細設計 §15.5.1・§15.5.2 (src/main/ai/inference-record.ts・manifest.ts が確かめる形)。Windows で直接の形(native)として起動させる。
+// プレートの読み取りの OCR(詳細設計 §16.4.6)も既定で導入済みにする: manifest の ocr の節と kind 'ocr' のモデルの行、install.json の ocr と
+// そのモデルの記録(inference-record.ts の ocrInstallState が導入済みと読む形)。調べの ocr は main.ts の probe が install.json から答える。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +21,20 @@ export const FAKE_MODELS = {
   qwen: { id: 'qwen3-vl-4b', repo: 'Qwen/Qwen3-VL-4B-Instruct-GGUF', revision: REV_QWEN },
 } as const;
 
+/** 見本の OCR のモデル(PP-OCRv5 の行の検出・認識と行の向き。§16.4.6)。 */
+export const FAKE_OCR_MODELS = [
+  { id: 'PP-OCRv5_mobile_det', repo: 'PaddlePaddle/PP-OCRv5_mobile_det', revision: 'c'.repeat(40) },
+  { id: 'PP-OCRv5_server_rec', repo: 'PaddlePaddle/PP-OCRv5_server_rec', revision: 'd'.repeat(40) },
+  { id: 'PP-LCNet_x1_0_textline_ori', repo: 'PaddlePaddle/PP-LCNet_x1_0_textline_ori', revision: 'e'.repeat(40) },
+] as const;
+/** OCR の環境の版(調べの ocr.version)。 */
+export const FAKE_OCR_ENV_VERSION = 'paddleocr 3.7.0 / paddlepaddle 3.2.2';
+
+export interface FakeInstallOptions {
+  /** OCR の環境を導入済みにするか(既定 真)。 */
+  readonly ocr?: boolean;
+}
+
 export interface FakeInstall {
   /** 導入先の置き場。 */
   readonly root: string;
@@ -27,8 +43,12 @@ export interface FakeInstall {
   readonly env: Readonly<Record<string, string>>;
 }
 
+type AnyModel = (typeof FAKE_MODELS)[keyof typeof FAKE_MODELS] | (typeof FAKE_OCR_MODELS)[number];
+
+const OCR_LOCKS = { native: 'ocr/requirements-win.lock', wsl: 'ocr/requirements-linux.lock' } as const;
+
 function manifest(): Record<string, unknown> {
-  const model = (m: (typeof FAKE_MODELS)[keyof typeof FAKE_MODELS], sizeBytes: number): Record<string, unknown> => ({
+  const model = (m: AnyModel, sizeBytes: number): Record<string, unknown> => ({
     id: m.id,
     repo: m.repo,
     revision: m.revision,
@@ -43,9 +63,10 @@ function manifest(): Record<string, unknown> {
     format: 1,
     version: FAKE_INFERENCE_VERSION,
     apiVersion: 1,
-    files: { 'src/sv_inference/__main__.py': SHA },
+    files: { 'src/sv_inference/__main__.py': SHA, [OCR_LOCKS.native]: SHA, [OCR_LOCKS.wsl]: SHA },
     compat: { native: { table: 'fake-1', minDriverCuda: '12.6' }, wsl: { table: 'fake-1', minDriverCuda: '12.6' } },
-    models: [model(FAKE_MODELS.sam, 3_000_000_000), model(FAKE_MODELS.qwen, 3_000_000_000)],
+    models: [model(FAKE_MODELS.sam, 3_000_000_000), model(FAKE_MODELS.qwen, 3_000_000_000), ...FAKE_OCR_MODELS.map((m) => ({ ...model(m, 20_000_000), kind: 'ocr' }))],
+    ocr: { requirements: OCR_LOCKS, models: FAKE_OCR_MODELS.map((m) => m.id) },
     llama: { native: llama, wsl: null },
     tiers: [{ tier: 1, qwen: FAKE_MODELS.qwen.id, residency: 'swap', gpuMiB: 8_000, ramMiB: 16_000 }],
     disk: { env: 1_000_000_000, temp: 100_000_000 },
@@ -53,26 +74,28 @@ function manifest(): Record<string, unknown> {
   };
 }
 
-function installRecord(): Record<string, unknown> {
+function installRecord(withOcr: boolean): Record<string, unknown> {
   const at = '2026-11-03T00:00:00.000Z';
-  const installed = (m: (typeof FAKE_MODELS)[keyof typeof FAKE_MODELS]): Record<string, unknown> => ({ revision: m.revision, licenseName: 'Fake License', licenseUrl: `https://huggingface.co/${m.repo}`, consentAt: at });
+  const installed = (m: AnyModel): Record<string, unknown> => ({ revision: m.revision, licenseName: 'Fake License', licenseUrl: `https://huggingface.co/${m.repo}`, consentAt: at });
+  const ocrModels = withOcr ? Object.fromEntries(FAKE_OCR_MODELS.map((m) => [m.id, installed(m)])) : {};
   return {
     version: 1,
     current: { version: FAKE_INFERENCE_VERSION, form: 'native', apiVersion: 1 },
     previous: null,
     distro: null,
-    models: { [FAKE_MODELS.sam.id]: installed(FAKE_MODELS.sam), [FAKE_MODELS.qwen.id]: installed(FAKE_MODELS.qwen) },
+    models: { [FAKE_MODELS.sam.id]: installed(FAKE_MODELS.sam), [FAKE_MODELS.qwen.id]: installed(FAKE_MODELS.qwen), ...ocrModels },
     verification: { [FAKE_INFERENCE_VERSION]: { at, tiers: { '1': { precision: 'bf16', secondsPerFace: 0.5, peakGpuMiB: 4_096, peakRamMiB: 8_192 } } } },
+    ocr: withOcr ? { version: FAKE_INFERENCE_VERSION, models: FAKE_OCR_MODELS.map((m) => m.id) } : null,
   };
 }
 
 /** dir の下に導入の置き場(inference/)と筋書き(fake-inference-scenario.json)を書く。node は試験を流している Node を使う。 */
-export function writeFakeInstall(dir: string, scenario: Scenario): FakeInstall {
+export function writeFakeInstall(dir: string, scenario: Scenario, options: FakeInstallOptions = {}): FakeInstall {
   const root = join(dir, 'inference');
   const versionDir = join(root, 'versions', FAKE_INFERENCE_VERSION);
   mkdirSync(versionDir, { recursive: true });
   mkdirSync(join(root, 'models'), { recursive: true });
-  writeFileSync(join(root, 'install.json'), JSON.stringify(installRecord(), null, 2));
+  writeFileSync(join(root, 'install.json'), JSON.stringify(installRecord(options.ocr ?? true), null, 2));
   writeFileSync(join(versionDir, 'manifest.json'), JSON.stringify(manifest(), null, 2));
   const scenarioPath = join(dir, 'fake-inference-scenario.json');
   writeFileSync(scenarioPath, JSON.stringify(scenario, null, 2));

@@ -1,4 +1,4 @@
-// パノラマの方向と画素の式(詳細設計 §15.6.3・§15.6.4・§15.12、機能設計 §14.8)。main のパノラマの worker とラベルの worker が同じものを使う。
+// パノラマの方向と画素の式(詳細設計 §15.6.3・§15.6.4・§15.12・§16.5.6、機能設計 §14.8・§15.4)。main のパノラマの worker とラベルの worker が同じものを使う。
 // rotateByQuat・equirectDirection・equirectPosition・cubeDirection・cubePosition・wrapEquirectPixel・wrapCubePixel は
 // bundle-editor の core の mask/projection.ts を写したもの(詳細設計 §15.13。式を変えるときは BE の側と一緒に直す)。
 // 正距円筒: 経度 = 180° − x / W × 360°、緯度 = 90° − y / H × 180°、方向 = (cos 緯度 cos 経度, cos 緯度 sin 経度, sin 緯度)。
@@ -226,4 +226,85 @@ export function wideFacePosition(size: number, face: number, d: Vec3): readonly 
   if (!wideFaceContains(face, d[0], d[1], d[2])) return null;
   const [u, v] = faceUv(face, d);
   return [((u / WIDE_FACE_SCALE + 1) * size) / 2, ((v / WIDE_FACE_SCALE + 1) * size) / 2];
+}
+
+// ---- 細かく探す 24 面(詳細設計 §16.5.6、機能設計 §15.4) ----
+// 面 k = 4f + 2j + i(f はキューブの面、i・j は 0・1)。中心は normalize(F + σᵢ t U + σⱼ t V)(σ は 0 なら −1、1 なら +1、t = tan 22.5°)。
+// F・U・V は cubeDirection の面 f の式の前・横(u)・縦(v)の軸。右は normalize(U − (U·c)c)、下は c × 右 の向きを V に合わせたもの。
+// 画素 (a, b) の方向は normalize(c + (2a/S − 1)·s·右 + (2b/S − 1)·s·下)、s = tan 30°(視野 60°)。
+
+/** 細かく探す面の数。 */
+export const FINE_FACE_COUNT = 24;
+/** 細かく探す面の視野(度)。 */
+export const FINE_FACE_FOV_DEG = 60;
+/** 細かく探す面の u・v の倍率 s = tan 30°。 */
+export const FINE_FACE_SCALE = Math.tan(((FINE_FACE_FOV_DEG / 2) * Math.PI) / 180);
+/** 細かく探す面の中心のずれ t = tan 22.5°。 */
+export const FINE_FACE_OFFSET = Math.tan((22.5 * Math.PI) / 180);
+/** 細かく探すときに組む正距円筒の大きさ。 */
+export const FINE_EQUIRECT_WIDTH = 8192;
+export const FINE_EQUIRECT_HEIGHT = 4096;
+
+/** 細かく探す面の軸(中心 c・右・下。どれも単位ベクトル)。 */
+export interface FineFaceAxes {
+  readonly center: Vec3;
+  readonly right: Vec3;
+  readonly down: Vec3;
+}
+
+const dot3 = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+function fineAxesOf(k: number): FineFaceAxes {
+  const f = k >> 2;
+  const F = faceVector(f, 0, 0);
+  const uRaw = faceVector(f, 1, 0);
+  const vRaw = faceVector(f, 0, 1);
+  const U: Vec3 = [uRaw[0] - F[0], uRaw[1] - F[1], uRaw[2] - F[2]];
+  const V: Vec3 = [vRaw[0] - F[0], vRaw[1] - F[1], vRaw[2] - F[2]];
+  const si = (k & 1) === 1 ? 1 : -1;
+  const sj = (k & 2) === 2 ? 1 : -1;
+  const t = FINE_FACE_OFFSET;
+  const c = normalize([F[0] + si * t * U[0] + sj * t * V[0], F[1] + si * t * U[1] + sj * t * V[1], F[2] + si * t * U[2] + sj * t * V[2]]);
+  const uc = dot3(U, c);
+  const right = normalize([U[0] - uc * c[0], U[1] - uc * c[1], U[2] - uc * c[2]]);
+  let down: Vec3 = [c[1] * right[2] - c[2] * right[1], c[2] * right[0] - c[0] * right[2], c[0] * right[1] - c[1] * right[0]];
+  if (dot3(down, V) < 0) down = [-down[0], -down[1], -down[2]];
+  return { center: c, right, down };
+}
+
+/** 24 面の軸の表(面の番号の順。幾何が一定なので 1 回だけ作る)。 */
+export const FINE_FACE_AXES: readonly FineFaceAxes[] = Array.from({ length: FINE_FACE_COUNT }, (_, k) => fineAxesOf(k));
+
+function fineAxes(k: number): FineFaceAxes {
+  const axes = Number.isInteger(k) ? FINE_FACE_AXES[k] : undefined;
+  if (axes === undefined) throw new RangeError(`細かく探す面の番号が範囲外: ${k}`);
+  return axes;
+}
+
+/** 細かく探す面 k の位置 (a, b) → 単位方向(§16.5.6)。 */
+export function fineFaceDirection(size: number, k: number, a: number, b: number): Vec3 {
+  const { center: c, right: r, down: d } = fineAxes(k);
+  const u = ((2 * a) / size - 1) * FINE_FACE_SCALE;
+  const v = ((2 * b) / size - 1) * FINE_FACE_SCALE;
+  return normalize([c[0] + u * r[0] + v * d[0], c[1] + u * r[1] + v * d[1], c[2] + u * r[2] + v * d[2]]);
+}
+
+const FINE_LIMIT = FINE_FACE_SCALE + WIDE_EPS;
+
+/** 方向 (x, y, z) が細かく探す面 k に入るか(面の軸の成分が正で |u|・|v| ≦ s)。配列を作らない形で、面の足跡の走査に使う。 */
+export function fineFaceContains(k: number, x: number, y: number, z: number): boolean {
+  const { center: c, right: r, down: d } = fineAxes(k);
+  const axis = c[0] * x + c[1] * y + c[2] * z;
+  if (!(axis > 0)) return false;
+  return Math.abs((r[0] * x + r[1] * y + r[2] * z) / axis) <= FINE_LIMIT && Math.abs((d[0] * x + d[1] * y + d[2] * z) / axis) <= FINE_LIMIT;
+}
+
+/** 方向 → 細かく探す面 k の位置 (a, b)。面の軸の成分が正で |u|・|v| ≦ s のときだけで、他は null(wideFacePosition と同じ扱い)。 */
+export function fineFacePosition(size: number, k: number, d: Vec3): readonly [number, number] | null {
+  if (!fineFaceContains(k, d[0], d[1], d[2])) return null;
+  const { center: c, right: r, down: dn } = fineAxes(k);
+  const axis = dot3(c, d);
+  const u = dot3(r, d) / axis;
+  const v = dot3(dn, d) / axis;
+  return [((u / FINE_FACE_SCALE + 1) * size) / 2, ((v / FINE_FACE_SCALE + 1) * size) / 2];
 }
