@@ -9,6 +9,7 @@ import {
   APP_WARNING_CODES,
   type FromReader,
   type MapAssets,
+  type TopViewAssets,
   type MaskServiceLaunch,
   type OpTypes,
   type PanoDepthImage,
@@ -418,7 +419,7 @@ export class ReaderService {
   }
 
   /** 上面図(§4.75.7・§5.58.3)。範囲外の位置と点群の無いデータセットは呼び手の誤り。 */
-  async #topViewMap(state: OpenState, dataset: number): Promise<MapAssets | null> {
+  async #topViewMap(state: OpenState, dataset: number): Promise<TopViewAssets | null> {
     const ds = state.bundle.datasets[dataset];
     if (ds === undefined || ds.cloud === null) throw new BundleEditorError(ERROR_CODES.INTERNAL, { message: `点群の無いデータセット: ${dataset}` });
     let source;
@@ -430,7 +431,7 @@ export class ReaderService {
     const floorZ = this.#topViewFloor(state, ds);
     if (floorZ === null) return null;
     const result = await this.#topView.build({ metadataText: source.metadataText, hierarchyBytes: source.hierarchyBytes, octreePath: source.octreePath, floorZ });
-    if (result.t === 'done') return { png: result.png, resolution: result.resolution, origin: [...result.origin] };
+    if (result.t === 'done') return { png: result.png, colorPng: result.colorPng, resolution: result.resolution, origin: [...result.origin] };
     if (!this.#topView.stopped) this.#warn(APP_WARNING_CODES.TOP_VIEW_UNAVAILABLE, { dataset: ds.folder });
     return null;
   }

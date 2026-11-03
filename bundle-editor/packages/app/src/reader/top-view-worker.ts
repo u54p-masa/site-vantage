@@ -18,13 +18,15 @@ async function main(): Promise<void> {
   try {
     const opened = await PotreeCloud.open(data.metadataText, Buffer.from(data.hierarchyBytes), data.octreePath);
     cloud = opened;
+    const extras = readCloudExtras(data.metadataText, 'metadata.json');
     result = await buildTopView({
       nodes: opened.nodes,
-      spacing: readCloudExtras(data.metadataText, 'metadata.json').spacing,
+      spacing: extras.spacing,
       scale: opened.metadata.scale,
       offset: opened.metadata.offset,
       floorZ: data.floorZ,
-      readPositions: async (name, pointCount) => decodeNode(await opened.readDecompressed(opened.node(name)), opened.metadata.attributes, pointCount, name).positions,
+      colorDivisor: opened.metadata.attributes.some((a) => a.name === 'rgb') ? extras.colorDivisor : null,
+      readNode: async (name, pointCount) => decodeNode(await opened.readDecompressed(opened.node(name)), opened.metadata.attributes, pointCount, name),
       stopping: () => stopping,
     });
   } catch {
@@ -32,7 +34,7 @@ async function main(): Promise<void> {
   }
   // 記述子を閉じてから知らせて終わる(読み取りプロセスは exit まで待って作業領域を消す)。
   await cloud?.close().catch(() => undefined);
-  if (result?.t === 'done') port.postMessage(result, [result.png.buffer as ArrayBuffer]);
+  if (result?.t === 'done') port.postMessage(result, result.colorPng === null ? [result.png.buffer as ArrayBuffer] : [result.png.buffer as ArrayBuffer, result.colorPng.buffer as ArrayBuffer]);
   else if (result !== null) port.postMessage(result);
   port.close();
 }

@@ -146,6 +146,11 @@ export interface MapAssets {
   readonly origin: Vec3;
 }
 
+/** 上面図の素材: png は白黒、colorPng は実物の色(色の属性が無い点群は null)。 */
+export interface TopViewAssets extends MapAssets {
+  readonly colorPng: Uint8Array | null;
+}
+
 /** 区分の矩形(段の上の画素。classes は width × height の行優先で 0 当たらない・1 当たって見えている・2 当たって隠れる)。 */
 export interface MaskOverlayRect {
   /** キューブの面(正距円筒は 0)。 */
@@ -228,7 +233,7 @@ export interface OpTypes {
   cloudNode: { args: { readonly dataset: number; readonly node: string }; value: CloudNodeData };
   mapAssets: { args: { readonly dataset: number }; value: MapAssets | null };
   /** データセットの位置 → 点群から作った上面図(作れなければ null。§3.21.2)。 */
-  topViewMap: { args: { readonly dataset: number }; value: MapAssets | null };
+  topViewMap: { args: { readonly dataset: number }; value: TopViewAssets | null };
   /** 階(floors の位置)・ノードの番号の配列 → 求めた順のタイル。 */
   siteMapTiles: { args: { readonly floor: number; readonly nodes: readonly number[] }; value: readonly SiteMapTile[] };
   projectProbe: { args: Record<string, never>; value: ProjectState };

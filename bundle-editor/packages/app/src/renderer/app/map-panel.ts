@@ -4,7 +4,7 @@
 // 右ドラッグと右上の羅針盤のドラッグで回す。角度は MapModel が持つ表示だけの値で、プロジェクトにも編集の取り消しにも入れない(詳細設計 §4.64・§5.48)。
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import { floorLabel, floorRangeOf } from '../../shared/floors.ts';
-import { APP_WARNING_CODES, type AppWarningCode, type MapAssets } from '../../shared/protocol.ts';
+import { APP_WARNING_CODES, type AppWarningCode, type MapAssets, type TopViewAssets } from '../../shared/protocol.ts';
 import { parseQuadtree, type QuadNode } from '../../shared/site-map.ts';
 import type { BundleSummary, SummaryDataset } from '../../shared/summary.ts';
 import { MapModel, hitMarker, type MapBounds, initialOccupancy, initialTopView, mapPlacement, mapSource, occupancyOnGiveUp, rotationDelta, topViewOnGiveUp } from '../map/map-model.ts';
@@ -26,9 +26,21 @@ import { isAborted } from '../services/reader-client.service.ts';
 import { BackgroundColorButton } from './background-color-button.ts';
 import { MAP_BACKGROUND_DEFAULT } from '../services/view-background.ts';
 import { ViewBackgroundService } from '../services/view-background.service.ts';
+import { TopViewColorService, type TopViewColorMode } from '../services/top-view-color.service.ts';
 
 /** クリックとドラッグの境(px)。移動の合計がこれ以下ならクリック。 */
 const CLICK_SLOP_PX = 4;
+
+/** 上面図の版の状態(§4.75.9)。復号した画像は #bitmaps に選ばれている版の 1 枚だけ置く。 */
+interface TopViewState {
+  readonly assets: TopViewAssets;
+  /** #bitmaps にある版(まだ置いていなければ null)。 */
+  shown: TopViewColorMode | null;
+  grayBroken: boolean;
+  colorBroken: boolean;
+  /** 復号中か(1 データセットにつき同時に 1 つ)。 */
+  settling: boolean;
+}
 
 @Component({
   selector: 'be-map-panel',
@@ -62,6 +74,11 @@ const CLICK_SLOP_PX = 4;
           </svg>
         </button>
         <be-background-color-button class="background" testId="map-background" [color]="background.map()" [defaultColor]="mapBackgroundDefault" (changed)="background.setMap($event)" />
+        @if (topViewColorShown()) {
+          <button type="button" class="top-view-color" data-testid="map-top-view-color" [class.on]="topViewColor.mode() === 'color'" [attr.data-mode]="topViewColor.mode()" [attr.aria-pressed]="topViewColor.mode() === 'color'" [title]="topViewColorLabel()" [attr.aria-label]="topViewColorLabel()" (click)="topViewColor.toggle()">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" /><path d="M8 1.5a6.5 6.5 0 0 1 0 13Z" fill="currentColor" /></svg>
+          </button>
+        }
       }
     </div>
   `,
@@ -83,6 +100,8 @@ const CLICK_SLOP_PX = 4;
     .compass .north { fill: #e5534b; }
     .compass .south { fill: #c9ccd1; }
     .background { position: absolute; left: 4px; bottom: 4px; }
+    .top-view-color { position: absolute; left: 32px; bottom: 4px; display: inline-flex; padding: 3px 4px; background: rgba(30, 31, 34, 0.85); border-radius: 4px; }
+    .top-view-color.on { background: var(--accent); color: #fff; }
     .hover { position: absolute; padding: 2px 6px; background: rgba(30, 31, 34, 0.9); border-radius: 3px; pointer-events: none; white-space: nowrap; }
   `,
 })
@@ -92,6 +111,9 @@ export class MapPanel implements OnDestroy {
   /** 2D 地図の背景色(詳細設計 §4.69)。 */
   protected readonly background = inject(ViewBackgroundService);
   protected readonly mapBackgroundDefault = MAP_BACKGROUND_DEFAULT;
+  /** 上面図の白黒と実物の色の選択(§4.75.9)。 */
+  protected readonly topViewColor = inject(TopViewColorService);
+  protected readonly topViewColorLabel = computed(() => this.i18n.t(this.topViewColor.mode() === 'color' ? 'map.topViewColorReal' : 'map.topViewColorGray'));
   readonly #nav = inject(NavigationService);
   readonly #cloudView = inject(CloudViewService);
   readonly #floors = inject(FloorService);
@@ -107,6 +129,10 @@ export class MapPanel implements OnDestroy {
   readonly #requested = new Set<number>();
   /** 上面図を求めるが結果が出ていないデータセット(§4.75.9)。 */
   readonly #topViewWanted = new Set<number>();
+  /** 届いた上面図の版の状態(データセットの位置 →)。 */
+  readonly #topViews = new Map<number, TopViewState>();
+  /** 切り替えのボタンを出すか。 */
+  protected readonly topViewColorShown = signal(false);
   /** 上面図を作っている間の文言を出すか。 */
   protected readonly topViewBuilding = signal(false);
   /** 読み込み中の占有図の数。 */
@@ -201,6 +227,16 @@ export class MapPanel implements OnDestroy {
       this.#style.numbered();
       untracked(() => this.#redraw());
     });
+    // 上面図の版の切り替え(§4.75.9)。
+    effect(() => {
+      this.topViewColor.mode();
+      untracked(() => {
+        const summary = this.session.summary();
+        const token = this.#loadToken;
+        if (summary === null) return;
+        for (const [dataset, state] of this.#topViews) void this.#settleTopView(summary, summary.datasets[dataset]!, state, token);
+      });
+    });
     // 背景色(§5.52)。
     effect(() => {
       this.background.map();
@@ -268,6 +304,8 @@ export class MapPanel implements OnDestroy {
     this.#bitmaps.clear();
     this.#requested.clear();
     this.#topViewWanted.clear();
+    this.#topViews.clear();
+    this.topViewColorShown.set(false);
     this.topViewBuilding.set(false);
     this.#occupancyLoading.set(0);
     this.#layer.clear();
@@ -299,6 +337,7 @@ export class MapPanel implements OnDestroy {
       if (tree !== null) bounds.set(floor, tree);
     }
     this.#model.setSiteMapBounds(bounds);
+    this.#updateTopViewColorShown();
   }
 
   #loadOccupancy(summary: BundleSummary, dataset: number): void {
@@ -320,18 +359,18 @@ export class MapPanel implements OnDestroy {
       });
   }
 
-  /** 素材を復号して置く(占有図と上面図で共用。違いは復号の失敗の警告コードだけ。§4.75.9)。 */
-  async #placeMap(summary: BundleSummary, ds: SummaryDataset, assets: MapAssets, token: number, unreadable: AppWarningCode): Promise<void> {
+  /** 素材を復号して置く(占有図と上面図で共用。違いは復号の失敗の警告コードだけ。§4.75.9)。復号に失敗したら false。 */
+  async #placeMap(summary: BundleSummary, ds: SummaryDataset, assets: MapAssets, token: number, unreadable: AppWarningCode): Promise<boolean> {
     let bitmap: ImageBitmap;
     try {
       bitmap = await createImageBitmap(new Blob([assets.png as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
     } catch {
       this.session.addWarning({ code: unreadable, params: { dataset: ds.folder } });
-      return;
+      return false;
     }
     if (token !== this.#loadToken) {
       bitmap.close();
-      return;
+      return true;
     }
     this.#bitmaps.set(ds.position, bitmap);
     this.#model.addImage({
@@ -346,6 +385,62 @@ export class MapPanel implements OnDestroy {
     const p = summary.panoramas.find((x) => x.key === current);
     if (p !== undefined) this.#model.ensureVisible(p.footprint[0], p.footprint[1]);
     this.#redraw();
+    return true;
+  }
+
+  /** 今の選択と状態から出すべき上面図の版。出せる版が無ければ null。 */
+  #topViewVersion(state: TopViewState): TopViewColorMode | null {
+    if (this.topViewColor.mode() === 'color' && state.assets.colorPng !== null && !state.colorBroken) return 'color';
+    return state.grayBroken ? state.shown : 'gray';
+  }
+
+  /** 出すべき版になるまで復号する。最初の 1 枚だけ置き方を通し、以後は画像を差し替える(位置も視点も動かさない)。 */
+  async #settleTopView(summary: BundleSummary, ds: SummaryDataset, state: TopViewState, token: number): Promise<void> {
+    if (state.settling) return;
+    state.settling = true;
+    try {
+      while (token === this.#loadToken) {
+        const version = this.#topViewVersion(state);
+        if (version === null || version === state.shown) break;
+        const png = version === 'color' ? state.assets.colorPng! : state.assets.png;
+        const decoded = state.shown === null ? await this.#placeMap(summary, ds, { ...state.assets, png }, token, APP_WARNING_CODES.TOP_VIEW_UNAVAILABLE) : await this.#swapTopView(ds, png, token);
+        if (decoded) state.shown = version;
+        else if (version === 'color') state.colorBroken = true;
+        else state.grayBroken = true;
+        this.#updateTopViewColorShown();
+      }
+    } finally {
+      state.settling = false;
+    }
+  }
+
+  /** #bitmaps の画像を別の版へ差し替える。復号に失敗したら警告を足して false(前の画像を残す)。 */
+  async #swapTopView(ds: SummaryDataset, png: Uint8Array, token: number): Promise<boolean> {
+    let bitmap: ImageBitmap;
+    try {
+      bitmap = await createImageBitmap(new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
+    } catch {
+      if (token === this.#loadToken) this.session.addWarning({ code: APP_WARNING_CODES.TOP_VIEW_UNAVAILABLE, params: { dataset: ds.folder } });
+      return false;
+    }
+    if (token !== this.#loadToken) {
+      bitmap.close();
+      return true;
+    }
+    this.#bitmaps.get(ds.position)?.close();
+    this.#bitmaps.set(ds.position, bitmap);
+    this.#redraw();
+    return true;
+  }
+
+  /** ボタンを出すか: 実物の色を使える上面図が置かれていて、表示中の階にあるか。 */
+  #updateTopViewColorShown(): void {
+    let shown = false;
+    for (const image of this.#model.images) {
+      const state = this.#topViews.get(image.dataset);
+      if (state !== undefined && state.assets.colorPng !== null && !state.colorBroken && this.#model.isImageShown(image)) shown = true;
+    }
+    this.topViewColorShown.set(shown);
   }
 
   /** 上面図の対象を足して、準備の結果と突き合わせる(一度求めたものは足さない)。 */
@@ -388,7 +483,10 @@ export class MapPanel implements OnDestroy {
     void client
       .request('topViewMap', { dataset: ds.position }, 'map')
       .then(async (assets) => {
-        if (assets !== null && token === this.#loadToken) await this.#placeMap(summary, ds, assets, token, APP_WARNING_CODES.TOP_VIEW_UNAVAILABLE);
+        if (assets === null || token !== this.#loadToken) return;
+        const state: TopViewState = { assets, shown: null, grayBroken: false, colorBroken: false, settling: false };
+        this.#topViews.set(ds.position, state);
+        await this.#settleTopView(summary, ds, state, token);
       })
       // 拒否の警告は読み取りプロセスの終了の知らせに任せる(§5.58.3)。
       .catch(() => undefined)

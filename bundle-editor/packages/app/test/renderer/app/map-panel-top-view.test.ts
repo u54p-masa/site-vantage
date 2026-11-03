@@ -1,5 +1,7 @@
-// MapPanel の上面図(詳細設計 §4.75.9・§5.58.3。test-unit/nvd.yml の UT-2032〜UT-2039・UT-W353)。
+// MapPanel の上面図(詳細設計 §4.75.9・§5.58.3。test-unit/nvd.yml の UT-2032〜UT-2039・UT-W353。test-unit/nvd-top-view.yml の UT-2073〜UT-2078)。
 import '@angular/compiler';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ApplicationRef, inject, signal } from '@angular/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapPanel } from '../../../src/renderer/app/map-panel.ts';
@@ -14,6 +16,7 @@ import { EditStore } from '../../../src/renderer/services/edit-store.service.ts'
 import { FloorService } from '../../../src/renderer/services/floor.service.ts';
 import { I18nService } from '../../../src/renderer/services/i18n.service.ts';
 import { NavigationService } from '../../../src/renderer/services/navigation.service.ts';
+import { TOP_VIEW_COLOR_STORAGE_KEY, TopViewColorService } from '../../../src/renderer/services/top-view-color.service.ts';
 import { ViewBackgroundService } from '../../../src/renderer/services/view-background.service.ts';
 import type { SiteMapInfo } from '../../../src/shared/site-map.ts';
 import type { BundleSummary, ProtocolError, SummaryDataset, SummaryFloor, SummaryPanorama } from '../../../src/shared/summary.ts';
@@ -56,7 +59,7 @@ interface Req {
 }
 const ASSETS = { png: new Uint8Array([1]), resolution: 0.1, origin: [1, 2, 0] };
 
-async function make(first: BundleSummary, options: { decode?: () => Promise<unknown> } = {}) {
+async function make(first: BundleSummary, options: { decode?: (blob: Blob) => Promise<unknown>; color?: 'color' } = {}) {
   const canvas = Object.assign(new EventTarget(), { clientWidth: 200, clientHeight: 200, width: 200, height: 200, getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 200 }), setPointerCapture: () => undefined, style: { cursor: '' }, getContext: () => null });
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.stubGlobal('cancelAnimationFrame', () => undefined);
@@ -85,6 +88,7 @@ async function make(first: BundleSummary, options: { decode?: () => Promise<unkn
   const floors = new FloorService({ summary, nav });
   const style: Pick<DatasetStyleService, 'colors' | 'numbered'> = { colors: signal(new Map()), numbered: signal(new Set()) };
   const background = new ViewBackgroundService({ storage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined } });
+  const color = new TopViewColorService({ storage: { getItem: () => options.color ?? null, setItem: () => undefined, removeItem: () => undefined } });
   const w = world(v0());
   const edit: Pick<EditStore, 'value' | 'selection' | 'drag'> = { value: signal(v0()) as unknown as EditStore['value'], selection: signal(null), drag: signal(null) };
   const addImage = vi.spyOn(MapModel.prototype, 'addImage');
@@ -106,6 +110,7 @@ async function make(first: BundleSummary, options: { decode?: () => Promise<unkn
       { provide: FloorService, useValue: floors },
       { provide: DatasetStyleService, useValue: style },
       { provide: ViewBackgroundService, useValue: background },
+      { provide: TopViewColorService, useValue: color },
       { provide: EditStore, useValue: edit },
       { provide: I18nService, useValue: { t: (key: string) => key } },
     ],
@@ -129,6 +134,8 @@ async function make(first: BundleSummary, options: { decode?: () => Promise<unkn
     settings,
     warnings,
     nav,
+    color,
+    floors,
     addImage,
     fit,
     ensure,
@@ -355,5 +362,264 @@ describe('UT-2051 地図の素材を読み込んでいる間は読み込みの�
     old.resolve(null);
     await h.tick();
     expect(loading(h)).toBe(false);
+  });
+});
+
+describe('UT-2073〜UT-2078 上面図の白黒と実物の色の切り替え', () => {
+  const COLOR_ASSETS = { png: new Uint8Array([1]), colorPng: new Uint8Array([2, 2]), resolution: 0.1, origin: [1, 2, 0] };
+  /** Blob の大きさで版を見分ける偽の復号(白黒は 1 バイト、実物の色は 2 バイト)。 */
+  function decoder(fail: (version: 'gray' | 'color') => boolean = () => false) {
+    const log: { version: 'gray' | 'color'; close: ReturnType<typeof vi.fn> }[] = [];
+    const decode = async (blob: Blob) => {
+      const version = blob.size === 2 ? ('color' as const) : ('gray' as const);
+      if (fail(version)) throw new Error('壊れた');
+      const entry = { version, close: vi.fn() };
+      log.push(entry);
+      return { width: 2, height: 2, close: entry.close, version };
+    };
+    return { log, decode };
+  }
+  const shown = (h: Awaited<ReturnType<typeof make>>): boolean => (h.panel as unknown as { topViewColorShown(): boolean }).topViewColorShown();
+  const drawnVersion = (h: Awaited<ReturnType<typeof make>>, dataset: number): string => {
+    const getState = h.draw.mock.calls.at(-1)![1] as unknown as () => { bitmaps: ReadonlyMap<number, { version: string }> };
+    return getState().bitmaps.get(dataset)!.version;
+  };
+
+  it('UT-2073 a. 既定は白黒だけを復号し、切り替えは実物の色だけを復号して前の画像を閉じ、要求も置き方も増やさない', async () => {
+    const d = decoder();
+    const s = summaryOf([ds(0)]);
+    const h = await make(s, { decode: d.decode });
+    await h.states(s, [[0, 'ready']]);
+    h.views()[0]!.resolve(COLOR_ASSETS);
+    await h.tick();
+    expect(d.log.map((e) => e.version)).toEqual(['gray']);
+    const [requests, added, fits, ensures] = [h.reqs.length, h.addImage.mock.calls.length, h.fit.mock.calls.length, h.ensure.mock.calls.length];
+    const placement = h.addImage.mock.calls[0]![0].placement;
+    h.color.toggle();
+    await h.tick();
+    expect(d.log.map((e) => e.version)).toEqual(['gray', 'color']);
+    expect(d.log[0]!.close).toHaveBeenCalledTimes(1);
+    expect(drawnVersion(h, 0)).toBe('color');
+    expect([h.reqs.length, h.addImage.mock.calls.length, h.fit.mock.calls.length, h.ensure.mock.calls.length]).toEqual([requests, added, fits, ensures]);
+    expect(h.addImage.mock.calls[0]![0].placement).toBe(placement);
+    h.color.toggle();
+    await h.tick();
+    expect(d.log.map((e) => e.version)).toEqual(['gray', 'color', 'gray']);
+    expect(d.log[1]!.close).toHaveBeenCalledTimes(1);
+    expect(drawnVersion(h, 0)).toBe('gray');
+  });
+
+  it('UT-2073 b. 選択が実物の色なら届いたときに実物の色だけを復号して置く', async () => {
+    const d = decoder();
+    const s = summaryOf([ds(0)]);
+    const h = await make(s, { decode: d.decode, color: 'color' });
+    await h.states(s, [[0, 'ready']]);
+    h.views()[0]!.resolve(COLOR_ASSETS);
+    await h.tick();
+    expect(d.log.map((e) => e.version)).toEqual(['color']);
+    expect(h.addImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('UT-2074 複数の上面図は全部が切り替わり、占有図の画像は変わらない', async () => {
+    const d = decoder();
+    const s = summaryOf([ds(0), ds(1), ds(2, { hasMap: true })]);
+    const h = await make(s, { decode: d.decode });
+    await h.states(s, [[0, 'ready'], [1, 'ready']]);
+    h.views()[0]!.resolve(COLOR_ASSETS);
+    h.views()[1]!.resolve(COLOR_ASSETS);
+    h.reqs.find((r) => r.op === 'mapAssets')!.resolve(ASSETS);
+    await h.tick();
+    expect(d.log).toHaveLength(3);
+    h.color.toggle();
+    await h.tick();
+    expect(d.log.filter((e) => e.version === 'color')).toHaveLength(2);
+    expect(drawnVersion(h, 0)).toBe('color');
+    expect(drawnVersion(h, 1)).toBe('color');
+    expect(drawnVersion(h, 2)).toBe('gray');
+    expect(d.log.filter((e) => e.close.mock.calls.length > 0)).toHaveLength(2);
+  });
+
+  it('UT-2075 a. 実物の色の復号に失敗したら警告を 1 件足して白黒を残し、復号し直さずボタンも消す', async () => {
+    const d = decoder((v) => v === 'color');
+    const s = summaryOf([ds(0)]);
+    const h = await make(s, { decode: d.decode });
+    await h.states(s, [[0, 'ready']]);
+    h.views()[0]!.resolve(COLOR_ASSETS);
+    await h.tick();
+    expect(shown(h)).toBe(true);
+    h.color.toggle();
+    await h.tick();
+    expect(h.warnings).toEqual([{ code: 'TOP_VIEW_UNAVAILABLE', params: { dataset: 'd0' } }]);
+    expect(d.log[0]!.close).not.toHaveBeenCalled();
+    expect(drawnVersion(h, 0)).toBe('gray');
+    expect(shown(h)).toBe(false);
+    h.color.toggle();
+    await h.tick();
+    h.color.toggle();
+    await h.tick();
+    expect(h.warnings).toHaveLength(1);
+    expect(d.log.map((e) => e.version)).toEqual(['gray']);
+  });
+
+  it('UT-2075 b. 選択が実物の色で届いた図の復号に失敗したら警告を足して白黒で置く', async () => {
+    const d = decoder((v) => v === 'color');
+    const s = summaryOf([ds(0)]);
+    const h = await make(s, { decode: d.decode, color: 'color' });
+    await h.states(s, [[0, 'ready']]);
+    h.views()[0]!.resolve(COLOR_ASSETS);
+    await h.tick();
+    expect(h.warnings).toHaveLength(1);
+    expect(d.log.map((e) => e.version)).toEqual(['gray']);
+    expect(h.addImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('UT-2075 c. 白黒も復号できなければ置かず、実物の色から戻す白黒の失敗では実物の色を残す', async () => {
+    const both = decoder(() => true);
+    const s = summaryOf([ds(0)]);
+    const a = await make(s, { decode: both.decode, color: 'color' });
+    await a.states(s, [[0, 'ready']]);
+    a.views()[0]!.resolve(COLOR_ASSETS);
+    await a.tick();
+    expect(a.warnings).toHaveLength(2);
+    expect(a.addImage).not.toHaveBeenCalled();
+    expect(shown(a)).toBe(false);
+    vi.restoreAllMocks();
+    const back = decoder((v) => v === 'gray');
+    const b = await make(s, { decode: back.decode, color: 'color' });
+    await b.states(s, [[0, 'ready']]);
+    b.views()[0]!.resolve(COLOR_ASSETS);
+    await b.tick();
+    b.color.toggle();
+    await b.tick();
+    expect(b.warnings).toHaveLength(1);
+    expect(back.log[0]!.close).not.toHaveBeenCalled();
+    expect(drawnVersion(b, 0)).toBe('color');
+  });
+
+  it('UT-2076 ボタンは色を持つ上面図が表示中の階にあるときだけ出す', async () => {
+    const floor = (id: string): SummaryFloor => ({ id, name: id, building: null, zMin: 0, zMax: 3, polygon: [], siteMap: null });
+    const s = summaryOf([ds(0, { mapFloor: 0 }), ds(1, { mapFloor: 1, points: null })], [floor('F0'), floor('F1')]);
+    const h = await make(s, { decode: decoder().decode });
+    expect(shown(h)).toBe(false);
+    await h.states(s, [[0, 'ready']]);
+    h.views()[0]!.resolve(COLOR_ASSETS);
+    await h.tick();
+    expect(shown(h)).toBe(true);
+    h.floors.select('F1');
+    await h.tick();
+    expect(shown(h)).toBe(false);
+    h.floors.select('F0');
+    await h.tick();
+    expect(shown(h)).toBe(true);
+    vi.restoreAllMocks();
+    const plain = summaryOf([ds(0)]);
+    const g = await make(plain, { decode: decoder().decode });
+    await g.states(plain, [[0, 'ready']]);
+    g.views()[0]!.resolve({ ...ASSETS, colorPng: null });
+    await g.tick();
+    expect(g.addImage).toHaveBeenCalledTimes(1);
+    expect(shown(g)).toBe(false);
+    const occupancy = summaryOf([ds(0, { hasMap: true })]);
+    const o = await make(occupancy, { decode: decoder().decode });
+    o.reqs.find((r) => r.op === 'mapAssets')!.resolve(ASSETS);
+    await o.tick();
+    expect(shown(o)).toBe(false);
+  });
+
+  it('UT-2077 a. 復号の間に選択が戻れば戻った版を残し、別の入力を開いたら復号した画像を閉じる', async () => {
+    const d = decoder();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    let hold = false;
+    const decode = async (blob: Blob) => {
+      if (hold) await gate;
+      return d.decode(blob);
+    };
+    const s = summaryOf([ds(0)]);
+    const h = await make(s, { decode });
+    await h.states(s, [[0, 'ready']]);
+    h.views()[0]!.resolve(COLOR_ASSETS);
+    await h.tick();
+    hold = true;
+    h.color.toggle();
+    await h.tick();
+    h.color.toggle();
+    await h.tick();
+    hold = false;
+    release();
+    await h.tick();
+    expect(d.log.map((e) => e.version)).toEqual(['gray', 'color', 'gray']);
+    expect(drawnVersion(h, 0)).toBe('gray');
+
+    let releaseB: () => void = () => undefined;
+    const gateB = new Promise<void>((r) => (releaseB = r));
+    hold = false;
+    const e = decoder();
+    let holdB = false;
+    const b = await make(s, { decode: async (blob) => {
+      if (holdB) await gateB;
+      return e.decode(blob);
+    } });
+    await b.states(s, [[0, 'ready']]);
+    b.views()[0]!.resolve(COLOR_ASSETS);
+    await b.tick();
+    holdB = true;
+    b.color.toggle();
+    await b.tick();
+    b.summary.set(summaryOf([ds(0)]));
+    await b.tick();
+    releaseB();
+    await b.tick();
+    expect(e.log.at(-1)!.version).toBe('color');
+    expect(e.log.at(-1)!.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('UT-2077 b. 別の入力を開いた後に届いた復号の失敗は警告しない', async () => {
+    let fail: () => void = () => undefined;
+    let first = true;
+    const decode = (): Promise<unknown> => {
+      if (first) {
+        first = false;
+        return Promise.resolve({ width: 2, height: 2, close: vi.fn() });
+      }
+      return new Promise((_, reject) => (fail = () => reject(new Error('壊れた'))));
+    };
+    const s = summaryOf([ds(0)]);
+    const h = await make(s, { decode });
+    await h.states(s, [[0, 'ready']]);
+    h.views()[0]!.resolve(COLOR_ASSETS);
+    await h.tick();
+    h.color.toggle();
+    await h.tick();
+    h.summary.set(summaryOf([ds(0)]));
+    await h.tick();
+    fail();
+    await h.tick();
+    expect(h.warnings).toEqual([]);
+  });
+
+  it('UT-2078 a. 切り替えはプロジェクトと未保存の印に関わらない', async () => {
+    const s = summaryOf([ds(0)]);
+    const h = await make(s, { decode: decoder().decode });
+    const before = h.w.project.value();
+    await h.states(s, [[0, 'ready']]);
+    h.views()[0]!.resolve(COLOR_ASSETS);
+    await h.tick();
+    h.color.toggle();
+    await h.tick();
+    expect(h.w.project.dirty()).toBe(false);
+    expect(h.w.project.value()).toBe(before);
+    expect(h.w.setValues).toEqual([]);
+  });
+
+  it('UT-2078 b. テンプレートと辞書', () => {
+    const src = source('map-panel.ts');
+    const tag = tagWith(src, 'data-testid="map-top-view-color"');
+    expect(src).toMatch(/@if \(topViewColorShown\(\)\) \{\s*<button type="button" class="top-view-color"/);
+    for (const part of ['[title]="topViewColorLabel()"', '[attr.aria-label]="topViewColorLabel()"', '(click)="topViewColor.toggle()"', '[attr.data-mode]="topViewColor.mode()"', `[attr.aria-pressed]="topViewColor.mode() === 'color'"`]) expect(tag).toContain(part);
+    const d = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8'));
+    expect(d.map.topViewColorGray).toBe('上面図: 白黒(押すと実物の色に切り替え)');
+    expect(d.map.topViewColorReal).toBe('上面図: 実物の色(押すと白黒に切り替え)');
+    expect(TOP_VIEW_COLOR_STORAGE_KEY).toBe('bundle-editor:top-view-color');
   });
 });

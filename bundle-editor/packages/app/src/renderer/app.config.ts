@@ -12,6 +12,7 @@ import { MaskThumbService } from './services/mask-thumb.service.ts';
 import { CloudSettings } from './services/cloud-settings.service.ts';
 import { CloudViewService } from './services/cloud-view.service.ts';
 import { CloudOverlapService } from './services/cloud-overlap.service.ts';
+import { TopViewColorService } from './services/top-view-color.service.ts';
 import { ViewBackgroundService } from './services/view-background.service.ts';
 import { DatasetStyleService } from './services/dataset-style.service.ts';
 import { ErrorMessageService } from './services/error-message.service.ts';
@@ -215,6 +216,11 @@ export const appConfig: ApplicationConfig = {
       // 背景色はレンダラの localStorage へ覚える(詳細設計 §2.29)。
       provide: ViewBackgroundService,
       useFactory: () => new ViewBackgroundService({ storage: window.localStorage }),
+    },
+    {
+      // 上面図の色の選択もレンダラの localStorage へ覚える(詳細設計 §4.75.9)。
+      provide: TopViewColorService,
+      useFactory: () => new TopViewColorService({ storage: window.localStorage }),
     },
     {
       // 重なりの整理の ON / OFF もレンダラの localStorage へ覚える(詳細設計 §4.73)。

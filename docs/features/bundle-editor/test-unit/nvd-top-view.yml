@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(NVD の上面図の読み取りプロセス。UT-2011〜UT-2027・UT-2040〜UT-2045・UT-W350〜UT-W352。他の NVD のケースは nvd.yml)。
+# test-unit.yml の分割パーツ(NVD の上面図の読み取りプロセス。UT-2011〜UT-2027・UT-2040〜UT-2045・UT-2067〜UT-2078・UT-W350〜UT-W352。他の NVD のケースは nvd.yml)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: reader/top-view-worker.ts は worker スレッドの入口(配線だけ)でカバレッジの分母に数えない。実物の sample の図は機能試験が持つ。
 cases:
@@ -414,3 +414,200 @@ cases:
       1. a の結果は done の素材のまま。
       2. b の stop は 1 回で、2 回とも resolve する。
       3. c は stop を送らない。
+
+  - id: UT-2067
+    type: blackbox
+    title: "実物の色の RGB は画素に入った点の色の平均の四捨五入で、点の入った画素は不透明"
+    origin: agent
+    status: active
+    priority: high
+    target: "reader/top-view.ts TopViewCanvas.finish"
+    design_ref: "detailed-design.md §2.34.5、functional-design.md §2.34.9"
+    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
+    implemented: true
+    input: |-
+      a. 同じ画素に色 (10,20,30)・(11,21,33) の 2 点と別の画素に (200,100,50) b. 点の数の違う 2 画素と空の画素 c. 同じ画素で高さの範囲の内と外の点
+    expected: |-
+      1. a は (11,21,32) と (200,100,50)。
+      2. b は点の入った画素の α が 255 で、空の画素は RGBA すべて 0(白黒の空の画素は RGB 255・α 0)。
+      3. c は範囲の内の点の色だけ。
+
+  - id: UT-2068
+    type: blackbox
+    title: "色の 8 ビットへの直し方は点群表示と同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/top-view.ts TopViewCanvas.add"
+    design_ref: "detailed-design.md §2.34.5"
+    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
+    implemented: true
+    input: |-
+      a. 割る数 256 で (65535,256,255) b. 割る数 1 で (300,255,7)
+    expected: |-
+      1. a は (255,1,0)、b は (255,255,7)。
+
+  - id: UT-2069
+    type: blackbox
+    title: "白黒の PNG は色の有無によらず、これまでとバイト単位で同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "reader/top-view.ts buildTopView"
+    design_ref: "detailed-design.md §2.34.5、functional-design.md §2.34.9"
+    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
+    implemented: true
+    input: |-
+      固定の 4 点で a. 色なし b. 色あり
+    expected: |-
+      1. a の sha256 は色の機能を足す前のコードで得た固定値と一致する。
+      2. b の白黒の sha256 は a と一致する。
+
+  - id: UT-2070
+    type: blackbox
+    title: "buildTopView は色があれば実物の色の PNG を添え、色の属性が無ければ colorPng は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "reader/top-view.ts buildTopView・TopViewCanvas"
+    design_ref: "detailed-design.md §4.75.6"
+    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
+    implemented: true
+    input: |-
+      a. 色あり・割る数 256 b. 色の属性なし c. TopViewCanvas の割る数なしと、割る数があって色を渡さない add
+    expected: |-
+      1. a は 2 枚の大きさが同じで、RGBA 8 ビットの色の値が読んだノードの色で、ノードを 1 回だけ読む。
+      2. b は done で colorPng が null。
+      3. c は colorRgba が null と、RGB が 0。
+
+  - id: UT-2071
+    type: blackbox
+    title: "worker の入口は rgb の属性の有無で割る数を渡し、2 つの PNG の所有権を移す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "reader/top-view-worker.ts"
+    design_ref: "detailed-design.md §4.75.7"
+    spec_file: bundle-editor/packages/app/test/reader/top-view.test.ts
+    implemented: true
+    input: |-
+      worker の原文
+    expected: |-
+      1. attributes に rgb があるときだけ colorDivisor を渡す式がある。
+      2. 色があれば 2 つの buffer、無ければ png の buffer だけを移す式がある。
+
+  - id: UT-2072
+    type: blackbox
+    title: "TopViewColorService は既定が白黒で、選択を覚え、読めない・書けないときはメモリの値で続ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/services/top-view-color.service.ts TopViewColorService"
+    design_ref: "detailed-design.md §2.34.5・§4.75.9、functional-design.md §2.34.10"
+    spec_file: bundle-editor/packages/app/test/renderer/services/top-view-color.test.ts
+    implemented: true
+    input: |-
+      a. 空の置き場で切り替えを 2 回 b. 知らない値 c. getItem・setItem・removeItem が投げる
+    expected: |-
+      1. a は gray から始まり書かず、color で文字列 color を書いて次の起動で読め、gray へ戻すとキーを消す。
+      2. b は gray。
+      3. c は gray で始まり、切り替えはメモリの値で続く。
+
+  - id: UT-2073
+    type: blackbox
+    title: "既定は白黒だけを復号し、切り替えは選ばれた版だけを復号して前の画像を閉じ、要求も置き方も増やさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/map-panel.ts #settleTopView・#swapTopView"
+    design_ref: "detailed-design.md §4.75.9、functional-design.md §2.34.10"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
+    implemented: true
+    input: |-
+      a. 白黒で届き、実物の色へ、白黒へ切り替え b. 選択が実物の色のときに届く
+    expected: |-
+      1. a は復号の順が gray・color・gray で、差し替えのたびに前の画像を閉じ、描く画像が選んだ版になる。
+      2. a の切り替えで要求・addImage・fit・ensureVisible の回数と置き方が変わらない。
+      3. b は color だけを復号して addImage が 1 回。
+
+  - id: UT-2074
+    type: blackbox
+    title: "複数の上面図は全部が切り替わり、占有図の画像は変わらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/map-panel.ts TopViewColorService.mode の effect"
+    design_ref: "detailed-design.md §4.75.9、functional-design.md §2.34.10"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
+    implemented: true
+    input: |-
+      上面図 2 つと占有図 1 つで実物の色へ切り替え
+    expected: |-
+      1. 上面図 2 つの描く画像が color、占有図は最初の画像のままで閉じない。
+
+  - id: UT-2075
+    type: blackbox
+    title: "実物の色の復号に失敗したら TOP_VIEW_UNAVAILABLE を足して白黒を残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/map-panel.ts #settleTopView・#placeMap"
+    design_ref: "detailed-design.md §4.75.9・§5.58.3、functional-design.md §2.34.10"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
+    implemented: true
+    input: |-
+      a. 切り替えで実物の色が壊れている b. 選択が実物の色で届いた図の実物の色が壊れている c. 両方が壊れている、実物の色から戻す白黒が壊れている
+    expected: |-
+      1. a は警告 1 件・白黒の画像を閉じず描き続け、ボタンの条件が偽になり、切り替え直しても復号せず警告も増えない。
+      2. b は警告 1 件で白黒を置く。
+      3. c は両方壊れていれば警告 2 件で置かず、白黒へ戻せないときは警告 1 件で実物の色の画像を残す。
+
+  - id: UT-2076
+    type: blackbox
+    title: "ボタンは色を持つ上面図が表示中の階にあるときだけ出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "renderer/app/map-panel.ts #updateTopViewColorShown"
+    design_ref: "detailed-design.md §4.75.9、functional-design.md §2.34.10"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
+    implemented: true
+    input: |-
+      a. 置く前・置いた後・別の階を表示・元の階へ戻す b. colorPng が null の上面図 c. 占有図だけ
+    expected: |-
+      1. a は 偽・真・偽・真。
+      2. b は図を置いて偽。
+      3. c は偽。
+
+  - id: UT-2077
+    type: blackbox
+    title: "復号の間に選択や入力が変わっても古い版や古い警告を残さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/map-panel.ts #settleTopView・#swapTopView"
+    design_ref: "detailed-design.md §4.75.9"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
+    implemented: true
+    input: |-
+      a. 実物の色の復号中に白黒へ戻す b. 実物の色の復号中に別の要約を開く c. b で復号が失敗する
+    expected: |-
+      1. a は復号が終わった後に白黒を復号し直し、描く画像が gray。
+      2. b は復号した画像を閉じる。
+      3. c は警告を足さない。
+
+  - id: UT-2078
+    type: blackbox
+    title: "切り替えはプロジェクトと未保存の印に関わらず、ボタンは題・読み上げの名前・状態を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "renderer/app/map-panel.ts テンプレート・i18n/ja.json"
+    design_ref: "detailed-design.md §2.34.3・§4.75.9"
+    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
+    implemented: true
+    input: |-
+      a. 図を置いて切り替える b. テンプレートと辞書の原文
+    expected: |-
+      1. a は dirty が偽で project の値が同じ。
+      2. b は data-testid・title・aria-label・aria-pressed・data-mode・click の配線と、map.topViewColorGray・map.topViewColorReal の文言が設計どおり。

@@ -259,12 +259,12 @@
 | | 　2.33. サムネイルのデータ (L20) | 0.7KB | ThumbEntry: { id, key, bytes }。bytes は JPEG。key は形… |
 | | 　4.74. プログラム (L28) | 4.5KB | mask2dBounds(mask): 矩形は lonMin  lonMax のとき lonMax … |
 | | 　5.57. 処理フロー (L61) | 0.6KB | 1. プロジェクトの値・対象の地点・表示の変化で MaskListPanel の effect が … |
-| [detailed-design/33-nvd.md](detailed-design/33-nvd.md) | (全体) | 21.2KB | 機能設計 §2.34 と REQ-48〜REQ-51 を受け持つ。§2.2・§3.3・§3.5・§3… |
-| | 　1.36. NVD で変えるファイル (L3) | 3.4KB |  |
-| | 　2.34. NVD のデータ (L39) | 3.0KB | BundleKind: 'bundle' | 'nvd'。持ち主は SiteInfo.kind で、… |
-| | 　3.21. NVD の I/F (L81) | 2.0KB | Bundle.kind と BundleKind を足す。inspect・roundtrip・exp… |
-| | 　4.75. NVD のプログラム (L111) | 10.2KB | SITE_JSON_RE の候補が 2 つ以上なら今の誤り、1 つなら今の読み。0 件のときに、#t… |
-| | 　5.58. NVD の処理フロー (L206) | 2.2KB | 1. Bundle.open が readSite で種類を決め(§4.75.1)、データセットを読… |
+| [detailed-design/33-nvd.md](detailed-design/33-nvd.md) | (全体) | 25.3KB | 機能設計 §2.34 と REQ-48〜REQ-51 を受け持つ。§2.2・§3.3・§3.5・§3… |
+| | 　1.36. NVD で変えるファイル (L3) | 3.6KB |  |
+| | 　2.34. NVD のデータ (L40) | 3.9KB | BundleKind: 'bundle' | 'nvd'。持ち主は SiteInfo.kind で、… |
+| | 　3.21. NVD の I/F (L86) | 2.1KB | Bundle.kind と BundleKind を足す。inspect・roundtrip・exp… |
+| | 　4.75. NVD のプログラム (L116) | 12.9KB | SITE_JSON_RE の候補が 2 つ以上なら今の誤り、1 つなら今の読み。0 件のときに、#t… |
+| | 　5.58. NVD の処理フロー (L220) | 2.3KB | 1. Bundle.open が readSite で種類を決め(§4.75.1)、データセットを読… |
 | [detailed-design.md](detailed-design.md) | (全体) | 8.6KB | feature: bundle-editor |
 | | 本文の分割(目次) (L13) | 8.0KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 28.5KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
@@ -376,11 +376,11 @@
 | | 　2.32. 点群の重なりの整理 (L3) | 9.6KB |  |
 | [functional-design/21-mask-thumbnails.md](functional-design/21-mask-thumbnails.md) | (全体) | 3.0KB | マスクの一覧(§2.22)の各行の左に、そのマスクの領域が分かる小さな画像を出す(REQ-47)。表… |
 | | 　2.33. マスクのサムネイル (L3) | 2.8KB |  |
-| [functional-design/22-nvd.md](functional-design/22-nvd.md) | (全体) | 13.5KB | IVION Processing が生成する NVD(1 データセット分の zip)を、bundle… |
-| | 　2.34. NVD (L3) | 13.3KB |  |
+| [functional-design/22-nvd.md](functional-design/22-nvd.md) | (全体) | 15.7KB | IVION Processing が生成する NVD(1 データセット分の zip)を、bundle… |
+| | 　2.34. NVD (L3) | 15.5KB |  |
 | [functional-design.md](functional-design.md) | (全体) | 4.7KB | feature: bundle-editor |
 | | 本文の分割(目次) (L11) | 4.3KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
-| [requirements/s01-s03-core.md](requirements/s01-s03-core.md) | (全体) | 17.0KB | NavVis の計測データ(bundle)をそのまま NavVis IVION(クラウド)へ上げると… |
+| [requirements/s01-s03-core.md](requirements/s01-s03-core.md) | (全体) | 17.2KB | NavVis の計測データ(bundle)をそのまま NavVis IVION(クラウド)へ上げると… |
 | | 1. 目的・背景 (L3) | 0.0KB |  |
 | | 　1.1. 目的 (L5) | 0.6KB |  |
 | | 　1.2. 利用の流れ (L12) | 0.6KB | 担当者は現地で計測した bundle を事務所に持ち帰り、事務所の PC(主に Windows)でこ… |
@@ -388,14 +388,14 @@
 | | 　2.1. 対象に含むもの (L21) | 1.5KB | bundle・パノラマ(nvr)・点群(Potree 2.0 の八分木と pointcloud-pc… |
 | | 　2.2. 後続タスクで追記するもの (L32) | 0.1KB | macOS・Linux 向けの配布物と、それらでの確認は、後続のタスクで扱う。 |
 | | 　2.3. 対象に含まないもの (L36) | 0.5KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
-| | 3. 機能要件 (L46) | 13.3KB | REQ-1 bundle のストリームでの読み書き |
-| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 43.6KB | REQ-15 デスクトップアプリの器 |
-| [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 28.2KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
+| | 3. 機能要件 (L46) | 13.5KB | REQ-1 bundle のストリームでの読み書き |
+| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 44.3KB | REQ-15 デスクトップアプリの器 |
+| [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 28.7KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
 | | 4. 非機能要件 (L3) | 2.8KB |  |
-| | 5. 受入基準 (L19) | 21.6KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
-| | 6. 制約・前提 (L97) | 0.0KB |  |
-| | 　6.1. 実装上の制約 (L99) | 2.9KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
-| | 　6.2. 既知の制約 (L115) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
+| | 5. 受入基準 (L19) | 22.0KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
+| | 6. 制約・前提 (L98) | 0.0KB |  |
+| | 　6.1. 実装上の制約 (L100) | 2.9KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
+| | 　6.2. 既知の制約 (L116) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
 | [requirements.md](requirements.md) | (全体) | 1.5KB | feature: bundle-editor |
 | | 本文の分割(目次) (L13) | 1.1KB | 本文は下表のファイルへ分けてある(規約: writing-conventions.md §4)。節番… |
 | [test-functional/cloud-list-volume.md](test-functional/cloud-list-volume.md) | (全体) | 9.8KB | 要素の指し方(data-testid): データセットの位置 k は上の枠の並び(bundle_<s… |
@@ -555,7 +555,7 @@
 | [test-unit/mask-pano.yml](test-unit/mask-pano.yml) | 定義 | 31 | UT-250 〜 UT-1946 |
 | [test-unit/mask-plan.yml](test-unit/mask-plan.yml) | 定義 | 14 | UT-230 〜 UT-W71 |
 | [test-unit/mask2d-process.yml](test-unit/mask2d-process.yml) | 定義 | 15 | UT-1650 〜 UT-1664 |
-| [test-unit/nvd-top-view.yml](test-unit/nvd-top-view.yml) | 定義 | 26 | UT-2011 〜 UT-W352 |
+| [test-unit/nvd-top-view.yml](test-unit/nvd-top-view.yml) | 定義 | 38 | UT-2011 〜 UT-2078 |
 | [test-unit/nvd.yml](test-unit/nvd.yml) | 定義 | 40 | UT-1968 〜 UT-W353 |
 | [test-unit/nvr.yml](test-unit/nvr.yml) | 定義 | 14 | UT-50 〜 UT-747 |
 | [test-unit/per-volume-settings.yml](test-unit/per-volume-settings.yml) | 定義 | 12 | UT-1100 〜 UT-1112 |
@@ -564,5 +564,5 @@
 | [test-unit/potree.yml](test-unit/potree.yml) | 定義 | 23 | UT-70 〜 UT-W27 |
 | [test-unit/project.yml](test-unit/project.yml) | 定義 | 16 | UT-110 〜 UT-W320 |
 | [test-unit/zip.yml](test-unit/zip.yml) | 定義 | 19 | UT-1 〜 UT-W5 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1036 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1048 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |
