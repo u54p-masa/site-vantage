@@ -431,8 +431,8 @@
 | | 4. 最新の実施状況 (L248) | 0.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system/known-objects.md](test-system/known-objects.md) | (全体) | 10.6KB | 既知の物の選び方(ST-17・ST-18): 物は、点群の上からの投影図とパノラマの画像のどちらでも… |
 | [test-system/overlay-match.md](test-system/overlay-match.md) | (全体) | 6.0KB | test-system.md §2.14 の本文。 |
-| [test-system/topview-background.md](test-system/topview-background.md) | (全体) | 3.3KB | 照合 M(上面図と点群の照合。test-system.md §2.23) |
-| [test-system.md](test-system.md) | (全体) | 49.0KB | feature: bundle-editor |
+| [test-system/topview-background.md](test-system/topview-background.md) | (全体) | 5.1KB | 照合 M(上面図と点群の照合。test-system.md §2.23) |
+| [test-system.md](test-system.md) | (全体) | 49.3KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 0.4KB | ケースの正は test-system.yml(このファイルには書かない)。 |
 | | 2. 前提環境 (L19) | 0.0KB |  |
 | | 　2.1. 実行環境 (L21) | 0.8KB | devcontainer(Linux)の Node で、bundle-editor/ を機能設計の手… |
@@ -459,8 +459,9 @@
 | | 　2.22. 重なりの整理の独立の計算(照合 L) (L211) | 1.9KB | 狙い: 勝者を画面と別に求め、画面の点の色と比べる。§2.1 の手段で書き、製品の表を読まない。 |
 | | 　2.23. 上面図と点群の照合(照合 M) (L220) | 0.1KB | 本文は test-system/topview-background.md にある。 |
 | | 　2.24. 背景の割合(計測 B) (L224) | 0.1KB | 本文は test-system/topview-background.md にある。 |
-| | 3. 方針 (L228) | 6.4KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
-| | 4. 最新の実施状況 (L248) | 0.7KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
+| | 　2.25. 上面図の実物の色の照合(照合 C)と覚えた設定の分け方(手順 U) (L228) | 0.1KB | 本文は test-system/topview-background.md にある。 |
+| | 3. 方針 (L232) | 6.4KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
+| | 4. 最新の実施状況 (L252) | 0.7KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
 | [test-unit.md](test-unit.md) | (全体) | 15.9KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 2.2KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
 | | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
@@ -485,7 +486,7 @@
 | [test-functional/app-viewer.yml](test-functional/app-viewer.yml) | 定義 | 16 | FT-52 〜 FT-193 |
 | [test-functional/mask-apply.yml](test-functional/mask-apply.yml) | 定義 | 19 | FT-33 〜 FT-51 |
 | [test-functional/mask-per-volume.yml](test-functional/mask-per-volume.yml) | 定義 | 6 | FT-156 〜 FT-191 |
-| [test-functional/nvd.yml](test-functional/nvd.yml) | 定義 | 13 | FT-223 〜 FT-235 |
+| [test-functional/nvd.yml](test-functional/nvd.yml) | 定義 | 20 | FT-223 〜 FT-250 |
 | [test-functional/package.yml](test-functional/package.yml) | 定義 | 14 | FT-117 〜 FT-243 |
 | [test-functional-results.yml](test-functional-results.yml) | 結果 | 233 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
@@ -498,7 +499,7 @@
 | [test-system/app-viewer-cloud.yml](test-system/app-viewer-cloud.yml) | 定義 | 13 | ST-28 〜 ST-P20 |
 | [test-system/app-viewer.yml](test-system/app-viewer.yml) | 定義 | 22 | ST-23 〜 ST-O9 |
 | [test-system/mask-apply.yml](test-system/mask-apply.yml) | 定義 | 18 | ST-12 〜 ST-O7 |
-| [test-system/nvd.yml](test-system/nvd.yml) | 定義 | 13 | ST-114 〜 ST-S10 |
+| [test-system/nvd.yml](test-system/nvd.yml) | 定義 | 17 | ST-114 〜 ST-P29 |
 | [test-system/overlap-large.yml](test-system/overlap-large.yml) | 定義 | 7 | ST-124 〜 ST-P28 |
 | [test-system/package.yml](test-system/package.yml) | 定義 | 9 | ST-51 〜 ST-O16 |
 | [test-system-results.yml](test-system-results.yml) | 結果 | 166 | 実行結果(最新: meta.last_run) |

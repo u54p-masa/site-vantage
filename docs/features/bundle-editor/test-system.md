@@ -225,6 +225,10 @@ updated: 2026-11-02
 
 本文は [test-system/topview-background.md](test-system/topview-background.md) にある。
 
+### 2.25. 上面図の実物の色の照合(照合 C)と覚えた設定の分け方(手順 U)
+
+本文は [test-system/topview-background.md](test-system/topview-background.md) にある。
+
 ## 3. 方針
 
 - マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14)、変えないものとレポート(ST-15)、方式(ST-16)、向きの実測(ST-17・ST-18)、向きの照合(ST-37)、IVION(ST-19)、非破壊(ST-20)。
@@ -242,7 +246,7 @@ updated: 2026-11-02
 - Node が使えない状態・ヘルパーの異常終了・書き出しの CLI の異常終了は、環境変数と試験用の口で作り(ST-O10〜ST-O12)、Windows では利用者がタスクマネージャーで止める(ST-O13)。
 - 配布物(REQ-36・AC-34)は、devcontainer で自分の worktree に組み立てた exe の中身・出自・照合・大きさを判定し(ST-51・ST-52・ST-54・ST-S8・ST-O15)、Node の無い Windows での動作・起動時間・オフライン・展開先の後片付けは利用者が判定する(ST-53・ST-P18・ST-S9・ST-O16。手順は test-system/package.yml の冒頭)。
 - 実物レビューで足した画面と機能は test-system/app-review-additions.yml で判定する: 配置と表示設定(ST-101)、列の大きさと全周(REQ-42。ST-102)、自由の点群マスク(REQ-43。ST-103・ST-104)、パノラマ表示の裏の見分け(REQ-44。ST-105)、重なりの整理(REQ-45。ST-106〜ST-108)、Panoマスクの名前(REQ-46。ST-109)、サムネイル(REQ-47。ST-110・ST-P24)、㊙の模様とプレビューの既定(REQ-35。ST-111・ST-112・ST-P23)、点の透明度(REQ-20。ST-113)。起動中の窓は配布物でだけ出るので Windows の実機で利用者が判定する(ST-O18)。
-- 重なりの整理の性能と大きな bundle は test-system/overlap-large.yml で判定する(ST-124〜ST-126・ST-P21・ST-P22・ST-P27・ST-P28)。NVD と上面図は test-system/nvd.yml で判定し(ST-114〜ST-123・ST-P25・ST-P26・ST-S10)、IVION への取り込み(ST-117)と Windows の性能(ST-P26)は利用者が判定する。
+- 重なりの整理の性能と大きな bundle は test-system/overlap-large.yml で判定する(ST-124〜ST-126・ST-P21・ST-P22・ST-P27・ST-P28)。NVD と上面図は test-system/nvd.yml で判定し(ST-114〜ST-123・ST-127〜ST-129・ST-P25・ST-P26・ST-P29・ST-S10)、IVION への取り込み(ST-117)と Windows の性能(ST-P26)は利用者が判定する。
 - 異常系と警告の網羅は機能試験(test-functional.md)が持つ。総合試験は受入基準と非機能だけを見る(警告・エラーは表示の日本語の確認に 1 つずつ使う。ST-O7)。
 
 ## 4. 最新の実施状況
