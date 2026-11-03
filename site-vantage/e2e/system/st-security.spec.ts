@@ -277,7 +277,7 @@ test('ST-S6 レンダラが Node.js に触れず、外部ページへの移動�
   await sleep(1500);
   const types = await app.page.evaluate(() => ({ require: typeof (globalThis as { require?: unknown }).require, process: typeof (globalThis as { process?: unknown }).process, module: typeof (globalThis as { module?: unknown }).module, xss: typeof (window as unknown as { __xss?: unknown }).__xss }));
   const prefs = await app.app.evaluate(({ BrowserWindow }) => {
-    const p = BrowserWindow.getAllWindows()[0]!.webContents.getLastWebPreferences() as Record<string, unknown>;
+    const p = (BrowserWindow.getAllWindows()[0]!.webContents as unknown as { getLastWebPreferences(): Record<string, unknown> }).getLastWebPreferences();
     return { sandbox: p['sandbox'], contextIsolation: p['contextIsolation'], nodeIntegration: p['nodeIntegration'], nodeIntegrationInWorker: p['nodeIntegrationInWorker'], webviewTag: p['webviewTag'] };
   });
   const siteText = await app.testId('site-row').first().innerText();
@@ -396,7 +396,7 @@ test('ST-S7 未登録の通信先と、不正・http・私設・ループバッ�
   await expect(d1Row.getByTestId('dataset-retry')).toBeVisible({ timeout: 60_000 });
   dataRedir.remove();
   const variants = [`${z.origin}/iv/_cdn/?sig=x`, 'not a url', 'http://cdn.example.invalid/', 'https://10.0.0.1/', 'https://192.168.0.1/', 'https://169.254.169.254/', 'https://[::1]/', 'https://localhost/', 'https://private.example.test/'];
-  const per: { variant: number; failedRow: boolean; inAllowlist: boolean }[] = [];
+  const per: { zRecordsSoFar: number; variant: number; failedRow: boolean; inAllowlist: boolean }[] = [];
   for (const [i, v] of variants.entries()) {
     f.setSignedUrlResponse('iv', 'D1', { url: v });
     await app.openSite('S-B');

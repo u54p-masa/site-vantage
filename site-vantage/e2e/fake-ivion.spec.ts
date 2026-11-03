@@ -413,10 +413,14 @@ test('gridmap_filename と 2D マップの画像、site_model・POI の一覧と
   fake.setSiteModel(101, null);
   expect(await (await fetch(`${fake.F1}/api/site/101/site_model`, { headers: auth })).json()).toEqual(model);
   const types = (await (await fetch(`${fake.F1}/api/site/101/poi_types`, { headers: auth })).json()) as { icon: string }[];
-  expect(types.map((t) => t.icon)).toEqual(['img/poi_navvis/access_steps.png', 'img/poi_navvis/fire_extinguisher.png']);
+  // 101(Alpha 現場)は POI の表示の見本の本文を配る。icon の目印は偽 IVION の目印に替わる。
+  expect(types.map((t) => t.icon)).toEqual(['img/poi_navvis/extinguisher.png', 'img/poi_navvis/exit.png', 'img/poi_navvis/access_steps.png']);
   const pois = (await (await fetch(`${fake.F1}/api/site/101/pois`, { headers: auth })).json()) as { icon: string | null }[];
-  expect(pois.map((p) => p.icon)).toEqual([null, 'img/poi_custom/marker_red.png', 'https://icons.example.invalid/img/external.png']);
+  expect(pois.map((p) => p.icon)).toEqual([null, `img/poi_navvis/exit_custom.png?x_authorization=${fake.marker}&v=2`, null, 'https://cdn.example/elsewhere.png']);
   expect(((await (await fetch(`${fake.F1}/api/site/101/poi_type_groups`, { headers: auth })).json()) as unknown[]).length).toBe(2);
+  // 見本の無いサイト(102)は既定の本文。
+  const defaults = (await (await fetch(`${fake.F1}/api/site/102/pois`, { headers: auth })).json()) as { icon: string | null }[];
+  expect(defaults.map((p) => p.icon)).toEqual([null, 'img/poi_custom/marker_red.png', 'https://icons.example.invalid/img/external.png']);
   fake.setPois(101, { pois: [] });
   expect(await (await fetch(`${fake.F1}/api/site/101/pois`, { headers: auth })).json()).toEqual([]);
   expect(await (await fetch(`${fake.F1}/api/site/101/poi_types`, { headers: auth })).json()).toEqual(types);
@@ -432,7 +436,9 @@ test('gridmap_filename と 2D マップの画像、site_model・POI の一覧と
   const newIcon = fake.replaceIcon('img/poi_navvis/access_steps.png');
   expect(newIcon.etag).not.toBe(icon.etag);
   fake.removeIcon('img/poi_navvis/access_steps.png');
-  expect((await fetch(`${fake.F1}/img/poi_navvis/access_steps.png`, { method: 'HEAD' })).status).toBe(404);
+  // アイコンは認証を要る(認証なしは 401)。消したものは認証つきで 404。
+  expect((await fetch(`${fake.F1}/img/poi_navvis/access_steps.png`, { method: 'HEAD' })).status).toBe(401);
+  expect((await fetch(`${fake.F1}/img/poi_navvis/access_steps.png`, { method: 'HEAD', headers: auth })).status).toBe(404);
 });
 
 test('届かない: インスタンスの API・認証・version.json と CDN の接続を切れ、記録に残り、戻せる', async () => {
