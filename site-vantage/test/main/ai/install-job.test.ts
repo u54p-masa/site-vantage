@@ -170,10 +170,10 @@ describe('導入', () => {
     });
     await h.jobs.install('install');
     expect(h.stages()).toEqual(['select', 'extract', 'hash', 'check', 'env', 'verifyEnv', 'selectModels', 'consent', 'fetch', 'verifySample', 'record']);
-    expect(recordOf(h)).toMatchObject({ version: 1, current: { version: '1.2.3', form: 'native', apiVersion: 1 }, previous: null, distro: null });
+    expect(recordOf(h)).toMatchObject({ version: 1, current: { version: '1.2.3', form: 'native', apiVersion: 1, variant: 'gpu' }, previous: null, distro: null });
     expect(existsSync(join(h.root, 'job.json'))).toBe(false);
     expect(existsSync(join(h.root, 'versions', '1.2.3', '.incomplete'))).toBe(false);
-    expect(h.jobs.info()).toEqual({ installed: true, version: '1.2.3', tokenSaved: true, job: null });
+    expect(h.jobs.info()).toEqual({ installed: true, version: '1.2.3', tokenSaved: true, job: null, variant: 'gpu' });
     // 段 1(Qwen 2B)だけを確かめ、記録に残す。
     expect(recordOf(h).verification['1.2.3']!.tiers).toEqual({ '1': { precision: 'fp16', secondsPerFace: 1.5, peakGpuMiB: 4000, peakRamMiB: 9000 } });
   });
@@ -399,7 +399,7 @@ describe('WSL2 と更新・戻し・取り除き', () => {
   });
 
   it('UT-1675 戻しは今と前を入れ替え、verifyEnv に通らなければ入れ替えを戻す', async () => {
-    const before = recordValue(['sam'], { current: { version: '1.3.0', form: 'native', apiVersion: 1 }, previous: { version: '1.2.3', form: 'native', apiVersion: 1 } });
+    const before = recordValue(['sam'], { current: { version: '1.3.0', form: 'native', apiVersion: 1, variant: 'gpu' }, previous: { version: '1.2.3', form: 'native', apiVersion: 1, variant: 'gpu' } });
     const a = harness({ record: before });
     await a.jobs.install('rollback');
     expect(recordOf(a)).toMatchObject({ current: { version: '1.2.3' }, previous: { version: '1.3.0' } });
@@ -417,7 +417,7 @@ describe('WSL2 と更新・戻し・取り除き', () => {
     mkdirSync(join(user, 'labels'));
     writeFileSync(join(user, 'labels', 'a.json'), '{}');
     const h = harness({
-      record: recordValue(['sam'], { current: { version: '1.2.3', form: 'wsl', apiVersion: 1 }, distro: WSL_DISTRO }),
+      record: recordValue(['sam'], { current: { version: '1.2.3', form: 'wsl', apiVersion: 1, variant: 'gpu' }, distro: WSL_DISTRO }),
       deps: {},
       on: (c) => (c.args.includes('--unregister') ? { effect: () => void h.log.push('job.json at unregister: ' + String(existsSync(join(h.root, 'job.json')))) } : undefined),
     });
@@ -679,5 +679,84 @@ describe('install-job の分岐', () => {
     expect(existsSync(join(h.root, 'job.json'))).toBe(false);
     expect(existsSync(join(h.root, 'versions', '1.3.0'))).toBe(true);
     expect(h.jobs.info()).toMatchObject({ installed: true, version: null });
+  });
+});
+
+describe('CPU のみの形(詳細設計 §17.7.12)', () => {
+  const offer: CheckResult = { ok: false, rows: [{ item: 'os', ok: true }, { item: 'gpu', ok: false, reason: 'noGpu' }], requiredDiskBytes: 1, cpuOffer: true };
+  const meshSample = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'mesh-sample' ? { stdout: [jsonLine({ event: 'result', seconds: 3.5, peakRamMiB: 2048 })] } : undefined);
+
+  it('UT-2028 CPU のみの形の申し出で askCpu を待ち、continueCpu で続け、モデルの段を飛ばして verify mesh-sample で確かめる', async () => {
+    // a. 点検が CPU のみの形を申し出る(askWsl と同じく時間切れなしに待つ)。
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] });
+    const h = harness({ check: offer, on: meshSample });
+    const done = h.jobs.install('install');
+    await vi.waitFor(() => expect(h.jobs.info().job?.stage).toBe('askCpu'), { interval: 1 });
+    vi.advanceTimersByTime(24 * 3600 * 1000);
+    await Promise.resolve();
+    expect(h.jobs.info().job?.stage).toBe('askCpu');
+    // c. askCpu の間に continueWsl は受けない(段を変えない)。
+    await expect(h.jobs.install('continueWsl')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(h.jobs.info().job?.stage).toBe('askCpu');
+    // b. continueCpu で続ける。
+    await h.jobs.install('continueCpu');
+    await done;
+    vi.useRealTimers();
+    const stages = h.stages();
+    expect(stages.slice(stages.indexOf('askCpu'))).toEqual(['askCpu', 'env', 'verifyEnv', 'verifySample', 'record']);
+    for (const s of ['selectModels', 'consent', 'fetch'] as const) expect(stages).not.toContain(s);
+    expect(h.calls.filter(isSidecar('verify')).map((c) => subOf(c)!.slice(0, 2))).toEqual([['verify', 'env'], ['verify', 'mesh-sample']]);
+    expect(h.calls.filter(isSidecar('fetch'))).toHaveLength(0);
+    // llama.cpp を取らない。
+    expect(h.calls.filter((c) => basename(c.command) === 'curl.exe')).toHaveLength(0);
+    const record = recordOf(h);
+    expect(record.current).toEqual({ version: '1.2.3', form: 'native', apiVersion: 1, variant: 'cpu' });
+    expect(record.verification['1.2.3']).toEqual({ at: '2026-11-03T01:02:03.000Z', tiers: {}, meshSample: { seconds: 3.5, peakRamMiB: 2048 } });
+    expect(h.jobs.info()).toMatchObject({ installed: true, variant: 'cpu', job: null });
+  });
+
+  it('UT-2028 askCpu でないときの continueCpu は continueWsl と同じく invalidArgument で段を変えない', async () => {
+    const idle = harness();
+    await expect(idle.jobs.install('continueCpu')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(idle.jobs.info().job).toBeNull();
+    const failEnv = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'env' && basename(c.command) !== 'wsl.exe' ? { code: 1 } : undefined);
+    const wsl = harness({ on: failEnv });
+    const p = wsl.jobs.install('install');
+    await vi.waitFor(() => expect(wsl.jobs.info().job?.stage).toBe('askWsl'));
+    await expect(wsl.jobs.install('continueCpu')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(wsl.jobs.info().job?.stage).toBe('askWsl');
+    await wsl.jobs.cancelInstall();
+    await expect(p).rejects.toMatchObject({ kind: 'aborted' });
+    // GPU の行のほかも満たさない点検は申し出ずに止める。
+    const fail = harness({ check: { ok: false, rows: [{ item: 'gpu', ok: false, reason: 'noGpu' }, { item: 'memory', ok: false, reason: 'lowMemory' }], requiredDiskBytes: 1 } });
+    await expect(fail.jobs.install('install')).rejects.toMatchObject({ kind: 'inference', reason: 'noGpu' });
+    expect(fail.stages()).not.toContain('askCpu');
+  });
+
+  it('CPU のみの配布物(manifest の variant cpu)は申し出なしに cpu の lock で作り、モデルの段を飛ばす', async () => {
+    const h = harness({
+      on: (c) => {
+        if (basename(c.command) === 'tar.exe' && basename(argAfter(c, '-C')) !== 'llama') {
+          const dest = argAfter(c, '-C');
+          const files = { ...PKG, 'requirements-cpu-win.lock': 'rc' };
+          return {
+            effect: () => {
+              for (const [k, v] of Object.entries(files)) {
+                mkdirSync(dirname(join(dest, k)), { recursive: true });
+                writeFileSync(join(dest, k), v);
+              }
+              const m = manifestJson({ version: '1.2.3', variant: 'cpu', models: [], tiers: [], llama: null, open3d: '0.19.0', files: Object.fromEntries(Object.entries(files).map(([k, v]) => [k, hex(v)])) });
+              writeFileSync(join(dest, 'manifest.json'), JSON.stringify(m));
+            },
+          };
+        }
+        return meshSample(c);
+      },
+    });
+    await h.jobs.install('install');
+    expect(h.stages()).toEqual(['select', 'extract', 'hash', 'check', 'env', 'verifyEnv', 'verifySample', 'record']);
+    const sync = h.calls.find((c) => c.args.includes('sync'))!;
+    expect(sync.args).toContain('requirements-cpu-win.lock');
+    expect(recordOf(h).current.variant).toBe('cpu');
   });
 });

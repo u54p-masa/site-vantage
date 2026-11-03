@@ -22,7 +22,10 @@ export const CONTROL_FILE = 'op.json';
 /** 回収の走査で譲る間隔(項目の数)。 */
 export const RECOVER_YIELD_EVERY = 1000;
 
-export type AreaControl = { readonly kind: 'placements'; readonly instanceUrl: string; readonly siteId: number } | { readonly kind: 'library' };
+export type AreaControl =
+  | { readonly kind: 'placements'; readonly instanceUrl: string; readonly siteId: number }
+  | { readonly kind: 'results'; readonly instanceUrl: string; readonly siteId: number }
+  | { readonly kind: 'library' };
 export interface StagedFile {
   readonly role: FileRole;
   readonly name: string;
@@ -70,12 +73,23 @@ const yieldNow = (): Promise<void> => new Promise((r) => setImmediate(r));
 /** 範囲 → 控えの形(URL は正規化の後)。 */
 export function areaControlOf(area: Area): AreaControl {
   if (area.kind === 'library') return { kind: 'library' };
-  return { kind: 'placements', instanceUrl: normalizeScopeUrl(area.scope.instanceUrl), siteId: area.scope.siteId };
+  return { kind: area.kind, instanceUrl: normalizeScopeUrl(area.scope.instanceUrl), siteId: area.scope.siteId };
 }
 
 /** 準備へ写すだけの操作は公開まで範囲が決まらない(null)。null はどの範囲とも食い違わない。 */
 const sameArea = (a: AreaControl | null, b: AreaControl | null): boolean =>
-  a === null || b === null || a.kind === b.kind && (a.kind === 'library' || (b.kind === 'placements' && a.instanceUrl === b.instanceUrl && a.siteId === b.siteId));
+  a === null || b === null || (a.kind === b.kind && (a.kind === 'library' || (b.kind !== 'library' && a.instanceUrl === b.instanceUrl && a.siteId === b.siteId)));
+
+/** 結果の記録のファイル(local-storage.ts が書く形)の参照するファイルの名前。読めなければ null。 */
+export function resultRecordFiles(bytes: Uint8Array): string[] | null {
+  try {
+    const raw: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    if (!isObject(raw) || !Array.isArray(raw['files']) || !raw['files'].every((f) => typeof f === 'string') || !('content' in raw)) return null;
+    return raw['files'] as string[];
+  } catch {
+    return null;
+  }
+}
 
 /** 準備の中のファイル名。 */
 export const stagedName = (f: StagedFile): string => `${f.role}-${f.name}`;
@@ -350,9 +364,10 @@ export class LocalStaging {
   /** 控えの記録が書かれているか(記録の版が控えの版と一致するか)。 */
   async recordWritten(control: Extract<Control, { state: 'publishing' }>): Promise<boolean> {
     if (!isLocalRecordId(control.id) || control.area === null) return false;
-    if (control.area.kind === 'placements') {
+    if (control.area.kind === 'placements' || control.area.kind === 'results') {
       const scope = { instanceUrl: control.area.instanceUrl, siteId: control.area.siteId };
-      const bytes = await readIfExists(this.#files.fs, this.#paths.recordFile(scope, control.id));
+      const path = control.area.kind === 'placements' ? this.#paths.recordFile(scope, control.id) : this.#paths.resultRecordFile(scope, control.id);
+      const bytes = await readIfExists(this.#files.fs, path);
       return bytes !== null && sha256Hex(bytes) === control.recordVersion;
     }
     const parsed = parseCatalog(await readIfExists(this.#files.fs, this.#paths.catalogFile));
@@ -404,6 +419,7 @@ export class LocalStaging {
       }
     }
     removed += await this.#recoverPlacements(old, counter);
+    removed += await this.#recoverResults(old, counter);
     removed += await this.#recoverLibrary(old, counter);
     return { removed, completed };
   }
@@ -487,6 +503,39 @@ export class LocalStaging {
             } catch {
               // 1 つの置き場の失敗で回収を止めない。
             }
+          }
+        }
+      }
+    }
+    return removed;
+  }
+
+  /** 結果の置き場の回収(参照は記録の files で数える。詳細設計 §17.2.4)。 */
+  async #recoverResults(old: (at: number) => boolean, counter: YieldCounter): Promise<number> {
+    let removed = 0;
+    const keys = await this.#files.fs.readdir(this.#paths.resultsRoot).catch(() => [] as string[]);
+    for (const key of keys) {
+      if (!/^[0-9a-f]{32}$/.test(key)) continue;
+      const sites = await this.#files.fs.readdir(this.#paths.resolve('results', key, 'files')).catch(() => [] as string[]);
+      for (const site of sites) {
+        if (!/^\d+$/.test(site)) continue;
+        const ids = await this.#files.fs.readdir(this.#paths.resolve('results', key, 'files', site)).catch(() => [] as string[]);
+        for (const id of ids) {
+          await counter.tick();
+          if (!isLocalRecordId(id)) continue;
+          try {
+            const target = this.#paths.resolve('results', key, 'files', site, id);
+            await this.#paths.guard(target);
+            const bytes = await readIfExists(this.#files.fs, this.#paths.resolve('results', key, 'records', site, `${id}.json`));
+            let refs: Set<string> | null | undefined;
+            if (bytes === null) refs = undefined;
+            else {
+              const names = resultRecordFiles(bytes);
+              refs = names === null ? null : new Set(names.map((n) => n.normalize('NFC')));
+            }
+            removed += await this.#sweepDir(target, refs, old, counter);
+          } catch {
+            // 1 つの置き場の失敗で回収を止めない。
           }
         }
       }

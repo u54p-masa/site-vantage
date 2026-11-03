@@ -7,32 +7,12 @@
 
 from __future__ import annotations
 
-import threading
-
 import numpy as np
 
 from . import boxes as box_rules
+from .progress import Cancelled, CancelToken  # noqa: F401 — §17.7.1 で progress.py へ移した
 from .protocol import FACE_SIZE, Detection, FaceResult, SegmentRequest, cap_objects
 from .residency import GpuMemoryError, Residency
-
-
-class Cancelled(Exception):
-    """取り消しの完了(503 cancelled)。"""
-
-
-class CancelToken:
-    """切り出し 1 要求の取り消しの印。/v1/cancel が別の接続から立てる。"""
-
-    def __init__(self, request_id: int) -> None:
-        self.request_id = request_id
-        self._event = threading.Event()
-
-    def cancel(self) -> None:
-        self._event.set()
-
-    def check(self) -> None:
-        if self._event.is_set():
-            raise Cancelled()
 
 
 def _image(blob: memoryview) -> np.ndarray:

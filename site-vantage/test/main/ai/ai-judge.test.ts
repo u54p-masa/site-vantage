@@ -1,7 +1,8 @@
 // ai-judge.ts(詳細設計 §15.5.5、機能設計 §14.2.7・§14.2.3)。
 import { describe, expect, it } from 'vitest';
 import { type JudgeInput, type ProbeDevice, compareVersions, judge, parseProbeOutput, parseProbeResult, pickDevice } from '../../../src/main/ai/ai-judge.ts';
-import type { RecordRead } from '../../../src/main/ai/inference-record.ts';
+import { type RecordRead, parseInstallRecord } from '../../../src/main/ai/inference-record.ts';
+import { AI_JUDGE_REASONS } from '../../../src/shared/ai-api.ts';
 import { SAM_FAST_MIB_DEFAULT, parseManifest } from '../../../src/main/ai/manifest.ts';
 import { GB, MODEL_IDS, manifestJson, manifestValue, probeValue, recordValue } from './install-fixtures.ts';
 
@@ -21,7 +22,7 @@ describe('judge', () => {
       ['e', withProbe({ ...base, models: { ...base.models, [MODEL_IDS.sam]: { revision: base.models[MODEL_IDS.sam]!.revision, complete: false } } }), 'noSamWeights'],
       ['f', withProbe(probeValue({ totalMiB: 8 * GB, freeMiB: 3.5 * GB - 1 })), 'lowMemory'],
       ['g', input({ record: { state: 'broken' } }), 'recordBroken'],
-      ['h', input({ record: ok(recordValue(undefined, { current: { version: '1.2.3', form: 'native', apiVersion: 2 } })) }), 'apiMismatch'],
+      ['h', input({ record: ok(recordValue(undefined, { current: { version: '1.2.3', form: 'native', apiVersion: 2, variant: 'gpu' } })) }), 'apiMismatch'],
       ['i', input({ probe: { kind: 'timeout' } }), 'probeTimeout'],
       ['j', input({ probe: { kind: 'failed' } }), 'probeFailed'],
     ];
@@ -127,7 +128,7 @@ describe('judge の分岐', () => {
     // 機器も CUDA も無い: 理由を表の順に並べる。
     expect(judge(withProbe({ ...probeValue(), devices: [], cudaAvailable: false })).reasons).toEqual(['noGpu', 'oldDriver']);
     // WSL2 の形は wsl の互換の表を見る。
-    const wslRecord = recordValue(undefined, { current: { version: '1.2.3', form: 'wsl', apiVersion: 1 } });
+    const wslRecord = recordValue(undefined, { current: { version: '1.2.3', form: 'wsl', apiVersion: 1, variant: 'gpu' } });
     const strictWsl = manifestValue({ compat: { native: { table: 'n', minDriverCuda: '12.6' }, wsl: { table: 'w', minDriverCuda: '13.0' } } });
     expect(judge(input({ record: ok(wslRecord), manifest: strictWsl })).reasons).toEqual(['oldDriver']);
     expect(judge(input({ manifest: strictWsl })).reasons).toEqual([]);
@@ -174,5 +175,30 @@ describe('judge の分岐', () => {
     expect(parseProbeOutput(`${JSON.stringify(raw)}\n{broken\n`)?.ramMiB).toBe(32000);
     expect(parseProbeOutput(`${JSON.stringify(raw)}\n{"devices":1}\n`)).toBeNull();
     expect(parseProbeOutput('no json')).toBeNull();
+  });
+});
+
+describe('judge の CPU のみの形(詳細設計 §17.7.12)', () => {
+  it('UT-2027 variant cpu の記録では AI のラベル付けを unusable(cpuOnly)にし、段・方式を空にする', () => {
+    const cpu = recordValue([], { current: { version: '1.2.3', form: 'native', apiVersion: 1, variant: 'cpu' } });
+    const noGpu = probeValue({ devices: [], cudaAvailable: false, driverCuda: null, torch: null, llama: { tag: null, ok: false }, models: {} });
+    const empty = { methods: [], tiers: [], autoTier: null, tier: null, tierFallback: [], notices: [] };
+    // a. variant cpu の記録と GPU の無い調べ。b. 同じ記録で GPU を持つ調べ。
+    expect(judge(withProbe(noGpu, { record: ok(cpu) }))).toMatchObject({ judgement: 'unusable', reasons: ['cpuOnly'], ...empty });
+    expect(judge(withProbe(probeValue(), { record: ok(cpu) }))).toMatchObject({ judgement: 'unusable', reasons: ['cpuOnly'], ...empty });
+    // c. variant gpu の記録。d. variant の無い今までの記録(読みで gpu)。
+    expect(judge(input())).toMatchObject({ judgement: 'usable', reasons: [] });
+    const legacy = parseInstallRecord(JSON.parse(JSON.stringify({ ...recordValue(), current: { version: '1.2.3', form: 'native', apiVersion: 1 } })));
+    expect(legacy?.current.variant).toBe('gpu');
+    expect(judge(input({ record: ok(legacy!) }))).toMatchObject({ judgement: 'usable', reasons: [] });
+    expect(AI_JUDGE_REASONS).toContain('cpuOnly');
+  });
+
+  it('調べの出力に Open3D の版・深度推定の重み・作業の置き場の空きを読む(今までの出力は省く)', () => {
+    const base = JSON.parse(JSON.stringify(probeValue())) as Record<string, unknown>;
+    expect(parseProbeResult(base)).not.toHaveProperty('open3d');
+    expect(parseProbeResult({ ...base, open3d: '0.19.0', depthWeights: true, workFreeBytes: 5 })).toMatchObject({ open3d: '0.19.0', depthWeights: true, workFreeBytes: 5 });
+    expect(parseProbeResult({ ...base, open3d: null })).toMatchObject({ open3d: null });
+    for (const bad of [{ open3d: 3 }, { depthWeights: 'yes' }, { workFreeBytes: -1 }]) expect(parseProbeResult({ ...base, ...bad }), JSON.stringify(bad)).toBeNull();
   });
 });

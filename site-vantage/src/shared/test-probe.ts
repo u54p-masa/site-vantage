@@ -223,6 +223,36 @@ export interface AiRendererProbe {
   aiWorkFiles(): Promise<AiWorkFilesProbe | null>;
 }
 
+// ---- メッシュ化の口(詳細設計 §17.1.6)。aiRun() と同じく、メインが executeJavaScript で読み、形を確かめてから返す ----
+
+export const RENDERER_MESH_RUN_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.meshRun?.() ?? null';
+export const RENDERER_MESH_LAYER_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.meshLayer?.() ?? null';
+
+/** 1 回のメッシュ化の実行の状態(実行がまだ無ければ口は null を返す)。 */
+export interface MeshRunProbe {
+  /** 節の状態の名前(idle・preparing・running・done・failed・cancelled など)。 */
+  readonly state: string;
+  /** 今の段階(無ければ null)。 */
+  readonly stage: string | null;
+  /** 読んだ点の数と代表の点の数。 */
+  readonly readPoints: number;
+  readonly representatives: number;
+  /** 段階の予定。 */
+  readonly plan: readonly { readonly stage: string; readonly state: 'run' | 'skip'; readonly reason?: string }[];
+}
+
+/** メッシュの層の描いている面の数と、印の種類ごとの数(層が無ければ口は null を返す)。 */
+export interface MeshLayerProbe {
+  readonly faces: number;
+  readonly marks: { readonly far: number; readonly filled: number; readonly suspect: number; readonly pointed: number };
+}
+
+/** renderer のメッシュ化の口。 */
+export interface MeshRendererProbe {
+  meshRun(): MeshRunProbe | null;
+  meshLayer(): MeshLayerProbe | null;
+}
+
 /** メインの ai() の値(詳細設計 §15.11)。鍵は持たない。ポートと pid は外からの拒否と強制終了の試験のために返す。 */
 export interface AiProbe {
   /** 推論の口の種類。 */
@@ -243,7 +273,7 @@ export interface AiProbe {
 }
 
 /** 3D モデルの口と AI の口は、その部品を配線したときだけ足す。 */
-export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe> {
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<MeshRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */
@@ -429,4 +459,39 @@ export function parseAiWorkFiles(value: unknown): AiWorkFilesProbe | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as Record<string, unknown>;
   return isCount(v['files']) && isCount(v['bytes']) ? { files: v['files'], bytes: v['bytes'] } : null;
+}
+
+const hasOnlyKeys = (v: Record<string, unknown>, keys: readonly string[], optional: readonly string[] = []): boolean =>
+  keys.every((k) => Object.hasOwn(v, k)) && Object.keys(v).every((k) => keys.includes(k) || optional.includes(k));
+
+/** meshRun の戻りを確かめる。形が合わない・未知のキー・負の数は null。 */
+export function parseMeshRunProbe(value: unknown): MeshRunProbe | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  if (!hasOnlyKeys(v, ['state', 'stage', 'readPoints', 'representatives', 'plan'])) return null;
+  if (typeof v['state'] !== 'string' || !(v['stage'] === null || typeof v['stage'] === 'string') || !isCount(v['readPoints']) || !isCount(v['representatives'])) return null;
+  const plan = v['plan'];
+  if (!Array.isArray(plan)) return null;
+  const items: MeshRunProbe['plan'][number][] = [];
+  for (const p of plan) {
+    if (typeof p !== 'object' || p === null || Array.isArray(p)) return null;
+    const o = p as Record<string, unknown>;
+    if (!hasOnlyKeys(o, ['stage', 'state'], ['reason']) || typeof o['stage'] !== 'string' || (o['state'] !== 'run' && o['state'] !== 'skip')) return null;
+    if (o['reason'] !== undefined && typeof o['reason'] !== 'string') return null;
+    items.push(o['reason'] === undefined ? { stage: o['stage'], state: o['state'] } : { stage: o['stage'], state: o['state'], reason: o['reason'] as string });
+  }
+  return { state: v['state'], stage: v['stage'] as string | null, readPoints: v['readPoints'], representatives: v['representatives'], plan: items };
+}
+
+/** meshLayer の戻りを確かめる。形が合わない・未知のキー・負の数は null。 */
+export function parseMeshLayerProbe(value: unknown): MeshLayerProbe | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  if (!hasOnlyKeys(v, ['faces', 'marks']) || !isCount(v['faces'])) return null;
+  const m = v['marks'];
+  if (typeof m !== 'object' || m === null || Array.isArray(m)) return null;
+  const k = m as Record<string, unknown>;
+  const keys = ['far', 'filled', 'suspect', 'pointed'];
+  if (!hasOnlyKeys(k, keys) || !keys.every((x) => isCount(k[x]))) return null;
+  return { faces: v['faces'], marks: { far: k['far'] as number, filled: k['filled'] as number, suspect: k['suspect'] as number, pointed: k['pointed'] as number } };
 }

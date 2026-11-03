@@ -15,8 +15,10 @@ import { type CheckInput, type CheckResult, type RunLike, checkWslGpu, runInstal
 import {
   type CreatedItem,
   type InstallRecord,
+  type InferenceVariant,
   type InstalledVersion,
   type JobRecord,
+  type MeshSampleVerification,
   type RecordRead,
   type TierVerification,
   readInstallRecord,
@@ -30,7 +32,8 @@ import type { AdminInfo, LocalAdmin } from './provider/inference-provider.ts';
 
 /** 子の出力の 1 行の上限(§15.5.3)。 */
 export const CHILD_LINE_MAX = 4096;
-const PACKAGE_NAME_RE = /^site-vantage-inference-(\d{1,4}\.\d{1,4}\.\d{1,4})\.zip$/;
+// CPU のみの形の配布物は site-vantage-inference-cpu-<版>.zip(詳細設計 §17.7.12)。
+const PACKAGE_NAME_RE = /^site-vantage-inference-(?:cpu-)?(\d{1,4}\.\d{1,4}\.\d{1,4})\.zip$/;
 
 /** 子プロセスの口(ChildProcess の部分。実物はそのまま満たす)。 */
 export interface ChildLike {
@@ -231,7 +234,7 @@ export const hfRepoCacheDir = (modelsDir: string, repo: string): string => join(
 
 const toConsentModel = (m: ManifestModel): AiConsentModel => ({ id: m.id, licenseName: m.licenseName, licenseUrl: m.licenseUrl, gated: m.gated, sizeBytes: m.sizeBytes });
 
-type Answer = { readonly kind: 'askWsl' } | { readonly kind: 'consent'; readonly ids: readonly string[]; readonly agreed: boolean };
+type Answer = { readonly kind: 'askWsl' } | { readonly kind: 'askCpu' } | { readonly kind: 'consent'; readonly ids: readonly string[]; readonly agreed: boolean };
 
 interface Running {
   readonly op: AiInstallOp;
@@ -276,7 +279,14 @@ export class InstallJobs implements LocalAdmin {
   info(): AdminInfo {
     const r = this.#record;
     const job: AiJob | null = this.#running === null ? null : { op: this.#running.op, stage: this.#running.stage };
-    return { installed: r.state !== 'missing', version: r.state === 'ok' ? r.record.current.version : null, tokenSaved: this.#deps.tokens.saved, job };
+    return {
+      installed: r.state !== 'missing',
+      version: r.state === 'ok' ? r.record.current.version : null,
+      tokenSaved: this.#deps.tokens.saved,
+      job,
+      // 記録の形(記録が無い・読めなければ gpu。詳細設計 §17.7.12)。
+      variant: r.state === 'ok' ? r.record.current.variant : 'gpu',
+    };
   }
 
   /** 今の記録(判定の入力)。 */
@@ -295,10 +305,11 @@ export class InstallJobs implements LocalAdmin {
   }
 
   async install(op: AiInstallOp): Promise<void> {
-    if (op === 'continueWsl') {
+    if (op === 'continueWsl' || op === 'continueCpu') {
+      const kind = op === 'continueWsl' ? 'askWsl' : 'askCpu';
       const w = this.#running?.waiting;
-      if (w?.kind !== 'askWsl') throw new InstallJobError('invalidArgument');
-      w.resolve({ kind: 'askWsl' });
+      if (w?.kind !== kind) throw new InstallJobError('invalidArgument');
+      w.resolve({ kind });
       return;
     }
     if (this.#running !== null) throw new InstallJobError('busy');
@@ -403,17 +414,24 @@ export class InstallJobs implements LocalAdmin {
     if (!(await verifyPackageFiles(dir, manifest.files, (done, total) => this.#emit(run, 'hash', done, total)))) throw new StageFail('packageHash');
     this.#checkAborted(run);
 
-    // check
-    const needed = manifest.models.filter((m) => before?.models[m.id]?.revision !== m.revision);
+    // check(GPU を使う形で GPU の行だけが満たされなければ、CPU のみの形の申し出を出して待つ。§17.7.12)
+    let variant: InferenceVariant = manifest.variant;
+    let needed = variant === 'cpu' ? [] : manifest.models.filter((m) => before?.models[m.id]?.revision !== m.revision);
     this.#emit(run, 'check', 0, 1);
     const required = manifest.disk.env + manifest.disk.temp + needed.reduce((s, m) => s + m.sizeBytes, 0);
-    const checked = await this.#check({ form, root: this.#deps.root, requiredDiskBytes: required });
+    const checked = await this.#check({ form, root: this.#deps.root, requiredDiskBytes: required, variant });
     this.#emitProgress({ stage: 'check', done: 1, total: 1, checks: checked.rows });
     this.#checkAborted(run);
-    if (!checked.ok) throw new StageFail(checked.rows.find((r) => !r.ok)?.reason ?? 'unsupportedOs');
+    if (!checked.ok) {
+      if (checked.cpuOffer !== true) throw new StageFail(checked.rows.find((r) => !r.ok)?.reason ?? 'unsupportedOs');
+      this.#emit(run, 'askCpu', 0, 1);
+      await this.#wait(run, 'askCpu', []);
+      variant = 'cpu';
+      needed = [];
+    }
 
     // env → verifyEnv(native で通らなければ WSL2 へ切り替えるかを訊く)
-    if (form === 'native') await this.#envNative(run, dir, manifest);
+    if (form === 'native') await this.#envNative(run, dir, manifest, variant);
     else await this.#wslSetupUser(run, version, manifest);
     if (!(await this.#verify(run, 'verifyEnv', form, version, ['verify', 'env']))) {
       if (op === 'update' || form === 'wsl') throw new StageFail('verifyFailed');
@@ -422,7 +440,7 @@ export class InstallJobs implements LocalAdmin {
       form = 'wsl';
       run.job = { ...run.job, form };
       writeJobRecord(this.#deps.root, run.job);
-      await this.#wslCreate(run, version, dir, manifest);
+      await this.#wslCreate(run, version, dir, manifest, variant);
       if (!(await this.#verify(run, 'verifyEnv', form, version, ['verify', 'env']))) throw new StageFail('verifyFailed');
     }
 
@@ -447,22 +465,29 @@ export class InstallJobs implements LocalAdmin {
       }
     }
 
-    // verifySample(取ったモデルの段ごと)
+    // verifySample(取ったモデルの段ごと。CPU のみの形は面張りの見本 verify mesh-sample の 1 回)
     const have = new Set([...Object.keys(before?.models ?? {}).filter((id) => manifest.models.some((m) => m.id === id && before?.models[id]?.revision === m.revision)), ...fetched.map((m) => m.id)]);
-    const tiers = manifest.tiers.filter((t) => have.has(t.qwen));
+    const tiers = variant === 'cpu' ? [] : manifest.tiers.filter((t) => have.has(t.qwen));
     const verification: Record<string, TierVerification> = {};
-    this.#emit(run, 'verifySample', 0, tiers.length);
-    for (const [i, t] of tiers.entries()) {
-      const result = await this.#verifyResult(run, form, version, ['verify', 'sample', '--tier', String(t.tier)]);
-      verification[String(t.tier)] = result;
-      this.#emit(run, 'verifySample', i + 1, tiers.length);
+    let meshSample: MeshSampleVerification | undefined;
+    if (variant === 'cpu') {
+      this.#emit(run, 'verifySample', 0, 1);
+      meshSample = await this.#verifyMeshSample(run, form, version);
+      this.#emit(run, 'verifySample', 1, 1);
+    } else {
+      this.#emit(run, 'verifySample', 0, tiers.length);
+      for (const [i, t] of tiers.entries()) {
+        const result = await this.#verifyResult(run, form, version, ['verify', 'sample', '--tier', String(t.tier)]);
+        verification[String(t.tier)] = result;
+        this.#emit(run, 'verifySample', i + 1, tiers.length);
+      }
     }
 
     // record
     this.#checkAborted(run);
     run.committed = true;
     this.#emit(run, 'record', 0, 1);
-    const current: InstalledVersion = { version, form, apiVersion: manifest.apiVersion };
+    const current: InstalledVersion = { version, form, apiVersion: manifest.apiVersion, variant };
     const models = { ...(before?.models ?? {}) };
     for (const m of fetched) models[m.id] = { revision: m.revision, licenseName: m.licenseName, licenseUrl: m.licenseUrl, consentAt: consentAt.get(m.id)! };
     const record: InstallRecord = {
@@ -471,7 +496,7 @@ export class InstallJobs implements LocalAdmin {
       previous: op === 'update' ? before!.current : null,
       distro: form === 'wsl' || before?.distro === WSL_DISTRO ? WSL_DISTRO : null,
       models,
-      verification: { ...(before?.verification ?? {}), [version]: { at: this.#now().toISOString(), tiers: verification } },
+      verification: { ...(before?.verification ?? {}), [version]: { at: this.#now().toISOString(), tiers: verification, ...(meshSample === undefined ? {} : { meshSample }) } },
     };
     this.#rm(join(dir, INCOMPLETE_MARK));
     this.#writeRecord(record);
@@ -521,7 +546,7 @@ export class InstallJobs implements LocalAdmin {
 
   // ---- 段の部品 ----
 
-  async #envNative(run: Running, dir: string, manifest: Manifest): Promise<void> {
+  async #envNative(run: Running, dir: string, manifest: Manifest, variant: InferenceVariant): Promise<void> {
     this.#emit(run, 'env', 0, 3);
     const uv = this.#deps.uvCommand ?? 'uv';
     const venv = join(dir, '.venv');
@@ -529,8 +554,15 @@ export class InstallJobs implements LocalAdmin {
     const python = win ? join(venv, 'Scripts', 'python.exe') : join(venv, 'bin', 'python');
     await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir });
     this.#emit(run, 'env', 1, 3);
-    await this.#runOk(run, uv, ['pip', 'sync', win ? 'requirements-win.lock' : 'requirements-linux.lock', '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir });
+    // CPU のみの配布物は PyTorch・SAM 3.1・llama.cpp を含まない lock を使う(§17.7.12)。
+    const lock = manifest.variant === 'cpu' ? (win ? 'requirements-cpu-win.lock' : 'requirements-cpu-linux.lock') : win ? 'requirements-win.lock' : 'requirements-linux.lock';
+    await this.#runOk(run, uv, ['pip', 'sync', lock, '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir });
     this.#emit(run, 'env', 2, 3);
+    // CPU のみの形は llama.cpp を取らない。
+    if (variant === 'cpu' || manifest.llama === null) {
+      this.#emit(run, 'env', 3, 3);
+      return;
+    }
     const llama = manifest.llama.native;
     mkdirSync(this.#paths.downloads, { recursive: true });
     const archive = join(this.#paths.downloads, `llama-${llama.tag}.zip`);
@@ -565,7 +597,7 @@ export class InstallJobs implements LocalAdmin {
     return w;
   }
 
-  async #wslCreate(run: Running, version: string, dir: string, manifest: Manifest): Promise<void> {
+  async #wslCreate(run: Running, version: string, dir: string, manifest: Manifest, variant: InferenceVariant): Promise<void> {
     const wsl = join(this.#system32, 'wsl.exe');
     this.#emit(run, 'wslImage', 0, 1);
     const status = await this.#collect(wsl, ['--status']);
@@ -582,8 +614,11 @@ export class InstallJobs implements LocalAdmin {
     await this.#runOk(run, wsl, ['-d', WSL_DISTRO, '-u', 'root', '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-root.sh')), version, this.#wslPath(dir)], 'envFailed');
     this.#emit(run, 'wslSetup', 1, 2);
     await this.#wslSetupUser(run, version, manifest, 'wslSetup');
-    const gpu = await checkWslGpu({ run: (c, a, o) => this.#collectOrThrow(c, a, o), system32: this.#system32, env: this.#baseEnv() });
-    if (!gpu.ok) throw new StageFail('wslNoGpu');
+    // CPU のみの形は GPU の受け渡しを見ない(機能設計 §16.2.2)。
+    if (variant !== 'cpu') {
+      const gpu = await checkWslGpu({ run: (c, a, o) => this.#collectOrThrow(c, a, o), system32: this.#system32, env: this.#baseEnv() });
+      if (!gpu.ok) throw new StageFail('wslNoGpu');
+    }
     this.#emit(run, 'wslSetup', 2, 2);
   }
 
@@ -591,7 +626,7 @@ export class InstallJobs implements LocalAdmin {
   async #wslSetupUser(run: Running, version: string, manifest: Manifest, stage: AiInstallStage = 'env'): Promise<void> {
     if (stage === 'env') this.#emit(run, 'env', 0, 1);
     const dir = versionDir(this.#deps.root, version)!;
-    const llama = manifest.llama.wsl;
+    const llama = manifest.llama?.wsl ?? null;
     await this.#runOk(
       run,
       join(this.#system32, 'wsl.exe'),
@@ -618,6 +653,15 @@ export class InstallJobs implements LocalAdmin {
     const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0;
     if (v === null || typeof v['precision'] !== 'string' || !/^[a-z0-9]{1,16}$/.test(v['precision']) || !num(v['secondsPerFace']) || !num(v['peakGpuMiB']) || !num(v['peakRamMiB'])) throw new StageFail('verifyFailed');
     return { precision: v['precision'], secondsPerFace: v['secondsPerFace'], peakGpuMiB: v['peakGpuMiB'], peakRamMiB: v['peakRamMiB'] };
+  }
+
+  /** 面張りの見本(verify mesh-sample)。結果の時間と PC のメモリのピークを記録に残す。 */
+  async #verifyMeshSample(run: Running, form: InferenceForm, version: string): Promise<MeshSampleVerification> {
+    const r = await this.#sidecar(run, form, version, ['verify', 'mesh-sample'], 'verifyFailed', { offline: true });
+    const v = r.result;
+    const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+    if (v === null || !num(v['seconds']) || !num(v['peakRamMiB'])) throw new StageFail('verifyFailed');
+    return { seconds: v['seconds'], peakRamMiB: v['peakRamMiB'] };
   }
 
   async #fetch(run: Running, form: InferenceForm, version: string, m: ManifestModel): Promise<void> {

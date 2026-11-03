@@ -1,14 +1,15 @@
 // ai-service.ts(詳細設計 §15.1.1・§15.5.4・§15.5.5・§15.6.2・§15.9.1・§15.17.3)。推論の口は偽の FakeProvider か、
 // 本物の InferenceProcess に偽の spawn と偽の inference-client を渡した LocalProvider にする(子プロセスと HTTP を起こさない)。
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { IDLE_REST_MS, QUIT_WAIT_MS, WORKER_GRACE_MS } from '../../../src/main/ai/ai-service.ts';
+import { IDLE_REST_MS, LABEL_LOCK_IDLE_MS, QUIT_WAIT_MS, WORKER_GRACE_MS } from '../../../src/main/ai/ai-service.ts';
+import { RunLock } from '../../../src/main/ai/run-lock.ts';
 import type { ClientResult, SegmentValue } from '../../../src/main/ai/inference-client.ts';
 import { LocalProvider, PROBE_LIMIT_MS, runProbeCommand } from '../../../src/main/ai/provider/local-provider.ts';
 import type { RecordRead } from '../../../src/main/ai/inference-record.ts';
 import type { RunCommand } from '../../../src/main/ai/listen-check.ts';
-import { AI_WORK_BUDGET, type AiStatus } from '../../../src/shared/ai-api.ts';
+import { AI_WORK_BUDGET, RUN_OWNERS, type AiStatus } from '../../../src/shared/ai-api.ts';
 import { useTmp } from '../helpers.ts';
-import { FakeAdmin, FakeWorker, flushAll, makeService, prepareReq, segmentReq } from './ai-service-harness.ts';
+import { FakeAdmin, FakeWorker, fakeSource, flushAll, makeService, prepareReq, segmentReq } from './ai-service-harness.ts';
 import { FakeProvider, failureResult, fakeCapabilities, segmentResult, translateResult } from './fake-provider.ts';
 import { manifestValue, probeValue, recordValue } from './install-fixtures.ts';
 import { clientFail, healthValue, makeHarness, never, ok } from './process-fakes.ts';
@@ -112,7 +113,7 @@ describe('UT-1691 調べは 60 秒で打ち切り、最後の JSON の行を読�
 });
 
 describe('UT-1692 AiStatus は変わったときだけ ai:changed で送り、ポート・pid・鍵・パスを持たない', () => {
-  const KEYS = ['provider', 'installed', 'version', 'judgement', 'reasons', 'modes', 'tiers', 'autoTier', 'tier', 'tierFallback', 'process', 'form', 'precision', 'gpu', 'models', 'tokenSaved', 'job', 'notices'];
+  const KEYS = ['provider', 'installed', 'version', 'judgement', 'reasons', 'modes', 'tiers', 'autoTier', 'tier', 'tierFallback', 'process', 'form', 'precision', 'gpu', 'models', 'tokenSaved', 'job', 'notices', 'running', 'mesh'];
 
   it('状態が変わるたびに 1 回で、同じ値の再計算では送らない', async () => {
     const provider = new FakeProvider();
@@ -459,5 +460,98 @@ describe('AiService の休ませ・導入の口・サイトの口の分岐(White
     await vi.waitFor(() => expect(workers[0]!.posted.filter((m) => m.type === 'faces')).toHaveLength(2));
     workers[0]!.emit('message', { type: 'faces', requestId: 3, faces: [new Uint8Array(3)] });
     expect(await p).toEqual({ ok: false, error: { kind: 'skipped', reason: 'panoCorrupt' } });
+  });
+});
+
+describe('UT-2063 AiStatus.mesh と running、新しい実行の錠 RunLock の持ち主', () => {
+  const meshCaps = () => fakeCapabilities({ requestKinds: ['segment', 'translate', 'meshBuild', 'panoDepth', 'meshCompare'] });
+
+  it('a メッシュ化の実行中の ai:status は mesh を持ち running が mesh。d 実行の無いときは null', async () => {
+    const lock = new RunLock();
+    const { service } = makeService({ provider: new FakeProvider({ caps: meshCaps() }), deps: { lock } });
+    service.start();
+    await flushAll();
+    const idle = service.aiStatus();
+    expect(idle.ok && idle.value.running).toBeNull();
+    const got = lock.acquire('mesh');
+    expect(got.ok).toBe(true);
+    const s = service.aiStatus();
+    if (!s.ok) throw new Error('ok のはず');
+    expect(s.value.running).toBe('mesh');
+    expect(Object.keys(s.value.mesh).sort()).toEqual(['holes', 'mask', 'meshing', 'notices', 'pointing', 'reasons', 'variant']);
+    expect(s.value.mesh.meshing).toEqual({ usable: true });
+  });
+
+  it('b mesh が錠を持つ間は ai:prepare・ai:segment-pano と、持ち主 label・meshTiled・plate・bim での取得がどれも busy で持ち主 mesh を添える。c 返した後は取れる', async () => {
+    const lock = new RunLock();
+    const { service, provider } = makeService({ deps: { lock } });
+    const got = lock.acquire('mesh');
+    if (!got.ok) throw new Error('取れるはず');
+    expect(await service.prepare(prepareReq('chair'))).toEqual({ ok: false, error: { kind: 'busy', owner: 'mesh' } });
+    expect(await service.segmentPano(segmentReq())).toEqual({ ok: false, error: { kind: 'busy', owner: 'mesh' } });
+    expect(provider.submitted).toHaveLength(0);
+    for (const owner of ['label', 'mesh', 'meshTiled', 'plate', 'bim'] as const) expect(lock.acquire(owner)).toEqual({ ok: false, owner: 'mesh' });
+    got.release();
+    expect(lock.owner()).toBeNull();
+    expect((await service.prepare(prepareReq('chair'))).ok).toBe(true);
+    expect(lock.owner()).toBe('label');
+    // label が持つ間はメッシュ化が取れない。取り消しで返す。
+    expect(lock.acquire('mesh')).toEqual({ ok: false, owner: 'label' });
+    await service.cancel(1);
+    expect(lock.owner()).toBeNull();
+  });
+
+  it('c 錠は保存・サイトを閉じる・ログイン状態の喪失・LABEL_LOCK_IDLE_MS の無操作で返り、古い手の返しは後の錠を外さない', async () => {
+    const lock = new RunLock();
+    const { service } = makeService({ deps: { lock } });
+    expect((await service.prepare(prepareReq('chair'))).ok).toBe(true);
+    await service.labelsSave({ handle: 1, record: {} as never, points: new Uint8Array(1), replaceId: null });
+    expect(lock.owner()).toBeNull();
+    expect((await service.prepare(prepareReq('chair'))).ok).toBe(true);
+    service.sessionLost();
+    expect(lock.owner()).toBeNull();
+    expect((await service.prepare(prepareReq('chair'))).ok).toBe(true);
+    service.siteClosed();
+    expect(lock.owner()).toBeNull();
+    vi.useFakeTimers();
+    service.siteOpened({ handle: 1, scope: { instanceUrl: 'https://x.example', siteId: 42 }, source: fakeSource().source });
+    const p = service.prepare(prepareReq('chair'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await p).ok).toBe(true);
+    expect(lock.owner()).toBe('label');
+    await vi.advanceTimersByTimeAsync(LABEL_LOCK_IDLE_MS);
+    expect(lock.owner()).toBeNull();
+    // 古い手の返し
+    const first = lock.acquire('mesh');
+    if (!first.ok) throw new Error('取れるはず');
+    first.release();
+    const second = lock.acquire('plate');
+    expect(second.ok).toBe(true);
+    first.release();
+    expect(lock.owner()).toBe('plate');
+  });
+
+  it('e variant の無い今までの導入の記録は gpu、variant cpu の記録は cpu', async () => {
+    const admin = new FakeAdmin();
+    const { service } = makeService({ admin, provider: new FakeProvider({ caps: meshCaps() }) });
+    const before = service.aiStatus();
+    expect(before.ok && before.value.mesh.variant).toBe('gpu');
+    admin.set({ variant: 'cpu' });
+    const after = service.aiStatus();
+    expect(after.ok && after.value.mesh.variant).toBe('cpu');
+  });
+
+  it('持ち主の列挙が label・mesh・meshTiled・plate・bim に限る。running と錠の変わりは ai:changed で知らせる', async () => {
+    expect([...RUN_OWNERS]).toEqual(['label', 'mesh', 'meshTiled', 'plate', 'bim']);
+    const lock = new RunLock();
+    const { service, sent } = makeService({ deps: { lock } });
+    service.start();
+    await flushAll();
+    const n = sent.length;
+    const got = lock.acquire('mesh');
+    expect(sent.length).toBe(n + 1);
+    expect((sent.at(-1)!.payload as AiStatus).running).toBe('mesh');
+    if (got.ok) got.release();
+    expect((sent.at(-1)!.payload as AiStatus).running).toBeNull();
   });
 });

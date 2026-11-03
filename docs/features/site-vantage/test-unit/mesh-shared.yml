@@ -12,7 +12,7 @@ cases:
     target: "src/shared/mesh-api.ts の checkMeshConditions"
     design_ref: "detailed-design.md §17.2.2、functional-design.md §16.6"
     spec_file: site-vantage/test/shared/mesh-api.test.ts
-    implemented: false
+    implemented: true
     input: "a. 既定 b. voxelSize 0.01・0.10 c. depth 9・12 d. densityPercent 0・10 e. distanceThreshold 0.01・0.20 f. opacity 0.2・1.0 g. holeFill false(b〜g は 1 項目ずつ既定から変える)"
     expected: "どれも成功し、値はそのまま"
 
@@ -25,7 +25,7 @@ cases:
     target: "src/shared/mesh-api.ts の checkMeshConditions"
     design_ref: "detailed-design.md §17.2.2、functional-design.md §16.6"
     spec_file: site-vantage/test/shared/mesh-api.test.ts
-    implemented: false
+    implemented: true
     input: "a. voxelSize 0.009・0.11・0.015 b. depth 8・13・10.5・'AUTO' c. densityPercent −0.5・10.5・0.3 d. distanceThreshold 0.005・0.21 e. opacity 0.1・1.1・0.55 f. holeFill 'yes' g. voxelSize 0.03 + 5e-10 と 0.03 + 2e-9"
     expected: "a〜f と g の 0.03 + 2e-9 は拒む。g の 0.03 + 5e-10 は受ける"
 
@@ -38,7 +38,7 @@ cases:
     target: "src/main/settings-store.ts、src/shared/bridge-api.ts の parseSettingsPatch"
     design_ref: "detailed-design.md §17.2.2"
     spec_file: site-vantage/test/main/settings-store.test.ts
-    implemented: false
+    implemented: true
     input: "a. settings.json の mesh が {voxelSize: 0.5, depth: 11, densityPercent: 2, distanceThreshold: 0.05, holeFill: false, opacity: 0.7} b. mesh が無い c. settings:update で depth 13 d. settings:update で voxelSize 0.03 を書いて読み直す"
     expected: "a は voxelSize だけ 0.02 で他は読んだ値。b は既定。c は invalidArgument でファイルを変えない。d は 0.03 が残る"
 
@@ -51,7 +51,7 @@ cases:
     target: "src/shared/mesh-api.ts の口の引数の検証"
     design_ref: "detailed-design.md §17.3.1"
     spec_file: site-vantage/test/shared/mesh-api.test.ts
-    implemented: false
+    implemented: true
     input: "a. 正しい引数 b. 辺が CROP_MIN_SIZE・CROP_MAX_SIZE c. 辺が CROP_MIN_SIZE の直下・CROP_MAX_SIZE の直上 d. datasets が [] e. estimate が 0・−1・1.5・2^53 f. conditions の depth 13"
     expected: "a・b・e の 0 は通る。c・d・e の −1・1.5・2^53・f は invalidArgument"
 
@@ -64,7 +64,7 @@ cases:
     target: "src/shared/mesh-api.ts の口の引数の検証"
     design_ref: "detailed-design.md §17.3.1"
     spec_file: site-vantage/test/shared/mesh-api.test.ts
-    implemented: false
+    implemented: true
     input: "pano-depth: a. depth が float32 × 2,048 × 1,024 で 0 以上、count が u8 × 同じ b. depth に NaN・−1・Infinity が 1 画素 c. depth の長さが 1 少ない。points: d. count 1 と 1,000,000 で positions が count × 12 バイト・colors が count × 3 e. count 0・1,000,001 f. positions が count × 12 − 1 g. seq が −1・1.5 h. runId が UUID の形でない"
     expected: "a・d は通る。b・c・e・f・g・h は invalidArgument"
 
@@ -77,7 +77,7 @@ cases:
     target: "src/shared/mesh-api.ts の口の引数の検証"
     design_ref: "detailed-design.md §17.3.1"
     spec_file: site-vantage/test/shared/mesh-api.test.ts
-    implemented: false
+    implemented: true
     input: "a. faces が 6 枚で各 1,008 × 1,008 × 3 b. faces が 7 枚・1 枚が 1,007 × 1,007 × 3 c. deleted が [1, 3, 7] d. deleted が [3, 1]・[1, 1]・[−1]・[1.5] e. name が空白だけ・101 字 f. pointed の値に面の番号でないもの g. workId が UUID の形でない"
     expected: "a・c は通る。b・d・e・f・g は invalidArgument"
 
@@ -90,7 +90,7 @@ cases:
     target: "src/shared/mesh-api.ts の parseMeshRecord"
     design_ref: "detailed-design.md §17.2.4"
     spec_file: site-vantage/test/shared/mesh-api.test.ts
-    implemented: false
+    implemented: true
     input: "§17.2.4 の全キーを持つ記録(format 'sv-mesh'・version 1・pointed 1 件・files {mesh: 'mesh.glb', marks: 'marks.bin'})で、a. そのまま b. name が「 ﾃｽﾄ 」(前後に空白、合成済みでない形) c. name が 100 字 d. pointed の text が 200 字"
     expected: "a・c・d は受けて値が同じ。b の name は前後の空白を除いた NFC の形"
 
@@ -103,7 +103,7 @@ cases:
     target: "src/shared/mesh-api.ts の parseMeshRecord"
     design_ref: "detailed-design.md §17.2.4"
     spec_file: site-vantage/test/shared/mesh-api.test.ts
-    implemented: false
+    implemented: true
     input: "UT-2006 の記録から、a. JSON として読めない文字列 b. stats を除く c. format が 'sv-mesh2' d. version 2 e. pointed の box が 3 つの整数・1001 を含む f. pointed の text が 201 字 g. name が 101 字 h. files の marks が無い"
     expected: "d は newerFormat。他は corrupt"
 
@@ -116,7 +116,7 @@ cases:
     target: "src/shared/mesh-api.ts の印のビットと理由のコード"
     design_ref: "detailed-design.md §17.2.3、detailed-design.md §17.3.2"
     spec_file: site-vantage/test/shared/mesh-api.test.ts
-    implemented: false
+    implemented: true
     input: "書き出している印のビットと、区分ごとの理由のコードの列を読む"
     expected: "印は離れた 1・補完 2・塞いだ疑い 4・指摘 8 で、描く順がこの値の小さい順。理由のコードの集合が §17.3.2 の表の区分ごとの列と一致し、表に無いコードを持たない"
 
@@ -129,7 +129,7 @@ cases:
     target: "src/shared/mesh-box.ts"
     design_ref: "detailed-design.md §17.2.1"
     spec_file: site-vantage/test/shared/mesh-box.test.ts
-    implemented: false
+    implemented: true
     input: "o = (100000.25, 200000.5, 50)、yaw = π/2 で、a. サイト座標 o + (0, 1, 0) を L へ b. L (1, 0, 0) をサイトへ c. L の (−3.21, 4.56, 1.23) をサイトへ写して L へ戻す d. yaw 0 で o + (1, 2, 3)"
     expected: "a は (1, 0, 0)、b は o + (0, 1, 0)、c の往復の差が 1e-9 m 以内、d は (1, 2, 3)。どれも誤差 1e-9 m 以内"
 
@@ -142,7 +142,7 @@ cases:
     target: "src/shared/mesh-box.ts の広げた範囲"
     design_ref: "detailed-design.md §17.2.1、detailed-design.md §17.9"
     spec_file: site-vantage/test/shared/mesh-box.test.ts
-    implemented: false
+    implemented: true
     input: "中心 (10, 20, 1.5)・辺 (4, 3, 3)・yaw π/6 の箱。L の点 a. (3, 0, 0) b. (3 + 1e-9, 0, 0) c. (0, 2.5, 2.5) d. (0, 0, 2.6)"
     expected: "範囲の半分の辺が (3, 2.5, 2.5)、中心と yaw が箱と同じ。a・c は内、b・d は外"
 
@@ -155,7 +155,7 @@ cases:
     target: "src/shared/mesh-box.ts の boxFraction"
     design_ref: "detailed-design.md §17.1.3、detailed-design.md §17.5.2"
     spec_file: site-vantage/test/shared/mesh-box.test.ts
-    implemented: false
+    implemented: true
     input: "yaw 0、範囲 [0, 4] × [0, 4] × [0, 4] に対しノードの箱 a. [1, 2]³ b. [5, 6]³ c. [3, 5] × [0, 1] × [0, 1] d. [3, 5] × [3, 5] × [0, 1] e. 面で接する [4, 5] × [0, 1] × [0, 1]"
     expected: "a 1、b 0、c 0.5、d 0.25、e 0"
 
@@ -168,7 +168,7 @@ cases:
     target: "src/shared/mesh-box.ts の球との交わり"
     design_ref: "detailed-design.md §17.1.3、detailed-design.md §17.5.2"
     spec_file: site-vantage/test/shared/mesh-box.test.ts
-    implemented: false
+    implemented: true
     input: "中心 (0, 0, 0)・半径 15 の球と、ノードの箱 a. [14.999, 16] × [0, 1] × [0, 1] b. [15.001, 16] × [0, 1] × [0, 1] c. 中心を含む箱 d. 角が (10, 10, 10) の箱(距離 √300 ≈ 17.3)"
     expected: "a・c は交わる。b・d は交わらない"
 
@@ -181,7 +181,7 @@ cases:
     target: "src/shared/mesh-box.ts の autoDepth"
     design_ref: "detailed-design.md §17.7.7、functional-design.md §16.5.4"
     spec_file: site-vantage/test/shared/mesh-box.test.ts
-    implemented: false
+    implemented: true
     input: "広げた範囲の最も長い辺と v が a. 12 m・0.02 b. 12 m・0.01 c. 3 m・0.02 d. 102 m・0.01 e. log₂ の値が 9.99 と 10.01 になる組 f. mesh-depth.json の全例"
     expected: "a 10、b 11、c 9(8 を収める)、d 12(14 を収める)、e は 10 と 11、f は全例が期待の値"
 
@@ -194,7 +194,7 @@ cases:
     target: "src/shared/mesh-grid.ts"
     design_ref: "detailed-design.md §17.2.1、detailed-design.md §17.7.5、functional-design.md §16.4.3"
     spec_file: site-vantage/test/shared/mesh-grid.test.ts
-    implemented: false
+    implemented: true
     input: "方向 a. +X b. +Y c. −X d. +Z e. −Z f. 方位 −179.99°・仰角 0。画素 g. (i, j) = (0, 0)・(512, 1024)・(1023, 2047) の中心の方向を求めて画素へ戻す h. mesh-grid.json の画素 ↔ 方向の全例"
     expected: "a (512, 1024)、b 列 1536、c 列 0、d 行 0、e 行 1023、f 列 0。g は元の画素に戻る。h は全例が期待の値(方向の誤差 1e-9 以内)"
 
@@ -207,7 +207,7 @@ cases:
     target: "src/shared/mesh-grid.ts の近傍"
     design_ref: "detailed-design.md §17.7.5"
     spec_file: site-vantage/test/shared/mesh-grid.test.ts
-    implemented: false
+    implemented: true
     input: "画素 a. (500, 0) b. (500, 2047) c. (0, 100) d. (1023, 2000) e. mesh-grid.json の近傍の全例"
     expected: "a は列 2047・0・1 を含む。b は列 2046・2047・0。c の上の行の 3 つは (0, 1123)・(0, 1124)・(0, 1125)。d の下の行は (1023, 975)・(1023, 976)・(1023, 977)。e は全例が一致"
 
@@ -220,7 +220,7 @@ cases:
     target: "src/shared/mesh-grid.ts の 6 面の方向"
     design_ref: "detailed-design.md §17.1.3、detailed-design.md §17.5.6"
     spec_file: site-vantage/test/shared/mesh-grid.test.ts
-    implemented: false
+    implemented: true
     input: "1,008 の面 f = 0〜5 の a. 画素 (503, 503) と (504, 504) の方向の和の向き b. 上端の中央の画素 (0, 503) c. 左上の角の画素 (0, 0) の方向"
     expected: "a はサイトの軸の 6 方向のどれかで、6 面で重ならない。b と a のなす角が 55°(誤差 0.1° 以内)。c が wideFaceDirection(1008, f, 0, 0) と一致"
 
@@ -233,7 +233,7 @@ cases:
     target: "src/main/mesh/mesh-plan.ts の使うパノラマの選び"
     design_ref: "detailed-design.md §17.4.1"
     spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
-    implemented: false
+    implemented: true
     input: "箱 中心 (0, 0, 1.5)・辺 (4, 4, 3)・yaw π/4。パノラマ a. 箱の中心 b. 範囲の内の角の近く c. 範囲の外(回した箱の外で、回さない外接箱の中) d. 別のデータセット e. 非表示 f. 箱の中心から一直線に 0.01 m 間隔で 201 枚 g. 1 枚も合わない"
     expected: "a・b は選ばれ、c・d・e は選ばれない。a が最初。f は中心に近い 200 枚が近い順。g は noPanoramas"
 
@@ -246,7 +246,7 @@ cases:
     target: "src/main/mesh/mesh-plan.ts の段階の予定"
     design_ref: "detailed-design.md §17.4.1、functional-design.md §16.4.1"
     spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
-    implemented: false
+    implemented: true
     input: "a. 判定が全部使える・holeFill 真 b. a で holeFill 偽 c. 導入の記録の variant が cpu の CPU のみの形(穴の補完 noGpu・マスク noSam・指摘 noSentenceTier) d. 指摘だけ使えない"
     expected: "a は段階 1〜8 が run、mask が run。b は段階 5 が skip(conditionOff)。c は段階 5・8 が skip で各理由、mask が skip(noSam)、段階 1〜4・6・7 は run。d は段階 8 だけ skip(noSentenceTier)"
 
@@ -259,7 +259,7 @@ cases:
     target: "src/main/mesh/mesh-plan.ts の見積もり"
     design_ref: "detailed-design.md §17.4.1、detailed-design.md §17.9"
     spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
-    implemented: false
+    implemented: true
     input: "範囲 4 × 4 × 3 m(表面積 80 m²)・v 0.02 で、見積もり a. 1,000,000 b. 500,000 c. 600,000"
     expected: "a 600,000、b 500,000、c 600,000"
 
@@ -272,9 +272,9 @@ cases:
     target: "src/main/mesh/mesh-plan.ts の一時ディスクの見積もり"
     design_ref: "detailed-design.md §17.4.1、functional-design.md §16.5.1"
     spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
-    implemented: false
-    input: "パノラマ 10 枚・代表の点 1,000,000 の見積もり E を求め、a. 空きが E + 2 GiB b. E + 2 GiB − 1 バイト c. パノラマを増やして E が 10 GiB を 1 バイト超える組(空きは十分)d. パノラマを 1 枚増やす"
-    expected: "E がパノラマ 1 枚あたり 40 MiB と代表の点 × 2 × 16 バイトを含む。a は通る。b は disk で要る量を添える。c は disk。d の E は 40 MiB 増える"
+    implemented: true
+    input: "パノラマ 10 枚・代表の点 1,000,000 の見積もり E を求め、a. 空きが E + 2 GiB b. E + 2 GiB − 1 バイト c. E がちょうど 10 GiB の組と、そこへ代表の点を 1 つ足した組(空きは十分。E は偶数なので 1 バイトだけ超える組は作れない)d. パノラマを 1 枚増やす"
+    expected: "E がパノラマ 1 枚あたり 40 MiB と代表の点 × 2 × 16 バイトを含む。a は通る。b は disk で要る量を添える。c はちょうど 10 GiB で通り、1 つ足した組は disk。d の E は 40 MiB 増える"
 
   - id: UT-2021
     type: blackbox
@@ -285,7 +285,7 @@ cases:
     target: "src/main/mesh/mesh-plan.ts の PC のメモリの見積もり"
     design_ref: "detailed-design.md §17.4.1"
     spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
-    implemented: false
+    implemented: true
     input: "書き出している 2 つの係数を読み、a. depth 10 b. depth 'auto' で範囲から autoDepth が 11 c. a の見積もりに等しい空き d. 1 バイト少ない空き"
     expected: "a・b の値が係数からの式の値と一致し、b は 4^11 を使う。c は通り、d は memory で要る量を添える"
 
@@ -298,7 +298,7 @@ cases:
     target: "src/main/mesh/mesh-plan.ts の checkBuildInputs"
     design_ref: "detailed-design.md §17.4.1、functional-design.md §16.10.4"
     spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
-    implemented: false
+    implemented: true
     input: "a. 届いた塊 3・点 2,500,000 と chunks 3・representatives 2,500,000、boxPoints 1,000、準備済み 2 枚と飛ばした 1 枚 b. a で boxPoints 999 c. a で全パノラマが飛ばした"
     expected: "a は通る。b は tooFewPoints。c は noDepth"
 
@@ -311,7 +311,7 @@ cases:
     target: "src/main/mesh/mesh-plan.ts"
     design_ref: "detailed-design.md §17.2.2、detailed-design.md §17.9"
     spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
-    implemented: false
+    implemented: true
     input: "論理コアの数を 12 に差し替え、既定の条件を控える"
     expected: "渡す条件が控えた 6 項目と threads 12・seed 0 を持ち、他のキーを持たない"
 
@@ -324,7 +324,7 @@ cases:
     target: "src/main/mesh/mesh-judge.ts"
     design_ref: "detailed-design.md §17.3.2、functional-design.md §16.2.4"
     spec_file: site-vantage/test/main/mesh/mesh-judge.test.ts
-    implemented: false
+    implemented: true
     input: "a. variant gpu で requestKinds に meshBuild・panoDepth・meshCompare と segment の語の指示 b. 推論の部品が未導入 c. 調べの途中 d. requestKinds に meshBuild が無い e. variant cpu の CPU のみの形(requestKinds は meshBuild だけ) f. a に能力の notices の samSlow を足す"
     expected: "a は 4 つとも使える。b は notInstalled、c は probing、d は meshUnsupported。e はメッシュ化が使え、穴の補完・マスク・指摘はそれぞれ理由付きで使えない(マスク noSam・指摘 noSentenceTier)。f はマスクの可否が a と同じ(samSlow は可否を変えない)"
 
@@ -337,7 +337,7 @@ cases:
     target: "src/main/mesh/mesh-judge.ts の穴の補完"
     design_ref: "detailed-design.md §17.3.2"
     spec_file: site-vantage/test/main/mesh/mesh-judge.test.ts
-    implemented: false
+    implemented: true
     input: "panoDepth が無く、調べの理由が a. GPU が無い b. 深度推定の重みが無い c. 空き VRAM が閾値より少ない。d. panoDepth があり holeFill 偽"
     expected: "a noGpu、b noDepthModel、c gpuMemory、d conditionOff"
 
@@ -350,7 +350,7 @@ cases:
     target: "src/main/mesh/mesh-plan.ts の checkBuildInputs"
     design_ref: "detailed-design.md §17.4.1、detailed-design.md §17.3.2"
     spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
-    implemented: false
+    implemented: true
     input: "UT-2022 の a から、a. representatives 2,499,999 b. 届いた塊 2 c. 1 枚が準備の途中(準備済みでも飛ばしたでもない) d. a の不一致に boxPoints 999 と全パノラマが飛ばしたを重ねる"
     expected: "a・b・c は inputIncomplete。d は tooFewPoints・noDepth より先に inputIncomplete"
 
@@ -363,7 +363,7 @@ cases:
     target: "src/main/ai/ai-judge.ts の judge、src/shared/ai-api.ts の AI_JUDGE_REASONS"
     design_ref: "detailed-design.md §17.7.12、detailed-design.md §17.1.6"
     spec_file: site-vantage/test/main/ai/ai-judge.test.ts
-    implemented: false
+    implemented: true
     input: "a. variant cpu の記録と、GPU の無い調べの結果 b. a の記録で、調べが GPU を持つ結果 c. variant gpu の記録で、GPU と重みを満たす調べの結果 d. variant の無い今までの記録で c と同じ調べ"
     expected: "a・b は judgement unusable で reasons が [cpuOnly]、段と方式が空。c・d は今までどおり usable。AI_JUDGE_REASONS に cpuOnly がある"
 
@@ -376,7 +376,7 @@ cases:
     target: "src/main/ai/install-job.ts、src/shared/ai-api.ts の AiInstallOp・AiInstallStage"
     design_ref: "detailed-design.md §17.7.12、detailed-design.md §17.1.6"
     spec_file: site-vantage/test/main/ai/install-job.test.ts
-    implemented: false
+    implemented: true
     input: "偽の spawn と点検で、a. 点検が CPU のみの形を申し出る b. a で askCpu の間に continueCpu c. askCpu でないときに continueCpu"
     expected: "a は askWsl と同じ待ち方で段 askCpu に止まる。b は variant cpu で続け、モデルの選択・同意・取得の段を通らず、確かめの子が verify mesh-sample で、記録の variant が cpu。c は continueWsl と同じく invalidArgument で段を変えない"
 
@@ -389,7 +389,7 @@ cases:
     target: "src/shared/mesh-api.ts の checkMeshConditions"
     design_ref: "detailed-design.md §17.2.2"
     spec_file: site-vantage/test/shared/mesh-api.test.ts
-    implemented: false
+    implemented: true
     input: "項目ごとに a. 欠ける b. 文字列 c. NaN d. Infinity e. null。全体が f. 配列 g. null"
     expected: "どれも拒み、例外を投げない"
 
@@ -402,7 +402,7 @@ cases:
     target: "src/shared/mesh-api.ts の parseMeshRecord"
     design_ref: "detailed-design.md §17.2.4"
     spec_file: site-vantage/test/shared/mesh-api.test.ts
-    implemented: false
+    implemented: true
     input: "UT-2006 の記録で、a. datasets が [] b. panoramas の uses の値が used・skipped(理由あり)・notPlanned と未知の値 c. inference が無い d. files の面の数が負 e. ranAt が ISO 8601 でない"
     expected: "b の未知の値・c・d・e は corrupt。a・b の 3 つの値は受ける"
 
@@ -415,7 +415,7 @@ cases:
     target: "src/shared/mesh-grid.ts"
     design_ref: "detailed-design.md §17.7.5"
     spec_file: site-vantage/test/shared/mesh-grid.test.ts
-    implemented: false
+    implemented: true
     input: "方位 a. +180°(列が 2,048 になる)b. −180° c. 仰角 +90° d. −90° e. 長さ 0 でない任意の大きさの方向"
     expected: "a・b は列 0、c は行 0、d は行 1023。e は正規化した方向と同じ画素"
 
@@ -428,7 +428,7 @@ cases:
     target: "src/main/mesh/mesh-plan.ts"
     design_ref: "detailed-design.md §17.4.1"
     spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
-    implemented: false
+    implemented: true
     input: "a. 見積もり 0 b. 合うパノラマがちょうど 200 枚 c. 1 枚 d. 撮影位置が範囲の面の上"
     expected: "a の代表の点の見積もりは 0。b は 200 枚全部、c は 1 枚。d は選ばれる(境を含む)"
 
@@ -441,6 +441,6 @@ cases:
     target: "src/main/mesh/mesh-judge.ts"
     design_ref: "detailed-design.md §17.3.2"
     spec_file: site-vantage/test/main/mesh/mesh-judge.test.ts
-    implemented: false
+    implemented: true
     input: "requestKinds の meshBuild・panoDepth・meshCompare・segment の語の指示の有無の 16 通りと、holeFill の真偽"
     expected: "meshBuild が無い 8 通りはすべて meshUnsupported。他は各判定が対応する種類の有無だけで決まり、holeFill は穴の補完だけを変える"

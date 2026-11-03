@@ -26,6 +26,7 @@
 | `mesh/grid.py` | 格子の画素 ↔ 方向の式、3 × 3 の近傍、画素の分類(§17.7.5)。`shared/mesh-grid.ts` の対 |
 | `mesh/normals.py`・`poisson.py`・`membrane.py`・`holes.py`・`clip.py`・`colorize.py` | §17.7.6〜§17.7.10 |
 | `mesh/result.py` | 結果の枠の形の組み立て |
+| `mesh/measure.py` | 膜の割合 `membrane_ratio` と点からの距離の中央値 `distance_median`。確かめ(§17.7.12)が配布物の中で使い、`tests/mesh_score.py` も同じ関数を使う(数える関数を 1 つにするため) |
 | `mesh/compare.py`・`pano_depth.py`・`models/depth.py` | 見比べの指摘と深度推定の 1 要求(§17.7.11)。GPU の形でだけ読み込む |
 
 段の関数(`mesh/stages.py`):
@@ -41,11 +42,12 @@
 | `colorize(mesh, points, colors)` と `distance_marks(mesh, reps, threshold)` | メッシュと色の元の点。面と距離の元の点(補った点を除く)と閾値 | 頂点の色。面ごとの距離と、閾値を超えた面の印 |
 
 - 印は段の関数の外で運ぶ: 面を消す・分ける関数は各面の元の面の番号を返し、呼び手が `marks[parent]` で写す。
+- 段の中の区切り(パノラマごと・光線の束ごと)を持つ関数(`orient_normals`・`remove_membranes`・`fill_holes`)は、任意のキーワード `step(ratio)` を区切りごとに呼ぶ。段取り(`build.py`)はそこで取り消しを確かめて進みを出し、段の関数は取り消しも進みも知らない。`orient_normals` の `fixed`・`fallback` はキーワードで渡す。
 - 点は L の float64 の配列で受ける(入力は float32 だが、計算の中で丸めを重ねないため)。メッシュは `MeshArrays`(頂点 float64・面 int32)で、Open3D の型は関数の中だけで使う。
 
 #### 17.7.2. 入力のジョブ(`input_job.py`)
 
-- 置き場: 作業の置き場の `jobs/<requestId>/` に `header.json`・`input.bin`・`result.svf`。`requestId` は正の安全な整数(§17.3.4)だけを受ける。起動のときに `jobs/` の下を全部消す。
+- 置き場: 作業の置き場(版の環境の `work/`)の `jobs/<requestId>/` に `header.json`・`input.bin`・`result.svf`。`requestId` は正の安全な整数(§17.3.4)だけを受ける。起動のときに `jobs/` の下を全部消す。
 - 開く: 見出しを `schema.py` で検証し(未知のキー・塊の表の隙間・長さの不一致・上限の超え・奥行きのあるパノラマが 0 は 400)、空きが `totalBytes` + 2 GiB に満たなければ 503 `disk`。同じ `requestId` を同じ見出しでもう一度開くと同じ答えを返し、違う見出しなら 400。
 - 塊: `seq` が最後の番号 + 1 なら `input.bin` の末尾に足して SHA-256 を進め、最後の番号と同じなら捨てて成功を返す。他の番号と、合計が `totalBytes` を超える塊は 400。
 - 閉じる: 塊の数・合計・SHA-256 が合えば `cpu` の通り道(`lanes.py`)を取って子を起動する(取れなければ `queued`)。`gpu` の通り道とは独立に取り、モデルの読み込み中でも受ける。合わなければ 400 とし、ジョブと入力を消す。
@@ -58,6 +60,7 @@
 - 取り消し: `/v1/cancel` で親の `CancelToken`(`progress.py`)に印が付くと、子の標準入力へ `cancel` の行を書く。子は読み取りの thread で自分の `CancelToken` に印を付け、段の間と段の中の区切り(パノラマごと・光線の束ごと・面の 50 万ごと)で確かめる。親は 2 秒待って子が終わらなければ、子のプロセスの木を終わらせる(Open3D の 1 回の呼び出しは中で止まらないため)。
 - 終わり方: 0 は済み(`result.svf` がある)、10 は `memory`(`MemoryError`)、11 は `disk`(空きの不足の `OSError`)、12 は取り消し、他は `modelFailed`。例外の文を親へ渡さない。
 - 時間の上限は main が持ち(§17.3.4)、超えたら取り消しを送る。
+- 子の環境は許した変数(§15.3.1)に `OMP_NUM_THREADS`・`PYTHONUNBUFFERED`・`PYTHONPATH`(`sv_inference` のパッケージの親のフォルダ。秘密を含まない)を足したもの。子は版の環境の Python で `sv_inference` を import する。
 
 #### 17.7.4. 段取り(`mesh/build.py`)
 
@@ -81,6 +84,7 @@
 - 式: 機能設計 §16.4.3。方向はサイトの軸で求め、L へは見出しの yaw で −yaw 回す。逆の写し(方向 → 画素)は床を取り、列は輪で、行は 0〜1,023 に収める。
 - 近傍: 3 × 3。横は輪、上の端の外は同じ行の経度を半周ずらした画素(`wrapEquirectPixel` と同じ)。`near`(近傍の正の奥行きの最小)・`far`(最大)・`count3`(点の数の和)を格子ごとに一度求める。
 - 分類: 機能設計 §16.5.5 の順に、`near` が無い・点群から作った格子で `count3` < 3・`far − near` > max(0.3 m, near × 5%)・マスクの画素なら決められない、他は見えた(d = `near`)。d < 0.5 m の画素は光線を出さない。
+- 格子の値は単精度なので、格子の値との比べ(分類の幅・写したかの幅・塞いだかの幅・穴の画素の幅)には 1e-5 m の幅を足す(閾値の上の値が単精度の丸めで外れないため)。
 - 試験ベクトル `inference/tests/vectors/mesh-grid.json`(画素 ↔ 方向、近傍、分類の例)を vitest と pytest が両方読む。
 
 #### 17.7.6. 法線(`normals.py`)
@@ -133,9 +137,10 @@ CPU のみの形は導入の記録の版ごとの `variant`(`gpu`・`cpu`)で表
 | `install-job.ts` | 申し出を出す段 `askCpu`(`askWsl` と同じ待ち方)と操作 `continueCpu`。`cpu` ではモデルの選択・同意・取得の段を飛ばし、確かめを `verify mesh-sample` にする |
 | `ai-judge.ts` | `cpu` の記録では AI のラベル付けを `unusable`(理由 `cpuOnly`)とし、段・方式を空にする |
 
-- 調べ(`probe.py`): 出力に `open3d`(読み込めた版か null)と深度推定の重みの有無を足す。`LocalProvider` は Open3D の版が互換の表にあるとき `meshBuild` を、§17.3.2 の判定を満たすとき `panoDepth`・`meshCompare` を `requestKinds` に入れる。
-- 確かめ(`verify.py`): 下位のコマンド `verify mesh-sample`(段を取らない)。合成の部屋(§17.8)を間隔 2 cm・パノラマ 1 枚に縮めた見本を面張りし、面の数が基準の ±1%、膜の割合と距離の中央値が基準以下であることを見る。時間と子の PC のメモリのピークを記録の確かめの結果に残す。
-- CPU のみの形の `serve` はモデルを読まずに `idle` になり、健康確認の `tier`・`precision`・`gpuMemoryUsedMiB` は null(読み込み中と同じ扱い)、`models` は空。
+- 調べ(`probe.py`): 出力に `open3d`(読み込めた版か null)、作業の置き場(`work/`)の空き `workFreeBytes`、深度推定の重みの有無 `depthWeights`(記録のモデルの表の `depth-any-panoramas`・`depthmaster`・`moge` のどれかの取るファイルがそろうか)を足す。`LocalProvider` は Open3D の版が互換の表にあるとき `meshBuild` を、§17.3.2 の判定を満たすとき `panoDepth`・`meshCompare` を `requestKinds` に入れる。
+- 確かめ(`verify.py`): 下位のコマンド `verify mesh-sample`(段を取らない)。合成の部屋(§17.8)を間隔 2 cm・パノラマ 1 枚・ボクセル 5 cm に縮めた見本を面張りの子で面張りし、面の数が基準の ±1%、膜の割合と距離の中央値が基準以下であることを見る。時間と子の PC のメモリのピークを記録の確かめの結果に残す。
+- 見本は git に置かず、配布物を作るときに `tests/mesh_room.py` の `dump_sample`(`python tests/mesh_room.py <出力>`)で版の環境の `samples/mesh/` に書く: `job/header.json`・`job/input.bin`、箱の中の点 `box-points.npy`、基準 `reference.json`(`faces`・`facesTolerance` 0.01・`membraneRatioMax`・`distanceMedianMax` は要件 §4.16.7 の合格線、`rect` は開口の矩形)。
+- CPU のみの形(`manifest.json` の `variant` が `cpu`)の `serve` は `--tier` を要さず、モデルを読まずに `idle` になり(PyTorch を import しない)、健康確認の `tier`・`precision`・`gpuMemoryUsedMiB` は null(読み込み中と同じ扱い)、`models` は空。
 
 ### 17.8. 合成の部屋と数え方
 
@@ -147,7 +152,7 @@ CPU のみの形は導入の記録の版ごとの `variant`(`gpu`・`cpu`)で表
 | `inference/tests/mesh_room.py` | 点を作る `generate_room`、正解の奥行き `truth_depth`、点群から作る格子 `cloud_depth_grid`(`mesh-depth.ts` の対)、間引き `voxelize`(`mesh-voxel.ts` の対。0.1 mm の丸めは §17.10 の関数)、偽の推定とマスク、main が作る入力の再現 `build_input`、E2E のための書き出し `dump` |
 | `inference/tests/mesh_score.py` | 数える関数(下記) |
 | `inference/tests/vectors/mesh-grid.json`・`mesh-voxel.json`・`mesh-depth.json` | 格子・ボクセルの番号(負の座標と境、丸めの .5 と負の値の組を含む)・深さの自動の期待。vitest と pytest が両方読む |
-| `inference/tests/fakes/` | E2E の偽の深度推定・偽の指摘・偽の写り込みのマスク(色で決める。`e2e/fake-inference/` と同じ筋書き)と、それを差し込んで `sv_inference` の `main` を呼ぶ起動の包み `run.py`。配布物は `tests/` を含まないので本番では差し込めない |
+| `inference/tests/fakes/` | E2E の偽の深度推定 `depth.py`(R の値 ÷ 25.5 を m とする)・偽の指摘と写り込みのマスク `models.py`(写真と描画の差の大きい画素を囲む箱、マゼンタの画素のマスク)。どれも色で決め、`e2e/fake-inference/` と同じ筋書き。それを差し込んで `sv_inference` の `main` を呼ぶ起動の包み `run.py`(`SV_FAKE_VARIANT` で `gpu`・`cpu` を選ぶ)。子プロセスの試験の偽の子 `child.py`。配布物は `tests/` を含まないので本番では差し込めない |
 
 `generate_room(spec, *, spacing=None, seed=None)`:
 

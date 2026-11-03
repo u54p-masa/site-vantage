@@ -10,6 +10,7 @@ from __future__ import annotations
 import ctypes
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +22,8 @@ from .server import detect_form
 
 MIB = 1024 * 1024
 LLAMA_VERSION_TIMEOUT_SEC = 20
+# 深度推定のモデルの ID(機能設計 §16.2.3。既定と代わりの候補)
+DEPTH_MODEL_IDS = ("depth-any-panoramas", "depthmaster", "moge")
 
 
 def import_torch() -> Any:
@@ -80,6 +83,31 @@ def llama_tag(output: str) -> str | None:
     return f"b{match.group(1)}" if match else None
 
 
+def import_open3d() -> Any:
+    import open3d
+
+    return open3d
+
+
+def open3d_version(loader: Callable[[], Any] = import_open3d) -> str | None:
+    """Open3D が読み込めればその版(メッシュ化の判定。詳細設計 §17.7.12)。読めなければ None。"""
+    try:
+        return str(loader().__version__)
+    except Exception:  # noqa: BLE001 — 例外の文を出さない
+        return None
+
+
+def depth_weights(models: dict[str, dict[str, Any]]) -> bool:
+    """深度推定の重みがそろっているか(候補のどれかの取るファイルがそろう)。"""
+    return any(models.get(model_id, {}).get("complete") for model_id in DEPTH_MODEL_IDS)
+
+
+def work_free_bytes(root: Path) -> int:
+    """作業の置き場(版の環境の work/。無ければ版の環境)の空き。"""
+    work = root / "work"
+    return int(shutil.disk_usage(work if work.is_dir() else root).free)
+
+
 def total_ram_mib() -> int:
     import psutil
 
@@ -103,7 +131,9 @@ def models_report(manifest: dict[str, Any], hf_home: Path | None) -> dict[str, d
 def run_probe(root: Path, hf_home: Path | None, *, loader: Callable[[], Any] = import_torch,
               driver: Callable[[], str | None] = cuda_driver_version,
               llama_output: Callable[[Path], str] = llama_version_output,
-              ram: Callable[[], int] = total_ram_mib, form: str | None = None) -> dict[str, Any]:
+              ram: Callable[[], int] = total_ram_mib, form: str | None = None,
+              open3d: Callable[[], Any] = import_open3d,
+              free: Callable[[Path], int] = work_free_bytes) -> dict[str, Any]:
     try:
         manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -114,10 +144,12 @@ def run_probe(root: Path, hf_home: Path | None, *, loader: Callable[[], Any] = i
     except (OSError, subprocess.SubprocessError):
         tag = None
     report = torch_report(loader)
+    models = models_report(manifest, hf_home)
     return {"devices": report["devices"], "driverCuda": driver(), "torch": report["torch"],
             "cudaAvailable": report["cudaAvailable"],
             "llama": {"tag": tag, "ok": tag is not None and tag == expected},
-            "ramMiB": ram(), "models": models_report(manifest, hf_home)}
+            "ramMiB": ram(), "models": models, "open3d": open3d_version(open3d),
+            "depthWeights": depth_weights(models), "workFreeBytes": free(root)}
 
 
 def main(root: Path, hf_home: Path | None, stdout: IO[str]) -> int:

@@ -1,6 +1,6 @@
 // 保存先の口の型(詳細設計 §14.2)。保存先の実装はこの形を満たし、メインの他の部品は実装の型を知らない。実装を 1 つも import しない。
 import type {
-  FileRole,
+  FileRole as SharedFileRole,
   LibraryItem,
   LibraryItemInput,
   LibraryListing,
@@ -11,7 +11,15 @@ import type {
 } from '../../shared/model3d-api.ts';
 import type { ResultError } from '../../shared/result.ts';
 
-export type { FileRole, LibraryItem, LibraryItemInput, LibraryListing, PlacementInput, PlacementRecord };
+export type { LibraryItem, LibraryItemInput, LibraryListing, PlacementInput, PlacementRecord };
+
+/**
+ * 準備のファイルの役割。renderer から受ける役割(shared の FileRole)に、main の中だけで使う marks(メッシュ化の結果の印のファイル。
+ * 詳細設計 §17.2.4)を足したもの。IPC の isFileRole は marks を受けない。
+ */
+export type FileRole = SharedFileRole | 'marks';
+/** main の中の役割の確かめ(保存先の prepare が使う)。 */
+export const isMainFileRole = (v: unknown): v is FileRole => v === 'model' || v === 'icon' || v === 'thumbnail' || v === 'marks';
 
 /** 保存先が決める不透明な値。比べず、受けて返すだけ。 */
 export type Version = string & { readonly __brand: 'StorageVersion' };
@@ -24,12 +32,14 @@ export interface PlacementScope {
   readonly instanceUrl: string;
   readonly siteId: number;
 }
-export type Area = { readonly kind: 'placements'; readonly scope: PlacementScope } | { readonly kind: 'library' };
+/** results は配置の記録とは別の結果の置き場(メッシュ化の結果。詳細設計 §17.2.4)。範囲は配置と同じ。 */
+export type Area = { readonly kind: 'placements'; readonly scope: PlacementScope } | { readonly kind: 'library' } | { readonly kind: 'results'; readonly scope: PlacementScope };
 
 export type FileRef =
   | { readonly area: 'placementModel'; readonly scope: PlacementScope; readonly id: RecordId; readonly name: string }
   | { readonly area: 'placementIcon'; readonly scope: PlacementScope; readonly id: RecordId }
-  | { readonly area: 'library'; readonly itemId: RecordId; readonly name: string };
+  | { readonly area: 'library'; readonly itemId: RecordId; readonly name: string }
+  | { readonly area: 'result'; readonly scope: PlacementScope; readonly id: RecordId; readonly name: string };
 export type WriteCondition = { readonly kind: 'absent' } | { readonly kind: 'match'; readonly version: Version };
 
 export const STORAGE_ERROR_KINDS = [
@@ -111,6 +121,15 @@ export interface LabelEntry {
   readonly files: readonly { readonly name: string; readonly size: number }[];
 }
 
+/**
+ * 結果の置き場の記録(詳細設計 §17.2.4)。content は JSON の値のまま持ち(形は呼び手の parseMeshRecord などが確かめる)、
+ * files は記録が参照するファイルの名前の列(回収はこれで参照を数える)。
+ */
+export interface ResultEntry {
+  readonly content: unknown;
+  readonly files: readonly string[];
+}
+
 export type StorageChange =
   | { readonly area: 'placements'; readonly scope: PlacementScope; readonly ids: readonly RecordId[] | null }
   | { readonly area: 'library'; readonly ids: readonly RecordId[] | null };
@@ -175,6 +194,30 @@ export interface StorageProvider {
   readLabelFile(scope: PlacementScope, id: RecordId, name: string): Promise<Uint8Array>;
   /** インスタンスの全サイトのラベルの記録とファイルを消す。 */
   removeLabelInstance(instanceUrl: string): Promise<void>;
+
+  // ---- 結果の置き場(詳細設計 §17.2.4)。版・準備と公開・回収は配置の記録と同じ規則。監視・3D モデルのタブの一覧・インスタンスの削除の対象にしない ----
+
+  /** JSON として読めない・形の合わない記録は unreadable(corrupt)。 */
+  listResults(scope: PlacementScope): Promise<{ readonly records: Versioned<ResultEntry>[]; readonly unreadable: Unreadable[] }>;
+  /** 無ければ notFound、読めなければ corrupt。 */
+  getResult(scope: PlacementScope, id: RecordId): Promise<Versioned<ResultEntry>>;
+  /**
+   * 記録を書く。id が null は新規(expected も null)、更新は読んだ版を expected に添える(違えば conflict)。
+   * op の準備({kind: 'results', scope})のファイルを記録の置き場へ移す。files は記録が参照するファイルの名前の列。
+   */
+  putResult(
+    scope: PlacementScope,
+    id: RecordId | null,
+    content: unknown,
+    files: readonly string[],
+    expected: Version | null,
+    op: OperationId | null,
+  ): Promise<{ readonly id: RecordId; readonly version: Version }>;
+  /**
+   * 読んだ版を添えて記録を消し、続けてファイルを消す。消せないファイルが残れば filesLeft。
+   * expected が null は保存先が読めない記録(版が無い)を消すときだけで、読める記録なら conflict。
+   */
+  removeResult(scope: PlacementScope, id: RecordId, expected: Version | null): Promise<{ readonly filesLeft: boolean }>;
 
   /** 自分の書き込みは知らせない。ids が null は全件の照合。戻りの関数で止める。 */
   watch(target: PlacementScope | 'library', listener: (change: StorageChange) => void): () => void;

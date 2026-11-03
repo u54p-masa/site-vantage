@@ -4,6 +4,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { CHANNELS, type SiteVantageBridge, isAuthChanged, isConnectivityChanged } from '../shared/bridge-api.ts';
 import { AI_CHANNELS as A, AI_EVENTS, isAiInstallProgress, isAiStatus } from '../shared/ai-api.ts';
 import { isCacheView } from '../shared/cache-api.ts';
+import { MESH_CHANNELS as MC, MESH_EVENTS, isMeshProgress } from '../shared/mesh-api.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS, isModel3dChanged, isModel3dProgress } from '../shared/model3d-api.ts';
 
 /** 形を確かめて渡し、event(sender を含む)を渡さない購読。戻りの関数で解除する。 */
@@ -103,6 +104,23 @@ const bridge: SiteVantageBridge = {
   labelsDelete: (handle, id) => ipcRenderer.invoke(A.labelsDelete, handle, id),
   onAiChanged: (listener) => subscribe(AI_EVENTS.changed, isAiStatus, listener),
   onAiInstallProgress: (listener) => subscribe(AI_EVENTS.installProgress, isAiInstallProgress, listener),
+
+  meshPrepare: (request) => ipcRenderer.invoke(MC.prepare, request),
+  meshPano: (request) => ipcRenderer.invoke(MC.pano, request),
+  meshPanoDepth: (request) => ipcRenderer.invoke(MC.panoDepth, request),
+  meshPoints: (request) => ipcRenderer.invoke(MC.points, request),
+  meshBuild: (request) => ipcRenderer.invoke(MC.build, request),
+  meshComparePano: (request) => ipcRenderer.invoke(MC.comparePano, request),
+  meshCancel: (runId) => ipcRenderer.invoke(MC.cancel, runId),
+  meshPanoImage: (workId, imageId) => ipcRenderer.invoke(MC.panoImage, workId, imageId),
+  meshList: (handle) => ipcRenderer.invoke(MC.list, handle),
+  meshLoad: (handle, resultId) => ipcRenderer.invoke(MC.load, handle, resultId),
+  meshSave: (request) => ipcRenderer.invoke(MC.save, request),
+  meshDelete: (handle, resultId) => ipcRenderer.invoke(MC.delete, handle, resultId),
+  meshGlb: (workId, deleted) => ipcRenderer.invoke(MC.glb, workId, deleted),
+  meshExportPly: (workId, deleted, suggestedName) => ipcRenderer.invoke(MC.exportPly, workId, deleted, suggestedName),
+  meshDiscard: (workId) => ipcRenderer.invoke(MC.discard, workId),
+  onMeshProgress: (listener) => subscribe(MESH_EVENTS.progress, isMeshProgress, listener),
 };
 
 contextBridge.exposeInMainWorld('siteVantage', bridge);

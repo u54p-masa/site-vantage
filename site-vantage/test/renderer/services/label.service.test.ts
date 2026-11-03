@@ -98,7 +98,7 @@ describe('UT-1796 label.service の一覧は新しい順で、表示の入切を
       onAiInstallProgress: () => () => undefined,
     };
     const s = new AiStatusService(bridge);
-    const status = (judgement: AiStatus['judgement']): AiStatus => ({ provider: 'local', installed: true, version: '1.0.0', judgement, reasons: [], modes: ['word'], tiers: [1], autoTier: 1, tier: 1, tierFallback: [], process: { state: 'idle' }, form: 'native', precision: 'fp16', gpu: null, models: [], tokenSaved: false, job: null, notices: [] });
+    const status = (judgement: AiStatus['judgement']): AiStatus => ({ provider: 'local', installed: true, version: '1.0.0', judgement, reasons: [], modes: ['word'], tiers: [1], autoTier: 1, tier: 1, tierFallback: [], process: { state: 'idle' }, form: 'native', precision: 'fp16', gpu: null, models: [], tokenSaved: false, job: null, notices: [], running: null, mesh: { variant: 'gpu', meshing: { usable: true }, holes: { usable: true }, mask: { usable: true }, pointing: { usable: true }, reasons: [], notices: [] } });
     expect(s.status()).toBeNull();
     fire(status('probing'));
     fire(status('usable'));

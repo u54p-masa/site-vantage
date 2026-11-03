@@ -5,6 +5,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHANNELS, type SiteVantageBridge } from '../../src/shared/bridge-api.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
 import { AI_CHANNELS as A, AI_EVENTS } from '../../src/shared/ai-api.ts';
+import { MESH_CHANNELS as MC, MESH_EVENTS } from '../../src/shared/mesh-api.ts';
+
+/** メッシュ化の口と、それが invoke するチャネルと引数の数(詳細設計 §17.3.1)。 */
+const MESH_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
+  ['meshPrepare', MC.prepare, 1],
+  ['meshPano', MC.pano, 1],
+  ['meshPanoDepth', MC.panoDepth, 1],
+  ['meshPoints', MC.points, 1],
+  ['meshBuild', MC.build, 1],
+  ['meshComparePano', MC.comparePano, 1],
+  ['meshCancel', MC.cancel, 1],
+  ['meshPanoImage', MC.panoImage, 2],
+  ['meshList', MC.list, 1],
+  ['meshLoad', MC.load, 2],
+  ['meshSave', MC.save, 1],
+  ['meshDelete', MC.delete, 2],
+  ['meshGlb', MC.glb, 2],
+  ['meshExportPly', MC.exportPly, 3],
+  ['meshDiscard', MC.discard, 1],
+];
 
 /** AI の口と、それが invoke するチャネルと引数の数(詳細設計 §15.9.1)。 */
 const AI_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
@@ -83,7 +103,7 @@ describe('preload', () => {
     expect(exposed.map(([n]) => n)).toEqual(['siteVantage']);
     const keys = Object.keys(bridge);
     const events = ['authChanged', 'cacheChanged', 'connectivityChanged'];
-    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress']);
+    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], MESH_METHODS.map(([k]) => k), ['onMeshProgress']);
     expect(keys.sort()).toEqual(expectedKeys.sort());
     for (const v of Object.values(bridge)) expect(typeof v).toBe('function');
     expect(Object.values(bridge)).not.toContain(ipcRenderer);
@@ -275,5 +295,31 @@ describe('UT-1318 preload は 3D モデルの口と 3 つの知らせの聞き�
     const source = readFileSync(join(process.cwd(), 'src/preload/preload.ts'), 'utf8');
     expect(source).not.toMatch(/invoke\(\s*channel|\.\.\.args|invoke:\s*ipcRenderer|exposeInMainWorld\([^)]*ipcRenderer/);
     expect([...source.matchAll(/exposeInMainWorld\(/g)]).toHaveLength(1);
+  });
+});
+
+describe('UT-2058 preload は mesh の口と mesh:progress の聞き手を出し、聞き手を外せる', () => {
+  it('a 出した口は §17.3.1 のチャネルの口だけで、決まったチャネルへ決まった数の引数を渡す', async () => {
+    const { bridge, invoke } = await load();
+    const meshKeys = Object.keys(bridge).filter((k) => k.startsWith('mesh') || k === 'onMeshProgress');
+    expect(meshKeys.sort()).toEqual([...MESH_METHODS.map(([k]) => k as string), 'onMeshProgress'].sort());
+    for (const [name, channel, n] of MESH_METHODS) {
+      invoke.mockClear();
+      const args = Array.from({ length: n }, (_, i) => `arg${i}`);
+      await (bridge[name] as (...a: unknown[]) => Promise<unknown>)(...args, 'extra');
+      expect(invoke).toHaveBeenCalledWith(channel, ...args);
+    }
+  });
+  it('b mesh:progress の聞き手は 2 回呼ばれ、外した後は呼ばれない。形の違う値は渡さない', async () => {
+    const { bridge, emitter } = await load();
+    const seen: unknown[] = [];
+    const off = bridge.onMeshProgress((p) => seen.push(p));
+    const p = { runId: '00000000-0000-4000-8000-000000000001', stage: 'membrane', ratio: 0.5 };
+    emitter.emit(MESH_EVENTS.progress, { sender: {} }, p);
+    emitter.emit(MESH_EVENTS.progress, { sender: {} }, { ...p, ratio: 0.6, detail: 2 });
+    emitter.emit(MESH_EVENTS.progress, { sender: {} }, { ...p, ratio: 2 });
+    off();
+    emitter.emit(MESH_EVENTS.progress, { sender: {} }, p);
+    expect(seen).toEqual([p, { ...p, ratio: 0.6, detail: 2 }]);
   });
 });

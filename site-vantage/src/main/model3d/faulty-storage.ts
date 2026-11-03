@@ -17,6 +17,7 @@ import {
   type PlacementRecord,
   type PlacementScope,
   type RecordId,
+  type ResultEntry,
   type StorageChange,
   type StorageErrorKind,
   type StorageProvider,
@@ -56,6 +57,10 @@ export const PROVIDER_FAULT_OPS = [
   'writeLabelFile',
   'readLabelFile',
   'removeLabelInstance',
+  'listResults',
+  'getResult',
+  'putResult',
+  'removeResult',
 ] as const;
 /** 書き込みの手(FileWriter)の操作。 */
 export const WRITER_FAULT_OPS = ['write', 'finish', 'abort'] as const;
@@ -297,6 +302,29 @@ export class FaultyStorage implements StorageProvider {
   removeLabelInstance(instanceUrl: string): Promise<void> {
     return this.#run('removeLabelInstance', () => this.#inner.removeLabelInstance(instanceUrl));
   }
+  listResults(scope: PlacementScope): Promise<{ readonly records: Versioned<ResultEntry>[]; readonly unreadable: Unreadable[] }> {
+    return this.#run('listResults', () => this.#inner.listResults(scope));
+  }
+
+  getResult(scope: PlacementScope, id: RecordId): Promise<Versioned<ResultEntry>> {
+    return this.#run('getResult', () => this.#inner.getResult(scope, id));
+  }
+
+  putResult(
+    scope: PlacementScope,
+    id: RecordId | null,
+    content: unknown,
+    files: readonly string[],
+    expected: Version | null,
+    op: OperationId | null,
+  ): Promise<{ readonly id: RecordId; readonly version: Version }> {
+    return this.#run('putResult', () => this.#inner.putResult(scope, id, content, files, expected, op));
+  }
+
+  removeResult(scope: PlacementScope, id: RecordId, expected: Version | null): Promise<{ readonly filesLeft: boolean }> {
+    return this.#run('removeResult', () => this.#inner.removeResult(scope, id, expected));
+  }
+
   watch(target: PlacementScope | 'library', listener: (change: StorageChange) => void): () => void {
     const entry = { target, listener };
     this.#listeners.add(entry);

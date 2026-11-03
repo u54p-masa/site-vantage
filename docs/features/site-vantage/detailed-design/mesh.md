@@ -83,23 +83,23 @@ AI のラベル付けと 3D モデルの部品に、次の名前で足す。既�
 |---|---|---|
 | `main/main.ts` | `start` | `MeshService` を作り、推論の口・錠・保存先の口・`AiService`(`siteImages`)・パノラマの worker thread・`cloud-version.ts` を渡し、`registerMeshIpc` を `registerAiIpc` と並べて呼ぶ。起動のときに作業の置き場を片付ける |
 | `main/ipc.ts` | `Backend` | `siteOpen` の成功(取り回し番号と `SiteSession`)・`site:close`・ログイン状態の喪失・インスタンスの選択の変更を `MeshService` へ伝える |
-| `main/ai/run-lock.ts` | 新規 `RunLock` | 実行の錠。持ち主は `label`・`mesh`・`meshTiled`・`plate`・`bim`・なしの列挙で、`AiService` の `ai:prepare` と `MeshService` の `mesh:prepare` が取り、実行の終わり・取り消し・失敗で返す。持たれていれば `busy`(持ち主を添える)。`main.ts` が 1 つ作って各サービスに渡す |
-| `main/ai/ai-service.ts`・`shared/ai-api.ts` | `siteImages(handle)`・`status()`・`AiStatus` | 開いたサイトの画像の一覧の控え(`#images`。`listPanoramas` の結果)を main の中へ出す口。`AiStatus` に `running`(錠の持ち主か null)と `mesh`(§17.3.2 の判定)を足す |
+| `main/ai/run-lock.ts` | 新規 `RunLock` | 実行の錠。持ち主は `label`・`mesh`・`meshTiled`・`plate`・`bim`・なしの列挙で、`AiService` の `ai:prepare` と `MeshService` の `mesh:prepare` が取り、実行の終わり・取り消し・失敗で返す。持たれていれば `busy`(持ち主を添える)。`main.ts` が 1 つ作って各サービスに渡す。AI のラベル付けは実行の終わりを main へ知らせないので、`ai:prepare`・`ai:segment-pano` で取るか延ばし、`labels:save`・`ai:cancel`・実行を止める失敗・サイトを閉じる・ログイン状態の喪失と、最後の準備か切り出しから 60 秒(`LABEL_LOCK_IDLE_MS`)で返す |
+| `main/ai/ai-service.ts`・`shared/ai-api.ts` | `siteImages(handle)`・`capabilitiesNow()`・`status()`・`AiStatus` | 開いたサイトの画像の一覧の控え(`#images`。`listPanoramas` の結果)と、実行の前の能力を main の中へ出す口。`AiStatus` に `running`(錠の持ち主か null)と `mesh`(§17.3.2 の判定)を足す |
 | `shared/ai-api.ts` | `AiStatus`・`AI_JUDGE_REASONS`・`AiInstallOp`・`AiInstallStage` | `mesh: {variant, meshing, holes, mask, pointing, reasons}`、理由 `cpuOnly`(CPU のみの形では AI のラベル付けを使えない)、操作 `continueCpu` と段 `askCpu`(§17.7.12) |
 | `main/ai/provider/inference-provider.ts` | `REQUEST_KINDS`・`JobRequest`・`JobResult`・`InferenceProvider`・`ProviderLimits`・`JobEvent`・`CheckReason`・`checkRequest`・`laneOf` | §17.3.3 |
 | `main/ai/provider/local-provider.ts` | `LocalProvider` | 通り道ごとの待ち行列(今の `queue`・`running` を `laneOf` の通り道ごとに持ち、`Capabilities.lanes` の数まで送る)、入力の操作と結果の塊、`job-progress` の照会から `JobEvent` へ、`toResult` の新しい種類(§17.3.4)。`cpu` の要求は `ensureReady(tier)` の段の載せ替えをせず、推論の部品の起動だけを待つ |
-| `main/ai/inference-process.ts`・`inference-client.ts` | `InferenceOp`・`OP_TIMEOUT_MS`・`ClientErrorKind`・`InferenceClient` | §17.3.4 の口、503 の `memory`・`disk` |
-| `main/ai/install-job.ts`・`install-check.ts`・`inference-record.ts`・`manifest.ts`・`ai-judge.ts` | `runInstallCheck`・`InstalledVersion`・`Manifest`・判定 | CPU のみの形 `variant`(§17.7.12) |
-| `main/model3d/storage-provider.ts`・`local-storage.ts`・`local-paths.ts`・`local-staging.ts`・`memory-storage.ts`・`faulty-storage.ts` | `StorageProvider`・`Area`・`FileRef`・`recover` | 結果の置き場(§17.2.4) |
+| `main/ai/inference-process.ts`・`inference-client.ts` | `InferenceOp`・`OP_TIMEOUT_MS`・`ClientErrorKind`・`InferenceClient`・`InferenceProcess` | §17.3.4 の口、503 の `memory`・`disk`。段を問わない起動待ち `ensureStarted`、`cpu` の仕事の間に待機の停止を止める `hold`、状態を変えない送り(`mesh-*`・`job-progress`・`cancel`) |
+| `main/ai/install-job.ts`・`install-check.ts`・`inference-record.ts`・`manifest.ts`・`ai-judge.ts` | `runInstallCheck`・`CheckResult`・`InstalledVersion`・`VersionVerification`・`Manifest`・判定 | CPU のみの形 `variant`(§17.7.12)。申し出 `CheckResult.cpuOffer`、記録の `variant`(無い記録は `gpu` と読む)と見本の確かめの結果 `meshSample` |
+| `main/model3d/storage-provider.ts`・`local-storage.ts`・`local-paths.ts`・`local-staging.ts`・`memory-storage.ts`・`faulty-storage.ts`・`storage-registry.ts` | `StorageProvider`・`Area`・`FileRef`・`recover` | 結果の置き場(§17.2.4)。使えない保存先(`storage-registry.ts`)は結果の口も `storageUnavailable` で拒む |
 | `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`parseSettingsPatch` | `mesh`(§17.2.2) |
-| `shared/result.ts` | `ERROR_KINDS` | 種別 `mesh`(理由のコードを添える。§17.3.2) |
-| `main/test-hooks.ts`・`shared/test-probe.ts` | renderer の口(`aiRun()` と同じ形) | `meshRun()`(状態・段階・読んだ点の数・代表の点の数・段階の予定)と `meshLayer()`(描いている面の数・印の種類ごとの数) |
-| `renderer/view/site-view-controller.ts`・`app/viewport.ts` | | メッシュの層・見比べの画面の切り替え・拾う口の配線 |
-| `renderer/services/unsaved-guard.service.ts` | `UnsavedGuardDeps`・`confirm` | 保存していないメッシュ化の結果の数を確認の数に足し、確定で捨てる(`mesh.service.ts` の口) |
+| `shared/result.ts` | `ERROR_KINDS`・`ResultError` | 種別 `mesh`(理由のコードを添える。§17.3.2)。`ResultError` に `busy` の錠の持ち主 `owner` と、`cloudUnreadable` の読み込みの失敗の種別 `cause` を足す |
+| `main/test-hooks.ts`・`shared/test-probe.ts` | renderer の口(`aiRun()` と同じ形) | `meshRun()`(状態・段階・読んだ点の数・代表の点の数・段階の予定)と `meshLayer()`(描いている面の数・印の種類ごとの数)。main は renderer の値を `readRendererMesh` で読む |
+| `renderer/view/site-view-controller.ts`・`app/viewport.ts`・`view/cloud-view.ts` | `CloudView.retainedColors` | メッシュの層・見比べの画面の切り替え・拾う口の配線。表示が保持しているノードの色の写し(§17.5.2) |
+| `renderer/services/unsaved-guard.service.ts` | `UnsavedGuardDeps`・`confirm` | 保存していないメッシュ化の結果の数を確認の数に足し、確定で捨てる(`mesh.service.ts` の口)。ログアウトと更新の拒否では確認の数にメッシュ化の結果を数えず、確かめずに捨てる(`mesh:discard`。機能設計 §16.10.1) |
 | `renderer/app/model3d/right-tabs.ts`・`i18n/{ja,en}.json` | | 節(AI のラベル付けの節と同じ右パネル)と文言 |
 | `scripts/build.ts`・`angular.json`・`vitest.config.ts` | | `mesh.worker.ts` の入口、`mozjpeg_enc.wasm` の写し、数えない対象(§17.11) |
 | `scripts/package-inference.ts`・`inference/requirements-*.lock` | | CPU のみの形の配布物と、両方の形の Open3D(§17.7.12) |
-| `inference/src/sv_inference/` の `server.py`・`protocol.py`・`segment.py`・`__main__.py`・`probe.py`・`verify.py`・`llama_server.py` | `App.dispatch`・`App._gpu_slot`・`App._current`・下位のコマンド | §17.3.4 の口、通り道 `lanes.py`(`_gpu_slot` を `gpu` の通り道に置き換え、`cpu` を足す)、進みと取り消しの表 `progress.py`(`segment.py` の `CancelToken`・`Cancelled` を移し、`_current` の 1 つを要求 ID ごとの表にする)、`mesh-child`・`verify mesh-sample`、Open3D の調べ、結び付けの `childproc.py` への切り出し(§17.7.1) |
+| `inference/src/sv_inference/` の `server.py`・`protocol.py`・`segment.py`・`__main__.py`・`probe.py`・`verify.py`・`llama_server.py`・`residency.py`・`models/qwen.py` | `App.dispatch`・`App._gpu_slot`・`App._current`・下位のコマンド・`Residency`・`QwenModel` | §17.3.4 の口、深度推定を 1 つずつ載せる段 `Residency.use_depth` と口 `DepthModel`、見比べの問い `ask_compare`(写真と描画の 2 枚)、通り道 `lanes.py`(`_gpu_slot` を `gpu` の通り道に置き換え、`cpu` を足す)、進みと取り消しの表 `progress.py`(`segment.py` の `CancelToken`・`Cancelled` を移し、`_current` の 1 つを要求 ID ごとの表にする)、`mesh-child`・`verify mesh-sample`、Open3D の調べ、結び付けの `childproc.py` への切り出し(§17.7.1) |
 | `e2e/fake-inference/install.ts` | | E2E の導入の記録に形と `variant` を選べるようにし、推論の部品の命令を本物の面張りへ向ける(§17.8) |
 
 ### 17.2. データ
@@ -147,7 +147,7 @@ AI のラベル付けと 3D モデルの部品に、次の名前で足す。既�
 - 読めない記録: JSON として読めない・形が合わない・ファイルが無い・GLB の面の数と印のファイルの面の数が合わないは `corrupt`、`format` が合い `version` が 1 より大きいは `newerFormat`。
 - トークン・署名付き URL・ファイルの URL・パス・推論の部品の鍵を持たない(要件 §4.16.4)。
 - 印のファイル `marks.bin`: 印 `SVMK`、形式の版(u32)、面の数 m(u32)、指摘の数 k(u32)、面ごとの印のビット(m バイト、4 の倍数へ 0 で詰める)、面ごとの距離(float32 × m)、指摘ごとに面の数(u32)と面の番号(u32 の列)。すべて little-endian。面の順は GLB の面の順と同じ。
-- 保存先の口に足す結果の置き場: `listResults(scope)`・`getResult(scope, id)`・`putResult(scope, id \| null, content, files, expected, op)`・`removeResult(scope, id, expected)`、準備の `Area` の `{kind: 'results', scope}`、読みの `FileRef` の `{area: 'result', scope, id, name}`。中身 `content` は JSON の値のまま持ち(形は呼び手の `parseMeshRecord`・`parseTiledManifest` が確かめる)、`files` は記録が参照するファイルの名前の列。版・原子的な書き込み・準備と公開・`prepareCopy`・回収(参照は `files` で数える)・1 ファイルの上限は配置の記録と同じ規則とする。ローカルの置き場は `results/<インスタンスの鍵>/records/<サイト ID>/<ID>.json` と `files/<サイト ID>/<ID>/<名前>`。
+- 保存先の口に足す結果の置き場: `listResults(scope)`・`getResult(scope, id)`・`putResult(scope, id \| null, content, files, expected, op)`・`removeResult(scope, id, expected)`(`expected` は版か、読めない記録の削除に限り null)、準備の `Area` の `{kind: 'results', scope}`、読みの `FileRef` の `{area: 'result', scope, id, name}`。中身 `content` は JSON の値のまま持ち(形は呼び手の `parseMeshRecord`・`parseTiledManifest` が確かめる)、`files` は記録が参照するファイルの名前の列。版・原子的な書き込み・準備と公開・`prepareCopy`・回収(参照は `files` で数える)・1 ファイルの上限は配置の記録と同じ規則とする。ローカルの置き場は `results/<インスタンスの鍵>/records/<サイト ID>/<ID>.json` と `files/<サイト ID>/<ID>/<名前>`。
 - 準備のファイルの役割は GLB と目録が `model`、印のファイルが `marks`。`marks` は main の中の型だけに足し、IPC の `isFileRole` は受けない(renderer は結果の置き場へ書かない)。
 - 結果の置き場は 3D モデルのタブの一覧・監視の知らせ・インスタンスの削除で消す対象に入らない(機能設計 §16.9.1)。
 
@@ -180,12 +180,12 @@ AI のラベル付けと 3D モデルの部品に、次の名前で足す。既�
 | `mesh:points` | `runId`、`seq`(0 から順)、`count`(1〜1,000,000)、`positions`(長さ `count` × 12)、`colors`(長さ `count` × 3) | なし |
 | `mesh:build` | `runId`、`representatives`、`chunks`、`rangePoints`・`boxPoints` | `{glb, marks, distances, stats, panoramas, depth}` |
 | `mesh:progress`(M→R) | | `{runId, stage, ratio, detail?}` |
-| `mesh:compare-pano` | `runId`、`imageId`、`faces`(6 枚の RGB、各 1,008 × 1,008 × 3)、`requestId` | `{faces: {face, status, items: {box, text}[]}[]}` |
+| `mesh:compare-pano` | `runId`、`imageId`、`faces`(6 枚の RGB、各 1,008 × 1,008 × 3)、`requestId` | `{faces: {face, status, items: {id, box, text}[]}[]}`(`id` は main が振る指摘の ID) |
 | `mesh:cancel` | `runId` | なし |
 | `mesh:pano-image` | `workId`、`imageId`(その作業の使ったパノラマ) | JPEG のバイト列 |
 | `mesh:list` | 取り回し番号 | `{items: {id, name, faces, savedAt, readable}[]}` |
 | `mesh:load` | 取り回し番号、`resultId` | `{workId, record, glb, marks, distances, pointed}` |
-| `mesh:save` | 取り回し番号、`workId`、`name`、`deleted`(面の番号の昇順の列)、`pointed`(指摘 ID → 面の番号の列)、`overwrite` | `{state: 'saved', resultId, version, glb, marks, distances, pointed}` か `{state: 'nameTaken'}` |
+| `mesh:save` | 取り回し番号、`workId`、`name`、`deleted`(面の番号の昇順の列)、`pointed`(指摘 ID → 面の番号の列)、`overwrite` | `{state: 'saved', resultId, version, record, glb, marks, distances, pointed}`(`record` は保存した記録。一覧の行と統計の作り直しに使う)か `{state: 'nameTaken'}` |
 | `mesh:delete` | 取り回し番号、`resultId` | `{filesLeft}` |
 | `mesh:glb` | `workId`、`deleted` | GLB のバイト列 |
 | `mesh:export-ply` | `workId`、`deleted`、`suggestedName` | `{written: boolean}`(ダイアログを取りやめたら偽) |
@@ -212,7 +212,7 @@ AI のラベル付けと 3D モデルの部品に、次の名前で足す。既�
 
 - `mesh-judge.ts` は能力の `requestKinds` で決める: `meshBuild` が無ければ `meshUnsupported`、`panoDepth` が無ければ穴の補完を `noGpu`・`noDepthModel`・`gpuMemory`(調べの理由から)、`segment` の語の指示が無ければ `noSam`、`meshCompare` が無ければ `noSentenceTier`。条件で穴の補完を切ったときは `conditionOff`。
 - 能力の `notices` の `samSlow`(機能設計 §14.2.3 の SAM の速さの段)は写り込みのマスクの可否を変えない。`AiStatus.mesh` に写し、節の状態の行に AI のラベル付けと同じ知らせを出す。
-- `AiStatus.mesh.variant` は導入の記録の `variant`(`gpu`・`cpu`。§17.7.12)で、推論の部品の置き方の `form`(`native`・`wsl`)とは別の軸である。
+- `AiStatus.mesh.variant` は導入の記録の `variant`(`gpu`・`cpu`。§17.7.12)で、記録に無ければ `gpu` とする。推論の部品の置き方の `form`(`native`・`wsl`)とは別の軸である。
 
 #### 17.3.3. 推論の口に足すもの
 
@@ -227,7 +227,9 @@ AI のラベル付けと 3D モデルの部品に、次の名前で足す。既�
 | 結果の `meshCompare` | `{faces: {face, status, items: {box, text}[], dropped}[], model, tier}` |
 | `JobEvent` | 任意の `stage`(段の名前)・`ratio`(0〜1)・`detail`(今のパノラマの番号)を足す。`done`・`total` は `meshBuild` では 0・1 で、済んだら 1・1 |
 | `ProviderLimits`(`Capabilities.limits`) | `meshBuild: {inputBytesMax, pointsMax, panoramasMax, concurrentMax} \| null`(`meshBuild` が無ければ null)、`workFreeBytes`(推論の部品の作業の置き場の空き。調べの時点) |
-| `JobResult` の失敗の `reason` | `resource` に既存の理由のコード `gpuMemory`・`memory`・`disk` を添える(`FailureKind` は変えない) |
+| `Capabilities` | `variant`(導入の記録の形。無ければ `gpu`)、`depthReason`(`panoDepth` を入れなかった理由 `noGpu`・`noDepthModel`・`gpuMemory`)、`lanes`(通り道ごとに同時に投入してよい数。`gpu` 1・`cpu` は `concurrentMax`) |
+| `checkInputOpen` | `openInput` の確かめ。`meshBuild` が能力に無い・上限が null なら `requestKind`、点の数・パノラマの数・入力の大きさが上限を超えれば `meshInput` |
+| `JobResult` の失敗の `reason` | `resource` に既存の理由のコード `gpuMemory`・`memory`・`disk` を添える(`FailureKind` は変えない)。`reason` の型は `AiReason` とメッシュ化の理由のコードの和。`job-progress` の `failed` は `resource` → `resource` と理由、`timeout` → `unavailable` と `timeout`、`modelFailed` → `unavailable` と `buildFailed` に写す。入力の操作の失敗は `InputError`(`failure`・`reason`)を投げる |
 
 - `checkRequest` に、`meshBuild` の点の数・パノラマの数・入力の大きさが上限を超える(`CheckReason` の `meshInput`)、`meshCompare` の面が 6 を超える・大きさが 1,008 でない(既存の `faceCount`・`faceSize`)、`panoDepth` の大きさが違う(`depthSize`)、を足す。
 - 失敗の種別から理由のコードへの写しは §15.17.3 の表に従い、`resource` の `reason` をそのまま理由のコードにする。
@@ -249,6 +251,8 @@ AI のラベル付けと 3D モデルの部品に、次の名前で足す。既�
 - `requestId` は `LocalProvider` が振る HTTP の要求 ID(正の安全な整数。§15.2.1)で、取り消しは既存の `POST /v1/cancel {requestId}` で送る。推論の部品は入力のジョブも通り道の占有もこの番号で引く。
 - 入力の並び: 塊の表 `blobs` の順に、`positions`(float32 × 3 × 点の数)、`colors`(u8 × 3 × 点の数、4 の倍数へ 0 で詰める)、パノラマごとに `depth-<n>`(float32 × 2,048 × 1,024)・`count-<n>`(u8 × 同じ)・`mask-<n>`(1 ビット × 同じ、行優先・上位ビットが先)・`estimate-<n>`(float32)・`rgb-<n>`(u8 × 3)。`estimate`・`rgb` は穴の補完を行い深度推定が成り立ったパノラマだけ。推論の部品は開くときに、塊が隙間なく並び長さが見出しから決まる値と合うことを確かめ、合わなければ 400。
 - `job-progress` の `state` は `queued`・`running`・`done`・`failed`・`cancelled`。`done` のとき `result: {parts, totalBytes, sha256}`、`failed` のとき `failure: {kind: 'resource' \| 'modelFailed' \| 'timeout', reason?}`。この形を `/v1/job-progress` の正とし、部材の当てはめの答えもこれに合わせる。`state` を持たない要求にも同じ形で答える。
-- 結果の並び: 枠の形(§15.2.1)で、見出しは `{status: 'ok' \| 'empty', depth: {value, auto}, stats, panoramas, libs, counts: {vertices, faces}}`、塊は `vertices`(float32 × 3、L)・`colors`(u8 × 3)・`faces`(u32 × 3)・`marks`(u8)・`distances`(float32)。結果の全体を 32 MiB の塊に分けて `mesh-result` で返す。
+- 結果の並び: 枠の形(§15.2.1)で、見出しは `{status: 'ok' \| 'empty', depth: {value, auto}, stats, panoramas, libs, counts: {vertices, faces}}`(`stats` は `{points: {representatives, filled}, faces: {initial, density, membrane, filled, current}, marks: {far, filled, suspect}, membrane: {rounds, visibleRatio, undecidedRatio}, skippedStages: {stage, reason}[], durationMs}` で、点の数の範囲と箱・人が削った面・指摘・写り込み・飛ばしたパノラマは main が足す。`panoramas` は見出しのパノラマごとの `{index, membrane, holes}`(どちらも `{state, reason?}`)、`libs` は `open3d`・`numpy`・`scipy` の版)、塊は `vertices`(float32 × 3、L)・`colors`(u8 × 3)・`faces`(u32 × 3)・`marks`(u8)・`distances`(float32)。結果の全体を 32 MiB の塊に分けて `mesh-result` で返す。
+- `mesh-part` の本文の上限は、塊の上限 32 MiB に枠の見出しの分 64 KiB を足したもの(枠の見出しが塊の外にあるため)で、超えれば 413。塊が 32 MiB を超えれば 400。
+- 表に無い要求 ID の `job-progress` は `state` を持たない `{stage: "", ratio: 0}` で答える。
 - 進み: `LocalProvider` は `mesh-close` の後 1 秒ごとに `job-progress` を送り、`JobEvent` にする。`/v1/job-progress`・`/v1/mesh-result`・`/v1/mesh-part`・`/v1/cancel` は通り道を取らない。
 - 状態のコードは §15.2.2 に従い、503 の本文に `memory`・`disk` を足す(`ClientErrorKind` に同じ名前を足し、`toResult` が `resource` と理由に写す)。同じ通り道が使用中なら 409 `busy`。`empty`(切り落とした後に面が残らない)は 200 の中の `status` で返す。

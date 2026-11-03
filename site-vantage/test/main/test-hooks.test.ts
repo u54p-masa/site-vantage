@@ -9,6 +9,7 @@ import { CacheService } from '../../src/main/cache/cache-service.ts';
 import { ReadGate } from '../../src/main/node-fetcher.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
+import { RENDERER_MESH_LAYER_EXPRESSION, RENDERER_MESH_RUN_EXPRESSION } from '../../src/shared/test-probe.ts';
 import { InferenceTraffic, IpcLog, SecretLedger, watchInferenceKey, TEST_HOOKS_ENV, TEST_HOOKS_GLOBAL, TEST_STORAGE_ENV, TEST_STORAGE_GRACE_ENV, TestClock, createTestHooks, installTestHooks, readTestOptions, secretMark, testHooksEnabled, type TestHookDeps, type TestHooks } from '../../src/main/test-hooks.ts';
 import { TOKENS_FILE } from '../../src/main/token-store.ts';
 import { health, translate } from '../../src/main/ai/inference-client.ts';
@@ -77,7 +78,7 @@ describe('readTestOptions', () => {
 });
 
 const NO_STATS = { mainQueuedBytes: 0, completedRequests: 0, decompressedCount: 0 };
-const HOOK_NAMES = ['ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'blocked', 'cacheStats', 'frameTimes', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'volumeResult'];
+const HOOK_NAMES = ['ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'blocked', 'cacheStats', 'frameTimes', 'ipcLog', 'memoryBudget', 'meshLayer', 'meshRun', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'volumeResult'];
 const NO_MODEL3D_STATS = { writers: 0, copies: 0, watches: 0, recovered: { runs: 0, removed: 0, completed: 0 } };
 
 const ZERO = { hits: 0, fetches: 0, writes: 0, evictions: 0, corrupt: 0, usedBytes: 0 };
@@ -407,12 +408,12 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
 });
 
 describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える', () => {
-  it('17 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles)を置き、どの戻りにも秘密の値が無い', async () => {
+  it('19 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、メッシュ化の meshRun・meshLayer)を置き、どの戻りにも秘密の値が無い', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
     const hooks = hooksGlobal()!;
-    expect(HOOK_NAMES).toHaveLength(17);
+    expect(HOOK_NAMES).toHaveLength(19);
     expect(Object.keys(hooks).sort()).toEqual(HOOK_NAMES);
     hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
     const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
@@ -743,5 +744,58 @@ describe('UT-1798 推論の部品の置き場と命令の環境変数は差し�
     expect(branch).toContain("inferenceRoot({ hooksEnabled: true, env: process.env })");
     expect(branch).toContain('providerCtx.testCommand = testOptions.inferenceCommand;');
     expect(main.split('inferenceRoot(').length - 1).toBe(1);
+  });
+});
+
+describe('UT-2066 試験の口 meshRun() と meshLayer() は renderer の口を aiRun() と同じ形で読み、差し込み口の条件でだけ置く', () => {
+  const run = { state: 'running', stage: 'read', readPoints: 1200, representatives: 0, plan: [{ stage: 'read', state: 'run' }, { stage: 'holes', state: 'skip', reason: 'noGpu' }] };
+  const layer = { faces: 120, marks: { far: 3, filled: 0, suspect: 2, pointed: 1 } };
+  const read = (value: (e: 'meshRun' | 'meshLayer') => unknown) => createTestHooks(hookDeps({ readRendererMesh: async (e) => value(e) }));
+
+  it('a 形の合う値をそのまま返し、パスと鍵を含まない', async () => {
+    const asked: string[] = [];
+    const hooks = read((e) => {
+      asked.push(e);
+      return e === 'meshRun' ? run : layer;
+    });
+    expect(await hooks.meshRun()).toEqual(run);
+    expect(await hooks.meshLayer()).toEqual(layer);
+    expect(asked).toEqual(['meshRun', 'meshLayer']);
+    expect(await read(() => ({ ...run, stage: null })).meshRun()).toMatchObject({ stage: null });
+  });
+
+  it('b 形の合わない値(数が負・未知のキー)は null', async () => {
+    for (const bad of [{ ...run, readPoints: -1 }, { ...run, extra: 1 }, { ...run, plan: [{ stage: 'read', state: 'maybe' }] }, { ...run, plan: [{ stage: 'read', state: 'run', path: '/x' }] }, { ...run, stage: 3 }])
+      expect(await read(() => bad).meshRun(), JSON.stringify(bad)).toBeNull();
+    for (const bad of [{ ...layer, faces: -1 }, { ...layer, marks: { ...layer.marks, pointed: -2 } }, { ...layer, marks: { ...layer.marks, other: 1 } }, { ...layer, key: 'k' }])
+      expect(await read(() => bad).meshLayer(), JSON.stringify(bad)).toBeNull();
+  });
+
+  it('c 読みが reject・d renderer が null なら null。読みの口を配線していなくても null', async () => {
+    const rejected = createTestHooks(hookDeps({ readRendererMesh: () => Promise.reject(new Error('x')) }));
+    expect(await rejected.meshRun()).toBeNull();
+    expect(await rejected.meshLayer()).toBeNull();
+    expect(await read(() => null).meshRun()).toBeNull();
+    expect(await read(() => null).meshLayer()).toBeNull();
+    const unwired = createTestHooks(hookDeps());
+    expect(await unwired.meshRun()).toBeNull();
+    expect(await unwired.meshLayer()).toBeNull();
+  });
+
+  it('式は aiRun と同じ形で globalThis.__siteVantageTestRenderer の meshRun・meshLayer を読む', () => {
+    expect(RENDERER_MESH_RUN_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.meshRun?.() ?? null');
+    expect(RENDERER_MESH_LAYER_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.meshLayer?.() ?? null');
+  });
+
+  it('e §3.4 の条件の 1 つを欠くと口が無い', async () => {
+    for (const [build, packaged, env] of [
+      [false, false, { [TEST_HOOKS_ENV]: '1' }],
+      [true, true, { [TEST_HOOKS_ENV]: '1' }],
+      [true, false, {}],
+    ] as const)
+      expect(testHooksEnabled(build, packaged, env)).toBe(false);
+    delete (globalThis as Record<string, unknown>)[TEST_HOOKS_GLOBAL];
+    await bootMain({ buildFlag: false, userData: tmp(), fetch: fakeFetch({}).fetch });
+    expect(hooksGlobal()).toBeUndefined();
   });
 });

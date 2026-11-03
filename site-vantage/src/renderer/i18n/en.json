@@ -189,7 +189,8 @@
     "corrupt": "The data is damaged and cannot be read.",
     "storageUnavailable": "The storage is unavailable.",
     "inference": "The inference component cannot continue.",
-    "skipped": "The panorama was skipped."
+    "skipped": "The panorama was skipped.",
+    "mesh": "Meshing cannot continue."
   },
   "cache": {
     "title": "Cache",
@@ -925,7 +926,8 @@
       "gated": "Access to the model has not been approved. Request it on Hugging Face.",
       "fetchFailed": "Could not download the models.",
       "cancelled": "Cancelled.",
-      "samSlow": "GPU on which SAM runs slowly"
+      "samSlow": "GPU on which SAM runs slowly",
+      "cpuOnly": "AI labeling is not available with the CPU-only inference component (only meshing is available)."
     },
     "install": {
       "open": "Inference component",
@@ -943,7 +945,8 @@
         "remove": "Remove",
         "continueWsl": "Install with WSL2",
         "cancel": "Cancel",
-        "stop": "Stop"
+        "stop": "Stop",
+        "continueCpu": "Install CPU only"
       },
       "askWsl": "The direct Windows form did not pass verification. {reason}",
       "stage": {
@@ -962,7 +965,8 @@
         "fetch": "Downloading the models",
         "verifySample": "Verifying with samples",
         "record": "Recording",
-        "cleanup": "Cleaning up"
+        "cleanup": "Cleaning up",
+        "askCpu": "Waiting for the answer to continue CPU only"
       },
       "checks": "Pre-install check",
       "check": {
@@ -993,6 +997,202 @@
     },
     "notice": {
       "samSlow": "SAM runs slowly on this GPU (over ten seconds per panorama)."
+    }
+  },
+  "mesh": {
+    "title": "Meshing",
+    "variant": {
+      "gpu": "GPU",
+      "cpu": "CPU only"
+    },
+    "form": {
+      "native": "Windows",
+      "wsl": "WSL2"
+    },
+    "probing": "Checking",
+    "unusable": "Meshing is not available: {reasons}",
+    "openSetup": "Open the inference component settings",
+    "notice": {
+      "samSlow": "Masking is slow on this GPU"
+    },
+    "rangeLabel": "Range",
+    "rangeCrop": "The crop box sets the range",
+    "rangeSize": "{x} × {y} × {z} m",
+    "noSite": "Open a site",
+    "conditions": "Conditions",
+    "cond": {
+      "voxelSize": "Voxel size",
+      "depth": "Poisson depth",
+      "depthAuto": "Auto",
+      "densityPercent": "Density trim",
+      "distanceThreshold": "Distance threshold",
+      "holeFill": "Hole filling",
+      "opacity": "Mesh opacity"
+    },
+    "unit": {
+      "cm": "cm",
+      "percent": "%"
+    },
+    "range": {
+      "voxelSize": "1–10 cm (1 cm steps)",
+      "densityPercent": "0–10% (0.5% steps)",
+      "distanceThreshold": "1–20 cm (1 cm steps)",
+      "opacity": "20–100% (10% steps)"
+    },
+    "planTitle": "Planned stages",
+    "planSkip": "{stage} — {reason}",
+    "maskSkip": "Masking is skipped ({reason})",
+    "run": "Mesh this range",
+    "block": {
+      "noSite": "No site is open",
+      "noCrop": "Turn on cropping in the view settings to set the range",
+      "busy": "Cannot start while another run is in progress",
+      "probing": "Checking the inference component",
+      "running": "Running",
+      "op": "Processing"
+    },
+    "cancel": "Cancel",
+    "cancelling": "Cancelling",
+    "planning": "Estimating the number of points",
+    "preparing": "Preparing",
+    "progress": "{stage} ({done} / {total} stages)",
+    "elapsed": "{seconds} s elapsed",
+    "readPoints": "Points read {points}",
+    "panoProgress": "Panoramas {done} (skipped {skipped})",
+    "representatives": "Representative points {points}",
+    "failed": "Meshing failed: {reason}",
+    "retry": "Retry",
+    "close": "Close",
+    "unsaved": "Unsaved",
+    "stats": {
+      "points": "Points used {range} (representative {reps})",
+      "faces": "Faces {faces}",
+      "removed": "Removed: density {density}, membrane {membrane}, manual {manual} ({percent}%)",
+      "filled": "Filled faces {filled} ({percent}%)",
+      "skipped": "Skipped stages: {stages}",
+      "noMask": "Masking was not applied",
+      "depth": "Depth {depth}",
+      "depthAuto": "Auto ({depth})",
+      "duration": "Took {seconds} s"
+    },
+    "display": {
+      "label": "Display",
+      "cloud": "Cloud",
+      "mesh": "Mesh",
+      "overlay": "Overlay"
+    },
+    "marksTitle": "Marks",
+    "selectMark": "Select faces with this mark",
+    "pointedList": "Pointed items",
+    "pointedItem": "Panorama {index}: {text}",
+    "compareOpen": "Compare",
+    "deleteFaces": "Delete faces",
+    "deleteSelected": "Delete selected faces",
+    "undo": "Undo",
+    "selectedFaces": "Selected faces {count}",
+    "save": "Save",
+    "register": "Add to library",
+    "ply": "Export PLY",
+    "nameLabel": "Name",
+    "saveTitle": "Save the meshing result",
+    "defaultName": "Mesh {date}",
+    "op": {
+      "saving": "Saving",
+      "registering": "Preparing to register",
+      "exporting": "Exporting",
+      "loading": "Opening",
+      "deleting": "Deleting"
+    },
+    "opFailed": "Failed: {reason}",
+    "listTitle": "Saved results",
+    "listEmpty": "No saved results",
+    "listFaces": "{faces} faces",
+    "unreadable": "Unreadable",
+    "listMenu": "Menu",
+    "delete": "Delete",
+    "confirm": {
+      "discardTitle": "Discard the result?",
+      "discardBody": "The unsaved result and deleted faces will be discarded.",
+      "discard": "Discard",
+      "overwriteTitle": "Overwrite?",
+      "overwriteBody": "\"{name}\" already exists. Overwrite it?",
+      "overwrite": "Overwrite",
+      "deleteTitle": "Delete the result?",
+      "deleteBody": "\"{name}\" will be deleted."
+    },
+    "compare": {
+      "title": "Compare",
+      "back": "Back to 3D",
+      "side": "Side by side",
+      "overlay": "Overlay",
+      "ratio": "Ratio",
+      "prev": "Previous",
+      "next": "Next",
+      "index": "{index} / {count}",
+      "loading": "Loading the photo",
+      "photoFailed": "Could not load the photo: {reason}",
+      "skipped": "{index} (skipped: {reason})",
+      "photo": "Photo",
+      "render": "Render"
+    },
+    "stage": {
+      "read": "Reading",
+      "thin": "Thinning",
+      "normals": "Normals",
+      "poisson": "Poisson",
+      "membrane": "Membrane removal",
+      "holes": "Hole filling",
+      "clip": "Clipping",
+      "color": "Coloring",
+      "pointing": "Pointing"
+    },
+    "mark": {
+      "far": "Far from the cloud",
+      "filled": "Filled faces",
+      "suspect": "Suspected blocking faces",
+      "pointed": "Pointed out"
+    },
+    "reason": {
+      "notInstalled": "The inference component is not installed",
+      "probing": "Checking the inference component",
+      "meshUnsupported": "This inference component does not support meshing (reinstall it)",
+      "noGpu": "No GPU",
+      "noDepthModel": "No depth estimation model",
+      "gpuMemory": "Not enough GPU memory",
+      "conditionOff": "Turned off in the conditions",
+      "noSam": "SAM 3.1 is not available",
+      "noSentenceTier": "No tier supports sentence prompts",
+      "noDepthEstimate": "Depth estimation failed for every panorama",
+      "busy": "Another run is in progress",
+      "rangeMismatch": "The range does not match the crop box",
+      "datasetNotReady": "No dataset is ready",
+      "noPanoramas": "No panorama in the range",
+      "tooManyPoints": "Too many points. Make the box smaller or the voxel larger",
+      "disk": "Not enough temporary disk space",
+      "memory": "Not enough PC memory",
+      "panoNetwork": "Could not fetch the panorama",
+      "panoNotFound": "Panorama not found",
+      "panoCorrupt": "Panorama is corrupt",
+      "faceFormat": "Invalid image format",
+      "faceTimeout": "Timed out",
+      "faceModel": "Model failure",
+      "responseShape": "Invalid response shape",
+      "scaleMismatch": "Could not match the scale",
+      "noDepthPixels": "No depth",
+      "badRange": "Point chunks arrived out of order",
+      "inputIncomplete": "The input is incomplete",
+      "tooFewPoints": "Fewer than 1,000 points in the box",
+      "voxelMemory": "The voxel table reached 2 GiB. Make the box smaller or the voxel larger",
+      "noDepth": "No usable panorama (no depth could be made)",
+      "cloudUnreadable": "Could not read the point cloud",
+      "inferenceDown": "The inference component stopped",
+      "inferenceResponse": "Invalid response from the inference component",
+      "timeout": "Timed out",
+      "buildFailed": "Meshing failed",
+      "emptyMesh": "No faces remained after clipping",
+      "tooLarge": "Exceeds the per-file limit of the storage",
+      "writeFailed": "Could not write",
+      "noSpace": "Not enough space"
     }
   }
 }

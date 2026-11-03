@@ -263,6 +263,15 @@ export class CloudView {
     return attr === undefined ? null : (attr.array as Float32Array).slice();
   }
 
+  /** 保持しているノードの元の色の写し(位置と同じ並び、8 ビット × 3。メッシュ化の点の段階。詳細設計 §17.5.2)。無ければ null。 */
+  retainedColors(dataset: number, name: string): Uint8Array | null {
+    const k = key(dataset, name);
+    const original = this.#originals.get(k);
+    if (original !== undefined) return original.colors.slice();
+    const attr = this.#cache.get(k)?.value.geometry.getAttribute('color');
+    return attr !== undefined && attr.array instanceof Uint8Array ? attr.array.slice() : null;
+  }
+
   /** 保持しているノードの残した点の元の番号の写し(マスクで落としていなければ、また保持していなければ null。ラベルの写し §15.7.1)。 */
   retainedIndices(dataset: number, name: string): Uint32Array | null {
     return this.#originals.get(key(dataset, name))?.indices?.slice() ?? null;

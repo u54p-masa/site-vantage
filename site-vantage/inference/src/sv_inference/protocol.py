@@ -203,3 +203,113 @@ def build_segment_response(request_id: int, tier: int, precision: str, results: 
 
 def json_bytes(value: Any) -> bytes:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+# ---- メッシュ化の口(詳細設計 §17.3.4) ----
+
+DEPTH_WIDTH, DEPTH_HEIGHT = 2048, 1024
+PANO_DEPTH_RGB_MAX = 16 * 1024 * 1024
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+@dataclass
+class PanoDepthRequest:
+    request_id: int
+    width: int
+    height: int
+    rgb: memoryview
+
+
+@dataclass
+class CompareRequest:
+    request_id: int
+    faces: list[tuple[int, memoryview, memoryview]]  # (面, 写真, 描画)
+
+
+def _non_negative(value: object) -> bool:
+    return _is_int(value) and 0 <= value <= REQUEST_ID_MAX  # type: ignore[operator]
+
+
+def parse_request_id(body: bytes) -> int:
+    """`{requestId}` だけの本文(`/v1/cancel`・`/v1/job-progress`)。"""
+    return parse_cancel(body)
+
+
+def parse_mesh_open(body: bytes) -> tuple[int, str, Any, int]:
+    value = parse_json(body, {"requestId", "kind", "header", "totalBytes"})
+    if not _is_request_id(value["requestId"]) or not isinstance(value["kind"], str) \
+            or not _non_negative(value["totalBytes"]):
+        raise ProtocolError("bad open")
+    return value["requestId"], value["kind"], value["header"], value["totalBytes"]
+
+
+def parse_mesh_part(header: dict[str, Any], blobs: list[memoryview]) -> tuple[int, int, memoryview]:
+    if set(header) != {"requestId", "seq", "blobs"} or len(blobs) != 1:
+        raise ProtocolError("bad keys")
+    if not _is_request_id(header["requestId"]) or not _non_negative(header["seq"]):
+        raise ProtocolError("bad part")
+    return header["requestId"], header["seq"], blobs[0]
+
+
+def parse_mesh_close(body: bytes) -> tuple[int, int, int, str]:
+    value = parse_json(body, {"requestId", "parts", "totalBytes", "sha256"})
+    if not _is_request_id(value["requestId"]) or not _non_negative(value["parts"]) \
+            or not _non_negative(value["totalBytes"]) or not isinstance(value["sha256"], str) \
+            or not _SHA256.fullmatch(value["sha256"]):
+        raise ProtocolError("bad close")
+    return value["requestId"], value["parts"], value["totalBytes"], value["sha256"]
+
+
+def parse_result_path(path: str) -> tuple[int, int] | None:
+    """`/v1/mesh-result/<requestId>/<seq>` の 2 つの番号(合わなければ None)。"""
+    match = re.fullmatch(r"/v1/mesh-result/([1-9][0-9]{0,15})/(0|[1-9][0-9]{0,8})", path)
+    if match is None:
+        return None
+    request_id = int(match.group(1))
+    return (request_id, int(match.group(2))) if request_id <= REQUEST_ID_MAX else None
+
+
+def parse_pano_depth(header: dict[str, Any], blobs: list[memoryview]) -> PanoDepthRequest:
+    """深度推定の要求。大きさの違い(2,048 × 1,024 でない)は 200 の badFormat にするので、ここでは形だけを見る。"""
+    if set(header) != {"requestId", "width", "height", "blobs"} or len(blobs) != 1:
+        raise ProtocolError("bad keys")
+    request_id, width, height = header["requestId"], header["width"], header["height"]
+    if not _is_request_id(request_id) or not _is_int(width) or not _is_int(height) \
+            or not 1 <= width <= 8192 or not 1 <= height <= 8192:
+        raise ProtocolError("bad size")
+    if len(blobs[0]) != width * height * 3:
+        raise ProtocolError("bad rgb length")
+    return PanoDepthRequest(request_id, width, height, blobs[0])
+
+
+def parse_mesh_compare(header: dict[str, Any], blobs: list[memoryview]) -> CompareRequest:
+    if set(header) != {"requestId", "faceSize", "faces", "blobs"}:
+        raise ProtocolError("bad keys")
+    request_id = header["requestId"]
+    if not _is_request_id(request_id):
+        raise ProtocolError("bad requestId")
+    if not _is_int(header["faceSize"]) or header["faceSize"] != FACE_SIZE:
+        raise ProtocolError("bad faceSize")
+    entries = header["faces"]
+    if not isinstance(entries, list) or not 1 <= len(entries) <= FACES_MAX or len(blobs) != 2 * len(entries):
+        raise ProtocolError("bad faces")
+    faces: list[tuple[int, memoryview, memoryview]] = []
+    seen_faces: set[int] = set()
+    seen_blobs: set[int] = set()
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"face", "photo", "render"}:
+            raise ProtocolError("bad face entry")
+        face = entry["face"]
+        if not _is_int(face) or not 0 <= face <= 5 or face in seen_faces:
+            raise ProtocolError("bad face")
+        pair = []
+        for key in ("photo", "render"):
+            blob = entry[key]
+            if not _is_int(blob) or not 0 <= blob < len(blobs) or blob in seen_blobs \
+                    or len(blobs[blob]) != FACE_BYTES:
+                raise ProtocolError("bad blob")
+            seen_blobs.add(blob)
+            pair.append(blobs[blob])
+        seen_faces.add(face)
+        faces.append((face, pair[0], pair[1]))
+    return CompareRequest(request_id, faces)

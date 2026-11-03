@@ -12,7 +12,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の mesh:prepare"
     design_ref: "detailed-design.md §17.4.1、detailed-design.md §17.3.2"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 可否が notInstalled b. 錠を label が持つ c. 箱が保存の行と合わない d. 使うパノラマが 0 枚 e. 見積もり 50,000,001 f. 空きのディスクが足りない g. 空きのメモリが足りない h. すべて通る(推論の部品は止まっている)"
     expected: "a は錠を取らない。b は busy で使っている機能の名前を添える。c rangeMismatch、d noPanoramas、e tooManyPoints、f disk、g memory(f・g は要る量を添える)で、c〜g は錠が空く。h は {runId, panoramas, plan, mask} を返し、錠の持ち主が mesh、作業の置き場ができ、ensureReady の解けを待たずに戻って起動を始める"
 
@@ -25,7 +25,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の箱の検証"
     design_ref: "detailed-design.md §17.4.1"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "保存の行の箱 中心 (1000.25, 2000.5, 50)・辺 (4, 3, 3)・yaw 0.3 に対し、a. 同じ b. 中心の x が 1e-9 ずれる c. 1.1e-9 ずれる d. 辺の 1 つが 1.1e-9 ずれる e. yaw が 1.1e-9 ずれる f. 保存の行が無い"
     expected: "a・b は受ける。c・d・e・f は rangeMismatch"
 
@@ -38,7 +38,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の条件の控え"
     design_ref: "detailed-design.md §17.2.2、detailed-design.md §17.4.3"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "voxelSize 0.02 で mesh:prepare の後、設定を voxelSize 0.05 に変えてから mesh:build まで進める"
     expected: "openInput の見出しの voxel.size が 0.02 で、条件の他の項目も準備のときの値"
 
@@ -51,7 +51,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の mesh:points"
     design_ref: "detailed-design.md §17.4.1"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. seq 0(10 点)・1(5 点)b. a の後に seq 1 をもう一度 c. 合計が能力の pointsMax を 1 超える塊 d. 別の runId"
     expected: "a の後 points.f32 が 15 × 12 バイト・colors.u8 が 15 × 3 バイトで届いた順。b は成功でファイルが変わらない。c は tooManyPoints で実行が止まり錠が空く。d は aborted"
 
@@ -64,7 +64,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の mesh:build"
     design_ref: "detailed-design.md §17.4.1、detailed-design.md §17.4.3、detailed-design.md §17.4.4"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "偽の推論の口が、面 12・頂点 8 の閉じた箱の結果(status ok)を 2 つの結果の塊で返す。a. そのまま b. 結果の status が empty c. boxPoints 999 で呼ぶ"
     expected: "a は {glb, marks, distances, stats, panoramas, depth} を返し、marks・distances が 12 件で GLB の面の順と同じ。作業の置き場に result.svf・mesh.svf がある。b は emptyMesh の失敗。c は tooFewPoints で openInput を呼ばない"
 
@@ -77,7 +77,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の進みと世代"
     design_ref: "detailed-design.md §17.4.1、detailed-design.md §17.3.3"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 実行中に JobEvent {done: 0, total: 1, stage: 'membrane', ratio: 0.4, detail: 2} b. 取り消した後に前の実行の JobEvent と resultPart の応答と worker thread の通知が届く"
     expected: "a は mesh:progress {runId, stage: 'membrane', ratio: 0.4, detail: 2}。b はどれも送らず、作業の置き場に書かない"
 
@@ -90,7 +90,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の mesh:compare-pano"
     design_ref: "detailed-design.md §17.4.1"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "偽の meshCompare が 1 面に、a. 正しい箱 18 個 b. x₀ = x₁ の箱 c. 1001 を含む箱 d. 小数を含む箱 e. 文が 250 字 を返す"
     expected: "写真の面を meshFaces で作ってから投入する。a は 16 個に切る。b・c・d は捨てて数える。e は 200 字に切る。残った項目に UUID の ID が付き、作業の指摘の列に同じ ID で足される"
 
@@ -103,7 +103,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の mesh:compare-pano"
     design_ref: "detailed-design.md §17.4.1、functional-design.md §16.10.4"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "3 枚のうち 2 枚目の meshCompare が resource(reason gpuMemory)で失敗し、続けて 3 枚目を呼ぶ"
     expected: "段階 8 が gpuMemory で飛ばした扱いになり、3 枚目は meshCompare を投入しない。1 枚目の指摘は残る"
 
@@ -116,7 +116,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の mesh:cancel"
     design_ref: "detailed-design.md §17.4.1、functional-design.md §16.10.3"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. mesh:pano の .nvr の取得中 b. panoDepth の投入中 c. sendInputPart の 2 つめの応答を待っている間 d. closeInput の後の処理中 に mesh:cancel"
     expected: "a は取得の AbortSignal が切れる。b・d は投入したジョブに cancel。c は 3 つめを送らず cancel でジョブごと捨てる。どれも状態が idle、錠が空き、作業の置き場の消去を始めて終わりを待たずに戻る"
 
@@ -129,7 +129,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の破棄"
     design_ref: "detailed-design.md §17.4.1"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "実行中の作業と出している作業の 2 つがある状態で、a. siteOpen の成功 b. site:close c. インスタンスの選択の変更 d. ログイン状態の喪失 を伝える"
     expected: "どれも実行を取り消し、2 つの作業の置き場の消去を始め、錠が空く。以後その workId の mesh:glb は aborted"
 
@@ -142,7 +142,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の失敗の写し"
     design_ref: "detailed-design.md §17.4.1、detailed-design.md §17.3.3"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. meshBuild が unavailable b. badResponse c. resource(memory) d. resource(disk) e. timeout f. panoDepth が resource(gpuMemory)"
     expected: "a inferenceDown、b inferenceResponse、c memory、d disk、e timeout で、a〜e は実行が止まり作業の置き場が消える。f は段階 5 を gpuMemory で飛ばして続ける"
 
@@ -155,7 +155,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の作業"
     design_ref: "detailed-design.md §17.2.5"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "結果を出している作業 A がある状態で、a. mesh:prepare(やり直し)b. mesh:discard(A)"
     expected: "a は A の置き場の消去を始めてから新しい作業 B を作り、作業の数が 2 を超えない。b の後の A の workId は aborted"
 
@@ -168,7 +168,7 @@ cases:
     target: "src/main/mesh/mesh-work.ts"
     design_ref: "detailed-design.md §17.2.5"
     spec_file: site-vantage/test/main/mesh/mesh-work.test.ts
-    implemented: false
+    implemented: true
     input: "a. サイト名「../x」・データセット ID を持つ実行で作る b. 消す c. mesh-work/ の下に前回の 3 フォルダとファイル 1 つを置いて起動のときの片付けを呼ぶ d. 消す途中でファイルが使用中(EBUSY)"
     expected: "a のパスが userData/mesh-work/<UUID>/ で、サイト名・ID を含まない。b・c は消える。d は例外を投げず、残りは次の片付けで消える"
 
@@ -181,7 +181,7 @@ cases:
     target: "src/main/mesh/mesh-ipc.ts の registerMeshIpc"
     design_ref: "detailed-design.md §17.3.1、detailed-design.md §17.1.1"
     spec_file: site-vantage/test/main/mesh/mesh-ipc.test.ts
-    implemented: false
+    implemented: true
     input: "§17.3.1 の各チャネルに、a. 正しい引数 b. 別のウィンドウの送り手 c. 開いていない取り回し番号 d. UUID の形の、今でない runId・workId e. 形の誤った引数"
     expected: "a は MeshService の対応する関数を 1 回呼ぶ。b は §3.2 のとおり拒む。c・d は aborted。e は invalidArgument で MeshService を呼ばない"
 
@@ -194,7 +194,7 @@ cases:
     target: "src/main/mesh/mesh-ipc.ts の registerMeshIpc と src/main/mesh/mesh-service.ts の戻り"
     design_ref: "detailed-design.md §17.3.1"
     spec_file: site-vantage/test/main/mesh/mesh-ipc.test.ts
-    implemented: false
+    implemented: true
     input: "userData・推論の部品の導入先・鍵・ポートに目印を入れ、prepare から export-ply までと失敗の戻りを全部呼ぶ"
     expected: "どの戻りと mesh:progress の直列化にも目印が無い"
 
@@ -207,7 +207,7 @@ cases:
     target: "src/preload/preload.ts"
     design_ref: "detailed-design.md §17.1.3"
     spec_file: site-vantage/test/main/preload.test.ts
-    implemented: false
+    implemented: true
     input: "a. 出した口の名前の一覧 b. mesh:progress の聞き手を足して通知を 2 つ流し、外してから 1 つ流す"
     expected: "a は §17.3.1 のチャネルの口だけ。b は聞き手が 2 回呼ばれ、外した後は呼ばれない"
 
@@ -220,7 +220,7 @@ cases:
     target: "src/main/ai/provider/inference-provider.ts の REQUEST_KINDS・laneOf・checkRequest・CheckReason・ProviderLimits"
     design_ref: "detailed-design.md §17.3.3"
     spec_file: site-vantage/test/main/ai/provider/inference-provider.test.ts
-    implemented: false
+    implemented: true
     input: "ProviderLimits.meshBuild を決めた能力で、a. laneOf(request) に meshBuild・panoDepth・meshCompare・segment・translate の要求 b. openInput の見出しの点の数・パノラマの数・入力の大きさが limits.meshBuild の上限と 1 超え c. meshCompare の面 7・大きさ 1,007 d. panoDepth の width 2,047 e. meshBuild を submit で投入 f. limits.meshBuild が null"
     expected: "a は meshBuild が cpu、他が gpu。b の上限ちょうどは通り、1 超えは CheckReason meshInput。c は faceCount・faceSize、d は depthSize。e・f は拒む"
 
@@ -233,7 +233,7 @@ cases:
     target: "src/main/ai/provider/local-provider.ts の openInput・sendInputPart・closeInput・resultPart"
     design_ref: "detailed-design.md §17.3.3、detailed-design.md §17.3.4"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
-    implemented: false
+    implemented: true
     input: "偽の推論の部品の HTTP で、a. 開く・塊 2 つ・閉じる・結果の塊 2 つ b. a の openInput を同じ openInput の requestId でもう一度 c. mesh-open が 5 秒・mesh-part が 60 秒・mesh-close が 30 秒答えない d. 503 の本文が memory・disk e. 取り消し"
     expected: "a の本文は mesh-open {requestId, kind, header, totalBytes}・mesh-part の見出し {requestId, seq}・mesh-close {requestId, parts, totalBytes, sha256} で、HTTP の requestId は LocalProvider が振る正の安全な整数、HMAC が付き、結果を GET /v1/mesh-result/<requestId>/<seq> で受け、result の値が {parts, totalBytes, sha256}。b は同じ jobId。c はそれぞれの上限で timeout。d は resource で reason が memory・disk。e は POST /v1/cancel {requestId}"
 
@@ -246,7 +246,7 @@ cases:
     target: "src/main/ai/provider/local-provider.ts の進みの照会"
     design_ref: "detailed-design.md §17.3.4"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
-    implemented: false
+    implemented: true
     input: "job-progress が順に queued・running(stage normals・ratio 0.5・detail 1)・done(result 付き)を返す。別の試験で failed(kind resource・reason disk)と cancelled"
     expected: "照会の間隔が 1 秒。running は JobEvent {done: 0, total: 1, stage, ratio, detail}。done は JobEvent の done・total が 1・1 で、照会を止め result を返す。failed は FailureKind resource(reason disk)、cancelled は取り消しの終わり"
 
@@ -259,7 +259,7 @@ cases:
     target: "src/main/ai/provider/local-provider.ts の能力"
     design_ref: "detailed-design.md §17.7.12、detailed-design.md §17.3.2"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
-    implemented: false
+    implemented: true
     input: "調べの答えが a. Open3D の版が互換の表にあり深度推定の重みがある、variant gpu の導入の記録 b. Open3D の版が表に無い c. Open3D が読めない d. variant cpu の導入の記録(CPU のみの形。調べに GPU と重みが無い)"
     expected: "a は 3 種類とも入る。b・c は meshBuild が無い。d は meshBuild だけで panoDepth・meshCompare が無い。a・d は limits.meshBuild に {inputBytesMax, pointsMax, panoramasMax, concurrentMax} と workFreeBytes があり、b・c は limits.meshBuild が null"
 
@@ -272,7 +272,7 @@ cases:
     target: "src/main/ai/ai-service.ts の status() と AiStatus、src/main/ai/run-lock.ts の RunLock"
     design_ref: "detailed-design.md §17.1.6、detailed-design.md §17.3.2"
     spec_file: site-vantage/test/main/ai/ai-service.test.ts
-    implemented: false
+    implemented: true
     input: "main.ts と同じに RunLock を 1 つ作って AiService と MeshService に渡し、a. メッシュ化の実行中の ai:status b. mesh が錠を持つ間に ai:prepare と、持ち主 label・meshTiled・plate・bim での取得 c. 錠を返した後にもう一度求める d. 実行の無いときの ai:status e. variant の無い今までの導入の記録と variant cpu の記録で ai:status"
     expected: "a の mesh が {variant, meshing, holes, mask, pointing, reasons} を持ち、running が mesh。b はどれも busy で持ち主 mesh を添える。c は取れる。d の running は null。e の mesh.variant は gpu と cpu。持ち主の列挙が label・mesh・meshTiled・plate・bim となしに限る"
 
@@ -285,7 +285,7 @@ cases:
     target: "src/main/ai/install-check.ts の runInstallCheck、inference-record.ts の InstalledVersion、manifest.ts の Manifest"
     design_ref: "detailed-design.md §17.7.12、functional-design.md §16.2.2"
     spec_file: site-vantage/test/main/ai/install-check.test.ts
-    implemented: false
+    implemented: true
     input: "CheckInput.variant gpu で、a. GPU が無く他は満たす b. GPU が無くメモリが 15 GB c. GPU が無くディスクが足りない d. 全部満たす。e. CheckInput.variant cpu で GPU が無い f. variant cpu の InstalledVersion を書いて読む g. variant の無い今までの記録を読む h. variant cpu の manifest.json を読む"
     expected: "a だけ CheckResult に CPU のみの形の申し出が立つ。b・c・d は立たない。e は gpu の行を作らず通る。f の variant が cpu で読み戻せる。g は gpu と読む。h の variant が cpu で、models・tiers が空・llama が null"
 
@@ -298,7 +298,7 @@ cases:
     target: "src/shared/result.ts の ERROR_KINDS"
     design_ref: "detailed-design.md §17.1.6、detailed-design.md §17.3.2"
     spec_file: site-vantage/test/shared/result.test.ts
-    implemented: false
+    implemented: true
     input: "a. 種別 mesh・reason disk・要る量を添えた失敗を作る b. reason に表に無いコード"
     expected: "a は ERROR_KINDS に mesh があり reason と量を持つ。b は理由のコードの検証で拒む"
 
@@ -311,7 +311,7 @@ cases:
     target: "src/main/test-hooks.ts の meshRun・meshLayer(renderer の口の読み)、src/shared/test-probe.ts の式と形の確かめ"
     design_ref: "detailed-design.md §17.1.6"
     spec_file: site-vantage/test/main/test-hooks.test.ts
-    implemented: false
+    implemented: true
     input: "renderer の口の読みを偽物にして、a. 差し込み口が有効で、renderer が meshRun・meshLayer の形の値を返す b. 形の合わない値(数が負・未知のキー) c. 読みが reject d. renderer が null e. §3.4 の条件の 1 つを欠く"
     expected: "a は meshRun が {状態, 段階, 読んだ点の数, 代表の点の数, 段階の予定}、meshLayer が {描いている面の数, 印の種類ごとの数} をそのまま返し、パスと鍵を含まない。b・c・d は null。e は口が無い"
 
@@ -324,7 +324,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の mesh:pano-image"
     design_ref: "detailed-design.md §17.3.1、detailed-design.md §17.2.5"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "使ったパノラマ 2 枚の作業で、a. 1 枚目の imageId b. 使っていない imageId c. 捨てた作業の workId"
     expected: "a は pano-<n>.jpg のバイト列と同じ。b は invalidArgument で JPEG を返さない。c は aborted"
 
@@ -337,7 +337,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の mesh:points"
     design_ref: "detailed-design.md §17.4.1、detailed-design.md §17.3.2"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. seq 0 の後に seq 2 b. 最初の塊が seq 1 c. seq 0・1 の後に seq 0"
     expected: "どれも badRange で実行が止まり錠が空く。points.f32・colors.u8 は飛んだ塊を足さず、以後の mesh:build を受けない"
 
@@ -350,7 +350,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts の mesh:prepare のデータセットとパノラマ"
     design_ref: "detailed-design.md §17.4.1、detailed-design.md §17.3.2"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "偽の SiteSession と AiService で、a. datasets に datasetViews() の streamable 真の 1 つと偽の 1 つ b. datasetViews() に無いデータセット ID c. a で箱も保存の行と合わない d. a で使うパノラマも 0 枚 e. streamable 真のものだけで、siteImages の控えに控えたデータセットの画像 2 枚と別のデータセットの画像 1 枚"
     expected: "a・b は datasetNotReady で錠が空く。c は rangeMismatch(箱を先に見る)。d は datasetNotReady(パノラマより先に見る)。e は通り、panoramas が控えたデータセットの 2 枚。どれも listDatasets を呼ばない"
 
@@ -363,7 +363,7 @@ cases:
     target: "src/main/mesh/mesh-service.ts"
     design_ref: "detailed-design.md §17.4.1"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
-    implemented: false
+    implemented: true
     input: "状態 idle・preparing・reading・building・comparing・done のそれぞれで mesh:prepare・mesh:points・mesh:build・mesh:compare-pano・mesh:cancel を呼ぶ"
     expected: "機能設計 §16.10.1 の遷移に無い組は状態と錠を変えずに拒む。done は錠を持たない"
 
@@ -376,7 +376,7 @@ cases:
     target: "src/main/ai/provider/local-provider.ts"
     design_ref: "detailed-design.md §17.3.4"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
-    implemented: false
+    implemented: true
     input: "a. state が未知の値 b. done で result が無い c. failed で failure が無い d. state を持たない {stage, ratio} の答え e. stage・ratio・detail の無い running"
     expected: "a・b・c は badResponse。d は JobEvent にして照会を続ける。e は stage・ratio・detail を省いた JobEvent {done: 0, total: 1}"
 
@@ -389,6 +389,6 @@ cases:
     target: "src/main/ai/provider/local-provider.ts の通り道ごとの queue・running と ensureReady"
     design_ref: "detailed-design.md §17.1.6、detailed-design.md §17.3.3"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
-    implemented: false
+    implemented: true
     input: "a. 推論の部品が起動中に meshBuild の openInput b. 段の載せ替えが要る状態で meshBuild の openInput c. 同じ状態で segment を投入 d. gpu の要求の実行中に meshBuild e. meshBuild の実行中に panoDepth"
     expected: "a は起動の済みを待ってから送る。b は ensureReady(tier) を呼ばずに送る。c は今までどおり ensureReady(tier) を待つ。d・e はもう一方の通り道を待たずに送る"

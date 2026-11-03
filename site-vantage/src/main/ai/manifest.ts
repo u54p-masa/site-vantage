@@ -44,21 +44,29 @@ export interface ManifestTier {
   readonly ramMiB: number;
 }
 
+/** 配布物の形(詳細設計 §17.7.12)。cpu の配布物は models・tiers が空で llama が null。 */
+export type ManifestVariant = 'gpu' | 'cpu';
+
 export interface Manifest {
   readonly format: 1;
+  /** 無ければ gpu。 */
+  readonly variant: ManifestVariant;
   readonly version: string;
   readonly apiVersion: number;
   /** 相対パス('/' 区切り)→ SHA-256(小文字の 16 進)。manifest.json 自身を含まない。 */
   readonly files: Readonly<Record<string, string>>;
   readonly compat: { readonly native: CompatTable; readonly wsl: CompatTable };
   readonly models: readonly ManifestModel[];
-  readonly llama: { readonly native: LlamaAsset; readonly wsl: LlamaAsset | null };
+  /** cpu の配布物は null(llama.cpp を含まない)。 */
+  readonly llama: { readonly native: LlamaAsset; readonly wsl: LlamaAsset | null } | null;
   readonly tiers: readonly ManifestTier[];
   /** 見積もりのバイト数。env は版の環境、temp は一時ファイル。 */
   readonly disk: { readonly env: number; readonly temp: number };
   readonly wslImage: { readonly url: string; readonly sha256: string };
   /** SAM の速さの段の閾値(実際の空き VRAM、MiB。詳細設計 §15.5.2)。配布物に無ければ既定 SAM_FAST_MIB_DEFAULT。 */
   readonly samFastMiB: number;
+  /** 互換の表の Open3D の版(配布物が固定した版。無ければ null で、メッシュ化を使えない。§17.7.12)。 */
+  readonly open3d: string | null;
 }
 
 /** SAM の速さの段の閾値の既定(7.5 GB。機能設計 §14.2.3 の実測)。 */
@@ -174,33 +182,42 @@ function tier(v: unknown, modelIds: ReadonlySet<string>): ManifestTier {
 /** 値(JSON を読んだもの)を確かめる。 */
 export function parseManifest(value: unknown): ManifestRead {
   try {
-    const o = obj(value, TOP_KEYS, ['samFastMiB']);
+    const o = obj(value, TOP_KEYS, ['samFastMiB', 'variant', 'open3d']);
     need(o['format'] === MANIFEST_FORMAT);
     need(isInferenceVersion(o['version']));
+    const rawVariant = o['variant'] ?? 'gpu';
+    need(rawVariant === 'gpu' || rawVariant === 'cpu');
+    const variant = rawVariant as ManifestVariant;
+    const cpu = variant === 'cpu';
     const apiVersion = posInt(o['apiVersion']);
     const c = obj(o['compat'], ['native', 'wsl']);
-    need(Array.isArray(o['models']) && (o['models'] as unknown[]).length > 0 && (o['models'] as unknown[]).length <= 64);
+    // cpu の配布物はモデルと段と llama.cpp を持たない。
+    need(Array.isArray(o['models']) && (cpu ? (o['models'] as unknown[]).length === 0 : (o['models'] as unknown[]).length > 0) && (o['models'] as unknown[]).length <= 64);
     const models = (o['models'] as unknown[]).map(model);
     const ids = new Set(models.map((m) => m.id));
     need(ids.size === models.length);
-    const l = obj(o['llama'], ['native', 'wsl']);
-    need(Array.isArray(o['tiers']) && (o['tiers'] as unknown[]).length <= 4);
+    need(cpu ? o['llama'] === null : true);
+    const l = cpu ? null : obj(o['llama'], ['native', 'wsl']);
+    need(Array.isArray(o['tiers']) && (o['tiers'] as unknown[]).length <= (cpu ? 0 : 4));
     const tiers = (o['tiers'] as unknown[]).map((t) => tier(t, ids));
     need(new Set(tiers.map((t) => t.tier)).size === tiers.length);
     const d = obj(o['disk'], ['env', 'temp']);
     const w = obj(o['wslImage'], ['url', 'sha256']);
+    const open3d = o['open3d'] === undefined || o['open3d'] === null ? null : str(o['open3d'], /^\d{1,3}(\.\d{1,3}){1,3}$/);
     const manifest: Manifest = {
       format: MANIFEST_FORMAT,
+      variant,
       version: o['version'] as string,
       apiVersion,
       files: files(o['files']),
       compat: { native: compat(c['native']), wsl: compat(c['wsl']) },
       models,
-      llama: { native: llama(l['native']), wsl: l['wsl'] === null ? null : llama(l['wsl']) },
+      llama: l === null ? null : { native: llama(l['native']), wsl: l['wsl'] === null ? null : llama(l['wsl']) },
       tiers: [...tiers].sort((a, b) => a.tier - b.tier),
       disk: { env: nonNegInt(d['env']), temp: nonNegInt(d['temp']) },
       wslImage: { url: httpsUrl(w['url'], ['https://']), sha256: str(w['sha256'], SHA256_RE) },
       samFastMiB: o['samFastMiB'] === undefined ? SAM_FAST_MIB_DEFAULT : posInt(o['samFastMiB']),
+      open3d,
     };
     return { ok: true, manifest };
   } catch {

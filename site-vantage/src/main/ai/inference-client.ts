@@ -5,9 +5,12 @@ import { type IncomingMessage, request as httpRequest } from 'node:http';
 import { FRAMES_CONTENT_TYPE, buildFrames, readFrames } from './frames.ts';
 import { randomNonce, signRequest, verifyResponse } from './hmac.ts';
 
-export type InferenceOp = 'hello' | 'health' | 'translate' | 'segment' | 'cancel' | 'shutdown';
+export type InferenceOp =
+  | 'hello' | 'health' | 'translate' | 'segment' | 'cancel' | 'shutdown'
+  // メッシュ化(詳細設計 §17.3.4)。
+  | 'meshOpen' | 'meshPart' | 'meshClose' | 'jobProgress' | 'meshResult' | 'panoDepth' | 'meshCompare';
 
-/** 時間切れ(§15.2.4)。 */
+/** 時間切れ(§15.2.4・§17.3.4)。 */
 export const OP_TIMEOUT_MS: Readonly<Record<InferenceOp, number>> = {
   hello: 5_000,
   health: 5_000,
@@ -15,7 +18,17 @@ export const OP_TIMEOUT_MS: Readonly<Record<InferenceOp, number>> = {
   segment: 300_000,
   cancel: 5_000,
   shutdown: 5_000,
+  meshOpen: 5_000,
+  meshPart: 60_000,
+  meshClose: 30_000,
+  jobProgress: 5_000,
+  meshResult: 60_000,
+  panoDepth: 120_000,
+  meshCompare: 300_000,
 };
+
+/** 大きな応答を返す要求(結果の塊・深度推定の格子)。 */
+const LARGE_RESPONSE: ReadonlySet<InferenceOp> = new Set(['segment', 'meshResult', 'panoDepth']);
 
 /** 応答の本文の上限(§15.2.4・§15.12)。 */
 export const SEGMENT_RESPONSE_MAX = 64 * 1024 * 1024;
@@ -34,7 +47,7 @@ export interface InferenceConnection {
  * 失敗の種別。fatal は推論の部品を異常にして止める印(400・409・署名と形の不正。§15.2.2)。
  * response は署名が無い・合わない・本文の上限超え・JSON や形の不正(理由 inferenceResponse)。
  */
-export type ClientErrorKind = 'response' | 'timeout' | 'network' | 'aborted' | 'badRequest' | 'busy' | 'loading' | 'gpuMemory' | 'cancelled' | 'modelFailed';
+export type ClientErrorKind = 'response' | 'timeout' | 'network' | 'aborted' | 'badRequest' | 'busy' | 'loading' | 'gpuMemory' | 'cancelled' | 'modelFailed' | 'memory' | 'disk';
 
 export interface ClientError {
   readonly kind: ClientErrorKind;
@@ -191,7 +204,7 @@ function readErrorBody(status: number, body: Buffer): ClientErrorKind | null {
   const e = v['error'];
   if (status === 400 && e === 'badRequest') return 'badRequest';
   if (status === 409 && e === 'busy') return 'busy';
-  if (status === 503 && (e === 'loading' || e === 'gpuMemory' || e === 'cancelled' || e === 'modelFailed')) return e;
+  if (status === 503 && (e === 'loading' || e === 'gpuMemory' || e === 'cancelled' || e === 'modelFailed' || e === 'memory' || e === 'disk')) return e;
   return null;
 }
 
@@ -214,7 +227,7 @@ interface SendSpec {
 function send(conn: InferenceConnection, spec: SendSpec, options: ClientOptions): Promise<ClientResult<Raw>> {
   const now = options.now ?? Date.now;
   const request = options.request ?? httpRequest;
-  const limit = spec.op === 'segment' ? SEGMENT_RESPONSE_MAX : OTHER_RESPONSE_MAX;
+  const limit = LARGE_RESPONSE.has(spec.op) ? SEGMENT_RESPONSE_MAX : OTHER_RESPONSE_MAX;
   const host = `${HOST}:${conn.port}`;
   // hello だけは補正しない(§15.2.3)。
   const time = String(Math.round(spec.op === 'hello' ? now() : now() + conn.offsetMs));
@@ -363,6 +376,173 @@ export async function shutdown(conn: InferenceConnection, options: ClientOptions
   });
 }
 
+// ---- メッシュ化の口(詳細設計 §17.3.4)。requestId は LocalProvider が振る正の安全な整数 ----
+
+export interface MeshOpenBody {
+  readonly requestId: number;
+  readonly kind: 'meshBuild';
+  readonly header: Readonly<Record<string, unknown>>;
+  readonly totalBytes: number;
+}
+
+export interface MeshCloseBody {
+  readonly requestId: number;
+  readonly parts: number;
+  readonly totalBytes: number;
+  readonly sha256: string;
+}
+
+export type JobProgressState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+
+/** /v1/job-progress の答え。state を持たない答え(進みだけ)も受ける。 */
+export interface JobProgressValue {
+  readonly state?: JobProgressState;
+  readonly stage?: string;
+  readonly ratio?: number;
+  readonly detail?: number;
+  readonly result?: { readonly parts: number; readonly totalBytes: number; readonly sha256: string };
+  readonly failure?: { readonly kind: 'resource' | 'modelFailed' | 'timeout'; readonly reason?: string };
+}
+
+export interface PanoDepthBody {
+  readonly requestId: number;
+  readonly width: number;
+  readonly height: number;
+  readonly rgb: Uint8Array;
+}
+
+export interface PanoDepthClientValue {
+  readonly requestId: number;
+  readonly status: FaceStatusCode;
+  readonly model: string;
+  readonly precision: string;
+  /** status が ok のときだけ(float32 × width × height)。 */
+  readonly depth: Float32Array | null;
+}
+
+export interface MeshCompareBody {
+  readonly requestId: number;
+  readonly faceSize: number;
+  readonly faces: readonly { readonly face: number; readonly photo: Uint8Array; readonly render: Uint8Array }[];
+}
+
+export interface MeshCompareClientValue {
+  readonly requestId: number;
+  readonly faces: readonly { readonly face: number; readonly status: FaceStatusCode; readonly items: readonly { readonly box: readonly number[]; readonly text: string }[]; readonly dropped: number }[];
+  readonly model: string;
+  readonly tier: number;
+}
+
+const isHex64 = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+const PROGRESS_STATES: readonly unknown[] = ['queued', 'running', 'done', 'failed', 'cancelled'];
+const FAILURE_KINDS_HTTP: readonly unknown[] = ['resource', 'modelFailed', 'timeout'];
+
+/** 進みの答えを読む。state が未知・done で result が無い・failed で failure が無いものは形の不正(null)。 */
+export function readJobProgress(v: unknown): JobProgressValue | null {
+  if (!isRecord(v) || !hasOnlyKeys(v, [], ['requestId', 'state', 'stage', 'ratio', 'detail', 'result', 'failure'])) return null;
+  const { state, stage, ratio, detail, result, failure } = v;
+  if (state !== undefined && !PROGRESS_STATES.includes(state)) return null;
+  if (stage !== undefined && !(typeof stage === 'string' && stage.length > 0 && stage.length <= 64)) return null;
+  if (ratio !== undefined && !(isFiniteNumber(ratio) && ratio >= 0 && ratio <= 1)) return null;
+  if (detail !== undefined && !isCount(detail)) return null;
+  const out: { -readonly [K in keyof JobProgressValue]: JobProgressValue[K] } = {};
+  if (state !== undefined) out.state = state as JobProgressState;
+  if (stage !== undefined) out.stage = stage as string;
+  if (ratio !== undefined) out.ratio = ratio as number;
+  if (detail !== undefined) out.detail = detail as number;
+  if (state === 'done') {
+    if (!isRecord(result) || !hasOnlyKeys(result, ['parts', 'totalBytes', 'sha256']) || !isCount(result['parts']) || result['parts'] < 1 || !isCount(result['totalBytes']) || !isHex64(result['sha256'])) return null;
+    out.result = { parts: result['parts'], totalBytes: result['totalBytes'], sha256: result['sha256'] };
+  }
+  if (state === 'failed') {
+    if (!isRecord(failure) || !hasOnlyKeys(failure, ['kind'], ['reason']) || !FAILURE_KINDS_HTTP.includes(failure['kind'])) return null;
+    const reason = failure['reason'];
+    if (reason !== undefined && !(typeof reason === 'string' && reason.length <= 64)) return null;
+    out.failure = { kind: failure['kind'] as 'resource' | 'modelFailed' | 'timeout', ...(reason === undefined ? {} : { reason: reason as string }) };
+  }
+  return out;
+}
+
+export async function meshOpen(conn: InferenceConnection, body: MeshOpenBody, options: ClientOptions = {}): Promise<ClientResult<{ readonly requestId: number }>> {
+  const raw = await send(conn, { op: 'meshOpen', method: 'POST', path: '/v1/mesh-open', body: jsonBody(body), contentType: JSON_TYPE }, options);
+  return interpret(raw, (b) => {
+    const v = parseJson(b);
+    return isRecord(v) && hasOnlyKeys(v, ['requestId']) && v['requestId'] === body.requestId ? { requestId: body.requestId } : null;
+  });
+}
+
+export async function meshPart(conn: InferenceConnection, requestId: number, seq: number, bytes: Uint8Array, options: ClientOptions = {}): Promise<ClientResult<{ readonly received: number }>> {
+  const body = buildFrames({ requestId, seq }, [bytes]);
+  const raw = await send(conn, { op: 'meshPart', method: 'POST', path: '/v1/mesh-part', body, contentType: FRAMES_CONTENT_TYPE }, options);
+  return interpret(raw, (b) => {
+    const v = parseJson(b);
+    return isRecord(v) && hasOnlyKeys(v, ['received']) && isCount(v['received']) ? { received: v['received'] } : null;
+  });
+}
+
+export async function meshClose(conn: InferenceConnection, body: MeshCloseBody, options: ClientOptions = {}): Promise<ClientResult<{ readonly started: true }>> {
+  const raw = await send(conn, { op: 'meshClose', method: 'POST', path: '/v1/mesh-close', body: jsonBody(body), contentType: JSON_TYPE }, options);
+  return interpret(raw, (b) => {
+    const v = parseJson(b);
+    return isRecord(v) && hasOnlyKeys(v, ['started']) && v['started'] === true ? { started: true as const } : null;
+  });
+}
+
+export async function jobProgress(conn: InferenceConnection, requestId: number, options: ClientOptions = {}): Promise<ClientResult<JobProgressValue>> {
+  const raw = await send(conn, { op: 'jobProgress', method: 'POST', path: '/v1/job-progress', body: jsonBody({ requestId }), contentType: JSON_TYPE }, options);
+  return interpret(raw, (b) => readJobProgress(parseJson(b)));
+}
+
+export async function meshResult(conn: InferenceConnection, requestId: number, seq: number, options: ClientOptions = {}): Promise<ClientResult<Uint8Array>> {
+  const raw = await send(conn, { op: 'meshResult', method: 'GET', path: `/v1/mesh-result/${requestId}/${seq}`, body: null }, options);
+  return interpret(raw, (b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength));
+}
+
+export async function panoDepth(conn: InferenceConnection, req: PanoDepthBody, options: ClientOptions = {}): Promise<ClientResult<PanoDepthClientValue>> {
+  const body = buildFrames({ requestId: req.requestId, width: req.width, height: req.height }, [req.rgb]);
+  const raw = await send(conn, { op: 'panoDepth', method: 'POST', path: '/v1/pano-depth', body, contentType: FRAMES_CONTENT_TYPE }, options);
+  return interpret(raw, (b) => {
+    const frames = readFrames(b);
+    if (!frames.ok) return null;
+    const h = frames.header;
+    if (!hasOnlyKeys(h, ['requestId', 'status', 'model', 'precision', 'blobs']) || h['requestId'] !== req.requestId || !FACE_STATUSES.includes(h['status'])) return null;
+    if (typeof h['model'] !== 'string' || typeof h['precision'] !== 'string') return null;
+    const status = h['status'] as FaceStatusCode;
+    if (status !== 'ok') return { requestId: req.requestId, status, model: h['model'], precision: h['precision'], depth: null };
+    const blob = frames.blobs[0];
+    if (frames.blobs.length !== 1 || blob === undefined || blob.byteLength !== req.width * req.height * 4) return null;
+    // 塊は本文の部分の見方なので、4 バイトの境に合わせて写す。
+    const depth = new Float32Array(blob.slice().buffer);
+    return { requestId: req.requestId, status, model: h['model'], precision: h['precision'], depth };
+  });
+}
+
+export async function meshCompare(conn: InferenceConnection, req: MeshCompareBody, options: ClientOptions = {}): Promise<ClientResult<MeshCompareClientValue>> {
+  const blobs: Uint8Array[] = [];
+  const faces = req.faces.map((f) => {
+    blobs.push(f.photo, f.render);
+    return { face: f.face, photo: blobs.length - 2, render: blobs.length - 1 };
+  });
+  const body = buildFrames({ requestId: req.requestId, faceSize: req.faceSize, faces }, blobs);
+  const raw = await send(conn, { op: 'meshCompare', method: 'POST', path: '/v1/mesh-compare', body, contentType: FRAMES_CONTENT_TYPE }, options);
+  return interpret(raw, (b) => {
+    const v = parseJson(b);
+    if (!isRecord(v) || !hasOnlyKeys(v, ['requestId', 'faces', 'model', 'tier']) || v['requestId'] !== req.requestId || typeof v['model'] !== 'string' || !isInt(v['tier']) || !Array.isArray(v['faces'])) return null;
+    const out: MeshCompareClientValue['faces'][number][] = [];
+    for (const f of v['faces'] as unknown[]) {
+      if (!isRecord(f) || !hasOnlyKeys(f, ['face', 'status', 'items', 'dropped']) || !isCount(f['face']) || !FACE_STATUSES.includes(f['status']) || !Array.isArray(f['items']) || !isCount(f['dropped'])) return null;
+      const items: { box: readonly number[]; text: string }[] = [];
+      for (const it of f['items'] as unknown[]) {
+        // 箱の範囲と整数・文の長さは MeshService が確かめて切り詰める(ここでは形だけ)。
+        if (!isRecord(it) || !hasOnlyKeys(it, ['box', 'text']) || !Array.isArray(it['box']) || !(it['box'] as unknown[]).every(isFiniteNumber) || typeof it['text'] !== 'string') return null;
+        items.push({ box: [...(it['box'] as number[])], text: it['text'] });
+      }
+      out.push({ face: f['face'], status: f['status'] as FaceStatusCode, items, dropped: f['dropped'] });
+    }
+    return { requestId: req.requestId, faces: out, model: v['model'], tier: v['tier'] };
+  });
+}
+
 /** InferenceProcess が受ける HTTP の相手(試験で差し替える)。 */
 export interface InferenceClient {
   hello: typeof hello;
@@ -371,6 +551,13 @@ export interface InferenceClient {
   segment: typeof segment;
   cancel: typeof cancel;
   shutdown: typeof shutdown;
+  meshOpen: typeof meshOpen;
+  meshPart: typeof meshPart;
+  meshClose: typeof meshClose;
+  jobProgress: typeof jobProgress;
+  meshResult: typeof meshResult;
+  panoDepth: typeof panoDepth;
+  meshCompare: typeof meshCompare;
 }
 
-export const inferenceClient: InferenceClient = { hello, health, translate, segment, cancel, shutdown };
+export const inferenceClient: InferenceClient = { hello, health, translate, segment, cancel, shutdown, meshOpen, meshPart, meshClose, jobProgress, meshResult, panoDepth, meshCompare };

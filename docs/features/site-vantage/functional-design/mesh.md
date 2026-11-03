@@ -139,7 +139,7 @@ GPU を使う形の列にも同じ Open3D を足す(GPU のある PC でもメ�
 
 #### 16.3.4. local と推論の部品
 
-- HTTP の口: §14.3.3 の表に `POST /v1/mesh-open`・`POST /v1/mesh-part`・`POST /v1/mesh-close`・`GET /v1/mesh-result`(塊の番号で分けて受ける)・`POST /v1/pano-depth`・`POST /v1/mesh-compare` を足す。HMAC・拒否の条件・鍵の扱いは §14.3.3〜§14.3.5 と同じ。本文の上限は `mesh-part` 32 MiB、`pano-depth` 16 MiB、`mesh-compare` 64 MiB とする。
+- HTTP の口: §14.3.3 の表に `POST /v1/mesh-open`・`POST /v1/mesh-part`・`POST /v1/mesh-close`・`GET /v1/mesh-result`(塊の番号で分けて受ける)・`POST /v1/pano-depth`・`POST /v1/mesh-compare` を足す。HMAC・拒否の条件・鍵の扱いは §14.3.3〜§14.3.5 と同じ。本文の上限は `mesh-part` 32 MiB(塊。枠の見出しの分は別に足す)、`pano-depth` 16 MiB、`mesh-compare` 64 MiB とする。
 - 面張りの子プロセス: 推論の部品は `meshBuild` を、要求ごとに起動する子プロセス(推論の部品と同じ環境の Python)で行う。子は段階の間と、段階の中の区切り(パノラマごと・光線の束ごと)で取り消しを確かめる。Open3D の 1 回の呼び出し(Poisson 法など)は中で止められないので、取り消しから 2 秒で止まらなければ子を終わらせる。子の親への結び付けと残りの片付けは llama-server と同じ(§14.3.1)。
 - 作業の置き場: 推論の部品は受けた点と格子、途中のメッシュを、導入先の下の作業の置き場に要求 ID ごとに置き、結果を渡した後・取り消し・失敗で消す。消せなかった分は次の起動で消す。点・画像・メッシュを作業の置き場の外とログに書かない(要件 §4.16.4)。
 - 時間の上限(main): `mesh-part` 1 塊 60 秒、`meshBuild` の処理 60 分(仮置き。§16.11 で決め直す)、`pano-depth` 1 枚 2 分、`mesh-compare` 1 枚 5 分。

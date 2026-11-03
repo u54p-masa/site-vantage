@@ -78,7 +78,7 @@ export interface ClientScript {
 
 export const healthValue = (state: HealthValue['state']): HealthValue => ({ state, tier: 2, precision: 'bf16', form: 'native', models: [], gpuMemoryUsedMiB: 0 });
 export const ok = <T>(value: T): ClientResult<T> => ({ ok: true, value });
-export const clientFail = (kind: 'timeout' | 'network' | 'response' | 'loading' | 'cancelled' | 'gpuMemory' | 'modelFailed' | 'badRequest' | 'busy'): ClientResult<never> => ({
+export const clientFail = (kind: 'timeout' | 'network' | 'response' | 'loading' | 'cancelled' | 'gpuMemory' | 'modelFailed' | 'badRequest' | 'busy' | 'memory' | 'disk'): ClientResult<never> => ({
   ok: false,
   error: { kind, fatal: kind === 'response' || kind === 'badRequest' || kind === 'busy' },
 });
@@ -94,7 +94,7 @@ export interface Harness {
   readonly client: InferenceClient;
   /** 次の子の pid と、準備の行で名乗る pid とポート。 */
   ready: { port: number; pid: number; auto: boolean; line?: (port: number, pid: number) => string };
-  script: ClientScript & Partial<Pick<InferenceClient, 'segment' | 'translate' | 'cancel' | 'shutdown'>>;
+  script: ClientScript & Partial<Pick<InferenceClient, 'segment' | 'translate' | 'cancel' | 'shutdown' | 'meshOpen' | 'meshPart' | 'meshClose' | 'jobProgress' | 'meshResult' | 'panoDepth' | 'meshCompare'>>;
   runResult: (command: string, args: readonly string[]) => RunResult | Promise<RunResult>;
   listenDirect: (port: number, pid: number) => Promise<boolean>;
   listenWindows: InferenceProcessDeps['listenWindows'];
@@ -166,6 +166,35 @@ export function makeHarness(root: string, over: Partial<Pick<InferenceProcessDep
     shutdown: async (conn, o) => {
       calls.push({ op: 'shutdown', conn });
       return h.script.shutdown ? h.script.shutdown(conn, o) : ok({});
+    },
+    // メッシュ化の口(詳細設計 §17.3.4)。既定は成功の答え。
+    meshOpen: async (conn, body, o) => {
+      calls.push({ op: 'meshOpen', conn, arg: body });
+      return h.script.meshOpen ? h.script.meshOpen(conn, body, o) : ok({ requestId: body.requestId });
+    },
+    meshPart: async (conn, requestId, seq, bytes, o) => {
+      calls.push({ op: 'meshPart', conn, arg: { requestId, seq, bytes } });
+      return h.script.meshPart ? h.script.meshPart(conn, requestId, seq, bytes, o) : ok({ received: seq });
+    },
+    meshClose: async (conn, body, o) => {
+      calls.push({ op: 'meshClose', conn, arg: body });
+      return h.script.meshClose ? h.script.meshClose(conn, body, o) : ok({ started: true as const });
+    },
+    jobProgress: async (conn, requestId, o) => {
+      calls.push({ op: 'jobProgress', conn, arg: requestId });
+      return h.script.jobProgress ? h.script.jobProgress(conn, requestId, o) : ok({ state: 'running' as const });
+    },
+    meshResult: async (conn, requestId, seq, o) => {
+      calls.push({ op: 'meshResult', conn, arg: { requestId, seq } });
+      return h.script.meshResult ? h.script.meshResult(conn, requestId, seq, o) : ok(new Uint8Array([seq]));
+    },
+    panoDepth: async (conn, req, o) => {
+      calls.push({ op: 'panoDepth', conn, arg: req });
+      return h.script.panoDepth ? h.script.panoDepth(conn, req, o) : ok({ requestId: req.requestId, status: 'ok' as const, model: 'dap', precision: 'fp16', depth: new Float32Array(req.width * req.height) });
+    },
+    meshCompare: async (conn, req, o) => {
+      calls.push({ op: 'meshCompare', conn, arg: req });
+      return h.script.meshCompare ? h.script.meshCompare(conn, req, o) : ok({ requestId: req.requestId, faces: [], model: 'qwen', tier: 2 });
     },
   };
   const run: RunCommand = async (command, args, options) => {

@@ -31,8 +31,8 @@ describe('parseManifest', () => {
     expect(m.models.map((x) => x.licenseUrl.slice(0, 22))).toContain('https://github.com/Qwe');
     expect(m.models.find((x) => x.id === MODEL_IDS.q2)!.include).toEqual(['Qwen3VL-2B-Instruct-Q8_0.gguf', 'mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf']);
     expect(m.models.find((x) => x.id === MODEL_IDS.sam)!.include).toBeNull();
-    expect(m.llama.wsl).toBeNull();
-    expect(m.llama.native.url).toMatch(/^https:\/\/github\.com\/ggml-org\/llama\.cpp\/releases\/download\//);
+    expect(m.llama!.wsl).toBeNull();
+    expect(m.llama!.native.url).toMatch(/^https:\/\/github\.com\/ggml-org\/llama\.cpp\/releases\/download\//);
     // 段の閾値は manifest の値(アプリの定数でない)。
     expect(m.tiers.map((t) => [t.tier, t.residency, t.gpuMiB, t.ramMiB])).toEqual([
       [1, 'swap', 3.5 * GB, 16 * GB],
@@ -44,7 +44,7 @@ describe('parseManifest', () => {
     expect(other.ok && other.manifest.tiers[0]!.gpuMiB).toBe(1234);
     expect(r.ok && samModelIds(m)).toEqual([MODEL_IDS.sam]);
     const withWsl = parseManifest(tweak((x) => (llama(x)['wsl'] = { tag: 'b12063', url: 'https://github.com/ggml-org/llama.cpp/releases/download/b12063/x.tar.gz', sha256: 'f'.repeat(64) })));
-    expect(withWsl.ok && withWsl.manifest.llama.wsl?.tag).toBe('b12063');
+    expect(withWsl.ok && withWsl.manifest.llama!.wsl?.tag).toBe('b12063');
   });
 
   it('UT-1666 manifest.json の形の違いは理由 manifest', () => {

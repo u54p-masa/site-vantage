@@ -23,6 +23,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     cacheLimits: { ...base.cacheLimits, ...patch.cacheLimits },
     model3d: mergeModel3d(base.model3d, patch.model3d),
     aiLabel: { ...base.aiLabel, ...patch.aiLabel },
+    mesh: { ...base.mesh, ...patch.mesh },
   };
 }
 

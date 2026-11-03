@@ -1,4 +1,5 @@
 // 部品のテンプレートと辞書・CSP の原文照合(詳細設計 §1.4・機能設計 §2.11)。
+import { MESH_BUILD_STAGES, MESH_MARK_KINDS, MESH_REASONS, MESH_STAGES } from '../../../src/shared/mesh-api.ts';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -60,6 +61,14 @@ describe('辞書', () => {
     for (const s of ['select', 'extract', 'hash', 'check', 'env', 'verifyEnv', 'askWsl', 'wslImage', 'wslImport', 'wslSetup', 'selectModels', 'consent', 'fetch', 'verifySample', 'record', 'cleanup']) expect(ja).toContain(`aiLabel.install.stage.${s}`);
     for (const op of AI_INSTALL_OPS) expect(ja).toContain(`aiLabel.install.op.${op}`);
     for (const s of ['partial', 'stale', 'unreadable', 'loading']) expect(ja).toContain(`aiLabel.list.${s}`);
+    expect(ja).toContain('aiLabel.install.stage.askCpu');
+    // メッシュ化(詳細設計 §17.3.2): 理由のコード・段階・印は全部、辞書の mesh にだけ置く。
+    for (const r of MESH_REASONS) expect(ja).toContain(`mesh.reason.${r}`);
+    for (const s of [...MESH_STAGES, ...MESH_BUILD_STAGES]) expect(ja).toContain(`mesh.stage.${s}`);
+    for (const k of MESH_MARK_KINDS) expect(ja).toContain(`mesh.mark.${k}`);
+    for (const b of ['noSite', 'noCrop', 'busy', 'probing', 'running', 'op']) expect(ja).toContain(`mesh.block.${b}`);
+    for (const o of ['saving', 'registering', 'exporting', 'loading', 'deleting']) expect(ja).toContain(`mesh.op.${o}`);
+    for (const v of ['gpu', 'cpu']) expect(ja).toContain(`mesh.variant.${v}`);
   });
 });
 

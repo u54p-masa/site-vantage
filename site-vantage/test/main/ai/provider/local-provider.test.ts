@@ -2,11 +2,15 @@
 // 状態の写しは InferenceProcess の口(LocalProcess)を満たす偽で確かめる。能力は ai-judge.ts の判定と同じ値になることを見る。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { judge } from '../../../../src/main/ai/ai-judge.ts';
-import type { ClientResult, SegmentValue } from '../../../../src/main/ai/inference-client.ts';
+import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
+import type { AddressInfo, Socket } from 'node:net';
+import { readFrames } from '../../../../src/main/ai/frames.ts';
+import { signRequest, signResponse } from '../../../../src/main/ai/hmac.ts';
+import { type ClientResult, type SegmentValue, cancel, jobProgress, meshClose, meshOpen, meshPart, meshResult, readJobProgress } from '../../../../src/main/ai/inference-client.ts';
 import type { InferenceState } from '../../../../src/main/ai/inference-process.ts';
 import type { RecordRead } from '../../../../src/main/ai/inference-record.ts';
-import { type LocalProcess, LocalProvider, mapState, runProbeCommand } from '../../../../src/main/ai/provider/local-provider.ts';
-import type { JobEvent, JobRequest, JobResult, ProviderState } from '../../../../src/main/ai/provider/inference-provider.ts';
+import { type LocalProcess, LocalProvider, mapState, meshKinds, runProbeCommand } from '../../../../src/main/ai/provider/local-provider.ts';
+import { type InputOpenRequest, type JobEvent, type JobRequest, type JobResult, type ProviderState, InputError } from '../../../../src/main/ai/provider/inference-provider.ts';
 import { useTmp } from '../../helpers.ts';
 import { GB, manifestValue, probeValue, recordValue } from '../install-fixtures.ts';
 import { type Harness, clientFail, healthValue, makeHarness, never, ok } from '../process-fakes.ts';
@@ -73,6 +77,21 @@ class FakeProcess implements LocalProcess {
   stop: LocalProcess['stop'] = async () => this.go('stopped');
   stopWhenIdle: LocalProcess['stopWhenIdle'] = async () => this.go('stopped');
   failure: LocalProcess['failure'] = () => (this.current === 'failed' ? this.reason : null);
+  ensureStarted: LocalProcess['ensureStarted'] = async () => ({ ok: true });
+  readonly holds: number[] = [0];
+  hold: LocalProcess['hold'] = () => {
+    this.holds[0]!++;
+    return () => void this.holds[0]!--;
+  };
+  meshOpen: LocalProcess['meshOpen'] = async (b) => ({ ok: true, value: { requestId: b.requestId } });
+  meshPart: LocalProcess['meshPart'] = async (_id, seq) => ({ ok: true, value: { received: seq } });
+  meshClose: LocalProcess['meshClose'] = async () => ({ ok: true, value: { started: true } });
+  jobProgress: LocalProcess['jobProgress'] = () => never();
+  meshResult: LocalProcess['meshResult'] = async () => ({ ok: true, value: new Uint8Array(1) });
+  readonly plainCancels: number[] = [];
+  cancelPlain: LocalProcess['cancelPlain'] = (id) => void this.plainCancels.push(id);
+  panoDepth: LocalProcess['panoDepth'] = () => never();
+  meshCompare: LocalProcess['meshCompare'] = () => never();
   state: LocalProcess['state'] = () => this.current;
   onState: LocalProcess['onState'] = (l) => {
     this.listeners.add(l);
@@ -254,7 +273,7 @@ describe('local-provider.ts', () => {
         const caps = await lp.capabilities(tier);
         const j = judge({ record: read, manifest, probe: { kind: 'ok', result: c.probe }, tier });
         expect(caps, `${name} ${tier}`).toMatchObject({ available: j.judgement === 'usable', reasons: j.reasons, tiers: j.tiers, autoTier: j.autoTier, tier: j.tier, tierFallback: j.tierFallback, notices: j.judgement === 'usable' ? j.notices : [] });
-        expect(caps.limits).toEqual({ faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500 });
+        expect(caps.limits).toEqual({ faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, meshBuild: null });
         expect(caps.languages).toEqual({ word: ['en'], sentence: ['*'], translateFrom: ['*'] });
         if (name === 'a') {
           expect(caps.available).toBe(true);
@@ -393,5 +412,392 @@ describe('local-provider.ts', () => {
     await tick(1);
     expect(r).toEqual({ kind: 'timeout' });
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+// ---- メッシュ化(詳細設計 §17.3.3・§17.3.4)----
+
+const meshHeader = { version: 1, points: { count: 10 }, panoramas: [{ index: 0 }] };
+const openReq = (requestId = 'm1', totalBytes = 64): InputOpenRequest => ({ requestId, kind: 'meshBuild', header: meshHeader, totalBytes });
+const SHA = 'a'.repeat(64);
+const callsOf = (h: Harness, op: string) => h.calls.filter((c) => c.op === op).map((c) => c.arg);
+
+/** 推論の部品の起動を進める(準備の行・待ち受けの確かめ・hello)。 */
+async function boot(): Promise<void> {
+  for (let i = 0; i < 5; i++) await tick(0);
+}
+
+describe('local-provider.ts のメッシュ化', () => {
+  it('UT-2060 入力の操作は mesh-open・mesh-part・mesh-close を送り、結果を mesh-result で受け、同じ requestId には同じ jobId', async () => {
+    const { h, p } = onHarness();
+    // a. 開く・塊 2 つ・閉じる・結果の塊 2 つ。
+    const opened = p.openInput(openReq());
+    // b. 開きの途中で同じ requestId をもう一度開く。
+    const again = p.openInput(openReq());
+    await boot();
+    expect(await opened).toEqual({ jobId: 'm1' });
+    expect(await again).toEqual({ jobId: 'm1' });
+    expect(callsOf(h, 'meshOpen')).toHaveLength(1);
+    const open = callsOf(h, 'meshOpen')[0] as { requestId: number; kind: string; header: unknown; totalBytes: number };
+    expect(open).toEqual({ requestId: open.requestId, kind: 'meshBuild', header: meshHeader, totalBytes: 64 });
+    expect(Number.isSafeInteger(open.requestId) && open.requestId > 0).toBe(true);
+    await p.sendInputPart('m1', 0, new Uint8Array(32));
+    await p.sendInputPart('m1', 1, new Uint8Array(32));
+    expect(callsOf(h, 'meshPart').map((a) => { const x = a as { requestId: number; seq: number }; return [x.requestId, x.seq]; })).toEqual([[open.requestId, 0], [open.requestId, 1]]);
+    h.script.jobProgress = async () => ok({ state: 'done' as const, result: { parts: 2, totalBytes: 10, sha256: SHA } });
+    await p.closeInput('m1', { parts: 2, totalBytes: 64, sha256: SHA });
+    expect(callsOf(h, 'meshClose')).toEqual([{ requestId: open.requestId, parts: 2, totalBytes: 64, sha256: SHA }]);
+    await tick(1_000);
+    expect(await p.result('m1')).toEqual({ ok: true, kind: 'meshBuild', value: { parts: 2, totalBytes: 10, sha256: SHA } });
+    expect(await p.resultPart('m1', 0)).toEqual(new Uint8Array([0]));
+    expect(await p.status('m1')).toMatchObject({ state: 'done' });
+    expect(await p.resultPart('m1', 1)).toEqual(new Uint8Array([1]));
+    expect(callsOf(h, 'meshResult')).toEqual([{ requestId: open.requestId, seq: 0 }, { requestId: open.requestId, seq: 1 }]);
+    // 控えは最後の塊を受けたら消す。
+    expect(await p.status('m1')).toEqual({ state: 'unknown' });
+    await expect(p.resultPart('m1', 0)).rejects.toMatchObject({ failure: 'cancelled' });
+  });
+
+  it('UT-2060 503 の memory・disk は resource と理由、塊の失敗はジョブを終わらせず、取り消しは POST /v1/cancel {requestId}', async () => {
+    // d. 503 の本文 disk(開く)と memory(閉じる)。
+    {
+      const { h, p } = onHarness();
+      h.script.meshOpen = async () => clientFail('disk');
+      const r = p.openInput(openReq('d1'));
+      const caught = r.catch((e: unknown) => e);
+      await boot();
+      expect(await caught).toBeInstanceOf(InputError);
+      expect(await caught).toMatchObject({ failure: 'resource', reason: 'disk' });
+      expect(await p.result('d1')).toEqual({ ok: false, failure: 'resource', reason: 'disk' });
+    }
+    {
+      const { h, p } = onHarness();
+      const r = p.openInput(openReq('d2'));
+      await boot();
+      await r;
+      // 塊の時間切れは投げるが、ジョブは開いたまま(呼び手が同じ番号で送り直す)。
+      h.script.meshPart = async () => clientFail('timeout');
+      await expect(p.sendInputPart('d2', 0, new Uint8Array(4))).rejects.toMatchObject({ failure: 'unavailable', reason: 'timeout' });
+      expect(await p.status('d2')).toMatchObject({ state: 'queued' });
+      h.script.meshPart = undefined;
+      await p.sendInputPart('d2', 0, new Uint8Array(4));
+      h.script.meshClose = async () => clientFail('memory');
+      await expect(p.closeInput('d2', { parts: 1, totalBytes: 4, sha256: SHA })).rejects.toMatchObject({ failure: 'resource', reason: 'memory' });
+      expect(await p.result('d2')).toEqual({ ok: false, failure: 'resource', reason: 'memory' });
+    }
+    // e. 取り消し。
+    {
+      const { h, p } = onHarness();
+      const r = p.openInput(openReq('e1'));
+      await boot();
+      await r;
+      await p.closeInput('e1', { parts: 0, totalBytes: 0, sha256: SHA });
+      const id = (callsOf(h, 'meshOpen')[0] as { requestId: number }).requestId;
+      await p.cancel('e1');
+      await tick(0);
+      expect(callsOf(h, 'cancel')).toEqual([id]);
+      expect(await p.status('e1')).toMatchObject({ state: 'cancelled' });
+      // 取り消した後は照会しない。
+      const polls = callsOf(h, 'jobProgress').length;
+      await tick(5_000);
+      expect(callsOf(h, 'jobProgress')).toHaveLength(polls);
+      await expect(p.sendInputPart('e1', 0, new Uint8Array(1))).rejects.toMatchObject({ failure: 'cancelled' });
+    }
+  });
+
+  it('UT-2061 mesh-close の後 1 秒ごとに job-progress を照会し、state を JobEvent と結果と失敗に写す', async () => {
+    const { h, p, events } = onHarness();
+    const answers = [
+      ok({ state: 'queued' as const }),
+      ok({ state: 'running' as const, stage: 'normals', ratio: 0.5, detail: 1 }),
+      ok({ state: 'done' as const, result: { parts: 1, totalBytes: 8, sha256: SHA } }),
+    ];
+    h.script.jobProgress = async () => answers.shift() ?? ok({ state: 'running' as const });
+    const r = p.openInput(openReq('g1'));
+    await boot();
+    await r;
+    await p.closeInput('g1', { parts: 0, totalBytes: 0, sha256: SHA });
+    await tick(999);
+    expect(callsOf(h, 'jobProgress')).toHaveLength(0);
+    await tick(1);
+    expect(callsOf(h, 'jobProgress')).toHaveLength(1);
+    await tick(1_000);
+    expect(events.filter((e) => e.jobId === 'g1').at(-1)).toEqual({ jobId: 'g1', state: 'running', done: 0, total: 1, stage: 'normals', ratio: 0.5, detail: 1 });
+    await tick(1_000);
+    expect(events.filter((e) => e.jobId === 'g1').at(-1)).toEqual({ jobId: 'g1', state: 'done', done: 1, total: 1 });
+    // done で照会を止める。
+    await tick(5_000);
+    expect(callsOf(h, 'jobProgress')).toHaveLength(3);
+    expect(await p.result('g1')).toEqual({ ok: true, kind: 'meshBuild', value: { parts: 1, totalBytes: 8, sha256: SHA } });
+    // failed(resource・disk)と cancelled。
+    for (const [answer, expected] of [
+      [ok({ state: 'failed' as const, failure: { kind: 'resource' as const, reason: 'disk' } }), { ok: false, failure: 'resource', reason: 'disk' }],
+      [ok({ state: 'failed' as const, failure: { kind: 'timeout' as const } }), { ok: false, failure: 'unavailable', reason: 'timeout' }],
+      [ok({ state: 'failed' as const, failure: { kind: 'modelFailed' as const } }), { ok: false, failure: 'unavailable', reason: 'buildFailed' }],
+      [ok({ state: 'cancelled' as const }), { ok: false, failure: 'cancelled' }],
+    ] as const) {
+      const { h: h2, p: p2 } = onHarness();
+      h2.script.jobProgress = async () => answer;
+      const o = p2.openInput(openReq('g2'));
+      await boot();
+      await o;
+      await p2.closeInput('g2', { parts: 0, totalBytes: 0, sha256: SHA });
+      await tick(1_000);
+      expect(await p2.result('g2')).toEqual(expected);
+    }
+  });
+
+  it('UT-W1114 job-progress の state の分岐と、state を持たない答え', async () => {
+    // a〜c は答えの読みで形の不正(fatal な response)。
+    expect(readJobProgress({ state: 'paused' })).toBeNull();
+    expect(readJobProgress({ state: 'done' })).toBeNull();
+    expect(readJobProgress({ state: 'failed' })).toBeNull();
+    expect(readJobProgress({ stage: 'poisson', ratio: 0.2 })).toEqual({ stage: 'poisson', ratio: 0.2 });
+    {
+      const { h, p } = onHarness();
+      h.script.jobProgress = async () => clientFail('response');
+      const o = p.openInput(openReq('w1'));
+      await boot();
+      await o;
+      await p.closeInput('w1', { parts: 0, totalBytes: 0, sha256: SHA });
+      await tick(1_000);
+      expect(await p.result('w1')).toEqual({ ok: false, failure: 'badResponse', reason: 'inferenceResponse' });
+      expect(h.process.state()).toBe('failed');
+    }
+    // d. state を持たない答えは JobEvent にして照会を続ける。e. stage・ratio・detail の無い running。
+    const { h, p, events } = onHarness();
+    const answers = [ok({ stage: 'poisson', ratio: 0.2 }), ok({ state: 'running' as const })];
+    h.script.jobProgress = async () => answers.shift() ?? never();
+    const o = p.openInput(openReq('w2'));
+    await boot();
+    await o;
+    await p.closeInput('w2', { parts: 0, totalBytes: 0, sha256: SHA });
+    await tick(1_000);
+    expect(events.filter((e) => e.jobId === 'w2').at(-1)).toEqual({ jobId: 'w2', state: 'running', done: 0, total: 1, stage: 'poisson', ratio: 0.2 });
+    await tick(1_000);
+    expect(events.filter((e) => e.jobId === 'w2').at(-1)).toEqual({ jobId: 'w2', state: 'running', done: 0, total: 1 });
+    expect(callsOf(h, 'jobProgress')).toHaveLength(2);
+  });
+
+  it('UT-W1116 通り道ごとの待ち行列(cpu の要求は段の載せ替えをせず、推論の部品の起動だけを待つ)', async () => {
+    // a. 推論の部品が起動中に meshBuild の openInput。
+    {
+      const fp = new FakeProcess();
+      fp.go('starting');
+      const started = deferred<{ ok: true }>();
+      const tiers: number[] = [];
+      fp.ensureStarted = (tier) => (tiers.push(tier), started.promise);
+      const opens: number[] = [];
+      fp.meshOpen = async (b) => (opens.push(b.requestId), ok({ requestId: b.requestId }));
+      const lp = new LocalProvider({ process: fp, probe: async () => ({ kind: 'failed' }), record: () => okRecord, manifest: () => manifestValue() });
+      let done = false;
+      void lp.openInput(openReq('a1')).then(() => (done = true));
+      await tick(0);
+      expect(opens).toHaveLength(0);
+      expect(done).toBe(false);
+      started.resolve({ ok: true });
+      await tick(0);
+      expect(opens).toHaveLength(1);
+      expect(done).toBe(true);
+      // b. 段の載せ替えが要る状態でも ensureReady(tier) を呼ばない。
+      expect(tiers).toHaveLength(1);
+    }
+    // b・c. 段の載せ替えが要る状態(段 2 で待機中に段 3)。meshBuild は ensureReady を呼ばず、segment は今までどおり待つ。
+    {
+      const fp = new FakeProcess();
+      fp.go('idle');
+      const readies: number[] = [];
+      fp.ensureReady = (tier) => (readies.push(tier), never());
+      const lp = new LocalProvider({ process: fp, probe: async () => ({ kind: 'failed' }), record: () => okRecord, manifest: () => manifestValue() });
+      await lp.openInput(openReq('b1'));
+      expect(readies).toEqual([]);
+      await lp.submit(segReq('c1', 3));
+      await tick(0);
+      expect(readies).toEqual([3]);
+    }
+    // d. gpu の要求の実行中に meshBuild を閉じる。e. meshBuild の実行中に panoDepth。
+    {
+      const fp = new FakeProcess();
+      fp.go('idle');
+      const sent: string[] = [];
+      const segReply = deferred<ClientResult<SegmentValue>>();
+      fp.segment = () => (sent.push('segment'), segReply.promise);
+      fp.meshClose = async () => (sent.push('meshClose'), ok({ started: true as const }));
+      fp.panoDepth = () => (sent.push('panoDepth'), never());
+      const lp = new LocalProvider({ process: fp, probe: async () => ({ kind: 'failed' }), record: () => okRecord, manifest: () => manifestValue() });
+      await lp.submit(segReq('d1'));
+      await tick(0);
+      await lp.openInput(openReq('d2'));
+      await lp.closeInput('d2', { parts: 0, totalBytes: 0, sha256: SHA });
+      expect(sent).toEqual(['segment', 'meshClose']);
+      // gpu の通り道は送った要求の応答が返るまで占める(取り消しの後も)。
+      await lp.cancel('d1');
+      segReply.resolve(clientFail('cancelled'));
+      await tick(0);
+      await lp.submit({ requestId: 'e1', kind: 'panoDepth', tier: 2, payload: { rgb: new Uint8Array(2048 * 1024 * 3), width: 2048, height: 1024 } });
+      await tick(0);
+      expect(sent).toEqual(['segment', 'meshClose', 'panoDepth']);
+      // cpu の仕事が続く間は無操作で休ませず、待機の停止を止める手を持つ。
+      const stops: string[] = [];
+      fp.stop = async () => void stops.push('stop');
+      await lp.rest('idle');
+      expect(stops).toEqual([]);
+      expect(fp.holds[0]).toBe(1);
+      await lp.cancel('d2');
+      expect(fp.holds[0]).toBe(0);
+      await lp.rest('idle');
+      expect(stops).toEqual(['stop']);
+    }
+  });
+
+  it('UT-2062 能力の requestKinds は調べの Open3D の版と判定で meshBuild・panoDepth・meshCompare を入れる', async () => {
+    const open3d = '0.19.0';
+    const gpuManifest = manifestValue({ open3d });
+    const cpuManifest = manifestValue({ variant: 'cpu', models: [], tiers: [], llama: null, open3d });
+    const cpuProbe = probeValue({ devices: [], cudaAvailable: false, driverCuda: null, torch: null, llama: { tag: null, ok: false }, models: {}, open3d, depthWeights: false, workFreeBytes: 9_000_000_000 });
+    const cases = {
+      a: { probe: probeValue({ open3d, depthWeights: true, workFreeBytes: 9_000_000_000 }), record: recordValue(), manifest: gpuManifest },
+      b: { probe: probeValue({ open3d: '0.18.0', depthWeights: true }), record: recordValue(), manifest: gpuManifest },
+      c: { probe: probeValue({ open3d: null, depthWeights: true }), record: recordValue(), manifest: gpuManifest },
+      d: { probe: cpuProbe, record: recordValue([], { current: { version: '1.2.3', form: 'native', apiVersion: 1, variant: 'cpu' } }), manifest: cpuManifest },
+    };
+    const caps: Record<string, Awaited<ReturnType<LocalProvider['capabilities']>>> = {};
+    for (const [name, c] of Object.entries(cases)) {
+      const read: RecordRead = { state: 'ok', record: c.record };
+      const lp = new LocalProvider({ process: new FakeProcess(), probe: async () => ({ kind: 'ok', result: c.probe }), record: () => read, manifest: () => c.manifest });
+      caps[name] = await lp.capabilities('auto');
+      if (name === 'd') expect(lp.state(), 'cpu の形は unavailable にしない').toEqual({ state: 'stopped' });
+    }
+    expect(caps['a']!.requestKinds).toEqual(['segment', 'translate', 'meshBuild', 'panoDepth', 'meshCompare']);
+    expect(caps['b']!.requestKinds).toEqual(['segment', 'translate']);
+    expect(caps['c']!.requestKinds).toEqual(['segment', 'translate']);
+    expect(caps['d']!.requestKinds).toEqual(['meshBuild']);
+    expect(caps['d']!.available).toBe(false);
+    expect(caps['d']!.reasons).toEqual(['cpuOnly']);
+    for (const n of ['a', 'd']) {
+      expect(caps[n]!.limits.meshBuild, n).toEqual({ inputBytesMax: 4 * 1024 ** 3, pointsMax: 50_000_000, panoramasMax: 200, concurrentMax: 1 });
+      expect(caps[n]!.limits.workFreeBytes, n).toBe(9_000_000_000);
+    }
+    for (const n of ['b', 'c']) expect(caps[n]!.limits.meshBuild, n).toBeNull();
+    expect(caps['a']!.variant).toBe('gpu');
+    expect(caps['d']!.variant).toBe('cpu');
+    expect(caps['d']!.depthReason).toBe('noGpu');
+    expect(caps['a']!.depthReason).toBeNull();
+    expect(caps['a']!.lanes).toEqual({ gpu: 1, cpu: 1 });
+    // panoDepth を入れない理由: 重みが無い・空き VRAM が閾値より少ない。
+    const kinds = (probe: ReturnType<typeof probeValue>) => {
+      const read: RecordRead = { state: 'ok', record: recordValue() };
+      const j = judge({ record: read, manifest: gpuManifest, probe: { kind: 'ok', result: probe }, tier: 'auto' });
+      return meshKinds({ record: read, manifest: gpuManifest, probe: { kind: 'ok', result: probe }, judge: j, variant: 'gpu' });
+    };
+    expect(kinds(probeValue({ open3d, depthWeights: false })).depthReason).toBe('noDepthModel');
+    expect(kinds(probeValue({ open3d, depthWeights: true, freeMiB: 3.4 * GB })).depthReason).toBe('gpuMemory');
+    expect(kinds(probeValue({ open3d, depthWeights: true, devices: [] })).depthReason).toBe('noGpu');
+  });
+});
+
+describe('local-provider.ts のメッシュ化の HTTP(inference-client.ts の口)', () => {
+  const KEY = Buffer.from('SV-SECRET-KEY-MARKER-0123456789!', 'latin1');
+  interface Seen { readonly method: string; readonly url: string; readonly headers: IncomingMessage['headers']; readonly body: Buffer }
+
+  async function server(answer: (seen: Seen, res: ServerResponse) => void): Promise<{ port: number; seen: Seen[]; sockets: Set<Socket>; close: () => Promise<void> }> {
+    const seen: Seen[] = [];
+    const sockets = new Set<Socket>();
+    const srv: Server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        const s = { method: req.method ?? '', url: req.url ?? '', headers: req.headers, body: Buffer.concat(chunks) };
+        seen.push(s);
+        answer(s, res);
+      });
+    });
+    srv.on('connection', (s: Socket) => {
+      sockets.add(s);
+      s.on('close', () => sockets.delete(s));
+    });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+    return {
+      port: (srv.address() as AddressInfo).port,
+      seen,
+      sockets,
+      close: () => new Promise<void>((r) => {
+        for (const s of sockets) s.destroy();
+        srv.close(() => r());
+      }),
+    };
+  }
+
+  const send = (s: Seen, res: ServerResponse, status: number, body: Buffer | string, type = 'application/json'): void => {
+    const b = typeof body === 'string' ? Buffer.from(body) : body;
+    res.writeHead(status, { 'Content-Type': type, 'Content-Length': String(b.byteLength), 'X-SV-Signature': signResponse(KEY, { nonce: String(s.headers['x-sv-nonce']), status, body: b }) });
+    res.end(b);
+  };
+
+  async function until(cond: () => boolean): Promise<void> {
+    for (let i = 0; i < 2000 && !cond(); i++) await new Promise((r) => setImmediate(r));
+    expect(cond()).toBe(true);
+  }
+
+  it('UT-2060 本文は mesh-open {requestId, kind, header, totalBytes}・mesh-part {requestId, seq}・mesh-close {requestId, parts, totalBytes, sha256} で HMAC が付き、結果は GET /v1/mesh-result/<requestId>/<seq>', async () => {
+    vi.useRealTimers();
+    const fake = await server((s, res) => {
+      if (s.url === '/v1/mesh-open') send(s, res, 200, JSON.stringify({ requestId: 7 }));
+      else if (s.url === '/v1/mesh-part') send(s, res, 200, JSON.stringify({ received: 0 }));
+      else if (s.url === '/v1/mesh-close') send(s, res, 200, JSON.stringify({ started: true }));
+      else if (s.url === '/v1/cancel') send(s, res, 200, JSON.stringify({ found: true }));
+      else if (s.url === '/v1/job-progress') send(s, res, 503, JSON.stringify({ error: 'disk' }));
+      else send(s, res, 200, Buffer.from([9, 8, 7]), 'application/octet-stream');
+    });
+    try {
+      const c = { port: fake.port, key: KEY, offsetMs: 0 };
+      expect(await meshOpen(c, { requestId: 7, kind: 'meshBuild', header: { a: 1 }, totalBytes: 10 })).toEqual({ ok: true, value: { requestId: 7 } });
+      expect(await meshPart(c, 7, 0, new Uint8Array([1, 2, 3]))).toEqual({ ok: true, value: { received: 0 } });
+      expect(await meshClose(c, { requestId: 7, parts: 1, totalBytes: 3, sha256: SHA })).toEqual({ ok: true, value: { started: true } });
+      expect(await meshResult(c, 7, 2)).toEqual({ ok: true, value: new Uint8Array([9, 8, 7]) });
+      expect(await cancel(c, 7)).toEqual({ ok: true, value: { found: true } });
+      // d. 503 の本文 disk。
+      expect(await jobProgress(c, 7)).toEqual({ ok: false, error: { kind: 'disk', fatal: false } });
+      const [open, part, close, result, cancelReq] = fake.seen;
+      expect([open!.method, open!.url]).toEqual(['POST', '/v1/mesh-open']);
+      expect(JSON.parse(open!.body.toString())).toEqual({ requestId: 7, kind: 'meshBuild', header: { a: 1 }, totalBytes: 10 });
+      const frames = readFrames(part!.body);
+      expect(frames.ok && frames.header).toMatchObject({ requestId: 7, seq: 0 });
+      expect(frames.ok && [...frames.blobs[0]!]).toEqual([1, 2, 3]);
+      expect(JSON.parse(close!.body.toString())).toEqual({ requestId: 7, parts: 1, totalBytes: 3, sha256: SHA });
+      expect([result!.method, result!.url]).toEqual(['GET', '/v1/mesh-result/7/2']);
+      expect(JSON.parse(cancelReq!.body.toString())).toEqual({ requestId: 7 });
+      for (const s of fake.seen) {
+        const expected = signRequest(KEY, { method: s.method, path: s.url, host: `127.0.0.1:${fake.port}`, time: String(s.headers['x-sv-time']), nonce: String(s.headers['x-sv-nonce']), body: s.body.byteLength === 0 ? null : s.body });
+        expect(s.headers['x-sv-signature'], s.url).toBe(expected);
+      }
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it('UT-2060 mesh-open は 5 秒・mesh-part は 60 秒・mesh-close は 30 秒で timeout', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const fake = await server(() => undefined);
+    try {
+      const c = { port: fake.port, key: KEY, offsetMs: 0 };
+      const ops: [string, number, () => Promise<ClientResult<unknown>>][] = [
+        ['mesh-open', 5_000, () => meshOpen(c, { requestId: 1, kind: 'meshBuild', header: {}, totalBytes: 1 })],
+        ['mesh-part', 60_000, () => meshPart(c, 1, 0, new Uint8Array(1))],
+        ['mesh-close', 30_000, () => meshClose(c, { requestId: 1, parts: 1, totalBytes: 1, sha256: SHA })],
+      ];
+      for (const [name, limit, run] of ops) {
+        let result: ClientResult<unknown> | undefined;
+        void run().then((r) => (result = r));
+        await until(() => fake.sockets.size === 1);
+        await vi.advanceTimersByTimeAsync(limit - 1);
+        expect(result, name).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(result, name).toEqual({ ok: false, error: { kind: 'timeout', fatal: false } });
+        await until(() => fake.sockets.size === 0);
+      }
+    } finally {
+      await fake.close();
+    }
   });
 });

@@ -55,6 +55,9 @@ import { Model3dUiState } from './model3d/model3d-ops-panel.ts';
 import { PlaceDialog, type PlaceDialogRequest, rejectPickedModelFile } from './model3d/place-dialog.ts';
 import { ViewMenu, type ViewMenuItem } from './model3d/view-menu.ts';
 import { StatusLine } from './status-line.ts';
+import { MeshCompare } from './mesh/mesh-compare.ts';
+import { MeshService } from '../services/mesh.service.ts';
+import { MeshController } from '../view/mesh/mesh-controller.ts';
 
 /** scripts/build.ts --test-hooks のときだけ真(angular.json の define。詳細設計 §3.4)。 */
 declare const __SV_TEST_HOOKS__: boolean;
@@ -186,12 +189,20 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <div class="stage">
       <canvas #canvas data-testid="view-canvas" (contextmenu)="$event.preventDefault()"></canvas>
       <div #layer class="measure-layer" data-testid="measure-layer"></div>
+      @if (meshRect(); as r) {
+        <div class="mesh-rect" [style.left.px]="r.x" [style.top.px]="r.y" [style.width.px]="r.w" [style.height.px]="r.h"></div>
+      }
+      @if (mesh.comparing() !== null) {
+        @if (meshController(); as mc) {
+          <sv-mesh-compare [controller]="mc" />
+        }
+      }
       @if (poi.hovered(); as h) {
         @if (tip(); as p) {
           <div class="poi-tip" data-testid="poi-tooltip" [style.left.px]="p.x + 14" [style.top.px]="p.y + 18">
@@ -281,6 +292,7 @@ interface MenuState {
     .poi-tip { position: absolute; max-width: 260px; padding: 6px 10px; font-size: 12px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); pointer-events: none; }
     .tip-title { font-weight: 600; overflow-wrap: anywhere; }
     .tip-type { color: var(--muted); }
+    .mesh-rect { position: absolute; border: 1px dashed var(--accent); background: rgba(51, 204, 255, 0.12); pointer-events: none; }
     .cards { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
   `,
 })
@@ -298,6 +310,11 @@ export class Viewport implements OnDestroy {
   protected readonly measure = inject(MeasureService);
   protected readonly poi = inject(PoiService);
   readonly #aiLabel = inject(AiLabelService);
+  protected readonly mesh = inject(MeshService);
+  /** メッシュ化の層とコントローラ(詳細設計 §17.5.4。3D 表示ができる前は null)。 */
+  protected readonly meshController = signal<MeshController | null>(null);
+  /** Alt + ドラッグの矩形の選択(canvas の CSS px)。 */
+  protected readonly meshRect = signal<{ x: number; y: number; w: number; h: number } | null>(null);
   readonly #labels = inject(LabelService);
   /** 3D 表示のフレームの時間(ms。試験の口 frameTimes。詳細設計 §15.11)。古いものから捨てる。 */
   readonly #frameTimes: number[] = [];
@@ -597,6 +614,7 @@ export class Viewport implements OnDestroy {
     this.#startModel3d(engine, controller);
     this.#labels.attachView(controller.view);
     this.#aiLabel.attachView(controller.view);
+    this.#startMesh(engine, controller, canvas);
     this.site.attachView(controller);
     this.poi.attachView(controller);
     this.#crop.attachView(controller);
@@ -626,6 +644,8 @@ export class Viewport implements OnDestroy {
         pickAt: (x, y) => this.#probePick(x, y),
         project: (p) => this.controller()?.projectPoint([p.x, p.y, p.z]) ?? null,
         aiRun: () => this.#aiLabel.probe(),
+        meshRun: () => this.mesh.probe(),
+        meshLayer: () => this.mesh.layerProbe(),
         frameTimes: () => (this.controller() === null ? null : [...this.#frameTimes]),
         aiWorkFiles: () => countWorkFiles(),
       });
@@ -639,6 +659,79 @@ export class Viewport implements OnDestroy {
         }),
       );
     }
+  }
+
+  /** メッシュ化の層と面の選択(詳細設計 §17.5.4・§17.5.5)。選択のモードの間、左クリックは面の選択で、見回しは 4 px より動かしたときだけ。 */
+  #startMesh(engine: ViewEngine, controller: SiteViewController, canvas: HTMLCanvasElement): void {
+    const mc = new MeshController({
+      scene: engine.scene,
+      renderer: engine.renderer,
+      requestRender: () => engine.requestRender(),
+      cloudRoot: controller.view.root,
+      pickQuery: (x, y) => controller.pickQuery(x, y),
+      camera: () => engine.camera,
+      size: () => ({ width: engine.width, height: engine.height }),
+    });
+    this.meshController.set(mc);
+    this.mesh.attachReader(controller.view);
+    this.mesh.attachView(mc);
+    const DRAG_PX = 4;
+    let down: { x: number; y: number; rect: boolean } | null = null;
+    const local = (e: PointerEvent): { x: number; y: number } => {
+      const r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    const onDown = (e: PointerEvent): void => {
+      if (!this.mesh.selecting() || e.button !== 0) return;
+      const p = local(e);
+      down = { ...p, rect: e.altKey };
+      if (e.altKey) {
+        // 矩形の選択の間は見回さない。
+        e.stopImmediatePropagation();
+        e.preventDefault();
+      }
+    };
+    const onMove = (e: PointerEvent): void => {
+      if (down === null || !down.rect) return;
+      const p = local(e);
+      this.meshRect.set({ x: Math.min(down.x, p.x), y: Math.min(down.y, p.y), w: Math.abs(p.x - down.x), h: Math.abs(p.y - down.y) });
+      e.stopImmediatePropagation();
+    };
+    const onUp = (e: PointerEvent): void => {
+      const d = down;
+      down = null;
+      if (d === null || !this.mesh.selecting()) return;
+      const p = local(e);
+      const mode = e.shiftKey ? 'add' : e.ctrlKey || e.metaKey ? 'remove' : 'replace';
+      if (d.rect) {
+        this.meshRect.set(null);
+        e.stopImmediatePropagation();
+        this.mesh.selectFaces(mc.facesInRect({ x0: d.x, y0: d.y, x1: p.x, y1: p.y }), mode === 'replace' ? 'replace' : mode);
+        return;
+      }
+      if (Math.hypot(p.x - d.x, p.y - d.y) > DRAG_PX) return;
+      this.mesh.selectFaces(mc.connectedFaces(p.x, p.y, this.mesh.deleted()), mode);
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (!this.mesh.selecting() || this.mesh.result() === null) return;
+      const t = e.target as HTMLElement | null;
+      if (t !== null && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (e.key === 'Delete') this.mesh.deleteFaces();
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') this.mesh.undo();
+      else if (e.key === 'Escape' && this.mesh.comparing() === null) this.mesh.clearSelection();
+      else return;
+      e.preventDefault();
+    };
+    canvas.addEventListener('pointerdown', onDown, true);
+    canvas.addEventListener('pointermove', onMove, true);
+    canvas.addEventListener('pointerup', onUp, true);
+    window.addEventListener('keydown', onKey);
+    this.#off.push(() => {
+      canvas.removeEventListener('pointerdown', onDown, true);
+      canvas.removeEventListener('pointermove', onMove, true);
+      canvas.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('keydown', onKey);
+    });
   }
 
   /** 3D モデルの層とコントローラを載せる(詳細設計 §14.6・§14.7)。 */
@@ -844,6 +937,9 @@ export class Viewport implements OnDestroy {
     this.poi.detachView();
     this.#labels.detachView();
     this.#aiLabel.attachView(null);
+    this.mesh.attachView(null);
+    this.mesh.attachReader(null);
+    this.meshController()?.dispose();
     for (const off of this.#off.splice(0)) off();
     this.#model3d?.dispose();
     this.#adapter.attach(null);

@@ -1,7 +1,8 @@
 // 偽の推論の口(詳細設計 §15.11)。InferenceProvider を満たし、能力・状態・ジョブの結果と失敗の種別を筋書きで返す。子プロセスと HTTP を起こさない。
 // アプリの側(AiService など)の単体試験が使う。口の型に無いものは試験の操作(set*・complete・控えの配列)だけで、口のメンバとしては生やさない。
-import type {
-  Capabilities, FaceResult, FailureKind, InferenceProvider, JobEvent, JobRequest, JobResult, JobState, JobStatus, ProviderState, RestReason, SegmentValue, TierSetting,
+import {
+  type Capabilities, type FaceResult, type FailureKind, type InferenceProvider, type InputClose, type InputOpenRequest, type JobEvent, type JobRequest, type JobResult, type JobState,
+  type JobStatus, type ProviderState, type RestReason, type SegmentValue, type TierSetting, InputError,
 } from '../../../src/main/ai/provider/inference-provider.ts';
 import type { AiReason } from '../../../src/shared/ai-api.ts';
 
@@ -179,6 +180,36 @@ export class FakeProvider implements InferenceProvider {
 
   async rest(reason: RestReason): Promise<void> {
     this.rested.push(reason);
+  }
+
+  // ---- 入力を分けて送る(meshBuild。詳細設計 §17.3.3)。記録だけを持ち、結果の塊は試験が resultParts に置く ----
+
+  /** 開いた入力(同じ requestId の 2 回目は数えない)。 */
+  readonly inputs: { readonly request: InputOpenRequest; readonly parts: { readonly seq: number; readonly bytes: Uint8Array }[]; close: InputClose | null }[] = [];
+  /** jobId → 結果の塊(resultPart が返す)。 */
+  readonly resultParts = new Map<string, readonly Uint8Array[]>();
+
+  async openInput(request: InputOpenRequest): Promise<{ readonly jobId: string }> {
+    if (!this.inputs.some((i) => i.request.requestId === request.requestId)) this.inputs.push({ request, parts: [], close: null });
+    return { jobId: request.requestId };
+  }
+
+  async sendInputPart(jobId: string, seq: number, bytes: Uint8Array): Promise<void> {
+    const input = this.inputs.find((i) => i.request.requestId === jobId);
+    if (input === undefined) throw new InputError('cancelled');
+    input.parts.push({ seq, bytes });
+  }
+
+  async closeInput(jobId: string, close: InputClose): Promise<void> {
+    const input = this.inputs.find((i) => i.request.requestId === jobId);
+    if (input === undefined) throw new InputError('cancelled');
+    input.close = close;
+  }
+
+  async resultPart(jobId: string, seq: number): Promise<Uint8Array> {
+    const part = this.resultParts.get(jobId)?.[seq];
+    if (part === undefined) throw new InputError('cancelled');
+    return part;
   }
 
   private end(jobId: string, job: FakeJob, result: JobResult): void {

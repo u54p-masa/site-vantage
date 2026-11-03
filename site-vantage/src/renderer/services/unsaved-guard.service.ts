@@ -5,6 +5,7 @@ import { computed, signal } from '@angular/core';
 import type { Model3dBridge } from '../../shared/model3d-api.ts';
 import { countDrafts, draftKey, EMPTY_DRAFTS, putDrafts, takeDrafts, type DraftEntry, type DraftSet, type DraftTable } from '../view/model3d/drafts.ts';
 import type { InstanceConfirmReason, InstanceService } from './instance.service.ts';
+import type { MeshService } from './mesh.service.ts';
 import type { Model3dBusyService } from './model3d-busy.service.ts';
 import type { Model3dSceneService } from './model3d-scene.service.ts';
 import type { PlacementCatalogService } from './placement-catalog.service.ts';
@@ -26,6 +27,8 @@ export interface UnsavedGuardDeps {
   readonly busy: Pick<Model3dBusyService, 'card' | 'abortCurrent' | 'whenIdle'>;
   readonly catalog: Pick<PlacementCatalogService, 'siteOpened' | 'siteClosing' | 'setDraftSource'>;
   readonly bridge: Pick<Model3dBridge, 'appClose' | 'onAppCloseRequested'>;
+  /** 保存していないメッシュ化の結果(機能設計 §16.10.1)。ログアウトでは数えずに捨てる。省けば数えない。 */
+  readonly mesh?: Pick<MeshService, 'unsavedCount' | 'discardUnsaved'>;
 }
 
 export class UnsavedGuardService {
@@ -58,9 +61,14 @@ export class UnsavedGuardService {
 
   /** 未保存の確認。無ければダイアログを出さずに真。キャンセルは偽で何も変えない。確定は操作を取りやめ、未保存を捨ててから真。 */
   async confirm(reason: ConfirmReason): Promise<boolean> {
-    const count = this.totalCount();
+    // ログアウトではメッシュ化の結果を確かめずに捨てる(機能設計 §16.10.1)。
+    const mesh = reason === 'logout' ? 0 : (this.#deps.mesh?.unsavedCount() ?? 0);
+    const count = this.totalCount() + mesh;
     const busy = this.#deps.busy.card() !== null;
-    if (count === 0 && !busy) return true;
+    if (count === 0 && !busy) {
+      if (reason === 'logout') await this.#deps.mesh?.discardUnsaved();
+      return true;
+    }
     // 前の確認が残っていればキャンセルとして閉じる。
     this.#answer?.(false);
     const accepted = await new Promise<boolean>((resolve) => {
@@ -75,6 +83,7 @@ export class UnsavedGuardService {
       await this.#deps.busy.whenIdle();
     }
     this.#deps.scene.discardAll();
+    await this.#deps.mesh?.discardUnsaved();
     return true;
   }
 

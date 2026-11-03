@@ -5,6 +5,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, powerMonitor, protocol, safeStorage, session, shell } from 'electron';
+import { MeshPanoPreparer } from './mesh/mesh-pano.ts';
+import { registerMeshIpc } from './mesh/mesh-ipc.ts';
+import { MeshRepository } from './mesh/mesh-repository.ts';
+import { MeshService } from './mesh/mesh-service.ts';
+import { MeshWork } from './mesh/mesh-work.ts';
+import { RunLock } from './ai/run-lock.ts';
 import { CHANNELS } from '../shared/bridge-api.ts';
 import { AiService } from './ai/ai-service.ts';
 import { registerAiIpc } from './ai/ai-ipc.ts';
@@ -30,7 +36,15 @@ import type { StorageProvider } from './model3d/storage-provider.ts';
 import { NetworkGuard, OriginAllowlist } from './network-guard.ts';
 import { safeLog } from './safe-log.ts';
 import { SettingsStore } from './settings-store.ts';
-import { RENDERER_AI_RUN_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION, RENDERER_BUDGET_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../shared/test-probe.ts';
+import {
+  RENDERER_AI_RUN_EXPRESSION,
+  RENDERER_AI_WORK_FILES_EXPRESSION,
+  RENDERER_BUDGET_EXPRESSION,
+  RENDERER_FRAME_TIMES_EXPRESSION,
+  RENDERER_MESH_LAYER_EXPRESSION,
+  RENDERER_MESH_RUN_EXPRESSION,
+  RENDERER_VOLUME_EXPRESSION,
+} from '../shared/test-probe.ts';
 import {
   InferenceTraffic,
   IpcLog,
@@ -148,7 +162,15 @@ async function start(): Promise<void> {
   let root = defaultInferenceRoot(process.env);
   let traffic: InferenceTraffic | null = null;
   const local: { process: InferenceProcess | null } = { process: null };
-  let providerTable: Readonly<Record<string, ProviderFactory>> = PROVIDERS;
+  // local の推論の部品の実体は、メッシュ化の起動の口(§17.4.1)のためにどの形でも控える。
+  let providerTable: Readonly<Record<string, ProviderFactory>> = {
+    ...PROVIDERS,
+    local: (c) => {
+      const bundle = createLocalProvider(c);
+      local.process = bundle.process;
+      return { provider: bundle.provider, admin: bundle.admin };
+    },
+  };
   const providerCtx: { -readonly [K in keyof ProviderContext]: ProviderContext[K] } = {
     root,
     platform,
@@ -177,19 +199,46 @@ async function start(): Promise<void> {
     traffic.observe();
   }
   const { provider, admin } = createProvider(settings.settings.aiLabel.provider, providerCtx, providerTable);
+  // 実行の錠(AI のラベル付けとメッシュ化で 1 つ。詳細設計 §17.1.6)。
+  const lock = new RunLock();
+  const cloudVersions = new CloudVersions(cloudVersionsFile(userData));
+  const freeDiskBytes = async (): Promise<number> => {
+    const s = await statfs(userData);
+    return s.bavail * s.bsize;
+  };
   const ai = new AiService({
+    lock,
     provider,
     admin,
     settings: () => settings.settings.aiLabel,
     labels: new LabelRepository(storage),
-    cloudVersions: new CloudVersions(cloudVersionsFile(userData)),
+    cloudVersions,
     send: (channel, payload) => send(channel, payload),
     createWorker: () => new Worker(PANO_WORKER),
-    freeDiskBytes: async () => {
-      const s = await statfs(userData);
-      return s.bavail * s.bsize;
-    },
+    freeDiskBytes,
   });
+  // メッシュ化(詳細設計 §17.1.6・§17.4)。結果は 3D モデルと同じ保存先の結果の置き場に置く。
+  const meshWork = new MeshWork(userData);
+  const mesh = new MeshService({
+    provider,
+    ai,
+    lock,
+    work: meshWork,
+    repository: new MeshRepository(storage),
+    cloudVersions,
+    createPano: (spec) => new MeshPanoPreparer({ ...spec, provider, createWorker: () => new Worker(PANO_WORKER) }),
+    startInference: () => {
+      const p = local.process;
+      if (p !== null && (p.state() === 'stopped' || p.state() === 'failed')) void p.ensureStarted(1).catch(() => undefined);
+    },
+    freeDiskBytes,
+    showSaveDialog: async (defaultName) => {
+      const r = await dialog.showSaveDialog(win, { defaultPath: defaultName, filters: [{ name: 'PLY', extensions: ['ply'] }] });
+      return r.canceled || r.filePath === undefined || r.filePath === '' ? null : r.filePath;
+    },
+    send: (channel, payload) => send(channel, payload),
+  });
+  void meshWork.cleanup().catch(() => undefined);
 
   const backend = new Backend({
     cache,
@@ -212,11 +261,13 @@ async function start(): Promise<void> {
     },
     volumes: new VolumeStore(userData),
     ai,
+    mesh,
     ...(probe === null ? {} : { onSecret: (kind, value) => probe.ledger.add(kind, value) }),
   });
   const record = probe === null ? undefined : (entry: Parameters<IpcLog['invoke']>[0]) => probe.log.invoke(entry);
   registerIpc(ipcMain, appContents, backend, record);
   registerAiIpc(ipcMain, appContents, ai, record);
+  registerMeshIpc(ipcMain, appContents, mesh, record);
   // 残った推論の部品の片付け(§15.3.3)の後に、未完の片付けと調べを始める。どちらも起動を待たせない。
   const run = createRunCommand();
   void cleanupLeftover({ root, platform, run, wslExe: join(system32, 'wsl.exe'), processPath: defaultProcessPath(platform, run, readlink) })
@@ -256,7 +307,9 @@ async function start(): Promise<void> {
     const aiExpressions = { aiRun: RENDERER_AI_RUN_EXPRESSION, frameTimes: RENDERER_FRAME_TIMES_EXPRESSION, aiWorkFiles: RENDERER_AI_WORK_FILES_EXPRESSION } as const;
     const readRendererAi = async (name: keyof typeof aiExpressions): Promise<unknown> => (await appContents()?.executeJavaScript(aiExpressions[name])) ?? null;
     const aiHooks = { provider, process: local.process, admin, traffic: traffic ?? new InferenceTraffic() };
-    installTestHooks(globalThis, createTestHooks({ backend, guard, allowlist, opened, ...probe, readRenderer, readVolume, storage: storageHooks, ai: aiHooks, readRendererAi }));
+    const readRendererMesh = async (name: 'meshRun' | 'meshLayer'): Promise<unknown> =>
+      (await appContents()?.executeJavaScript(name === 'meshRun' ? RENDERER_MESH_RUN_EXPRESSION : RENDERER_MESH_LAYER_EXPRESSION)) ?? null;
+    installTestHooks(globalThis, createTestHooks({ backend, guard, allowlist, opened, ...probe, readRenderer, readVolume, storage: storageHooks, ai: aiHooks, readRendererAi, readRendererMesh }));
   }
 
   app.on('window-all-closed', () => app.quit());
@@ -267,6 +320,7 @@ async function start(): Promise<void> {
     quitting = true;
     event.preventDefault();
     // 推論の部品は実行を取り消して停止を最大 5 秒だけ待つ(§15.3.3)。終わり切らなくても標準入力の終わりで自分で止まる。
+    mesh.shutdown();
     void Promise.all([cache.close().catch(() => safeLog('cacheIndexWriteFailed')), ai.shutdown().catch(() => undefined)]).finally(() => app.quit());
   });
   app.on('second-instance', () => {

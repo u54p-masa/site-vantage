@@ -170,6 +170,18 @@ export class UnavailableStorage implements StorageProvider {
   removeLabelInstance(): Promise<void> {
     return unavailable();
   }
+  listResults(): Promise<never> {
+    return unavailable();
+  }
+  getResult(): Promise<never> {
+    return unavailable();
+  }
+  putResult(): Promise<never> {
+    return unavailable();
+  }
+  removeResult(): Promise<never> {
+    return unavailable();
+  }
   watch(): () => void {
     return () => undefined;
   }

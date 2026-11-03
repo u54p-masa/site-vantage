@@ -63,7 +63,7 @@ describe('UT-1770 ai と labels のチャネルと理由のコードの集合が
   });
 
   it('2. 理由のコードが §15.9.2 の表の 5 区分の和と一致する', () => {
-    expect([...AI_JUDGE_REASONS]).toEqual(['notInstalled', 'noGpu', 'oldDriver', 'noSamWeights', 'lowMemory', 'recordBroken', 'apiMismatch', 'probeTimeout', 'probeFailed', 'noTier', 'providerLimits']);
+    expect([...AI_JUDGE_REASONS]).toEqual(['notInstalled', 'noGpu', 'oldDriver', 'noSamWeights', 'lowMemory', 'recordBroken', 'apiMismatch', 'probeTimeout', 'probeFailed', 'noTier', 'providerLimits', 'cpuOnly']);
     expect([...AI_FALLBACK_REASONS]).toEqual(['modelMissing', 'gpuMemory', 'hostMemory']);
     expect([...AI_SKIP_REASONS]).toEqual(['panoNetwork', 'panoNotFound', 'panoCorrupt', 'faceFormat', 'faceTimeout', 'faceModel', 'responseShape']);
     expect([...AI_STOP_REASONS]).toEqual([

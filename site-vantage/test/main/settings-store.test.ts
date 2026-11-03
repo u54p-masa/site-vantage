@@ -26,7 +26,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' } });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 } });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -49,7 +49,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'cacheLimits', 'crops', 'dollhouses', 'instances', 'language', 'measureDigits', 'model3d', 'panels', 'pointBudget', 'pointSize', 'showPois', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'cacheLimits', 'crops', 'dollhouses', 'instances', 'language', 'measureDigits', 'mesh', 'model3d', 'panels', 'pointBudget', 'pointSize', 'showPois', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -540,5 +540,31 @@ describe('UT-1777 設定の aiLabel の既定と範囲', () => {
     expect(r.value.settings.aiLabel).toEqual({ ...DEF, radius: 20 });
     expect(fileOf(d)['aiLabel']).toEqual({ ...DEF, radius: 20 });
     expect(new SettingsStore(d).settings.aiLabel).toEqual({ ...DEF, radius: 20 });
+  });
+});
+
+describe('UT-2002 設定の mesh は読んだ値が範囲の外なら項目ごとに既定へ戻し、settings:update の範囲の外は invalidArgument', () => {
+  const DEF = { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 };
+
+  it('a voxelSize 0.5 だけが既定へ戻り、他は読んだ値', () => {
+    const got = new SettingsStore(withFile({ version: 1, mesh: { voxelSize: 0.5, depth: 11, densityPercent: 2, distanceThreshold: 0.05, holeFill: false, opacity: 0.7 } })).settings.mesh;
+    expect(got).toEqual({ voxelSize: 0.02, depth: 11, densityPercent: 2, distanceThreshold: 0.05, holeFill: false, opacity: 0.7 });
+  });
+
+  it('b mesh が無ければ既定', () => {
+    expect(new SettingsStore(withFile({ version: 1 })).settings.mesh).toEqual(DEF);
+  });
+
+  it('c settings:update の depth 13 は invalidArgument でファイルを変えない。d voxelSize 0.03 を書いて読み直すと残る', async () => {
+    const d = tmp();
+    const m = makeBackend(d);
+    m.settings.patch({ pointSize: 3 });
+    const before = readFileSync(join(d, SETTINGS_FILE), 'utf8');
+    const { call } = ipcOver(m);
+    expect(await call(CHANNELS.settingsUpdate, { mesh: { depth: 13 } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
+    const r = (await call(CHANNELS.settingsUpdate, { mesh: { voxelSize: 0.03 } })) as { ok: true; value: { settings: { mesh: unknown } } };
+    expect(r.value.settings.mesh).toEqual({ ...DEF, voxelSize: 0.03 });
+    expect(new SettingsStore(d).settings.mesh).toEqual({ ...DEF, voxelSize: 0.03 });
   });
 });

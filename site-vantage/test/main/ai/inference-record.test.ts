@@ -34,7 +34,7 @@ describe('install.json', () => {
     const a = recordValue();
     const b: InstallRecord = {
       ...recordValue(),
-      previous: { version: '1.2.2', form: 'wsl', apiVersion: 1 },
+      previous: { version: '1.2.2', form: 'wsl', apiVersion: 1, variant: 'gpu' },
       distro: 'SiteVantage-Inference',
       verification: { '1.2.3': { at: '2026-11-03T00:00:00.000Z', tiers: { '1': { precision: 'bf16', secondsPerFace: 2, peakGpuMiB: 3000, peakRamMiB: 8000 } } } },
     };
@@ -52,8 +52,8 @@ describe('install.json', () => {
       'not json',
       JSON.stringify({ ...good, version: 2 }),
       JSON.stringify({ ...good, current: undefined }),
-      JSON.stringify({ ...good, current: { version: '1.2.3', form: 'docker', apiVersion: 1 } }),
-      JSON.stringify({ ...good, current: { version: '1.2', form: 'native', apiVersion: 1 } }),
+      JSON.stringify({ ...good, current: { version: '1.2.3', form: 'docker', apiVersion: 1, variant: 'gpu' } }),
+      JSON.stringify({ ...good, current: { version: '1.2', form: 'native', apiVersion: 1, variant: 'gpu' } }),
     ];
     for (const text of texts) {
       const root = tmp();
@@ -72,7 +72,7 @@ describe('install.json', () => {
     const root = tmp();
     put(root, 'install.json', JSON.stringify(recordValue()));
     const write = vi.fn(writeJsonAtomic);
-    const next: InstallRecord = { ...recordValue(), current: { version: '1.3.0', form: 'native', apiVersion: 1 }, previous: { version: '1.2.3', form: 'native', apiVersion: 1 } };
+    const next: InstallRecord = { ...recordValue(), current: { version: '1.3.0', form: 'native', apiVersion: 1, variant: 'gpu' }, previous: { version: '1.2.3', form: 'native', apiVersion: 1, variant: 'gpu' } };
     writeInstallRecord(root, next, write);
     expect(write).toHaveBeenCalledTimes(1);
     expect(write.mock.calls[0]![0]).toBe(join(root, 'install.json'));
@@ -88,7 +88,7 @@ describe('install.json', () => {
 
 describe('検証の分岐', () => {
   it('UT-W920 install.json・job.json・runtime.json の各キーを欠く・型を違える', () => {
-    const good = JSON.parse(JSON.stringify({ ...recordValue(), previous: { version: '1.2.2', form: 'native', apiVersion: 1 }, verification: { '1.2.3': { at: '2026-11-03T00:00:00.000Z', tiers: { '1': { precision: 'fp16', secondsPerFace: 1, peakGpuMiB: 1, peakRamMiB: 1 } } } } })) as Record<string, unknown>;
+    const good = JSON.parse(JSON.stringify({ ...recordValue(), previous: { version: '1.2.2', form: 'native', apiVersion: 1, variant: 'gpu' }, verification: { '1.2.3': { at: '2026-11-03T00:00:00.000Z', tiers: { '1': { precision: 'fp16', secondsPerFace: 1, peakGpuMiB: 1, peakRamMiB: 1 } } } } })) as Record<string, unknown>;
     expect(parseInstallRecord(good)).not.toBeNull();
     const m = (good['models'] as Record<string, Record<string, unknown>>)['sam3.1']!;
     const v = (good['verification'] as Record<string, { at: string; tiers: Record<string, Record<string, unknown>> }>)['1.2.3']!;
@@ -97,7 +97,7 @@ describe('検証の分岐', () => {
       [],
       ...['version', 'current', 'previous', 'distro', 'models', 'verification'].map((k) => ({ ...good, [k]: undefined })),
       { ...good, current: 'x' },
-      { ...good, current: { version: '1.2.3', form: 'native', apiVersion: 0 } },
+      { ...good, current: { version: '1.2.3', form: 'native', apiVersion: 0, variant: 'gpu' } },
       { ...good, current: { version: '1.2.3', form: 'native', apiVersion: '1' } },
       { ...good, previous: { version: 'x' } },
       { ...good, distro: 'Other' },

@@ -56,7 +56,7 @@ export const installedModel = (id: keyof typeof MODEL_IDS) => {
 export function recordValue(models: readonly (keyof typeof MODEL_IDS)[] = ['sam', 'q2', 'q4', 'q8'], over: Partial<InstallRecord> = {}): InstallRecord {
   return {
     version: 1,
-    current: { version: '1.2.3', form: 'native', apiVersion: 1 },
+    current: { version: '1.2.3', form: 'native', apiVersion: 1, variant: 'gpu' },
     previous: null,
     distro: null,
     models: Object.fromEntries(models.map((k) => [MODEL_IDS[k], installedModel(k)])),

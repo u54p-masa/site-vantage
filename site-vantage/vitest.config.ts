@@ -26,6 +26,10 @@ export default defineConfig({
         'src/main/ai/pano-worker.ts',
         'src/renderer/ai/label.worker.ts',
         'src/renderer/view/pano-markers.ts',
+        // メッシュ化の worker の入口・three と WebGL の層・画面の部品(詳細設計 §17.11)。中身は mesh-protocol.ts・mesh-marks.ts などで数える。
+        'src/renderer/mesh/mesh.worker.ts',
+        'src/renderer/view/mesh/**',
+        'src/renderer/app/mesh/**',
       ],
       reportsDirectory: 'coverage',
     },

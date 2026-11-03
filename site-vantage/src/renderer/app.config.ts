@@ -32,6 +32,10 @@ import { VolumeService, type VolumeWorkerPort } from './services/volume.service.
 import { decodePoiIcon, releasePoiIcon } from './view/poi-icon-image.ts';
 import { PlacementCatalogService } from './services/placement-catalog.service.ts';
 import { UnsavedGuardService } from './services/unsaved-guard.service.ts';
+import { MeshService } from './services/mesh.service.ts';
+import { MeshRun } from './mesh/mesh-run.ts';
+import { DEFAULT_LABEL_LIMITS } from './ai/label-protocol.ts';
+import { FullResReader, type FullResDeps } from './volume/full-res-reader.ts';
 import { Model3dBuilder, Model3dLayerAdapter } from './app/viewport.ts';
 import { ModelLoader } from './view/model3d/model-loader.ts';
 import type { Object3D } from 'three';
@@ -234,6 +238,74 @@ export const appConfig: ApplicationConfig = {
         return service;
       },
     },
+    // メッシュ化(詳細設計 §17.5)。導入の状態は ai:changed の写し、結果の一覧はサイトごと、実行は MeshRun の 1 個。
+    {
+      provide: MeshService,
+      useFactory: () => {
+        const api = inject(BridgeService).api;
+        const site = inject(SiteService);
+        const decoder = inject(NodeDecoderService);
+        const status = inject(AiStatusService);
+        const settings = inject(SettingsService);
+        const crop = inject(CropService);
+        const confirm = inject(ConfirmRequests);
+        const i18n = inject(I18nService);
+        const instances = inject(InstanceService);
+        type ReaderView = Parameters<MeshService['attachReader']>[0];
+        const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
+          new Promise((resolve) => {
+            const t = setTimeout(resolve, ms);
+            signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+          });
+        const readerDeps = (view: ReaderView): Omit<FullResDeps, 'sink' | 'progress'> => ({
+          loadProxy: (d, n, p, s) => site.nodeLoader.loadProxy(d, n, p, s),
+          readNodeBytes: (d, n, p, s) => site.readNodeBytes(d, n, p, s),
+          decode: (i, s) => decoder.decode(i, s),
+          retained: (d, n) => {
+            const positions = view?.retainedPositions(d, n) ?? null;
+            return positions === null ? null : { positions, indices: view?.retainedIndices(d, n) ?? null };
+          },
+          budget: view?.loadBudget ?? { reserve: () => true, release: () => undefined },
+          sleep,
+        });
+        const service = new MeshService({
+          bridge: api,
+          status: () => status.status(),
+          settings,
+          site: { handle: () => site.openHandle(), datasets: () => site.datasets(), volumeSources: () => site.volumeSources() },
+          crop: () => crop.box(),
+          planNodes: (sources, filter, signal, view) =>
+            new FullResReader(sources, filter, { ...readerDeps(view), sink: async () => true, progress: () => undefined }, signal).plan(),
+          createRun: (hooks, view) =>
+            new MeshRun({
+              bridge: api,
+              reader: readerDeps(view),
+              retainedColors: (d, n) => view?.retainedColors(d, n) ?? null,
+              createWorker: () => new Worker(new URL('./mesh/mesh.worker.ts', import.meta.url), { type: 'module' }),
+              newRequestId: () => crypto.randomUUID(),
+              onBuilt: (built) => hooks.onBuilt(built),
+              renderFaces: (position) => hooks.renderFaces(position),
+              changed: () => hooks.changed(),
+            }),
+          depthPointsMax: () => Math.floor(DEFAULT_LABEL_LIMITS.heldBytes / 16),
+          confirmDiscard: () => confirm.ask({ title: i18n.t('mesh.confirm.discardTitle'), body: i18n.t('mesh.confirm.discardBody'), confirmLabel: i18n.t('mesh.confirm.discard') }),
+          confirmOverwrite: (name) => confirm.ask({ title: i18n.t('mesh.confirm.overwriteTitle'), body: i18n.t('mesh.confirm.overwriteBody', { name }), confirmLabel: i18n.t('mesh.confirm.overwrite') }),
+          confirmDelete: (name) => confirm.ask({ title: i18n.t('mesh.confirm.deleteTitle'), body: i18n.t('mesh.confirm.deleteBody', { name }), confirmLabel: i18n.t('mesh.delete') }),
+          defaultName: (at) => i18n.t('mesh.defaultName', { date: formatDate(at) }),
+          now: () => new Date(),
+        });
+        // サイトの開閉で結果を捨てて一覧を読み直す。ログイン状態を失えば取り消して捨てる(§17.4.1 の破棄)。
+        effect(() => {
+          const handle = site.openHandle();
+          untracked(() => void service.siteChanged(handle));
+        });
+        effect(() => {
+          const auth = instances.auth();
+          untracked(() => service.authChanged(auth));
+        });
+        return service;
+      },
+    },
     // 3D モデル(詳細設計 §14.8.1)。層は 3D 表示ができてから Model3dLayerAdapter へ付く。
     { provide: Model3dBusyService, useFactory: () => new Model3dBusyService() },
     { provide: Model3dSceneService, useFactory: () => new Model3dSceneService() },
@@ -279,6 +351,7 @@ export const appConfig: ApplicationConfig = {
           busy: inject(Model3dBusyService),
           catalog: inject(PlacementCatalogService),
           bridge: inject(BridgeService).api,
+          mesh: inject(MeshService),
         }),
     },
     provideAppInitializer(async () => {
@@ -293,6 +366,7 @@ export const appConfig: ApplicationConfig = {
       inject(VolumeService);
       inject(MeasureService);
       inject(AiLabelService);
+      inject(MeshService);
       const aiStatus = inject(AiStatusService);
       // 前の起動で残った AI のラベル付けの作業の置き場を消す(アプリは同時に 1 つしか起動しない。詳細設計 §15.7.3)。待たない。
       void clearWorkFiles(() => navigator.storage.getDirectory());

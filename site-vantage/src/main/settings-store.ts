@@ -16,6 +16,7 @@ import {
   isSelectionOpacity,
 } from '../shared/bridge-api.ts';
 import { readAiLabelSettings } from '../shared/ai-api.ts';
+import { readMeshSettings } from '../shared/mesh-api.ts';
 import { applyCropPatch, readCropRows } from '../shared/crop.ts';
 import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
 import { filterSiteRows } from '../shared/site-rows.ts';
@@ -93,6 +94,7 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     showPois: typeof o['showPois'] === 'boolean' ? o['showPois'] : DEFAULT_SETTINGS.showPois,
     model3d: readModel3d(o['model3d']),
     aiLabel: readAiLabelSettings(o['aiLabel']),
+    mesh: readMeshSettings(o['mesh']),
   };
 }
 
@@ -206,6 +208,7 @@ export class SettingsStore {
         selectionBox: { ...cur.model3d.selectionBox, ...patch.model3d?.selectionBox },
       },
       aiLabel: { ...cur.aiLabel, ...patch.aiLabel },
+      mesh: { ...cur.mesh, ...patch.mesh },
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };

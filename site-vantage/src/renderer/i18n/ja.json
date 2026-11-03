@@ -189,7 +189,8 @@
     "corrupt": "データが壊れているため読めません。",
     "storageUnavailable": "保存先を使えません。",
     "inference": "推論の部品で処理を続けられません。",
-    "skipped": "パノラマを飛ばしました。"
+    "skipped": "パノラマを飛ばしました。",
+    "mesh": "メッシュ化を続けられません。"
   },
   "cache": {
     "title": "キャッシュ",
@@ -925,7 +926,8 @@
       "gated": "モデルの利用の申請が承認されていません。Hugging Face で申請してください。",
       "fetchFailed": "モデルを取得できません。",
       "cancelled": "中止しました。",
-      "samSlow": "SAM が遅い GPU"
+      "samSlow": "SAM が遅い GPU",
+      "cpuOnly": "CPU のみの形の推論の部品では AI のラベル付けを使えません(メッシュ化だけが使えます)。"
     },
     "install": {
       "open": "推論の部品",
@@ -943,7 +945,8 @@
         "remove": "取り除く",
         "continueWsl": "WSL2 で導入する",
         "cancel": "中止",
-        "stop": "やめる"
+        "stop": "やめる",
+        "continueCpu": "CPU のみで導入する"
       },
       "askWsl": "Windows で直接の形の確かめに通りませんでした。{reason}",
       "stage": {
@@ -962,7 +965,8 @@
         "fetch": "モデルを取得しています",
         "verifySample": "見本で確かめています",
         "record": "記録しています",
-        "cleanup": "片付けています"
+        "cleanup": "片付けています",
+        "askCpu": "CPU のみで続けるかの答えを待っています"
       },
       "checks": "導入の前の点検",
       "check": {
@@ -993,6 +997,202 @@
     },
     "notice": {
       "samSlow": "この GPU では SAM が遅くなります(1 枚に十数秒)。"
+    }
+  },
+  "mesh": {
+    "title": "メッシュ化",
+    "variant": {
+      "gpu": "GPU を使う",
+      "cpu": "CPU のみ"
+    },
+    "form": {
+      "native": "Windows",
+      "wsl": "WSL2"
+    },
+    "probing": "調べています",
+    "unusable": "メッシュ化を使えません: {reasons}",
+    "openSetup": "推論の部品の設定を開く",
+    "notice": {
+      "samSlow": "この GPU では写り込みの切り出しが遅くなります"
+    },
+    "rangeLabel": "範囲",
+    "rangeCrop": "クロップの箱で範囲を決めます",
+    "rangeSize": "{x} × {y} × {z} m",
+    "noSite": "サイトを開いてください",
+    "conditions": "条件",
+    "cond": {
+      "voxelSize": "ボクセルの大きさ",
+      "depth": "Poisson 法の深さ",
+      "depthAuto": "自動",
+      "densityPercent": "削る密度の下位の割合",
+      "distanceThreshold": "印の距離の閾値",
+      "holeFill": "穴の補完",
+      "opacity": "メッシュの不透明度"
+    },
+    "unit": {
+      "cm": "cm",
+      "percent": "%"
+    },
+    "range": {
+      "voxelSize": "1〜10 cm(1 cm 刻み)",
+      "densityPercent": "0〜10%(0.5% 刻み)",
+      "distanceThreshold": "1〜20 cm(1 cm 刻み)",
+      "opacity": "20〜100%(10% 刻み)"
+    },
+    "planTitle": "段階の予定",
+    "planSkip": "{stage} — {reason}",
+    "maskSkip": "写り込みを外しません({reason})",
+    "run": "この範囲をメッシュ化",
+    "block": {
+      "noSite": "サイトを開いていません",
+      "noCrop": "クロップの箱で範囲を決めます。表示の設定でクロップしてください",
+      "busy": "ほかの実行中は始められません",
+      "probing": "推論の部品を調べています",
+      "running": "実行中です",
+      "op": "処理中です"
+    },
+    "cancel": "取り消し",
+    "cancelling": "取り消しています",
+    "planning": "点の数を見積もっています",
+    "preparing": "準備しています",
+    "progress": "{stage}({done} / {total} 段階)",
+    "elapsed": "経過 {seconds} 秒",
+    "readPoints": "読んだ点 {points}",
+    "panoProgress": "パノラマ {done}(飛ばした {skipped})",
+    "representatives": "代表の点 {points}",
+    "failed": "メッシュ化できませんでした: {reason}",
+    "retry": "やり直す",
+    "close": "閉じる",
+    "unsaved": "未保存",
+    "stats": {
+      "points": "使った点 {range}(代表 {reps})",
+      "faces": "面の数 {faces}",
+      "removed": "削った面 密度 {density}・膜 {membrane}・人 {manual}({percent}%)",
+      "filled": "補った面 {filled}({percent}%)",
+      "skipped": "飛ばした段階: {stages}",
+      "noMask": "写り込みを外していません",
+      "depth": "深さ {depth}",
+      "depthAuto": "自動({depth})",
+      "duration": "所要時間 {seconds} 秒"
+    },
+    "display": {
+      "label": "表示",
+      "cloud": "点群",
+      "mesh": "メッシュ",
+      "overlay": "重ねる"
+    },
+    "marksTitle": "印",
+    "selectMark": "この印の面を選ぶ",
+    "pointedList": "指摘の一覧",
+    "pointedItem": "パノラマ {index}: {text}",
+    "compareOpen": "見比べ",
+    "deleteFaces": "面を削る",
+    "deleteSelected": "選んだ面を削る",
+    "undo": "元に戻す",
+    "selectedFaces": "選んだ面 {count}",
+    "save": "保存",
+    "register": "ライブラリへ登録",
+    "ply": "PLY に書き出す",
+    "nameLabel": "名前",
+    "saveTitle": "メッシュ化の結果を保存",
+    "defaultName": "メッシュ {date}",
+    "op": {
+      "saving": "保存しています",
+      "registering": "登録の準備をしています",
+      "exporting": "書き出しています",
+      "loading": "開いています",
+      "deleting": "消しています"
+    },
+    "opFailed": "できませんでした: {reason}",
+    "listTitle": "保存した結果",
+    "listEmpty": "保存した結果はありません",
+    "listFaces": "{faces} 面",
+    "unreadable": "読めません",
+    "listMenu": "メニュー",
+    "delete": "削除",
+    "confirm": {
+      "discardTitle": "結果を捨てますか",
+      "discardBody": "保存していない結果・削った面を捨てます。",
+      "discard": "捨てる",
+      "overwriteTitle": "上書きしますか",
+      "overwriteBody": "「{name}」はすでにあります。上書きしますか。",
+      "overwrite": "上書き",
+      "deleteTitle": "結果を削除しますか",
+      "deleteBody": "「{name}」を削除します。"
+    },
+    "compare": {
+      "title": "見比べ",
+      "back": "3D に戻る",
+      "side": "並べる",
+      "overlay": "重ねる",
+      "ratio": "割合",
+      "prev": "前",
+      "next": "次",
+      "index": "{index} / {count}",
+      "loading": "写真を読み込んでいます",
+      "photoFailed": "写真を読めません: {reason}",
+      "skipped": "{index}(飛ばした: {reason})",
+      "photo": "写真",
+      "render": "描画"
+    },
+    "stage": {
+      "read": "読み取り",
+      "thin": "間引き",
+      "normals": "法線",
+      "poisson": "面張り",
+      "membrane": "膜の削除",
+      "holes": "穴の補完",
+      "clip": "切り落とし",
+      "color": "色付け",
+      "pointing": "指摘"
+    },
+    "mark": {
+      "far": "点群から離れた面",
+      "filled": "補完で足した面",
+      "suspect": "塞いだ疑いが残る面",
+      "pointed": "指摘"
+    },
+    "reason": {
+      "notInstalled": "推論の部品が導入されていません",
+      "probing": "推論の部品を調べています",
+      "meshUnsupported": "この推論の部品はメッシュ化に対応していません(導入し直してください)",
+      "noGpu": "GPU が無い",
+      "noDepthModel": "深度推定のモデルが無い",
+      "gpuMemory": "GPU のメモリが足りない",
+      "conditionOff": "条件で切った",
+      "noSam": "SAM 3.1 を使えない",
+      "noSentenceTier": "文の指示を使える段が無い",
+      "noDepthEstimate": "深度推定が 1 枚も成り立たなかった",
+      "busy": "ほかの実行中です",
+      "rangeMismatch": "範囲がクロップの箱と合いません",
+      "datasetNotReady": "使えるデータセットがありません",
+      "noPanoramas": "範囲の中にパノラマがありません",
+      "tooManyPoints": "点が多すぎます。箱を小さくするかボクセルを大きくしてください",
+      "disk": "一時ディスクの空きが足りません",
+      "memory": "PC のメモリが足りません",
+      "panoNetwork": "パノラマを通信で取れない",
+      "panoNotFound": "パノラマが見つからない",
+      "panoCorrupt": "パノラマが壊れている",
+      "faceFormat": "画像の形式の不正",
+      "faceTimeout": "時間切れ",
+      "faceModel": "モデルの失敗",
+      "responseShape": "応答の形の不正",
+      "scaleMismatch": "尺度を合わせられない",
+      "noDepthPixels": "奥行きが無い",
+      "badRange": "点の送りの順が乱れました",
+      "inputIncomplete": "入力がそろいませんでした",
+      "tooFewPoints": "箱の中の点が 1,000 に満たないため面を張れません",
+      "voxelMemory": "ボクセルの和が 2 GiB に達しました。箱を小さくするかボクセルを大きくしてください",
+      "noDepth": "使えるパノラマがありません(奥行きを 1 枚も作れませんでした)",
+      "cloudUnreadable": "点群を読めません",
+      "inferenceDown": "推論の部品が止まりました",
+      "inferenceResponse": "推論の部品の応答が不正です",
+      "timeout": "時間切れになりました",
+      "buildFailed": "面張りに失敗しました",
+      "emptyMesh": "切り落とした後に面が残りませんでした",
+      "tooLarge": "保存先の 1 ファイルの上限を超えます",
+      "writeFailed": "書き込めませんでした",
+      "noSpace": "空きが足りません"
     }
   }
 }

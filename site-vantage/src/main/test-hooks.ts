@@ -7,11 +7,15 @@ import {
   type AiProbe,
   type AiRunProbe,
   type AiWorkFilesProbe,
+  type MeshLayerProbe,
+  type MeshRunProbe,
   type RendererBudget,
   type VolumeProbe,
   parseAiRunProbe,
   parseAiWorkFiles,
   parseFrameTimes,
+  parseMeshLayerProbe,
+  parseMeshRunProbe,
   parseRendererBudget,
   parseVolumeProbe,
 } from '../shared/test-probe.ts';
@@ -377,6 +381,9 @@ export interface TestHooks {
   aiRun(): Promise<AiRunProbe | null>;
   frameTimes(): Promise<number[] | null>;
   aiWorkFiles(): Promise<AiWorkFilesProbe | null>;
+  /** レンダラのメッシュ化の口(aiRun と同じ形。詳細設計 §17.1.6)。読めなければ null。 */
+  meshRun(): Promise<MeshRunProbe | null>;
+  meshLayer(): Promise<MeshLayerProbe | null>;
 }
 
 /** 保存先の種類・状態・段と、Model3dBackend の数(詳細設計 §14.10)。 */
@@ -402,6 +409,8 @@ export interface TestHookDeps {
   readonly ai: AiHookSource;
   /** レンダラの AI の 3 つの口を読む(executeJavaScript。式は test-probe.ts の RENDERER_AI_*)。 */
   readonly readRendererAi: (expression: 'aiRun' | 'frameTimes' | 'aiWorkFiles') => Promise<unknown>;
+  /** レンダラのメッシュ化の 2 つの口を読む(executeJavaScript。式は test-probe.ts の RENDERER_MESH_*)。配線していなければ省く(口は null を返す)。 */
+  readonly readRendererMesh?: (expression: 'meshRun' | 'meshLayer') => Promise<unknown>;
 }
 
 async function readParsed<T>(read: () => Promise<unknown>, parse: (v: unknown) => T | null): Promise<T | null> {
@@ -454,6 +463,8 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
     aiRun: () => readParsed(() => deps.readRendererAi('aiRun'), parseAiRunProbe),
     frameTimes: () => readParsed(() => deps.readRendererAi('frameTimes'), parseFrameTimes),
     aiWorkFiles: () => readParsed(() => deps.readRendererAi('aiWorkFiles'), parseAiWorkFiles),
+    meshRun: () => readParsed(() => deps.readRendererMesh?.('meshRun') ?? Promise.resolve(null), parseMeshRunProbe),
+    meshLayer: () => readParsed(() => deps.readRendererMesh?.('meshLayer') ?? Promise.resolve(null), parseMeshLayerProbe),
   };
 }
 

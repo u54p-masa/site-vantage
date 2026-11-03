@@ -31,6 +31,14 @@ TRANSLATE_PROMPT = (
     "Translate the following word into a short English noun phrase that names the object. "
     "Output only the noun phrase, with no quotes and no other text.\nWord: {text}"
 )
+# 見比べの指摘(詳細設計 §17.7.11)。1 枚目が写真、2 枚目が同じ視点のメッシュの描画
+COMPARE_PROMPT = (
+    "The first image is a photo and the second image is a rendering of a 3D mesh from the same viewpoint. "
+    "Find the places that exist in the photo but are missing in the rendering, or whose shape differs. "
+    'Return only a JSON array; each element is {"box_2d": [x1, y1, x2, y2], "label": "<short English description>"} '
+    "with coordinates normalized to 0-1000 of the image. Return at most 16 elements, and [] if there is no "
+    "difference. No other text."
+)
 BOXES_MAX_TOKENS = 1024
 TRANSLATE_MAX_TOKENS = 32
 REQUEST_TIMEOUT_SEC = 120.0
@@ -73,6 +81,13 @@ class Qwen:
         url = "data:image/png;base64," + base64.b64encode(encode_png(image)).decode("ascii")
         content = [{"type": "image_url", "image_url": {"url": url}},
                    {"type": "text", "text": BOXES_PROMPT.format(sentence=sentence)}]
+        return self._complete(content, BOXES_MAX_TOKENS)
+
+    def ask_compare(self, photo: np.ndarray, render: np.ndarray) -> str:
+        content: list[dict[str, Any]] = [
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(
+                encode_png(image)).decode("ascii")}} for image in (photo, render)]
+        content.append({"type": "text", "text": COMPARE_PROMPT})
         return self._complete(content, BOXES_MAX_TOKENS)
 
     def translate(self, text: str) -> str:

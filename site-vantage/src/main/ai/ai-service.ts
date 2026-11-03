@@ -22,10 +22,12 @@ import {
 } from '../../shared/ai-api.ts';
 import { FACE_COUNT, FACE_SIZE } from '../../shared/pano-geometry.ts';
 import { ERROR_KINDS, type ErrorKind, type Result, err, ok } from '../../shared/result.ts';
+import { judgeMesh } from '../mesh/mesh-judge.ts';
 import type { CloudVersionSource, CloudVersions } from './cloud-version.ts';
 import type { LabelRepository, LabelScope } from './label-repository.ts';
 import type { PanoMergeFace, PanoRequest, PanoResponse } from './pano-protocol.ts';
 import { fetchNvr, listPanoramas, type PanoImage, type PanoSourcePort } from './pano-source.ts';
+import type { RunLock } from './run-lock.ts';
 import {
   type Capabilities,
   type FailureKind,
@@ -46,6 +48,8 @@ export const IDLE_REST_MS = 600_000;
 export const QUIT_WAIT_MS = 5_000;
 /** 取り消しの後にパノラマの worker の次の通知を待つ猶予(§15.6.2)。 */
 export const WORKER_GRACE_MS = 2_000;
+/** AI のラベル付けの実行の錠を、最後の準備・切り出しから返すまでの時間(実行の終わりの知らせが無いため。詳細設計 §17.1.6)。 */
+export const LABEL_LOCK_IDLE_MS = 60_000;
 /** 1 面のマスクのバイト数(1 ビットの格子)。 */
 export const FACE_MASK_BYTES = (FACE_SIZE * FACE_SIZE) / 8;
 const FACE_RGB_BYTES = FACE_SIZE * FACE_SIZE * 3;
@@ -92,6 +96,8 @@ export interface AiServiceDeps {
   /** 作業の置き場(ユーザーデータ)のディスクの空きのバイト数。 */
   readonly freeDiskBytes: () => Promise<number>;
   readonly randomUUID?: () => string;
+  /** 実行の錠(main.ts が 1 つ作ってメッシュ化と共有する。省けばこのサービスだけの錠)。 */
+  readonly lock?: RunLock;
 }
 
 interface SiteState extends AiOpenSite {
@@ -169,9 +175,15 @@ export class AiService implements AiBackendHooks {
   #workerGen = 0;
   readonly #workerWaits = new Map<number, (r: PanoResponse | null) => void>();
   #graceTimer: ReturnType<typeof setTimeout> | undefined;
+  // 実行の錠(持ち主 label)。
+  readonly #lock: RunLock | null;
+  #release: (() => void) | null = null;
+  #lockTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(deps: AiServiceDeps) {
     this.#deps = deps;
+    this.#lock = deps.lock ?? null;
+    this.#lock?.onChange(() => this.#publish());
     this.#uuid = deps.randomUUID ?? randomUUID;
     this.#lastTier = deps.settings().tier;
     this.#lastAdmin = this.#adminKey();
@@ -237,7 +249,40 @@ export class AiService implements AiBackendHooks {
       tokenSaved: admin?.tokenSaved ?? false,
       job: admin?.job ?? null,
       notices: caps?.notices ?? [],
+      running: this.#lock?.owner() ?? null,
+      mesh: judgeMesh({ caps, installed: admin?.installed ?? true, variant: admin?.variant ?? caps?.variant ?? 'gpu' }),
     };
+  }
+
+  // ---- 実行の錠(§17.1.6) ----
+
+  /** 錠を取るか、持っていれば返すまでの時間を延ばす。他の持ち主が持っていれば busy。 */
+  #holdLock(): Result<void> {
+    if (this.#lock === null) return ok(undefined);
+    if (this.#release === null || this.#lock.owner() !== 'label') {
+      this.#release = null;
+      const got = this.#lock.acquire('label');
+      if (!got.ok) return err('busy', { owner: got.owner });
+      this.#release = got.release;
+    }
+    if (this.#lockTimer !== undefined) clearTimeout(this.#lockTimer);
+    this.#lockTimer = setTimeout(() => this.#releaseLock(), LABEL_LOCK_IDLE_MS);
+    return ok(undefined);
+  }
+
+  #releaseLock(): void {
+    if (this.#lockTimer !== undefined) clearTimeout(this.#lockTimer);
+    this.#lockTimer = undefined;
+    const r = this.#release;
+    this.#release = null;
+    r?.();
+  }
+
+  /** 開いたサイトの画像の一覧の控え(listPanoramas の結果)。メッシュ化の使うパノラマに使う(§17.1.6)。 */
+  async siteImages(handle: number): Promise<Result<ReadonlyMap<number, PanoImage>>> {
+    const site = this.#siteFor(handle);
+    if (site === null) return err('aborted');
+    return this.#images(site);
   }
 
   #publish(): void {
@@ -299,6 +344,11 @@ export class AiService implements AiBackendHooks {
     });
   }
 
+  /** 実行の前の能力(メッシュ化の mesh:prepare が使う。§17.4.1)。まだ無ければ問い合わせを待つ。 */
+  capabilitiesNow(): Promise<Capabilities | null> {
+    return this.#capsNow();
+  }
+
   /** 実行の前の能力(まだ無ければ問い合わせを待つ)。 */
   async #capsNow(): Promise<Capabilities | null> {
     if (this.#refreshing !== null) await this.#refreshing;
@@ -330,18 +380,21 @@ export class AiService implements AiBackendHooks {
 
   siteOpened(site: AiOpenSite): void {
     this.cancelAll();
+    this.#releaseLock();
     this.#site?.abort.abort();
     this.#site = { ...site, images: null, abort: new AbortController() };
   }
 
   siteClosed(): void {
     this.cancelAll();
+    this.#releaseLock();
     this.#site?.abort.abort();
     this.#site = null;
   }
 
   sessionLost(): void {
     this.cancelAll();
+    this.#releaseLock();
   }
 
   async instanceRemoved(instanceUrl: string): Promise<Result<void>> {
@@ -384,6 +437,8 @@ export class AiService implements AiBackendHooks {
   async cancel(requestId: number): Promise<Result<void>> {
     const a = this.#active;
     if (a !== null && a.kind === 'segment' && a.requestId === requestId) await this.#cancelActive(a);
+    // 取り消しは実行の終わり(錠を返す)。
+    this.#releaseLock();
     return ok(undefined);
   }
 
@@ -405,6 +460,7 @@ export class AiService implements AiBackendHooks {
   async shutdown(): Promise<void> {
     const a = this.#active;
     if (a !== null) await this.#cancelActive(a);
+    this.#releaseLock();
     this.#closed = true;
     if (this.#idleTimer !== undefined) clearTimeout(this.#idleTimer);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -441,16 +497,23 @@ export class AiService implements AiBackendHooks {
   async prepare(req: AiPrepareRequest): Promise<Result<AiPrepared>> {
     if (this.#siteFor(req.handle) === null) return err('aborted');
     if (this.#active !== null) return err('invalidArgument');
+    const lock = this.#holdLock();
+    if (!lock.ok) return lock;
     const need = req.count * AI_WORK_BUDGET.fileBytes;
+    const fail = (r: Result<never>): Result<never> => {
+      this.#releaseLock();
+      return r;
+    };
     const required = need + AI_WORK_BUDGET.marginBytes;
-    if (need > AI_WORK_BUDGET.totalBytes) return err('inference', { reason: 'disk', detail: required });
+    if (need > AI_WORK_BUDGET.totalBytes) return fail(err('inference', { reason: 'disk', detail: required }));
     const free = await this.#deps.freeDiskBytes().catch(() => 0);
-    if (free < required) return err('inference', { reason: 'disk', detail: required });
+    if (free < required) return fail(err('inference', { reason: 'disk', detail: required }));
     const active = this.#newActive('prepare', null);
     this.#active = active;
     this.#begin();
     try {
-      return await Promise.race([this.#prepareWork(req, active), active.cancelled]);
+      const r = await Promise.race([this.#prepareWork(req, active), active.cancelled]);
+      return r.ok ? r : fail(r);
     } finally {
       if (this.#active === active) this.#active = null;
       this.#end();
@@ -522,11 +585,16 @@ export class AiService implements AiBackendHooks {
     const site = this.#siteFor(req.handle);
     if (site === null) return err('aborted');
     if (this.#active !== null) return err('invalidArgument');
+    const lock = this.#holdLock();
+    if (!lock.ok) return lock;
     const active = this.#newActive('segment', req.requestId);
     this.#active = active;
     this.#begin();
     try {
-      return await Promise.race([this.#segmentWork(site, req, active), active.cancelled]);
+      const r = await Promise.race([this.#segmentWork(site, req, active), active.cancelled]);
+      // 実行を止める失敗は実行の終わり(錠を返す)。
+      if (!r.ok && r.error.kind === 'inference') this.#releaseLock();
+      return r;
     } finally {
       if (this.#active === active) this.#active = null;
       this.#end();
@@ -697,6 +765,8 @@ export class AiService implements AiBackendHooks {
 
   async labelsSave(req: LabelSaveRequest): Promise<Result<{ id: string }>> {
     const site = this.#siteFor(req.handle);
+    // 保存は実行の終わり(錠を返す)。
+    if (this.#lock?.owner() === 'label') this.#releaseLock();
     return site === null ? err('aborted') : this.#deps.labels.save(site.scope, { record: req.record, points: req.points, replaceId: req.replaceId });
   }
 

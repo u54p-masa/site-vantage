@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { realFs, type LocalFs } from '../../../src/main/model3d/local-files.ts';
 import { instanceKey } from '../../../src/main/model3d/local-paths.ts';
-import { FREE_MARGIN_BYTES, MAX_FILE_BYTES } from '../../../src/main/model3d/storage-provider.ts';
+import { FREE_MARGIN_BYTES, MAX_FILE_BYTES, type Area, type RecordId } from '../../../src/main/model3d/storage-provider.ts';
+import { isFileRole } from '../../../src/shared/model3d-api.ts';
 import { LIBRARY, PLACEMENTS, SCOPE, errno, itemInput, makeStorage, placeWithFiles, placementInput, prepareBytes, statfsOf, tree, useTmp, uuid } from './local-helpers.ts';
 
 const tmp = useTmp();
@@ -222,6 +223,92 @@ describe('local-storage', () => {
     expect(await s.removePlacement(SCOPE, copied.id, copied.version as never)).toEqual({ filesLeft: false });
     expect(await kindOf(s.statFile({ ...ref, id: copied.id }))).toBe('notFound');
     expect(await kindOf(s.removePlacement(SCOPE, copied.id, copied.version as never))).toBe('notFound');
+    await s.dispose();
+  });
+  it('UT-2077 保存先の口に配置とは別の結果の置き場と main 専用の役割 marks を足し、3D モデルのタブの一覧と監視の知らせに出さない', async () => {
+    let now = 1_000_000;
+    const root = join(tmp(), 'model3d');
+    const s = await makeStorage(root, { now: () => now, ttlMs: 1000 });
+    const RESULTS: Area = { kind: 'results', scope: SCOPE };
+    const changes: unknown[] = [];
+    const stop = s.watch(SCOPE, (c) => changes.push(c));
+    // a. 準備・公開・一覧・読み
+    const op = uuid();
+    await prepareBytes(s, op, RESULTS, 'model', 'mesh.glb', 'glb-bytes');
+    await prepareBytes(s, op, RESULTS, 'marks', 'marks.bin', 'marks-bytes');
+    const content = { format: 'sv-mesh', name: '部屋A', nested: { n: [1, 2.5, null], t: true } };
+    const put = await s.putResult(SCOPE, null, content, ['mesh.glb', 'marks.bin'], null, op);
+    // 同じ操作 ID の公開は冪等。
+    expect(await s.putResult(SCOPE, null, content, ['mesh.glb', 'marks.bin'], null, op)).toEqual(put);
+    const key = instanceKey(SCOPE.instanceUrl);
+    expect(tree(root).filter((p) => p.startsWith('results'))).toEqual(
+      [
+        'results',
+        `results/${key}`,
+        `results/${key}/files`,
+        `results/${key}/files/7`,
+        `results/${key}/files/7/${put.id}`,
+        `results/${key}/files/7/${put.id}/marks.bin`,
+        `results/${key}/files/7/${put.id}/mesh.glb`,
+        `results/${key}/records`,
+        `results/${key}/records/7`,
+        `results/${key}/records/7/${put.id}.json`,
+      ].sort(),
+    );
+    const listed = await s.listResults(SCOPE);
+    expect(listed.unreadable).toEqual([]);
+    expect(listed.records).toEqual([{ id: put.id, version: put.version, content: { content, files: ['mesh.glb', 'marks.bin'] }, writable: true }]);
+    expect(await s.getResult(SCOPE, put.id)).toEqual(listed.records[0]);
+    const ref = { area: 'result', scope: SCOPE, id: put.id, name: 'marks.bin' } as const;
+    const st = await s.statFile(ref);
+    expect(new TextDecoder().decode(await s.readFile(ref, 0, st.size, st.version))).toBe('marks-bytes');
+    // 版は配置の記録と同じく、更新で読んだ版を添える(違えば conflict、新規の重なりも conflict)。
+    expect(await kindOf(s.putResult(SCOPE, put.id, { v: 2 }, ['mesh.glb'], 'stale' as never, null))).toBe('conflict');
+    const op2 = uuid();
+    await prepareBytes(s, op2, RESULTS, 'model', 'mesh.glb', 'glb-2');
+    const upd = await s.putResult(SCOPE, put.id, { v: 2 }, ['mesh.glb'], put.version, op2);
+    expect(upd.version).not.toBe(put.version);
+    expect((await s.getResult(SCOPE, put.id)).content).toEqual({ content: { v: 2 }, files: ['mesh.glb'] });
+    // 参照されなくなった marks.bin は更新の公開で消える。
+    expect(tree(root).filter((p) => p.startsWith(`results/${key}/files/7/${put.id}/`))).toEqual([`results/${key}/files/7/${put.id}/mesh.glb`]);
+    // 結果の置き場の役割の確かめ: 印は結果の置き場だけ、結果の置き場にアイコンは置かない。
+    expect(await kindOf(s.prepare(uuid(), PLACEMENTS, 'marks', 'marks.bin', 1))).toBe('InvalidArgumentError');
+    expect(await kindOf(s.prepare(uuid(), RESULTS, 'icon', 'i.png', 1))).toBe('InvalidArgumentError');
+    expect(await kindOf(s.writeConverted({ ...ref, name: 'x.json' }, 1, { kind: 'absent' }))).toBe('InvalidArgumentError');
+    // b. 配置の記録の一覧に結果は出ず、結果の一覧に配置は出ない。
+    await placeWithFiles(s);
+    expect((await s.listPlacements(SCOPE)).records).toHaveLength(1);
+    expect((await s.listResults(SCOPE)).records.map((r) => r.id)).toEqual([put.id]);
+    // c. IPC の isFileRole は marks を受けない。
+    expect(isFileRole('marks')).toBe(false);
+    // d. 結果の公開の後の監視の知らせが出ない(配置の公開は自分の書き込みなので知らせない)。
+    await new Promise((r) => setTimeout(r, 300));
+    expect(changes).toEqual([]);
+    stop();
+    // 削除と回収: 記録を消すとファイルも消え、記録の無い古い置き場は回収が消す。
+    expect(await s.removeResult(SCOPE, put.id, upd.version)).toEqual({ filesLeft: false });
+    expect(await kindOf(s.getResult(SCOPE, put.id))).toBe('notFound');
+    const orphan = join(root, 'results', key, 'files', '7', uuid());
+    mkdirSync(orphan, { recursive: true });
+    writeFileSync(join(orphan, 'mesh.glb'), 'x');
+    const refOp = uuid();
+    await prepareBytes(s, refOp, RESULTS, 'model', 'mesh.glb', 'g');
+    const kept = await s.putResult(SCOPE, null, { k: 1 }, ['mesh.glb'], null, refOp);
+    writeFileSync(join(root, 'results', key, 'files', '7', kept.id, 'stray.bin'), 's');
+    now += 10_000;
+    await fsp.utimes(orphan, new Date(0), new Date(0));
+    await fsp.utimes(join(orphan, 'mesh.glb'), new Date(0), new Date(0));
+    await fsp.utimes(join(root, 'results', key, 'files', '7', kept.id, 'stray.bin'), new Date(0), new Date(0));
+    await s.recover();
+    expect(existsSync(orphan)).toBe(false);
+    expect(existsSync(join(root, 'results', key, 'files', '7', kept.id, 'mesh.glb'))).toBe(true);
+    expect(existsSync(join(root, 'results', key, 'files', '7', kept.id, 'stray.bin'))).toBe(false);
+    // 読めない記録は unreadable で、版の無い削除(null)で消せる。読める記録は null では消せない。
+    writeFileSync(join(root, 'results', key, 'records', '7', `${orphan.slice(-36)}.json`), 'nope');
+    expect((await s.listResults(SCOPE)).unreadable).toEqual([{ id: orphan.slice(-36), kind: 'corrupt' }]);
+    expect(await kindOf(s.getResult(SCOPE, orphan.slice(-36) as RecordId))).toBe('corrupt');
+    expect(await kindOf(s.removeResult(SCOPE, kept.id, null))).toBe('conflict');
+    expect(await s.removeResult(SCOPE, orphan.slice(-36) as RecordId, null)).toEqual({ filesLeft: false });
     await s.dispose();
   });
 });

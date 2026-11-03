@@ -61,6 +61,8 @@ import {
   parseWriteCondition,
 } from '../shared/model3d-api.ts';
 import type { AiBackendHooks } from './ai/ai-service.ts';
+import type { MeshBackendHooks } from './mesh/mesh-service.ts';
+import { findCrop } from '../shared/crop.ts';
 import type { Model3dHandlers, OpenSite, SiteScopes } from './model3d/model3d-backend.ts';
 import type { PlacementScope } from './model3d/storage-provider.ts';
 import { APP_BASE_URL } from './app-protocol.ts';
@@ -354,6 +356,8 @@ export interface BackendDeps {
   readonly volumes: Pick<VolumeStore, 'list' | 'load' | 'save' | 'delete' | 'removeInstance'>;
   /** AI のラベル付け(詳細設計 §15.1.4): 開いたサイトを渡し、閉じる・ログイン状態の喪失で実行を取り消し、インスタンスの削除でラベルを消す。 */
   readonly ai?: AiBackendHooks;
+  /** メッシュ化(詳細設計 §17.1.6): 開いたサイトを渡し、閉じる・選択の変更・ログイン状態の喪失で実行を取り消して作業を捨てる。 */
+  readonly mesh?: MeshBackendHooks;
 }
 
 interface Connection {
@@ -468,7 +472,10 @@ export class Backend implements IpcHandlers, SiteScopes {
       // ログアウト・更新の拒否は onChanged の判定(§8.10.2)で閉じるか、PIN のサイトならキャッシュの読みへ切り替える。
       onSessionLost: () => {
         this.#deps.cache.stopInstance(id);
-        if (this.#selectedId === id) this.#deps.ai?.sessionLost();
+        if (this.#selectedId === id) {
+          this.#deps.ai?.sessionLost();
+          this.#deps.mesh?.sessionLost();
+        }
       },
       onConnectivity: () => this.#evaluate(id),
       ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
@@ -731,8 +738,15 @@ export class Backend implements IpcHandlers, SiteScopes {
 
   #emitSite(site: OpenSite | null): void {
     for (const listener of [...this.#siteListeners]) listener(site);
-    if (site === null) this.#deps.ai?.siteClosed();
-    else if (this.#session !== null) this.#deps.ai?.siteOpened({ ...site, source: this.#session });
+    if (site === null) {
+      this.#deps.ai?.siteClosed();
+      this.#deps.mesh?.siteClosed();
+    } else if (this.#session !== null) {
+      this.#deps.ai?.siteOpened({ ...site, source: this.#session });
+      const instanceId = this.#volumeTarget?.instanceId ?? null;
+      const siteId = site.scope.siteId;
+      this.#deps.mesh?.siteOpened({ ...site, source: this.#session, crop: () => (instanceId === null ? null : findCrop(this.#deps.settings.settings.crops, instanceId, siteId)) });
+    }
   }
 
   /** サイトを開いた・閉じた・選択が変わったことの聞き手(Model3dBackend が使う)。 */

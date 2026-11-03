@@ -1,6 +1,10 @@
 // パノラマの worker の 1 通の処理(詳細設計 §15.6.2。単体試験仕様 test-unit/ai-label-pano.yml の UT-1720)。
 // 復号器は node_modules の wasm で作った本物、.nvr は試験の中で作る(段 0 のタイルが 512 なので段 0 を選ぶ)。
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { createJpegEncoder, ENCODER_WASM_SOURCE, type JpegEncoder } from '../../../src/main/ai/jpeg-encode.ts';
+import { wideFaceDirection } from '../../../src/shared/pano-geometry.ts';
 import { createPanoWorkerState, handlePanoMessage, type PanoPost, type PanoResponse } from '../../../src/main/ai/pano-protocol.ts';
 import { addRun, createBitGrid } from '../../../src/shared/bit-grid.ts';
 import { encodeWebp, makeNvr, realDecoder, solidRgb, spyDecoder } from './pano-fixtures.ts';
@@ -54,7 +58,7 @@ describe('UT-1720 パノラマの worker の 1 通の処理', () => {
     const center = (504 * 1008 + 504) * 3;
     expect([...message.faces[0]!.subarray(center, center + 3)]).toEqual([120, 100, 120]);
     // 正距円筒と面の画像を状態に残さない。
-    expect(Object.keys(state).sort()).toEqual(['decoder', 'generation', 'loadDecoder', 'queue']);
+    expect(Object.keys(state).sort()).toEqual(['decoder', 'encoder', 'generation', 'loadDecoder', 'loadEncoder', 'queue']);
   });
 
   it('UT-1720 b. 壊れた .nvr は failure panoCorrupt', async () => {
@@ -153,5 +157,97 @@ describe('UT-1720 補 handlePanoMessage の受けの分岐', () => {
     const { post, sent } = recorder();
     await handlePanoMessage(state, { type: 'faces', generation: 1, requestId: 1, nvr: await validNvr() }, post);
     expect(sent.map((s) => s.message)).toEqual([{ type: 'failure', requestId: 1, reason: 'panoCorrupt' }]);
+  });
+});
+
+describe('UT-2052 パノラマの worker thread の meshGrid・meshDepth・meshFaces', () => {
+  const encoderWasm = (): Promise<JpegEncoder> => createJpegEncoder(new WebAssembly.Module(readFileSync(join(process.cwd(), ENCODER_WASM_SOURCE))));
+  const IDENTITY = [1, 0, 0, 0] as const;
+
+  it('UT-2052 a. meshGrid は 4 通りともサイトの軸の 4,096 × 2,048 の JPEG を返し、穴の補完ありで色と RGB、マスクありで 6 面を返し、.nvr の復号は 1 通に 1 回', async () => {
+    const nvr = await validNvr();
+    for (const holes of [false, true]) {
+      for (const mask of [false, true]) {
+        const decoder = spyDecoder();
+        const state = createPanoWorkerState(async () => decoder, encoderWasm);
+        const { post, sent } = recorder();
+        await handlePanoMessage(state, { type: 'meshGrid', generation: 1, requestId: 3, nvr: nvr.slice(), quaternion: IDENTITY, holes, mask }, post);
+        expect(sent).toHaveLength(1);
+        const m = sent[0]!.message;
+        expect(m.type).toBe('meshGrid');
+        if (m.type !== 'meshGrid') continue;
+        // 段 0 の 32 枚のタイルを 1 回ずつだけ復号する(.nvr の復号が 1 回)。
+        expect(decoder.decoded).toHaveLength(32);
+        const back = await (await realDecoder()).decode(m.photo);
+        expect([back?.width, back?.height]).toEqual([4096, 2048]);
+        expect(m.color === null).toBe(!holes);
+        expect(m.rgb === null).toBe(!holes);
+        if (holes) {
+          expect(m.color!.byteLength).toBe(2048 * 1024 * 3);
+          expect(m.rgb!.byteLength).toBe(2048 * 1024 * 3);
+        }
+        expect(m.faces === null).toBe(!mask);
+        if (mask) expect(m.faces!.map((f) => f.byteLength)).toEqual(Array(6).fill(1008 * 1008 * 3));
+        expect(m.tile).toBeNull();
+      }
+    }
+  });
+
+  it('UT-2052 b. meshDepth はパノラマの向きの奥行きを格子へ双線形で写す', async () => {
+    const W = 2048;
+    const H = 1024;
+    const depth = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) depth[y * W + x] = 1 + x / 1000;
+    const state = createPanoWorkerState(async () => spyDecoder());
+    const { post, sent } = recorder();
+    await handlePanoMessage(state, { type: 'meshDepth', generation: 1, requestId: 4, depth, width: W, height: H, quaternion: IDENTITY }, post);
+    const m = sent[0]!.message;
+    expect(m.type).toBe('meshDepth');
+    if (m.type !== 'meshDepth') return;
+    expect(m.depth.length).toBe(W * H);
+    // 単位の向きでは格子の列 j の中心はパノラマの列 2,047 − j の中心と同じ方向(補いの端数が 0)。
+    for (const [i, j] of [
+      [512, 1024],
+      [100, 7],
+      [900, 2000],
+    ] as const) expect(m.depth[i * W + j]).toBeCloseTo(1 + (2047 - j) / 1000, 4);
+  });
+
+  it('UT-2052 c. meshFaces は 6 枚の 1,008 × 1,008 × 3 で、画素 (a, b) の色が wideFaceDirection(1008, f, a, b) の方向の色', async () => {
+    const W = 4096;
+    const H = 2048;
+    // サイトの軸の写真: R は列 ÷ 16、G は行 ÷ 8。
+    const rgb = new Uint8Array(W * H * 3);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) rgb.set([x >> 4, y >> 3, 0], (y * W + x) * 3);
+    const state = createPanoWorkerState(async () => spyDecoder());
+    const { post, sent } = recorder();
+    await handlePanoMessage(state, { type: 'meshFaces', generation: 1, requestId: 5, photo: { kind: 'rgb', bytes: rgb } }, post);
+    const m = sent[0]!.message;
+    expect(m.type).toBe('meshFaces');
+    if (m.type !== 'meshFaces') return;
+    expect(m.faces.map((f) => f.byteLength)).toEqual(Array(6).fill(1008 * 1008 * 3));
+    let checked = 0;
+    for (let f = 0; f < 6; f++) {
+      for (const [a, b] of [
+        [0, 0],
+        [503, 503],
+        [1007, 0],
+        [250, 800],
+        [700, 300],
+      ] as const) {
+        const d = wideFaceDirection(1008, f, a + 0.5, b + 0.5);
+        const az = (Math.atan2(d[1], d[0]) * 180) / Math.PI;
+        const el = (Math.atan2(d[2], Math.hypot(d[0], d[1])) * 180) / Math.PI;
+        const x = ((az + 180) / 360) * W;
+        const y = ((90 - el) / 180) * H;
+        // 列の輪の継ぎ目(R が 255 と 0 で混ざる)の近くは除く。
+        if (x < 20 || x > W - 20) continue;
+        const i = (b * 1008 + a) * 3;
+        expect(Math.abs(m.faces[f]![i]! - Math.floor(x / 16))).toBeLessThanOrEqual(1);
+        expect(Math.abs(m.faces[f]![i + 1]! - Math.floor(y / 8))).toBeLessThanOrEqual(1);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
   });
 });

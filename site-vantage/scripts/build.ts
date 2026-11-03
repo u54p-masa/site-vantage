@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { DECODER_WASM_FILES, DECODER_WASM_SOURCES } from '../src/main/ai/image-decode.ts';
+import { ENCODER_WASM_FILE, ENCODER_WASM_SOURCE } from '../src/main/ai/jpeg-encode.ts';
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url));
 const production = process.argv.includes('--production');
@@ -29,6 +30,8 @@ await build({ ...common, entryPoints: [join(appRoot, 'src/preload/preload.ts')],
 await build({ ...common, entryPoints: [join(appRoot, 'src/main/ai/pano-worker.ts')], outfile: join(appRoot, 'dist/main/pano-worker.mjs'), platform: 'node', target: 'node24', format: 'esm' });
 mkdirSync(join(appRoot, 'dist/main/wasm'), { recursive: true });
 for (const format of ['jpeg', 'webp'] as const) copyFileSync(join(appRoot, DECODER_WASM_SOURCES[format]), join(appRoot, 'dist/main/wasm', DECODER_WASM_FILES[format]));
+// 見比べの写真の JPEG の符号化器(詳細設計 §17.1.2)。
+copyFileSync(join(appRoot, ENCODER_WASM_SOURCE), join(appRoot, 'dist/main/wasm', ENCODER_WASM_FILE));
 
 // レンダラも同じ定数を angular.json の define で受ける(testHooks の構成で真)。
 const configuration = [production ? 'production' : 'development', ...(testHooks ? ['testHooks'] : [])].join(',');

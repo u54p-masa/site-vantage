@@ -28,6 +28,7 @@ const STATUS: AiStatus = {
   models: [{ id: 'facebook/sam3.1', licenseName: 'SAM' }],
   tokenSaved: false,
   job: null, notices: [],
+  running: null, mesh: { variant: 'gpu', meshing: { usable: true }, holes: { usable: true }, mask: { usable: true }, pointing: { usable: true }, reasons: [], notices: [] },
 };
 
 const pano = (imageId: number, datasetId: number, hidden = false): AiPanorama => ({ imageId, datasetId, position: [4, 4, 4], hidden });

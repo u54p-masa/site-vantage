@@ -27,6 +27,12 @@ export interface ProbeResult {
   readonly ramMiB: number;
   /** モデルの ID → キャッシュにある revision と、重みがそろっているか。 */
   readonly models: Readonly<Record<string, { readonly revision: string; readonly complete: boolean }>>;
+  /** 読み込めた Open3D の版(読めなければ null。今までの推論の部品は省く。詳細設計 §17.7.12)。 */
+  readonly open3d?: string | null;
+  /** 深度推定の重みがそろっているか(省けば偽)。 */
+  readonly depthWeights?: boolean;
+  /** 推論の部品の作業の置き場の空き(バイト。分からなければ省く)。 */
+  readonly workFreeBytes?: number;
 }
 
 /** 調べの結末。null(判定の入力)はまだ調べていない・調べている最中。 */
@@ -34,7 +40,7 @@ export type ProbeOutcome = { readonly kind: 'ok'; readonly result: ProbeResult }
 
 /** 判定に使う manifest の部分。 */
 /** samFastMiB が無ければ SAM_FAST_MIB_DEFAULT(試験の組み立てを短くするため省いてよい)。 */
-export type JudgeManifest = Pick<Manifest, 'tiers' | 'models' | 'compat'> & Partial<Pick<Manifest, 'samFastMiB'>>;
+export type JudgeManifest = Pick<Manifest, 'tiers' | 'models' | 'compat'> & Partial<Pick<Manifest, 'samFastMiB' | 'open3d' | 'variant'>>;
 
 export interface JudgeInput {
   readonly record: RecordRead;
@@ -112,6 +118,8 @@ export function judge(input: JudgeInput): JudgeResult {
   if (read.state === 'broken' || manifest === null) return stop('unusable', 'recordBroken');
   const record = read.record;
   if (record.current.apiVersion !== (input.apiVersion ?? INFERENCE_API_VERSION)) return stop('unusable', 'apiMismatch');
+  // CPU のみの形では AI のラベル付けを使えない(段・方式を空にする。詳細設計 §17.7.12)。
+  if (record.current.variant === 'cpu') return stop('unusable', 'cpuOnly');
   if (probe === null) return { ...EMPTY, judgement: 'probing', reasons: [] };
   if (probe.kind === 'timeout') return stop('unusable', 'probeTimeout');
   if (probe.kind === 'failed') return stop('unusable', 'probeFailed');
@@ -199,6 +207,13 @@ export function parseProbeResult(v: unknown): ProbeResult | null {
     if (!isRecord(m) || !shortText(m['revision']) || typeof m['complete'] !== 'boolean') return null;
     models[id] = { revision: m['revision'], complete: m['complete'] };
   }
+  // メッシュ化の調べ(§17.7.12)。今までの推論の部品は持たないので、省いたら足さない。
+  const open3d = v['open3d'];
+  if (open3d !== undefined && open3d !== null && !shortText(open3d)) return null;
+  const depthWeights = v['depthWeights'];
+  if (depthWeights !== undefined && typeof depthWeights !== 'boolean') return null;
+  const workFree = v['workFreeBytes'];
+  if (workFree !== undefined && !(typeof workFree === 'number' && Number.isSafeInteger(workFree) && workFree >= 0)) return null;
   return {
     devices: devices as ProbeDevice[],
     driverCuda: driver as string | null,
@@ -207,6 +222,9 @@ export function parseProbeResult(v: unknown): ProbeResult | null {
     llama: { tag: llama['tag'] as string | null, ok: llama['ok'] },
     ramMiB: v['ramMiB'],
     models,
+    ...(open3d === undefined ? {} : { open3d: open3d as string | null }),
+    ...(depthWeights === undefined ? {} : { depthWeights }),
+    ...(workFree === undefined ? {} : { workFreeBytes: workFree as number }),
   };
 }
 

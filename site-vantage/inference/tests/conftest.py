@@ -133,6 +133,11 @@ class FakeQwen:
         self._log.append(f"qwen.boxes:{face}")
         return self._script(face, sentence)
 
+    def ask_compare(self, photo: np.ndarray, render: np.ndarray) -> str:
+        face = face_of(photo)
+        self._log.append(f"qwen.compare:{face}:{face_of(render)}")
+        return self._script(face, "compare")
+
     def translate(self, text: str) -> str:
         self._log.append("qwen.translate")
         return self._script(-1, text)
@@ -166,11 +171,11 @@ class Response:
 class Harness:
     """偽のモデルで動く本物の InferenceServer。"""
 
-    def __init__(self, residency: Residency, *, loaded: bool = True) -> None:
+    def __init__(self, residency: Residency | None, *, loaded: bool = True, **app: Any) -> None:
         self.clock = Clock()
         self.key = KEY
         self.residency = residency
-        self.app = App(residency, form="wsl", clock=self.clock, gpu_used=lambda: 123, pid=4242)
+        self.app = App(residency, form="wsl", clock=self.clock, gpu_used=lambda: 123, pid=4242, **app)
         self.auth = auth.Authenticator(self.key, self.clock)
         self.server = InferenceServer(self.app, self.auth)
         self.port = self.server.port
@@ -237,8 +242,8 @@ def segment_header(request_id: int = 1, method: str = "word", text: str = "chair
 def harness_factory() -> Iterator[Callable[..., Harness]]:
     made: list[Harness] = []
 
-    def make(residency: Residency | None = None, **kwargs: Any) -> Harness:
-        h = Harness(residency or make_residency([]), **kwargs)
+    def make(residency: Residency | None | object = ..., **kwargs: Any) -> Harness:
+        h = Harness(make_residency([]) if residency is ... else residency, **kwargs)  # type: ignore[arg-type]
         made.append(h)
         return h
 
