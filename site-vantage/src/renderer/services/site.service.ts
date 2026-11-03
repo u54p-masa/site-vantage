@@ -112,7 +112,8 @@ export class SiteService {
   readonly datasetsState = signal<LoadState>('idle');
   readonly datasets = signal<readonly DatasetRow[]>([]);
   readonly stats = signal<CloudStats>(NO_STATS);
-  readonly shownCount = computed(() => this.datasets().filter((d) => d.visible).length);
+  /** 見出しの表示中の数(表示にしていて準備に失敗していない行。機能設計 §2.4.4)。 */
+  readonly shownCount = computed(() => this.datasets().filter((d) => d.visible && d.state !== 'failed').length);
   /** 総点数(準備の済んだデータセットの metadata の点数の和)。 */
   readonly totalPoints = computed(() => {
     let sum = 0;

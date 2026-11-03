@@ -84,6 +84,7 @@ describe('createTestHooks', () => {
   it('口を渡し、値を読み返さない', () => {
     const backend = { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => NO_STATS, cacheStatsForTest: () => NO_CACHE_STATS };
     const hooks = createTestHooks(hookDeps({ backend, guard: { blockedCount: 3 }, opened: ['u'] }));
+    // allowlist は実物で、遮断 0。
     expect(hooks.setTokens('https://x', { accessToken: 'a' })).toBeUndefined();
     expect(backend.setTokensForTest).toHaveBeenCalledWith('https://x', { accessToken: 'a' });
     expect(hooks.blocked()).toBe(3);
@@ -187,7 +188,7 @@ describe('main.ts の差し込み口の配線', () => {
     await fake.invoke('auth:cancel');
   });
 
-  it('UT-196 blocked は NetworkGuard の遮断の数を返す', async () => {
+  it('UT-196 blocked は NetworkGuard と OriginAllowlist の遮断の数の和を返す', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({}).fetch });
     const guardListener = fake.defaultListeners[0]!;
@@ -197,6 +198,12 @@ describe('main.ts の差し込み口の配線', () => {
     guardListener({ url: 'app://site-vantage/x' }, callback);
     expect(callback.mock.calls.map((c) => c[0])).toEqual([{ cancel: true }, { cancel: true }, { cancel: false }]);
     expect(hooksGlobal()!.blocked()).toBe(2);
+    // 通信専用セッションの取り消し(リダイレクトの先も同じ受け手に来る)も足す。
+    const allowListener = fake.ivionListeners[0]!;
+    const cb2 = vi.fn();
+    allowListener({ url: 'http://127.0.0.1:9/redirected' }, cb2);
+    expect(cb2.mock.calls.map((c) => c[0])).toEqual([{ cancel: true }]);
+    expect(hooksGlobal()!.blocked()).toBe(3);
   });
 });
 

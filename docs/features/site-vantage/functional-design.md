@@ -45,7 +45,7 @@ worker は複数本立て、レンダラの主スレッドとの間はバイト�
 ### 1.2. 全体アーキとの関係
 
 - ng-apps のワークスペースにも bundle-editor のパッケージにも入れず、依存は `site-vantage/` の中で閉じる。mmview2 の `IvionEmbService` と IVION の SDK は使わず、REST と Point Streaming API を直接呼ぶ。
-- 意匠は `ng-apps/projects/lib/styles/_tokens.scss` と `_base.scss` を相対パスで `@use` して共有し、値を写さない。トップバーは `lib-app-header` の意匠の値(帯 26px・`--surface` の地・内側の影・文字 12px)に合わせ、部品は `site-vantage/` の中に持つ。トップバーに言語・テーマ・パネルの開閉を足すので、部品そのものは流用しない。パネルの見出し・一覧の行・ボタンは、mmview2 の POI ツールパネルを比較の対象として同じ見た目にする。
+- 意匠は `ng-apps/projects/lib/styles/_tokens.scss` と `_base.scss` を相対パスで `@use` して共有し、値を写さない。トップバーは `lib-app-header` の意匠の値(帯 26px・`--surface` の地・内側の影・文字 12px)に合わせ、部品は `site-vantage/` の中に持つ。トップバーに言語・テーマ・パネルの開閉を足すので、部品そのものは流用しない。パネルの見出し・一覧の行・ボタンは mmview2 と同じ見た目にし、`.right-panel-header` の文字(13px)、POI ツールの `.check-row` と `.cmd-btn`(26px)の高さで比べる。
 - 点群とパノラマ写真のディスクキャッシュと PIN はメインが持つ(§7)。
 - Electron の守りと `app://` の配信、Windows のパッケージの手順は bundle-editor の作りを踏襲する。LOD と保持は bundle-editor の `LodSelector` / `NodeCache` の方式を採る(§4.6)。
 
@@ -191,7 +191,7 @@ Windows x64 向けに、bundle-editor の `package:win` と同じ形の手順を
 
 #### 2.4.4. データセットの節
 
-- 見出しに表示中の数と全数を出す。行はチェックボックスとタイトル(無ければ名前)を出す。
+- 見出しに表示中の数(準備の失敗を除く)と全数を出す。行はチェックボックスとタイトル(無ければ名前)を出す。
 - サイトを開いた直後は、表示できる全データセットを表示にする。
 - 表示できないデータセットは無効の行に理由を添えて出し、切り替えの対象にしない。判定と理由は §4.4 に従う。
 - 消すと次の選択からそのデータセットのノードを選ばず、待ち行列から外し、進行中の取得を取り消す。読み込み済みのノードは描かずに保持の対象に残す(§4.6)。出し直すと選択に戻る。

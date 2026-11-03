@@ -100,6 +100,8 @@ export interface RequestRecord {
   dropped: boolean;
   /** hold で止まっている間。 */
   holding: boolean;
+  /** その接続で何本目の要求か(0 は新しい接続)。Chromium は使い回した接続が応答の前に切られると同じ要求を黙って送り直すので、その見分けに使う。 */
+  readonly socketRequestIndex: number;
 }
 
 export interface IssueOptions {
@@ -249,6 +251,8 @@ export class FakeIvion {
   readonly #rules: ActiveRule[] = [];
   /** 真の間、全インスタンスの /_cdn/ の要求の接続を切る。 */
   #cdnUnreachable = false;
+  /** 接続ごとの要求の本数。 */
+  readonly #socketRequests = new WeakMap<object, number>();
   /** 発行した秘密の全部(判定 X の照合に使う)。 */
   readonly #secrets = new Set<string>();
   #seq = 0;
@@ -614,6 +618,8 @@ export class FakeIvion {
   inject(rule: InjectRule): InjectHandle {
     const active: ActiveRule = { rule, remaining: rule.count ?? Number.POSITIVE_INFINITY, held: [], waiters: [], removed: false };
     this.#rules.push(active);
+    // drop の前に、使い回されうる空きの接続を閉じる(#handle の Connection: close と合わせて、drop が新しい接続にだけ当たるようにする)。
+    if (rule.action.type === 'drop') this.#server.closeIdleConnections();
     const remove = (): void => {
       active.removed = true;
       const i = this.#rules.indexOf(active);
@@ -688,13 +694,23 @@ export class FakeIvion {
 
   // --- 要求の処理 -------------------------------------------------------------
 
+  /** drop の差し替えが効いている間か。 */
+  #dropActive(): boolean {
+    return this.#rules.some((r) => !r.removed && r.rule.action.type === 'drop');
+  }
+
   async #handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    // drop が効いている間は接続を使い回させない。使い回した接続を応答の前に切ると、Chromium のネットワーク層が同じ要求を新しい接続で黙って
+    // 送り直し、アプリの再試行でない要求が 1 本増えて数えられるため(socketRequestIndex で確かめた。2026-11-03 FT-71・FT-75)。
+    if (this.#dropActive()) res.setHeader('Connection', 'close');
     const parsed = new URL(req.url ?? '/', 'http://x');
     const segments = parsed.pathname.split('/');
     const first = segments[1] ?? '';
     const instance = (INSTANCE_NAMES as readonly string[]).includes(first) ? (first as InstanceName) : null;
     const subPath = instance === null ? parsed.pathname : parsed.pathname.slice(first.length + 1);
     const headerAuth = req.headers['x-authorization'];
+    const socketRequestIndex = this.#socketRequests.get(req.socket) ?? 0;
+    this.#socketRequests.set(req.socket, socketRequestIndex + 1);
     const record: RequestRecord = {
       time: Date.now(),
       method: req.method ?? '',
@@ -715,6 +731,7 @@ export class FakeIvion {
       finished: false,
       dropped: false,
       holding: false,
+      socketRequestIndex,
     };
     this.records.push(record);
     res.once('finish', () => {

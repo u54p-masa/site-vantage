@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { DENSE_COLORS, denseSite } from '../fake-ivion/catalog.ts';
 import type { FakeIvion, RequestRecord } from '../fake-ivion/server.ts';
 import { APP_ROOT, type AppHandle } from '../support/app.ts';
 import { type Image, type Rect, type Rgb, colorPixels, meanDifference } from '../support/pixels.ts';
@@ -345,9 +346,24 @@ test('ST-27 データセットの 1 つが遅い・失敗するサイトでも�
   observe('ST-27', { firstPointMs: firstMs, red1: red1.bounds, red2, green2, movedRedBefore: mRed1, movedRedAfter: mRed2 });
 });
 
+/** ST-28 の密なサイト S-D: S-A と同じ並びの D1・D2・D3 を各 100 万点、段 1 までの 9 ノードに置く(D1 は 300 万点、D2・D3 は各 100 万点。D1 に寄ると D1 の全ノードが選ばれる)。 */
+function siteD() {
+  const at = (x: number) => ({ min: [x, 0, 0] as const, max: [x + 50, 50, 50] as const });
+  return denseSite({
+    id: 208,
+    name: 'S-D',
+    datasets: [
+      { key: 'DD1', id: 61, name: 'sd-red', box: at(0) as never, color: DENSE_COLORS.red, points: 3_000_000 },
+      { key: 'DD2', id: 62, name: 'sd-green', box: at(100) as never, color: DENSE_COLORS.green, points: 1_000_000 },
+      { key: 'DD3', id: 63, name: 'sd-blue', box: at(200) as never, color: DENSE_COLORS.blue, points: 1_000_000 },
+    ],
+  });
+}
+
 test('ST-28 描く点の数が上限を超えず、上限の変更が再読み込みの操作なしに効く', async () => {
-  test.setTimeout(10 * 60_000);
-  const f = await fake();
+  test.setTimeout(15 * 60_000);
+  const f = await startFake({ extraSites: [siteD()] });
+  fakes.push(f);
   app = await stLaunch('ST-28');
   await prepA(app, f);
   // 状態行の表示点数と上限を 100 ms ごとに読む。
@@ -363,7 +379,7 @@ test('ST-28 描く点の数が上限を超えず、上限の変更が再読み�
   });
   const options = await app.testId('point-budget').locator('option').evaluateAll((os) => os.map((o) => Number((o as HTMLOptionElement).value)));
   const def = Number(await app.testId('point-budget').inputValue());
-  await app.openSite('S-A');
+  await app.openSite('S-D');
   await app.waitSettled(300_000);
   const settled = await app.drawnPoints();
   await app.testId('point-budget').selectOption(String(2_000_000));
@@ -392,8 +408,10 @@ test('ST-28 描く点の数が上限を超えず、上限の変更が再読み�
   expect(def).toBe(8_000_000);
   expect(over.length).toBe(0);
   expect(nextFrame).toBeLessThanOrEqual(2_000_000);
-  expect(near2.r).toBeGreaterThan(0);
   observe('ST-28', { options, default: def, settledAt8M: settled, nextFrameAt2M: nextFrame, after5sAt2M: after5, at16M: at16, near2M: near2, samples: pairs.length, overBudget: over.length });
+  expect(near2.r).toBeGreaterThan(0);
+  // D1 に寄った状態で 1,600 万点にすると D1 の全点(300 万点)が選ばれ、200 万点へ下げると上限が効く。
+  expect(at16).toBeGreaterThanOrEqual(3_000_000);
 });
 
 /** 孤立した点の画素の幅の最頻値: 被覆が半分以上(B < 128 かつ R・G > 150)の画素を 8 近傍でつなぎ、8 px 以下の塊の外接の幅を数える。 */

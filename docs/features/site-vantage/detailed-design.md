@@ -89,7 +89,7 @@ POI の表示で足す・変えるファイルは §9.1。
 | ファイル | 移植元 | 変更点・責務 |
 |---|---|---|
 | `main.ts`・`app.config.ts`・`index.html` | BE の同名 | 言語の既定を実行時に決める。CSP の meta は `app-protocol.ts` と同じ値 |
-| `styles.scss` | `ng-apps/projects/mmview2/src/styles.scss` の先頭 | `../../../ng-apps/projects/lib/styles/tokens` と `base` を `@use` する。値を写さない |
+| `styles.scss` | `ng-apps/projects/mmview2/src/styles.scss` の先頭 | `../../../ng-apps/projects/lib/styles/tokens` と `base` を `@use` する。値を写さない。`.panel-head` は 13px・600、`.cmd-btn` は 26 × 26px(機能設計 §1.2) |
 | `i18n/ja.json`・`i18n/en.json` | 新規 | メインはエラー種別だけを返すので、文言はここにしかない |
 | `services/bridge.service.ts` | BE の同名 | 結果型のまま返す。`AbortSignal` を `cloud:cancel` へつなぐ |
 | `services/i18n.service.ts` | BE の同名 | `ja` 固定をやめ、`ja` / `en` を切り替える |
@@ -279,7 +279,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 |---|---|
 | `globalThis.__siteVantageTest.setTokens(url, {accessToken?, refreshToken?, persist?})` | インスタンスを無ければ追加し、トークンをメモリへ入れて `loggedIn` にする。`persist` が真でなければファイルへ書かない。戻りはない |
 | `takeOpenedUrls()` | `shell.openExternal` の代わりに控えた URL を取り出す。有効な間は既定のブラウザを開かず、E2E が Playwright のブラウザで承認画面を操作する |
-| `blocked()` | `NetworkGuard` の遮断の数 |
+| `blocked()` | `NetworkGuard`・`OriginAllowlist` の遮断の和 |
 | `memoryBudget()` | 総合試験 §2.7 の 7 項目。レンダラの値は `executeJavaScript` で `shared/test-probe.ts` の口を読む。口は `CloudView` の読み取り専用の `inFlightBytes`・`retainedBytes`(載せたノードと階層の木の保持)・`evictedNodes`(捨てたノードの累計)・`deferredRequests`(予約できずに待った回数の累計)を写し、3D 表示の前は null |
 | `tokenStats(url)` | アクセストークンの更新の成功の回数と `exp`(ミリ秒)。登録が無ければ null |
 | `ipcLog()` | 全チャネルの呼び出しと `auth:changed` の向き・引数・応答。受け取った秘密を `[secret:<種類>]` へ伏せて控え、バイト列は長さと目印だけにする |
@@ -287,7 +287,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | `allowlist()` | `OriginAllowlist` の許可のオリジン(昇順) |
 | 環境変数 `SITE_VANTAGE_TEST_USER_DATA` | `userData` の置き場 |
 | 環境変数 `SITE_VANTAGE_TEST_NO_ENCRYPTION` | 値が `1` なら暗号化できない環境として扱う |
-| 環境変数 `SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP` | 値が `1` なら `http://127.0.0.1` を接続先に許す(偽の IVION 用) |
+| 環境変数 `SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP` | 値が `1` なら `http://127.0.0.1` を接続先に許す(偽の IVION 用)。§5.3 の検証は緩めない |
 
 読み取りの口はトークンと署名付き URL の値を返さない。秘密の控え(`SecretLedger`)と記録(`IpcLog`)は有効なときだけ作り、`IvionClient`・`SiteSession` へ `onSecret` を渡す。
 

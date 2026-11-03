@@ -149,42 +149,12 @@ test('FT-50 実 IVION でデータセットの一覧と切り替えが効く', a
   expect.soft(before.info).toMatch(/総点数\s+[\d,]+/);
   expect.soft(before.info).toMatch(/範囲\s+[\d.]+ × /);
   expect.soft(Number(am?.[1])).toBe(Number(hm?.[1]) - 1);
-  expect.soft(after.drawn).toBeLessThanOrEqual(before.drawn);
-  expect.soft(D(shot0, shot1)).toBeGreaterThanOrEqual(2);
+  // 点数の減少が必須、画の差は補助(外したデータセットが全体表示で小さく隠れることがあるので大きさを問わない)。
+  expect.soft(after.drawn).toBeLessThan(before.drawn);
+  expect.soft(D(shot0, shot1)).toBeGreaterThan(0);
 });
 
-test('FT-62 点の上限が描く点を抑え、下げるとすぐ効く(実データ)', async () => {
-  const h = await login('FT-62');
-  const options = await h.testId('point-budget').locator('option').evaluateAll((os) => os.map((o) => [(o as HTMLOptionElement).value, (o as HTMLOptionElement).text, (o as HTMLOptionElement).selected]));
-  await h.openSite(account!.site);
-  let reached = true;
-  await expect.poll(() => h.drawnPoints(), { timeout: 300_000, intervals: [1000] }).toBeGreaterThan(2_000_000).catch(() => { reached = false; });
-  const peak = await h.drawnPoints();
-  const total = await h.testId('site-info').innerText();
-  if (!reached) {
-    log('FT-62', { options, reached, peak, total });
-    test.info().annotations.push({ type: 'blocked', description: `表示点数が 300 秒で 2,000,000 を超えない(最大 ${peak})` });
-    expect.soft(reached, '前提: 表示点数が 2,000,000 を超える').toBe(true);
-    return;
-  }
-  await h.testId('point-budget').selectOption('2000000');
-  const samples: number[] = [];
-  for (let i = 0; i < 50; i++) {
-    samples.push(await h.drawnPoints());
-    await h.page.waitForTimeout(100);
-  }
-  await h.testId('point-budget').selectOption('4000000');
-  await settle(h);
-  const at4 = await h.drawnPoints();
-  const saved = settingsOf(h)?.['pointBudget'];
-  log('FT-62', { options, peak, max2: Math.max(...samples), first: samples[0], at4, saved });
-  expect.soft(options.map((o) => o[0])).toEqual(['2000000', '4000000', '8000000', '16000000', '24000000', '40000000', '60000000', '100000000']);
-  expect.soft(options.find((o) => o[2])?.[0]).toBe('8000000');
-  expect.soft(Math.max(...samples)).toBeLessThanOrEqual(2_000_000);
-  expect.soft(at4).toBeGreaterThan(Math.max(...samples));
-  expect.soft(at4).toBeLessThanOrEqual(4_000_000);
-  expect.soft(saved).toBe(4000000);
-});
+// FT-62 は密なデータを偽 IVION で作る形にしたので ft-view.spec.ts へ移した(2026-11-03)。
 
 test('FT-70 実データで視点の操作が効き、読み足しで点数が変わる', async () => {
   const h = await login('FT-70');

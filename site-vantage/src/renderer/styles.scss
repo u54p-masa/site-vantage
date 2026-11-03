@@ -46,7 +46,7 @@ button:focus-visible {
   color: var(--state-danger-text);
 }
 
-/* 右パネル・左パネルの節の見出し(mmview2 の右パネルの値)。部品をまたいで使う。 */
+/* 右パネル・左パネルの節の見出し(mmview2 の右パネルの値)。部品をまたいで使う。.cmd-btn は mmview2 の右パネルの .cmd-btn と同じ 26 × 26px(機能設計 §1.2)。 */
 .panel-head {
   flex: none;
   display: flex;
@@ -66,7 +66,7 @@ button:focus-visible {
   align-items: center;
   justify-content: center;
   width: 26px;
-  height: 22px;
+  height: 26px;
   padding: 0;
   color: var(--muted);
   background: none;

@@ -54,6 +54,7 @@
 - それ以外は `https:` だけを受ける。
 - ホストが `localhost`・`*.localhost`・`*.local`、または IP のリテラルで次の範囲なら拒む: `0.0.0.0/8`・`10.0.0.0/8`・`100.64.0.0/10`・`127.0.0.0/8`・`169.254.0.0/16`・`172.16.0.0/12`・`192.168.0.0/16`・`::`・`::1`・`fc00::/7`・`fe80::/10`・これらへ写る `::ffff:0:0/96`。
 - 名前なら `ses.resolveHost` で引き、返ったアドレスが 1 つでも同じ範囲なら拒む。引けなければ `network`。
+- §3.4 の試験の口でも緩めない(偽の IVION は同じオリジンで返すので最初の規則で通る)。
 
 ### 5.4. サイトとデータセットの準備
 
@@ -76,7 +77,7 @@
 - 点群: `encoding` が `BROTLI`。`attributes` が配列で、各項目の `name` が文字列、`size` が正の整数。`position`(`int32` × 3)と `rgb`(`uint16` × 3)がある。`scale` が 3 つの正の有限の数値、`offset` と `boundingBox` の `min`・`max` が 3 つの有限の数値で `min < max`。`hierarchy.firstChunkSize` が正の整数で 64 MiB まで。
 - 可視性: `encoding` が `BROTLI`。`hierarchy.firstChunkSize` の条件は同じ。マスクの長さは読むときに確かめる。
 
-階層の根は `cloud:read-hierarchy` で offset 0、size `firstChunkSize` を読む。可視性があれば同じく可視性の層の根も読み、両方を worker で解析して `node-tree.ts` に入れる。ここまでの失敗はデータセットの失敗で、行の印と再試行で `dataset:open` からやり直す。`spacing` が正でなければ根の箱の最長の辺 ÷ 128(BE と同じ)。
+階層の根は `cloud:read-hierarchy` で offset 0、size `firstChunkSize` を読む。可視性があれば同じく可視性の層の根も読み、両方を worker で解析して `node-tree.ts` に入れる。ここまでの失敗はデータセットの失敗で、行の印と再試行で `dataset:open` からやり直す(見出しの数に入れない)。`spacing` が正でなければ根の箱の最長の辺 ÷ 128(BE と同じ)。
 
 階層の読みの契約は MM に従う。レコードは 22 バイトで、下位 4 bit が種別(0 通常・1 葉・2 PROXY)、可視性の階層では上位 4 bit が 0 部分可視・1 全可視・2 全不可視。ガイドに揺れがあっても MM を正とする。
 
@@ -159,6 +160,7 @@
 `OriginAllowlist` は通信専用セッションの `webRequest.onBeforeRequest` で判定し、登録済みインスタンスのオリジンと、開いているサイトの署名付き URL のオリジンだけを通す。この受け手はリダイレクトの先にも呼ばれる。
 
 - インスタンスのオリジンは `instances:add`・起動時の読み込みで足し、`instances:remove` で消す。署名付き URL のオリジンは §5.3・§2.3 に従う。
+- 取り消しを数える(§3.4 の `blocked()`)。
 - `onBeforeSendHeaders` で、インスタンスのオリジン以外への `X-Authorization` を外す。リダイレクトでトークンが CDN へ渡らないためである。
 
 証明書の検証を無効にする設定(`setCertificateVerifyProc`・`ignore-certificate-errors`・`certificate-error` での許可)を入れない。

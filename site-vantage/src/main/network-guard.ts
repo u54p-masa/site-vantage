@@ -46,6 +46,7 @@ export class OriginAllowlist {
   #instances = new Set<string>();
   /** 持ち主(セッションの取り回し番号)ごとの署名付き URL のオリジン。表示と PIN のセッションが同じオリジンを持ちうる(詳細設計 §8.1)。 */
   readonly #signed = new Map<number, Set<string>>();
+  #blocked = 0;
 
   /** インスタンスの URL の一覧を丸ごと置き換える(追加・削除・起動時)。 */
   setInstances(urls: readonly string[]): void {
@@ -83,9 +84,16 @@ export class OriginAllowlist {
     return this.#instances.has(origin) || this.#hasSigned(origin);
   }
 
-  /** webRequest.onBeforeRequest の受け手。 */
+  /** webRequest.onBeforeRequest の受け手。取り消した要求(リダイレクトの先を含む)を数える。 */
   handle(details: { readonly url: string }, callback: (response: { cancel: boolean }) => void): void {
-    callback({ cancel: !this.isAllowed(details.url) });
+    const allowed = this.isAllowed(details.url);
+    if (!allowed) this.#blocked++;
+    callback({ cancel: !allowed });
+  }
+
+  /** 取り消した要求の数(詳細設計 §5.9)。 */
+  get blockedCount(): number {
+    return this.#blocked;
   }
 
   /** webRequest.onBeforeSendHeaders の受け手。 */

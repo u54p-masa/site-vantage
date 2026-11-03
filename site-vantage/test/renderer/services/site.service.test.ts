@@ -339,12 +339,14 @@ describe('UT-294 データセットの準備の失敗は一覧に示し、手動
     await flush();
     expect(h.s.datasets()[0]).toMatchObject({ state: 'failed', error: 'server' });
     expect(h.s.datasets()[1]).toMatchObject({ state: 'ready', visible: true });
+    expect(h.s.shownCount()).toBe(1);
     h.api.datasetOpen.mockResolvedValue(ok(OPENED));
     h.s.retryDataset(1);
     expect(h.s.datasets()[0]?.error).toBeNull();
     await flush();
     expect(h.api.datasetOpen.mock.calls.filter((c) => c[1] === 1).length).toBe(2);
     expect(h.s.datasets()[0]).toMatchObject({ state: 'ready', error: null });
+    expect(h.s.shownCount()).toBe(2);
   });
 
   it('b 階層の根の失敗も行に出し、再試行は dataset:open から出る', async () => {

@@ -88,7 +88,8 @@
     "modeNormal": "Normal",
     "modeDollhouse": "Dollhouse",
     "dollhouse": "Dollhouse",
-    "dollhouseCeiling": "Dollhouse · above {height} m hidden"
+    "dollhouseCeiling": "Dollhouse · above {height} m hidden",
+    "separator": "· "
   },
   "settings": {
     "title": "Display settings",

@@ -66,19 +66,31 @@ test('ST-44 サイトの一覧の失敗を見分けられる文言で知らせ�
   await app.waitSettled();
   const before = await counts(app, { r: S_RED });
   const refreshDrop = f.inject({ path: '/api/auth/refresh_access_token', action: { type: 'drop' } });
-  const sites500 = f.inject({ path: '/api/sites', action: { type: 'status', status: 500 } });
   await app.testId('refresh-stalled').waitFor({ timeout: 120_000 });
+  const stalled = { rows: await app.testId('site-row').count(), r: (await counts(app, { r: S_RED })).r };
   refreshDrop.remove();
   const mark = f.records.length;
   await app.testId('refresh-retry').click();
-  await sleep(5_000);
-  const refetch = f.records.slice(mark).filter((r) => r.subPath === '/api/sites');
+  await expect(app.testId('refresh-stalled')).toHaveCount(0, { timeout: 60_000 });
+  await sleep(2_000);
+  // 更新待ちの再試行は更新だけで、一覧を読み直さない(機能設計 §2.9.2)。
+  const refetchAfterRetry = f.records.slice(mark).filter((r) => r.subPath === '/api/sites');
+  // 表示済みの状態での一覧の再取得は、サイトの節の再読み込みで起こす(機能設計 §2.4.3・§2.10)。
+  const sites500 = f.inject({ path: '/api/sites', action: { type: 'status', status: 500 } });
+  const mark2 = f.records.length;
+  await app.testId('sites-reload').click();
+  await app.testId('sites-error').waitFor({ timeout: 60_000 });
+  const reload = f.records.slice(mark2).filter((r) => r.subPath === '/api/sites');
   const rows = await app.testId('site-row').count();
   const selected = await app.page.locator('[data-testid=site-row].selected').innerText().catch(() => '');
   const after = await counts(app, { r: S_RED });
   await app.shot('after-refetch-fail');
   sites500.remove();
-  observe('ST-44', { texts, refetchAfterRetry: refetch.map((r) => r.status), rowsKept: rows, selectedKept: selected, redBefore: before.r, redAfter: after.r });
+  observe('ST-44', { texts, stalled, refetchAfterRetry: refetchAfterRetry.map((r) => r.status), reload: reload.map((r) => r.status), rowsKept: rows, selectedKept: selected, redBefore: before.r, redAfter: after.r });
+  expect(stalled.rows).toBeGreaterThan(0);
+  expect(stalled.r).toBeGreaterThan(0);
+  expect(refetchAfterRetry.length).toBe(0);
+  expect(reload.map((r) => r.status)).toEqual([500]);
   expect(rows).toBeGreaterThan(0);
   expect(selected).toBe('S-A');
   expect(after.r).toBeGreaterThan(0);

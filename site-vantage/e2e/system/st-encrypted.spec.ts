@@ -1,10 +1,13 @@
 // 総合試験 暗号化あり(§2.2)のケース。dbus-run-session と gnome-keyring の下で、--password-store=gnome-libsecret を付けて起こす。
+// 流し方は機能試験の環境 K と同じ `bash e2e/run-ft.sh --env-k e2e/system/st-encrypted.spec.ts`。Playwright の loader が足す
+// --password-store=basic を、support/password-store.cjs(-r)でアプリの読み込みの前に gnome-libsecret へ戻す(ENV_K_PRE_ARGS)。
 // settings:get の暗号化の可否が偽なら判定しない(blocked)。
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { FakeIvion } from '../fake-ivion/server.ts';
 import type { AppHandle } from '../support/app.ts';
+import { ENV_K_PRE_ARGS } from '../support/ft.ts';
 import { S_RED, allFiles, counts, filesContaining, keepMoving, observe, prepA, sleep, startFake, stLaunch } from './st-support.ts';
 
 const ARGS = ['--lang=ja', '--password-store=gnome-libsecret'];
@@ -36,7 +39,7 @@ async function login(a: AppHandle, f: FakeIvion, name: string): Promise<void> {
 test('ST-9 確認のうえインスタンスを削除すると、接続先とトークンがこの PC から消える', async () => {
   const a = await fake();
   const b = await fake();
-  app = await stLaunch('ST-9', { extraArgs: ARGS });
+  app = await stLaunch('ST-9', { preArgs: ENV_K_PRE_ARGS, extraArgs: ARGS });
   const enc = await encryptionAvailable(app);
   observe('ST-9', { encryptionAvailable: enc });
   test.skip(!enc, 'encryption unavailable');
@@ -88,7 +91,7 @@ test('ST-9 確認のうえインスタンスを削除すると、接続先とト
 
 test('ST-15 暗号化して保存できる環境で、再起動後にログインし直さずにサイトの一覧が出る', async () => {
   const f = await fake();
-  app = await stLaunch('ST-15', { extraArgs: ARGS });
+  app = await stLaunch('ST-15', { preArgs: ENV_K_PRE_ARGS, extraArgs: ARGS });
   const enc = await encryptionAvailable(app);
   observe('ST-15', { encryptionAvailable: enc });
   test.skip(!enc, 'encryption unavailable');
@@ -112,7 +115,7 @@ test('ST-15 暗号化して保存できる環境で、再起動後にログイ�
 
 test('ST-19 ログアウトするとトークンが消え、表示が閉じて、一覧にはインスタンスが残る', async () => {
   const f = await fake();
-  app = await stLaunch('ST-19', { extraArgs: ARGS });
+  app = await stLaunch('ST-19', { preArgs: ENV_K_PRE_ARGS, extraArgs: ARGS });
   const enc = await encryptionAvailable(app);
   observe('ST-19', { encryptionAvailable: enc });
   test.skip(!enc, 'encryption unavailable');
@@ -144,7 +147,7 @@ test('ST-19 ログアウトするとトークンが消え、表示が閉じて�
 test('ST-S3 保存先に refresh token の平文が現れず、アクセストークンと署名付き URL が書かれない', async () => {
   const f = await fake();
   f.setTokenPolicy('iv', { accessTtlSec: 75 });
-  app = await stLaunch('ST-S3', { extraArgs: ARGS });
+  app = await stLaunch('ST-S3', { preArgs: ENV_K_PRE_ARGS, extraArgs: ARGS });
   const enc = await encryptionAvailable(app);
   observe('ST-S3', { encryptionAvailable: enc });
   test.skip(!enc, 'encryption unavailable');

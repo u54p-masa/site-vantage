@@ -238,7 +238,6 @@ export interface BackendDeps {
   readonly cache: CacheService;
   /** connectivity:changed(詳細設計 §8.10.5)。 */
   readonly sendConnectivity?: (event: ConnectivityChanged) => void;
-  readonly allowLoopbackHttp?: boolean;
   /** 試験の口だけが置く(詳細設計 §3.4)。 */
   readonly onSecret?: SecretSink;
   /** 体積の計測の記録(詳細設計 §11.9)。 */
@@ -563,7 +562,6 @@ export class Backend implements IpcHandlers {
       instanceId,
       cache: this.#deps.cache.cloudCache(),
       offline,
-      ...(this.#deps.allowLoopbackHttp === true ? { allowLoopbackHttp: true } : {}),
       onDecompressed: () => void this.#decompressed++,
       ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
     });

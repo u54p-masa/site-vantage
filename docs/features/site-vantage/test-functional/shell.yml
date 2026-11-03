@@ -81,13 +81,15 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §1.2, §2.6"
-    precondition: "接続先: 偽 + mmview2(dev04 を読むだけ)。手順 M で比較の値を控える。手順 L の後、F1 に手順 G。"
+    precondition: "接続先: 偽 + mmview2(dev04 を読むだけ)。手順 M で比較の値を控える。手順 L の後、F1 に手順 G、Alpha 現場を開いて dataset-row を出す。"
     steps:
-      - "インスタンスの節の見出し、instance-row、site-row、instance-add、view-fit について、手順 M と同じ項目を読む(ライト)。"
-      - "theme を押してダークで読む。"
+      - "SiteVantage の次の 3 つを読む(ライト): ボタン = instance-add(`.cmd-btn`)の height、行 = 最初の dataset-row の height、節の見出し = インスタンスの節の `.panel-head` の font-size と font-weight。"
+      - "theme を押してダークで同じ 3 つを読む。"
       - "両アプリの当該領域のスクリーンショットを並べて残す。"
     expected:
-      - "§2.5 の比較の条件で、見出し・行・ボタンの値が一致する(ライト・ダーク)。"
+      - "ボタンの高さが mmview2 の `.cmd-btn` と ±1 px で一致する(26px)。"
+      - "行の高さが mmview2 の `.check-row` と ±1 px で一致する。"
+      - "節の見出しの文字の大きさと太さが mmview2 の `.right-panel-header` と一致する(13px・600)。ライト・ダークで同じ。"
     cleanup: "§2.6(mmview2 では何も作っていない)"
 
   - id: FT-6

@@ -1,7 +1,8 @@
-// 機能試験 FT-52〜FT-69・FT-91 のうち偽 IVION のもの(test-functional/view.yml)。kke の FT-53・62・70 は ft-kke.spec.ts。
+// 機能試験 FT-52〜FT-69・FT-91 のうち偽 IVION のもの(test-functional/view.yml)。kke の FT-53・70 は ft-kke.spec.ts。
 // 3D の見た目は SwiftShader(ソフトウェア描画)のスクリーンショットで判定する。
 import { rmSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { DENSE_COLORS, denseSite } from './fake-ivion/catalog.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, type LaunchOptions, AppHandle as Handle } from './support/app.ts';
 import { B, D, JA_ENV, N, canvasCenter, center, dragCanvas, hold, inside, runWidthMode, settingsOf, waitStill, wheel } from './support/ft.ts';
@@ -300,6 +301,42 @@ test('FT-61 可視性の情報を読めなければその部分を描かず失�
   expect.soft(vis?.retry).toBe(false);
   expect.soft(d.mag).toBe(0);
   expect.soft(d.cyan).toBeGreaterThan(0);
+});
+
+test('FT-62 点の上限が描く点を抑え、下げるとすぐ効く(密なデータ)', async () => {
+  for (const a of apps.splice(0)) await a.cleanup();
+  await fake?.stop();
+  // Dense 群: 段 1 までの 9 ノードに 300 万点。全体表示で全ノードが選ばれ、200 万点を超える(仕様 §2.3)。
+  fake = await FakeIvion.start({ extraSites: [denseSite({ id: 109, name: 'Dense 群', datasets: [{ key: 'D15', id: 15, name: 'dense', box: { min: [0, 0, 0], max: [16, 16, 16] } as never, color: DENSE_COLORS.red, points: 3_000_000 }] })] });
+  const h = await start({ caseId: 'FT-62' });
+  await h.loginWithMandate(fake, fake.F1, 'inst1');
+  const options = await h.testId('point-budget').locator('option').evaluateAll((os) => os.map((o) => [(o as HTMLOptionElement).value, (o as HTMLOptionElement).text, (o as HTMLOptionElement).selected]));
+  await h.openSite('Dense 群');
+  let reached = true as boolean;
+  await expect.poll(() => h.drawnPoints(), { timeout: 300_000, intervals: [1000] }).toBeGreaterThan(2_000_000).catch(() => { reached = false; });
+  const peak = await h.drawnPoints();
+  if (!reached) {
+    log('FT-62', { options, reached, peak });
+    expect.soft(reached, '前提: 表示点数が 2,000,000 を超える').toBe(true);
+    return;
+  }
+  await h.testId('point-budget').selectOption('2000000');
+  const samples: number[] = [];
+  for (let i = 0; i < 50; i++) {
+    samples.push(await h.drawnPoints());
+    await h.page.waitForTimeout(100);
+  }
+  await h.testId('point-budget').selectOption('4000000');
+  await h.waitSettled(300_000);
+  const at4 = await h.drawnPoints();
+  const saved = settingsOf(h)?.['pointBudget'];
+  log('FT-62', { options, peak, max2: Math.max(...samples), first: samples[0], at4, saved });
+  expect.soft(options.map((o) => o[0])).toEqual(['2000000', '4000000', '8000000', '16000000', '24000000', '40000000', '60000000', '100000000']);
+  expect.soft(options.find((o) => o[2])?.[0]).toBe('8000000');
+  expect.soft(Math.max(...samples)).toBeLessThanOrEqual(2_000_000);
+  expect.soft(at4).toBeGreaterThan(Math.max(...samples));
+  expect.soft(at4).toBeLessThanOrEqual(4_000_000);
+  expect.soft(saved).toBe(4000000);
 });
 
 test('FT-63 点の大きさがスライダで 1〜5 px に変わり、すぐ効いて保存される', async () => {

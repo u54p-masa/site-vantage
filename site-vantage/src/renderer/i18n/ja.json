@@ -88,7 +88,8 @@
     "modeNormal": "通常",
     "modeDollhouse": "ドールハウス",
     "dollhouse": "ドールハウス",
-    "dollhouseCeiling": "ドールハウス・{height} m より上を除く"
+    "dollhouseCeiling": "ドールハウス・{height} m より上を除く",
+    "separator": "・"
   },
   "settings": {
     "title": "表示の設定",
