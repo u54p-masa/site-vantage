@@ -299,8 +299,8 @@ cases:
     design_ref: "detailed-design.md §17.4.1、functional-design.md §16.10.4"
     spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
     implemented: false
-    input: "a. 届いた塊 3・点 2,500,000 と chunks 3・representatives 2,500,000、boxPoints 1,000、準備済み 2 枚と飛ばした 1 枚 b. a で boxPoints 999 c. a で全パノラマが飛ばした d. a で representatives 2,499,999"
-    expected: "a は通る。b は tooFewPoints。c は noDepth。d は通らない"
+    input: "a. 届いた塊 3・点 2,500,000 と chunks 3・representatives 2,500,000、boxPoints 1,000、準備済み 2 枚と飛ばした 1 枚 b. a で boxPoints 999 c. a で全パノラマが飛ばした"
+    expected: "a は通る。b は tooFewPoints。c は noDepth"
 
   - id: UT-2023
     type: blackbox
@@ -340,6 +340,19 @@ cases:
     implemented: false
     input: "panoDepth が無く、調べの理由が a. GPU が無い b. 深度推定の重みが無い c. 空き VRAM が閾値より少ない。d. panoDepth があり holeFill 偽"
     expected: "a noGpu、b noDepthModel、c gpuMemory、d conditionOff"
+
+  - id: UT-2026
+    type: blackbox
+    title: "checkBuildInputs は塊・点の数の不一致と準備の途中のパノラマを inputIncomplete で拒む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-plan.ts の checkBuildInputs"
+    design_ref: "detailed-design.md §17.4.1、detailed-design.md §17.3.2"
+    spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
+    implemented: false
+    input: "UT-2022 の a から、a. representatives 2,499,999 b. 届いた塊 2 c. 1 枚が準備の途中(準備済みでも飛ばしたでもない) d. a の不一致に boxPoints 999 と全パノラマが飛ばしたを重ねる"
+    expected: "a・b・c は inputIncomplete。d は tooFewPoints・noDepth より先に inputIncomplete"
 
   - id: UT-W1100
     type: whitebox

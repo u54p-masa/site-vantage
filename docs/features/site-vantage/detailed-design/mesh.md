@@ -2,9 +2,7 @@
 
 ## 17. 箱の中の点群のメッシュ化とパノラマによる修正
 
-上位は機能設計 §16([`functional-design/mesh.md`](../functional-design/mesh.md)・[`mesh-run.md`](../functional-design/mesh-run.md))で、方式の選択と理由・値・画面・状態・失敗の振る舞いはそちらが正。ここには実装の契約と構造だけを書く。単体試験は `test-unit/mesh-*.yml`(UT-2000〜2199・UT-W1100〜W1199)の `design_ref` が本章の § を指す。
-
-本パーツは構成・データ・口・main・renderer・処理の流れ(§17.1〜§17.6)を、[mesh-infer.md](mesh-infer.md) は推論の部品の Python の側・合成の部屋と数え方・定数・構造の理由・単体試験の分け方・対応関係・既知の制約(§17.7〜§17.13)を持つ。
+上位は機能設計 §16([`functional-design/mesh.md`](../functional-design/mesh.md)・[`mesh-run.md`](../functional-design/mesh-run.md))で、方式の選択と理由・値・画面・状態・失敗の振る舞いはそちらが正。ここには実装の契約と構造だけを書く。単体試験は `test-unit/mesh-*.yml`(UT-2000〜2199・UT-W1100〜W1199)の `design_ref` が本章の § を指す。§17.7 以降は [mesh-infer.md](mesh-infer.md)。
 
 1 回の面張り(§16 の段階 1〜8)は「1 つの箱」を単位にした部品の組で行い、タイル化メッシュ(機能設計 §18)はタイルごとに同じ部品を呼ぶ。そのため、箱・広げた範囲・ボクセルの原点・出力の原点・使うパノラマは実行の入力として受け、部品は §16 の箱かタイルかを知らない(§17.2.1・§17.5.2)。
 
@@ -196,9 +194,9 @@
 |---|---|
 | 可否(`mesh-judge.ts`) | `notInstalled`・`probing`・`meshUnsupported`(Open3D が読めない・要求の種類が無い) |
 | 段階を飛ばす | `noGpu`・`noDepthModel`・`gpuMemory`・`conditionOff`・`noSam`・`noSentenceTier`・`noDepthEstimate`(深度推定が 1 枚も成り立たなかった) |
-| 準備の拒否 | `busy`(錠。使っている機能の名前を添える)・`rangeMismatch`(クロップの行と合わない)・`noPanoramas`・`tooManyPoints`・`disk`・`memory`(要る量を添える) |
+| 準備の拒否 | `busy`(錠。使っている機能の名前を添える)・`rangeMismatch`(クロップの行と合わない)・`datasetNotReady`・`noPanoramas`・`tooManyPoints`・`disk`・`memory`(要る量を添える) |
 | パノラマを飛ばす | `panoNetwork`・`panoNotFound`・`panoCorrupt`・`faceFormat`・`faceTimeout`・`faceModel`・`responseShape`・`gpuMemory`・`scaleMismatch`・`noDepthPixels` |
-| 実行の失敗 | `tooFewPoints`・`tooManyPoints`・`voxelMemory`・`noDepth`・`cloudUnreadable`(§2.10 の種別を添える)・`inferenceDown`・`inferenceResponse`・`memory`・`disk`(要る量を添える)・`timeout`・`buildFailed`・`emptyMesh` |
+| 実行の失敗 | `badRange`(`mesh:points` の seq の飛び)・`inputIncomplete`・`tooFewPoints`・`tooManyPoints`・`voxelMemory`・`noDepth`・`cloudUnreadable`(§2.10 の種別を添える)・`inferenceDown`・`inferenceResponse`・`memory`・`disk`(要る量を添える)・`timeout`・`buildFailed`・`emptyMesh` |
 | 保存・書き出しの失敗 | 保存先の種別(機能設計 §13.3.3)・`tooLarge`(保存先の 1 ファイルの上限)・`writeFailed`・`noSpace` |
 
 - `mesh-judge.ts` は能力の `requestKinds` で決める: `meshBuild` が無ければ `meshUnsupported`、`panoDepth` が無ければ穴の補完を `noGpu`・`noDepthModel`・`gpuMemory`(調べの理由から)、`segment` の語の指示が無ければ `noSam`、`meshCompare` が無ければ `noSentenceTier`。条件で穴の補完を切ったときは `conditionOff`。
@@ -246,11 +244,11 @@
 
 状態は `idle`・`preparing`・`reading`・`building`・`comparing`・`done` とし、遷移は機能設計 §16.10.1 の図に従う。`done` は作業を持ち、実行の錠は持たない。
 
-- `mesh:prepare` の順: 可否(`mesh-judge.ts`)→ 錠を取る(`mesh`)→ 箱の検証(クロップの保存の行 `findCrop` と各値の差 1e-9 以内で一致。§18 の階の範囲はその章の検証を足す)→ データセット(開いているサイトの準備できたものに限る)→ 使うパノラマ(`ai:panoramas` の写しから、控えたデータセットに属し非表示でなく、撮影位置が広げた範囲の中にあるもの。最初の 1 枚(箱の中心に最も近いもの)から近い順。1 枚も無ければ `noPanoramas`。200 枚を超えたら近い 200 枚)→ 段階の予定 → 一時ディスク → PC のメモリ → 実行 ID・作業 ID を発番し作業の置き場を作る。どこかで拒めば錠を返す。推論の部品が止まっていれば `ensureReady` を待たずに起動を始める。
+- `mesh:prepare` の順: 可否(`mesh-judge.ts`)→ 錠を取る(`mesh`)→ 箱の検証(クロップの保存の行 `findCrop` と各値の差 1e-9 以内で一致。§18 の階の範囲はその章の検証を足す)→ データセット(開いているサイトの準備できたものに限る。他は `datasetNotReady`)→ 使うパノラマ(`ai:panoramas` の写しから、控えたデータセットに属し非表示でなく、撮影位置が広げた範囲の中にあるもの。箱の中心からの距離で近い順。1 枚も無ければ `noPanoramas`。200 枚を超えたら近い 200 枚)→ 段階の予定 → 一時ディスク → PC のメモリ → 実行 ID・作業 ID を発番し作業の置き場を作る。どこかで拒めば錠を返す。推論の部品が止まっていれば `ensureReady` を待たずに起動を始める。
 - 見積もり(`mesh-plan.ts`): 機能設計 §16.5.1 の式に、代表の点の数の見積もり(§17.9)を入れる。PC のメモリは係数 × 代表の点 + 係数 × 4^深さ(深さが自動なら `autoDepth` の値)とする。
 - 世代: 実行ごとに世代を持ち、取り消し・サイトの切り替えで進める。遅れて届いた worker thread の通知・`onJob`・HTTP の応答は世代で捨てる。
-- `mesh:points`: 今の実行で `seq` が前の番号 + 1 のときだけ `points.f32`・`colors.u8` へ足す。同じ番号の送り直しは捨てて成功を返す。点の数の合計が `pointsMax` を超えれば `tooManyPoints` で実行を止める。
-- `mesh:build`: `checkBuildInputs` で、塊の数と点の数が届いたものと一致し、`boxPoints` が 1,000 以上(満たなければ `tooFewPoints`)、すべてのパノラマが準備済みか飛ばしたで、奥行きのあるパノラマが 1 枚以上(無ければ `noDepth`)であることを確かめる。§17.4.3 で送って結果を受け、`mesh.svf` と GLB を作って返す。`empty` は `emptyMesh` の失敗とする。
+- `mesh:points`: 今の実行で `seq` が前の番号 + 1 のときだけ `points.f32`・`colors.u8` へ足す。同じ番号の送り直しは捨てて成功を返し、他の番号は `badRange` で実行を止める。点の数の合計が `pointsMax` を超えれば `tooManyPoints` で実行を止める。
+- `mesh:build`: `checkBuildInputs` で、塊の数と点の数が届いたものと一致し、すべてのパノラマが準備済みか飛ばした(どちらかが外れれば `inputIncomplete`)、`boxPoints` が 1,000 以上(満たなければ `tooFewPoints`)で、奥行きのあるパノラマが 1 枚以上(無ければ `noDepth`)であることを確かめる。§17.4.3 で送って結果を受け、`mesh.svf` と GLB を作って返す。`empty` は `emptyMesh` の失敗とする。
 - `mesh:compare-pano`: 写真の面を worker thread の `meshFaces` で作り、`meshCompare` を投入する。結果の箱は 0〜1000 の整数の 4 つで x₀ < x₁・y₀ < y₁、文は 200 字まで、面あたり 16 個までに切り詰め、合わない項目は捨てて数える。指摘の ID(UUID)を振り、作業の指摘の列に足して返す。GPU のメモリの不足は段階 8 を飛ばす(以後のパノラマを送らない)。
 - 取り消し: 世代を進め、`.nvr` の取得を切り、投入したジョブに `cancel` を呼び、送り途中の入力は送りを止めて `cancel` でジョブごと捨てる。`idle` へ戻して錠を返し、作業の置き場を消し始める。推論の部品が止まらないときの停止は `LocalProvider` の取り消しの期限と、推論の部品の子プロセスの 2 秒(§17.7.3)に任せる。
 - 破棄: サイトの切り替え・`site:close`・インスタンスの選択の変更・ログイン状態の喪失で、実行を取り消し、出している作業も捨てる。未保存の確かめは renderer が先に行う。
@@ -307,14 +305,14 @@
 
 #### 17.5.2. 実行の段取り(`MeshRun`)
 
-呼び手(`mesh.service.ts`)が箱を固め、`full-res-reader.ts` の階層の段階で広げた範囲と交わるノードを選んで見積もり(ノードの点数 × `boxFraction` の和)を求め、`mesh:prepare` を呼んでから、`MeshRun` に実行の目標(実行 ID・フレーム・箱・範囲・ボクセルの原点・使うパノラマ・段階の予定)を渡す。`MeshRun` は次を行う。
+呼び手(`mesh.service.ts`)が箱を固め、`full-res-reader.ts` の階層の段階で広げた範囲と交わるノードを選んで見積もり(ノードの点数 × `boxFraction` の和)を求め、`mesh:prepare` を呼んでから、`MeshRun` に実行の目標(実行 ID・フレーム・箱・範囲・ボクセルの原点・使うパノラマ・段階の予定)を渡す。ボクセルの表の上限は `MeshRun` の構築の引数で差し替えられる(既定 2 GiB)。`MeshRun` は次を行う。
 
 1. メッシュの worker に `begin`(世代・フレームの o と yaw・箱と範囲・ボクセルの大きさと原点・データセットごとの行列 12 項・ボクセルの表の上限)を送る。
 2. 点の段階: 選んだノードを読み、色を作って復号し、`node`(行き先 `voxel`)で worker へ渡す。読み込みの経路・可視性・proxy・同時数・`busy` の待ちは §11.4 のとおりで、予算はメッシュ化だけの 256 MiB を使う。表示が保持しているノードは写しを使う。
 3. パノラマの段階(点の段階と並べて、1 枚ずつ): `mesh:pano` を呼び、奥行きのタイルが無ければ、パノラマの位置を中心とする球(15 m。見積もりが点の保持の上限を超えれば 0.8 倍ずつ縮める)と交わるノードを読み、`depthBegin` → `node`(行き先 `depth`)→ `depthEnd` で格子を受けて `mesh:pano-depth` で送る。
 4. 全部の後に `finish` を送り、worker が返す代表の点の塊ごとに `mesh:points` を待ってから次の塊を受ける。renderer が持つ塊は送り途中の 2 つまで。
 5. `mesh:build` を呼び、`mesh:progress` を進捗にする。
-6. 段階 8 が予定にあれば、使ったパノラマ(膜の判定に使ったもの)を近い順に、§17.5.6 の描画を作って `mesh:compare-pano` を呼び、指摘の印の面を集める。
+6. 段階 8 が予定にあれば、使ったパノラマ(膜の判定に使ったもの)を §17.4.1 の順に、§17.5.6 の描画を作って `mesh:compare-pano` を呼び、指摘の印の面を集める。
 
 - 取り消し: 世代を進め、`AbortController` を切り(`cloud:cancel`)、worker に 2 秒の猶予で `terminate`、`mesh:cancel` を送る。両方がそろったら「実行の前」へ戻す。
 - 失敗: 読み込みの失敗(§2.10 の自動の再試行の後)は `mesh:cancel` を送ってから、`cloudUnreadable` と種別を出す。worker の `voxelMemory` も同じに止める。
@@ -334,8 +332,8 @@
 | ← | `failure` | 理由(`voxelMemory`・`invalid`) |
 
 - 座標: 点ごとに `nodeMin` を足して行列を倍精度で当ててサイト座標にし、o を引いて −yaw で回して L にする。three の行列を通さない(§11.2 と同じ理由)。
-- 間引き(`VoxelAccumulator`): 範囲の中(境を含む)の点について、q = round(L の位置 × 10,000)(0.1 mm の整数)を求め、ボクセルの番号 k = ⌊(q − 原点の q) ÷ (v × 10,000)⌋ とボクセルの角からの差 q − 角の q を求め、ボクセルごとに差の和(u32 × 3)・色の和(u32 × 3)・点の数(u32)を足す。どれも整数の足し算なので、点の届く順に関わらず同じ和になる(要件 AC-428)。1 ボクセルの点の数が 2²² に達したら、そのボクセルへは足さない(和の桁あふれを避ける)。
-- ボクセルの表: 番号(3 軸それぞれ 21 ビットを詰めた 64 ビット)を鍵とする開番地の表を型付きの配列で持ち、1 項目 36 バイト、負荷率 0.9 で広げる。確保したバイト数が 2 GiB に達したら `voxelMemory` を返して表を捨てる。
+- 間引き(`VoxelAccumulator`): 範囲の中(境を含む)の点について、q = L の位置 × 10,000 を 0 から遠い側へ四捨五入した 0.1 mm の整数(§17.10)を求め、ボクセルの番号 k = ⌊(q − 原点の q) ÷ (v × 10,000)⌋ とボクセルの角からの差 q − 角の q を求め、ボクセルごとに差の和(u32 × 3)・色の和(u32 × 3)・点の数(u32)を足す。どれも整数の足し算なので、点の届く順に関わらず同じ和になる(要件 AC-428)。1 ボクセルの点の数が 2²² に達したら、そのボクセルへは足さない(和の桁あふれを避ける)。
+- ボクセルの表: 番号(3 軸それぞれ 21 ビットを詰めた 64 ビット)を鍵とする開番地の表を型付きの配列で持ち、1 項目 36 バイト、負荷率 0.9 で広げる。確保したバイト数が `begin` の上限に達したら `voxelMemory` を返して表を捨てる。
 - 代表の点: `finish` で番号を (x, y, z) の符号付きの辞書順に並べ、各ボクセルの角 + 差の和 ÷ 点の数を L の単精度の位置、色の和 ÷ 点の数を四捨五入した 8 ビットの色とし、1,000,000 点ごとの塊で返す。
 - 奥行きの格子(`mesh-depth.ts`): `depthBegin` で 2,048 × 1,024 の float32(0 で初期化)と u8 を作り、行き先 `depth` の点ごとに、サイト座標の差 v = p − パノラマの位置、d = |v| が 0.5 m 以上で球の半径以下なら、`shared/mesh-grid.ts` で v の画素を求め、最小の d と点の数(255 で頭打ち)を残す。格子はサイトの軸なので、パノラマの向きを使わない。
 - 世代の違う通知は捨て、worker の例外は実行の失敗とする。結果を出した後、`mesh.service.ts` は作り直した worker に結果の頂点と面を渡し、面の選択(§17.5.5)の計算をさせる。

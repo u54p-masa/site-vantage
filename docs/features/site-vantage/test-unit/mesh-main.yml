@@ -52,8 +52,8 @@ cases:
     design_ref: "detailed-design.md §17.4.1"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
     implemented: false
-    input: "a. seq 0(10 点)・1(5 点)b. a の後に seq 1 をもう一度 c. a の後に seq 3 d. 合計が能力の pointsMax を 1 超える塊 e. 別の runId"
-    expected: "a の後 points.f32 が 15 × 12 バイト・colors.u8 が 15 × 3 バイトで届いた順。b は成功でファイルが変わらない。c はファイルが変わらない。d は tooManyPoints で実行が止まり錠が空く。e は aborted"
+    input: "a. seq 0(10 点)・1(5 点)b. a の後に seq 1 をもう一度 c. 合計が能力の pointsMax を 1 超える塊 d. 別の runId"
+    expected: "a の後 points.f32 が 15 × 12 バイト・colors.u8 が 15 × 3 バイトで届いた順。b は成功でファイルが変わらない。c は tooManyPoints で実行が止まり錠が空く。d は aborted"
 
   - id: UT-2034
     type: blackbox
@@ -327,6 +327,32 @@ cases:
     implemented: false
     input: "使ったパノラマ 2 枚の作業で、a. 1 枚目の imageId b. 使っていない imageId c. 捨てた作業の workId"
     expected: "a は pano-<n>.jpg のバイト列と同じ。b は invalidArgument で JPEG を返さない。c は aborted"
+
+  - id: UT-2068
+    type: blackbox
+    title: "mesh:points の seq の飛び(前の番号 + 1 でも前の番号でもない)は badRange で実行を止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-service.ts の mesh:points"
+    design_ref: "detailed-design.md §17.4.1、detailed-design.md §17.3.2"
+    spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
+    implemented: false
+    input: "a. seq 0 の後に seq 2 b. 最初の塊が seq 1 c. seq 0・1 の後に seq 0"
+    expected: "どれも badRange で実行が止まり錠が空く。points.f32・colors.u8 は飛んだ塊を足さず、以後の mesh:build を受けない"
+
+  - id: UT-2069
+    type: blackbox
+    title: "mesh:prepare は開いているサイトの準備のできていないデータセットを datasetNotReady で拒み、錠を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-service.ts の mesh:prepare のデータセット"
+    design_ref: "detailed-design.md §17.4.1、detailed-design.md §17.3.2"
+    spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
+    implemented: false
+    input: "a. datasets に準備のできた 1 つと読み込み途中の 1 つ b. 開いているサイトに無いデータセット ID c. a で箱も保存の行と合わない d. a で使うパノラマも 0 枚 e. 準備のできたものだけ"
+    expected: "a・b は datasetNotReady で錠が空く。c は rangeMismatch(箱を先に見る)。d は datasetNotReady(パノラマより先に見る)。e は通る"
 
   - id: UT-W1110
     type: whitebox

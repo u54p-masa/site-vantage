@@ -18,16 +18,16 @@ cases:
 
   - id: UT-2091
     type: blackbox
-    title: "ボクセルの番号は 0.1 mm の整数で ⌊(q − 原点の q) ÷ (v × 10,000)⌋ とし、負の座標と境は mesh-voxel.json のとおり"
+    title: "ボクセルの番号は 0.1 mm の整数で ⌊(q − 原点の q) ÷ (v × 10,000)⌋ とし、q は 0 から遠い側へ四捨五入し、負の座標と境は mesh-voxel.json のとおり"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/mesh/mesh-voxel.ts"
-    design_ref: "detailed-design.md §17.5.3、detailed-design.md §17.2.1"
+    design_ref: "detailed-design.md §17.5.3、detailed-design.md §17.2.1、detailed-design.md §17.8"
     spec_file: site-vantage/test/renderer/mesh/mesh-voxel.test.ts
     implemented: false
-    input: "v 0.02・voxelOrigin 0 で L の x が a. 0.0199 b. 0.02 c. −0.0001 d. −0.02 e. 0.019951(q が 200 に丸まる) f. voxelOrigin (0.005, 0, 0) で x 0.024 g. mesh-voxel.json の全例"
-    expected: "x の番号が a 0、b 1、c −1、d −1、e 1、f 0。g は番号と角からの差が全例で期待の値"
+    input: "v 0.02・voxelOrigin 0 で L の x が a. 0.0199 b. 0.02 c. −0.0001 d. −0.02 e. 0.019951(q が 200 に丸まる) f. voxelOrigin (0.005, 0, 0) で x 0.024 g. mesh-voxel.json の全例(丸めの .5 と負の値の組を含む) h. x × 10,000 が倍精度でちょうど 0.5・−0.5・1.5・−1.5・2.5・−2.5 になる x"
+    expected: "x の番号が a 0、b 1、c −1、d −1、e 1、f 0。g は番号と角からの差が全例で期待の値。h の q が 1・−1・2・−2・3・−3(Math.round の −0.5 → 0 にならない)"
 
   - id: UT-2092
     type: blackbox
@@ -70,16 +70,16 @@ cases:
 
   - id: UT-2095
     type: blackbox
-    title: "ボクセルの表の確保が 2 GiB に達したら voxelMemory を返して表を捨てる"
+    title: "ボクセルの表の上限は MeshRun の構築の引数で差し替えられ(既定 2 GiB)、確保が上限に達したら voxelMemory を返して表を捨てる"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/mesh/mesh-voxel.ts のボクセルの表"
-    design_ref: "detailed-design.md §17.5.3、functional-design.md §16.10.4"
+    target: "src/renderer/mesh/mesh-run.ts の構築の引数と、src/renderer/mesh/mesh-voxel.ts のボクセルの表"
+    design_ref: "detailed-design.md §17.5.2、detailed-design.md §17.5.3、functional-design.md §16.5.3、functional-design.md §16.10.4"
     spec_file: site-vantage/test/renderer/mesh/mesh-voxel.test.ts
     implemented: false
-    input: "表の上限のバイト数を小さな値に差し替え(1 項目 36 バイト・負荷率 0.9 で広げる)、上限の手前まで足してから広げが要る 1 点を足す"
-    expected: "上限の手前までは足せる。広げで上限に達した点で failure {reason: 'voxelMemory'} を返し、表の確保が解かれ、以後の node を足さない"
+    input: "a. 表の上限を小さな値 N バイトにした構築の引数で MeshRun を作って始め、偽の worker が受けた begin を見る b. 上限の引数なしで作る c. a の begin を handleMeshMessage に渡し(1 項目 36 バイト・負荷率 0.9 で広げる)、上限の手前まで足してから広げが要る 1 点を足す"
+    expected: "a の begin の上限が N、b は 2 GiB(2³¹ バイト)。c は上限の手前までは足せ、広げで上限に達した点で failure {reason: 'voxelMemory'} を返し、表の確保が解かれ、以後の node を足さない"
 
   - id: UT-2096
     type: blackbox

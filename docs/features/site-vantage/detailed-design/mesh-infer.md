@@ -33,7 +33,7 @@
 | `estimate_normals(points, v, fixed=None)` | 点(L、float64)、ボクセルの大きさ、法線の決まった点の印と法線(任意) | 法線。`fixed` の点は推定の近傍に入れず、受けた法線をそのまま返す |
 | `orient_normals(points, normals, grids, fixed=None, fallback)` | 点と法線、パノラマの格子、決まった点(向けない)、どのパノラマにも写らない点の向け方(最も近いパノラマの側か、指定した点から離れる側) | 向けた法線、点ごとに写したパノラマの番号(無ければ −1) |
 | `poisson(points, normals, depth, threads)` と `trim_density(mesh, densities, percent)` | 点と法線、深さ、スレッドの数。密度と下位の割合 | メッシュと頂点ごとの密度。削った後のメッシュと削った面の数 |
-| `remove_membranes(mesh, marks, grids, rays=None, rounds)` | メッシュ、面ごとの印、パノラマの格子、パノラマごとに光線を出す画素の真偽の格子(任意。無ければ奥行きのある全画素)、回数の上限 | 削った後のメッシュ・印・各面の元の面の番号、統計 |
+| `remove_membranes(mesh, marks, grids, rays=None, rounds)` | メッシュ、面ごとの印、パノラマの格子、パノラマごとに光線を出す画素の真偽の格子(任意。無ければ見えた画素と決められない画素。§17.7.8)、回数の上限 | 削った後のメッシュ・印・各面の元の面の番号、統計 |
 | `fill_holes(mesh, points, grids, box, voxel)` | 膜を削ったメッシュ、代表の点、格子(推定と色を持つもの)、範囲、ボクセル | 補う点(位置・色・法線・元のパノラマ)、パノラマごとの使い方 |
 | `clip_to_box(mesh, box)` | メッシュ(印を除く)、箱 | 切った後のメッシュと、各面の元の面の番号 `parent` |
 | `colorize(mesh, points, colors)` と `distance_marks(mesh, reps, threshold)` | メッシュと色の元の点。面と距離の元の点(補った点を除く)と閾値 | 頂点の色。面ごとの距離と、閾値を超えた面の印 |
@@ -133,9 +133,9 @@
 | ファイル | 中身 |
 |---|---|
 | `inference/tests/fixtures/mesh-room.json` | 機能設計 §16.11 の部屋(床 6 m × 4 m・高さ 3 m)、開口と開口の先の壁、点の抜け、面ごとの色、パノラマの位置 3 つ、点の間隔と雑音、乱数の種、クロップの箱、偽の深度推定の尺度・偏り・雑音、偽のマスクの範囲 |
-| `inference/tests/mesh_room.py` | 点を作る `generate_room`、正解の奥行き `truth_depth`、点群から作る格子 `cloud_depth_grid`(`mesh-depth.ts` の対)、間引き `voxelize`(`mesh-voxel.ts` の対)、偽の推定とマスク、main が作る入力の再現 `build_input`、E2E のための書き出し `dump` |
+| `inference/tests/mesh_room.py` | 点を作る `generate_room`、正解の奥行き `truth_depth`、点群から作る格子 `cloud_depth_grid`(`mesh-depth.ts` の対)、間引き `voxelize`(`mesh-voxel.ts` の対。0.1 mm の丸めは §17.10 の関数)、偽の推定とマスク、main が作る入力の再現 `build_input`、E2E のための書き出し `dump` |
 | `inference/tests/mesh_score.py` | 数える関数(下記) |
-| `inference/tests/vectors/mesh-grid.json`・`mesh-voxel.json`・`mesh-depth.json` | 格子・ボクセルの番号(負の座標と境を含む)・深さの自動の期待。vitest と pytest が両方読む |
+| `inference/tests/vectors/mesh-grid.json`・`mesh-voxel.json`・`mesh-depth.json` | 格子・ボクセルの番号(負の座標と境、丸めの .5 と負の値の組を含む)・深さの自動の期待。vitest と pytest が両方読む |
 | `inference/tests/fakes/` | E2E の偽の深度推定と偽の指摘。`serve` の試験用の引数で差し込む。配布物は `tests/` を含まないので本番では差し込めない |
 
 `generate_room(spec, *, spacing=None, seed=None)`:
@@ -195,6 +195,7 @@ E2E は `dump` が書いた点とパノラマの位置を `e2e/fake-ivion/catalo
 | 段の関数を見出しを知らない配列の関数にし、印を `parent` で呼び手が写す | 段の関数が印や見出しを持つと、オブジェクト化の塊ごとの面張りが使えない。印の種類が増えるたびに段の関数を直すことになる |
 | GLB と PLY を main が正のメッシュの配列から書く | 推論の部品で書くと、推論の部品が無い PC で保存した結果の作り直し・登録・書き出し(機能設計 §16.8.7)ができない。glTF の軸と原点の約束も TS の 1 か所に置ける |
 | 間引きを renderer の worker で 0.1 mm の整数の和で行う | Open3D の間引きは浮動小数の和で点の順に依り、全解像度の点を送ることにもなる |
+| 0.1 mm の丸めを TS と Python の両側で「0 から遠い側への四捨五入」(符号 × ⌊abs(x) + 0.5⌋)の自前の関数にする | `Math.round` は負の .5 を 0 の側へ、Python の `round` は偶数へ丸めるので、両側で番号と差が食い違う |
 | 格子をサイトの軸に置き、yaw を見出しで渡す | 格子を L の軸に置くと、見比べの写真(サイトの軸)と格子で式が 2 つになり、タイルの間で格子を使い回せない |
 | 見出しを開く要求に載せ、入力は塊の表の決まった並びにする | 入力の全体を枠の形 1 本にすると、能力の確かめに 4 GiB の先頭を読む必要がある。並びを見出しの長さから決めれば、開く時点で検証できる |
 | 面張りを要求ごとの子プロセスで行う | thread では Open3D の呼び出しを止められず、取り消しで GPU の要求の担い手ごと止めることになる。子なら終わらせればメモリも返る |

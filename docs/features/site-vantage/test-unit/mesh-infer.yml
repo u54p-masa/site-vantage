@@ -174,7 +174,7 @@ cases:
 
   - id: UT-2143
     type: blackbox
-    title: "rays を渡すと、真の画素だけから光線を出す"
+    title: "rays を渡すと真の画素だけから、渡さないと見えた画素と決められない画素から光線を出す"
     origin: agent
     status: active
     priority: normal
@@ -182,8 +182,8 @@ cases:
     design_ref: "detailed-design.md §17.7.8、detailed-design.md §17.7.1"
     spec_file: site-vantage/inference/tests/test_mesh_membrane.py
     implemented: false
-    input: "UT-2140 の形で、rays が a. 膜の方向の画素の左半分だけ真 b. 全部偽"
-    expected: "a は左半分の画素の光線が当たる膜の面だけが削られる。b は何も削らず統計の画素の数が 0"
+    input: "UT-2140 の形で、rays が a. 膜の方向の画素の左半分だけ真 b. 全部偽 c. 無く、膜の方向の画素の左半分をマスク(決められない)にする"
+    expected: "a は左半分の画素の光線が当たる膜の面だけが削られる。b は何も削らず統計の画素の数が 0。c は右半分の光線が当たる膜の面を削り、左半分でだけ当たる膜の面は削らずに塞いだ疑いの印が付く(決められない画素からも光線を出す)"
 
   - id: UT-2144
     type: blackbox
@@ -327,6 +327,19 @@ cases:
     implemented: false
     input: "偽の深度推定のモデルで、a. 2,048 × 1,024 の RGB b. 2,047 × 1,024 c. モデルが CUDA のメモリの不足 d. 時間切れ e. モデルの例外"
     expected: "a は status ok で float32 × 2,048 × 1,024 の m の奥行きとモデルの名前・精度。b は badFormat。c は 503 gpuMemory。d は timeout、e は modelFailed(例外の文を返さない)"
+
+  - id: UT-2163
+    type: blackbox
+    title: "mesh_room.voxelize は mesh-voxel.json の全例で TS と同じ番号と角からの差を返し、0.1 mm の丸めは 0 から遠い側への四捨五入"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/tests/mesh_room.py の voxelize"
+    design_ref: "detailed-design.md §17.8、detailed-design.md §17.10、detailed-design.md §17.5.3"
+    spec_file: site-vantage/inference/tests/test_mesh_room.py
+    implemented: false
+    input: "a. tests/vectors/mesh-voxel.json の全例(丸めの .5 と負の値の組を含む) b. x × 10,000 が倍精度でちょうど 0.5・−0.5・1.5・−1.5・2.5・−2.5 になる x"
+    expected: "a は番号と角からの差が全例で期待の値。b の q が 1・−1・2・−2・3・−3(Python の round の偶数への丸めにならない)"
 
   - id: UT-W1150
     type: whitebox
