@@ -327,6 +327,34 @@ describe('UT-838 Escape はドラッグ中なら入力欄のフォーカスに�
     fire(canvas, 'pointercancel');
     expect(claim.up).toHaveBeenCalledOnce();
   });
+  it('c2. 取った持ち手がドラッグ中でなければ(計測)pointercancel は取り消し、POI のクリックにしない', () => {
+    const notes: PointerNote[] = [];
+    const { claim } = claimHarness(true);
+    const plain = { ...claim, down: vi.fn<PointerClaim['down']>(() => true), dragging: false } satisfies PointerClaim;
+    const nav2 = new CloudNavigator({
+      frames: new FrameScheduler({ request: () => 0, cancel: () => undefined }, () => undefined),
+      camera: createViewCamera(),
+      size: () => ({ width: 1000, height: 500 }),
+      now: () => 0,
+      active: () => true,
+      panDepth: () => 10,
+      moveSpeed: () => 1,
+      orbitMaxDistance: () => 1000,
+      changed: () => undefined,
+      pointerClaim: plain,
+      pointer: (n) => void notes.push(n),
+    });
+    nav2.set(CAM);
+    const { canvas, win, fire } = targets();
+    nav2.attach(canvas, win);
+    fire(canvas, 'pointerdown', { clientX: 10, clientY: 20, button: 0, pointerId: 1 });
+    fire(canvas, 'pointercancel');
+    expect(plain.cancel).toHaveBeenCalledOnce();
+    expect(plain.up).not.toHaveBeenCalled();
+    fire(canvas, 'pointerdown', { clientX: 10, clientY: 20, button: 0, pointerId: 1 });
+    fire(canvas, 'pointerup', { clientX: 10, clientY: 20, button: 0, pointerId: 1 });
+    expect(notes.some((n) => n.kind === 'click')).toBe(false);
+  });
   it('d. setInputEnabled(false) は取っ手のドラッグを取り消す', () => {
     const frames = new FrameScheduler({ request: () => 0, cancel: () => undefined }, () => undefined);
     const cameras = new ViewCameras();

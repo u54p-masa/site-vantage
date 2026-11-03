@@ -808,3 +808,40 @@ describe('UT-684 カメラが動いたら重なりの順を 100 ms に 1 回並�
     expect(h.c.userMoved).toBe(true);
   });
 });
+
+describe('プレビュー版の取り込みでつないだ入力の取り合いと表示の範囲', () => {
+  it('持ち手はクロップの取っ手 > 計測の順に問い、取った持ち手の dragging を列が返す', () => {
+    const writer = { render: () => undefined, labelAt: () => null };
+    const events = { add: vi.fn(), update: vi.fn(), select: vi.fn(), confirmRemove: vi.fn(), tool: vi.fn(), section: vi.fn(), cursor: vi.fn() };
+    const h = controllerHarness(undefined, { extra: { measure: { writer, events, nameFor: () => 'n', newId: () => 'i' } } });
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const crop = vi.spyOn(h.c.crop, 'down');
+    const measure = vi.spyOn(h.c.measure!, 'down');
+    h.c.navigator.down(0, 0, 0, {});
+    expect(crop).toHaveBeenCalledOnce();
+    expect(measure).toHaveBeenCalledOnce();
+    expect(crop.mock.invocationCallOrder[0]!).toBeLessThan(measure.mock.invocationCallOrder[0]!);
+    const log: string[] = [];
+    const dragging: PointerClaim = { ...claimOf('crop', true, log), dragging: true };
+    const list = combineClaims([dragging, claimOf('measure', true, log)]);
+    expect(list.dragging).toBe(false);
+    list.down(0, 0);
+    expect(list.dragging).toBe(true);
+    expect(log).toEqual(['crop.down']);
+  });
+
+  it('POI の印はクロップの箱の外と天井より上では出さない', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    h.c.setPois([marker(1, [5, 5, 5]), marker(2, [5, 5, 9])]);
+    expect(h.c.poiScreenPositions().map((p) => p.id).sort()).toEqual([1, 2]);
+    h.c.setCeiling(7);
+    expect(h.c.poiScreenPositions().map((p) => p.id)).toEqual([1]);
+    h.c.setCeiling(null);
+    h.c.setCrop({ center: [5, 5, 9], size: [2, 2, 2], yaw: 0 });
+    h.c.reselectNow();
+    expect(h.c.poiScreenPositions().map((p) => p.id)).toEqual([2]);
+  });
+});
