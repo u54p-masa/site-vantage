@@ -10,7 +10,7 @@ updated: 2026-11-03
 >
 > この文書は地図であり、正はコードとテスト。主題は移植の地図で、各ファイルの移植元と変更点、移植元に無い契約だけを書く。
 
-§10(点群のクロップ表示)は [detailed-design/crop.md](detailed-design/crop.md) に置く。
+§10(クロップ表示)は [detailed-design/crop.md](detailed-design/crop.md)、§12(ドールハウス表示)は [detailed-design/dollhouse.md](detailed-design/dollhouse.md) に置く。
 
 ## 1. ファイル構成設計
 
@@ -92,7 +92,7 @@ site-vantage/
 | `cloud-view.ts` | `cloud-view.ts` | `setSummary` を `setDatasets` へ、`client.request` を `NodeLoader` へ替える。失敗をノード単位にする(§5.7)。除いた機能のメソッドを写さない |
 | `node-tree.ts`・`potree-hierarchy.ts` | MM `potree-hierarchy-reader.ts`・`interfaces/octree-node.interface.ts` | 塊 1 つを読む純関数とノードの木(§5.4)。three の `Box3` と `level` を除く。proxy は後続の塊へ辿らず、結果に分けて返す。解析は worker で行う |
 | `cloud-camera.ts` | `cloud-camera.ts` | `cloud-navigator.ts` が依存する。一人称の量の計算だけを写し、移動の倍率と箱までの距離を足す(§5.6) |
-| `cloud-navigator.ts` | `cloud-navigator.ts` | ポインタは canvas に直接付ける。一人称だけで、オービット・地点への移動・ホイールの画角の変更・矢印キーの委譲を除く(機能設計 §2.5.1) |
+| `cloud-navigator.ts` | `cloud-navigator.ts` | ポインタは canvas に直接付ける。オービットは §12.4。地点への移動・ホイールの画角の変更・矢印キーの委譲を除く(機能設計 §2.5.1) |
 | `cloud-gesture.ts` | `cloud-gesture.ts` | 左 = 見回し、右・Shift + 左 = 平行移動。中ボタンと Ctrl は割り当てない。キーは入力欄・選択欄・スライダのフォーカスとダイアログの間は受けない |
 | `point-size.ts` | `point-size.ts` | 固定 px の範囲(1〜5)だけにする(§7.3)。減衰とアダプティブの式、`nodeSpacings` を除く |
 | `view-engine.ts` | `view-engine.ts` | `FrameScheduler` はそのまま。`CloudDepthPass`・描画の差し替え・オルソを除く。`setBackground` とコンテキスト喪失の通知を足す |
@@ -131,6 +131,7 @@ site-vantage/
 | `pointSize` | number | 2 | 1〜5 の整数 |
 | `instances` | `{id, url, name}` の配列 | 空 | `id` はメインが発番する UUID。不正な行は読み飛ばす |
 | `crops` | 行の配列 | 空 | サイトごとのクロップの箱(§10.2.2) |
+| `dollhouses` | 行の配列 | 空 | §12.2.3 |
 
 - 不変条件: `instances` はレンダラの `settings:update` で変えられない。`instances:add` と `instances:remove` だけが書く。
 - JSON として読めないとき・`version` が新しいときは `settings.json.broken` へ退避し(1 世代)、既定で起動して `settings:get` の `loadFailed` を真にする。
@@ -191,6 +192,7 @@ site-vantage/
 | `site/{id}/datasets` | | `id`・`name`・`title`・`storage_prefix`・`point_cloud_type`・`reference_system_id` |
 | `storage/download/prefix/signed/url` | `{prefix_in_site}` | `url`・`expires_at_millis` |
 | `affine_ref_sys/{ref}?include_site_transform=true` | | `site_transform` の 12 項目 |
+| `site/{id}/site_model` | | §12.2.1 |
 
 `storage_prefix` が空なら `datasets_web/{name}` とする。
 
@@ -206,6 +208,7 @@ site-vantage/
 | `instances:select` | `instanceId`・null | `AuthView` |
 | `auth:start`・`auth:reopen`・`auth:cancel`・`auth:retry`・`auth:logout` | なし | なし。対象は選択中のインスタンスで、状態が合わなければ `invalidArgument` |
 | `site:open` | `siteId` | `{handle, datasets: DatasetView[]}`。`DatasetView` は `id`・`label`(タイトル、無ければ名前)・`streamable`・`reason`(`oldVersion`・`notPotree2`・`noReferenceSystem`) |
+| `site:model` | `handle` | `{floors}`(§12.3.1) |
 | `dataset:open` | `handle`・`datasetId` | `{metadata, visibility, matrix}`(§5.4) |
 | `cloud:read-hierarchy` | `handle`・`datasetId`・`layer`・`offset`・`size`・`requestId` | Uint8Array。`size` は 64 MiB まで |
 | `cloud:read-node` | 同上と `expectedBytes` | 解凍済みの Uint8Array。`size` は 64 MiB まで。`expectedBytes` は 256 MiB までで、解凍の上限と予算の見積もりに使い、解凍後の長さと一致しなければ `invalid` |
@@ -299,7 +302,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 
 ### 4.3. なぜその構造か
 
-方式の選択と理由は機能設計 §4.1。ここにはプログラムの構造の判断だけを書く。
+方式の選択と理由は機能設計 §4.1。
 
 | 判断 | 採らなかった案と理由 |
 |---|---|
@@ -524,6 +527,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §4.5 | `node-fetcher.ts`・`potree-hierarchy.ts`・`node-tree.ts`・`node-decode.ts`・`node-decoder.service.ts` |
 | §4.6 | `lod-selector.ts`・`node-cache.ts`・`load-budget.ts`・`cloud-view.ts` |
 | §9 | §10.10 |
+| §11 | §12.10 |
 
 ## 7. 既知の制約
 
