@@ -121,3 +121,4 @@ flow: impl-first
   - 6 の進みの重みは誤りで、機能設計 §17.11 の「読み取り・分割・当てはめを 3 : 4 : 3」が正(UT-2299 もこれに沿う)。保存は棒を満たしたまま段の名前だけを替える。
   - 4 の試験ベクトルの置き場は `site-vantage/inference/tests/vectors/bim-params.json`(bim-match.json・bim-shapes.json と同じ置き場)。
   - 単体試験仕様で直すケース: UT-2238(理由 `badRange` まで見る)・UT-2239(高さの境の上下 1 m の内と外)・UT-2393(関係とプロパティセットの GlobalId も 2 回で一致)・`meta.command`(pytest → vitest の順、web-ifc の入力が無ければ失敗)。
+- 実装の前の待ち(2026-11-03): 設計と単体試験仕様まで済み。3D モデル(sv-model3d)は `site-vantage` に取り込み済みで、最新の `site-vantage` をこのブランチへ取り込んだ。実装は、推論の部品と推論の口を作る AI のラベル付け(sv-ai。別セッション rvc-c15-00 で実装中)が `site-vantage` に入ってから、それを取り込んで始める。取り込んだら、本文の「(site-vantage-model3d ブランチで設計中)」の添え書きを外し、各記録の「取り込みのときの申し送り」を片付ける。
