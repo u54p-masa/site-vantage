@@ -4,7 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
-import { type CacheKey, apiKey, cloudKey, objectPath } from '../../src/main/cache/cache-key.ts';
+import { type CacheKey, apiKey, cloudKey, iconKey, objectPath } from '../../src/main/cache/cache-key.ts';
 import { CacheService } from '../../src/main/cache/cache-service.ts';
 import { DiskCache } from '../../src/main/cache/disk-cache.ts';
 import { newPin, serializeLedger } from '../../src/main/cache/pin-ledger.ts';
@@ -1493,6 +1493,155 @@ describe('UT-597 goOnline の後の dataset:open はオンラインで開き直�
     const before = octreeGets(m.f).length;
     expect(await s.readNode(nodeReq({ handle: 2, offset: 300 }))).toHaveLength(72);
     expect(octreeGets(m.f).length).toBe(before + 1);
+  });
+});
+
+// ---- キャッシュの読みの site:model・pois:list・poi:icon(詳細設計 §8.10.4)----
+
+const SITE_MODEL = [{ name: 'B1', children: [{ name: '1F', scs_z_min: 0, scs_z_max: 3 }, { name: '2F', scs_z_min: 3, scs_z_max: 6 }] }];
+
+/** offlineFixture の PIN に site_model の記録を足す(body が null なら控えだけを置いて記録を書かない)。 */
+async function pinSiteModel(o: Awaited<ReturnType<typeof offlineFixture>>, body: Uint8Array, write = true): Promise<void> {
+  o.pin.site = { ...o.pin.site, siteModelSha: sha(body) };
+  if (write) await o.write(apiKey({ instanceId: 'i1', siteId: 7, datasetId: null, kind: 'site_model', sha256: sha(body) }), body);
+}
+
+interface PinPoiOptions {
+  readonly types?: Uint8Array;
+  /** 記録を書かない応答。 */
+  readonly skip?: readonly ('pois' | 'poi_types' | 'poi_type_groups')[];
+  /** 控えに置くアイコンの参照と、記録を書くか。 */
+  readonly icons?: readonly { readonly ref: string; readonly bytes: Uint8Array; readonly write?: boolean }[];
+}
+
+/** offlineFixture の PIN を POI を含めた PIN にする(PIN の仕事と同じく、参照は応答の icon の文字列のまま)。 */
+async function pinPois(o: Awaited<ReturnType<typeof offlineFixture>>, options: PinPoiOptions = {}): Promise<void> {
+  const id = { instanceId: 'i1', siteId: 7 };
+  const bodies = { pois: enc(POI_ROWS), poi_types: options.types ?? enc(POI_TYPE_ROWS), poi_type_groups: enc(POI_GROUP_ROWS) };
+  for (const [kind, body] of Object.entries(bodies)) {
+    if (options.skip?.includes(kind as keyof typeof bodies) !== true) await o.write(apiKey({ ...id, datasetId: null, kind, sha256: sha(body) }), body);
+  }
+  const icons = options.icons ?? [{ ref: 'img/a.png', bytes: PNG_BYTES }];
+  for (const i of icons) if (i.write !== false) await o.write(iconKey({ ...id, ref: i.ref, etag: `"${i.ref}"`, size: i.bytes.length }), i.bytes);
+  o.pin.pois = { poisSha: sha(bodies.pois), typesSha: sha(bodies.poi_types), groupsSha: sha(bodies.poi_type_groups), icons: icons.map((i) => ({ ref: i.ref, etag: `"${i.ref}"`, size: i.bytes.length, complete: true })) };
+}
+
+/** キャッシュから開いたセッション(サイト 7、取り回し番号 2)。 */
+async function offlineSession(prepare: (o: Awaited<ReturnType<typeof offlineFixture>>) => Promise<void> = async () => undefined) {
+  const o = await offlineFixture([{ id: 1, version: 'v1' }]);
+  await prepare(o);
+  const m = siteFixture();
+  const s = sessionLike(m, { handle: 2, instanceId: 'i1', cache: o.disk, offline: o.store });
+  return { o, m, s };
+}
+
+describe('UT-567 キャッシュの読みの readSiteModel は PIN の site_model の記録から階を返し、通信しない', () => {
+  it('a. 記録の本文を階にする', async () => {
+    const { o, m, s } = await offlineSession((x) => pinSiteModel(x, enc(SITE_MODEL)));
+    expect((await s.readSiteModel()).floors.map((f) => [f.building, f.name, f.floor])).toEqual([
+      ['B1', '1F', 0],
+      ['B1', '2F', 3],
+    ]);
+    expect(m.f.calls).toEqual([]);
+    expect(o.pin.state).toBe('done');
+  });
+  it('b. 控えに site_model が無い(PIN の時に 404)なら階の無いサイト', async () => {
+    const { o, m, s } = await offlineSession();
+    expect(o.pin.site.siteModelSha).toBeNull();
+    expect(await s.readSiteModel()).toEqual({ floors: [] });
+    expect(m.f.calls).toEqual([]);
+  });
+  it('c. 控えが指す記録が無ければ invalid で PIN を中断にする', async () => {
+    const { o, m, s } = await offlineSession((x) => pinSiteModel(x, enc(SITE_MODEL), false));
+    await expect(s.readSiteModel()).rejects.toMatchObject({ kind: 'invalid', reason: 'response' });
+    expect([o.pin.state, o.pin.reason]).toEqual(['stopped', 'fileMissing']);
+    expect(m.f.calls).toEqual([]);
+  });
+  it('d. JSON でない・配列でない本文は invalid', async () => {
+    for (const body of [new TextEncoder().encode('not json'), enc({ floors: [] })]) {
+      const { s } = await offlineSession((x) => pinSiteModel(x, body));
+      await expect(s.readSiteModel()).rejects.toMatchObject({ kind: 'invalid', reason: 'response' });
+    }
+  });
+});
+
+describe('UT-569 キャッシュの読みの listPois は PIN の POI の記録をオンラインと同じ形で返し、POI を含めない PIN は空の成功', () => {
+  it('a. POI を含めた PIN', async () => {
+    const { o, m, s } = await offlineSession((x) => pinPois(x));
+    const list = await s.listPois();
+    const online = await poiSessionFixture().session.listPois();
+    expect(list.pois.map((p) => p.id)).toEqual(online.pois.map((p) => p.id));
+    expect(list.types.map((t) => t.id)).toEqual([10, 11]);
+    expect(list.groups).toEqual([{ id: 20, name: { ja: '設備', en: 'Facility' } }]);
+    expect([list.typesError, list.groupsError]).toEqual([null, null]);
+    // 同じ URL は同じ番号(POI 1 と種別 10 が img/a.png)、他のオリジンは null。
+    expect(iconIdOf(list, 1)).toBe(list.types.find((t) => t.id === 10)!.iconId);
+    expect(list.pois.find((p) => p.id === 4)!.iconId).toBeNull();
+    expect(JSON.stringify(list)).not.toContain('img/');
+    expect(m.f.calls).toEqual([]);
+    expect(o.pin.state).toBe('done');
+  });
+  it('b. POI を含めない PIN は 3 つとも空で失敗を添えない', async () => {
+    const { o, m, s } = await offlineSession();
+    expect(o.pin.pois).toBeNull();
+    expect(await s.listPois()).toEqual({ pois: [], types: [], groups: [], typesError: null, groupsError: null });
+    expect(m.f.calls).toEqual([]);
+  });
+  it('c. pois の記録が無ければ invalid で PIN を中断にする', async () => {
+    const { o, s } = await offlineSession((x) => pinPois(x, { skip: ['pois'] }));
+    await expect(s.listPois()).rejects.toMatchObject({ kind: 'invalid', reason: 'response' });
+    expect([o.pin.state, o.pin.reason]).toEqual(['stopped', 'fileMissing']);
+  });
+  it('d. 種別の記録が配列でない・グループの記録が無いときは POI を返して種別を添える', async () => {
+    const { s } = await offlineSession((x) => pinPois(x, { types: enc({}), skip: ['poi_type_groups'] }));
+    const list = await s.listPois();
+    expect(list.pois.map((p) => p.id)).toEqual([1, 2, 3, 4]);
+    expect([list.types, list.groups]).toEqual([[], []]);
+    expect(list.typesError).toMatchObject({ kind: 'invalid', reason: 'response' });
+    expect(list.groupsError).toMatchObject({ kind: 'invalid', reason: 'response' });
+  });
+});
+
+describe('UT-570 キャッシュの読みの readPoiIcon は PIN のアイコンの記録を返し、PIN に無いアイコンは notFound', () => {
+  it('a. PIN の記録 b. PIN に無い参照 c. 控えにあって記録が無い', async () => {
+    const { o, m, s } = await offlineSession((x) => pinPois(x, { icons: [{ ref: 'img/a.png', bytes: PNG_BYTES }, { ref: 'img/b.png', bytes: GIF_BYTES, write: false }] }));
+    const list = await s.listPois();
+    // a. POI 1 の img/a.png。
+    const icon = await s.readPoiIcon(iconIdOf(list, 1));
+    expect(icon.mime).toBe('image/png');
+    expect(Buffer.from(icon.bytes).equals(Buffer.from(PNG_BYTES))).toBe(true);
+    // b. POI 2 は /img/a.png(インスタンスの直下)で、PIN の img/a.png(/iv/ の下)と解決後の URL が違う。
+    expect(iconIdOf(list, 2)).not.toBe(iconIdOf(list, 1));
+    await expect(s.readPoiIcon(iconIdOf(list, 2))).rejects.toMatchObject({ kind: 'notFound' });
+    expect(o.pin.state).toBe('done');
+    // c. POI 3 の img/b.png は控えにあるが記録が無い。
+    await expect(s.readPoiIcon(iconIdOf(list, 3))).rejects.toMatchObject({ kind: 'notFound' });
+    expect([o.pin.state, o.pin.reason]).toEqual(['stopped', 'fileMissing']);
+    // 表に無い番号はオンラインと同じく invalidArgument。
+    await expect(s.readPoiIcon(999)).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(m.f.calls).toEqual([]);
+  });
+  it('d. 形式の判定に外れる・1 MiB を超える記録は invalid の icon', async () => {
+    for (const bytes of [new TextEncoder().encode('plain text'), new Uint8Array(MAX_POI_ICON_BYTES + 1).fill(0x89)]) {
+      const { s } = await offlineSession((x) => pinPois(x, { icons: [{ ref: 'img/a.png', bytes }] }));
+      await expect(s.readPoiIcon(iconIdOf(await s.listPois(), 1))).rejects.toMatchObject({ kind: 'invalid', reason: 'icon' });
+    }
+  });
+});
+
+describe('UT-571 オンラインで振ったアイコンの番号は、キャッシュの読みへ切り替えた後に PIN の記録から読む', () => {
+  it('goOffline の後の readPoiIcon と listPois は通信せず、同じ URL に同じ番号を返す', async () => {
+    const o = await offlineFixture([{ id: 1, version: 'v1' }]);
+    await pinPois(o);
+    const m = siteFixture(poiRoutes());
+    const s = sessionLike(m, { handle: 2, instanceId: 'i1', cache: o.disk });
+    const online = await s.listPois();
+    const id = iconIdOf(online, 1);
+    s.goOffline(o.store);
+    const calls = m.f.calls.length;
+    expect((await s.readPoiIcon(id)).mime).toBe('image/png');
+    expect(iconIdOf(await s.listPois(), 1)).toBe(id);
+    expect(m.f.calls).toHaveLength(calls);
   });
 });
 

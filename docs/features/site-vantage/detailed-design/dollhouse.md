@@ -77,6 +77,7 @@
 - 引数は `handle`。開いているサイトの番号でなければ `aborted`。
 - メインは `SiteSession.readSiteModel` で `GET /api/site/{siteId}/site_model` を `authorizedFetch` で読み、`MAX_API_RESPONSE_BYTES` で受信を打ち切り、`parseSiteModel` で読む。サイトを閉じると取り消す。
 - 404 は成功の `{floors: []}` で返す。それ以外の失敗は §3.3 の種別で返す。
+- キャッシュから開いたサイト(オフライン)では IVION へ問い合わせず、PIN の `site_model` の記録を同じ `parseSiteModel` で読む。PIN が `site_model` を持たない(PIN の時に 404)なら `{floors: []}`、記録が読めなければ `invalid`(§8.10.4)。
 - メインは結果を持たない。レンダラが 1 つの `handle` につき 1 回呼ぶ。
 - 不変条件: 応答の本文と URL をレンダラへ渡さない(返すのは §12.2.1 の 4 項目だけ)。
 

@@ -641,6 +641,35 @@ function realSession() {
 
 const SITE_BODY = enc(JSON.stringify({ id: SITE, name: 'サイト', description: '' }));
 
+describe('UT-568 site_model の 404 は PIN を止めずに記録を持たず、控えの siteModelSha を null にする', () => {
+  it('a. 取得は完了し、site_model の記録を書かない', async () => {
+    const { s, pin } = await donePin([{ id: 1, cloud: singleChunkLayer([4]) }], (src) => {
+      src.state.apis.site_model = new IvionError('notFound', { status: 404 });
+    });
+    expect(pin.site.siteModelSha).toBeNull();
+    expect(pin.reason).toBeNull();
+    expect(s.real.cloud.keysOfPin(pin.id).some((k) => k.includes('|site_model|'))).toBe(false);
+  });
+  it('b. 控えにあった site_model が 404 になったら差分の削除に数える', async () => {
+    const { s, src, pin } = await donePin([{ id: 1, cloud: singleChunkLayer([4]) }]);
+    expect(pin.site.siteModelSha).not.toBeNull();
+    src.state.apis.site_model = new IvionError('notFound', { status: 404 });
+    await runPinJob(context(pin, src.source, jobCaches(s), { mode: 'check' }).ctx);
+    expect(pin.state).toBe('diff');
+    expect(pin.diff?.cloud.removed.count).toBe(1);
+    expect([pin.diff?.cloud.added.count, pin.diff?.cloud.changed.count]).toEqual([0, 0]);
+  });
+  it('c. 404 以外の失敗は従来どおり中断にする', async () => {
+    const s = await caches();
+    const src = fakeSource([{ id: 1, cloud: singleChunkLayer([4]) }]);
+    src.state.apis.site_model = new IvionError('server', { status: 500 });
+    const pin = makePin();
+    s.pins.push(pin);
+    await runPinJob(context(pin, src.source, jobCaches(s)).ctx);
+    expect([pin.state, pin.reason]).toEqual(['stopped', 'server']);
+  });
+});
+
 describe('UT-599 取得の控えはオフライン用の記録を SHA-256 で指し、datasets の本文は表示に要る項目だけ', () => {
   it('控えの SHA-256 が記録の本文と一致し、datasets の本文に storage_prefix が無い', async () => {
     const s = await caches();

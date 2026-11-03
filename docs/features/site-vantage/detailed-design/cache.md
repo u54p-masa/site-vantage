@@ -208,7 +208,7 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 - 範囲とファイル全体の取得を、一時ファイルへ流しながら SHA-256 と長さを求める形で行う(`.nvr` は `Range: bytes=0-(大きさ−1)` で、206 だけを受ける §5.5 の契約を保つ)。
 - `listImages()`: `GET /api/site/{id}/images` の `id`・`dataset_id`・`storage_file_path`。
 - `storage_file_path`・`gridmap_filename`・アイコンの参照は、英数字と `._-` の区間を `/` でつないだ形だけを受け、`.` と `..` だけの区間を拒む。
-- `readApi(種類)`: `site_model` と、`includePois` のとき `GET /api/site/{id}/pois`・`/poi_types`・`/poi_type_groups`(どれもサイトの下)の応答の本文(64 MiB まで)。本文が 64 MiB を超えたら書かずに PIN を中断にし、`reason` を `response` にする。`authorizedFetch` で読む。`site`・`datasets`・`affine_ref_sys`・`metadata` の本文は、一覧の読みと `openDataset` が読んだものを使う。
+- `readApi(種類)`: `site_model` と、`includePois` のとき `GET /api/site/{id}/pois`・`/poi_types`・`/poi_type_groups`(どれもサイトの下)の応答の本文(64 MiB まで)。本文が 64 MiB を超えたら書かずに PIN を中断にし、`reason` を `response` にする。`site_model` の 404(`notFound`)だけは止めずに記録を持たず、控えの `siteModelSha` を null にする(階の無いサイト。§12.3.1 の 404 と同じ扱い。差分では控えにあって現況に無い応答として削除に数える)。`authorizedFetch` で読む。`site`・`datasets`・`affine_ref_sys`・`metadata` の本文は、一覧の読みと `openDataset` が読んだものを使う。
 - アイコン: `poi_types` の `icon`(`img/poi_navvis/access_steps.png` のようなインスタンスからの相対パス)と、POI の `icon`(null でなければ)が指すアイコンを、インスタンスと同じオリジンの参照だけ `authorizedFetch` の `HEAD` で大きさと `ETag` を得て、全体を読む(他のオリジンは取らずに数える)。POI を含めるかは PIN の行で固定し、変えるときは解除して PIN し直す(機能設計 §7.7.1)。
 
 見積もり・取得の順序は次のとおり。1〜3 で止まったら控えと記録を変えない。
@@ -310,7 +310,7 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 
 #### 8.10.3. オフライン用の記録
 
-キャッシュから開くのに使うのは、PIN の記録のうち点群の側の API の応答(`site`・`datasets`・`affine_ref_sys`・`metadata`・`visibility-metadata`。§8.2.1)と、点群と可視性の記録だけ。台帳の控えが SHA-256 でそれらを指す。PIN の仕事の手順 4(§8.6.2)で書いて置き換え、PIN の解除で所属が外れ、インスタンスの削除で消える。ログアウトでは消えない。
+キャッシュから開くのに使うのは、PIN の記録のうち点群の側の API の応答(`site`・`datasets`・`affine_ref_sys`・`metadata`・`visibility-metadata`。§8.2.1)と、点群と可視性の記録だけ。開いた後の `site:model` は `site_model` の応答、`pois:list`・`poi:icon` は POI を含めた PIN の `pois`・`poi_types`・`poi_type_groups` の応答とアイコンの記録を使う(§8.10.4)。台帳の控えが SHA-256(アイコンは参照・`ETag`・大きさ)でそれらを指す。PIN の仕事の手順 4(§8.6.2)で書いて置き換え、PIN の解除で所属が外れ、インスタンスの削除で消える。ログアウトでは消えない。
 
 - 根の塊とノードは PIN の記録そのもので、PIN の所属で追い出しから守られる。
 - `datasets` の本文は `id`・`label`・`streamable`・`reason`・`contentBox`・`reference_system_id` を持つ。
@@ -323,6 +323,9 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 - `site:open`: 真なら `#checkVersion` を飛ばし、PIN の `datasets` の記録から `SiteSession` を作る(`goOffline` と同じ状態)。`SiteOpened` に `offline` を足す。PIN の自動の確認はしない。
 - キャッシュの読みのデータセットの `dataset:open` は、控えの版と、`affine_ref_sys`・`metadata`・`visibility-metadata` の記録(適合の判定は同じ関数)と両層の根の塊で返す。これらの記録が欠けたときも下の `cloud:read-*` と同じ扱いにする。
 - `cloud:read-*` はキャッシュだけを引き、取得・再試行・書き込みをしない。記録が無い・壊れていたら記録を消して `invalid` を返し、ノードの失敗にする(§5.7)。消した記録を含む PIN は、控えの該当するものの `complete` を偽にして中断(`reason` は `fileMissing`)にし、オフラインの一覧から外す(`cache:changed` で知らせる)。開いている表示は閉じずに続け、残りの記録は読める。オンラインで再開すれば欠けた分を取り直す。この扱いはオンラインの読み(§8.6.1 の 3)でも同じ。
+- `site:model`(`SiteSession.readSiteModel`): キャッシュの読みの間は `OfflineStore.api('site_model')` の本文を `parseSiteModel` で読み、オンラインと同じ `{floors}` で返す。控えの `siteModelSha` が null(404 のサイト)なら `{floors: []}`。記録が無い・壊れていたら `invalid`(`response`)で、PIN は下の `cloud:read-*` と同じく `fileMissing` の中断になる。JSON でない・`parseSiteModel` が null の本文も `invalid`(`response`)。
+- `pois:list`(`SiteSession.listPois`): キャッシュの読みの間は `OfflineStore.api` で `pois`・`poi_types`・`poi_type_groups` の本文を読み、§9.2.1 と同じ解釈とアイコンの番号の表(§9.2.4)で `PoiList` を返す。控えの `pois` が null(POI を含めない PIN)なら、3 つとも空で `typesError`・`groupsError` が null の成功にする。`pois` の記録が無い・壊れた・配列でなければ `invalid`(`response`)で返し、`poi_types`・`poi_type_groups` だけなら空の配列とその `ResultError` を添える。記録の欠けは PIN を `fileMissing` の中断にする。
+- `poi:icon`(`SiteSession.readPoiIcon`): キャッシュの読みの間は、番号の URL と、`resolveIconUrl(参照, インスタンスの URL)` が同じになる控えのアイコンの参照(`OfflineStore.iconRefs`)を探し、`OfflineStore.icon` で記録を読む。参照が控えに無い・記録が無い・壊れていたら `notFound`(レンダラは取得の失敗として次の候補の絵にする。§9.4.4)。1 MiB を超える・§9.3.1 の形式の判定に外れたら `invalid`(`icon`)。番号の表はオンラインと共通で、オンラインで振った番号もキャッシュの読みへ切り替わった後は PIN から読む。
 - オンラインに戻った後にレンダラが `dataset:open` を呼ぶと、オンラインで開き直してキャッシュの読みを外す。`DatasetOpened` に `versionChanged`(キャッシュから開いたときの版と違うか)を足す。偽なら表示を続け、真ならその表示を捨てて読み直し、失敗ならそのデータセットの失敗として扱う。
 - `cache:pin`・`cache:resume`・`cache:check` は、ログインが無ければ `forbidden`(§8.4.1)、ログインしていて `offline` なら `offline` で拒む。`cache:unpin`・`cache:clear` は受ける。開いているサイトの PIN を解除したら、真の間はそのサイトを閉じ、`connectivity:changed` の `closedSiteId` で知らせる。進行中の仕事が `isUnreachable` で止まったら中断にする。
 - オフラインにした失敗の知らせは帯に出さず、印にまとめる(`notice.service.ts`)。表示の要素は機能設計 §7.15.6 で、トップバーの印のツールチップの時刻は `lastOnlineAt`。
@@ -335,6 +338,7 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 | `sites:list` | 値を `{sites, offline}` にする(`offline` はキャッシュから返したときの理由。オンラインなら無し) |
 | `SiteOpened`・`DatasetOpened` | `offline`・`versionChanged` |
 | `ERROR_KINDS` | `offline`(オフラインで受けない操作) |
+| `OfflineStore`(`site-session.ts`) | `api(kind)`: `ApiKind` の本文。控えがその応答を持たなければ null、控えが指す記録が読めなければ `invalid`(`response`)。`iconRefs()`: 控えのアイコンの参照。`icon(ref)`: そのアイコンの記録(控えに無い・読めなければ null)。実装は `CacheService.offlineStore` で、記録は PIN の所属を持つものだけを `getMember` で読む |
 
 #### 8.10.6. 変わる関数
 
@@ -349,8 +353,11 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 | | `DatasetRecord` | キャッシュの読みの印と、そのときの版と PIN の ID |
 | | `openDataset`・`readHierarchy`・`readNode` | §8.10.4 |
 | | 新設 | `goOffline`・`goOnline` |
+| | `readSiteModel`・`listPois`・`readPoiIcon` | キャッシュの読みの間は `OfflineStore` から読む(§8.10.4) |
 | `main/cache/pin-job.ts` | 段取りの 4 | 控えにオフライン用の記録を書く |
+| | `collect` | `site_model` の 404 は記録を持たずに `siteModelSha` を null にする(§8.6.2) |
 | `main/cache/cache-service.ts` | | オフラインで開ける PIN の一覧、`onOnline`、`offline` での拒否 |
+| | `offlineStore` | `api`・`iconRefs`・`icon`(§8.10.5) |
 | `main/ipc.ts` | `sitesList`・`siteOpen` | 真ならキャッシュへ進む |
 | | `instancesSelect`・`authRetry` | 戻りの試し |
 | | `#connect` | `onConnectivity`・`onChanged` で §8.10.2 の切り替え。`onSessionLost` の `siteClose` を置き換える |
@@ -367,4 +374,5 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 - `IvionClient` の `connectivity` の出入りと 30 秒の試しは、偽の `fetch` と偽のタイマーで試す。
 - `Backend` の切り替えは、届かない偽の `fetch` とログアウトで、PIN していないサイトを閉じること、PIN のサイトを `goOffline` で続けること、版の違うデータセットを `reopenDatasets` に載せることを試す。
 - `SiteSession` のキャッシュの読みは偽の `DiskCache` で、PIN の所属の無い記録を読まないこと、壊れた記録が `invalid` になること、`goOnline` の後の `versionChanged` を試す。
+- キャッシュの読みの `readSiteModel`・`listPois`・`readPoiIcon` は、実物の `CacheService.offlineStore` に控えと記録を置き、通信しないこと、控えに無い応答(`site_model` の 404・POI を含めない PIN・PIN に無いアイコン)の扱い、記録の欠けで PIN が中断になることを試す。`site_model` の 404 の PIN は偽の `PinSource` で試す。
 - `sites:list` は、完了・差分ありの PIN だけが出て、中断・取得中・容量不足の PIN が出ないことを試す。壊れた記録を読んだ PIN が中断になって一覧から外れ、開いている表示が続くことを試す。

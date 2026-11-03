@@ -386,6 +386,71 @@ cases:
     input: "キャッシュの読みで開いたデータセット A(控えの版 1)・B(版 1)・C の SiteSession で goOnline() を呼び、IVION が A は版 1、B は版 2、C は署名付き URL の発行 403 を返す状態で dataset:open を呼ぶ"
     expected: "1. goOnline は listDatasets だけを読む。2. A は versionChanged 偽、B は真、C は forbidden。3. 以後 A の記録の無いノードは取得して返す(キャッシュの読みが外れる)"
 
+  - id: UT-567
+    type: blackbox
+    title: "キャッシュの読みの readSiteModel は PIN の site_model の記録から階を返し、通信しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts の readSiteModel と #offlineSiteModel、src/main/cache/cache-service.ts の offlineStore の api"
+    design_ref: "detailed-design.md §8.10.4、detailed-design.md §12.3.1、functional-design.md §7.15.4"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "実物の CacheService.offlineStore で作った SiteSession で readSiteModel を呼ぶ。a. 控えの siteModelSha が建物 B1・階 1F(床 0)・2F(床 3)の本文の記録を指す b. 控えの siteModelSha が null c. 控えが指す記録が無い d. 記録の本文が JSON でない・配列でない"
+    expected: "1. a は B1 の 1F(床 0)と 2F(床 3)を返し、fetch を呼ばず、PIN は完了のまま。2. b は {floors: []}。3. c は invalid(response)で、PIN が中断で reason fileMissing。4. d は invalid(response)"
+
+  - id: UT-568
+    type: blackbox
+    title: "site_model の 404 は PIN を止めずに記録を持たず、控えの siteModelSha を null にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/pin-job.ts の collect"
+    design_ref: "detailed-design.md §8.6.2、detailed-design.md §8.6.3、functional-design.md §7.7.1"
+    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    implemented: true
+    input: "偽の PinSource で、a. readApi('site_model') が notFound(404)の PIN を取得する b. site_model を持って完了した PIN を、readApi('site_model') が notFound の状態で差分の確認をする c. readApi('site_model') が server(500)の PIN を取得する"
+    expected: "1. a は完了で reason が null、控えの siteModelSha が null、PIN の記録に site_model が無い。2. b は差分ありで、点群の側の削除が 1 件、追加・変更が 0 件。3. c は中断で reason server"
+
+  - id: UT-569
+    type: blackbox
+    title: "キャッシュの読みの listPois は PIN の POI の記録をオンラインと同じ形で返し、POI を含めない PIN は空の成功"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts の listPois と #offlinePois、src/main/cache/cache-service.ts の offlineStore の api"
+    design_ref: "detailed-design.md §8.10.4、detailed-design.md §9.3、functional-design.md §7.15.4"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "実物の CacheService.offlineStore で作った SiteSession で listPois を呼ぶ。a. POI を含めた PIN(pois・poi_types・poi_type_groups は kke の実データの形の 4 件・2 件・1 件) b. POI を含めない PIN c. pois の記録が無い d. poi_types の記録が配列でなく、poi_type_groups の記録が無い"
+    expected: "1. a は POI の ID がオンラインの解釈と同じ、種別 10・11、グループ 20 を返し、POI 1 と種別 10 のアイコンが同じ番号、他のオリジンのアイコンが null、値に icon の文字列が無い。fetch を呼ばず PIN は完了のまま。2. b は pois・types・groups が空で typesError・groupsError が null。3. c は invalid(response)で PIN が中断で reason fileMissing。4. d は POI 4 件を返し、types・groups が空で、typesError・groupsError が invalid(response)"
+
+  - id: UT-570
+    type: blackbox
+    title: "キャッシュの読みの readPoiIcon は PIN のアイコンの記録を返し、PIN に無いアイコンは notFound"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts の readPoiIcon と #offlineIcon、src/main/cache/cache-service.ts の offlineStore の iconRefs と icon"
+    design_ref: "detailed-design.md §8.10.4、detailed-design.md §9.3、detailed-design.md §9.3.1"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "控えに img/a.png(PNG の記録あり)と img/b.png(記録なし)を持つ POI を含めた PIN の SiteSession で listPois の後に readPoiIcon を呼ぶ。a. POI 1(img/a.png) b. POI 2(/img/a.png。解決後の URL が PIN の参照と違う) c. POI 3(img/b.png) d. 表に無い番号 e. 記録が形式の判定に外れる・1 MiB を超える PIN の POI 1"
+    expected: "1. a は image/png と記録のバイト列。2. b は notFound で PIN は完了のまま。3. c は notFound で PIN が中断で reason fileMissing。4. d は invalidArgument。5. e は invalid(icon)。どれも fetch を呼ばない"
+
+  - id: UT-571
+    type: blackbox
+    title: "オンラインで振ったアイコンの番号は、キャッシュの読みへ切り替えた後に PIN の記録から読む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-session.ts の goOffline と readPoiIcon・listPois"
+    design_ref: "detailed-design.md §8.10.4、detailed-design.md §9.2.4、functional-design.md §7.15.4"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "オンラインで listPois を読んだ SiteSession を POI を含めた PIN の控えで goOffline し、オンラインで振った POI 1 のアイコンの番号で readPoiIcon を呼び、listPois を読み直す"
+    expected: "1. readPoiIcon は PIN の記録の image/png を返す。2. 読み直した POI 1 のアイコンの番号がオンラインと同じ。3. goOffline の後は fetch を呼ばない"
+
   # ---- レンダラ ----
   - id: UT-586
     type: blackbox

@@ -154,12 +154,16 @@ async function collect(ctx: PinJobContext): Promise<Current> {
     return { key, sha };
   };
 
-  // サイトと一覧と site_model。
+  // サイトと一覧と site_model(404 は階の無いサイトとして記録を持たない)。
   const views = await source.listDatasets();
   const site = api(null, 'site', ctx.siteBody);
   const datasetsRecord = api(null, 'datasets', source.datasetsBody());
-  const model = api(null, 'site_model', await readApi(source, 'site_model'));
-  siteKeys.push(site.key.text, datasetsRecord.key.text, model.key.text);
+  const modelBody = await readApi(source, 'site_model').catch((error: unknown) => {
+    if (jobErrorKind(error) === 'notFound' && !signal.aborted) return null;
+    throw error;
+  });
+  const model = modelBody === null ? null : api(null, 'site_model', modelBody);
+  siteKeys.push(site.key.text, datasetsRecord.key.text, ...(model === null ? [] : [model.key.text]));
 
   // 点群・可視性・2D マップ(表示できるデータセットごと)。
   const datasets: DatasetSnapshot[] = [];
@@ -294,7 +298,7 @@ async function collect(ctx: PinJobContext): Promise<Current> {
     estimate.pano += probe.size;
     itemCount++;
   }
-  const siteSnapshot: SiteSnapshot = { name: pin.site.name, siteSha: site.sha, datasetsSha: datasetsRecord.sha, siteModelSha: model.sha };
+  const siteSnapshot: SiteSnapshot = { name: pin.site.name, siteSha: site.sha, datasetsSha: datasetsRecord.sha, siteModelSha: model?.sha ?? null };
   const siteItem = { complete: false };
   tracked.push({ item: siteItem, keys: siteKeys });
   itemCount += memory.length;

@@ -12,7 +12,7 @@ import { parseCloudMetadata, parseVisibilityMetadata } from './dataset-compat.ts
 import { DATA_TIMEOUT_MS, IvionError, type IvionClient, MAX_API_RESPONSE_BYTES, type SecretSink, classifyFetchError, jsonPost, readBytesLimited, readJson, readTextLimited, statusError } from './ivion-client.ts';
 import { type ReadGate, contentRangeMatches, contentRangeTotal, decompressNode, readRangeResponse, responseEtag, withRetry } from './node-fetcher.ts';
 import { parseSiteModel } from './site-model.ts';
-import { parsePoiGroups, parsePoiTypes, parsePois, sniffImage } from './poi-source.ts';
+import { parsePoiGroups, parsePoiTypes, parsePois, resolveIconUrl, sniffImage } from './poi-source.ts';
 
 export const SIGNED_URL_MARGIN_MS = 60_000;
 const MAX_METADATA_BYTES = 16 * 1024 * 1024;
@@ -90,6 +90,12 @@ export interface OfflineStore {
   dataset(datasetId: number): Promise<{ readonly version: string; readonly transform: Uint8Array; readonly metadata: Uint8Array; readonly visibility: Uint8Array | null }>;
   /** PIN の所属を持つ記録だけを読む。無い・壊れていれば null(PIN は fileMissing の中断になる)。 */
   read(key: CacheKey): Promise<Uint8Array | null>;
+  /** サイトの下の API の本文。控えがその応答を持たなければ null、控えが指す記録が読めなければ invalid(PIN は fileMissing の中断になる)。 */
+  api(kind: ApiKind): Promise<Uint8Array | null>;
+  /** 控えのアイコンの参照(POI を含めない PIN は空)。 */
+  iconRefs(): readonly string[];
+  /** 控えのアイコンの記録。控えに無い・読めなければ null。 */
+  icon(ref: string): Promise<Uint8Array | null>;
 }
 
 /** PIN の取得の受け手(DiskCache の PendingWrite の口)。 */
@@ -426,6 +432,7 @@ export class SiteSession implements PinSource {
   async readSiteModel(): Promise<SiteModel> {
     this.#checkOpen();
     const signal = this.#abort.signal;
+    if (this.#offline !== null) return this.#offlineSiteModel(this.#offline);
     try {
       const response = await this.#deps.client.authorizedFetch(`/api/site/${this.#deps.siteId}/site_model`, { signal });
       if (response.status === 404) {
@@ -450,6 +457,16 @@ export class SiteSession implements PinSource {
     } catch (error) {
       throw classifyFetchError(error, signal);
     }
+  }
+
+  /** PIN の site_model の記録の階(詳細設計 §8.10.4)。控えに無ければ(PIN の時に 404)階の無いサイト。 */
+  async #offlineSiteModel(store: OfflineStore): Promise<SiteModel> {
+    const body = await store.api('site_model');
+    this.#checkOpen();
+    if (body === null) return { floors: [] };
+    const floors = parseSiteModel(parseApiBytes(body));
+    if (floors === null) throw new IvionError('invalid', { reason: 'response' });
+    return { floors };
   }
 
   /** オフライン用の datasets の本文(表示に要る項目だけ。storage_prefix を除く。詳細設計 §8.10.3)。 */
@@ -679,6 +696,7 @@ export class SiteSession implements PinSource {
   /** POI・種別・グループを並べて読む(詳細設計 §9.3)。POI の失敗は他を待たずに投げ、種別・グループの失敗は種別を添えて空で返す。 */
   async listPois(): Promise<PoiList> {
     this.#checkOpen();
+    if (this.#offline !== null) return this.#offlinePois(this.#offline);
     const parent = this.#abort.signal;
     // POI が失敗したら残りの 2 本を切る。
     const rest = new AbortController();
@@ -711,6 +729,10 @@ export class SiteSession implements PinSource {
     }
     const [t, g] = await Promise.all([types, groups]);
     this.#checkOpen();
+    return this.#poiList(rows, t, g);
+  }
+
+  #poiList(rows: readonly unknown[], t: { rows: unknown[]; error: ResultError | null }, g: { rows: unknown[]; error: ResultError | null }): PoiList {
     const base = this.#deps.client.baseUrl;
     return {
       pois: parsePois(rows, base).map(({ iconUrl, ...p }) => ({ ...p, iconId: this.#iconIdOf(iconUrl) })),
@@ -719,6 +741,29 @@ export class SiteSession implements PinSource {
       typesError: t.error,
       groupsError: g.error,
     };
+  }
+
+  /** PIN の POI の記録(詳細設計 §8.10.4)。POI を含めない PIN は空の成功。pois が読めなければ投げ、種別・グループは種別を添えて空にする。 */
+  async #offlinePois(store: OfflineStore): Promise<PoiList> {
+    const read = async (kind: 'pois' | 'poi_types' | 'poi_type_groups'): Promise<unknown[] | null> => {
+      const body = await store.api(kind);
+      if (body === null) return null;
+      const value = parseApiBytes(body);
+      if (!Array.isArray(value)) throw new IvionError('invalid', { reason: 'response' });
+      return value;
+    };
+    const settle = (work: Promise<unknown[] | null>): Promise<{ rows: unknown[]; error: ResultError | null }> =>
+      work.then(
+        (rows) => ({ rows: rows ?? [], error: null }),
+        (error: unknown) => ({ rows: [], error: classifyFetchError(error).toResultError() }),
+      );
+    const rows = await read('pois');
+    this.#checkOpen();
+    if (rows === null) return { pois: [], types: [], groups: [], typesError: null, groupsError: null };
+    const t = await settle(read('poi_types'));
+    const g = await settle(read('poi_type_groups'));
+    this.#checkOpen();
+    return this.#poiList(rows, t, g);
   }
 
   #iconIdOf(url: string | null): number | null {
@@ -739,11 +784,23 @@ export class SiteSession implements PinSource {
     if (url === undefined) return Promise.reject(new IvionError('invalidArgument'));
     const running = this.#iconLoads.get(iconId);
     if (running !== undefined) return running;
-    const load = this.#fetchIcon(url).finally(() => {
+    const load = (this.#offline !== null ? this.#offlineIcon(this.#offline, url) : this.#fetchIcon(url)).finally(() => {
       if (this.#iconLoads.get(iconId) === load) this.#iconLoads.delete(iconId);
     });
     this.#iconLoads.set(iconId, load);
     return load;
+  }
+
+  /** PIN のアイコンの記録(詳細設計 §8.10.4)。解決後の URL が同じ控えの参照を引く。PIN に無い・読めなければ notFound。 */
+  async #offlineIcon(store: OfflineStore, url: string): Promise<PoiIcon> {
+    const base = this.#deps.client.baseUrl;
+    const ref = store.iconRefs().find((r) => resolveIconUrl(r, base) === url);
+    const bytes = ref === undefined ? null : await store.icon(ref);
+    this.#checkOpen();
+    if (bytes === null) throw new IvionError('notFound');
+    const mime = bytes.byteLength > MAX_POI_ICON_BYTES ? null : sniffImage(bytes);
+    if (mime === null) throw new IvionError('invalid', { reason: 'icon' });
+    return { mime, bytes };
   }
 
   async #fetchIcon(url: string): Promise<PoiIcon> {
@@ -1072,6 +1129,15 @@ function parseJsonBytes(bytes: Uint8Array): unknown {
     return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
   } catch {
     throw new IvionError('invalid', { reason: 'metadata' });
+  }
+}
+
+/** PIN の API の応答の記録を JSON として読む。読めなければ invalid(response)。 */
+function parseApiBytes(bytes: Uint8Array): unknown {
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+  } catch {
+    throw new IvionError('invalid', { reason: 'response' });
   }
 }
 

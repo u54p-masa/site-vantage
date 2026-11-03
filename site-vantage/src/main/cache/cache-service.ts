@@ -492,6 +492,18 @@ export class CacheService {
         return { version: d.version, transform, metadata, visibility };
       },
       read: (key) => cache.getMember(key, pin.id),
+      api: async (kind) => {
+        const sha = kind === 'site_model' ? pin.site.siteModelSha : pin.pois === null ? null : { pois: pin.pois.poisSha, poi_types: pin.pois.typesSha, poi_type_groups: pin.pois.groupsSha }[kind];
+        if (sha === null) return null;
+        const body = await read(null, kind, sha);
+        if (body === null) throw invalid();
+        return body;
+      },
+      iconRefs: () => (pin.pois?.icons ?? []).map((i) => i.ref),
+      icon: async (ref) => {
+        const icon = pin.pois?.icons.find((i) => i.ref === ref);
+        return icon === undefined ? null : cache.getMember(iconKey({ ...id, ref, etag: icon.etag, size: icon.size }), pin.id);
+      },
     };
   }
 

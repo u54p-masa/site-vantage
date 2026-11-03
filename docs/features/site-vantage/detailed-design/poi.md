@@ -11,7 +11,7 @@
 | ファイル | 新規・変更 | 責務・変更点 |
 |---|---|---|
 | `src/main/poi-source.ts` | 新規 | 応答の解釈・アイコンの参照の解決・形式の判定の純関数 |
-| `src/main/site-session.ts` | 変更 | `listPois`・`readIcon` とアイコンの表。どちらもセッションの親の取り消しに従う |
+| `src/main/site-session.ts` | 変更 | `listPois`・`readPoiIcon` とアイコンの表。どちらもセッションの親の取り消しに従う。キャッシュの読みの間は `OfflineStore` から読む(§8.10.4) |
 | `src/main/ivion-client.ts` | 変更 | インスタンスと同じオリジンの絶対 URL への認証付きの要求の口(401 の扱いは `authorizedFetch` と共有)。`readTextLimited` の下にバイト列を上限まで読む関数 |
 | `src/main/ipc.ts` | 変更 | `IpcHandlers`・`Backend`・`registerIpc` に `poisList`・`poiIcon` |
 | `src/main/settings-store.ts` | 変更 | `normalizeSettings` に `showPois` |
@@ -93,6 +93,7 @@
 - `handle` と `iconId` は `isIntId`。応答の直前に `#current` で `handle` を照合する。
 - 3 つの口は並べて読み、`pois` が失敗したら他の結果を待たずに種別を返す。
 - 不変条件: レンダラは URL もアイコンの文字列も渡せない。
+- キャッシュから開いたサイト(オフライン)では、どちらの口も IVION へ問い合わせず PIN の記録から同じ形で返す。POI を含めない PIN の `pois:list` は 3 つとも空の成功、PIN に無いアイコンの `poi:icon` は `notFound` とする。番号の表(§9.2.4)はオンラインと共通で、解決後の URL が同じなら同じ番号になる(§8.10.4)。
 
 #### 9.3.1. アイコンの取得と検査
 
