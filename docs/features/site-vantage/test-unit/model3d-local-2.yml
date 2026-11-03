@@ -1,0 +1,263 @@
+# test-unit.yml の分割パーツ(3D モデル: ローカルの保存先の記録と目録・監視・状態と容量、保存先の表・資格情報・設定)。帯は UT-1259〜UT-1299 / UT-W820〜UT-W829。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 根は os.tmpdir() の下の mkdtemp に作る <userData>/model3d/。fs.watch・fs.statfs・powerMonitor は偽に差し替えられる。時刻は vi.useFakeTimers。
+cases:
+  - id: UT-1259
+    type: blackbox
+    title: "記録の一覧は <UUID>.json だけを読み、読めない記録と新しい形式の記録に触れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/local-catalog.ts と local-storage.ts の listPlacements"
+    design_ref: "detailed-design.md §14.3.3、functional-design.md §13.5.3"
+    spec_file: site-vantage/test/main/model3d/local-catalog.test.ts
+    implemented: false
+    input: "records/<サイト>/ に 正しい記録・壊れた JSON・形の合わない JSON・形式の版 2 の記録・README.txt・大文字の UUID の .json・<UUID>.json.bak を置いて一覧を読み、全ファイルのバイト列と mtime を前後で比べる"
+    expected: "1. records が正しい記録と版 2 の記録(writable 偽)。2. unreadable が壊れた 2 件で kind corrupt。3. 他の名前は無視。4. どのファイルも変わらない。5. 版 2 の記録への putPlacement は readOnly"
+
+  - id: UT-1260
+    type: blackbox
+    title: "記録の保存はメインが ID と時刻を決め、更新では預かりの欄を今の値で置き換える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/local-catalog.ts と local-storage.ts の putPlacement"
+    design_ref: "detailed-design.md §14.3.3、functional-design.md §13.5.2"
+    spec_file: site-vantage/test/main/model3d/local-catalog.test.ts
+    implemented: false
+    input: "a. 新規で ID・サイト ID・時刻・預かりの欄と、SiteVantage が使わない属性を入れて送る b. 預かりの欄を書き換え、属性を 1 つ減らした内容で更新する"
+    expected: "1. a は ID・サイト ID・作った時刻・変えた時刻がメインの値で、預かりの欄と属性は送った値。2. b は預かりの欄が保存先の前の値のまま、属性は送った内容、作った時刻が変わらず変えた時刻が進む"
+
+  - id: UT-1261
+    type: blackbox
+    title: "目録は対象のアイテムだけを入れ替え、他のアイテムと形の合わないアイテムを原文のまま残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/local-catalog.ts の目録の書き直し"
+    design_ref: "detailed-design.md §14.3.3、functional-design.md §13.5.2"
+    spec_file: site-vantage/test/main/model3d/local-catalog.test.ts
+    implemented: false
+    input: "知らない項目を持つアイテム P、形の合わないアイテム X、アイテム Q をこの順に持つ目録で、Q を更新する"
+    expected: "1. 書いた目録のアイテムの並びが P・X・Q。2. P と X のオブジェクトが前と同じ(知らない項目も残る)。3. 一覧の unreadable に X がある"
+
+  - id: UT-1262
+    type: blackbox
+    title: "目録の外の書き手と競ったら読み直して 3 回まで当て直し、超えたら conflict"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/local-catalog.ts と local-storage.ts の目録の操作"
+    design_ref: "detailed-design.md §14.3.3"
+    spec_file: site-vantage/test/main/model3d/local-catalog.test.ts
+    implemented: false
+    input: "目録の読みと rename の間に外の書き手が別のアイテムを書き換える偽を置き、割り込みの回数を a. 1 b. 3 c. 4 にして putItem を送る"
+    expected: "a・b は成功し、外の書き手の変更と自分の変更の両方が目録にある。c は conflict で、目録は外の書き手の最後の内容のまま"
+
+  - id: UT-1263
+    type: blackbox
+    title: "目録が読めないときはライブラリを書けない扱いにし、目録が無いときは空で始める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/local-storage.ts の listLibrary・status・putItem"
+    design_ref: "detailed-design.md §14.3.3、functional-design.md §13.5.3"
+    spec_file: site-vantage/test/main/model3d/local-catalog.test.ts
+    implemented: false
+    input: "a. 壊れた catalog.json b. catalog.json なし で一覧・状態を読み、アイテムを登録する"
+    expected: "1. a は libraryWritable 偽、一覧が空で unreadable に corrupt、登録が readOnly、catalog.json が前と同じ。2. b は空の一覧で、登録の後に version 1 の catalog.json ができる"
+
+  - id: UT-1264
+    type: blackbox
+    title: "グループのアイテムは一覧の items に入れず hiddenCount に数える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/local-catalog.ts の一覧"
+    design_ref: "detailed-design.md §14.3.3"
+    spec_file: site-vantage/test/main/model3d/local-catalog.test.ts
+    implemented: false
+    input: "fileName が group_manifest.json のアイテム 2 件と普通のアイテム 1 件の目録を読む"
+    expected: "items が 1 件で hiddenCount が 2。目録を書き直してもグループのアイテムが残る"
+
+  - id: UT-1265
+    type: blackbox
+    title: "カテゴリ名の変更とカテゴリを作る登録は目録の 1 回の書き込み"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/local-catalog.ts のカテゴリの操作"
+    design_ref: "detailed-design.md §14.3.3、functional-design.md §13.5.1"
+    spec_file: site-vantage/test/main/model3d/local-catalog.test.ts
+    implemented: false
+    input: "rename を見張り、アイテム 3 件を持つカテゴリの名前を変える。新しいカテゴリを作るアイテムの登録をする"
+    expected: "どちらも catalog.json への rename が 1 回で、途中の状態の目録が書かれない"
+
+  - id: UT-1266
+    type: blackbox
+    title: "外の書き手の変更は監視が止まっていても 5 秒以内に知らせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/local-watch.ts の 5 秒の照合"
+    design_ref: "detailed-design.md §14.3.6、functional-design.md §13.6.2"
+    spec_file: site-vantage/test/main/model3d/local-watch.test.ts
+    implemented: false
+    input: "fs.watch を偽にして事象を出さない状態で範囲と library を watch し、外から記録 1 件と目録を書き換える。時計を 4,999 ms と 5,000 ms に進める"
+    expected: "4,999 ms までに知らせが無く、5,000 ms までに配置(ids に変えた ID)とライブラリの知らせが届く"
+
+  - id: UT-1267
+    type: blackbox
+    title: "自分の書き込みの後の版は監視と照合のどちらからも知らせない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/local-watch.ts の自分の書き込みの抑止"
+    design_ref: "detailed-design.md §14.3.2、detailed-design.md §14.3.6"
+    spec_file: site-vantage/test/main/model3d/local-watch.test.ts
+    implemented: false
+    input: "実物の fs.watch で watch し、putPlacement と putItem をしてから 10 秒進める。続けて外から同じ記録を書き換える"
+    expected: "自分の書き込みでは知らせが無く、外の書き換えだけが知らされる"
+
+  - id: UT-1268
+    type: blackbox
+    title: "監視の失敗とスリープからの復帰で掛け直して全件の照合を知らせる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/local-watch.ts"
+    design_ref: "detailed-design.md §14.3.6、functional-design.md §13.3.6"
+    spec_file: site-vantage/test/main/model3d/local-watch.test.ts
+    implemented: false
+    input: "a. 偽の fs.watch に error を出させる b. 偽の powerMonitor に resume を出させる"
+    expected: "a は watch を掛け直し、どちらも ids が null の知らせを配置とライブラリに 1 回ずつ送る"
+
+  - id: UT-1269
+    type: blackbox
+    title: "監視は開いているサイトの records と library だけに再帰なしで掛け、止めると外れる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/local-watch.ts"
+    design_ref: "detailed-design.md §14.3.6"
+    spec_file: site-vantage/test/main/model3d/local-watch.test.ts
+    implemented: false
+    input: "サイト S1 の範囲を watch し、fs.watch の引数を見る。S2 の記録を外から変えて 5 秒進める。戻りの関数で止めて 5 秒進める"
+    expected: "1. fs.watch が records/S1/ と library/ の 2 つで recursive が偽。2. S2 の変更は知らせない。3. 止めた後は watcher が閉じ、照合の時計が残らない"
+
+  - id: UT-1270
+    type: blackbox
+    title: "状態は書けるかを試し書きで確かめ、空きを statfs から求める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/local-storage.ts の status"
+    design_ref: "detailed-design.md §14.3.6、functional-design.md §13.3.7"
+    spec_file: site-vantage/test/main/model3d/local-storage.test.ts
+    implemented: false
+    input: "a. 普通の状態 b. .tmp/ への書き込みを EACCES にする c. 目録を壊す。偽の statfs は bavail 1,000・bsize 4,096"
+    expected: "1. a は type local・state ready・guarantee A・cachesLocally 偽・maxFileBytes 1 GiB・freeBytes 4,096,000・配置とライブラリが書ける。2. b は両方が書けない。3. c はライブラリだけが書けない。4. どれも state ready"
+
+  - id: UT-1271
+    type: blackbox
+    title: "準備の開始で空き − 全体が 64 MiB 未満なら noSpace、途中の ENOSPC も noSpace で準備を消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/local-storage.ts の prepare と FileWriter.write"
+    design_ref: "detailed-design.md §14.3.6、functional-design.md §13.3.7"
+    spec_file: site-vantage/test/main/model3d/local-storage.test.ts
+    implemented: false
+    input: "偽の statfs の空きを 全体 + 64 MiB と 全体 + 64 MiB − 1 にして準備する。別に 2 塊目の write を ENOSPC にする"
+    expected: "前者は手を返し、後者は noSpace。ENOSPC は noSpace で、.staging/<op>/ が無い"
+
+  - id: UT-1272
+    type: blackbox
+    title: "公開の後の置き場の並びが機能設計のとおり"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/local-storage.ts と local-paths.ts"
+    design_ref: "functional-design.md §13.5.1、detailed-design.md §14.3"
+    spec_file: site-vantage/test/main/model3d/local-storage.test.ts
+    implemented: false
+    input: "アイコン付きの配置を 1 件公開し、変換結果を書き、ライブラリにサムネイル付きのアイテムを 1 件登録して、根の下を一覧にする"
+    expected: "placements/<鍵>/instance.json・records/<サイト>/<ID>.json・icons/<サイト>/<ID>.png・models/<サイト>/<ID>/<名前> と <名前>.json、library/catalog.json・cadlib/<ID>/<名前> とサムネイルがあり、他に .staging/ と .tmp/ だけ"
+
+  - id: UT-1273
+    type: blackbox
+    title: "知らない種類と作れない保存先は UnavailableStorage で、どの操作も storageUnavailable"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/model3d/storage-registry.ts"
+    design_ref: "detailed-design.md §14.1.1、functional-design.md §13.4"
+    spec_file: site-vantage/test/main/model3d/storage-registry.test.ts
+    implemented: false
+    input: "設定の storage を a. local b. s3 c. local で options の形が違う d. local で作る関数が例外 e. 項目なし にして作り、status と全操作を呼ぶ"
+    expected: "1. a・e は LocalStorageProvider。2. b・c・d は status の state が unavailable で、他の操作がすべて storageUnavailable。3. b・c・d で <userData>/model3d/ が作られない"
+
+  - id: UT-1274
+    type: blackbox
+    title: "保存先の資格情報は refresh token と同じ規則で tokens.json の storageCredentials に置く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/storage-credentials.ts"
+    design_ref: "detailed-design.md §14.3.7、functional-design.md §13.4"
+    spec_file: site-vantage/test/main/model3d/storage-credentials.test.ts
+    implemented: false
+    input: "目印の値で a. 暗号化できる b. できない c. 復号に失敗する値を読む d. 保存先の種類か接続の情報を変える e. IVION のログアウトとインスタンスの削除をする"
+    expected: "1. a は storageCredentials に base64 で置き、平文の目印が無い。2. b はメモリだけでファイルに無い。3. c は値を捨てて状態が authRequired。4. d は前の接続の値が消える。5. e は残る。6. refreshTokens の項目は変わらない"
+
+  - id: UT-1275
+    type: blackbox
+    title: "3D モデルの設定の既定と範囲の外"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts の model3d"
+    design_ref: "detailed-design.md §14.8.5、functional-design.md §13.16.1"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: false
+    input: "a. model3d なし b. 各項目に型の違う値・範囲の外の値(透明度 −0.1 と 1.1、知らない表示形式)c. settings:update で範囲の外の値"
+    expected: "1. a は機能設計 §13.16.1 の既定(自動プレビュー ON・枠を表示・同時変形 OFF・大きいアイコン)。2. b はその項目だけ既定で loadFailed 偽。3. c は invalidArgument でファイルが変わらない。4. version は 1"
+
+  - id: UT-1276
+    type: blackbox
+    title: "settings.json の storage は形を見ずに持って書き戻し、レンダラへ出さず更新で受けない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の storage"
+    design_ref: "detailed-design.md §14.8.5、functional-design.md §13.4"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: false
+    input: "storage を {type: future, options: {x: 1, y: [2]}} にした settings.json で起動し、settings:get を呼び、storage を含む settings:update と theme の更新をする"
+    expected: "1. get の値に storage が無い。2. 更新の後のファイルの storage が元と同じ。3. theme は変わる"
+
+  - id: UT-W820
+    type: whitebox
+    title: "local-watch の照合の絞りと抑止の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/local-watch.ts"
+    design_ref: "detailed-design.md §14.3.6、detailed-design.md §14.3.2"
+    spec_file: site-vantage/test/main/model3d/local-watch.test.ts
+    implemented: false
+    input: "照合で 大きさも mtimeNs も同じ・mtimeNs だけ違う・ファイルが増えた・消えた、を作る。自分の書き込みの版と、その後に外が書いた違う版を作る"
+    expected: "1. 同じものは readFile を呼ばない。2. 違うものだけ読んで版を求め、増減を ID で知らせる。3. 自分の版と同じなら知らせず、違う版なら知らせる"
+
+  - id: UT-W821
+    type: whitebox
+    title: "local-catalog の目録の有無と形の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/local-catalog.ts"
+    design_ref: "detailed-design.md §14.3.3"
+    spec_file: site-vantage/test/main/model3d/local-catalog.test.ts
+    implemented: false
+    input: "目録が 無い・空のファイル・配列でない items・categories が文字列の列でない・アイテムの各項目だけが型違い"
+    expected: "無いは空の目録、目録の形が違うものは読めない目録(ライブラリを書けない)、アイテムの項目の型違いはそのアイテムだけ unreadable"

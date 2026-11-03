@@ -36,6 +36,9 @@ meta:
     # 描画の判定: npx vitest run test/renderer/view
     # サービス: npx vitest run test/renderer/services test/renderer/app
     # 配布物: npx vitest run test/scripts
+    # 3D モデルの保存先(共通の試験とローカル): npx vitest run test/main/model3d test/main/settings-store
+    # 3D モデルの IPC と守り: npx vitest run test/shared/model3d-api test/shared/bridge-api test/shared/result test/main/ipc test/main/preload test/main/app-protocol test/main/test-hooks test/scripts/package/verify test/scripts/build
+    # 3D モデルのレンダラ: npx vitest run test/renderer/services/model3d-storage test/renderer/services/placement-catalog test/renderer/services/library-catalog test/renderer/services/model3d-scene test/renderer/services/model-load test/renderer/services/unsaved-guard test/renderer/services/model3d-busy test/renderer/view/model3d test/renderer/view/cloud-navigator
   command: |-
     cd /workspace/site-vantage
     npm ci
@@ -51,7 +54,8 @@ meta:
   coverage_target: |-
     src/shared/ と純関数の層(view/node-decode.ts・lod-selector.ts・node-cache.ts・load-budget.ts・node-tree.ts・potree-hierarchy.ts・site-fit.ts・point-size.ts・cloud-gesture.ts、main/address-policy.ts・dataset-compat.ts)は分岐 100%。
     src/main/ の ivion-client.ts・auth-flow.ts・site-session.ts・node-fetcher.ts・token-store.ts・settings-store.ts・instance-store.ts・safe-log.ts・test-hooks.ts は分岐 90% 以上、src/main/ と src/preload/ の残りは分岐 85% 以上。src/renderer/services/ と view の残りと scripts/ は分岐 85% 以上。
-    除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・renderer/app/**・worker の入口。詳細設計 §1.1)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
+    3D モデル(詳細設計 §14): src/shared/model3d-api.ts と純関数の層(main/model3d/local-paths.ts・local-catalog.ts、view/model3d/input-arbiter.ts・plane-fit.ts・relocation.ts・model-transform.ts・load-corrections.ts・drafts.ts)は分岐 100%。src/main/model3d/ の残り(memory-storage.ts・faulty-storage.ts を含む)は分岐 90% 以上。レンダラの 3D モデルのサービスと view/model3d/ の残りは分岐 85% 以上。
+    除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・renderer/app/**・worker の入口・view/model3d/occt.worker.ts・view/model3d/preview-engine.ts。詳細設計 §1.1・§14.11.3)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
   parts:                                # ケース本体(この順で連結して読む)
     - test-unit/main-ivion.yml          # IvionClient・AuthFlow(帯は UT-1〜UT-49 / UT-W1〜UT-W19)
     - test-unit/main-points.yml         # SiteSession・dataset-compat・address-policy・node-fetcher(帯は UT-50〜UT-79・UT-90〜UT-119 / UT-W20〜UT-W39。UT-16・UT-17・UT-W4 を受ける)
@@ -61,3 +65,11 @@ meta:
     - test-unit/renderer-services.yml   # レンダラのサービスとパネルの判定(帯は UT-280〜UT-329 / UT-W80〜UT-W89)
     - test-unit/scripts.yml             # ビルドと配布物(帯は UT-330〜UT-349 / UT-W90〜UT-W99)
     - test-unit/renderer-tree.yml       # 階層の解析・ノードの木・可視性の読み分け・予算・世代の照合(帯は UT-350〜UT-379 / UT-W100〜UT-W109。UT-80〜UT-86・UT-94〜UT-98・UT-103 を受ける)
+    # 3D モデルの配置とライブラリ(詳細設計 §14)の帯は UT-1200〜UT-1599 / UT-W800〜UT-W899。UT-1530〜UT-1599・UT-W890〜UT-W899 は予備
+    - test-unit/model3d-contract.yml    # 保存先の口の共通の試験(帯は UT-1200〜UT-1239 / UT-W800〜UT-W809)
+    - test-unit/model3d-local.yml       # ローカルの保存先の書き込み・版・パスの守り・準備と公開と回収(帯は UT-1240〜UT-1258 / UT-W810〜UT-W819)
+    - test-unit/model3d-local-2.yml     # ローカルの記録と目録・監視・状態と容量、保存先の表・資格情報・設定(帯は UT-1259〜UT-1299 / UT-W820〜UT-W829)
+    - test-unit/model3d-ipc.yml         # IPC の検証・種別の写し・Model3dBackend・preload・終了・CSP・試験の口・ビルド(帯は UT-1300〜UT-1359 / UT-W830〜UT-W839)
+    - test-unit/model3d-services.yml    # レンダラのサービス・未保存の確認と下書き(帯は UT-1360〜UT-1429 / UT-W840〜UT-W859)
+    - test-unit/model3d-loader.yml      # ローダ・worker・変換結果・層と描く順・解放(帯は UT-1430〜UT-1469 / UT-W860〜UT-W869)
+    - test-unit/model3d-input.yml       # 入力の調停・持ち手の口・拾う口・面の当てはめ・再配置・変形・ギズモ(帯は UT-1470〜UT-1529 / UT-W870〜UT-W889)

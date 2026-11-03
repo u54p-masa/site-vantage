@@ -1,0 +1,395 @@
+# test-unit.yml の分割パーツ(3D モデル: 保存先の口の共通の試験)。帯は UT-1200〜UT-1239 / UT-W800〜UT-W809。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 束は test/main/model3d/storage-contract.ts(保存先を作る関数を受ける)。当てる構成は 6 つ(LocalStorageProvider の一時フォルダ・MemoryStorageProvider の段 A・段 B と、それぞれを FaultyStorage で包んだもの)。
+# 共通: 束の受け皿は storage-contract.test.ts の 1 本で、構成ごとに describe を分ける(src のモジュールと 1 対 1 の例外)。時刻は vi.useFakeTimers と、保存先に渡す時計で進める。
+cases:
+  - id: UT-1200
+    type: blackbox
+    title: "共通の試験の束を 6 つの構成に同じ件数で当て、状態の段が構成どおり"
+    origin: agent
+    status: active
+    priority: high
+    target: "test/main/model3d/storage-contract.ts、src/main/model3d/memory-storage.ts・faulty-storage.ts・local-storage.ts の status"
+    design_ref: "detailed-design.md §14.11.2、functional-design.md §13.6.4"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "6 つの構成で束を流し、各構成の status() を読む"
+    expected: "1. 6 つの構成で流れる試験の件数が同じ。2. guarantee がローカルと段 A は A、段 B は B で、FaultyStorage の包みは中身の値をそのまま返す。3. state が ready"
+
+  - id: UT-1201
+    type: blackbox
+    title: "準備して公開すると記録とファイルが一緒に見え、公開の前は見えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の prepare・FileWriter・putPlacement・listPlacements・readFile"
+    design_ref: "detailed-design.md §14.2、functional-design.md §13.3.5"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "操作 ID を 1 つ作り、モデル(20 MiB を 16 MiB と 4 MiB の 2 塊)とアイコンを準備して finish する。公開の前に一覧を読み、putPlacement(新規、操作 ID)の後に一覧・statFile・readFile を読む"
+    expected: "1. 公開の前の一覧に記録が無い。2. 準備の finish は null を返す。3. 公開の後の一覧に 1 件あり、返った ID と版が一覧の値と同じ。4. モデルとアイコンの読んだバイト列が送ったものと一致する"
+
+  - id: UT-1202
+    type: blackbox
+    title: "公開の応答を失っても、照会が済みを返し、同じ操作 ID の再送は 2 件目を作らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の putPlacement・queryOperation と FaultyStorage の「成立させてから応答を失う」"
+    design_ref: "detailed-design.md §14.11.2、detailed-design.md §14.2、functional-design.md §13.3.5"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "FaultyStorage の規則を putPlacement・outcomeUnknown・1 回・成立させてから応答を失う、にして新規の公開を送る。続けて queryOperation(操作 ID)、同じ引数の putPlacement を送る"
+    expected: "1. 1 回目は StorageError の outcomeUnknown。2. 照会は state done で、ID と版を持つ。3. 再送は照会と同じ ID と版を返す。4. 一覧の記録は 1 件"
+
+  - id: UT-1203
+    type: blackbox
+    title: "アイテムの登録の応答を失っても、アイテムとカテゴリを二重に作らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の putItem・queryOperation"
+    design_ref: "detailed-design.md §14.11.2、functional-design.md §13.22.1"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "モデルとサムネイルを準備し、putItem(新規、作るカテゴリ「新規」、操作 ID)を、成立させてから応答を失う規則で送る。照会し、同じ引数で再送する"
+    expected: "1. 照会が done。2. 再送が 1 回目の成立と同じ ID・版・目録の版と categoryCreated 真を返す。3. 一覧のアイテムが 1 件で、カテゴリ「新規」が 1 つ"
+
+  - id: UT-1204
+    type: blackbox
+    title: "準備の確定の応答を失ったら、照会は準備のままを返し、同じ段のやり直しで 1 件だけ成り立つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "FileWriter.finish・queryOperation・prepare"
+    design_ref: "detailed-design.md §14.2、functional-design.md §13.3.5"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "FileWriter.finish に成立させてから応答を失う規則を置いて準備する。照会し、同じ操作 ID・役割・名前で準備をやり直してから公開する"
+    expected: "1. 照会が prepared。2. やり直した準備で置き換わり、公開の後のファイルが 2 回目に送ったバイト列。3. 記録が 1 件"
+
+  - id: UT-1205
+    type: blackbox
+    title: "同じ offset の塊の再送は冪等"
+    origin: agent
+    status: active
+    priority: normal
+    target: "FileWriter.write"
+    design_ref: "detailed-design.md §14.2"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "全体 3 MiB の準備に 0 から 1 MiB、同じ 0 から 1 MiB、1 MiB から 2 MiB を送って finish し、公開して読む"
+    expected: "読んだ大きさが 3 MiB で、中身が送った 3 MiB と一致する"
+
+  - id: UT-1206
+    type: blackbox
+    title: "照会は操作の段に応じて none・prepared・done を返し、取りやめで none に戻る"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の queryOperation・abortOperation"
+    design_ref: "detailed-design.md §14.2、functional-design.md §13.3.2"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "a. 使っていない操作 ID b. 準備の finish の後 c. 公開の後 d. 準備の後に abortOperation e. 公開の後に abortOperation f. 使っていない操作 ID の abortOperation で照会する"
+    expected: "a は none、b は prepared、c は done(公開の ID と版)、d は none、e は done のまま、f は失敗しない"
+
+  - id: UT-1207
+    type: blackbox
+    title: "操作の結果は 24 時間覚え、過ぎた後の回収で忘れる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "StorageProvider の queryOperation・recover"
+    design_ref: "detailed-design.md §14.3.5、functional-design.md §13.3.5"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "公開してから時計を a. 24 時間ちょうど b. 24 時間 + 1 ms 進めて recover を呼び、照会と同じ引数の公開の再送をする"
+    expected: "a は照会が done で、再送が同じ ID を返す。b は照会が none"
+
+  - id: UT-1208
+    type: blackbox
+    title: "段 A では同じ版の 2 回の保存の 2 回目が conflict で、上書きしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の putPlacement(段 A の構成)"
+    design_ref: "detailed-design.md §14.11.2、functional-design.md §13.3.4"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "ローカルと段 A の構成で、getPlacement で読んだ版を添えて中身の違う 2 回の putPlacement を Promise.all で送る。別に 1 回目を終えてから同じ版で 2 回目を送る"
+    expected: "どちらも 1 回だけ成功し、もう一方が conflict。記録の中身は成功した側のもので、版は成功の戻りと同じ"
+
+  - id: UT-1209
+    type: blackbox
+    title: "段 B では読み比べと書き込みの間の他者の保存を上書きし、書いた後の読み直しで違いが見つかる"
+    origin: agent
+    status: active
+    priority: high
+    target: "MemoryStorageProvider(段 B)の putPlacement と getPlacement"
+    design_ref: "detailed-design.md §14.11.2、functional-design.md §13.3.4"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    accepted_constraint: "requirements.md §7.2"
+    input: "段 B の構成で、同じ版を添えた保存 X の読み比べの後に、保存 Y を割り込ませる(FaultyStorage の遅延の規則)。両方の応答の後に getPlacement する"
+    expected: "1. X と Y がどちらも成功を返す。2. 読み直した中身がどちらか一方だけで、もう一方の書き手から見ると自分の書いた中身と違う"
+
+  - id: UT-1210
+    type: blackbox
+    title: "目録の別のアイテムの同時の保存は両方成り立ち、他のアイテムの版を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の putItem・listLibrary"
+    design_ref: "detailed-design.md §14.11.2、functional-design.md §13.3.4"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "アイテム P と Q を持つ目録で、それぞれの版を添えた P と Q の更新を Promise.all で送る。続けて P だけを更新する"
+    expected: "1. 両方が成功し、一覧に両方の変更がある。2. 目録の版は変わる。3. P だけの更新の前後で Q の版が同じ"
+
+  - id: UT-1211
+    type: blackbox
+    title: "同じアイテムの同じ版の 2 回の保存は、段 A では 2 回目が conflict"
+    origin: agent
+    status: active
+    priority: normal
+    target: "StorageProvider の putItem(段 A の構成)"
+    design_ref: "functional-design.md §13.3.4"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "ローカルと段 A の構成で、アイテム P の同じ版を添えた 2 回の putItem を順に送る"
+    expected: "1 回目が成功、2 回目が conflict で、P の中身は 1 回目のもの"
+
+  - id: UT-1212
+    type: blackbox
+    title: "削除は読んだ版を確かめ、古い版では消さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の removePlacement・removeItem"
+    design_ref: "detailed-design.md §14.2、functional-design.md §13.3.2"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "記録を更新した後に a. 更新の前の版 b. 今の版で removePlacement する。アイテムでも同じことを removeItem で行う。消した後に getPlacement と statFile を呼ぶ"
+    expected: "a は conflict で記録が残る。b は filesLeft 偽で消え、その後の getPlacement と statFile が notFound"
+
+  - id: UT-1213
+    type: blackbox
+    title: "準備の途中の認証の期限切れは reauthResumable で、startAuth の後に同じ操作 ID で続けて公開できる"
+    origin: agent
+    status: active
+    priority: high
+    target: "FileWriter.write・StorageProvider の startAuth と FaultyStorage"
+    design_ref: "detailed-design.md §14.11.2、functional-design.md §13.3.3"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "全体 32 MiB の準備の 2 塊目の write に reauthResumable・1 回の規則を置く。startAuth を呼び、同じ手で 2 塊目から送り直して finish し、同じ操作 ID で公開する"
+    expected: "1. 2 塊目の 1 回目が reauthResumable。2. 照会が prepared のまま。3. 送り直しの後の公開が成功し、読んだファイルが送った 32 MiB と一致する"
+
+  - id: UT-1214
+    type: blackbox
+    title: "知らせを落としても、全件の照合の知らせの後の一覧で他者の変更が見える"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の watch と FaultyStorage の知らせの落とし"
+    design_ref: "detailed-design.md §14.11.2、functional-design.md §13.3.6"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "範囲を watch し、知らせを落とす規則を置いて、束の外の書き手の関数で記録を 1 件変える。規則を外して全件の照合を起こし(FaultyStorage の再同期の口)、届いた知らせで一覧を読む"
+    expected: "1. 落とした間は聞き手が呼ばれない。2. 次の知らせの ids が null。3. その後の一覧に変更があり、版が変わっている"
+
+  - id: UT-1215
+    type: blackbox
+    title: "自分の書き込みは知らせず、他者の書き込みは範囲と ID を付けて知らせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の watch"
+    design_ref: "detailed-design.md §14.2、functional-design.md §13.3.6"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "サイト S1 の範囲と library を watch し、a. 自分で putPlacement b. 外の書き手が S1 の記録を変える c. 外の書き手が S2 の記録を変える d. 外の書き手が目録を変える。保存先の通知の期限まで時計を進める。最後に戻りの関数で止めて e. 外の書き手が S1 を変える"
+    expected: "a と c は知らせない。b は area placements・scope S1・ids に変えた ID。d は area library。e は知らせない"
+
+  - id: UT-1216
+    type: blackbox
+    title: "回収は古い準備と参照されない置き場を消し、新しいものを残し、移しの途中を前へ進める"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の recover"
+    design_ref: "detailed-design.md §14.11.2、functional-design.md §13.3.8"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "a. 25 時間前の準備 b. 1 時間前の準備 c. 25 時間前の参照されない置き場 d. 1 時間前の参照されない置き場 e. 更新の公開で記録を書いた後に応答を落とし、移しの前で止めた操作 を作り、recover を呼ぶ"
+    expected: "1. a・c が消え、b・d が残る。2. e は照会が done で、記録の指すファイルが新しいものに替わる。3. 戻りの removed が 2、completed が 1"
+
+  - id: UT-1217
+    type: blackbox
+    title: "準備へ写すは進みを知らせ、取り消しで aborted になって書きかけを残さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の prepareCopy"
+    design_ref: "detailed-design.md §14.2、functional-design.md §13.3.5"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "40 MiB のライブラリのファイルを a. 最後まで写して配置へ公開する b. 進みの 2 回目で signal を切る"
+    expected: "1. a は進みの done が減らず、最後が total と等しく、公開したファイルが元と一致する。2. b は aborted で、照会が none か prepared のどちらかで、公開しても写しかけのファイルが見えない"
+
+  - id: UT-1218
+    type: blackbox
+    title: "読む途中で版が変わったら conflict で、継ぎ合わせない"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の statFile・readFile"
+    design_ref: "detailed-design.md §14.2、functional-design.md §13.3.5"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "statFile の版で 0 から 16 MiB を読み、ファイルを差し替える公開をしてから同じ版で 16 MiB から先を読む。別に今の版で範囲を 2 つ読む"
+    expected: "差し替えの後の読みが conflict。今の版の 2 つの範囲はつなぐと元のバイト列と一致する"
+
+  - id: UT-1219
+    type: blackbox
+    title: "変換結果の書き込みは条件を確かめ、finish が版を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の writeConverted"
+    design_ref: "detailed-design.md §14.2、functional-design.md §13.23"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "a. 無いときに absent b. 有るときに absent c. 古い版で match d. 今の版で match で書き、finish する"
+    expected: "a と d は finish が版を返し、読むと書いた中身。b と c は conflict で、前の中身が残る"
+
+  - id: UT-1220
+    type: blackbox
+    title: "更新の公開は参照されなくなった旧ファイルとその変換結果を消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "StorageProvider の putPlacement・putItem(更新、操作 ID)"
+    design_ref: "functional-design.md §13.3.2、functional-design.md §13.22.2"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "a.step と変換結果 a.json を持つ記録を、b.glb を準備した操作 ID で更新する。アイテムでも同じことを行う"
+    expected: "公開の後に b.glb が読め、a.step と a.json の statFile が notFound"
+
+  - id: UT-1221
+    type: blackbox
+    title: "記録を消したときにファイルの置き場が残れば filesLeft が真で、回収が後で消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "StorageProvider の removePlacement・recover と FaultyStorage"
+    design_ref: "functional-design.md §13.3.2、functional-design.md §13.3.8"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "置き場の消去を失敗させる規則で removePlacement する。時計を 25 時間進めて recover を呼ぶ"
+    expected: "1. 戻りが filesLeft 真で、記録は消えている。2. 回収の後に残った置き場が無い"
+
+  - id: UT-1222
+    type: blackbox
+    title: "カテゴリの追加・名前の変更・削除の結果"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageProvider の addCategory・renameCategory・removeCategory・putItem の createCategory"
+    design_ref: "functional-design.md §13.3.2、functional-design.md §13.22.4"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "a. 既存の名前を追加 b. アイテム 2 件のカテゴリ A を B へ変える c. 既にある名前へ変える d. アイテムを含むカテゴリを消す e. 空のカテゴリを消す f. 既にあるカテゴリを作るアイテムの保存 g. 新しいカテゴリを作る保存の公開を conflict で失敗させる"
+    expected: "a・c・d は conflict。b は 2 件の categoryName が B で、A が無い。e は消える。f は categoryCreated 偽。g はカテゴリもアイテムも無い"
+
+  - id: UT-1223
+    type: blackbox
+    title: "1 ファイルの上限を超える準備は noSpace"
+    origin: agent
+    status: active
+    priority: normal
+    target: "StorageProvider の prepare"
+    design_ref: "functional-design.md §13.3.5、functional-design.md §13.3.7"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "status の maxFileBytes と同じ大きさと + 1 で prepare する(ローカルは空きの判定を偽の statfs で十分にする)"
+    expected: "同じ大きさは手を返し、+ 1 は noSpace"
+
+  - id: UT-1224
+    type: blackbox
+    title: "見つからない ID とファイルは notFound"
+    origin: agent
+    status: active
+    priority: normal
+    target: "StorageProvider の getPlacement・statFile・readFile・putPlacement(更新)"
+    design_ref: "functional-design.md §13.3.3"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "isRecordId が真で記録の無い ID で getPlacement・putPlacement(版あり)を呼び、記録はあるがファイル名の無い指し方で statFile・readFile を呼ぶ"
+    expected: "どれも StorageError の notFound"
+
+  - id: UT-1225
+    type: blackbox
+    title: "失敗は StorageError の種別だけを持ち、原文とパスを持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "StorageError と各構成の失敗"
+    design_ref: "detailed-design.md §14.2、functional-design.md §13.3.3"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "束の中で起きたすべての失敗を集める。ローカルは置き場の根のパスを目印にする"
+    expected: "1. どれも StorageError で、message が kind と同じ。2. 直列化に根のパスと OS のエラーコード(ENOENT など)が無い。3. kind が StorageErrorKind の 13 のどれか"
+
+  - id: UT-1226
+    type: blackbox
+    title: "保存先が返す ID は isRecordId が真で、一覧の記録はどれも同じ範囲のもの"
+    origin: agent
+    status: active
+    priority: normal
+    target: "StorageProvider の isRecordId・listPlacements"
+    design_ref: "detailed-design.md §14.2、functional-design.md §13.3.1"
+    spec_file: site-vantage/test/main/model3d/storage-contract.test.ts
+    implemented: false
+    input: "サイト S1 と S2 に 1 件ずつ公開し、それぞれの範囲で一覧を読む。ライブラリに 1 件登録する"
+    expected: "1. 返った ID がどれも isRecordId で真。2. S1 の一覧に S2 の記録が無い。3. 空文字は isRecordId で偽"
+
+  - id: UT-W800
+    type: whitebox
+    title: "FaultyStorage の規則の当て方の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/faulty-storage.ts"
+    design_ref: "detailed-design.md §14.10、detailed-design.md §14.11.2"
+    spec_file: site-vantage/test/main/model3d/faulty-storage.test.ts
+    implemented: false
+    input: "規則が a. 名前の違う操作 b. 回数 2 c. 成立させてから応答を失う印あり d. 印なし e. null で置き直す f. rateLimited と待つ時間"
+    expected: "1. a は中身をそのまま呼ぶ。2. b は 2 回失敗し 3 回目から中身を呼ぶ。3. c は中身を呼んでから失敗を返し、d は中身を呼ばずに失敗を返す。4. e の後は規則が効かない。5. f は retryAfterMs を持つ"
+
+  - id: UT-W801
+    type: whitebox
+    title: "MemoryStorageProvider の段 A と段 B の書き込みの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/memory-storage.ts"
+    design_ref: "detailed-design.md §14.1.1、functional-design.md §13.3.4"
+    spec_file: site-vantage/test/main/model3d/memory-storage.test.ts
+    implemented: false
+    input: "段 A と段 B で、新規(版なし)・版の一致・版の不一致・ID が無い更新・操作 ID の 2 回目の公開を送る"
+    expected: "1. 段 A は不一致を conflict にし、照合と書き込みの間に他の呼び出しを挟まない。2. 段 B は照合の後に await を 1 回挟んで書く。3. ID が無い更新は notFound。4. 2 回目の公開は前の結果を返す"
+
+  - id: UT-W802
+    type: whitebox
+    title: "MemoryStorageProvider の操作の控えと回収の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/memory-storage.ts の操作の控えと recover"
+    design_ref: "detailed-design.md §14.3.5、functional-design.md §13.3.8"
+    spec_file: site-vantage/test/main/model3d/memory-storage.test.ts
+    implemented: false
+    input: "準備のまま・公開の途中・済み・移しの途中の控えを、24 時間の前後の時刻で recover に通す"
+    expected: "24 時間を超えたものだけが消え、移しの途中は時刻によらず済みになる。戻りの件数が消した数と進めた数に一致する"

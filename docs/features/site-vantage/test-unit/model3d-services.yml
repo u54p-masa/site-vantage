@@ -1,0 +1,420 @@
+# test-unit.yml の分割パーツ(3D モデル: レンダラのサービス。操作の実行・目録・場面・読み込み・未保存の確認と下書き・処理中)。帯は UT-1360〜UT-1429 / UT-W840〜UT-W859。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: サービスは TestBed を使わずに作り、window.siteVantage は service-fakes.ts の偽の口(戻りを試験ごとに決める)。時刻は vi.useFakeTimers。three を知らないサービスは Model3dLayer を偽で渡す。
+cases:
+  - id: UT-1360
+    type: blackbox
+    title: "run は操作 ID を作って排他を取り、準備の段を順に送り、公開を 1 回呼んで排他を解く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model3d-storage.service.ts の run"
+    design_ref: "detailed-design.md §14.9.1"
+    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    implemented: false
+    input: "モデル 20 MiB とアイコンの準備、placement-put(新規)の段で run を呼び、偽の口の呼び出しの列と Model3dBusyService の状態を見る"
+    expected: "1. 列が prepare-begin・write-chunk 2 回(16 MiB と 4 MiB)・write-finish・アイコンの 3 つ・placement-put の順で、全部の opId が同じ小文字の UUID。2. 実行中は排他を持つ。3. 終わりで排他が解け、処理中の札が消えてから成功を返す"
+
+  - id: UT-1361
+    type: blackbox
+    title: "公開の応答が outcomeUnknown なら 1 秒と 3 秒の後に照会し、done なら成功にして公開を送り直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model3d-storage.service.ts の照会"
+    design_ref: "detailed-design.md §14.9.1、functional-design.md §13.3.5"
+    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    implemented: false
+    input: "placement-put を outcomeUnknown、op-query を 1 回目 outcomeUnknown・2 回目 done にする。時計を 999 ms・1,000 ms と進め、1 回目の照会の後に 2,999 ms・3,000 ms と進める"
+    expected: "1. 999 ms では照会しない。2. 1,000 ms で 1 回目、その 3,000 ms 後に 2 回目の op-query。3. done の ID と版で成功を返す。4. placement-put は 1 回だけで、op-abort を送らない"
+
+  - id: UT-1362
+    type: blackbox
+    title: "照会が prepared なら同じ操作 ID で公開を送り直し、none なら失敗"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model3d-storage.service.ts の照会"
+    design_ref: "detailed-design.md §14.9.1、functional-design.md §13.20.4"
+    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    implemented: false
+    input: "placement-put の 1 回目を outcomeUnknown にし、op-query を a. prepared(2 回目の put は成功)b. none にする"
+    expected: "a は 2 回目の placement-put が同じ opId と同じ中身で送られ、成功を返す。b は失敗を返し、一覧を書き換えない"
+
+  - id: UT-1363
+    type: blackbox
+    title: "照会が 2 回とも outcomeUnknown か network なら失敗とし、準備を回収に任せる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model3d-storage.service.ts の照会"
+    design_ref: "detailed-design.md §14.9.1"
+    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    implemented: false
+    input: "placement-put を outcomeUnknown、op-query を a. 2 回とも outcomeUnknown b. 2 回とも network にして時計を 10 秒進める"
+    expected: "どちらも op-query が 2 回で止まり、失敗を返す。op-abort を送らない。排他が解ける"
+
+  - id: UT-1364
+    type: blackbox
+    title: "準備の段の失敗は op-abort を送って失敗で終え、op-abort の失敗は捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model3d-storage.service.ts の準備の段"
+    design_ref: "detailed-design.md §14.9.1"
+    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    implemented: false
+    input: "a. write-chunk を noSpace b. prepare-copy を notFound c. a で op-abort も network にする"
+    expected: "a・b は op-abort を同じ opId で 1 回送り、元の種別の失敗を返し、公開を送らない。c も同じ失敗を返し、op-abort の失敗を知らせない"
+
+  - id: UT-1365
+    type: blackbox
+    title: "reauthResumable は手を保って待ち、認証の後に同じ opId で続きを送る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model3d-storage.service.ts の再開"
+    design_ref: "detailed-design.md §14.4.3、detailed-design.md §14.9.1"
+    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    implemented: false
+    input: "32 MiB の準備の 2 塊目を reauthResumable にし、status を authRequired から ready へ変える(model3d:auth-start の後)"
+    expected: "1. 待つ間に op-abort・write-abort を送らず、排他を持ったまま。2. ready の後に同じ writeId で 2 塊目の offset 16 MiB から送り直す。3. 公開が同じ opId で成功する"
+
+  - id: UT-1366
+    type: blackbox
+    title: "公開の失敗(conflict を含む)は op-abort を送り、一覧を書き換えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model3d-storage.service.ts と placement-catalog.service.ts"
+    design_ref: "detailed-design.md §14.9.1、functional-design.md §13.20.4"
+    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    implemented: false
+    input: "置く操作で placement-put を conflict にする。library-put を readOnly にする"
+    expected: "どちらも op-abort を 1 回送って失敗を返す。配置の一覧とライブラリの写しが前と同じで、表示・選択も変わらない"
+
+  - id: UT-1367
+    type: blackbox
+    title: "network と rateLimited は自分ではやり直さず、待つ時間を添えて知らせる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/model3d-storage.service.ts と notice.service.ts"
+    design_ref: "detailed-design.md §14.4.3、functional-design.md §13.24"
+    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    implemented: false
+    input: "placement-put を a. network b. rateLimited(retryAfterMs 5,000)にして 1 分進める"
+    expected: "1. placement-put は 1 回だけ。2. 知らせの対象が app:model3d- で始まり、IVION の知らせとまとまらない。3. b の知らせに 5 秒の待ちがある"
+
+  - id: UT-1368
+    type: blackbox
+    title: "塊で読み、16 MiB 以下の範囲を順に版を添えて送り、途中の conflict で継ぎ合わせない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model3d-storage.service.ts の読み"
+    design_ref: "functional-design.md §13.3.5、detailed-design.md §14.4.1"
+    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    implemented: false
+    input: "40 MiB のファイルを読み、file-read の引数と進みを見る。別に 2 回目の file-read を conflict にする"
+    expected: "1. file-stat の版を全部の file-read に添え、範囲が 0・16・32 MiB から 16・16・8 MiB。2. 進みが 16.0・32.0・40.0 MB を小数 1 桁で出す。3. conflict のときはバイト列を返さず失敗"
+
+  - id: UT-1369
+    type: blackbox
+    title: "一括の操作は 1 件ずつ run を呼び、1 件の失敗で止めず、排他は全体で 1 回"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/placement-catalog.service.ts の複製・削除・保存"
+    design_ref: "detailed-design.md §14.9.2、functional-design.md §13.20.5"
+    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    implemented: false
+    input: "3 件の一括削除で 2 件目を conflict、3 件目の filesLeft を真にする。3 件の一括複製で 1 件目を aborted にする"
+    expected: "1. 削除は 3 件とも試み、知らせが成功 2・失敗 1・失敗したタイトル・ファイルが残った 1 件。2. 排他の取得が一括で 1 回。3. 複製の aborted は件数に数えず知らせない"
+
+  - id: UT-1370
+    type: blackbox
+    title: "一覧の読み直しの突き合わせ(新しい ID・版の変化・無くなった × 未保存の有無)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/placement-catalog.service.ts の突き合わせ"
+    design_ref: "detailed-design.md §14.9.3、functional-design.md §13.21.3"
+    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    implemented: false
+    input: "行 A(表示中・未保存なし)・B(未保存)・C(未保存なし)・D(未保存)を持つ状態で、A の版が替わり、B の版が替わり、C と D が無くなり、E が増えた一覧を返す"
+    expected: "1. A は記録を置き換え、変形を当て直す。2. B は自分の変形と古い版を残す。3. C は一覧とシーンから消える。4. D はシーンから外して解放し、競合の下書きの行になり、1 回知らせる。5. E は非表示・ロックで足される。6. 残った行の選択・チェックが保たれる"
+
+  - id: UT-1371
+    type: blackbox
+    title: "読み直しは 1 本に保って続きを 1 回だけにし、古い世代と別のサイトの応答を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/placement-catalog.service.ts の読み直しの世代"
+    design_ref: "detailed-design.md §14.9.3、detailed-design.md §14.8.1"
+    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    implemented: false
+    input: "placements-list を保留して model3d:changed を 5 回送り、保留を解く。別に保留中にサイトを替えてから古い応答を返す。別に placements-list を network にする"
+    expected: "1. placements-list が 2 回だけ呼ばれる。2. 違う handle の応答で一覧が変わらない。3. network では直前の一覧を残し、一覧の帯で知らせる"
+
+  - id: UT-1372
+    type: blackbox
+    title: "段 B では公開の後に読み直した中身が自分の書いた中身と違えば、その行を競合の下書きにする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/placement-catalog.service.ts と model3d-scene.service.ts"
+    design_ref: "detailed-design.md §14.9.3、functional-design.md §13.3.4"
+    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    implemented: false
+    accepted_constraint: "requirements.md §7.2"
+    input: "status の guarantee を B にして保存し、読み直しの記録を a. 正規化すると同じ(版は違う) b. 中身が違う にする。guarantee A で b を返す"
+    expected: "1. 段 B の a は普通の行のまま。2. 段 B の b は行が競合の下書きになり、保存した中身を下書きに残す。3. 段 A では競合の下書きにしない"
+
+  - id: UT-1373
+    type: blackbox
+    title: "保存は読んだ記録に今の変形を重ねて読んだ版で書き、成功で印を外し、失敗で残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/placement-catalog.service.ts の保存"
+    design_ref: "detailed-design.md §14.9.2、functional-design.md §13.21.1"
+    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    implemented: false
+    input: "未保存の 3 件を一括保存し、2 件目を conflict にする。保存の途中でもう一度一括保存を押す"
+    expected: "1. placement-put の中身が記録に位置・姿勢・スケールの属性を重ねたもので、opId が null。2. 1・3 件目は版が替わり印が消える。3. 2 件目は印が残り、知らせに競合がある。4. 途中の 2 回目の保存は走らない"
+
+  - id: UT-1374
+    type: blackbox
+    title: "キャンセルは記録を読み直して変形を戻し、記録が無ければ行を外す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/placement-catalog.service.ts のキャンセル"
+    design_ref: "functional-design.md §13.21.2"
+    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    implemented: false
+    input: "未保存の行 A と B で A を選んでキャンセルし、placement-get を a. 新しい版の記録 b. notFound にする"
+    expected: "a は A の記録と版が置き換わり、変形が記録の値で印が消える。b は A を一覧から外して知らせる。どちらも B の印が残る"
+
+  - id: UT-1375
+    type: blackbox
+    title: "複製は属性・タイトル・預かりの欄を写して X と Y に +1 m ずらし、ファイルを今読んでいる元から写す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/placement-catalog.service.ts の複製"
+    design_ref: "detailed-design.md §14.9.2、functional-design.md §13.20.3"
+    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    implemented: false
+    input: "a. 表示中で変形した行 b. 非表示の行 c. 配置の置き場に無くライブラリのアイテムから読んでいる行 を複製する"
+    expected: "1. a は 3D 表示の値、b は保存済みの値に +1 m。2. 新しい記録に元の属性・タイトル・預かりの欄がある。3. prepare-copy の元が a・b は配置のモデル、c は ref* のアイテム。4. 元の行は保存されない"
+
+  - id: UT-1376
+    type: blackbox
+    title: "ライブラリの写しは取り直しの時機で読み、消えた選択を外し、カテゴリの削除を 1 件ずつ進める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/library-catalog.service.ts"
+    design_ref: "detailed-design.md §14.8.1、functional-design.md §13.22.4"
+    spec_file: site-vantage/test/renderer/services/library-catalog.service.test.ts
+    implemented: false
+    input: "a. タブを開く・model3d:changed(library)・登録の成功 b. 選んだアイテムが消えた一覧 c. アイテム 4 件のカテゴリを削除し、3 件目の library-remove を conflict にする"
+    expected: "1. a のそれぞれで library-list を呼ぶ。2. b は選択が外れる。3. c は 3 件目で止まり、4 件目と category-remove を呼ばず、「4 件中 2 件」の知らせ"
+
+  - id: UT-1377
+    type: blackbox
+    title: "表示の読み込みは重ねず、読む元の順と世代を守る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model-load.service.ts"
+    design_ref: "detailed-design.md §14.8.1、functional-design.md §13.18.3"
+    spec_file: site-vantage/test/renderer/services/model-load.service.test.ts
+    implemented: false
+    input: "a. 同じモデルの読み込みを 2 回同時に頼む b. 配置のモデルの file-stat を notFound にする c. 読み込み中にサイトを替える d. 2 つのモデルのうち 1 つの読み込みを失敗させる"
+    expected: "1. a は file-read の列が 1 本で、同じ結果。2. b は ref* のアイテムのファイルを読む。3. c は結果を捨ててシーンに足さない。4. d は失敗した行だけ失敗の印で、他は表示される"
+
+  - id: UT-1378
+    type: blackbox
+    title: "STEP の変換結果は元の版が一致するときだけ使い、違えば変換して条件付きで置き直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model-load.service.ts の変換結果の再利用"
+    design_ref: "functional-design.md §13.23、detailed-design.md §14.5.2"
+    spec_file: site-vantage/test/renderer/services/model-load.service.test.ts
+    implemented: false
+    input: "a.step の版 V で、a.json が a. 元の版 V b. 元の版 W c. 0 バイト d. 解析できない e. 無い。f. a.step の file-stat が network。g. 置き直しの converted-begin を conflict にする"
+    expected: "1. a は変換せずに組み立てる。2. b・c・d は変換し、converted-begin の条件が match(読んだ a.json の版)。3. e は absent。4. f は a.json を読みも書きもせず変換する。5. g は知らせず表示を続ける。6. どれも置く処理を待たずに表示する"
+
+  - id: UT-1379
+    type: blackbox
+    title: "場面の状態は確定のたびに値を写して未保存の印を付け、discardAll で全部を捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/model3d-scene.service.ts"
+    design_ref: "detailed-design.md §14.8.1"
+    spec_file: site-vantage/test/renderer/services/model3d-scene.service.test.ts
+    implemented: false
+    input: "ギズモを離す・数値の入力・再配置の確定を 1 回ずつ行い、未保存の件数を読む。discardAll を呼ぶ。処理中の対象の行を作る"
+    expected: "1. 確定ごとに行の値が変わり、未保存が 3 件の操作で 1 行に付く。2. 確定 1 回で描き直しの要求が 1 回。3. discardAll で印が消え、変形が記録の値。4. 処理中の行はギズモを出さない印を持つ"
+
+  - id: UT-1380
+    type: blackbox
+    title: "未保存の確認は件数に開いているサイトの未保存・競合の下書き・全範囲の下書きを数える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/unsaved-guard.service.ts の confirm"
+    design_ref: "detailed-design.md §14.8.3、functional-design.md §13.15.2"
+    spec_file: site-vantage/test/renderer/services/unsaved-guard.service.test.ts
+    implemented: false
+    input: "a. 未保存なし b. 未保存 2・競合の下書き 1・別のサイトの下書き 1 で confirm を呼び、ダイアログを キャンセル と 確定 にする"
+    expected: "1. a はダイアログを出さずに真を返す。2. b は件数 4 のダイアログ。3. キャンセルは偽で何も変えない。4. 確定は discardAll の後に真を返す"
+
+  - id: UT-1381
+    type: blackbox
+    title: "サイト・インスタンスの選択・削除・ログアウト・終了は確認を先に待つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts・instance.service.ts と unsaved-guard.service.ts"
+    design_ref: "detailed-design.md §14.8.3、functional-design.md §13.15.2"
+    spec_file: site-vantage/test/renderer/services/unsaved-guard.service.test.ts
+    implemented: false
+    input: "未保存がある状態で、サイトの選択・インスタンスの選択・インスタンスの削除・ログアウトを、確認の キャンセル と 確定 で行う"
+    expected: "キャンセルでは site:open・instances:select・instances:remove・auth:logout を送らない。確定では捨ててから送る。インスタンスの削除は削除の確認より前に未保存の確認を出す"
+
+  - id: UT-1382
+    type: blackbox
+    title: "強制のログアウトでサイトが閉じたとき、残った未保存を確認なしで下書きへ移す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/unsaved-guard.service.ts と drafts.ts"
+    design_ref: "detailed-design.md §14.8.3、functional-design.md §13.15.2"
+    spec_file: site-vantage/test/renderer/services/unsaved-guard.service.test.ts
+    implemented: false
+    input: "インスタンス U のサイト S で行 A(版 v1)を変形した状態で、auth:changed の loggedOut(更新の拒否)を送る。別に確認を確定してから閉じる場合も行う"
+    expected: "1. 確認のダイアログを出さない。2. 下書きの表の鍵 U + S に A → {読んだ版 v1, 保存で書く中身} がある。3. 確認を通った閉じ方では下書きができない"
+
+  - id: UT-1383
+    type: blackbox
+    title: "下書きは同じ URL とサイトの最初の一覧で戻し、版が違う・記録が無いものを競合の下書きにする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/placement-catalog.service.ts と unsaved-guard.service.ts の戻し"
+    design_ref: "detailed-design.md §14.8.3、functional-design.md §13.15.2"
+    spec_file: site-vantage/test/renderer/services/unsaved-guard.service.test.ts
+    implemented: false
+    input: "下書き A(v1)・B(v1)・C(v1)を持つ U + S を開き直し、一覧を A が v1・B が v2・C が無い にする。別のサイト S2 を開く。一覧をもう一度読む"
+    expected: "1. A は未保存として当たる。2. B と C は競合の下書き。3. app:model3d-draft の知らせが 1 回で、戻した 1・競合 2。4. 表から U + S が消え、2 回目の一覧では当てない。5. S2 では当てない"
+
+  - id: UT-1384
+    type: blackbox
+    title: "他者の削除で競合の下書きになった行の「コピーとして保存」と「破棄」"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/placement-catalog.service.ts の競合の下書き"
+    design_ref: "detailed-design.md §14.8.3、functional-design.md §13.15.3"
+    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    implemented: false
+    input: "競合の下書きの行で file-stat を a. 配置の置き場で見つかる b. 配置に無く ref* のアイテムで見つかる c. どちらも notFound にする。別に破棄を、記録が d. 残っている e. 無い で行う"
+    expected: "1. a・b はコピーとして保存が押せ、prepare-copy の元が a は配置、b はアイテムで、新しい記録が下書きの中身。2. c は押せない。3. d は今の記録で行を置き換え、e は行を消す。4. 下書きの行は変形を受けない"
+
+  - id: UT-1385
+    type: blackbox
+    title: "アプリの終了は確認の結果で app:close を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/unsaved-guard.service.ts の quit"
+    design_ref: "detailed-design.md §14.8.4、functional-design.md §13.15.2"
+    spec_file: site-vantage/test/renderer/services/unsaved-guard.service.test.ts
+    implemented: false
+    input: "app:close-requested を a. 未保存も下書きも無い b. 別のサイトの下書きだけがあり確定 c. 未保存がありキャンセル d. 処理中で確定 の状態で送る"
+    expected: "1. a はダイアログなしで app:close。2. b は件数 1 の確認の後に app:close。3. c は app:close を送らない。4. d は確認に処理中の旨があり、確定で操作を取りやめてから app:close"
+
+  - id: UT-1386
+    type: blackbox
+    title: "drafts の表は鍵ごとに入れ・取り出し・数える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/drafts.ts"
+    design_ref: "detailed-design.md §14.8.3"
+    spec_file: site-vantage/test/renderer/view/model3d/drafts.test.ts
+    implemented: false
+    input: "鍵 U + S1 に 2 件、U + S2 に 1 件、U2 + S1 に 1 件を入れ、U + S1 を取り出し、同じ鍵に同じ ID を入れ直す"
+    expected: "1. 合計 4 件。2. 取り出しで 2 件が返り、表から消えて合計 2 件。3. 入れ直しは置き換えで件数が増えない。4. 渡した値を変えても表の中身が変わらない"
+
+  - id: UT-1387
+    type: blackbox
+    title: "書き込みの操作は同時に 1 つで、処理中の札と読み込みの札の状態を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/model3d-busy.service.ts"
+    design_ref: "detailed-design.md §14.8.1、functional-design.md §13.12.3"
+    spec_file: site-vantage/test/renderer/services/model3d-busy.service.test.ts
+    implemented: false
+    input: "排他を取った間に別の書き込みの排他を求める。段階を 準備 → 写し と移し、進みを 12.34 MB / 40 MB にする。3 件の一括表示で 1 件を読み終える"
+    expected: "1. 2 つ目の排他は取れず、書き込みのボタンの可否が偽。2. 札は 1 枚で見出しが段階に替わり、12.3 / 40.0 MB。3. 読み込みの札が 1 / 3 件"
+
+  - id: UT-1388
+    type: blackbox
+    title: "3D モデルの設定は変えた時点で settings:update を model3d の項目だけで呼ぶ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/settings.service.ts の model3d"
+    design_ref: "detailed-design.md §14.8.5、functional-design.md §13.16.1"
+    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    implemented: false
+    input: "自動プレビュー・枠の透明度・ライブラリの表示形式を順に変える。別に settings:update の戻りを invalidArgument にする"
+    expected: "1. 変えるたびに model3d の項目だけで呼び、storage を送らない。2. 拒まれたら signal が前の値のまま"
+
+  - id: UT-1389
+    type: blackbox
+    title: "保存先の失敗の種別ごとに ja と en の文言があり、文言にパスと原文の差し込みが無い"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/i18n/ja.json・en.json と notice.service.ts の保存先の失敗"
+    design_ref: "functional-design.md §13.24、detailed-design.md §14.4.3"
+    spec_file: site-vantage/test/renderer/services/notice.service.test.ts
+    implemented: false
+    input: "StorageErrorKind の 13 種と invalidArgument の失敗を知らせの口へ渡し、辞書を読む"
+    expected: "1. aborted を除く 13 の種別のそれぞれに ja と en の文言がある。2. invalidArgument は「保存先の処理に失敗した」の文言。3. aborted は知らせない。4. 文言の差し込みにパスと原文の項目が無い"
+
+  - id: UT-W840
+    type: whitebox
+    title: "run の終わり方の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/model3d-storage.service.ts の run"
+    design_ref: "detailed-design.md §14.9.1"
+    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    implemented: false
+    input: "準備の段なし・prepare-copy だけ・公開が aborted・公開が例外で拒否・照会が done・prepared・none・失敗の組み合わせを流す"
+    expected: "どの終わり方でも排他が解けて札が消え、aborted は知らせない。成功の値は公開か照会の done の ID と版"
+
+  - id: UT-W841
+    type: whitebox
+    title: "突き合わせと下書きの戻しの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/placement-catalog.service.ts と unsaved-guard.service.ts"
+    design_ref: "detailed-design.md §14.9.3、detailed-design.md §14.8.3"
+    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    implemented: false
+    input: "表示中と非表示の行で、版が同じ・版だけ変わった・ファイル名が変わった・補正の属性が変わった、を作る。下書きの無い鍵と空の下書きの鍵を開く"
+    expected: "1. ファイルか補正が変わった表示中の行だけ読み直す。2. 非表示の行は記録だけ置き換える。3. 下書きの無い鍵と空の下書きでは app:model3d-draft を知らせない"
