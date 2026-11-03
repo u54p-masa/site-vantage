@@ -36,6 +36,7 @@ meta:
     # 描画の判定: npx vitest run test/renderer/view
     # サービス: npx vitest run test/renderer/services test/renderer/app
     # 配布物: npx vitest run test/scripts
+    # ドールハウス: npx vitest run test/renderer/view/orbit-camera test/renderer/view/ceiling test/renderer/view/cloud-gesture test/renderer/view/cloud-navigator test/renderer/view/lod-selector test/renderer/view/cloud-view test/renderer/view/cloud-material test/renderer/view/site-view-controller test/renderer/services/dollhouse.service test/renderer/services/settings.service test/shared test/main/site-model test/main/site-session test/main/ipc test/main/preload test/main/settings-store
   command: |-
     cd /workspace/site-vantage
     npm ci
@@ -49,7 +50,7 @@ meta:
     python3 tests/check_spec_source_paths.py
   coverage_basis: 分岐網羅(C1)。if / 三項 / switch / `??` / `||` / `&&` / try-catch の真偽両側を通し、境界は値の両側を通す。
   coverage_target: |-
-    src/shared/ と純関数の層(view/node-decode.ts・lod-selector.ts・node-cache.ts・load-budget.ts・node-tree.ts・potree-hierarchy.ts・site-fit.ts・point-size.ts・cloud-gesture.ts、main/address-policy.ts・dataset-compat.ts)は分岐 100%。
+    src/shared/ と純関数の層(view/node-decode.ts・lod-selector.ts・node-cache.ts・load-budget.ts・node-tree.ts・potree-hierarchy.ts・site-fit.ts・point-size.ts・cloud-gesture.ts・orbit-camera.ts・ceiling.ts、main/address-policy.ts・dataset-compat.ts・site-model.ts)は分岐 100%。
     src/main/ の ivion-client.ts・auth-flow.ts・site-session.ts・node-fetcher.ts・token-store.ts・settings-store.ts・instance-store.ts・safe-log.ts・test-hooks.ts は分岐 90% 以上、src/main/ と src/preload/ の残りは分岐 85% 以上。src/renderer/services/ と view の残りと scripts/ は分岐 85% 以上。
     除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・renderer/app/**・worker の入口。詳細設計 §1.1)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
   parts:                                # ケース本体(この順で連結して読む)
@@ -61,3 +62,4 @@ meta:
     - test-unit/renderer-services.yml   # レンダラのサービスとパネルの判定(帯は UT-280〜UT-329 / UT-W80〜UT-W89)
     - test-unit/scripts.yml             # ビルドと配布物(帯は UT-330〜UT-349 / UT-W90〜UT-W99)
     - test-unit/renderer-tree.yml       # 階層の解析・ノードの木・可視性の読み分け・予算・世代の照合(帯は UT-350〜UT-379 / UT-W100〜UT-W109。UT-80〜UT-86・UT-94〜UT-98・UT-103 を受ける)
+    - test-unit/dollhouse.yml           # 点群のドールハウス表示(帯は UT-1000〜UT-1099 / UT-W600〜UT-W649)
