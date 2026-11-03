@@ -88,3 +88,18 @@ flow: impl-first
   2. `.nvr` の奥行きのタイルの形が分からないので `nvr-depth.ts` は常に「無い」を返す(既知の制約。実データで確かめたら直す)。
   3. 代表の点の数の見積もりとメモリの係数は仮置き(§16.11 の測定で決め直す)。
   - **取り込みのときの申し送り**: sv-ai(`REQUEST_KINDS` に `meshBuild`・`panoDepth`・`meshCompare`、`InferenceProvider` に `openInput`・`sendInputPart`・`closeInput`・`resultPart`、`JobEvent` の `stage`・`ratio`・`detail`、`Capabilities.limits` の `meshBuild`・`workFreeBytes`、`FailureKind` の `resource` の `reason`、`AiStatus.mesh`、`pano-protocol.ts` の `meshGrid`・`meshDepth`・`meshFaces`、JPEG の符号化、`inference-record.ts` の `form` と CPU のみの形、`llama_server.py` の結び付けの `childproc.py` への切り出し)、sv-model3d(配置の記録の種類 `model`・`meshResult`、`FileRole` の `marks`、`UnsavedGuardService` の未保存のメッシュ化の結果)、sv-plate(`run-lock.ts` の持ち主 `mesh`)、sv-bim(点の束を §17.3.3 の入力の操作へ寄せる、`/v1/job-progress` の答えの `state`・`result`・`failure`、`boxFraction` を 1 つにまとめる)。
+
+### 4.1. 単体試験仕様(2026-11-03、unit-test-spec-author)
+
+9 パーツ 193 件(UT-2000〜2192・UT-W1100〜W1173。blackbox 165・whitebox 28、priority high 39)。形は sv-bim の単体試験仕様にそろえた。UT-2160 に accepted_constraint(GPU の無い PC では点の抜けが補われない。§6.16.3)。検査は check_docs_yaml・check_unit_test_ids・check_design_refs・lint_docs・check_test_results すべてエラー 0(check_spec_source_paths の 6 件は worktree に `ng-apps/node_modules` が無いためで、`/workspace` では 0 件)。
+
+要確認への決定(推奨案で決定。1〜4・6・7 は実装の前に詳細設計 §17 と機能設計 §16 へ反映し、該当ケースを直す):
+1. 0.1 mm の丸めは TS と Python の両側で「0 から遠い側への四捨五入」(`Math.round` と Python の `round` は使わない)。§17.5.3・§17.8 に書き、`mesh-voxel.json` に .5 と負の値の組を入れる。
+2. ボクセルの表の上限(2 GiB)は `MeshRun` の構築の引数で差し替えられるようにする(UT-2095)。1 項目の大きさは詳細設計の 36 バイトが正で、機能設計 §16.5.3 の 40 バイトを直す。
+3. `trim_density` の閾値は 0 始まりの添字(UT-2139 のまま)。
+4. `rays` を渡さないときは「見えた画素と決められない画素」から光線を出す(§17.7.8 が正。決められない画素で当たった面に「塞いだ疑い」を付けるため)。§17 の表を直す。
+5. クリックの選択の法線の差は、当たった面と比べる(UT-2110 のまま)。
+6. 使うパノラマの並びは、箱の中心からの距離で近い順(UT-2017 のまま)。§17 の文言を「箱の中心から」にそろえる。
+7. 理由のコード: `mesh:points` の seq の飛びは `badRange`、`checkBuildInputs` の準備の途中のパノラマ・塊の数の不一致は `inputIncomplete`、`mesh:prepare` で準備のできていないデータセットは `datasetNotReady`。§17.3.2 の表に足し、ケースを足す。
+8. Poisson の再現性を固定するケースは作らない(§17.13 の未確認のまま)。
+9. `test-unit.yml` の meta の並べ直しと、他ブランチのファイルを指す spec_file は、取り込みのときに直す。

@@ -1,0 +1,238 @@
+# test-unit.yml の分割パーツ(メッシュ化 — 正のメッシュ・compactMesh・GLB と PLY の書き出し・印のファイル・結果の保存と開き直しと削除・保存先の口に足すもの)。帯は UT-2070〜UT-2089 / UT-W1125〜UT-W1129。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 小さなメッシュは試験の中で配列で作る(頂点 8・面 12 の閉じた箱 M、L の辺 (4, 3, 3)、o = (100000.25, 200000.5, 50)、yaw π/6)。GLB は three の GLTFLoader で読み戻し、期待値は手で求めた値で本体の式を通さない。
+# 共通: 保存はメモリの保存先(memory-storage.ts)に失敗の差し込みを付けて使う。保存のダイアログは偽物で、一時のフォルダへ書く。
+cases:
+  - id: UT-2070
+    type: blackbox
+    title: "正のメッシュ mesh.svf を書いて読むと頂点・色・面・印・距離が元と同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-arrays.ts"
+    design_ref: "detailed-design.md §17.4.4、detailed-design.md §17.2.5"
+    spec_file: site-vantage/test/main/mesh/mesh-arrays.test.ts
+    implemented: false
+    input: "M に印 [1, 0, 2, 4, 8, 0, 0, 0, 0, 0, 0, 15]・距離 12 個を付けて書き、読む"
+    expected: "読んだ配列がバイト単位で書いたものと同じ"
+
+  - id: UT-2071
+    type: blackbox
+    title: "compactMesh は削った面を除いて順を保ち、使う頂点だけを元の順で振り直し、印・距離・指摘を付け替える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh/mesh-arrays.ts の compactMesh"
+    design_ref: "detailed-design.md §17.4.4"
+    spec_file: site-vantage/test/main/mesh/mesh-arrays.test.ts
+    implemented: false
+    input: "M から面 [0, 1, 5] を削る。指摘 P1 が面 [1, 2]、P2 が面 [0, 5]"
+    expected: "面が 9 で元の面 2・3・4・6〜11 の順。頂点は残った面が使うものだけで、元の番号の小さい順に振り直され、面の頂点の番号が同じ位置を指す。印と距離が元の面 2・3・4・6〜11 の値。P1 は新しい面 [0]、P2 は列から除かれる"
+
+  - id: UT-2072
+    type: blackbox
+    title: "GLB は 1 メッシュ 1 プリミティブで POSITION・COLOR_0・添字だけを持ち、底面の中心を原点に Y を上にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh/mesh-glb.ts"
+    design_ref: "detailed-design.md §17.4.4、functional-design.md §16.5.8"
+    spec_file: site-vantage/test/main/mesh/mesh-glb.test.ts
+    implemented: false
+    input: "M(L の頂点に (1, 2, −1.5) を含む)を書き、GLTFLoader で読む"
+    expected: "メッシュ 1・プリミティブ 1。POSITION が float32、COLOR_0 が u8 の正規化の VEC4 で α がすべて 255、添字が u32。NORMAL と画像が無い。材質が基本色 白・金属 0・粗さ 1。頂点 (1, 2, −1.5) が (1, 0, −2) に写り、面の順と頂点の色が配列と同じ"
+
+  - id: UT-2073
+    type: blackbox
+    title: "readMeshGlb は自分が書いた GLB だけを受け、他の形を corrupt にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-glb.ts の readMeshGlb"
+    design_ref: "detailed-design.md §17.4.4"
+    spec_file: site-vantage/test/main/mesh/mesh-glb.test.ts
+    implemented: false
+    input: "a. UT-2072 の GLB b. NORMAL を足した GLB c. プリミティブ 2 つ d. COLOR_0 が float32 e. GLB でないバイト列"
+    expected: "a は L の頂点・色・面へ戻り、元の配列と一致(頂点は単精度の丸めの内)。b〜e は corrupt"
+
+  - id: UT-2074
+    type: blackbox
+    title: "PLY は binary little endian で、頂点はサイト座標の倍精度、面は list uchar uint"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh/mesh-ply.ts"
+    design_ref: "detailed-design.md §17.4.4、functional-design.md §16.9.4"
+    spec_file: site-vantage/test/main/mesh/mesh-ply.test.ts
+    implemented: false
+    input: "M を書き出し、ヘッダと本文をバイト単位で読む"
+    expected: "ヘッダが format binary_little_endian 1.0、property double x・y・z、uchar red・green・blue、list uchar uint vertex_indices。頂点が L を yaw で回して o を足した値(手で求めた値と 1e-9 m 以内)で、面と色が UT-2072 の GLB と同じ"
+
+  - id: UT-2075
+    type: blackbox
+    title: "PLY は選んだ先と同じフォルダの一時のファイルに書いて fsync し rename する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-ply.ts の書き出し"
+    design_ref: "detailed-design.md §17.4.4、detailed-design.md §17.3.2"
+    spec_file: site-vantage/test/main/mesh/mesh-ply.test.ts
+    implemented: false
+    input: "a. 既存の a.ply を選んで書く b. ダイアログを取りやめる c. 書く途中で EACCES d. ENOSPC e. 既定のファイル名"
+    expected: "a は {written: true} で a.ply が置き換わり、一時のファイルが残らない。b は {written: false} でファイルを作らない。c は writeFailed、d は noSpace で、どちらも一時のファイルを消し、元の a.ply が変わらない。e は「<結果の名前>.ply」"
+
+  - id: UT-2076
+    type: blackbox
+    title: "印のファイル marks.bin の並びと、面の数が 4 の倍数でないときの詰め"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-repository.ts の印のファイル"
+    design_ref: "detailed-design.md §17.2.4"
+    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    implemented: false
+    input: "面 5・指摘 2(面 [0, 4] と [2])の印のファイルを書き、バイト単位で読む"
+    expected: "先頭が SVMK、版 1・面の数 5・指摘の数 2 の u32、印 5 バイトと 0 の 3 バイト、距離の float32 × 5、指摘ごとに 2・0・4 と 1・2 の u32。すべて little-endian"
+
+  - id: UT-2077
+    type: blackbox
+    title: "保存先の口に記録の種類 meshResult とファイルの役割 marks を足し、3D モデルのタブの一覧は model だけを出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/model3d/storage-provider.ts・local-storage.ts・memory-storage.ts"
+    design_ref: "detailed-design.md §17.2.4"
+    spec_file: site-vantage/test/main/model3d/local-storage.test.ts
+    implemented: false
+    input: "a. 種類 model と meshResult の記録を 1 つずつ置く b. marks の役割のファイルを準備して公開する c. 3D モデルのタブの一覧を求める"
+    expected: "a・b は通り、版と原子的な書き込みが配置の記録と同じ。c は model の記録だけ"
+
+  - id: UT-2078
+    type: blackbox
+    title: "保存は compactMesh から GLB と印を作って prepare に書き、putPlacement で成立させ、作業を作り直した結果に替える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh/mesh-repository.ts の保存"
+    design_ref: "detailed-design.md §17.4.5、functional-design.md §16.9.2"
+    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    implemented: false
+    input: "M の作業で、面 [3] を削って名前「部屋A」で mesh:save(overwrite 偽)"
+    expected: "{state: 'saved', resultId, version} と面 11 の glb・marks・distances・pointed を返す。保存先に mesh.glb と marks.bin が同じ操作 ID で置かれ、記録の files の面の数が 11、統計の人が削った面が 1 増える。作業の mesh.svf が面 11 になる"
+
+  - id: UT-2079
+    type: blackbox
+    title: "保存の tooLarge・nameTaken・上書き・競合"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-repository.ts の保存"
+    design_ref: "detailed-design.md §17.4.5"
+    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    implemented: false
+    input: "a. GLB が保存先の 1 ファイルの上限を 1 バイト超える b. 同じ名前の記録があり overwrite 偽 c. b で overwrite 真 d. c の間に別の書き手が版を進める"
+    expected: "a は tooLarge で何も書かない。b は {state: 'nameTaken'} で何も書かない。c は読んだ版を添えて上書きし、記録が 1 つ。d は保存の失敗で作業と削った面が変わらない"
+
+  - id: UT-2080
+    type: blackbox
+    title: "一覧は meshResult の記録だけを保存した日時の新しい順に返し、読めない記録を readable 偽にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-repository.ts の一覧"
+    design_ref: "detailed-design.md §17.4.5"
+    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    implemented: false
+    input: "保存先に meshResult 3 つ(savedAt が違う、1 つは version 2)と model 1 つ"
+    expected: "3 件が savedAt の新しい順で、version 2 の行が readable 偽。model の記録を含まない"
+
+  - id: UT-2081
+    type: blackbox
+    title: "開き直しは GLB と印を 16 MiB ずつ読んで面の数を照合し、新しい作業 ID の置き場へ写す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh/mesh-repository.ts の開き直し"
+    design_ref: "detailed-design.md §17.4.5、detailed-design.md §17.2.4"
+    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    implemented: false
+    input: "a. UT-2078 で保存した結果(GLB が 40 MiB になる面の数) b. 印のファイルの面の数が GLB と違う c. marks.bin が無い d. 記録のデータセットが今のサイトに無い"
+    expected: "a は readFile が 16 MiB 以下の区切りで 3 回、{workId, record, glb, marks, distances, pointed} で workId が新しい UUID、保存した時の面と印と指摘が戻る。b・c は corrupt。d は出す"
+
+  - id: UT-2082
+    type: blackbox
+    title: "削除は読んだ版を添えて removePlacement し、ファイルが残れば filesLeft を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-repository.ts の削除"
+    design_ref: "detailed-design.md §17.4.5"
+    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    implemented: false
+    input: "a. 削除する b. mesh.glb の削除に失敗する差し込み"
+    expected: "a は {filesLeft: false} で一覧から消える。b は記録が消え {filesLeft: true}"
+
+  - id: UT-2083
+    type: blackbox
+    title: "記録はトークン・署名付き URL・ファイルの URL・パス・推論の部品の鍵を持たず、自分の書き込みの変更の知らせを送らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-repository.ts"
+    design_ref: "detailed-design.md §17.2.4、detailed-design.md §17.4.5"
+    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    implemented: false
+    input: "トークン・署名付き URL・userData・鍵に目印を入れて保存・上書き・削除する"
+    expected: "記録の JSON と印のファイルに目印が無い。renderer への変更の知らせが 0 回"
+
+  - id: UT-2084
+    type: blackbox
+    title: "mesh:glb と mesh:export-ply は削った面を除いた形を作り、作業の正のメッシュを変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-service.ts の mesh:glb・mesh:export-ply"
+    design_ref: "detailed-design.md §17.4.4、functional-design.md §16.9.3"
+    spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
+    implemented: false
+    input: "M の作業で deleted [0, 1] を渡して mesh:glb と mesh:export-ply を呼び、続けて deleted [] で mesh:glb"
+    expected: "初めの GLB と PLY は面 10 で同じ頂点・面・色。後の GLB は面 12。mesh.svf が変わらない"
+
+  - id: UT-W1125
+    type: whitebox
+    title: "compactMesh の分岐(削らない・指摘なし・頂点の飛び)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-arrays.ts の compactMesh"
+    design_ref: "detailed-design.md §17.4.4"
+    spec_file: site-vantage/test/main/mesh/mesh-arrays.test.ts
+    implemented: false
+    input: "a. deleted [] b. 指摘が 0 個 c. どの面も使わない頂点を持つメッシュ"
+    expected: "a は面と頂点が元と同じ。b は指摘の列が空。c は使わない頂点が除かれる"
+
+  - id: UT-W1126
+    type: whitebox
+    title: "mesh-repository の保存の段ごとの失敗の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-repository.ts"
+    design_ref: "detailed-design.md §17.4.5、detailed-design.md §17.3.2"
+    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    implemented: false
+    input: "a. prepare の mesh.glb の書き込みが失敗 b. marks.bin の書き込みが失敗 c. putPlacement が失敗"
+    expected: "どれも保存先の種別の理由で失敗し、作業の mesh.svf と削った面が変わらない。準備したファイルは保存先の回収の対象のまま"
+
+  - id: UT-W1127
+    type: whitebox
+    title: "mesh-ply の分岐(rename の失敗・fsync の失敗)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-ply.ts"
+    design_ref: "detailed-design.md §17.4.4"
+    spec_file: site-vantage/test/main/mesh/mesh-ply.test.ts
+    implemented: false
+    input: "a. fsync が失敗 b. rename が失敗"
+    expected: "どちらも writeFailed で一時のファイルを消し、選んだ先のファイルが変わらない"

@@ -1,0 +1,407 @@
+# test-unit.yml の分割パーツ(メッシュ化 — shared の型と検証・箱と格子の式、main の準備の純関数 mesh-plan・可否 mesh-judge・設定)。帯は UT-2000〜UT-2029 / UT-W1100〜UT-W1109(mesh*.yml 全体で UT-2000〜UT-2199 / UT-W1100〜UT-W1199)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 値を直接渡す(詳細設計 §17.11 の「型と検証」「準備と判定」)。期待値は手で決めた値と、inference/tests/vectors/mesh-grid.json・mesh-depth.json の値で、本体の式を通さない。
+# 共通: 条件の既定は {voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5}(機能設計 §16.6)を試験の中に書いた値で渡す。
+cases:
+  - id: UT-2000
+    type: blackbox
+    title: "checkMeshConditions は既定と各項目の範囲の両端を受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-api.ts の checkMeshConditions"
+    design_ref: "detailed-design.md §17.2.2、functional-design.md §16.6"
+    spec_file: site-vantage/test/shared/mesh-api.test.ts
+    implemented: false
+    input: "a. 既定 b. voxelSize 0.01・0.10 c. depth 9・12 d. densityPercent 0・10 e. distanceThreshold 0.01・0.20 f. opacity 0.2・1.0 g. holeFill false(b〜g は 1 項目ずつ既定から変える)"
+    expected: "どれも成功し、値はそのまま"
+
+  - id: UT-2001
+    type: blackbox
+    title: "checkMeshConditions は範囲の外と刻みの外を拒み、刻みは 1e-9 の幅で見る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-api.ts の checkMeshConditions"
+    design_ref: "detailed-design.md §17.2.2、functional-design.md §16.6"
+    spec_file: site-vantage/test/shared/mesh-api.test.ts
+    implemented: false
+    input: "a. voxelSize 0.009・0.11・0.015 b. depth 8・13・10.5・'AUTO' c. densityPercent −0.5・10.5・0.3 d. distanceThreshold 0.005・0.21 e. opacity 0.1・1.1・0.55 f. holeFill 'yes' g. voxelSize 0.03 + 5e-10 と 0.03 + 2e-9"
+    expected: "a〜f と g の 0.03 + 2e-9 は拒む。g の 0.03 + 5e-10 は受ける"
+
+  - id: UT-2002
+    type: blackbox
+    title: "設定の mesh は読んだ値が範囲の外なら項目ごとに既定へ戻し、settings:update の範囲の外は invalidArgument"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts、src/shared/bridge-api.ts の parseSettingsPatch"
+    design_ref: "detailed-design.md §17.2.2"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: false
+    input: "a. settings.json の mesh が {voxelSize: 0.5, depth: 11, densityPercent: 2, distanceThreshold: 0.05, holeFill: false, opacity: 0.7} b. mesh が無い c. settings:update で depth 13 d. settings:update で voxelSize 0.03 を書いて読み直す"
+    expected: "a は voxelSize だけ 0.02 で他は読んだ値。b は既定。c は invalidArgument でファイルを変えない。d は 0.03 が残る"
+
+  - id: UT-2003
+    type: blackbox
+    title: "mesh:prepare の引数の検証(箱の辺・データセット・見積もり)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-api.ts の口の引数の検証"
+    design_ref: "detailed-design.md §17.3.1"
+    spec_file: site-vantage/test/shared/mesh-api.test.ts
+    implemented: false
+    input: "a. 正しい引数 b. 辺が CROP_MIN_SIZE・CROP_MAX_SIZE c. 辺が CROP_MIN_SIZE の直下・CROP_MAX_SIZE の直上 d. datasets が [] e. estimate が 0・−1・1.5・2^53 f. conditions の depth 13"
+    expected: "a・b・e の 0 は通る。c・d・e の −1・1.5・2^53・f は invalidArgument"
+
+  - id: UT-2004
+    type: blackbox
+    title: "mesh:pano-depth と mesh:points の配列の長さと値を検証する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-api.ts の口の引数の検証"
+    design_ref: "detailed-design.md §17.3.1"
+    spec_file: site-vantage/test/shared/mesh-api.test.ts
+    implemented: false
+    input: "pano-depth: a. depth が float32 × 2,048 × 1,024 で 0 以上、count が u8 × 同じ b. depth に NaN・−1・Infinity が 1 画素 c. depth の長さが 1 少ない。points: d. count 1 と 1,000,000 で positions が count × 12 バイト・colors が count × 3 e. count 0・1,000,001 f. positions が count × 12 − 1 g. seq が −1・1.5 h. runId が UUID の形でない"
+    expected: "a・d は通る。b・c・e・f・g・h は invalidArgument"
+
+  - id: UT-2005
+    type: blackbox
+    title: "mesh:compare-pano・mesh:save・mesh:glb の引数の検証"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-api.ts の口の引数の検証"
+    design_ref: "detailed-design.md §17.3.1"
+    spec_file: site-vantage/test/shared/mesh-api.test.ts
+    implemented: false
+    input: "a. faces が 6 枚で各 1,008 × 1,008 × 3 b. faces が 7 枚・1 枚が 1,007 × 1,007 × 3 c. deleted が [1, 3, 7] d. deleted が [3, 1]・[1, 1]・[−1]・[1.5] e. name が空白だけ・101 字 f. pointed の値に面の番号でないもの g. workId が UUID の形でない"
+    expected: "a・c は通る。b・d・e・f・g は invalidArgument"
+
+  - id: UT-2006
+    type: blackbox
+    title: "parseMeshRecord は正しい記録を受け、名前を前後の空白を除いた NFC にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mesh-api.ts の parseMeshRecord"
+    design_ref: "detailed-design.md §17.2.4"
+    spec_file: site-vantage/test/shared/mesh-api.test.ts
+    implemented: false
+    input: "§17.2.4 の全キーを持つ記録(format 'sv-mesh'・version 1・pointed 1 件・files {mesh: 'mesh.glb', marks: 'marks.bin'})で、a. そのまま b. name が「 ﾃｽﾄ 」(前後に空白、合成済みでない形) c. name が 100 字 d. pointed の text が 200 字"
+    expected: "a・c・d は受けて値が同じ。b の name は前後の空白を除いた NFC の形"
+
+  - id: UT-2007
+    type: blackbox
+    title: "parseMeshRecord は形の合わない記録を corrupt、版の新しい記録を newerFormat にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-api.ts の parseMeshRecord"
+    design_ref: "detailed-design.md §17.2.4"
+    spec_file: site-vantage/test/shared/mesh-api.test.ts
+    implemented: false
+    input: "UT-2006 の記録から、a. JSON として読めない文字列 b. stats を除く c. format が 'sv-mesh2' d. version 2 e. pointed の box が 3 つの整数・1001 を含む f. pointed の text が 201 字 g. name が 101 字 h. files の marks が無い"
+    expected: "d は newerFormat。他は corrupt"
+
+  - id: UT-2008
+    type: blackbox
+    title: "印のビットと理由のコードは設計の表のとおりに限る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-api.ts の印のビットと理由のコード"
+    design_ref: "detailed-design.md §17.2.3、detailed-design.md §17.3.2"
+    spec_file: site-vantage/test/shared/mesh-api.test.ts
+    implemented: false
+    input: "書き出している印のビットと、区分ごとの理由のコードの列を読む"
+    expected: "印は離れた 1・補完 2・塞いだ疑い 4・指摘 8 で、描く順がこの値の小さい順。理由のコードの集合が §17.3.2 の表の区分ごとの列と一致し、表に無いコードを持たない"
+
+  - id: UT-2009
+    type: blackbox
+    title: "箱の局所の座標 L とサイト座標を倍精度で行き来する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-box.ts"
+    design_ref: "detailed-design.md §17.2.1"
+    spec_file: site-vantage/test/shared/mesh-box.test.ts
+    implemented: false
+    input: "o = (100000.25, 200000.5, 50)、yaw = π/2 で、a. サイト座標 o + (0, 1, 0) を L へ b. L (1, 0, 0) をサイトへ c. L の (−3.21, 4.56, 1.23) をサイトへ写して L へ戻す d. yaw 0 で o + (1, 2, 3)"
+    expected: "a は (1, 0, 0)、b は o + (0, 1, 0)、c の往復の差が 1e-9 m 以内、d は (1, 2, 3)。どれも誤差 1e-9 m 以内"
+
+  - id: UT-2010
+    type: blackbox
+    title: "広げた範囲は同じ中心と角で各辺を 1 m ずつ広げ、内外の判定は境を含む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-box.ts の広げた範囲"
+    design_ref: "detailed-design.md §17.2.1、detailed-design.md §17.9"
+    spec_file: site-vantage/test/shared/mesh-box.test.ts
+    implemented: false
+    input: "中心 (10, 20, 1.5)・辺 (4, 3, 3)・yaw π/6 の箱。L の点 a. (3, 0, 0) b. (3 + 1e-9, 0, 0) c. (0, 2.5, 2.5) d. (0, 0, 2.6)"
+    expected: "範囲の半分の辺が (3, 2.5, 2.5)、中心と yaw が箱と同じ。a・c は内、b・d は外"
+
+  - id: UT-2011
+    type: blackbox
+    title: "boxFraction はノードの箱と範囲の交わりの体積の割合を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-box.ts の boxFraction"
+    design_ref: "detailed-design.md §17.1.3、detailed-design.md §17.5.2"
+    spec_file: site-vantage/test/shared/mesh-box.test.ts
+    implemented: false
+    input: "yaw 0、範囲 [0, 4] × [0, 4] × [0, 4] に対しノードの箱 a. [1, 2]³ b. [5, 6]³ c. [3, 5] × [0, 1] × [0, 1] d. [3, 5] × [3, 5] × [0, 1] e. 面で接する [4, 5] × [0, 1] × [0, 1]"
+    expected: "a 1、b 0、c 0.5、d 0.25、e 0"
+
+  - id: UT-2012
+    type: blackbox
+    title: "球との交わりは中心から箱までの最短の距離と半径で決める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-box.ts の球との交わり"
+    design_ref: "detailed-design.md §17.1.3、detailed-design.md §17.5.2"
+    spec_file: site-vantage/test/shared/mesh-box.test.ts
+    implemented: false
+    input: "中心 (0, 0, 0)・半径 15 の球と、ノードの箱 a. [14.999, 16] × [0, 1] × [0, 1] b. [15.001, 16] × [0, 1] × [0, 1] c. 中心を含む箱 d. 角が (10, 10, 10) の箱(距離 √300 ≈ 17.3)"
+    expected: "a・c は交わる。b・d は交わらない"
+
+  - id: UT-2013
+    type: blackbox
+    title: "autoDepth は ⌈log₂(1.1 × 最も長い辺 ÷ v)⌉ を 9〜12 に収め、mesh-depth.json と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mesh-box.ts の autoDepth"
+    design_ref: "detailed-design.md §17.7.7、functional-design.md §16.5.4"
+    spec_file: site-vantage/test/shared/mesh-box.test.ts
+    implemented: false
+    input: "広げた範囲の最も長い辺と v が a. 12 m・0.02 b. 12 m・0.01 c. 3 m・0.02 d. 102 m・0.01 e. log₂ の値が 9.99 と 10.01 になる組 f. mesh-depth.json の全例"
+    expected: "a 10、b 11、c 9(8 を収める)、d 12(14 を収める)、e は 10 と 11、f は全例が期待の値"
+
+  - id: UT-2014
+    type: blackbox
+    title: "格子の画素と方向の式(サイトの軸、列は輪、行は 0〜1,023 に収める)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mesh-grid.ts"
+    design_ref: "detailed-design.md §17.2.1、detailed-design.md §17.7.5、functional-design.md §16.4.3"
+    spec_file: site-vantage/test/shared/mesh-grid.test.ts
+    implemented: false
+    input: "方向 a. +X b. +Y c. −X d. +Z e. −Z f. 方位 −179.99°・仰角 0。画素 g. (i, j) = (0, 0)・(512, 1024)・(1023, 2047) の中心の方向を求めて画素へ戻す h. mesh-grid.json の画素 ↔ 方向の全例"
+    expected: "a (512, 1024)、b 列 1536、c 列 0、d 行 0、e 行 1023、f 列 0。g は元の画素に戻る。h は全例が期待の値(方向の誤差 1e-9 以内)"
+
+  - id: UT-2015
+    type: blackbox
+    title: "3 × 3 の近傍は横を輪で、上下の端の外を経度を半周ずらした画素で引く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-grid.ts の近傍"
+    design_ref: "detailed-design.md §17.7.5"
+    spec_file: site-vantage/test/shared/mesh-grid.test.ts
+    implemented: false
+    input: "画素 a. (500, 0) b. (500, 2047) c. (0, 100) d. (1023, 2000) e. mesh-grid.json の近傍の全例"
+    expected: "a は列 2047・0・1 を含む。b は列 2046・2047・0。c の上の行の 3 つは (0, 1123)・(0, 1124)・(0, 1125)。d の下の行は (1023, 975)・(1023, 976)・(1023, 977)。e は全例が一致"
+
+  - id: UT-2016
+    type: blackbox
+    title: "視野 110° の 6 面の方向は wideFaceDirection を向きなしで呼んだものと一致する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-grid.ts の 6 面の方向"
+    design_ref: "detailed-design.md §17.1.3、detailed-design.md §17.5.6"
+    spec_file: site-vantage/test/shared/mesh-grid.test.ts
+    implemented: false
+    input: "1,008 の面 f = 0〜5 の a. 画素 (503, 503) と (504, 504) の方向の和の向き b. 上端の中央の画素 (0, 503) c. 左上の角の画素 (0, 0) の方向"
+    expected: "a はサイトの軸の 6 方向のどれかで、6 面で重ならない。b と a のなす角が 55°(誤差 0.1° 以内)。c が wideFaceDirection(1008, f, 0, 0) と一致"
+
+  - id: UT-2017
+    type: blackbox
+    title: "使うパノラマは控えたデータセット・非表示でない・撮影位置が広げた範囲の中のもので、200 枚まで"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh/mesh-plan.ts の使うパノラマの選び"
+    design_ref: "detailed-design.md §17.4.1"
+    spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
+    implemented: false
+    input: "箱 中心 (0, 0, 1.5)・辺 (4, 4, 3)・yaw π/4。パノラマ a. 箱の中心 b. 範囲の内の角の近く c. 範囲の外(回した箱の外で、回さない外接箱の中) d. 別のデータセット e. 非表示 f. 箱の中心から一直線に 0.01 m 間隔で 201 枚 g. 1 枚も合わない"
+    expected: "a・b は選ばれ、c・d・e は選ばれない。a が最初。f は中心に近い 200 枚が近い順。g は noPanoramas"
+
+  - id: UT-2018
+    type: blackbox
+    title: "段階の予定は判定と条件の穴の補完から決め、飛ばす段階に理由を添える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-plan.ts の段階の予定"
+    design_ref: "detailed-design.md §17.4.1、functional-design.md §16.4.1"
+    spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
+    implemented: false
+    input: "a. 判定が全部使える・holeFill 真 b. a で holeFill 偽 c. CPU のみの形(穴の補完 noGpu・マスク noSam・指摘 noSentenceTier) d. 指摘だけ使えない"
+    expected: "a は段階 1〜8 が run、mask が run。b は段階 5 が skip(conditionOff)。c は段階 5・8 が skip で各理由、mask が skip(noSam)、段階 1〜4・6・7 は run。d は段階 8 だけ skip(noSentenceTier)"
+
+  - id: UT-2019
+    type: blackbox
+    title: "代表の点の見積もりは min(見積もり, 範囲の表面積 × 3 ÷ v²)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-plan.ts の見積もり"
+    design_ref: "detailed-design.md §17.4.1、detailed-design.md §17.9"
+    spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
+    implemented: false
+    input: "範囲 4 × 4 × 3 m(表面積 80 m²)・v 0.02 で、見積もり a. 1,000,000 b. 500,000 c. 600,000"
+    expected: "a 600,000、b 500,000、c 600,000"
+
+  - id: UT-2020
+    type: blackbox
+    title: "一時ディスクは見積もりが 10 GiB を超えるか、空きが見積もり + 2 GiB に満たなければ disk で拒む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-plan.ts の一時ディスクの見積もり"
+    design_ref: "detailed-design.md §17.4.1、functional-design.md §16.5.1"
+    spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
+    implemented: false
+    input: "パノラマ 10 枚・代表の点 1,000,000 の見積もり E を求め、a. 空きが E + 2 GiB b. E + 2 GiB − 1 バイト c. パノラマを増やして E が 10 GiB を 1 バイト超える組(空きは十分)d. パノラマを 1 枚増やす"
+    expected: "E がパノラマ 1 枚あたり 40 MiB と代表の点 × 2 × 16 バイトを含む。a は通る。b は disk で要る量を添える。c は disk。d の E は 40 MiB 増える"
+
+  - id: UT-2021
+    type: blackbox
+    title: "PC のメモリは係数 × 代表の点 + 係数 × 4^深さで見積もり、深さが自動なら autoDepth の値を使う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-plan.ts の PC のメモリの見積もり"
+    design_ref: "detailed-design.md §17.4.1"
+    spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
+    implemented: false
+    input: "書き出している 2 つの係数を読み、a. depth 10 b. depth 'auto' で範囲から autoDepth が 11 c. a の見積もりに等しい空き d. 1 バイト少ない空き"
+    expected: "a・b の値が係数からの式の値と一致し、b は 4^11 を使う。c は通り、d は memory で要る量を添える"
+
+  - id: UT-2022
+    type: blackbox
+    title: "checkBuildInputs は塊と点の数の一致・箱の中の点 1,000・奥行きのあるパノラマ 1 枚を確かめる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-plan.ts の checkBuildInputs"
+    design_ref: "detailed-design.md §17.4.1、functional-design.md §16.10.4"
+    spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
+    implemented: false
+    input: "a. 届いた塊 3・点 2,500,000 と chunks 3・representatives 2,500,000、boxPoints 1,000、準備済み 2 枚と飛ばした 1 枚 b. a で boxPoints 999 c. a で全パノラマが飛ばした d. a で representatives 2,499,999"
+    expected: "a は通る。b は tooFewPoints。c は noDepth。d は通らない"
+
+  - id: UT-2023
+    type: blackbox
+    title: "推論の部品へ渡す条件は控えた条件に、スレッドの数(論理コアの数)と乱数の種 0 を足したもの"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-plan.ts"
+    design_ref: "detailed-design.md §17.2.2、detailed-design.md §17.9"
+    spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
+    implemented: false
+    input: "論理コアの数を 12 に差し替え、既定の条件を控える"
+    expected: "渡す条件が控えた 6 項目と threads 12・seed 0 を持ち、他のキーを持たない"
+
+  - id: UT-2024
+    type: blackbox
+    title: "mesh-judge は推論の部品の状態と requestKinds から 4 つの判定と理由を決める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh/mesh-judge.ts"
+    design_ref: "detailed-design.md §17.3.2、functional-design.md §16.2.4"
+    spec_file: site-vantage/test/main/mesh/mesh-judge.test.ts
+    implemented: false
+    input: "a. GPU の形で requestKinds に meshBuild・panoDepth・meshCompare と segment の語の指示 b. 推論の部品が未導入 c. 調べの途中 d. requestKinds に meshBuild が無い e. CPU のみの形(requestKinds は meshBuild だけ)"
+    expected: "a は 4 つとも使える。b は notInstalled、c は probing、d は meshUnsupported。e はメッシュ化が使え、穴の補完・マスク・指摘はそれぞれ理由付きで使えない(マスク noSam・指摘 noSentenceTier)"
+
+  - id: UT-2025
+    type: blackbox
+    title: "穴の補完の使えない理由は調べの理由から noGpu・noDepthModel・gpuMemory を選び、条件で切れば conditionOff"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-judge.ts の穴の補完"
+    design_ref: "detailed-design.md §17.3.2"
+    spec_file: site-vantage/test/main/mesh/mesh-judge.test.ts
+    implemented: false
+    input: "panoDepth が無く、調べの理由が a. GPU が無い b. 深度推定の重みが無い c. 空き VRAM が閾値より少ない。d. panoDepth があり holeFill 偽"
+    expected: "a noGpu、b noDepthModel、c gpuMemory、d conditionOff"
+
+  - id: UT-W1100
+    type: whitebox
+    title: "checkMeshConditions の型と欠けの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-api.ts の checkMeshConditions"
+    design_ref: "detailed-design.md §17.2.2"
+    spec_file: site-vantage/test/shared/mesh-api.test.ts
+    implemented: false
+    input: "項目ごとに a. 欠ける b. 文字列 c. NaN d. Infinity e. null。全体が f. 配列 g. null"
+    expected: "どれも拒み、例外を投げない"
+
+  - id: UT-W1101
+    type: whitebox
+    title: "parseMeshRecord のキーごとの分岐(datasets・panoramas・uses・inference・files)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-api.ts の parseMeshRecord"
+    design_ref: "detailed-design.md §17.2.4"
+    spec_file: site-vantage/test/shared/mesh-api.test.ts
+    implemented: false
+    input: "UT-2006 の記録で、a. datasets が [] b. panoramas の uses の値が used・skipped(理由あり)・notPlanned と未知の値 c. inference が無い d. files の面の数が負 e. ranAt が ISO 8601 でない"
+    expected: "b の未知の値・c・d・e は corrupt。a・b の 3 つの値は受ける"
+
+  - id: UT-W1102
+    type: whitebox
+    title: "格子の逆の写しの分岐(列の 2,048 の輪・負の方位・行の両端の収め)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/mesh-grid.ts"
+    design_ref: "detailed-design.md §17.7.5"
+    spec_file: site-vantage/test/shared/mesh-grid.test.ts
+    implemented: false
+    input: "方位 a. +180°(列が 2,048 になる)b. −180° c. 仰角 +90° d. −90° e. 長さ 0 でない任意の大きさの方向"
+    expected: "a・b は列 0、c は行 0、d は行 1023。e は正規化した方向と同じ画素"
+
+  - id: UT-W1103
+    type: whitebox
+    title: "mesh-plan の境の分岐(見積もり 0・パノラマちょうど 200 枚・1 枚)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-plan.ts"
+    design_ref: "detailed-design.md §17.4.1"
+    spec_file: site-vantage/test/main/mesh/mesh-plan.test.ts
+    implemented: false
+    input: "a. 見積もり 0 b. 合うパノラマがちょうど 200 枚 c. 1 枚 d. 撮影位置が範囲の面の上"
+    expected: "a の代表の点の見積もりは 0。b は 200 枚全部、c は 1 枚。d は選ばれる(境を含む)"
+
+  - id: UT-W1104
+    type: whitebox
+    title: "mesh-judge の組み合わせの分岐(マスクと指摘は能力だけで決まる)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-judge.ts"
+    design_ref: "detailed-design.md §17.3.2"
+    spec_file: site-vantage/test/main/mesh/mesh-judge.test.ts
+    implemented: false
+    input: "requestKinds の meshBuild・panoDepth・meshCompare・segment の語の指示の有無の 16 通りと、holeFill の真偽"
+    expected: "meshBuild が無い 8 通りはすべて meshUnsupported。他は各判定が対応する種類の有無だけで決まり、holeFill は穴の補完だけを変える"

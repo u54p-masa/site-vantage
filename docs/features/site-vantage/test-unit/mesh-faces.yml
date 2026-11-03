@@ -1,0 +1,199 @@
+# test-unit.yml の分割パーツ(メッシュ化 — renderer の面と印の純関数 mesh-marks・mesh-select・mesh-pointed・mesh-faces と、mesh.service・未保存の確認)。帯は UT-2107〜UT-2119 / UT-W1133〜UT-W1134(mesh-renderer.yml の帯 UT-2090〜UT-2129 / UT-W1130〜UT-W1149 の一部)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 面と印の純関数は面の配列を直接渡す(詳細設計 §17.11 の「面と印」)。WebGL と three の描画を使わない。期待値は手で決めた値。
+# 共通: mesh.service は TestBed を使わずクラスを直接作り、偽の bridge(mesh:* の口)と偽の ai-status.service・unsaved-guard.service を渡す。
+cases:
+  - id: UT-2107
+    type: blackbox
+    title: "visibleFaces(deleted) は描く面の添字と表示の面 → 元の面の写しを作る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-marks.ts の visibleFaces"
+    design_ref: "detailed-design.md §17.5.4"
+    spec_file: site-vantage/test/renderer/mesh/mesh-marks.test.ts
+    implemented: false
+    input: "面 6 で deleted が面 1・4 の真偽の列"
+    expected: "描く面の添字が元の面 0・2・3・5 の 3 頂点ずつ。写しが [0, 2, 3, 5]"
+
+  - id: UT-2108
+    type: blackbox
+    title: "印の層の添字は種類ごとに、その印を持ち削っていない面だけで、ビットの小さい順に描く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-marks.ts の印の添字"
+    design_ref: "detailed-design.md §17.5.4、detailed-design.md §17.2.3"
+    spec_file: site-vantage/test/renderer/mesh/mesh-marks.test.ts
+    implemented: false
+    input: "面 5 の印 [1, 3, 4, 8, 15] で、面 2 を削る"
+    expected: "1 の層は面 0・1・4、2 の層は面 1・4、4 の層は面 4、8 の層は面 3・4。層の並びが 1・2・4・8。種類ごとの数が 3・2・1・2"
+
+  - id: UT-2109
+    type: blackbox
+    title: "面の隣接は辺を共有する面で、3 つ以上の面が共有する辺も隣とする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-select.ts の面の隣接"
+    design_ref: "detailed-design.md §17.5.5"
+    spec_file: site-vantage/test/renderer/mesh/mesh-select.test.ts
+    implemented: false
+    input: "a. 2 つの面が辺 1 本を共有 b. 3 つの面が同じ辺を共有 c. 頂点だけを共有"
+    expected: "a は互いに隣。b は 3 つが互いに隣。c は隣でない"
+
+  - id: UT-2110
+    type: blackbox
+    title: "クリックの選択は当たった面から法線の差 20° 以内・重心が 2 m 以内の面を幅優先で集め、削った面をたどらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-select.ts のつながった面の選び"
+    design_ref: "detailed-design.md §17.5.5、detailed-design.md §17.9"
+    spec_file: site-vantage/test/renderer/mesh/mesh-select.test.ts
+    implemented: false
+    input: "幅 0.2 m の帯状につながった面の列で、a. 当たった面の 0.5 m 先で 19.9° 折れ、その先 0.5 m が平ら b. a の折れが 20.1° c. 平らな 5 m の帯で当たった点が端 d. 平らな帯の途中の面を削る"
+    expected: "a は折れの先まで集める。b は折れの手前までで止まる。c は重心が当たった点から 2 m 以内の面だけ。d は削った面の先を集めない"
+
+  - id: UT-2111
+    type: blackbox
+    title: "指摘の箱は面の画素へ ×1,008 ÷ 1,000 で写し(端を含む)、面の番号の画像の 0 でない値を面の番号 + 1 として集める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-pointed.ts"
+    design_ref: "detailed-design.md §17.5.6"
+    spec_file: site-vantage/test/renderer/mesh/mesh-pointed.test.ts
+    implemented: false
+    input: "1,008 × 1,008 の面の番号の画像(左半分が値 6、右半分が 0、画素 (1007, 1007) が 9)で、箱 a. [0, 0, 500, 500] b. [600, 600, 1000, 1000] c. [0, 0, 1000, 1000]"
+    expected: "a は面 [5]、b は面 [8]、c は面 [5, 8](重複しない)。指摘の ID と面の番号の列が対になり、それらの面の印にビット 8 が立つ"
+
+  - id: UT-2112
+    type: blackbox
+    title: "6 面のカメラは面の画素 (a, b) の方向が wideFaceDirection(1008, f, a, b) と一致する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-faces.ts の 6 面のカメラ"
+    design_ref: "detailed-design.md §17.5.6"
+    spec_file: site-vantage/test/renderer/mesh/mesh-faces.test.ts
+    implemented: false
+    input: "面 f = 0〜5 のカメラの向き・上の向き・視野 110° の投影の逆で、画素 (0, 0)・(503, 503)・(1007, 0)・(250, 800) の方向を求める"
+    expected: "どれも wideFaceDirection(1008, f, a, b) との角の差が 1e-6 rad 以内"
+
+  - id: UT-2113
+    type: blackbox
+    title: "読み戻した画素の上下を反転し、RGBA を RGB に、面の番号の画像を番号に直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-faces.ts の画素の変換"
+    design_ref: "detailed-design.md §17.5.6"
+    spec_file: site-vantage/test/renderer/mesh/mesh-faces.test.ts
+    implemented: false
+    input: "2 × 2 の読み戻し(下の行から)a. 色の RGBA b. 値 0・1・256・2³² − 1 を RGBA の 32 ビットに入れた番号"
+    expected: "a は上の行から並ぶ RGB の 12 バイト。b は 0(背景)・面 0・面 255・面 2³² − 2 で、行が上下反転している"
+
+  - id: UT-2114
+    type: blackbox
+    title: "mesh.service は削った面を履歴に積み、元に戻すは最後の列を戻し、保存で削った面と履歴を空にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mesh.service.ts の削った面と履歴"
+    design_ref: "detailed-design.md §17.5.1、detailed-design.md §17.5.5"
+    spec_file: site-vantage/test/renderer/services/mesh.service.test.ts
+    implemented: false
+    input: "結果ありで、a. 面 [1, 2] を削り、[5] を削り、元に戻す b. 履歴が空で元に戻す c. 保存が成功 d. 保存が失敗"
+    expected: "a は削った面が [1, 2] だけになる。b は何も変えない。c は戻りの値で層を作り直し、削った面と履歴が空。d は削った面と履歴が残る"
+
+  - id: UT-2115
+    type: blackbox
+    title: "mesh.service は条件を設定の写しに持ち、実行の間は変えさせず、見積もりが 5,000 万を超えれば口を呼ばずに止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/mesh.service.ts"
+    design_ref: "detailed-design.md §17.5.1、detailed-design.md §17.3.1"
+    spec_file: site-vantage/test/renderer/services/mesh.service.test.ts
+    implemented: false
+    input: "a. 実行中に条件を変える b. 階層の段階の見積もりが 50,000,001 c. 50,000,000"
+    expected: "a は条件の signal と設定が変わらない。b は mesh:prepare を呼ばず tooManyPoints を出す。c は mesh:prepare を見積もり 50,000,000 で呼ぶ"
+
+  - id: UT-2116
+    type: blackbox
+    title: "未保存の確認は保存していない結果を加え、ログアウトでは確かめずに捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/unsaved-guard.service.ts の confirm、src/renderer/services/mesh.service.ts"
+    design_ref: "detailed-design.md §17.1.6、functional-design.md §16.10.1"
+    spec_file: site-vantage/test/renderer/services/mesh.service.test.ts
+    implemented: false
+    input: "保存していない結果があり、a. サイトの切り替え b. アプリの終了 c. ログアウト d. 保存した後のサイトの切り替え"
+    expected: "a・b は未保存の確認にメッシュ化の結果が並ぶ。c は確かめずに mesh:discard。d は確認にメッシュ化の結果を含めない"
+
+  - id: UT-2117
+    type: blackbox
+    title: "やり直しは面を削っているときと保存していないときに確かめ、人が削った面を引き継がない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/mesh.service.ts のやり直し"
+    design_ref: "detailed-design.md §17.5.1、detailed-design.md §17.2.5"
+    spec_file: site-vantage/test/renderer/services/mesh.service.test.ts
+    implemented: false
+    input: "a. 保存済みで削った面なし b. 削った面あり c. 保存していない d. b で確かめを取りやめる"
+    expected: "a は確かめずに mesh:prepare。b・c は確かめの後に mesh:prepare で、新しい結果の削った面が空。d は mesh:prepare を呼ばず結果が変わらない"
+
+  - id: UT-2118
+    type: blackbox
+    title: "推論の部品が使えないときも保存した結果を開いて見る・登録・PLY・削除は使え、見比べとやり直しは出さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/mesh.service.ts"
+    design_ref: "detailed-design.md §17.5.1、functional-design.md §16.9.3"
+    spec_file: site-vantage/test/renderer/services/mesh.service.test.ts
+    implemented: false
+    input: "AiStatus.mesh が notInstalled の状態で保存した結果を mesh:load で開く"
+    expected: "開く・登録(mesh:glb を呼ぶ)・PLY・削除の操作が可、見比べとやり直しが不可"
+
+  - id: UT-2119
+    type: blackbox
+    title: "一覧は保存・削除の戻りの値で直し、印の入切と種類ごとの数を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/mesh.service.ts"
+    design_ref: "detailed-design.md §17.5.1、detailed-design.md §17.4.5"
+    spec_file: site-vantage/test/renderer/services/mesh.service.test.ts
+    implemented: false
+    input: "a. 保存する b. 削除する c. 印の 4 種を 1 つずつ切る"
+    expected: "a・b は mesh:list を呼び直さずに一覧が直る。c は切った種類の層だけ表示が偽になり、種類ごとの数が変わらない"
+
+  - id: UT-W1133
+    type: whitebox
+    title: "mesh-select の分岐(孤立した面・削った面に当たった)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-select.ts"
+    design_ref: "detailed-design.md §17.5.5"
+    spec_file: site-vantage/test/renderer/mesh/mesh-select.test.ts
+    implemented: false
+    input: "a. 隣の無い面から選ぶ b. 当たった面が削った面"
+    expected: "a はその面 1 つ。b は空"
+
+  - id: UT-W1134
+    type: whitebox
+    title: "mesh-pointed の分岐(箱が面の外にはみ出す・番号の画像が全部 0)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-pointed.ts"
+    design_ref: "detailed-design.md §17.5.6"
+    spec_file: site-vantage/test/renderer/mesh/mesh-pointed.test.ts
+    implemented: false
+    input: "a. 箱 [999, 999, 1000, 1000] b. 番号の画像が全部 0"
+    expected: "a は画素の範囲が 1,007 を超えず、例外を投げない。b は面の列が空で、指摘の項目は残る"

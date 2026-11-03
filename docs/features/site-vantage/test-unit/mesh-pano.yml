@@ -1,0 +1,212 @@
+# test-unit.yml の分割パーツ(メッシュ化 — main のパノラマの準備 mesh-pano・パノラマの worker thread の axis-grid・nvr-depth・jpeg-encode・pano-protocol、入力の送り mesh-input と結果の受け取り mesh-output)。帯は UT-2043〜UT-2055 / UT-W1111〜UT-W1113(mesh-main.yml の帯 UT-2030〜UT-2069 / UT-W1110〜UT-W1124 の一部)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: mesh-pano には偽の推論の口(test/main/ai/fake-provider.ts)・偽の pano-source・パノラマの worker thread の偽物か実物・作業の置き場の一時のフォルダを渡す。worker thread の純関数(axis-grid・jpeg-encode)は実物を直接呼ぶ。
+# 共通: mesh-input・mesh-output の SHA-256 の期待値は node:crypto で求め、本体を通さない。
+cases:
+  - id: UT-2043
+    type: blackbox
+    title: "1 枚のパノラマの準備は .nvr → meshGrid → マスク → 深度推定 → 格子と写真のファイルの順で、gpu の要求を 1 つずつ投入する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh/mesh-pano.ts"
+    design_ref: "detailed-design.md §17.4.2、functional-design.md §16.5.6"
+    spec_file: site-vantage/test/main/mesh/mesh-pano.test.ts
+    implemented: false
+    input: "マスクと深度推定が予定にあり、写り込みの語が 6 つ。偽の推論の口が投入の重なりを数える"
+    expected: "segment を語ごとに確からしさ 0.5 で 6 回、続けて panoDepth を 1 回投入し、同時に投入中の gpu の要求が常に 1 以下。pano-<n>.grid と pano-<n>.jpg ができ、戻りが {index, depthSource: null, mask: {state: 'ok'}, depthEstimate: {state: 'ok'}}"
+
+  - id: UT-2044
+    type: blackbox
+    title: "読めないパノラマは理由で飛ばし、同じ作業で同じ画像 ID の 2 回目は書いた格子を使い回す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-pano.ts"
+    design_ref: "detailed-design.md §17.4.2"
+    spec_file: site-vantage/test/main/mesh/mesh-pano.test.ts
+    implemented: false
+    input: "a. .nvr の取得が通信の失敗 b. 404 c. 壊れた .nvr d. 準備済みの画像 ID で mesh:pano をもう一度"
+    expected: "a panoNetwork、b panoNotFound、c panoCorrupt で {index, skipped}。d は推論の口も pano-source も呼ばずに 1 回目と同じ答えを返す"
+
+  - id: UT-2045
+    type: blackbox
+    title: "マスクの失敗は 1 枚ならマスクなしで使い、GPU のメモリの不足なら以後のマスクを飛ばす"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-pano.ts のマスク"
+    design_ref: "detailed-design.md §17.4.2、functional-design.md §16.5.6"
+    spec_file: site-vantage/test/main/mesh/mesh-pano.test.ts
+    implemented: false
+    input: "a. 1 枚目の segment が faceTimeout b. 2 枚目の segment が resource(gpuMemory)で、続けて 3 枚目を準備する"
+    expected: "a はマスクが全部 0 の格子で mask.state が skipped(faceTimeout)。b は以後 segment を投入せず、マスクの段が gpuMemory で飛ばした扱いになり、3 枚目の mask が skipped"
+
+  - id: UT-2046
+    type: blackbox
+    title: "深度推定の失敗は 1 枚ならそのパノラマを穴の補完に使わず、1 枚も成り立たなければ noDepthEstimate"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-pano.ts の深度推定"
+    design_ref: "detailed-design.md §17.4.2、detailed-design.md §17.3.2"
+    spec_file: site-vantage/test/main/mesh/mesh-pano.test.ts
+    implemented: false
+    input: "a. 1 枚目の panoDepth の status が badFormat・timeout・modelFailed b. 全部のパノラマで modelFailed c. 返った奥行きに 0 の画素がある"
+    expected: "a は depthEstimate が skipped で理由が付き、格子に推定を書かない。b は段階 5 が noDepthEstimate。c は格子へ双線形で写し、0 の画素は 0 のまま"
+
+  - id: UT-2047
+    type: blackbox
+    title: "mesh:pano-depth は同じ格子のファイルへ足し、奥行きの画素が 1 つも無い格子は noDepthPixels で膜の判定から外す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-pano.ts、src/main/mesh/mesh-service.ts の mesh:pano-depth"
+    design_ref: "detailed-design.md §17.4.2"
+    spec_file: site-vantage/test/main/mesh/mesh-pano.test.ts
+    implemented: false
+    input: "a. 奥行きが 10 画素だけ正の格子を送る b. 全画素 0 の格子を送る c. 準備していない index で送る"
+    expected: "a は pano-<n>.grid の奥行きと点の数に入り、出どころが cloud。b はそのパノラマの膜の判定が skipped(noDepthPixels)。c は aborted"
+
+  - id: UT-2048
+    type: blackbox
+    title: "axis-grid は向きの既知の正距円筒をサイトの軸の格子へ写し、色は双線形・マスクは最近傍・タイルの奥行きは最小"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/axis-grid.ts"
+    design_ref: "detailed-design.md §17.1.2、functional-design.md §16.4.3"
+    spec_file: site-vantage/test/main/ai/axis-grid.test.ts
+    implemented: false
+    input: "列ごとに色を変えた 2,048 × 1,024 の正距円筒で、パノラマの向きが a. 単位の四元数 b. 鉛直の軸の周りに +90° c. b の 1 画素だけの奥行きとマスク"
+    expected: "a は格子の各画素が同じ画素の値。b は列が 512 ずれる。c のマスクは最近傍で 1 画素のまま、色は双線形で隣と混ざる"
+
+  - id: UT-2049
+    type: blackbox
+    title: "マスクは格子へ写した後に 2 画素広げ、列の輪と上下の端の外をまたぐ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/axis-grid.ts のマスクの膨らませ"
+    design_ref: "detailed-design.md §17.4.2"
+    spec_file: site-vantage/test/main/ai/axis-grid.test.ts
+    implemented: false
+    input: "格子のマスクの画素 a. (500, 500) b. (500, 0) c. (0, 100)"
+    expected: "a は (498〜502, 498〜502) の 25 画素が 1。b は列 2046・2047 も 1。c は (0〜2, 98〜102) と、上の端の外が経度を半周ずらした列 1122〜1126 の画素で 1"
+
+  - id: UT-2050
+    type: blackbox
+    title: "nvr-depth はどの .nvr にも「無い」を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/nvr-depth.ts"
+    design_ref: "detailed-design.md §17.1.2、detailed-design.md §17.13"
+    spec_file: site-vantage/test/main/ai/nvr-depth.test.ts
+    implemented: false
+    input: "読める .nvr 2 つと壊れた .nvr 1 つ"
+    expected: "どれも「無い」を返し、例外を投げない。mesh:pano の depthSource が null"
+
+  - id: UT-2051
+    type: blackbox
+    title: "jpeg-encode は 4,096 × 2,048 の RGB を品質 90 の JPEG にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/jpeg-encode.ts"
+    design_ref: "detailed-design.md §17.1.2、detailed-design.md §17.9"
+    spec_file: site-vantage/test/main/ai/jpeg-encode.test.ts
+    implemented: false
+    input: "縞の 4,096 × 2,048 の RGB を符号化し、同じ wasm の復号で読み戻す"
+    expected: "先頭が SOI・末尾が EOI で、復号の大きさが 4,096 × 2,048。量子化の表が libjpeg の品質 90 の表と一致"
+
+  - id: UT-2052
+    type: blackbox
+    title: "パノラマの worker thread の meshGrid・meshDepth・meshFaces"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/pano-worker.ts・pano-protocol.ts の meshGrid・meshDepth・meshFaces"
+    design_ref: "detailed-design.md §17.1.2、detailed-design.md §17.4.2、detailed-design.md §17.5.6"
+    spec_file: site-vantage/test/main/ai/pano-worker.test.ts
+    implemented: false
+    input: "a. meshGrid に穴の補完ありとなし b. meshDepth にパノラマの向きの奥行き c. meshFaces に方位ごとに色を変えた 4,096 × 2,048"
+    expected: "a はありのときだけ写真の色の格子と 2,048 × 1,024 の RGB を返す。b は格子へ双線形で写る。c は 6 枚の 1,008 × 1,008 × 3 で、画素 (a, b) の色が wideFaceDirection(1008, f, a, b) の方向の色"
+
+  - id: UT-2053
+    type: blackbox
+    title: "入力の見出しと塊の表は控えとファイルの大きさから作り、塊は 32 MiB で SHA-256 は全体の値"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh/mesh-input.ts"
+    design_ref: "detailed-design.md §17.4.3、detailed-design.md §17.3.4"
+    spec_file: site-vantage/test/main/mesh/mesh-input.test.ts
+    implemented: false
+    input: "代表の点 3,000,001・パノラマ 2 枚(1 枚目は推定あり、2 枚目は推定が skipped)の作業の置き場"
+    expected: "blobs の順が positions・colors・depth-0・count-0・mask-0・estimate-0・rgb-0・depth-1・count-1・mask-1 で隙間なく並び、colors の長さが 4 の倍数へ詰めた値。塊が 32 MiB ずつで最後だけ短く、境がファイルの境と合わない。sha256 が node:crypto で全体を求めた値と一致"
+
+  - id: UT-2054
+    type: blackbox
+    title: "塊は応答を待ってから次を送り、失敗は同じ番号で 2 回まで送り直し、3 回目の失敗で inferenceDown"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-input.ts の送り"
+    design_ref: "detailed-design.md §17.4.3"
+    spec_file: site-vantage/test/main/mesh/mesh-input.test.ts
+    implemented: false
+    input: "塊 3 つで、a. 2 つめが 2 回失敗して 3 回目に通る b. 2 つめが 3 回失敗する"
+    expected: "どちらも 1 つめの応答の前に 2 つめを送らない。a は seq 1 を 3 回送ってから seq 2 と closeInput。b は seq 2 と closeInput を送らず inferenceDown"
+
+  - id: UT-2055
+    type: blackbox
+    title: "結果は全体の SHA-256 を照合してから読み、形・長さ・番号・数値・印・箱の外を確かめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh/mesh-output.ts"
+    design_ref: "detailed-design.md §17.4.3、detailed-design.md §17.3.4"
+    spec_file: site-vantage/test/main/mesh/mesh-output.test.ts
+    implemented: false
+    input: "辺 (4, 3, 3) の箱で、正しい結果から a. SHA-256 を 1 バイト変える b. 枠の形の印が違う c. faces の長さが件数と合わない d. 面の頂点の番号が頂点の数 e. 頂点に NaN f. 印のビット 16 g. 頂点の x が 2 + 0.0001 + 1e-6 h. x がちょうど 2 + 0.0001"
+    expected: "h は受けて配列を返す。a〜g は inferenceResponse"
+
+  - id: UT-W1111
+    type: whitebox
+    title: "mesh-pano の予定ごとの分岐(マスクなし・深度推定なし・両方なし)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-pano.ts"
+    design_ref: "detailed-design.md §17.4.2"
+    spec_file: site-vantage/test/main/mesh/mesh-pano.test.ts
+    implemented: false
+    input: "予定が a. マスクだけ b. 深度推定だけ c. どちらも無い"
+    expected: "a は panoDepth を投入せず depthEstimate が notPlanned。b は segment を投入せず mask が notPlanned。c は推論の口を呼ばず、写真の色の格子を作らない"
+
+  - id: UT-W1112
+    type: whitebox
+    title: "mesh-input の境の分岐(推定のあるパノラマ 0・色の詰め 0〜3・ちょうど 32 MiB の倍数)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-input.ts"
+    design_ref: "detailed-design.md §17.4.3"
+    spec_file: site-vantage/test/main/mesh/mesh-input.test.ts
+    implemented: false
+    input: "a. 全パノラマの推定が skipped b. 点の数 4・5・6・7 c. 全体がちょうど 64 MiB"
+    expected: "a は estimate・rgb の塊が無い。b の colors の詰めが 0・1・2・3 バイト(長さ 12・16・20・24 バイト)。c は塊 2 つで空の塊を送らない"
+
+  - id: UT-W1113
+    type: whitebox
+    title: "mesh-output の結果の status と塊の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mesh/mesh-output.ts"
+    design_ref: "detailed-design.md §17.4.3"
+    spec_file: site-vantage/test/main/mesh/mesh-output.test.ts
+    implemented: false
+    input: "a. status empty で counts 0 b. status が未知の値 c. 塊の名前が足りない d. 塊が余る"
+    expected: "a は empty を返す。b・c・d は inferenceResponse"

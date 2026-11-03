@@ -1,0 +1,264 @@
+# test-unit.yml の分割パーツ(メッシュ化 — renderer の worker の間引き VoxelAccumulator・奥行きの格子・1 通の処理と、段取り MeshRun)。帯は UT-2090〜UT-2129 / UT-W1130〜UT-W1149(UT-2107〜UT-2119・UT-W1133〜UT-W1134 は mesh-faces.yml)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: worker の試験は mesh.worker.ts を起こさず handleMeshMessage と各クラスを直接呼ぶ。点は復号の出力の形の配列(nodeMin 倍精度・位置 float32・色 u8)で試験の中に作る。乱数は固定の種。
+# 共通: MeshRun は偽の読み取り(full-res-reader の差し替え)・偽の worker・偽の bridge で回す。時計は vi.useFakeTimers。期待値は手で求めた値と inference/tests/vectors/mesh-voxel.json。
+cases:
+  - id: UT-2090
+    type: blackbox
+    title: "間引きは点の届く順とノードの分け方に依らず同じ代表の点になる(AC-428)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-voxel.ts の VoxelAccumulator"
+    design_ref: "detailed-design.md §17.5.3、functional-design.md §16.5.3"
+    spec_file: site-vantage/test/renderer/mesh/mesh-voxel.test.ts
+    implemented: false
+    input: "範囲 4 × 4 × 3 m・v 0.02・yaw π/6 に乱数の点 200,000(色付き)を、a. 1 ノードで b. 順を入れ替えて 7 ノードに分けて c. b と別の順・別の nodeMin の分け方で 13 ノードに 渡す"
+    expected: "a・b・c の代表の点の位置と色の列がバイト単位で一致し、done の点の数も一致"
+
+  - id: UT-2091
+    type: blackbox
+    title: "ボクセルの番号は 0.1 mm の整数で ⌊(q − 原点の q) ÷ (v × 10,000)⌋ とし、負の座標と境は mesh-voxel.json のとおり"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-voxel.ts"
+    design_ref: "detailed-design.md §17.5.3、detailed-design.md §17.2.1"
+    spec_file: site-vantage/test/renderer/mesh/mesh-voxel.test.ts
+    implemented: false
+    input: "v 0.02・voxelOrigin 0 で L の x が a. 0.0199 b. 0.02 c. −0.0001 d. −0.02 e. 0.019951(q が 200 に丸まる) f. voxelOrigin (0.005, 0, 0) で x 0.024 g. mesh-voxel.json の全例"
+    expected: "x の番号が a 0、b 1、c −1、d −1、e 1、f 0。g は番号と角からの差が全例で期待の値"
+
+  - id: UT-2092
+    type: blackbox
+    title: "範囲の中の点だけを足し、点はノード基準から倍精度でサイト座標へ移して L にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-voxel.ts、src/renderer/mesh/mesh-protocol.ts の座標"
+    design_ref: "detailed-design.md §17.5.3、detailed-design.md §17.2.1"
+    spec_file: site-vantage/test/renderer/mesh/mesh-voxel.test.ts
+    implemented: false
+    input: "o = (100000.25, 200000.5, 50)・yaw π/2・範囲の半分の辺 (3, 2.5, 2.5)。nodeMin (100000, 200000, 49) と単位の行列で、L が a. (2.9998, 0, 0) b. (3.0002, 0, 0) c. (0, −2.4998, 2.4998) d. (0, 0, 2.5002) になる点"
+    expected: "a・c は足され b・d は足されない。a の代表の点の L が倍精度で求めた値と 0.1 mm 以内"
+
+  - id: UT-2093
+    type: blackbox
+    title: "代表の点は角 + 差の和 ÷ 点の数の単精度、色は和 ÷ 点の数の四捨五入"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-voxel.ts の finish"
+    design_ref: "detailed-design.md §17.5.3"
+    spec_file: site-vantage/test/renderer/mesh/mesh-voxel.test.ts
+    implemented: false
+    input: "v 0.02 の 1 つのボクセルに a. L (0.001, 0.002, 0.003) 色 (10, 20, 30) と (0.003, 0.004, 0.005) 色 (11, 21, 31) b. 色 (0, 0, 0)・(255, 255, 255) の 2 点"
+    expected: "a の位置が (0.002, 0.003, 0.004) の float32、色が (11, 21, 31)(10.5 を切り上げ)。b の色が (128, 128, 128)"
+
+  - id: UT-2094
+    type: blackbox
+    title: "1 ボクセルの点の数が 2²² に達したら、そのボクセルへは足さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-voxel.ts"
+    design_ref: "detailed-design.md §17.5.3、detailed-design.md §17.9"
+    spec_file: site-vantage/test/renderer/mesh/mesh-voxel.test.ts
+    implemented: false
+    input: "1 つのボクセルに 2²² 点(位置は角から 0.01 m)を足し、続けて角から 0.019 m の点を 10 点足す"
+    expected: "そのボクセルの点の数が 2²² のままで、代表の点の位置が角 + 0.01 m(差の和が桁あふれしない)"
+
+  - id: UT-2095
+    type: blackbox
+    title: "ボクセルの表の確保が 2 GiB に達したら voxelMemory を返して表を捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-voxel.ts のボクセルの表"
+    design_ref: "detailed-design.md §17.5.3、functional-design.md §16.10.4"
+    spec_file: site-vantage/test/renderer/mesh/mesh-voxel.test.ts
+    implemented: false
+    input: "表の上限のバイト数を小さな値に差し替え(1 項目 36 バイト・負荷率 0.9 で広げる)、上限の手前まで足してから広げが要る 1 点を足す"
+    expected: "上限の手前までは足せる。広げで上限に達した点で failure {reason: 'voxelMemory'} を返し、表の確保が解かれ、以後の node を足さない"
+
+  - id: UT-2096
+    type: blackbox
+    title: "代表の点はボクセルの番号の (x, y, z) の符号付きの辞書順に並べ、1,000,000 点ごとの塊で返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-voxel.ts の finish、src/renderer/mesh/mesh-protocol.ts の chunk"
+    design_ref: "detailed-design.md §17.5.3、detailed-design.md §17.9"
+    spec_file: site-vantage/test/renderer/mesh/mesh-voxel.test.ts
+    implemented: false
+    input: "a. 番号 (0, 0, 0)・(−1, 5, 0)・(0, −1, 9)・(−1, −2, 3) のボクセル b. 代表の点 2,500,000"
+    expected: "a の順が (−1, −2, 3)・(−1, 5, 0)・(0, −1, 9)・(0, 0, 0)。b は塊が 1,000,000・1,000,000・500,000 点で塊の番号 0・1・2、done の塊の数 3"
+
+  - id: UT-2097
+    type: blackbox
+    title: "奥行きの格子は 0.5 m 以上で半径以下の点の最小の距離と点の数(255 で頭打ち)を残し、パノラマの向きを使わない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-depth.ts"
+    design_ref: "detailed-design.md §17.5.3、functional-design.md §16.5.2"
+    spec_file: site-vantage/test/renderer/mesh/mesh-depth.test.ts
+    implemented: false
+    input: "パノラマの位置 (100000, 200000, 1.5)・半径 15 で、a. +X の方向に距離 3 と 4 の点 b. +Y に 0.49 c. −Y に 0.5 d. +Z に 15 e. −Z に 15.01 f. −X の 1 画素に 300 点 g. パノラマの向きを変えて a〜f と同じ点"
+    expected: "+X の画素 (512, 1024) が距離 3・点の数 2。b・e の画素は 0、c・d の画素は距離が入る。f の点の数が 255。g の格子が同じ。点の無い画素は 0"
+
+  - id: UT-2098
+    type: blackbox
+    title: "handleMeshMessage は begin・node・depthBegin・depthEnd・finish を受け、世代の違う通知を捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-protocol.ts の handleMeshMessage"
+    design_ref: "detailed-design.md §17.5.3"
+    spec_file: site-vantage/test/renderer/mesh/mesh-protocol.test.ts
+    implemented: false
+    input: "a. begin → node(voxel)× 2 → depthBegin → node(depth) → depthEnd → finish b. 世代の違う node c. 形の誤った node(点数と位置の長さが合わない)"
+    expected: "a は node ごとに ack、depthEnd で depth(奥行きと点の数を transfer)、finish で chunk と done {塊の数, 代表の点の数, 広げた範囲の点の数, 箱の中の点の数}。b は足さず ack しない。c は failure {reason: 'invalid'}"
+
+  - id: UT-2099
+    type: blackbox
+    title: "done の広げた範囲の点の数は範囲の中の全点、箱の中の点の数は箱の中の全点を数える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-protocol.ts、src/renderer/mesh/mesh-voxel.ts"
+    design_ref: "detailed-design.md §17.5.3、functional-design.md §16.5.3"
+    spec_file: site-vantage/test/renderer/mesh/mesh-protocol.test.ts
+    implemented: false
+    input: "箱の中に 1,200 点・箱の外で範囲の中に 300 点・範囲の外に 50 点(同じボクセルに重なる点を含む)"
+    expected: "done の広げた範囲の点の数 1,500、箱の中の点の数 1,200"
+
+  - id: UT-2100
+    type: blackbox
+    title: "MeshRun は begin → 点の段階とパノラマの段階 → finish → mesh:points → mesh:build → 指摘の順に段取りする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-run.ts の MeshRun"
+    design_ref: "detailed-design.md §17.5.2、detailed-design.md §17.6"
+    spec_file: site-vantage/test/renderer/mesh/mesh-run.test.ts
+    implemented: false
+    input: "使うパノラマ 3 枚(奥行きのタイルなし)、選んだノード 20、段階 8 が予定にある目標で実行する"
+    expected: "worker への最初の送りが begin(o・yaw・箱・範囲・ボクセル・行列 12 項)。mesh:pano は 1 枚ずつで前の答えの後に次を呼ぶ。各パノラマで depthBegin → node(depth) → depthEnd → mesh:pano-depth。全部の後に finish、mesh:points の後に mesh:build、膜の判定に使ったパノラマで mesh:compare-pano"
+
+  - id: UT-2101
+    type: blackbox
+    title: "代表の点の塊は mesh:points を待ってから次を受け、送り途中は 2 つまで"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-run.ts"
+    design_ref: "detailed-design.md §17.5.2、detailed-design.md §17.9"
+    spec_file: site-vantage/test/renderer/mesh/mesh-run.test.ts
+    implemented: false
+    input: "worker が塊を 5 つ続けて返し、偽の bridge の mesh:points が答えを遅らせる"
+    expected: "答えの来ていない mesh:points が常に 2 以下で、seq が 0〜4 の順。全部の答えの後に mesh:build"
+
+  - id: UT-2102
+    type: blackbox
+    title: "点群の奥行きの球は 15 m で、見積もりが点の保持の上限を超えれば 0.8 倍ずつ縮める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-run.ts のパノラマの段階"
+    design_ref: "detailed-design.md §17.5.2、detailed-design.md §17.9"
+    spec_file: site-vantage/test/renderer/mesh/mesh-run.test.ts
+    implemented: false
+    input: "球と交わるノードの点の見積もりが a. 上限の内 b. 15 m と 12 m で上限を超え 9.6 m で内 になる偽の階層"
+    expected: "depthBegin の半径が a は 15、b は 9.6"
+
+  - id: UT-2103
+    type: blackbox
+    title: "取り消しは世代を進め、読み込みを切り、worker を 2 秒の猶予で terminate し、mesh:cancel を送ってから実行の前へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-run.ts の取り消し"
+    design_ref: "detailed-design.md §17.5.2、functional-design.md §16.10.3"
+    spec_file: site-vantage/test/renderer/mesh/mesh-run.test.ts
+    implemented: false
+    input: "a. 点の段階の途中で取り消す(worker は止まる通知を返す) b. worker が止まらない c. 取り消しの後に前の世代の chunk と mesh:pano の答えが届く"
+    expected: "a は AbortController が切れ cloud:cancel が送られ、mesh:cancel の答えと worker の停止がそろってから実行の前へ戻る。b は 2 秒で terminate。c は捨てて mesh:points を呼ばない"
+
+  - id: UT-2104
+    type: blackbox
+    title: "読み込みの失敗と worker の voxelMemory は mesh:cancel を送ってから止める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-run.ts の失敗"
+    design_ref: "detailed-design.md §17.5.2、functional-design.md §16.10.4"
+    spec_file: site-vantage/test/renderer/mesh/mesh-run.test.ts
+    implemented: false
+    input: "a. ノードの読み込みが自動の再試行の後も permission で失敗 b. worker が failure voxelMemory c. worker が例外"
+    expected: "a は mesh:cancel の後に cloudUnreadable(種別 permission)で止まる。b は voxelMemory で止まる。どちらも mesh:build を呼ばない。c は実行の失敗"
+
+  - id: UT-2105
+    type: blackbox
+    title: "読み込みはメッシュ化だけの 256 MiB の予算を使い、表示が保持しているノードは写しを使う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-run.ts の点の段階"
+    design_ref: "detailed-design.md §17.5.2、detailed-design.md §17.9"
+    spec_file: site-vantage/test/renderer/mesh/mesh-run.test.ts
+    implemented: false
+    input: "選んだノード 10 のうち 4 つを表示が保持している状態で実行し、偽の読み取りの予算の数えを見る"
+    expected: "保持の 4 つは読み取りを呼ばず写しを worker へ渡し、表示の保持の数が変わらない。読み取りの予算が 256 MiB で表示の予算と別"
+
+  - id: UT-2106
+    type: blackbox
+    title: "buildPort を注入すると手順 5 の口だけが差し替わる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-run.ts"
+    design_ref: "detailed-design.md §17.5.2"
+    spec_file: site-vantage/test/renderer/mesh/mesh-run.test.ts
+    implemented: false
+    input: "偽の buildPort を注入して UT-2100 と同じ目標で実行する"
+    expected: "mesh:build の代わりに buildPort が同じ引数で 1 回呼ばれ、他の口の呼び出しの列が UT-2100 と同じ"
+
+  - id: UT-W1130
+    type: whitebox
+    title: "ボクセルの表の広げと衝突と鍵の詰めの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-voxel.ts のボクセルの表"
+    design_ref: "detailed-design.md §17.5.3"
+    spec_file: site-vantage/test/renderer/mesh/mesh-voxel.test.ts
+    implemented: false
+    input: "a. 負荷率 0.9 をまたぐ数のボクセル b. 同じ番地に落ちる番号の組 c. 番号の各軸が −2²⁰・2²⁰ − 1"
+    expected: "a は広げた後も全ボクセルの和が保たれる。b は別のボクセルとして足される。c は鍵から番号へ戻る"
+
+  - id: UT-W1131
+    type: whitebox
+    title: "mesh-depth の分岐(depthBegin 無しの点・同じ距離・行き先の取り違え)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-depth.ts、src/renderer/mesh/mesh-protocol.ts"
+    design_ref: "detailed-design.md §17.5.3"
+    spec_file: site-vantage/test/renderer/mesh/mesh-depth.test.ts
+    implemented: false
+    input: "a. depthBegin の前の node(depth) b. 同じ画素に同じ距離の 2 点 c. depth の格子がある間の node(voxel)"
+    expected: "a は failure invalid。b は距離が同じで点の数 2。c は奥行きの格子を変えずボクセルへ足す"
+
+  - id: UT-W1132
+    type: whitebox
+    title: "MeshRun の分岐(奥行きのタイルあり・パノラマを飛ばした・段階 8 なし)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-run.ts"
+    design_ref: "detailed-design.md §17.5.2"
+    spec_file: site-vantage/test/renderer/mesh/mesh-run.test.ts
+    implemented: false
+    input: "偽の bridge の mesh:pano が a. depthSource 'tile' b. skipped を返す。c. 段階 8 が skip の予定"
+    expected: "a・b は球の読み込みと depthBegin を行わない。b のパノラマは指摘に送らない。c は mesh:compare-pano を呼ばない"

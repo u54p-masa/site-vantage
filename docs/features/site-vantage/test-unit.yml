@@ -25,6 +25,7 @@ meta:
     5. トークン・署名付き URL の漏れを見る試験は、識別できる目印の文字列を偽の IVION に返させ、出力の直列化に目印が無いことを見る。
     6. レンダラは TestBed・WebGL・DOM の描画を使わずクラスを直接作る。CloudView は WebGL を持たない three の Scene の上で試す。
     7. Morton と Brotli の期待値は本体のコードを通さない。Morton は手で決めたビットの固定バイト列、Brotli は node:zlib の brotliCompressSync で作る。
+    8. 推論の部品のメッシュ化(sv_inference/mesh/・input_job.py・childproc.py・pano_depth.py と tests/mesh_room.py・mesh_score.py)は pytest + pytest-cov。cwd は site-vantage/inference/。torch と GPU に依らない試験用の依存で回し、Open3D・NumPy・SciPy は実物を使う。深度推定と Qwen3-VL は tests/fakes/ の偽物。vitest と pytest は tests/vectors/mesh-grid.json・mesh-voxel.json・mesh-depth.json を共有する(詳細設計 §17.8・§17.11)。
   command_scoped: |-
     cd /workspace/site-vantage
     npx vitest run test/main/<モジュール>.test.ts            # 触ったモジュールだけ
@@ -43,12 +44,16 @@ meta:
     # 体積: npx vitest run test/renderer/volume test/main/volume-store test/renderer/services/volume.service test/renderer/view/plan-camera test/renderer/view/plan-input test/renderer/view/polygon-editor test/renderer/view/volume-overlay test/renderer/view/lod-selector test/fake-ivion
     # 計測: npx vitest run test/shared/measure test/main/measure-store test/main/ipc test/main/preload test/shared/bridge-api test/shared/test-probe test/main/settings-store test/renderer/view/pick test/renderer/view/measure test/renderer/view/cloud-view test/renderer/view/cloud-navigator test/renderer/view/site-fit test/renderer/view/site-view-controller test/renderer/services/measure.service test/renderer/services/settings.service
     # POI: npx vitest run test/main/poi-source test/main/site-session test/main/ivion-client test/main/ipc test/main/preload test/main/settings-store test/shared test/renderer/services/poi test/renderer/services/site.service test/renderer/services/settings.service test/renderer/view/poi test/renderer/view/cloud-navigator test/renderer/view/site-view-controller test/renderer/view/constants test/renderer/app/app-sources
+    # メッシュ化: npx vitest run test/shared/mesh-api test/shared/mesh-box test/shared/mesh-grid test/shared/result test/main/mesh test/main/ai test/main/model3d test/main/ipc test/main/preload test/main/settings-store test/main/test-hooks test/renderer/mesh test/renderer/services/mesh.service
+    # メッシュ化(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/test_mesh_*.py tests/test_input_job.py tests/test_childproc.py tests/test_pano_depth.py tests/test_server_mesh.py
   command: |-
     cd /workspace/site-vantage
     npm ci
     npm run typecheck
     npm run test:coverage
     npm run build
+    cd /workspace/site-vantage/inference
+    uv run pytest --cov=sv_inference.mesh --cov=sv_inference.input_job --cov=sv_inference.childproc --cov=sv_inference.pano_depth --cov-branch tests
     cd /workspace
     python3 tests/check_docs_yaml.py --feature site-vantage
     python3 tests/check_unit_test_ids.py --feature site-vantage
@@ -60,6 +65,7 @@ meta:
     volume/volume-accumulator.ts・volume-protocol.ts・volume-reader.ts、view/polygon-editor.ts、main/volume-store.ts は分岐 90% 以上。
     src/main/ の ivion-client.ts・auth-flow.ts・site-session.ts・node-fetcher.ts・token-store.ts・settings-store.ts・instance-store.ts・measure-store.ts・safe-log.ts・test-hooks.ts と main/cache/ の cache-index.ts・pin-ledger.ts・disk-cache.ts・pin-job.ts・cache-service.ts は分岐 90% 以上、src/main/ と src/preload/ の残りは分岐 85% 以上。src/renderer/services/ と view の残りと scripts/ は分岐 85% 以上。
     除外は vitest.config.ts の exclude のとおり(main/main.ts・view/view-engine.ts・view/cloud-view.ts・view/cloud-material.ts・view/crop-layer.ts・view/volume-layer.ts・view/measure-overlay.ts・view/poi-layer.ts・view/poi-icon-image.ts・renderer/app/**・worker の入口(volume.worker.ts を含む)。詳細設計 §1.1・§9.1・§11.1)。除外したファイルの振る舞いを固定するケースは分母に数えない。実測は結果ファイルの meta.coverage_measured。
+    メッシュ化: shared/mesh-api.ts・mesh-box.ts・mesh-grid.ts、main/mesh/mesh-plan.ts・mesh-judge.ts・mesh-arrays.ts、main/ai/axis-grid.ts、renderer/mesh/mesh-voxel.ts・mesh-depth.ts・mesh-marks.ts・mesh-select.ts・mesh-pointed.ts・mesh-faces.ts は分岐 100%。main/mesh/mesh-service.ts・mesh-pano.ts・mesh-input.ts・mesh-output.ts・mesh-glb.ts・mesh-ply.ts・mesh-repository.ts・mesh-work.ts、main/ai/nvr-depth.ts・jpeg-encode.ts、renderer/mesh/mesh-run.ts・mesh-protocol.ts、services/mesh.service.ts は分岐 90% 以上。除外は mesh.worker.ts(入口)・view/mesh/*.ts・app/mesh/*.ts(詳細設計 §17.11)。推論の部品の sv_inference/mesh/・input_job.py・childproc.py・pano_depth.py は pytest-cov の分岐 90% 以上(grid.py・clip.py・schema.py は 100%)。除外は models/depth.py と __main__.py の mesh-child の振り分け(詳細設計 §17.11)。
   parts:                                # ケース本体(この順で連結して読む)
     - test-unit/main-ivion.yml          # IvionClient・AuthFlow(帯は UT-1〜UT-49 / UT-W1〜UT-W19)
     - test-unit/main-points.yml         # SiteSession・dataset-compat・address-policy・node-fetcher(帯は UT-50〜UT-79・UT-90〜UT-119 / UT-W20〜UT-W39。UT-16・UT-17・UT-W4 を受ける)
@@ -85,3 +91,12 @@ meta:
     - test-unit/measure-tool.yml        # 計測の操作: 状態機械・ポインタとキー・視点を当てる(帯は UT-1125〜UT-1149 / UT-W703・UT-W705〜UT-W709。UT-1180〜UT-1184 を受ける)
     - test-unit/measure-data.yml        # 計測の検証・保存・IPC・サービス・断面・コントローラ・試験の口(帯は UT-1150〜UT-1199 / UT-W710〜UT-W719)
     - test-unit/poi.yml                 # POI の表示(帯は UT-600〜UT-799 / UT-W300〜UT-W349)
+    - test-unit/mesh-shared.yml         # メッシュ化: shared の型と検証・箱と格子の式・準備の純関数・可否(帯は UT-2000〜UT-2029 / UT-W1100〜UT-W1109。mesh*.yml 全体で UT-2000〜UT-2199 / UT-W1100〜UT-W1199)
+    - test-unit/mesh-main.yml           # メッシュ化: MeshService・作業の置き場・IPC・推論の口と AI の状態と導入の点検に足すもの(帯は UT-2030〜UT-2069 / UT-W1110〜UT-W1124。UT-2043〜UT-2055・UT-W1111〜UT-W1113 は次のパーツ)
+    - test-unit/mesh-pano.yml           # メッシュ化: パノラマの準備・パノラマの worker thread・入力の送りと結果の受け取り(UT-2043〜UT-2055 / UT-W1111〜UT-W1113)
+    - test-unit/mesh-store.yml          # メッシュ化: 正のメッシュ・GLB・PLY・印のファイル・保存と開き直しと削除(帯は UT-2070〜UT-2089 / UT-W1125〜UT-W1129)
+    - test-unit/mesh-renderer.yml       # メッシュ化: renderer の worker(間引き・奥行きの格子)と MeshRun(帯は UT-2090〜UT-2129 / UT-W1130〜UT-W1149。UT-2107〜UT-2119・UT-W1133〜UT-W1134 は次のパーツ)
+    - test-unit/mesh-faces.yml          # メッシュ化: 面と印・面の選択・指摘の写し・6 面・mesh.service(UT-2107〜UT-2119 / UT-W1133〜UT-W1134)
+    - test-unit/mesh-infer.yml          # メッシュ化: 推論の部品の段の関数(格子・法線・Poisson・膜・穴・切り落とし・色・深度推定・指摘)(帯は UT-2130〜UT-2169 / UT-W1150〜UT-W1169。UT-2155〜UT-2162 は次のパーツ)
+    - test-unit/mesh-room.yml           # メッシュ化: 合成の部屋による精度(UT-2155〜UT-2162)
+    - test-unit/mesh-infer-io.yml       # メッシュ化: 推論の部品の見出し・入力のジョブ・子プロセスと取り消し・段取り・結果・口・調べと確かめ(帯は UT-2170〜UT-2199 / UT-W1170〜UT-W1199)

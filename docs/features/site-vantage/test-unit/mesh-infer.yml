@@ -1,0 +1,407 @@
+# test-unit.yml の分割パーツ(メッシュ化 — 推論の部品の Python の段の関数: 格子と画素の分類・法線・Poisson と密度・膜・穴の補完・切り落とし・色と距離・深度推定と指摘)。帯は UT-2130〜UT-2169 / UT-W1150〜UT-W1169(UT-2155〜UT-2162 の合成の部屋による精度は mesh-room.yml)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: pytest(cwd は site-vantage/inference/)。torch と GPU を使わない。段の関数は mesh/stages.py の入口から呼び、条件と定数は試験の中に書いた値で渡す(§17.7 のとおり段の関数は既定値を持たない)。乱数は default_rng(0)。
+# 共通: 小さな形(平面 1 枚・閉じた箱・1 つの膜)は試験の中で NumPy で作る。深度推定と指摘は tests/fakes/ の偽物。
+cases:
+  - id: UT-2130
+    type: blackbox
+    title: "grid.py の画素 ↔ 方向・近傍は mesh-grid.json の全例で TS と同じ答えを返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/mesh/grid.py"
+    design_ref: "detailed-design.md §17.7.5、detailed-design.md §17.8"
+    spec_file: site-vantage/inference/tests/test_mesh_grid.py
+    implemented: false
+    input: "tests/vectors/mesh-grid.json の画素 ↔ 方向・近傍・分類の全例"
+    expected: "全例が期待の値(方向の誤差 1e-9 以内、画素と分類は一致)"
+
+  - id: UT-2131
+    type: blackbox
+    title: "L での方向は格子の方向を見出しの yaw で −yaw 回したもの"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/grid.py"
+    design_ref: "detailed-design.md §17.2.1、detailed-design.md §17.7.5"
+    spec_file: site-vantage/inference/tests/test_mesh_grid.py
+    implemented: false
+    input: "yaw π/2 で、a. 格子の +X の画素 (512, 1024) の L の方向 b. L の方向 (1, 0, 0) の画素"
+    expected: "a は L の (0, −1, 0)。b は格子の +Y の画素(列 1536)"
+
+  - id: UT-2132
+    type: blackbox
+    title: "画素の分類は near 無し・点群の格子の count3 < 3・far − near の幅・マスクで「決められない」、他は「見えた」"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/mesh/grid.py の分類"
+    design_ref: "detailed-design.md §17.7.5、functional-design.md §16.5.5"
+    spec_file: site-vantage/inference/tests/test_mesh_grid.py
+    implemented: false
+    input: "3 × 3 の近傍を手で決めた格子で、a. 近傍が全部 0 b. 点群の格子で count3 が 2 と 3 c. タイルの格子で count3 が 0 d. near 4 で far − near が 0.30 と 0.31 e. near 10 で 0.50 と 0.51 f. マスクの画素 g. near 0.49 の見えた画素"
+    expected: "a 決められない。b は 2 が決められない・3 が見えた。c は見えた。d・e は前が見えた・後が決められない。f 決められない。g は見えたで光線を出さない。見えた画素の d は near"
+
+  - id: UT-2133
+    type: blackbox
+    title: "estimate_normals は半径 3v・最大 30 点で推定し、fixed の点を近傍に入れず受けた法線を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/normals.py の estimate_normals"
+    design_ref: "detailed-design.md §17.7.6、detailed-design.md §17.7.1"
+    spec_file: site-vantage/inference/tests/test_mesh_normals.py
+    implemented: false
+    input: "z = 0 の 1 m 四方の平面(2 cm 間隔)に、a. fixed なし b. 平面の上 1 cm に法線 (1, 0, 0) の fixed の点 50 個を混ぜる"
+    expected: "a は平面の点の法線が ±(0, 0, 1) から 1° 以内。b は平面の点の法線が a と同じで、fixed の点は (1, 0, 0) のまま"
+
+  - id: UT-2134
+    type: blackbox
+    title: "orient_normals は点を写した最も近いパノラマの側へ向け、写さないパノラマを飛ばし、どれにも写らない点は fallback に従う"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/mesh/normals.py の orient_normals"
+    design_ref: "detailed-design.md §17.7.6、functional-design.md §16.5.3"
+    spec_file: site-vantage/inference/tests/test_mesh_normals.py
+    implemented: false
+    input: "壁 x = 0 の点(法線を ±X に乱して渡す)。パノラマ P1 (−1, 0, 1)・P2 (2, 0, 1) で、格子は a. P1 だけが写す b. 最も近い P2 の格子で壁の前に遮る奥行きがあり P1 が写す c. どちらも写さず fallback が最も近いパノラマ d. c で fallback が指定した点 (5, 0, 1) から離れる側"
+    expected: "a・b は法線の x が負で写したパノラマの番号が P1。c は x が正(P2 の側)で番号 −1。d は x が負で番号 −1"
+
+  - id: UT-2135
+    type: blackbox
+    title: "写したかの判定は d ≤ near + max(0.1 m, d × 1%)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/normals.py の orient_normals"
+    design_ref: "detailed-design.md §17.7.6"
+    spec_file: site-vantage/inference/tests/test_mesh_normals.py
+    implemented: false
+    input: "1 枚のパノラマの格子で点の方向の near が a. 5.0 で d 5.1 と 5.11 b. 20.0 で d 20.2 と 20.21"
+    expected: "a の 5.1・b の 20.2 は写した(番号 0)。5.11・20.21 は写していない(番号 −1)"
+
+  - id: UT-2136
+    type: blackbox
+    title: "16 枚を超えるパノラマがあっても近い 16 枚だけを見る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/normals.py の orient_normals"
+    design_ref: "detailed-design.md §17.7.6、detailed-design.md §17.13"
+    spec_file: site-vantage/inference/tests/test_mesh_normals.py
+    implemented: false
+    input: "点から近い順に 17 枚のパノラマで、近い 16 枚の格子は点を写さず、17 枚目だけが写す"
+    expected: "写したパノラマの番号が −1 で、fallback の向きになる"
+
+  - id: UT-2137
+    type: blackbox
+    title: "depth_for は mesh-depth.json の全例で TS の autoDepth と同じ値"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/poisson.py の depth_for"
+    design_ref: "detailed-design.md §17.7.7"
+    spec_file: site-vantage/inference/tests/test_mesh_poisson.py
+    implemented: false
+    input: "tests/vectors/mesh-depth.json の全例"
+    expected: "全例が期待の値"
+
+  - id: UT-2138
+    type: blackbox
+    title: "poisson は向けた法線の閉じた形から面を張り、頂点ごとの密度を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/poisson.py の poisson"
+    design_ref: "detailed-design.md §17.7.7"
+    spec_file: site-vantage/inference/tests/test_mesh_poisson.py
+    implemented: false
+    input: "半径 1 m の球面の点(2 cm 間隔・外向きの法線)を深さ 9・スレッド 1 で渡す"
+    expected: "密度の数が頂点の数と同じ。頂点の原点からの距離の中央値が 1 m から 1 cm 以内。MeshArrays の頂点が float64・面が int32"
+
+  - id: UT-2139
+    type: blackbox
+    title: "trim_density は q × 頂点の数(床)番目の密度を閾値にし、それより小さい頂点とその面を削る(AC-432)"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/mesh/poisson.py の trim_density"
+    design_ref: "detailed-design.md §17.7.7、functional-design.md §16.5.4"
+    spec_file: site-vantage/inference/tests/test_mesh_poisson.py
+    implemented: false
+    input: "頂点 200 の格子のメッシュに、密度 0〜199(頂点ごとに違う値)を渡す。a. q 0 b. q 1% c. q 0〜10% を 0.5% 刻みで順に"
+    expected: "a は削らず削った面の数 0。b は 0 始まりで 2 番目の値より小さい頂点 2 つとそれを持つ面だけを削る。c の面の数が q について減るか変わらず、削った頂点の集合が前の q の集合を含む"
+
+  - id: UT-2140
+    type: blackbox
+    title: "remove_membranes は見えた点の手前を遮る膜の面を削り、各面の元の面の番号を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/mesh/membrane.py の remove_membranes"
+    design_ref: "detailed-design.md §17.7.8、functional-design.md §16.5.5"
+    spec_file: site-vantage/inference/tests/test_mesh_membrane.py
+    implemented: false
+    input: "x = 2 の壁(面 200)と、x = 1 に張った 0.5 m 四方の膜(面 50)。パノラマ (0, 0, 0) の格子は膜の方向も壁(d = 2)を見えたとする。回数の上限 3"
+    expected: "膜の 50 面が全部削られ、壁の 200 面が残る。返る元の面の番号が壁の面の番号の昇順。印の列が削った面を除いて元の値のまま"
+
+  - id: UT-2141
+    type: blackbox
+    title: "1 枚のパノラマが塞いだとした面は、他のパノラマが見えた面としても削る(AC-434)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/membrane.py"
+    design_ref: "detailed-design.md §17.7.8、functional-design.md §16.5.5"
+    spec_file: site-vantage/inference/tests/test_mesh_membrane.py
+    implemented: false
+    input: "UT-2140 の膜に、膜の上の点を見えたとする 2 枚目のパノラマを足す"
+    expected: "膜の面が削られ、統計のパノラマごとの塞いだ面の数が 1 枚目 50・2 枚目 0"
+
+  - id: UT-2142
+    type: blackbox
+    title: "膜の削除は削った後に場を作り直し、新しく塞いだ面が無くなるか回数の上限で終える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/membrane.py の回"
+    design_ref: "detailed-design.md §17.7.8"
+    spec_file: site-vantage/inference/tests/test_mesh_membrane.py
+    implemented: false
+    input: "x = 0.8・1.2・1.6 に重なった膜 3 枚と x = 2 の壁で、回数の上限が a. 3 b. 2 c. 3 で膜が 1 枚"
+    expected: "a は 3 枚とも削り行った回数 3。b は 2 枚を削り、x = 1.6 の膜が残り回数 2。c は回数 2(2 回目に新しく塞いだ面が無い)"
+
+  - id: UT-2143
+    type: blackbox
+    title: "rays を渡すと、真の画素だけから光線を出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/membrane.py の rays"
+    design_ref: "detailed-design.md §17.7.8、detailed-design.md §17.7.1"
+    spec_file: site-vantage/inference/tests/test_mesh_membrane.py
+    implemented: false
+    input: "UT-2140 の形で、rays が a. 膜の方向の画素の左半分だけ真 b. 全部偽"
+    expected: "a は左半分の画素の光線が当たる膜の面だけが削られる。b は何も削らず統計の画素の数が 0"
+
+  - id: UT-2144
+    type: blackbox
+    title: "塞いだかの幅は max(0.1 m, d × 1%) で、決められない画素でだけ当たった面に塞いだ疑いの印を付ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/mesh/membrane.py の面の判定と印"
+    design_ref: "detailed-design.md §17.7.8、functional-design.md §16.5.5"
+    spec_file: site-vantage/inference/tests/test_mesh_membrane.py
+    implemented: false
+    input: "a. d 5 で面までの t が 4.9 と 4.89 b. d 20 で t が 19.8 と 19.79 c. マスクの画素(決められない)でだけ当たる膜 d. どの光線も当たらない面"
+    expected: "a の 4.89・b の 19.79 の面は削る。4.9・19.8 の面は見えた面で残る。c は削らずに印 4 が付く。d は印が付かない"
+
+  - id: UT-2145
+    type: blackbox
+    title: "膜の統計はパノラマごとの塞いだ面の数・1 回目の見えた画素と決められない画素の割合・行った回数"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/membrane.py の統計"
+    design_ref: "detailed-design.md §17.7.8"
+    spec_file: site-vantage/inference/tests/test_mesh_membrane.py
+    implemented: false
+    input: "格子の画素の 60% を見えた、10% を決められない、30% を奥行きなしにした 2 枚のパノラマで UT-2140 の形を判定する"
+    expected: "統計が設計の項目を持ち、1 回目の割合が手で数えた値と一致し、回数が実際に行った回数"
+
+  - id: UT-2146
+    type: blackbox
+    title: "尺度と偏りは Huber の重みの最小二乗 3 回で外れ値に強く求める"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/mesh/holes.py の尺度と偏り"
+    design_ref: "detailed-design.md §17.7.9、functional-design.md §16.5.7"
+    spec_file: site-vantage/inference/tests/test_mesh_holes.py
+    implemented: false
+    input: "見えた画素の組 20,000 で d = 1.1 × e + 0.2 + 雑音 1 cm、うち 10% を 2 m ずらした外れ値。マスクの画素と推定 0 の画素を混ぜる"
+    expected: "a が 1.1 から 0.01 以内、b が 0.2 から 0.02 以内。マスクの画素と推定 0 の画素を組に入れない"
+
+  - id: UT-2147
+    type: blackbox
+    title: "組の数・a の範囲・残差の中央値を満たさないパノラマは scaleMismatch"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/holes.py"
+    design_ref: "detailed-design.md §17.7.9、functional-design.md §16.5.7"
+    spec_file: site-vantage/inference/tests/test_mesh_holes.py
+    implemented: false
+    input: "雑音のない組で、a. 4,999 組 b. 5,000 組 c. 真の a が 0.49 と 2.01 d. 真の a が 0.5 と 2.0 e. 雑音で残差の中央値が 0.11 m"
+    expected: "a・c・e は scaleMismatch で補う点を作らない。b・d は使う"
+
+  - id: UT-2148
+    type: blackbox
+    title: "穴の画素は補正した e' が範囲の中で、点群の奥行きが無いか 0.1 m 以上奥、メッシュの当たりが無いか e' + max(0.1 m, e' × 2%) より奥"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/holes.py の穴の画素"
+    design_ref: "detailed-design.md §17.7.9、functional-design.md §16.5.7"
+    spec_file: site-vantage/inference/tests/test_mesh_holes.py
+    implemented: false
+    input: "e' 4 の画素で、a. 点群の奥行きなし・メッシュの当たりなし b. メッシュの当たりなしで点群 4.1 と 4.09 c. 点群なしでメッシュの当たり 4.1 と 4.11 d. a でマスクの画素 e. a で e' の点が範囲の外"
+    expected: "a・b の 4.1・c の 4.11 は穴。b の 4.09・c の 4.1・d・e は穴でない"
+
+  - id: UT-2149
+    type: blackbox
+    title: "補う点は写真の色とパノラマへ向く法線を付け、代表の点のあるボクセルの点を捨て、同じボクセルの点を平均する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/holes.py の fill_holes"
+    design_ref: "detailed-design.md §17.7.9、detailed-design.md §17.7.1"
+    spec_file: site-vantage/inference/tests/test_mesh_holes.py
+    implemented: false
+    input: "穴の画素 4 つで、e' の点が a. 代表の点のあるボクセル b. 同じ空のボクセルに 2 つ(色 (10, 0, 0)・(20, 0, 0)) c. 別の空のボクセル"
+    expected: "a は捨てる。b は 1 点で位置が 2 点の平均・色 (15, 0, 0)。c は 1 点。どれも法線がそのパノラマへ向き、元のパノラマの番号を持つ。パノラマごとの使い方が used"
+
+  - id: UT-2150
+    type: blackbox
+    title: "clip_to_box は箱の 6 面で三角形を切り、外を捨て、parent を返し、切り口の頂点を隣の面と共有する"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/mesh/clip.py の clip_to_box"
+    design_ref: "detailed-design.md §17.7.10、functional-design.md §16.5.8"
+    spec_file: site-vantage/inference/tests/test_mesh_clip.py
+    implemented: false
+    input: "半分の辺 (1, 1, 1) の箱で、a. 中の三角形 b. 外の三角形 c. 頂点 1 つが外 d. 頂点 2 つが外 e. x = 1 をまたぐ辺を共有する 2 つの三角形 f. 1 つの角をまたぐ大きな三角形"
+    expected: "a は残り、b は消える。c は 2 面、d は 1 面に分かれ、parent が元の面の番号。e の切り口の新しい頂点が 1 つで両方の面が使い、x がちょうど 1。f の頂点が全部箱の内(各辺の半分 + 0.1 mm)。切り口を閉じる面が無い"
+
+  - id: UT-2151
+    type: blackbox
+    title: "切り落としは面積 1e-12 m² 未満の面を捨て、使われない頂点を除く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/clip.py"
+    design_ref: "detailed-design.md §17.7.10"
+    spec_file: site-vantage/inference/tests/test_mesh_clip.py
+    implemented: false
+    input: "a. 箱の面のすぐ外に頂点 1 つが 1e-7 m だけ出た三角形 b. 全部が外の面だけが使う頂点"
+    expected: "a は切った後の細い面が 1e-12 m² 未満なら捨てられ、残った面の面積の和が元の三角形の箱の内の面積と 1e-9 以内。b の頂点が残らない"
+
+  - id: UT-2152
+    type: blackbox
+    title: "colorize は頂点に最も近い点の色、distance_marks は重心から最も近い代表の点までの距離で閾値を超えた面に印を付ける(AC-444)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/colorize.py"
+    design_ref: "detailed-design.md §17.7.10、functional-design.md §16.5.8"
+    spec_file: site-vantage/inference/tests/test_mesh_colorize.py
+    implemented: false
+    input: "面 4 の平面と、代表の点(赤)と補う点(青)。a. 補う点に最も近い頂点の色 b. 補う点だけが近い面の距離 c. 閾値 0.01〜0.20 を 0.01 刻み"
+    expected: "a は青。b は補う点を除いた代表の点までの距離。c は印の付く面の数が閾値について減るか変わらない"
+
+  - id: UT-2153
+    type: blackbox
+    title: "compare.py は面の組を 1 つの問いで偽の Qwen3-VL に見せ、箱の JSON を読み、読めない箱を dropped に数える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/compare.py"
+    design_ref: "detailed-design.md §17.7.11"
+    spec_file: site-vantage/inference/tests/test_mesh_compare.py
+    implemented: false
+    input: "偽の Qwen3-VL が面ごとに a. 正しい box_2d 2 つ b. 読めない箱 1 つと正しい 18 個 c. label が 250 字 を返す"
+    expected: "問いが写真と描画の 2 枚を持ち温度 0。a は items 2・dropped 0。b は items 16・dropped 1。c は 200 字に切る。結果が {faces, model, tier}"
+
+  - id: UT-2154
+    type: blackbox
+    title: "pano_depth は大きさを確かめ、GPU のメモリの不足を 503 gpuMemory、時間切れ・失敗を 200 の中の status で返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/pano_depth.py"
+    design_ref: "detailed-design.md §17.7.11、detailed-design.md §17.3.3"
+    spec_file: site-vantage/inference/tests/test_pano_depth.py
+    implemented: false
+    input: "偽の深度推定のモデルで、a. 2,048 × 1,024 の RGB b. 2,047 × 1,024 c. モデルが CUDA のメモリの不足 d. 時間切れ e. モデルの例外"
+    expected: "a は status ok で float32 × 2,048 × 1,024 の m の奥行きとモデルの名前・精度。b は badFormat。c は 503 gpuMemory。d は timeout、e は modelFailed(例外の文を返さない)"
+
+  - id: UT-W1150
+    type: whitebox
+    title: "grid.py の分類の分岐の順(複数の条件が同時に当たる画素)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/grid.py"
+    design_ref: "detailed-design.md §17.7.5"
+    spec_file: site-vantage/inference/tests/test_mesh_grid.py
+    implemented: false
+    input: "a. マスクで count3 < 3 b. near が無くマスク c. 出どころがタイルで far − near が大きい"
+    expected: "a・b・c とも決められない"
+
+  - id: UT-W1151
+    type: whitebox
+    title: "法線の分岐(格子 0 枚・fixed が全部・候補が 16 枚未満)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/normals.py"
+    design_ref: "detailed-design.md §17.7.6"
+    spec_file: site-vantage/inference/tests/test_mesh_normals.py
+    implemented: false
+    input: "a. grids が空で fallback が指定した点 b. 全点が fixed c. パノラマ 3 枚"
+    expected: "a は全点が fallback の向きで番号 −1。b は受けた法線をそのまま返す。c は 3 枚を順に見る"
+
+  - id: UT-W1152
+    type: whitebox
+    title: "膜の分岐(当たりなし・光線の束の境・回数の上限 1)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/membrane.py"
+    design_ref: "detailed-design.md §17.7.8"
+    spec_file: site-vantage/inference/tests/test_mesh_membrane.py
+    implemented: false
+    input: "a. 光線がどの面にも当たらない b. 光線の数が 262,144 と 262,145 c. 回数の上限 1"
+    expected: "a は何も削らず印も付けない。b は束が 1 つと 2 つで結果が同じ。c は 1 回で終える"
+
+  - id: UT-W1153
+    type: whitebox
+    title: "穴の補完の分岐(推定のある格子 0 枚・穴の画素 0・Huber の尺度の下限)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/holes.py"
+    design_ref: "detailed-design.md §17.7.9"
+    spec_file: site-vantage/inference/tests/test_mesh_holes.py
+    implemented: false
+    input: "a. estimate を持つ格子が無い b. 穴の画素が 0 c. d = 1.1 × e + 0.2 ちょうどで残差が全部 0 の組 5,000"
+    expected: "a・b は補う点が 0 個で例外を投げない。c は尺度の下限 1 mm を使い、a = 1.1・b = 0.2 を返す"
+
+  - id: UT-W1154
+    type: whitebox
+    title: "切り落としの s の符号の組の分岐(面の上の頂点を含む)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/clip.py"
+    design_ref: "detailed-design.md §17.7.10"
+    spec_file: site-vantage/inference/tests/test_mesh_clip.py
+    implemented: false
+    input: "1 つの箱の面に対し、3 頂点の s が a. (−, 0, 0) b. (0, 0, 0) c. (+, 0, 0) d. (+, 0, −) e. (+, +, 0)"
+    expected: "a・b は残す。c・e は捨てる。d は 1 面に切り、新しい頂点は s が + と − の辺の上の 1 つだけ"
+
+  - id: UT-W1155
+    type: whitebox
+    title: "色と距離の分岐(補う点なし)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/mesh/colorize.py"
+    design_ref: "detailed-design.md §17.7.10"
+    spec_file: site-vantage/inference/tests/test_mesh_colorize.py
+    implemented: false
+    input: "補う点が 0 個の配列"
+    expected: "色が代表の点だけから決まり、例外を投げない"
