@@ -17,7 +17,7 @@ updated: 2026-11-03
 | [`test-functional/shell.yml`](test-functional/shell.yml) | 3 パネルとトップバー、開閉と幅、ja/en、ライト/ダーク、設定の保存 | FT-1〜FT-16 |
 | [`test-functional/instance-login.yml`](test-functional/instance-login.yml) | インスタンス、ログイン、トークンの更新と復元 | FT-17〜FT-41 |
 | [`test-functional/site-dataset.yml`](test-functional/site-dataset.yml) | サイト、データセット、古い結果の破棄 | FT-42〜FT-51・FT-90 |
-| [`test-functional/view.yml`](test-functional/view.yml) | 点群表示、状態行、視点操作、全体表示 | FT-52〜FT-70 |
+| [`test-functional/view.yml`](test-functional/view.yml) | 点群表示、状態行、視点操作、全体表示 | FT-52〜FT-70・FT-91 |
 | [`test-functional/failure-guard.yml`](test-functional/failure-guard.yml) | 失敗表示、Electron の守り、パッケージ | FT-71〜FT-89 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
@@ -43,7 +43,7 @@ updated: 2026-11-03
 
 - 領域・行・ボタンは `data-testid`(`site-vantage/src/renderer/app` を参照)で引き、表示は `innerText` で読む。期待値は機能設計書から決める。
 - 手順 A(インスタンスの追加): `instance-add`、`dialog-url` に URL、`dialog-name` に表示名(ケースが示すとき)、`dialog-add`。`instance-row` が増えるまで待つ。
-- 口 H: メインの evaluate で `globalThis.__siteVantageTest` の `setTokens`・`takeOpenedUrls`・`blocked` を呼ぶ。トークンは `electronApp.evaluate` の引数で渡し、Playwright の trace を切った区間で呼ぶ。
+- 口 H: メインの evaluate で `globalThis.__siteVantageTest` の `setTokens`・`takeOpenedUrls`・`blocked`・`secretProbe` を呼ぶ。トークンは `electronApp.evaluate` の引数で渡し、Playwright の trace を切った区間で呼ぶ。
 - 落ち着くのを待つ: `view-loading` が無く、`view-drawn` の文字が 2 秒変わらない状態まで待つ。
 - 色の画素: `view-canvas` の要素スクリーンショットで、RGB のすべてが指定の色から ±16 以内の画素の数を N(色)、その外接矩形を B(色) と書く。状態行と「全体を表示」に重なる領域は数えない。
 - 画の比較: 2 枚の RGB の差の絶対値の平均を D とし、「変わる」は D ≥ 2、「変わらない」は D ≤ 0.5。
@@ -60,7 +60,8 @@ updated: 2026-11-03
 - トークン: `h.<base64url の claims>.s` の形で、claims に `exp`・`iat`・`SVSECRET` を含む。既定の期限はアクセストークン 1 時間、refresh token 30 日。`exchange` の `principal` のユーザー名は `user01`。
 - 承認を立てる: `takeOpenedUrls` の URL の mandate について、偽 IVION の `validate` が `authorized: true` を返すようにする。
 - 手順 G(ログイン): 手順 A でインスタンスを足して行を押し、`login-start` を押し、承認を立てて `site-list` が出るまで待つ。
-- 手順 T(トークンの注入): 手順 A でインスタンスを足し、口 H の `setTokens(url, {accessToken, refreshToken})` を呼んで行を押す。`persist` はケースが示すときだけ付ける。
+- 手順 T(トークンの注入): 手順 A でインスタンスを足し、口 H の `setTokens(url, {accessToken, refreshToken})` を呼んで行を押す。`persist` はケースが示すときだけ付ける。偽 IVION だけで使う。
+- 箱: データセット一覧の `bounding_box_min`・`bounding_box_max` と metadata の `boundingBox` は、どちらも点を置いた箱とする。サイトの箱と範囲はデータセット一覧の箱から決まる(機能設計 §2.5.1)。
 - 署名付き URL: 既定で `{instance}/_cdn/?sig=SVSECRET<通番>`、`expires_at_millis` は 1 時間後。Range は `206` と正しい `Content-Range` で返す。
 - 記録: 全要求の時刻・メソッド・パス・`X-Authorization` の有無・`Range`・応答の状態・接続が途中で切られたかを控える。以下「要求の記録」。
 - 振る舞いの差し替え(手順 S): パスの前方一致と回数を指定して、状態コード n を返す / 接続を切る(`drop`)/ 応答を止めて解放されるまで保つ(`hold`)/ Range に `200` と全体で返す / `Content-Range` をずらす / 本文を短くする・長くする / Brotli を壊す / JSON を壊す、に替える。
@@ -87,12 +88,11 @@ updated: 2026-11-03
 
 ### 2.4. 実 IVION kke(接続先: kke)
 
-実データでの読み取りの確認に使う。接続先は `https://kke.navvis-enterprise.com/iv`、サイトは RVCテスト２(環境 `dev-default` と同じ)。
+実データでの読み取りの確認に使う。接続先・サイト・アカウントは [docs/testing/test-environments.json](../../testing/test-environments.json) の環境 `dev-site-vantage`(接続先 `https://kke.navvis-enterprise.com/iv`、サイト RVCテスト２、アカウント `umeda_test`)を正とし、`test-environments.local.json` があればキー単位で上書きする。
 
-- 手順 K: 手順 A で kke を足し、口 H の `setTokens(url, {accessToken})` を呼んで行を押す。`refreshToken` と `persist` は渡さない(更新の口を呼ばない)。
-- トークンの入手: 試験の script は環境変数 `SV_E2E_KKE_ACCESS_TOKEN` から読む(値はコミット対象へ書かない)。無い・期限切れで 401 が返るときは kke のケースを blocked にする。
+- 手順 K: `site-vantage/e2e/support/kke.ts` の `loginKke` で、承認画面を通してログインする。手順 A で kke を足して行を押し、`login-start` を押し、口 H の `takeOpenedUrls` で取った承認画面の URL を Playwright の Chromium で開いて `umeda_test` で IVION に入り、Allow を押して `site-list` が出るまで待つ。トークンは画面と口 H のどちらでも扱わない。
+- パスワード: 環境の `passwordEnv` が指す環境変数からだけ読み、出力・保存しない(値はコミット対象へ書かない)。環境変数が無いときは kke のケースを blocked にする。判定 X は、同じ範囲にパスワードが現れないことと、同じ範囲を口 H の `secretProbe` に渡したアクセストークン・refresh token・署名付き URL の一致が 0 件であることで見る(実 IVION の発行した値は試験側が持たないため)。
 - 読み取りのみ: サイト・データセット・POI の作成・変更・削除を行わない。後片付けはローカルだけで、kke 側には消すものが無い。
-- ログインの承認(人の操作を要する)はここでは流さない。総合試験が持つ。
 
 ### 2.5. mmview2 の比較(手順 M)
 

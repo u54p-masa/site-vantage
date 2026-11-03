@@ -252,7 +252,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | `globalThis.__siteVantageTest.setTokens(url, {accessToken?, refreshToken?, persist?})` | インスタンスを無ければ追加し、トークンをメモリへ入れて `loggedIn` にする。`persist` が真でなければファイルへ書かない。戻りはない |
 | `takeOpenedUrls()` | `shell.openExternal` の代わりに控えた URL を取り出す。有効な間は既定のブラウザを開かず、E2E が Playwright のブラウザで承認画面を操作する |
 | `blocked()` | `NetworkGuard` の遮断の数 |
-| `memoryBudget()` | 総合試験 §2.7 の 7 項目。レンダラの値は `executeJavaScript` で `shared/test-probe.ts` の口を読み、`CloudView` が読む口を持たない値と 3D 表示の前は null |
+| `memoryBudget()` | 総合試験 §2.7 の 7 項目。レンダラの値は `executeJavaScript` で `shared/test-probe.ts` の口を読む。口は `CloudView` の読み取り専用の `inFlightBytes`・`retainedBytes`(載せたノードと階層の木の保持)・`evictedNodes`(捨てたノードの累計)・`deferredRequests`(予約できずに待った回数の累計)を写し、3D 表示の前は null |
 | `tokenStats(url)` | アクセストークンの更新の成功の回数と `exp`(ミリ秒)。登録が無ければ null |
 | `ipcLog()` | 全チャネルの呼び出しと `auth:changed` の向き・引数・応答。受け取った秘密を `[secret:<種類>]` へ伏せて控え、バイト列は長さと目印だけにする |
 | `secretProbe(input)` | 文字列・バイト列の中の、受け取った秘密(アクセス・refresh token、署名付き URL の全体とクエリ)と目印の一致の件数と、種類ごとの受け取りの件数 |

@@ -1,14 +1,16 @@
 // shared/test-probe.ts(詳細設計 §3.4)。レンダラの側の試験の口は view の口から値を読み、メインはその戻りを確かめて使う。
+import { Scene } from 'three';
 import { describe, expect, it } from 'vitest';
-import { RENDERER_BUDGET_EXPRESSION, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parseRendererBudget } from '../../src/shared/test-probe.ts';
+import { RENDERER_BUDGET_EXPRESSION, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parseRendererBudget, type RendererBudgetSource } from '../../src/shared/test-probe.ts';
+import { CloudView, type NodeLoader } from '../../src/renderer/view/cloud-view.ts';
 
 describe('UT-373 レンダラの口は 3D 表示ができるまで null で、できたら読み込み途中の予約を返す', () => {
-  it('view が無ければ null、あれば inFlightBytes を読み、口を持たない値は null', () => {
-    let view: { inFlightBytes: number } | null = null;
+  it('view が無ければ null、あれば inFlightBytes を読む', () => {
+    let view: { -readonly [K in keyof RendererBudgetSource]: RendererBudgetSource[K] } | null = null;
     const probe = createRendererProbe(() => view);
     expect(probe.memoryBudget()).toBeNull();
-    view = { inFlightBytes: 42 };
-    expect(probe.memoryBudget()).toEqual({ inFlightBytes: 42, retainedBytes: null, evictedNodes: null, deferredRequests: null });
+    view = { inFlightBytes: 42, retainedBytes: 0, evictedNodes: 0, deferredRequests: 0 };
+    expect(probe.memoryBudget()?.inFlightBytes).toBe(42);
     view.inFlightBytes = 0;
     expect(probe.memoryBudget()?.inFlightBytes).toBe(0);
   });
@@ -27,5 +29,20 @@ describe('UT-373 レンダラの口は 3D 表示ができるまで null で、�
     for (const bad of [null, undefined, 1, 'x', {}, { ...good, inFlightBytes: null }, { ...good, retainedBytes: -1 }, { ...good, evictedNodes: Infinity }, { ...good, deferredRequests: '0' }]) {
       expect(parseRendererBudget(bad), JSON.stringify(bad)).toBeNull();
     }
+  });
+});
+
+describe('UT-377 レンダラの口は CloudView の保持・捨てたノード・待った回数を null にせず返す', () => {
+  it('実物の CloudView を読み、4 項目とも数を返す', () => {
+    const loader: NodeLoader = { loadNode: () => new Promise(() => undefined), loadProxy: () => new Promise(() => undefined) };
+    const view = new CloudView(new Scene(), loader, { stats: () => undefined, changed: () => undefined });
+    const budget = createRendererProbe(() => view).memoryBudget();
+    expect(budget).toEqual({ inFlightBytes: 0, retainedBytes: 0, evictedNodes: 0, deferredRequests: 0 });
+    expect(parseRendererBudget(budget)).toEqual(budget);
+  });
+
+  it('各項目を取り違えずに写す', () => {
+    const view: RendererBudgetSource = { inFlightBytes: 1, retainedBytes: 2, evictedNodes: 3, deferredRequests: 4 };
+    expect(createRendererProbe(() => view).memoryBudget()).toEqual({ inFlightBytes: 1, retainedBytes: 2, evictedNodes: 3, deferredRequests: 4 });
   });
 });

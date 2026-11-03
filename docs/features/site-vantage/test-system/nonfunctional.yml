@@ -9,7 +9,7 @@ cases:
     status: active
     priority: high
     req_ref: "AC-31, requirements.md §4.1 最初の表示, requirements.md §4.1 測定の条件"
-    precondition: "環境 W(GPU 必須。devcontainer のソフトウェア描画では判定しない)。kke の RVCテスト２、点の上限 800 万点(既定)。トークンを入れた開発のビルドで起こす。回線・画面・キャッシュ・反復は §2.8 に従う。"
+    precondition: "環境 W(GPU 必須。devcontainer のソフトウェア描画では判定しない)。kke の RVCテスト２、点の上限 800 万点(既定)。開発のビルドで起こし、§2.5 のアカウントで承認してログインする。回線・画面・キャッシュ・反復は §2.8 に従う。"
     steps:
       - "§2.8 の新しい起動で kke を選び、サイトの一覧が出たらトレースを始めて、RVCテスト２を押す。"
       - "押した入力の時刻から、トレースの画面の記録に最初の点の画素が現れる時刻までを読む。"
@@ -90,10 +90,11 @@ cases:
     steps:
       - "ログイン(承認)→ サイトの一覧 → S-A を開く → 点を読む → 更新 → 署名付き URL の取り直し → ログアウト、の順に操作する。"
       - "点を読んだ時点とログアウトの後に CDP でヒープのスナップショットを取る。"
-      - "`ipcLog()` の全チャネルの引数と応答・スナップショット・DOM・`localStorage`・`sessionStorage`・CDP の通信の記録を、照合の値・目印で検索する。"
+      - "`ipcLog()` を直列化して `[secret:` の印を数える。スナップショット・DOM・`localStorage`・`sessionStorage`・CDP の通信の記録を、照合の値・目印で検索する。"
     expected:
       - "`ipcLog()` に機能設計 §1.3 の全チャネルが 1 回以上ある。"
-      - "どこにも照合の値と目印が無い。"
+      - "`ipcLog()` に `[secret:` の印が無い(メインが受け取った秘密がプロセス間の口を通っていない)。"
+      - "スナップショット・DOM・ストレージ・通信の記録のどこにも照合の値と目印が無い。"
       - "レンダラの通信は `app://site-vantage/` と `blob:`・`data:` だけである。"
       - "`ipcLog()` に現れる URL は、利用者が入力したインスタンスの URL だけである。"
       - "結果には検索の件数だけを残し、値を残さない。"
@@ -106,13 +107,13 @@ cases:
     status: active
     priority: normal
     req_ref: "AC-33, AC-35, requirements.md §4.2 トークン, requirements.md §4.2 ログ"
-    precondition: "環境 K。作業フォルダを作り、アクセストークンを入れる(§2.5)。CDP の Network を有効にする。標準出力・標準エラーと開発者ツールのコンソールを控える。"
+    precondition: "環境 K。作業フォルダを作り、承認でログインする(§2.5)。CDP の Network を有効にする。標準出力・標準エラーと開発者ツールのコンソールを控える。"
     steps:
       - "RVCテスト２を開き、点を読み、視点を動かす。"
-      - "`ipcLog()` の全チャネルの引数と応答・ヒープのスナップショット・DOM・ストレージ・CDP の通信の記録・控えたログ・`userData` の全ファイルを、それぞれ `secretProbe()` に渡す。"
+      - "`ipcLog()` の直列化・ヒープのスナップショット・DOM・ストレージ・CDP の通信の記録・控えたログ・`userData` の全ファイルを、それぞれ `secretProbe()` に渡す。"
     expected:
-      - "`secretProbe()` の発行の件数で、署名付き URL が 1 件以上発行されている(0 件なら blocked)。"
-      - "どの入力でも、アクセストークンと署名付き URL(全体とクエリ)の一致が 0 件である。"
+      - "`secretProbe()` の受け取りの件数で、アクセストークンと署名付き URL が 1 件以上ある(0 件なら blocked)。"
+      - "どの入力でも、アクセストークン・refresh token・署名付き URL(全体とクエリ)の一致が 0 件である(`ipcLog()` では `[secret:` の印の件数が一致に加わる)。"
       - "結果には件数だけを残し、値を残さない。"
     cleanup: "作業フォルダを消す。"
 
@@ -273,7 +274,7 @@ cases:
     status: active
     priority: normal
     req_ref: "AC-37, requirements.md §4.2 通信先"
-    precondition: "環境 K。作業フォルダを作り、アクセストークンを入れる(§2.5)。"
+    precondition: "環境 K。作業フォルダを作り、承認でログインする(§2.5)。"
     steps:
       - "RVCテスト２を開き、点が描かれるまで待つ。"
       - "`allowlist()` を読む。"

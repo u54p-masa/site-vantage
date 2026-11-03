@@ -101,6 +101,10 @@ export class CloudView {
   /** マスクの後の点数が 0 だったノード(Points を作らず、頼み直さない)。 */
   readonly #emptyNodes = new Set<string>();
   #time = 0;
+  /** 保持の予算と点の上限で捨てたノードの数(累計)。 */
+  #evictedNodes = 0;
+  /** 読み込み途中の予約ができずに要求を出さずに待った回数(累計)。 */
+  #deferredRequests = 0;
   /** busy を受けたら、この時刻まで新しい要求を出さない。 */
   #pausedUntil = 0;
 
@@ -175,6 +179,21 @@ export class CloudView {
     return this.#inFlight.used;
   }
 
+  /** 保持の合計(載せたノードと階層の木。§4.1 の数え方。試験と状態の確かめ用)。 */
+  get retainedBytes(): number {
+    return this.#cache.totalBytes + this.#treeBytes();
+  }
+
+  /** 保持の予算と点の上限で捨てたノードの数(累計。試験と状態の確かめ用)。 */
+  get evictedNodes(): number {
+    return this.#evictedNodes;
+  }
+
+  /** 読み込み途中の予約ができずに要求を出さずに待った回数(累計。試験と状態の確かめ用)。 */
+  get deferredRequests(): number {
+    return this.#deferredRequests;
+  }
+
   /** 消すデータセットを替える: 消したデータセットの世代を進め、Group を隠し、読み込みを取り消す。読み込み済みのノードは捨てない。 */
   setHidden(hidden: ReadonlySet<number>): void {
     for (const id of this.#groups.keys()) {
@@ -228,7 +247,10 @@ export class CloudView {
   }
 
   #evict(byteLimit: number): void {
-    for (const removed of this.#cache.evict(this.#budget, this.#selectedKeys, byteLimit)) this.#disposeNode(removed.key, removed.value);
+    for (const removed of this.#cache.evict(this.#budget, this.#selectedKeys, byteLimit)) {
+      this.#evictedNodes++;
+      this.#disposeNode(removed.key, removed.value);
+    }
   }
 
   /**
@@ -290,7 +312,10 @@ export class CloudView {
       const requests = plan.visibility === null ? 1 : 2;
       if (inUse + requests > MAX_NODE_LOADS) return;
       const bytes = chunkLoadBytes(plan.cloud.size) + (plan.visibility === null ? 0 : chunkLoadBytes(plan.visibility.size));
-      if (!this.#inFlight.reserve(bytes)) return;
+      if (!this.#inFlight.reserve(bytes)) {
+        this.#deferredRequests++;
+        return;
+      }
       inUse += requests;
       this.#startProxy(k, p.dataset, p.name, plan, requests, bytes);
     }
@@ -315,7 +340,10 @@ export class CloudView {
       const limit = this.#retainedLimit - this.#treeBytes() - estimate;
       this.#evict(limit);
       if (this.#cache.totalBytes > limit) return;
-      if (!this.#inFlight.reserve(bytes)) return;
+      if (!this.#inFlight.reserve(bytes)) {
+        this.#deferredRequests++;
+        return;
+      }
       inUse += requests;
       this.#startNode(k, s, plan, requests, bytes);
     }

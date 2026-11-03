@@ -483,7 +483,7 @@ cases:
     input: "2 つを購読して片方を 2 回解除する"
     expected: "残りの購読は auth:changed を受け続ける"
 
-  # UT-367〜UT-373 は帯の外から採った(試験の口の読み取りの口。2026-11-03 の指示で UT-365 以降)。
+  # UT-367〜UT-373・UT-377 は帯の外から採った(試験の口の読み取りの口。2026-11-03 の指示で UT-365 以降・UT-376 以降)。
   - id: UT-367
     type: blackbox
     title: "memoryBudget はレンダラの予算とメインの見積もり・数を合わせて返す"
@@ -573,4 +573,17 @@ cases:
     spec_file: site-vantage/test/shared/test-probe.test.ts
     implemented: true
     input: "a. view が無い・inFlightBytes が 42・0 の view で読む b. 対象へ置き、メインの式を読む c. 正しい形・余分な項目・欠けた項目・負・Infinity・文字列の戻りを確かめる"
-    expected: "1. a は null、42、0。口を持たない 3 項目は null。2. b は決まった名前で置かれ、式がその名前を読む。3. c は正しい形だけを通し、余分な項目を落とす"
+    expected: "1. a は null、42、0。2. b は決まった名前で置かれ、式がその名前を読む。3. c は正しい形だけを通し、余分な項目を落とす"
+
+  - id: UT-377
+    type: blackbox
+    title: "レンダラの口は CloudView の保持・捨てたノード・待った回数を null にせず返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の createRendererProbe"
+    design_ref: "detailed-design.md §3.4"
+    spec_file: site-vantage/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. 作ったばかりの実物の CloudView を読む b. 4 項目が 1・2・3・4 の view を読む"
+    expected: "1. a は 4 項目とも 0 で null が無く、メインの形の検査を通る。2. b は inFlightBytes 1・retainedBytes 2・evictedNodes 3・deferredRequests 4 を取り違えずに返す"

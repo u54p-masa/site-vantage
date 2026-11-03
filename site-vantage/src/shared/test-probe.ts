@@ -1,11 +1,12 @@
 // 試験の口のレンダラの側(詳細設計 §3.4)。--test-hooks のビルドでだけ置き、メインの memoryBudget が executeJavaScript で読む。
+import type { CloudView } from '../renderer/view/cloud-view.ts';
 
 export const RENDERER_PROBE_GLOBAL = '__siteVantageTestRenderer';
 
 /** メインが executeJavaScript へ渡す式(レンダラの主ワールドで評価する)。束で落ちるよう文字列の定数で書く。 */
 export const RENDERER_BUDGET_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.memoryBudget() ?? null';
 
-/** レンダラの予算の値。CloudView が読む口を持たない値は null。 */
+/** レンダラの予算の値。メインは形が合わない戻りの値を null にする。 */
 export interface RendererBudget {
   readonly inFlightBytes: number;
   readonly retainedBytes: number | null;
@@ -18,12 +19,15 @@ export interface RendererProbe {
   memoryBudget(): RendererBudget | null;
 }
 
+/** 口が読む CloudView の値。 */
+export type RendererBudgetSource = Pick<CloudView, 'inFlightBytes' | 'retainedBytes' | 'evictedNodes' | 'deferredRequests'>;
+
 /** view は 3D 表示ができるまで null を返す。 */
-export function createRendererProbe(view: () => { readonly inFlightBytes: number } | null): RendererProbe {
+export function createRendererProbe(view: () => RendererBudgetSource | null): RendererProbe {
   return {
     memoryBudget: () => {
       const v = view();
-      return v === null ? null : { inFlightBytes: v.inFlightBytes, retainedBytes: null, evictedNodes: null, deferredRequests: null };
+      return v === null ? null : { inFlightBytes: v.inFlightBytes, retainedBytes: v.retainedBytes, evictedNodes: v.evictedNodes, deferredRequests: v.deferredRequests };
     },
   };
 }

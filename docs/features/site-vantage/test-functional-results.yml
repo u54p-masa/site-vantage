@@ -4,13 +4,13 @@
 # 判定できないものを「たぶん通る」で pass にしない。pass は確認した事実にだけ付ける。blocked は note に「何が足りずに判定できなかったか」を書く
 
 meta:
-  feature: <feature-slug>
+  feature: site-vantage
   kind: functional
-  updated: <YYYY-MM-DD>
+  updated: '2026-11-03'
   last_run:
     date:                    # 実施日
     by:                      # 実施者(エージェント名 / 人間)
-    task: ../../tasks/done/<ID>.md   # 実施したタスク(記録欄に詳細)
+    task: ../../tasks/doing/20261103-site-vantage-ivion-site-view.md   # 実施したタスク(記録欄に詳細)
     environment: ""         # 対象環境(URL / ローカル)
     renderer: ""            # 実効レンダラ(GPU / SwiftShader 等。E2E は必須)
     summary: {pass: 0, fail: 0, blocked: 0, untested: 0}
@@ -18,4 +18,94 @@ meta:
     common_causes: []        # blocked / fail の共通原因(1 件 1 行)
 
 results:
-  FT-1: {status: untested, date: , note: ""}
+  FT-71: {status: untested}
+  FT-72: {status: untested}
+  FT-73: {status: untested}
+  FT-74: {status: untested}
+  FT-75: {status: untested}
+  FT-76: {status: untested}
+  FT-77: {status: untested}
+  FT-78: {status: untested}
+  FT-79: {status: untested}
+  FT-80: {status: untested}
+  FT-81: {status: untested}
+  FT-82: {status: untested}
+  FT-83: {status: untested}
+  FT-84: {status: untested}
+  FT-85: {status: untested}
+  FT-86: {status: untested}
+  FT-87: {status: untested}
+  FT-88: {status: untested}
+  FT-89: {status: untested}
+  FT-17: {status: untested}
+  FT-18: {status: untested}
+  FT-19: {status: untested}
+  FT-20: {status: untested}
+  FT-21: {status: untested}
+  FT-22: {status: untested}
+  FT-23: {status: untested}
+  FT-24: {status: untested}
+  FT-25: {status: untested}
+  FT-26: {status: untested}
+  FT-27: {status: untested}
+  FT-28: {status: untested}
+  FT-29: {status: untested}
+  FT-30: {status: untested}
+  FT-31: {status: untested}
+  FT-32: {status: untested}
+  FT-33: {status: untested}
+  FT-34: {status: untested}
+  FT-35: {status: untested}
+  FT-36: {status: untested}
+  FT-37: {status: untested}
+  FT-38: {status: untested}
+  FT-39: {status: untested}
+  FT-40: {status: untested}
+  FT-41: {status: untested}
+  FT-1: {status: untested}
+  FT-2: {status: untested}
+  FT-3: {status: untested}
+  FT-4: {status: untested}
+  FT-5: {status: untested}
+  FT-6: {status: untested}
+  FT-7: {status: untested}
+  FT-8: {status: untested}
+  FT-9: {status: untested}
+  FT-10: {status: untested}
+  FT-11: {status: untested}
+  FT-12: {status: untested}
+  FT-13: {status: untested}
+  FT-14: {status: untested}
+  FT-15: {status: untested}
+  FT-16: {status: untested}
+  FT-42: {status: untested}
+  FT-43: {status: untested}
+  FT-44: {status: untested}
+  FT-45: {status: untested}
+  FT-46: {status: untested}
+  FT-47: {status: untested}
+  FT-48: {status: untested}
+  FT-49: {status: untested}
+  FT-50: {status: untested}
+  FT-51: {status: untested}
+  FT-90: {status: untested}
+  FT-52: {status: untested}
+  FT-53: {status: untested}
+  FT-54: {status: untested}
+  FT-55: {status: untested}
+  FT-56: {status: untested}
+  FT-57: {status: untested}
+  FT-58: {status: untested}
+  FT-59: {status: untested}
+  FT-60: {status: untested}
+  FT-61: {status: untested}
+  FT-62: {status: untested}
+  FT-63: {status: untested}
+  FT-64: {status: untested}
+  FT-65: {status: untested}
+  FT-66: {status: untested}
+  FT-67: {status: untested}
+  FT-68: {status: untested}
+  FT-69: {status: untested}
+  FT-70: {status: untested}
+  FT-91: {status: untested}

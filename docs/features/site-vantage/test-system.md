@@ -26,7 +26,7 @@ updated: 2026-11-03
 | 名前 | 場所 | 接続先 | 判定できるもの | 判定できないもの |
 |---|---|---|---|---|
 | 環境 F | devcontainer(WebGL はソフトウェア描画) | 偽 IVION(§2.3) | 振る舞い、通信の内容、秘密の扱い | 速さ、操作感 |
-| 環境 K | devcontainer(WebGL はソフトウェア描画) | 実 IVION の kke(`https://kke.navvis-enterprise.com/iv`)のサイト RVCテスト２ | 実 API・実データとの組み合わせ | 速さ、操作感 |
+| 環境 K | devcontainer(WebGL はソフトウェア描画) | 実 IVION の kke(`https://kke.navvis-enterprise.com/iv`)のサイト RVCテスト２。アカウントは §2.5 | 実 API・実データとの組み合わせ | 速さ、操作感 |
 | 環境 W | GPU のある Windows x64 の実機(利用者が行う) | ケースが指定する | 速さ、操作感、パッケージ、暗号化あり | |
 
 - 環境 W では、起動した後にレンダラで WebGL の `UNMASKED_RENDERER_WEBGL` を読んで結果に残す。SwiftShader などソフトウェア描画なら性能のケースを無効にして起こし直す。
@@ -38,7 +38,8 @@ updated: 2026-11-03
 - 環境変数は詳細設計 §3.4 の `SITE_VANTAGE_TEST_HOOKS=1`・`SITE_VANTAGE_TEST_USER_DATA=<作業フォルダ>/userData` を常に付ける。偽 IVION を接続先にするケースは `SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP=1` も付ける。
 - 環境 W で差し込み口を使うケースは、同じビルドを Windows で起こす。パッケージのケースは差し込み口を使わない。
 - 「起こし直す」は、同じ `userData` のままアプリを閉じて起こすことを指す。
-- 「トークンを入れる」は、差し込み口の `setTokens`(詳細設計 §3.4)を Playwright の `electronApp.evaluate` の引数で呼ぶことを指す。トークンを環境変数・コマンドライン引数・Playwright の trace・結果ファイルに残さない。
+- 「トークンを入れる」は、偽 IVION が発行したトークンを差し込み口の `setTokens`(詳細設計 §3.4)へ Playwright の `electronApp.evaluate` の引数で渡すことを指す。偽 IVION だけで使う。トークンを環境変数・コマンドライン引数・Playwright の trace・結果ファイルに残さない。
+- 「承認でログインする」は、実 IVION で承認画面を通してログインすることを指す(§2.5)。
 - 画面の状態は表示された文字(タイトル・一覧・状態行・知らせ)で読み、3D 表示はスクリーンショットの画素で読む。
 - 「用意 A」は、作業フォルダを作り、偽 IVION を起こして、トークンを入れ、そのインスタンスを選ぶことを指す。
 
@@ -69,14 +70,18 @@ updated: 2026-11-03
 | S-X | X1〜X6 | X1 は `POTREE2` でない、X2 は `reference_system_id` なし、X3 は Brotli でない、X4 は `rgb` なし、X5 は `position` なし、X6 は適合 |
 | S-L | L1 | 2 億点。視点を動かす先がいくらでもある広さ。ノードは決まった内容を要求の時点で作る |
 
+どのデータセットも、データセット一覧の `bounding_box_min`・`bounding_box_max` は点を置いた範囲とする。サイトの箱はこの箱をサイトへの変換で移した和で決まる(機能設計 §2.5.1)。「データの箱」はこの箱を指す。
+
 サイト名は S-A など。絞り込みの試験は ST-20 が `precondition` で名前を指定する。
 
 ### 2.5. 実 IVION の扱い
 
 - IVION のデータは読むだけとする。サイト・データセット・POI・設定を変えない。
-- 環境 K で入れるのは試験用アカウント `user1/ops`(Viewer。パスワードの置き場は `docs/testing/test-environments.json` の `passwordEnv`)のアクセストークンとする。試験用アカウントのセッションは IVION の refresh token を持たないので、refresh token は入れない。ファイルへ保存しない(`persist` を付けない)。
-- 実 IVION の承認画面の操作は Allow と Change user だけで、拒否の操作は無い。Allow の完了には、IVION が refresh token を発行するアカウントが要り、試験用の admin/ops などでは完了できない。
-- 承認を要するケース(ST-2・ST-4・ST-5)は、そのアカウントを持つ利用者が手作業で行う。そのアカウントが無ければ blocked とする。
+- 接続先・サイト・アカウントは [docs/testing/test-environments.json](../../testing/test-environments.json) の環境 `dev-site-vantage`(アカウント `umeda_test`)を正とし、`test-environments.local.json` があればキー単位で上書きする。`umeda_test` は IVION 自身のアカウントで、承認画面の Allow が通り、IVION が refresh token を発行する。
+- 環境 K の「承認でログインする」は `site-vantage/e2e/support/kke.ts` の `loginKke` で行う。接続先に追加して「ブラウザでログイン」を押し、差し込み口の `takeOpenedUrls` で取った承認画面の URL を Playwright の Chromium で開いて `umeda_test` で IVION に入り、Allow を押して、サイトの一覧が出るまで待つ。試験側はトークンを扱わない。
+- パスワードは `passwordEnv` が指す環境変数からだけ読み、出力・保存しない。環境変数が無いときは環境 K のケースを blocked とする。
+- 実 IVION の承認画面の操作は Allow と Change user だけで、拒否の操作は無い。
+- ST-2・ST-4・ST-5 は既定のブラウザでの承認・SSO・パッケージを見るので、環境 W で利用者が手作業で行う。Allow が通るアカウント(`umeda_test` など)が無ければ blocked とする。
 
 #### 2.5.1. 制約で実施できないときの判定
 
@@ -92,14 +97,14 @@ updated: 2026-11-03
 
 ### 2.7. 試験の口
 
-詳細設計 §3.4 の差し込み口と同じ条件でだけ有効な、読み取り専用の口を使う。どれもトークンと署名付き URL の値を返さない。
+詳細設計 §3.4 の差し込み口と同じ条件でだけ有効な、読み取り専用の口を使う。どれもトークンと署名付き URL の値を返さない。プロセス間の口への漏れは、`ipcLog()` の `[secret:` の印か `secretProbe()` の一致で見る(`ipcLog()` は値を伏せてあるので、値そのものを検索しても見つからない)。
 
 | 口 | 返すもの | 使うケース |
 |---|---|---|
-| `memoryBudget()` | `inFlightBytes`(機能設計 §4.6.2 の読み込み途中の予約の合計)、`retainedBytes`(同じく保持)、`mainQueuedBytes`(メインの `size` + `expectedBytes` の合計)、`evictedNodes`、`deferredRequests`(予約できずに待った数)、`completedRequests`、`decompressedCount` | ST-P3〜ST-P5 |
+| `memoryBudget()` | レンダラの `inFlightBytes`(機能設計 §4.6.2 の読み込み途中の予約の合計)・`retainedBytes`(同じく保持。載せたノードと階層の木)・`evictedNodes`(保持の予算と点の上限で捨てたノードの累計)・`deferredRequests`(予約できずに要求を出さずに待った回数の累計)と、メインの `mainQueuedBytes`(`size` + `expectedBytes` の合計)・`completedRequests`(メインが応答を返し終えた `cloud:read-hierarchy`・`cloud:read-node` の累計。メインで数える)・`decompressedCount`(メインが解凍した数の累計)。3D 表示の前はレンダラの 4 項目が null | ST-P3〜ST-P5 |
 | `tokenStats(url)` | そのインスタンスの更新の回数と、アクセストークンの期限の時刻 | ST-4 |
-| `ipcLog()` | 全チャネルの向き・引数・応答(バイト列を含む)。メモリにだけ持つ | ST-3・ST-S1・ST-S2・ST-S5 |
-| `secretProbe(text)` | メインが発行を受けたアクセストークン・refresh token・署名付き URL の全体とクエリそれぞれについて、渡した文字列やバイト列の中の一致の件数と、発行の件数 | ST-S2 |
+| `ipcLog()` | 全チャネルの向き・引数・応答。控える時点でメインが受け取った秘密を `[secret:<種類>]` へ伏せ、バイト列は持たずに長さと中に見つけた秘密の印だけを持つ。メモリにだけ持つ | ST-3・ST-S1・ST-S2・ST-S5 |
+| `secretProbe(input)` | メインが受け取ったアクセストークン・refresh token・署名付き URL の全体とクエリそれぞれについて、渡した文字列やバイト列の中の一致の件数(`[secret:<種類>]` の印も数える)と、受け取りの件数 | ST-S2 |
 | `allowlist()` | 通信専用セッションの許可のオリジンの一覧 | ST-S7・ST-S11 |
 
 ### 2.8. 性能の測定条件

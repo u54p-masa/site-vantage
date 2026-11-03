@@ -366,6 +366,19 @@ cases:
     input: "根の塊が r と proxy の r0 を持つ。木の今の形から選ぶ選択で、a. 可視性なし b. 可視性あり の proxy の塊を返し、その後で選び直す"
     expected: "塊を返した時点で r0 は実ノードに置き換わり、失敗の件数は 0。選び直しで r0 の octree.bin の読み込みが出て、失敗の件数は 0 のまま"
 
+  - id: UT-376
+    type: blackbox
+    title: "保持の合計・捨てたノードの数・予約できずに待った回数を読み取りの口で返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-view.ts の retainedBytes・evictedNodes・deferredRequests"
+    design_ref: "detailed-design.md §3.4、detailed-design.md §4.1、functional-design.md §4.6.2"
+    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    implemented: true
+    input: "a. ノード数 3 の木で保持の上限を 3 × 128 + 600 にし、10 点のノードを 1 つずつ載せ、選択から外れた 1 つが捨てられるまで進める b. 読み込み途中の上限 500 で、見積もり 400 のノードを 2 つ選んで 2 回選び直す"
+    expected: "1. a の保持は最初が木の 384 で、載せるたびに 300 増え、捨てると 300 減る。捨てたノードの数は捨てる前が 0、捨てた後が 1。2. b は要求が 1 本で、待った回数が選び直しのたびに 1 増える(1、2)。予約できた要求は数えない"
+
   - id: UT-W100
     type: whitebox
     title: "木の読み方の残りの分岐"

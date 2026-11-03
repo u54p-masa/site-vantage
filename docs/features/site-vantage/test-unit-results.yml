@@ -303,3 +303,18 @@ results:
   UT-338: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-339: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-W90: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
+  UT-367: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-368: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-369: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-370: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-371: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-372: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-373: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-377: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-365: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-366: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-364: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-376: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-W102: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-374: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}
+  UT-375: {status: pass, date: '2026-11-03', note: "npx vitest run の全件(978 件)で pass。"}

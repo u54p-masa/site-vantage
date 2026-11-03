@@ -4,13 +4,13 @@
 # 判定できないものを「たぶん通る」で pass にしない。pass は確認した事実にだけ付ける。blocked は note に「何が足りずに判定できなかったか」を書く
 
 meta:
-  feature: <feature-slug>
+  feature: site-vantage
   kind: system
-  updated: <YYYY-MM-DD>
+  updated: '2026-11-03'
   last_run:
     date:                    # 実施日
     by:                      # 実施者(エージェント名 / 人間)
-    task: ../../tasks/done/<ID>.md   # 実施したタスク(記録欄に詳細)
+    task: ../../tasks/doing/20261103-site-vantage-ivion-site-view.md   # 実施したタスク(記録欄に詳細)
     environment: ""         # 対象環境(URL / ローカル)
     renderer: ""            # 実効レンダラ(GPU / SwiftShader 等。E2E は必須)
     summary: {pass: 0, fail: 0, blocked: 0, untested: 0}
@@ -18,4 +18,68 @@ meta:
     common_causes: []        # blocked / fail の共通原因(1 件 1 行)
 
 results:
-  ST-1: {status: untested, date: , note: ""}
+  ST-1: {status: untested}
+  ST-2: {status: untested}
+  ST-3: {status: untested}
+  ST-4: {status: untested}
+  ST-5: {status: untested}
+  ST-6: {status: untested}
+  ST-44: {status: untested}
+  ST-45: {status: untested}
+  ST-46: {status: untested}
+  ST-47: {status: untested}
+  ST-48: {status: untested}
+  ST-49: {status: untested}
+  ST-7: {status: untested}
+  ST-8: {status: untested}
+  ST-9: {status: untested}
+  ST-10: {status: untested}
+  ST-11: {status: untested}
+  ST-12: {status: untested}
+  ST-13: {status: untested}
+  ST-14: {status: untested}
+  ST-15: {status: untested}
+  ST-16: {status: untested}
+  ST-17: {status: untested}
+  ST-18: {status: untested}
+  ST-19: {status: untested}
+  ST-P1: {status: untested}
+  ST-P2: {status: untested}
+  ST-P3: {status: untested}
+  ST-P4: {status: untested}
+  ST-P5: {status: untested}
+  ST-S1: {status: untested}
+  ST-S2: {status: untested}
+  ST-S3: {status: untested}
+  ST-S4: {status: untested}
+  ST-S5: {status: untested}
+  ST-S6: {status: untested}
+  ST-S7: {status: untested}
+  ST-S8: {status: untested}
+  ST-S9: {status: untested}
+  ST-S10: {status: untested}
+  ST-S11: {status: untested}
+  ST-20: {status: untested}
+  ST-21: {status: untested}
+  ST-22: {status: untested}
+  ST-23: {status: untested}
+  ST-24: {status: untested}
+  ST-25: {status: untested}
+  ST-26: {status: untested}
+  ST-27: {status: untested}
+  ST-28: {status: untested}
+  ST-29: {status: untested}
+  ST-30: {status: untested}
+  ST-31: {status: untested}
+  ST-32: {status: untested}
+  ST-33: {status: untested}
+  ST-34: {status: untested}
+  ST-35: {status: untested}
+  ST-36: {status: untested}
+  ST-37: {status: untested}
+  ST-38: {status: untested}
+  ST-39: {status: untested}
+  ST-40: {status: untested}
+  ST-41: {status: untested}
+  ST-42: {status: untested}
+  ST-43: {status: untested}

@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(点群表示、状態行、視点操作、全体表示。FT-52〜FT-70)。
+# test-functional.yml の分割パーツ(点群表示、状態行、視点操作、全体表示。FT-52〜FT-70・FT-91)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。cleanup はすべて §2.6。カメラの量の値は単体試験が持ち、ここでは向きと変化だけを見る。
 
@@ -38,7 +38,7 @@ cases:
       - "canvas の画素の標準偏差が 5 以上で、空の canvas と D ≥ 2。"
       - "site-info の名前が RVCテスト２、範囲と総点数が空でない。"
       - "view-failed が無いか、あれば件数が表示できるノードの一部に留まる(点が描かれ続ける)。"
-      - "blocked の値が 0 で、kke の署名付き URL の先が通る。判定 X を満たす(トークンの文字列で照合)。"
+      - "blocked の値が 0 で、kke の署名付き URL の先が通る。判定 X を満たす(§2.4 のパスワードと `secretProbe` で照合)。"
     cleanup: "§2.6"
 
   - id: FT-54
@@ -315,4 +315,23 @@ cases:
     expected:
       - "各操作で画が変わる(D ≥ 2)。view-drawn は上限以下で、0 にならない。"
       - "view-fit の後、背景の色でない画素の外接矩形が canvas の四辺に接しない。"
+    cleanup: "§2.6"
+
+  # FT-91 は帯の外から採った(UT-364 の不具合の E2E の回帰。site-vantage/e2e/samples.spec.ts の Proxy 棟の見本が下敷き)。
+  - id: FT-91
+    title: proxy の塊を読んだ後に、proxy の先のノードも読んで Proxy 棟の全ノードを描く
+    origin: agent
+    status: active
+    priority: high
+    design_ref: "functional-design.md §4.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "Proxy 棟を開いて落ち着くのを待つ。"
+      - "要求の記録で D10 の hierarchy.bin と octree.bin の要求を読む(ノードの名前、Range、応答の状態)。"
+      - "view-drawn、view-failed の有無、N(赤)を読む。"
+    expected:
+      - "hierarchy.bin の Range の要求が 206 で 2 本以上(根の塊と r0 の塊)。"
+      - "r0 の octree.bin の Range の要求が 206 でちょうど 1 本。"
+      - "view-failed が無い。"
+      - "表示点数が 9,000(根と子 8 個の全ノード)で、N(赤)> 0。"
     cleanup: "§2.6"

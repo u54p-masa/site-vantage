@@ -290,6 +290,39 @@ describe('CloudView の保持の予算', () => {
   });
 });
 
+describe('UT-376 保持の合計・捨てたノードの数・予約できずに待った回数を読み取りの口で返す', () => {
+  it('保持は載せたノードと木のバイト、捨てたノードは累計で数える', async () => {
+    let selected = [{ dataset: 0, name: 'r', points: 10 }];
+    const h = harness({ nodes: rows(3), proxies: [] }, { select: () => ({ selected: selected.map((s) => ({ ...s, priority: 1 })), proxies: [] }) }, { retainedBytes: 3 * 128 + 600 });
+    expect([h.view.retainedBytes, h.view.evictedNodes, h.view.deferredRequests]).toEqual([3 * 128, 0, 0]);
+    h.update();
+    h.nodes[0]!.resolve(ok(decoded(10)));
+    await flush();
+    h.view.flushUploads();
+    expect(h.view.retainedBytes).toBe(3 * 128 + 300);
+    selected = [{ dataset: 0, name: 'r0', points: 10 }];
+    h.update();
+    h.nodes[1]!.resolve(ok(decoded(10)));
+    await flush();
+    h.view.flushUploads();
+    expect([h.view.retainedBytes, h.view.evictedNodes]).toEqual([3 * 128 + 600, 0]);
+    // r1 を入れるために選択外の r を捨てる。
+    selected = [{ dataset: 0, name: 'r0', points: 10 }, { dataset: 0, name: 'r1', points: 10 }];
+    h.update();
+    expect([h.view.retainedBytes, h.view.evictedNodes]).toEqual([3 * 128 + 300, 1]);
+  });
+
+  it('予約できずに要求を出さなかった回数を数え、予約できた要求は数えない', () => {
+    // 1 ノードの見積もりは 10 + 240 + 150 = 400。2 つ目は予約できない。
+    const cloud = rows(2);
+    const h = harness({ nodes: cloud, proxies: [] }, fixedSelector({ selected: cloud.map((c) => ({ dataset: 0, name: c.name, points: 10 })) }), { inFlightBytes: 500 });
+    h.update();
+    expect([h.nodes.length, h.view.inFlightBytes, h.view.deferredRequests]).toEqual([1, 400, 1]);
+    h.update();
+    expect([h.nodes.length, h.view.deferredRequests]).toEqual([1, 2]);
+  });
+});
+
 describe('LodSelector', () => {
   function cam(position: [number, number, number]): PerspectiveCamera {
     const c = new PerspectiveCamera(90, 1, 0.01, 1000);
