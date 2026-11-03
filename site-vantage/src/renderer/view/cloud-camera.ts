@@ -62,6 +62,10 @@ export function length(a: Vec3): number {
   return Math.hypot(a[0], a[1], a[2]);
 }
 
+export function dot(a: Vec3, b: Vec3): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
 /** 向き (yaw, pitch) の単位ベクトル。 */
 export function direction(yaw: number, pitch: number): Vec3 {
   const y = yaw * RAD;
@@ -99,6 +103,26 @@ export function screenRayDir(cam: CloudCamera, x: number, y: number, width: numb
   const tanH = (tanV * w) / h;
   const d = add(viewDirection(cam), add(scale(rightAxis(cam.yaw), nx * tanH), scale(upAxis(cam.yaw, cam.pitch), ny * tanV)));
   return scale(d, 1 / length(d));
+}
+
+/** 画面へ写した点: px と奥行き(視線に沿う距離 m)。 */
+export interface ScreenPoint {
+  readonly x: number;
+  readonly y: number;
+  readonly depth: number;
+}
+
+/** サイト座標の点を画面の px と奥行きへ写す(screenRayDir の逆。詳細設計 §10.7.1)。奥行きが 0 以下(カメラの横か後ろ)の点の px は意味を持たないので、呼び手が奥行きで捨てる。 */
+export function projectToScreen(cam: CloudCamera, p: Vec3, width: number, height: number): ScreenPoint {
+  const w = Math.max(1, width);
+  const h = Math.max(1, height);
+  const rel = sub(p, cam.position);
+  const depth = dot(rel, viewDirection(cam));
+  const tanV = Math.tan((cam.fov * RAD) / 2);
+  const tanH = (tanV * w) / h;
+  const nx = dot(rel, rightAxis(cam.yaw)) / (depth * tanH);
+  const ny = dot(rel, upAxis(cam.yaw, cam.pitch)) / (depth * tanV);
+  return { x: ((nx + 1) / 2) * w, y: ((1 - ny) / 2) * h, depth };
 }
 
 /** 見回し(位置は変えない)。yaw に dx ÷ W × 100°、pitch に dy ÷ W × 100° を足す。 */

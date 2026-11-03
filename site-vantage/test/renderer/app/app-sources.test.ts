@@ -40,7 +40,7 @@ describe('辞書', () => {
     for (const k of ERROR_KINDS) expect(ja).toContain(`errors.${k}`);
     for (const r of AUTH_REASONS) expect(ja).toContain(`login.reason.${r}`);
     for (const r of ['oldVersion', 'notPotree2', 'noReferenceSystem', 'encoding', 'noPosition', 'noRgb', 'metadata']) expect(ja).toContain(`datasets.reason.${r}`);
-    for (const k of ['settingsReset', 'gpuBudgetLowered']) expect(ja).toContain(`notice.${k}`);
+    for (const k of ['settingsReset', 'gpuBudgetLowered', 'cropSaveFailed']) expect(ja).toContain(`notice.${k}`);
   });
 });
 
@@ -83,6 +83,43 @@ describe('UT-365 サイトの節の見出しに再読み込みのアイコンボ
       const sites = dict(lang)['sites'] as Record<string, unknown>;
       expect(typeof sites['reload'], lang).toBe('string');
       expect((sites['reload'] as string).length, lang).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('UT-852 右パネルにクロップのスイッチと箱をリセットを置き、状態行にクロップ中を添える', () => {
+  const panel = read('app/settings-panel.ts');
+  const status = read('app/status-line.ts');
+
+  it('点の大きさの後にスイッチとボタンがあり、押せる条件を CropService から引く', () => {
+    const size = panel.indexOf('data-testid="point-size"');
+    const toggle = /<input[^>]*data-testid="crop-toggle"[^>]*\/>/.exec(panel)![0];
+    const reset = /<button[^>]*data-testid="crop-reset"[^>]*>/.exec(panel)![0];
+    expect(panel.indexOf(toggle)).toBeGreaterThan(size);
+    expect(panel.indexOf(reset)).toBeGreaterThan(panel.indexOf(toggle));
+    expect(toggle).toContain('role="switch"');
+    expect(toggle).toContain('[checked]="crop.active()"');
+    expect(toggle).toContain('[disabled]="!crop.canToggle()"');
+    expect(reset).toContain('[disabled]="!crop.canReset()"');
+    expect(reset).toContain('(click)="crop.reset()"');
+    // 押せる条件: 入っている間はいつでも切れ、入っていなければサイトの箱が要る。リセットはクロップ中でサイトの箱があるとき。
+    const service = read('services/crop.service.ts');
+    expect(service).toContain('readonly canToggle = computed(() => this.active() || (this.#site() !== null && this.#deps.bounds() !== null));');
+    expect(service).toContain('readonly canReset = computed(() => this.active() && this.#deps.bounds() !== null);');
+  });
+
+  it('状態行は表示点数の後にクロップ中のときだけ文言を出す', () => {
+    const drawn = status.indexOf('data-testid="view-drawn"');
+    const block = /@if \(crop\.active\(\)\) \{\s*<span[^>]*data-testid="view-cropping"[^>]*>\{\{ i18n\.t\('view\.cropping'\) \}\}<\/span>\s*\}/.exec(status);
+    expect(block).not.toBeNull();
+    expect(status.indexOf(block![0])).toBeGreaterThan(drawn);
+  });
+
+  it('app.config.ts が CropService を提供し、文言のキーが ja と en にある', () => {
+    expect(read('app.config.ts')).toContain('provide: CropService');
+    for (const lang of ['ja', 'en']) {
+      const keys = flat(dict(lang));
+      for (const k of ['settings.crop', 'settings.cropReset', 'view.cropping', 'notice.cropSaveFailed']) expect(keys, `${lang} ${k}`).toContain(k);
     }
   });
 });

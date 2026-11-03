@@ -399,11 +399,11 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/cloud-material.ts の原文"
-    design_ref: "detailed-design.md §5.6、detailed-design.md §1.5"
+    design_ref: "detailed-design.md §5.6、detailed-design.md §1.5、detailed-design.md §10.5"
     spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
     implemented: true
     input: "材質を作って頂点シェーダの文字列を読む"
-    expected: "projectionMatrix * modelViewMatrix * vec4 の形で、modelMatrix と viewMatrix を別に掛けない。クロップ・プレビュー・強調の uniform が無い。点の大きさの uniform を設定で変えられる"
+    expected: "projectionMatrix * modelViewMatrix * vec4 の形で、modelMatrix と viewMatrix を別に掛けない。uniform は点の大きさとクロップ(uCrop・uCropMatrix)だけで、プレビュー・強調の uniform が無い。点の大きさの uniform を設定で変えられる"
 
   - id: UT-253
     type: blackbox

@@ -94,7 +94,26 @@ describe('parseSettingsPatch', () => {
     }
   });
   it('既定値は機能設計の値', () => {
-    expect(DEFAULT_SETTINGS).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2 });
+    expect(DEFAULT_SETTINGS).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [] });
+  });
+});
+
+describe('UT-804 settings:update の crop は 1 組の書きか消しだけを通す', () => {
+  const box = { center: [1, 2, 3], size: [1, 1, 1], yaw: 0.5 };
+  it('a・b・h は通し、c〜g は null', () => {
+    expect(parseSettingsPatch({ crop: { instanceId: 'A', siteId: 1, box } })).toEqual({ crop: { instanceId: 'A', siteId: 1, box } });
+    expect(parseSettingsPatch({ crop: { instanceId: 'A', siteId: 1, box: null } })).toEqual({ crop: { instanceId: 'A', siteId: 1, box: null } });
+    expect(parseSettingsPatch({ crop: { instanceId: 'A', siteId: 1, box }, theme: 'dark' })).toEqual({ crop: { instanceId: 'A', siteId: 1, box }, theme: 'dark' });
+    for (const bad of [
+      { crop: { instanceId: 1, siteId: 1, box } },
+      { crop: { instanceId: 'A', siteId: 1.5, box } },
+      { crop: { instanceId: 'A', siteId: '1', box } },
+      { crop: { instanceId: 'A', siteId: 1, box: { ...box, size: [0, 1, 1] } } },
+      { crop: { instanceId: 'A', siteId: 1 } },
+      { crops: [] },
+    ]) {
+      expect(parseSettingsPatch(bad), JSON.stringify(bad)).toBeNull();
+    }
   });
 });
 

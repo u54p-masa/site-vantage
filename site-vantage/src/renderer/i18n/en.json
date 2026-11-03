@@ -78,7 +78,8 @@
     "drawn": "Showing {drawn} / {budget} points",
     "loading": "Loading {count} nodes",
     "failed": "{count} nodes not read",
-    "noWebgl": "Cannot initialize the 3D view."
+    "noWebgl": "Cannot initialize the 3D view.",
+    "cropping": "Cropping"
   },
   "settings": {
     "title": "Display settings",
@@ -86,7 +87,9 @@
     "pointSize": "Point size",
     "pointSizeValue": "{size} px",
     "budgetMillion": "{count} million points",
-    "budgetOku": "{count} million points"
+    "budgetOku": "{count} million points",
+    "crop": "Crop",
+    "cropReset": "Reset box"
   },
   "siteInfo": {
     "title": "Site information",
@@ -114,7 +117,8 @@
     "close": "Close",
     "retry": "Retry",
     "settingsReset": "The saved settings could not be read, so the app started with the default settings.",
-    "gpuBudgetLowered": "The point budget was lowered because GPU memory ran out."
+    "gpuBudgetLowered": "The point budget was lowered because GPU memory ran out.",
+    "cropSaveFailed": "Could not save the crop box. Cropping continues with the current box, and saving is retried the next time the box changes."
   },
   "errors": {
     "network": "Cannot connect. Check your connection.",

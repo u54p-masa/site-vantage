@@ -1,8 +1,9 @@
 // レンダラの構成。サービスは Angular に依らないクラスにして、ここで依存を渡して作る(試験でクラスを直接作るため)。
-import { inject, provideAppInitializer, provideZonelessChangeDetection, type ApplicationConfig } from '@angular/core';
+import { effect, inject, provideAppInitializer, provideZonelessChangeDetection, untracked, type ApplicationConfig } from '@angular/core';
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import type { SiteVantageBridge } from '../shared/bridge-api.ts';
 import { BridgeService, getBridge } from './services/bridge.service.ts';
+import { CropService } from './services/crop.service.ts';
 import { AppTranslocoLoader, I18nService, resolveLanguage } from './services/i18n.service.ts';
 import { InstanceService } from './services/instance.service.ts';
 import { NodeDecoderService, decoderPoolSize } from './services/node-decoder.service.ts';
@@ -56,6 +57,21 @@ export const appConfig: ApplicationConfig = {
         return site;
       },
     },
+    {
+      provide: CropService,
+      useFactory: () => {
+        const site = inject(SiteService);
+        const instances = inject(InstanceService);
+        const crop = new CropService({ settings: inject(SettingsService), notices: inject(NoticeService), bounds: () => site.bounds() });
+        // サイトの切り替えへの追従(詳細設計 §10.8)。選択中のインスタンスとサイトの組だけを見る。
+        effect(() => {
+          const instanceId = instances.selectedId();
+          const opened = site.selectedSite();
+          untracked(() => crop.follow(instanceId === null || opened === null ? null : { instanceId, siteId: opened.id }));
+        });
+        return crop;
+      },
+    },
     provideAppInitializer(async () => {
       const settings = inject(SettingsService);
       const i18n = inject(I18nService);
@@ -63,6 +79,7 @@ export const appConfig: ApplicationConfig = {
       const instances = inject(InstanceService);
       const notices = inject(NoticeService);
       inject(SiteService);
+      inject(CropService);
       await settings.load();
       await i18n.setLanguage(resolveLanguage(settings.settings().language, settings.osLanguage()));
       theme.apply();

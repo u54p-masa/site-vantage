@@ -9,7 +9,7 @@ describe('theme.service', () => {
   function make(theme: 'light' | 'dark' | null, dark: boolean) {
     const toggle = vi.fn();
     const listeners: ((e: Event) => void)[] = [];
-    const settings = new SettingsService({ settingsGet: async () => err('network'), settingsUpdate: async (p) => ok(mergeSettings(DEFAULT_SETTINGS, { ...p })) });
+    const settings = new SettingsService({ settingsGet: async () => err('network'), settingsUpdate: async (p) => ok({ settings: mergeSettings(DEFAULT_SETTINGS, { ...p }), saved: true }) });
     settings.settings.set({ ...DEFAULT_SETTINGS, theme });
     const s: ThemeService = new ThemeService({ settings, classList: { toggle } as never, media: { matches: dark, addEventListener: ((_: string, l: (e: Event) => void) => listeners.push(l)) as never }, readToken: () => (s.theme() === 'dark' ? ' #000 ' : ' #fff ') });
     return { s, toggle, listeners };
@@ -37,7 +37,7 @@ describe('theme.service', () => {
 describe('UT-284 テーマは既定が OS の設定で、切り替えて初めて値を持つ', () => {
   function themed(theme: 'light' | 'dark' | null, dark: boolean) {
     const toggle = vi.fn();
-    const settingsUpdate = vi.fn(async (p: Parameters<typeof mergeSettings>[1]) => ok(mergeSettings({ ...DEFAULT_SETTINGS, theme }, p)));
+    const settingsUpdate = vi.fn(async (p: Parameters<typeof mergeSettings>[1]) => ok({ settings: mergeSettings({ ...DEFAULT_SETTINGS, theme }, p), saved: true }));
     const settings = new SettingsService({ settingsGet: async () => err('network'), settingsUpdate });
     settings.settings.set({ ...DEFAULT_SETTINGS, theme });
     const s: ThemeService = new ThemeService({ settings, classList: { toggle } as never, media: { matches: dark, addEventListener: (() => undefined) as never }, readToken: () => (s.theme() === 'dark' ? '#000' : '#fff') });

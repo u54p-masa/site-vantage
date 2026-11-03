@@ -1,5 +1,5 @@
 // CloudView(詳細設計 §5.5・§5.7、機能設計 §4.6.2・§4.7)。WebGL を持たない three の Scene の上で試す。
-import { BufferGeometry, Group, PerspectiveCamera, Points, Scene } from 'three';
+import { BufferGeometry, Group, PerspectiveCamera, Points, Scene, type ShaderMaterial } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
 import type { AffineMatrix12, CloudReadNodeRequest, CloudReadRequest, DatasetOpened, SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
@@ -8,6 +8,9 @@ import { NodeDecoderService, type DecoderWorker } from '../../../src/renderer/se
 import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
 import { SiteService, type SiteViewPort } from '../../../src/renderer/services/site.service.ts';
 import { CloudView, type CloudStats, type NodeLoader } from '../../../src/renderer/view/cloud-view.ts';
+import type { CropBox } from '../../../src/shared/crop.ts';
+import { nodeBox } from '../../../src/shared/node-box.ts';
+import { cropNodeMatrix } from '../../../src/renderer/view/crop-box.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS, NODE_RETRY_AFTER_MS } from '../../../src/renderer/view/constants.ts';
 import { LodSelector, type LodTree } from '../../../src/renderer/view/lod-selector.ts';
 import { handleWorkerRequest, type DecodedNode, type WorkerGeneration, type WorkerRequest } from '../../../src/renderer/view/node-decode.ts';
@@ -1070,5 +1073,53 @@ describe('CloudView の世代(UT-360・UT-362)', () => {
     expect(b.worker.decodes.length).toBe(0);
     expect(b.view.pendingUploads).toBe(2);
     expect(held(b.view).map((p) => p.name).sort()).toEqual(['1/r', '1/r0', '1/r2']);
+  });
+});
+
+describe('UT-840 CloudView.setCrop は全ノードの K を書き直し、後から足すノードにも今の箱の K を書く', () => {
+  it('a〜d', async () => {
+    const cloud = rows(3);
+    let selected = cloud.slice(0, 2).map((c) => ({ dataset: 0, name: c.name, points: 10 }));
+    const select = vi.fn<LodSelector['select']>(() => ({ selected: selected.map((s) => ({ ...s, priority: 1 })), proxies: [] }));
+    const h = harness({ nodes: cloud, proxies: [] }, { select });
+    h.update();
+    for (const n of h.nodes.splice(0)) n.resolve(ok(decoded(10)));
+    await flush();
+    h.view.flushUploads();
+    const pointsOf = (name: string) => h.view.root.getObjectByName(`0/${name}`) as Points<BufferGeometry, ShaderMaterial>;
+    const kOf = (name: string) => [...pointsOf(name).material.uniforms['uCropMatrix']!.value.elements];
+    const expected = (box: CropBox, name: string) => {
+      const k = cropNodeMatrix(box, IDENTITY, nodeBox(ROOT_BOX, name).min);
+      return [k[0], k[4], k[8], 0, k[1], k[5], k[9], 0, k[2], k[6], k[10], 0, k[3], k[7], k[11], 1];
+    };
+    const box: CropBox = { center: [3, 4, 5], size: [2, 3, 4], yaw: 0.3 };
+    const position = pointsOf('r').geometry.getAttribute('position');
+    h.view.setCrop(box);
+    expect(h.view.sharedUniforms.uCrop.value).toBe(true);
+    for (const name of ['r', 'r0']) {
+      const k = kOf(name);
+      expected(box, name).forEach((v, i) => expect(k[i]).toBeCloseTo(v!, 12));
+    }
+    expect(pointsOf('r').geometry.getAttribute('position')).toBe(position);
+    // 選択へ有向の箱が渡る。
+    h.update();
+    expect(select.mock.lastCall![3]).toMatchObject({ center: box.center, half: [1, 1.5, 2] });
+    // b. 後から足すノード。
+    selected = cloud.map((c) => ({ dataset: 0, name: c.name, points: 10 }));
+    h.update();
+    for (const n of h.nodes.splice(0)) n.resolve(ok(decoded(10)));
+    await flush();
+    const k1 = kOf('r1');
+    expected(box, 'r1').forEach((v, i) => expect(k1[i]).toBeCloseTo(v!, 12));
+    // c. カメラを動かしても K は変わらない。
+    const before = kOf('r');
+    h.camera.position.set(100, 50, 20);
+    h.update();
+    expect(kOf('r')).toEqual(before);
+    // d. 切る。
+    h.view.setCrop(null);
+    expect(h.view.sharedUniforms.uCrop.value).toBe(false);
+    h.update();
+    expect(select.mock.lastCall![3]).toBeNull();
   });
 });

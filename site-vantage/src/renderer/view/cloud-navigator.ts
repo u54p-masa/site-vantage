@@ -1,5 +1,6 @@
 // 点群表示のカメラ(詳細設計 §1.5)。CloudCamera を 1 つ持ち、視点の操作を受けて状態を進め、変わるたびに three のカメラへ写して changed を呼ぶ。
 // 量の計算はすべて cloud-camera.ts の純関数で、ここは時刻と DOM の配線だけを持つ。ポインタとホイールは canvas に直接付け、キーは window に付ける。
+// クロップの取っ手(詳細設計 §10.4): 左ボタンで修飾キーの無い押下だけを先に pointerClaim へ渡し、受けたら以後のポインタをそちらへ渡す。
 import type { PerspectiveCamera } from 'three';
 import {
   INERTIA_MS,
@@ -19,6 +20,7 @@ import {
   type CloudCamera,
 } from './cloud-camera.ts';
 import { dragKind, dragStartPx, focusKind, keyAccepted, type DragKind, type DragModifiers } from './cloud-gesture.ts';
+import type { PointerClaim } from './crop-controller.ts';
 import type { ViewEngine } from './view-engine.ts';
 
 export interface CloudNavigatorDeps {
@@ -35,6 +37,8 @@ export interface CloudNavigatorDeps {
   moveSpeed(): number;
   /** 状態が変わった(カメラへは写した後)。byUser は利用者の操作か。 */
   changed(cam: CloudCamera, byUser: boolean): void;
+  /** ポインタを先に取る口(クロップの取っ手)。 */
+  readonly pointerClaim?: PointerClaim;
 }
 
 /** キーの知らせの要るところだけ(KeyboardEvent から)。 */
@@ -75,6 +79,8 @@ export class CloudNavigator {
   readonly #deps: CloudNavigatorDeps;
   #cam: CloudCamera | null = null;
   #drag: Drag | null = null;
+  /** 押下を pointerClaim が受けた(離すまで)。 */
+  #claimed = false;
   /** 慣性の印。止めたら null にし、古い印のフレームは偽を返す。 */
   #motion: object | null = null;
   #generation = 0;
@@ -114,6 +120,7 @@ export class CloudNavigator {
     this.#generation++;
     this.#motion = null;
     this.#drag = null;
+    this.#claimed = false;
     this.#keys.clear();
     this.#cam = null;
   }
@@ -126,6 +133,12 @@ export class CloudNavigator {
     this.#motion = null;
     const kind = dragKind(button, mods);
     if (kind === null) return;
+    // 左ボタンで修飾キーの無い押下は取っ手を先に見る(Shift + 左は取っ手の上でも平行移動)。
+    if (kind === 'look' && button === 0 && this.#deps.pointerClaim?.down(x, y) === true) {
+      this.#claimed = true;
+      this.#drag = null;
+      return;
+    }
     const now = this.#deps.now();
     this.#drag = {
       kind,
@@ -145,8 +158,15 @@ export class CloudNavigator {
   }
 
   move(x: number, y: number): void {
+    if (this.#claimed) {
+      this.#deps.pointerClaim?.move(x, y);
+      return;
+    }
     const d = this.#drag;
-    if (d === null) return;
+    if (d === null) {
+      this.#deps.pointerClaim?.hover(x, y);
+      return;
+    }
     const dx = x - d.x;
     const dy = y - d.y;
     if (!d.started) {
@@ -170,6 +190,11 @@ export class CloudNavigator {
   }
 
   up(): void {
+    if (this.#claimed) {
+      this.#claimed = false;
+      this.#deps.pointerClaim?.up();
+      return;
+    }
     const d = this.#drag;
     this.#drag = null;
     if (d === null || !d.started) return;
@@ -223,9 +248,15 @@ export class CloudNavigator {
     return keyAccepted({ active: this.#deps.active() && this.#cam !== null, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, focus });
   }
 
-  /** keydown。受けたら真(既定の動作は止めた)。 */
+  /** keydown。受けたら真(既定の動作は止めた)。取っ手のドラッグ中の Escape は入力欄のフォーカスによらず取り消す。 */
   keydown(e: NavKeyEvent): boolean {
     this.#fast = e.shiftKey;
+    if (e.code === 'Escape' && this.#claimed && this.#deps.pointerClaim?.dragging === true) {
+      e.preventDefault();
+      this.#claimed = false;
+      this.#deps.pointerClaim.cancel();
+      return true;
+    }
     if (!isMoveKey(e.code) || !this.#accepted(e)) return false;
     e.preventDefault();
     this.#motion = null;

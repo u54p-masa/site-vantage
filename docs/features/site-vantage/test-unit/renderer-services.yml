@@ -90,8 +90,8 @@ cases:
     design_ref: "functional-design.md §1.3、functional-design.md §2.9.1"
     spec_file: site-vantage/test/renderer/services/settings.service.test.ts
     implemented: true
-    input: "settings:update の戻りが渡した値と違う項目を持つ"
-    expected: "signal の値が戻りの値になる"
+    input: "settings:update の戻りの settings が渡した値と違う項目を持つ"
+    expected: "signal の値が戻りの settings になる"
 
   - id: UT-287
     type: blackbox

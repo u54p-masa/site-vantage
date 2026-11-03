@@ -1,7 +1,10 @@
 // CloudNavigator(詳細設計 §1.5)。
-import { describe, expect, it } from 'vitest';
+import { Scene } from 'three';
+import { describe, expect, it, vi } from 'vitest';
 import { CloudNavigator, writeCloudCamera } from '../../../src/renderer/view/cloud-navigator.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
+import type { PointerClaim } from '../../../src/renderer/view/crop-controller.ts';
+import { SiteViewController, type ViewEnginePort } from '../../../src/renderer/view/site-view-controller.ts';
 import { FrameScheduler, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
 const CAM: CloudCamera = { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60 };
@@ -218,5 +221,133 @@ describe('CloudNavigator', () => {
     expect(c.position.toArray()).toEqual([1, 2, 3]);
     expect(c.fov).toBe(40);
     expect(c.up.toArray()).toEqual([0, 0, 1]);
+  });
+});
+
+/** pointerClaim を持つナビゲータ。押下を受けるかは claimDown で決める。 */
+function claimHarness(claimDown: boolean, withClaim = true) {
+  const frames = new FrameScheduler({ request: () => 0, cancel: () => undefined }, () => undefined);
+  let dragging = false;
+  const claim = {
+    down: vi.fn<PointerClaim['down']>(() => {
+      dragging = claimDown;
+      return claimDown;
+    }),
+    move: vi.fn<PointerClaim['move']>(),
+    up: vi.fn<PointerClaim['up']>(() => void (dragging = false)),
+    cancel: vi.fn<PointerClaim['cancel']>(() => void (dragging = false)),
+    hover: vi.fn<PointerClaim['hover']>(),
+    get dragging() {
+      return dragging;
+    },
+  } satisfies PointerClaim;
+  const nav = new CloudNavigator({
+    frames,
+    camera: createViewCamera(),
+    size: () => ({ width: 1000, height: 500 }),
+    now: () => 0,
+    active: () => true,
+    panDepth: () => 10,
+    moveSpeed: () => 1,
+    changed: () => undefined,
+    ...(withClaim ? { pointerClaim: claim } : {}),
+  });
+  nav.set(CAM);
+  return { nav, claim };
+}
+
+describe('UT-837 左ボタンで修飾キーの無い押下だけを先に pointerClaim へ渡す', () => {
+  it('a. 受けたら以後の move・up が pointerClaim へ行き、カメラが動かない', () => {
+    const { nav, claim } = claimHarness(true);
+    nav.down(10, 20, 0, {});
+    expect(claim.down).toHaveBeenCalledExactlyOnceWith(10, 20);
+    nav.move(100, 20);
+    nav.up();
+    expect(claim.move).toHaveBeenCalledExactlyOnceWith(100, 20);
+    expect(claim.up).toHaveBeenCalledOnce();
+    expect(nav.camera).toEqual(CAM);
+  });
+  it('b. 受けなければ見回し', () => {
+    const { nav, claim } = claimHarness(false);
+    nav.down(10, 20, 0, {});
+    nav.move(100, 20);
+    expect(claim.move).not.toHaveBeenCalled();
+    expect(nav.camera!.yaw).not.toBe(CAM.yaw);
+  });
+  it('c. Shift + 左 d. 右 は down を呼ばず平行移動', () => {
+    for (const [button, mods] of [[0, { shift: true }], [2, {}]] as const) {
+      const { nav, claim } = claimHarness(true);
+      nav.down(10, 20, button, mods);
+      nav.move(100, 20);
+      expect(claim.down).not.toHaveBeenCalled();
+      expect(nav.camera!.position).not.toEqual(CAM.position);
+      expect(nav.camera!.yaw).toBe(CAM.yaw);
+    }
+  });
+  it('e. 押していない間の移動は hover へ f. pointerClaim なしは見回し', () => {
+    const { nav, claim } = claimHarness(true);
+    nav.move(30, 40);
+    expect(claim.hover).toHaveBeenCalledExactlyOnceWith(30, 40);
+    const plain = claimHarness(true, false);
+    plain.nav.down(10, 20, 0, {});
+    plain.nav.move(100, 20);
+    expect(plain.nav.camera!.yaw).not.toBe(CAM.yaw);
+  });
+});
+
+describe('UT-838 Escape はドラッグ中なら入力欄のフォーカスによらず取り消し、pointercancel は離した扱い', () => {
+  const escape = (target: unknown) => {
+    const preventDefault = vi.fn();
+    return { e: key('Escape', target, { preventDefault }), preventDefault };
+  };
+  it('a. フォーカスなし b. text の input', () => {
+    for (const target of [null, { tagName: 'INPUT', type: 'text' }]) {
+      const { nav, claim } = claimHarness(true);
+      nav.down(10, 20, 0, {});
+      const { e, preventDefault } = escape(target);
+      expect(nav.keydown(e)).toBe(true);
+      expect(claim.cancel).toHaveBeenCalledOnce();
+      expect(preventDefault).toHaveBeenCalledOnce();
+      // 取り消しの後の離すは渡さない。
+      nav.up();
+      expect(claim.up).not.toHaveBeenCalled();
+    }
+  });
+  it('c. pointercancel は up を呼ぶ', () => {
+    const { nav, claim } = claimHarness(true);
+    const { canvas, win, fire } = targets();
+    nav.attach(canvas, win);
+    fire(canvas, 'pointerdown', { clientX: 10, clientY: 20, button: 0, pointerId: 1 });
+    fire(canvas, 'pointercancel');
+    expect(claim.up).toHaveBeenCalledOnce();
+  });
+  it('d. setInputEnabled(false) は取っ手のドラッグを取り消す', () => {
+    const frames = new FrameScheduler({ request: () => 0, cancel: () => undefined }, () => undefined);
+    const engine: ViewEnginePort = {
+      scene: new Scene(),
+      camera: createViewCamera(),
+      width: 200,
+      height: 200,
+      pixelRatio: 1,
+      requestRender: () => frames.requestRender(),
+      onBeforeRender: (fn) => frames.onBeforeRender(fn),
+      beforeEachRender: (fn) => frames.beforeEachRender(fn),
+      onResize: () => () => true,
+      onContextLost: () => () => true,
+      onContextRestored: () => () => true,
+      setBackground: () => undefined,
+      dispose: () => undefined,
+    };
+    const c = new SiteViewController({ engine, loader: { loadNode: () => new Promise(() => undefined), loadProxy: () => new Promise(() => undefined) }, stats: () => undefined, contextLost: () => true, fatal: () => undefined, now: () => 0, schedule: () => undefined });
+    const cancel = vi.spyOn(c.crop, 'cancel');
+    c.setInputEnabled(false);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+  it('e. ドラッグしていない間の Escape は取り消さず既定の動作を止めない', () => {
+    const { nav, claim } = claimHarness(false);
+    const { e, preventDefault } = escape(null);
+    expect(nav.keydown(e)).toBe(false);
+    expect(claim.cancel).not.toHaveBeenCalled();
+    expect(preventDefault).not.toHaveBeenCalled();
   });
 });

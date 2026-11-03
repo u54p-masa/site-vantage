@@ -78,7 +78,8 @@
     "drawn": "表示 {drawn} / {budget} 点",
     "loading": "読み込み中 {count} ノード",
     "failed": "読めていない {count} ノード",
-    "noWebgl": "3D 表示を初期化できません。"
+    "noWebgl": "3D 表示を初期化できません。",
+    "cropping": "クロップ中"
   },
   "settings": {
     "title": "表示の設定",
@@ -86,7 +87,9 @@
     "pointSize": "点の大きさ",
     "pointSizeValue": "{size} px",
     "budgetMillion": "{count} 万点",
-    "budgetOku": "{count} 億点"
+    "budgetOku": "{count} 億点",
+    "crop": "クロップ",
+    "cropReset": "箱をリセット"
   },
   "siteInfo": {
     "title": "サイトの情報",
@@ -114,7 +117,8 @@
     "close": "閉じる",
     "retry": "再試行",
     "settingsReset": "保存した設定を読めなかったので、既定の設定で起動しました。",
-    "gpuBudgetLowered": "GPU のメモリが足りないので、点の上限を下げました。"
+    "gpuBudgetLowered": "GPU のメモリが足りないので、点の上限を下げました。",
+    "cropSaveFailed": "クロップの箱を保存できませんでした。表示中の箱でクロップを続け、次に箱を変えたときにもう一度保存します。"
   },
   "errors": {
     "network": "通信できません。接続を確認してください。",
