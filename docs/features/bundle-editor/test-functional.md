@@ -249,7 +249,7 @@ updated: 2026-11-02
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-03(上面図の色の切り替え FT-244〜FT-250 の初回実施: 合格 1 / 不合格 5 / 実施不能 1。不合格のうち 4 件は判定の定義(Gr・V の除外・C の縮尺)が原因で、FT-248 は製品の疑い。通算は合格 226 / 不合格 5 / 実施不能 9)
+- 最終実施: 2026-11-03(上面図の色の切り替え FT-244〜FT-250: 判定の定義の修正後に合格 6 / 実施不能 1(FT-250。M6 の階が 2 つ)。通算は合格 231 / 不合格 0 / 実施不能 9)
 - 実施したタスク: [20261031-bundle-editor-windows-package](../../tasks/doing/20261031-bundle-editor-windows-package.md)(実施記録は結果ファイルの meta.last_run の rerun7_*)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
