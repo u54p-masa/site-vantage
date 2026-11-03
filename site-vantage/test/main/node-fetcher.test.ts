@@ -3,7 +3,7 @@ import { type BrotliOptions, type CompressCallback, type InputType, brotliCompre
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IvionError } from '../../src/main/ivion-client.ts';
 import { RETRY_DELAYS_MS, ReadGate, abortableSleep, contentRangeMatches, decompressNode, readExact, readRangeResponse, withRetry } from '../../src/main/node-fetcher.ts';
-import { MAX_CONCURRENT_READS, MAX_INFLIGHT_BYTES, MAX_QUEUED_READS } from '../../src/main/node-fetcher.ts';
+import { MAX_CONCURRENT_READS, MAX_INFLIGHT_BYTES, MAX_QUEUED_READS, contentRangeTotal, responseEtag } from '../../src/main/node-fetcher.ts';
 import { callsTo, deferred as deferredOf, hang, holdRoute, openedFixture, partial, rangeOf, readRequest, siteFixture, status, tick, VISIBILITY_META } from './site-fixture.ts';
 import { json, type Route } from './ivion-fake.ts';
 
@@ -437,9 +437,10 @@ it('UT-102 403 の再発行は一時的な失敗のやり直しの回数に数�
   expect(m.delays).toEqual([1_000, 3_000, 9_000]);
 });
 
-it('UT-104 読んだデータをメインにキャッシュしない', async () => {
+it('UT-104 キャッシュが無効なら読んだデータをメインに持たない', async () => {
   const compressed = brotliCompressSync(new Uint8Array(72));
-  const m = await openedFixture({ 'cloud/octree.bin': () => partial(compressed, 0) });
+  // 点群の DiskCache が null の SiteSession(詳細設計 §8.6.1)。
+  const m = await openedFixture({ 'cloud/octree.bin': () => partial(compressed, 0) }, { cache: null });
   const request = { ...readRequest({ size: compressed.length }), expectedBytes: 72 };
   await m.session.readNode(request);
   await m.session.readNode({ ...request, requestId: 2 });
@@ -629,4 +630,12 @@ it('UT-W27 Content-Range の読みの分岐', () => {
   expect(contentRangeMatches('bytes 10-14/100', 10, 5)).toBe(true);
   expect(contentRangeMatches('bytes 10-14/*', 10, 5)).toBe(true);
   for (const h of ['bytes 10-15/100', 'bytes 9-13/100', 'items 10-14/100', null, '']) expect(contentRangeMatches(h, 10, 5)).toBe(false);
+});
+
+describe('UT-510 応答の ETag と Content-Range の全長を読む', () => {
+  it('ETag は値のまま、全長は bytes a-b/total の total だけ', () => {
+    const tagged = (etag: string | null) => new Response(null, { status: 200, headers: etag === null ? {} : { ETag: etag } });
+    expect(['"a"', 'W/"a"', null].map((e) => responseEtag(tagged(e)))).toEqual(['"a"', 'W/"a"', null]);
+    expect(['bytes 0-0/1234', 'bytes 0-0/*', 'bytes 0-0/abc', 'items 0-0/1234', null].map((h) => contentRangeTotal(h))).toEqual([1234, null, null, null, null]);
+  });
 });

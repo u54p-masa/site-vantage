@@ -1,7 +1,7 @@
 // hierarchy.bin の塊の解析(詳細設計 §5.4)。
 import { describe, expect, it } from 'vitest';
-import { handleWorkerRequest } from '../../../src/renderer/view/node-decode.ts';
-import { readHierarchyChunk } from '../../../src/renderer/view/potree-hierarchy.ts';
+import { handleWorkerRequest } from '../../src/renderer/view/node-decode.ts';
+import { readHierarchyChunk } from '../../src/shared/potree-hierarchy.ts';
 
 /** 22 バイトのレコード列。 */
 function records(rows: readonly (readonly [number, number, number, number | bigint, number | bigint])[]): Uint8Array {

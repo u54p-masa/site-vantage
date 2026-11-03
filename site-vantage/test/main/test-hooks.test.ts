@@ -1,8 +1,11 @@
 // test-hooks.ts(詳細設計 §3.4)。配線は main.ts を実物のまま偽の electron の上で読み込んで確かめる。
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cloudKey, objectPath } from '../../src/main/cache/cache-key.ts';
+import { CacheService } from '../../src/main/cache/cache-service.ts';
 import { ReadGate } from '../../src/main/node-fetcher.ts';
+import { SettingsStore } from '../../src/main/settings-store.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
 import { IpcLog, SecretLedger, TEST_HOOKS_ENV, TEST_HOOKS_GLOBAL, createTestHooks, installTestHooks, readTestOptions, secretMark, testHooksEnabled, type TestHookDeps, type TestHooks } from '../../src/main/test-hooks.ts';
 import { TOKENS_FILE } from '../../src/main/token-store.ts';
@@ -50,19 +53,22 @@ describe('testHooksEnabled', () => {
 
 describe('readTestOptions', () => {
   it('環境変数を読む', () => {
-    expect(readTestOptions({})).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false });
-    expect(readTestOptions({ [USER_DATA]: '', [NO_ENCRYPTION]: '0', [LOOPBACK]: '0' })).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false });
-    expect(readTestOptions({ [USER_DATA]: '/d', [NO_ENCRYPTION]: '1', [LOOPBACK]: '1' })).toEqual({ userData: '/d', noEncryption: true, allowLoopbackHttp: true });
+    expect(readTestOptions({})).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false, cacheGbBytes: null });
+    expect(readTestOptions({ [USER_DATA]: '', [NO_ENCRYPTION]: '0', [LOOPBACK]: '0' })).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false, cacheGbBytes: null });
+    expect(readTestOptions({ [USER_DATA]: '/d', [NO_ENCRYPTION]: '1', [LOOPBACK]: '1' })).toEqual({ userData: '/d', noEncryption: true, allowLoopbackHttp: true, cacheGbBytes: null });
   });
 });
 
 const NO_STATS = { mainQueuedBytes: 0, completedRequests: 0, decompressedCount: 0 };
 
+const ZERO = { hits: 0, fetches: 0, writes: 0, evictions: 0, corrupt: 0, usedBytes: 0 };
+const NO_CACHE_STATS = { cloud: ZERO, pano: ZERO };
+
 /** createTestHooks の依存(実物の SecretLedger・IpcLog・OriginAllowlist と、Backend の口だけの偽物)。 */
 function hookDeps(over: Partial<TestHookDeps> = {}): TestHookDeps {
   const ledger = new SecretLedger();
   return {
-    backend: { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => NO_STATS },
+    backend: { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => NO_STATS, cacheStatsForTest: () => NO_CACHE_STATS },
     guard: { blockedCount: 0 },
     allowlist: new OriginAllowlist(),
     opened: [],
@@ -75,7 +81,7 @@ function hookDeps(over: Partial<TestHookDeps> = {}): TestHookDeps {
 
 describe('createTestHooks', () => {
   it('口を渡し、値を読み返さない', () => {
-    const backend = { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => NO_STATS };
+    const backend = { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => NO_STATS, cacheStatsForTest: () => NO_CACHE_STATS };
     const hooks = createTestHooks(hookDeps({ backend, guard: { blockedCount: 3 }, opened: ['u'] }));
     expect(hooks.setTokens('https://x', { accessToken: 'a' })).toBeUndefined();
     expect(backend.setTokensForTest).toHaveBeenCalledWith('https://x', { accessToken: 'a' });
@@ -162,7 +168,7 @@ describe('main.ts の差し込み口の配線', () => {
     const returned = JSON.stringify([hooks.takeOpenedUrls(), hooks.blocked(), Object.keys(hooks)]);
     expect(returned).not.toContain(MARK.access);
     expect(returned).not.toContain(MARK.refresh);
-    expect(Object.keys(hooks).sort()).toEqual(['allowlist', 'blocked', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'takeOpenedUrls', 'tokenStats']);
+    expect(Object.keys(hooks).sort()).toEqual(['allowlist', 'blocked', 'cacheStats', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'takeOpenedUrls', 'tokenStats']);
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toMatch(/MARK_/);
   });
 
@@ -214,7 +220,7 @@ describe('UT-367 memoryBudget はレンダラの予算とメインの見積も�
   const stats = { mainQueuedBytes: 5, completedRequests: 2, decompressedCount: 1 };
   const NULLS = { inFlightBytes: null, retainedBytes: null, evictedNodes: null, deferredRequests: null };
   const budget = (readRenderer: TestHookDeps['readRenderer']) =>
-    createTestHooks(hookDeps({ backend: { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => stats }, readRenderer })).memoryBudget();
+    createTestHooks(hookDeps({ backend: { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => stats, cacheStatsForTest: () => NO_CACHE_STATS }, readRenderer })).memoryBudget();
 
   it('レンダラの値を確かめて合わせ、読めない・形が違うときはレンダラの値を null にする', async () => {
     expect(await budget(async () => renderer)).toEqual({ ...renderer, ...stats });
@@ -350,10 +356,10 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
   it('開いている間はインスタンスと署名付き URL のオリジン、閉じるとインスタンスだけ', async () => {
     const a = new OriginAllowlist();
     a.setInstances(['https://y.example/iv', 'https://x.example']);
-    a.addSigned('https://cdn.example');
-    a.addSigned('https://x.example');
+    a.addSigned(1, 'https://cdn.example');
+    a.addSigned(1, 'https://x.example');
     expect(a.origins).toEqual(['https://cdn.example', 'https://x.example', 'https://y.example']);
-    a.clearSigned();
+    a.clearSigned(1);
     expect(a.origins).toEqual(['https://x.example', 'https://y.example']);
 
     const { m } = await openedSite();
@@ -369,7 +375,7 @@ describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し�
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
     const hooks = hooksGlobal()!;
-    expect(Object.keys(hooks).sort()).toEqual(['allowlist', 'blocked', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'takeOpenedUrls', 'tokenStats']);
+    expect(Object.keys(hooks).sort()).toEqual(['allowlist', 'blocked', 'cacheStats', 'ipcLog', 'memoryBudget', 'secretProbe', 'setTokens', 'takeOpenedUrls', 'tokenStats']);
     hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
     const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
     await fake.invoke('instances:select', list.value.instances[0]!.id);
@@ -378,7 +384,7 @@ describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し�
     const log = hooks.ipcLog();
     expect(log.filter((e) => e.direction === 'toMain').map((e) => e.channel)).toEqual(['instances:list', 'instances:select', 'sites:list']);
     expect(log.some((e) => e.direction === 'toRenderer' && e.channel === 'auth:changed')).toBe(true);
-    expect(log.find((e) => e.channel === 'sites:list')?.result).toEqual({ ok: true, value: [{ id: 7, name: 'S', description: '' }] });
+    expect(log.find((e) => e.channel === 'sites:list')?.result).toEqual({ ok: true, value: { sites: [{ id: 7, name: 'S', description: '' }] } });
 
     const probe = hooks.secretProbe(JSON.stringify(log));
     expect(probe.accessToken).toEqual({ issued: 1, matches: 0 });
@@ -395,5 +401,56 @@ describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し�
 
     const returned = JSON.stringify([hooks.ipcLog(), probe, hooks.allowlist(), hooks.tokenStats('https://x.example'), await hooks.memoryBudget()]);
     expect(returned).not.toMatch(/MARK_/);
+  });
+});
+
+describe('キャッシュの差し込み口(詳細設計 §8.4.3)', () => {
+  const GB_ENV = 'SITE_VANTAGE_TEST_CACHE_GB_BYTES';
+  const service = (dir: string, gbBytes?: number) => new CacheService({ dir: join(dir, 'cache'), settings: new SettingsStore(dir), send: () => undefined, ...(gbBytes === undefined ? {} : { gbBytes }) });
+  const key = (offset: number, size: number) => cloudKey({ instanceId: 'i', siteId: 1, datasetId: 1, version: 'v', layer: 'cloud', file: 'octree', offset, size });
+
+  it('UT-550 cacheStats は種類ごとのヒット・取得・書き込み・追い出し・壊れた記録の数と使用量を返す', async () => {
+    const dir = tmp();
+    // 1 GB = 100 バイト。点群の上限 10 GB = 1,000 バイト。
+    const svc = service(dir, 100);
+    await svc.ready;
+    const cache = svc.cloudCache()!;
+    const a = key(0, 600);
+    const b = key(600, 600);
+    cache.noteFetch();
+    await cache.put(a, new Uint8Array(600).fill(1));
+    expect(await cache.get(a)).not.toBeNull();
+    cache.noteFetch();
+    await cache.put(b, new Uint8Array(600).fill(2));
+    writeFileSync(objectPath(join(dir, 'cache', 'cloud'), b.hash), new Uint8Array(600).fill(9));
+    expect(await cache.get(b)).toBeNull();
+    cache.noteFetch();
+    await cache.put(b, new Uint8Array(600).fill(2));
+    const hooks = createTestHooks(hookDeps({ backend: { setTokensForTest: vi.fn(), refreshInfoForTest: vi.fn(() => null), readStatsForTest: () => NO_STATS, cacheStatsForTest: () => svc.stats() } }));
+    const stats = hooks.cacheStats();
+    expect(stats.cloud).toEqual({ hits: 1, fetches: 3, writes: 3, evictions: 1, corrupt: 1, usedBytes: 600 });
+    expect(stats.pano).toEqual({ hits: 0, fetches: 0, writes: 0, evictions: 0, corrupt: 0, usedBytes: 0 });
+    const text = JSON.stringify(stats);
+    expect(text).not.toContain(dir);
+    expect(text).not.toContain('cloud|');
+    expect(text).not.toContain(b.hash);
+  });
+
+  it('UT-551 SITE_VANTAGE_TEST_CACHE_GB_BYTES は差し込み口が有効で正の整数のときだけ効く', async () => {
+    const read = (v: string | undefined) => readTestOptions(v === undefined ? {} : { [GB_ENV]: v }).cacheGbBytes;
+    expect(read('1000')).toBe(1000);
+    for (const v of ['0', '-1', '1.5', 'abc', undefined]) expect(read(v), String(v)).toBeNull();
+    // 無効のときは main.ts が readTestOptions を読まない(testHooksEnabled が偽)。
+    expect(testHooksEnabled(true, false, { [GB_ENV]: '1000' })).toBe(false);
+    expect(readFileSync(join(process.cwd(), 'src/main/main.ts'), 'utf8')).toMatch(/testOptions\?\.cacheGbBytes == null \? \{\} : \{ gbBytes: testOptions\.cacheGbBytes \}/);
+    // 1 GB = 1,000 バイトなら点群の上限 10 GB は 10,000 バイト。既定は 10^9。
+    const small = service(tmp(), 1000);
+    await small.ready;
+    expect(await small.cloudCache()!.put(key(0, 10_001), new Uint8Array(10_001))).toBe(false);
+    expect(await small.cloudCache()!.put(key(0, 10_000), new Uint8Array(10_000))).toBe(true);
+    const normal = service(tmp());
+    await normal.ready;
+    expect(normal.gbBytes).toBe(1_000_000_000);
+    expect(await normal.cloudCache()!.put(key(0, 10_001), new Uint8Array(10_001))).toBe(true);
   });
 });

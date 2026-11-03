@@ -1,0 +1,495 @@
+// PIN の仕事 1 件(詳細設計 §8.6.2・§8.6.3)。サイト単位で、点群の側(点群・可視性・2D マップ・API の応答・アイコン)とパノラマ写真の側(.nvr)を見積もり・取得、または差分を確かめる。
+// 通信は PinSource 越しで、トークンと署名付き URL を見ない。見積もり・差分・検査(手順 1〜3)で止まったら控えと記録を変えない。
+import { createHash } from 'node:crypto';
+import type { Layer } from '../../shared/bridge-api.ts';
+import type { CacheKind, PerSide, PinReason } from '../../shared/cache-api.ts';
+import { IvionError, MAX_API_RESPONSE_BYTES, classifyFetchError } from '../ivion-client.ts';
+import { PIN_INFLIGHT_BYTES } from '../node-fetcher.ts';
+import { type DataRef, type PinSource, isSafePath } from '../site-session.ts';
+import { type CacheKey, apiKey, cloudKey, iconKey, mapKey, panoKey, parseKey } from './cache-key.ts';
+import { type DigestChunk, hierarchyDigest } from './dataset-version.ts';
+import { CacheWriteError, type DiskCache } from './disk-cache.ts';
+import { checkPinCapacity, hasFreeSpace } from './eviction.ts';
+import { type WalkBudget, walkHierarchy } from './hierarchy-walk.ts';
+import { type ApiDiffItem, type FileDiffItem, type PinDiff, diffApi, diffCloud, diffFiles, diffPano, diffView, hasDiff, sumDiffs } from './pin-diff.ts';
+import type { DatasetSnapshot, IconSnapshot, ImageSnapshot, PinRecord, PoiSnapshot, SiteSnapshot } from './pin-ledger.ts';
+
+/** 仕事の取得の同時数(PIN の門と同じ)。 */
+export const PIN_JOB_CONCURRENCY = 4;
+
+export type PinJobMode = 'fetch' | 'check';
+
+export type PinJobCache = Pick<DiskCache, 'kind' | 'limitBytes' | 'has' | 'entry' | 'beginWrite' | 'addMember' | 'releaseMember' | 'keysOfPin' | 'enforce' | 'freeBytes'>;
+
+export interface PinJobContext {
+  readonly pin: PinRecord;
+  readonly mode: PinJobMode;
+  readonly source: PinSource;
+  readonly caches: PerSide<PinJobCache>;
+  /** 同じ側の他の PIN の見積もりの合計。 */
+  readonly otherPinned: PerSide<number>;
+  /** サイトの行(表示に要る項目だけの JSON)。 */
+  readonly siteBody: Uint8Array;
+  readonly signal: AbortSignal;
+  readonly now: () => number;
+  readonly gbBytes: number;
+  /** 行(状態・進捗)が変わった。 */
+  readonly changed: () => void;
+  /** 塊の合計の予算(試験で変える)。 */
+  readonly chunkBudget?: number;
+}
+
+/** 取得する 1 件。 */
+interface FetchTask {
+  readonly side: CacheKind;
+  readonly key: CacheKey;
+  readonly datasetId: number;
+  readonly ref: DataRef | { readonly icon: string };
+  readonly offset: number;
+  readonly size: number;
+  /** .nvr・2D マップ・アイコンは応答の全長と ETag を probe と照らす。 */
+  readonly expect?: { readonly total: number; readonly etag: string | null };
+}
+
+interface MemoryRecord {
+  readonly key: CacheKey;
+  readonly bytes: Uint8Array;
+}
+
+/** 控えの項目とそのキー(complete の判定)。 */
+interface Tracked {
+  readonly item: { complete: boolean };
+  readonly keys: readonly string[];
+}
+
+/** 現況の集め(手順 1)。 */
+interface Current {
+  readonly site: SiteSnapshot;
+  readonly datasets: DatasetSnapshot[];
+  readonly images: ImageSnapshot[];
+  readonly pois: PoiSnapshot | null;
+  readonly tracked: Tracked[];
+  /** 点群の側の、データセットに属さない応答の記録(site・datasets・site_model・POI)のキー。 */
+  readonly siteKeys: string[];
+  readonly memory: MemoryRecord[];
+  readonly tasks: FetchTask[];
+  readonly estimate: { cloud: number; pano: number };
+  readonly itemCount: number;
+  readonly sideCounts: { cloud: number; pano: number };
+  readonly skipped: number;
+  readonly apiItems: ApiDiffItem[];
+  readonly mapItems: FileDiffItem[];
+  readonly iconItems: FileDiffItem[];
+}
+
+/** storage_file_path の形: 英数字と ._- の区間を / でつなぎ、. と .. だけの区間を拒み、.nvr で終わる。 */
+export function isPanoPath(path: string): boolean {
+  return path.endsWith('.nvr') && isSafePath(path);
+}
+
+/** API の応答が上限を超えた(書かずに PIN を中断にし、理由を response にする)。 */
+class ApiTooLarge extends Error {}
+
+/** 失敗の種別(書き込みの失敗は diskFull・diskError)。 */
+export function jobErrorKind(error: unknown): PinReason {
+  if (error instanceof ApiTooLarge) return 'response';
+  if (error instanceof CacheWriteError) return error.kind;
+  return classifyFetchError(error).kind;
+}
+
+const SKIPPABLE: readonly PinReason[] = ['invalid', 'unsupported', 'notFound'];
+const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+const sideOf = (key: string): CacheKind => (key.startsWith('pano|') ? 'pano' : 'cloud');
+
+/** poi_types の icon と POI の icon(null でなければ)の参照。 */
+function iconRefs(types: Uint8Array, pois: Uint8Array): string[] {
+  const refs = new Set<string>();
+  for (const body of [types, pois]) {
+    let rows: unknown;
+    try {
+      rows = JSON.parse(new TextDecoder().decode(body));
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(rows)) continue;
+    for (const row of rows) {
+      const icon = typeof row === 'object' && row !== null ? (row as Record<string, unknown>)['icon'] : undefined;
+      if (typeof icon === 'string' && icon !== '') refs.add(icon);
+    }
+  }
+  return [...refs].sort();
+}
+
+/** readApi の本文が 64 MiB を超えたら ApiTooLarge。 */
+async function readApi(source: PinSource, kind: Parameters<PinSource['readApi']>[0]): Promise<Uint8Array> {
+  try {
+    return await source.readApi(kind);
+  } catch (error) {
+    if (error instanceof IvionError && error.kind === 'invalid' && error.reason === 'response') throw new ApiTooLarge(kind);
+    throw error;
+  }
+}
+
+async function collect(ctx: PinJobContext): Promise<Current> {
+  const { pin, source, signal } = ctx;
+  const id = { instanceId: pin.instanceId, siteId: pin.siteId };
+  const budget: WalkBudget = { remaining: ctx.chunkBudget ?? PIN_INFLIGHT_BYTES };
+  const memory: MemoryRecord[] = [];
+  const tasks: FetchTask[] = [];
+  const tracked: Tracked[] = [];
+  const apiItems: ApiDiffItem[] = [];
+  const mapItems: FileDiffItem[] = [];
+  const iconItems: FileDiffItem[] = [];
+  const siteKeys: string[] = [];
+  let skipped = 0;
+  let itemCount = 0;
+  const estimate = { cloud: 0, pano: 0 };
+  /** API の応答を記録として持つ。 */
+  const api = (datasetId: number | null, kind: string, bytes: Uint8Array): { key: CacheKey; sha: string } => {
+    const sha = sha256(bytes);
+    const key = apiKey({ ...id, datasetId, kind, sha256: sha });
+    memory.push({ key, bytes });
+    estimate.cloud += bytes.byteLength;
+    apiItems.push({ id: `${kind}|${datasetId ?? '-'}`, sha256: sha, size: bytes.byteLength, complete: true });
+    return { key, sha };
+  };
+
+  // サイトと一覧と site_model。
+  const views = await source.listDatasets();
+  const site = api(null, 'site', ctx.siteBody);
+  const datasetsRecord = api(null, 'datasets', source.datasetsBody());
+  const model = api(null, 'site_model', await readApi(source, 'site_model'));
+  siteKeys.push(site.key.text, datasetsRecord.key.text, model.key.text);
+
+  // 点群・可視性・2D マップ(表示できるデータセットごと)。
+  const datasets: DatasetSnapshot[] = [];
+  for (const ds of views) {
+    if (signal.aborted) throw new IvionError('aborted');
+    if (!ds.streamable) continue;
+    let info;
+    try {
+      info = await source.openForPin(ds.id);
+    } catch (error) {
+      if (SKIPPABLE.includes(jobErrorKind(error)) && !signal.aborted) {
+        skipped++;
+        continue;
+      }
+      throw error;
+    }
+    const version = info.version;
+    if (version === null || info.layers.cloud === undefined) {
+      skipped++;
+      continue;
+    }
+    const key = (layer: Layer, file: 'hierarchy' | 'octree', offset: number, size: number): CacheKey => cloudKey({ ...id, datasetId: ds.id, version, layer, file, offset, size });
+    const before = budget.remaining;
+    const chunks: (DigestChunk & { key: CacheKey })[] = [];
+    const nodes: FetchTask[] = [];
+    try {
+      for (const layer of ['cloud', 'visibility'] as const) {
+        const files = info.layers[layer];
+        if (files === undefined) continue;
+        const walk = await walkHierarchy({ ...files, visibility: layer === 'visibility', read: (o, s, sig) => source.readChunk(ds.id, layer, o, s, sig), signal, budget });
+        for (const c of walk.chunks) chunks.push({ layer, offset: c.offset, size: c.size, bytes: c.bytes, key: key(layer, 'hierarchy', c.offset, c.size) });
+        for (const n of walk.nodes) nodes.push({ side: 'cloud', key: key(layer, 'octree', n.offset, n.size), datasetId: ds.id, ref: { layer, file: 'octree' }, offset: n.offset, size: n.size });
+      }
+    } catch (error) {
+      if (jobErrorKind(error) === 'invalid' && !signal.aborted) {
+        budget.remaining = before;
+        skipped++;
+        continue;
+      }
+      throw error;
+    }
+    const transform = api(ds.id, 'affine_ref_sys', info.bodies.transform);
+    const metadata = api(ds.id, 'metadata', info.bodies.metadata);
+    const visibility = info.bodies.visibility === null ? null : api(ds.id, 'visibility-metadata', info.bodies.visibility);
+    let gridmap: DatasetSnapshot['gridmap'] = null;
+    const keys = [...chunks.map((c) => c.key.text), ...nodes.map((t) => t.key.text), transform.key.text, metadata.key.text, ...(visibility === null ? [] : [visibility.key.text])];
+    if (info.gridmap !== null && !isSafePath(info.gridmap)) skipped++;
+    else if (info.gridmap !== null) {
+      const probe = await source.probe(ds.id, { prefixPath: info.gridmap });
+      const mk = mapKey({ ...id, datasetId: ds.id, path: info.gridmap, etag: probe.etag, size: probe.size });
+      gridmap = { path: info.gridmap, etag: probe.etag, size: probe.size };
+      tasks.push({ side: 'cloud', key: mk, datasetId: ds.id, ref: { prefixPath: info.gridmap }, offset: 0, size: probe.size, expect: { total: probe.size, etag: probe.etag } });
+      mapItems.push({ id: String(ds.id), etag: probe.etag, size: probe.size, complete: true });
+      keys.push(mk.text);
+      estimate.cloud += probe.size;
+      itemCount++;
+    }
+    for (const c of chunks) memory.push({ key: c.key, bytes: c.bytes });
+    tasks.push(...nodes);
+    itemCount += nodes.length;
+    const bytes = chunks.reduce((s, c) => s + c.size, 0) + nodes.reduce((s, t) => s + t.size, 0);
+    estimate.cloud += bytes;
+    const snapshot: DatasetSnapshot = { datasetId: ds.id, version, hierarchyDigest: await hierarchyDigest(chunks), transformSha: transform.sha, metadataSha: metadata.sha, visibilityMetadataSha: visibility?.sha ?? null, gridmap, bytes, complete: false };
+    datasets.push(snapshot);
+    tracked.push({ item: snapshot, keys });
+  }
+
+  // POI とアイコン(includePois のとき)。
+  let pois: PoiSnapshot | null = null;
+  if (pin.includePois) {
+    const poisBody = await readApi(source, 'pois');
+    const typesBody = await readApi(source, 'poi_types');
+    const groupsBody = await readApi(source, 'poi_type_groups');
+    const p = api(null, 'pois', poisBody);
+    const t = api(null, 'poi_types', typesBody);
+    const g = api(null, 'poi_type_groups', groupsBody);
+    siteKeys.push(p.key.text, t.key.text, g.key.text);
+    const icons: IconSnapshot[] = [];
+    for (const ref of iconRefs(typesBody, poisBody)) {
+      if (signal.aborted) throw new IvionError('aborted');
+      let probe;
+      try {
+        probe = await source.probeIcon(ref);
+      } catch (error) {
+        if (jobErrorKind(error) === 'notFound' && !signal.aborted) {
+          skipped++;
+          continue;
+        }
+        throw error;
+      }
+      if (probe === null) {
+        skipped++;
+        continue;
+      }
+      const key = iconKey({ ...id, ref, etag: probe.etag, size: probe.size });
+      const icon: IconSnapshot = { ref, etag: probe.etag, size: probe.size, complete: false };
+      icons.push(icon);
+      tracked.push({ item: icon, keys: [key.text] });
+      iconItems.push({ id: ref, etag: probe.etag, size: probe.size, complete: true });
+      tasks.push({ side: 'cloud', key, datasetId: -1, ref: { icon: ref }, offset: 0, size: probe.size, expect: { total: probe.size, etag: probe.etag } });
+      estimate.cloud += probe.size;
+      itemCount++;
+    }
+    pois = { poisSha: p.sha, typesSha: t.sha, groupsSha: g.sha, icons };
+  }
+
+  // パノラマ写真。
+  const listed = new Set(views.map((d) => d.id));
+  const images: ImageSnapshot[] = [];
+  for (const image of await source.listImages()) {
+    if (signal.aborted) throw new IvionError('aborted');
+    if (!listed.has(image.datasetId) || !isPanoPath(image.storagePath)) {
+      skipped++;
+      continue;
+    }
+    const ref: DataRef = { storagePath: image.storagePath };
+    let probe;
+    try {
+      probe = await source.probe(image.datasetId, ref);
+    } catch (error) {
+      if (jobErrorKind(error) === 'notFound' && !signal.aborted) {
+        skipped++;
+        continue;
+      }
+      throw error;
+    }
+    const key = panoKey({ ...id, datasetId: image.datasetId, path: image.storagePath, etag: probe.etag, size: probe.size });
+    tasks.push({ side: 'pano', key, datasetId: image.datasetId, ref, offset: 0, size: probe.size, expect: { total: probe.size, etag: probe.etag } });
+    const snap: ImageSnapshot = { imageId: image.id, datasetId: image.datasetId, storage_file_path: image.storagePath, etag: probe.etag, size: probe.size, complete: false };
+    images.push(snap);
+    tracked.push({ item: snap, keys: [key.text] });
+    estimate.pano += probe.size;
+    itemCount++;
+  }
+  const siteSnapshot: SiteSnapshot = { name: pin.site.name, siteSha: site.sha, datasetsSha: datasetsRecord.sha, siteModelSha: model.sha };
+  const siteItem = { complete: false };
+  tracked.push({ item: siteItem, keys: siteKeys });
+  itemCount += memory.length;
+  const sideCounts = { cloud: tasks.filter((t) => t.side === 'cloud' && 'layer' in t.ref).length, pano: images.length };
+  return { site: siteSnapshot, datasets, images, pois, tracked, siteKeys, memory, tasks, estimate, itemCount, sideCounts, skipped, apiItems, mapItems, iconItems };
+}
+
+/** 控えの API の応答・2D マップ・アイコンの比べる項目。 */
+function snapshotItems(pin: PinRecord, cloud: PinJobCache): { api: ApiDiffItem[]; maps: FileDiffItem[]; icons: FileDiffItem[] } {
+  const id = { instanceId: pin.instanceId, siteId: pin.siteId };
+  const api: ApiDiffItem[] = [];
+  const push = (datasetId: number | null, kind: string, sha: string | null): void => {
+    if (sha === null) return;
+    const key = apiKey({ ...id, datasetId, kind, sha256: sha });
+    api.push({ id: `${kind}|${datasetId ?? '-'}`, sha256: sha, size: cloud.entry(key.text)?.length ?? 0, complete: true });
+  };
+  push(null, 'site', pin.site.siteSha);
+  push(null, 'datasets', pin.site.datasetsSha);
+  push(null, 'site_model', pin.site.siteModelSha);
+  for (const d of pin.datasets) {
+    push(d.datasetId, 'affine_ref_sys', d.transformSha);
+    push(d.datasetId, 'metadata', d.metadataSha);
+    push(d.datasetId, 'visibility-metadata', d.visibilityMetadataSha);
+  }
+  if (pin.pois !== null) {
+    push(null, 'pois', pin.pois.poisSha);
+    push(null, 'poi_types', pin.pois.typesSha);
+    push(null, 'poi_type_groups', pin.pois.groupsSha);
+  }
+  const maps = pin.datasets.flatMap((d) => (d.gridmap === null ? [] : [{ id: String(d.datasetId), etag: d.gridmap.etag, size: d.gridmap.size, complete: d.complete }]));
+  const icons = (pin.pois?.icons ?? []).map((i) => ({ id: i.ref, etag: i.etag, size: i.size, complete: i.complete }));
+  return { api, maps, icons };
+}
+
+/** 側ごとの差分(詳細設計 §8.6.3)。 */
+function diffOf(pin: PinRecord, current: Current, cloud: PinJobCache): PerSide<PinDiff> {
+  const before = snapshotItems(pin, cloud);
+  // データセット単位の比較は点群と可視性の記録の大きさで数え、API の応答と 2D マップは別に数える。
+  // データセットごとの応答(座標変換・metadata)はデータセットの変更として数える(metadata は版、座標変換は diffCloud が見る)。比べる API の応答はサイトの応答だけ。
+  const siteLevel = (items: readonly ApiDiffItem[]): ApiDiffItem[] => items.filter((i) => i.id.endsWith('|-'));
+  const cloudDiff = sumDiffs([diffCloud(pin.datasets, current.datasets), diffApi(siteLevel(before.api), siteLevel(current.apiItems)), diffFiles(before.maps, current.mapItems), diffFiles(before.icons, current.iconItems)]);
+  return { cloud: cloudDiff, pano: diffPano(pin.images, current.images) };
+}
+
+/** 仕事の結果。skipped は飛ばした数(壊れたデータセット・形の違う .nvr・他のオリジンのアイコンなど)。 */
+export interface PinJobResult {
+  readonly skipped: number;
+}
+
+/** 仕事を行う。取り消されたら行を変えずに aborted を投げる(終わりの状態は呼び手が置く)。 */
+export async function runPinJob(ctx: PinJobContext): Promise<PinJobResult> {
+  const { pin, signal } = ctx;
+  if (ctx.mode === 'fetch') {
+    pin.state = 'estimating';
+    pin.reason = null;
+    ctx.changed();
+  }
+  try {
+    const current = await collect(ctx);
+    if (signal.aborted) throw new IvionError('aborted');
+    const diff = diffOf(pin, current, ctx.caches.cloud);
+    if (ctx.mode === 'check') {
+      const found = hasDiff(diff.cloud) || hasDiff(diff.pano);
+      pin.state = found ? 'diff' : 'done';
+      pin.diff = found ? { cloud: diffView(diff.cloud), pano: diffView(diff.pano) } : null;
+      pin.checkFrom = null;
+      pin.checkedAt = ctx.now();
+      pin.reason = null;
+      ctx.changed();
+      return { skipped: current.skipped };
+    }
+    await fetchAll(ctx, current, diff);
+    return { skipped: current.skipped };
+  } catch (error) {
+    if (signal.aborted) throw new IvionError('aborted');
+    const kind = jobErrorKind(error);
+    pin.state = ctx.mode === 'check' ? (pin.checkFrom ?? 'done') : 'stopped';
+    pin.checkFrom = null;
+    pin.reason = kind;
+    ctx.changed();
+    return { skipped: 0 };
+  }
+}
+
+async function fetchAll(ctx: PinJobContext, current: Current, diff: PerSide<PinDiff>): Promise<void> {
+  const { pin, caches, signal } = ctx;
+  // 3. 容量と空きの検査(両側)。
+  const shortage: NonNullable<PinRecord['shortage']> = {};
+  for (const side of ['cloud', 'pano'] as const) {
+    const s = checkPinCapacity(side, caches[side].limitBytes, ctx.otherPinned[side], current.estimate[side], ctx.gbBytes);
+    if (s !== null) shortage[side] = s;
+  }
+  if (shortage.cloud !== undefined || shortage.pano !== undefined) {
+    pin.state = 'shortage';
+    pin.shortage = shortage;
+    pin.reason = null;
+    ctx.changed();
+    return;
+  }
+  const allKeys = current.tracked.flatMap((t) => t.keys);
+  const existing = allKeys.reduce((s, k) => s + (caches[sideOf(k)].entry(k)?.length ?? 0), 0);
+  if (!hasFreeSpace(current.estimate.cloud + current.estimate.pano, existing, await caches.cloud.freeBytes())) {
+    pin.state = 'shortage';
+    pin.shortage = null;
+    pin.reason = 'diskFull';
+    ctx.changed();
+    return;
+  }
+  if (signal.aborted) throw new IvionError('aborted');
+  // 4. 取得中にし、控えを現況へ置き換え、古い記録の所属を外し、すでにある記録に所属を足す。
+  pin.state = 'fetching';
+  pin.shortage = null;
+  pin.reason = null;
+  pin.site = current.site;
+  pin.datasets = current.datasets;
+  pin.images = current.images;
+  pin.pois = current.pois;
+  pin.estimateBytes = current.estimate;
+  pin.itemCount = current.itemCount;
+  pin.sideCounts = current.sideCounts;
+  ctx.changed();
+  const wanted = new Set(allKeys);
+  const replaced = new Set<number | string>([...diff.cloud.changedIds, ...diff.cloud.removedIds]);
+  for (const side of ['cloud', 'pano'] as const) {
+    for (const key of caches[side].keysOfPin(pin.id)) {
+      const parsed = parseKey(key);
+      const stale = parsed?.kind === 'cloud' && parsed.datasetId !== null && replaced.has(parsed.datasetId);
+      if (!wanted.has(key) || stale) await caches[side].releaseMember(key, pin.id);
+    }
+    await caches[side].enforce();
+  }
+  for (const key of allKeys) caches[sideOf(key)].addMember(key, pin.id);
+  for (const record of current.memory) {
+    const cache = caches[sideOf(record.key.text)];
+    if (cache.has(record.key.text)) continue;
+    const writer = await cache.beginWrite(record.key, pin.id);
+    try {
+      await writer.write(record.bytes);
+      await writer.commit({ length: record.bytes.byteLength, sha256: sha256(record.bytes) });
+    } catch (error) {
+      await writer.abort();
+      throw error;
+    }
+  }
+  const markComplete = (): void => {
+    for (const t of current.tracked) t.item.complete = t.keys.every((k) => caches[sideOf(k)].has(k));
+  };
+  markComplete();
+  ctx.changed();
+  // 5. 無い記録だけを取得し、書いてから進捗を足す。
+  const pending = current.tasks.filter((t) => !caches[t.side].has(t.key.text));
+  const stop = new AbortController();
+  const joined = AbortSignal.any([signal, stop.signal]);
+  let failure: unknown = null;
+  const worker = async (): Promise<void> => {
+    for (let task = pending.shift(); task !== undefined && failure === null; task = pending.shift()) {
+      try {
+        await fetchOne(ctx, task, joined);
+        markComplete();
+        ctx.changed();
+      } catch (error) {
+        if (failure === null) failure = error;
+        stop.abort();
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: PIN_JOB_CONCURRENCY }, worker));
+  if (signal.aborted) throw new IvionError('aborted');
+  if (failure !== null) throw failure;
+  // 7. 全部そろえば完了。
+  markComplete();
+  pin.state = 'done';
+  pin.diff = null;
+  pin.checkedAt = ctx.now();
+  pin.reason = null;
+  ctx.changed();
+}
+
+async function fetchOne(ctx: PinJobContext, task: FetchTask, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) throw new IvionError('aborted');
+  const cache = ctx.caches[task.side];
+  const writer = await cache.beginWrite(task.key, ctx.pin.id);
+  try {
+    if ('icon' in task.ref) {
+      const bytes = await ctx.source.readIcon(task.ref.icon, Math.min(task.size, MAX_API_RESPONSE_BYTES));
+      if (bytes.byteLength !== task.size) throw new IvionError('invalid', { reason: 'length' });
+      await writer.write(bytes);
+      await writer.commit({ length: bytes.byteLength, sha256: sha256(bytes) });
+      return;
+    }
+    const got = await ctx.source.fetchTo(task.datasetId, task.ref, task.offset, task.size, writer, signal);
+    if (task.expect !== undefined && (got.total !== task.expect.total || (task.expect.etag !== null && got.etag !== task.expect.etag))) throw new IvionError('invalid', { reason: 'length' });
+    await writer.commit(got);
+  } catch (error) {
+    await writer.abort();
+    throw error;
+  }
+}

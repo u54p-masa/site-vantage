@@ -6,6 +6,7 @@ import { OriginAllowlist } from '../../src/main/network-guard.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
 import type { AuthChanged } from '../../src/shared/bridge-api.ts';
 import type { Result } from '../../src/shared/result.ts';
+import { testCache } from './helpers.ts';
 import { fakeFetch, type Route } from './ivion-fake.ts';
 
 export const URL_A = 'https://ivion.example';
@@ -26,7 +27,7 @@ export function harness(dir: string, routes: Readonly<Record<string, Route>>, st
   const f = fakeFetch(routes);
   const events: AuthChanged[] = [];
   const opened: string[] = [];
-  const b = new Backend({ settings, instances, tokens, allowlist: new OriginAllowlist(), fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e) });
+  const b = new Backend({ cache: testCache(dir, settings), settings, instances, tokens, allowlist: new OriginAllowlist(), fetch: f.fetch, resolveHost: async () => ['8.8.8.8'], openExternal: (u) => void opened.push(u), osLanguage: 'ja', send: (e) => void events.push(e) });
   const handlers = new Map<string, Handler>();
   const mainFrame = { url: 'app://site-vantage/index.html' };
   const app = { mainFrame } as unknown as WebContents;

@@ -9,6 +9,8 @@ updated: 2026-11-03
 > V字の下段。上位: [`functional-design.md`](functional-design.md) / 対になる試験仕様: [`test-unit.md`](test-unit.md)(単体試験)。
 >
 > この文書は地図であり、正はコードとテスト。主題は移植の地図で、各ファイルの移植元と変更点、移植元に無い契約だけを書く。
+>
+> §1〜§7 は本書、§8(ディスクキャッシュとサイトの PIN)は [detailed-design/cache.md](detailed-design/cache.md)。
 
 §10(クロップ表示)は [detailed-design/crop.md](detailed-design/crop.md)、§12(ドールハウス表示)は [detailed-design/dollhouse.md](detailed-design/dollhouse.md) に置く。
 
@@ -51,6 +53,7 @@ site-vantage/
 | `safe-log.ts` | 新規 | ログの唯一の出口(§5.8) |
 | `address-policy.ts` | 新規 | 署名付き URL の先の検証(§5.3) |
 | `dataset-compat.ts` | 新規 | metadata の適合判定(§5.4) |
+| `cache/` | 新規 | ディスクキャッシュと PIN。既存のファイルの変更も §8.1 |
 
 ### 1.3. プリロードと共有 `src/preload/`・`src/shared/`
 
@@ -90,7 +93,7 @@ site-vantage/
 | `node-cache.ts` | `node-cache.ts` | 上限の 2 倍で LRU、子孫ごと捨てるのはそのまま。バイトの予算での解放を足す(§4.1) |
 | `cloud-material.ts` | `cloud-material.ts` | 固定 px と頂点の色とクロップ(§10.5)だけにする。重なり・プレビュー・強調・データセットの色・不透明度を除く。`modelViewMatrix` で変換する(§5.6) |
 | `cloud-view.ts` | `cloud-view.ts` | `setSummary` を `setDatasets` へ、`client.request` を `NodeLoader` へ替える。失敗をノード単位にする(§5.7)。除いた機能のメソッドを写さない |
-| `node-tree.ts`・`potree-hierarchy.ts` | MM `potree-hierarchy-reader.ts`・`interfaces/octree-node.interface.ts` | 塊 1 つを読む純関数とノードの木(§5.4)。three の `Box3` と `level` を除く。proxy は後続の塊へ辿らず、結果に分けて返す。解析は worker で行う |
+| `node-tree.ts`・`shared/potree-hierarchy.ts` | MM `potree-hierarchy-reader.ts`・`interfaces/octree-node.interface.ts` | 塊 1 つを読む純関数とノードの木(§5.4)。three の `Box3` と `level` を除く。proxy は後続の塊へ辿らず、結果に分けて返す。解析は worker で行う |
 | `cloud-camera.ts` | `cloud-camera.ts` | `cloud-navigator.ts` が依存する。一人称の量の計算だけを写し、移動の倍率と箱までの距離を足す(§5.6) |
 | `cloud-navigator.ts` | `cloud-navigator.ts` | ポインタは canvas に直接付ける。オービットは §12.4。地点への移動・ホイールの画角の変更・矢印キーの委譲を除く(機能設計 §2.5.1) |
 | `cloud-gesture.ts` | `cloud-gesture.ts` | 左 = 見回し、右・Shift + 左 = 平行移動。中ボタンと Ctrl は割り当てない。キーは入力欄・選択欄・スライダのフォーカスとダイアログの間は受けない |
@@ -132,6 +135,7 @@ site-vantage/
 | `instances` | `{id, url, name}` の配列 | 空 | `id` はメインが発番する UUID。不正な行は読み飛ばす |
 | `crops` | 行の配列 | 空 | サイトごとのクロップの箱(§10.2.2) |
 | `dollhouses` | 行の配列 | 空 | §12.2.3 |
+| `cacheLimits` | `{cloud, pano}`(GB) | 10・1 | §8.3。記録と索引の置き場は §8.2 |
 
 - 不変条件: `instances` はレンダラの `settings:update` で変えられない。`instances:add` と `instances:remove` だけが書く。
 - JSON として読めないとき・`version` が新しいときは `settings.json.broken` へ退避し(1 世代)、既定で起動して `settings:get` の `loadFailed` を真にする。
@@ -152,11 +156,11 @@ site-vantage/
 |---|---|---|
 | アクセス・refresh token | `IvionClient` | ログアウト・更新の拒否・インスタンスの削除 |
 | 署名付き URL・metadata・通信先の許可 | `SiteSession` | `site:close`・`site:open`・`instances:select`・ログイン状態の喪失 |
-| 読み込んだバイト列 | メインは持たない | IPC で返したら手放す。世代が古ければ返さず捨てる(§5.7) |
+| 読み込んだバイト列 | メインは持たない | IPC で返したら手放す(書き込みの列は §8.6.1)。世代が古ければ返さず捨てる(§5.7) |
 | 階層の木 | レンダラの `node-tree.ts` | サイトを閉じるまで |
 | ジオメトリ | `CloudView` の `NodeCache` | 点の合計が `pointBudget` の 2 倍、または保持の予算を超えたら古い順(§4.1)。サイトの切り替えで全部 |
 
-ノードと MM の可視性のマスクをメインにキャッシュしないのは、保持の上限が 2 か所に分かれるためである。
+ノードとマスクをメインのメモリに持たないのは、保持の上限が 2 か所に分かれるためである。
 
 ### 2.4. ノードのデータ形式
 
@@ -194,8 +198,6 @@ site-vantage/
 | `affine_ref_sys/{ref}?include_site_transform=true` | | `site_transform` の 12 項目 |
 | `site/{id}/site_model` | | §12.2.1 |
 
-`storage_prefix` が空なら `datasets_web/{name}` とする。
-
 ### 3.2. IPC
 
 口の一覧の正は機能設計 §1.3。すべて `ipcRenderer.invoke` で、戻りは §3.3 の `Result`。送り手の検査は `isTrustedSender`。引数の型と範囲が合わないときは処理せず `invalidArgument` を返す。ここには機能設計に無い値の形だけを書く。
@@ -217,7 +219,7 @@ site-vantage/
 
 `isTrustedSender` は次のすべてを満たす呼び出しだけを受ける。`event.sender` がアプリのウィンドウの `webContents` であること、`event.senderFrame` がその `mainFrame` であること(サブフレームと worker を拒む)、フレームの URL が `app://site-vantage/` で始まること。
 
-メイン → レンダラのイベントは `auth:changed` の 1 本で、`{instanceId, state, refresh?, reason?, username?, remainingSeconds?, confirmFailing?}` を運ぶ。
+キャッシュと PIN の口と `cache:changed` は §8.4。メイン → レンダラのイベントは他に `auth:changed` で、`{instanceId, state, refresh?, reason?, username?, remainingSeconds?, confirmFailing?}` を運ぶ。
 
 - `state`: `loggedOut`・`awaitingApproval`・`exchanging`・`restoring`・`loggedIn`。`refresh` は `loggedIn` の中の `fresh`・`refreshing`・`stalled`。
 - `reason`: `cancelled`・`denied`・`expired`・`refreshRejected`・`failed`。
@@ -323,9 +325,6 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | ホイール | deltaY ÷ 80 m × 倍率 | `cloud-camera.ts` |
 | キーの移動 | 1/60 秒あたり 0.06 m × 倍率、Shift で 5 倍 | `cloud-camera.ts` |
 | 移動の倍率・平行移動の奥行き | `max(1, 箱までの距離 ÷ 20 m)`・箱までの距離(箱の中は 5 m) | `cloud-camera.ts` |
-| 初期視点の仰角 | −45° | `site-fit.ts` |
-| 近平面 | 0.1 m | `site-fit.ts` |
-| 子の候補の下限・段の上限 | 50 px・8 | `constants.ts` |
 | 選び直しの間隔 | カメラが動く間は 100 ms に 1 回 | `constants.ts`(`RESELECT_INTERVAL_MS`) |
 | GPU へ載せる数 | 1 フレーム 20 ノード | `constants.ts`(`MAX_NODE_UPLOADS`) |
 | worker の数 | 1〜4(`min(4, max(1, hardwareConcurrency − 2))`) | `node-decoder.service.ts` |
@@ -406,6 +405,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 2. `site_transform` を読み、12 項目がすべて有限の数値であることを確かめる。取れなければそのデータセットの失敗とし、単位行列へ退避しない。`matrix` は行優先の 12 項目で返し、`CloudView` が `Matrix4.set` へ入れる。
 3. `metadata.json` を読み、`dataset-compat.ts` で適合を判定する(下記)。JSON として読めなければ `invalid`、適合しなければ `unsupported`。
 4. 可視性の `metadata.json` を読む。404 なら `visibility` は null(全点を描く)で、それ以外の失敗はデータセットの失敗とする。読めたら同じく適合を判定する。
+5. 両層の階層の根の塊とファイルの大きさ・ETag を読み、版を求める(§8.2.3)。根はレンダラの最初の要求へ 1 回だけ返す。
 
 適合の条件は次のすべてとする。
 
@@ -463,7 +463,6 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 - `position` の属性自身の `scale` と `offset` は当てない(BROTLI の位置は MM・BE ともに metadata の値だけを使う)。
 - `S` を頂点へ焼き込まない。BE の `modelMatrix` と `viewMatrix` を別に掛ける形は、サイト座標が原点から遠いと Float32 の行列どうしで桁が落ちるので使わない。
 - ノードの箱はデータセット座標で、子の分け方は `shared/node-box.ts`。LOD はカメラの位置を `S` の逆で移して判定する。
-- 単体試験は、既知の整数・`scale`・`offset`・`S` から求めたサイト座標と、1〜7 を通した結果を照合する。
 
 上は +z(`ViewCameras` と同じ)。色の管理は切る(`ColorManagement.enabled = false`)。
 
@@ -528,6 +527,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §4.6 | `lod-selector.ts`・`node-cache.ts`・`load-budget.ts`・`cloud-view.ts` |
 | §9 | §10.10 |
 | §11 | §12.10 |
+| キャッシュと PIN | §8.8 |
 
 ## 7. 既知の制約
 

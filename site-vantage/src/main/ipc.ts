@@ -3,6 +3,9 @@ import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import {
   type AuthView,
   CHANNELS,
+  type ConnectivityChanged,
+  type OfflineReason,
+  type SiteList,
   type CloudReadNodeRequest,
   type CloudReadRequest,
   MAX_CANCEL_IDS,
@@ -23,32 +26,35 @@ import {
   parseCloudReadNode,
   parseSettingsPatch,
 } from '../shared/bridge-api.ts';
+import { type CacheKind, type CacheView, isCacheKind, isPinHandle, isPinId } from '../shared/cache-api.ts';
 import { type Result, err, ok } from '../shared/result.ts';
+import type { CacheService } from './cache/cache-service.ts';
+import { isUnreachable, opensFromCache } from './offline.ts';
 import { APP_BASE_URL } from './app-protocol.ts';
 import type { ResolveHost } from './address-policy.ts';
 import { AuthFlow } from './auth-flow.ts';
 import type { InstanceStore } from './instance-store.ts';
 import { type FetchFn, IvionClient, IvionError, type LoginTokens, type RefreshTokenStore, type SecretSink, readJson, statusError } from './ivion-client.ts';
-import { MAX_CONCURRENT_DATASET_OPENS, ReadGate } from './node-fetcher.ts';
+import { MAX_CONCURRENT_DATASET_OPENS, PIN_CONCURRENT_READS, PIN_INFLIGHT_BYTES, PIN_QUEUED_READS, ReadGate } from './node-fetcher.ts';
 import type { OriginAllowlist } from './network-guard.ts';
 import { safeLog } from './safe-log.ts';
 import type { SettingsStore } from './settings-store.ts';
 import { isOlderThanMinimum } from './dataset-compat.ts';
-import { SiteSession, readJsonArray } from './site-session.ts';
+import { type OfflineStore, SiteSession, readJsonArray } from './site-session.ts';
 
 export interface IpcHandlers {
   settingsGet(): SettingsInfo;
-  settingsUpdate(patch: SettingsPatch): SettingsUpdated;
+  settingsUpdate(patch: SettingsPatch): Promise<SettingsUpdated>;
   instancesList(): InstanceList;
   instancesAdd(url: string, name: string | undefined): InstanceView;
-  instancesRemove(instanceId: string): void;
+  instancesRemove(instanceId: string): Promise<void>;
   instancesSelect(instanceId: string | null): AuthView;
   authStart(): Promise<void>;
   authReopen(): void;
   authCancel(): void;
   authRetry(): Promise<void>;
   authLogout(): void;
-  sitesList(): Promise<SiteView[]>;
+  sitesList(): Promise<SiteList>;
   siteOpen(siteId: number): Promise<SiteOpened>;
   siteClose(): void;
   datasetOpen(handle: number, datasetId: number): Promise<DatasetOpened>;
@@ -56,6 +62,13 @@ export interface IpcHandlers {
   cloudReadHierarchy(request: CloudReadRequest): Promise<Uint8Array>;
   cloudReadNode(request: CloudReadNodeRequest): Promise<Uint8Array>;
   cloudCancel(requestIds: readonly number[]): void;
+  cacheGet(): Promise<CacheView>;
+  cacheClear(kind: CacheKind): Promise<void>;
+  cachePin(handle: number, includePois: boolean): Promise<string>;
+  cacheResume(pinId: string): Promise<void>;
+  cacheCheck(pinId: string): Promise<void>;
+  cacheCancelPin(pinId: string): Promise<void>;
+  cacheUnpin(pinId: string): Promise<void>;
 }
 
 /** 送り手の検査: アプリのウィンドウの主フレームで、URL が app://site-vantage/ で始まる。 */
@@ -144,6 +157,23 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
     if (!Array.isArray(v) || v.length > MAX_CANCEL_IDS || !v.every(isIntId)) throw badArgument();
     handlers.cloudCancel(v);
   });
+  const pinId = (v: unknown): string => {
+    if (!isPinId(v)) throw badArgument();
+    return v;
+  };
+  handle(CHANNELS.cacheGet, () => handlers.cacheGet());
+  handle(CHANNELS.cacheClear, (kind) => {
+    if (!isCacheKind(kind)) throw badArgument();
+    return handlers.cacheClear(kind);
+  });
+  handle(CHANNELS.cachePin, (h, includePois) => {
+    if (!isPinHandle(h) || (includePois !== undefined && typeof includePois !== 'boolean')) throw badArgument();
+    return handlers.cachePin(h, includePois === true);
+  });
+  handle(CHANNELS.cacheResume, (id) => handlers.cacheResume(pinId(id)));
+  handle(CHANNELS.cacheCheck, (id) => handlers.cacheCheck(pinId(id)));
+  handle(CHANNELS.cacheCancelPin, (id) => handlers.cacheCancelPin(pinId(id)));
+  handle(CHANNELS.cacheUnpin, (id) => handlers.cacheUnpin(pinId(id)));
 }
 
 export interface BackendDeps {
@@ -156,6 +186,10 @@ export interface BackendDeps {
   readonly openExternal: (url: string) => void | Promise<void>;
   readonly osLanguage: 'ja' | 'en';
   readonly send: (event: { readonly instanceId: string } & AuthView) => void;
+  /** キャッシュと PIN(詳細設計 §8)。 */
+  readonly cache: CacheService;
+  /** connectivity:changed(詳細設計 §8.10.5)。 */
+  readonly sendConnectivity?: (event: ConnectivityChanged) => void;
   readonly allowLoopbackHttp?: boolean;
   /** 試験の口だけが置く(詳細設計 §3.4)。 */
   readonly onSecret?: SecretSink;
@@ -172,6 +206,15 @@ export class Backend implements IpcHandlers {
   readonly #connections = new Map<string, Connection>();
   readonly #gate = new ReadGate();
   readonly #openGate = new ReadGate(MAX_CONCURRENT_DATASET_OPENS, Number.POSITIVE_INFINITY);
+  /** PIN の仕事の門(表示の門と別。詳細設計 §8.6.2)。 */
+  readonly #pinGate = new ReadGate(PIN_CONCURRENT_READS, PIN_INFLIGHT_BYTES, PIN_QUEUED_READS);
+  readonly #pinOpenGate = new ReadGate(MAX_CONCURRENT_DATASET_OPENS, Number.POSITIVE_INFINITY);
+  /** site:open の世代(PIN の仕事のセッションも取り回し番号を進めるので別に数える)。 */
+  #openGeneration = 0;
+  /** インスタンスごとのキャッシュから開く理由(null はオンラインでログイン済み)。 */
+  readonly #offline = new Map<string, OfflineReason | null>();
+  /** sites:list で控えたサイトの行(PIN の表示名。インスタンス ID|サイト ID)。 */
+  readonly #siteRows = new Map<string, SiteView>();
   #selectedId: string | null = null;
   #session: SiteSession | null = null;
   #nextHandle = 1;
@@ -187,6 +230,57 @@ export class Backend implements IpcHandlers {
     this.#deps = deps;
     this.#syncAllowlist();
     for (const i of deps.instances.list()) this.#connect(i.id, i.url);
+    deps.cache.bind({
+      instanceName: (id) => this.#deps.instances.get(id)?.name,
+      loggedIn: (id) => this.#connections.get(id)?.client.view.state === 'loggedIn',
+      offline: (id) => this.#reasonOf(id) !== null,
+      openSource: (id, siteId) => this.#pinSource(id, siteId),
+      siteBody: (id, siteId, name) => {
+        const row = this.#siteRows.get(`${id}|${siteId}`) ?? { id: siteId, name, description: '' };
+        return new TextEncoder().encode(JSON.stringify({ id: row.id, name: row.name, description: row.description }));
+      },
+    });
+  }
+
+  /** キャッシュから開く理由(詳細設計 §8.10.1)。 */
+  #reasonOf(id: string): OfflineReason | null {
+    const client = this.#connections.get(id)?.client;
+    return client === undefined ? 'notLoggedIn' : opensFromCache(client.view.state, client.connectivity);
+  }
+
+  /** ログインと接続の状態が変わるたびに求め直し、変わったら切り替える(詳細設計 §8.10.2)。 */
+  #evaluate(id: string): void {
+    const connection = this.#connections.get(id);
+    if (connection === undefined) return;
+    const reason = this.#reasonOf(id);
+    const before = this.#offline.has(id) ? this.#offline.get(id) : undefined;
+    this.#offline.set(id, reason);
+    if (before === undefined || before === reason) return;
+    const client = connection.client;
+    const event: { -readonly [K in keyof ConnectivityChanged]: ConnectivityChanged[K] } = { instanceId: id, connectivity: reason === null ? 'online' : 'offline', reason, lastOnlineAt: client.lastOnlineAt };
+    const session = this.#selectedId === id ? this.#session : null;
+    if (reason !== null && before === null) {
+      this.#deps.cache.stopInstance(id);
+      if (this.#selectedId === id && (session === null || !session.offline)) {
+        const pin = session === null ? undefined : this.#deps.cache.offlinePins(id).find((p) => p.siteId === session.siteId);
+        if (session !== null && pin !== undefined) {
+          event.reopenDatasets = session.goOffline(this.#deps.cache.offlineStore(pin));
+        } else {
+          // 開けるサイトでなければ閉じる(§4.7)。
+          if (session !== null) event.closedSiteId = session.siteId;
+          this.siteClose();
+        }
+      }
+    }
+    if (reason === null && session !== null && session.offline) {
+      void session
+        .goOnline()
+        .then(() => this.#deps.cache.onOnline(id, session.siteId))
+        .catch(() => undefined);
+    } else if (reason === null) {
+      this.#deps.cache.onOnline(id, null);
+    }
+    this.#deps.sendConnectivity?.(event);
   }
 
   #syncAllowlist(): void {
@@ -199,15 +293,19 @@ export class Backend implements IpcHandlers {
       baseUrl: url,
       fetch: this.#deps.fetch,
       tokens: this.#deps.tokens,
-      onChanged: (view) => this.#deps.send({ instanceId: id, ...view }),
-      onSessionLost: () => {
-        if (this.#selectedId === id) this.siteClose();
+      onChanged: (view) => {
+        this.#deps.send({ instanceId: id, ...view });
+        this.#evaluate(id);
       },
+      // ログアウト・更新の拒否は onChanged の判定(§8.10.2)で閉じるか、PIN のサイトならキャッシュの読みへ切り替える。
+      onSessionLost: () => this.#deps.cache.stopInstance(id),
+      onConnectivity: () => this.#evaluate(id),
       ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
     });
     const flow = new AuthFlow({ client, openExternal: this.#deps.openExternal, isRegistered: () => this.#deps.instances.get(id) !== undefined });
     const connection = { client, flow };
     this.#connections.set(id, connection);
+    this.#offline.set(id, this.#reasonOf(id));
     return connection;
   }
 
@@ -218,18 +316,26 @@ export class Backend implements IpcHandlers {
   }
 
   #view(id: string, url: string, name: string): InstanceView {
-    return { id, url, name, auth: this.#connections.get(id)?.client.view.state ?? 'loggedOut' };
+    const client = this.#connections.get(id)?.client;
+    const reason = this.#reasonOf(id);
+    return { id, url, name, auth: client?.view.state ?? 'loggedOut', connectivity: reason === null ? 'online' : 'offline', reason, lastOnlineAt: client?.lastOnlineAt ?? null };
   }
 
   settingsGet(): SettingsInfo {
     return { settings: this.#deps.settings.settings, osLanguage: this.#deps.osLanguage, encryptionAvailable: this.#deps.tokens.encryptionAvailable, loadFailed: this.#deps.settings.loadFailed };
   }
 
-  /** クロップの箱とドールハウスの状態はインスタンスが登録済みのときだけ受ける(詳細設計 §10.3.1・§12.3.2)。 */
-  settingsUpdate(patch: SettingsPatch): SettingsUpdated {
+  /** クロップの箱とドールハウスの状態はインスタンスが登録済みのときだけ受ける(詳細設計 §10.3.1・§12.3.2)。キャッシュの上限は確かめてから当てる(§8.3)。 */
+  async settingsUpdate(patch: SettingsPatch): Promise<SettingsUpdated> {
     if (patch.crop !== undefined && this.#deps.instances.get(patch.crop.instanceId) === undefined) throw badArgument();
     if (patch.dollhouse !== undefined && this.#deps.instances.get(patch.dollhouse.instanceId) === undefined) throw badArgument();
-    return this.#deps.settings.patch(patch);
+    if (patch.cacheLimits !== undefined) {
+      await this.#deps.cache.ready;
+      this.#deps.cache.checkLimits(patch.cacheLimits);
+    }
+    const updated = this.#deps.settings.patch(patch);
+    if (patch.cacheLimits !== undefined) await this.#deps.cache.applyLimits();
+    return updated;
   }
 
   instancesList(): InstanceList {
@@ -244,8 +350,9 @@ export class Backend implements IpcHandlers {
     return this.#view(added.instance.id, added.instance.url, added.instance.name);
   }
 
-  instancesRemove(instanceId: string): void {
+  async instancesRemove(instanceId: string): Promise<void> {
     if (this.#deps.instances.get(instanceId) === undefined) throw badArgument();
+    const removing = this.#deps.cache.removeInstance(instanceId);
     if (this.#selectedId === instanceId) {
       this.siteClose();
       this.#selectedId = null;
@@ -255,9 +362,11 @@ export class Backend implements IpcHandlers {
     connection?.client.dispose();
     this.#connections.delete(instanceId);
     this.#oldVersion.delete(instanceId);
+    this.#offline.delete(instanceId);
     this.#deps.tokens.remove(instanceId);
     this.#deps.instances.remove(instanceId);
     this.#syncAllowlist();
+    await removing;
   }
 
   instancesSelect(instanceId: string | null): AuthView {
@@ -268,6 +377,7 @@ export class Backend implements IpcHandlers {
     if (instanceId === null) return { state: 'loggedOut' };
     const { client } = this.#connections.get(instanceId) as Connection;
     client.restoreIfNeeded();
+    void client.retryOnline().catch(() => undefined);
     return client.view;
   }
 
@@ -286,7 +396,10 @@ export class Backend implements IpcHandlers {
   }
 
   authRetry(): Promise<void> {
-    return this.#selected().client.retryRefresh();
+    const { client } = this.#selected();
+    // 接続できないときの「再接続を試す」(詳細設計 §8.10.2)。
+    if (client.connectivity === 'offline' && client.view.state === 'loggedIn' && client.view.refresh !== 'stalled') return client.retryOnline();
+    return client.retryRefresh();
   }
 
   authLogout(): void {
@@ -295,10 +408,22 @@ export class Backend implements IpcHandlers {
     client.logout();
   }
 
-  async sitesList(): Promise<SiteView[]> {
+  async sitesList(): Promise<SiteList> {
     const { client } = this.#selected();
-    const selected = this.#selectedId;
-    const response = await client.authorizedFetch('/api/sites');
+    const selected = this.#selectedId as string;
+    const reason = this.#reasonOf(selected);
+    if (reason !== null) {
+      // 試しの結果を待たずにキャッシュから返す(詳細設計 §8.10.2)。
+      void client.retryOnline().catch(() => undefined);
+      return this.#offlineSites(selected, reason);
+    }
+    let response: Response;
+    try {
+      response = await client.authorizedFetch('/api/sites');
+    } catch (error) {
+      if (isUnreachable(error) && this.#selectedId === selected) return this.#offlineSites(selected, 'unreachable');
+      throw error;
+    }
     if (!response.ok) throw statusError(response.status);
     const rows = await readJsonArray(response);
     const sites: SiteView[] = [];
@@ -309,7 +434,19 @@ export class Backend implements IpcHandlers {
       sites.push({ id, name, description: typeof description === 'string' ? description : '' });
     }
     if (selected === this.#selectedId) this.#siteIds = new Set(sites.map((s) => s.id));
-    return sites;
+    for (const site of sites) this.#siteRows.set(`${selected}|${site.id}`, site);
+    return { sites };
+  }
+
+  /** キャッシュから返す一覧: そのインスタンスの PIN のうち完了か差分ありのサイト。 */
+  async #offlineSites(instanceId: string, reason: OfflineReason): Promise<SiteList> {
+    await this.#deps.cache.ready;
+    const sites = this.#deps.cache
+      .offlinePins(instanceId)
+      .map((p) => ({ id: p.siteId, name: p.site.name, description: this.#siteRows.get(`${instanceId}|${p.siteId}`)?.description ?? '' }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (this.#selectedId === instanceId) this.#siteIds = new Set(sites.map((s) => s.id));
+    return { sites, offline: reason };
   }
 
   async siteOpen(siteId: number): Promise<SiteOpened> {
@@ -317,30 +454,63 @@ export class Backend implements IpcHandlers {
     if (!this.#siteIds.has(siteId)) throw badArgument();
     this.siteClose();
     const instanceId = this.#selectedId as string;
-    const generation = this.#nextHandle;
+    const generation = ++this.#openGeneration;
+    await this.#deps.cache.ready;
+    const reason = this.#reasonOf(instanceId);
+    if (reason !== null) return this.#openOffline(instanceId, siteId, reason, client);
     await this.#checkVersion(instanceId, client);
     // 版を読む間に別の site:open・選択が走っていたら古い要求として捨てる。
-    if (generation !== this.#nextHandle || this.#selectedId !== instanceId) throw new IvionError('aborted');
-    const session = new SiteSession({
-      client,
-      allowlist: this.#deps.allowlist,
-      gate: this.#gate,
-      openGate: this.#openGate,
-      resolveHost: this.#deps.resolveHost,
-      siteId,
-      handle: this.#nextHandle++,
-      ...(this.#deps.allowLoopbackHttp === true ? { allowLoopbackHttp: true } : {}),
-      onDecompressed: () => void this.#decompressed++,
-      ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
-    });
+    if (generation !== this.#openGeneration || this.#selectedId !== instanceId) throw new IvionError('aborted');
+    const session = this.#newSession(client, instanceId, siteId, this.#gate, this.#openGate, null);
     this.#session = session;
     try {
       const old = this.#oldVersion.get(instanceId) === true;
-      return { handle: session.handle, datasets: await session.listDatasets(old) };
+      const opened = { handle: session.handle, datasets: await session.listDatasets(old) };
+      this.#deps.cache.scheduleAutoCheck(instanceId, siteId);
+      return opened;
     } catch (error) {
       if (this.#session === session) this.siteClose();
       throw error;
     }
+  }
+
+  /** キャッシュ(PIN)から開く(詳細設計 §8.10.4)。PIN の自動の確認はしない。 */
+  async #openOffline(instanceId: string, siteId: number, reason: OfflineReason, client: IvionClient): Promise<SiteOpened> {
+    const pin = this.#deps.cache.offlinePins(instanceId).find((p) => p.siteId === siteId);
+    if (pin === undefined) throw badArgument();
+    const session = this.#newSession(client, instanceId, siteId, this.#gate, this.#openGate, this.#deps.cache.offlineStore(pin));
+    this.#session = session;
+    try {
+      return { handle: session.handle, datasets: await session.listDatasets(), offline: reason };
+    } catch (error) {
+      if (this.#session === session) this.siteClose();
+      throw error;
+    }
+  }
+
+  #newSession(client: IvionClient, instanceId: string, siteId: number, gate: ReadGate, openGate: ReadGate, offline: OfflineStore | null): SiteSession {
+    return new SiteSession({
+      client,
+      allowlist: this.#deps.allowlist,
+      gate,
+      openGate,
+      resolveHost: this.#deps.resolveHost,
+      siteId,
+      handle: this.#nextHandle++,
+      instanceId,
+      cache: this.#deps.cache.cloudCache(),
+      offline,
+      ...(this.#deps.allowLoopbackHttp === true ? { allowLoopbackHttp: true } : {}),
+      onDecompressed: () => void this.#decompressed++,
+      ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
+    });
+  }
+
+  /** PIN の仕事の専用のセッション(ログイン済みでオンラインのときだけ)。 */
+  #pinSource(instanceId: string, siteId: number): SiteSession | null {
+    const client = this.#connections.get(instanceId)?.client;
+    if (client === undefined || this.#reasonOf(instanceId) !== null) return null;
+    return this.#newSession(client, instanceId, siteId, this.#pinGate, this.#pinOpenGate, null);
   }
 
   /** 版を読む(詳細設計 §5.4)。読めたらインスタンスごとに持ち、失敗は判定を飛ばして次の site:open で読み直す。 */
@@ -403,6 +573,60 @@ export class Backend implements IpcHandlers {
 
   cloudCancel(requestIds: readonly number[]): void {
     this.#session?.cancel(requestIds);
+  }
+
+  // ---- キャッシュと PIN(詳細設計 §8.4) ----
+
+  async cacheGet(): Promise<CacheView> {
+    await this.#deps.cache.ready;
+    return this.#deps.cache.view();
+  }
+
+  cacheClear(kind: CacheKind): Promise<void> {
+    return this.#deps.cache.clear(kind);
+  }
+
+  async cachePin(handle: number, includePois: boolean): Promise<string> {
+    const session = this.#session;
+    const instanceId = this.#selectedId;
+    // ログインが無ければ forbidden、接続できなければ offline を先に返す(ログアウト・オフラインで PIN していないサイトは閉じているため)。
+    if (instanceId !== null) {
+      const reason = this.#reasonOf(instanceId);
+      if (reason === 'notLoggedIn') throw new IvionError('forbidden');
+      if (reason === 'unreachable') throw new IvionError('offline');
+    }
+    if (session === null || session.handle !== handle || instanceId === null) throw badArgument();
+    const name = this.#siteRows.get(`${instanceId}|${session.siteId}`)?.name ?? '';
+    return this.#deps.cache.createPin(instanceId, session.siteId, name, includePois);
+  }
+
+  cacheResume(pinId: string): Promise<void> {
+    return this.#deps.cache.resume(pinId);
+  }
+
+  cacheCheck(pinId: string): Promise<void> {
+    return this.#deps.cache.check(pinId);
+  }
+
+  cacheCancelPin(pinId: string): Promise<void> {
+    return this.#deps.cache.cancel(pinId);
+  }
+
+  async cacheUnpin(pinId: string): Promise<void> {
+    const pin = this.#deps.cache.pin(pinId);
+    await this.#deps.cache.unpin(pinId);
+    // キャッシュから開いているサイトの PIN を解除したら閉じる(詳細設計 §8.10.4)。
+    if (pin !== undefined && this.#session?.offline === true && this.#selectedId === pin.instanceId && this.#session.siteId === pin.siteId) {
+      this.siteClose();
+      const client = this.#connections.get(pin.instanceId)?.client;
+      const reason = this.#reasonOf(pin.instanceId);
+      this.#deps.sendConnectivity?.({ instanceId: pin.instanceId, connectivity: reason === null ? 'online' : 'offline', reason, lastOnlineAt: client?.lastOnlineAt ?? null, closedSiteId: pin.siteId });
+    }
+  }
+
+  /** 試験の口: キャッシュの数(詳細設計 §8.4.3)。 */
+  cacheStatsForTest(): ReturnType<CacheService['stats']> {
+    return this.#deps.cache.stats();
   }
 
   #idForUrl(url: string): string | undefined {

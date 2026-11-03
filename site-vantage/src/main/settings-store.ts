@@ -5,6 +5,7 @@ import { type AppSettings, DEFAULT_SETTINGS, type PanelSettings, SETTINGS_LIMITS
 import { applyCropPatch, readCropRows } from '../shared/crop.ts';
 import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
 import { filterSiteRows } from '../shared/site-rows.ts';
+import { isCacheLimit } from '../shared/cache-api.ts';
 import { normalizeInstanceUrl } from './instance-store.ts';
 import { writeJsonAtomic } from './json-file.ts';
 import { safeLog } from './safe-log.ts';
@@ -46,7 +47,15 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     pointSize: isPointSize(size) ? size : SETTINGS_LIMITS.pointSize.default,
     crops: readCropRows(o['crops'], instanceIds),
     dollhouses: readDollhouseRows(o['dollhouses'], instanceIds),
+    cacheLimits: readCacheLimits(o['cacheLimits']),
   };
+}
+
+/** キャッシュの上限(詳細設計 §8.3)。選択肢に無い値はその項目を既定にして知らせない。 */
+function readCacheLimits(v: unknown): AppSettings['cacheLimits'] {
+  const o = isRecord(v) ? v : {};
+  const limits = SETTINGS_LIMITS.cacheLimits;
+  return { cloud: isCacheLimit('cloud', o['cloud']) ? o['cloud'] : limits.cloud.default, pano: isCacheLimit('pano', o['pano']) ? o['pano'] : limits.pano.default };
 }
 
 /** 不正な行は読み飛ばす。URL の検証は追加のときと同じ(http はループバックの試験の口のときだけ残る)。 */
@@ -133,6 +142,7 @@ export class SettingsStore {
       pointSize: patch.pointSize ?? cur.pointSize,
       crops: patch.crop === undefined ? cur.crops : applyCropPatch(cur.crops, patch.crop),
       dollhouses: patch.dollhouse === undefined ? cur.dollhouses : applyDollhousePatch(cur.dollhouses, patch.dollhouse),
+      cacheLimits: { ...cur.cacheLimits, ...patch.cacheLimits },
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };

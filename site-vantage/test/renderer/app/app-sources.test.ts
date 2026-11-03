@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ERROR_KINDS } from '../../../src/shared/result.ts';
 import { AUTH_REASONS } from '../../../src/shared/bridge-api.ts';
+import { CACHE_KINDS } from '../../../src/shared/cache-api.ts';
 
 const ROOT = join(process.cwd(), 'src/renderer');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -41,6 +42,15 @@ describe('辞書', () => {
     for (const r of AUTH_REASONS) expect(ja).toContain(`login.reason.${r}`);
     for (const r of ['oldVersion', 'notPotree2', 'noReferenceSystem', 'encoding', 'noPosition', 'noRgb', 'metadata']) expect(ja).toContain(`datasets.reason.${r}`);
     for (const k of ['settingsReset', 'gpuBudgetLowered', 'cropSaveFailed']) expect(ja).toContain(`notice.${k}`);
+    for (const kind of CACHE_KINDS) {
+      expect(ja).toContain(`cache.kind.${kind}`);
+      for (const k of ['cacheDiskFull', 'cacheDiskError', 'cacheIndexReset']) expect(ja).toContain(`notice.${k}.${kind}`);
+    }
+    for (const s of ['queued', 'estimating', 'checking']) expect(ja).toContain(`cache.state.${s}`);
+    for (const a of ['cancel', 'unpin', 'resume', 'check', 'refetch']) expect(ja).toContain(`cache.action.${a}`);
+    for (const kind of CACHE_KINDS) expect(ja).toContain(`cache.side.${kind}`);
+    for (const r of ['notLoggedIn', 'unreachable']) expect(ja).toContain(`offline.reason.${r}`);
+    expect(ja).toContain('notice.backOnline');
   });
 });
 
@@ -72,10 +82,10 @@ describe('UT-365 サイトの節の見出しに再読み込みのアイコンボ
     expect(button![1]!.replace(/<svg[\s\S]*<\/svg>/, '').trim()).toBe('');
   });
 
-  it('押すと sites:list を読み直す loadSites を呼び、読み直しの間は押せない', () => {
+  it('押すと sites:list を読み直す loadSites を呼び、読み直しの間とログインが無いオフラインの間は押せない', () => {
     const tag = button![0];
     expect(tag).toContain('(click)="site.loadSites()"');
-    expect(tag).toContain(`[disabled]="site.sitesState() === 'loading'"`);
+    expect(tag).toContain(`[disabled]="site.sitesState() === 'loading' || site.offline() === 'notLoggedIn'"`);
   });
 
   it('ja と en に文言がある', () => {

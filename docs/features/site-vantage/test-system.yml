@@ -24,6 +24,10 @@ meta:
     - test-system/ui.yml              # 画面・言語・テーマ・設定・オフライン(ST-35〜ST-43)
     - test-system/failure.yml         # 通信の失敗(ST-44〜ST-49)
     - test-system/nonfunctional.yml   # 性能(ST-P1〜ST-P5)・セキュリティ(ST-S1〜ST-S11)
+    - test-system/cache.yml           # 普段使いのキャッシュ・上限・使用量と消去(ST-200〜ST-208)
+    - test-system/cache-pin.yml       # PIN・差分・インスタンスの削除・書けないとき(ST-210〜ST-219)
+    - test-system/cache-offline.yml   # オフラインと環境 K の PIN(ST-230〜ST-241)
+    - test-system/cache-nonfunctional.yml  # キャッシュの耐久・容量(ST-250〜ST-255)・性能(ST-P200〜ST-P203)・セキュリティ(ST-S200〜ST-S205)
     - test-system/crop.yml            # 点群のクロップ表示の環境 F の受入(ST-400〜ST-413・ST-416)
     - test-system/crop-real-nonfunctional.yml  # 同じく環境 K・W の受入(ST-414・ST-415)と性能(ST-P400〜ST-P403)・セキュリティ(ST-S400・ST-S401)
 

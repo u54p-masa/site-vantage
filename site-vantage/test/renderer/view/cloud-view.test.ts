@@ -15,7 +15,7 @@ import { MAX_NODE_LOADS, MAX_NODE_UPLOADS, NODE_RETRY_AFTER_MS } from '../../../
 import { LodSelector, type LodTree } from '../../../src/renderer/view/lod-selector.ts';
 import { handleWorkerRequest, type DecodedNode, type WorkerGeneration, type WorkerRequest } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
-import type { HierarchyChunk } from '../../../src/renderer/view/potree-hierarchy.ts';
+import type { HierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
 
 const IDENTITY: AffineMatrix12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const ROOT_BOX = { min: [0, 0, 0], max: [8, 8, 8] } as const;
@@ -783,7 +783,8 @@ async function realStack(root: { cloud: Uint8Array; visibility: Uint8Array | nul
     visibility: root.visibility === null ? null : { firstChunkSize: root.visibility.byteLength },
     matrix: IDENTITY,
   };
-  const api: Pick<SiteVantageBridge, 'siteOpen' | 'siteClose' | 'datasetOpen' | 'cloudReadHierarchy' | 'cloudReadNode' | 'cloudCancel'> = {
+  const api: Pick<SiteVantageBridge, 'sitesList' | 'siteOpen' | 'siteClose' | 'datasetOpen' | 'cloudReadHierarchy' | 'cloudReadNode' | 'cloudCancel'> = {
+    sitesList: async () => ok({ sites: [] }),
     siteOpen: async () => ok({ handle: 7, datasets: datasets.map((id) => ({ id, label: `d${id}`, streamable: true })) }),
     siteClose: async () => ok(undefined),
     datasetOpen: async () => ok(opened),
@@ -819,9 +820,10 @@ async function realStack(root: { cloud: Uint8Array; visibility: Uint8Array | nul
     },
     setHidden: (hidden) => view.setHidden(hidden),
     retryFailed: () => view.retryFailed(),
+    dropDataset: (id) => view.dropDataset(id),
   };
   site.attachView(port);
-  site.selectionChanged({ id: 'i', url: 'https://example.test', name: 'i', auth: 'loggedOut' });
+  site.selectionChanged({ id: 'i', url: 'https://example.test', name: 'i', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null });
   await site.openSite({ id: 1, name: 's', description: '' });
   await flushAll();
   const camera = new PerspectiveCamera();
@@ -1121,5 +1123,29 @@ describe('UT-840 CloudView.setCrop は全ノードの K を書き直し、後か
     expect(h.view.sharedUniforms.uCrop.value).toBe(false);
     h.update();
     expect(select.mock.lastCall![3]).toBeNull();
+  });
+});
+
+describe('CloudView.dropDataset(版の変わったデータセットの開き直し。詳細設計 §8.10.4)', () => {
+  it('そのデータセットの読み込みを切り、描いたノードを捨て、木を外す。他のデータセットは残し、addPrepared で読み直す', async () => {
+    const h = harness({ nodes: rows(1), proxies: [] }, fixedSelector({ selected: [{ dataset: 0, name: 'r', points: 10 }, { dataset: 1, name: 'r', points: 10 }, { dataset: 0, name: 'r0', points: 10 }] }), { datasets: [0, 1] });
+    h.update();
+    const first = h.nodes.find((n) => n.dataset === 0 && n.name === 'r')!;
+    first.resolve(ok(decoded(10)));
+    h.nodes.find((n) => n.dataset === 1)!.resolve(ok(decoded(10)));
+    await flush();
+    h.view.flushUploads();
+    expect(h.last().drawn).toBe(20);
+    h.view.dropDataset(0);
+    expect(h.last().drawn).toBe(10);
+    expect(h.view.root.children[0]!.children.length).toBe(0);
+    expect(h.view.root.children[1]!.children.length).toBe(1);
+    expect(h.view.preparedCount).toBe(1);
+    h.view.dropDataset(9);
+    h.view.addPrepared(0, { rootBox: ROOT_BOX, matrix: IDENTITY, tree: h.tree, pointBytes: 24 });
+    const before = h.nodes.length;
+    h.update();
+    expect(h.nodes.length).toBeGreaterThan(before);
+    expect(h.nodes.slice(before).every((n) => n.dataset === 0)).toBe(true);
   });
 });

@@ -1,22 +1,24 @@
 // サイトの選択・セッションの世代・データセットの表示の状態(詳細設計 §4.2・§5.7)。古いサイトの応答は世代で捨てる。
 // bridge.service.ts と node-decoder.service.ts を NodeLoader でつなぎ、CloudView は Angular も IPC も知らない。
 import { computed, signal } from '@angular/core';
-import type { DatasetOpened, InstanceView, SiteView } from '../../shared/bridge-api.ts';
+import type { ConnectivityChanged, DatasetOpened, InstanceView, OfflineReason, SiteView } from '../../shared/bridge-api.ts';
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
 import { err, ok, type ErrorKind, type Result, type ResultError } from '../../shared/result.ts';
 import type { CloudStats, NodeLoader } from '../view/cloud-view.ts';
 import { MAX_DATASET_OPENS } from '../view/constants.ts';
 import { pointBytes, type DecodedNode, type NodeDecodeInput } from '../view/node-decode.ts';
 import { NodeTree } from '../view/node-tree.ts';
-import type { HierarchyChunk } from '../view/potree-hierarchy.ts';
+import type { HierarchyChunk } from '../../shared/potree-hierarchy.ts';
 import { affineMatrix, siteBox, unionBoxes } from '../view/site-fit.ts';
 import type { SiteViewController } from '../view/site-view-controller.ts';
 import type { BridgeService } from './bridge.service.ts';
-import type { NoticeService } from './notice.service.ts';
+import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
 
 export const NOTICE_SITES = 'sites';
 export const NOTICE_DATASETS = 'datasets';
 export const NOTICE_CLOUD = 'cloud';
+/** 「オンラインに戻った」の上端の帯の知らせ(機能設計 §7.15.5)。 */
+export const NOTICE_ONLINE = `${APP_TARGET_PREFIX}online`;
 
 export type LoadState = 'idle' | 'loading' | 'ready' | 'error';
 export type DatasetState = 'unavailable' | 'waiting' | 'preparing' | 'ready' | 'failed';
@@ -32,7 +34,7 @@ export interface DatasetRow {
 }
 
 /** サービスが使うビューの口。 */
-export type SiteViewPort = Pick<SiteViewController, 'setDatasets' | 'addPrepared' | 'setHidden' | 'retryFailed'>;
+export type SiteViewPort = Pick<SiteViewController, 'setDatasets' | 'addPrepared' | 'setHidden' | 'retryFailed' | 'dropDataset'>;
 
 export interface SiteServiceDeps {
   readonly bridge: Pick<BridgeService, 'api' | 'readHierarchy' | 'readNode'>;
@@ -93,8 +95,15 @@ export class SiteService {
   readonly filter = signal('');
   readonly filteredSites = computed(() => filterSites(this.sites(), this.filter()));
   readonly selectedSite = signal<SiteView | null>(null);
-  /** 開いているサイトの取り回し番号(site:open の前・閉じた後は null。DollhouseService が site:model に使う。詳細設計 §12.7.1)。 */
+  /** 開いているサイトの取り回し番号(site:open の成功から閉じるまで。キャッシュの PIN と、DollhouseService の site:model に使う。詳細設計 §12.7.1)。 */
   readonly openHandle = signal<number | null>(null);
+  /** 一覧をキャッシュ(PIN)から返したときの理由。オンラインの一覧なら null(機能設計 §7.15.6)。 */
+  readonly offline = signal<OfflineReason | null>(null);
+  /** オフラインになって PIN していないサイトを閉じた(サイトの節に案内を出す。次に開くか選び直すまで)。 */
+  readonly closedByOffline = signal(false);
+  /** 選択中のインスタンスがオフラインか(戻ったときの開き直しの判定)。 */
+  #connectivityOffline = false;
+  #connectivityReason: OfflineReason | null = null;
   readonly datasetsState = signal<LoadState>('idle');
   readonly datasets = signal<readonly DatasetRow[]>([]);
   readonly stats = signal<CloudStats>(NO_STATS);
@@ -143,10 +152,90 @@ export class SiteService {
     this.#instance = instance;
     this.#sitesGeneration++;
     this.sites.set([]);
+    this.offline.set(null);
+    this.closedByOffline.set(false);
     this.filter.set('');
+    this.#connectivityOffline = instance?.connectivity === 'offline';
+    this.#connectivityReason = instance?.reason ?? null;
+    this.#deps.notices.setOffline(this.#connectivityOffline);
     this.#deps.notices.clear(NOTICE_SITES);
+    this.#deps.notices.clear(NOTICE_ONLINE);
     this.sitesState.set('idle');
-    if (instance?.auth === 'loggedIn') void this.loadSites();
+    // ログインが無くても読む(メインがオフラインで開ける PIN のサイトを返す。詳細設計 §8.10.4)。
+    if (instance !== null) void this.loadSites();
+  }
+
+  /** 選択中のインスタンスの connectivity:changed(詳細設計 §8.10.2・§8.10.6)。 */
+  connectivityChanged(event: ConnectivityChanged): void {
+    if (this.#instance === null || event.instanceId !== this.#instance.id) return;
+    const wasOffline = this.#connectivityOffline;
+    const offline = event.connectivity === 'offline';
+    // 一覧はオンライン・オフラインと理由が変わったときだけ読み直す(online から online では読まない)。
+    const changed = wasOffline !== offline || this.#connectivityReason !== event.reason;
+    this.#connectivityOffline = offline;
+    this.#connectivityReason = event.reason;
+    this.#deps.notices.setOffline(offline);
+    if (event.closedSiteId !== undefined && this.selectedSite()?.id === event.closedSiteId) {
+      // メインが閉じてある。
+      this.#clearSite(false);
+      this.closedByOffline.set(true);
+    }
+    for (const id of event.reopenDatasets ?? []) this.#reprepare(id, null);
+    if (offline) {
+      this.#deps.notices.clear(NOTICE_ONLINE);
+    } else if (wasOffline) {
+      this.closedByOffline.set(false);
+      this.#deps.notices.report(NOTICE_ONLINE, 'backOnline');
+      void this.#reopenOnline();
+    }
+    if (changed) void this.loadSites();
+  }
+
+  /** 戻ったとき: 開いているデータセットを表示を続けたままオンラインで開き直す。版が変われば捨てて読み直し、失敗ならそのデータセットの失敗にする(機能設計 §7.15.5)。 */
+  async #reopenOnline(): Promise<void> {
+    const handle = this.#handle;
+    const generation = this.#generation;
+    if (handle === null) return;
+    await Promise.all(
+      [...this.#prepared().keys()].map(async (id) => {
+        const opened = await this.#deps.bridge.api.datasetOpen(handle, id);
+        if (generation !== this.#generation) return;
+        if (opened.ok) {
+          if (opened.value.versionChanged === true) this.#reprepare(id, opened.value);
+          return;
+        }
+        if (opened.error.kind === 'aborted') return;
+        this.#drop(id);
+        if (isIncompatible(opened.error)) {
+          this.#patchRow(id, { state: 'unavailable', visible: false, error: null, reason: unavailableReason(opened.error.reason) });
+          this.#applyHidden();
+        } else {
+          this.#patchRow(id, { state: 'failed', error: opened.error.kind });
+        }
+      }),
+    );
+  }
+
+  /** データセットの表示を捨てる。 */
+  #drop(id: number): void {
+    if (!this.#prepared().has(id)) return;
+    this.#prepared.update((m) => {
+      const next = new Map(m);
+      next.delete(id);
+      return next;
+    });
+    this.#view?.dropDataset(id);
+  }
+
+  /** 表示を捨てて準備し直す。opened があれば dataset:open を繰り返さずにそれを使う。 */
+  #reprepare(id: number, opened: DatasetOpened | null): void {
+    const row = this.datasets().find((d) => d.id === id);
+    if (row === undefined || row.state === 'unavailable' || row.state === 'preparing') return;
+    this.#drop(id);
+    const generation = this.#generation;
+    this.#preparing++;
+    this.#patchRow(id, { state: 'preparing', error: null });
+    void this.#prepare(id, generation, opened);
   }
 
   /** サイトの一覧を読む(失敗しても読めている一覧を残す)。 */
@@ -158,7 +247,8 @@ export class SiteService {
     const result = await this.#deps.bridge.api.sitesList();
     if (generation !== this.#sitesGeneration) return;
     if (result.ok) {
-      this.sites.set(sortSites(result.value));
+      this.sites.set(sortSites(result.value.sites));
+      this.offline.set(result.value.offline ?? null);
       this.sitesState.set('ready');
       this.#deps.notices.clear(NOTICE_SITES);
     } else if (result.error.kind === 'aborted') {
@@ -174,6 +264,7 @@ export class SiteService {
   async openSite(site: SiteView): Promise<void> {
     if (this.#instance === null) return;
     const generation = this.#clearSite(false);
+    this.closedByOffline.set(false);
     this.selectedSite.set(site);
     this.datasetsState.set('loading');
     const opened = await this.#deps.bridge.api.siteOpen(site.id);
@@ -210,8 +301,8 @@ export class SiteService {
     }
   }
 
-  async #prepare(id: number, generation: number): Promise<void> {
-    const result = await this.#openDataset(id, generation);
+  async #prepare(id: number, generation: number, opened: DatasetOpened | null = null): Promise<void> {
+    const result = await this.#openDataset(id, generation, opened);
     if (generation !== this.#generation) return;
     this.#preparing--;
     if (result.ok) {
@@ -231,10 +322,10 @@ export class SiteService {
   }
 
   /** dataset:open と階層の根の読み込み(§5.4)。 */
-  async #openDataset(id: number, generation: number): Promise<Result<OpenDataset>> {
+  async #openDataset(id: number, generation: number, given: DatasetOpened | null = null): Promise<Result<OpenDataset>> {
     const handle = this.#handle as number;
     const signal = this.#siteAbort.signal;
-    const opened = await this.#deps.bridge.api.datasetOpen(handle, id);
+    const opened = given === null ? await this.#deps.bridge.api.datasetOpen(handle, id) : ok(given);
     if (generation !== this.#generation) return err('aborted');
     if (!opened.ok) return opened;
     const { metadata, visibility } = opened.value;

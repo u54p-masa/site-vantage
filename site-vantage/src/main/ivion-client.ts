@@ -1,5 +1,5 @@
 // IVION への通信とトークン(詳細設計 §4.2・§5.2、機能設計 §4.3)。1 インスタンス 1 個で、トークンを持つ唯一のクラス。
-import type { AuthView } from '../shared/bridge-api.ts';
+import type { AuthView, Connectivity } from '../shared/bridge-api.ts';
 import type { ErrorKind, InvalidReason, ResultError } from '../shared/result.ts';
 import { safeLog } from './safe-log.ts';
 
@@ -12,21 +12,29 @@ export const REFRESH_MARGIN_MS = 60_000;
 export const UPDATE_RETRY_MS = 10 * 60 * 1000;
 /** API の応答の上限(詳細設計 §4.4)。 */
 export const MAX_API_RESPONSE_BYTES = 64 * 1024 * 1024;
+/** オフラインの間に戻りを試す間隔(詳細設計 §8.10.2)。 */
+export const ONLINE_RETRY_MS = 30_000;
 
 /** 例外で運ぶ分類。message に URL・本文を入れない。 */
 export class IvionError extends Error {
   readonly kind: ErrorKind;
   readonly status: number | undefined;
   readonly reason: InvalidReason | undefined;
-  constructor(kind: ErrorKind, detail: { readonly status?: number; readonly reason?: InvalidReason } = {}) {
+  /** 数値だけの補足(cacheTooSmall の PIN の見積もりの合計)。 */
+  readonly detail: number | undefined;
+  /** インスタンスのオリジンへの要求が届かなかった(isUnreachable の判定。署名付き URL の先の失敗は偽。詳細設計 §8.10.1)。 */
+  readonly fromInstance: boolean;
+  constructor(kind: ErrorKind, detail: { readonly status?: number; readonly reason?: InvalidReason; readonly detail?: number; readonly fromInstance?: boolean } = {}) {
     super(kind);
     this.name = 'IvionError';
     this.kind = kind;
     this.status = detail.status;
     this.reason = detail.reason;
+    this.detail = detail.detail;
+    this.fromInstance = detail.fromInstance === true;
   }
   toResultError(): ResultError {
-    return { kind: this.kind, ...(this.status === undefined ? {} : { status: this.status }), ...(this.reason === undefined ? {} : { reason: this.reason }) };
+    return { kind: this.kind, ...(this.status === undefined ? {} : { status: this.status }), ...(this.reason === undefined ? {} : { reason: this.reason }), ...(this.detail === undefined ? {} : { detail: this.detail }) };
   }
 }
 
@@ -96,6 +104,8 @@ export interface IvionClientDeps {
   readonly onSessionLost: () => void;
   readonly now?: () => number;
   readonly onSecret?: SecretSink;
+  /** 接続の状態(online・offline)が変わった(詳細設計 §8.10.1)。 */
+  readonly onConnectivity?: () => void;
 }
 
 export interface LoginTokens {
@@ -122,6 +132,9 @@ export class IvionClient {
   #updateRejected = false;
   #updateTimer: ReturnType<typeof setTimeout> | null = null;
   #refreshCount = 0;
+  #connectivity: Connectivity = 'online';
+  #lastOnlineAt: number | null = null;
+  #onlineTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(deps: IvionClientDeps) {
     this.#deps = deps;
@@ -169,7 +182,60 @@ export class IvionClient {
 
   /** インスタンスの URL の下へ、認証なしで要求する。 */
   plainFetch(path: string, init: RequestInit = {}): Promise<Response> {
-    return this.rawFetch(`${this.baseUrl}${path}`, init);
+    return this.#instanceFetch(`${this.baseUrl}${path}`, init);
+  }
+
+  /** インスタンスのオリジンへの要求。届けば online、届かなければ offline にする(詳細設計 §8.10.1)。deferReachable は届いた扱いを呼び手が後で行う(更新の拒否を先に当てるため)。 */
+  async #instanceFetch(url: string, init: RequestInit, deferReachable = false): Promise<Response> {
+    try {
+      const response = await this.rawFetch(url, init);
+      if (!deferReachable) this.#reachable();
+      return response;
+    } catch (error) {
+      if (error instanceof IvionError && error.kind === 'network' && init.signal?.aborted !== true) {
+        this.#unreachable();
+        throw new IvionError('network', { fromInstance: true });
+      }
+      throw error;
+    }
+  }
+
+  get connectivity(): Connectivity {
+    return this.#connectivity;
+  }
+
+  /** 最後に応答を受けた時刻(ミリ秒)。 */
+  get lastOnlineAt(): number | null {
+    return this.#lastOnlineAt;
+  }
+
+  #reachable(): void {
+    this.#lastOnlineAt = this.#now();
+    if (this.#connectivity === 'online') return;
+    this.#connectivity = 'online';
+    this.#stopOnlineRetry();
+    this.#deps.onConnectivity?.();
+  }
+
+  #unreachable(): void {
+    if (this.#connectivity === 'offline') return;
+    this.#connectivity = 'offline';
+    if (this.#refresh !== null && this.#onlineTimer === null) {
+      this.#onlineTimer = setInterval(() => void this.retryOnline().catch(() => undefined), ONLINE_RETRY_MS);
+      this.#onlineTimer.unref?.();
+    }
+    this.#deps.onConnectivity?.();
+  }
+
+  #stopOnlineRetry(): void {
+    if (this.#onlineTimer !== null) clearInterval(this.#onlineTimer);
+    this.#onlineTimer = null;
+  }
+
+  /** オフラインの間の戻りの試し(アクセストークンの更新)。refresh token が無ければ試さない。 */
+  async retryOnline(): Promise<void> {
+    if (this.#connectivity !== 'offline' || this.#refresh === null) return;
+    await this.ensureFresh();
   }
 
   /** ログインの完了(AuthFlow と試験の口)。 */
@@ -221,6 +287,7 @@ export class IvionClient {
     if (this.#timer !== null) clearTimeout(this.#timer);
     this.#timer = null;
     this.#clearUpdateTimer();
+    this.#stopOnlineRetry();
     this.#deps.tokens.remove(this.#deps.instanceId);
   }
 
@@ -256,7 +323,7 @@ export class IvionClient {
   #withToken(path: string, init: RequestInit, token: string): Promise<Response> {
     const headers = new Headers(init.headers);
     headers.set('X-Authorization', `Bearer ${token}`);
-    return this.rawFetch(`${this.baseUrl}${path}`, { ...init, headers });
+    return this.#instanceFetch(`${this.baseUrl}${path}`, { ...init, headers });
   }
 
   #expiringSoon(token: string): boolean {
@@ -284,13 +351,19 @@ export class IvionClient {
     let response: Response;
     let body: { access_token?: unknown; principal?: unknown };
     try {
-      response = await this.plainFetch('/api/auth/refresh_access_token', jsonPost({ refresh_token: refreshToken }));
-      if (generation !== this.#generation) throw new IvionError('aborted');
+      // 拒否なら未ログインへ戻してから届いた扱いにする(online を挟んでから notLoggedIn へ変わらないように)。
+      response = await this.#instanceFetch(`${this.baseUrl}/api/auth/refresh_access_token`, jsonPost({ refresh_token: refreshToken }), true);
+      if (generation !== this.#generation) {
+        this.#reachable();
+        throw new IvionError('aborted');
+      }
       if (response.status === 400 || response.status === 401 || response.status === 403) {
         await response.body?.cancel().catch(() => undefined);
         this.#reject();
+        this.#reachable();
         throw new IvionError('aborted');
       }
+      this.#reachable();
       if (!response.ok) throw statusError(response.status);
       body = await readJson(response);
       if (typeof body.access_token !== 'string' || body.access_token === '') throw new IvionError('invalid', { reason: 'response' });
@@ -386,12 +459,17 @@ export function jsonPost(body: unknown, signal?: AbortSignal): RequestInit {
 
 /** 本文を maxBytes まで読む。Content-Length の有無によらず、超えたら受信を切って invalid。 */
 export async function readTextLimited(response: Response, maxBytes: number, reason: InvalidReason): Promise<string> {
+  return new TextDecoder().decode(await readBytesLimited(response, maxBytes, reason));
+}
+
+/** 本文を受けたままのバイト列で maxBytes まで読む。 */
+export async function readBytesLimited(response: Response, maxBytes: number, reason: InvalidReason): Promise<Uint8Array> {
   if (Number(response.headers.get('content-length') ?? Number.NaN) > maxBytes) {
     await response.body?.cancel().catch(() => undefined);
     throw new IvionError('invalid', { reason });
   }
   const reader = response.body?.getReader();
-  if (reader === undefined) return '';
+  if (reader === undefined) return new Uint8Array(0);
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
@@ -404,7 +482,7 @@ export async function readTextLimited(response: Response, maxBytes: number, reas
     }
     chunks.push(value);
   }
-  return new TextDecoder().decode(Buffer.concat(chunks));
+  return new Uint8Array(Buffer.concat(chunks));
 }
 
 /** JSON の応答。読めなければ invalid。 */

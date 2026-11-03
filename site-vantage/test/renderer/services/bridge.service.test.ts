@@ -107,3 +107,31 @@ describe('UT-306 レンダラのコードに IVION への通信とトークン�
     expect(hits).toEqual([]);
   });
 });
+
+describe('UT-562 bridge の onCacheChanged は購読と解除ができる', () => {
+  it('2 つ購読して送ると両方、片方を解除すると残りだけが受け、event の sender を渡さない', async () => {
+    const { fakeIpcRenderer } = await import('../../main/fake-electron.ts');
+    const fake = fakeIpcRenderer();
+    const exposed: unknown[] = [];
+    vi.resetModules();
+    vi.doMock('electron', () => ({ contextBridge: { exposeInMainWorld: (_n: string, v: unknown) => void exposed.push(v) }, ipcRenderer: fake.ipcRenderer }));
+    try {
+      await import('../../../src/preload/preload.ts');
+    } finally {
+      vi.doUnmock('electron');
+    }
+    const bridge = new BridgeService(exposed[0] as SiteVantageBridge);
+    const view = { cloud: {}, pano: {}, pins: [] };
+    const a: unknown[][] = [];
+    const b: unknown[][] = [];
+    const offA = bridge.api.onCacheChanged((...args: unknown[]) => void a.push(args));
+    bridge.api.onCacheChanged((...args: unknown[]) => void b.push(args));
+    fake.emitter.emit('cache:changed', { sender: { secret: true } }, view);
+    offA();
+    fake.emitter.emit('cache:changed', { sender: { secret: true } }, view);
+    // 形の違う値は落とす。
+    fake.emitter.emit('cache:changed', {}, { pins: 'x' });
+    expect(a).toEqual([[view]]);
+    expect(b).toEqual([[view], [view]]);
+  });
+});

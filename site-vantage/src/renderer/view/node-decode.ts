@@ -1,7 +1,7 @@
 // ノードの復号の純関数(詳細設計 §2.4・§5.6)と worker の取り決め。BROTLI の位置 16 バイト・色 8 バイトの Morton だけを読み、他の属性は読み飛ばす。
 // 語の読み方は bundle-editor/packages/core/src/potree/morton.ts の readWord と同じ(1 語 = u64 little-endian、上位 16 ビットは捨てる)。
 // 上位を足す条件は MM の decodeMortonPosition と同じ(mc1・mc2 がどちらも 0 なら足さない)。
-import { readHierarchyChunk, type HierarchyChunk } from './potree-hierarchy.ts';
+import { readHierarchyChunk, type HierarchyChunk } from '../../shared/potree-hierarchy.ts';
 
 export const POSITION_BYTES = 16;
 export const COLOR_BYTES = 8;

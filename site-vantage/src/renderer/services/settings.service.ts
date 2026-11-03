@@ -1,8 +1,9 @@
 // 設定の写しの signal と settings:update(詳細設計 §1.4)。メインが正で、応答を受けて揃える。
 import { signal } from '@angular/core';
-import { DEFAULT_SETTINGS, SETTINGS_LIMITS, type AppSettings, type SettingsPatch, type SiteVantageBridge } from '../../shared/bridge-api.ts';
+import { DEFAULT_SETTINGS, SETTINGS_LIMITS, type AppSettings, type SettingsPatch, type SettingsUpdated, type SiteVantageBridge } from '../../shared/bridge-api.ts';
 import { applyCropPatch } from '../../shared/crop.ts';
 import { applyDollhousePatch } from '../../shared/dollhouse.ts';
+import type { Result, ResultError } from '../../shared/result.ts';
 
 export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSettings {
   return {
@@ -17,6 +18,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     // メインの SettingsStore.patch と同じ関数で当てる(詳細設計 §10.3.1)。
     crops: patch.crop === undefined ? base.crops : applyCropPatch(base.crops, patch.crop),
     dollhouses: patch.dollhouse === undefined ? base.dollhouses : applyDollhousePatch(base.dollhouses, patch.dollhouse),
+    cacheLimits: { ...base.cacheLimits, ...patch.cacheLimits },
   };
 }
 
@@ -52,6 +54,17 @@ export class SettingsService {
 
   /** すぐ写しへ当てて保存する。応答が揃ったら写しをメインの値へ合わせる(拒まれたら確定した値へ戻す)。ファイルへ書けたかを返す。 */
   async patch(patch: SettingsPatch): Promise<boolean> {
+    const result = await this.#apply(patch);
+    return result.ok && result.value.saved;
+  }
+
+  /** patch と同じく当てて保存し、拒否の理由(cacheTooSmall など)を返す。成功なら null(キャッシュの上限の変更が使う)。 */
+  async patchChecked(patch: SettingsPatch): Promise<ResultError | null> {
+    const result = await this.#apply(patch);
+    return result.ok ? null : result.error;
+  }
+
+  async #apply(patch: SettingsPatch): Promise<Result<SettingsUpdated>> {
     this.settings.update((s) => mergeSettings(s, patch));
     this.#inFlight++;
     const result = await this.#bridge.settingsUpdate(patch);
@@ -59,7 +72,7 @@ export class SettingsService {
     if (result.ok) this.#confirmed = result.value.settings;
     // 後の変更が控えている間は写しを巻き戻さない。
     if (this.#inFlight === 0) this.settings.set(this.#confirmed);
-    return result.ok && result.value.saved;
+    return result;
   }
 
   /** 点の上限を 1 段下げて保存する(GPU のメモリ不足)。下げられなければ偽。 */

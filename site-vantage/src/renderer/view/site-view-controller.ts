@@ -225,6 +225,12 @@ export class SiteViewController {
     this.reselectNow();
   }
 
+  /** データセットの表示を捨てる(開き直して addPrepared で戻す)。視点は動かさない。 */
+  dropDataset(dataset: number): void {
+    this.view.dropDataset(dataset);
+    this.reselectNow();
+  }
+
   /** 全体を表示。 */
   fitSite(): void {
     if (this.#fit()) this.#userMoved = false;

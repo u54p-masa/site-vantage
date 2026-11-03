@@ -41,7 +41,8 @@
     "restoring": "ログインを確かめています…",
     "exchanging": "ログインを受け取っています…",
     "remaining": "残り {time}",
-    "confirmFailing": "承認の確認に失敗しています。確認は続けます。"
+    "confirmFailing": "承認の確認に失敗しています。確認は続けます。",
+    "notLoggedInPins": "IVION にログインしていません。PIN したサイトだけを開けます。"
   },
   "sites": {
     "title": "サイト",
@@ -51,7 +52,10 @@
     "noMatch": "絞り込みに一致するサイトがありません。",
     "failed": "サイトの一覧を読めません。{reason}",
     "refreshStalled": "ログインの更新に失敗しました。通信を確認してください。",
-    "reload": "サイトの一覧を読み直す"
+    "reload": "サイトの一覧を読み直す",
+    "offlineHeading": "オフライン(PIN したサイト)",
+    "offlineEmpty": "オフラインで開けるサイトはありません。",
+    "closedOffline": "オフラインになったので、PIN していないサイトを閉じました。PIN したサイトは開けます。"
   },
   "datasets": {
     "title": "データセット({shown} / {total})",
@@ -131,7 +135,20 @@
     "settingsReset": "保存した設定を読めなかったので、既定の設定で起動しました。",
     "gpuBudgetLowered": "GPU のメモリが足りないので、点の上限を下げました。",
     "cropSaveFailed": "クロップの箱を保存できませんでした。表示中の箱でクロップを続け、次に箱を変えたときにもう一度保存します。",
-    "dollhouseSaveFailed": "表示の状態を保存できませんでした。表示中の状態で続け、次に変えたときにもう一度保存します。"
+    "dollhouseSaveFailed": "表示の状態を保存できませんでした。表示中の状態で続け、次に変えたときにもう一度保存します。",
+    "cacheDiskFull": {
+      "cloud": "ストレージの空きが足りないので、点群のキャッシュへの書き込みを止めています。表示は通信で続けます。",
+      "pano": "ストレージの空きが足りないので、パノラマ写真のキャッシュへの書き込みを止めています。表示は通信で続けます。"
+    },
+    "cacheDiskError": {
+      "cloud": "点群のキャッシュへ書き込めません。表示は通信で続けます。",
+      "pano": "パノラマ写真のキャッシュへ書き込めません。表示は通信で続けます。"
+    },
+    "cacheIndexReset": {
+      "cloud": "点群のキャッシュの索引を読めなかったので、空にして起動しました。",
+      "pano": "パノラマ写真のキャッシュの索引を読めなかったので、空にして起動しました。"
+    },
+    "backOnline": "オンラインに戻りました。"
   },
   "errors": {
     "network": "通信できません。接続を確認してください。",
@@ -146,6 +163,83 @@
     "notHttps": "URL は https で始まる必要があります。",
     "duplicate": "この URL はすでに一覧にあります。",
     "unsupported": "表示できないデータセットです。",
-    "busy": "混み合っています。"
+    "busy": "混み合っています。",
+    "cacheTooSmall": "上限が PIN の合計より小さくなります。",
+    "diskFull": "ストレージの空きが足りません。",
+    "diskError": "ストレージへ書き込めません。",
+    "offline": "オフラインのためできません。"
+  },
+  "cache": {
+    "title": "キャッシュ",
+    "kind": {
+      "cloud": "点群",
+      "pano": "パノラマ写真"
+    },
+    "limit": "上限",
+    "gb": "{gb} GB",
+    "disabled": "無効",
+    "usage": "{used} GB / {limit} GB(うち PIN {pinned} GB)",
+    "clear": "消去",
+    "clearTitle": "キャッシュを消去",
+    "clearBody": "{kind}のキャッシュから PIN していない記録を消します。PIN した記録は残ります。",
+    "pinSite": "{name} を PIN",
+    "pinned": "PIN したサイト",
+    "noPins": "PIN したサイトはありません。サイトを開いて PIN すると、サイト全体をこの PC に取得します。",
+    "rowTitle": "{site} — {instance}",
+    "loginRequired": "このインスタンスにログインすると操作できます。",
+    "tooSmall": "上限は PIN の合計({pinned} GB)より小さくできません。",
+    "reason": "({reason})",
+    "state": {
+      "queued": "待機中",
+      "estimating": "見積もり中",
+      "checking": "確認中",
+      "done": "完了",
+      "doneAt": "完了・確認 {time}",
+      "diff": "差分あり: 追加 {added}・変更 {changed}・削除 {removed}(取り直し {refetch} GB)",
+      "diffUnknown": "差分あり",
+      "stopped": "中断・欠け {missing}%",
+      "shortage": "容量不足",
+      "diskFull": "ストレージの空きが足りません。",
+      "fetching": "取得中 {percent}%"
+    },
+    "action": {
+      "cancel": "取り消し",
+      "unpin": "解除",
+      "resume": "再開",
+      "check": "差分を確認",
+      "refetch": "取り直す"
+    },
+    "side": {
+      "cloud": "点群の側",
+      "pano": "パノラマ写真の側"
+    },
+    "pinTitle": "PIN",
+    "includePois": "POI を含める",
+    "offlineNote": "オフラインのため PIN の操作はできません",
+    "offlineRow": "オフラインのため再開・差分の確認はできません。",
+    "poisYes": "POI あり",
+    "poisNo": "POI なし",
+    "sizes": "点群 {cloud} GB・パノラマ {pano} GB",
+    "reasonFileMissing": "ファイルが欠けた",
+    "shortageSide": "{side}: 必要 {needed} GB、使える {available} GB。推奨の上限は {recommended} GB です(PIN の合計 + {margin} GB)。",
+    "shortageMax": "選べる上限の最大でも足りません。",
+    "setLimit": "{side}の上限を {gb} GB にする",
+    "progress": {
+      "cloud": "点群 {done} / {total} GB・{doneCount} / {totalCount} ノード",
+      "pano": "パノラマ {done} / {total} GB・{doneCount} / {totalCount} 枚",
+      "separator": "・"
+    },
+    "reasonResponse": "IVION の応答が大きすぎる"
+  },
+  "offline": {
+    "badge": "オフライン",
+    "badgeNotLoggedIn": "オフライン(ログインなし)",
+    "reason": {
+      "notLoggedIn": "IVION にログインしていません。",
+      "unreachable": "IVION に接続できません。"
+    },
+    "lastOnline": "最後にオンラインだった時刻: {time}",
+    "neverOnline": "このアプリの起動後はオンラインになっていません。",
+    "retry": "再接続を試す"
   }
 }

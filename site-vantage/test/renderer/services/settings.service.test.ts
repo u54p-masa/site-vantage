@@ -147,3 +147,29 @@ describe('UT-1058 設定の写しへメインと同じ規則で dollhouse の書
     expect(mergeSettings(start, { pointSize: 3 }).dollhouses).toBe(start.dollhouses);
   });
 });
+
+describe('UT-561 上限の変更が cacheTooSmall で拒まれたら値を戻して呼び手へ返す', () => {
+  it('cloud を 10 から 2 へ変えて拒まれると、戻りが cacheTooSmall と detail で、signal の cloud が 10 に戻る', async () => {
+    const s = new SettingsService({ settingsGet: loaded, settingsUpdate: async () => err('cacheTooSmall', { detail: 5_000_000_000 }) });
+    await s.load();
+    expect(await s.patchChecked({ cacheLimits: { cloud: 2 } })).toEqual({ kind: 'cacheTooSmall', detail: 5_000_000_000 });
+    expect(s.settings().cacheLimits.cloud).toBe(10);
+  });
+
+  it('cacheTooSmall の拒否は理由と合計を返し、写しを確定した値へ戻す。成功は null', async () => {
+    const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (p) => (p.cacheLimits?.pano === 0.5 ? err('cacheTooSmall', { detail: 600_000_000 }) : ok({ settings: mergeSettings(DEFAULT_SETTINGS, p), saved: true })));
+    const s = new SettingsService({ settingsGet: loaded, settingsUpdate });
+    await s.load();
+    const rejected = s.patchChecked({ cacheLimits: { pano: 0.5 } });
+    expect(s.settings().cacheLimits).toEqual({ cloud: 10, pano: 0.5 });
+    expect(await rejected).toEqual({ kind: 'cacheTooSmall', detail: 600_000_000 });
+    expect(s.settings().cacheLimits).toEqual({ cloud: 10, pano: 1 });
+    expect(await s.patchChecked({ cacheLimits: { cloud: 50 } })).toBeNull();
+    expect(s.settings().cacheLimits).toEqual({ cloud: 50, pano: 1 });
+  });
+
+  it('mergeSettings は上限の片方だけを併合する', () => {
+    expect(mergeSettings(DEFAULT_SETTINGS, { cacheLimits: { pano: 5 } }).cacheLimits).toEqual({ cloud: 10, pano: 5 });
+    expect(mergeSettings(DEFAULT_SETTINGS, {}).cacheLimits).toEqual(DEFAULT_SETTINGS.cacheLimits);
+  });
+});

@@ -1,5 +1,5 @@
 // hierarchy.bin の塊 1 つを読む純関数(詳細設計 §5.4)。レコードは 22 バイトで type(1) childMask(1) pointCount(u32) offset(u64) size(u64)。
-// 下位 4 bit が種別(0 通常・1 葉・2 PROXY)、可視性の階層では上位 4 bit が 0 部分可視・1 全可視・2 全不可視。worker で動かす。
+// 下位 4 bit が種別(0 通常・1 葉・2 PROXY)、可視性の階層では上位 4 bit が 0 部分可視・1 全可視・2 全不可視。レンダラの worker とメインの PIN の走査(詳細設計 §8.1)が同じ読み手を使う。
 // proxy は後続の塊へ辿らず、結果に分けて返す(選択が当たったときに読む)。
 
 export const HIERARCHY_RECORD_BYTES = 22;

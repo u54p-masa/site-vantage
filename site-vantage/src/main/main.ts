@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { BrowserWindow, Menu, app, ipcMain, nativeTheme, protocol, safeStorage, session, shell } from 'electron';
 import { CHANNELS } from '../shared/bridge-api.ts';
 import { APP_BASE_URL, APP_SCHEME, APP_SCHEME_PRIVILEGES, createAppHandler } from './app-protocol.ts';
+import { CacheService } from './cache/cache-service.ts';
 import { InstanceStore } from './instance-store.ts';
 import { Backend, registerIpc } from './ipc.ts';
 import { NetworkGuard, OriginAllowlist } from './network-guard.ts';
@@ -70,7 +71,21 @@ async function start(): Promise<void> {
     tools = { ledger, log: new IpcLog(ledger) };
   }
   const probe = tools;
+  const cache = new CacheService({
+    dir: join(userData, 'cache'),
+    settings,
+    ...(testOptions?.cacheGbBytes == null ? {} : { gbBytes: testOptions.cacheGbBytes }),
+    send: (view) => {
+      probe?.log.event(CHANNELS.cacheChanged, view);
+      appContents()?.send(CHANNELS.cacheChanged, view);
+    },
+  });
   const backend = new Backend({
+    cache,
+    sendConnectivity: (event) => {
+      probe?.log.event(CHANNELS.connectivityChanged, event);
+      appContents()?.send(CHANNELS.connectivityChanged, event);
+    },
     settings,
     instances,
     tokens,
@@ -93,6 +108,17 @@ async function start(): Promise<void> {
   }
 
   app.on('window-all-closed', () => app.quit());
+  // 終了の前に仕事を止めて索引と台帳を書き切る(詳細設計 §8.1)。
+  let closing = false;
+  app.on('before-quit', (event) => {
+    if (closing) return;
+    closing = true;
+    event.preventDefault();
+    void cache
+      .close()
+      .catch(() => safeLog('cacheIndexWriteFailed'))
+      .finally(() => app.quit());
+  });
   app.on('second-instance', () => {
     if (win.isMinimized()) win.restore();
     win.focus();

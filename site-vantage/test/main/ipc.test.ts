@@ -1,8 +1,15 @@
 // ipc.ts の受け口と Backend(詳細設計 §3.2・§4.2・§5.4)。
-import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { apiKey, cloudKey, panoKey } from '../../src/main/cache/cache-key.ts';
+import type { CacheServiceDeps } from '../../src/main/cache/cache-service.ts';
+import { LEDGER_FILE, newPin, type PinRecord, serializeLedger } from '../../src/main/cache/pin-ledger.ts';
+import type { PinJobContext } from '../../src/main/cache/pin-job.ts';
+import { SettingsStore } from '../../src/main/settings-store.ts';
+import type { PinState } from '../../src/shared/cache-api.ts';
 import { Backend, isTrustedSender, registerIpc, type IpcHandlers } from '../../src/main/ipc.ts';
 import { IvionError } from '../../src/main/ivion-client.ts';
 import { APP_BG } from '../../src/main/window.ts';
@@ -43,7 +50,8 @@ describe('isTrustedSender', () => {
 });
 
 const foreign = (frame: unknown) => ({ mainFrame: frame });
-const allHandlers = () => Object.fromEntries(Object.keys(CHANNELS).filter((k) => k !== 'authChanged').map((k) => [k, vi.fn((): unknown => 'done')])) as Record<string, Mock<() => unknown>>;
+const EVENT_KEYS = ['authChanged', 'cacheChanged', 'connectivityChanged'];
+const allHandlers = () => Object.fromEntries(Object.keys(CHANNELS).filter((k) => !EVENT_KEYS.includes(k)).map((k) => [k, vi.fn((): unknown => 'done')])) as Record<string, Mock<() => unknown>>;
 const validRead = { handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, requestId: 1 };
 /** どのチャネルも引数としては正しい呼び方にする(送り手の検査で止まることを見るため)。 */
 const validArgs = (channel: string): unknown[] => {
@@ -58,6 +66,12 @@ const validArgs = (channel: string): unknown[] => {
     [CHANNELS.cloudReadHierarchy]: [validRead],
     [CHANNELS.cloudReadNode]: [{ ...validRead, expectedBytes: 26 }],
     [CHANNELS.cloudCancel]: [[1]],
+    [CHANNELS.cacheClear]: ['cloud'],
+    [CHANNELS.cachePin]: [1, false],
+    [CHANNELS.cacheResume]: ['p'],
+    [CHANNELS.cacheCheck]: ['p'],
+    [CHANNELS.cacheCancelPin]: ['p'],
+    [CHANNELS.cacheUnpin]: ['p'],
   };
   return args[channel] ?? [];
 };
@@ -73,7 +87,8 @@ describe('registerIpc', () => {
 
   it('イベント以外の全チャネルを登録する', () => {
     const { routes } = setup();
-    expect(new Set(routes.keys())).toEqual(new Set(Object.values(CHANNELS).filter((c) => c !== CHANNELS.authChanged)));
+    const events: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
+    expect(new Set(routes.keys())).toEqual(new Set(Object.values(CHANNELS).filter((c) => !events.includes(c))));
   });
   it.each([
     ['a. 別の webContents', () => event({ sender: {} }), () => appContents],
@@ -89,7 +104,7 @@ describe('registerIpc', () => {
     const e = make();
     const handlers = allHandlers();
     registerIpc(ipcMain, getApp ?? (() => e.sender), handlers as unknown as IpcHandlers);
-    expect(routes.size).toBe(19);
+    expect(routes.size).toBe(26);
     for (const [channel, route] of routes) await expect(route(e, ...validArgs(channel)), channel).rejects.toThrow();
     for (const fn of Object.values(handlers)) expect(fn).not.toHaveBeenCalled();
   });
@@ -158,12 +173,12 @@ const backend = (routes: Readonly<Record<string, Route>> = {}, dir = tmp()) => m
 const loggedIn = loggedInHarness;
 
 describe('Backend', () => {
-  it('settings:get', () => {
+  it('settings:get', async () => {
     const m = backend();
     expect(m.b.settingsGet()).toMatchObject({ osLanguage: 'ja', encryptionAvailable: true, loadFailed: false });
-    expect(m.b.settingsUpdate({ pointSize: 3 })).toMatchObject({ settings: { pointSize: 3 }, saved: true });
+    expect(await m.b.settingsUpdate({ pointSize: 3 })).toMatchObject({ settings: { pointSize: 3 }, saved: true });
   });
-  it('インスタンスの追加は通信先を許し、削除で消す。拒否は種別で返す', () => {
+  it('インスタンスの追加は通信先を許し、削除で消す。拒否は種別で返す', async () => {
     const m = backend();
     const v = m.b.instancesAdd('https://x.example', undefined);
     expect(v).toMatchObject({ url: 'https://x.example', name: 'x.example', auth: 'loggedOut' });
@@ -171,9 +186,9 @@ describe('Backend', () => {
     expect(() => m.b.instancesAdd('https://x.example', undefined)).toThrow('duplicate');
     expect(() => m.b.instancesAdd('http://y.example', undefined)).toThrow('notHttps');
     expect(() => m.b.instancesAdd('nope', undefined)).toThrow('invalidUrl');
-    m.b.instancesRemove(v.id);
+    await m.b.instancesRemove(v.id);
     expect(m.allowlist.isAllowed('https://x.example/a')).toBe(false);
-    expect(() => m.b.instancesRemove(v.id)).toThrow('invalidArgument');
+    await expect(m.b.instancesRemove(v.id)).rejects.toMatchObject({ kind: 'invalidArgument' });
   });
   it('起動時に保存の一覧を許し、選択で保存のトークンから復元する', async () => {
     const first = backend();
@@ -196,7 +211,8 @@ describe('Backend', () => {
     m.b.instancesSelect(v.id);
     expect(() => m.b.authLogout()).toThrow('invalidArgument');
     await expect(m.b.authRetry()).rejects.toMatchObject({ kind: 'invalidArgument' });
-    await expect(m.b.sitesList()).rejects.toMatchObject({ kind: 'forbidden' });
+    // ログインが無ければ IVION へ問い合わせず、PIN したサイトの一覧(無ければ空)を返す(詳細設計 §8.10.4)。
+    expect(await m.b.sitesList()).toEqual({ sites: [], offline: 'notLoggedIn' });
   });
   it('ログインの開始は選択中のインスタンスの承認画面を開く', async () => {
     const m = backend({ 'mandate/request': () => json({ authorization_token: 'a', exchange_token: 'e', expiration: Math.floor(Date.now() / 1000) + 60 }), 'mandate/validate': () => json({}) });
@@ -214,7 +230,7 @@ describe('Backend', () => {
     const m = backend();
     loggedIn(m);
     await expect(m.b.siteOpen(7)).rejects.toMatchObject({ kind: 'invalidArgument' });
-    expect((await m.b.sitesList()).map((s) => s.id)).toEqual([7, 8]);
+    expect((await m.b.sitesList()).sites.map((s) => s.id)).toEqual([7, 8]);
     await expect(m.b.siteOpen(99)).rejects.toMatchObject({ kind: 'invalidArgument' });
   });
   it('サイトを開いて読む。開き直すと古い handle は aborted で、番号を使い回さない', async () => {
@@ -242,10 +258,10 @@ describe('Backend', () => {
     await m.b.sitesList();
     const { handle } = await m.b.siteOpen(7);
     await m.b.datasetOpen(handle, 1);
-    const reading = m.b.cloudReadHierarchy({ handle, datasetId: 1, layer: 'cloud', offset: 0, size: 22, requestId: 1 });
+    const reading = m.b.cloudReadHierarchy({ handle, datasetId: 1, layer: 'cloud', offset: 100, size: 22, requestId: 1 });
     await vi.waitFor(() => expect(release).toBeDefined());
     m.b.siteClose();
-    release(new Response(new Uint8Array(22), { status: 206, headers: { 'Content-Range': 'bytes 0-21/22' } }));
+    release(new Response(new Uint8Array(22), { status: 206, headers: { 'Content-Range': 'bytes 100-121/122' } }));
     await expect(reading).rejects.toMatchObject({ kind: 'aborted' });
   });
   it('版が 11.9.5 より古ければ全部 oldVersion で、読めた版は持ち続ける', async () => {
@@ -411,10 +427,10 @@ describe('受け口と Backend を通す', () => {
     const call = overIpc(m.b);
     const r = (await call(CHANNELS.instancesList)).value as { instances: Record<string, unknown>[]; selectedId: string };
     expect(r.selectedId).toBe(a.id);
-    for (const row of r.instances) expect(Object.keys(row).sort()).toEqual(['auth', 'id', 'name', 'url']);
+    for (const row of r.instances) expect(Object.keys(row).sort()).toEqual(['auth', 'connectivity', 'id', 'lastOnlineAt', 'name', 'reason', 'url']);
     expect(r.instances).toEqual([
-      { id: a.id, url: 'https://x.example/iv', name: 'X', auth: 'loggedIn' },
-      { id: other.id, url: 'https://y.example', name: 'Y', auth: 'loggedOut' },
+      { id: a.id, url: 'https://x.example/iv', name: 'X', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null },
+      { id: other.id, url: 'https://y.example', name: 'Y', auth: 'loggedOut', connectivity: 'offline', reason: 'notLoggedIn', lastOnlineAt: null },
     ]);
   });
 
@@ -423,7 +439,7 @@ describe('受け口と Backend を通す', () => {
     await m.b.sitesList();
     const { handle } = await m.b.siteOpen(7);
     await m.b.datasetOpen(handle, 1);
-    const reading = m.b.cloudReadHierarchy({ handle, datasetId: 1, layer: 'cloud', offset: 0, size: 22, requestId: 1 });
+    const reading = m.b.cloudReadHierarchy({ handle, datasetId: 1, layer: 'cloud', offset: 100, size: 22, requestId: 1 });
     reading.catch(() => undefined);
     await vi.waitFor(() => expect(m.f.calls.some((c) => c.url.includes('cloud/hierarchy.bin'))).toBe(true));
     return { handle, reading };
@@ -442,7 +458,7 @@ describe('受け口と Backend を通す', () => {
     expect(() => a.b.datasetOpen(ra.handle, 1)).toThrow('aborted');
     expect(a.b.instancesList().selectedId).toBe(other.id);
     // sites:list と auth:start は引数なしで選択中を対象にする。
-    await expect(a.b.sitesList()).rejects.toMatchObject({ kind: 'forbidden' });
+    expect(await a.b.sitesList()).toEqual({ sites: [], offline: 'notLoggedIn' });
     await a.b.authStart();
     expect(a.opened[0]).toContain('https://y.example');
     a.b.authCancel();
@@ -470,7 +486,7 @@ describe('受け口と Backend を通す', () => {
     expect(m.tokens.has(v.id)).toBe(true);
     const { handle, reading } = await pendingRead(m);
     expect(m.allowlist.isAllowed('https://x.example/')).toBe(true);
-    m.b.instancesRemove(v.id);
+    await m.b.instancesRemove(v.id);
     await expect(reading).rejects.toMatchObject({ kind: 'aborted' });
     expect(() => m.b.datasetOpen(handle, 1)).toThrow('aborted');
     expect(m.b.instancesList().selectedId).toBeNull();
@@ -558,5 +574,678 @@ describe('テーマの地の色', () => {
   it('window.ts の定数は _tokens.scss の --app-bg と同じ', () => {
     const scss = readFileSync(join(process.cwd(), '../ng-apps/projects/lib/styles/_tokens.scss'), 'utf8');
     expect([...scss.matchAll(/--app-bg:\s*([^;]+);/g)].map((m) => m[1])).toEqual([APP_BG.light, APP_BG.dark]);
+  });
+});
+
+describe('キャッシュと PIN の口(詳細設計 §8.4、fork C)', () => {
+  const URL_X = 'https://x.example/iv';
+  const GB = 1_000_000_000;
+  const callIpc = (b: Backend) => {
+    const { ipcMain, routes } = fakeIpcMain();
+    registerIpc(ipcMain, () => appContents, b);
+    return (ch: string, ...a: unknown[]) => routes.get(ch)!(event(), ...a) as Promise<{ ok: boolean; value?: unknown; error?: { kind: string; detail?: number } }>;
+  };
+  const waitIo = async (): Promise<void> => {
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+  };
+  /** 止まる偽の仕事(取り消しで拒否)。write なら両側に記録を 1 つずつ書く。 */
+  const heldJob = (write: boolean) => {
+    const runs: PinJobContext[] = [];
+    const runJob = async (ctx: PinJobContext): Promise<void> => {
+      runs.push(ctx);
+      if (write) {
+        const bytes = new Uint8Array(10).fill(3);
+        const sha = createHash('sha256').update(bytes).digest('hex');
+        const keys = [
+          [ctx.caches.cloud, cloudKey({ instanceId: ctx.pin.instanceId, siteId: ctx.pin.siteId, datasetId: 1, version: 'v', layer: 'cloud', file: 'octree', offset: 0, size: 10 })],
+          [ctx.caches.pano, panoKey({ instanceId: ctx.pin.instanceId, siteId: ctx.pin.siteId, datasetId: 1, path: 'pano/1.nvr', etag: null, size: 10 })],
+        ] as const;
+        for (const [cache, key] of keys) {
+          const w = await cache.beginWrite(key, ctx.pin.id);
+          await w.write(bytes);
+          await w.commit({ length: 10, sha256: sha });
+        }
+      }
+      if (ctx.mode === 'fetch') ctx.pin.state = 'fetching';
+      await new Promise<void>((_r, reject) => ctx.signal.addEventListener('abort', () => reject(new Error('aborted'))));
+    };
+    return { runs, runJob };
+  };
+  /** 台帳を置いてから作る(インスタンス X の ID は一度目の作成で決める)。 */
+  const withPins = async (pinsFor: (instanceId: string) => PinRecord[], routes: Readonly<Record<string, Route>> = {}, cacheOver: Partial<CacheServiceDeps> = {}) => {
+    const dir = tmp();
+    const first = makeBackend(dir);
+    const v = first.b.instancesAdd(URL_X, 'X');
+    await first.cache.ready;
+    mkdirSync(join(dir, 'cache'), { recursive: true });
+    writeFileSync(join(dir, 'cache', LEDGER_FILE), serializeLedger(pinsFor(v.id)));
+    const m = makeBackend(dir, routes, { cache: cacheOver });
+    m.b.setTokensForTest(URL_X, { accessToken: 'opaque', refreshToken: 'r' });
+    m.b.instancesSelect(v.id);
+    await m.cache.ready;
+    return { m, id: v.id, dir, call: callIpc(m.b) };
+  };
+  const row = (instanceId: string, id: string, siteId: number, state: PinState, over: Partial<PinRecord> = {}): PinRecord => ({ ...newPin(id, instanceId, siteId, `site${siteId}`, false), state, ...over });
+
+  it('UT-521 settings:update の cacheLimits は選択肢の外を invalidArgument、その側の PIN の合計より小さければ cacheTooSmall', async () => {
+    const { m, dir, call } = await withPins((i) => [row(i, 'p1', 7, 'done', { estimateBytes: { cloud: 5 * GB, pano: 0.6 * GB } })]);
+    const file = () => readFileSync(join(dir, 'settings.json'), 'utf8');
+    const before = file();
+    expect(await call(CHANNELS.settingsUpdate, { cacheLimits: { cloud: 3 } })).toMatchObject({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.settingsUpdate, { cacheLimits: { cloud: 2 } })).toEqual({ ok: false, error: { kind: 'cacheTooSmall', detail: 5_000_000_000 } });
+    expect(await call(CHANNELS.settingsUpdate, { cacheLimits: { pano: 0.5 } })).toEqual({ ok: false, error: { kind: 'cacheTooSmall', detail: 600_000_000 } });
+    expect(file()).toBe(before);
+    for (const [patch, limits] of [
+      [{ cloud: 5 }, { cloud: 5, pano: 1 }],
+      [{ cloud: 20 }, { cloud: 20, pano: 1 }],
+      [{ pano: 1 }, { cloud: 20, pano: 1 }],
+    ] as const) {
+      expect(await call(CHANNELS.settingsUpdate, { cacheLimits: patch })).toMatchObject({ ok: true, value: { settings: { cacheLimits: limits }, saved: true } });
+      expect(new SettingsStore(dir).settings.cacheLimits).toEqual(limits);
+      expect(m.cache.view().cloud.limitGb).toBe(limits.cloud);
+    }
+    // g. PIN が無い状態でパノラマ写真を 0 にすると PIN していない記録が全部消える。
+    const jobs = heldJob(true);
+    const g = await withPins(() => [], {}, { runJob: jobs.runJob });
+    const id = await g.m.cache.createPin(g.id, 7, 'S', false);
+    await waitIo();
+    await g.m.cache.unpin(id);
+    expect(g.m.cache.view().pano.usedBytes).toBe(10);
+    expect(await g.call(CHANNELS.settingsUpdate, { cacheLimits: { pano: 0 } })).toMatchObject({ ok: true, value: { settings: { cacheLimits: { cloud: 10, pano: 0 } }, saved: true } });
+    expect(g.m.cache.view().pano.usedBytes).toBe(0);
+    expect(g.m.cache.view().cloud.usedBytes).toBe(10);
+  });
+
+  it('UT-524 cache:pin はサイト単位で 1 つで、拒否の条件を満たせば行を作らない(a〜e)', async () => {
+    const jobs = heldJob(false);
+    const { m, call } = await withPins(() => [], {}, { runJob: jobs.runJob });
+    await m.b.sitesList();
+    const { handle } = await m.b.siteOpen(7);
+    const a = await call(CHANNELS.cachePin, handle);
+    expect(a.ok).toBe(true);
+    expect(a.value).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(m.cache.pin(a.value as string)).toMatchObject({ includePois: false, site: { name: 'S' } });
+    expect((await call(CHANNELS.cacheGet)).value).toMatchObject({ pins: [{ id: a.value, siteName: 'S', includePois: false }] });
+    expect(m.cache.pins).toHaveLength(1);
+    expect(await call(CHANNELS.cachePin, handle, true)).toMatchObject({ ok: false, error: { kind: 'invalidArgument' } });
+    // c. 閉じた handle
+    const other = await m.b.siteOpen(8);
+    expect(await call(CHANNELS.cachePin, handle)).toMatchObject({ ok: false, error: { kind: 'invalidArgument' } });
+    // d・e. どちらかの側の上限が 0
+    for (const limits of [{ cloud: 0 }, { cloud: 10, pano: 0 }]) {
+      await m.b.settingsUpdate({ cacheLimits: limits });
+      expect(await call(CHANNELS.cachePin, other.handle), JSON.stringify(limits)).toMatchObject({ ok: false, error: { kind: 'invalidArgument' } });
+    }
+    expect(m.cache.pins).toHaveLength(1);
+  });
+
+  it('UT-524 cache:pin は未ログインなら forbidden、ログイン済みで接続できなければ offline(f・g)', async () => {
+    const jobs = heldJob(false);
+    // g. ログイン済みで、サイトを開いた後に接続できなくなる。
+    let down = false;
+    const g = await withPins(() => [], { 'site/8/datasets': () => (down ? Promise.reject(new Error('net::ERR_FAILED')) : json([])) }, { runJob: jobs.runJob });
+    await g.m.b.sitesList();
+    const opened = await g.m.b.siteOpen(7);
+    down = true;
+    await g.m.b.siteOpen(8).catch(() => undefined);
+    expect(g.m.b.instancesList().instances[0]).toMatchObject({ connectivity: 'offline', reason: 'unreachable' });
+    expect(await g.call(CHANNELS.cachePin, opened.handle)).toMatchObject({ ok: false, error: { kind: 'offline' } });
+    expect(g.m.cache.pins).toHaveLength(0);
+    // f. 未ログイン(ログアウト)。
+    const f = await withPins(() => [], {}, { runJob: jobs.runJob });
+    await f.m.b.sitesList();
+    const fo = await f.m.b.siteOpen(7);
+    f.m.b.authLogout();
+    expect(await f.call(CHANNELS.cachePin, fo.handle)).toMatchObject({ ok: false, error: { kind: 'forbidden' } });
+    expect(f.m.cache.pins).toHaveLength(0);
+  });
+
+  it('UT-525 cache:resume と cache:check は状態とログインと接続を確かめる', async () => {
+    const STATES: PinState[] = ['queued', 'estimating', 'fetching', 'done', 'checking', 'diff', 'stopped', 'shortage'];
+    const jobs = heldJob(false);
+    const { m, call } = await withPins((i) => STATES.map((s, n) => row(i, `p-${s}`, 100 + n, 'done')), { '/api/sites': () => { throw new Error('net::ERR_FAILED'); } }, { runJob: jobs.runJob });
+    const reset = () => STATES.forEach((s) => (m.cache.pin(`p-${s}`)!.state = s));
+    reset();
+    for (const s of STATES) {
+      const r = await call(CHANNELS.cacheResume, `p-${s}`);
+      if (['stopped', 'shortage', 'diff'].includes(s)) expect(r, s).toMatchObject({ ok: true });
+      else expect(r, s).toMatchObject({ ok: false, error: { kind: 'invalidArgument' } });
+    }
+    // 受けた 3 件は待機中(1 件目は走り出している)。他は変わらない。
+    expect(STATES.map((s) => m.cache.pin(`p-${s}`)!.state)).toEqual(['queued', 'estimating', 'fetching', 'done', 'checking', 'fetching', 'queued', 'queued']);
+    // 列を空にしてから check を試す。
+    for (const s of ['p-diff', 'p-stopped', 'p-shortage']) await m.cache.cancel(s).catch(() => undefined);
+    reset();
+    jobs.runs.length = 0;
+    for (const s of STATES) {
+      const r = await call(CHANNELS.cacheCheck, `p-${s}`);
+      if (['done', 'diff'].includes(s)) expect(r, s).toMatchObject({ ok: true });
+      else expect(r, s).toMatchObject({ ok: false, error: { kind: 'invalidArgument' } });
+    }
+    expect(jobs.runs.map((r) => [r.pin.id, r.mode])).toEqual([['p-done', 'check']]);
+    expect(await call(CHANNELS.cacheResume, 'unknown')).toMatchObject({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.cacheCheck, 'unknown')).toMatchObject({ ok: false, error: { kind: 'invalidArgument' } });
+    // b. ログイン済みで offline
+    await m.cache.cancel('p-done');
+    m.cache.pin('p-stopped')!.state = 'stopped';
+    m.cache.pin('p-done')!.state = 'done';
+    expect(await m.b.sitesList()).toMatchObject({ offline: 'unreachable' });
+    expect(await call(CHANNELS.cacheResume, 'p-stopped')).toMatchObject({ ok: false, error: { kind: 'offline' } });
+    expect(await call(CHANNELS.cacheCheck, 'p-done')).toMatchObject({ ok: false, error: { kind: 'offline' } });
+    // a. 未ログイン
+    m.b.setTokensForTest(URL_X, { accessToken: 'opaque', refreshToken: 'r' });
+    m.b.authLogout();
+    expect(await call(CHANNELS.cacheResume, 'p-stopped')).toMatchObject({ ok: false, error: { kind: 'forbidden' } });
+    expect(await call(CHANNELS.cacheCheck, 'p-done')).toMatchObject({ ok: false, error: { kind: 'forbidden' } });
+    expect([m.cache.pin('p-stopped')!.state, m.cache.pin('p-done')!.state]).toEqual(['stopped', 'done']);
+  });
+
+  it.each([
+    ['a. ログアウト', 'logout'],
+    ['b. 更新の拒否', 'rejected'],
+  ] as const)('UT-527 インスタンスの削除はキャッシュも消し、ログアウトでは消さない(%s)', async (_n, how) => {
+    const jobs = heldJob(true);
+    const { m } = await withPins((i) => [row(i, 'done', 8, 'done')], { '/api/sites': () => new Response('', { status: 401 }), refresh_access_token: () => new Response('', { status: 401 }) }, { runJob: jobs.runJob });
+    const fetching = await m.cache.createPin(m.b.instancesList().selectedId!, 7, 'S', false);
+    await waitIo();
+    expect(m.cache.pin(fetching)!.state).toBe('fetching');
+    if (how === 'logout') m.b.authLogout();
+    else await m.b.sitesList().catch(() => undefined);
+    expect(m.b.instancesList().instances[0]!.auth).toBe('loggedOut');
+    expect(jobs.runs[0]!.signal.aborted).toBe(true);
+    expect(m.cache.pin(fetching)!.state).toBe('stopped');
+    expect(m.cache.pin('done')!.state).toBe('done');
+    const view = m.cache.view();
+    expect([view.cloud.pinnedUsedBytes, view.pano.pinnedUsedBytes]).toEqual([10, 10]);
+  });
+
+  it('UT-527 インスタンスの削除はキャッシュも消し、ログアウトでは消さない(c. instances:remove)', async () => {
+    const jobs = heldJob(true);
+    const { m, id } = await withPins((i) => [row(i, 'done', 8, 'done')], {}, { runJob: jobs.runJob });
+    await m.cache.createPin(id, 7, 'S', false);
+    await waitIo();
+    await m.cache.removeInstance('none');
+    await m.b.instancesRemove(id);
+    expect(jobs.runs[0]!.signal.aborted).toBe(true);
+    expect(m.cache.pins).toEqual([]);
+    const view = m.cache.view();
+    expect([view.cloud.usedBytes, view.pano.usedBytes]).toEqual([0, 0]);
+  });
+
+  it.each([
+    ['a. 上限 10', 10],
+    ['b. 上限 0', 0],
+  ] as const)('UT-528 サイトを開くと SiteSession へ点群の DiskCache を渡し、オンラインなら 5 秒後にそのサイトの PIN の確認を頼む(%s)', async (_n, limit) => {
+    const jobs = heldJob(false);
+    const { m } = await withPins((i) => [row(i, 's1', 7, 'done'), row(i, 's2', 8, 'done')], {}, { runJob: jobs.runJob });
+    await m.b.settingsUpdate({ cacheLimits: { cloud: limit } });
+    const given = vi.spyOn(m.cache, 'cloudCache');
+    await m.b.sitesList();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await m.b.siteOpen(7);
+    expect(given).toHaveBeenCalled();
+    expect(given.mock.results.at(-1)!.value === null).toBe(limit === 0);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(jobs.runs).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(jobs.runs.map((r) => [r.pin.id, r.mode])).toEqual([['s1', 'check']]);
+    expect(m.cache.pin('s1')!.state).toBe('checking');
+    expect(m.cache.pin('s2')!.state).toBe('done');
+  });
+
+  it('UT-528 サイトを開くと SiteSession へ点群の DiskCache を渡し、オンラインなら 5 秒後にそのサイトの PIN の確認を頼む(c. ログインが無い)', async () => {
+    const jobs = heldJob(false);
+    const { m } = await withPins((i) => [row(i, 's1', 7, 'done'), row(i, 's2', 8, 'done')], {}, { runJob: jobs.runJob });
+    // キャッシュから開くための datasets の記録(空の一覧)を s1 の PIN の所属で置く。
+    const body = new TextEncoder().encode('[]');
+    const sha = createHash('sha256').update(body).digest('hex');
+    const w = await m.cache.cloudCache()!.beginWrite(apiKey({ instanceId: m.b.instancesList().selectedId!, siteId: 7, datasetId: null, kind: 'datasets', sha256: sha }), 's1');
+    await w.write(body);
+    await w.commit({ length: body.byteLength, sha256: sha });
+    m.cache.pin('s1')!.site = { ...m.cache.pin('s1')!.site, datasetsSha: sha };
+    m.b.authLogout();
+    expect(await m.b.sitesList()).toMatchObject({ offline: 'notLoggedIn' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    expect(await m.b.siteOpen(7)).toMatchObject({ offline: 'notLoggedIn' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(jobs.runs).toHaveLength(0);
+    expect(m.cache.pin('s1')!.state).toBe('done');
+  });
+
+  it('UT-530 キャッシュの口とイベントの戻りに秘密とパスが出ない', async () => {
+    const consoles = (['log', 'info', 'warn', 'error', 'debug', 'trace'] as const).map((k) => vi.spyOn(console, k).mockImplementation(() => undefined));
+    const views: unknown[] = [];
+    const mode = { model: 'ok' };
+    const secret = secretRoutes();
+    const PREFIX = 'MARK_STORAGE_PREFIX';
+    const { m, dir, call } = await withPins(() => [], {
+      ...secret,
+      'site/7/datasets': () => json([{ id: 1, name: 'n', point_cloud_type: 'POTREE2', reference_system_id: 9, storage_prefix: PREFIX }]),
+      'site/7/site_model': () => (mode.model === 'ok' ? json({ buildings: [] }) : new Response('', { status: 500 })),
+      'site/7/images': () => json([{ id: 1, dataset_id: 1, storage_file_path: `7/${PREFIX}/pano/1.nvr` }]),
+      'pano/1.nvr': () => new Response(null, { status: 404 }),
+    }, { send: (v) => void views.push(v) });
+    m.b.setTokensForTest(URL_X, { accessToken: MARK.access, refreshToken: MARK.refresh });
+    const results: unknown[] = [];
+    await m.b.sitesList();
+    const { handle } = await m.b.siteOpen(7);
+    const pinned = await call(CHANNELS.cachePin, handle, false);
+    results.push(pinned);
+    await vi.waitFor(() => expect(m.cache.pin(pinned.value as string)!.state).toBe('done'), { timeout: 5_000 });
+    mode.model = 'fail';
+    results.push(await call(CHANNELS.cacheCheck, pinned.value));
+    await vi.waitFor(() => expect(m.cache.pin(pinned.value as string)!.reason).toBe('server'), { timeout: 5_000 });
+    results.push(await call(CHANNELS.cacheGet));
+    const text = JSON.stringify([results, views, ...consoles.map((c) => c.mock.calls)]);
+    expect(leakedMarks(text)).toEqual([]);
+    expect(text).not.toContain(PREFIX);
+    expect(text).not.toContain(dir);
+    expect(text).not.toMatch(/(cloud|pano|api|map|icon)\|/);
+    expect(views.length).toBeGreaterThan(0);
+  });
+});
+
+// ---- オフライン(詳細設計 §8.10。fork D の受け持ち。他の describe と名前が重ならないよう ofl を冠す) ----
+import { CacheService as OflCacheService } from '../../src/main/cache/cache-service.ts';
+import { InstanceStore as OflInstanceStore } from '../../src/main/instance-store.ts';
+import { OriginAllowlist as OflOriginAllowlist } from '../../src/main/network-guard.ts';
+import { TokenStore as OflTokenStore } from '../../src/main/token-store.ts';
+import type { ConnectivityChanged as OflConnectivityChanged } from '../../src/shared/bridge-api.ts';
+import { brotliCompressSync as oflBrotli } from 'node:zlib';
+import { fakeFetch as oflFakeFetch, fileRoute as oflFileRoute, jwt as oflJwt } from './ivion-fake.ts';
+import { DATASETS as OFL_DATASETS, REAL_META as OFL_META, TRANSFORM as OFL_TRANSFORM, deferred as oflDeferred, memoryCache as oflMemoryCache, siteFixture as oflSiteFixture, tick as oflTick } from './site-fixture.ts';
+
+const OFL_URL = 'https://x.example/iv';
+const OFL_URL_B = 'https://y.example';
+const OFL_RAW = new Uint8Array(72).fill(5);
+const OFL_NODE = oflBrotli(OFL_RAW);
+const oflSha = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
+const oflEnc = (v: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(v));
+const oflNet = (): Promise<Response> => Promise.reject(new TypeError('fetch failed', { cause: new Error('net::ERR_CONNECTION_REFUSED') }));
+const oflOctree = (): Route => {
+  const body = new Uint8Array(1000);
+  body.set(OFL_NODE, 100);
+  body.set(OFL_NODE, 300);
+  return (c) => {
+    if (c.init.method === 'HEAD') return new Response(null, { status: 200, headers: { 'Content-Length': '1000', ETag: '"o1"' } });
+    const r = /^bytes=(\d+)-(\d+)$/.exec(new Headers(c.init.headers).get('Range') ?? '');
+    return r === null ? new Response(body as BodyInit, { status: 200 }) : new Response(body.slice(Number(r[1]), Number(r[2]) + 1) as BodyInit, { status: 206, headers: { 'Content-Range': `bytes ${r[1]}-${r[2]}/1000`, ETag: '"o1"' } });
+  };
+};
+const OFL_DATA = (): Record<string, Route> => ({
+  '/datasets': () => json(OFL_DATASETS),
+  'signed/url': () => json({ url: 'https://cdn.example/base?sig=1', expires_at_millis: Date.now() + 3_600_000 }),
+  affine_ref_sys: () => json(OFL_TRANSFORM),
+  'cloud/metadata.json': () => json(OFL_META),
+  'visibility/metadata.json': () => new Response(null, { status: 404 }),
+  'cloud/hierarchy.bin': oflFileRoute(200, '"h1"'),
+  'cloud/octree.bin': oflOctree(),
+});
+const oflNodeReq = (handle: number, offset = 100) => ({ handle, datasetId: 1, layer: 'cloud' as const, offset, size: OFL_NODE.length, requestId: offset + handle * 1000, expectedBytes: 72 });
+
+/** 同じ応答から求まる今の版(UT-591 の「今の版」)。 */
+async function oflVersion(): Promise<string> {
+  const mc = oflMemoryCache();
+  const s = oflSiteFixture({ 'cloud/hierarchy.bin': oflFileRoute(200, '"h1"'), 'cloud/octree.bin': oflOctree() }, { cacheRoutes: true, instanceId: 'v', cache: mc.cache });
+  await s.session.listDatasets();
+  await s.session.openDataset(1);
+  await oflTick();
+  return mc.writes.find((w) => w.key.includes('|hierarchy|0|'))!.key.split('|')[4]!;
+}
+
+interface OflPinDef {
+  readonly siteId: number;
+  readonly state: PinState;
+  readonly instance?: 'A' | 'B';
+  /** データセット ID と控えの版。 */
+  readonly datasets?: readonly (readonly [number, string])[];
+}
+
+/** オフラインの試験の Backend。down の間はどの要求も届かない。PIN と記録は実物の CacheService に置く。 */
+async function oflBackend(pins: readonly OflPinDef[], options: { routes?: Record<string, Route>; unpinnedSite?: number; runJob?: CacheServiceDeps['runJob'] } = {}) {
+  const dir = tmp();
+  const settings = new SettingsStore(dir);
+  const instances = new OflInstanceStore(settings);
+  const a = instances.add(OFL_URL, 'X');
+  const b = instances.add(OFL_URL_B, 'Y');
+  if (!a.ok || !b.ok) throw new Error('add');
+  const ids = { A: a.instance.id, B: b.instance.id };
+  const cacheDir = join(dir, 'cache');
+  mkdirSync(cacheDir, { recursive: true });
+  const datasetsBody = oflEnc([{ id: 1, label: 'T1', streamable: true, contentBox: null }, { id: 2, label: 'n2', streamable: true, contentBox: null }]);
+  const transform = oflEnc(OFL_TRANSFORM);
+  const metadata = oflEnc(OFL_META);
+  const records: PinRecord[] = pins.map((p, i) => {
+    const pin = newPin(`pin-${i}`, ids[p.instance ?? 'A'], p.siteId, `S${p.siteId}`, false);
+    pin.state = p.state;
+    pin.site = { name: `S${p.siteId}`, siteSha: null, datasetsSha: oflSha(datasetsBody), siteModelSha: null };
+    pin.datasets = (p.datasets ?? [[1, 'v1']]).map(([datasetId, version]) => ({ datasetId, version, hierarchyDigest: 'x', transformSha: oflSha(transform), metadataSha: oflSha(metadata), visibilityMetadataSha: null, gridmap: null, bytes: 0, complete: true }));
+    return pin;
+  });
+  writeFileSync(join(cacheDir, LEDGER_FILE), serializeLedger(records));
+  const state = { down: false };
+  const f = oflFakeFetch({
+    'version.json': () => json({ version: '12.1.6' }),
+    '/api/sites': () => json([1, 2, 3, 4, 5, 6, 7, 8, 9].map((id) => ({ id, name: `S${id}` }))),
+    refresh_access_token: () => json({ access_token: 'opaque' }),
+    update_refresh_token: () => new Response('', { status: 400 }),
+    ...OFL_DATA(),
+    ...options.routes,
+  });
+  const fetch = (url: string, init: RequestInit): Promise<Response> => {
+    if (state.down) {
+      f.calls.push({ url, init });
+      return oflNet();
+    }
+    return f.fetch(url, init);
+  };
+  const events: OflConnectivityChanged[] = [];
+  const jobs: { pinId: string; mode: string }[] = [];
+  const cache = new OflCacheService({ dir: cacheDir, settings, send: () => undefined, runJob: options.runJob ?? (async (ctx: PinJobContext) => void jobs.push({ pinId: ctx.pin.id, mode: ctx.mode })) });
+  const backend = new Backend({ cache, sendConnectivity: (e) => void events.push(e), settings, instances, tokens: new OflTokenStore(dir, fakeSafeStorage()), allowlist: new OflOriginAllowlist(), fetch, resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: () => undefined });
+  await cache.ready;
+  const disk = cache.cloudCache()!;
+  const write = async (key: { text: string; hash: string }, bytes: Uint8Array, pinId: string | null): Promise<void> => {
+    const w = await disk.beginWrite(key, pinId);
+    await w.write(bytes);
+    await w.commit({ length: bytes.length, sha256: oflSha(bytes) });
+  };
+  for (const pin of records) {
+    const live = cache.pin(pin.id)!;
+    const id = { instanceId: live.instanceId, siteId: live.siteId };
+    await write(apiKey({ ...id, datasetId: null, kind: 'datasets', sha256: oflSha(datasetsBody) }), datasetsBody, pin.id);
+    for (const d of live.datasets) {
+      await write(apiKey({ ...id, datasetId: d.datasetId, kind: 'affine_ref_sys', sha256: oflSha(transform) }), transform, pin.id);
+      await write(apiKey({ ...id, datasetId: d.datasetId, kind: 'metadata', sha256: oflSha(metadata) }), metadata, pin.id);
+      await write(cloudKey({ ...id, datasetId: d.datasetId, version: d.version, layer: 'cloud', file: 'hierarchy', offset: 0, size: 22 }), new Uint8Array(22), pin.id);
+      await write(cloudKey({ ...id, datasetId: d.datasetId, version: d.version, layer: 'cloud', file: 'octree', offset: 100, size: OFL_NODE.length }), OFL_NODE, pin.id);
+    }
+    // 起動時の突き合わせは記録を置く前に走るので、宣言した状態へ戻す。
+    live.state = pins[records.indexOf(pin)]!.state;
+    live.reason = null;
+  }
+  if (options.unpinnedSite !== undefined) {
+    const id = { instanceId: ids.A, siteId: options.unpinnedSite };
+    for (const v of ['v1', await oflVersion()]) await write(cloudKey({ ...id, datasetId: 1, version: v, layer: 'cloud', file: 'octree', offset: 100, size: OFL_NODE.length }), OFL_NODE, null);
+  }
+  const login = (which: 'A' | 'B' = 'A', tokens: { accessToken?: string; refreshToken?: string } = {}) => backend.setTokensForTest(which === 'A' ? OFL_URL : OFL_URL_B, { accessToken: 'opaque', refreshToken: 'r', ...tokens });
+  const fetchCount = () => f.calls.length;
+  const refreshes = () => f.calls.filter((c) => c.url.includes('refresh_access_token')).length;
+  return { b: backend, cache, disk, ids, state, f, events, jobs, login, fetchCount, refreshes };
+}
+
+/** ログインして選び、サイトの一覧を読んでサイトとデータセットをオンラインで開く。 */
+async function oflOpenOnline(m: Awaited<ReturnType<typeof oflBackend>>, siteId: number, datasets: readonly number[] = [1]) {
+  m.login();
+  m.b.instancesSelect(m.ids.A);
+  await m.b.sitesList();
+  const { handle } = await m.b.siteOpen(siteId);
+  for (const d of datasets) await m.b.datasetOpen(handle, d);
+  return handle;
+}
+
+describe('UT-591 真になると PIN していないサイトは閉じ、PIN のサイトは goOffline で続け、版の違うデータセットを reopenDatasets に載せる', () => {
+  it('a. PIN していないサイトは要求が network で終わると閉じる', async () => {
+    const m = await oflBackend([]);
+    const handle = await oflOpenOnline(m, 5);
+    m.state.down = true;
+    expect(await m.b.sitesList()).toEqual({ sites: [], offline: 'unreachable' });
+    expect(m.events.at(-1)).toMatchObject({ instanceId: m.ids.A, connectivity: 'offline', reason: 'unreachable', closedSiteId: 5 });
+    expect(() => m.b.datasetOpen(handle, 1)).toThrow('aborted');
+  });
+  it('b. 完了の PIN のサイトは閉じずに goOffline し、版の違う B を reopenDatasets に載せる。真のままの次の失敗では送らない', async () => {
+    const v = await oflVersion();
+    const m = await oflBackend([{ siteId: 1, state: 'done', datasets: [[1, v], [2, 'old']] }]);
+    const handle = await oflOpenOnline(m, 1, [1, 2]);
+    m.state.down = true;
+    await m.b.sitesList();
+    const event = m.events.at(-1)!;
+    expect(event).toMatchObject({ connectivity: 'offline', reason: 'unreachable', reopenDatasets: [2] });
+    expect(event.closedSiteId).toBeUndefined();
+    const before = m.fetchCount();
+    expect(await m.b.cloudReadNode(oflNodeReq(handle))).toHaveLength(72);
+    expect(m.fetchCount()).toBe(before);
+    const count = m.events.length;
+    await m.b.sitesList();
+    expect(m.events).toHaveLength(count);
+  });
+  it('c. 同じ状態でログアウトすると reason が notLoggedIn', async () => {
+    const v = await oflVersion();
+    const m = await oflBackend([{ siteId: 1, state: 'done', datasets: [[1, v], [2, 'old']] }]);
+    const handle = await oflOpenOnline(m, 1, [1, 2]);
+    m.b.authLogout();
+    expect(m.events.at(-1)).toMatchObject({ connectivity: 'offline', reason: 'notLoggedIn', reopenDatasets: [2] });
+    expect(await m.b.cloudReadNode(oflNodeReq(handle))).toHaveLength(72);
+  });
+  it('d. 中断の PIN のサイトを開いたままログアウトすると閉じる', async () => {
+    const m = await oflBackend([{ siteId: 4, state: 'stopped' }]);
+    const handle = await oflOpenOnline(m, 4);
+    m.b.authLogout();
+    expect(m.events.at(-1)).toMatchObject({ reason: 'notLoggedIn', closedSiteId: 4 });
+    expect(() => m.b.datasetOpen(handle, 1)).toThrow('aborted');
+  });
+});
+
+describe('UT-592 偽に戻ると goOnline と開いているサイトの PIN の差分の確認を行い、戻りの試しは決まった契機で 1 回走る', () => {
+  const offlineState = async () => {
+    const v = await oflVersion();
+    const m = await oflBackend([{ siteId: 1, state: 'done', datasets: [[1, v], [2, 'old']] }, { siteId: 2, state: 'done' }]);
+    const handle = await oflOpenOnline(m, 1, [1, 2]);
+    m.state.down = true;
+    await m.b.sitesList();
+    m.state.down = false;
+    return { m, handle };
+  };
+  it('a. auth:retry で更新が成功すると goOnline・確認・online の知らせ', async () => {
+    const { m, handle } = await offlineState();
+    const r = m.refreshes();
+    await m.b.authRetry();
+    expect(m.refreshes()).toBe(r + 1);
+    await vi.waitFor(() => expect(m.jobs).toEqual([{ pinId: 'pin-0', mode: 'check' }]));
+    expect(m.events.at(-1)).toMatchObject({ connectivity: 'online', reason: null });
+    expect(m.f.calls.filter((c) => c.url.endsWith('/api/site/1/datasets')).length).toBeGreaterThanOrEqual(2);
+    // オンラインで開き直す。
+    expect((await m.b.datasetOpen(handle, 2)).versionChanged).toBe(true);
+  });
+  it('b. instances:select で選び直すと更新を 1 回試す', async () => {
+    const { m } = await offlineState();
+    const r = m.refreshes();
+    m.b.instancesSelect(m.ids.A);
+    await vi.waitFor(() => expect(m.refreshes()).toBe(r + 1));
+  });
+  it('c. sites:list で更新を 1 回試し、キャッシュから返す', async () => {
+    const { m } = await offlineState();
+    const r = m.refreshes();
+    expect((await m.b.sitesList()).offline).toBe('unreachable');
+    await vi.waitFor(() => expect(m.refreshes()).toBe(r + 1));
+  });
+  it('d. ログインの無い状態で開いた PIN のサイトもログインの完了で goOnline と確認が起きる', async () => {
+    const m = await oflBackend([{ siteId: 1, state: 'done' }, { siteId: 2, state: 'done' }]);
+    m.b.instancesSelect(m.ids.A);
+    expect((await m.b.sitesList()).offline).toBe('notLoggedIn');
+    const opened = await m.b.siteOpen(1);
+    expect(opened.offline).toBe('notLoggedIn');
+    m.login();
+    await vi.waitFor(() => expect(m.jobs).toEqual([{ pinId: 'pin-0', mode: 'check' }]));
+    expect(m.events.at(-1)).toMatchObject({ connectivity: 'online', reason: null });
+    expect(m.f.calls.some((c) => c.url.endsWith('/api/site/1/datasets'))).toBe(true);
+  });
+});
+
+describe('UT-593 真の sites:list は IVION へ問い合わせず、PIN が完了か差分ありのサイトだけを返す', () => {
+  const STATES: PinState[] = ['queued', 'estimating', 'shortage', 'fetching', 'done', 'stopped', 'checking', 'diff'];
+  const all = () => [...STATES.map((state, i) => ({ siteId: i + 1, state })), { siteId: 9, state: 'done' as PinState, instance: 'B' as const }];
+  it('a. ログアウトの状態は fetch を呼ばずに完了と差分ありを返す', async () => {
+    const m = await oflBackend(all());
+    m.b.instancesSelect(m.ids.A);
+    const before = m.fetchCount();
+    expect(await m.b.sitesList()).toEqual({ sites: [{ id: 5, name: 'S5', description: '' }, { id: 8, name: 'S8', description: '' }], offline: 'notLoggedIn' });
+    expect(m.fetchCount()).toBe(before);
+  });
+  it('b. ログイン済みでこの要求が network で終わると unreachable', async () => {
+    const m = await oflBackend(all());
+    m.login();
+    m.b.instancesSelect(m.ids.A);
+    m.state.down = true;
+    expect(await m.b.sitesList()).toEqual({ sites: [{ id: 5, name: 'S5', description: '' }, { id: 8, name: 'S8', description: '' }], offline: 'unreachable' });
+  });
+  it('c. PIN が無ければ空の一覧', async () => {
+    const m = await oflBackend([]);
+    m.b.instancesSelect(m.ids.A);
+    expect(await m.b.sitesList()).toEqual({ sites: [], offline: 'notLoggedIn' });
+  });
+  it('d. オンラインなら IVION の一覧で offline が無い', async () => {
+    const m = await oflBackend(all());
+    m.login();
+    m.b.instancesSelect(m.ids.A);
+    const list = await m.b.sitesList();
+    expect(list.offline).toBeUndefined();
+    expect(list.sites).toHaveLength(9);
+  });
+});
+
+describe('UT-594 真の site:open は版の確認を飛ばし、PIN の datasets の記録から開き、自動の確認をしない', () => {
+  it('戻りの試しの応答を止めたまま開く', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const held = oflDeferred<Response>();
+    let hold = false;
+    const m = await oflBackend([{ siteId: 1, state: 'done', datasets: [[1, 'v1']] }], { routes: { refresh_access_token: () => (hold ? held.promise : json({ access_token: 'opaque' })) } });
+    m.login();
+    m.b.instancesSelect(m.ids.A);
+    m.state.down = true;
+    await m.b.sitesList();
+    m.state.down = false;
+    hold = true;
+    const before = m.f.calls.length;
+    expect((await m.b.sitesList()).sites.map((s) => s.id)).toEqual([1]);
+    const opened = await m.b.siteOpen(1);
+    // 控えに無いデータセット(2)はキャッシュから描けないので streamable が偽(詳細設計 §8.10.3)。
+    expect(opened).toEqual({ handle: opened.handle, datasets: [{ id: 1, label: 'T1', streamable: true }, { id: 2, label: 'n2', streamable: false }], offline: 'unreachable' });
+    const since = m.f.calls.slice(before).map((c) => c.url);
+    expect(since.filter((u) => u.includes('version.json') || u.includes('/datasets'))).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(m.jobs).toEqual([]);
+    held.resolve(new Response('', { status: 503 }));
+  });
+});
+
+describe('UT-500 接続できないとき、PIN が完了か差分ありのサイトは開けて描け、PIN していないサイトと中断の PIN のサイトは開けない', () => {
+  it('s1・s2 は開けて描け、s3・s4 は開けない', async () => {
+    const m = await oflBackend([{ siteId: 1, state: 'done' }, { siteId: 2, state: 'diff' }, { siteId: 4, state: 'stopped' }], { unpinnedSite: 3 });
+    m.login();
+    m.b.instancesSelect(m.ids.A);
+    m.state.down = true;
+    expect((await m.b.sitesList()).sites.map((s) => s.id)).toEqual([1, 2]);
+    const before = m.fetchCount();
+    for (const siteId of [1, 2]) {
+      const { handle } = await m.b.siteOpen(siteId);
+      await m.b.datasetOpen(handle, 1);
+      expect(Buffer.from(await m.b.cloudReadNode(oflNodeReq(handle))).equals(Buffer.from(OFL_RAW))).toBe(true);
+    }
+    expect(m.fetchCount()).toBe(before);
+    const hits = m.disk.stats.hits;
+    for (const siteId of [3, 4]) await expect(m.b.siteOpen(siteId)).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(m.disk.stats.hits).toBe(hits);
+  });
+});
+
+describe('UT-598 真の間、PIN の解除と消去は受け、開いているサイトの PIN を解除するとサイトを閉じる。仕事は届かないと中断', () => {
+  it('a. オフラインで開いているサイトの PIN の解除は行を消してサイトを閉じ、closedSiteId で知らせる', async () => {
+    const m = await oflBackend([{ siteId: 1, state: 'done' }]);
+    m.b.instancesSelect(m.ids.A);
+    await m.b.sitesList();
+    const { handle } = await m.b.siteOpen(1);
+    await m.b.cacheUnpin('pin-0');
+    expect(m.cache.pin('pin-0')).toBeUndefined();
+    expect(() => m.b.datasetOpen(handle, 1)).toThrow('aborted');
+    expect(m.events.at(-1)).toMatchObject({ closedSiteId: 1, reason: 'notLoggedIn' });
+  });
+  it('b. オフラインで cache:clear は PIN していない記録を消す', async () => {
+    const m = await oflBackend([{ siteId: 1, state: 'done' }], { unpinnedSite: 3 });
+    m.b.instancesSelect(m.ids.A);
+    const unpinned = cloudKey({ instanceId: m.ids.A, siteId: 3, datasetId: 1, version: 'v1', layer: 'cloud', file: 'octree', offset: 100, size: OFL_NODE.length });
+    expect(m.disk.has(unpinned.text)).toBe(true);
+    await m.b.cacheClear('cloud');
+    expect(m.disk.has(unpinned.text)).toBe(false);
+    expect(m.disk.usage().pinnedUsedBytes).toBeGreaterThan(0);
+  });
+  it('c. オンラインで開いているサイトの PIN の解除は行を消し、サイトは開いたまま', async () => {
+    const m = await oflBackend([{ siteId: 1, state: 'done' }]);
+    const handle = await oflOpenOnline(m, 1);
+    await m.b.cacheUnpin('pin-0');
+    expect(m.cache.pin('pin-0')).toBeUndefined();
+    await expect(m.b.datasetOpen(handle, 1)).resolves.toMatchObject({ visibility: null });
+  });
+  it('d. 取得中の仕事の要求が network で終わると中断', async () => {
+    const gate = oflDeferred<void>();
+    const holder = { m: null as Awaited<ReturnType<typeof oflBackend>> | null };
+    const m = await oflBackend([], {
+      runJob: async (ctx) => void (await (await import('../../src/main/cache/pin-job.ts')).runPinJob(ctx)),
+      routes: {
+        '/datasets': async () => {
+          if (holder.m?.state.down !== true) return json(OFL_DATASETS);
+          await gate.promise;
+          return oflNet();
+        },
+      },
+    });
+    holder.m = m;
+    const handle = await oflOpenOnline(m, 6);
+    m.state.down = false;
+    const pinned = (async () => {
+      const id = await m.b.cachePin(handle, false);
+      return id;
+    })();
+    const id = await pinned;
+    m.state.down = true;
+    gate.resolve();
+    await vi.waitFor(() => expect(m.cache.pin(id)!.state).toBe('stopped'));
+  });
+});
+
+describe('UT-W214 Backend の接続の切り替わりの分岐', () => {
+  it('a. サイトを開いていないまま真になると closedSiteId・reopenDatasets を載せない', async () => {
+    const m = await oflBackend([]);
+    m.login();
+    m.b.instancesSelect(m.ids.A);
+    m.state.down = true;
+    await m.b.sitesList();
+    const e = m.events.at(-1)!;
+    expect(e).toMatchObject({ connectivity: 'offline', reason: 'unreachable' });
+    expect([e.closedSiteId, e.reopenDatasets]).toEqual([undefined, undefined]);
+  });
+  it('b. offline の間に更新が拒否されると reason が notLoggedIn に変わって知らせる', async () => {
+    let reject = false;
+    const m = await oflBackend([], { routes: { refresh_access_token: () => (reject ? new Response('', { status: 401 }) : json({ access_token: 'opaque' })) } });
+    m.login();
+    m.b.instancesSelect(m.ids.A);
+    m.state.down = true;
+    await m.b.sitesList();
+    m.state.down = false;
+    reject = true;
+    await m.b.authRetry().catch(() => undefined);
+    expect(m.events.slice(-2).map((e) => e.reason)).toEqual(['unreachable', 'notLoggedIn']);
+  });
+  it('c. 選択していないインスタンスが真になっても開いているサイトに触れない', async () => {
+    const m = await oflBackend([], { routes: { refresh_access_token: (c) => (String(c.init.body).includes('rb') ? new Response('', { status: 401 }) : json({ access_token: 'opaque' })) } });
+    const handle = await oflOpenOnline(m, 5);
+    // B のアクセストークンは期限切れで、更新は拒否される(未ログインへ戻る)。
+    m.login('B', { accessToken: oflJwt({ exp: Math.floor(Date.now() / 1000) - 10 }), refreshToken: 'rb' });
+    await vi.waitFor(() => expect(m.events.some((e) => e.instanceId === m.ids.B && e.reason === 'notLoggedIn')).toBe(true));
+    for (const e of m.events.filter((x) => x.instanceId === m.ids.B)) expect(e.closedSiteId).toBeUndefined();
+    await expect(m.b.datasetOpen(handle, 1)).resolves.toMatchObject({ visibility: null });
+  });
+  it('d. 真の間にもう一度契機が来ても goOffline を重ねない', async () => {
+    const v = await oflVersion();
+    const m = await oflBackend([{ siteId: 1, state: 'done', datasets: [[1, v], [2, 'old']] }]);
+    const handle = await oflOpenOnline(m, 1, [1, 2]);
+    m.state.down = true;
+    await m.b.sitesList();
+    expect(m.events.at(-1)!.reopenDatasets).toEqual([2]);
+    m.b.authLogout();
+    const e = m.events.at(-1)!;
+    expect(e.reason).toBe('notLoggedIn');
+    expect([e.reopenDatasets, e.closedSiteId]).toEqual([undefined, undefined]);
+    expect(await m.b.cloudReadNode(oflNodeReq(handle))).toHaveLength(72);
   });
 });

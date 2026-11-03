@@ -12,6 +12,18 @@ describe('result', () => {
     expect(Object.keys(withStatus.error).sort()).toEqual(['kind', 'status']);
     expect(Object.keys(withStatus.error)).not.toEqual(expect.arrayContaining(['url']));
     expect(Object.keys(withStatus.error)).not.toEqual(expect.arrayContaining(['body']));
-    expect([...ERROR_KINDS].sort()).toEqual(['network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate'].sort());
+    expect([...ERROR_KINDS].sort()).toEqual(['network', 'tls', 'forbidden', 'notFound', 'server', 'invalid', 'unsupported', 'busy', 'aborted', 'invalidArgument', 'invalidUrl', 'notHttps', 'duplicate', 'cacheTooSmall', 'diskFull', 'diskError', 'offline'].sort());
+  });
+  it('UT-529 結果の種別に cacheTooSmall・diskFull・diskError・offline があり、detail は数値だけ', () => {
+    for (const k of ['cacheTooSmall', 'diskFull', 'diskError', 'offline'] as const) expect(ERROR_KINDS).toContain(k);
+    const small = err('cacheTooSmall', { detail: 5_000_000_000 });
+    expect(small).toEqual({ ok: false, error: { kind: 'cacheTooSmall', detail: 5_000_000_000 } });
+    for (const k of ['diskFull', 'diskError', 'offline'] as const) {
+      const r = err(k);
+      expect(r).toEqual({ ok: false, error: { kind: k } });
+      if (!r.ok) expect('detail' in r.error).toBe(false);
+    }
+    if (!small.ok) expect(typeof small.error.detail).toBe('number');
+    expect(JSON.stringify(small)).not.toMatch(/https?:|\/|\\/);
   });
 });

@@ -10,6 +10,7 @@ export const TEST_HOOKS_GLOBAL = '__siteVantageTest';
 export const TEST_USER_DATA_ENV = 'SITE_VANTAGE_TEST_USER_DATA';
 export const TEST_NO_ENCRYPTION_ENV = 'SITE_VANTAGE_TEST_NO_ENCRYPTION';
 export const TEST_ALLOW_LOOPBACK_HTTP_ENV = 'SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP';
+export const TEST_CACHE_GB_BYTES_ENV = 'SITE_VANTAGE_TEST_CACHE_GB_BYTES';
 
 /** 3 つの条件がすべて成り立つときだけ真。 */
 export function testHooksEnabled(buildFlag: boolean, isPackaged: boolean, env: NodeJS.ProcessEnv): boolean {
@@ -20,11 +21,15 @@ export interface TestOptions {
   readonly userData: string | null;
   readonly noEncryption: boolean;
   readonly allowLoopbackHttp: boolean;
+  /** 1 GB のバイト数(詳細設計 §8.4.3)。正の整数のときだけ。 */
+  readonly cacheGbBytes: number | null;
 }
 
 export function readTestOptions(env: NodeJS.ProcessEnv): TestOptions {
   const userData = env[TEST_USER_DATA_ENV];
-  return { userData: userData === undefined || userData === '' ? null : userData, noEncryption: env[TEST_NO_ENCRYPTION_ENV] === '1', allowLoopbackHttp: env[TEST_ALLOW_LOOPBACK_HTTP_ENV] === '1' };
+  const gb = env[TEST_CACHE_GB_BYTES_ENV];
+  const cacheGbBytes = gb !== undefined && /^[1-9]\d*$/.test(gb) && Number.isSafeInteger(Number(gb)) ? Number(gb) : null;
+  return { userData: userData === undefined || userData === '' ? null : userData, noEncryption: env[TEST_NO_ENCRYPTION_ENV] === '1', allowLoopbackHttp: env[TEST_ALLOW_LOOPBACK_HTTP_ENV] === '1', cacheGbBytes };
 }
 
 /** secretProbe の照合の種類。signedQuery は署名付き URL のクエリだけ。 */
@@ -152,10 +157,12 @@ export interface TestHooks {
   ipcLog(): IpcLogEntry[];
   secretProbe(input: ProbeInput): SecretProbeResult;
   allowlist(): string[];
+  /** 種類ごとのヒット・取得・書き込み・追い出し・壊れた記録の数と使用量。 */
+  cacheStats(): ReturnType<Backend['cacheStatsForTest']>;
 }
 
 export interface TestHookDeps {
-  readonly backend: Pick<Backend, 'setTokensForTest' | 'refreshInfoForTest' | 'readStatsForTest'>;
+  readonly backend: Pick<Backend, 'setTokensForTest' | 'refreshInfoForTest' | 'readStatsForTest' | 'cacheStatsForTest'>;
   readonly guard: Pick<NetworkGuard, 'blockedCount'>;
   readonly allowlist: Pick<OriginAllowlist, 'origins'>;
   readonly opened: string[];
@@ -189,6 +196,7 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
     ipcLog: () => deps.log.entries,
     secretProbe: (input) => deps.ledger.probe(input),
     allowlist: () => deps.allowlist.origins,
+    cacheStats: () => deps.backend.cacheStatsForTest(),
   };
 }
 

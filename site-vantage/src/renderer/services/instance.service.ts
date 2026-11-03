@@ -1,9 +1,9 @@
 // インスタンスの一覧・選択・ログインの状態の写し(詳細設計 §1.4・§4.2)。正はメインで、ログインの状態は auth:changed で追従し、自分で推測しない。
 import { computed, signal } from '@angular/core';
-import type { AuthChanged, AuthReason, AuthView, InstanceView, SiteVantageBridge } from '../../shared/bridge-api.ts';
+import type { AuthChanged, AuthReason, AuthView, ConnectivityChanged, InstanceView, OfflineReason, SiteVantageBridge } from '../../shared/bridge-api.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
 
-type InstanceBridge = Pick<SiteVantageBridge, 'instancesList' | 'instancesAdd' | 'instancesRemove' | 'instancesSelect' | 'authStart' | 'authReopen' | 'authCancel' | 'authRetry' | 'authLogout' | 'onAuthChanged'>;
+type InstanceBridge = Pick<SiteVantageBridge, 'instancesList' | 'instancesAdd' | 'instancesRemove' | 'instancesSelect' | 'authStart' | 'authReopen' | 'authCancel' | 'authRetry' | 'authLogout' | 'onAuthChanged' | 'onConnectivityChanged'>;
 
 export type InstanceDialog = { readonly type: 'add' } | { readonly type: 'remove'; readonly instance: InstanceView } | null;
 
@@ -11,6 +11,8 @@ export class InstanceService {
   readonly #bridge: InstanceBridge;
   /** サイトの一覧を読むか閉じるかの判断の口。選択が変わるときは先に null で呼ぶ。 */
   #selectionListener: (selected: InstanceView | null) => void = () => undefined;
+  /** 選択中のインスタンスの connectivity:changed を受ける口(サイトの閉じ・開き直し・一覧の読み直し)。 */
+  #connectivityListener: (event: ConnectivityChanged) => void = () => undefined;
   readonly instances = signal<readonly InstanceView[]>([]);
   readonly selectedId = signal<string | null>(null);
   readonly selected = computed(() => this.instances().find((i) => i.id === this.selectedId()) ?? null);
@@ -21,6 +23,11 @@ export class InstanceService {
     return s === null ? null : (this.#auths().get(s.id) ?? { state: s.auth });
   });
   readonly username = computed(() => this.auth()?.username ?? null);
+  /** 選択中のインスタンスがオフラインなら理由(機能設計 §7.15.1)。オンラインなら null。 */
+  readonly offlineReason = computed<OfflineReason | null>(() => {
+    const s = this.selected();
+    return s === null || s.connectivity !== 'offline' ? null : (s.reason ?? 'unreachable');
+  });
   /** 未ログインへ戻った理由(次のログインの開始か別の選択で消す)。 */
   readonly reason = signal<AuthReason | null>(null);
   /** ログインの操作の失敗。 */
@@ -30,10 +37,15 @@ export class InstanceService {
   constructor(bridge: InstanceBridge) {
     this.#bridge = bridge;
     bridge.onAuthChanged((event) => this.#authChanged(event));
+    bridge.onConnectivityChanged((event) => this.#connectivityChanged(event));
   }
 
   setSelectionListener(listener: (selected: InstanceView | null) => void): void {
     this.#selectionListener = listener;
+  }
+
+  setConnectivityListener(listener: (event: ConnectivityChanged) => void): void {
+    this.#connectivityListener = listener;
   }
 
   async load(): Promise<void> {
@@ -119,6 +131,7 @@ export class InstanceService {
     this.instances.update((list) => list.map((i) => (i.id === id ? { ...i, auth: view.state } : i)));
   }
 
+  /** ログインの状態だけを写す。サイトを閉じる・一覧を読み直すのは connectivity:changed が決める(PIN したサイトはログアウトの後も開いたまま。詳細設計 §8.10.2)。 */
   #authChanged(event: AuthChanged): void {
     const before = this.instances().find((i) => i.id === event.instanceId);
     if (before === undefined) return;
@@ -126,6 +139,11 @@ export class InstanceService {
     // 選択中でなければ画面の選択を動かさない(機能設計 §2.4.2)。
     if (event.instanceId !== this.selectedId()) return;
     if (event.state === 'loggedOut' && event.reason !== undefined) this.reason.set(event.reason);
-    if ((before.auth === 'loggedIn') !== (event.state === 'loggedIn')) this.#selectionListener(this.selected());
+  }
+
+  #connectivityChanged(event: ConnectivityChanged): void {
+    if (!this.instances().some((i) => i.id === event.instanceId)) return;
+    this.instances.update((list) => list.map((i) => (i.id === event.instanceId ? { ...i, connectivity: event.connectivity, reason: event.reason, lastOnlineAt: event.lastOnlineAt } : i)));
+    if (event.instanceId === this.selectedId()) this.#connectivityListener(event);
   }
 }
