@@ -82,8 +82,8 @@ flow: impl-first
 - 機能設計 §17 の清書(2026-11-03、functional-designer を opus で)の要確認への決定(推奨案で決定):
   1. IFC・GLB の書き出しも推論の部品の `cpu` の通り道を使うので、AI のラベル付け・プレートの読み取り・メッシュ化・当てはめの実行と同じ 1 つの枠に入れて排他にする(§17.11)。
   2. 残差の色は、当てはめに使った点を保存せず、表示中の点のうち部材の帯の中の点で近似する(§17.9.5)。REQ-243 をこれに合わせてオーケストレータが直した。
-  3. 推論の口の約束「点群・パノラマの位置を要求に載せない」(§14.16.3)は、当てはめの 3 種類(`bimFit`・`ifcExport`・`glbExport`)には当てない(点が要るため)。remote を足すときに点を外へ出す同意を決める(§17.3)。**取り込みのときの申し送り(sv-ai 側)**: §14.16.3 に例外の種類を書く。
-  4. 点の送り方(1 点 13 バイト・200 万点の塊・`/v1/bim-points`)はメッシュ化 §16 の「入力を分けて送るジョブ」(開く・塊を送る・閉じる)と形が違う。**取り込みのときに §16.3.2 の形へそろえる**(メッシュ化の形を正とする。先に設計が固まっていたため)。
+  3. 推論の口の約束「点群・パノラマの位置を要求に載せない」(§14.16.3)は、当てはめの 3 種類(`bimFit`・`ifcExport`・`glbExport`)には当てない(点が要るため)。remote を足すときに点を外へ出す同意を決める(§17.3)。**取り込みのときの申し送り(sv-ai 側)**: §14.16.3 に例外の種類を書く。→ 片付け済み(取り込みの後の設計の合わせ)
+  4. 点の送り方(1 点 13 バイト・200 万点の塊・`/v1/bim-points`)はメッシュ化 §16 の「入力を分けて送るジョブ」(開く・塊を送る・閉じる)と形が違う。**取り込みのときに §16.3.2 の形へそろえる**(メッシュ化の形を正とする。先に設計が固まっていたため)。→ sv-mesh の実装の後
   5. 人が直した部材は「承認」の対象にせず確定として扱い、「候補へ戻す」で当てはめた時の値へ戻す(§17.6.3)。
   6. 一覧の小札(種類・確認の状態)は絞り込みと 3D の表示の入切を兼ね、確度の下限は一覧にだけ効く。
   7. 階は部材の下端の高さだけで決めるので、建物が複数あるサイトでは別の建物の同じ高さの階に置かれうる(既知の制約)。
@@ -98,7 +98,7 @@ flow: impl-first
   6. 推論の部品が返す不正な部材は部品の側で捨てて `dropped` に数え、main が受けた後の不正は `inferenceResponse` とする。
   7. 推論の部品側の型は pydantic でなく dataclass(依存を増やさず、試験ベクトルで TS と突き合わせる)。
   8. IfcOpenShell の api の関数名・`ifcopenshell.validate`、Open3D の乱数の種と `cluster_dbscan` は版を固定したときに確かめる。
-  - **取り込みのときの申し送り**: sv-ai(`REQUEST_KINDS`・`sendBimPoints` / `dropBimPoints`・`JobEvent` の `stage` / `ratio`・`Capabilities.limits.workFreeBytes`・`/v1/job-progress`)、sv-plate(`RunLock` の持ち主 `bim`)、sv-model3d(サイトの文書の 3 操作と `StorageChange`、`Model3dController` の選択に部材、`UnsavedGuardService` の件数に部材)、全解像度の読み取り `full-res-reader.ts`(見積もりと点の段階を分けて呼べる形)。詳細は §18.1.5。
+  - **取り込みのときの申し送り**: sv-ai(`REQUEST_KINDS`・`sendBimPoints` / `dropBimPoints`・`JobEvent` の `stage` / `ratio`・`Capabilities.limits.workFreeBytes`・`/v1/job-progress`)、sv-plate(`RunLock` の持ち主 `bim`)、sv-model3d(サイトの文書の 3 操作と `StorageChange`、`Model3dController` の選択に部材、`UnsavedGuardService` の件数に部材)、全解像度の読み取り `full-res-reader.ts`(見積もりと点の段階を分けて呼べる形)。詳細は §18.1.5。→ sv-ai・sv-model3d・全解像度の読み取りは片付け済み(取り込みの後の設計の合わせ)。sv-plate の錠と通り道は先に入っていなければ本タスクの実装で足す。点の送りは sv-mesh の実装の後
 - 他ブランチの文書への参照(2026-11-03、オーケストレータの決定): AI のラベル付け(sv-ai、§14/§15)・3D モデル(sv-model3d、§13/§14)・メッシュ化(sv-mesh、§16/§17)の文書はこのブランチに無い。取り込むと目次と単体試験の yml が衝突する(sv-mesh で確かめた)ので取り込まず、設計者には書き出したコピー(読み取り専用)を渡し、本文では節番号と「(site-vantage-ai ブランチで設計中)」のような添え書きで指す。取り込みの順は ai → model3d → mesh → bim とし、そのときに参照を確かめる。着手時の機能フォルダの大きさは 6,400 KB。
 - 将来の構想(本タスクの対象外): プレートの読み取りのデータベースと部材を結び、設備データベースの機器を部材の位置に置く。隠れた配管の推定と継手の生成。
 
@@ -115,11 +115,25 @@ flow: impl-first
 7. 残差の帯は「面から 5 cm 以下」を含み、開口の中は帯に含めない。
 8. カバレッジの目標は作成者の置いた値で採る(services/bim.service.ts 90%)。§18.11 の表に足す。
 9. accepted_constraint は付けない(既知の制約の振る舞いを固定する試験として残す)。
-10. Python の試験用の extra は AI のラベル付けと同じ名前・Python 3.12・テストファイルは `inference/tests/test_bim_<モジュール>.py`。取り込みのときに sv-ai の実名へそろえる。
+10. Python の試験用の extra は AI のラベル付けと同じ名前・Python 3.12・テストファイルは `inference/tests/test_bim_<モジュール>.py`。取り込みのときに sv-ai の実名へそろえる。→ 片付け済み(取り込みの後の設計の合わせ。extra `test`)
 11. test-hooks の `bimRun()`・`bimLayer()` と probe.py の版の返しは単体で見ず、E2E と導入の確かめに任せる。
 - §18 への反映(2026-11-03、detailed-designer を opus で。§18.2.5・§18.3.2・§18.4.1・§18.5.2・§18.5.5・§18.7.9・§18.8・§18.11・§18.13、約 2KB)。上の決定のうち 2 点を改める:
   - 6 の進みの重みは誤りで、機能設計 §17.11 の「読み取り・分割・当てはめを 3 : 4 : 3」が正(UT-2299 もこれに沿う)。保存は棒を満たしたまま段の名前だけを替える。
   - 4 の試験ベクトルの置き場は `site-vantage/inference/tests/vectors/bim-params.json`(bim-match.json・bim-shapes.json と同じ置き場)。
   - 単体試験仕様で直すケース: UT-2238(理由 `badRange` まで見る)・UT-2239(高さの境の上下 1 m の内と外)・UT-2393(関係とプロパティセットの GlobalId も 2 回で一致)・`meta.command`(pytest → vitest の順、web-ifc の入力が無ければ失敗)。
-- 実装の前の待ち(2026-11-03): 設計と単体試験仕様まで済み。3D モデル(sv-model3d)は `site-vantage` に取り込み済みで、最新の `site-vantage` をこのブランチへ取り込んだ。実装は、推論の部品と推論の口を作る AI のラベル付け(sv-ai。別セッション rvc-c15-00 で実装中)が `site-vantage` に入ってから、それを取り込んで始める。取り込んだら、本文の「(site-vantage-model3d ブランチで設計中)」の添え書きを外し、各記録の「取り込みのときの申し送り」を片付ける。
-- SAM 3.1 の実測(2026-11-03): 詳細は mesh-reconstruction の記録。本機能への影響: 工場のパノラマで「column」が H 形鋼の柱を 1 本も拾わず(「pillar」「steel column」も 0 件)、柱の候補は画像のラベルに頼れない。柱は点群の形(縦に長い塊の断面)から拾う側を主にし、画像のラベルは補助とする前提を実装の前に確かめる。
+- 実装の前の待ち(2026-11-03): 設計と単体試験仕様まで済み。3D モデル(sv-model3d)は `site-vantage` に取り込み済みで、最新の `site-vantage` をこのブランチへ取り込んだ。実装は、推論の部品と推論の口を作る AI のラベル付け(sv-ai。別セッション rvc-c15-00 で実装中)が `site-vantage` に入ってから、それを取り込んで始める。取り込んだら、本文の「(site-vantage-model3d ブランチで設計中)」の添え書きを外し、各記録の「取り込みのときの申し送り」を片付ける。→ sv-ai を取り込んで(ebeda37b0)片付けた(取り込みの後の設計の合わせ)
+- SAM 3.1 の実測(2026-11-03): 詳細は mesh-reconstruction の記録。本機能への影響: 工場のパノラマで「column」が H 形鋼の柱を 1 本も拾わず(「pillar」「steel column」も 0 件)、柱の候補は画像のラベルに頼れない。柱は点群の形(縦に長い塊の断面)から拾う側を主にし、画像のラベルは補助とする前提を実装の前に確かめる。→ 確かめた(取り込みの後の設計の合わせ)
+- 取り込みの後の設計の合わせ(2026-11-03、detailed-designer を opus で。sv-ai の取り込み ebeda37b0 の後。§18 の参照の表・§18.1.1・§18.1.5・§18.3.3・§18.3.4・§18.4.1・§18.5.2・§18.7.1・§18.7.11・§18.11・§18.13、機能設計 §14.16.3・§14.5.6 と §17 の参照の表、要件の添え書き)の仕分け:
+  - (a) 推論の口・ラベル(`LabelRepository`・`decodeLabelPoints`・`CloudVersions`)・画像の一覧 `listPanoramas`・全解像度の読み取り `FullResReader`(`plan`・`read`・`sink`・`budgetBytes`)・保存先の口・ギズモ・`pickNearest`・`UnsavedGuardService.totalCount` を実装の名前へ合わせた。
+  - (a) 受け口は `ai-ipc.ts` にならって新規 `main/bim/bim-ipc.ts` の `registerBimIpc` とし、`BackendDeps.bim`(`AiBackendHooks` と同じ 5 つの口)で伝える。右パネルの節は `app/model3d/right-tabs.ts`、worker は `renderer/app.config.ts` で作る。
+  - (a) pytest の extra は `test`、流し方は `npm run test:inference`(`inference/.venv`)。
+  - (b) 本タスクの実装で足すもの(§18.1.5 の 2 つの表): `REQUEST_KINDS` の 3 種類・`sendBimPoints`/`dropBimPoints`・`JobEvent` の `stage`/`ratio`・`ProviderLimits.workFreeBytes`・`laneOf`、`InferenceProcess`/`inference-client.ts` の 6 つの要求、`AiStatus` の `running`/`bim`、`install-job.ts` の `verify bim`、保存先の口のサイトの文書の 3 操作・記録に属するファイル・`StorageChange`(`storage-registry.ts`・`faulty-storage.ts` を含む)、`server.py` の 6 つの口と `lanes.py`・`progress.py`、IfcOpenShell・trimesh の依存。
+  - (b) sv-ai の機能設計: §14.16.3 に例外の種類(`bimFit`・`ifcExport`・`glbExport`・`bimObjects`)、§14.5.6 に「部材の当てはめの実行中」の行を足した。
+  - (b) 錠 `RunLock`・`AiStatus.running` と通り道 `lanes` は site-vantage に無い(sv-plate は設計のみ)。プレートの読み取りかメッシュ化が先に入っていなければ、本タスクの実装でプレートの読み取りの §16.1.4 の形で足す。
+  - (c) `CancelToken`・`Cancelled` は sv-ai の `segment.py` にあり、`App._current` は 1 つだけなので、`progress.py` へ移して切り出しと共有し、取り消しの印を要求 ID ごとの表にする。
+  - (c) 画像の一覧は IVION に接続している間だけ読める(§15.16.1)ので、読めないときはパノラマ 0 件で当てはめる。ラベルの記録の版が null のものは一致としない。
+  - (c) 3 つの種類は段とモデルを使わないので `tier` を持たず、`LocalProvider` は段の載せ替えをせず、推論の部品はモデルの読み込み中でも受ける。HTTP の `requestId` は `LocalProvider` の `httpId`。応答の上限は 64 MiB。待ち行列は通り道ごと。
+  - 柱・ドア: 機能設計 §17.5.3 は柱を形(幅 1.2 m 以下の鉛直の面の組・鉛直の円柱)から拾い、ラベルは種類の直しと確度の補助、開口は形(抜けのセル)で拾ってラベルが無ければ opening にするので、画像のラベルに頼らない前提を満たす。設計は直さない(壁のラベルが角柱の面を壁へ戻す規則と H 形鋼は要確認に上げた)。
+  - §18.6 を bim-infer.md へ移した(bim.md が上限 51,200 バイトに近いため)。目次と INDEX を直した。
+  - sv-mesh の実装の後に残すもの: 点の送りを入力を分けて送るジョブ(`openInput`・`sendInputPart`・`closeInput`)へ寄せるか、CPU のみの形と `cpuFormUnusable`、`/v1/job-progress` の広げた形(`state`・`result`・`failure`)との合わせ。
+  - 単体試験仕様で直すケース(仕様作成者へ): UT-2236・UT-2239・UT-2250・UT-2251・UT-2253・UT-2375・UT-2376・UT-2382・UT-2392・`bim-main.yml` の共通の行・`meta.command`(`uv run` → `.venv`)、足すケース(`verify bim` を `install-job.ts` が流す・CPU の種類は段の載せ替えと読み込みを待たない・取り消しの表・`registerBimIpc`)。

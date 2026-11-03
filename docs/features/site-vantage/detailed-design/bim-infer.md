@@ -1,4 +1,91 @@
-<!-- detailed-design.md の分割パーツ(18. 部材の当てはめによるモデル化のうち 18.7〜18.13。推論の部品の側・合成の部屋と数え方・定数・構造の理由・単体試験・対応関係・既知の制約)。§18〜§18.6 は bim.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md の分割パーツ(18. 部材の当てはめによるモデル化のうち 18.6〜18.13。処理の流れ・推論の部品の側・合成の部屋と数え方・定数・構造の理由・単体試験・対応関係・既知の制約)。§18〜§18.5 は bim.md。目次: ../detailed-design.md -->
+
+### 18.6. 処理フロー
+
+当てはめの実行(読み取りから保存まで):
+
+```mermaid
+sequenceDiagram
+    participant S as bim.service
+    participant B as BimRun
+    participant W as bim.worker
+    participant M as BimService
+    participant R as bim-repository
+    participant P as LocalProvider
+    S->>B: start(範囲、ラベル)
+    B->>B: full-res-reader の階層の段階(見積もり)
+    B->>M: bim:prepare
+    M->>M: 可否・錠・範囲・見積もり・空き・ラベルの版
+    M-->>B: runId、origin
+    B->>W: begin
+    loop 範囲と交わるノード
+        B->>B: cloud:read-node → 復号
+        B->>W: node
+        W-->>B: chunk(200 万点ごと)
+        B->>M: bim:points
+        M->>P: sendBimPoints → POST /v1/bim-points
+    end
+    B->>W: finish
+    W-->>B: chunk(残り)・done
+    B->>M: bim:fit
+    M->>P: submit(bimFit)
+    loop 1 秒ごと
+        P->>P: POST /v1/job-progress
+        P-->>M: JobEvent(stage、ratio)
+        M-->>B: bim:progress
+    end
+    P-->>M: result(部材の列)
+    M->>M: 形の確かめ、原点を足し戻す
+    M-->>B: stats
+    B->>M: bim:commit
+    M->>R: update(mergeRun)
+    R-->>M: 版
+    M-->>B: 件数、版
+    B->>S: 記録を読み直す
+```
+
+操作ごとの保存(承認・直し・移動・削除):
+
+```mermaid
+sequenceDiagram
+    participant S as bim.service
+    participant M as BimService
+    participant R as bim-repository
+    S->>S: applyChange で仮に当てて描き直す
+    S->>M: bim:update(changes、version、opId)
+    M->>R: update(当て直しは 1 回)
+    alt 書けた
+        R-->>M: 新しい版
+        M-->>S: 版と部材
+        S->>S: 未保存の印を外す
+    else 競合・失敗
+        M-->>S: 種別
+        S->>S: 未保存の印を付けて変更を残す
+    end
+```
+
+書き出し:
+
+```mermaid
+sequenceDiagram
+    participant S as bim.service
+    participant M as BimService
+    participant X as bim-export
+    participant P as LocalProvider
+    S->>S: 未保存が無いこと
+    S->>M: bim:export(format、requestId、kindNames)
+    M->>X: 出す部材を集める
+    X->>X: 保存のダイアログ
+    M->>M: 錠を取る
+    X->>X: storeys と storeyOf、GlobalId の UUID
+    M->>P: submit(ifcExport か glbExport)
+    P-->>M: 結果(バイト列)
+    X->>X: 一時のファイル → rename
+    M->>M: 錠を返す
+    M-->>S: count
+```
+
+取り消しは §18.4.1 と §18.5.2、段ごとの止め方の正は機能設計 §17.11 の表とする。
 
 ### 18.7. 推論の部品の側
 
@@ -14,7 +101,7 @@
 |---|---|
 | `bundle.py` | 点の束の受け取り・検証・読み・消去(§18.7.2)。作業の置き場の外へ書かない |
 | `fit.py` | `bimFit` の 1 要求の段取り(§18.7.3)。進みと取り消しの確かめを段の間に置く。幾何の判定を持たない |
-| `progress.py` | 要求 ID ごとの段と進み具合、取り消しの印 `CancelToken`。`/v1/job-progress` と `/v1/cancel` が読む |
+| `progress.py`(`sv_inference/` の直下) | 要求 ID ごとの段と進み具合、取り消しの印 `CancelToken`・`Cancelled`(切り出しの `segment.py` から移し、切り出しと共有する)。`/v1/job-progress` と `/v1/cancel` が読む |
 | `pre.py` | 間引き・外れ値・法線・占有の格子(§18.7.4) |
 | `occupancy.py` | 5 cm の占有の格子と、線分が遮られるかの判定 `blocked(p, q)` |
 | `planes.py` | 平面の RANSAC の繰り返し・領域成長・向きの分類(§18.7.5) |
@@ -28,7 +115,7 @@
 | `glb.py` | GLB の組み立て(§18.7.10) |
 | `params.py` | 部材の型と受け付ける値の判定(`checkParams` の対)、要求と結果の JSON の検証。dataclass で持つ |
 
-- `server.py`・`protocol.py` に §18.3.4 の 5 つの口を足し、`lanes.py` の `cpu` を取る。`probe.py` は Open3D・IfcOpenShell・trimesh の版を返し、`verify.py` は §18.7.11 の見本を足す。
+- `server.py`(`App.dispatch` の道の表)・`protocol.py` に §18.3.4 の 6 つの口を足し、`lanes.py` の `cpu` を取る。`probe.py` は Open3D・IfcOpenShell・trimesh の版を返し、`verify.py` は下位のコマンド `verify bim`(§18.7.11)を足す。
 - 部材の型は `params.py` の dataclass(`Wall`・`Opening`・`Slab`・`Column`・`Pipe`・`Evidence`・`FittedMember`)とし、JSON との行き来は `params.py` の 1 か所に置く。pydantic は使わない(依存を増やさず、検証の規則を TS の `checkParams` と同じ形の手書きにして試験ベクトルで突き合わせるため)。
 
 #### 18.7.2. 点の束(`bundle.py`)
@@ -115,8 +202,8 @@
 
 - 能力: `probe.py` が返す Open3D・IfcOpenShell・trimesh の版が互換の表(機能設計 §14.2.2・§16.2.2)の組にあれば、`LocalProvider` は `requestKinds` に 3 つを入れる。CPU のみの形でも GPU を使う形でも同じ判定とする。
 - `workFreeBytes`: `LocalProvider` が作業の置き場のボリュームの空きを `statfs` で求める。WSL2 の形では中の作業の置き場を `probe.py` が返す。
-- 確かめ(`verify.py`): 合成の部屋(§18.8)の小さい形(壁 2 枚の角と 1 本の配管、間隔 2 cm)を当てはめ、壁 2・配管 1 が組めることと、それを IFC に書き出して検証に通ることを見る。通らなければ導入の確かめの失敗(`verifyFailed`)。
-- 配布物: `requirements-*.lock` に IfcOpenShell・trimesh を足す(Open3D はメッシュ化が足す)。配布物と `manifest.json` の扱いは §15.5.2 のまま。
+- 確かめ(`verify bim`): 合成の部屋(§18.8)の小さい形(壁 2 枚の角と 1 本の配管、間隔 2 cm)を当てはめ、壁 2・配管 1 が組めることと、それを IFC に書き出して検証に通ることを見る。出力は `verify sample` と同じ結果の行。`install-job.ts` は `verifySample` の段の最後にこれを流し、通らなければ導入の確かめの失敗(`verifyFailed`)。
+- 配布物: `pyproject.toml` の `dependencies`(torch に依らない側)と `requirements-*.lock` に IfcOpenShell・trimesh を足す(Open3D・SciPy はメッシュ化が足す)。配布物と `manifest.json` の扱いは §15.5.2 のまま。
 
 ### 18.8. 合成の部屋と数え方
 
@@ -203,7 +290,7 @@ E2E は `dump` が書いた点とラベルを `e2e/fake-ivion/catalog.ts` が `p
 
 - カバレッジの目標(分岐): 純関数(`shared/bim-*.ts`・`bim-judge.ts`・`bim-range.ts`・`bim-merge.ts`・形・拾う・残差・一覧・欄・`bim-pack.ts`)は 100%、段取りと I/O を持つもの(`bim-service.ts`・`bim-repository.ts`・`bim-export.ts`・`bim-run.ts`・`bim-protocol.ts`・`services/bim.service.ts`)は 90% 以上。推論の部品は pytest-cov で 90% 以上(`classify.py`・`geom.py`・`params.py` は 100%)。値の正は単体試験仕様の `coverage_target`。
 - カバレッジの除外(vitest): `bim.worker.ts`(入口)・`bim-layer.ts`・`bim-controller.ts`・`app/bim/*.ts`。除外したものの振る舞いは E2E で見る。
-- pytest: Python 3.12 で、試験のファイルは `inference/tests/test_bim_<モジュール>.py`。試験用の依存は AI のラベル付けの試験用の extra と同じ名前に置き、torch と GPU に依らない(名前は取り込みのときに sv-ai の実名へそろえる。§18.13)。
+- pytest: Python 3.12 で、試験のファイルは `inference/tests/test_bim_<モジュール>.py`。試験用の依存は `pyproject.toml` の extra `test` に置き、torch と GPU に依らない。流し方は `npm run test:inference`(`inference/.venv`)。
 - web-ifc の試験: pytest(合成の部屋の書き出し)が `inference/tests/out/bim-room.ifc` に書き、vitest がそれを読む。ファイルが無ければ skip でなく失敗にする(skip だと pytest を流し忘れた回が緑になるため)。流す順(pytest の後に vitest)は単体試験仕様の `command` に書く。`tests/out/` はコミットしない。
 - 精度の試験(機能設計 §17.14.2 の見つけと誤差)は pytest で、間隔 5 mm の合成の部屋をラベルありとなしの 2 回当てはめて `score_members` で数える。
 
@@ -251,6 +338,5 @@ E2E は `dump` が書いた点とラベルを `e2e/fake-ivion/catalog.ts` が `p
 - 階と建物の GlobalId は名前と床の高さで決まるので、IVION で階の名前・建物の名前・床の高さを変えると、次の書き出しから GlobalId が変わる。
 - 輪郭の重なりの面積は格子で求めるので、輪郭の周の近くで格子の一辺ほどの誤差がある。同じ部材の判定の 50% の境にちょうど載る対は、判定が揺れうる。
 - 部材の形・同じ部材の判定・`params` の判定は TS と Python に 2 つあり、試験ベクトルに無い形のずれは見つからない。
-- pytest の試験用の extra の名前は AI のラベル付け(site-vantage-ai ブランチで設計中)の名前に合わせた仮の名前で、取り込みのときに実名へそろえる。
 - WebGL の線の太さは 1 px に固定されるので、太い縁は選んだ部材だけを `LineSegments2` で描く。
 - 残差の色・証拠のパノラマ・開口の抜けの判定の近似は機能設計 §17.16 のとおり。

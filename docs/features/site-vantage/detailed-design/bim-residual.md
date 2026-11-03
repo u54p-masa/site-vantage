@@ -6,13 +6,13 @@
 
 本パーツは構成・データ・口・main・renderer・処理の流れ(§20.1〜§20.6)を、[bim-residual-infer.md](bim-residual-infer.md) は推論の部品の Python の側・合成の部屋と数え方・定数・構造の理由・単体試験の分け方・対応関係・既知の制約(§20.7〜§20.13)を持つ。
 
-§18 の表(このブランチに無いもの)に次を加える。取り込みのときにこの名前でつなぐ。
+§18 の参照の表に次を加える。置き場の扱いは §18 と同じ。
 
 | 参照する名前 | 置き場(ブランチ) | 使い方 |
 |---|---|---|
 | メッシュ化の段の関数(仮の名前 `sv_inference/mesh/stages.py` の法線・Poisson 法・密度による削除・膜の削除・切り落とし・距離の印)と面張りの子プロセスの起動(仮の名前 `sv_inference/mesh/child.py`)。メッシュ化の詳細設計 §17 | site-vantage-mesh(設計中) | 塊ごとの面張り(§20.7.7)と要求の子(§20.7.2) |
-| 点群の奥行きの格子の作り方(詳細設計 §15 の §14.9.3 の実装) | site-vantage-ai | Python の対を持つ(§20.7.6) |
-| ローダ `model-loader.ts`(詳細設計 §14.5.1)、拾う口 `pick.ts`(§14.6.3)、描く順(§14.6.2)、光源の組(§14.6.1)、準備・回収(§14.3.5) | site-vantage-model3d | メッシュの読み込みと重ね(§20.5.3)、記録に属するファイル(§20.4.4) |
+| パノラマの格子の奥行きの作り方(機能設計 §14.9.3 の作り方を §16.4.3 の格子に当てたもの。メッシュ化の `mesh-depth.ts`・`mesh/grid.py`、詳細設計 §17.5.3・§17.7.5) | site-vantage-mesh(設計中) | Python の対を持つ(§20.7.6) |
+| ローダ `model-loader.ts`(詳細設計 §14.5.1)、拾う口 `pick.ts`(§14.6.3)、描く順(§14.6.2)、光源の組(§14.6.1)、準備・回収 `local-staging.ts` の `recover`(§14.3.5) | `site-vantage` | メッシュの読み込みと重ね(§20.5.3)、記録に属するファイル(§20.4.4) |
 
 ### 20.1. ファイル構成
 
@@ -59,8 +59,8 @@
 | `main/bim/bim-repository.ts` | `update` | 操作 ID を `putSiteDoc` へ渡す形(§20.4.4)。`bim:load` でファイルを読む |
 | `main/bim/bim-export.ts` | | 確定した読めるオブジェクトを出す。`storeyOf` は外接箱の下端で当てる(§20.4.5) |
 | `shared/bim-api.ts` | 口の引数・DTO・理由のコード・`parseBimRecord`・`applyChange`・実行の記録 | §20.2・§20.3。`members` の要素を部材とオブジェクトの判別の共用体にし、`kind` が `object` のものは `applyObjectChange` へ回す |
-| `main/model3d/storage-provider.ts`・`local-storage.ts`・`local-staging.ts`・`memory-storage.ts` | `SITE_DOCS`・`Area`・`FileRef`・`FileRole`・`putSiteDoc`・`recover` | 記録に属するファイル(§18.2.3) |
-| `main/ai/provider/*`・`main/ai/ai-service.ts` | `REQUEST_KINDS`・`payload`・`JobEvent`・`AiStatus.bim` | §20.3.3 |
+| `main/model3d/storage-provider.ts`・`local-storage.ts`・`local-staging.ts`・`memory-storage.ts`・`storage-registry.ts`・`faulty-storage.ts`、`shared/model3d-api.ts` | `SITE_DOCS`・`Area`・`FileRef`・`FileRole`・`putSiteDoc`・`recover` | 記録に属するファイル(§18.2.3) |
+| `main/ai/provider/*`・`main/ai/inference-process.ts`・`inference-client.ts`・`main/ai/ai-service.ts` | `REQUEST_KINDS`・`JobRequest`・`JobResult`・`JobEvent`・`InferenceOp`・`AiStatus.bim` | §20.3.3・§20.3.4(要求 `bimObjects`) |
 | `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`parseSettingsPatch` | `bim.objects`(§20.2.4) |
 | `main/test-hooks.ts`・`shared/test-probe.ts` | `bimRun()`・`bimLayer()` | 実行の種類、面張りの済んだ塊と総数、描いているオブジェクトの数と三角形の数 |
 | `renderer/bim/bim-run.ts` | `BimRun` | 実行の種類で準備の引数と最後の口(`bim:fit` か `bim:objectify`)を分け、形 2 で読む(§20.5.2) |
@@ -188,6 +188,7 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 
 - `checkRequest`: `bimObjects` の束が閉じていない・形が 2 でない、`run` に `range` が無い、`join` の `targets` が 2〜20 件でない、`split` の `targets` が 1 件でない・`plane` が無い、`members` が 10,000 件を超える、`labels` が 255 件を超える、を拒む。書き出しの要求の本文が 64 MiB を超えるときは投入せずに `tooLarge`。
 - 塊が 1 つもできないときは `ok` で `objects` を空にして返し、main が `noClusters` にする。
+- 段とモデルを使わないこと・`tier` を持たないこと・通り道ごとの待ち行列(§18.3.3・§18.3.4)は `bimObjects` にも当てる。
 
 #### 20.3.4. HTTP の口と点の束の形 2
 
