@@ -89,5 +89,15 @@ flow: impl-first
   7. 階は部材の下端の高さだけで決めるので、建物が複数あるサイトでは別の建物の同じ高さの階に置かれうる(既知の制約)。
   8. GLB の生成に trimesh(MIT)、IFC の自動の確かめに web-ifc、人の確かめに Bonsai を使う。
   9. §17.5・§17.12 の値は仮置きで、合成の部屋と実データで決め直す。
+- 詳細設計 §18 の作成(2026-11-03、detailed-designer を opus で。`detailed-design/bim.md` 45.6KB・`bim-infer.md` 29.1KB、図 `diagrams/bim-detail-fit`)。増分が 75KB と大きいのは app と Python の両側にまたがるため(どちらも 50KB 以内、lint の warning 0)。要確認への決定(推奨案で決定):
+  1. 開口の v は壁の下端からの相対とし、受け付ける値を 0 ≤ v、v + 高さ ≤ 上端 − 下端にする。機能設計 §17.6.2 の条件の行をオーケストレータが直した。
+  2. `bim:prepare` は条件を受けず、main が §17.5 の値と設定の既定の厚みから作る。
+  3. 選択は 3D モデルと部材で 1 つ(ギズモが 1 つのため。片方を選ぶと他方を外す)。
+  4. 階と建物の GlobalId は site model の階の名前と床の高さ(mm)から決める(IVION で名前・床の高さを変えると変わる。既知の制約)。
+  5. 誤差の数え方: 壁の基準線の誤差は延ばした直線への距離、開口の組の重なり 50% は重なりの面積 ÷ 小さいほうの面積。輪郭の重なりは格子で近似する。
+  6. 推論の部品が返す不正な部材は部品の側で捨てて `dropped` に数え、main が受けた後の不正は `inferenceResponse` とする。
+  7. 推論の部品側の型は pydantic でなく dataclass(依存を増やさず、試験ベクトルで TS と突き合わせる)。
+  8. IfcOpenShell の api の関数名・`ifcopenshell.validate`、Open3D の乱数の種と `cluster_dbscan` は版を固定したときに確かめる。
+  - **取り込みのときの申し送り**: sv-ai(`REQUEST_KINDS`・`sendBimPoints` / `dropBimPoints`・`JobEvent` の `stage` / `ratio`・`Capabilities.limits.workFreeBytes`・`/v1/job-progress`)、sv-plate(`RunLock` の持ち主 `bim`)、sv-model3d(サイトの文書の 3 操作と `StorageChange`、`Model3dController` の選択に部材、`UnsavedGuardService` の件数に部材)、全解像度の読み取り `full-res-reader.ts`(見積もりと点の段階を分けて呼べる形)。詳細は §18.1.5。
 - 他ブランチの文書への参照(2026-11-03、オーケストレータの決定): AI のラベル付け(sv-ai、§14/§15)・3D モデル(sv-model3d、§13/§14)・メッシュ化(sv-mesh、§16/§17)の文書はこのブランチに無い。取り込むと目次と単体試験の yml が衝突する(sv-mesh で確かめた)ので取り込まず、設計者には書き出したコピー(読み取り専用)を渡し、本文では節番号と「(site-vantage-ai ブランチで設計中)」のような添え書きで指す。取り込みの順は ai → model3d → mesh → bim とし、そのときに参照を確かめる。着手時の機能フォルダの大きさは 6,400 KB。
 - 将来の構想(本タスクの対象外): プレートの読み取りのデータベースと部材を結び、設備データベースの機器を部材の位置に置く。隠れた配管の推定と継手の生成。

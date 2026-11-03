@@ -1,0 +1,463 @@
+<!-- detailed-design.md の分割パーツ(18. 部材の当てはめによるモデル化のうち 18〜18.6。構成・データ・口・main・renderer・処理の流れ)。§18.7〜§18.13(推論の部品の側・合成の部屋・定数・構造の理由・単体試験・対応関係・既知の制約)は bim-infer.md。目次: ../detailed-design.md -->
+
+## 18. 部材の当てはめによるモデル化
+
+上位は機能設計 §17([`functional-design/bim.md`](../functional-design/bim.md)・[`bim-run.md`](../functional-design/bim-run.md))で、方式の選択と理由・値・画面・状態・失敗の振る舞いはそちらが正。ここには実装の契約と構造だけを書く。単体試験は `test-unit/bim-*.yml`(UT-2200〜2399・UT-W1200〜W1299)の `design_ref` が本章の § を指す。
+
+本パーツは構成・データ・口・main・renderer・処理の流れ(§18.1〜§18.6)を、[bim-infer.md](bim-infer.md) は推論の部品の Python の側・合成の部屋と数え方・定数・構造の理由・単体試験の分け方・対応関係・既知の制約(§18.7〜§18.13)を持つ。
+
+このブランチに無いものを名前で参照する。取り込みのときに次の名前でつなぐ。
+
+| 参照する名前 | 置き場(ブランチ) | 使い方 |
+|---|---|---|
+| 推論の口 `InferenceProvider`・`LocalProvider`・`REQUEST_KINDS`・`checkRequest`・`Capabilities`・`JobEvent`(詳細設計 §15.17)、HTTP の口と HMAC・枠の形(§15.2)、推論の部品のパッケージ `sv_inference`(§15.1.3) | site-vantage-ai | 要求の種類 3 つと点の束の送り、進みの照会を足す(§18.3.3・§18.3.4) |
+| ラベルの記録 `label-repository.ts`・点の指し `shared/label-codec.ts`・点群の版 `cloud-version.ts`(§15.8)、`ai:panoramas`・`AiStatus`(§15.9)、`node-decode.ts` の `indices`(§15.1.4)、`CloudView.setPaint`(§15.10.3) | site-vantage-ai | ラベルの付与(§18.5.3)、証拠のパノラマ(§18.4.1)、残差の色(§18.5.5) |
+| 全解像度の読み取り `full-res-reader.ts`(§15.7.1。体積の計測 §11.4 の `volume-reader.ts` を切り出したもの) | site-vantage-ai・site-vantage-volume | 範囲の箱との交わりで読む(§18.5.2) |
+| 実行の錠 `main/ai/run-lock.ts`、通り道 `lanes`・`laneOf`・`sv_inference/lanes.py`(詳細設計 §16.1.4・§16.4.1・§16.4.2) | site-vantage-plate | 錠の持ち主 `bim`、通り道 `cpu` |
+| CPU のみの形(機能設計 §16.2)、入力を分けて送るジョブ(§16.3.2) | site-vantage-mesh | 能力の判定(§18.7.11)。点の送りの寄せ先(§18.13) |
+| 保存先の口 `StorageProvider`・`LocalStorageProvider`・`memory-storage.ts`(詳細設計 §14.2・§14.3)、ギズモ `view/model3d/gizmo.ts`・入力の調停 `input-arbiter.ts`(§14.7)、`fitSphereView`(§14.6.4)、`UnsavedGuardService`(§14.8.3) | site-vantage-model3d | 部材の記録(§18.2.3)、移動と回転(§18.5.6)、未保存の確認 |
+| パノラマの表示 | 別の機能(取り込みの前) | 証拠のパノラマを開いて向ける口(§18.5.7) |
+
+### 18.1. ファイル構成
+
+#### 18.1.1. main `src/main/bim/`
+
+| ファイル | 責務(持たないもの) |
+|---|---|
+| `bim-service.ts` | `BimService`。`bim:*` の窓口。実行の状態と世代・実行の ID・原点・点の束の ID・ジョブの ID・保存に失敗した結果を持つ。錠を取って返し、推論の口へ投入し、取り消す(§18.4.1)。点の解釈・幾何・ファイルの書き込みを持たない |
+| `bim-judge.ts` | `AiStatus` と能力から、部材の当てはめの可否と理由のコードを求める純関数(§18.3.2) |
+| `bim-range.ts` | 範囲の検証と原点の決定。クロップは保存の行と、階は site model の階の列と突き合わせる純関数(§18.4.1) |
+| `bim-merge.ts` | 実行の結果を記録へ当てる純関数 `mergeRun`(機能設計 §17.10.3 の 4 段)。採番と実行の記録の追加を含む(§18.4.2) |
+| `bim-repository.ts` | 部材の記録の読み・書き・削除と、競合のときの読み直しと当て直し(§18.4.3)。保存先の口だけに依り、保存先の種類を知らない |
+| `bim-export.ts` | 出す部材と階の組み立て、階の割り当て `storeyOf`、保存のダイアログ、一時のファイルからの置き換え(§18.4.4) |
+
+#### 18.1.2. shared・preload
+
+| ファイル | 責務(持たないもの) |
+|---|---|
+| `shared/bim-api.ts` | チャネル名、DTO、理由のコード、引数の検証関数、記録の検証 `parseBimRecord`、パラメータの受け付ける値の判定 `checkParams`(機能設計 §17.6.2)、確認の状態の遷移 `applyChange`(§18.2.2)。main と renderer が同じ関数を使う |
+| `shared/bim-match.ts` | 同じ部材の判定 `sameMember`、部材の箱 `memberBox`、範囲の中の判定 `inRange`、輪郭の重なりの面積 `polygonOverlapArea`(§18.4.2)。main の突き合わせ、renderer の確認の件数、試験の数え方が使う |
+| `shared/bim-geometry.ts` | 範囲の箱(鉛直の軸の周りに回した直方体)の点の内外、ノードの箱との交わりと体積の割合、部材の回転の中心と平行移動・回転の純関数 |
+| `preload/preload.ts` | 口と `bim:progress`・`bim:changed` の聞き手 |
+
+#### 18.1.3. renderer
+
+| ファイル | 責務(持たないもの) |
+|---|---|
+| `bim/bim-run.ts` | `BimRun`。1 回の実行の段取り(見積もり・準備・読み込み・worker・送り・当てはめ・保存)と取り消し(§18.5.2)。Angular を知らない |
+| `bim/bim.worker.ts`・`bim-pack.ts`・`bim-protocol.ts` | 部材の worker の入口と、1 通の処理・範囲の切り取り・ラベルの付与・塊の詰め(§18.5.3)。入口は処理を呼ぶだけ |
+| `bim/bim-shapes.ts` | パラメータから三角形の配列と縁の線分を作る純関数(§18.5.4)。three を import しない |
+| `bim/bim-pick.ts` | 光線と部材の形の最も手前の交点の純関数と、拾う口 `bimPickable`(§18.5.6) |
+| `bim/bim-residual.ts` | 選んだ部材の帯に入る点の符号付きの距離と色の純関数(§18.5.5) |
+| `bim/bim-list.ts` | 絞り込み・並び・主な寸法・件数の純関数(機能設計 §17.9.3) |
+| `bim/bim-fields.ts` | 数値の欄の表し方と読み(m・mm・度の変換と桁)、欄の値からパラメータを組む純関数(機能設計 §17.9.4) |
+| `view/bim/bim-layer.ts` | three のオブジェクト。種類と確認の状態ごとにまとめた形・選んだ部材・縁・開口の枠・範囲の枠(§18.5.5) |
+| `view/bim/bim-controller.ts` | 層・ギズモ・拾う口・調停の配線(§18.5.6)。Angular を知らない |
+| `services/bim.service.ts` | 節の状態・記録の写し・選択・絞り込み・未保存・`BimRun` の生成と取り消し。状態は signal(§18.5.1) |
+| `app/bim/bim-section.ts`・`bim-member-list.ts`・`bim-member-detail.ts`・`bim-legend.ts` | 右パネルの節・一覧・詳細と直し・残差の凡例。辞書の名前空間は `bim` |
+
+#### 18.1.4. 推論の部品 `site-vantage/inference/`
+
+`src/sv_inference/bim/` に分割・当てはめ・書き出しのモジュールを、`tests/` に合成の部屋と数え方を置く。モジュールの責務は §18.7.1。
+
+#### 18.1.5. 既存のファイルの変更
+
+| ファイル | 関数・型 | 変更 |
+|---|---|---|
+| `main/main.ts` | `start` | `BimService` を作り、推論の口の実体・錠・保存先の口・`label-repository.ts`・`cloud-version.ts`・`pano-source.ts` を渡す |
+| `main/ipc.ts` | `registerIpc`・`Backend` | §18.3.1 の口。`siteOpen` の成功・`site:close`・ログイン状態の喪失・インスタンスの選択の変更を `BimService` へ伝える。`instancesRemove` では記録を消さない |
+| `main/ai/run-lock.ts` | 持ち主 | `bim` を足す(実行と書き出しの両方) |
+| `main/ai/ai-service.ts` | `AiStatus` | `bim`(可否と理由のコード)を足す。`running` に `bim` が入る |
+| `main/ai/provider/inference-provider.ts`・`local-provider.ts`・`inference-client.ts`・`frames.ts` | `REQUEST_KINDS`・`payload`・`JobEvent`・`Capabilities` | §18.3.3・§18.3.4 |
+| `main/model3d/storage-provider.ts`・`local-storage.ts`・`local-watch.ts`・`memory-storage.ts` | `StorageProvider`・`StorageChange` | サイトの文書の 3 つの操作と変更の知らせ(§18.2.3) |
+| `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`parseSettingsPatch` | `bim`(§18.2.4) |
+| `shared/result.ts` | `ERROR_KINDS` | 種別 `bim`(理由のコードを添える。§18.3.2) |
+| `main/test-hooks.ts`・`shared/test-probe.ts` | | `bimRun()`(実行の状態・段・送った点の数・塊の数・統計)と `bimLayer()`(描いている部材の数・グループの数) |
+| `renderer/view/site-view-controller.ts`・`app/viewport.ts` | | 部材の層・拾う口・凡例の配線。選択の調停に部材を足す(§18.5.6) |
+| `renderer/view/model3d/model3d-controller.ts` | 選択 | 部材の拾う口を選択の問い合わせに加え、選択をモデルと部材で 1 つにする(§18.5.6) |
+| `renderer/services/unsaved-guard.service.ts` | `confirm` | 未保存の件数に部材の未保存を加える |
+| `renderer/app/app-shell.ts`・`settings-panel.ts`・`i18n/{ja,en}.json` | | 節・設定の「部材の当てはめ」の項・文言 |
+| `scripts/build.ts`・`angular.json` | | `bim.worker.ts` の入口 |
+| `vitest.config.ts` | | 数えない対象(§18.11) |
+
+### 18.2. データ
+
+#### 18.2.1. 部材(`shared/bim-api.ts`)
+
+長さはすべて m、角はラジアン、座標はサイト座標(倍精度)で持つ。画面の mm と度は `bim-fields.ts` が変換する。
+
+| 項目 | 形と不変条件 |
+|---|---|
+| `id` | 小文字の UUID。main の `mergeRun` だけが採番し、どの操作でも変えない |
+| `kind` | `wall`・`floor`・`ceiling`・`column`・`pipe` |
+| `seq` | 種類ごとの通し番号(1 以上)。名前は表示の時に「種類の名前 + 通し番号」で作り、記録に名前を持たない |
+| `params` | 種類ごとの判別の共用体(下表) |
+| `state` | `candidate`・`approved`・`edited`・`rejected` |
+| `fitted` | 作った時の `params` の写し。変えない |
+| `defaultThickness` | 厚みに既定値を使ったか |
+| `evidence` | `confidence`(0〜1)・`points`・`rmsMm`・`p95Mm`・`coverage`(0〜1)・`labelRatio`(0〜1 か null)・`hullOutline`(輪郭を凸包にしたか)・`panoramas`(`{imageId, visibleRatio, distance}` の 5 件まで) |
+| `external` | `plateRecordId`・`equipmentKey`・`poiId`。どれも文字列(256 字まで)か null。今は null だけを書く |
+| `runId` | 作った実行の ID |
+| `changedAt`・`changedBy` | ISO 8601 と、`fit`・`approve`・`reject`・`revert`・`edit`・`move` |
+
+| 種類 | `params` | 受け付ける値(`checkParams`) |
+|---|---|---|
+| `wall` | `start`・`end`(x・y)、`thickness`、`bottom`・`top`、`openings` | 機能設計 §17.6.2。開口は 100 件まで |
+| 開口 | `id`(UUID)・`kind`(`door`・`window`・`opening`)・`u`(始点からの距離)・`v`(壁の下端からの高さ)・`width`・`height` | 0 ≤ u、u + width ≤ 長さ、0 ≤ v、v + height ≤ top − bottom、開口どうしの矩形の内部が重ならない(辺が接するのは許す) |
+| `floor`・`ceiling` | `outline`(x・y の列)、`height`、`thickness` | 頂点 3〜500、自分と交差しない(隣でない辺の交わりの総当たり)、面積 0.01 m² 以上 |
+| `column` | `position`(x・y)、`section`(`{shape: 'rect', width, depth, angle}` か `{shape: 'circle', diameter}`)、`bottom`・`top` | 寸法 0.01 m 以上 |
+| `pipe` | `axis`(x・y・z の列)、`diameters`(区間ごと) | 頂点 2〜100、区間の長さ 0.01 m 以上、外径 0.005〜2 m、`diameters` の数 = 頂点の数 − 1 |
+
+- 数値はすべて有限。座標の絶対値は 1e7 m まで。輪郭の向きは問わず、`checkParams` は向きを変えない。
+- 開口の `v` を壁の下端からの相対で持つのは、壁の下端を直しても開口が壁の中に留まるためである。
+
+#### 18.2.2. 確認の状態と変更の当て方
+
+`applyChange(member, change, now)` は機能設計 §17.6.3 の図を当て、新しい部材か拒否の理由を返す純関数。main(`bim:update` の当て)と renderer(すぐ描き直す仮の当て)が同じものを使う。
+
+| 変更 | 受ける状態 | 結果 |
+|---|---|---|
+| `approve` | `candidate` | `approved` |
+| `reject` | `candidate`・`edited` | `rejected` |
+| `revert` | `approved`・`rejected`・`edited` | `candidate`。`edited` からは `params` ← `fitted` |
+| `edit`・`move`(新しい `params`) | `candidate`・`approved`・`rejected`・`edited` | `edited`。`checkParams` を通らなければ拒否 |
+
+- 受けない遷移(`edited` の `approve` など)は拒否とする。まとめての操作で、renderer は受けない部材を先に除いてから送る。
+- 開口の変更は壁の `params` の変更として送る(壁が `edited` になる)。開口の `id` は変えない。
+
+#### 18.2.3. 部材の記録と保存先の口
+
+記録は JSON(UTF-8)の 1 文書で、`parseBimRecord` が検証する。
+
+| キー | 中身 |
+|---|---|
+| `format` | `"sv-bim"` |
+| `version` | 形式の版。今は 1 |
+| `members` | §18.2.1 の列(10,000 件まで)。ID は重ならない |
+| `nextSeq` | 種類ごとの次の通し番号 |
+| `runs` | 実行の記録の列(新しい順に 100 件まで) |
+
+実行の記録は `runId`・`at`・`range`(`{kind: 'crop', box}` か `{kind: 'floor', building, name, floor, zMin, zMax}`。`box` は §10.2.1 の `CropBox` の形)・`labels`(`{id, name, kind}` の列)・`datasets`(`{id, version}` の列)・`conditions`(§18.9 の値の写しと既定の厚み)・`inference`(推論の部品の版と使ったライブラリの版)・`stats`・`counts`(新しい候補・置き換えた候補・重なりで作らなかった数)を持つ。トークン・署名付き URL・鍵・パスを持たない。
+
+- 読めない記録: JSON として読めない・形が合わない・ID が重なる・件数の上限を超えるは `corrupt`、`format` が合い `version` が 1 より大きいは `newerFormat`。
+- 記録 1 件は 16 MiB まで。`bim-repository.ts` は書く前に UTF-8 の長さで確かめ、超えれば書かずに `tooLarge` を返す。
+
+保存先の口(詳細設計 §14.2)に、範囲(`PlacementScope`)ごとの「サイトの文書」を足す。部材の記録はその名前 `bim` の 1 件とする。
+
+| 操作 | 渡すもの | 返すもの |
+|---|---|---|
+| `getSiteDoc` | 範囲、文書の名前 | `{version, bytes}`。無ければ `notFound` |
+| `putSiteDoc` | 範囲、文書の名前、バイト列、条件(`absent` か読んだ版) | 新しい版。条件が合わなければ `conflict` |
+| `removeSiteDoc` | 範囲、文書の名前、読んだ版 | なし |
+
+- 文書の名前は口の列挙 `SITE_DOCS`(今は `bim`)の値だけを受け、パスに直接入れない。
+- ローカル(§14.3): `placements/<インスタンスの鍵>/records/<サイト ID>/site-<名前>.json`。配置の一覧は `<UUID>.json` の形の名前だけを読むので、この文書は配置の一覧に出ない。版・原子的な書き込み・直列化・置き場の外へ出ない守りは配置の記録と同じ。
+- 変更の知らせ: `StorageChange` に `{area: 'siteDoc', scope, name}` を足す。ローカルの監視は名前の形で配置の知らせと分ける。`BimService` は開いているサイトの `bim` の知らせを `bim:changed` にする。
+- メモリの実装(`memory-storage.ts`)にも同じ操作を足し、口の共通の試験(§14.11.2)に加える。
+
+#### 18.2.4. 設定
+
+`settings.json` に `bim: {wallThickness, slabThickness}`(m。既定 0.15・0.2、範囲 0.01〜1.0 で 0.01 刻み)を足す。キーが無い・範囲の外なら既定にし、`settings:update` の範囲の外は `invalidArgument`。`BimService` は `bim:prepare` の時点の値を条件に写し、実行の間に変わっても条件を変えない。
+
+#### 18.2.5. GlobalId
+
+UUID の決め方は機能設計 §17.7.2。名前空間と名前の文字列を次で固定する(UUIDv5、SHA-1)。
+
+| 要素 | 名前空間 | 名前 |
+|---|---|---|
+| サイトの名前空間 | 定数 `SV_IFC_NAMESPACE`(コードに置く固定の UUID) | `<インスタンスの鍵>/<サイト ID>`(インスタンスの鍵は §13.5.1 の 32 桁) |
+| プロジェクト・サイト | サイトの名前空間 | `project`・`site` |
+| 建物 | サイトの名前空間 | `building:` + 建物名(建物の無い階と階の情報の無いサイトは空の文字列) |
+| 階 | サイトの名前空間 | `storey:` + 建物名 + U+0000 + 階名 + U+0000 + 床の高さを mm に丸めた整数の 10 進 |
+| 開口・ドア・窓・配管の区間 | 部材の ID | `opening:<開口の ID>`・`fill:<開口の ID>`・`segment:<区間の番号>`(0 から) |
+
+- 22 文字への縮めは IfcOpenShell の `guid` モジュールの圧縮で行う(§18.7.9)。名前空間の計算は main が行い、要求に UUID のまま載せる(推論の部品は鍵とサイト ID を受けない)。
+- site model の階に変わらない ID が無いので、階と建物は名前と高さで決める。名前か床の高さを IVION で変えると GlobalId が変わる(§18.13)。
+
+### 18.3. I/F
+
+#### 18.3.1. IPC
+
+口の一覧と役割の正は機能設計 §17.8。送り手の検査と `Result` は §3.2・§3.3 のとおり。取り回し番号が開いているサイトでなければ `aborted`。
+
+| チャネル | 引数の検証 | 成功の値 |
+|---|---|---|
+| `bim:load` | 取り回し番号 | `{state: 'ok', version, writable, members, runs}`、`{state: 'empty'}`、`{state: 'unreadable', reason: 'corrupt' \| 'newerFormat', version}` |
+| `bim:prepare` | 取り回し番号、`range`(`{kind: 'crop', box}` か `{kind: 'floor', floorIndex, box}`。`box` は §10.2.1 の形で、辺は `CROP_MIN_SIZE`〜`CROP_MAX_SIZE`)、`labels`(`{labelId, kind}` の列、16 件まで。`kind` は 1〜7)、`estimate`(0 以上の安全な整数) | `{runId, origin}`(`origin` はサイト座標の 3 つの数値) |
+| `bim:points` | `runId`、`seq`(0 から順)、`count`(1〜2,000,000)、`bytes`(長さ `count` × 13) | なし |
+| `bim:fit` | `runId`、`requestId`(UUID) | `{stats}`(部材が 0 のときも成功で、`stats.members` が 0) |
+| `bim:commit` | `runId` | `{version, added, replaced, skipped}` |
+| `bim:cancel`・`bim:discard` | `runId` | なし |
+| `bim:update` | 取り回し番号、`changes`(`{id, op, params?, basis}` の列、10,000 件まで。`basis` は renderer が見た `changedAt`)、`version`、`opId`(UUID) | `{version, members}`(変えた部材の新しい値) |
+| `bim:delete` | 取り回し番号、`ids`(列)か `all: true`、`version` | `{version}`。`all` で記録を消したときは `version` が null |
+| `bim:export` | 取り回し番号、`format`(`ifc`・`glb`)、`requestId`(UUID)、`kindNames`(5 種類の表示名、各 1〜32 字) | `{count}`。保存のダイアログを取りやめたら `aborted` |
+| `bim:progress`(M→R) | | `{runId \| requestId, stage, ratio}`。`stage` は `segment`・`fit`・`evidence`・`save`・`export` |
+| `bim:changed`(M→R) | | `{handle, version}` |
+
+- `bim:prepare` は条件を受けない。条件は main が §18.9 の値と設定の既定の厚みから作る(条件は利用者が変えられる値でなく、設定は main が持つため)。
+- 読み取りの段の進み(送った点の数 ÷ 見積もり)は renderer の中で求め、main を通さない。
+- `bim:update` の `opId` は main が開いているサイトの間 256 件まで覚え、同じ `opId` の 2 回目には前の結果を返す(「保存し直す」で、応答を失った先の書き込みを 2 度当てないため)。
+- 不変条件: どの戻りにも、ファイルのパス・鍵・ポート・推論の部品の中のパスを載せない。書き出す先のパスは main の保存のダイアログの中だけにある。
+
+#### 18.3.2. 理由のコード
+
+`Result` の種別 `bim` の `reason` と、`AiStatus.bim.reasons` は、`shared/bim-api.ts` の次のコードに限る。文言は辞書の `bim` にだけ置く。
+
+| 区分 | コード |
+|---|---|
+| 可否(`bim-judge.ts`) | `notInstalled`・`cpuFormUnusable`(PC のメモリが足りない)・`bimUnsupported`(導入した版が要求の種類を持たない)・`probing` |
+| 準備の拒否 | `busy`(錠。使っている機能の名前を添える)・`rangeMismatch`(クロップの行・階と合わない)・`tooManyPoints`・`tooFewPoints`・`disk`(要る空きを添える)・`labelVersion`(版の合わないラベルの ID を添える)・`recordReadOnly` |
+| 実行の失敗 | `tooFewPoints`・`cloudUnreadable`(§2.10 の種別を添える)・`inferenceDown`・`inferenceResponse`・`memory`・`disk`・`timeout` |
+| 保存の失敗 | 保存先の種別(§13.3.3)・`tooLarge`(16 MiB か 10,000 件) |
+| 書き出しの失敗 | `nothingToExport`・`schemaInvalid`(通らなかった部材の ID を添える)・`writeFailed`(権限・空き・名前)・`tooLarge`(応答の上限) |
+
+- `bim-judge.ts`: 推論の部品の判定が `notInstalled` なら `notInstalled`、CPU のみの形の判定がメモリで使えないなら `cpuFormUnusable`、能力の `requestKinds` に `bimFit`・`ifcExport`・`glbExport` の 3 つがそろわなければ `bimUnsupported`、調べの途中なら `probing`。GPU の有無を見ない。
+
+#### 18.3.3. 推論の口に足すもの
+
+| 足すもの | 中身 |
+|---|---|
+| `REQUEST_KINDS` | `bimFit`・`ifcExport`・`glbExport`。`laneOf` は 3 つとも `cpu` |
+| 点の束 | `sendBimPoints(bundleId, seq, count, bytes)`・`dropBimPoints(bundleId)` を `InferenceProvider` に足す。`bundleId` は main の UUID |
+| `payload` の `bimFit` | `{bundleId, origin, range: {center, size, yaw}, labelKinds, conditions, panoramas: {imageId, position}[]}`。`range.center` と `position` は `origin` からの相対、`labelKinds` は種類の番号 1〜7 の意味の固定表(機能設計 §17.4.3) |
+| 結果の `bimFit` | `{status: 'ok' \| 'tooFewPoints', members, stats, libs}`。`members` は §18.2.1 の `kind`・`params`(`origin` からの相対)・`defaultThickness`・`evidence` で、`id`・`seq`・`state` を持たない |
+| `payload` の `ifcExport` | `{members, storeys, siteName, guids, names}`。`members` はサイト座標と ID と状態と確度と外部のキー、`storeys` は `{key, building, name, elevation}`、`guids` は §18.2.5 の UUID(要素の鍵 → UUID)、`names` は部材の ID → 表示名、部材ごとに `storeyKey` |
+| 結果の `ifcExport` | `{status: 'ok' \| 'schemaInvalid', bytes, invalid: memberId[], counts}` |
+| `payload` の `glbExport`・結果 | `{members, colors}` → `{bytes, count}` |
+| `JobEvent` | `stage`(`segment`・`fit`・`evidence`・`export`)と `ratio`(0〜1)を任意で足す |
+| `Capabilities.limits` | `workFreeBytes`(推論の部品の作業の置き場の空き。分からなければ null) |
+
+- `checkRequest` に、`bimFit` の点の束が閉じていない・`panoramas` が 10,000 件を超える、`ifcExport`・`glbExport` の部材が 10,000 件を超える、を足す。
+- 失敗の種別の写しは §15.17.3 の表に従う。`resource` の `reason` は `memory`・`disk` のどちらか。
+
+#### 18.3.4. HTTP の口
+
+| 要求 | 本文 | 応答 | 時間の上限(main) |
+|---|---|---|---|
+| `POST /v1/bim-points` | 枠の形(§15.2.1)。見出し `{bundleId, seq, count}`、塊 1 つ | JSON `{received}`(受けた最後の番号) | 60 秒 |
+| `POST /v1/bim-fit` | JSON(`bimFit` の `payload` と `requestId`) | JSON(`bimFit` の結果と `requestId`) | 30 分 |
+| `POST /v1/bim-drop` | JSON `{bundleId}` | JSON `{found}` | 5 秒 |
+| `POST /v1/job-progress` | JSON `{requestId}` | JSON `{stage, ratio}` か `{stage: null}` | 5 秒 |
+| `POST /v1/ifc-export`・`/v1/glb-export` | JSON(`payload` と `requestId`) | 枠の形。見出しは結果の `bytes` を除いたもの、塊はファイルのバイト列 1 つ | 5 分 |
+
+- 点の塊の形: `count` × 12 バイトの float32(little-endian)の x・y・z の列に続き、`count` バイトの種類の番号。float32 の並びを 4 バイトの境にそろえるため、点ごとに交互に並べない。
+- 本文の上限: `bim-points` は 32 MiB、`bim-fit`・書き出しの要求は 64 MiB、応答は 64 MiB(超える書き出しは `tooLarge`)。
+- 進み: `LocalProvider` は `bim-fit` と書き出しを送っている間 1 秒ごとに `job-progress` を送り、`JobEvent` の `stage`・`ratio` にする。`/v1/job-progress` は通り道を取らない。
+- 状態のコードは §15.2.2 に従い、503 の本文に `memory`・`disk` を足す(`resource`)。`tooFewPoints`・`schemaInvalid` は 200 の中の `status` で返す。
+- 推論の部品は点・部材・書き出した内容をファイル(作業の置き場の点の束を除く)とログに書かない。
+
+### 18.4. main
+
+#### 18.4.1. 実行(`BimService`)
+
+状態は `idle`・`preparing`・`reading`・`fitting`・`fitted`(結果を持ち保存を待つ)・`saving`・`saveFailed`・`exporting` とし、遷移は機能設計 §17.11 の図に従う。`BimService` は 1 つの実行と 1 つの書き出しの控えだけを持つ(錠で同時に 1 つ)。
+
+- `bim:prepare` の順: 能力(`bim-judge.ts`)→ 錠を取る(`bim`)→ `bim-range.ts` で範囲を確かめて原点(範囲の箱の中心)を決める → 見積もりの上限と下限 → ディスク(`workFreeBytes` が null なら確かめずに進む)→ 記録が `newerFormat` でないこと → ラベルの版(選んだラベルの記録の `datasets` の版と `cloud-version.ts` の今の版がすべて一致)→ 条件を作る → `runId`・`bundleId` を発番。どこかで拒めば錠を返す。推論の部品が止まっていれば、`ensureReady` を待たずに起動を始める(`bim:points` の送りが起動を待つ)。
+- `bim-range.ts`: クロップは保存の行(`findCrop`)と箱が一致(各値の差 1e-9 以内)すること。階は `floorIndex` が site model の階の列にあり、`box` の z の範囲が機能設計 §17.4.1 の式(床 − 0.05 m から、上端か次に高い床 + 0.05 m)と 1 mm 以内で一致すること。上端も次の階も無い階は、z の上側を受けた値のままとする(サイトの箱は renderer が持つため)。水平の範囲は受けた値を使う。
+- `bim:points`: 今の `runId` で、`seq` が前の番号 + 1(同じ番号の送り直しは推論の部品へ送り直す)で、長さが合うものだけを `sendBimPoints` へ渡す。送った点の数を数える。
+- `bim:fit`: 送った点の数が 1 万未満なら `tooFewPoints` で終える。パノラマは `pano-source.ts` の一覧から、範囲の箱を水平に 15 m 広げた中にあり、非表示でないものを原点からの相対にする。`bimFit` を投入し、`onJob` を `bim:progress` へ写し、済んだら結果を受けて形を確かめ(数値の有限・`checkParams`・件数。外れたら `inferenceResponse`)、原点を倍精度で足し戻してメモリに持ち、`fitted` にする。
+- `bim:commit`: `fitted` か `saveFailed` の結果を §18.4.2 で記録へ当てる。成功で結果を捨て、錠を返す。失敗で `saveFailed` にし、錠は持ったままにする(機能設計 §17.9.8 の「選ぶまで実行を押せない」)。`bim:discard` で結果を捨てて錠を返す。
+- 取り消し: 世代を進め、投入したジョブには `cancel`、送り途中の束には `dropBimPoints` を呼び、`idle` へ戻して錠を返す。推論の部品が 10 秒で止まらないときの停止は `LocalProvider` の取り消しの期限(§15.3.3)に任せる。錠は推論の部品の止まりを待たずに返し、次の実行の投入は通り道の 409 `busy` が解けるまで `LocalProvider` の待ち行列で待つ。
+- 破棄: サイトの切り替え・`site:close`・インスタンスの選択の変更・ログイン状態の喪失で、実行と書き出しを取り消し、`fitted`・`saveFailed` の結果も捨てる。
+
+#### 18.4.2. 結果と記録の突き合わせ(`bim-match.ts`・`bim-merge.ts`)
+
+`mergeRun(record, run, fitted, newId, now)` は機能設計 §17.10.3 の 4 段を当てた新しい記録と件数を返す。
+
+- 範囲の中: `inRange(member, range)` は `memberBox(member)` の中心が範囲の箱の中(境を含む)にあること。`memberBox` は壁は基準線を厚みで広げた矩形と高さ、床と天井は輪郭と高さ ± 厚み、柱は断面と高さ、配管は折れ線の外接箱を外径の半分で広げたものの、軸にそろえた箱。
+- 同じ部材: `sameMember(a, b)` は種類が同じで、機能設計 §17.10.3 の表を満たすこと。壁と配管の「重なり」は、一方の線分を他方の直線へ写した区間どうしの重なりの長さ。床と天井の輪郭の重なりは `polygonOverlapArea` で求める。
+- `polygonOverlapArea(a, b)`: 2 つの外接矩形の共通部分に格子を張り、格子の中心が両方の内(偶奇の判定)にある格子の面積を足す。格子の一辺は max(0.02 m, √(共通部分の面積 ÷ 250,000))。凹の輪郭でも同じ手順で求まり、誤差は格子の一辺 × 周の長さ程度である。
+- 新しい部材の中で、確定・却下の部材と同じものは作らない。新しい部材どうしの同じの判定はしない(推論の部品の中で 1 つにまとめてある)。
+- 採番: `seq` は `nextSeq[kind]` から振って進める。`runs` の先頭に実行の記録を足し、100 件を超えた古いものを捨てる。
+
+#### 18.4.3. 操作ごとの保存(`bim-repository.ts`)
+
+- 読む: `getSiteDoc` → `parseBimRecord`。`notFound` は空の記録(版 null)とする。
+- 書く: `update(scope, fn)` は「読んだ版を条件に `putSiteDoc`」を行い、`conflict` なら読み直して `fn` を当て直す。`bim:update`・`bim:delete` は当て直しを 1 回、`bim:commit` は 3 回まで行う。
+- `bim:update` の当て直し: 変更ごとに、読み直した記録の同じ ID の部材の `changedAt` が `basis` と一致すれば当て、一致しない(先に誰かが変えた)・部材が無いものが 1 つでもあれば、何も書かずに `conflict` を返す。まとめての操作は全部か無しかで当てる。
+- `bim:delete` の `all`: 読める記録は `members` を空、`nextSeq` を 1 に戻して `runs` を残して書く。`corrupt` の記録は `removeSiteDoc` で消す。`newerFormat` は `readOnly` で拒む。
+- 書いた後の版を控え、自分の書き込みの知らせを `bim:changed` にしない(保存先は自分の書き込みを知らせない。§13.3.6)。renderer へは戻りの版で知らせる。
+
+#### 18.4.4. 書き出し(`bim-export.ts`)
+
+順: 錠が空いていること → 記録を読み、`approved`・`edited` の部材を集める(無ければ `nothingToExport`)→ 保存のダイアログ(既定の名前は機能設計 §17.9.7。取りやめたら `aborted`)→ 錠を取る → 階を組む → 投入 → 結果 → ファイルへ書く → 錠を返す。
+
+- 階: site model の階の列(`site:model` と同じ読み)から `{key, building, name, elevation}` を作る。階の無いサイトは「階 1」(`elevation` は出す部材の下端の最小)の 1 つ。
+- `storeyOf(member, storeys)`: 部材の下端(壁と柱は `bottom`、床と天井は `height`、配管は折れ線の最も低い z)+ 0.05 m 以下に床がある階のうち床が最も高いもの。無ければ床の最も低い階。
+- 書き込み: 選んだ先と同じフォルダに `.<名前>.<UUID>.tmp` で書いて `fsync` し、選んだ名前へ `rename` する。失敗・取り消しでは一時のファイルを消す。`rename` の失敗(開いているファイルなど)は `writeFailed`。
+- `schemaInvalid` のときは書かず、部材の ID を理由に添えて返す(renderer が名前にする)。
+
+### 18.5. renderer
+
+#### 18.5.1. 状態の持ち方
+
+| 状態 | 持ち主 | 備考 |
+|---|---|---|
+| 可否・推論の部品の状態・錠の持ち主 | `ai-status.service.ts` の写し(`AiStatus.bim`・`running`) | |
+| 記録の写し(部材・版・読めるか・書けるか)・実行の記録 | `bim.service.ts` | サイトの世代ごと。`bim:changed` と自分の保存の戻りで更新する |
+| 未保存 | `bim.service.ts` | 部材の ID → 保存に失敗した変更。描き直しはこの値で行う |
+| 選択・絞り込み・並び・確度の下限・ギズモのモード・残差の入切 | `bim.service.ts` | 保存しない。サイトを閉じると捨てる |
+| 範囲とラベルの選び | `bim.service.ts` | サイトを開いている間だけ |
+| 実行 | `BimRun` の 1 個 | 世代・`AbortController`・進捗。終われば捨てる |
+| three のオブジェクト | `bim-layer.ts` | 記録・版を持たない |
+
+- `bim:changed` で記録を読み直すとき、未保存の部材は読んだ値に未保存の変更を重ねて描く(保存し直すまで利用者の値を見せる)。
+- 未保存があるときの書き出しは renderer が止める(機能設計 §17.10.2)。サイトの選択・閉じるは `UnsavedGuardService.confirm` が部材の未保存の件数を含めて確かめる。
+
+#### 18.5.2. 実行の段取り(`BimRun`)
+
+1. 範囲の箱を固め、`full-res-reader.ts` の階層の段階(範囲の箱と交わるノードの選択と見積もり)を行う。見積もりはノードの点数 × `boxFraction`(§18.1.2 の `bim-geometry.ts`。ノードの箱をサイトへ移した外接箱と範囲の箱の共通部分の体積 ÷ 外接箱の体積)の和。
+2. `bim:prepare`。拒否なら理由を出して終わる。
+3. 部材の worker に `begin`(原点・範囲・データセットの行列・ラベルの種類の表)を送る。選んだラベルは `labels:load` → `label-codec.ts` で復号し、(データセット・ノード)→ ラベルごとの番号の列にしておく。
+4. 点の段階: 読んだノードを色を作らずに復号し、`node` で worker へ渡す(位置・`nodeMin`・`indices`・そのノードのラベルの番号の列をラベルの一覧の順に)。worker が返す塊ごとに `bim:points` を待ってから次の塊を受ける。renderer が持つ塊は送り途中の 2 つまでで、2 つあるうちは worker への `node` を止める。
+5. 全部の後に `finish` → 残りの塊を送る → `bim:fit` → `bim:commit`。
+6. 保存の失敗は結果の行に「保存し直す」(`bim:commit`)と「捨てる」(`bim:discard`)を出す。
+
+- 読み込みの経路・可視性・proxy・同時数・予算・`busy` の待ちは §11.4 のとおりで、体積だけの予算の代わりに部材だけの 256 MiB を使う。表示が保持しているノードは写しを使う。
+- 取り消し: 世代を進め、`AbortController` を切り(`cloud:cancel`)、worker に 2 秒の猶予で `terminate`、`bim:cancel` を送る。`bim:cancel` の戻りと worker の終わりがそろったら待機へ戻す。
+- 失敗: 読み込みの失敗(§2.10 の自動の再試行の後)は `bim:cancel` を送ってから結果の行に理由と「やり直す」(最初から)を出す。
+
+#### 18.5.3. 範囲・切り取り・詰め(worker)
+
+`bim-pack.ts` の `BimPacker` が worker の状態を持ち、`bim-protocol.ts` の `handleBimMessage` が 1 通を処理する。
+
+| 向き | 種類 | 中身 |
+|---|---|---|
+| → | `begin` | 世代、原点(倍精度)、範囲の箱(原点からの相対)、データセットごとの行列 12 項 |
+| → | `node` | 世代、データセット、`nodeMin`(倍精度)、点数、位置、`indices`(null 可)、ラベル(種類の番号と昇順の元の番号の列の、優先の順の列)(transfer) |
+| → | `finish` | 世代 |
+| ← | `chunk` | 塊の番号、点数、§18.3.4 の形のバイト列(transfer) |
+| ← | `ack` | 受けたノードの数と、範囲の中に残した点の数 |
+| ← | `done` | 塊の数、点の合計 |
+| ← | `failure` | 理由(`invalid`) |
+
+- 切り取り: 点ごとに `nodeMin` を足して行列を倍精度で当ててサイト座標にし、原点を引き、範囲の中心からの差を −yaw で回して、3 軸とも辺の半分以内(境を含む)なら残す。three の行列を通さない(§11.2 と同じ理由)。
+- ラベル: 残した点の元の番号(`indices` があればその値、無ければ並びの番号)を、ラベルの番号の列と昇順の突き合わせで引き、最初に当たった(優先の高い)ラベルの種類にする。当たらなければ 0。
+- 詰め: 200 万点の配列を 1 つ持ち、満ちたら `chunk` で transfer して新しい配列を作る。`finish` で残りを短い塊で返す。
+- 世代の違う通知は捨てる。worker の例外・`error` イベントは実行の失敗とし、`BimRun` が `terminate` する。
+
+#### 18.5.4. 部材の形(`bim-shapes.ts`)
+
+`memberMesh(member, origin)` は三角形(位置 float32・番号)と縁の線分を返し、`bim-layer.ts`(重ね)・`bim-pick.ts`(拾う)・GLB の書き出しの対(§18.7.10)が同じ作り方に従う。
+
+| 種類 | 作り方 |
+|---|---|
+| 壁 | 壁の局所の座標(u: 基準線の向き、w: 厚みの向き、z)で、[0, 長さ] × [bottom, top] の矩形から開口の矩形を除いた残りを、開口の u と v の境で切った格子の矩形の組に分け、矩形ごとに厚みの箱にする(ブール演算を使わない)。開口の枠は開口の矩形の 4 辺を壁の両面に描く線分 |
+| 床 | 輪郭を `height` から下へ `thickness` だけ押し出す。上下の面は three の `ShapeUtils.triangulateShape` で三角形にする |
+| 天井 | 輪郭を `height` から上へ `thickness` だけ押し出す |
+| 柱 | 矩形は `angle` で回した箱、円は 32 分割の円柱を `bottom` から `top` まで |
+| 配管 | 区間ごとに外径の 32 分割の円柱(端の面あり)。折れ点の継ぎ目は埋めない |
+
+- 縁の線分は箱と押し出しの稜線、円柱は上下の円と 4 本の母線。
+- 頂点は `origin` からの相対の float32。origin は呼び手が決める(重ねは描くまとまりの外接箱の中心を 1 m に丸めた点)。
+
+#### 18.5.5. 重ね(`bim-layer.ts`)と残差
+
+- 種類 × 確認の状態の 20 のまとまりごとに 1 つの `Mesh` と 1 つの `LineSegments` を持ち、選んだ部材は別の `Mesh` と太い縁(three の `LineSegments2`)で描く。まとまりは中の部材が変わったときだけ作り直す。却下のまとまりは表示の入切が入のときだけ作る。
+- 材質: `transparent` 真・`depthWrite` 偽・`depthTest` 真。候補の縁は `LineDashedMaterial`。描く順は §14.6.2 の透過のモデルと同じ列で、`renderOrder` は透過のモデルと同じ値。不透明度と色は機能設計 §17.9.5。
+- 範囲の枠: 範囲を選んでいる間、破線の 12 本の稜線を `depthTest` 偽で描く。
+- 部材の形は `CloudView` の点の上限と保持の数えに入れない。サイトを閉じると層を捨て、GPU の資源を返す。
+- 残差: `bim-residual.ts` の `residualPaint(member, nodes)` が、`CloudView.drawnNodes()` のうち帯の外接箱と交わるノードの点について、部材の面からの符号付きの距離(面の外向きの法線の側が正)を求め、帯(面から 5 cm 以内で、面に沿った外形の中)の点に色を返す。色は −2 cm 以下を青、0 を白、+2 cm 以上を赤とする線形の補い。`CloudView.setPaint` の受け手は、ラベルの色の後に残差の色を重ねる(帯の点だけ置き換える)。選択・パラメータ・色分けの入切・ノードの載せ替えで塗り直す。
+- 符号付きの距離の面: 壁は 2 つの面(基準線 ± 厚み/2)のうち近いほう、床は上面、天井は下面、角柱は 4 つの側面のうち近いほう、丸柱と配管は円柱の面。
+
+#### 18.5.6. 選択・ギズモ・視点
+
+- 拾う口: `bimPickable(layer)` は `Pickable`(§13.5)を満たし、表示中の部材の三角形と光線の最も手前の交点を返す(外接球で絞ってから三角形を総当たりで見る)。奥行きは `meshPickable` と同じ尺度。
+- 選択: `Model3dController` の選択の問い合わせを `pickNearest([meshPickable, bimPickable])` にし、当たった側を選ぶ。選択はモデルと部材で 1 つとし、片方を選ぶと他方の選択を外す(ギズモが 1 つのため)。点群には当てない。何も無い所で両方を外す。
+- 視点: 一覧から選んだときは `fitSphereView` に `memberBox` の外接球を渡す。3D 表示で選んだときは動かさない。
+- ギズモ: `gizmo.ts` を回転の中心(`bim-geometry.ts` の `pivotOf`: 壁は基準線の中点、床と天井は輪郭の重心、柱は位置、配管は折れ線の外接箱の中心)に置いた代理の `Object3D` に付ける。回転のモードは z 軸だけを出し、移動は 3 軸。開口は代理を壁の向きに回し、u と z の 2 軸だけを出し、ドラッグのたびに壁の面の内へ切り詰める。
+- ドラッグの間は `bim-geometry.ts` の `translateMember`・`rotateMember` で仮の `params` を作って選んだ部材だけを描き直し、離した時点で `move` の変更を 1 回送る。持ち手の調停(ハンドルを掴む間は視点を動かさない)は §14.7 の `gizmo` の状態のまま使う。
+
+#### 18.5.7. 一覧と詳細
+
+- 一覧: `bim-list.ts` の `visibleMembers(members, filter, sort)` が絞り込みと並びを、`summaryOf(member)` が主な寸法を返す。小札の種類と確認の状態は 3D の重ねの入切に同じ値を渡し、確度の下限は一覧だけに当てる。
+- 1,000 行を超える一覧は仮想スクロール(Angular CDK の `cdk-virtual-scroll-viewport`)で描く。
+- 詳細の欄: `bim-fields.ts` の `fieldsOf(member)` が欄の列(値・単位・桁・当てはめた時の値)を、`paramsFromFields(member, edits)` が新しい `params` か受け付けない理由を返す。理由は `checkParams` のコードで、文言は辞書にある。
+- 証拠のパノラマ: 行を押すと、パノラマの表示の口があればそれで開いて部材の中心へ向け、無ければ `SiteViewController` の視点をパノラマの位置へ置いて部材の中心へ向ける。パノラマの位置は `ai:panoramas` の写しから引き、一覧に無いものは行を押せない。
+
+### 18.6. 処理フロー
+
+当てはめの実行(読み取りから保存まで):
+
+```mermaid
+sequenceDiagram
+    participant S as bim.service
+    participant B as BimRun
+    participant W as bim.worker
+    participant M as BimService
+    participant R as bim-repository
+    participant P as LocalProvider
+    S->>B: start(範囲、ラベル)
+    B->>B: full-res-reader の階層の段階(見積もり)
+    B->>M: bim:prepare
+    M->>M: 可否・錠・範囲・見積もり・空き・ラベルの版
+    M-->>B: runId、origin
+    B->>W: begin
+    loop 範囲と交わるノード
+        B->>B: cloud:read-node → 復号
+        B->>W: node
+        W-->>B: chunk(200 万点ごと)
+        B->>M: bim:points
+        M->>P: sendBimPoints → POST /v1/bim-points
+    end
+    B->>W: finish
+    W-->>B: chunk(残り)・done
+    B->>M: bim:fit
+    M->>P: submit(bimFit)
+    loop 1 秒ごと
+        P->>P: POST /v1/job-progress
+        P-->>M: JobEvent(stage、ratio)
+        M-->>B: bim:progress
+    end
+    P-->>M: result(部材の列)
+    M->>M: 形の確かめ、原点を足し戻す
+    M-->>B: stats
+    B->>M: bim:commit
+    M->>R: update(mergeRun)
+    R-->>M: 版
+    M-->>B: 件数、版
+    B->>S: 記録を読み直す
+```
+
+操作ごとの保存(承認・直し・移動・削除):
+
+```mermaid
+sequenceDiagram
+    participant S as bim.service
+    participant M as BimService
+    participant R as bim-repository
+    S->>S: applyChange で仮に当てて描き直す
+    S->>M: bim:update(changes、version、opId)
+    M->>R: update(当て直しは 1 回)
+    alt 書けた
+        R-->>M: 新しい版
+        M-->>S: 版と部材
+        S->>S: 未保存の印を外す
+    else 競合・失敗
+        M-->>S: 種別
+        S->>S: 未保存の印を付けて変更を残す
+    end
+```
+
+書き出し:
+
+```mermaid
+sequenceDiagram
+    participant S as bim.service
+    participant M as BimService
+    participant X as bim-export
+    participant P as LocalProvider
+    S->>S: 未保存が無いこと
+    S->>M: bim:export(format、requestId、kindNames)
+    M->>X: 出す部材を集める
+    X->>X: 保存のダイアログ
+    M->>M: 錠を取る
+    X->>X: storeys と storeyOf、GlobalId の UUID
+    M->>P: submit(ifcExport か glbExport)
+    P-->>M: 結果(バイト列)
+    X->>X: 一時のファイル → rename
+    M->>M: 錠を返す
+    M-->>S: count
+```
+
+取り消しは §18.4.1 と §18.5.2、段ごとの止め方の正は機能設計 §17.11 の表とする。
