@@ -58,7 +58,7 @@
 
 #### 18.1.4. 推論の部品 `site-vantage/inference/`
 
-`src/sv_inference/bim/` に分割・当てはめ・書き出しのモジュールを、`tests/` に合成の部屋と数え方を置く。モジュールの責務は §18.7.1。
+`src/sv_inference/bim/` に分割・当てはめ・書き出しのモジュールを、`tests/` に合成の部屋と数え方と `test_bim_<モジュール>.py` を、`tests/vectors/` に TS と Python が共有する試験ベクトル(`bim-params.json`・`bim-match.json`・`bim-shapes.json`)を置く。`tests/out/` は試験が書く一時の出力(web-ifc の試験が読む IFC)で、コミットしない。モジュールの責務は §18.7.1、試験の分け方は §18.11。
 
 #### 18.1.5. 既存のファイルの変更
 
@@ -173,8 +173,11 @@ UUID の決め方は機能設計 §17.7.2。名前空間と名前の文字列を
 | 建物 | サイトの名前空間 | `building:` + 建物名(建物の無い階と階の情報の無いサイトは空の文字列) |
 | 階 | サイトの名前空間 | `storey:` + 建物名 + U+0000 + 階名 + U+0000 + 床の高さを mm に丸めた整数の 10 進 |
 | 開口・ドア・窓・配管の区間 | 部材の ID | `opening:<開口の ID>`・`fill:<開口の ID>`・`segment:<区間の番号>`(0 から) |
+| 関係(`IfcRel*`) | 親の要素の UUID。親は、1 つの親に子が並ぶ関係(集約・空間への包含)では親の側、1 対 1 の関係(開口・埋め・プロパティの定義)では子の側 | `rel:` + IFC の型名(プロパティの定義は `rel:IfcRelDefinesByProperties:` + プロパティセットの名前) |
+| プロパティセット | 属する要素の UUID | `pset:` + プロパティセットの名前 |
 
-- 22 文字への縮めは IfcOpenShell の `guid` モジュールの圧縮で行う(§18.7.9)。名前空間の計算は main が行い、要求に UUID のまま載せる(推論の部品は鍵とサイト ID を受けない)。
+- 22 文字への縮めは IfcOpenShell の `guid` モジュールの圧縮で行う(§18.7.9)。名前空間の計算は main が行い、要求に UUID のまま載せる(推論の部品は鍵とサイト ID を受けない)。関係とプロパティセットの UUID は要求に載せず、`ifc.py` が親の UUID から導く(鍵を要さないため)。
+- 同じ記録と同じ要求からの 2 回の書き出しで、すべての GlobalId(関係とプロパティセットを含む)が一致する。
 - site model の階に変わらない ID が無いので、階と建物は名前と高さで決める。名前か床の高さを IVION で変えると GlobalId が変わる(§18.13)。
 
 ### 18.3. I/F
@@ -210,6 +213,7 @@ UUID の決め方は機能設計 §17.7.2。名前空間と名前の文字列を
 |---|---|
 | 可否(`bim-judge.ts`) | `notInstalled`・`cpuFormUnusable`(PC のメモリが足りない)・`bimUnsupported`(導入した版が要求の種類を持たない)・`probing` |
 | 準備の拒否 | `busy`(錠。使っている機能の名前を添える)・`rangeMismatch`(クロップの行・階と合わない)・`tooManyPoints`・`tooFewPoints`・`disk`(要る空きを添える)・`labelVersion`(版の合わないラベルの ID を添える)・`recordReadOnly` |
+| 点の受け取りの拒否 | `badRange`(`bim:points` の `runId`・`seq`・長さが合わない) |
 | 実行の失敗 | `tooFewPoints`・`cloudUnreadable`(§2.10 の種別を添える)・`inferenceDown`・`inferenceResponse`・`memory`・`disk`・`timeout` |
 | 保存の失敗 | 保存先の種別(§13.3.3)・`tooLarge`(16 MiB か 10,000 件) |
 | 書き出しの失敗 | `nothingToExport`・`schemaInvalid`(通らなかった部材の ID を添える)・`writeFailed`(権限・空き・名前)・`tooLarge`(応答の上限) |
@@ -257,8 +261,8 @@ UUID の決め方は機能設計 §17.7.2。名前空間と名前の文字列を
 
 - `bim:prepare` の順: 能力(`bim-judge.ts`)→ 錠を取る(`bim`)→ `bim-range.ts` で範囲を確かめて原点(範囲の箱の中心)を決める → 見積もりの上限と下限 → ディスク(`workFreeBytes` が null なら確かめずに進む)→ 記録が `newerFormat` でないこと → ラベルの版(選んだラベルの記録の `datasets` の版と `cloud-version.ts` の今の版がすべて一致)→ 条件を作る → `runId`・`bundleId` を発番。どこかで拒めば錠を返す。推論の部品が止まっていれば、`ensureReady` を待たずに起動を始める(`bim:points` の送りが起動を待つ)。
 - `bim-range.ts`: クロップは保存の行(`findCrop`)と箱が一致(各値の差 1e-9 以内)すること。階は `floorIndex` が site model の階の列にあり、`box` の z の範囲が機能設計 §17.4.1 の式(床 − 0.05 m から、上端か次に高い床 + 0.05 m)と 1 mm 以内で一致すること。上端も次の階も無い階は、z の上側を受けた値のままとする(サイトの箱は renderer が持つため)。水平の範囲は受けた値を使う。
-- `bim:points`: 今の `runId` で、`seq` が前の番号 + 1(同じ番号の送り直しは推論の部品へ送り直す)で、長さが合うものだけを `sendBimPoints` へ渡す。送った点の数を数える。
-- `bim:fit`: 送った点の数が 1 万未満なら `tooFewPoints` で終える。パノラマは `pano-source.ts` の一覧から、範囲の箱を水平に 15 m 広げた中にあり、非表示でないものを原点からの相対にする。`bimFit` を投入し、`onJob` を `bim:progress` へ写し、済んだら結果を受けて形を確かめ(数値の有限・`checkParams`・件数。外れたら `inferenceResponse`)、原点を倍精度で足し戻してメモリに持ち、`fitted` にする。
+- `bim:points`: 今の `runId` で、`seq` が前の番号 + 1(同じ番号の送り直しは推論の部品へ送り直す)で、長さが合うものだけを `sendBimPoints` へ渡す。送った点の数を数える(送り直しは重ねて数えない)。どれかが合わない塊は推論の部品へ送らず、`Result` の失敗(理由 `badRange`)を返す。実行の状態は変えない。
+- `bim:fit`: 送った点の数が 1 万未満なら `tooFewPoints` で終える。パノラマは `pano-source.ts` の一覧から、範囲の箱を水平に 15 m、高さを上下に 1 m 広げた中にあり、非表示でないものを原点からの相対にする(高さを絞るのは、上下の階のパノラマを根拠に混ぜないため)。`bimFit` を投入し、`onJob` を `bim:progress` へ写し、済んだら結果を受けて形を確かめ(数値の有限・`checkParams`・件数。外れたら `inferenceResponse`)、原点を倍精度で足し戻してメモリに持ち、`fitted` にする。
 - `bim:commit`: `fitted` か `saveFailed` の結果を §18.4.2 で記録へ当てる。成功で結果を捨て、錠を返す。失敗で `saveFailed` にし、錠は持ったままにする(機能設計 §17.9.8 の「選ぶまで実行を押せない」)。`bim:discard` で結果を捨てて錠を返す。
 - 取り消し: 世代を進め、投入したジョブには `cancel`、送り途中の束には `dropBimPoints` を呼び、`idle` へ戻して錠を返す。推論の部品が 10 秒で止まらないときの停止は `LocalProvider` の取り消しの期限(§15.3.3)に任せる。錠は推論の部品の止まりを待たずに返し、次の実行の投入は通り道の 409 `busy` が解けるまで `LocalProvider` の待ち行列で待つ。
 - 破棄: サイトの切り替え・`site:close`・インスタンスの選択の変更・ログイン状態の喪失で、実行と書き出しを取り消し、`fitted`・`saveFailed` の結果も捨てる。
@@ -317,6 +321,7 @@ UUID の決め方は機能設計 §17.7.2。名前空間と名前の文字列を
 6. 保存の失敗は結果の行に「保存し直す」(`bim:commit`)と「捨てる」(`bim:discard`)を出す。
 
 - 読み込みの経路・可視性・proxy・同時数・予算・`busy` の待ちは §11.4 のとおりで、体積だけの予算の代わりに部材だけの 256 MiB を使う。表示が保持しているノードは写しを使う。
+- 進み: 全体の棒の値と段の名前は `bim-run.ts` が求める。読み取りの段は送った点の数 ÷ 見積もり、分割は `bim:progress` の `segment`、当てはめは `fit` と `evidence`(前半と後半に等分)の `ratio` で、重みは機能設計 §17.11 の 3 : 4 : 3。`save` は棒を満たしたまま段の名前だけを替える。
 - 取り消し: 世代を進め、`AbortController` を切り(`cloud:cancel`)、worker に 2 秒の猶予で `terminate`、`bim:cancel` を送る。`bim:cancel` の戻りと worker の終わりがそろったら待機へ戻す。
 - 失敗: 読み込みの失敗(§2.10 の自動の再試行の後)は `bim:cancel` を送ってから結果の行に理由と「やり直す」(最初から)を出す。
 
@@ -360,7 +365,7 @@ UUID の決め方は機能設計 §17.7.2。名前空間と名前の文字列を
 - 材質: `transparent` 真・`depthWrite` 偽・`depthTest` 真。候補の縁は `LineDashedMaterial`。描く順は §14.6.2 の透過のモデルと同じ列で、`renderOrder` は透過のモデルと同じ値。不透明度と色は機能設計 §17.9.5。
 - 範囲の枠: 範囲を選んでいる間、破線の 12 本の稜線を `depthTest` 偽で描く。
 - 部材の形は `CloudView` の点の上限と保持の数えに入れない。サイトを閉じると層を捨て、GPU の資源を返す。
-- 残差: `bim-residual.ts` の `residualPaint(member, nodes)` が、`CloudView.drawnNodes()` のうち帯の外接箱と交わるノードの点について、部材の面からの符号付きの距離(面の外向きの法線の側が正)を求め、帯(面から 5 cm 以内で、面に沿った外形の中)の点に色を返す。色は −2 cm 以下を青、0 を白、+2 cm 以上を赤とする線形の補い。`CloudView.setPaint` の受け手は、ラベルの色の後に残差の色を重ねる(帯の点だけ置き換える)。選択・パラメータ・色分けの入切・ノードの載せ替えで塗り直す。
+- 残差: `bim-residual.ts` の `residualPaint(member, nodes)` が、`CloudView.drawnNodes()` のうち帯の外接箱と交わるノードの点について、部材の面からの符号付きの距離(面の外向きの法線の側が正)を求め、帯(面からの距離の絶対値が 5 cm 以下で、面に沿った外形の中。壁の開口の矩形の中は外形から除く)の点に色を返す。色は −2 cm 以下を青、0 を白、+2 cm 以上を赤とする線形の補い。`CloudView.setPaint` の受け手は、ラベルの色の後に残差の色を重ねる(帯の点だけ置き換える)。選択・パラメータ・色分けの入切・ノードの載せ替えで塗り直す。
 - 符号付きの距離の面: 壁は 2 つの面(基準線 ± 厚み/2)のうち近いほう、床は上面、天井は下面、角柱は 4 つの側面のうち近いほう、丸柱と配管は円柱の面。
 
 #### 18.5.6. 選択・ギズモ・視点

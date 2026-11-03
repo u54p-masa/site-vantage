@@ -117,3 +117,7 @@ flow: impl-first
 9. accepted_constraint は付けない(既知の制約の振る舞いを固定する試験として残す)。
 10. Python の試験用の extra は AI のラベル付けと同じ名前・Python 3.12・テストファイルは `inference/tests/test_bim_<モジュール>.py`。取り込みのときに sv-ai の実名へそろえる。
 11. test-hooks の `bimRun()`・`bimLayer()` と probe.py の版の返しは単体で見ず、E2E と導入の確かめに任せる。
+- §18 への反映(2026-11-03、detailed-designer を opus で。§18.2.5・§18.3.2・§18.4.1・§18.5.2・§18.5.5・§18.7.9・§18.8・§18.11・§18.13、約 2KB)。上の決定のうち 2 点を改める:
+  - 6 の進みの重みは誤りで、機能設計 §17.11 の「読み取り・分割・当てはめを 3 : 4 : 3」が正(UT-2299 もこれに沿う)。保存は棒を満たしたまま段の名前だけを替える。
+  - 4 の試験ベクトルの置き場は `site-vantage/inference/tests/vectors/bim-params.json`(bim-match.json・bim-shapes.json と同じ置き場)。
+  - 単体試験仕様で直すケース: UT-2238(理由 `badRange` まで見る)・UT-2239(高さの境の上下 1 m の内と外)・UT-2393(関係とプロパティセットの GlobalId も 2 回で一致)・`meta.command`(pytest → vitest の順、web-ifc の入力が無ければ失敗)。

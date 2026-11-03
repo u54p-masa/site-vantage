@@ -101,7 +101,7 @@
 - 単位は `unit.assign_unit` でメートルとラジアン。表現の文脈は `Model/Body/MODEL_VIEW` と `Model/Axis/GRAPH_VIEW`。
 - 形: 壁は `IfcRectangleProfileDef` を基準線の中点に置いて `IfcExtrudedAreaSolid` で高さ分押し出し、`Axis` は基準線の `IfcPolyline`。開口は壁の局所の座標に置いた矩形を厚み + 2 cm で押し出し、ドアと窓は同じ矩形の 5 cm の板。床と天井は `IfcArbitraryClosedProfileDef`、柱は矩形か `IfcCircleProfileDef`、配管の区間は円の断面を区間の向きへ押し出す(配置の z 軸を区間の向きにする)。
 - 置き方: 各要素の `ObjectPlacement` は階の配置からの相対(`IfcLocalPlacement`)。座標はサイト座標のまま(階の配置は z = Elevation だけを持つ)。
-- GlobalId: 要求の `guids` の UUID を `ifcopenshell.guid` の `compress` で 22 文字にする。要求に無い要素の GlobalId を作らない(`guids` が足りなければ 400)。
+- GlobalId: 要求の `guids` の UUID を `ifcopenshell.guid` の `compress` で 22 文字にする。要求に無い要素の GlobalId を作らない(`guids` が足りなければ 400)。関係とプロパティセットは §18.2.5 の決め方で親の UUID から導き、`api` が付けた乱数の GlobalId を組んだ後(検証の前)に置き換える。
 - 検証: 組んだ後に `ifcopenshell.validate` を走らせ、誤りの出た実体を属する部材の ID へ引き当てて `invalid` に入れる。1 件でもあれば `schemaInvalid` でバイト列を返さない。
 - 名前: `Name` は要求の `names`、`Description` は書かない。`SiteVantage_Member` の値は機能設計 §17.7.1(空の外部のキーは空の文字列)。
 
@@ -128,6 +128,7 @@
 | `inference/tests/bim_room.py` | 点とラベルを作る `generate_room`、点の束の塊にする `to_chunks`、E2E のための書き出し `dump`(コマンド行 `python -m tests.bim_room dump <出力>`) |
 | `inference/tests/bim_score.py` | 数える `score_members` と、同じ部材の判定 `same_member`(`shared/bim-match.ts` の対) |
 | `inference/tests/vectors/bim-match.json` | 部材の対と `sameMember` の期待。vitest と pytest が両方読む |
+| `inference/tests/vectors/bim-params.json` | 部材の `params` と `checkParams` の可否の期待。vitest(`shared/bim-api.ts`)と pytest(`params.py`)が両方読む |
 
 `generate_room(spec, *, labels, spacing=None, seed=None)`:
 
@@ -190,16 +191,20 @@ E2E は `dump` が書いた点とラベルを `e2e/fake-ivion/catalog.ts` が `p
 
 | 単位 | 対象 | 入力の作り方 |
 |---|---|---|
-| 型と検証 | `shared/bim-api.ts`(`checkParams`・`applyChange`・`parseBimRecord`・口の引数) | 値を直接渡す。`params.py` と共有の試験ベクトルを含む |
+| 型と検証 | `shared/bim-api.ts`(`checkParams`・`applyChange`・`parseBimRecord`・口の引数) | 値を直接渡す。`params.py` と共有の試験ベクトル `bim-params.json`(§18.8)を含む |
 | 突き合わせ | `shared/bim-match.ts`・`bim-merge.ts`・`bim-range.ts`・`shared/bim-geometry.ts` | 部材と範囲を直接渡す。`bim-match.json` を読む |
 | 保存 | `bim-repository.ts` | メモリの保存先(段 A と段 B)と失敗の差し込み。競合の当て直しの両方の分岐 |
 | 実行と書き出し | `bim-service.ts`・`bim-judge.ts`・`bim-export.ts` | 偽の推論の口(`fake-provider.ts`)、偽の錠、一時のフォルダ、偽のダイアログ |
 | worker | `bim-pack.ts`・`bim-protocol.ts` | 復号の出力の形の配列とラベルの列を直接渡す。原点から遠い座標と近い座標で同じ結果 |
-| 段取り | `bim-run.ts` | 偽の読み取り・worker・bridge。取り消しと保存の失敗 |
+| 段取り | `bim-run.ts` | 偽の読み取り・worker・bridge。取り消しと保存の失敗、進みの重み |
+| 節の状態 | `services/bim.service.ts` | 偽の bridge と偽の `BimRun`。`bim:changed`・自分の保存の戻り・サイトの世代の切り替え |
 | 形と拾う・残差・一覧・欄 | `bim-shapes.ts`・`bim-pick.ts`・`bim-residual.ts`・`bim-list.ts`・`bim-fields.ts` | 部材を直接渡す。`bim-shapes.json` を読む |
 | 推論の部品 | `bundle.py`・`fit.py`・`pre.py`・`occupancy.py`・`planes.py`・`cylinders.py`・`classify.py`・型ごとの当てはめ・`evidence.py`・`ifc.py`・`glb.py`・`shapes.py`・`params.py`・`server.py` の足した口 | pytest。合成の部屋(§18.8)と、型ごとの小さな形(壁 1 面、2 面の組、開口のある壁、角柱、配管の折れ線)。IFC は IfcOpenShell の検証と web-ifc(Node の試験から読む)の両方 |
 
+- カバレッジの目標(分岐): 純関数(`shared/bim-*.ts`・`bim-judge.ts`・`bim-range.ts`・`bim-merge.ts`・形・拾う・残差・一覧・欄・`bim-pack.ts`)は 100%、段取りと I/O を持つもの(`bim-service.ts`・`bim-repository.ts`・`bim-export.ts`・`bim-run.ts`・`bim-protocol.ts`・`services/bim.service.ts`)は 90% 以上。推論の部品は pytest-cov で 90% 以上(`classify.py`・`geom.py`・`params.py` は 100%)。値の正は単体試験仕様の `coverage_target`。
 - カバレッジの除外(vitest): `bim.worker.ts`(入口)・`bim-layer.ts`・`bim-controller.ts`・`app/bim/*.ts`。除外したものの振る舞いは E2E で見る。
+- pytest: Python 3.12 で、試験のファイルは `inference/tests/test_bim_<モジュール>.py`。試験用の依存は AI のラベル付けの試験用の extra と同じ名前に置き、torch と GPU に依らない(名前は取り込みのときに sv-ai の実名へそろえる。§18.13)。
+- web-ifc の試験: pytest(合成の部屋の書き出し)が `inference/tests/out/bim-room.ifc` に書き、vitest がそれを読む。ファイルが無ければ skip でなく失敗にする(skip だと pytest を流し忘れた回が緑になるため)。流す順(pytest の後に vitest)は単体試験仕様の `command` に書く。`tests/out/` はコミットしない。
 - 精度の試験(機能設計 §17.14.2 の見つけと誤差)は pytest で、間隔 5 mm の合成の部屋をラベルありとなしの 2 回当てはめて `score_members` で数える。
 
 ### 18.12. 対応関係
@@ -245,6 +250,7 @@ E2E は `dump` が書いた点とラベルを `e2e/fake-ivion/catalog.ts` が `p
 - 点の送り方(`/v1/bim-points` と `sendBimPoints`、`bim-fit` の投入で束を閉じる形)は、取り込みのときにメッシュ化の「入力を分けて送るジョブ」(機能設計 §16.3.2 の開く・塊を送る・閉じる。site-vantage-mesh ブランチで設計中)へそろえる。そろえると `sendBimPoints`・`dropBimPoints`・`/v1/bim-points`・`/v1/bim-drop` と `bundle.py` の受け取りは共通の入力の操作に置き換わり、塊の形(§18.3.4)と束の消し方は残る。
 - 階と建物の GlobalId は名前と床の高さで決まるので、IVION で階の名前・建物の名前・床の高さを変えると、次の書き出しから GlobalId が変わる。
 - 輪郭の重なりの面積は格子で求めるので、輪郭の周の近くで格子の一辺ほどの誤差がある。同じ部材の判定の 50% の境にちょうど載る対は、判定が揺れうる。
-- 部材の形・同じ部材の判定は TS と Python に 2 つあり、試験ベクトルに無い形のずれは見つからない。
+- 部材の形・同じ部材の判定・`params` の判定は TS と Python に 2 つあり、試験ベクトルに無い形のずれは見つからない。
+- pytest の試験用の extra の名前は AI のラベル付け(site-vantage-ai ブランチで設計中)の名前に合わせた仮の名前で、取り込みのときに実名へそろえる。
 - WebGL の線の太さは 1 px に固定されるので、太い縁は選んだ部材だけを `LineSegments2` で描く。
 - 残差の色・証拠のパノラマ・開口の抜けの判定の近似は機能設計 §17.16 のとおり。
