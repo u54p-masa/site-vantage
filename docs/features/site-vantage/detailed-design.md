@@ -10,6 +10,11 @@ updated: 2026-11-03
 >
 > この文書は地図であり、正はコードとテスト。主題は移植の地図で、各ファイルの移植元と変更点、移植元に無い契約だけを書く。
 
+| 節 | ファイル |
+|---|---|
+| 1.〜7. | 本ファイル |
+| 11. 体積の計算 | [detailed-design/volume.md](detailed-design/volume.md) |
+
 ## 1. ファイル構成設計
 
 ### 1.1. 全体
@@ -29,7 +34,7 @@ site-vantage/
 | `package.json` | BE `package.json` とルートの `bundle-editor/package.json` の devDependencies | 版は同じ値に固定する。`@bundle-editor/core` を除く。名前は `site-vantage`。scripts は BE と同じ名前で、`test` `test:coverage` を足す |
 | `angular.json` | BE `angular.json` | prefix は `sv`。`styles` は `src/renderer/styles.scss`。辞書の資産は `src/renderer/i18n` を直接配る |
 | `tsconfig.*.json` | `bundle-editor/tsconfig.base.json` と BE の 3 本 | ひとつの階層へ畳み、`@bundle-editor/core` の paths を除く |
-| `vitest.config.ts` | `bundle-editor/vitest.config.ts` | 対象は `test/**/*.test.ts`。除外は入口と描画のクラス(`main.ts`・`view-engine.ts`・`cloud-view.ts`・`cloud-material.ts`・`renderer/app/**`・worker の入口) |
+| `vitest.config.ts` | `bundle-editor/vitest.config.ts` | 対象は `test/**/*.test.ts`。カバレッジから入口と描画のクラスを除く |
 
 ### 1.2. メインプロセス `src/main/`
 
@@ -49,6 +54,7 @@ site-vantage/
 | `safe-log.ts` | 新規 | ログの唯一の出口(§5.8) |
 | `address-policy.ts` | 新規 | 署名付き URL の先の検証(§5.3) |
 | `dataset-compat.ts` | 新規 | metadata の適合判定(§5.4) |
+| `volume-store.ts` | 新規 | 体積の測定の保存(§11.9) |
 
 ### 1.3. プリロードと共有 `src/preload/`・`src/shared/`
 
@@ -84,10 +90,10 @@ site-vantage/
 
 | ファイル | 移植元(BE `src/renderer/view/`) | 変更点 |
 |---|---|---|
-| `lod-selector.ts` | `lod-selector.ts` | 重みの式と打ち切りはそのまま。クロップ・オルソ・データセットの重みを除く(§4.3)。段の上限 8、子の下限 50 px。最優先はカメラが箱の中のとき、半径・距離・視錐台は外接球(機能設計 §4.6.1。BE と同じ)。proxy の扱いを足す(§5.5) |
+| `lod-selector.ts` | `lod-selector.ts` | 重みの式と打ち切りはそのまま。クロップ・オルソ・データセットの重みを除く(§4.3)。段の上限 8、子の下限 50 px。最優先・外接球の扱いは BE と同じ(機能設計 §4.6.1)。proxy の扱いを足す(§5.5) |
 | `node-cache.ts` | `node-cache.ts` | 上限の 2 倍で LRU、子孫ごと捨てるのはそのまま。バイトの予算での解放を足す(§4.1) |
 | `cloud-material.ts` | `cloud-material.ts` | 固定 px と頂点の色だけにする。クロップ・重なり・プレビュー・強調・データセットの色・不透明度を除く。`modelViewMatrix` で変換する(§5.6) |
-| `cloud-view.ts` | `cloud-view.ts` | `setSummary` を `setDatasets` へ、`client.request` を `NodeLoader` へ替える。失敗をノード単位にする(§5.7)。除いた機能のメソッドを写さない |
+| `cloud-view.ts` | `cloud-view.ts` | `setSummary` を `setDatasets` へ、`client.request` を `NodeLoader` へ替える。失敗をノード単位にする(§5.7) |
 | `node-tree.ts`・`potree-hierarchy.ts` | MM `potree-hierarchy-reader.ts`・`interfaces/octree-node.interface.ts` | 塊 1 つを読む純関数とノードの木(§5.4)。three の `Box3` と `level` を除く。proxy は後続の塊へ辿らず、結果に分けて返す。解析は worker で行う |
 | `cloud-camera.ts` | `cloud-camera.ts` | `cloud-navigator.ts` が依存する。一人称の量の計算だけを写し、移動の倍率と箱までの距離を足す(§5.6) |
 | `cloud-navigator.ts` | `cloud-navigator.ts` | ポインタは canvas に直接付ける。一人称だけで、オービット・地点への移動・ホイールの画角の変更・矢印キーの委譲を除く(機能設計 §2.5.1) |
@@ -133,6 +139,7 @@ site-vantage/
 - JSON として読めないとき・`version` が新しいときは `settings.json.broken` へ退避し(1 世代)、既定で起動して `settings:get` の `loadFailed` を真にする。
 - 読んだ項目の値だけが範囲の外なら、その項目を既定にして知らせない。`settings:update` の範囲外の値は拒む。
 - 中央パネルの下限 320 px を保てないときに詰めるのは表示の幅だけで、保存した幅は変えない。
+- 体積の測定はここに入れず、サイトごとのファイルに置く(§11.9)。
 
 ### 2.2. `tokens.json`
 
@@ -218,6 +225,8 @@ site-vantage/
 - 不変条件: 戻りと `auth:changed` にトークンと署名付き URL を載せない。`InstanceView.url` は利用者が入力したインスタンスの URL だけで秘密を含まない。
 - 不変条件: レンダラが URL・ヘッダ・ストレージのパスを指定できる口を置かない。ファイルは `layer` と口の種類でメインが決める。
 
+体積の測定の口 `volume:*` は §11.10。
+
 ### 3.3. 結果とエラー
 
 `Result<T>` は `{ok: true, value}` か `{ok: false, error: {kind, status?}}`。例外で返さないのは、`ipcRenderer.invoke` の拒否が独自のプロパティを落とし、メッセージに内部の文字列を混ぜるためである。
@@ -244,8 +253,6 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 1. `scripts/build.ts --test-hooks` でビルドした(定数 `__SV_TEST_HOOKS__`。`--production` だけのビルドと `package:win` では偽で、esbuild が分岐ごと落とす)。
 2. `app.isPackaged` が偽。
 3. 環境変数 `SITE_VANTAGE_TEST_HOOKS` がちょうど `1`。
-
-`npm run test:e2e` は `--production --test-hooks` でビルドする。
 
 | 口 | 内容 |
 |---|---|
@@ -296,7 +303,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 
 ### 4.3. なぜその構造か
 
-方式の選択と理由は機能設計 §4.1。ここにはプログラムの構造の判断だけを書く。
+方式の選択と理由は機能設計 §4.1。
 
 | 判断 | 採らなかった案と理由 |
 |---|---|
@@ -457,7 +464,6 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 - `position` の属性自身の `scale` と `offset` は当てない(BROTLI の位置は MM・BE ともに metadata の値だけを使う)。
 - `S` を頂点へ焼き込まない。BE の `modelMatrix` と `viewMatrix` を別に掛ける形は、サイト座標が原点から遠いと Float32 の行列どうしで桁が落ちるので使わない。
 - ノードの箱はデータセット座標で、子の分け方は `shared/node-box.ts`。LOD はカメラの位置を `S` の逆で移して判定する。
-- 単体試験は、既知の整数・`scale`・`offset`・`S` から求めたサイト座標と、1〜7 を通した結果を照合する。
 
 上は +z(`ViewCameras` と同じ)。色の管理は切る(`ColorManagement.enabled = false`)。
 
