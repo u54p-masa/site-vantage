@@ -7,9 +7,11 @@ import { AppTranslocoLoader, I18nService, resolveLanguage } from './services/i18
 import { InstanceService } from './services/instance.service.ts';
 import { NodeDecoderService, decoderPoolSize } from './services/node-decoder.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from './services/notice.service.ts';
+import { PoiService } from './services/poi.service.ts';
 import { SettingsService } from './services/settings.service.ts';
 import { SiteService } from './services/site.service.ts';
 import { ThemeService } from './services/theme.service.ts';
+import { decodePoiIcon, releasePoiIcon } from './view/poi-icon-image.ts';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -42,6 +44,22 @@ export const appConfig: ApplicationConfig = {
         new NodeDecoderService(() => new Worker(new URL('./view/node-decoder.worker.ts', import.meta.url), { type: 'module' }), decoderPoolSize(navigator.hardwareConcurrency || 2)),
     },
     {
+      provide: PoiService,
+      useFactory: () => {
+        const i18n = inject(I18nService);
+        return new PoiService({
+          bridge: inject(BridgeService).api,
+          notices: inject(NoticeService),
+          language: () => i18n.language(),
+          untitled: () => i18n.t('pois.untitled'),
+          decodeIcon: (icon) => decodePoiIcon(icon),
+          releaseIcon: (image) => releasePoiIcon(image),
+          // 不活性な文書(スクリプトを動かさず、画像も取りに行かない。詳細設計 §9.4.3)。
+          parseHtml: (html) => new DOMParser().parseFromString(html, 'text/html').body,
+        });
+      },
+    },
+    {
       provide: SiteService,
       useFactory: () => {
         const decoder = inject(NodeDecoderService);
@@ -53,6 +71,8 @@ export const appConfig: ApplicationConfig = {
           clearDecoders: () => decoder.clearQueue(),
         });
         inject(InstanceService).setSelectionListener((selected) => site.selectionChanged(selected));
+        const poi = inject(PoiService);
+        site.setSiteListener((handle) => poi.setSite(handle));
         return site;
       },
     },

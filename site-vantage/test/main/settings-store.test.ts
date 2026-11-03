@@ -25,7 +25,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2 });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, showPois: true });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -37,7 +37,8 @@ describe('SettingsStore', () => {
   it('UT-131 保存するものだけが次回に引き継がれる', () => {
     const d = tmp();
     const m = makeBackend(d);
-    const after = m.settings.patch({ language: 'en', theme: 'dark', pointBudget: 2_000_000, pointSize: 4, panels: { left: { open: false, width: 300 }, right: { width: 400 } } });
+    const after = m.settings.patch({ language: 'en', theme: 'dark', pointBudget: 2_000_000, pointSize: 4, showPois: false, panels: { left: { open: false, width: 300 }, right: { width: 400 } } });
+    expect(after.showPois).toBe(false);
     expect(after.panels.left).toEqual({ open: false, width: 300 });
     expect(after.panels.right).toEqual({ open: true, width: 400 });
     expect(new SettingsStore(d).settings).toEqual(after);
@@ -46,7 +47,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['instances', 'language', 'panels', 'pointBudget', 'pointSize', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['instances', 'language', 'panels', 'pointBudget', 'pointSize', 'showPois', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -86,6 +87,10 @@ describe('SettingsStore', () => {
     ['pointSize', 0, 2],
     ['pointSize', 6, 2],
     ['pointSize', 1.5, 2],
+    ['showPois', false, false],
+    ['showPois', 'false', true],
+    ['showPois', 0, true],
+    ['showPois', null, true],
   ])('UT-132 読んだ %s の値 %s はその項目だけ %s になり知らせない', (key, value, expected) => {
     const s = new SettingsStore(withFile({ version: 1, theme: 'dark', [key]: value }));
     expect((s.settings as unknown as Record<string, unknown>)[key]).toBe(expected);
@@ -168,7 +173,7 @@ describe('SettingsStore', () => {
     m.settings.patch({ pointSize: 3 });
     const before = readFileSync(join(d, SETTINGS_FILE), 'utf8');
     const { call } = ipcOver(m);
-    for (const patch of [{ pointBudget: 3_000_000 }, { pointSize: 6 }, { panels: { left: { width: 481 } } }]) {
+    for (const patch of [{ pointBudget: 3_000_000 }, { pointSize: 6 }, { panels: { left: { width: 481 } } }, { showPois: 'false' }, { showPois: 0 }, { showPois: null }]) {
       expect(await call(CHANNELS.settingsUpdate, patch), JSON.stringify(patch)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
       expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
     }
@@ -176,6 +181,9 @@ describe('SettingsStore', () => {
     expect(r.ok).toBe(true);
     expect(r.value.pointBudget).toBe(16_000_000);
     expect(fileOf(d)['pointBudget']).toBe(16_000_000);
+    const f = (await call(CHANNELS.settingsUpdate, { showPois: false })) as { ok: true; value: { showPois: boolean } };
+    expect(f).toMatchObject({ ok: true, value: { showPois: false } });
+    expect(fileOf(d)['showPois']).toBe(false);
   });
 
   it.each([

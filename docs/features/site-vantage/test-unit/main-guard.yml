@@ -61,11 +61,11 @@ cases:
     status: active
     priority: normal
     target: "src/shared/result.ts"
-    design_ref: "detailed-design.md §3.3"
+    design_ref: "detailed-design.md §3.3、detailed-design.md §9.1"
     spec_file: site-vantage/test/shared/result.test.ts
     implemented: true
-    input: "成功の値と、status あり・なしの失敗を作る"
-    expected: "1. 形が ok: true と value、ok: false と error。2. error に URL と本文を持たない。3. 種別の集合が network・tls・forbidden・notFound・server・invalid・unsupported・busy・aborted・invalidArgument・invalidUrl・notHttps・duplicate と完全一致する"
+    input: "成功の値と、status あり・なしの失敗を作る。INVALID_REASONS を読む"
+    expected: "1. 形が ok: true と value、ok: false と error。2. error に URL と本文を持たない。3. 種別の集合が network・tls・forbidden・notFound・server・invalid・unsupported・busy・aborted・invalidArgument・invalidUrl・notHttps・duplicate と完全一致する。4. INVALID_REASONS が encoding・noPosition・noRgb・metadata・transform・range・length・decompress・signedUrl・response・icon と完全一致する"
 
   - id: UT-175
     type: blackbox
@@ -74,11 +74,11 @@ cases:
     status: active
     priority: high
     target: "src/shared/bridge-api.ts"
-    design_ref: "functional-design.md §1.3、requirements.md §4.2"
+    design_ref: "functional-design.md §1.3、functional-design.md §8.2、requirements.md §4.2"
     spec_file: site-vantage/test/shared/bridge-api.test.ts
     implemented: true
     input: "チャネルの一覧を読む"
-    expected: "settings:get・settings:update・instances:list・instances:add・instances:remove・instances:select・auth:start・auth:reopen・auth:cancel・auth:retry・auth:logout・sites:list・site:open・site:close・dataset:open・cloud:read-hierarchy・cloud:read-node・cloud:cancel の 18 本と auth:changed に完全一致する。URL を引数に持つ口は instances:add の他に無い"
+    expected: "settings:get・settings:update・instances:list・instances:add・instances:remove・instances:select・auth:start・auth:reopen・auth:cancel・auth:retry・auth:logout・sites:list・site:open・site:close・dataset:open・cloud:read-hierarchy・cloud:read-node・cloud:cancel・pois:list・poi:icon の 20 本と auth:changed に完全一致する。URL を引数に持つ口は instances:add の他に無い"
 
   - id: UT-176
     type: blackbox

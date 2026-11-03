@@ -86,6 +86,8 @@ export class SiteService {
   #preparing = 0;
   /** 開いたサイトの親。閉じると準備の読み込みを切る。 */
   #siteAbort = new AbortController();
+  /** サイトの開閉の聞き手(POI の読み込み。詳細設計 §9.1)。開いたら handle、閉じたら null で呼ぶ。 */
+  #siteListener: (handle: number | null) => void = () => undefined;
   readonly #prepared = signal<ReadonlyMap<number, OpenDataset>>(new Map());
 
   readonly sites = signal<readonly SiteView[]>([]);
@@ -114,6 +116,10 @@ export class SiteService {
 
   constructor(deps: SiteServiceDeps) {
     this.#deps = deps;
+  }
+
+  setSiteListener(listener: (handle: number | null) => void): void {
+    this.#siteListener = listener;
   }
 
   /** ビューができた: 開いている分を渡し直す。 */
@@ -187,6 +193,7 @@ export class SiteService {
     this.datasetsState.set('ready');
     this.datasets.set(opened.value.datasets.map((d) => ({ id: d.id, label: d.label, state: d.streamable ? 'waiting' : 'unavailable', visible: d.streamable, error: null, reason: d.streamable ? null : unavailableReason(d.reason) })));
     this.#view?.setDatasets(opened.value.datasets.filter((d) => d.streamable).map((d) => d.id));
+    this.#siteListener(opened.value.handle);
     this.#pumpPrepare(generation);
   }
 
@@ -296,6 +303,7 @@ export class SiteService {
     this.#deps.notices.clear(NOTICE_DATASETS);
     this.#deps.notices.clear(NOTICE_CLOUD);
     this.#view?.setDatasets([]);
+    this.#siteListener(null);
     return generation;
   }
 

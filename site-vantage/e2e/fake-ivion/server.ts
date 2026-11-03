@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Catalog, type DatasetDef, type SiteDef, functionalCatalog, systemCatalog, translate } from './catalog.ts';
 import type { ByteSource, CloudFile, Layer } from './cloud.ts';
+import { POI_ICONS, POI_MARK_PLACEHOLDER, solidPng } from './poi.ts';
 import { wrongLengthBrotli } from './potree-encode.ts';
 
 export type InstanceName = 'iv' | 'other' | 'empty';
@@ -570,7 +571,7 @@ export class FakeIvion {
       const dataset = site?.datasets.find((d) => prefixOf(d) === data[2]);
       return { ...(site === undefined ? {} : { site }), ...(dataset === undefined ? {} : { dataset }), layer: data[3] === 'cloud' ? 'cloud' : 'visibility', file: data[4]! };
     }
-    const api = /^\/api\/site\/(\d+)\/(datasets|storage\/download\/prefix\/signed\/url|affine_ref_sys\/(.+))$/.exec(subPath);
+    const api = /^\/api\/site\/(\d+)\/(datasets|pois|poi_types|poi_type_groups|storage\/download\/prefix\/signed\/url|affine_ref_sys\/(.+))$/.exec(subPath);
     if (api === null) return {};
     const site = state.sites.find((s) => s.id === Number(api[1]));
     if (site === undefined) return {};
@@ -578,7 +579,7 @@ export class FakeIvion {
       const dataset = site.datasets.find((d) => String(referenceOf(d)) === decodeURIComponent(api[3]!));
       return { site, ...(dataset === undefined ? {} : { dataset }) };
     }
-    if (api[2] === 'datasets') return { site };
+    if (api[2] === 'datasets' || api[2] === 'pois' || api[2] === 'poi_types' || api[2] === 'poi_type_groups') return { site };
     let prefix: unknown;
     try {
       prefix = (JSON.parse(body) as { prefix_in_site?: unknown }).prefix_in_site;
@@ -620,6 +621,14 @@ export class FakeIvion {
     }
     if (subPath.startsWith('/_cdn/')) {
       void this.#data(state, req, res, record, parsed, route, action).catch(() => res.destroy());
+      return;
+    }
+    if (subPath.startsWith('/img/') && method === 'GET') {
+      // POI のアイコン(インスタンスの下の相対パス。認証あり)。
+      const color = POI_ICONS[subPath];
+      if (!this.#authorized(state, req)) this.#send(res, record, 401, 'application/json', '{"error":"unauthorized"}');
+      else if (color === undefined) this.#send(res, record, 404, 'text/plain', 'not found');
+      else this.#send(res, record, 200, 'image/png', solidPng(color));
       return;
     }
     if (subPath.startsWith('/api/')) {
@@ -717,6 +726,14 @@ export class FakeIvion {
     }
     if (subPath.endsWith('/datasets')) {
       this.#json(res, record, 200, route.site.datasets.map(datasetRow), action);
+      return;
+    }
+    const poiList = /\/(pois|poi_types|poi_type_groups)$/.exec(subPath)?.[1];
+    if (poiList !== undefined) {
+      const catalog = route.site.pois;
+      const rows = catalog === undefined ? [] : poiList === 'pois' ? catalog.pois : poiList === 'poi_types' ? catalog.types : catalog.groups;
+      // icon の目印を偽 IVION の目印へ替える(漏れの判定 X の対象)。
+      this.#json(res, record, 200, JSON.parse(JSON.stringify(rows).replaceAll(POI_MARK_PLACEHOLDER, this.marker)), action);
       return;
     }
     if (route.dataset === undefined) {

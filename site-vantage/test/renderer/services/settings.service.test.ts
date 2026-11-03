@@ -74,3 +74,12 @@ describe('UT-286 メインが返した反映後の設定を signal の写しに�
     expect(s.settings()).toEqual(returned);
   });
 });
+
+describe('UT-669 mergeSettings は showPois を併合する', () => {
+  it('a. {showPois: false} は偽で他は既定。b. {pointSize: 3} は真のまま', () => {
+    expect(mergeSettings(DEFAULT_SETTINGS, { showPois: false })).toEqual({ ...DEFAULT_SETTINGS, showPois: false });
+    const b = mergeSettings(DEFAULT_SETTINGS, { pointSize: 3 });
+    expect(b.showPois).toBe(true);
+    expect(b.pointSize).toBe(3);
+  });
+});

@@ -1,6 +1,7 @@
 // 全体(詳細設計 §1.4・機能設計 §2.2)。トップバーの下に左・中央・右のパネルを並べ、列の幅と開閉は設定へ保存する。
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { InstanceService } from '../services/instance.service.ts';
+import { PoiService } from '../services/poi.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { ConfirmDialog } from './confirm-dialog.ts';
 import { DatasetList } from './dataset-list.ts';
@@ -8,6 +9,8 @@ import { InstanceAddDialog } from './instance-add-dialog.ts';
 import { InstancePanel } from './instance-panel.ts';
 import { LoginSection } from './login-section.ts';
 import { NoticeBar } from './notice-bar.ts';
+import { PoiDetail } from './poi-detail.ts';
+import { PoiList } from './poi-list.ts';
 import { SettingsPanel } from './settings-panel.ts';
 import { SiteInfo } from './site-info.ts';
 import { SiteList } from './site-list.ts';
@@ -18,7 +21,7 @@ import { Viewport } from './viewport.ts';
 @Component({
   selector: 'sv-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, Viewport, SettingsPanel, SiteInfo, ConfirmDialog, InstanceAddDialog],
+  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, PoiList, Viewport, PoiDetail, SettingsPanel, SiteInfo, ConfirmDialog, InstanceAddDialog],
   host: { '(window:resize)': 'windowWidth.set(windowInnerWidth())' },
   template: `
     <sv-top-bar />
@@ -31,6 +34,7 @@ import { Viewport } from './viewport.ts';
             @if (s.auth === 'loggedIn') {
               <sv-site-list class="grow" />
               <sv-dataset-list class="grow" />
+              <sv-poi-list class="grow" />
             } @else {
               <sv-login-section />
             }
@@ -42,6 +46,9 @@ import { Viewport } from './viewport.ts';
       @if (panels().right.open) {
         <div class="splitter" data-testid="right-splitter" (pointerdown)="startDrag($event, 'right')"></div>
         <aside class="panel" data-testid="right-panel">
+          @if (poi.detail() !== null) {
+            <sv-poi-detail />
+          }
           <sv-settings-panel />
           <sv-site-info />
         </aside>
@@ -63,6 +70,7 @@ import { Viewport } from './viewport.ts';
 export class AppShell {
   readonly #settings = inject(SettingsService);
   protected readonly instances = inject(InstanceService);
+  protected readonly poi = inject(PoiService);
   protected readonly windowWidth = signal(window.innerWidth);
   protected readonly panels = computed(() => this.#settings.settings().panels);
   /** ドラッグ中の幅(離したら保存する)。 */
@@ -86,6 +94,16 @@ export class AppShell {
     if (p.right.open) parts.push(`${SPLITTER_PX}px`, `${w.right}px`);
     return parts.join(' ');
   });
+
+  constructor() {
+    // POI を選んだら右パネルを開く(開閉の保存は機能設計 §2.7 に従う)。
+    effect(() => {
+      if (this.poi.selectedId() === null) return;
+      untracked(() => {
+        if (!this.panels().right.open) void this.#settings.patch({ panels: { right: { open: true } } });
+      });
+    });
+  }
 
   protected windowInnerWidth(): number {
     return window.innerWidth;

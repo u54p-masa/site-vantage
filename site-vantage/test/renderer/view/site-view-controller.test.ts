@@ -11,7 +11,9 @@ import type { DecodedNode } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 import type { HierarchyChunk } from '../../../src/renderer/view/potree-hierarchy.ts';
 import { fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
-import { SiteViewController, type ViewEnginePort } from '../../../src/renderer/view/site-view-controller.ts';
+import { SiteViewController, type PoiPointerEvent, type ViewEnginePort } from '../../../src/renderer/view/site-view-controller.ts';
+import { POI_RENDER_ORDER, PoiLayer } from '../../../src/renderer/view/poi-layer.ts';
+import { Points } from 'three';
 import { FrameScheduler, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
 const IDENTITY: AffineMatrix12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
@@ -339,5 +341,139 @@ describe('UT-270 範囲と全体表示は contentBox を使い、無ければ ro
     await flushService();
     expect(h.s.bounds()).toEqual({ min: [11, 1, 1], max: [13, 2, 4] });
     expect(h.view.addPrepared).toHaveBeenCalledWith(1, expect.objectContaining({ rootBox: OPENED.metadata.boundingBox, contentBox: content }));
+  });
+});
+
+// ---- POI(詳細設計 §9.4.4〜§9.4.7・§9.5)----
+
+const marker = (id: number, location: readonly [number, number, number]) => ({ id, location, importance: 0, iconId: null });
+const poiPoints = (scene: Scene): Points => scene.children.find((o): o is Points => o instanceof Points && o.renderOrder === POI_RENDER_ORDER)!;
+const key = (code: string, target: unknown = null) => ({ code, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, preventDefault: () => undefined, target });
+
+describe('UT-682 POI の箱は遠平面にだけ入れ、初期視点と全体を表示の箱に入れない', () => {
+  it('初期視点と全体を表示は POI が無いときと同じで、遠平面が (500, 0, 0) を含む', () => {
+    const plain = controllerHarness();
+    plain.c.setDatasets([0]);
+    plain.c.addPrepared(0, plain.prepared(0, 10));
+    const withPoi = controllerHarness();
+    withPoi.c.setDatasets([0]);
+    withPoi.c.setPois([marker(1, [500, 0, 0])]);
+    withPoi.c.addPrepared(0, withPoi.prepared(0, 10));
+    expect(withPoi.c.navigator.camera).toEqual(plain.c.navigator.camera);
+    withPoi.c.fitSite();
+    plain.c.fitSite();
+    expect(withPoi.c.navigator.camera).toEqual(plain.c.navigator.camera);
+    const p = withPoi.c.navigator.camera!.position;
+    const distance = Math.hypot(500 - p[0], 0 - p[1], 0 - p[2]);
+    expect(withPoi.engine.camera.far).toBeGreaterThan(distance);
+    expect(plain.engine.camera.far).toBeLessThan(distance);
+  });
+});
+
+describe('UT-683 印は showPois が真で視点が決まった後だけ出し、ホバーとクリックを当たり判定へつなぐ', () => {
+  const setup = () => {
+    const h = controllerHarness();
+    const events: PoiPointerEvent[] = [];
+    h.c.onPoiPointer((e) => events.push(e));
+    h.c.setDatasets([0]);
+    return { ...h, events };
+  };
+
+  it('a. 準備の前は出さず当たらない、b. 準備の後は出す、c. 印を消すと出さない', () => {
+    const h = setup();
+    h.c.setPois([marker(1, [5, 5, 5])]);
+    expect(poiPoints(h.engine.scene).visible).toBe(false);
+    expect(h.c.poiScreenPositions()).toEqual([]);
+    h.c.navigator.hover(100, 50);
+    expect(h.events.at(-1)).toEqual({ kind: 'hover', id: null, x: 100, y: 50 });
+    h.c.addPrepared(0, h.prepared(0, 10));
+    expect(poiPoints(h.engine.scene).visible).toBe(true);
+    const [p] = h.c.poiScreenPositions();
+    expect(p!.id).toBe(1);
+    expect(p!.x).toBeCloseTo(100, 6);
+    expect(p!.y).toBeCloseTo(50, 6);
+    // 表示を切る(サービスが空の列を渡す)。
+    h.c.setPois([]);
+    expect(poiPoints(h.engine.scene).visible).toBe(false);
+    h.c.navigator.hover(100, 50);
+    expect(h.events.at(-1)).toEqual({ kind: 'hover', id: null, x: 100, y: 50 });
+  });
+
+  it('移動は当たった ID と位置、印の上のクリックは ID、無いところは null。Escape はフォーカスなしだけ', () => {
+    const h = setup();
+    h.c.setPois([marker(1, [5, 5, 5])]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    h.c.navigator.hover(103, 52);
+    expect(h.events.at(-1)).toEqual({ kind: 'hover', id: 1, x: 103, y: 52 });
+    h.c.navigator.press(100, 50, 0, false);
+    h.c.navigator.release(101, 50);
+    expect(h.events.at(-1)).toEqual({ kind: 'click', id: 1 });
+    h.c.navigator.press(10, 10, 0, false);
+    h.c.navigator.release(10, 10);
+    expect(h.events.at(-1)).toEqual({ kind: 'click', id: null });
+    const before = h.events.length;
+    h.c.navigator.keydown(key('Escape', { tagName: 'INPUT', type: 'text' }));
+    expect(h.events).toHaveLength(before);
+    h.c.navigator.keydown(key('Escape'));
+    expect(h.events.at(-1)).toEqual({ kind: 'escape' });
+  });
+
+  it('選択中の印は手前に描き、状態だけの変更でも列を渡し直す', () => {
+    const h = setup();
+    h.c.setPois([marker(1, [5, 5, 5]), marker(2, [5, 5, 5])]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    h.c.setPoiState(1, null);
+    expect(h.c.poiScreenPositions().map((p) => p.id)).toEqual([2, 1]);
+    h.c.navigator.hover(100, 50);
+    expect(h.events.at(-1)).toMatchObject({ kind: 'hover', id: 1 });
+    expect(h.c.focusPoi(1)).toBe(true);
+    expect(h.c.focusPoi(99)).toBe(false);
+  });
+});
+
+describe('UT-684 カメラが動いたら重なりの順を 100 ms に 1 回並べ直し、視点の移動の後は当て直さない', () => {
+  it('a. 10 ms ごとの視点の変更で、99 ms の間は並べ直さず 100 ms の境で 1 回', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.setPois([marker(1, [2, 2, 2]), marker(2, [8, 8, 8])]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    const draw = vi.spyOn(PoiLayer.prototype, 'setMarkers');
+    let x = 0;
+    h.c.navigator.down(0, 0, 0, {});
+    const moveOnce = (): void => {
+      x += 10;
+      h.c.navigator.move(x, 0);
+    };
+    for (let i = 0; i < 9; i++) {
+      h.runTo(10);
+      moveOnce();
+    }
+    h.runTo(9);
+    expect(draw).toHaveBeenCalledTimes(0);
+    h.runTo(1);
+    expect(draw).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 20; i++) {
+      h.runTo(10);
+      moveOnce();
+    }
+    expect(draw).toHaveBeenCalledTimes(3);
+    draw.mockRestore();
+  });
+
+  it('b. POI への視点の移動の後に届いた準備では視点を当て直さない', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0, 1]);
+    h.c.setPois([marker(1, [2, 2, 2])]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    expect(h.c.focusPoi(1)).toBe(true);
+    for (let i = 0; i < 6; i++) {
+      h.advance(100);
+      h.runFrame();
+    }
+    const moved = h.c.navigator.camera!;
+    expect(Math.hypot(2 - moved.position[0], 2 - moved.position[1], 2 - moved.position[2])).toBeCloseTo(8, 6);
+    h.c.addPrepared(1, h.prepared(0, 100));
+    expect(h.c.navigator.camera).toEqual(moved);
+    expect(h.c.userMoved).toBe(true);
   });
 });

@@ -12,6 +12,8 @@ import {
   type DatasetOpened,
   type InstanceList,
   type InstanceView,
+  type PoiIcon,
+  type PoiList,
   type SettingsInfo,
   type SettingsPatch,
   type SiteOpened,
@@ -54,6 +56,8 @@ export interface IpcHandlers {
   cloudReadHierarchy(request: CloudReadRequest): Promise<Uint8Array>;
   cloudReadNode(request: CloudReadNodeRequest): Promise<Uint8Array>;
   cloudCancel(requestIds: readonly number[]): void;
+  poisList(handle: number): Promise<PoiList>;
+  poiIcon(handle: number, iconId: number): Promise<PoiIcon>;
 }
 
 /** 送り手の検査: アプリのウィンドウの主フレームで、URL が app://site-vantage/ で始まる。 */
@@ -141,6 +145,8 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
     if (!Array.isArray(v) || v.length > MAX_CANCEL_IDS || !v.every(isIntId)) throw badArgument();
     handlers.cloudCancel(v);
   });
+  handle(CHANNELS.poisList, (h) => handlers.poisList(intId(h)));
+  handle(CHANNELS.poiIcon, (h, i) => handlers.poiIcon(intId(h), intId(i)));
 }
 
 export interface BackendDeps {
@@ -392,6 +398,15 @@ export class Backend implements IpcHandlers {
 
   cloudCancel(requestIds: readonly number[]): void {
     this.#session?.cancel(requestIds);
+  }
+
+  /** 詳細設計 §9.3。閉じた handle は aborted。 */
+  poisList(handle: number): Promise<PoiList> {
+    return this.#current(handle, this.#open(handle).listPois());
+  }
+
+  poiIcon(handle: number, iconId: number): Promise<PoiIcon> {
+    return this.#current(handle, this.#open(handle).readIcon(iconId));
   }
 
   #idForUrl(url: string): string | undefined {

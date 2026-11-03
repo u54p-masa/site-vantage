@@ -1,5 +1,6 @@
 // サイトとデータセットの内容。FT は機能試験仕様 §2.3、ST は総合試験仕様 §2.4 の表。作るのは最初の要求の時点で、作ったものはプロセスの中で使い回す。
 import { type Box, type Cloud, MaterializedCloud, type NodeSpec, ProceduralCloud, type Rgb, type Vec3 } from './cloud.ts';
+import { ALPHA_POIS, type PoiCatalog } from './poi.ts';
 import { VISIBILITY_FULL, VISIBILITY_NONE, VISIBILITY_PARTIAL } from './potree-encode.ts';
 
 export type SiteTransform = Readonly<Record<'r11' | 'r12' | 'r13' | 'tx' | 'r21' | 'r22' | 'r23' | 'ty' | 'r31' | 'r32' | 'r33' | 'tz', number>>;
@@ -31,6 +32,8 @@ export interface SiteDef {
   readonly name: string;
   readonly description?: string;
   readonly datasets: readonly DatasetDef[];
+  /** POI・種別・グループの行(無ければ 3 つとも空の配列)。 */
+  readonly pois?: PoiCatalog;
 }
 
 export type Catalog = readonly SiteDef[];
@@ -100,6 +103,7 @@ export function functionalCatalog(): Catalog {
     id: 101,
     name: 'Alpha 現場',
     description: '試験の現場',
+    pois: ALPHA_POIS,
     datasets: [
       { key: 'D5', id: 5, name: 'plain', box, cloud: d1Shape({ name: 'plain', encoding: 'DEFAULT' }) },
       { key: 'D2', id: 2, name: 'green', box, transform: translate(40), cloud: d1Shape({ name: 'green', color: GREEN_8 }) },

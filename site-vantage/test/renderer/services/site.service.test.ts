@@ -583,3 +583,25 @@ describe('UT-366 サイトの一覧の再読み込みは開いているサイト
     expect(h.api.sitesList).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('UT-668 SiteService はサイトの開閉を聞き手へ handle で知らせる', () => {
+  it('a. site:open の成功は戻りの handle で 1 回、c. 閉じると null で 1 回', async () => {
+    const h = siteHarness({ siteOpen: vi.fn(async () => ok({ handle: 42, datasets: [] })) } as unknown as Partial<SiteVantageBridge>);
+    const seen: (number | null)[] = [];
+    h.s.setSiteListener((handle) => seen.push(handle));
+    await h.s.openSite(SITE);
+    // 開く前に前のサイトを捨てる(null)。
+    expect(seen).toEqual([null, 42]);
+    seen.length = 0;
+    h.s.closeSite();
+    expect(seen).toEqual([null]);
+  });
+
+  it('b. site:open の失敗では handle を渡さない', async () => {
+    const h = siteHarness({ siteOpen: vi.fn(async () => err('server')) } as unknown as Partial<SiteVantageBridge>);
+    const seen: (number | null)[] = [];
+    h.s.setSiteListener((handle) => seen.push(handle));
+    await h.s.openSite(SITE);
+    expect(seen.filter((v) => v !== null)).toEqual([]);
+  });
+});

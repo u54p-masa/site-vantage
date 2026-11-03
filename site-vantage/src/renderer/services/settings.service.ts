@@ -8,6 +8,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     theme: patch.theme !== undefined ? patch.theme : base.theme,
     pointBudget: patch.pointBudget ?? base.pointBudget,
     pointSize: patch.pointSize ?? base.pointSize,
+    showPois: patch.showPois ?? base.showPois,
     panels: {
       left: { ...base.panels.left, ...patch.panels?.left },
       right: { ...base.panels.right, ...patch.panels?.right },

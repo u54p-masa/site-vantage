@@ -72,6 +72,20 @@
       "noReferenceSystem": "Cannot be displayed (no site transform)"
     }
   },
+  "pois": {
+    "title": "POIs",
+    "count": "POIs ({count})",
+    "countFiltered": "POIs ({shown} / {total})",
+    "filter": "Filter POIs",
+    "none": "Select a site to see its POIs.",
+    "off": "POIs are hidden. Turn them on in the display settings on the right panel.",
+    "loading": "Loading POIs…",
+    "empty": "This site has no POIs.",
+    "noMatch": "No POIs match the filter.",
+    "failed": "Cannot load the POIs. {reason}",
+    "metaFailed": "Cannot load the POI types. {reason}",
+    "untitled": "(Untitled)"
+  },
   "view": {
     "fit": "Fit all",
     "guide": "Select a site in the left panel to display its point cloud.",
@@ -86,7 +100,18 @@
     "pointSize": "Point size",
     "pointSizeValue": "{size} px",
     "budgetMillion": "{count} million points",
-    "budgetOku": "{count} million points"
+    "budgetOku": "{count} million points",
+    "showPois": "Show POIs"
+  },
+  "poiDetail": {
+    "title": "POI",
+    "close": "Clear the selection",
+    "type": "Type",
+    "group": "Group",
+    "updated": "Updated",
+    "description": "Description",
+    "focus": "Go to POI",
+    "none": "—"
   },
   "siteInfo": {
     "title": "Site information",

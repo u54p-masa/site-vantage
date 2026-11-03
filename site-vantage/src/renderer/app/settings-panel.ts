@@ -23,6 +23,10 @@ import { SettingsService } from '../services/settings.service.ts';
         <input type="range" data-testid="point-size" [min]="limits.pointSize.min" [max]="limits.pointSize.max" step="1" [value]="size()" (input)="onSize($event)" />
         <span class="value" data-testid="point-size-value">{{ i18n.t('settings.pointSizeValue', { size: size() }) }}</span>
       </label>
+      <label class="field check">
+        <input type="checkbox" data-testid="show-pois" [checked]="showPois()" (change)="onShowPois($event)" />
+        <span>{{ i18n.t('settings.showPois') }}</span>
+      </label>
     </div>
   `,
   styles: `
@@ -32,6 +36,8 @@ import { SettingsService } from '../services/settings.service.ts';
     select { flex: 1; min-width: 0; padding: 3px 6px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
     input { flex: 1; min-width: 0; accent-color: var(--accent); }
     .value { flex: none; width: 36px; text-align: right; }
+    .check { gap: 6px; cursor: pointer; }
+    .check input { flex: none; margin: 0; }
   `,
 })
 export class SettingsPanel {
@@ -40,6 +46,7 @@ export class SettingsPanel {
   protected readonly limits = SETTINGS_LIMITS;
   protected readonly budget = computed(() => this.#settings.settings().pointBudget);
   protected readonly size = computed(() => this.#settings.settings().pointSize);
+  protected readonly showPois = computed(() => this.#settings.settings().showPois);
 
   protected budgetLabel(points: number): string {
     if (this.i18n.language() === 'en') return this.i18n.t('settings.budgetMillion', { count: points / 1_000_000 });
@@ -52,5 +59,9 @@ export class SettingsPanel {
 
   protected onSize(e: Event): void {
     void this.#settings.patch({ pointSize: Number((e.target as HTMLInputElement).value) });
+  }
+
+  protected onShowPois(e: Event): void {
+    void this.#settings.patch({ showPois: (e.target as HTMLInputElement).checked });
   }
 }

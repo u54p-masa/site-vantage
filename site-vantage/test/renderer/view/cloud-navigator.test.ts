@@ -1,6 +1,6 @@
 // CloudNavigator(詳細設計 §1.5)。
 import { describe, expect, it } from 'vitest';
-import { CloudNavigator, writeCloudCamera } from '../../../src/renderer/view/cloud-navigator.ts';
+import { CloudNavigator, writeCloudCamera, type PointerNote } from '../../../src/renderer/view/cloud-navigator.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
 import { FrameScheduler, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
@@ -218,5 +218,138 @@ describe('CloudNavigator', () => {
     expect(c.position.toArray()).toEqual([1, 2, 3]);
     expect(c.fov).toBe(40);
     expect(c.up.toArray()).toEqual([0, 0, 1]);
+  });
+});
+
+// ---- POI(詳細設計 §9.4.6・§9.4.7)----
+
+function poiHarness() {
+  let now = 0;
+  const pending: ((t: number) => void)[] = [];
+  const frames = new FrameScheduler({ request: (cb) => pending.push(cb), cancel: () => undefined }, () => undefined);
+  const notes: PointerNote[] = [];
+  const changes: boolean[] = [];
+  const nav = new CloudNavigator({
+    frames,
+    camera: createViewCamera(),
+    size: () => ({ width: 1000, height: 500 }),
+    now: () => now,
+    active: () => true,
+    panDepth: () => 10,
+    moveSpeed: () => 1,
+    changed: (_c, byUser) => changes.push(byUser),
+    pointer: (n) => notes.push(n),
+  });
+  const tick = (t: number) => {
+    now = t;
+    for (const cb of pending.splice(0)) cb(t);
+  };
+  return { nav, notes, changes, tick, setNow: (t: number) => (now = t) };
+}
+
+describe('UT-680 ナビゲータはドラッグでない移動とクリックを知らせ、ドラッグとホイールの間はホバーを外す', () => {
+  const setup = () => {
+    const h = poiHarness();
+    const { canvas, win, fire } = targets();
+    h.nav.attach(canvas, win);
+    h.nav.set(CAM);
+    return { ...h, fire: (type: string, props: Record<string, unknown> = {}) => fire(canvas, type, { pointerId: 1, ...props }) };
+  };
+
+  it('a. ボタンを押さない pointermove は位置を知らせる', () => {
+    const h = setup();
+    h.fire('pointermove', { clientX: 30, clientY: 40 });
+    expect(h.notes).toEqual([{ kind: 'hover', x: 30, y: 40 }]);
+  });
+
+  it('b. 左の押下から 4 px 動いて離すとクリック。押下の間は見回しが動く', () => {
+    const h = setup();
+    h.fire('pointerdown', { clientX: 100, clientY: 100, button: 0 });
+    h.fire('pointermove', { clientX: 104, clientY: 100 });
+    expect(h.nav.camera!.yaw).not.toBe(CAM.yaw);
+    h.fire('pointerup', { clientX: 104, clientY: 100 });
+    expect(h.notes.at(-1)).toEqual({ kind: 'click', x: 104, y: 100 });
+  });
+
+  it('c. 4.01 px はクリックでなく、ドラッグの間はホバーを外す', () => {
+    const h = setup();
+    h.fire('pointerdown', { clientX: 100, clientY: 100, button: 0 });
+    h.fire('pointermove', { clientX: 104.01, clientY: 100 });
+    expect(h.notes).toEqual([{ kind: 'leave' }]);
+    h.fire('pointerup', { clientX: 104.01, clientY: 100 });
+    expect(h.notes.some((n) => n.kind === 'click')).toBe(false);
+  });
+
+  it('d. Shift の左の押下、e. 右の押下は 0 px で離してもクリックでない', () => {
+    const h = setup();
+    h.fire('pointerdown', { clientX: 10, clientY: 10, button: 0, shiftKey: true });
+    h.fire('pointerup', { clientX: 10, clientY: 10 });
+    h.fire('pointerdown', { clientX: 10, clientY: 10, button: 2 });
+    h.fire('pointerup', { clientX: 10, clientY: 10 });
+    expect(h.notes.some((n) => n.kind === 'click')).toBe(false);
+  });
+
+  it('f. pointerleave と g. ホイールはホバーを外す', () => {
+    const h = setup();
+    h.fire('pointerleave');
+    h.fire('wheel', { clientX: 10, clientY: 10, deltaY: 80 });
+    expect(h.notes).toEqual([{ kind: 'leave' }, { kind: 'leave' }]);
+  });
+
+  it('Escape は移動のキーと同じ条件で受けたときだけ知らせる', () => {
+    const h = poiHarness();
+    h.nav.set(CAM);
+    h.nav.keydown(key('Escape'));
+    h.nav.keydown(key('Escape', { tagName: 'INPUT', type: 'text' }));
+    h.nav.keydown(key('Escape', null, { altKey: true }));
+    expect(h.notes).toEqual([{ kind: 'escape' }]);
+  });
+});
+
+describe('UT-681 視点の移動は 500 ms の 3 次の ease-out で位置だけを移し、操作で止まる', () => {
+  const FROM: CloudCamera = { position: [0, 0, 0], yaw: 30, pitch: -10, fov: 60 };
+  const TO: CloudCamera = { ...FROM, position: [10, 0, 0] };
+
+  it('x が 0・8.75・10・10 で、向きと画角が変わらず、各段は利用者の操作', () => {
+    const h = poiHarness();
+    h.nav.set(FROM);
+    h.changes.length = 0;
+    h.nav.flyTo(TO);
+    const xs: number[] = [];
+    for (const t of [0, 250, 500, 600]) {
+      h.tick(t);
+      xs.push(h.nav.camera!.position[0]);
+    }
+    expect(xs[0]).toBeCloseTo(0);
+    expect(xs[1]).toBeCloseTo(8.75);
+    expect(xs.slice(2)).toEqual([10, 10]);
+    expect([h.nav.camera!.yaw, h.nav.camera!.pitch, h.nav.camera!.fov]).toEqual([30, -10, 60]);
+    expect(h.changes.length).toBeGreaterThan(0);
+    expect(h.changes.every((byUser) => byUser)).toBe(true);
+  });
+
+  it.each([
+    ['a. 押下', (n: CloudNavigator) => n.down(0, 0, 0, {})],
+    ['b. ホイール', (n: CloudNavigator) => n.wheel(500, 250, 0)],
+    ['c. W キー', (n: CloudNavigator) => void n.keydown(key('KeyW'))],
+  ])('%s でその位置で止まり、以後は操作に従う', (_name, act) => {
+    const h = poiHarness();
+    h.nav.set(FROM);
+    h.nav.flyTo(TO);
+    h.tick(0);
+    h.tick(250);
+    const at = h.nav.camera!.position[0];
+    act(h.nav);
+    h.nav.keyup({ code: 'KeyW', shiftKey: false });
+    h.tick(500);
+    h.tick(600);
+    expect(h.nav.camera!.position[0]).toBeCloseTo(at);
+  });
+
+  it('視点が無ければ何もしない', () => {
+    const h = poiHarness();
+    h.nav.flyTo(TO);
+    h.tick(500);
+    expect(h.nav.camera).toBeNull();
   });
 });

@@ -225,17 +225,33 @@ export class IvionClient {
   }
 
   /** 認証付きの要求(詳細設計 §5.2)。path はインスタンスの下のパス。 */
-  async authorizedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  authorizedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+    return this.#authorized(`${this.baseUrl}${path}`, init);
+  }
+
+  /** インスタンスと同じオリジンの絶対 URL への認証付きの要求(詳細設計 §9.3.1)。別のオリジンは invalidArgument。401 の扱いは authorizedFetch と同じ。 */
+  authorizedFetchUrl(url: string, init: RequestInit = {}): Promise<Response> {
+    let origin: string;
+    try {
+      origin = new URL(url).origin;
+    } catch {
+      return Promise.reject(new IvionError('invalidArgument'));
+    }
+    if (origin !== new URL(this.baseUrl).origin) return Promise.reject(new IvionError('invalidArgument'));
+    return this.#authorized(url, init);
+  }
+
+  async #authorized(url: string, init: RequestInit): Promise<Response> {
     if (this.#view.state !== 'loggedIn' && this.#view.state !== 'restoring') throw new IvionError('forbidden');
     if (this.#access === null || this.#expiringSoon(this.#access)) await this.#freshFor(init.signal);
     const used = this.#access;
     if (used === null) throw new IvionError('forbidden');
-    const first = await this.#withToken(path, init, used);
+    const first = await this.#withToken(url, init, used);
     if (first.status !== 401) return first;
     await first.body?.cancel().catch(() => undefined);
     if (this.#access === used) await this.#freshFor(init.signal);
     if (this.#access === null) throw new IvionError('forbidden');
-    const second = await this.#withToken(path, init, this.#access);
+    const second = await this.#withToken(url, init, this.#access);
     if (second.status === 401) {
       await second.body?.cancel().catch(() => undefined);
       throw new IvionError('forbidden', { status: 401 });
@@ -253,10 +269,10 @@ export class IvionClient {
     }
   }
 
-  #withToken(path: string, init: RequestInit, token: string): Promise<Response> {
+  #withToken(url: string, init: RequestInit, token: string): Promise<Response> {
     const headers = new Headers(init.headers);
     headers.set('X-Authorization', `Bearer ${token}`);
-    return this.rawFetch(`${this.baseUrl}${path}`, { ...init, headers });
+    return this.rawFetch(url, { ...init, headers });
   }
 
   #expiringSoon(token: string): boolean {
@@ -386,12 +402,17 @@ export function jsonPost(body: unknown, signal?: AbortSignal): RequestInit {
 
 /** 本文を maxBytes まで読む。Content-Length の有無によらず、超えたら受信を切って invalid。 */
 export async function readTextLimited(response: Response, maxBytes: number, reason: InvalidReason): Promise<string> {
+  return new TextDecoder().decode(await readBytesLimited(response, maxBytes, reason));
+}
+
+/** 本文のバイト列を maxBytes まで読む。流しながら数え、超えたら受信を切って invalid。 */
+export async function readBytesLimited(response: Response, maxBytes: number, reason: InvalidReason): Promise<Uint8Array> {
   if (Number(response.headers.get('content-length') ?? Number.NaN) > maxBytes) {
     await response.body?.cancel().catch(() => undefined);
     throw new IvionError('invalid', { reason });
   }
   const reader = response.body?.getReader();
-  if (reader === undefined) return '';
+  if (reader === undefined) return new Uint8Array(0);
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
@@ -404,7 +425,8 @@ export async function readTextLimited(response: Response, maxBytes: number, reas
     }
     chunks.push(value);
   }
-  return new TextDecoder().decode(Buffer.concat(chunks));
+  const joined = Buffer.concat(chunks);
+  return new Uint8Array(joined.buffer, joined.byteOffset, joined.byteLength);
 }
 
 /** JSON の応答。読めなければ invalid。 */

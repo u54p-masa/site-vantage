@@ -14,3 +14,21 @@ export const MAX_NODE_DEPTH = 8;
 export const NODE_RETRY_AFTER_MS = 30_000;
 /** dataset:open の同時の数。 */
 export const MAX_DATASET_OPENS = 4;
+
+// ---- POI(詳細設計 §9.4.9) ----
+
+/** 印の直径(CSS px): 通常・選択中。 */
+export const POI_MARKER_PX = 28;
+export const POI_SELECTED_PX = 36;
+/** 台の中の絵の四角(CSS px)。 */
+export const POI_ICON_PX = 20;
+/** 一覧の行の絵(CSS px)。 */
+export const POI_LIST_ICON_PX = 16;
+/** アトラスの 1 区画の px と、縦横の区画の数。 */
+export const POI_ATLAS_CELL_PX = 64;
+export const POI_ATLAS_GRID = 16;
+/** クリックとして許す押下から離すまでの移動(px)。 */
+export const POI_CLICK_SLOP_PX = 4;
+/** 視点の移動: POI から手前へ置く距離(m)と時間(ms)。 */
+export const POI_FOCUS_DISTANCE_M = 8;
+export const POI_FOCUS_MS = 500;

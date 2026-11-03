@@ -86,3 +86,43 @@ describe('UT-365 サイトの節の見出しに再読み込みのアイコンボ
     }
   });
 });
+
+describe('UT-700 POI の説明は文字の差し込みで出し、HTML として組み込まない', () => {
+  const detail = read('app/poi-detail.ts');
+  const list = read('app/poi-list.ts');
+
+  it('innerHTML・outerHTML・bypassSecurityTrust が無く、iframe・object・embed を使わない', () => {
+    for (const src of [detail, list]) {
+      for (const word of ['innerHTML', 'outerHTML', 'bypassSecurityTrust', '<iframe', '<object', '<embed']) expect(src).not.toContain(word);
+      expect(src).toMatch(/<img \[src\]="url" alt="" \/>/);
+    }
+  });
+
+  it('説明を {{ }} の差し込みで出し、white-space: pre-line を持つ', () => {
+    const desc = /<div class="desc" data-testid="poi-detail-description">([\s\S]*?)<\/div>/.exec(detail)?.[1] ?? '';
+    expect(desc.trim()).toMatch(/^\{\{[^}]*d\.description[^}]*\}\}$/);
+    expect(detail).toMatch(/\.desc \{[^}]*white-space: pre-line/);
+  });
+});
+
+describe('UT-701 表示の設定に「POI を表示」を置き、辞書に pois と poiDetail の節がある', () => {
+  it('チェックボックスが showPois を表示し、変えると showPois だけの patch を出す', () => {
+    const src = read('app/settings-panel.ts');
+    expect(src).toMatch(/<input type="checkbox" data-testid="show-pois" \[checked\]="showPois\(\)" \(change\)="onShowPois\(\$event\)" \/>/);
+    expect(src).toContain(`{{ i18n.t('settings.showPois') }}`);
+    expect(src).toContain('protected readonly showPois = computed(() => this.#settings.settings().showPois);');
+    expect(src).toMatch(/onShowPois\(e: Event\): void \{\s*void this\.#settings\.patch\(\{ showPois: \(e\.target as HTMLInputElement\)\.checked \}\);\s*\}/);
+  });
+
+  it('ja と en の両方に pois と poiDetail の節があり、値が空でない', () => {
+    for (const lang of ['ja', 'en']) {
+      const d = dict(lang);
+      for (const section of ['pois', 'poiDetail']) {
+        const values = Object.values(d[section] as Record<string, unknown>);
+        expect(values.length, `${lang}.${section}`).toBeGreaterThan(0);
+        for (const v of values) expect(typeof v === 'string' && v.length > 0, `${lang}.${section}`).toBe(true);
+      }
+      expect((d['settings'] as Record<string, string>)['showPois']).toBeTruthy();
+    }
+  });
+});

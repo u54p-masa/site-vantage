@@ -72,6 +72,20 @@
       "noReferenceSystem": "表示できません(サイトへの変換が無い)"
     }
   },
+  "pois": {
+    "title": "POI",
+    "count": "POI({count})",
+    "countFiltered": "POI({shown} / {total})",
+    "filter": "POI を絞り込む",
+    "none": "サイトを選ぶと POI が出ます。",
+    "off": "POI を表示していません。右パネルの表示の設定で切り替えます。",
+    "loading": "POI を読み込んでいます…",
+    "empty": "このサイトに POI はありません。",
+    "noMatch": "絞り込みに一致する POI がありません。",
+    "failed": "POI を読めません。{reason}",
+    "metaFailed": "POI の種別を読めません。{reason}",
+    "untitled": "(タイトルなし)"
+  },
   "view": {
     "fit": "全体を表示",
     "guide": "左のパネルでサイトを選ぶと、点群を表示します。",
@@ -86,7 +100,18 @@
     "pointSize": "点の大きさ",
     "pointSizeValue": "{size} px",
     "budgetMillion": "{count} 万点",
-    "budgetOku": "{count} 億点"
+    "budgetOku": "{count} 億点",
+    "showPois": "POI を表示"
+  },
+  "poiDetail": {
+    "title": "POI",
+    "close": "選択を外す",
+    "type": "種別",
+    "group": "グループ",
+    "updated": "更新日時",
+    "description": "説明",
+    "focus": "視点を移す",
+    "none": "—"
   },
   "siteInfo": {
     "title": "サイトの情報",
