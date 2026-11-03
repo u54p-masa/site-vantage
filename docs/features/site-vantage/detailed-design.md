@@ -9,6 +9,8 @@ updated: 2026-11-03
 > V字の下段。上位: [`functional-design.md`](functional-design.md) / 対になる試験仕様: [`test-unit.md`](test-unit.md)(単体試験)。
 >
 > この文書は地図であり、正はコードとテスト。主題は移植の地図で、各ファイルの移植元と変更点、移植元に無い契約だけを書く。
+>
+> パーツ: §9(POI の表示)は [detailed-design/poi.md](detailed-design/poi.md)。
 
 ## 1. ファイル構成設計
 
@@ -39,7 +41,7 @@ site-vantage/
 | `window.ts` | BE `src/main/window.ts` | `windowOptions`・`hardenWebContents`・`hardenSession` だけを写す。`CloseGuard` など保存の確認は除く |
 | `app-protocol.ts` | BE `src/main/app-protocol.ts` | host を `site-vantage` にする。CSP は同じ値で、`connect-src 'self'` を保つ |
 | `network-guard.ts` | BE `src/main/network-guard.ts` | `NetworkGuard` はそのままでレンダラの `defaultSession` に掛ける。通信専用セッションの許可の判定 `OriginAllowlist` を足す(§5.9) |
-| `ipc.ts` | BE `src/main/ipc.ts` | `isTrustedSender` に主フレームの検査を足し(§3.2)、引数の検証の形を写し、チャネルを §3.2 へ替える |
+| `ipc.ts` | BE `src/main/ipc.ts` | `isTrustedSender` に主フレームの検査を足し(機能設計 §1.3)、引数の検証の形を写し、チャネルを §3.2 へ替える |
 | `test-hooks.ts` | BE `src/main/test-hooks.ts` | 口の中身を §3.4 へ替える |
 | `ivion-client.ts` | 新規。要求の組み立ては MM `point-cloud-streaming.service.ts`、ログインは `ng-apps/projects/home/src/app/ivion-user-count.service.ts` | 1 インスタンス 1 個。トークンの保持と更新、認証付き要求、エラーの分類を持つ |
 | `auth-flow.ts` | 新規 | mandate の状態機械(§5.1) |
@@ -49,6 +51,8 @@ site-vantage/
 | `safe-log.ts` | 新規 | ログの唯一の出口(§5.8) |
 | `address-policy.ts` | 新規 | 署名付き URL の先の検証(§5.3) |
 | `dataset-compat.ts` | 新規 | metadata の適合判定(§5.4) |
+
+POI の表示で足す・変えるファイルは §9.1。
 
 ### 1.3. プリロードと共有 `src/preload/`・`src/shared/`
 
@@ -132,7 +136,6 @@ site-vantage/
 - 不変条件: `instances` はレンダラの `settings:update` で変えられない。`instances:add` と `instances:remove` だけが書く。
 - JSON として読めないとき・`version` が新しいときは `settings.json.broken` へ退避し(1 世代)、既定で起動して `settings:get` の `loadFailed` を真にする。
 - 読んだ項目の値だけが範囲の外なら、その項目を既定にして知らせない。`settings:update` の範囲外の値は拒む。
-- 中央パネルの下限 320 px を保てないときに詰めるのは表示の幅だけで、保存した幅は変えない。
 
 ### 2.2. `tokens.json`
 
@@ -209,7 +212,7 @@ site-vantage/
 
 `layer` は `cloud`・`visibility`。`offset` と `size` は安全な範囲の非負の整数で、`size` は正。`requestId` は正の整数で、未完了の ID と重なれば拒む。`cloud:cancel` の列は 1,024 件まで。`instances:add` の URL は 2,048 字、表示名は 200 字まで。
 
-`isTrustedSender` は次のすべてを満たす呼び出しだけを受ける。`event.sender` がアプリのウィンドウの `webContents` であること、`event.senderFrame` がその `mainFrame` であること(サブフレームと worker を拒む)、フレームの URL が `app://site-vantage/` で始まること。
+POI の口(`pois:list`・`poi:icon`)は §9.3。
 
 メイン → レンダラのイベントは `auth:changed` の 1 本で、`{instanceId, state, refresh?, reason?, username?, remainingSeconds?, confirmFailing?}` を運ぶ。
 
