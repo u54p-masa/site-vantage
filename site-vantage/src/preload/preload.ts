@@ -19,6 +19,7 @@ const bridge: SiteVantageBridge = {
   siteOpen: (siteId) => ipcRenderer.invoke(CHANNELS.siteOpen, siteId),
   siteClose: () => ipcRenderer.invoke(CHANNELS.siteClose),
   datasetOpen: (handle, datasetId) => ipcRenderer.invoke(CHANNELS.datasetOpen, handle, datasetId),
+  siteModel: (handle) => ipcRenderer.invoke(CHANNELS.siteModel, handle),
   cloudReadHierarchy: (request) => ipcRenderer.invoke(CHANNELS.cloudReadHierarchy, request),
   cloudReadNode: (request) => ipcRenderer.invoke(CHANNELS.cloudReadNode, request),
   cloudCancel: (requestIds) => ipcRenderer.invoke(CHANNELS.cloudCancel, requestIds),

@@ -1,0 +1,207 @@
+// CropController(詳細設計 §10.4・§10.7・§10.8)。CloudView と CropLayer は実物の型から口を取った偽物にする。
+import { describe, expect, it, vi } from 'vitest';
+import type { CropBox } from '../../../src/shared/crop.ts';
+import { projectToScreen, type CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
+import type { CloudView } from '../../../src/renderer/view/cloud-view.ts';
+import { cropHandleId } from '../../../src/renderer/view/crop-box.ts';
+import { CropController, type CropControllerDeps, type CropCursor } from '../../../src/renderer/view/crop-controller.ts';
+import type { CropLayer, CropLayerState } from '../../../src/renderer/view/crop-layer.ts';
+
+const BOX: CropBox = { center: [0, 0, 0], size: [4, 4, 2], yaw: 0 };
+const OTHER: CropBox = { center: [1, 1, 1], size: [2, 2, 2], yaw: 0.5 };
+const lookAt = (position: readonly [number, number, number]): CloudCamera => ({ position, yaw: (Math.atan2(-position[1], -position[0]) * 180) / Math.PI, pitch: (Math.atan2(-position[2], Math.hypot(position[0], position[1])) * 180) / Math.PI, fov: 90 });
+
+function harness() {
+  let camera: CloudCamera | null = lookAt([10, 0, 3]);
+  const setCrop = vi.fn<CloudView['setCrop']>();
+  const update = vi.fn<CropLayer['update']>();
+  const view: Pick<CloudView, 'setCrop'> = { setCrop };
+  const layer: Pick<CropLayer, 'update'> = { update };
+  const changed: [CropBox, boolean][] = [];
+  const cursors: CropCursor[] = [];
+  const deps: CropControllerDeps = {
+    view,
+    layer,
+    camera: () => camera,
+    size: () => ({ width: 200, height: 200 }),
+    near: () => 0.1,
+    changed: (box, done) => void changed.push([box, done]),
+    reselectNow: vi.fn(),
+    requestReselect: vi.fn(),
+    requestRender: vi.fn(),
+    cursor: (c) => void cursors.push(c),
+  };
+  const c = new CropController(deps);
+  /** 取っ手の画面の位置(識別で引く)。 */
+  const at = (id: string): [number, number] => {
+    const h = c.handles().find((p) => cropHandleId(p.handle) === id)!;
+    if (h.point !== undefined) return [h.point.px[0], h.point.px[1]];
+    const s = h.segments![Math.floor(h.segments!.length / 2)]!;
+    return [(s.pa[0] + s.pb[0]) / 2, (s.pa[1] + s.pb[1]) / 2];
+  };
+  return { c, setCrop, update, changed, cursors, deps, at, setCamera: (cam: CloudCamera | null) => (camera = cam), camera: () => camera };
+}
+
+describe('UT-830 CropController は箱を CloudView と CropLayer へ当て、自分が出した箱と同じ参照なら何もしない', () => {
+  it('a. 箱 b. null c. changed で出した箱を渡し直す', () => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    expect(h.setCrop.mock.calls).toEqual([[BOX]]);
+    h.c.prepareFrame();
+    expect(h.update.mock.lastCall?.[0]).toMatchObject({ box: BOX });
+    h.c.setCrop(null);
+    expect(h.setCrop.mock.lastCall).toEqual([null]);
+    expect(h.update.mock.lastCall).toEqual([null]);
+
+    h.c.setCrop(BOX);
+    const [x, y] = h.at('face:x+');
+    h.c.down(x, y);
+    h.c.move(x, y + 10);
+    const emitted = h.changed.at(-1)![0];
+    const calls = [h.setCrop.mock.calls.length, h.update.mock.calls.length];
+    h.c.up();
+    h.c.setCrop(emitted);
+    expect([h.setCrop.mock.calls.length, h.update.mock.calls.length]).toEqual(calls);
+  });
+});
+
+describe('UT-831 ドラッグは動くたびに changed(箱, 偽) を出し、離した時だけ changed(箱, 真)', () => {
+  it('a. 取っ手の外 b. 面の丸 c. 箱が null', () => {
+    const h = harness();
+    expect(h.c.down(100, 100)).toBe(false);
+    h.c.setCrop(BOX);
+    expect(h.c.down(2, 2)).toBe(false);
+    expect(h.changed).toEqual([]);
+    const [x, y] = h.at('face:x+');
+    expect(h.c.down(x, y)).toBe(true);
+    h.c.move(x, y - 10);
+    h.c.move(x, y - 20);
+    h.c.up();
+    expect(h.changed.map(([, d]) => d)).toEqual([false, false, true]);
+    expect(h.changed[2]![0]).toBe(h.changed[1]![0]);
+    expect(h.changed[2]![0]).not.toEqual(BOX);
+  });
+});
+
+describe('UT-832 取り消しは押した時の箱へ戻して changed(押した時の箱, 偽) を出す', () => {
+  it('a. ドラッグ中 b. ドラッグしていない間', () => {
+    const h = harness();
+    h.c.cancel();
+    expect(h.changed).toEqual([]);
+    h.c.setCrop(BOX);
+    const [x, y] = h.at('face:x+');
+    h.c.down(x, y);
+    h.c.move(x, y - 10);
+    h.c.move(x, y - 20);
+    h.c.cancel();
+    expect(h.changed.at(-1)).toEqual([BOX, false]);
+    expect(h.setCrop.mock.lastCall).toEqual([BOX]);
+    const n = h.changed.length;
+    h.c.up();
+    expect(h.changed).toHaveLength(n);
+    expect(h.c.dragging).toBe(false);
+  });
+});
+
+describe('UT-833 ドラッグ中に別の箱が来たらドラッグを捨てて置き換え、保存しない', () => {
+  it.each([
+    ['a. 別の箱', OTHER],
+    ['b. null', null],
+  ])('%s', (_n, next) => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    const [x, y] = h.at('face:x+');
+    h.c.down(x, y);
+    h.c.setCrop(next);
+    const n = h.changed.length;
+    h.c.move(x, y - 10);
+    h.c.up();
+    expect(h.changed).toHaveLength(n);
+    expect(h.c.box).toBe(next);
+    if (next === null) expect(h.update.mock.lastCall).toEqual([null]);
+  });
+});
+
+describe('UT-834 定まらない移動では直前の箱のまま置く', () => {
+  it('光線が法線とほぼ平行な位置への move は changed を出さない', () => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    const [x, y] = h.at('face:x+');
+    h.c.down(x, y);
+    h.c.move(x, y - 10);
+    const first = h.changed.at(-1)![0];
+    // カメラ (10, 0, 3) から (0, 0, 3) への光線は法線 (1, 0, 0) と平行。
+    const p = projectToScreen(h.camera()!, [0, 0, 3], 200, 200);
+    h.c.move(p.x, p.y);
+    expect(h.changed).toHaveLength(1);
+    expect(h.c.box).toBe(first);
+    h.c.up();
+    expect(h.changed.at(-1)).toEqual([first, true]);
+  });
+});
+
+describe('UT-835 カーソルは取っ手の上で grab、ドラッグ中は grabbing、他は既定', () => {
+  it('順に grab・既定・grabbing・既定・既定', () => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    const [x, y] = h.at('face:x+');
+    h.c.hover(x, y);
+    h.c.hover(2, 2);
+    h.c.down(x, y);
+    h.c.move(x, y - 10);
+    h.c.up();
+    h.c.hover(2, 2);
+    expect(h.cursors).toEqual(['grab', '', 'grabbing', 'grab', '']);
+    h.c.hover(...h.at('face:x+'));
+    h.c.setCrop(null);
+    expect(h.cursors.slice(-2)).toEqual(['grab', '']);
+  });
+});
+
+describe('UT-836 描く前に箱があれば今のカメラで取っ手を置き直して層を書く', () => {
+  it('a. カメラを動かして 2 回 b. 箱が null', () => {
+    const h = harness();
+    h.c.prepareFrame();
+    expect(h.update).not.toHaveBeenCalled();
+    h.c.setCrop(BOX);
+    const before = h.update.mock.calls.length;
+    h.c.prepareFrame();
+    const first = h.update.mock.lastCall![0] as CropLayerState;
+    h.setCamera(lookAt([0, 12, 4]));
+    h.c.prepareFrame();
+    const second = h.update.mock.lastCall![0] as CropLayerState;
+    expect(h.update.mock.calls.length - before).toBe(2);
+    const face = (s: CropLayerState) => s.handles.find((p) => cropHandleId(p.handle) === 'face:x+')?.point?.px;
+    expect(face(first)).not.toEqual(face(second));
+    const px = projectToScreen(h.camera()!, [2, 0, 0], 200, 200);
+    expect(face(second)).toEqual([px.x, px.y]);
+  });
+});
+
+describe('UT-W403 CropController の状態の分岐', () => {
+  it('a. ドラッグしていない間の move と up b. 箱が null の hover c. 同じ箱を 2 回', () => {
+    const h = harness();
+    h.c.move(10, 10);
+    h.c.up();
+    h.c.hover(10, 10);
+    expect(h.changed).toEqual([]);
+    expect(h.cursors).toEqual([]);
+    h.c.setCrop(OTHER);
+    h.c.setCrop(OTHER);
+    expect(h.setCrop).toHaveBeenCalledOnce();
+    // カメラが無ければ押しても受けない。
+    h.setCamera(null);
+    expect(h.c.down(100, 100)).toBe(false);
+  });
+
+  it.each(['corner:+++', 'face:z+', 'arc', 'axis:y'])('d. %s の down・move・up が changed に出る', (id) => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    const [x, y] = h.at(id);
+    expect(h.c.down(x, y)).toBe(true);
+    h.c.move(x + 12, y + 7);
+    h.c.up();
+    expect(h.changed.at(-1)![1]).toBe(true);
+    expect(h.changed.at(-1)![0]).not.toEqual(BOX);
+  });
+});

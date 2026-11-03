@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Scene } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CLOUD_FRAGMENT_SHADER, createCloudMaterial, createSharedUniforms } from '../../../src/renderer/view/cloud-material.ts';
+import { CLOUD_FRAGMENT_SHADER, CLOUD_VERTEX_SHADER, createCloudMaterial, createSharedUniforms, setCeilingPlane, setCropMatrix } from '../../../src/renderer/view/cloud-material.ts';
 import { CloudView } from '../../../src/renderer/view/cloud-view.ts';
 
 describe('cloud-material', () => {
@@ -15,12 +15,12 @@ describe('cloud-material', () => {
     expect(vs).not.toMatch(/\bmodelMatrix\b/);
     expect(vs).not.toMatch(/\bviewMatrix\b/);
     expect(material.vertexColors).toBe(true);
-    // uniform は固定 px と画素比だけで、クロップ・プレビュー・強調を持たない。
-    expect([...(vs + CLOUD_FRAGMENT_SHADER).matchAll(/uniform\s+\w+\s+(\w+)/g)].map((m) => m[1])).toEqual(['uFixedPx', 'uPixelRatio']);
-    expect(Object.keys(material.uniforms)).toEqual(['uFixedPx', 'uPixelRatio']);
-    expect(vs + CLOUD_FRAGMENT_SHADER).not.toMatch(/crop|preview|highlight/i);
-    // 全ノードで共有し、設定で変えられる。
-    expect(material.uniforms).toBe(shared);
+    // uniform は固定 px と画素比とクロップ(uCrop・uCropMatrix)と天井(uCeiling・uCeilingPlane)だけで、プレビュー・強調を持たない(詳細設計 §10.5・§12.5)。
+    expect([...(vs + CLOUD_FRAGMENT_SHADER).matchAll(/uniform\s+\w+\s+(\w+)/g)].map((m) => m[1])).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCropMatrix', 'uCeiling', 'uCeilingPlane']);
+    expect(Object.keys(material.uniforms)).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCeiling', 'uCropMatrix', 'uCeilingPlane']);
+    expect(vs + CLOUD_FRAGMENT_SHADER).not.toMatch(/preview|highlight/i);
+    // 共有の uniform は全ノードで同じ物で、設定で変えられる。
+    for (const name of ['uFixedPx', 'uPixelRatio', 'uCrop']) expect(material.uniforms[name]).toBe(shared[name]);
     const view = new CloudView(new Scene(), { loadNode: () => new Promise(() => undefined), loadProxy: () => new Promise(() => undefined) }, { stats: () => undefined, changed: () => undefined });
     view.setPointSize(5);
     expect(view.sharedUniforms.uFixedPx.value).toBe(5);
@@ -31,5 +31,53 @@ describe('cloud-material', () => {
     const dir = join(process.cwd(), 'src/renderer/view');
     const sources = readdirSync(dir).filter((f) => f.endsWith('.ts')).map((f) => readFileSync(join(dir, f), 'utf8'));
     expect(sources.some((s) => s.includes('ColorManagement.enabled = false'))).toBe(true);
+  });
+});
+
+describe('UT-839 シェーダは共有の uCrop が真のときだけ K × (l, 1) の 3 軸のどれかが 1 を超える点を捨てる', () => {
+  it('uCrop は 2 つの材質で同じ物、uCropMatrix はノードごとに別', () => {
+    const shared = createSharedUniforms();
+    const a = createCloudMaterial(shared);
+    const b = createCloudMaterial(shared);
+    expect(a.uniforms.uCrop).toBe(b.uniforms.uCrop);
+    expect(a.uniforms.uCropMatrix).not.toBe(b.uniforms.uCropMatrix);
+    setCropMatrix(a, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    // three の行列は列優先で持つ。
+    expect([...a.uniforms.uCropMatrix.value.elements]).toEqual([1, 5, 9, 0, 2, 6, 10, 0, 3, 7, 11, 0, 4, 8, 12, 1]);
+    expect([...b.uniforms.uCropMatrix.value.elements]).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    a.dispose();
+    b.dispose();
+  });
+
+  it('判定は uCrop の条件の内で、abs の 3 軸と 1.0 を比べ、modelMatrix を使わない', () => {
+    const block = /if \(uCrop\) \{([\s\S]*?)\n  \}/.exec(CLOUD_VERTEX_SHADER)![1]!;
+    expect(block).toContain('(uCropMatrix * vec4(position, 1.0)).xyz');
+    expect(block).toContain('any(greaterThan(abs(q), vec3(1.0)))');
+    expect(CLOUD_VERTEX_SHADER).not.toMatch(/\bmodelMatrix\b/);
+    // 判定の外では uCropMatrix を使わない。
+    expect(CLOUD_VERTEX_SHADER.replace(block, '').match(/uCropMatrix/g)).toHaveLength(1);
+  });
+});
+
+describe('UT-1027 材質は共有の uCeiling とノードごとの uCeilingPlane で天井より上の点を捨てる', () => {
+  it('1〜3', () => {
+    const shared = createSharedUniforms();
+    const a = createCloudMaterial(shared);
+    const b = createCloudMaterial(shared);
+    expect(a.uniforms.uCeiling).toBe(b.uniforms.uCeiling);
+    expect(a.uniforms.uCeiling).toBe(shared.uCeiling);
+    expect(shared.uCeiling.value).toBe(false);
+    expect(a.uniforms.uCeilingPlane).not.toBe(b.uniforms.uCeilingPlane);
+    setCeilingPlane(a, [1, 2, 3, 4]);
+    expect(a.uniforms.uCeilingPlane.value.toArray()).toEqual([1, 2, 3, 4]);
+    expect(b.uniforms.uCeilingPlane.value.toArray()).toEqual([0, 0, 0, 0]);
+    // 天井の判定は uCeiling が真で dot(P.xyz, position) + P.w > 0 の点を、クロップの外と同じ形で捨てる。
+    const vs = a.vertexShader;
+    const ceiling = /if \(uCeiling && dot\(uCeilingPlane\.xyz, position\) \+ uCeilingPlane\.w > 0\.0\) \{([\s\S]*?)\}/.exec(vs);
+    expect(ceiling).not.toBeNull();
+    const discard = (body: string) => body.replace(/\/\/.*\n/g, '').replace(/\s+/g, ' ').trim();
+    const crop = /if \(any\(greaterThan\(abs\(q\), vec3\(1\.0\)\)\)\) \{([\s\S]*?)\}/.exec(vs);
+    expect(discard(ceiling![1]!)).toBe(discard(crop![1]!));
+    expect(discard(ceiling![1]!)).toContain('gl_PointSize = 0.0; return;');
   });
 });

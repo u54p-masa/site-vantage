@@ -36,7 +36,7 @@ describe('UT-282 言語は既定が OS の言語で、再起動なしで切り�
     let active = 'en';
     const words: Record<string, string> = { ja: 'はい', en: 'yes' };
     const s = new I18nService({ translate: (() => words[active]) as never, setActiveLang: ((l: string) => (active = l)) as never, load: (() => of({})) as never }, () => undefined);
-    const settingsUpdate = vi.fn(async (p: Parameters<typeof mergeSettings>[1]) => ok(mergeSettings(DEFAULT_SETTINGS, p)));
+    const settingsUpdate = vi.fn(async (p: Parameters<typeof mergeSettings>[1]) => ok({ settings: mergeSettings(DEFAULT_SETTINGS, p), saved: true }));
     const settings = new SettingsService({ settingsGet: async () => ok({ settings: DEFAULT_SETTINGS, osLanguage: 'en', encryptionAvailable: true, loadFailed: false }), settingsUpdate });
     await s.setLanguage('en');
     expect(s.t('k')).toBe('yes');

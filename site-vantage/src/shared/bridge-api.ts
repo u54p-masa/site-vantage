@@ -1,5 +1,7 @@
 // preload が window.siteVantage に出す口とチャネル名・DTO・引数の検証(詳細設計 §3.2)。型の正はこのファイルで、main と preload の両方が使う。
 // shared は Node も electron も import しない。
+import { parseCropPatch, type CropPatch, type CropRow } from './crop.ts';
+import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './dollhouse.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result } from './result.ts';
 
@@ -18,6 +20,7 @@ export const CHANNELS = {
   sitesList: 'sites:list',
   siteOpen: 'site:open',
   siteClose: 'site:close',
+  siteModel: 'site:model',
   datasetOpen: 'dataset:open',
   cloudReadHierarchy: 'cloud:read-hierarchy',
   cloudReadNode: 'cloud:read-node',
@@ -46,6 +49,10 @@ export interface AppSettings {
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
+  /** クロップ中のサイトの箱(書いた順。詳細設計 §10.2.2)。 */
+  readonly crops: readonly CropRow[];
+  /** サイトごとの表示の種類と天井の高さ(書いた順。詳細設計 §12.2.3)。 */
+  readonly dollhouses: readonly DollhouseRow[];
 }
 
 /** settings:update の引数。パネルは片方・片方の項目だけでもよい。 */
@@ -55,6 +62,16 @@ export interface SettingsPatch {
   readonly panels?: { readonly left?: Partial<PanelSettings>; readonly right?: Partial<PanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
+  /** クロップの箱の 1 組の書きか消し(列の全体は運ばない。詳細設計 §10.3.1)。 */
+  readonly crop?: CropPatch;
+  /** ドールハウスの表示の状態の 1 組の書き(詳細設計 §12.3.2)。 */
+  readonly dollhouse?: DollhousePatch;
+}
+
+/** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */
+export interface SettingsUpdated {
+  readonly settings: AppSettings;
+  readonly saved: boolean;
 }
 
 /** 既定値と範囲(機能設計 §2.6・§2.7)。main が丸めに使い、レンダラが入力の範囲に使う。 */
@@ -74,6 +91,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
+  crops: [],
+  dollhouses: [],
 };
 
 /** settings:get の値。 */
@@ -167,6 +186,23 @@ export interface SiteOpened {
   readonly datasets: DatasetView[];
 }
 
+/** site:model の階の 1 つ(詳細設計 §12.2.1)。高さはサイト座標 m。 */
+export interface FloorView {
+  /** 階の名前(文字列でなければ空。200 字で切る)。 */
+  readonly name: string;
+  /** 親の建物の名前。建物の無い階は null。 */
+  readonly building: string | null;
+  /** 床(scs_z_min)。 */
+  readonly floor: number;
+  /** 上端(scs_z_max)。床より大きい有限の数でなければ null。 */
+  readonly top: number | null;
+}
+
+/** site:model の値。 */
+export interface SiteModel {
+  readonly floors: FloorView[];
+}
+
 export interface CloudAttribute {
   readonly name: string;
   /** metadata の size。1 点の実サイズは position 16・rgb 8・他はこの値(詳細設計 §2.4)。 */
@@ -237,7 +273,7 @@ export const MAX_CANCEL_IDS = 1024;
 /** 対象のインスタンスはメインが持つ選択中のもの(auth:*・sites:list)。 */
 export interface SiteVantageBridge {
   settingsGet(): Promise<Result<SettingsInfo>>;
-  settingsUpdate(patch: SettingsPatch): Promise<Result<AppSettings>>;
+  settingsUpdate(patch: SettingsPatch): Promise<Result<SettingsUpdated>>;
   instancesList(): Promise<Result<InstanceList>>;
   instancesAdd(url: string, name?: string): Promise<Result<InstanceView>>;
   instancesRemove(instanceId: string): Promise<Result<void>>;
@@ -251,6 +287,8 @@ export interface SiteVantageBridge {
   siteOpen(siteId: number): Promise<Result<SiteOpened>>;
   siteClose(): Promise<Result<void>>;
   datasetOpen(handle: number, datasetId: number): Promise<Result<DatasetOpened>>;
+  /** 開いているサイトの階(404 は空の列)。 */
+  siteModel(handle: number): Promise<Result<SiteModel>>;
   cloudReadHierarchy(request: CloudReadRequest): Promise<Result<Uint8Array>>;
   /** 解凍済みのバイト列。 */
   cloudReadNode(request: CloudReadNodeRequest): Promise<Result<Uint8Array>>;
@@ -280,7 +318,7 @@ function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -307,6 +345,16 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const right = p['right'] === undefined ? undefined : parsePanelPatch(p['right'], SETTINGS_LIMITS.rightPanel);
     if (left === null || right === null) return null;
     out.panels = { ...(left === undefined ? {} : { left }), ...(right === undefined ? {} : { right }) };
+  }
+  if (v['crop'] !== undefined) {
+    const crop = parseCropPatch(v['crop']);
+    if (crop === null) return null;
+    out.crop = crop;
+  }
+  if (v['dollhouse'] !== undefined) {
+    const dollhouse = parseDollhousePatch(v['dollhouse']);
+    if (dollhouse === null) return null;
+    out.dollhouse = dollhouse;
   }
   return out;
 }

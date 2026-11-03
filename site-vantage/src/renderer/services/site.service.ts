@@ -93,6 +93,8 @@ export class SiteService {
   readonly filter = signal('');
   readonly filteredSites = computed(() => filterSites(this.sites(), this.filter()));
   readonly selectedSite = signal<SiteView | null>(null);
+  /** 開いているサイトの取り回し番号(site:open の前・閉じた後は null。DollhouseService が site:model に使う。詳細設計 §12.7.1)。 */
+  readonly openHandle = signal<number | null>(null);
   readonly datasetsState = signal<LoadState>('idle');
   readonly datasets = signal<readonly DatasetRow[]>([]);
   readonly stats = signal<CloudStats>(NO_STATS);
@@ -184,6 +186,7 @@ export class SiteService {
     }
     this.#deps.notices.clear(NOTICE_DATASETS);
     this.#handle = opened.value.handle;
+    this.openHandle.set(opened.value.handle);
     this.datasetsState.set('ready');
     this.datasets.set(opened.value.datasets.map((d) => ({ id: d.id, label: d.label, state: d.streamable ? 'waiting' : 'unavailable', visible: d.streamable, error: null, reason: d.streamable ? null : unavailableReason(d.reason) })));
     this.#view?.setDatasets(opened.value.datasets.filter((d) => d.streamable).map((d) => d.id));
@@ -283,6 +286,7 @@ export class SiteService {
     const open = this.#handle !== null;
     const generation = ++this.#generation;
     this.#handle = null;
+    this.openHandle.set(null);
     this.#preparing = 0;
     this.#siteAbort.abort();
     this.#siteAbort = new AbortController();

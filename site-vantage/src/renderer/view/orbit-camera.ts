@@ -1,0 +1,90 @@
+// ドールハウスのオービットの状態と量(詳細設計 §12.4、機能設計 §11.3・§11.4)。移植元は BE の cloud-camera.ts の orbit・wheelOrbit・panMetersPerPx。
+// 一人称の CloudCamera と別の組 {target, distance, yaw, pitch, fov} で持ち、描くときに orbitToCamera で CloudCamera へ写す。角の定義は cloud-camera.ts と同じ。
+import type { Box3 } from '../../shared/node-box.ts';
+import { type CloudCamera, type Vec3, add, direction, metersPerPx, rightAxis, scale, sub, upAxis, wrapYaw } from './cloud-camera.ts';
+import { FIT_FOV_DEG, fitView } from './site-fit.ts';
+
+export interface OrbitState {
+  /** 注視点(サイト座標 m)。 */
+  readonly target: Vec3;
+  /** 注視点からカメラまでの距離(m)。 */
+  readonly distance: number;
+  /** カメラの向き(度。CloudCamera と同じ)。 */
+  readonly yaw: number;
+  readonly pitch: number;
+  /** 縦の FOV(度)。 */
+  readonly fov: number;
+}
+
+/** ドールハウスの視点の仰角(度。詳細設計 §12.8)。 */
+export const DOLLHOUSE_PITCH_DEG = -35;
+/** 仰角の範囲(度)。 */
+export const ORBIT_PITCH_MIN = -89.9;
+export const ORBIT_PITCH_MAX = 0;
+/** 回す量(画面の幅あたりの度)。 */
+export const ORBIT_DEG_PER_WIDTH = 360;
+/** ホイールの底と割り(距離に 0.9 ^ (−deltaY ÷ 100) を掛ける)。 */
+export const ORBIT_WHEEL_BASE = 0.9;
+export const ORBIT_WHEEL_DIVISOR = 100;
+/** 距離の下限(m)と、上限のドールハウスの視点の距離に対する倍率。 */
+export const ORBIT_MIN_DISTANCE = 0.5;
+export const ORBIT_MAX_DISTANCE_FACTOR = 5;
+/** 表示の切り替えの動きの時間(ms)。 */
+export const VIEW_TRANSITION_MS = 500;
+
+const clampPitch = (deg: number): number => Math.max(ORBIT_PITCH_MIN, Math.min(ORBIT_PITCH_MAX, deg));
+
+/** カメラ: 位置は 注視点 − 向き × 距離 で、注視点を向く。 */
+export function orbitToCamera(o: OrbitState): CloudCamera {
+  return { position: sub(o.target, scale(direction(o.yaw, o.pitch), o.distance)), yaw: o.yaw, pitch: o.pitch, fov: o.fov };
+}
+
+/** 回す: 押した時の状態 start から求め直す。物を掴んで回す向きで、画面の幅のドラッグで 1 周する。 */
+export function orbitRotate(start: OrbitState, dx: number, dy: number, widthPx: number): OrbitState {
+  const k = -ORBIT_DEG_PER_WIDTH / Math.max(1, widthPx);
+  return { ...start, yaw: wrapYaw(start.yaw + dx * k), pitch: clampPitch(start.pitch + dy * k) };
+}
+
+/** 平行移動の 1 px の長さ(押した時に決める): 注視点の奥行きでの長さ。 */
+export function orbitPanMetersPerPx(o: OrbitState, heightPx: number): number {
+  return metersPerPx(o.fov, o.distance, heightPx);
+}
+
+/** 平行移動: 注視点を −(dx × 右 − dy × 上)× mPerPx だけ動かす(cloud-camera.ts の pan と同じ向き)。 */
+export function orbitPan(start: OrbitState, dx: number, dy: number, mPerPx: number): OrbitState {
+  const d = scale(sub(scale(rightAxis(start.yaw), dx), scale(upAxis(start.yaw, start.pitch), dy)), -mPerPx);
+  return { ...start, target: add(start.target, d) };
+}
+
+/** ホイール: 距離に 0.9 ^ (−deltaY ÷ 100) を掛け、0.5 m〜maxDistance に挟む。 */
+export function orbitWheel(o: OrbitState, deltaY: number, maxDistance: number): OrbitState {
+  const d = o.distance * ORBIT_WHEEL_BASE ** (-deltaY / ORBIT_WHEEL_DIVISOR);
+  return { ...o, distance: Math.max(ORBIT_MIN_DISTANCE, Math.min(maxDistance, d)) };
+}
+
+/** ドールハウスの視点: 箱の中心を注視点に、仰角 −35° で、外接球が縦横の画角の狭いほうに収まる距離(site-fit.ts の fitView と同じ式)。 */
+export function dollhouseView(box: Box3, aspect: number, yaw: number, fov: number = FIT_FOV_DEG): OrbitState {
+  const target: Vec3 = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
+  return { target, distance: fitView(box, aspect, fov).distance, yaw: wrapYaw(yaw), pitch: DOLLHOUSE_PITCH_DEG, fov };
+}
+
+/** 距離の上限: ドールハウスの視点の距離の 5 倍。 */
+export function orbitMaxDistance(box: Box3, aspect: number, fov: number = FIT_FOV_DEG): number {
+  return fitView(box, aspect, fov).distance * ORBIT_MAX_DISTANCE_FACTOR;
+}
+
+const smoothstep = (t: number): number => t * t * (3 - 2 * t);
+
+/** 視点の補間: 位置・仰角・画角は線形、方位は短い側へ。t(0〜1)に smoothstep を掛ける。 */
+export function interpolateCamera(a: CloudCamera, b: CloudCamera, t: number): CloudCamera {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  const s = smoothstep(t);
+  const dYaw = wrapYaw(b.yaw - a.yaw + 180) - 180;
+  return {
+    position: add(a.position, scale(sub(b.position, a.position), s)),
+    yaw: wrapYaw(a.yaw + dYaw * s),
+    pitch: a.pitch + (b.pitch - a.pitch) * s,
+    fov: a.fov + (b.fov - a.fov) * s,
+  };
+}

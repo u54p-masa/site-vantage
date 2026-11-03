@@ -1,5 +1,10 @@
 // 試験の口のレンダラの側(詳細設計 §3.4)。--test-hooks のビルドでだけ置き、メインの memoryBudget が executeJavaScript で読む。
+import type { DollhouseService } from '../renderer/services/dollhouse.service.ts';
+import type { CloudNavigator } from '../renderer/view/cloud-navigator.ts';
 import type { CloudView } from '../renderer/view/cloud-view.ts';
+import { cropHandleId, type PlacedCropHandle } from '../renderer/view/crop-box.ts';
+import type { CropController } from '../renderer/view/crop-controller.ts';
+import type { CropBox } from './crop.ts';
 
 export const RENDERER_PROBE_GLOBAL = '__siteVantageTestRenderer';
 
@@ -14,20 +19,91 @@ export interface RendererBudget {
   readonly deferredRequests: number | null;
 }
 
+/** 画面に写した取っ手の 1 つ(E2E が掴む位置。canvas の左上からの px)。 */
+export interface ProbeCropHandle {
+  /** 種類(corner・face・arc・axis)。 */
+  readonly kind: string;
+  /** corner:+-+・face:x+・arc・axis:z(crop-box.ts の cropHandleId)。 */
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** クロップの今の箱と画面に写した取っ手(詳細設計 §10.1)。 */
+export interface ProbeCrop {
+  readonly box: CropBox | null;
+  readonly handles: readonly ProbeCropHandle[];
+}
+
+/** ドールハウスの表示の状態(詳細設計 §12.1。E2E が結果を数値で読む)。 */
+export interface ProbeDollhouse {
+  /** 表示の種類(normal・dollhouse)。 */
+  readonly mode: string;
+  /** 効いている天井の高さ(切らない・通常の表示では null)。 */
+  readonly ceiling: number | null;
+  /** オービットの状態(一人称・視点が無いときは null)。 */
+  readonly orbit: { readonly target: readonly [number, number, number]; readonly distance: number; readonly yaw: number; readonly pitch: number } | null;
+  /** 階の数(未着・読めないときは 0)。 */
+  readonly floors: number;
+}
+
 export interface RendererProbe {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
+  /** 3D 表示ができる前は null。 */
+  crop(): ProbeCrop | null;
+  /** 3D 表示ができる前は null。 */
+  dollhouse(): ProbeDollhouse | null;
+}
+
+/** 取っ手を掴む位置: 点の取っ手はその点、円弧は真ん中の折れ線の中点、軸の線は中心から + の側の面へ 3/4 の所(3 本が交わる中心を避ける)。 */
+export function handleGrabPoint(h: PlacedCropHandle): { readonly x: number; readonly y: number } | null {
+  if (h.point !== undefined) return { x: h.point.px[0], y: h.point.px[1] };
+  const segments = h.segments ?? [];
+  if (segments.length === 0) return null;
+  if (h.handle.kind === 'axis') {
+    const s = segments[segments.length - 1]!;
+    return { x: s.pa[0] + (s.pb[0] - s.pa[0]) * 0.75, y: s.pa[1] + (s.pb[1] - s.pa[1]) * 0.75 };
+  }
+  const s = segments[Math.floor(segments.length / 2)]!;
+  return { x: (s.pa[0] + s.pb[0]) / 2, y: (s.pa[1] + s.pb[1]) / 2 };
 }
 
 /** 口が読む CloudView の値。 */
 export type RendererBudgetSource = Pick<CloudView, 'inFlightBytes' | 'retainedBytes' | 'evictedNodes' | 'deferredRequests'>;
 
-/** view は 3D 表示ができるまで null を返す。 */
-export function createRendererProbe(view: () => RendererBudgetSource | null): RendererProbe {
+/** 口が読む CropController の値。 */
+export type RendererCropSource = Pick<CropController, 'box' | 'handles'>;
+
+/** 口が読むドールハウスの値(表示の状態はサービス、オービットはナビゲータ)。 */
+export interface RendererDollhouseSource {
+  readonly service: Pick<DollhouseService, 'mode' | 'effectiveCeiling' | 'floors'>;
+  readonly navigator: Pick<CloudNavigator, 'state'>;
+}
+
+/** view・crop・dollhouse は 3D 表示ができるまで null を返す。 */
+export function createRendererProbe(view: () => RendererBudgetSource | null, crop: () => RendererCropSource | null = () => null, dollhouse: () => RendererDollhouseSource | null = () => null): RendererProbe {
   return {
+    dollhouse: () => {
+      const d = dollhouse();
+      if (d === null) return null;
+      const state = d.navigator.state;
+      const orbit = state?.kind === 'orbit' ? { target: state.orbit.target, distance: state.orbit.distance, yaw: state.orbit.yaw, pitch: state.orbit.pitch } : null;
+      return { mode: d.service.mode().value, ceiling: d.service.effectiveCeiling(), orbit, floors: d.service.floors()?.length ?? 0 };
+    },
     memoryBudget: () => {
       const v = view();
       return v === null ? null : { inFlightBytes: v.inFlightBytes, retainedBytes: v.retainedBytes, evictedNodes: v.evictedNodes, deferredRequests: v.deferredRequests };
+    },
+    crop: () => {
+      const c = crop();
+      if (c === null) return null;
+      const handles: ProbeCropHandle[] = [];
+      for (const h of c.handles()) {
+        const p = handleGrabPoint(h);
+        if (p !== null) handles.push({ kind: h.handle.kind, id: cropHandleId(h.handle), x: p.x, y: p.y });
+      }
+      return { box: c.box, handles };
     },
   };
 }

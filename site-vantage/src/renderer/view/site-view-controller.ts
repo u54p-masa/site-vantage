@@ -1,9 +1,16 @@
-// エンジン・ビュー・ナビゲータの配線と、選び直しの間引き(詳細設計 §1.5)。Angular を知らない。
+// エンジン・ビュー・ナビゲータ・クロップの配線と、選び直しの間引き(詳細設計 §1.5・§10.4・§10.8)。Angular を知らない。
+// ドールハウス(詳細設計 §12.7.2): 表示の種類と天井の高さを受け、覚えた一人称の視点・全体を表示・最初の視点を表示の種類に応じて置く。
+import type { ViewMode } from '../../shared/dollhouse.ts';
+import { showBox } from './ceiling.ts';
 import { CloudNavigator } from './cloud-navigator.ts';
 import { CloudView, type CloudPreparedTree, type CloudStats, type NodeLoader } from './cloud-view.ts';
 import type { CloudCamera } from './cloud-camera.ts';
 import { RESELECT_INTERVAL_MS } from './constants.ts';
-import { DEFAULT_FAR_M, FIT_NEAR_M, farPlane, fitView, moveSpeed, panDepth } from './site-fit.ts';
+import { cropBoxFromBounds, frustumCorners, visibleCropBox, type CropBox } from './crop-box.ts';
+import { CropController, type CropCursor } from './crop-controller.ts';
+import { CropLayer } from './crop-layer.ts';
+import { dollhouseView, orbitMaxDistance } from './orbit-camera.ts';
+import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitView, moveSpeed, panDepth } from './site-fit.ts';
 import type { ViewEngine } from './view-engine.ts';
 
 /** 配線が使うエンジンの口。 */
@@ -20,11 +27,20 @@ export interface SiteViewDeps {
   now?(): number;
   /** 試験で差し替える(既定は setTimeout)。 */
   schedule?(fn: () => void, ms: number): unknown;
+  /** クロップの箱が取っ手のドラッグで変わった(done は離した時だけ真。詳細設計 §10.4)。 */
+  cropChanged?(box: CropBox, done: boolean): void;
+}
+
+/** カーソルの形を当てる canvas の口。 */
+export interface CursorTarget {
+  readonly style?: { cursor: string };
 }
 
 export class SiteViewController {
   readonly view: CloudView;
   readonly navigator: CloudNavigator;
+  readonly crop: CropController;
+  readonly #cropLayer: CropLayer;
   readonly #engine: ViewEnginePort;
   readonly #now: () => number;
   readonly #schedule: (fn: () => void, ms: number) => unknown;
@@ -33,7 +49,14 @@ export class SiteViewController {
   #disposed = false;
   #userMoved = false;
   #inputEnabled = true;
+  #cursorTarget: CursorTarget | null = null;
   readonly #off: (() => void)[] = [];
+  /** 表示の種類(ナビゲータが視点を持つ前に受けた種類も覚える)。 */
+  #viewMode: ViewMode = 'normal';
+  /** ドールハウスへ入る前の一人称の視点(サイトを替えると捨てる)。 */
+  #firstPersonMemo: CloudCamera | null = null;
+  /** 天井の高さ(除いていなければ null)。 */
+  #ceiling: number | null = null;
 
   constructor(deps: SiteViewDeps) {
     this.#engine = deps.engine;
@@ -45,6 +68,19 @@ export class SiteViewController {
         this.requestReselect();
         this.#engine.requestRender();
       },
+    });
+    this.#cropLayer = new CropLayer(this.#engine.scene, this.#engine.camera);
+    this.crop = new CropController({
+      view: this.view,
+      layer: this.#cropLayer,
+      camera: () => this.navigator.camera,
+      size: () => ({ width: this.#engine.width, height: this.#engine.height }),
+      near: () => this.#engine.camera.near,
+      changed: (box, done) => deps.cropChanged?.(box, done),
+      reselectNow: () => this.reselectNow(),
+      requestReselect: () => this.requestReselect(),
+      requestRender: () => this.#engine.requestRender(),
+      cursor: (cursor) => this.#setCursor(cursor),
     });
     this.navigator = new CloudNavigator({
       frames: this.#engine,
@@ -62,12 +98,19 @@ export class SiteViewController {
         const cam = this.navigator.camera;
         return box === null || cam === null ? 1 : moveSpeed(cam.position, box);
       },
+      orbitMaxDistance: () => {
+        const box = this.#showBox();
+        return box === null ? Number.POSITIVE_INFINITY : orbitMaxDistance(box, this.#aspect());
+      },
       changed: (cam, byUser) => this.#cameraChanged(cam, byUser),
+      pointerClaim: this.crop,
     });
     this.#off.push(
       this.#engine.beforeEachRender(() => {
         this.view.syncPixelRatio(this.#engine.pixelRatio);
         this.view.flushUploads();
+        // 取っ手の px の大きさがカメラで変わるので、描くたびに置き直す。
+        this.crop.prepareFrame();
       }),
       this.#engine.onResize(() => this.requestReselect()),
       this.#engine.onContextLost(() => {
@@ -85,20 +128,90 @@ export class SiteViewController {
     return this.#userMoved;
   }
 
-  /** ポインタ・ホイール・キーの聞き手を付ける。 */
-  attach(canvas: Parameters<CloudNavigator['attach']>[0], win: Parameters<CloudNavigator['attach']>[1]): void {
+  /** ポインタ・ホイール・キーの聞き手を付ける。カーソルの形(取っ手の上・ドラッグ中)は canvas の style へ当てる。 */
+  attach(canvas: Parameters<CloudNavigator['attach']>[0] & CursorTarget, win: Parameters<CloudNavigator['attach']>[1]): void {
+    this.#cursorTarget = canvas;
     this.#off.push(this.navigator.attach(canvas, win));
   }
 
-  /** ダイアログの間はキーを受けない(機能設計 §2.5.1)。 */
-  setInputEnabled(enabled: boolean): void {
-    this.#inputEnabled = enabled;
-    if (!enabled) this.navigator.blur();
+  #setCursor(cursor: CropCursor): void {
+    const style = this.#cursorTarget?.style;
+    if (style !== undefined) style.cursor = cursor;
   }
 
-  /** サイトを替える(空の列で閉じる)。視点は次のサイトの準備が届いたら収める。 */
+  /** ダイアログの間はキーを受けない(機能設計 §2.5.1)。取っ手のドラッグは取り消す(詳細設計 §10.4)。 */
+  setInputEnabled(enabled: boolean): void {
+    this.#inputEnabled = enabled;
+    if (!enabled) {
+      this.navigator.blur();
+      this.crop.cancel();
+    }
+  }
+
+  /** クロップの箱を当てる(null で切る)。サイトの準備を待たず、最初の選択から効く(詳細設計 §10.8)。 */
+  setCrop(box: CropBox | null): void {
+    this.crop.setCrop(box);
+  }
+
+  /** 入れたときの箱: 今のカメラの視錐台とサイトの箱の共通部分を囲む箱。カメラが無ければサイトの箱、サイトの箱が無ければ null(詳細設計 §10.6)。 */
+  initialCropBox(): CropBox | null {
+    const site = this.view.bounds();
+    if (site === null) return null;
+    const cam = this.navigator.camera;
+    if (cam === null) return cropBoxFromBounds(site);
+    const aspect = this.#engine.width / Math.max(1, this.#engine.height);
+    // 遠平面は §5.6 と同じくサイトの箱の最も遠い点まで。
+    return visibleCropBox(site, frustumCorners(cam, aspect, FIT_NEAR_M, farPlane(cam.position, site)));
+  }
+
+  /** 表示の種類。 */
+  get viewMode(): ViewMode {
+    return this.#viewMode;
+  }
+
+  /**
+   * 表示の種類を替える(詳細設計 §12.7.2)。ドールハウスへは今の一人称の視点を覚えて今の方位のドールハウスの視点へ、通常へは覚えた視点(無ければ初期の視点)へ。
+   * ナビゲータがまだ視点を持たないときは種類だけを覚え、最初の視点を決めるときにその種類の視点を置く。
+   */
+  setViewMode(mode: ViewMode, animate: boolean): void {
+    if (mode === this.#viewMode) return;
+    this.#viewMode = mode;
+    const state = this.navigator.state;
+    const site = this.view.bounds();
+    if (state === null || site === null) return;
+    if (mode === 'dollhouse') {
+      if (state.kind === 'firstPerson') this.#firstPersonMemo = state.cam;
+      const yaw = this.navigator.camera?.yaw ?? FIT_YAW_DEG;
+      this.navigator.setOrbit(dollhouseView(this.#showBox() ?? site, this.#aspect(), yaw), animate);
+    } else {
+      const back = this.#firstPersonMemo ?? fitView(site, this.#aspect()).camera;
+      this.#firstPersonMemo = null;
+      this.navigator.setFirstPerson(back, animate);
+    }
+    this.reselectNow();
+  }
+
+  /** 天井の高さ(除いていなければ null)を当てる。視点は動かさず、すぐ選び直す(詳細設計 §12.6)。 */
+  setCeiling(height: number | null): void {
+    this.#ceiling = height;
+    this.view.setCeiling(height);
+    this.reselectNow();
+  }
+
+  /** 見せる範囲(サイトの箱が無ければ null)。 */
+  #showBox(): ReturnType<typeof showBox> | null {
+    const site = this.view.bounds();
+    return site === null ? null : showBox(site, this.#ceiling, this.crop.box);
+  }
+
+  #aspect(): number {
+    return this.#engine.width / Math.max(1, this.#engine.height);
+  }
+
+  /** サイトを替える(空の列で閉じる)。視点は次のサイトの準備が届いたら収める。覚えた一人称の視点を捨てる。 */
   setDatasets(ids: readonly number[]): void {
     this.navigator.clear();
+    this.#firstPersonMemo = null;
     this.#userMoved = false;
     this.view.setDatasets(ids);
     this.#engine.requestRender();
@@ -118,11 +231,16 @@ export class SiteViewController {
     this.reselectNow();
   }
 
+  /** 収める: ドールハウスの間は見せる範囲のドールハウスの視点を今の方位で(最初の視点は FIT_YAW_DEG)、通常は初期の視点。 */
   #fit(): boolean {
     const box = this.view.bounds();
     if (box === null) return false;
-    const { width, height } = this.#engine;
-    this.navigator.set(fitView(box, width / Math.max(1, height)).camera);
+    if (this.#viewMode === 'dollhouse') {
+      const yaw = this.navigator.camera?.yaw ?? FIT_YAW_DEG;
+      this.navigator.setOrbit(dollhouseView(this.#showBox() ?? box, this.#aspect(), yaw), false);
+    } else {
+      this.navigator.set(fitView(box, this.#aspect()).camera);
+    }
     return true;
   }
 
@@ -191,6 +309,7 @@ export class SiteViewController {
   dispose(): void {
     this.#disposed = true;
     for (const off of this.#off) off();
+    this.#cropLayer.dispose();
     this.view.reset();
     this.#engine.dispose();
   }

@@ -1,10 +1,11 @@
 // 1 サイトのセッション(詳細設計 §4.2・§5.3・§5.4)。取り回し番号・データセットごとの署名付き URL・metadata を持つ。URL をクラスの外へ返さない。メインは階層を読まない。
-import type { AffineMatrix12, CloudReadNodeRequest, CloudReadRequest, DatasetOpened, DatasetUnavailableReason, DatasetView, Layer, VisibilityMetadata } from '../shared/bridge-api.ts';
+import type { AffineMatrix12, CloudReadNodeRequest, CloudReadRequest, DatasetOpened, DatasetUnavailableReason, DatasetView, Layer, SiteModel, VisibilityMetadata } from '../shared/bridge-api.ts';
 import type { Box3 } from '../shared/node-box.ts';
 import { type ResolveHost, checkSignedUrl } from './address-policy.ts';
 import { parseCloudMetadata, parseVisibilityMetadata } from './dataset-compat.ts';
 import { DATA_TIMEOUT_MS, IvionError, type IvionClient, MAX_API_RESPONSE_BYTES, type SecretSink, classifyFetchError, jsonPost, readJson, readTextLimited, statusError } from './ivion-client.ts';
 import { type ReadGate, decompressNode, readRangeResponse, withRetry } from './node-fetcher.ts';
+import { parseSiteModel } from './site-model.ts';
 
 export const SIGNED_URL_MARGIN_MS = 60_000;
 const MAX_METADATA_BYTES = 16 * 1024 * 1024;
@@ -128,6 +129,36 @@ export class SiteSession {
       views.push({ id: record.id, label: record.label, streamable: record.streamable, ...(unavailable === undefined ? {} : { reason: unavailable }) });
     }
     return views;
+  }
+
+  /** site_model の階(詳細設計 §12.3.1)。404 は階の無いサイトとして空の列。サイトを閉じると取り消す。応答の本文と URL は返さない。 */
+  async readSiteModel(): Promise<SiteModel> {
+    this.#checkOpen();
+    const signal = this.#abort.signal;
+    try {
+      const response = await this.#deps.client.authorizedFetch(`/api/site/${this.#deps.siteId}/site_model`, { signal });
+      if (response.status === 404) {
+        await response.body?.cancel().catch(() => undefined);
+        return { floors: [] };
+      }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        throw statusError(response.status);
+      }
+      const text = await readTextLimited(response, MAX_API_RESPONSE_BYTES, 'response');
+      let value: unknown;
+      try {
+        value = JSON.parse(text);
+      } catch {
+        throw new IvionError('invalid', { reason: 'response' });
+      }
+      this.#checkOpen();
+      const floors = parseSiteModel(value);
+      if (floors === null) throw new IvionError('invalid', { reason: 'response' });
+      return { floors };
+    } catch (error) {
+      throw classifyFetchError(error, signal);
+    }
   }
 
   #dataset(id: number): DatasetRecord {

@@ -37,7 +37,7 @@ updated: 2026-11-03
 | 対象 | 理由 |
 |---|---|
 | `src/main/main.ts`・`src/renderer/main.ts`・`app.config.ts`・worker の入口 | 配線だけ。結果は機能試験が見る |
-| `view/view-engine.ts`・`cloud-material.ts`・`cloud-view.ts` | 描画のクラスで計測から除く。振る舞いを固定するケースは持つが分母に数えない |
+| `view/view-engine.ts`・`cloud-material.ts`・`cloud-view.ts`・`crop-layer.ts` | 描画のクラスで計測から除く。振る舞いを固定するケースは持つが分母に数えない |
 | `renderer/app/**` | 画面の部品で計測から除く。見え方は機能試験が見る |
 | `scripts/package-win.ts` | 配布物の組み立ての入口で配線だけ。切り出した判定は `scripts/package/` のケースが見る |
 

@@ -13,7 +13,7 @@ const read = { handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, req
 describe('チャネル', () => {
   it('UT-175 チャネルの集合が決めたものと完全一致する', () => {
     expect(Object.values(CHANNELS).sort()).toEqual(
-      ['settings:get', 'settings:update', 'instances:list', 'instances:add', 'instances:remove', 'instances:select', 'auth:start', 'auth:reopen', 'auth:cancel', 'auth:retry', 'auth:logout', 'sites:list', 'site:open', 'site:close', 'dataset:open', 'cloud:read-hierarchy', 'cloud:read-node', 'cloud:cancel', 'auth:changed'].sort(),
+      ['settings:get', 'settings:update', 'instances:list', 'instances:add', 'instances:remove', 'instances:select', 'auth:start', 'auth:reopen', 'auth:cancel', 'auth:retry', 'auth:logout', 'sites:list', 'site:open', 'site:close', 'site:model', 'dataset:open', 'cloud:read-hierarchy', 'cloud:read-node', 'cloud:cancel', 'auth:changed'].sort(),
     );
     const source = readFileSync(join(process.cwd(), 'src/shared/bridge-api.ts'), 'utf8');
     const bridge = /export interface SiteVantageBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
@@ -94,7 +94,26 @@ describe('parseSettingsPatch', () => {
     }
   });
   it('既定値は機能設計の値', () => {
-    expect(DEFAULT_SETTINGS).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2 });
+    expect(DEFAULT_SETTINGS).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [] });
+  });
+});
+
+describe('UT-804 settings:update の crop は 1 組の書きか消しだけを通す', () => {
+  const box = { center: [1, 2, 3], size: [1, 1, 1], yaw: 0.5 };
+  it('a・b・h は通し、c〜g は null', () => {
+    expect(parseSettingsPatch({ crop: { instanceId: 'A', siteId: 1, box } })).toEqual({ crop: { instanceId: 'A', siteId: 1, box } });
+    expect(parseSettingsPatch({ crop: { instanceId: 'A', siteId: 1, box: null } })).toEqual({ crop: { instanceId: 'A', siteId: 1, box: null } });
+    expect(parseSettingsPatch({ crop: { instanceId: 'A', siteId: 1, box }, theme: 'dark' })).toEqual({ crop: { instanceId: 'A', siteId: 1, box }, theme: 'dark' });
+    for (const bad of [
+      { crop: { instanceId: 1, siteId: 1, box } },
+      { crop: { instanceId: 'A', siteId: 1.5, box } },
+      { crop: { instanceId: 'A', siteId: '1', box } },
+      { crop: { instanceId: 'A', siteId: 1, box: { ...box, size: [0, 1, 1] } } },
+      { crop: { instanceId: 'A', siteId: 1 } },
+      { crops: [] },
+    ]) {
+      expect(parseSettingsPatch(bad), JSON.stringify(bad)).toBeNull();
+    }
   });
 });
 

@@ -10,7 +10,11 @@ import { RESELECT_INTERVAL_MS } from '../../../src/renderer/view/constants.ts';
 import type { DecodedNode } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 import type { HierarchyChunk } from '../../../src/renderer/view/potree-hierarchy.ts';
-import { fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
+import { cropBoxFromBounds, cropHandleId, frustumCorners, visibleCropBox } from '../../../src/renderer/view/crop-box.ts';
+import { FIT_YAW_DEG, farPlane, fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
+import { showBox } from '../../../src/renderer/view/ceiling.ts';
+import { dollhouseView, orbitToCamera } from '../../../src/renderer/view/orbit-camera.ts';
+import type { CropBox } from '../../../src/shared/crop.ts';
 import { SiteViewController, type ViewEnginePort } from '../../../src/renderer/view/site-view-controller.ts';
 import { FrameScheduler, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
@@ -29,7 +33,7 @@ function deferredLoader() {
   return { loader, nodes };
 }
 
-function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: [] }, over: { contextLost?: () => boolean; height?: number; width?: number } = {}) {
+function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: [] }, over: { contextLost?: () => boolean; height?: number; width?: number; cropChanged?: (box: CropBox, done: boolean) => void } = {}) {
   let now = 1000;
   const timers: { at: number; fn: () => void }[] = [];
   const scheduled: (() => void)[] = [];
@@ -73,6 +77,7 @@ function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: []
       scheduled.push(fn);
       timers.push({ at: now + ms, fn });
     },
+    ...(over.cropChanged === undefined ? {} : { cropChanged: over.cropChanged }),
   });
   const prepared = (min: number, max: number) => ({ rootBox: { min: [min, min, min], max: [max, max, max] } as const, matrix: IDENTITY, tree: new NodeTree(chunk, null), pointBytes: 26 });
   /** 時計を進め、期限の来たタイマーを動かす。 */
@@ -180,7 +185,7 @@ describe('SiteViewController', () => {
   it('UT-269 GPU のメモリ不足は点の上限を 1 段下げて保存し、最小の段で復帰できなければ止める', () => {
     /** viewport.ts の contextLost と同じつなぎ方。 */
     const wire = (pointBudget: number) => {
-      const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (patch) => ok<AppSettings>({ ...DEFAULT_SETTINGS, ...patch } as AppSettings));
+      const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (patch) => ok({ settings: { ...DEFAULT_SETTINGS, ...patch } as AppSettings, saved: true }));
       const settings = new SettingsService({ settingsGet: vi.fn(), settingsUpdate });
       settings.settings.set({ ...DEFAULT_SETTINGS, pointBudget });
       const notice = vi.fn();
@@ -339,5 +344,205 @@ describe('UT-270 範囲と全体表示は contentBox を使い、無ければ ro
     await flushService();
     expect(h.s.bounds()).toEqual({ min: [11, 1, 1], max: [13, 2, 4] });
     expect(h.view.addPrepared).toHaveBeenCalledWith(1, expect.objectContaining({ rootBox: OPENED.metadata.boundingBox, contentBox: content }));
+  });
+});
+
+/** 取っ手の画面の位置(識別で引く)。 */
+const handleAt = (c: SiteViewController, id: string): [number, number] => {
+  const h = c.crop.handles().find((p) => cropHandleId(p.handle) === id)!;
+  return [h.point!.px[0], h.point!.px[1]];
+};
+
+describe('UT-844 SiteViewController は箱の変化で選び直し、ドラッグの間だけ間引く', () => {
+  it('a〜d', () => {
+    const changed: [CropBox, boolean][] = [];
+    const h = controllerHarness(undefined, { cropChanged: (box, done) => void changed.push([box, done]) });
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const update = vi.spyOn(h.c.view, 'update');
+    const box = cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] });
+    h.c.setCrop(box);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(h.c.view.crop).toBe(box);
+    h.c.setCrop(null);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(h.c.view.crop).toBeNull();
+    h.c.setCrop(box);
+    expect(update).toHaveBeenCalledTimes(3);
+
+    h.runTo(1000);
+    update.mockClear();
+    const [x, y] = handleAt(h.c, 'face:z+');
+    h.c.navigator.down(x, y, 0, {});
+    for (let i = 1; i <= 30; i++) {
+      h.runTo(10);
+      h.c.navigator.move(x, y - i);
+    }
+    expect(changed).toHaveLength(30);
+    expect(changed.every(([, done]) => !done)).toBe(true);
+    // 30 回の動き(300 ms)で、選び直しは 100 ms ごとの 3 回だけ。
+    expect(update).toHaveBeenCalledTimes(3);
+    h.c.navigator.up();
+    expect(changed).toHaveLength(31);
+    expect(changed[30]![1]).toBe(true);
+  });
+});
+
+describe('UT-845 入れたときの箱を求める口は今のカメラとサイトの箱を使い、全体を表示と遠平面はサイトの箱のまま', () => {
+  it('a. 口の値 b. 全体を表示と遠平面 c. サイトの箱が無い', () => {
+    const h = controllerHarness();
+    expect(h.c.initialCropBox()).toBeNull();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.c.navigator.down(0, 0, 0, {});
+    h.c.navigator.move(30, 10);
+    h.c.navigator.up();
+    const site = h.c.view.bounds()!;
+    const cam = h.c.navigator.camera!;
+    expect(h.c.initialCropBox()).toEqual(visibleCropBox(site, frustumCorners(cam, 2, 0.1, farPlane(cam.position, site))));
+
+    const plain = controllerHarness();
+    plain.c.setDatasets([0]);
+    plain.c.addPrepared(0, plain.prepared(0, 8));
+    h.c.setCrop({ center: [1, 1, 1], size: [1, 1, 1], yaw: 0.4 });
+    h.c.fitSite();
+    plain.c.fitSite();
+    expect(h.c.navigator.camera).toEqual(plain.c.navigator.camera);
+    expect(h.engine.camera.far).toBe(plain.engine.camera.far);
+  });
+});
+
+describe('UT-846 CropController のカーソルを canvas の style へ当てる', () => {
+  it('grab・grabbing・既定', () => {
+    const h = controllerHarness();
+    const canvas = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture: () => undefined, style: { cursor: '' } });
+    h.c.attach(canvas as unknown as Parameters<SiteViewController['attach']>[0], new EventTarget() as unknown as Window);
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.c.setCrop(cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] }));
+    const [x, y] = handleAt(h.c, 'face:z+');
+    const seen: string[] = [];
+    h.c.navigator.move(x, y);
+    seen.push(canvas.style.cursor);
+    h.c.navigator.down(x, y, 0, {});
+    seen.push(canvas.style.cursor);
+    h.c.navigator.up();
+    h.c.navigator.move(2, 2);
+    seen.push(canvas.style.cursor);
+    expect(seen).toEqual(['grab', 'grabbing', '']);
+  });
+});
+
+// ---- ドールハウス(詳細設計 §12.7.2) ----
+
+describe('UT-1029 ドールハウスへ入ると一人称の視点を覚え、戻ると覚えた視点へ戻す', () => {
+  const site = { min: [0, 0, 0], max: [8, 8, 8] } as const;
+  it('a. 入る b. 戻る', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const c = { position: [1, 2, 3] as const, yaw: 40, pitch: -10, fov: 60 };
+    h.c.navigator.set({ ...c, position: [1, 2, 3] });
+    const setOrbit = vi.spyOn(h.c.navigator, 'setOrbit');
+    const setFirstPerson = vi.spyOn(h.c.navigator, 'setFirstPerson');
+    h.c.setViewMode('dollhouse', true);
+    expect(setOrbit).toHaveBeenCalledExactlyOnceWith(dollhouseView(showBox(site, null, null), 2, 40), true);
+    h.c.setViewMode('normal', true);
+    expect(setFirstPerson).toHaveBeenCalledExactlyOnceWith({ ...c, position: [1, 2, 3] }, true);
+  });
+  it('c. ドールハウスで開いたサイトから戻ると初期の視点', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.setViewMode('dollhouse', false);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const setFirstPerson = vi.spyOn(h.c.navigator, 'setFirstPerson');
+    h.c.setViewMode('normal', true);
+    expect(setFirstPerson).toHaveBeenCalledExactlyOnceWith(fitView(site, 2).camera, true);
+  });
+});
+
+describe('UT-1030 視点を持つ前に受けた表示の種類で最初の視点を置く', () => {
+  const site = { min: [0, 0, 0], max: [8, 8, 8] } as const;
+  it('a. ドールハウス b. 通常', () => {
+    const a = controllerHarness();
+    a.c.setDatasets([0]);
+    a.c.setViewMode('dollhouse', false);
+    expect(a.c.navigator.camera).toBeNull();
+    a.c.addPrepared(0, a.prepared(0, 8));
+    expect(a.c.navigator.state).toEqual({ kind: 'orbit', orbit: dollhouseView(site, 2, FIT_YAW_DEG) });
+    expect(a.c.navigator.camera).toEqual(orbitToCamera(dollhouseView(site, 2, FIT_YAW_DEG)));
+    const b = controllerHarness();
+    b.c.setDatasets([0]);
+    b.c.setViewMode('dollhouse', false);
+    b.c.setViewMode('normal', false);
+    b.c.addPrepared(0, b.prepared(0, 8));
+    expect(b.c.navigator.state).toEqual({ kind: 'firstPerson', cam: fitView(site, 2).camera });
+  });
+});
+
+describe('UT-1031 ドールハウスの間の全体を表示と当て直しはドールハウスの視点で置く', () => {
+  const site = { min: [0, 0, 0], max: [8, 8, 8] } as const;
+  const wide = { min: [0, 0, 0], max: [80, 80, 80] } as const;
+  const inDollhouse = () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0, 1]);
+    h.c.setViewMode('dollhouse', false);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const s = h.c.navigator.state;
+    if (s?.kind !== 'orbit') throw new Error('not orbit');
+    h.c.navigator.setOrbit({ ...s.orbit, yaw: 120, distance: 3 }, false);
+    return h;
+  };
+  it('a. 全体を表示 b. 天井 6 の間の全体を表示', () => {
+    const a = inDollhouse();
+    a.c.fitSite();
+    expect(a.c.navigator.state).toEqual({ kind: 'orbit', orbit: dollhouseView(site, 2, 120) });
+    const b = inDollhouse();
+    b.c.setCeiling(6);
+    b.c.fitSite();
+    expect(b.c.navigator.state).toEqual({ kind: 'orbit', orbit: dollhouseView(showBox(site, 6, null), 2, 120) });
+  });
+  it('c. 操作なしで箱が広がる d. 入る動きの後に箱が広がる', () => {
+    const c = inDollhouse();
+    c.c.addPrepared(1, c.prepared(0, 80));
+    expect(c.c.navigator.state).toEqual({ kind: 'orbit', orbit: dollhouseView(wide, 2, 120) });
+    const d = controllerHarness();
+    d.c.setDatasets([0, 1]);
+    d.c.addPrepared(0, d.prepared(0, 8));
+    d.c.setViewMode('dollhouse', true);
+    d.runFrame();
+    d.advance(600);
+    d.runFrame();
+    expect(d.c.userMoved).toBe(false);
+    d.c.addPrepared(1, d.prepared(0, 80));
+    expect(d.c.navigator.state).toEqual({ kind: 'orbit', orbit: dollhouseView(wide, 2, FIT_YAW_DEG) });
+  });
+});
+
+describe('UT-1032 天井の高さを変えても視点を動かさず、サイトの切り替えで覚えた視点を捨てる', () => {
+  it('a. 天井 5', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.setViewMode('dollhouse', false);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const setCeiling = vi.spyOn(h.c.view, 'setCeiling');
+    const update = vi.spyOn(h.c.view, 'update');
+    const before = h.c.navigator.camera;
+    h.c.setCeiling(5);
+    expect(setCeiling).toHaveBeenCalledExactlyOnceWith(5);
+    expect(update).toHaveBeenCalledOnce();
+    expect(h.c.navigator.camera).toBe(before);
+  });
+  it('b. サイトの切り替えで覚えた視点を捨てる', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.c.navigator.set({ position: [1, 2, 3], yaw: 40, pitch: 0, fov: 60 });
+    h.c.setViewMode('dollhouse', false);
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 20));
+    const setFirstPerson = vi.spyOn(h.c.navigator, 'setFirstPerson');
+    h.c.setViewMode('normal', true);
+    expect(setFirstPerson).toHaveBeenCalledExactlyOnceWith(fitView({ min: [0, 0, 0], max: [20, 20, 20] }, 2).camera, true);
   });
 });

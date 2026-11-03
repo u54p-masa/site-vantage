@@ -9,6 +9,7 @@ import { APP_BG } from '../../src/main/window.ts';
 import { CHANNELS } from '../../src/shared/bridge-api.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, leakedMarks, loggedIn as loggedInHarness, makeBackend, secretRoutes, settle } from './backend-harness.ts';
 import { bootMain, fakeIpcMain, fakeSafeStorage } from './fake-electron.ts';
+import { backendFixture } from './site-fixture.ts';
 import { useTmp } from './helpers.ts';
 import { json, type Route } from './ivion-fake.ts';
 
@@ -53,6 +54,7 @@ const validArgs = (channel: string): unknown[] => {
     [CHANNELS.instancesSelect]: ['i'],
     [CHANNELS.siteOpen]: [1],
     [CHANNELS.datasetOpen]: [1, 1],
+    [CHANNELS.siteModel]: [1],
     [CHANNELS.cloudReadHierarchy]: [validRead],
     [CHANNELS.cloudReadNode]: [{ ...validRead, expectedBytes: 26 }],
     [CHANNELS.cloudCancel]: [[1]],
@@ -87,7 +89,7 @@ describe('registerIpc', () => {
     const e = make();
     const handlers = allHandlers();
     registerIpc(ipcMain, getApp ?? (() => e.sender), handlers as unknown as IpcHandlers);
-    expect(routes.size).toBe(18);
+    expect(routes.size).toBe(19);
     for (const [channel, route] of routes) await expect(route(e, ...validArgs(channel)), channel).rejects.toThrow();
     for (const fn of Object.values(handlers)) expect(fn).not.toHaveBeenCalled();
   });
@@ -159,7 +161,7 @@ describe('Backend', () => {
   it('settings:get', () => {
     const m = backend();
     expect(m.b.settingsGet()).toMatchObject({ osLanguage: 'ja', encryptionAvailable: true, loadFailed: false });
-    expect(m.b.settingsUpdate({ pointSize: 3 }).pointSize).toBe(3);
+    expect(m.b.settingsUpdate({ pointSize: 3 })).toMatchObject({ settings: { pointSize: 3 }, saved: true });
   });
   it('インスタンスの追加は通信先を許し、削除で消す。拒否は種別で返す', () => {
     const m = backend();
@@ -475,6 +477,80 @@ describe('受け口と Backend を通す', () => {
     expect(m.allowlist.isAllowed('https://x.example/')).toBe(false);
     expect(m.allowlist.isAllowed('https://cdn.example/')).toBe(false);
     expect(m.tokens.has(v.id)).toBe(false);
+  });
+});
+
+describe('UT-810 settings:update は登録されていないインスタンスの crop を拒み、ログアウトでは行を消さない', () => {
+  const box = { center: [1, 2, 3], size: [1, 1, 1], yaw: 0 };
+  function wire(m: ReturnType<typeof backend>) {
+    const { ipcMain, routes } = fakeIpcMain();
+    const frame = { url: 'app://site-vantage/index.html' };
+    const contents = { mainFrame: frame } as unknown as WebContents;
+    registerIpc(ipcMain, () => contents, m.b);
+    return (ch: string, ...a: unknown[]) => routes.get(ch)!({ sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent, ...a);
+  }
+
+  it('a. 未登録は invalidArgument でファイルが変わらない b. 登録済みは {settings, saved} c. ログアウトの後も残る', async () => {
+    const m = backend();
+    const a = loggedIn(m);
+    const call = wire(m);
+    const path = join(m.dir, 'settings.json');
+    const before = readFileSync(path, 'utf8');
+    expect(await call(CHANNELS.settingsUpdate, { crop: { instanceId: 'B', siteId: 1, box } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(readFileSync(path, 'utf8')).toBe(before);
+    const r = (await call(CHANNELS.settingsUpdate, { crop: { instanceId: a.id, siteId: 1, box } })) as { ok: true; value: { settings: { crops: unknown[] }; saved: boolean } };
+    expect(r).toMatchObject({ ok: true, value: { saved: true } });
+    expect(r.value.settings.crops).toEqual([{ instanceId: a.id, siteId: 1, box }]);
+    expect((await call(CHANNELS.authLogout)) as { ok: boolean }).toMatchObject({ ok: true });
+    expect(m.settings.settings.crops).toEqual([{ instanceId: a.id, siteId: 1, box }]);
+    expect(JSON.parse(readFileSync(path, 'utf8')).crops).toHaveLength(1);
+  });
+});
+
+describe('UT-1052 site:model は開いているサイトの handle だけを受け、4 項目だけを返す', () => {
+  it('a. 型の違う handle b. 閉じたサイトの handle c. 開いているサイトの handle', async () => {
+    const model = [{ id: 'MARK-id', name: 'B', attributes: { a: 'MARK-attr' }, url: 'https://MARK-url.example/x', children: [{ id: 'MARK-id2', name: 'F', scs_z_min: 0, scs_z_max: 3, attributes: 'MARK-attr2' }] }];
+    const m = await backendFixture({ site_model: () => json(model) });
+    for (const h of ['1', undefined]) expect(await m.call(CHANNELS.siteModel, h)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    const first = await m.openSite();
+    await m.call(CHANNELS.siteClose);
+    expect(await m.call(CHANNELS.siteModel, first)).toEqual({ ok: false, error: { kind: 'aborted' } });
+    const handle = await m.openSite();
+    const r = await m.call(CHANNELS.siteModel, handle);
+    expect(r).toEqual({ ok: true, value: { floors: [{ name: 'F', building: 'B', floor: 0, top: 3 }] } });
+    const text = JSON.stringify(r);
+    for (const mark of ['MARK', 'https://', 'opaque', 'x.example']) expect(text).not.toContain(mark);
+  });
+});
+
+describe('UT-1054 settings:update の dollhouse は形・範囲と登録済みのインスタンスを確かめる', () => {
+  function wire(m: ReturnType<typeof backend>) {
+    const { ipcMain, routes } = fakeIpcMain();
+    const frame = { url: 'app://site-vantage/index.html' };
+    const contents = { mainFrame: frame } as unknown as WebContents;
+    registerIpc(ipcMain, () => contents, m.b);
+    return (ch: string, ...a: unknown[]) => routes.get(ch)!({ sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent, ...a);
+  }
+  it('a. 登録済みは {settings, saved: 真} b〜f. invalidArgument で設定を変えない', async () => {
+    const m = backend();
+    const a = loggedIn(m);
+    const call = wire(m);
+    const path = join(m.dir, 'settings.json');
+    const before = readFileSync(path, 'utf8');
+    const bad = [
+      { instanceId: 'C', siteId: 1, state: { mode: 'dollhouse', ceiling: 5 } },
+      { instanceId: a.id, siteId: 1, state: { mode: 'other' } },
+      { instanceId: a.id, siteId: 1, state: { mode: 'dollhouse', ceiling: '5' } },
+      { instanceId: a.id, siteId: 1, state: { mode: 'dollhouse', ceiling: Infinity } },
+      { instanceId: a.id, siteId: 1.5, state: { mode: 'dollhouse' } },
+      { instanceId: a.id, siteId: 1 },
+    ];
+    for (const dollhouse of bad) expect(await call(CHANNELS.settingsUpdate, { dollhouse }), JSON.stringify(dollhouse)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(readFileSync(path, 'utf8')).toBe(before);
+    expect(m.settings.settings.dollhouses).toEqual([]);
+    const r = (await call(CHANNELS.settingsUpdate, { dollhouse: { instanceId: a.id, siteId: 1, state: { mode: 'dollhouse', ceiling: 5 } } })) as { ok: true; value: { settings: { dollhouses: unknown[] }; saved: boolean } };
+    expect(r).toMatchObject({ ok: true, value: { saved: true } });
+    expect(r.value.settings.dollhouses.at(-1)).toEqual({ instanceId: a.id, siteId: 1, state: { mode: 'dollhouse', ceiling: 5 } });
   });
 });
 

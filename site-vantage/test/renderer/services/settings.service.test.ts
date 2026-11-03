@@ -6,7 +6,7 @@ import { SettingsService, lowerBudget, mergeSettings } from '../../../src/render
 
 describe('settings.service', () => {
   it('すぐ写しへ当て、応答(メインの値)で揃える', async () => {
-    const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (p) => ok({ ...DEFAULT_SETTINGS, pointSize: p.pointSize ?? 2 }));
+    const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (p) => ok({ settings: { ...DEFAULT_SETTINGS, pointSize: p.pointSize ?? 2 }, saved: true }));
     const s = new SettingsService({ settingsGet: async () => ok({ settings: DEFAULT_SETTINGS, osLanguage: 'ja', encryptionAvailable: false, loadFailed: true }), settingsUpdate });
     await s.load();
     expect(s.osLanguage()).toBe('ja');
@@ -39,7 +39,7 @@ describe('settings.service', () => {
     expect(m.panels.right).toEqual(DEFAULT_SETTINGS.panels.right);
     expect(lowerBudget(8_000_000)).toBe(4_000_000);
     expect(lowerBudget(2_000_000)).toBeNull();
-    const s = new SettingsService({ settingsGet: async () => err('network'), settingsUpdate: async (p) => ok(mergeSettings(DEFAULT_SETTINGS, p)) });
+    const s = new SettingsService({ settingsGet: async () => err('network'), settingsUpdate: async (p) => ok({ settings: mergeSettings(DEFAULT_SETTINGS, p), saved: true }) });
     expect(s.stepDownBudget()).toBe(true);
     expect(s.settings().pointBudget).toBe(4_000_000);
     s.settings.set({ ...DEFAULT_SETTINGS, pointBudget: 2_000_000 });
@@ -51,7 +51,7 @@ const loaded = async () => ok({ settings: DEFAULT_SETTINGS, osLanguage: 'ja' as 
 
 describe('UT-285 設定は変えた時点で settings:update を呼ぶ', () => {
   it('変えるたびに変更した項目だけで呼ぶ', async () => {
-    const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (p) => ok(mergeSettings(DEFAULT_SETTINGS, p)));
+    const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (p) => ok({ settings: mergeSettings(DEFAULT_SETTINGS, p), saved: true }));
     const s = new SettingsService({ settingsGet: loaded, settingsUpdate });
     await s.patch({ pointBudget: 4_000_000 });
     await s.patch({ pointSize: 5 });
@@ -67,10 +67,83 @@ describe('UT-285 設定は変えた時点で settings:update を呼ぶ', () => {
 });
 
 describe('UT-286 メインが返した反映後の設定を signal の写しにする', () => {
-  it('signal の値が戻りの値になる', async () => {
+  it('signal の値が戻りの settings になる', async () => {
     const returned = { ...DEFAULT_SETTINGS, pointSize: 7 };
-    const s = new SettingsService({ settingsGet: loaded, settingsUpdate: async () => ok(returned) });
+    const s = new SettingsService({ settingsGet: loaded, settingsUpdate: async () => ok({ settings: returned, saved: true }) });
     await s.patch({ pointSize: 3 });
     expect(s.settings()).toEqual(returned);
+  });
+});
+
+describe('UT-811 写しは同じ関数で crop を先に当て、patch は保存できたかを返す', () => {
+  const BOX1 = { center: [1, 2, 3], size: [1, 1, 1], yaw: 0 } as const;
+  const BOX2 = { center: [4, 5, 6], size: [2, 2, 2], yaw: 0.5 } as const;
+  const start = { ...DEFAULT_SETTINGS, crops: [{ instanceId: 'A', siteId: 1, box: BOX1 }] };
+
+  function make(response: Awaited<ReturnType<SiteVantageBridge['settingsUpdate']>>) {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const s = new SettingsService({
+      settingsGet: async () => ok({ settings: start, osLanguage: 'ja', encryptionAvailable: true, loadFailed: false }),
+      settingsUpdate: async () => {
+        await gate;
+        return response;
+      },
+    });
+    return { s, release };
+  }
+
+  it.each([
+    ['a. saved 真', true, true],
+    ['b. saved 偽', false, false],
+  ] as const)('%s: 応答の前は写しに (A, 1) と (A, 2)、戻りは saved、写しは応答の settings', async (_n, saved, expected) => {
+    const answered = { ...DEFAULT_SETTINGS, crops: [{ instanceId: 'A', siteId: 2, box: BOX2 }] };
+    const { s, release } = make(ok({ settings: answered, saved }));
+    await s.load();
+    const p = s.patch({ crop: { instanceId: 'A', siteId: 2, box: BOX2 } });
+    expect(s.settings().crops).toEqual([
+      { instanceId: 'A', siteId: 1, box: BOX1 },
+      { instanceId: 'A', siteId: 2, box: BOX2 },
+    ]);
+    release();
+    expect(await p).toBe(expected);
+    expect(s.settings()).toEqual(answered);
+  });
+
+  it('c. invalidArgument: 戻りは偽で、確定した値に戻る', async () => {
+    const { s, release } = make(err('invalidArgument'));
+    await s.load();
+    const p = s.patch({ crop: { instanceId: 'A', siteId: 2, box: BOX2 } });
+    release();
+    expect(await p).toBe(false);
+    expect(s.settings()).toEqual(start);
+  });
+
+  it('mergeSettings は crop が無ければ列を同じ参照のまま残し、null で消す', () => {
+    expect(mergeSettings(start, { pointSize: 3 }).crops).toBe(start.crops);
+    expect(mergeSettings(start, { crop: { instanceId: 'A', siteId: 1, box: null } }).crops).toEqual([]);
+  });
+});
+
+describe('UT-1058 設定の写しへメインと同じ規則で dollhouse の書き込みを先に当てる', () => {
+  it('応答の前から写しが (A, 2)・(A, 1) で、揃えた後も同じ。crops は変わらない', async () => {
+    const crops = [{ instanceId: 'A', siteId: 9, box: { center: [0, 0, 0] as const, size: [1, 1, 1] as const, yaw: 0 } }];
+    const start = { ...DEFAULT_SETTINGS, crops, dollhouses: [{ instanceId: 'A', siteId: 1, state: { mode: 'normal' as const } }, { instanceId: 'A', siteId: 2, state: { mode: 'normal' as const } }] };
+    const patch = { dollhouse: { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse' as const, ceiling: 5 } } };
+    let answer!: (v: Awaited<ReturnType<SiteVantageBridge['settingsUpdate']>>) => void;
+    const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(() => new Promise((r) => (answer = r)));
+    const s = new SettingsService({ settingsGet: async () => ok({ settings: start, osLanguage: 'ja', encryptionAvailable: true, loadFailed: false }), settingsUpdate });
+    await s.load();
+    const p = s.patch(patch);
+    const expected = [
+      { instanceId: 'A', siteId: 2, state: { mode: 'normal' } },
+      { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse', ceiling: 5 } },
+    ];
+    expect(s.settings().dollhouses).toEqual(expected);
+    answer(ok({ settings: mergeSettings(start, patch), saved: true }));
+    expect(await p).toBe(true);
+    expect(s.settings().dollhouses).toEqual(expected);
+    expect(s.settings().crops).toBe(crops);
+    expect(mergeSettings(start, { pointSize: 3 }).dollhouses).toBe(start.dollhouses);
   });
 });

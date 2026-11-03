@@ -1,5 +1,7 @@
-// 点群表示のカメラ(詳細設計 §1.5)。CloudCamera を 1 つ持ち、視点の操作を受けて状態を進め、変わるたびに three のカメラへ写して changed を呼ぶ。
-// 量の計算はすべて cloud-camera.ts の純関数で、ここは時刻と DOM の配線だけを持つ。ポインタとホイールは canvas に直接付け、キーは window に付ける。
+// 点群表示のカメラ(詳細設計 §1.5・§12.4.2)。一人称の CloudCamera かドールハウスのオービットの状態のどちらかを持ち、視点の操作を受けて状態を進め、
+// 変わるたびに今描いている CloudCamera を three のカメラへ写して changed を呼ぶ(呼び手は表示の種類を知らない)。表示の切り替えは 500 ms で動かす。
+// 量の計算はすべて cloud-camera.ts・orbit-camera.ts の純関数で、ここは時刻と DOM の配線だけを持つ。ポインタとホイールは canvas に直接付け、キーは window に付ける。
+// クロップの取っ手(詳細設計 §10.4): 左ボタンで修飾キーの無い押下だけを先に pointerClaim へ渡し、受けたら以後のポインタをそちらへ渡す。
 import type { PerspectiveCamera } from 'three';
 import {
   INERTIA_MS,
@@ -18,7 +20,9 @@ import {
   wheelMove,
   type CloudCamera,
 } from './cloud-camera.ts';
-import { dragKind, dragStartPx, focusKind, keyAccepted, type DragKind, type DragModifiers } from './cloud-gesture.ts';
+import { dragKind, dragStartPx, focusKind, keyAccepted, type DragKind, type DragModifiers, type ViewKind } from './cloud-gesture.ts';
+import type { PointerClaim } from './crop-controller.ts';
+import { VIEW_TRANSITION_MS, interpolateCamera, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, orbitWheel, type OrbitState } from './orbit-camera.ts';
 import type { ViewEngine } from './view-engine.ts';
 
 export interface CloudNavigatorDeps {
@@ -33,8 +37,12 @@ export interface CloudNavigatorDeps {
   panDepth(): number | null;
   /** ホイールとキーの移動の倍率(既定の量に掛ける)。 */
   moveSpeed(): number;
+  /** オービットの距離の上限(m。今の見せる範囲のドールハウスの視点の距離 × 5)。 */
+  orbitMaxDistance(): number;
   /** 状態が変わった(カメラへは写した後)。byUser は利用者の操作か。 */
   changed(cam: CloudCamera, byUser: boolean): void;
+  /** ポインタを先に取る口(クロップの取っ手)。 */
+  readonly pointerClaim?: PointerClaim;
 }
 
 /** キーの知らせの要るところだけ(KeyboardEvent から)。 */
@@ -42,10 +50,17 @@ export type NavKeyEvent = Pick<KeyboardEvent, 'code' | 'shiftKey' | 'altKey' | '
   readonly target: unknown;
 };
 
+/** カメラの状態: 一人称か、オービットか。 */
+export type NavState = { readonly kind: 'firstPerson'; readonly cam: CloudCamera } | { readonly kind: 'orbit'; readonly orbit: OrbitState };
+
+const cameraOf = (state: NavState): CloudCamera => (state.kind === 'firstPerson' ? state.cam : orbitToCamera(state.orbit));
+
 interface Drag {
   readonly kind: DragKind;
   readonly button: number;
   readonly start: CloudCamera;
+  /** オービットで押したときの状態。 */
+  readonly startOrbit: OrbitState | null;
   readonly x: number;
   readonly y: number;
   readonly threshold: number;
@@ -73,8 +88,15 @@ export function writeCloudCamera(cam: CloudCamera, camera: PerspectiveCamera): v
 
 export class CloudNavigator {
   readonly #deps: CloudNavigatorDeps;
+  /** 行き先の状態(切り替えの動きの間も行き先の種類で受ける)。 */
+  #state: NavState | null = null;
+  /** 今描いている CloudCamera。 */
   #cam: CloudCamera | null = null;
+  /** 切り替えの動きの印。止めたら null にし、古い印のフレームは偽を返す。 */
+  #transition: object | null = null;
   #drag: Drag | null = null;
+  /** 押下を pointerClaim が受けた(離すまで)。 */
+  #claimed = false;
   /** 慣性の印。止めたら null にし、古い印のフレームは偽を返す。 */
   #motion: object | null = null;
   #generation = 0;
@@ -87,8 +109,19 @@ export class CloudNavigator {
     this.#deps = deps;
   }
 
+  /** 今描いている CloudCamera(オービットなら orbitToCamera の結果。動きの間は補間の値)。 */
   get camera(): CloudCamera | null {
     return this.#cam;
+  }
+
+  /** 行き先の状態(動きの間も行き先)。 */
+  get state(): NavState | null {
+    return this.#state;
+  }
+
+  /** カメラの操作の種類(状態が無ければ null)。 */
+  get kind(): ViewKind | null {
+    return this.#state?.kind ?? null;
   }
 
   /** 押しているキー(試験で確かめる)。 */
@@ -96,10 +129,70 @@ export class CloudNavigator {
     return this.#keys;
   }
 
-  /** 状態を置き換える(動きを止める。利用者の操作として数えない)。 */
+  /** 一人称の状態へすぐ置き換える(setFirstPerson(cam, false))。 */
   set(cam: CloudCamera): void {
+    this.setFirstPerson(cam, false);
+  }
+
+  /** 一人称の状態へ置き換える。animate なら今の視点から 500 ms で動かす。利用者の操作として数えない。 */
+  setFirstPerson(cam: CloudCamera, animate: boolean): void {
+    this.#setState({ kind: 'firstPerson', cam }, animate);
+  }
+
+  /** オービットの状態へ置き換える。animate なら今の視点から 500 ms で動かす。利用者の操作として数えない。 */
+  setOrbit(orbit: OrbitState, animate: boolean): void {
+    this.#setState({ kind: 'orbit', orbit }, animate);
+  }
+
+  #setState(state: NavState, animate: boolean): void {
     this.#motion = null;
-    this.#apply(cam, false);
+    this.#endTransition();
+    const from = this.#cam;
+    if (!animate || from === null) {
+      this.#applyState(state, false);
+      return;
+    }
+    // 種類は動きの始めに替える(動きの間の入力は行き先の種類で受ける)。
+    this.#state = state;
+    this.#startTransition(from, cameraOf(state));
+  }
+
+  #startTransition(from: CloudCamera, to: CloudCamera): void {
+    const token = {};
+    this.#transition = token;
+    const generation = this.#generation;
+    const start = this.#deps.now();
+    this.#deps.frames.onBeforeRender((now) => {
+      const state = this.#state;
+      if (this.#transition !== token || generation !== this.#generation || state === null) return false;
+      const t = (now - start) / VIEW_TRANSITION_MS;
+      if (t >= 1) {
+        this.#transition = null;
+        this.#applyState(state, false);
+        return false;
+      }
+      this.#apply(interpolateCamera(from, to, t), false);
+      return true;
+    });
+    this.#deps.frames.requestRender();
+  }
+
+  /** 切り替えの動きを捨て、行き先の状態を置く。 */
+  #endTransition(): void {
+    if (this.#transition === null) return;
+    this.#transition = null;
+    if (this.#state !== null) this.#applyState(this.#state, false);
+  }
+
+  #applyState(state: NavState, byUser: boolean): void {
+    this.#state = state;
+    this.#apply(cameraOf(state), byUser);
+  }
+
+  /** 一人称の状態を進める(オービットでは何もしない)。 */
+  #applyFirstPerson(cam: CloudCamera, byUser: boolean): void {
+    if (this.#state?.kind === 'orbit') return;
+    this.#applyState({ kind: 'firstPerson', cam }, byUser);
   }
 
   #apply(cam: CloudCamera, byUser: boolean): void {
@@ -113,7 +206,10 @@ export class CloudNavigator {
   clear(): void {
     this.#generation++;
     this.#motion = null;
+    this.#transition = null;
+    this.#state = null;
     this.#drag = null;
+    this.#claimed = false;
     this.#keys.clear();
     this.#cam = null;
   }
@@ -121,20 +217,30 @@ export class CloudNavigator {
   // ---- ポインタ ----
 
   down(x: number, y: number, button: number, mods: DragModifiers): void {
-    const cam = this.#cam;
-    if (cam === null || !this.#deps.active()) return;
+    if (this.#cam === null || !this.#deps.active()) return;
     this.#motion = null;
-    const kind = dragKind(button, mods);
+    this.#endTransition();
+    const cam = this.#cam;
+    const state = this.#state;
+    const orbit = state?.kind === 'orbit' ? state.orbit : null;
+    const kind = dragKind(button, mods, orbit === null ? 'firstPerson' : 'orbit');
     if (kind === null) return;
+    // 左ボタンで修飾キーの無い押下は取っ手を先に見る(Shift + 左は取っ手の上でも平行移動)。
+    if ((kind === 'look' || kind === 'orbit') && button === 0 && this.#deps.pointerClaim?.down(x, y) === true) {
+      this.#claimed = true;
+      this.#drag = null;
+      return;
+    }
     const now = this.#deps.now();
     this.#drag = {
       kind,
       button,
       start: cam,
+      startOrbit: orbit,
       x,
       y,
       threshold: dragStartPx(button),
-      mPerPx: kind === 'pan' ? panMetersPerPx(cam, this.#deps.panDepth(), this.#deps.size().height) : 0,
+      mPerPx: kind !== 'pan' ? 0 : orbit !== null ? orbitPanMetersPerPx(orbit, this.#deps.size().height) : panMetersPerPx(cam, this.#deps.panDepth(), this.#deps.size().height),
       started: false,
       lastTime: now,
       lastYaw: cam.yaw,
@@ -145,13 +251,26 @@ export class CloudNavigator {
   }
 
   move(x: number, y: number): void {
+    if (this.#claimed) {
+      this.#deps.pointerClaim?.move(x, y);
+      return;
+    }
     const d = this.#drag;
-    if (d === null) return;
+    if (d === null) {
+      this.#deps.pointerClaim?.hover(x, y);
+      return;
+    }
     const dx = x - d.x;
     const dy = y - d.y;
     if (!d.started) {
       if (Math.hypot(dx, dy) < d.threshold) return;
       d.started = true;
+    }
+    // オービットは慣性を持たない。
+    if (d.startOrbit !== null) {
+      const orbit = d.kind === 'orbit' ? orbitRotate(d.startOrbit, dx, dy, this.#deps.size().width) : orbitPan(d.startOrbit, dx, dy, d.mPerPx);
+      this.#applyState({ kind: 'orbit', orbit }, true);
+      return;
     }
     const next = d.kind === 'look' ? look(d.start, dx, dy, this.#deps.size().width) : pan(d.start, dx, dy, d.mPerPx);
     const now = this.#deps.now();
@@ -166,10 +285,15 @@ export class CloudNavigator {
       d.lastPitch = next.pitch;
     }
     d.lastTime = now;
-    this.#apply(next, true);
+    this.#applyFirstPerson(next, true);
   }
 
   up(): void {
+    if (this.#claimed) {
+      this.#claimed = false;
+      this.#deps.pointerClaim?.up();
+      return;
+    }
     const d = this.#drag;
     this.#drag = null;
     if (d === null || !d.started) return;
@@ -192,7 +316,7 @@ export class CloudNavigator {
       const dYaw = inertiaAmount(vYaw, t) - inertiaAmount(vYaw, done);
       const dPitch = inertiaAmount(vPitch, t) - inertiaAmount(vPitch, done);
       done = t;
-      this.#apply(turn(cam, dYaw, dPitch), true);
+      this.#applyFirstPerson(turn(cam, dYaw, dPitch), true);
       if (t >= INERTIA_MS) {
         this.#motion = null;
         return false;
@@ -204,11 +328,17 @@ export class CloudNavigator {
   // ---- ホイール ----
 
   wheel(x: number, y: number, deltaY: number): void {
-    const cam = this.#cam;
-    if (cam === null || !this.#deps.active()) return;
+    if (this.#cam === null || !this.#deps.active()) return;
     this.#motion = null;
+    this.#endTransition();
+    const state = this.#state;
+    if (state?.kind === 'orbit') {
+      this.#applyState({ kind: 'orbit', orbit: orbitWheel(state.orbit, deltaY, this.#deps.orbitMaxDistance()) }, true);
+      return;
+    }
+    const cam = this.#cam;
     const { width, height } = this.#deps.size();
-    this.#apply(wheelMove(cam, screenRayDir(cam, x, y, width, height), deltaY, this.#deps.moveSpeed()), true);
+    this.#applyFirstPerson(wheelMove(cam, screenRayDir(cam, x, y, width, height), deltaY, this.#deps.moveSpeed()), true);
   }
 
   // ---- キー ----
@@ -220,15 +350,22 @@ export class CloudNavigator {
         ? { tagName: el.tagName, type: typeof el.type === 'string' ? el.type : undefined, isContentEditable: el.isContentEditable === true }
         : null,
     );
-    return keyAccepted({ active: this.#deps.active() && this.#cam !== null, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, focus });
+    return keyAccepted({ active: this.#deps.active() && this.#cam !== null, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, focus, view: this.#state?.kind ?? 'firstPerson' });
   }
 
-  /** keydown。受けたら真(既定の動作は止めた)。 */
+  /** keydown。受けたら真(既定の動作は止めた)。取っ手のドラッグ中の Escape は入力欄のフォーカスによらず取り消す。 */
   keydown(e: NavKeyEvent): boolean {
     this.#fast = e.shiftKey;
+    if (e.code === 'Escape' && this.#claimed && this.#deps.pointerClaim?.dragging === true) {
+      e.preventDefault();
+      this.#claimed = false;
+      this.#deps.pointerClaim.cancel();
+      return true;
+    }
     if (!isMoveKey(e.code) || !this.#accepted(e)) return false;
     e.preventDefault();
     this.#motion = null;
+    this.#endTransition();
     this.#keys.add(e.code);
     this.#runKeys();
     return true;
@@ -251,14 +388,14 @@ export class CloudNavigator {
     const generation = this.#generation;
     this.#deps.frames.onBeforeRender((now) => {
       const cam = this.#cam;
-      if (this.#keys.size === 0 || generation !== this.#generation || cam === null) {
+      if (this.#keys.size === 0 || generation !== this.#generation || cam === null || this.#state?.kind === 'orbit') {
         this.#keysRunning = false;
         if (generation !== this.#generation) this.#keys.clear();
         return false;
       }
       const dt = Math.min(MOVE_KEY_MAX_DT, now - this.#lastKeyTime);
       this.#lastKeyTime = now;
-      this.#apply(moveByKeys(cam, this.#keys, this.#fast, dt, this.#deps.moveSpeed()), true);
+      this.#applyFirstPerson(moveByKeys(cam, this.#keys, this.#fast, dt, this.#deps.moveSpeed()), true);
       return true;
     });
   }

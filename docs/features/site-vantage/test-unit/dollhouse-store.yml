@@ -1,0 +1,412 @@
+# test-unit.yml の分割パーツ(点群のドールハウス表示)。帯は UT-1000〜UT-1099 / UT-W600〜UT-W649。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 角は度で、方位は +x から反時計回り、仰角は上が正(cloud-camera.ts と同じ)。オービットの状態は {target, distance, yaw, pitch, fov}。期待値の数は 1e-6 の相対誤差で比べる。CloudView は WebGL を持たない three の Scene の上で試す。
+cases:
+
+  # ---- 表示の状態(dollhouse.service.ts) ----
+  - id: UT-1033
+    type: blackbox
+    title: "サイトの切り替えでその組の保存した状態を置き、無ければ通常で始める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/dollhouse.service.ts のサイトの切り替え"
+    design_ref: "detailed-design.md §12.7.1、functional-design.md §11.8"
+    spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
+    implemented: true
+    input: "偽の橋で写しの dollhouses に (A, 1, {mode: dollhouse, ceiling: 5}) を置き、a. A のサイト 1 を開く b. サイト 2 へ切り替える c. サイト 2 のまま写しの dollhouses だけを変える d. サイトを閉じる"
+    expected: "a. mode dollhouse・ceiling 5、mode の変化は利用者の切り替えでない b. mode normal・ceiling 無し c. mode と ceiling を変えない d. mode normal・floors null"
+
+  - id: UT-1034
+    type: blackbox
+    title: "site:model は今の handle で 1 回呼び、古い handle の結果を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/dollhouse.service.ts の site:model の呼び出し"
+    design_ref: "detailed-design.md §12.3.1、§12.7.1"
+    spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
+    implemented: true
+    input: "a. サイトを開いて site:model の応答を {floors: [1 件]} で返す b. 応答を止めたまま別のサイトへ切り替え、前の応答を返す c. 応答を失敗で返す d. {floors: []} で返す"
+    expected: "a. 呼び出しは 1 回で、floorsState が loading → ready、floors が 1 件 b. 前の応答で floors と floorsState が変わらない c. floorsState が failed で floors が null d. ready で floors が空"
+
+  - id: UT-1035
+    type: blackbox
+    title: "未決の高さは階が届くと既定になり、切らないは既定に変わらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/dollhouse.service.ts の effectiveCeiling"
+    design_ref: "detailed-design.md §12.2.2、§12.7.1、functional-design.md §11.5"
+    spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
+    implemented: true
+    input: "階の最も高い高さが 9.5 の応答で、状態を a. normal・ceiling 無し b. dollhouse・ceiling 無し c. dollhouse・ceiling null d. dollhouse・ceiling 4 にし、それぞれ応答の前後で読む"
+    expected: "a. 前後とも null b. 前 null・後 9.5 で、settings:update を呼ばない c. 前後とも null d. 前後とも 4"
+
+  - id: UT-1036
+    type: blackbox
+    title: "表示の切り替え・階の選択・スライダーを離した時だけ保存する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/dollhouse.service.ts の保存"
+    design_ref: "detailed-design.md §12.3.2、§12.7.1、functional-design.md §11.8"
+    spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
+    implemented: true
+    input: "ceiling 無しのサイトで a. ドールハウスへ切り替える b. 階 (floor 3, top null) を選ぶ c. 切らないを選ぶ d. スライダーを 3 回動かしてから離す"
+    expected: "a. settings:update の dollhouse が {instanceId, siteId, state: {mode: dollhouse}} で state に ceiling のキーが無く、mode の変化は利用者の切り替え b. ceiling 5.5 で保存 c. ceiling null で保存 d. 動かす間は ceiling だけが変わって保存しない。離した時に 1 回保存する"
+
+  - id: UT-1037
+    type: blackbox
+    title: "保存できなければ app:dollhouse に知らせ、次に保存できたら消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/dollhouse.service.ts の知らせ"
+    design_ref: "detailed-design.md §12.3.2、functional-design.md §11.9"
+    spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
+    implemented: true
+    input: "settings:update を a. saved 偽 b. 失敗 c. saved 真 の順で返し、それぞれ表示を切り替える"
+    expected: "a・b の後は帯の対象 app:dollhouse に知らせがあり、mode は切り替えた値のまま。c の後は知らせが消える"
+
+  # ---- 保存の形(shared/dollhouse.ts・shared/site-rows.ts) ----
+  - id: UT-1038
+    type: blackbox
+    title: "表示の状態は mode と任意の ceiling で、未決と切らないを区別する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/dollhouse.ts の状態の検証"
+    design_ref: "detailed-design.md §12.2.2"
+    spec_file: site-vantage/test/shared/dollhouse.test.ts
+    implemented: true
+    input: "a. {mode: normal} b. {mode: dollhouse, ceiling: null} c. {mode: dollhouse, ceiling: 12.3} d. ceiling −5,000 e. mode が other・欠落 f. ceiling が 文字列 12・NaN・Infinity g. a と b を JSON で往復させてから検証する"
+    expected: "a〜d は通り、a は ceiling のキーを持たず b は null を持つ。e・f は拒む。g も a は ceiling 無し、b は null のまま"
+
+  - id: UT-1039
+    type: blackbox
+    title: "保存の行の検証と書き込みは組ごとに 1 行で、消す操作を持たない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/dollhouse.ts の行の検証と行の列への操作"
+    design_ref: "detailed-design.md §12.2.3"
+    spec_file: site-vantage/test/shared/dollhouse.test.ts
+    implemented: true
+    input: "a. 行の instanceId が文字列以外、siteId が 1.5・文字列 1、state が不正 b. 行 (A, 1)・(A, 2) に (A, 1, {mode: normal}) を書く c. (A, 1, {mode: dollhouse, ceiling: 5}) の列に (A, 1, {mode: normal, ceiling: 5}) を書く"
+    expected: "a. どれも拒む b. 列が (A, 2)・(A, 1) の順で (A, 1) の state が新しい値 c. 行は消えず mode normal・ceiling 5。行の列から組を消す口を持たない"
+
+  - id: UT-1040
+    type: blackbox
+    title: "行の列への書き込みは同じ組を除いて末尾へ足し、500 行を超えたら先頭から捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/site-rows.ts の書く操作"
+    design_ref: "detailed-design.md §12.1、§12.2.3、§10.2.2"
+    spec_file: site-vantage/test/shared/site-rows.test.ts
+    implemented: true
+    input: "a. (A, 1)・(A, 2)・(B, 1) に (A, 1) を書く b. 新しい組を書く c. 500 行の列に新しい組を書く d. 499 行の列に新しい組を書く e. 500 行の列にある組を書く"
+    expected: "a. (A, 2)・(B, 1)・(A, 1) b. 末尾に足す c. 500 行で、先頭の行が消え末尾が新しい組 d. 500 行で何も消えない e. 500 行で、その組が末尾へ移り他は消えない。元の列を変えない"
+
+  - id: UT-1041
+    type: blackbox
+    title: "行の列から組を消し、無ければ何もしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/site-rows.ts の消す操作"
+    design_ref: "detailed-design.md §12.1、§10.2.2"
+    spec_file: site-vantage/test/shared/site-rows.test.ts
+    implemented: true
+    input: "(A, 1)・(A, 2)・(B, 1) から a. (A, 2) を消す b. (C, 9) を消す"
+    expected: "a. (A, 1)・(B, 1) の順 b. 3 行が同じ順で同じ中身"
+
+  - id: UT-1042
+    type: blackbox
+    title: "読んだ行の列は形と中身の合わない行・未登録のインスタンスを捨て、重なりと件数を整える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/site-rows.ts の読んで整える操作"
+    design_ref: "detailed-design.md §12.1、§12.2.3、§10.2.2"
+    spec_file: site-vantage/test/shared/site-rows.test.ts
+    implemented: true
+    input: "登録済み A・B で a. 配列でない値(オブジェクト・null・文字列) b. 中身の検証が偽の行 c. instanceId が C の行 d. (A, 1) が 2 行 e. 正しい 501 行"
+    expected: "a. 空 b・c. その行だけを捨てる d. 後ろの行を残す e. 後ろの 500 行。どれも例外にならず知らせを出さない"
+
+  - id: UT-1043
+    type: blackbox
+    title: "インスタンスで絞ると一覧に無いインスタンスの行が消える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/site-rows.ts のインスタンスで絞る操作"
+    design_ref: "detailed-design.md §12.1、§12.2.3、§10.2.2"
+    spec_file: site-vantage/test/shared/site-rows.test.ts
+    implemented: true
+    input: "(A, 1)・(B, 1)・(A, 2) をインスタンスの一覧 a. [A] b. [A, B] c. [] で絞る"
+    expected: "a. (A, 1)・(A, 2) b. 3 行のまま c. 空"
+
+  # ---- 階の取り出し(main/site-model.ts) ----
+  - id: UT-1044
+    type: blackbox
+    title: "建物の children を階として、応答の順に 4 項目で返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-model.ts の parseSiteModel"
+    design_ref: "detailed-design.md §12.2.1、functional-design.md §11.5、§11.10"
+    spec_file: site-vantage/test/main/site-model.test.ts
+    implemented: true
+    input: "[{name: B1, children: [{name: 1F, scs_z_min: 0, scs_z_max: 3}, {name: 2F, scs_z_min: 3, scs_z_max: 6}]}, {name: B2, children: [{name: GF, scs_z_min: −1, scs_z_max: null}]}]"
+    expected: "floors が [{name: 1F, building: B1, floor: 0, top: 3}, {2F, B1, 3, 6}, {GF, B2, −1, null}] の順で、各要素のキーが name・building・floor・top の 4 つだけ"
+
+  - id: UT-1045
+    type: blackbox
+    title: "children の無い最上位の要素は建物の無い階で、床の無い要素と孫は読まない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-model.ts の parseSiteModel"
+    design_ref: "detailed-design.md §12.2.1、functional-design.md §11.5"
+    spec_file: site-vantage/test/main/site-model.test.ts
+    implemented: true
+    input: "a. {name: Yard, scs_z_min: 0} b. {name: Shed, children: [], scs_z_min: 2} c. 建物の children に scs_z_min が 文字列 3・null・欠落 の要素 d. 階の children に scs_z_min を持つ孫 e. scs_z_min を持つ建物(children あり)"
+    expected: "a・b は building null の階 c は階にしない d は孫を読まない e は建物そのものを階にせず children だけを読む"
+
+  - id: UT-1046
+    type: blackbox
+    title: "上端は床より大きい有限の数だけを持ち、名前は文字列だけを 200 字で切る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-model.ts の parseSiteModel"
+    design_ref: "detailed-design.md §12.2.1、§12.8"
+    spec_file: site-vantage/test/main/site-model.test.ts
+    implemented: true
+    input: "floor 3 の階で scs_z_max を a. 3 b. 2 c. 文字列 6 d. 欠落 e. 3.01。name を f. 数値 5 g. 200 字 h. 201 字"
+    expected: "top が a〜d は null、e は 3.01。name が f は空、g は 200 字のまま、h は先頭の 200 字"
+
+  - id: UT-1047
+    type: blackbox
+    title: "配列でない応答は invalid で、階は 1,000 件で打ち切る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-model.ts の parseSiteModel"
+    design_ref: "detailed-design.md §12.2.1、§12.8"
+    spec_file: site-vantage/test/main/site-model.test.ts
+    implemented: true
+    input: "a. {} b. null c. 文字列 d. [] e. 2 つの建物に 600 件ずつ(計 1,200 件) f. 1,000 件ちょうど"
+    expected: "a〜c は invalid。d は空の列。e は 1,000 件で、先頭の建物の 600 件と次の建物の先頭の 400 件。f は 1,000 件"
+
+  - id: UT-1048
+    type: blackbox
+    title: "type・輪郭・中心・属性・面積・体積・id は結果に影響しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-model.ts の parseSiteModel"
+    design_ref: "detailed-design.md §12.2.1、§12.3.1"
+    spec_file: site-vantage/test/main/site-model.test.ts
+    implemented: true
+    input: "UT-1044 の入力の各要素に type・scs_polygon・scs_center・attributes・area・volume・id を目印の文字列入りで足したもの"
+    expected: "結果が UT-1044 と同じで、結果の直列化に目印が無い"
+
+  # ---- メインの口(site-session.ts・ipc.ts・preload.ts・settings-store.ts) ----
+  - id: UT-1049
+    type: blackbox
+    title: "readSiteModel は認証つきで site_model を読み、404 は階の無い成功にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts の readSiteModel"
+    design_ref: "detailed-design.md §12.3.1、functional-design.md §11.9、§11.10"
+    spec_file: site-vantage/test/main/site-session-model.test.ts
+    implemented: true
+    input: "サイト 7 を開き、偽の fetch で site_model を a. UT-1044 の本文 b. 404 c. 500 d. fetch の拒否 e. JSON でない本文 f. オブジェクトの本文 で返す"
+    expected: "要求は GET {instance}/api/site/7/site_model で Authorization を持つ。a. floors 3 件 b. {floors: []} c. server d. network e・f. invalid"
+
+  - id: UT-1050
+    type: blackbox
+    title: "site_model の受信は MAX_API_RESPONSE_BYTES で打ち切る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-session.ts の readSiteModel"
+    design_ref: "detailed-design.md §12.3.1"
+    spec_file: site-vantage/test/main/site-session-model.test.ts
+    implemented: true
+    input: "本文を MAX_API_RESPONSE_BYTES ちょうどと +1 バイトの JSON の配列で返す"
+    expected: "ちょうどは読めて、+1 は invalid で上限の先を読まない"
+
+  - id: UT-1051
+    type: blackbox
+    title: "サイトを閉じると読み途中の site_model を取り消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-session.ts の readSiteModel"
+    design_ref: "detailed-design.md §12.3.1"
+    spec_file: site-vantage/test/main/site-session-model.test.ts
+    implemented: true
+    input: "応答を止めたまま a. site:close b. 別のサイトの site:open を呼ぶ"
+    expected: "どちらも aborted で、fetch の中断の信号が立つ"
+
+  - id: UT-1052
+    type: blackbox
+    title: "site:model は開いているサイトの handle だけを受け、4 項目だけを返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の site:model"
+    design_ref: "detailed-design.md §12.3.1、§3.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "a. handle が文字列・欠落 b. 閉じたサイトの handle c. 開いているサイトの handle で、本文の id・attributes・name と URL に目印を入れた応答"
+    expected: "a. invalidArgument b. aborted c. 値が {floors} で各要素が 4 項目。戻りの直列化に URL・トークン・読まない項目の目印が無い"
+
+  - id: UT-1053
+    type: blackbox
+    title: "preload は site:model を handle だけで呼ぶ口として公開する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/preload/preload.ts の site:model の口"
+    design_ref: "detailed-design.md §12.1、§12.3.1"
+    spec_file: site-vantage/test/main/preload.test.ts
+    implemented: true
+    input: "公開した口を handle 3 で呼ぶ"
+    expected: "ipcRenderer.invoke が site:model と 3 だけで 1 回呼ばれ、戻りをそのまま返す"
+
+  - id: UT-1054
+    type: blackbox
+    title: "settings:update の dollhouse は形・範囲と登録済みのインスタンスを確かめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の settings:update と parseSettingsPatch"
+    design_ref: "detailed-design.md §12.3.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "登録済み A で dollhouse を a. {A, 1, {mode: dollhouse, ceiling: 5}} b. instanceId C c. state の mode が other d. ceiling が文字列・Infinity e. siteId 1.5 f. state が欠落"
+    expected: "a. {settings, saved: 真} で settings.dollhouses の末尾が (A, 1) b〜f. invalidArgument で設定を変えない"
+
+  - id: UT-1055
+    type: blackbox
+    title: "dollhouses を読み書きし、未決と切らないをファイルで保つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の dollhouses"
+    design_ref: "detailed-design.md §12.2.3、§2.1"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "一時ディレクトリで a. (A, 1, {mode: dollhouse}) と (A, 2, {mode: dollhouse, ceiling: null}) を書いて読み直す b. dollhouses が配列でない・不正な行・未登録のインスタンスの行・重なり・501 行のファイルを読む"
+    expected: "a. 読み直した (A, 1) の state は ceiling のキーを持たず、(A, 2) は null を持つ b. UT-1042 の規則で整えた列で、他の項目と loadFailed は変わらない"
+
+  - id: UT-1056
+    type: blackbox
+    title: "インスタンスの削除でその行を消し、ログアウトでは消さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts の setInstances と dollhouses"
+    design_ref: "detailed-design.md §12.2.3、functional-design.md §11.8"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "A・B の行を持つ設定で a. instances:remove で A を消す b. A を auth:logout する"
+    expected: "a. A の行が同じ書き込みで消え、B の行は順のまま b. 行が変わらない"
+
+  - id: UT-1057
+    type: blackbox
+    title: "書けなければ saved 偽で、メモリは新しい値にし、次の書き込みで列の全体を書く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts の patch"
+    design_ref: "detailed-design.md §12.3.2、§10.3.1"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "書き込みが失敗する状態で dollhouse を書き、書ける状態に戻して別の組を書く"
+    expected: "1 回目は saved 偽で、メモリの dollhouses に行がある。2 回目は saved 真で、ファイルに 2 行がある"
+
+  # ---- レンダラの写しと試験の口 ----
+  - id: UT-1058
+    type: blackbox
+    title: "設定の写しへメインと同じ規則で dollhouse の書き込みを先に当てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/settings.service.ts の mergeSettings"
+    design_ref: "detailed-design.md §12.1、§12.2.3、§12.7.3"
+    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    implemented: true
+    input: "写しの dollhouses が (A, 1)・(A, 2) で (A, 1) を書き、応答の前と、メインの settings で揃えた後に読む"
+    expected: "応答の前から写しが (A, 2)・(A, 1) で、揃えた後も同じ。crops は変わらない"
+
+  - id: UT-1059
+    type: blackbox
+    title: "レンダラの試験の口が表示の種類・天井の高さ・オービットの状態・階の数を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の createRendererProbe"
+    design_ref: "detailed-design.md §12.1"
+    spec_file: site-vantage/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. 一人称・天井 null・階 0 件 b. ドールハウス・天井 5・target (1, 2, 3)・distance 10・yaw 30・pitch −35・階 3 件 の偽の表示を読む"
+    expected: "a・b とも入れた値を項目を取り違えずに返す"
+
+  - id: UT-W604
+    type: whitebox
+    title: "shared/dollhouse.ts の検証の全分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/dollhouse.ts"
+    design_ref: "detailed-design.md §12.2.2、§12.2.3"
+    spec_file: site-vantage/test/shared/dollhouse.test.ts
+    implemented: true
+    input: "state が null・配列・数値、ceiling が null・欠落・数・真偽値、patch の dollhouse が null・配列・余分な項目つき"
+    expected: "分岐 100% で、拒む値で例外にならない"
+
+  - id: UT-W605
+    type: whitebox
+    title: "cloud-navigator.ts の動きと種類の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-navigator.ts"
+    design_ref: "detailed-design.md §12.4.2"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "clear の前に予約した動きのフレーム、動きの間の setOrbit(…, true)、オービットでの active 偽の押下とホイール、一人称の平行移動とオービットの平行移動を同じドラッグの割り当てで"
+    expected: "古い世代のフレームは状態を変えず、後の動きが前の動きを置き換え、active 偽では何もせず、pan が状態の種類で分かれる"
+
+  - id: UT-W606
+    type: whitebox
+    title: "dollhouse.service.ts の追従と保存の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/dollhouse.service.ts"
+    design_ref: "detailed-design.md §12.7.1"
+    spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
+    implemented: true
+    input: "サイトを閉じた後に届く site:model の結果、handle が null の間の組の変化、同じサイト ID で別のインスタンスへ組が変わる場合"
+    expected: "閉じた後の結果を捨て、handle が無ければ site:model を呼ばず、インスタンスだけが変わった組でもその組の行を引き直す"
+
+  - id: UT-W607
+    type: whitebox
+    title: "lod-selector.ts の天井の判定と proxy の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/lod-selector.ts の select"
+    design_ref: "detailed-design.md §12.6"
+    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    implemented: true
+    input: "proxy のノードを天井の上だけ・跨ぐ・下に置き、天井 null と数の両方で選ぶ。視錐台の外で天井の上のノード"
+    expected: "天井の上だけの proxy は読む対象にならず、跨ぐ・下の proxy は読む。天井 null では天井の判定を通らない"

@@ -1,7 +1,11 @@
 // CloudNavigator(詳細設計 §1.5)。
-import { describe, expect, it } from 'vitest';
+import { Scene } from 'three';
+import { describe, expect, it, vi } from 'vitest';
 import { CloudNavigator, writeCloudCamera } from '../../../src/renderer/view/cloud-navigator.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
+import { interpolateCamera, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
+import type { PointerClaim } from '../../../src/renderer/view/crop-controller.ts';
+import { SiteViewController, type ViewEnginePort } from '../../../src/renderer/view/site-view-controller.ts';
 import { FrameScheduler, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
 const CAM: CloudCamera = { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60 };
@@ -20,6 +24,7 @@ function harness() {
     active: () => active,
     panDepth: () => 10,
     moveSpeed: () => 2,
+    orbitMaxDistance: () => 1000,
     changed: (_c, byUser) => changes.push(byUser),
   });
   const tick = (t: number) => {
@@ -218,5 +223,421 @@ describe('CloudNavigator', () => {
     expect(c.position.toArray()).toEqual([1, 2, 3]);
     expect(c.fov).toBe(40);
     expect(c.up.toArray()).toEqual([0, 0, 1]);
+  });
+});
+
+/** pointerClaim を持つナビゲータ。押下を受けるかは claimDown で決める。 */
+function claimHarness(claimDown: boolean, withClaim = true) {
+  const frames = new FrameScheduler({ request: () => 0, cancel: () => undefined }, () => undefined);
+  let dragging = false;
+  const claim = {
+    down: vi.fn<PointerClaim['down']>(() => {
+      dragging = claimDown;
+      return claimDown;
+    }),
+    move: vi.fn<PointerClaim['move']>(),
+    up: vi.fn<PointerClaim['up']>(() => void (dragging = false)),
+    cancel: vi.fn<PointerClaim['cancel']>(() => void (dragging = false)),
+    hover: vi.fn<PointerClaim['hover']>(),
+    get dragging() {
+      return dragging;
+    },
+  } satisfies PointerClaim;
+  const nav = new CloudNavigator({
+    frames,
+    camera: createViewCamera(),
+    size: () => ({ width: 1000, height: 500 }),
+    now: () => 0,
+    active: () => true,
+    panDepth: () => 10,
+    moveSpeed: () => 1,
+    orbitMaxDistance: () => 1000,
+    changed: () => undefined,
+    ...(withClaim ? { pointerClaim: claim } : {}),
+  });
+  nav.set(CAM);
+  return { nav, claim };
+}
+
+describe('UT-837 左ボタンで修飾キーの無い押下だけを先に pointerClaim へ渡す', () => {
+  it('a. 受けたら以後の move・up が pointerClaim へ行き、カメラが動かない', () => {
+    const { nav, claim } = claimHarness(true);
+    nav.down(10, 20, 0, {});
+    expect(claim.down).toHaveBeenCalledExactlyOnceWith(10, 20);
+    nav.move(100, 20);
+    nav.up();
+    expect(claim.move).toHaveBeenCalledExactlyOnceWith(100, 20);
+    expect(claim.up).toHaveBeenCalledOnce();
+    expect(nav.camera).toEqual(CAM);
+  });
+  it('b. 受けなければ見回し', () => {
+    const { nav, claim } = claimHarness(false);
+    nav.down(10, 20, 0, {});
+    nav.move(100, 20);
+    expect(claim.move).not.toHaveBeenCalled();
+    expect(nav.camera!.yaw).not.toBe(CAM.yaw);
+  });
+  it('c. Shift + 左 d. 右 は down を呼ばず平行移動', () => {
+    for (const [button, mods] of [[0, { shift: true }], [2, {}]] as const) {
+      const { nav, claim } = claimHarness(true);
+      nav.down(10, 20, button, mods);
+      nav.move(100, 20);
+      expect(claim.down).not.toHaveBeenCalled();
+      expect(nav.camera!.position).not.toEqual(CAM.position);
+      expect(nav.camera!.yaw).toBe(CAM.yaw);
+    }
+  });
+  it('e. 押していない間の移動は hover へ f. pointerClaim なしは見回し', () => {
+    const { nav, claim } = claimHarness(true);
+    nav.move(30, 40);
+    expect(claim.hover).toHaveBeenCalledExactlyOnceWith(30, 40);
+    const plain = claimHarness(true, false);
+    plain.nav.down(10, 20, 0, {});
+    plain.nav.move(100, 20);
+    expect(plain.nav.camera!.yaw).not.toBe(CAM.yaw);
+  });
+});
+
+describe('UT-838 Escape はドラッグ中なら入力欄のフォーカスによらず取り消し、pointercancel は離した扱い', () => {
+  const escape = (target: unknown) => {
+    const preventDefault = vi.fn();
+    return { e: key('Escape', target, { preventDefault }), preventDefault };
+  };
+  it('a. フォーカスなし b. text の input', () => {
+    for (const target of [null, { tagName: 'INPUT', type: 'text' }]) {
+      const { nav, claim } = claimHarness(true);
+      nav.down(10, 20, 0, {});
+      const { e, preventDefault } = escape(target);
+      expect(nav.keydown(e)).toBe(true);
+      expect(claim.cancel).toHaveBeenCalledOnce();
+      expect(preventDefault).toHaveBeenCalledOnce();
+      // 取り消しの後の離すは渡さない。
+      nav.up();
+      expect(claim.up).not.toHaveBeenCalled();
+    }
+  });
+  it('c. pointercancel は up を呼ぶ', () => {
+    const { nav, claim } = claimHarness(true);
+    const { canvas, win, fire } = targets();
+    nav.attach(canvas, win);
+    fire(canvas, 'pointerdown', { clientX: 10, clientY: 20, button: 0, pointerId: 1 });
+    fire(canvas, 'pointercancel');
+    expect(claim.up).toHaveBeenCalledOnce();
+  });
+  it('d. setInputEnabled(false) は取っ手のドラッグを取り消す', () => {
+    const frames = new FrameScheduler({ request: () => 0, cancel: () => undefined }, () => undefined);
+    const engine: ViewEnginePort = {
+      scene: new Scene(),
+      camera: createViewCamera(),
+      width: 200,
+      height: 200,
+      pixelRatio: 1,
+      requestRender: () => frames.requestRender(),
+      onBeforeRender: (fn) => frames.onBeforeRender(fn),
+      beforeEachRender: (fn) => frames.beforeEachRender(fn),
+      onResize: () => () => true,
+      onContextLost: () => () => true,
+      onContextRestored: () => () => true,
+      setBackground: () => undefined,
+      dispose: () => undefined,
+    };
+    const c = new SiteViewController({ engine, loader: { loadNode: () => new Promise(() => undefined), loadProxy: () => new Promise(() => undefined) }, stats: () => undefined, contextLost: () => true, fatal: () => undefined, now: () => 0, schedule: () => undefined });
+    const cancel = vi.spyOn(c.crop, 'cancel');
+    c.setInputEnabled(false);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+  it('e. ドラッグしていない間の Escape は取り消さず既定の動作を止めない', () => {
+    const { nav, claim } = claimHarness(false);
+    const { e, preventDefault } = escape(null);
+    expect(nav.keydown(e)).toBe(false);
+    expect(claim.cancel).not.toHaveBeenCalled();
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
+});
+
+// ---- ドールハウス(詳細設計 §12.4.2) ----
+
+const ORBIT: OrbitState = { target: [10, 0, 0], distance: 10, yaw: 0, pitch: -35, fov: 60 };
+const FP: CloudCamera = { position: [0, 0, 5], yaw: 30, pitch: 0, fov: 60 };
+
+function orbitHarness(over: { claim?: PointerClaim; maxDistance?: () => number; active?: () => boolean } = {}) {
+  let now = 0;
+  const pending: ((t: number) => void)[] = [];
+  const frames = new FrameScheduler({ request: (cb) => pending.push(cb), cancel: () => undefined }, () => undefined);
+  const changes: { cam: CloudCamera; byUser: boolean }[] = [];
+  const nav = new CloudNavigator({
+    frames,
+    camera: createViewCamera(),
+    size: () => ({ width: 1000, height: 200 }),
+    now: () => now,
+    active: over.active ?? (() => true),
+    panDepth: () => 10,
+    moveSpeed: () => 1,
+    orbitMaxDistance: over.maxDistance ?? (() => 1000),
+    changed: (cam, byUser) => changes.push({ cam, byUser }),
+    ...(over.claim === undefined ? {} : { pointerClaim: over.claim }),
+  });
+  const tick = (t: number) => {
+    now = t;
+    for (const cb of pending.splice(0)) cb(t);
+  };
+  return { nav, changes, tick, pending, setNow: (t: number) => (now = t) };
+}
+
+const expectCam = (a: CloudCamera | null, b: CloudCamera): void => {
+  expect(a).not.toBeNull();
+  a!.position.forEach((v, i) => expect(v).toBeCloseTo(b.position[i]!, 6));
+  for (const k of ['yaw', 'pitch', 'fov'] as const) expect(a![k]).toBeCloseTo(b[k], 6);
+};
+
+describe('UT-1009 animate が偽の切り替えはすぐ行き先に置き、利用者の操作に数えない', () => {
+  it('a. setOrbit b. setFirstPerson', () => {
+    const h = orbitHarness();
+    h.nav.set(FP);
+    h.changes.length = 0;
+    h.nav.setOrbit(ORBIT, false);
+    expectCam(h.nav.camera, orbitToCamera(ORBIT));
+    expect(h.changes).toHaveLength(1);
+    expect(h.changes[0]!.byUser).toBe(false);
+    expectCam(h.changes[0]!.cam, orbitToCamera(ORBIT));
+    expect(h.nav.kind).toBe('orbit');
+    h.nav.setFirstPerson(FP, false);
+    expect(h.nav.camera).toEqual(FP);
+    expect(h.nav.kind).toBe('firstPerson');
+    h.tick(1000);
+    expect(h.nav.camera).toEqual(FP);
+    expect(h.pending).toHaveLength(0);
+  });
+});
+
+describe('UT-1010 animate が真の切り替えは 500 ms で今の視点から行き先へ動かす', () => {
+  it('1〜4', () => {
+    const h = orbitHarness();
+    h.nav.set(FP);
+    h.changes.length = 0;
+    const to = orbitToCamera(ORBIT);
+    h.nav.setOrbit(ORBIT, true);
+    expect(h.nav.kind).toBe('orbit');
+    h.tick(0);
+    expectCam(h.nav.camera, FP);
+    h.tick(250);
+    expectCam(h.nav.camera, interpolateCamera(FP, to, 0.5));
+    h.tick(500);
+    expectCam(h.nav.camera, to);
+    h.tick(600);
+    expectCam(h.nav.camera, to);
+    expect(h.changes.every((c) => !c.byUser)).toBe(true);
+    // 戻り。
+    h.nav.setFirstPerson(FP, true);
+    h.tick(700);
+    h.tick(850);
+    expectCam(h.nav.camera, interpolateCamera(to, FP, 0.5));
+    h.tick(1100);
+    expect(h.nav.camera).toEqual(FP);
+    expect(h.changes.every((c) => !c.byUser)).toBe(true);
+  });
+});
+
+describe('UT-1011 動きの間の入力は動きを捨てて行き先の種類と状態から受ける', () => {
+  const during = () => {
+    const h = orbitHarness();
+    h.nav.set(FP);
+    h.nav.setOrbit(ORBIT, true);
+    h.tick(0);
+    h.tick(250);
+    return h;
+  };
+  it('a. 左ドラッグは o を押した時の状態として回す', () => {
+    const h = during();
+    h.nav.down(0, 0, 0, {});
+    h.nav.move(100, 0);
+    expectCam(h.nav.camera, orbitToCamera(orbitRotate(ORBIT, 100, 0, 1000)));
+    h.tick(400);
+    h.tick(600);
+    expectCam(h.nav.camera, orbitToCamera(orbitRotate(ORBIT, 100, 0, 1000)));
+  });
+  it('b. ホイール c. setFirstPerson d. clear', () => {
+    const b = during();
+    b.nav.wheel(0, 0, -100);
+    const state = b.nav.state;
+    expect(state?.kind === 'orbit' && state.orbit.distance).toBeCloseTo(9, 9);
+    b.tick(400);
+    expectCam(b.nav.camera, orbitToCamera({ ...ORBIT, distance: 9 }));
+    const c = during();
+    const other: CloudCamera = { position: [1, 2, 3], yaw: 10, pitch: 5, fov: 60 };
+    c.nav.setFirstPerson(other, false);
+    c.tick(400);
+    expect(c.nav.camera).toEqual(other);
+    const d = during();
+    d.nav.clear();
+    d.tick(400);
+    expect(d.nav.camera).toBeNull();
+  });
+});
+
+describe('UT-1012 オービットのドラッグは回す・平行移動で、慣性を持たない', () => {
+  const start = () => {
+    const h = orbitHarness();
+    h.nav.setOrbit(ORBIT, false);
+    h.changes.length = 0;
+    return h;
+  };
+  const orbitOf = (h: ReturnType<typeof orbitHarness>) => {
+    const s = h.nav.state;
+    if (s?.kind !== 'orbit') throw new Error('not orbit');
+    return s.orbit;
+  };
+  it('a. 左で dx 250 b. 右で dx 10 c. Shift + 左で dy 10', () => {
+    const a = start();
+    a.nav.down(0, 0, 0, {});
+    a.nav.move(250, 0);
+    expect(orbitOf(a).yaw).toBeCloseTo(270, 9);
+    const mPerPx = orbitPanMetersPerPx(ORBIT, 200);
+    const b = start();
+    b.nav.down(0, 0, 2, {});
+    b.nav.move(10, 0);
+    expect(orbitOf(b)).toEqual(orbitPan(ORBIT, 10, 0, mPerPx));
+    const c = start();
+    c.nav.down(0, 0, 0, { shift: true });
+    c.nav.move(0, 10);
+    expect(orbitOf(c)).toEqual(orbitPan(ORBIT, 0, 10, mPerPx));
+    for (const h of [b, c]) expect([orbitOf(h).distance, orbitOf(h).yaw, orbitOf(h).pitch]).toEqual([ORBIT.distance, ORBIT.yaw, ORBIT.pitch]);
+    for (const h of [a, b, c]) expect(h.changes.length > 0 && h.changes.every((x) => x.byUser)).toBe(true);
+  });
+  it('d. 速く動かして離しても動かない', () => {
+    const h = start();
+    h.nav.down(0, 0, 0, {});
+    h.setNow(10);
+    h.nav.move(300, 0);
+    h.setNow(20);
+    h.nav.up();
+    const after = h.nav.camera;
+    h.tick(1000);
+    expect(h.nav.camera).toEqual(after);
+  });
+});
+
+describe('UT-1013 オービットのホイールは距離を変え、上限を依存から読む', () => {
+  it.each([
+    [50, 11.111111],
+    [11, 11],
+  ])('上限 %s', (max, expected) => {
+    const h = orbitHarness({ maxDistance: () => max });
+    h.nav.setOrbit(ORBIT, false);
+    h.changes.length = 0;
+    h.nav.wheel(500, 100, 100);
+    const s = h.nav.state;
+    if (s?.kind !== 'orbit') throw new Error('not orbit');
+    expect(s.orbit.distance).toBeCloseTo(expected, 5);
+    expect([s.orbit.target, s.orbit.yaw, s.orbit.pitch]).toEqual([ORBIT.target, ORBIT.yaw, ORBIT.pitch]);
+    expect(h.changes.map((c) => c.byUser)).toEqual([true]);
+  });
+});
+
+describe('UT-1014 オービットの間は移動のキーで動かない', () => {
+  it('オービットと一人称', () => {
+    const h = orbitHarness();
+    h.nav.setOrbit(ORBIT, false);
+    const before = h.nav.camera;
+    for (const code of ['KeyW', 'KeyQ']) expect(h.nav.keydown(key(code))).toBe(false);
+    h.tick(100);
+    expect(h.nav.camera).toEqual(before);
+    expect(h.nav.pressedKeys.size).toBe(0);
+    h.nav.setFirstPerson(FP, false);
+    expect(h.nav.keydown(key('KeyW'))).toBe(true);
+    h.tick(200);
+    h.tick(300);
+    expect(h.nav.camera!.position).not.toEqual(FP.position);
+  });
+});
+
+describe('UT-1015 オービットの間もクロップの取っ手を先に取り、Escape で取り消せる', () => {
+  const claimOf = (accept: boolean) => {
+    let dragging = false;
+    return {
+      down: vi.fn<PointerClaim['down']>(() => {
+        dragging = accept;
+        return accept;
+      }),
+      move: vi.fn<PointerClaim['move']>(),
+      up: vi.fn<PointerClaim['up']>(() => void (dragging = false)),
+      cancel: vi.fn<PointerClaim['cancel']>(() => void (dragging = false)),
+      hover: vi.fn<PointerClaim['hover']>(),
+      get dragging() {
+        return dragging;
+      },
+    } satisfies PointerClaim;
+  };
+  it('a. 受ける b. 受けない c. Shift + 左 d. Escape', () => {
+    const a = claimOf(true);
+    const ha = orbitHarness({ claim: a });
+    ha.nav.setOrbit(ORBIT, false);
+    ha.nav.down(1, 2, 0, {});
+    ha.nav.move(100, 2);
+    expect(a.move).toHaveBeenCalledWith(100, 2);
+    expectCam(ha.nav.camera, orbitToCamera(ORBIT));
+    let prevented = false;
+    expect(ha.nav.keydown(key('Escape', null, { preventDefault: () => void (prevented = true) }))).toBe(true);
+    expect(a.cancel).toHaveBeenCalledOnce();
+    expect(prevented).toBe(true);
+    const b = claimOf(false);
+    const hb = orbitHarness({ claim: b });
+    hb.nav.setOrbit(ORBIT, false);
+    hb.nav.down(1, 2, 0, {});
+    hb.nav.move(101, 2);
+    expect(hb.nav.state).toEqual({ kind: 'orbit', orbit: orbitRotate(ORBIT, 100, 0, 1000) });
+    const c = claimOf(true);
+    const hc = orbitHarness({ claim: c });
+    hc.nav.setOrbit(ORBIT, false);
+    hc.nav.down(1, 2, 0, { shift: true });
+    hc.nav.move(11, 2);
+    expect(c.down).not.toHaveBeenCalled();
+    expect(hc.nav.state).toEqual({ kind: 'orbit', orbit: orbitPan(ORBIT, 10, 0, orbitPanMetersPerPx(ORBIT, 200)) });
+  });
+});
+
+describe('UT-W605 cloud-navigator.ts の動きと種類の分岐', () => {
+  it('古い世代のフレーム・動きの置き換え・active 偽・pan の分かれ', () => {
+    // clear の前に予約した動きのフレームは状態を変えない。
+    const a = orbitHarness();
+    a.nav.set(FP);
+    a.nav.setOrbit(ORBIT, true);
+    a.nav.clear();
+    a.tick(250);
+    expect(a.nav.camera).toBeNull();
+    // 動きの間の setOrbit(…, true) は前の動きを捨てて行き先を置き、そこから動かす(前の動きのフレームは効かない)。
+    const b = orbitHarness();
+    b.nav.set(FP);
+    b.nav.setOrbit(ORBIT, true);
+    b.tick(0);
+    b.tick(250);
+    const other: OrbitState = { ...ORBIT, target: [0, 50, 0] };
+    b.nav.setOrbit(other, true);
+    expectCam(b.nav.camera, orbitToCamera(ORBIT));
+    b.tick(500);
+    expectCam(b.nav.camera, interpolateCamera(orbitToCamera(ORBIT), orbitToCamera(other), 0.5));
+    b.tick(750);
+    expectCam(b.nav.camera, orbitToCamera(other));
+    // active 偽では押下とホイールで何もしない。
+    let active = true;
+    const c = orbitHarness({ active: () => active });
+    c.nav.setOrbit(ORBIT, false);
+    active = false;
+    c.nav.down(0, 0, 0, {});
+    c.nav.move(100, 0);
+    c.nav.wheel(0, 0, 100);
+    expect(c.nav.state).toEqual({ kind: 'orbit', orbit: ORBIT });
+    // 同じ右ドラッグが、一人称では位置を、オービットでは注視点を動かす。
+    const d = orbitHarness();
+    d.nav.set(FP);
+    d.nav.down(0, 0, 2, {});
+    d.nav.move(10, 0);
+    expect(d.nav.state?.kind).toBe('firstPerson');
+    expect(d.nav.camera!.position).not.toEqual(FP.position);
+    d.nav.up();
+    d.nav.setOrbit(ORBIT, false);
+    d.nav.down(0, 0, 2, {});
+    d.nav.move(10, 0);
+    expect(d.nav.state).toEqual({ kind: 'orbit', orbit: orbitPan(ORBIT, 10, 0, orbitPanMetersPerPx(ORBIT, 200)) });
   });
 });

@@ -78,7 +78,7 @@ cases:
     spec_file: site-vantage/test/shared/bridge-api.test.ts
     implemented: true
     input: "チャネルの一覧を読む"
-    expected: "settings:get・settings:update・instances:list・instances:add・instances:remove・instances:select・auth:start・auth:reopen・auth:cancel・auth:retry・auth:logout・sites:list・site:open・site:close・dataset:open・cloud:read-hierarchy・cloud:read-node・cloud:cancel の 18 本と auth:changed に完全一致する。URL を引数に持つ口は instances:add の他に無い"
+    expected: "settings:get・settings:update・instances:list・instances:add・instances:remove・instances:select・auth:start・auth:reopen・auth:cancel・auth:retry・auth:logout・sites:list・site:open・site:model・site:close・dataset:open・cloud:read-hierarchy・cloud:read-node・cloud:cancel の 19 本と auth:changed に完全一致する。URL を引数に持つ口は instances:add の他に無い"
 
   - id: UT-176
     type: blackbox
