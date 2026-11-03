@@ -25,7 +25,7 @@ updated: 2026-11-03
 - 実 IVION にも AWS にも接続しない。IVION は偽の `fetch` で作り、試験データは試験の中で作る。
 - ファイルが要る試験は `os.tmpdir()` の下に試験ごとのフォルダを作り、試験の後で消す。
 - 推論の部品(`site-vantage/inference/`)の試験は pytest で、`uv` と Python 3.12 を使う。GPU・CUDA・実モデルの重みは使わず、Qwen3-VL と SAM は `tests/` の偽のモデルに替える。実モデルでの確かめは GPU の PC での手作業(機能設計 §14.2.4)。
-- 部材の当てはめの推論の部品(`site-vantage/inference/` の `sv_inference/bim/`)は Python 3.12 の pytest で、torch と GPU に依らない試験用の依存に Open3D・SciPy・IfcOpenShell・trimesh を入れた環境で回す(実の推論の部品も IVION も起こさない)。
+- 部材の当てはめの推論の部品(`site-vantage/inference/` の `sv_inference/bim/`)は Python 3.12 の pytest で、torch と GPU に依らない試験用の依存に Open3D・SciPy・IfcOpenShell・trimesh を入れた環境で回す(実の推論の部品も IVION も起こさない)。流し方は `npm run test:inference`(`inference/.venv` の pytest、extra `test`)で、`uv run pytest` は使わない(詳細設計 §18.11)。
 
 ## 3. 方針
 
@@ -38,8 +38,8 @@ updated: 2026-11-03
 - 保存先の口: どの保存先の実装も共通の試験の束(`test/main/model3d/storage-contract.ts`)を通す。束は偽の保存先(段 A・段 B)と失敗を差し込む包みで、応答の消失・同時の編集・認証の期限切れ・通知の取りこぼし・回収を再現する(詳細設計 §14.11.2)。ローカルの保存先は実際の一時フォルダで試す。
 - 3D モデルの形式別の解析: web-ifc と occt-import-js は偽で差し替えて wasm を読まない。three を使う部品は WebGL の無い Node で three のオブジェクトだけを作って試す。
 - 推論の部品との口: HMAC は `inference/tests/vectors/hmac.json` の試験ベクトルを vitest と pytest の両方で照合し、片側だけの思い違いを互いに見つける(詳細設計 §15.2.3)。鍵の漏れは鍵を生・16 進・Base64 の 3 つの形で探す。
-- 部材の当てはめ(パーツ `bim-*.yml`): 分け方は詳細設計 §18.11 に従う。TS と Python に 2 つある判定(`checkParams` と `params.py`、`sameMember` と `same_member`、`bim-shapes.ts` と `shapes.py`)は共有の試験ベクトルを両側で読んでずれを見る。精度(壁の基準線 ±2 cm・配管の外径 ±5 mm)は間隔 5 mm の合成の部屋(§18.8)をラベルありとなしで当てはめ、`score_members` で数える。
-- 部材の残りの点群のオブジェクト化(パーツ `bim-residual*.yml`): 分け方は詳細設計 §20.11 に従う。TS と Python に 2 つある GLB と印のファイルの読み(`inspectGlb`・`parseMarks` と `objfiles.py`)は `inference/tests/vectors/bim-object-files.json` を両側で読んでずれを見る。精度(外接箱 ±2 cm・接触面 5 mm・体積 ±5%)は箱 A・B・C を足した間隔 5 mm の合成の部屋(§20.8)を、真の要素を部材として渡してラベルありとなしで流し、`score_objects` で数える。孫の時間切れは上限を短くした条件で見る。
+- 部材の当てはめ(パーツ `bim-*.yml`): 分け方は詳細設計 §18.11 に従う。TS と Python に 2 つある判定(`checkParams` と `params.py`、`sameMember` と `same_member`、`bim-shapes.ts` と `shapes.py`)は共有の試験ベクトルを両側で読んでずれを見る。精度(壁の基準線 ±2 cm・配管の外径 ±5 mm)は間隔 5 mm の合成の部屋(§18.8)をラベルありとなしで当てはめ、`score_members` で数える。部屋の H 形鋼の柱は見つけの数に入れず、その点を主に使った壁が無いことと、外接の矩形の角柱か残差かを見る(機能設計 §17.14.2)。
+- 部材の残りの点群のオブジェクト化(パーツ `bim-residual*.yml`): 分け方は詳細設計 §20.11 に従う。TS と Python に 2 つある GLB と印のファイルの読み(`inspectGlb`・`parseMarks` と `objfiles.py`)は `inference/tests/vectors/bim-object-files.json` を、点群の奥行きの格子(メッシュ化の `mesh-depth.ts` と `objview.py`)は `bim-object-depth.json` を両側で読んでずれを見る。精度(外接箱 ±2 cm・接触面 5 mm・体積 ±5%)は箱 A・B・C を足した間隔 5 mm の合成の部屋(§20.8)を、真の要素を部材として渡してラベルありとなしで流し、`score_objects` で数える。孫の時間切れは上限を短くした条件で見る。
 - 層の分担: 単体試験は画面を持たない判定を持つ。実 IVION との接続、OS の暗号化、実際の描画と操作感、部品の見た目、性能は機能試験と総合試験が持つ。
 
 対象から除くモジュールと理由は次のとおり。

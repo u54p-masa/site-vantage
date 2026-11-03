@@ -503,10 +503,10 @@
 | | 　2.11. キャッシュの口の境界 (L201) | 1.4KB | ST-S205 の入力と期待。拒否の種別は詳細設計 §8.4.1・§8.4.2・§8.10.4 に従… |
 | | 3. 方針 (L217) | 2.1KB | mandate の承認の流れは、応答を作り分ける必要があるものを環境 F で判定し(ST-10〜ST… |
 | | 4. 最新の実施状況 (L229) | 0.7KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 8.8KB | feature: site-vantage |
+| [test-unit.md](test-unit.md) | (全体) | 9.3KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.9KB | ケースの正は test-unit.yml の meta.parts が指すパーツ(test-unit… |
-| | 2. 前提環境 (L21) | 1.1KB | devcontainer(Linux)の Node 22。site-vantage/ で npm c… |
-| | 3. 方針 (L30) | 6.1KB | 網羅基準: 分岐網羅(C1)。目標は meta.coverage_target。 |
+| | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。site-vantage/ で npm c… |
+| | 3. 方針 (L30) | 6.4KB | 網羅基準: 分岐網羅(C1)。目標は meta.coverage_target。 |
 | | 4. 最新の実施状況 (L62) | 0.3KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
 ## 2. 試験ケース
@@ -545,12 +545,12 @@
 | [test-unit/ai-label-proto.yml](test-unit/ai-label-proto.yml) | 定義 | 36 | UT-1600 〜 UT-W905 |
 | [test-unit/bim-infer-io.yml](test-unit/bim-infer-io.yml) | 定義 | 26 | UT-2370 〜 UT-W1262 |
 | [test-unit/bim-infer.yml](test-unit/bim-infer.yml) | 定義 | 34 | UT-2330 〜 UT-W1243 |
-| [test-unit/bim-main.yml](test-unit/bim-main.yml) | 定義 | 28 | UT-2230 〜 UT-W1212 |
+| [test-unit/bim-main.yml](test-unit/bim-main.yml) | 定義 | 31 | UT-2230 〜 UT-W1212 |
 | [test-unit/bim-renderer.yml](test-unit/bim-renderer.yml) | 定義 | 30 | UT-2290 〜 UT-W1233 |
 | [test-unit/bim-residual-infer-io.yml](test-unit/bim-residual-infer-io.yml) | 定義 | 28 | UT-2760 〜 UT-W1462 |
 | [test-unit/bim-residual-infer.yml](test-unit/bim-residual-infer.yml) | 定義 | 34 | UT-2720 〜 UT-W1444 |
 | [test-unit/bim-residual-main.yml](test-unit/bim-residual-main.yml) | 定義 | 30 | UT-2630 〜 UT-W1413 |
-| [test-unit/bim-residual-renderer.yml](test-unit/bim-residual-renderer.yml) | 定義 | 20 | UT-2690 〜 UT-W1432 |
+| [test-unit/bim-residual-renderer.yml](test-unit/bim-residual-renderer.yml) | 定義 | 21 | UT-2690 〜 UT-W1432 |
 | [test-unit/bim-residual-shared.yml](test-unit/bim-residual-shared.yml) | 定義 | 25 | UT-2600 〜 UT-W1403 |
 | [test-unit/bim-residual-store.yml](test-unit/bim-residual-store.yml) | 定義 | 19 | UT-2660 〜 UT-W1422 |
 | [test-unit/bim-shared.yml](test-unit/bim-shared.yml) | 定義 | 28 | UT-2200 〜 UT-W1203 |

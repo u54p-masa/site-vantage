@@ -48,12 +48,12 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "inference/src/sv_inference/bim/objects.py、progress.py"
-    design_ref: "detailed-design.md §20.7.2"
+    target: "inference/src/sv_inference/bim/objects.py、inference/src/sv_inference/progress.py"
+    design_ref: "detailed-design.md §20.7.2、detailed-design.md §20.3.4、detailed-design.md §18.3.4"
     spec_file: site-vantage/inference/tests/test_bim_objects.py
     implemented: false
     input: "壁 1 面と床の上の箱 2 つ(離して置く)の小さな形で run を流し、各段の関数をスパイで包み、/v1/job-progress を 1 秒ごとに読む"
-    expected: "呼びの順が explain.remove・clusters.split、塊ごとに contact.supplement・objview.select・objmesh.build・naming.describe。stage が remove・cluster・mesh の順で、mesh の done が 0〜2 で減らず total 2。結果のオブジェクトが 2"
+    expected: "呼びの順が explain.remove・clusters.split、塊ごとに contact.supplement・objview.select・objmesh.build・naming.describe。job-progress の答えが {state, stage, ratio, detail?, result?, failure?} の形で、実行中は state running、stage が remove・cluster・mesh の順で、mesh の done が 0〜2 で減らず total 2。終わった後は state done。結果のオブジェクトが 2"
 
   - id: UT-2764
     type: blackbox
@@ -148,16 +148,16 @@ cases:
 
   - id: UT-2771
     type: blackbox
-    title: "/v1/bim-objects は枠の形で返し、見出しにオブジェクトごとの GLB と印の塊の番号を持つ"
+    title: "/v1/bim-objects は枠の形で返し、読み込み中も受け、cancel が印を引き、gpu の通り道と独立"
     origin: agent
     status: active
     priority: normal
-    target: "inference/src/sv_inference/server.py・protocol.py の bim-objects の口"
-    design_ref: "detailed-design.md §20.3.4"
+    target: "inference/src/sv_inference/server.py の App.dispatch・protocol.py・lanes.py・progress.py の bim-objects の口"
+    design_ref: "detailed-design.md §20.3.4、detailed-design.md §20.3.3、detailed-design.md §18.3.3、detailed-design.md §18.3.4"
     spec_file: site-vantage/inference/tests/test_bim_server.py
     implemented: false
-    input: "a. 床の上の箱 2 つの run b. 本文 64 MiB + 1 の要求 c. 実行中に別の bim-objects と bim-fit d. 実行中の job-progress"
-    expected: "a の見出しにバイト列が無く、オブジェクトごとの番号の塊が GLB と印のバイト列。b は拒む。c は cpu の通り道で 409 busy。d は {stage, ratio} に mesh では done・total を足して返る"
+    input: "a. 床の上の箱 2 つの run b. 本文 64 MiB + 1 の要求 c. 実行中に別の bim-objects と bim-fit d. 実行中の job-progress e. 健康確認が loading の間に bim-objects f. 実行中に /v1/cancel {requestId} g. gpu の通り道を切り出しが占めている間に bim-objects"
+    expected: "a の見出しにバイト列が無く、オブジェクトごとの番号の塊が GLB と印のバイト列。b は拒む。c は cpu の通り道で 409 busy。d は {state, stage, ratio, …} の形で、mesh では done・total を足して返る。e は拒まず受ける。f はその requestId の印を引いて 503 cancelled。g は 409 にならず動く"
 
   - id: UT-2772
     type: blackbox
@@ -243,7 +243,7 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "inference/src/sv_inference/verify.py のオブジェクト化の見本"
+    target: "inference/src/sv_inference/verify.py の下位のコマンド verify bim(オブジェクト化の見本)"
     design_ref: "detailed-design.md §20.7.11"
     spec_file: site-vantage/inference/tests/test_bim_verify.py
     implemented: false

@@ -224,6 +224,19 @@ cases:
     input: "a. オブジェクト A で補完の印を入にして B を選ぶ b. 分ける平面を置いて split を始め、実行中に offset を変える c. bim:load の unreadable が {X: fileMismatch}"
     expected: "a は B の印が全部切で、設定に保存されない。b は offset が変わらない。c は X の理由が fileMismatch"
 
+  - id: UT-2707
+    type: blackbox
+    title: "bim-object-depth.json の全例で mesh-depth.ts の奥行きの格子が期待と一致する(TS の側)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/mesh/mesh-depth.ts"
+    design_ref: "detailed-design.md §20.7.6、detailed-design.md §20.13"
+    spec_file: site-vantage/test/renderer/mesh/mesh-depth.test.ts
+    implemented: false
+    input: "join(process.cwd(), 'inference/tests/vectors/bim-object-depth.json') の全例の点とパノラマの位置を mesh-depth.ts に渡して格子を作る"
+    expected: "全例で格子が 2,048 × 1,024 で、画素ごとの最も近い距離と点の数がベクトルの期待と一致する(UT-2737 と同じファイル)"
+
   - id: UT-W1430
     type: whitebox
     title: "メッシュの取り出しの添字の幅と色の成分の数の分岐"

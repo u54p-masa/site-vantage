@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(部材の当てはめ — main の可否・範囲・BimService の実行と取り消し、設定・保存先の口・錠・推論の口に足すもの)。帯は UT-2230〜UT-2259 / UT-W1210〜UT-W1219。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: BimService には偽の推論の口(test/main/ai/fake-provider.ts。投入・取り消し・sendBimPoints・dropBimPoints を控え、結果と JobEvent を試験が決める)、偽の錠、メモリの保存先(memory-storage.ts)、偽の label-repository・cloud-version・pano-source・site model を渡す。時計は vi.useFakeTimers。
+# 共通: BimService には偽の推論の口(test/main/ai/fake-provider.ts。投入・取り消し・sendBimPoints・dropBimPoints を控え、結果と JobEvent を試験が決める)、偽の錠、メモリの保存先(memory-storage.ts)、偽の LabelRepository・CloudVersions・listPanoramas・site model を渡す。時計は vi.useFakeTimers。
 # 共通: 戻りと bim:progress・bim:changed の直列化に、偽の口が返すパス・鍵・ポートの目印が無いことを各ケースの終わりに見る。
 cases:
   - id: UT-2230
@@ -91,8 +91,8 @@ cases:
     design_ref: "detailed-design.md §18.4.1、detailed-design.md §18.3.2"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
     implemented: false
-    input: "a. 保存先の記録が version 2 b. 選んだラベル 2 つのうち 1 つの datasets の版が cloud-version の今の版と違う c. 2 つとも一致 d. ラベルを選ばない"
-    expected: "a は recordReadOnly、b は labelVersion で版の合わないラベルの ID だけを添え、どちらも錠が空く。c・d は通る"
+    input: "a. 保存先の記録が version 2 b. 選んだラベル 2 つのうち 1 つの LabelRecord.datasets の版が CloudVersions の今の版と違う c. 2 つとも一致 d. ラベルを選ばない e. 1 つのラベルの記録の版が null f. 1 つのラベルのデータセットの今の版を CloudVersions が求められない"
+    expected: "a は recordReadOnly、b・e・f は labelVersion で該当のラベルの ID だけを添え、どれも錠が空く。c・d は通る"
 
   - id: UT-2237
     type: blackbox
@@ -130,8 +130,8 @@ cases:
     design_ref: "detailed-design.md §18.4.1、detailed-design.md §18.3.3"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
     implemented: false
-    input: "a. 送った点 9,999 b. 10,000 で、範囲の箱の高さの中にあるパノラマが範囲の箱の局所の x の半幅 + 15・+ 15.01・箱の中で非表示のもの c. 10,000 で、水平は箱の中で高さが範囲の箱の上端 + 1・+ 1.01・下端 − 1・− 1.01 のパノラマ"
-    expected: "a は投入せず tooFewPoints。b は bimFit を 1 回投入し、payload の panoramas が半幅 + 15 の 1 つで、position が原点からの相対。range.center も原点からの相対。c の panoramas は上端 + 1 と下端 − 1 の 2 つ"
+    input: "listPanoramas の一覧で a. 送った点 9,999 b. 10,000 で、範囲の箱の高さの中にあるパノラマが範囲の箱の局所の x の半幅 + 15・+ 15.01・箱の中で非表示のもの c. 10,000 で、水平は箱の中で高さが範囲の箱の上端 + 1・+ 1.01・下端 − 1・− 1.01 のパノラマ d. 10,000 で、listPanoramas が失敗する(IVION に接続していない)"
+    expected: "a は投入せず tooFewPoints。b は bimFit を 1 回投入し、payload の panoramas が半幅 + 15 の 1 つで、position が原点からの相対。range.center も原点からの相対。c の panoramas は上端 + 1 と下端 − 1 の 2 つ。d は失敗にせず bimFit を 1 回投入し、panoramas が 0 件"
 
   - id: UT-2240
     type: blackbox
@@ -269,25 +269,25 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/main/ai/run-lock.ts、src/main/ai/ai-service.ts の AiStatus"
+    target: "src/main/ai/run-lock.ts の RunLock、src/main/ai/ai-service.ts の AiStatus"
     design_ref: "detailed-design.md §18.1.5、detailed-design.md §18.3.2"
     spec_file: site-vantage/test/main/ai/ai-service.test.ts
     implemented: false
-    input: "a. bim で錠を取り、ai で取ろうとする b. ai が持つ錠を bim で取ろうとする c. 推論の部品が notInstalled と可の 2 つで AiStatus を読む d. bim の実行中に AiStatus を読む"
-    expected: "a・b の 2 回目は busy で持ち主の名前を返す。c の bim が {可否, reasons} で、notInstalled のとき reasons が [notInstalled]。d の running に bim がある"
+    input: "a. bim で錠を取り、label で取ろうとする b. label が持つ錠を bim で取ろうとする c. mesh・meshTiled・plate が持つ錠を bim で取ろうとする d. 推論の部品が notInstalled と可の 2 つで AiStatus を読む e. bim の実行中に AiStatus を読む"
+    expected: "a・b・c の 2 回目は busy で持ち主の名前(label・mesh・meshTiled・plate・bim のどれか)を返す。d の bim が {可否, reasons} で、notInstalled のとき reasons が [notInstalled]。e の running が bim"
 
   - id: UT-2251
     type: blackbox
-    title: "要求の種類に bimFit・ifcExport・glbExport を足し、通り道は cpu、checkRequest の上限を足す"
+    title: "要求の種類に bimFit・ifcExport・glbExport を足し、通り道は cpu・tier なし、checkRequest の上限を足す"
     origin: agent
     status: active
     priority: normal
-    target: "src/main/ai/provider/inference-provider.ts の REQUEST_KINDS・checkRequest、lanes の laneOf"
-    design_ref: "detailed-design.md §18.3.3"
+    target: "src/main/ai/provider/inference-provider.ts の REQUEST_KINDS・laneOf・JobRequest・checkRequest"
+    design_ref: "detailed-design.md §18.3.3、detailed-design.md §18.1.5"
     spec_file: site-vantage/test/main/ai/provider/inference-provider.test.ts
     implemented: false
-    input: "a. 3 つの種類の laneOf b. bimFit で束を閉じていない(points を送っていない bundleId) c. panoramas 10,000 件と 10,001 件 d. ifcExport と glbExport の members 10,000 件と 10,001 件"
-    expected: "a は 3 つとも cpu。b・c の 10,001・d の 10,001 は checkRequest で拒む。10,000 件は通る"
+    input: "a. 3 つの種類の laneOf b. bimFit で束を閉じていない(points を送っていない bundleId) c. panoramas 10,000 件と 10,001 件 d. ifcExport と glbExport の members 10,000 件と 10,001 件 e. 3 つの種類の JobRequest の型を expectTypeOf で見る"
+    expected: "a は 3 つとも cpu。b・c の 10,001・d の 10,001 は checkRequest で拒む。10,000 件は通る。e は 3 つとも tier のキーを持たない"
 
   - id: UT-2252
     type: blackbox
@@ -304,16 +304,16 @@ cases:
 
   - id: UT-2253
     type: blackbox
-    title: "bim-fit と書き出しの間は 1 秒ごとに job-progress を照会し、JobEvent の stage・ratio にする"
+    title: "bim-fit と書き出しの間は 1 秒ごとに job-progress を照会して JobEvent にし、requestId は httpId、待ち行列は通り道ごと"
     origin: agent
     status: active
     priority: normal
-    target: "src/main/ai/provider/local-provider.ts"
+    target: "src/main/ai/provider/local-provider.ts の runJob・queue"
     design_ref: "detailed-design.md §18.3.4、detailed-design.md §18.3.3"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
     implemented: false
-    input: "bim-fit の応答を 3.5 秒止め、job-progress が segment 0.1・fit 0.4・{stage: null} を返す。別に glb-export でも同じ"
-    expected: "job-progress の要求が 1 秒ごとに 3 回で、JobEvent が segment 0.1・fit 0.4 の 2 つ(null は出さない)。応答の後は照会しない"
+    input: "偽の推論の部品で a. bim-fit の応答を 3.5 秒止め、job-progress が {state: running, stage: segment, ratio: 0.1}・{state: running, stage: fit, ratio: 0.4}・{state: queued, stage: null} を返す b. a を glb-export で c. a の途中で取り消す d. gpu の要求の応答を止めている間に bimFit を投入する"
+    expected: "a・b は job-progress の要求が 1 秒ごとに 3 回で、JobEvent が segment 0.1・fit 0.4 の 2 つ(stage null は出さない)。応答の後は照会しない。a〜c の bim-fit・job-progress・/v1/cancel の本文の requestId が LocalProvider の httpId と同じ値。d の bimFit は gpu の要求の済みを待たずに送られる"
 
   - id: UT-2254
     type: blackbox
@@ -327,6 +327,45 @@ cases:
     implemented: false
     input: "偽の推論の部品が bim-fit に a. 503 memory b. 503 disk c. 200 の status tooFewPoints を返し、ifc-export に d. 200 の status schemaInvalid と invalid 2 件を返す"
     expected: "a・b は失敗の種別 resource で reason が memory・disk。c・d は成功の結果として status と invalid をそのまま返す"
+
+  - id: UT-2255
+    type: blackbox
+    title: "bimFit・ifcExport・glbExport は段の載せ替えとモデルの読み込みを待たず、推論の部品の起動だけを待つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/provider/local-provider.ts の runJob"
+    design_ref: "detailed-design.md §18.3.3"
+    spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
+    implemented: false
+    input: "偽の推論の部品で 3 つの種類をそれぞれ投入する。a. 推論の部品が gpu の段を載せた状態 b. 健康確認が loading(モデルの読み込み中) c. 推論の部品が止まっている d. 比べとして切り出しの要求を a の状態で投入する"
+    expected: "a・b は段の載せ替え(ensureReady の tier の切り替え)を呼ばず、読み込みの済みを待たずにすぐ送る。c は起動を始め、起動が済んでから送り、段の載せ替えを呼ばない。d は今までどおり段の載せ替えを経て送る"
+
+  - id: UT-2256
+    type: blackbox
+    title: "install-job は verifySample の段の最後に verify bim を流し、通らなければ verifyFailed"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/install-job.ts の verifySample の段"
+    design_ref: "detailed-design.md §18.7.11、detailed-design.md §18.1.5"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: false
+    input: "偽の子プロセスで a. 段ごとの見本と verify bim がどちらも通る b. verify bim の結果の行が失敗 c. GPU の無い形(CPU のみ)で a と同じ d. 段ごとの見本が失敗"
+    expected: "a・c は verify bim を段ごとの見本の後に 1 回流し、次の段へ進む。b は導入の確かめの失敗(verifyFailed)で止まる。d は verify bim を流さずに verifyFailed"
+
+  - id: UT-2257
+    type: blackbox
+    title: "registerBimIpc は bim:* を createRegistrar で登録し、bim-api の検証を通したものだけを BimService へ渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bim/bim-ipc.ts の registerBimIpc"
+    design_ref: "detailed-design.md §18.1.1、detailed-design.md §18.3.1、detailed-design.md §20.3.1"
+    spec_file: site-vantage/test/main/bim/bim-ipc.test.ts
+    implemented: false
+    input: "fake-electron の ipcMain と偽の BimService で登録し、a. 登録されたチャネルの一覧 b. bim:prepare の labels 17 件・kind 8、bim:points の count 0 と 2,000,001、bim:update の changes 10,001 件、bim:export の kindNames に 33 字 c. 自分の窓でない送り手 d. 正しい引数の bim:fit"
+    expected: "a は §18.3.1 の口(bim:load・prepare・points・fit・commit・cancel・discard・update・delete・export)と bim:objectify がそろう。b は invalidArgument で BimService を呼ばない。c は送り手の検査で拒み BimService を呼ばない。d は BimService の fit を 1 回呼び、その Result をそのまま返す"
 
   - id: UT-W1210
     type: whitebox

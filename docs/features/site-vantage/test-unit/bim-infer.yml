@@ -109,7 +109,7 @@ cases:
 
   - id: UT-2339
     type: blackbox
-    title: "鉛直の面は幅 1.2 m で壁と角柱の面の候補に分け、ラベル 50% で回す"
+    title: "鉛直の面は幅 1.2 m で壁と角柱の面の候補に分け、幅 1.2 m 以下の面はラベルで種類を変えない"
     origin: agent
     status: active
     priority: normal
@@ -117,8 +117,8 @@ cases:
     design_ref: "detailed-design.md §18.7.6、functional-design.md §17.5.3"
     spec_file: site-vantage/inference/tests/test_bim_classify.py
     implemented: false
-    input: "a. 幅 1.21 m の面(ラベルなし) b. a で柱のラベル 50% c. 幅 1.2 m の面(ラベルなし) d. c で壁のラベル 50% e. 幅 1.2 m でドアのラベル 100%"
-    expected: "a は壁、b は角柱の面の候補、c は角柱の面の候補、d は壁、e は角柱の面の候補(ドアのラベルは種類を決めない)"
+    input: "a. 幅 1.21 m の面(ラベルなし) b. a で柱のラベル 50% c. 幅 1.2 m の面(ラベルなし) d. c で壁のラベル 50% e. 幅 1.2 m でドアのラベル 100% f. c で壁のラベル 100%"
+    expected: "a は壁、b は角柱の面の候補、c は角柱の面の候補。d・f も角柱の面の候補(ラベルでは種類を変えず、decide の段で壁にしない)。e は角柱の面の候補(ドアのラベルは種類を決めない)"
 
   - id: UT-2340
     type: blackbox
@@ -226,7 +226,7 @@ cases:
 
   - id: UT-2348
     type: blackbox
-    title: "角柱は直交か平行の 2〜4 面から断面を作り、平行 2 面と 1 面は壁へ戻す"
+    title: "角柱は直交か平行の 2〜4 面から断面を作り、外接の矩形の中の面を吸い、平行 2 面と 1 面と吸われない面は壁へ戻す"
     origin: agent
     status: active
     priority: normal
@@ -234,8 +234,8 @@ cases:
     design_ref: "detailed-design.md §18.7.7、functional-design.md §17.5.7"
     spec_file: site-vantage/inference/tests/test_bim_columns.py
     implemented: false
-    input: "0.4 × 0.6 の角柱(向き 30°)の a. 4 面 b. 隣り合う 2 面 c. 向かい合う 2 面 d. 1 面。e. 丸柱の円柱の塊(径 0.35)で、点の高さ 0.05〜2.75 と床 0・天井 2.8"
-    expected: "a は位置の誤差 1 cm・幅と奥行きの誤差 1 cm・向きの誤差 1° 以内。b は見えた 2 面の幅を幅と奥行き。c・d は角柱にせず戻しとして返る。e は径 0.35(誤差 2 mm)で下端 0・上端 2.8 にそろう"
+    input: "0.4 × 0.6 の角柱(向き 30°)の a. 4 面 b. 隣り合う 2 面 c. 向かい合う 2 面 d. 1 面。e. 丸柱の円柱の塊(径 0.35)で、点の高さ 0.05〜2.75 と床 0・天井 2.8。a の角柱に加えて f. 外接の矩形の内側の面(点が全部矩形の中) g. 矩形を水平に 5 cm 広げた境から外へ 1 cm はみ出す面 h. 点の 89% だけが広げた矩形に入る面 i. 4 面の角柱と隣り合う 2 面の角柱の、両方の広げた矩形に入る面"
+    expected: "a は位置の誤差 1 cm・幅と奥行きの誤差 1 cm・向きの誤差 1° 以内。b は見えた 2 面の幅を幅と奥行き。c・d は角柱にせず戻しとして返る。e は径 0.35(誤差 2 mm)で下端 0・上端 2.8 にそろう。f はその角柱の使った点に吸われて戻しに出ず、断面・位置・向きが f の無い a と同じ。g・h は戻しに出る。i は 4 面の角柱にだけ吸われ、2 面の角柱の使った点に入らない"
 
   - id: UT-2349
     type: blackbox
@@ -299,8 +299,8 @@ cases:
     design_ref: "detailed-design.md §18.11、detailed-design.md §18.8、functional-design.md §17.14.2"
     spec_file: site-vantage/inference/tests/test_bim_room_accuracy.py
     implemented: false
-    input: "間隔 5 mm・ラベルありの合成の部屋を to_chunks で束にして bimFit を当て、score_members で数える"
-    expected: "壁・柱・配管の見逃しと偽陽性が 0 で組が 4・2・2、開口の組が 2 で種類がドアは door・窓は window。丸柱と角柱の断面の形が真と同じ"
+    input: "間隔 5 mm・ラベルありの合成の部屋(H 形鋼の柱を含み、その点のラベルは wall)を to_chunks で束にして bimFit を当て、score_members で数える"
+    expected: "壁・柱・配管の見逃しと偽陽性が 0 で組が 4・2・2(H 形鋼の柱は数えず、柱の偽陽性から H 形鋼の柱と同じ部材にあたる角柱を外す)、開口の組が 2 で種類がドアは door・窓は window。丸柱と角柱の断面の形が真と同じ。H 形鋼の柱の点が使った点の過半を占める壁が無い。H 形鋼の柱は外接の矩形 0.30 × 0.30(±2 cm)の角柱 1 本か残差のどちらかで、断面か位置の違う角柱・2 本以上の柱は不合格。どちらになったかを記録する(期待は角柱)"
 
   - id: UT-2354
     type: blackbox
@@ -313,7 +313,7 @@ cases:
     spec_file: site-vantage/inference/tests/test_bim_room_accuracy.py
     implemented: false
     input: "UT-2353 と UT-2355 の 2 回の当てはめの score_members の壁の誤差の列と配管の外径の差の列"
-    expected: "2 回とも壁 4 枚の誤差がすべて 0.02 m 以下、配管 2 本の全区間の外径の差の絶対値が 0.005 m 以下"
+    expected: "2 回とも壁 4 枚の誤差がすべて 0.02 m 以下、配管 2 本の全区間の外径の差の絶対値が 0.005 m 以下。H 形鋼の柱の点を使った部材が壁の誤差の列に入らない"
 
   - id: UT-2355
     type: blackbox
@@ -325,8 +325,8 @@ cases:
     design_ref: "detailed-design.md §18.11、detailed-design.md §18.8、functional-design.md §17.14.2"
     spec_file: site-vantage/inference/tests/test_bim_room_accuracy.py
     implemented: false
-    input: "間隔 5 mm・ラベルなしの合成の部屋で UT-2353 と同じに当てて数える"
-    expected: "壁 4・開口 2・柱 2・配管 2 が組め、偽陽性が 0。開口 2 つの種類が opening。全部材の labelRatio が null"
+    input: "間隔 5 mm・ラベルなしの合成の部屋(H 形鋼の柱を含む)で UT-2353 と同じに当てて数える"
+    expected: "壁 4・開口 2・柱 2・配管 2 が組め、偽陽性が 0(柱の偽陽性から H 形鋼の柱と同じ部材にあたる角柱を外す)。開口 2 つの種類が opening。全部材の labelRatio が null。H 形鋼の柱の判定は UT-2353 と同じ(過半を占める壁が無いことは必須、角柱か残差かを記録)"
 
   - id: UT-2356
     type: blackbox
@@ -339,7 +339,7 @@ cases:
     spec_file: site-vantage/inference/tests/test_bim_room_accuracy.py
     implemented: false
     input: "UT-2353 の当てはめの結果と score_members の記録だけ取る値"
-    expected: "東の壁が既定値の印なしで厚みを持ち、他の 3 枚が既定値の印。柱の寸法と位置・開口の位置と大きさ・床と天井の高さ・残差と確度・時間が記録の値に全部ある(値の合否は見ない)"
+    expected: "東の壁が既定値の印なしで厚みを持ち、他の 3 枚が既定値の印。柱の寸法と位置・開口の位置と大きさ・床と天井の高さ・残差と確度・時間と、H 形鋼の柱の結果(角柱か残差か、角柱ならその寸法と位置)が記録の値に全部ある(値の合否は見ない)"
 
   - id: UT-2357
     type: blackbox
@@ -361,11 +361,11 @@ cases:
     status: active
     priority: normal
     target: "inference/tests/bim_room.py の generate_room・to_chunks・dump"
-    design_ref: "detailed-design.md §18.8"
+    design_ref: "detailed-design.md §18.8、functional-design.md §17.14.1"
     spec_file: site-vantage/inference/tests/test_bim_room.py
     implemented: false
     input: "spacing=0.02 で a. labels 真・同じ seed で 2 回 b. labels 偽 c. to_chunks で塊にする d. dump で書き出して読み直す"
-    expected: "a の点とラベルが同じ。ドアと窓の矩形の中に壁の点が無く、開口の側面に点があり、柱の陰の面に点が無く、東の壁の外側の面に点がある。面の法線の向きの差の標準偏差が 2 mm に 10% 以内。誤ったラベルの割合が 5% に 1% 以内。b のラベルが全部 0。c の塊が §18.3.4 の形で連結すると元の点。d が元と同じ"
+    expected: "a の点とラベルが同じ。ドアと窓の矩形の中に壁の点が無く、開口の側面に点があり、柱の陰の面に点が無く、東の壁の外側の面に点がある。H 形鋼の柱のフランジ 2 枚とウェブ 1 枚の箱の外面に点があり、その 3 つの箱の陰に他の要素の点が無く、H 形鋼の柱の点のラベルが(誤ったラベルの点を除き)wall。面の法線の向きの差の標準偏差が 2 mm に 10% 以内。誤ったラベルの割合が 5% に 1% 以内。b のラベルが全部 0。c の塊が §18.3.4 の形で連結すると元の点。d が元と同じ"
 
   - id: UT-2359
     type: blackbox
@@ -374,11 +374,11 @@ cases:
     status: active
     priority: normal
     target: "inference/tests/bim_score.py の score_members"
-    design_ref: "detailed-design.md §18.8"
+    design_ref: "detailed-design.md §18.8、functional-design.md §17.14.2"
     spec_file: site-vantage/inference/tests/test_bim_score.py
     implemented: false
-    input: "真の壁 2 枚と候補 3 枚(1 枚は両方の真に same_member が真で誤差が違う、1 枚はどれとも偽)、開口の矩形の重なりが 0.5 と 0.49 の候補"
-    expected: "壁の組が誤差の小さい組み合わせの 2 つで偽陽性 1・見逃し 0。壁の誤差が真の両端から当てはめた直線への距離の大きいほう(手計算)。開口は 0.5 だけ組む。戻りに合否の項目が無い"
+    input: "真の壁 2 枚と候補 3 枚(1 枚は両方の真に same_member が真で誤差が違う、1 枚はどれとも偽)、開口の矩形の重なりが 0.5 と 0.49 の候補。別に数えの対象の外の印を持つ H 形鋼の柱の真と、点の出どころで H 形鋼の柱の点が a. 過半を占める外接の矩形の角柱 b. 過半を占める短い壁 c. 半分ちょうどの壁 d. どの部材にも無い(残差)"
+    expected: "壁の組が誤差の小さい組み合わせの 2 つで偽陽性 1・見逃し 0。壁の誤差が真の両端から当てはめた直線への距離の大きいほう(手計算)。開口は 0.5 だけ組む。H 形鋼の柱は種類ごとの組・見逃しに入らず、過半を占める部材の列が a は角柱 1(外接の矩形と同じ部材にあたる)、b は壁 1、c は空、d は空で残差に残った印。戻りに合否の項目が無い"
 
   - id: UT-2360
     type: blackbox
@@ -426,11 +426,11 @@ cases:
     status: active
     priority: normal
     target: "inference/src/sv_inference/bim/walls.py・columns.py"
-    design_ref: "detailed-design.md §18.7.7、detailed-design.md §18.7.6"
+    design_ref: "detailed-design.md §18.7.7、detailed-design.md §18.7.6、functional-design.md §17.5.3"
     spec_file: site-vantage/inference/tests/test_bim_walls.py
     implemented: false
-    input: "a. 向きだけ・距離だけ・重なりだけが外れる 3 組 b. 同じ向き(法線が同じ側)の平行な 2 面 c. columns.fit が戻した 1 面を walls.fit に渡す"
-    expected: "a・b は組まず既定値。c は壁 1 つになり既定値の印"
+    input: "a. 向きだけ・距離だけ・重なりだけが外れる 3 組 b. 同じ向き(法線が同じ側)の平行な 2 面 c. columns.fit が戻した 1 面を walls.fit に渡す d. c の面のラベルが壁 80%・柱 20%"
+    expected: "a・b は組まず既定値。c は壁 1 つになり既定値の印。d の壁のラベルの一致の割合が、壁として求め直した 0.8"
 
   - id: UT-W1243
     type: whitebox

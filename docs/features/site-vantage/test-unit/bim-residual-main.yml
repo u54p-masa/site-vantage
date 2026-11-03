@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(部材の残りの点群のオブジェクト化 — main の要求の組み立てと結果の確かめ・記録との突き合わせ・BimService の実行・可否・設定・推論の口に足すもの)。帯は UT-2630〜UT-2659 / UT-W1410〜UT-W1419。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: BimService は bim-main.yml と同じ偽物(偽の推論の口・偽の錠・メモリの保存先・偽の label-repository・cloud-version・pano-source・site model)で試す。時計は vi.useFakeTimers。
+# 共通: BimService は bim-main.yml と同じ偽物(偽の推論の口・偽の錠・メモリの保存先・偽の LabelRepository・CloudVersions・listPanoramas・site model)で試す。時計は vi.useFakeTimers。
 # 共通: 結果のファイルのバイト列は bim-object-files.json の読めるものを使う。原点は (1000.123456789, 2000.987654321, 50.5) とし、足し戻しの期待値は試験の中の倍精度の足し算で作る。
 cases:
   - id: UT-2630
@@ -291,16 +291,16 @@ cases:
 
   - id: UT-2652
     type: blackbox
-    title: "REQUEST_KINDS に bimObjects(cpu)を足し、checkRequest が束・モード・件数を確かめる"
+    title: "REQUEST_KINDS に bimObjects(cpu・tier なし)を足し、checkRequest が束・モード・件数を確かめる"
     origin: agent
     status: active
     priority: normal
-    target: "src/main/ai/provider/inference-provider.ts の REQUEST_KINDS・checkRequest、lanes の laneOf"
+    target: "src/main/ai/provider/inference-provider.ts の REQUEST_KINDS・laneOf・JobRequest・checkRequest"
     design_ref: "detailed-design.md §20.3.3"
     spec_file: site-vantage/test/main/ai/provider/inference-provider.test.ts
     implemented: false
-    input: "a. bimObjects の laneOf b. 束が閉じていない c. 束が形 1 d. run に range なし e. join の targets 1・2・20・21 件 f. split の targets 2 件・plane なし g. members 10,001 件 h. labels 255・256 件"
-    expected: "a は cpu。e の 2・20 件と h の 255 件は通る。他は checkRequest で拒む"
+    input: "a. bimObjects の laneOf b. 束が閉じていない c. 束が形 1 d. run に range なし e. join の targets 1・2・20・21 件 f. split の targets 2 件・plane なし g. members 10,001 件 h. labels 255・256 件 i. bimObjects の JobRequest の型を expectTypeOf で見る"
+    expected: "a は cpu。e の 2・20 件と h の 255 件は通る。b〜h の他は checkRequest で拒む。i は tier のキーを持たない"
 
   - id: UT-2653
     type: blackbox
@@ -308,12 +308,12 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/main/ai/provider/local-provider.ts の sendBimPoints・submit"
-    design_ref: "detailed-design.md §20.3.4、detailed-design.md §20.3.3"
+    target: "src/main/ai/provider/local-provider.ts の sendBimPoints・submit・queue"
+    design_ref: "detailed-design.md §20.3.4、detailed-design.md §20.3.3、detailed-design.md §18.3.4"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
     implemented: false
-    input: "偽の推論の部品(127.0.0.1:0)で a. 形 2 の count 3 の塊を送る b. bim-objects の応答を、見出しがオブジェクト 2 つの GLB と印の塊の番号、塊が 4 つの枠で返す c. job-progress が mesh・done 2・total 5 を返す d. 応答を run で 45 分止める"
-    expected: "a の見出しに format 2、塊が 48 バイト(x・y・z の float32 36、RGB 9、ラベル 3)。b は各オブジェクトの GLB と印が番号の塊のバイト列。c は JobEvent に done・total。d は timeout"
+    input: "偽の推論の部品(127.0.0.1:0)で a. 形 2 の count 3 の塊を送る b. bim-objects の応答を、見出しがオブジェクト 2 つの GLB と印の塊の番号、塊が 4 つの枠で返す c. job-progress が {state: running, stage: mesh, ratio: 0.4} に done 2・total 5 を返す d. 応答を run で 45 分止める e. c の途中で取り消す f. gpu の要求の応答を止めている間に bimObjects を投入する"
+    expected: "a の見出しに format 2、塊が 48 バイト(x・y・z の float32 36、RGB 9、ラベル 3)。b は各オブジェクトの GLB と印が番号の塊のバイト列。c は JobEvent に done・total。d は timeout。c・e の bim-objects・job-progress・/v1/cancel の本文の requestId が httpId と同じ値。f は gpu の要求の済みを待たずに送られる"
 
   - id: UT-2654
     type: blackbox

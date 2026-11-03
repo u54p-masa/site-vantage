@@ -226,16 +226,16 @@ cases:
 
   - id: UT-2737
     type: blackbox
-    title: "奥行きの格子は範囲の全点から 2,048 × 1,024 の画素ごとの最も近い距離と点の数で作り、0.5 m 未満と 15 m 超を使わない"
+    title: "奥行きの格子は bim-object-depth.json の全例で期待と一致し(mesh-depth.ts・mesh/grid.py と同じ作り方)、範囲の全点で作って使い回す"
     origin: agent
     status: active
     priority: normal
     target: "inference/src/sv_inference/bim/objview.py の奥行きの格子"
-    design_ref: "detailed-design.md §20.7.6、functional-design.md §19.4.6"
+    design_ref: "detailed-design.md §20.7.6、detailed-design.md §20.13、functional-design.md §19.4.6"
     spec_file: site-vantage/inference/tests/test_bim_objview.py
     implemented: false
-    input: "パノラマ (0,0,1.5) と、同じ画素に入る距離 2.0・3.0 の 2 点、距離 0.49・15.01 の点、説明済みとして外した点。作業の置き場を tmp_path にして 2 つの塊で使う"
-    expected: "格子の形が (1024, 2048)。その画素の距離 2.0・点の数 2。0.49・15.01 の点は数えない。外した点も数える。np.memmap のファイルが 1 つで、2 つ目の塊で作り直さない"
+    input: "a. inference/tests/vectors/bim-object-depth.json の全例(点とパノラマの位置)で格子を作る b. 説明済みとして外した点を含む範囲で作る c. 作業の置き場を tmp_path にして 2 つの塊で使う"
+    expected: "a は格子の形が (1024, 2048) で、全例の画素ごとの最も近い距離と点の数がベクトルの期待と一致する(UT-2707 と同じファイル)。ベクトルに同じ画素の 2 点・0.5 m と上限の距離の境の両側の点がある。b の外した点も数える。c は np.memmap のファイルが 1 つで、2 つ目の塊で作り直さない"
 
   - id: UT-2738
     type: blackbox

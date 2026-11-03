@@ -74,12 +74,12 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "inference/src/sv_inference/bim/fit.py、progress.py"
-    design_ref: "detailed-design.md §18.7.3"
+    target: "inference/src/sv_inference/bim/fit.py、inference/src/sv_inference/progress.py"
+    design_ref: "detailed-design.md §18.7.3、detailed-design.md §18.7.1、detailed-design.md §18.3.4"
     spec_file: site-vantage/inference/tests/test_bim_fit.py
     implemented: false
     input: "各段の関数をスパイに替えて小さな部屋(spacing=0.02)を当て、途中で /v1/job-progress を 1 秒ごとに読む"
-    expected: "呼びの順が pre.prepare・planes.extract・cylinders.extract・classify.decide・slabs.fit・columns.fit・walls.fit・openings.fit・pipes.fit・evidence.measure。job-progress の stage が segment・fit・evidence の順で、各段の ratio が 0〜1 で減らない。終わった後と知らない requestId は {stage: null}"
+    expected: "呼びの順が pre.prepare・planes.extract・cylinders.extract・classify.decide・slabs.fit・columns.fit・walls.fit・openings.fit・pipes.fit・evidence.measure。job-progress の答えが {state, stage, ratio, detail?, result?, failure?} の形で、実行中は state running、stage が segment・fit・evidence の順、各段の ratio が 0〜1 で減らない。終わった後は state done"
 
   - id: UT-2376
     type: blackbox
@@ -87,12 +87,12 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "inference/src/sv_inference/bim/fit.py、progress.py の CancelToken"
-    design_ref: "detailed-design.md §18.7.3"
+    target: "inference/src/sv_inference/bim/fit.py、inference/src/sv_inference/progress.py の CancelToken・Cancelled"
+    design_ref: "detailed-design.md §18.7.3、detailed-design.md §18.7.1"
     spec_file: site-vantage/inference/tests/test_bim_fit.py
     implemented: false
-    input: "a. 前処理の 50 万点目 b. 平面の RANSAC の 100 反復目 c. 部材の 2 つ目の evidence の前、のそれぞれで /v1/cancel を当てる"
-    expected: "3 つとも 503 で理由 cancelled、束が消え、次の段の関数が呼ばれない"
+    input: "a. 前処理の 50 万点目 b. 平面の RANSAC の 100 反復目 c. 部材の 2 つ目の evidence の前、のそれぞれで /v1/cancel を当てる d. 切り出し(segment.py)が import する CancelToken・Cancelled"
+    expected: "a〜c は 503 で理由 cancelled、束が消え、次の段の関数が呼ばれず、その requestId の job-progress が state cancelled。d は progress.py の CancelToken・Cancelled と同じもの(segment.py に別の定義が無い)"
 
   - id: UT-2377
     type: blackbox
@@ -148,16 +148,16 @@ cases:
 
   - id: UT-2382
     type: blackbox
-    title: "足した口の枠と本文の上限、job-progress は通り道を取らない"
+    title: "足した口の枠と本文の上限、job-progress は通り道を取らず、読み込み中も受け、cancel が bim の印を引き、gpu と cpu は独立"
     origin: agent
     status: active
     priority: normal
-    target: "inference/src/sv_inference/server.py・protocol.py の bim の口"
-    design_ref: "detailed-design.md §18.3.4、detailed-design.md §18.7.1"
+    target: "inference/src/sv_inference/server.py の App.dispatch・protocol.py・lanes.py・progress.py の bim の口"
+    design_ref: "detailed-design.md §18.3.4、detailed-design.md §18.3.3、detailed-design.md §18.1.5、detailed-design.md §18.7.1"
     spec_file: site-vantage/inference/tests/test_bim_server.py
     implemented: false
-    input: "a. bim-points を枠の形で送る b. bim-points の本文 32 MiB と 32 MiB + 1 c. bim-fit の本文 64 MiB + 1 d. bim-fit の実行中に job-progress と別の bim-fit e. ifc-export の応答"
-    expected: "a は {received: 0}。b の 32 MiB は通り、+ 1 は拒む。c は拒む。d の job-progress はすぐ返り、別の bim-fit は cpu の通り道で 409 busy。e は枠の形で、見出しに bytes が無く、塊がファイルのバイト列"
+    input: "a. bim-points を枠の形で送る b. bim-points の本文 32 MiB と 32 MiB + 1 c. bim-fit の本文 64 MiB + 1 d. bim-fit の実行中に job-progress と別の bim-fit e. ifc-export の応答 f. 健康確認が loading の間に bim-points・bim-fit g. bim-fit の実行中に /v1/cancel {requestId} h. gpu の通り道を切り出しが占めている間に bim-fit、bim-fit の実行中に切り出し"
+    expected: "a は {received: 0}。b の 32 MiB は通り、+ 1 は拒む。c は拒む。d の job-progress はすぐ返り、別の bim-fit は cpu の通り道で 409 busy。e は枠の形で、見出しに bytes が無く、塊がファイルのバイト列。f は読み込み中で拒まず受ける。g はその requestId の印を引いて bim-fit が 503 cancelled。h はどちらも 409 にならず並んで動く"
 
   - id: UT-2383
     type: blackbox
@@ -269,12 +269,12 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "inference/src/sv_inference/verify.py の部材の当てはめの見本"
+    target: "inference/src/sv_inference/verify.py の下位のコマンド verify bim"
     design_ref: "detailed-design.md §18.7.11"
     spec_file: site-vantage/inference/tests/test_bim_verify.py
     implemented: false
-    input: "a. そのまま流す b. walls.fit を壁 1 枚だけ返す偽物に替える c. ifcopenshell.validate を誤り 1 件に替える"
-    expected: "a は通る(壁 2・配管 1、IFC の検証の誤り 0)。b・c は verifyFailed"
+    input: "verify bim を a. そのまま流す b. walls.fit を壁 1 枚だけ返す偽物に替えて流す c. ifcopenshell.validate を誤り 1 件に替えて流す"
+    expected: "a は通る(壁 2・配管 1、IFC の検証の誤り 0)。b・c は verifyFailed。どれも出力が verify sample と同じ形の結果の行"
 
   - id: UT-2393
     type: blackbox
@@ -287,7 +287,7 @@ cases:
     spec_file: site-vantage/inference/tests/test_bim_room_accuracy.py
     implemented: false
     input: "UT-2353 の当てはめの部材を全部 approved として階 1 つで ifcExport を 2 回、glbExport を 1 回行う。IFC は tests/out/bim-room.ifc に書く"
-    expected: "ifcopenshell.validate の誤り 0。2 回の IFC で、空間の構造・部材・開口・ドア・窓・配管の区間に加え、関係(IfcRel*)とプロパティセットの GlobalId も要素ごとに同じ。GLB のノードの数が部材の数"
+    expected: "ifcopenshell.validate の誤り 0。書き出す部材の数が、数えの対象の部材に、UT-2353 の score_members で H 形鋼の柱が角柱になったときはその 1 を足した数。2 回の IFC で、空間の構造・部材・開口・ドア・窓・配管の区間に加え、関係(IfcRel*)とプロパティセットの GlobalId も要素ごとに同じ。GLB のノードの数が部材の数"
 
   - id: UT-2394
     type: blackbox
@@ -299,8 +299,8 @@ cases:
     design_ref: "detailed-design.md §18.11、functional-design.md §17.14.2"
     spec_file: site-vantage/test/inference/bim-ifc-webifc.test.ts
     implemented: false
-    input: "UT-2393 が書いた bim-room.ifc を join(process.cwd(), 'inference/tests/out/bim-room.ifc') で web-ifc に読み込む"
-    expected: "IfcWall 4・IfcColumn 2・IfcPipeSegment が配管の区間の数・IfcOpeningElement 2・IfcDoor 1・IfcWindow 1 があり、全部が 1 つの IfcBuildingStorey に入る。ドアの OverallWidth が 0.9 に 5 cm 以内。bim-room.ifc が無ければ skip せずに失敗する"
+    input: "UT-2393 が書いた bim-room.ifc を join(process.cwd(), 'inference/tests/out/bim-room.ifc') で web-ifc に読み込む。H 形鋼の柱が角柱になったかは同じ回の pytest の記録から読む"
+    expected: "IfcWall 4・IfcColumn が 2 + (UT-2353 の score_members で H 形鋼の柱が角柱なら 1)・IfcPipeSegment が配管の区間の数・IfcOpeningElement 2・IfcDoor 1・IfcWindow 1 があり、全部が 1 つの IfcBuildingStorey に入る。ドアの OverallWidth が 0.9 に 5 cm 以内。bim-room.ifc が無ければ skip せずに失敗する"
 
   - id: UT-W1260
     type: whitebox
@@ -321,12 +321,12 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "inference/src/sv_inference/bim/fit.py"
-    design_ref: "detailed-design.md §18.7.3"
+    target: "inference/src/sv_inference/bim/fit.py、inference/src/sv_inference/progress.py"
+    design_ref: "detailed-design.md §18.7.3、detailed-design.md §18.3.4"
     spec_file: site-vantage/inference/tests/test_bim_fit.py
     implemented: false
     input: "段ごと(segment・fit・evidence)に MemoryError・ENOSPC 以外の OSError・Cancelled・RuntimeError を投げさせる"
-    expected: "ENOSPC 以外の OSError は modelFailed。どの組み合わせでも束が消え、その要求 ID の job-progress が {stage: null}"
+    expected: "ENOSPC 以外の OSError は modelFailed。どの組み合わせでも束が消え、その要求 ID の job-progress が、Cancelled は state cancelled、他は state failed で failure.kind が写しの種別(MemoryError は resource・reason memory、他は modelFailed)"
 
   - id: UT-W1262
     type: whitebox
