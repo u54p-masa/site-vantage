@@ -55,8 +55,8 @@ flow: impl-first
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 要件・機能設計・詳細設計(推論の部品の CPU のみの形と、見比べの画面の UI 図を含む)— 要件 `requirements/mesh.md`(REQ-200〜224・AC-420〜467)と機能設計 §16(`functional-design/mesh.md`・`mesh-run.md`、UI 図 `ui/mesh`・`ui/mesh-panel-states`・`ui/mesh-compare`、フロー図 `diagrams/mesh-flow`)は済み
-- [ ] 2. 単体試験仕様
+- [x] 1. 要件・機能設計・詳細設計(推論の部品の CPU のみの形と、見比べの画面の UI 図を含む)— 要件 `requirements/mesh.md`(REQ-200〜224・AC-420〜467)と機能設計 §16(`functional-design/mesh.md`・`mesh-run.md`、UI 図 `ui/mesh`・`ui/mesh-panel-states`・`ui/mesh-compare`、フロー図 `diagrams/mesh-flow`)、詳細設計 §17(`detailed-design/mesh.md`・`mesh-infer.md`)
+- [x] 2. 単体試験仕様(`test-unit/mesh-*.yml` の 9 パーツ 197 件。UT-2000〜2192・UT-W1100〜W1173)
 - [ ] 3. 実装 → 単体試験(依存するブランチの取り込みの後)
 - [ ] 4. 正常系の基本の機能試験仕様と E2E の見本
 - [ ] 5. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
