@@ -25,7 +25,7 @@ meta:
     5. トークン・署名付き URL の漏れを見る試験は、識別できる目印の文字列を偽の IVION に返させ、出力の直列化に目印が無いことを見る。
     6. レンダラは TestBed・WebGL・DOM の描画を使わずクラスを直接作る。CloudView は WebGL を持たない three の Scene の上で試す。
     7. Morton と Brotli の期待値は本体のコードを通さない。Morton は手で決めたビットの固定バイト列、Brotli は node:zlib の brotliCompressSync で作る。
-    8. AI のラベル付け(test-unit/ai-label-*.yml)の TS 側も同じ vitest で、推論の部品・子プロセス・Worker・OPFS は偽物にする。HMAC は inference/tests/vectors/hmac.json の試験ベクトルを vitest と pytest の両方が読む(詳細設計 §15.2.3)。
+    8. AI のラベル付け(test-unit/ai-label-*.yml)の TS 側も同じ vitest で、推論の部品・子プロセス・Worker・OPFS は偽物にし、AiService の試験は推論の口を偽の実装に替える(詳細設計 §15.11)。HMAC は inference/tests/vectors/hmac.json の試験ベクトルを vitest と pytest の両方が読む(詳細設計 §15.2.3)。
     9. 推論の部品 site-vantage/inference/ は pytest(uv run pytest、Python 3.12)。cwd は site-vantage/inference/、対象は tests/test_*.py。Qwen3-VL と SAM は tests/ の偽のモデルに替え、GPU・torch の実モデルを読まない(詳細設計 §15.11)。
   command_scoped: |-
     cd /workspace/site-vantage
@@ -69,9 +69,9 @@ meta:
     - test-unit/renderer-services.yml   # レンダラのサービスとパネルの判定(帯は UT-280〜UT-329 / UT-W80〜UT-W89)
     - test-unit/scripts.yml             # ビルドと配布物(帯は UT-330〜UT-349 / UT-W90〜UT-W99)
     - test-unit/renderer-tree.yml       # 階層の解析・ノードの木・可視性の読み分け・予算・世代の照合(帯は UT-350〜UT-379 / UT-W100〜UT-W109。UT-80〜UT-86・UT-94〜UT-98・UT-103 を受ける)
-    - test-unit/ai-label-proto.yml      # AI のラベル付け: HMAC・拒否の条件・枠の形・HTTP の 1 要求(帯は UT-1600〜UT-1629 / UT-W900〜UT-W909)
-    - test-unit/ai-label-process.yml    # AI のラベル付け: 起動・確かめ・停止の状態機械・待ち受け・WSL2(帯は UT-1630〜UT-1659 / UT-W910〜UT-W919)
-    - test-unit/ai-label-install.yml    # AI のラベル付け: 記録・配布物・導入のジョブ・片付け・token・判定・窓口(帯は UT-1660〜UT-1699 / UT-W920〜UT-W934)
+    - test-unit/ai-label-proto.yml      # AI のラベル付け: HMAC・拒否の条件・枠の形・HTTP の 1 要求・推論の口の型(帯は UT-1600〜UT-1629 / UT-W900〜UT-W909)
+    - test-unit/ai-label-process.yml    # AI のラベル付け: 起動・確かめ・停止の状態機械・待ち受け・WSL2・推論の口の local(帯は UT-1630〜UT-1659 / UT-W910〜UT-W919)
+    - test-unit/ai-label-install.yml    # AI のラベル付け: 記録・配布物・導入のジョブ・片付け・token・判定・窓口・推論の口の能力と差し替え(帯は UT-1660〜UT-1699 / UT-W920〜UT-W934)
     - test-unit/ai-label-pano.yml       # AI のラベル付け: パノラマ・面・戻しと結合・切り出しの段取りと箱(帯は UT-1700〜UT-1739 / UT-W935〜UT-W949)
-    - test-unit/ai-label-points.yml     # AI のラベル付け: 点群への写し・合算・作業の置き場・保存の形式・置き換え・点群の版(帯は UT-1740〜UT-1769 / UT-W950〜UT-W964)
+    - test-unit/ai-label-points.yml     # AI のラベル付け: 点群への写し・合算・作業の置き場・保存の形式・置き換え・点群の版・推論の口の境界(帯は UT-1740〜UT-1769 / UT-W950〜UT-W964)
     - test-unit/ai-label-ipc.yml        # AI のラベル付け: IPC・設定・実行の段取り・色・印・サービス・試験の口・ビルド(帯は UT-1770〜UT-1799 / UT-W965〜UT-W979)

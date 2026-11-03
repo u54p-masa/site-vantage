@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(AI のラベル付け — パノラマの取得・.nvr・正距円筒・面・戻しと結合、推論の部品の切り出しの段取りと箱の扱い)。帯は UT-1700〜UT-1739 / UT-W935〜UT-W949。
+# test-unit.yml の分割パーツ(AI のラベル付け — パノラマの取得・.nvr・正距円筒・面・戻しと結合、推論の部品の切り出しの段取りと箱の扱い、面の組の分け方)。帯は UT-1700〜UT-1739 / UT-W935〜UT-W949。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 方向と画素の期待値は BE の core の test(mask/projection)の値を写して使い、本体の式を通さない。S = 1,008、s = tan 55°。正距円筒は 4,096 × 2,048。小さな .nvr と JPEG・WebP のタイルは試験の中で作る。
 # 共通: pytest の Qwen3-VL と SAM は tests/ の偽のモデル(決めた返答・マスク・確からしさを返し、呼ばれた順と GPU / PC の置き場を控える)。
@@ -509,6 +509,19 @@ cases:
     implemented: false
     input: "psutil.net_connections を偽にし、ポートの持ち主が a. 子の pid b. 1 回目だけ別の pid c. 3 回とも別の pid。d. 子が /health の前に終わる"
     expected: "a は 1 回で準備ができる。b は子を止めて別のポートで 2 回目に準備ができる。c は 3 回で止めて読み込みの失敗。d は読み込みの失敗で、どれも子のプロセスが残らない"
+
+  - id: UT-1739
+    type: blackbox
+    title: "面の組は能力の面の数の上限ごとに分けて順に投入し、面の番号でまとめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ai-service.ts の ai:segment-pano"
+    design_ref: "detailed-design.md §15.17.3、functional-design.md §14.16.3"
+    spec_file: site-vantage/test/main/ai/ai-service.provider.test.ts
+    implemented: false
+    input: "偽の推論の口の facesPerJobMax を a. 6 b. 4 c. 1 にし、ジョブは面の番号で決まるマスクを返す。d. faceSizeMax を 512 にする。e. 結果の面の数を 1 つ減らして返す"
+    expected: "a は 1 回、b は 2 回(面 0〜3 と 4〜5)、c は 6 回の投入で、前のジョブの done の後に次を投入し、要求 ID がどれも異なる小文字の UUID。a〜c のまとめた union・edge・objects が同じ。d は投入せず判定が unusable で providerLimits。e は skipped の responseShape"
 
   - id: UT-W935
     type: whitebox

@@ -1,4 +1,4 @@
-<!-- detailed-design.md の分割パーツ(15. パノラマの物の切り出しと点群のラベル付けのうち 15.6〜15.16。パノラマの幾何・点群への写し・保存・IPC・画面の部品・試験の口)。§15〜§15.5 は ai-label.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md の分割パーツ(15. パノラマの物の切り出しと点群のラベル付けのうち 15.6〜15.16。パノラマの幾何・点群への写し・保存・IPC・画面の部品・試験の口)。§15〜§15.5 は ai-label.md、§15.17(推論の口)は ai-label-provider.md。目次: ../detailed-design.md -->
 
 ### 15.6. パノラマの切り出し(main)
 
@@ -149,7 +149,7 @@
 
 | チャネル | 引数の検証 | 成功の値 |
 |---|---|---|
-| `ai:status`・`ai:changed` | なし | `AiStatus`: `installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(§15.3.1 の状態名)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null) |
+| `ai:status`・`ai:changed` | なし | `AiStatus`: `provider`(推論の口の種類。§15.17.2)・`installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(推論の口の `ProviderState`。local は §15.17.4 の写し)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null) |
 | `ai:install` | 操作が `install`・`update`・`rollback`・`remove`・`continueWsl` のどれか | なし。ファイルの選択を取りやめたら `aborted` |
 | `ai:install-consent` | モデルの ID が `manifest.json` の `models` にあり重複しない、64 件まで。同意は真偽 | なし |
 | `ai:token-set` | 文字列で 8〜256 字、`[A-Za-z0-9_-]` だけ | なし |
@@ -174,15 +174,15 @@
 
 | 区分 | コード |
 |---|---|
-| 判定 | `notInstalled`・`noGpu`・`oldDriver`・`noSamWeights`・`lowMemory`・`recordBroken`・`apiMismatch`・`probeTimeout`・`probeFailed`・`noTier`(文の指示だけ) |
+| 判定 | `notInstalled`・`noGpu`・`oldDriver`・`noSamWeights`・`lowMemory`・`recordBroken`・`apiMismatch`・`probeTimeout`・`probeFailed`・`noTier`(文の指示だけ)・`providerLimits`(推論の口の上限が面の一辺に足りない) |
 | 段の戻し | `modelMissing`・`gpuMemory` |
 | 飛ばす | `panoNetwork`・`panoNotFound`・`panoCorrupt`・`faceFormat`・`faceTimeout`・`faceModel`・`responseShape` |
-| 止める | `inferenceDown`・`inferenceResponse`・`startFailed`・`wslNetwork`・`portConflict`・`gpuMemory`・`cloudUnreadable`・`memory`・`disk`・`tooBroad`・`workFile`・`translateFailed` |
+| 止める | `inferenceDown`・`inferenceResponse`・`startFailed`・`wslNetwork`・`portConflict`・`gpuMemory`・`cloudUnreadable`・`memory`・`disk`・`tooBroad`・`workFile`・`translateFailed`・`providerAuth`・`providerRateLimit`・`providerQuota`・`providerUnavailable`(最後の 4 つは推論の口の remote の種別。§15.17.3) |
 | 導入 | `unsupportedOs`・`noGpu`・`oldDriver`・`lowMemory`・`noDisk`・`noWsl`・`wslNoGpu`・`packageHash`・`manifest`・`envFailed`・`verifyFailed`・`gated`・`fetchFailed`・`cancelled` |
 
 #### 15.9.3. 設定
 
-`settings.json` に `aiLabel: {method, radius, ratio, threshold, tier}` を足す(既定と範囲は機能設計 §14.12。`tier` は `'auto'` か段の番号)。キーが無い・値が範囲の外なら既定にする。`settings:update` の `aiLabel` は 5 つの部分ごとに受け、範囲の外は `invalidArgument`。保存した段が選べないときの自動への戻しは `ai-judge.ts` が判定の時に行い、設定の値は書き換えない(GPU を戻せば元の段に戻るため)。
+`settings.json` に `aiLabel: {method, radius, ratio, threshold, tier, provider}` を足す(既定と範囲は機能設計 §14.12。`tier` は `'auto'` か段の番号、`provider` は `PROVIDERS` にある種類で、今は `'local'` だけ)。キーが無い・値が範囲の外・表に無い種類なら既定にする。`settings:update` の `aiLabel` は 6 つの部分ごとに受け、範囲の外は `invalidArgument`。`provider` の変更は次のアプリの起動から効く。保存した段が選べないときの自動への戻しは `ai-judge.ts` が判定の時に行い、設定の値は書き換えない(GPU を戻せば元の段に戻るため)。
 
 ### 15.10. サービスと画面の部品
 
@@ -242,6 +242,8 @@
 - 筋書きで、応答の遅れ・N 要求目でのプロセスの終わり・署名の誤り・面の `badFormat`・`gpuMemory`・`fetch` の 403・`verifyEnv` の不通過を起こせる。
 - E2E では導入の記録を試験の置き場に置き、Windows で直接の形として起動させる。WSL2 の形と実モデルは GPU の PC での利用者の手作業とする(タスクの決定事項)。
 
+アプリの側の単体試験は、推論の口を `InferenceProvider` を満たす偽の実装(`test/main/ai/fake-provider.ts`。能力・状態・ジョブの結果と失敗の種別を筋書きで返す)に替えて行い、子プロセスと HTTP を起こさない。local の部品の試験は §15.14 のとおり偽の spawn と偽の HTTP の相手で行う。
+
 推論の部品の Python の試験(pytest)は、モデルの部品を偽の実装に替えて `server.py`・`auth.py`・`frames.py`・`boxes.py`・`segment.py`・`residency.py`・`llama_server.py` の段取りを確かめる。`llama_server.py` は、引数と環境を控えて決めたポートで待ち受ける偽の実行ファイルで確かめる。偽の実装は `tests/` に置き、パッケージに入れない。
 
 ### 15.12. 定数
@@ -273,6 +275,8 @@
 | 本文を独自の枠の形にする | JSON に Base64 で載せる(大きさが 4/3 倍になり、両側で文字列の変換が要る)、multipart(境界の扱いと検証の面が広い) |
 | `hello` だけ時刻のずれを見ず、差を補正する | 時刻を確かめずに使い捨ての値だけで守る(控えが際限なく要る)、通し番号(取り消しと健康確認が別の接続で並ぶので順が保てない) |
 | 推論の部品の HTTP を標準ライブラリの `http.server` で作る | FastAPI と uvicorn(依存が増え、本文を読む前の拒否の順とアクセスログの抑止を枠組みの外で作り直すことになる) |
+| 推論の口を型だけの境界にし、local の部品をその後ろに置く(§15.17) | `AiService` が `InferenceProcess` と `InferenceClient` を直接持つ(remote を足すときに `AiService` と実行の段取りの試験を書き直すことになる)、口を HTTP の形のまま remote へ流用する(ループバックの HMAC と鍵の受け渡しはサーバの TLS と認証に合わない) |
+| local の中のジョブを main の控えで作り、推論の部品の HTTP は 1 要求のままにする | 推論の部品の HTTP をジョブの形に替える(ループバックでは接続が切れず、今の HMAC・拒否の条件・試験ベクトルを作り直すことになる) |
 | 偽の推論の部品を Node で作る | Python の偽のモード(製品のパッケージに試験の分岐が入り、devcontainer に Python 3.12 と依存が要る) |
 | 待ち受けの表を PowerShell の `Get-NetTCPConnection` で読む | `netstat`(状態の文字列が OS の言語で変わる)、native の `GetExtendedTcpTable`(native のモジュールが要る) |
 
@@ -289,6 +293,7 @@
 | 状態機械 | `inference-process.ts`・`listen-check.ts`・`wsl.ts` | 偽の spawn・時計・待ち受けの表の出力。§15.3.1 の各状態の時計と `exit` |
 | 導入 | `install-job.ts`・`install-check.ts`・`inference-record.ts`・`manifest.ts`・`hf-token-store.ts` | 一時のフォルダと偽の子プロセス。各段での失敗と中止の後の片付け |
 | 判定と窓口 | `ai-judge.ts`・`ai-service.ts`・`shared/ai-api.ts`・`ipc.ts` | 調べの結果と記録の組み合わせ。引数の検証の境 |
+| 推論の口 | `provider/inference-provider.ts`・`provider-registry.ts`・`local-provider.ts`、`ai-service.ts` の口の使い方 | 偽の実装(§15.11)で `AiService` を回す。`LocalProvider` は偽の `InferenceProcess`・`InferenceClient`。依存の向きは原文の import を読む |
 | renderer | `ai-run.ts`・`pano-order.ts`・`label-paint.ts`・`label-colors.ts`・`pano-markers.ts` の `pickMarker`・3 つのサービス・`node-decode.ts` の `indices` | 偽の bridge・worker・`NodeLoader`。取り消しの各段、世代の破棄、先読みの順 |
 | 推論の部品(pytest) | `sv_inference` の `models/` 以外 | §15.11 の偽のモデル |
 
@@ -303,6 +308,7 @@
 | §14.2.7 | `ai-judge.ts`・`probe.py` | §15.5.5 |
 | §14.3 | `inference-process.ts`・`inference-client.ts`・`hmac.ts`・`frames.ts`・`listen-check.ts`・`server.py`・`auth.py` | §15.2・§15.3 |
 | §14.4・§14.12 | `shared/ai-api.ts`・`ipc.ts`・`settings-store.ts` | §15.9 |
+| §14.16 | `provider/inference-provider.ts`・`provider-registry.ts`・`local-provider.ts`・`ai-service.ts` | §15.17 |
 | §14.5 | `ai-label-section.ts`・`ai-label-list.ts`・`inference-dialog.ts`・`pano-markers.ts`・3 つのサービス | §15.10 |
 | §14.6・§14.11 | `ai-run.ts`・`ai-service.ts` | §15.10.2 |
 | §14.7 | `segment.py`・`boxes.py`・`translate.py`・`models/qwen.py`・`llama_server.py` | §15.1.3・§15.2.1 |

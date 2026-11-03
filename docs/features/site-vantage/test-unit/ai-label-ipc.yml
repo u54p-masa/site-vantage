@@ -100,11 +100,11 @@ cases:
     status: active
     priority: high
     target: "src/main/settings-store.ts と src/shared/bridge-api.ts の parseSettingsPatch"
-    design_ref: "detailed-design.md §15.9.3、functional-design.md §14.12"
+    design_ref: "detailed-design.md §15.9.3、functional-design.md §14.12、functional-design.md §14.16.1"
     spec_file: site-vantage/test/main/settings-store.test.ts
     implemented: false
-    input: "a. aiLabel の無い settings.json b. radius 4・31・15.5、ratio が 10% 未満・100% 超・10% 刻みでない値、threshold 0.12、tier 0 と文字列 を持つ settings.json c. settings:update で同じ範囲外の値を 1 つずつ渡す d. settings:update で radius だけ 20 を渡す"
-    expected: "a は method 語・radius 15・ratio 50%・threshold 0.5・tier auto。b はその項目だけ既定。c は invalidArgument でファイルが変わらない。d は radius だけが変わり他の 4 つは元のまま"
+    input: "a. aiLabel の無い settings.json b. radius 4・31・15.5、ratio が 10% 未満・100% 超・10% 刻みでない値、threshold 0.12、tier 0 と文字列、provider remote(実装の表に無い種類)を持つ settings.json c. settings:update で同じ範囲外の値を 1 つずつ渡す d. settings:update で radius だけ 20 を渡す"
+    expected: "a は method 語・radius 15・ratio 50%・threshold 0.5・tier auto・provider local。b はその項目だけ既定。c は invalidArgument でファイルが変わらない。d は radius だけが変わり他の 5 つは元のまま"
 
   - id: UT-1778
     type: blackbox

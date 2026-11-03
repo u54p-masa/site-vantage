@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(AI のラベル付け — 推論の部品の起動・相手の確かめ・停止の状態機械、待ち受けの確かめ、WSL2 の形)。帯は UT-1630〜UT-1659 / UT-W910〜UT-W919。
+# test-unit.yml の分割パーツ(AI のラベル付け — 推論の部品の起動・相手の確かめ・停止の状態機械、待ち受けの確かめ、WSL2 の形、推論の口の local のジョブと写し)。帯は UT-1630〜UT-1659 / UT-W910〜UT-W919。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: InferenceProcess には偽の spawn(標準入出力を持つ偽の子)・偽の時計(vi.useFakeTimers)・偽の待ち受けの確かめ・偽の inference-client を渡す。偽の子の hello は UT-1600 の試験ベクトルの鍵の扱いと同じ hmac.ts で署名する。導入先は mkdtemp の一時フォルダ。
 cases:
@@ -365,6 +365,32 @@ cases:
     implemented: false
     input: "WSL2 の形で起動し、6 つの命令すべての引数と環境、標準入力へ書いた内容を集める"
     expected: "鍵は serve の wsl.exe の標準入力の 1 行目にだけあり、他の命令の標準入力・引数・環境に 3 つの形のどれも無い"
+
+  - id: UT-1658
+    type: blackbox
+    title: "local の投入はジョブの形で、同じ要求 ID には同じジョブを返し HTTP を 1 回だけ送る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/provider/local-provider.ts の submit・onJob・status・cancel"
+    design_ref: "detailed-design.md §15.17.4、functional-design.md §14.16.4"
+    spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
+    implemented: false
+    input: "偽の InferenceProcess(stopped から始まる)と偽の InferenceClient で、a. 要求 ID u1 の segment を投入し、応答の前に u1 をもう一度投入する b. u1 の応答を返して result を受ける c. u2 と u3 を続けて投入する d. 待ち行列にある u3 を取り消す e. 送った u2 を取り消し、cancel の応答を返さない f. 段 2 で待機中に段 3 の要求を投入する"
+    expected: "a は 2 回とも jobId が u1 で、ensureReady と POST /v1/segment が 1 回ずつ、onJob が queued・running を知らせる。b は done を知らせ result が成功で、受けた後の status が unknown。c は u2 の応答の前に u3 を送らない。d は u3 を送らず cancelled。e は u2 の HTTP の要求 ID で POST /v1/cancel を送り、cancel が応答を待たずに解ける。f は止めて段 3 で起動し直してから送る"
+
+  - id: UT-1659
+    type: blackbox
+    title: "local の HTTP の応答と状態は口の結果の種別と ProviderState へ写る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/provider/local-provider.ts の result と state"
+    design_ref: "detailed-design.md §15.17.4、functional-design.md §14.16.4"
+    spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
+    implemented: false
+    input: "切り出しの応答を a. 200(面 3 が badFormat) b. 503 loading の後に 200 c. 503 gpuMemory d. 503 cancelled e. 503 modelFailed f. クライアントの時間切れ g. 400 h. 409 i. 署名の誤り にし、j. 子の exit k. 起動の失敗 startFailed を起こす。InferenceState を stopped・starting・hello・loading・idle・busy・cancelling・stopping・failed と進め、onState を集める"
+    expected: "a は成功で面 3 の status が badFormat。b は読み込みを待って送り直した成功。c は resource、d は cancelled。e は全部の面が modelFailed、f は全部の面が timeout の成功。g〜i は badResponse で推論の部品が failed。j は unavailable で reason inferenceDown、k は unavailable で reason startFailed。状態は stopped・preparing/starting・preparing/verifying・preparing/loading・idle・busy・busy・stopping・failed に写る。authRequired・rateLimited・quotaExceeded はどれでも返らない"
 
   - id: UT-W910
     type: whitebox

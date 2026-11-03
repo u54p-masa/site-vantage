@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(AI のラベル付け — 推論の部品との口: HMAC・拒否の条件・枠の形・HTTP の 1 要求)。帯は UT-1600〜UT-1629 / UT-W900〜UT-W909。
+# test-unit.yml の分割パーツ(AI のラベル付け — 推論の部品との口: HMAC・拒否の条件・枠の形・HTTP の 1 要求、推論の口の型と失敗の種別の写し)。帯は UT-1600〜UT-1629 / UT-W900〜UT-W909。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 試験ベクトルは join(process.cwd(), 'inference/tests/vectors/hmac.json')(vitest、cwd は site-vantage/)と tests/vectors/hmac.json(pytest、cwd は site-vantage/inference/)の同じファイル。期待の署名は本体を通さず node:crypto の createHmac / Python の hmac.new で作る。
 # 共通: pytest は server.py を 127.0.0.1:0 で起こし、時計(time)を差し替えて回す。鍵の漏れは鍵を生・16 進・Base64 の 3 つの形で探す。
@@ -367,6 +367,32 @@ cases:
     input: "socket の setsockopt と bind を控える偽にし、sys.platform を win32 と linux にして待ち受けを開く"
     expected: "bind がどちらも ('127.0.0.1', 0)。win32 は SO_EXCLUSIVEADDRUSE を付け、linux は SO_REUSEADDR・SO_REUSEPORT を付けない"
 
+  - id: UT-1628
+    type: blackbox
+    title: "要求の種類と失敗の種別は列挙で持ち、checkRequest は能力に無い種類・方式と上限を超える要求を拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/provider/inference-provider.ts の REQUEST_KINDS・FAILURE_KINDS・checkRequest"
+    design_ref: "detailed-design.md §15.17.2、functional-design.md §14.16.3"
+    spec_file: site-vantage/test/main/ai/provider/inference-provider.test.ts
+    implemented: false
+    input: "列挙を読む。能力を requestKinds [segment]・methods [word, sentence]・faceSizeMax 1008・facesPerJobMax 6・wordMax 64・sentenceMax 500 とし、a. segment の語・6 面 b. translate c. 面 7 枚 d. faceSize 1,009 e. 語 65 字 f. methods から sentence を外して文の指示、を checkRequest に渡す"
+    expected: "REQUEST_KINDS が segment・translate、FAILURE_KINDS が cancelled・unavailable・badResponse・resource・authRequired・rateLimited・quotaExceeded と完全一致する。a だけ通り、b〜f はそれぞれ理由を返す"
+
+  - id: UT-1629
+    type: blackbox
+    title: "失敗の種別と面の状態は決めた理由のコードへ写り、remote だけの種別も実行を止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ai-service.ts の ai:segment-pano と ai:prepare"
+    design_ref: "detailed-design.md §15.17.3、functional-design.md §14.16.3"
+    spec_file: site-vantage/test/main/ai/ai-service.provider.test.ts
+    implemented: false
+    input: "偽の推論の口(詳細設計 §15.11)の切り出しのジョブを a. 面 2 が badFormat b. unavailable(reason なし) c. unavailable で reason wslNetwork d. badResponse e. resource f. authRequired g. rateLimited h. quotaExceeded i. cancelled で終わらせる。translate のジョブを b で終わらせる"
+    expected: "a は skipped の faceFormat、b は inference の inferenceDown、c は inference の wslNetwork、d は inferenceResponse、e は gpuMemory、f〜h は providerAuth・providerRateLimit・providerQuota、i は aborted。translate の b は ai:prepare が inference の inferenceDown。どの理由のコードも詳細設計 §15.9.2 の表にある"
+
   - id: UT-W900
     type: whitebox
     title: "hmac.ts の分岐"
@@ -431,3 +457,16 @@ cases:
     implemented: false
     input: "接続の拒否・応答の途中で切れる・Content-Length より短く終わる・signal の取り消し・応答の JSON の誤り"
     expected: "どれも失敗の Result を返し、例外が外へ出ず、ソケットとタイマが残らない"
+
+  - id: UT-W905
+    type: whitebox
+    title: "local-provider の写しとジョブの控えの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/provider/local-provider.ts"
+    design_ref: "detailed-design.md §15.17.4"
+    spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
+    implemented: false
+    input: "待ち行列が空・1 件・取り消し済みのジョブを持つとき、result を 2 回呼ぶ、取り消してから 60 秒たつ、推論の部品が未完のジョブを持ったまま failed になる"
+    expected: "分岐の真偽の両側を通る。2 回目の result は控えが無い旨の失敗、60 秒後に取り消したジョブの控えが消え、failed では未完のジョブが全部 unavailable で終わる"

@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(AI のラベル付け — 点群への写し・見えの分類・合算・作業の置き場、ラベルの保存の形式・置き換え・点群の版)。帯は UT-1740〜UT-1769 / UT-W950〜UT-W964。
+# test-unit.yml の分割パーツ(AI のラベル付け — 点群への写し・見えの分類・合算・作業の置き場、ラベルの保存の形式・置き換え・点群の版、アプリの側と推論の口の境界)。帯は UT-1740〜UT-1769 / UT-W950〜UT-W964。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 点の配列と格子は試験の中で直接作る。パノラマの位置 p = (0, 0, 0)・q = 恒等を既定とし、点の方向から格子の位置は equirectPosition(2048, 1024, v) を試験の中で別に計算して決める。距離は m、dmin は mm。
 # 共通: 保存先の口は同じ操作(一覧・取得・保存・削除・ファイルの書く・読む)を持つメモリの偽で、操作ごとに失敗を差し込める。OPFS は createSyncAccessHandle を持つ偽。
@@ -379,6 +379,19 @@ cases:
     implemented: false
     input: "データセット 1 は読め、2 は hierarchy の読みが 500、3 は途中で取り消す"
     expected: "戻りが 1 → 版、2 → null、3 → null。覚えのファイルに 2 と 3 が無い"
+
+  - id: UT-1769
+    type: blackbox
+    title: "アプリの側のファイルは推論の口の型だけを import し、local の部品を import しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ のアプリの側のファイルと src/shared/・src/renderer/ の原文"
+    design_ref: "detailed-design.md §15.17.1、functional-design.md §14.16.1"
+    spec_file: site-vantage/test/main/ai/provider/boundary.test.ts
+    implemented: false
+    input: "join(process.cwd(), '<パス>') で ai-service.ts・pano-source.ts・pano-worker.ts・pano-protocol.ts・nvr.ts・image-decode.ts・equirect.ts・cube-faces.ts・face-merge.ts・cloud-version.ts・label-repository.ts と src/shared/・src/renderer/ の下の .ts を読み、静的と動的の import の指す先を集める"
+    expected: "local の部品(local-provider・inference-process・inference-client・hmac・frames・listen-check・wsl・install-job・install-check・inference-record・inference-paths・manifest・hf-token-store・ai-judge)と provider-registry を指す import が 0 件。ai-service.ts は provider/inference-provider を import する"
 
   - id: UT-W950
     type: whitebox

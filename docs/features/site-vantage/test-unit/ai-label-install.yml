@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(AI のラベル付け — 導入先と記録・配布物・導入のジョブ・未完の片付け・token・調べと判定・窓口)。帯は UT-1660〜UT-1699 / UT-W920〜UT-W934。
+# test-unit.yml の分割パーツ(AI のラベル付け — 導入先と記録・配布物・導入のジョブ・未完の片付け・token・調べと判定・窓口、推論の口の能力・偽の口での窓口・実装の表)。帯は UT-1660〜UT-1699 / UT-W920〜UT-W934。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 導入先は mkdtemp の一時フォルダ。子プロセス(tar.exe・uv・wsl.exe・curl.exe・probe・verify・fetch)は偽の spawn で、決めた行を標準出力へ書く。配布物の zip は試験の中で作る。段の表は manifest の tiers を段 1〜4 = 実際の空き VRAM 3.5・4.5・7・20 GB、PC 16・16・16・32 GB とする。
 cases:
@@ -429,7 +429,7 @@ cases:
     spec_file: site-vantage/test/main/ai/ai-service.test.ts
     implemented: false
     input: "起動から idle までと、同じ状態の再計算を 2 回通し、送った ai:changed を全部集める"
-    expected: "1. 状態が変わるたびに 1 回で、同じ値の再計算では送らない。2. キーが §15.9.1 の AiStatus の一覧と一致し、process が状態の名前。3. 直列化に鍵(3 つの形)・ポート・pid・導入先のパスが無い"
+    expected: "1. 状態が変わるたびに 1 回で、同じ値の再計算では送らない。2. キーが §15.9.1 の AiStatus の一覧と一致し、provider が local、process が ProviderState の state と stage。3. 直列化に鍵(3 つの形)・ポート・pid・導入先のパスが無い"
 
   - id: UT-1693
     type: blackbox
@@ -437,8 +437,8 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/main/ai/ai-service.ts の ai:segment-pano"
-    design_ref: "detailed-design.md §15.2.2、functional-design.md §14.11"
+    target: "src/main/ai/ai-service.ts の ai:segment-pano と src/main/ai/provider/local-provider.ts"
+    design_ref: "detailed-design.md §15.2.2、detailed-design.md §15.17.4、functional-design.md §14.11"
     spec_file: site-vantage/test/main/ai/ai-service.test.ts
     implemented: false
     input: "切り出しの応答を a. 面 3 が badFormat b. 面 0 が timeout c. 面 5 が modelFailed d. 503 gpuMemory e. 409 busy f. 署名の誤り にする"
@@ -482,6 +482,45 @@ cases:
     implemented: false
     input: "torch と CUDA の問い合わせ(mem_get_info を含む)と llama-server の --version を偽にし、機器 2 つ・CUDA が使える場合と、torch の import が失敗する場合と、llama-server の版が固定したタグと違う場合で流す"
     expected: "最後の行が devices・driverCuda・torch・cudaAvailable・llama・ramMiB・models のキーを持つ JSON で、devices の各要素が index・name・totalMiB・freeMiB・capability を持ち、freeMiB が mem_get_info の空き。版の違いは llama.ok が偽。モデルの読み込みを呼ばない。import の失敗でも標準出力に例外の原文とスタックを出さない"
+
+  - id: UT-1697
+    type: blackbox
+    title: "local の能力の問い合わせは判定と調べから段・方式・上限・言語を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/provider/local-provider.ts の capabilities"
+    design_ref: "detailed-design.md §15.17.4、functional-design.md §14.16.4"
+    spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
+    implemented: false
+    input: "共通の段の表で、調べの結果を a. 実際の空き 5 GB・Qwen 2B と 4B と SAM が導入済み b. 実際の空き 3 GB・SAM が導入済み c. 実際の空き 5 GB・Qwen が無く SAM が導入済み とし、設定の段を auto と 3 で問う"
+    expected: "a は available が真、requestKinds が segment・translate、methods が word・sentence、tiers が 1・2、autoTier が 2、設定 3 では tier 2 と tierFallback gpuMemory、limits が 1008・6・64・500、languages が word [en]・sentence [*]・translateFrom [*]、place の form と gpu が調べの値。b は available が偽で reasons に lowMemory。c は requestKinds が segment だけ、methods が word だけで reasons に noTier。どれも同じ入力の ai-judge.ts の判定と同じ値"
+
+  - id: UT-1698
+    type: blackbox
+    title: "偽の推論の口に替えると、AiService は子プロセスと HTTP を起こさずに能力に従って動く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ai-service.ts"
+    design_ref: "detailed-design.md §15.17.3、functional-design.md §14.16.1"
+    spec_file: site-vantage/test/main/ai/ai-service.provider.test.ts
+    implemented: false
+    input: "AiService に偽の推論の口(種類 fake、能力は tiers [1]・autoTier 1・requestKinds [segment]・facesPerJobMax 6、切り出しのジョブは決めたマスクを返す)を渡し、LocalAdmin を渡さない。child_process の spawn と http.request をスパイする。ai:status、ai:prepare の語 fire extinguisher と 消火器、ai:segment-pano を 1 枚、ai:install を呼ぶ"
+    expected: "ai:status の tiers・autoTier・modes が偽の能力のままで、provider が fake。fire extinguisher は translate を投入せず samPrompt が同じ語、消火器は noTier で拒む。ai:segment-pano は偽のマスクを正距円筒へまとめた union・edge・objects を返す。ai:install は unsupported。spawn と http.request は 1 回も呼ばれない"
+
+  - id: UT-1699
+    type: blackbox
+    title: "実装の表に 1 行足した種類を選べ、設定の種類が無い・表に無いときは local になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/provider/provider-registry.ts の createProvider と src/main/settings-store.ts"
+    design_ref: "detailed-design.md §15.17.5、detailed-design.md §15.9.3"
+    spec_file: site-vantage/test/main/ai/provider/provider-registry.test.ts
+    implemented: false
+    input: "a. settings.json の aiLabel.provider が無い b. local c. remote(表に無い) で設定を読み、createProvider に渡す。d. 試験の中で PROVIDERS の写しに fake の行を 1 つ足した表と種類 fake を createProvider に渡す"
+    expected: "a〜c は設定の provider が local になり、LocalProvider と LocalAdmin を作る。d は fake の作り方が 1 回呼ばれ、LocalProvider を作らない。ai-service.ts は d でも変えずに作った口を受けられる"
 
   - id: UT-W920
     type: whitebox

@@ -1,10 +1,10 @@
-<!-- detailed-design.md の分割パーツ(15. パノラマの物の切り出しと点群のラベル付けのうち 15.1〜15.5。構成・推論の部品との口・起動と停止・WSL2・導入)。§15.6 以降は ai-label-run.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md の分割パーツ(15. パノラマの物の切り出しと点群のラベル付けのうち 15.1〜15.5。構成・推論の部品との口・起動と停止・WSL2・導入)。§15.6〜§15.16 は ai-label-run.md、§15.17(推論の口)は ai-label-provider.md。目次: ../detailed-design.md -->
 
 ## 15. パノラマの物の切り出しと点群のラベル付け
 
-上位は機能設計 §14([`functional-design/ai-label.md`](../functional-design/ai-label.md)・[`ai-label-run.md`](../functional-design/ai-label-run.md))で、方式の選択と理由・画面・状態・失敗の振る舞い・値の既定はそちらが正。ここには実装の契約と構造だけを書く。単体試験は `test-unit/ai-label.yml`(UT-1600〜1799・UT-W900〜)の `design_ref` が本章の § を指す。
+上位は機能設計 §14([`functional-design/ai-label.md`](../functional-design/ai-label.md)・[`ai-label-run.md`](../functional-design/ai-label-run.md)・[`ai-label-provider.md`](../functional-design/ai-label-provider.md))で、方式の選択と理由・画面・状態・失敗の振る舞い・値の既定はそちらが正。ここには実装の契約と構造だけを書く。単体試験は `test-unit/ai-label-*.yml` の 6 パーツ(UT-1600〜1799・UT-W900〜)の `design_ref` が本章の § を指す。
 
-本パーツは構成・推論の部品との口・起動と停止・WSL2・導入(§15.1〜§15.5)を、[ai-label-run.md](ai-label-run.md) はパノラマの幾何・点群への写し・保存・IPC・画面の部品・試験の口(§15.6〜§15.16)を持つ。
+本パーツは構成・推論の部品との口・起動と停止・WSL2・導入(§15.1〜§15.5)を、[ai-label-run.md](ai-label-run.md) はパノラマの幾何・点群への写し・保存・IPC・画面の部品・試験の口(§15.6〜§15.16)を、[ai-label-provider.md](ai-label-provider.md) は推論の口(§15.17)を持つ。
 
 このブランチに無いものを名前で参照する。取り込みのときに次の名前でつなぐ。
 
@@ -20,10 +20,12 @@
 
 #### 15.1.1. main `src/main/ai/`
 
+アプリの側と local の部品の分け方と依存の向きは §15.17.1 に従う。`provider/` の 3 つのファイルは §15.17.1 の表に置く。
+
 | ファイル | 責務(持たないもの) |
 |---|---|
-| `ai-service.ts` | `AiService`。`ai:*` の窓口。導入の記録・調べの結果・推論の部品の状態・導入のジョブを合わせて `AiStatus` を作り、変われば `ai:changed` を送る。実行の世代と要求 ID の対応を持つ |
-| `ai-judge.ts` | 調べの結果と記録と段の表から、判定・理由のコード・使える方式・選べる段・自動の段・使う段・自動へ戻した理由を求める純関数(§15.5.5) |
+| `ai-service.ts` | `AiService`。`ai:*` の窓口。推論の口の能力と状態、local の管理(導入の記録・導入のジョブ・token)を合わせて `AiStatus` を作り、変われば `ai:changed` を送る。実行の世代と要求 ID の対応を持つ。推論は口(§15.17.3)だけを通して頼み、local の部品を import しない |
+| `ai-judge.ts` | 調べの結果と記録と段の表から、判定・理由のコード・使える方式・選べる段・自動の段・使う段・自動へ戻した理由を求める純関数(§15.5.5)。local の能力の問い合わせが使う |
 | `inference-process.ts` | `InferenceProcess`。1 個だけ。起動・相手の確かめ・読み込みの待ち・健康確認・無操作の停止・取り消しの期限・強制終了の状態機械(§15.3)。子プロセスの起動・時計・待ち受けの確かめは差し替えられる形で受ける |
 | `inference-client.ts` | 推論の部品への HTTP の 1 要求。署名・時刻のずれの補正・応答の署名と形の確かめ・時間切れ(§15.2)。状態は持たない |
 | `hmac.ts` | 正規の文字列と HMAC の計算・照合(§15.2.3)。推論の部品の Python と同じ試験ベクトルで確かめる |
@@ -105,10 +107,10 @@ llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
 
 | ファイル | 関数・型 | 変更 |
 |---|---|---|
-| `main/main.ts` | `start` | `AiService` を作って配線し、`ai:changed`・`ai:install-progress` を送る。`before-quit` で推論の部品を止める(§15.3.3)。起動の後に、残ったプロセスと作業の置き場の片付けを待たずに始める |
+| `main/main.ts` | `start` | 設定の `aiLabel.provider` で推論の口を作り(§15.17.3)、`AiService` を作って配線し、`ai:changed`・`ai:install-progress` を送る。`before-quit` で推論の部品を止める(§15.3.3)。起動の後に、残ったプロセスと作業の置き場の片付けを待たずに始める |
 | `main/ipc.ts` | `IpcHandlers`・`registerIpc`・`Backend` | §15.9 の口。`siteOpen` の成功で取り回し番号とインスタンスとサイトの組を `AiService` へ渡し、`site:close`・ログイン状態の喪失で実行を取り消す。`instancesRemove` でそのインスタンスのラベルを消す |
 | `main/site-session.ts` | | `listImages()`・`readPanorama(image, signal)` を足す(§15.6.1)。署名付き URL を外へ出さない |
-| `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`parseSettingsPatch` | `aiLabel`(方式・距離・割合・しきい値・段。§15.9.3) |
+| `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`parseSettingsPatch` | `aiLabel`(方式・距離・割合・しきい値・段・推論の口の種類。§15.9.3) |
 | `main/test-hooks.ts`・`shared/test-probe.ts` | | §15.11 |
 | `shared/result.ts` | `ErrorKind`・理由 | 種別 `inference`(実行を止める)・`skipped`(そのパノラマを飛ばす)と、AI の理由のコード(§15.9.2) |
 | `renderer/view/node-decode.ts` | `DecodedNode` | マスクで点を落としたとき、残した点の元の番号の列 `indices` を返す(落とさなければ null) |
@@ -121,6 +123,8 @@ llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
 | `vitest.config.ts`・`package.json` | | 数えない対象(§15.14)。`test:inference`(`uv run pytest`) |
 
 ### 15.2. 推論の部品との HTTP の口
+
+本節の口を使うのは推論の口の local の実装(§15.17.4)だけとする。
 
 #### 15.2.1. 本文の形
 
@@ -195,7 +199,7 @@ llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
 - Node の `http.request` で `127.0.0.1` へ直接送り、`agent: false`(要求ごとに接続)、`Host: 127.0.0.1:<ポート>` を明示する。Electron の `net` と通信専用セッションを通さない(プロキシの設定と `OriginAllowlist` の外にあるループバックで、要求ごとの接続が要るため)。
 - 応答の本文の上限は、切り出し 64 MiB、他は 1 MiB。超えたら読みを切って `inferenceResponse` とする。
 - 時間切れは、相手の確かめ 5 秒、健康確認 5 秒、訳 60 秒、切り出し 5 分、取り消し 5 秒、停止 5 秒。
-- 切り出しは同時に 1 つで、`AiService` が要求 ID と世代を控える。健康確認・取り消しは並べて送る。
+- 切り出しは同時に 1 つで、`LocalProvider` がジョブの控えに HTTP の要求 ID を持つ(§15.17.4)。実行の世代は `AiService` が控える。健康確認・取り消しは並べて送る。
 
 ### 15.3. 起動・相手の確かめ・停止
 
