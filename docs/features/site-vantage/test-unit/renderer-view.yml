@@ -394,7 +394,7 @@ cases:
 
   - id: UT-252
     type: blackbox
-    title: "シェーダは modelViewMatrix を使い、固定 px と頂点の色だけを持つ"
+    title: "シェーダは modelViewMatrix を使い、点の大きさと頂点の色と切り取りだけを持つ"
     origin: agent
     status: active
     priority: high
@@ -403,7 +403,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
     implemented: true
     input: "材質を作って頂点シェーダの文字列を読む"
-    expected: "projectionMatrix * modelViewMatrix * vec4 の形で、modelMatrix と viewMatrix を別に掛けない。uniform は点の大きさとクロップ(uCrop・uCropMatrix)だけで、プレビュー・強調の uniform が無い。点の大きさの uniform を設定で変えられる"
+    expected: "modelViewMatrix × (position, 1) を求めてから projectionMatrix を掛ける形で、modelMatrix と viewMatrix を別に掛けない。uniform は点の大きさ(固定・減衰)とクロップ・階の切り取り・ドールハウスだけで、プレビュー・強調の uniform が無い。点の大きさの uniform を設定で変えられる"
 
   - id: UT-253
     type: blackbox

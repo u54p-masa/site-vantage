@@ -214,6 +214,7 @@ test('FT-24 通信できない状態でも起動でき、設定の変更と接�
   await app.selectInstance('dead');
   await app.testId('theme').click();
   await app.testId('language').click();
+  await app.testId('point-size-mode').selectOption('fixed');
   await app.testId('point-size').fill('3');
   await app.page.waitForTimeout(300);
   const s = settingsOf(app);
@@ -440,6 +441,7 @@ test('FT-31 承認待ちの間も他の操作ができ、別のインスタン�
   const url = await opened1(app);
   const dark0 = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
   await app.testId('theme').click();
+  await app.testId('point-size-mode').selectOption('fixed');
   await app.testId('point-size').fill('4');
   const ops = { darkChanged: (await app.page.evaluate(() => document.documentElement.classList.contains('dark'))) !== dark0, size: await app.testId('point-size-value').innerText() };
   await app.selectInstance('inst2');

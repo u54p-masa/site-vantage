@@ -1,6 +1,6 @@
 # test-functional.yml の分割パーツ(右パネルの右ツールバー。FT-1700〜FT-1749)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通の手順は ../test-functional.md §2。区画を開く手順 RT は §2.13。cleanup はすべて §2.6。
+# 共通の手順は ../test-functional.md §2。区画を開く手順 RT は §2.14。cleanup はすべて §2.6。
 # 正常系だけを置く(異常系・負荷は後の段)。
 
 cases:

@@ -103,9 +103,15 @@ export interface AppSettings {
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
+  /** 点の大きさの方式(詳細設計 §12.13)。 */
+  readonly pointSizeMode: PointSizeModeSetting;
+  /** 減衰の大きさ(0.01〜1。点の幅は値 ÷ 23 m)。 */
+  readonly attenuatedPointSize: number;
+  /** 3D 表示の背景色(#rrggbb の英小文字。詳細設計 §12.14)。 */
+  readonly background: string;
   /** クロップ中のサイトの箱(書いた順。詳細設計 §10.2.2)。 */
   readonly crops: readonly CropRow[];
-  /** サイトごとの表示の種類と天井の高さ(書いた順。詳細設計 §12.2.3)。 */
+  /** サイトごとのドールハウス・オービット・階の切り取りの状態(書いた順。詳細設計 §12.2.3)。 */
   readonly dollhouses: readonly DollhouseRow[];
   /** キャッシュの上限(GB。0 は無効。詳細設計 §8.3)。 */
   readonly cacheLimits: { readonly cloud: number; readonly pano: number };
@@ -141,6 +147,9 @@ export interface SettingsPatch {
   readonly panels?: { readonly left?: Partial<PanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
+  readonly pointSizeMode?: PointSizeModeSetting;
+  readonly attenuatedPointSize?: number;
+  readonly background?: string;
   /** クロップの箱の 1 組の書きか消し(列の全体は運ばない。詳細設計 §10.3.1)。 */
   readonly crop?: CropPatch;
   /** ドールハウスの表示の状態の 1 組の書き(詳細設計 §12.3.2)。 */
@@ -175,8 +184,17 @@ export const SETTINGS_LIMITS = {
   mapPanel: { min: 120, max: 2000, default: 320 },
   pointBudget: { options: [2_000_000, 4_000_000, 8_000_000, 16_000_000, 24_000_000, 40_000_000, 60_000_000, 100_000_000], default: 8_000_000 },
   pointSize: { min: 1, max: 5, default: 2 },
+  /** 減衰の大きさ(IVION の Attenuated の選択欄と既定にそろえる。詳細設計 §12.13)。 */
+  attenuatedPointSize: { min: 0.01, max: 1, step: 0.01, default: 0.7 },
   cacheLimits: CACHE_LIMITS,
 } as const;
+
+/** 点の大きさの方式(既定は減衰)。 */
+export type PointSizeModeSetting = 'fixed' | 'attenuated';
+export const POINT_SIZE_MODES: readonly PointSizeModeSetting[] = ['fixed', 'attenuated'];
+/** 3D 表示の背景色の既定とプリセット(黒・濃い灰・灰・白。詳細設計 §12.14)。 */
+export const DEFAULT_BACKGROUND = '#000000';
+export const BACKGROUND_PRESETS: readonly string[] = ['#000000', '#202020', '#808080', '#ffffff'];
 
 /** 3D モデルの設定の既定(機能設計 §13.16.1 と mmview2 の cad-preview-settings.service.ts の値。透明度 50% は不透明度 0.5)。 */
 export const DEFAULT_MODEL3D_SETTINGS: Model3dSettings = {
@@ -196,6 +214,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
+  pointSizeMode: 'attenuated',
+  attenuatedPointSize: SETTINGS_LIMITS.attenuatedPointSize.default,
+  background: DEFAULT_BACKGROUND,
   crops: [],
   dollhouses: [],
   cacheLimits: { cloud: CACHE_LIMITS.cloud.default, pano: CACHE_LIMITS.pano.default },
@@ -660,6 +681,14 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 
 /** 点の大きさは 1〜5 の整数(機能設計 §2.6)。 */
 export const isPointSize = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= SETTINGS_LIMITS.pointSize.min && v <= SETTINGS_LIMITS.pointSize.max;
+/** 減衰の大きさ: 0.01〜1 の 0.01 刻み(浮動小数の誤差は 1e-9 まで許す)。 */
+export const isAttenuatedPointSize = (v: unknown): v is number => {
+  const { min, max, step } = SETTINGS_LIMITS.attenuatedPointSize;
+  return finite(v) && v >= min - 1e-9 && v <= max + 1e-9 && Math.abs(v / step - Math.round(v / step)) < 1e-6;
+};
+export const isPointSizeMode = (v: unknown): v is PointSizeModeSetting => v === 'fixed' || v === 'attenuated';
+/** 背景色: # と 16 進 6 桁の英小文字。 */
+export const isBackground = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v);
 /** 選択の枠の色: # と 16 進 6 桁(大小を問わない。持つときは英小文字にそろえる)。 */
 export const isSelectionColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 /** 選択の枠の不透明度: 0〜1。 */
@@ -721,7 +750,7 @@ function parseMapPanelPatch(v: unknown): Partial<MapPanelSettings> | null {
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -740,6 +769,18 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (v['pointSize'] !== undefined) {
     if (!isPointSize(v['pointSize'])) return null;
     out.pointSize = v['pointSize'];
+  }
+  if (v['pointSizeMode'] !== undefined) {
+    if (!isPointSizeMode(v['pointSizeMode'])) return null;
+    out.pointSizeMode = v['pointSizeMode'];
+  }
+  if (v['attenuatedPointSize'] !== undefined) {
+    if (!isAttenuatedPointSize(v['attenuatedPointSize'])) return null;
+    out.attenuatedPointSize = Math.round(v['attenuatedPointSize'] * 100) / 100;
+  }
+  if (v['background'] !== undefined) {
+    if (!isBackground(v['background'])) return null;
+    out.background = v['background'];
   }
   if (v['measureDigits'] !== undefined) {
     const d = v['measureDigits'];

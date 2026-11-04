@@ -1,0 +1,141 @@
+# test-functional.yml の分割パーツ(ドールハウス・オービット・階の切り取り・点の大きさの方式・背景色。FT-1600〜FT-1649)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。ドールハウス棟・口 D・壁の画素・点の大きさは §2.13。cleanup はすべて §2.6。
+# 正常系だけを置く(異常系・負荷・環境 K は後の段)。
+
+cases:
+  - id: FT-1600
+    title: ドールハウスにすると、外から見た手前の壁が消えて奥の壁と床が見え、視点は動かない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-140, AC-141"
+    design_ref: "functional-design.md §11.3, §11.6, §11.10.1"
+    precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。オービットを入れ、手前の壁が −y(黄)になる方位へ回す。"
+    steps:
+      - "口 D と、壁の画素で −y の壁の中央 (56, 60, 1.5) の色を読む。"
+      - "view-mode-dollhouse を押し、落ち着くまで待って同じ位置の色と口 D を読む。"
+      - "view-mode-normal を押して同じ位置の色を読む。"
+    expected:
+      - "mode が normal、withNormals が描いている点の数と同じ、色が黄。"
+      - "mode が dollhouse、backfacing が 0 より大きく、色が黄でない(奥の壁か床の色)。orbit が押す前と同じ。view-dollhouse に「ドールハウス」が出る。"
+      - "色が黄に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-1601
+    title: 法線を持たないデータセットは、ドールハウスにしても点を消さない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-141"
+    design_ref: "functional-design.md §11.3, §11.9"
+    precondition: "接続先: 偽。Alpha 現場を開き、落ち着くまで待つ。"
+    steps:
+      - "view-canvas のスクリーンショットと口 D を読む。"
+      - "view-mode-dollhouse を押し、落ち着くまで待って同じものを読む。"
+    expected:
+      - "withNormals が 0。"
+      - "mode が dollhouse で backfacing が 0、スクリーンショットが押す前と画素ごとに同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-1602
+    title: オービットはドールハウスと別に入切し、入れると斜めに見下ろし、切ると前の一人称の視点へ戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-142, AC-143"
+    design_ref: "functional-design.md §11.4"
+    precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。"
+    steps:
+      - "口 D の camera と、口 V の camera を控え、view-orbit を押す。"
+      - "view-orbit をもう一度押す。"
+    expected:
+      - "camera が orbit で orbit の pitch が −35、mode は normal のまま。view-orbit-mode に「オービット」が出る。"
+      - "camera が firstPerson に戻り、口 V の camera が控えた値と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-1603
+    title: 階の切り取りは既定で切りで、入れると選んだ階・スライダーの高さより上のノードを外す
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-145, AC-146, AC-148, AC-149"
+    design_ref: "functional-design.md §11.5, §11.6"
+    precondition: "接続先: 偽。Alpha 現場に階 3 つ(1F 0〜4 m・2F 4〜8 m・3F 8〜12 m)の site_model を置いて開き、落ち着くまで待つ。"
+    steps:
+      - "floor-cut-toggle・floor-cut-floor・floor-cut-height の状態と、表示点数を読む。"
+      - "floor-cut-toggle を入れる。"
+      - "floor-cut-height を段 50 にし、次に右の端にする。"
+      - "floor-cut-floor で 1F を選び、floor-cut-toggle を切る。"
+    expected:
+      - "切りで、階と高さは押せない。表示点数 18,000。"
+      - "口 D の ceiling が 10.5(3F の床 + 2.5 m)、表示点数 18,000、view-floor-cut に 10.5 が出る。"
+      - "段 50 で ceiling 5・表示点数 10,000。右の端で ceiling null・表示点数 18,000。"
+      - "1F で ceiling 2.5・表示点数 10,000。切ると ceiling null・表示点数 18,000。"
+    cleanup: "§2.6"
+
+  - id: FT-1604
+    title: ドールハウス・オービット・階の切り取りは互いの状態を変えない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-150"
+    design_ref: "functional-design.md §11.7"
+    precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。"
+    steps:
+      - "view-mode-dollhouse・view-orbit・floor-cut-toggle を順に入れ、口 D を読む。"
+      - "view-orbit を切って口 D を読み、floor-cut-toggle を切って口 D を読む。"
+    expected:
+      - "mode dollhouse・camera orbit・cut 真。"
+      - "それぞれ切ったものだけが替わり、他の 2 つは変わらない。"
+    cleanup: "§2.6"
+
+  - id: FT-1605
+    title: ドールハウス・オービット・階の切り取りの状態はサイトごとに保存され、再起動の後も同じ状態で始まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-151, AC-152"
+    design_ref: "functional-design.md §11.8"
+    precondition: "FT-1604 の 1 の後。"
+    steps:
+      - "アプリを閉じて同じ作業フォルダで起動し直し、ドールハウス棟を開いて口 D を読む。"
+      - "Alpha 現場へ切り替えて口 D を読む。"
+    expected:
+      - "mode dollhouse・camera orbit・cut 真。"
+      - "mode normal・camera firstPerson・cut 偽。"
+    cleanup: "§2.6"
+
+  - id: FT-1606
+    title: 点の大きさの方式は既定で減衰で、近い点ほど大きく描かれ、固定にすると同じ大きさになる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-155, AC-156"
+    design_ref: "functional-design.md §2.5.2, §2.6"
+    precondition: "接続先: 偽。点の大きさの方式を保存していない作業フォルダでドールハウス棟を開き、落ち着くまで待つ。視点を部屋の中の −x の壁の近くから +x へ向ける。"
+    steps:
+      - "point-size-mode の値と、近い壁(−y の x = 2)と遠い壁(−y の x = 10)の点の描かれた幅を読む。"
+      - "point-size-mode を固定にして同じ幅を読み、アプリを起動し直して point-size-mode を読む。"
+    expected:
+      - "減衰で、近い壁の点の幅が遠い壁より大きい。point-size の横に 0.70 が出る。"
+      - "近い壁と遠い壁の点の幅が同じ(2 px × 画素比)。起動し直しても固定。"
+    cleanup: "§2.6"
+
+  - id: FT-1607
+    title: 3D 表示の背景は既定で黒で、色を変えると背景の画素が替わり、再起動の後も残る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-157, AC-158"
+    design_ref: "functional-design.md §2.5.2, §2.6"
+    precondition: "接続先: 偽。背景色を保存していない作業フォルダで Alpha 現場を開き、落ち着くまで待つ。"
+    steps:
+      - "view-canvas の左上の隅の 5 × 5 画素の色を読み、テーマを切り替えて同じ色を読む。"
+      - "背景色のプリセットの白を押し、同じ色を読む。アプリを起動し直して同じ色を読む。"
+      - "background-reset を押して同じ色を読む。"
+    expected:
+      - "どちらも黒(各成分 10 以下)。"
+      - "どちらも白(各成分 245 以上)。状態行の文字が読める見た目のまま。"
+      - "黒に戻る。"
+    cleanup: "§2.6"

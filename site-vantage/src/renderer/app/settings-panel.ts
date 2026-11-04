@@ -3,7 +3,7 @@
 // プレートの読み取りのグループの編集の入口(機能設計 §15.11.6)もここに置く。条件(§15.14)はプレートの読み取りの節の詳細の条件で変える。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { BIM_OBJECTS_DEFAULTS, BIM_OBJECTS_RANGES, type BimObjectConditionKey, objectConditionOk, objectConditionsPairOk } from '../../shared/bim-object-api.ts';
-import { SETTINGS_LIMITS } from '../../shared/bridge-api.ts';
+import { BACKGROUND_PRESETS, DEFAULT_BACKGROUND, SETTINGS_LIMITS } from '../../shared/bridge-api.ts';
 import { AiStatusService } from '../services/ai-status.service.ts';
 import { CropService } from '../services/crop.service.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
@@ -33,10 +33,30 @@ const OBJECT_COUNT: ReadonlySet<BimObjectConditionKey> = new Set(['minClusterPoi
         </select>
       </label>
       <label class="field">
-        <span class="name">{{ i18n.t('settings.pointSize') }}</span>
-        <input type="range" data-testid="point-size" [min]="limits.pointSize.min" [max]="limits.pointSize.max" step="1" [value]="size()" (input)="onSize($event)" />
-        <span class="value" data-testid="point-size-value">{{ i18n.t('settings.pointSizeValue', { size: size() }) }}</span>
+        <span class="name">{{ i18n.t('settings.pointSizeMode') }}</span>
+        <select data-testid="point-size-mode" (change)="onSizeMode($event)">
+          <option value="attenuated" [selected]="sizeMode() === 'attenuated'">{{ i18n.t('settings.pointSizeAttenuated') }}</option>
+          <option value="fixed" [selected]="sizeMode() === 'fixed'">{{ i18n.t('settings.pointSizeFixed') }}</option>
+        </select>
       </label>
+      <label class="field">
+        <span class="name">{{ i18n.t('settings.pointSize') }}</span>
+        @if (sizeMode() === 'fixed') {
+          <input type="range" data-testid="point-size" [min]="limits.pointSize.min" [max]="limits.pointSize.max" step="1" [value]="size()" (input)="onSize($event)" />
+          <span class="value" data-testid="point-size-value">{{ i18n.t('settings.pointSizeValue', { size: size() }) }}</span>
+        } @else {
+          <input type="range" data-testid="point-size" [min]="limits.attenuatedPointSize.min" [max]="limits.attenuatedPointSize.max" [step]="limits.attenuatedPointSize.step" [value]="attenuatedSize()" (input)="onAttenuatedSize($event)" />
+          <span class="value" data-testid="point-size-value">{{ i18n.t('settings.attenuatedValue', { size: attenuatedSize().toFixed(2) }) }}</span>
+        }
+      </label>
+      <div class="field">
+        <span class="name">{{ i18n.t('settings.background') }}</span>
+        <input type="color" data-testid="background-color" [value]="background()" (change)="onBackground($event)" />
+        @for (p of presets; track p.color) {
+          <button type="button" class="swatch" [attr.data-testid]="'background-preset-' + p.key" [class.on]="background() === p.color" [attr.aria-pressed]="background() === p.color" [style.background]="p.color" [title]="i18n.t('settings.backgroundPreset', { name: i18n.t(p.label) })" [attr.aria-label]="i18n.t('settings.backgroundPreset', { name: i18n.t(p.label) })" (click)="setBackground(p.color)"></button>
+        }
+        <button type="button" class="btn btn-sm" data-testid="background-reset" [disabled]="background() === defaultBackground" (click)="setBackground(defaultBackground)">{{ i18n.t('settings.backgroundReset') }}</button>
+      </div>
       <label class="field">
         <span class="name">{{ i18n.t('settings.crop') }}</span>
         <span class="switch">
@@ -48,10 +68,17 @@ const OBJECT_COUNT: ReadonlySet<BimObjectConditionKey> = new Set(['minClusterPoi
         <span class="name"></span>
         <button type="button" class="btn btn-sm" data-testid="crop-reset" [title]="i18n.t('settings.cropResetTitle')" [attr.aria-label]="i18n.t('settings.cropResetTitle')" [disabled]="!crop.canReset()" (click)="crop.reset()">{{ i18n.t('settings.cropReset') }}</button>
       </div>
-      <div class="sub">{{ i18n.t('settings.dollhouse') }}</div>
+      <div class="sub">{{ i18n.t('settings.floorCut') }}</div>
+      <label class="field">
+        <span class="name">{{ i18n.t('settings.floorCut') }}</span>
+        <span class="switch">
+          <input type="checkbox" role="switch" data-testid="floor-cut-toggle" [title]="i18n.t('settings.floorCutTitle')" [attr.aria-label]="i18n.t('settings.floorCutTitle')" [checked]="dollhouse.cut()" [disabled]="!dollhouse.canToggle()" (change)="onCut($event)" />
+          <span class="track" aria-hidden="true"></span>
+        </span>
+      </label>
       <label class="field">
         <span class="name">{{ i18n.t('settings.floor') }}</span>
-        <select data-testid="dollhouse-floor" [disabled]="!dollhouse.isDollhouse()" (change)="onFloor($event)">
+        <select data-testid="floor-cut-floor" [disabled]="!dollhouse.cut()" (change)="onFloor($event)">
           <option value="none" [selected]="floorValue() === 'none'">{{ i18n.t('settings.noCut') }}</option>
           @for (o of options(); track $index) {
             <option [value]="$index" [selected]="floorValue() === '' + $index">{{ o.label }}</option>
@@ -62,12 +89,12 @@ const OBJECT_COUNT: ReadonlySet<BimObjectConditionKey> = new Set(['minClusterPoi
         </select>
       </label>
       @if (dollhouse.floorsState() === 'failed') {
-        <div class="field"><span class="name"></span><span class="error" data-testid="dollhouse-floors-failed">{{ i18n.t('settings.floorsFailed') }}</span></div>
+        <div class="field"><span class="name"></span><span class="error" data-testid="floor-cut-floors-failed">{{ i18n.t('settings.floorsFailed') }}</span></div>
       }
       <label class="field">
         <span class="name">{{ i18n.t('settings.ceiling') }}</span>
-        <input type="range" data-testid="dollhouse-ceiling" min="0" [max]="steps()" step="1" [value]="sliderValue()" [disabled]="!dollhouse.isDollhouse() || box() === null" (input)="onSlide($event)" (change)="dollhouse.commitSlide()" />
-        <span class="value wide" data-testid="dollhouse-ceiling-value">{{ ceilingText() }}</span>
+        <input type="range" data-testid="floor-cut-height" min="0" [max]="steps()" step="1" [value]="sliderValue()" [disabled]="!dollhouse.cut() || box() === null" (input)="onSlide($event)" (change)="dollhouse.commitSlide()" />
+        <span class="value wide" data-testid="floor-cut-height-value">{{ ceilingText() }}</span>
       </label>
       <label class="field check">
         <input type="checkbox" data-testid="show-pois" [checked]="showPois()" (change)="onShowPois($event)" />
@@ -133,6 +160,9 @@ const OBJECT_COUNT: ReadonlySet<BimObjectConditionKey> = new Set(['minClusterPoi
     .value { flex: none; width: 36px; text-align: right; }
     .value.wide { width: 64px; }
     .sub { margin: 12px 0 6px; font-weight: 600; }
+    input[type='color'] { width: 28px; height: 20px; padding: 0; border: 1px solid var(--border); background: none; cursor: pointer; }
+    .swatch { flex: none; width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
+    .swatch.on { outline: 2px solid var(--accent); outline-offset: 1px; }
     .error { flex: 1; color: var(--state-danger-text); }
     .num { width: 80px; padding: 2px 4px; text-align: right; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
     .unit { color: var(--muted); }
@@ -159,6 +189,12 @@ export class SettingsPanel {
   protected readonly limits = SETTINGS_LIMITS;
   protected readonly budget = computed(() => this.#settings.settings().pointBudget);
   protected readonly size = computed(() => this.#settings.settings().pointSize);
+  protected readonly sizeMode = computed(() => this.#settings.settings().pointSizeMode);
+  protected readonly attenuatedSize = computed(() => this.#settings.settings().attenuatedPointSize);
+  protected readonly background = computed(() => this.#settings.settings().background);
+  protected readonly defaultBackground = DEFAULT_BACKGROUND;
+  /** 背景色のプリセット(詳細設計 §12.14)。 */
+  protected readonly presets = BACKGROUND_PRESETS.map((color, i) => ({ color, key: (['black', 'dark', 'gray', 'white'] as const)[i]!, label: (['settings.backgroundBlack', 'settings.backgroundDark', 'settings.backgroundGray', 'settings.backgroundWhite'] as const)[i]! }));
   /** サイトの箱(スライダーの範囲)。 */
   protected readonly box = computed(() => this.dollhouse.siteBox());
   protected readonly options = computed(() => floorOptions(this.dollhouse.floors()));
@@ -245,6 +281,27 @@ export class SettingsPanel {
 
   protected onSize(e: Event): void {
     void this.#settings.patch({ pointSize: Number((e.target as HTMLInputElement).value) });
+  }
+
+  protected onSizeMode(e: Event): void {
+    const v = (e.target as HTMLSelectElement).value;
+    if (v === 'fixed' || v === 'attenuated') void this.#settings.patch({ pointSizeMode: v });
+  }
+
+  protected onAttenuatedSize(e: Event): void {
+    void this.#settings.patch({ attenuatedPointSize: Math.round(Number((e.target as HTMLInputElement).value) * 100) / 100 });
+  }
+
+  protected onBackground(e: Event): void {
+    this.setBackground((e.target as HTMLInputElement).value.toLowerCase());
+  }
+
+  protected setBackground(color: string): void {
+    if (color !== this.background()) void this.#settings.patch({ background: color });
+  }
+
+  protected onCut(e: Event): void {
+    this.dollhouse.setCut((e.target as HTMLInputElement).checked);
   }
 
   protected onFloor(e: Event): void {

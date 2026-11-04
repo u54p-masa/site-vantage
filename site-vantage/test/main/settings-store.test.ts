@@ -28,7 +28,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360, section: 'settings' }, map: { open: true, height: 320 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS } });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360, section: 'settings' }, map: { open: true, height: 320 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS } });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -51,7 +51,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'bim', 'cacheLimits', 'crops', 'dollhouses', 'instances', 'language', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'panels', 'plates', 'pointBudget', 'pointSize', 'showPois', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'crops', 'dollhouses', 'instances', 'language', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'panels', 'plates', 'pointBudget', 'pointSize', 'pointSizeMode', 'showPois', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -714,5 +714,34 @@ describe('UT-2651 設定の bim.objects は既定を補い、外れた項目は�
     expect(r.value.settings.bim.objects).toEqual({ ...BIM_OBJECTS_DEFAULTS, voxel: 0.08 });
     expect(new SettingsStore(d).settings.bim.objects).toEqual({ ...BIM_OBJECTS_DEFAULTS, voxel: 0.08 });
     expect(new SettingsStore(d).settings.bim.wallThickness).toBe(0.15);
+  });
+});
+
+describe('UT-1074 設定の pointSizeMode・attenuatedPointSize・background を検証し、無い値は減衰・0.7・黒で読む', () => {
+  const write = (d: string, v: Record<string, unknown>): void => writeFileSync(join(d, SETTINGS_FILE), JSON.stringify({ version: 1, ...v }));
+  const pick = (s: SettingsStore) => ({ m: s.settings.pointSizeMode, a: s.settings.attenuatedPointSize, b: s.settings.background });
+  it('a. 無い b. 値を持つ c. 範囲の外', () => {
+    const d = tmp();
+    write(d, {});
+    expect(pick(new SettingsStore(d))).toEqual({ m: 'attenuated', a: 0.7, b: '#000000' });
+    write(d, { pointSizeMode: 'fixed', attenuatedPointSize: 0.35, background: '#20a0ff' });
+    const s = new SettingsStore(d);
+    expect(pick(s)).toEqual({ m: 'fixed', a: 0.35, b: '#20a0ff' });
+    s.patch({ pointSize: 3 });
+    expect(pick(new SettingsStore(d))).toEqual({ m: 'fixed', a: 0.35, b: '#20a0ff' });
+    for (const bad of [{ pointSizeMode: 'x' }, { attenuatedPointSize: 0 }, { attenuatedPointSize: 1.5 }, { attenuatedPointSize: 0.333 }, { background: 'red' }, { background: '#FFF' }]) {
+      write(d, bad);
+      expect(pick(new SettingsStore(d)), JSON.stringify(bad)).toEqual({ m: 'attenuated', a: 0.7, b: '#000000' });
+    }
+  });
+  it('d. settings:update の patch', async () => {
+    const { parseSettingsPatch } = await import('../../src/shared/bridge-api.ts');
+    expect(parseSettingsPatch({ pointSizeMode: 'fixed', attenuatedPointSize: 0.35, background: '#20a0ff' })).toEqual({ pointSizeMode: 'fixed', attenuatedPointSize: 0.35, background: '#20a0ff' });
+    expect(parseSettingsPatch({ attenuatedPointSize: 0.01 })).toEqual({ attenuatedPointSize: 0.01 });
+    expect(parseSettingsPatch({ attenuatedPointSize: 1 })).toEqual({ attenuatedPointSize: 1 });
+    for (const bad of [{ pointSizeMode: 'x' }, { attenuatedPointSize: 0 }, { attenuatedPointSize: 1.5 }, { attenuatedPointSize: 0.333 }, { background: 'red' }, { background: '#FFF' }]) expect(parseSettingsPatch(bad), JSON.stringify(bad)).toBeNull();
+    const d = tmp();
+    const s = new SettingsStore(d);
+    expect(s.patch({ pointSizeMode: 'fixed', background: '#ffffff' }).settings).toMatchObject({ pointSizeMode: 'fixed', background: '#ffffff', attenuatedPointSize: 0.7 });
   });
 });

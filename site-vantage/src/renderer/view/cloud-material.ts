@@ -2,7 +2,14 @@
 // 同じシェーダの文字列で three のプログラムを共有させる。modelViewMatrix で変換する(three は倍精度で掛けてから渡すので、サイト座標が原点から遠くても桁が落ちない)。
 // クロップは、ノード基準の座標から箱の座標への行列 uCropMatrix(ノードごと。倍精度で合成して渡す)を当て、3 軸のどれかで絶対値が 1 を超える点を描かない。
 // ドールハウスの天井(詳細設計 §12.5)は、ノード基準の座標から サイト座標の高さ − 天井の高さ を求める係数 uCeilingPlane(ノードごと)を当て、正の点を描かない。
+// ドールハウス(詳細設計 §12.12.2)は、ノードごとの uNormals が真のとき視点の座標の法線とカメラから点への向きの内積が uBackfaceDot を超える点を描かない(IVION の camera normal filtering と同じ式)。
+// 点の大きさ(詳細設計 §12.13)は固定 px か減衰(IVION の attenuated。幅 uAttenuatedSize m を透視で描き 2〜50 px に挟む)。平行投影は固定で描く。
 import { Matrix4, ShaderMaterial, Vector4, type IUniform } from 'three';
+import { DOLLHOUSE_BACKFACE_DOT } from './dollhouse-cull.ts';
+import { ATTENUATED_MAX_PX, ATTENUATED_MIN_PX, attenuatedWorldSize } from './point-size.ts';
+
+/** 減衰の大きさの既定(IVION の透視の既定と同じ)。 */
+export const DEFAULT_ATTENUATED_SIZE = 0.7;
 
 /** 全ノードで共有する uniform。 */
 export interface SharedCloudUniforms {
@@ -15,6 +22,16 @@ export interface SharedCloudUniforms {
   readonly uCrop: IUniform<boolean>;
   /** 天井を除いているか(偽なら uCeilingPlane を見ない)。 */
   readonly uCeiling: IUniform<boolean>;
+  /** ドールハウスか(偽なら法線を見ない)。 */
+  readonly uDollhouse: IUniform<boolean>;
+  /** 裏側とみなす内積の閾値。 */
+  readonly uBackfaceDot: IUniform<number>;
+  /** 減衰で描くか(偽なら固定 px)。 */
+  readonly uAttenuated: IUniform<boolean>;
+  /** 減衰の点の幅(m)。 */
+  readonly uAttenuatedSize: IUniform<number>;
+  /** 描く面の高さ(CSS px)。 */
+  readonly uViewportHeight: IUniform<number>;
 }
 
 /** ノードごとの uniform(共有の uniform は同じ参照のまま持つ)。 */
@@ -23,10 +40,22 @@ export interface CloudNodeUniforms extends SharedCloudUniforms {
   readonly uCropMatrix: IUniform<Matrix4>;
   /** ノード基準の座標 l から dot(P.xyz, l) + P.w = サイト座標の高さ − 天井の高さ(詳細設計 §12.5 の P)。 */
   readonly uCeilingPlane: IUniform<Vector4>;
+  /** このノードが法線の属性を持つか。 */
+  readonly uNormals: IUniform<boolean>;
 }
 
 export function createSharedUniforms(): SharedCloudUniforms {
-  return { uFixedPx: { value: 2 }, uPixelRatio: { value: 1 }, uCrop: { value: false }, uCeiling: { value: false } };
+  return {
+    uFixedPx: { value: 2 },
+    uPixelRatio: { value: 1 },
+    uCrop: { value: false },
+    uCeiling: { value: false },
+    uDollhouse: { value: false },
+    uBackfaceDot: { value: DOLLHOUSE_BACKFACE_DOT },
+    uAttenuated: { value: true },
+    uAttenuatedSize: { value: attenuatedWorldSize(DEFAULT_ATTENUATED_SIZE) },
+    uViewportHeight: { value: 1 },
+  };
 }
 
 export const CLOUD_VERTEX_SHADER = `
@@ -36,9 +65,22 @@ uniform bool uCrop;
 uniform mat4 uCropMatrix;
 uniform bool uCeiling;
 uniform vec4 uCeilingPlane;
+uniform bool uDollhouse;
+uniform float uBackfaceDot;
+uniform bool uNormals;
+uniform bool uAttenuated;
+uniform float uAttenuatedSize;
+uniform float uViewportHeight;
 varying vec3 vColor;
 void main() {
   vColor = color;
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  if (uDollhouse && uNormals && length(normal) >= 0.5 && dot(normalize(normalMatrix * normal), normalize(mvPosition.xyz)) > uBackfaceDot) {
+    // ドールハウスの裏側: クロップの外と同じく切り取りの空間の外へ置いて描かない。
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 0.0;
+    return;
+  }
   if (uCeiling && dot(uCeilingPlane.xyz, position) + uCeilingPlane.w > 0.0) {
     // 天井より上: クロップの外と同じく切り取りの空間の外へ置いて描かない。
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -54,8 +96,13 @@ void main() {
       return;
     }
   }
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = uFixedPx * uPixelRatio;
+  gl_Position = projectionMatrix * mvPosition;
+  if (uAttenuated && projectionMatrix[3][3] != 1.0) {
+    float projFactor = 0.5 * uViewportHeight * uPixelRatio * projectionMatrix[1][1] / max(-mvPosition.z, 1e-6);
+    gl_PointSize = clamp(uAttenuatedSize * projFactor, ${ATTENUATED_MIN_PX.toFixed(1)} * uPixelRatio, ${ATTENUATED_MAX_PX.toFixed(1)} * uPixelRatio);
+  } else {
+    gl_PointSize = uFixedPx * uPixelRatio;
+  }
 }
 `;
 
@@ -66,8 +113,8 @@ void main() {
 }
 `;
 
-export function createCloudMaterial(shared: SharedCloudUniforms): ShaderMaterial & { uniforms: CloudNodeUniforms } {
-  const uniforms: CloudNodeUniforms = { ...shared, uCropMatrix: { value: new Matrix4() }, uCeilingPlane: { value: new Vector4(0, 0, 0, 0) } };
+export function createCloudMaterial(shared: SharedCloudUniforms, hasNormals = false): ShaderMaterial & { uniforms: CloudNodeUniforms } {
+  const uniforms: CloudNodeUniforms = { ...shared, uCropMatrix: { value: new Matrix4() }, uCeilingPlane: { value: new Vector4(0, 0, 0, 0) }, uNormals: { value: hasNormals } };
   return new ShaderMaterial({
     uniforms,
     vertexShader: CLOUD_VERTEX_SHADER,

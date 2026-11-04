@@ -368,6 +368,9 @@ test('FT-62 点の上限が描く点を抑え、下げるとすぐ効く(密な�
 
 test('FT-63 点の大きさがスライダで 1〜5 px に変わり、すぐ効いて保存される', async () => {
   const app = await opened('FT-63', 'Large 敷地');
+  // 既定の方式は減衰(機能設計 §2.5.2)。固定にしてから固定の px を見る。
+  await app.testId('point-size-mode').selectOption('fixed');
+  await app.page.waitForTimeout(300);
   const ps = app.testId('point-size');
   const attrs = { min: await ps.getAttribute('min'), max: await ps.getAttribute('max'), step: await ps.getAttribute('step'), value: await ps.inputValue(), label: await app.testId('point-size-value').innerText() };
   const octree = (): number => fake!.records.filter((r) => r.file === 'octree.bin').length;

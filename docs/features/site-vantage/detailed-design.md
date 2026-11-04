@@ -25,7 +25,7 @@ updated: 2026-11-04
 | 9. POI の表示 | [detailed-design/poi.md](detailed-design/poi.md) |
 | 10. 点群のクロップ表示 | [detailed-design/crop.md](detailed-design/crop.md) |
 | 11. 体積の計算 | [detailed-design/volume.md](detailed-design/volume.md) |
-| 12. 点群のドールハウス表示 | [detailed-design/dollhouse.md](detailed-design/dollhouse.md) |
+| 12. 点群のドールハウス表示・オービット・階の切り取り・点の描き方 | [detailed-design/dollhouse.md](detailed-design/dollhouse.md) |
 | 13. 点をピックして測る計測 | [detailed-design/measure.md](detailed-design/measure.md) |
 | 14. 3D モデルの配置とライブラリ | [detailed-design/model3d.md](detailed-design/model3d.md)(〜§14.4)・[detailed-design/model3d-2.md](detailed-design/model3d-2.md)(§14.5〜) |
 | 15. パノラマの物の切り出しと点群のラベル付け | [detailed-design/ai-label.md](detailed-design/ai-label.md)(15.1〜15.5)・[ai-label-run.md](detailed-design/ai-label-run.md)(15.6〜) |
@@ -125,7 +125,7 @@ POI の表示で足す・変えるファイルは §9.1。
 | `cloud-camera.ts` | `cloud-camera.ts` | `cloud-navigator.ts` が依存する。一人称の量の計算だけを写し、移動の倍率と箱までの距離を足す(§5.6) |
 | `cloud-navigator.ts` | `cloud-navigator.ts` | ポインタは canvas に直接付ける。オービットは §12.4。地点への移動・ホイールの画角の変更・矢印キーの委譲を除く(機能設計 §2.5.1) |
 | `cloud-gesture.ts` | `cloud-gesture.ts` | 左 = 見回し、右・Shift + 左 = 平行移動。中ボタンと Ctrl は割り当てない。キーは入力欄・選択欄・スライダのフォーカスとダイアログの間は受けない |
-| `point-size.ts` | `point-size.ts` | 固定 px の範囲(1〜5)だけにする(§7.3)。減衰とアダプティブの式、`nodeSpacings` を除く |
+| `point-size.ts` | `point-size.ts` | 固定 px の範囲(1〜5)と、IVION の attenuated にそろえた減衰の式(§12.13)。アダプティブの式と `nodeSpacings` は除く |
 | `view-engine.ts` | `view-engine.ts` | `FrameScheduler` はそのまま。`CloudDepthPass`・描画の差し替え・オルソを除く。`setBackground` とコンテキスト喪失の通知を足す |
 | `constants.ts` | `constants.ts` | レンダラの定数の置き場(§4.4) |
 | `load-budget.ts` | 新規 | 読み込み途中と保持のバイトの予算(§4.1) |
@@ -159,7 +159,10 @@ POI の表示で足す・変えるファイルは §9.1。
 | `theme` | `'light'`・`'dark'`・null | null | null は OS の設定。切り替えて初めて値を持つ |
 | `panels` | 左右の `{open, width}`。右は `section` も持つ | 開。左 280・右 360 px・区画は表示の設定 | 幅の範囲は左 220〜480・右 280〜560 px。`section` は §22.2 |
 | `pointBudget` | number | 8,000,000 | 200 万・400 万・800 万・1,600 万・2,400 万・4,000 万・6,000 万・1 億のいずれか |
-| `pointSize` | number | 2 | 1〜5 の整数 |
+| `pointSize` | number | 2 | 1〜5 の整数(固定の px) |
+| `pointSizeMode` | `'fixed'`・`'attenuated'` | `'attenuated'` | 点の大きさの方式(§12.13) |
+| `attenuatedPointSize` | number | 0.7 | 減衰の大きさ。0.01〜1 の 0.01 刻み(§12.13) |
+| `background` | `#rrggbb` | `#000000` | 3D 表示の背景色(§12.14) |
 | `instances` | `{id, url, name}` の配列 | 空 | `id` はメインが発番する UUID。不正な行は読み飛ばす |
 | `crops` | 行の配列 | 空 | サイトごとのクロップの箱(§10.2.2) |
 | `dollhouses` | 行の配列 | 空 | §12.2.3 |
@@ -391,7 +394,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §8(POI の表示) | §9.7 |
 | §9(クロップ表示) | §10.10 |
 | §10(体積の計測) | §11.14 |
-| §11(ドールハウス表示) | §12.10 |
+| §11(ドールハウス表示・オービット・階の切り取り) | §12.10 |
 | §12(計測) | §13.12 |
 | §13(3D モデルの配置とライブラリ) | §14.12 |
 
@@ -407,7 +410,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 
 ### 7.3. 点の大きさ
 
-点の大きさは固定 px で(機能設計 §2.5.2)、距離で変わらない。近づくと点の間が空いて見える。
+点の大きさは固定か減衰(機能設計 §2.5.2・§12.13)。固定は距離で変わらず、近づくと点の間が空いて見える。減衰は点の幅が段に依らないので、粗い段だけを読んだ所では点の間が空いて見える(段に応じて大きくするアダプティブは持たない)。
 
 ### 7.4. 署名付き URL の先の検証
 

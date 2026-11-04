@@ -2,6 +2,7 @@
 import type { DollhouseService } from '../renderer/services/dollhouse.service.ts';
 import type { CloudNavigator } from '../renderer/view/cloud-navigator.ts';
 import type { CloudView } from '../renderer/view/cloud-view.ts';
+import { countBackfacing } from '../renderer/view/dollhouse-cull.ts';
 import { cropHandleId, type PlacedCropHandle } from '../renderer/view/crop-box.ts';
 import type { CropController } from '../renderer/view/crop-controller.ts';
 import type { CropBox } from './crop.ts';
@@ -88,12 +89,19 @@ export interface ProbeCrop {
   readonly handles: readonly ProbeCropHandle[];
 }
 
-/** ドールハウスの表示の状態(詳細設計 §12.1。E2E が結果を数値で読む)。 */
+/** ドールハウス・オービット・階の切り取りの状態(詳細設計 §12.1。E2E が結果を数値で読む)。 */
 export interface ProbeDollhouse {
   /** 表示の種類(normal・dollhouse)。 */
   readonly mode: string;
-  /** 効いている天井の高さ(切らない・通常の表示では null)。 */
+  /** カメラの種類(firstPerson・orbit)。 */
+  readonly camera: string;
+  /** 階の切り取りを入れているか。 */
+  readonly cut: boolean;
+  /** 効いている切り取る高さ(切らない・階の切り取りの切りでは null)。 */
   readonly ceiling: number | null;
+  /** 描いている点のうち法線を持つ点の数と、今の視点から裏側に見える点の数(ドールハウスの入切によらず数える。詳細設計 §12.12.2)。 */
+  readonly withNormals: number;
+  readonly backfacing: number;
   /** オービットの状態(一人称・視点が無いときは null)。 */
   readonly orbit: { readonly target: readonly [number, number, number]; readonly distance: number; readonly yaw: number; readonly pitch: number } | null;
   /** 階の数(未着・読めないときは 0)。 */
@@ -494,8 +502,9 @@ export type RendererCropSource = Pick<CropController, 'box' | 'handles' | 'viewS
 
 /** 口が読むドールハウスの値(表示の状態はサービス、オービットはナビゲータ)。 */
 export interface RendererDollhouseSource {
-  readonly service: Pick<DollhouseService, 'mode' | 'effectiveCeiling' | 'floors'>;
-  readonly navigator: Pick<CloudNavigator, 'state'>;
+  readonly service: Pick<DollhouseService, 'mode' | 'camera' | 'cut' | 'effectiveCeiling' | 'floors'>;
+  readonly navigator: Pick<CloudNavigator, 'state' | 'camera'>;
+  readonly view: Pick<CloudView, 'cullNodes'>;
 }
 
 /** view・crop・dollhouse は 3D 表示ができるまで null を返す。volume は計測の部品ができるまで null を返す。measure は 3D 表示ができるまで null を返す。pois は描いている印の位置を返す口(3D 表示ができるまで null)。 */
@@ -506,7 +515,9 @@ export function createRendererProbe(view: () => RendererBudgetSource | null, cro
       if (d === null) return null;
       const state = d.navigator.state;
       const orbit = state?.kind === 'orbit' ? { target: state.orbit.target, distance: state.orbit.distance, yaw: state.orbit.yaw, pitch: state.orbit.pitch } : null;
-      return { mode: d.service.mode().value, ceiling: d.service.effectiveCeiling(), orbit, floors: d.service.floors()?.length ?? 0 };
+      const eye = d.navigator.camera?.position ?? null;
+      const counts = eye === null ? { withNormals: 0, backfacing: 0 } : countBackfacing(d.view.cullNodes(), eye);
+      return { mode: d.service.mode(), camera: d.service.camera().value, cut: d.service.cut(), ceiling: d.service.effectiveCeiling(), orbit, floors: d.service.floors()?.length ?? 0, ...counts };
     },
     measure: () => {
       const m = measure();

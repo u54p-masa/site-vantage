@@ -1,14 +1,21 @@
-// 点群のドールハウス表示の状態と保存の形(詳細設計 §12.2.2・§12.2.3・§12.3.2)。状態・保存の行・書き込みの操作、その検証、行の列への操作。
+// 点群のドールハウス表示・オービット・階の切り取りの状態と保存の形(詳細設計 §12.2.2・§12.2.3・§12.3.2)。状態・保存の行・書き込みの操作、その検証、行の列への操作。
 // 行の列への操作は site-rows.ts を使い、main(settings-store.ts)と renderer(settings.service.ts)の両方が同じ関数で当てる。shared は Node も electron も import しない。
 import { findSiteRow, putSiteRow, readSiteRows } from './site-rows.ts';
 
-/** 表示の種類。 */
+/** 表示の種類(dollhouse = 法線で裏側から見ている点を描かない)。 */
 export type ViewMode = 'normal' | 'dollhouse';
 export const VIEW_MODES: readonly ViewMode[] = ['normal', 'dollhouse'];
+/** カメラの種類(表示の種類と別に入切する)。 */
+export type CameraKind = 'firstPerson' | 'orbit';
 
-/** 表示の状態。ceiling が無い = 利用者がまだ決めていない(既定を使う)、null = 切らない、数 = 天井の高さ(サイト座標 m)。 */
+/**
+ * 表示の状態。camera は orbit のときだけ、cut は真のときだけ持つ(以前の形 {mode, ceiling?} の行もそのまま読める)。
+ * ceiling は切り取る高さで、無い = 利用者がまだ決めていない(既定を使う)、null = 切らない、数 = 高さ(サイト座標 m)。
+ */
 export interface DollhouseState {
   readonly mode: ViewMode;
+  readonly camera?: 'orbit';
+  readonly cut?: true;
   readonly ceiling?: number | null;
 }
 
@@ -28,14 +35,16 @@ const hasOnly = (o: Record<string, unknown>, keys: readonly string[]): boolean =
 
 /** 状態の形と範囲(mode は 2 つのどれか、ceiling は無い・null・有限の数)。合わなければ null。未決と切らないを区別して返す。 */
 export function parseDollhouseState(v: unknown): DollhouseState | null {
-  if (!isRecord(v) || !hasOnly(v, ['mode', 'ceiling'])) return null;
+  if (!isRecord(v) || !hasOnly(v, ['mode', 'camera', 'cut', 'ceiling'])) return null;
   const mode = v['mode'];
   if (mode !== 'normal' && mode !== 'dollhouse') return null;
+  const camera = v['camera'];
+  if (camera !== undefined && camera !== 'orbit' && camera !== 'firstPerson') return null;
+  const cut = v['cut'];
+  if (cut !== undefined && typeof cut !== 'boolean') return null;
   const ceiling = v['ceiling'];
-  if (ceiling === undefined) return { mode };
-  if (ceiling === null) return { mode, ceiling: null };
-  if (typeof ceiling !== 'number' || !Number.isFinite(ceiling)) return null;
-  return { mode, ceiling };
+  if (ceiling !== undefined && ceiling !== null && (typeof ceiling !== 'number' || !Number.isFinite(ceiling))) return null;
+  return { mode, ...(camera === 'orbit' ? { camera } : {}), ...(cut === true ? { cut } : {}), ...(ceiling === undefined ? {} : { ceiling }) };
 }
 
 /** settings:update の dollhouse の形。合わなければ null。インスタンスが登録済みかは ipc.ts が確かめる。 */

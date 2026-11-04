@@ -190,7 +190,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.5.2, §2.6, §3.3"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Large 敷地を開いて落ち着くのを待つ。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Large 敷地を開いて落ち着くのを待つ。point-size-mode を固定にする(既定は減衰。FT-1606)。"
     steps:
       - "point-size の min・max・step・value と point-size-value を読む。N(赤)を読む。"
       - "point-size を 1、5 に替えて毎回 N(赤)と octree.bin の要求数を読む。settings.json を読む。"

@@ -71,3 +71,20 @@ describe('UT-W604 shared/dollhouse.ts の検証の全分岐', () => {
     expect(parseDollhousePatch({ instanceId: 'A', siteId: 0, state: { mode: 'normal' } })).toEqual({ instanceId: 'A', siteId: 0, state: { mode: 'normal' } });
   });
 });
+
+describe('UT-1070 保存の行は既定の値の camera と cut を書かず、以前の形の行も読める', () => {
+  it('a〜d', () => {
+    expect(parseDollhouseState({ mode: 'dollhouse', camera: 'orbit', cut: true, ceiling: 5 })).toEqual({ mode: 'dollhouse', camera: 'orbit', cut: true, ceiling: 5 });
+    const old = parseDollhouseState({ mode: 'dollhouse', ceiling: 5 });
+    expect(old).toEqual({ mode: 'dollhouse', ceiling: 5 });
+    expect(old).not.toHaveProperty('camera');
+    expect(old).not.toHaveProperty('cut');
+    expect(parseDollhouseState({ mode: 'normal', camera: 'firstPerson', cut: false })).toEqual({ mode: 'normal' });
+    for (const v of [{ mode: 'normal', camera: 'x' }, { mode: 'normal', cut: 'yes' }, { mode: 'normal', cut: 1 }, { mode: 'normal', orbit: true }]) expect(parseDollhouseState(v), JSON.stringify(v)).toBeNull();
+  });
+  it('UT-W604 camera・cut の分岐', () => {
+    expect(parseDollhouseState({ mode: 'normal', camera: 'orbit' })).toEqual({ mode: 'normal', camera: 'orbit' });
+    expect(parseDollhouseState({ mode: 'normal', cut: true, ceiling: null })).toEqual({ mode: 'normal', cut: true, ceiling: null });
+    expect(parseDollhouseState({ mode: 'normal', ceiling: true })).toBeNull();
+  });
+});

@@ -261,7 +261,10 @@ interface MenuState {
           }
           <div class="modes" role="group" [attr.aria-label]="i18n.t('view.modeLabel')">
             <button type="button" class="btn" data-testid="view-mode-normal" [class.on]="!dollhouse.isDollhouse()" [attr.aria-pressed]="!dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" (click)="dollhouse.setMode('normal')">{{ i18n.t('view.modeNormal') }}</button>
-            <button type="button" class="btn" data-testid="view-mode-dollhouse" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" (click)="dollhouse.setMode('dollhouse')">{{ i18n.t('view.modeDollhouse') }}</button>
+            <button type="button" class="btn" data-testid="view-mode-dollhouse" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" [title]="i18n.t('view.modeDollhouseTitle')" (click)="dollhouse.setMode('dollhouse')">{{ i18n.t('view.modeDollhouse') }}</button>
+          </div>
+          <div class="modes">
+            <button type="button" class="btn" data-testid="view-orbit" [class.on]="dollhouse.isOrbit()" [attr.aria-pressed]="dollhouse.isOrbit()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" [title]="i18n.t('view.orbitTitle')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">{{ i18n.t('view.orbit') }}</button>
           </div>
           @if (volume.measuring()) {
             <div class="seg" role="group">
@@ -486,15 +489,17 @@ export class Viewport implements OnDestroy {
     });
     effect(() => {
       const c = this.controller();
-      const { pointBudget, pointSize } = this.#settings.settings();
+      const { pointBudget, pointSize, pointSizeMode, attenuatedPointSize } = this.#settings.settings();
       untracked(() => {
         c?.setBudget(pointBudget);
-        c?.setPointSize(clampPointSize(pointSize));
+        c?.setPointSize(clampPointSize(pointSize), pointSizeMode, attenuatedPointSize);
       });
     });
     effect(() => {
       const c = this.controller();
-      const color = this.#theme.background();
+      // 3D の背景は設定の背景色(テーマに連動させない。詳細設計 §12.14)。印の強調色はテーマの変化で読み直す。
+      const color = this.#settings.settings().background;
+      this.#theme.background();
       if (color !== '')
         untracked(() => {
           c?.setBackground(color);
@@ -526,11 +531,11 @@ export class Viewport implements OnDestroy {
       const blocked = this.volume.measuring() || this.mesh.selecting() || this.#scene.mode() === 'relocate';
       untracked(() => this.panoView.blocked.set(blocked));
     });
-    // ドールハウス表示の間に入ったら、表示の種類の状態も通常へ戻す(3D 表示は PanoViewController が入る前に通常へ戻している)。
+    // オービットの間に入ったら、カメラの種類の状態も一人称へ戻す(3D 表示は PanoViewController が入る前に一人称へ戻している)。
     effect(() => {
       const pano = this.panoView.kind() === 'pano';
       untracked(() => {
-        if (pano && this.dollhouse.isDollhouse()) this.dollhouse.setMode('normal');
+        if (pano && this.dollhouse.isOrbit()) this.dollhouse.setCamera('firstPerson');
       });
     });
     effect(() => {
@@ -586,7 +591,7 @@ export class Viewport implements OnDestroy {
       const box = this.#crop.box();
       untracked(() => c?.setCrop(box));
     });
-    // ドールハウスの天井の高さと表示の種類を 3D 表示へ渡す。高さを先に渡し、入るときの視点を見せる範囲で決める。利用者の切り替えだけを動きにする(詳細設計 §12.7.2)。
+    // 切り取る高さ・カメラの種類・ドールハウスを 3D 表示へ渡す。高さを先に渡し、オービットへ入るときの視点を見せる範囲で決める。利用者の切り替えだけを動きにする(詳細設計 §12.7.2)。
     effect(() => {
       const c = this.controller();
       const height = this.dollhouse.effectiveCeiling();
@@ -594,8 +599,13 @@ export class Viewport implements OnDestroy {
     });
     effect(() => {
       const c = this.controller();
-      const mode = this.dollhouse.mode();
-      untracked(() => c?.setViewMode(mode.value, mode.byUser));
+      const camera = this.dollhouse.camera();
+      untracked(() => c?.setCamera(camera.value, camera.byUser));
+    });
+    effect(() => {
+      const c = this.controller();
+      const on = this.dollhouse.isDollhouse();
+      untracked(() => c?.setDollhouse(on));
     });
     // 重ね表示(ポリゴンと上面の格子)を計測の状態に合わせる。
     effect(() => {
@@ -808,9 +818,9 @@ export class Viewport implements OnDestroy {
     this.#crop.attachView(controller);
     this.controller.set(controller);
     if (__SV_TEST_HOOKS__) {
-      const dollhouse = (): { service: DollhouseService; navigator: SiteViewController['navigator'] } | null => {
+      const dollhouse = (): { service: DollhouseService; navigator: SiteViewController['navigator']; view: SiteViewController['view'] } | null => {
         const c = this.controller();
-        return c === null ? null : { service: this.dollhouse, navigator: c.navigator };
+        return c === null ? null : { service: this.dollhouse, navigator: c.navigator, view: c.view };
       };
       const planToScreenAt = (x: number, y: number): readonly [number, number] | null => {
         const v = controller.planView;
