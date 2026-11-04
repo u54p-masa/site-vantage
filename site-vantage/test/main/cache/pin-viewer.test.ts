@@ -1,7 +1,7 @@
 // パノラマの表示と 2D フロアマップのための PIN の足し分(詳細設計 §21.3.4。単体試験仕様 test-unit/pano-map.yml)。
 // 仕事は本物の runPinJob を偽の PinSource(pin-fixture.ts)で流し、CacheService.viewerStore は本物の CacheService とディスクで読む。
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CacheService } from '../../../src/main/cache/cache-service.ts';
 import { newPin, readPin } from '../../../src/main/cache/pin-ledger.ts';
 import { viewImagesBody } from '../../../src/main/cache/pin-job.ts';
@@ -12,9 +12,6 @@ import { INSTANCE, SITE, fakeSource, singleChunkLayer } from './pin-fixture.ts';
 const tmp = useTmp();
 const enc = (t: string): Uint8Array => new TextEncoder().encode(t);
 const dec = (b: Uint8Array | null): string | null => (b === null ? null : new TextDecoder().decode(b));
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 200; i++) await new Promise((r) => setImmediate(r));
-};
 
 const IMAGES = [
   { id: 1, dataset_id: 1, storage_file_path: `${SITE}/PREFIX/p/pano/1.nvr`, file_path: '1.nvr', hidden: false, location: { x: 1, y: 2, z: 3 }, orientation: { x: 0, y: 0, z: 0, w: 1 }, extra: 'x' },
@@ -74,9 +71,9 @@ describe('UT-2927 PIN は削った images の本文と、在ればグリッド�
     const svc = serviceWith(src);
     await svc.ready;
     const id = await svc.createPin(INSTANCE, SITE, 's', false);
-    for (let i = 0; i < 20 && svc.pin(id)!.state !== 'done'; i++) await flush();
+    // 回数で待つと、全件を並べて流す負荷の下で書き込みが終わる前に見てしまう。時間で待つ。
+    await vi.waitFor(() => expect(svc.pin(id)!.state).toBe('done'), { timeout: 10_000, interval: 5 });
     const pin = svc.pin(id)!;
-    expect(pin.state).toBe('done');
     expect(pin.site.imagesSha).toMatch(/^[0-9a-f]{64}$/);
     expect(pin.datasets.find((d) => d.datasetId === 1)!.gridmapYaml).toEqual({ path: 'maps/map.2cm.yaml', etag: '"y"', size: 6 });
     expect(pin.datasets.find((d) => d.datasetId === 2)!.gridmapYaml).toBeUndefined();
