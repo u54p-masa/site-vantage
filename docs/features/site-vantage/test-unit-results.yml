@@ -18,14 +18,17 @@ meta:
     bim_scope: "部材の当てはめ bim-*.yml 6 パーツ 170 ケース(2026-11-04、HEAD 5d0021aec)。vitest v8 は対象 27 ファイルだけを回した値、pytest は sv_inference.bim の --cov-branch"
     bim_ts_branch: "分岐 100 目標: bim-match 97.9 / bim-range 96.3 / bim-residual 94.0 / bim-pick 92.3 / bim-shapes 90.9 / bim-fields 89.1 / bim-geometry 87.5 / bim-api 87.8(いずれも未達。bim-judge・bim-merge は表に出ない=全 100%)。90 目標: bim-export 86.1 / bim-run 74.8 / bim-protocol 77.8 / bim-service 71.4 / bim-repository 71.4 / bim.service 28.9(いずれも未達。bim.service は renderer 側の試験が 6 件で対象の多くが未到達)。参考 bim-input 63.9 / bim-ipc 66.7"
     bim_py: "pytest-cov 行+分岐 sv_inference/bim 全体 99%(分岐 709/730)。100 目標: classify・params 100 / geom 99(126->128 の分岐が未到達、未達)。90 目標: columns 99・cylinders 98・evidence 100・fit 97・glb 100・ifc 100・inputs 100・occupancy 100・openings 97・pipes 98・planes 98・pre 97・schema 100・shapes 97・slabs 98・walls 98 とも達成"
+    residual_scope: "オブジェクト化 bim-residual*.yml 6 パーツ 157 ケース(2026-11-04、HEAD 3272fd6a7)。vitest v8 は対象 26 ファイルだけを回した値、pytest は sv_inference.bim の --cov-branch(bim 全体 160 件)"
+    residual_ts_branch: "分岐 100 目標: bim-object-merge 100 / bim-object-progress 100 / bim-object-api 98.1(210/214、未達)/ bim-split-plane 94.9(未達)/ bim-object-geometry 94.7(未達)/ bim-object-mesh 72.5(未達)。90 目標: bim-object-files 87.9(未達)。bim-objects 89.1(100 目標、未達)"
+    residual_py: "pytest-cov 行+分岐 sv_inference/bim 全体 99%(分岐 1046/1072)。100 目標: naming・objfiles 100。90 目標: explain 100・clusters 100・contact 100・objview 100・objmesh 98(111、115->118 未達)・objworker 99(150->154)・objects 99(95->exit、265)。いずれも 90 以上。既存の geom 99(126->128)・columns 99・cylinders 98 などは前回のまま未達"
   last_run:
     date: '2026-11-04'
     by: 単体試験実行者(unit-test-runner)
-    task: ../../tasks/doing/20261103-site-vantage-bim-elements.md
-    environment: "ローカル(/workspace/.claude/worktrees/sv-bim、HEAD 5d0021aec、site-vantage-bim)。vitest 5.0.4 / inference/.venv の pytest"
-    command: "cd site-vantage/inference && .venv/bin/pytest -q tests/test_bim_*.py tests/test_probe.py --cov=sv_inference.bim --cov-branch(先)/ cd site-vantage && npx vitest run <bim の 27 ファイル> --coverage --testTimeout=120000"
-    summary: {pass: 170, fail: 0, blocked: 0, untested: 0}   # 範囲: bim-shared・main・store・renderer・infer・infer-io の 170 ケース(新規記録)。pytest 90 件(7 分 9 秒)・vitest 552 件(27 ファイル)すべて pass。UT-2393 が tests/out に書いた IFC を UT-2394 が読んで一致
-    not_executed: "対象外: 上記以外のケース(結果は前回のまま)。pytest は tests/test_bim_*.py と test_probe.py のみ(オブジェクト化 bim-residual*.yml 用の test_bim_explain 等は対象外)。カバレッジは分岐 100%/90% の目標に未達のモジュールが多い(coverage_measured.bim_ts_branch 参照。結果の判定には使っていない)。vitest の --testTimeout=120000 は計装下の既知の制限への対処"
+    task: ../../tasks/doing/20261103-site-vantage-bim-residual-objects.md
+    environment: "ローカル(/workspace/.claude/worktrees/sv-bim、HEAD 3272fd6a7、site-vantage-bim)。vitest 5.0.4 / inference/.venv の pytest"
+    command: "cd site-vantage/inference && .venv/bin/pytest -q tests/test_bim_*.py tests/test_probe.py --cov=sv_inference.bim --cov-branch(先)/ cd site-vantage && npx vitest run <オブジェクト化の 24 ファイル + bim-ipc・bim-repository> --coverage --testTimeout=120000"
+    summary: {pass: 160, fail: 0, blocked: 0, untested: 0}   # 範囲: bim-residual-shared・main・store・renderer・infer・infer-io の 157 ケース(新規記録)+ 再実行 UT-2257・UT-2268・UT-2294 の 3 ケース。pytest 160 件(11 分 2 秒)・vitest 588 件(26 ファイル)すべて pass
+    not_executed: "対象外: 上記以外のケース(結果は前回のまま)。分岐カバレッジは目標(100%/90%)に未達のモジュールが多い(coverage_measured.residual_ts_branch / residual_py 参照。結果の判定には使っていない)。vitest の --testTimeout=120000 は計装下の既知の制限への対処。最初の pytest は誤って timeout 590 を付けて途中で止めたため、時間制限なしで最初から流し直した(結果は流し直した 1 回分)"
     common_causes: []        # blocked / fail の共通原因(1 件 1 行)
 
 results:
@@ -922,7 +925,7 @@ results:
   UT-2254: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-2255: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-2256: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
-  UT-2257: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2257: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、bim:objectify・オブジェクトの members・prepare の種類の復元後の再実行)の全件で pass。"}
   UT-W1210: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-W1211: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-W1212: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
@@ -934,7 +937,7 @@ results:
   UT-2265: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-2266: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-2267: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
-  UT-2268: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2268: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、bim:objectify・オブジェクトの members・prepare の種類の復元後の再実行)の全件で pass。"}
   UT-2269: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-2270: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-2271: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
@@ -951,7 +954,7 @@ results:
   UT-2291: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-2292: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-2293: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
-  UT-2294: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2294: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、bim:objectify・オブジェクトの members・prepare の種類の復元後の再実行)の全件で pass。"}
   UT-2295: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-2296: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-2297: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
@@ -1037,3 +1040,160 @@ results:
   UT-W1260: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
   UT-W1261: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
   UT-W1262: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2720: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2721: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2722: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2723: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2724: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2725: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2726: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2727: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2728: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2729: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2730: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2731: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2732: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2733: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2734: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2735: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2736: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2737: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2738: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2739: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2740: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2741: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2742: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2743: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2744: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2745: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2746: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2747: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2748: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-W1440: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-W1441: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-W1442: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-W1443: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-W1444: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2690: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2691: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2692: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2693: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2694: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2695: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2696: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2697: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2698: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2699: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2700: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2701: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2702: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2703: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2704: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2705: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2706: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2707: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1430: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1431: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1432: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2630: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2631: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2632: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2633: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2634: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2635: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2636: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2637: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2638: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2639: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2640: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2641: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2642: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2643: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2644: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2645: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2646: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2647: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2648: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2649: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2650: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2651: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2652: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2653: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2654: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2655: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1410: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1411: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1412: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1413: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2660: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2661: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2662: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2663: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2664: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2665: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2666: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2667: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2668: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2669: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2670: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2671: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2672: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2673: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2674: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2675: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1420: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1421: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1422: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2600: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2601: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2602: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2603: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2604: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2605: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2606: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2607: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2608: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2609: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2610: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2611: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2612: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2613: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2614: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2615: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2616: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2617: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2618: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2619: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2620: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1400: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1401: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1402: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-W1403: {status: pass, date: '2026-11-04', note: "npx vitest run(オブジェクト化の 26 ファイル・588 件、--coverage --testTimeout=120000)の全件で pass。"}
+  UT-2760: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2761: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2762: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2763: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2764: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2765: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2766: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2767: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2768: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2769: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2770: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2771: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2772: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2773: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2774: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2775: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2776: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2777: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2778: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2779: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2780: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2781: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2782: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2783: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-2784: {status: pass, date: '2026-11-04', note: "vitest(bim-ifc-webifc.test.ts)で pass。UT-2783 が pytest で書いた tests/out/bim-room-objects.ifc を web-ifc で読めた(pytest の後に実行)。"}
+  UT-W1460: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-W1461: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-W1462: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}

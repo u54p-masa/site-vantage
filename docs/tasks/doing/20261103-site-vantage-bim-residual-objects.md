@@ -47,7 +47,7 @@ flow: impl-first
 
 - [x] 1. 要件・機能設計・詳細設計(接触面の補いの方式と、オブジェクトのパネルの UI 図を含む) — 要件 `requirements/bim-residual.md`(REQ-290〜308・AC-600〜639)、機能設計 §19、詳細設計 §20
 - [x] 2. 単体試験仕様(`test-unit/bim-residual-*.yml` の 6 パーツ 156 件。UT-2600〜2784・UT-W1400〜W1462)
-- [ ] 3. 実装 → 単体試験(部材の当てはめとメッシュ化の実装の後)
+- [x] 3. 実装 → 単体試験(部材の当てはめとメッシュ化の実装の後)
 - [ ] 4. 正常系の基本の機能試験仕様と E2E の見本
 - [ ] 5. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
@@ -117,3 +117,8 @@ flow: impl-first
 - 製品の側に不具合は無い(数え方を直しただけの元の部屋では接触面 A 0.80 m・B 0.060 m・C 0.100 m、体積 −10%・−30%・−9% のまま落ちる。部屋を直して初めて通る)。
 - 対処: 機能設計 §19.13.1・§19.13.2、詳細設計 §20.8、UT-2779〜UT-2782 を直し、`fixtures/bim-room-objects.json`(A の中心・足すパノラマ 5 つ)、`tests/bim_room.py`(`objects_panoramas`)、`tests/bim_object_score.py`(`contact_distance`・`fill_holes`・記録の `faceCount`)、`tests/test_bim_room_objects.py`(xfail を外す、5 面の見え・他の要素から離すことの確かめ、UT-2780 の縁の帯と頂点で接する穴のケース)を直した。部材の当てはめの試験の部屋(`bim-room.json`)は変えていない。
 - 確認結果(間隔 5 mm、ラベルなし・ありで同じ値): 外接箱の差 A 1.70・1.68・0.82 cm、B 1.53・1.53・0.69 cm、C 1.51・0.76・1.46 cm。接触面 A 0.70 mm・B 0.60 mm・C 0.69 mm。体積 A −0.02%・B −0.52%・C −1.71%。接している部材は A・B が床だけ、C が西の壁だけ。`test_bim_room_objects.py` 7 件合格(4 分 24 秒。パノラマが増えた分、前の 1 分 45 秒より長い)。
+
+### 4.4. 単体試験(2026-11-04、unit-test-runner を sonnet で)
+
+- 6 パーツ 157 件と、§20 に合わせて戻した UT-2257・UT-2268・UT-2294 がすべて pass(`test-unit-results.yml`)。pytest は 11 分。
+- カバレッジの目標に届かないもの(試験は全 pass。異常系の試験の段で足す): TS の分岐で 100% 目標の bim-object-api 98.1・bim-split-plane 94.9・bim-object-geometry 94.7・bim-objects 89.1・bim-object-mesh 72.5、90% 目標の bim-object-files 87.9。Python のオブジェクト化の部品は目標を満たす。
