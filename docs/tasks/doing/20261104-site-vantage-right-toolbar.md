@@ -40,8 +40,8 @@ flow: impl-first
 - [x] 1. 要件・機能設計・詳細設計 — 要件 `requirements/right-toolbar.md`(REQ-330〜337・AC-670〜678)、機能設計 §21、詳細設計 §22、UI 図 `ui/right-toolbar.drawio`
 - [x] 2. 単体試験仕様と正常系の機能試験仕様 — `test-unit/right-toolbar.yml`(UT-3000〜3003・UT-3010〜3017・UT-3020〜3023 の 16 件)、`test-functional/right-toolbar.yml`(FT-1700〜1704)
 - [x] 3. 実装 → 単体試験
-- [ ] 4. 既存の E2E の寄せと、正常系の E2E の見本
-- [ ] 5. 本物の IVION(kke)のスクリーンショット
+- [x] 4. 既存の E2E の寄せと、正常系の E2E の見本 — `e2e/right-toolbar.spec.ts`(3 本。FT-1700〜1704)
+- [x] 5. 本物の IVION(kke)のスクリーンショット — `e2e/kke.spec.ts` の FT-53 にサイトの情報の区画を開いた画面の `right-toolbar.png` を足した
 - [ ] 6. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
 ## 4. 記録
@@ -62,3 +62,23 @@ flow: impl-first
   11. 辞書: `rightToolbar` の名前空間を足し、使わなくなったトップバーの右パネルの開閉の題とタブの名前(表示・3D モデル・ライブラリ)を除いた。
 - E2E の支え: `e2e/support/app.ts` に `openSection`(手順 RT)と `closeRightPanel` を置いた(手順 O はオブジェクト化で使われていたので RT とした)。既存の spec は、右パネルの区画の中を押す前に `openSection` を呼ぶ形に寄せた(区画は設定に残るので、起動し直した後も同じ区画が出る)。`toggle-right` を押していた ft-shell・st-ui・st-failure は `openSection('settings')`・`closeRightPanel` に替えた。
 - 衝突を減らすため: `INDEX.md` は再生成していない(生成物。取り込みのときに作り直す)。区画の部品(settings-panel.ts など)には手を入れていない。
+
+### 4.1. 取り込み
+
+- 作業の途中で origin/site-vantage を 2 回取り込んだ(2D マップの区画 1c44d2ce2、ドールハウス・点の大きさ・背景色 3e49f9a74)。設定の `panels` は `left`・`right`(`section` を含む)・`map` の 3 つを残した。辞書は両方のキーを残し、test-functional.md のドールハウスの §2.13 の後に右ツールバーを §2.14 として置いた。
+
+### 4.2. 試験の結果(2026-11-05、2 回目の取り込みの後)
+
+- vitest の全件: 5,239 件のうち 5,237 件が合格。落ちた 2 件は既知の UT-2394・UT-2784(IFC の出力が無い)。足した 16 件(UT-3000〜3023)は全件合格。途中の回で UT-1385・UT-1902・UT-2046・UT-2475・UT-W1115・plate-csv が負荷の高い間に落ち、単独では全件合格した。
+- 型チェック: `npm run typecheck` と `tsc -p e2e/tsconfig.json` は 0 件。`npm run build` は成功。
+- E2E(`env -u RVC_TEST_PASSWORD_DEV -u RVC_TEST_PASSWORD_DEV04 xvfb-run -a npx playwright test <samples・fake-ivion・ft-shell・ft-view・ft-site・ft-instance・ft-crop と各機能の見本・mesh・mesh-tiled・bim・bim-residual・right-toolbar> --grep-invert FT-53`): 149 件のうち 146 件が合格。落ちた 3 件: FT-29(既知のときどき落ちるもの)、FT-15・FT-16(取り込んだドールハウスの改めで点の大きさの既定が減衰の 0.7 になり、期待の 2 px と食い違った。FT-15 の期待を 0.7 に、FT-16 の設定のファイルに方式「固定」を足して直した)。直した後に FT-15・FT-16・FT-29 を単独で流して 3 件とも合格。mesh・bim の見本は sv-bim の worktree の `inference/.venv` への一時の symlink で流した(後で消した)。
+- 寄せの途中で直した試験の待ち: FT-31(方式を固定にしてからスライダが描き替わるのを待つ。取り込み前の変更でも、全件を流す負荷の下で点の大きさを読む前に描き替わらず落ちた)、FT-43(前のインスタンスの絞り込みの文言が残っている間に読まない)。どちらも取り込みの前の基の版では通り、この変更では描き替えの時間の差で落ちうるので、判定を変えずに待ちを足した。3 回ずつ流して合格。
+- 本物の確かめ: `e2e/kke.spec.ts` の FT-53 は合格。スクリーンショットは `temp/site-vantage-ft-shots/FT-53/right-toolbar.png`(作業の報告ではスクラッチの `rtoolbar/kke-FT-53-right-toolbar.png` に写した)。
+- 文書の検査: check_docs_yaml・check_unit_test_ids・check_design_refs・check_code_refs・check_code_doc_refs・check_doc_links・check_i18n_key_refs・check_test_env_features・check_test_results は 0 件。check_spec_source_paths の 6 件は ng-apps の spec(この worktree の ng-apps に node_modules が無い)で、この変更と関係しない。
+
+### 4.3. 残りの作業
+
+- フェーズ 6(総合試験仕様・Codex レビュー・異常系と負荷の試験)。
+- 機能試験・単体試験の結果ファイルへの FT-1700〜1704・UT-3000 帯の記録(試験実行者の担当)。
+- `INDEX.md` の再生成と、メイン画面の UI 図 `ui/main-window.png`(上部のタブの頃の右パネル)の描き直し。
+- 「⋯」への折りたたみは単体試験だけで見ている(最小の窓では畳まないため E2E では起こらない)。

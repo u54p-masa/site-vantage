@@ -487,14 +487,15 @@ test('FT-15 読めない設定のファイルは別名で残し、既定で起�
   await app.page.waitForTimeout(500);
   const after = settingsOf(app);
   log('FT-15', { files, st, dialogOpened, keepMatches: keep.includes(broken), after });
-  expect.soft(st).toEqual({ left: 280, right: 360, rows: 0, budget: '8000000', size: '2' });
+  // 点の大きさの既定は減衰の方式で 0.7(既定の方式が減衰になった)。
+  expect.soft(st).toEqual({ left: 280, right: 360, rows: 0, budget: '8000000', size: '0.7' });
   expect.soft(dialogOpened).toBe(1);
   expect.soft(keep).toContain(broken);
   expect.soft(after).not.toBeNull();
 });
 
 test('FT-16 値だけが範囲の外の項目はその項目を既定にして知らせない', async () => {
-  const app = await start({ caseId: 'FT-16', prepare: (dir) => writeFileSync(join(dir, 'settings.json'), JSON.stringify({ version: 1, language: 'en', theme: null, panels: { left: { open: true, width: 9999 }, right: { open: true, width: 360 } }, pointBudget: 123, pointSize: 99, instances: [] })) });
+  const app = await start({ caseId: 'FT-16', prepare: (dir) => writeFileSync(join(dir, 'settings.json'), JSON.stringify({ version: 1, language: 'en', theme: null, panels: { left: { open: true, width: 9999 }, right: { open: true, width: 360 } }, pointBudget: 123, pointSize: 99, pointSizeMode: 'fixed', instances: [] })) });
   const r = { notice: await app.testId('notice-bar').count(), left: await width(app, 'left-panel'), budget: await app.testId('point-budget').inputValue(), size: await app.testId('point-size-value').innerText(), lang: await app.testId('language').innerText() };
   log('FT-16', r);
   expect.soft(r).toEqual({ notice: 0, left: 280, budget: '8000000', size: '2 px', lang: 'English' });

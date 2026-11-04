@@ -442,7 +442,10 @@ test('FT-31 承認待ちの間も他の操作ができ、別のインスタン�
   const dark0 = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
   await app.testId('theme').click();
   await app.testId('point-size-mode').selectOption('fixed');
+  // 固定の方式のスライダ(1〜5 px)に描き替わるのを待ってから動かし、値が写しに届くのを待って読む(描き替えは次の変更検知の後)。
+  await expect(app.testId('point-size')).toHaveAttribute('max', '5');
   await app.testId('point-size').fill('4');
+  await expect(app.testId('point-size-value')).toHaveText('4 px', { timeout: 5_000 }).catch(() => undefined);
   const ops = { darkChanged: (await app.page.evaluate(() => document.documentElement.classList.contains('dark'))) !== dark0, size: await app.testId('point-size-value').innerText() };
   await app.selectInstance('inst2');
   await app.testId('site-row').first().waitFor();

@@ -270,7 +270,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §3.3"
-    precondition: "接続先: なし。user-data の settings.json に、JSON として正しく、左幅 9999・点の上限 123・点の大きさ 99・言語 en を書く。"
+    precondition: "接続先: なし。user-data の settings.json に、JSON として正しく、左幅 9999・点の上限 123・点の大きさ 99(方式は固定)・言語 en を書く。"
     steps:
       - "手順 L。notice-bar の有無、左幅、point-budget、point-size-value、language を読む。"
     expected:

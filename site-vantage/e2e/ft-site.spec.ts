@@ -72,7 +72,8 @@ test('FT-43 読み込み中・0 件・絞り込みで 0 件を別の文言で出
   await app.testId('site-filter').fill('zzz');
   const noMatch = await app.testId('sites-status').innerText();
   await app.injectTokens(fake.FE, 'instE', fake.issueTokens('empty'));
-  await app.testId('sites-status').waitFor();
+  // 前のインスタンスの絞り込みの文言が残っている間に読まない(切り替えの描き直しを待つ)。
+  await expect(app.testId('sites-status')).not.toHaveText(noMatch, { timeout: 10_000 }).catch(() => undefined);
   const empty = await app.testId('sites-status').innerText();
   log('FT-43', { loading, afterLoad, noMatch, empty });
   expect.soft(new Set([loading, noMatch, empty]).size).toBe(3);
