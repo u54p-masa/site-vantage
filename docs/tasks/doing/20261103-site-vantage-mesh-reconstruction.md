@@ -59,7 +59,8 @@ flow: impl-first
 - [x] 2. 単体試験仕様(`test-unit/mesh-*.yml` の 9 パーツ 197 件。UT-2000〜2192・UT-W1100〜W1173)
 - [x] 3. 実装 → 単体試験(依存するブランチの取り込みの後)
 - [x] 4. 正常系の基本の機能試験仕様と E2E の見本
-- [ ] 5. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
+- [ ] 5. 【対話】実物レビュー(Windows の exe。4 機能をまとめて見る。2026-11-04 にセッションを区切ったため未実施)
+- [ ] 6. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
 ## 4. 記録
 
@@ -159,3 +160,15 @@ sv-ai の取り込み(4a88a4dfe)の後に、§17 と機能設計 §16 を sv-ai�
 - `serve` の終わりの異常終了の原因: 標準入力の見張りが daemon のスレッドで `sys.stdin.buffer.read` を呼び、読む間 `BufferedReader` の錠を持つ。標準入力を開いたまま `/v1/shutdown` で終わると、インタプリタの終わりの処理が錠を取れず `Fatal Python error: _enter_buffered_busy` で落ちて core を書く(標準入力を閉じた終わりでは起きない。署名した `/v1/shutdown` で 4 回とも再現)。
 - 対処: `server.py` の `watch_stdin` が、ファイル記述子のある流れを `os.read` で読むようにした(`BytesIO` などは従来どおり)。詳細設計 §15.1.3 の `__main__.py` の行に書き足した。単体試験 UT-2196 を足した(標準入力を閉じる・開いたまま `/v1/shutdown` の 2 通りで、終わりの値 0・「Fatal Python error」無し・core 無し)。
 - 確認: E2E の見本 `e2e/mesh.spec.ts` は 1.0 分で pass。pytest(`test_mesh_room_tiled.py` を除く)・vitest 全体・typecheck・check_unit_test_ids・check_docs_yaml・check_design_refs・check_code_doc_refs・check_i18n_key_refs・check_test_results・lint_docs はエラー 0 で通った(pytest 211 件 pass・5 分 46 秒。vitest は 4,412 件のうち既知の揺らぎの ivion-client UT-18 だけが落ち、単独の再実行で通る)。
+
+### 4.5. 中断時の残件(2026-11-04)
+
+4 機能を `site-vantage` へ統合した時点でセッションを区切った。続きはフェーズ 5 の実物レビューから。実物レビュー用の exe は `site-vantage` の 7fae2ae4f から作った `temp/site-vantage-review/site-vantage-0.1.0-win-x64.exe`(gitignore 済み。作り直すときは `site-vantage/` で `npm run package:win`)。
+
+- 実物レビューで見る点: 実行から結果まで・統計・印の 4 種類・パノラマとの見比べ・面の削除と戻し・保存と開き直し・PLY の書き出し。
+- 機能設計にあって未実装: 範囲の行のパノラマの枚数、見比べの画面の中での面の削除、3D のパノラマの印から見比べを開く操作、指摘の文から箱へ向ける操作、経過時間の毎秒の更新。
+- 実装で足した決まり(実データで妥当かを見る): 外れ値の除去を自作(ボクセルの 2 倍を下限)、Poisson は 1 スレッドで回す。
+- 弱点: 薄い面で、いちばん近いパノラマが面の裏側にあると向きを誤る。
+- Windows 向けの依存の固定(`uv pip compile`)がまだ。
+- 総合試験仕様(+Codex レビュー 1 回)、異常系と負荷の機能試験仕様と E2E、カバレッジの穴の埋め(異常系の段で)。
+- 機能試験仕様の全件の E2E の実行(今は正常系の見本だけが緑)。
