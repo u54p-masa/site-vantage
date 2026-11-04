@@ -28,7 +28,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360, section: 'settings' }, map: { open: true, height: 320 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS } });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360, section: 'display' }, map: { open: true, height: 320 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS } });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -44,7 +44,7 @@ describe('SettingsStore', () => {
     expect(after.measureDigits).toEqual({ length: 4, area: 1, angle: 0 });
     expect(after.showPois).toBe(false);
     expect(after.panels.left).toEqual({ open: false, width: 300 });
-    expect(after.panels.right).toEqual({ open: true, width: 400, section: 'settings' });
+    expect(after.panels.right).toEqual({ open: true, width: 400, section: 'display' });
     expect(new SettingsStore(d).settings).toEqual(after);
     const a = m.b.instancesAdd('https://a.example', 'A');
     const b = m.b.instancesAdd('https://b.example', 'B');
@@ -140,7 +140,7 @@ describe('SettingsStore', () => {
     ['right', 561, 360],
   ] as const)('UT-132 %s パネルの幅 %s は %s で読む', (side, width, expected) => {
     const s = new SettingsStore(withFile({ version: 1, panels: { [side]: { width, open: false } } }));
-    expect(s.settings.panels[side]).toEqual(side === 'right' ? { open: false, width: expected, section: 'settings' } : { open: false, width: expected });
+    expect(s.settings.panels[side]).toEqual(side === 'right' ? { open: false, width: expected, section: 'display' } : { open: false, width: expected });
     expect(s.loadFailed).toBe(false);
   });
 

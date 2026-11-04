@@ -2,7 +2,6 @@
 // 見た目は mmview2 の右ツールバー(app.scss の .right-toolbar・.icon-button.tool)を写す。部品は取り込まない。
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal } from '@angular/core';
 import type { RightSectionId } from '../../shared/right-sections.ts';
-import { AiLabelService } from '../services/ai-label.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { MeshService } from '../services/mesh.service.ts';
 import { Model3dStorageService } from '../services/model3d-storage.service.ts';
@@ -76,7 +75,6 @@ export class RightToolbar {
   protected readonly i18n = inject(I18nService);
   readonly #settings = inject(SettingsService);
   readonly #storage = inject(Model3dStorageService);
-  readonly #ai = inject(AiLabelService);
   readonly #plate = inject(PlateService);
   readonly #mesh = inject(MeshService);
   readonly #host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -89,7 +87,7 @@ export class RightToolbar {
   readonly #height = signal(0);
 
   readonly #right = computed(() => this.#settings.settings().panels.right);
-  readonly #hidden = computed(() => hiddenSections({ aiLabel: this.#ai.section().kind, plate: this.#plate.section().kind, mesh: this.#mesh.kind() }));
+  readonly #hidden = computed(() => hiddenSections({ plate: this.#plate.section().kind, mesh: this.#mesh.kind() }));
   /** 出している区画(閉じている間は null)。 */
   protected readonly shown = computed<RightSectionId | null>(() => (this.#right().open ? shownSection(this.#right().section, this.#hidden()) : null));
   protected readonly items = computed(() => topItems(this.#hidden()));

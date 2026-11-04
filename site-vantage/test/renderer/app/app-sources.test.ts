@@ -116,14 +116,14 @@ describe('UT-365 サイトの節の見出しに再読み込みのアイコンボ
 });
 
 describe('UT-852 右パネルにクロップのスイッチと箱をリセットを置き、状態行にクロップ中を添える', () => {
-  const panel = read('app/settings-panel.ts');
+  // 2026-11-05 に表示の設定から断面の区画(clip-panel.ts)へ移した(機能設計 §21.11)。
+  const panel = read('app/clip-panel.ts');
   const status = read('app/status-line.ts');
 
-  it('点の大きさの後にスイッチとボタンがあり、押せる条件を CropService から引く', () => {
-    const size = panel.indexOf('data-testid="point-size"');
+  it('断面の区画にスイッチとボタンがこの順にあり、押せる条件を CropService から引く', () => {
     const toggle = /<input[^>]*data-testid="crop-toggle"[^>]*\/>/.exec(panel)![0];
     const reset = /<button[^>]*data-testid="crop-reset"[^>]*>/.exec(panel)![0];
-    expect(panel.indexOf(toggle)).toBeGreaterThan(size);
+    expect(panel.indexOf(toggle)).toBeGreaterThan(panel.indexOf("i18n.t('settings.clipTitle')"));
     expect(panel.indexOf(reset)).toBeGreaterThan(panel.indexOf(toggle));
     expect(toggle).toContain('role="switch"');
     expect(toggle).toContain('[checked]="crop.active()"');

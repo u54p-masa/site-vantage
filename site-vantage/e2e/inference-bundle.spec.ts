@@ -31,6 +31,8 @@ test('推論の部品の導入の画面の見本 同梱の版で導入を勧め�
   app = launched;
   await launched.launch();
 
+  // 推論の部品の画面の入口は AI のラベル付けの区画に在る(機能設計 §21.11)。
+  await launched.openSection('aiLabel');
   await launched.testId('inference-open').click();
   await expect(launched.testId('inference-dialog')).toBeVisible();
   await expect(launched.testId('inference-bundled')).toContainText('0.2.0');

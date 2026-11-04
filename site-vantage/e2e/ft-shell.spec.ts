@@ -202,7 +202,7 @@ test('FT-6 左右のパネルの開閉で畳まれ、開くと前の幅に戻り
     if (s.b !== null && s0.b !== null) expect.soft(Math.abs(s.b.width / s.b.height - s0.b.width / s0.b.height) / (s0.b.width / s0.b.height)).toBeLessThanOrEqual(0.05);
   }
   await app.testId('toggle-left').click();
-  await app.openSection('settings');
+  await app.openSection('display');
   await expect.soft.poll(() => width(app, 'left-panel')).toBe(300);
   await expect.soft.poll(() => width(app, 'right-panel')).toBe(360);
 });
@@ -452,7 +452,7 @@ test('FT-14 保存する設定が再起動後に引き継がれ、選択は引�
     lang: await app.testId('language').innerText(), dark: await app.page.evaluate(() => document.documentElement.classList.contains('dark')),
     left: await width(app, 'left-panel'), rp: await app.testId('right-panel').count(),
   };
-  await app.openSection('settings');
+  await app.openSection('display');
   const r2 = {
     budget: await app.testId('point-budget').inputValue(), size: await app.testId('point-size-value').innerText(), right: await width(app, 'right-panel'),
     rows: await app.testId('instance-row').count(), selected: await app.page.locator('[data-testid=instance-row].selected').count(), sites: await app.testId('site-row').count(), title: await app.testId('top-title').innerText(),
