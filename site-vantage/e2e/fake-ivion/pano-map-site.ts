@@ -187,7 +187,7 @@ export async function panoMapSite(): Promise<SiteDef> {
   for (const p of MAP_PANOS) {
     const q = quatOf(p.yawDeg);
     const site = mapPanoSite(p.number);
-    panoramas.push({ datasetKey: 'MAP1', number: p.number, bytes: await panoNvr(p.camera, p.yawDeg), pose: { location: { x: site[0], y: site[1], z: site[2] }, orientation: { x: q[1], y: q[2], z: q[3], w: q[0] } } });
+    panoramas.push({ datasetKey: 'MAP1', number: p.number, bytes: await panoNvr(p.camera, p.yawDeg), pose: { scs_location: [site[0], site[1], site[2]], scs_orientation: [q[0], q[1], q[2], q[3]] } });
   }
   return { id: MAP_SITE_ID, name: MAP_SITE_NAME, datasets: [dataset], panoramas };
 }

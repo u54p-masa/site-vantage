@@ -14,7 +14,7 @@ const enc = (t: string): Uint8Array => new TextEncoder().encode(t);
 const dec = (b: Uint8Array | null): string | null => (b === null ? null : new TextDecoder().decode(b));
 
 const IMAGES = [
-  { id: 1, dataset_id: 1, storage_file_path: `${SITE}/PREFIX/p/pano/1.nvr`, file_path: '1.nvr', hidden: false, location: { x: 1, y: 2, z: 3 }, orientation: { x: 0, y: 0, z: 0, w: 1 }, extra: 'x' },
+  { id: 1, dataset_id: 1, storage_file_path: `${SITE}/PREFIX/p/pano/1.nvr`, file_path: '1.nvr', hidden: false, scs_location: [1, 2, 3], scs_orientation: [1, 0, 0, 0], dataset_location: [0, 0, 0], extra: 'x' },
   { id: 2, dataset_id: 1, storage_file_path: `${SITE}/PREFIX/p/pano/2.nvr`, hidden: true },
   { id: 3, dataset_id: 1 },
   'not a row',
@@ -39,7 +39,7 @@ describe('UT-2926 viewImagesBody は表示に要る項目だけへ削り、stora
   it('削る・行でないものと storage_file_path の無い行を捨てる・読めない本文', () => {
     const out = JSON.parse(dec(viewImagesBody(enc(JSON.stringify(IMAGES))))!) as unknown[];
     expect(out).toEqual([
-      { id: 1, dataset_id: 1, storage_file_path: '1.nvr', hidden: false, location: { x: 1, y: 2, z: 3 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+      { id: 1, dataset_id: 1, storage_file_path: '1.nvr', hidden: false, scs_location: [1, 2, 3], scs_orientation: [1, 0, 0, 0] },
       { id: 2, dataset_id: 1, storage_file_path: '2.nvr', hidden: true },
     ]);
     expect(JSON.stringify(out)).not.toContain('PREFIX');

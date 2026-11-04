@@ -352,7 +352,7 @@ cases:
     spec_file: site-vantage/test/main/cache/pin-viewer.test.ts
     implemented: true
     input: "storage_prefix を含む行・storage_file_path の無い行・行でない値を含む本文と、JSON でない本文・配列でない本文"
-    expected: "2 行(id・dataset_id・ファイル名・hidden・location・orientation だけ)で storage_prefix を含まない。読めない本文は null"
+    expected: "2 行(id・dataset_id・ファイル名・hidden・scs_location・scs_orientation だけ。dataset_location などの他の項目は落とす)で storage_prefix を含まない。読めない本文は null"
 
   - id: UT-2927
     type: blackbox
@@ -912,3 +912,55 @@ cases:
     implemented: true
     input: "読み r1(画像 11)・r2(画像 22)で代表 r2・代表無し、読み無し"
     expected: "pano が { imageId: 22 }・{ imageId: 11 }・null"
+
+  - id: UT-2971
+    type: blackbox
+    title: "mapFitRect はパノラマがあればその範囲 + 3 m、無ければ地図の角の範囲で、10 m 四方より狭ければ広げる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/floor-map-geom.ts"
+    design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.3"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "a. パノラマ (0, 0)・(20, 12) と地図の角 (−50, −50)・(50, 50) b. パノラマ無しで地図の角 (−50, −40)・(50, 40) c. パノラマ (5, 5) だけ d. どちらも無し"
+    expected: "a. (−3, −3)〜(23, 15)(地図の角を見ない) b. (−50, −40)〜(50, 40) c. (0, 0)〜(10, 10) d. null"
+
+  - id: UT-2972
+    type: blackbox
+    title: "clampMarker は canvas の中の印をそのまま、外の印を縁の内側 inset px へ寄せる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/floor-map-geom.ts"
+    design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.3"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "240 × 180 の canvas で (100, 50)・(117, 223)(kke の全体の視点の位置)・(−30, −5)・(300, 90)、inset 8"
+    expected: "(100, 50, 外でない)・(117, 172, 外)・(8, 8, 外)・(232, 90, 外)"
+
+  - id: UT-2973
+    type: blackbox
+    title: "gridmapInk は白の上の暗さに 2.5 倍を掛けた不透明度にし、poolMax・inkLevels は暗いほうを残して半分ずつ縮める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/floor-map-raster.ts"
+    design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.3"
+    spec_file: site-vantage/test/renderer/view/floor-map-raster.test.ts
+    implemented: true
+    input: "画素 (0, 0, 0, 0)・(255, 255, 255, 255)・(0, 0, 0, 255)・(128, 128, 128, 128)(kke の点の画素の形)・(205, 205, 205, 255)。3 × 3 の墨を poolMax、300 × 100 の墨を inkLevels"
+    expected: "墨 0・0・255・159・125。3 × 3 は 2 × 2 で各ブロックの最大(端の列・行はあるものだけ)。300 × 100 は 300・150・75・38 の 4 段(38 ≤ 64 で止める)。inkRgba は黒で不透明度が墨"
+
+  - id: UT-2974
+    type: blackbox
+    title: "levelForScale は画面の 1 px あたりの画素の数の log2 の切り捨てを段の範囲へ丸める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/floor-map-raster.ts"
+    design_ref: "detailed-design.md §21.4.6"
+    spec_file: site-vantage/test/renderer/view/floor-map-raster.test.ts
+    implemented: true
+    input: "段 4 つで perPx 0.5・1・1.9・2・7.9・25、段 1 つで 25、perPx が NaN"
+    expected: "0・0・0・1・2・3、0、0"

@@ -13,8 +13,8 @@ cases:
     design_ref: "detailed-design.md §15.6.1"
     spec_file: site-vantage/test/main/ai/pano-source.test.ts
     implemented: true
-    input: "偽の IVION の images が a. 正しい行 b. id が文字列 c. 開いたサイトに無い dataset_id d. 準備できていないデータセット e. storage_file_path が isPanoPath に合わない f. hidden が真 の行を返す"
-    expected: "a と f が残り(f は hidden: true)、b〜e は捨てて 4 件と数える。要求が認証付きで GET {instance}/api/site/{siteId}/images"
+    input: "偽の IVION の images が(kke の実物の形: scs_location [x, y, z]・scs_orientation [w, x, y, z] と、読まない dataset_location・dataset_orientation)a. 正しい行 b. id が文字列 c. 開いたサイトに無い dataset_id d. 準備できていないデータセット e. storage_file_path が isPanoPath に合わない f. hidden が真 の行を返す。補: scs_location・scs_orientation の長さ・型の違い、旧い形 location {x, y, z}・orientation {x, y, z, w} だけの行"
+    expected: "a と f が残り(f は hidden: true)、b〜e は捨てて 4 件と数える。位置は scs_location、向きは scs_orientation の [w, x, y, z] のまま(正規化)。要求が認証付きで GET {instance}/api/site/{siteId}/images。補の行は捨てる"
 
   - id: UT-1701
     type: blackbox

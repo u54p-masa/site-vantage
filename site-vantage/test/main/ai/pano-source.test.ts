@@ -12,7 +12,8 @@ const DATASETS: DatasetView[] = [
   { id: 1, label: 'A', streamable: true },
   { id: 2, label: 'B', streamable: false, reason: 'notPotree2' },
 ];
-const POSE = { location: { x: 1, y: 2, z: 3 }, orientation: { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 } };
+// kke の実物の images の行の形(2026-11-04): scs_location [x, y, z]・scs_orientation [w, x, y, z]。dataset_location・dataset_orientation(データセット座標)は読まない。
+const POSE = { scs_location: [1, 2, 3], scs_orientation: [Math.SQRT1_2, 0, 0, Math.SQRT1_2], dataset_location: [9, 9, 9], dataset_orientation: [1, 0, 0, 0] };
 const row = (over: Record<string, unknown>): Record<string, unknown> => ({ id: 10, dataset_id: 1, storage_file_path: `${SITE}/p1/pano/1.nvr`, file_path: '1.nvr', hidden: false, ...POSE, ...over });
 
 /** 偽の PinSource(使う 4 つの口だけ)。 */
@@ -64,21 +65,25 @@ describe('UT-1700 画像の一覧は型・データセット・パスの形の�
     expect(result.value.dropped).toBe(4);
     const first = result.value.images[0]!;
     expect(first).toMatchObject({ imageId: 1, datasetId: 1, storagePath: `${SITE}/p1/pano/1.nvr`, position: [1, 2, 3], hidden: false });
-    // orientation {x, y, z, w} を [w, x, y, z] に並べ替える。
+    // scs_orientation は [w, x, y, z] のまま読み、dataset_location・dataset_orientation は読まない。
     [Math.SQRT1_2, 0, 0, Math.SQRT1_2].forEach((v, i) => expect(first.quaternion[i]).toBeCloseTo(v, 12));
   });
 
-  it('UT-1700 補 位置と向きの項目(location・orientation)の型が合わない行と、正規化できない四元数は捨て、四元数は正規化する', () => {
-    expect(parseImageRow(row({ location: null }))).toBeNull();
-    expect(parseImageRow(row({ location: { x: 1, y: 2 } }))).toBeNull();
-    expect(parseImageRow(row({ location: { x: 1, y: 2, z: Number.NaN } }))).toBeNull();
-    expect(parseImageRow(row({ orientation: [0, 0, 0, 1] }))).toBeNull();
-    expect(parseImageRow(row({ orientation: { x: 0, y: 0, z: 0 } }))).toBeNull();
-    expect(parseImageRow(row({ orientation: { x: 0, y: 0, z: 0, w: 0 } }))).toBeNull();
+  it('UT-1700 補 位置と向きの項目(scs_location・scs_orientation)の型が合わない行と、正規化できない四元数は捨て、四元数は正規化する', () => {
+    expect(parseImageRow(row({ scs_location: null }))).toBeNull();
+    expect(parseImageRow(row({ scs_location: [1, 2] }))).toBeNull();
+    expect(parseImageRow(row({ scs_location: [1, 2, Number.NaN] }))).toBeNull();
+    expect(parseImageRow(row({ scs_location: { x: 1, y: 2, z: 3 } }))).toBeNull();
+    expect(parseImageRow(row({ scs_orientation: { x: 0, y: 0, z: 0, w: 1 } }))).toBeNull();
+    expect(parseImageRow(row({ scs_orientation: [1, 0, 0] }))).toBeNull();
+    expect(parseImageRow(row({ scs_orientation: [0, 0, 0, 0] }))).toBeNull();
+    expect(parseImageRow(row({ scs_orientation: [1, 0, '0', 0] }))).toBeNull();
+    // 偽 IVION の旧い形(location {x, y, z}・orientation {x, y, z, w})だけの行は読まない。
+    expect(parseImageRow({ ...row({}), scs_location: undefined, scs_orientation: undefined, location: { x: 1, y: 2, z: 3 }, orientation: { x: 0, y: 0, z: 0, w: 1 } })).toBeNull();
     expect(parseImageRow(row({ dataset_id: 1.5 }))).toBeNull();
     expect(parseImageRow(row({ storage_file_path: 5 }))).toBeNull();
     expect(parseImageRow('x')).toBeNull();
-    expect(parseImageRow(row({ orientation: { x: 0, y: 0, z: 0, w: 2 }, hidden: 'yes' }))).toMatchObject({ quaternion: [1, 0, 0, 0], hidden: false });
+    expect(parseImageRow(row({ scs_orientation: [2, 0, 0, 0], hidden: 'yes' }))).toMatchObject({ quaternion: [1, 0, 0, 0], hidden: false });
   });
 
   it('UT-1700 補 一覧の読みの失敗は Result の失敗(読めない本文は invalid response)', async () => {

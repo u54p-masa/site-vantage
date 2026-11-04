@@ -4,7 +4,7 @@
 
 #### 15.6.1. 画像の一覧と `.nvr` の読み
 
-- 一覧: `GET {instance}/api/site/{siteId}/images` を認証付きで読む。行ごとに `id`・`dataset_id`・`storage_file_path`・`hidden` と位置・向きを読み、型が合わない行・開いたサイトの準備できたデータセットに属さない行・`storage_file_path` の形(§8 の `isPanoPath`)に合わない行は数えて捨てる。位置と向きの項目の名前と座標系は §15.16 の未決で、読みは `pano-source.ts` の `parseImageRow` の 1 か所に閉じる。
+- 一覧: `GET {instance}/api/site/{siteId}/images` を認証付きで読む。行ごとに `id`・`dataset_id`・`storage_file_path`・`hidden` と位置・向きを読み、型が合わない行・開いたサイトの準備できたデータセットに属さない行・`storage_file_path` の形(§8 の `isPanoPath`)に合わない行は数えて捨てる。位置と向きは `scs_location`(数値 3 つ、サイト座標)と `scs_orientation`(数値 4 つ [w, x, y, z]、局所 → サイト)で(kke の実物で確かめた。§15.16)、読みは `pano-source.ts` の `parseImageRow` の 1 か所に閉じる。
 - 姿勢: サイト座標の位置 `p` と、局所 → サイトの回転の四元数 `q`(BE の core の `rotateByQuat` と同じ `[w, x, y, z]` と向き)へそろえて返す。一覧の値がデータセットの座標なら、そのデータセットの `site_transform`(§5.4 の 12 項)を倍精度で当てる。
 - `.nvr`: `SiteSession` の `PinSource` の口で読む(一覧は `readApi('images')`、本体は `probe(datasetId, {storagePath})` で長さを求めてから `fetchTo` で全体を §5.5 の 206 の契約で受ける)。署名付き URL への差し込みと、PIN したサイトのキャッシュの記録からの読み(§8)は `SiteSession` の側が持つ。上限 256 MiB(`probe` の長さで先に見る)。キャッシュへは書かない。
 - 取得は `AiService` が要求 ID ごとの `AbortController` で切る。読めない・404・上限超え・形の不正は、そのパノラマを理由 `panoNetwork`・`panoNotFound`・`panoCorrupt` で飛ばす。
@@ -341,7 +341,7 @@
 
 実装の段で設計に無かった・足りなかった点を次のとおり決めた。各 § の本文へは、取り込みの前の見直しで書き戻す。
 
-- 画像の一覧の位置と向き(上の未決の 1 つ目): 偽 IVION の形で決め、IVION の SDK の `ImageInterface` と同じ名前にした。行の `location {x, y, z}`(サイト座標のカメラの中心、m)と `orientation {x, y, z, w}`(サイト座標の局所 → サイトの回転。BE の `cam_head` と同じ向きとみなす)を `parseImageRow` が `[w, x, y, z]` に並べ替えて読み、無い行は捨てて数える。`site_transform` は当てない。kke の実物で項目名・座標系が違えば `parseImageRow` の 1 か所を直す(既知の制約)。PIN の控えは images の本文を持たないので、画像の一覧は接続中だけ読める。
+- 画像の一覧の位置と向き(上の未決の 1 つ目): kke の実物の images の行(2026-11-04 に確かめた)の `scs_location`(数値 3 つの配列。サイト座標のカメラの中心、m)と `scs_orientation`(数値 4 つの配列 [w, x, y, z]。サイト座標の局所 → サイトの回転。BE の `cam_head` をサイトへ移した向きと同じ)を `parseImageRow` がそのまま読み、型の合わない行は捨てて数える。どちらも `site_transform` を当て済みの値なので当てない(`dataset_location`・`dataset_orientation` は読まない)。以前は偽 IVION の形 `location {x, y, z}`・`orientation {x, y, z, w}` を読んでいて、kke では全行を捨てていた。PIN の控えは images の本文を持たないので、画像の一覧は接続中だけ読める。
 - `.nvr` のタイルの復号器: `@jsquash/jpeg` 1.6.0(mozjpeg)と `@jsquash/webp` 1.5.0(libwebp)。wasm は `dist/main/wasm/` へ写し、`image-decode.ts` の `DECODER_WASM_FILES` が名前を持つ。
 - §15.6.2 の受け渡しに `→ cancel {generation}`(返事なし)を足し、`failure` の理由に `responseShape`(merge のマスクの長さ・形の不正)を足した。worker の `error`・`exit` は待っている要求を `panoCorrupt` で飛ばし、次の要求で作り直す。
 - §15.7.4 の受け渡し: `begin` に `runId`(作業の置き場の名前)、`need` にパノラマの `order`(LRU の番号)を足し、どの応答にも `generation`、`panoDone` に `heldBytes` を足した。`matrices` の鍵はデータセットの ID の 10 進の文字列。作業のファイルの見出しの `p` は `O` からの相対の倍精度。dmin の mm への丸めは `Math.round`。

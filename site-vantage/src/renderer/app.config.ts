@@ -30,11 +30,12 @@ import { NodeDecoderService, decoderPoolSize } from './services/node-decoder.ser
 import { APP_TARGET_PREFIX, NoticeService } from './services/notice.service.ts';
 import { PoiService } from './services/poi.service.ts';
 import { PanoViewService } from './services/pano-view.service.ts';
-import { FloorMapService } from './services/floor-map.service.ts';
+import { type FloorMapLevel, FloorMapService } from './services/floor-map.service.ts';
 import { SettingsService } from './services/settings.service.ts';
 import { SiteService } from './services/site.service.ts';
 import { ThemeService } from './services/theme.service.ts';
 import { VolumeService, type VolumeWorkerPort } from './services/volume.service.ts';
+import { gridmapInk, inkLevels, inkRgba } from './view/floor-map-raster.ts';
 import { decodePoiIcon, releasePoiIcon } from './view/poi-icon-image.ts';
 import { PlacementCatalogService } from './services/placement-catalog.service.ts';
 import { UnsavedGuardService } from './services/unsaved-guard.service.ts';
@@ -187,7 +188,7 @@ export const appConfig: ApplicationConfig = {
           panos: () => panoView.panos(),
           decode: async (png) => {
             const image = await decodeBitmap(png, 'image/png');
-            return image === null ? null : { image, width: image.width, height: image.height };
+            return image === null ? null : { image, width: image.width, height: image.height, levels: await gridmapInkLevels(image) };
           },
         });
         effect(() => {
@@ -694,6 +695,24 @@ async function decodeBitmap(bytes: Uint8Array, type: string): Promise<ImageBitma
     return await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   } catch {
     return null;
+  }
+}
+
+/** グリッドマップの画像 → 墨の段の列(詳細設計 §21.4.7)。画素を読めなければ元の画像 1 段。 */
+async function gridmapInkLevels(image: ImageBitmap): Promise<readonly FloorMapLevel[]> {
+  try {
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const ctx = canvas.getContext('2d');
+    if (ctx === null) throw new Error('no 2d');
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
+    const levels: FloorMapLevel[] = [];
+    for (const l of inkLevels(gridmapInk(pixels, image.width, image.height), image.width, image.height)) {
+      levels.push({ image: await createImageBitmap(new ImageData(inkRgba(l.ink) as Uint8ClampedArray<ArrayBuffer>, l.width, l.height)), width: l.width, height: l.height });
+    }
+    return levels;
+  } catch {
+    return [{ image, width: image.width, height: image.height }];
   }
 }
 

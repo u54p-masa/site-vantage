@@ -121,6 +121,34 @@ export function mapBounds(points: readonly (readonly [number, number])[]): { rea
   return { x0, y0, x1, y1 };
 }
 
+/** 収める範囲でパノラマの周りに足す余白(m)。 */
+export const MAP_FIT_PAD_M = 3;
+/** 収める範囲の最小の辺(m)。 */
+export const MAP_FIT_MIN_M = 10;
+/** 地図の外の視点の扇を寄せる縁の内側(px)。 */
+export const MAP_CAMERA_INSET_PX = 8;
+
+/**
+ * 収める範囲(機能設計 §20.5.3): パノラマがあればその範囲の周りに MAP_FIT_PAD_M を足した範囲(地図の画像の角は見ない。画像は余白と回転で撮影の範囲より広い)、
+ * 無ければ地図の画像の角の範囲。MAP_FIT_MIN_M 四方より狭い辺は中心を保って広げる。どちらも無ければ null。
+ */
+export function mapFitRect(panos: readonly (readonly [number, number])[], mapCorners: readonly (readonly [number, number])[]): { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } | null {
+  const fromPanos = mapBounds(panos);
+  const rect = fromPanos === null ? mapBounds(mapCorners) : { x0: fromPanos.x0 - MAP_FIT_PAD_M, y0: fromPanos.y0 - MAP_FIT_PAD_M, x1: fromPanos.x1 + MAP_FIT_PAD_M, y1: fromPanos.y1 + MAP_FIT_PAD_M };
+  if (rect === null) return null;
+  const widen = (a: number, b: number): [number, number] => (b - a < MAP_FIT_MIN_M ? [(a + b) / 2 - MAP_FIT_MIN_M / 2, (a + b) / 2 + MAP_FIT_MIN_M / 2] : [a, b]);
+  const [x0, x1] = widen(rect.x0, rect.x1);
+  const [y0, y1] = widen(rect.y0, rect.y1);
+  return { x0, y0, x1, y1 };
+}
+
+/** 印を canvas(幅 w・高さ h)の縁の内側 inset px に寄せる。中にあればそのまま、外なら寄せて outside: true。 */
+export function clampMarker(x: number, y: number, w: number, h: number, inset: number = MAP_CAMERA_INSET_PX): { readonly x: number; readonly y: number; readonly outside: boolean } {
+  const outside = x < 0 || y < 0 || x > w || y > h;
+  if (!outside) return { x, y, outside };
+  return { x: Math.min(Math.max(x, inset), w - inset), y: Math.min(Math.max(y, inset), h - inset), outside };
+}
+
 /** 視点の扇: 向き(yaw の度)と水平の画角(度。2 atan(縦横比 × tan(縦の画角 / 2)))。 */
 export function fanOf(cam: Pick<CloudCamera, 'yaw' | 'fov'>, aspect: number): { readonly heading: number; readonly spread: number } {
   const half = (cam.fov * Math.PI) / 360;

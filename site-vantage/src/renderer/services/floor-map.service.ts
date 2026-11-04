@@ -8,12 +8,21 @@ import type { ViewPano } from '../../shared/viewer-api.ts';
 import { floorContaining, floorIndexOf } from '../view/floor-map-geom.ts';
 import { nearestPano } from '../view/pano-look.ts';
 
-/** 読んだ地図 1 枚(画像は描ける形へ直したもの)。 */
+/** 墨の段 1 つ(段 k は元の 2^k 分の 1。詳細設計 §21.4.7)。 */
+export interface FloorMapLevel {
+  readonly image: CanvasImageSource;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** 読んだ地図 1 枚(画像は描ける形へ直したもの。width・height は元の画像の大きさ)。 */
 export interface LoadedFloorMap {
   readonly datasetId: number;
   readonly image: CanvasImageSource;
   readonly width: number;
   readonly height: number;
+  /** 墨の段の列(段 0 は元の大きさ)。 */
+  readonly levels: readonly FloorMapLevel[];
   readonly resolution: number;
   readonly origin: readonly [number, number, number];
 }
@@ -25,7 +34,7 @@ export interface FloorMapDeps {
   /** 表示するパノラマ(PanoViewService.panos)。自動の階の手がかりにする。 */
   readonly panos: () => readonly ViewPano[];
   /** PNG を描ける画像へ(読めなければ null)。 */
-  readonly decode: (png: Uint8Array) => Promise<{ readonly image: CanvasImageSource; readonly width: number; readonly height: number } | null>;
+  readonly decode: (png: Uint8Array) => Promise<{ readonly image: CanvasImageSource; readonly width: number; readonly height: number; readonly levels?: readonly FloorMapLevel[] } | null>;
 }
 
 /** 地図を出せない理由(noMap は置ける地図が 1 枚も無い、notPinned は PIN に地図の置き方が無い、failed は読めなかった)。 */
@@ -37,7 +46,8 @@ type LoadState = 'idle' | 'loading' | 'ready' | 'failed';
 export interface FloorMapDrawn {
   readonly view: { readonly cx: number; readonly cy: number; readonly height: number } | null;
   readonly panos: readonly { readonly imageId: number; readonly x: number; readonly y: number }[];
-  readonly camera: { readonly x: number; readonly y: number } | null;
+  /** 描いた視点の位置(地図の外なら縁へ寄せた位置で outside が真)。 */
+  readonly camera: { readonly x: number; readonly y: number; readonly outside: boolean } | null;
   readonly poi: { readonly x: number; readonly y: number } | null;
   readonly maps: number;
 }
@@ -131,7 +141,7 @@ export class FloorMapService {
         skipped.push('unreadable');
         continue;
       }
-      maps.push({ datasetId: m.datasetId, image: decoded.image, width: decoded.width, height: decoded.height, resolution: m.resolution, origin: m.origin });
+      maps.push({ datasetId: m.datasetId, image: decoded.image, width: decoded.width, height: decoded.height, levels: decoded.levels ?? [{ image: decoded.image, width: decoded.width, height: decoded.height }], resolution: m.resolution, origin: m.origin });
     }
     this.maps.set(maps);
     this.#skipped.set(skipped);
@@ -139,7 +149,10 @@ export class FloorMapService {
   }
 
   #closeImages(): void {
-    for (const m of this.maps()) (m.image as Partial<ImageBitmap>).close?.();
+    for (const m of this.maps()) {
+      (m.image as Partial<ImageBitmap>).close?.();
+      for (const l of m.levels) if (l.image !== m.image) (l.image as Partial<ImageBitmap>).close?.();
+    }
   }
 }
 

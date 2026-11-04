@@ -424,7 +424,7 @@ export interface FloorMapProbe {
   readonly drawn: {
     readonly view: { readonly cx: number; readonly cy: number; readonly height: number } | null;
     readonly panos: readonly { readonly imageId: number; readonly x: number; readonly y: number }[];
-    readonly camera: { readonly x: number; readonly y: number } | null;
+    readonly camera: { readonly x: number; readonly y: number; readonly outside: boolean } | null;
     readonly poi: { readonly x: number; readonly y: number } | null;
     readonly maps: number;
   } | null;

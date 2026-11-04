@@ -12,7 +12,8 @@ import { PoiService } from '../services/poi.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { ThemeService } from '../services/theme.service.ts';
 import { CLICK_MOVE_PX } from '../view/constants.ts';
-import { MAP_SIZE, applyAffine, composeAffine, datasetFloors, fanOf, floorIndexOf, hitPano, mapBounds, mapPixelToSite, siteToScreenAffine, zoomMap } from '../view/floor-map-geom.ts';
+import { MAP_SIZE, applyAffine, clampMarker, composeAffine, datasetFloors, fanOf, floorIndexOf, hitPano, mapFitRect, mapPixelToSite, siteToScreenAffine, zoomMap } from '../view/floor-map-geom.ts';
+import { levelForScale } from '../view/floor-map-raster.ts';
 import { nearestPano, PANO_EYE_HEIGHT_M } from '../view/pano-look.ts';
 import { type PlanView, fitPlanRect, panPlan, screenToPlan } from '../view/plan-camera.ts';
 
@@ -155,6 +156,7 @@ export class FloorMap implements OnDestroy {
       this.#pano.current();
       this.#poi.selectedLocation();
       this.#theme.background();
+      this.#theme.theme();
       this.size();
       this.i18n.language();
       untracked(() => this.#draw(canvas));
@@ -181,19 +183,15 @@ export class FloorMap implements OnDestroy {
         for (const [i, j] of [[0, 0], [m.width, 0], [0, m.height], [m.width, m.height]] as const) corners.push(applyAffine(t, i, j));
       }
     }
-    for (const p of this.#floorPanos()) corners.push([p.position[0], p.position[1]]);
-    const rect = mapBounds(corners);
+    // パノラマがあればその範囲 + 3 m、無ければ地図の画像の範囲(10 m 四方より狭ければ広げる。§20.5.3)。
+    const rect = mapFitRect(this.#floorPanos().map((p) => [p.position[0], p.position[1]] as const), corners);
     const [w, h] = this.size();
     if (rect === null) {
       const b = this.#site.bounds();
       this.#view.set(b === null ? null : fitPlanRect({ x0: b.min[0], y0: b.min[1], x1: b.max[0], y1: b.max[1] }, w / h, null));
       return;
     }
-    // 1 点だけでも 10 m 四方は見せる。
-    const pad = (a: number, b: number): [number, number] => (b - a < 10 ? [(a + b) / 2 - 5, (a + b) / 2 + 5] : [a, b]);
-    const [x0, x1] = pad(rect.x0, rect.x1);
-    const [y0, y1] = pad(rect.y0, rect.y1);
-    this.#view.set(fitPlanRect({ x0, y0, x1, y1 }, w / h, null));
+    this.#view.set(fitPlanRect(rect, w / h, null));
   }
 
   #draw(canvas: HTMLCanvasElement | null): void {
@@ -225,9 +223,18 @@ export class FloorMap implements OnDestroy {
         const matrix = host.matrix(m.datasetId);
         if (matrix === null) continue;
         const t = composeAffine(toScreen, mapPixelToSite(m, m.height, matrix));
-        ctx.setTransform(t[0] * dpr, t[1] * dpr, t[2] * dpr, t[3] * dpr, t[4] * dpr, t[5] * dpr);
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(m.image, 0, 0);
+        // 画面の 1 px あたりの画像の画素の数から墨の段を選び、段の縮みの分だけ拡大を足す(§20.5.3)。
+        const perPx = 1 / Math.sqrt(Math.abs(t[0] * t[3] - t[1] * t[2]) || 1);
+        const k = levelForScale(perPx, m.levels.length);
+        const level = m.levels[k] ?? { image: m.image, width: m.width, height: m.height };
+        const sx = m.width / level.width;
+        const sy = m.height / level.height;
+        ctx.setTransform(t[0] * sx * dpr, t[1] * sx * dpr, t[2] * sy * dpr, t[3] * sy * dpr, t[4] * dpr, t[5] * dpr);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.filter = this.#theme.theme() === 'dark' ? 'invert(1)' : 'none';
+        ctx.drawImage(level.image, 0, 0);
+        ctx.filter = 'none';
         drawnMaps++;
       }
     }
@@ -265,8 +272,10 @@ export class FloorMap implements OnDestroy {
     let camera: FloorMapDrawn['camera'] = null;
     const cam = this.map.camera();
     if (cam !== null) {
-      const [x, y] = applyAffine(toScreen, cam.position[0], cam.position[1]);
-      camera = { x, y };
+      const [cx, cy] = applyAffine(toScreen, cam.position[0], cam.position[1]);
+      // 地図の外の視点(全体を見下ろす視点など)は縁の内側へ寄せ、縁取りを破線にする(§20.5.3)。
+      const { x, y, outside } = clampMarker(cx, cy, w, h);
+      camera = { x, y, outside };
       const fan = fanOf(cam, host?.aspect() ?? 1);
       // 画面は y が下向きなので、サイトの反時計回りの角度は符号を反す。
       const a0 = (-(fan.heading + fan.spread / 2) * Math.PI) / 180;
@@ -281,7 +290,9 @@ export class FloorMap implements OnDestroy {
       ctx.globalAlpha = 1;
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = accent;
+      ctx.setLineDash(outside ? [4, 3] : []);
       ctx.stroke();
+      ctx.setLineDash([]);
       ctx.beginPath();
       ctx.arc(x, y, 3, 0, Math.PI * 2);
       ctx.fillStyle = accent;

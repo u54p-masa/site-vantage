@@ -289,6 +289,6 @@ E2E は `e2e/fake-ivion/mesh-room.ts` が部屋の定義(既定は定義のま�
 - 準備の PC のメモリの確かめは代表の点の見積もり(表面積からの上限)によるので、家具の多い箱では少なめに、がらんとした箱では多めに出る。実際の点の数は `mesh:build` で上限と照らす。
 - Open3D の Poisson 法がスレッドの数を固定して同じ面を返すかは確かめていない(機能設計 §16.13)。
 - 部材の当てはめの点の束(`/v1/bim-points` と `sendBimPoints`。site-vantage-bim ブランチで設計中)は、取り込みのときに §17.3.3 の入力の操作へ寄せる。`/v1/job-progress` の `state` を持つ答えは、部材の当てはめの答えの形を広げたものとしてそろえる。
-- パノラマの位置と向きは `pano-source.ts` の `parseImageRow` が読む画像の一覧の `location`・`orientation` に依り、kke の実物の IVION で項目名と座標系を確かめていない(§15.16.1)。違えば格子・膜の判定・見比べの向きがずれる。
+- パノラマの位置と向きは `pano-source.ts` の `parseImageRow` が読む画像の一覧の `scs_location`・`scs_orientation` に依る(kke の実物で項目名と座標系を確かめた。§15.16.1)。
 - 写真の球の経緯度の式はシェーダと `shared/mesh-grid.ts` に 2 つあり、シェーダの側は E2E の画素の比べでしか確かめない。
 - 面の番号の画像は 32 ビットなので、面の数は 2³² − 1 まで。

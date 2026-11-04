@@ -12,10 +12,13 @@ import * as jpegEncoder from '@jsquash/jpeg/encode.js';
 import { type DatasetDef, type SiteDef, translate } from './catalog.ts';
 import { MaterializedCloud, type Rgb, type Vec3 } from './cloud.ts';
 
-/** 画像の一覧の行に足す位置と向き(サイト座標。orientation は局所 → サイトの回転)。 */
+/**
+ * 画像の一覧の行に足す位置と向き。kke の実物の images の行(2026-11-04)と同じ名前と形: scs_location は [x, y, z](サイト座標のカメラの中心)、
+ * scs_orientation は [w, x, y, z](サイト座標の局所 → サイトの回転)。
+ */
 export interface PanoPose {
-  readonly location: { readonly x: number; readonly y: number; readonly z: number };
-  readonly orientation: { readonly x: number; readonly y: number; readonly z: number; readonly w: number };
+  readonly scs_location: readonly [number, number, number];
+  readonly scs_orientation: readonly [number, number, number, number];
 }
 
 /** サイトに置くパノラマ写真 1 枚(SiteDef の panoramas。無いサイトは偽 IVION の既定の 2 枚ずつ)。 */
@@ -171,8 +174,8 @@ export async function aiPanoNvr(): Promise<Buffer> {
 
 /** パノラマの位置と向き(サイト座標)。 */
 export const AI_POSE: PanoPose = {
-  location: { x: AI_CAMERA[0] + AI_SHIFT[0], y: AI_CAMERA[1] + AI_SHIFT[1], z: AI_CAMERA[2] + AI_SHIFT[2] },
-  orientation: { x: QUAT[1], y: QUAT[2], z: QUAT[3], w: QUAT[0] },
+  scs_location: [AI_CAMERA[0] + AI_SHIFT[0], AI_CAMERA[1] + AI_SHIFT[1], AI_CAMERA[2] + AI_SHIFT[2]],
+  scs_orientation: [QUAT[0], QUAT[1], QUAT[2], QUAT[3]],
 };
 
 /** 見本のサイト(FakeIvion の extraSites に渡す)。.nvr を作るので非同期。 */

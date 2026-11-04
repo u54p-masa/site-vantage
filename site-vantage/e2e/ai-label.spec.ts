@@ -87,7 +87,7 @@ test('AI のラベル付けの見本 パノラマを選んで語の指示で実�
 
   // パノラマの印(1 枚)を押して選ぶ。印の位置は試験の口の project で画面へ写す。
   await expect(launched.page.locator('label', { has: launched.testId('ai-label-target-all') })).toContainText(/（1 枚）|\(1\)/);
-  const at = await launched.page.evaluate((p) => (globalThis as unknown as { __siteVantageTestRenderer: { project(p: unknown): { x: number; y: number } | null } }).__siteVantageTestRenderer.project(p), AI_POSE.location);
+  const at = await launched.page.evaluate((p) => (globalThis as unknown as { __siteVantageTestRenderer: { project(p: unknown): { x: number; y: number } | null } }).__siteVantageTestRenderer.project(p), { x: AI_POSE.scs_location[0], y: AI_POSE.scs_location[1], z: AI_POSE.scs_location[2] });
   expect(at, 'パノラマの印が画面の外').not.toBeNull();
   const box = (await launched.testId('view-canvas').boundingBox())!;
   await launched.page.mouse.click(box.x + at!.x, box.y + at!.y);

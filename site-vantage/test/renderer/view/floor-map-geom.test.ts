@@ -1,7 +1,7 @@
 // floor-map-geom.ts の置き方・階・扇・当たり・拡大(詳細設計 §21.4.6。単体試験仕様 test-unit/pano-map.yml)。
 import { describe, expect, it } from 'vitest';
 import type { AffineMatrix12, FloorView } from '../../../src/shared/bridge-api.ts';
-import { MAP_HIT_PX, MAP_MAX_HEIGHT_M, MAP_MIN_HEIGHT_M, applyAffine, floorContaining, composeAffine, datasetFloors, fanOf, floorIndexOf, hitPano, mapBounds, mapPixelToSite, siteToScreenAffine, zoomMap } from '../../../src/renderer/view/floor-map-geom.ts';
+import { MAP_HIT_PX, MAP_MAX_HEIGHT_M, MAP_MIN_HEIGHT_M, applyAffine, floorContaining, composeAffine, datasetFloors, fanOf, floorIndexOf, clampMarker, hitPano, mapBounds, mapFitRect, mapPixelToSite, siteToScreenAffine, zoomMap } from '../../../src/renderer/view/floor-map-geom.ts';
 import { planToScreen, screenToPlan } from '../../../src/renderer/view/plan-camera.ts';
 
 const IDENTITY: AffineMatrix12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
@@ -129,5 +129,23 @@ describe('UT-2949 floorContaining は高さを床 ≤ z < 上端 に含む階で
     expect(floorContaining(floors, -0.1)).toBeNull();
     expect(floorContaining([floor(0, 10, 'A'), floor(2, 4, 'B')], 3)).toBe(1);
     expect(floorContaining([], 1)).toBeNull();
+  });
+});
+
+describe('UT-2971 mapFitRect はパノラマがあればその範囲 + 3 m、無ければ地図の角の範囲で、10 m 四方より狭ければ広げる', () => {
+  it('パノラマ優先・地図の角・狭い範囲・どちらも無し', () => {
+    expect(mapFitRect([[0, 0], [20, 12]], [[-50, -50], [50, 50]])).toEqual({ x0: -3, y0: -3, x1: 23, y1: 15 });
+    expect(mapFitRect([], [[-50, -40], [50, 40]])).toEqual({ x0: -50, y0: -40, x1: 50, y1: 40 });
+    expect(mapFitRect([[5, 5]], [])).toEqual({ x0: 0, y0: 0, x1: 10, y1: 10 });
+    expect(mapFitRect([], [])).toBeNull();
+  });
+});
+
+describe('UT-2972 clampMarker は canvas の中の印をそのまま、外の印を縁の内側 inset px へ寄せる', () => {
+  it('中・下の外(kke の全体の視点)・左上の外・右の外', () => {
+    expect(clampMarker(100, 50, 240, 180, 8)).toEqual({ x: 100, y: 50, outside: false });
+    expect(clampMarker(117, 223, 240, 180, 8)).toEqual({ x: 117, y: 172, outside: true });
+    expect(clampMarker(-30, -5, 240, 180, 8)).toEqual({ x: 8, y: 8, outside: true });
+    expect(clampMarker(300, 90, 240, 180)).toEqual({ x: 232, y: 90, outside: true });
   });
 });
