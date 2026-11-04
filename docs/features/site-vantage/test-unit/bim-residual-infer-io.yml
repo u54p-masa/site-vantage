@@ -261,7 +261,7 @@ cases:
     spec_file: site-vantage/inference/tests/test_bim_room_objects.py
     implemented: true
     input: "spacing=0.02 で a. 箱 A・B・C を足し object_labels 真 b. 足し分を渡さない(§18.8 の呼び)"
-    expected: "a は箱 A・B の底と C の西の面に点が無く、A・B の下の床と C の裏の壁(x 0、y 3.6〜4.4、z 0.8〜1.3)にも無い。箱の面の点が面ごとの色。ラベルの列が A の点だけ 1。b は箱の位置に点が無く、返す値の形が §18.8 のまま(オブジェクトのラベルの列を持たない)"
+    expected: "a は箱 A・B の底と C の西の面に点が無く、A・B の下の床と C の裏の壁(x 0、y 3.6〜4.4、z 0.8〜1.3)にも無い。箱の接する面を除く 5 面がどれも、面の格子の 95% 以上に点を持つ(足したパノラマから見える)。接する部材を除く要素の点が、どの箱を接触の距離 0.05 m 広げた中にも無い。箱の面の点が面ごとの色。ラベルの列が A の点だけ 1。b は箱の位置に点が無く、返す値の形が §18.8 のまま(オブジェクトのラベルの列を持たない)"
 
   - id: UT-2780
     type: blackbox
@@ -273,8 +273,8 @@ cases:
     design_ref: "detailed-design.md §20.8"
     spec_file: site-vantage/inference/tests/test_bim_room_objects.py
     implemented: true
-    input: "真の箱 A・B・C と手で作ったオブジェクト a. A に 2 つ、C に 0 b. 箱の外に 1 つ c. A と同じ形の閉じた直方体のメッシュで、size の水平の辺を入れ替えたもの"
-    expected: "a は A の重複 1・C の見逃し 1。b は余り 1。c は寸法の差が 0(長い辺どうし・短い辺どうしで比べる)、体積の割合 0、補完で足した面の頂点の距離が手計算の値"
+    input: "真の箱 A・B・C と手で作ったオブジェクト a. A に 2 つ、C に 0 b. 箱の外に 1 つ c. A と同じ形の閉じた直方体のメッシュで、size の水平の辺を入れ替えたもの。補完で足した印を、c1 底の内側(縁から 0.03 m より内)の高さ 0.002 m の三角形 c2 c1 に加えて内側の高さ 0.8 m の三角形 c3 縁の 0.03 m の帯にかかる高さ 0.015 m の三角形だけ、に付ける d. c の直方体から面を 2 つ除く(辺を共有するもの e. 頂点 1 つだけを共有するもの)"
+    expected: "a は A の重複 1・C の見逃し 1。b は余り 1。c は寸法の差が 0(長い辺どうし・短い辺どうしで比べる)、体積の割合 0。接触面の距離が c1 0.002、c2 0.8、c3 null(縁の帯の面は数えない)。補完で足した印が無ければ null。d と e の体積の割合が 0(e は境界の辺が 1 つの頂点から 2 本出る穴を輪に分けて塞ぐ)"
 
   - id: UT-2781
     type: blackbox
@@ -286,8 +286,8 @@ cases:
     design_ref: "detailed-design.md §20.8、functional-design.md §19.13.2"
     spec_file: site-vantage/inference/tests/test_bim_room_objects.py
     implemented: true
-    input: "間隔 5 mm・雑音 2 mm・ラベルなしの部屋(箱 A・B・C を足す)を、真の要素を固めた部材として run で流し、score_objects で数える"
-    expected: "組が 3 で見逃し 0・余り 0。各箱の 3 辺の差が ±0.02 m 以内。補完で足した面の頂点から接する面までの最大が 0.005 m 以内。体積の差の割合が ±5% 以内。接している部材・深さ・面の数・時間を記録に出す"
+    input: "間隔 5 mm・雑音 2 mm・ラベルなしの部屋(箱 A・B・C と足し分のパノラマ 5 つを足す)を、真の要素を固めた部材と 7 つのパノラマ(objects_panoramas)を渡して run で流し、score_objects で数える"
+    expected: "組が 3 で見逃し 0・余り 0。各箱の 3 辺の差が ±0.02 m 以内。接触面の距離(補完で足した面のうち接する面を縁から 0.03 m 縮めた矩形に射影が落ちるものの頂点から接する面までの最大)が null でなく 0.005 m 以内。体積の差の割合が ±5% 以内。接している部材が A・B は床だけ、C は西の壁だけ。深さ・面の数・時間を記録に出す"
 
   - id: UT-2782
     type: blackbox

@@ -9,7 +9,8 @@
   円柱と角柱の箱、H 形鋼の柱の 3 つの箱)に解析的に遮られないものだけを残す。開口の側面は、線分が壁の内側の面を
   開口の矩形の中で横切ることも求める。東の壁の外側の面は見えの判定をしない(廊下から見えた形)。
 - 箱の足し分(詳細設計 §20.8): `boxes`(`fixtures/bim-room-objects.json`)を渡すと、箱の接する面を除く面に面ごとの色の
-  点を置き、箱の下の床と箱の裏の壁の点を作らず、箱を他の要素と箱の面の見えを遮るものに加える。`object_labels` が
+  点を置き、箱の下の床と箱の裏の壁の点を作らず、箱を他の要素と箱の面の見えを遮るものに加え、見えを足し分の `panoramas` を
+  足したパノラマで判定する(`objects_panoramas`)。`object_labels` が
   真なら定義の `labels` の箱の点にラベルの番号を付けた列を返す(部材の種類のラベルとは別の列)。
 - 揺らしと雑音: 面の上で間隔の半分まで一様にずらし(格子とボクセルの境の重なりで面ごとの点の密度が偏り、外れ値の除きが
   一部の面を消すのを避ける)、面の法線の向きに `default_rng(seed)` の正規分布を足す。ラベル: 出どころの要素の種類(H 形鋼の柱は定義の
@@ -355,7 +356,7 @@ def generate_room(spec: dict[str, Any], *, labels: bool, spacing: float | None =
                   seed: int | None = None, boxes: dict[str, Any] | None = None, object_labels: bool = False) -> Room:
     h = float(spec["spacing"] if spacing is None else spacing)
     rng = np.random.default_rng(int(spec["seed"] if seed is None else seed))
-    panos = np.array([p["position"] for p in spec["panoramas"]], dtype=np.float64)
+    panos = np.array(objects_panoramas(spec, boxes), dtype=np.float64)
     occluders = _occluders(spec)
     extra = boxes  # 下の H 形鋼の柱の箱の列と名前が重なるので控える
     box_list = list(extra["boxes"]) if extra is not None else []
@@ -450,6 +451,12 @@ def generate_room(spec: dict[str, Any], *, labels: bool, spacing: float | None =
                 obj[source == first_box + names.index(entry["box"])] = entry["no"]
             room.object_labels = obj
     return room
+
+
+def objects_panoramas(spec: dict[str, Any], boxes: dict[str, Any] | None) -> list[list[float]]:
+    """点を作るパノラマの位置(origin からの相対)。足し分を渡すと定義の 2 つに足し分の `panoramas` を足す(詳細設計 §20.8)。"""
+    extra = boxes.get("panoramas", []) if boxes is not None else []
+    return [list(p["position"]) for p in spec["panoramas"]] + [list(p["position"]) for p in extra]
 
 
 def panoramas(spec: dict[str, Any]) -> list[dict[str, Any]]:

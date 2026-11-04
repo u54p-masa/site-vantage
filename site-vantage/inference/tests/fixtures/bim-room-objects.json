@@ -1,8 +1,8 @@
 {
-  "note": "部材の残りの点群のオブジェクト化の合成の部屋への足し分(機能設計 §19.13.1、詳細設計 §20.8)。座標は bim-room.json の origin からの相対(m)、yaw は度。center は水平の中心、size は回した軸の x・y の辺と高さ、bottom は下端の高さ。contact は点を作らない接する面(箱の局所の面の名前 top・bottom・+x・-x・+y・-y)で、contactMember はその面が接する bim-room.json の要素の name。colors は面ごとの色。labels は object_labels が真のときに点へ付けるラベルの番号と名前。",
+  "note": "部材の残りの点群のオブジェクト化の合成の部屋への足し分(機能設計 §19.13.1、詳細設計 §20.8)。座標は bim-room.json の origin からの相対(m)、yaw は度。center は水平の中心、size は回した軸の x・y の辺と高さ、bottom は下端の高さ。contact は点を作らない接する面(箱の局所の面の名前 top・bottom・+x・-x・+y・-y)で、contactMember はその面が接する bim-room.json の要素の name。colors は面ごとの色。labels は object_labels が真のときに点へ付けるラベルの番号と名前。panoramas は bim-room.json の 2 つに足すパノラマ(箱の接する面を除く 5 面がどれもいずれかから見える。position は origin からの相対)。",
   "elementColor": [150, 150, 150],
   "boxes": [
-    {"name": "A", "center": [4.0, 1.2], "size": [1.0, 0.6, 0.8], "yaw": 0, "bottom": 0.0,
+    {"name": "A", "center": [4.0, 0.9], "size": [1.0, 0.6, 0.8], "yaw": 0, "bottom": 0.0,
      "contact": ["bottom"], "contactMember": "floor",
      "colors": {"top": [200, 40, 40], "+x": [40, 200, 40], "-x": [40, 40, 200], "+y": [200, 200, 40], "-y": [200, 40, 200], "bottom": [40, 200, 200]}},
     {"name": "B", "center": [6.6, 1.6], "size": [0.5, 0.5, 1.2], "yaw": 30, "bottom": 0.0,
@@ -12,5 +12,12 @@
      "contact": ["-x"], "contactMember": "west",
      "colors": {"top": [90, 30, 160], "+x": [160, 90, 30], "-x": [30, 160, 90], "+y": [220, 220, 220], "-y": [60, 60, 60], "bottom": [130, 200, 60]}}
   ],
-  "labels": [{"no": 1, "name": "cabinet", "box": "A"}]
+  "labels": [{"no": 1, "name": "cabinet", "box": "A"}],
+  "panoramas": [
+    {"imageId": 201, "position": [2.5, 0.4, 1.5]},
+    {"imageId": 202, "position": [5.5, 0.4, 1.5]},
+    {"imageId": 203, "position": [7.4, 1.6, 1.5]},
+    {"imageId": 204, "position": [1.0, 5.2, 1.5]},
+    {"imageId": 205, "position": [1.2, 4.0, 0.5]}
+  ]
 }

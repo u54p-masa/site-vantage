@@ -25,6 +25,7 @@ from sv_inference.progress import CancelToken
 OUT = Path(__file__).parent / "out"
 NS = uuid.UUID("0b1ec7a5-5c0e-4d1f-9a2b-3c4d5e6f7a8b")
 SIZE_TOL, CONTACT_TOL, VOLUME_TOL = 0.02, 0.005, 0.05
+CONTACT_DISTANCE = bim_room.OBJECT_CONDITIONS["contactDistance"]
 
 
 def test_ut_2779_generate_boxes() -> None:
@@ -51,11 +52,19 @@ def test_ut_2779_generate_boxes() -> None:
             on = room.face == 6 * k + f
             if on.any():
                 assert (room.colors[on] == box["colors"][name]).all()
+    for k, box in enumerate((a, b, c)):  # 接する面を除く 5 面がどれも足したパノラマから見える
+        sx, sy, sz = box["size"]
+        area = {"top": sx * sy, "bottom": sx * sy, "+x": sy * sz, "-x": sy * sz, "+y": sx * sz, "-y": sx * sz}
+        for f, name in enumerate(bim_room.BOX_FACES):
+            if name not in box["contact"]:
+                assert (room.face == 6 * k + f).sum() * 0.02 ** 2 >= 0.95 * area[name], (box["name"], name)
+        others = (room.source < first) & (room.source != index[box["contactMember"]])
+        assert not (bim_room.inside_box(rel, box, CONTACT_DISTANCE) & others).any(), box["name"]  # 他の要素から離す
     assert (room.object_labels[room.source == first] == 1).all()
     assert (room.object_labels[room.source != first] == 0).all()
     plain = bim_room.generate_room(spec, labels=False, spacing=0.02)  # b
     assert plain.object_labels is None and plain.colors is None and plain.face is None
-    assert (plain.source < first).all()  # 箱の点を作らない(箱 A の位置には H 形鋼の柱の点がある。報告済み)
+    assert (plain.source < first).all()  # 箱の点を作らない
 
 
 def _cube(center: list[float], size: list[float], filled_top: bool = False) -> dict[str, Any]:
@@ -72,25 +81,51 @@ def _cube(center: list[float], size: list[float], filled_top: bool = False) -> d
             "flags": flags}
 
 
+def _with_filled(cube: dict[str, Any], tris: list[list[list[float]]]) -> dict[str, Any]:
+    """直方体に補完の印の付いた三角形(頂点は中心からの相対)を足す(閉じた形の内側に浮く面は向きの和で体積に効かない
+    ように、表と裏の 2 面で足す)。"""
+    v, f, flags = cube["vertices"], cube["faces"], cube["flags"]
+    for tri in tris:
+        k = len(v)
+        v = np.vstack([v, np.asarray(tri, dtype=np.float64)])
+        f = np.vstack([f, [[k, k + 1, k + 2], [k, k + 2, k + 1]]])
+        flags = np.concatenate([flags, [2, 2]]).astype(np.uint8)
+    return {**cube, "vertices": v, "faces": f, "flags": flags}
+
+
 def test_ut_2780_score() -> None:
     """UT-2780 score_objects は中心が真の箱の中のものを組み、見逃し・余り・寸法・接触面の距離・体積の割合を返す。"""
     a, b, c = bim_room.load_boxes()["boxes"]
-    in_a = [4.0, 1.2, 0.4]
-    s = bim_object_score.score_objects([a, b, c], [_cube(in_a, [1.0, 0.6, 0.8]), _cube([4.1, 1.2, 0.4], [0.5, 0.5, 0.5]),
+    in_a = [*a["center"], 0.4]
+    s = bim_object_score.score_objects([a, b, c], [_cube(in_a, [1.0, 0.6, 0.8]),
+                                                   _cube([a["center"][0] + 0.1, a["center"][1], 0.4], [0.5, 0.5, 0.5]),
                                                    _cube([6.6, 1.6, 0.6], [0.5, 0.5, 1.2])])  # a
     assert s["duplicates"] == 1 and s["missed"] == 1 and s["extra"] == 0 and s["pairs"]["A"] == 0
     s = bim_object_score.score_objects([a], [_cube(in_a, [1.0, 0.6, 0.8]), _cube([2.0, 5.0, 0.5], [0.2, 0.2, 0.2])])
     assert s["extra"] == 1  # b
-    s = bim_object_score.score_objects([a], [_cube(in_a, [1.0, 0.6, 0.8], filled_top=True)],
-                                       {"m": "floor"})  # c
+    cube = _cube(in_a, [1.0, 0.6, 0.8])
+    s = bim_object_score.score_objects([a], [cube], {"m": "floor"})  # c
     assert s["size"]["A"] == pytest.approx([0.0, 0.0, 0.0], abs=1e-12)
     assert s["volume"]["A"] == pytest.approx(0.0, abs=1e-12)
-    assert s["contact"]["A"] == pytest.approx(0.8)  # 上面の頂点(z 0.8)から真の接する面(床 z 0)まで
-    no_fill = bim_object_score.score_objects([a], [_cube(in_a, [1.0, 0.6, 0.8])])
-    assert no_fill["contact"]["A"] is None
+    assert s["contact"]["A"] is None  # 補完の印が無い
+    floor = -0.4  # 中心からの相対の床の高さ
+    inner = [[-0.3, -0.1, floor + 0.002], [0.3, -0.1, floor + 0.002], [0.0, 0.2, floor + 0.002]]
+    up = [[x, y, floor + 0.8] for x, y, _ in inner]
+    edge = [[-0.49, -0.1, floor + 0.015], [-0.3, -0.1, floor + 0.015], [-0.4, 0.2, floor + 0.015]]  # 縁から 1 cm
+    c1 = bim_object_score.score_objects([a], [_with_filled(cube, [inner])])
+    assert c1["contact"]["A"] == pytest.approx(0.002) and c1["volume"]["A"] == pytest.approx(0.0, abs=1e-9)
+    c2 = bim_object_score.score_objects([a], [_with_filled(cube, [inner, up])])
+    assert c2["contact"]["A"] == pytest.approx(0.8)  # 内側の高さ 0.8 の面(真の接する面 z 0 から)
+    assert bim_object_score.score_objects([a], [_with_filled(cube, [edge])])["contact"]["A"] is None  # 縁の帯
+    assert bim_object_score.score_objects([a], [_cube(in_a, [1.0, 0.6, 0.8], filled_top=True)])["contact"]["A"] is None
     open_cube = _cube(in_a, [1.0, 0.6, 0.8])
-    open_cube["faces"], open_cube["flags"] = open_cube["faces"][2:], open_cube["flags"][2:]  # 2 面を除く(穴を塞いで数える)
+    open_cube["faces"], open_cube["flags"] = open_cube["faces"][2:], open_cube["flags"][2:]  # d 辺を共有する 2 面を除く
     assert bim_object_score.score_objects([a], [open_cube])["volume"]["A"] == pytest.approx(0.0, abs=1e-9)
+    bowtie = _cube(in_a, [1.0, 0.6, 0.8])  # e 頂点 0 だけを共有する 2 面 [0, 1, 3]・[0, 4, 5] を除く
+    keep = np.ones(12, bool)
+    keep[[0, 4]] = False
+    bowtie["faces"], bowtie["flags"] = bowtie["faces"][keep], bowtie["flags"][keep]
+    assert bim_object_score.score_objects([a], [bowtie])["volume"]["A"] == pytest.approx(0.0, abs=1e-9)
 
 
 @pytest.fixture(scope="module")
@@ -104,7 +139,8 @@ def room_runs(tmp_path_factory: pytest.TempPathFactory) -> dict[bool, dict[str, 
     for labels in (False, True):
         job = tmp_path_factory.mktemp("labels" if labels else "plain")
         table = [{"no": 1, "name": "cabinet"}] if labels else []
-        head = bim_room.objects_header(room.points, spec, labels=table)
+        head = bim_room.objects_header(room.points, spec, labels=table,
+                                       panoramas=bim_room.objects_panoramas(spec, boxes))
         obj_labels = room.object_labels if labels else np.zeros(len(room.points), np.uint8)
         bim_room.write_objects_job(job, head, room.points - origin, room.colors, obj_labels)
         started = time.monotonic()
@@ -141,13 +177,8 @@ def _contact_and_volume(run: dict[str, Any]) -> None:
     for name in ("A", "B", "C"):
         assert s["contact"][name] is not None and s["contact"][name] <= CONTACT_TOL, (name, s["contact"])
         assert abs(s["volume"][name]) <= VOLUME_TOL, (name, s["volume"])
-
-
-# 2026-11-04 の実測(間隔 5 mm、ラベルあり): 接触面の距離 A 0.80 m・B 0.060 m・C 0.100 m、体積の差 A −27%・B −36%・C −29%。
-# 原因は試験の形と数え方の側にある(実装の不具合ではない): 2 つのパノラマから見えない面(A の −y、B の 3 面、C の +y と底)に
-# 点が無く、Poisson 法のふくらみを膜の削除が削った穴が残る。補完で足した面に底の縁の面(3 cm の帯の向こう)が入る。箱 A が
-# H 形鋼の柱(4.0, 1.5)に食い込み、柱の面にも補う点ができる。機能設計 §19.13 の決め直し待ち(報告済み)。
-KNOWN = pytest.mark.xfail(strict=True, reason="機能設計 §19.13.1 の箱の見えと数え方の決め直し待ち(上の実測)")
+    touching = {name: s["record"][name]["touchingNames"] for name in ("A", "B", "C")}
+    assert touching == {"A": ["floor"], "B": ["floor"], "C": ["west"]}, touching
 
 
 def test_ut_2781_plain(room_runs: dict[bool, dict[str, Any]]) -> None:
@@ -158,7 +189,6 @@ def test_ut_2781_plain(room_runs: dict[bool, dict[str, Any]]) -> None:
     print("UT-2781", json.dumps(run["score"]["record"], ensure_ascii=False, default=str))
 
 
-@KNOWN
 def test_ut_2781_contact_volume(room_runs: dict[bool, dict[str, Any]]) -> None:
     """UT-2781 ラベルなしの合成の部屋の接触面 5 mm・体積 ±5%。"""
     _contact_and_volume(room_runs[False])
@@ -175,7 +205,6 @@ def test_ut_2782_labels(room_runs: dict[bool, dict[str, Any]]) -> None:
     assert items[pairs["B"]]["nameCandidate"] is None and items[pairs["C"]]["nameCandidate"] is None
 
 
-@KNOWN
 def test_ut_2782_contact_volume(room_runs: dict[bool, dict[str, Any]]) -> None:
     """UT-2782 ラベルありの合成の部屋の接触面 5 mm・体積 ±5%。"""
     _contact_and_volume(room_runs[True])
