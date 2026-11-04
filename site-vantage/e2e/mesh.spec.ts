@@ -58,6 +58,7 @@ test('メッシュ化の見本 クロップの箱を実行して済みになり�
 
   // 推論の部品の調べが通ると、メッシュ化の節が「使える」になり、箱が範囲になる。
   await expect(launched.testId('mesh-section')).toHaveAttribute('data-state', 'usable', { timeout: WAIT_MS });
+  await launched.openSection('mesh');
   await expect(launched.testId('mesh-range')).toBeVisible();
   await launched.testId('mesh-conditions').locator('summary').click();
   await launched.testId('mesh-voxel').selectOption(VOXEL);

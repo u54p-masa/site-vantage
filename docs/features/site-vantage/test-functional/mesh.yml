@@ -248,9 +248,9 @@ cases:
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。FT-1107 の手順 1 で「試験 登録」として保存する。"
     steps:
       - "mesh-register を押し、item-dialog が出るまで待つ。item-file の名前と item-title の値を読む。item-submit を押し、item-dialog が消えるまで待つ。"
-      - "右パネルの「ライブラリ」のタブで library-item の題を読む。"
-      - "Alpha 現場を開いて落ち着くのを待つ。library-item を view-canvas の点の画素へドラッグして放し、place-dialog の place-submit を押す。「3D モデル」のタブで、3D モデルの口の行の題と読み込みの状態を読む。"
-      - "Mesh 部屋を開き、保存した結果を一覧から削除する(FT-1108 の手順 5)。ライブラリのタブの library-item を読む。"
+      - "手順 RT で library の区画を開き、library-item の題を読む。"
+      - "Alpha 現場を開いて落ち着くのを待つ。library-item を view-canvas の点の画素へドラッグして放し、place-dialog の place-submit を押す。手順 RT で models の区画を開き、3D モデルの口の行の題と読み込みの状態を読む。"
+      - "Mesh 部屋を開き、保存した結果を一覧から削除する(FT-1108 の手順 5)。手順 RT で library の区画を開き、library-item を読む。"
     expected:
       - "item-file が「試験 登録.glb」、item-title が「試験 登録」で、ファイルの選択を経ずに開く。"
       - "登録の後、library-item に「試験 登録」が 1 つ出る。"

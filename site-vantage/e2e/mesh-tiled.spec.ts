@@ -59,6 +59,7 @@ test('タイル化メッシュの見本 閾値を超える箱 BT を 2 × 2 の�
   await launched.waitSettled();
 
   await expect(launched.testId('mesh-section')).toHaveAttribute('data-state', 'usable', { timeout: WAIT_MS });
+  await launched.openSection('mesh');
   await expect(launched.testId('mesh-tiled-range-box')).toHaveClass(/\bon\b/);
 
   // 条件: 間引きを 5 cm にする。タイル化の条件は既定(閾値 15 m・タイル 10 m・重なり 1 m)のままで、箱(横 19 m)が閾値を超えて 2 × 2 に分かれる。

@@ -4,7 +4,6 @@
   },
   "top": {
     "toggleLeft": "左パネルの開閉",
-    "toggleRight": "右パネルの開閉",
     "language": "言語の切り替え",
     "theme": "テーマの切り替え",
     "themeToDark": "ダークへ切り替え",
@@ -503,9 +502,6 @@
       "fileTooLarge": "ファイルが大きすぎます(上限 1 GiB)。"
     },
     "tabs": {
-      "view": "表示",
-      "models": "3D モデル",
-      "library": "ライブラリ",
       "noSite": "左のパネルでサイトを選ぶと、そのサイトの 3D モデルを一覧します。"
     },
     "storage": {
@@ -2020,6 +2016,25 @@
       "noMap": "表示しているデータセットに 2D マップがありません。",
       "notPinned": "このサイトの PIN には 2D マップの置き方がありません。PIN を取り直してください。",
       "failed": "2D マップを読めませんでした。"
+    }
+  },
+  "rightToolbar": {
+    "label": "右パネルの区画",
+    "more": "その他の区画",
+    "poiNone": "左の一覧か 3D 表示で POI を選ぶと、ここに詳細が出ます。",
+    "section": {
+      "site": "サイトの情報",
+      "poi": "POI の詳細",
+      "measure": "計測",
+      "volume": "体積の計測",
+      "models": "3D モデル",
+      "library": "ライブラリ",
+      "aiLabel": "AI のラベル付け",
+      "plate": "プレートの読み取り",
+      "mesh": "メッシュ化",
+      "bim": "部材の当てはめ",
+      "settings": "表示の設定",
+      "cache": "キャッシュ"
     }
   }
 }

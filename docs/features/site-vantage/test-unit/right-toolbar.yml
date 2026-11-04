@@ -1,0 +1,212 @@
+# test-unit.yml の分割パーツ(右パネルの右ツールバー。shared/right-sections.ts と bridge-api.ts・settings-store.ts の右パネルの区画、renderer の right-toolbar-layout.ts・right-toolbar.ts・right-panel.ts・app-shell.ts・top-bar.ts の足し分と辞書)。帯は UT-3000〜UT-3099 / UT-W1700〜UT-W1799。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数と設定の読み・検証は値を直接渡して試す。部品はテンプレートの原文と辞書を照合する(詳細設計 §22.8)。
+# 除外: 部品の DOM と Angular の配線(ResizeObserver・押下・メニューの開閉)は単体試験で数えず、E2E の見本(e2e/right-toolbar.spec.ts)で見る。
+cases:
+  - id: UT-3000
+    type: blackbox
+    title: "isRightSection は 12 の区画の ID だけを受け、既定の区画は settings"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/right-sections.ts"
+    design_ref: "detailed-design.md §22.2"
+    spec_file: site-vantage/test/shared/right-sections.test.ts
+    implemented: true
+    input: "RIGHT_SECTIONS の各値・'view'・'tabs'・''・'Settings'・1・null・undefined・{}"
+    expected: "RIGHT_SECTIONS の 12 個だけ真。RIGHT_SECTIONS は詳細設計 §22.2 の順で、DEFAULT_RIGHT_SECTION は settings"
+
+  - id: UT-3001
+    type: blackbox
+    title: "設定の右パネルは区画を持ち、無い・知らない値は既定の区画で読み、開閉と幅はこれまでの値のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts"
+    design_ref: "detailed-design.md §22.2"
+    spec_file: site-vantage/test/shared/right-sections.test.ts
+    implemented: true
+    input: "normalizeSettings に a. panels.right = { open: false, width: 400 }(前の版) b. 同じに section: 'volume' c. section: 'view' d. section: 3 e. panels が無い"
+    expected: "a. { open: false, width: 400, section: 'settings' } b. section が volume c・d. section が settings で open と width は a と同じ e. DEFAULT_SETTINGS.panels.right(open 真・360・settings)"
+
+  - id: UT-3002
+    type: blackbox
+    title: "parseSettingsPatch は右パネルにだけ区画を受け、知らない区画・左パネルの区画は形の違い"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts"
+    design_ref: "detailed-design.md §22.2"
+    spec_file: site-vantage/test/shared/right-sections.test.ts
+    implemented: true
+    input: "a. { panels: { right: { section: 'mesh' } } } b. { panels: { right: { open: false, section: 'cache' } } } c. right.section が 'view'・1・null d. { panels: { left: { section: 'site' } } }"
+    expected: "a・b. 同じ値を写す c・d. null"
+
+  - id: UT-3003
+    type: blackbox
+    title: "SettingsStore.patch で区画だけを書くと開閉と幅を保ち、ファイルに残って次の起動で読める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts"
+    design_ref: "detailed-design.md §22.2"
+    spec_file: site-vantage/test/shared/right-sections.test.ts
+    implemented: true
+    input: "既定のストアに patch({ panels: { right: { section: 'library' } } })、続けて patch({ panels: { right: { open: false } } })、同じフォルダで作り直す"
+    expected: "1 回目の後 { open: true, width: 360, section: 'library' }、2 回目の後 { open: false, width: 360, section: 'library' }。作り直したストアも同じ値"
+
+  - id: UT-3010
+    type: blackbox
+    title: "pressSection は閉なら押した区画で開き、開で同じなら閉じて区画を残し、開で別なら替える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/right-toolbar-layout.ts"
+    design_ref: "detailed-design.md §22.3、functional-design.md §21.4"
+    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    implemented: true
+    input: "a. (false, 'site', 'volume') b. (false, 'volume', 'volume') c. (true, 'volume', 'volume') d. (true, 'volume', 'mesh')"
+    expected: "a. { open: true, section: 'volume' } b. { open: true, section: 'volume' } c. { open: false, section: 'volume' } d. { open: true, section: 'mesh' }"
+
+  - id: UT-3011
+    type: blackbox
+    title: "shownSection は覚えた区画が出さない区画なら既定の区画を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/right-toolbar-layout.ts"
+    design_ref: "detailed-design.md §22.3、functional-design.md §21.6"
+    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    implemented: true
+    input: "a. ('aiLabel', 空) b. ('aiLabel', {aiLabel}) c. ('bim', {aiLabel, plate, mesh})"
+    expected: "a. aiLabel b. settings c. bim"
+
+  - id: UT-3012
+    type: blackbox
+    title: "topItems は上段の 10 区画を 4 つのまとまりの順に並べ、2 つ目以降のまとまりの先頭に区切りを付ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/right-toolbar-layout.ts"
+    design_ref: "detailed-design.md §22.3、functional-design.md §21.3"
+    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    implemented: true
+    input: "topItems(空の集合)"
+    expected: "ID の列が site・poi・measure・volume・models・library・aiLabel・plate・mesh・bim で、divider が真なのは measure・models・aiLabel だけ"
+
+  - id: UT-3013
+    type: blackbox
+    title: "topItems は出さない区画を除き、まとまりの先頭が除かれたら残りの先頭に区切りを付け、空のまとまりは数えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/right-toolbar-layout.ts"
+    design_ref: "detailed-design.md §22.3、functional-design.md §21.7"
+    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    implemented: true
+    input: "a. {aiLabel, plate, mesh} b. {site, poi} c. {measure, volume}"
+    expected: "a. 7 件で bim の divider が真 b. 8 件で先頭の measure の divider が偽、models・aiLabel が真 c. 8 件で models の divider が真(区切りは 2 本)"
+
+  - id: UT-3014
+    type: blackbox
+    title: "foldTopItems は高さの和が収まれば畳まず、超えれば「⋯」の 40 px を先に数えて入る数だけを描く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/right-toolbar-layout.ts"
+    design_ref: "detailed-design.md §22.3、functional-design.md §21.8"
+    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    implemented: true
+    input: "既定の 10 件(高さの和 427 px)で available を 427・426・207・80・79・0・−5・NaN・Infinity"
+    expected: "描く数 / 畳む数が 427: 10 / 0、426: 8 / 2(「⋯」40 + 先頭 8 件 347 = 387 ≤ 426、9 件目で 427 > 426)、207: 3 / 7、80: 1 / 9、79: 0 / 10、0・−5・NaN: 0 / 10、Infinity: 10 / 0"
+
+  - id: UT-3015
+    type: blackbox
+    title: "hiddenSections は節の状態が hidden の区画だけを集める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/right-toolbar-layout.ts"
+    design_ref: "detailed-design.md §22.3、functional-design.md §21.7"
+    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    implemented: true
+    input: "a. { aiLabel: 'hidden', plate: 'hidden', mesh: 'hidden' } b. { aiLabel: 'listOnly', plate: 'unusable', mesh: 'usable' } c. { aiLabel: 'usable', plate: 'hidden', mesh: 'listOnly' }"
+    expected: "a. {aiLabel, plate, mesh} b. 空 c. {plate}"
+
+  - id: UT-3016
+    type: blackbox
+    title: "上段と下段で 12 の区画を 1 度ずつ持ち、下段は settings・cache で高さは 89 px"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/right-toolbar-layout.ts"
+    design_ref: "detailed-design.md §22.3"
+    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    implemented: true
+    input: "RIGHT_TOOLBAR_GROUPS・RIGHT_TOOLBAR_BOTTOM・bottomHeight()・RIGHT_TOOL_PX・RIGHT_TOOLBAR_GAP_PX・RIGHT_TOOLBAR_PX"
+    expected: "まとまりを平らにした列と下段をつないだ集合が RIGHT_SECTIONS と一致し重複が無い。下段は settings・cache。89・40・9・40"
+
+  - id: UT-3017
+    type: blackbox
+    title: "各区画の名前のキーが ja と en の辞書にあり、絵柄が空でなく、計測の絵柄は計測の距離の絵柄と同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/right-toolbar-layout.ts"
+    design_ref: "detailed-design.md §22.3、functional-design.md §21.3"
+    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    implemented: true
+    input: "RIGHT_SECTION_LABEL_KEYS と RIGHT_SECTION_ICONS の全区画、辞書 ja.json・en.json、KIND_ICONS.distance"
+    expected: "キーは rightToolbar.section.<ID> で両方の辞書に文字列がある。絵柄は空でない path。measure の絵柄は KIND_ICONS.distance と一致。rightToolbar.label・rightToolbar.more・rightToolbar.poiNone も両方にある"
+
+  - id: UT-3020
+    type: whitebox
+    title: "<sv-right-toolbar> のボタンは testId・aria-pressed・title・aria-label を持ち、全体は縦の toolbar"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/right-toolbar.ts"
+    design_ref: "detailed-design.md §22.4"
+    spec_file: site-vantage/test/renderer/app/right-toolbar-sources.test.ts
+    implemented: true
+    input: "right-toolbar.ts の原文"
+    expected: "'right-tool-' + の testId、[attr.aria-pressed]、[title] と [attr.aria-label] が同じ名前のキー、role=\"toolbar\" と aria-orientation=\"vertical\"、right-toolbar-more と 'right-toolbar-more-' + の testId、pressSection と foldTopItems と storage.refreshStatus を使う"
+
+  - id: UT-3021
+    type: whitebox
+    title: "トップバーに右パネルの開閉のボタンが無く、列は右ツールバーの幅を足して幅の計算から引く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/top-bar.ts, src/renderer/app/app-shell.ts"
+    design_ref: "detailed-design.md §22.6、functional-design.md §21.5"
+    spec_file: site-vantage/test/renderer/app/right-toolbar-sources.test.ts
+    implemented: true
+    input: "top-bar.ts・app-shell.ts の原文、辞書"
+    expected: "top-bar.ts に toggle-right と top.toggleRight が無く toggle-left は残る。app-shell.ts は <sv-right-toolbar と <sv-right-panel を置き、RIGHT_TOOLBAR_PX を列と幅の計算に使い、sv-right-tabs を使わない。辞書に top.toggleRight・model3d.tabs.view・model3d.tabs.models・model3d.tabs.library が無く model3d.tabs.noSite は残る"
+
+  - id: UT-3022
+    type: whitebox
+    title: "<sv-right-panel> は旧「表示」の区画を隠して置いたままにし、3D モデルとライブラリは出している間だけ置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/right-panel.ts"
+    design_ref: "detailed-design.md §22.5、functional-design.md §21.9"
+    spec_file: site-vantage/test/renderer/app/right-toolbar-sources.test.ts
+    implemented: true
+    input: "right-panel.ts の原文"
+    expected: "'right-section-' + の testId と [hidden] があり、10 の部品(sv-site-info・sv-poi-detail・sv-measure-panel・sv-volume-panel・sv-ai-label-section・sv-plate-section・sv-mesh-section・sv-bim-section・sv-settings-panel・sv-cache-panel)を置く。sv-model3d-panel と sv-library-panel は @if の中。model3d-storage-gate・model3d-no-site・right-poi-none を持つ"
+
+  - id: UT-3023
+    type: whitebox
+    title: "POI を選ぶと右パネルを開いて POI の詳細の区画にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/app-shell.ts"
+    design_ref: "detailed-design.md §22.6、functional-design.md §21.4"
+    spec_file: site-vantage/test/renderer/app/right-toolbar-sources.test.ts
+    implemented: true
+    input: "app-shell.ts の原文"
+    expected: "poi.selectedId() を読む effect が panels: { right: { open: true, section: 'poi' } } を書く"

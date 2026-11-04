@@ -26,6 +26,7 @@ async function pinAlpha(a: AppHandle): Promise<number> {
   await a.loginWithMandate(fake, fake.F1, 'inst1');
   await a.openSite('Alpha 現場');
   await a.waitSettled();
+  await a.openSection('cache');
   const drawn = await a.drawnPoints();
   await a.testId('cache-include-pois').check();
   await a.testId('cache-pin').click();

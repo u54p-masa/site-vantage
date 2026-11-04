@@ -104,6 +104,7 @@ test('FT-53 実 IVION のサイト RVCテスト２の点群が描かれる', asy
   await expect.poll(() => h.drawnPoints(), { timeout: 300_000, intervals: [1000] }).toBeGreaterThan(0);
   await h.page.waitForTimeout(60_000);
   const shot = await h.canvasShot();
+  await h.openSection('site');
   await h.shot('drawn');
   const r = { drawn: await h.drawnPoints(), status: await h.testId('view-drawn').locator('xpath=..').innerText(), failed: (await h.testId('view-failed').count()) > 0 ? await h.testId('view-failed').innerText() : null, rows: await h.testId('dataset-row').allInnerTexts(), info: await h.testId('site-info').innerText(), sd: stdev(shot.image), d: D(empty, shot.image), blocked: await h.blocked(), renderer: await h.webglRenderer() };
   const x = await judgeX(h);
@@ -127,6 +128,7 @@ test('FT-50 実 IVION でデータセットの一覧と切り替えが効く', a
   await settle(h);
   await waitStill(h);
   const headOf = () => h.testId('dataset-list').locator('xpath=preceding-sibling::div[contains(@class,"panel-head")][1]').innerText();
+  await h.openSection('site');
   const before = { rows: await h.testId('dataset-row').allInnerTexts(), head: await headOf(), info: await h.testId('site-info').innerText(), drawn: await h.drawnPoints() };
   const shot0 = (await h.canvasShot()).image;
   const toggle = h.testId('dataset-toggle').first();

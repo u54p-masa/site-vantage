@@ -65,6 +65,7 @@ async function openAiSite(a: AppHandle): Promise<void> {
   await a.openSite(AI_SITE_NAME);
   await a.waitSettled();
   await expect(a.testId('ai-label-section')).toHaveAttribute('data-state', 'usable');
+  await a.openSection('aiLabel');
 }
 
 test('AI のラベル付けの見本 パノラマを選んで語の指示で実行し、物の点にラベルの色が付き、保存して開き直すと戻る', async () => {

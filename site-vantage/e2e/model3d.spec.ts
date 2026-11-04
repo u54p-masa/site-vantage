@@ -175,7 +175,7 @@ async function ensureSiteList(a: AppHandle): Promise<void> {
 async function openAlpha(a: AppHandle): Promise<void> {
   await a.openSite('Alpha 現場');
   await a.waitSettled();
-  await a.testId('right-tab-models').click();
+  await a.openSection('models');
   await a.testId('model3d-list').waitFor();
 }
 
@@ -233,7 +233,7 @@ test('3D モデルの見本 (b) ライブラリへ登録し、そこから置く
   await app.waitSettled();
 
   // 登録(新しいカテゴリを作りながら)。
-  await app.testId('right-tab-library').click();
+  await app.openSection('library');
   await app.testId('library-list').waitFor();
   await chooseFile(app, () => app!.testId('library-add').click(), app.testId('library-add-file'), { name: 'pump.glb', buffer: cubeGlb(0.5) });
   await app.testId('item-dialog').waitFor();
@@ -258,7 +258,7 @@ test('3D モデルの見本 (b) ライブラリへ登録し、そこから置く
   await expect(app.testId('place-pos-x')).toHaveValue(String(hit.point.x));
   await expect(app.testId('place-submit')).toBeEnabled();
   await app.testId('place-submit').click();
-  await app.testId('right-tab-models').click();
+  await app.openSection('models');
   await expect.poll(async () => (await probe(app!)).rows.map((r) => [r.title, r.loadState])).toEqual([['pump', 'loaded']]);
   const row = (await probe(app)).rows[0]!;
   expect(row.position.x).toBeCloseTo(hit.point.x, 6);
@@ -271,7 +271,7 @@ test('3D モデルの見本 (b) ライブラリへ登録し、そこから置く
 
 /** ライブラリのタブで GLB を登録する(category が既存なら選び、無ければ新しいカテゴリとして作る)。 */
 async function registerLibraryItem(a: AppHandle, file: { name: string; buffer: Buffer }, category: string): Promise<void> {
-  await a.testId('right-tab-library').click();
+  await a.openSection('library');
   await a.testId('library-list').waitFor();
   const before = await a.testId('library-item').count();
   await chooseFile(a, () => a.testId('library-add').click(), a.testId('library-add-file'), file);
@@ -338,7 +338,7 @@ test('3D モデル: ライブラリのアイテムを 3D 表示へドラッグ&�
   await expect(app.testId('place-submit')).toBeEnabled();
   await app.testId('place-submit').click();
   await expect(app.testId('place-dialog')).toHaveCount(0);
-  await app.testId('right-tab-models').click();
+  await app.openSection('models');
   await expect.poll(async () => (await probe(app!)).rows.map((r) => [r.title, r.loadState])).toEqual([['valve', 'loaded']]);
   const row = (await probe(app)).rows[0]!;
   expect(row.position.x).toBeCloseTo(hit.point.x, 6);

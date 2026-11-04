@@ -1,0 +1,63 @@
+// 右ツールバー・右パネル・全体・トップバーの原文と辞書の照合(詳細設計 §22.4〜§22.6・§22.8)。
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = join(process.cwd(), 'src/renderer');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+const dict = (lang: string): Record<string, Record<string, unknown>> => JSON.parse(read(`i18n/${lang}.json`)) as Record<string, Record<string, unknown>>;
+
+describe('右ツールバーの部品', () => {
+  it('UT-3020 <sv-right-toolbar> のボタンは testId・aria-pressed・title・aria-label を持ち、全体は縦の toolbar', () => {
+    const src = read('app/right-toolbar.ts');
+    expect(src).toContain(`[attr.data-testid]="'right-tool-' + item.id"`);
+    expect(src).toContain(`[attr.data-testid]="'right-tool-' + id"`);
+    expect(src).toContain('[attr.aria-pressed]="shown() === item.id"');
+    expect(src).toContain('[title]="i18n.t(labels[item.id])" [attr.aria-label]="i18n.t(labels[item.id])"');
+    expect(src).toContain('role="toolbar" aria-orientation="vertical"');
+    expect(src).toContain('data-testid="right-toolbar-more"');
+    expect(src).toContain(`[attr.data-testid]="'right-toolbar-more-' + item.id"`);
+    for (const name of ['pressSection(', 'foldTopItems(', 'refreshStatus()']) expect(src).toContain(name);
+  });
+
+  it('UT-3021 トップバーに右パネルの開閉のボタンが無く、列は右ツールバーの幅を足して幅の計算から引く', () => {
+    const top = read('app/top-bar.ts');
+    expect(top).not.toContain('toggle-right');
+    expect(top).not.toContain('top.toggleRight');
+    expect(top).toContain('data-testid="toggle-left"');
+    const shell = read('app/app-shell.ts');
+    expect(shell).toContain('<sv-right-toolbar');
+    expect(shell).toContain('<sv-right-panel');
+    expect(shell).not.toContain('sv-right-tabs');
+    expect(shell).toContain('parts.push(`${RIGHT_TOOLBAR_PX}px`)');
+    expect(shell).toContain('fitColumns(this.windowWidth() - RIGHT_TOOLBAR_PX');
+    expect(shell).toContain('window.innerWidth - RIGHT_TOOLBAR_PX');
+    for (const lang of ['ja', 'en']) {
+      const d = dict(lang);
+      expect(d['top']).not.toHaveProperty('toggleRight');
+      const tabs = (d['model3d'] as Record<string, Record<string, unknown>>)['tabs'];
+      expect(Object.keys(tabs!)).toEqual(['noSite']);
+    }
+  });
+
+  it('UT-3022 <sv-right-panel> は旧「表示」の区画を隠して置いたままにし、3D モデルとライブラリは出している間だけ置く', () => {
+    const src = read('app/right-panel.ts');
+    const tpl = src.slice(src.indexOf('template:'), src.indexOf('styles:'));
+    for (const id of ['site', 'poi', 'measure', 'volume', 'aiLabel', 'plate', 'mesh', 'bim', 'settings', 'cache']) expect(tpl).toContain(`data-testid="right-section-${id}" [hidden]="shown() !== '${id}'"`);
+    for (const tag of ['sv-site-info', 'sv-poi-detail', 'sv-measure-panel', 'sv-volume-panel', 'sv-ai-label-section', 'sv-plate-section', 'sv-mesh-section', 'sv-bim-section', 'sv-settings-panel', 'sv-cache-panel']) expect(tpl).toContain(`<${tag} />`);
+    const fill = tpl.slice(tpl.indexOf("@if (shown() === 'models' || shown() === 'library')"));
+    expect(fill.length).toBeLessThan(tpl.length);
+    expect(fill).toContain('<sv-model3d-panel');
+    expect(fill).toContain('<sv-library-panel');
+    expect(tpl.indexOf('<sv-model3d-panel')).toBeGreaterThan(tpl.indexOf("@if (shown() === 'models' || shown() === 'library')"));
+    for (const id of ['model3d-storage-gate', 'model3d-no-site', 'right-poi-none']) expect(tpl).toContain(`data-testid="${id}"`);
+    expect(src).toContain('.section[hidden] { display: none; }');
+  });
+
+  it('UT-3023 POI を選ぶと右パネルを開いて POI の詳細の区画にする', () => {
+    const shell = read('app/app-shell.ts');
+    const at = shell.indexOf('this.poi.selectedId()');
+    expect(at).toBeGreaterThan(0);
+    expect(shell.slice(at, at + 400)).toContain("panels: { right: { open: true, section: 'poi' } }");
+  });
+});

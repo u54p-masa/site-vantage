@@ -238,6 +238,7 @@ test('プレートからパノラマの見本 一覧で記録を選ぶと、代�
   await a.openSite(PLATE_SITE_NAME);
   await a.waitSettled();
   await expect(a.testId('plate-section')).toHaveAttribute('data-state', 'usable', { timeout: WAIT_MS });
+  await a.openSection('plate');
   const ids = await a.testId('plate-group').evaluateAll((els) => els.map((e) => e.getAttribute('data-group-id') ?? ''));
   for (const id of [...ids.filter((i) => !GROUPS.includes(i as (typeof GROUPS)[number])), ...GROUPS]) await a.testId(`plate-group-${id}`).setChecked(GROUPS.includes(id as (typeof GROUPS)[number]));
   await a.testId('plate-target-all').check();

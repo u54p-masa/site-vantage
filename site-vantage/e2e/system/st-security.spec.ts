@@ -590,6 +590,7 @@ test('ST-S10 既定のブラウザで開く先が選択中のインスタンス�
   await app.selectInstance('A');
   await app.testId('site-row').first().waitFor({ timeout: 30_000 });
   await app.openSite('S-A');
+  await app.openSection('site');
   await app.testId('site-info').getByText('https://evil.example.invalid/').click();
   await app.page.evaluate(() => window.open('https://evil.example.invalid/'));
   await sleep(1000);

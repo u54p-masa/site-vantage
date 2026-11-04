@@ -1,0 +1,83 @@
+# test-functional.yml の分割パーツ(右パネルの右ツールバー。FT-1700〜FT-1749)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。区画を開く手順 RT は §2.13。cleanup はすべて §2.6。
+# 正常系だけを置く(異常系・負荷は後の段)。
+
+cases:
+  - id: FT-1700
+    title: 右パネルが閉じているとき、右ツールバーのアイコンを押すと右パネルが開いてその区画が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-670"
+    design_ref: "functional-design.md §21.2, §21.4"
+    precondition: "接続先: 偽。手順 L の後、Alpha 現場を開く。right-tool-settings を押して右パネルを閉じ、right-panel が無いことを確かめる。"
+    steps:
+      - "right-toolbar と right-tool-volume が見えていることを読む。"
+      - "right-tool-volume を押す。"
+    expected:
+      - "right-panel が無くても right-toolbar が出ている。"
+      - "right-panel が出て right-section-volume が見え、volume-panel が見える。right-tool-volume の aria-pressed が true で、他のボタンは false。"
+    cleanup: "§2.6"
+
+  - id: FT-1701
+    title: 別のアイコンで区画が替わり、同じアイコンで右パネルが閉じて右ツールバーが残る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-671"
+    design_ref: "functional-design.md §21.4"
+    precondition: "FT-1700 の後。"
+    steps:
+      - "right-tool-site を押す。"
+      - "right-tool-site をもう一度押す。"
+    expected:
+      - "right-section-site が見え、right-section-volume が隠れる。right-tool-site の aria-pressed が true、right-tool-volume が false。"
+      - "right-panel が無くなり right-toolbar が残る。どのボタンも aria-pressed が false。"
+    cleanup: "§2.6"
+
+  - id: FT-1702
+    title: 上段の 4 つのまとまりと下段の並び、題、トップバーに右パネルの開閉が無いこと
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-672, AC-673"
+    design_ref: "functional-design.md §21.3, §21.4, §21.5"
+    precondition: "接続先: 偽。手順 L の後(推論の部品なし)。"
+    steps:
+      - "right-toolbar の中の right-tool-* と right-toolbar-divider を上から順に読み、各ボタンの title と aria-label を読む。toggle-right の数を読む。"
+      - "language を押して英語にし、同じものを読む。"
+    expected:
+      - "上段が site・poi・区切り・measure・volume・区切り・models・library・区切り・bim の順で、下段の settings・cache が下端に寄る(AI のラベル付け・プレート・メッシュ化は推論の部品が無いので出ない)。title と aria-label は ja の区画の名前で同じ。toggle-right は 0 件。"
+      - "title と aria-label が en の区画の名前に替わる。"
+    cleanup: "§2.6"
+
+  - id: FT-1703
+    title: 開いていた区画と幅が再起動の後も戻り、閉じたままなら閉じて起動する
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-674"
+    design_ref: "functional-design.md §21.6"
+    precondition: "接続先: 偽。手順 L の後。"
+    steps:
+      - "手順 RT で library を開き、right-panel の幅を読む。アプリを閉じて同じ user-data で手順 L をやり直す。"
+      - "right-tool-library を押して閉じ、アプリを閉じて手順 L をやり直す。"
+    expected:
+      - "right-section-library が見え、right-tool-library の aria-pressed が true。right-panel の幅は閉じる前と同じ。settings.json の panels.right.section が library。"
+      - "right-panel が無く right-toolbar が出ている。settings.json の panels.right は open が false で section が library のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-1704
+    title: POI を選ぶと、右パネルが閉じていても開いて POI の詳細の区画が出る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-676"
+    design_ref: "functional-design.md §21.4"
+    precondition: "接続先: 偽。手順 L の後、POI のある Alpha 現場を開く(poi.spec.ts の見本と同じ)。手順 RT で poi を開いて right-poi-none を読み、閉じる。"
+    steps:
+      - "POI の一覧の先頭の行を押す。"
+    expected:
+      - "right-panel が出て right-section-poi が見え、poi-detail が見える。right-tool-poi の aria-pressed が true。"
+    cleanup: "§2.6"

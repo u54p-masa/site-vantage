@@ -1,4 +1,4 @@
-// 全体(詳細設計 §1.4・機能設計 §2.2)。トップバーの下に左・中央・右のパネルを並べ、列の幅と開閉は設定へ保存する。右パネルはタブ(機能設計 §13.9)。
+// 全体(詳細設計 §1.4・機能設計 §2.2)。トップバーの下に左・中央・右のパネルと右ツールバーを並べ、列の幅と開閉は設定へ保存する。右パネルの区画は右ツールバーで切り替える(機能設計 §21)。
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { InstanceService } from '../services/instance.service.ts';
 import { PoiService } from '../services/poi.service.ts';
@@ -11,7 +11,9 @@ import { InstancePanel } from './instance-panel.ts';
 import { LoginSection } from './login-section.ts';
 import { NoticeBar } from './notice-bar.ts';
 import { PoiList } from './poi-list.ts';
-import { RightTabs } from './model3d/right-tabs.ts';
+import { RightPanel } from './right-panel.ts';
+import { RightToolbar } from './right-toolbar.ts';
+import { RIGHT_TOOLBAR_PX } from './right-toolbar-layout.ts';
 import { SiteList } from './site-list.ts';
 import { SPLITTER_PX, dragColumnWidth, fitColumns, trackSplitDrag } from './splitter.ts';
 import { TopBar } from './top-bar.ts';
@@ -20,7 +22,7 @@ import { Viewport } from './viewport.ts';
 @Component({
   selector: 'sv-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, PoiList, Viewport, RightTabs, ConfirmDialog, InstanceAddDialog],
+  imports: [TopBar, NoticeBar, InstancePanel, LoginSection, SiteList, DatasetList, PoiList, Viewport, RightPanel, RightToolbar, ConfirmDialog, InstanceAddDialog],
   host: { '(window:resize)': 'windowWidth.set(windowInnerWidth())' },
   template: `
     <sv-top-bar />
@@ -50,9 +52,10 @@ import { Viewport } from './viewport.ts';
       @if (panels().right.open) {
         <div class="splitter" data-testid="right-splitter" (pointerdown)="startDrag($event, 'right')"></div>
         <aside class="panel" data-testid="right-panel">
-          <sv-right-tabs />
+          <sv-right-panel />
         </aside>
       }
+      <sv-right-toolbar data-testid="right-toolbar" />
     </div>
     <sv-instance-add-dialog />
     <sv-confirm-dialog />
@@ -80,7 +83,8 @@ export class AppShell {
   readonly #displayed = computed(() => {
     const p = this.panels();
     const d = this.#dragging();
-    return fitColumns(this.windowWidth(), {
+    // 右ツールバーの幅を引いた残りで列を詰める(機能設計 §21.2)。
+    return fitColumns(this.windowWidth() - RIGHT_TOOLBAR_PX, {
       left: { open: p.left.open, width: d?.side === 'left' ? d.width : p.left.width },
       right: { open: p.right.open, width: d?.side === 'right' ? d.width : p.right.width },
     });
@@ -93,15 +97,17 @@ export class AppShell {
     if (p.left.open) parts.push(`${w.left}px`, `${SPLITTER_PX}px`);
     parts.push('minmax(0, 1fr)');
     if (p.right.open) parts.push(`${SPLITTER_PX}px`, `${w.right}px`);
+    parts.push(`${RIGHT_TOOLBAR_PX}px`);
     return parts.join(' ');
   });
 
   constructor() {
-    // POI を選んだら右パネルを開く(開閉の保存は機能設計 §2.7 に従う)。
+    // POI を選んだら右パネルを開いて POI の詳細の区画を出す(機能設計 §21.4。開閉と区画の保存は §21.6)。
     effect(() => {
       if (this.poi.selectedId() === null) return;
       untracked(() => {
-        if (!this.panels().right.open) void this.#settings.patch({ panels: { right: { open: true } } });
+        const right = this.panels().right;
+        if (!right.open || right.section !== 'poi') void this.#settings.patch({ panels: { right: { open: true, section: 'poi' } } });
       });
     });
   }
@@ -120,7 +126,7 @@ export class AppShell {
       e,
       (ev) => {
         const delta = side === 'left' ? ev.clientX - startX : startX - ev.clientX;
-        width = dragColumnWidth(side, start + delta, window.innerWidth, other);
+        width = dragColumnWidth(side, start + delta, window.innerWidth - RIGHT_TOOLBAR_PX, other);
         this.#dragging.set({ side, width });
       },
       () => {

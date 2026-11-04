@@ -104,6 +104,16 @@ export class AppHandle {
     return this.page.getByTestId(id);
   }
 
+  /** 手順 RT: 右パネルの区画を開く(機能試験仕様 §2.13)。 */
+  openSection(id: RightSectionName): Promise<void> {
+    return openSection(this.page, id);
+  }
+
+  /** 右パネルを閉じる(選択中の区画のアイコンをもう一度押す)。 */
+  closeRightPanel(): Promise<void> {
+    return closeRightPanel(this.page);
+  }
+
   /** 手順 A。 */
   async addInstance(url: string, name?: string): Promise<void> {
     const before = await this.testId('instance-row').count();
@@ -247,6 +257,42 @@ function logFiles(dir: string): string[] {
     else if (/\.log$|^LOG(\.old)?$/.test(name)) out.push(full);
   }
   return out;
+}
+
+/** 右パネルの区画の ID(src/shared/right-sections.ts の RIGHT_SECTIONS。機能設計 §21.3)。 */
+export type RightSectionName = 'site' | 'poi' | 'measure' | 'volume' | 'models' | 'library' | 'aiLabel' | 'plate' | 'mesh' | 'bim' | 'settings' | 'cache';
+
+/**
+ * 手順 RT: 右ツールバーで区画を開く(機能試験仕様 §2.13、詳細設計 §22.7)。すでに出ていれば何もしない。
+ * アイコンが「⋯」へ畳まれていればメニューから選ぶ。区画の中身が見えるまで待つ。
+ */
+export async function openSection(page: Page, id: RightSectionName): Promise<void> {
+  const button = page.getByTestId(`right-tool-${id}`);
+  const more = page.getByTestId('right-toolbar-more');
+  // AI のラベル付け・プレート・メッシュ化のアイコンは推論の部品の状態が分かるまで出ないので、アイコンか「⋯」が出るまで待つ(機能設計 §21.7)。
+  await expect(button.or(more).first()).toBeVisible({ timeout: WAIT_MS });
+  const pressed = (await button.count()) > 0 && (await button.getAttribute('aria-pressed')) === 'true';
+  if (!pressed || (await page.getByTestId('right-panel').count()) === 0) {
+    if ((await button.count()) > 0) await button.click();
+    else {
+      await more.click();
+      await page.getByTestId(`right-toolbar-more-${id}`).click();
+    }
+  }
+  await expect(page.getByTestId(`right-section-${id}`)).toBeVisible({ timeout: WAIT_MS });
+}
+
+/** 右パネルを閉じる(選択中の区画のアイコンをもう一度押す)。閉じていれば何もしない。 */
+export async function closeRightPanel(page: Page): Promise<void> {
+  if ((await page.getByTestId('right-panel').count()) === 0) return;
+  const selected = page.locator('[data-testid^="right-tool-"][aria-pressed="true"]');
+  if ((await selected.count()) > 0) await selected.first().click();
+  else {
+    // 畳まれた区画を出している: 「⋯」のメニューから同じ区画を選ぶと閉じる。
+    await page.getByTestId('right-toolbar-more').click();
+    await page.locator('[data-testid^="right-toolbar-more-"].selected').first().click();
+  }
+  await expect(page.getByTestId('right-panel')).toHaveCount(0, { timeout: WAIT_MS });
 }
 
 /** 手順 L まで行ったアプリを返す。作業フォルダは前回の残りを消して作る。 */

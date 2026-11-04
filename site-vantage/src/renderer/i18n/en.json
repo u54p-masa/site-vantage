@@ -4,7 +4,6 @@
   },
   "top": {
     "toggleLeft": "Toggle left panel",
-    "toggleRight": "Toggle right panel",
     "language": "Switch language",
     "theme": "Switch theme",
     "themeToDark": "Switch to dark",
@@ -503,9 +502,6 @@
       "fileTooLarge": "The file is too large (limit 1 GiB)."
     },
     "tabs": {
-      "view": "View",
-      "models": "3D models",
-      "library": "Library",
       "noSite": "Select a site in the left panel to list its 3D models."
     },
     "storage": {
@@ -2020,6 +2016,25 @@
       "noMap": "The shown datasets have no 2D map.",
       "notPinned": "The PIN of this site has no 2D map placement. Pin the site again.",
       "failed": "Could not read the 2D map."
+    }
+  },
+  "rightToolbar": {
+    "label": "Right panel sections",
+    "more": "More sections",
+    "poiNone": "Select a POI in the list on the left or in the 3D view to see its details here.",
+    "section": {
+      "site": "Site information",
+      "poi": "POI details",
+      "measure": "Measure",
+      "volume": "Volume measurement",
+      "models": "3D models",
+      "library": "Library",
+      "aiLabel": "AI labeling",
+      "plate": "Plate reading",
+      "mesh": "Meshing",
+      "bim": "Element fitting",
+      "settings": "Display settings",
+      "cache": "Cache"
     }
   }
 }

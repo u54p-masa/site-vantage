@@ -137,7 +137,14 @@ const greenReads = (since: number): number => fake!.records.slice(since).filter(
 /** 口 C(キャッシュ。test-functional.md §2.7)の cloud の数。 */
 const cloudStats = (app: AppHandle): Promise<{ hits: number; fetches: number; writes: number }> =>
   app.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { cacheStats(): { cloud: { hits: number; fetches: number; writes: number } } } }).__siteVantageTest.cacheStats().cloud);
-const extent = async (app: AppHandle): Promise<string> => /([\d.]+ × [\d.]+ × [\d.]+)/.exec(await app.testId('site-info').innerText())?.[1] ?? '';
+/** サイトの情報の文。サイトの情報の区画を開いて読み、表示の設定の区画へ戻す(機能設計 §21.3)。 */
+const siteInfoText = async (app: AppHandle): Promise<string> => {
+  await app.openSection('site');
+  const text = await app.testId('site-info').innerText();
+  await app.openSection('settings');
+  return text;
+};
+const extent = async (app: AppHandle): Promise<string> => /([\d.]+ × [\d.]+ × [\d.]+)/.exec(await siteInfoText(app))?.[1] ?? '';
 const fit = async (app: AppHandle): Promise<void> => {
   await app.testId('view-fit').click();
   await app.waitSettled();
@@ -266,7 +273,7 @@ test('FT-402 サイトを開いていない間とサイトの箱が無い間は�
   await h1.waitHeld(1);
   await h2.waitHeld(1);
   await app.page.waitForTimeout(1_000);
-  const s1 = { extent: await extent(app), info: (await app.testId('site-info').innerText()).replace(/\n/g, ' | '), toggleDisabled: await app.testId('crop-toggle').isDisabled(), resetDisabled: await app.testId('crop-reset').isDisabled() };
+  const s1 = { extent: await extent(app), info: (await siteInfoText(app)).replace(/\n/g, ' | '), toggleDisabled: await app.testId('crop-toggle').isDisabled(), resetDisabled: await app.testId('crop-reset').isDisabled() };
   await app.testId('crop-toggle').click({ force: true });
   await app.page.waitForTimeout(500);
   const s1b = { checked: await app.testId('crop-toggle').isChecked(), cropping: await app.testId('view-cropping').count() };

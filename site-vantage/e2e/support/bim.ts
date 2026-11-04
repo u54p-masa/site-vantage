@@ -46,6 +46,7 @@ export const bimLayer = (a: AppHandle): Promise<BimLayerProbe | null> => mainHoo
 export async function openRoom(a: AppHandle, siteName: string): Promise<void> {
   await a.openSite(siteName);
   await a.waitSettled();
+  await a.openSection('bim');
   await expect(a.testId('bim-section')).toBeVisible();
   // 調べが済むまでは bim-unusable(導入なし等)が出うるので、版の行か理由の確定を待ってから見る。
   try {

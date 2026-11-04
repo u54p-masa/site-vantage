@@ -100,6 +100,7 @@ test('計測の見本 既知の点を拾って距離・面積・角度・高さ�
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await app.openSite('Measure 棟');
   await app.waitSettled();
+  await app.openSection('measure');
   await expect(app.testId('measure-panel')).toBeVisible();
   const at = await locate(app);
 

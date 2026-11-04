@@ -1,4 +1,4 @@
-// トップバー(機能設計 §2.3)。意匠は lib-app-header の値を写す(帯 26px・--surface の地・下端は内側の影・文字 12px)。部品は取り込まない(詳細設計 §4.3)。
+// トップバー(機能設計 §2.3)。右パネルの開閉は右ツールバーで行うので置かない(機能設計 §21.5)。意匠は lib-app-header の値を写す(帯 26px・--surface の地・下端は内側の影・文字 12px)。部品は取り込まない(詳細設計 §4.3)。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal } from '@angular/core';
 import type { OfflineReason } from '../../shared/bridge-api.ts';
 import { I18nService } from '../services/i18n.service.ts';
@@ -41,9 +41,6 @@ export function offlineTooltipText(t: (key: string, params?: Readonly<Record<str
         }
       </div>
     }
-    <button type="button" class="icon-btn" data-testid="toggle-right" [title]="i18n.t('top.toggleRight')" [attr.aria-label]="i18n.t('top.toggleRight')" [attr.aria-pressed]="panels().right.open" (click)="togglePanel('right')">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" fill="none" stroke="currentColor" /><rect x="10" y="3" width="4" height="10" fill="currentColor" /></svg>
-    </button>
   `,
   styles: `
     :host { position: relative; z-index: var(--z-menu); display: flex; flex: none; align-items: center; column-gap: 8px; min-height: 26px; padding-inline: 4px;
@@ -81,7 +78,7 @@ export class TopBar {
   /** 印のツールチップ: 理由と最後にオンラインだった時刻(詳細設計 §8.10.4)。 */
   protected readonly offlineTooltip = computed(() => offlineTooltipText((key, params) => this.i18n.t(key, params), this.instances.offlineReason(), this.instances.selected()?.lastOnlineAt ?? null));
 
-  protected togglePanel(side: 'left' | 'right'): void {
+  protected togglePanel(side: 'left'): void {
     void this.#settings.patch({ panels: { [side]: { open: !this.panels()[side].open } } });
   }
 

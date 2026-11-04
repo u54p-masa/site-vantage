@@ -35,6 +35,7 @@ updated: 2026-11-04
 | 19. 広い範囲のタイル化メッシュ | [detailed-design/mesh-tiled.md](detailed-design/mesh-tiled.md)(§19〜§19.4)、[detailed-design/mesh-tiled-2.md](detailed-design/mesh-tiled-2.md)(§19.5〜§19.13) |
 | 20. 部材の残りの点群のオブジェクト化 | [detailed-design/bim-residual.md](detailed-design/bim-residual.md)(§20〜§20.6)・[detailed-design/bim-residual-infer.md](detailed-design/bim-residual-infer.md)(§20.7〜§20.13) |
 | 21. パノラマの表示と 2D フロアマップ | [detailed-design/pano-map.md](detailed-design/pano-map.md) |
+| 22. 右パネルの右ツールバー | [detailed-design/right-toolbar.md](detailed-design/right-toolbar.md) |
 
 ## 1. ファイル構成設計
 
@@ -107,7 +108,8 @@ POI の表示で足す・変えるファイルは §9.1。
 | `services/site.service.ts` | 新規 | サイトの選択・セッションの世代・データセットの表示の状態 |
 | `services/notice.service.ts` | 新規 | 知らせの重複の抑止(§5.7) |
 | `services/node-decoder.service.ts`・`view/node-decoder.worker.ts`・`view/node-decode.ts` | MM `morton-decoder.ts`。色は `bundle-editor/packages/core/src/potree/morton.ts` の `readWord`・`decodeColor` | worker プールと純関数の復号とマスクの適用(§2.4)。BROTLI の位置と色の語だけで、平文の分岐は持たない |
-| `app/app-shell.ts`・`app/splitter.ts` | BE `app-shell.ts`・`split-ratio.ts` | 3 ペインの配置。幅と開閉は設定へ保存する |
+| `app/app-shell.ts`・`app/splitter.ts` | BE `app-shell.ts`・`split-ratio.ts` | 3 ペインと右ツールバーの配置。幅と開閉は設定へ保存する |
+| `app/right-toolbar.ts`・`app/right-toolbar-layout.ts`・`app/right-panel.ts` | mmview2 の右ツールバー | 右ツールバーと右パネルの区画の切り替え(§22) |
 | `app/top-bar.ts` | `ng-apps/projects/lib/src/lib/app-header/app-header.ts` | 帯 26px・`--surface`・下端の内側の影・文字 12px を写す。部品は取り込まない(機能設計 §1.2) |
 | `app/instance-panel.ts`・`app/login-section.ts`・`app/site-list.ts`・`app/dataset-list.ts`・`app/settings-panel.ts`・`app/site-info.ts`・`app/viewport.ts`・`app/status-line.ts`・`app/notice-bar.ts`・`app/instance-add-dialog.ts`・`app/confirm-dialog.ts` | 新規。`viewport.ts` と `dataset-list.ts` は BE の同名の形 | 画面の要素は機能設計 §2.2〜§2.8。ダイアログはレンダラで出す |
 
@@ -155,7 +157,7 @@ POI の表示で足す・変えるファイルは §9.1。
 | `version` | number | 1 | 新しい版は読めないものとして扱う |
 | `language` | `'ja'`・`'en'`・null | null | null は OS の言語(`app.getPreferredSystemLanguages()` の先頭が日本語なら `ja`、他は `en`) |
 | `theme` | `'light'`・`'dark'`・null | null | null は OS の設定。切り替えて初めて値を持つ |
-| `panels` | 左右の `{open, width}` | 開。左 280・右 360 px | 幅の範囲は左 220〜480・右 280〜560 px |
+| `panels` | 左右の `{open, width}`。右は `section` も持つ | 開。左 280・右 360 px・区画は表示の設定 | 幅の範囲は左 220〜480・右 280〜560 px。`section` は §22.2 |
 | `pointBudget` | number | 8,000,000 | 200 万・400 万・800 万・1,600 万・2,400 万・4,000 万・6,000 万・1 億のいずれか |
 | `pointSize` | number | 2 | 1〜5 の整数 |
 | `instances` | `{id, url, name}` の配列 | 空 | `id` はメインが発番する UUID。不正な行は読み飛ばす |

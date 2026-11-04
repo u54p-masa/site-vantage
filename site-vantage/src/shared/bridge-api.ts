@@ -13,6 +13,7 @@ import type { Model3dBridge } from './model3d-api.ts';
 import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
+import { DEFAULT_RIGHT_SECTION, type RightSectionId, isRightSection } from './right-sections.ts';
 
 export const CHANNELS = {
   settingsGet: 'settings:get',
@@ -66,6 +67,11 @@ export interface PanelSettings {
   readonly width: number;
 }
 
+/** 右パネルは最後に開いた区画も持つ(詳細設計 §22.2)。 */
+export interface RightPanelSettings extends PanelSettings {
+  readonly section: RightSectionId;
+}
+
 /** ライブラリの表示形式(大きいアイコン・小さいアイコン・リスト。機能設計 §13.13)。 */
 export const LIBRARY_VIEWS = ['icon-l', 'icon-s', 'list'] as const;
 export type LibraryView = (typeof LIBRARY_VIEWS)[number];
@@ -86,7 +92,7 @@ export interface AppSettings {
   readonly language: Language | null;
   /** null は OS の設定。切り替えて初めて値を持つ。 */
   readonly theme: Theme | null;
-  readonly panels: { readonly left: PanelSettings; readonly right: PanelSettings };
+  readonly panels: { readonly left: PanelSettings; readonly right: RightPanelSettings };
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
@@ -125,7 +131,7 @@ export interface Model3dSettingsPatch {
 export interface SettingsPatch {
   readonly language?: Language | null;
   readonly theme?: Theme | null;
-  readonly panels?: { readonly left?: Partial<PanelSettings>; readonly right?: Partial<PanelSettings> };
+  readonly panels?: { readonly left?: Partial<PanelSettings>; readonly right?: Partial<RightPanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
   /** クロップの箱の 1 組の書きか消し(列の全体は運ばない。詳細設計 §10.3.1)。 */
@@ -177,7 +183,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: null,
   panels: {
     left: { open: true, width: SETTINGS_LIMITS.leftPanel.default },
-    right: { open: true, width: SETTINGS_LIMITS.rightPanel.default },
+    right: { open: true, width: SETTINGS_LIMITS.rightPanel.default, section: DEFAULT_RIGHT_SECTION },
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
@@ -684,6 +690,16 @@ function parsePanelPatch(v: unknown, limit: { readonly min: number; readonly max
   return { ...(v['open'] === undefined ? {} : { open: v['open'] }), ...(v['width'] === undefined ? {} : { width: v['width'] }) };
 }
 
+/** 右パネルの変更は区画も受ける(詳細設計 §22.2)。知らない区画は形の違い。 */
+function parseRightPanelPatch(v: unknown): Partial<RightPanelSettings> | null {
+  if (!isRecord(v)) return null;
+  const { section, ...rest } = v;
+  if (section !== undefined && !isRightSection(section)) return null;
+  const panel = parsePanelPatch(rest, SETTINGS_LIMITS.rightPanel);
+  if (panel === null) return null;
+  return { ...panel, ...(section === undefined ? {} : { section }) };
+}
+
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
@@ -722,7 +738,7 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const p = v['panels'];
     if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right')) return null;
     const left = p['left'] === undefined ? undefined : parsePanelPatch(p['left'], SETTINGS_LIMITS.leftPanel);
-    const right = p['right'] === undefined ? undefined : parsePanelPatch(p['right'], SETTINGS_LIMITS.rightPanel);
+    const right = p['right'] === undefined ? undefined : parseRightPanelPatch(p['right']);
     if (left === null || right === null) return null;
     out.panels = { ...(left === undefined ? {} : { left }), ...(right === undefined ? {} : { right }) };
   }

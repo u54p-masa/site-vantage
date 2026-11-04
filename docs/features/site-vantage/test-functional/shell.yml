@@ -31,12 +31,12 @@ cases:
     design_ref: "functional-design.md §2.3"
     precondition: "接続先: 偽。手順 L の後、F1 に表示名 inst1 で手順 G。"
     steps:
-      - "トップバーの各要素の left を読む。toggle-left・theme・toggle-right の title を読む。"
+      - "トップバーの各要素の left を読む。toggle-left・theme の title と、toggle-right の数を読む。"
       - "top-title を読み、Alpha 現場を開いて、もう一度読む。"
       - "top-title の文字の中心と窓の中心の差を読む。"
     expected:
-      - "左から アプリのアイコン・toggle-left・top-title・language・theme・user-menu・toggle-right の順。"
-      - "toggle-left・theme・toggle-right はアイコンだけで、title が空でない。language は今の言語名を出す。アプリのアイコンは押しても状態が変わらない。"
+      - "左から アプリのアイコン・toggle-left・top-title・language・theme・user-menu の順。toggle-right は無い(右パネルの開閉は右ツールバー。機能設計 §21.5)。"
+      - "toggle-left・theme はアイコンだけで、title が空でない。language は今の言語名を出す。アプリのアイコンは押しても状態が変わらない。"
       - "ログイン直後は「SiteVantage — inst1」、サイトを開くと「SiteVantage — inst1 / Alpha 現場」。"
       - "タイトルの文字の中心と窓の中心の差が 80px 以内。"
     cleanup: "§2.6"
@@ -93,17 +93,17 @@ cases:
     cleanup: "§2.6(mmview2 では何も作っていない)"
 
   - id: FT-6
-    title: 左右のパネルをトップバーで開閉すると領域が畳まれ、開くと前の幅に戻り、3D 表示が歪まない
+    title: 左パネルをトップバーで、右パネルを右ツールバーで開閉すると領域が畳まれ、開くと前の幅に戻り、3D 表示が歪まない
     origin: agent
     status: active
     priority: high
-    design_ref: "functional-design.md §2.3, §2.7"
+    design_ref: "functional-design.md §2.3, §2.7, §21.4"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Beta 倉庫を開いて落ち着くのを待つ。"
     steps:
       - "左パネルの幅を 300px へドラッグする。B(青)の幅 ÷ 高さを読む。"
       - "toggle-left を押す。left-panel・left-splitter の有無、canvas の clientWidth・clientHeight・width・height、B(青)を読む。"
-      - "toggle-right を押す。同じものを読む。"
-      - "両方を開く。左パネルの幅、右パネルの幅を読む。"
+      - "選択中の右ツールバーのアイコンを押して右パネルを閉じる(closeRightPanel)。同じものを読む。"
+      - "toggle-left と手順 RT(settings)で両方を開く。左パネルの幅、右パネルの幅を読む。"
     expected:
       - "閉じるとパネルとスライドグリッドが無くなり、中央パネルの幅がその分だけ増える。"
       - "各時点で canvas の width ÷ height と clientWidth ÷ clientHeight の差が 1% 以内。"
@@ -238,9 +238,9 @@ cases:
     design_ref: "functional-design.md §2.9.1, §3.3"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Alpha 現場を開く。"
     steps:
-      - "言語を替え、theme を押し、左幅 300px、右パネルを閉じ、point-budget を 400 万点、point-size を 4、D2 の dataset-toggle を外す。"
+      - "言語を替え、theme を押し、左幅 300px、右パネルを閉じ(closeRightPanel)、point-budget を 400 万点、point-size を 4、D2 の dataset-toggle を外す。"
       - "settings.json を読む。閉じて手順 L。"
-      - "language、:root、左幅、right-panel の有無を読む。右パネルを開いて point-budget、point-size-value、幅を読む。instance-row、selected の行、site-row、top-title を読む。"
+      - "language、:root、左幅、right-panel の有無を読む。手順 RT(settings)で右パネルを開いて point-budget、point-size-value、幅を読む。instance-row、selected の行、site-row、top-title を読む。"
     expected:
       - "再起動の後、言語・テーマ・左幅 300・右は閉・点の上限 400 万・大きさ 4 が引き継がれ、右の幅は 360。"
       - "インスタンスの行は残り、どの行も選択されず、サイトとデータセットの節が無く、top-title は SiteVantage だけ。"

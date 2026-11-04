@@ -65,6 +65,7 @@ test('FT-1 初回の起動でトップバーと 3 パネルが並び、未選択
   await expect.soft(app.testId('user-menu')).toHaveCount(0);
   await expect.soft(app.testId('view-guide')).toBeVisible();
   await expect.soft(app.testId('site-info')).toHaveCount(0);
+  await app.openSection('site');
   await expect.soft(app.testId('right-panel')).toContainText('サイトを選ぶと情報が出ます。');
   await app.shot('initial');
 });
@@ -73,11 +74,13 @@ test('FT-2 トップバーの要素の順とタイトル', async () => {
   fake = await FakeIvion.start();
   const app = await start({ caseId: 'FT-2' });
   await app.loginWithMandate(fake, fake.F1, 'inst1');
-  const order = await app.page.evaluate(() => ['.app-icon', '[data-testid=toggle-left]', '[data-testid=top-title]', '[data-testid=language]', '[data-testid=theme]', '[data-testid=user-menu]', '[data-testid=toggle-right]'].map((s) => document.querySelector(s)?.getBoundingClientRect().left ?? null));
+  const order = await app.page.evaluate(() => ['.app-icon', '[data-testid=toggle-left]', '[data-testid=top-title]', '[data-testid=language]', '[data-testid=theme]', '[data-testid=user-menu]'].map((s) => document.querySelector(s)?.getBoundingClientRect().left ?? null));
   log('FT-2', { order });
   expect.soft(order.every((v) => v !== null)).toBe(true);
   expect.soft([...order].sort((a, b) => a! - b!)).toEqual(order);
-  for (const id of ['toggle-left', 'theme', 'toggle-right']) {
+  // 右パネルの開閉はトップバーに置かない(機能設計 §21.5)。
+  await expect.soft(app.testId('toggle-right')).toHaveCount(0);
+  for (const id of ['toggle-left', 'theme']) {
     expect.soft((await app.testId(id).innerText()).trim(), id).toBe('');
     expect.soft(((await app.testId(id).getAttribute('title')) ?? '').length, id).toBeGreaterThan(0);
   }
@@ -135,7 +138,7 @@ test('FT-4 メイン画面が ui/main-window.png と一致する(ライト・ダ
   const first = await rootVars(app, names);
   await app.shot(first.dark ? 'dark-1' : 'light-1');
   const layout = async (): Promise<Record<string, number | null>> =>
-    app.page.evaluate(() => Object.fromEntries(['top-title', 'language', 'theme', 'user-menu', 'toggle-left', 'toggle-right', 'instance-add', 'instance-row', 'site-filter', 'site-row', 'dataset-row', 'view-canvas', 'view-fit', 'view-drawn', 'point-budget', 'point-size', 'site-info', 'left-splitter', 'right-splitter'].map((id) => {
+    app.page.evaluate(() => Object.fromEntries(['top-title', 'language', 'theme', 'user-menu', 'toggle-left', 'right-toolbar', 'instance-add', 'instance-row', 'site-filter', 'site-row', 'dataset-row', 'view-canvas', 'view-fit', 'view-drawn', 'point-budget', 'point-size', 'site-info', 'left-splitter', 'right-splitter'].map((id) => {
       const r = document.querySelector(`[data-testid=${id}]`)?.getBoundingClientRect();
       return [id, r === undefined ? null : Math.round(r.left) * 10000 + Math.round(r.top)];
     })));
@@ -184,7 +187,7 @@ test('FT-6 左右のパネルの開閉で畳まれ、開くと前の幅に戻り
   await app.testId('toggle-left').click();
   await app.page.waitForTimeout(1000);
   const s1 = await read();
-  await app.testId('toggle-right').click();
+  await app.closeRightPanel();
   await app.page.waitForTimeout(1000);
   const s2 = await read();
   await app.shot('both-closed');
@@ -199,7 +202,7 @@ test('FT-6 左右のパネルの開閉で畳まれ、開くと前の幅に戻り
     if (s.b !== null && s0.b !== null) expect.soft(Math.abs(s.b.width / s.b.height - s0.b.width / s0.b.height) / (s0.b.width / s0.b.height)).toBeLessThanOrEqual(0.05);
   }
   await app.testId('toggle-left').click();
-  await app.testId('toggle-right').click();
+  await app.openSection('settings');
   await expect.soft.poll(() => width(app, 'left-panel')).toBe(300);
   await expect.soft.poll(() => width(app, 'right-panel')).toBe(360);
 });
@@ -437,7 +440,7 @@ test('FT-14 保存する設定が再起動後に引き継がれ、選択は引�
   await app.testId('point-budget').selectOption('4000000');
   await app.testId('point-size').fill('4');
   await app.testId('dataset-row').filter({ hasText: 'green' }).getByTestId('dataset-toggle').uncheck();
-  await app.testId('toggle-right').click();
+  await app.closeRightPanel();
   await app.page.waitForTimeout(500);
   const saved = settingsOf(app)!;
   const raw = readFileSync(join(app.userData, 'settings.json'), 'utf8');
@@ -447,7 +450,7 @@ test('FT-14 保存する設定が再起動後に引き継がれ、選択は引�
     lang: await app.testId('language').innerText(), dark: await app.page.evaluate(() => document.documentElement.classList.contains('dark')),
     left: await width(app, 'left-panel'), rp: await app.testId('right-panel').count(),
   };
-  await app.testId('toggle-right').click();
+  await app.openSection('settings');
   const r2 = {
     budget: await app.testId('point-budget').inputValue(), size: await app.testId('point-size-value').innerText(), right: await width(app, 'right-panel'),
     rows: await app.testId('instance-row').count(), selected: await app.page.locator('[data-testid=instance-row].selected').count(), sites: await app.testId('site-row').count(), title: await app.testId('top-title').innerText(),

@@ -41,10 +41,12 @@ test.afterEach(async () => {
 });
 
 const log = (id: string, o: unknown): void => console.log(`[${id}] ${JSON.stringify(o)}`);
-/** サイトの情報の範囲。サイトの情報は右パネルの「表示」のタブの中にある(機能設計 §13.9)ので、タブがあれば開いてから読む。 */
+/** サイトの情報の範囲。サイトの情報の区画を開いて読み、表示の設定の区画へ戻す(機能設計 §21.3)。 */
 const extent = async (app: AppHandle): Promise<string> => {
-  if ((await app.testId('right-tab-view').count()) > 0) await app.testId('right-tab-view').click();
-  return /([\d.]+ × [\d.]+ × [\d.]+)/.exec(await app.testId('site-info').innerText())?.[1] ?? '';
+  await app.openSection('site');
+  const text = await app.testId('site-info').innerText();
+  await app.openSection('settings');
+  return /([\d.]+ × [\d.]+ × [\d.]+)/.exec(text)?.[1] ?? '';
 };
 /**
  * 準備中のデータセットを待たずに、読み込み中のノードが無く表示点数が 2 秒変わらなくなるまで待つ。

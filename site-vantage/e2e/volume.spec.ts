@@ -71,6 +71,7 @@ test('体積(見本) 箱を平面図で囲んで求めると 800 m³ の ±2% �
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await app.openSite('Volume 箱');
   await app.waitSettled();
+  await app.openSection('volume');
 
   const scene = boxScene(0);
   await drawPolygon(app, scene.polygon);
@@ -116,6 +117,7 @@ test('体積(見本) 円錐を求めると 314.16 m³ の ±2% に収まる', as
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await app.openSite('Volume 円錐');
   await app.waitSettled();
+  await app.openSection('volume');
 
   const scene = coneScene(1);
   await drawPolygon(app, scene.polygon);

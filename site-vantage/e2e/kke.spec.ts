@@ -17,7 +17,10 @@ test('FT-53(抜粋) 実 IVION のサイト RVCテスト２の点群が描かれ�
     const drawn = await app.drawnPoints();
     expect(drawn).toBeGreaterThan(0);
     expect(drawn).toBeLessThanOrEqual(8_000_000);
+    await app.openSection('site');
     await expect(app.testId('site-info')).toContainText(account!.site);
+    // 右ツールバーと右パネルの区画の見え方を残す(機能設計 §21。サイトの情報の区画を開いた画面)。
+    await app.shot('right-toolbar');
     expect(await app.blocked()).toBe(0);
     expect(await app.findLeaks(kkeSecrets(account!))).toEqual([]);
   } finally {

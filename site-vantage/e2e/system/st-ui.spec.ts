@@ -171,10 +171,10 @@ test('ST-37 左右のパネルを開閉し、下限と上限の間で幅を変�
   const leftBefore = await width('left-panel');
   const rightBefore = await width('right-panel');
   await app.testId('toggle-left').click();
-  await app.testId('toggle-right').click();
+  await app.closeRightPanel();
   r['ratioClosed'] = await ratio('closed');
   await app.testId('toggle-left').click();
-  await app.testId('toggle-right').click();
+  await app.openSection('settings');
   await sleep(300);
   r['leftReopened'] = await width('left-panel');
   r['rightReopened'] = await width('right-panel');
@@ -444,7 +444,7 @@ test('ST-41 保存するものは再起動後に引き継がれ、選択と表�
   await app.page.keyboard.press('ArrowRight');
   await app.page.keyboard.press('ArrowRight');
   await expect(app.testId('point-size-value')).toHaveText('4 px');
-  await app.testId('toggle-right').click();
+  await app.closeRightPanel();
   await expect(app.testId('right-panel')).toHaveCount(0);
   await app.openSite('S-A');
   await app.testId('dataset-row').filter({ hasText: 'sa-red' }).getByTestId('dataset-toggle').click();
@@ -460,10 +460,10 @@ test('ST-41 保存するものは再起動後に引き継がれ、選択と表�
     selectedInstance: await app.page.locator('[data-testid=instance-row].selected').count(),
     guide: await app.testId('view-guide').count(),
   };
-  await app.testId('toggle-right').click();
+  await app.openSection('settings');
   const budget = await app.testId('point-budget').inputValue();
   const size = await app.testId('point-size-value').innerText();
-  await app.testId('toggle-right').click();
+  await app.closeRightPanel();
   const t = f.issueTokens('iv');
   await app.setTokens(f.F1, { accessToken: t.accessToken, refreshToken: t.refreshToken });
   await app.selectInstance('inst');

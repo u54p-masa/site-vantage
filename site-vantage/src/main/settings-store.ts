@@ -7,6 +7,7 @@ import {
   DEFAULT_SETTINGS,
   type Model3dSettings,
   type PanelSettings,
+  type RightPanelSettings,
   SETTINGS_LIMITS,
   type SettingsPatch,
   type SettingsUpdated,
@@ -26,6 +27,7 @@ import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
 import { filterSiteRows } from '../shared/site-rows.ts';
 import { isCacheLimit } from '../shared/cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, isMeasureDigit } from '../shared/measure.ts';
+import { DEFAULT_RIGHT_SECTION, isRightSection } from '../shared/right-sections.ts';
 import { normalizeInstanceUrl } from './instance-store.ts';
 import { writeJsonAtomic } from './json-file.ts';
 import { safeLog } from './safe-log.ts';
@@ -50,6 +52,12 @@ function readPanel(v: unknown, limit: { readonly min: number; readonly max: numb
     // 範囲の外は既定へ戻し、知らせない(機能設計 §3.3)。
     width: typeof width === 'number' && Number.isFinite(width) && width >= limit.min && width <= limit.max ? width : limit.default,
   };
+}
+
+/** 右パネルは開閉と幅に、最後に開いた区画を足して読む。無い・知らない区画は既定へ戻し、知らせない(詳細設計 §22.2)。 */
+function readRightPanel(v: unknown): RightPanelSettings {
+  const section = isRecord(v) ? v['section'] : undefined;
+  return { ...readPanel(v, SETTINGS_LIMITS.rightPanel), section: isRightSection(section) ? section : DEFAULT_RIGHT_SECTION };
 }
 
 /** 計測の桁は項目ごとに範囲の外を既定へ戻す(詳細設計 §13.3.2)。 */
@@ -88,7 +96,7 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
   return {
     language: language === 'ja' || language === 'en' ? language : null,
     theme: theme === 'light' || theme === 'dark' ? theme : null,
-    panels: { left: readPanel(panels['left'], SETTINGS_LIMITS.leftPanel), right: readPanel(panels['right'], SETTINGS_LIMITS.rightPanel) },
+    panels: { left: readPanel(panels['left'], SETTINGS_LIMITS.leftPanel), right: readRightPanel(panels['right']) },
     pointBudget: (SETTINGS_LIMITS.pointBudget.options as readonly unknown[]).includes(budget) ? (budget as number) : SETTINGS_LIMITS.pointBudget.default,
     pointSize: isPointSize(size) ? size : SETTINGS_LIMITS.pointSize.default,
     crops: readCropRows(o['crops'], instanceIds),

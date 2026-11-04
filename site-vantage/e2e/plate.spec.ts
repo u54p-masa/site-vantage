@@ -82,6 +82,7 @@ test('プレートの読み取りの見本 グループを選んで実行し、�
   await expect(launched.testId('ai-label-section')).toHaveAttribute('data-state', 'usable', { timeout: WAIT_MS });
   const section = launched.testId('plate-section');
   await expect(section).toHaveAttribute('data-state', 'usable', { timeout: WAIT_MS });
+  await launched.openSection('plate');
   await launched.shot('opened');
 
   // グループを 2 つだけ選ぶ(他の初めのグループは外す)。
