@@ -328,6 +328,32 @@ cases:
     input: "requestId 3 の segment と 7 の meshBuild を同時に流し、a. /v1/cancel {requestId: 7} b. /v1/job-progress の 3 と 7 c. 表に無い requestId の job-progress と cancel d. segment.py の CancelToken・Cancelled の出どころ"
     expected: "a は 7 の CancelToken だけに印が付き、3 は続く。b は 7 が meshBuild の段と進み、3 が §17.3.4 の形で state を持つ。c は §17.3.4 の形で答え、例外を投げない。d は progress.py の型と同じもの"
 
+
+  - id: UT-2195
+    type: blackbox
+    title: "main の組む入力(写り込みのマスクを行わないパノラマにも mask-<n> の塊があり、見出しの mask は偽)のジョブを開いて閉じられ、マスクは使わない"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/mesh/schema.py の expected_blobs、inference/src/sv_inference/input_job.py、inference/src/sv_inference/mesh/inputs.py"
+    design_ref: "detailed-design.md §17.3.4、detailed-design.md §17.7.2"
+    spec_file: site-vantage/inference/tests/test_input_job.py
+    implemented: true
+    input: "点 10・パノラマ 1 枚(depthSource cloud・mask 偽・estimate 偽)の見出しに、schema.layout を使わず mesh-input.ts と同じ並び(positions・colors・depth-0・count-0・mask-0)の塊の表を書き、a. 開く・塊 3 つ・閉じる b. 同じ見出しと入力で inputs.load c. mask-0 の塊を欠く見出しを開く"
+    expected: "a は 400 にならず {started: true} で子が done になる。b の PanoGrid の mask が None。c は 400"
+
+  - id: UT-2196
+    type: blackbox
+    title: "serve は標準入力の終わりでも、標準入力を開いたままの /v1/shutdown でも 0 で終わり、終わりの処理で落ちない"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/server.py の watch_stdin、inference/src/sv_inference/__main__.py の serve"
+    design_ref: "detailed-design.md §15.1.3、detailed-design.md §15.3.3"
+    spec_file: site-vantage/inference/tests/test_server.py
+    implemented: true
+    input: "tests/fakes/run.py の CPU のみの形で serve を子プロセスで起こし(鍵は全 0、core は書かせない)、準備の行を読んでから a. 標準入力を閉じる b. 標準入力を開いたまま署名した /v1/shutdown を送る"
+    expected: "a・b とも終わりの値が 0 で、標準エラーに「Fatal Python error」が無く、作業のフォルダに core が無い"
   - id: UT-W1170
     type: whitebox
     title: "input_job の状態ごとの分岐(閉じた後の塊・済んだ後の閉じる・取り消した後の結果)"

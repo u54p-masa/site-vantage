@@ -6,7 +6,7 @@ import { computed, signal } from '@angular/core';
 import type { AiStatus } from '../../shared/ai-api.ts';
 import type { AppSettings, AuthView, FloorView, SettingsPatch } from '../../shared/bridge-api.ts';
 import type { CropBox } from '../../shared/crop.ts';
-import type { MeshBridge, MeshConditions, MeshMarkKind, MeshPanoramaRef, MeshStats } from '../../shared/mesh-api.ts';
+import type { MeshBridge, MeshConditions, MeshListItem, MeshMarkKind, MeshPanoramaRef, MeshStats } from '../../shared/mesh-api.ts';
 import {
   checkTiledConditions,
   countTileStates,
@@ -124,6 +124,8 @@ export interface MeshTiledServiceDeps {
   floors(): readonly FloorView[] | null;
   /** §17 のメッシュ化に結果か実行があるか。 */
   meshBusy(): boolean;
+  /** 保存した結果の行を「保存した結果」の一覧(MeshService.items)へ足す。同じ ID の行は置き換える(機能設計 §18.10.1)。 */
+  putSaved(row: MeshListItem): void;
   /** 1 回の実行の段取りを作る(view は点群の表示ができる前は null)。 */
   createRun(view: MeshReaderView | null): TiledRunPort;
   confirmDiscard(): Promise<boolean>;
@@ -815,6 +817,18 @@ export class MeshTiledService {
       this.deleted.set(new Map());
       this.history.set([]);
       this.#show();
+      // 一覧に行を足し、途中の結果の要約を読み直す(保存が成り立った作業は途中の結果に数えない。機能設計 §18.9.5)。
+      const m = r.value.manifest;
+      this.#deps.putSaved({
+        id: r.value.resultId,
+        name: m.name ?? name,
+        faces: m.tiles.reduce((sum, t) => sum + (t.levels?.[0].faces ?? 0), 0),
+        savedAt: m.savedAt ?? this.#deps.now().toISOString(),
+        readable: true,
+        kind: 'meshTiled',
+        tiles: m.tiles.length,
+      });
+      void this.refreshWork();
       return true;
     } finally {
       this.op.set(null);

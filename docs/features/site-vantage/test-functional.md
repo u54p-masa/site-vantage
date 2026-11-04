@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-03
+updated: 2026-11-04
 ---
 
 # 機能試験仕様書(E2E)— SiteVantage — IVION のサイトの点群表示
@@ -23,6 +23,8 @@ updated: 2026-11-03
 | [`test-functional/cache-diff.yml`](test-functional/cache-diff.yml) | PIN の差分と取り直し、失敗、記録の欠け、索引、インスタンスの削除、実 IVION | FT-217〜FT-226 |
 | [`test-functional/cache-offline.yml`](test-functional/cache-offline.yml) | オフライン、キャッシュの節とオフラインの画面 | FT-240〜FT-253 |
 | [`test-functional/crop.yml`](test-functional/crop.yml) | 点群のクロップ表示 | FT-400〜FT-422 |
+| [`test-functional/mesh.yml`](test-functional/mesh.yml) | 箱の中の点群のメッシュ化とパノラマによる修正(正常系の基本) | FT-1100〜FT-1149 |
+| [`test-functional/mesh-tiled.yml`](test-functional/mesh-tiled.yml) | 広い範囲のタイル化メッシュ(正常系の基本) | FT-1300〜FT-1349 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -148,6 +150,34 @@ updated: 2026-11-03
 - 色: 取っ手と辺の色は点の色の判定(§2.2 の ±16)に入らない前提で、クロップ中も N をそのまま数える。取っ手が判定に入って N が狂うときは要確認として報告する。
 - 手順 W(保存を失敗させる): 起動の後、`user-data` の settings.json を消して同じ名前の空のフォルダを置く。戻すときはそのフォルダを消す。作業フォルダの中だけを触る。
 
+### 2.9. メッシュ化の試験(FT-1100〜FT-1149)
+
+見本は `site-vantage/e2e/mesh.spec.ts`。正常系の基本だけを置き、異常系・負荷・品質の合格線(要件 §4.16.7)は後の段と単体試験・総合試験が持つ。
+
+- 偽 IVION のサイト(メッシュ化と §2.10 のケースだけが F1 に足す。他のケースの一覧には出さない):
+  - Mesh 部屋(110)・D16(name `mesh-room`): 詳細設計 §17.8 の部屋の定義 `mesh-room.json` を `mesh_room.py` の `dump` で書いた点(全解像度・色)をデータセットにし、定義のパノラマ 3 枚を画像の一覧と `.nvr` で配る。`site_model` は建物 1・階 1 で、階の `scs_polygon` は部屋の床の矩形、`scs_z_min`・`scs_z_max` は床と天井の高さ。定義のクロップの箱を BM と書く。
+  - Mesh 大部屋(111)・D17(name `mesh-room-tiled`): 詳細設計 §19.8 の `mesh-room-tiled.json` を同じ形で配る(パノラマ 13 枚)。階 1 の `scs_polygon` は床 18 m × 14 m の矩形、高さは床から天井の 3 m。定義のクロップの箱(19 m × 15 m、角 0)を BT と書く。
+- 手順 I(推論の部品を置く): `e2e/fake-inference/install.ts` の `writeFakeInstall` を `inference: 'mesh'` で呼び、返った環境変数を手順 L に足す。形は既定で `gpu`、ケースが示すときだけ `cpu`。面張り・膜の削除・切り落とし・色付けは `site-vantage/inference/.venv` の本物、深度推定・写り込みのマスク・指摘は `tests/fakes/run.py` の偽(詳細設計 §17.8)。`.venv` に Open3D が無いホストではケースを blocked にする。
+- 手順 MB(箱を置く): 手順 L の後に F1 に手順 G を行ってアプリを閉じ、settings.json の `crops` に F1・対象サイトの行(箱は BM か BT。形は §2.8)を足し、手順 L をやり直す。対象サイトを開き、`view-cropping` が出て落ち着くまで待つ。
+- 口 R: レンダラの evaluate で `__siteVantageTestRenderer.meshRun()`(state・stage・読んだ点の数・段階の予定)と `meshLayer()`(描いている面の数 `faces`・印の種類ごとの数 `marks` の far・filled・suspect・pointed)を読む。
+- 口 P: 同じく `pickAt(x, y)`(`view-canvas` の左上からの px。当たりの `kind` が `cloud` か `mesh`)と `project(point)`(サイト座標の点の画面の px)。手順 MP(メッシュの画素を探す): `view-canvas` を 32 px の格子で `pickAt` し、`kind` が `mesh` の画素を中央に近い順に選ぶ。
+- 手順 MR(実行して結果まで): `mesh-run` を押し、`mesh-result` が出るまで待つ(上限 1,800 秒)。
+- 節の読み方: 節の状態は `mesh-section` の `data-state`、統計は `mesh-result` の中の行の `innerText`、印は `mesh-mark-<種類>` の行と `mesh-mark-count-<種類>`。確認のダイアログは `dialog`・`dialog-body`・`dialog-confirm`(削除は `dialog-remove`)・`dialog-cancel`。節の「見比べ」は `mesh-result` の中の `mesh-compare` のボタン、見比べの画面は `mesh-compare-canvas` で引く。
+- 保存のダイアログ(手順 SD): PLY の書き出しの前に、メインの evaluate で Electron の `dialog` の `showSaveDialog` を、作業フォルダの下の決めたパスを返し、渡された既定のファイル名を控える形に差し替える。
+- PLY の読み: `inference/.venv` の Python で、頭書きの `format` と `element`・`property` を読み、Open3D の `read_triangle_mesh` で頂点・面・色の数と座標を読む。
+- 画の比較は §2.2 の D。印の色は機能設計 §16.8.4 の 4 色で、§2.2 の色の画素の判定には使わない。
+
+### 2.10. タイル化メッシュの試験(FT-1300〜FT-1349)
+
+見本は `site-vantage/e2e/mesh-tiled.spec.ts`。偽 IVION のサイト・手順 I・MB・口 P・手順 SD・PLY の読みは §2.9 と同じ。
+
+- 口 T: レンダラの evaluate で `__siteVantageTestRenderer.meshTiledRun()`(state は idle・planning・running・cancelling・paused・done、タイルの状態ごとの数 `counts`、N `n`、実行中のタイルの名前 `running`)と `meshTiledLayer()`(タイルごとの名前・描いている段 `level`(0 が細かい段、1・2 が粗さの段、null は描いていない)・面の数)を読む。
+- 手順 TR(タイル化して結果まで): `mesh-tiled-run` を押し、`mesh-tiled-confirm` が出たら `mesh-tiled-confirm-start` を押し、口 T の state が done になるまで待つ(上限 3,600 秒)。
+- BT のタイル(機能設計 §18.2.2 の既定の条件): A1・B1・A2・B2。A 列は x の下端から 10 m、B 列は残りの 9 m、1 行は y の下端から 10 m、2 行は残りの 5 m。蛇行の順は A1・B1・B2・A2。
+- 地図のタイルを押す: `mesh-tile-map` の上でカーソルを動かし、`mesh-tile-map-tip` がそのタイルの名前を出す位置で押す。
+- 論理コアの数: メインの evaluate で Node の `os` の `availableParallelism()` を読む。
+- 待ちの上限: 手順 TR 以外のタイル化の実行も 3,600 秒。
+
 ## 3. 方針
 
 - 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・`user-data` のファイルを判定に使う。
@@ -155,6 +185,8 @@ updated: 2026-11-03
 - 分担: 性能(30 秒・30 fps)、メモリの上限の実測、実 IVION の承認によるログイン、Windows のパッケージの起動と実機の見た目・操作感は総合試験([test-system.md](test-system.md))が持つ。開発のコンテナはソフトウェア描画なので、機能試験では速さを判定しない。
 - 実 IVION では同じ状況を作れない失敗系は偽 IVION で、実データの形式への適合は kke で見る。
 - 分担(キャッシュ): 追い出しの順序の細部、ストレージの空きの不足、索引と台帳の書き込みの間隔と壊れた行、PIN の門の予算、キーと版の求め方は単体試験が持つ。キャッシュの効き目(2 回目の表示の速さ)は総合試験が持つ。
+- 分担(メッシュ化・タイル化): 膜・点群との距離・面の表裏・継ぎ目・粗さの段の面の数の合格線、Poisson 法の再現性、格子とボクセルと深さの自動の値は単体試験が持つ。時間・メモリ・フレームの時間と実物のデータの品質は総合試験が持つ。機能試験は今は正常系の基本だけを持ち、異常系と負荷は後の段で足す。
+- 画面の部品がまだ無い振る舞いのケースは `status: draft` で置き、部品ができたら手順を書いて active にする。
 
 ## 4. 最新の実施状況
 

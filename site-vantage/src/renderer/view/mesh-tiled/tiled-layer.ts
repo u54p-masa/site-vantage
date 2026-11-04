@@ -125,6 +125,7 @@ export class TiledLayer implements TiledViewPort {
       show: (tile, level, arrays) => this.#showTile(tile, level, arrays),
       hide: (tile) => this.#hide(tile),
       unreadable: () => this.#deps.requestRender(),
+      pending: () => this.#deps.requestRender(),
     };
     this.#loader = new TileLoader({ fetch: this.#deps.fetch, parse: parser.parse, sink, cloudLoading: () => this.#deps.cloudLoading() });
   }

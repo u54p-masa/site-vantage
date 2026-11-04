@@ -535,6 +535,26 @@ describe('UT-2479 実行の作業 ID は実行 ID と同じで、open-work・loa
   });
 });
 
+describe('UT-2486 保存が成り立った・保存した結果を開いて変えていない作業は途中の結果に数えない(要約は null、load・start は確かめずに捨てる)', () => {
+  it('a 保存の後の work は null、b 確かめなしの load が通る、c 面を削ると base 付きの要約に戻り確かめなしの load は conflict', async () => {
+    const h = tiledHarness(tmp);
+    const runId = await startRun(h);
+    await runAll(h, runId);
+    const before = await h.service.work(7);
+    expect(before.ok && before.value).toMatchObject({ state: 'done' });
+    const saved = await h.service.save({ workId: runId, name: 'F1', overwrite: false });
+    if (!saved.ok || saved.value.state !== 'saved') throw new Error(JSON.stringify(saved));
+    expect(await h.service.work(7)).toEqual({ ok: true, value: null });
+    const loaded = await h.service.load(7, saved.value.resultId, false);
+    if (!loaded.ok) throw new Error(JSON.stringify(loaded.error));
+    expect(await h.service.work(7)).toEqual({ ok: true, value: null });
+    expect(await h.service.deleteFaces({ workId: loaded.value.workId, tile: 'A1', deleted: [0] })).toEqual({ ok: true, value: undefined });
+    const dirty = await h.service.work(7);
+    expect(dirty.ok && dirty.value).toMatchObject({ state: 'done', base: { resultId: saved.value.resultId } });
+    expect(await h.service.load(7, saved.value.resultId, false)).toEqual({ ok: false, error: { kind: 'conflict' } });
+  });
+});
+
 describe('UT-2480 やり直しは選んだタイルだけを wait にし、done のタイルの levels を残して流す(AC-576)', () => {
   it('A1 は levels を持つ wait、B2(skipped)は wait、B1・A2 は変わらず、A1 の見出しの voxelSize が 0.03', async () => {
     const h = tiledHarness(tmp, { images: [PANOS.A1, PANOS.B1, PANOS.A2] });

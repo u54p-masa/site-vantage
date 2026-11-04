@@ -58,7 +58,7 @@ flow: impl-first
 - [x] 1. 要件・機能設計・詳細設計(推論の部品の CPU のみの形と、見比べの画面の UI 図を含む)— 要件 `requirements/mesh.md`(REQ-200〜224・AC-420〜467)と機能設計 §16(`functional-design/mesh.md`・`mesh-run.md`、UI 図 `ui/mesh`・`ui/mesh-panel-states`・`ui/mesh-compare`、フロー図 `diagrams/mesh-flow`)、詳細設計 §17(`detailed-design/mesh.md`・`mesh-infer.md`)
 - [x] 2. 単体試験仕様(`test-unit/mesh-*.yml` の 9 パーツ 197 件。UT-2000〜2192・UT-W1100〜W1173)
 - [x] 3. 実装 → 単体試験(依存するブランチの取り込みの後)
-- [ ] 4. 正常系の基本の機能試験仕様と E2E の見本
+- [x] 4. 正常系の基本の機能試験仕様と E2E の見本
 - [ ] 5. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
 ## 4. 記録
@@ -151,3 +151,11 @@ sv-ai の取り込み(4a88a4dfe)の後に、§17 と機能設計 §16 を sv-ai�
 - E2E の段で片付けるもの: `e2e/fake-inference/install.ts` が `run.py` へ `--scenario` を渡し、`SV_FAKE_VARIANT`・`SV_FAKE_ROOT` を渡していない。面の隣接は今は main のスレッドで最初のクリックのときに作る(大きなメッシュで止まるなら worker へ移す)。範囲の行のパノラマの枚数・見比べの画面の中の「面を消す」・3D のパノラマの印のクリックで見比べを開く・指摘の文のクリックで箱へ向ける・経過時間の毎秒の描き直しは未実装。
 - 配布物を作るときに確かめるもの: Windows の lock は pip で解いた Linux と同じ版を入れてある(uv が無いため。`uv pip compile` で確かめ直す)。Depth Any Panoramas の呼び方(TorchScript の `model.pt` を仮定)と深度推定のモデルの ID。
 - 単体試験(2026-11-04、unit-test-runner を sonnet で): 9 パーツ 203 件すべて pass(`test-unit-results.yml`)。カバレッジの目標に届かないもの(試験は全 pass。異常系の試験の段で足す): TS の分岐で純関数の 100% 目標に mesh-api・mesh-box・mesh-plan・mesh-voxel・mesh-pointed・mesh-select、90% 目標に mesh-pano(69.0%)・mesh-service(65.7%)・mesh.service(44.8%)・mesh-run・mesh-glb・mesh-repository・mesh-input・mesh-output。Python は schema.py 93.2%(目標 100%)、measure.py 87.9%・childproc.py 89.6%。
+
+### 4.4. E2E の見本で見つかった不具合の原因と対処(2026-11-04、debugger)
+
+- 推論の部品が main の入力を 400 で拒む(全部のメッシュ化が止まる)の原因: main の `mesh-input.ts` は詳細設計 §17.3.4 どおりパノラマごとに `mask-<n>` を置くが、`schema.py` の `expected_blobs` は見出しの `mask` が真のときだけ `mask-<n>` を数え、`_blob_table` が `blob count` で拒んでいた。試験の部品(`mesh_inputs.header`・`mesh_room.build_input`)も同じ誤りで組んでいたので pytest では見えなかった。
+- 対処: `expected_blobs` が `mask-<n>` をいつも数えるようにし(見出しの `mask` は `inputs.load` が中身を使うかだけを決める)、`mesh_room.build_input` は mask が偽でも全 0 の塊を書くようにした(タイル化の写しも)。詳細設計 §17.3.4 にこの決まりを書き足した。タイル化の入力は同じ `parse_header` を通るので同じ直しで直り、`meshLod` の `lod_blobs` は main の `tiled-rebuild.ts` と合っていた。部材の当てはめはこのブランチに無い。単体試験 UT-2195 を足した。
+- `serve` の終わりの異常終了の原因: 標準入力の見張りが daemon のスレッドで `sys.stdin.buffer.read` を呼び、読む間 `BufferedReader` の錠を持つ。標準入力を開いたまま `/v1/shutdown` で終わると、インタプリタの終わりの処理が錠を取れず `Fatal Python error: _enter_buffered_busy` で落ちて core を書く(標準入力を閉じた終わりでは起きない。署名した `/v1/shutdown` で 4 回とも再現)。
+- 対処: `server.py` の `watch_stdin` が、ファイル記述子のある流れを `os.read` で読むようにした(`BytesIO` などは従来どおり)。詳細設計 §15.1.3 の `__main__.py` の行に書き足した。単体試験 UT-2196 を足した(標準入力を閉じる・開いたまま `/v1/shutdown` の 2 通りで、終わりの値 0・「Fatal Python error」無し・core 無し)。
+- 確認: E2E の見本 `e2e/mesh.spec.ts` は 1.0 分で pass。pytest(`test_mesh_room_tiled.py` を除く)・vitest 全体・typecheck・check_unit_test_ids・check_docs_yaml・check_design_refs・check_code_doc_refs・check_i18n_key_refs・check_test_results・lint_docs はエラー 0 で通った(pytest 211 件 pass・5 分 46 秒。vitest は 4,412 件のうち既知の揺らぎの ivion-client UT-18 だけが落ち、単独の再実行で通る)。

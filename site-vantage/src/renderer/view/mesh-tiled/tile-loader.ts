@@ -34,6 +34,11 @@ export interface TileLoaderSink {
   hide(tile: string): void;
   /** 取り寄せ・解析に失敗した(枠だけを出す)。 */
   unreadable?(tile: string): void;
+  /**
+   * 描き始める配列が待っている(解析が済んだ・1 フレームに入れ切れなかった)。表示はカメラが止まっていると描かず frame() も呼ばれないので、
+   * 描く側は次のフレームを求める。
+   */
+  pending?(): void;
 }
 
 export interface TileLoaderDeps {
@@ -191,6 +196,7 @@ export class TileLoader {
     }
     this.#ready = rest;
     this.#pump();
+    if (rest.length > 0) this.#deps.sink.pending?.();
   }
 
   /** 取り寄せを始める(点群の読み込みが待っていれば始めない)。 */
@@ -290,6 +296,7 @@ export class TileLoader {
       this.#markUnreadable(job.tile);
     } else {
       this.#ready.push({ tile: job.tile, level: job.level, arrays, bytes: tileArraysBytes(arrays) });
+      this.#deps.sink.pending?.();
     }
     this.#pump();
   }

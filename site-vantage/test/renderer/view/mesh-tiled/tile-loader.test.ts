@@ -345,3 +345,29 @@ describe('UT-W1341 tile-loader.ts の分岐', () => {
     expect(terminated).toBe(1);
   });
 });
+
+describe('UT-2547 解析が済んだ配列と 1 フレームに入れ切れなかった配列があると sink.pending で次のフレームを求める(カメラが止まっていても描く)', () => {
+  it('a. 選びの後に取り寄せが済むと pending を呼び、そのフレームで描く b. 32 MB を超えて残すフレームでも呼び、残りが無くなれば呼ばない', async () => {
+    const f = fakeFetch();
+    const s = fakeSink();
+    let wakes = 0;
+    const loader = new TileLoader({ fetch: f.fetch, parse: fakeParse().parse, sink: { ...s.sink, pending: () => void wakes++ }, cloudLoading: () => false });
+    loader.setTiles(['A1', 'A2']);
+    loader.select(choices([
+      ['A1', 2, 1],
+      ['A2', 2, 2],
+    ]));
+    expect(wakes).toBe(0);
+    for (const c of f.calls.splice(0)) c.resolve(glb(20 * MB));
+    await flush();
+    expect(wakes).toBe(2);
+    wakes = 0;
+    loader.frame();
+    expect(s.log).toEqual(['show A1:2']);
+    expect(wakes).toBe(1);
+    wakes = 0;
+    loader.frame();
+    expect(s.log).toEqual(['show A1:2', 'show A2:2']);
+    expect(wakes).toBe(0);
+  });
+});

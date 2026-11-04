@@ -149,10 +149,10 @@ CPU のみの形は導入の記録の版ごとの `variant`(`gpu`・`cpu`)で表
 | ファイル | 中身 |
 |---|---|
 | `inference/tests/fixtures/mesh-room.json` | 機能設計 §16.11 の部屋(床 6 m × 4 m・高さ 3 m)、開口と開口の先の壁、点の抜け、面ごとの色、パノラマの位置 3 つ、点の間隔と雑音、乱数の種、クロップの箱、偽の深度推定の尺度・偏り・雑音、偽のマスクの範囲 |
-| `inference/tests/mesh_room.py` | 点を作る `generate_room`、正解の奥行き `truth_depth`、点群から作る格子 `cloud_depth_grid`(`mesh-depth.ts` の対)、間引き `voxelize`(`mesh-voxel.ts` の対。0.1 mm の丸めは §17.10 の関数)、偽の推定とマスク、main が作る入力の再現 `build_input`、E2E のための書き出し `dump` |
+| `inference/tests/mesh_room.py` | 点を作る `generate_room`、正解の奥行き `truth_depth`、点群から作る格子 `cloud_depth_grid`(`mesh-depth.ts` の対)、間引き `voxelize`(`mesh-voxel.ts` の対。0.1 mm の丸めは §17.10 の関数)、偽の推定とマスク、main が作る入力の再現 `build_input`、E2E のための書き出し `dump`(サイト座標の点・色・パノラマの位置と、定義のクロップの箱をサイト座標の中心・辺・yaw で。§19.8 の底面の中心と辺の形の箱は中心を辺の高さの半分だけ上げる) |
 | `inference/tests/mesh_score.py` | 数える関数(下記) |
 | `inference/tests/vectors/mesh-grid.json`・`mesh-voxel.json`・`mesh-depth.json` | 格子・ボクセルの番号(負の座標と境、丸めの .5 と負の値の組を含む)・深さの自動の期待。vitest と pytest が両方読む |
-| `inference/tests/fakes/` | E2E の偽の深度推定 `depth.py`(R の値 ÷ 25.5 を m とする)・偽の指摘と写り込みのマスク `models.py`(写真と描画の差の大きい画素を囲む箱、マゼンタの画素のマスク)。どれも色で決め、`e2e/fake-inference/` と同じ筋書き。それを差し込んで `sv_inference` の `main` を呼ぶ起動の包み `run.py`(`SV_FAKE_VARIANT` で `gpu`・`cpu` を選ぶ)。子プロセスの試験の偽の子 `child.py`。配布物は `tests/` を含まないので本番では差し込めない |
+| `inference/tests/fakes/` | E2E の偽の深度推定 `depth.py`(R の値 ÷ 25.5 を m とする)・偽の指摘と写り込みのマスク `models.py`(写真と描画の差の大きい画素を囲む箱、マゼンタの画素のマスク)。どれも色で決め、`e2e/fake-inference/` と同じ筋書き。それを差し込んで `sv_inference` の `main` を呼ぶ起動の包み `run.py`(下位のコマンドの前の引数 `--variant` で `gpu`・`cpu`、`--root` で版の環境の置き場、`--log` で標準エラーの控えのファイルを受ける。推論の部品の子の環境は main が許した変数だけなので、環境変数では渡らない)。子プロセスの試験の偽の子 `child.py`。配布物は `tests/` を含まないので本番では差し込めない |
 
 `generate_room(spec, *, spacing=None, seed=None)`:
 
@@ -173,7 +173,9 @@ CPU のみの形は導入の記録の版ごとの `variant`(`gpu`・`cpu`)で表
 | `cut_edges(mesh, box)` | 境界の辺(1 つの面だけが持つ辺)を、両端が同じ箱の面の上(0.1 mm 以内)にある辺と他に分けた数と、他の辺の中点の列(試験が開口と点の抜けの縁の上にあることを確かめる。切り口の一致) |
 | `filled_distance(points, plane)` | 補った点から正解の壁の面までの距離の中央値 |
 
-E2E は `dump` が書いた点とパノラマの位置を `e2e/fake-ivion/catalog.ts` が `potree-encode.ts` で Potree 2 のノードに組んでサイトとして配り、終わりに書き出した PLY を `mesh_score.py` に渡して数える。推論の部品は本物の面張りを使うので、`e2e/fake-inference/install.ts` が `SITE_VANTAGE_TEST_INFERENCE_COMMAND` を `inference/.venv` の Python と `tests/fakes/run.py` に向け、導入の記録の `variant` を筋書きで選ぶ(`cpu` では写り込みのマスク・穴の補完・指摘が飛ぶことを見る)。
+E2E は `e2e/fake-ivion/mesh-room.ts` が部屋の定義(既定は定義のまま、見本は点の間隔だけを粗くした写し)を作業フォルダに書いて `inference/.venv` の Python で `dump` を呼び、書いた点を Potree 2 のノード(1 ノード 200,000 点を超えると箱を半分ずつに分けた八分木。親は 8 点に 1 点を持つ)に組んでサイトとして配る。パノラマは各位置から部屋の内側の面へ光線を飛ばした正距円筒で、R の値を距離 × 25.5(偽の深度推定の筋書き)、G・B を面の色にし、開口に当たる光線は開口の先の壁まで進める。`site_model` は建物 1・階 1(床の矩形と床・天井の高さ)。終わりに書き出した PLY を `mesh_score.py` に渡して数える。推論の部品は本物の面張りを使うので、`e2e/fake-inference/install.ts` が `SITE_VANTAGE_TEST_INFERENCE_COMMAND` を `inference/.venv` の Python と `tests/fakes/run.py` に向け、導入の記録の `variant` を筋書きで選ぶ(`cpu` では写り込みのマスク・穴の補完・指摘が飛ぶことを見る)。`run.py` の標準エラーは導入の置き場の `inference-sidecar.log` に控え、`e2e/support/mesh.ts` がケースの落ちたときに末尾を出す。同じファイルが、定義のクロップの箱を `settings.json` の `crops` に置いて開き直す手順を持つ。
+
+見本は `e2e/mesh.spec.ts`(Mesh 部屋、点の間隔 3 cm・ボクセル 5 cm で、実行・層・見比べ・保存・開き直し)と `e2e/mesh-tiled.spec.ts`(§19.8 の Mesh 大部屋、点の間隔 5 cm・ボクセル 5 cm・既定の条件で 2 × 2 に分け、4 タイルの実行・層・`.svtiles` の保存・開き直し)。
 
 ### 17.9. 定数
 

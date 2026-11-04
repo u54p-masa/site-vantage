@@ -76,11 +76,24 @@ def ready_line(port: int, pid: int) -> bytes:
 
 
 def watch_stdin(stream: IO[bytes], on_eof: Callable[[], None]) -> threading.Thread:
-    """標準入力の終わり(main のプロセスの終わり)を見張り、見たら on_eof を呼ぶ。"""
+    """標準入力の終わり(main のプロセスの終わり)を見張り、見たら on_eof を呼ぶ。
+
+    ファイル記述子のある流れは os.read で読む。BufferedReader の read は読む間その錠を持ち、見張りは daemon のスレッドなので、
+    標準入力が開いたまま(/v1/shutdown での終わり)インタプリタが終わると、終わりの処理が錠を取れずに Fatal Python error で落ちるため。
+    """
+    try:
+        fd: int | None = stream.fileno()
+    except (AttributeError, OSError, ValueError):
+        fd = None
+
     def run() -> None:
         try:
-            while stream.read(4096):
-                pass
+            if fd is not None:
+                while os.read(fd, 4096):
+                    pass
+            else:
+                while stream.read(4096):
+                    pass
         except (OSError, ValueError):
             pass
         on_eof()
