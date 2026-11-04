@@ -6,6 +6,7 @@ import { CACHE_LIMITS, type CacheKind, type CacheView, isCacheLimit } from './ca
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
 import { type AiBridge, type AiLabelSettings, DEFAULT_AI_LABEL_SETTINGS, parseAiLabelPatch } from './ai-api.ts';
 import { type BimBridge, type BimSettings, type BimSettingsPatch, DEFAULT_BIM_SETTINGS, parseBimSettingsPatch } from './bim-api.ts';
+import type { ViewerBridge } from './viewer-api.ts';
 import { type MeshBridge, type MeshConditions, DEFAULT_MESH_CONDITIONS, parseMeshPatch } from './mesh-api.ts';
 import { type MeshTiledBridge, type MeshTiledConditions, DEFAULT_TILED_CONDITIONS, parseTiledPatch } from './mesh-tiled-api.ts';
 import type { Model3dBridge } from './model3d-api.ts';
@@ -583,7 +584,7 @@ export type VolumeSaved = { readonly saved: string } | { readonly exists: true }
 // ---- 口 ----
 
 /** 対象のインスタンスはメインが持つ選択中のもの(auth:*・sites:list)。 */
-export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge, BimBridge {
+export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge, BimBridge, ViewerBridge {
   settingsGet(): Promise<Result<SettingsInfo>>;
   settingsUpdate(patch: SettingsPatch): Promise<Result<SettingsUpdated>>;
   instancesList(): Promise<Result<InstanceList>>;

@@ -12,7 +12,8 @@ import { CacheWriteError, type DiskCache } from './disk-cache.ts';
 import { checkPinCapacity, hasFreeSpace } from './eviction.ts';
 import { type WalkBudget, walkHierarchy } from './hierarchy-walk.ts';
 import { type ApiDiffItem, type FileDiffItem, type PinDiff, diffApi, diffCloud, diffFiles, diffPano, diffView, hasDiff, sumDiffs } from './pin-diff.ts';
-import type { DatasetSnapshot, IconSnapshot, ImageSnapshot, PinRecord, PoiSnapshot, SiteSnapshot } from './pin-ledger.ts';
+import type { DatasetSnapshot, FileSnapshot, IconSnapshot, ImageSnapshot, PinRecord, PoiSnapshot, SiteSnapshot } from './pin-ledger.ts';
+import { gridmapYamlPath } from '../viewer/gridmap.ts';
 
 /** 仕事の取得の同時数(PIN の門と同じ)。 */
 export const PIN_JOB_CONCURRENCY = 4;
@@ -87,6 +88,29 @@ export function isPanoPath(path: string): boolean {
   return path.endsWith('.nvr') && isSafePath(path);
 }
 
+/**
+ * images の本文をパノラマの表示の一覧に要る項目(id・dataset_id・hidden・location・orientation)だけへ削り、storage_file_path をファイル名だけにする
+ * (点群の側の記録に storage_prefix を置かない。詳細設計 §21.3.4)。読めなければ null。
+ */
+export function viewImagesBody(body: Uint8Array): Uint8Array | null {
+  let rows: unknown;
+  try {
+    rows = JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(rows)) return null;
+  const out: Record<string, unknown>[] = [];
+  for (const row of rows) {
+    if (typeof row !== 'object' || row === null || Array.isArray(row)) continue;
+    const r = row as Record<string, unknown>;
+    const path = r['storage_file_path'];
+    if (typeof path !== 'string') continue;
+    out.push({ id: r['id'], dataset_id: r['dataset_id'], storage_file_path: path.slice(path.lastIndexOf('/') + 1), hidden: r['hidden'], location: r['location'], orientation: r['orientation'] });
+  }
+  return new TextEncoder().encode(JSON.stringify(out));
+}
+
 /** API の応答が上限を超えた(書かずに PIN を中断にし、理由を response にする)。 */
 class ApiTooLarge extends Error {}
 
@@ -151,6 +175,14 @@ async function collect(ctx: PinJobContext): Promise<Current> {
     memory.push({ key, bytes });
     estimate.cloud += bytes.byteLength;
     apiItems.push({ id: `${kind}|${datasetId ?? '-'}`, sha256: sha, size: bytes.byteLength, complete: true });
+    return { key, sha };
+  };
+  /** 差分の確認に比べない API の応答の記録(images の本文。詳細設計 §21.3.4)。 */
+  const unchecked = (kind: string, bytes: Uint8Array): { key: CacheKey; sha: string } => {
+    const sha = sha256(bytes);
+    const key = apiKey({ ...id, datasetId: null, kind, sha256: sha });
+    memory.push({ key, bytes });
+    estimate.cloud += bytes.byteLength;
     return { key, sha };
   };
 
@@ -221,12 +253,31 @@ async function collect(ctx: PinJobContext): Promise<Current> {
       estimate.cloud += probe.size;
       itemCount++;
     }
+    // グリッドマップの置き方(.yaml。パノラマの表示の地図。詳細設計 §21.3.4)。IVION に無ければ残さずに続ける。差分の確認には比べない。
+    let gridmapYaml: FileSnapshot | null = null;
+    if (gridmap !== null) {
+      const yamlPath = gridmapYamlPath(gridmap.path);
+      let probe = null;
+      try {
+        probe = await source.probe(ds.id, { prefixPath: yamlPath });
+      } catch (error) {
+        if (jobErrorKind(error) !== 'notFound' || signal.aborted) throw error;
+      }
+      if (probe !== null) {
+        const yk = mapKey({ ...id, datasetId: ds.id, path: yamlPath, etag: probe.etag, size: probe.size });
+        gridmapYaml = { path: yamlPath, etag: probe.etag, size: probe.size };
+        tasks.push({ side: 'cloud', key: yk, datasetId: ds.id, ref: { prefixPath: yamlPath }, offset: 0, size: probe.size, expect: { total: probe.size, etag: probe.etag } });
+        keys.push(yk.text);
+        estimate.cloud += probe.size;
+        itemCount++;
+      }
+    }
     for (const c of chunks) memory.push({ key: c.key, bytes: c.bytes });
     tasks.push(...nodes);
     itemCount += nodes.length;
     const bytes = chunks.reduce((s, c) => s + c.size, 0) + nodes.reduce((s, t) => s + t.size, 0);
     estimate.cloud += bytes;
-    const snapshot: DatasetSnapshot = { datasetId: ds.id, version, hierarchyDigest: await hierarchyDigest(chunks), transformSha: transform.sha, metadataSha: metadata.sha, visibilityMetadataSha: visibility?.sha ?? null, gridmap, bytes, complete: false };
+    const snapshot: DatasetSnapshot = { datasetId: ds.id, version, hierarchyDigest: await hierarchyDigest(chunks), transformSha: transform.sha, metadataSha: metadata.sha, visibilityMetadataSha: visibility?.sha ?? null, gridmap, ...(gridmapYaml === null ? {} : { gridmapYaml }), bytes, complete: false };
     datasets.push(snapshot);
     tracked.push({ item: snapshot, keys });
   }
@@ -298,7 +349,12 @@ async function collect(ctx: PinJobContext): Promise<Current> {
     estimate.pano += probe.size;
     itemCount++;
   }
-  const siteSnapshot: SiteSnapshot = { name: pin.site.name, siteSha: site.sha, datasetsSha: datasetsRecord.sha, siteModelSha: model?.sha ?? null };
+  // images の本文(パノラマの表示の一覧をキャッシュから開いたサイトで読む。詳細設計 §21.3.4)。点群の側に置くので storage_prefix を含めない形へ削る。
+  const rawImages = source.imagesBody();
+  const imagesBody = rawImages === null ? null : viewImagesBody(rawImages);
+  const imagesRecord = imagesBody === null ? null : unchecked('images', imagesBody);
+  if (imagesRecord !== null) siteKeys.push(imagesRecord.key.text);
+  const siteSnapshot: SiteSnapshot = { name: pin.site.name, siteSha: site.sha, datasetsSha: datasetsRecord.sha, siteModelSha: model?.sha ?? null, ...(imagesRecord === null ? {} : { imagesSha: imagesRecord.sha }) };
   const siteItem = { complete: false };
   tracked.push({ item: siteItem, keys: siteKeys });
   itemCount += memory.length;

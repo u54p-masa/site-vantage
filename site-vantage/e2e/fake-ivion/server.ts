@@ -211,6 +211,8 @@ interface Route {
   image?: ImageDef;
   /** 2D マップの画像のデータセットの下のファイル(maps/…png)。 */
   gridmap?: string;
+  /** 2D マップの置き方のデータセットの下のファイル(maps/…yaml)。 */
+  gridmapYaml?: string;
 }
 
 interface ActiveRule {
@@ -483,7 +485,7 @@ export class FakeIvion {
     if (filename === null) return null;
     const file = this.#gridmapFile(site, dataset, filename);
     const generation = state.gridmapGeneration.get(key) ?? 0;
-    const bytes = pngBytes(`gridmap:${key}:${generation}`);
+    const bytes = dataset.gridmapImage?.png ?? pngBytes(`gridmap:${key}:${generation}`);
     return { filename, file, size: bytes.byteLength, etag: this.#etag(state, key, file, bytes.byteLength, generation), bytes };
   }
 
@@ -872,6 +874,12 @@ export class FakeIvion {
       const dataset = site?.datasets.find((d) => prefixOf(d) === map[2]);
       return { ...(site === undefined ? {} : { site }), ...(dataset === undefined ? {} : { dataset }), file: map[3]!, gridmap: map[3]! };
     }
+    const yaml = /^\/_cdn\/(\d+)\/(.+?)\/(maps\/[A-Za-z0-9._-]+\.yaml)$/.exec(subPath);
+    if (yaml !== null) {
+      const site = state.sites.find((s) => s.id === Number(yaml[1]));
+      const dataset = site?.datasets.find((d) => prefixOf(d) === yaml[2]);
+      return { ...(site === undefined ? {} : { site }), ...(dataset === undefined ? {} : { dataset }), file: yaml[3]!, gridmapYaml: yaml[3]! };
+    }
     const data = /^\/_cdn\/(\d+)\/(.+)\/(cloud|cloud_attributes\/visibility)\/(metadata\.json|hierarchy\.bin|octree\.bin)$/.exec(subPath);
     if (data !== null) {
       const site = state.sites.find((s) => s.id === Number(data[1]));
@@ -1096,7 +1104,15 @@ export class FakeIvion {
     let source: ByteSource | null;
     let etagFile: string;
     let generation = 0;
-    if (route.gridmap !== undefined) {
+    if (route.gridmapYaml !== undefined) {
+      // 置き方は gridmapImage を持つデータセットの、画像と同じ名前の .yaml だけ(他は 404)。
+      const info = this.gridmap(datasetKey, state.name);
+      const yamlText = route.dataset.gridmapImage?.yaml;
+      const expected = info === null ? null : this.#gridmapFile(route.site, route.dataset, info.filename).replace(/\.png$/i, '.yaml');
+      source = yamlText === undefined || expected !== route.gridmapYaml ? null : bufferSource(Buffer.from(yamlText, 'utf8'));
+      generation = state.gridmapGeneration.get(datasetKey) ?? 0;
+      etagFile = route.gridmapYaml;
+    } else if (route.gridmap !== undefined) {
       const info = this.gridmap(datasetKey, state.name);
       const site = route.site;
       source = info === null || this.#gridmapFile(site, route.dataset, info.filename) !== route.gridmap ? null : bufferSource(info.bytes);

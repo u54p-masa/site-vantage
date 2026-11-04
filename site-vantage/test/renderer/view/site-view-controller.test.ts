@@ -918,3 +918,60 @@ describe('機能の間の入力の取り合いと表示の範囲(詳細設計 §
     expect(h.c.navigator.state).toEqual(normal);
   });
 });
+
+describe('UT-2950 パノラマの表示の間は点群を隠し、ナビゲータの入力と点群の選び直しを止め、戻すと選び直す', () => {
+  it('入る・入力を受けない・選び直さない・戻す', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const before = h.c.navigator.camera!;
+    const update = vi.spyOn(h.c.view, 'update');
+    h.c.setPanoMode(true);
+    expect(h.c.panoOn).toBe(true);
+    expect(h.c.view.root.visible).toBe(false);
+    h.c.navigator.down(0, 0, 0, {});
+    h.c.navigator.move(50, 0);
+    expect(h.c.navigator.camera).toEqual(before);
+    update.mockClear();
+    h.c.reselectNow();
+    expect(update).not.toHaveBeenCalled();
+    h.c.setPanoMode(true);
+    h.c.setPanoMode(false);
+    expect(h.c.panoOn).toBe(false);
+    expect(h.c.view.root.visible).toBe(true);
+    expect(update).toHaveBeenCalled();
+  });
+});
+
+describe('UT-2951 setLook は視点を置き換え、利用者が動かしたものとして数える', () => {
+  it('位置と向きと画角を置き、userMoved が真', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    expect(h.c.userMoved).toBe(false);
+    const cam = { position: [1, 2, 3] as const, yaw: 40, pitch: -10, fov: 70 };
+    h.c.setLook(cam);
+    expect(h.c.navigator.camera).toEqual(cam);
+    expect(h.c.userMoved).toBe(true);
+    expect(h.engine.camera.fov).toBe(70);
+  });
+});
+
+describe('UT-2952 パノラマの表示の間は POI のホバー・クリックを知らせない', () => {
+  it('入る前は知らせ、入った後は知らせない', () => {
+    const h = controllerHarness();
+    const events: PoiPointerEvent[] = [];
+    h.c.onPoiPointer((e) => events.push(e));
+    h.c.setDatasets([0]);
+    h.c.setPois([marker(1, [5, 5, 5])]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    h.c.navigator.hover(100, 50);
+    const n = events.length;
+    expect(n).toBeGreaterThan(0);
+    h.c.setPanoMode(true);
+    h.c.navigator.hover(100, 50);
+    h.c.navigator.press(100, 50, 0, false);
+    h.c.navigator.release(100, 50);
+    expect(events).toHaveLength(n);
+  });
+});

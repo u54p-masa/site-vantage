@@ -158,7 +158,8 @@
     "backOnline": "オンラインに戻りました。",
     "measureSaveFailed": "計測を保存できませんでした。次に計測を変えたときにもう一度保存します。",
     "measureLoadFailed": "保存した計測を読めなかったので、空の一覧で始めました。",
-    "login": "ログイン"
+    "login": "ログイン",
+    "panoViewFailed": "パノラマの写真を読めませんでした。"
   },
   "errors": {
     "network": "通信できません。接続を確認してください。",
@@ -1986,6 +1987,39 @@
         "filled": "補完で足した面",
         "suspect": "塞いだ疑いが残る面"
       }
+    }
+  },
+  "panoView": {
+    "kindLabel": "点群とパノラマの切り替え",
+    "cloud": "点群",
+    "pano": "パノラマ",
+    "title": "パノラマの表示に入ります",
+    "markers": "印",
+    "markersTitle": "パノラマの位置の印を出す・隠す",
+    "menu": "パノラマで見る",
+    "label": "パノラマ: {dataset} #{id}",
+    "stageCoarse": "粗い写真",
+    "stageFine": "細かい写真",
+    "reason": {
+      "noPanos": "表示するパノラマがありません。",
+      "notPinned": "このサイトの PIN にはパノラマの一覧がありません。PIN を取り直してください。",
+      "failed": "パノラマの一覧を読めませんでした。",
+      "blocked": "体積の計測・面の選択・再配置の間はパノラマへ入れません。"
+    }
+  },
+  "floorMap": {
+    "title": "地図",
+    "floor": "階",
+    "auto": "自動",
+    "autoFloor": "自動({floor})",
+    "larger": "大きくする",
+    "smaller": "小さくする",
+    "close": "地図を閉じる",
+    "open": "地図",
+    "reason": {
+      "noMap": "表示しているデータセットに 2D マップがありません。",
+      "notPinned": "このサイトの PIN には 2D マップの置き方がありません。PIN を取り直してください。",
+      "failed": "2D マップを読めませんでした。"
     }
   }
 }

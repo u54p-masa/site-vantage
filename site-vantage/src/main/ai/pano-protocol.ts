@@ -4,6 +4,7 @@
 // プレート(§16.5.5): .nvr のバイト列は plateFaces から plateCrop の済みか release まで持つ(切り出しは点の後になるため)。
 // 持つのは今と先読みの 2 枚までで、3 枚目の plateFaces は最も古いものを捨ててから受ける。世代が進めば古い世代のものを捨てる。
 // メッシュ化(§17.4.2): meshGrid・meshDepth・meshFaces は .nvr を持たず、1 通で済ませる。
+// パノラマの表示(§21.3.3): viewPano は段を選んで復号し、指定の横幅の正距円筒の JPEG にして返す。.nvr を持ち越さない。
 import type { AiSkipReason, QuatTuple } from '../../shared/ai-api.ts';
 import { GRID_HEIGHT, GRID_WIDTH, MESH_FACE_PIXELS, gridPosition, meshFaceDirection } from '../../shared/mesh-grid.ts';
 import type { PlateShape, PlateStorageReason } from '../../shared/plate-api.ts';
@@ -12,7 +13,7 @@ import { minDepthToSiteAxes, remapDepthToSiteAxes, remapRgbToSiteAxes, resizeEqu
 import { cutFaces, cutFineFaces } from './cube-faces.ts';
 import { buildEquirect, sampleEquirect } from './equirect.ts';
 import { mergeFaces, mergePlates, type FaceMasks, type PlateFaceMasks, type PlateSighting } from './face-merge.ts';
-import type { JpegEncoder, TileDecoder } from './image-decode.ts';
+import { JPEG_OPTIONS, type JpegEncoder, type TileDecoder } from './image-decode.ts';
 import { PHOTO_JPEG_OPTIONS } from './jpeg-encode.ts';
 import { readNvrDepth } from './nvr-depth.ts';
 import { decodeLevel, parseNvr, readNvrLevel, selectLevel, type NvrArchive } from './nvr.ts';
@@ -62,7 +63,9 @@ export type PanoRequest =
       /** 真なら済んだ後も .nvr を持ち続ける(1 枚の切り出しを PLATE_LIMITS.cropsPerCall ごとに分けて送るとき。最後の 1 通は偽か省く)。 */
       readonly keep?: boolean;
     }
-  | { readonly type: 'release'; readonly generation: number; readonly requestId: number };
+  | { readonly type: 'release'; readonly generation: number; readonly requestId: number }
+  /** パノラマの表示の写真(§21.3.3)。width は正距円筒の横(縦はその半分)。 */
+  | { readonly type: 'viewPano'; readonly generation: number; readonly requestId: number; readonly nvr: Uint8Array; readonly width: number };
 
 
 /**
@@ -96,6 +99,7 @@ export type PanoResponse =
   | { readonly type: 'plateFaces'; readonly requestId: number; readonly faces: readonly Uint8Array[] }
   | { readonly type: 'plateMerged'; readonly requestId: number; readonly sightings: readonly PlateSighting[] }
   | { readonly type: 'plateCropped'; readonly requestId: number; readonly crops: readonly PlateCropResult[] }
+  | { readonly type: 'viewPano'; readonly requestId: number; readonly jpeg: Uint8Array; readonly width: number; readonly height: number }
   | { readonly type: 'failure'; readonly requestId: number; readonly reason: PanoFailureReason };
 
 /** 返す通知と、transfer するバッファ。 */
@@ -157,6 +161,8 @@ function isRequest(m: unknown): m is PanoRequest {
       return r['nvr'] instanceof Uint8Array && isQuat(r['quaternion']) && typeof r['holes'] === 'boolean' && typeof r['mask'] === 'boolean';
     case 'meshDepth':
       return r['depth'] instanceof Float32Array && isCount(r['width']) && isCount(r['height']) && isQuat(r['quaternion']);
+    case 'viewPano':
+      return r['nvr'] instanceof Uint8Array && isCount(r['width']) && (r['width'] as number) % 2 === 0;
     case 'meshFaces': {
       const p = r['photo'] as Record<string, unknown> | null;
       return typeof p === 'object' && p !== null && (p['kind'] === 'jpeg' || p['kind'] === 'rgb') && p['bytes'] instanceof Uint8Array;
@@ -238,6 +244,7 @@ async function runRequest(state: PanoWorkerState, message: Exclude<PanoRequest, 
   if (message.type === 'meshGrid') return runMeshGrid(state, message, post, current);
   if (message.type === 'meshDepth') return runMeshDepth(message, post, current);
   if (message.type === 'meshFaces') return runMeshFaces(state, message, post, current);
+  if (message.type === 'viewPano') return runViewPano(state, message, post, current);
   if (message.type === 'plateFaces' || message.type === 'plateMerge' || message.type === 'plateCrop' || message.type === 'release') {
     await runPlateRequest(state, message, post, current);
     return;
@@ -488,4 +495,31 @@ async function runMeshFaces(state: PanoWorkerState, message: Extract<PanoRequest
     if (!current()) return;
   }
   post({ type: 'meshFaces', requestId, faces }, buffersOf(faces));
+}
+
+/** パノラマの表示の写真(§21.3.3): 横 width 以上の最も浅い段を復号し、横 width の正距円筒の JPEG にする。読めなければ panoCorrupt。 */
+async function runViewPano(state: PanoWorkerState, message: Extract<PanoRequest, { type: 'viewPano' }>, post: PanoPost, current: () => boolean): Promise<void> {
+  const { requestId, width } = message;
+  const fail = (): void => post({ type: 'failure', requestId, reason: 'panoCorrupt' }, []);
+  const decoder = await getDecoder(state);
+  if (decoder === null) return fail();
+  let level;
+  try {
+    level = await readNvrLevel(message.nvr, decoder, width);
+  } catch {
+    level = null;
+  }
+  if (!current()) return;
+  if (level === null) return fail();
+  const rgb = buildEquirect(level, width);
+  const encoder = await getEncoder(state);
+  if (encoder === null) return fail();
+  let jpeg: Uint8Array;
+  try {
+    jpeg = await encoder.encode(rgb, width, width / 2, JPEG_OPTIONS);
+  } catch {
+    return fail();
+  }
+  if (!current()) return;
+  post({ type: 'viewPano', requestId, jpeg, width, height: width / 2 }, buffersOf([jpeg]));
 }

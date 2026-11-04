@@ -397,7 +397,45 @@ export interface PlatesProbe {
 }
 
 /** 3D モデルの口・AI の口・プレートの口・メッシュ化の口は、その部品を配線したときだけ足す。 */
-export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe> {
+/** パノラマの表示の試験の口(詳細設計 §21.4.8)。座標は canvas の CSS px。 */
+export interface PanoViewProbe {
+  readonly kind: 'cloud' | 'pano';
+  readonly currentId: number | null;
+  readonly stage: 'coarse' | 'fine' | null;
+  readonly loading: boolean;
+  readonly panos: number;
+  readonly reason: string | null;
+  readonly look: { readonly yaw: number; readonly pitch: number; readonly fov: number } | null;
+  readonly position: readonly number[] | null;
+  readonly camera: { readonly yaw: number; readonly pitch: number; readonly fov: number } | null;
+  readonly cloudVisible: boolean;
+  readonly markers: readonly { readonly imageId: number; readonly x: number; readonly y: number }[];
+}
+
+/** フロアマップの試験の口(詳細設計 §21.4.7)。drawn の座標は地図の canvas の CSS px。 */
+export interface FloorMapProbe {
+  readonly open: boolean;
+  readonly large: boolean;
+  readonly state: string;
+  readonly reason: string | null;
+  readonly floor: number | null;
+  readonly auto: boolean;
+  readonly floors: number;
+  readonly drawn: {
+    readonly view: { readonly cx: number; readonly cy: number; readonly height: number } | null;
+    readonly panos: readonly { readonly imageId: number; readonly x: number; readonly y: number }[];
+    readonly camera: { readonly x: number; readonly y: number } | null;
+    readonly poi: { readonly x: number; readonly y: number } | null;
+    readonly maps: number;
+  } | null;
+}
+
+export interface PanoMapRendererProbe {
+  panoView(): PanoViewProbe | null;
+  floorMap(): FloorMapProbe | null;
+}
+
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<PanoMapRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */

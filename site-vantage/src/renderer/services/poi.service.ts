@@ -66,6 +66,12 @@ export class PoiService {
   readonly filter = signal('');
   readonly selectedId = signal<number | null>(null);
   readonly hoverId = signal<number | null>(null);
+  /** 選んだ POI の位置(フロアマップが描く。詳細設計 §21.4.7)。 */
+  readonly selectedLocation = computed(() => {
+    const id = this.selectedId();
+    const list = this.#list();
+    return id === null || list === null ? null : (list.pois.find((p) => p.id === id)?.location ?? null);
+  });
   /** 読み込んだ絵の URL(iconId → blob:)。 */
   readonly iconUrls = signal<ReadonlyMap<number, string>>(new Map());
   readonly rows = computed<readonly PoiRow[]>(() => {

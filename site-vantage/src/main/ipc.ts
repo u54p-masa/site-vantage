@@ -82,6 +82,7 @@ import type { SettingsStore } from './settings-store.ts';
 import { isOlderThanMinimum } from './dataset-compat.ts';
 import { type OfflineStore, SiteSession, readJsonArray } from './site-session.ts';
 import type { VolumeStore } from './volume-store.ts';
+import type { ViewerBackendHooks } from './viewer/viewer-service.ts';
 
 export interface IpcHandlers {
   settingsGet(): SettingsInfo;
@@ -368,6 +369,8 @@ export interface BackendDeps {
   readonly bim?: BimBackendHooks;
   /** プレートの読み取り(詳細設計 §16.1.4): 開いたサイトを渡し、閉じる・ログイン状態の喪失で実行を取り消し、インスタンスの削除でデータベースのフォルダを消す。 */
   readonly plates?: PlateBackendHooks;
+  /** パノラマの表示と 2D フロアマップ(詳細設計 §21.3.4): 開いたサイトと PIN の読み手を渡し、閉じる・ログイン状態の喪失を伝える。 */
+  readonly viewer?: ViewerBackendHooks;
 }
 
 interface Connection {
@@ -488,6 +491,7 @@ export class Backend implements IpcHandlers, SiteScopes {
           this.#deps.tiled?.sessionLost();
           this.#deps.plates?.sessionLost();
           this.#deps.bim?.sessionLost();
+          this.#deps.viewer?.sessionLost();
         }
       },
       onConnectivity: () => this.#evaluate(id),
@@ -759,8 +763,14 @@ export class Backend implements IpcHandlers, SiteScopes {
       this.#deps.mesh?.siteClosed();
       this.#deps.tiled?.siteClosed();
       this.#deps.bim?.siteClosed();
+      this.#deps.viewer?.siteClosed();
     } else if (this.#session !== null) {
       this.#deps.ai?.siteOpened({ ...site, source: this.#session });
+      if (this.#selectedId !== null) {
+        const instanceId = this.#selectedId;
+        const pin = this.#deps.cache.offlinePins(instanceId).find((p) => p.siteId === site.scope.siteId);
+        this.#deps.viewer?.siteOpened({ handle: site.handle, source: this.#session, pinned: pin === undefined ? null : this.#deps.cache.viewerStore(pin), offline: this.#reasonOf(instanceId) !== null });
+      }
       if (this.#selectedId !== null) this.#deps.plates?.siteOpened({ ...site, instanceId: this.#selectedId, source: this.#session });
       const instanceId = this.#volumeTarget?.instanceId ?? null;
       const siteId = site.scope.siteId;

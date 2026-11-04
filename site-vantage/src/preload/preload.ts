@@ -9,6 +9,7 @@ import { MESH_CHANNELS as MC, MESH_EVENTS, isMeshProgress } from '../shared/mesh
 import { MESH_TILED_CHANNELS as MT, MESH_TILED_EVENTS, isMeshTiledChanged } from '../shared/mesh-tiled-api.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS, isModel3dChanged, isModel3dProgress } from '../shared/model3d-api.ts';
 import { PLATE_CHANNELS as P, PLATE_EVENTS, type PlateBridge, isPlateChanged } from '../shared/plate-api.ts';
+import { VIEWER_CHANNELS as V } from '../shared/viewer-api.ts';
 
 /** 形を確かめて渡し、event(sender を含む)を渡さない購読。戻りの関数で解除する。 */
 function subscribe<T>(channel: string, accept: (v: unknown) => v is T, listener: (event: T) => void): () => void {
@@ -108,6 +109,10 @@ const bridge: SiteVantageBridge = {
   labelsDelete: (handle, id) => ipcRenderer.invoke(A.labelsDelete, handle, id),
   onAiChanged: (listener) => subscribe(AI_EVENTS.changed, isAiStatus, listener),
   onAiInstallProgress: (listener) => subscribe(AI_EVENTS.installProgress, isAiInstallProgress, listener),
+
+  viewerPanoramas: (handle) => ipcRenderer.invoke(V.panoramas, handle),
+  viewerPanoImage: (request) => ipcRenderer.invoke(V.panoImage, request),
+  viewerFloorMaps: (handle) => ipcRenderer.invoke(V.floorMaps, handle),
 
   meshPrepare: (request) => ipcRenderer.invoke(MC.prepare, request),
   meshPano: (request) => ipcRenderer.invoke(MC.pano, request),

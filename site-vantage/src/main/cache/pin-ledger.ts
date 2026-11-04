@@ -13,6 +13,8 @@ export interface SiteSnapshot {
   readonly siteSha: string | null;
   readonly datasetsSha: string | null;
   readonly siteModelSha: string | null;
+  /** images の本文の SHA-256(パノラマの表示の一覧。残していない古い PIN は null か無し。詳細設計 §21.3.4)。 */
+  readonly imagesSha?: string | null;
 }
 
 export interface FileSnapshot {
@@ -30,6 +32,8 @@ export interface DatasetSnapshot {
   readonly metadataSha: string;
   readonly visibilityMetadataSha: string | null;
   readonly gridmap: FileSnapshot | null;
+  /** グリッドマップの置き方(.yaml)。IVION に無い・残していない古い PIN は null か無し(詳細設計 §21.3.4)。 */
+  readonly gridmapYaml?: FileSnapshot | null;
   /** 点群と可視性の記録の大きさ(見積もり)。 */
   readonly bytes: number;
   complete: boolean;
@@ -121,8 +125,10 @@ function readFile(v: unknown): FileSnapshot | null | undefined {
 function readDataset(v: unknown): DatasetSnapshot | null {
   if (!isRecord(v)) return null;
   const gridmap = readFile(v['gridmap'] ?? null);
+  const gridmapYaml = readFile(v['gridmapYaml'] ?? null);
+  if (gridmapYaml === undefined) return null;
   if (!isCount(v['datasetId']) || !isText(v['version']) || !isText(v['hierarchyDigest']) || !isSha(v['transformSha']) || !isSha(v['metadataSha']) || !isShaOrNull(v['visibilityMetadataSha'] ?? null) || gridmap === undefined || !isCount(v['bytes']) || typeof v['complete'] !== 'boolean') return null;
-  return { datasetId: v['datasetId'], version: v['version'], hierarchyDigest: v['hierarchyDigest'], transformSha: v['transformSha'], metadataSha: v['metadataSha'], visibilityMetadataSha: (v['visibilityMetadataSha'] ?? null) as string | null, gridmap, bytes: v['bytes'], complete: v['complete'] };
+  return { datasetId: v['datasetId'], version: v['version'], hierarchyDigest: v['hierarchyDigest'], transformSha: v['transformSha'], metadataSha: v['metadataSha'], visibilityMetadataSha: (v['visibilityMetadataSha'] ?? null) as string | null, gridmap, ...(gridmapYaml === null ? {} : { gridmapYaml }), bytes: v['bytes'], complete: v['complete'] };
 }
 
 function readImage(v: unknown): ImageSnapshot | null {
@@ -175,7 +181,7 @@ export function readPin(v: unknown): PinRecord | null {
   if (checkFrom != null && checkFrom !== 'done' && checkFrom !== 'diff') return null;
   if (checkedAt != null && !isTime(checkedAt)) return null;
   if (reason != null && !isReason(reason)) return null;
-  if (!isRecord(site) || typeof site['name'] !== 'string' || !isShaOrNull(site['siteSha'] ?? null) || !isShaOrNull(site['datasetsSha'] ?? null) || !isShaOrNull(site['siteModelSha'] ?? null)) return null;
+  if (!isRecord(site) || typeof site['name'] !== 'string' || !isShaOrNull(site['siteSha'] ?? null) || !isShaOrNull(site['datasetsSha'] ?? null) || !isShaOrNull(site['siteModelSha'] ?? null) || !isShaOrNull(site['imagesSha'] ?? null)) return null;
   const datasets = Array.isArray(v['datasets']) ? v['datasets'].map(readDataset) : [];
   const images = Array.isArray(v['images']) ? v['images'].map(readImage) : [];
   const pois = readPois(v['pois']);
@@ -209,7 +215,7 @@ export function readPin(v: unknown): PinRecord | null {
     reason: (reason ?? null) as PinReason | null,
     shortage,
     diff,
-    site: { name: site['name'], siteSha: (site['siteSha'] ?? null) as string | null, datasetsSha: (site['datasetsSha'] ?? null) as string | null, siteModelSha: (site['siteModelSha'] ?? null) as string | null },
+    site: { name: site['name'], siteSha: (site['siteSha'] ?? null) as string | null, datasetsSha: (site['datasetsSha'] ?? null) as string | null, siteModelSha: (site['siteModelSha'] ?? null) as string | null, ...(isSha(site['imagesSha']) ? { imagesSha: site['imagesSha'] } : {}) },
     datasets: datasets as DatasetSnapshot[],
     images: images as ImageSnapshot[],
     pois,

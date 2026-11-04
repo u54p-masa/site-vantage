@@ -45,6 +45,8 @@ export interface PlateFlyRequest {
   readonly longSide: number;
   /** 平らな面の e2(上下に近い面の上の向き)。円筒は null。 */
   readonly e2: Vec3Tuple | null;
+  /** 開いて向けるパノラマ(代表の読み、無ければ最初の読み。読みが無ければ null。詳細設計 §21.4.8)。 */
+  readonly pano: { readonly imageId: number } | null;
 }
 
 export const DEFAULT_PLATE_FILTER: PlateFilter = { groupId: null, includeExcluded: false, confidence: [], review: [], place: [], conflictOnly: false, word: '' };
@@ -367,7 +369,8 @@ export class PlateRecordsService {
     const d = this.detail();
     if (d === null) return;
     const e2 = d.shape.kind === 'plane' ? d.shape.e2 : null;
-    this.flyRequest.set({ seq: ++this.#flySeq, id: d.id, center: d.center, n: d.n, longSide: Math.max(d.width, d.height), e2 });
+    const reading = d.readings.find((r) => r.id === d.representativeId) ?? d.readings[0];
+    this.flyRequest.set({ seq: ++this.#flySeq, id: d.id, center: d.center, n: d.n, longSide: Math.max(d.width, d.height), e2, pano: reading === undefined ? null : { imageId: reading.imageId } });
   }
 
   /** その読みの画像(切り出しと周りの見え)に替える。null で消す。 */

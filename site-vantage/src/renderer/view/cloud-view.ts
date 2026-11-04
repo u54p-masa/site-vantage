@@ -181,6 +181,11 @@ export class CloudView {
     return this.#trees.size;
   }
 
+  /** 準備の済んだデータセットの座標変換(データセット → サイト。まだなら null。フロアマップの置き方。詳細設計 §21.4.7)。 */
+  datasetMatrix(dataset: number): AffineMatrix12 | null {
+    return this.#trees.get(dataset)?.source.matrix ?? null;
+  }
+
   /** 準備の済んだ全データセットのサイト座標の外接箱(消しているものも含む)。無ければ null。 */
   bounds(): Box3 | null {
     return unionBoxes([...this.#trees.values()].map((t) => siteBox(t.contentBox, t.matrix)));

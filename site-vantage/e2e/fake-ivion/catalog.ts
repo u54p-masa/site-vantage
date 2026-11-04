@@ -27,6 +27,8 @@ export interface DatasetDef {
   /** datasets の bounding_box_min / max。 */
   readonly box: Box;
   readonly cloud: () => Cloud;
+  /** グリッドマップの本物の画像と置き方(パノラマの表示と 2D フロアマップの見本。無ければ乱数の PNG だけで、置き方の .yaml は 404)。 */
+  readonly gridmapImage?: { readonly png: Buffer; readonly yaml: string };
 }
 
 export interface SiteDef {

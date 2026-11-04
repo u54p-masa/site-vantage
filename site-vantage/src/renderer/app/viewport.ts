@@ -71,6 +71,11 @@ import { MeshTiledService } from '../services/mesh-tiled.service.ts';
 import { BridgeService } from '../services/bridge.service.ts';
 import { TiledLayer } from '../view/mesh-tiled/tiled-layer.ts';
 import { workerParser } from '../view/mesh-tiled/tile-loader.ts';
+import { PanoViewService } from '../services/pano-view.service.ts';
+import { FloorMapService } from '../services/floor-map.service.ts';
+import { PanoViewController } from '../view/pano-view-controller.ts';
+import { nearestPano } from '../view/pano-look.ts';
+import { FloorMap, type FloorMapHost } from './floor-map.ts';
 
 /** scripts/build.ts --test-hooks のときだけ真(angular.json の define。詳細設計 §3.4)。 */
 declare const __SV_TEST_HOOKS__: boolean;
@@ -210,12 +215,16 @@ interface MenuState {
   readonly x: number;
   readonly y: number;
   readonly hit: PickHit | null;
+  /** 「パノラマで見る」を出す(詳細設計 §21.4.8)。 */
+  readonly pano: boolean;
+  /** 3D モデルの項目を出す。 */
+  readonly place: boolean;
 }
 
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <div class="stage">
@@ -242,6 +251,13 @@ interface MenuState {
       }
       @if (site.selectedSite() !== null) {
         <div class="tools">
+          <div class="modes" role="group" [attr.aria-label]="i18n.t('panoView.kindLabel')">
+            <button type="button" class="btn" data-testid="view-kind-cloud" [class.on]="panoView.kind() === 'cloud'" [attr.aria-pressed]="panoView.kind() === 'cloud'" (click)="panoView.toggle('cloud')">{{ i18n.t('panoView.cloud') }}</button>
+            <button type="button" class="btn" data-testid="view-kind-pano" [class.on]="panoView.kind() === 'pano'" [attr.aria-pressed]="panoView.kind() === 'pano'" [disabled]="panoView.kind() !== 'pano' && !panoView.canEnter()" [title]="panoTitle()" (click)="panoView.toggle('pano')">{{ i18n.t('panoView.pano') }}</button>
+          </div>
+          @if (panoView.kind() === 'cloud' && panoView.panos().length > 0) {
+            <button type="button" class="btn" data-testid="pano-markers-toggle" [class.on]="panoView.showMarkers()" [attr.aria-pressed]="panoView.showMarkers()" [title]="i18n.t('panoView.markersTitle')" (click)="panoView.showMarkers.set(!panoView.showMarkers())">{{ i18n.t('panoView.markers') }}</button>
+          }
           <div class="modes" role="group" [attr.aria-label]="i18n.t('view.modeLabel')">
             <button type="button" class="btn" data-testid="view-mode-normal" [class.on]="!dollhouse.isDollhouse()" [attr.aria-pressed]="!dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle()" (click)="dollhouse.setMode('normal')">{{ i18n.t('view.modeNormal') }}</button>
             <button type="button" class="btn" data-testid="view-mode-dollhouse" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle()" (click)="dollhouse.setMode('dollhouse')">{{ i18n.t('view.modeDollhouse') }}</button>
@@ -254,6 +270,10 @@ interface MenuState {
           }
           <button type="button" class="btn" data-testid="view-fit" (click)="controller()?.fitSite()">{{ i18n.t('view.fit') }}</button>
         </div>
+        @if (panoView.current(); as p) {
+          <div class="mode-label pano-label" data-testid="pano-label" [attr.data-stage]="panoView.stage()">{{ i18n.t('panoView.label', { dataset: datasetLabel(p.datasetId), id: p.imageId }) }}・{{ i18n.t(panoView.stage() === 'fine' ? 'panoView.stageFine' : 'panoView.stageCoarse') }}</div>
+        }
+        <sv-floor-map [host]="floorHost" />
         @if (volume.measuring()) {
           <div class="mode-label" data-testid="view-mode">{{ i18n.t(volume.plan() ? 'volume.planLabel' : 'volume.view3dLabel') }}</div>
         }
@@ -283,7 +303,7 @@ interface MenuState {
         <sv-load-badge />
       </div>
       @if (menu(); as m) {
-        <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
+        <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" [pano]="m.pano" [place]="m.place" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
       }
     </div>
     @if (measure.sectionRequest().measurement !== null) {
@@ -343,6 +363,27 @@ export class Viewport implements OnDestroy {
   /** メッシュ化の層とコントローラ(詳細設計 §17.5.4。3D 表示ができる前は null)。 */
   protected readonly meshController = signal<MeshController | null>(null);
   protected readonly tiled = inject(MeshTiledService);
+  /** パノラマの表示とフロアマップ(詳細設計 §21.4.8)。 */
+  protected readonly panoView = inject(PanoViewService);
+  readonly #floorMap = inject(FloorMapService);
+  #panoController: PanoViewController | null = null;
+  /** フロアマップの 3D 表示の口。 */
+  protected readonly floorHost: FloorMapHost = {
+    matrix: (id) => this.controller()?.view.datasetMatrix(id) ?? null,
+    aspect: () => (this.#engine === null ? 1 : this.#engine.width / Math.max(1, this.#engine.height)),
+    flyTo: (x, y, z) => {
+      const c = this.controller();
+      const cam = c?.navigator.camera ?? null;
+      if (c === null || cam === null) return;
+      c.navigator.flyTo({ ...cam, position: [x, y, z ?? cam.position[2]] });
+    },
+  };
+  /** パノラマの切り替えの題(使えない理由)。 */
+  protected readonly panoTitle = computed(() => {
+    const reason = this.panoView.reason();
+    if (reason !== null) return this.i18n.t(`panoView.reason.${reason}`);
+    return this.panoView.blocked() ? this.i18n.t('panoView.reason.blocked') : this.i18n.t('panoView.title');
+  });
   readonly #tiledApi = inject(BridgeService).api;
   #tiledLayer: TiledLayer | null = null;
   /** Alt + ドラッグの矩形の選択(canvas の CSS px)。 */
@@ -417,6 +458,7 @@ export class Viewport implements OnDestroy {
           // 印の縁と既定の印は強調色(テーマの --accent)。
           const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
           if (accent !== '') {
+            this.#panoController?.setAccent(accent);
             c?.setPoiAccent(accent);
             c?.setPanoAccent(accent);
             c?.setPlateAccent(accent);
@@ -428,10 +470,26 @@ export class Viewport implements OnDestroy {
       const c = this.controller();
       const items = this.#aiLabel.markerItems();
       const pickable = this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable;
+      // パノラマの表示の間は出さない(隣の印は PanoViewController が足元に描く)。「印」で隠した間も、印を選ぶ間は出す(詳細設計 §21.4.8)。
+      const shown = this.panoView.kind() === 'cloud' && (this.panoView.showMarkers() || pickable);
       untracked(() => {
-        c?.setPanoMarkers(items.map((m) => ({ imageId: m.imageId, position: m.position, state: PANO_STATE_OF[m.state] })));
+        c?.setPanoMarkers(shown ? items.map((m) => ({ imageId: m.imageId, position: m.position, state: PANO_STATE_OF[m.state] })) : []);
         c?.onPanoPick(pickable ? (id) => this.#aiLabel.toggle(id) : null);
       });
+    });
+    // パノラマの表示(詳細設計 §21.4.8): 入れない操作の間、点群の表示の印(AI のラベル付けの印を出している間は出さない)と隣の印。
+    effect(() => {
+      const blocked = this.volume.measuring() || this.mesh.selecting() || this.#scene.mode() === 'relocate';
+      untracked(() => this.panoView.blocked.set(blocked));
+    });
+    effect(() => {
+      const c = this.controller();
+      const panos = this.panoView.panos();
+      // 「印」で隠した間は当たりにも使わない。AI のラベル付けの層が同じ位置に描いている間は描かずに当たりだけに使う。
+      const show = this.panoView.showMarkers();
+      const draw = show && this.#aiLabel.markerItems().length === 0;
+      const near = this.panoView.neighbourMarkers();
+      untracked(() => this.#panoController?.setMarkers(c === null || !show ? [] : panos, near, draw));
     });
     // プレートの記録の印と押した印・飛ぶ(詳細設計 §16.11.4)。押した印は記録を選び詳細を出す(飛ばない)。一覧で選ぶと飛ぶ。
     effect(() => {
@@ -443,10 +501,21 @@ export class Viewport implements OnDestroy {
         c?.onPlatePick(markers.length === 0 ? null : (id) => void this.#plateRecords.select(id));
       });
     });
+    // 一覧で選んだ記録は、代表の読みのパノラマを開けるならプレートの中心へ向けて開き、開けなければ飛ぶ(詳細設計 §21.4.8)。
     effect(() => {
       const c = this.controller();
       const fly = this.#plateRecords.flyRequest();
-      if (fly !== null) untracked(() => c?.flyToPlate(flyTarget(fly.center, fly.n, fly.longSide, fly.e2)));
+      if (fly === null) return;
+      untracked(() => {
+        const toFly = (): void => void c?.flyToPlate(flyTarget(fly.center, fly.n, fly.longSide, fly.e2));
+        if (fly.pano === null || !this.panoView.has(fly.pano.imageId) || !this.panoView.canEnter()) {
+          toFly();
+          return;
+        }
+        void this.panoView.open(fly.pano.imageId, { target: fly.center }).then((opened) => {
+          if (!opened && this.#plateRecords.flyRequest() === fly) toFly();
+        });
+      });
     });
     effect(() => {
       const show = this.#settings.settings().showPois;
@@ -674,6 +743,7 @@ export class Viewport implements OnDestroy {
       retainedPositions: (d, n) => controller.view.retainedPositions(d, n),
     });
     controller.onPoiPointer((e) => this.#poiPointer(e));
+    this.#startPano(engine, controller, canvas);
     this.#startModel3d(engine, controller);
     this.#labels.attachView(controller.view);
     this.#aiLabel.attachView(controller.view);
@@ -714,6 +784,16 @@ export class Viewport implements OnDestroy {
         meshTiledLayer: () => this.#tiledLayer?.probe() ?? null,
         bimLayer: () => this.#bimController?.probe() ?? null,
         plateRun: () => this.#plates.probe(),
+        panoView: () => {
+          const pc = this.#panoController;
+          const cam = controller.navigator.camera;
+          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y })) };
+        },
+        floorMap: () => {
+          const map = this.#floorMap;
+          const drawn = map.drawnProbe?.() ?? null;
+          return { open: map.open(), large: map.large(), state: map.state(), reason: map.reason(), floor: map.shownFloor(), auto: map.choice() === 'auto', floors: map.floors().length, drawn };
+        },
         frameTimes: () => (this.controller() === null ? null : [...this.#frameTimes]),
         aiWorkFiles: () => countWorkFiles(),
       });
@@ -727,6 +807,30 @@ export class Viewport implements OnDestroy {
         }),
       );
     }
+  }
+
+  /** パノラマの表示(詳細設計 §21.4.3・§21.4.8)。入力は他の聞き手より先に受ける(window の捕捉の段)。フロアマップの視点を描くたびに写す。 */
+  #startPano(engine: ViewEngine, controller: SiteViewController, canvas: HTMLCanvasElement): void {
+    const pano = new PanoViewController({
+      engine,
+      site: controller,
+      events: {
+        pick: (id) => void this.panoView.open(id),
+        back: () => this.panoView.back(),
+        open: (id) => void this.panoView.open(id),
+      },
+    });
+    this.#panoController = pano;
+    this.#off.push(pano.attach(canvas, window));
+    this.panoView.attachView(pano);
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+    if (accent !== '') pano.setAccent(accent);
+    this.#off.push(engine.beforeEachRender(() => this.#floorMap.camera.set(controller.navigator.camera)));
+  }
+
+  /** データセットの表示名(パノラマの表示の左上の札)。 */
+  protected datasetLabel(id: number): string {
+    return this.site.datasets().find((d) => d.id === id)?.label ?? String(id);
   }
 
   /** メッシュ化の層と面の選択(詳細設計 §17.5.4・§17.5.5)。選択のモードの間、左クリックは面の選択で、見回しは 4 px より動かしたときだけ。 */
@@ -849,7 +953,9 @@ export class Viewport implements OnDestroy {
       scene: this.#scene,
       events: {
         openMenu: (x, y, hit) => {
-          if (this.canPlace()) this.menu.set({ x, y, hit });
+          const place = this.canPlace();
+          const pano = this.panoView.canEnter();
+          if (place || pano) this.menu.set({ x, y, hit, pano, place });
         },
         closeMenu: () => this.menu.set(null),
         planeFitFailed: () => this.#notices.report(NOTICE_VIEW, 'planeFitFailed', 1),
@@ -886,6 +992,16 @@ export class Viewport implements OnDestroy {
     this.closeMenu();
     if (m === null) return;
     const point = m.hit === null ? null : { x: m.hit.point[0], y: m.hit.point[1], z: m.hit.point[2] };
+    if (item === 'pano') {
+      // 印の上ならその印、印の外なら指した点に最も近いパノラマ(点が無ければ何もしない)。
+      const marker = this.#panoController?.markerAt(m.x, m.y) ?? null;
+      if (marker !== null) void this.panoView.open(marker);
+      else if (m.hit !== null) {
+        const near = nearestPano(this.panoView.panos(), m.hit.point);
+        if (near !== null) void this.panoView.open(near.imageId);
+      }
+      return;
+    }
     if (item === 'load') {
       if (point === null) return;
       this.#openFilePicker(point);
@@ -1040,6 +1156,8 @@ export class Viewport implements OnDestroy {
     this.poi.detachView();
     this.#labels.detachView();
     this.#aiLabel.attachView(null);
+    this.panoView.attachView(null);
+    this.#panoController?.dispose();
     this.mesh.attachView(null);
     this.mesh.attachReader(null);
     this.#bim.attachView(null);

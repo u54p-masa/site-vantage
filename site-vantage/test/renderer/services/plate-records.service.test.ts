@@ -340,3 +340,20 @@ describe('UT-W1064 plate-records.service.ts の分岐', () => {
     expect(h.service.detail()?.id).toBe(uuid(1));
   });
 });
+
+describe('UT-2970 飛ぶの要求は代表の読み(無ければ最初の読み)のパノラマを載せ、読みが無ければ null', () => {
+  it('代表・最初・無し', async () => {
+    const reading = (id: string, imageId: number) => ({ id, imageId }) as unknown as RecordDetail['readings'][number];
+    const h = harness();
+    await h.service.siteChanged(9);
+    h.state.get = (id) => ok(detail(Number(id.slice(-12)), { readings: [reading('r1', 11), reading('r2', 22)], representativeId: 'r2' }));
+    await h.service.select(uuid(2), true);
+    expect(h.service.flyRequest()?.pano).toEqual({ imageId: 22 });
+    h.state.get = (id) => ok(detail(Number(id.slice(-12)), { readings: [reading('r1', 11), reading('r2', 22)], representativeId: null }));
+    await h.service.select(uuid(3), true);
+    expect(h.service.flyRequest()?.pano).toEqual({ imageId: 11 });
+    h.state.get = (id) => ok(detail(Number(id.slice(-12)), { readings: [], representativeId: null }));
+    await h.service.select(uuid(4), true);
+    expect(h.service.flyRequest()?.pano).toBeNull();
+  });
+});

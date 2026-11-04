@@ -149,6 +149,8 @@ export interface PinSource {
   probe(datasetId: number, ref: DataRef): Promise<FileProbe>;
   fetchTo(datasetId: number, ref: DataRef, offset: number, size: number, sink: ByteSink, signal: AbortSignal): Promise<FetchedRange>;
   listImages(): Promise<ImageRow[]>;
+  /** 直前の listImages が受けた images の本文(JSON の配列。まだ読んでいなければ null。PIN がパノラマの表示の一覧に残す。詳細設計 §21.3.4)。 */
+  imagesBody(): Uint8Array | null;
   /** オフライン用の datasets の本文。 */
   datasetsBody(): Uint8Array;
   readApi(kind: ApiKind): Promise<Uint8Array>;
@@ -251,6 +253,8 @@ export class SiteSession implements PinSource {
   readonly #abort = new AbortController();
   readonly #requests = new Map<number, AbortController>();
   readonly #datasets = new Map<number, DatasetRecord>();
+  /** 直前の listImages の本文(imagesBody)。 */
+  #imagesBody: Uint8Array | null = null;
   readonly #signed = new Map<string, SignedEntry>();
   readonly #issuing = new Map<string, Promise<SignedEntry>>();
   readonly #cache: SessionCache | null;
@@ -971,6 +975,12 @@ export class SiteSession implements PinSource {
     return { version: dataset.version, layers, bodies: dataset.bodies, gridmap: this.#gridmapPath(dataset) };
   }
 
+  /** そのデータセットの gridmap_filename を接頭辞の下のパスへ直したもの(知らないデータセット・無い・形が違えば null。詳細設計 §21.3.2)。 */
+  gridmapPath(datasetId: number): string | null {
+    const dataset = this.#datasets.get(datasetId);
+    return dataset === undefined ? null : this.#gridmapPath(dataset);
+  }
+
   /** gridmap_filename を接頭辞の下のパスへ直す(<site>/<prefix>/ で始まればそれを除く)。 */
   #gridmapPath(dataset: DatasetRecord): string | null {
     const raw = dataset.gridmap;
@@ -1107,6 +1117,10 @@ export class SiteSession implements PinSource {
     }
   }
 
+  imagesBody(): Uint8Array | null {
+    return this.#imagesBody;
+  }
+
   /** GET /api/site/{id}/images の id・属するデータセット・storage_file_path だけ。 */
   async listImages(): Promise<ImageRow[]> {
     this.#checkOpen();
@@ -1117,6 +1131,7 @@ export class SiteSession implements PinSource {
     }
     const rows = await readJsonArray(response);
     this.#checkOpen();
+    this.#imagesBody = new TextEncoder().encode(JSON.stringify(rows));
     const out: ImageRow[] = [];
     for (const row of rows) {
       if (!isRecord(row)) continue;

@@ -107,7 +107,8 @@ describe('UT-584 点群の側の見積もりに 2D マップの画像と API の
     const bodies = 3 + 4 + 7 + 8 + 9 + 10 + 17 + 19 + 23;
     expect(pin.estimateBytes.cloud).toBe(cloudPart + 100 + bodies);
     expect(pin.estimateBytes.pano).toBe(0);
-    expect(src.calls.probes).toEqual([[1, { prefixPath: 'maps/map.2cm.png' }]]);
+    // 置き方(.yaml)も probe する(無ければ残さずに続ける。詳細設計 §21.3.4)。
+    expect(src.calls.probes).toEqual([[1, { prefixPath: 'maps/map.2cm.png' }], [1, { prefixPath: 'maps/map.2cm.yaml' }]]);
     expect(src.calls.apis).toEqual(['site_model']);
     expect(pin.state).toBe('done');
   });

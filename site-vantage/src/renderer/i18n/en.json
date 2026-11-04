@@ -158,7 +158,8 @@
     "backOnline": "Back online.",
     "measureSaveFailed": "Could not save the measurement. It will be saved again on the next change.",
     "measureLoadFailed": "Could not read the saved measurements, so the list starts empty.",
-    "login": "Sign in"
+    "login": "Sign in",
+    "panoViewFailed": "Could not read the panorama image."
   },
   "errors": {
     "network": "Cannot connect. Check your connection.",
@@ -1986,6 +1987,39 @@
         "filled": "Filled faces",
         "suspect": "Suspected closed faces"
       }
+    }
+  },
+  "panoView": {
+    "kindLabel": "Point cloud or panorama",
+    "cloud": "Point cloud",
+    "pano": "Panorama",
+    "title": "Switch to the panorama view",
+    "markers": "Markers",
+    "markersTitle": "Show or hide the panorama markers",
+    "menu": "View as panorama",
+    "label": "Panorama: {dataset} #{id}",
+    "stageCoarse": "low resolution",
+    "stageFine": "high resolution",
+    "reason": {
+      "noPanos": "There are no panoramas to show.",
+      "notPinned": "The PIN of this site has no panorama list. Pin the site again.",
+      "failed": "Could not read the panorama list.",
+      "blocked": "The panorama view is not available while measuring a volume, selecting faces, or relocating."
+    }
+  },
+  "floorMap": {
+    "title": "Map",
+    "floor": "Floor",
+    "auto": "Auto",
+    "autoFloor": "Auto ({floor})",
+    "larger": "Enlarge",
+    "smaller": "Shrink",
+    "close": "Close the map",
+    "open": "Map",
+    "reason": {
+      "noMap": "The shown datasets have no 2D map.",
+      "notPinned": "The PIN of this site has no 2D map placement. Pin the site again.",
+      "failed": "Could not read the 2D map."
     }
   }
 }

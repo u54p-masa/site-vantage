@@ -12,6 +12,7 @@ import { type CacheFs, type CacheStats, DiskCache, nodeCacheFs } from './disk-ca
 import { limitCovers, raisedLimit } from './eviction.ts';
 import { LEDGER_BROKEN_FILE, LEDGER_FILE, type PinRecord, acceptsOperation, cancelledState, markFileMissing, newPin, parseLedger, recoverPinStates, serializeLedger } from './pin-ledger.ts';
 import { type PinJobContext, type PinJobMode, runPinJob } from './pin-job.ts';
+import type { ViewerPinStore } from '../viewer/viewer-service.ts';
 
 /** 自動の確認を列へ足すまでの待ち(詳細設計 §8.6.3)。 */
 export const AUTO_CHECK_DELAY_MS = 5_000;
@@ -505,6 +506,38 @@ export class CacheService {
       icon: async (ref) => {
         const icon = pin.pois?.icons.find((i) => i.ref === ref);
         return icon === undefined ? null : cache.getMember(iconKey({ ...id, ref, etag: icon.etag, size: icon.size }), pin.id);
+      },
+    };
+  }
+
+  /**
+   * パノラマの表示と地図の PIN の記録の読み手(詳細設計 §21.3.4)。images の本文・その画像の .nvr(控えが complete のときだけ)・
+   * グリッドマップの画像と置き方(どちらかの控えが無ければ null)を引く。キャッシュが開いていなければどれも null。
+   */
+  viewerStore(pin: PinRecord): ViewerPinStore {
+    const id = { instanceId: pin.instanceId, siteId: pin.siteId };
+    const side = (kind: CacheKind): DiskCache | null => this.#caches?.[kind] ?? null;
+    return {
+      images: async () => {
+        const sha = pin.site.imagesSha ?? null;
+        const cache = side('cloud');
+        return sha === null || cache === null ? null : cache.getMember(apiKey({ ...id, datasetId: null, kind: 'images', sha256: sha }), pin.id);
+      },
+      pano: async (imageId) => {
+        const image = pin.images.find((i) => i.imageId === imageId);
+        const cache = side('pano');
+        if (image === undefined || !image.complete || cache === null) return null;
+        return cache.getMember(panoKey({ ...id, datasetId: image.datasetId, path: image.storage_file_path, etag: image.etag, size: image.size }), pin.id);
+      },
+      gridmap: async (datasetId) => {
+        const d = pin.datasets.find((x) => x.datasetId === datasetId);
+        const cache = side('cloud');
+        const png = d?.gridmap ?? null;
+        const yaml = d?.gridmapYaml ?? null;
+        if (png === null || yaml === null || cache === null) return null;
+        const pngBytes = await cache.getMember(mapKey({ ...id, datasetId, path: png.path, etag: png.etag, size: png.size }), pin.id);
+        const yamlBytes = await cache.getMember(mapKey({ ...id, datasetId, path: yaml.path, etag: yaml.etag, size: yaml.size }), pin.id);
+        return pngBytes === null || yamlBytes === null ? null : { png: pngBytes, yaml: yamlBytes };
       },
     };
   }

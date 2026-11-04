@@ -7,6 +7,8 @@ import { Worker } from 'node:worker_threads';
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, powerMonitor, protocol, safeStorage, session, shell } from 'electron';
 import { MeshPanoPreparer } from './mesh/mesh-pano.ts';
 import { registerMeshIpc } from './mesh/mesh-ipc.ts';
+import { registerViewerIpc } from './viewer/viewer-ipc.ts';
+import { ViewerService } from './viewer/viewer-service.ts';
 import { MeshRepository } from './mesh/mesh-repository.ts';
 import { MeshService } from './mesh/mesh-service.ts';
 import { MeshWork } from './mesh/mesh-work.ts';
@@ -294,6 +296,8 @@ async function start(): Promise<void> {
     openCsv: (path, lang) => CsvFileWriter.open(path, lang),
     language: () => settings.settings.language ?? ((app.getPreferredSystemLanguages()[0] ?? '').toLowerCase().startsWith('ja') ? 'ja' : 'en'),
   });
+  // パノラマの表示と 2D フロアマップ(詳細設計 §21.3.1)。写真の復号は AI のラベル付けと同じ worker の別の 1 本で行う。
+  const viewer = new ViewerService({ createWorker: () => new Worker(PANO_WORKER) });
   // メッシュ化(詳細設計 §17.1.6・§17.4)。結果は 3D モデルと同じ保存先の結果の置き場に置く。
   const meshWork = new MeshWork(userData);
   const mesh = new MeshService({
@@ -395,6 +399,7 @@ async function start(): Promise<void> {
     },
     volumes: new VolumeStore(userData),
     ai,
+    viewer,
     mesh,
     tiled,
     plates,
@@ -405,6 +410,7 @@ async function start(): Promise<void> {
   registerIpc(ipcMain, appContents, backend, record);
   registerAiIpc(ipcMain, appContents, ai, record);
   registerMeshIpc(ipcMain, appContents, mesh, record);
+  registerViewerIpc(ipcMain, appContents, viewer, record);
   registerTiledIpc(ipcMain, appContents, tiled, record);
   registerBimIpc(ipcMain, appContents, bim, record);
   registerPlateIpc(ipcMain, appContents, plates, record);
@@ -488,6 +494,7 @@ async function start(): Promise<void> {
     tiled.shutdown();
     mesh.shutdown();
     bim.shutdown();
+    viewer.siteClosed();
     // プレートの実行を捨て、データベースの worker に close を送って最大 2 秒待つ(§16.8.6)。
     const platesDown = plates.shutdown().catch(() => undefined).then(() => plateStore.shutdown().catch(() => undefined));
     void Promise.all([cache.close().catch(() => safeLog('cacheIndexWriteFailed')), ai.shutdown().catch(() => undefined), platesDown]).finally(() => app.quit());

@@ -1,0 +1,86 @@
+// パノラマの表示と 2D フロアマップの IPC の口(詳細設計 §21.2、機能設計 §20.8)。チャネル名・DTO・段の横幅・引数の検証を持つ。
+// main と renderer が同じ関数を使う。shared は Node も electron も import しない。値にトークン・署名付き URL・ファイルのパスを載せない(§4.2)。
+import type { QuatTuple, Vec3Tuple } from './ai-api.ts';
+import type { Result } from './result.ts';
+
+export const VIEWER_CHANNELS = {
+  panoramas: 'viewer:panoramas',
+  panoImage: 'viewer:pano-image',
+  floorMaps: 'viewer:floor-maps',
+} as const;
+
+/** 写真の段(粗い・細かい)。 */
+export const VIEW_PANO_STAGES = ['coarse', 'fine'] as const;
+export type ViewPanoStage = (typeof VIEW_PANO_STAGES)[number];
+
+/** 段ごとの正距円筒の横(縦はその半分。機能設計 §20.3.2)。 */
+export const VIEW_PANO_WIDTH: Readonly<Record<ViewPanoStage, number>> = { coarse: 1024, fine: 4096 };
+
+/** 表示に使えるパノラマ 1 枚。position はサイト座標(m)、quaternion は局所 → サイトの回転 [w, x, y, z]。 */
+export interface ViewPano {
+  readonly imageId: number;
+  readonly datasetId: number;
+  readonly position: Vec3Tuple;
+  readonly quaternion: QuatTuple;
+  readonly hidden: boolean;
+}
+
+/** 一覧を出せない理由(notPinned は画像の一覧を残していない古い PIN をキャッシュから開いた)。 */
+export type ViewListReason = 'notPinned';
+
+export interface ViewPanoList {
+  readonly panos: readonly ViewPano[];
+  readonly reason: ViewListReason | null;
+}
+
+export interface ViewPanoImageRequest {
+  readonly handle: number;
+  readonly imageId: number;
+  readonly stage: ViewPanoStage;
+}
+
+/** 正距円筒の JPEG(パノラマの局所の向き。経度 = 180° − x / W × 360°、緯度 = 90° − y / H × 180°)。 */
+export interface ViewPanoImage {
+  readonly jpeg: Uint8Array;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** 地図から外したデータセットの理由(機能設計 §20.5.1)。 */
+export type FloorMapSkipReason = 'noGridmap' | 'noPlacement' | 'notPinned' | 'unreadable';
+
+/** データセット 1 つのグリッドマップ。origin は画像の左下の画素のデータセット座標の x・y と回転 θ(ラジアン)。 */
+export interface FloorMapImage {
+  readonly datasetId: number;
+  readonly png: Uint8Array;
+  readonly resolution: number;
+  readonly origin: readonly [number, number, number];
+}
+
+export interface FloorMapList {
+  readonly maps: readonly FloorMapImage[];
+  readonly skipped: readonly { readonly datasetId: number; readonly reason: FloorMapSkipReason }[];
+}
+
+/** renderer の橋のパノラマの表示と地図の部分(SiteVantageBridge が持つ)。 */
+export interface ViewerBridge {
+  viewerPanoramas(handle: number): Promise<Result<ViewPanoList>>;
+  viewerPanoImage(request: ViewPanoImageRequest): Promise<Result<ViewPanoImage>>;
+  viewerFloorMaps(handle: number): Promise<Result<FloorMapList>>;
+}
+
+const isSafeCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+
+/** サイトの取り回し番号(正の安全な整数)。今のものかは ViewerService が確かめる。 */
+export const isViewHandle = (v: unknown): v is number => isSafeCount(v) && v > 0;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** viewer:pano-image の引数。余分な項目・形の違いは null。 */
+export function parseViewPanoImageRequest(v: unknown): ViewPanoImageRequest | null {
+  if (!isRecord(v)) return null;
+  if (Object.keys(v).some((k) => k !== 'handle' && k !== 'imageId' && k !== 'stage')) return null;
+  const { handle, imageId, stage } = v;
+  if (!isViewHandle(handle) || !isSafeCount(imageId) || !VIEW_PANO_STAGES.includes(stage as ViewPanoStage)) return null;
+  return { handle, imageId, stage: stage as ViewPanoStage };
+}

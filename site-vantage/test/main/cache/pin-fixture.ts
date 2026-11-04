@@ -81,6 +81,8 @@ export function fakeSource(datasets: FakeDataset[]) {
   const state = {
     datasets,
     images: [] as ImageRow[],
+    /** listImages の本文(パノラマの表示の一覧。null は残さない)。 */
+    imagesBody: null as Uint8Array | null,
     /** `${datasetId}|${path}` → 大きさと ETag(2D マップは prefixPath、.nvr は storagePath)。 */
     files: new Map<string, FakeFile>(),
     apis: { site_model: enc('{"model":1}'), pois: enc('[]'), poi_types: enc('[]'), poi_type_groups: enc('[]') } as Record<ApiKind, Uint8Array | IvionError>,
@@ -148,6 +150,7 @@ export function fakeSource(datasets: FakeDataset[]) {
     },
     listImages: async () => [...state.images],
     datasetsBody: () => state.datasetsBody,
+    imagesBody: () => state.imagesBody,
     readApi: async (kind) => {
       calls.apis.push(kind);
       await state.apiHook?.(kind);

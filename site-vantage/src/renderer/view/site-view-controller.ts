@@ -188,6 +188,8 @@ export class SiteViewController {
   #plates: readonly PlateMarkerDraw[] = [];
   /** プレートの印を押した(null なら印の判定をしない)。 */
   #plateListener: ((id: string) => void) | null = null;
+  /** パノラマの表示の間(詳細設計 §21.4.4)。点群を隠し、ナビゲータの入力と点群の選び直しを止める。 */
+  #panoOn = false;
 
   constructor(deps: SiteViewDeps) {
     this.#engine = deps.engine;
@@ -248,7 +250,7 @@ export class SiteViewController {
       camera: this.#engine.camera,
       size: () => ({ width: this.#engine.width, height: this.#engine.height }),
       now: this.#now,
-      active: () => this.#inputEnabled && !this.#planOn && this.view.preparedCount > 0,
+      active: () => this.#inputEnabled && !this.#planOn && !this.#panoOn && this.view.preparedCount > 0,
       panDepth: () => {
         const box = this.view.bounds();
         const cam = this.navigator.camera;
@@ -741,10 +743,43 @@ export class SiteViewController {
 
   reselectNow(): void {
     this.#lastReselect = this.#now();
-    if (this.#planOn) this.view.update(this.#engine.activeCamera, this.#engine.height);
+    if (this.#panoOn) {
+      // パノラマの表示の間は点群を選び直さない(読み込みも止める)。印の並べ直しだけを行う。
+    } else if (this.#planOn) this.view.update(this.#engine.activeCamera, this.#engine.height);
     else if (this.navigator.camera !== null) this.view.update(this.#engine.camera, this.#engine.height);
     // 印の重なりの順も選び直しと同じ間引きで並べ直す。
     this.#drawPois();
+  }
+
+  // ---- パノラマの表示(詳細設計 §21.4.4) ----
+
+  get panoOn(): boolean {
+    return this.#panoOn;
+  }
+
+  /**
+   * パノラマの表示へ入る・戻る。入ると押している途中の操作・クロップの取っ手のドラッグ・計測の置きかけを取り消して点群を隠す。
+   * 戻ると点群を出してすぐ選び直す。視点は動かさない(入る側が setLook で撮影位置へ置く)。
+   */
+  setPanoMode(on: boolean): void {
+    if (on === this.#panoOn) return;
+    if (on) {
+      this.navigator.cancel();
+      this.navigator.blur();
+      this.crop.cancel();
+      this.measure?.stop();
+    }
+    this.#panoOn = on;
+    this.view.root.visible = !on;
+    this.#engine.requestRender();
+    this.reselectNow();
+  }
+
+  /** 視点を置き換える(パノラマの表示の見回し・移動。利用者の操作として数える)。 */
+  setLook(cam: CloudCamera): void {
+    this.navigator.set(cam);
+    this.#userMoved = true;
+    this.#engine.requestRender();
   }
 
   // ---- POI(詳細設計 §9.4.5〜§9.4.7) ----
@@ -956,6 +991,7 @@ export class SiteViewController {
   }
 
   #pointer(note: PointerNote): void {
+    if (this.#panoOn) return;
     if (!this.#inputEnabled && note.kind !== 'leave') return;
     switch (note.kind) {
       case 'hover':

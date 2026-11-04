@@ -1,0 +1,63 @@
+// viewer-ipc.ts の registerViewerIpc と preload の口(詳細設計 §21.1・§21.2。単体試験仕様 test-unit/pano-map.yml)。
+import type { IpcMainInvokeEvent, WebContents } from 'electron';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type ViewerHandlers, registerViewerIpc } from '../../../src/main/viewer/viewer-ipc.ts';
+import type { SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
+import { err, ok } from '../../../src/shared/result.ts';
+import { VIEWER_CHANNELS as C } from '../../../src/shared/viewer-api.ts';
+import { fakeIpcMain, fakeIpcRenderer } from '../fake-electron.ts';
+
+function routesFor(handlers: ViewerHandlers) {
+  const { ipcMain, routes } = fakeIpcMain();
+  const mainFrame = { url: 'app://site-vantage/index.html' };
+  const contents = { mainFrame } as unknown as WebContents;
+  registerViewerIpc(ipcMain, () => contents, handlers);
+  const call = (channel: string, ...args: unknown[]): Promise<unknown> => routes.get(channel)!({ sender: contents, senderFrame: mainFrame } as unknown as IpcMainInvokeEvent, ...args);
+  return { call, routes };
+}
+
+describe('UT-2903 viewer:* は形を確かめて ViewerService へ渡し、Result の失敗をそのまま返す', () => {
+  it('a 3 本を登録し、正しい引数を渡す', async () => {
+    const handlers: ViewerHandlers = {
+      panoramas: vi.fn(async () => ok({ panos: [], reason: null })),
+      panoImage: vi.fn(async () => ok({ jpeg: new Uint8Array(1), width: 2, height: 1 })),
+      floorMaps: vi.fn(async () => err('aborted')),
+    };
+    const { call, routes } = routesFor(handlers);
+    expect([...routes.keys()].sort()).toEqual(Object.values(C).sort());
+    expect(await call(C.panoramas, 3)).toEqual({ ok: true, value: { panos: [], reason: null } });
+    expect(await call(C.panoImage, { handle: 3, imageId: 9, stage: 'fine' })).toMatchObject({ ok: true, value: { width: 2 } });
+    expect(handlers.panoImage).toHaveBeenCalledWith({ handle: 3, imageId: 9, stage: 'fine' });
+    expect(await call(C.floorMaps, 3)).toEqual({ ok: false, error: { kind: 'aborted' } });
+  });
+  it('b 形の違いは渡さずに invalidArgument', async () => {
+    const handlers: ViewerHandlers = { panoramas: vi.fn(), panoImage: vi.fn(), floorMaps: vi.fn() };
+    const { call } = routesFor(handlers);
+    expect(await call(C.panoramas, 0)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(C.panoImage, { handle: 3, imageId: 9, stage: 'huge' })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(C.floorMaps, '3')).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(handlers.panoramas).not.toHaveBeenCalled();
+    expect(handlers.panoImage).not.toHaveBeenCalled();
+    expect(handlers.floorMaps).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-2904 preload は viewer の 3 つの口を決まったチャネルへ渡す', () => {
+  afterEach(() => void vi.doUnmock('electron'));
+  it('引数をそのまま渡す', async () => {
+    const fake = fakeIpcRenderer();
+    const exposed: [string, unknown][] = [];
+    vi.resetModules();
+    vi.doMock('electron', () => ({ contextBridge: { exposeInMainWorld: (n: string, v: unknown) => void exposed.push([n, v]) }, ipcRenderer: fake.ipcRenderer }));
+    await import('../../../src/preload/preload.ts');
+    const bridge = exposed[0]![1] as SiteVantageBridge;
+    await bridge.viewerPanoramas(4);
+    await bridge.viewerPanoImage({ handle: 4, imageId: 1, stage: 'coarse' });
+    await bridge.viewerFloorMaps(4);
+    expect(fake.invoke.mock.calls).toEqual([
+      [C.panoramas, 4],
+      [C.panoImage, { handle: 4, imageId: 1, stage: 'coarse' }],
+      [C.floorMaps, 4],
+    ]);
+  });
+});

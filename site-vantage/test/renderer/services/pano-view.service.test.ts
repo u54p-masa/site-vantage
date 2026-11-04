@@ -1,0 +1,273 @@
+// PanoViewService(詳細設計 §21.4.5。単体試験仕様 test-unit/pano-map.yml)。橋・3D 表示の口・画像の読みを偽物にする。
+import { signal } from '@angular/core';
+import { describe, expect, it, vi } from 'vitest';
+import type { FloorView } from '../../../src/shared/bridge-api.ts';
+import { err, ok, type Result } from '../../../src/shared/result.ts';
+import type { ViewPano, ViewPanoImage, ViewPanoImageRequest, ViewPanoList, ViewerBridge } from '../../../src/shared/viewer-api.ts';
+import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
+import { PANO_VIEW_NOTICE, PanoViewService, type PanoViewPort } from '../../../src/renderer/services/pano-view.service.ts';
+import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
+import type { PanoLook } from '../../../src/renderer/view/pano-look.ts';
+
+const pano = (imageId: number, datasetId: number, x: number, y = 0, extra: Partial<ViewPano> = {}): ViewPano => ({ imageId, datasetId, position: [x, y, 1.5], quaternion: [1, 0, 0, 0], hidden: false, ...extra });
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+
+interface Deferred<T> {
+  readonly promise: Promise<T>;
+  resolve(v: T): void;
+}
+const deferred = <T,>(): Deferred<T> => {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+};
+
+/** 偽の 3D 表示の口(実物の PanoViewPort の形)。 */
+function port(camera: CloudCamera | null = { position: [0, 0, 0], yaw: 30, pitch: -10, fov: 60 }) {
+  const log: string[] = [];
+  let look: PanoLook | null = null;
+  const p: PanoViewPort & { log: string[]; entered: { pano: ViewPano; look: PanoLook }[] } = {
+    log,
+    entered: [],
+    enter(pano, l, image) {
+      look = l;
+      p.entered.push({ pano, look: l });
+      log.push(`enter ${pano.imageId} ${(image as unknown as { tag: string }).tag}`);
+    },
+    setImage(id, image) {
+      log.push(`image ${id} ${(image as unknown as { tag: string }).tag}`);
+    },
+    exit() {
+      look = null;
+      log.push('exit');
+    },
+    get look() {
+      return look;
+    },
+    cloudCamera: () => camera,
+  };
+  return p;
+}
+
+function harness(opts: { panos?: ViewPano[]; reason?: 'notPinned' | null; image?: (r: ViewPanoImageRequest) => Promise<Result<ViewPanoImage>>; floors?: FloorView[] } = {}) {
+  const datasets = signal([
+    { id: 1, visible: true },
+    { id: 2, visible: true },
+  ]);
+  const handle = signal<number | null>(null);
+  const requests: ViewPanoImageRequest[] = [];
+  const bridge: Pick<ViewerBridge, 'viewerPanoramas' | 'viewerPanoImage'> = {
+    viewerPanoramas: vi.fn(async (): Promise<Result<ViewPanoList>> => ok({ panos: opts.panos ?? [pano(1, 1, 0), pano(2, 1, 5), pano(3, 2, 30)], reason: opts.reason ?? null })),
+    viewerPanoImage: async (r) => {
+      requests.push(r);
+      return opts.image === undefined ? ok({ jpeg: new TextEncoder().encode(`${r.imageId}-${r.stage}`), width: 1, height: 1 }) : opts.image(r);
+    },
+  };
+  const notices = new NoticeService();
+  const service = new PanoViewService({
+    bridge,
+    notices,
+    site: { handle: () => handle(), datasets: () => datasets() },
+    floors: () => opts.floors ?? null,
+    decode: async (jpeg) => ({ tag: new TextDecoder().decode(jpeg), close: vi.fn() }) as unknown as ImageBitmap,
+  });
+  return { service, datasets, handle, requests, notices, bridge };
+}
+
+async function opened(h: ReturnType<typeof harness>, p = port()) {
+  h.handle.set(5);
+  await h.service.handleChanged(5);
+  h.service.attachView(p);
+  return p;
+}
+
+describe('UT-2955 サイトが替わると一覧を読み直し、非表示と表示していないデータセットのパノラマを除く', () => {
+  it('一覧・データセットの表示の切り替え・理由', async () => {
+    const h = harness({ panos: [pano(1, 1, 0), pano(2, 1, 5, 0, { hidden: true }), pano(3, 2, 30)] });
+    expect(h.service.reason()).toBeNull();
+    await opened(h);
+    expect(h.service.panos().map((p) => p.imageId)).toEqual([1, 3]);
+    h.datasets.set([
+      { id: 1, visible: true },
+      { id: 2, visible: false },
+    ]);
+    expect(h.service.panos().map((p) => p.imageId)).toEqual([1]);
+    h.datasets.set([]);
+    expect(h.service.reason()).toBe('noPanos');
+    expect(h.service.canEnter()).toBe(false);
+    const n = harness({ panos: [], reason: 'notPinned' });
+    await opened(n);
+    expect(n.service.reason()).toBe('notPinned');
+  });
+});
+
+describe('UT-2956 open はまず粗い写真で入り(点群の向きを引き継ぐ)、続けて細かい写真に替える', () => {
+  it('粗い → 入る → 細かい の順と段の状態', async () => {
+    const h = harness();
+    const p = await opened(h);
+    expect(await h.service.open(2)).toBe(true);
+    expect(p.log).toEqual(['enter 2 2-coarse', 'image 2 2-fine']);
+    expect(p.entered[0]!.look).toEqual({ yaw: 30, pitch: -10, fov: 60 });
+    expect(h.requests.map((r) => r.stage)).toEqual(['coarse', 'fine']);
+    expect(h.service.kind()).toBe('pano');
+    expect(h.service.current()?.imageId).toBe(2);
+    expect(h.service.stage()).toBe('fine');
+  });
+});
+
+describe('UT-2957 target があれば撮影位置からそこを向き、パノラマから移るときは今の向きを保つ', () => {
+  it('プレートへ向ける・移る', async () => {
+    const h = harness();
+    const p = await opened(h);
+    await h.service.open(1, { target: [0, 10, 1.5] });
+    expect(p.entered[0]!.look.yaw).toBeCloseTo(90);
+    expect(p.entered[0]!.look.pitch).toBeCloseTo(0);
+    expect(p.entered[0]!.look.fov).toBe(60);
+    await h.service.open(2);
+    expect(p.entered[1]!.look).toEqual(p.entered[0]!.look);
+  });
+});
+
+describe('UT-2958 粗い写真の前に別のパノラマを選ぶ・戻ると、古い要求の結果を捨てる', () => {
+  it('1 の粗い写真の返事を遅らせて 2 を開く、3 を開いて戻る', async () => {
+    const waits: Deferred<Result<ViewPanoImage>>[] = [];
+    const h = harness({ image: () => {
+      const d = deferred<Result<ViewPanoImage>>();
+      waits.push(d);
+      return d.promise;
+    } });
+    const p = await opened(h);
+    const first = h.service.open(1);
+    const second = h.service.open(2);
+    const img = (s: string) => ok({ jpeg: new TextEncoder().encode(s), width: 1, height: 1 });
+    waits[1]!.resolve(img('b'));
+    await flush();
+    waits[0]!.resolve(img('a'));
+    expect(await first).toBe(false);
+    waits[2]!.resolve(img('b2'));
+    expect(await second).toBe(true);
+    expect(p.log).toEqual(['enter 2 b', 'image 2 b2']);
+    const third = h.service.open(3);
+    h.service.back();
+    waits[3]!.resolve(img('c'));
+    expect(await third).toBe(false);
+    expect(p.log.at(-1)).toBe('exit');
+    expect(h.service.kind()).toBe('cloud');
+  });
+});
+
+describe('UT-2959 粗い写真を読めなければ入らずに知らせ、細かい写真を読めなければ粗い写真のまま続ける', () => {
+  it('粗いの失敗・細かいの失敗', async () => {
+    const h = harness({ image: async (r) => (r.imageId === 1 || r.stage === 'fine' ? err('skipped', { reason: 'panoCorrupt' }) : ok({ jpeg: new TextEncoder().encode('x'), width: 1, height: 1 })) });
+    const p = await opened(h);
+    expect(await h.service.open(1)).toBe(false);
+    expect(h.service.kind()).toBe('cloud');
+    expect(h.notices.notices().map((n) => [n.target, n.kind])).toEqual([[PANO_VIEW_NOTICE, 'panoViewFailed']]);
+    expect(await h.service.open(2)).toBe(true);
+    expect(h.service.stage()).toBe('coarse');
+    expect(p.log).toEqual(['enter 2 x']);
+    expect(h.notices.notices()).toEqual([]);
+  });
+});
+
+describe('UT-2960 toggle は最後に開いたものか近いものを開き、点群で戻り、back は点群の表示で何もしない', () => {
+  it('最後のもの・近いもの・視点が無ければ先頭', async () => {
+    const h = harness();
+    const p = await opened(h, port({ position: [29, 0, 0], yaw: 0, pitch: 0, fov: 60 }));
+    h.service.back();
+    expect(p.log).toEqual([]);
+    h.service.toggle('pano');
+    await flush();
+    expect(h.service.current()?.imageId).toBe(3);
+    h.service.toggle('pano');
+    h.service.toggle('cloud');
+    expect(p.log.at(-1)).toBe('exit');
+    await h.service.open(1);
+    h.service.toggle('cloud');
+    h.service.toggle('pano');
+    await flush();
+    expect(h.service.current()?.imageId).toBe(1);
+    const n = harness();
+    await opened(n, port(null));
+    n.service.toggle('pano');
+    await flush();
+    expect(n.service.current()?.imageId).toBe(1);
+  });
+});
+
+describe('UT-2961 入れない操作の間・一覧に無い・3D 表示が無い・サイトが無いと開かない', () => {
+  it('blocked・無い ID・port 無し・handle 無し', async () => {
+    const h = harness();
+    expect(await h.service.open(1)).toBe(false);
+    const p = await opened(h);
+    h.service.blocked.set(true);
+    expect(h.service.canEnter()).toBe(false);
+    expect(await h.service.open(1)).toBe(false);
+    h.service.blocked.set(false);
+    expect(await h.service.open(99)).toBe(false);
+    h.service.attachView(null);
+    expect(await h.service.open(1)).toBe(false);
+    expect(p.log).toEqual([]);
+    expect(h.requests).toEqual([]);
+  });
+});
+
+describe('UT-2962 今のパノラマのデータセットを隠すと戻り、サイトを閉じると戻って一覧を捨てる', () => {
+  it('checkCurrent・handleChanged(null)', async () => {
+    const h = harness();
+    const p = await opened(h);
+    await h.service.open(3);
+    h.service.checkCurrent();
+    expect(h.service.kind()).toBe('pano');
+    h.datasets.set([{ id: 1, visible: true }]);
+    h.service.checkCurrent();
+    expect(h.service.kind()).toBe('cloud');
+    await h.service.open(1);
+    await h.service.handleChanged(null);
+    expect(p.log.at(-1)).toBe('exit');
+    expect(h.service.panos()).toEqual([]);
+    expect(h.service.reason()).toBeNull();
+  });
+});
+
+describe('UT-2963 隣の印は水平に 10 m 以内の他の表示するパノラマを足元に置く', () => {
+  it('階の床の高さ', async () => {
+    const h = harness({ floors: [{ name: '1F', building: null, floor: 0, top: 3, id: null, region: null }] });
+    await opened(h);
+    expect(h.service.neighbourMarkers()).toEqual([]);
+    await h.service.open(1);
+    expect(h.service.neighbourMarkers()).toEqual([{ imageId: 2, foot: [5, 0, 0] }]);
+  });
+});
+
+describe('UT-2964 openNear は最も近い表示するパノラマを開き、無ければ偽', () => {
+  it('近いもの・空の一覧', async () => {
+    const h = harness();
+    await opened(h);
+    expect(await h.service.openNear([4, 0, 0])).toBe(true);
+    expect(h.service.current()?.imageId).toBe(2);
+    const n = harness({ panos: [] });
+    await opened(n);
+    expect(await n.service.openNear([0, 0, 0])).toBe(false);
+  });
+});
+
+describe('UT-W1602 一覧の読みの途中でサイトが替わると古い一覧を捨て、読めなければ理由が failed', () => {
+  it('遅れた一覧・失敗', async () => {
+    const h = harness();
+    const d = deferred<Result<ViewPanoList>>();
+    (h.bridge.viewerPanoramas as ReturnType<typeof vi.fn>).mockImplementationOnce(() => d.promise);
+    const first = h.service.handleChanged(5);
+    await h.service.handleChanged(6);
+    d.resolve(ok({ panos: [pano(9, 1, 0)], reason: null }));
+    await first;
+    expect(h.service.panos().map((p) => p.imageId)).toEqual([1, 2, 3]);
+    (h.bridge.viewerPanoramas as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => err('network'));
+    await h.service.handleChanged(7);
+    expect(h.service.reason()).toBe('failed');
+    await h.service.handleChanged(7);
+    expect(h.service.probe()).toMatchObject({ kind: 'cloud', currentId: null, panos: 0, reason: 'failed' });
+  });
+});

@@ -29,6 +29,8 @@ import { Model3dStorageService } from './services/model3d-storage.service.ts';
 import { NodeDecoderService, decoderPoolSize } from './services/node-decoder.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from './services/notice.service.ts';
 import { PoiService } from './services/poi.service.ts';
+import { PanoViewService } from './services/pano-view.service.ts';
+import { FloorMapService } from './services/floor-map.service.ts';
 import { SettingsService } from './services/settings.service.ts';
 import { SiteService } from './services/site.service.ts';
 import { ThemeService } from './services/theme.service.ts';
@@ -146,6 +148,53 @@ export const appConfig: ApplicationConfig = {
           untracked(() => dollhouse.handleChanged(handle));
         });
         return dollhouse;
+      },
+    },
+    // パノラマの表示と 2D フロアマップ(詳細設計 §21.4.5・§21.4.7)。サイトの番号の替わりで読み直し、データセットの表示の切り替えで今のパノラマを確かめる。
+    {
+      provide: PanoViewService,
+      useFactory: () => {
+        const site = inject(SiteService);
+        const dollhouse = inject(DollhouseService);
+        const service = new PanoViewService({
+          bridge: inject(BridgeService).api,
+          notices: inject(NoticeService),
+          site: { handle: () => site.openHandle(), datasets: () => site.datasets() },
+          floors: () => dollhouse.floors(),
+          decode: decodeJpegBitmap,
+        });
+        effect(() => {
+          const handle = site.openHandle();
+          untracked(() => void service.handleChanged(handle));
+        });
+        effect(() => {
+          service.panos();
+          untracked(() => service.checkCurrent());
+        });
+        return service;
+      },
+    },
+    {
+      provide: FloorMapService,
+      useFactory: () => {
+        const site = inject(SiteService);
+        const dollhouse = inject(DollhouseService);
+        const panoView = inject(PanoViewService);
+        const service = new FloorMapService({
+          bridge: inject(BridgeService).api,
+          site: { handle: () => site.openHandle() },
+          floors: () => dollhouse.floors(),
+          panos: () => panoView.panos(),
+          decode: async (png) => {
+            const image = await decodeBitmap(png, 'image/png');
+            return image === null ? null : { image, width: image.width, height: image.height };
+          },
+        });
+        effect(() => {
+          const handle = site.openHandle();
+          untracked(() => service.handleChanged(handle));
+        });
+        return service;
       },
     },
     {
@@ -638,3 +687,14 @@ export const appConfig: ApplicationConfig = {
     }),
   ],
 };
+
+/** 画像のバイト列を描ける画像へ(読めなければ null)。 */
+async function decodeBitmap(bytes: Uint8Array, type: string): Promise<ImageBitmap | null> {
+  try {
+    return await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  } catch {
+    return null;
+  }
+}
+
+const decodeJpegBitmap = (jpeg: Uint8Array): Promise<ImageBitmap | null> => decodeBitmap(jpeg, 'image/jpeg');
