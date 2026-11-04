@@ -1,0 +1,161 @@
+{
+  "format": 1,
+  "apiVersion": 1,
+  "compat": {
+    "native": {
+      "table": "native-2026-11-04 (Python 3.12, torch 2.14.1+cu126, llama.cpp b12063)",
+      "minDriverCuda": "12.6",
+      "ocr": "paddleocr 3.7.0 / paddlepaddle 3.2.2 / paddlex 3.7.2"
+    },
+    "wsl": {
+      "table": "wsl-2026-11-04 (Ubuntu 24.04, Python 3.12, torch 2.14.1+cu126, llama.cpp b12063)",
+      "minDriverCuda": "12.6",
+      "ocr": "paddleocr 3.7.0 / paddlepaddle 3.2.2 / paddlex 3.7.2"
+    }
+  },
+  "models": [
+    {
+      "id": "sam3.1",
+      "repo": "facebook/sam3.1",
+      "revision": "daa63191845a41281374e725f4c9e51c7a824460",
+      "licenseName": "SAM License",
+      "licenseUrl": "https://huggingface.co/facebook/sam3.1/blob/main/LICENSE",
+      "gated": true,
+      "quant": null,
+      "include": [
+        "sam3.1_multiplex.pt"
+      ],
+      "sizeBytes": 3502755717
+    },
+    {
+      "id": "qwen3-vl-2b",
+      "repo": "Qwen/Qwen3-VL-2B-Instruct-GGUF",
+      "revision": "52d6c8ffea26cc873ac5ad116f8631268d7eb503",
+      "licenseName": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF",
+      "gated": false,
+      "quant": "Q8_0",
+      "include": [
+        "Qwen3VL-2B-Instruct-Q8_0.gguf",
+        "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf"
+      ],
+      "sizeBytes": 2279480640
+    },
+    {
+      "id": "qwen3-vl-4b",
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "licenseName": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "gated": false,
+      "quant": "Q4_K_M",
+      "include": [
+        "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf"
+      ],
+      "sizeBytes": 2951255968
+    },
+    {
+      "id": "qwen3-vl-8b",
+      "repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+      "revision": "f982a07559d4a2f6c8744d840bf6fccab30eea96",
+      "licenseName": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF",
+      "gated": false,
+      "quant": "Q4_K_M",
+      "include": [
+        "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+        "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf"
+      ],
+      "sizeBytes": 5780074528
+    },
+    {
+      "id": "PP-OCRv5_mobile_det",
+      "repo": "PaddlePaddle/PP-OCRv5_mobile_det",
+      "revision": "0d63e78e2b680928f6b1747d76a08db6e645efb7",
+      "licenseName": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det",
+      "gated": false,
+      "quant": null,
+      "sizeBytes": 4944306,
+      "kind": "ocr"
+    },
+    {
+      "id": "PP-OCRv5_server_rec",
+      "repo": "PaddlePaddle/PP-OCRv5_server_rec",
+      "revision": "b26c3587fda8da3c8ec0ce357214b4d661ff1558",
+      "licenseName": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/PaddlePaddle/PP-OCRv5_server_rec",
+      "gated": false,
+      "quant": null,
+      "sizeBytes": 85233386,
+      "kind": "ocr"
+    },
+    {
+      "id": "PP-LCNet_x1_0_textline_ori",
+      "repo": "PaddlePaddle/PP-LCNet_x1_0_textline_ori",
+      "revision": "cd237a44b0e359d4fe38310a416203cf7403faa5",
+      "licenseName": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/PaddlePaddle/PP-LCNet_x1_0_textline_ori",
+      "gated": false,
+      "quant": null,
+      "sizeBytes": 6856668,
+      "kind": "ocr"
+    }
+  ],
+  "ocr": {
+    "requirements": {
+      "native": "ocr/requirements-win.lock",
+      "wsl": "ocr/requirements-linux.lock"
+    },
+    "models": [
+      "PP-OCRv5_mobile_det",
+      "PP-OCRv5_server_rec",
+      "PP-LCNet_x1_0_textline_ori"
+    ]
+  },
+  "llama": {
+    "native": {
+      "tag": "b12063",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-win-cuda-12.4-x64.zip",
+      "sha256": "e259b36002d9f20c8ac4238f0a043e614c43d32f533888c61bf0da34cba4924f"
+    },
+    "wsl": {
+      "tag": "b12063",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-ubuntu-cuda-12.8-x64.tar.gz",
+      "sha256": "ae079baa6b9707fca197641080d365d6b5022218c8ea84b3edf726dcf89bff57"
+    }
+  },
+  "samFastMiB": 7680,
+  "tiers": [
+    {
+      "tier": 1,
+      "qwen": "qwen3-vl-2b",
+      "residency": "swap",
+      "gpuMiB": 3584,
+      "ramMiB": 16384
+    },
+    {
+      "tier": 2,
+      "qwen": "qwen3-vl-4b",
+      "residency": "swap",
+      "gpuMiB": 4608,
+      "ramMiB": 16384
+    },
+    {
+      "tier": 3,
+      "qwen": "qwen3-vl-8b",
+      "residency": "swap",
+      "gpuMiB": 7168,
+      "ramMiB": 16384
+    }
+  ],
+  "disk": {
+    "env": 6000000000,
+    "temp": 1000000000
+  },
+  "wslImage": {
+    "url": "https://cloud-images.ubuntu.com/wsl/releases/24.04/20240423/ubuntu-noble-wsl-amd64-wsl.rootfs.tar.gz",
+    "sha256": "8251e27ffff381a4af5f41dcb94d867de3e0d9774a9241908ab34555d99315ea"
+  }
+}

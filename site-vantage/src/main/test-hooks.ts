@@ -41,6 +41,8 @@ export const TEST_STORAGE_ENV = 'SITE_VANTAGE_TEST_STORAGE';
 export const TEST_STORAGE_GRACE_ENV = 'SITE_VANTAGE_TEST_STORAGE_GRACE_MS';
 /** python -m sv_inference の代わりの命令(JSON の文字列の配列。偽の推論の部品)。 */
 export const TEST_INFERENCE_COMMAND_ENV = 'SITE_VANTAGE_TEST_INFERENCE_COMMAND';
+/** exe に同梱の推論の部品の配布物の置き場(詳細設計 §15.5.6・§15.11)。 */
+export const TEST_INFERENCE_BUNDLE_ENV = 'SITE_VANTAGE_TEST_INFERENCE_BUNDLE';
 
 export const TEST_STORAGE_KINDS = ['memory-a', 'memory-b', 'unknown'] as const;
 export type TestStorageKind = (typeof TEST_STORAGE_KINDS)[number];
@@ -62,6 +64,8 @@ export interface TestOptions {
   readonly storageGraceMs: number | null;
   /** python -m sv_inference の代わりの命令。無い・空の配列・文字列でない要素を含むときは null(本物の命令を使う)。 */
   readonly inferenceCommand: readonly string[] | null;
+  /** 同梱の配布物の置き場。無ければ null(差し込み口が無効なときと同じ置き場)。 */
+  readonly inferenceBundle: string | null;
 }
 
 /** SITE_VANTAGE_TEST_INFERENCE_COMMAND を読む。空でない文字列の 1 個以上の配列だけを受ける。 */
@@ -91,6 +95,7 @@ export function readTestOptions(env: NodeJS.ProcessEnv): TestOptions {
     storage: (TEST_STORAGE_KINDS as readonly unknown[]).includes(storage) ? (storage as TestStorageKind) : null,
     storageGraceMs: env[TEST_STORAGE_GRACE_ENV] !== undefined && env[TEST_STORAGE_GRACE_ENV] !== '' && Number.isSafeInteger(grace) && grace >= 0 ? grace : null,
     inferenceCommand: readInferenceCommand(env),
+    inferenceBundle: env[TEST_INFERENCE_BUNDLE_ENV] === undefined || env[TEST_INFERENCE_BUNDLE_ENV] === '' ? null : env[TEST_INFERENCE_BUNDLE_ENV],
   };
 }
 

@@ -10,7 +10,18 @@ import { arch, release, totalmem } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import type { Dialog } from 'electron';
-import { AI_INSTALL_REASONS, type AiConsentModel, type AiInstallOp, type AiInstallProgress, type AiInstallReason, type AiInstallStage, type AiJob } from '../../shared/ai-api.ts';
+import {
+  AI_INSTALL_REASONS,
+  type AiConsentModel,
+  type AiInstallOp,
+  type AiInstallProgress,
+  type AiInstallReason,
+  type AiInstallSource,
+  type AiInstallStage,
+  type AiJob,
+  compareInferenceVersions,
+} from '../../shared/ai-api.ts';
+import type { BundledPackage } from './bundled-package.ts';
 import type { ErrorKind } from '../../shared/result.ts';
 import type { HfTokenStore } from './hf-token-store.ts';
 import { type CheckInput, type CheckResult, type RunLike, checkWslGpu, runInstallCheck } from './install-check.ts';
@@ -94,6 +105,8 @@ export interface InstallJobDeps {
   readonly spawn?: SpawnLike;
   /** OS のファイルの選択。取りやめたら null。 */
   readonly selectPackage: () => Promise<string | null>;
+  /** exe に同梱の配布物(§15.5.6)。呼ぶたびに見る。無ければ null。省くと同梱なし。 */
+  readonly bundled?: () => BundledPackage | null;
   /** 推論の部品を止め、stopped か failed になるまで待つ(§15.3.1)。 */
   readonly stopInference: () => Promise<void>;
   /** install.json を書き換えた・消したとき(調べの流し直しに使う)。 */
@@ -235,7 +248,7 @@ export const hfRepoCacheDir = (modelsDir: string, repo: string): string => join(
 
 const toConsentModel = (m: ManifestModel): AiConsentModel => ({ id: m.id, licenseName: m.licenseName, licenseUrl: m.licenseUrl, gated: m.gated, sizeBytes: m.sizeBytes });
 
-type Answer = { readonly kind: 'askWsl' } | { readonly kind: 'consent'; readonly ids: readonly string[]; readonly agreed: boolean };
+type Answer = { readonly kind: 'askWsl' } | { readonly kind: 'askOlder' } | { readonly kind: 'consent'; readonly ids: readonly string[]; readonly agreed: boolean };
 
 interface Running {
   readonly op: AiInstallOp;
@@ -280,7 +293,13 @@ export class InstallJobs implements LocalAdmin {
   info(): AdminInfo {
     const r = this.#record;
     const job: AiJob | null = this.#running === null ? null : { op: this.#running.op, stage: this.#running.stage };
-    return { installed: r.state !== 'missing', version: r.state === 'ok' ? r.record.current.version : null, tokenSaved: this.#deps.tokens.saved, job };
+    return {
+      installed: r.state !== 'missing',
+      version: r.state === 'ok' ? r.record.current.version : null,
+      tokenSaved: this.#deps.tokens.saved,
+      job,
+      bundledVersion: this.#bundled()?.version ?? null,
+    };
   }
 
   /** 今の記録(判定の入力)。 */
@@ -303,14 +322,18 @@ export class InstallJobs implements LocalAdmin {
     return () => void this.#progress.delete(listener);
   }
 
-  async install(op: AiInstallOp): Promise<void> {
-    if (op === 'continueWsl') {
+  async install(op: AiInstallOp, source: AiInstallSource = 'file'): Promise<void> {
+    if (op === 'continueWsl' || op === 'continueOlder') {
+      const kind = op === 'continueWsl' ? 'askWsl' : 'askOlder';
       const w = this.#running?.waiting;
-      if (w?.kind !== 'askWsl') throw new InstallJobError('invalidArgument');
-      w.resolve({ kind: 'askWsl' });
+      if (w?.kind !== kind) throw new InstallJobError('invalidArgument');
+      w.resolve({ kind });
       return;
     }
     if (this.#running !== null) throw new InstallJobError('busy');
+    // 同梱の配布物が無い bundled はジョブを始めない(§15.5.3)。
+    const bundled = source === 'bundled' ? this.#bundled() : null;
+    if (source === 'bundled' && bundled === null) throw new InstallJobError('invalidArgument');
     const record = this.#record;
     if (op === 'install' && record.state !== 'missing') throw new InstallJobError('invalidArgument');
     if ((op === 'update' || op === 'rollback') && record.state !== 'ok') throw new InstallJobError('invalidArgument');
@@ -320,7 +343,7 @@ export class InstallJobs implements LocalAdmin {
     this.#notify();
     let failure: AiInstallReason | null = null;
     try {
-      if (op === 'install' || op === 'update') await this.#installOrUpdate(run, op);
+      if (op === 'install' || op === 'update') await this.#installOrUpdate(run, op, bundled);
       else if (op === 'rollback') await this.#rollback(run);
       else await this.#remove(run);
     } catch (error) {
@@ -380,14 +403,27 @@ export class InstallJobs implements LocalAdmin {
 
   // ---- 段取り ----
 
-  async #installOrUpdate(run: Running, op: 'install' | 'update'): Promise<void> {
+  /** 同梱の配布物(依存が無ければ null)。 */
+  #bundled(): BundledPackage | null {
+    return this.#deps.bundled?.() ?? null;
+  }
+
+  /** bundled は源が bundled のときの同梱の配布物(file では null)。 */
+  async #installOrUpdate(run: Running, op: 'install' | 'update', bundled: BundledPackage | null): Promise<void> {
     const before = this.#record.state === 'ok' ? this.#record.record : null;
     this.#emit(run, 'select', 0, 1);
-    const picked = await this.#deps.selectPackage();
+    const picked = bundled?.path ?? (await this.#deps.selectPackage());
     if (picked === null) throw new InstallJobError('aborted');
     this.#checkAborted(run);
     const version = PACKAGE_NAME_RE.exec(basename(picked))?.[1];
     if (version === undefined || before?.current.version === version || before?.previous?.version === version) throw new StageFail('manifest');
+    // 選んだ配布物が同梱の版より古ければ、展開と job.json の前に続けるかを訊く(§15.5.3)。
+    const shipped = bundled === null ? this.#bundled() : null;
+    if (shipped !== null && compareInferenceVersions(version, shipped.version) < 0) {
+      this.#setStage(run, 'askOlder');
+      this.#emitProgress({ stage: 'askOlder', done: 0, total: 1, versions: { picked: version, bundled: shipped.version } });
+      await this.#wait(run, 'askOlder', []);
+    }
     let form: InferenceForm = before?.current.form ?? 'native';
     await this.#deps.stopInference();
     this.#checkAborted(run);

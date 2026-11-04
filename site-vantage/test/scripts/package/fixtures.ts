@@ -1,7 +1,8 @@
 // 配布物の試験の共通の値と合成()。
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { crc32 } from 'node:zlib';
+import { manifestJson } from '../../main/ai/install-fixtures.ts';
 
 /** の a の値(出自の記録)。 */
 export const V = {
@@ -70,4 +71,17 @@ export function storedZip(entries: Readonly<Record<string, Uint8Array>>): Buffer
   end.writeUInt32LE(centralBuf.length, 12);
   end.writeUInt32LE(offset, 16);
   return Buffer.concat([...locals, centralBuf, end]);
+}
+
+/** 推論の部品の元(manifest-base.json は fixture の manifest から files と version を外したもの)。 */
+export function inferenceSource(source: string, version = '0.4.0'): string {
+  const { files: _f, version: _v, ...base } = manifestJson();
+  put(join(source, 'pyproject.toml'), `[project]\nname = "sv-inference"\nversion = "${version}"\n\n[tool.x]\nversion = "9.9.9"\n`);
+  put(join(source, 'manifest-base.json'), JSON.stringify(base));
+  put(join(source, 'SETUP.md'), '# ガイド\n');
+  put(join(source, 'src/sv_inference/__main__.py'), 'print(1)\n');
+  put(join(source, 'install/install.sh'), '#!/bin/bash\n');
+  put(join(source, 'install/tests/install-sh.test.sh'), '#!/bin/bash\n');
+  put(join(source, 'tests/test_x.py'), 'def test(): pass\n');
+  return source;
 }

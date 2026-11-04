@@ -2,8 +2,9 @@
 // 状態・操作(導入・更新・前の版に戻す・取り除く・中止)・導入の前の点検・形の確かめ(WSL2 で導入する / やめる)・ライセンスの同意・Hugging Face の token を持つ。
 // 値の正は main(ai:changed・ai:install-progress)で、ここは写しを出して操作を送るだけ。token の値は出さない。
 // ライセンスの原文は既定のブラウザで開く口が橋に無いので、URL を文字で出す(設計へのフィードバック)。
+// 同梱の版の操作・古さの問い・ガイドのリンク(機能設計 §14.5.7、詳細設計 §15.5.6)。勧める操作を主のボタンにする。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { AI_LIMITS, type AiConsentModel, type AiInstallOp } from '../../shared/ai-api.ts';
+import { AI_LIMITS, type AiConsentModel, type AiInstallOp, type AiInstallSource, type AiStatus, bundledOffer } from '../../shared/ai-api.ts';
 import { AiStatusService } from '../services/ai-status.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 
@@ -14,6 +15,28 @@ export const isTokenText = (v: string): boolean => v.length >= AI_LIMITS.tokenMi
 export function installOps(installed: boolean, hasPrevious: boolean): AiInstallOp[] {
   if (!installed) return ['install'];
   return hasPrevious ? ['update', 'rollback', 'remove'] : ['update', 'remove'];
+}
+
+/** ダイアログの操作のボタン 1 つ。key は文言の鍵(aiLabel.install.op.<key>)と data-testid の末尾。 */
+export interface InstallChoice {
+  readonly key: string;
+  readonly op: AiInstallOp;
+  readonly source: AiInstallSource;
+  readonly primary: boolean;
+}
+
+/** 状態から出す操作の並び(機能設計 §14.5.7)。同梱の版の操作を勧めるときはそれを主にし、無ければ配布物のファイルの操作を主にする。 */
+export function installChoices(status: Pick<AiStatus, 'installed' | 'version' | 'bundledVersion'> | null, hasPrevious: boolean): InstallChoice[] {
+  const installed = status?.installed === true;
+  const offer = bundledOffer(installed, status?.version ?? null, status?.bundledVersion ?? null);
+  const out: InstallChoice[] = [];
+  if (offer !== null) out.push({ key: offer === 'install' ? 'installBundled' : 'updateBundled', op: offer, source: 'bundled', primary: true });
+  out.push(installed ? { key: 'updateFile', op: 'update', source: 'file', primary: offer === null } : { key: 'installFile', op: 'install', source: 'file', primary: offer === null });
+  if (installed) {
+    if (hasPrevious) out.push({ key: 'rollback', op: 'rollback', source: 'file', primary: false });
+    out.push({ key: 'remove', op: 'remove', source: 'file', primary: false });
+  }
+  return out;
 }
 
 @Component({
@@ -28,6 +51,8 @@ export function installOps(installed: boolean, hasPrevious: boolean): AiInstallO
         <div class="body">
           <div data-testid="inference-state">{{ stateText() }}</div>
           <div class="muted" data-testid="inference-recommended">{{ i18n.t('aiLabel.install.recommended') }}</div>
+          <div class="muted" data-testid="inference-bundled">{{ bundledText() }}</div>
+          <div><a href="" class="guide" data-testid="inference-guide" (click)="openGuide($event)">{{ i18n.t('aiLabel.install.guide') }}</a></div>
           @for (n of ai.status()?.notices ?? []; track n) {
             <div class="muted" data-testid="inference-notice">{{ i18n.t('aiLabel.notice.' + n) }}</div>
           }
@@ -58,6 +83,15 @@ export function installOps(installed: boolean, hasPrevious: boolean): AiInstallO
               <div class="btn-row left">
                 <button type="button" class="btn btn-primary" data-testid="inference-continue-wsl" (click)="ai.install('continueWsl')">{{ i18n.t('aiLabel.install.op.continueWsl') }}</button>
                 <button type="button" class="btn" data-testid="inference-stop-wsl" (click)="ai.cancelInstall()">{{ i18n.t('aiLabel.install.op.stop') }}</button>
+              </div>
+            </div>
+          }
+          @if (askOlder(); as v) {
+            <div class="notice-box" data-testid="inference-ask-older">
+              {{ i18n.t('aiLabel.install.askOlder', { picked: v.picked, bundled: v.bundled }) }}
+              <div class="btn-row left">
+                <button type="button" class="btn" data-testid="inference-continue-older" (click)="ai.install('continueOlder')">{{ i18n.t('aiLabel.install.op.continueOlder') }}</button>
+                <button type="button" class="btn btn-primary" data-testid="inference-stop-older" (click)="ai.cancelInstall()">{{ i18n.t('aiLabel.install.op.stop') }}</button>
               </div>
             </div>
           }
@@ -114,8 +148,17 @@ export function installOps(installed: boolean, hasPrevious: boolean): AiInstallO
               <button type="button" class="btn btn-primary" data-testid="inference-agree" [disabled]="agreed().size === 0" (click)="agree()">{{ i18n.t('aiLabel.install.agree') }}</button>
             }
           } @else {
-            @for (op of ops(); track op) {
-              <button type="button" class="btn" [class.btn-primary]="op === 'install' || op === 'update'" [class.btn-danger]="op === 'remove'" [attr.data-testid]="'inference-op-' + op" (click)="ai.install(op)">{{ i18n.t('aiLabel.install.op.' + op) }}</button>
+            @for (c of choices(); track c.key) {
+              <button
+                type="button"
+                class="btn"
+                [class.btn-primary]="c.primary"
+                [class.btn-danger]="c.op === 'remove'"
+                [attr.data-testid]="'inference-op-' + c.key"
+                (click)="ai.install(c.op, c.source)"
+              >
+                {{ i18n.t('aiLabel.install.op.' + c.key, { version: ai.status()?.bundledVersion ?? '' }) }}
+              </button>
             }
           }
           <button type="button" class="btn" data-testid="inference-close" (click)="close()">{{ i18n.t('aiLabel.install.close') }}</button>
@@ -140,6 +183,7 @@ export function installOps(installed: boolean, hasPrevious: boolean): AiInstallO
     .error { margin-top: 6px; color: var(--state-danger-text); }
     .progress { margin: 6px 0; }
     .btn-row.left { justify-content: flex-start; margin-top: 6px; }
+    .guide { color: var(--accent, inherit); }
   `,
 })
 export class InferenceDialog {
@@ -151,9 +195,18 @@ export class InferenceDialog {
   protected readonly agreed = signal<ReadonlySet<string>>(new Set());
   /** 進行中の導入がある。 */
   protected readonly busy = computed(() => this.ai.status()?.job != null);
-  protected readonly ops = computed(() => {
+  protected readonly choices = computed(() => {
     const s = this.ai.status();
-    return installOps(s?.installed === true, s?.installed === true && s.version !== null);
+    return installChoices(s, s?.installed === true && s.version !== null);
+  });
+  protected readonly bundledText = computed(() => {
+    const v = this.ai.status()?.bundledVersion ?? null;
+    return v === null ? this.i18n.t('aiLabel.install.noBundled') : this.i18n.t('aiLabel.install.bundled', { version: v });
+  });
+  /** 古さの問い(askOlder)の版。待っていなければ null。 */
+  protected readonly askOlder = computed(() => {
+    const p = this.ai.installProgress();
+    return p?.stage === 'askOlder' && this.busy() && p.versions !== undefined ? p.versions : null;
   });
   protected readonly askWsl = computed(() => this.ai.installProgress()?.stage === 'askWsl' && this.busy());
   /** 同意を求めるモデル(同意の段のときだけ)。 */
@@ -206,6 +259,11 @@ export class InferenceDialog {
     if (!isTokenText(value)) return;
     const failed = await this.ai.setToken(value);
     if (failed === null) this.token.set('');
+  }
+
+  protected openGuide(event: Event): void {
+    event.preventDefault();
+    void this.ai.openGuide();
   }
 
   protected close(): void {

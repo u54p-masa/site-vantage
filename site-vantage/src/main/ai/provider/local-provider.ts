@@ -11,6 +11,7 @@ import { inferenceClient } from '../inference-client.ts';
 import { type InferenceForm, type SidecarCommand, inferencePaths, sidecarCommand, versionDir } from '../inference-paths.ts';
 import { InferenceProcess, type InferenceState, type LaunchPlan, type SpawnFn, childEnv, createRunCommand, defaultSpawn } from '../inference-process.ts';
 import { type InstallRecord, type RecordRead, ocrInstallState } from '../inference-record.ts';
+import { findBundledPackage } from '../bundled-package.ts';
 import { type InstallJobDeps, createLocalAdmin } from '../install-job.ts';
 import { type RunCommand, checkDirectListen, readWindowsListeners } from '../listen-check.ts';
 import { MANIFEST_FILE, type Manifest, readManifest, samModelIds } from '../manifest.ts';
@@ -508,6 +509,8 @@ export interface LocalContext {
   readonly testCommand: readonly string[] | null;
   readonly tokens: InstallJobDeps['tokens'];
   readonly selectPackage: InstallJobDeps['selectPackage'];
+  /** exe に同梱の配布物の置き場(bundled-package.ts の bundledPlace。無ければ null か省く。§15.5.6)。 */
+  readonly bundledDir?: string | null;
   /** 試験で差し替える推論の部品・調べ・待ち受けの確かめの子プロセスの起動。既定は child_process.spawn。 */
   readonly spawn?: SpawnFn;
   /** 試験で差し替える導入のジョブの子プロセスの起動(install-job.ts の SpawnLike)。既定は child_process.spawn。 */
@@ -550,6 +553,7 @@ export function createLocalProvider(ctx: LocalContext): LocalBundle {
     root: ctx.root,
     tokens: ctx.tokens,
     selectPackage: ctx.selectPackage,
+    bundled: () => findBundledPackage(ctx.bundledDir ?? null),
     stopInference: () => process.stopWhenIdle(),
     ...(ctx.installSpawn === undefined ? {} : { spawn: ctx.installSpawn }),
     platform: ctx.platform,

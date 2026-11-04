@@ -32,6 +32,7 @@ const STATUS: AiStatus = {
   notices: [],
   running: null,
   plates: { usable: true, reasons: [], ocr: { installed: true, version: '3.0' } },
+  bundledVersion: null,
 };
 
 const pano = (imageId: number): AiPanorama => ({ imageId, datasetId: 1, position: [4, 4, 4], hidden: false });

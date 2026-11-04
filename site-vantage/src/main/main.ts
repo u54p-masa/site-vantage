@@ -7,6 +7,7 @@ import { Worker } from 'node:worker_threads';
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, powerMonitor, protocol, safeStorage, session, shell } from 'electron';
 import { CHANNELS } from '../shared/bridge-api.ts';
 import { AiService } from './ai/ai-service.ts';
+import { bundledPlace, openGuide } from './ai/bundled-package.ts';
 import { loadTileDecoder } from './ai/image-decode.ts';
 import { RunLock } from './ai/run-lock.ts';
 import { CsvFileWriter } from './plates/plate-csv.ts';
@@ -157,6 +158,8 @@ async function start(): Promise<void> {
   const platform = process.platform;
   const system32 = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32');
   let root = defaultInferenceRoot(process.env);
+  // exe に同梱の推論の部品の配布物とガイド(詳細設計 §15.5.6)。試験の置き場は差し込み口が有効なときだけ見る。
+  let bundled = bundledPlace({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appRoot: APP_ROOT });
   let traffic: InferenceTraffic | null = null;
   const local: { process: InferenceProcess | null } = { process: null };
   let providerTable: Readonly<Record<string, ProviderFactory>> = PROVIDERS;
@@ -167,12 +170,24 @@ async function start(): Promise<void> {
     testCommand: null,
     tokens: new HfTokenStore(userData, safeStorage, { forceNoEncryption: testOptions?.noEncryption === true }),
     selectPackage: selectPackageWith(dialog),
+    bundledDir: bundled.dir,
     system32,
   };
+  let openGuidePath = (path: string): Promise<string> => shell.openPath(path);
+  let showGuideInFolder = (path: string): void => shell.showItemInFolder(path);
   if (__SV_TEST_HOOKS__ && probe !== null && testOptions !== null) {
     root = inferenceRoot({ hooksEnabled: true, env: process.env });
     providerCtx.root = root;
     providerCtx.testCommand = testOptions.inferenceCommand;
+    bundled = bundledPlace({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appRoot: APP_ROOT, testDir: testOptions.inferenceBundle ?? undefined });
+    providerCtx.bundledDir = bundled.dir;
+    // 試験では OS のアプリを開かず、開こうとしたことだけを記録に残す(§15.11)。
+    const log = probe.log;
+    openGuidePath = async () => {
+      log.event('ai:open-guide', { opened: 'file' });
+      return '';
+    };
+    showGuideInFolder = () => undefined;
     // 鍵を secretProbe の照合の対象に加え(標準入力の 1 行目を控える)、ai() のために推論の部品の状態の写しを持つ。
     const ledger = probe.ledger;
     providerCtx.spawn = watchInferenceKey(defaultSpawn, (key) => ledger.addInferenceKey(key));
@@ -204,6 +219,7 @@ async function start(): Promise<void> {
     send: (channel, payload) => send(channel, payload),
     createWorker: () => new Worker(PANO_WORKER),
     freeDiskBytes,
+    openGuide: () => openGuide({ guide: bundled.guide, openPath: openGuidePath, showItemInFolder: showGuideInFolder }),
   });
 
   // プレートの読み取り(詳細設計 §16.1.4)。データベースは専用の worker thread、切り出しの画像は作業の置き場に置く。

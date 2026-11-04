@@ -21,7 +21,8 @@ describe('は win の dir・x64 だけを対象にし、asar・署名と exe の
     // 3. extraResources の対応。
     const extra = c.extraResources as { from: string; to: string; filter: string[] }[];
     expect(new Set(extra.map((e) => `${e.from}→${e.to}`))).toEqual(
-      new Set([`${join(work, 'resources/build-info.json')}→build-info.json`]),
+      // UT-2020 推論の部品の配布物とガイドの置き場(詳細設計 §15.5.6)。
+      new Set([`${join(work, 'resources/build-info.json')}→build-info.json`, `${join(work, 'resources/inference')}→inference`]),
     );
     for (const e of extra) expect(e.filter).toEqual(['**/*']);
     // 4. 設定しないキー。

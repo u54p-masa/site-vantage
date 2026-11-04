@@ -33,11 +33,12 @@ const PLATE_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number
 /** AI の口と、それが invoke するチャネルと引数の数(詳細設計 §15.9.1)。 */
 const AI_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
   ['aiStatus', A.status, 0],
-  ['aiInstall', A.install, 1],
+  ['aiInstall', A.install, 2],
   ['aiInstallConsent', A.installConsent, 2],
   ['aiInstallCancel', A.installCancel, 0],
   ['aiTokenSet', A.tokenSet, 1],
   ['aiTokenClear', A.tokenClear, 0],
+  ['aiOpenGuide', A.openGuide, 0],
   ['aiPanoramas', A.panoramas, 1],
   ['aiPrepare', A.prepare, 1],
   ['aiSegmentPano', A.segmentPano, 1],
@@ -172,6 +173,10 @@ describe('preload', () => {
     // AI の口は決まった数の引数だけを渡す(余分な引数を素通ししない)。
     for (const [name] of AI_METHODS) await (bridge[name] as unknown as (...a: unknown[]) => Promise<unknown>)(1, 2, 3, 4, 5, 6);
     expect(invoke.mock.calls).toEqual(AI_METHODS.map(([, ch, n]) => [ch, ...[1, 2, 3, 4, 5, 6].slice(0, n)]));
+    invoke.mockClear();
+    // 導入の源は省けば file(詳細設計 §15.9.1)。
+    await bridge.aiInstall('install');
+    expect(invoke.mock.calls).toEqual([[A.install, 'install', 'file']]);
     invoke.mockClear();
     // プレートの口も決まった数の引数だけを渡す。読み込みの 1 回目(引数なし)は null を渡す。
     for (const [name] of PLATE_METHODS) await (bridge[name] as unknown as (...a: unknown[]) => Promise<unknown>)(1, 2, 3, 4, 5, 6);

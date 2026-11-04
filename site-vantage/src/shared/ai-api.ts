@@ -10,6 +10,7 @@ export const AI_CHANNELS = {
   installCancel: 'ai:install-cancel',
   tokenSet: 'ai:token-set',
   tokenClear: 'ai:token-clear',
+  openGuide: 'ai:open-guide',
   panoramas: 'ai:panoramas',
   prepare: 'ai:prepare',
   segmentPano: 'ai:segment-pano',
@@ -70,8 +71,11 @@ export type TierSetting = 'auto' | number;
 
 export type AiJudgement = 'usable' | 'unusable' | 'probing' | 'notInstalled';
 export type AiProcessState = 'unavailable' | 'stopped' | 'preparing' | 'idle' | 'busy' | 'stopping' | 'failed';
-export type AiInstallOp = 'install' | 'update' | 'rollback' | 'remove' | 'continueWsl';
-export const AI_INSTALL_OPS: readonly AiInstallOp[] = ['install', 'update', 'rollback', 'remove', 'continueWsl'];
+export type AiInstallOp = 'install' | 'update' | 'rollback' | 'remove' | 'continueWsl' | 'continueOlder';
+export const AI_INSTALL_OPS: readonly AiInstallOp[] = ['install', 'update', 'rollback', 'remove', 'continueWsl', 'continueOlder'];
+/** 導入・更新の配布物の源(§15.5.6)。bundled は exe に同梱の配布物、file は OS のファイルの選択。 */
+export type AiInstallSource = 'bundled' | 'file';
+export const AI_INSTALL_SOURCES: readonly AiInstallSource[] = ['bundled', 'file'];
 
 /** 進行中の導入の操作と段。 */
 export interface AiJob {
@@ -80,7 +84,7 @@ export interface AiJob {
 }
 
 export type AiInstallStage =
-  | 'select' | 'extract' | 'hash' | 'check' | 'env' | 'verifyEnv' | 'askWsl' | 'wslImage' | 'wslImport' | 'wslSetup' | 'selectModels' | 'consent' | 'fetch' | 'verifySample' | 'record' | 'cleanup';
+  | 'select' | 'askOlder' | 'extract' | 'hash' | 'check' | 'env' | 'verifyEnv' | 'askWsl' | 'wslImage' | 'wslImport' | 'wslSetup' | 'selectModels' | 'consent' | 'fetch' | 'verifySample' | 'record' | 'cleanup';
 
 export interface AiStatus {
   readonly provider: string;
@@ -106,6 +110,8 @@ export interface AiStatus {
   readonly running: RunOwner | null;
   /** プレートの読み取りを使えるかと理由・OCR の部品(詳細設計 §16.9.1)。 */
   readonly plates: PlateAvailability;
+  /** exe に同梱の推論の部品の版(無ければ null。§15.5.6)。 */
+  readonly bundledVersion: string | null;
 }
 
 /** 点検の 1 行(機能設計 §14.2.2)。ok が偽なら reason。 */
@@ -130,6 +136,8 @@ export interface AiInstallProgress {
   readonly total: number;
   readonly checks?: readonly AiCheckRow[];
   readonly models?: readonly AiConsentModel[];
+  /** 古さの問い(askOlder)の版。picked は選んだ配布物、bundled は同梱の版(§15.5.3)。 */
+  readonly versions?: { readonly picked: string; readonly bundled: string };
   readonly failure?: AiInstallReason;
 }
 
@@ -260,11 +268,13 @@ export const AI_WORK_BUDGET = {
 /** renderer の橋の AI の部分(SiteVantageBridge が持つ)。 */
 export interface AiBridge {
   aiStatus(): Promise<Result<AiStatus>>;
-  aiInstall(op: AiInstallOp): Promise<Result<void>>;
+  aiInstall(op: AiInstallOp, source?: AiInstallSource): Promise<Result<void>>;
   aiInstallConsent(modelIds: readonly string[], agreed: boolean): Promise<Result<void>>;
   aiInstallCancel(): Promise<Result<void>>;
   aiTokenSet(token: string): Promise<Result<void>>;
   aiTokenClear(): Promise<Result<void>>;
+  /** 導入のガイドを OS で開く(§15.5.6)。 */
+  aiOpenGuide(): Promise<Result<AiGuideOpened>>;
   aiPanoramas(handle: number): Promise<Result<AiPanorama[]>>;
   aiPrepare(request: AiPrepareRequest): Promise<Result<AiPrepared>>;
   aiSegmentPano(request: AiSegmentRequest): Promise<Result<AiSegmented>>;
@@ -358,6 +368,33 @@ export const isAiHandle = (v: unknown): v is number => isPositiveSafeInt(v);
 /** ai:segment-pano・ai:cancel の要求 ID(正の安全な整数)。 */
 export const isAiRequestId = (v: unknown): v is number => isPositiveSafeInt(v);
 export const isAiInstallOp = (v: unknown): v is AiInstallOp => (AI_INSTALL_OPS as readonly unknown[]).includes(v);
+export const isAiInstallSource = (v: unknown): v is AiInstallSource => (AI_INSTALL_SOURCES as readonly unknown[]).includes(v);
+
+/** ai:open-guide の成功の値。file はガイドを開いた、folder は在るフォルダを開いた(§15.5.6)。 */
+export interface AiGuideOpened {
+  readonly opened: 'file' | 'folder';
+}
+
+const versionParts = (v: string): number[] => v.split('.').map((n) => Number(n));
+
+/** 推論の部品の版(<数>.<数>.<数>)を数として左から比べる。a が古ければ負、同じなら 0、新しければ正(§15.5.3)。 */
+export function compareInferenceVersions(a: string, b: string): number {
+  const x = versionParts(a);
+  const y = versionParts(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+/** 同梱の版で勧める操作(§15.5.6)。未導入なら install、導入済みで同梱の版が今の版より新しければ update、他は null。 */
+export function bundledOffer(installed: boolean, current: string | null, bundled: string | null): 'install' | 'update' | null {
+  if (bundled === null) return null;
+  if (!installed) return 'install';
+  if (current === null) return null;
+  return compareInferenceVersions(bundled, current) > 0 ? 'update' : null;
+}
 
 /** ai:token-set の token(8〜256 字の [A-Za-z0-9_-])。 */
 export const isAiToken = (v: unknown): v is string => typeof v === 'string' && v.length >= AI_LIMITS.tokenMin && v.length <= AI_LIMITS.tokenMax && /^[A-Za-z0-9_-]+$/.test(v);

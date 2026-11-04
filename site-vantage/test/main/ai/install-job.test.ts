@@ -175,7 +175,7 @@ describe('導入', () => {
     expect(recordOf(h)).toMatchObject({ version: 1, current: { version: '1.2.3', form: 'native', apiVersion: 1 }, previous: null, distro: null });
     expect(existsSync(join(h.root, 'job.json'))).toBe(false);
     expect(existsSync(join(h.root, 'versions', '1.2.3', '.incomplete'))).toBe(false);
-    expect(h.jobs.info()).toEqual({ installed: true, version: '1.2.3', tokenSaved: true, job: null });
+    expect(h.jobs.info()).toEqual({ installed: true, version: '1.2.3', tokenSaved: true, job: null, bundledVersion: null });
     // 段 1(Qwen 2B)だけを確かめ、記録に残す。
     expect(recordOf(h).verification['1.2.3']!.tiers).toEqual({ '1': { precision: 'fp16', secondsPerFace: 1.5, peakGpuMiB: 4000, peakRamMiB: 9000 } });
   });
@@ -781,5 +781,129 @@ describe('OCR の導入', () => {
     expect(ocrInstallState({ state: 'ok', record: { ...base, ocr: { version: '1.2.3', models: [MODEL_IDS.sam] } } })).toEqual({ installed: true, version: '1.2.3' });
     expect(ocrInstallState({ state: 'ok', record: { ...base, ocr: { version: '1.2.3', models: ['missing-model'] } } })).toEqual({ installed: false, version: null });
     expect(ocrInstallState({ state: 'ok', record: { ...base, ocr: { version: '1.0.0', models: [MODEL_IDS.sam] } } })).toEqual({ installed: false, version: null });
+  });
+});
+
+describe('同梱の配布物(詳細設計 §15.5.6)', () => {
+  /** 一時フォルダの resources/inference に同梱の配布物を置く。 */
+  const shipped = (version: string): { path: string; version: string } => {
+    const dir = join(tmp(), 'resources', 'inference');
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, `site-vantage-inference-${version}.zip`);
+    writeFileSync(path, 'zip');
+    return { path, version };
+  };
+  const tarOf = (h: Harness): SpawnCall | undefined => h.calls.find((c) => basename(c.command) === 'tar.exe' && !c.args.at(-1)!.endsWith('llama'));
+
+  it('UT-2006 同梱の版で導入する(ファイルの選択を出さない)', async () => {
+    const b = shipped('0.2.0');
+    const selectPackage = vi.fn(async () => null);
+    const ops: (string | undefined)[] = [];
+    const h = harness({ version: '0.2.0', deps: { bundled: () => b, selectPackage } });
+    h.jobs.onChanged(() => ops.push(h.jobs.info().job?.op));
+    await h.jobs.install('install', 'bundled');
+    expect(selectPackage).not.toHaveBeenCalled();
+    expect(argAfter(tarOf(h)!, '-f')).toBe(b.path);
+    expect(h.stages()).toEqual(['select', 'extract', 'hash', 'check', 'env', 'verifyEnv', 'selectModels', 'consent', 'fetch', 'verifySample', 'record']);
+    expect(recordOf(h).current).toEqual({ version: '0.2.0', form: 'native', apiVersion: 1 });
+    expect(ops.filter((o) => o !== undefined).every((o) => o === 'install')).toBe(true);
+  });
+
+  it('UT-2007 同梱の配布物が無いときの bundled は始めない', async () => {
+    const h = harness({ deps: { bundled: () => null } });
+    await expect(h.jobs.install('install', 'bundled')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(h.calls).toEqual([]);
+    expect(existsSync(join(h.root, 'job.json'))).toBe(false);
+    expect(existsSync(join(h.root, 'versions'))).toBe(false);
+    expect(h.jobs.info().job).toBeNull();
+  });
+
+  it('UT-2008 同梱の版へ更新する', async () => {
+    const b = shipped('1.3.0');
+    const selectPackage = vi.fn(async () => null);
+    const h = harness({ version: '1.3.0', record: recordValue(), deps: { bundled: () => b, selectPackage } });
+    await h.jobs.install('update', 'bundled');
+    expect(selectPackage).not.toHaveBeenCalled();
+    expect(recordOf(h)).toMatchObject({ current: { version: '1.3.0' }, previous: { version: '1.2.3' } });
+  });
+
+  it('UT-2009 中身の合わない同梱の配布物は使わない', async () => {
+    const b = shipped('0.2.0');
+    const h = harness({ version: '0.2.0', extracted: { ...PKG, 'pyproject.toml': 'tampered' }, deps: { bundled: () => b } });
+    await expect(h.jobs.install('install', 'bundled')).rejects.toMatchObject({ kind: 'inference', reason: 'packageHash' });
+    expect(failureOf(h)).toBe('packageHash');
+    expect(existsSync(join(h.root, 'install.json'))).toBe(false);
+    expect(existsSync(join(h.root, 'versions', '0.2.0'))).toBe(false);
+  });
+
+  it('UT-2010 同梱の版より古い配布物を選ぶと訊いて待ち、continueOlder で続け、中止で止まる', async () => {
+    const b = shipped('1.3.0');
+    const a = harness({ deps: { bundled: () => b } });
+    const seen: { jobJson: boolean; spawned: number }[] = [];
+    a.jobs.onProgress((p) => {
+      if (p.stage !== 'askOlder') return;
+      seen.push({ jobJson: existsSync(join(a.root, 'job.json')), spawned: a.calls.length });
+      queueMicrotask(() => void a.jobs.install('continueOlder'));
+    });
+    await a.jobs.install('install');
+    expect(a.progress.find((p) => p.stage === 'askOlder')).toEqual({ stage: 'askOlder', done: 0, total: 1, versions: { picked: '1.2.3', bundled: '1.3.0' } });
+    expect(seen).toEqual([{ jobJson: false, spawned: 0 }]);
+    expect(a.stages().slice(0, 3)).toEqual(['select', 'askOlder', 'extract']);
+    expect(recordOf(a).current.version).toBe('1.2.3');
+
+    const c = harness({ deps: { bundled: () => b } });
+    const p = c.jobs.install('install');
+    await vi.waitFor(() => expect(c.jobs.info().job?.stage).toBe('askOlder'));
+    await c.jobs.cancelInstall();
+    await expect(p).rejects.toMatchObject({ kind: 'aborted', reason: 'cancelled' });
+    expect(existsSync(join(c.root, 'job.json'))).toBe(false);
+    expect(existsSync(join(c.root, 'versions', '1.2.3'))).toBe(false);
+    expect(c.calls).toEqual([]);
+  });
+
+  it('UT-2011 同梱の版と同じか新しい配布物・同梱なしでは訊かない', async () => {
+    for (const b of [shipped('1.2.3'), shipped('1.0.0'), null]) {
+      const h = harness({ deps: { bundled: () => b } });
+      await h.jobs.install('install');
+      expect(h.stages()).not.toContain('askOlder');
+      expect(recordOf(h).current.version).toBe('1.2.3');
+    }
+  });
+
+  it('UT-2012 古さの問いを待っていない continueOlder は拒む', async () => {
+    const h = harness();
+    await expect(h.jobs.install('continueOlder')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    const failEnv = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'env' && basename(c.command) !== 'wsl.exe' ? { code: 1 } : undefined);
+    const w = harness({ on: failEnv });
+    const done = w.jobs.install('install');
+    await vi.waitFor(() => expect(w.jobs.info().job?.stage).toBe('askWsl'));
+    await expect(w.jobs.install('continueOlder')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(w.jobs.info().job?.stage).toBe('askWsl');
+    await w.jobs.install('continueWsl');
+    await done;
+    expect(recordOf(w).current.form).toBe('wsl');
+  });
+
+  it('UT-2013 同梱の版を状態に写す(呼ぶたびに見る)', () => {
+    const b = shipped('0.2.0');
+    let current: { path: string; version: string } | null = b;
+    const h = harness({ deps: { bundled: () => current } });
+    expect(h.jobs.info().bundledVersion).toBe('0.2.0');
+    current = null;
+    expect(h.jobs.info().bundledVersion).toBeNull();
+    expect(harness().jobs.info().bundledVersion).toBeNull();
+  });
+
+  it('UT-W1100 源と同梱の有無と版の比べの分岐: bundled の依存が無ければ同梱なし、更新でも古ければ訊く', async () => {
+    const b = shipped('1.9.0');
+    const h = harness({ version: '1.5.0', record: recordValue(), deps: { bundled: () => b } });
+    h.jobs.onProgress((p) => {
+      if (p.stage === 'askOlder') queueMicrotask(() => void h.jobs.install('continueOlder'));
+    });
+    await h.jobs.install('update', 'file');
+    expect(h.stages()).toContain('askOlder');
+    expect(recordOf(h).current.version).toBe('1.5.0');
+    const n = harness({ deps: { bundled: undefined } });
+    await expect(n.jobs.install('install', 'bundled')).rejects.toMatchObject({ kind: 'invalidArgument' });
   });
 });

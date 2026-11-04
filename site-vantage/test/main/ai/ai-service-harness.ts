@@ -97,9 +97,9 @@ export class FakeWorker implements PanoWorkerPort {
 
 /** 偽の LocalAdmin(口だけ。値は試験が書き換える)。 */
 export class FakeAdmin implements LocalAdmin {
-  value: AdminInfo = { installed: true, version: '1.0.0', tokenSaved: false, job: null };
+  value: AdminInfo = { installed: true, version: '1.0.0', tokenSaved: false, job: null, bundledVersion: null };
   readonly cleanup = vi.fn(async () => undefined);
-  readonly install = vi.fn(async (_op: Parameters<LocalAdmin['install']>[0]) => undefined);
+  readonly install = vi.fn(async (_op: Parameters<LocalAdmin['install']>[0], _source?: Parameters<LocalAdmin['install']>[1]) => undefined);
   readonly consent = vi.fn(async (_ids: readonly string[], _agreed: boolean) => undefined);
   readonly cancelInstall = vi.fn(async () => undefined);
   readonly tokenSet = vi.fn(async (_token: string) => undefined);

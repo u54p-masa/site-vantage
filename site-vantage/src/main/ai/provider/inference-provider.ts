@@ -1,7 +1,7 @@
 // 推論の口の型(詳細設計 §15.17.2・§16.4.1、機能設計 §14.16・§15.9)。アプリの側(AiService・パノラマ・写し・保存・renderer)はこの型だけに依り、
 // local の部品(推論の部品の起動・HTTP・導入)を import しない。実装を持たない(checkRequest の純関数だけ)。
 // 型にパス・ポート・pid・鍵・資格情報・GPU の番号を持たせない。
-import type { AiInstallOp, AiInstallProgress, AiJob, AiMethod, AiNoticeReason, AiReason, TierSetting } from '../../../shared/ai-api.ts';
+import type { AiInstallOp, AiInstallProgress, AiInstallSource, AiJob, AiMethod, AiNoticeReason, AiReason, TierSetting } from '../../../shared/ai-api.ts';
 import type { ArrowKind, PlateStopReason, Reader } from '../../../shared/plate-api.ts';
 import type { DirectionKind, Script } from '../../../shared/plate-group.ts';
 
@@ -266,6 +266,8 @@ export interface AdminInfo {
   readonly version: string | null;
   readonly tokenSaved: boolean;
   readonly job: AiJob | null;
+  /** exe に同梱の推論の部品の版(無ければ null。§15.5.6)。 */
+  readonly bundledVersion: string | null;
 }
 
 /** local の導入と token の管理(§15.17.3)。remote の実装は持たない(ai:install 系は unsupported)。 */
@@ -274,8 +276,8 @@ export interface LocalAdmin {
   /** 値が変わったとき(記録の書き換え・ジョブの開始と終わり・token の保存と消去)。 */
   onChanged(listener: () => void): () => void;
   onProgress(listener: (progress: AiInstallProgress) => void): () => void;
-  /** 導入・更新では OS のファイルの選択を出す。選択を取りやめたら aborted の失敗を投げる。 */
-  install(op: AiInstallOp): Promise<void>;
+  /** 導入・更新では、源が file なら OS のファイルの選択を出し(取りやめたら aborted の失敗を投げる)、bundled なら同梱の配布物を使う(§15.5.6)。既定は file。 */
+  install(op: AiInstallOp, source?: AiInstallSource): Promise<void>;
   consent(modelIds: readonly string[], agreed: boolean): Promise<void>;
   cancelInstall(): Promise<void>;
   tokenSet(token: string): Promise<void>;

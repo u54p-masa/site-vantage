@@ -64,7 +64,7 @@ describe('testHooksEnabled', () => {
 
 describe('readTestOptions', () => {
   it('環境変数を読む', () => {
-    const none = { cacheGbBytes: null, storage: null, storageGraceMs: null, inferenceCommand: null };
+    const none = { cacheGbBytes: null, storage: null, storageGraceMs: null, inferenceCommand: null, inferenceBundle: null };
     expect(readTestOptions({})).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false, ...none });
     expect(readTestOptions({ [USER_DATA]: '', [NO_ENCRYPTION]: '0', [LOOPBACK]: '0' })).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false, ...none });
     expect(readTestOptions({ [USER_DATA]: '/d', [NO_ENCRYPTION]: '1', [LOOPBACK]: '1' })).toEqual({ userData: '/d', noEncryption: true, allowLoopbackHttp: true, ...none });
@@ -73,6 +73,9 @@ describe('readTestOptions', () => {
     expect(readTestOptions({ [TEST_STORAGE_GRACE_ENV]: '1000' }).storageGraceMs).toBe(1000);
     expect(readTestOptions({ [TEST_STORAGE_GRACE_ENV]: '0' }).storageGraceMs).toBe(0);
     for (const v of ['', '-1', '1.5', 'x']) expect(readTestOptions({ [TEST_STORAGE_GRACE_ENV]: v }).storageGraceMs, v).toBeNull();
+    // 同梱の配布物の置き場(詳細設計 §15.5.6)。
+    expect(readTestOptions({ SITE_VANTAGE_TEST_INFERENCE_BUNDLE: '/b' }).inferenceBundle).toBe('/b');
+    expect(readTestOptions({ SITE_VANTAGE_TEST_INFERENCE_BUNDLE: '' }).inferenceBundle).toBeNull();
   });
 });
 
