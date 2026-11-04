@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-03
+updated: 2026-11-04
 ---
 
 # 機能試験仕様書(E2E)— SiteVantage — IVION のサイトの点群表示
@@ -23,6 +23,8 @@ updated: 2026-11-03
 | [`test-functional/cache-diff.yml`](test-functional/cache-diff.yml) | PIN の差分と取り直し、失敗、記録の欠け、索引、インスタンスの削除、実 IVION | FT-217〜FT-226 |
 | [`test-functional/cache-offline.yml`](test-functional/cache-offline.yml) | オフライン、キャッシュの節とオフラインの画面 | FT-240〜FT-253 |
 | [`test-functional/crop.yml`](test-functional/crop.yml) | 点群のクロップ表示 | FT-400〜FT-422 |
+| [`test-functional/bim.yml`](test-functional/bim.yml) | 部材の当てはめによるモデル化(正常系の基本) | FT-1200〜FT-1249 |
+| [`test-functional/bim-residual.yml`](test-functional/bim-residual.yml) | 部材の残りの点群のオブジェクト化(正常系の基本) | FT-1400〜FT-1449 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -148,12 +150,32 @@ updated: 2026-11-03
 - 色: 取っ手と辺の色は点の色の判定(§2.2 の ±16)に入らない前提で、クロップ中も N をそのまま数える。取っ手が判定に入って N が狂うときは要確認として報告する。
 - 手順 W(保存を失敗させる): 起動の後、`user-data` の settings.json を消して同じ名前の空のフォルダを置く。戻すときはそのフォルダを消す。作業フォルダの中だけを触る。
 
+### 2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449)
+
+- 部屋の点: `site-vantage/inference` で `python -m tests.bim_room dump <作業フォルダ>/room` を流し、`points.bin`・`labels.bin`・`meta.json` を得る(機能設計 §17.14.1 の合成の部屋。詳細設計 §18.8)。`labels.bin` は使わない。「部屋の座標」は、サイト座標から `meta.json` の `origin` を引いた値(m)とする。
+- 箱つきの部屋の点: 同じ部屋に機能設計 §19.13.1 の箱 A〜C と足したパノラマを入れ、点に面ごとの色を付けたもの(詳細設計 §20.8 の足し分を dump に渡して作る)。
+- 偽 IVION のサイト(§2.3 のサイトに足す): Room 棟(ID 120。データセット name `room`)に部屋の点を、Room+ 棟(ID 121。name `room-objects`)に箱つきの部屋の点を、`potree-encode.ts` で Potree 2 のノードに組んで配る。色は部屋の点が灰(rgb 32768)、箱つきの点は dump の色。変換は単位行列。パノラマは `meta.json` の `panoramas` の位置で配る。site model は建物 1・階 1(名前「1F」、`scs_z_min` は原点の z、`scs_z_max` は原点の z + 2.9)。
+- 環境 I(推論の部品): `e2e/fake-inference/install.ts` の `writeFakeInstall` で、導入の記録の形を cpu、命令を `inference/.venv` の本物の推論の部品にした置き場を作業フォルダの下に作り、その `env` を手順 L の環境変数に足す。manifest の互換の表に IfcOpenShell と Open3D の版を持たせる(機能設計 §17.3)。GPU は使わない。環境 I を足さない起動を「推論の部品なし」と書く。
+- 手順 R(部屋を開く): 環境 I で手順 L の後、F1 に手順 G。Room 棟(ケースが示すときは Room+ 棟)を開いて落ち着くのを待ち、`bim-status` が推論の部品の版の行になるまで待つ。
+- 手順 F(当てはめる): `bim-range` で「1F」の階を選び、`bim-run` を押す。確かめが出たら了承する。`bim-result` が出て口 R の state が待機に戻るまで待つ(上限 900 秒)。
+- 手順 V(すべて承認): 一覧のすべての行のチェックボックスを入れて `bim-bulk` の「承認」を押し、記録のすべての部材が approved になるまで待つ。
+- 手順 O(オブジェクト化): `bim-object-range` で「1F」を選び、`bim-object-run` を押す。確かめが出たら了承する。`bim-object-result` が出て口 R の state が待機に戻るまで待つ(上限 900 秒)。
+- 口 R: メインの evaluate で `__siteVantageTest.bimRun()`(state・kind・stage・points・meshDone・meshTotal・stats。詳細設計 §18.1.5)。
+- 口 B: レンダラの evaluate で `__siteVantageTestRenderer.bimLayer()`(描いている部材の数 members、種類 × 確認の状態のまとまりの数 groups、描いているオブジェクトの数 objects、その三角形の数 triangles)。
+- 記録: `user-data` の下の `placements/*/records/<サイト ID>/site-bim.json`(詳細設計 §18.2.3。読む前に 2 秒待つ)。部材は `members` の id・kind・seq・state・params・fitted・defaultThickness・external、オブジェクトは kind object の name・box・touching・points・mesh・marks、実行は `runs`。記録に属するファイルは `placements/*/models/<サイト ID>/site-bim/` にある。
+- 呼び名: 南の壁は基準線の両端の部屋の座標の y が 0 ±0.2 の壁(北は y 6、西は x 0、東は x 8)。角柱・丸柱・配管・床・天井は機能設計 §17.14.1 の真の値の位置で、箱 A〜C は外接箱の中心が §19.13.1 の箱の中にあるオブジェクトで引く。行と詳細は `data-id` で記録の id と結ぶ。「行を押す」は `bim-member-row` の名前の所を押す。
+- 保存のダイアログ: メインの evaluate で Electron の dialog の showSaveDialog を差し替え、渡された既定の名前を控えて、作業フォルダの `out/` の下のその名前(ケースが示すときは別の名前)を返す。
+- IFC を読む: `inference/.venv` の Python の IfcOpenShell で開き、スキーマの検証(validate)のエラー、型ごとの要素の数、Name・GlobalId・PredefinedType、プロパティセット `SiteVantage_Member`、包含の階を読む。「ID の GlobalId」は ID の UUID を IfcOpenShell の guid の compress で縮めた値(機能設計 §17.7.2)。
+- GLB を読む: JSON の塊の nodes の name と extras、meshes の attributes、materials の baseColorFactor。
+- 確かめ: 実行・削除の前の確かめの文を控えてから了承する。
+
 ## 3. 方針
 
 - 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・`user-data` のファイルを判定に使う。
 - 分担: LOD の重みと打ち切りの式、メモリの予算の値、Morton の復号と属性の読み飛ばし、座標の式の数値、カメラの量の値、待ち行列の上限(`busy`)、受け口の送信元の検査(サブフレーム・worker)、大きさの変化での LOD の選び直しは単体試験([test-unit.md](test-unit.md))が持つ。
 - 分担: 性能(30 秒・30 fps)、メモリの上限の実測、実 IVION の承認によるログイン、Windows のパッケージの起動と実機の見た目・操作感は総合試験([test-system.md](test-system.md))が持つ。開発のコンテナはソフトウェア描画なので、機能試験では速さを判定しない。
 - 実 IVION では同じ状況を作れない失敗系は偽 IVION で、実データの形式への適合は kke で見る。
+- 分担(部材の当てはめ・オブジェクト化): 機能試験は正常系の基本の流れだけを持ち、寸法は部材・塊の見分けに足る幅(±0.05 m など)で見る。精度の合格線(AC-528・AC-529・AC-638)は単体試験、異常系・取り消し・負荷・ビューワでの目視は後の段(総合試験を含む)で足す。
 - 分担(キャッシュ): 追い出しの順序の細部、ストレージの空きの不足、索引と台帳の書き込みの間隔と壊れた行、PIN の門の予算、キーと版の求め方は単体試験が持つ。キャッシュの効き目(2 回目の表示の速さ)は総合試験が持つ。
 
 ## 4. 最新の実施状況

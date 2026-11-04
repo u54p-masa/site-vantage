@@ -171,6 +171,8 @@ export class BimService {
   readonly #deps: BimServiceDeps;
   #generation = 0;
   #handle: number | null = null;
+  /** #handle の写し。computed が開いているサイトの変わりに追従するために読む(#handle だけでは描いた時点の noSite のまま止まる)。 */
+  readonly #handleSig = signal<number | null>(null);
   #run: BimRunPort | null = null;
   #view: BimViewPort | null = null;
   #reader: BimReaderView | null = null;
@@ -297,7 +299,7 @@ export class BimService {
   readonly running = computed(() => this.phase() === 'running' || this.phase() === 'cancelling');
   /** 「部材を当てはめる」を押せない理由(押せれば null)。 */
   readonly runBlock = computed<'noSite' | 'noRange' | 'unusable' | 'busy' | 'running' | 'saveFailed' | 'unreadable' | null>(() => {
-    if (this.#handle === null) return 'noSite';
+    if (this.#handleSig() === null) return 'noSite';
     if (this.running()) return 'running';
     if (this.phase() === 'saveFailed') return 'saveFailed';
     if (this.#base().state === 'unreadable') return 'unreadable';
@@ -308,7 +310,7 @@ export class BimService {
   });
   /** 「残りをオブジェクト化」を押せない理由(押せれば null。機能設計 §19.8.2・§19.8.7)。 */
   readonly objectRunBlock = computed<'noSite' | 'noRange' | 'unusable' | 'busy' | 'running' | 'saveFailed' | 'unreadable' | 'noMembers' | null>(() => {
-    if (this.#handle === null) return 'noSite';
+    if (this.#handleSig() === null) return 'noSite';
     if (this.running()) return 'running';
     if (this.phase() === 'saveFailed') return 'saveFailed';
     if (this.#base().state === 'unreadable') return 'unreadable';
@@ -321,7 +323,7 @@ export class BimService {
   });
   /** つなぐ・分けるを押せない理由(推論の部品と実行の枠。§19.8.7)。 */
   readonly editBlock = computed<'noSite' | 'unusable' | 'busy' | 'running' | 'saveFailed' | 'unreadable' | null>(() => {
-    if (this.#handle === null) return 'noSite';
+    if (this.#handleSig() === null) return 'noSite';
     if (this.running()) return 'running';
     if (this.phase() === 'saveFailed') return 'saveFailed';
     if (this.#base().state === 'unreadable') return 'unreadable';
@@ -330,7 +332,7 @@ export class BimService {
     return s.running !== null ? 'busy' : null;
   });
   readonly exportBlock = computed<'noSite' | 'unusable' | 'busy' | 'running' | 'unsaved' | null>(() => {
-    if (this.#handle === null) return 'noSite';
+    if (this.#handleSig() === null) return 'noSite';
     if (this.phase() !== 'idle') return 'running';
     const s = this.#deps.status();
     if (s === null || !s.bim.usable) return 'unusable';
@@ -393,6 +395,7 @@ export class BimService {
   async siteChanged(handle: number | null): Promise<void> {
     this.#abandon();
     this.#handle = handle;
+    this.#handleSig.set(handle);
     if (handle === null) return;
     await this.reload();
   }

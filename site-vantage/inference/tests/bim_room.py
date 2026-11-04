@@ -1,7 +1,7 @@
 """部材の当てはめの合成の部屋(詳細設計 §18.8、機能設計 §17.14.1)。
 
 定義のファイル `fixtures/bim-room.json` から、見える面の点とラベルを作る `generate_room`、`bimFit` のジョブの置き場を
-書く `write_job`、E2E のための書き出し `dump`(コマンド行 `python -m tests.bim_room dump <出力>`)と読み直し `load_dump`。
+書く `write_job`、E2E のための書き出し `dump`(コマンド行 `python -m tests.bim_room dump <出力> [--spacing <m>] [--objects]`)と読み直し `load_dump`。
 
 - 面: 壁の内側の面(東の壁は外側の面も)、開口の側面(壁の厚みの縁)、床の上面、天井の下面、柱と配管の側面、H 形鋼の
   柱のフランジ 2 枚とウェブ 1 枚の箱の外面に、間隔の格子で点を置く。ドアと窓の矩形の中の壁の点は置かない。
@@ -498,18 +498,31 @@ def write_job(job_dir: Path, room: Room, spec: dict[str, Any], *, origin: np.nda
     return header
 
 
-def dump(out: Path, *, labels: bool = True, spacing: float | None = None) -> None:
-    """E2E のための書き出し: points.bin(float64 × 3、サイト座標、LE)・labels.bin(u8)・meta.json。"""
+def dump(out: Path, *, labels: bool = True, spacing: float | None = None, objects: bool = False) -> None:
+    """E2E のための書き出し: points.bin(float64 × 3、サイト座標、LE)・labels.bin(u8)・meta.json。
+
+    objects が真なら箱の足し分(`fixtures/bim-room-objects.json`)を渡して作り、colors.bin(u8 × 3)と
+    objectLabels.bin(u8、箱 A は cabinet の番号)も書き、meta の panoramas に足し分のパノラマを足して
+    objectLabels(`{no, name}[]`)を載せる(詳細設計 §20.8)。
+    """
     spec = load_spec()
-    room = generate_room(spec, labels=labels, spacing=spacing)
+    boxes = load_boxes() if objects else None
+    room = generate_room(spec, labels=labels, spacing=spacing, boxes=boxes, object_labels=objects)
     out.mkdir(parents=True, exist_ok=True)
     (out / "points.bin").write_bytes(np.ascontiguousarray(room.points, dtype="<f8").tobytes())
     (out / "labels.bin").write_bytes(room.labels.tobytes())
     origin = np.asarray(spec["origin"], dtype=np.float64)
-    meta = {"count": int(len(room.points)), "origin": origin.tolist(),
-            "panoramas": [{"imageId": p["imageId"], "position": (np.asarray(p["position"]) + origin).tolist()}
-                          for p in panoramas(spec)],
-            "labelKinds": LABEL_KINDS}
+    panos = panoramas(spec) + (list(boxes.get("panoramas", [])) if boxes is not None else [])
+    meta: dict[str, Any] = {
+        "count": int(len(room.points)), "origin": origin.tolist(),
+        "panoramas": [{"imageId": p["imageId"], "position": (np.asarray(p["position"]) + origin).tolist()}
+                      for p in panos],
+        "labelKinds": LABEL_KINDS}
+    if boxes is not None:
+        assert room.colors is not None and room.object_labels is not None
+        (out / "colors.bin").write_bytes(np.ascontiguousarray(room.colors, dtype=np.uint8).tobytes())
+        (out / "objectLabels.bin").write_bytes(room.object_labels.tobytes())
+        meta["objectLabels"] = [{"no": e["no"], "name": e["name"]} for e in boxes["labels"]]
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
 
 
@@ -521,10 +534,20 @@ def load_dump(path: Path) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
 
 
 def _main(argv: list[str]) -> int:
-    if len(argv) == 2 and argv[0] == "dump":
-        dump(Path(argv[1]))
-        return 0
-    print("usage: python -m tests.bim_room dump <出力>", file=sys.stderr)
+    """`dump <出力> [--spacing <m>] [--objects]`。spacing は点の間隔(既定は定義の 5 mm。E2E は 2 cm を渡す)。"""
+    if len(argv) >= 2 and argv[0] == "dump":
+        rest, spacing, objects = argv[2:], None, False
+        while rest:
+            if rest[0] == "--objects":
+                objects, rest = True, rest[1:]
+            elif rest[0] == "--spacing" and len(rest) >= 2:
+                spacing, rest = float(rest[1]), rest[2:]
+            else:
+                break
+        if not rest:
+            dump(Path(argv[1]), spacing=spacing, objects=objects)
+            return 0
+    print("usage: python -m tests.bim_room dump <出力> [--spacing <m>] [--objects]", file=sys.stderr)
     return 2
 
 

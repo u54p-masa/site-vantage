@@ -126,7 +126,7 @@
 | ファイル | 中身 |
 |---|---|
 | `inference/tests/fixtures/bim-room-objects.json` | `bim-room.json` への足し分。機能設計 §19.13.1 の箱 A・B・C(中心・3 辺・角・接する面)、面ごとの色、箱 A のラベル名 cabinet、足すパノラマ `panoramas`(`imageId` と origin からの相対の `position`) |
-| `inference/tests/bim_room.py` | `generate_room` に `boxes`(足し分)と `object_labels` を受ける引数を足す |
+| `inference/tests/bim_room.py` | `generate_room` に `boxes`(足し分)と `object_labels` を受ける引数を足す。E2E のための書き出し `dump` は `--objects` で足し分を渡し、`colors.bin`(u8 × 3)と `objectLabels.bin`(u8)も書き、`meta.json` の `panoramas` に足し分のパノラマを足して `objectLabels`(`{no, name}[]`)を載せる |
 | `inference/tests/bim_object_score.py` | 数える `score_objects` |
 | `inference/tests/bim_object_vectors.py` | 試験ベクトル `bim-object-files.json`・`bim-object-depth.json` を書く道具(期待値は試される関数を通さずに作る。§20.11) |
 | `inference/tests/fakes/objbuild.py` | 孫の面張りの差し替え(眠る・例外・面 0・小さな閉じた形)と、孫の代わりに同じプロセスで面張りする `Inline` |
@@ -150,7 +150,7 @@
 
 - IFC の書き出しの試験(合成の部屋のオブジェクトを承認して書き出す)は、1 回目の IFC を `inference/tests/out/bim-room-objects.ifc` に書く。vitest がこれを web-ifc で読む(§20.11)。
 - 精度の試験は数えた値と記録だけ取る値を `inference/tests/out/bim-room-objects-score.json` に書く。
-- pytest の精度の試験は、真の要素をそのまま固めた部材として渡してオブジェクト化する(当てはめの誤差を混ぜない)。部材の当てはめから続けて流す形(機能設計 §19.13.1 の手順)は E2E で、`dump` に足し分を渡して作ったサイトで行う。
+- pytest の精度の試験は、真の要素をそのまま固めた部材として渡してオブジェクト化する(当てはめの誤差を混ぜない)。部材の当てはめから続けて流す形(機能設計 §19.13.1 の手順)は E2E で、`dump` に足し分を渡して作ったサイトで行う。E2E の見本(`e2e/bim-residual.spec.ts`)は `--spacing 0.02` の部屋で、箱ごとに 1 つ組めることと外接箱の寸法(±6 cm)を見る。箱の外の余りの塊(開口の側面の点・2 cm で拾わなかった細い配管・H 形鋼の柱の残り)もオブジェクトになりうる(2026-11-04 の E2E の実測で箱の 3 つに加えて 3 つ)。
 
 ### 20.9. 定数
 

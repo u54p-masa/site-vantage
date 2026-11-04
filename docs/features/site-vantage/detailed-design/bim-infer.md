@@ -226,7 +226,7 @@ sequenceDiagram
 | ファイル | 中身 |
 |---|---|
 | `inference/tests/fixtures/bim-room.json` | 機能設計 §17.14.1 の真の要素を §18.2.1 の `params` の形で、パノラマの位置、原点、点の間隔、雑音、誤ったラベルの割合、乱数の種 |
-| `inference/tests/bim_room.py` | 点とラベルを作る `generate_room`、`bimFit` のジョブの置き場(`header.json`・`input.bin`)を書く `write_job`、E2E のための書き出し `dump`(コマンド行 `python -m tests.bim_room dump <出力>`。`points.bin`(float64 × 3、サイト座標、LE)・`labels.bin`(u8)・`meta.json`(`{count, origin, panoramas: {imageId, position}[], labelKinds}`、位置はサイト座標)) |
+| `inference/tests/bim_room.py` | 点とラベルを作る `generate_room`、`bimFit` のジョブの置き場(`header.json`・`input.bin`)を書く `write_job`、E2E のための書き出し `dump`(コマンド行 `python -m tests.bim_room dump <出力> [--spacing <m>] [--objects]`。`points.bin`(float64 × 3、サイト座標、LE)・`labels.bin`(u8)・`meta.json`(`{count, origin, panoramas: {imageId, position}[], labelKinds}`、位置はサイト座標)。`--spacing` は点の間隔(既定は定義の 5 mm)、`--objects` は §20.8 の箱の足し分) |
 | `inference/tests/bim_score.py` | 数える `score_members` と、同じ部材の判定 `same_member`(`shared/bim-match.ts` の対) |
 | `inference/tests/vectors/bim-match.json` | 部材の対と `sameMember` の期待 `{pairs: [{name, a, b, same}]}`(`a`・`b` は `{kind, params}`)。5 種類と真偽の両方を含む。vitest と pytest が両方読む |
 | `inference/tests/vectors/bim-params.json` | 部材の `params` と `checkParams` の可否の期待 `{cases: [{name, kind, params, valid, case?}]}`(`case` は境の値の元の単体試験の ID。数値の欄の文字列 `"NaN"`・`"Infinity"`・`"-Infinity"` は読む側がその浮動小数に替える)。pytest(`params.py`)が読む |
@@ -249,7 +249,7 @@ sequenceDiagram
 - H 形鋼の柱: 定義のファイルで数えの対象の外の印を持たせ、種類ごとの組には入れない。代わりに、点の出どころから H 形鋼の柱の点が使った点の過半を占める部材の列と、その中の角柱が外接の矩形と同じ部材にあたるか(残差に残ったかを含む)を返す。この判定は書き出しの試験が `tests/out/bim-room-expect.json` の `hBeamPrism` に書き、web-ifc の試験が読む(§18.11)。
 - 返す値: 種類ごとの組・見逃し・偽陽性、開口の組と種類の一致、壁の誤差の列、配管の区間ごとの外径の差の列、記録だけ取る値(機能設計 §17.14.2 の「記録だけ取るもの」)。合否の判定(目標の値)は試験の側に置き、この関数は持たない。
 
-E2E は `dump` が書いた点とラベルを `e2e/fake-ivion/catalog.ts` が `potree-encode.ts` で Potree 2 のノードに組んでサイトとして配り、数え方は E2E の終わりに書き出した記録を `bim_score.py` に渡して行う。
+E2E は `dump` が書いた点を `e2e/fake-ivion/bim-room.ts` が `potree-encode.ts` で Potree 2 のノード(根と子)に組み、パノラマを `meta.json` の位置に置いたサイトとして配る(機能試験仕様 §2.11)。E2E の見本(`e2e/bim.spec.ts`)は時間を抑えるため `--spacing 0.02` で作った部屋(約 50 万点)を使い、5 mm の部屋(約 780 万点)で見る精度の合格線は単体試験に置く。2 cm の部屋では径 50 mm の鉛直の配管を拾わず、H 形鋼の柱が壁の候補になりうる(2026-11-04 の実測。壁の候補が 5〜6 枚)。数え方は E2E の終わりに書き出した記録を `bim_score.py` に渡して行う。
 
 ### 18.9. 定数
 

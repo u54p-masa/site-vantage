@@ -1,0 +1,329 @@
+# test-functional.yml の分割パーツ(部材の当てはめによるモデル化。FT-1200〜FT-1249)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。部屋のサイト・環境 I・手順 R / F / V・口 R / B・記録・部材の呼び名・保存のダイアログ・IFC / GLB の読み方は §2.11。cleanup はすべて §2.6。
+# 正常系の基本だけを置く。精度の合格線(AC-528・AC-529)は単体試験(UT-2394 ほか)、異常系・負荷・取り消しは後の段で足す。
+
+cases:
+  - id: FT-1200
+    title: 部材の当てはめの節は CPU のみの形で使えて、範囲を選ぶまで実行を押せず、クロップを入れるまでクロップの箱を選べない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-481, AC-482, AC-483"
+    design_ref: "functional-design.md §17.9.2, §17.9.8, §17.4.1"
+    precondition: "接続先: 偽。手順 R(Room 棟)。"
+    steps:
+      - "bim-status・bim-unusable・bim-no-labels・bim-range-no-crop・bim-range-no-floor の有無と文字、bim-range の選択肢と各々の disabled、bim-run の disabled と bim-run-block を読む。"
+      - "画を撮る(S0)。bim-range で「1F」の階を選ぶ。落ち着くのを待ち、画を撮る(S1)。bim-run の disabled を読む。"
+      - "bim-range を未選択へ戻す。crop-toggle を入れて view-cropping が出るまで待ち、bim-range の選択肢と bim-range-no-crop を読む。"
+    expected:
+      - "bim-status が推論の部品の版の行で、bim-unusable が無い。bim-no-labels に「ラベルなし(形だけで決めます)」。"
+      - "クロップを入れる前は、クロップの箱の選択肢が無効で bim-range-no-crop が出る。階の選択肢「1F」は有効で bim-range-no-floor が無い。"
+      - "範囲を選ぶ前は bim-run が無効で bim-run-block に理由が出る。「1F」を選ぶと bim-run が有効になる。"
+      - "S0 と S1 は変わる(範囲の枠)。"
+      - "クロップを入れると、クロップの箱の選択肢が有効になり bim-range-no-crop が消える。"
+    cleanup: "§2.6"
+
+  - id: FT-1201
+    title: 階を範囲に当てはめると、段の進捗が出て、部屋の壁・開口・床・天井・柱・配管が候補として記録に残る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-481, AC-483, AC-487, AC-490, AC-491, AC-492, AC-493, AC-494, AC-495, AC-497, AC-507, AC-516"
+    design_ref: "functional-design.md §17.2, §17.4.1, §17.5.4, §17.5.5, §17.6.2, §17.9.2, §17.10.1, §17.11"
+    precondition: "接続先: 偽。手順 R(Room 棟)。"
+    steps:
+      - "手順 F を行う。実行の間 1 秒ごとに bim-progress の段の名前と点の数の文字、bim-cancel の有無を控える。"
+      - "bim-result の文字、bim-count を読む。記録の members と runs を読む。"
+    expected:
+      - "段の名前が「読み取り」「分割」「当てはめ」の順に現れ、点の数が減らずに増える。保存の段の間は bim-cancel が無い。終わると bim-progress が消える。"
+      - "記録の部材がすべて state candidate で、id が互いに違う。bim-result の新しい候補の数が部材の数と同じで、置き換えた候補 0、重なりで作らなかった数 0、種類ごとの数が記録と同じ。"
+      - "壁 4 件が部屋の 4 辺に沿い(基準線の両端が辺から ±0.05 m)、下端 0・上端 2.8(±0.05 m)。東の壁は defaultThickness 偽で厚み 120 ±10 mm、他の 3 枚は defaultThickness 真で 150 mm。"
+      - "南の壁に開口 1 つ(opening、幅 0.9・高さ 2.1、中心の x 1.65、±0.05 m)、北の壁に開口 1 つ(opening、幅 1.2・高さ 1.0・v 0.9、中心の x 3.6、±0.05 m)。開口が壁の面の中にある。"
+      - "床 1 件(高さ 0)と天井 1 件(高さ 2.8)が輪郭と厚みを持つ(±0.05 m)。"
+      - "柱は rect 0.40 × 0.40 m が (2.0, 2.0)、circle 径 0.35 m が (6.0, 4.0)(±0.02 m)。他の柱は rect 0.30 × 0.30 m が (4.0, 1.5) の 1 件だけか、無い。H 形鋼の位置に壁が無い。"
+      - "配管 2 件: 水平(z 2.5、x 0.5〜7.5、外径 100 ±5 mm)と鉛直((7.7, 0.3)、外径 50 ±5 mm)。どれも折れ線と区間ごとの外径を持つ。"
+      - "runs の先頭が 1 件で、範囲が階 1F、使ったラベルが空、条件の壁の既定の厚み 0.15、推論の部品の版を持つ。"
+    cleanup: "§2.6"
+
+  - id: FT-1202
+    title: クロップの箱を範囲にすると、箱の外から部材が作られない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-482"
+    design_ref: "functional-design.md §17.4.1, §17.4.3"
+    precondition: "接続先: 偽。手順 R(Room 棟)。手順 C(§2.8)の後、face:x+ を 4 割の所まで D。クロップの口 C の box を B1 と控える。"
+    steps:
+      - "bim-range で「クロップの箱」を選び、bim-run を押す。bim-result が出て口 R の state が待機に戻るまで待つ。"
+      - "記録の members を読む。"
+    expected:
+      - "どの部材も形(壁の基準線の両端・床と天井の輪郭の頂点・柱の位置・配管の折れ線の頂点)の x が B1 の x の上端 + 0.05 m 以下。"
+      - "西の壁(x 0)と角柱 (2.0, 2.0) がある。丸柱 (6.0, 4.0)、鉛直の配管 (7.7, 0.3)、東の壁(x 8)が無い。"
+      - "runs の先頭の範囲がクロップの箱で、箱が B1 と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-1203
+    title: 部材が 3D に重なり、一覧の小札の種類と確認の状態で重ねを入切でき、候補と承認は別のまとまりで描かれる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-500"
+    design_ref: "functional-design.md §17.9.3, §17.9.5"
+    precondition: "接続先: 偽。手順 R(Room 棟)の後、落ち着いた画を撮る(S0)。手順 F。"
+    steps:
+      - "落ち着くのを待ち、画を撮る(S1)。口 B を読む。"
+      - "bim-filter-kinds の「壁」を切る。口 B と画(S2)を読む。「壁」を入れ直し、口 B と画(S3)を読む。"
+      - "壁を 1 件、詳細で承認して一覧へ戻る。口 B を読む。bim-filter-states の「承認」を切り、口 B を読む。入れ直す。"
+      - "別の壁を 1 件却下して一覧へ戻る。口 B を読む。bim-filter-states の「却下」を入れ、口 B を読む。"
+    expected:
+      - "S0 と S1 は変わる。手順 F の後の口 B の members が記録の部材の数と同じ。"
+      - "「壁」を切ると members が壁の数だけ減り、S1 と S2 は変わる。入れ直すと members が戻り、S1 と S3 は変わらない。"
+      - "1 件を承認すると groups が 1 増え、members は変わらない。「承認」を切ると members が 1 減る。"
+      - "却下した部材は既定で描かれず members が 1 減る。「却下」を入れると members が戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-1204
+    title: 一覧は件数・名前・寸法・既定値の印・確度・状態を出し、種類・状態・確度で絞り込め、並びを替えられる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-495, AC-497, AC-502"
+    design_ref: "functional-design.md §17.9.3, §17.5.9"
+    precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。"
+    steps:
+      - "bim-count と、各 bim-member-row の名前・寸法・既定値の印・確度・状態の文字を読む。bim-sort の選択を読む。"
+      - "bim-filter-kinds の「柱」だけを入れた状態にし、bim-count と行を読む。すべて入れ直す。"
+      - "bim-filter-confidence で「高のみ」を選び、bim-count と行の確度を読む。「すべて」へ戻す。"
+      - "bim-sort で「確度の高い順」「種類の順」を順に選び、行の並びを読む。"
+    expected:
+      - "bim-count が「N 件中 M 件」で、N と M が記録の部材の数。行の名前は「壁 1」の形(種類と通し番号)。"
+      - "壁の行の寸法は長さ × 厚み、床と天井は面積、柱は断面、配管は外径 × 長さ。既定値の印は defaultThickness が真の壁の行だけに出る。状態はどれも「候補」。"
+      - "既定の並びは確度の低い順。確度の高い順では逆、種類の順では壁・床・天井・柱・配管の順。"
+      - "「柱」だけのときは行が柱だけで M が柱の数。「高のみ」では行の確度がどれも高で、M が記録の確度 0.8 以上の部材の数。"
+    cleanup: "§2.6"
+
+  - id: FT-1205
+    title: 一覧か 3D で部材を選ぶと詳細と根拠が出て、一覧から選んだときは視点が部材へ移り、前と次で移れる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-497, AC-502"
+    design_ref: "functional-design.md §17.9.4, §17.9.6"
+    precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。落ち着くのを待つ。"
+    steps:
+      - "画を撮る(S0)。天井の行を押す。落ち着くのを待ち、画を撮る(S1)。bim-detail の data-id と文字、数値の欄の名前、bim-evidence、bim-panorama の行と bim-no-panoramas を読む。"
+      - "bim-next を押して bim-detail の data-id を読み、bim-prev を押して読む。"
+      - "bim-back を押す。bim-filter-kinds で「天井」だけを入れた状態にし、view-canvas の中心を左クリック(3 px 以内に離す)して bim-detail の data-id を読む。"
+    expected:
+      - "S0 と S1 は変わる。bim-detail の data-id が天井の id で、名前「天井 n」と状態「候補」、「承認」「却下」「消す」が出る。"
+      - "数値の欄に輪郭の頂点の表(x・y)、高さ(m、小数 3 桁)、厚み(mm、整数)が出る。"
+      - "bim-evidence に確度、点の数、残差の RMS と 95 パーセンタイル、被覆、ラベルの一致の割合「—」が出る。証拠のパノラマは名前・見える割合・距離の行が 1〜5 件か、bim-no-panoramas「部材が写るパノラマがありません」。"
+      - "次と前で、一覧の並びの次の部材へ移り、元の天井へ戻る。"
+      - "3D のクリックで bim-detail の data-id が天井の id になる。"
+    cleanup: "§2.6"
+
+  - id: FT-1206
+    title: 部材を承認・却下・候補へ戻すと記録の状態が変わり、まとめての承認は 1 回の保存で、ID は変わらない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-498, AC-508"
+    design_ref: "functional-design.md §17.6.3, §17.9.3, §17.9.4, §17.10.2"
+    precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。記録の members の id の集合を I0 と控える。"
+    steps:
+      - "南の壁の行を押し、bim-op-approve を押す。状態と出ている操作、記録のその部材の state を読む。bim-op-revert を押して同じく読む。"
+      - "bim-op-reject を押して同じく読み、bim-back を押して一覧を読む。bim-filter-states の「却下」を入れ、その行の状態を読む。bim-op-revert で候補へ戻す。"
+      - "口 H の ipcLog の件数を控える。柱 2 件と配管 2 件の行のチェックボックスを入れ、bim-bulk の「承認」を押す。記録と ipcLog を読む。"
+    expected:
+      - "承認で状態「承認」・state approved、「候補へ戻す」と「消す」だけが出る。候補へ戻すと「候補」・candidate。"
+      - "却下で「却下」・rejected になり、既定の一覧に行が出ない。「却下」を入れると行が出て状態が「却下」。"
+      - "まとめての承認で 4 件の state が approved になり、他は変わらない。控えの後の ipcLog の bim:update が 1 件。"
+      - "記録の id の集合が I0 と同じ。どの部材の external も 3 つとも null。"
+    cleanup: "§2.6"
+
+  - id: FT-1207
+    title: 数値の欄で壁を動かし厚みを変えると、すぐ描き直されて人が直したになり、当てはめた時の値が残り、候補へ戻すと戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-499, AC-503, AC-508"
+    design_ref: "functional-design.md §17.6.2, §17.6.3, §17.9.4, §17.10.2"
+    precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。南の壁の行を押す。落ち着くのを待つ。記録のその壁を W0 と控える。"
+    steps:
+      - "画を撮る(S0)。厚みの欄を 200 にして Enter を押す。画を撮る(S1)。状態、欄の横の薄い文字、記録の壁を読む。"
+      - "始点の y と終点の y の欄に、それぞれ今の値 + 0.300 を入れ、各々 Enter を押す。記録の壁を読む。"
+      - "厚みの欄に 5 を入れて欄からフォーカスを外す。bim-field-error、欄の値、記録の壁を読む。"
+      - "開口の表の 1 行目の種類を door に変える。記録の壁の開口を読む。"
+      - "bim-op-revert を押す。状態と記録の壁を読む。"
+    expected:
+      - "S0 と S1 は変わる。状態が「人が直した」、厚みの欄の横に当てはめた時の値「150」が薄く出る。記録の state edited、params の厚み 0.2、fitted が W0 の params と同じ、id が W0 と同じ。"
+      - "y を直すと params の始点と終点の y が W0 + 0.3(±0.001)になり、x は変わらない。"
+      - "5 は受け付けず、bim-field-error に理由が出て欄が 200 に戻り、記録の厚みは 0.2 のまま。"
+      - "開口の種類が door になり、壁は edited のまま。"
+      - "候補へ戻すと状態「候補」・candidate で、params が W0 の params と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-1208
+    title: 残差の色分けを入れると選んだ部材の帯の点に色が付いて凡例が出て、切ると元の色に戻る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-501"
+    design_ref: "functional-design.md §17.9.5"
+    precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。北の壁の行を押し、落ち着くのを待つ。"
+    steps:
+      - "bim-residual が切であることを読み、画を撮る(S0)。bim-legend の有無を読む。"
+      - "bim-residual を入れる。2 秒待ち、画を撮る(S1)。bim-legend の文字と位置を読む。"
+      - "bim-residual を切る。2 秒待ち、画を撮る(S2)。bim-legend の有無を読む。"
+    expected:
+      - "入れる前は bim-legend が無い。"
+      - "入れると S0 と S1 は変わり、bim-legend が中央パネルの右下に色の棒と「−2」「0」「+2」cm の目盛りで出る。"
+      - "切ると bim-legend が消え、S0 と S2 は変わらない。"
+    cleanup: "§2.6"
+
+  - id: FT-1209
+    title: 部材の記録は再起動後も同じ ID・状態・値で戻り、サイトごとに分かれている
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-506, AC-508"
+    design_ref: "functional-design.md §17.10.1, §17.10.2"
+    precondition: "接続先: 偽。§2.3 のサイトに Room 棟を足した偽 IVION。手順 R(Room 棟)。手順 F。南の壁を承認、北の壁の厚みを 200 に直す、丸柱を却下する。記録を R0 と控える。"
+    steps:
+      - "手順 L の再起動(同じ user-data・環境 I)。F1 を押して Room 棟を開き、落ち着くのを待つ。"
+      - "bim-count、各行の名前・状態、口 B を読む。北の壁の行を押して厚みの欄を読む。記録を読む。"
+      - "サイトの一覧へ戻って Alpha 現場を開き、bim-count を読む。"
+    expected:
+      - "記録の members が R0 と同じ(id・seq・state・params・fitted)。"
+      - "一覧の行と状態が再起動の前と同じで、南の壁が「承認」、北の壁が「人が直した」、丸柱は既定の一覧に出ない。口 B の members が却下を除く部材の数。"
+      - "北の壁の厚みの欄が 200。"
+      - "Alpha 現場の bim-count は「0 件中 0 件」。"
+    cleanup: "§2.6"
+
+  - id: FT-1210
+    title: IFC の書き出しは承認と人が直した部材だけを IFC4 の要素で階の下に書き、2 回書いても GlobalId が同じ
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-481, AC-508, AC-510, AC-511, AC-512, AC-513, AC-514"
+    design_ref: "functional-design.md §17.7.1, §17.7.2, §17.9.7, §17.11.1"
+    precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。保存のダイアログを差し替える(§2.11)。"
+    steps:
+      - "bim-menu を開いて bim-export-ifc を押す。bim-result と、保存のダイアログが呼ばれたかを読む。"
+      - "手順 V の後、東の壁を候補へ戻し、丸柱を却下する。南の壁の開口の種類を door にする。bim-export-ifc を押し、bim-exporting が出て消え bim-result が出るまで待つ。既定の名前と bim-result を読む。"
+      - "出たファイルを §2.11 のとおり読む。out の中のファイルの一覧を読む。"
+      - "もう一度 bim-export-ifc を押し、別の名前で書かせて読む。"
+    expected:
+      - "承認・人が直したが無い間は、ダイアログが呼ばれずに bim-result に出す部材が無い旨が出る。"
+      - "既定の名前が「Room 棟_YYYYMMDD-hhmm.ifc」で、bim-result に書いた部材の数(記録の approved と edited の数)が出る。"
+      - "検証のエラーが 0。IfcWall 3(PredefinedType STANDARD)、IfcSlab 1(FLOOR)、IfcCovering 1(CEILING)、IfcColumn は丸柱を除く柱の数、IfcPipeSegment 2(RIGIDSEGMENT)。"
+      - "IfcOpeningElement 2 が壁を抜き、IfcDoor 1 が南の壁の開口を埋める。IfcWindow は無い。東の壁と丸柱の ID は SiteVantage_Member に無い。"
+      - "部材がすべて IfcBuildingStorey「1F」の下にある。SiteVantage_Member の ID が記録の id で、外部のキーが空の文字列。壁・床・天井・柱の GlobalId が部材の ID の GlobalId。"
+      - "out に一時の名前のファイルが残らない。2 回目のファイルの GlobalId の集合が 1 回目と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-1211
+    title: GLB の書き出しは承認と人が直した部材だけを部材ごとのノードで種類の色で書く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-515"
+    design_ref: "functional-design.md §17.7.3, §17.9.7"
+    precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。保存のダイアログを差し替える(§2.11)。手順 V の後、東の壁を候補へ戻す。"
+    steps:
+      - "bim-menu の bim-export-glb を押し、bim-result が出るまで待つ。既定の名前を読む。"
+      - "出たファイルを §2.11 のとおり読む。"
+    expected:
+      - "既定の名前が「Room 棟_YYYYMMDD-hhmm.glb」。"
+      - "nodes の部材のノードが記録の approved と edited の部材と 1 対 1 で、name が一覧の名前(「壁 1」の形)、extras の id と kind が記録と同じ。東の壁の id は無い。"
+      - "壁の色が #4c8bf5、床 #7cb342、天井 #ab47bc、柱 #fb8c00、配管 #00acc1 で、不透明(アルファ 1)。"
+    cleanup: "§2.6"
+
+  - id: FT-1212
+    title: 設定で壁の既定の厚みを変えると再起動後も残り、次の当てはめの既定値の壁に使われる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-495, AC-496"
+    design_ref: "functional-design.md §17.13, §17.5.4"
+    precondition: "接続先: 偽。手順 R(Room 棟)。"
+    steps:
+      - "設定を開き、bim-wall-thickness を 200 にする。手順 L の再起動(同じ user-data・環境 I)。設定を開いて bim-wall-thickness を読む。"
+      - "Room 棟を開いて手順 F。記録の壁と runs の先頭を読む。南の壁の行を押し、厚みの欄と印を読む。"
+    expected:
+      - "再起動後も bim-wall-thickness が 200。"
+      - "defaultThickness が真の壁の厚みが 0.2、東の壁は 120 ±10 mm で defaultThickness 偽。runs の先頭の条件の壁の既定の厚みが 0.2。"
+      - "南の壁の厚みの欄が 200 で、「既定値」の印が出る。"
+    cleanup: "§2.6"
+
+  - id: FT-1213
+    title: 同じ範囲で再実行すると候補だけが置き換わり、承認・人が直した・却下の部材は変わらず二重に作られない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-508, AC-509"
+    design_ref: "functional-design.md §17.9.2, §17.10.3"
+    precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。南の壁を承認、北の壁の厚みを 200 に直す、丸柱を却下する。記録を R0 と控える。"
+    steps:
+      - "bim-run を押す。確かめの文を読んで了承する。bim-result が出るまで待つ。"
+      - "bim-result の文字と記録を読む。"
+    expected:
+      - "確かめの文に「承認・人が直した・却下の部材は変えず、範囲の候補を置き換えます」と件数 3 が出る。"
+      - "南の壁・北の壁・丸柱が R0 と同じ id・state・params で残る。"
+      - "R0 の候補の id がどれも記録に無く、新しい候補が足されている。南の壁・北の壁・丸柱と同じ位置の候補が無い(壁は 4 件、丸柱は 1 件のまま)。"
+      - "bim-result の置き換えた候補が R0 の候補の数、重なりで作らなかった数が 3。runs が 2 件。"
+    cleanup: "§2.6"
+
+  - id: FT-1214
+    title: 確かめたうえで、選んだ部材とサイトの全部材を消せる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-527"
+    design_ref: "functional-design.md §17.10.4, §17.9.3"
+    precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。記録の部材の数を N と控える。"
+    steps:
+      - "配管 2 件の行のチェックを入れ、bim-menu の bim-delete-selected を押す。確かめの文を読んで了承する。bim-count と記録を読む。"
+      - "bim-menu の bim-delete-all を押す。確かめの文を読んで了承する。bim-count、口 B、記録を読む。"
+    expected:
+      - "選んだ部材の確かめに件数 2 が出て、消すと記録から配管の 2 件が消え、部材が N − 2 件、他の id は変わらない。"
+      - "全部材の確かめに件数 N − 2 が出て、消すと記録の members が空で、runs は残る。bim-count が「0 件中 0 件」、口 B の members が 0。"
+    cleanup: "§2.6"
+
+  - id: FT-1215
+    title: 推論の部品の無い PC では当てはめと書き出しを押せず条件が出て、保存済みの部材の閲覧・直し・承認・削除は使える
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-480, AC-535"
+    design_ref: "functional-design.md §17.9.8, §17.3"
+    precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。閉じて、同じ user-data で推論の部品なしで手順 L。F1 を押して Room 棟を開き、落ち着くのを待つ。"
+    steps:
+      - "bim-unusable の文字、bim-open-setup の有無、bim-run と bim-export-ifc・bim-export-glb の disabled を読む。"
+      - "bim-count を読む。南の壁の行を押し、厚みを 200 に直す。bim-op-approve の有無を読み、bim-back。北の壁を承認する。丸柱の行のチェックを入れ bim-delete-selected で消す。記録を読む。"
+    expected:
+      - "bim-unusable に満たさない条件「推論の部品を導入していない」が出て、bim-open-setup がある。bim-run・bim-export-ifc・bim-export-glb が無効。"
+      - "bim-count が再起動の前と同じ件数。直した南の壁には bim-op-approve が出ない。"
+      - "直し・承認・削除が記録に効く(南の壁 edited で厚み 0.2、北の壁 approved、丸柱が無い)。"
+    cleanup: "§2.6"
+
+  - id: FT-1216
+    title: ギズモで部材を平行に動かし鉛直の軸で回し、開口は壁の面の中だけで動く
+    origin: agent
+    status: draft
+    priority: normal
+    req_ref: "AC-499, AC-504"
+    design_ref: "functional-design.md §17.9.6"
+    note: "取っ手の画面の位置を読む口が無く、回転のハンドル(3 軸)と開口を壁に沿って動かす操作が未実装(タスク §4.3)。そろってから肉付けする。"
+    cleanup: "§2.6"
+
+  - id: FT-1217
+    title: 証拠のパノラマの行を押すと、そのパノラマの位置から部材の方向が見える
+    origin: agent
+    status: draft
+    priority: normal
+    req_ref: "AC-505"
+    design_ref: "functional-design.md §17.9.4"
+    note: "パノラマの表示を開く側が未実装(今はカメラを動かすだけ。タスク §4.3)。表示ができてから肉付けする。"
+    cleanup: "§2.6"

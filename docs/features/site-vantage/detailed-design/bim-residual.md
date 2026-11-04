@@ -67,7 +67,7 @@
 | `main/bim/bim-input.ts` | | 形 2 の点のファイルと、対象の GLB を足した塊の表(§20.3.4) |
 | 推論の部品の `server.py`・`protocol.py`・`input_job.py`・`mesh/child.py`・`__main__.py` | `JOB_ROUTES`・`BODY_LIMITS`・`parse_result_path`・`PARSERS`・`MODES`・`Mode` | 入力の口の接頭辞 `bim-objects`(`bimObjects`)と子の `--mode bim-objects`(§20.3.4・§20.7.2) |
 | `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`parseSettingsPatch` | `bim` の `objects`(§20.2.4) |
-| `main/test-hooks.ts`・`shared/test-probe.ts` | `bimRun()`・`bimLayer()` | 実行の種類、面張りの済んだ塊と総数、描いているオブジェクトの数と三角形の数 |
+| `main/test-hooks.ts`・`shared/test-probe.ts`・`main/main.ts` | `bimRun()`・`bimLayer()` | 実行の種類、面張りの済んだ塊と総数、描いているオブジェクトの数と三角形の数。`bimLayer()` はメインの口が renderer の口(`RENDERER_BIM_LAYER_EXPRESSION`)を `meshLayer()` と同じ形で `executeJavaScript` で読み、`parseBimLayerProbe` で確かめる(配線していなければ null) |
 | `renderer/bim/bim-run.ts` | `BimRun` | 実行の種類で準備の引数と最後の口(`bim:fit` か `bim:objectify`)を分け、形 2 で読む(§20.5.2) |
 | `renderer/bim/bim-pack.ts`・`bim-protocol.ts` | `BimPacker`・`BimWorkerBegin`・`BimWorkerNode` | 形 2 の詰め(§20.3.4)。`begin` の `format` は 1 か 2、ノードの `colors` は元の RGB か null、形 2 のラベルの番号は 1〜255 |
 | `renderer/volume/full-res-reader.ts` | `FullResOptions`・`FullResNode` | `colors` の指定で表示の写しを使わずに元の RGB を復号して添える(§20.5.2) |

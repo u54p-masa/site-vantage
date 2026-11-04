@@ -179,6 +179,22 @@ describe('UT-2315 まとめての操作は受けない部材を先に除いて 1
 });
 
 describe('UT-2316 未保存があるときの書き出しは renderer で止め、サイトを閉じる確かめに部材の未保存の件数を加える', () => {
+  it('UT-2316 d サイトを開く前に読んだ止める理由も、開いた後は noSite でなくなる', async () => {
+    const h = harness([wall(1, 'candidate')]);
+    // 画面がサイトを開く前に描かれると、computed はこの時点で一度読まれる。
+    expect(h.service.runBlock()).toBe('noSite');
+    expect(h.service.objectRunBlock()).toBe('noSite');
+    expect(h.service.editBlock()).toBe('noSite');
+    expect(h.service.exportBlock()).toBe('noSite');
+    await h.service.siteChanged(1);
+    expect(h.service.runBlock()).not.toBe('noSite');
+    expect(h.service.objectRunBlock()).not.toBe('noSite');
+    expect(h.service.editBlock()).not.toBe('noSite');
+    expect(h.service.exportBlock()).not.toBe('noSite');
+    await h.service.siteChanged(null);
+    expect(h.service.runBlock()).toBe('noSite');
+  });
+
   it('UT-2316 a 書き出しを止める b confirm の件数に 2 c 閉じた後は選びが空', async () => {
     const h = harness([wall(1, 'candidate'), wall(2, 'candidate'), wall(3, 'candidate')]);
     await h.service.siteChanged(1);

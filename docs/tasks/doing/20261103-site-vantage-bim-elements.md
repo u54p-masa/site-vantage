@@ -62,7 +62,7 @@ flow: impl-first
 - [x] 1. 要件・機能設計・詳細設計(部材の型と IFC への対応表、承認と編集のパネルの UI 図を含む)— 要件 `requirements/bim.md`(REQ-230〜257・AC-480〜535)と機能設計 §17(`functional-design/bim.md`・`bim-run.md`、UI 図 `ui/bim`・`ui/bim-panel`、フロー図 `diagrams/bim-flow`)、詳細設計 §18(`detailed-design/bim.md`・`bim-infer.md`)
 - [x] 2. 単体試験仕様(`test-unit/bim-*.yml` の 6 パーツ、167 件。UT-2200〜2394・UT-W1200〜W1262)
 - [x] 3. 実装 → 単体試験(メッシュ化の実装の後)
-- [ ] 4. 正常系の基本の機能試験仕様と E2E の見本
+- [x] 4. 正常系の基本の機能試験仕様と E2E の見本
 - [ ] 5. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
 ## 4. 記録
@@ -156,3 +156,10 @@ flow: impl-first
 - 決めてもらうこと: `@angular/cdk` を足すか、階の無いサイトの IFC の階の名前(今は「階 1」)。
 - 配布物を作るときに確かめるもの: Windows の lock は Linux で解いた版を入れてある(`uv pip compile` で確かめ直す)。
 - 単体試験(2026-11-04、unit-test-runner を sonnet で): 6 パーツ 170 件すべて pass(`test-unit-results.yml`)。カバレッジの目標に届かないもの(試験は全 pass。異常系の試験の段で足す): Python は `geom.py` 99%(目標 100%)。TS の分岐で 100% 目標の bim-match 97.9・bim-range 96.3・bim-residual 94.0・bim-pick 92.3・bim-shapes 90.9・bim-fields 89.1・bim-api 87.8・bim-geometry 87.5、90% 目標の bim-export 86.1・bim-protocol 77.8・bim-run 74.8・bim-service 71.4・bim-repository 71.4・bim.service 28.9。
+
+### 4.4. 正常系の基本の機能試験仕様と E2E の見本(2026-11-04)
+
+- 機能試験仕様(functional-test-spec-author を opus で): `test-functional/bim.yml`(FT-1200〜FT-1217。流せるもの 16・下書き 2)、環境は test-functional.md §2.11(偽 IVION の Room 棟 120・Room+ 棟 121、cpu の形の導入と実際の推論の部品)。ラベルを使う流れ(AC-488・489)は、保存済みのラベルを E2E で置く手段が無いので後に回した。下書きはハンドルでの移動と回転、根拠のパノラマを開く。
+- E2E の見本(implementer を opus で): `e2e/bim.spec.ts`(当てはめ → 壁・柱・配管の承認 → IFC → 起こし直し。60 秒)。合成の部屋は 2 cm の間隔で書き出す(`bim_room.py dump --spacing`)。2 cm では細い縦の配管を見落とし H 形鋼が壁になるので、見本の判定は数の下限で見る。機能試験仕様の 5 mm の部屋は約 780 万点で重い。
+- 見本で見つけた不具合を直した: `bim.service.ts` の止める理由(runBlock・objectRunBlock・editBlock・exportBlock)が signal でない `#handle` を読み、サイトを開く前に描かれると noSite のまま止まっていた(UT-2316 d を足した)。
+- 残っている気づき: 推論の部品がアプリを閉じるたびにコアダンプを残す(未調査)。`bimRun()` は実行が終わると件数を返さない(見本は記録から読む)。機能設計 §17.9.3 は一括の操作に「消す」を置くが、実装はメニューだけ(実物レビューで決める)。

@@ -339,8 +339,8 @@ cases:
     design_ref: "detailed-design.md §18.5.1、detailed-design.md §18.1.5"
     spec_file: site-vantage/test/renderer/services/bim.service.test.ts
     implemented: true
-    input: "未保存の部材 2 件で a. 書き出しを押す b. UnsavedGuardService.confirm を呼ぶ c. サイトを閉じる"
-    expected: "a は bim:export を送らず未保存の旨。b の件数に 2 が加わる。c の後は選択・絞り込み・未保存・範囲とラベルの選びが空"
+    input: "未保存の部材 2 件で a. 書き出しを押す b. UnsavedGuardService.confirm を呼ぶ c. サイトを閉じる d. サイトを開く前に止める理由(runBlock・objectRunBlock・editBlock・exportBlock)を読み、その後でサイトを開く・閉じる"
+    expected: "a は bim:export を送らず未保存の旨。b の件数に 2 が加わる。c の後は選択・絞り込み・未保存・範囲とラベルの選びが空。d は開く前が noSite、開いた後は noSite でなく、閉じると noSite に戻る"
 
   - id: UT-W1230
     type: whitebox

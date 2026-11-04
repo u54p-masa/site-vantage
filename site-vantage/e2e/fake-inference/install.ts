@@ -3,6 +3,7 @@
 // 形は詳細設計 §15.5.1・§15.5.2 (src/main/ai/inference-record.ts・manifest.ts が確かめる形)。Windows で直接の形(native)として起動させる。
 // メッシュ化(詳細設計 §17.8)では、導入の記録の形 variant(gpu・cpu)を筋書きで選び、推論の部品の命令を偽の推論の部品ではなく
 // 本物の面張りへ向けられる(inference/.venv の Python で inference/tests/fakes/run.py を起こす。偽の深度・指摘・マスクはその包みが差し込む)。
+// 形と版の環境の置き場は run.py の引数 --variant・--root で渡す(推論の部品の子の環境は許した変数だけなので、環境変数では渡らない)。
 // プレートの読み取りの OCR(詳細設計 §16.4.6)も既定で導入済みにする: manifest の ocr の節と kind 'ocr' のモデルの行、install.json の ocr と
 // そのモデルの記録(inference-record.ts の ocrInstallState が導入済みと読む形)。調べの ocr は main.ts の probe が install.json から答える。
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -22,6 +23,8 @@ const SITE_VANTAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..',
 /** 本物の面張りを起こす Python と包み(§17.8)。 */
 export const MESH_INFERENCE_PYTHON = join(SITE_VANTAGE_ROOT, 'inference', '.venv', process.platform === 'win32' ? 'Scripts' : 'bin', process.platform === 'win32' ? 'python.exe' : 'python');
 export const MESH_INFERENCE_RUN = join(SITE_VANTAGE_ROOT, 'inference', 'tests', 'fakes', 'run.py');
+/** 本物の面張りの推論の部品の標準エラーの控え(導入の置き場 dir からの相対。E2E が落ちたときの手がかり)。 */
+export const MESH_SIDECAR_LOG = 'inference-sidecar.log';
 
 export interface FakeInstallOptions {
   /** 導入の記録の形(既定 gpu)。cpu ではモデル・段・llama.cpp を持たない配布物と記録にする。 */
@@ -129,7 +132,9 @@ export function writeFakeInstall(dir: string, scenario: Scenario, options: FakeI
     env: {
       SITE_VANTAGE_TEST_INFERENCE_ROOT: root,
       SITE_VANTAGE_TEST_INFERENCE_COMMAND: JSON.stringify(
-        options.inference === 'mesh' ? [MESH_INFERENCE_PYTHON, MESH_INFERENCE_RUN, '--scenario', scenarioPath] : [process.execPath, FAKE_INFERENCE_MAIN, '--scenario', scenarioPath],
+        options.inference === 'mesh'
+          ? [MESH_INFERENCE_PYTHON, MESH_INFERENCE_RUN, '--variant', variant, '--root', join(dir, 'inference-sidecar'), '--log', join(dir, MESH_SIDECAR_LOG)]
+          : [process.execPath, FAKE_INFERENCE_MAIN, '--scenario', scenarioPath],
       ),
     },
   };
