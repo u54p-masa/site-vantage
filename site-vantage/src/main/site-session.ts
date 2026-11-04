@@ -1,5 +1,6 @@
 // 1 サイトのセッション(詳細設計 §4.2・§5.3・§5.4・§8.6・§9.3)。取り回し番号・データセットごとの署名付き URL・metadata・版・POI のアイコンの表を持つ。URL をクラスの外へ返さない。
 // 表示の読みはキャッシュ(点群の DiskCache)を先に引き、PIN の仕事には PinSource の口を出す。メインが階層を読むのは PIN の走査だけ(hierarchy-walk.ts)。
+import { tiledMapPrefix } from './viewer/tiled-map.ts';
 import { createHash } from 'node:crypto';
 import { MAX_POI_ICON_BYTES, type AffineMatrix12, type CloudReadNodeRequest, type CloudReadRequest, type DatasetOpened, type DatasetUnavailableReason, type DatasetView, type Layer, type PoiIcon, type PoiList, type SiteModel, type VisibilityMetadata } from '../shared/bridge-api.ts';
 import type { Box3 } from '../shared/node-box.ts';
@@ -114,10 +115,10 @@ export interface FetchedRange {
 
 /** 点群のファイルか、パノラマ写真の storage_file_path。 */
 /** 点群のファイル、パノラマ写真の storage_file_path、データセットの接頭辞の下のパス(2D マップの画像)。 */
-export type DataRef = { readonly layer: Layer; readonly file: CloudFileKind } | { readonly storagePath: string } | { readonly prefixPath: string };
+export type DataRef = { readonly layer: Layer; readonly file: CloudFileKind } | { readonly storagePath: string } | { readonly prefixPath: string } | { readonly sitePath: string };
 
-/** readApi の種類(サイトの下の API。詳細設計 §8.6.2。images は AI のラベル付けの画像の一覧で §15.6.1)。 */
-export type ApiKind = 'site_model' | 'pois' | 'poi_types' | 'poi_type_groups' | 'images';
+/** readApi の種類(サイトの下の API。詳細設計 §8.6.2。images は AI のラベル付けの画像の一覧で §15.6.1、tiled_maps はカラーの地図の一覧で §21.3.5)。 */
+export type ApiKind = 'site_model' | 'pois' | 'poi_types' | 'poi_type_groups' | 'images' | 'tiled_maps';
 
 export interface PinLayerInfo {
   readonly firstChunkSize: number;
@@ -583,7 +584,7 @@ export class SiteSession implements PinSource {
   }
 
   /** ファイルの大きさと ETag。HEAD を拒まれたら Range 0-0 の GET の全長で代え、本文を読まずに切る。 */
-  async #probe(dataset: DatasetRecord, file: string, signal: AbortSignal, storage = false): Promise<FileProbe> {
+  async #probe(dataset: Pick<DatasetRecord, 'prefix'>, file: string, signal: AbortSignal, storage = false): Promise<FileProbe> {
     return withRetry(
       async () => {
         if (!this.#headRefused) {
@@ -1050,15 +1051,27 @@ export class SiteSession implements PinSource {
   }
 
   #ref(ref: DataRef): { readonly file: string; readonly storage: boolean } {
+    if ('sitePath' in ref) return { file: ref.sitePath, storage: true };
     if ('storagePath' in ref) return { file: ref.storagePath, storage: true };
     if ('prefixPath' in ref) return { file: ref.prefixPath, storage: false };
     return { file: layerFile(ref.layer, ref.file), storage: false };
   }
 
+  /**
+   * 署名の接頭辞を持つもの: サイトの下のファイル({ sitePath }。カラーの地図の .nvr)はデータセットを引かず、storage_file_path の 2〜3 番目の区間を
+   * 接頭辞にする(詳細設計 §21.3.5。形の違うパスは invalidArgument)。他は一覧のデータセット。
+   */
+  #holder(datasetId: number, ref: DataRef): Pick<DatasetRecord, 'prefix'> {
+    if (!('sitePath' in ref)) return this.#listed(datasetId);
+    const prefix = tiledMapPrefix(ref.sitePath, this.#deps.siteId);
+    if (prefix === null) throw new IvionError('invalidArgument');
+    return { prefix };
+  }
+
   /** ファイルの大きさと ETag。 */
   async probe(datasetId: number, ref: DataRef): Promise<FileProbe> {
     this.#checkOpen();
-    const dataset = this.#listed(datasetId);
+    const dataset = this.#holder(datasetId, ref);
     const { file, storage } = this.#ref(ref);
     return this.#probe(dataset, file, this.#abort.signal, storage);
   }
@@ -1066,7 +1079,7 @@ export class SiteSession implements PinSource {
   /** 範囲を受け手へ流しながら長さと SHA-256 を求める。206 と範囲の一致だけを受ける(§5.5 の契約)。 */
   async fetchTo(datasetId: number, ref: DataRef, offset: number, size: number, sink: ByteSink, signal: AbortSignal): Promise<FetchedRange> {
     this.#checkOpen();
-    const dataset = this.#listed(datasetId);
+    const dataset = this.#holder(datasetId, ref);
     const { file, storage } = this.#ref(ref);
     const joined = AbortSignal.any([this.#abort.signal, signal]);
     try {

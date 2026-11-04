@@ -1,7 +1,9 @@
-// フロアマップ(詳細設計 §21.4.7、機能設計 §20.2・§20.5)。3D 表示の左下(状態行の上)に重ねる小さな地図。見出しの行(階の選び・大きさ・閉じる)と canvas を持ち、
-// 地(テーマの面の色)→ その階の地図の画像 → パノラマの印 → 選んだ POI の印 → 視点の扇の順に描く。座標の換算は平面図と同じ PlanView(北 = +y が上)。
-// クリックは 8 px 以内のパノラマの印を開き、印の外は点群の表示なら視点をその位置へ移し、パノラマの表示ならその階の最も近いパノラマへ移る。
-// DOM と canvas の配線なので単体試験のカバレッジに数えない(式は view/floor-map-geom.ts)。
+// フロアマップ(詳細設計 §21.4.7・§21.4.11、機能設計 §20.2・§20.5)。中央パネルの 3D 表示の下に分けた区画。見出しの行(題・階の選び・高さの帯の凡例・閉じる / 開く)と、
+// 区画の残り全部の canvas を持つ。canvas の大きさは区画の大きさ(ResizeObserver)で決め、変わると描き直して収め直す。
+// 描く順: 地(テーマの面の色)→ その階のカラーの地図のタイル(無ければグリッドマップの墨)→ パノラマの印(mmview2 の高さ別表示の輪。間引く)→ 選んだ POI の印 → 視点の扇と印。
+// 座標の換算は平面図と同じ PlanView(北 = +y が上)。印のクリックは、点群の表示なら点群のまま撮影位置へ動き、パノラマの表示ならそのパノラマへ移る。
+// 印の外は点群の表示なら視点をその位置へ移し、パノラマの表示ならその階の最も近いパノラマへ移る。カーソルは矢印のまま。
+// DOM と canvas の配線なので単体試験のカバレッジに数えない(式は view/floor-map-geom.ts・floor-map-tiles.ts・map-marker.ts)。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import type { AffineMatrix12, FloorView } from '../../shared/bridge-api.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
@@ -12,8 +14,11 @@ import { PoiService } from '../services/poi.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { ThemeService } from '../services/theme.service.ts';
 import { CLICK_MOVE_PX } from '../view/constants.ts';
-import { MAP_SIZE, applyAffine, clampMarker, composeAffine, datasetFloors, fanOf, floorIndexOf, hitPano, mapFitRect, mapPixelToSite, siteToScreenAffine, zoomMap } from '../view/floor-map-geom.ts';
+import { applyAffine, clampMarker, composeAffine, datasetFloors, fanOf, floorIndexOf, hitPano, mapFitRect, mapPixelToSite, siteToScreenAffine, zoomMap } from '../view/floor-map-geom.ts';
 import { levelForScale } from '../view/floor-map-raster.ts';
+import { chooseTileLevel, tileDrawPlan, tilePlacement, tiledBounds, tiledMapForFloor, visibleTiles } from '../view/floor-map-tiles.ts';
+import { HEIGHT_COLORS, type HeightBand, bandOf } from '../view/height-band.ts';
+import { MAP_MARKER_HOVER_OPACITY, MAP_MARKER_MIN_PX, MAP_MARKER_OPACITY, MARKER_THIN_RATIO, drawRing, mapMarkerRadius, thinMarkers } from '../view/map-marker.ts';
 import { nearestPano, PANO_EYE_HEIGHT_M } from '../view/pano-look.ts';
 import { type PlanView, fitPlanRect, panPlan, screenToPlan } from '../view/plan-camera.ts';
 
@@ -28,9 +33,9 @@ export interface FloorMapHost {
 }
 
 const FAN_PX = 28;
-const PANO_PX = 4;
-const CURRENT_PX = 6;
+const VIEW_MARK_PX = 6;
 const POI_PX = 5;
+const BANDS: readonly HeightBand[] = ['low', 'medium', 'high'];
 
 const css = (name: string, fallback: string): string => {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -46,54 +51,67 @@ const floorLabel = (floors: readonly FloorView[], f: FloorView): string => {
   selector: 'sv-floor-map',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (map.open()) {
-      <div class="floor-map" data-testid="floor-map" [class.large]="map.large()" [attr.data-floor]="map.shownFloor()" [attr.data-auto]="map.choice() === 'auto'">
-        <div class="head">
-          @if (map.floors().length > 0) {
-            <select class="floor" data-testid="floor-map-floor" [attr.aria-label]="i18n.t('floorMap.floor')" (change)="choose($event)">
-              <option value="auto" [selected]="map.choice() === 'auto'">{{ autoLabel() }}</option>
-              @for (f of map.floors(); track $index) {
-                <option [value]="$index" [selected]="map.choice() === $index">{{ labelOf(f) }}</option>
-              }
-            </select>
-          } @else {
-            <span class="title">{{ i18n.t('floorMap.title') }}</span>
-          }
-          <span class="spacer"></span>
-          <button type="button" class="icon" data-testid="floor-map-size" [attr.aria-pressed]="map.large()" [title]="i18n.t(map.large() ? 'floorMap.smaller' : 'floorMap.larger')" (click)="map.large.set(!map.large())">{{ map.large() ? '−' : '+' }}</button>
-          <button type="button" class="icon" data-testid="floor-map-close" [title]="i18n.t('floorMap.close')" (click)="map.setOpen(false)">×</button>
-        </div>
-        @if (map.reason(); as r) {
-          <div class="reason" data-testid="floor-map-reason" [attr.data-reason]="r" [style.width.px]="size()[0]">{{ i18n.t('floorMap.reason.' + r) }}</div>
+    <div class="floor-map" data-testid="floor-map" [class.closed]="!map.open()" [attr.data-floor]="map.shownFloor()" [attr.data-auto]="map.choice() === 'auto'">
+      <div class="head">
+        <span class="title">{{ i18n.t('floorMap.title') }}</span>
+        @if (map.open() && map.floors().length > 0) {
+          <select class="floor" data-testid="floor-map-floor" [attr.aria-label]="i18n.t('floorMap.floor')" (change)="choose($event)">
+            <option value="auto" [selected]="map.choice() === 'auto'">{{ autoLabel() }}</option>
+            @for (f of map.floors(); track $index) {
+              <option [value]="$index" [selected]="map.choice() === $index">{{ labelOf(f) }}</option>
+            }
+          </select>
+        }
+        @if (map.open()) {
+          <span class="legend" data-testid="floor-map-legend" [title]="i18n.t('floorMap.legend')">
+            @for (b of bands; track b) {
+              <span class="chip"><span class="swatch" [style.background]="colors[b]"></span>{{ i18n.t(bandKey(b)) }}</span>
+            }
+          </span>
+        }
+        <span class="spacer"></span>
+        @if (map.open()) {
+          <button type="button" class="icon" data-testid="floor-map-close" [title]="i18n.t('floorMap.close')" [attr.aria-label]="i18n.t('floorMap.close')" (click)="map.setOpen(false)">×</button>
         } @else {
-          <canvas
-            #canvas
-            data-testid="floor-map-canvas"
-            [style.width.px]="size()[0]"
-            [style.height.px]="size()[1]"
-            (pointerdown)="down($event)"
-            (pointermove)="move($event)"
-            (pointerup)="up($event)"
-            (pointercancel)="press = null"
-            (wheel)="wheel($event)"
-            (contextmenu)="$event.preventDefault()"
-          ></canvas>
+          <button type="button" class="btn btn-sm" data-testid="floor-map-open" (click)="map.setOpen(true)">{{ i18n.t('floorMap.open') }} ▲</button>
         }
       </div>
-    } @else {
-      <button type="button" class="btn btn-sm open" data-testid="floor-map-open" (click)="map.setOpen(true)">{{ i18n.t('floorMap.open') }}</button>
-    }
+      @if (map.open()) {
+        <div #body class="body">
+          @if (map.reason(); as r) {
+            <div class="reason" data-testid="floor-map-reason" [attr.data-reason]="r">{{ i18n.t('floorMap.reason.' + r) }}</div>
+          } @else {
+            <canvas
+              #canvas
+              data-testid="floor-map-canvas"
+              (pointerdown)="down($event)"
+              (pointermove)="move($event)"
+              (pointerup)="up($event)"
+              (pointercancel)="press = null"
+              (pointerleave)="leave()"
+              (wheel)="wheel($event)"
+              (contextmenu)="$event.preventDefault()"
+            ></canvas>
+          }
+        </div>
+      }
+    </div>
   `,
   styles: `
-    :host { position: absolute; left: 8px; bottom: 36px; z-index: 2; }
-    .floor-map { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); overflow: hidden; }
-    .head { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--app-fg); }
-    .title { padding: 0 4px; color: var(--muted); }
+    :host { display: block; min-height: 0; overflow: hidden; }
+    .floor-map { display: flex; flex-direction: column; height: 100%; background: var(--surface); border-top: 1px solid var(--border); }
+    .head { flex: none; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 6px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--app-fg); background: var(--panel-bg); }
+    .closed .head { border-bottom: none; }
+    .title { font-weight: 600; color: var(--muted); }
     .spacer { flex: 1; }
-    .floor { max-width: 160px; font-size: 12px; color: var(--app-fg); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 3px; }
+    .floor { max-width: 180px; font-size: 12px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 3px; }
+    .legend { display: flex; gap: 8px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+    .chip { display: inline-flex; align-items: center; gap: 3px; }
+    .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgb(51, 51, 51); }
     .icon { width: 22px; height: 20px; padding: 0; font-size: 13px; line-height: 1; color: var(--app-fg); background: none; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
     .icon:hover { background: var(--hover-bg); border-color: var(--border); }
-    canvas { display: block; touch-action: none; cursor: crosshair; }
+    .body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+    canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: default; }
     .reason { box-sizing: border-box; padding: 8px 10px; font-size: 12px; color: var(--state-warning-text); }
   `,
 })
@@ -106,13 +124,18 @@ export class FloorMap implements OnDestroy {
   readonly #theme = inject(ThemeService);
   readonly host = input<FloorMapHost | null>(null);
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
-  /** 地図の見え方(階・大きさ・地図が替わると収め直す)。 */
+  private readonly body = viewChild<ElementRef<HTMLElement>>('body');
+  protected readonly bands = BANDS;
+  protected readonly colors = HEIGHT_COLORS;
+  /** 地図の見え方(階・区画の大きさ・地図が替わると収め直す)。 */
   readonly #view = signal<PlanView | null>(null);
+  /** canvas の CSS px の大きさ(区画の大きさ)。 */
+  protected readonly size = signal<readonly [number, number]>([1, 1], { equal: (a, b) => a[0] === b[0] && a[1] === b[1] });
+  readonly #hover = signal<number | null>(null);
+  #resize: ResizeObserver | null = null;
   protected press: { x: number; y: number; lastX: number; lastY: number; moved: number } | null = null;
   /** 描いたもの(試験の口)。 */
-  drawn: FloorMapDrawn = { view: null, panos: [], camera: null, poi: null, maps: 0 };
-
-  protected readonly size = computed(() => (this.map.large() ? MAP_SIZE.large : MAP_SIZE.small));
+  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, size: [1, 1], hover: null };
 
   /** データセット → 置く階(パノラマの最も多い階。パノラマの無いデータセットは無い)。 */
   readonly #datasetFloors = computed(() => datasetFloors(this.#pano.panos(), this.map.floors()));
@@ -124,8 +147,20 @@ export class FloorMap implements OnDestroy {
     return shown === null ? this.#pano.panos() : this.#pano.panos().filter((p) => floorIndexOf(floors, p.position[2]) === shown);
   });
 
-  /** 出している階に置く地図。 */
+  /** 出している階のカラーの地図(無い・読めない階は null。機能設計 §20.5.5)。 */
+  readonly #floorTiled = computed(() => {
+    const shown = this.map.shownFloor();
+    const t = tiledMapForFloor(this.map.tiled().map((x) => ({ ...x, floorId: x.info.floorId })), shown === null ? undefined : this.map.floors()[shown]);
+    this.map.tilesVersion();
+    return t === null || this.map.tilesFailed(t.info.id) ? null : t;
+  });
+
+  /** 出している階のカラーの地図の ID(タイルが届くたびに収め直さないよう、値で比べる)。 */
+  readonly #floorTiledId = computed(() => this.#floorTiled()?.info.id ?? null);
+
+  /** 出している階に置くグリッドマップ(カラーの地図がある階は描かない)。 */
   readonly #floorMaps = computed(() => {
+    if (this.#floorTiledId() !== null) return [];
     const shown = this.map.shownFloor();
     const of = this.#datasetFloors();
     return this.map.maps().filter((m) => shown === null || !of.has(m.datasetId) || of.get(m.datasetId) === shown);
@@ -140,11 +175,22 @@ export class FloorMap implements OnDestroy {
 
   constructor() {
     this.map.drawnProbe = () => this.drawn;
-    // 階・大きさ・地図・パノラマの一覧・座標変換(準備の届き)が替わると収め直す。
+    // 区画の大きさを追う(境目のドラッグ・ウィンドウ・左右のパネル)。
+    effect((onCleanup) => {
+      const body = this.body()?.nativeElement ?? null;
+      if (body === null) return;
+      const ro = new ResizeObserver(() => this.size.set([Math.max(1, body.clientWidth), Math.max(1, body.clientHeight)]));
+      ro.observe(body);
+      this.size.set([Math.max(1, body.clientWidth), Math.max(1, body.clientHeight)]);
+      this.#resize = ro;
+      onCleanup(() => ro.disconnect());
+    });
+    // 階・区画の大きさ・地図・パノラマの一覧・座標変換(準備の届き)が替わると収め直す。
     effect(() => {
       this.map.shownFloor();
       this.size();
       this.#floorMaps();
+      this.#floorTiledId();
       this.#floorPanos();
       this.#site.bounds();
       untracked(() => this.#fit());
@@ -153,11 +199,14 @@ export class FloorMap implements OnDestroy {
       const canvas = this.canvas()?.nativeElement ?? null;
       this.#view();
       this.map.camera();
+      this.map.tilesVersion();
+      this.#floorTiled();
       this.#pano.current();
       this.#poi.selectedLocation();
       this.#theme.background();
       this.#theme.theme();
       this.size();
+      this.#hover();
       this.i18n.language();
       untracked(() => this.#draw(canvas));
     });
@@ -165,6 +214,10 @@ export class FloorMap implements OnDestroy {
 
   protected labelOf(f: FloorView): string {
     return floorLabel(this.map.floors(), f);
+  }
+
+  protected bandKey(b: HeightBand): string {
+    return b === 'low' ? 'floorMap.bandLow' : b === 'medium' ? 'floorMap.bandMedium' : 'floorMap.bandHigh';
   }
 
   protected choose(e: Event): void {
@@ -175,6 +228,11 @@ export class FloorMap implements OnDestroy {
   #fit(): void {
     const host = this.host();
     const corners: (readonly [number, number])[] = [];
+    const tiled = this.#floorTiled();
+    if (tiled !== null) {
+      const b = tiledBounds(tiled.info, tiled.nodes);
+      if (b !== null) corners.push([b.x0, b.y0], [b.x1, b.y1]);
+    }
     if (host !== null) {
       for (const m of this.#floorMaps()) {
         const matrix = host.matrix(m.datasetId);
@@ -183,7 +241,7 @@ export class FloorMap implements OnDestroy {
         for (const [i, j] of [[0, 0], [m.width, 0], [0, m.height], [m.width, m.height]] as const) corners.push(applyAffine(t, i, j));
       }
     }
-    // パノラマがあればその範囲 + 3 m、無ければ地図の画像の範囲(10 m 四方より狭ければ広げる。§20.5.3)。
+    // パノラマがあればその範囲 + 3 m、無ければ地図の範囲(10 m 四方より狭ければ広げる。§20.5.3)。
     const rect = mapFitRect(this.#floorPanos().map((p) => [p.position[0], p.position[1]] as const), corners);
     const [w, h] = this.size();
     if (rect === null) {
@@ -196,11 +254,12 @@ export class FloorMap implements OnDestroy {
 
   #draw(canvas: HTMLCanvasElement | null): void {
     const view = this.#view();
+    const [w, h] = this.size();
+    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, size: [w, h], hover: null });
     if (canvas === null) {
-      this.drawn = { view, panos: [], camera: null, poi: null, maps: 0 };
+      this.drawn = empty();
       return;
     }
-    const [w, h] = this.size();
     const dpr = window.devicePixelRatio || 1;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
@@ -213,10 +272,34 @@ export class FloorMap implements OnDestroy {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const host = this.host();
     if (view === null) {
-      this.drawn = { view, panos: [], camera: null, poi: null, maps: 0 };
+      this.drawn = empty();
       return;
     }
     const toScreen = siteToScreenAffine(view, w, h);
+    const metersPerPx = view.height / h;
+    // カラーの地図のタイル(機能設計 §20.5.5): 画面の 1 px に合う段の、見えているノードを描く。読めていないタイルは祖先の部分で代わりに描く。
+    let drawnTiles = 0;
+    const tiled = this.#floorTiled();
+    const access = tiled === null ? null : this.map.tilesOf(tiled.info.id);
+    if (tiled !== null && access !== null) {
+      const level = chooseTileLevel(tiled.info, metersPerPx);
+      const corners = ([[0, 0], [w, 0], [0, h], [w, h]] as const).map(([x, y]) => screenToPlan(view, x, y, w, h));
+      const targets = visibleTiles(tiled.info, tiled.nodes, level, corners);
+      // 選んだ段のタイルの復号を始める(届くと描き直す)。
+      for (const k of targets) access.image(k);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      const px = tiled.info.tilePx;
+      for (const d of tileDrawPlan(tiled.nodes, targets, (k) => access.has(k))) {
+        const image = access.image(d.source);
+        if (image === null) continue;
+        const t = composeAffine(toScreen, tilePlacement(tiled.info, tiled.nodes[d.target]!));
+        ctx.setTransform(t[0] * dpr, t[1] * dpr, t[2] * dpr, t[3] * dpr, t[4] * dpr, t[5] * dpr);
+        // 隣り合うタイルの継ぎ目が見えないよう、描く先を 0.5 px 広げる。
+        ctx.drawImage(image, d.u * image.width, d.v * image.height, d.size * image.width, d.size * image.height, -0.25, -0.25, px + 0.5, px + 0.5);
+        drawnTiles++;
+      }
+    }
     let drawnMaps = 0;
     if (host !== null) {
       for (const m of this.#floorMaps()) {
@@ -241,21 +324,25 @@ export class FloorMap implements OnDestroy {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const accent = css('--accent', '#1a73e8');
     const fg = css('--app-fg', '#1f2328');
+    // パノラマの印(機能設計 §20.5.6): 実寸 0.4 m で 8 px を下回らない輪。今のパノラマを先に残して重なりを間引く。
     const current = this.#pano.current()?.imageId ?? null;
-    const panos = this.#floorPanos().map((p) => {
+    const floors = this.map.floors();
+    const panos = this.#floorPanos();
+    const r = mapMarkerRadius(metersPerPx);
+    const points = panos.map((p) => {
       const [x, y] = applyAffine(toScreen, p.position[0], p.position[1]);
-      return { imageId: p.imageId, x, y };
+      return { imageId: p.imageId, x, y, band: bandOf(p, floors) };
     });
-    for (const p of panos) {
-      const now = p.imageId === current;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, now ? CURRENT_PX : PANO_PX, 0, Math.PI * 2);
-      ctx.fillStyle = accent;
-      ctx.fill();
-      ctx.lineWidth = now ? 2 : 1;
-      ctx.strokeStyle = now ? '#ffffff' : fg;
-      ctx.stroke();
-    }
+    const first = points.findIndex((p) => p.imageId === current);
+    const keep = thinMarkers(points, r * 2 * MARKER_THIN_RATIO, first < 0 ? undefined : first);
+    const hover = this.#hover();
+    const shown: FloorMapDrawn['panos'][number][] = [];
+    points.forEach((p, i) => {
+      if (!keep[i]) return;
+      const strong = p.imageId === current || p.imageId === hover;
+      drawRing(ctx, p.x, p.y, r, HEIGHT_COLORS[p.band], strong ? MAP_MARKER_HOVER_OPACITY : MAP_MARKER_OPACITY);
+      shown.push({ imageId: p.imageId, x: p.x, y: p.y, r });
+    });
     let poi: FloorMapDrawn['poi'] = null;
     const loc = this.#poi.selectedLocation();
     if (loc !== null) {
@@ -293,17 +380,20 @@ export class FloorMap implements OnDestroy {
       ctx.setLineDash(outside ? [4, 3] : []);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI * 2);
-      ctx.fillStyle = accent;
-      ctx.fill();
+      drawRing(ctx, x, y, VIEW_MARK_PX, '#ffffff', 1);
     }
-    this.drawn = { view, panos, camera, poi, maps: drawnMaps };
+    this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, size: [w, h], hover };
   }
 
   #local(e: { clientX: number; clientY: number; currentTarget: EventTarget | null }): [number, number] {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
+  }
+
+  /** 描いた印のうち (x, y) の当たり(印の半径の中で最も近い。8 px より小さい印は 8 px)。 */
+  #hit(x: number, y: number): number | null {
+    const r = this.drawn.panos[0]?.r ?? MAP_MARKER_MIN_PX;
+    return hitPano(this.drawn.panos, x, y, Math.max(MAP_MARKER_MIN_PX, r));
   }
 
   protected down(e: PointerEvent): void {
@@ -315,13 +405,21 @@ export class FloorMap implements OnDestroy {
 
   protected move(e: PointerEvent): void {
     const p = this.press;
-    const view = this.#view();
-    if (p === null || view === null) return;
     const [x, y] = this.#local(e);
+    if (p === null) {
+      this.#hover.set(this.#hit(x, y));
+      return;
+    }
+    const view = this.#view();
+    if (view === null) return;
     p.moved = Math.max(p.moved, Math.hypot(x - p.x, y - p.y));
     if (p.moved > CLICK_MOVE_PX) this.#view.set(panPlan(view, x - p.lastX, y - p.lastY, this.size()[1]));
     p.lastX = x;
     p.lastY = y;
+  }
+
+  protected leave(): void {
+    this.#hover.set(null);
   }
 
   protected up(e: PointerEvent): void {
@@ -333,16 +431,19 @@ export class FloorMap implements OnDestroy {
   }
 
   #click(x: number, y: number): void {
-    const hit = hitPano(this.drawn.panos, x, y);
+    const hit = this.#hit(x, y);
+    const inPano = this.#pano.kind() === 'pano';
     if (hit !== null) {
-      void this.#pano.open(hit);
+      // 点群の表示では点群のまま撮影位置へ動き、パノラマの表示ではそのパノラマへ移る(機能設計 §20.5.4・§20.3.7)。
+      if (inPano) void this.#pano.open(hit);
+      else this.#pano.visit(hit);
       return;
     }
     const view = this.#view();
     if (view === null) return;
     const [w, h] = this.size();
     const [sx, sy] = screenToPlan(view, x, y, w, h);
-    if (this.#pano.kind() === 'pano') {
+    if (inPano) {
       const near = nearestPano(this.#floorPanos(), [sx, sy, 0]);
       if (near !== null) void this.#pano.open(near.imageId);
       return;
@@ -370,6 +471,7 @@ export class FloorMap implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.#resize?.disconnect();
     if (this.map.drawnProbe !== null) this.map.drawnProbe = null;
   }
 }

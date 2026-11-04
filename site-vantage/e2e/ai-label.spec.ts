@@ -80,6 +80,9 @@ test('AI のラベル付けの見本 パノラマを選んで語の指示で実�
   await launched.loginWithMandate(fake, fake.F1, 'inst1');
   await openAiSite(launched);
   await expect(launched.testId('ai-label-list-empty')).toBeVisible();
+  // 中央パネルの下の地図の区画(機能設計 §20.5.7)を閉じ、3D 表示を中央パネルの全部の高さにして色の画素を数える(区画を閉じたことは設定に残る)。
+  await launched.testId('floor-map-close').click();
+  await launched.waitSettled();
   await launched.shot('opened');
   // 物の点は元の色(緑)で、ラベルの色はまだ無い。
   const before = await pixelsOf(launched, FIRST_LABEL_COLOR);

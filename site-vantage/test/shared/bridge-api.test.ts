@@ -154,7 +154,7 @@ describe('parseSettingsPatch', () => {
     expect(DEFAULT_SETTINGS).toEqual({
       language: null,
       theme: null,
-      panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } },
+      panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 }, map: { open: true, height: 320 } },
       pointBudget: 8_000_000,
       pointSize: 2,
       pointSizeMode: 'attenuated',

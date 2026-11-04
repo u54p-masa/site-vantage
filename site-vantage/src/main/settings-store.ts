@@ -6,6 +6,7 @@ import {
   DEFAULT_MODEL3D_SETTINGS,
   DEFAULT_SETTINGS,
   type Model3dSettings,
+  type MapPanelSettings,
   type PanelSettings,
   SETTINGS_LIMITS,
   type SettingsPatch,
@@ -44,6 +45,17 @@ export interface InstanceRecord {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** 地図の区画(詳細設計 §21.4.11)。範囲の外は既定へ戻す。 */
+function readMapPanel(v: unknown): MapPanelSettings {
+  const limit = SETTINGS_LIMITS.mapPanel;
+  const o = isRecord(v) ? v : {};
+  const height = o['height'];
+  return {
+    open: typeof o['open'] === 'boolean' ? o['open'] : true,
+    height: typeof height === 'number' && Number.isFinite(height) && height >= limit.min && height <= limit.max ? height : limit.default,
+  };
+}
 
 function readPanel(v: unknown, limit: { readonly min: number; readonly max: number; readonly default: number }): PanelSettings {
   const o = isRecord(v) ? v : {};
@@ -91,7 +103,7 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
   return {
     language: language === 'ja' || language === 'en' ? language : null,
     theme: theme === 'light' || theme === 'dark' ? theme : null,
-    panels: { left: readPanel(panels['left'], SETTINGS_LIMITS.leftPanel), right: readPanel(panels['right'], SETTINGS_LIMITS.rightPanel) },
+    panels: { left: readPanel(panels['left'], SETTINGS_LIMITS.leftPanel), right: readPanel(panels['right'], SETTINGS_LIMITS.rightPanel), map: readMapPanel(panels['map']) },
     pointBudget: (SETTINGS_LIMITS.pointBudget.options as readonly unknown[]).includes(budget) ? (budget as number) : SETTINGS_LIMITS.pointBudget.default,
     pointSize: isPointSize(size) ? size : SETTINGS_LIMITS.pointSize.default,
     pointSizeMode: isPointSizeMode(o['pointSizeMode']) ? o['pointSizeMode'] : DEFAULT_SETTINGS.pointSizeMode,
@@ -216,7 +228,7 @@ export class SettingsStore {
     this.#settings = {
       language: patch.language === undefined ? cur.language : patch.language,
       theme: patch.theme === undefined ? cur.theme : patch.theme,
-      panels: { left: { ...cur.panels.left, ...patch.panels?.left }, right: { ...cur.panels.right, ...patch.panels?.right } },
+      panels: { left: { ...cur.panels.left, ...patch.panels?.left }, right: { ...cur.panels.right, ...patch.panels?.right }, map: { ...cur.panels.map, ...patch.panels?.map } },
       pointBudget: patch.pointBudget ?? cur.pointBudget,
       pointSize: patch.pointSize ?? cur.pointSize,
       pointSizeMode: patch.pointSizeMode ?? cur.pointSizeMode,

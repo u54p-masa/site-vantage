@@ -40,7 +40,7 @@ cases:
     spec_file: site-vantage/test/shared/viewer-api.test.ts
     implemented: true
     input: "VIEW_PANO_WIDTH と VIEWER_CHANNELS"
-    expected: "{ coarse: 1024, fine: 4096 } と viewer:panoramas・viewer:pano-image・viewer:floor-maps"
+    expected: "{ coarse: 1024, fine: 4096 } と viewer:panoramas・viewer:pano-image・viewer:floor-maps・viewer:tiled-map"
 
   - id: UT-2903
     type: blackbox
@@ -785,7 +785,7 @@ cases:
 
   - id: UT-2963
     type: blackbox
-    title: "隣の印は水平に 10 m 以内の他の表示するパノラマを足元に置く"
+    title: "隣の印は水平に 10 m 以内の他の表示するパノラマを床の円盤(撮影位置・床の z・高さの帯)にする"
     origin: agent
     status: active
     priority: normal
@@ -794,7 +794,7 @@ cases:
     spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "階 [0, 3) のサイトで画像 1 を開く前と後"
-    expected: "前は空、後は画像 2 の (5, 0, 0)"
+    expected: "前は空、後は画像 2 の撮影位置 (5, 0, 1.5)・床の z 0・帯 medium"
 
   - id: UT-2964
     type: blackbox
@@ -964,3 +964,234 @@ cases:
     implemented: true
     input: "段 4 つで perPx 0.5・1・1.9・2・7.9・25、段 1 つで 25、perPx が NaN"
     expected: "0・0・0・1・2・3、0、0"
+
+  - id: UT-2980
+    type: blackbox
+    title: "parseQuadtree は根から幅優先に 1 桁ずつ子のビットを読み、桁の過不足・16 進でない文字・負の段で null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/tiled-map.ts の parseQuadtree"
+    design_ref: "detailed-design.md §21.4.9、functional-design.md §20.5.5"
+    spec_file: site-vantage/test/shared/tiled-map.test.ts
+    implemented: true
+    input: "a. 深さ 0 と空の文字列 b. 深さ 1 と 'f' c. 深さ 2 と '9' + '1' + '8'(根の子 2 つ、その子 1 つずつ) d. kke の 9FL の四分木 '582c2841ad3' と深さ 5 e. 桁が足りない・余る・'g'・深さ −1・1.5"
+    expected: "a. ノード 1 つ b. 子 4 つ(列・行が (0,0)・(1,0)・(0,1)・(1,1)) c. 5 ノードで、子の番号・親・列と行が幅優先の順 d. 18 ノード(kke の .nvr のエントリの数と同じ) e. どれも null"
+  - id: UT-2981
+    type: blackbox
+    title: "parseTiledMaps は tiled_maps の使える行だけを諸元へ写し、yaw を四元数の z 回りの角にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/tiled-map.ts の parseTiledMaps"
+    design_ref: "detailed-design.md §21.3.5、functional-design.md §20.5.5"
+    spec_file: site-vantage/test/main/viewer/tiled-map.test.ts
+    implemented: true
+    input: "a. kke の形の行(TILED_PYRAMID・map_size_m 81.92・tile_size_px 256・max_depth 5・quadtree・scs_location・scs_orientation [cos 15°, 0, 0, sin 15°]) b. type が違う・outdoor が真・四分木が読めない・パスが別のサイト・寸法が 0・位置が数 2 つの行 c. 配列でない本文・JSON でない本文"
+    expected: "a. id・floorId(文字列)・center・yaw = 30°(ラジアン)・sizeM・tilePx・depth・quadtree・storagePath を持つ 1 行 b. どれも外す c. 空の列"
+  - id: UT-2982
+    type: blackbox
+    title: "tiledMapPrefix は storage_file_path の 2〜3 番目の区間を署名の接頭辞にし、形の違うパスは null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/tiled-map.ts の tiledMapPrefix"
+    design_ref: "detailed-design.md §21.3.5"
+    spec_file: site-vantage/test/main/viewer/tiled-map.test.ts
+    implemented: true
+    input: "a. '7/datasets_web/bundle_x/maps/building_1/maps-3.nvr' とサイト 7 b. 先頭がサイト 8・区間が 3 つ・.. を含む・.png で終わる"
+    expected: "a. 'datasets_web/bundle_x' b. どれも null"
+  - id: UT-2983
+    type: blackbox
+    title: "splitTiledMap は .nvr をエントリの列に分け、エントリの数が四分木のノードの数と違えば null。parseNvr はエントリの数の型を見たまま同じ分け方を使う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/tiled-map.ts の splitTiledMap、src/main/ai/nvr.ts の parseNvrContainer"
+    design_ref: "detailed-design.md §21.3.5"
+    spec_file: site-vantage/test/main/viewer/tiled-map.test.ts
+    implemented: true
+    input: "a. エントリ 5 つの正しい .nvr とノードの数 5 b. 同じ .nvr とノードの数 4 c. SHA-256 を壊した .nvr d. 正距円筒の 160 エントリの .nvr を parseNvr に通す"
+    expected: "a. 5 つのバイト列(中身が入れたものと同じ) b. null c. null d. 型 equirect で今までと同じエントリ"
+  - id: UT-2984
+    type: blackbox
+    title: "ViewerService は地図の一覧にカラーの地図の諸元を載せ、tiledMap は メモリ → PIN → IVION の順に引いて 2 階まで持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts の floorMaps・tiledMap"
+    design_ref: "detailed-design.md §21.3.1、§21.3.5"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "a. 接続中で tiled_maps に 3 階の行 b. 地図 1・2・3・1 の順に tiledMap c. PIN に地図 1 の .nvr がある d. キャッシュから開いたサイトで PIN に無い地図 e. 一覧に無い ID・エントリの数が違う .nvr f. tiled_maps が 404・500"
+    expected: "a. floorMaps の tiled が 3 行(パスを載せない) b. IVION の取り寄せが 1・2・3・1 の 4 回(2 つまでしか持たない) c. 取り寄せない d. offline e. notFound・skipped(panoCorrupt) f. tiled が空でグリッドマップは返す"
+  - id: UT-2985
+    type: blackbox
+    title: "parseTiledMapRequest は handle と mapId の 2 つだけの形を受け、viewer:tiled-map を足した 4 本のチャネル"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/viewer-api.ts の parseTiledMapRequest・VIEWER_CHANNELS"
+    design_ref: "detailed-design.md §21.2"
+    spec_file: site-vantage/test/shared/viewer-api.test.ts
+    implemented: true
+    input: "a. { handle: 1, mapId: 0 } b. 余分な項目・handle 0・mapId −1・1.5・文字列 c. VIEWER_CHANNELS"
+    expected: "a. 同じ値 b. どれも null c. tiledMap が viewer:tiled-map"
+  - id: UT-2986
+    type: blackbox
+    title: "viewer:tiled-map は形を確かめて ViewerService へ渡し、preload は決まったチャネルへ引数のまま渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-ipc.ts、src/preload/preload.ts"
+    design_ref: "detailed-design.md §21.1、§21.2"
+    spec_file: site-vantage/test/main/viewer/viewer-ipc.test.ts
+    implemented: true
+    input: "a. 正しい引数 b. mapId が文字列"
+    expected: "a. ViewerService.tiledMap の値がそのまま返る b. invalidArgument で呼ばない"
+  - id: UT-2987
+    type: blackbox
+    title: "PIN はカラーの地図の一覧の本文と階ごとの .nvr を残して見積もりに足し、viewerStore がそれを引く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/pin-job.ts、src/main/cache/cache-service.ts の viewerStore"
+    design_ref: "detailed-design.md §21.3.5"
+    spec_file: site-vantage/test/main/cache/pin-viewer.test.ts
+    implemented: true
+    input: "a. tiled_maps に 2 行(1 行は .nvr が 404)のサイトを PIN する b. viewerStore の tiledMaps・tiledMap(1)・tiledMap(99) c. tiled_maps が 404 のサイト d. tiledMaps の無い古い控え"
+    expected: "a. 控えの tiledMapsSha と tiledMaps が 1 行、見積もりの cloud に .nvr の大きさが入る b. 本文・.nvr のバイト列・null c. tiledMapsSha が無く、取得は止まらない d. どちらも null"
+  - id: UT-2988
+    type: blackbox
+    title: "SiteSession は { sitePath } の参照を storage_file_path の接頭辞で署名し、データセットを引かずに読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts の probe・fetchTo・readApi"
+    design_ref: "detailed-design.md §21.3.5"
+    spec_file: site-vantage/test/main/site-session-viewer.test.ts
+    implemented: true
+    input: "a. sitePath '<サイト>/datasets_web/bundle_x/maps/building_1/maps-1.nvr' を probe・fetchTo b. 形の違う sitePath c. readApi('tiled_maps')"
+    expected: "a. 署名の要求の prefix_in_site が datasets_web/bundle_x、URL の pathname が署名のベースの後ろに sitePath b. invalidArgument c. /api/site/<サイト>/tiled_maps を読む"
+  - id: UT-2989
+    type: blackbox
+    title: "tilePlacement は根の中心から左上の角を置いて段の一辺で画素を写し、根の中心のまわりに yaw だけ回す。tiledBounds は葉の範囲"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/floor-map-tiles.ts の tileSide・tilePlacement・tiledBounds"
+    design_ref: "detailed-design.md §21.4.9、functional-design.md §20.5.5"
+    spec_file: site-vantage/test/renderer/view/floor-map-tiles.test.ts
+    implemented: true
+    input: "a. 中心 (10, 20)・一辺 8 m・256 px・yaw 0 の根の画素 (0, 0)・(256, 256) b. 段 1 の (列 1, 行 0) の画素 (0, 0) c. yaw 90° の根の画素 (0, 0) d. 根 + 右下の子だけの四分木の範囲"
+    expected: "a. (6, 24)・(14, 16) b. (10, 24) c. 中心のまわりに 90° 回した (6, 16) d. 右下の子の 4 m 四方 x 10〜14・y 16〜20"
+  - id: UT-2990
+    type: blackbox
+    title: "chooseTileLevel は画面の 1 px に合う最も浅い段、visibleTiles は見える範囲のノード、tileDrawPlan は読めていないタイルを祖先の部分で代わりに描く。tiledMapForFloor は階の id で引く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/floor-map-tiles.ts の chooseTileLevel・visibleTiles・tileDrawPlan・tiledMapForFloor"
+    design_ref: "detailed-design.md §21.4.9"
+    spec_file: site-vantage/test/renderer/view/floor-map-tiles.test.ts
+    implemented: true
+    input: "a. 一辺 81.92 m・256 px・深さ 5 で 1 px が 0.5 m・0.04 m・0.001 m b. 深さ 2 の満ちた四分木の段 2 で左上の 1 区画だけが見える範囲 c. 段 2 のノードのうち読めているのが根だけ d. 階 id '3005' と '3004' の地図と、FloorView の id '3005'・null"
+    expected: "a. 段 0・段 3・段 5 b. 左上の孫 1 つ(と境に接するもの)だけ c. 根の 1/4 の正方形(u, v は孫の位置) d. 3005 の地図・null"
+  - id: UT-2991
+    type: blackbox
+    title: "地図の印の半径は 0.4 m を画面へ写し 8 px を下回らない。間引きは先に残した印から半径 × 2 × 0.6 より近い印を外し、今のパノラマを必ず残す。drawRing は外周 → 内の順に描く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-marker.ts の mapMarkerRadius・thinMarkers・drawRing"
+    design_ref: "detailed-design.md §21.4.10、functional-design.md §20.5.6"
+    spec_file: site-vantage/test/renderer/view/map-marker.test.ts
+    implemented: true
+    input: "a. 1 px が 0.01 m・0.1 m b. 1 m おきに並んだ 5 点を間隔 3 で、first なし・first 4 c. 偽の ctx に drawRing(半径 10・中 #33ccff・不透明度 0.7)"
+    expected: "a. 40 px・8 px b. [真, 偽, 偽, 真, 偽]・4 番目を先に残して [真, 偽, 偽, 偽, 真] c. 半径 10 の rgba(51, 51, 51, 0.9)・globalAlpha 0.7 の円の後に半径 7.2 の #33ccff・globalAlpha 0.525 の円を描き、globalAlpha を 1 に戻す"
+  - id: UT-2992
+    type: blackbox
+    title: "地図の区画の高さは 120 px 以上で 3D 表示に 160 px を残し、保存した高さは変えずに表示だけを縮める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/splitter.ts の fitMapHeight・dragMapHeight"
+    design_ref: "detailed-design.md §21.4.11"
+    spec_file: site-vantage/test/renderer/app/splitter.test.ts
+    implemented: true
+    input: "a. 中央の高さ 800 で保存した高さ 320・60・2000 b. 中央の高さ 300 で 320 c. ドラッグで 700 を 800 の中央で"
+    expected: "a. 320・120・635 b. 135 c. 635"
+  - id: UT-2993
+    type: blackbox
+    title: "設定の panels.map は開閉と高さを読み・確かめ・保存し、不正な値は既定へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts の parseSettingsPatch、src/main/settings-store.ts の normalizeSettings"
+    design_ref: "detailed-design.md §21.4.11"
+    spec_file: site-vantage/test/main/settings-map-panel.test.ts
+    implemented: true
+    input: "a. 項目の無い設定 b. { open: false, height: 500 } c. height 50・'x'・open 'yes' d. 差分 { panels: { map: { height: 400 } } }・{ panels: { map: { width: 1 } } }・{ panels: { top: {} } }"
+    expected: "a. 既定の { open: true, height: 320 } b. そのまま c. 既定へ戻す d. 受ける・null・null"
+  - id: UT-2994
+    type: blackbox
+    title: "FloorMapService はカラーの地図の諸元を持ち、出している階の地図のタイルだけを読んで 2 階まで持ち、開閉を設定へ保存する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/floor-map.service.ts の tilesOf・setOpen"
+    design_ref: "detailed-design.md §21.4.7"
+    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    implemented: true
+    input: "a. 地図の一覧に tiled が 3 行 b. tilesOf(1) を 2 回・届いた後にもう 1 回 c. tilesOf(1)・(2)・(3) d. 復号できないタイル e. setOpen(false)"
+    expected: "a. tiled が 3 行で四分木のノードを持つ b. 1 回目と 2 回目は null で要求は 1 回、届くと tilesVersion が進み 3 回目は画像の列 c. 地図 1 の画像を閉じて捨てる d. その位置は null で他は描ける e. 設定の差分 { panels: { map: { open: false } } } を送る"
+
+  - id: UT-2995
+    type: blackbox
+    title: "heightBand は撮影の高さを 1.5 m と 1.9 m で低・中・高に分け、floorZOf は scs_floor_location の z を先に使う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/height-band.ts の heightBand・floorZOf・HEIGHT_COLORS"
+    design_ref: "detailed-design.md §21.4.12、functional-design.md §20.5.8"
+    spec_file: site-vantage/test/renderer/view/height-band.test.ts
+    implemented: true
+    input: "a. 高さ 1.49・1.5・1.89・1.9・NaN b. floorZ −0.92 のパノラマ・floorZ null で階 [床 −0.5] に入るパノラマ・floorZ null で階が無いパノラマ(z 1.5)"
+    expected: "a. low・medium・medium・high・medium、色は #AABEDC・#C8DCC8・#DCBEAA b. −0.92・−0.5・−0.1"
+  - id: UT-2996
+    type: blackbox
+    title: "円盤は画面の半径が 4 px を下回らないよう拡大し、当たりはカーソルが入っている円盤のうち最も手前"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/height-band.ts の metersPerPxAt・discScale・pickDisc"
+    design_ref: "detailed-design.md §21.4.12、functional-design.md §20.5.8"
+    spec_file: site-vantage/test/renderer/view/height-band.test.ts
+    implemented: true
+    input: "a. 奥行き 10 m・画角 90°・高さ 1,000 px b. 1 px が 0.01 m・0.2 m c. 円盤 (100, 100, r 10, 奥行き 5) と (105, 100, r 10, 奥行き 3) に (100, 100)・(112, 100)・(116, 100)"
+    expected: "a. 0.02 m b. 1・2 c. 奥行き 3 の円盤・奥行き 3 の円盤・null"
+  - id: UT-2997
+    type: blackbox
+    title: "画像の一覧の行は scs_floor_location の z を floorZ に読み、PIN の削った本文にも残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/pano-source.ts の parseImageRow、src/main/cache/pin-job.ts の viewImagesBody"
+    design_ref: "detailed-design.md §21.4.12"
+    spec_file: site-vantage/test/main/ai/pano-floor.test.ts
+    implemented: true
+    input: "a. scs_floor_location [1, 2, −0.92] の行 b. 項目が無い・数 2 つの行 c. viewImagesBody に scs_floor_location つきの行"
+    expected: "a. floorZ −0.92 b. floorZ null c. 削った行に scs_floor_location が残る"
+
+  - id: UT-2998
+    type: blackbox
+    title: "visit は点群の表示のまま撮影位置へ動かして直前のパノラマにし、上部の切り替えは視点が直前のパノラマの 1 m 以内ならそれ、外なら最も近いものを開く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/pano-view.service.ts の visit・toggle"
+    design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.1、§20.3.7"
+    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "a. パノラマ 1・2・3(x 0・10・20)で visit(3) b. 視点が (20.5, 0) のまま toggle('pano') c. 視点を (9, 0) へ動かして toggle('pano')"
+    expected: "a. port.visit がパノラマ 3 の撮影位置で呼ばれ、kind は cloud のまま b. パノラマ 3 を開く c. パノラマ 2 を開く"

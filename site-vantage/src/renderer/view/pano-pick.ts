@@ -1,12 +1,12 @@
 // 押したパノラマの印の判定(詳細設計 §15.10.4、機能設計 §14.5.3)。純関数で、three のオブジェクトを作る pano-markers.ts と分けて試験で数える。
-// 印は押した位置から 5 px 以内のうち最も手前(深さの小さい)もの。深さが等しければ列の先のものを採る。
+// 印は押した位置から 7 px 以内のうち最も手前(深さの小さい)もの。深さが等しければ列の先のものを採る。
 // 押してから離すまでの移動が 3 px 以内(cloud-gesture.ts の右ドラッグの閾値と同じ)のときだけ選びを変える。
 import { CLICK_MOVE_PX } from './constants.ts';
 
 /** 印の直径(画面の px)。 */
-export const PANO_MARKER_PX = 10;
+export const PANO_MARKER_PX = 14;
 /** 押した位置から印の中心までの許す距離(px)。 */
-export const PANO_PICK_RADIUS_PX = 5;
+export const PANO_PICK_RADIUS_PX = 7;
 
 /** 画面へ投影した印。depth はカメラからの奥行き(小さいほど手前)。 */
 export interface ScreenMarker {

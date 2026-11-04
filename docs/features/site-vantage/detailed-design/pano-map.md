@@ -13,9 +13,11 @@
 | `src/preload/preload.ts` | 変更 | 3 つの口を足す |
 | `src/main/viewer/viewer-service.ts` | 新規 | `ViewerService`(一覧・写真・地図。サイトの開閉の口) |
 | `src/main/viewer/gridmap.ts` | 新規 | `parseGridmapYaml`・`gridmapYamlPath`・`readFloorMaps` |
+| `src/main/viewer/tiled-map.ts` | 新規 | `parseTiledMaps`・`tiledMapPrefix`・`splitTiledMap`・`readTiledMapList`・`readTiledMapTiles`(§21.3.5) |
+| `src/shared/tiled-map.ts` | 新規 | `parseQuadtree`・`QuadNode`(main と renderer が同じ定義を読む。bundle-editor の `shared/site-map.ts` を写す) |
 | `src/main/viewer/viewer-ipc.ts` | 新規 | `registerViewerIpc` |
 | `src/main/ai/pano-protocol.ts` | 変更 | 要求 `viewPano` と応答 `viewPano` |
-| `src/main/site-session.ts` | 変更 | `gridmapPath(datasetId)`(datasets の行の `gridmap_filename` を接頭辞の下のパスへ直したもの) |
+| `src/main/site-session.ts` | 変更 | `gridmapPath(datasetId)`(datasets の行の `gridmap_filename` を接頭辞の下のパスへ直したもの)。`ApiKind` に `tiled_maps`、`DataRef` にサイトの下のファイル `{ sitePath }`(§21.3.5) |
 | `src/main/cache/pin-ledger.ts`・`pin-job.ts`・`cache-service.ts` | 変更 | `SiteSnapshot.imagesSha`・`DatasetSnapshot.gridmapYaml` と、その取得と、`viewerStore(pin)` |
 | `src/main/ipc.ts`・`src/main/main.ts` | 変更 | `BackendDeps.viewer` と、サイトの開閉・ログイン状態の喪失の通知、IPC の登録 |
 | `src/renderer/view/pano-look.ts` | 新規 | 見回しの式・向きの換算・近い・隣のパノラマ・足元の高さ |
@@ -25,40 +27,71 @@
 | `src/renderer/view/cloud-view.ts` | 変更 | `datasetMatrix(id)` |
 | `src/renderer/view/floor-map-geom.ts` | 新規 | 置き方・階・扇・当たり・収め方・扇の寄せ方の純関数 |
 | `src/renderer/view/floor-map-raster.ts` | 新規 | 地図の画像の墨と縮めた段の純関数 |
+| `src/renderer/view/floor-map-tiles.ts` | 新規 | カラーの地図のタイルの置き方・段・描くタイル・代わりの描き方・範囲の純関数(§21.4.9) |
+| `src/renderer/view/map-marker.ts` | 新規 | パノラマの印の見た目の定数・地図の印の半径・間引き(§21.4.10) |
+| `src/renderer/view/pano-markers.ts`・`pano-pick.ts` | 変更 | AI のラベル付けの点の印を §21.4.10 の輪の見た目にする。当たりを 7 px にする |
+| `src/renderer/view/pano-discs.ts` | 新規 | `PanoDiscs`(パノラマの表示の床の円盤・球・カメラのアイコン・垂線。§21.4.12) |
+| `src/renderer/view/height-band.ts` | 新規 | 撮影の高さの帯と色・床の高さ・円盤の画面の半径と当たりの純関数(§21.4.12) |
+| `src/main/ai/pano-source.ts`・`src/main/cache/pin-job.ts` | 変更 | images の行の `scs_floor_location` を読み(`PanoImage.floorZ`)、PIN の削った本文にも残す |
+| `src/renderer/view/site-view-controller.ts` | 変更 | POI のホバー(`pointer`)と計測の道具(`crosshair`)でカーソルの形を変えない(計測の制御は `crosshair` を出したままで、当てる側で捨てる。§21.4.11) |
+| `src/shared/bridge-api.ts`・`src/main/settings-store.ts` | 変更 | 設定 `panels.map`(`open`・`height`)と `SETTINGS_LIMITS.mapPanel`(§21.4.11) |
+| `src/renderer/app/splitter.ts` | 変更 | `fitMapHeight`・`dragMapHeight`(§21.4.11) |
 | `src/renderer/services/pano-view.service.ts` | 新規 | `PanoViewService` |
 | `src/renderer/services/floor-map.service.ts` | 新規 | `FloorMapService` |
-| `src/renderer/app/floor-map.ts` | 新規 | `<sv-floor-map>` |
-| `src/renderer/app/viewport.ts`・`app/model3d/view-menu.ts` | 変更 | 切り替え・印の入切・メニューの項目・左上の札・プレートの結合・試験の口 |
+| `src/renderer/app/floor-map.ts` | 新規 | `<sv-floor-map>`(中央パネルの下の区画。§21.4.7・§21.4.11) |
+| `src/renderer/app/viewport.ts`・`app/model3d/view-menu.ts` | 変更 | 切り替え・印の入切・メニューの項目・左上の札・プレートの結合・試験の口。3D 表示と地図の区画の上下の分割と境目 |
 | `src/renderer/services/plate-records.service.ts` | 変更 | `PlateFlyRequest.pano` |
 | `src/renderer/i18n/{ja,en}.json` | 変更 | `panoView.*`・`floorMap.*` |
 | `src/shared/test-probe.ts` | 変更 | `PanoMapRendererProbe` |
-| `e2e/fake-ivion/server.ts`・`catalog.ts`・`pano-map-site.ts` | 変更・新規 | グリッドマップの本物の PNG と `.yaml` を配るデータセットと、見本のサイト |
+| `e2e/fake-ivion/server.ts`・`catalog.ts`・`pano-map-site.ts` | 変更・新規 | グリッドマップの本物の PNG と `.yaml` を配るデータセットと、見本のサイト。カラーの地図の `tiled_maps` と、`bundle_<UUID>` の接頭辞の下の `maps-<k>.nvr`(本物と同じ形) |
 | `e2e/pano-map.spec.ts` | 新規 | 正常系の見本 |
+| `e2e/kke.spec.ts` | 変更 | 本物の kke でカラーの地図と印が出る見本(読み取りだけ) |
 
 ### 21.2. 共有の型(`src/shared/viewer-api.ts`)
 
 ```ts
-export const VIEWER_CHANNELS = { panoramas: 'viewer:panoramas', panoImage: 'viewer:pano-image', floorMaps: 'viewer:floor-maps' } as const;
+export const VIEWER_CHANNELS = { panoramas: 'viewer:panoramas', panoImage: 'viewer:pano-image', floorMaps: 'viewer:floor-maps', tiledMap: 'viewer:tiled-map' } as const;
 export type ViewPanoStage = 'coarse' | 'fine';
 /** 段ごとの正距円筒の横(縦はその半分)。 */
 export const VIEW_PANO_WIDTH: Readonly<Record<ViewPanoStage, number>> = { coarse: 1024, fine: 4096 };
-export interface ViewPano { readonly imageId: number; readonly datasetId: number; readonly position: Vec3Tuple; readonly quaternion: QuatTuple; readonly hidden: boolean }
+export interface ViewPano { readonly imageId: number; readonly datasetId: number; readonly position: Vec3Tuple; readonly quaternion: QuatTuple; readonly hidden: boolean; /** 床の z(images の scs_floor_location。無ければ null)。 */ readonly floorZ: number | null }
 export type ViewListReason = 'notPinned';
 export interface ViewPanoList { readonly panos: readonly ViewPano[]; readonly reason: ViewListReason | null }
 export interface ViewPanoImageRequest { readonly handle: number; readonly imageId: number; readonly stage: ViewPanoStage }
 export interface ViewPanoImage { readonly jpeg: Uint8Array; readonly width: number; readonly height: number }
 export type FloorMapSkipReason = 'noGridmap' | 'noPlacement' | 'notPinned' | 'unreadable';
 export interface FloorMapImage { readonly datasetId: number; readonly png: Uint8Array; readonly resolution: number; readonly origin: readonly [number, number, number] }
-export interface FloorMapList { readonly maps: readonly FloorMapImage[]; readonly skipped: readonly { readonly datasetId: number; readonly reason: FloorMapSkipReason }[] }
+export interface FloorMapList { readonly maps: readonly FloorMapImage[]; readonly skipped: readonly { readonly datasetId: number; readonly reason: FloorMapSkipReason }[]; readonly tiled: readonly TiledMapInfo[] }
+/** カラーの地図の階ごとの諸元(機能設計 §20.5.5。tiled_maps の行から。パスは載せない)。 */
+export interface TiledMapInfo {
+  readonly id: number;
+  /** サイトのモデルの FLOOR の id(文字列。FloorView.id と比べる)。 */
+  readonly floorId: string;
+  /** 根のタイルの中心(サイト座標 x, y)と地図の高さ z。 */
+  readonly center: readonly [number, number, number];
+  /** 根のタイルの向き(ラジアン。+x から +y へ回る向きを正)。 */
+  readonly yaw: number;
+  /** 根のタイルの一辺(m)。 */
+  readonly sizeM: number;
+  readonly tilePx: number;
+  readonly depth: number;
+  readonly quadtree: string;
+}
+export interface TiledMapRequest { readonly handle: number; readonly mapId: number }
+/** 階のタイル(四分木の幅優先の順の PNG)。 */
+export interface TiledMapTiles { readonly tiles: readonly Uint8Array[] }
 export interface ViewerBridge {
   viewerPanoramas(handle: number): Promise<Result<ViewPanoList>>;
   viewerPanoImage(request: ViewPanoImageRequest): Promise<Result<ViewPanoImage>>;
   viewerFloorMaps(handle: number): Promise<Result<FloorMapList>>;
+  viewerTiledMap(request: TiledMapRequest): Promise<Result<TiledMapTiles>>;
 }
 export function isViewHandle(v: unknown): v is number;              // 正の安全な整数
 export function parseViewPanoImageRequest(v: unknown): ViewPanoImageRequest | null; // 余分な項目を拒む。imageId は 0 以上の安全な整数、stage は 2 つのどちらか
+export function parseTiledMapRequest(v: unknown): TiledMapRequest | null;           // 余分な項目を拒む。handle は isViewHandle、mapId は 0 以上の安全な整数
 ```
 
+- タイルの失敗の値: `aborted`(閉じたサイトの番号)・`notFound`(一覧に無い地図の ID)・`offline`(PIN に無く接続していない)・`skipped`(`detail.reason` に `panoCorrupt`(`.nvr` が読めない・エントリの数が四分木と違う。パノラマの `.nvr` と同じ理由))。
 - 写真の失敗の値は `Result` の `ResultError`: `aborted`(閉じたサイトの番号)・`notFound`(一覧に無い画像)・`offline`(PIN に無く接続していない)・`skipped`(`detail.reason` に `panoNetwork`・`panoNotFound`・`panoCorrupt`)。
 
 ### 21.3. main
@@ -73,8 +106,12 @@ export interface ViewerPinStore {
   pano(imageId: number): Promise<Uint8Array | null>;
   /** データセットのグリッドマップの PNG と置き方の本文(無い・古い PIN は null)。 */
   gridmap(datasetId: number): Promise<{ readonly png: Uint8Array; readonly yaml: Uint8Array } | null>;
+  /** PIN した tiled_maps の本文(残していない古い PIN は null)。 */
+  tiledMaps(): Promise<Uint8Array | null>;
+  /** カラーの地図の .nvr(PIN に無い・欠けていれば null)。 */
+  tiledMap(mapId: number): Promise<Uint8Array | null>;
 }
-export type ViewerSource = PanoSourcePort & Pick<SiteSession, 'gridmapPath'>;
+export type ViewerSource = PanoSourcePort & Pick<SiteSession, 'gridmapPath'>;  // readApi('tiled_maps') と fetchTo の { sitePath } もこの口で読む
 export interface ViewerOpenSite { readonly handle: number; readonly source: ViewerSource; readonly pinned: ViewerPinStore | null; readonly offline: boolean }
 export interface ViewerBackendHooks { siteOpened(site: ViewerOpenSite): void; siteClosed(): void; sessionLost(): void }
 export interface ViewerServiceDeps { readonly createWorker: () => PanoWorkerPort }
@@ -82,12 +119,14 @@ export class ViewerService implements ViewerBackendHooks {
   panoramas(handle: number): Promise<Result<ViewPanoList>>;
   panoImage(request: ViewPanoImageRequest): Promise<Result<ViewPanoImage>>;
   floorMaps(handle: number): Promise<Result<FloorMapList>>;
+  tiledMap(request: TiledMapRequest): Promise<Result<TiledMapTiles>>;
 }
 ```
 
 - `panoramas`: 開いたサイトの番号でなければ `aborted`。一覧はサイトごとに 1 回だけ読んで持つ。`offline` なら `pinned.images()` を `readApi('images')` の代わりに返す口で包んで `listPanoramas` を呼ぶ(本文が無ければ `{ panos: [], reason: 'notPinned' }`)。接続中は `listPanoramas(source)`。`PanoImage` を `ViewPano` へ写す(`storagePath` を出さない)。
 - `panoImage`: 一覧に無ければ `notFound`。`.nvr` は `#nvr`(画像 ID → バイト列、新しい順に 2 件。`VIEWER_NVR_KEEP`)→ `pinned.pano` → 接続中なら `fetchNvr`(取り消しはサイトの `AbortController`)の順に引く。どれも無く `offline` なら `offline`。worker へ `{ type: 'viewPano', generation: 0, requestId, nvr, width: VIEW_PANO_WIDTH[stage] }` を送り(`nvr` は写しを transfer する)、`viewPano` の応答を `{ jpeg, width, height }` で返す。`failure` は `skipped`(`panoCorrupt`)。worker は最初の要求で 1 本作り、`siteClosed`・`sessionLost` で止める(進行中の要求は `aborted`)。
-- `floorMaps`: サイトごとに 1 回だけ読んで持つ。`readFloorMaps`(§21.3.2)へ表示しているデータセット(`source.datasetViews()` の streamable)と読み手を渡す。
+- `floorMaps`: サイトごとに 1 回だけ読んで持つ。`readFloorMaps`(§21.3.2)へ表示しているデータセット(`source.datasetViews()` の streamable)と読み手を渡し、`tiled` に `readTiledMapList`(§21.3.5)の諸元を載せる。一覧が読めない(404 以外の失敗も含む)ときは `tiled` を空にし、グリッドマップだけを返す。
+- `tiledMap`: 地図の ID が一覧に無ければ `notFound`。`.nvr` は `#tiles`(地図の ID → 分けたエントリ、新しい順に 2 件。`VIEWER_TILED_KEEP`)→ `pinned.tiledMap` → 接続中なら `source.fetchTo(-1, { sitePath }, …)`(上限 `TILED_MAP_MAX_BYTES`)の順に引く。どれも無く `offline` なら `offline`。`splitTiledMap` が null なら `skipped`(`panoCorrupt`)。
 
 #### 21.3.2. `gridmap.ts`
 
@@ -121,6 +160,32 @@ export function pinnedGridmapReader(pinned: ViewerPinStore): GridmapReader;
 - `cache-service.ts` の `viewerStore(pin): ViewerPinStore`: `images` は `apiKey(…, 'images', imagesSha)`、`pano` は `pin.images` の行の `panoKey`(`complete` が偽なら null)、`gridmap` は `gridmap` と `gridmapYaml` の 2 つの `mapKey`(どちらかが無ければ null)を、点群とパノラマ写真の側の `getMember(key, pin.id)` で読む。
 - `ipc.ts` の `#emitSite`: `this.#deps.viewer?.siteOpened({ handle, source: session, pinned, offline })`。`pinned` は開いたインスタンスとサイトの `offlinePins` の PIN があれば `cache.viewerStore(pin)`、`offline` は `#reasonOf(instanceId) !== null`。閉じる・ログイン状態の喪失で `siteClosed`・`sessionLost`。
 
+#### 21.3.5. `tiled-map.ts`(カラーの地図)
+
+```ts
+export const TILED_MAP_MAX_BYTES = 64 * 1024 * 1024;
+export const VIEWER_TILED_KEEP = 2;
+/** 一覧の 1 行(main だけが持つ。storagePath は renderer へ出さない)。 */
+export interface TiledMapRow extends TiledMapInfo { readonly storagePath: string }
+/**
+ * tiled_maps の本文 → 使える行。type が TILED_PYRAMID・outdoor が真でない・id と floor_id が数か文字列・storage_file_path が
+ * tiledMapPrefix で読める・map_size_m と tile_size_px が正・max_depth が 0〜12 の整数・quadtree が parseQuadtree で読める・
+ * scs_location が数 3 つ・scs_orientation が数 4 つの行だけ。yaw = 2 atan2(qz, qw)。本文が配列でなければ空。
+ */
+export function parseTiledMaps(body: Uint8Array, siteId: number): TiledMapRow[];
+/** storage_file_path → 署名の接頭辞(2〜3 番目の区間)。先頭の区間がサイト ID でない・区間が 4 つ未満・isSafePath でない・.nvr で終わらなければ null。 */
+export function tiledMapPrefix(storagePath: string, siteId: number): string | null;
+/** .nvr を分けたエントリ(PNG の列)。parseNvrContainer で読めない・数が nodeCount と違えば null。 */
+export function splitTiledMap(nvr: Uint8Array, nodeCount: number): Uint8Array[] | null;
+/** 一覧: offline なら PIN の本文、接続中なら readApi('tiled_maps')(404 は空)。 */
+export function readTiledMapList(source: Pick<ViewerSource, 'readApi'>, pinned: ViewerPinStore | null, offline: boolean, siteId: number): Promise<TiledMapRow[]>;
+```
+
+- `src/main/ai/nvr.ts` に `parseNvrContainer(bytes): Uint8Array[] | null`(`parseNvr` のエントリの数の型の判定を除いたもの。長さ・印・サイズ表・SHA-256 は同じ)を足し、`parseNvr` はこれを使う。
+- `site-session.ts`: `DataRef` に `{ readonly sitePath: string }` を足す。`probe`・`fetchTo` はこの参照ではデータセットを引かず(`datasetId` は見ない)、署名の接頭辞を `tiledMapPrefix(sitePath, siteId)` で求め(null は `invalidArgument`)、`storage` のパスとして `sitePath` をそのまま足す。署名付き URL のベースは接頭辞ごとに持つ(今までどおり)。`ApiKind` に `tiled_maps` を足す。
+- PIN(`pin-job.ts`): `readApi('tiled_maps')`(404 は無いものとして続ける)の本文を `unchecked('tiled_maps', …)` で残して `SiteSnapshot.tiledMapsSha` に置き、`parseTiledMaps` の行ごとに `{ sitePath }` を `probe` し(404 は飛ばす)、`mapKey({ datasetId: -1, path: storagePath, etag, size })` の取得の仕事を足して `SiteSnapshot.tiledMaps: { id, path, etag, size }[]` に置く。見積もり(`estimate.cloud`)と件数に足す。差分の確認には足さない。
+- `cache-service.ts` の `viewerStore`: `tiledMaps` は `apiKey(…, 'tiled_maps', tiledMapsSha)`、`tiledMap` は `pin.site.tiledMaps` の行の `mapKey` を、点群の側の `getMember(key, pin.id)` で読む(控えが無ければ null)。
+
 ### 21.4. renderer
 
 #### 21.4.1. `pano-look.ts`(純関数)
@@ -153,7 +218,9 @@ export function footprint(p: Pick<ViewPano, 'position'>, floors: readonly FloorV
 export interface PanoViewDeps {
   readonly engine: Pick<ViewEngine, 'scene' | 'camera' | 'width' | 'height' | 'requestRender' | 'beforeEachRender' | 'pixelRatio'>;
   readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setViewMode' | 'setLook' | 'viewMode'>;
-  readonly events: { pick(imageId: number): void; back(): void; open(imageId: number): void };
+  readonly events: { pick(imageId: number): void; back(): void; visit(imageId: number): void };
+  /** 印を受けない間(計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置)。 */
+  readonly blocked: () => boolean;
 }
 export class PanoViewController {
   enter(pano: ViewPano, look: PanoLook, image: ImageBitmap): void;  // 点群の表示から、または別のパノラマから
@@ -161,7 +228,7 @@ export class PanoViewController {
   exit(): void;
   setMarkers(cloud: readonly ViewPano[], neighbours: readonly { imageId: number; foot: Vec3 }[]): void;
   get look(): PanoLook | null;
-  markerAt(x: number, y: number): number | null;                     // 点群の表示の印(5 px、最も手前)
+  markerAt(x: number, y: number): number | null;                     // 点群の表示の印(7 px、最も手前)
   screenMarkers(): ScreenMarker[];                                   // 今の表示の印の画面の位置(試験の口)
   attach(canvas: HTMLCanvasElement, win: Window): () => void;
   dispose(): void;
@@ -172,9 +239,9 @@ export class PanoViewController {
 - 描くたび(`beforeEachRender`): 球を視点の位置へ、半径を `(near + far) / 2` に置く。
 - 入力(`attach`。window の捕捉の段で受け、canvas の上のものだけを見る):
   - パノラマの表示の間: `pointerdown`・`pointermove`・`pointerup`・`wheel`・`dblclick`・`contextmenu` を止める(`stopImmediatePropagation`、wheel と contextmenu は `preventDefault`)。左の押下からのドラッグで `dragLook`、ホイールで `wheelLook` して `site.setLook`。3 px 以内で離したら隣の印を `pickMarker` で探し、当たれば `events.pick(id)`。`keydown` は対象が入力の欄でなければ止め、Escape なら `events.back()`。
-  - 点群の表示の間: `dblclick` だけを見て、`markerAt` が当たれば `events.open(id)` を呼び止める。
+  - 点群の表示の間: 左の押下を 3 px 以内で離したとき(`pointerup`)と `dblclick` で `markerAt` が当たれば、その事象を止めて `events.visit(id)` を呼ぶ(押下は止めない。点群の操作のドラッグを妨げない)。`pointermove` は止めずに `markerAt` を `PanoDiscs.setHover` へ渡す。計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置の間(`deps.blocked()`)は印を受けない。
 - 印: 点群の表示では `setMarkers(cloud, neighbours, drawCloud)` の `cloud` を撮影位置に、パノラマの表示では `neighbours` を足元に、`PanoMarkers`(§15.10.4 の部品)の別の 1 組で描く。AI のラベル付けの層(§15.10.4)は表示するパノラマを同じ位置に描くので、その層が印を描いている間は `drawCloud` を偽にして描かず、ダブルクリックとメニューの当たりだけに使う。
-- AI のラベル付けの層の印は、パノラマの表示の間は出さず、「印」で隠した間も出さない(AI のラベル付けで印を選ぶ間は出す)。「印」で隠した間は `cloud` を空にして当たりにも使わない。
+- AI のラベル付けの層の印は、状態を見せる間(AI のラベル付けで印を選ぶ間・実行の間)だけ出し、他の間は床の円盤(§21.4.12)だけを描く。パノラマの表示の間は出さず、「印」で隠した間も出さない(AI のラベル付けで印を選ぶ間は出す)。「印」で隠した間は `cloud` を空にして当たりにも使わない。
 
 #### 21.4.4. `SiteViewController` に足すもの
 
@@ -186,7 +253,7 @@ export class PanoViewController {
 
 ```ts
 export type ViewKind = 'cloud' | 'pano';
-export interface PanoViewPort { enter(...): void; setImage(...): void; exit(): void; setMarkers(...): void; readonly look: PanoLook | null; cloudCamera(): CloudCamera | null }
+export interface PanoViewPort { enter(...): void; setImage(...): void; exit(): void; setMarkers(...): void; readonly look: PanoLook | null; cloudCamera(): CloudCamera | null; visit(position: Vec3): void }
 export class PanoViewService {
   readonly kind: Signal<ViewKind>;
   readonly current: Signal<ViewPano | null>;
@@ -202,10 +269,14 @@ export class PanoViewService {
   toggle(kind: ViewKind): void;                         // 'pano' は最後に開いたもの(無ければ近いもの)
   openNear(point: Vec3): Promise<boolean>;
   back(): void;
+  /** 点群の表示のまま撮影位置へ動く(機能設計 §20.3.7)。直前のパノラマにする。port.visit(位置)へ渡す。 */
+  visit(imageId: number): void;
 }
 ```
 
 - サイトの番号(`SiteService.handle`)が替わると、一覧を `viewerPanoramas` で読み直し、点群の表示へ戻す。データセットの表示の切り替えで `panos` が替わり、今のパノラマが外れれば戻す。
+- 直前のパノラマ(`#last`): `open` で開いたもの・`visit` で動いたもの。`toggle('pano')` は `#last` の撮影位置から水平 1 m 以内に `port.cloudCamera()` の位置があれば `#last`、そうでなければ `nearestPano`。
+- `visit`: `#last` を置き、`PanoViewPort.visit(position)`(Viewport が `CloudNavigator.flyTo` で、向きと画角を保ってその位置へ動かす)。
 - `open`: 世代を進め、`viewerPanoramas` の一覧から対象を引き、`viewerPanoImage(coarse)` → `createImageBitmap(Blob)` → 世代が同じなら `port.enter`(点群からなら `enterLook(port.cloudCamera())`、パノラマからなら今の向き、`look.target` があれば `lookToward`)、`stage = 'coarse'`。続けて `fine` を求め、世代が同じなら `port.setImage`・`stage = 'fine'`。粗い写真の失敗は `NoticeService` へ `notice.panoViewFailed` を出して `false`。
 - 隣の印は `neighbours(panos, current)` を `footprint`(階は `DollhouseService.floors()`)へ置いて渡す。
 
@@ -229,7 +300,6 @@ export function fanOf(cam: Pick<CloudCamera, 'yaw' | 'fov'>, aspect: number): { 
 export function hitPano(points: readonly { imageId: number; x: number; y: number }[], x: number, y: number, radius?: number): number | null; // 既定 8 px
 export function floorContaining(floors: readonly FloorView[], z: number): number | null;  // 床 ≤ z < 上端 に含む階(重なれば床の高いほう)。無ければ null
 export function zoomMap(v: PlanView, x: number, y: number, deltaY: number, width: number, height: number): PlanView; // カーソルの点を保って縦の長さを 2 m〜5 km へ
-export const MAP_SIZE = { small: [240, 180], large: [480, 360] } as const;
 export const MAP_MIN_HEIGHT_M = 2; export const MAP_MAX_HEIGHT_M = 5000; export const MAP_WHEEL_RATE = 0.0015;
 ```
 
@@ -253,10 +323,10 @@ export function inkRgba(ink: Uint8Array): Uint8ClampedArray;
 #### 21.4.7. `FloorMapService` と `<sv-floor-map>`
 
 - 自動の階: 視点の高さを含む階(`floorContaining`)にパノラマがある(パノラマの無いサイトでは階に入る)ならその階、そうでなければ(全体を見下ろす視点など)視点に水平に最も近いパノラマの階、パノラマも無ければ高さに最も近い階。視点が無ければ先頭のパノラマの高さで決める。`FloorMapService` は表示するパノラマ(`PanoViewService.panos`)を deps で受ける。
-- `FloorMapService`: `open`(既定 真)・`large`(既定 偽)・`choice`(`'auto'` か階の番号)・`maps`(データセット ID → `ImageBitmap` と置き方)・`reason`(`'noMap'`・`'loading'`・`null`)・`camera`(視点。Viewport が描くたびに比べて置く)・`floors`(`DollhouseService.floors()`)・`shownFloor`(自動なら視点の高さ、手なら選んだ階)。サイトの番号が替わると `viewerFloorMaps` を読み直す(開いているときだけ。閉じていれば次に開いたとき)。
+- `FloorMapService`: `open`(設定 `panels.map.open`。`setOpen` は設定へ保存する)・`choice`(`'auto'` か階の番号)・`maps`(データセット ID → `ImageBitmap` と置き方)・`tiled`(カラーの地図の諸元と四分木のノード)・`tilesOf(mapId)`(その地図のタイルの `ImageBitmap` の列。まだ読んでいなければ読み始めて null を返し、届いたら `tilesVersion` を進める。読むのは出している階の地図だけで、持つのは新しい順に 2 階)・`reason`(`'noMap'`・`'loading'`・`null`)・`camera`(視点。Viewport が描くたびに比べて置く)・`floors`(`DollhouseService.floors()`)・`shownFloor`(自動なら視点の高さ、手なら選んだ階)。サイトの番号が替わると `viewerFloorMaps` を読み直す(開いているときだけ。閉じていれば次に開いたとき)。
 - 地図の画像の読み(`app.config.ts` の `decode`): PNG を `ImageBitmap` にし、`OffscreenCanvas` で画素を読み、`gridmapInk` → `inkLevels` → 段ごとに `inkRgba` を `createImageBitmap(ImageData)` へ。`LoadedFloorMap` は段の列 `levels`(段 k は 2^k 分の 1)を持つ。
-- `<sv-floor-map>`: §20.2 の見出しと canvas。描くのは §20.5.3 の順。行列は `composeAffine(siteToScreenAffine(view), mapPixelToSite(map, h, datasetMatrix))`(行列は `CloudView.datasetMatrix(id)`。まだ無いデータセットは描かない)から画面の 1 px あたりの画像の画素 perPx = 1 / √|det| を求め、段 k = `levelForScale(perPx, levels.length)` を、行列に 2^k の拡大を足して `setTransform` に当て、滑らかに `drawImage` する。暗いテーマでは `filter = 'invert(1)'` で墨を白にする。視点の扇は `clampMarker(x, y, w, h, 8)` の位置に描き、外なら縁取りを破線にする。クリックとドラッグは §20.5.4。POI は `PoiService.selected()` の位置。
-- 試験の口 `floorMap()`: `{ open, large, reason, floor, auto, maps, view, panos: [{ imageId, x, y }], camera: { x, y, outside } | null }`(camera は描いた位置。外なら縁に寄せた位置で outside: true)(座標は canvas の CSS px)と、`floorMapScreen(x, y)`(サイト座標 → canvas の px)。
+- `<sv-floor-map>`: §20.2 の見出しと canvas。canvas の大きさは区画の大きさ(`ResizeObserver`)で決め、変わると描き直して収め直す。描くのは §20.5.3 の順。出している階の FLOOR の `id` に当たるカラーの地図があれば、`visibleTargets`・`drawPlan`(§21.4.9)で描くタイルを選び、`composeAffine(siteToScreenAffine(view), tilePlacement(info, node))` を `setTransform` に当てて `drawImage(tile, u × px, v × px, size × px, size × px, 0, 0, px, px)` で描く(グリッドマップは描かない)。無ければ下のグリッドマップを描く。行列は `composeAffine(siteToScreenAffine(view), mapPixelToSite(map, h, datasetMatrix))`(行列は `CloudView.datasetMatrix(id)`。まだ無いデータセットは描かない)から画面の 1 px あたりの画像の画素 perPx = 1 / √|det| を求め、段 k = `levelForScale(perPx, levels.length)` を、行列に 2^k の拡大を足して `setTransform` に当て、滑らかに `drawImage` する。暗いテーマでは `filter = 'invert(1)'` で墨を白にする。視点の扇は `clampMarker(x, y, w, h, 8)` の位置に描き、外なら縁取りを破線にする。パノラマの印は `mapMarkerRadius`・`thinMarkers`(§21.4.10)で半径と描く印を決め、`drawRing` で描く。ホバー(押していない `pointermove` で当たった印)はその印だけ不透明度を 1.0 にする。クリックとドラッグは §20.5.4(印のクリックは点群の表示なら `PanoViewService.visit`、パノラマの表示なら `open`)。POI は `PoiService.selected()` の位置。canvas の `cursor` は `default`。
+- 試験の口 `floorMap()`: `{ open, reason, floor, auto, maps, tiles, size, view, panos: [{ imageId, x, y, r }], hidden, camera: { x, y, outside } | null }`(`tiles` は描いたカラーのタイルの数、`size` は canvas の [幅, 高さ]、`hidden` は間引いた印の数、`r` は描いた半径)(camera は描いた位置。外なら縁に寄せた位置で outside: true)(座標は canvas の CSS px)と、`floorMapScreen(x, y)`(サイト座標 → canvas の px)。
 
 #### 21.4.8. Viewport とメニューとプレート
 
@@ -264,6 +334,76 @@ export function inkRgba(ink: Uint8Array): Uint8ClampedArray;
 - メニュー: `ViewMenu` に入力 `pano`(真で「パノラマで見る」を先頭に出す)と `place`(偽で 3D モデルの 3 項目を出さない)を足し、`ViewMenuItem` に `'pano'` を足す。Viewport の `openMenu` は `canPlace()` か「表示するパノラマがあり入れる」のときに開く。選ぶと、開いた位置の点群の印(`PanoViewController.markerAt`)か、当たりの点に最も近いパノラマを開く(当たりが無ければ何もしない)。
 - プレート: `PlateFlyRequest` に `pano: { readonly imageId: number } | null` を足す(代表の読み、無ければ最初の読み)。Viewport の飛ぶの effect は、`pano` があり `PanoViewService.has(id)` で入れるなら `open(id, { target: center })`、開けなければ(`false`)飛ぶ。
 - 試験の口 `panoView()`: `{ kind, currentId, stage, loading, look, position, markers: [{ imageId, x, y }], panos }`。
+
+#### 21.4.9. `floor-map-tiles.ts`(純関数)
+
+```ts
+/** 段 l のタイルの一辺(m) = sizeM / 2^l。 */
+export function tileSide(info: Pick<TiledMapInfo, 'sizeM'>, level: number): number;
+/** タイルの画素(左上が原点の u, v)→ サイト座標の Affine2(機能設計 §20.5.5 の置き方)。 */
+export function tilePlacement(info: TiledMapInfo, node: QuadNode): Affine2;
+/** 画面の 1 px の長さ metersPerPx に合う段(sizeM / (tilePx × 2^l) ≤ metersPerPx の最も浅い l、無ければ depth)。 */
+export function chooseTileLevel(info: TiledMapInfo, metersPerPx: number): number;
+/** 見えている範囲(画面の四隅のサイト座標)に交わるノードのうち、選んだ段に着いたもの・それより浅い子の無いもの(幅優先の順)。 */
+export function visibleTiles(info: TiledMapInfo, nodes: readonly QuadNode[], level: number, corners: readonly (readonly [number, number])[]): number[];
+/** 対象ごとに、自分のタイルがあればそれ、無ければ読めている最も近い祖先の対応する部分(u, v, size は祖先の画像の幅に対する割合)。どちらも無ければ描かない。 */
+export function tileDrawPlan(nodes: readonly QuadNode[], targets: readonly number[], has: (node: number) => boolean): { target: number; source: number; u: number; v: number; size: number }[];
+/** 葉のタイルの四隅の範囲(サイト座標)。ノードが無ければ null。 */
+export function tiledBounds(info: TiledMapInfo, nodes: readonly QuadNode[]): { x0: number; y0: number; x1: number; y1: number } | null;
+/** 出している階に当たるカラーの地図(floorId が FloorView.id と同じもの。無ければ null)。 */
+export function tiledMapForFloor(tiled: readonly TiledMapInfo[], floor: Pick<FloorView, 'id'> | undefined): TiledMapInfo | null;
+```
+
+- `shared/tiled-map.ts` の `parseQuadtree(quadtree, depth): QuadNode[] | null` は bundle-editor の `shared/site-map.ts` と同じ(写した部分を変えるときは BE の側と一緒に直す)。
+
+#### 21.4.10. `map-marker.ts`(印の見た目と大きさ)
+
+```ts
+export const MARKER_RIM_RGB = [51, 51, 51] as const;   export const MARKER_RIM_ALPHA = 0.9;
+export const MARKER_INNER_RATIO = 0.72;                 export const MARKER_INNER_ALPHA = 0.75;
+export const MAP_MARKER_OPACITY = 0.7;                  export const MAP_MARKER_HOVER_OPACITY = 1.0;
+export const MAP_MARKER_RADIUS_M = 0.4;                 export const MAP_MARKER_MIN_PX = 8;
+export const MARKER_THIN_RATIO = 0.6;
+/** 地図の印の画面の半径(px): max(MAP_MARKER_MIN_PX, MAP_MARKER_RADIUS_M ÷ metersPerPx)。 */
+export function mapMarkerRadius(metersPerPx: number): number;
+/** 間引き(貪欲法): 並びの順に、残したどの点とも spacing 以上離れていれば残す。first の点は必ず先に残す。残すかの真偽を同じ順で返す。 */
+export function thinMarkers(points: readonly { x: number; y: number }[], spacing: number, first?: number): boolean[];
+/** canvas に輪の印を描く(外周 → 内側の帯の色。全体に opacity を掛ける)。 */
+export function drawRing(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, inner: string, opacity: number): void;
+```
+
+- AI のラベル付けの点の印(`pano-markers.ts`): 点の直径 `PANO_MARKER_PX` = 14(今のパノラマ 20)、断片のシェーダで r > 0.72 を外周(濃い灰・0.9)、内を中の色(状態で accent・警告の色 `#f59e0b`・白)・0.75 で描き、全体に不透明度(通常 0.7・済み 0.35)を掛ける。`pano-pick.ts` の `PANO_PICK_RADIUS_PX` は 7。
+- 地図の印の中の色は、そのパノラマの撮影の高さの帯の色(§21.4.12 の `heightBand`・`HEIGHT_COLORS`)。
+
+#### 21.4.11. 中央パネルの分割・設定・カーソル
+
+- 設定: `AppSettings.panels.map: { open: boolean; height: number }`、`SettingsPatch.panels.map?: Partial<…>`、`SETTINGS_LIMITS.mapPanel = { min: 120, max: 2000, default: 320 }`、`DEFAULT_SETTINGS.panels.map = { open: true, height: 320 }`。main の `normalizeSettings` は左右と同じ `readPanel` の形で読み(`width` の代わりに `height`)、`parseSettingsPatch` は `left`・`right`・`map` の 3 つを受ける。
+- `splitter.ts`: `MIN_VIEW_PX = 160`、`fitMapHeight(total, height)` = height を [120, max(120, total − 160 − 5)] に挟んだもの、`dragMapHeight(want, total)` も同じ範囲に挟む(total は中央パネルの高さ)。
+- `viewport.ts` の並び: `.stage`(3D 表示。`flex: 1`)→ 断面の帯(出ているとき)→ サイトを開いている間だけ `floor-map-splitter`(開いているとき。`cursor: row-resize`)と `<sv-floor-map>`(開いていれば `fitMapHeight` の高さ、閉じていれば見出しの行だけ)。境目のドラッグは `trackSplitDrag` で、動かす間は表示の高さ、離したら `settings.patch({ panels: { map: { height } } })`。
+- カーソル: `SiteViewController.#applyCursor` はクロップの取っ手と 3D モデルのギズモの形(`grab`・`grabbing`)> 計測の点の掴む形(`grab`・`grabbing`)だけを当て、他は空(矢印)にする。計測の `armed`・`placing` の `crosshair` と POI のホバーの `pointer` は当てない。`<sv-floor-map>` の canvas は `cursor: default`。
+
+#### 21.4.12. 3D 表示の床の円盤(`height-band.ts`・`pano-discs.ts`)
+
+```ts
+export type HeightBand = 'low' | 'medium' | 'high';
+export const HEIGHT_LOW_M = 1.5; export const HEIGHT_HIGH_M = 1.9;
+export const HEIGHT_COLORS: Readonly<Record<HeightBand, string>> = { low: '#AABEDC', medium: '#C8DCC8', high: '#DCBEAA' };
+export const DISC_RADIUS_M = 0.4; export const DISC_MIN_PX = 4; export const DISC_LIFT_M = 0.01;
+/** 撮影の高さ h の帯(h < 1.5 は低、< 1.9 は中、他は高。NaN は中)。 */
+export function heightBand(h: number): HeightBand;
+/** 床の z: floorZ があればそれ、無ければ footprint(§21.4.1)の z。 */
+export function floorZOf(p: Pick<ViewPano, 'position' | 'floorZ'>, floors: readonly FloorView[]): number;
+/** 透視の画面の 1 px の長さ(m): 2 × depth × tan(fov / 2) ÷ heightPx。 */
+export function metersPerPxAt(depth: number, fovDeg: number, heightPx: number): number;
+/** 円盤の拡大率: max(1, DISC_MIN_PX × metersPerPx ÷ DISC_RADIUS_M)。 */
+export function discScale(metersPerPx: number): number;
+/** カーソルの入っている円盤のうち最も手前(画面の中心からの距離 ≤ 画面の半径)。無ければ null。 */
+export function pickDisc(discs: readonly { imageId: number; x: number; y: number; r: number; depth: number }[], x: number, y: number): number | null;
+```
+
+- `PanoDiscs`(three。単体試験で数えない): 円盤ごとに `Mesh(CylinderGeometry(0.4, 0.4, 0.02, 24))` を x 軸まわりに 90° 回して床の z + 0.01 に置き、`MeshBasicMaterial({ map: 輪のテクスチャ(帯の色ごとに共有。128 px の canvas に外周と内側の円), transparent, depthTest: false, depthWrite: false })`・`renderOrder = 2`。`beforeEachRender` で円盤ごとに視点からの奥行きで `discScale` を求めて x・z(円柱の軸の外)へ当てる。ホバーの円盤には、撮影位置に `SphereGeometry(0.16)` の帯の色・不透明度 0.35(`renderOrder` 0.5)、カメラのアイコン(mmview2 の `getCameraIconTexture` と同じ線画を白で描き `SpriteMaterial.color` に帯の色。一辺 0.4 m・`renderOrder` 0.6)、撮影位置から床の z までの `CylinderGeometry(0.016)` の垂線(不透明度 0.6・`renderOrder` 0.3)を出す。`setDiscs(list)`・`setHover(imageId | null)`・`screenDiscs()`(画面の中心・半径・奥行き)・`dispose()`。
+- `PanoViewController`: 点群の表示の印と隣の印を `PanoDiscs` で描く(AI のラベル付けの層が描いている間は点群の表示の円盤を描かず、当たりだけに `PanoMarkers` の点の位置を使う。今までどおり)。`markerAt` と隣の印のクリックは `pickDisc(screenDiscs())`。点群の表示の間は canvas の `pointermove`(止めない)で `pickDisc` を求めて `setHover`。
+- `pano-source.ts` の `parseImageRow` は `scs_floor_location`(数 3 つ)の z を `floorZ` に読む(無い・形が違えば null)。`viewImagesBody` は `scs_floor_location` も残す。
 
 ### 21.5. 定数
 
@@ -275,7 +415,15 @@ export function inkRgba(ink: Uint8Array): Uint8ClampedArray;
 | `PANO_FOV_MIN` / `PANO_FOV_MAX` / `PANO_PITCH_LIMIT` | 30 / 100 / 85(度) | pano-look.ts |
 | `PANO_WHEEL_DEG` | 0.05 | pano-look.ts |
 | `PANO_NEIGHBOUR_M` / `PANO_EYE_HEIGHT_M` | 10 / 1.6 | pano-look.ts |
-| `MAP_SIZE` | 小 240 × 180・大 480 × 360 | floor-map-geom.ts |
+| `SETTINGS_LIMITS.mapPanel` | 120〜2,000・既定 320(px) | bridge-api.ts |
+| `MIN_VIEW_PX` | 160(px) | splitter.ts |
+| `TILED_MAP_MAX_BYTES` / `VIEWER_TILED_KEEP` | 64 MiB / 2 | tiled-map.ts |
+| `MAP_MARKER_RADIUS_M` / `MAP_MARKER_MIN_PX` | 0.4(m)/ 8(px) | map-marker.ts |
+| `MAP_MARKER_OPACITY` / `MAP_MARKER_HOVER_OPACITY` | 0.7 / 1.0 | map-marker.ts |
+| `MARKER_INNER_RATIO` / `MARKER_THIN_RATIO` | 0.72 / 0.6 | map-marker.ts |
+| `PANO_MARKER_PX` / `PANO_PICK_RADIUS_PX` | 14 / 7(px) | pano-pick.ts |
+| `HEIGHT_LOW_M` / `HEIGHT_HIGH_M` | 1.5 / 1.9(m) | height-band.ts |
+| `DISC_RADIUS_M` / `DISC_MIN_PX` / `DISC_LIFT_M` | 0.4(m)/ 4(px)/ 0.01(m) | height-band.ts |
 | `MAP_HIT_PX` | 8 | floor-map-geom.ts |
 | `MAP_FIT_PAD_M` | 3(m) | floor-map-geom.ts |
 | `MAP_CAMERA_INSET_PX` | 8 | floor-map-geom.ts |
@@ -283,7 +431,7 @@ export function inkRgba(ink: Uint8Array): Uint8ClampedArray;
 
 ### 21.6. 単体試験の方針
 
-- 純関数(`viewer-api.ts`・`gridmap.ts` の `gridmapYamlPath`・`parseGridmapYaml`・`readFloorMaps`、`pano-look.ts`、`floor-map-geom.ts`、`floor-map-raster.ts`)は分岐 100%。
+- 純関数(`viewer-api.ts`・`gridmap.ts` の `gridmapYamlPath`・`parseGridmapYaml`・`readFloorMaps`、`tiled-map.ts`・`shared/tiled-map.ts`、`pano-look.ts`、`floor-map-geom.ts`、`floor-map-raster.ts`・`floor-map-tiles.ts`・`map-marker.ts` の式、`splitter.ts` の地図の高さ)は分岐 100%(`drawRing` は canvas の偽で描く順を見る)。
 - `ViewerService` は偽の `PanoSourcePort`・偽の読み手・偽の worker で、一覧の写し・PIN と IVION の引き分け・`.nvr` の 2 件の持ち方・閉じた番号・worker の失敗を見る。分岐 90% 以上。
 - worker の `viewPano` は、`ai-pano.ts` と同じ作り方の小さな `.nvr`(正距円筒の型)を偽の復号器・符号化器で通して、横幅と応答の形を見る。
 - PIN の足した項目は、古い記録を読めること・`images` と置き方の記録を足すこと・`viewerStore` の 4 つの引き方を見る。
@@ -292,5 +440,8 @@ export function inkRgba(ink: Uint8Array): Uint8ClampedArray;
 ### 21.7. E2E の見本
 
 - 見本のサイト `e2e/fake-ivion/pano-map-site.ts`(ID 140、「地図棟」): データセット 1 つに、撮影位置の違う 3 枚のパノラマ(AI の見本と同じ作り方の正距円筒。物の方向の印を描く)と、本物の PNG のグリッドマップと `.yaml`、階 2 つの `site_model` を持つ。
+- 偽 IVION の `SiteDef` に `tiledMaps?: { id, floorId, bundle, file, nvr, sizeM, tilePx, depth, quadtree, center, yaw }[]` を足す。在れば `GET /api/site/{id}/tiled_maps` が本物と同じ項目の行を返し、`prefix_in_site` が `datasets_web/<bundle>` の署名で `/_cdn/<サイト>/datasets_web/<bundle>/<file>` を配る。地図棟は 1F に、部屋の壁と床を色で描いた深さ 2 の四分木(根 + 子 4 + 孫 4。部屋の範囲だけ)のカラーの地図を持つ。
 - 偽 IVION の `DatasetDef` に `gridmapImage?: { png: Buffer; yaml: string }` を足す。在れば `gridmap()` はその PNG を返し、`maps/<名前>.yaml` の経路で置き方を返す。無いデータセットの `.yaml` は 404(今までどおり)。
+- `e2e/pano-map.spec.ts` に足す見本: (4) 地図の区画が中央パネルの下に出て、1F はカラーのタイル(口 F の tiles > 0・maps 0)、2F はタイルが無いのでグリッドマップ(tiles 0・maps 1)で描く。境目のドラッグで区画の高さが変わって設定に残り、閉じる・開くも設定に残る。地図と 3D 表示の印の上でカーソルが `auto`(矢印)。印の半径が 8 px 以上で、縮めると間引かれる。
+- `e2e/kke.spec.ts` に足す見本: 本物の kke で「RVCテスト２」を開き、地図の区画に 10FL のカラーのタイルが描かれ(tiles > 0)、パノラマの印が出ることを確かめ、スクリーンショットを残す(読み取りだけ。パスワードが無ければ skip)。
 - `e2e/pano-map.spec.ts`: (1) 印のダブルクリックでパノラマへ入り、粗い → 細かい、ドラッグとホイール、隣の印で移る、Escape で戻ると視点が撮影位置 (2) 地図が出て、パノラマの印のクリックで開き、印の外のクリックで視点が移る (3) プレートの見本のサイトで読み取りを行い、一覧で記録を選ぶとパノラマが開いてプレートの中心が画面の中央の近くにある。

@@ -67,11 +67,11 @@ test('POI(見本) 印・ホバー・クリック・一覧から視点の移動',
   expect(fake.records.some((r) => r.url.includes('elsewhere.png'))).toBe(false);
   expect(new Set(icons.map((r) => r.subPath)).size).toBe(icons.length);
 
-  // ホバー: 吹き出しにタイトルと種別名、カーソルは指。
+  // ホバー: 吹き出しにタイトルと種別名、カーソルは矢印のまま(機能設計 §20.2)。
   const exit = await markerAt(app, 502);
   await app.page.mouse.move(exit.x, exit.y);
   await expect(app.testId('poi-tooltip')).toHaveText(/非常口\s*非常口/);
-  await expect(app.testId('view-canvas')).toHaveCSS('cursor', 'pointer');
+  await expect(app.testId('view-canvas')).toHaveCSS('cursor', 'auto');
 
   // クリック: 右パネルの最上部に詳細。説明は HTML を除いた文で、スクリプトは動かない。
   await app.page.mouse.click(exit.x, exit.y);

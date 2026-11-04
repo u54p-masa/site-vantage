@@ -9,7 +9,7 @@ import { PANO_VIEW_NOTICE, PanoViewService, type PanoViewPort } from '../../../s
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
 import type { PanoLook } from '../../../src/renderer/view/pano-look.ts';
 
-const pano = (imageId: number, datasetId: number, x: number, y = 0, extra: Partial<ViewPano> = {}): ViewPano => ({ imageId, datasetId, position: [x, y, 1.5], quaternion: [1, 0, 0, 0], hidden: false, ...extra });
+const pano = (imageId: number, datasetId: number, x: number, y = 0, extra: Partial<ViewPano> = {}): ViewPano => ({ imageId, datasetId, position: [x, y, 1.5], quaternion: [1, 0, 0, 0], hidden: false, floorZ: null, ...extra });
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
@@ -24,16 +24,22 @@ const deferred = <T,>(): Deferred<T> => {
   return { promise, resolve };
 };
 
-/** 偽の 3D 表示の口(実物の PanoViewPort の形)。 */
+/** 偽の 3D 表示の口(実物の PanoViewPort の形)。実物と同じく、入ると視点が撮影位置へ移り、戻っても視点はそこに残る。visit は動きを待たずに移す。 */
 function port(camera: CloudCamera | null = { position: [0, 0, 0], yaw: 30, pitch: -10, fov: 60 }) {
   const log: string[] = [];
   let look: PanoLook | null = null;
-  const p: PanoViewPort & { log: string[]; entered: { pano: ViewPano; look: PanoLook }[] } = {
+  const p: PanoViewPort & { log: string[]; entered: { pano: ViewPano; look: PanoLook }[]; camera: CloudCamera | null } = {
     log,
     entered: [],
+    camera,
+    visit(position) {
+      log.push(`visit ${position.join(',')}`);
+      if (p.camera !== null) p.camera = { ...p.camera, position };
+    },
     enter(pano, l, image) {
       look = l;
       p.entered.push({ pano, look: l });
+      if (p.camera !== null) p.camera = { ...p.camera, position: pano.position };
       log.push(`enter ${pano.imageId} ${(image as unknown as { tag: string }).tag}`);
     },
     setImage(id, image) {
@@ -46,7 +52,7 @@ function port(camera: CloudCamera | null = { position: [0, 0, 0], yaw: 30, pitch
     get look() {
       return look;
     },
-    cloudCamera: () => camera,
+    cloudCamera: () => p.camera,
   };
   return p;
 }
@@ -238,7 +244,7 @@ describe('UT-2963 隣の印は水平に 10 m 以内の他の表示するパノ�
     await opened(h);
     expect(h.service.neighbourMarkers()).toEqual([]);
     await h.service.open(1);
-    expect(h.service.neighbourMarkers()).toEqual([{ imageId: 2, foot: [5, 0, 0] }]);
+    expect(h.service.neighbourMarkers()).toEqual([{ imageId: 2, camera: [5, 0, 1.5], floorZ: 0, band: 'medium' }]);
   });
 });
 
@@ -269,5 +275,24 @@ describe('UT-W1602 一覧の読みの途中でサイトが替わると古い一�
     expect(h.service.reason()).toBe('failed');
     await h.service.handleChanged(7);
     expect(h.service.probe()).toMatchObject({ kind: 'cloud', currentId: null, panos: 0, reason: 'failed' });
+  });
+});
+
+describe('UT-2998 visit は点群の表示のまま撮影位置へ動かして直前のパノラマにし、上部の切り替えは視点が直前のパノラマの 1 m 以内ならそれ、外なら最も近いものを開く', () => {
+  it('a visit・b 1 m 以内・c 外', async () => {
+    const h = harness({ panos: [pano(1, 1, 0), pano(2, 1, 10), pano(3, 1, 20)] });
+    const p = await opened(h, port({ position: [0, 0, 1.5], yaw: 0, pitch: 0, fov: 60 }));
+    h.service.visit(3);
+    expect(p.log.at(-1)).toBe('visit 20,0,1.5');
+    expect(h.service.kind()).toBe('cloud');
+    p.camera = { ...p.camera!, position: [20.5, 0, 1.5] };
+    h.service.toggle('pano');
+    await flush();
+    expect(h.service.current()?.imageId).toBe(3);
+    h.service.toggle('cloud');
+    p.camera = { ...p.camera!, position: [9, 0, 1.5] };
+    h.service.toggle('pano');
+    await flush();
+    expect(h.service.current()?.imageId).toBe(2);
   });
 });

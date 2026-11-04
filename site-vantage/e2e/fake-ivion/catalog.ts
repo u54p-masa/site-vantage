@@ -40,6 +40,27 @@ export interface SiteDef {
   readonly pois?: PoiCatalog;
   /** パノラマ写真(位置と向きつき。ai-pano.ts)。無ければ表示できるデータセットごとに既定の 2 枚。 */
   readonly panoramas?: readonly PanoDef[];
+  /** カラーの地図(IVION の tiled_maps の行と、bundle の接頭辞の下の maps-<k>.nvr。機能設計 §20.5.5。無ければ tiled_maps は空の配列)。 */
+  readonly tiledMaps?: readonly TiledMapDef[];
+}
+
+/** カラーの地図 1 階(本物の kke の行と同じ項目を返す)。 */
+export interface TiledMapDef {
+  readonly id: number;
+  readonly floorId: number;
+  /** bundle_<UUID> の区間(datasets_web/ の下)。 */
+  readonly bundle: string;
+  /** bundle の下のパス(maps/building_1/maps-1.nvr)。 */
+  readonly file: string;
+  readonly nvr: Buffer;
+  readonly sizeM: number;
+  readonly tilePx: number;
+  readonly depth: number;
+  readonly quadtree: string;
+  /** 根の中心(サイト座標)と高さ。 */
+  readonly center: readonly [number, number, number];
+  /** 向き(度。z 軸まわり)。 */
+  readonly yawDeg: number;
 }
 
 export type Catalog = readonly SiteDef[];

@@ -1,8 +1,9 @@
-// パノラマの印の three のオブジェクト(詳細設計 §15.10.4、機能設計 §14.5.3)。全部の印を 1 つの Points にし、画面の直径 10 px の円で描く。
-// 色の属性で白抜き(選んでいない)・選択(強調の色)・今のパノラマ(強調の色に輪を重ねる)・済み(薄く)を分ける。点の上に重ねるので深度の判定を切る。
+// AI のラベル付けのパノラマの印の three のオブジェクト(詳細設計 §15.10.4・§21.4.10、機能設計 §14.5.3・§20.5.6)。全部の印を 1 つの Points にし、画面の直径 14 px の輪で描く。
+// 状態の属性で通常(中が強調の色)・選択(中が警告の色)・今のパノラマ(大きく、中が白)・済み(薄く)を分ける。点の上に重ねるので深度の判定を切る。
 // 位置は印の箱の最小の角を Points.position に置き、頂点はそこからの相対で持つ(§5.6 と同じく単精度の桁落ちを避ける)。
 // 押した印の判定は pano-pick.ts の pickMarker(純関数)で、このファイルは単体試験で数えない(vitest.config.ts の除外)。
 import { BufferAttribute, BufferGeometry, Color, Points, ShaderMaterial, type Scene } from 'three';
+import { MAP_MARKER_OPACITY, MARKER_INNER_ALPHA, MARKER_INNER_RATIO, MARKER_RIM_ALPHA, MARKER_RIM_RGB } from './map-marker.ts';
 import { PANO_MARKER_PX } from './pano-pick.ts';
 
 /** 印の状態(頂点の属性の値)。 */
@@ -19,7 +20,7 @@ export interface PanoMarkerDraw {
 /** 点群と POI の印の間に描く。 */
 export const PANO_RENDER_ORDER = 9;
 
-const f = (n: number): string => n.toFixed(1);
+const f = (n: number): string => n.toFixed(3);
 
 const VERTEX_SHADER = `
 attribute float aState;
@@ -27,12 +28,14 @@ uniform float uPixelRatio;
 varying float vState;
 void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  // 今のパノラマは輪を重ねるので一回り大きく描く。
+  // 今のパノラマは一回り大きく描く。
   gl_PointSize = (aState > 1.5 && aState < 2.5 ? ${f(PANO_MARKER_PX + 6)} : ${f(PANO_MARKER_PX)}) * uPixelRatio;
   vState = aState;
 }
 `;
 
+// 輪(mmview2 の高さ別表示の印と同じ。機能設計 §20.5.6): 外周の濃い灰(${MARKER_RIM_ALPHA})と、半径 ${MARKER_INNER_RATIO} 倍の中の色(${MARKER_INNER_ALPHA})。
+// 中の色は 通常 = 強調の色・選んだ = 警告の色・今の = 白。全体の不透明度は 通常 ${MAP_MARKER_OPACITY}・済み 0.35・選んだと今の 1.0。
 const FRAGMENT_SHADER = `
 uniform vec3 uAccent;
 varying float vState;
@@ -40,24 +43,16 @@ void main() {
   vec2 p = gl_PointCoord - 0.5;
   float r = length(p) * 2.0;
   if (r > 1.0) discard;
-  float current = vState > 1.5 && vState < 2.5 ? 1.0 : 0.0;
-  float inner = current > 0.5 ? ${f(PANO_MARKER_PX / (PANO_MARKER_PX + 6))} : 1.0;
-  if (current > 0.5 && r > inner) {
-    // 今のパノラマの輪。
-    gl_FragColor = vec4(uAccent, r > inner + 0.12 ? 1.0 : 0.0);
-    if (gl_FragColor.a < 0.5) discard;
+  bool selected = vState > 0.5 && vState < 1.5;
+  bool current = vState > 1.5 && vState < 2.5;
+  bool done = vState > 2.5;
+  float opacity = done ? 0.35 : (selected || current) ? 1.0 : ${f(MAP_MARKER_OPACITY)};
+  if (r > ${f(MARKER_INNER_RATIO)}) {
+    gl_FragColor = vec4(${f(MARKER_RIM_RGB[0] / 255)}, ${f(MARKER_RIM_RGB[1] / 255)}, ${f(MARKER_RIM_RGB[2] / 255)}, ${f(MARKER_RIM_ALPHA)} * opacity);
     return;
   }
-  float rr = r / inner;
-  if (vState < 0.5) {
-    // 白抜き: 白い縁と透けた中。
-    if (rr < 0.6) discard;
-    gl_FragColor = vec4(1.0, 1.0, 1.0, 1.0);
-    return;
-  }
-  vec3 fill = rr > 0.8 ? vec3(1.0) : uAccent;
-  float alpha = vState > 2.5 ? 0.4 : 1.0;
-  gl_FragColor = vec4(fill, alpha);
+  vec3 inner = current ? vec3(1.0) : selected ? vec3(0.961, 0.620, 0.043) : uAccent;
+  gl_FragColor = vec4(inner, ${f(MARKER_INNER_ALPHA)} * opacity);
 }
 `;
 

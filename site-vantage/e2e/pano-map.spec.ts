@@ -82,7 +82,7 @@ async function openMapSite(): Promise<AppHandle> {
   return launched;
 }
 
-test('パノラマの表示の見本 印のダブルクリックで入り、写真の向きが点群と合い、見回し・隣へ移る・Escape で撮影位置から点群を見る', async () => {
+test('パノラマの表示の見本 印のクリックで点群のまま撮影位置へ動き、上部の切り替えで入り、写真の向きが点群と合い、見回し・隣へ移る・Escape で撮影位置から点群を見る', async () => {
   test.setTimeout(6 * 60_000);
   const a = await openMapSite();
   const before = await panoProbe(a);
@@ -91,12 +91,24 @@ test('パノラマの表示の見本 印のダブルクリックで入り、写�
   await expect(a.testId('view-kind-pano')).toBeEnabled();
   await a.shot('cloud');
 
-  // 印 2 をダブルクリックして入る。点群の視点の向きを引き継ぐ。
+  // 印 2 をクリックすると、点群の表示のまま撮影位置へ動く(向きと画角は保つ。機能設計 §20.3.7)。
   const box = (await a.testId('view-canvas').boundingBox())!;
   const m2 = before.markers.find((m) => m.imageId === 2)!;
-  await a.page.mouse.dblclick(box.x + m2.x, box.y + m2.y);
-  await expect.poll(async () => (await panoProbe(a)).kind).toBe('pano');
+  expect(m2.r, '印の画面の半径').toBeGreaterThanOrEqual(4);
+  await a.page.mouse.click(box.x + m2.x, box.y + m2.y);
+  await expect.poll(async () => {
+    const pos = (await panoProbe(a)).position!;
+    return Math.hypot(pos[0]! - mapPanoSite(2)[0], pos[1]! - mapPanoSite(2)[1], pos[2]! - mapPanoSite(2)[2]);
+  }, { message: '印のクリックで撮影位置へ動かない' }).toBeLessThan(0.01);
   let p = await panoProbe(a);
+  expect(p.kind).toBe('cloud');
+  expect(p.camera).toEqual(before.camera);
+  await a.shot('cloud-visited');
+
+  // 上部の切り替えで、動いたパノラマ 2 に入る。点群の視点の向きを引き継ぐ。
+  await a.testId('view-kind-pano').click();
+  await expect.poll(async () => (await panoProbe(a)).kind).toBe('pano');
+  p = await panoProbe(a);
   expect(p.currentId).toBe(2);
   expect(p.cloudVisible).toBe(false);
   p.position!.forEach((v, i) => expect(v).toBeCloseTo(mapPanoSite(2)[i]!, 6));
@@ -154,11 +166,13 @@ test('パノラマの表示の見本 印のダブルクリックで入り、写�
   await expect.poll(async () => (await panoProbe(a)).kind).toBe('cloud');
 });
 
-test('フロアマップの見本 地図が出て、パノラマの印のクリックで開き、印の外のクリックで視点が移り、階を選べる', async () => {
+test('フロアマップの見本 カラーの地図が出て、印のクリックで点群のまま動き、印の外のクリックで視点が移り、階を選べる', async () => {
   test.setTimeout(6 * 60_000);
   const a = await openMapSite();
   await expect(a.testId('floor-map')).toBeVisible();
-  await expect.poll(async () => (await mapProbe(a)).drawn?.maps ?? 0, { message: '地図の画像が描かれない' }).toBe(1);
+  // 1F はカラーの地図のタイル(グリッドマップは描かない。機能設計 §20.5.5)。
+  await expect.poll(async () => (await mapProbe(a)).drawn?.tiles ?? 0, { message: 'カラーの地図のタイルが描かれない' }).toBeGreaterThan(0);
+  expect((await mapProbe(a)).drawn!.maps).toBe(0);
   let m = await mapProbe(a);
   expect(m.reason).toBeNull();
   expect(m.floors).toBe(2);
@@ -167,24 +181,24 @@ test('フロアマップの見本 地図が出て、パノラマの印のクリ�
   expect(m.drawn!.camera).not.toBeNull();
   await a.shot('map');
 
-  // 大きさの切り替えと閉じる・開く。
-  await a.testId('floor-map-size').click();
-  await expect.poll(async () => (await mapProbe(a)).large).toBe(true);
+  // 閉じる・開く。
   await a.testId('floor-map-close').click();
   await expect(a.testId('floor-map-open')).toBeVisible();
   await a.testId('floor-map-open').click();
   await expect(a.testId('floor-map-canvas')).toBeVisible();
 
-  // パノラマ 1 の印のクリックでパノラマ 1 を開く。
+  // パノラマ 1 の印のクリックで、点群の表示のまま撮影位置へ動く(機能設計 §20.5.4)。
   const canvas = (await a.testId('floor-map-canvas').boundingBox())!;
   await expect.poll(async () => (await mapProbe(a)).drawn?.panos.length ?? 0).toBe(3);
   m = await mapProbe(a);
   const p1 = m.drawn!.panos.find((x) => x.imageId === 1)!;
   await a.page.mouse.click(canvas.x + p1.x, canvas.y + p1.y);
-  await expect.poll(async () => (await panoProbe(a)).currentId).toBe(1);
-  await a.shot('map-pano');
-  await a.testId('view-kind-cloud').click();
-  await expect.poll(async () => (await panoProbe(a)).kind).toBe('cloud');
+  await expect.poll(async () => {
+    const pos = (await panoProbe(a)).position!;
+    return Math.hypot(pos[0]! - mapPanoSite(1)[0], pos[1]! - mapPanoSite(1)[1]);
+  }, { message: '地図の印のクリックで撮影位置へ動かない' }).toBeLessThan(0.01);
+  expect((await panoProbe(a)).kind).toBe('cloud');
+  await a.shot('map-visited');
 
   // 印の外(部屋の (6, 1.5)。パノラマから 2.5 m 離す)のクリックで、その位置の床 + 1.6 m へ視点が移る。
   const target: [number, number] = [MAP_SHIFT[0] + 6, MAP_SHIFT[1] + 1.5];
@@ -205,6 +219,10 @@ test('フロアマップの見本 地図が出て、パノラマの印のクリ�
   await expect.poll(async () => (await mapProbe(a)).floor).toBe(1);
   expect((await mapProbe(a)).auto).toBe(false);
   await expect.poll(async () => (await mapProbe(a)).drawn?.panos.length ?? -1).toBe(0);
+  // 2F はカラーの地図が無い(データセットのグリッドマップはパノラマの多い 1F に置く)。
+  await expect.poll(async () => (await mapProbe(a)).drawn?.tiles ?? -1).toBe(0);
+  expect((await mapProbe(a)).drawn!.maps).toBe(0);
+  await a.shot('map-2f');
   await a.testId('floor-map-floor').selectOption('auto');
   await expect.poll(async () => (await mapProbe(a)).floor).toBe(0);
 });
@@ -257,4 +275,98 @@ test('プレートからパノラマの見本 一覧で記録を選ぶと、代�
   expect(Math.abs(at!.y - canvas.height / 2)).toBeLessThan(canvas.height * 0.1);
   await expect(a.testId('plate-detail')).toBeVisible();
   await a.shot('plate-pano');
+});
+
+/** 中央の地図の区画と 3D 表示の大きさ。 */
+async function paneBoxes(a: AppHandle): Promise<{ map: { x: number; y: number; width: number; height: number }; view: { x: number; y: number; width: number; height: number } }> {
+  return { map: (await a.testId('floor-map').boundingBox())!, view: (await a.testId('view-canvas').boundingBox())! };
+}
+
+test('FT-1510〜FT-1512 の見本 地図の区画が中央パネルの下に分かれて高さを変えられ、印は輪で 8 px 以上・縮めると間引き、3D の床の円盤のホバーで飾りが出て、カーソルは矢印のまま', async () => {
+  test.setTimeout(6 * 60_000);
+  const a = await openMapSite();
+  await expect.poll(async () => (await mapProbe(a)).drawn?.tiles ?? 0).toBeGreaterThan(0);
+  // FT-1510: 区画は 3D 表示のすぐ下で横幅が同じ。既定の高さ 320 px。
+  const b = await paneBoxes(a);
+  expect(Math.abs(b.map.y - (b.view.y + b.view.height))).toBeLessThanOrEqual(6);
+  expect(Math.abs(b.map.width - b.view.width)).toBeLessThanOrEqual(1);
+  expect(b.map.height).toBeCloseTo(320, -1);
+  let m = await mapProbe(a);
+  expect(m.drawn!.size[1]).toBeGreaterThan(250);
+  await a.shot('split-default');
+  const sp = (await a.testId('floor-map-splitter').boundingBox())!;
+  await a.page.mouse.move(sp.x + sp.width / 2, sp.y + sp.height / 2);
+  await a.page.mouse.down();
+  for (let i = 1; i <= 10; i++) await a.page.mouse.move(sp.x + sp.width / 2, sp.y + sp.height / 2 - i * 10);
+  await a.page.mouse.up();
+  const b2 = await paneBoxes(a);
+  expect(b2.map.height - b.map.height).toBeCloseTo(100, -1);
+  expect(b.view.height - b2.view.height).toBeCloseTo(100, -1);
+  await expect.poll(async () => (await mapProbe(a)).drawn!.size[1] - m.drawn!.size[1]).toBeGreaterThan(90);
+  await a.shot('split-dragged');
+
+  // FT-1511: 印は 8 px 以上の輪で、中が撮影の高さ 1.5 m の帯(中 #C8DCC8)の色。縮めると間引く。
+  m = await mapProbe(a);
+  expect(m.drawn!.panos.every((p) => p.r >= 8)).toBe(true);
+  const canvas = (await a.testId('floor-map-canvas').boundingBox())!;
+  const img = decodePng(await a.testId('floor-map-canvas').screenshot());
+  const p2 = m.drawn!.panos.find((p) => p.imageId === 2)!;
+  const sx = img.width / canvas.width;
+  const at = (Math.round(p2.y * sx) * img.width + Math.round(p2.x * sx)) * 3;
+  const inner = [img.rgb[at]!, img.rgb[at + 1]!, img.rgb[at + 2]!];
+  console.log(`pano-map: 印 2 の中の色 ${inner.join(',')}`);
+  expect(inner[1]!).toBeGreaterThan(inner[0]!);
+  await a.page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+  for (let i = 0; i < 12; i++) await a.page.mouse.wheel(0, 300);
+  await expect.poll(async () => (await mapProbe(a)).drawn?.hidden ?? 0, { message: '縮めても印が間引かれない' }).toBeGreaterThan(0);
+  await a.shot('map-thinned');
+
+  // FT-1512: 3D 表示の床の円盤のホバーで濃くなり、カメラのアイコンと球と垂線が出る。カーソルは矢印のまま。
+  const view = (await a.testId('view-canvas').boundingBox())!;
+  const d2 = (await panoProbe(a)).markers.find((x) => x.imageId === 2)!;
+  await a.page.mouse.move(view.x + d2.x, view.y + d2.y);
+  await expect.poll(async () => (await panoProbe(a)).hover).toBe(2);
+  expect((await panoProbe(a)).decor).toBe(true);
+  await expect(a.testId('view-canvas')).toHaveCSS('cursor', 'auto');
+  await a.shot('disc-hover');
+  const mk = (await mapProbe(a)).drawn!.panos[0]!;
+  await a.page.mouse.move(canvas.x + mk.x, canvas.y + mk.y);
+  await expect(a.testId('floor-map-canvas')).toHaveCSS('cursor', 'default');
+
+  // FT-1510: 閉じると見出しの行だけ、開くとドラッグの後の高さ。開閉と高さは設定に残り、起動し直しても同じ。
+  await a.testId('floor-map-close').click();
+  await expect(a.testId('floor-map-canvas')).toHaveCount(0);
+  expect((await paneBoxes(a)).map.height).toBeLessThan(40);
+  await a.testId('floor-map-open').click();
+  await expect(a.testId('floor-map-canvas')).toBeVisible();
+  expect((await paneBoxes(a)).map.height).toBeCloseTo(b2.map.height, -1);
+  await a.testId('floor-map-close').click();
+  await expect(a.testId('floor-map-canvas')).toHaveCount(0);
+  type Settings = { panels: { map: { open: boolean; height: number } } };
+  const read = (): Promise<Settings> => a.page.evaluate(async () => {
+    const r = await (globalThis as unknown as { siteVantage: { settingsGet(): Promise<{ ok: boolean; value: { settings: Settings } }> } }).siteVantage.settingsGet();
+    return r.value.settings;
+  });
+  const saved = (await read()).panels.map;
+  expect(saved.open).toBe(false);
+  expect(saved.height).toBeCloseTo(b2.map.height, -1);
+  await a.close();
+  await a.launch();
+  expect((await read()).panels.map).toEqual(saved);
+});
+
+test('フロアマップの見本 カラーの地図のタイルが取れないサイトはグリッドマップ(墨)に戻す', async () => {
+  test.setTimeout(4 * 60_000);
+  fake = await FakeIvion.start({ catalog: 'none', extraSites: [await panoMapSite()] });
+  fake.setSiteModel(MAP_SITE_ID, mapSiteModel());
+  fake.inject({ path: `/_cdn/${MAP_SITE_ID}/datasets_web/bundle_`, action: { type: 'status', status: 404 } });
+  const a = new AppHandle({ caseId: 'pano-map-fallback' });
+  app = a;
+  await a.launch();
+  await a.loginWithMandate(fake, fake.F1, 'inst1');
+  await a.openSite(MAP_SITE_NAME);
+  await a.waitSettled();
+  await expect.poll(async () => (await mapProbe(a)).drawn?.maps ?? 0, { message: 'グリッドマップに戻らない' }).toBe(1);
+  expect((await mapProbe(a)).drawn!.tiles).toBe(0);
+  await a.shot('map-fallback');
 });

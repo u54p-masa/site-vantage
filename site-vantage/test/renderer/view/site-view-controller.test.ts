@@ -884,12 +884,12 @@ describe('機能の間の入力の取り合いと表示の範囲(詳細設計 §
     return { ...h, canvas };
   };
 
-  it('UT-857 カーソルはクロップの取っ手 > 計測の道具 > POI の印のホバーの順で、POI のホバーで上書きしない', () => {
+  it('UT-857 カーソルはクロップの取っ手の掴む形だけを当て、計測の道具と POI の印のホバーでは形を変えない', () => {
     const h = measured();
     h.c.setPoiState(null, 1);
-    expect(h.canvas.style.cursor).toBe('pointer');
+    expect(h.canvas.style.cursor).toBe('');
     h.c.measure!.setTool('distance');
-    expect(h.canvas.style.cursor).toBe('crosshair');
+    expect(h.canvas.style.cursor).toBe('');
     h.c.setCrop(cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] }));
     const [x, y] = handleAt(h.c, 'face:z+');
     h.c.navigator.move(x, y);
@@ -903,7 +903,7 @@ describe('機能の間の入力の取り合いと表示の範囲(詳細設計 §
     h.c.setCrop(null);
     h.c.navigator.move(2, 2);
     h.c.measure!.setTool(null);
-    expect(h.canvas.style.cursor).toBe('pointer');
+    expect(h.canvas.style.cursor).toBe('');
     h.c.setPoiState(null, null);
     expect(h.canvas.style.cursor).toBe('');
   });

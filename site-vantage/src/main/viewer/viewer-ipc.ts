@@ -2,11 +2,11 @@
 // 形を shared/viewer-api.ts の検証関数で確かめて ViewerService へ渡す。違反は ViewerService へ渡さず invalidArgument にする。
 import type { IpcMain, WebContents } from 'electron';
 import type { Result, ResultError } from '../../shared/result.ts';
-import { VIEWER_CHANNELS as C, isViewHandle, parseViewPanoImageRequest } from '../../shared/viewer-api.ts';
+import { VIEWER_CHANNELS as C, isViewHandle, parseTiledMapRequest, parseViewPanoImageRequest } from '../../shared/viewer-api.ts';
 import { type IpcRecord, createRegistrar } from '../ipc.ts';
 import type { ViewerService } from './viewer-service.ts';
 
-export type ViewerHandlers = Pick<ViewerService, 'panoramas' | 'panoImage' | 'floorMaps'>;
+export type ViewerHandlers = Pick<ViewerService, 'panoramas' | 'panoImage' | 'floorMaps' | 'tiledMap'>;
 
 /** Result の失敗を運ぶ例外(createRegistrar が toResultError の値を写す)。 */
 class ViewerResultError extends Error {
@@ -41,4 +41,9 @@ export function registerViewerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () =
     return unwrap(handlers.panoImage(request));
   });
   handle(C.floorMaps, (v) => unwrap(handlers.floorMaps(h(v))));
+  handle(C.tiledMap, (v) => {
+    const request = parseTiledMapRequest(v);
+    if (request === null) throw invalid();
+    return unwrap(handlers.tiledMap(request));
+  });
 }

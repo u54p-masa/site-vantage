@@ -5,19 +5,21 @@
 
 cases:
   - id: FT-1500
-    title: 点群の表示にパノラマの位置の印が出て、印のダブルクリックでそのパノラマのパノラマの表示に入り、点群の向きを引き継ぐ
+    title: 点群の表示にパノラマの位置の印が出て、印のクリックでは点群の表示のまま撮影位置へ動き、上部の切り替えでそのパノラマに入って点群の向きを引き継ぐ
     origin: agent
     status: active
     priority: high
     req_ref: "AC-640, AC-645"
-    design_ref: "functional-design.md §20.3.1, §20.3.6"
+    design_ref: "functional-design.md §20.3.1, §20.3.6, §20.3.7"
     precondition: "接続先: 偽。地図棟を開き、落ち着くまで待つ。"
     steps:
       - "口 V の kind・markers と、view-kind-pano の disabled を読む。口 V の camera を控える。"
-      - "markers のパノラマ 2 の位置をダブルクリックする。"
+      - "markers のパノラマ 2 の位置をクリックし、動きが止まるまで待って口 V を読む。"
+      - "view-kind-pano を押し、口 V を読む。"
     expected:
       - "kind が cloud で markers が 3 つ。view-kind-pano が有効。"
-      - "kind が pano・currentId が 2・cloudVisible が偽になり、position がパノラマ 2 の撮影位置(56, 64, 1.5)、look の yaw が控えた camera の yaw と同じ。"
+      - "kind が cloud のまま、position がパノラマ 2 の撮影位置(56, 64, 1.5)、camera の yaw・pitch・画角が控えたものと同じ。"
+      - "kind が pano・currentId が 2・cloudVisible が偽になり、look の yaw が控えた camera の yaw と同じ。"
     cleanup: "§2.6"
 
   - id: FT-1501
@@ -97,7 +99,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-1506
-    title: フロアマップに地図と今の視点・パノラマの印が描かれ、大きさの切り替えと閉じる・開くができる
+    title: フロアマップに地図と今の視点・パノラマの印が描かれ、閉じる・開くができる
     origin: agent
     status: active
     priority: high
@@ -106,14 +108,14 @@ cases:
     precondition: "接続先: 偽。地図棟を開き、落ち着くまで待つ。"
     steps:
       - "floor-map の有無と、口 F の reason・floors・auto・floor・drawn を読む。"
-      - "floor-map-size を押し、口 F の large を読む。floor-map-close を押し、floor-map-open の有無を読む。floor-map-open を押す。"
+      - "floor-map-close を押し、floor-map-open の有無を読む。floor-map-open を押す。"
     expected:
-      - "floor-map が出て、reason が null・floors が 2・auto が真・floor が 0(パノラマのある 1F)、drawn の maps が 1、パノラマの印が 3 つ、視点の位置がある。"
-      - "large が真になる。閉じると floor-map-open だけが出て、押すと floor-map-canvas が出る。"
+      - "floor-map が出て、reason が null・floors が 2・auto が真・floor が 0(パノラマのある 1F)、drawn の tiles が 1 以上(1F はカラーの地図)、パノラマの印が 3 つ、視点の位置がある。"
+      - "閉じると floor-map-open だけが出て、押すと floor-map-canvas が出る。"
     cleanup: "§2.6"
 
   - id: FT-1507
-    title: フロアマップのパノラマの印のクリックでそのパノラマが開き、印の外のクリックで視点がその位置の床 + 1.6 m へ移る
+    title: 点群の表示でフロアマップのパノラマの印をクリックすると点群のまま撮影位置へ動き、印の外のクリックで視点がその位置の床 + 1.6 m へ移る
     origin: agent
     status: active
     priority: high
@@ -121,10 +123,10 @@ cases:
     design_ref: "functional-design.md §20.5.4"
     precondition: "FT-1506 の後。"
     steps:
-      - "口 F の drawn のパノラマ 1 の位置をクリックし、口 V を読む。view-kind-cloud を押す。"
+      - "口 F の drawn のパノラマ 1 の位置をクリックし、動きが止まるまで待って口 V を読む。"
       - "サイト座標 (56, 61.5) を口 F の view で地図の canvas の位置へ写してクリックし、口 V の position を読む。"
     expected:
-      - "kind が pano・currentId が 1。"
+      - "kind が cloud のまま、position がパノラマ 1 の撮影位置。"
       - "position の x・y が (56, 61.5) から 0.2 m 以内、z が 1F の床 −0.5 + 1.6 = 1.1。"
     cleanup: "§2.6"
 
@@ -158,4 +160,70 @@ cases:
     expected:
       - "kind が pano になり、plate-detail が出る。"
       - "写した位置と 3D 表示の中央の差が、横・縦とも 3D 表示の大きさの 10% 未満。"
+    cleanup: "§2.6"
+
+  - id: FT-1510
+    title: 地図の区画が中央パネルの下に分かれて出て、境目のドラッグで高さが変わり、高さと開閉が次の起動に残る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-649"
+    design_ref: "functional-design.md §20.2, §20.5.7"
+    precondition: "接続先: 偽。地図棟を開き、落ち着くまで待つ。"
+    steps:
+      - "floor-map と view-canvas の位置と大きさ、口 F の size を読む。"
+      - "floor-map-splitter を 100 px 上へドラッグし、floor-map の高さと口 F の size を読む。"
+      - "floor-map-close を押してアプリを起動し直し、地図棟を開く。floor-map-open を押す。"
+    expected:
+      - "floor-map が view-canvas のすぐ下にあり、横幅が同じ。高さは 320 px(既定)で、size の高さが canvas の高さと同じ。"
+      - "floor-map が 100 px 高くなり、view-canvas が 100 px 低くなる。size の高さも 100 px 増える。"
+      - "起動し直すと見出しの行だけが出て(floor-map-canvas が無い)、開くとドラッグの後の高さで出る。"
+    cleanup: "§2.6"
+
+  - id: FT-1511
+    title: 1F はカラーの地図のタイルで描かれ、タイルの取れないサイトはグリッドマップに戻り、印は 8 px 以上の輪で、縮めると間引かれる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-650"
+    design_ref: "functional-design.md §20.5.5, §20.5.6"
+    precondition: "FT-1510 の後(地図棟の 1F にカラーの地図、2F には無い)。"
+    steps:
+      - "口 F の drawn の tiles・maps と、印の r を読む。floor-map-canvas のパノラマ 2 の印の中の画素の色を読む。"
+      - "偽 IVION の bundle の接頭辞の下の .nvr を 404 にして地図棟を開き直し、口 F の drawn の tiles・maps を読む。"
+      - "地図の上でホイールを下へ回して縮め、口 F の drawn の hidden を読む。"
+    expected:
+      - "tiles が 1 以上・maps が 0。r がどれも 8 以上。印の中の色が撮影の高さ(1.5 m の上の 1.5)の帯の中の色 #C8DCC8 に近い。"
+      - "tiles が 0・maps が 1(グリッドマップの墨)。"
+      - "hidden が 1 以上になる。"
+    cleanup: "§2.6"
+
+  - id: FT-1512
+    title: 3D 表示の床の円盤の印にカーソルを載せると濃くなりカメラのアイコンと球と垂線が出て、地図と 3D 表示の上でカーソルは矢印のまま
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-650, AC-640"
+    design_ref: "functional-design.md §20.5.8, §20.2"
+    precondition: "FT-1511 の後。"
+    steps:
+      - "口 V の discs のパノラマ 2 の位置へカーソルを動かし、口 V の hover と view-canvas の cursor を読む。"
+      - "floor-map-canvas のパノラマ 2 の印へカーソルを動かし、floor-map-canvas の cursor を読む。"
+    expected:
+      - "hover が 2・decor が真、cursor が auto。"
+      - "cursor が default。"
+    cleanup: "§2.6"
+
+  - id: FT-1513
+    title: 実 IVION の RVCテスト２で、地図の区画にカラーの地図のタイルとパノラマの印が描かれ、3D 表示に床の円盤の印が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-650"
+    design_ref: "functional-design.md §20.5.5, §20.5.8"
+    precondition: "接続先: 実 IVION kke(dev-site-vantage)。読み取りだけ。"
+    steps:
+      - "ログインして RVCテスト２を開き、点群が描かれるまで待つ。口 F の drawn と口 V の discs を読み、画面を残す。"
+    expected:
+      - "drawn の tiles が 1 以上・パノラマの印が 1 つ以上。discs が 1 つ以上。"
     cleanup: "§2.6"

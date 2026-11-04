@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { MIN_CENTER_PX, SPLITTER_PX, dragColumnWidth, fitColumns, trackSplitDrag } from '../../../src/renderer/app/splitter.ts';
+import { MIN_CENTER_PX, MIN_VIEW_PX, SPLITTER_PX, dragColumnWidth, dragMapHeight, fitColumns, fitMapHeight, trackSplitDrag } from '../../../src/renderer/app/splitter.ts';
 
 describe('列の幅', () => {
   const open = (left: number, right: number) => ({ left: { open: true, width: left }, right: { open: true, width: right } });
@@ -49,5 +49,14 @@ describe('UT-304 パネルの幅は左 220〜480・右 280〜560 px で、中央
     const shown = fitColumns(960, saved);
     expect(960 - shown.left - shown.right - 2 * SPLITTER_PX).toBeGreaterThanOrEqual(MIN_CENTER_PX);
     expect(saved).toEqual({ left: { open: true, width: 480 }, right: { open: true, width: 560 } });
+  });
+});
+
+describe('UT-2992 地図の区画の高さは 120 px 以上で 3D 表示に 160 px を残し、保存した高さは変えずに表示だけを縮める', () => {
+  it('a・b・c', () => {
+    expect(MIN_VIEW_PX).toBe(160);
+    expect([320, 60, 2000].map((h) => fitMapHeight(800, h))).toEqual([320, 120, 635]);
+    expect(fitMapHeight(300, 320)).toBe(135);
+    expect(dragMapHeight(700, 800)).toBe(635);
   });
 });

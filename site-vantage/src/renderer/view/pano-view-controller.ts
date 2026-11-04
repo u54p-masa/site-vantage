@@ -1,14 +1,15 @@
 // 3D 表示の中のパノラマの表示(詳細設計 §21.4.3、機能設計 §20.3)。写真の球・パノラマの位置の印・見回しの入力を持ち、
 // SiteViewController に点群を隠させ、視点(CloudNavigator の一人称の視点)を撮影位置へ置く。
 // 入力は window の捕捉の段で受け、canvas の上のものだけを見る。パノラマの表示の間は 3D 表示のポインタ・ホイール・キーを止め
-// (選択・編集・メニュー・計測の点の追加を起こさない)、点群の表示の間はダブルクリックだけを見る。
-// DOM と WebGL の配線なので単体試験のカバレッジに数えない(式は pano-look.ts、印の判定は pano-pick.ts)。
-import type { PerspectiveCamera } from 'three';
+// (選択・編集・メニュー・計測の点の追加を起こさない)、点群の表示の間は印の上の押下・クリック・ダブルクリックとホバーだけを見る
+// (印のクリックは点群の表示のまま撮影位置へ動く。機能設計 §20.3.7)。印は床の円盤(pano-discs.ts。mmview2 の高さ別表示の形)。
+// DOM と WebGL の配線なので単体試験のカバレッジに数えない(式は pano-look.ts、円盤の当たりは height-band.ts)。
+import type { Vec3Tuple } from '../../shared/ai-api.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
 import type { CloudCamera, Vec3 } from './cloud-camera.ts';
 import { CLICK_MOVE_PX } from './constants.ts';
-import { PANO_STATE, PanoMarkers } from './pano-markers.ts';
-import { type ScreenMarker, pickMarker } from './pano-pick.ts';
+import { type ScreenDisc, pickDisc } from './height-band.ts';
+import { type DiscDraw, PanoDiscs } from './pano-discs.ts';
 import { type PanoLook, dragLook, panoCamera, wheelLook } from './pano-look.ts';
 import { PanoSphere } from './pano-sphere.ts';
 import type { SiteViewController } from './site-view-controller.ts';
@@ -22,47 +23,31 @@ export interface PanoViewDeps {
     pick(imageId: number): void;
     /** パノラマの表示で Escape を押した。 */
     back(): void;
-    /** 点群の表示で印をダブルクリックした。 */
-    open(imageId: number): void;
+    /** 点群の表示で印をクリック・ダブルクリックした(点群の表示のまま撮影位置へ動く)。 */
+    visit(imageId: number): void;
   };
-}
-
-/** 隣の印(足元の位置)。 */
-export interface NeighbourMarker {
-  readonly imageId: number;
-  readonly foot: Vec3;
-}
-
-/** サイト座標の点の画面の位置と奥行き(近平面より手前は null)。 */
-function project(camera: PerspectiveCamera, p: Vec3, width: number, height: number): { x: number; y: number; depth: number } | null {
-  const e = camera.matrixWorldInverse.elements;
-  const vx = e[0]! * p[0] + e[4]! * p[1] + e[8]! * p[2] + e[12]!;
-  const vy = e[1]! * p[0] + e[5]! * p[1] + e[9]! * p[2] + e[13]!;
-  const vz = e[2]! * p[0] + e[6]! * p[1] + e[10]! * p[2] + e[14]!;
-  const depth = -vz;
-  if (depth < camera.near) return null;
-  const f = 1 / Math.tan((camera.fov * Math.PI) / 360);
-  return { x: ((f * vx) / camera.aspect / depth + 1) * (width / 2), y: (1 - (f * vy) / depth) * (height / 2), depth };
+  /** 点群の表示の印を受けない間(計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選び)。 */
+  readonly blocked: () => boolean;
 }
 
 export class PanoViewController {
   readonly #deps: PanoViewDeps;
   readonly #sphere: PanoSphere;
-  readonly #markers: PanoMarkers;
+  readonly #markers: PanoDiscs;
   #current: ViewPano | null = null;
   #look: PanoLook | null = null;
-  #cloud: readonly ViewPano[] = [];
-  #neighbours: readonly NeighbourMarker[] = [];
+  #cloud: readonly DiscDraw[] = [];
+  #neighbours: readonly DiscDraw[] = [];
   #drawCloud = true;
   readonly #off: (() => void)[] = [];
 
   constructor(deps: PanoViewDeps) {
     this.#deps = deps;
     this.#sphere = new PanoSphere(deps.engine.scene);
-    this.#markers = new PanoMarkers(deps.engine.scene);
+    this.#markers = new PanoDiscs(deps.engine.scene);
     this.#off.push(
       deps.engine.beforeEachRender(() => {
-        this.#markers.setPixelRatio(deps.engine.pixelRatio);
+        this.#markers.update(deps.engine.camera, deps.engine.height);
         if (!this.#sphere.visible) return;
         const camera = deps.engine.camera;
         const p = camera.position;
@@ -82,6 +67,15 @@ export class PanoViewController {
   /** 点群の視点(パノラマの表示の間はパノラマの視点)。 */
   cloudCamera(): CloudCamera | null {
     return this.#deps.site.navigator.camera;
+  }
+
+  /** 点群の表示のまま、今の向きと画角を保って position へ動かす(印のクリック。機能設計 §20.3.7。地図のクリックの移動と同じ flyTo の動き)。 */
+  visit(position: Vec3Tuple): void {
+    const nav = this.#deps.site.navigator;
+    const cam = nav.camera;
+    if (this.#current !== null || cam === null) return;
+    nav.flyTo({ ...cam, position: [position[0], position[1], position[2]] });
+    this.#deps.engine.requestRender();
   }
 
   /** パノラマの表示へ入る(点群の表示から、または別のパノラマから)。 */
@@ -120,44 +114,37 @@ export class PanoViewController {
   }
 
   /**
-   * 点群の表示の印(撮影位置)と、パノラマの表示の隣の印(足元)。drawCloud が偽なら点群の表示の印を描かない(AI のラベル付けの層が同じ位置に
-   * 描いている・印を隠した)が、ダブルクリックとメニューの当たりには使う。
+   * 点群の表示の印と、パノラマの表示の隣の印(どちらも床の円盤)。drawCloud が偽なら点群の表示の印を描かない(AI のラベル付けの層が同じ位置に
+   * 描いている)が、クリックとメニューの当たりには使う。
    */
-  setMarkers(cloud: readonly ViewPano[], neighbours: readonly NeighbourMarker[], drawCloud = true): void {
+  setMarkers(cloud: readonly DiscDraw[], neighbours: readonly DiscDraw[], drawCloud = true): void {
     this.#cloud = cloud;
     this.#neighbours = neighbours;
     this.#drawCloud = drawCloud;
     this.#drawMarkers();
   }
 
-  setAccent(color: string): void {
-    this.#markers.setAccent(color);
-    this.#deps.engine.requestRender();
-  }
-
   #drawMarkers(): void {
-    if (this.#current !== null) this.#markers.setMarkers(this.#neighbours.map((n) => ({ imageId: n.imageId, position: n.foot, state: PANO_STATE.selected })));
-    else this.#markers.setMarkers(this.#drawCloud ? this.#cloud.map((p) => ({ imageId: p.imageId, position: p.position, state: PANO_STATE.normal })) : []);
+    if (this.#current !== null) this.#markers.setDiscs(this.#neighbours);
+    else this.#markers.setDiscs(this.#cloud, this.#drawCloud);
     this.#deps.engine.requestRender();
   }
 
-  /** 今の表示の印の画面の位置(試験の口と押した印の判定が使う)。 */
-  screenMarkers(): ScreenMarker[] {
+  /** 今の表示の印の画面の位置と半径(試験の口と押した印の判定が使う)。 */
+  screenMarkers(): ScreenDisc[] {
     if (this.#deps.site.navigator.camera === null) return [];
     const { camera, width, height } = this.#deps.engine;
-    camera.updateMatrixWorld();
-    const list: readonly { imageId: number; position: Vec3 }[] = this.#current !== null ? this.#neighbours.map((n) => ({ imageId: n.imageId, position: n.foot })) : this.#cloud;
-    const out: ScreenMarker[] = [];
-    for (const m of list) {
-      const s = project(camera, m.position, width, height);
-      if (s !== null) out.push({ imageId: m.imageId, ...s });
-    }
-    return out;
+    return this.#markers.screenDiscs(camera, width, height);
   }
 
-  /** 位置 (x, y) の印(5 px 以内の最も手前)。 */
+  /** 位置 (x, y) の印(カーソルが入っている円盤のうち最も手前)。 */
   markerAt(x: number, y: number): number | null {
-    return pickMarker(this.screenMarkers(), x, y);
+    return pickDisc(this.screenMarkers(), x, y);
+  }
+
+  /** ホバーの円盤と飾り(試験の口)。 */
+  get hover(): { readonly id: number | null; readonly decor: boolean } {
+    return { id: this.#markers.hover, decor: this.#markers.decorShown };
   }
 
   #setLook(look: PanoLook): void {
@@ -177,11 +164,27 @@ export class PanoViewController {
       return [e.clientX - r.left, e.clientY - r.top];
     };
     let press: { x: number; y: number; lastX: number; lastY: number; moved: number; id: number } | null = null;
+    /** 点群の表示で印の上を押した(印へ動く。点群の操作へ渡さない)。 */
+    let visit: { x: number; y: number; id: number; moved: number } | null = null;
+    const hoverAt = (e: PointerEvent): void => {
+      const [x, y] = local(e);
+      const id = onCanvas(e) && !this.#deps.blocked() ? this.markerAt(x, y) : null;
+      if (this.#markers.setHover(id)) this.#deps.engine.requestRender();
+    };
     const stop = (e: Event): void => {
       e.stopImmediatePropagation();
       e.stopPropagation();
     };
     const down = (e: PointerEvent): void => {
+      if (this.#current === null && onCanvas(e) && e.button === 0 && !this.#deps.blocked()) {
+        const [x, y] = local(e);
+        const id = this.markerAt(x, y);
+        if (id !== null) {
+          stop(e);
+          visit = { x, y, id, moved: 0 };
+          return;
+        }
+      }
       if (this.#current === null || !onCanvas(e)) return;
       stop(e);
       if (e.button !== 0) return;
@@ -194,7 +197,16 @@ export class PanoViewController {
       }
     };
     const move = (e: PointerEvent): void => {
-      if (this.#current === null) return;
+      if (visit !== null) {
+        stop(e);
+        const [x, y] = local(e);
+        visit.moved = Math.max(visit.moved, Math.hypot(x - visit.x, y - visit.y));
+        return;
+      }
+      if (this.#current === null) {
+        hoverAt(e);
+        return;
+      }
       if (press === null) {
         if (onCanvas(e)) stop(e);
         return;
@@ -208,6 +220,13 @@ export class PanoViewController {
       press.lastY = y;
     };
     const up = (e: PointerEvent): void => {
+      if (visit !== null) {
+        const v = visit;
+        visit = null;
+        stop(e);
+        if (v.moved <= CLICK_MOVE_PX) this.#deps.events.visit(v.id);
+        return;
+      }
       if (this.#current === null) return;
       const p = press;
       press = null;
@@ -222,6 +241,7 @@ export class PanoViewController {
       if (id !== null) this.#deps.events.pick(id);
     };
     const cancel = (e: Event): void => {
+      visit = null;
       if (this.#current === null) return;
       press = null;
       if (onCanvas(e)) stop(e);
@@ -244,11 +264,12 @@ export class PanoViewController {
         stop(e);
         return;
       }
+      if (this.#deps.blocked()) return;
       const [x, y] = local(e);
       const id = this.markerAt(x, y);
       if (id === null) return;
       stop(e);
-      this.#deps.events.open(id);
+      this.#deps.events.visit(id);
     };
     const key = (e: KeyboardEvent): void => {
       if (this.#current === null || !ownsKey(e.target)) return;

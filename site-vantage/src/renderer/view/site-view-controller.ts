@@ -437,12 +437,16 @@ export class SiteViewController {
     this.#applyCursor();
   }
 
-  /** カーソルの形: クロップの取っ手・3D モデルのギズモのホバーとドラッグ > 計測の道具 > POI の印のホバー(POI のホバーでクロップと計測のカーソルを上書きしない)。 */
+  /**
+   * カーソルの形(詳細設計 §21.4.11): クロップの取っ手・3D モデルのギズモのホバーとドラッグ > 計測の点の掴む形(grab・grabbing)だけを当てる。
+   * 計測の道具の十字(crosshair)と POI の印のホバーでは形を変えない(普通の矢印のまま。機能設計 §20.2)。
+   */
   #applyCursor(): void {
     const style = this.#cursorTarget?.style;
     if (style === undefined) return;
     const top = this.#cropCursor !== '' ? this.#cropCursor : (this.#model3d?.cursor() ?? '');
-    style.cursor = top !== '' ? top : this.#measureCursor !== '' ? this.#measureCursor : this.#poiHover !== null ? 'pointer' : '';
+    const measure = this.#measureCursor === 'grab' || this.#measureCursor === 'grabbing' ? this.#measureCursor : '';
+    style.cursor = top !== '' ? top : measure;
   }
 
   /** ピックと描画のカメラ(視点が無ければ null)。行列は倍精度のまま掛ける。 */

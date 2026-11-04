@@ -12,7 +12,8 @@ import { CacheWriteError, type DiskCache } from './disk-cache.ts';
 import { checkPinCapacity, hasFreeSpace } from './eviction.ts';
 import { type WalkBudget, walkHierarchy } from './hierarchy-walk.ts';
 import { type ApiDiffItem, type FileDiffItem, type PinDiff, diffApi, diffCloud, diffFiles, diffPano, diffView, hasDiff, sumDiffs } from './pin-diff.ts';
-import type { DatasetSnapshot, FileSnapshot, IconSnapshot, ImageSnapshot, PinRecord, PoiSnapshot, SiteSnapshot } from './pin-ledger.ts';
+import type { DatasetSnapshot, FileSnapshot, IconSnapshot, ImageSnapshot, PinRecord, PoiSnapshot, SiteSnapshot, TiledMapSnapshot } from './pin-ledger.ts';
+import { parseTiledMaps } from '../viewer/tiled-map.ts';
 import { gridmapYamlPath } from '../viewer/gridmap.ts';
 
 /** 仕事の取得の同時数(PIN の門と同じ)。 */
@@ -89,7 +90,7 @@ export function isPanoPath(path: string): boolean {
 }
 
 /**
- * images の本文をパノラマの表示の一覧に要る項目(id・dataset_id・hidden・scs_location・scs_orientation)だけへ削り、storage_file_path をファイル名だけにする
+ * images の本文をパノラマの表示の一覧に要る項目(id・dataset_id・hidden・scs_location・scs_orientation・scs_floor_location)だけへ削り、storage_file_path をファイル名だけにする
  * (点群の側の記録に storage_prefix を置かない。詳細設計 §21.3.4)。読めなければ null。
  */
 export function viewImagesBody(body: Uint8Array): Uint8Array | null {
@@ -106,7 +107,7 @@ export function viewImagesBody(body: Uint8Array): Uint8Array | null {
     const r = row as Record<string, unknown>;
     const path = r['storage_file_path'];
     if (typeof path !== 'string') continue;
-    out.push({ id: r['id'], dataset_id: r['dataset_id'], storage_file_path: path.slice(path.lastIndexOf('/') + 1), hidden: r['hidden'], scs_location: r['scs_location'], scs_orientation: r['scs_orientation'] });
+    out.push({ id: r['id'], dataset_id: r['dataset_id'], storage_file_path: path.slice(path.lastIndexOf('/') + 1), hidden: r['hidden'], scs_location: r['scs_location'], scs_orientation: r['scs_orientation'], ...(r['scs_floor_location'] === undefined ? {} : { scs_floor_location: r['scs_floor_location'] }) });
   }
   return new TextEncoder().encode(JSON.stringify(out));
 }
@@ -354,7 +355,44 @@ async function collect(ctx: PinJobContext): Promise<Current> {
   const imagesBody = rawImages === null ? null : viewImagesBody(rawImages);
   const imagesRecord = imagesBody === null ? null : unchecked('images', imagesBody);
   if (imagesRecord !== null) siteKeys.push(imagesRecord.key.text);
-  const siteSnapshot: SiteSnapshot = { name: pin.site.name, siteSha: site.sha, datasetsSha: datasetsRecord.sha, siteModelSha: model?.sha ?? null, ...(imagesRecord === null ? {} : { imagesSha: imagesRecord.sha }) };
+  // カラーの地図(詳細設計 §21.3.5): 一覧の本文と、使える行の階ごとの .nvr。一覧が 404・.nvr が 404 は残さずに続ける。差分の確認には比べない。
+  const tiledBody = await readApi(source, 'tiled_maps').catch((error: unknown) => {
+    if (jobErrorKind(error) === 'notFound' && !signal.aborted) return null;
+    throw error;
+  });
+  const tiledRecord = tiledBody === null ? null : unchecked('tiled_maps', tiledBody);
+  const tiledMaps: TiledMapSnapshot[] = [];
+  if (tiledRecord !== null && tiledBody !== null) {
+    siteKeys.push(tiledRecord.key.text);
+    for (const row of parseTiledMaps(tiledBody, pin.siteId)) {
+      if (signal.aborted) throw new IvionError('aborted');
+      const ref: DataRef = { sitePath: row.storagePath };
+      let probe;
+      try {
+        probe = await source.probe(-1, ref);
+      } catch (error) {
+        if (jobErrorKind(error) === 'notFound' && !signal.aborted) {
+          skipped++;
+          continue;
+        }
+        throw error;
+      }
+      const key = mapKey({ ...id, datasetId: 0, path: row.storagePath, etag: probe.etag, size: probe.size });
+      tasks.push({ side: 'cloud', key, datasetId: -1, ref, offset: 0, size: probe.size, expect: { total: probe.size, etag: probe.etag } });
+      tiledMaps.push({ id: row.id, path: row.storagePath, etag: probe.etag, size: probe.size });
+      siteKeys.push(key.text);
+      estimate.cloud += probe.size;
+      itemCount++;
+    }
+  }
+  const siteSnapshot: SiteSnapshot = {
+    name: pin.site.name,
+    siteSha: site.sha,
+    datasetsSha: datasetsRecord.sha,
+    siteModelSha: model?.sha ?? null,
+    ...(imagesRecord === null ? {} : { imagesSha: imagesRecord.sha }),
+    ...(tiledRecord === null ? {} : { tiledMapsSha: tiledRecord.sha, tiledMaps }),
+  };
   const siteItem = { complete: false };
   tracked.push({ item: siteItem, keys: siteKeys });
   itemCount += memory.length;

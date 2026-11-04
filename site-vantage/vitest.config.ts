@@ -29,6 +29,8 @@ export default defineConfig({
         'src/main/ai/pano-worker.ts',
         'src/renderer/ai/label.worker.ts',
         'src/renderer/view/pano-markers.ts',
+        // パノラマの表示の床の円盤の three のオブジェクト(詳細設計 §21.6・§21.4.12)。式は height-band.ts で数える。
+        'src/renderer/view/pano-discs.ts',
         // メッシュ化の worker の入口・three と WebGL の層・画面の部品(詳細設計 §17.11)。中身は mesh-protocol.ts・mesh-marks.ts などで数える。
         'src/renderer/mesh/mesh.worker.ts',
         'src/renderer/view/mesh/**',

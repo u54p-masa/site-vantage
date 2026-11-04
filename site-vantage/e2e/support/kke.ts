@@ -66,11 +66,14 @@ export async function approveInBrowser(approvalUrl: string, account: KkeAccount)
     await page.locator('input:not([type=password]):not([type=hidden]):not([type=checkbox])').first().fill(account.username);
     await passwordInput.fill(password);
     await passwordInput.press('Enter');
-    await page.evaluate(() => document.querySelector('#usercentrics-root')?.remove());
     const allow = page.getByRole('button', { name: /^Allow$/i });
+    await allow.waitFor();
+    // 画面の準備(通信)が落ち着く前に押すと承認が届かないことがある(2026-11-04 に 3 回続けて起きた)。落ち着いてから同意のバナーを除いて押す。
+    await page.waitForLoadState('networkidle').catch(() => undefined);
+    await page.evaluate(() => document.querySelector('#usercentrics-root')?.remove());
     await allow.click();
-    // 承認の要求が終わる前に閉じると承認が届かないので、ボタンが消えて通信が落ち着くまで待つ。
-    await allow.waitFor({ state: 'hidden' });
+    // 承認の要求が終わる前に閉じると承認が届かないので、承認済みの文が出て通信が落ち着くまで待つ。
+    await page.getByText(/Request approved|Authorization request approved/i).first().waitFor();
     await page.waitForLoadState('networkidle').catch(() => undefined);
   } catch (error) {
     const text = error instanceof Error ? `${error.name}: ${error.message}` : 'approval failed';

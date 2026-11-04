@@ -10,8 +10,6 @@ import { type PlanView, planMetersPerPx } from './plan-camera.ts';
 /** x' = a x + c y + e、y' = b x + d y + f(canvas の setTransform の並び)。 */
 export type Affine2 = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
 
-/** 地図の大きさ(CSS の px。幅・高さ)。 */
-export const MAP_SIZE = { small: [240, 180], large: [480, 360] } as const;
 /** 地図の縦の長さの範囲(m)。 */
 export const MAP_MIN_HEIGHT_M = 2;
 export const MAP_MAX_HEIGHT_M = 5000;
