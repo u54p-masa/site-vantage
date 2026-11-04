@@ -83,7 +83,7 @@ export function fakeSource(datasets: FakeDataset[]) {
     images: [] as ImageRow[],
     /** listImages の本文(パノラマの表示の一覧。null は残さない)。 */
     imagesBody: null as Uint8Array | null,
-    /** `${datasetId}|${path}` → 大きさと ETag(2D マップは prefixPath、.nvr は storagePath)。 */
+    /** `${datasetId}|${path}` → 大きさと ETag(2D マップは prefixPath、.nvr は storagePath)。サイトの下のファイル(カラーの地図)は `site|${sitePath}`。 */
     files: new Map<string, FakeFile>(),
     apis: { site_model: enc('{"model":1}'), pois: enc('[]'), poi_types: enc('[]'), poi_type_groups: enc('[]') } as Record<ApiKind, Uint8Array | IvionError>,
     /** 参照 → 大きさと ETag。null は他のオリジン(probeIcon が null)。 */
@@ -95,7 +95,8 @@ export function fakeSource(datasets: FakeDataset[]) {
     apiHook: null as ((kind: ApiKind) => Promise<void> | void) | null,
   };
   const calls = { opens: [] as number[], chunks: [] as [number, Layer, number][], probes: [] as [number, DataRef][], fetches: [] as FetchCall[], apis: [] as ApiKind[], iconProbes: [] as string[], iconReads: [] as string[], signals: [] as AbortSignal[], active: 0, maxActive: 0, closed: 0 };
-  const fileOf = (datasetId: number, ref: DataRef): FakeFile | undefined => ('storagePath' in ref ? state.files.get(`${datasetId}|${ref.storagePath}`) : 'prefixPath' in ref ? state.files.get(`${datasetId}|${ref.prefixPath}`) : undefined);
+  const fileOf = (datasetId: number, ref: DataRef): FakeFile | undefined =>
+    'sitePath' in ref ? state.files.get(`site|${ref.sitePath}`) : 'storagePath' in ref ? state.files.get(`${datasetId}|${ref.storagePath}`) : 'prefixPath' in ref ? state.files.get(`${datasetId}|${ref.prefixPath}`) : undefined;
   const layerInfo = (l: FakeLayer | undefined) => (l === undefined ? undefined : { firstChunkSize: l.firstChunkSize, hierarchySize: l.hierarchySize, octreeSize: l.octreeSize });
   const source: PinSource = {
     listDatasets: async (): Promise<DatasetView[]> => state.datasets.map((d) => ({ id: d.id, label: `D${d.id}`, streamable: d.streamable !== false })),
@@ -156,6 +157,8 @@ export function fakeSource(datasets: FakeDataset[]) {
       await state.apiHook?.(kind);
       const v = state.apis[kind];
       if (v instanceof IvionError) throw v;
+      // 置いていない API は、その口を持たない IVION と同じく 404(tiled_maps の無いサイト)。
+      if (v === undefined) throw new IvionError('notFound', { status: 404 });
       return v;
     },
     probeIcon: async (ref) => {

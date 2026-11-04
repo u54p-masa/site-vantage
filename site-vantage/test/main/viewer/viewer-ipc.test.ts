@@ -22,6 +22,7 @@ describe('UT-2903 viewer:* は形を確かめて ViewerService へ渡し、Resul
       panoramas: vi.fn(async () => ok({ panos: [], reason: null })),
       panoImage: vi.fn(async () => ok({ jpeg: new Uint8Array(1), width: 2, height: 1 })),
       floorMaps: vi.fn(async () => err('aborted')),
+      tiledMap: vi.fn(async () => ok({ tiles: [] })),
     };
     const { call, routes } = routesFor(handlers);
     expect([...routes.keys()].sort()).toEqual(Object.values(C).sort());
@@ -31,7 +32,7 @@ describe('UT-2903 viewer:* は形を確かめて ViewerService へ渡し、Resul
     expect(await call(C.floorMaps, 3)).toEqual({ ok: false, error: { kind: 'aborted' } });
   });
   it('b 形の違いは渡さずに invalidArgument', async () => {
-    const handlers: ViewerHandlers = { panoramas: vi.fn(), panoImage: vi.fn(), floorMaps: vi.fn() };
+    const handlers: ViewerHandlers = { panoramas: vi.fn(), panoImage: vi.fn(), floorMaps: vi.fn(), tiledMap: vi.fn() };
     const { call } = routesFor(handlers);
     expect(await call(C.panoramas, 0)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
     expect(await call(C.panoImage, { handle: 3, imageId: 9, stage: 'huge' })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
@@ -59,5 +60,28 @@ describe('UT-2904 preload は viewer の 3 つの口を決まったチャネル�
       [C.panoImage, { handle: 4, imageId: 1, stage: 'coarse' }],
       [C.floorMaps, 4],
     ]);
+  });
+});
+
+describe('UT-2986 viewer:tiled-map は形を確かめて ViewerService へ渡し、preload は決まったチャネルへ引数のまま渡す', () => {
+  afterEach(() => void vi.doUnmock('electron'));
+  it('a 正しい引数・b 形の違い', async () => {
+    const tiles = { tiles: [Uint8Array.from([1])] };
+    const handlers: ViewerHandlers = { panoramas: vi.fn(), panoImage: vi.fn(), floorMaps: vi.fn(), tiledMap: vi.fn(async () => ok(tiles)) };
+    const { call } = routesFor(handlers);
+    expect(await call(C.tiledMap, { handle: 3, mapId: 9 })).toEqual({ ok: true, value: tiles });
+    expect(handlers.tiledMap).toHaveBeenCalledWith({ handle: 3, mapId: 9 });
+    expect(await call(C.tiledMap, { handle: 3, mapId: '9' })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(handlers.tiledMap).toHaveBeenCalledTimes(1);
+  });
+  it('preload', async () => {
+    const fake = fakeIpcRenderer();
+    const exposed: [string, unknown][] = [];
+    vi.resetModules();
+    vi.doMock('electron', () => ({ contextBridge: { exposeInMainWorld: (n: string, v: unknown) => void exposed.push([n, v]) }, ipcRenderer: fake.ipcRenderer }));
+    await import('../../../src/preload/preload.ts');
+    const bridge = exposed[0]![1] as SiteVantageBridge;
+    await bridge.viewerTiledMap({ handle: 4, mapId: 2 });
+    expect(fake.invoke.mock.calls).toEqual([[C.tiledMap, { handle: 4, mapId: 2 }]]);
   });
 });

@@ -1,5 +1,7 @@
 // 実 IVION kke のケースの見本(機能試験仕様 §2.4、FT-53)。承認画面を実際に通してログインする(support/kke.ts)。
 // アカウントは docs/testing/test-environments.json の dev-site-vantage。パスワードの環境変数が無ければ skip する。読み取りだけ。
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { type AppHandle, launchApp } from './support/app.ts';
 import { kkeAccount, kkeSecrets, loginKke } from './support/kke.ts';
@@ -26,7 +28,7 @@ test('FT-53(抜粋) 実 IVION のサイト RVCテスト２の点群が描かれ�
 });
 
 // 実 IVION のパノラマの表示と 2D フロアマップの見本(機能設計 §20.4・§20.5、2026-11-04)。読み取りだけ。パスワードの環境変数が無ければ skip する。
-// 画像の一覧が kke の形(scs_location・scs_orientation)で読め、地図に墨の画像・パノラマの印・視点の扇が出て、地図の印からパノラマへ入れることを見る。
+// 画像の一覧が kke の形(scs_location・scs_orientation)で読め、地図に地図(カラーのタイルか墨)・パノラマの印・視点の扇が出て、地図の印で撮影位置へ動き、上部の切り替えでパノラマへ入れることを見る。
 // 写真と点群の向きのそろいは、同じ向きの写真と点群の画面(pano-y*.png・cloud-y*.png)を残して人が見比べる。
 test('実 IVION のサイト RVCテスト２でパノラマへ入れ、地図に印が出る', async () => {
   test.setTimeout(10 * 60_000);
@@ -34,7 +36,7 @@ test('実 IVION のサイト RVCテスト２でパノラマへ入れ、地図に
   test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
   type Probe = {
     panoView(): { kind: string; stage: string | null; panos: number; look: { yaw: number; pitch: number; fov: number } | null } | null;
-    floorMap(): { state: string; reason: string | null; floors: number; drawn: { maps: number; panos: { imageId: number; x: number; y: number }[]; camera: { x: number; y: number; outside: boolean } | null } | null } | null;
+    floorMap(): { state: string; reason: string | null; floors: number; drawn: { maps: number; tiles: number; panos: { imageId: number; x: number; y: number }[]; camera: { x: number; y: number; outside: boolean } | null } | null } | null;
   };
   let app: AppHandle | null = null;
   try {
@@ -47,18 +49,21 @@ test('実 IVION のサイト RVCテスト２でパノラマへ入れ、地図に
     await expect.poll(() => a.drawnPoints(), { timeout: 300_000 }).toBeGreaterThan(0);
     await expect.poll(async () => (await pano()).panos, { message: '画像の一覧が読めない' }).toBeGreaterThan(0);
     await expect(a.testId('view-kind-pano')).toBeEnabled();
-    await expect.poll(async () => (await map()).drawn?.maps ?? 0, { message: '地図の画像が描かれない' }).toBeGreaterThan(0);
+    await expect.poll(async () => ((await map()).drawn?.maps ?? 0) + ((await map()).drawn?.tiles ?? 0), { message: '地図の画像が描かれない' }).toBeGreaterThan(0);
     const m = await map();
     expect(m.reason).toBeNull();
     expect(m.drawn!.panos.length).toBeGreaterThan(0);
     expect(m.drawn!.camera).not.toBeNull();
     await a.shot('map');
 
-    // 地図の真ん中あたりの印をクリックしてパノラマへ入る。
+    // 地図の真ん中あたりの印をクリックすると点群のまま撮影位置へ動き(機能設計 §20.3.7)、上部の切り替えでそのパノラマへ入る。
     const marks = m.drawn!.panos;
     const target = marks[Math.floor(marks.length / 2)]!;
     const box = (await a.testId('floor-map-canvas').boundingBox())!;
     await a.page.mouse.click(box.x + target.x, box.y + target.y);
+    await a.page.waitForTimeout(3_000);
+    expect((await pano()).kind).toBe('cloud');
+    await a.testId('view-kind-pano').click();
     await expect.poll(async () => (await pano()).kind).toBe('pano');
     await expect.poll(async () => (await pano()).stage, { timeout: 180_000, message: '細かい写真に替わらない' }).toBe('fine');
     expect((await map()).drawn!.camera!.outside).toBe(false);
@@ -86,6 +91,61 @@ test('実 IVION のサイト RVCテスト２でパノラマへ入れ、地図に
       await a.testId('view-kind-pano').click();
       await expect.poll(async () => (await pano()).stage, { timeout: 180_000 }).toBe('fine');
     }
+    expect(await a.blocked()).toBe(0);
+    expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
+  } finally {
+    await app?.cleanup();
+  }
+});
+
+// 実 IVION のカラーの地図と印の見本(FT-1513。機能設計 §20.5.5・§20.5.8、2026-11-04)。読み取りだけ。パスワードの環境変数が無ければ skip する。
+// 地図の区画(中央パネルの下)に 10FL のカラーのタイルとパノラマの印が描かれ、3D 表示に床の円盤の印が出ることを見て、画面を残す。
+const KKE_SHOTS = '/tmp/claude-1000/-workspace/2e2aede7-c9e4-4e9d-b459-0623f48c1d55/scratchpad/maptiles';
+test('FT-1513 実 IVION のサイト RVCテスト２でカラーの地図のタイルと印が描かれる', async () => {
+  test.setTimeout(10 * 60_000);
+  const account = kkeAccount();
+  test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
+  type Probe = {
+    panoView(): { panos: number; markers: { imageId: number; x: number; y: number; r: number }[]; hover: number | null; decor: boolean } | null;
+    floorMap(): { reason: string | null; floor: number | null; drawn: { maps: number; tiles: number; hidden: number; panos: { imageId: number; x: number; y: number; r: number }[] } | null } | null;
+  };
+  let app: AppHandle | null = null;
+  try {
+    app = await launchApp({ caseId: 'kke-map-tiles', loopback: false });
+    const a = app;
+    const pano = () => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: Probe }).__siteVantageTestRenderer.panoView()!);
+    const map = () => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: Probe }).__siteVantageTestRenderer.floorMap()!);
+    await loginKke(a, account!);
+    await a.openSite(account!.site);
+    await expect.poll(() => a.drawnPoints(), { timeout: 300_000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await pano()).panos, { message: '画像の一覧が読めない' }).toBeGreaterThan(0);
+    await expect.poll(async () => (await map()).drawn?.tiles ?? 0, { timeout: 180_000, message: 'カラーの地図のタイルが描かれない' }).toBeGreaterThan(0);
+    await a.page.waitForTimeout(20_000);
+    const m = await map();
+    console.log(`kke-map-tiles: floor ${m.floor} tiles ${m.drawn!.tiles} maps ${m.drawn!.maps} panos ${m.drawn!.panos.length} hidden ${m.drawn!.hidden}`);
+    expect(m.reason).toBeNull();
+    expect(m.drawn!.panos.length).toBeGreaterThan(0);
+    const discs = (await pano()).markers;
+    expect(discs.length).toBeGreaterThan(0);
+    mkdirSync(KKE_SHOTS, { recursive: true });
+    await a.page.screenshot({ path: join(KKE_SHOTS, 'kke-split-overview.png') });
+    await a.testId('floor-map-canvas').screenshot({ path: join(KKE_SHOTS, 'kke-map-tiles.png') });
+    // 地図の真ん中で拡大して、細かい段のタイルと間引かれない印を見る。
+    const box = (await a.testId('floor-map-canvas').boundingBox())!;
+    const mid = m.drawn!.panos[Math.floor(m.drawn!.panos.length / 2)]!;
+    await a.page.mouse.move(box.x + mid.x, box.y + mid.y);
+    for (let i = 0; i < 6; i++) await a.page.mouse.wheel(0, -300);
+    await a.page.waitForTimeout(8_000);
+    await a.testId('floor-map-canvas').screenshot({ path: join(KKE_SHOTS, 'kke-map-tiles-zoom.png') });
+    // 3D 表示の床の円盤のホバー(球・カメラのアイコン・垂線)。画面の中で最も大きい円盤に載せる。
+    const view = (await a.testId('view-canvas').boundingBox())!;
+    const inView = (await pano()).markers.filter((d) => d.x > 0 && d.y > 0 && d.x < view.width && d.y < view.height).sort((p, q) => q.r - p.r);
+    if (inView[0] !== undefined) {
+      await a.page.mouse.move(view.x + inView[0].x, view.y + inView[0].y);
+      await expect.poll(async () => (await pano()).hover).toBe(inView[0].imageId);
+      expect((await pano()).decor).toBe(true);
+    }
+    await a.page.screenshot({ path: join(KKE_SHOTS, 'kke-3d-discs.png') });
     expect(await a.blocked()).toBe(0);
     expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
   } finally {

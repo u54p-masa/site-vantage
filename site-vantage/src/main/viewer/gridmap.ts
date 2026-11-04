@@ -71,7 +71,7 @@ export async function readFloorMaps(datasetIds: readonly number[], reader: Gridm
     }
     maps.push({ datasetId, png: files.png, resolution: placement.resolution, origin: placement.origin });
   }
-  return { maps, skipped };
+  return { maps, skipped, tiled: [] };
 }
 
 function arraySink(size: number): ByteSink & { readonly bytes: Uint8Array } {

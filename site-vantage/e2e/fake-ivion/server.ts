@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PanoPose } from './ai-pano.ts';
-import { type Catalog, type DatasetDef, type SiteDef, functionalCatalog, measureCatalog, systemCatalog, translate, volumeCatalog } from './catalog.ts';
+import { type Catalog, type DatasetDef, type SiteDef, type TiledMapDef, functionalCatalog, measureCatalog, systemCatalog, translate, volumeCatalog } from './catalog.ts';
 import type { ByteSource, CloudFile, Layer } from './cloud.ts';
 import { POI_ICONS, POI_MARK_PLACEHOLDER, solidPng } from './poi.ts';
 import { seededRandom, wrongLengthBrotli } from './potree-encode.ts';
@@ -213,6 +213,10 @@ interface Route {
   gridmap?: string;
   /** 2D マップの置き方のデータセットの下のファイル(maps/…yaml)。 */
   gridmapYaml?: string;
+  /** カラーの地図の .nvr(bundle の接頭辞の下)。 */
+  tiled?: TiledMapDef;
+  /** 署名の要求の bundle の接頭辞(datasets_web/bundle_…)。 */
+  bundlePrefix?: string;
 }
 
 interface ActiveRule {
@@ -861,6 +865,12 @@ export class FakeIvion {
   }
 
   #resolveRoute(state: InstanceState, subPath: string, body: string): Route {
+    const tiled = /^\/_cdn\/(\d+)\/datasets_web\/(bundle_[A-Za-z0-9-]+)\/(maps\/[A-Za-z0-9._/-]+\.nvr)$/.exec(subPath);
+    if (tiled !== null) {
+      const site = state.sites.find((s) => s.id === Number(tiled[1]));
+      const def = site?.tiledMaps?.find((t) => t.bundle === tiled[2] && t.file === tiled[3]);
+      return { ...(site === undefined ? {} : { site }), file: `datasets_web/${tiled[2]}/${tiled[3]}`, bundlePrefix: `datasets_web/${tiled[2]}`, ...(def === undefined ? {} : { tiled: def }) };
+    }
     const pano = /^\/_cdn\/(\d+)\/(.+)\/(pano\/(\d+)\.nvr)$/.exec(subPath);
     if (pano !== null) {
       const site = state.sites.find((s) => s.id === Number(pano[1]));
@@ -886,7 +896,7 @@ export class FakeIvion {
       const dataset = site?.datasets.find((d) => prefixOf(d) === data[2]);
       return { ...(site === undefined ? {} : { site }), ...(dataset === undefined ? {} : { dataset }), layer: data[3] === 'cloud' ? 'cloud' : 'visibility', file: data[4]! };
     }
-    const api = /^\/api\/site\/(\d+)\/(datasets|images|site_model|pois|poi_types|poi_type_groups|storage\/download\/prefix\/signed\/url|affine_ref_sys\/(.+))$/.exec(subPath);
+    const api = /^\/api\/site\/(\d+)\/(datasets|images|tiled_maps|site_model|pois|poi_types|poi_type_groups|storage\/download\/prefix\/signed\/url|affine_ref_sys\/(.+))$/.exec(subPath);
     if (api === null) return {};
     const site = state.sites.find((s) => s.id === Number(api[1]));
     if (site === undefined) return {};
@@ -902,7 +912,8 @@ export class FakeIvion {
       prefix = undefined;
     }
     const dataset = site.datasets.find((d) => prefixOf(d) === prefix);
-    return { site, ...(dataset === undefined ? {} : { dataset }) };
+    const bundle = typeof prefix === 'string' && site.tiledMaps?.some((t) => `datasets_web/${t.bundle}` === prefix) === true ? prefix : undefined;
+    return { site, ...(dataset === undefined ? {} : { dataset }), ...(bundle === undefined ? {} : { bundlePrefix: bundle }) };
   }
 
   #send(res: ServerResponse, record: RequestRecord, status: number, type: string, body: string | Buffer): void {
@@ -1074,6 +1085,23 @@ export class FakeIvion {
       this.#json(res, record, 200, rows, action);
       return;
     }
+    if (subPath.endsWith('/tiled_maps')) {
+      // 本物の kke の行と同じ項目(機能設計 §20.5.5)。
+      const site = route.site;
+      this.#json(res, record, 200, (site.tiledMaps ?? []).map((t) => {
+        const half = (t.yawDeg * Math.PI) / 360;
+        const path = `${site.id}/datasets_web/${t.bundle}/${t.file}`;
+        return { id: t.id, scs_location: [...t.center], scs_orientation: [Math.cos(half), 0, 0, Math.sin(half)], file_path: `data/${path}`, storage_file_path: path, file_name: '', type: 'TILED_PYRAMID', map_size_m: t.sizeM, tile_size_px: t.tilePx, max_depth: t.depth, quadtree: t.quadtree, outdoor: false, floor_id: t.floorId, bundle_id: 1 };
+      }), action);
+      return;
+    }
+    if (route.dataset === undefined && route.bundlePrefix !== undefined && subPath.endsWith('/storage/download/prefix/signed/url')) {
+      const sig = this.#secret('sig');
+      const expiresAt = Date.now() + state.signedTtlMs;
+      state.signed.set(sig, { siteId: route.site.id, prefix: route.bundlePrefix, expiresAt, revoked: false });
+      this.#json(res, record, 200, { url: `${this.origin}/${state.name}/_cdn/?sig=${encodeURIComponent(sig)}`, expires_at_millis: expiresAt }, action);
+      return;
+    }
     if (route.dataset === undefined) {
       this.#send(res, record, 404, 'application/json', '{"error":"unknown dataset"}');
       return;
@@ -1095,6 +1123,19 @@ export class FakeIvion {
 
   async #data(state: InstanceState, req: IncomingMessage, res: ServerResponse, record: RequestRecord, parsed: URL, route: Route, action: InjectAction): Promise<void> {
     const sig = state.signed.get(parsed.searchParams.get('sig') ?? '');
+    if (route.bundlePrefix !== undefined) {
+      // カラーの地図の .nvr(bundle の接頭辞の署名だけで読める)。
+      if (sig === undefined || sig.revoked || sig.expiresAt <= Date.now() || route.site === undefined || sig.siteId !== route.site.id || sig.prefix !== route.bundlePrefix) {
+        this.#send(res, record, 403, 'application/xml', '<Error><Code>AccessDenied</Code></Error>');
+        return;
+      }
+      if (route.tiled === undefined) {
+        this.#send(res, record, 404, 'application/xml', '<Error><Code>NoSuchKey</Code></Error>');
+        return;
+      }
+      await this.#serveSource(req, res, record, bufferSource(route.tiled.nvr), state.etagEnabled ? this.#etag(state, `tiled-${route.tiled.id}`, route.file ?? '', route.tiled.nvr.byteLength) : null, action);
+      return;
+    }
     if (sig === undefined || sig.revoked || sig.expiresAt <= Date.now() || route.dataset === undefined || route.site === undefined || sig.siteId !== route.site.id || sig.prefix !== prefixOf(route.dataset)) {
       this.#send(res, record, 403, 'application/xml', '<Error><Code>AccessDenied</Code></Error>');
       return;

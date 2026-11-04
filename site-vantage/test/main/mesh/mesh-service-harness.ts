@@ -197,7 +197,7 @@ export class FakePano implements MeshPanoPort {
 
 // ---- 組み立て ----
 
-export const image = (imageId: number, datasetId: number, position: readonly [number, number, number], hidden = false): PanoImage => ({ imageId, datasetId, storagePath: `p/${imageId}`, position, quaternion: [1, 0, 0, 0], hidden });
+export const image = (imageId: number, datasetId: number, position: readonly [number, number, number], hidden = false): PanoImage => ({ imageId, datasetId, storagePath: `p/${imageId}`, position, quaternion: [1, 0, 0, 0], hidden, floorZ: null });
 
 export function aiStatus(over: Partial<AiStatus['mesh']> = {}): AiStatus {
   return {

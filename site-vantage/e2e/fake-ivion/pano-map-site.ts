@@ -3,7 +3,7 @@
 // 壁の色: +x(x = 12)赤・−x(x = 0)緑・+y(y = 8)青・−y(y = 0)黄。天井は無い(上は背景の色)。パノラマごとに撮影の向き(z 軸まわりの yaw)を変え、
 // 写真の向きの当て方が合っていれば、どのパノラマでも +x を向くと画面の中央が赤になる。偽 IVION は製品のコードを読み込まないので、式は ai-pano.ts のものを使う。
 import { deflateSync } from 'node:zlib';
-import { type DatasetDef, type SiteDef, translate } from './catalog.ts';
+import { type DatasetDef, type SiteDef, type TiledMapDef, translate } from './catalog.ts';
 import { EQ_H, EQ_W, type PanoDef, encodeTile, equirectDirection, initEncoder, packNvr, rotate } from './ai-pano.ts';
 import { MaterializedCloud, type Rgb, type Vec3 } from './cloud.ts';
 
@@ -117,6 +117,59 @@ function chunk(type: string, data: Buffer): Buffer {
   return Buffer.concat([head, data, crc]);
 }
 
+/** RGBA の PNG(pixel は [r, g, b, a])。 */
+export function rgbaPng(width: number, height: number, pixel: (i: number, j: number) => readonly [number, number, number, number]): Buffer {
+  const stride = width * 4 + 1;
+  const raw = Buffer.alloc(stride * height);
+  for (let j = 0; j < height; j++) {
+    raw[j * stride] = 0;
+    for (let i = 0; i < width; i++) raw.set(pixel(i, j), j * stride + 1 + i * 4);
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** カラーの地図(1F だけ): 根の中心は部屋の中心、根の一辺 16 m、256 px のタイル、深さ 2 の満ちた四分木(21 ノード)。 */
+export const MAP_TILED = { id: 1501, floorId: 14001, bundle: 'bundle_0f0e0d0c-map-room', file: 'maps/building_1/maps-1.nvr', sizeM: 16, tilePx: 256, depth: 2, quadtree: 'fffff', yawDeg: 0 } as const;
+/** カラーの地図の床の色(部屋の中)。 */
+export const MAP_TILE_FLOOR: readonly [number, number, number] = [200, 180, 150];
+
+/** 部屋の中を床の色、壁の 0.15 m を壁の色、外を透明にしたタイル(データセット座標で決める)。 */
+function tiledPixel(x: number, y: number): readonly [number, number, number, number] {
+  const w = 0.15;
+  if (x < -w || x > ROOM.x + w || y < -w || y > ROOM.y + w) return [0, 0, 0, 0];
+  if (Math.abs(x - ROOM.x) <= w) return [...MAP_COLORS.px, 255];
+  if (Math.abs(x) <= w) return [...MAP_COLORS.nx, 255];
+  if (Math.abs(y - ROOM.y) <= w) return [...MAP_COLORS.py, 255];
+  if (Math.abs(y) <= w) return [...MAP_COLORS.ny, 255];
+  return [...MAP_TILE_FLOOR, 255];
+}
+
+/** カラーの地図の .nvr(エントリ k は幅優先の順のノード k のタイル)。 */
+function tiledNvr(): Buffer {
+  const t = MAP_TILED;
+  const cx = MAP_SHIFT[0] + ROOM.x / 2;
+  const cy = MAP_SHIFT[1] + ROOM.y / 2;
+  const nodes: { level: number; col: number; row: number }[] = [{ level: 0, col: 0, row: 0 }];
+  for (let k = 0; k < nodes.length; k++) {
+    const n = nodes[k]!;
+    if (n.level >= t.depth) continue;
+    for (let s = 0; s < 4; s++) nodes.push({ level: n.level + 1, col: n.col * 2 + (s % 2), row: n.row * 2 + Math.floor(s / 2) });
+  }
+  const entries = nodes.map((n) => {
+    const side = t.sizeM / 2 ** n.level;
+    const x0 = cx - t.sizeM / 2 + n.col * side;
+    const y0 = cy + t.sizeM / 2 - n.row * side;
+    const px = side / t.tilePx;
+    return rgbaPng(t.tilePx, t.tilePx, (i, j) => tiledPixel(x0 + (i + 0.5) * px - MAP_SHIFT[0], y0 - (j + 0.5) * px - MAP_SHIFT[1]));
+  });
+  return packNvr(entries);
+}
+
 /** 8 ビットの濃淡の PNG。 */
 export function grayPng(width: number, height: number, pixel: (i: number, j: number) => number): Buffer {
   const raw = Buffer.alloc((width + 1) * height);
@@ -187,7 +240,8 @@ export async function panoMapSite(): Promise<SiteDef> {
   for (const p of MAP_PANOS) {
     const q = quatOf(p.yawDeg);
     const site = mapPanoSite(p.number);
-    panoramas.push({ datasetKey: 'MAP1', number: p.number, bytes: await panoNvr(p.camera, p.yawDeg), pose: { scs_location: [site[0], site[1], site[2]], scs_orientation: [q[0], q[1], q[2], q[3]] } });
+    panoramas.push({ datasetKey: 'MAP1', number: p.number, bytes: await panoNvr(p.camera, p.yawDeg), pose: { scs_location: [site[0], site[1], site[2]], scs_orientation: [q[0], q[1], q[2], q[3]], scs_floor_location: [site[0], site[1], MAP_SHIFT[2]] } });
   }
-  return { id: MAP_SITE_ID, name: MAP_SITE_NAME, datasets: [dataset], panoramas };
+  const tiled: TiledMapDef = { ...MAP_TILED, nvr: tiledNvr(), center: [MAP_SHIFT[0] + ROOM.x / 2, MAP_SHIFT[1] + ROOM.y / 2, MAP_SHIFT[2]] };
+  return { id: MAP_SITE_ID, name: MAP_SITE_NAME, datasets: [dataset], panoramas, tiledMaps: [tiled] };
 }

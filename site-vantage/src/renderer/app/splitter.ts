@@ -49,3 +49,18 @@ export function trackSplitDrag(e: PointerEvent, move: (ev: PointerEvent) => void
   target.addEventListener('pointerup', up);
   target.addEventListener('pointercancel', up);
 }
+
+/** 地図の区画の上に残す 3D 表示の高さ(詳細設計 §21.4.11)。 */
+export const MIN_VIEW_PX = 160;
+
+/** 中央パネルの高さ total に収めた地図の区画の高さ: [下限, max(下限, total − 3D 表示 − 境目)] に挟む。保存した高さは変えない。 */
+export function fitMapHeight(total: number, height: number): number {
+  const min = SETTINGS_LIMITS.mapPanel.min;
+  const max = Math.max(min, Math.min(SETTINGS_LIMITS.mapPanel.max, total - MIN_VIEW_PX - SPLITTER_PX));
+  return Math.max(min, Math.min(max, height));
+}
+
+/** ドラッグで決める地図の区画の高さ(fitMapHeight と同じ範囲)。 */
+export function dragMapHeight(want: number, total: number): number {
+  return fitMapHeight(total, want);
+}

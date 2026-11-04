@@ -109,7 +109,7 @@ describe('UT-584 点群の側の見積もりに 2D マップの画像と API の
     expect(pin.estimateBytes.pano).toBe(0);
     // 置き方(.yaml)も probe する(無ければ残さずに続ける。詳細設計 §21.3.4)。
     expect(src.calls.probes).toEqual([[1, { prefixPath: 'maps/map.2cm.png' }], [1, { prefixPath: 'maps/map.2cm.yaml' }]]);
-    expect(src.calls.apis).toEqual(['site_model']);
+    expect(src.calls.apis).toEqual(['site_model', 'tiled_maps']);
     expect(pin.state).toBe('done');
   });
 });
@@ -166,7 +166,7 @@ describe('UT-471 取得は無い記録だけを取り、すでにある記録に
     expect(src.calls.fetches.filter((f) => 'prefixPath' in f.ref)).toHaveLength(1);
     // 塊は見積もりで読んだ 4 つだけで、取得し直さない。API の応答は 1 回ずつ。
     expect(src.calls.chunks).toHaveLength(4);
-    expect(src.calls.apis).toEqual(['site_model']);
+    expect(src.calls.apis).toEqual(['site_model', 'tiled_maps']);
     // 全記録の pins にこの PIN がある。
     const keys = s.real.cloud.keysOfPin(pin.id);
     expect(keys).toContain(ck(1, 'cloud', 'octree', 12, 11).text);

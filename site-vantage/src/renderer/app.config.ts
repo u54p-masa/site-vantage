@@ -181,6 +181,7 @@ export const appConfig: ApplicationConfig = {
         const site = inject(SiteService);
         const dollhouse = inject(DollhouseService);
         const panoView = inject(PanoViewService);
+        const settings = inject(SettingsService);
         const service = new FloorMapService({
           bridge: inject(BridgeService).api,
           site: { handle: () => site.openHandle() },
@@ -190,6 +191,13 @@ export const appConfig: ApplicationConfig = {
             const image = await decodeBitmap(png, 'image/png');
             return image === null ? null : { image, width: image.width, height: image.height, levels: await gridmapInkLevels(image) };
           },
+          decodeTile: (png) => decodeBitmap(png, 'image/png'),
+          saveOpen: (open) => void settings.patch({ panels: { map: { open } } }),
+        });
+        // 区画の開閉は設定に残したものを当てる(詳細設計 §21.4.11)。
+        effect(() => {
+          const open = settings.settings().panels.map.open;
+          untracked(() => service.syncOpen(open));
         });
         effect(() => {
           const handle = site.openHandle();

@@ -21,6 +21,8 @@ export interface PanoImage {
   readonly position: Vec3Tuple;
   readonly quaternion: QuatTuple;
   readonly hidden: boolean;
+  /** 床の z(scs_floor_location の z。無い・形が違えば null。機能設計 §20.5.8)。 */
+  readonly floorZ: number | null;
 }
 
 export interface PanoListing {
@@ -37,10 +39,11 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
  * IMAGE_ROW: 位置と向きは kke の実物の IVION の images の行(2026-11-04 に確かめた)の `scs_location`(数値 3 つの配列。サイト座標のカメラの中心、m)と
  * `scs_orientation`(数値 4 つの配列 [w, x, y, z]。サイト座標の局所 → サイトの回転)を読む。どちらもデータセットの `site_transform` を当て済みの値なので、
  * ここでは座標変換を当てない(dataset_location・dataset_orientation は読まない)。四元数は正規化する。hidden は真偽値でなければ偽。
+ * 床の高さは `scs_floor_location`(数値 3 つの配列。撮影位置の真下の床)の z を読む(パノラマの印を床に置く。機能設計 §20.5.8)。
  */
 export function parseImageRow(row: unknown): PanoImage | null {
   if (!isRecord(row)) return null;
-  const { id, dataset_id: datasetId, storage_file_path: storagePath, hidden, scs_location: location, scs_orientation: orientation } = row;
+  const { id, dataset_id: datasetId, storage_file_path: storagePath, hidden, scs_location: location, scs_orientation: orientation, scs_floor_location: floor } = row;
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || typeof datasetId !== 'number' || !Number.isSafeInteger(datasetId) || typeof storagePath !== 'string') return null;
   if (!isPanoPath(storagePath)) return null;
   if (!Array.isArray(location) || location.length !== 3 || !location.every(finite)) return null;
@@ -56,6 +59,7 @@ export function parseImageRow(row: unknown): PanoImage | null {
     position: [x, y, z],
     quaternion: [qw / n, qx / n, qy / n, qz / n],
     hidden: hidden === true,
+    floorZ: Array.isArray(floor) && floor.length === 3 && floor.every(finite) ? (floor[2] as number) : null,
   };
 }
 

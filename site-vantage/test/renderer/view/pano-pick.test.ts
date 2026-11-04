@@ -7,18 +7,18 @@ const MARKERS: ScreenMarker[] = [
   { imageId: 2, x: 103, y: 100, depth: 0.3 },
 ];
 
-describe('UT-1793 押した印は 5 px 以内の最も手前で、3 px を超えて動いたら選びを変えない', () => {
+describe('UT-1793 押した印は 7 px 以内の最も手前で、3 px を超えて動いたら選びを変えない', () => {
   it('a (100, 100) は深さ 0.3 の印', () => {
     expect(pickMarker(MARKERS, 100, 100)).toBe(2);
   });
 
-  it('b (108, 100) は深さ 0.3 の印(5 px ちょうど)', () => {
-    expect(PANO_PICK_RADIUS_PX).toBe(5);
-    expect(pickMarker(MARKERS, 108, 100)).toBe(2);
+  it('b (110, 100) は深さ 0.3 の印(7 px ちょうど)', () => {
+    expect(PANO_PICK_RADIUS_PX).toBe(7);
+    expect(pickMarker(MARKERS, 110, 100)).toBe(2);
   });
 
-  it('c (109, 100) は無し', () => {
-    expect(pickMarker(MARKERS, 109, 100)).toBeNull();
+  it('c (111, 100) は無し', () => {
+    expect(pickMarker(MARKERS, 111, 100)).toBeNull();
   });
 
   it('d 3 px の移動は選びを変え、e 3.1 px は変えない', () => {

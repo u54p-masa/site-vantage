@@ -409,13 +409,16 @@ export interface PanoViewProbe {
   readonly position: readonly number[] | null;
   readonly camera: { readonly yaw: number; readonly pitch: number; readonly fov: number } | null;
   readonly cloudVisible: boolean;
-  readonly markers: readonly { readonly imageId: number; readonly x: number; readonly y: number }[];
+  /** 今の表示の印(床の円盤。r は画面の半径 px)。 */
+  readonly markers: readonly { readonly imageId: number; readonly x: number; readonly y: number; readonly r: number }[];
+  /** ホバーの円盤と、飾り(球・カメラのアイコン・垂線)を出しているか。 */
+  readonly hover: number | null;
+  readonly decor: boolean;
 }
 
 /** フロアマップの試験の口(詳細設計 §21.4.7)。drawn の座標は地図の canvas の CSS px。 */
 export interface FloorMapProbe {
   readonly open: boolean;
-  readonly large: boolean;
   readonly state: string;
   readonly reason: string | null;
   readonly floor: number | null;
@@ -423,10 +426,20 @@ export interface FloorMapProbe {
   readonly floors: number;
   readonly drawn: {
     readonly view: { readonly cx: number; readonly cy: number; readonly height: number } | null;
-    readonly panos: readonly { readonly imageId: number; readonly x: number; readonly y: number }[];
+    /** 描いた(間引いていない)パノラマの印。r は画面の半径 px。 */
+    readonly panos: readonly { readonly imageId: number; readonly x: number; readonly y: number; readonly r: number }[];
+    /** 間引いた印の数。 */
+    readonly hidden: number;
     readonly camera: { readonly x: number; readonly y: number; readonly outside: boolean } | null;
     readonly poi: { readonly x: number; readonly y: number } | null;
+    /** 描いたグリッドマップの数。 */
     readonly maps: number;
+    /** 描いたカラーの地図のタイルの数。 */
+    readonly tiles: number;
+    /** canvas の CSS px の [幅, 高さ]。 */
+    readonly size: readonly [number, number];
+    /** ホバーの印。 */
+    readonly hover: number | null;
   } | null;
 }
 

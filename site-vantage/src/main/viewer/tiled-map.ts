@@ -1,0 +1,136 @@
+// カラーの地図(IVION の tiled_maps)の一覧の読み取りと、階ごとのタイルの .nvr の取り寄せと分解(詳細設計 §21.3.5、機能設計 §20.5.5)。
+// 形は kke の実物(IVION 12.1.6 の Web のビューワのミニマップ・平面図の通信、2026-11-04)で確かめた: 一覧は GET /api/site/{id}/tiled_maps、
+// タイルは storage_file_path(<サイト>/datasets_web/bundle_<UUID>/maps/building_<n>/maps-<k>.nvr)を、2〜3 番目の区間を prefix_in_site にした署名付き URL で読む。
+// .nvr のエントリ k が四分木(shared/tiled-map.ts)の幅優先の順のノード k の 256 px の RGBA の PNG。
+import { parseQuadtree } from '../../shared/tiled-map.ts';
+import type { TiledMapInfo } from '../../shared/viewer-api.ts';
+import { parseNvrContainer } from '../ai/nvr.ts';
+import { IvionError } from '../ivion-client.ts';
+import type { ByteSink, PinSource } from '../site-session.ts';
+
+/** 階の .nvr の上限。 */
+export const TILED_MAP_MAX_BYTES = 64 * 1024 * 1024;
+/** メモリに持つ階の数。 */
+export const VIEWER_TILED_KEEP = 2;
+/** 四分木の段の上限(kke は 5。これより深い地図は形の違いとして外す)。 */
+const MAX_DEPTH = 12;
+
+/** 一覧の 1 行(main だけが持つ。storagePath は renderer へ出さない)。 */
+export interface TiledMapRow extends TiledMapInfo {
+  readonly storagePath: string;
+  /** 四分木のノードの数(.nvr のエントリの数と比べる)。 */
+  readonly nodeCount: number;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const SEGMENT = /^[A-Za-z0-9._-]+$/;
+
+/** storage_file_path → 署名の接頭辞(2〜3 番目の区間)。先頭の区間がサイト ID でない・区間が 4 つ未満・安全でない区間・.nvr で終わらなければ null。 */
+export function tiledMapPrefix(storagePath: string, siteId: number): string | null {
+  const segments = storagePath.split('/');
+  if (segments.length < 4 || !storagePath.endsWith('.nvr')) return null;
+  if (!segments.every((s) => SEGMENT.test(s) && s !== '.' && s !== '..')) return null;
+  if (segments[0] !== String(siteId)) return null;
+  return `${segments[1]}/${segments[2]}`;
+}
+
+/** id・floor_id(数か空でない文字列)を文字列へ。 */
+const idText = (v: unknown): string | null => (typeof v === 'number' && Number.isSafeInteger(v) ? String(v) : typeof v === 'string' && v !== '' && v.length <= 200 ? v : null);
+
+/**
+ * tiled_maps の本文 → 使える行(機能設計 §20.5.5)。type が TILED_PYRAMID・outdoor が真でない・id が安全な整数・floor_id が数か文字列・
+ * storage_file_path が tiledMapPrefix で読める・map_size_m と tile_size_px が正・max_depth が 0〜12 の整数・quadtree が四分木として読める・
+ * scs_location が数 3 つ・scs_orientation が数 4 つの行だけ。yaw = 2 atan2(qz, qw)。本文が JSON の配列でなければ空。
+ */
+export function parseTiledMaps(body: Uint8Array, siteId: number): TiledMapRow[] {
+  let rows: unknown;
+  try {
+    rows = JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(rows)) return [];
+  const out: TiledMapRow[] = [];
+  for (const row of rows) {
+    if (!isRecord(row)) continue;
+    const { id, floor_id: floor, type, outdoor, storage_file_path: path, map_size_m: size, tile_size_px: px, max_depth: depth, quadtree, scs_location: loc, scs_orientation: q } = row;
+    if (type !== 'TILED_PYRAMID' || outdoor === true) continue;
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0) continue;
+    const floorId = idText(floor);
+    if (floorId === null || typeof path !== 'string' || tiledMapPrefix(path, siteId) === null) continue;
+    if (!finite(size) || size <= 0 || !finite(px) || px <= 0 || typeof depth !== 'number' || !Number.isInteger(depth) || depth < 0 || depth > MAX_DEPTH) continue;
+    if (typeof quadtree !== 'string') continue;
+    const nodes = parseQuadtree(quadtree, depth);
+    if (nodes === null) continue;
+    if (!Array.isArray(loc) || loc.length !== 3 || !loc.every(finite)) continue;
+    if (!Array.isArray(q) || q.length !== 4 || !q.every(finite)) continue;
+    const [qw, , , qz] = q as [number, number, number, number];
+    out.push({
+      id,
+      floorId,
+      center: [loc[0] as number, loc[1] as number, loc[2] as number],
+      yaw: 2 * Math.atan2(qz, qw),
+      sizeM: size,
+      tilePx: px,
+      depth,
+      quadtree,
+      storagePath: path,
+      nodeCount: nodes.length,
+    });
+  }
+  return out;
+}
+
+/** 諸元だけ(renderer へ出す形。パスとノードの数を落とす)。 */
+export function tiledInfo(row: TiledMapRow): TiledMapInfo {
+  const { storagePath: _path, nodeCount: _count, ...info } = row;
+  return info;
+}
+
+/** .nvr を分けたエントリ(PNG の列)。入れ物として読めない・数が nodeCount と違えば null。 */
+export function splitTiledMap(nvr: Uint8Array, nodeCount: number): Uint8Array[] | null {
+  const entries = parseNvrContainer(nvr);
+  return entries === null || entries.length !== nodeCount ? null : entries;
+}
+
+/** PIN の読み手のうち、一覧の本文の口。 */
+export interface TiledPinList {
+  tiledMaps(): Promise<Uint8Array | null>;
+}
+
+/** 一覧: offline なら PIN の本文(無ければ空)、接続中なら readApi('tiled_maps')(404 は空。他の失敗は投げる)。 */
+export async function readTiledMapList(source: Pick<PinSource, 'readApi'>, pinned: TiledPinList | null, offline: boolean, siteId: number): Promise<TiledMapRow[]> {
+  if (offline) {
+    const body = pinned === null ? null : await pinned.tiledMaps();
+    return body === null ? [] : parseTiledMaps(body, siteId);
+  }
+  try {
+    return parseTiledMaps(await source.readApi('tiled_maps'), siteId);
+  } catch (error) {
+    if (error instanceof IvionError && error.kind === 'notFound') return [];
+    throw error;
+  }
+}
+
+/** 接続中に階の .nvr を丸ごと読む(上限 TILED_MAP_MAX_BYTES)。 */
+export async function fetchTiledMap(source: Pick<PinSource, 'probe' | 'fetchTo'>, row: Pick<TiledMapRow, 'storagePath'>, signal: AbortSignal): Promise<Uint8Array> {
+  const ref = { sitePath: row.storagePath };
+  const probe = await source.probe(-1, ref);
+  if (!Number.isSafeInteger(probe.size) || probe.size <= 0 || probe.size > TILED_MAP_MAX_BYTES) throw new IvionError('invalid', { reason: 'length' });
+  const bytes = new Uint8Array(probe.size);
+  let offset = 0;
+  const sink: ByteSink = {
+    async write(chunk) {
+      if (offset + chunk.byteLength > probe.size) throw new IvionError('invalid', { reason: 'length' });
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    },
+    async reset() {
+      offset = 0;
+    },
+  };
+  const got = await source.fetchTo(-1, ref, 0, probe.size, sink, signal);
+  if (got.length !== probe.size) throw new IvionError('invalid', { reason: 'length' });
+  return bytes;
+}

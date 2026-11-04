@@ -19,6 +19,8 @@ import { MaterializedCloud, type Rgb, type Vec3 } from './cloud.ts';
 export interface PanoPose {
   readonly scs_location: readonly [number, number, number];
   readonly scs_orientation: readonly [number, number, number, number];
+  /** 撮影位置の真下の床(本物の images の行の項目。パノラマの印を床に置く)。 */
+  readonly scs_floor_location?: readonly [number, number, number];
 }
 
 /** サイトに置くパノラマ写真 1 枚(SiteDef の panoramas。無いサイトは偽 IVION の既定の 2 枚ずつ)。 */
