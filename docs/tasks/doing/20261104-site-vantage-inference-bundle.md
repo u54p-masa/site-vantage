@@ -40,7 +40,7 @@ AI のラベル付けとプレートの読み取りが使う推論の部品の�
 - [x] 3. ガイド `site-vantage/inference/SETUP.md`
 - [x] 4. インストールスクリプト(`site-vantage/inference/install/`)とその試験
 - [x] 5. 実装 → 単体試験・型チェック・ビルド・pytest・文書の検査
-- [ ] 6. `npm run package:win` で同梱を確かめる・正常系の E2E
+- [x] 6. `npm run package:win` で同梱を確かめる・正常系の E2E
 - [ ] 7. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
 ## 4. 記録
@@ -64,3 +64,17 @@ AI のラベル付けとプレートの読み取りが使う推論の部品の�
 ### 4.3. 実装の記録
 
 - 主な実装: `src/main/ai/bundled-package.ts`(新規)、`install-job.ts`(源 `bundled`・`askOlder`・`AdminInfo.bundledVersion`)、`ai-service.ts`・`ai-ipc.ts`・`preload.ts`・`shared/ai-api.ts`(`compareInferenceVersions`・`bundledOffer`・`ai:open-guide`)、`main.ts`・`test-hooks.ts`、`renderer/app/inference-dialog.ts`(`installChoices`)・`ai-status.service.ts`・辞書、`scripts/package/inference-bundle.ts`(新規)・`package-win.ts`・`builder-config.ts`・`verify.ts`(`verifyInferenceBundle`)・`package-inference.ts`、`inference/manifest-base.json`・`SETUP.md`・`install/`、`package.json` の `test:install-scripts`。
+
+### 4.4. 試験の記録(2026-11-04)
+
+- vitest 全件 233 ファイル・3,668 件合格。型チェック 4 つ(node・renderer・test・e2e)と `npm run build` 通過。pytest(`inference/`)92 件合格(`inference/ocr` は流していない)。`npm run test:install-scripts`: install.sh 66 件・PowerShell の字句 29 件合格(pwsh が無いので構文の解析と `-DryRun` は流していない)。
+- `npm run package:win`: 確かめの外れ 0 件。exe 107.8 MiB。`resources/inference/` に `site-vantage-inference-0.1.0.zip`(56 項目、全 SHA-256 が manifest と一致、`manifest-base.json`・試験は無し)と `SETUP.md`(zip の中と一致)。
+- E2E(`--grep-invert FT-53`): ai-label・fake-inference・plate・samples と新しい見本 `e2e/inference-bundle.spec.ts` の 26 件は全部合格。全体は 218 件のうち 183 件目(システム試験の後半)で長く止まったので打ち切った(合格 154・不合格 12・飛ばし 17)。不合格は ft-failure・ft-instance・ft-envk・fake-ivion・st-failure・st-instance で、推論の部品に触れない。FT-87 は公開の口の数を 19 と期待していて、この作業の前から 103 本だったので古い期待の値と見る。
+
+### 4.5. 残り
+
+- 機能試験仕様(導入の画面の正常系。E2E の見本は `e2e/inference-bundle.spec.ts`)と UI の図 `ui/ai-label-install.drawio` の更新(同梱の版の操作・古さの問い・ガイドのリンク)。
+- 設計へ戻すこと: アプリの推論の部品の子(native の全部と WSL2 の `serve` 以外)が `PYTHONPATH` を持たず `sv_inference` を読めない、アプリからの導入がプロキシの変数を子へ渡さない、lock に SAM 3.1 のコードが無い(`verify env` が通らない)、`llama.native` が本体だけ(cudart が別)。
+- Windows の実機で `install.ps1`・`install-wsl.ps1` を流す(pwsh の無い devcontainer では字句の確かめだけ)。
+- 後でまとめて: 総合試験仕様・Codex レビュー・負荷と異常系の E2E。
+
