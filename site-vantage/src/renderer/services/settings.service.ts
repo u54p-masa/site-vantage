@@ -17,6 +17,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     panels: {
       left: { ...base.panels.left, ...patch.panels?.left },
       right: { ...base.panels.right, ...patch.panels?.right },
+      map: { ...base.panels.map, ...patch.panels?.map },
     },
     // メインの SettingsStore.patch と同じ関数で当てる(詳細設計 §10.3.1)。
     crops: patch.crop === undefined ? base.crops : applyCropPatch(base.crops, patch.crop),

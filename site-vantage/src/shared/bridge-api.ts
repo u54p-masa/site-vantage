@@ -72,6 +72,13 @@ export interface RightPanelSettings extends PanelSettings {
   readonly section: RightSectionId;
 }
 
+/** 中央パネルの下の地図の区画(詳細設計 §21.4.11)。 */
+export interface MapPanelSettings {
+  readonly open: boolean;
+  /** CSS の px。 */
+  readonly height: number;
+}
+
 /** ライブラリの表示形式(大きいアイコン・小さいアイコン・リスト。機能設計 §13.13)。 */
 export const LIBRARY_VIEWS = ['icon-l', 'icon-s', 'list'] as const;
 export type LibraryView = (typeof LIBRARY_VIEWS)[number];
@@ -92,7 +99,7 @@ export interface AppSettings {
   readonly language: Language | null;
   /** null は OS の設定。切り替えて初めて値を持つ。 */
   readonly theme: Theme | null;
-  readonly panels: { readonly left: PanelSettings; readonly right: RightPanelSettings };
+  readonly panels: { readonly left: PanelSettings; readonly right: RightPanelSettings; readonly map: MapPanelSettings };
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
@@ -131,7 +138,7 @@ export interface Model3dSettingsPatch {
 export interface SettingsPatch {
   readonly language?: Language | null;
   readonly theme?: Theme | null;
-  readonly panels?: { readonly left?: Partial<PanelSettings>; readonly right?: Partial<RightPanelSettings> };
+  readonly panels?: { readonly left?: Partial<PanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
   /** クロップの箱の 1 組の書きか消し(列の全体は運ばない。詳細設計 §10.3.1)。 */
@@ -165,6 +172,7 @@ export interface SettingsUpdated {
 export const SETTINGS_LIMITS = {
   leftPanel: { min: 220, max: 480, default: 280 },
   rightPanel: { min: 280, max: 560, default: 360 },
+  mapPanel: { min: 120, max: 2000, default: 320 },
   pointBudget: { options: [2_000_000, 4_000_000, 8_000_000, 16_000_000, 24_000_000, 40_000_000, 60_000_000, 100_000_000], default: 8_000_000 },
   pointSize: { min: 1, max: 5, default: 2 },
   cacheLimits: CACHE_LIMITS,
@@ -184,6 +192,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   panels: {
     left: { open: true, width: SETTINGS_LIMITS.leftPanel.default },
     right: { open: true, width: SETTINGS_LIMITS.rightPanel.default, section: DEFAULT_RIGHT_SECTION },
+    map: { open: true, height: SETTINGS_LIMITS.mapPanel.default },
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
@@ -700,6 +709,15 @@ function parseRightPanelPatch(v: unknown): Partial<RightPanelSettings> | null {
   return { ...panel, ...(section === undefined ? {} : { section }) };
 }
 
+function parseMapPanelPatch(v: unknown): Partial<MapPanelSettings> | null {
+  const limit = SETTINGS_LIMITS.mapPanel;
+  if (!isRecord(v)) return null;
+  if (Object.keys(v).some((k) => k !== 'open' && k !== 'height')) return null;
+  if (v['open'] !== undefined && typeof v['open'] !== 'boolean') return null;
+  if (v['height'] !== undefined && (!finite(v['height']) || v['height'] < limit.min || v['height'] > limit.max)) return null;
+  return { ...(v['open'] === undefined ? {} : { open: v['open'] }), ...(v['height'] === undefined ? {} : { height: v['height'] }) };
+}
+
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
@@ -736,11 +754,12 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   }
   if (v['panels'] !== undefined) {
     const p = v['panels'];
-    if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right')) return null;
+    if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right' && k !== 'map')) return null;
     const left = p['left'] === undefined ? undefined : parsePanelPatch(p['left'], SETTINGS_LIMITS.leftPanel);
     const right = p['right'] === undefined ? undefined : parseRightPanelPatch(p['right']);
-    if (left === null || right === null) return null;
-    out.panels = { ...(left === undefined ? {} : { left }), ...(right === undefined ? {} : { right }) };
+    const map = p['map'] === undefined ? undefined : parseMapPanelPatch(p['map']);
+    if (left === null || right === null || map === null) return null;
+    out.panels = { ...(left === undefined ? {} : { left }), ...(right === undefined ? {} : { right }), ...(map === undefined ? {} : { map }) };
   }
   if (v['crop'] !== undefined) {
     const crop = parseCropPatch(v['crop']);

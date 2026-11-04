@@ -303,16 +303,16 @@ cases:
 
   - id: UT-1793
     type: blackbox
-    title: "押した印は 5 px 以内の最も手前で、3 px を超えて動いたら選びを変えない"
+    title: "押した印は 7 px 以内の最も手前で、3 px を超えて動いたら選びを変えない"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/view/pano-pick.ts の pickMarker"
-    design_ref: "detailed-design.md §15.10.4"
+    design_ref: "detailed-design.md §15.10.4、detailed-design.md §21.4.10"
     spec_file: site-vantage/test/renderer/view/pano-pick.test.ts
     implemented: true
-    input: "印が (100, 100) 深さ 0.5 と (103, 100) 深さ 0.3。押した位置 a. (100, 100) b. (108, 100) c. (109, 100)。押して離すまでの移動 d. 3 px e. 3.1 px"
-    expected: "a は深さ 0.3 の印、b は深さ 0.3 の印(5 px ちょうど)、c は無し。d は選びを変え、e は変えない"
+    input: "印が (100, 100) 深さ 0.5 と (103, 100) 深さ 0.3。押した位置 a. (100, 100) b. (110, 100) c. (111, 100)。押して離すまでの移動 d. 3 px e. 3.1 px"
+    expected: "a は深さ 0.3 の印、b は深さ 0.3 の印(7 px ちょうど)、c は無し。d は選びを変え、e は変えない"
 
   - id: UT-1794
     type: blackbox

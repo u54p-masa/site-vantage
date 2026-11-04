@@ -6,8 +6,9 @@ import type { PanoRequest, PanoResponse } from '../ai/pano-protocol.ts';
 import type { PanoWorkerPort } from '../ai/ai-service.ts';
 import { fetchNvr, listPanoramas, type PanoImage, type PanoSourcePort } from '../ai/pano-source.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
-import { VIEW_PANO_WIDTH, type FloorMapList, type ViewPano, type ViewPanoImage, type ViewPanoImageRequest, type ViewPanoList } from '../../shared/viewer-api.ts';
+import { VIEW_PANO_WIDTH, type FloorMapList, type TiledMapRequest, type TiledMapTiles, type ViewPano, type ViewPanoImage, type ViewPanoImageRequest, type ViewPanoList } from '../../shared/viewer-api.ts';
 import { IvionError } from '../ivion-client.ts';
+import { VIEWER_TILED_KEEP, fetchTiledMap, readTiledMapList, splitTiledMap, tiledInfo, type TiledMapRow } from './tiled-map.ts';
 import { onlineGridmapReader, pinnedGridmapReader, readFloorMaps, type GridmapFiles, type GridmapReader, type GridmapSource } from './gridmap.ts';
 
 /** メモリに持つ .nvr の数(今と直前)。 */
@@ -21,6 +22,10 @@ export interface ViewerPinStore {
   pano(imageId: number): Promise<Uint8Array | null>;
   /** データセットのグリッドマップの PNG と置き方の本文(どちらかが無ければ null)。 */
   gridmap(datasetId: number): Promise<GridmapFiles | null>;
+  /** PIN した tiled_maps の本文(残していない古い PIN は null。詳細設計 §21.3.5)。 */
+  tiledMaps(): Promise<Uint8Array | null>;
+  /** カラーの地図の .nvr(PIN に無い・欠けていれば null)。 */
+  tiledMap(mapId: number): Promise<Uint8Array | null>;
 }
 
 /** 開いたサイトの通信の口(SiteSession)。 */
@@ -28,6 +33,8 @@ export type ViewerSource = PanoSourcePort & GridmapSource;
 
 export interface ViewerOpenSite {
   readonly handle: number;
+  /** IVION のサイト ID(カラーの地図のパスの形を確かめる)。 */
+  readonly siteId: number;
   readonly source: ViewerSource;
   /** そのサイトの PIN(無ければ null)。 */
   readonly pinned: ViewerPinStore | null;
@@ -50,11 +57,15 @@ interface SiteState extends ViewerOpenSite {
   readonly abort: AbortController;
   list: Promise<Result<{ readonly images: ReadonlyMap<number, PanoImage>; readonly value: ViewPanoList }>> | null;
   maps: Promise<Result<FloorMapList>> | null;
+  /** カラーの地図の一覧(地図の ID → 行)。floorMaps が読む。 */
+  tiled: Promise<ReadonlyMap<number, TiledMapRow>> | null;
   /** 画像 ID → .nvr(新しいものが後)。 */
   readonly nvr: Map<number, Uint8Array>;
+  /** 地図の ID → 分けたタイル(新しいものが後)。 */
+  readonly tiles: Map<number, readonly Uint8Array[]>;
 }
 
-const toView = (i: PanoImage): ViewPano => ({ imageId: i.imageId, datasetId: i.datasetId, position: i.position, quaternion: i.quaternion, hidden: i.hidden });
+const toView = (i: PanoImage): ViewPano => ({ imageId: i.imageId, datasetId: i.datasetId, position: i.position, quaternion: i.quaternion, hidden: i.hidden, floorZ: i.floorZ });
 
 export class ViewerService implements ViewerBackendHooks {
   readonly #deps: ViewerServiceDeps;
@@ -71,7 +82,7 @@ export class ViewerService implements ViewerBackendHooks {
 
   siteOpened(site: ViewerOpenSite): void {
     this.siteClosed();
-    this.#site = { ...site, abort: new AbortController(), list: null, maps: null, nvr: new Map() };
+    this.#site = { ...site, abort: new AbortController(), list: null, maps: null, tiled: null, nvr: new Map(), tiles: new Map() };
   }
 
   siteClosed(): void {
@@ -85,7 +96,7 @@ export class ViewerService implements ViewerBackendHooks {
     const site = this.#site;
     if (site === null) return;
     site.abort.abort();
-    this.#site = { ...site, offline: true, abort: new AbortController(), list: null, maps: null, nvr: site.nvr };
+    this.#site = { ...site, offline: true, abort: new AbortController(), list: null, maps: null, tiled: null, nvr: site.nvr, tiles: site.tiles };
   }
 
   #siteFor(handle: number): SiteState | null {
@@ -238,10 +249,52 @@ export class ViewerService implements ViewerBackendHooks {
       },
     };
     try {
-      return ok(await readFloorMaps(ids, reader));
+      const grid = await readFloorMaps(ids, reader);
+      return ok({ ...grid, tiled: [...(await this.#tiledList(site)).values()].map(tiledInfo) });
     } catch (error) {
       return error instanceof IvionError ? { ok: false, error: error.toResultError() } : err('aborted');
     }
+  }
+
+  /** カラーの地図の一覧(サイトごとに 1 回。読めなければ空にし、グリッドマップだけで続ける。機能設計 §20.5.5)。 */
+  #tiledList(site: SiteState): Promise<ReadonlyMap<number, TiledMapRow>> {
+    site.tiled ??= readTiledMapList(site.source, site.pinned, site.offline, site.siteId)
+      .then((rows) => new Map(rows.map((r) => [r.id, r])))
+      .catch(() => new Map<number, TiledMapRow>());
+    return site.tiled;
+  }
+
+  // ---- カラーの地図のタイル ----
+  async tiledMap(request: TiledMapRequest): Promise<Result<TiledMapTiles>> {
+    const site = this.#siteFor(request.handle);
+    if (site === null) return err('aborted');
+    const rows = await this.#tiledList(site);
+    if (this.#site !== site) return err('aborted');
+    const row = rows.get(request.mapId);
+    if (row === undefined) return err('notFound');
+    const held = site.tiles.get(row.id);
+    if (held !== undefined) {
+      site.tiles.delete(row.id);
+      site.tiles.set(row.id, held);
+      return ok({ tiles: held });
+    }
+    let nvr = site.pinned === null ? null : await site.pinned.tiledMap(row.id);
+    if (this.#site !== site) return err('aborted');
+    if (nvr === null) {
+      if (site.offline) return err('offline');
+      try {
+        nvr = await fetchTiledMap(site.source, row, site.abort.signal);
+      } catch (error) {
+        if (this.#site !== site || site.abort.signal.aborted) return err('aborted');
+        return error instanceof IvionError ? { ok: false, error: error.toResultError() } : err('network');
+      }
+      if (this.#site !== site) return err('aborted');
+    }
+    const tiles = splitTiledMap(nvr, row.nodeCount);
+    if (tiles === null) return err('skipped', { reason: 'panoCorrupt' });
+    site.tiles.set(row.id, tiles);
+    while (site.tiles.size > VIEWER_TILED_KEEP) site.tiles.delete(site.tiles.keys().next().value as number);
+    return ok({ tiles });
   }
 }
 

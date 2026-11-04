@@ -15,6 +15,15 @@ export interface SiteSnapshot {
   readonly siteModelSha: string | null;
   /** images の本文の SHA-256(パノラマの表示の一覧。残していない古い PIN は null か無し。詳細設計 §21.3.4)。 */
   readonly imagesSha?: string | null;
+  /** tiled_maps の本文の SHA-256(カラーの地図の一覧。残していない古い PIN は無し。詳細設計 §21.3.5)。 */
+  readonly tiledMapsSha?: string | null;
+  /** カラーの地図の階ごとの .nvr(2D マップの側の記録)。 */
+  readonly tiledMaps?: readonly TiledMapSnapshot[];
+}
+
+/** カラーの地図の .nvr の控え。 */
+export interface TiledMapSnapshot extends FileSnapshot {
+  readonly id: number;
 }
 
 export interface FileSnapshot {
@@ -172,6 +181,18 @@ function readShortage(v: unknown): PinShortage | null {
 
 const isReason = (v: unknown): v is PinReason => v === 'fileMissing' || v === 'response' || (ERROR_KINDS as readonly unknown[]).includes(v);
 
+/** カラーの地図の控えの列(形の違う行は捨てる)。 */
+function readTiledMaps(v: readonly unknown[]): TiledMapSnapshot[] {
+  const out: TiledMapSnapshot[] = [];
+  for (const row of v) {
+    if (!isRecord(row) || !isCount(row['id'])) continue;
+    const file = readFile(row);
+    if (file === null || file === undefined) continue;
+    out.push({ id: row['id'], ...file });
+  }
+  return out;
+}
+
 /** 1 行の検証。型の違う行は null(その行だけを捨てる)。 */
 export function readPin(v: unknown): PinRecord | null {
   if (!isRecord(v)) return null;
@@ -215,7 +236,15 @@ export function readPin(v: unknown): PinRecord | null {
     reason: (reason ?? null) as PinReason | null,
     shortage,
     diff,
-    site: { name: site['name'], siteSha: (site['siteSha'] ?? null) as string | null, datasetsSha: (site['datasetsSha'] ?? null) as string | null, siteModelSha: (site['siteModelSha'] ?? null) as string | null, ...(isSha(site['imagesSha']) ? { imagesSha: site['imagesSha'] } : {}) },
+    site: {
+      name: site['name'],
+      siteSha: (site['siteSha'] ?? null) as string | null,
+      datasetsSha: (site['datasetsSha'] ?? null) as string | null,
+      siteModelSha: (site['siteModelSha'] ?? null) as string | null,
+      ...(isSha(site['imagesSha']) ? { imagesSha: site['imagesSha'] } : {}),
+      ...(isSha(site['tiledMapsSha']) ? { tiledMapsSha: site['tiledMapsSha'] } : {}),
+      ...(Array.isArray(site['tiledMaps']) ? { tiledMaps: readTiledMaps(site['tiledMaps']) } : {}),
+    },
     datasets: datasets as DatasetSnapshot[],
     images: images as ImageSnapshot[],
     pois,

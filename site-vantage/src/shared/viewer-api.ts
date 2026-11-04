@@ -7,6 +7,7 @@ export const VIEWER_CHANNELS = {
   panoramas: 'viewer:panoramas',
   panoImage: 'viewer:pano-image',
   floorMaps: 'viewer:floor-maps',
+  tiledMap: 'viewer:tiled-map',
 } as const;
 
 /** 写真の段(粗い・細かい)。 */
@@ -23,6 +24,8 @@ export interface ViewPano {
   readonly position: Vec3Tuple;
   readonly quaternion: QuatTuple;
   readonly hidden: boolean;
+  /** 床の z(images の scs_floor_location。無ければ null。機能設計 §20.5.8)。 */
+  readonly floorZ: number | null;
 }
 
 /** 一覧を出せない理由(notPinned は画像の一覧を残していない古い PIN をキャッシュから開いた)。 */
@@ -57,9 +60,36 @@ export interface FloorMapImage {
   readonly origin: readonly [number, number, number];
 }
 
+/** カラーの地図の階ごとの諸元(機能設計 §20.5.5。tiled_maps の行から。パスは載せない)。 */
+export interface TiledMapInfo {
+  readonly id: number;
+  /** サイトのモデルの FLOOR の id(文字列。FloorView.id と比べる)。 */
+  readonly floorId: string;
+  /** 根のタイルの中心(サイト座標 x, y)と地図の高さ z。 */
+  readonly center: readonly [number, number, number];
+  /** 根のタイルの向き(ラジアン。+x から +y へ回る向きを正)。 */
+  readonly yaw: number;
+  /** 根のタイルの一辺(m)。 */
+  readonly sizeM: number;
+  readonly tilePx: number;
+  readonly depth: number;
+  readonly quadtree: string;
+}
+
 export interface FloorMapList {
   readonly maps: readonly FloorMapImage[];
   readonly skipped: readonly { readonly datasetId: number; readonly reason: FloorMapSkipReason }[];
+  readonly tiled: readonly TiledMapInfo[];
+}
+
+export interface TiledMapRequest {
+  readonly handle: number;
+  readonly mapId: number;
+}
+
+/** 階のタイル(四分木の幅優先の順の PNG)。 */
+export interface TiledMapTiles {
+  readonly tiles: readonly Uint8Array[];
 }
 
 /** renderer の橋のパノラマの表示と地図の部分(SiteVantageBridge が持つ)。 */
@@ -67,6 +97,7 @@ export interface ViewerBridge {
   viewerPanoramas(handle: number): Promise<Result<ViewPanoList>>;
   viewerPanoImage(request: ViewPanoImageRequest): Promise<Result<ViewPanoImage>>;
   viewerFloorMaps(handle: number): Promise<Result<FloorMapList>>;
+  viewerTiledMap(request: TiledMapRequest): Promise<Result<TiledMapTiles>>;
 }
 
 const isSafeCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
@@ -83,4 +114,13 @@ export function parseViewPanoImageRequest(v: unknown): ViewPanoImageRequest | nu
   const { handle, imageId, stage } = v;
   if (!isViewHandle(handle) || !isSafeCount(imageId) || !VIEW_PANO_STAGES.includes(stage as ViewPanoStage)) return null;
   return { handle, imageId, stage: stage as ViewPanoStage };
+}
+
+/** viewer:tiled-map の引数。余分な項目・形の違いは null。 */
+export function parseTiledMapRequest(v: unknown): TiledMapRequest | null {
+  if (!isRecord(v)) return null;
+  if (Object.keys(v).some((k) => k !== 'handle' && k !== 'mapId')) return null;
+  const { handle, mapId } = v;
+  if (!isViewHandle(handle) || !isSafeCount(mapId)) return null;
+  return { handle, mapId };
 }

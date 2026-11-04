@@ -354,16 +354,16 @@ cases:
     expected: "押した位置の候補は axis:y と axis:z。a は押しても 3 px までは箱を変えず changed を出さない。30 px で axis:z を選び(ホバーも axis:z)、中心の z だけが増え x・y と辺は変わらない。離すと changed(その箱, 真)。b は離しても changed を出さず、取り消しは changed(押した時の箱, 偽) で箱は押した時のまま"
   - id: UT-857
     type: blackbox
-    title: "カーソルはクロップの取っ手 > 計測の道具 > POI の印のホバーの順で、POI のホバーで上書きしない"
+    title: "カーソルはクロップの取っ手の掴む形だけを当て、計測の道具と POI の印のホバーでは形を変えない"
     origin: agent
     status: active
     priority: normal
     target: "src/renderer/view/site-view-controller.ts の #applyCursor・setPoiState"
-    design_ref: "detailed-design.md §10.7.2、detailed-design.md §13.9.2、functional-design.md §9.5"
+    design_ref: "detailed-design.md §10.7.2、detailed-design.md §13.9.2、detailed-design.md §21.4.11、functional-design.md §9.5、functional-design.md §20.2"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "POI のホバーを置き、計測の道具 distance を選び、クロップの取っ手の上へ動かし、ホバーを替え、取っ手を押し、ホバーを替え、離してクロップを切り、道具を外し、ホバーを外す"
-    expected: "カーソルが pointer → crosshair → grab → grab → grabbing → pointer → 空の順になる"
+    expected: "カーソルが 空 → 空 → grab → grab → grabbing → 空 → 空の順になる(POI のホバーと計測の道具では矢印のまま)"
   - id: UT-858
     type: blackbox
     title: "計測の持ち手でも pointercancel は取り消しで、POI のクリックにしない"

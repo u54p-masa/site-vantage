@@ -495,7 +495,7 @@ export class CacheService {
       read: (key) => cache.getMember(key, pin.id),
       api: async (kind) => {
         // PIN の控えは images の本文を持たない(AI のラベル付けの画像の一覧は接続中だけ読む。詳細設計 §15.16)。
-        if (kind === 'images') return null;
+        if (kind === 'images' || kind === 'tiled_maps') return null;
         const sha = kind === 'site_model' ? pin.site.siteModelSha : pin.pois === null ? null : { pois: pin.pois.poisSha, poi_types: pin.pois.typesSha, poi_type_groups: pin.pois.groupsSha }[kind];
         if (sha === null) return null;
         const body = await read(null, kind, sha);
@@ -512,7 +512,7 @@ export class CacheService {
 
   /**
    * パノラマの表示と地図の PIN の記録の読み手(詳細設計 §21.3.4)。images の本文・その画像の .nvr(控えが complete のときだけ)・
-   * グリッドマップの画像と置き方(どちらかの控えが無ければ null)を引く。キャッシュが開いていなければどれも null。
+   * グリッドマップの画像と置き方(どちらかの控えが無ければ null)・カラーの地図の一覧の本文と階の .nvr を引く。キャッシュが開いていなければどれも null。
    */
   viewerStore(pin: PinRecord): ViewerPinStore {
     const id = { instanceId: pin.instanceId, siteId: pin.siteId };
@@ -538,6 +538,17 @@ export class CacheService {
         const pngBytes = await cache.getMember(mapKey({ ...id, datasetId, path: png.path, etag: png.etag, size: png.size }), pin.id);
         const yamlBytes = await cache.getMember(mapKey({ ...id, datasetId, path: yaml.path, etag: yaml.etag, size: yaml.size }), pin.id);
         return pngBytes === null || yamlBytes === null ? null : { png: pngBytes, yaml: yamlBytes };
+      },
+      tiledMaps: async () => {
+        const sha = pin.site.tiledMapsSha ?? null;
+        const cache = side('cloud');
+        return sha === null || cache === null ? null : cache.getMember(apiKey({ ...id, datasetId: null, kind: 'tiled_maps', sha256: sha }), pin.id);
+      },
+      tiledMap: async (mapId) => {
+        const t = pin.site.tiledMaps?.find((x) => x.id === mapId);
+        const cache = side('cloud');
+        if (t === undefined || cache === null) return null;
+        return cache.getMember(mapKey({ ...id, datasetId: 0, path: t.path, etag: t.etag, size: t.size }), pin.id);
       },
     };
   }

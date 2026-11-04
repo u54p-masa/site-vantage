@@ -105,3 +105,41 @@ describe('UT-2928 viewerStore は控えの無い・欠けた・古い PIN で nu
     expect(await store.pano(1)).toBeNull();
   });
 });
+
+const tiledRow = (id: number) => ({ id, floor_id: 3000 + id, type: 'TILED_PYRAMID', outdoor: false, storage_file_path: `${SITE}/datasets_web/bundle_b/maps/building_1/maps-${id}.nvr`, map_size_m: 8, tile_size_px: 256, max_depth: 0, quadtree: '', scs_location: [0, 0, 0], scs_orientation: [1, 0, 0, 0] });
+
+describe('UT-2987 PIN はカラーの地図の一覧の本文と階ごとの .nvr を残して見積もりに足し、viewerStore がそれを引く', () => {
+  it('a・b 2 行(1 行は .nvr が 404)', async () => {
+    const src = fakeSource([{ id: 1, cloud: singleChunkLayer([5]), gridmap: null }]);
+    src.state.apis.site_model = enc('[]');
+    const body = enc(JSON.stringify([tiledRow(1), tiledRow(2)]));
+    src.state.apis.tiled_maps = body;
+    src.state.files.set(`site|${SITE}/datasets_web/bundle_b/maps/building_1/maps-1.nvr`, { size: 12, etag: '"t"' });
+    const svc = serviceWith(src);
+    await svc.ready;
+    const id = await svc.createPin(INSTANCE, SITE, 's', false);
+    await vi.waitFor(() => expect(svc.pin(id)!.state).toBe('done'), { timeout: 10_000, interval: 5 });
+    const pin = svc.pin(id)!;
+    expect(pin.site.tiledMapsSha).toMatch(/^[0-9a-f]{64}$/);
+    expect(pin.site.tiledMaps).toEqual([{ id: 1, path: `${SITE}/datasets_web/bundle_b/maps/building_1/maps-1.nvr`, etag: '"t"', size: 12 }]);
+    expect(pin.estimateBytes.cloud).toBeGreaterThanOrEqual(12 + body.byteLength);
+    const store = svc.viewerStore(pin);
+    expect(dec(await store.tiledMaps())).toBe(dec(body));
+    expect((await store.tiledMap(1))?.byteLength).toBe(12);
+    expect(await store.tiledMap(99)).toBeNull();
+    // 控えは読み直しても残る。
+    expect(readPin(JSON.parse(JSON.stringify(pin)))!.site.tiledMaps).toEqual(pin.site.tiledMaps);
+  });
+  it('c tiled_maps が 404 のサイト・d 控えの無い古い PIN', async () => {
+    const src = fakeSource([{ id: 1, cloud: singleChunkLayer([5]), gridmap: null }]);
+    src.state.apis.site_model = enc('[]');
+    const svc = serviceWith(src);
+    await svc.ready;
+    const id = await svc.createPin(INSTANCE, SITE, 's', false);
+    await vi.waitFor(() => expect(svc.pin(id)!.state).toBe('done'), { timeout: 10_000, interval: 5 });
+    expect(svc.pin(id)!.site.tiledMapsSha).toBeUndefined();
+    const old = svc.viewerStore(newPin('p', INSTANCE, SITE, 's', false));
+    expect(await old.tiledMaps()).toBeNull();
+    expect(await old.tiledMap(1)).toBeNull();
+  });
+});

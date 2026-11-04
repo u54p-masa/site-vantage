@@ -6,8 +6,9 @@ import type { FloorView } from '../../shared/bridge-api.ts';
 import type { Result } from '../../shared/result.ts';
 import type { ViewerBridge, ViewPano, ViewPanoStage } from '../../shared/viewer-api.ts';
 import type { CloudCamera, Vec3 } from '../view/cloud-camera.ts';
-import { type PanoLook, enterLook, footprint, lookToward, nearestPano, neighbours } from '../view/pano-look.ts';
-import type { NeighbourMarker } from '../view/pano-view-controller.ts';
+import { type PanoLook, enterLook, horizontalDistance, lookToward, nearestPano, neighbours } from '../view/pano-look.ts';
+import { bandOf, floorZOf } from '../view/height-band.ts';
+import type { DiscDraw } from '../view/pano-discs.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
 
 export type ViewKind = 'cloud' | 'pano';
@@ -22,7 +23,12 @@ export interface PanoViewPort {
   exit(): void;
   readonly look: PanoLook | null;
   cloudCamera(): CloudCamera | null;
+  /** 点群の表示のまま、向きと画角を保って position へ動かす(機能設計 §20.3.7)。 */
+  visit(position: Vec3): void;
 }
+
+/** 上部の切り替えが直前のパノラマを開く、視点と撮影位置の水平の距離の上限(m)。 */
+export const PANO_LAST_NEAR_M = 1;
 
 export interface PanoViewDeps {
   readonly bridge: Pick<ViewerBridge, 'viewerPanoramas' | 'viewerPanoImage'>;
@@ -72,12 +78,18 @@ export class PanoViewService {
   /** 入れる(表示するパノラマがあり、入れない操作の間でない)。 */
   readonly canEnter = computed(() => this.panos().length > 0 && !this.blocked());
 
-  /** パノラマの表示の隣の印(足元の位置)。 */
-  readonly neighbourMarkers = computed<readonly NeighbourMarker[]>(() => {
+  /** パノラマの表示の隣の印(床の円盤。機能設計 §20.3.3・§20.5.8)。 */
+  readonly neighbourMarkers = computed<readonly DiscDraw[]>(() => {
     const current = this.current();
     if (current === null) return [];
     const floors = this.#deps.floors() ?? [];
-    return neighbours(this.panos(), current).map((p) => ({ imageId: p.imageId, foot: footprint(p, floors) }));
+    return neighbours(this.panos(), current).map((p) => discOf(p, floors));
+  });
+
+  /** 点群の表示の印(表示するパノラマの床の円盤)。 */
+  readonly cloudDiscs = computed<readonly DiscDraw[]>(() => {
+    const floors = this.#deps.floors() ?? [];
+    return this.panos().map((p) => discOf(p, floors));
   });
 
   constructor(deps: PanoViewDeps) {
@@ -169,18 +181,30 @@ export class PanoViewService {
     return near === null ? Promise.resolve(false) : this.open(near.imageId);
   }
 
-  /** 上部の切り替え。パノラマは最後に開いたもの(表示するものに無ければ今の視点に最も近いもの)。 */
+  /** 点群の表示のまま、そのパノラマの撮影位置へ動く(印のクリック。機能設計 §20.3.7)。動いたパノラマを直前のパノラマにする。 */
+  visit(imageId: number): void {
+    const pano = this.panos().find((p) => p.imageId === imageId);
+    if (pano === undefined || this.kind() === 'pano') return;
+    this.#lastId = imageId;
+    this.#port?.visit(pano.position);
+  }
+
+  /**
+   * 上部の切り替え(機能設計 §20.3.1)。パノラマは、直前のパノラマ(最後に開いたか印で動いたもの)の撮影位置から水平に 1 m 以内に視点があればそれ、
+   * そうでなければ今の視点に最も近いもの(視点が無ければ直前のもの、それも無ければ先頭)。
+   */
   toggle(kind: ViewKind): void {
     if (kind === 'cloud') {
       this.back();
       return;
     }
     if (this.kind() === 'pano') return;
-    if (this.#lastId !== null && this.has(this.#lastId)) {
-      void this.open(this.#lastId);
+    const cam = this.#port?.cloudCamera() ?? null;
+    const last = this.#lastId === null ? undefined : this.panos().find((p) => p.imageId === this.#lastId);
+    if (last !== undefined && (cam === null || horizontalDistance(cam.position, last.position) <= PANO_LAST_NEAR_M)) {
+      void this.open(last.imageId);
       return;
     }
-    const cam = this.#port?.cloudCamera() ?? null;
     if (cam !== null) void this.openNear(cam.position);
     else {
       const first = this.panos()[0];
@@ -213,4 +237,9 @@ export class PanoViewService {
   probe(): { kind: ViewKind; currentId: number | null; stage: ViewPanoStage | null; loading: boolean; panos: number; reason: PanoViewReason | null; look: PanoLook | null } {
     return { kind: this.kind(), currentId: this.current()?.imageId ?? null, stage: this.stage(), loading: this.loading(), panos: this.panos().length, reason: this.reason(), look: this.#port?.look ?? null };
   }
+}
+
+/** パノラマ → 床の円盤(撮影位置・床の z・撮影の高さの帯)。 */
+export function discOf(p: ViewPano, floors: readonly FloorView[]): DiscDraw {
+  return { imageId: p.imageId, camera: p.position, floorZ: floorZOf(p, floors), band: bandOf(p, floors) };
 }

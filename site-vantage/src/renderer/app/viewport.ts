@@ -61,6 +61,7 @@ import { Model3dUiState } from './model3d/model3d-ops-panel.ts';
 import { PlaceDialog, type PlaceDialogRequest, rejectPickedModelFile } from './model3d/place-dialog.ts';
 import { ViewMenu, type ViewMenuItem } from './model3d/view-menu.ts';
 import { StatusLine } from './status-line.ts';
+import { dragMapHeight, fitMapHeight, trackSplitDrag } from './splitter.ts';
 import { MeshCompare } from './mesh/mesh-compare.ts';
 import { MeshService } from '../services/mesh.service.ts';
 import { MeshController } from '../view/mesh/mesh-controller.ts';
@@ -273,7 +274,6 @@ interface MenuState {
         @if (panoView.current(); as p) {
           <div class="mode-label pano-label" data-testid="pano-label" [attr.data-stage]="panoView.stage()">{{ i18n.t('panoView.label', { dataset: datasetLabel(p.datasetId), id: p.imageId }) }}・{{ i18n.t(panoView.stage() === 'fine' ? 'panoView.stageFine' : 'panoView.stageCoarse') }}</div>
         }
-        <sv-floor-map [host]="floorHost" />
         @if (volume.measuring()) {
           <div class="mode-label" data-testid="view-mode">{{ i18n.t(volume.plan() ? 'volume.planLabel' : 'volume.view3dLabel') }}</div>
         }
@@ -309,6 +309,13 @@ interface MenuState {
     @if (measure.sectionRequest().measurement !== null) {
       <sv-measure-section-band />
     }
+    @if (site.selectedSite() !== null) {
+      <!-- 地図の区画(詳細設計 §21.4.11): 中央パネルの下に分け、境目のドラッグで高さを変える。閉じると見出しの行だけを残す。 -->
+      @if (floorMapOpen()) {
+        <div class="map-splitter" data-testid="floor-map-splitter" [title]="i18n.t('floorMap.splitter')" (pointerdown)="startMapDrag($event)"></div>
+      }
+      <sv-floor-map class="map-pane" [host]="floorHost" [style.height.px]="floorMapOpen() ? mapHeight() : null" />
+    }
     <input #file type="file" hidden data-testid="view-model-file" [accept]="accept" (change)="filePicked($event)" />
     @if (placeRequest(); as r) {
       <sv-place-dialog [request]="r" (closed)="placeRequest.set(null)" />
@@ -317,6 +324,9 @@ interface MenuState {
   styles: `
     :host { display: flex; flex-direction: column; overflow: hidden; background: var(--app-bg); }
     .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+    .map-splitter { flex: none; height: 5px; cursor: row-resize; touch-action: none; background: var(--border); }
+    .map-splitter:hover { background: var(--accent); }
+    .map-pane { flex: none; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
     .tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 8px; }
     .modes { display: flex; }
@@ -367,6 +377,13 @@ export class Viewport implements OnDestroy {
   protected readonly panoView = inject(PanoViewService);
   readonly #floorMap = inject(FloorMapService);
   #panoController: PanoViewController | null = null;
+  protected readonly floorMapOpen = computed(() => this.#floorMap.open());
+  /** 中央パネルの高さ(地図の区画の高さを収める。詳細設計 §21.4.11)。 */
+  readonly #hostHeight = signal(window.innerHeight);
+  /** 境目のドラッグ中の高さ(離したら保存する)。 */
+  readonly #dragMap = signal<number | null>(null);
+  protected readonly mapHeight = computed(() => fitMapHeight(this.#hostHeight(), this.#dragMap() ?? this.#settings.settings().panels.map.height));
+  readonly #hostEl = inject(ElementRef<HTMLElement>);
   /** フロアマップの 3D 表示の口。 */
   protected readonly floorHost: FloorMapHost = {
     matrix: (id) => this.controller()?.view.datasetMatrix(id) ?? null,
@@ -426,7 +443,33 @@ export class Viewport implements OnDestroy {
     return this.site.selectedSite() !== null && s !== null && s.state === 'ready' && s.placementsWritable;
   });
 
+  /** 地図の区画の境目のドラッグ(詳細設計 §21.4.11)。動かす間は表示の高さ、離したら設定へ保存する。 */
+  protected startMapDrag(e: PointerEvent): void {
+    const startY = e.clientY;
+    const start = this.mapHeight();
+    let height = start;
+    trackSplitDrag(
+      e,
+      (ev) => {
+        height = dragMapHeight(start + (startY - ev.clientY), this.#hostHeight());
+        this.#dragMap.set(height);
+      },
+      () => {
+        this.#dragMap.set(null);
+        void this.#settings.patch({ panels: { map: { height } } });
+      },
+    );
+  }
+
   constructor() {
+    // 中央パネルの高さを追う(地図の区画の高さを収める)。
+    afterNextRender(() => {
+      const el = this.#hostEl.nativeElement;
+      const ro = new ResizeObserver(() => this.#hostHeight.set(el.clientHeight));
+      ro.observe(el);
+      this.#hostHeight.set(el.clientHeight);
+      this.#off.push(() => ro.disconnect());
+    });
     afterNextRender(() => this.#start());
     // 選択はモデルと部材で 1 つ(詳細設計 §18.5.6): 部材を選んだらモデルの選択を外し、モデルを選んだら部材の選択を外す。
     effect(() => {
@@ -458,7 +501,6 @@ export class Viewport implements OnDestroy {
           // 印の縁と既定の印は強調色(テーマの --accent)。
           const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
           if (accent !== '') {
-            this.#panoController?.setAccent(accent);
             c?.setPoiAccent(accent);
             c?.setPanoAccent(accent);
             c?.setPlateAccent(accent);
@@ -470,8 +512,10 @@ export class Viewport implements OnDestroy {
       const c = this.controller();
       const items = this.#aiLabel.markerItems();
       const pickable = this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable;
-      // パノラマの表示の間は出さない(隣の印は PanoViewController が足元に描く)。「印」で隠した間も、印を選ぶ間は出す(詳細設計 §21.4.8)。
-      const shown = this.panoView.kind() === 'cloud' && (this.panoView.showMarkers() || pickable);
+      // AI のラベル付けの状態を見せる間(印を選ぶ間・実行の間)だけ出す。他は床の円盤の印(PanoViewController)が同じ位置に描く(詳細設計 §21.4.12)。
+      // パノラマの表示の間は出さない(隣の印は PanoViewController が床に描く)。「印」で隠した間も、印を選ぶ間は出す(詳細設計 §21.4.8)。
+      const stateful = pickable || this.#aiLabel.runState() !== null;
+      const shown = this.panoView.kind() === 'cloud' && stateful && (this.panoView.showMarkers() || pickable);
       untracked(() => {
         c?.setPanoMarkers(shown ? items.map((m) => ({ imageId: m.imageId, position: m.position, state: PANO_STATE_OF[m.state] })) : []);
         c?.onPanoPick(pickable ? (id) => this.#aiLabel.toggle(id) : null);
@@ -494,9 +538,12 @@ export class Viewport implements OnDestroy {
       const panos = this.panoView.panos();
       // 「印」で隠した間は当たりにも使わない。AI のラベル付けの層が同じ位置に描いている間は描かずに当たりだけに使う。
       const show = this.panoView.showMarkers();
-      const draw = show && this.#aiLabel.markerItems().length === 0;
+      // AI のラベル付けの層が状態を見せている間は円盤を描かずに当たりだけに使う。
+      const aiStateful = (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable) || this.#aiLabel.runState() !== null;
+      const draw = show && !(aiStateful && this.#aiLabel.markerItems().length > 0);
       const near = this.panoView.neighbourMarkers();
-      untracked(() => this.#panoController?.setMarkers(c === null || !show ? [] : panos, near, draw));
+      const discs = this.panoView.cloudDiscs();
+      untracked(() => this.#panoController?.setMarkers(c === null || !show || panos.length === 0 ? [] : discs, near, draw));
     });
     // プレートの記録の印と押した印・飛ぶ(詳細設計 §16.11.4)。押した印は記録を選び詳細を出す(飛ばない)。一覧で選ぶと飛ぶ。
     effect(() => {
@@ -794,12 +841,12 @@ export class Viewport implements OnDestroy {
         panoView: () => {
           const pc = this.#panoController;
           const cam = controller.navigator.camera;
-          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y })) };
+          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hover: pc?.hover.id ?? null, decor: pc?.hover.decor ?? false };
         },
         floorMap: () => {
           const map = this.#floorMap;
           const drawn = map.drawnProbe?.() ?? null;
-          return { open: map.open(), large: map.large(), state: map.state(), reason: map.reason(), floor: map.shownFloor(), auto: map.choice() === 'auto', floors: map.floors().length, drawn };
+          return { open: map.open(), state: map.state(), reason: map.reason(), floor: map.shownFloor(), auto: map.choice() === 'auto', floors: map.floors().length, drawn };
         },
         frameTimes: () => (this.controller() === null ? null : [...this.#frameTimes]),
         aiWorkFiles: () => countWorkFiles(),
@@ -824,14 +871,14 @@ export class Viewport implements OnDestroy {
       events: {
         pick: (id) => void this.panoView.open(id),
         back: () => this.panoView.back(),
-        open: (id) => void this.panoView.open(id),
+        visit: (id) => this.panoView.visit(id),
       },
+      // 計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選びの間は、点群の表示の印を受けない(機能設計 §20.3.7)。
+      blocked: () => this.panoView.blocked() || this.measure.tool() !== null || (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable),
     });
     this.#panoController = pano;
     this.#off.push(pano.attach(canvas, window));
     this.panoView.attachView(pano);
-    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-    if (accent !== '') pano.setAccent(accent);
     this.#off.push(engine.beforeEachRender(() => this.#floorMap.camera.set(controller.navigator.camera)));
   }
 

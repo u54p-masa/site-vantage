@@ -18,6 +18,7 @@ export const image = (imageId: number, quaternion: PanoImage['quaternion'] = [1,
   position: [0, 0, 1.5],
   quaternion,
   hidden: false,
+  floorZ: null,
 });
 
 /** 投入の筋書き。返した結果で終わる。 */

@@ -26,8 +26,11 @@ export interface NvrArchive {
   readonly entries: readonly Uint8Array[];
 }
 
-/** 検査して分解する。順は 長さ → 先頭の印 → 末尾の RVN → サイズ表 → 型とエントリ数 → SHA-256 で、どれかが合わなければ null。 */
-export function parseNvr(bytes: Uint8Array): NvrArchive | null {
+/**
+ * 入れ物として検査して分解する(エントリの数の型は見ない。カラーの地図のタイルの .nvr にも使う。詳細設計 §21.3.5)。
+ * 順は 長さ → 先頭の印 → 末尾の RVN → サイズ表 → SHA-256 で、どれかが合わなければ null。
+ */
+export function parseNvrContainer(bytes: Uint8Array): Uint8Array[] | null {
   const length = bytes.byteLength;
   if (length < NVR_MIN_SIZE) return null;
   if (MAGIC.some((v, i) => bytes[i] !== v) || TRAILER.some((v, i) => bytes[length - 3 + i] !== v)) return null;
@@ -44,8 +47,6 @@ export function parseNvr(bytes: Uint8Array): NvrArchive | null {
     total += size;
   }
   if (MAGIC.length + total !== table) return null;
-  const format: NvrFormat | null = count === NVR_ENTRY_COUNT.equirect ? 'equirect' : count === NVR_ENTRY_COUNT.cubemap ? 'cubemap' : null;
-  if (format === null) return null;
   const digest = createHash('sha256').update(bytes.subarray(MAGIC.length, table)).digest();
   if (!digest.equals(bytes.subarray(footer, footer + 32))) return null;
   const entries: Uint8Array[] = [];
@@ -54,7 +55,15 @@ export function parseNvr(bytes: Uint8Array): NvrArchive | null {
     entries.push(bytes.subarray(offset, offset + size));
     offset += size;
   }
-  return { format, entries };
+  return entries;
+}
+
+/** パノラマの .nvr として検査して分解する。parseNvrContainer に加えて、エントリの数が正距円筒(160)かキューブ(240)でなければ null。 */
+export function parseNvr(bytes: Uint8Array): NvrArchive | null {
+  const entries = parseNvrContainer(bytes);
+  if (entries === null) return null;
+  const format: NvrFormat | null = entries.length === NVR_ENTRY_COUNT.equirect ? 'equirect' : entries.length === NVR_ENTRY_COUNT.cubemap ? 'cubemap' : null;
+  return format === null ? null : { format, entries };
 }
 
 /** 段 level の画像の k(段の中の m の順。正距円筒は行 = m ÷ 8・列 = m mod 8、キューブは面 = m ÷ 8・行 = (m mod 8) ÷ 2・列 = m mod 2)。 */

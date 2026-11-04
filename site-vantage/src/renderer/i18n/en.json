@@ -2008,15 +2008,18 @@
     "floor": "Floor",
     "auto": "Auto",
     "autoFloor": "Auto ({floor})",
-    "larger": "Enlarge",
-    "smaller": "Shrink",
     "close": "Close the map",
-    "open": "Map",
+    "open": "Open the map",
     "reason": {
-      "noMap": "The shown datasets have no 2D map.",
+      "noMap": "The site and the shown datasets have no 2D map.",
       "notPinned": "The PIN of this site has no 2D map placement. Pin the site again.",
       "failed": "Could not read the 2D map."
-    }
+    },
+    "splitter": "Map pane height (drag to change)",
+    "legend": "Capture height",
+    "bandLow": "Low < 1.5 m",
+    "bandMedium": "Mid",
+    "bandHigh": "High ≥ 1.9 m"
   },
   "rightToolbar": {
     "label": "Right panel sections",
