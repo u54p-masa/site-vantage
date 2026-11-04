@@ -76,7 +76,7 @@ site-vantage/inference/
     segment.py  boxes.py  translate.py  residency.py  llama_server.py
     models/sam.py  models/qwen.py
     probe.py  verify.py  fetch.py
-  wsl/  setup-root.sh  setup-user.sh  setup-ocr.sh  serve  check-listen  stop-leftover
+  wsl/  setup-root.sh  setup-user.sh  setup-ocr.sh  serve  run  check-listen  stop-leftover
   install/  install.ps1  install-wsl.ps1  common.ps1  install.sh  (アプリの外からの導入。§15.5.7)
   install/tests/  (インストールスクリプトの試験。配布物に入れない)
   SETUP.md  (取得とセットアップのガイド。機能設計 §14.2.8)
@@ -232,7 +232,7 @@ llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
 - 子プロセスの `exit` はどの状態でも受け、`stopping` なら `stopped`、他なら `failed` にする。`failed` へ入るときは子プロセスを必ず終わらせ、標準入力を閉じる。
 - 段の変更・記録の読み直し・導入のジョブの開始では、`idle` なら止め、`busy` なら実行の後に止める。導入のジョブは推論の部品が `stopped` か `failed` になってから始める。
 - 状態が変わるたびに `AiService` が `ai:changed` を送る。renderer へは状態の名前だけを渡し、ポート・pid・鍵を渡さない。
-- 子プロセスの環境は許した変数だけで作る(`SystemRoot`・`TEMP`・`TMP`・`PATH`(版の環境の `Scripts` を先頭)・`HF_HOME`・`HF_HUB_OFFLINE=1`・`TRANSFORMERS_OFFLINE=1`・`HF_HUB_DISABLE_TELEMETRY=1`・`PYTHONUNBUFFERED=1`・`CUDA_VISIBLE_DEVICES`・`SV_QWEN_TIMEOUT_SEC`(アプリの環境に在り数字(10 進の 1〜5 桁)のときだけ写す。範囲は推論の部品の側で見る。§15.1.3 の llama-server の時間切れ))。アプリの環境を引き継がないので、token や他の資格情報が子に渡らない。WSL2 の形は `WSLENV` を付けない(§15.4)ので `SV_QWEN_TIMEOUT_SEC` は中へ渡らず、既定の 300 秒になる。
+- 子プロセスの環境は許した変数だけで作る(`SystemRoot`・`TEMP`・`TMP`・`PATH`(版の環境の `Scripts` を先頭)・`HF_HOME`・`HF_HUB_OFFLINE=1`・`TRANSFORMERS_OFFLINE=1`・`HF_HUB_DISABLE_TELEMETRY=1`・`PYTHONUNBUFFERED=1`・`PYTHONPATH`(main が版の環境の `src` から組み立てる。アプリの環境の値は使わない)・`CUDA_VISIBLE_DEVICES`・`SV_QWEN_TIMEOUT_SEC`(アプリの環境に在り数字(10 進の 1〜5 桁)のときだけ写す。範囲は推論の部品の側で見る。§15.1.3 の llama-server の時間切れ))。アプリの環境を引き継がないので、token や他の資格情報が子に渡らない。WSL2 の形は `WSLENV` を付けない(§15.4)ので `SV_QWEN_TIMEOUT_SEC` は中へ渡らず、既定の 300 秒になる。
 - 起動したら、導入先の `runtime.json` に pid・形・版・起動の時刻を書き、止めたら消す(§15.3.3 の片付けに使う)。
 
 #### 15.3.2. 起動の順
@@ -282,6 +282,7 @@ sequenceDiagram
 | 3. 中の待ち受け | `wsl.exe -d SiteVantage-Inference --exec /home/sv/inference/bin/check-listen <ポート>` | 出力が `127.0.0.1:<ポート>` の 1 行だけ(`ss -Hltn` を読む) |
 | 4. 外の待ち受け | `listen-check.ts` | NAT の形: そのポートの待ち受けの持ち主が `wslrelay.exe` で、アドレスが `127.0.0.1`・`::1` だけ。ミラーの形: Windows の表にそのポートの待ち受けが無い。転送の待ち受けが現れるまで 0.5 秒ごとに 5 秒まで読み直す |
 | 5. 相手の確かめ | `POST /v1/hello` | §15.3.2。`form` が `wsl` |
+| 下位のコマンド(`probe`・`verify`・`fetch`) | `wsl.exe -d SiteVantage-Inference --cd /home/sv --exec /home/sv/inference/bin/run <版> <下位のコマンド>…` | `run` が環境を許した変数(`PYTHONPATH`・`HF_HOME`・`fetch` 以外はオフライン、`fetch` だけプロキシ)だけにして版の環境の Python で `sv_inference` を `exec` する |
 | 残りの片付け | `wsl.exe -d SiteVantage-Inference --exec /home/sv/inference/bin/stop-leftover` | 推論の部品のプロセス(利用者 `sv` の `sv_inference serve`)と、版の環境の `llama/` の下の `llama-server` を止める |
 
 - 段 4 で他のプロセスの待ち受けが見つかったら、子を止めて段 2 からやり直す(推論の部品は毎回 OS にポートを決めさせるので別のポートになる)。3 回で通らなければ起動の失敗(理由 `portConflict`)。
@@ -361,6 +362,7 @@ inference/
 - 子プロセスの進みは標準出力の 1 行 4 KiB までの JSON(`{"event":"progress","stage","done","total"}`・`{"event":"result",...}`・`{"event":"error","kind"}`)だけを読み、他の行と標準エラーは捨てる。画面へは `kind` だけを渡す。
 - token: `fetch.py` を `--repo <repo> --revision <revision>`(`include` があれば続けて `--include <名前>` を名前ごとに)で起動し、token を標準入力の 1 行目で渡して閉じる。`fetch.py` は `huggingface_hub.snapshot_download` の `token` 引数に渡すだけで(`--include` の名前は `allow_patterns` に渡す)、`HF_TOKEN` に置かず、ファイルに書かない。403 は `{"event":"error","kind":"gated"}` で返り、ジョブは SAM 3.1 の取得を止めて理由 `gated` を出す。
 - `hf-token.json` は `{version: 1, token: <base64>}` で、値は `safeStorage.encryptString` の結果。暗号化できない環境では書かずメモリにだけ持ち、すでにあるファイルは読まずに消す(§2.2 と同じ扱い)。
+- プロキシ: 取得する子(`uv`・`curl.exe`、`wsl.exe` の `setup-*.sh`・`fetch`)にだけ、アプリの環境の `HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY` と小文字の形を写す。`wsl.exe` へは `WSLENV` にその名前(`/u`)だけを足して中へ渡す。`serve`・`probe`・`verify` には渡さない。
 - 中止: 実行中の子プロセスの木を終わらせ(Windows は `taskkill /T /F`)、§15.5.4 の片付けを流す。`record` の後は中止を受けない。
 
 #### 15.5.4. 未完の片付け
@@ -409,15 +411,15 @@ inference/
 | `install-wsl.ps1` | 共通の 1〜3 → `job.json`(作るなら `distro` を含む)→ `versions\<版>\` へ写す → 無ければ `wslImage` を取って確かめ、`wsl.exe --import`、`setup-root.sh` を root で → `install.sh --form wsl --record <Windows の install.json> --continue-job` を `sv` で |
 | `install.sh` | 共通の 1〜4 → `wsl/setup-user.sh`(`llama.wsl`)→ 共通の 5〜7 |
 
-1. 配布物の確かめ: `files` の全部が在って SHA-256 が合い、余分なファイルが無い(`verifyPackageFiles` と同じ規則)。外れたら何もしない。
+1. 配布物の確かめ(`verifyPackageFiles` と同じ規則)。外れたら何もしない。
 2. 導入先: `runtime.json`・`job.json`(`--continue-job` で同じ版と形のものを除く)があれば止める。`install.json` が読めなければ止め、在れば更新(今の版・1 つ前の版と同じ版なら止める)。
-3. 計画(版・導入先・形・取るモデルの取得先と revision とライセンス・取らない申請の要るモデル・URL)を出す。`--dry-run` はここで終わる(書かず、通信しない)。`--yes` が無ければ訊く(既定は「いいえ」)。
+3. 計画(版・導入先・形・取るモデルとライセンス・URL)を出す。`--dry-run` はここで終わる(書かず、通信しない)。`--yes` が無ければ訊く(既定は「いいえ」)。
 4. `job.json` を §15.5.1 の形で書き、作る物を作る前に `created` へ足す。
 5. `verify env`。通らなければ止める。OCR は `uv`(PowerShell)か `wsl/setup-ocr.sh` で作る。
-6. モデルごとに `fetch` を token を標準入力の 1 行目にして流す(申請の要らないモデルは空の行)。`gated` は SAM だけを諦めて続ける。取ったモデルの段ごとに `verify sample --tier <n>`、OCR は `verify ocr`。
-7. `install.json` を §15.5.1 の形で一時ファイルから置き換えて書き(`previous` は前の `current`、`models`・`verification` は前の値に足す)、`.incomplete` と `job.json` を消す。途中で止まれば両方を残し、アプリの片付け(§15.5.4)に任せる。
+6. モデルごとに `fetch`(token は標準入力の 1 行目)。`gated` は SAM だけを諦める。取ったモデルの段ごとに `verify sample --tier <n>`、OCR は `verify ocr`。
+7. `install.json` を §15.5.1 の形で置き換えて書き(`previous` は前の `current`)、`.incomplete` と `job.json` を消す。途中で止まれば残し、§15.5.4 の片付けに任せる。
 
-- モデル: `--models` の ID だけを取り、ライセンスへの同意とみなす。無ければ対話で訊き、`--yes` だけなら取らない。token は `--hf-token-stdin` で標準入力の 1 行目、無ければ申請の要るモデルを取るときだけ画面に出さない入力で受け、変数にだけ持つ。
-- 子の環境: §15.3.1 の許した変数に `PYTHONPATH`(版の環境の `src`。WSL2 の `serve` と同じ)を足す。`fetch` の子だけはシェルのプロキシの変数(`HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY`)を写す。PowerShell 7 が日時に変えた値は ISO 8601 へ戻して書く。
-- 導入先の既定はアプリと同じ(`install.sh --form wsl` の版の環境は `/home/sv/inference`)。`setup-user.sh`・`setup-ocr.sh` は `SV_INFERENCE_BASE`(既定 `/home/sv/inference`)を置き場にする(アプリの `wsl.exe` は環境変数を渡さないので、アプリの導入は変わらない)。
-- 試験: `install/tests/` の bash の試験(偽の `setup-user.sh` と偽の Python で流し、記録を `readInstallRecord` で読む。PowerShell は `pwsh` があれば構文と `-DryRun`、無ければ字句だけ)。
+- モデルは `--models` の ID だけを取り、同意とみなす(無ければ対話、`--yes` だけなら取らない)。token は `--hf-token-stdin` の 1 行目か画面に出さない入力で受け、変数にだけ持つ。
+- 子の環境とプロキシはアプリと同じ(§15.3.1・§15.5.3)。
+- 導入先の既定はアプリと同じ。`setup-user.sh`・`setup-ocr.sh` は `SV_INFERENCE_BASE`(既定 `/home/sv/inference`)を置き場にする。
+- 試験は `install/tests/` の bash(偽の `setup-user.sh` と偽の Python。記録は `readInstallRecord` で読む)。

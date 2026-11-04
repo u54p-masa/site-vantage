@@ -74,7 +74,15 @@ AI のラベル付けとプレートの読み取りが使う推論の部品の�
 ### 4.5. 残り
 
 - 機能試験仕様(導入の画面の正常系。E2E の見本は `e2e/inference-bundle.spec.ts`)と UI の図 `ui/ai-label-install.drawio` の更新(同梱の版の操作・古さの問い・ガイドのリンク)。
-- 設計へ戻すこと: アプリの推論の部品の子(native の全部と WSL2 の `serve` 以外)が `PYTHONPATH` を持たず `sv_inference` を読めない、アプリからの導入がプロキシの変数を子へ渡さない、lock に SAM 3.1 のコードが無い(`verify env` が通らない)、`llama.native` が本体だけ(cudart が別)。
+- 設計へ戻すこと: `llama.native` が本体だけ(cudart が別)。PYTHONPATH・プロキシ・SAM 3.1 のコードは §4.6 で直した。
 - Windows の実機で `install.ps1`・`install-wsl.ps1` を流す(pwsh の無い devcontainer では字句の確かめだけ)。
 - 後でまとめて: 総合試験仕様・Codex レビュー・負荷と異常系の E2E。
+
+### 4.6. 実機で導入が通らない不具合の修正(2026-11-04、オーケストレータの指示・推奨案)
+
+1. PYTHONPATH: 詳細設計 §15.3.1 の許す変数に `PYTHONPATH` を足し、main が版の環境の `src` から組み立てる(`inference-paths.ts` の `sidecarPythonPath`。アプリの環境の値は使わない)。native の起動・調べ(`childEnv`)と導入のジョブの子(`#sidecar`)に効く。WSL2 の `serve` 以外の下位のコマンドは、新しい `wsl/run`(`bin/run <版> <下位のコマンド>`)が環境を許した変数だけに作り直す(PYTHONPATH・HF_HOME・`fetch` 以外はオフライン・`fetch` だけプロキシ)。`sv_inference` を版の環境へ editable でない形で入れる案は採らなかった(`__main__.py` が自分の位置から版の環境の `manifest.json`・`llama/`・`samples/` を求めるので、`site-packages` へ写ると置き場を見失う)。これまで WSL2 の下位のコマンドへ `HF_HOME` も届いていなかった(取ったモデルが既定のキャッシュへ行く)のも、`run` で直った。
+2. プロキシ: 取得する子(`uv`・`curl.exe`、`wsl.exe` の `setup-root.sh`・`setup-user.sh`・`setup-ocr.sh`・`fetch`)にだけ `HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY` と小文字の形を写し、`wsl.exe` へは `WSLENV` に名前(`/u`)を足す。`serve`・`probe`・`verify`・`tar.exe`・`wsl.exe --import` には渡さない。`install-wsl.ps1` も同じく `WSLENV` を付ける。ガイドの「プロキシの内側ではスクリプトを使う」を直した。
+3. SAM 3.1 のコード: 2 つの lock に `sam3 @ https://github.com/facebookresearch/sam3/archive/f1647e8d0c1d280991f4d1b7d974c2704537fe66.zip#sha256=3e1c4119…`(コミットは GitHub の API で f1647e8 の全桁を確かめ、アーカイブを 2 回取って SHA-256 が同じことと、重みが無いことを確かめた)と依存(timm 1.0.31・ftfy 6.1.1・regex 2026.9.29・iopath 0.1.10・portalocker 4.4.2・safetensors 0.8.0・wcwidth 0.9.4、Windows は pywin32 312)を手で足した。git の URL は Windows に git が要るので採らない。`sam3` は `numpy<2` を宣言するが `uv pip sync` は依存を解かないので numpy 2.5.4 のまま(既知の制約。GPU の PC の確かめで見る)。
+4. FT-87 の公開の口の数を 19 → 104 に直した(機能試験仕様 `failure-guard.yml` も)。
+- 単体試験仕様: UT-2040〜UT-2045 を足し、UT-1641 の許す変数に PYTHONPATH を足した。
 

@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(AI のラベル付け — 推論の部品の同梱・同梱の版での導入と古さの問い・ガイドを開く口・組み立ての確かめ・manifest の基の値・インストールスクリプト)。帯は UT-2000〜UT-2049 / UT-W1100〜UT-W1119。
+# test-unit.yml の分割パーツ(AI のラベル付け — 推論の部品の同梱・同梱の版での導入と古さの問い・ガイドを開く口・組み立ての確かめ・manifest の基の値・インストールスクリプト、推論の部品の子の PYTHONPATH・プロキシ・WSL2 の下位のコマンド・SAM 3.1 のコードの固定)。帯は UT-2000〜UT-2049 / UT-W1100〜UT-W1119。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 導入先・同梱の置き場・作業フォルダは mkdtemp の一時フォルダ。導入のジョブの子プロセスは ai-label-install.yml と同じ偽の spawn。インストールスクリプトの試験は bash で、偽の配布物(偽の wsl/setup-user.sh・wsl/setup-ocr.sh と、verify・fetch に決まった JSON の行を返す偽の Python)を使い、外へ通信しない(詳細設計 §15.5.7)。
 cases:
@@ -430,6 +430,84 @@ cases:
     implemented: true
     input: "偽の python3・curl を PATH の先に置き、SV_INFERENCE_BASE=<一時フォルダ> で setup-user.sh 0.4.0 <配布物> <llama の URL> <SHA-256> を流す(llama の配布物は試験で作った tar.gz)"
     expected: "<一時フォルダ>/versions/0.4.0 に配布物の中身と llama/ の中身が置かれ、.incomplete が消え、bin/ に serve が置かれる。SHA-256 が合わなければ 0 でない終了コード"
+
+  - id: UT-2040
+    type: blackbox
+    title: "Windows で直接の起動と調べの子に版の環境の src を PYTHONPATH で渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-process.ts の childEnv"
+    design_ref: "detailed-design.md §15.3.1"
+    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    implemented: true
+    input: "native の起動の計画(導入先 /r、版 1.2.3)で、アプリの環境に PYTHONPATH=/evil と HTTPS_PROXY を置いて childEnv を作る。wsl の計画でも作る"
+    expected: "native は PYTHONPATH が /r/versions/1.2.3/src でアプリの値を使わず、HTTPS_PROXY を持たない。wsl は PYTHONPATH と WSLENV を持たない"
+
+  - id: UT-2041
+    type: blackbox
+    title: "WSL2 の下位のコマンドは bin/run を通す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-paths.ts の sidecarCommand"
+    design_ref: "detailed-design.md §15.4"
+    spec_file: site-vantage/test/main/ai/inference-paths.test.ts
+    implemented: true
+    input: "form を wsl・native、版を 1.2.3 で求める"
+    expected: "wsl は wsl.exe -d SiteVantage-Inference --cd /home/sv --exec /home/sv/inference/bin/run 1.2.3、native は版の環境の Python と -m sv_inference"
+
+  - id: UT-2042
+    type: blackbox
+    title: "導入のジョブの推論の部品の子に PYTHONPATH を渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts"
+    design_ref: "detailed-design.md §15.3.1、detailed-design.md §15.5.3"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: true
+    input: "アプリの環境に PYTHONPATH=/evil を置いて Windows で直接の導入を流す"
+    expected: "verify・fetch の子の PYTHONPATH が導入先の versions/1.2.3/src で、/evil を使わない"
+
+  - id: UT-2043
+    type: blackbox
+    title: "プロキシの変数は取得する子にだけ渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/install-job.ts"
+    design_ref: "detailed-design.md §15.5.3"
+    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    implemented: true
+    input: "アプリの環境に HTTPS_PROXY・http_proxy・NO_PROXY を置き、a. Windows で直接 b. WSL2 へ切り替える導入を流す"
+    expected: "uv・curl.exe・fetch、wsl.exe の setup-root.sh・setup-user.sh・WSL2 の fetch の子だけが 3 つの値を持ち、wsl.exe の子は WSLENV に HTTPS_PROXY/u・http_proxy/u・NO_PROXY/u を持つ。tar.exe・verify・wsl.exe の --status・--import・nvidia-smi の子は持たない。どの子の環境にも token が無い"
+
+  - id: UT-2044
+    type: blackbox
+    title: "WSL2 の bin/run は許した変数だけで sv_inference を流す"
+    origin: agent
+    status: active
+    priority: high
+    target: "site-vantage/inference/wsl/run"
+    design_ref: "detailed-design.md §15.4"
+    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    implemented: true
+    input: "SV_INFERENCE_BASE を一時フォルダにし、偽の版の環境の Python(引数と環境を書く)で a. run 0.4.0 verify env b. run 0.4.0 fetch --repo x(HTTPS_PROXY と SECRET を置く) c. 版 0.4 d. 下位のコマンド serve"
+    expected: "a は PYTHONPATH が版の src、HF_HOME が models、HF_HUB_OFFLINE=1 で HTTPS_PROXY を持たない。b は HTTPS_PROXY を持ちオフラインでない。a・b とも SECRET を持たない。c・d は 64 で終わり Python を呼ばない"
+
+  - id: UT-2045
+    type: blackbox
+    title: "lock に SAM 3.1 のコードを固定したコミットで入れる"
+    origin: agent
+    status: active
+    priority: high
+    target: "site-vantage/inference/requirements-win.lock・requirements-linux.lock"
+    design_ref: "detailed-design.md §15.1.3、detailed-design.md §15.16"
+    spec_file: site-vantage/test/scripts/package-inference.test.ts
+    implemented: true
+    input: "2 つの lock を読む"
+    expected: "どちらも sam3 を facebookresearch/sam3 のコミット f1647e8d0c1d280991f4d1b7d974c2704537fe66 のアーカイブの URL と SHA-256 で持ち、timm・ftfy・regex・iopath・portalocker・safetensors・wcwidth を版の固定で持つ。git の URL を使わない"
 
   - id: UT-W1100
     type: whitebox

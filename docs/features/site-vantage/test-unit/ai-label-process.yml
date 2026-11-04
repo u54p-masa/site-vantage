@@ -156,7 +156,7 @@ cases:
     spec_file: site-vantage/test/main/ai/inference-process.test.ts
     implemented: true
     input: "アプリの環境に HF_TOKEN・AWS_SECRET_ACCESS_KEY・目印の変数・PATH を置き、GPU が 8 GB(番号 0)と 24 GB(番号 1)の調べの結果で起動する"
-    expected: "1. 子の環境のキーが SystemRoot・TEMP・TMP・PATH・HF_HOME・HF_HUB_OFFLINE・TRANSFORMERS_OFFLINE・HF_HUB_DISABLE_TELEMETRY・PYTHONUNBUFFERED・CUDA_VISIBLE_DEVICES の部分集合。2. PATH の先頭が版の環境の Scripts。3. オフラインとテレメトリの 3 つと PYTHONUNBUFFERED が 1。4. CUDA_VISIBLE_DEVICES が 1。5. 目印・HF_TOKEN・AWS の値が無い"
+    expected: "1. 子の環境のキーが SystemRoot・TEMP・TMP・PATH・HF_HOME・HF_HUB_OFFLINE・TRANSFORMERS_OFFLINE・HF_HUB_DISABLE_TELEMETRY・PYTHONUNBUFFERED・PYTHONPATH・CUDA_VISIBLE_DEVICES の部分集合。2. PATH の先頭が版の環境の Scripts。3. オフラインとテレメトリの 3 つと PYTHONUNBUFFERED が 1。4. CUDA_VISIBLE_DEVICES が 1。5. 目印・HF_TOKEN・AWS の値が無い"
 
   - id: UT-1642
     type: blackbox
