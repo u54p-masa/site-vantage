@@ -34,7 +34,7 @@
 | `view/site-view-controller.ts` | 変更 | `PoiLayer` を持ち、ホバーとクリックを当たり判定へつなぎ、遠平面に POI の箱を足す |
 | `view/cloud-navigator.ts` | 変更 | ドラッグでないポインタの移動とクリックを知らせる口、視点の移動の動き(§9.4.7) |
 | `view/constants.ts` | 変更 | §9.4.9 の定数 |
-| `app/poi-list.ts` | 新規 | 左パネルの POI の節 |
+| `app/poi-list.ts` | 削除(2026-11-05) | 左パネルの POI の節。左パネルの左ツールバー(§24)で除いた。一覧は右パネルの POI ツール(別のタスク)が受け持つ |
 | `app/poi-detail.ts` | 新規 | 右パネルの POI の詳細の節 |
 | `app/settings-panel.ts`・`app/viewport.ts`・`app/app-shell.ts`・`app.config.ts`・`i18n/{ja,en}.json` | 変更 | 「POI を表示」の切り替え、吹き出しとカーソル、節の配置と右パネルを開く処理、サービスの配線、辞書の pois と poiDetail の節 |
 | `vitest.config.ts` | 変更 | 計測の除外に `poi-layer.ts`・`poi-icon-image.ts`(判定は純関数のファイルに寄せてある) |
@@ -124,7 +124,7 @@
 - `PoiLayer` は Angular と IPC を知らない。受けるのは重なりの順に並べた印の列(ID・位置・アトラスの区画・状態)だけで、言語もアイコンの選び方も持たない。
 - 判定と計算は純関数のファイル(`poi-text.ts`・`poi-pick.ts`)に置き、描画と DOM の部品には残さない。
 - 吹き出しとカーソルは `viewport.ts` が出す。`SiteViewController` は当たった ID と画面の位置を返すだけで、文言は `PoiService` から引く。
-- 選択の行を見える位置へ送るスクロールは `poi-list.ts`、詳細を出すときに右パネルを開く処理は `app-shell.ts` が持つ。
+- 詳細を出すときに右パネルを開く処理は `app-shell.ts` が持つ(選択の行を見える位置へ送るスクロールは除いた `poi-list.ts` が持っていた)。
 
 #### 9.4.2. 言語・並べ替え・絞り込み
 
@@ -225,7 +225,7 @@ three の `Raycaster` は使わない。`Points` の光線の判定は世界の�
 | §8.4.2 | `poi-layer.ts`・`poi-icon-image.ts`・`poi-text.ts`・`site-view-controller.ts` |
 | §8.4.3 | `poi-pick.ts`・`cloud-navigator.ts`・`site-view-controller.ts`・`viewport.ts` |
 | §8.4.4 | `poi-detail.ts`・`poi-text.ts`・`app-shell.ts` |
-| §8.4.5・§8.4.6 | `poi-list.ts`・`poi.service.ts`・`poi-text.ts`・`poi-pick.ts`・`cloud-navigator.ts` |
+| §8.4.5・§8.4.6 | `poi.service.ts`・`poi-text.ts`・`poi-pick.ts`・`cloud-navigator.ts` |
 | §8.4.7 | `settings-store.ts`・`bridge-api.ts`・`settings.service.ts`・`settings-panel.ts`・`poi.service.ts` |
 | §8.4.8 | `poi-text.ts`・`poi.service.ts` |
 | §8.4.9・§8.5 | `poi.service.ts`・`site.service.ts`・`ipc.ts` |

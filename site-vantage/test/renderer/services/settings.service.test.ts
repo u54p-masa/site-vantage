@@ -35,7 +35,7 @@ describe('settings.service', () => {
 
   it('パネルの片方だけを併合し、上限を 1 段ずつ下げる', () => {
     const m = mergeSettings(DEFAULT_SETTINGS, { panels: { left: { width: 300 } }, theme: null });
-    expect(m.panels.left).toEqual({ open: true, width: 300 });
+    expect(m.panels.left).toEqual({ open: true, width: 300, section: 'site' });
     expect(m.panels.right).toEqual(DEFAULT_SETTINGS.panels.right);
     expect(lowerBudget(8_000_000)).toBe(4_000_000);
     expect(lowerBudget(2_000_000)).toBeNull();

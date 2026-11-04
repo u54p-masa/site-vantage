@@ -28,7 +28,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360, section: 'settings' }, map: { open: true, height: 320 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS } });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'settings' }, map: { open: true, height: 320 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS } });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -43,7 +43,7 @@ describe('SettingsStore', () => {
     const after = m.settings.patch({ language: 'en', theme: 'dark', pointBudget: 2_000_000, pointSize: 4, showPois: false, panels: { left: { open: false, width: 300 }, right: { width: 400 } }, measureDigits: { length: 4, area: 1, angle: 0 } }).settings;
     expect(after.measureDigits).toEqual({ length: 4, area: 1, angle: 0 });
     expect(after.showPois).toBe(false);
-    expect(after.panels.left).toEqual({ open: false, width: 300 });
+    expect(after.panels.left).toEqual({ open: false, width: 300, section: 'site' });
     expect(after.panels.right).toEqual({ open: true, width: 400, section: 'settings' });
     expect(new SettingsStore(d).settings).toEqual(after);
     const a = m.b.instancesAdd('https://a.example', 'A');
@@ -58,7 +58,7 @@ describe('SettingsStore', () => {
   it('一部の項目の変更は他を残す', () => {
     const d = tmp();
     const after = new SettingsStore(d).patch({ language: 'en', theme: 'dark', pointBudget: 2_000_000, pointSize: 4, panels: { left: { open: false } } }).settings;
-    expect(after.panels.left).toEqual({ open: false, width: 280 });
+    expect(after.panels.left).toEqual({ open: false, width: 280, section: 'site' });
     expect(after.panels.right.width).toBe(360);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
@@ -140,7 +140,7 @@ describe('SettingsStore', () => {
     ['right', 561, 360],
   ] as const)('UT-132 %s パネルの幅 %s は %s で読む', (side, width, expected) => {
     const s = new SettingsStore(withFile({ version: 1, panels: { [side]: { width, open: false } } }));
-    expect(s.settings.panels[side]).toEqual(side === 'right' ? { open: false, width: expected, section: 'settings' } : { open: false, width: expected });
+    expect(s.settings.panels[side]).toEqual(side === 'right' ? { open: false, width: expected, section: 'settings' } : { open: false, width: expected, section: 'site' });
     expect(s.loadFailed).toBe(false);
   });
 

@@ -624,11 +624,11 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/app/poi-detail.ts・poi-list.ts のテンプレート"
+    target: "src/renderer/app/poi-detail.ts のテンプレート"
     design_ref: "detailed-design.md §9.4.3、detailed-design.md §9.3.1、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/app/app-sources.test.ts
     implemented: true
-    input: "join(process.cwd(), 'src/renderer') の poi-detail.ts と poi-list.ts を読む"
+    input: "join(process.cwd(), 'src/renderer') の poi-detail.ts を読む(左パネルの poi-list.ts は 2026-11-05 に除いた。機能設計 §8.4.5)"
     expected: "1. innerHTML・outerHTML・bypassSecurityTrust の出現が無い。2. 説明を {{ }} の差し込みで出し、white-space: pre-line を持つ。3. アイコンは img 要素で出し、iframe・object・embed を使わない"
 
   - id: UT-701

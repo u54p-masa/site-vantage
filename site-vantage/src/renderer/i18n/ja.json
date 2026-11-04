@@ -3,7 +3,6 @@
     "name": "SiteVantage"
   },
   "top": {
-    "toggleLeft": "左パネルの開閉",
     "language": "言語の切り替え",
     "theme": "テーマの切り替え",
     "themeToDark": "ダークへ切り替え",
@@ -2036,6 +2035,13 @@
     "bandLow": "低 < 1.5 m",
     "bandMedium": "中",
     "bandHigh": "高 ≥ 1.9 m"
+  },
+  "leftToolbar": {
+    "label": "左パネルの節",
+    "section": {
+      "site": "接続先とサイト",
+      "dataset": "データセット"
+    }
   },
   "rightToolbar": {
     "label": "右パネルの区画",

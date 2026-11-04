@@ -1,0 +1,46 @@
+// 左ツールバーの並び・出し分け・押せない節(詳細設計 §24.3、機能設計 §23.3〜§23.6)。Angular に依存しない。
+// 押下は右ツールバーと同じ pressSection(right-toolbar-layout.ts)を使う。
+import { DEFAULT_LEFT_SECTION, LEFT_SECTIONS, type LeftSectionId } from '../../shared/left-sections.ts';
+
+/** 並び(上から。区切りと「⋯」は持たない)。 */
+export const LEFT_TOOLBAR_ITEMS: readonly LeftSectionId[] = LEFT_SECTIONS;
+
+/** 左ツールバーの幅(px)。右ツールバーと同じ。 */
+export const LEFT_TOOLBAR_PX = 40;
+
+/** 節の名前の辞書キー。 */
+export const LEFT_SECTION_LABEL_KEYS: Readonly<Record<LeftSectionId, string>> = {
+  site: 'leftToolbar.section.site',
+  dataset: 'leftToolbar.section.dataset',
+};
+
+/** 節の絵柄(16 × 16 の viewBox の線画の path。右ツールバーと同じ描き方)。site はサーバーの箱 2 段、dataset は重ねた 3 枚の板。 */
+export const LEFT_SECTION_ICONS: Readonly<Record<LeftSectionId, string>> = {
+  site: 'M2.5 2.5h11v4.5h-11zM2.5 9h11v4.5h-11zM5 4.75h.01M5 11.25h.01M8.5 4.75h2.5M8.5 11.25h2.5',
+  dataset: 'M8 2l6 3-6 3-6-3zM2 8l6 3 6-3M2 11l6 3 6-3',
+};
+
+/** 「接続先とサイト」の節の中の出し分け(機能設計 §23.3。これまでの AppShell のテンプレートの条件と同じ)。 */
+export interface LeftPanelParts {
+  /** ログインの節を出す。 */
+  readonly login: boolean;
+  /** サイトの節(とデータセットの節)を出す。 */
+  readonly sites: boolean;
+}
+
+export function leftPanelParts(s: { readonly selected: boolean; readonly loggedIn: boolean; readonly offlineSites: boolean }): LeftPanelParts {
+  if (!s.selected) return { login: false, sites: false };
+  if (s.loggedIn) return { login: false, sites: true };
+  // ログインが無くてもオフラインで開ける PIN があれば、ログインの節の下にサイトの節を置く(機能設計 §7.15.6)。
+  return { login: true, sites: s.offlineSites };
+}
+
+/** 押せない節(機能設計 §23.5)。データセットの節はサイトの節を出していない間だけ押せない。 */
+export function disabledLeftSections(parts: LeftPanelParts): ReadonlySet<LeftSectionId> {
+  return parts.sites ? new Set() : new Set<LeftSectionId>(['dataset']);
+}
+
+/** 出す節。覚えた節が押せない間は既定の節(機能設計 §23.6)。 */
+export function shownLeftSection(saved: LeftSectionId, disabled: ReadonlySet<LeftSectionId>): LeftSectionId {
+  return disabled.has(saved) ? DEFAULT_LEFT_SECTION : saved;
+}

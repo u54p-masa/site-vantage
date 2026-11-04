@@ -24,14 +24,13 @@ describe('右ツールバーの部品', () => {
     const top = read('app/top-bar.ts');
     expect(top).not.toContain('toggle-right');
     expect(top).not.toContain('top.toggleRight');
-    expect(top).toContain('data-testid="toggle-left"');
     const shell = read('app/app-shell.ts');
     expect(shell).toContain('<sv-right-toolbar');
     expect(shell).toContain('<sv-right-panel');
     expect(shell).not.toContain('sv-right-tabs');
     expect(shell).toContain('parts.push(`${RIGHT_TOOLBAR_PX}px`)');
-    expect(shell).toContain('fitColumns(this.windowWidth() - RIGHT_TOOLBAR_PX');
-    expect(shell).toContain('window.innerWidth - RIGHT_TOOLBAR_PX');
+    expect(shell).toContain('fitColumns(this.windowWidth() - LEFT_TOOLBAR_PX - RIGHT_TOOLBAR_PX');
+    expect(shell).toContain('window.innerWidth - LEFT_TOOLBAR_PX - RIGHT_TOOLBAR_PX');
     for (const lang of ['ja', 'en']) {
       const d = dict(lang);
       expect(d['top']).not.toHaveProperty('toggleRight');

@@ -61,8 +61,8 @@ export interface RightPanelState {
   readonly section: RightSectionId;
 }
 
-/** アイコンの押下(機能設計 §21.4)。閉なら押した区画で開き、開で同じなら閉じて区画を残し、開で別なら替える。 */
-export function pressSection(open: boolean, section: RightSectionId, pressed: RightSectionId): RightPanelState {
+/** アイコンの押下(機能設計 §21.4)。閉なら押した区画で開き、開で同じなら閉じて区画を残し、開で別なら替える。左ツールバーの節(機能設計 §23.4)にも使う。 */
+export function pressSection<T extends string = RightSectionId>(open: boolean, section: T, pressed: T): { readonly open: boolean; readonly section: T } {
   if (!open) return { open: true, section: pressed };
   return section === pressed ? { open: false, section } : { open: true, section: pressed };
 }

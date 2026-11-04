@@ -1,0 +1,173 @@
+# test-unit.yml の分割パーツ(左パネルの左ツールバー。shared/left-sections.ts と bridge-api.ts・settings-store.ts の左パネルの節、renderer の left-toolbar-layout.ts・left-toolbar.ts・left-panel.ts・app-shell.ts・top-bar.ts の足し分と辞書)。帯は UT-3200〜UT-3299 / UT-W1900〜UT-W1999。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数と設定の読み・検証は値を直接渡して試す。部品はテンプレートの原文と辞書を照合する(詳細設計 §24.8)。
+# 除外: 部品の DOM と Angular の配線(押下・押せないボタン・節の出し分け)は単体試験で数えず、E2E の見本(e2e/left-toolbar.spec.ts)で見る。
+cases:
+  - id: UT-3200
+    type: blackbox
+    title: "isLeftSection は 2 つの節の ID だけを受け、既定の節は site"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/left-sections.ts"
+    design_ref: "detailed-design.md §24.2"
+    spec_file: site-vantage/test/shared/left-sections.test.ts
+    implemented: true
+    input: "LEFT_SECTIONS の各値・'instance'・'poi'・'mesh'・''・'Site'・1・null・undefined・{}"
+    expected: "LEFT_SECTIONS は ['site', 'dataset'] で、その 2 つだけ真。DEFAULT_LEFT_SECTION は site"
+
+  - id: UT-3201
+    type: blackbox
+    title: "設定の左パネルは節を持ち、無い・知らない値は既定の節で読み、開閉と幅はこれまでの値のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts"
+    design_ref: "detailed-design.md §24.2"
+    spec_file: site-vantage/test/shared/left-sections.test.ts
+    implemented: true
+    input: "normalizeSettings に a. panels.left = { open: false, width: 300 }(前の版) b. 同じに section: 'dataset' c. section: 'poi' d. section: 3 e. panels が無い"
+    expected: "a. { open: false, width: 300, section: 'site' } b. section が dataset c・d. section が site で open と width は a と同じ e. DEFAULT_SETTINGS.panels.left(open 真・280・site)"
+
+  - id: UT-3202
+    type: blackbox
+    title: "parseSettingsPatch は左パネルに節を受け、知らない節・右パネルの区画の ID は形の違い"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts"
+    design_ref: "detailed-design.md §24.2"
+    spec_file: site-vantage/test/shared/left-sections.test.ts
+    implemented: true
+    input: "a. { panels: { left: { section: 'dataset' } } } b. { panels: { left: { open: false, width: 300, section: 'site' } } } c. left.section が 'poi'・'mesh'・1・null d. left に知らないキー x"
+    expected: "a・b. 同じ値を写す c・d. null"
+
+  - id: UT-3203
+    type: blackbox
+    title: "SettingsStore.patch で節だけを書くと開閉と幅を保ち、ファイルに残って次の起動で読める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts"
+    design_ref: "detailed-design.md §24.2"
+    spec_file: site-vantage/test/shared/left-sections.test.ts
+    implemented: true
+    input: "既定のストアに patch({ panels: { left: { section: 'dataset' } } })、続けて patch({ panels: { left: { open: false } } })、同じフォルダで作り直す"
+    expected: "1 回目の後 { open: true, width: 280, section: 'dataset' }、2 回目の後 { open: false, width: 280, section: 'dataset' }。作り直したストアも同じ値。右パネルの項目は既定のまま"
+
+  - id: UT-3210
+    type: blackbox
+    title: "leftPanelParts はインスタンスの選択とログインとオフラインのサイトから、ログインとサイトの出し分けを返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/left-toolbar-layout.ts"
+    design_ref: "detailed-design.md §24.3、functional-design.md §23.3"
+    spec_file: site-vantage/test/renderer/app/left-toolbar-layout.test.ts
+    implemented: true
+    input: "selected・loggedIn・offlineSites の 8 通り"
+    expected: "selected が偽なら { login: false, sites: false }。selected 真・loggedIn 真なら offlineSites によらず { login: false, sites: true }。selected 真・loggedIn 偽なら { login: true, sites: offlineSites }"
+
+  - id: UT-3211
+    type: blackbox
+    title: "disabledLeftSections はサイトの節を出さない間だけデータセットの節を押せなくする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/left-toolbar-layout.ts"
+    design_ref: "detailed-design.md §24.3、functional-design.md §23.5"
+    spec_file: site-vantage/test/renderer/app/left-toolbar-layout.test.ts
+    implemented: true
+    input: "a. { login: false, sites: false } b. { login: true, sites: false } c. { login: false, sites: true } d. { login: true, sites: true }"
+    expected: "a・b. {'dataset'} c・d. 空の集合。site はどれでも含まない"
+
+  - id: UT-3212
+    type: blackbox
+    title: "shownLeftSection は覚えた節が押せないなら既定の節を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/left-toolbar-layout.ts"
+    design_ref: "detailed-design.md §24.3、functional-design.md §23.6"
+    spec_file: site-vantage/test/renderer/app/left-toolbar-layout.test.ts
+    implemented: true
+    input: "a. ('dataset', 空) b. ('dataset', {'dataset'}) c. ('site', {'dataset'})"
+    expected: "a. dataset b. site c. site"
+
+  - id: UT-3213
+    type: blackbox
+    title: "pressSection は左パネルの節にも右と同じ表で働く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/right-toolbar-layout.ts"
+    design_ref: "detailed-design.md §24.3、functional-design.md §23.4"
+    spec_file: site-vantage/test/renderer/app/left-toolbar-layout.test.ts
+    implemented: true
+    input: "a. (false, 'site', 'dataset') b. (true, 'dataset', 'dataset') c. (true, 'site', 'dataset')"
+    expected: "a. { open: true, section: 'dataset' } b. { open: false, section: 'dataset' } c. { open: true, section: 'dataset' }"
+
+  - id: UT-3214
+    type: blackbox
+    title: "左ツールバーの表は 2 つの節の名前の辞書キーと絵柄を持ち、幅は 40 px"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/left-toolbar-layout.ts"
+    design_ref: "detailed-design.md §24.3"
+    spec_file: site-vantage/test/renderer/app/left-toolbar-layout.test.ts
+    implemented: true
+    input: "LEFT_TOOLBAR_ITEMS・LEFT_SECTION_LABEL_KEYS・LEFT_SECTION_ICONS・LEFT_TOOLBAR_PX"
+    expected: "並びは LEFT_SECTIONS と同じ。キーは leftToolbar.section.<ID>。絵柄は空でない path で互いに異なる。LEFT_TOOLBAR_PX は RIGHT_TOOLBAR_PX と同じ 40"
+
+  - id: UT-3220
+    type: blackbox
+    title: "<sv-left-toolbar> のボタンは testId・disabled・aria-pressed・title・aria-label を持ち、全体は縦の toolbar"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/left-toolbar.ts のテンプレート"
+    design_ref: "detailed-design.md §24.4"
+    spec_file: site-vantage/test/renderer/app/left-toolbar-sources.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer') の app/left-toolbar.ts を読む"
+    expected: "left-tool-<ID> の testId・[disabled]・[attr.aria-pressed]・title と aria-label の辞書引き・role=\"toolbar\" aria-orientation=\"vertical\"・leftToolbar.label を持ち、pressSection・shownLeftSection・disabledLeftSections を使う"
+
+  - id: UT-3221
+    type: blackbox
+    title: "トップバーに左パネルの開閉のボタンが無く、全体は左ツールバーと左パネルの部品を置き、列と幅の計算に左右のツールバーの幅を使う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/top-bar.ts・app-shell.ts と i18n/ja.json・en.json"
+    design_ref: "detailed-design.md §24.6"
+    spec_file: site-vantage/test/renderer/app/left-toolbar-sources.test.ts
+    implemented: true
+    input: "top-bar.ts・app-shell.ts・ja.json・en.json を読み、app/poi-list.ts の有無を見る"
+    expected: "top-bar.ts に toggle-left と top.toggleLeft が無い。app-shell.ts は <sv-left-toolbar と <sv-left-panel を置き、sv-instance-panel・sv-site-list・sv-poi-list を直接置かず、LEFT_TOOLBAR_PX を列と幅の計算に使う。辞書に top.toggleLeft が無い。app/poi-list.ts が無い"
+
+  - id: UT-3222
+    type: blackbox
+    title: "<sv-left-panel> は 2 つの節を隠して置いたままにし、出し分けは leftPanelParts で決める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/left-panel.ts のテンプレート"
+    design_ref: "detailed-design.md §24.5"
+    spec_file: site-vantage/test/renderer/app/left-toolbar-sources.test.ts
+    implemented: true
+    input: "app/left-panel.ts を読む"
+    expected: "left-section-site と left-section-dataset を [hidden]=\"shown() !== '<ID>'\" で置く。site の節に sv-instance-panel・sv-login-section・sv-site-list、dataset の節に sv-dataset-list があり、sv-poi-list が無い。.section[hidden] は display: none。leftPanelParts と shownLeftSection を使う"
+
+  - id: UT-3223
+    type: blackbox
+    title: "辞書の leftToolbar の名前空間は ja と en で同じキーを持ち、値が空でない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/i18n/ja.json・en.json"
+    design_ref: "detailed-design.md §24.1"
+    spec_file: site-vantage/test/renderer/app/left-toolbar-sources.test.ts
+    implemented: true
+    input: "ja.json と en.json の leftToolbar"
+    expected: "label・section.site・section.dataset が両方にあり、値は空でない文字列で、ja と en で値が異なる"

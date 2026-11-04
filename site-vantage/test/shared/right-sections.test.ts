@@ -31,7 +31,8 @@ describe('右パネルの区画', () => {
     expect(parseSettingsPatch({ panels: { right: { section: 'mesh' } } })).toEqual({ panels: { right: { section: 'mesh' } } });
     expect(parseSettingsPatch({ panels: { right: { open: false, section: 'cache' } } })).toEqual({ panels: { right: { open: false, section: 'cache' } } });
     for (const section of ['view', 1, null]) expect(parseSettingsPatch({ panels: { right: { section } } })).toBeNull();
-    expect(parseSettingsPatch({ panels: { left: { section: 'site' } } })).toBeNull();
+    // 左パネルの節(詳細設計 §24.2)は別の ID の列で、右の区画の ID は受けない。
+    expect(parseSettingsPatch({ panels: { left: { section: 'mesh' } } })).toBeNull();
   });
 
   it('UT-3003 SettingsStore.patch で区画だけを書くと開閉と幅を保ち、ファイルに残って次の起動で読める', () => {

@@ -41,7 +41,7 @@ test('FT-1 初回の起動でトップバーと 3 パネルが並び、未選択
     return {
       bar: q('sv-top-bar'), barH: cs.height, barBg: cs.backgroundColor, barFont: cs.fontSize,
       surface: getComputedStyle(document.documentElement).getPropertyValue('--surface').trim(),
-      left: q('[data-testid=left-panel]'), ls: q('[data-testid=left-splitter]'), center: canvas.parentElement!.getBoundingClientRect(),
+      lt: q('[data-testid=left-toolbar]'), left: q('[data-testid=left-panel]'), ls: q('[data-testid=left-splitter]'), center: canvas.parentElement!.getBoundingClientRect(),
       rs: q('[data-testid=right-splitter]'), right: q('[data-testid=right-panel]'), href: location.href,
     };
   });
@@ -51,7 +51,10 @@ test('FT-1 初回の起動でトップバーと 3 パネルが並び、未選択
   expect.soft(r.barH).toBe('26px');
   expect.soft(parseColor(r.barBg)).toEqual(parseColor(r.surface));
   expect.soft(r.barFont).toBe('12px');
-  const xs = [r.left!.x, r.ls!.x, r.center.x, r.rs!.x, r.right!.x];
+  // 左端に左ツールバー(機能設計 §23.2)。
+  expect.soft(r.lt!.x).toBe(0);
+  expect.soft(r.lt!.width).toBe(40);
+  const xs = [r.lt!.x, r.left!.x, r.ls!.x, r.center.x, r.rs!.x, r.right!.x];
   expect.soft([...xs].sort((a, b) => a - b)).toEqual(xs);
   expect.soft(r.left!.top).toBeGreaterThanOrEqual(r.bar!.bottom - 0.5);
   expect.soft(r.ls!.width).toBe(5);
@@ -74,13 +77,14 @@ test('FT-2 トップバーの要素の順とタイトル', async () => {
   fake = await FakeIvion.start();
   const app = await start({ caseId: 'FT-2' });
   await app.loginWithMandate(fake, fake.F1, 'inst1');
-  const order = await app.page.evaluate(() => ['.app-icon', '[data-testid=toggle-left]', '[data-testid=top-title]', '[data-testid=language]', '[data-testid=theme]', '[data-testid=user-menu]'].map((s) => document.querySelector(s)?.getBoundingClientRect().left ?? null));
+  const order = await app.page.evaluate(() => ['.app-icon', '[data-testid=top-title]', '[data-testid=language]', '[data-testid=theme]', '[data-testid=user-menu]'].map((s) => document.querySelector(s)?.getBoundingClientRect().left ?? null));
   log('FT-2', { order });
   expect.soft(order.every((v) => v !== null)).toBe(true);
   expect.soft([...order].sort((a, b) => a! - b!)).toEqual(order);
-  // 右パネルの開閉はトップバーに置かない(機能設計 §21.5)。
+  // 左右のパネルの開閉はトップバーに置かない(機能設計 §21.5・§23.7)。
   await expect.soft(app.testId('toggle-right')).toHaveCount(0);
-  for (const id of ['toggle-left', 'theme']) {
+  await expect.soft(app.testId('toggle-left')).toHaveCount(0);
+  for (const id of ['theme']) {
     expect.soft((await app.testId(id).innerText()).trim(), id).toBe('');
     expect.soft(((await app.testId(id).getAttribute('title')) ?? '').length, id).toBeGreaterThan(0);
   }
@@ -138,7 +142,7 @@ test('FT-4 メイン画面が ui/main-window.png と一致する(ライト・ダ
   const first = await rootVars(app, names);
   await app.shot(first.dark ? 'dark-1' : 'light-1');
   const layout = async (): Promise<Record<string, number | null>> =>
-    app.page.evaluate(() => Object.fromEntries(['top-title', 'language', 'theme', 'user-menu', 'toggle-left', 'right-toolbar', 'instance-add', 'instance-row', 'site-filter', 'site-row', 'dataset-row', 'view-canvas', 'view-fit', 'view-drawn', 'point-budget', 'point-size', 'site-info', 'left-splitter', 'right-splitter'].map((id) => {
+    app.page.evaluate(() => Object.fromEntries(['top-title', 'language', 'theme', 'user-menu', 'left-toolbar', 'right-toolbar', 'instance-add', 'instance-row', 'site-filter', 'site-row', 'dataset-row', 'view-canvas', 'view-fit', 'view-drawn', 'point-budget', 'point-size', 'site-info', 'left-splitter', 'right-splitter'].map((id) => {
       const r = document.querySelector(`[data-testid=${id}]`)?.getBoundingClientRect();
       return [id, r === undefined ? null : Math.round(r.left) * 10000 + Math.round(r.top)];
     })));
@@ -184,7 +188,7 @@ test('FT-6 左右のパネルの開閉で畳まれ、開くと前の幅に戻り
     return { ...c, b, lp: await app.testId('left-panel').count(), ls: await app.testId('left-splitter').count(), rp: await app.testId('right-panel').count(), rs: await app.testId('right-splitter').count() };
   };
   const s0 = await read();
-  await app.testId('toggle-left').click();
+  await app.closeLeftPanel();
   await app.page.waitForTimeout(1000);
   const s1 = await read();
   await app.closeRightPanel();
@@ -201,7 +205,7 @@ test('FT-6 左右のパネルの開閉で畳まれ、開くと前の幅に戻り
     expect.soft(s.b).not.toBeNull();
     if (s.b !== null && s0.b !== null) expect.soft(Math.abs(s.b.width / s.b.height - s0.b.width / s0.b.height) / (s0.b.width / s0.b.height)).toBeLessThanOrEqual(0.05);
   }
-  await app.testId('toggle-left').click();
+  await app.openLeftSection('site');
   await app.openSection('settings');
   await expect.soft.poll(() => width(app, 'left-panel')).toBe(300);
   await expect.soft.poll(() => width(app, 'right-panel')).toBe(360);

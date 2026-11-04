@@ -139,8 +139,16 @@ test('右ツールバーの見本 POI を選ぶと、右パネルが閉じてい
   await expect(a.testId('right-poi-none')).toBeVisible();
   await a.closeRightPanel();
 
-  // FT-1704: 一覧で POI を選ぶ。
-  await a.testId('poi-row').first().click();
+  // FT-1704: 3D 表示の POI の印(非常口、ID 502)を押す。左パネルの POI の一覧は除いた(機能設計 §8.4.5)。
+  let marker: { id: number; x: number; y: number } | undefined;
+  await expect
+    .poll(async () => {
+      const all = await a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer?: { poiMarkers(): { id: number; x: number; y: number }[] | null } }).__siteVantageTestRenderer?.poiMarkers() ?? []);
+      return (marker = all.find((m) => m.id === 502)) !== undefined;
+    })
+    .toBe(true);
+  const box = (await a.testId('view-canvas').boundingBox())!;
+  await a.page.mouse.click(box.x + marker!.x, box.y + marker!.y);
   await expect(a.testId('right-panel')).toHaveCount(1);
   await expect(a.testId('right-section-poi')).toBeVisible();
   await expect(a.testId('poi-detail')).toBeVisible();

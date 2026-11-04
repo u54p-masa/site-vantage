@@ -8,15 +8,15 @@ cases:
     origin: agent
     status: active
     priority: high
-    design_ref: "functional-design.md §2.2, §2.5, §2.6, §2.7"
+    design_ref: "functional-design.md §2.2, §2.5, §2.6, §2.7, §23.2"
     precondition: "接続先: なし。空の user-data で手順 L。"
     steps:
-      - "トップバー、left-panel、left-splitter、view-canvas の親、right-splitter、right-panel の矩形を読む。"
+      - "トップバー、left-toolbar、left-panel、left-splitter、view-canvas の親、right-splitter、right-panel の矩形を読む。"
       - "トップバーの計算スタイル(height・background-color・font-size)と、ルートの --surface を読む。"
       - "メインの evaluate で BrowserWindow の getMinimumSize と getAllWindows の数を読む。"
     expected:
       - "トップバーが最上部で高さ 26px、地が --surface の値、文字 12px。"
-      - "その下に左パネル、スライドグリッド、中央、スライドグリッド、右パネルの順で横に並ぶ。スライドグリッドの幅は各 5px。"
+      - "その下に左ツールバー(x = 0、幅 40px)、左パネル、スライドグリッド、中央、スライドグリッド、右パネルの順で横に並ぶ。スライドグリッドの幅は各 5px。左パネルは接続先とサイトの節を出している(機能設計 §23.6)。"
       - "左パネルの幅 280px、右パネルの幅 360px。"
       - "最小の大きさが 960 × 640、窓は 1 つ。ルーターの URL の変化が無い(location は app://site-vantage/ の下)。"
       - "top-title が SiteVantage だけ。user-menu が無い。view-guide が出る。"
@@ -31,12 +31,12 @@ cases:
     design_ref: "functional-design.md §2.3"
     precondition: "接続先: 偽。手順 L の後、F1 に表示名 inst1 で手順 G。"
     steps:
-      - "トップバーの各要素の left を読む。toggle-left・theme の title と、toggle-right の数を読む。"
+      - "トップバーの各要素の left を読む。theme の title と、toggle-left・toggle-right の数を読む。"
       - "top-title を読み、Alpha 現場を開いて、もう一度読む。"
       - "top-title の文字の中心と窓の中心の差を読む。"
     expected:
-      - "左から アプリのアイコン・toggle-left・top-title・language・theme・user-menu の順。toggle-right は無い(右パネルの開閉は右ツールバー。機能設計 §21.5)。"
-      - "toggle-left・theme はアイコンだけで、title が空でない。language は今の言語名を出す。アプリのアイコンは押しても状態が変わらない。"
+      - "左から アプリのアイコン・top-title・language・theme・user-menu の順。toggle-left・toggle-right は無い(左右のパネルの開閉は左右のツールバー。機能設計 §21.5・§23.7)。"
+      - "theme はアイコンだけで、title が空でない。language は今の言語名を出す。アプリのアイコンは押しても状態が変わらない。"
       - "ログイン直後は「SiteVantage — inst1」、サイトを開くと「SiteVantage — inst1 / Alpha 現場」。"
       - "タイトルの文字の中心と窓の中心の差が 80px 以内。"
     cleanup: "§2.6"
@@ -93,17 +93,17 @@ cases:
     cleanup: "§2.6(mmview2 では何も作っていない)"
 
   - id: FT-6
-    title: 左パネルをトップバーで、右パネルを右ツールバーで開閉すると領域が畳まれ、開くと前の幅に戻り、3D 表示が歪まない
+    title: 左パネルを左ツールバーで、右パネルを右ツールバーで開閉すると領域が畳まれ、開くと前の幅に戻り、3D 表示が歪まない
     origin: agent
     status: active
     priority: high
-    design_ref: "functional-design.md §2.3, §2.7, §21.4"
+    design_ref: "functional-design.md §2.7, §21.4, §23.4"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Beta 倉庫を開いて落ち着くのを待つ。"
     steps:
       - "左パネルの幅を 300px へドラッグする。B(青)の幅 ÷ 高さを読む。"
-      - "toggle-left を押す。left-panel・left-splitter の有無、canvas の clientWidth・clientHeight・width・height、B(青)を読む。"
+      - "選択中の左ツールバーのアイコンを押して左パネルを閉じる(closeLeftPanel)。left-panel・left-splitter の有無、canvas の clientWidth・clientHeight・width・height、B(青)を読む。"
       - "選択中の右ツールバーのアイコンを押して右パネルを閉じる(closeRightPanel)。同じものを読む。"
-      - "toggle-left と手順 RT(settings)で両方を開く。左パネルの幅、右パネルの幅を読む。"
+      - "手順 LT(site)と手順 RT(settings)で両方を開く。左パネルの幅、右パネルの幅を読む。"
     expected:
       - "閉じるとパネルとスライドグリッドが無くなり、中央パネルの幅がその分だけ増える。"
       - "各時点で canvas の width ÷ height と clientWidth ÷ clientHeight の差が 1% 以内。"

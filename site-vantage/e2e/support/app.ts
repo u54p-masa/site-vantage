@@ -83,7 +83,8 @@ export class AppHandle {
     const size = this.options.size ?? { width: 1600, height: 1000 };
     await this.app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0]?.setContentSize(s.width, s.height), size);
     await this.page.waitForFunction((s) => window.innerWidth === s.width && window.innerHeight === s.height, size);
-    await this.testId('instance-add').waitFor();
+    // 左パネルの節や開閉は設定に残るので、どの状態でも出る左ツールバーで起動を待つ(機能設計 §23.2)。
+    await this.testId('left-toolbar').waitFor();
   }
 
   /** 閉じる(10 秒で終わらなければ kill)。同じ user-data で launch をやり直せる。 */
@@ -114,8 +115,19 @@ export class AppHandle {
     return closeRightPanel(this.page);
   }
 
-  /** 手順 A。 */
+  /** 手順 LT: 左パネルの節を開く(機能試験仕様 §2.15)。 */
+  openLeftSection(id: LeftSectionName): Promise<void> {
+    return openLeftSection(this.page, id);
+  }
+
+  /** 左パネルを閉じる(選択中の節のアイコンをもう一度押す)。 */
+  closeLeftPanel(): Promise<void> {
+    return closeLeftPanel(this.page);
+  }
+
+  /** 手順 A。インスタンスの一覧は接続先とサイトの節にあるので、先にその節を出す。 */
   async addInstance(url: string, name?: string): Promise<void> {
+    await this.openLeftSection('site');
     const before = await this.testId('instance-row').count();
     await this.testId('instance-add').click();
     await this.testId('dialog-url').fill(url);
@@ -126,6 +138,7 @@ export class AppHandle {
 
   /** インスタンスの行を押す。 */
   async selectInstance(name: string): Promise<void> {
+    await this.openLeftSection('site');
     await this.testId('instance-row').filter({ hasText: name }).locator('button.pick').click();
   }
 
@@ -167,6 +180,7 @@ export class AppHandle {
 
   /** サイトの行を押す。 */
   async openSite(name: string): Promise<void> {
+    await this.openLeftSection('site');
     await this.testId('site-row').filter({ hasText: name }).click();
   }
 
@@ -257,6 +271,29 @@ function logFiles(dir: string): string[] {
     else if (/\.log$|^LOG(\.old)?$/.test(name)) out.push(full);
   }
   return out;
+}
+
+/** 左パネルの節の ID(src/shared/left-sections.ts の LEFT_SECTIONS。機能設計 §23.3)。 */
+export type LeftSectionName = 'site' | 'dataset';
+
+/** 手順 LT: 左ツールバーで節を開く(機能試験仕様 §2.15、詳細設計 §24.7)。すでに出ていれば何もしない。節の中身が見えるまで待つ。 */
+export async function openLeftSection(page: Page, id: LeftSectionName): Promise<void> {
+  const button = page.getByTestId(`left-tool-${id}`);
+  await expect(button).toBeVisible({ timeout: WAIT_MS });
+  const pressed = (await button.getAttribute('aria-pressed')) === 'true';
+  if (!pressed || (await page.getByTestId('left-panel').count()) === 0) {
+    // データセットの節はサイトの節を出すまで押せない(機能設計 §23.5)。
+    await expect(button).toBeEnabled({ timeout: WAIT_MS });
+    await button.click();
+  }
+  await expect(page.getByTestId(`left-section-${id}`)).toBeVisible({ timeout: WAIT_MS });
+}
+
+/** 左パネルを閉じる(選択中の節のアイコンをもう一度押す)。閉じていれば何もしない。 */
+export async function closeLeftPanel(page: Page): Promise<void> {
+  if ((await page.getByTestId('left-panel').count()) === 0) return;
+  await page.locator('[data-testid^="left-tool-"][aria-pressed="true"]').first().click();
+  await expect(page.getByTestId('left-panel')).toHaveCount(0, { timeout: WAIT_MS });
 }
 
 /** 右パネルの区画の ID(src/shared/right-sections.ts の RIGHT_SECTIONS。機能設計 §21.3)。 */

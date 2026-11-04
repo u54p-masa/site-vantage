@@ -3,7 +3,6 @@
     "name": "SiteVantage"
   },
   "top": {
-    "toggleLeft": "Toggle left panel",
     "language": "Switch language",
     "theme": "Switch theme",
     "themeToDark": "Switch to dark",
@@ -2036,6 +2035,13 @@
     "bandLow": "Low < 1.5 m",
     "bandMedium": "Mid",
     "bandHigh": "High ≥ 1.9 m"
+  },
+  "leftToolbar": {
+    "label": "Left panel sections",
+    "section": {
+      "site": "Connections and sites",
+      "dataset": "Datasets"
+    }
   },
   "rightToolbar": {
     "label": "Right panel sections",

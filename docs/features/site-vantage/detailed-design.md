@@ -36,6 +36,7 @@ updated: 2026-11-04
 | 20. 部材の残りの点群のオブジェクト化 | [detailed-design/bim-residual.md](detailed-design/bim-residual.md)(§20〜§20.6)・[detailed-design/bim-residual-infer.md](detailed-design/bim-residual-infer.md)(§20.7〜§20.13) |
 | 21. パノラマの表示と 2D フロアマップ | [detailed-design/pano-map.md](detailed-design/pano-map.md) |
 | 22. 右パネルの右ツールバー | [detailed-design/right-toolbar.md](detailed-design/right-toolbar.md) |
+| 24. 左パネルの左ツールバー | [detailed-design/left-toolbar.md](detailed-design/left-toolbar.md) |
 
 ## 1. ファイル構成設計
 
@@ -108,8 +109,9 @@ POI の表示で足す・変えるファイルは §9.1。
 | `services/site.service.ts` | 新規 | サイトの選択・セッションの世代・データセットの表示の状態 |
 | `services/notice.service.ts` | 新規 | 知らせの重複の抑止(§5.7) |
 | `services/node-decoder.service.ts`・`view/node-decoder.worker.ts`・`view/node-decode.ts` | MM `morton-decoder.ts`。色は `bundle-editor/packages/core/src/potree/morton.ts` の `readWord`・`decodeColor` | worker プールと純関数の復号とマスクの適用(§2.4)。BROTLI の位置と色の語だけで、平文の分岐は持たない |
-| `app/app-shell.ts`・`app/splitter.ts` | BE `app-shell.ts`・`split-ratio.ts` | 3 ペインと右ツールバーの配置。幅と開閉は設定へ保存する |
+| `app/app-shell.ts`・`app/splitter.ts` | BE `app-shell.ts`・`split-ratio.ts` | 3 ペインと左右のツールバーの配置。幅と開閉は設定へ保存する |
 | `app/right-toolbar.ts`・`app/right-toolbar-layout.ts`・`app/right-panel.ts` | mmview2 の右ツールバー | 右ツールバーと右パネルの区画の切り替え(§22) |
+| `app/left-toolbar.ts`・`app/left-toolbar-layout.ts`・`app/left-panel.ts` | 右ツールバー(§22)の鏡写し | 左ツールバーと左パネルの節の切り替え(§24) |
 | `app/top-bar.ts` | `ng-apps/projects/lib/src/lib/app-header/app-header.ts` | 帯 26px・`--surface`・下端の内側の影・文字 12px を写す。部品は取り込まない(機能設計 §1.2) |
 | `app/instance-panel.ts`・`app/login-section.ts`・`app/site-list.ts`・`app/dataset-list.ts`・`app/settings-panel.ts`・`app/site-info.ts`・`app/viewport.ts`・`app/status-line.ts`・`app/notice-bar.ts`・`app/instance-add-dialog.ts`・`app/confirm-dialog.ts` | 新規。`viewport.ts` と `dataset-list.ts` は BE の同名の形 | 画面の要素は機能設計 §2.2〜§2.8。ダイアログはレンダラで出す |
 

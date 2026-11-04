@@ -159,10 +159,10 @@ describe('UT-852 右パネルにクロップのスイッチと箱をリセット
 
 describe('UT-700 POI の説明は文字の差し込みで出し、HTML として組み込まない', () => {
   const detail = read('app/poi-detail.ts');
-  const list = read('app/poi-list.ts');
 
   it('innerHTML・outerHTML・bypassSecurityTrust が無く、iframe・object・embed を使わない', () => {
-    for (const src of [detail, list]) {
+    // 左パネルの poi-list.ts は除いた(機能設計 §8.4.5)。
+    for (const src of [detail]) {
       for (const word of ['innerHTML', 'outerHTML', 'bypassSecurityTrust', '<iframe', '<object', '<embed']) expect(src).not.toContain(word);
       expect(src).toMatch(/<img \[src\]="url" alt="" \/>/);
     }

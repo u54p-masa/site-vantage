@@ -1,4 +1,5 @@
-// POI の表示の見本(詳細設計 §9、機能設計 §8)。偽 IVION の Alpha 現場の POI で、表示・ホバー・クリック・一覧から移動・表示の切り替えを流す。
+// POI の表示の見本(詳細設計 §9、機能設計 §8)。偽 IVION の Alpha 現場の POI で、表示・ホバー・クリック・詳細からの視点の移動・表示の切り替えを流す。
+// 左パネルの POI の一覧は除いた(機能設計 §8.4.5)。一覧・絞り込みは右パネルの POI ツール(別のタスク)の試験で見る。
 // ケース全部の実装と結果の記録は試験実行者の担当。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,17 +45,12 @@ async function markerAt(a: AppHandle, id: number): Promise<{ x: number; y: numbe
   return { x: box.x + found!.x, y: box.y + found!.y };
 }
 
-test('POI(見本) 印・ホバー・クリック・一覧から視点の移動', async () => {
+test('POI(見本) 印・ホバー・クリック・詳細から視点の移動', async () => {
   app = await launchApp({ caseId: 'poi-sample' });
   await useJapanese(app);
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await app.openSite('Alpha 現場');
   await app.waitSettled();
-
-  // 一覧: 4 件、タイトルの昇順。タイトルの無い POI は「(タイトルなし)」、ja が無ければ de の値。
-  await expect(app.testId('poi-head')).toHaveText('POI(4)');
-  await expect(app.testId('poi-row-title')).toHaveCount(4);
-  expect((await app.testId('poi-row-title').allInnerTexts()).sort()).toEqual(['(タイトルなし)', 'Treppe Nord', '消火器 1F-01', '非常口'].sort());
 
   // 3D の印: 視点が決まった後に 4 件。
   await expect.poll(async () => (await markers(app!.page)).length).toBe(4);
@@ -80,7 +76,6 @@ test('POI(見本) 印・ホバー・クリック・一覧から視点の移動',
   await expect(app.testId('poi-detail-group')).toHaveText('防災設備');
   await expect(app.testId('poi-detail-description')).toHaveText('北側の扉');
   expect(await app.page.evaluate(() => (globalThis as { __poiXss?: unknown }).__poiXss)).toBeUndefined();
-  await expect(app.testId('poi-row').filter({ hasText: '非常口' })).toHaveClass(/selected/);
   await app.shot('selected');
 
   // 印の無いところのクリックで選択を外す。
@@ -88,9 +83,11 @@ test('POI(見本) 印・ホバー・クリック・一覧から視点の移動',
   await app.page.mouse.click(box.x + 5, box.y + box.height / 2);
   await expect(app.testId('poi-detail')).toHaveCount(0);
 
-  // 一覧から選ぶと、その POI が画面の中央へ来る。
-  await app.testId('poi-row').filter({ hasText: '消火器 1F-01' }).click();
+  // 印で選んで詳細の「視点を移す」を押すと、その POI が画面の中央へ来る。
+  const ext = await markerAt(app, 501);
+  await app.page.mouse.click(ext.x, ext.y);
   await expect(app.testId('poi-detail-title')).toHaveText('消火器 1F-01');
+  await app.testId('poi-focus').click();
   await expect
     .poll(async () => {
       const m = (await markers(app!.page)).find((p) => p.id === 501);
@@ -99,16 +96,11 @@ test('POI(見本) 印・ホバー・クリック・一覧から視点の移動',
     .toBeLessThan(2);
   await app.shot('focused');
 
-  // 絞り込みは一覧だけに効き、3D の印は減らさない。
-  await app.testId('poi-filter').fill('消火');
-  await expect(app.testId('poi-head')).toHaveText('POI(1 / 4)');
-  expect(await markers(app.page)).toHaveLength(4);
-
   expect(await app.blocked()).toBe(0);
   expect(await app.findLeaks(fake.secrets())).toEqual([]);
 });
 
-test('POI(見本) 表示を切ると読み込まず印と一覧を消し、入れ直すと読み直す。設定を保存する', async () => {
+test('POI(見本) 表示を切ると読み込まず印を消し、入れ直すと読み直す。設定を保存する', async () => {
   app = await launchApp({ caseId: 'poi-toggle' });
   await useJapanese(app);
   await app.loginWithMandate(fake, fake.F1, 'inst1');
@@ -118,8 +110,6 @@ test('POI(見本) 表示を切ると読み込まず印と一覧を消し、入�
   const before = lists();
 
   await app.testId('show-pois').uncheck();
-  await expect(app.testId('pois-status')).toContainText('POI を表示していません');
-  await expect(app.testId('poi-row')).toHaveCount(0);
   await expect.poll(async () => (await markers(app!.page)).length).toBe(0);
   // 点群の表示は続く。
   expect(await app.drawnPoints()).toBeGreaterThan(0);
@@ -132,11 +122,10 @@ test('POI(見本) 表示を切ると読み込まず印と一覧を消し、入�
   await app.openSite('Beta 倉庫');
   await app.openSite('Alpha 現場');
   await app.waitSettled();
-  await expect(app.testId('pois-status')).toContainText('POI を表示していません');
+  expect(await markers(app.page)).toHaveLength(0);
   expect(lists()).toBe(before);
 
   await app.testId('show-pois').check();
-  await expect(app.testId('poi-row')).toHaveCount(4);
   await expect.poll(async () => (await markers(app!.page)).length).toBe(4);
   expect(lists()).toBe(before + 1);
 });

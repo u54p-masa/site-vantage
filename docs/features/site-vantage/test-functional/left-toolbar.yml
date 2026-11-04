@@ -1,0 +1,87 @@
+# test-functional.yml の分割パーツ(左パネルの左ツールバー。FT-1800〜FT-1849)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。節を開く手順 LT は §2.15。cleanup はすべて §2.6。
+# 正常系だけを置く(異常系・負荷は後の段)。
+
+cases:
+  - id: FT-1800
+    title: 左パネルが閉じているとき、左ツールバーのアイコンを押すと左パネルが開いてその節が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-740"
+    design_ref: "functional-design.md §23.2, §23.4"
+    precondition: "接続先: 偽。手順 L の後、Alpha 現場を開く。left-tool-site を押して左パネルを閉じ、left-panel が無いことを確かめる。"
+    steps:
+      - "left-toolbar と left-tool-dataset が見えていることを読む。"
+      - "left-tool-dataset を押す。"
+    expected:
+      - "left-panel が無くても left-toolbar が画面の左端(x = 0)に出ている。"
+      - "left-panel が出て left-section-dataset が見え、dataset-row が見える。left-tool-dataset の aria-pressed が true、left-tool-site が false。"
+    cleanup: "§2.6"
+
+  - id: FT-1801
+    title: 別のアイコンで節が替わり、同じアイコンで左パネルが閉じて左ツールバーが残る。トップバーに左パネルの開閉が無い
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-741"
+    design_ref: "functional-design.md §23.4, §23.7"
+    precondition: "FT-1800 の後。"
+    steps:
+      - "left-tool-site を押す。"
+      - "left-tool-site をもう一度押す。toggle-left の数を読む。"
+    expected:
+      - "left-section-site が見え、left-section-dataset が隠れる。left-tool-site の aria-pressed が true、left-tool-dataset が false。"
+      - "left-panel が無くなり left-toolbar が残る。どのボタンも aria-pressed が false。toggle-left は 0 件。"
+    cleanup: "§2.6"
+
+  - id: FT-1802
+    title: 接続先とサイトの節の中身、データセットの節が押せない状態と押せる状態、POI の一覧が無いこと
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-742, AC-743"
+    design_ref: "functional-design.md §23.3, §23.5"
+    precondition: "接続先: 偽。手順 L の前(インスタンスの無い作業フォルダで起動する)。"
+    steps:
+      - "起動の直後に left-section-site と left-tool-dataset の disabled を読む。"
+      - "偽 IVION を手順 A で足して選び、ログインの前に left-section-site の中の login-start・site-row の有無と left-tool-dataset の disabled を読む。"
+      - "手順 L のとおりログインし、left-section-site の中の instance-row・site-row の有無と left-tool-dataset の disabled を読む。poi-row・poi-head の数を読む。"
+    expected:
+      - "left-section-site が見え instance-add が見える。left-tool-dataset は disabled。"
+      - "instance-row と login-start が見え、site-row は無い。left-tool-dataset は disabled のまま。"
+      - "instance-row と site-row が見え、login-start は無い。left-tool-dataset は押せる。poi-row・poi-head は 0 件。"
+    cleanup: "§2.6"
+
+  - id: FT-1803
+    title: アイコンの題が節の名前で、言語を切り替えると替わる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-744"
+    design_ref: "functional-design.md §23.4"
+    precondition: "接続先: 偽。手順 L の後。"
+    steps:
+      - "left-toolbar の中の left-tool-* を上から順に読み、各ボタンの title と aria-label を読む。"
+      - "language を押して英語にし、同じものを読む。"
+    expected:
+      - "上から site・dataset の順。title と aria-label は ja の節の名前(接続先とサイト・データセット)で同じ。"
+      - "title と aria-label が en の節の名前に替わる。"
+    cleanup: "§2.6"
+
+  - id: FT-1804
+    title: 開いていた節と幅が再起動の後も戻り、閉じたままなら閉じて起動する
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-745"
+    design_ref: "functional-design.md §23.6"
+    precondition: "接続先: 偽。手順 L の後。"
+    steps:
+      - "手順 LT で dataset を開き、left-panel の幅を読む。アプリを閉じて同じ user-data で手順 L をやり直す。"
+      - "left-tool-dataset を押して閉じ、アプリを閉じて手順 L をやり直す。"
+    expected:
+      - "ログインが済むと left-section-dataset が見え、left-tool-dataset の aria-pressed が true。left-panel の幅は閉じる前と同じ。settings.json の panels.left.section が dataset。"
+      - "left-panel が無く left-toolbar が出ている。settings.json の panels.left は open が false で section が dataset のまま。"
+    cleanup: "§2.6"

@@ -31,7 +31,7 @@ cases:
 
   - id: UT-3002
     type: blackbox
-    title: "parseSettingsPatch は右パネルにだけ区画を受け、知らない区画・左パネルの区画は形の違い"
+    title: "parseSettingsPatch は右パネルに区画を受け、知らない区画・左パネルへ渡した右の区画の ID は形の違い"
     origin: agent
     status: active
     priority: high
@@ -39,7 +39,7 @@ cases:
     design_ref: "detailed-design.md §22.2"
     spec_file: site-vantage/test/shared/right-sections.test.ts
     implemented: true
-    input: "a. { panels: { right: { section: 'mesh' } } } b. { panels: { right: { open: false, section: 'cache' } } } c. right.section が 'view'・1・null d. { panels: { left: { section: 'site' } } }"
+    input: "a. { panels: { right: { section: 'mesh' } } } b. { panels: { right: { open: false, section: 'cache' } } } c. right.section が 'view'・1・null d. { panels: { left: { section: 'mesh' } } }(左パネルの節は詳細設計 §24.2)"
     expected: "a・b. 同じ値を写す c・d. null"
 
   - id: UT-3003
@@ -183,7 +183,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-toolbar-sources.test.ts
     implemented: true
     input: "top-bar.ts・app-shell.ts の原文、辞書"
-    expected: "top-bar.ts に toggle-right と top.toggleRight が無く toggle-left は残る。app-shell.ts は <sv-right-toolbar と <sv-right-panel を置き、RIGHT_TOOLBAR_PX を列と幅の計算に使い、sv-right-tabs を使わない。辞書に top.toggleRight・model3d.tabs.view・model3d.tabs.models・model3d.tabs.library が無く model3d.tabs.noSite は残る"
+    expected: "top-bar.ts に toggle-right と top.toggleRight が無い(toggle-left も 2026-11-05 に除いた。UT-3221)。app-shell.ts は <sv-right-toolbar と <sv-right-panel を置き、RIGHT_TOOLBAR_PX を列と幅の計算に使い、sv-right-tabs を使わない。辞書に top.toggleRight・model3d.tabs.view・model3d.tabs.models・model3d.tabs.library が無く model3d.tabs.noSite は残る"
 
   - id: UT-3022
     type: whitebox

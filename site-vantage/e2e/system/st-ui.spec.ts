@@ -170,10 +170,10 @@ test('ST-37 左右のパネルを開閉し、下限と上限の間で幅を変�
   await dragSplitter('left-splitter', -100);
   const leftBefore = await width('left-panel');
   const rightBefore = await width('right-panel');
-  await app.testId('toggle-left').click();
+  await app.closeLeftPanel();
   await app.closeRightPanel();
   r['ratioClosed'] = await ratio('closed');
-  await app.testId('toggle-left').click();
+  await app.openLeftSection('site');
   await app.openSection('settings');
   await sleep(300);
   r['leftReopened'] = await width('left-panel');

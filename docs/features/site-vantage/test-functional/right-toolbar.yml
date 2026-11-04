@@ -77,7 +77,7 @@ cases:
     design_ref: "functional-design.md §21.4"
     precondition: "接続先: 偽。手順 L の後、POI のある Alpha 現場を開く(poi.spec.ts の見本と同じ)。手順 RT で poi を開いて right-poi-none を読み、閉じる。"
     steps:
-      - "POI の一覧の先頭の行を押す。"
+      - "3D 表示の POI の印(非常口)を押す(左パネルの POI の一覧は除いた。印の位置は poi.spec.ts の見本と同じ口で求める)。"
     expected:
       - "right-panel が出て right-section-poi が見え、poi-detail が見える。right-tool-poi の aria-pressed が true。"
     cleanup: "§2.6"

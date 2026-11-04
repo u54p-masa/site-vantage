@@ -13,6 +13,7 @@ import type { Model3dBridge } from './model3d-api.ts';
 import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
+import { DEFAULT_LEFT_SECTION, type LeftSectionId, isLeftSection } from './left-sections.ts';
 import { DEFAULT_RIGHT_SECTION, type RightSectionId, isRightSection } from './right-sections.ts';
 
 export const CHANNELS = {
@@ -67,6 +68,11 @@ export interface PanelSettings {
   readonly width: number;
 }
 
+/** 左パネルは最後に開いた節も持つ(詳細設計 §24.2)。 */
+export interface LeftPanelSettings extends PanelSettings {
+  readonly section: LeftSectionId;
+}
+
 /** 右パネルは最後に開いた区画も持つ(詳細設計 §22.2)。 */
 export interface RightPanelSettings extends PanelSettings {
   readonly section: RightSectionId;
@@ -99,7 +105,7 @@ export interface AppSettings {
   readonly language: Language | null;
   /** null は OS の設定。切り替えて初めて値を持つ。 */
   readonly theme: Theme | null;
-  readonly panels: { readonly left: PanelSettings; readonly right: RightPanelSettings; readonly map: MapPanelSettings };
+  readonly panels: { readonly left: LeftPanelSettings; readonly right: RightPanelSettings; readonly map: MapPanelSettings };
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
@@ -144,7 +150,7 @@ export interface Model3dSettingsPatch {
 export interface SettingsPatch {
   readonly language?: Language | null;
   readonly theme?: Theme | null;
-  readonly panels?: { readonly left?: Partial<PanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings> };
+  readonly panels?: { readonly left?: Partial<LeftPanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
   readonly pointSizeMode?: PointSizeModeSetting;
@@ -208,7 +214,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   language: null,
   theme: null,
   panels: {
-    left: { open: true, width: SETTINGS_LIMITS.leftPanel.default },
+    left: { open: true, width: SETTINGS_LIMITS.leftPanel.default, section: DEFAULT_LEFT_SECTION },
     right: { open: true, width: SETTINGS_LIMITS.rightPanel.default, section: DEFAULT_RIGHT_SECTION },
     map: { open: true, height: SETTINGS_LIMITS.mapPanel.default },
   },
@@ -738,6 +744,16 @@ function parseRightPanelPatch(v: unknown): Partial<RightPanelSettings> | null {
   return { ...panel, ...(section === undefined ? {} : { section }) };
 }
 
+/** 左パネルの変更は節も受ける(詳細設計 §24.2)。知らない節(右パネルの区画の ID を含む)は形の違い。 */
+function parseLeftPanelPatch(v: unknown): Partial<LeftPanelSettings> | null {
+  if (!isRecord(v)) return null;
+  const { section, ...rest } = v;
+  if (section !== undefined && !isLeftSection(section)) return null;
+  const panel = parsePanelPatch(rest, SETTINGS_LIMITS.leftPanel);
+  if (panel === null) return null;
+  return { ...panel, ...(section === undefined ? {} : { section }) };
+}
+
 function parseMapPanelPatch(v: unknown): Partial<MapPanelSettings> | null {
   const limit = SETTINGS_LIMITS.mapPanel;
   if (!isRecord(v)) return null;
@@ -796,7 +812,7 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (v['panels'] !== undefined) {
     const p = v['panels'];
     if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right' && k !== 'map')) return null;
-    const left = p['left'] === undefined ? undefined : parsePanelPatch(p['left'], SETTINGS_LIMITS.leftPanel);
+    const left = p['left'] === undefined ? undefined : parseLeftPanelPatch(p['left']);
     const right = p['right'] === undefined ? undefined : parseRightPanelPatch(p['right']);
     const map = p['map'] === undefined ? undefined : parseMapPanelPatch(p['map']);
     if (left === null || right === null || map === null) return null;

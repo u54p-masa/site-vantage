@@ -29,6 +29,7 @@ updated: 2026-11-04
 | [`test-functional/bim-residual.yml`](test-functional/bim-residual.yml) | 部材の残りの点群のオブジェクト化(正常系の基本) | FT-1400〜FT-1449 |
 | [`test-functional/pano-map.yml`](test-functional/pano-map.yml) | パノラマの表示と 2D フロアマップ(正常系) | FT-1500〜FT-1549 |
 | [`test-functional/right-toolbar.yml`](test-functional/right-toolbar.yml) | 右パネルの右ツールバー(正常系) | FT-1700〜FT-1749 |
+| [`test-functional/left-toolbar.yml`](test-functional/left-toolbar.yml) | 左パネルの左ツールバー(正常系) | FT-1800〜FT-1849 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -226,6 +227,14 @@ updated: 2026-11-04
 
 - 手順 RT(区画を開く): `e2e/support/app.ts` の `openSection(page, <区画の ID>)`(`AppHandle.openSection`)。右ツールバーの `right-tool-<ID>` を押し(畳まれていれば `right-toolbar-more` から選び)、`right-section-<ID>` が見えるまで待つ。すでに出ていれば何もしない。右パネルを閉じるのは `closeRightPanel`(選択中のボタンをもう一度押す)。
 - 他の機能のケースで「右パネルの○○の節」を操作する手順は、先に手順 RT でその区画を開いてから行う(区画の ID は機能設計 §21.3)。トップバーの右パネルの開閉(`toggle-right`)は無くなったので、右パネルを開く・閉じる手順は手順 RT と `closeRightPanel` で読み替える。
+
+### 2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849)
+
+見本は `site-vantage/e2e/left-toolbar.spec.ts`。
+
+- 手順 LT(節を開く): `e2e/support/app.ts` の `openLeftSection(page, <節の ID>)`(`AppHandle.openLeftSection`)。左ツールバーの `left-tool-<ID>` を押し、`left-section-<ID>` が見えるまで待つ。すでに出ていれば何もしない。左パネルを閉じるのは `closeLeftPanel`(選択中のボタンをもう一度押す)。
+- 他の機能のケースで「左パネルのデータセットの節」を操作する手順は、先に手順 LT で `dataset` を開いてから行う。インスタンス・ログイン・サイトの節は `site` の節にある(既定で出ている)。トップバーの左パネルの開閉(`toggle-left`)は無くなったので、左パネルを開く・閉じる手順は手順 LT と `closeLeftPanel` で読み替える(節の ID は機能設計 §23.3)。
+- 左パネルの POI の一覧(`poi-row`・`poi-head`・`poi-filter`)は除いた(機能設計 §8.4.5)。それを読む手順は、右パネルの POI ツール(別のタスク)ができるまで実施しない。
 
 ## 3. 方針
 
