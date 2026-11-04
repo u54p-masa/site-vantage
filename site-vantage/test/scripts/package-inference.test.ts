@@ -38,3 +38,17 @@ describe('UT-2022 manifest の基の値が検証に通り、段とモデルが�
     expect(m.samFastMiB).toBe(7_680);
   });
 });
+
+describe('UT-2045 lock に SAM 3.1 のコードを固定したコミットで入れる', () => {
+  it('2 つの lock が sam3 をアーカイブの URL と SHA-256 で持ち、依存を版の固定で持つ', () => {
+    for (const lock of ['requirements-win.lock', 'requirements-linux.lock']) {
+      const text = readFileSync(join(process.cwd(), 'inference', lock), 'utf8');
+      const lines = text.split('\n').filter((l) => l !== '' && !l.startsWith(' ') && !l.startsWith('#') && !l.startsWith('-'));
+      expect(lines, lock).toContain(
+        'sam3 @ https://github.com/facebookresearch/sam3/archive/f1647e8d0c1d280991f4d1b7d974c2704537fe66.zip#sha256=3e1c4119c0fc50e091dd8dd23a70a01f7ea5d6797772148d72206d10c74f8819',
+      );
+      for (const dep of ['timm', 'ftfy', 'regex', 'iopath', 'portalocker', 'safetensors', 'wcwidth']) expect(lines.some((l) => new RegExp(`^${dep}==\\S+$`).test(l)), `${lock} ${dep}`).toBe(true);
+      expect(text, lock).not.toMatch(/git\+/);
+    }
+  });
+});

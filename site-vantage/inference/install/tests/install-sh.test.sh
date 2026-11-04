@@ -230,7 +230,7 @@ d="$work/setup"
 mkdir -p "$d/bin" "$d/src/wsl" "$d/llama/llama-b1" "$d/base/bin"
 printf 'm\n' >"$d/src/manifest.json"
 printf 'x==1\n' >"$d/src/requirements-linux.lock"
-for f in serve check-listen stop-leftover; do printf '#!/bin/bash\n' >"$d/src/wsl/$f"; done
+for f in serve run check-listen stop-leftover; do printf '#!/bin/bash\n' >"$d/src/wsl/$f"; done
 printf 'server\n' >"$d/llama/llama-b1/llama-server"
 tar -czf "$d/llama.tar.gz" -C "$d/llama" llama-b1
 sum="$(sha256sum "$d/llama.tar.gz" | cut -d' ' -f1)"
@@ -260,6 +260,36 @@ rm -rf "$d/base/versions"
 PATH="$d/bin:$PATH" SV_INFERENCE_BASE="$d/base" bash "$real_setup_user" 0.4.0 "$d/src" "$url" "$(printf '0%.0s' {1..64})" >/dev/null 2>&1
 code=$?
 check UT-2039 "SHA-256 が合わなければ失敗" test "$code" -ne 0
+
+# ---- UT-2044 WSL2 の bin/run ----
+real_run="$app/inference/wsl/run"
+r="$work/run"
+mkdir -p "$r/base/versions/0.4.0/.venv/bin" "$r/base/versions/0.4.0/src"
+cat >"$r/base/versions/0.4.0/.venv/bin/python" <<EOF
+#!/bin/bash
+printf 'args %s\n' "\$*" >"$r/out"
+env >>"$r/out"
+EOF
+chmod +x "$r/base/versions/0.4.0/.venv/bin/python"
+SV_INFERENCE_BASE="$r/base" SECRET=s3cr3t HTTPS_PROXY=http://proxy:8080 bash "$real_run" 0.4.0 verify env
+check UT-2044 "verify の引数" grep -q "^args -m sv_inference verify env$" "$r/out"
+check UT-2044 "PYTHONPATH が版の src" grep -q "^PYTHONPATH=$r/base/versions/0.4.0/src$" "$r/out"
+check UT-2044 "HF_HOME が models" grep -q "^HF_HOME=$r/base/models$" "$r/out"
+check UT-2044 "verify はオフライン" grep -q "^HF_HUB_OFFLINE=1$" "$r/out"
+check UT-2044 "verify はプロキシを持たない" bash -c "! grep -q '^HTTPS_PROXY=' '$r/out'"
+check UT-2044 "verify は他の変数を持たない" bash -c "! grep -q 's3cr3t' '$r/out'"
+SV_INFERENCE_BASE="$r/base" SECRET=s3cr3t HTTPS_PROXY=http://proxy:8080 bash "$real_run" 0.4.0 fetch --repo x
+check UT-2044 "fetch はプロキシを持つ" grep -q "^HTTPS_PROXY=http://proxy:8080$" "$r/out"
+check UT-2044 "fetch はオフラインでない" bash -c "! grep -q '^HF_HUB_OFFLINE=' '$r/out'"
+check UT-2044 "fetch も他の変数を持たない" bash -c "! grep -q 's3cr3t' '$r/out'"
+rm -f "$r/out"
+SV_INFERENCE_BASE="$r/base" bash "$real_run" 0.4 verify env
+code=$?
+check UT-2044 "版の形が違えば 64" test "$code" -eq 64
+SV_INFERENCE_BASE="$r/base" bash "$real_run" 0.4.0 serve
+code=$?
+check UT-2044 "serve は受けず 64" test "$code" -eq 64
+check UT-2044 "拒んだときは Python を呼ばない" test ! -e "$r/out"
 
 printf '\n%d 件合格、%d 件不合格\n' "$pass" "$fail"
 ((fail == 0))

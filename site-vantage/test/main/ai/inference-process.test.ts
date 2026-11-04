@@ -390,7 +390,7 @@ describe('inference-process.ts', () => {
     h.plan = { ...h.plan!, cudaDevice: device?.index ?? null };
     await toIdle(h);
     const env = h.spawns[0]!.options.env;
-    const allowed = ['SystemRoot', 'TEMP', 'TMP', 'PATH', 'HF_HOME', 'HF_HUB_OFFLINE', 'TRANSFORMERS_OFFLINE', 'HF_HUB_DISABLE_TELEMETRY', 'PYTHONUNBUFFERED', 'CUDA_VISIBLE_DEVICES'];
+    const allowed = ['SystemRoot', 'TEMP', 'TMP', 'PATH', 'HF_HOME', 'HF_HUB_OFFLINE', 'TRANSFORMERS_OFFLINE', 'HF_HUB_DISABLE_TELEMETRY', 'PYTHONUNBUFFERED', 'PYTHONPATH', 'CUDA_VISIBLE_DEVICES'];
     for (const k of Object.keys(env)) expect(allowed).toContain(k);
     expect(env['PATH']?.startsWith(h.plan.scriptsDir)).toBe(true);
     for (const k of ['HF_HUB_OFFLINE', 'TRANSFORMERS_OFFLINE', 'HF_HUB_DISABLE_TELEMETRY', 'PYTHONUNBUFFERED']) expect(env[k]).toBe('1');
@@ -688,5 +688,17 @@ describe('inference-process.ts', () => {
     expect(childEnv(plan, { SV_QWEN_TIMEOUT_SEC: 'x; rm' })['SV_QWEN_TIMEOUT_SEC']).toBeUndefined();
     expect(childEnv(plan, {})['SV_QWEN_TIMEOUT_SEC']).toBeUndefined();
     expect(childEnv({ ...plan, form: 'wsl' }, { SV_QWEN_TIMEOUT_SEC: '120' })['SV_QWEN_TIMEOUT_SEC']).toBeUndefined();
+  });
+
+  it('UT-2040 native の子に版の環境の src を PYTHONPATH で渡し、アプリの値とプロキシを使わない', async () => {
+    const { childEnv } = await import('../../../src/main/ai/inference-process.ts');
+    const plan = { ...makeHarness(tmp()).plan!, root: '/r', version: '1.2.3', form: 'native' as const };
+    const app = { PYTHONPATH: '/evil', HTTPS_PROXY: 'http://p:1', PATH: '/bin' };
+    const env = childEnv(plan, app);
+    expect(env['PYTHONPATH']).toBe(join('/r', 'versions', '1.2.3', 'src'));
+    expect(env['HTTPS_PROXY']).toBeUndefined();
+    const wsl = childEnv({ ...plan, form: 'wsl' }, app);
+    expect(wsl['PYTHONPATH']).toBeUndefined();
+    expect(wsl['WSLENV']).toBeUndefined();
   });
 });

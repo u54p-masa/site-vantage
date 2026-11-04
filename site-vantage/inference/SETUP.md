@@ -150,7 +150,7 @@ uv venv --python 3.12 --cache-dir <導入先>\uv-cache .venv
 uv pip sync requirements-win.lock --python .venv\Scripts\python.exe --cache-dir <導入先>\uv-cache
 ```
 
-`requirements-win.lock` は PyTorch 2.14.1 の CUDA 12.6 向けの公式の配布物(SHA-256 付き)を含み、版を固定しています。WSL2 と Linux では `requirements-linux.lock` を使います。
+`requirements-win.lock` は PyTorch 2.14.1 の CUDA 12.6 向けの公式の配布物(SHA-256 付き)と、SAM 3.1 の公式のコード(GitHub の facebookresearch/sam3 のコミット f1647e8 のアーカイブ、SHA-256 付き。git は要りません)を含み、版を固定しています。WSL2 と Linux では `requirements-linux.lock` を使います。
 
 ### 4.4. llama.cpp
 
@@ -265,7 +265,7 @@ $env:HF_HOME = "<導入先>\models"; $env:HF_HUB_OFFLINE = "1"; $env:PYTHONPATH 
 - WSL2 の中の `nvidia-smi` が「ほとんど使っていない」と出るのに、段が下がる・SAM が遅いと出る: WSL2 の中の `nvidia-smi` は Windows 側の使用を出しません。開発の PC(RTX 2060、6,143 MiB)の実測では、`nvidia-smi` の使用が 14 MiB でも CUDA の空きは 5,105 MiB でした。アプリの段と SAM の速さの判定は CUDA の空きの量で行います。ブラウザや他の GPU を使うアプリを閉じると空きが増えます。
 - `verify env` が通らない: 多くは CUDA とドライバの組み合わせの問題です(コンテナの中の Codex のサンドボックス `bwrap` の失敗とは別の話です)。Windows の `nvidia-smi` の右上の「CUDA Version」が 12.6 以上で、ドライバが 560 以上かを確かめ、古ければ NVIDIA のドライバを更新します。WSL2 の形では、Windows 側のドライバだけを入れ、WSL2 の中に Linux 用の NVIDIA のドライバや CUDA のドライバを入れないでください(WSL2 の中で `nvidia-smi -L` が GPU を返すことを確かめます)。
 - Qwen3-VL の問いが時間切れになる: 1 回の問いの時間切れは既定 300 秒です。遅い PC では、アプリを起動する前に環境変数 `SV_QWEN_TIMEOUT_SEC` に 30〜1,800 の秒を置くと延ばせます(範囲の外の値は無視されます)。WSL2 の形では中へ渡らず、既定の 300 秒になります。llama-server の初回の読み込みは 1〜2 分かかることがあります。
-- プロキシの内側の PC: アプリの画面からの導入は、子プロセスにアプリの環境変数を渡さないため(PATH などの決まった変数だけ)、プロキシの設定が届きません。プロキシが要る環境では、`HTTPS_PROXY`(と `HTTP_PROXY`・`NO_PROXY`)を設定した PowerShell からインストールスクリプトを流してください。スクリプトは uv・curl.exe と、モデルの取得のコマンドにだけプロキシの変数を渡します。
+- プロキシの内側の PC: アプリを起動するシェル(または Windows のユーザーの環境変数)に `HTTPS_PROXY`(と `HTTP_PROXY`・`NO_PROXY`)を設定します。アプリの画面からの導入とインストールスクリプトは、取得する子(uv・curl.exe・WSL2 の準備のスクリプト・モデルの取得)にだけプロキシの変数を渡します(WSL2 へは `WSLENV` で名前を足して渡します)。推論の部品の実行(推論)には渡しません。
 - 「申請の承認が要ります」と出る: §5.2 の申請が承認されていないか、別のアカウントの token です。承認の後に流し直すか、アプリの画面から取り直します。
 - 「推論の部品が動いています」「途中で止まった導入があります」でスクリプトが止まる: アプリを閉じます。途中で止まった導入の残りは、アプリの設定の「推論の部品」を開くと片付きます。
 - 配布物の中身がハッシュの一覧と合わない: 配布物の zip を展開し直すか、取り直してください。展開したフォルダにファイルを足したり書き換えたりしても合わなくなります。

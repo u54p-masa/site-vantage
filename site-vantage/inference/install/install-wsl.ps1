@@ -43,6 +43,9 @@ $Pkg = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 $wsl = Join-Path $env:SystemRoot 'System32\wsl.exe'
 # wsl.exe 自身の出力を UTF-8 にする(既定は UTF-16LE。詳細設計 §15.4)。WSLENV は付けない。
 $env:WSL_UTF8 = '1'
+# プロキシの変数は WSLENV に名前(/u)を足して中へ渡す(詳細設計 §15.5.3。setup-root.sh の apt-get・uv・取得が使う)。token は渡さない。
+$proxyNames = @('HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy') | Where-Object { -not [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($_)) }
+if (@($proxyNames).Count -gt 0) { $env:WSLENV = (@($proxyNames) | ForEach-Object { "$_/u" }) -join ':' }
 
 # ---- 1. 配布物の確かめ ----
 $manifest = Read-Package $Pkg

@@ -42,7 +42,10 @@ function pkgManifest(version: string, files: Record<string, string> = PKG): Reco
 
 const subOf = (call: SpawnCall): string[] | null => {
   const i = call.args.indexOf('sv_inference');
-  return i < 0 ? null : call.args.slice(i + 1);
+  if (i >= 0) return call.args.slice(i + 1);
+  // WSL2 の形は bin/run <版> <下位のコマンド>(詳細設計 §15.4)。
+  const r = call.args.indexOf('/home/sv/inference/bin/run');
+  return r < 0 ? null : call.args.slice(r + 2);
 };
 const argAfter = (call: SpawnCall, flag: string): string => call.args[call.args.indexOf(flag) + 1]!;
 const SAMPLE = { event: 'result', precision: 'fp16', secondsPerFace: 1.5, peakGpuMiB: 4000, peakRamMiB: 9000 };
@@ -905,5 +908,53 @@ describe('同梱の配布物(詳細設計 §15.5.6)', () => {
     expect(recordOf(h).current.version).toBe('1.5.0');
     const n = harness({ deps: { bundled: undefined } });
     await expect(n.jobs.install('install', 'bundled')).rejects.toMatchObject({ kind: 'invalidArgument' });
+  });
+});
+
+describe('推論の部品の子の環境(詳細設計 §15.3.1・§15.5.3)', () => {
+  const PROXY = { HTTPS_PROXY: 'http://proxy.example:8080', http_proxy: 'http://proxy.example:8080', NO_PROXY: 'localhost' };
+  const envOf = (c: SpawnCall) => c.options.env;
+  const hasProxy = (c: SpawnCall): boolean => envOf(c)['HTTPS_PROXY'] === PROXY.HTTPS_PROXY && envOf(c)['http_proxy'] === PROXY.http_proxy && envOf(c)['NO_PROXY'] === PROXY.NO_PROXY;
+  const noProxy = (c: SpawnCall): boolean => ['HTTPS_PROXY', 'http_proxy', 'NO_PROXY', 'WSLENV'].every((k) => envOf(c)[k] === undefined);
+  const appEnv = { PATH: 'C:\\bin', SystemRoot: 'C:\\Windows', HF_TOKEN: TOKEN, SECRET: MARK, PYTHONPATH: 'C:\\evil', ...PROXY };
+
+  it('UT-2042 native の verify・fetch の子に版の環境の src を PYTHONPATH で渡し、アプリの値を使わない', async () => {
+    const h = harness({ deps: { env: appEnv } });
+    await h.jobs.install('install');
+    const sidecars = h.calls.filter((c) => subOf(c) !== null);
+    expect(sidecars.length).toBeGreaterThan(3);
+    for (const c of sidecars) expect(envOf(c)['PYTHONPATH'], subOf(c)!.join(' ')).toBe(join(h.root, 'versions', '1.2.3', 'src'));
+  });
+
+  it('UT-2043 プロキシの変数は取得する子にだけ渡し、wsl.exe には WSLENV で名前を足す', async () => {
+    const failEnv = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'env' && basename(c.command) !== 'wsl.exe' ? { code: 1 } : undefined);
+    const native = harness({ deps: { env: appEnv } });
+    await native.jobs.install('install');
+    const name = (c: SpawnCall) => basename(c.command);
+    for (const c of native.calls) {
+      const sub = subOf(c);
+      const network = name(c) === 'uv' || name(c) === 'curl.exe' || sub?.[0] === 'fetch';
+      expect(network ? hasProxy(c) : noProxy(c), `${name(c)} ${c.args.join(' ')}`).toBe(true);
+    }
+    expect(native.calls.some((c) => name(c) === 'tar.exe')).toBe(true);
+    const w = harness({ on: failEnv, deps: { env: appEnv } });
+    const p = w.jobs.install('install');
+    await vi.waitFor(() => expect(w.jobs.info().job?.stage).toBe('askWsl'));
+    await w.jobs.install('continueWsl');
+    await p;
+    const wsl = w.calls.filter((c) => name(c) === 'wsl.exe');
+    const script = (c: SpawnCall) => c.args.find((a) => a.endsWith('.sh'));
+    const fetchWsl = wsl.filter((c) => c.args.includes('fetch'));
+    expect(fetchWsl.length).toBeGreaterThan(0);
+    for (const c of wsl) {
+      const network = script(c) !== undefined || c.args.includes('fetch');
+      if (network) {
+        expect(hasProxy(c), c.args.join(' ')).toBe(true);
+        expect(envOf(c)['WSLENV']).toBe('HTTPS_PROXY/u:NO_PROXY/u:http_proxy/u');
+      } else expect(noProxy(c), c.args.join(' ')).toBe(true);
+    }
+    expect(wsl.some((c) => c.args.includes('--import') && noProxy(c))).toBe(true);
+    expect(fetchWsl.every((c) => c.args.includes('/home/sv/inference/bin/run'))).toBe(true);
+    for (const c of [...native.calls, ...w.calls]) expect(JSON.stringify(envOf(c)), c.args.join(' ')).not.toContain(MARK);
   });
 });

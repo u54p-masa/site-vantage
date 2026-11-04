@@ -39,9 +39,12 @@ import {
   writeInstallRecord,
   writeJobRecord,
 } from './inference-record.ts';
-import { INCOMPLETE_MARK, type InferenceForm, WSL_DISTRO, WSL_HOME, inferencePaths, isInferenceVersion, sidecarCommand, toWslPath, versionDir } from './inference-paths.ts';
+import { INCOMPLETE_MARK, type InferenceForm, WSL_DISTRO, WSL_HOME, inferencePaths, isInferenceVersion, sidecarCommand, sidecarPythonPath, toWslPath, versionDir } from './inference-paths.ts';
 import { INFERENCE_API_VERSION, MANIFEST_FILE, type Manifest, type ManifestModel, ocrModels, readManifest } from './manifest.ts';
 import type { AdminInfo, LocalAdmin } from './provider/inference-provider.ts';
+
+/** 取得する子へ写すプロキシの変数(§15.5.3)。 */
+export const PROXY_ENV_NAMES = ['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy'] as const;
 
 /** 子の出力の 1 行の上限(§15.5.3)。 */
 export const CHILD_LINE_MAX = 4096;
@@ -585,9 +588,9 @@ export class InstallJobs implements LocalAdmin {
     const venv = join(dir, '.venv');
     const win = this.#platform === 'win32';
     const python = win ? join(venv, 'Scripts', 'python.exe') : join(venv, 'bin', 'python');
-    await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir });
+    await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir, network: true });
     this.#emit(run, 'env', 1, 3);
-    await this.#runOk(run, uv, ['pip', 'sync', win ? 'requirements-win.lock' : 'requirements-linux.lock', '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir });
+    await this.#runOk(run, uv, ['pip', 'sync', win ? 'requirements-win.lock' : 'requirements-linux.lock', '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir, network: true });
     this.#emit(run, 'env', 2, 3);
     const llama = manifest.llama.native;
     mkdirSync(this.#paths.downloads, { recursive: true });
@@ -611,6 +614,7 @@ export class InstallJobs implements LocalAdmin {
         join(this.#system32, 'wsl.exe'),
         ['-d', WSL_DISTRO, '-u', 'sv', '--cd', WSL_HOME, '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-ocr.sh')), version, req.wsl],
         'envFailed',
+        { network: true },
       );
       this.#emit(run, 'env', 2, 2);
       return;
@@ -619,9 +623,9 @@ export class InstallJobs implements LocalAdmin {
     const win = this.#platform === 'win32';
     const venv = join(dir, 'ocr', '.venv');
     const python = win ? join(venv, 'Scripts', 'python.exe') : join(venv, 'bin', 'python');
-    await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir });
+    await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir, network: true });
     this.#emit(run, 'env', 1, 2);
-    await this.#runOk(run, uv, ['pip', 'sync', win ? req.native : req.wsl, '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir });
+    await this.#runOk(run, uv, ['pip', 'sync', win ? req.native : req.wsl, '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir, network: true });
     this.#emit(run, 'env', 2, 2);
   }
 
@@ -637,7 +641,7 @@ export class InstallJobs implements LocalAdmin {
   /** curl.exe で取り、SHA-256 を確かめる。合わなければ消して envFailed。 */
   async #download(run: Running, url: string, sha256: string, dest: string): Promise<void> {
     this.#rm(dest);
-    await this.#runOk(run, join(this.#system32, 'curl.exe'), ['--fail', '--location', '--silent', '--show-error', '--proto', '=https', '--output', dest, url], 'envFailed');
+    await this.#runOk(run, join(this.#system32, 'curl.exe'), ['--fail', '--location', '--silent', '--show-error', '--proto', '=https', '--output', dest, url], 'envFailed', { network: true });
     let actual = '';
     try {
       actual = await sha256File(dest);
@@ -671,7 +675,7 @@ export class InstallJobs implements LocalAdmin {
     await this.#runOk(run, wsl, ['--import', WSL_DISTRO, this.#paths.wsl, image, '--version', '2'], 'envFailed');
     this.#tryRm(image);
     this.#emit(run, 'wslSetup', 0, 2);
-    await this.#runOk(run, wsl, ['-d', WSL_DISTRO, '-u', 'root', '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-root.sh')), version, this.#wslPath(dir)], 'envFailed');
+    await this.#runOk(run, wsl, ['-d', WSL_DISTRO, '-u', 'root', '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-root.sh')), version, this.#wslPath(dir)], 'envFailed', { network: true });
     this.#emit(run, 'wslSetup', 1, 2);
     await this.#wslSetupUser(run, version, manifest, 'wslSetup');
     const gpu = await checkWslGpu({ run: (c, a, o) => this.#collectOrThrow(c, a, o), system32: this.#system32, env: this.#baseEnv() });
@@ -689,6 +693,7 @@ export class InstallJobs implements LocalAdmin {
       join(this.#system32, 'wsl.exe'),
       ['-d', WSL_DISTRO, '-u', 'sv', '--cd', WSL_HOME, '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-user.sh')), version, this.#wslPath(dir), llama?.url ?? 'none', llama?.sha256 ?? 'none'],
       'envFailed',
+      { network: true },
     );
   }
 
@@ -729,7 +734,11 @@ export class InstallJobs implements LocalAdmin {
   ): Promise<{ readonly result: Readonly<Record<string, unknown>> | null }> {
     const cmd = sidecarCommand({ root: this.#deps.root, form, version, platform: this.#platform, system32: this.#system32, testCommand: this.#deps.testCommand ?? null });
     if (cmd === null) throw new StageFail(fallback);
-    const env: NodeJS.ProcessEnv = { ...this.#baseEnv(), HF_HOME: this.#paths.models, HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1' };
+    // 取得(fetch)の子だけにプロキシの変数を写す。WSL2 の形の環境は中の bin/run が作り直す(§15.4)。
+    const env: NodeJS.ProcessEnv = { ...this.#baseEnv(cmd.command, sub[0] === 'fetch'), HF_HOME: this.#paths.models, HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1' };
+    // 推論の部品のパッケージは版の環境の src に在る(§15.3.1)。アプリの環境の PYTHONPATH は使わない。
+    const pythonPath = form === 'native' ? sidecarPythonPath(this.#deps.root, version) : null;
+    if (pythonPath !== null) env['PYTHONPATH'] = pythonPath;
     if (options.offline === true) Object.assign(env, { HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1' });
     const r = await this.#runChild(run, cmd.command, [...cmd.args, ...sub], { env, ...(options.stdin === undefined ? {} : { stdin: options.stdin }) });
     if (r.error !== null) throw new StageFail(reasonOf(r.error, fallback));
@@ -737,8 +746,9 @@ export class InstallJobs implements LocalAdmin {
     return { result: r.result };
   }
 
-  async #runOk(run: Running, command: string, args: readonly string[], fallback: AiInstallReason, options: { readonly cwd?: string } = {}): Promise<void> {
-    const r = await this.#runChild(run, command, args, { env: this.#baseEnv(command), ...options });
+  /** network は取得する子(uv・curl.exe・wsl.exe の setup-*.sh)。プロキシの変数を写す(§15.5.3)。 */
+  async #runOk(run: Running, command: string, args: readonly string[], fallback: AiInstallReason, options: { readonly cwd?: string; readonly network?: boolean } = {}): Promise<void> {
+    const r = await this.#runChild(run, command, args, { env: this.#baseEnv(command, options.network === true), ...(options.cwd === undefined ? {} : { cwd: options.cwd }) });
     if (r.error !== null) throw new StageFail(reasonOf(r.error, fallback));
     if (r.code !== 0) throw new StageFail(fallback);
   }
@@ -856,10 +866,17 @@ export class InstallJobs implements LocalAdmin {
   }
 
   /** 子の環境は許した変数だけ(§15.3.1)。token・資格情報を引き継がない。wsl.exe には WSL_UTF8=1 を足す。 */
-  #baseEnv(command?: string): NodeJS.ProcessEnv {
+  #baseEnv(command?: string, network = false): NodeJS.ProcessEnv {
     const out: NodeJS.ProcessEnv = {};
     for (const key of ['SystemRoot', 'TEMP', 'TMP', 'PATH', 'Path']) if (this.#env[key] !== undefined) out[key] = this.#env[key];
-    if (command !== undefined && basename(command).toLowerCase() === 'wsl.exe') out['WSL_UTF8'] = '1';
+    const wsl = command !== undefined && basename(command).toLowerCase() === 'wsl.exe';
+    if (wsl) out['WSL_UTF8'] = '1';
+    if (network) {
+      // 取得する子だけにプロキシの変数を写す(§15.5.3)。wsl.exe へは WSLENV に名前だけを足して中へ渡す。
+      const names = PROXY_ENV_NAMES.filter((k) => this.#env[k] !== undefined && this.#env[k] !== '');
+      for (const k of names) out[k] = this.#env[k];
+      if (wsl && names.length > 0) out['WSLENV'] = names.map((k) => `${k}/u`).join(':');
+    }
     return out;
   }
 

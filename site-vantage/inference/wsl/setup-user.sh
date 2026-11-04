@@ -17,7 +17,7 @@ dir="$base/versions/$version"
 mkdir -p "$dir"
 touch "$dir/.incomplete"
 cp -a "$src"/. "$dir/"
-install -m 0755 "$src"/wsl/serve "$src"/wsl/check-listen "$src"/wsl/stop-leftover "$base/bin/"
+install -m 0755 "$src"/wsl/serve "$src"/wsl/run "$src"/wsl/check-listen "$src"/wsl/stop-leftover "$base/bin/"
 if [[ ! -x "$base/uv-env/bin/uv" ]]; then
   python3 -m venv "$base/uv-env"
   "$base/uv-env/bin/pip" install -q "uv==0.13.7"
