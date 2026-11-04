@@ -432,6 +432,7 @@ export const appConfig: ApplicationConfig = {
           crop: () => crop.box(),
           floors: () => dollhouse.floors(),
           meshBusy: () => mesh.running() || mesh.result() !== null,
+          putSaved: (row) => mesh.putItem(row),
           createRun: (view) =>
             new TiledRun({
               bridge: api,

@@ -23,9 +23,9 @@
 | | 　15.14. 単体試験の対象とカバレッジの除外 (L284) | 2.9KB | 単位 | 対象 | 入力の作り方 | |
 | | 　15.15. 対応関係 (L303) | 1.3KB | 機能設計 § | 実装対象 | 本章 | |
 | | 　15.16. 既知の制約と未決 (L320) | 8.7KB | main の時間の上限(訳 60 秒・切り出し 5 分・プレートの read-text の vlm … |
-| [detailed-design/ai-label.md](detailed-design/ai-label.md) | (全体) | 41.0KB | 上位は機能設計 §14(functional-design/ai-label.md・ai-label… |
+| [detailed-design/ai-label.md](detailed-design/ai-label.md) | (全体) | 41.2KB | 上位は機能設計 §14(functional-design/ai-label.md・ai-label… |
 | | 15. パノラマの物の切り出しと点群のラベル付け (L3) | 1.5KB |  |
-| | 　15.1. ファイル構成 (L17) | 14.2KB | !AI のラベル付けのモジュールと境界 |
+| | 　15.1. ファイル構成 (L17) | 14.5KB | !AI のラベル付けのモジュールと境界 |
 | | 　15.2. 推論の部品との HTTP の口 (L127) | 7.3KB | 本節の口を使うのは推論の口の local の実装(§15.17.4)だけとする。 |
 | | 　15.3. 起動・相手の確かめ・停止 (L207) | 5.4KB | 状態と遷移の正は機能設計 §14.3.7 の図で、ここには状態ごとの時計と受け付けるもの、遷移の決め… |
 | | 　15.4. WSL2 の形の起動 (L267) | 2.2KB | 決まったスクリプトはディストリビューションの中の /home/sv/inference/bin/ に… |
@@ -41,26 +41,26 @@
 | | 　5.7. キャンセルと失敗の扱い (L142) | 1.3KB | 世代: 照合する段と破棄の範囲は機能設計 §4.7。サイトの世代は handle で使い回さない。デ… |
 | | 　5.8. ログ (L150) | 0.4KB | safe-log.ts の引数は固定の事象名と kind・status・データセット ID だけで、… |
 | | 　5.9. 接続先の検証と通信先の判定 (L156) | 1.1KB | normalizeInstanceUrl(input) の規則は機能設計 §2.4.1。形の誤りは … |
-| [detailed-design/bim-infer.md](detailed-design/bim-infer.md) | (全体) | 49.1KB | 当てはめの実行(読み取りから保存まで): |
+| [detailed-design/bim-infer.md](detailed-design/bim-infer.md) | (全体) | 49.6KB | 当てはめの実行(読み取りから保存まで): |
 | | 　18.6. 処理フロー (L3) | 2.7KB |  |
 | | 　18.7. 推論の部品の側 (L97) | 25.1KB | 値の正は機能設計 §17.5(仮置きの値)。ここには段の分け方、モジュールの入出力と前提、誤りの返し… |
-| | 　18.8. 合成の部屋と数え方 (L222) | 5.6KB | 単体試験(pytest)と E2E が同じ部屋を使う。部屋の正は 1 つの定義のファイルに置き、点を… |
+| | 　18.8. 合成の部屋と数え方 (L222) | 6.2KB | 単体試験(pytest)と E2E が同じ部屋を使う。部屋の正は 1 つの定義のファイルに置き、点を… |
 | | 　18.9. 定数 (L254) | 3.4KB | 条件(conditions)は main の BIM_FIT_DEFAULTS(shared/bim… |
 | | 　18.10. なぜその構造か (L280) | 4.3KB | 方式の選択(場所・ライブラリ・意味分割・点の渡し方・表示・置き場・IFC の生成)の理由は機能設計 … |
 | | 　18.11. 単体試験の分け方とカバレッジの除外 (L303) | 4.0KB | 単位 | 対象 | 入力の作り方 | |
 | | 　18.12. 対応関係 (L323) | 2.4KB | 機能設計 | 実装対象 | 本章 | |
 | | 　18.13. 既知の制約 (L361) | 1.0KB | 点は main の作業の置き場と推論の部品のジョブの置き場の両方に一度ずつ置かれるので、同じ PC … |
-| [detailed-design/bim-residual-infer.md](detailed-design/bim-residual-infer.md) | (全体) | 37.7KB | 値の正は機能設計 §19.4・§19.12(仮置きの値)。モジュールは既定値を持たず、要求の con… |
+| [detailed-design/bim-residual-infer.md](detailed-design/bim-residual-infer.md) | (全体) | 39.3KB | 値の正は機能設計 §19.4・§19.12(仮置きの値)。モジュールは既定値を持たず、要求の con… |
 | | 　20.7. 推論の部品の側 (L3) | 18.1KB |  |
-| | 　20.8. 合成の部屋と数え方 (L124) | 3.3KB | ファイル | 中身 | |
-| | 　20.9. 定数 (L154) | 4.0KB | 条件の既定は BIM_OBJECTS_DEFAULTS、他の値は BIM_OBJECTS_CONST… |
-| | 　20.10. なぜその構造か (L205) | 3.4KB | 方式の選択の理由は機能設計 §19.1。ここにはプログラムの構造の判断だけを書く。 |
-| | 　20.11. 単体試験の分け方 (L224) | 4.1KB | 単位 | 対象 | 入力の作り方 | |
-| | 　20.12. 対応関係 (L245) | 2.7KB | 機能設計 | 実装対象 | 本章 | |
-| | 　20.13. 既知の制約 (L286) | 1.5KB | オブジェクト化は、メッシュ化の段の関数の、切り落としが切った面の元の面の番号を返すこと(clip_t… |
-| [detailed-design/bim-residual.md](detailed-design/bim-residual.md) | (全体) | 41.2KB | 上位は機能設計 §19(functional-design/bim-residual.md・bim-… |
+| | 　20.8. 合成の部屋と数え方 (L124) | 4.8KB | ファイル | 中身 | |
+| | 　20.9. 定数 (L155) | 4.0KB | 条件の既定は BIM_OBJECTS_DEFAULTS、他の値は BIM_OBJECTS_CONST… |
+| | 　20.10. なぜその構造か (L206) | 3.4KB | 方式の選択の理由は機能設計 §19.1。ここにはプログラムの構造の判断だけを書く。 |
+| | 　20.11. 単体試験の分け方 (L225) | 4.1KB | 単位 | 対象 | 入力の作り方 | |
+| | 　20.12. 対応関係 (L246) | 2.7KB | 機能設計 | 実装対象 | 本章 | |
+| | 　20.13. 既知の制約 (L287) | 1.5KB | オブジェクト化は、メッシュ化の段の関数の、切り落としが切った面の元の面の番号を返すこと(clip_t… |
+| [detailed-design/bim-residual.md](detailed-design/bim-residual.md) | (全体) | 41.5KB | 上位は機能設計 §19(functional-design/bim-residual.md・bim-… |
 | | 20. 部材の残りの点群のオブジェクト化 (L3) | 2.2KB |  |
-| | 　20.1. ファイル構成 (L18) | 7.8KB | ファイル | 責務(持たないもの) | |
+| | 　20.1. ファイル構成 (L18) | 8.1KB | ファイル | 責務(持たないもの) | |
 | | 　20.2. データ (L81) | 5.8KB | members の要素のうち kind が object のもの。§18.2.1 の id・seq・… |
 | | 　20.3. I/F (L151) | 9.1KB | §18.3.1 の表を次のように広げる。送り手の検査・Result・取り回し番号の扱いは §18.3… |
 | | 　20.4. main (L216) | 7.3KB | 状態は §18.4.1 のまま使い、fitting を「推論の部品の段の実行中」と読み替え、実行の種… |
@@ -126,39 +126,39 @@
 | | 　13.11. 定数 (L210) | 0.5KB | 置き場は pick.ts(ピック)・measure-tool.ts(操作)・measure-sect… |
 | | 　13.12. 対応関係 (L223) | 0.9KB | 単体試験のケースは単体試験仕様のパーツ test-unit/measure.yml・test-uni… |
 | | 　13.13. 既知の制約 (L238) | 0.5KB | 丸め: toFixed は倍精度の値を丸めるので、桁のちょうど半分に見える値は切り上げにも切り捨てに… |
-| [detailed-design/mesh-infer.md](detailed-design/mesh-infer.md) | (全体) | 37.4KB | 値の正は機能設計 §16.5(仮置きの値)。ここには段の分け方、関数の入出力と前提、誤りの返し方を書… |
+| [detailed-design/mesh-infer.md](detailed-design/mesh-infer.md) | (全体) | 39.0KB | 値の正は機能設計 §16.5(仮置きの値)。ここには段の分け方、関数の入出力と前提、誤りの返し方を書… |
 | | 　17.7. 推論の部品の側 (L3) | 20.8KB |  |
-| | 　17.8. 合成の部屋と数え方 (L145) | 4.7KB | 単体試験(pytest)と E2E が同じ部屋を使う。部屋の正は 1 つの定義のファイルに置き、点を… |
-| | 　17.9. 定数 (L178) | 1.7KB | 条件の既定と範囲は shared/mesh-api.ts、値の正は機能設計 §16.5・§16.6。… |
-| | 　17.10. なぜその構造か (L205) | 3.2KB | 方式の選択(場所・ライブラリ・点の渡し方・パノラマの幾何の場所・判定の単位・結果の形)の理由は機能設… |
-| | 　17.11. 単体試験の分け方とカバレッジの除外 (L225) | 2.2KB | 単位 | 対象 | 入力の作り方 | |
-| | 　17.12. 対応関係 (L244) | 2.8KB | 機能設計 | 実装対象 | 本章 | |
-| | 　17.13. 既知の制約 (L283) | 1.6KB | .nvr の奥行きのタイルの形が確かめられていないので、nvr-depth.ts はいつも「無い」を… |
+| | 　17.8. 合成の部屋と数え方 (L145) | 6.3KB | 単体試験(pytest)と E2E が同じ部屋を使う。部屋の正は 1 つの定義のファイルに置き、点を… |
+| | 　17.9. 定数 (L180) | 1.7KB | 条件の既定と範囲は shared/mesh-api.ts、値の正は機能設計 §16.5・§16.6。… |
+| | 　17.10. なぜその構造か (L207) | 3.2KB | 方式の選択(場所・ライブラリ・点の渡し方・パノラマの幾何の場所・判定の単位・結果の形)の理由は機能設… |
+| | 　17.11. 単体試験の分け方とカバレッジの除外 (L227) | 2.2KB | 単位 | 対象 | 入力の作り方 | |
+| | 　17.12. 対応関係 (L246) | 2.8KB | 機能設計 | 実装対象 | 本章 | |
+| | 　17.13. 既知の制約 (L285) | 1.6KB | .nvr の奥行きのタイルの形が確かめられていないので、nvr-depth.ts はいつも「無い」を… |
 | [detailed-design/mesh-main.md](detailed-design/mesh-main.md) | (全体) | 23.7KB | 状態は idle・preparing・reading・building・comparing・done… |
 | | 　17.4. main (L3) | 10.0KB |  |
 | | 　17.5. renderer (L56) | 11.5KB | 状態 | 持ち主 | 備考 | |
 | | 　17.6. 処理フロー (L129) | 1.8KB | 1 回の実行(準備から結果まで): |
-| [detailed-design/mesh-tiled-2.md](detailed-design/mesh-tiled-2.md) | (全体) | 32.6KB | 状態 | 持ち主 | 備考 | |
-| | 　19.5. renderer (L3) | 9.6KB |  |
-| | 　19.6. 処理フロー (L58) | 2.1KB | 1 回の実行(計画からタイルの表示まで): |
-| | 　19.7. 推論の部品の側 (L124) | 4.5KB | §17.7 の段の関数と段取りにタイルの分を足す。段の関数は見出しを知らない配列の関数のままとし(§… |
-| | 　19.8. 合成の大きな部屋と継ぎ目の数え方 (L164) | 4.6KB | §17.8 の部屋の作り方と数える関数を使い、部屋の定義と、タイルに分けて流す試験の段取りと、継ぎ目… |
-| | 　19.9. 定数 (L193) | 2.0KB | 条件の既定と範囲は shared/mesh-tiled-api.ts、値の正は機能設計 §18.2.… |
-| | 　19.10. なぜその構造か (L222) | 3.2KB | 方式の選択(統合の形・管理の場所・並行の単位・ボクセルの基準・粗さの段・結果の形式・段の選び方)の理… |
-| | 　19.11. 単体試験の分け方とカバレッジの除外 (L241) | 2.1KB | 単位 | 対象 | 入力の作り方 | |
-| | 　19.12. 対応関係 (L259) | 2.7KB | 機能設計 | 実装対象 | 本章 | |
-| | 　19.13. 既知の制約 (L297) | 1.1KB | 指摘は done の後に renderer が行うので、指摘の途中で取り消したタイルは指摘の無いまま… |
-| [detailed-design/mesh-tiled.md](detailed-design/mesh-tiled.md) | (全体) | 49.5KB | 上位は機能設計 §18(functional-design/mesh-tiled.md・mesh-t… |
+| [detailed-design/mesh-tiled-2.md](detailed-design/mesh-tiled-2.md) | (全体) | 33.2KB | 状態 | 持ち主 | 備考 | |
+| | 　19.5. renderer (L3) | 10.2KB |  |
+| | 　19.6. 処理フロー (L59) | 2.1KB | 1 回の実行(計画からタイルの表示まで): |
+| | 　19.7. 推論の部品の側 (L125) | 4.5KB | §17.7 の段の関数と段取りにタイルの分を足す。段の関数は見出しを知らない配列の関数のままとし(§… |
+| | 　19.8. 合成の大きな部屋と継ぎ目の数え方 (L165) | 4.6KB | §17.8 の部屋の作り方と数える関数を使い、部屋の定義と、タイルに分けて流す試験の段取りと、継ぎ目… |
+| | 　19.9. 定数 (L194) | 2.0KB | 条件の既定と範囲は shared/mesh-tiled-api.ts、値の正は機能設計 §18.2.… |
+| | 　19.10. なぜその構造か (L223) | 3.2KB | 方式の選択(統合の形・管理の場所・並行の単位・ボクセルの基準・粗さの段・結果の形式・段の選び方)の理… |
+| | 　19.11. 単体試験の分け方とカバレッジの除外 (L242) | 2.1KB | 単位 | 対象 | 入力の作り方 | |
+| | 　19.12. 対応関係 (L260) | 2.7KB | 機能設計 | 実装対象 | 本章 | |
+| | 　19.13. 既知の制約 (L298) | 1.1KB | 指摘は done の後に renderer が行うので、指摘の途中で取り消したタイルは指摘の無いまま… |
+| [detailed-design/mesh-tiled.md](detailed-design/mesh-tiled.md) | (全体) | 49.9KB | 上位は機能設計 §18(functional-design/mesh-tiled.md・mesh-t… |
 | | 19. 広い範囲のタイル化メッシュ (L3) | 2.6KB |  |
 | | 　19.1. ファイル構成 (L19) | 9.4KB | ファイル | 責務(持たないもの) | |
 | | 　19.2. データ (L82) | 9.8KB | 範囲の局所の座標 R: サイト座標から、鉛直の軸の周りに −yaw 回して範囲の底面の中心 c を引… |
-| | 　19.3. I/F (L175) | 11.7KB | 口の一覧と役割の正は機能設計 §18.7。送り手の検査・Result・取り回し番号と UUID の扱… |
-| | 　19.4. main (L252) | 15.4KB | 実行の状態は idle・planning・running・cancelling・paused・don… |
-| [detailed-design/mesh.md](detailed-design/mesh.md) | (全体) | 39.1KB | 上位は機能設計 §16(functional-design/mesh.md・mesh-run.md)… |
+| | 　19.3. I/F (L175) | 11.8KB | 口の一覧と役割の正は機能設計 §18.7。送り手の検査・Result・取り回し番号と UUID の扱… |
+| | 　19.4. main (L252) | 15.7KB | 実行の状態は idle・planning・running・cancelling・paused・don… |
+| [detailed-design/mesh.md](detailed-design/mesh.md) | (全体) | 39.3KB | 上位は機能設計 §16(functional-design/mesh.md・mesh-run.md)… |
 | | 17. 箱の中の点群のメッシュ化とパノラマによる修正 (L3) | 3.5KB |  |
 | | 　17.1. ファイル構成 (L19) | 13.6KB | ファイル | 責務(持たないもの) | |
 | | 　17.2. データ (L105) | 7.3KB | フレーム L: 1 回の面張りの座標。サイト座標から、鉛直の軸の周りに −yaw 回して原点 o を… |
-| | 　17.3. I/F (L169) | 14.1KB | 口の一覧と役割の正は機能設計 §16.7。送り手の検査と Result は §3.2・§3.3 のと… |
+| | 　17.3. I/F (L169) | 14.3KB | 口の一覧と役割の正は機能設計 §16.7。送り手の検査と Result は §3.2・§3.3 のと… |
 | [detailed-design/model3d-2.md](detailed-design/model3d-2.md) | (全体) | 45.7KB | model-loader.ts の入口は「拡張子とバイト列と取り消しの signal」を受け、{ro… |
 | | 　14.5. ローダの移植の形 (L3) | 4.9KB |  |
 | | 　14.6. 重畳と拾う口 (L37) | 4.7KB | Model3dLayer は ViewEngine.scene に 1 つの Group(名前 sv… |
@@ -282,16 +282,16 @@
 | | 　4.5. ノードの取得 (L147) | 4.3KB | !ノードの読み込みの流れ |
 | | 　4.6. LOD と保持 (L203) | 2.3KB | bundle-editor の LodSelector / NodeCache の方式を採る。IVI… |
 | | 　4.7. 古い結果の破棄 (L231) | 1.2KB | サイトの世代(取り回し番号)と、データセットの世代(表示を消すたびに進める番号)を要求に付け、取得か… |
-| [functional-design/bim-residual-run.md](functional-design/bim-residual-run.md) | (全体) | 29.0KB | §17.8 の口を次のように広げ、口を 1 つ足す。受け口の検証・対象の決め方は §17.8 に従う… |
+| [functional-design/bim-residual-run.md](functional-design/bim-residual-run.md) | (全体) | 30.7KB | §17.8 の口を次のように広げ、口を 1 つ足す。受け口の検証・対象の決め方は §17.8 に従う… |
 | | 　19.7. IPC の口 (L3) | 2.2KB |  |
 | | 　19.8. 画面 (L20) | 7.2KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
 | | 　19.9. 保存 (L92) | 5.9KB | オブジェクトは部材の記録(§17.10.1)に置き、置き場・形式の版・実行の記録の数・インスタンスの… |
 | | 　19.10. IFC と GLB (L138) | 1.9KB | 部材の IFC(§17.7.1)に、確認の状態が承認と人が直したのオブジェクトを加える。空間の構造・… |
 | | 　19.11. 進捗・取り消し・失敗 (L161) | 2.5KB | 進み具合: 読み取りは送った点の数 ÷ 見積もり、点の除去と塊の分割は推論の部品の進み、面張りは済ん… |
 | | 　19.12. 条件と保存の項目 (L186) | 1.8KB | §3.3 の表に次を加える。設定の「部材の当てはめ」の項に「オブジェクト化」の見出しで置き、変えた時… |
-| | 　19.13. 品質と性能の測り方 (L207) | 2.6KB | §17.14.1 の合成の部屋に次の 3 つの箱を足す。 |
-| | 　19.14. 対応関係 (L237) | 1.8KB | 要件 (REQ) | 本書での実現方針 | 機能試験 | |
-| | 　19.15. 既知の制約と未解決の事項 (L263) | 2.5KB | 既知の制約: |
+| | 　19.13. 品質と性能の測り方 (L207) | 4.4KB | §17.14.1 の合成の部屋に次の 3 つの箱を足す。 |
+| | 　19.14. 対応関係 (L239) | 1.8KB | 要件 (REQ) | 本書での実現方針 | 機能試験 | |
+| | 　19.15. 既知の制約と未解決の事項 (L265) | 2.5KB | 既知の制約: |
 | [functional-design/bim-residual.md](functional-design/bim-residual.md) | (全体) | 30.7KB | 部材の当てはめ(§17)をした範囲の全解像度の点から、使う部材(候補・承認・人が直した)の面で説明で… |
 | | 19. 部材の残りの点群のオブジェクト化 (L3) | 2.4KB |  |
 | | 　19.1. 構成と方式 (L18) | 4.1KB | 構成要素 | オブジェクト化について持つもの | 持たないもの | |
@@ -594,19 +594,22 @@
 | | 　6.2. 実装の前提 (L329) | 1.6KB | 置き場はリポジトリ直下の site-vantage/、構成は Electron + Angular … |
 | | 　6.3. 既知の制約 (L342) | 1.3KB | IVION が発行した refresh token を持たないセッション(Cognito の ID … |
 | | 　6.4. 本書で補った値 (L350) | 3.1KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
-| [test-functional.md](test-functional.md) | (全体) | 23.4KB | feature: site-vantage |
-| | 1. テストケース (L11) | 2.2KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
-| | 2. 前提環境 (L32) | 0.0KB |  |
-| | 　2.1. 起動(手順 L) (L34) | 2.1KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
-| | 　2.2. 画面の読み方と共通の判定 (L46) | 1.7KB | 領域・行・ボタンは data-testid(site-vantage/src/renderer/ap… |
-| | 　2.3. 偽 IVION(接続先: 偽) (L58) | 6.4KB | ログイン・失敗・拒否・Range の 200・期限切れなど、実機で作れない状況に使う。Playwri… |
-| | 　2.4. 実 IVION kke(接続先: kke) (L105) | 1.5KB | 実データでの読み取りの確認に使う。接続先・サイト・アカウントは docs/testing/test-… |
-| | 　2.5. mmview2 の比較(手順 M) (L113) | 0.8KB | 環境 dev-default の mmview2 に docs/testing/README.md … |
-| | 　2.6. 作業フォルダと後片付け (L119) | 0.4KB | 各ケースは temp/site-vantage-ft/<ケース ID/ を作り、user-data … |
-| | 　2.7. キャッシュとオフライン(FT-200〜FT-253) (L125) | 2.8KB | 口 C: メインの evaluate で __siteVantageTest.cacheStats(… |
-| | 　2.8. クロップの試験(FT-400〜FT-422) (L139) | 2.3KB | 見本は site-vantage/e2e/crop.spec.ts。 |
-| | 3. 方針 (L151) | 1.3KB | 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・user-data のファイルを判… |
-| | 4. 最新の実施状況 (L159) | 0.8KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
+| [test-functional.md](test-functional.md) | (全体) | 34.6KB | feature: site-vantage |
+| | 1. テストケース (L11) | 2.8KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
+| | 2. 前提環境 (L36) | 0.0KB |  |
+| | 　2.1. 起動(手順 L) (L38) | 2.1KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
+| | 　2.2. 画面の読み方と共通の判定 (L50) | 1.7KB | 領域・行・ボタンは data-testid(site-vantage/src/renderer/ap… |
+| | 　2.3. 偽 IVION(接続先: 偽) (L62) | 6.4KB | ログイン・失敗・拒否・Range の 200・期限切れなど、実機で作れない状況に使う。Playwri… |
+| | 　2.4. 実 IVION kke(接続先: kke) (L109) | 1.5KB | 実データでの読み取りの確認に使う。接続先・サイト・アカウントは docs/testing/test-… |
+| | 　2.5. mmview2 の比較(手順 M) (L117) | 0.8KB | 環境 dev-default の mmview2 に docs/testing/README.md … |
+| | 　2.6. 作業フォルダと後片付け (L123) | 0.4KB | 各ケースは temp/site-vantage-ft/<ケース ID/ を作り、user-data … |
+| | 　2.7. キャッシュとオフライン(FT-200〜FT-253) (L129) | 2.8KB | 口 C: メインの evaluate で __siteVantageTest.cacheStats(… |
+| | 　2.8. クロップの試験(FT-400〜FT-422) (L143) | 2.3KB | 見本は site-vantage/e2e/crop.spec.ts。 |
+| | 　2.9. メッシュ化の試験(FT-1100〜FT-1149) (L155) | 3.6KB | 見本は site-vantage/e2e/mesh.spec.ts。正常系の基本だけを置き、異常系・… |
+| | 　2.10. タイル化メッシュの試験(FT-1300〜FT-1349) (L172) | 1.3KB | 見本は site-vantage/e2e/mesh-tiled.spec.ts。偽 IVION のサ… |
+| | 　2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449) (L183) | 4.6KB | 部屋の点: site-vantage/inference で python -m tests.bim… |
+| | 3. 方針 (L202) | 2.2KB | 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・user-data のファイルを判… |
+| | 4. 最新の実施状況 (L213) | 0.8KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system.md](test-system.md) | (全体) | 26.6KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.7KB | ケースの正は test-system.yml と、その meta.parts のパーツ(このファイル… |
 | | 2. 前提環境 (L20) | 0.0KB |  |
@@ -623,22 +626,26 @@
 | | 　2.11. キャッシュの口の境界 (L201) | 1.4KB | ST-S205 の入力と期待。拒否の種別は詳細設計 §8.4.1・§8.4.2・§8.10.4 に従… |
 | | 3. 方針 (L217) | 2.1KB | mandate の承認の流れは、応答を作り分ける必要があるものを環境 F で判定し(ST-10〜ST… |
 | | 4. 最新の実施状況 (L229) | 0.7KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 12.7KB | feature: site-vantage |
+| [test-unit.md](test-unit.md) | (全体) | 12.8KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.9KB | ケースの正は test-unit.yml の meta.parts が指すパーツ(test-unit… |
 | | 2. 前提環境 (L21) | 1.6KB | devcontainer(Linux)の Node 22。site-vantage/ で npm c… |
 | | 3. 方針 (L31) | 9.0KB | 網羅基準: 分岐網羅(C1)。目標は meta.coverage_target。 |
-| | 4. 最新の実施状況 (L71) | 0.7KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
+| | 4. 最新の実施状況 (L71) | 0.8KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
 ## 2. 試験ケース
 
 | ファイル | 種別 | ケース数 | ID 範囲 |
 |---|---|---|---|
+| [test-functional/bim-residual.yml](test-functional/bim-residual.yml) | 定義 | 15 | FT-1400 〜 FT-1414 |
+| [test-functional/bim.yml](test-functional/bim.yml) | 定義 | 18 | FT-1200 〜 FT-1217 |
 | [test-functional/cache-diff.yml](test-functional/cache-diff.yml) | 定義 | 10 | FT-217 〜 FT-226 |
 | [test-functional/cache-offline.yml](test-functional/cache-offline.yml) | 定義 | 14 | FT-240 〜 FT-253 |
 | [test-functional/cache.yml](test-functional/cache.yml) | 定義 | 17 | FT-200 〜 FT-216 |
 | [test-functional/crop.yml](test-functional/crop.yml) | 定義 | 23 | FT-400 〜 FT-422 |
 | [test-functional/failure-guard.yml](test-functional/failure-guard.yml) | 定義 | 19 | FT-71 〜 FT-89 |
 | [test-functional/instance-login.yml](test-functional/instance-login.yml) | 定義 | 25 | FT-17 〜 FT-41 |
+| [test-functional/mesh-tiled.yml](test-functional/mesh-tiled.yml) | 定義 | 18 | FT-1300 〜 FT-1345 |
+| [test-functional/mesh.yml](test-functional/mesh.yml) | 定義 | 21 | FT-1100 〜 FT-1145 |
 | [test-functional/shell.yml](test-functional/shell.yml) | 定義 | 16 | FT-1 〜 FT-16 |
 | [test-functional/site-dataset.yml](test-functional/site-dataset.yml) | 定義 | 11 | FT-42 〜 FT-90 |
 | [test-functional/view.yml](test-functional/view.yml) | 定義 | 20 | FT-52 〜 FT-91 |
@@ -691,7 +698,7 @@
 | [test-unit/measure-tool.yml](test-unit/measure-tool.yml) | 定義 | 26 | UT-1125 〜 UT-1144 |
 | [test-unit/measure.yml](test-unit/measure.yml) | 定義 | 29 | UT-1100 〜 UT-W704 |
 | [test-unit/mesh-faces.yml](test-unit/mesh-faces.yml) | 定義 | 15 | UT-2107 〜 UT-W1134 |
-| [test-unit/mesh-infer-io.yml](test-unit/mesh-infer-io.yml) | 定義 | 29 | UT-2170 〜 UT-W1173 |
+| [test-unit/mesh-infer-io.yml](test-unit/mesh-infer-io.yml) | 定義 | 31 | UT-2170 〜 UT-W1173 |
 | [test-unit/mesh-infer.yml](test-unit/mesh-infer.yml) | 定義 | 32 | UT-2130 〜 UT-W1155 |
 | [test-unit/mesh-main.yml](test-unit/mesh-main.yml) | 定義 | 30 | UT-2030 〜 UT-W1116 |
 | [test-unit/mesh-pano.yml](test-unit/mesh-pano.yml) | 定義 | 17 | UT-2043 〜 UT-W1113 |
@@ -702,9 +709,9 @@
 | [test-unit/mesh-tiled-grid.yml](test-unit/mesh-tiled-grid.yml) | 定義 | 39 | UT-2400 〜 UT-W1304 |
 | [test-unit/mesh-tiled-infer.yml](test-unit/mesh-tiled-infer.yml) | 定義 | 24 | UT-2560 〜 UT-W1362 |
 | [test-unit/mesh-tiled-run.yml](test-unit/mesh-tiled-run.yml) | 定義 | 25 | UT-2440 〜 UT-W1313 |
-| [test-unit/mesh-tiled-service.yml](test-unit/mesh-tiled-service.yml) | 定義 | 23 | UT-2465 〜 UT-W1321 |
+| [test-unit/mesh-tiled-service.yml](test-unit/mesh-tiled-service.yml) | 定義 | 24 | UT-2465 〜 UT-W1321 |
 | [test-unit/mesh-tiled-store.yml](test-unit/mesh-tiled-store.yml) | 定義 | 24 | UT-2490 〜 UT-W1331 |
-| [test-unit/mesh-tiled-view.yml](test-unit/mesh-tiled-view.yml) | 定義 | 30 | UT-2520 〜 UT-W1343 |
+| [test-unit/mesh-tiled-view.yml](test-unit/mesh-tiled-view.yml) | 定義 | 33 | UT-2520 〜 UT-W1343 |
 | [test-unit/model3d-contract.yml](test-unit/model3d-contract.yml) | 定義 | 30 | UT-1200 〜 UT-W802 |
 | [test-unit/model3d-input.yml](test-unit/model3d-input.yml) | 定義 | 31 | UT-1470 〜 UT-1534 |
 | [test-unit/model3d-ipc.yml](test-unit/model3d-ipc.yml) | 定義 | 30 | UT-1300 〜 UT-1530 |
@@ -727,5 +734,5 @@
 | [test-unit/volume-reader.yml](test-unit/volume-reader.yml) | 定義 | 15 | UT-931 〜 UT-995 |
 | [test-unit/volume-store.yml](test-unit/volume-store.yml) | 定義 | 17 | UT-950 〜 UT-996 |
 | [test-unit/volume.yml](test-unit/volume.yml) | 定義 | 37 | UT-900 〜 UT-W504 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1008 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1165 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

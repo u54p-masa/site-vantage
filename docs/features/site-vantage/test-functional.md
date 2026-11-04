@@ -23,7 +23,9 @@ updated: 2026-11-04
 | [`test-functional/cache-diff.yml`](test-functional/cache-diff.yml) | PIN の差分と取り直し、失敗、記録の欠け、索引、インスタンスの削除、実 IVION | FT-217〜FT-226 |
 | [`test-functional/cache-offline.yml`](test-functional/cache-offline.yml) | オフライン、キャッシュの節とオフラインの画面 | FT-240〜FT-253 |
 | [`test-functional/crop.yml`](test-functional/crop.yml) | 点群のクロップ表示 | FT-400〜FT-422 |
+| [`test-functional/mesh.yml`](test-functional/mesh.yml) | 箱の中の点群のメッシュ化とパノラマによる修正(正常系の基本) | FT-1100〜FT-1149 |
 | [`test-functional/bim.yml`](test-functional/bim.yml) | 部材の当てはめによるモデル化(正常系の基本) | FT-1200〜FT-1249 |
+| [`test-functional/mesh-tiled.yml`](test-functional/mesh-tiled.yml) | 広い範囲のタイル化メッシュ(正常系の基本) | FT-1300〜FT-1349 |
 | [`test-functional/bim-residual.yml`](test-functional/bim-residual.yml) | 部材の残りの点群のオブジェクト化(正常系の基本) | FT-1400〜FT-1449 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
@@ -150,19 +152,47 @@ updated: 2026-11-04
 - 色: 取っ手と辺の色は点の色の判定(§2.2 の ±16)に入らない前提で、クロップ中も N をそのまま数える。取っ手が判定に入って N が狂うときは要確認として報告する。
 - 手順 W(保存を失敗させる): 起動の後、`user-data` の settings.json を消して同じ名前の空のフォルダを置く。戻すときはそのフォルダを消す。作業フォルダの中だけを触る。
 
+### 2.9. メッシュ化の試験(FT-1100〜FT-1149)
+
+見本は `site-vantage/e2e/mesh.spec.ts`。正常系の基本だけを置き、異常系・負荷・品質の合格線(要件 §4.16.7)は後の段と単体試験・総合試験が持つ。
+
+- 偽 IVION のサイト(メッシュ化と §2.10 のケースだけが F1 に足す。他のケースの一覧には出さない):
+  - Mesh 部屋(110)・D16(name `mesh-room`): 詳細設計 §17.8 の部屋の定義 `mesh-room.json` を `mesh_room.py` の `dump` で書いた点(全解像度・色)をデータセットにし、定義のパノラマ 3 枚を画像の一覧と `.nvr` で配る。`site_model` は建物 1・階 1 で、階の `scs_polygon` は部屋の床の矩形、`scs_z_min`・`scs_z_max` は床と天井の高さ。定義のクロップの箱を BM と書く。
+  - Mesh 大部屋(111)・D17(name `mesh-room-tiled`): 詳細設計 §19.8 の `mesh-room-tiled.json` を同じ形で配る(パノラマ 13 枚)。階 1 の `scs_polygon` は床 18 m × 14 m の矩形、高さは床から天井の 3 m。定義のクロップの箱(19 m × 15 m、角 0)を BT と書く。
+- 手順 I(推論の部品を置く): `e2e/fake-inference/install.ts` の `writeFakeInstall` を `inference: 'mesh'` で呼び、返った環境変数を手順 L に足す。形は既定で `gpu`、ケースが示すときだけ `cpu`。面張り・膜の削除・切り落とし・色付けは `site-vantage/inference/.venv` の本物、深度推定・写り込みのマスク・指摘は `tests/fakes/run.py` の偽(詳細設計 §17.8)。`.venv` に Open3D が無いホストではケースを blocked にする。
+- 手順 MB(箱を置く): 手順 L の後に F1 に手順 G を行ってアプリを閉じ、settings.json の `crops` に F1・対象サイトの行(箱は BM か BT。形は §2.8)を足し、手順 L をやり直す。対象サイトを開き、`view-cropping` が出て落ち着くまで待つ。
+- 口 R: レンダラの evaluate で `__siteVantageTestRenderer.meshRun()`(state・stage・読んだ点の数・段階の予定)と `meshLayer()`(描いている面の数 `faces`・印の種類ごとの数 `marks` の far・filled・suspect・pointed)を読む。
+- 口 P: 同じく `pickAt(x, y)`(`view-canvas` の左上からの px。当たりの `kind` が `cloud` か `mesh`)と `project(point)`(サイト座標の点の画面の px)。手順 MP(メッシュの画素を探す): `view-canvas` を 32 px の格子で `pickAt` し、`kind` が `mesh` の画素を中央に近い順に選ぶ。
+- 手順 MR(実行して結果まで): `mesh-run` を押し、`mesh-result` が出るまで待つ(上限 1,800 秒)。
+- 節の読み方: 節の状態は `mesh-section` の `data-state`、統計は `mesh-result` の中の行の `innerText`、印は `mesh-mark-<種類>` の行と `mesh-mark-count-<種類>`。確認のダイアログは `dialog`・`dialog-body`・`dialog-confirm`(削除は `dialog-remove`)・`dialog-cancel`。節の「見比べ」は `mesh-result` の中の `mesh-compare` のボタン、見比べの画面は `mesh-compare-canvas` で引く。
+- 保存のダイアログ(手順 SD): PLY の書き出しの前に、メインの evaluate で Electron の `dialog` の `showSaveDialog` を、作業フォルダの下の決めたパスを返し、渡された既定のファイル名を控える形に差し替える。
+- PLY の読み: `inference/.venv` の Python で、頭書きの `format` と `element`・`property` を読み、Open3D の `read_triangle_mesh` で頂点・面・色の数と座標を読む。
+- 画の比較は §2.2 の D。印の色は機能設計 §16.8.4 の 4 色で、§2.2 の色の画素の判定には使わない。
+
+### 2.10. タイル化メッシュの試験(FT-1300〜FT-1349)
+
+見本は `site-vantage/e2e/mesh-tiled.spec.ts`。偽 IVION のサイト・手順 I・MB・口 P・手順 SD・PLY の読みは §2.9 と同じ。
+
+- 口 T: レンダラの evaluate で `__siteVantageTestRenderer.meshTiledRun()`(state は idle・planning・running・cancelling・paused・done、タイルの状態ごとの数 `counts`、N `n`、実行中のタイルの名前 `running`)と `meshTiledLayer()`(タイルごとの名前・描いている段 `level`(0 が細かい段、1・2 が粗さの段、null は描いていない)・面の数)を読む。
+- 手順 TR(タイル化して結果まで): `mesh-tiled-run` を押し、`mesh-tiled-confirm` が出たら `mesh-tiled-confirm-start` を押し、口 T の state が done になるまで待つ(上限 3,600 秒)。
+- BT のタイル(機能設計 §18.2.2 の既定の条件): A1・B1・A2・B2。A 列は x の下端から 10 m、B 列は残りの 9 m、1 行は y の下端から 10 m、2 行は残りの 5 m。蛇行の順は A1・B1・B2・A2。
+- 地図のタイルを押す: `mesh-tile-map` の上でカーソルを動かし、`mesh-tile-map-tip` がそのタイルの名前を出す位置で押す。
+- 論理コアの数: メインの evaluate で Node の `os` の `availableParallelism()` を読む。
+- 待ちの上限: 手順 TR 以外のタイル化の実行も 3,600 秒。
+
 ### 2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449)
 
 - 部屋の点: `site-vantage/inference` で `python -m tests.bim_room dump <作業フォルダ>/room` を流し、`points.bin`・`labels.bin`・`meta.json` を得る(機能設計 §17.14.1 の合成の部屋。詳細設計 §18.8)。`labels.bin` は使わない。「部屋の座標」は、サイト座標から `meta.json` の `origin` を引いた値(m)とする。
 - 箱つきの部屋の点: 同じ部屋に機能設計 §19.13.1 の箱 A〜C と足したパノラマを入れ、点に面ごとの色を付けたもの(詳細設計 §20.8 の足し分を dump に渡して作る)。
 - 偽 IVION のサイト(§2.3 のサイトに足す): Room 棟(ID 120。データセット name `room`)に部屋の点を、Room+ 棟(ID 121。name `room-objects`)に箱つきの部屋の点を、`potree-encode.ts` で Potree 2 のノードに組んで配る。色は部屋の点が灰(rgb 32768)、箱つきの点は dump の色。変換は単位行列。パノラマは `meta.json` の `panoramas` の位置で配る。site model は建物 1・階 1(名前「1F」、`scs_z_min` は原点の z、`scs_z_max` は原点の z + 2.9)。
-- 環境 I(推論の部品): `e2e/fake-inference/install.ts` の `writeFakeInstall` で、導入の記録の形を cpu、命令を `inference/.venv` の本物の推論の部品にした置き場を作業フォルダの下に作り、その `env` を手順 L の環境変数に足す。manifest の互換の表に IfcOpenShell と Open3D の版を持たせる(機能設計 §17.3)。GPU は使わない。環境 I を足さない起動を「推論の部品なし」と書く。
+- 環境 I(推論の部品): `e2e/fake-inference/install.ts` の `writeFakeInstall` で、導入の記録の形を cpu、命令を `inference/.venv` の本物の推論の部品にした置き場を作業フォルダの下に作り、その `env` を手順 L の環境変数に足す。部材の当てはめとオブジェクト化が使えるかは、推論の部品の調べの答え(`ifcopenshell`・`trimesh` の版と `bimObjects`)と、Open3D の版が互換の表に合うことで決まる(機能設計 §17.3)。GPU は使わない。環境 I を足さない起動を「推論の部品なし」と書く。
 - 手順 R(部屋を開く): 環境 I で手順 L の後、F1 に手順 G。Room 棟(ケースが示すときは Room+ 棟)を開いて落ち着くのを待ち、`bim-status` が推論の部品の版の行になるまで待つ。
 - 手順 F(当てはめる): `bim-range` で「1F」の階を選び、`bim-run` を押す。確かめが出たら了承する。`bim-result` が出て口 R の state が待機に戻るまで待つ(上限 900 秒)。
 - 手順 V(すべて承認): 一覧のすべての行のチェックボックスを入れて `bim-bulk` の「承認」を押し、記録のすべての部材が approved になるまで待つ。
 - 手順 O(オブジェクト化): `bim-object-range` で「1F」を選び、`bim-object-run` を押す。確かめが出たら了承する。`bim-object-result` が出て口 R の state が待機に戻るまで待つ(上限 900 秒)。
 - 口 R: メインの evaluate で `__siteVantageTest.bimRun()`(state・kind・stage・points・meshDone・meshTotal・stats。詳細設計 §18.1.5)。
 - 口 B: レンダラの evaluate で `__siteVantageTestRenderer.bimLayer()`(描いている部材の数 members、種類 × 確認の状態のまとまりの数 groups、描いているオブジェクトの数 objects、その三角形の数 triangles)。
-- 記録: `user-data` の下の `placements/*/records/<サイト ID>/site-bim.json`(詳細設計 §18.2.3。読む前に 2 秒待つ)。部材は `members` の id・kind・seq・state・params・fitted・defaultThickness・external、オブジェクトは kind object の name・box・touching・points・mesh・marks、実行は `runs`。記録に属するファイルは `placements/*/models/<サイト ID>/site-bim/` にある。
+- 記録: `user-data/model3d/placements/*/records/<サイト ID>/site-bim.json`(詳細設計 §18.2.3。読む前に 2 秒待つ)。部材は `members` の id・kind・seq・state・params・fitted・defaultThickness・external、オブジェクトは kind object の name・box・touching・points・mesh・marks、実行は `runs`。記録に属するファイルは `user-data/model3d/placements/*/models/<サイト ID>/site-bim/` にある。
 - 呼び名: 南の壁は基準線の両端の部屋の座標の y が 0 ±0.2 の壁(北は y 6、西は x 0、東は x 8)。角柱・丸柱・配管・床・天井は機能設計 §17.14.1 の真の値の位置で、箱 A〜C は外接箱の中心が §19.13.1 の箱の中にあるオブジェクトで引く。行と詳細は `data-id` で記録の id と結ぶ。「行を押す」は `bim-member-row` の名前の所を押す。
 - 保存のダイアログ: メインの evaluate で Electron の dialog の showSaveDialog を差し替え、渡された既定の名前を控えて、作業フォルダの `out/` の下のその名前(ケースが示すときは別の名前)を返す。
 - IFC を読む: `inference/.venv` の Python の IfcOpenShell で開き、スキーマの検証(validate)のエラー、型ごとの要素の数、Name・GlobalId・PredefinedType、プロパティセット `SiteVantage_Member`、包含の階を読む。「ID の GlobalId」は ID の UUID を IfcOpenShell の guid の compress で縮めた値(機能設計 §17.7.2)。
@@ -177,6 +207,8 @@ updated: 2026-11-04
 - 実 IVION では同じ状況を作れない失敗系は偽 IVION で、実データの形式への適合は kke で見る。
 - 分担(部材の当てはめ・オブジェクト化): 機能試験は正常系の基本の流れだけを持ち、寸法は部材・塊の見分けに足る幅(±0.05 m など)で見る。精度の合格線(AC-528・AC-529・AC-638)は単体試験、異常系・取り消し・負荷・ビューワでの目視は後の段(総合試験を含む)で足す。
 - 分担(キャッシュ): 追い出しの順序の細部、ストレージの空きの不足、索引と台帳の書き込みの間隔と壊れた行、PIN の門の予算、キーと版の求め方は単体試験が持つ。キャッシュの効き目(2 回目の表示の速さ)は総合試験が持つ。
+- 分担(メッシュ化・タイル化): 膜・点群との距離・面の表裏・継ぎ目・粗さの段の面の数の合格線、Poisson 法の再現性、格子とボクセルと深さの自動の値は単体試験が持つ。時間・メモリ・フレームの時間と実物のデータの品質は総合試験が持つ。機能試験は今は正常系の基本だけを持ち、異常系と負荷は後の段で足す。
+- 画面の部品がまだ無い振る舞いのケースは `status: draft` で置き、部品ができたら手順を書いて active にする。
 
 ## 4. 最新の実施状況
 

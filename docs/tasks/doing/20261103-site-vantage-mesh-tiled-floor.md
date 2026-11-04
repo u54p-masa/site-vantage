@@ -46,7 +46,7 @@ flow: impl-first
 - [x] 1. 要件・機能設計・詳細設計(タイル化したモデルの形式と、タイルの進捗の UI 図を含む) — 要件 `requirements/mesh-tiled.md`(REQ-270〜289・AC-560〜596)、機能設計 §18、詳細設計 §19
 - [x] 2. 単体試験仕様(`test-unit/mesh-tiled-*.yml` の 6 パーツ 167 件。UT-2400〜2580・UT-W1300〜W1362)
 - [x] 3. 実装 → 単体試験(メッシュ化の実装と同じ時期。依存するブランチの取り込みの後)
-- [ ] 4. 正常系の基本の機能試験仕様と E2E の見本
+- [x] 4. 正常系の基本の機能試験仕様と E2E の見本
 - [ ] 5. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
 ## 4. 記録
@@ -130,3 +130,12 @@ UT-2577(開口の膜 0.0268 > 0.01)と UT-2580(同じ入力でタイルの面の
 - 6 パーツ 165 件と、再実施の UT-339・UT-2155・UT-2156・UT-2161 がすべて pass(`test-unit-results.yml`)。`test_mesh_room_tiled.py` は 38 分 47 秒。
 - カバレッジの目標に届かないもの(試験は全 pass。異常系の試験の段で足す): 分岐 100% 目標の tile-lod 94.0%・tile-glb-parse 98.9%、90% 目標の tiled-service 79.8%・tiled-rebuild 66.3%・tiled-repository 88.9%・tile-loader 88.4%・mesh-tiled.service 88.1%。Python の lod.py・schema.py・build.py・input_job.py は目標を満たす。
 - site-vantage へプレートの読み取りが取り込まれたため、実行の錠・通り道などの共通の部品を 1 本にそろえる取り込みを `site-vantage-mesh-merge` で進めている。そろえた後に影響するケースを流し直す。
+
+### 4.5. E2E の見本で見つかった不具合の原因と対処(2026-11-04、debugger)
+
+- 保存しても「保存した結果」に行が出ず、帯が「保存していないタイル化の結果があります」のままの原因: (1) renderer の `MeshTiledService.save` が `MeshService.items` を直さなかった。(2) main の `TiledService.work` が、保存の後の置き場(`base` があり `dirty` が偽。機能設計 §18.9.5 では「保存が成立した後」に消すもの)も途中の結果として要約を返していた。
+- 対処: `mesh-tiled.service.ts` に依存 `putSaved` を足し(`app.config.ts` で `MeshService.putItem` へ)、保存が成り立ったら種類 `meshTiled`・タイルの数・段 0 の面の合計の行を足して要約を読み直す。main の `work` はそういう置き場に null を返し、`start`・`load` はそれを途中の結果に数えずに確かめなしで捨てる。詳細設計 §19.3.1・§19.4.1・§19.5.1 を直した。単体試験 UT-2546(renderer)・UT-2486(main)を足した。
+- 一覧から開き直したタイル化の結果が、カメラを動かすまで何も描かないの原因: 表示は必要なときだけ描き(`view-engine.ts`)、タイルの入れ替えは描く前の `TiledLayer.frame` でだけ進む。`TileLoader` は取り寄せと解析が済んでも次のフレームを求めないので、済んだ配列は次に描くまで待ったままになる。実行中は `mesh-tiled:changed` の更新が描画を求めていたので見えなかった。
+- 対処: `TileLoaderSink` に `pending` を足し、解析が済んだときと、1 フレームに入れ切れない配列を残したときに呼ぶ。`tiled-layer.ts` はこれで描画を求める。詳細設計 §19.5.4 に書き足した。単体試験 UT-2547 を足した。
+- 文言の差し込みが空になる(「Size × × m」)の原因: `meshTiled` の辞書の差し込み 32 件が `{{x}}` の形で、`interpolate` は `{x}` だけを差し替える。直し: ja・en の辞書を `{x}` の形にした。単体試験 UT-2548 を足した(全部の名前空間で受けない形の括弧が無いこと、ja と en で差し込みの名前が同じこと)。
+- 確認: E2E の見本 `e2e/mesh-tiled.spec.ts` は 3.6 分で pass(開き直しの後の層は 4 タイルとも段を描いた)。

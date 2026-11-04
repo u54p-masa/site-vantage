@@ -323,3 +323,62 @@ def test_server_failed_load_and_errors(harness_factory: Any) -> None:
     assert sock.recv(100).startswith(b"HTTP/1.1 401 ")  # Host は通り、署名が無い
     sock.close()
     assert data.startswith(b"HTTP/1.1 414 ") and data.endswith(b"\r\n\r\n")
+
+
+def _serve_process(tmp_path: Any) -> tuple[Any, int]:
+    """`serve` を子プロセスで起こす(tests/fakes/run.py の CPU のみの形。鍵は全 0)。core は書かせない。"""
+    import resource
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    run = Path(__file__).resolve().parent / "fakes" / "run.py"
+    proc = subprocess.Popen(
+        [sys.executable, str(run), "--variant", "cpu", "--root", str(tmp_path / "root"), "serve"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tmp_path,
+        preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))
+    assert proc.stdin is not None and proc.stdout is not None
+    proc.stdin.write(b"00" * 32 + b"\n")
+    proc.stdin.flush()
+    ready = json.loads(proc.stdout.readline())
+    return proc, int(ready["port"])
+
+
+def _signed_post(port: int, path: str) -> int:
+    import hashlib
+    import hmac
+    import http.client
+    import os
+
+    host, now, nonce = f"127.0.0.1:{port}", str(time.time_ns() // 1_000_000), os.urandom(16).hex()
+    canonical = "\n".join(("SV1-REQ", "POST", path, host, now, nonce, hashlib.sha256(b"").hexdigest())).encode()
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.request("POST", path, body=b"", headers={
+        "Host": host, "X-SV-Time": now, "X-SV-Nonce": nonce,
+        "X-SV-Signature": hmac.new(bytes(32), canonical, hashlib.sha256).hexdigest()})
+    status = conn.getresponse().status
+    conn.close()
+    return status
+
+
+@pytest.mark.parametrize("ending", ["stdin", "shutdown"])
+def test_ut_2196_serve_exits_cleanly(tmp_path: Any, ending: str) -> None:
+    """UT-2196 `serve` は標準入力の終わりでも、標準入力を開いたままの /v1/shutdown でも 0 で終わり、終わりの処理で落ちない。"""
+    proc, port = _serve_process(tmp_path)
+    try:
+        if ending == "stdin":
+            proc.stdin.close()
+        else:
+            assert _signed_post(port, "/v1/shutdown") == 200
+        code = proc.wait(timeout=20)
+        err = proc.stderr.read().decode("utf-8", "replace")
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        for stream in (proc.stdin, proc.stdout, proc.stderr):
+            if stream is not None and not stream.closed:
+                stream.close()
+    assert code == 0, err
+    assert "Fatal Python error" not in err
+    assert not list(tmp_path.glob("core*"))

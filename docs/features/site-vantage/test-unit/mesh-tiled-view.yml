@@ -347,6 +347,45 @@ cases:
     input: "mesh-tiled:work の bytes が a. 20 GiB b. 20 GiB + 1"
     expected: "a. 警告なし b. 警告あり"
 
+
+  - id: UT-2546
+    type: blackbox
+    title: "タイル化の保存が成り立つと「保存した結果」の一覧へ行を足し、途中の結果の要約を読み直す(帯を消す)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mesh-tiled.service.ts の save と依存 putSaved、src/renderer/services/mesh.service.ts の putItem"
+    design_ref: "detailed-design.md §19.5.1、functional-design.md §18.10.1、functional-design.md §16.9.2"
+    spec_file: site-vantage/test/renderer/services/mesh-tiled.service.test.ts
+    implemented: true
+    input: "途中の結果の要約(state done)を読んで途中の結果を開き、mesh-tiled:work が null を返すようにしてから a. 「部屋 A」で保存(3 タイルが done、段 0 が各 12 面) b. 保存が noSpace で失敗"
+    expected: "a は putSaved を 1 回 {id: res-1, name: 部屋 A, faces: 36, savedAt: 今の時刻, readable: true, kind: meshTiled, tiles: 3} で呼び、workSummary が null。b は false で putSaved を呼ばない"
+
+  - id: UT-2547
+    type: blackbox
+    title: "解析が済んだ配列と 1 フレームに入れ切れなかった配列があると sink.pending で次のフレームを求め、カメラが止まっていても描く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/mesh-tiled/tile-loader.ts の TileLoader と TileLoaderSink.pending、src/renderer/view/mesh-tiled/tiled-layer.ts の sink"
+    design_ref: "detailed-design.md §19.5.4"
+    spec_file: site-vantage/test/renderer/view/mesh-tiled/tile-loader.test.ts
+    implemented: true
+    input: "A1・A2 の段 2 を選び、a. 2 つの取り寄せ(20 MB ずつ)を済ませる b. frame を 2 回呼ぶ"
+    expected: "a は選んだ時点で pending を呼ばず、解析が済むたびに 1 回ずつ(計 2 回)呼ぶ。b の 1 回目は A1 だけを描いて A2 を残し pending を 1 回呼ぶ。2 回目は A2 を描き pending を呼ばない"
+
+  - id: UT-2548
+    type: blackbox
+    title: "辞書の差し込みはどれも interpolate の受ける {名前} の形で書き、日本語と英語で同じ名前を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/i18n/ja.json・en.json(meshTiled を含む全部の名前空間)、src/renderer/services/i18n.service.ts の interpolate"
+    design_ref: "detailed-design.md §19.3.2"
+    spec_file: site-vantage/test/renderer/i18n.test.ts
+    implemented: true
+    input: "ja・en の辞書の全部の文字列の値を a. {名前} を除いて括弧が残るか b. 同じキーの差し込みの名前の集合を ja と en で比べる"
+    expected: "a. {{名前}}・{ 名前 } のような受けない形が無い b. 食い違うキーが無い"
   - id: UT-W1340
     type: whitebox
     title: "tile-lod.ts の分岐(初めての選び・ヒステリシスの両向き・視野・2 つの予算・固定・同じ r)"

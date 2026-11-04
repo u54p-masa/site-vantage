@@ -389,8 +389,8 @@ def build_input(room: Room, out_dir: Path, *, tile: bool = False, estimate: bool
                  "depthSource": "tile" if tile else "cloud", "mask": mask, "estimate": estimate}
         pano_entries.append(entry)
         grids += [depth_grid.astype("<f4").tobytes(), count.tobytes()]
-        if mask:
-            grids.append(np.packbits(fake_mask(spec, local), bitorder="big").tobytes())
+        grids.append(np.packbits(fake_mask(spec, local), bitorder="big").tobytes() if mask
+                     else bytes(W * H // 8))
         if estimate:
             truth, rgb = truth_depth(spec, local)
             grids += [fake_estimate(spec, truth, rng).astype("<f4").tobytes(), rgb.tobytes()]
@@ -491,7 +491,7 @@ def build_tile_inputs(spec: dict[str, Any], out_dir: Path, *, room: Room | None 
             depth_grid, count = cloud_depth_grid(site, room.panoramas_site[k])
             entries.append({"index": k, "position": list(panos_r[k] - o), "depthSource": "cloud", "mask": False,
                             "estimate": False})
-            grids += [depth_grid.astype("<f4").tobytes(), count.tobytes()]
+            grids += [depth_grid.astype("<f4").tobytes(), count.tobytes(), bytes(W * H // 8)]
         n = len(reps_l)
         header = {"version": 1, "yaw": spec["yaw"],
                   "box": {"center": list(np.asarray(t.core.center) - o), "half": list(t.core.half)},
@@ -514,14 +514,24 @@ def build_tile_inputs(spec: dict[str, Any], out_dir: Path, *, room: Room | None 
 
 
 def dump(room: Room, out_dir: Path) -> None:
-    """E2E のための書き出し: サイト座標の点(float64 × 3)・色(u8 × 3)・部屋の定義(パノラマのサイトの位置)。"""
+    """E2E のための書き出し: サイト座標の点(float64 × 3)・色(u8 × 3)・部屋の定義(パノラマのサイトの位置)。
+
+    クロップの箱はサイト座標の中心・辺・yaw で書く。定義の箱は中心と半分の辺(`mesh-room.json`)か、底面の中心と辺
+    (`mesh-room-tiled.json`。R の原点)の形で、後者は中心を辺の高さの半分だけ上げる。
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "points.f64").write_bytes(np.ascontiguousarray(room.site, dtype="<f8").tobytes())
     (out_dir / "colors.u8").write_bytes(np.ascontiguousarray(room.colors, dtype=np.uint8).tobytes())
+    crop = room.spec["crop"]
+    center = crop_center(room.spec)
+    if "half" in crop:
+        size = [2 * h for h in crop["half"]]
+    else:
+        size = [float(v) for v in crop["size"]]
+        center = center + np.asarray([0.0, 0.0, size[2] / 2])
     meta = {"count": int(len(room.local)), "yaw": room.spec["yaw"], "origin": room.spec["origin"],
             "panoramas": [list(p) for p in room.panoramas_site],
-            "crop": {"center": list(local_to_site(room.spec, crop_center(room.spec)[None])[0]),
-                     "size": [2 * h for h in room.spec["crop"]["half"]], "yaw": room.spec["yaw"]}}
+            "crop": {"center": list(local_to_site(room.spec, center[None])[0]), "size": size, "yaw": room.spec["yaw"]}}
     (out_dir / "room.json").write_text(json.dumps(meta), encoding="utf-8")
 
 

@@ -7,7 +7,7 @@ import type { CropBox } from '../../../src/shared/crop.ts';
 import type { MeshTiledChanged, MeshTiledPlanned, MeshTiledWorkSummary, TiledManifest, TiledStats, TiledTile } from '../../../src/shared/mesh-tiled-api.ts';
 import { err, ok } from '../../../src/shared/result.ts';
 import type { TiledPlanOutcome, TiledRunOutcome } from '../../../src/renderer/mesh-tiled/tiled-run.ts';
-import { boxGeometry, floorGeometry, MeshTiledService, TILED_CAPACITY_WARN_BYTES, type MeshTiledServiceBridge, type TiledRunPort, type TiledViewPort } from '../../../src/renderer/services/mesh-tiled.service.ts';
+import { boxGeometry, floorGeometry, MeshTiledService, TILED_CAPACITY_WARN_BYTES, type MeshTiledServiceBridge, type MeshTiledServiceDeps, type TiledRunPort, type TiledViewPort } from '../../../src/renderer/services/mesh-tiled.service.ts';
 import { mergeSettings } from '../../../src/renderer/services/settings.service.ts';
 import { doneFiles, TILE_STATS, tiledManifest } from '../../shared/tiled-fixture.ts';
 import { aiStatus, meshHarness, meshStatus } from './mesh-fakes.ts';
@@ -103,6 +103,7 @@ function harness(over: { status?: AiStatus; meshBusy?: () => boolean; work?: Mes
   } satisfies MeshTiledServiceBridge;
   const runs: FakeTiledRun[] = [];
   const confirmDiscard = vi.fn(async () => true);
+  const putSaved = vi.fn<MeshTiledServiceDeps['putSaved']>();
   const service = new MeshTiledService({
     bridge,
     status: () => over.status ?? aiStatus(),
@@ -111,6 +112,7 @@ function harness(over: { status?: AiStatus; meshBusy?: () => boolean; work?: Mes
     crop: () => crop(),
     floors: () => null,
     meshBusy: over.meshBusy ?? (() => false),
+    putSaved,
     createRun: () => {
       const r = new FakeTiledRun();
       r.planOutcome = over.plan ?? { kind: 'planned', result: ok(plannedValue()) };
@@ -125,7 +127,7 @@ function harness(over: { status?: AiStatus; meshBusy?: () => boolean; work?: Mes
   const view: TiledViewPort = { show: vi.fn(), update: vi.fn(), clear: vi.fn() };
   service.attachView(view);
   const send = (c: MeshTiledChanged): void => changed?.(c);
-  return { service, bridge, runs, view, send, patch, confirmDiscard, crop };
+  return { service, bridge, runs, view, send, patch, confirmDiscard, crop, putSaved };
 }
 
 const changedOf = (workId: string, tiles: MeshTiledChanged['tiles'], state: MeshTiledChanged['state'] = 'running'): MeshTiledChanged => ({
@@ -231,6 +233,25 @@ describe('mesh-tiled.service', () => {
     const b = harness({ work: summary(20 * GIB + 1) });
     await b.service.siteChanged(1);
     expect(b.service.capacityWarning()).toBe(true);
+  });
+
+  it('UT-2546 保存が成り立つと「保存した結果」の一覧へタイル化の行を足し、途中の結果の要約を読み直す(帯を消す)', async () => {
+    const h = harness({ work: { state: 'done', counts: { wait: 0, done: 2, failed: 1, skipped: 0 }, bytes: 10, resumable: false } });
+    await h.service.siteChanged(1);
+    await h.service.openWork();
+    expect(h.service.workSummary()).not.toBeNull();
+    h.bridge.meshTiledWork.mockResolvedValue(ok(null));
+    expect(await h.service.save('部屋 A')).toBe(true);
+    await flush();
+    expect(h.putSaved).toHaveBeenCalledTimes(1);
+    expect(h.putSaved).toHaveBeenCalledWith({ id: 'res-1', name: '部屋 A', faces: 36, savedAt: '2026-11-03T10:00:00.000Z', readable: true, kind: 'meshTiled', tiles: 3 });
+    expect(h.service.workSummary()).toBeNull();
+    // 失敗したときは足さない。
+    const refuse = harness();
+    await refuse.service.openWork();
+    refuse.bridge.meshTiledSave.mockResolvedValueOnce(err('noSpace'));
+    expect(await refuse.service.save('部屋 B')).toBe(false);
+    expect(refuse.putSaved).not.toHaveBeenCalled();
   });
 
   it('UT-W1343 mesh-tiled.service の分岐(計画の拒否・取りやめ・取り消し・再開・失敗・保存・PLY・やり直し・範囲)', async () => {

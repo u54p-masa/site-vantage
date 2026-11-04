@@ -1496,10 +1496,10 @@
       "floor": "Whole floor",
       "floorLabel": "Floor",
       "floorPick": "Choose a floor",
-      "floorUnusable": "{{name}} (not selectable)",
+      "floorUnusable": "{name} (not selectable)",
       "size": "Size",
-      "sizeValue": "{{x}} × {{y}} × {{z}} m",
-      "split": "Split into tiles: {{cols}} × {{rows}} = {{count}} tiles",
+      "sizeValue": "{x} × {y} × {z} m",
+      "split": "Split into tiles: {cols} × {rows} = {count} tiles",
       "noFloors": "This site has no selectable floor"
     },
     "cond": {
@@ -1509,7 +1509,7 @@
       "overlap": "Overlap",
       "concurrency": "Tiles in parallel",
       "auto": "Auto",
-      "meter": "{{value}} m",
+      "meter": "{value} m",
       "invalid": {
         "threshold": "Use 10–50 m (1 m steps)",
         "tileSize": "The tile size must not exceed the threshold",
@@ -1532,23 +1532,23 @@
     "confirm": {
       "title": "Tiled mesh estimate",
       "range": "Range",
-      "rangeBox": "Crop box · {{x}} × {{y}} × {{z}} m",
-      "rangeFloor": "Whole floor {{name}} · {{x}} × {{y}} × {{z}} m",
+      "rangeBox": "Crop box · {x} × {y} × {z} m",
+      "rangeFloor": "Whole floor {name} · {x} × {y} × {z} m",
       "tiles": "Tiles",
-      "tilesValue": "{{cols}} × {{rows}} = {{count}} ({{size}} m, overlap {{overlap}} m)",
+      "tilesValue": "{cols} × {rows} = {count} ({size} m, overlap {overlap} m)",
       "run": "Tiles to run",
       "skipped": "Skipped",
-      "skippedValue": "{{count}} (no panoramas)",
+      "skippedValue": "{count} (no panoramas)",
       "fewPoints": "Likely skipped",
-      "fewPointsValue": "{{count}} (few points)",
+      "fewPointsValue": "{count} (few points)",
       "plan": "Stage plan",
       "concurrency": "Parallel",
       "time": "Time estimate",
-      "timeValue": "About {{h}} h {{m}} min (provisional coefficients)",
+      "timeValue": "About {h} h {m} min (provisional coefficients)",
       "disk": "Disk",
-      "diskValue": "Estimate {{need}} GB / free {{free}} GB",
-      "diskShort": "{{short}} GB short",
-      "discardWork": "Starting discards the current partial result ({{done}} tiles done)",
+      "diskValue": "Estimate {need} GB / free {free} GB",
+      "diskShort": "{short} GB short",
+      "discardWork": "Starting discards the current partial result ({done} tiles done)",
       "start": "Start",
       "cancel": "Cancel",
       "reduced": {
@@ -1558,19 +1558,19 @@
       }
     },
     "work": {
-      "paused": "An interrupted run exists ({{done}} / {{total}} tiles done)",
+      "paused": "An interrupted run exists ({done} / {total} tiles done)",
       "done": "An unsaved tiled result exists",
       "running": "A partial result of a running run exists",
       "resume": "Resume",
       "open": "Open",
       "discard": "Discard",
-      "cannotResume": "Cannot resume: {{reason}}",
-      "capacity": "Partial results use {{gb}} GB. Discarding frees the space"
+      "cannotResume": "Cannot resume: {reason}",
+      "capacity": "Partial results use {gb} GB. Discarding frees the space"
     },
     "progress": {
-      "head": "Running — {{count}} tiles · parallel {{n}}",
-      "counts": "Done {{done}} · failed {{failed}} · skipped {{skipped}} · running {{running}} · waiting {{wait}}",
-      "remaining": "About {{min}} min left (estimated from finished tiles)",
+      "head": "Running — {count} tiles · parallel {n}",
+      "counts": "Done {done} · failed {failed} · skipped {skipped} · running {running} · waiting {wait}",
+      "remaining": "About {min} min left (estimated from finished tiles)",
       "step": {
         "prepare": "Preparing",
         "wait": "Waiting for meshing",
@@ -1579,7 +1579,7 @@
       },
       "cancel": "Cancel",
       "cancelling": "Cancelling",
-      "stopped": "The run was stopped: {{reason}}"
+      "stopped": "The run was stopped: {reason}"
     },
     "map": {
       "title": "Tile map",
@@ -1590,15 +1590,15 @@
         "failed": "Failed",
         "skipped": "Skipped"
       },
-      "tooltip": "{{name}} · {{state}}",
-      "tooltipReason": "{{name}} · {{state}} · {{reason}}",
+      "tooltip": "{name} · {state}",
+      "tooltipReason": "{name} · {state} · {reason}",
       "outline": "Tile outlines"
     },
     "result": {
       "title": "Tiled result",
       "unsaved": "(not saved)",
-      "selected": "Selected tiles: {{names}}",
-      "stats": "Faces {{faces}} · tiles {{done}} / {{total}}",
+      "selected": "Selected tiles: {names}",
+      "stats": "Faces {faces} · tiles {done} / {total}",
       "compare": "Compare",
       "deleteFaces": "Delete faces",
       "undo": "Undo",
@@ -1609,10 +1609,10 @@
       "plyAll": "PLY (all)",
       "close": "Close",
       "discard": "Discard",
-      "registered": "Copied to the library ({{count}} files)",
-      "plyWarn": "The whole model has {{faces}} faces. Export it?",
-      "noMesh": "This tile has no mesh ({{state}})",
-      "compareTile": "Tile: {{tile}}",
+      "registered": "Copied to the library ({count} files)",
+      "plyWarn": "The whole model has {faces} faces. Export it?",
+      "noMesh": "This tile has no mesh ({state})",
+      "compareTile": "Tile: {tile}",
       "closeCompare": "Close"
     },
     "op": {
@@ -1622,8 +1622,8 @@
       "loading": "Loading",
       "discarding": "Discarding"
     },
-    "opFailed": "Failed: {{reason}}",
-    "failed": "Tiled meshing failed: {{reason}}",
+    "opFailed": "Failed: {reason}",
+    "failed": "Tiled meshing failed: {reason}",
     "reason": {
       "belowThreshold": "The range does not exceed the threshold (runs as a single box)",
       "floorUnusable": "This floor cannot be selected (no region or not tall enough)",
@@ -1657,8 +1657,8 @@
       "body": "Discards the partial tiled result. This cannot be undone.",
       "discard": "Discard"
     },
-    "defaultName": "Tiled mesh {{date}}",
-    "listTiles": "tiled, {{count}} tiles"
+    "defaultName": "Tiled mesh {date}",
+    "listTiles": "tiled, {count} tiles"
   },
   "bim": {
     "title": "Element fitting",

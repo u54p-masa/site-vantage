@@ -188,7 +188,7 @@
 | `mesh-tiled:pointed` | `workId`、`tile`、`items`(指摘 ID → 面の番号の列。面の数の内) | なし |
 | `mesh-tiled:changed`(M→R) | | `{workId, state, reason?, tiles: {name, state, reason?, gen, stats?, levels?}[], stats, running: {name, step, stage, ratio}[], remainingSec, concurrency}`。`state` は実行の状態、`reason` は実行を止めた理由 |
 | `mesh-tiled:cancel` | `runId` | なし |
-| `mesh-tiled:work` | 取り回し番号 | `{state, counts, bytes, base?, resumable, reason?}` か null |
+| `mesh-tiled:work` | 取り回し番号 | `{state, counts, bytes, base?, resumable, reason?}` か null(置き場が無いときと、保存した結果を開いて変えていない置き場(`base` があり `dirty` が偽)のとき) |
 | `mesh-tiled:resume` | 取り回し番号 | `{runId}` か拒否の理由 |
 | `mesh-tiled:open-work`・`mesh-tiled:load` | 取り回し番号(`load` は `resultId` と `discard`) | `{workId, manifest}` |
 | `mesh-tiled:redo` | `workId`、`tiles`(名前の列、1 件以上、重複なし)、`conditions`、`discardEdits` | `{runId}` か拒否の理由 |
@@ -258,7 +258,7 @@
 - 世代: 実行ごとに世代を持ち、取り消し・サイトの切り替え・実行を止める失敗で進める。遅れて届いた `onJob`・結果の塊・renderer の口は世代とタイルの実行 ID で捨てる。
 - タイルの実行の控え: `next` でタイルを渡すときに `MeshService.openTileRun` で控え(計画の使うパノラマとタイルの使う番号・実行で 1 つのパノラマの準備・作業の置き場)を開き、`mesh-tiled:build` で届いた数を `tileInputs` で受けたとき、`tile-abort`・取り消し・待ちに戻したときに閉じる。控えが開いている間だけ `mesh:pano`・`mesh:points` がそのタイルの実行 ID を受ける。パノラマの数を減らす(`pano-pool.ts`)のは入力を送り終えたとき・飛ばした・失敗したとき。
 - 見比べの写真: `mesh:compare-pano`・`mesh:pano-image` を作業 ID とタイルの名前で指すと、実行中の作業は実行のパノラマの準備を、済んだ作業は色だけの準備(`mesh-work/` の別の置き場)を使い、写真が消えていれば作り直す。受けた指摘の項目は作業に控え、`mesh-tiled:pointed` が ID で引いて目録の `pointed` に足す。
-- 途中の結果の許可: `start` は途中の結果があり `discard` が偽なら、`load` は `discard` が偽なら `conflict`。`redo` は削った面のあるタイルを選び `discardEdits` が偽なら `conflict` で、真なら削った面の列を消してから流す。
+- 途中の結果の許可: `start` は途中の結果があり `discard` が偽なら、`load` は `discard` が偽なら `conflict`。保存した結果を開いて変えていない置き場(`base` があり `dirty` が偽。保存が成り立った後の置き場もこれになる)は途中の結果に数えず、確かめずに捨てる(機能設計 §18.9.5 の「保存が成立した後」に消すもの)。`redo` は削った面のあるタイルを選び `discardEdits` が偽なら `conflict` で、真なら削った面の列を消してから流す。
 - `mesh-tiled:build`: `checkBuildInputs` で確かめ、`boxPoints` が下限に満たなければタイルを飛ばした(`tooFewPoints`)にする(renderer の `tile-abort` を待たない)。通れば `TileScheduler` に「準備済み」を渡す。
 - 作業: 実行の作業 ID は実行 ID と同じ値で、終わった後もその置き場を指す。`open-work`・`load` は新しい作業 ID を振る。作業は 1 サイトに 1 つで、別の作業を開くと前の作業 ID は `aborted` になる。
 - 破棄: サイト・インスタンスの切り替え、ログイン状態の喪失、更新の拒否、アプリの終了で、確かめずに取り消して `paused` にし、目録を書く。表示の作業は閉じる(置き場は残す)。

@@ -1,0 +1,287 @@
+# test-functional.yml の分割パーツ(広い範囲のタイル化メッシュ。FT-1300〜FT-1349)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。偽 IVION のサイト・手順 I・MB・SD・口 P は §2.9、口 T・手順 TR・BT のタイル・地図のタイルを押すは §2.10。cleanup はすべて §2.6。
+# 正常系の基本だけを置く(異常系・負荷は後の段)。画面の部品がまだ無い振る舞いは FT-1340 以降に draft で置く。
+
+cases:
+  - id: FT-1300
+    title: 範囲にクロップの箱と階の全体を選べ、閾値を超える範囲にはタイルの分け方が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-560, AC-561, AC-563"
+    design_ref: "functional-design.md §18.2.1, §18.2.2, §18.8.2"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"
+    steps:
+      - "mesh-tiled-range-box・mesh-tiled-range-floor のどちらが選ばれているか、mesh-tiled-size、mesh-tiled-split、mesh-tiled-run の有無と disabled、mesh-run の有無を読む。"
+      - "mesh-tiled-range-floor を押す。mesh-tiled-floor の選べる階を読み、階 1 を選ぶ。mesh-tiled-size・mesh-tiled-split・mesh-tiled-run の disabled を読む。"
+      - "mesh-tiled-range-box を押す。mesh-tiled-size を読む。"
+    expected:
+      - "既定はクロップの箱。mesh-tiled-size が 19.0 × 15.0 × BT の高さ(m)、mesh-tiled-split が「タイルに分けます: 2 × 2 = 4 タイル」。mesh-tiled-run が有効で、mesh-run が無い。"
+      - "階の全体では階 1 を選べ、mesh-tiled-size が 18.0 × 14.0 × 3.0、mesh-tiled-split が 2 × 2 = 4 タイル、mesh-tiled-run が有効。"
+      - "クロップの箱に戻すと mesh-tiled-size が 19.0 × 15.0 × BT の高さに戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-1301
+    title: 底面が閾値に収まる階の全体は 1 つの箱として流れ、§16 の結果が作られる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-561, AC-560"
+    design_ref: "functional-design.md §18.2.1, §18.8.2, §16.8.2"
+    precondition: "接続先: 偽。手順 I(gpu)と手順 L の後、F1 に手順 G。Mesh 部屋を開いて落ち着くのを待つ(クロップは切のまま)。"
+    steps:
+      - "mesh-tiled-range-floor を押し、mesh-tiled-floor で階 1 を選ぶ。mesh-tiled-size・mesh-tiled-split の有無、mesh-run・mesh-tiled-run の有無と disabled を読む。"
+      - "mesh-run を押す。mesh-tiled-confirm の有無を読み、mesh-result が出るまで待つ(上限 1,800 秒)。口 R の meshRun の state、口 T の meshTiledRun の state、mesh-result-name を読む。"
+    expected:
+      - "mesh-tiled-size が 6.0 × 4.0 × 3.0 で、mesh-tiled-split が出ない。mesh-run が有効で、mesh-tiled-run が無い。"
+      - "押しても mesh-tiled-confirm が出ずに mesh-progress を経て mesh-result が出る。meshRun の state が done、meshTiledRun の state が idle、mesh-result-name が「未保存」。"
+    cleanup: "§2.6"
+
+  - id: FT-1302
+    title: 押すと計画を作り、見積もりの確認にタイルの数・段階の予定・並行の数・時間とディスクが出て、キャンセルで実行の前に戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-562, AC-584"
+    design_ref: "functional-design.md §18.8.3, §18.2.4, §18.9.1"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。論理コアの数 C を読む。"
+    steps:
+      - "mesh-tiled-run を押す。mesh-tiled-planning の有無を読み、mesh-tiled-confirm が出るまで待つ。"
+      - "mesh-tiled-confirm の範囲・mesh-tiled-confirm-tiles・mesh-tiled-confirm-run・段階の予定・mesh-tiled-confirm-n・時間の見積もり・ディスクの行と、mesh-tiled-confirm-start の disabled を読む。"
+      - "キャンセルを押す。mesh-tiled-confirm の有無、口 T の meshTiledRun の state、mesh-tiled-work の有無を読む。"
+    expected:
+      - "押すと計画を作る間 mesh-tiled-planning が出て、その後 mesh-tiled-confirm が開く。"
+      - "範囲がクロップの箱・19.0 × 15.0 × BT の高さ・データセット mesh-room-tiled、タイルが 2 × 2 = 4・大きさ 10 m・重なり 1 m、流すタイルが 4・飛ばすタイルが 0。"
+      - "段階の予定に 8 つの段階が並ぶ。mesh-tiled-confirm-n が max(1, ⌊C ÷ 2⌋) か、それより小さい数と減らした理由を出す。"
+      - "時間の見積もりが「約 H 時間 M 分」の形で仮の係数で求めた旨を添え、ディスクに見積もりと空きが出て、mesh-tiled-confirm-start が有効。"
+      - "キャンセルすると mesh-tiled-confirm が閉じ、state が idle、mesh-tiled-work が出ない。"
+    cleanup: "§2.6"
+
+  - id: FT-1303
+    title: 実行の間にタイルの状態ごとの数と実行中のタイルの段階が出て、済んだタイルから 3D 表示に出て、全部が済むと結果になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-572, AC-578, AC-577"
+    design_ref: "functional-design.md §18.9.1, §18.9.3, §18.8.4, §18.6.1, §18.2.2"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"
+    steps:
+      - "mesh-tiled-run を押し、mesh-tiled-confirm-start を押す。"
+      - "口 T の state が done になるまで 2 秒ごとに、meshTiledRun の counts・running、mesh-tiled-counts の文字、mesh-tiled-running の行のタイルの名前と段階の名前、meshTiledLayer の tiles の名前、mesh-tile-map・mesh-tiled-cancel の有無、mesh-tiled-threshold・mesh-tiled-tile-size の disabled を控える。"
+      - "終わった後の counts、meshTiledLayer の tiles の名前・level・faces、mesh-tiled-progress の名前の行、mesh-tiled-save の disabled を読む。"
+    expected:
+      - "実行の間は mesh-tile-map と mesh-tiled-cancel が出て、タイル化の条件の欄が無効。mesh-tiled-counts が済み・失敗・飛ばした・実行中・待ちの数を出し、その和がいつも 4。"
+      - "mesh-tiled-running の行がタイルの名前と段階の名前を出し、行の数が N + 2 以下。タイルが実行中になる順が A1・B1・B2・A2。"
+      - "counts の done が増えるたびに、済んだタイルが実行の終わりを待たずに meshTiledLayer の tiles に出る。"
+      - "終わると counts が done 4・failed 0・skipped 0・wait 0。tiles が A1・B1・A2・B2 で、どれも level が null でなく faces が 0 より大きい。名前の行が「未保存」で、mesh-tiled-save が有効。"
+    cleanup: "§2.6"
+
+  - id: FT-1304
+    title: 取り消すと実行中のタイルが待ちに戻って中断になり、済んだタイルが残り、再開で残りのタイルだけが流れる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-579, AC-580"
+    design_ref: "functional-design.md §18.9.4, §18.9.5, §18.8.2, §18.9.2"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"
+    steps:
+      - "手順 TR の始めまで行い、口 T の counts の done が 1 以上で running が 1 つ以上になるまで待つ。"
+      - "mesh-tiled-cancel を押して時刻を控え、state が paused になるまで待って時刻を控える。counts、meshTiledLayer の tiles の名前・level・faces を読み、済んだタイルの組を D0 と控える。mesh-tiled-work の文字と mesh-tiled-resume の disabled を読む。"
+      - "mesh-tiled-resume を押す。state が done になるまで 2 秒ごとに running を控える。"
+      - "視点を動かさずに、counts と D0 のタイルの meshTiledLayer の level と faces を読む。"
+    expected:
+      - "押してから paused まで 10 秒以内。running が空で、取り消した時点の実行中のタイルが wait に数えられる。"
+      - "D0 のタイルが meshTiledLayer に残る。mesh-tiled-work が「中断した実行があります(済み M / 4 タイル)」の形で M が D0 の数、mesh-tiled-resume が有効。"
+      - "再開の後の running に D0 のタイルが一度も現れない。"
+      - "終わると counts が done 4。D0 のタイルの level と faces が取り消しの後に読んだ値と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-1305
+    title: 実行の途中でアプリを閉じても、開き直したサイトの帯から再開でき、済んだタイルは流し直されない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-580"
+    design_ref: "functional-design.md §18.9.1, §18.9.5, §18.8.2"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"
+    steps:
+      - "手順 TR の始めまで行い、口 T の counts の done が 1 以上になるまで待つ。meshTiledLayer の tiles の名前を D0 と控える。"
+      - "アプリを閉じ(10 秒で終わらなければ kill)、手順 L をやり直す。F1 に手順 G を行い、Mesh 大部屋を開いて落ち着くのを待つ。mesh-tiled-work の文字と mesh-tiled-resume の disabled、state を読む。"
+      - "mesh-tiled-resume を押す。state が done になるまで 2 秒ごとに running を控える。counts を読む。"
+    expected:
+      - "開き直すと mesh-tiled-work が「中断した実行があります(済み M / 4 タイル)」の形で M が D0 の数以上、mesh-tiled-resume が有効、state が paused。"
+      - "再開の後の running に D0 のタイルが一度も現れない。"
+      - "終わると counts が done 4・failed 0。"
+    cleanup: "§2.6"
+
+  - id: FT-1306
+    title: 視点を遠ざけると全タイルが粗い段になり、タイルへ近づくとそのタイルが細かい段へ入れ替わり、入れ替えの間にタイルが消えない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-571"
+    design_ref: "functional-design.md §18.6.2, §18.6.3"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。crop-toggle を切り、view-fit を押して落ち着くのを待つ。"
+    steps:
+      - "view-canvas の中央でホイールを後ろへ 1 段ずつ回し、各段で 1 秒待って口 T の meshTiledLayer を読む。全タイルの level が 2 になったら止める(最大 30 段)。"
+      - "口 P の project で A1 の芯の底面の中心の 1.5 m 上の画素 a を求める。a でホイールを前へ 1 段ずつ回し、各段で 1 秒待って meshTiledLayer を読む。A1 の level が 0 になったら止める(最大 60 段)。各タイルの level を読む。"
+      - "a でホイールを後ろへ、全タイルの level が 2 に戻るまで回す(最大 60 段)。"
+    expected:
+      - "遠ざけると全タイルの level が 2 になる。"
+      - "A1 へ近づくと A1 の level が 0 になり、そのとき B2 の level が A1 の level 以上。"
+      - "遠ざけ直すと level が 0 のタイルが無くなり、全タイルが 2 に戻る。"
+      - "どの読みでも tiles が 4 つで、level が null のタイルが無い。"
+    cleanup: "§2.6"
+
+  - id: FT-1307
+    title: 名前を付けて保存すると途中の結果が消え、再起動して一覧から開き直すと同じタイルと面の数で出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-587"
+    design_ref: "functional-design.md §18.10.1, §18.9.5, §18.7"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。"
+    steps:
+      - "mesh-tiled-save を押し、mesh-tiled-save-name を「タイル 保存」にして mesh-tiled-save-submit を押す。mesh-tiled-op が消えるまで待つ。"
+      - "mesh-list-row の名前と文字(面の数・タイルの数)を読む。"
+      - "アプリを閉じて手順 L をやり直し、F1 に手順 G。Mesh 大部屋を開いて落ち着くのを待つ。mesh-tiled-work の有無と mesh-list-row を読む。"
+      - "その行を押し、口 T の state が done になるまで待つ。counts、meshTiledLayer の tiles の名前と level、mesh-tiled-progress の名前の行を読む。"
+    expected:
+      - "保存の後、mesh-list-row に「タイル 保存」が 1 行出て、面の数と「4 タイル」を出す。"
+      - "再起動の後、mesh-tiled-work が出ず(途中の結果が残っていない)、mesh-list-row が同じ名前・面の数・タイルの数で出る。"
+      - "開き直すと counts が done 4、tiles が A1・B1・A2・B2 でどれも level が null でない。名前の行が「タイル 保存」。"
+    cleanup: "§2.6"
+
+  - id: FT-1308
+    title: 地図で選んだタイルだけを今の条件でやり直し、他のタイルは変わらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-576"
+    design_ref: "functional-design.md §18.8.4, §18.8.6"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。視点を動かさずに口 T の meshTiledLayer の各タイルの level と faces を控える。"
+    steps:
+      - "地図の A1 を押す。mesh-tiled-selected と mesh-tiled-redo の disabled を読む。"
+      - "mesh-density を 5% にする。mesh-tiled-redo を押す。state が done になるまで 2 秒ごとに running を控える。"
+      - "meshTiledLayer の各タイルの level と faces を読む。"
+    expected:
+      - "A1 を押すと mesh-tiled-selected が A1 を示し、mesh-tiled-redo が有効。"
+      - "やり直しの間、running に A1 だけが現れる。"
+      - "終わると B1・A2・B2 の level と faces が控えた値と同じ。A1 の level が控えた値と同じなら、A1 の faces が控えた値以下。"
+    cleanup: "§2.6"
+
+  - id: FT-1309
+    title: 選んだタイルの PLY と全体の PLY を書き出せ、どちらもサイト座標で読め、タイルの PLY が芯の内に収まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-590, AC-565"
+    design_ref: "functional-design.md §18.10.3, §18.2.2"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。FT-1307 の手順 1 で「タイル PLY」として保存する。mesh-list-row の面の数を F と控える。手順 SD。"
+    steps:
+      - "地図の A1 を押し、mesh-tiled-ply-tile を押す。mesh-tiled-op が消えるまで待つ。dialog の有無と、手順 SD の既定のファイル名を読む。"
+      - "mesh-tiled-ply-all を押す。同じものを読む。"
+      - "2 つのファイルの頭書き、頂点・面・色の数、頂点の座標を読む。mesh-tiled-op-error の有無を読む。"
+    expected:
+      - "どちらも面の数の警告の dialog が出ない。既定のファイル名が「タイル PLY-A1.ply」と「タイル PLY.ply」。"
+      - "どちらも頭書きが binary_little_endian で、頂点の x・y・z が double、red・green・blue が 8 ビット、色の数が頂点の数と同じ。"
+      - "全体の面の数が F。タイルの面の数が 0 より大きく F より小さい。"
+      - "タイルの頂点が、BT の x の下端から 10 m・y の下端から 10 m の矩形 × BT の高さ(サイト座標、各辺 ±0.1 mm)の内にある。"
+      - "mesh-tiled-op-error が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-1310
+    title: 閉じても保存していない結果は途中の結果に残って帯から開け、捨てると確かめの後に消える
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-593"
+    design_ref: "functional-design.md §18.8.5, §18.8.2, §18.9.5"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。"
+    steps:
+      - "mesh-tiled-close を押す。dialog の有無、口 T の meshTiledLayer、mesh-tiled-work の文字と mesh-tiled-open の disabled を読む。"
+      - "mesh-tiled-open を押し、meshTiledLayer の tiles を読む。"
+      - "mesh-tiled-discard-result を押す。dialog の有無を読み、dialog-confirm を押す。meshTiledLayer と mesh-tiled-work の有無を読む。"
+      - "アプリを閉じて手順 L をやり直し、F1 に手順 G。Mesh 大部屋を開き、mesh-tiled-work の有無を読む。"
+    expected:
+      - "閉じるときは dialog が出ず、meshTiledLayer が null。mesh-tiled-work が保存していないタイル化の結果がある旨を出し、mesh-tiled-open が有効。"
+      - "開くと tiles が A1・B1・A2・B2 で出る。"
+      - "捨てるときは確かめの dialog が出て、確かめると meshTiledLayer が null、mesh-tiled-work が出ない。"
+      - "再起動の後も mesh-tiled-work が出ない。"
+    cleanup: "§2.6"
+
+  - id: FT-1311
+    title: タイル化の条件が保存されて再起動後も引き継がれ、閾値を上げると同じ箱が 1 つの箱になり、閾値を超えるタイルの大きさは受け付けない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-577, AC-561"
+    design_ref: "functional-design.md §18.2.4, §18.8.2"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"
+    steps:
+      - "mesh-tiled-conditions を開き、mesh-tiled-threshold・mesh-tiled-tile-size・mesh-tiled-overlap・mesh-tiled-concurrency の値を読む。"
+      - "mesh-tiled-tile-size を 20 m にする。mesh-tiled-invalid を読み、mesh-tiled-split を読む。"
+      - "mesh-tiled-overlap を 2 m、mesh-tiled-concurrency を 2 にする。mesh-tiled-threshold を 20 m にし、mesh-tiled-split の有無と mesh-run・mesh-tiled-run の有無を読む。"
+      - "アプリを閉じて手順 L をやり直し、Mesh 大部屋を開いて落ち着くのを待つ。4 つの欄の値を読む。"
+    expected:
+      - "既定は閾値 15 m・タイル 10 m・重なり 1 m・並行 自動。"
+      - "閾値 15 m でタイル 20 m を選ぶと、mesh-tiled-invalid がタイルの大きさは閾値以下にする旨を出し、mesh-tiled-split が 2 × 2 = 4 タイルのまま。"
+      - "閾値を 20 m にすると mesh-tiled-split が消え、mesh-run が出て mesh-tiled-run が無い。"
+      - "再起動の後は閾値 20 m・タイル 10 m・重なり 2 m・並行 2。"
+    cleanup: "§2.6"
+
+  # ---- 画面の部品がまだ無い振る舞い(部品ができたら手順を書いて active にする) ----
+
+  - id: FT-1340
+    title: パノラマを選ぶと撮影位置を芯に含むタイルで見比べが開き、そのタイルの描画と印が出る
+    origin: agent
+    status: draft
+    priority: normal
+    req_ref: "AC-574"
+    design_ref: "functional-design.md §18.8.6, §16.8.5"
+    note: "タイル化の見比べは写真だけを出し、§16.8.5 の画面と面の描画・印が未実装(要確認)。"
+
+  - id: FT-1341
+    title: 3D でタイルの面を選んで削ると、そのタイルの面だけが消え、保存して開き直しても消えたまま
+    origin: agent
+    status: draft
+    priority: normal
+    req_ref: "AC-575"
+    design_ref: "functional-design.md §18.8.6, §18.10.1"
+    note: "タイル化の結果に面の選択のモードと 3D のクリックでの削除が未実装(要確認)。"
+
+  - id: FT-1342
+    title: 印がタイルごとに細かい段のタイルに出て、範囲全体で種類ごとに入切できる
+    origin: agent
+    status: draft
+    priority: normal
+    req_ref: "AC-573"
+    design_ref: "functional-design.md §18.6.2, §18.8.5"
+    note: "タイルごとの印の描画と数が未実装(要確認)。"
+
+  - id: FT-1343
+    title: ライブラリへ登録すると 1 つのアイテムで出て、配置すると元の位置に固定され、段が視点で入れ替わる
+    origin: agent
+    status: draft
+    priority: normal
+    req_ref: "AC-589"
+    design_ref: "functional-design.md §18.10.2"
+    note: "登録は目録と GLB の準備までで、アイテムの追加ダイアログを開く所が未実装(要確認)。"
+
+  - id: FT-1344
+    title: 地図のタイルをダブルクリックすると、そのタイルが画面に収まる視点へ移る
+    origin: agent
+    status: draft
+    priority: normal
+    design_ref: "functional-design.md §18.8.4"
+    note: "地図のダブルクリックでの視点の移動が未実装。"
+
+  - id: FT-1345
+    title: 統計が範囲全体とタイルごとに出て、タイルの状態ごとの数と深さの範囲を含む
+    origin: agent
+    status: draft
+    priority: normal
+    req_ref: "AC-572, AC-568"
+    design_ref: "functional-design.md §18.8.5"
+    note: "結果の節に範囲全体・選んだタイルの統計の表示が未実装(要確認)。"

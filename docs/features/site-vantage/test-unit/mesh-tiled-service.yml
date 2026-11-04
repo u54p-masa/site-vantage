@@ -276,6 +276,19 @@ cases:
     input: "renderer の口の読みを偽物にして、a. 実行の無い状態の値 b. N 2 で A1 done・B1 面張り中・B2 準備中の値 c. 形の合わない値・読みの reject d. 差し込み口が無効"
     expected: "a. state idle で数が 0 b. meshTiledRun が {state: running, counts: {done: 1, …}, n: 2, running: [B1, B2]}、meshTiledLayer がタイルごとの段・描いている面の数・GPU に載せた量の形で、パスと鍵が無い c. null d. 口が無い"
 
+
+  - id: UT-2486
+    type: blackbox
+    title: "保存が成り立った・保存した結果を開いて変えていない置き場は途中の結果に数えず、要約は null、load・start は確かめずに捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh-tiled/tiled-service.ts の work・load・start"
+    design_ref: "detailed-design.md §19.3.1、detailed-design.md §19.4.1、functional-design.md §18.9.5"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-service.test.ts
+    implemented: true
+    input: "2 × 2 を流し切ってから a. 保存の前と後の work b. 保存した結果を discard 偽で load c. load した作業で面を削ってから work と discard 偽の load"
+    expected: "a は前が state done の要約、後が null。b は conflict にならず開け、その後の work も null。c の work は base(保存した結果の ID)付きの要約に戻り、load は conflict"
   - id: UT-W1320
     type: whitebox
     title: "TiledService の状態ごとの口の受け付けの分岐"

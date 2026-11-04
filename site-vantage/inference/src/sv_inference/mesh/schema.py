@@ -319,9 +319,8 @@ def expected_blobs(point_count: int, panoramas: tuple[PanoInput, ...]) -> list[t
         if pano.depth_source is None:
             continue
         n = pano.index
-        out += [(f"depth-{n}", GRID_PIXELS * 4), (f"count-{n}", GRID_PIXELS)]
-        if pano.mask:
-            out.append((f"mask-{n}", GRID_PIXELS // 8))
+        # mask-<n> は写り込みのマスクを行わなかったパノラマにも並ぶ(全 0)。見出しの mask は中身を使うかだけを決める
+        out += [(f"depth-{n}", GRID_PIXELS * 4), (f"count-{n}", GRID_PIXELS), (f"mask-{n}", GRID_PIXELS // 8)]
         if pano.estimate:
             out += [(f"estimate-{n}", GRID_PIXELS * 4), (f"rgb-{n}", GRID_PIXELS * 3)]
     return out

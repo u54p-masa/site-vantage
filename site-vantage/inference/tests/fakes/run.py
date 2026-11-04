@@ -72,41 +72,6 @@ def main(argv: list[str]) -> int:
         return Residency(tier, "swap", ColorSam(), ColorQwen(), FakeDepth([])), _NoLlama()
 
     entry.build_residency = fake_residency  # type: ignore[assignment]
-    import traceback
-    from sv_inference import server as _srv
-    _orig = _srv.App._call
-    def _dbg(run):  # DEBUG
-        try:
-            r = run()
-            print("REPLY", r.status, bytes(r.body)[:600] if hasattr(r, 'body') else r, file=sys.stderr, flush=True)
-            return r
-        except Exception:
-            traceback.print_exc()
-            sys.stderr.flush()
-        return _orig(run)
-    _srv.App._call = staticmethod(_dbg)
-    from sv_inference.mesh import schema as _sc
-    def _eb(point_count, panoramas):  # DEBUG: main は mask を常に送る
-        out = [("positions", point_count * 12), ("colors", _sc.padded(point_count * 3))]
-        for pano in panoramas:
-            if pano.depth_source is None:
-                continue
-            n = pano.index
-            out += [(f"depth-{n}", _sc.GRID_PIXELS * 4), (f"count-{n}", _sc.GRID_PIXELS), (f"mask-{n}", _sc.GRID_PIXELS // 8)]
-            if pano.estimate:
-                out += [(f"estimate-{n}", _sc.GRID_PIXELS * 4), (f"rgb-{n}", _sc.GRID_PIXELS * 3)]
-        return out
-    _sc.expected_blobs = _eb
-    from sv_inference import input_job as _ij
-    for _k, _f in list(_ij.PARSERS.items()):
-        def _wrap(h, _f=_f):
-            try:
-                return _f(h)
-            except Exception as e:
-                import json as _j
-                print("SCHEMA", repr(e), _j.dumps(h)[:3000], file=sys.stderr, flush=True)
-                raise
-        _ij.PARSERS[_k] = _wrap
     return entry.main(rest)
 
 

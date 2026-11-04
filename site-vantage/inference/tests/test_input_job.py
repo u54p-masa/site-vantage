@@ -472,3 +472,37 @@ def test_ut_w1361_job_branches(tmp_path: Path) -> None:
     clock.now += 600  # close の後の上限の時間切れ(受け取られない結果は済んでから 10 分で消える)
     jobs.sweep()
     assert jobs.get(6) is None and not (tmp_path / "jobs" / "6").exists()
+
+
+def test_ut_2195_mask_blob_without_mask(tmp_path: Path) -> None:
+    """UT-2195 main の組む形(写り込みのマスクを行わないパノラマにも mask-<n> の塊を置き、見出しの mask は偽)の入力のジョブを開いて閉じられ、マスクは使わない。"""
+    from sv_inference.mesh import inputs, schema
+
+    pixels = schema.GRID_PIXELS
+    points = 10
+    # mesh-input.ts の buildMeshInput と同じ並び(schema.layout を使わずに組む)。
+    names = [("positions", points * 12), ("colors", schema.padded(points * 3)),
+             ("depth-0", pixels * 4), ("count-0", pixels), ("mask-0", pixels // 8)]
+    blobs, offset = [], 0
+    for name, length in names:
+        blobs.append({"name": name, "offset": offset, "length": length})
+        offset += length
+    h = mesh_inputs.header(points, panoramas=[
+        {"index": 0, "position": [0.0, 0.0, 0.0], "depthSource": "cloud", "mask": False, "estimate": False}],
+        hole_fill=False)
+    h["blobs"] = blobs
+    data = mesh_inputs.body(h)
+    assert len(data) == offset
+    runner = Runner()
+    jobs, table, _ = _jobs(tmp_path, runner)
+    _upload(jobs, 9, h, data)  # a: 開く(400 にならない)・塊
+    assert jobs.close(9, 3, len(data), mesh_inputs.sha(data)) == {"started": True}
+    _wait(lambda: table.answer(9)["state"] == "done")
+    parsed = schema.parse_header(h)  # b: 見出しの mask が偽なら塊があっても使わない
+    (tmp_path / "input.bin").write_bytes(data)
+    loaded = inputs.load(parsed, tmp_path / "input.bin")
+    assert loaded.grids[0].mask is None
+    short = mesh_inputs.mutate(h, blobs=blobs[:-1])  # c: mask-0 の塊を欠く見出しは 400
+    with pytest.raises(JobError) as err:
+        jobs.open(10, "meshBuild", short, offset - pixels // 8)
+    assert _status(err) == 400

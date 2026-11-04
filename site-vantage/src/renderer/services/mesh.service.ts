@@ -753,6 +753,11 @@ export class MeshService {
     }
   }
 
+  /** 一覧へ保存した行を足す(同じ ID の行は置き換える)。タイル化の保存(mesh-tiled.service.ts)が使う。 */
+  putItem(row: MeshListItem): void {
+    this.items.set(sortList([row, ...this.items().filter((i) => i.id !== row.id)]));
+  }
+
   /** ライブラリへ登録: 今の結果の GLB(削った面を除く)でアイテムの追加ダイアログを開く。 */
   async register(): Promise<void> {
     const r = this.result();

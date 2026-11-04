@@ -224,6 +224,9 @@ export function tiledStats(tiles: readonly TiledTile[], elapsedMs: number): Tile
 /** 置き場の書き込みの失敗の理由(空きの不足は disk、他は workWrite)。 */
 const storeFailure = (e: unknown): 'disk' | 'workWrite' => ((e as { reason?: unknown } | null)?.reason === 'disk' ? 'disk' : 'workWrite');
 
+/** 保存した結果を開いて変えていない(base があり dirty が偽の)目録か。途中の結果に数えない(機能設計 §18.9.5)。 */
+const savedUnchanged = (m: TiledManifest): boolean => m.work?.base !== undefined && !m.work.dirty;
+
 export class TiledService implements TiledBackendHooks {
   readonly #deps: TiledServiceDeps;
   readonly #uuid: () => string;
@@ -399,14 +402,14 @@ export class TiledService implements TiledBackendHooks {
     this.#plan = null;
     if (planExpired(held.plan, this.#now().getTime())) return err('aborted');
     if (this.#run !== null) return err('mesh', { reason: 'busy', owner: 'meshTiled' });
-    const exists = await this.#deps.store.exists(site.tiled).catch(() => false);
+    const { stored, pending } = await this.#stored(site);
     if (this.#site !== site) return err('aborted');
-    if (exists && !req.discard) return err('conflict');
+    if (pending && !req.discard) return err('conflict');
     const got = this.#deps.lock.acquire('meshTiled');
     if (got === null) return err('mesh', { reason: 'busy', ...busyOwner(this.#deps.lock) });
     const plan = held.plan;
     const manifest = this.#freshManifest(plan);
-    return this.#launch(site, plan, manifest, () => got.release(), exists);
+    return this.#launch(site, plan, manifest, () => got.release(), stored);
   }
 
   async resume(handle: number): Promise<Result<{ runId: string }>> {
@@ -1127,6 +1130,7 @@ export class TiledService implements TiledBackendHooks {
     if (read.state === 'none') return ok(null);
     if (read.state !== 'ok') return err('corrupt');
     const m = read.manifest;
+    if (savedUnchanged(m)) return ok(null);
     const bytes = await this.#deps.store.totalBytes(site.tiled).catch(() => 0);
     const state = m.work?.state ?? 'done';
     let resumable = false;
@@ -1138,6 +1142,17 @@ export class TiledService implements TiledBackendHooks {
       if (!r.ok && r.error.kind === 'mesh' && r.error.reason !== undefined) reason = r.error.reason as MeshTiledWorkSummary['reason'];
     }
     return ok({ state, counts: countTileStates(m.tiles), bytes, ...(m.work?.base === undefined ? {} : { base: m.work.base }), resumable, ...(reason === undefined ? {} : { reason }) });
+  }
+
+  /**
+   * 置き場があるか(stored)と、それが途中の結果か(pending)。保存した結果を開いて変えていない置き場(base があり dirty が偽)は
+   * 保存した結果そのものなので途中の結果に数えない(機能設計 §18.9.5。確かめずに捨ててよく、残っても起動のときの片付けが消す)。
+   */
+  async #stored(site: SiteState): Promise<{ stored: boolean; pending: boolean }> {
+    const stored = await this.#deps.store.exists(site.tiled).catch(() => false);
+    if (!stored) return { stored, pending: false };
+    const read = await this.#deps.store.readManifest(site.tiled).catch(() => ({ state: 'corrupt' }) as const);
+    return { stored, pending: !(read.state === 'ok' && savedUnchanged(read.manifest)) };
   }
 
   async openWork(handle: number): Promise<Result<MeshTiledOpened>> {
@@ -1155,11 +1170,11 @@ export class TiledService implements TiledBackendHooks {
     const site = this.#siteFor(handle);
     if (site === null) return err('aborted');
     if (this.#run !== null) return err('mesh', { reason: 'busy', owner: 'meshTiled' });
-    const exists = await this.#deps.store.exists(site.tiled).catch(() => false);
-    if (exists && !discard) return err('conflict');
+    const { stored, pending } = await this.#stored(site);
+    if (pending && !discard) return err('conflict');
     this.#closeWork();
     try {
-      if (exists) await this.#deps.store.discard(site.tiled);
+      if (stored) await this.#deps.store.discard(site.tiled);
     } catch (e) {
       return meshErr(storeFailure(e));
     }

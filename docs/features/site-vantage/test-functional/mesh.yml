@@ -1,0 +1,350 @@
+# test-functional.yml の分割パーツ(箱の中の点群のメッシュ化とパノラマによる修正。FT-1100〜FT-1149)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。手順 I・MB・MP・MR・SD、口 R・P は §2.9。クロップの口 C は §2.8。cleanup はすべて §2.6。
+# 正常系の基本だけを置く(異常系・負荷は後の段)。画面の部品がまだ無い振る舞いは FT-1140 以降に draft で置く。
+
+cases:
+  - id: FT-1100
+    title: 節に推論の部品の形と段階の予定が出て、クロップ中だけ「この範囲をメッシュ化」を押せる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-424"
+    design_ref: "functional-design.md §16.4.1, §16.8.2, §16.8.7"
+    precondition: "接続先: 偽。手順 I(gpu)と手順 L の後、F1 に手順 G。Mesh 部屋を開いて落ち着くのを待つ。"
+    steps:
+      - "mesh-section の有無と data-state、mesh-status、mesh-range・mesh-range-crop、mesh-plan の行、mesh-run の disabled、mesh-run-block を読む。"
+      - "crop-toggle を入れ、view-cropping が出るまで待つ。口 C の box、mesh-range、mesh-run の disabled を読む。"
+      - "crop-toggle を切る。mesh-range-crop と mesh-run の disabled を読む。"
+    expected:
+      - "節が出て、mesh-status が推論の部品の形(GPU を使う・Windows で直接)と使える状態を示す。"
+      - "クロップしていない間は mesh-range-crop がクロップの箱で範囲を決める旨を出し、mesh-run が無効で mesh-run-block に理由が出る。"
+      - "段階の予定に、読み取り・間引き・面張り・膜の削除・穴の補完・切り落とし・色付け・指摘の 8 つが並び、飛ばす印の付いた段階が無い。"
+      - "クロップを入れると mesh-range が口 C の box の 3 辺(m)を幅 × 奥行き × 高さで示し、mesh-run が有効になる。"
+      - "クロップを切ると mesh-run が無効に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-1101
+    title: 推論の部品を導入していない PC ではメッシュ化の節と見比べが出ない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-420"
+    design_ref: "functional-design.md §16.2.4, §16.8.7"
+    precondition: "接続先: 偽。手順 I を行わずに手順 L の後、F1 に手順 G。Mesh 部屋を開いて落ち着くのを待つ。"
+    steps:
+      - "crop-toggle を入れ、view-cropping が出るまで待つ。"
+      - "mesh-section・mesh-run・mesh-compare・mesh-compare-canvas の数を読む。"
+    expected:
+      - "mesh-section・mesh-run・mesh-compare・mesh-compare-canvas がどれも 0 個。"
+      - "点群の表示とクロップは変わらず使え、view-cropping が出ている。"
+    cleanup: "§2.6"
+
+  - id: FT-1102
+    title: 実行すると段階の名前と済んだ段階の数が進み、終わると未保存の結果が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-453, AC-448"
+    design_ref: "functional-design.md §16.8.2, §16.8.7, §16.10.1, §16.10.2"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)。"
+    steps:
+      - "mesh-run を押す。"
+      - "mesh-result が出るまで 1 秒ごとに mesh-stage の文字と口 R の meshRun の stage・読んだ点の数を控え、mesh-run・mesh-cancel の有無と、mesh-voxel・mesh-depth・mesh-density・mesh-distance・mesh-hole-fill の disabled を読む(上限 1,800 秒)。"
+      - "mesh-progress の有無、mesh-section の data-state、mesh-result-name、口 R の meshRun の state と meshLayer の faces を読む。"
+    expected:
+      - "実行の間は mesh-run が無く、mesh-progress と mesh-cancel が出て、条件の 5 つの欄が無効。"
+      - "mesh-stage が今の段階の名前と「済んだ段階 / 8」を出し、済んだ段階の数が減らずに増えていく。読み取りの間に読んだ点の数が 0 より大きくなる。"
+      - "終わると mesh-progress が消え、mesh-result が出て mesh-result-name が「未保存」。meshRun の state が done で、meshLayer の faces が 0 より大きい。"
+      - "条件の 5 つの欄が有効に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-1103
+    title: 結果の統計が出て、点群・メッシュ・重ねるを切り替えられ、重ねるの不透明度が効く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-441, AC-431"
+    design_ref: "functional-design.md §16.8.2, §16.8.3, §16.6"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。"
+    steps:
+      - "mesh-result の統計の行、mesh-display-cloud・mesh-display-mesh・mesh-display-overlay のどれが選ばれているか、mesh-opacity の値、口 R の meshLayer の faces を読む。view-canvas の画 S1 を撮る。"
+      - "mesh-display-cloud を押して画 S2、mesh-display-mesh を押して画 S3 を撮る。その都度 meshLayer を読む。"
+      - "mesh-display-overlay を押して画 S4 を撮る。mesh-opacity を 100% にして画 S5 を撮る。"
+    expected:
+      - "結果を出した時点は「重ねる」が選ばれ、mesh-opacity が 50%。"
+      - "統計に、使った点の数(全解像度と代表の 2 つ)、面の数(meshLayer の faces と同じ)、削った面の割合(密度・膜・人の数と %。人は 0)、補った面の割合、印の種類ごとの数、飛ばした段階、飛ばしたパノラマ、条件が出る。"
+      - "条件に Poisson 法の深さが「自動(n)」で n が 9〜12、データセットの名前 mesh-room、推論の部品の形が出る。"
+      - "S1 と S2、S2 と S3 はそれぞれ変わる(D ≥ 2)。S4 は S1 と変わらない(D ≤ 0.5)。S5 は S4 と変わる。"
+      - "切り替えの間、meshLayer は null にならず faces が変わらない。"
+    cleanup: "§2.6"
+
+  - id: FT-1104
+    title: 印の 4 種が種類ごとの数とスイッチで出て、切ると 3D の画から消え、入れると戻る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-443, AC-437, AC-445"
+    design_ref: "functional-design.md §16.8.4, §16.5.7"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。mesh-display-mesh を押し、落ち着くのを待つ。"
+    steps:
+      - "mesh-mark-far・mesh-mark-filled・mesh-mark-suspect・mesh-mark-pointed の行の名前、mesh-mark-count-<種類>、スイッチの checked、口 R の meshLayer の marks を読む。mesh-pointed-list の項目の数を読む。画 S0 を撮る。"
+      - "mesh-mark-filled の行のスイッチを切り、画 S1 を撮る。mesh-mark-count-filled と meshLayer を読む。"
+      - "スイッチを入れ直し、画 S2 を撮る。"
+    expected:
+      - "4 行が、点群から離れた面・補完で足した面・塞いだ疑いが残る面・指摘の名前で出て、スイッチがすべて入。"
+      - "mesh-mark-count-<種類> が meshLayer の marks の far・filled・suspect・pointed と同じ。filled が 0 より大きい。"
+      - "pointed が 0 より大きいときは mesh-pointed-list が出て項目が 1 つ以上ある。"
+      - "切ると S0 と S1 に差のある画素が 1 つ以上あり、数と meshLayer の marks は変わらない。入れ直すと S2 が S0 と変わらない(D ≤ 0.5)。"
+    cleanup: "§2.6"
+
+  - id: FT-1105
+    title: 見比べで写真と描画を並べる・重ねるに切り替えられ、割合とパノラマの選択と見回しが効き、3D に戻ると前の視点に戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-442"
+    design_ref: "functional-design.md §16.8.5"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。view-canvas の画 V0 を撮る。"
+    steps:
+      - "mesh-result の中の mesh-compare を押す。mesh-compare-canvas が出て mesh-compare-loading が消えるまで待つ。view-canvas の表示と mesh-compare-index を読む。"
+      - "mesh-compare-side を押し、画を撮る。canvas の左半分で左ドラッグで右へ 200 px 見回し、画を撮る。"
+      - "mesh-compare-overlay を押す。mesh-compare-ratio の値を読む。割合を 0 にして画 R0、100 にして画 R100 を撮る。"
+      - "mesh-compare-next を押し、mesh-compare-index と画を読む。"
+      - "mesh-compare-back を押す。落ち着くのを待ち、view-canvas の画 V1 を撮る。"
+    expected:
+      - "中央パネルが見比べの画面に替わり、mesh-compare-index が「1 / 3」。"
+      - "並べるでは canvas の左右の半分の両方に画がある。左半分の見回しで、左右の両方の半分の画が変わる(各半分で D ≥ 2)。"
+      - "重ねるにすると mesh-compare-ratio が出て 50。R0 と R100 は変わる(D ≥ 2)。"
+      - "次を押すと「2 / 3」になり画が変わる。"
+      - "戻ると見比べの画面が消えて view-canvas が出て、V1 が V0 と変わらない(D ≤ 0.5)。"
+    cleanup: "§2.6"
+
+  - id: FT-1106
+    title: 3D で面を選んで削ると表示と統計から消え、元に戻すで戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-446"
+    design_ref: "functional-design.md §16.8.6, §16.8.2"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。mesh-display-mesh を押して落ち着くのを待ち、口 R の meshLayer の faces を F0 と控える。"
+    steps:
+      - "mesh-select-mode を押す。手順 MP で画素 p を選んで押す。mesh-selected を読む。"
+      - "手順 MP の別の画素 q を Shift + クリックする。mesh-selected を読む。Escape を押して mesh-selected の有無を読む。"
+      - "p を押し直し、mesh-selected の数 N を控える。Delete を押す。meshLayer の faces と統計の面の数・人が削った面の数を読む。"
+      - "mesh-undo を押す。同じものを読む。"
+      - "p を押して Delete を押し、Ctrl + Z を押す。meshLayer の faces を読む。"
+    expected:
+      - "p を押すと mesh-selected が「選んだ面 N」の形で N > 0。Shift + クリックで N が増える。Escape で mesh-selected が消える。"
+      - "Delete の後は meshLayer の faces が F0 − N、統計の面の数が同じ値、人が削った面の数が N。"
+      - "mesh-undo の後は faces が F0、人が削った面の数が 0。Ctrl + Z でも faces が F0 に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-1107
+    title: 名前を付けて保存すると一覧に出て、再起動して開き直すと削った面・統計・印が同じで出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-449, AC-446"
+    design_ref: "functional-design.md §16.8.2, §16.9.1, §16.9.2"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。FT-1106 の手順で面を N 個選んで削る。"
+    steps:
+      - "mesh-save を押し、mesh-save-name の値を読む。値を「試験 保存」にして mesh-save-submit を押し、mesh-op が消えるまで待つ。"
+      - "mesh-result-name、mesh-undo の disabled、mesh-list-row の名前・面の数・日時を読む。口 R の meshLayer の faces と marks、統計の行を控える。"
+      - "アプリを閉じて手順 L をやり直し、F1 の行を押して Mesh 部屋を開き、落ち着くのを待つ。mesh-list-row を読む。"
+      - "その行を押し、mesh-result が出るまで待つ。mesh-result-name、meshLayer、統計の行を読む。"
+    expected:
+      - "既定の名前が「メッシュ YYYY-MM-DD hh:mm」の形で、押した時刻から 1 分以内。"
+      - "保存の後は mesh-result-name が「試験 保存」、mesh-undo が無効。mesh-list-row が 1 行で、名前・面の数(meshLayer の faces と同じ)・保存した日時を出す。"
+      - "再起動の後も mesh-list-row が同じ名前・面の数で出る。"
+      - "開き直すと mesh-result-name が「試験 保存」、meshLayer の faces と marks、統計の面の数・人が削った面の数・条件が保存の前に控えた値と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-1108
+    title: 同じ名前の保存は上書きを確かめ、未保存の変更を閉じると捨ててよいかを確かめ、一覧から確かめて削除できる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-450"
+    design_ref: "functional-design.md §16.8.2, §16.9.2"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。FT-1107 の手順 1 で「試験 上書き」として保存する。"
+    steps:
+      - "mesh-save を押し、名前を「試験 上書き」のまま mesh-save-submit を押す。dialog の有無を読み、dialog-cancel を押す。mesh-list-row の数と日時を読む。"
+      - "同じく保存し、dialog-confirm を押す。mesh-op が消えるまで待ち、mesh-list-row の数と日時を読む。"
+      - "手順 MP で面を 1 つ選んで Delete を押す。mesh-close を押し、dialog の有無を読んで dialog-cancel を押す。mesh-result の有無を読む。"
+      - "mesh-close を押して dialog-confirm を押す。mesh-result・mesh-run の有無と口 R の meshLayer を読む。"
+      - "行の mesh-list-menu を押し、mesh-list-delete を押す。dialog の有無を読んで dialog-remove を押す。mesh-list-row の数を読む。"
+    expected:
+      - "同じ名前で保存すると上書きを確かめる dialog が出る。取りやめると行は 1 つのままで日時が変わらない。"
+      - "上書きを確かめると行は 1 つのままで、保存した日時が新しくなる。"
+      - "削った面のある結果を閉じようとすると捨ててよいかを確かめる dialog が出て、取りやめると mesh-result が残る。"
+      - "確かめて閉じると mesh-result が消えて mesh-run が出て、meshLayer が null。"
+      - "削除は dialog で確かめた後に行い、mesh-list-row が 0 行になる。"
+    cleanup: "§2.6"
+
+  - id: FT-1109
+    title: 条件を変えてやり直すと、確かめの後に結果の箱で作り直され、密度の割合を上げると面が減るか変わらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-447, AC-432"
+    design_ref: "functional-design.md §16.8.2, §16.10.1"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。口 R の meshLayer の faces を F0 と控える。"
+    steps:
+      - "手順 MP で面を 1 つ選んで Delete を押す。crop-toggle を切る。"
+      - "mesh-density を 5% にする。mesh-rerun を押し、dialog の有無を読んで dialog-confirm を押す。"
+      - "mesh-result が出るまで待つ(上限 1,800 秒)。統計の条件・人が削った面の数、meshLayer の faces を読む。"
+    expected:
+      - "人が面を削った結果のやり直しは、捨ててよいかを確かめる dialog の後に始まる。"
+      - "クロップを切っていても始まり、mesh-progress を経て mesh-result が出る。"
+      - "新しい結果の条件の削る密度の下位の割合が 5%、人が削った面の数が 0、meshLayer の faces が F0 以下。"
+    cleanup: "§2.6"
+
+  - id: FT-1110
+    title: 条件を変えると保存され、再起動しても引き継がれ、穴の補完を切ると段階の予定に飛ばす旨が出る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-448"
+    design_ref: "functional-design.md §16.6, §16.8.2"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)。"
+    steps:
+      - "mesh-conditions を開き、各欄の値と選べる値を読む。"
+      - "mesh-voxel を 3 cm、mesh-depth を 10、mesh-density を 2%、mesh-distance を 8 cm にし、mesh-hole-fill を切る。mesh-plan の穴の補完の行を読む。"
+      - "アプリを閉じて手順 L をやり直し、Mesh 部屋を開く。mesh-conditions の各欄の値と mesh-plan の行を読む。"
+    expected:
+      - "既定はボクセル 2 cm・深さ 自動・密度 1%・距離 5 cm・穴の補完 入。選べる値は §16.6 の範囲と刻みの内だけ。"
+      - "穴の補完を切ると、段階の予定の穴の補完に飛ばす旨と理由(条件で切った)が出る。"
+      - "再起動の後も 3 cm・10・2%・8 cm・切が出て、穴の補完が飛ばす段階のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-1111
+    title: PLY に書き出すと、削った面を除いたメッシュがサイト座標・頂点の色付きで書かれ、箱の外に頂点が無い
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-452, AC-438"
+    design_ref: "functional-design.md §16.9.4, §16.5.8"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。FT-1106 の手順で面を N 個削り、口 R の meshLayer の faces を F1 と控える。FT-1107 の手順 1 で「試験 PLY」として保存する。手順 SD。"
+    steps:
+      - "mesh-ply を押し、mesh-op が消えるまで待つ。手順 SD の既定のファイル名を読む。"
+      - "書いたファイルの頭書きと、頂点・面・色の数、頂点の座標を読む。"
+      - "mesh-op-error の有無と meshLayer の faces を読む。"
+    expected:
+      - "既定のファイル名が「試験 PLY.ply」。"
+      - "頭書きが binary_little_endian で、頂点の x・y・z が double、red・green・blue が 8 ビット。"
+      - "面の数が F1。頂点の色の数が頂点の数と同じ。"
+      - "頂点がすべて BM の箱(サイト座標、各辺 ±0.1 mm)の内にある。"
+      - "mesh-op-error が無く、meshLayer の faces が F1 のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-1112
+    title: 結果をライブラリへ登録するとアイテムの一覧に出て、別のサイトに配置して表示でき、結果を消してもアイテムが残る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-451"
+    design_ref: "functional-design.md §16.9.3"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。FT-1107 の手順 1 で「試験 登録」として保存する。"
+    steps:
+      - "mesh-register を押し、item-dialog が出るまで待つ。item-file の名前と item-title の値を読む。item-submit を押し、item-dialog が消えるまで待つ。"
+      - "右パネルの「ライブラリ」のタブで library-item の題を読む。"
+      - "Alpha 現場を開いて落ち着くのを待つ。library-item を view-canvas の点の画素へドラッグして放し、place-dialog の place-submit を押す。「3D モデル」のタブで、3D モデルの口の行の題と読み込みの状態を読む。"
+      - "Mesh 部屋を開き、保存した結果を一覧から削除する(FT-1108 の手順 5)。ライブラリのタブの library-item を読む。"
+    expected:
+      - "item-file が「試験 登録.glb」、item-title が「試験 登録」で、ファイルの選択を経ずに開く。"
+      - "登録の後、library-item に「試験 登録」が 1 つ出る。"
+      - "Alpha 現場で配置すると、行の題が「試験 登録」で読み込みの状態が loaded。"
+      - "結果を削除した後も library-item に「試験 登録」が残る。"
+    cleanup: "§2.6"
+
+  - id: FT-1113
+    title: CPU のみの形では GPU の要る段階を飛ばす旨が実行の前に出て、実行でき、飛ばした段階が統計に残る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-421, AC-423, AC-436"
+    design_ref: "functional-design.md §16.2.4, §16.4.1, §16.8.2"
+    precondition: "接続先: 偽。手順 I(cpu)の後、Mesh 部屋に手順 MB(箱は BM)。"
+    steps:
+      - "mesh-status、mesh-plan の行、mesh-plan-mask、mesh-run の disabled を読む。AI のラベル付けの節(§14.5.2)の状態の文を読む。"
+      - "手順 MR。統計の飛ばした段階、mesh-mark-count-filled・mesh-mark-count-pointed、口 R の meshLayer の faces を読む。mesh-compare が押せるかを読む。"
+    expected:
+      - "mesh-status が CPU のみの形を示す。段階の予定で穴の補完と指摘に飛ばす旨と理由が付き、mesh-plan-mask が写り込みを外さない旨を出す。mesh-run は有効。"
+      - "AI のラベル付けの節が、CPU のみの形では使えない理由を出す。"
+      - "結果が出て meshLayer の faces が 0 より大きい。統計の飛ばした段階に穴の補完・指摘とその理由、写り込みを外さなかった旨が出る。"
+      - "補完で足した面と指摘の数が 0。mesh-compare は押せる。"
+    cleanup: "§2.6"
+
+  - id: FT-1114
+    title: 実行を取り消すと 10 秒以内に実行の前へ戻り、結果が作られない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-454"
+    design_ref: "functional-design.md §16.10.1, §16.10.3"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)。"
+    steps:
+      - "mesh-run を押す。口 R の meshRun の stage が面張りの段階になるまで待つ。"
+      - "mesh-cancel を押し、時刻を控える。mesh-run が有効で出るまで待ち、時刻を控える。"
+      - "mesh-result・mesh-progress の有無、mesh-list-row の数、口 R の meshLayer を読む。"
+    expected:
+      - "押してから mesh-run が有効で出るまで 10 秒以内。"
+      - "mesh-result と mesh-progress が無く、mesh-list-row が 0 行、meshLayer が null。"
+    cleanup: "§2.6"
+
+  # ---- 画面の部品がまだ無い振る舞い(部品ができたら手順を書いて active にする) ----
+
+  - id: FT-1140
+    title: 範囲の行に使うパノラマの枚数が出る
+    origin: agent
+    status: draft
+    priority: normal
+    req_ref: "AC-427"
+    design_ref: "functional-design.md §16.8.2"
+    note: "範囲の行のパノラマの枚数が未実装(タスク 20261103-site-vantage-mesh-reconstruction §4.3)。"
+
+  - id: FT-1141
+    title: 見比べの画面の描画で面を選んで削ると、3D 表示と統計にも反映される
+    origin: agent
+    status: draft
+    priority: normal
+    req_ref: "AC-446"
+    design_ref: "functional-design.md §16.8.5, §16.8.6"
+    note: "見比べの画面の中の「面を削る」が未実装(タスク §4.3)。"
+
+  - id: FT-1142
+    title: 3D 表示の使ったパノラマの印を押すと、そのパノラマで見比べの画面が開き、飛ばしたパノラマの印は薄い
+    origin: agent
+    status: draft
+    priority: normal
+    req_ref: "AC-442"
+    design_ref: "functional-design.md §16.8.3, §16.8.5"
+    note: "3D のパノラマの印のクリックで見比べを開く操作が未実装(タスク §4.3)。"
+
+  - id: FT-1143
+    title: 指摘の文を押すと、そのパノラマで見比べの画面が開き、指摘の箱へ向く
+    origin: agent
+    status: draft
+    priority: normal
+    req_ref: "AC-445"
+    design_ref: "functional-design.md §16.8.4, §16.8.5"
+    note: "指摘の文のクリックで箱へ向ける操作が未実装(タスク §4.3)。"
+
+  - id: FT-1144
+    title: 実行の間、進捗に経過時間が毎秒出る
+    origin: agent
+    status: draft
+    priority: normal
+    req_ref: "AC-453"
+    design_ref: "functional-design.md §16.10.2"
+    note: "経過時間の毎秒の描き直しが未実装(タスク §4.3)。"
+
+  - id: FT-1145
+    title: GPU の無い PC で導入の前の点検が「CPU のみで導入する」を出し、同意の後にモデルを取らずに導入できる
+    origin: agent
+    status: draft
+    priority: normal
+    req_ref: "AC-421, AC-422"
+    design_ref: "functional-design.md §16.2.1, §16.2.2"
+    note: "GPU を欠く点検と CPU のみの配布物を E2E で作る口が §2 に無い(要確認)。"
