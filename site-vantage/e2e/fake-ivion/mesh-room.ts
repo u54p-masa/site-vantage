@@ -210,7 +210,7 @@ export async function meshRoomSite(kind: MeshRoomKind, dir: string, options: Mes
   };
   const panos: PanoDef[] = [];
   for (const [i, p] of panoramas.entries()) {
-    panos.push({ datasetKey: def.key, number: i + 1, bytes: await roomNvr(spec, p), pose: { location: { x: p[0], y: p[1], z: p[2] }, orientation: { x: 0, y: 0, z: 0, w: 1 } } });
+    panos.push({ datasetKey: def.key, number: i + 1, bytes: await roomNvr(spec, p), pose: { scs_location: [p[0], p[1], p[2]], scs_orientation: [1, 0, 0, 0] } });
   }
   // 階 1: 床の矩形(局所の 4 隅をサイトへ)と床・天井の高さ。
   const corners = ([[0, 0, 0], [spec.size[0], 0, 0], [spec.size[0], spec.size[1], 0], [0, spec.size[1], 0]] as Vec3[]).map((c) => {

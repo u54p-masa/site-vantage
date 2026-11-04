@@ -1,6 +1,6 @@
 // 画像の一覧の読みと .nvr の取得(詳細設計 §15.6.1、機能設計 §14.8)。SiteSession の PinSource の口だけを使い、
 // 署名付き URL への差し込みと PIN したサイトのキャッシュの記録からの読みは SiteSession の側に任せる。キャッシュへは書かない。
-// 画像の一覧の位置と向きの項目の読みは parseImageRow の 1 か所に閉じる(§15.16 の未決。決めた形は下の IMAGE_ROW の注記)。
+// 画像の一覧の位置と向きの項目の読みは parseImageRow の 1 か所に閉じる(kke の実物の形 scs_location・scs_orientation。下の IMAGE_ROW の注記)。
 import type { QuatTuple, Vec3Tuple } from '../../shared/ai-api.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
 import { isPanoPath } from '../cache/pin-job.ts';
@@ -34,26 +34,26 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 
 /**
  * images の 1 行の型を読む。データセットの所属は見ない(listPanoramas が見る)。
- * IMAGE_ROW: 位置と向きは IVION の SDK の ImageInterface(LocationInterface)と同じ名前と座標系とし、
- * location `{x, y, z}`(サイト座標のカメラの中心)・orientation `{x, y, z, w}`(サイト座標、局所 → サイト)を読む。
- * 四元数は正規化して [w, x, y, z] に並べ替える。hidden は真偽値でなければ偽。
+ * IMAGE_ROW: 位置と向きは kke の実物の IVION の images の行(2026-11-04 に確かめた)の `scs_location`(数値 3 つの配列。サイト座標のカメラの中心、m)と
+ * `scs_orientation`(数値 4 つの配列 [w, x, y, z]。サイト座標の局所 → サイトの回転)を読む。どちらもデータセットの `site_transform` を当て済みの値なので、
+ * ここでは座標変換を当てない(dataset_location・dataset_orientation は読まない)。四元数は正規化する。hidden は真偽値でなければ偽。
  */
 export function parseImageRow(row: unknown): PanoImage | null {
   if (!isRecord(row)) return null;
-  const { id, dataset_id: datasetId, storage_file_path: storagePath, hidden, location, orientation } = row;
+  const { id, dataset_id: datasetId, storage_file_path: storagePath, hidden, scs_location: location, scs_orientation: orientation } = row;
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || typeof datasetId !== 'number' || !Number.isSafeInteger(datasetId) || typeof storagePath !== 'string') return null;
   if (!isPanoPath(storagePath)) return null;
-  if (!isRecord(location) || !finite(location['x']) || !finite(location['y']) || !finite(location['z'])) return null;
-  if (!isRecord(orientation)) return null;
-  const { x: qx, y: qy, z: qz, w: qw } = orientation;
-  if (!finite(qw) || !finite(qx) || !finite(qy) || !finite(qz)) return null;
+  if (!Array.isArray(location) || location.length !== 3 || !location.every(finite)) return null;
+  if (!Array.isArray(orientation) || orientation.length !== 4 || !orientation.every(finite)) return null;
+  const [qw, qx, qy, qz] = orientation as [number, number, number, number];
   const n = Math.hypot(qw, qx, qy, qz);
   if (!(n > 1e-9)) return null;
+  const [x, y, z] = location as [number, number, number];
   return {
     imageId: id,
     datasetId,
     storagePath,
-    position: [location['x'], location['y'], location['z']],
+    position: [x, y, z],
     quaternion: [qw / n, qx / n, qy / n, qz / n],
     hidden: hidden === true,
   };

@@ -89,7 +89,7 @@ export function isPanoPath(path: string): boolean {
 }
 
 /**
- * images の本文をパノラマの表示の一覧に要る項目(id・dataset_id・hidden・location・orientation)だけへ削り、storage_file_path をファイル名だけにする
+ * images の本文をパノラマの表示の一覧に要る項目(id・dataset_id・hidden・scs_location・scs_orientation)だけへ削り、storage_file_path をファイル名だけにする
  * (点群の側の記録に storage_prefix を置かない。詳細設計 §21.3.4)。読めなければ null。
  */
 export function viewImagesBody(body: Uint8Array): Uint8Array | null {
@@ -106,7 +106,7 @@ export function viewImagesBody(body: Uint8Array): Uint8Array | null {
     const r = row as Record<string, unknown>;
     const path = r['storage_file_path'];
     if (typeof path !== 'string') continue;
-    out.push({ id: r['id'], dataset_id: r['dataset_id'], storage_file_path: path.slice(path.lastIndexOf('/') + 1), hidden: r['hidden'], location: r['location'], orientation: r['orientation'] });
+    out.push({ id: r['id'], dataset_id: r['dataset_id'], storage_file_path: path.slice(path.lastIndexOf('/') + 1), hidden: r['hidden'], scs_location: r['scs_location'], scs_orientation: r['scs_orientation'] });
   }
   return new TextEncoder().encode(JSON.stringify(out));
 }

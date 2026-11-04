@@ -228,7 +228,7 @@ CREATE INDEX edit_log_record ON edit_log (record_id, at);
 
 #### 16.12.1. 段取り(`PlateRun`)
 
-1. 準備: `plates:prepare` → `PlateRun` がプレートの worker に `begin`(§15.7.4 の形。§15.16.1 の `runId` には `plates:prepare` の `runId` を入れる)を送る。`plates:prepare` の返す `panoramas` は、main が §15.6.1 の画像の一覧(`location`・`orientation` を `parseImageRow` で読む)から、`SiteSession.datasetViews()` の準備できたデータセットに属し非表示でないものに絞って作る(`SiteSession.listDatasets` を呼ばない。§15.16.1)。
+1. 準備: `plates:prepare` → `PlateRun` がプレートの worker に `begin`(§15.7.4 の形。§15.16.1 の `runId` には `plates:prepare` の `runId` を入れる)を送る。`plates:prepare` の返す `panoramas` は、main が §15.6.1 の画像の一覧(`scs_location`・`scs_orientation` を `parseImageRow` で読む)から、`SiteSession.datasetViews()` の準備できたデータセットに属し非表示でないものに絞って作る(`SiteSession.listDatasets` を呼ばない。§15.16.1)。
 2. 探す: 対象を `pano-order.ts` で並べ、パノラマ i の `plates:detect-pano` の応答の後に i + 1 の `plates:detect-pano` を出してから(先読み 1 枚)、i の点の読み込み(`plate-nodes.ts` の判定で `need` → `cloud:read-node` → `node`)→ `platePano` → `plateShapes` → `plates:crop`(属させた写りだけ)→ `plateCrops` を行う。写りが 0 のパノラマは点を読まない。
 3. まとめる: 全部の後に `cluster` → `clusters`。
 4. 読む: まとめを順に 1 つずつ、§16.7.2 の写りの順に `plates:read` を出す。main は 1 回の `plates:read` で `vlm` と `ocr` の 2 つのジョブを別の通り道で同時に投入し、両方を待って照合する。

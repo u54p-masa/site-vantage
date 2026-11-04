@@ -152,7 +152,7 @@ export function bimRoomSite(o: { readonly objects: boolean; readonly spacing: nu
     datasetKey: key,
     number: k + 1,
     bytes: panoBytes(p.imageId),
-    pose: { location: { x: p.position[0], y: p.position[1], z: p.position[2] }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+    pose: { scs_location: [p.position[0], p.position[1], p.position[2]], scs_orientation: [1, 0, 0, 0] },
   }));
 
   const id = objects ? BIM_OBJECTS_SITE_ID : BIM_SITE_ID;

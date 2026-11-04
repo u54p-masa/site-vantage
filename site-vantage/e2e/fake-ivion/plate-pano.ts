@@ -159,8 +159,8 @@ export async function platePanoNvr(): Promise<Buffer> {
 
 /** パノラマの位置と向き(サイト座標)。 */
 export const PLATE_POSE: PanoPose = {
-  location: { x: PLATE_CAMERA[0] + PLATE_SHIFT[0], y: PLATE_CAMERA[1] + PLATE_SHIFT[1], z: PLATE_CAMERA[2] + PLATE_SHIFT[2] },
-  orientation: { x: QUAT[1], y: QUAT[2], z: QUAT[3], w: QUAT[0] },
+  scs_location: [PLATE_CAMERA[0] + PLATE_SHIFT[0], PLATE_CAMERA[1] + PLATE_SHIFT[1], PLATE_CAMERA[2] + PLATE_SHIFT[2]],
+  scs_orientation: [QUAT[0], QUAT[1], QUAT[2], QUAT[3]],
 };
 
 /** 板の中心(サイト座標)。 */

@@ -486,11 +486,11 @@ test.describe('見本のパノラマ(偽 IVION)', () => {
     expect(level?.format).toBe('equirect');
     if (level?.format !== 'equirect') return;
     expect([level.width, level.height]).toEqual([4096, 2048]);
-    const q = [AI_POSE.orientation.w, AI_POSE.orientation.x, AI_POSE.orientation.y, AI_POSE.orientation.z] as const;
+    const q = AI_POSE.scs_orientation;
     const inverse = [q[0], -q[1], -q[2], -q[3]] as const;
     /** サイト座標の点の方向の正距円筒の画素の色。 */
     const colorAt = (site: readonly [number, number, number]): number[] => {
-      const p = [AI_POSE.location.x, AI_POSE.location.y, AI_POSE.location.z];
+      const p = [...AI_POSE.scs_location];
       const local = rotateByQuat(inverse, [site[0] - p[0]!, site[1] - p[1]!, site[2] - p[2]!]);
       const [x, y] = equirectPosition(4096, 2048, local);
       const i = (Math.floor(y) * 4096 + Math.floor(x)) * 3;
@@ -515,10 +515,10 @@ test.describe('プレートの見本のパノラマ(偽 IVION。§16.13)', () =>
     const decoder = await createTileDecoder({ jpeg: wasm(DECODER_WASM_SOURCES.jpeg), webp: wasm(DECODER_WASM_SOURCES.webp) });
     const level = await readNvrLevel(bytes, decoder);
     if (level?.format !== 'equirect') throw new Error('equirect でない');
-    const q = [PLATE_POSE.orientation.w, PLATE_POSE.orientation.x, PLATE_POSE.orientation.y, PLATE_POSE.orientation.z] as const;
+    const q = PLATE_POSE.scs_orientation;
     const inverse = [q[0], -q[1], -q[2], -q[3]] as const;
     const colorAt = (site: readonly [number, number, number]): number[] => {
-      const p = [PLATE_POSE.location.x, PLATE_POSE.location.y, PLATE_POSE.location.z];
+      const p = [...PLATE_POSE.scs_location];
       const local = rotateByQuat(inverse, [site[0] - p[0]!, site[1] - p[1]!, site[2] - p[2]!]);
       const [x, y] = equirectPosition(4096, 2048, local);
       const i = (Math.floor(y) * 4096 + Math.floor(x)) * 3;

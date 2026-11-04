@@ -15,8 +15,8 @@ const row = (id: number, datasetId = 1, extra: Record<string, unknown> = {}) => 
   dataset_id: datasetId,
   storage_file_path: `7/datasets_web/p/pano/${id}.nvr`,
   hidden: false,
-  location: { x: id, y: 2, z: 1.5 },
-  orientation: { x: 0, y: 0, z: 0, w: 1 },
+  scs_location: [id, 2, 1.5],
+  scs_orientation: [1, 0, 0, 0],
   ...extra,
 });
 
@@ -97,7 +97,7 @@ const pinned = (over: Partial<ViewerPinStore> = {}): ViewerPinStore => ({ images
 describe('UT-2915 panoramas は接続中は images を 1 回だけ読み、撮影位置と向きの分かる表示できるデータセットの行を返す', () => {
   it('storagePath を出さず、データセットの絞り込みと行の読み方は listPanoramas のまま', async () => {
     const { s } = service();
-    const src = source([row(1), row(2, 3), row(3, 1, { location: null }), row(4, 2, { hidden: true })]);
+    const src = source([row(1), row(2, 3), row(3, 1, { scs_location: null }), row(4, 2, { hidden: true })]);
     s.siteOpened({ handle: 5, source: src, pinned: null, offline: false });
     const a = await s.panoramas(5);
     const b = await s.panoramas(5);
@@ -168,7 +168,7 @@ describe('UT-2919 PIN に無い .nvr は接続中だけ IVION から読み、キ
 describe('UT-2920 一覧に無い画像は notFound', () => {
   it('撮影位置の無い行の画像と知らない ID', async () => {
     const { s } = service();
-    s.siteOpened({ handle: 5, source: source([row(1), row(2, 1, { orientation: null })]), pinned: null, offline: false });
+    s.siteOpened({ handle: 5, source: source([row(1), row(2, 1, { scs_orientation: null })]), pinned: null, offline: false });
     expect(await s.panoImage({ handle: 5, imageId: 2, stage: 'coarse' })).toEqual({ ok: false, error: { kind: 'notFound' } });
     expect(await s.panoImage({ handle: 5, imageId: 99, stage: 'coarse' })).toEqual({ ok: false, error: { kind: 'notFound' } });
   });

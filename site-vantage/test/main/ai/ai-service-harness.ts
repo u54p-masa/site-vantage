@@ -25,8 +25,8 @@ export const imageRow = (id: number, over: Record<string, unknown> = {}): Record
   dataset_id: 1,
   storage_file_path: `${SITE}/p1/pano/${id}.nvr`,
   hidden: false,
-  location: { x: id, y: 2, z: 3 },
-  orientation: { x: 0, y: 0, z: 0, w: 1 },
+  scs_location: [id, 2, 3],
+  scs_orientation: [1, 0, 0, 0],
   ...over,
 });
 
