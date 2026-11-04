@@ -205,7 +205,7 @@ export class PanoViewService {
 ```
 
 - サイトの番号(`SiteService.handle`)が替わると、一覧を `viewerPanoramas` で読み直し、点群の表示へ戻す。データセットの表示の切り替えで `panos` が替わり、今のパノラマが外れれば戻す。
-- `open`: 世代を進め、`viewerPanoramas` の一覧から対象を引き、`viewerPanoImage(coarse)` → `createImageBitmap(Blob)` → 世代が同じなら `port.enter`(点群からなら `enterLook(port.cloudCamera())`、パノラマからなら今の向き、`look.target` があれば `lookToward`)、`stage = 'coarse'`。続けて `fine` を求め、世代が同じなら `port.setImage`・`stage = 'fine'`。粗い写真の失敗は `NoticeService` へ `panoView.failed` を出して `false`。
+- `open`: 世代を進め、`viewerPanoramas` の一覧から対象を引き、`viewerPanoImage(coarse)` → `createImageBitmap(Blob)` → 世代が同じなら `port.enter`(点群からなら `enterLook(port.cloudCamera())`、パノラマからなら今の向き、`look.target` があれば `lookToward`)、`stage = 'coarse'`。続けて `fine` を求め、世代が同じなら `port.setImage`・`stage = 'fine'`。粗い写真の失敗は `NoticeService` へ `notice.panoViewFailed` を出して `false`。
 - 隣の印は `neighbours(panos, current)` を `footprint`(階は `DollhouseService.floors()`)へ置いて渡す。
 
 #### 21.4.6. `floor-map-geom.ts`(純関数)
@@ -239,7 +239,7 @@ export const MAP_MIN_HEIGHT_M = 2; export const MAP_MAX_HEIGHT_M = 5000; export 
 
 #### 21.4.8. Viewport とメニューとプレート
 
-- 右上の道具: `view-kind-cloud`・`view-kind-pano`(`[disabled]` は表示するパノラマが無い・入れない間)・`pano-markers-toggle`。左上の札 `pano-label`(パノラマの表示の間)。`blocked` は `volume.measuring() || mesh.selecting() || scene.mode() === 'relocate'`。
+- 右上の道具: `view-kind-cloud`・`view-kind-pano`(`[disabled]` は表示するパノラマが無い・入れない間)・`pano-markers-toggle`。パノラマの表示の間は `view-mode-normal`・`view-mode-dollhouse` を `disabled` にし、`view-fit` は `back()` の後に全体を収める。パノラマの表示へ入ったとき `DollhouseService` がドールハウスなら `setMode('normal')` を呼ぶ。左上の札 `pano-label`(パノラマの表示の間)。`blocked` は `volume.measuring() || mesh.selecting() || scene.mode() === 'relocate'`。
 - メニュー: `ViewMenu` に入力 `pano`(真で「パノラマで見る」を先頭に出す)と `place`(偽で 3D モデルの 3 項目を出さない)を足し、`ViewMenuItem` に `'pano'` を足す。Viewport の `openMenu` は `canPlace()` か「表示するパノラマがあり入れる」のときに開く。選ぶと、開いた位置の点群の印(`PanoViewController.markerAt`)か、当たりの点に最も近いパノラマを開く(当たりが無ければ何もしない)。
 - プレート: `PlateFlyRequest` に `pano: { readonly imageId: number } | null` を足す(代表の読み、無ければ最初の読み)。Viewport の飛ぶの effect は、`pano` があり `PanoViewService.has(id)` で入れるなら `open(id, { target: center })`、開けなければ(`false`)飛ぶ。
 - 試験の口 `panoView()`: `{ kind, currentId, stage, loading, look, position, markers: [{ imageId, x, y }], panos }`。

@@ -259,8 +259,8 @@ interface MenuState {
             <button type="button" class="btn" data-testid="pano-markers-toggle" [class.on]="panoView.showMarkers()" [attr.aria-pressed]="panoView.showMarkers()" [title]="i18n.t('panoView.markersTitle')" (click)="panoView.showMarkers.set(!panoView.showMarkers())">{{ i18n.t('panoView.markers') }}</button>
           }
           <div class="modes" role="group" [attr.aria-label]="i18n.t('view.modeLabel')">
-            <button type="button" class="btn" data-testid="view-mode-normal" [class.on]="!dollhouse.isDollhouse()" [attr.aria-pressed]="!dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle()" (click)="dollhouse.setMode('normal')">{{ i18n.t('view.modeNormal') }}</button>
-            <button type="button" class="btn" data-testid="view-mode-dollhouse" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle()" (click)="dollhouse.setMode('dollhouse')">{{ i18n.t('view.modeDollhouse') }}</button>
+            <button type="button" class="btn" data-testid="view-mode-normal" [class.on]="!dollhouse.isDollhouse()" [attr.aria-pressed]="!dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" (click)="dollhouse.setMode('normal')">{{ i18n.t('view.modeNormal') }}</button>
+            <button type="button" class="btn" data-testid="view-mode-dollhouse" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" (click)="dollhouse.setMode('dollhouse')">{{ i18n.t('view.modeDollhouse') }}</button>
           </div>
           @if (volume.measuring()) {
             <div class="seg" role="group">
@@ -268,7 +268,7 @@ interface MenuState {
               <button type="button" class="btn" data-testid="view-3d" [class.btn-primary]="!volume.plan()" [attr.aria-pressed]="!volume.plan()" (click)="volume.setPlan(false)">{{ i18n.t('volume.view3d') }}</button>
             </div>
           }
-          <button type="button" class="btn" data-testid="view-fit" (click)="controller()?.fitSite()">{{ i18n.t('view.fit') }}</button>
+          <button type="button" class="btn" data-testid="view-fit" (click)="panoView.back(); controller()?.fitSite()">{{ i18n.t('view.fit') }}</button>
         </div>
         @if (panoView.current(); as p) {
           <div class="mode-label pano-label" data-testid="pano-label" [attr.data-stage]="panoView.stage()">{{ i18n.t('panoView.label', { dataset: datasetLabel(p.datasetId), id: p.imageId }) }}・{{ i18n.t(panoView.stage() === 'fine' ? 'panoView.stageFine' : 'panoView.stageCoarse') }}</div>
@@ -481,6 +481,13 @@ export class Viewport implements OnDestroy {
     effect(() => {
       const blocked = this.volume.measuring() || this.mesh.selecting() || this.#scene.mode() === 'relocate';
       untracked(() => this.panoView.blocked.set(blocked));
+    });
+    // ドールハウス表示の間に入ったら、表示の種類の状態も通常へ戻す(3D 表示は PanoViewController が入る前に通常へ戻している)。
+    effect(() => {
+      const pano = this.panoView.kind() === 'pano';
+      untracked(() => {
+        if (pano && this.dollhouse.isDollhouse()) this.dollhouse.setMode('normal');
+      });
     });
     effect(() => {
       const c = this.controller();

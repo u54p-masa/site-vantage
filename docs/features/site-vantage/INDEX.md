@@ -175,12 +175,12 @@
 | | 　14.2. 保存先の口の型 (L85) | 7.7KB | storage-provider.ts の契約。保存先の実装はこの形を満たし、メインの他の部品は実装… |
 | | 　14.3. ローカルの保存先 (L199) | 11.3KB | 置き場の並びの正は機能設計 §13.5.1。根は <userData/model3d/。 |
 | | 　14.4. IPC のチャネルと検証 (L281) | 6.7KB | 口の一覧と役割の正は機能設計 §13.7。すべて ipcRenderer.invoke で、戻りは … |
-| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 26.9KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323)。 |
+| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 27.2KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323)。 |
 | | 21. パノラマの表示と 2D フロアマップ (L3) | 0.1KB |  |
 | | 　21.1. ファイル構成 (L7) | 2.6KB | ファイル | 新規 / 変更 | 中身 | |
 | | 　21.2. 共有の型(`src/shared/viewer-api.ts`) (L37) | 2.1KB | export const VIEWER_CHANNELS = { panoramas: 'viewe… |
 | | 　21.3. main (L63) | 6.2KB | export interface ViewerPinStore { |
-| | 　21.4. renderer (L123) | 13.0KB | export const PANO_FOV_MIN = 30; export const PANO_… |
+| | 　21.4. renderer (L123) | 13.2KB | export const PANO_FOV_MIN = 30; export const PANO_… |
 | | 　21.5. 定数 (L247) | 0.5KB | 名前 | 値 | 場所 | |
 | | 　21.6. 単体試験の方針 (L260) | 1.0KB | 純関数(viewer-api.ts・gridmap.ts の gridmapYamlPath・par… |
 | | 　21.7. E2E の見本 (L268) | 1.0KB | 見本のサイト e2e/fake-ivion/pano-map-site.ts(ID 140、「地図棟… |
@@ -449,19 +449,19 @@
 | | 　13.5. ローカルの保存先 (L171) | 6.0KB | userData の下に次の形で置く。placements/<鍵/ が mmview2 の S3 の… |
 | | 　13.6. 将来の保存先の当てはめ (L246) | 4.8KB | !保存先の口と実装 |
 | | 　13.7. IPC の口 (L300) | 3.7KB | §1.3 の受け口の検証(呼び出し元のウィンドウ・主フレーム・URL・引数の型)に加えて、次の検証を… |
-| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 16.4KB | 要件 §3.20(REQ-310〜REQ-323)・§4.20・§5.20(AC-640〜AC-65… |
+| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 16.7KB | 要件 §3.20(REQ-310〜REQ-323)・§4.20・§5.20(AC-640〜AC-65… |
 | | 20. パノラマの表示と 2D フロアマップ (L3) | 0.4KB |  |
 | | 　20.1. 構成 (L7) | 1.7KB | 側 | 部品 | 役割 | |
 | | 　20.2. 画面 (L21) | 1.5KB | !パノラマの表示とフロアマップの UI イメージ |
-| | 　20.3. パノラマの表示の処理方式 (L32) | 4.8KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
-| | 　20.4. 写真の取り寄せ(main) (L72) | 0.9KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
-| | 　20.5. フロアマップの処理方式 (L79) | 3.3KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
-| | 　20.6. キャッシュ(PIN)へ足すもの (L107) | 0.8KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
-| | 　20.7. プレートとの結合 (L113) | 0.5KB | プレートの一覧で記録を選び詳細が届いたとき(§16.11.4 の「飛ぶ」の時)、代表の読み(無ければ… |
-| | 　20.8. IPC (L118) | 0.6KB | チャネル | 引数 | 値 | |
-| | 　20.9. 処理のシーケンス (L128) | 0.6KB | sequenceDiagram |
-| | 　20.10. i18n とテーマ (L152) | 0.4KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左上の札・知らせ・理由)と floorM… |
-| | 　20.11. 既知の制約 (L157) | 0.4KB | グリッドマップの置き方のファイルが IVION の同じ場所にあることは仮定で、実データで確かめる(要… |
+| | 　20.3. パノラマの表示の処理方式 (L32) | 5.1KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
+| | 　20.4. 写真の取り寄せ(main) (L73) | 0.9KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
+| | 　20.5. フロアマップの処理方式 (L80) | 3.3KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
+| | 　20.6. キャッシュ(PIN)へ足すもの (L108) | 0.8KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
+| | 　20.7. プレートとの結合 (L114) | 0.5KB | プレートの一覧で記録を選び詳細が届いたとき(§16.11.4 の「飛ぶ」の時)、代表の読み(無ければ… |
+| | 　20.8. IPC (L119) | 0.6KB | チャネル | 引数 | 値 | |
+| | 　20.9. 処理のシーケンス (L129) | 0.6KB | sequenceDiagram |
+| | 　20.10. i18n とテーマ (L153) | 0.4KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左上の札・知らせ・理由)と floorM… |
+| | 　20.11. 既知の制約 (L158) | 0.4KB | グリッドマップの置き方のファイルが IVION の同じ場所にあることは仮定で、実データで確かめる(要… |
 | [functional-design/plate.md](functional-design/plate.md) | (全体) | 50.0KB | パノラマ写真からプレートを探し、最も細かい解像度から正面向きに切り出して Qwen3-VL と専用の… |
 | | 15. パノラマのプレートの読み取りとデータベース化 (L3) | 0.7KB |  |
 | | 　15.1. 構成と方式 (L7) | 3.3KB | !プレートの読み取りの構成 |
