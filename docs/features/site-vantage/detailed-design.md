@@ -34,6 +34,7 @@ updated: 2026-11-04
 | 18. 部材の当てはめによるモデル化 | [detailed-design/bim.md](detailed-design/bim.md)(§18〜§18.5)・[detailed-design/bim-infer.md](detailed-design/bim-infer.md)(§18.6〜§18.13) |
 | 19. 広い範囲のタイル化メッシュ | [detailed-design/mesh-tiled.md](detailed-design/mesh-tiled.md)(§19〜§19.4)、[detailed-design/mesh-tiled-2.md](detailed-design/mesh-tiled-2.md)(§19.5〜§19.13) |
 | 20. 部材の残りの点群のオブジェクト化 | [detailed-design/bim-residual.md](detailed-design/bim-residual.md)(§20〜§20.6)・[detailed-design/bim-residual-infer.md](detailed-design/bim-residual-infer.md)(§20.7〜§20.13) |
+| 21. パノラマの表示と 2D フロアマップ | [detailed-design/pano-map.md](detailed-design/pano-map.md) |
 
 ## 1. ファイル構成設計
 

@@ -27,6 +27,7 @@ updated: 2026-11-04
 | [`test-functional/bim.yml`](test-functional/bim.yml) | 部材の当てはめによるモデル化(正常系の基本) | FT-1200〜FT-1249 |
 | [`test-functional/mesh-tiled.yml`](test-functional/mesh-tiled.yml) | 広い範囲のタイル化メッシュ(正常系の基本) | FT-1300〜FT-1349 |
 | [`test-functional/bim-residual.yml`](test-functional/bim-residual.yml) | 部材の残りの点群のオブジェクト化(正常系の基本) | FT-1400〜FT-1449 |
+| [`test-functional/pano-map.yml`](test-functional/pano-map.yml) | パノラマの表示と 2D フロアマップ(正常系) | FT-1500〜FT-1549 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -198,6 +199,16 @@ updated: 2026-11-04
 - IFC を読む: `inference/.venv` の Python の IfcOpenShell で開き、スキーマの検証(validate)のエラー、型ごとの要素の数、Name・GlobalId・PredefinedType、プロパティセット `SiteVantage_Member`、包含の階を読む。「ID の GlobalId」は ID の UUID を IfcOpenShell の guid の compress で縮めた値(機能設計 §17.7.2)。
 - GLB を読む: JSON の塊の nodes の name と extras、meshes の attributes、materials の baseColorFactor。
 - 確かめ: 実行・削除の前の確かめの文を控えてから了承する。
+
+### 2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549)
+
+見本は `site-vantage/e2e/pano-map.spec.ts`。
+
+- 地図棟(偽 IVION の追加のサイト。`e2e/fake-ivion/pano-map-site.ts`、ID 140): 12 m × 8 m × 3 m の部屋の壁を +x 赤・−x 緑・+y 青・−y 黄、床を灰に塗った点群(データセット 81。サイト座標はデータセット座標に (50, 60, 0) を足した位置)と、部屋の (3, 4, 1.5)・(6, 4, 1.5)・(9, 4, 1.5) で撮った 3 枚のパノラマ(撮影の向きは z まわり 0°・30°・−45°)、0.05 m / 画素のグリッドマップ(PNG と置き方の `.yaml`)を持つ。`site_model` は `fake.setSiteModel(140, mapSiteModel())` で階 2 つ(1F は −0.5〜3.5 m、2F は 3.5〜7 m)を置く。
+- 口 V: レンダラの evaluate で `__siteVantageTestRenderer.panoView()`(表示の種類 `kind`・今のパノラマ `currentId`・写真の段 `stage`・向き `look`・視点の位置 `position` と向き `camera`・点群を描いているか `cloudVisible`・印の画面の位置 `markers`)を読む。
+- 口 F: `__siteVantageTestRenderer.floorMap()`(開閉 `open`・大きさ `large`・理由 `reason`・出している階 `floor`・自動 `auto`・描いたもの `drawn`(地図の枚数 `maps`・パノラマの印と視点の地図の canvas の位置・見え方 `view`))を読む。
+- 画面の中央の色: `view-canvas` の要素のスクリーンショットの中央 5 × 5 画素の平均。期待の色は、撮影位置から口 V の向きへ飛ばした光線が当たる面の色(見本のサイトの `shade`)。
+- プレートから開く: プレートの読み取りの見本(`e2e/plate.spec.ts` のプレート棟 `plate-pano.ts` と、OCR まで導入済みにした偽の推論の部品)で読み取りを行い、一覧の行を押す。
 
 ## 3. 方針
 

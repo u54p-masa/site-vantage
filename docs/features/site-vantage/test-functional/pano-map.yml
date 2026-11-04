@@ -1,0 +1,161 @@
+# test-functional.yml の分割パーツ(パノラマの表示と 2D フロアマップ。FT-1500〜FT-1549)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。地図棟・口 V・口 F・画面の中央の色・プレートから開くは §2.12。cleanup はすべて §2.6。
+# 正常系だけを置く(異常系・負荷・環境 K は後の段)。
+
+cases:
+  - id: FT-1500
+    title: 点群の表示にパノラマの位置の印が出て、印のダブルクリックでそのパノラマのパノラマの表示に入り、点群の向きを引き継ぐ
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-640, AC-645"
+    design_ref: "functional-design.md §20.3.1, §20.3.6"
+    precondition: "接続先: 偽。地図棟を開き、落ち着くまで待つ。"
+    steps:
+      - "口 V の kind・markers と、view-kind-pano の disabled を読む。口 V の camera を控える。"
+      - "markers のパノラマ 2 の位置をダブルクリックする。"
+    expected:
+      - "kind が cloud で markers が 3 つ。view-kind-pano が有効。"
+      - "kind が pano・currentId が 2・cloudVisible が偽になり、position がパノラマ 2 の撮影位置(56, 64, 1.5)、look の yaw が控えた camera の yaw と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-1501
+    title: パノラマの表示はまず粗い写真を出し、細かい写真に替わる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-643"
+    design_ref: "functional-design.md §20.3.1, §20.3.2"
+    precondition: "FT-1500 の後。"
+    steps:
+      - "口 V の stage と、pano-label の data-stage を、粗い写真が届いた直後から読む。"
+    expected:
+      - "stage が coarse から fine に替わり、pano-label の data-stage も fine になる。"
+    cleanup: "§2.6"
+
+  - id: FT-1502
+    title: 写真の向きが点群と合う(+x・+y・下を向くと中央がその面の色)
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-642"
+    design_ref: "functional-design.md §20.3.2"
+    precondition: "FT-1501 の後。"
+    steps:
+      - "ドラッグで look を yaw 0・pitch 0 に近づけ、画面の中央の色を読む。"
+      - "yaw 90・pitch 0、yaw 180・pitch −60 でも同じく読む。"
+    expected:
+      - "画面の中央の色と、口 V の look から求めた期待の色(赤・青・灰)の差が 40 未満(撮影の向き 30° のパノラマで向きの当て方が合っている)。"
+      - "同上。"
+    cleanup: "§2.6"
+
+  - id: FT-1503
+    title: ドラッグで向きが、ホイールで画角が変わり、視点の位置は動かない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-641"
+    design_ref: "functional-design.md §20.3.2"
+    precondition: "FT-1502 の後。"
+    steps:
+      - "3D 表示の中央から右へ 120 px ドラッグし、口 V の look を読む。"
+      - "中央でホイールを deltaY 100 だけ回し、口 V の look と position を読む。"
+    expected:
+      - "yaw が 120 × 画角 / 3D 表示の高さ(度)だけ増える。"
+      - "画角が 5° 広がる(100° で止まる)。position はパノラマ 2 の撮影位置のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-1504
+    title: 隣のパノラマの印のクリックでそのパノラマへ移り、向きと画角を保つ
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-644"
+    design_ref: "functional-design.md §20.3.3"
+    precondition: "FT-1503 の後。"
+    steps:
+      - "ドラッグで look を yaw 0・pitch −30 に近づけ、口 V の markers のパノラマ 3 の位置をクリックする。"
+    expected:
+      - "currentId が 3、position がパノラマ 3 の撮影位置(59, 64, 1.5)、look がクリックの前と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-1505
+    title: Escape で点群の表示へ戻ると、撮影位置からパノラマの向きと画角で点群を見る。上部の切り替えで最後のパノラマへ戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-645, AC-640"
+    design_ref: "functional-design.md §20.3.4, §20.3.1"
+    precondition: "FT-1504 の後。"
+    steps:
+      - "Escape を押し、口 V を読む。"
+      - "view-kind-pano を押し、口 V の currentId を読む。view-kind-cloud を押す。"
+    expected:
+      - "kind が cloud・cloudVisible が真、position がパノラマ 3 の撮影位置、camera の yaw・pitch・画角が戻る前の look と同じ。"
+      - "currentId が 3 になり、view-kind-cloud で kind が cloud に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-1506
+    title: フロアマップに地図と今の視点・パノラマの印が描かれ、大きさの切り替えと閉じる・開くができる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-649, AC-650, AC-651"
+    design_ref: "functional-design.md §20.2, §20.5.1, §20.5.3"
+    precondition: "接続先: 偽。地図棟を開き、落ち着くまで待つ。"
+    steps:
+      - "floor-map の有無と、口 F の reason・floors・auto・floor・drawn を読む。"
+      - "floor-map-size を押し、口 F の large を読む。floor-map-close を押し、floor-map-open の有無を読む。floor-map-open を押す。"
+    expected:
+      - "floor-map が出て、reason が null・floors が 2・auto が真・floor が 0(パノラマのある 1F)、drawn の maps が 1、パノラマの印が 3 つ、視点の位置がある。"
+      - "large が真になる。閉じると floor-map-open だけが出て、押すと floor-map-canvas が出る。"
+    cleanup: "§2.6"
+
+  - id: FT-1507
+    title: フロアマップのパノラマの印のクリックでそのパノラマが開き、印の外のクリックで視点がその位置の床 + 1.6 m へ移る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-652"
+    design_ref: "functional-design.md §20.5.4"
+    precondition: "FT-1506 の後。"
+    steps:
+      - "口 F の drawn のパノラマ 1 の位置をクリックし、口 V を読む。view-kind-cloud を押す。"
+      - "サイト座標 (56, 61.5) を口 F の view で地図の canvas の位置へ写してクリックし、口 V の position を読む。"
+    expected:
+      - "kind が pano・currentId が 1。"
+      - "position の x・y が (56, 61.5) から 0.2 m 以内、z が 1F の床 −0.5 + 1.6 = 1.1。"
+    cleanup: "§2.6"
+
+  - id: FT-1508
+    title: 階を手で選ぶと自動に戻すまで保ち、その階のパノラマだけを描く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-651"
+    design_ref: "functional-design.md §20.5.2"
+    precondition: "FT-1507 の後。"
+    steps:
+      - "floor-map-floor で 2F を選び、口 F を読む。"
+      - "floor-map-floor で自動を選び、口 F の floor を読む。"
+    expected:
+      - "floor が 1・auto が偽で、drawn のパノラマの印が 0。"
+      - "floor が 0 に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-1509
+    title: プレートの一覧で記録を選ぶと、代表の読みのパノラマが開き、プレートの中心が画面の中央の近くにある
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-648"
+    design_ref: "functional-design.md §20.7"
+    precondition: "接続先: 偽。§2.12 のプレートから開くの準備(プレート棟で 2 つのグループを選び、全部のパノラマで読み取りを行って済ませる)。"
+    steps:
+      - "plate-row のうち MEETING ROOM A の行を押し、口 V を読む。"
+      - "その板の中心(サイト座標)を口 project で画面へ写す。"
+    expected:
+      - "kind が pano になり、plate-detail が出る。"
+      - "写した位置と 3D 表示の中央の差が、横・縦とも 3D 表示の大きさの 10% 未満。"
+    cleanup: "§2.6"

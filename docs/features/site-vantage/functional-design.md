@@ -31,6 +31,7 @@ updated: 2026-11-04
 | 17. 部材の当てはめによるモデル化 | [functional-design/bim.md](functional-design/bim.md)(§17〜§17.7)、[functional-design/bim-run.md](functional-design/bim-run.md)(§17.8〜§17.16) |
 | 18. 広い範囲のタイル化メッシュ | [functional-design/mesh-tiled.md](functional-design/mesh-tiled.md)(§18〜§18.6)、[functional-design/mesh-tiled-run.md](functional-design/mesh-tiled-run.md)(§18.7〜§18.13) |
 | 19. 部材の残りの点群のオブジェクト化 | [functional-design/bim-residual.md](functional-design/bim-residual.md)(§19〜§19.6)、[functional-design/bim-residual-run.md](functional-design/bim-residual-run.md)(§19.7〜§19.15) |
+| 20. パノラマの表示と 2D フロアマップ | [functional-design/pano-map.md](functional-design/pano-map.md) |
 
 ## 1. アーキテクチャ設計
 

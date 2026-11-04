@@ -1,0 +1,914 @@
+# test-unit.yml の分割パーツ(パノラマの表示と 2D フロアマップ。shared/viewer-api.ts、main/viewer/ と pano-protocol.ts の viewPano と PIN の足し分、renderer の pano-look.ts・floor-map-geom.ts・site-view-controller.ts の足し分・pano-view.service.ts・floor-map.service.ts・plate-records.service.ts の足し分)。帯は UT-2900〜UT-2999 / UT-W1600〜UT-W1699。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: main は偽の通信の口・偽の PIN の読み手・偽の worker で ViewerService を試し、PIN の足し分は本物の runPinJob と CacheService を偽の PinSource(pin-fixture.ts)で流す。renderer の純関数は値を直接渡し、サービスは偽の橋と偽の 3D 表示の口で試す(詳細設計 §21.6)。
+# 除外: view/pano-sphere.ts・pano-view-controller.ts・app/floor-map.ts は WebGL と DOM の配線なので単体試験で数えず、E2E の見本(e2e/pano-map.spec.ts)で見る。
+cases:
+  - id: UT-2900
+    type: blackbox
+    title: "isViewHandle は正の安全な整数だけを受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/viewer-api.ts"
+    design_ref: "detailed-design.md §21.2"
+    spec_file: site-vantage/test/shared/viewer-api.test.ts
+    implemented: true
+    input: "1・2^53 − 1・0・−1・1.5・NaN・\"1\"・null・undefined・2^53"
+    expected: "1 と 2^53 − 1 だけ真"
+
+  - id: UT-2901
+    type: blackbox
+    title: "parseViewPanoImageRequest は handle・imageId・stage の 3 つだけの形を受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/viewer-api.ts"
+    design_ref: "detailed-design.md §21.2"
+    spec_file: site-vantage/test/shared/viewer-api.test.ts
+    implemented: true
+    input: "a. 正しい形(coarse・fine) b. 余分な項目・段の違い・負の画像 ID・番号 0・画像 ID 1.5・配列・null"
+    expected: "a. 同じ値を写す b. どれも null"
+
+  - id: UT-2902
+    type: blackbox
+    title: "段の横幅は粗い 1,024・細かい 4,096 で、チャネルは viewer: の 3 本"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/viewer-api.ts"
+    design_ref: "detailed-design.md §21.2、functional-design.md §20.8"
+    spec_file: site-vantage/test/shared/viewer-api.test.ts
+    implemented: true
+    input: "VIEW_PANO_WIDTH と VIEWER_CHANNELS"
+    expected: "{ coarse: 1024, fine: 4096 } と viewer:panoramas・viewer:pano-image・viewer:floor-maps"
+
+  - id: UT-2903
+    type: blackbox
+    title: "viewer:* は形を確かめて ViewerService へ渡し、形の違いは渡さずに invalidArgument"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-ipc.ts"
+    design_ref: "detailed-design.md §21.1、§21.2"
+    spec_file: site-vantage/test/main/viewer/viewer-ipc.test.ts
+    implemented: true
+    input: "a. 3 本の正しい引数と、ViewerService の失敗(aborted) b. 番号 0・段の違い・文字列の番号"
+    expected: "a. 3 本が登録され、値と失敗がそのまま返る b. invalidArgument で ViewerService を呼ばない"
+
+  - id: UT-2904
+    type: blackbox
+    title: "preload は viewer の 3 つの口を決まったチャネルへ引数のまま渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/preload/preload.ts"
+    design_ref: "detailed-design.md §21.1"
+    spec_file: site-vantage/test/main/viewer/viewer-ipc.test.ts
+    implemented: true
+    input: "viewerPanoramas(4)・viewerPanoImage({ handle: 4, imageId: 1, stage: coarse })・viewerFloorMaps(4)"
+    expected: "invoke が viewer:panoramas 4・viewer:pano-image の同じ値・viewer:floor-maps 4 の順"
+
+  - id: UT-2905
+    type: blackbox
+    title: "gridmapYamlPath は .png を .yaml に替え、他は末尾に .yaml を足す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/gridmap.ts"
+    design_ref: "detailed-design.md §21.3.2"
+    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    implemented: true
+    input: "maps/map.2cm.png・maps/A.PNG・maps/map"
+    expected: "maps/map.2cm.yaml・maps/A.yaml・maps/map.yaml"
+
+  - id: UT-2906
+    type: blackbox
+    title: "parseGridmapYaml は resolution と origin の行を読み、注釈と他の行を無視する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/gridmap.ts"
+    design_ref: "detailed-design.md §21.3.2、functional-design.md §20.5.1"
+    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    implemented: true
+    input: "a. 注釈・空白・指数・負の数を含む本文 b. CRLF の改行"
+    expected: "a. resolution 0.02・origin [−12.5, 3, −0.5] b. resolution 0.05・origin [1, 2, 0]"
+
+  - id: UT-2907
+    type: blackbox
+    title: "parseGridmapYaml は置き方が欠ける・形が違うと null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/gridmap.ts"
+    design_ref: "detailed-design.md §21.3.2"
+    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    implemented: true
+    input: "resolution 無し・origin 無し・origin の要素 2 つ・数でない resolution・resolution 0 と負・origin に数でない要素"
+    expected: "どれも null"
+
+  - id: UT-2908
+    type: blackbox
+    title: "readFloorMaps はデータセットの順に読み、置ける地図と外した理由を分ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/gridmap.ts"
+    design_ref: "detailed-design.md §21.3.2、functional-design.md §20.5.1"
+    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    implemented: true
+    input: "データセット 1〜5: 置ける・noGridmap・置き方の形の違い・PNG の署名でない画像・notPinned"
+    expected: "maps は 1 だけ(resolution 0.05・origin [−1.5, 2, 0.25])、skipped は 2 noGridmap・3 noPlacement・4 unreadable・5 notPinned"
+
+  - id: UT-2909
+    type: blackbox
+    title: "onlineGridmapReader は置き方を先に読み、読めたものだけ画像を読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/gridmap.ts"
+    design_ref: "detailed-design.md §21.3.2、functional-design.md §20.5.1"
+    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    implemented: true
+    input: "a. gridmapPath が null b. 置き方が 404 c. 画像が 404、両方ある"
+    expected: "a. noGridmap で何も読まない b. noPlacement で .yaml だけを読む c. unreadable と、画像と置き方の本文"
+
+  - id: UT-W1600
+    type: whitebox
+    title: "onlineGridmapReader の大きさの上限と取り消しの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/gridmap.ts"
+    design_ref: "detailed-design.md §21.3.2、§21.5"
+    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    implemented: true
+    input: "a. 置き方が 64 KiB + 1・画像が 32 MiB + 1 b. 取り消した後の失敗と、aborted の例外"
+    expected: "a. noPlacement と unreadable(本体を読まない) b. どちらも aborted を投げる"
+
+  - id: UT-2910
+    type: blackbox
+    title: "pinnedGridmapReader は PIN に画像か置き方が無ければ notPinned"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/gridmap.ts"
+    design_ref: "detailed-design.md §21.3.2"
+    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    implemented: true
+    input: "PIN の読み手がデータセット 1 にだけ本文を返す"
+    expected: "1 は本文、2 は notPinned"
+
+  - id: UT-2913
+    type: blackbox
+    title: "パノラマの worker の viewPano は横 width 以上の最も浅い段を復号し、横 width の正距円筒の JPEG を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/pano-protocol.ts"
+    design_ref: "detailed-design.md §21.3.3、functional-design.md §20.3.2"
+    spec_file: site-vantage/test/main/ai/pano-view-protocol.test.ts
+    implemented: true
+    input: "段の横 1,024・2,048・4,096・8,192 の正距円筒の .nvr に width 1,024 と 4,096"
+    expected: "1,024 は段 0 の 32 枚、4,096 は段 2 の 32 枚を復号し、符号化器へ 1,024 × 512 と 4,096 × 2,048 の RGB を渡し、viewPano の応答の width・height がそのとおり"
+
+  - id: UT-2914
+    type: blackbox
+    title: "viewPano は読めない .nvr・符号化の失敗・復号器の欠けで panoCorrupt、横が奇数か 0 の要求は受けない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ai/pano-protocol.ts"
+    design_ref: "detailed-design.md §21.3.3"
+    spec_file: site-vantage/test/main/ai/pano-view-protocol.test.ts
+    implemented: true
+    input: "a. 10 バイトの .nvr・符号化器の例外・復号器を作れない b. width 1,023 と 0"
+    expected: "a. 3 つとも failure(panoCorrupt) b. 何も返さない"
+
+  - id: UT-2915
+    type: blackbox
+    title: "panoramas は接続中は images を 1 回だけ読み、撮影位置と向きの分かる表示できるデータセットの行を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts"
+    design_ref: "detailed-design.md §21.3.1、functional-design.md §20.4"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "表示できるデータセット 1・2 と表示できない 3、位置の無い行、非表示の行を含む一覧を 2 回求める"
+    expected: "2 回とも同じ値で images の読みは 1 回。画像 1 と 4(hidden 真)を返し、値に storage の文字を含まない"
+
+  - id: UT-2916
+    type: blackbox
+    title: "キャッシュから開いたサイトは PIN に残した images の本文を読み、無ければ notPinned"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts"
+    design_ref: "detailed-design.md §21.3.1、§21.3.4"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "a. PIN の本文がある b. PIN の本文が無い・PIN が無い"
+    expected: "a. PIN の本文の画像 8 を返し、IVION の images を読まない b. panos が空で reason が notPinned"
+
+  - id: UT-2917
+    type: blackbox
+    title: "開いていない番号・閉じた後・読みの途中で閉じると aborted"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/viewer-service.ts"
+    design_ref: "detailed-design.md §21.3.1"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "違う番号、一覧の読みの途中の siteClosed、閉じた後の panoImage と floorMaps"
+    expected: "どれも aborted"
+
+  - id: UT-2918
+    type: blackbox
+    title: "panoImage は PIN の記録の .nvr を IVION より先に使い、worker で段の横幅の JPEG にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts"
+    design_ref: "detailed-design.md §21.3.1、functional-design.md §20.4"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "PIN の読み手が画像 1 の .nvr を返す接続中のサイトで coarse と fine"
+    expected: "JPEG・1,024 × 512 と 4,096 の値を返し、IVION から .nvr を読まず、worker への width が 1,024・4,096"
+
+  - id: UT-2919
+    type: blackbox
+    title: "PIN に無い .nvr は接続中だけ IVION から読み、キャッシュから開いたサイトでは offline"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts"
+    design_ref: "detailed-design.md §21.3.1"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "a. 接続中で PIN に無い b. キャッシュから開いて PIN に無い"
+    expected: "a. storage_file_path の .nvr を 1 回読んで成功 b. offline"
+
+  - id: UT-2920
+    type: blackbox
+    title: "一覧に無い画像は notFound"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/viewer-service.ts"
+    design_ref: "detailed-design.md §21.2、§21.3.1"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "向きの無い行の画像 2 と知らない画像 99"
+    expected: "どちらも notFound"
+
+  - id: UT-2921
+    type: blackbox
+    title: ".nvr はメモリに 2 枚まで持ち、3 枚目で最も古いものを捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/viewer-service.ts"
+    design_ref: "detailed-design.md §21.3.1、§21.5"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "画像 1・2・1・3・2 の順に求める"
+    expected: "IVION から読むのは 1・2・3・2 の 4 回(VIEWER_NVR_KEEP は 2)"
+
+  - id: UT-2922
+    type: blackbox
+    title: "worker の失敗は skipped(panoCorrupt)で、worker は 1 本を使い回す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/viewer-service.ts"
+    design_ref: "detailed-design.md §21.3.1"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "最初の要求だけ worker が failure を返す"
+    expected: "1 回目は skipped(panoCorrupt)、2 回目は成功し、worker を作るのは 1 回"
+
+  - id: UT-2923
+    type: blackbox
+    title: "floorMaps は PIN の置き方を先に使い、無ければ接続中だけ IVION から読み、結果を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts"
+    design_ref: "detailed-design.md §21.3.1、§21.3.2"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "a. PIN にデータセット 1 の地図がある接続中のサイトで 2 回 b. PIN に無い接続中のサイトと、PIN に無いキャッシュから開いたサイト"
+    expected: "a. 地図 1 と 2 の noGridmap を返し、PIN を 2 回(データセットごと)だけ引き、IVION を読まず、2 回目は読み直さない b. 接続中は .yaml・.png の順に IVION から読み、オフラインは表示できる 2 つとも notPinned"
+
+  - id: UT-2924
+    type: blackbox
+    title: "siteClosed は worker を止め、待っている写真の要求を aborted にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/viewer-service.ts"
+    design_ref: "detailed-design.md §21.3.1"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "返事をしない worker の要求の途中で siteClosed"
+    expected: "要求は aborted、worker の terminate が 1 回"
+
+  - id: UT-W1601
+    type: whitebox
+    title: "worker が落ちたときとログイン状態を失ったときの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/viewer-service.ts"
+    design_ref: "detailed-design.md §21.3.1"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "a. 返事の途中で worker の exit b. sessionLost の後の PIN に無い .nvr(2 回の sessionLost)"
+    expected: "a. 待ちは aborted、次の要求で worker を作り直す b. offline で IVION の images を読まない"
+
+  - id: UT-2925
+    type: blackbox
+    title: "古い PIN の記録は imagesSha と gridmapYaml を持たずに読め、持てば読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/pin-ledger.ts"
+    design_ref: "detailed-design.md §21.3.4"
+    spec_file: site-vantage/test/main/cache/pin-viewer.test.ts
+    implemented: true
+    input: "2 つの項目の無い記録・在る記録・imagesSha が SHA-256 でない・gridmapYaml の形の違い"
+    expected: "無しは未定義で読め、在れば値を読み、形の違いは記録ごと null"
+
+  - id: UT-2926
+    type: blackbox
+    title: "viewImagesBody は表示に要る項目だけへ削り、storage_file_path をファイル名だけにする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/pin-job.ts"
+    design_ref: "detailed-design.md §21.3.4"
+    spec_file: site-vantage/test/main/cache/pin-viewer.test.ts
+    implemented: true
+    input: "storage_prefix を含む行・storage_file_path の無い行・行でない値を含む本文と、JSON でない本文・配列でない本文"
+    expected: "2 行(id・dataset_id・ファイル名・hidden・location・orientation だけ)で storage_prefix を含まない。読めない本文は null"
+
+  - id: UT-2927
+    type: blackbox
+    title: "PIN は削った images の本文と、在ればグリッドマップの置き方を残し、viewerStore で読める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/pin-job.ts、src/main/cache/cache-service.ts"
+    design_ref: "detailed-design.md §21.3.4、functional-design.md §20.6"
+    spec_file: site-vantage/test/main/cache/pin-viewer.test.ts
+    implemented: true
+    input: "画像 1 と、置き方のあるデータセット 1・無いデータセット 2 のサイトを本物の CacheService で PIN する"
+    expected: "imagesSha が SHA-256、データセット 1 だけ gridmapYaml を持つ。viewerStore の images が削った本文、pano(1) が取得したバイト列、gridmap(1) が画像と置き方、pano(9)・gridmap(2)・gridmap(99) が null"
+
+  - id: UT-2928
+    type: blackbox
+    title: "viewerStore は控えの無い・欠けた・キャッシュが開いていない PIN で null を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/cache/cache-service.ts"
+    design_ref: "detailed-design.md §21.3.4"
+    spec_file: site-vantage/test/main/cache/pin-viewer.test.ts
+    implemented: true
+    input: "imagesSha の無い PIN と complete が偽の画像を、キャッシュを開く前と後に引く"
+    expected: "どれも null"
+
+  - id: UT-2930
+    type: blackbox
+    title: "clampLook は yaw を [0, 360) へ、pitch を ±85° へ、画角を 30〜100° へ丸める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-look.ts"
+    design_ref: "detailed-design.md §21.4.1、functional-design.md §20.3.2"
+    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    implemented: true
+    input: "yaw −30・720、pitch 100・−90、画角 10・150 と境の値"
+    expected: "330・0、85・−85、30・100、境はそのまま"
+
+  - id: UT-2931
+    type: blackbox
+    title: "enterLook は点群の視点の向きと画角を引き継ぎ、視点が無ければ yaw 0・pitch 0・画角 75"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-look.ts"
+    design_ref: "detailed-design.md §21.4.1、functional-design.md §20.3.1"
+    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    implemented: true
+    input: "yaw 123・pitch −20・画角 60、pitch 89・画角 120、視点無し"
+    expected: "同じ値、pitch 85・画角 100、{ 0, 0, 75 }"
+
+  - id: UT-2932
+    type: blackbox
+    title: "lookToward は撮影位置から目標を向く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-look.ts"
+    design_ref: "detailed-design.md §21.4.1、functional-design.md §20.3.1"
+    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    implemented: true
+    input: "+y の目標・下 45° の目標・真上・同じ位置"
+    expected: "yaw 90・pitch 0、yaw 0・pitch −45、pitch 85、yaw 0・pitch 0(画角は渡した値)"
+
+  - id: UT-2933
+    type: blackbox
+    title: "dragLook は 1 px あたり 画角 / 高さ の度だけ写真をつかんで動かす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-look.ts"
+    design_ref: "detailed-design.md §21.4.1、functional-design.md §20.3.2"
+    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    implemented: true
+    input: "画角 60・高さ 600 で右へ 100 px・下へ 50 px・左へ 200 px・下へ 10,000 px、高さ 0 で 6 px"
+    expected: "yaw +10・pitch +5・yaw 350・pitch 85、高さ 0 は 1 px として yaw 10"
+
+  - id: UT-2934
+    type: blackbox
+    title: "wheelLook は deltaY × 0.05° 画角を変えて丸める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-look.ts"
+    design_ref: "detailed-design.md §21.4.1"
+    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    implemented: true
+    input: "画角 60 で ±100、98 で 1,000、32 で −1,000"
+    expected: "65・55・100・30"
+
+  - id: UT-2935
+    type: blackbox
+    title: "panoCamera は撮影位置と丸めた向きの一人称の視点"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-look.ts"
+    design_ref: "detailed-design.md §21.4.1"
+    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    implemented: true
+    input: "位置 (1, 2, 3)、yaw −90・画角 200"
+    expected: "位置 (1, 2, 3)・yaw 270・画角 100"
+
+  - id: UT-2936
+    type: blackbox
+    title: "nearestPano は水平の距離で最も近いもの(並べば画像 ID の小さいほう)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-look.ts"
+    design_ref: "detailed-design.md §21.4.1"
+    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    implemented: true
+    input: "高さの違うパノラマ・同じ距離の 2 つ・除く ID・空の列"
+    expected: "高さを見ずに最も近いもの、ID の小さいほう、除いたものの次、null"
+
+  - id: UT-2937
+    type: blackbox
+    title: "neighbours は今のパノラマから水平に 10 m 以内の他のパノラマ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-look.ts"
+    design_ref: "detailed-design.md §21.4.1、functional-design.md §20.3.3"
+    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    implemented: true
+    input: "10 m ちょうど・10.01 m・5 m 以内のパノラマと今のもの、半径 5"
+    expected: "10 m と 5 m 以内のものを含み今のものと 10.01 m を除く、半径 5 では 5 m 以内だけ"
+
+  - id: UT-2938
+    type: blackbox
+    title: "footprint は撮影位置の階の床に置き、階が無い・床が上なら 1.6 m 下"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-look.ts"
+    design_ref: "detailed-design.md §21.4.1、functional-design.md §20.3.3"
+    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    implemented: true
+    input: "階 [0, 3)・[3, 6) で z 1.5・4.7、階無し、z −2"
+    expected: "z 0・3、1.5 − 1.6、−3.6"
+
+  - id: UT-2940
+    type: blackbox
+    title: "mapPixelToSite は左上の画素の角を (ox, oy + H × res) に、右下を (ox + W × res, oy) に置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/floor-map-geom.ts"
+    design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.1"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "resolution 0.05・origin (−1, −2, 0)・高さ 200 の画像、座標変換が恒等"
+    expected: "(0, 0) → (−1, 8)、(280, 200) → (13, −2)、(0.5, 199.5) → (−0.975, −1.975)"
+
+  - id: UT-2941
+    type: blackbox
+    title: "mapPixelToSite は θ で原点の周りに回し、データセットの座標変換の x・y でサイトへ移す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/floor-map-geom.ts"
+    design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.1"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "θ 90° の置き方と、z まわり 90° の回転と平行移動 (100, 200, 10) の座標変換"
+    expected: "原点の画素の角は (2, 3) のまま、+x 1 画素が +y 1 m。データセットの (1, 0) がサイトの (100, 201)"
+
+  - id: UT-2942
+    type: blackbox
+    title: "siteToScreenAffine は planToScreen と同じ値で、composeAffine は内側を先に当てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/floor-map-geom.ts"
+    design_ref: "detailed-design.md §21.4.6"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "PlanView (10, −5, 40)・240 × 180 の 3 点と、2 つの行列の合成"
+    expected: "planToScreen と一致し screenToPlan で戻り、合成は順に当てた値と一致"
+
+  - id: UT-2943
+    type: blackbox
+    title: "floorIndexOf は床 ≤ z < 上端の階で、無ければ最も近い階"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/floor-map-geom.ts"
+    design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.2"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "並びの乱れた [3, 6)・[0, 3)・[6, ∞) で z 0・2.999・3・100・−1、[0, 3)・[5, 8) で 4.2、階無し"
+    expected: "1F・1F・2F・3F・1F、[5, 8)、null"
+
+  - id: UT-W1603
+    type: whitebox
+    title: "floorIndexOf の間の高さが両方から同じ距離なら床の低い階"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/floor-map-geom.ts"
+    design_ref: "detailed-design.md §21.4.6"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "[5, 8)・[0, 3) の 4.0"
+    expected: "[0, 3) の番号"
+
+  - id: UT-2944
+    type: blackbox
+    title: "datasetFloors はデータセットごとにパノラマの最も多い階(並べば床の低い階)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/floor-map-geom.ts"
+    design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.2"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "データセット 1 は 2F に 2 枚・1F に 1 枚、2 は 1 枚ずつ、階無し"
+    expected: "1 → 2F、2 → 1F、階無しは空"
+
+  - id: UT-2945
+    type: blackbox
+    title: "mapBounds は点を囲む矩形で、空なら null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/floor-map-geom.ts"
+    design_ref: "detailed-design.md §21.4.6"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "3 点と空"
+    expected: "{ −2, −1, 4, 5 } と null"
+
+  - id: UT-2946
+    type: blackbox
+    title: "fanOf の開きは 2 atan(縦横比 × tan(縦の画角 / 2))で、向きは yaw"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/floor-map-geom.ts"
+    design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.3"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "縦 90° で縦横比 1 と 2、yaw 30"
+    expected: "90°・約 126.87°、向き 30"
+
+  - id: UT-2947
+    type: blackbox
+    title: "hitPano は 8 px 以内で最も近い印"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/floor-map-geom.ts"
+    design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.4"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "(10, 10)・(14, 10) の印に (13, 10)・(2, 10)・(1.9, 10)、半径 0.5"
+    expected: "2・1(8 px ちょうど)・null・null"
+
+  - id: UT-2948
+    type: blackbox
+    title: "zoomMap はカーソルの点を動かさずに縦の長さを変え、2 m〜5 km に丸める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/floor-map-geom.ts"
+    design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.3"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "縦 100 m で deltaY −500 の拡大、±10^6"
+    expected: "100 × e^−0.75 でカーソルの下のサイトの点が同じ、2 m と 5,000 m"
+
+  - id: UT-2949
+    type: blackbox
+    title: "floorContaining は高さを床 ≤ z < 上端 に含む階で、無ければ null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/floor-map-geom.ts"
+    design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.2"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "[0, 3)・[3, ∞) で z 1・3・−0.1、[0, 10)・[2, 4) で 3、階無し"
+    expected: "0・1・null、床の高い [2, 4)、null"
+
+  - id: UT-2950
+    type: blackbox
+    title: "パノラマの表示の間は点群を隠し、ナビゲータの入力と点群の選び直しを止め、戻すと選び直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts"
+    design_ref: "detailed-design.md §21.4.4、functional-design.md §20.3.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "setPanoMode(true) の後のドラッグと reselectNow、2 度目の true、false"
+    expected: "点群の根が隠れ、視点が動かず、選び直さない。戻すと根が見え選び直す"
+
+  - id: UT-2951
+    type: blackbox
+    title: "setLook は視点を置き換え、利用者が動かしたものとして数える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts"
+    design_ref: "detailed-design.md §21.4.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "位置 (1, 2, 3)・yaw 40・pitch −10・画角 70"
+    expected: "ナビゲータの視点がその値、userMoved が真、three のカメラの画角が 70"
+
+  - id: UT-2952
+    type: blackbox
+    title: "パノラマの表示の間は POI のホバー・クリックを知らせない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts"
+    design_ref: "detailed-design.md §21.4.4、functional-design.md §20.3.5"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "POI の印の上のホバー・押して離す、入る前と入った後"
+    expected: "入る前は知らせ、入った後は知らせない"
+
+  - id: UT-2955
+    type: blackbox
+    title: "サイトが替わると一覧を読み直し、非表示と表示していないデータセットのパノラマを除く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/pano-view.service.ts"
+    design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.1"
+    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "非表示の画像を含む一覧、データセット 2 を隠す、全部を隠す、notPinned の一覧"
+    expected: "画像 1・3、1 だけ、理由 noPanos で入れない、理由 notPinned"
+
+  - id: UT-2956
+    type: blackbox
+    title: "open はまず粗い写真で入り(点群の向きを引き継ぐ)、続けて細かい写真に替える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/pano-view.service.ts"
+    design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.1"
+    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "点群の視点 yaw 30・pitch −10・画角 60 で画像 2 を開く"
+    expected: "3D 表示の口へ enter(粗い)・setImage(細かい)の順、向きは点群のまま、要求は coarse・fine、表示の種類 pano・段 fine"
+
+  - id: UT-2957
+    type: blackbox
+    title: "target があれば撮影位置からそこを向き、パノラマから移るときは今の向きを保つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/pano-view.service.ts"
+    design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.3、§20.7"
+    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "画像 1 を (0, 10, 1.5) へ向けて開き、続けて画像 2 を開く"
+    expected: "1 は yaw 90・pitch 0・画角 60、2 は 1 と同じ向き"
+
+  - id: UT-2958
+    type: blackbox
+    title: "粗い写真の前に別のパノラマを選ぶ・戻ると、古い要求の結果を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/pano-view.service.ts"
+    design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.1"
+    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "1 の粗い写真の返事を遅らせて 2 を開く、3 を開いて返事の前に戻る"
+    expected: "1 は偽で enter しない、2 だけ入る、3 は偽で、最後は exit と表示の種類 cloud"
+
+  - id: UT-2959
+    type: blackbox
+    title: "粗い写真を読めなければ入らずに知らせ、細かい写真を読めなければ粗い写真のまま続ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/pano-view.service.ts"
+    design_ref: "detailed-design.md §21.4.5"
+    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "画像 1 の粗い写真と全部の細かい写真が失敗"
+    expected: "1 は偽で cloud のまま app:pano-view に panoViewFailed、2 は粗い写真で入り段 coarse、知らせは消える"
+
+  - id: UT-2960
+    type: blackbox
+    title: "toggle は最後に開いたものか近いものを開き、点群で戻り、点群の表示の back は何もしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/pano-view.service.ts"
+    design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.1"
+    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "視点 (29, 0, 0) で toggle(pano)、パノラマの表示で toggle(pano)、1 を開いて戻ってから toggle(pano)、視点の無い 3D 表示で toggle(pano)"
+    expected: "近い 3 を開く、変えない、1 を開く、先頭の 1 を開く"
+
+  - id: UT-2961
+    type: blackbox
+    title: "入れない操作の間・一覧に無い・3D 表示が無い・サイトが無いと開かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/pano-view.service.ts"
+    design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.1"
+    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "サイトが無い、blocked、画像 99、3D 表示の口を外す"
+    expected: "どれも偽で写真を求めない"
+
+  - id: UT-2962
+    type: blackbox
+    title: "今のパノラマのデータセットを隠すと戻り、サイトを閉じると戻って一覧を捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/pano-view.service.ts"
+    design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.4"
+    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "画像 3 を開いてデータセット 2 を隠し checkCurrent、画像 1 を開いて handleChanged(null)"
+    expected: "cloud へ戻る、exit して一覧が空で理由 null"
+
+  - id: UT-2963
+    type: blackbox
+    title: "隣の印は水平に 10 m 以内の他の表示するパノラマを足元に置く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/pano-view.service.ts"
+    design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.3"
+    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "階 [0, 3) のサイトで画像 1 を開く前と後"
+    expected: "前は空、後は画像 2 の (5, 0, 0)"
+
+  - id: UT-2964
+    type: blackbox
+    title: "openNear は最も近い表示するパノラマを開き、無ければ偽"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/pano-view.service.ts"
+    design_ref: "detailed-design.md §21.4.5、§21.4.8"
+    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "(4, 0, 0) と、空の一覧"
+    expected: "画像 2 が開く、偽"
+
+  - id: UT-W1602
+    type: whitebox
+    title: "一覧の読みの途中でサイトが替わったとき・読めないときの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/pano-view.service.ts"
+    design_ref: "detailed-design.md §21.4.5"
+    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "5 の一覧の返事を遅らせて 6 へ替える、7 の一覧が network、同じ番号の handleChanged"
+    expected: "5 の一覧を捨てて 6 の一覧、7 は理由 failed、同じ番号は読み直さない"
+
+  - id: UT-2965
+    type: blackbox
+    title: "開いているときにサイトが替わると地図を読み、描ける画像と置き方を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/floor-map.service.ts"
+    design_ref: "detailed-design.md §21.4.7、functional-design.md §20.5"
+    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    implemented: true
+    input: "地図 1 枚を返すサイト 5"
+    expected: "loading の後 ready で、データセット 1 の幅 10・高さ 20・resolution 0.05 を持ち理由 null、番号 5 で読む"
+
+  - id: UT-2966
+    type: blackbox
+    title: "置ける地図が無ければ noMap、全部が notPinned なら notPinned、読めなければ failed"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/floor-map.service.ts"
+    design_ref: "detailed-design.md §21.4.7、functional-design.md §20.5.1"
+    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    implemented: true
+    input: "a. noGridmap だけ b. notPinned 2 つ c. network d. 描ける画像にできない地図"
+    expected: "noMap・notPinned・failed・地図を外して noMap"
+
+  - id: UT-2967
+    type: blackbox
+    title: "自動は視点の高さの階、手で選ぶと自動へ戻すまで保ち、サイトが替わると自動へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/floor-map.service.ts"
+    design_ref: "detailed-design.md §21.4.7、functional-design.md §20.5.2"
+    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    implemented: true
+    input: "階 [0, 3)・[3, 6) で視点なし・z 4.5、手で 0 を選び z 5、自動へ、手で 1 の後にサイトを替える、階の無いサイト"
+    expected: "0・1、0 のまま、1、自動、null"
+
+  - id: UT-2968
+    type: blackbox
+    title: "閉じている間は読まず、開いたときに読み、サイトが替わると前の画像を閉じる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/floor-map.service.ts"
+    design_ref: "detailed-design.md §21.4.7"
+    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    implemented: true
+    input: "閉じたままサイト 5 を開く、開く、閉じて開き直す、サイトを閉じる"
+    expected: "開くまで読まない、1 回だけ読む、画像 1 を閉じて地図が空で idle"
+
+  - id: UT-2969
+    type: blackbox
+    title: "自動の階は、視点の高さの階にパノラマが無ければ(見下ろす視点など)水平に最も近いパノラマの階"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/floor-map.service.ts"
+    design_ref: "detailed-design.md §21.4.7、functional-design.md §20.5.2"
+    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    implemented: true
+    input: "階 [0, 3)・[3, 6)・[6, 9) とパノラマ (0, 0, 1.5)・(50, 0, 4.5) で、視点 (49, 0, 30)・(1, 0, 7)・(1, 0, 4)・無し"
+    expected: "1(近いパノラマの 2F)・0(3F にパノラマが無いので近いパノラマの 1F)・1(2F にパノラマがある)・0(先頭のパノラマの階)"
+
+  - id: UT-W1604
+    type: whitebox
+    title: "地図の読みの途中でサイトが替わったとき・同じ視点の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/floor-map.service.ts"
+    design_ref: "detailed-design.md §21.4.7"
+    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    implemented: true
+    input: "5 の返事を 6 へ替えた後に返す、同じ値の視点・null の視点"
+    expected: "5 の地図を捨てて画像を読まない、同じ値は置き直さない、null は置く"
+
+  - id: UT-2970
+    type: blackbox
+    title: "飛ぶの要求は代表の読み(無ければ最初の読み)のパノラマを載せ、読みが無ければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/plate-records.service.ts"
+    design_ref: "detailed-design.md §21.4.8、§16.11.4"
+    spec_file: site-vantage/test/renderer/services/plate-records.service.test.ts
+    implemented: true
+    input: "読み r1(画像 11)・r2(画像 22)で代表 r2・代表無し、読み無し"
+    expected: "pano が { imageId: 22 }・{ imageId: 11 }・null"

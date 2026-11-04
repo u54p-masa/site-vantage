@@ -34,5 +34,6 @@ meta:
     - test-functional/bim.yml       # 部材の当てはめによるモデル化(FT-1200〜FT-1249)
     - test-functional/mesh-tiled.yml      # 広い範囲のタイル化メッシュ、正常系の基本(FT-1300〜FT-1349)
     - test-functional/bim-residual.yml    # 部材の残りの点群のオブジェクト化(FT-1400〜FT-1449)
+    - test-functional/pano-map.yml  # パノラマの表示と 2D フロアマップ、正常系(FT-1500〜FT-1549)
 
 cases: []

@@ -15,7 +15,7 @@
 | 全解像度の読み取り `FullResReader`・`sphereFilter`(§15.7.1・§15.16.1) | `src/renderer/volume/full-res-reader.ts` | 交わりの判定 `NodeFilter` に視線の円錐を渡す(§16.5.1) |
 | キャッシュと PIN(§8) | `src/main/cache/`・`site-session.ts` の `PinSource` | §15.6.1 と同じ |
 | 開いたサイトのデータセットの一覧 `SiteSession.datasetViews()`(§15.16.1) | `src/main/site-session.ts` | 実行の対象のデータセットとパノラマを決める。`SiteSession.listDatasets` を呼ばない(§15.16.1) |
-| パノラマの表示 | 別の機能(まだ無い) | 選んだ記録のパノラマを開いて向ける口(§16.11.4) |
+| パノラマの表示 | §21(detailed-design/pano-map.md) | 選んだ記録のパノラマを開いて向ける口(§16.11.4・§21.4.8) |
 
 ### 16.1. ファイル構成
 
