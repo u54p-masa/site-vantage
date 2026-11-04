@@ -12,6 +12,9 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     theme: patch.theme !== undefined ? patch.theme : base.theme,
     pointBudget: patch.pointBudget ?? base.pointBudget,
     pointSize: patch.pointSize ?? base.pointSize,
+    pointSizeMode: patch.pointSizeMode ?? base.pointSizeMode,
+    attenuatedPointSize: patch.attenuatedPointSize ?? base.attenuatedPointSize,
+    background: patch.background ?? base.background,
     measureDigits: patch.measureDigits ?? base.measureDigits,
     showPois: patch.showPois ?? base.showPois,
     panels: {

@@ -530,6 +530,8 @@ export class SiteService {
         offset: metadata.offset,
         origin: nodeBox(metadata.boundingBox, name).min,
         colorDivisor: metadata.colorDivisor,
+        // 表示のノードだけ法線を読む(ドールハウス。詳細設計 §12.12.1)。
+        normals: true,
       },
       signal,
       onDecoding,

@@ -361,7 +361,7 @@ test('FT-11 初回の言語が OS の言語に従い、切り替えるまで保�
   expect.soft(seen['enAfter']).toBe('ja');
 });
 
-test('FT-12 テーマの切り替えが 3D の背景を含む画面全体へ効く', async () => {
+test('FT-12 テーマの切り替えが画面全体へ効き、3D の背景は背景色の設定(既定は黒)のまま変わらない', async () => {
   fake = await FakeIvion.start();
   const app = await start({ caseId: 'FT-12' });
   await app.loginWithMandate(fake, fake.F1, 'inst1');
@@ -385,8 +385,9 @@ test('FT-12 テーマの切り替えが 3D の背景を含む画面全体へ効�
   expect.soft(s[0]!.dark).not.toBe(s[1]!.dark);
   expect.soft(s[2]!.dark).toBe(s[0]!.dark);
   for (const x of s) {
-    expect.soft(near(x.corner, parseColor(x.bg), 2), `corner ${x.dark}`).toBe(true);
-    expect.soft(near(x.leftMid, parseColor(x.bg), 2), `leftMid ${x.dark}`).toBe(true);
+    // 3D の背景はテーマから切り離した背景色(既定は黒。機能設計 §2.5.2)。
+    expect.soft(near(x.corner, [0, 0, 0], 2), `corner ${x.dark}`).toBe(true);
+    expect.soft(near(x.leftMid, [0, 0, 0], 2), `leftMid ${x.dark}`).toBe(true);
     expect.soft(x.nBlue).toBeGreaterThan(0);
     expect.soft(x.octree).toBe(s[0]!.octree);
   }
@@ -435,6 +436,7 @@ test('FT-14 保存する設定が再起動後に引き継がれ、選択は引�
   const dark = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
   await dragSplitter(app, 'left-splitter', 20);
   await app.testId('point-budget').selectOption('4000000');
+  await app.testId('point-size-mode').selectOption('fixed');
   await app.testId('point-size').fill('4');
   await app.testId('dataset-row').filter({ hasText: 'green' }).getByTestId('dataset-toggle').uncheck();
   await app.testId('toggle-right').click();

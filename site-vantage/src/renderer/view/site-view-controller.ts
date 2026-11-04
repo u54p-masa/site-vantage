@@ -3,7 +3,7 @@
 // パノラマの印(詳細設計 §15.10.4): AI のラベル付けの対象の印を描き、動かさずに離した押下を POI より先に印の判定へ渡す。
 // ドールハウス(詳細設計 §12.7.2): 表示の種類と天井の高さを受け、覚えた一人称の視点・全体を表示・最初の視点を表示の種類に応じて置く。
 import type { PerspectiveCamera } from 'three';
-import type { ViewMode } from '../../shared/dollhouse.ts';
+import type { CameraKind } from '../../shared/dollhouse.ts';
 import type { MeasureKind, MeasurePoint } from '../../shared/measure.ts';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
 import { sortForDrawing } from '../services/poi-text.ts';
@@ -17,7 +17,8 @@ import { CropController, type CropCursor } from './crop-controller.ts';
 import { CropLayer } from './crop-layer.ts';
 import { type MeasureCamera, MeasureController, type MeasureControllerEvents, type MeasureWriter } from './measure-controller.ts';
 import { PICK_RADIUS_PX, type PickHit, type PickQuery, type Pickable, cloudPickable, multiply, pickNearest } from './pick.ts';
-import { dollhouseView, orbitMaxDistance } from './orbit-camera.ts';
+import { orbitMaxDistance, orbitView } from './orbit-camera.ts';
+import type { PointSizeMode } from './point-size.ts';
 import { clampPlan, fitPlanRect, initialPlan, type PlanView } from './plan-camera.ts';
 import { PanoMarkers, type PanoMarkerDraw } from './pano-markers.ts';
 import { pickMarker, type ScreenMarker } from './pano-pick.ts';
@@ -160,15 +161,15 @@ export class SiteViewController {
   #lastPlan: PlanView | null = null;
   /** 計測を始める前のナビゲータの状態(一人称かオービット)と表示の種類。 */
   #beforeMeasure: NavState | null = null;
-  #beforeMeasureMode: ViewMode = 'normal';
+  #beforeMeasureCamera: CameraKind = 'firstPerson';
   /** カーソルの形の出どころ(クロップの取っ手 > 計測 > POI の印の順に当てる)。 */
   #cropCursor: string = '';
   #measureCursor: string = '';
   #overlay: VolumeLayer | null = null;
   readonly #off: (() => void)[] = [];
-  /** 表示の種類(ナビゲータが視点を持つ前に受けた種類も覚える)。 */
-  #viewMode: ViewMode = 'normal';
-  /** ドールハウスへ入る前の一人称の視点(サイトを替えると捨てる)。 */
+  /** カメラの種類(ナビゲータが視点を持つ前に受けた種類も覚える。詳細設計 §12.7.2)。 */
+  #cameraKind: CameraKind = 'firstPerson';
+  /** オービットへ入る前の一人称の視点(サイトを替えると捨てる)。 */
   #firstPersonMemo: CloudCamera | null = null;
   /** 天井の高さ(除いていなければ null)。 */
   #ceiling: number | null = null;
@@ -275,6 +276,7 @@ export class SiteViewController {
     this.#off.push(
       this.#engine.beforeEachRender(() => {
         this.view.syncPixelRatio(this.#engine.pixelRatio);
+        this.view.syncViewport(this.#engine.height);
         this.#poiLayer.setPixelRatio(this.#engine.pixelRatio);
         this.#panoMarkers.setPixelRatio(this.#engine.pixelRatio);
         // プレートの印の 10 px の下限(1 px の長さ / 奥行き 1 m)。
@@ -499,25 +501,25 @@ export class SiteViewController {
     return visibleCropBox(site, frustumCorners(cam, aspect, FIT_NEAR_M, farPlane(cam.position, site)));
   }
 
-  /** 表示の種類。 */
-  get viewMode(): ViewMode {
-    return this.#viewMode;
+  /** カメラの種類。 */
+  get cameraKind(): CameraKind {
+    return this.#cameraKind;
   }
 
   /**
-   * 表示の種類を替える(詳細設計 §12.7.2)。ドールハウスへは今の一人称の視点を覚えて今の方位のドールハウスの視点へ、通常へは覚えた視点(無ければ初期の視点)へ。
+   * カメラの種類を替える(詳細設計 §12.7.2)。オービットへは今の一人称の視点を覚えて今の方位のオービットの視点へ、一人称へは覚えた視点(無ければ初期の視点)へ。
    * ナビゲータがまだ視点を持たないときは種類だけを覚え、最初の視点を決めるときにその種類の視点を置く。
    */
-  setViewMode(mode: ViewMode, animate: boolean): void {
-    if (mode === this.#viewMode) return;
-    this.#viewMode = mode;
+  setCamera(kind: CameraKind, animate: boolean): void {
+    if (kind === this.#cameraKind) return;
+    this.#cameraKind = kind;
     const state = this.navigator.state;
     const site = this.view.bounds();
     if (state === null || site === null) return;
-    if (mode === 'dollhouse') {
+    if (kind === 'orbit') {
       if (state.kind === 'firstPerson') this.#firstPersonMemo = state.cam;
       const yaw = this.navigator.camera?.yaw ?? FIT_YAW_DEG;
-      this.navigator.setOrbit(dollhouseView(this.#showBox() ?? site, this.#aspect(), yaw), animate);
+      this.navigator.setOrbit(orbitView(this.#showBox() ?? site, this.#aspect(), yaw), animate);
     } else {
       const back = this.#firstPersonMemo ?? fitView(site, this.#aspect()).camera;
       this.#firstPersonMemo = null;
@@ -526,7 +528,14 @@ export class SiteViewController {
     this.reselectNow();
   }
 
-  /** 天井の高さ(除いていなければ null)を当てる。視点は動かさず、すぐ選び直す(詳細設計 §12.6)。 */
+  /** ドールハウスの入切(詳細設計 §12.12.2)。視点と LOD の選択は変えず、描き直しだけを頼む。 */
+  setDollhouse(on: boolean): void {
+    if (this.view.dollhouse === on) return;
+    this.view.setDollhouse(on);
+    this.#engine.requestRender();
+  }
+
+  /** 切り取る高さ(除いていなければ null)を当てる。視点は動かさず、すぐ選び直す(詳細設計 §12.6)。 */
   setCeiling(height: number | null): void {
     this.#ceiling = height;
     this.view.setCeiling(height);
@@ -599,7 +608,7 @@ export class SiteViewController {
   /** 計測を始める: 透視の視点を控え、今の視点から平面図を当てる。 */
   beginMeasure(): void {
     this.#beforeMeasure = this.navigator.state;
-    this.#beforeMeasureMode = this.#viewMode;
+    this.#beforeMeasureCamera = this.#cameraKind;
     this.#lastPlan = null;
     this.setPlan(true);
   }
@@ -625,9 +634,9 @@ export class SiteViewController {
     }
     this.#planOn = false;
     this.#engine.setPlan(null, null);
-    // 始める前の状態へ戻す(ドールハウスならオービットのまま)。計測の間に表示の種類を替えたら、setViewMode が置いた視点を残す。
+    // 始める前の状態へ戻す(オービットならオービットのまま)。計測の間にカメラの種類を替えたら、setCamera が置いた視点を残す。
     const before = this.#beforeMeasure;
-    if (before !== null && this.#beforeMeasureMode === this.#viewMode) {
+    if (before !== null && this.#beforeMeasureCamera === this.#cameraKind) {
       if (before.kind === 'orbit') this.navigator.setOrbit(before.orbit, false);
       else this.navigator.set(before.cam);
     }
@@ -664,13 +673,13 @@ export class SiteViewController {
     this.#engine.requestRender();
   }
 
-  /** 収める: ドールハウスの間は見せる範囲のドールハウスの視点を今の方位で(最初の視点は FIT_YAW_DEG)、通常は初期の視点。 */
+  /** 収める: オービットの間は見せる範囲のオービットの視点を今の方位で(最初の視点は FIT_YAW_DEG)、一人称は初期の視点。 */
   #fit(): boolean {
     const box = this.view.bounds();
     if (box === null) return false;
-    if (this.#viewMode === 'dollhouse') {
+    if (this.#cameraKind === 'orbit') {
       const yaw = this.navigator.camera?.yaw ?? FIT_YAW_DEG;
-      this.navigator.setOrbit(dollhouseView(this.#showBox() ?? box, this.#aspect(), yaw), false);
+      this.navigator.setOrbit(orbitView(this.#showBox() ?? box, this.#aspect(), yaw), false);
     } else {
       this.navigator.set(fitView(box, this.#aspect()).camera);
     }
@@ -692,8 +701,9 @@ export class SiteViewController {
     this.reselectNow();
   }
 
-  setPointSize(px: number): void {
+  setPointSize(px: number, mode: PointSizeMode = 'fixed', attenuatedSize = 0.7): void {
     this.view.setPointSize(px);
+    this.view.setPointSizeMode(mode, attenuatedSize);
     this.#engine.requestRender();
   }
 

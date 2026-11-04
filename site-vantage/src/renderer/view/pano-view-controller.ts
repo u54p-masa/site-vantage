@@ -16,7 +16,7 @@ import type { ViewEngine } from './view-engine.ts';
 
 export interface PanoViewDeps {
   readonly engine: Pick<ViewEngine, 'scene' | 'camera' | 'width' | 'height' | 'requestRender' | 'beforeEachRender' | 'pixelRatio'>;
-  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setViewMode' | 'setLook' | 'viewMode'>;
+  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind'>;
   readonly events: {
     /** パノラマの表示で隣の印を押した。 */
     pick(imageId: number): void;
@@ -87,7 +87,7 @@ export class PanoViewController {
   /** パノラマの表示へ入る(点群の表示から、または別のパノラマから)。 */
   enter(pano: ViewPano, look: PanoLook, image: ImageBitmap): void {
     const site = this.#deps.site;
-    if (!site.panoOn && site.viewMode === 'dollhouse') site.setViewMode('normal', false);
+    if (!site.panoOn && site.cameraKind === 'orbit') site.setCamera('firstPerson', false);
     site.navigator.cancel();
     this.#current = pano;
     this.#look = look;

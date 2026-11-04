@@ -329,6 +329,7 @@ test('FT-79 同じ失敗を 1 つにまとめて件数だけ更新し、操作�
   }
   const dark0 = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
   await app.testId('theme').click();
+  await app.testId('point-size-mode').selectOption('fixed');
   await app.testId('point-size').fill('4');
   await app.testId('dataset-row').filter({ hasText: 'green' }).getByTestId('dataset-toggle').uncheck();
   const g0 = await N(app, GREEN);

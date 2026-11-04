@@ -2,13 +2,15 @@
 // ノードの箱の最小の角に置く。読み込みは予算の許す間 32 本まで、選ばれなくなった読み込みは取り消す。読み込んだノードは隠して足し、
 // 描くたびに 20 ノードずつ描ける印を付ける(flushUploads)。消したデータセットは選び直しから外し、読み込み済みのノードは捨てずに Group ごと隠す。
 // 読み込みはデータセットの世代を札に持ち、取り消されたものと世代が違うものは結果を捨てて予算を返す。失敗はノード単位で、読めた点は残す。
-// クロップの箱(§10.5・§10.6)は材質の行列と選択の有向の箱へ書き、点の配列と GPU の写しは作り直さない。天井の高さ(§12.5・§12.6)も同じく材質の係数と選択の高さへ書く。
+// クロップの箱(§10.5・§10.6)は材質の行列と選択の有向の箱へ書き、点の配列と GPU の写しは作り直さない。切り取る高さ(§12.5・§12.6)も同じく材質の係数と選択の高さへ書く。ドールハウス(§12.12)と点の大きさの方式(§12.13)は共有の uniform だけを替える。
 import { BufferAttribute, BufferGeometry, Group, Points, type Matrix4, type OrthographicCamera, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { nodeBox, type Box3, type Vec3 } from '../../shared/node-box.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
 import { nodeCeilingPlane } from './ceiling.ts';
 import { createCloudMaterial, createSharedUniforms, setCeilingPlane, setCropMatrix, type SharedCloudUniforms } from './cloud-material.ts';
+import type { CullNode } from './dollhouse-cull.ts';
+import { attenuatedWorldSize, type PointSizeMode } from './point-size.ts';
 import { cropNodeMatrix, cropOriented, type CropBox, type OrientedBox } from './crop-box.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS, NODE_RETRY_AFTER_MS } from './constants.ts';
 import { LoadBudget, RETAINED_BUDGET_BYTES, chunkLoadBytes, nodeLoadBytes, retainedNodeBytes, retainedTreeBytes } from './load-budget.ts';
@@ -197,6 +199,26 @@ export class CloudView {
   }
 
   /** 画素比を合わせる(描くたびに直前に呼ぶ)。 */
+  /** 点の大きさの方式と減衰の大きさ(詳細設計 §12.13)。 */
+  setPointSizeMode(mode: PointSizeMode, attenuatedSize: number): void {
+    this.#uniforms.uAttenuated.value = mode === 'attenuated';
+    this.#uniforms.uAttenuatedSize.value = attenuatedWorldSize(attenuatedSize);
+  }
+
+  /** 描く面の高さ(CSS px。減衰の式が使う)。 */
+  syncViewport(heightPx: number): void {
+    this.#uniforms.uViewportHeight.value = Math.max(1, heightPx);
+  }
+
+  /** ドールハウスの入切(詳細設計 §12.12.2): 共有の uDollhouse だけを替え、点の配列と選択は作り直さない。 */
+  setDollhouse(on: boolean): void {
+    this.#uniforms.uDollhouse.value = on;
+  }
+
+  get dollhouse(): boolean {
+    return this.#uniforms.uDollhouse.value;
+  }
+
   syncPixelRatio(pixelRatio: number): void {
     this.#uniforms.uPixelRatio.value = pixelRatio;
   }
@@ -358,6 +380,24 @@ export class CloudView {
       const position = points.geometry.getAttribute('position');
       const color = points.geometry.getAttribute('color');
       out.push({ transform: group.matrix.elements, min: box.min, box, count: position.count, positions: position.array as Float32Array, colors: color.array });
+    }
+    return out;
+  }
+
+  /** 今見せているノードと法線(ドールハウスの試験の口が裏側の点を数える。詳細設計 §12.12.2)。 */
+  cullNodes(): CullNode[] {
+    const out: CullNode[] = [];
+    for (const n of this.#cache.values()) {
+      const points = n.value;
+      if (!points.visible) continue;
+      const dataset = datasetOf(n.key);
+      const tree = this.#trees.get(dataset);
+      const group = this.#groups.get(dataset);
+      if (tree === undefined || group === undefined || !group.visible) continue;
+      const box = nodeBox(tree.rootBox, n.key.slice(n.key.indexOf('/') + 1));
+      const position = points.geometry.getAttribute('position');
+      const normal = points.geometry.getAttribute('normal');
+      out.push({ transform: group.matrix.elements, min: box.min, box, count: position.count, positions: position.array as Float32Array, colors: points.geometry.getAttribute('color').array, normals: normal === undefined ? null : (normal.array as Int8Array) });
     }
     return out;
   }
@@ -641,7 +681,10 @@ export class CloudView {
     this.#originals.set(k, { colors: data.colors, indices });
     const colors = this.#paint === null ? data.colors : this.#paint(s.dataset, s.name, indices, data.colors);
     geometry.setAttribute('color', new BufferAttribute(colors, 3, true));
-    const points = new Points(geometry, createCloudMaterial(this.#uniforms));
+    // 法線(ドールハウス。詳細設計 §12.12.2)。無いノードは属性を置かず uNormals を偽にする。
+    const normals = data.normals ?? null;
+    if (normals !== null) geometry.setAttribute('normal', new BufferAttribute(normals, 3, true));
+    const points = new Points(geometry, createCloudMaterial(this.#uniforms, normals !== null));
     const box = nodeBox(tree.rootBox, s.name);
     points.position.set(box.min[0], box.min[1], box.min[2]);
     points.frustumCulled = false;

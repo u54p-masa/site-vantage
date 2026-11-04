@@ -1,4 +1,4 @@
-// 点群表示のカメラ(詳細設計 §1.5・§12.4.2)。一人称の CloudCamera かドールハウスのオービットの状態のどちらかを持ち、視点の操作を受けて状態を進め、
+// 点群表示のカメラ(詳細設計 §1.5・§12.4.2)。一人称の CloudCamera かオービットの状態のどちらかを持ち、視点の操作を受けて状態を進め、
 // 変わるたびに今描いている CloudCamera を three のカメラへ写して changed を呼ぶ(呼び手は表示の種類を知らない)。表示の切り替えは 500 ms で動かす。
 // 量の計算はすべて cloud-camera.ts・orbit-camera.ts の純関数で、ここは時刻と DOM の配線だけを持つ。ポインタとホイールは canvas に直接付け、キーは window に付ける。
 // 持ち手(詳細設計 §13.9.2・§14.7.1): どのボタン・修飾キーの押下も先に pointerClaim へ渡し、受けたら以後のポインタをそちらへ渡す。
@@ -45,7 +45,7 @@ export interface CloudNavigatorDeps {
   panDepth(): number | null;
   /** ホイールとキーの移動の倍率(既定の量に掛ける)。 */
   moveSpeed(): number;
-  /** オービットの距離の上限(m。今の見せる範囲のドールハウスの視点の距離 × 5)。 */
+  /** オービットの距離の上限(m。今の見せる範囲のオービットの視点の距離 × 5)。 */
   orbitMaxDistance(): number;
   /** 状態が変わった(カメラへは写した後)。byUser は利用者の操作か。 */
   changed(cam: CloudCamera, byUser: boolean): void;
@@ -415,7 +415,7 @@ export class CloudNavigator {
   /** 位置だけを 500 ms で移す(緩急は 3 次の ease-out。詳細設計 §9.4.7)。押下・ホイール・移動のキーで止まる。各段は利用者の操作として数える。視点が無ければ何もしない。 */
   flyTo(target: CloudCamera): void {
     const from = this.#cam;
-    // ドールハウス(オービット)の間は一人称の視点へ移さない(状態とカメラがずれるため)。
+    // オービットの間は一人称の視点へ移さない(状態とカメラがずれるため)。
     if (from === null || this.#state?.kind === 'orbit') return;
     const token = {};
     this.#motion = token;

@@ -1,8 +1,8 @@
-<!-- detailed-design.md の分割パーツ(12. 点群のドールハウス表示)。節番号(§)は本体の続き。目次: ../detailed-design.md -->
+<!-- detailed-design.md の分割パーツ(12. 点群のドールハウス表示・オービット・階の切り取り・点の描き方)。節番号(§)は本体の続き。目次: ../detailed-design.md -->
 
-## 12. 点群のドールハウス表示
+## 12. 点群のドールハウス表示・オービット・階の切り取り・点の描き方
 
-上位は機能設計 §11。切り取りの仕組みと保存の行の扱いはクロップ(§10)の作りに乗せる。オービットの量の計算は BE `cloud-camera.ts` の `orbit`・`wheelOrbit` を参考にするが、BE が `CloudCamera` に注視点と制御の種類を足して一人称と同じ組で持つのに対し、本機能は注視点・距離・方位・仰角の別の組で持つ(§12.4)。
+上位は機能設計 §11(ドールハウス・オービット・階の切り取り)と §2.5.2・§2.6(点の大きさの方式・背景色)。ドールハウスは法線による裏側の点の非表示(§12.12)、オービットは表示の種類と別の入切のカメラ(§12.4)、階の切り取りは以前「天井の除去」と呼んでいた高さの切り取り(§12.5・§12.6)である。切り取りの仕組みと保存の行の扱いはクロップ(§10)の作りに乗せる。オービットの量の計算は BE `cloud-camera.ts` の `orbit`・`wheelOrbit` を参考にするが、BE が `CloudCamera` に注視点と制御の種類を足して一人称と同じ組で持つのに対し、本機能は注視点・距離・方位・仰角の別の組で持つ(§12.4)。
 
 ### 12.1. ファイル構成
 
@@ -15,21 +15,27 @@
 | `main/site-session.ts` | | `readSiteModel` を足す。サイトのセッションの中断の信号で取り消す |
 | `main/ipc.ts`・`preload/preload.ts` | | `site:model` の受け口と公開。`settings:update` の `dollhouse` の `instanceId` が登録済みかを確かめる |
 | `main/settings-store.ts` | | `dollhouses` の読み込み・書き込み・インスタンスの削除との連動 |
-| `renderer/view/orbit-camera.ts` | 新規。BE `cloud-camera.ts` の `orbit`・`wheelOrbit`・`panMetersPerPx` | オービットの状態と量、ドールハウスの視点、動きの補間の純関数(§12.4) |
+| `renderer/view/orbit-camera.ts` | 新規。BE `cloud-camera.ts` の `orbit`・`wheelOrbit`・`panMetersPerPx` | オービットの状態と量、オービットの視点(`orbitView`)、動きの補間の純関数(§12.4) |
+| `renderer/view/node-decode.ts`・`node-decoder.worker.ts` | | 入力の `normals` が真で属性 `normal_oct16`(か `normal` の float × 3)があれば、法線を `Int8Array`(× 127)で返す。worker はその配列も転送する(§12.12.1) |
+| `renderer/view/dollhouse-cull.ts` | 新規 | 裏側の判定(シェーダと同じ式)と、試験の口が描いているノードの裏側の点を数える純関数(§12.12.2) |
+| `renderer/view/point-size.ts` | | 減衰の式と定数(IVION の attenuated にそろえる。§12.13) |
 | `renderer/view/ceiling.ts` | 新規 | 階の高さ・既定の高さ・階との一致・スライダーとの対応・見せる範囲・ノードごとの係数・ノードの最も低い点の純関数(§12.5・§12.6) |
 | `renderer/view/cloud-gesture.ts` | | `dragKind` に表示の種類を足し、オービットでは左を `orbit`、右・Shift + 左を `pan` にする。`keyAccepted` はオービットで偽 |
 | `renderer/view/cloud-navigator.ts` | | 一人称とオービットの 2 つの状態、切り替えの動き、オービットのドラッグとホイール(§12.4)。依存に `orbitMaxDistance` を足す。今の `set(cam)` は `setFirstPerson(cam, false)` として残す |
-| `renderer/view/cloud-material.ts` | | 共有の `uCeiling` とノードごとの `uCeilingPlane` を足す(§12.5) |
-| `renderer/view/cloud-view.ts` | | `setCeiling` を足し、ノードを足すときと高さを変えるときにノードの係数を書く。選択へ高さを渡す |
+| `renderer/view/cloud-material.ts` | | 共有の `uCeiling` とノードごとの `uCeilingPlane`(§12.5)。共有の `uDollhouse`・`uBackfaceDot` とノードごとの `uNormals`(§12.12)、共有の `uAttenuated`・`uAttenuatedSize`・`uViewportHeight`(§12.13) |
+| `renderer/view/cloud-view.ts` | | `setCeiling` を足し、ノードを足すときと高さを変えるときにノードの係数を書く。選択へ高さを渡す。ノードを足すときに法線の属性 `normal` を置き、`setDollhouse`・`setPointSizeMode`・`syncViewport` を足す。`drawnNodes` に法線を添える |
+| `renderer/services/site.service.ts`(復号の要求) | | 表示のノードの復号に `normals: true` を渡す(体積・AI の読み取りは渡さない) |
 | `renderer/view/lod-selector.ts` | | `select` に天井の高さを足す(§12.6) |
-| `renderer/view/site-view-controller.ts` | | 表示の種類と天井の高さを受ける口、覚えた一人称の視点、表示の種類に応じた全体を表示・初期の視点(§12.7) |
-| `renderer/services/dollhouse.service.ts` | 新規 | 表示の種類・天井の高さ・階の列の signal、サイトの切り替えへの追従、`site:model` の呼び出し、保存と知らせ |
+| `renderer/view/site-view-controller.ts` | | ドールハウスの入切(`setDollhouse`)、カメラの種類(`setCamera`。以前の `setViewMode`)と切り取る高さを受ける口、覚えた一人称の視点、カメラの種類に応じた全体を表示・初期の視点(§12.7)。描く前に描く面の高さを材質へ写す |
+| `renderer/view/pano-view-controller.ts` | | パノラマへ入る前にオービットを切る(`cameraKind`・`setCamera` の名前の変更だけ) |
+| `renderer/services/dollhouse.service.ts` | 新規 | 表示の種類・カメラの種類・階の切り取りの入切と高さ・階の列の signal、サイトの切り替えへの追従、`site:model` の呼び出し、保存と知らせ |
 | `renderer/services/site.service.ts` | | 開いているサイトの取り回し番号を signal `openHandle` で出す(`site:open` の応答で置き、閉じると null。`DollhouseService` が `site:model` に使う) |
 | `renderer/services/settings.service.ts` | | `mergeSettings` で `dollhouse` の書きを `shared/dollhouse.ts` の同じ関数で写しへ先に当てる |
-| `renderer/app/viewport.ts`・`settings-panel.ts`・`status-line.ts`・`app.config.ts`・`i18n/*.json` | | 表示の切り替えのボタン、右パネルの小見出し「ドールハウス」、状態行の添え書き、配線、`DollhouseService` の提供、文言 |
-| `shared/test-probe.ts` | | レンダラの口に、表示の種類・天井の高さ・オービットの状態・階の数を足す(E2E が結果を数値で読むため) |
+| `renderer/app/viewport.ts`・`settings-panel.ts`・`status-line.ts`・`app.config.ts`・`i18n/*.json` | | 表示の切り替えとオービットのボタン、右パネルの小見出し「階の切り取り」と点の大きさの方式・背景色、状態行の添え書き、配線、`DollhouseService` の提供、文言 |
+| `shared/bridge-api.ts`・`main/settings-store.ts`・`renderer/services/settings.service.ts` | | 設定の `pointSizeMode`・`attenuatedPointSize`・`background`(§12.13・§12.14) |
+| `shared/test-probe.ts` | | レンダラの口に、表示の種類・カメラの種類・階の切り取り・切り取る高さ・オービットの状態・階の数と、描いている点のうち法線を持つ点と裏側の点の数を足す(E2E が結果を数値で読むため) |
 
-判定と幾何は `orbit-camera.ts`・`ceiling.ts`・`site-model.ts`・`dollhouse.ts` の純関数に寄せる。カバレッジの除外(§1.1)に足すファイルは無い。
+判定と幾何は `orbit-camera.ts`・`ceiling.ts`・`dollhouse-cull.ts`・`point-size.ts`・`node-decode.ts`・`site-model.ts`・`dollhouse.ts` の純関数に寄せる。カバレッジの除外(§1.1)に足すファイルは無い。
 
 ### 12.2. データ
 
@@ -57,20 +63,25 @@
 
 #### 12.2.2. 表示の状態
 
-`DollhouseState` は `{mode, ceiling?}`。
+`DollhouseState` は `{mode, camera?, cut?, ceiling?}`。
 
 | 項目 | 内容 |
 |---|---|
-| `mode` | `'normal'` か `'dollhouse'` |
-| `ceiling` | 無い = 利用者がまだ決めていない(既定を使う)。null = 切らない。数 = 天井の高さ(サイト座標 m、有限の数) |
+| `mode` | `'normal'` か `'dollhouse'`(ドールハウス = 裏側の点を描かない) |
+| `camera` | `'orbit'` のときだけ持つ。無い = 一人称 |
+| `cut` | `true` のときだけ持つ。無い = 階の切り取りは切り |
+| `ceiling` | 切り取る高さ。無い = 利用者がまだ決めていない(既定を使う)。null = 切らない。数 = 高さ(サイト座標 m、有限の数) |
 
-「決めていない」と「切らない」を分けるのは、階の情報が後から届いたとき・変わったときに既定を当て直すかどうかを行の有無だけで決められないためである(表示の種類だけを変えた行もあるため)。
+- 以前の形の行 `{mode, ceiling?}` は同じ検証で読め、オービットと階の切り取りは切りになる(機能設計 §11.8)。
+- `camera` と `cut` を既定の値のときに書かないのは、以前の形の行と同じ形を保ち、行の大きさを抑えるためである。
+
+「決めていない」と「切らない」を分けるのは、階の情報が後から届いたとき・変わったときに既定を当て直すかどうかを行の有無だけで決められないためである(表示の種類だけを変えた行もあるため)。`ceiling` は `cut` が切りの間も覚えておく(入れ直すと同じ高さで始まる)。
 
 #### 12.2.3. 保存の形
 
 `settings.json` のキー `dollhouses` に、行 `{instanceId, siteId, state}` の配列を書いた順に持つ。規則は §10.2.2 のクロップの行と同じ(組は列の中で 1 つ、書くと末尾へ、500 行、読むときに捨てる行、インスタンスの削除で消す、ログアウトでは消さない)で、`site-rows.ts` の同じ関数で当てる。
 
-- クロップと違い、消す操作を持たない(通常の表示へ戻しても行は残す。天井の高さを覚えておくため)。
+- クロップと違い、消す操作を持たない(通常の表示へ戻しても行は残す。切り取る高さを覚えておくため)。
 - `crops` と別のキーにするのは、クロップの行の有無がクロップ中であることと同じという不変条件(§10.2.2)を崩さないためである。
 
 ### 12.3. I/F
@@ -102,8 +113,8 @@
 |---|---|
 | 回す | `k = −360 ÷ 幅`。`yaw += dx × k`、`pitch += dy × k` を `[−89.9, 0]` に挟む。押した時の状態から求め直す |
 | 平行移動 | 押した時に `mPerPx = metersPerPx(fov, distance, 高さ)` を決め、`target` を `−(dx × 右 − dy × 上) × mPerPx` だけ動かす。右と上は `cloud-camera.ts` の `rightAxis`・`upAxis` |
-| ホイール | `distance × 0.9 ^ (−deltaY ÷ 100)` を `[0.5, 上限]` に挟む。上限は `orbitMaxDistance`(今の見せる範囲のドールハウスの視点の距離 × 5)を依存から読む |
-| ドールハウスの視点 | `dollhouseView(box, aspect, yaw, fov)`: `target` は箱の中心、`pitch` は −35°、`distance` は `site-fit.ts` の `fitView` と同じ外接球の式 |
+| ホイール | `distance × 0.9 ^ (−deltaY ÷ 100)` を `[0.5, 上限]` に挟む。上限は `orbitMaxDistance`(今の見せる範囲のオービットの視点の距離 × 5)を依存から読む |
+| オービットの視点 | `orbitView(box, aspect, yaw, fov)`(以前の `dollhouseView`): `target` は箱の中心、`pitch` は −35°(`ORBIT_VIEW_PITCH_DEG`)、`distance` は `site-fit.ts` の `fitView` と同じ外接球の式 |
 
 注視点と距離を状態に持つのは、回すたびに位置から注視点を求め直すと丸めが溜まり、距離の上限と下限を 1 つの値の挟みで守れるためである。BE の `CloudCamera` に注視点を足す形は、一人称の操作の全関数が注視点を運ぶことになるので採らない。
 
@@ -116,9 +127,9 @@
 - クロップの取っ手の先取り(§10.4)は、左ボタンで修飾キーが無い押下(`look` か `orbit`)で行う。
 - キー: オービットの間は `keyAccepted` が偽なので移動のキーを受けない。クロップのドラッグ中の Escape(§10.4)は表示の種類によらず受ける。
 
-### 12.5. 天井の切り取りの精度
+### 12.5. 階の切り取りの精度
 
-ノードごとに、ノード基準の座標 `l`(§5.6 の段 3)から `h(l) = サイト座標の高さ − 天井の高さ` を求める係数 `P = (a, b, c, d)` を倍精度で求める。`S` の 3 行目を `(r31, r32, r33, tz)`、ノードの最小の角を `m` として、`(a, b, c) = (r31, r32, r33)`、`d = r31 × m.x + r32 × m.y + r33 × m.z + tz − 天井の高さ`。`P` を `uCeilingPlane` として渡し、頂点シェーダは `uCeiling` が真で `dot(P.xyz, l) + P.w > 0` の点を、クロップの外の点と同じ形で描かない。
+以下の「天井の高さ」は切り取る高さ(機能設計 §11.5)を指す(コードの名前 `ceiling` は以前のまま残す)。ノードごとに、ノード基準の座標 `l`(§5.6 の段 3)から `h(l) = サイト座標の高さ − 天井の高さ` を求める係数 `P = (a, b, c, d)` を倍精度で求める。`S` の 3 行目を `(r31, r32, r33, tz)`、ノードの最小の角を `m` として、`(a, b, c) = (r31, r32, r33)`、`d = r31 × m.x + r32 × m.y + r33 × m.z + tz − 天井の高さ`。`P` を `uCeilingPlane` として渡し、頂点シェーダは `uCeiling` が真で `dot(P.xyz, l) + P.w > 0` の点を、クロップの外の点と同じ形で描かない。
 
 - `d` はノードの角の高さと天井の高さの差なので、サイト座標の大きさは `P` に現れず、32 ビットへ丸めても高さの誤差は mm より十分小さい(`uCropMatrix` の §10.5 と同じ考え方)。
 - 合成は `ceiling.ts` の `nodeCeilingPlane` で、`site_transform` の 12 項目とノードの最小の角と高さから 4 項目を返す。`CloudView` が材質へ入れる。
@@ -134,34 +145,40 @@
 - 判定: 最も低い点が天井の高さより大きいときだけ外す(等しいノードは選ぶ)。
 - 選び直し: 表示の切り替え・階の選択・サイトの切り替え・スライダーを動かす間のどれでも、`SiteViewController.setCeiling` が高さを受けるたびにすぐ選び直す(`setCeiling` は高さの出どころを知らないため。選択は木の大きさに比例する軽い処理で、スライダーの `input` の頻度で回しても描画を妨げない)。
 
-`CloudView` が `select` に渡す高さは、ドールハウスの間で天井を除いているときの高さで、他は null。
+`CloudView` が `select` に渡す高さは、階の切り取りを効かせているときの切り取る高さで、他は null。
 
 ### 12.7. 流れと状態
 
 #### 12.7.1. `DollhouseService`
 
-- signal: `mode`(その変化が利用者の切り替えかを添える)、`ceiling`(§12.2.2 の値)、`floors`(`FloorView[]` か null)、`floorsState`(`none`・`loading`・`ready`・`failed`)。`effectiveCeiling` は `mode` がドールハウスで、`ceiling` が数ならその値、決めていなければ既定(`defaultCeiling(floors)`)、他は null。`canToggle` はサイトを開いていてサイトの箱があるとき真。
-- サイトの切り替え(`follow(key)`): 選択中のインスタンスの ID とサイトの ID の組が変わった時だけ、写しの `dollhouses` からその組の状態を引いて置く(無ければ `{mode: 'normal'}`)。閉じた(null)ときも `{mode: 'normal'}` に戻す。`app.config.ts` の effect が組の変化を渡す(クロップと同じ)。
+- signal: `mode`(`ViewMode`)、`camera`(`{value: 'firstPerson' | 'orbit', byUser}`。その変化が利用者の切り替えかを添える)、`cut`(真偽)、`ceiling`(§12.2.2 の値)、`floors`(`FloorView[]` か null)、`floorsState`(`none`・`loading`・`ready`・`failed`)。`isDollhouse` は `mode` がドールハウス、`isOrbit` は `camera` がオービット。`effectiveCeiling` は `cut` が真で、`ceiling` が数ならその値、決めていなければ既定(`defaultCeiling(floors)`)、他は null。`canToggle` はサイトを開いていてサイトの箱があるとき真。
+- サイトの切り替え(`follow(key)`): 選択中のインスタンスの ID とサイトの ID の組が変わった時だけ、写しの `dollhouses` からその組の状態を引いて置く(無ければ `{mode: 'normal'}`)。閉じた(null)ときも `{mode: 'normal'}` に戻す。`camera` の `byUser` は偽にする。`app.config.ts` の effect が組の変化を渡す(クロップと同じ)。
 - 階の読み込み(`handleChanged(handle)`): `SiteService.openHandle` が変わった時に呼ぶ。`floors` を null に戻し、番号があれば `floorsState` を `loading` にして `site:model` を 1 回呼び、結果が届いた時に番号が変わっていれば捨てる。null(閉じた・開く途中)なら呼ばず `floorsState` を `none` にする。`site:open` の応答の前は番号が無いので、組の変化と番号の変化を別の口にする。
-- 表示の切り替え: `mode` を替えて保存する。
-- 階の選択: `ceiling` を `floorCeiling(floor)`(「切らない」は null)にして保存する。
-- スライダー: 動かす間は `ceiling` を `sliderToCeiling(v, siteBox)` にするだけ、離した時に保存する。
+- 表示の切り替え(`setMode`)・オービットの入切(`setCamera`。`byUser` を真)・階の切り取りの入切(`setCut`): 値を替えて保存する。同じ値なら何もしない。
+- 階の選択: 階の切り取りを入れている間だけ、`ceiling` を `floorCeiling(floor)`(「切らない」は null)にして保存する。
+- スライダー: 階の切り取りを入れている間だけ、動かす間は `ceiling` を `sliderToCeiling(v, siteBox)` にするだけ、離した時に保存する。
 - 既定の当て直し: `ceiling` が無い間は、`floors` が届くと `effectiveCeiling` が既定に変わる(状態は書かない)。
+- 保存の行: `{mode, ...(camera が orbit なら {camera: 'orbit'}), ...(cut なら {cut: true}), ...(ceiling が無くなければ {ceiling})}`。
 
 #### 12.7.2. `SiteViewController`
 
-- `setViewMode(mode, animate)`: ドールハウスへは、今の一人称の `CloudCamera` を覚え、`dollhouseView(showBox, aspect, 今の方位)` へ `setOrbit(…, animate)`。通常へは、覚えた視点があればそれへ、無ければ `fitView` の初期の視点へ `setFirstPerson(…, animate)`。ナビゲータがまだ視点を持たない(最初のデータセットの前)ときは種類だけを覚え、最初の視点を決めるときにその種類の視点を置く。
+- `setCamera(kind, animate)`(以前の `setViewMode`): オービットへは、今の一人称の `CloudCamera` を覚え、`orbitView(showBox, aspect, 今の方位)` へ `setOrbit(…, animate)`。一人称へは、覚えた視点があればそれへ、無ければ `fitView` の初期の視点へ `setFirstPerson(…, animate)`。ナビゲータがまだ視点を持たない(最初のデータセットの前)ときは種類だけを覚え、最初の視点を決めるときにその種類の視点を置く。`cameraKind` で今の種類を返す。
+- `setDollhouse(on)`: `CloudView.setDollhouse` で共有の uniform を替え、描き直しを頼む。視点と LOD の選択は変えない。
 - `setCeiling(height)`: `CloudView.setCeiling` で係数と選択の高さを書き、選び直す。視点は動かさない。
-- 全体を表示と当て直し: ドールハウスの間は `dollhouseView` を今の方位で置く(初期の視点は方位 `FIT_YAW_DEG`)。`#userMoved` の扱いは §5.6 のまま(表示の切り替えの動きは利用者の操作に数えない)。
+- 全体を表示と当て直し: オービットの間は `orbitView` を今の方位で置く(初期の視点は方位 `FIT_YAW_DEG`)。`#userMoved` の扱いは §5.6 のまま(切り替えの動きは利用者の操作に数えない)。
+- 計測(体積)の始めと終わり: 始める前のナビゲータの状態とカメラの種類を控え、終えたときに種類が同じならその状態へ戻す(以前の表示の種類の控えをカメラの種類へ読み替える)。
 - `setDatasets`(サイトの切り替え)で覚えた視点を捨てる。
 - 見せる範囲: `ceiling.ts` の `showBox(siteBox, height, cropBox)`。サイトの箱の上面を高さまで下げ(下面より下には下げない)、クロップの箱の 8 頂点を囲む軸に沿った箱との共通部分を取り、空ならサイトの箱を返す。
-- `Viewport` の effect が `DollhouseService` の `mode` と `effectiveCeiling` を `setViewMode`・`setCeiling` へ渡す。高さの effect を先に置き、入るときの視点を天井で下げた見せる範囲で決める。利用者の切り替えは `animate` を真、サイトの切り替えで届いた `mode` は偽で渡す(`setDatasets` の後なので、視点を決める前の種類として覚えられる)。
+- 描く前(`beforeRender`): 画素比と一緒に描く面の高さ(CSS px)を `CloudView.syncViewport` で材質へ写す(減衰の式が使う。§12.13)。
+- `Viewport` の effect が `DollhouseService` の `effectiveCeiling`・`camera`・`isDollhouse` を `setCeiling`・`setCamera`・`setDollhouse` へ渡す。高さの effect を先に置き、入るときの視点を切り取る高さで下げた見せる範囲で決める。利用者の切り替えは `animate` を真、サイトの切り替えで届いた種類は偽で渡す(`setDatasets` の後なので、視点を決める前の種類として覚えられる)。
+- パノラマの表示へ入ると(§21)、`PanoViewController` が `setCamera('firstPerson', false)` を呼び、`Viewport` の effect がサービスの `camera` も一人称へ戻す。
 
 #### 12.7.3. 右パネルと状態行
 
 - 階の選択欄の並びは `ceiling.ts` の `floorOptions(floors)`(建物の順、その中で床の高い順。建物が 1 つなら建物名を付けない)。今の値に合う項目は `matchFloor(ceiling, floors)`(1 cm 未満の差)で選び、無ければ「任意の高さ」を出す。
 - スライダーの範囲はサイトの箱の z、刻み 0.1 m、右の端の値を null(切らない)へ対応させる(`sliderToCeiling`・`ceilingToSlider`)。範囲の外の高さは端に置く。スライダーの値は段の番号 0〜N(`sliderSteps`。N = ⌈(上面 − 下面) ÷ 0.1⌉、1 以上)で持ち、段 i は 下面 + 0.1 × i m、N 段目が「切らない」とする(下面が刻みに載らない箱でも右の端を必ず作るため)。
-- 状態行は `mode` と `effectiveCeiling` から添え書きを作る。
+- 状態行は `isDollhouse`・`isOrbit`・`effectiveCeiling` から添え書き(「ドールハウス」「オービット」「12.3 m より上を除く」)を作る。
+- 階の選択欄とスライダーは `cut` が偽の間は押せない。
 
 保存の書き込みの順と写しの巻き戻しは §10.8 と同じ。
 
@@ -171,12 +188,17 @@
 
 | 定数 | 値 |
 |---|---|
-| ドールハウスの視点の仰角 | −35° |
+| ドールハウスの閾値(内積) | 0.1(IVION は 0。§12.12) |
+| 法線の量子化 | `Int8Array` の × 127(GPU では正規化して −1〜1) |
+| 減衰の大きさ | 0.01〜1、0.01 刻み、既定 0.7。点の幅 = 値 ÷ 23 m(§12.13) |
+| 減衰の px の範囲 | 2〜50 px(CSS px × 画素比) |
+| 背景色の既定・プリセット | `#000000`・`#202020`・`#808080`・`#ffffff`(§12.14) |
+| オービットの視点の仰角 | −35° |
 | 切り替えの動き | 500 ms、smoothstep |
 | 回す量 | 画面の幅で 360° |
 | 仰角の範囲 | −89.9°〜0° |
 | ホイール | 0.9 ^ (−deltaY ÷ 100) |
-| 距離 | 0.5 m〜ドールハウスの視点の距離 × 5 |
+| 距離 | 0.5 m〜オービットの視点の距離 × 5 |
 | 階の高さ | 床 + 2.5 m(上端が低ければ上端) |
 | スライダーの刻み | 0.1 m |
 | 階との一致 | 1 cm 未満 |
@@ -188,11 +210,14 @@
 | 対象 | 試し方 |
 |---|---|
 | `orbit-camera.ts`・`ceiling.ts`・`main/site-model.ts`・`shared/dollhouse.ts`・`shared/site-rows.ts` | 純関数の入出力。精度は §12.5 |
+| `node-decode.ts` | 八面体の符号化の復号(本物の kke の 2 バイトの例を含む)、`normal_oct16` を持つノードと持たないノード、`normals` の偽、マスク |
+| `dollhouse-cull.ts`・`point-size.ts` | 裏側の判定の境界と法線の無い点、ノードの変換、減衰の px の式と挟み |
+| `cloud-material.ts` | シェーダの文字列が判定・減衰の式と同じ定数を使うこと、uniform の初期値 |
 | `cloud-gesture.ts` | 表示の種類ごとの割り当て |
 | `cloud-navigator.ts` | `frames`・`camera` を偽物にし、時刻を進めて切り替えの動き・動きの間の入力・オービットのドラッグとホイールを見る |
 | `lod-selector.ts` | 回った `S` の木で、天井より上だけのノードとその子が選ばれないこと |
-| `site-view-controller.ts` | 偽のエンジンで、覚えた視点・全体を表示・最初の視点の種類を見る |
-| `dollhouse.service.ts` | 偽の橋で、サイトの切り替え・古い `handle` の結果の破棄・既定の当て直し・保存の失敗の知らせを見る |
+| `site-view-controller.ts` | 偽のエンジンで、覚えた視点・全体を表示・最初の視点の種類、ドールハウスの入切で視点が動かないことを見る |
+| `dollhouse.service.ts` | 偽の橋で、サイトの切り替え・古い `handle` の結果の破棄・既定の当て直し・保存の失敗の知らせ・3 つの入切が互いの状態を変えないことを見る |
 | `site-session.ts`・`ipc.ts`・`settings-store.ts` | 偽の `fetch` と一時ディレクトリで、404・打ち切り・閉じたサイト・行の読み書きを見る |
 
 ### 12.10. 対応関係
@@ -201,17 +226,55 @@
 
 | 機能設計 § | 実装対象 |
 |---|---|
-| §11.3 | `viewport.ts`・`status-line.ts`・`site-view-controller.ts`・`orbit-camera.ts`(`dollhouseView`・`interpolateCamera`)・`cloud-navigator.ts`・`ceiling.ts`(`showBox`)・`dollhouse.service.ts` |
+| §11.3 | `viewport.ts`・`status-line.ts`・`site-view-controller.ts`(`setDollhouse`)・`cloud-material.ts`・`cloud-view.ts`・`dollhouse-cull.ts`・`dollhouse.service.ts` |
+| §11.4(オービット) | `viewport.ts`・`site-view-controller.ts`(`setCamera`)・`orbit-camera.ts`(`orbitView`・`interpolateCamera`)・`cloud-navigator.ts`・`ceiling.ts`(`showBox`)・`dollhouse.service.ts` |
 | §11.4 | `orbit-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts` |
 | §11.5 | `settings-panel.ts`・`ceiling.ts`(階の高さ・既定・一致・スライダー)・`dollhouse.service.ts`・`main/site-model.ts` |
-| §11.6 | `cloud-material.ts`・`cloud-view.ts`・`lod-selector.ts`・`ceiling.ts`(係数・最も低い点) |
+| §11.6 | `node-decode.ts`・`node-decoder.worker.ts`・`site.service.ts`・`cloud-material.ts`・`cloud-view.ts`・`lod-selector.ts`・`ceiling.ts`(係数・最も低い点) |
 | §11.7 | `cloud-material.ts`・`lod-selector.ts`・`cloud-navigator.ts`(取っ手の先取り) |
 | §11.8 | `shared/dollhouse.ts`・`shared/site-rows.ts`・`shared/bridge-api.ts`・`settings-store.ts`・`ipc.ts`・`settings.service.ts`・`dollhouse.service.ts` |
 | §11.9 | `dollhouse.service.ts`・`settings-store.ts`・`site-session.ts` |
-| §11.10 | `site-session.ts`・`main/site-model.ts`・`ipc.ts`・`preload.ts` |
+| §11.10 | `node-decode.ts`(法線の属性)・`cloud-material.ts`(IVION と同じ判定)・`site-session.ts`・`main/site-model.ts`・`ipc.ts`・`preload.ts` |
+| §2.5.2・§2.6(点の大きさの方式・背景色) | `point-size.ts`・`cloud-material.ts`・`cloud-view.ts`・`site-view-controller.ts`・`settings-panel.ts`・`viewport.ts`・`shared/bridge-api.ts`・`settings-store.ts`・`settings.service.ts` |
 
 ### 12.11. 既知の制約
 
-- 境界の点: シェーダの判定は 32 ビットなので、天井の高さにちょうど載る点は、丸めで描かれたり描かれなかったりする。
+- 境界の点: シェーダの判定は 32 ビットなので、切り取る高さにちょうど載る点・内積が閾値にちょうど載る点は、丸めで描かれたり描かれなかったりする。
+- 減衰の点の幅はノードの段に依らない(IVION の attenuated と同じ)。粗い段の点の間の隙間は埋めない(段に応じて大きくする IVION の adaptive は持たない)。
 - 切り替えの動き: 位置を線形に補間するので、動きの間に建物の中を通り抜けて見えることがある。
 - `scs_` の座標: `site_model` の高さをサイト座標の z として扱う(点群のサイト座標と同じ系であることを前提とする)。
+
+### 12.12. ドールハウスの判定と法線
+
+#### 12.12.1. 法線の復号
+
+- `NodeDecodeInput.normals` が真のとき、`attributes` の名前を小文字で比べて `normal_oct16`(1 点 2 バイト)か、`normal`・`normals`(size 12、float32 × 3 の little-endian)を探す。前者を優先する。無ければ `DecodedNode.normals` は null。
+- 位置は Morton の 16 バイト、色は 8 バイトだが、法線の属性は点の順にそのまま並ぶ(機能設計 §11.10.1)。属性の先頭は、それより前の属性の `attributeBytes × points` の和。
+- `decodeOct16(u, v)`: `x = u / 255 × 2 − 1`、`y = v / 255 × 2 − 1`、`z = 1 − |x| − |y|`。`z < 0` なら `(x, y) ← ((1 − |y|) × sgn(x), (1 − |x|) × sgn(y))`(sgn は 0 を正とする)。最後に長さ 1 にする。Potree の `NORMAL_OCT16` の復号(BSD-2。potree/potree の BinaryDecoderWorker の考え方)と同じ。
+- 出力は `Int8Array(points × 3)`(マスクの後の点の順)で、成分 × 127 を丸めた値。float × 3 の属性で長さが 0 か有限でない成分を持つ点は (0, 0, 0)(法線なし)にする。
+- worker は `normals` の配列も転送する。`site.service.ts` の表示のノードの復号だけが `normals: true` を渡す。
+
+#### 12.12.2. 判定
+
+- 材質(`cloud-material.ts`)の頂点シェーダは、共有の `uDollhouse` が真で、ノードの `uNormals` が真で、`normal` の長さが 0.5 以上のとき、`nv = normalize(normalMatrix × normal)`・`pv = modelViewMatrix × (position, 1)` から `dot(nv, normalize(pv.xyz)) > uBackfaceDot` の点を、クロップの外の点と同じ形で描かない。`normalMatrix` は three が物ごとに渡す(サイトへの変換とカメラの向きの逆転置)。
+- `uBackfaceDot` は `DOLLHOUSE_BACKFACE_DOT`(0.1)。IVION の Web のビューワ 12.1.6 の `camera_normal_filtering` は同じ式で閾値 0(`> 0.0`)。
+- `geometry` の `normal` は `BufferAttribute(Int8Array, 3, normalized = true)`。法線の無いノードは属性を置かず `uNormals` を偽にする(属性の無い頂点の既定の値に頼らない)。
+- `dollhouse-cull.ts` の `isBackfacing(n, p, eye, dot)` はシェーダと同じ式(n が 0.5 未満の長さなら偽)で、`countBackfacing(nodes, eye)` は `drawnNodes()` の各点を `transform × (min + position)` でサイトへ移し、法線を `transform` の 3 × 3 の逆転置で回して数える(試験の口の `backfacing`・`withNormals`)。数えるのは試験の口が呼んだ時だけ。
+
+### 12.13. 点の大きさの方式
+
+- 設定 `pointSizeMode` は `'fixed'`・`'attenuated'`(既定 `'attenuated'`。値が無い・範囲の外なら既定)。固定の大きさは `pointSize`(1〜5 の整数、既定 2)、減衰の大きさは `attenuatedPointSize`(0.01〜1、0.01 刻み、既定 0.7)と別に持つ。
+- 出典: IVION の Web のビューワ 12.1.6 の点群の材質(`pointSizeType` の FIXED・ATTENUATED・ADAPTIVE、透視の既定は ATTENUATED・大きさ 0.7、減衰の選択欄は 0.01〜1 を 0.01 刻み)と、その元の Potree(BSD-2。potree/potree の `PointCloudMaterial.js` と `pointcloud.vs` の `attenuated_point_size`)。式の考え方を写し、コードは写さない。
+- IVION の式: 材質の `size` を「大きさ ÷ 根の spacing ÷ 23」にし、シェーダで `pointSize = size × spacing × projFactor`、`projFactor = −0.5 × screenHeight ÷ (tan(fov ÷ 2) × mvPosition.z)`、`clamp(pointSize, 2, 50)`。spacing は打ち消し合うので、点の幅は「大きさ ÷ 23」m で段に依らない。
+- 本機能の式(`point-size.ts` の `attenuatedPointPx` とシェーダ): `px = (大きさ ÷ 23) × 0.5 × H × P[1][1] ÷ (−mv.z)` を `[2, 50] × 画素比` に挟む。`H` は描く面の高さ(CSS px × 画素比)、`P[1][1]` は投影の行列の (1, 1) 成分(= 1 ÷ tan(fov ÷ 2))。固定は `uFixedPx × 画素比`。
+- 平行投影(`projectionMatrix[3][3] == 1`。体積の計測の平面図)は、方式によらず固定の式で描く(奥行きで割れないため。IVION も平行投影の既定は固定)。
+- 共有の uniform: `uAttenuated`(真偽)・`uAttenuatedSize`(大きさ ÷ 23 の m)・`uViewportHeight`(CSS px)。`CloudView.setPointSizeMode(mode, attenuatedSize)` と `syncViewport(heightPx)` が書く。`Viewport` の effect が設定の変化で `SiteViewController.setPointSize(px, mode, attenuatedSize)` を呼ぶ。
+- 右パネルのスライダーは方式に応じて範囲と値を替え、固定は「N px」、減衰は小数 2 桁で出す。変えた時点で保存する。
+
+### 12.14. 背景色
+
+- 設定 `background` は `#rrggbb`(小文字の 16 進 6 桁)で、既定 `#000000`。値が無い・形が合わないなら既定。`settings:update` の `background` も同じ形だけを受ける。
+- `Viewport` の effect は `ThemeService.background` でなく設定の `background` を `SiteViewController.setBackground` へ渡す(テーマを替えても 3D の背景は変わらない)。パノラマの表示は同じ Scene の背景を使うので、写真の外側も同じ色になる。
+- 右パネル: `input type=color`(値は設定の `background`)、プリセットのボタン 4 つ(黒 `#000000`・濃い灰 `#202020`・灰 `#808080`・白 `#ffffff`。今の色のボタンを押した見た目)、「既定に戻す」(`#000000`)。色の選択は `change` の時に保存する(`input` の間は保存しない)。
+- 重ねる文字と印: 状態行・計測のラベル・POI のツールチップ・パノラマの表示の名前・凡例はパネルの色の地の札で、印は縁取りつきなので、文字の色は背景色で替えない。E2E の見本で黒・白の背景の画面を残して確かめる。
+

@@ -70,11 +70,11 @@ cases:
 
   - id: UT-1005
     type: blackbox
-    title: "ドールハウスの視点は箱の中心を注視点に、仰角 −35° で外接球が収まる距離に置く"
+    title: "オービットの視点は箱の中心を注視点に、仰角 −35° で外接球が収まる距離に置く"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/orbit-camera.ts の dollhouseView"
+    target: "src/renderer/view/orbit-camera.ts の orbitView"
     design_ref: "detailed-design.md §12.4.1、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/orbit-camera.test.ts
     implemented: true
@@ -387,33 +387,33 @@ cases:
   # ---- 視点の配線(site-view-controller.ts) ----
   - id: UT-1029
     type: blackbox
-    title: "ドールハウスへ入ると一人称の視点を覚え、戻ると覚えた視点へ戻す"
+    title: "オービットを入れると一人称の視点を覚え、切ると覚えた視点へ戻す"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/site-view-controller.ts の setViewMode"
+    target: "src/renderer/view/site-view-controller.ts の setCamera"
     design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "偽のエンジンでデータセットを準備し、一人称の視点 c(yaw 40)から a. setViewMode('dollhouse', true) b. setViewMode('normal', true)。c. ドールハウスで開いたサイト(覚えた視点なし)で setViewMode('normal', true)"
-    expected: "a. setOrbit が dollhouseView(showBox, aspect, 40) と animate 真で呼ばれる b. setFirstPerson が c と animate 真で呼ばれる c. setFirstPerson が fitView の初期の視点で呼ばれる"
+    input: "偽のエンジンでデータセットを準備し、一人称の視点 c(yaw 40)から a. setCamera('orbit', true) b. setCamera('firstPerson', true)。c. オービットで開いたサイト(覚えた視点なし)で setCamera('firstPerson', true)"
+    expected: "a. setOrbit が orbitView(showBox, aspect, 40) と animate 真で呼ばれる b. setFirstPerson が c と animate 真で呼ばれる c. setFirstPerson が fitView の初期の視点で呼ばれる"
 
   - id: UT-1030
     type: blackbox
-    title: "視点を持つ前に受けた表示の種類で最初の視点を置く"
+    title: "視点を持つ前に受けたカメラの種類で最初の視点を置く"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/site-view-controller.ts の setViewMode と最初の視点"
+    target: "src/renderer/view/site-view-controller.ts の setCamera と最初の視点"
     design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "setDatasets の後、最初のデータセットの準備の前に a. setViewMode('dollhouse', false) b. setViewMode('normal', false) を呼び、最初のデータセットを準備する"
-    expected: "a. 最初の視点が dollhouseView(最初の箱, aspect, FIT_YAW_DEG) のオービットで、動きを使わない b. 最初の視点が fitView の一人称"
+    input: "setDatasets の後、最初のデータセットの準備の前に a. setCamera('orbit', false) b. setCamera('firstPerson', false) を呼び、最初のデータセットを準備する"
+    expected: "a. 最初の視点が orbitView(最初の箱, aspect, FIT_YAW_DEG) のオービットで、動きを使わない b. 最初の視点が fitView の一人称"
 
   - id: UT-1031
     type: blackbox
-    title: "ドールハウスの間の全体を表示と当て直しはドールハウスの視点で置く"
+    title: "オービットの間の全体を表示と当て直しはオービットの視点で置く"
     origin: agent
     status: active
     priority: normal
@@ -421,12 +421,12 @@ cases:
     design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "ドールハウスで方位 120 のとき a. 全体を表示 b. 天井 6 の間に全体を表示 c. 視点を操作せずに 2 つ目のデータセットで箱が広がる d. 入る動きの後(利用者の操作なし)に箱が広がる"
-    expected: "a. dollhouseView(サイトの箱, aspect, 120) b. 見せる範囲が showBox(サイトの箱, 6, null) c・d. 広がった箱の dollhouseView へ当て直す(切り替えの動きを利用者の操作に数えない)"
+    input: "オービットで方位 120 のとき a. 全体を表示 b. 切り取る高さ 6 の間に全体を表示 c. 視点を操作せずに 2 つ目のデータセットで箱が広がる d. 入る動きの後(利用者の操作なし)に箱が広がる"
+    expected: "a. orbitView(サイトの箱, aspect, 120) b. 見せる範囲が showBox(サイトの箱, 6, null) c・d. 広がった箱の orbitView へ当て直す(切り替えの動きを利用者の操作に数えない)"
 
   - id: UT-1032
     type: blackbox
-    title: "天井の高さを変えても視点を動かさず、サイトの切り替えで覚えた視点を捨てる"
+    title: "切り取る高さを変えても視点を動かさず、サイトの切り替えで覚えた視点を捨てる"
     origin: agent
     status: active
     priority: normal
@@ -434,7 +434,7 @@ cases:
     design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3、§11.8"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "a. ドールハウスで setCeiling(5) b. 一人称の視点 c を覚えたままドールハウスで setDatasets(別のサイト)を呼び、準備の後に setViewMode('normal', true)"
+    input: "a. オービットで setCeiling(5) b. 一人称の視点 c を覚えたままオービットで setDatasets(別のサイト)を呼び、準備の後に setCamera('firstPerson', true)"
     expected: "a. CloudView.setCeiling(5) が呼ばれてすぐ選び直し、navigator の camera が変わらない b. 戻り先が c でなく新しいサイトの fitView の初期の視点"
 
   # ---- ホワイトボックス ----

@@ -14,8 +14,8 @@ cases:
     design_ref: "detailed-design.md §12.7.1、functional-design.md §11.8"
     spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
     implemented: true
-    input: "偽の橋で写しの dollhouses に (A, 1, {mode: dollhouse, ceiling: 5}) を置き、a. A のサイト 1 を開く b. サイト 2 へ切り替える c. サイト 2 のまま写しの dollhouses だけを変える d. サイトを閉じる"
-    expected: "a. mode dollhouse・ceiling 5、mode の変化は利用者の切り替えでない b. mode normal・ceiling 無し c. mode と ceiling を変えない d. mode normal・floors null"
+    input: "偽の橋で写しの dollhouses に (A, 1, {mode: dollhouse, camera: orbit, cut: true, ceiling: 5}) を置き、a. A のサイト 1 を開く b. サイト 2 へ切り替える c. サイト 2 のまま写しの dollhouses だけを変える d. サイトを閉じる"
+    expected: "a. mode dollhouse・camera orbit・cut 真・ceiling 5、camera の変化は利用者の切り替えでない b. mode normal・camera firstPerson・cut 偽・ceiling 無し c. 状態を変えない d. mode normal・floors null"
 
   - id: UT-1034
     type: blackbox
@@ -40,12 +40,12 @@ cases:
     design_ref: "detailed-design.md §12.2.2、§12.7.1、functional-design.md §11.5"
     spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
     implemented: true
-    input: "階の最も高い高さが 9.5 の応答で、状態を a. normal・ceiling 無し b. dollhouse・ceiling 無し c. dollhouse・ceiling null d. dollhouse・ceiling 4 にし、それぞれ応答の前後で読む"
-    expected: "a. 前後とも null b. 前 null・後 9.5 で、settings:update を呼ばない c. 前後とも null d. 前後とも 4"
+    input: "階の最も高い高さが 9.5 の応答で、状態を a. 切り・ceiling 無し b. cut・ceiling 無し c. cut・ceiling null d. cut・ceiling 4 e. ドールハウス・切り・ceiling 4 にし、それぞれ応答の前後で読む"
+    expected: "a. 前後とも null b. 前 null・後 9.5 で、settings:update を呼ばない c. 前後とも null d. 前後とも 4 e. 前後とも null(ドールハウスは切り取る高さに関わらない)"
 
   - id: UT-1036
     type: blackbox
-    title: "表示の切り替え・階の選択・スライダーを離した時だけ保存する"
+    title: "表示の切り替え・オービットと階の切り取りの入切・階の選択・スライダーを離した時だけ保存する"
     origin: agent
     status: active
     priority: high
@@ -53,8 +53,8 @@ cases:
     design_ref: "detailed-design.md §12.3.2、§12.7.1、functional-design.md §11.8"
     spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
     implemented: true
-    input: "ceiling 無しのサイトで a. ドールハウスへ切り替える b. 階 (floor 3, top null) を選ぶ c. 切らないを選ぶ d. スライダーを 3 回動かしてから離す"
-    expected: "a. settings:update の dollhouse が {instanceId, siteId, state: {mode: dollhouse}} で state に ceiling のキーが無く、mode の変化は利用者の切り替え b. ceiling 5.5 で保存 c. ceiling null で保存 d. 動かす間は ceiling だけが変わって保存しない。離した時に 1 回保存する"
+    input: "ceiling 無しのサイトで a. ドールハウスへ切り替える b. 階の切り取りを入れ、階 (floor 3, top null) を選ぶ c. 切らないを選ぶ d. スライダーを 3 回動かしてから離す e. オービットを入れる"
+    expected: "a. settings:update の dollhouse が {instanceId, siteId, state: {mode: dollhouse}} で state に camera・cut・ceiling のキーが無い b. 入れた時に {mode: dollhouse, cut: true}、選んだ時に ceiling 5.5 で保存 c. ceiling null で保存 d. 動かす間は ceiling だけが変わって保存しない。離した時に 1 回保存する e. camera orbit を足して保存し、camera の変化は利用者の切り替え"
 
   - id: UT-1037
     type: blackbox
@@ -72,7 +72,7 @@ cases:
   # ---- 保存の形(shared/dollhouse.ts・shared/site-rows.ts) ----
   - id: UT-1038
     type: blackbox
-    title: "表示の状態は mode と任意の ceiling で、未決と切らないを区別する"
+    title: "表示の状態は mode と任意の camera・cut・ceiling で、未決と切らないを区別する"
     origin: agent
     status: active
     priority: high
@@ -348,7 +348,7 @@ cases:
 
   - id: UT-1059
     type: blackbox
-    title: "レンダラの試験の口が表示の種類・天井の高さ・オービットの状態・階の数を返す"
+    title: "レンダラの試験の口が表示の種類・切り取る高さ・オービットの状態・階の数を返す"
     origin: agent
     status: active
     priority: normal
@@ -369,7 +369,7 @@ cases:
     design_ref: "detailed-design.md §12.2.2、§12.2.3"
     spec_file: site-vantage/test/shared/dollhouse.test.ts
     implemented: true
-    input: "state が null・配列・数値、ceiling が null・欠落・数・真偽値、patch の dollhouse が null・配列・余分な項目つき"
+    input: "state が null・配列・数値、ceiling が null・欠落・数・真偽値、camera が orbit・firstPerson・他、cut が真・偽・他、patch の dollhouse が null・配列・余分な項目つき"
     expected: "分岐 100% で、拒む値で例外にならない"
 
   - id: UT-W605
@@ -412,7 +412,7 @@ cases:
     expected: "天井の上だけの proxy は読む対象にならず、跨ぐ・下の proxy は読む。天井 null では天井の判定を通らない"
   - id: UT-1060
     type: blackbox
-    title: "ドールハウスで始めた体積の計測を終えるとオービットへ戻り、計測の間に通常へ替えたら通常の視点を残す"
+    title: "オービットで始めた体積の計測を終えるとオービットへ戻り、計測の間に一人称へ替えたら一人称の視点を残す"
     origin: agent
     status: active
     priority: normal
@@ -420,5 +420,5 @@ cases:
     design_ref: "detailed-design.md §12.7.2、detailed-design.md §13.9.2"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "ドールハウスにして計測を始め、3D へ戻し、平面図へ戻して終える。もう一度始めて通常へ替えてから終える"
-    expected: "3D へ戻した時と終えた時のナビゲータの状態が始める前のオービットと同じ。通常へ替えた後に終えると、通常へ替えた時の一人称の状態のまま"
+    input: "オービットにして計測を始め、3D へ戻し、平面図へ戻して終える。もう一度始めて一人称へ替えてから終える"
+    expected: "3D へ戻した時と終えた時のナビゲータの状態が始める前のオービットと同じ。一人称へ替えた後に終えると、一人称へ替えた時の状態のまま"

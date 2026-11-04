@@ -5,19 +5,21 @@ import { Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CLOUD_FRAGMENT_SHADER, CLOUD_VERTEX_SHADER, createCloudMaterial, createSharedUniforms, setCeilingPlane, setCropMatrix } from '../../../src/renderer/view/cloud-material.ts';
 import { CloudView } from '../../../src/renderer/view/cloud-view.ts';
+import { DOLLHOUSE_BACKFACE_DOT } from '../../../src/renderer/view/dollhouse-cull.ts';
 
 describe('cloud-material', () => {
-  it('UT-252 シェーダは modelViewMatrix を使い、固定 px と頂点の色だけを持つ', () => {
+  it('UT-252 シェーダは modelViewMatrix を使い、点の大きさと頂点の色と切り取りだけを持つ', () => {
     const shared = createSharedUniforms();
     const material = createCloudMaterial(shared);
     const vs = material.vertexShader;
-    expect(vs).toContain('projectionMatrix * modelViewMatrix * vec4(position, 1.0)');
+    expect(vs).toContain('vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);');
+    expect(vs).toContain('gl_Position = projectionMatrix * mvPosition;');
     expect(vs).not.toMatch(/\bmodelMatrix\b/);
     expect(vs).not.toMatch(/\bviewMatrix\b/);
     expect(material.vertexColors).toBe(true);
-    // uniform は固定 px と画素比とクロップ(uCrop・uCropMatrix)と天井(uCeiling・uCeilingPlane)だけで、プレビュー・強調を持たない(詳細設計 §10.5・§12.5)。
-    expect([...(vs + CLOUD_FRAGMENT_SHADER).matchAll(/uniform\s+\w+\s+(\w+)/g)].map((m) => m[1])).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCropMatrix', 'uCeiling', 'uCeilingPlane']);
-    expect(Object.keys(material.uniforms)).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCeiling', 'uCropMatrix', 'uCeilingPlane']);
+    // uniform は点の大きさ(固定・減衰)と画素比とクロップ・階の切り取り・ドールハウスだけで、プレビュー・強調を持たない(詳細設計 §10.5・§12.5・§12.12・§12.13)。
+    expect([...(vs + CLOUD_FRAGMENT_SHADER).matchAll(/uniform\s+\w+\s+(\w+)/g)].map((m) => m[1])).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCropMatrix', 'uCeiling', 'uCeilingPlane', 'uDollhouse', 'uBackfaceDot', 'uNormals', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight']);
+    expect(Object.keys(material.uniforms)).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCeiling', 'uDollhouse', 'uBackfaceDot', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight', 'uCropMatrix', 'uCeilingPlane', 'uNormals']);
     expect(vs + CLOUD_FRAGMENT_SHADER).not.toMatch(/preview|highlight/i);
     // 共有の uniform は全ノードで同じ物で、設定で変えられる。
     for (const name of ['uFixedPx', 'uPixelRatio', 'uCrop']) expect(material.uniforms[name]).toBe(shared[name]);
@@ -79,5 +81,36 @@ describe('UT-1027 材質は共有の uCeiling とノードごとの uCeilingPlan
     const crop = /if \(any\(greaterThan\(abs\(q\), vec3\(1\.0\)\)\)\) \{([\s\S]*?)\}/.exec(vs);
     expect(discard(ceiling![1]!)).toBe(discard(crop![1]!));
     expect(discard(ceiling![1]!)).toContain('gl_PointSize = 0.0; return;');
+  });
+});
+
+describe('UT-1067 材質は共有の uDollhouse と uBackfaceDot、ノードごとの uNormals を持ち、シェーダが判定と同じ閾値を使う', () => {
+  it('a〜c', () => {
+    const shared = createSharedUniforms();
+    expect(shared.uDollhouse.value).toBe(false);
+    expect(shared.uBackfaceDot.value).toBe(DOLLHOUSE_BACKFACE_DOT);
+    const a = createCloudMaterial(shared, true);
+    const b = createCloudMaterial(shared, false);
+    expect(a.uniforms.uNormals.value).toBe(true);
+    expect(b.uniforms.uNormals.value).toBe(false);
+    expect(createCloudMaterial(shared).uniforms.uNormals.value).toBe(false);
+    expect(a.uniforms.uDollhouse).toBe(shared.uDollhouse);
+    expect(a.uniforms.uDollhouse).toBe(b.uniforms.uDollhouse);
+    const vs = a.vertexShader.replace(/\s+/g, ' ');
+    expect(vs).toContain('if (uDollhouse && uNormals && length(normal) >= 0.5 && dot(normalize(normalMatrix * normal), normalize(mvPosition.xyz)) > uBackfaceDot)');
+  });
+});
+
+describe('UT-1073 材質は減衰の uniform を共有し、平行投影は固定で描く', () => {
+  it('a・d', () => {
+    const shared = createSharedUniforms();
+    expect(shared.uAttenuated.value).toBe(true);
+    expect(shared.uAttenuatedSize.value).toBeCloseTo(0.7 / 23, 12);
+    expect(shared.uViewportHeight.value).toBe(1);
+    const vs = createCloudMaterial(shared).vertexShader.replace(/\s+/g, ' ');
+    expect(vs).toContain('if (uAttenuated && projectionMatrix[3][3] != 1.0)');
+    expect(vs).toContain('float projFactor = 0.5 * uViewportHeight * uPixelRatio * projectionMatrix[1][1] / max(-mvPosition.z, 1e-6);');
+    expect(vs).toContain('gl_PointSize = clamp(uAttenuatedSize * projFactor, 2.0 * uPixelRatio, 50.0 * uPixelRatio);');
+    expect(vs).toContain('gl_PointSize = uFixedPx * uPixelRatio;');
   });
 });

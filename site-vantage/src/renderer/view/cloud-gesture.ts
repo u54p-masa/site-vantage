@@ -3,7 +3,7 @@
 
 export type DragKind = 'look' | 'pan' | 'orbit';
 
-/** カメラの操作の種類(一人称・ドールハウスのオービット)。 */
+/** カメラの操作の種類(一人称・オービット)。 */
 export type ViewKind = 'firstPerson' | 'orbit';
 
 export interface DragModifiers {

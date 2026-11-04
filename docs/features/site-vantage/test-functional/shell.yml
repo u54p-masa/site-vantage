@@ -197,19 +197,19 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-12
-    title: テーマの切り替えが 3D の背景を含む画面全体へ効く
+    title: テーマの切り替えが画面全体へ効き、3D の背景は背景色の設定(既定は黒)のまま変わらない
     origin: agent
     status: active
     priority: high
     design_ref: "functional-design.md §2.3, §2.5.2, §2.11"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Beta 倉庫を開いて落ち着くのを待つ。"
+    precondition: "接続先: 偽。背景色を保存していない作業フォルダで手順 L の後、F1 に手順 G、Beta 倉庫を開いて落ち着くのを待つ。"
     steps:
       - ":root の class、--app-bg、canvas の左上の角と左辺の中央の画素を読む。"
       - "theme を押す。再起動せず同じものを読む。N(青)を読む。"
       - "もう一度押す。"
     expected:
       - "ダークのとき :root に dark があり、ライトのとき無い。"
-      - "読んだ画素がそのときの --app-bg と各チャネル ±2 で一致する。"
+      - "読んだ画素がテーマによらず黒(#000000)と各チャネル ±2 で一致する(2026-11-04 に 3D の背景をテーマから切り離した。機能設計 §2.5.2)。"
       - "切り替えの前後で N(青)が 0 にならず、点の再読み込み(octree.bin の要求の増加)が無い。"
     cleanup: "§2.6"
 
@@ -238,7 +238,7 @@ cases:
     design_ref: "functional-design.md §2.9.1, §3.3"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Alpha 現場を開く。"
     steps:
-      - "言語を替え、theme を押し、左幅 300px、右パネルを閉じ、point-budget を 400 万点、point-size を 4、D2 の dataset-toggle を外す。"
+      - "言語を替え、theme を押し、左幅 300px、右パネルを閉じ、point-budget を 400 万点、point-size-mode を固定にして point-size を 4、D2 の dataset-toggle を外す。"
       - "settings.json を読む。閉じて手順 L。"
       - "language、:root、左幅、right-panel の有無を読む。右パネルを開いて point-budget、point-size-value、幅を読む。instance-row、selected の行、site-row、top-title を読む。"
     expected:

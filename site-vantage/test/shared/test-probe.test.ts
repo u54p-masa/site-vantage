@@ -95,22 +95,36 @@ describe('UT-853 レンダラの試験の口は今の箱と画面に写した取
   });
 });
 
-describe('UT-1059 レンダラの試験の口が表示の種類・天井の高さ・オービットの状態・階の数を返す', () => {
+describe('UT-1059 レンダラの試験の口が表示の種類・切り取る高さ・オービットの状態・階の数を返す', () => {
   const floor: FloorView = { name: 'F', building: null, floor: 0, top: null, id: null, region: null };
   const source = (mode: ViewMode, ceiling: number | null, floors: readonly FloorView[] | null, state: RendererDollhouseSource['navigator']['state']): RendererDollhouseSource => ({
-    service: { mode: signal({ value: mode, byUser: false }), effectiveCeiling: signal(ceiling), floors: signal(floors) },
-    navigator: { state },
+    service: { mode: signal(mode), camera: signal({ value: state?.kind === 'orbit' ? ('orbit' as const) : ('firstPerson' as const), byUser: false }), cut: signal(ceiling !== null), effectiveCeiling: signal(ceiling), floors: signal(floors) },
+    navigator: { state, camera: null },
+    view: { cullNodes: () => [] },
   });
   it('3D 表示が無ければ null', () => {
     expect(createRendererProbe(() => null).dollhouse()).toBeNull();
   });
   it('a. 一人称・天井 null・階 0 件', () => {
     const s = source('normal', null, null, { kind: 'firstPerson', cam: { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60 } });
-    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'normal', ceiling: null, orbit: null, floors: 0 });
+    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'normal', camera: 'firstPerson', cut: false, ceiling: null, orbit: null, floors: 0, withNormals: 0, backfacing: 0 });
   });
   it('b. ドールハウス・天井 5・オービット・階 3 件', () => {
     const s = source('dollhouse', 5, [floor, floor, floor], { kind: 'orbit', orbit: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -35, fov: 60 } });
-    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'dollhouse', ceiling: 5, orbit: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -35 }, floors: 3 });
+    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'dollhouse', camera: 'orbit', cut: true, ceiling: 5, orbit: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -35 }, floors: 3, withNormals: 0, backfacing: 0 });
+  });
+});
+
+describe('UT-1076 レンダラの試験の口がカメラの種類・階の切り取り・法線を持つ点と裏側の点の数を返す', () => {
+  it('ドールハウス・オービット・切り取り 5 m・法線つき 3 点のうち裏側 2 点', () => {
+    // 単位行列のノードに x = 0 の 3 点。法線 +x が 2 点、−x が 1 点。カメラは x = −10(法線 +x の点を裏側から見る)。
+    const node = { transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], min: [0, 0, 0] as const, box: { min: [0, 0, 0], max: [1, 1, 1] } as const, count: 3, positions: new Float32Array([0, 0, 0, 0, 1, 0, 0, 0, 1]), colors: new Uint8Array(9), normals: new Int8Array([127, 0, 0, 127, 0, 0, -127, 0, 0]) };
+    const s: RendererDollhouseSource = {
+      service: { mode: signal('dollhouse'), camera: signal({ value: 'orbit', byUser: true }), cut: signal(true), effectiveCeiling: signal(5), floors: signal(null) },
+      navigator: { state: { kind: 'orbit', orbit: { target: [0, 0, 0], distance: 10, yaw: 0, pitch: 0, fov: 60 } }, camera: { position: [-10, 0.5, 0.5], yaw: 0, pitch: 0, fov: 60 } },
+      view: { cullNodes: () => [node] },
+    };
+    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toMatchObject({ mode: 'dollhouse', camera: 'orbit', cut: true, ceiling: 5, withNormals: 3, backfacing: 2 });
   });
 });
 

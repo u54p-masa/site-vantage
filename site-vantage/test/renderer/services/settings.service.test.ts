@@ -205,3 +205,11 @@ describe('UT-1388 3D モデルの設定は変えた時点で settings:update を
     expect(s.settings().model3d).toEqual(before);
   });
 });
+
+describe('UT-1075 設定の写しへ新しい 3 つの項目の書き込みを先に当てる', () => {
+  it('その項目だけが替わる', () => {
+    expect(mergeSettings(DEFAULT_SETTINGS, { pointSizeMode: 'fixed' })).toEqual({ ...DEFAULT_SETTINGS, pointSizeMode: 'fixed' });
+    expect(mergeSettings(DEFAULT_SETTINGS, { attenuatedPointSize: 0.5 })).toEqual({ ...DEFAULT_SETTINGS, attenuatedPointSize: 0.5 });
+    expect(mergeSettings(DEFAULT_SETTINGS, { background: '#ffffff' })).toEqual({ ...DEFAULT_SETTINGS, background: '#ffffff' });
+  });
+});

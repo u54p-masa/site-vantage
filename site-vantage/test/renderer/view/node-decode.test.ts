@@ -2,7 +2,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { nodeBox } from '../../../src/shared/node-box.ts';
-import { decodeNode, handleWorkerRequest, pointBytes, type NodeDecodeInput } from '../../../src/renderer/view/node-decode.ts';
+import { decodeNode, decodeOct16, handleWorkerRequest, pointBytes, type DecodedNode, type NodeDecodeInput } from '../../../src/renderer/view/node-decode.ts';
 import { affineMatrix } from '../../../src/renderer/view/site-fit.ts';
 
 /** 3 つの 16 ビットの値の morton(48 ビット)を 1 語にして書く(復号の逆。試験だけで使う)。 */
@@ -256,5 +256,113 @@ describe('node-decode', () => {
     const d = ints.map((v, i) => v * scale[i]! + offset[i]!);
     const want = new Vector3(d[0], d[1], d[2]).applyMatrix4(S);
     expect(got.distanceTo(want)).toBeLessThan(1e-4);
+  });
+});
+
+// ---- 法線(詳細設計 §12.12.1、機能設計 §11.10.1) ----
+
+/** 八面体の符号化(Potree の NORMAL_OCT16 の逆。試験だけで使う)。 */
+function encodeOct16(n: readonly [number, number, number]): [number, number] {
+  const l = Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]);
+  let x = n[0] / l;
+  let y = n[1] / l;
+  if (n[2] < 0) {
+    const ox = x;
+    x = (1 - Math.abs(y)) * (ox >= 0 ? 1 : -1);
+    y = (1 - Math.abs(ox)) * (y >= 0 ? 1 : -1);
+  }
+  return [Math.round(((x + 1) / 2) * 255), Math.round(((y + 1) / 2) * 255)];
+}
+
+/** 位置・色・法線(oct16 か float × 3)の 3 列のノード。 */
+function normalNode(normals: readonly (readonly number[])[], kind: 'oct' | 'float'): Uint8Array {
+  const n = normals.length;
+  const base = nodeBytes(normals.map((_, i) => [i, 0, 0] as const), normals.map(() => [0, 0, 0] as const));
+  const per = kind === 'oct' ? 2 : 12;
+  const buf = new Uint8Array(base.byteLength + n * per);
+  buf.set(base);
+  const v = new DataView(buf.buffer);
+  normals.forEach((nm, i) => {
+    if (kind === 'oct') buf.set(encodeOct16(nm as [number, number, number]), base.byteLength + i * 2);
+    else for (let k = 0; k < 3; k++) v.setFloat32(base.byteLength + i * 12 + k * 4, nm[k]!, true);
+  });
+  return buf;
+}
+
+describe('UT-1061 八面体の 2 バイトを長さ 1 の法線へ戻す(本物の kke の値を含む)', () => {
+  const close = (a: readonly number[], b: readonly number[], eps = 0.02): void => a.forEach((v, i) => expect(Math.abs(v - b[i]!)).toBeLessThan(eps));
+  it('a〜f', () => {
+    close(decodeOct16(127, 128), [0, 0, 1]);
+    close(decodeOct16(255, 255), [0, 0, -1], 1e-9);
+    close(decodeOct16(0, 127), [-1, 0, 0]);
+    close(decodeOct16(255, 127), [1, 0, 0]);
+    expect(decodeOct16(118, 129)[2]).toBeGreaterThan(0.9);
+    expect(decodeOct16(0, 254)[2]).toBeLessThan(-0.9);
+    for (const [u, v] of [[127, 128], [255, 255], [0, 127], [255, 127], [118, 129], [0, 254], [0, 0], [255, 0], [10, 250]] as const) expect(Math.hypot(...decodeOct16(u, v))).toBeCloseTo(1, 9);
+  });
+});
+
+/** Int8 の法線を ±1 で比べる(量子化の丸め)。 */
+const nearInt8 = (a: ArrayLike<number>, b: readonly number[]): void => {
+  expect(a.length).toBe(b.length);
+  b.forEach((v, i) => expect(Math.abs(a[i]! - v)).toBeLessThanOrEqual(1));
+};
+
+describe('UT-1062 normals が真で normal_oct16 を持つノードは、法線をマスクの後の点の順に Int8 × 127 で返す', () => {
+  const bytes = normalNode([[0, 0, 1], [0, 0, -1], [1, 0, 0]], 'oct');
+  const base = { points: 3, bytes, attributes: REAL_ATTRS };
+  it('a. マスク無し', () => {
+    const out = decodeNode(input({ ...base, normals: true }));
+    nearInt8(out.normals!, [0, 0, 127, 0, 0, -127, 127, 0, 0]);
+    const plain = decodeNode(input({ ...base }));
+    expect([...out.positions]).toEqual([...plain.positions]);
+    expect([...out.colors]).toEqual([...plain.colors]);
+  });
+  it('b. 2 点目を隠すマスク', () => {
+    nearInt8(decodeNode(input({ ...base, normals: true, mask: new Uint8Array([0, 1, 0]) })).normals!, [0, 0, 127, 127, 0, 0]);
+  });
+  it('c. normals を渡さない d. 属性が無い', () => {
+    expect(decodeNode(input({ ...base })).normals).toBeNull();
+    expect(decodeNode(input({ points: 3, bytes: nodeBytes([[0, 0, 0], [1, 0, 0], [2, 0, 0]], [[0, 0, 0], [0, 0, 0], [0, 0, 0]]), normals: true })).normals).toBeNull();
+  });
+});
+
+describe('UT-1063 float × 3 の normal 属性も読み、長さ 0 と有限でない法線は (0, 0, 0) にする', () => {
+  it('a〜c', () => {
+    const out = decodeNode(input({ points: 3, bytes: normalNode([[0, 2, 0], [0, 0, 0], [Number.NaN, 0, 1]], 'float'), attributes: [...ATTRS, { name: 'normal', size: 12 }], normals: true }));
+    expect([...out.normals!]).toEqual([0, 127, 0, 0, 0, 0, 0, 0, 0]);
+  });
+  it('d. 両方を持つと normal_oct16 を使う', () => {
+    const oct = normalNode([[1, 0, 0]], 'oct');
+    const bytes = new Uint8Array(oct.byteLength + 12);
+    bytes.set(oct.subarray(0, 24));
+    new DataView(bytes.buffer).setFloat32(24 + 8, 1, true); // float の法線は +z
+    bytes.set(oct.subarray(24), 36);
+    const out = decodeNode(input({ points: 1, bytes, attributes: [...ATTRS, { name: 'normal', size: 12 }, { name: 'NORMAL_OCT16', size: 2 }], normals: true }));
+    nearInt8(out.normals!, [127, 0, 0]);
+  });
+});
+
+describe('UT-1064 worker は法線の配列も転送し、表示のノードの復号だけが normals を求める', () => {
+  const task = (normals: boolean) => ({ id: 1, generation: 0, task: { type: 'decode' as const, input: input({ points: 1, bytes: normalNode([[0, 0, 1]], 'oct'), attributes: REAL_ATTRS, normals }) } });
+  it('a. normals 真 b. 偽', () => {
+    const a = handleWorkerRequest(task(true), 0);
+    expect(a.response.ok).toBe(true);
+    const node = (a.response as { value: DecodedNode }).value;
+    expect(a.transfer).toContain(node.normals!.buffer);
+    const b = handleWorkerRequest(task(false), 0);
+    expect(b.transfer).toHaveLength(2);
+  });
+});
+
+describe('UT-W608 node-decode.ts の法線の分岐', () => {
+  it('大文字の名前・u か v が 0 で z < 0・size の違う法線は読まない', () => {
+    expect(decodeOct16(0, 0)[2]).toBeCloseTo(-1, 9);
+    const [x, y, z] = decodeOct16(255, 0);
+    expect(z).toBeLessThan(-0.99);
+    expect(Math.abs(x) + Math.abs(y)).toBeLessThan(0.01);
+    // size の違う normal(4 バイト)は法線として読まない。
+    const bytes = new Uint8Array(24 + 4);
+    expect(decodeNode(input({ points: 1, bytes: (bytes.set(nodeBytes([[0, 0, 0]], [[0, 0, 0]])), bytes), attributes: [...ATTRS, { name: 'normal', size: 4 }], normals: true })).normals).toBeNull();
   });
 });

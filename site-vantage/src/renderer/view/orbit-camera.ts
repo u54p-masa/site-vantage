@@ -1,4 +1,4 @@
-// ドールハウスのオービットの状態と量(詳細設計 §12.4、機能設計 §11.3・§11.4)。移植元は BE の cloud-camera.ts の orbit・wheelOrbit・panMetersPerPx。
+// オービットの状態と量(詳細設計 §12.4、機能設計 §11.4)。移植元は BE の cloud-camera.ts の orbit・wheelOrbit・panMetersPerPx。
 // 一人称の CloudCamera と別の組 {target, distance, yaw, pitch, fov} で持ち、描くときに orbitToCamera で CloudCamera へ写す。角の定義は cloud-camera.ts と同じ。
 import type { Box3 } from '../../shared/node-box.ts';
 import { type CloudCamera, type Vec3, add, direction, metersPerPx, rightAxis, scale, sub, upAxis, wrapYaw } from './cloud-camera.ts';
@@ -16,8 +16,8 @@ export interface OrbitState {
   readonly fov: number;
 }
 
-/** ドールハウスの視点の仰角(度。詳細設計 §12.8)。 */
-export const DOLLHOUSE_PITCH_DEG = -35;
+/** オービットの視点の仰角(度。詳細設計 §12.8)。 */
+export const ORBIT_VIEW_PITCH_DEG = -35;
 /** 仰角の範囲(度)。 */
 export const ORBIT_PITCH_MIN = -89.9;
 export const ORBIT_PITCH_MAX = 0;
@@ -26,7 +26,7 @@ export const ORBIT_DEG_PER_WIDTH = 360;
 /** ホイールの底と割り(距離に 0.9 ^ (−deltaY ÷ 100) を掛ける)。 */
 export const ORBIT_WHEEL_BASE = 0.9;
 export const ORBIT_WHEEL_DIVISOR = 100;
-/** 距離の下限(m)と、上限のドールハウスの視点の距離に対する倍率。 */
+/** 距離の下限(m)と、上限のオービットの視点の距離に対する倍率。 */
 export const ORBIT_MIN_DISTANCE = 0.5;
 export const ORBIT_MAX_DISTANCE_FACTOR = 5;
 /** 表示の切り替えの動きの時間(ms)。 */
@@ -62,13 +62,13 @@ export function orbitWheel(o: OrbitState, deltaY: number, maxDistance: number): 
   return { ...o, distance: Math.max(ORBIT_MIN_DISTANCE, Math.min(maxDistance, d)) };
 }
 
-/** ドールハウスの視点: 箱の中心を注視点に、仰角 −35° で、外接球が縦横の画角の狭いほうに収まる距離(site-fit.ts の fitView と同じ式)。 */
-export function dollhouseView(box: Box3, aspect: number, yaw: number, fov: number = FIT_FOV_DEG): OrbitState {
+/** オービットの視点: 箱の中心を注視点に、仰角 −35° で、外接球が縦横の画角の狭いほうに収まる距離(site-fit.ts の fitView と同じ式)。 */
+export function orbitView(box: Box3, aspect: number, yaw: number, fov: number = FIT_FOV_DEG): OrbitState {
   const target: Vec3 = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
-  return { target, distance: fitView(box, aspect, fov).distance, yaw: wrapYaw(yaw), pitch: DOLLHOUSE_PITCH_DEG, fov };
+  return { target, distance: fitView(box, aspect, fov).distance, yaw: wrapYaw(yaw), pitch: ORBIT_VIEW_PITCH_DEG, fov };
 }
 
-/** 距離の上限: ドールハウスの視点の距離の 5 倍。 */
+/** 距離の上限: オービットの視点の距離の 5 倍。 */
 export function orbitMaxDistance(box: Box3, aspect: number, fov: number = FIT_FOV_DEG): number {
   return fitView(box, aspect, fov).distance * ORBIT_MAX_DISTANCE_FACTOR;
 }

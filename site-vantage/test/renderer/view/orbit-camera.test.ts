@@ -1,7 +1,7 @@
 // orbit-camera.ts(詳細設計 §12.4)。オービットの状態と量、ドールハウスの視点、視点の補間。
 import { describe, expect, it } from 'vitest';
 import { direction, length, sub, type CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
-import { dollhouseView, interpolateCamera, orbitMaxDistance, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, orbitWheel, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
+import { orbitView, interpolateCamera, orbitMaxDistance, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, orbitWheel, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
 import { fitView } from '../../../src/renderer/view/site-fit.ts';
 
 const close = (a: number, b: number): void => expect(a).toBeCloseTo(b, 4);
@@ -88,15 +88,15 @@ describe('UT-1004 ホイールは距離に 0.9 ^ (−deltaY ÷ 100) を掛け、
 describe('UT-1005 ドールハウスの視点は箱の中心を注視点に、仰角 −35° で外接球が収まる距離に置く', () => {
   const box = { min: [0, 0, 0], max: [20, 10, 6] } as const;
   it('a. aspect 1 b. aspect 0.5 c. 1 点の箱', () => {
-    const a = dollhouseView(box, 1, 30, 60);
+    const a = orbitView(box, 1, 30, 60);
     expect(a.target).toEqual([10, 5, 3]);
     expect([a.yaw, a.pitch]).toEqual([30, -35]);
     close(a.distance, 23.1517);
     close(a.distance, fitView(box, 1, 60).distance);
-    const b = dollhouseView(box, 0.5, 30, 60);
+    const b = orbitView(box, 0.5, 30, 60);
     expect(b.distance).toBeCloseTo(41.738, 2);
     close(b.distance, fitView(box, 0.5, 60).distance);
-    const c = dollhouseView({ min: [3, 4, 5], max: [3, 4, 5] }, 1, 30, 60);
+    const c = orbitView({ min: [3, 4, 5], max: [3, 4, 5] }, 1, 30, 60);
     expect(c.target).toEqual([3, 4, 5]);
     close(c.distance, 2);
     close(orbitMaxDistance(box, 1, 60), a.distance * 5);

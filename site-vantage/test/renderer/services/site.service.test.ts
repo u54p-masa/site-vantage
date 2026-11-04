@@ -512,6 +512,18 @@ describe('UT-W80 NodeLoader の取り消しが復号の待ちへ届く', () => {
     h.worker.reply({ id: request.id, ok: true, value: NODE });
     expect(await p).toEqual(err('aborted'));
   });
+
+  it('UT-1064 c 表示のノードの復号は normals を求める(詳細設計 §12.12.1)', async () => {
+    const h = real();
+    await flush();
+    await h.s.openSite(SITE);
+    await flush();
+    h.cloudReadNode.mockResolvedValue(ok(new Uint8Array(24)));
+    void h.s.nodeLoader.loadNode(1, 'r', plan, new AbortController().signal);
+    await flush();
+    const request = h.worker.requests()[0]!;
+    expect((request.task as { input: { normals?: boolean } }).input.normals).toBe(true);
+  });
 });
 
 describe('UT-363 階層の塊と dataset:open の応答も世代を照合して木へ入れない', () => {

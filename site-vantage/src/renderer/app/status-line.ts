@@ -16,8 +16,14 @@ import { SiteService } from '../services/site.service.ts';
       <span class="offline-badge" data-testid="status-offline">{{ i18n.t('offline.badge') }}</span>
     }
     <span data-testid="view-drawn">{{ drawnText() }}</span>
-    @if (dollhouseText(); as text) {
-      <span class="mode" data-testid="view-dollhouse">{{ text }}</span>
+    @if (dollhouse.isDollhouse()) {
+      <span class="mode" data-testid="view-dollhouse">{{ i18n.t('view.dollhouse') }}</span>
+    }
+    @if (dollhouse.isOrbit()) {
+      <span class="mode" data-testid="view-orbit-mode">{{ i18n.t('view.orbitMode') }}</span>
+    }
+    @if (floorCutText(); as text) {
+      <span class="mode" data-testid="view-floor-cut">{{ text }}</span>
     }
     @if (crop.active()) {
       <span class="cropping" data-testid="view-cropping">{{ i18n.t('view.cropping') }}</span>
@@ -47,14 +53,13 @@ export class StatusLine {
   protected readonly i18n = inject(I18nService);
   protected readonly site = inject(SiteService);
   protected readonly crop = inject(CropService);
-  readonly #dollhouse = inject(DollhouseService);
+  protected readonly dollhouse = inject(DollhouseService);
   protected readonly instances = inject(InstanceService);
   readonly #settings = inject(SettingsService);
-  /** ドールハウスの間だけの添え書き(天井を除いているときは除く高さを添える)。 */
-  protected readonly dollhouseText = computed(() => {
-    if (!this.#dollhouse.isDollhouse()) return null;
-    const h = this.#dollhouse.effectiveCeiling();
-    return h === null ? this.i18n.t('view.dollhouse') : this.i18n.t('view.dollhouseCeiling', { height: h.toFixed(1) });
+  /** 階の切り取りを効かせている間だけの添え書き(機能設計 §11.3)。 */
+  protected readonly floorCutText = computed(() => {
+    const h = this.dollhouse.effectiveCeiling();
+    return h === null ? null : this.i18n.t('view.floorCut', { height: h.toFixed(1) });
   });
   protected readonly drawnText = computed(() =>
     this.i18n.t('view.drawn', { drawn: this.site.stats().drawn.toLocaleString(), budget: this.#settings.settings().pointBudget.toLocaleString() }),

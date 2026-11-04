@@ -3,6 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { type AppHandle, launchApp } from './support/app.ts';
 import { kkeAccount, kkeSecrets, loginKke } from './support/kke.ts';
+import { decodePng } from './support/pixels.ts';
 
 test('FT-53(抜粋) 実 IVION のサイト RVCテスト２の点群が描かれる', async () => {
   const account = kkeAccount();
@@ -86,6 +87,76 @@ test('実 IVION のサイト RVCテスト２でパノラマへ入れ、地図に
       await a.testId('view-kind-pano').click();
       await expect.poll(async () => (await pano()).stage, { timeout: 180_000 }).toBe('fine');
     }
+    expect(await a.blocked()).toBe(0);
+    expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
+  } finally {
+    await app?.cleanup();
+  }
+});
+
+// 実 IVION のドールハウス・点の大きさの方式・背景色の見本(機能設計 §11.10・§2.5.2、2026-11-04)。読み取りだけ。パスワードの環境変数が無ければ skip する。
+// 本物の点群は normal_oct16 を持つので、オービットで外から見てドールハウスにすると、裏側の点(手前の壁)が描かれなくなる。
+// 同じ視点の通常・ドールハウス、固定・減衰、黒・白の背景の画面(kke-dollhouse の normal・dollhouse・fixed・attenuated・white)を残して人が見比べる。
+test('実 IVION のサイト RVCテスト２でドールハウスにすると手前の壁が消え、減衰と背景色が効く', async () => {
+  test.setTimeout(10 * 60_000);
+  const account = kkeAccount();
+  test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
+  type Dollhouse = { mode: string; camera: string; withNormals: number; backfacing: number; orbit: { yaw: number; pitch: number; distance: number } | null };
+  let app: AppHandle | null = null;
+  try {
+    app = await launchApp({ caseId: 'kke-dollhouse', loopback: false });
+    const a = app;
+    const probe = () => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { dollhouse(): Dollhouse } }).__siteVantageTestRenderer.dollhouse());
+    const canvasPng = async () => decodePng(await a.testId('view-canvas').screenshot());
+    await loginKke(a, account!);
+    await a.openSite(account!.site);
+    await expect.poll(() => a.drawnPoints(), { timeout: 300_000 }).toBeGreaterThan(0);
+    await expect(a.testId('point-size-mode')).toHaveValue('attenuated');
+    // 外から斜めに見下ろし、読み込みが落ち着くまで待つ。
+    await a.testId('view-orbit').click();
+    await expect.poll(async () => (await probe()).camera).toBe('orbit');
+    // 印を隠し、部屋の壁が画面を占めるまで寄る(ホイールで注視点の近くへ)。
+    await a.testId('show-pois').uncheck();
+    if ((await a.testId('pano-markers-toggle').getAttribute('aria-pressed')) === 'true') await a.testId('pano-markers-toggle').click();
+    const box = (await a.testId('view-canvas').boundingBox())!;
+    await a.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let i = 0; i < 6; i++) await a.page.mouse.wheel(0, -200);
+    await a.page.waitForTimeout(45_000);
+    const normal = await probe();
+    console.log(`kke-dollhouse: 法線つき ${normal.withNormals} 点・今の視点で裏側 ${normal.backfacing} 点`);
+    expect(normal.withNormals).toBeGreaterThan(0);
+    expect(normal.backfacing).toBeGreaterThan(0);
+    await a.shot('normal');
+    const before = await canvasPng();
+
+    await a.testId('view-mode-dollhouse').click();
+    await expect.poll(async () => (await probe()).mode).toBe('dollhouse');
+    await a.page.waitForTimeout(3_000);
+    expect((await probe()).orbit).toEqual(normal.orbit);
+    await a.shot('dollhouse');
+    const after = await canvasPng();
+    // 中央の半分で画素の替わった割合(裏側の点が消えた分)。
+    let changed = 0;
+    let all = 0;
+    for (let y = Math.floor(before.height / 4); y < (before.height * 3) / 4; y++) for (let x = Math.floor(before.width / 4); x < (before.width * 3) / 4; x++) {
+      const o = (y * before.width + x) * 3;
+      all++;
+      if (Math.abs(before.rgb[o]! - after.rgb[o]!) + Math.abs(before.rgb[o + 1]! - after.rgb[o + 1]!) + Math.abs(before.rgb[o + 2]! - after.rgb[o + 2]!) > 30) changed++;
+    }
+    console.log(`kke-dollhouse: 中央の半分で替わった画素 ${((changed / all) * 100).toFixed(1)}%`);
+    expect(changed / all).toBeGreaterThan(0.02);
+
+    // 点の大きさ: 同じ視点で固定と減衰。背景: 白。
+    await a.testId('view-mode-normal').click();
+    await a.shot('attenuated');
+    await a.testId('point-size-mode').selectOption('fixed');
+    await a.page.waitForTimeout(2_000);
+    await a.shot('fixed');
+    await a.testId('point-size-mode').selectOption('attenuated');
+    await a.testId('background-preset-white').click();
+    await a.page.waitForTimeout(2_000);
+    await a.shot('white');
+    await a.testId('background-reset').click();
     expect(await a.blocked()).toBe(0);
     expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
   } finally {

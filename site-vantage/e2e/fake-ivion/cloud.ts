@@ -80,6 +80,21 @@ export interface MetadataOptions {
   readonly encoding?: string;
   /** 省く属性(非対応の形式のデータセット)。 */
   readonly omitAttribute?: 'position' | 'rgb';
+  /** 真なら属性 normal_oct16(本物の kke と同じ形。機能設計 §11.10.1)を足す。 */
+  readonly normals?: boolean;
+}
+
+/** 八面体の符号化(Potree の NORMAL_OCT16。製品のコードは読み込まないので逆の式をここに置く)。 */
+export function encodeOct16(n: Vec3): readonly [number, number] {
+  const l = Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]);
+  let x = n[0] / l;
+  let y = n[1] / l;
+  if (n[2] < 0) {
+    const ox = x;
+    x = (1 - Math.abs(y)) * (ox >= 0 ? 1 : -1);
+    y = (1 - Math.abs(ox)) * (y >= 0 ? 1 : -1);
+  }
+  return [Math.round(((x + 1) / 2) * 255), Math.round(((y + 1) / 2) * 255)];
 }
 
 function buildMetadata(o: MetadataOptions): Record<string, unknown> {
@@ -87,6 +102,7 @@ function buildMetadata(o: MetadataOptions): Record<string, unknown> {
   const attributes = [
     { name: 'position', description: '', size: 12, numElements: 3, elementSize: 4, type: 'int32', min: o.box.min, max: o.box.max },
     { name: 'rgb', description: '', size: 6, numElements: 3, elementSize: 2, type: 'uint16', min: [0, 0, 0], max: o.rgbMax },
+    ...(o.normals === true ? [{ name: 'normal_oct16', description: '', size: 2, numElements: 2, elementSize: 1, type: 'uint8', min: [0, 0], max: [255, 255], scale: [1, 1], offset: [0, 0] }] : []),
   ].filter((a) => a.name !== o.omitAttribute);
   return {
     version: '2.0',
@@ -116,6 +132,8 @@ export interface NodeSpec {
   readonly hidden?: (i: number) => boolean;
   /** 箱の中の一様でなく固定の位置に置く点(データセット座標)。 */
   readonly position?: (i: number) => Vec3 | null;
+  /** 点の法線(データセット座標。MaterializedOptions.normals が真のときだけ使う)。 */
+  readonly normal?: (i: number) => Vec3;
 }
 
 export interface MaterializedOptions {
@@ -131,6 +149,8 @@ export interface MaterializedOptions {
   readonly encoding?: string;
   readonly omitAttribute?: 'position' | 'rgb';
   readonly visibilityEncoding?: string;
+  /** 真なら全ノードに normal_oct16 を置く(NodeSpec.normal が無い点は +z)。 */
+  readonly normals?: boolean;
 }
 
 interface ChunkPlan {
@@ -184,7 +204,14 @@ export class MaterializedCloud implements Cloud {
     const encoding = { box: o.box, scale };
     for (const node of o.nodes) {
       const paint = typeof node.color === 'function' ? node.color : (): Rgb => node.color as Rgb;
-      const compressed = brotli(encodeUniform(encoding, node.name, node.count, o.seed, paint, node.position));
+      let body = encodeUniform(encoding, node.name, node.count, o.seed, paint, node.position);
+      if (o.normals === true) {
+        // 法線は位置と色の後に点の順の 2 バイトで並ぶ(本物の kke と同じ。Morton でない)。
+        const extra = Buffer.alloc(node.count * 2);
+        for (let i = 0; i < node.count; i++) extra.set(encodeOct16(node.normal?.(i) ?? [0, 0, 1]), i * 2);
+        body = Buffer.concat([body, extra]);
+      }
+      const compressed = brotli(body);
       ranges.set(node.name, { offset: at, size: compressed.byteLength });
       parts.push(compressed);
       at += compressed.byteLength;
@@ -239,6 +266,7 @@ export class MaterializedCloud implements Cloud {
       depth: Math.max(...o.nodes.map((n) => n.name.length - 1)),
       ...(o.encoding === undefined ? {} : { encoding: o.encoding }),
       ...(o.omitAttribute === undefined ? {} : { omitAttribute: o.omitAttribute }),
+      ...(o.normals === true ? { normals: true } : {}),
     });
     this.visibilityMetadata = hasVisibility ? { version: '2.0', encoding: o.visibilityEncoding ?? 'BROTLI', hierarchy: { firstChunkSize, stepSize: 4, depth: this.metadata['hierarchy'] === undefined ? 0 : (this.metadata['hierarchy'] as { depth: number }).depth } } : null;
   }
