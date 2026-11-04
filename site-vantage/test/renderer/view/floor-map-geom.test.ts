@@ -1,0 +1,133 @@
+// floor-map-geom.ts の置き方・階・扇・当たり・拡大(詳細設計 §21.4.6。単体試験仕様 test-unit/pano-map.yml)。
+import { describe, expect, it } from 'vitest';
+import type { AffineMatrix12, FloorView } from '../../../src/shared/bridge-api.ts';
+import { MAP_HIT_PX, MAP_MAX_HEIGHT_M, MAP_MIN_HEIGHT_M, applyAffine, floorContaining, composeAffine, datasetFloors, fanOf, floorIndexOf, hitPano, mapBounds, mapPixelToSite, siteToScreenAffine, zoomMap } from '../../../src/renderer/view/floor-map-geom.ts';
+import { planToScreen, screenToPlan } from '../../../src/renderer/view/plan-camera.ts';
+
+const IDENTITY: AffineMatrix12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+const floor = (f: number, top: number | null, name = 'F'): FloorView => ({ name, building: null, floor: f, top, id: null, region: null });
+const close = (a: readonly number[], b: readonly number[]): void => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 9));
+
+describe('UT-2940 mapPixelToSite は左上の画素の角を (ox, oy + H × res) に、右下を (ox + W × res, oy) に置く', () => {
+  it('回さない・座標変換が恒等', () => {
+    const t = mapPixelToSite({ resolution: 0.05, origin: [-1, -2, 0] }, 200, IDENTITY);
+    close(applyAffine(t, 0, 0), [-1, -2 + 10]);
+    close(applyAffine(t, 280, 200), [-1 + 14, -2]);
+    close(applyAffine(t, 0.5, 199.5), [-1 + 0.025, -2 + 0.025]);
+  });
+});
+
+describe('UT-2941 mapPixelToSite は θ で原点の周りに回し、データセットの座標変換の x・y でサイトへ移す', () => {
+  it('θ = 90° と、z まわり 90° の回転と平行移動', () => {
+    const t = mapPixelToSite({ resolution: 1, origin: [2, 3, Math.PI / 2] }, 10, IDENTITY);
+    // 左下の画素の角 (0, 10) は原点のまま、(1, 10) は +x 1 m → 回して +y 1 m。
+    close(applyAffine(t, 0, 10), [2, 3]);
+    close(applyAffine(t, 1, 10), [2, 4]);
+    const rotZ: AffineMatrix12 = [0, -1, 0, 100, 1, 0, 0, 200, 0, 0, 1, 10];
+    const u = mapPixelToSite({ resolution: 1, origin: [0, 0, 0] }, 10, rotZ);
+    // データセットの (1, 0) はサイトの (100, 201)。
+    close(applyAffine(u, 1, 10), [100, 201]);
+  });
+});
+
+describe('UT-2942 siteToScreenAffine は planToScreen と同じ値で、composeAffine は内側を先に当てる', () => {
+  it('3 点で planToScreen・screenToPlan と一致し、合成は順に当てたものと一致する', () => {
+    const v = { cx: 10, cy: -5, height: 40 };
+    const t = siteToScreenAffine(v, 240, 180);
+    for (const [x, y] of [[10, -5], [0, 0], [31.5, 7]] as const) {
+      close(applyAffine(t, x, y), planToScreen(v, x, y, 240, 180));
+      const [px, py] = applyAffine(t, x, y);
+      close(screenToPlan(v, px, py, 240, 180), [x, y]);
+    }
+    const a = [2, 0, 0, 3, 1, 1] as const;
+    const b = [0, 1, -1, 0, 5, 0] as const;
+    close(applyAffine(composeAffine(a, b), 2, 3), applyAffine(a, ...applyAffine(b, 2, 3)));
+  });
+});
+
+describe('UT-2943 floorIndexOf は床 ≤ z < 上端の階で、無ければ最も近い階', () => {
+  it('境は上の階・上端の無い階・下と上のはみ出し・並びの順に依らない・階無し', () => {
+    const floors = [floor(3, 6, '2F'), floor(0, 3, '1F'), floor(6, null, '3F')];
+    expect(floorIndexOf(floors, 0)).toBe(1);
+    expect(floorIndexOf(floors, 2.999)).toBe(1);
+    expect(floorIndexOf(floors, 3)).toBe(0);
+    expect(floorIndexOf(floors, 100)).toBe(2);
+    expect(floorIndexOf(floors, -1)).toBe(1);
+    expect(floorIndexOf([floor(0, 3), floor(5, 8)], 4.2)).toBe(1);
+    expect(floorIndexOf([], 1)).toBeNull();
+  });
+});
+
+describe('UT-W1603 floorIndexOf の間の高さが両方から同じ距離なら床の低い階', () => {
+  it('[0, 3) と [5, 8) の 4.0 は下の階', () => {
+    expect(floorIndexOf([floor(5, 8), floor(0, 3)], 4)).toBe(1);
+  });
+});
+
+describe('UT-2944 datasetFloors はデータセットごとにパノラマの最も多い階(並べば床の低い階)', () => {
+  it('多数・同数・階無し', () => {
+    const floors = [floor(3, 6), floor(0, 3)];
+    const panos = [
+      { datasetId: 1, position: [0, 0, 1] as const },
+      { datasetId: 1, position: [0, 0, 4] as const },
+      { datasetId: 1, position: [0, 0, 5] as const },
+      { datasetId: 2, position: [0, 0, 4] as const },
+      { datasetId: 2, position: [0, 0, 1] as const },
+    ];
+    expect([...datasetFloors(panos, floors)]).toEqual([
+      [1, 0],
+      [2, 1],
+    ]);
+    expect(datasetFloors(panos, []).size).toBe(0);
+  });
+});
+
+describe('UT-2945 mapBounds は点を囲む矩形で、空なら null', () => {
+  it('3 点と空', () => {
+    expect(mapBounds([[1, 5], [-2, 3], [4, -1]])).toEqual({ x0: -2, y0: -1, x1: 4, y1: 5 });
+    expect(mapBounds([])).toBeNull();
+  });
+});
+
+describe('UT-2946 fanOf の開きは 2 atan(縦横比 × tan(縦の画角 / 2))', () => {
+  it('縦 90° で縦横比 1 は 90°、縦横比 2 は約 126.87°、向きは yaw', () => {
+    expect(fanOf({ yaw: 30, fov: 90 }, 1)).toEqual({ heading: 30, spread: expect.closeTo(90, 9) as unknown as number });
+    expect(fanOf({ yaw: 0, fov: 90 }, 2).spread).toBeCloseTo(126.8699, 3);
+  });
+});
+
+describe('UT-2947 hitPano は 8 px 以内で最も近い印', () => {
+  it('最も近い・8 px ちょうど・外れ', () => {
+    const pts = [
+      { imageId: 1, x: 10, y: 10 },
+      { imageId: 2, x: 14, y: 10 },
+    ];
+    expect(MAP_HIT_PX).toBe(8);
+    expect(hitPano(pts, 13, 10)).toBe(2);
+    expect(hitPano(pts, 2, 10)).toBe(1);
+    expect(hitPano(pts, 1.9, 10)).toBeNull();
+    expect(hitPano(pts, 13, 10, 0.5)).toBeNull();
+  });
+});
+
+describe('UT-2948 zoomMap はカーソルの点を動かさずに縦の長さを変え、2 m〜5 km に丸める', () => {
+  it('拡大・縮小の上下限', () => {
+    const v = { cx: 0, cy: 0, height: 100 };
+    const z = zoomMap(v, 200, 30, -500, 240, 180);
+    expect(z.height).toBeCloseTo(100 * Math.exp(-0.75));
+    close(screenToPlan(z, 200, 30, 240, 180), screenToPlan(v, 200, 30, 240, 180));
+    expect(zoomMap(v, 0, 0, -1e6, 240, 180).height).toBe(MAP_MIN_HEIGHT_M);
+    expect(zoomMap(v, 0, 0, 1e6, 240, 180).height).toBe(MAP_MAX_HEIGHT_M);
+  });
+});
+
+describe('UT-2949 floorContaining は高さを床 ≤ z < 上端 に含む階で、無ければ null', () => {
+  it('含む・境・外・重なれば床の高いほう・階無し', () => {
+    const floors = [floor(0, 3, '1F'), floor(3, null, '2F')];
+    expect(floorContaining(floors, 1)).toBe(0);
+    expect(floorContaining(floors, 3)).toBe(1);
+    expect(floorContaining(floors, -0.1)).toBeNull();
+    expect(floorContaining([floor(0, 10, 'A'), floor(2, 4, 'B')], 3)).toBe(1);
+    expect(floorContaining([], 1)).toBeNull();
+  });
+});
