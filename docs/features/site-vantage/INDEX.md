@@ -85,7 +85,7 @@
 | | 　8.8. 単体試験の分け方と対応関係 (L269) | 1.4KB | 純関数(cache-key.ts・eviction.ts・dataset-version.ts・hi… |
 | | 　8.9. 既知の制約 (L286) | 0.6KB | 使用量は記録の大きさの合計で、ファイルシステムの端数と索引のファイルを含まないので、ディスクの実際の… |
 | | 　8.10. オフライン (L292) | 13.9KB | 振る舞いの正は機能設計 §7.15。ここには判定・記録・流れの契約と、変わる関数を書く。キャッシュか… |
-| [detailed-design/crop.md](detailed-design/crop.md) | (全体) | 24.9KB | 上位は機能設計 §9。移植元は BE src/renderer/view/crop-box.ts・c… |
+| [detailed-design/crop.md](detailed-design/crop.md) | (全体) | 25.0KB | 上位は機能設計 §9。移植元は BE src/renderer/view/crop-box.ts・c… |
 | | 10. 点群のクロップ表示 (L3) | 0.5KB |  |
 | | 　10.1. ファイル構成 (L7) | 3.3KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　10.2. データ (L30) | 2.4KB | 項目 | 内容 | |
@@ -93,7 +93,7 @@
 | | 　10.4. 責務と構造 (L73) | 3.1KB | 箱の正は表示の側で 2 段に分ける。ドラッグの間は CropController が持ち、動くたびに… |
 | | 　10.5. 切り取りの精度 (L91) | 2.0KB | ノードごとに、ノード基準の座標 l(§5.6 の段 3)からクロップの箱の座標への行列 K = C … |
 | | 　10.6. LOD と入れたときの箱 (L105) | 2.4KB | LodSelector.select は任意の引数でクロップの有向の箱を受ける。判定の順は、上限の打… |
-| | 　10.7. 取っ手 (L125) | 5.4KB | 取っ手の位置はすべてサイト座標で求め、cloud-camera.ts の写像で画面の px と奥行き… |
+| | 　10.7. 取っ手 (L125) | 5.5KB | 取っ手の位置はすべてサイト座標で求め、cloud-camera.ts の写像で画面の px と奥行き… |
 | | 　10.8. 流れと状態 (L162) | 1.6KB | サイトの切り替え: CropService は、選択中のインスタンスの ID とサイトの ID の組… |
 | | 　10.9. 定数 (L175) | 0.9KB | 置き場は crop-box.ts(保存の範囲は shared/crop.ts、件数は shared/… |
 | | 　10.10. 対応関係 (L193) | 1.0KB | 単体試験のケースは単体試験仕様のパーツ test-unit/crop.yml(保存の形・IPC・箱の… |
@@ -114,7 +114,7 @@
 | | 　12.12. ドールハウスの判定と法線 (L247) | 2.5KB | NodeDecodeInput.normals が真のとき、attributes の名前を小文字で比… |
 | | 　12.13. 点の大きさの方式 (L264) | 2.0KB | 設定 pointSizeMode は 'fixed'・'attenuated'(既定 'attenu… |
 | | 　12.14. 背景色 (L274) | 1.1KB | 設定 background は #rrggbb(小文字の 16 進 6 桁)で、既定 #000000… |
-| [detailed-design/measure.md](detailed-design/measure.md) | (全体) | 32.5KB | 上位は機能設計 §12。ピックの移植元は BE src/renderer/view/point-pi… |
+| [detailed-design/measure.md](detailed-design/measure.md) | (全体) | 32.6KB | 上位は機能設計 §12。ピックの移植元は BE src/renderer/view/point-pi… |
 | | 13. 点をピックして測る計測 (L3) | 0.4KB |  |
 | | 　13.1. ファイル構成 (L7) | 3.5KB | ファイル | 責務 | |
 | | 　13.2. 計測のデータ (L36) | 1.4KB | 項目 | 内容 | |
@@ -124,7 +124,7 @@
 | | 　13.6. 値の計算 (L114) | 1.2KB | measure-math.ts の measureValues(measurement) が、種類ご… |
 | | 　13.7. 断面 (L122) | 2.3KB | SectionScan は帯(機能設計 §12.9)の中の点を、始めに取った drawnNodes … |
 | | 　13.8. 描き方 (L142) | 1.9KB | 線と点の印は canvas の上に重ねた 1 枚の SVG に、ラベルは同じ層の HTML の要素に… |
-| | 　13.9. 操作 (L155) | 8.7KB | 状態と遷移の正は機能設計 §12.7。measure-tool.ts の step(state, e… |
+| | 　13.9. 操作 (L155) | 8.8KB | 状態と遷移の正は機能設計 §12.7。measure-tool.ts の step(state, e… |
 | | 　13.10. 状態と流れ (L196) | 3.6KB | MeasureService は SiteService の handle が変わった時だけ mea… |
 | | 　13.11. 定数 (L210) | 0.5KB | 置き場は pick.ts(ピック)・measure-tool.ts(操作)・measure-sect… |
 | | 　13.12. 対応関係 (L223) | 0.9KB | 単体試験のケースは単体試験仕様のパーツ test-unit/measure.yml・test-uni… |
@@ -178,15 +178,15 @@
 | | 　14.2. 保存先の口の型 (L85) | 7.7KB | storage-provider.ts の契約。保存先の実装はこの形を満たし、メインの他の部品は実装… |
 | | 　14.3. ローカルの保存先 (L199) | 11.3KB | 置き場の並びの正は機能設計 §13.5.1。根は <userData/model3d/。 |
 | | 　14.4. IPC のチャネルと検証 (L281) | 6.7KB | 口の一覧と役割の正は機能設計 §13.7。すべて ipcRenderer.invoke で、戻りは … |
-| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 30.2KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323)。 |
+| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 50.6KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323)。 |
 | | 21. パノラマの表示と 2D フロアマップ (L3) | 0.1KB |  |
-| | 　21.1. ファイル構成 (L7) | 2.7KB | ファイル | 新規 / 変更 | 中身 | |
-| | 　21.2. 共有の型(`src/shared/viewer-api.ts`) (L38) | 2.1KB | export const VIEWER_CHANNELS = { panoramas: 'viewe… |
-| | 　21.3. main (L64) | 6.2KB | export interface ViewerPinStore { |
-| | 　21.4. renderer (L124) | 15.9KB | export const PANO_FOV_MIN = 30; export const PANO_… |
-| | 　21.5. 定数 (L268) | 0.7KB | 名前 | 値 | 場所 | |
-| | 　21.6. 単体試験の方針 (L284) | 1.1KB | 純関数(viewer-api.ts・gridmap.ts の gridmapYamlPath・par… |
-| | 　21.7. E2E の見本 (L292) | 1.0KB | 見本のサイト e2e/fake-ivion/pano-map-site.ts(ID 140、「地図棟… |
+| | 　21.1. ファイル構成 (L7) | 4.9KB | ファイル | 新規 / 変更 | 中身 | |
+| | 　21.2. 共有の型(`src/shared/viewer-api.ts`) (L50) | 3.7KB | export const VIEWER_CHANNELS = { panoramas: 'viewe… |
+| | 　21.3. main (L97) | 10.1KB | export interface ViewerPinStore { |
+| | 　21.4. renderer (L189) | 26.6KB | export const PANO_FOV_MIN = 30; export const PANO_… |
+| | 　21.5. 定数 (L408) | 1.3KB | 名前 | 値 | 場所 | |
+| | 　21.6. 単体試験の方針 (L432) | 1.2KB | 純関数(viewer-api.ts・gridmap.ts の gridmapYamlPath・par… |
+| | 　21.7. E2E の見本 (L440) | 2.3KB | 見本のサイト e2e/fake-ivion/pano-map-site.ts(ID 140、「地図棟… |
 | [detailed-design/plate-run.md](detailed-design/plate-run.md) | (全体) | 43.2KB | ファイル: userData/plates/db/<インスタンスの ID/<サイト ID.sqlit… |
 | | 　16.8. 保存(SQLite) (L3) | 12.4KB |  |
 | | 　16.9. IPC (L124) | 6.3KB | 口の一覧と役割の正は機能設計 §15.10。送り手の検査と Result は §3.2・§3.3 の… |
@@ -267,9 +267,9 @@
 | | 　7.4. 署名付き URL の先の検証 (L413) | 0.4KB | 私設ネットワークの CDN を使う環境では、インスタンスと別のオリジンの署名付き URL が拒まれて… |
 | [functional-design/ai-label-provider.md](functional-design/ai-label-provider.md) | (全体) | 14.8KB | アプリの側(実行の順番、面の切り出しと正距円筒への戻し、点群への写し、ラベルの保存)は、推論を推論の… |
 | | 　14.16. 推論の口 (L3) | 14.5KB |  |
-| [functional-design/ai-label-run.md](functional-design/ai-label-run.md) | (全体) | 40.1KB | §1.3 の表に次を加える。受け口の検証は §1.3 に従う。ラベルの対象は選択中のインスタンスと、… |
+| [functional-design/ai-label-run.md](functional-design/ai-label-run.md) | (全体) | 40.2KB | §1.3 の表に次を加える。受け口の検証は §1.3 に従う。ラベルの対象は選択中のインスタンスと、… |
 | | 　14.4. IPC の口 (L3) | 5.1KB |  |
-| | 　14.5. 画面 (L33) | 10.8KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
+| | 　14.5. 画面 (L33) | 10.9KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
 | | 　14.6. 処理の流れ (L135) | 2.1KB | !AI のラベル付けの処理の流れ |
 | | 　14.7. 指示の 2 つの方式 (L179) | 2.5KB | | 語の指示 | 文の指示 | |
 | | 　14.8. パノラマの扱い (L206) | 2.4KB | 位置と向き: 画像の一覧が返す、サイト座標のパノラマの位置と向き(四元数)を使う。 |
@@ -361,7 +361,7 @@
 | | 　9.8. 失敗時の振る舞い (L109) | 0.7KB | 失敗 | 振る舞い | |
 | | 　9.9. 対応関係 (L119) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　9.10. 既知の制約 (L129) | 0.3KB | 表示点数: 箱と交わるノードの点で数えるので、箱の外で描かない点も含む。 |
-| [functional-design/dollhouse.md](functional-design/dollhouse.md) | (全体) | 23.2KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない表示である。壁を外から見ると手前の壁の点… |
+| [functional-design/dollhouse.md](functional-design/dollhouse.md) | (全体) | 23.4KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない表示である。壁を外から見ると手前の壁の点… |
 | | 11. 点群のドールハウス表示・オービット・階の切り取り (L3) | 1.0KB |  |
 | | 　11.1. 方式の選択 (L9) | 2.4KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　11.2. UI イメージ (L24) | 0.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
@@ -372,7 +372,7 @@
 | | 　11.7. クロップとの併用 (L98) | 0.6KB | クロップ(§9)・ドールハウス・オービット・階の切り取りは互いに独立に入切し、どれかの入切で他の状態… |
 | | 　11.8. 保存と復元 (L104) | 3.2KB | 置き場: 設定のファイル(§3.3)に、インスタンス ID とサイト ID の組ごとに、表示の種類(… |
 | | 　11.9. 失敗時の振る舞い (L142) | 0.9KB | 失敗 | 振る舞い | |
-| | 　11.10. IVION との対応 (L153) | 3.0KB | 本物の kke(インスタンス kke.navvis-enterprise.com/iv)のサイト「R… |
+| | 　11.10. IVION との対応 (L153) | 3.2KB | 本物の kke(インスタンス kke.navvis-enterprise.com/iv)のサイト「R… |
 | | 　11.11. 対応関係 (L180) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　11.12. 既知の制約 (L191) | 1.4KB | 法線の無いデータセット: 法線を推定しない。属性 normal_oct16 を持たない点群(古い I… |
 | [functional-design/measure.md](functional-design/measure.md) | (全体) | 24.7KB | 3D 表示の点をクリックで拾い、IVION と Potree にある種類の計測を行う機能。要件は R… |
@@ -452,19 +452,19 @@
 | | 　13.5. ローカルの保存先 (L171) | 6.0KB | userData の下に次の形で置く。placements/<鍵/ が mmview2 の S3 の… |
 | | 　13.6. 将来の保存先の当てはめ (L246) | 4.8KB | !保存先の口と実装 |
 | | 　13.7. IPC の口 (L300) | 3.7KB | §1.3 の受け口の検証(呼び出し元のウィンドウ・主フレーム・URL・引数の型)に加えて、次の検証を… |
-| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 19.2KB | 要件 §3.20(REQ-310〜REQ-323)・§4.20・§5.20(AC-640〜AC-65… |
+| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 34.1KB | 要件 §3.20(REQ-310〜REQ-323)・§4.20・§5.20(AC-640〜AC-65… |
 | | 20. パノラマの表示と 2D フロアマップ (L3) | 0.4KB |  |
-| | 　20.1. 構成 (L7) | 1.7KB | 側 | 部品 | 役割 | |
-| | 　20.2. 画面 (L21) | 1.5KB | !パノラマの表示とフロアマップの UI イメージ |
-| | 　20.3. パノラマの表示の処理方式 (L32) | 5.1KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
-| | 　20.4. 写真の取り寄せ(main) (L73) | 1.5KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
-| | 　20.5. フロアマップの処理方式 (L81) | 5.0KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
-| | 　20.6. キャッシュ(PIN)へ足すもの (L112) | 0.8KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
-| | 　20.7. プレートとの結合 (L118) | 0.5KB | プレートの一覧で記録を選び詳細が届いたとき(§16.11.4 の「飛ぶ」の時)、代表の読み(無ければ… |
-| | 　20.8. IPC (L123) | 0.6KB | チャネル | 引数 | 値 | |
-| | 　20.9. 処理のシーケンス (L133) | 0.6KB | sequenceDiagram |
-| | 　20.10. i18n とテーマ (L157) | 0.4KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左上の札・知らせ・理由)と floorM… |
-| | 　20.11. 既知の制約 (L162) | 0.6KB | グリッドマップの置き方のファイルが IVION の同じ場所にあることは kke の実物で確かめた(2… |
+| | 　20.1. 構成 (L7) | 2.2KB | 側 | 部品 | 役割 | |
+| | 　20.2. 画面 (L24) | 2.6KB | !パノラマの表示とフロアマップの UI イメージ |
+| | 　20.3. パノラマの表示の処理方式 (L39) | 7.1KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
+| | 　20.4. 写真の取り寄せ(main) (L86) | 1.5KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
+| | 　20.5. フロアマップの処理方式 (L94) | 15.1KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
+| | 　20.6. キャッシュ(PIN)へ足すもの (L170) | 1.2KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
+| | 　20.7. プレートとの結合 (L177) | 0.5KB | プレートの一覧で記録を選び詳細が届いたとき(§16.11.4 の「飛ぶ」の時)、代表の読み(無ければ… |
+| | 　20.8. IPC (L182) | 0.9KB | チャネル | 引数 | 値 | |
+| | 　20.9. 処理のシーケンス (L193) | 0.6KB | sequenceDiagram |
+| | 　20.10. i18n とテーマ (L217) | 0.5KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左上の札・知らせ・理由)と floorM… |
+| | 　20.11. 既知の制約 (L222) | 0.8KB | グリッドマップの置き方のファイルが IVION の同じ場所にあることは kke の実物で確かめた(2… |
 | [functional-design/plate.md](functional-design/plate.md) | (全体) | 50.0KB | パノラマ写真からプレートを探し、最も細かい解像度から正面向きに切り出して Qwen3-VL と専用の… |
 | | 15. パノラマのプレートの読み取りとデータベース化 (L3) | 0.7KB |  |
 | | 　15.1. 構成と方式 (L7) | 3.3KB | !プレートの読み取りの構成 |
@@ -579,11 +579,11 @@
 | | 　7.7. 可動モデル (L190) | 0.4KB | REQ-111 可動モデル(URDF) |
 | | 　7.8. 保存・複製・削除・属性 (L198) | 3.3KB | REQ-112 保存と未保存 |
 | | 　7.9. 3D 表示との連携 (L232) | 2.2KB | REQ-116 サイトとインスタンスの切り替え |
-| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 14.8KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
-| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 8.6KB |  |
-| | 　4.20. パノラマの表示と 2D フロアマップの非機能要件 (L110) | 1.1KB | パノラマを開く操作から粗い写真が出るまで: PIN したサイトで 1 秒以内、接続中のサイトで写真の… |
-| | 　5.20. パノラマの表示と 2D フロアマップの受入基準 (L131) | 2.5KB | ID | 受入基準 | 対応する総合試験 | |
-| | 　6.20. パノラマの表示と 2D フロアマップの制約・前提 (L150) | 2.1KB | パノラマの一覧・撮影位置と向き・.nvr の取り寄せと復号は、AI のラベル付け(§3.14)の部品… |
+| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 16.9KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
+| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 10.2KB |  |
+| | 　4.20. パノラマの表示と 2D フロアマップの非機能要件 (L113) | 1.1KB | パノラマを開く操作から粗い写真が出るまで: PIN したサイトで 1 秒以内、接続中のサイトで写真の… |
+| | 　5.20. パノラマの表示と 2D フロアマップの受入基準 (L134) | 3.0KB | ID | 受入基準 | 対応する総合試験 | |
+| | 　6.20. パノラマの表示と 2D フロアマップの制約・前提 (L153) | 2.1KB | パノラマの一覧・撮影位置と向き・.nvr の取り寄せと復号は、AI のラベル付け(§3.14)の部品… |
 | [requirements/plate.md](requirements/plate.md) | (全体) | 31.4KB | 利用者は、サイトのパノラマ写真から型番・製品名・部屋名・案内・配管の記号などのプレートを探して文字を… |
 | | 　3.15. パノラマのプレートの読み取りとデータベース化 (L3) | 14.6KB |  |
 | | 　4.15. プレートの読み取りの非機能要件 (L183) | 3.7KB | 推論の部品の条件は AI のラベル付け(§4.14.1)に従う。プレートの読み取りには文の指示を使え… |
@@ -679,7 +679,7 @@
 | [test-functional/instance-login.yml](test-functional/instance-login.yml) | 定義 | 25 | FT-17 〜 FT-41 |
 | [test-functional/mesh-tiled.yml](test-functional/mesh-tiled.yml) | 定義 | 18 | FT-1300 〜 FT-1345 |
 | [test-functional/mesh.yml](test-functional/mesh.yml) | 定義 | 21 | FT-1100 〜 FT-1145 |
-| [test-functional/pano-map.yml](test-functional/pano-map.yml) | 定義 | 10 | FT-1500 〜 FT-1509 |
+| [test-functional/pano-map.yml](test-functional/pano-map.yml) | 定義 | 14 | FT-1500 〜 FT-1513 |
 | [test-functional/shell.yml](test-functional/shell.yml) | 定義 | 16 | FT-1 〜 FT-16 |
 | [test-functional/site-dataset.yml](test-functional/site-dataset.yml) | 定義 | 11 | FT-42 〜 FT-90 |
 | [test-functional/view.yml](test-functional/view.yml) | 定義 | 20 | FT-52 〜 FT-91 |
@@ -755,7 +755,7 @@
 | [test-unit/model3d-local-2.yml](test-unit/model3d-local-2.yml) | 定義 | 20 | UT-1259 〜 UT-W821 |
 | [test-unit/model3d-local.yml](test-unit/model3d-local.yml) | 定義 | 22 | UT-1240 〜 UT-W812 |
 | [test-unit/model3d-services.yml](test-unit/model3d-services.yml) | 定義 | 47 | UT-1360 〜 UT-W841 |
-| [test-unit/pano-map.yml](test-unit/pano-map.yml) | 定義 | 74 | UT-2900 〜 UT-2974 |
+| [test-unit/pano-map.yml](test-unit/pano-map.yml) | 定義 | 93 | UT-2900 〜 UT-2998 |
 | [test-unit/plate-db.yml](test-unit/plate-db.yml) | 定義 | 28 | UT-1890 〜 UT-W1048 |
 | [test-unit/plate-geometry.yml](test-unit/plate-geometry.yml) | 定義 | 34 | UT-1820 〜 UT-W1014 |
 | [test-unit/plate-groups.yml](test-unit/plate-groups.yml) | 定義 | 18 | UT-1800 〜 UT-W1002 |

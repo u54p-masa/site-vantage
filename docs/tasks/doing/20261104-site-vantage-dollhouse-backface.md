@@ -59,4 +59,23 @@ flow: impl-first
   6. 背景色は設定 `background`(既定 `#000000`)で、テーマに連動させない。右パネルに色の選択・プリセット 4 つ(黒・濃い灰・灰・白)・既定に戻す。重ねる文字と印は札と縁取りで出ているので、背景色で文字の色は替えない(白い背景の画面で道具の札と状態行が読めることを見た)。
   7. 試験の口 `dollhouse()` に、描いている点のうち法線を持つ点と今の視点で裏側の点の数(`withNormals`・`backfacing`)を足した(CPU で同じ式で数える。呼んだ時だけ)。
 - 実装で見つけて直したもの: 「オービット」のボタンが押した見た目にならなかった(`.modes` の枠の外だった)ので、枠に入れた。
+- 2026-11-04 に origin/site-vantage(2D マップの作業 1c44d2ce2)を取り込んだ。衝突は 3 つ(`detailed-design/measure.md` のカーソルと体積の行き来の行、`e2e/kke.spec.ts` の見本、`test/main/settings-store.test.ts` の既定の設定)で、両方を生かして解いた。
+
+### 4.1. 試験の結果(2026-11-04、取り込みの後)
+
+- vitest の全件: 5,223 件のうち 5,219 件が合格。落ちた 4 件は今回の変更と関係しない: UT-2394・UT-2784(IFC の出力が無い)、UT-2475・UT-1902(負荷。単独の再実行で合格)。足した UT-1061〜UT-1076・UT-W608〜W609 は全件合格。
+- 型チェック(`npm run typecheck` と `tsc -p e2e/tsconfig.json`)は 0 件、`npm run build` は成功。
+- 正常系の E2E(`env -u RVC_TEST_PASSWORD_DEV -u RVC_TEST_PASSWORD_DEV04 xvfb-run -a npx playwright test` で dollhouse・samples・ft-view・cache・crop・ft-crop・measure・volume・pano-map、`--grep-invert FT-53`): 60 件のうち 58 件が合格。落ちた 2 件: 点の大きさと背景色の見本(取り込みで 3D 表示が低くなり、左上の隅が点に重なった。背景の判定を最も多い色に直して再実行で合格)、FT-416(既知。単独の再実行で合格)。取り込みの前の回では samples の UT-364 の回帰が 1 回落ち、取り込みの後の回では合格。
+- 既存の機能試験の改め: FT-12(3D の背景をテーマから切り離したので、期待を黒に改めた)、FT-14・FT-63 と ft-failure・ft-instance の点の大きさの操作(既定が減衰になったので、固定にしてから px を操作する)。FT-12・FT-14・ft-failure・ft-instance は今回は流していない。
+- 本物の kke(`e2e/kke.spec.ts` の 4 本)は全件合格。ドールハウスでは描いている 510 万点のうち今の視点で裏側の 237 万点を描かず、中央の半分の画素の 65% が替わった(天井が消えて部屋の中が見える)。
+- 文書の検査: check_docs_yaml・check_unit_test_ids・check_design_refs・check_code_refs・check_code_doc_refs・check_doc_links・check_i18n_key_refs・check_test_env_features・check_test_results は 0 件。check_spec_source_paths・check_sdk_internal_reach の失敗は ng-apps の node_modules が無いことによる(この変更と関係しない)。
+
+### 4.2. 残りの作業
+
+- 法線の属性を持たないデータセットでの法線の推定(PCA)と、そのキャッシュ。
+- 計測のピック・断面を、ドールハウスで描かない裏側の点を拾わないようにそろえる(今は拾う。機能設計 §11.12)。
+- IVION の ADAPTIVE(段の間隔に応じた点の大きさ)。
+- IVION の Web のビューワの「Fixed」の画面と「Hide walls & ceilings」の画面は、ソフトウェアの GL の重さで設定の画面の操作と撮影が時間切れになり、残せなかった(Attenuated の既定の画面だけを残した)。
+- 機能試験の結果ファイルへの FT-1600〜1607 の記録、FT-12・FT-14・FT-63 の再試験(試験実行者の担当)。
+- フェーズ 6(総合試験仕様・Codex レビュー・異常系と負荷)。
 

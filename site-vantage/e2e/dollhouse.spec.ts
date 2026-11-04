@@ -115,6 +115,17 @@ function surfaceOf(c: readonly number[] | null): string {
   return best;
 }
 
+/** canvas で最も多い色(背景の色。8 段に丸めて数える)。 */
+function modeColor(img: Image): [number, number, number] {
+  const counts = new Map<number, number>();
+  for (let i = 0; i < img.rgb.length; i += 3) {
+    const k = ((img.rgb[i]! >> 3) << 10) | ((img.rgb[i + 1]! >> 3) << 5) | (img.rgb[i + 2]! >> 3);
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  const k = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]![0];
+  return [((k >> 10) & 31) * 8, ((k >> 5) & 31) * 8, (k & 31) * 8];
+}
+
 /** 背景でない画素の割合(矩形の中。背景は黒の近く)。 */
 function coverage(img: Image, x0: number, y0: number, x1: number, y1: number): number {
   let lit = 0;
@@ -312,7 +323,7 @@ test('点の大きさと背景色の見本 既定は減衰と黒で、減衰で�
 
   // 背景は既定で黒(左上の隅は部屋の外)。
   let shot = await canvasImage(app);
-  expect(colorAt(shot.img, shot.scale, 8, 8).every((v) => v <= 10)).toBe(true);
+  expect(modeColor(shot.img).every((v) => v <= 10)).toBe(true);
 
   // 部屋の中へ寄る: オービットのホイールで注視点(部屋の中心)の近くまで寄り、床を近くから見下ろす。
   await app.testId('view-orbit').click();
@@ -341,8 +352,8 @@ test('点の大きさと背景色の見本 既定は減衰と黒で、減衰で�
   await app.testId('background-preset-white').click();
   await app.page.waitForTimeout(300);
   shot = await canvasImage(app);
-  const corner = (): [number, number, number] => colorAt(shot.img, shot.scale, 8, 8);
-  expect(corner().every((v) => v >= 245)).toBe(true);
+  const corner = (): [number, number, number] => modeColor(shot.img);
+  expect(corner().every((v) => v >= 240)).toBe(true);
   await app.shot('background-white');
 
   // 再起動の後も白と固定が残る。
@@ -361,7 +372,7 @@ test('点の大きさと背景色の見本 既定は減衰と黒で、減衰で�
   await app.waitSettled();
   await expect(app.testId('point-size-mode')).toHaveValue('fixed');
   shot = await canvasImage(app);
-  expect(corner().every((v) => v >= 245)).toBe(true);
+  expect(corner().every((v) => v >= 240)).toBe(true);
 
   // 既定に戻すと黒。
   await app.testId('background-reset').click();
