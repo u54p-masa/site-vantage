@@ -10,8 +10,10 @@ import { unzipSync } from 'fflate';
 import { packageInference } from '../../../scripts/package-inference.ts';
 import { DECODER_WASM_FILES, DECODER_WASM_SOURCES } from '../../../src/main/ai/image-decode.ts';
 import { manifestJson } from '../../main/ai/install-fixtures.ts';
-import { APP_FILES, INFERENCE_FILE_RE, SEVEN_Z_SIGNATURE, TEST_HOOK_STRINGS, findEmbedded, listArchive, nativeKind, readPeMachine, verifyArtifact, verifyUnpacked, type VerifyItem } from '../../../scripts/package/verify.ts';
-import { V, pe, put, storedZip } from './fixtures.ts';
+import { APP_FILES, INFERENCE_FILE_RE, SEVEN_Z_SIGNATURE, TEST_HOOK_STRINGS, findEmbedded, listArchive, nativeKind, readPeMachine, verifyArtifact, verifyInferenceBundle, verifyUnpacked, type VerifyItem } from '../../../scripts/package/verify.ts';
+import { stageInference } from '../../../scripts/package/inference-bundle.ts';
+import { zipSync } from 'fflate';
+import { V, inferenceSource, pe, put, storedZip } from './fixtures.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -254,5 +256,57 @@ describe('UT-1799 ビルドは pano-worker と .wasm を置き、verify と推�
     const manifest = JSON.parse(new TextDecoder().decode(zip['manifest.json'])) as { files: Record<string, string> };
     expect(Object.keys(manifest.files)).not.toContain('manifest.json');
     expect(manifest.files).toEqual(r.manifest.files);
+  });
+});
+
+describe('UT-2819 組み立ての確かめで同梱の配布物を確かめる(UT-W1501 の verifyInferenceBundle の分岐)', () => {
+  const staged = (): { dir: string; zip: string } => {
+    const work = tmp();
+    const r = stageInference(inferenceSource(tmp()), work);
+    return { dir: join(work, 'resources', 'inference'), zip: r.zipPath };
+  };
+  const rezip = (zip: string, edit: (entries: Record<string, Uint8Array>) => void): void => {
+    const entries = unzipSync(readFileSync(zip));
+    edit(entries);
+    writeFileSync(zip, zipSync(entries));
+  };
+  const items = (dir: string, version = '0.4.0') => verifyInferenceBundle({ dir, version });
+
+  it('a. そのままなら外れが無い', () => {
+    expect(items(staged().dir)).toEqual([]);
+  });
+
+  it('b〜h. 中身の差し替え・余分な項目・余分なファイル・ガイドの不一致・版・重み・置き場の不在は外れ', () => {
+    const cases: [string, (s: { dir: string; zip: string }) => string | undefined][] = [
+      ['b 中身', (s) => void rezip(s.zip, (e) => void (e['pyproject.toml'] = new TextEncoder().encode('x')))],
+      ['c 項目', (s) => void rezip(s.zip, (e) => void (e['extra.txt'] = new Uint8Array(1)))],
+      ['d ファイル', (s) => void writeFileSync(join(s.dir, 'other.txt'), 'x')],
+      ['e ガイド', (s) => void writeFileSync(join(s.dir, 'SETUP.md'), 'changed')],
+      ['f 版', () => '0.5.0'],
+      ['g 重み', (s) => void rezip(s.zip, (e) => void (e['models/w.gguf'] = new Uint8Array(1)))],
+      ['h 置き場', (s) => void rmSync(s.dir, { recursive: true })],
+    ];
+    for (const [name, edit] of cases) {
+      const s = staged();
+      const version = edit(s) ?? '0.4.0';
+      const problems = items(s.dir, version);
+      expect(problems.length, name).toBeGreaterThan(0);
+      expect(new Set(problems.map((p) => p.item)), name).toEqual(new Set(['推論の部品']));
+    }
+  });
+
+  it('UT-W1501 zip を読めない・manifest が無い・ガイドの無い置き場も外れ', () => {
+    const broken = staged();
+    writeFileSync(broken.zip, 'not a zip');
+    expect(items(broken.dir).map((p) => p.detail).join()).toContain('zip として読めません');
+    const noManifest = staged();
+    rezip(noManifest.zip, (e) => void delete e['manifest.json']);
+    expect(items(noManifest.dir).map((p) => p.detail).join()).toContain('検証に通りません');
+    const noGuide = staged();
+    rmSync(join(noGuide.dir, 'SETUP.md'));
+    expect(items(noGuide.dir).map((p) => p.detail).join()).toContain('SETUP.md がありません');
+    const missingEntry = staged();
+    rezip(missingEntry.zip, (e) => void delete e['pyproject.toml']);
+    expect(items(missingEntry.dir).map((p) => p.detail).join()).toContain('manifest の pyproject.toml がありません');
   });
 });

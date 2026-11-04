@@ -232,3 +232,29 @@ describe('ai-ipc の引数の確かめ(WhiteBox)', () => {
     expect(made.labels.rename).toHaveBeenCalledWith({ instanceUrl: 'https://x.example', siteId: 42 }, 'L', 'B');
   });
 });
+
+describe('UT-2802 ai:install の源と continueOlder の検証、ai:open-guide', () => {
+  it('源は省けば file、bundled・file は渡り、他は invalidArgument。ai:open-guide は AiService の値を返す', async () => {
+    const openGuide = vi.fn(async () => ({ ok: true as const, value: { opened: 'folder' as const } }));
+    const made = makeService({ deps: { openGuide } });
+    const admin = made.admin as FakeAdmin;
+    const call = ipcFor(made.service);
+    const done = { ok: true, value: undefined };
+    expect(await call(C.install, 'install')).toEqual(done);
+    expect(await call(C.install, 'install', 'bundled')).toEqual(done);
+    expect(await call(C.install, 'update', 'file')).toEqual(done);
+    expect(await call(C.install, 'continueOlder')).toEqual(done);
+    expect(admin.install.mock.calls).toEqual([
+      ['install', 'file'],
+      ['install', 'bundled'],
+      ['update', 'file'],
+      ['continueOlder', 'file'],
+    ]);
+    const bad = { ok: false, error: { kind: 'invalidArgument' } };
+    expect(await call(C.install, 'install', 'zip')).toEqual(bad);
+    expect(await call(C.install, 'install', 1)).toEqual(bad);
+    expect(admin.install).toHaveBeenCalledTimes(4);
+    expect(await call(C.openGuide)).toEqual({ ok: true, value: { opened: 'folder' } });
+    expect(openGuide).toHaveBeenCalledTimes(1);
+  });
+});

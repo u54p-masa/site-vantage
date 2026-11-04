@@ -96,7 +96,7 @@ const isIso = (v: unknown): v is string => isText(v) && !Number.isNaN(Date.parse
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const MODEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const REPO_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
-const OPS: readonly AiInstallOp[] = ['install', 'update', 'rollback', 'remove', 'continueWsl', 'continueCpu'];
+const OPS: readonly AiInstallOp[] = ['install', 'update', 'rollback', 'remove', 'continueWsl', 'continueCpu', 'continueOlder'];
 
 function installedVersion(v: unknown): InstalledVersion | null {
   if (!isRecord(v)) return null;

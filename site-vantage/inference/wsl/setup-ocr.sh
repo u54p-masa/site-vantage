@@ -7,7 +7,8 @@ version="${1:-}"
 lock="${2:-}"
 [[ "$version" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || exit 64
 [[ "$lock" =~ ^ocr/[A-Za-z0-9._-]{1,64}\.lock$ ]] || exit 64
-base=/home/sv/inference
+# 置き場は SV_INFERENCE_BASE(インストールスクリプトが Linux で使う。詳細設計 §15.5.7)。アプリの wsl.exe は環境変数を渡さないので既定の /home/sv/inference になる。
+base="${SV_INFERENCE_BASE:-/home/sv/inference}"
 dir="$base/versions/$version"
 [[ -x "$base/uv-env/bin/uv" && -f "$dir/$lock" ]] || exit 66
 export UV_CACHE_DIR="$base/uv-cache"

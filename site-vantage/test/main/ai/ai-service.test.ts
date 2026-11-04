@@ -113,7 +113,7 @@ describe('UT-1691 調べは 60 秒で打ち切り、最後の JSON の行を読�
 });
 
 describe('UT-1692 AiStatus は変わったときだけ ai:changed で送り、ポート・pid・鍵・パスを持たない', () => {
-  const KEYS = ['provider', 'installed', 'version', 'judgement', 'reasons', 'modes', 'tiers', 'autoTier', 'tier', 'tierFallback', 'process', 'form', 'precision', 'gpu', 'models', 'tokenSaved', 'job', 'notices', 'running', 'plates', 'mesh', 'bim'];
+  const KEYS = ['provider', 'installed', 'version', 'judgement', 'reasons', 'modes', 'tiers', 'autoTier', 'tier', 'tierFallback', 'process', 'form', 'precision', 'gpu', 'models', 'tokenSaved', 'job', 'notices', 'running', 'plates', 'mesh', 'bim', 'bundledVersion'];
 
   it('状態が変わるたびに 1 回で、同じ値の再計算では送らない', async () => {
     const provider = new FakeProvider();
@@ -648,5 +648,23 @@ describe('UT-2250 錠の持ち主に bim があり、AiStatus に bim の可否�
     const running = service.aiStatus();
     expect(running.ok && running.value.running).toBe('bim');
     lease?.release();
+  });
+});
+
+describe('UT-2814 AiService の導入の源とガイドの口', () => {
+  it('a. 源を LocalAdmin へ渡す。b. ガイドの口の値をそのまま返す。c. 口が無ければ unsupported。d. 同梱の版を AiStatus へ写す', async () => {
+    const openGuide = vi.fn(async () => ({ ok: false as const, error: { kind: 'notFound' as const } }));
+    const { service, admin } = makeService({ deps: { openGuide } });
+    const a = admin as FakeAdmin;
+    expect(await service.install('install', 'bundled')).toEqual({ ok: true, value: undefined });
+    expect(a.install).toHaveBeenLastCalledWith('install', 'bundled');
+    await service.install('update');
+    expect(a.install).toHaveBeenLastCalledWith('update', 'file');
+    expect(await service.openGuide()).toEqual({ ok: false, error: { kind: 'notFound' } });
+    expect(openGuide).toHaveBeenCalledTimes(1);
+    expect(await makeService().service.openGuide()).toEqual({ ok: false, error: { kind: 'unsupported' } });
+    a.set({ bundledVersion: '0.2.0' });
+    expect(service.status().bundledVersion).toBe('0.2.0');
+    expect(makeService({ admin: null }).service.status().bundledVersion).toBeNull();
   });
 });

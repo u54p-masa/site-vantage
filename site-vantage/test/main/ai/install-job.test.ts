@@ -42,7 +42,10 @@ function pkgManifest(version: string, files: Record<string, string> = PKG): Reco
 
 const subOf = (call: SpawnCall): string[] | null => {
   const i = call.args.indexOf('sv_inference');
-  return i < 0 ? null : call.args.slice(i + 1);
+  if (i >= 0) return call.args.slice(i + 1);
+  // WSL2 の形は bin/run <版> <下位のコマンド>(詳細設計 §15.4)。
+  const r = call.args.indexOf('/home/sv/inference/bin/run');
+  return r < 0 ? null : call.args.slice(r + 2);
 };
 const argAfter = (call: SpawnCall, flag: string): string => call.args[call.args.indexOf(flag) + 1]!;
 const SAMPLE = { event: 'result', precision: 'fp16', secondsPerFace: 1.5, peakGpuMiB: 4000, peakRamMiB: 9000 };
@@ -177,7 +180,7 @@ describe('導入', () => {
     expect(recordOf(h)).toMatchObject({ version: 1, current: { version: '1.2.3', form: 'native', apiVersion: 1, variant: 'gpu' }, previous: null, distro: null });
     expect(existsSync(join(h.root, 'job.json'))).toBe(false);
     expect(existsSync(join(h.root, 'versions', '1.2.3', '.incomplete'))).toBe(false);
-    expect(h.jobs.info()).toEqual({ installed: true, version: '1.2.3', tokenSaved: true, job: null, variant: 'gpu' });
+    expect(h.jobs.info()).toEqual({ installed: true, version: '1.2.3', tokenSaved: true, job: null, variant: 'gpu', bundledVersion: null });
     // 段 1(Qwen 2B)だけを確かめ、記録に残す。
     expect(recordOf(h).verification['1.2.3']!.tiers).toEqual({ '1': { precision: 'fp16', secondsPerFace: 1.5, peakGpuMiB: 4000, peakRamMiB: 9000 } });
   });
@@ -902,5 +905,177 @@ describe('部材の当てはめの見本(詳細設計 §18.7.11)', () => {
     const h = harness({ on: (c) => (subOf(c)?.[1] === 'sample' ? { code: 1 } : undefined) });
     await expect(h.jobs.install('install')).rejects.toMatchObject({ kind: 'inference', reason: 'verifyFailed' });
     expect(verifySubs(h)).not.toContain('verify bim');
+  });
+});
+
+describe('同梱の配布物(詳細設計 §15.5.6)', () => {
+  /** 一時フォルダの resources/inference に同梱の配布物を置く。 */
+  const shipped = (version: string): { path: string; version: string } => {
+    const dir = join(tmp(), 'resources', 'inference');
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, `site-vantage-inference-${version}.zip`);
+    writeFileSync(path, 'zip');
+    return { path, version };
+  };
+  const tarOf = (h: Harness): SpawnCall | undefined => h.calls.find((c) => basename(c.command) === 'tar.exe' && !c.args.at(-1)!.endsWith('llama'));
+
+  it('UT-2806 同梱の版で導入する(ファイルの選択を出さない)', async () => {
+    const b = shipped('0.2.0');
+    const selectPackage = vi.fn(async () => null);
+    const ops: (string | undefined)[] = [];
+    const h = harness({ version: '0.2.0', deps: { bundled: () => b, selectPackage } });
+    h.jobs.onChanged(() => ops.push(h.jobs.info().job?.op));
+    await h.jobs.install('install', 'bundled');
+    expect(selectPackage).not.toHaveBeenCalled();
+    expect(argAfter(tarOf(h)!, '-f')).toBe(b.path);
+    expect(h.stages()).toEqual(['select', 'extract', 'hash', 'check', 'env', 'verifyEnv', 'selectModels', 'consent', 'fetch', 'verifySample', 'record']);
+    expect(recordOf(h).current).toEqual({ version: '0.2.0', form: 'native', apiVersion: 1, variant: 'gpu' });
+    expect(ops.filter((o) => o !== undefined).every((o) => o === 'install')).toBe(true);
+  });
+
+  it('UT-2807 同梱の配布物が無いときの bundled は始めない', async () => {
+    const h = harness({ deps: { bundled: () => null } });
+    await expect(h.jobs.install('install', 'bundled')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(h.calls).toEqual([]);
+    expect(existsSync(join(h.root, 'job.json'))).toBe(false);
+    expect(existsSync(join(h.root, 'versions'))).toBe(false);
+    expect(h.jobs.info().job).toBeNull();
+  });
+
+  it('UT-2808 同梱の版へ更新する', async () => {
+    const b = shipped('1.3.0');
+    const selectPackage = vi.fn(async () => null);
+    const h = harness({ version: '1.3.0', record: recordValue(), deps: { bundled: () => b, selectPackage } });
+    await h.jobs.install('update', 'bundled');
+    expect(selectPackage).not.toHaveBeenCalled();
+    expect(recordOf(h)).toMatchObject({ current: { version: '1.3.0' }, previous: { version: '1.2.3' } });
+  });
+
+  it('UT-2809 中身の合わない同梱の配布物は使わない', async () => {
+    const b = shipped('0.2.0');
+    const h = harness({ version: '0.2.0', extracted: { ...PKG, 'pyproject.toml': 'tampered' }, deps: { bundled: () => b } });
+    await expect(h.jobs.install('install', 'bundled')).rejects.toMatchObject({ kind: 'inference', reason: 'packageHash' });
+    expect(failureOf(h)).toBe('packageHash');
+    expect(existsSync(join(h.root, 'install.json'))).toBe(false);
+    expect(existsSync(join(h.root, 'versions', '0.2.0'))).toBe(false);
+  });
+
+  it('UT-2810 同梱の版より古い配布物を選ぶと訊いて待ち、continueOlder で続け、中止で止まる', async () => {
+    const b = shipped('1.3.0');
+    const a = harness({ deps: { bundled: () => b } });
+    const seen: { jobJson: boolean; spawned: number }[] = [];
+    a.jobs.onProgress((p) => {
+      if (p.stage !== 'askOlder') return;
+      seen.push({ jobJson: existsSync(join(a.root, 'job.json')), spawned: a.calls.length });
+      queueMicrotask(() => void a.jobs.install('continueOlder'));
+    });
+    await a.jobs.install('install');
+    expect(a.progress.find((p) => p.stage === 'askOlder')).toEqual({ stage: 'askOlder', done: 0, total: 1, versions: { picked: '1.2.3', bundled: '1.3.0' } });
+    expect(seen).toEqual([{ jobJson: false, spawned: 0 }]);
+    expect(a.stages().slice(0, 3)).toEqual(['select', 'askOlder', 'extract']);
+    expect(recordOf(a).current.version).toBe('1.2.3');
+
+    const c = harness({ deps: { bundled: () => b } });
+    const p = c.jobs.install('install');
+    await vi.waitFor(() => expect(c.jobs.info().job?.stage).toBe('askOlder'));
+    await c.jobs.cancelInstall();
+    await expect(p).rejects.toMatchObject({ kind: 'aborted', reason: 'cancelled' });
+    expect(existsSync(join(c.root, 'job.json'))).toBe(false);
+    expect(existsSync(join(c.root, 'versions', '1.2.3'))).toBe(false);
+    expect(c.calls).toEqual([]);
+  });
+
+  it('UT-2811 同梱の版と同じか新しい配布物・同梱なしでは訊かない', async () => {
+    for (const b of [shipped('1.2.3'), shipped('1.0.0'), null]) {
+      const h = harness({ deps: { bundled: () => b } });
+      await h.jobs.install('install');
+      expect(h.stages()).not.toContain('askOlder');
+      expect(recordOf(h).current.version).toBe('1.2.3');
+    }
+  });
+
+  it('UT-2812 古さの問いを待っていない continueOlder は拒む', async () => {
+    const h = harness();
+    await expect(h.jobs.install('continueOlder')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    const failEnv = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'env' && basename(c.command) !== 'wsl.exe' ? { code: 1 } : undefined);
+    const w = harness({ on: failEnv });
+    const done = w.jobs.install('install');
+    await vi.waitFor(() => expect(w.jobs.info().job?.stage).toBe('askWsl'));
+    await expect(w.jobs.install('continueOlder')).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(w.jobs.info().job?.stage).toBe('askWsl');
+    await w.jobs.install('continueWsl');
+    await done;
+    expect(recordOf(w).current.form).toBe('wsl');
+  });
+
+  it('UT-2813 同梱の版を状態に写す(呼ぶたびに見る)', () => {
+    const b = shipped('0.2.0');
+    let current: { path: string; version: string } | null = b;
+    const h = harness({ deps: { bundled: () => current } });
+    expect(h.jobs.info().bundledVersion).toBe('0.2.0');
+    current = null;
+    expect(h.jobs.info().bundledVersion).toBeNull();
+    expect(harness().jobs.info().bundledVersion).toBeNull();
+  });
+
+  it('UT-W1500 源と同梱の有無と版の比べの分岐: bundled の依存が無ければ同梱なし、更新でも古ければ訊く', async () => {
+    const b = shipped('1.9.0');
+    const h = harness({ version: '1.5.0', record: recordValue(), deps: { bundled: () => b } });
+    h.jobs.onProgress((p) => {
+      if (p.stage === 'askOlder') queueMicrotask(() => void h.jobs.install('continueOlder'));
+    });
+    await h.jobs.install('update', 'file');
+    expect(h.stages()).toContain('askOlder');
+    expect(recordOf(h).current.version).toBe('1.5.0');
+    const n = harness({ deps: { bundled: undefined } });
+    await expect(n.jobs.install('install', 'bundled')).rejects.toMatchObject({ kind: 'invalidArgument' });
+  });
+});
+
+describe('推論の部品の子の環境(詳細設計 §15.3.1・§15.5.3)', () => {
+  const PROXY = { HTTPS_PROXY: 'http://proxy.example:8080', http_proxy: 'http://proxy.example:8080', NO_PROXY: 'localhost' };
+  const envOf = (c: SpawnCall) => c.options.env;
+  const hasProxy = (c: SpawnCall): boolean => envOf(c)['HTTPS_PROXY'] === PROXY.HTTPS_PROXY && envOf(c)['http_proxy'] === PROXY.http_proxy && envOf(c)['NO_PROXY'] === PROXY.NO_PROXY;
+  const noProxy = (c: SpawnCall): boolean => ['HTTPS_PROXY', 'http_proxy', 'NO_PROXY', 'WSLENV'].every((k) => envOf(c)[k] === undefined);
+  const appEnv = { PATH: 'C:\\bin', SystemRoot: 'C:\\Windows', HF_TOKEN: TOKEN, SECRET: MARK, PYTHONPATH: 'C:\\evil', ...PROXY };
+
+  it('UT-2842 native の verify・fetch の子に版の環境の src を PYTHONPATH で渡し、アプリの値を使わない', async () => {
+    const h = harness({ deps: { env: appEnv } });
+    await h.jobs.install('install');
+    const sidecars = h.calls.filter((c) => subOf(c) !== null);
+    expect(sidecars.length).toBeGreaterThan(3);
+    for (const c of sidecars) expect(envOf(c)['PYTHONPATH'], subOf(c)!.join(' ')).toBe(join(h.root, 'versions', '1.2.3', 'src'));
+  });
+
+  it('UT-2843 プロキシの変数は取得する子にだけ渡し、wsl.exe には WSLENV で名前を足す', async () => {
+    const failEnv = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'env' && basename(c.command) !== 'wsl.exe' ? { code: 1 } : undefined);
+    const native = harness({ deps: { env: appEnv } });
+    await native.jobs.install('install');
+    const name = (c: SpawnCall) => basename(c.command);
+    for (const c of native.calls) {
+      const sub = subOf(c);
+      const network = name(c) === 'uv' || name(c) === 'curl.exe' || sub?.[0] === 'fetch';
+      expect(network ? hasProxy(c) : noProxy(c), `${name(c)} ${c.args.join(' ')}`).toBe(true);
+    }
+    expect(native.calls.some((c) => name(c) === 'tar.exe')).toBe(true);
+    const w = harness({ on: failEnv, deps: { env: appEnv } });
+    const p = w.jobs.install('install');
+    await vi.waitFor(() => expect(w.jobs.info().job?.stage).toBe('askWsl'));
+    await w.jobs.install('continueWsl');
+    await p;
+    const wsl = w.calls.filter((c) => name(c) === 'wsl.exe');
+    const script = (c: SpawnCall) => c.args.find((a) => a.endsWith('.sh'));
+    const fetchWsl = wsl.filter((c) => c.args.includes('fetch'));
+    expect(fetchWsl.length).toBeGreaterThan(0);
+    for (const c of wsl) {
+      const network = script(c) !== undefined || c.args.includes('fetch');
+      if (network) {
+        expect(hasProxy(c), c.args.join(' ')).toBe(true);
+        expect(envOf(c)['WSLENV']).toBe('HTTPS_PROXY/u:NO_PROXY/u:http_proxy/u');
+      } else expect(noProxy(c), c.args.join(' ')).toBe(true);
+    }
+    expect(wsl.some((c) => c.args.includes('--import') && noProxy(c))).toBe(true);
+    expect(fetchWsl.every((c) => c.args.includes('/home/sv/inference/bin/run'))).toBe(true);
+    for (const c of [...native.calls, ...w.calls]) expect(JSON.stringify(envOf(c)), c.args.join(' ')).not.toContain(MARK);
   });
 });

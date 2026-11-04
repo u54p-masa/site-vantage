@@ -32,7 +32,7 @@ const STATUS: AiStatus = {
   notices: [],
   running: null,
   plates: { usable: true, reasons: [], ocr: { installed: true, version: '3.0' } },
-  mesh: { variant: 'gpu', meshing: { usable: true }, holes: { usable: true }, mask: { usable: true }, pointing: { usable: true }, reasons: [], notices: [] }, bim: { usable: true, reasons: [], objects: { available: true, reasons: [] } },
+  mesh: { variant: 'gpu', meshing: { usable: true }, holes: { usable: true }, mask: { usable: true }, pointing: { usable: true }, reasons: [], notices: [] }, bim: { usable: true, reasons: [], objects: { available: true, reasons: [] } }, bundledVersion: null,
 };
 
 const pano = (imageId: number): AiPanorama => ({ imageId, datasetId: 1, position: [4, 4, 4], hidden: false });

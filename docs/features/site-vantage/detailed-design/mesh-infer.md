@@ -60,7 +60,7 @@
 - 取り消し: `/v1/cancel` で親の `CancelToken`(`progress.py`)に印が付くと、子の標準入力へ `cancel` の行を書く。子は読み取りの thread で自分の `CancelToken` に印を付け、段の間と段の中の区切り(パノラマごと・光線の束ごと・面の 50 万ごと)で確かめる。親は 2 秒待って子が終わらなければ、子のプロセスの木を終わらせる(Open3D の 1 回の呼び出しは中で止まらないため)。
 - 終わり方: 0 は済み(`result.svf` がある)、10 は `memory`(`MemoryError`)、11 は `disk`(空きの不足の `OSError`)、12 は取り消し、他は `modelFailed`。例外の文を親へ渡さない。
 - 時間の上限は main が持ち(§17.3.4)、超えたら取り消しを送る。
-- 子の環境は許した変数(§15.3.1)に `OMP_NUM_THREADS`・`PYTHONUNBUFFERED`・`PYTHONPATH`(`sv_inference` のパッケージの親のフォルダ。秘密を含まない)を足したもの。子は版の環境の Python で `sv_inference` を import する。
+- 子の環境は許した変数(§15.3.1)に `OMP_NUM_THREADS`・`PYTHONUNBUFFERED`・`PYTHONPATH`(`sv_inference` のパッケージの親のフォルダ。秘密を含まない)を足したもの。子は版の環境の Python で `sv_inference` を import する。`PYTHONPATH` は動いている推論の部品のパッケージの位置から求めるので、導入した版では main が推論の部品へ渡す版の環境の `src`(§15.3.1)と同じになり、開発と試験では `inference/src` になる。部材の当てはめの孫(`bim/objworker.py`。§20.7.1)も同じ規則で渡す。
 
 #### 17.7.4. 段取り(`mesh/build.py`)
 

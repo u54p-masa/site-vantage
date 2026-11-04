@@ -11,12 +11,13 @@ shift 2 || exit 64
 [[ "$version" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || exit 64
 [[ -f "$src/manifest.json" ]] || exit 66
 (( $# % 2 == 0 )) || exit 64
-base=/home/sv/inference
+# 置き場は SV_INFERENCE_BASE(インストールスクリプトが Linux で使う。詳細設計 §15.5.7)。アプリの wsl.exe は環境変数を渡さないので既定の /home/sv/inference になる。
+base="${SV_INFERENCE_BASE:-/home/sv/inference}"
 dir="$base/versions/$version"
 mkdir -p "$dir"
 touch "$dir/.incomplete"
 cp -a "$src"/. "$dir/"
-install -m 0755 "$src"/wsl/serve "$src"/wsl/check-listen "$src"/wsl/stop-leftover "$base/bin/"
+install -m 0755 "$src"/wsl/serve "$src"/wsl/run "$src"/wsl/check-listen "$src"/wsl/stop-leftover "$base/bin/"
 if [[ ! -x "$base/uv-env/bin/uv" ]]; then
   python3 -m venv "$base/uv-env"
   "$base/uv-env/bin/pip" install -q "uv==0.13.7"

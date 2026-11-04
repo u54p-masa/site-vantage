@@ -1,7 +1,7 @@
 // inference-paths.ts(詳細設計 §15.5.1・§15.11)。
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TEST_INFERENCE_ROOT_ENV, inferencePaths, inferenceRoot, isInferenceVersion, sidecarCommand, toWslPath, versionDir } from '../../../src/main/ai/inference-paths.ts';
+import { TEST_INFERENCE_ROOT_ENV, inferencePaths, inferenceRoot, isInferenceVersion, sidecarCommand, sidecarPythonPath, toWslPath, versionDir } from '../../../src/main/ai/inference-paths.ts';
 
 describe('inference-paths', () => {
   it('UT-1660 導入先の置き場と版のパス', () => {
@@ -32,11 +32,14 @@ describe('inference-paths', () => {
     expect(sidecarCommand({ ...base, form: 'native', platform: 'linux' })?.command).toBe(join('/r', 'versions', '1.2.3', '.venv', 'bin', 'python'));
     expect(sidecarCommand({ ...base, form: 'wsl', platform: 'win32' })).toEqual({
       command: join('/sys', 'wsl.exe'),
-      args: ['-d', 'SiteVantage-Inference', '--cd', '/home/sv', '--exec', '/home/sv/inference/versions/1.2.3/.venv/bin/python', '-m', 'sv_inference'],
+      // UT-2841 WSL2 の下位のコマンドは bin/run を通す(環境は中で作り直す)。
+      args: ['-d', 'SiteVantage-Inference', '--cd', '/home/sv', '--exec', '/home/sv/inference/bin/run', '1.2.3'],
     });
     expect(sidecarCommand({ ...base, version: '1.2', form: 'native', platform: 'win32' })).toBeNull();
     expect(sidecarCommand({ ...base, form: 'native', platform: 'win32', testCommand: ['node', 'fake.js'] })).toEqual({ command: 'node', args: ['fake.js'] });
     expect(toWslPath('C:\\Users\\a b\\x.sh')).toBe('/mnt/c/Users/a b/x.sh');
     expect(toWslPath('/tmp/x')).toBeNull();
+    expect(sidecarPythonPath('/r', '1.2.3')).toBe(join('/r', 'versions', '1.2.3', 'src'));
+    expect(sidecarPythonPath('/r', '1.2')).toBeNull();
   });
 });

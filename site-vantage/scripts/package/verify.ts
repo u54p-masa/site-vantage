@@ -4,7 +4,10 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { createReadStream } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { createHash } from 'node:crypto';
 import { crc32 } from 'node:zlib';
+import { unzipSync } from 'fflate';
+import { MANIFEST_FILE, parseManifest } from '../../src/main/ai/manifest.ts';
 import { parseBuildInfo, type BuildInfo } from '../../src/shared/build-info.ts';
 import { PackageError, sha256File, zipEntrySha256 } from './fetch.ts';
 import type { RunLike } from './stage.ts';
@@ -164,7 +167,7 @@ export const TEST_HOOK_STRINGS = [
   'memory-storage',
 ] as const;
 
-/** 推論の部品の Python とモデルの重み(配布物に入れない。要件 REQ-159・詳細設計 §15.1.3)。 */
+/** 推論の部品の Python とモデルの重み(展開して置かない。要件 REQ-159・詳細設計 §15.1.3。同梱の zip は §15.5.6 の verifyInferenceBundle が見る)。 */
 export const INFERENCE_FILE_RE = /(^|\/)sv_inference(\/|$)|\.(py|pyc|pyd|safetensors|gguf|pt|pth|ckpt|onnx)$/i;
 
 /** 展開済みフォルダの確かめ(site-vantage.exe・app の置き場・依存の不在・混入・出自の記録・試験の口・推論の部品)。 */
@@ -297,3 +300,74 @@ async function guard(add: (item: VerifyItem, detail: string) => void, item: Veri
     add(item, error instanceof Error ? error.message : String(error));
   }
 }
+
+// ---- 同梱の推論の部品(詳細設計 §15.5.6) ----
+
+/** zip の中で見るモデルの重みの拡張子(package-inference.ts の WEIGHT_EXT と同じ)。 */
+const BUNDLE_WEIGHT_RE = /\.(safetensors|gguf|pt|pth|ckpt|onnx|bin)$/i;
+const BUNDLE_GUIDE = 'SETUP.md';
+
+export interface VerifyInferenceBundleInput {
+  /** resources/inference。 */
+  readonly dir: string;
+  /** inference/pyproject.toml の版。 */
+  readonly version: string;
+}
+
+const sha256Of = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex');
+
+/** 同梱の配布物とガイドを確かめる(項目 推論の部品)。外れを全部返し、投げない。 */
+export function verifyInferenceBundle(input: VerifyInferenceBundleInput): Problem[] {
+  const problems: Problem[] = [];
+  const add = (detail: string): void => void problems.push({ item: '推論の部品', detail });
+  const zipName = `site-vantage-inference-${input.version}.zip`;
+  let names: string[];
+  try {
+    names = readdirSync(input.dir).sort();
+  } catch {
+    add(`${input.dir} がありません`);
+    return problems;
+  }
+  for (const n of names) if (n !== zipName && n !== BUNDLE_GUIDE) add(`resources/inference/${n} は置きません`);
+  if (!names.includes(zipName)) add(`resources/inference/${zipName} がありません`);
+  if (!names.includes(BUNDLE_GUIDE)) add(`resources/inference/${BUNDLE_GUIDE} がありません`);
+  if (!names.includes(zipName)) return problems;
+  let entries: Record<string, Uint8Array>;
+  try {
+    entries = unzipSync(readFileSync(join(input.dir, zipName)));
+  } catch {
+    add(`${zipName} を zip として読めません`);
+    return problems;
+  }
+  const manifestBytes = entries[MANIFEST_FILE];
+  const read = manifestBytes === undefined ? null : parseManifest(safeJson(new TextDecoder().decode(manifestBytes)));
+  if (read === null || !read.ok) {
+    add(`${zipName} の ${MANIFEST_FILE} が検証に通りません`);
+    return problems;
+  }
+  const { manifest } = read;
+  if (manifest.version !== input.version) add(`${zipName} の版が ${manifest.version} です(期待 ${input.version})`);
+  // フォルダの項目(名前が / で終わる)は数えない。
+  const files = Object.keys(entries).filter((k) => !k.endsWith('/') && k !== MANIFEST_FILE);
+  for (const f of files) {
+    if (BUNDLE_WEIGHT_RE.test(f)) add(`${zipName} にモデルの重み ${f} があります`);
+    const expected = manifest.files[f];
+    if (expected === undefined) add(`${zipName} の ${f} が manifest の files にありません`);
+    else if (sha256Of(entries[f]!) !== expected) add(`${zipName} の ${f} の SHA-256 が manifest と合いません`);
+  }
+  for (const f of Object.keys(manifest.files)) if (!Object.hasOwn(entries, f)) add(`${zipName} に manifest の ${f} がありません`);
+  if (names.includes(BUNDLE_GUIDE)) {
+    const inner = entries[BUNDLE_GUIDE];
+    if (inner === undefined || sha256Of(readFileSync(join(input.dir, BUNDLE_GUIDE))) !== sha256Of(inner)) add(`resources/inference/${BUNDLE_GUIDE} が ${zipName} の中の ${BUNDLE_GUIDE} と一致しません`);
+  }
+  return problems;
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+

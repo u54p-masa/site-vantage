@@ -103,7 +103,7 @@ const USABLE: PlateAvailability = { usable: true, reasons: [], ocr: { installed:
 function aiStatus(plates: PlateAvailability = USABLE): AiStatus {
   return {
     provider: 'local', installed: true, version: '1.2.3', judgement: 'usable', reasons: [], modes: ['word', 'sentence'], tiers: [1, 2], autoTier: 2, tier: 2, tierFallback: [],
-    process: { state: 'idle' }, form: 'native', precision: 'bf16', gpu: null, models: [], tokenSaved: false, job: null, notices: [], running: null, plates, mesh: { variant: 'gpu', meshing: { usable: true }, holes: { usable: true }, mask: { usable: true }, pointing: { usable: true }, reasons: [], notices: [] }, bim: { usable: true, reasons: [], objects: { available: true, reasons: [] } },
+    process: { state: 'idle' }, form: 'native', precision: 'bf16', gpu: null, models: [], tokenSaved: false, job: null, notices: [], running: null, plates, mesh: { variant: 'gpu', meshing: { usable: true }, holes: { usable: true }, mask: { usable: true }, pointing: { usable: true }, reasons: [], notices: [] }, bim: { usable: true, reasons: [], objects: { available: true, reasons: [] } }, bundledVersion: null,
   };
 }
 

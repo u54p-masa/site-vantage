@@ -15,7 +15,7 @@
 meta:
   feature: site-vantage
   kind: unit
-  updated: 2026-11-04                   # 部材の当てはめ・オブジェクト化のケースを、メッシュ化の入力のジョブ・子・進みと RunLease にそろえた詳細設計 §18・§20 に合わせた
+  updated: 2026-11-04                   # 部材の当てはめ・オブジェクト化のケースを、メッシュ化の入力のジョブ・子・進みと RunLease にそろえた詳細設計 §18・§20 に合わせた。推論の部品の同梱(ai-label-bundle.yml)を取り込んだ
   framework: |-
     vitest + @vitest/coverage-v8(版は bundle-editor と同じ。詳細設計 §1.1)。実行環境は devcontainer の Node 22。cwd は site-vantage/。対象は test/**/*.test.ts。
     1. Electron は起こさない。main と preload は test/main/fake-electron.ts と vi.mock('electron') で差し替える。safeStorage・session・shell・ipcMain も偽物にする。
@@ -57,6 +57,7 @@ meta:
     # AI のラベル付け(TS): npx vitest run test/main/ai test/shared/ai-api test/shared/pano-geometry test/shared/label-codec test/shared/bit-grid test/renderer/ai test/renderer/view/pano-pick test/renderer/services/ai-label.service test/renderer/services/label.service
     # 推論の部品(pytest)は inference/.venv の pytest で回す。.venv が無ければ先に npm run test:inference を 1 回流す(.venv を作って全体を流す)
     # AI のラベル付け(推論の部品): cd /workspace/site-vantage/inference && .venv/bin/pytest tests/<モジュール>(全体は npm run test:inference)
+    # 推論の部品の同梱とインストールスクリプト: npx vitest run test/main/ai/bundled-package test/main/ai/install-job test/main/ai/ai-ipc test/main/ai/ai-service test/shared/ai-api test/scripts/package test/scripts/package-inference test/renderer/app/inference-dialog test/renderer/services/ai-status.service && npm run test:install-scripts
     # メッシュ化: npx vitest run test/shared/mesh-api test/shared/mesh-box test/shared/mesh-grid test/shared/result test/shared/ai-api test/main/mesh test/main/ai test/main/model3d test/main/ipc test/main/preload test/main/settings-store test/main/test-hooks test/renderer/mesh test/renderer/services/mesh.service test/renderer/services/unsaved-guard.service
     # メッシュ化(推論の部品): cd /workspace/site-vantage/inference && .venv/bin/pytest tests/test_mesh_*.py tests/test_input_job.py tests/test_childproc.py tests/test_progress.py tests/test_lanes.py tests/test_pano_depth.py tests/test_server_mesh.py tests/test_segment.py tests/test_server.py
     # タイル化メッシュ: npx vitest run test/shared/tile-grid test/shared/mesh-tiled-api test/shared/model3d-api test/main/mesh-tiled test/main/mesh test/main/site-model test/main/settings-store test/main/ai/provider test/main/ai/ai-service test/main/model3d/local-storage test/main/model3d/local-catalog test/main/model3d/local-staging test/main/model3d/memory-storage test/main/test-hooks test/renderer/mesh-tiled test/renderer/mesh/mesh-voxel test/renderer/view/mesh-tiled test/renderer/app/mesh-tiled test/renderer/services/mesh-tiled.service
@@ -138,6 +139,7 @@ meta:
     - test-unit/ai-label-pano.yml       # AI のラベル付け: パノラマ・面・戻しと結合・切り出しの段取りと箱(帯は UT-1700〜UT-1739 / UT-W935〜UT-W949)
     - test-unit/ai-label-points.yml     # AI のラベル付け: 点群への写し・合算・作業の置き場・保存の形式・置き換え・点群の版・推論の口の境界(帯は UT-1740〜UT-1769 / UT-W950〜UT-W964)
     - test-unit/ai-label-ipc.yml        # AI のラベル付け: IPC・設定・実行の段取り・色・印・サービス・試験の口・ビルド(帯は UT-1770〜UT-1799 / UT-W965〜UT-W979)
+    - test-unit/ai-label-bundle.yml     # AI のラベル付け: 推論の部品の同梱・同梱の版での導入と古さの問い・ガイド・組み立ての確かめ・manifest の基の値・インストールスクリプト(帯は UT-2800〜UT-2849 / UT-W1500〜UT-W1519)
     - test-unit/plate-groups.yml        # プレートの読み取り: グループの定義・検証・保存・書き出しと読み込み・場所の規則・設定(帯は UT-1800〜UT-1819 / UT-W1000〜UT-W1009)
     - test-unit/plate-geometry.yml      # プレートの読み取り: 点を読む範囲・当てはめ・場所の判定・面の軸と向き・24 面・切り出し(帯は UT-1820〜UT-1859 / UT-W1010〜UT-W1029)
     - test-unit/plate-read.yml          # プレートの読み取り: 正規化・鍵・近さ・照合と確度・まとめ・代表・既存の記録との合わせ(帯は UT-1860〜UT-1889 / UT-W1030〜UT-W1044)

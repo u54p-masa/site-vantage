@@ -11,7 +11,10 @@ import {
   AI_SKIP_REASONS,
   AI_STOP_REASONS,
   isAiHandle,
+  bundledOffer,
+  compareInferenceVersions,
   isAiInstallOp,
+  isAiInstallSource,
   isAiPromptText,
   isAiRequestId,
   isAiToken,
@@ -52,10 +55,10 @@ function labelRecord(over: Record<string, unknown> = {}): Record<string, unknown
 }
 
 describe('UT-1770 ai と labels のチャネルと理由のコードの集合が決めたものと完全一致する', () => {
-  it('1. R→M の 16 本と M→R の 2 本', () => {
+  it('1. R→M の 17 本と M→R の 2 本', () => {
     expect(Object.values(AI_CHANNELS).sort()).toEqual(
       [
-        'ai:status', 'ai:install', 'ai:install-consent', 'ai:install-cancel', 'ai:token-set', 'ai:token-clear', 'ai:panoramas', 'ai:prepare', 'ai:segment-pano', 'ai:cancel', 'ai:cloud-version',
+        'ai:status', 'ai:install', 'ai:install-consent', 'ai:install-cancel', 'ai:token-set', 'ai:token-clear', 'ai:open-guide', 'ai:panoramas', 'ai:prepare', 'ai:segment-pano', 'ai:cancel', 'ai:cloud-version',
         'labels:list', 'labels:load', 'labels:save', 'labels:rename', 'labels:delete',
       ].sort(),
     );
@@ -83,7 +86,7 @@ describe('UT-1771 ai の引数の検証関数の境界', () => {
   const segment = (over: Record<string, unknown>) => parseAiSegment({ handle: 1, imageId: 5, method: 'word', text: 'chair', threshold: 0.5, requestId: 1, ...over });
 
   it('ai:install の操作', () => {
-    expect(['install', 'continueWsl', 'other'].map(isAiInstallOp)).toEqual([true, true, false]);
+    expect(['install', 'continueWsl', 'continueOlder', 'other'].map(isAiInstallOp)).toEqual([true, true, true, false]);
     expect(['update', 'rollback', 'remove'].every(isAiInstallOp)).toBe(true);
   });
 
@@ -197,5 +200,29 @@ describe('UT-W965 ai-api の検証関数の分岐', () => {
     expect([parseConsentIds('a'), parseConsentIds([1]), parseConsentIds([''])]).toEqual([null, null, null]);
     expect([parseCloudVersionIds('1'), parseCloudVersionIds([-1]), parseCloudVersionIds([1.5])]).toEqual([null, null, null]);
     expect([normalizeAiLabelName(1), isLabelId(1)]).toEqual([null, false]);
+  });
+});
+
+describe('UT-2800 推論の部品の版を数として左から比べる', () => {
+  it('a は負、b は 0、c と d は正(文字列の比べでない)', () => {
+    expect(compareInferenceVersions('1.2.3', '1.10.0')).toBe(-1);
+    expect(compareInferenceVersions('1.2.3', '1.2.3')).toBe(0);
+    expect(compareInferenceVersions('2.0.0', '1.99.99')).toBe(1);
+    expect(compareInferenceVersions('0.1.0', '0.0.9')).toBe(1);
+  });
+});
+
+describe('UT-2801 同梱の版で勧める操作', () => {
+  it('未導入は install、同梱の版が新しければ update、他は null', () => {
+    expect(bundledOffer(false, null, '0.2.0')).toBe('install');
+    expect(bundledOffer(true, '0.1.0', '0.2.0')).toBe('update');
+    expect(bundledOffer(true, '0.2.0', '0.2.0')).toBeNull();
+    expect(bundledOffer(true, '0.3.0', '0.2.0')).toBeNull();
+    expect(bundledOffer(false, null, null)).toBeNull();
+    expect(bundledOffer(true, null, '0.2.0')).toBeNull();
+  });
+
+  it('ai:install の源の検証は bundled と file だけを通す', () => {
+    expect(['bundled', 'file', 'zip', 1, undefined].map(isAiInstallSource)).toEqual([true, true, false, false, false]);
   });
 });

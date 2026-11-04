@@ -1,5 +1,5 @@
 # SiteVantage の推論の部品(詳細設計 §15.1.3)。アプリの npm パッケージの外の Python のパッケージで、
-# アプリの束にも配布物(package:win)にも入れない。
+# アプリの束には入れない。Windows の配布物(package:win)には、配布物の zip として同梱する(詳細設計 §15.5.6)。
 [build-system]
 requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"

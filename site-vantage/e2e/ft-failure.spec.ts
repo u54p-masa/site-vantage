@@ -627,7 +627,8 @@ test('FT-87 レンダラに決まった操作だけを公開し、範囲外の�
   const alive = await app.page.evaluate(() => 1);
   log('FT-87', { keys, bad, n0, n1, settingsBefore, settingsAfter, dup, stale, n2, n3, alive });
   expect.soft(keys.ipc).toBe('undefined');
-  expect.soft(keys.keys.length).toBe(19);
+  // 公開の口は本体・3D モデル・AI・プレートの invoke の 95 本と、M→R の購読の 9 本の計 104 個(UT-175・UT-182)。
+  expect.soft(keys.keys.length).toBe(104);
   expect.soft(keys.keys).not.toContain('ipcRenderer');
   for (const [k, v] of Object.entries(bad)) expect.soft(v, k).toMatch(/"ok":false/);
   expect.soft(n1).toBe(n0);

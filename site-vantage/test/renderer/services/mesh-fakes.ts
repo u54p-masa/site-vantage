@@ -50,6 +50,7 @@ export const aiStatus = (mesh: AiMeshStatus = meshStatus(), over: Partial<AiStat
   plates: { usable: false, reasons: [], ocr: { installed: false, version: null } },
   mesh,
   bim: { usable: true, reasons: [], objects: { available: true, reasons: [] } },
+  bundledVersion: null,
   ...over,
 });
 

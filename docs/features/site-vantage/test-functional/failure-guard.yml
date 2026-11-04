@@ -289,7 +289,7 @@ cases:
       - "進行中の要求 ID を重ねた cloudReadNode の戻りを読む。別のサイトを開き、古い番号で cloudReadNode の戻りを読む。"
       - "各呼び出しの前後の偽 IVION の要求の記録を比べる。"
     expected:
-      - "キーは機能設計 §1.3 の 18 の口(R→M)と auth:changed の受け手の計 19 個に対応するものだけで、URL やパスを受ける口と ipcRenderer が無い。instancesAdd の URL は例外で §2.4.1 の規則にかかる。"
+      - "キーは R→M の口 95 本(本体・3D モデル・AI・プレート。UT-175)と M→R の購読の受け手 9 本の計 104 個に対応するものだけで、URL やパスを受ける口と ipcRenderer が無い。instancesAdd の URL は例外で §2.4.1 の規則にかかる。"
       - "全部が失敗の結果で、例外でプロセスが落ちない。settings.json の pointSize が変わらない。"
       - "古い番号の結果は取り消し済みで、画面に出ない。"
       - "拒まれた呼び出しで要求が増えない。"

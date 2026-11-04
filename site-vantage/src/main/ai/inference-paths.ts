@@ -84,10 +84,8 @@ export function sidecarCommand(options: {
   const dir = versionDir(options.root, options.version);
   if (dir === null) return null;
   if (options.form === 'wsl') {
-    return {
-      command: join(options.system32, 'wsl.exe'),
-      args: ['-d', WSL_DISTRO, '--cd', WSL_HOME, '--exec', `${WSL_INFERENCE_DIR}/versions/${options.version}/.venv/bin/python`, '-m', 'sv_inference'],
-    };
+    // 環境(PYTHONPATH・HF_HOME・オフライン)は中の bin/run が作り直す(§15.4)。wsl.exe は環境変数を渡さないため。
+    return { command: join(options.system32, 'wsl.exe'), args: ['-d', WSL_DISTRO, '--cd', WSL_HOME, '--exec', `${WSL_INFERENCE_DIR}/bin/run`, options.version] };
   }
   const python = options.platform === 'win32' ? join(dir, '.venv', 'Scripts', 'python.exe') : join(dir, '.venv', 'bin', 'python');
   return { command: python, args: ['-m', 'sv_inference'] };
@@ -98,4 +96,10 @@ export function toWslPath(windowsPath: string): string | null {
   const m = /^([A-Za-z]):[\\/](.*)$/.exec(windowsPath);
   if (m === null) return null;
   return `/mnt/${m[1]!.toLowerCase()}/${m[2]!.replace(/\\/g, '/')}`;
+}
+
+/** native の推論の部品の子の PYTHONPATH(版の環境の src。§15.3.1)。main が組み立て、アプリの環境の値は使わない。版の形が合わなければ null。 */
+export function sidecarPythonPath(root: string, version: string): string | null {
+  const dir = versionDir(root, version);
+  return dir === null ? null : join(dir, 'src');
 }

@@ -6,6 +6,7 @@
 // 試験・キャッシュ・仮想環境は入れず、モデルの重みが混ざっていれば止める(要件 REQ-159)。終了コード: 0 は出力した、1 はそれ以外。
 // プレートの読み取りの OCR の子 ocr/(pyproject.toml・src/sv_ocr・requirements-*.lock)と wsl/setup-ocr.sh・samples/plates/ も
 // 同じ規則で入る(ocr/tests と ocr/.venv は入れない。詳細設計 §16.4.6)。base の ocr の節は manifest.ts が files と突き合わせる。
+// ガイド SETUP.md とインストールスクリプト install/ も入る(install/tests は入れない。詳細設計 §15.5.7)。基の値の正は inference/manifest-base.json。
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -15,7 +16,9 @@ import { MANIFEST_FILE, type Manifest, parseManifest } from '../src/main/ai/mani
 
 /** 配布物に入れないフォルダ(試験・キャッシュ・仮想環境)。 */
 const SKIP_DIRS = new Set(['tests', '__pycache__', '.venv', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.git', 'node_modules', 'dist', 'build']);
-const SKIP_FILE = (name: string): boolean => name.endsWith('.pyc') || name === '.DS_Store' || name === MANIFEST_FILE;
+/** manifest の基の値(manifest-base.json)は manifest.json の元で、配布物には入れない(詳細設計 §15.5.2)。 */
+export const MANIFEST_BASE_FILE = 'manifest-base.json';
+const SKIP_FILE = (name: string): boolean => name.endsWith('.pyc') || name === '.DS_Store' || name === MANIFEST_FILE || name === MANIFEST_BASE_FILE;
 /** どの深さでも入れないファイル(pytest-cov の控え)。 */
 const SKIP_ANY = new Set(['.coverage', '.DS_Store']);
 /** モデルの重みの拡張子(入っていれば止める)。 */

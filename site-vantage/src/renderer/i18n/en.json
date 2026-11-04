@@ -947,11 +947,17 @@
         "continueWsl": "Install with WSL2",
         "cancel": "Cancel",
         "stop": "Stop",
-        "continueCpu": "Install CPU only"
+        "continueCpu": "Install CPU only",
+        "installBundled": "Install bundled version ({version})",
+        "installFile": "Install from a package file",
+        "updateBundled": "Update to bundled version ({version})",
+        "updateFile": "Update from a package file",
+        "continueOlder": "Continue with this package"
       },
       "askWsl": "The direct Windows form did not pass verification. {reason}",
       "stage": {
         "select": "Selecting the file",
+        "askOlder": "Waiting for an answer about the older package",
         "extract": "Extracting",
         "hash": "Checking the package",
         "check": "Pre-install check",
@@ -994,7 +1000,11 @@
       "failed": "Failed. {reason}",
       "close": "Close",
       "gpu": "GPU: {name} ({total} MiB, {free} MiB free)",
-      "recommended": "Recommended: an NVIDIA GPU with 8 GB of VRAM or more"
+      "recommended": "Recommended: an NVIDIA GPU with 8 GB of VRAM or more",
+      "bundled": "Bundled version: {version}",
+      "noBundled": "Bundled version: none",
+      "askOlder": "The selected package (version {picked}) is older than the version bundled with the app ({bundled}). The bundled version is recommended.",
+      "guide": "Open the setup guide"
     },
     "notice": {
       "samSlow": "SAM runs slowly on this GPU (over ten seconds per panorama)."

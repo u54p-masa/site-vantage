@@ -1,0 +1,28 @@
+#!/bin/bash
+# 推論の部品の下位のコマンド(probe・verify・fetch)を版の環境の Python で流す(詳細設計 §15.4)。
+# 使い方: run <版> <下位のコマンド> [引数...]。wsl.exe は環境変数を渡さない(WSLENV で名前を足したプロキシの変数だけが届く)ので、
+# ここで環境を許した変数だけに作り直す(§15.3.1)。PYTHONPATH は版の環境の src、HF_HOME は models。fetch のときだけ
+# プロキシの変数を残し、他はオフラインにする。置き場は SV_INFERENCE_BASE(試験用。既定 /home/sv/inference)。
+set -euo pipefail
+version="${1:-}"
+sub="${2:-}"
+[[ "$version" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || exit 64
+[[ "$sub" == probe || "$sub" == verify || "$sub" == fetch ]] || exit 64
+shift
+base="${SV_INFERENCE_BASE:-/home/sv/inference}"
+dir="$base/versions/$version"
+[[ -x "$dir/.venv/bin/python" ]] || exit 66
+keep=()
+if [[ "$sub" == fetch ]]; then
+  for v in HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy; do
+    [[ -n "${!v:-}" ]] && keep+=("$v")
+  done
+fi
+for v in $(compgen -e); do
+  case " ${keep[*]:-} " in *" $v "*) ;; *) unset "$v" 2>/dev/null || true ;; esac
+done
+export HOME=/home/sv PATH="$dir/.venv/bin:/usr/local/bin:/usr/bin:/bin" TMP=/tmp TEMP=/tmp
+export HF_HOME="$base/models" HF_HUB_DISABLE_TELEMETRY=1 PYTHONUNBUFFERED=1 PYTHONPATH="$dir/src"
+if [[ "$sub" != fetch ]]; then export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1; fi
+cd "$dir"
+exec "$dir/.venv/bin/python" -m sv_inference "$@"

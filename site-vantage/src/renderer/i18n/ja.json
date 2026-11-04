@@ -947,11 +947,17 @@
         "continueWsl": "WSL2 で導入する",
         "cancel": "中止",
         "stop": "やめる",
-        "continueCpu": "CPU のみで導入する"
+        "continueCpu": "CPU のみで導入する",
+        "installBundled": "同梱の版で導入({version})",
+        "installFile": "配布物を選んで導入",
+        "updateBundled": "同梱の版に更新({version})",
+        "updateFile": "配布物を選んで更新",
+        "continueOlder": "この配布物で続ける"
       },
       "askWsl": "Windows で直接の形の確かめに通りませんでした。{reason}",
       "stage": {
         "select": "ファイルを選んでいます",
+        "askOlder": "古い配布物で続けるかの答えを待っています",
         "extract": "展開しています",
         "hash": "配布物を確かめています",
         "check": "導入の前の点検",
@@ -994,7 +1000,11 @@
       "failed": "失敗しました。{reason}",
       "close": "閉じる",
       "gpu": "GPU: {name}({total} MiB・空き {free} MiB)",
-      "recommended": "推奨: NVIDIA の GPU、VRAM 8 GB 以上"
+      "recommended": "推奨: NVIDIA の GPU、VRAM 8 GB 以上",
+      "bundled": "同梱の版: {version}",
+      "noBundled": "同梱の版: なし",
+      "askOlder": "選んだ配布物(版 {picked})は、アプリに同梱の版({bundled})より古い版です。同梱の版を勧めます。",
+      "guide": "導入のガイドを開く"
     },
     "notice": {
       "samSlow": "この GPU では SAM が遅くなります(1 枚に十数秒)。"

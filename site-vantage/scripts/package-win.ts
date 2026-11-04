@@ -1,4 +1,5 @@
 // Windows x64 の配布物(自己展開の exe 1 本)を組み立てる入口(詳細設計 §1.6)。配線だけで、判定は package/ の部品に置く。
+// 推論の部品の配布物(zip)とガイドを resources/inference/ に同梱する(詳細設計 §15.5.6)。
 // node scripts/package-win.ts [--keep-work]   (site-vantage/ で npm run package:win)
 // 終了コード: 0 は release/ に exe を置いた、1 はそれ以外のすべて(release/ は変えない)。
 import { spawn } from 'node:child_process';
@@ -10,8 +11,9 @@ import { PackageError, electronArtifact, ensureVerified, readElectronVersion, ty
 import { builderConfig, builderEnv } from './package/builder-config.ts';
 import { buildLauncher, exeName, launcherId, packArchive, payloadStats, type ArchiveLike } from './package/launcher.ts';
 import { parsePackageOptions } from './package/options.ts';
+import { stageInference } from './package/inference-bundle.ts';
 import { createBuildInfo, stageApp, stageResources, workPaths, type RunLike } from './package/stage.ts';
-import { verifyArtifact, verifyUnpacked, type Problem } from './package/verify.ts';
+import { verifyArtifact, verifyInferenceBundle, verifyUnpacked, type Problem } from './package/verify.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const repoRoot = join(root, '..');
@@ -74,9 +76,11 @@ async function main(): Promise<void> {
   const electron = await ensureVerified(electronA, fetchFn, (line) => console.log(line));
 
   // 4. 作業フォルダに置く。
-  step('配置(アプリ・出自の記録)');
+  step('配置(アプリ・出自の記録・推論の部品の配布物とガイド)');
   stageApp(root, work);
   stageResources(work, buildInfo);
+  const inference = stageInference(join(root, 'inference'), work);
+  console.log(`推論の部品の配布物: ${inference.zipPath}(版 ${inference.version})`);
 
   // 5. electron-builder で組み立てる(環境変数は呼ぶ前に決める)。
   step('組み立て(electron-builder の dir・書庫・makensis)');
@@ -125,6 +129,7 @@ async function main(): Promise<void> {
   const problems: Problem[] = [
     ...(await verifyArtifact({ exe, maxBytes: options.maxBytes, checkDir: paths.check, unpacked, sevenZip, run })),
     ...(await verifyUnpacked({ unpacked, electronZip: electron.file, buildInfo })),
+    ...verifyInferenceBundle({ dir: join(unpacked, 'resources', 'inference'), version: inference.version }),
   ];
   if (problems.length > 0) {
     for (const p of problems) console.error(`確かめの外れ [${p.item}] ${p.detail}`);

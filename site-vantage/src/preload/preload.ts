@@ -90,9 +90,10 @@ const bridge: SiteVantageBridge = {
   onAppCloseRequested: (listener) => subscribe(APP_CLOSE_CHANNELS.closeRequested, always, () => listener()),
 
   aiStatus: () => ipcRenderer.invoke(A.status),
-  aiInstall: (op) => ipcRenderer.invoke(A.install, op),
+  aiInstall: (op, source) => ipcRenderer.invoke(A.install, op, source ?? 'file'),
   aiInstallConsent: (modelIds, agreed) => ipcRenderer.invoke(A.installConsent, modelIds, agreed),
   aiInstallCancel: () => ipcRenderer.invoke(A.installCancel),
+  aiOpenGuide: () => ipcRenderer.invoke(A.openGuide),
   aiTokenSet: (token) => ipcRenderer.invoke(A.tokenSet, token),
   aiTokenClear: () => ipcRenderer.invoke(A.tokenClear),
   aiPanoramas: (handle) => ipcRenderer.invoke(A.panoramas, handle),

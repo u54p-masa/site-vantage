@@ -24,7 +24,8 @@ export function builderConfig(input: BuilderConfigInput): BuilderConfig {
     asar: false,
     win: { target: [{ target: 'dir', arch: ['x64'] }], signAndEditExecutable: false },
     forceCodeSigning: false,
-    extraResources: [resource('build-info.json', 'build-info.json')],
+    // 推論の部品の配布物とガイド(詳細設計 §15.5.6)。
+    extraResources: [resource('build-info.json', 'build-info.json'), resource('inference', 'inference')],
     electronVersion: input.electronVersion,
     electronDist: input.electronDist,
     npmRebuild: false,

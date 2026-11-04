@@ -7,7 +7,9 @@ import { randomUUID } from 'node:crypto';
 import {
   AI_EVENTS,
   AI_WORK_BUDGET,
+  type AiGuideOpened,
   type AiInstallOp,
+  type AiInstallSource,
   type AiInstallProgress,
   type AiPanorama,
   type AiPrepareRequest,
@@ -104,6 +106,8 @@ export interface AiServiceDeps {
   readonly randomUUID?: () => string;
   /** 実行の錠(PlateService・MeshService・TiledService と同じ実体を main.ts が渡す)。無ければ AiService が自分で 1 つ持つ。 */
   readonly lock?: RunLock;
+  /** 導入のガイドを開く(bundled-package.ts の openGuide を main.ts が包む。§15.5.6)。無ければ ai:open-guide が unsupported。 */
+  readonly openGuide?: () => Promise<Result<AiGuideOpened>>;
 }
 
 interface SiteState extends AiOpenSite {
@@ -275,6 +279,7 @@ export class AiService implements AiBackendHooks {
       plates: plateAvailability(caps, usable, reasons),
       mesh: judgeMesh({ caps, installed: admin?.installed ?? true, variant: admin?.variant ?? caps?.variant ?? 'gpu' }),
       bim: judgeBim({ caps, installed: admin?.installed ?? true }),
+      bundledVersion: admin?.bundledVersion ?? null,
     };
   }
 
@@ -839,8 +844,13 @@ export class AiService implements AiBackendHooks {
     }
   }
 
-  install(op: AiInstallOp): Promise<Result<void>> {
-    return this.#admin((a) => a.install(op));
+  install(op: AiInstallOp, source: AiInstallSource = 'file'): Promise<Result<void>> {
+    return this.#admin((a) => a.install(op, source));
+  }
+
+  /** 導入のガイドを開く(§15.5.6)。 */
+  async openGuide(): Promise<Result<AiGuideOpened>> {
+    return this.#deps.openGuide === undefined ? err('unsupported') : this.#deps.openGuide();
   }
 
   installConsent(modelIds: readonly string[], agreed: boolean): Promise<Result<void>> {

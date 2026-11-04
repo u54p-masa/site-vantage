@@ -1,9 +1,9 @@
 // 推論の部品の導入・判定・状態の写し(詳細設計 §15.10.1)。ai:changed を唯一の入力にし、自分で推測しない。導入の操作と進み、token の操作も持つ。
 import { signal } from '@angular/core';
-import type { AiBridge, AiInstallOp, AiInstallProgress, AiStatus } from '../../shared/ai-api.ts';
+import type { AiBridge, AiInstallOp, AiInstallProgress, AiInstallSource, AiStatus } from '../../shared/ai-api.ts';
 import type { ErrorKind, ResultError } from '../../shared/result.ts';
 
-export type AiStatusBridge = Pick<AiBridge, 'aiStatus' | 'aiInstall' | 'aiInstallConsent' | 'aiInstallCancel' | 'aiTokenSet' | 'aiTokenClear' | 'onAiChanged' | 'onAiInstallProgress'>;
+export type AiStatusBridge = Pick<AiBridge, 'aiStatus' | 'aiInstall' | 'aiInstallConsent' | 'aiInstallCancel' | 'aiTokenSet' | 'aiTokenClear' | 'aiOpenGuide' | 'onAiChanged' | 'onAiInstallProgress'>;
 
 export class AiStatusService {
   readonly #bridge: AiStatusBridge;
@@ -36,11 +36,11 @@ export class AiStatusService {
     this.dialogOpen.set(false);
   }
 
-  /** 導入・更新・戻し・取り除き・WSL2 で続ける。ファイルの選択を取りやめた aborted は失敗に出さない。 */
-  async install(op: AiInstallOp): Promise<void> {
+  /** 導入・更新・戻し・取り除き・WSL2 で続ける・古い配布物で続ける。source は導入・更新の源(既定は file)。ファイルの選択を取りやめた aborted は失敗に出さない。 */
+  async install(op: AiInstallOp, source: AiInstallSource = 'file'): Promise<void> {
     this.actionError.set(null);
     if (op === 'install' || op === 'update') this.installProgress.set(null);
-    const result = await this.#bridge.aiInstall(op);
+    const result = await this.#bridge.aiInstall(op, source);
     if (!result.ok && result.error.kind !== 'aborted') this.actionError.set(result.error);
   }
 
@@ -59,6 +59,11 @@ export class AiStatusService {
 
   async clearToken(): Promise<void> {
     await this.#call(() => this.#bridge.aiTokenClear());
+  }
+
+  /** 導入のガイドを開く(詳細設計 §15.5.6)。開けなければ actionError に種別を置く。 */
+  async openGuide(): Promise<void> {
+    await this.#call(() => this.#bridge.aiOpenGuide());
   }
 
   async #call(f: () => Promise<{ readonly ok: true } | { readonly ok: false; readonly error: ResultError }>): Promise<ErrorKind | null> {

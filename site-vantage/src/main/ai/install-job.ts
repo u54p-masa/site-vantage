@@ -10,7 +10,18 @@ import { arch, release, totalmem } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import type { Dialog } from 'electron';
-import { AI_INSTALL_REASONS, type AiConsentModel, type AiInstallOp, type AiInstallProgress, type AiInstallReason, type AiInstallStage, type AiJob } from '../../shared/ai-api.ts';
+import {
+  AI_INSTALL_REASONS,
+  type AiConsentModel,
+  type AiInstallOp,
+  type AiInstallProgress,
+  type AiInstallReason,
+  type AiInstallSource,
+  type AiInstallStage,
+  type AiJob,
+  compareInferenceVersions,
+} from '../../shared/ai-api.ts';
+import type { BundledPackage } from './bundled-package.ts';
 import type { ErrorKind } from '../../shared/result.ts';
 import type { HfTokenStore } from './hf-token-store.ts';
 import { type CheckInput, type CheckResult, type RunLike, checkWslGpu, runInstallCheck } from './install-check.ts';
@@ -30,9 +41,12 @@ import {
   writeInstallRecord,
   writeJobRecord,
 } from './inference-record.ts';
-import { INCOMPLETE_MARK, type InferenceForm, WSL_DISTRO, WSL_HOME, inferencePaths, isInferenceVersion, sidecarCommand, toWslPath, versionDir } from './inference-paths.ts';
+import { INCOMPLETE_MARK, type InferenceForm, WSL_DISTRO, WSL_HOME, inferencePaths, isInferenceVersion, sidecarCommand, sidecarPythonPath, toWslPath, versionDir } from './inference-paths.ts';
 import { INFERENCE_API_VERSION, MANIFEST_FILE, type Manifest, type ManifestModel, ocrModels, readManifest } from './manifest.ts';
 import type { AdminInfo, LocalAdmin } from './provider/inference-provider.ts';
+
+/** 取得する子へ写すプロキシの変数(§15.5.3)。 */
+export const PROXY_ENV_NAMES = ['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy'] as const;
 
 /** 子の出力の 1 行の上限(§15.5.3)。 */
 export const CHILD_LINE_MAX = 4096;
@@ -97,6 +111,8 @@ export interface InstallJobDeps {
   readonly spawn?: SpawnLike;
   /** OS のファイルの選択。取りやめたら null。 */
   readonly selectPackage: () => Promise<string | null>;
+  /** exe に同梱の配布物(§15.5.6)。呼ぶたびに見る。無ければ null。省くと同梱なし。 */
+  readonly bundled?: () => BundledPackage | null;
   /** 推論の部品を止め、stopped か failed になるまで待つ(§15.3.1)。 */
   readonly stopInference: () => Promise<void>;
   /** install.json を書き換えた・消したとき(調べの流し直しに使う)。 */
@@ -238,7 +254,11 @@ export const hfRepoCacheDir = (modelsDir: string, repo: string): string => join(
 
 const toConsentModel = (m: ManifestModel): AiConsentModel => ({ id: m.id, licenseName: m.licenseName, licenseUrl: m.licenseUrl, gated: m.gated, sizeBytes: m.sizeBytes });
 
-type Answer = { readonly kind: 'askWsl' } | { readonly kind: 'askCpu' } | { readonly kind: 'consent'; readonly ids: readonly string[]; readonly agreed: boolean };
+type Answer =
+  | { readonly kind: 'askWsl' }
+  | { readonly kind: 'askCpu' }
+  | { readonly kind: 'askOlder' }
+  | { readonly kind: 'consent'; readonly ids: readonly string[]; readonly agreed: boolean };
 
 interface Running {
   readonly op: AiInstallOp;
@@ -290,6 +310,7 @@ export class InstallJobs implements LocalAdmin {
       job,
       // 記録の形(記録が無い・読めなければ gpu。詳細設計 §17.7.12)。
       variant: r.state === 'ok' ? r.record.current.variant : 'gpu',
+      bundledVersion: this.#bundled()?.version ?? null,
     };
   }
 
@@ -313,15 +334,18 @@ export class InstallJobs implements LocalAdmin {
     return () => void this.#progress.delete(listener);
   }
 
-  async install(op: AiInstallOp): Promise<void> {
-    if (op === 'continueWsl' || op === 'continueCpu') {
-      const kind = op === 'continueWsl' ? 'askWsl' : 'askCpu';
+  async install(op: AiInstallOp, source: AiInstallSource = 'file'): Promise<void> {
+    if (op === 'continueWsl' || op === 'continueCpu' || op === 'continueOlder') {
+      const kind = op === 'continueWsl' ? 'askWsl' : op === 'continueCpu' ? 'askCpu' : 'askOlder';
       const w = this.#running?.waiting;
       if (w?.kind !== kind) throw new InstallJobError('invalidArgument');
       w.resolve({ kind });
       return;
     }
     if (this.#running !== null) throw new InstallJobError('busy');
+    // 同梱の配布物が無い bundled はジョブを始めない(§15.5.3)。
+    const bundled = source === 'bundled' ? this.#bundled() : null;
+    if (source === 'bundled' && bundled === null) throw new InstallJobError('invalidArgument');
     const record = this.#record;
     if (op === 'install' && record.state !== 'missing') throw new InstallJobError('invalidArgument');
     if ((op === 'update' || op === 'rollback') && record.state !== 'ok') throw new InstallJobError('invalidArgument');
@@ -331,7 +355,7 @@ export class InstallJobs implements LocalAdmin {
     this.#notify();
     let failure: AiInstallReason | null = null;
     try {
-      if (op === 'install' || op === 'update') await this.#installOrUpdate(run, op);
+      if (op === 'install' || op === 'update') await this.#installOrUpdate(run, op, bundled);
       else if (op === 'rollback') await this.#rollback(run);
       else await this.#remove(run);
     } catch (error) {
@@ -391,14 +415,27 @@ export class InstallJobs implements LocalAdmin {
 
   // ---- 段取り ----
 
-  async #installOrUpdate(run: Running, op: 'install' | 'update'): Promise<void> {
+  /** 同梱の配布物(依存が無ければ null)。 */
+  #bundled(): BundledPackage | null {
+    return this.#deps.bundled?.() ?? null;
+  }
+
+  /** bundled は源が bundled のときの同梱の配布物(file では null)。 */
+  async #installOrUpdate(run: Running, op: 'install' | 'update', bundled: BundledPackage | null): Promise<void> {
     const before = this.#record.state === 'ok' ? this.#record.record : null;
     this.#emit(run, 'select', 0, 1);
-    const picked = await this.#deps.selectPackage();
+    const picked = bundled?.path ?? (await this.#deps.selectPackage());
     if (picked === null) throw new InstallJobError('aborted');
     this.#checkAborted(run);
     const version = PACKAGE_NAME_RE.exec(basename(picked))?.[1];
     if (version === undefined || before?.current.version === version || before?.previous?.version === version) throw new StageFail('manifest');
+    // 選んだ配布物が同梱の版より古ければ、展開と job.json の前に続けるかを訊く(§15.5.3)。
+    const shipped = bundled === null ? this.#bundled() : null;
+    if (shipped !== null && compareInferenceVersions(version, shipped.version) < 0) {
+      this.#setStage(run, 'askOlder');
+      this.#emitProgress({ stage: 'askOlder', done: 0, total: 1, versions: { picked: version, bundled: shipped.version } });
+      await this.#wait(run, 'askOlder', []);
+    }
     let form: InferenceForm = before?.current.form ?? 'native';
     await this.#deps.stopInference();
     this.#checkAborted(run);
@@ -578,11 +615,11 @@ export class InstallJobs implements LocalAdmin {
     const venv = join(dir, '.venv');
     const win = this.#platform === 'win32';
     const python = win ? join(venv, 'Scripts', 'python.exe') : join(venv, 'bin', 'python');
-    await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir });
+    await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir, network: true });
     this.#emit(run, 'env', 1, 3);
     // CPU のみの配布物は PyTorch・SAM 3.1・llama.cpp を含まない lock を使う(§17.7.12)。
     const lock = manifest.variant === 'cpu' ? (win ? 'requirements-cpu-win.lock' : 'requirements-cpu-linux.lock') : win ? 'requirements-win.lock' : 'requirements-linux.lock';
-    await this.#runOk(run, uv, ['pip', 'sync', lock, '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir });
+    await this.#runOk(run, uv, ['pip', 'sync', lock, '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir, network: true });
     this.#emit(run, 'env', 2, 3);
     // CPU のみの形は llama.cpp を取らない。
     if (variant === 'cpu' || manifest.llama === null) {
@@ -611,6 +648,7 @@ export class InstallJobs implements LocalAdmin {
         join(this.#system32, 'wsl.exe'),
         ['-d', WSL_DISTRO, '-u', 'sv', '--cd', WSL_HOME, '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-ocr.sh')), version, req.wsl],
         'envFailed',
+        { network: true },
       );
       this.#emit(run, 'env', 2, 2);
       return;
@@ -619,9 +657,9 @@ export class InstallJobs implements LocalAdmin {
     const win = this.#platform === 'win32';
     const venv = join(dir, 'ocr', '.venv');
     const python = win ? join(venv, 'Scripts', 'python.exe') : join(venv, 'bin', 'python');
-    await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir });
+    await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir, network: true });
     this.#emit(run, 'env', 1, 2);
-    await this.#runOk(run, uv, ['pip', 'sync', win ? req.native : req.wsl, '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir });
+    await this.#runOk(run, uv, ['pip', 'sync', win ? req.native : req.wsl, '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir, network: true });
     this.#emit(run, 'env', 2, 2);
   }
 
@@ -637,7 +675,7 @@ export class InstallJobs implements LocalAdmin {
   /** curl.exe で取り、SHA-256 を確かめる。合わなければ消して envFailed。 */
   async #download(run: Running, url: string, sha256: string, dest: string): Promise<void> {
     this.#rm(dest);
-    await this.#runOk(run, join(this.#system32, 'curl.exe'), ['--fail', '--location', '--silent', '--show-error', '--proto', '=https', '--output', dest, url], 'envFailed');
+    await this.#runOk(run, join(this.#system32, 'curl.exe'), ['--fail', '--location', '--silent', '--show-error', '--proto', '=https', '--output', dest, url], 'envFailed', { network: true });
     let actual = '';
     try {
       actual = await sha256File(dest);
@@ -671,7 +709,7 @@ export class InstallJobs implements LocalAdmin {
     await this.#runOk(run, wsl, ['--import', WSL_DISTRO, this.#paths.wsl, image, '--version', '2'], 'envFailed');
     this.#tryRm(image);
     this.#emit(run, 'wslSetup', 0, 2);
-    await this.#runOk(run, wsl, ['-d', WSL_DISTRO, '-u', 'root', '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-root.sh')), version, this.#wslPath(dir)], 'envFailed');
+    await this.#runOk(run, wsl, ['-d', WSL_DISTRO, '-u', 'root', '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-root.sh')), version, this.#wslPath(dir)], 'envFailed', { network: true });
     this.#emit(run, 'wslSetup', 1, 2);
     await this.#wslSetupUser(run, version, manifest, 'wslSetup');
     // CPU のみの形は GPU の受け渡しを見ない(機能設計 §16.2.2)。
@@ -692,6 +730,7 @@ export class InstallJobs implements LocalAdmin {
       join(this.#system32, 'wsl.exe'),
       ['-d', WSL_DISTRO, '-u', 'sv', '--cd', WSL_HOME, '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-user.sh')), version, this.#wslPath(dir), llama?.url ?? 'none', llama?.sha256 ?? 'none'],
       'envFailed',
+      { network: true },
     );
   }
 
@@ -747,7 +786,11 @@ export class InstallJobs implements LocalAdmin {
   ): Promise<{ readonly result: Readonly<Record<string, unknown>> | null }> {
     const cmd = sidecarCommand({ root: this.#deps.root, form, version, platform: this.#platform, system32: this.#system32, testCommand: this.#deps.testCommand ?? null });
     if (cmd === null) throw new StageFail(fallback);
-    const env: NodeJS.ProcessEnv = { ...this.#baseEnv(), HF_HOME: this.#paths.models, HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1' };
+    // 取得(fetch)の子だけにプロキシの変数を写す。WSL2 の形の環境は中の bin/run が作り直す(§15.4)。
+    const env: NodeJS.ProcessEnv = { ...this.#baseEnv(cmd.command, sub[0] === 'fetch'), HF_HOME: this.#paths.models, HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1' };
+    // 推論の部品のパッケージは版の環境の src に在る(§15.3.1)。アプリの環境の PYTHONPATH は使わない。
+    const pythonPath = form === 'native' ? sidecarPythonPath(this.#deps.root, version) : null;
+    if (pythonPath !== null) env['PYTHONPATH'] = pythonPath;
     if (options.offline === true) Object.assign(env, { HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1' });
     const r = await this.#runChild(run, cmd.command, [...cmd.args, ...sub], { env, ...(options.stdin === undefined ? {} : { stdin: options.stdin }) });
     if (r.error !== null) throw new StageFail(reasonOf(r.error, fallback));
@@ -755,8 +798,9 @@ export class InstallJobs implements LocalAdmin {
     return { result: r.result };
   }
 
-  async #runOk(run: Running, command: string, args: readonly string[], fallback: AiInstallReason, options: { readonly cwd?: string } = {}): Promise<void> {
-    const r = await this.#runChild(run, command, args, { env: this.#baseEnv(command), ...options });
+  /** network は取得する子(uv・curl.exe・wsl.exe の setup-*.sh)。プロキシの変数を写す(§15.5.3)。 */
+  async #runOk(run: Running, command: string, args: readonly string[], fallback: AiInstallReason, options: { readonly cwd?: string; readonly network?: boolean } = {}): Promise<void> {
+    const r = await this.#runChild(run, command, args, { env: this.#baseEnv(command, options.network === true), ...(options.cwd === undefined ? {} : { cwd: options.cwd }) });
     if (r.error !== null) throw new StageFail(reasonOf(r.error, fallback));
     if (r.code !== 0) throw new StageFail(fallback);
   }
@@ -874,10 +918,17 @@ export class InstallJobs implements LocalAdmin {
   }
 
   /** 子の環境は許した変数だけ(§15.3.1)。token・資格情報を引き継がない。wsl.exe には WSL_UTF8=1 を足す。 */
-  #baseEnv(command?: string): NodeJS.ProcessEnv {
+  #baseEnv(command?: string, network = false): NodeJS.ProcessEnv {
     const out: NodeJS.ProcessEnv = {};
     for (const key of ['SystemRoot', 'TEMP', 'TMP', 'PATH', 'Path']) if (this.#env[key] !== undefined) out[key] = this.#env[key];
-    if (command !== undefined && basename(command).toLowerCase() === 'wsl.exe') out['WSL_UTF8'] = '1';
+    const wsl = command !== undefined && basename(command).toLowerCase() === 'wsl.exe';
+    if (wsl) out['WSL_UTF8'] = '1';
+    if (network) {
+      // 取得する子だけにプロキシの変数を写す(§15.5.3)。wsl.exe へは WSLENV に名前だけを足して中へ渡す。
+      const names = PROXY_ENV_NAMES.filter((k) => this.#env[k] !== undefined && this.#env[k] !== '');
+      for (const k of names) out[k] = this.#env[k];
+      if (wsl && names.length > 0) out['WSLENV'] = names.map((k) => `${k}/u`).join(':');
+    }
     return out;
   }
 

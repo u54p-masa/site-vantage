@@ -149,8 +149,9 @@
 
 | チャネル | 引数の検証 | 成功の値 |
 |---|---|---|
-| `ai:status`・`ai:changed` | なし | `AiStatus`: `provider`(推論の口の種類。§15.17.2)・`installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(推論の口の `ProviderState`。local は §15.17.4 の写し)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null)・`notices`(知らせの理由のコード。今は `samSlow` だけ)・`running`(推論の錠の持ち主。§16.9.1)・`plates`(§16.9.1) |
-| `ai:install` | 操作が `install`・`update`・`rollback`・`remove`・`continueWsl` のどれか | なし。ファイルの選択を取りやめたら `aborted` |
+| `ai:status`・`ai:changed` | なし | `AiStatus`: `provider`(推論の口の種類。§15.17.2)・`installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(推論の口の `ProviderState`。local は §15.17.4 の写し)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null)・`notices`(知らせの理由のコード。今は `samSlow` だけ)・`running`(推論の錠の持ち主。§16.9.1)・`plates`(§16.9.1)・`bundledVersion`(同梱の版か null。§15.5.6) |
+| `ai:install` | 操作が `install`・`update`・`rollback`・`remove`・`continueWsl`・`continueCpu`・`continueOlder` のどれか。源は省くか `file`・`bundled` | なし。ファイルの選択を取りやめたら `aborted`。源が `bundled` で同梱の配布物が無い・`continueCpu` で CPU のみの形の申し出を待っていない(§17.7.12)・`continueOlder` で古さの問いを待っていないときは `invalidArgument` |
+| `ai:open-guide` | なし | `{opened: 'file' \| 'folder'}`。ガイドのファイルが無ければ `notFound`(§15.5.6) |
 | `ai:install-consent` | モデルの ID が `manifest.json` の `models` にあり重複しない、64 件まで。同意は真偽 | なし |
 | `ai:token-set` | 文字列で 8〜256 字、`[A-Za-z0-9_-]` だけ | なし |
 | `ai:panoramas` | 取り回し番号 | `{imageId, datasetId, position, hidden}` の列(`position` はサイト座標の 3 つの数値) |
@@ -164,7 +165,7 @@
 | `labels:rename` | 取り回し番号、ラベル ID、名前(1〜64 字、前後の空白を除いて空でない) | なし。同じ名前は `duplicate` |
 | `labels:delete` | 取り回し番号、ラベル ID | なし |
 
-- `ai:install-progress` は M→R のイベントで、§15.5.3 の段の名前・進み・点検の結果・同意を求めるモデルの表・失敗の理由のコードを運ぶ。スクリプトの出力の原文・パスを載せない。
+- `ai:install-progress` は M→R のイベントで、§15.5.3 の段の名前・進み・点検の結果・同意を求めるモデルの表・古さの問いの版(`versions: {picked, bundled}`)・失敗の理由のコードを運ぶ。スクリプトの出力の原文・パスを載せない。
 - `ai:segment-pano` と `ai:prepare` は、取り回し番号がその時点の開いたサイトでなければ `aborted`。
 - 不変条件: どの戻りにも、鍵・ポート・pid・導入先のパス・token・パノラマの画像・署名付き URL を載せない。
 
@@ -235,6 +236,7 @@
 | `frameTimes()`(同上) | 3D 表示のフレームの時間の列(要件 AC-341 の 95 パーセンタイル) |
 | `aiWorkFiles()`(同上) | `ai-work/` の下のファイルの数と合計の大きさ |
 | 環境変数 `SITE_VANTAGE_TEST_INFERENCE_ROOT` | 導入先の置き場 |
+| 環境変数 `SITE_VANTAGE_TEST_INFERENCE_BUNDLE` | 同梱の配布物の置き場(§15.5.6)。ガイドを開く口は、有効なときは開かずに試験の記録(`ipcLog` の `ai:open-guide` の事象)に残す |
 | 環境変数 `SITE_VANTAGE_TEST_INFERENCE_COMMAND` | JSON の文字列の配列。`python -m sv_inference` の代わりに使う命令(偽の推論の部品)。`serve`・`probe`・`verify`・`fetch` の下位のコマンドはそのまま後ろに付く |
 
 偽の推論の部品は `e2e/fake-inference/` の Node のスクリプトで、製品のコードを読み込まない(HMAC と本文の形は試験ベクトルで本物とそろえる)。
@@ -278,6 +280,7 @@
 | 推論の部品の HTTP を標準ライブラリの `http.server` で作る | FastAPI と uvicorn(依存が増え、本文を読む前の拒否の順とアクセスログの抑止を枠組みの外で作り直すことになる) |
 | 推論の口を型だけの境界にし、local の部品をその後ろに置く(§15.17) | `AiService` が `InferenceProcess` と `InferenceClient` を直接持つ(remote を足すときに `AiService` と実行の段取りの試験を書き直すことになる)、口を HTTP の形のまま remote へ流用する(ループバックの HMAC と鍵の受け渡しはサーバの TLS と認証に合わない) |
 | local の中のジョブを main の控えで作り、推論の部品の HTTP は 1 要求のままにする | 推論の部品の HTTP をジョブの形に替える(ループバックでは接続が切れず、今の HMAC・拒否の条件・試験ベクトルを作り直すことになる) |
+| 推論の部品のパッケージは版の環境の `src` に置き、子へ `PYTHONPATH` で指す | 版の環境の Python へ `sv_inference` を editable でない形で入れる(`__main__.py` が自分の位置から版の環境(`manifest.json`・`llama/`・`samples/`)を求めるので、`site-packages` へ写ると置き場を見失う。入れ直しのたびに作り直しも要る) |
 | 偽の推論の部品を Node で作る | Python の偽のモード(製品のパッケージに試験の分岐が入り、devcontainer に Python 3.12 と依存が要る) |
 | 待ち受けの表を PowerShell の `Get-NetTCPConnection` で読む | `netstat`(状態の文字列が OS の言語で変わる)、native の `GetExtendedTcpTable`(native のモジュールが要る) |
 
@@ -292,7 +295,9 @@
 | 点の指し | `shared/label-codec.ts`・`label-repository.ts`・`cloud-version.ts` | 符号化の往復・壊れた入力・置き換えの各段の失敗(メモリの保存先の偽)・ETag の覚え |
 | 口と HMAC | `hmac.ts`・`frames.ts`・`inference-client.ts` | 試験ベクトル。偽の HTTP の相手で、署名の誤り・本文の上限・時間切れ・状態のコード |
 | 状態機械 | `inference-process.ts`・`listen-check.ts`・`wsl.ts` | 偽の spawn・時計・待ち受けの表の出力。§15.3.1 の各状態の時計と `exit` |
-| 導入 | `install-job.ts`・`install-check.ts`・`inference-record.ts`・`manifest.ts`・`hf-token-store.ts` | 一時のフォルダと偽の子プロセス。各段での失敗と中止の後の片付け |
+| 導入 | `install-job.ts`・`install-check.ts`・`inference-record.ts`・`manifest.ts`・`hf-token-store.ts`・`bundled-package.ts` | 一時のフォルダと偽の子プロセス。各段での失敗と中止の後の片付け。同梱の配布物は一時のフォルダに置いた zip |
+| 組み立て | `scripts/package/inference-bundle.ts`・`verify.ts` の `verifyInferenceBundle` | 一時のフォルダに作った配布物。中身の差し替え・余分なファイル・重みの混入 |
+| インストールスクリプト | `inference/install/*.sh`・`*.ps1` | bash の試験(§15.5.7)。偽の配布物と偽の Python |
 | 判定と窓口 | `ai-judge.ts`・`ai-service.ts`・`shared/ai-api.ts`・`ipc.ts` | 調べの結果と記録の組み合わせ。引数の検証の境 |
 | 推論の口 | `provider/inference-provider.ts`・`provider-registry.ts`・`local-provider.ts`、`ai-service.ts` の口の使い方 | 偽の実装(§15.11)で `AiService` を回す。`LocalProvider` は偽の `InferenceProcess`・`InferenceClient`。依存の向きは原文の import を読む |
 | renderer | `ai-run.ts`・`pano-order.ts`・`label-paint.ts`・`label-colors.ts`・`pano-markers.ts` の `pickMarker`・3 つのサービス・`node-decode.ts` の `indices` | 偽の bridge・worker・`NodeLoader`。取り消しの各段、世代の破棄、先読みの順 |
@@ -305,7 +310,8 @@
 | 機能設計 § | 実装対象 | 本章 |
 |---|---|---|
 | §14.1 | 全体の分け方 | §15.1 |
-| §14.2.1〜§14.2.6 | `install-job.ts`・`install-check.ts`・`inference-record.ts`・`manifest.ts`・`hf-token-store.ts`・`wsl.ts`・`inference/` | §15.4・§15.5 |
+| §14.2.1〜§14.2.6 | `install-job.ts`・`install-check.ts`・`inference-record.ts`・`manifest.ts`・`hf-token-store.ts`・`bundled-package.ts`・`wsl.ts`・`inference/` | §15.4・§15.5 |
+| §14.2.8 | `inference/SETUP.md`・`inference/install/`・`bundled-package.ts` の `openGuide` | §15.5.6・§15.5.7 |
 | §14.2.7 | `ai-judge.ts`・`probe.py` | §15.5.5 |
 | §14.3 | `inference-process.ts`・`inference-client.ts`・`hmac.ts`・`frames.ts`・`listen-check.ts`・`server.py`・`auth.py` | §15.2・§15.3 |
 | §14.4・§14.12 | `shared/ai-api.ts`・`ipc.ts`・`settings-store.ts` | §15.9 |
@@ -322,6 +328,7 @@
 - main の時間の上限(訳 60 秒・切り出し 5 分・プレートの `read-text` の `vlm` 60 秒・`plate-detect` 5 分)は、推論の部品の中の Qwen3-VL の 1 回の問いの時間切れ(既定 300 秒)以下で、切り出しは 1 要求に最大 6 面の問いを持つ。main が先に諦めることがあり、そのときは面ごとの `timeout` でなくクライアントの時間切れ(全部の面を `timeout`)になる。main は諦めた要求に `/v1/cancel` を送るので、推論の部品が通り道を持ち続けて次の要求が混雑になることはない。
 - 配布物のハッシュの一覧は中身の壊れを見るだけで、出所を保証しない。配布物は配る側の経路(社内の配布の場所)を信じて選ぶ前提とする。
 - 視野の外の物: 和の格子は面の視野の和で正距円筒の全体を覆うが、物の切り出しの品質は面の縁の近くで落ちうる。いずれかの面に縁から離れて収まることを保証するのは見かけの直径 16° 以内の物だけで、それより大きい物は面の間のまとめ(§15.6.4・機能設計 §14.8)で扱い、欠けうる(機能設計 §14.8 の保証する範囲)。
+- SAM 3.1 のコード `sam3` は lock に公式のリポジトリのコミット f1647e8 のアーカイブ(SHA-256 付き)で入れる。`sam3` は `numpy<2` を宣言するが、`uv pip sync` は依存を解かないので numpy 2.5.4 のまま入る。GPU の PC の `verify env`・`verify sample` で確かめる。
 - 未決(実装の前に実物で決める):
   - 画像の一覧の位置と向きの項目の名前・座標系(サイトかデータセットか)・位置がカメラの中心を指すか・四元数の向きが BE の `cam_head` と同じか。kke の実物の応答を読み、点群を写したときに既知の物の縁がそろうことで決める。
   - app:// の OPFS が使えるか(`standard`・`secure` の特権を持つので使える見込み)。使えなければ作業の置き場を main へ移す口を足す。

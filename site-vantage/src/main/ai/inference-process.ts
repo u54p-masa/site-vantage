@@ -12,7 +12,7 @@ import type {
   BimExportBody, BimExportClientValue, ClientResult, InferenceClient, InferenceConnection, JobProgressValue, MeshCloseBody, MeshInputKind, MeshCompareBody, MeshCompareClientValue, MeshOpenBody, PanoDepthBody, PanoDepthClientValue,
   PlateDetectRequestBody, PlateDetectResponse, ReadTextRequestBody, ReadTextResponse, SegmentRequestBody, SegmentValue,
 } from './inference-client.ts';
-import { type InferenceForm, type SidecarCommand, inferencePaths, isInferenceVersion, versionDir } from './inference-paths.ts';
+import { type InferenceForm, type SidecarCommand, inferencePaths, isInferenceVersion, sidecarPythonPath, versionDir } from './inference-paths.ts';
 import { readRuntimeRecord, removeRuntimeRecord, writeRuntimeRecord } from './inference-record.ts';
 import type { ListenRow, RunCommand, RunOptions, RunResult } from './listen-check.ts';
 import { INFERENCE_API_VERSION } from './manifest.ts';
@@ -196,6 +196,9 @@ export function childEnv(plan: LaunchPlan, appEnv: NodeJS.ProcessEnv): NodeJS.Pr
   env['TRANSFORMERS_OFFLINE'] = '1';
   env['HF_HUB_DISABLE_TELEMETRY'] = '1';
   env['PYTHONUNBUFFERED'] = '1';
+  // 推論の部品のパッケージは版の環境の src に在る(§15.3.1)。アプリの環境の PYTHONPATH は使わない。
+  const pythonPath = sidecarPythonPath(plan.root, plan.version);
+  if (pythonPath !== null) env['PYTHONPATH'] = pythonPath;
   if (plan.cudaDevice !== null) env['CUDA_VISIBLE_DEVICES'] = String(plan.cudaDevice);
   // Qwen3-VL の 1 回の生成の上限(秒。推論の部品の試験と遅い PC の確かめのため)。アプリの環境に在るときだけ写す(WSL2 の形には渡さない)。
   const qwenTimeout = appEnv['SV_QWEN_TIMEOUT_SEC'];

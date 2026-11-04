@@ -6,6 +6,7 @@ import {
   AI_CHANNELS as C,
   isAiHandle,
   isAiInstallOp,
+  isAiInstallSource,
   isAiRequestId,
   isAiToken,
   isLabelId,
@@ -29,6 +30,7 @@ export type AiHandlers = Pick<
   | 'installCancel'
   | 'tokenSet'
   | 'tokenClear'
+  | 'openGuide'
   | 'panoramas'
   | 'prepare'
   | 'segmentPano'
@@ -79,11 +81,13 @@ export function registerAiIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => We
   };
 
   handle(C.status, () => unwrap(handlers.aiStatus()));
-  handle(C.install, (op) => unwrap(handlers.install(is(isAiInstallOp)(op))));
+  // 源は省けば file(§15.9.1)。
+  handle(C.install, (op, source) => unwrap(handlers.install(is(isAiInstallOp)(op), source === undefined ? 'file' : is(isAiInstallSource)(source))));
   handle(C.installConsent, (ids, agreed) => unwrap(handlers.installConsent(need(parseConsentIds(ids)), bool(agreed))));
   handle(C.installCancel, () => unwrap(handlers.installCancel()));
   handle(C.tokenSet, (token) => unwrap(handlers.tokenSet(is(isAiToken)(token))));
   handle(C.tokenClear, () => unwrap(handlers.tokenClear()));
+  handle(C.openGuide, () => unwrap(handlers.openGuide()));
   handle(C.panoramas, (v) => unwrap(handlers.panoramas(h(v))));
   handle(C.prepare, (v) => unwrap(handlers.prepare(need(parseAiPrepare(v)))));
   handle(C.segmentPano, (v) => unwrap(handlers.segmentPano(need(parseAiSegment(v)))));
