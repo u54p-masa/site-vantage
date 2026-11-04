@@ -72,8 +72,8 @@ updated: 2026-11-03
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-04(オブジェクト化 bim-residual*.yml 6 パーツの 157 ケース + 再実行 3 ケース。vitest 26 ファイル 588 件・pytest 160 件)
-- 合否集計: 今回 160 ケースは pass 160 / fail 0 / blocked 0(分岐カバレッジは目標未達のモジュールあり。内訳は結果ファイルの meta)
-- タスク: [20261103-site-vantage-bim-residual-objects](../../tasks/doing/20261103-site-vantage-bim-residual-objects.md)
+- 最終実施: 2026-11-04(製品の不具合 5 件の修正後の再実施 115 ケース。vitest 21 ファイル 400 件・pytest 91 件+test_mesh_room_tiled.py 8 件)。同じ日にオブジェクト化 bim-residual*.yml の 157 ケースと再実行 3 ケースも流した
+- 合否集計: 今回 115 ケースは pass 115 / fail 0 / blocked 0(全体では pass 843 / blocked 1。UT-1845 は spec が implemented: false)
+- タスク: [20261103-site-vantage-mesh-tiled-floor](../../tasks/doing/20261103-site-vantage-mesh-tiled-floor.md)、[20261103-site-vantage-bim-residual-objects](../../tasks/doing/20261103-site-vantage-bim-residual-objects.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

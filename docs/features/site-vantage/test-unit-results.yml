@@ -24,11 +24,11 @@ meta:
   last_run:
     date: '2026-11-04'
     by: 単体試験実行者(unit-test-runner)
-    task: ../../tasks/doing/20261103-site-vantage-bim-residual-objects.md
-    environment: "ローカル(/workspace/.claude/worktrees/sv-bim、HEAD 3272fd6a7、site-vantage-bim)。vitest 5.0.4 / inference/.venv の pytest"
-    command: "cd site-vantage/inference && .venv/bin/pytest -q tests/test_bim_*.py tests/test_probe.py --cov=sv_inference.bim --cov-branch(先)/ cd site-vantage && npx vitest run <オブジェクト化の 24 ファイル + bim-ipc・bim-repository> --coverage --testTimeout=120000"
-    summary: {pass: 160, fail: 0, blocked: 0, untested: 0}   # 範囲: bim-residual-shared・main・store・renderer・infer・infer-io の 157 ケース(新規記録)+ 再実行 UT-2257・UT-2268・UT-2294 の 3 ケース。pytest 160 件(11 分 2 秒)・vitest 588 件(26 ファイル)すべて pass
-    not_executed: "対象外: 上記以外のケース(結果は前回のまま)。分岐カバレッジは目標(100%/90%)に未達のモジュールが多い(coverage_measured.residual_ts_branch / residual_py 参照。結果の判定には使っていない)。vitest の --testTimeout=120000 は計装下の既知の制限への対処。最初の pytest は誤って timeout 590 を付けて途中で止めたため、時間制限なしで最初から流し直した(結果は流し直した 1 回分)"
+    task: ../../tasks/doing/20261103-site-vantage-mesh-tiled-floor.md
+    environment: "ローカル(/workspace/.claude/worktrees/sv-mesh、HEAD 779db779a、site-vantage-mesh)。vitest 5.0.4 / inference/.venv の pytest"
+    command: "cd site-vantage && npx vitest run test/main/mesh-tiled test/main/mesh/mesh-service.test.ts test/main/test-hooks.test.ts test/renderer/mesh-tiled test/renderer/mesh/mesh-voxel.test.ts test/renderer/view/mesh-tiled test/renderer/app/mesh-tiled test/renderer/services/mesh-tiled.service.test.ts test/renderer/i18n.test.ts / cd site-vantage/inference && .venv/bin/pytest -q <16 ファイル。test_mesh_schema・inputs・input_job・childproc・mesh_child・mesh_build・mesh_result・server_mesh・probe_verify・lanes・progress・server・mesh_room_quality・mesh_lod・tile_grid・mesh_score_seam> と tests/test_mesh_room_tiled.py(単独)"
+    summary: {pass: 115, fail: 0, blocked: 0, untested: 0}   # 範囲: 製品の不具合 5 件の修正後の再実施。新設 6 件(UT-2195・2196・2486・2546・2547・2548)+ mesh-infer-io・mesh-room・mesh-tiled-infer・mesh-tiled-service・mesh-tiled-view の全ケース+UT-1952。vitest 21 ファイル 400 件 pass、pytest 91 件 pass + test_mesh_room_tiled.py 8 件 pass(34 分)
+    not_executed: "対象外: 上記以外のケース(結果は前回のまま)。ai-label の test_server_dispatch_and_lifecycle は ID を名乗らず、ai-label の test-unit パーツのどのケースの spec_file/target にも対応しないため、ケースとしては記録していない(テスト自体は pass)。カバレッジは今回計測していない。blocked 0 件 同じ日にこのブランチで部材の残りの点群のオブジェクト化 157 件と再実施 3 件(HEAD 3272fd6a7)も流し、すべて pass。"
     common_causes: []        # blocked / fail の共通原因(1 件 1 行)
 
 results:
@@ -497,43 +497,45 @@ results:
   UT-W1153: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
   UT-W1154: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
   UT-W1155: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2170: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2171: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2172: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2173: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2174: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2175: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2176: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2177: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2178: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2179: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2180: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2181: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2182: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2183: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2184: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2185: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2186: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2187: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2188: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2189: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2190: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2191: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2192: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2193: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2194: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-W1170: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-W1171: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-W1172: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-W1173: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2155: {status: pass, date: '2026-11-04', note: "pytest tests/test_mesh_room_quality.py 8 件 pass(membrane_ratio 変更後の再実施)。"}
-  UT-2156: {status: pass, date: '2026-11-04', note: "pytest tests/test_mesh_room_quality.py 8 件 pass(membrane_ratio 変更後の再実施)。"}
-  UT-2157: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2158: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2159: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2160: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
-  UT-2161: {status: pass, date: '2026-11-04', note: "pytest tests/test_mesh_room_quality.py 8 件 pass(membrane_ratio 変更後の再実施)。"}
-  UT-2162: {status: pass, date: '2026-11-04', note: "pytest(全 141 件 pass)。spec ファイル内の ID 照合で確認。"}
+  UT-2170: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_schema.py の該当テスト)が pass。"}
+  UT-2171: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_inputs.py の該当テスト)が pass。"}
+  UT-2172: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_input_job.py の該当テスト)が pass。"}
+  UT-2173: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_input_job.py の該当テスト)が pass。"}
+  UT-2174: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_input_job.py の該当テスト)が pass。"}
+  UT-2175: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_input_job.py の該当テスト)が pass。"}
+  UT-2176: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_input_job.py の該当テスト)が pass。"}
+  UT-2177: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_input_job.py の該当テスト)が pass。"}
+  UT-2178: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_childproc.py の該当テスト)が pass。"}
+  UT-2179: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_child.py の該当テスト)が pass。"}
+  UT-2180: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_child.py の該当テスト)が pass。"}
+  UT-2181: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_build.py の該当テスト)が pass。"}
+  UT-2182: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_build.py の該当テスト)が pass。"}
+  UT-2183: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_build.py の該当テスト)が pass。"}
+  UT-2184: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_build.py の該当テスト)が pass。"}
+  UT-2185: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_build.py の該当テスト)が pass。"}
+  UT-2186: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_build.py の該当テスト)が pass。"}
+  UT-2187: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_result.py の該当テスト)が pass。"}
+  UT-2188: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_server_mesh.py の該当テスト)が pass。"}
+  UT-2189: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_server_mesh.py の該当テスト)が pass。"}
+  UT-2190: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_probe_verify.py の該当テスト)が pass。"}
+  UT-2191: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_probe_verify.py の該当テスト)が pass。"}
+  UT-2192: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_build.py の該当テスト)が pass。"}
+  UT-2193: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_lanes.py の該当テスト)が pass。"}
+  UT-2194: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_progress.py の該当テスト)が pass。"}
+  UT-2195: {status: pass, date: '2026-11-04', note: "pytest tests/test_input_job.py(全体 91 件 pass 中)の UT-2195 が pass。"}
+  UT-2196: {status: pass, date: '2026-11-04', note: "pytest tests/test_server.py の test_ut_2196_serve_exits_cleanly[stdin]・[shutdown] 両方 pass。"}
+  UT-W1170: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_input_job.py の該当テスト)が pass。"}
+  UT-W1171: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_child.py の該当テスト)が pass。"}
+  UT-W1172: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_build.py の該当テスト)が pass。"}
+  UT-W1173: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_schema.py の該当テスト)が pass。"}
+  UT-2155: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_room_quality.py の該当テスト)が pass。"}
+  UT-2156: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_room_quality.py の該当テスト)が pass。"}
+  UT-2157: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_room_quality.py の該当テスト)が pass。"}
+  UT-2158: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_room_quality.py の該当テスト)が pass。"}
+  UT-2159: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_room_quality.py の該当テスト)が pass。"}
+  UT-2160: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_room_quality.py の該当テスト)が pass。"}
+  UT-2161: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_room_quality.py の該当テスト)が pass。"}
+  UT-2162: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル。test_mesh_room_quality.py の該当テスト)が pass。"}
   UT-2400: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-grid.test.ts 内の ID 照合で確認。"}
   UT-2401: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-grid.test.ts 内の ID 照合で確認。"}
   UT-2402: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-grid.test.ts 内の ID 照合で確認。"}
@@ -573,30 +575,30 @@ results:
   UT-W1302: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。site-model.test.ts 内の ID 照合で確認。"}
   UT-W1303: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-plan.test.ts 内の ID 照合で確認。"}
   UT-W1304: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-plan.test.ts 内の ID 照合で確認。"}
-  UT-2560: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_lod.py 内の ID 照合で確認。"}
-  UT-2561: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_lod.py 内の ID 照合で確認。"}
-  UT-2562: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_lod.py 内の ID 照合で確認。"}
-  UT-2563: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_lod.py 内の ID 照合で確認。"}
-  UT-2564: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_lod.py 内の ID 照合で確認。"}
-  UT-2565: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_lod.py 内の ID 照合で確認。"}
-  UT-2566: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_build.py 内の ID 照合で確認。"}
-  UT-2567: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_build.py 内の ID 照合で確認。"}
-  UT-2568: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_schema.py 内の ID 照合で確認。"}
-  UT-2569: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_input_job.py 内の ID 照合で確認。"}
-  UT-2570: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_input_job.py 内の ID 照合で確認。"}
-  UT-2571: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_tile_grid.py 内の ID 照合で確認。"}
-  UT-2572: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_score_seam.py 内の ID 照合で確認。"}
-  UT-2573: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_score_seam.py 内の ID 照合で確認。"}
-  UT-2574: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_room_tiled.py 内の ID 照合で確認。"}
-  UT-2575: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_room_tiled.py 内の ID 照合で確認。"}
-  UT-2576: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_room_tiled.py 内の ID 照合で確認。"}
-  UT-2577: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_room_tiled.py 内の ID 照合で確認。"}
-  UT-2578: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_room_tiled.py 内の ID 照合で確認。"}
-  UT-2579: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_room_tiled.py 内の ID 照合で確認。"}
-  UT-2580: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_room_tiled.py 内の ID 照合で確認。"}
-  UT-W1360: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_lod.py 内の ID 照合で確認。"}
-  UT-W1361: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_input_job.py 内の ID 照合で確認。"}
-  UT-W1362: {status: pass, date: '2026-11-04', note: "pytest tests 7 ファイル 56 件 pass。test_mesh_score_seam.py 内の ID 照合で確認。"}
+  UT-2560: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_mesh_lod.py の該当テストが pass。"}
+  UT-2561: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_mesh_lod.py の該当テストが pass。"}
+  UT-2562: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_mesh_lod.py の該当テストが pass。"}
+  UT-2563: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_mesh_lod.py の該当テストが pass。"}
+  UT-2564: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_mesh_lod.py の該当テストが pass。"}
+  UT-2565: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_mesh_lod.py の該当テストが pass。"}
+  UT-2566: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_mesh_build.py の該当テストが pass。"}
+  UT-2567: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_mesh_build.py の該当テストが pass。"}
+  UT-2568: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_mesh_schema.py の該当テストが pass。"}
+  UT-2569: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_input_job.py の該当テストが pass。"}
+  UT-2570: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_input_job.py の該当テストが pass。"}
+  UT-2571: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_tile_grid.py の該当テストが pass。"}
+  UT-2572: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_mesh_score_seam.py の該当テストが pass。"}
+  UT-2573: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_mesh_score_seam.py の該当テストが pass。"}
+  UT-2574: {status: pass, date: '2026-11-04', note: "pytest tests/test_mesh_room_tiled.py 8 件 pass(34 分 9 秒)。"}
+  UT-2575: {status: pass, date: '2026-11-04', note: "pytest tests/test_mesh_room_tiled.py 8 件 pass(34 分 9 秒)。"}
+  UT-2576: {status: pass, date: '2026-11-04', note: "pytest tests/test_mesh_room_tiled.py 8 件 pass(34 分 9 秒)。"}
+  UT-2577: {status: pass, date: '2026-11-04', note: "pytest tests/test_mesh_room_tiled.py 8 件 pass(34 分 9 秒)。"}
+  UT-2578: {status: pass, date: '2026-11-04', note: "pytest tests/test_mesh_room_tiled.py 8 件 pass(34 分 9 秒)。"}
+  UT-2579: {status: pass, date: '2026-11-04', note: "pytest tests/test_mesh_room_tiled.py 8 件 pass(34 分 9 秒)。"}
+  UT-2580: {status: pass, date: '2026-11-04', note: "pytest tests/test_mesh_room_tiled.py 8 件 pass(34 分 9 秒)。"}
+  UT-W1360: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_mesh_lod.py の該当テストが pass。"}
+  UT-W1361: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_input_job.py の該当テストが pass。"}
+  UT-W1362: {status: pass, date: '2026-11-04', note: "pytest 91 件(Python 側 16 ファイル)中、test_mesh_score_seam.py の該当テストが pass。"}
   UT-2440: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-scheduler.test.ts 内の ID 照合で確認。"}
   UT-2441: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-scheduler.test.ts 内の ID 照合で確認。"}
   UT-2442: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-scheduler.test.ts 内の ID 照合で確認。"}
@@ -622,29 +624,30 @@ results:
   UT-2460: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-store.test.ts 内の ID 照合で確認。"}
   UT-W1312: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-store.test.ts 内の ID 照合で確認。"}
   UT-W1313: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。pano-pool.test.ts 内の ID 照合で確認。"}
-  UT-2465: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2466: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2467: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2468: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2469: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2470: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2471: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2472: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2473: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2474: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2475: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2476: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2477: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2478: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2479: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2480: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2481: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-2482: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-ipc.test.ts 内の ID 照合で確認。"}
-  UT-2483: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。mesh-service.test.ts 内の ID 照合で確認。"}
-  UT-2484: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。mesh-service.test.ts 内の ID 照合で確認。"}
-  UT-2485: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。test-hooks.test.ts 内の ID 照合で確認。"}
-  UT-W1320: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
-  UT-W1321: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2465: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2466: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2467: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2468: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2469: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2470: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2471: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2472: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2473: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2474: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2475: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2476: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2477: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2478: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2479: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2480: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2481: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-2482: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-ipc.test.ts 内の ID 照合で確認。"}
+  UT-2483: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。mesh-service.test.ts 内の ID 照合で確認。"}
+  UT-2484: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。mesh-service.test.ts 内の ID 照合で確認。"}
+  UT-2485: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。test-hooks.test.ts 内の ID 照合で確認。"}
+  UT-2486: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-W1320: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
+  UT-W1321: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-service.test.ts 内の ID 照合で確認。"}
   UT-2490: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-finish.test.ts 内の ID 照合で確認。"}
   UT-2491: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-finish.test.ts 内の ID 照合で確認。"}
   UT-2492: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。mesh-output.test.ts 内の ID 照合で確認。"}
@@ -669,36 +672,39 @@ results:
   UT-2511: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。local-provider.test.ts 内の ID 照合で確認。"}
   UT-W1330: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-finish.test.ts 内の ID 照合で確認。"}
   UT-W1331: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-repository.test.ts 内の ID 照合で確認。"}
-  UT-2520: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
-  UT-2521: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-estimate.test.ts 内の ID 照合で確認。"}
-  UT-2522: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
-  UT-2523: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
-  UT-2524: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
-  UT-2525: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
-  UT-2526: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
-  UT-2527: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
-  UT-2528: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。mesh-voxel.test.ts 内の ID 照合で確認。"}
-  UT-2529: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
-  UT-2530: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
-  UT-2531: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
-  UT-2532: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
-  UT-2533: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
-  UT-2534: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
-  UT-2535: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-glb-parse.test.ts 内の ID 照合で確認。"}
-  UT-2536: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-loader.test.ts 内の ID 照合で確認。"}
-  UT-2537: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-loader.test.ts 内の ID 照合で確認。"}
-  UT-2538: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-loader.test.ts 内の ID 照合で確認。"}
-  UT-2539: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-loader.test.ts 内の ID 照合で確認。"}
-  UT-2540: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-map-geom.test.ts 内の ID 照合で確認。"}
-  UT-2541: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-map-geom.test.ts 内の ID 照合で確認。"}
-  UT-2542: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。mesh-tiled.service.test.ts 内の ID 照合で確認。"}
-  UT-2543: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。mesh-tiled.service.test.ts 内の ID 照合で確認。"}
-  UT-2544: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。mesh-tiled.service.test.ts 内の ID 照合で確認。"}
-  UT-2545: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。mesh-tiled.service.test.ts 内の ID 照合で確認。"}
-  UT-W1340: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
-  UT-W1341: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-loader.test.ts 内の ID 照合で確認。"}
-  UT-W1342: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tile-map-geom.test.ts 内の ID 照合で確認。"}
-  UT-W1343: {status: pass, date: '2026-11-04', note: "vitest 31 ファイル 626 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
+  UT-2520: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
+  UT-2521: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-estimate.test.ts 内の ID 照合で確認。"}
+  UT-2522: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
+  UT-2523: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
+  UT-2524: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
+  UT-2525: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
+  UT-2526: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
+  UT-2527: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
+  UT-2528: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。mesh-voxel.test.ts 内の ID 照合で確認。"}
+  UT-2529: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
+  UT-2530: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
+  UT-2531: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
+  UT-2532: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
+  UT-2533: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
+  UT-2534: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
+  UT-2535: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-glb-parse.test.ts 内の ID 照合で確認。"}
+  UT-2536: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-loader.test.ts 内の ID 照合で確認。"}
+  UT-2537: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-loader.test.ts 内の ID 照合で確認。"}
+  UT-2538: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-loader.test.ts 内の ID 照合で確認。"}
+  UT-2539: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-loader.test.ts 内の ID 照合で確認。"}
+  UT-2540: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-map-geom.test.ts 内の ID 照合で確認。"}
+  UT-2541: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-map-geom.test.ts 内の ID 照合で確認。"}
+  UT-2542: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。mesh-tiled.service.test.ts 内の ID 照合で確認。"}
+  UT-2543: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。mesh-tiled.service.test.ts 内の ID 照合で確認。"}
+  UT-2544: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。mesh-tiled.service.test.ts 内の ID 照合で確認。"}
+  UT-2545: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。mesh-tiled.service.test.ts 内の ID 照合で確認。"}
+  UT-2546: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。mesh-tiled.service.test.ts 内の ID 照合で確認。"}
+  UT-2547: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-loader.test.ts 内の ID 照合で確認。"}
+  UT-2548: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。i18n.test.ts 内の ID 照合で確認。"}
+  UT-W1340: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-lod.test.ts 内の ID 照合で確認。"}
+  UT-W1341: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-loader.test.ts 内の ID 照合で確認。"}
+  UT-W1342: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tile-map-geom.test.ts 内の ID 照合で確認。"}
+  UT-W1343: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件 pass。tiled-run.test.ts 内の ID 照合で確認。"}
   UT-1890: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-paths.test.ts が pass。"}
   UT-1891: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-db-core.test.ts が pass。"}
   UT-1892: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-db-core.test.ts が pass。"}
@@ -837,7 +843,7 @@ results:
   UT-1949: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/renderer/view/plate-fly.test.ts が pass。"}
   UT-1950: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/test-hooks.test.ts が pass。"}
   UT-1951: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/scripts/build.test.ts が pass。"}
-  UT-1952: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/renderer/i18n.test.ts が pass。"}
+  UT-1952: {status: pass, date: '2026-11-04', note: "vitest 21 ファイル 400 件のうち test/renderer/i18n.test.ts の UT-1952 が pass。"}
   UT-W1060: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/shared/plate-api.test.ts が pass。"}
   UT-W1061: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-service.test.ts が pass。"}
   UT-W1062: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/ai/run-lock.test.ts が pass。"}
