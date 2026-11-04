@@ -156,3 +156,144 @@ def test_ut_2381_shape_branches() -> None:
         P.parse_ifc_request({**good, "names": []})
     with pytest.raises(P.ParamsError):
         P.parse_ifc_request({**good, "members": good["members"] * (P.EXPORT_MEMBERS_MAX + 1)})
+
+
+# ---- オブジェクト化の要求と結果(詳細設計 §20.3.3・§20.7.1) ----
+
+def _objects_heads() -> dict[str, dict[str, Any]]:
+    import bim_room
+    import numpy as np
+
+    from sv_inference.bim.schema import objects_layout
+
+    spec = {"origin": [1000.0, 2000.0, 50.0], "elements": [], "panoramas": []}
+    pts = np.zeros((4, 3)) + np.array(spec["origin"])
+    members = [{"id": bim_room.member_id(0), "kind": "floor", "defaultThickness": False,
+                "params": {"outline": [[0, 0], [4, 0], [4, 4], [0, 4]], "height": 0.0, "thickness": 0.2}}]
+    run = bim_room.objects_header(pts, spec, members=members, labels=[{"no": 1, "name": "cabinet"}])
+    box = {"center": [1.0, 1.0, 0.5], "size": [0.5, 0.5, 1.0], "yaw": 0.3}
+    join = bim_room.objects_header(pts, spec, members=members, mode="join", glb_lengths=[16, 32],
+                                   targets=[{"id": bim_room.member_id(10 + k), "box": box, "blob": f"glb-{k}"}
+                                            for k in range(2)])
+    split = bim_room.objects_header(pts, spec, members=members, mode="split", glb_lengths=[16],
+                                    targets=[{"id": bim_room.member_id(10), "box": box, "blob": "glb-0"}],
+                                    plane={"point": [1, 1, 0], "normal": [0, 0, 3]})
+    assert join["blobs"] == objects_layout(4, [16, 32])
+    return {"run": run, "join": join, "split": split}
+
+
+def test_ut_2770_objects_request(harness_factory: Any, tmp_path: Path) -> None:
+    """UT-2770 params.py は bimObjects の要求と結果の形を確かめ、外れた見出しは口(/v1/bim-objects-open)で 400。"""
+    from sv_inference.bim.schema import OBJECT_CONDITION_KEYS, parse_objects_header
+
+    heads = _objects_heads()
+    for mode, head in heads.items():  # a
+        parsed = parse_objects_header(head)
+        assert parsed.request.mode == mode and parsed.point_count == 4
+    split = parse_objects_header(heads["split"]).request
+    assert split.plane.normal == (0.0, 0.0, 1.0) and split.range is None and len(split.targets) == 1
+    run = parse_objects_header(heads["run"]).request
+    assert run.labels == {1: "cabinet"} and run.members[0].kind == "floor" and run.range is not None
+    assert set(heads["run"]["conditions"]) == set(OBJECT_CONDITION_KEYS)
+    bad: list[dict[str, Any]] = []
+    b = copy.deepcopy(heads["run"])
+    b["mode"] = "merge"
+    bad.append(b)
+    c = copy.deepcopy(heads["run"])
+    del c["range"]
+    bad.append(c)
+    for count in (1, 21):  # d
+        d = copy.deepcopy(heads["join"])
+        target = d["targets"][0]
+        d["targets"] = [dict(target, id=f"00000000-0000-4000-8000-{900 + k:012d}", blob=f"glb-{k}")
+                        for k in range(count)]
+        d["blobs"] = d["blobs"][:3] + [{"name": f"glb-{k}", "offset": d["blobs"][2]["offset"]
+                                        + d["blobs"][2]["length"] + 16 * k, "length": 16} for k in range(count)]
+        bad.append(d)
+    e = copy.deepcopy(heads["split"])
+    del e["plane"]
+    bad.append(e)
+    f = copy.deepcopy(heads["run"])
+    f["labels"] = [{"no": 1 + k % 255, "name": "x"} for k in range(256)]
+    bad.append(f)
+    g = copy.deepcopy(heads["split"])
+    g["targets"][0]["blob"] = "glb-9"
+    bad.append(g)
+    more = []
+    for change in (lambda h: h["plane"].update({"normal": [0, 0, 0]}), lambda h: h.update({"range": h["targets"][0]["box"]}),
+                   lambda h: h["targets"][0]["box"].update({"size": [0, 1, 1]}),
+                   lambda h: h["members"][0].update({"kind": "door"}),
+                   lambda h: h["members"][0]["params"].update({"thickness": 5.0}),
+                   lambda h: h["members"].append(dict(h["members"][0])),
+                   lambda h: h["targets"][0].update({"id": "x"}),
+                   lambda h: h.update({"panoramas": [{"position": [0, 0]}]}),
+                   lambda h: h["conditions"].update({"maxFaces": 1.5}),
+                   lambda h: h["conditions"].update({"voxel": 0}),
+                   lambda h: h["conditions"].update({"densityQuantile": 1}),
+                   lambda h: h.update({"version": 2}),
+                   lambda h: h["points"].update({"count": 0})):
+        h = copy.deepcopy(heads["split"])
+        change(h)
+        more.append(h)
+    from sv_inference.bim.schema import SchemaError
+
+    for value in bad + more:
+        with pytest.raises(SchemaError):
+            parse_objects_header(value)
+    from sv_inference.bim.params import ParamsError, parse_objects_request
+
+    with pytest.raises(ParamsError):
+        parse_objects_request({**heads["run"], "labels": [{"no": 1, "name": "a"}, {"no": 1, "name": "b"}]}, set())
+    with pytest.raises(ParamsError):
+        parse_objects_request({**heads["run"], "members": [heads["run"]["members"][0]] * 10_001}, set())
+    with pytest.raises(ParamsError):
+        parse_objects_request({**heads["run"], "panoramas": [{"position": [0, 0, 0]}] * 10_001}, set())
+    from test_bim_server import _objects_upload_status
+    from test_server_mesh import Runner, _harness
+
+    h = _harness(harness_factory, tmp_path, Runner())
+    assert _objects_upload_status(h, 1, heads["run"]) == 200
+    for k, value in enumerate([b, c, f, g]):
+        assert _objects_upload_status(h, 10 + k, value) == 400
+    missing = copy.deepcopy(heads["run"])
+    missing["conditions"].pop("fillGrid")
+    assert _objects_upload_status(h, 20, missing) == 400  # UT-2768 d
+
+
+def test_ut_2770_objects_result() -> None:
+    """UT-2770 結果の要素の形(§20.3.3 のキー)と、書き出しの要求のオブジェクトの検証。"""
+    import base64
+
+    obj = P.ObjectResult(P.ObjBox((1.0, 2.0, 3.0), (0.5, 0.6, 0.7), 0.25), ("a",) * 101, 10, 9, 0.02, True, 0.8,
+                         5, None, 0.1, (P.FilledFace("m", "floor", 3),), None, {"no": 2, "ratio": 0.6}, "keep",
+                         b"g", b"m")
+    out = P.object_to_json(obj, 4, 5)
+    assert set(out) == {"box", "touching", "points", "meshing", "evidence", "nameCandidate", "role", "glb", "marks"}
+    assert out["glb"] == 4 and out["marks"] == 5 and len(out["touching"]) == 100
+    assert out["evidence"]["filled"] == [{"memberId": "m", "face": "floor", "points": 3}]
+    with pytest.raises(ValueError):
+        P.object_to_json(P.ObjectResult(**{**obj.__dict__, "role": "x"}), 0, 1)
+    payload = ifc_payload()
+    oid = "00000000-0000-4000-8000-00000000abcd"
+    item = {"id": oid, "name": "棚", "state": "approved", "confidence": 0.5, "points": 3, "touching": [],
+            "labelName": None, "external": {"plateRecordId": None, "equipmentKey": None, "poiId": None},
+            "box": {"center": [1, 2, 3], "size": [1, 1, 1], "yaw": 0}, "storeyKey": "s0",
+            "glb": base64.b64encode(b"glTF").decode()}
+    req = P.parse_ifc_request({**payload, "objects": [item]})
+    assert req.objects[0].glb == b"glTF" and req.objects[0].name == "棚"
+    assert P.parse_ifc_request(payload).objects == ()
+    for change in ({"glb": "@@"}, {"glb": 3}, {"state": "x"}, {"confidence": 2}, {"points": -1},
+                   {"id": payload["members"][0]["id"]}, {"storeyKey": "zz"}):
+        with pytest.raises(P.ParamsError):
+            P.parse_ifc_request({**payload, "objects": [{**item, **change}]})
+    with pytest.raises(P.ParamsError):
+        P.parse_ifc_request({**payload, "objects": [item, item]})
+    with pytest.raises(P.ParamsError):
+        P.parse_ifc_request({**payload, "objects": [item] * 10_001})
+    with pytest.raises(P.ParamsError):
+        P.parse_ifc_request({**payload, "objects": [{**item, "external": {**item["external"], "poiId": "x" * 300}}]})
+    glb_item = {k: item[k] for k in ("id", "name", "box", "glb")}
+    glb_req = P.parse_glb_request({"members": [], "names": {}, "colors": {}, "objects": [glb_item]})
+    assert glb_req.objects[0].id == oid
+    lo, hi = P.ObjBox((0.0, 0.0, 0.0), (2.0, 1.0, 1.0), math.pi / 2).bounds()
+    assert lo == pytest.approx((-0.5, -1.0, -0.5)) and hi == pytest.approx((0.5, 1.0, 0.5))

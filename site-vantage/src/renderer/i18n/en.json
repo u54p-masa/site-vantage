@@ -1702,7 +1702,10 @@
       "segment": "Segmenting",
       "fit": "Fitting",
       "save": "Saving",
-      "export": "Exporting"
+      "export": "Exporting",
+      "remove": "Removing explained points",
+      "cluster": "Splitting clusters",
+      "mesh": "Meshing"
     },
     "progressLine": "{percent} % · points sent {points}",
     "cancel": "Cancel",
@@ -1719,7 +1722,8 @@
       "failed": "Could not fit: {reason}",
       "saveFailed": "Could not save the result: {reason}",
       "exported": "Exported {count} element(s)",
-      "exportFailed": "Could not export: {reason}"
+      "exportFailed": "Could not export: {reason}",
+      "exportedSkipped": "Exported {count} items ({skipped} objects with unreadable shapes were left out)"
     },
     "members": "Elements",
     "exportIfc": "Export to IFC",
@@ -1831,7 +1835,23 @@
     "settings": {
       "title": "Element fitting",
       "wallThickness": "Default wall thickness",
-      "slabThickness": "Default floor and ceiling thickness"
+      "slabThickness": "Default floor and ceiling thickness",
+      "objects": "Objects",
+      "objectRange": "Enter {min}–{max} {unit} in steps of {step} {unit}",
+      "objectPair": "The contact distance must be larger than both the wall/floor/ceiling and column thresholds",
+      "pointsUnit": "points",
+      "object": {
+        "explainWall": "Explained threshold (wall, floor, ceiling)",
+        "explainColumn": "Explained threshold (column)",
+        "explainPipeRatio": "Explained threshold (pipe diameter ratio)",
+        "explainPipeMin": "Explained threshold (pipe minimum)",
+        "voxel": "Voxel size",
+        "minClusterPoints": "Discard clusters below",
+        "contactDistance": "Contact distance",
+        "contactPoints": "Contact points",
+        "fillGrid": "Fill grid spacing",
+        "nameRatio": "Label ratio for name candidates"
+      }
     },
     "reason": {
       "notInstalled": "The inference component is not installed",
@@ -1891,6 +1911,71 @@
       "pipeDiameterCount": "The number of diameters does not match the segments",
       "number": "Enter a number",
       "field": "This field cannot be edited"
+    },
+    "object": {
+      "word": "Object",
+      "area": "Objects",
+      "run": "Objectify the rest",
+      "block": {
+        "noSite": "No site is open",
+        "noRange": "Choose a range",
+        "unusable": "The inference component is not available",
+        "busy": "Another run is in progress",
+        "running": "Running",
+        "saveFailed": "Save again or discard first",
+        "unreadable": "The element record cannot be read",
+        "noMembers": "No elements in the range. Fit elements first"
+      },
+      "settingsHint": "Change the conditions in the Element fitting settings",
+      "clusters": "Cluster {done} / {total}",
+      "labels": "Labels used for names: {usable} · not used (version mismatch): {stale}",
+      "noLabels": "No labels (named Object n)",
+      "remeshing": "Remeshing ({stage})",
+      "replaceBody": "{count} approved, edited or rejected objects stay unchanged; candidate objects in the range are replaced.",
+      "failed": "Could not create objects: {reason}",
+      "changed": "Changed {count} objects",
+      "committed": "New candidates {added} · replaced {replaced} · skipped as duplicates {skipped}. Explained points removed {removed} · discarded clusters {discarded} ({discardedPoints} points) · skipped clusters {skippedClusters}",
+      "join": "Join",
+      "unreadable": {
+        "fileMissing": "Shape file is missing",
+        "fileMismatch": "Shape file does not match the record",
+        "meshInvalid": "Shape cannot be read"
+      },
+      "split": {
+        "start": "Split",
+        "orientation": "Plane",
+        "long": "Vertical (across long side)",
+        "short": "Vertical (across short side)",
+        "horizontal": "Horizontal",
+        "angle": "Rotation",
+        "offset": "Offset",
+        "sides": "Front {front} vertices · back {back} vertices",
+        "run": "Split here",
+        "cancel": "Cancel"
+      },
+      "name": "Name",
+      "candidate": "Name candidate: {name} ({ratio} %)",
+      "nameRule": "Names can be up to 100 characters",
+      "box": "Bounding box",
+      "center": "Center {x}, {y}, {z} m",
+      "size": "Size {x} × {y} × {z} m",
+      "yaw": "Angle {deg}°",
+      "touching": "Touching elements",
+      "goneMember": "(deleted element)",
+      "ev": {
+        "label": "Name label ratio {ratio}",
+        "filled": "Filled face ratio {ratio} %",
+        "noMembrane": "Membranes were not checked",
+        "membrane": "Membrane check: {panoramas} panoramas · {removed} faces removed",
+        "depth": "Meshing depth {depth}",
+        "at": "Created by run {at}"
+      },
+      "marks": "Marks",
+      "mark": {
+        "far": "Faces far from the point cloud",
+        "filled": "Filled faces",
+        "suspect": "Suspected closed faces"
+      }
     }
   }
 }

@@ -5,7 +5,7 @@ import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './d
 import { CACHE_LIMITS, type CacheKind, type CacheView, isCacheLimit } from './cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
 import { type AiBridge, type AiLabelSettings, DEFAULT_AI_LABEL_SETTINGS, parseAiLabelPatch } from './ai-api.ts';
-import { type BimBridge, type BimSettings, DEFAULT_BIM_SETTINGS, parseBimSettingsPatch } from './bim-api.ts';
+import { type BimBridge, type BimSettings, type BimSettingsPatch, DEFAULT_BIM_SETTINGS, parseBimSettingsPatch } from './bim-api.ts';
 import { type MeshBridge, type MeshConditions, DEFAULT_MESH_CONDITIONS, parseMeshPatch } from './mesh-api.ts';
 import { type MeshTiledBridge, type MeshTiledConditions, DEFAULT_TILED_CONDITIONS, parseTiledPatch } from './mesh-tiled-api.ts';
 import type { Model3dBridge } from './model3d-api.ts';
@@ -145,7 +145,7 @@ export interface SettingsPatch {
   /** 5 つの部分ごとに受ける(詳細設計 §16.9.3)。 */
   readonly plates?: Partial<PlateSettings>;
   /** 項目ごとに受ける(詳細設計 §18.2.4)。 */
-  readonly bim?: Partial<BimSettings>;
+  readonly bim?: BimSettingsPatch;
 }
 
 /** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */

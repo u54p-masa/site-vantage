@@ -490,6 +490,7 @@ class IfcRequest:
     site_name: str
     guids: dict[str, str]
     names: dict[str, str]
+    objects: tuple[ExportObject, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -497,6 +498,7 @@ class GlbRequest:
     members: tuple[ExportMember, ...]
     names: dict[str, str]
     colors: dict[str, str]
+    objects: tuple[ExportObject, ...] = ()
 
 
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}")
@@ -551,30 +553,292 @@ def _names(value: object, members: tuple[ExportMember, ...]) -> dict[str, str]:
 
 def parse_ifc_request(value: object) -> IfcRequest:
     """`ifcExport` の `payload`。形・UUID・階の鍵の誤りは ParamsError(口は 400)。GlobalId の鍵の欠けは ifc.py が見る。"""
-    raw = _keys(value, {"members", "storeys", "siteName", "guids", "names"})
+    raw = _optional_objects(value, {"members", "storeys", "siteName", "guids", "names"})
     members = _members(raw["members"], True)
+    objects = export_objects(raw, True, {m.id for m in members})
     storeys = []
     for s in _list(raw["storeys"]):
         item = _keys(s, {"key", "building", "name", "elevation"})
         storeys.append(Storey(_string(item["key"]), _string(item["building"]), _string(item["name"]),
                               _finite(item["elevation"])))
     keys = {s.key for s in storeys}
-    if not storeys or len(keys) != len(storeys) or any(m.storey_key not in keys for m in members):
+    if not storeys or len(keys) != len(storeys) or any(m.storey_key not in keys for m in (*members, *objects)):
         raise ParamsError("bad storeys")
     guids = raw["guids"]
     if not isinstance(guids, dict) or not all(isinstance(k, str) and isinstance(v, str) and UUID_RE.fullmatch(v)
                                               for k, v in guids.items()):
         raise ParamsError("bad guids")
-    return IfcRequest(members, tuple(storeys), _string(raw["siteName"]), dict(guids), _names(raw["names"], members))
+    return IfcRequest(members, tuple(storeys), _string(raw["siteName"]), dict(guids), _names(raw["names"], members),
+                      objects)
 
 
 def parse_glb_request(value: object) -> GlbRequest:
     """`glbExport` の `payload`。"""
-    raw = _keys(value, {"members", "names", "colors"})
+    raw = _optional_objects(value, {"members", "names", "colors"})
     members = _members(raw["members"], False)
+    objects = export_objects(raw, False, {m.id for m in members})
     colors = raw["colors"]
     if not isinstance(colors, dict) or not all(k in KINDS and isinstance(v, str) and _COLOR.fullmatch(v)
                                                for k, v in colors.items()) \
             or any(m.kind not in colors for m in members):
         raise ParamsError("bad colors")
-    return GlbRequest(members, _names(raw["names"], members), dict(colors))
+    return GlbRequest(members, _names(raw["names"], members), dict(colors), objects)
+
+
+def _optional_objects(value: object, keys: set[str]) -> dict[str, Any]:
+    """`objects`(オブジェクト。§20.3.3)を持っても持たなくてもよい payload。"""
+    if isinstance(value, dict) and "objects" in value:
+        return _keys(value, keys | {"objects"})
+    return _keys(value, keys)
+
+
+# ---- オブジェクト化 `bimObjects` の要求と結果(詳細設計 §20.3.3・§20.7.1) ----
+
+OBJECT_MODES = ("run", "join", "split")
+OBJECT_MEMBERS_MAX = 10_000
+OBJECT_LABELS_MAX = 255
+OBJECT_PANORAMAS_MAX = 10_000
+JOIN_MIN, JOIN_MAX = 2, 20
+NORMAL_MIN = 1e-6
+LABEL_NAME_MAX = 1024
+OBJECT_NAME_MAX = 100
+TOUCHING_MAX = 100
+ROLES = ("keep", "new")
+
+
+@dataclass(frozen=True)
+class ObjBox:
+    """鉛直の軸の周りに yaw 回した直方体(中心・3 辺。§20.2.1 の `box`)。"""
+
+    center: Vec3
+    size: Vec3
+    yaw: float
+
+    def bounds(self, margin: float = 0.0) -> tuple[Vec3, Vec3]:
+        """各辺を margin 広げた箱の、軸にそろえた外接箱。"""
+        c, s = abs(math.cos(self.yaw)), abs(math.sin(self.yaw))
+        sx, sy = self.size[0] + 2 * margin, self.size[1] + 2 * margin
+        hx, hy, hz = (sx * c + sy * s) / 2, (sx * s + sy * c) / 2, self.size[2] / 2 + margin
+        cx, cy, cz = self.center
+        return (cx - hx, cy - hy, cz - hz), (cx + hx, cy + hy, cz + hz)
+
+    def to_json(self) -> dict[str, Any]:
+        return {"center": list(self.center), "size": list(self.size), "yaw": self.yaw}
+
+
+@dataclass(frozen=True)
+class FixedMember:
+    """要求の固めた部材(座標は原点からの相対)。"""
+
+    id: str
+    kind: str
+    params: Params
+    default_thickness: bool
+
+
+@dataclass(frozen=True)
+class Target:
+    id: str
+    box: ObjBox
+    blob: str
+
+
+@dataclass(frozen=True)
+class SplitPlane:
+    point: Vec3
+    normal: Vec3  # 単位
+
+
+@dataclass(frozen=True)
+class ObjectsRequest:
+    mode: str
+    range: ObjBox | None
+    targets: tuple[Target, ...]
+    plane: SplitPlane | None
+    members: tuple[FixedMember, ...]
+    labels: dict[int, str]
+    panoramas: tuple[Vec3, ...]
+
+
+def _uuid(value: object) -> str:
+    if not isinstance(value, str) or UUID_RE.fullmatch(value) is None:
+        raise ParamsError("bad id")
+    return value
+
+
+def _obj_box(value: object) -> ObjBox:
+    raw = _keys(value, {"center", "size", "yaw"})
+    size = tuple(_finite(v) for v in _vec(raw["size"], 3))
+    if any(s <= 0 for s in size):
+        raise ParamsError("bad box")
+    return ObjBox(tuple(_finite(v) for v in _vec(raw["center"], 3)), size, _finite(raw["yaw"]))  # type: ignore[arg-type]
+
+
+def _fixed_member(value: object) -> FixedMember:
+    raw = _keys(value, {"id", "kind", "params", "defaultThickness"})
+    if raw["kind"] not in KINDS or not isinstance(raw["defaultThickness"], bool):
+        raise ParamsError("bad member")
+    params = params_from_json(raw["kind"], raw["params"])
+    if check_params(raw["kind"], params) is not None:
+        raise ParamsError("bad params")
+    return FixedMember(_uuid(raw["id"]), raw["kind"], params, raw["defaultThickness"])
+
+
+def parse_objects_request(raw: dict[str, Any], blob_names: set[str]) -> ObjectsRequest:
+    """見出しのうちモード・範囲・対象・平面・部材・ラベル・パノラマ(`schema.parse_objects_header` が呼ぶ)。
+
+    `range` は `run` だけ、`plane` は `split` だけに置く。`targets` は `join` で 2〜20 件、`split` で 1 件、`run` で
+    0 件。対象の `blob` は塊の表にある名前で、重ならない。形の誤りは ParamsError(口は 400)。"""
+    mode = raw.get("mode")
+    if mode not in OBJECT_MODES:
+        raise ParamsError("bad mode")
+    has_range, has_plane = "range" in raw, "plane" in raw
+    if has_range != (mode == "run") or has_plane != (mode == "split"):
+        raise ParamsError("bad mode keys")
+    extent = _obj_box(raw["range"]) if has_range else None
+    targets = []
+    for t in _list(raw.get("targets", [])):
+        item = _keys(t, {"id", "box", "blob"})
+        if not isinstance(item["blob"], str) or item["blob"] not in blob_names:
+            raise ParamsError("bad target blob")
+        targets.append(Target(_uuid(item["id"]), _obj_box(item["box"]), item["blob"]))
+    count = {"run": (0, 0), "join": (JOIN_MIN, JOIN_MAX), "split": (1, 1)}[mode]
+    if not count[0] <= len(targets) <= count[1] or len({t.id for t in targets}) != len(targets) \
+            or len({t.blob for t in targets}) != len(targets):
+        raise ParamsError("bad targets")
+    plane = None
+    if has_plane:
+        item = _keys(raw["plane"], {"point", "normal"})
+        point = tuple(_finite(v) for v in _vec(item["point"], 3))
+        normal = tuple(_finite(v) for v in _vec(item["normal"], 3))
+        length = math.sqrt(sum(v * v for v in normal))
+        if length < NORMAL_MIN:
+            raise ParamsError("bad plane")
+        plane = SplitPlane(point, tuple(v / length for v in normal))  # type: ignore[arg-type]
+    items = _list(raw["members"])
+    if len(items) > OBJECT_MEMBERS_MAX:
+        raise ParamsError("too many members")
+    members = tuple(_fixed_member(m) for m in items)
+    if len({m.id for m in members}) != len(members):
+        raise ParamsError("duplicate id")
+    entries = _list(raw["labels"])
+    if len(entries) > OBJECT_LABELS_MAX:
+        raise ParamsError("too many labels")
+    labels: dict[int, str] = {}
+    for e in entries:
+        item = _keys(e, {"no", "name"})
+        no = item["no"]
+        if isinstance(no, bool) or not isinstance(no, int) or not 1 <= no <= OBJECT_LABELS_MAX or no in labels:
+            raise ParamsError("bad label")
+        labels[no] = _string(item["name"], LABEL_NAME_MAX)
+    panos = _list(raw["panoramas"])
+    if len(panos) > OBJECT_PANORAMAS_MAX:
+        raise ParamsError("too many panoramas")
+    positions = tuple(tuple(_finite(v) for v in _vec(_keys(p, {"position"})["position"], 3)) for p in panos)
+    return ObjectsRequest(mode, extent, tuple(targets), plane, members, labels, positions)  # type: ignore[arg-type]
+
+
+@dataclass(frozen=True)
+class FilledFace:
+    member_id: str
+    face: str
+    points: int
+
+
+@dataclass(frozen=True)
+class ObjectResult:
+    """結果の 1 件(`id`・`seq`・`state`・ファイル名を持たない。§20.3.3)。glb・marks はファイルのバイト列。"""
+
+    box: ObjBox
+    touching: tuple[str, ...]
+    points: int
+    depth: int
+    voxel: float
+    simplified: bool
+    confidence: float
+    rep_points: int
+    label_ratio: float | None
+    filled_ratio: float
+    filled: tuple[FilledFace, ...]
+    membrane: dict[str, int] | None
+    name_candidate: dict[str, Any] | None  # {no, ratio}
+    role: str | None
+    glb: bytes
+    marks: bytes
+
+
+def object_to_json(o: ObjectResult, glb_blob: int, marks_blob: int) -> dict[str, Any]:
+    if o.role is not None and o.role not in ROLES:
+        raise ValueError("bad role")
+    return {"box": o.box.to_json(), "touching": list(o.touching[:TOUCHING_MAX]), "points": o.points,
+            "meshing": {"depth": o.depth, "voxel": o.voxel, "simplified": o.simplified},
+            "evidence": {"confidence": o.confidence, "repPoints": o.rep_points, "labelRatio": o.label_ratio,
+                         "filledRatio": o.filled_ratio,
+                         "filled": [{"memberId": f.member_id, "face": f.face, "points": f.points} for f in o.filled],
+                         "membrane": None if o.membrane is None else dict(o.membrane)},
+            "nameCandidate": None if o.name_candidate is None else dict(o.name_candidate), "role": o.role,
+            "glb": glb_blob, "marks": marks_blob}
+
+
+# ---- 書き出しの要求のオブジェクト(§20.3.3 の payload の objects) ----
+
+@dataclass(frozen=True)
+class ExportObject:
+    id: str
+    name: str
+    state: str
+    confidence: float
+    points: int
+    touching: tuple[str, ...]
+    label_name: str | None
+    external: dict[str, str | None]
+    box: ObjBox  # 中心はサイト座標
+    storey_key: str | None
+    glb: bytes
+
+
+def _export_object(value: object, ifc: bool) -> ExportObject:
+    import base64
+    import binascii
+
+    keys = {"id", "name", "state", "confidence", "points", "touching", "labelName", "external", "box", "storeyKey",
+            "glb"} if ifc else {"id", "name", "box", "glb"}
+    raw = _keys(value, keys)
+    object_id = _uuid(raw["id"])
+    name = _string(raw["name"])
+    if not isinstance(raw["glb"], str):
+        raise ParamsError("bad glb")
+    try:
+        data = base64.b64decode(raw["glb"], validate=True)
+    except (binascii.Error, ValueError):
+        raise ParamsError("bad glb") from None
+    box = _obj_box(raw["box"])
+    if not ifc:
+        return ExportObject(object_id, name, "approved", 0.0, 0, (), None, {}, box, None, data)
+    if raw["state"] not in STATES:
+        raise ParamsError("bad state")
+    confidence = _finite(raw["confidence"])
+    points = raw["points"]
+    if not 0 <= confidence <= 1 or isinstance(points, bool) or not isinstance(points, int) or points < 0:
+        raise ParamsError("bad object")
+    touching = tuple(_uuid(t) for t in _list(raw["touching"]))
+    label = raw["labelName"]
+    external = _keys(raw["external"], {"plateRecordId", "equipmentKey", "poiId"})
+    for v in external.values():
+        if v is not None:
+            _string(v, EXTERNAL_MAX)
+    return ExportObject(object_id, name, raw["state"], confidence, points, touching,
+                        None if label is None else _string(label), dict(external), box, _string(raw["storeyKey"]),
+                        data)
+
+
+def export_objects(raw: dict[str, Any], ifc: bool, member_ids: set[str]) -> tuple[ExportObject, ...]:
+    """payload の `objects`(無ければ空)。ID は部材とも重ならない。"""
+    items = _list(raw.get("objects", []))
+    if len(items) > EXPORT_MEMBERS_MAX:
+        raise ParamsError("too many objects")
+    objects = tuple(_export_object(o, ifc) for o in items)
+    ids = {o.id for o in objects}
+    if len(ids) != len(objects) or ids & member_ids:
+        raise ParamsError("duplicate id")
+    return objects

@@ -17,7 +17,7 @@ from sv_inference import probe
 
 MIB = 1024 * 1024
 KEYS = {"devices", "driverCuda", "torch", "cudaAvailable", "llama", "ramMiB", "models", "open3d", "depthWeights", "workFreeBytes", "meshLod", "ocr",
-        "ifcopenshell", "trimesh"}  # §17.7.12 で 3 つ、§19.3.3 で 1 つ、§16.4.6 で 1 つ、§18.7.11 で 2 つ足した
+        "ifcopenshell", "trimesh", "bimObjects"}  # §17.7.12 で 3 つ、§19.3.3 で 1 つ、§16.4.6 で 1 つ、§18.7.11 で 2 つ、§20.7.11 で 1 つ足した
 
 
 class FakeCuda:

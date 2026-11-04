@@ -365,7 +365,7 @@ cases:
     spec_file: site-vantage/test/main/bim/bim-ipc.test.ts
     implemented: true
     input: "fake-electron の ipcMain と偽の BimService で登録し、a. 登録されたチャネルの一覧 b. bim:prepare の labels 17 件・kind 8、bim:points の count 0 と 2,000,001、bim:update の changes 10,001 件、bim:export の kindNames に 33 字 c. 自分の窓でない送り手 d. 正しい引数の bim:fit"
-    expected: "a は §18.3.1 の口(bim:load・prepare・points・fit・commit・cancel・discard・update・delete・export)がそろう(bim:objectify はオブジェクト化の試験が見る)。b は invalidArgument で BimService を呼ばない。c は送り手の検査で invoke が拒否で終わり(Result も理由のコードも返さない)、BimService を呼ばず、fake-electron の記録が rejected: true。d は BimService の fit を 1 回呼び、その Result をそのまま返す"
+    expected: "a は §18.3.1 の口(bim:load・prepare・points・fit・commit・cancel・discard・update・delete・export)と bim:objectify がそろう。b は invalidArgument で BimService を呼ばない。c は送り手の検査で invoke が拒否で終わり(Result も理由のコードも返さない)、BimService を呼ばず、fake-electron の記録が rejected: true。d は BimService の fit を 1 回呼び、その Result をそのまま返す"
 
   - id: UT-W1210
     type: whitebox

@@ -11,7 +11,7 @@ import { fakeIpcMain } from '../fake-electron.ts';
 const UUID1 = '00000000-0000-4000-8000-0000000000aa';
 const BOX: CropBox = { center: [0, 0, 1], size: [4, 4, 3], yaw: 0 };
 const KIND_NAMES = { wall: '壁', floor: '床', ceiling: '天井', column: '柱', pipe: '配管', object: 'オブジェクト' };
-const NAMES = ['load', 'prepare', 'points', 'fit', 'commit', 'cancel', 'discard', 'update', 'delete', 'export'] as const;
+const NAMES = ['load', 'prepare', 'points', 'fit', 'objectify', 'commit', 'cancel', 'discard', 'update', 'delete', 'export'] as const;
 
 function routesFor(handlers: BimHandlers) {
   const { ipcMain, routes } = fakeIpcMain();
@@ -31,10 +31,10 @@ function recorder() {
 }
 
 describe('UT-2257 registerBimIpc は bim:* を createRegistrar で登録し、bim-api の検証を通したものだけを BimService へ渡す', () => {
-  it('a. 登録されたチャネルが §18.3.1 の口(bim:objectify はオブジェクト化の §20 で足す)', () => {
+  it('a. 登録されたチャネルが §18.3.1 の口と bim:objectify', () => {
     const { routes } = routesFor(recorder().handlers);
     expect([...routes.keys()].sort()).toEqual(Object.values(C).sort());
-    expect([...routes.keys()].sort()).toEqual(['bim:cancel', 'bim:commit', 'bim:delete', 'bim:discard', 'bim:export', 'bim:fit', 'bim:load', 'bim:points', 'bim:prepare', 'bim:update']);
+    expect([...routes.keys()].sort()).toEqual(['bim:cancel', 'bim:commit', 'bim:delete', 'bim:discard', 'bim:export', 'bim:fit', 'bim:load', 'bim:objectify', 'bim:points', 'bim:prepare', 'bim:update']);
   });
   it('b. 上限の外の引数は invalidArgument で BimService を呼ばない', async () => {
     const { calls, handlers } = recorder();
@@ -42,8 +42,8 @@ describe('UT-2257 registerBimIpc は bim:* を createRegistrar で登録し、bi
     const labels = (n: number, kind = 1) => Array.from({ length: n }, (_, i) => ({ labelId: `L${i}`, kind }));
     const change = (i: number) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, op: 'approve', basis: '2026-11-01T00:00:00.000Z' });
     const bad: [string, unknown][] = [
-      [C.prepare, { handle: 1, range: { kind: 'crop', box: BOX }, labels: labels(17), estimate: 10 }],
-      [C.prepare, { handle: 1, range: { kind: 'crop', box: BOX }, labels: labels(1, 8), estimate: 10 }],
+      [C.prepare, { handle: 1, kind: 'fit', range: { kind: 'crop', box: BOX }, labels: labels(17), estimate: 10 }],
+      [C.prepare, { handle: 1, kind: 'fit', range: { kind: 'crop', box: BOX }, labels: labels(1, 8), estimate: 10 }],
       [C.points, { runId: UUID1, seq: 0, count: 0, bytes: new Uint8Array(0) }],
       [C.points, { runId: UUID1, seq: 0, count: 2_000_001, bytes: new Uint8Array(13) }],
       [C.update, { handle: 1, changes: Array.from({ length: 10_001 }, (_, i) => change(i)), version: null, opId: UUID1 }],

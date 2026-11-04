@@ -42,6 +42,8 @@ export interface ResultError {
   readonly cause?: ErrorKind;
   /** bim の labelVersion の版の合わないラベルの ID・schemaInvalid の通らなかった部材の ID(詳細設計 §18.3.2。disk の要る空きは detail)。 */
   readonly ids?: readonly string[];
+  /** bim の noClusters の統計(オブジェクト化。詳細設計 §20.3.2)。 */
+  readonly stats?: Readonly<Record<string, number | Readonly<Record<string, number>>>>;
 }
 
 export type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: ResultError };
@@ -50,5 +52,5 @@ export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 
 export const err = (
   kind: ErrorKind,
-  detail: { readonly status?: number; readonly reason?: ResultReason; readonly detail?: number; readonly retryAfterMs?: number; readonly owner?: RunOwner; readonly cause?: ErrorKind; readonly ids?: readonly string[] } = {},
+  detail: { readonly status?: number; readonly reason?: ResultReason; readonly detail?: number; readonly retryAfterMs?: number; readonly owner?: RunOwner; readonly cause?: ErrorKind; readonly ids?: readonly string[]; readonly stats?: ResultError['stats'] } = {},
 ): Result<never> => ({ ok: false, error: { kind, ...detail } });

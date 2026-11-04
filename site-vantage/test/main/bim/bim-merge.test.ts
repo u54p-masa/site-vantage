@@ -29,7 +29,7 @@ describe('UT-2260 mergeRun は範囲の中の候補を除き、範囲の外の�
 
 describe('UT-2261 新しい部材のうち確定・却下の部材と同じものは作らず、新しい部材どうしは判定しない', () => {
   it('確定・却下にあたる 3 つを skipped にし、床・互いに同じの壁 2 つ・オブジェクトと重なる柱を足す', () => {
-    const obj = { ...objectMember({ state: 'approved' }), box: { center: [8, 8, 1], size: [1, 1, 2], yaw: 0 } } as unknown as BimMember;
+    const obj = objectMember({ state: 'approved', box: { center: [8, 8, 1], size: [1, 1, 2], yaw: 0 } });
     const input = record([
       member('wall', wallAt(1, 1), { state: 'approved' }),
       member('column', columnAt(5, 5), { state: 'edited' }),
@@ -48,7 +48,7 @@ describe('UT-2261 新しい部材のうち確定・却下の部材と同じも�
     ];
     const out = mergeRun(input, run(), RANGE, fitted, ids(), NOW);
     expect(out.counts).toEqual({ added: 4, replaced: 1, skipped: 3 });
-    const added = out.record.members.filter((m) => m.changedAt === NOW);
+    const added = out.record.members.filter((m): m is BimMember => m.changedAt === NOW && m.kind !== 'object');
     expect(added.map((m) => [m.kind, m.params])).toEqual([
       ['floor', slabAt(1, 1)],
       ['wall', wallAt(1, 3)],
@@ -68,7 +68,7 @@ describe('UT-2262 採番は newId と種類ごとの nextSeq で、候補・fitt
     const newIds = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000004'];
     const fitted = [fittedOf('wall', wallAt(1, 1)), fittedOf('wall', wallAt(1, 3)), fittedOf('pipe', pipeAt(1, 5)), fittedOf('floor', slabAt(1, 1))];
     const out = mergeRun(record([], { nextSeq }), r, RANGE, fitted, ids(...newIds), NOW);
-    const ms = out.record.members;
+    const ms = out.record.members as BimMember[];
     expect(ms.map((m) => [m.kind, m.seq])).toEqual([
       ['wall', 5],
       ['wall', 6],

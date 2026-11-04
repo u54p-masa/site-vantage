@@ -12,7 +12,7 @@ cases:
     target: "src/main/bim/bim-objects.ts の要求の組み立て"
     design_ref: "detailed-design.md §20.3.3、detailed-design.md §20.4.1"
     spec_file: site-vantage/test/main/bim/bim-objects.test.ts
-    implemented: false
+    implemented: true
     input: "壁 1・床 1 の固めた部材、ラベル 2 つ、パノラマ 1 つ、BIM_OBJECTS_DEFAULTS と定数の条件、点 10 で run の見出しを組む"
     expected: "見出しのキーが {version, origin, mode: 'run', range, members, labels, conditions, panoramas, threads, points, blobs} で、threads 1、points が {count: 10, format: 2}。members が {id, kind, params, defaultThickness} で座標が相対、labels が {no, name}、panoramas が {position} の相対。targets・plane のキーが無い"
 
@@ -25,7 +25,7 @@ cases:
     target: "src/main/bim/bim-objects.ts の要求の組み立て"
     design_ref: "detailed-design.md §20.3.3"
     spec_file: site-vantage/test/main/bim/bim-objects.test.ts
-    implemented: false
+    implemented: true
     input: "a. 2 つの対象の join b. 1 つの対象と平面 {point, normal} の split"
     expected: "a は mode join・targets 2 件(box の中心が相対、blob が互いに異なる glb-<n> の名前で、その名前の塊が blobs にあり、Base64 の GLB のキーが無い)・plane なし・range なし。b は mode split・targets 1 件(blob が glb-<n>)・plane の point が相対で normal が同じ値"
 
@@ -38,8 +38,8 @@ cases:
     target: "src/main/bim/bim-objects.ts の結果の確かめ"
     design_ref: "detailed-design.md §20.4.2"
     spec_file: site-vantage/test/main/bim/bim-objects.test.ts
-    implemented: false
-    input: "run の正しい結果を 1 か所ずつ壊す。a. オブジェクト 200 件と 201 件 b. box.center に NaN c. size の 1 辺 0 d. yaw π/2 e. touching に固めていない ID f. 名前の候補の no がラベルの表に無い g. GLB が読めない h. 印の面の数が GLB と違う"
+    implemented: true
+    input: "run の正しい結果を 1 か所ずつ壊す。a. オブジェクト 200 件と 201 件 b. box.center の 1 成分を null(JSON は NaN を運べないので、有限でない値の代わり) c. size の 1 辺 0 d. yaw π/2 e. touching に固めていない ID f. 名前の候補の no がラベルの表に無い g. GLB が読めない h. 印の面の数が GLB と違う"
     expected: "a の 200 件は受ける。a の 201 件・b〜h は inferenceResponse"
 
   - id: UT-2633
@@ -51,7 +51,7 @@ cases:
     target: "src/main/bim/bim-objects.ts の ID の振りと足し戻し"
     design_ref: "detailed-design.md §20.4.2"
     spec_file: site-vantage/test/main/bim/bim-objects.test.ts
-    implemented: false
+    implemented: true
     input: "a. run の 3 件 b. join の 1 件(対象 A・B) c. split の keep と new(対象 A)。名前の候補の no 2 を返し、ラベルの表の 2 が {labelId L, name cabinet}。newId は決めた UUID を順に返す偽物"
     expected: "a は 3 つの新しい UUID。b は A の ID。c は keep が A、new が新しい UUID。box.center が相対 + 原点と 1e-9 以内。nameCandidate が {labelId: L, name: cabinet, ratio}"
 
@@ -64,7 +64,7 @@ cases:
     target: "src/main/bim/bim-objects.ts の結果の確かめ"
     design_ref: "detailed-design.md §20.4.2"
     spec_file: site-vantage/test/main/bim/bim-objects.test.ts
-    implemented: false
+    implemented: true
     input: "a. join の 0 件・2 件 b. split の keep 2 つ c. split の new だけ 1 つ d. join の 1 件に role keep"
     expected: "どれも inferenceResponse"
 
@@ -77,7 +77,7 @@ cases:
     target: "src/main/bim/bim-objects.ts のファイル名"
     design_ref: "detailed-design.md §20.4.2、detailed-design.md §20.2.3"
     spec_file: site-vantage/test/main/bim/bim-objects.test.ts
-    implemented: false
+    implemented: true
     input: "run の結果 2 件(GLB の中身が同じもの 2 つを含む)を受け、名前を 2 回求める"
     expected: "名前が <ID>-<node:crypto の SHA-256 の先頭 16 桁>.glb と .svm。中身が同じでも ID が違えば名前が違う。2 回で同じ名前"
 
@@ -90,7 +90,7 @@ cases:
     target: "src/main/bim/bim-object-merge.ts の mergeObjects"
     design_ref: "detailed-design.md §20.4.3、functional-design.md §19.9.3"
     spec_file: site-vantage/test/main/bim/bim-object-merge.test.ts
-    implemented: false
+    implemented: true
     input: "範囲の中の candidate の部材 1・candidate のオブジェクト 2・approved・edited・rejected のオブジェクト 各 1 と、範囲の外の candidate のオブジェクト 1 の記録に、新しいオブジェクト 0 件で当てる"
     expected: "除くのは範囲の中の candidate のオブジェクト 2 つだけで、部材と他のオブジェクトが元のまま。replaced 2・added 0"
 
@@ -103,7 +103,7 @@ cases:
     target: "src/main/bim/bim-object-merge.ts の mergeObjects"
     design_ref: "detailed-design.md §20.4.3、functional-design.md §19.9.3"
     spec_file: site-vantage/test/main/bim/bim-object-merge.test.ts
-    implemented: false
+    implemented: true
     input: "記録の approved・edited・rejected の 1 m 立方のオブジェクトと、x を 0.5・0.51 ずらした新しいもの各 1、互いに重なる新しいもの 2、approved の壁と重なる新しいもの 1"
     expected: "0.5 ずらしたもの 3 つは作らず skipped 3。0.51 ずらしたもの・互いに重なる 2 つ・壁と重なるものは足す"
 
@@ -116,7 +116,7 @@ cases:
     target: "src/main/bim/bim-object-merge.ts の mergeObjects"
     design_ref: "detailed-design.md §20.4.3、detailed-design.md §20.2.4"
     spec_file: site-vantage/test/main/bim/bim-object-merge.test.ts
-    implemented: false
+    implemented: true
     input: "a. nextSeq が wall 5・object 3、runs 100 件の記録に新しいオブジェクト 2 件 b. nextSeq に object が無い記録に 1 件。入力の記録を structuredClone で控える"
     expected: "a は seq 3・4、nextSeq.object 5、wall 5 のまま。state candidate・runId・changedBy objectify・changedAt が now。runs が 100 件で先頭が kind objects と counts。b は seq 1。入力が控えと等しい"
 
@@ -129,7 +129,7 @@ cases:
     target: "src/main/bim/bim-object-merge.ts の applyJoin"
     design_ref: "detailed-design.md §20.4.3、functional-design.md §19.6.2"
     spec_file: site-vantage/test/main/bim/bim-object-merge.test.ts
-    implemented: false
+    implemented: true
     input: "a. 対象 A(seq 2・name 棚)・B・C を順に join b. 当ての前に B が消えた記録 c. B が却下の記録"
     expected: "a は A だけが残り、seq 2・name 棚・external が元のまま、box・touching・nameCandidate・evidence・mesh・marks が結果の値、state edited・changedBy join。B・C が無い。b・c は objectMissing で記録を返さない"
 
@@ -142,7 +142,7 @@ cases:
     target: "src/main/bim/bim-object-merge.ts の applySplit"
     design_ref: "detailed-design.md §20.4.3、functional-design.md §19.6.3"
     spec_file: site-vantage/test/main/bim/bim-object-merge.test.ts
-    implemented: false
+    implemented: true
     input: "a. nextSeq.object 9 の記録の対象 A(seq 2・name 棚)を分ける b. 当ての前に A が消えた c. A が却下"
     expected: "a は A が seq 2・name 棚・external のまま形が keep、新しい ID が seq 9・name null・runId が分けた実行、nextSeq.object 10、両方 edited・split。b・c は objectMissing"
 
@@ -155,7 +155,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:prepare"
     design_ref: "detailed-design.md §20.4.1、functional-design.md §19.4.2"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "範囲 [0,10]×[0,10] の記録に、部材の箱が範囲を 0.1 広げた箱と a. 交わる candidate・approved・edited の部材 b. 交わる rejected の部材 c. 0.1 + 0.001 離れた部材 d. 範囲の中のオブジェクト。ラベルは保存済み 3 つ(2 番目の版が違う)"
     expected: "固めた部材が a の 3 つだけ。labels が版の合う 2 つで no 1・2 が一覧の順。戻りが {runId, origin, labels}、錠の持ち主が bim"
 
@@ -168,7 +168,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:prepare"
     design_ref: "detailed-design.md §20.4.1、detailed-design.md §20.9"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. requestKinds に bimObjects が無い b. 範囲に部材が rejected だけ c. estimate 10,000,000 で userData の空きが十分、workFreeBytes が 2,627,483,648 と 1 少ない値 d. workFreeBytes が十分で userData の空きが 1 少ない値 e. workFreeBytes null で userData の空きが 2,627,483,648 と 1 少ない値"
     expected: "a は錠を取らずに objectsUnsupported。b は noMembers、c・d・e の 1 少ない値は disk で要る空き 2,627,483,648 を添え、どれも錠が空く。c・e のちょうどは通る"
 
@@ -181,7 +181,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:prepare"
     design_ref: "detailed-design.md §20.4.1、functional-design.md §19.4.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "保存済みのラベルが a. 版の合うもの 256 件 b. 全部の版が合わない 3 件 c. 0 件"
     expected: "a は no 1〜255 の 255 件(256 件目を載せない)。b・c は labels 空で通る(labelVersion にしない)"
 
@@ -194,7 +194,7 @@ cases:
     target: "src/main/bim/bim-service.ts"
     design_ref: "detailed-design.md §20.4.1、detailed-design.md §20.2.4"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "設定のボクセル 0.08 で prepare し、その後に 0.1 へ変えてから bim:objectify と bim:commit を呼ぶ"
     expected: "openInput に渡した bimObjects の見出しの conditions のボクセルが 0.08 で、定数の値を持つ。commit した実行の記録の conditions も同じ"
 
@@ -207,7 +207,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:prepare"
     design_ref: "detailed-design.md §20.4.1、detailed-design.md §20.3.2"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. 記録に無い ID b. 却下の対象 c. GLB のファイルが無い対象 d. 合わせた外接箱の長い辺が 20.0 と 20.01 m e. box が objectReadBox と 1e-6 違う f. 正しい 2 つの join"
     expected: "a・b は objectMissing、c は objectUnreadable、d の 20.01 は joinTooLarge、e は rangeMismatch で、どれも錠が空く。d の 20.0 と f は通り、bim:objectify の見出しの targets が対象ごとの blob を指し、その塊が対象の GLB のバイト列"
 
@@ -220,7 +220,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:points、src/main/bim/bim-input.ts"
     design_ref: "detailed-design.md §20.3.1、detailed-design.md §18.4.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. objects の実行で count 10 の × 16(seq 0)、seq 0 の送り直し、× 13(seq 1) b. fit の実行で × 13 と × 16"
     expected: "a の × 16 は bim-work/<runId>/ の points.f32 に 120 バイト・colors.u8 に 30 バイト・labels.u8 に 10 バイト、b の × 13 は points.f32・kinds.u8 へ足す。a の送り直しは書かずに成功で点の数を重ねない。a の × 13・b の × 16 は書かずに失敗(理由 badRange)で、実行の状態を変えない。どれも偽の推論の口の入力の操作を呼ばない"
 
@@ -233,7 +233,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:objectify"
     design_ref: "detailed-design.md §20.4.1、detailed-design.md §20.3.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. objects で送った点 9,999 と 10,000 b. split で 0 点と 1 点 c. 範囲を水平 15 m・上下 1 m 広げた中と外のパノラマ d. run の応答を 45 分、join の応答を 5 分止める"
     expected: "a の 9,999・b の 0 点は投入せずに tooFewPoints で終える。10,000 と 1 点は bimObjects の openInput を 1 回呼ぶ。c は中のパノラマだけが相対で載る。d はそれぞれの上限で timeout、錠が空く"
 
@@ -246,7 +246,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:objectify"
     design_ref: "detailed-design.md §20.3.1、detailed-design.md §20.3.3"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. JobEvent が remove 0.5・cluster 1・mesh(detail 10・ratio 0.3)の後に結果 2 件 b. 結果が ok で objects 空(統計あり)"
     expected: "a は bim:progress が 3 回で mesh に done 3・total 10、戻りが {stats}、状態 fitted。b は noClusters で統計を添え、記録を変えず錠が空く"
 
@@ -259,7 +259,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:commit"
     design_ref: "detailed-design.md §20.3.1、detailed-design.md §20.4.3"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. objects の 3 件を commit b. join を commit c. split を commit d. split の commit の前に対象を他の書き手が消す"
     expected: "a は件数と版。b は changed が残した ID、c は元の ID と新しい ID。d は objectMissing で saveFailed、記録はそのまま"
 
@@ -272,7 +272,7 @@ cases:
     target: "src/main/bim/bim-judge.ts、src/main/ai/ai-service.ts の AiStatus.bim"
     design_ref: "detailed-design.md §20.3.2"
     spec_file: site-vantage/test/main/bim/bim-judge.test.ts
-    implemented: false
+    implemented: true
     input: "requestKinds が a. bimFit・ifcExport・glbExport・bimObjects b. bimObjects なし c. 推論の部品が notInstalled"
     expected: "a は部材もオブジェクトも可。b は部材が可で AiStatus.bim.objects が {available: false, reasons: [objectsUnsupported]}。c は部材が notInstalled で objects も使えない"
 
@@ -285,7 +285,7 @@ cases:
     target: "src/main/settings-store.ts、src/shared/bridge-api.ts の parseSettingsPatch"
     design_ref: "detailed-design.md §20.2.4、functional-design.md §19.12"
     spec_file: site-vantage/test/main/settings-store.test.ts
-    implemented: false
+    implemented: true
     input: "a. objects の無い settings.json b. ボクセルだけ 0.5 c. 接触の距離 0.02・壁の閾値 0.03(組の外れ) d. settings:update で接触の距離だけを 0.03 に(今の壁 0.03) e. settings:update でボクセル 0.08"
     expected: "a は全部既定。b はボクセルだけ既定。c は objects の全部が既定、wallThickness は保つ。d は今の値に当てた組で invalidArgument、保存しない。e は保存する"
 
@@ -298,7 +298,7 @@ cases:
     target: "src/main/ai/provider/inference-provider.ts の REQUEST_KINDS・InputKind・laneOf・JobRequest・checkInputOpen"
     design_ref: "detailed-design.md §20.3.3"
     spec_file: site-vantage/test/main/ai/provider/inference-provider.test.ts
-    implemented: false
+    implemented: true
     input: "bimObjects の開くの見出しで a. laneOf b. 能力に bimObjects が無い c. points.format 1 d. run に range なし e. join の targets 1・2・20・21 件 f. split の targets 2 件・plane なし g. members 10,000・10,001 件 h. labels 255・256 件 i. 点 30,000,000・30,000,001 j. JobRequest の型を expectTypeOf で見る"
     expected: "a は cpu。b は requestKind。e の 2・20 件・g の 10,000・h の 255・i の 30,000,000 は通る。c〜i の他は checkInputOpen が bimInput。j は tier のキーを持たない"
 
@@ -311,7 +311,7 @@ cases:
     target: "src/main/ai/provider/local-provider.ts の openInput・sendInputPart・closeInput・resultPart・queue、src/main/bim/bim-input.ts の結果の枠の読み"
     design_ref: "detailed-design.md §20.3.4、detailed-design.md §20.3.3、detailed-design.md §18.3.4"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
-    implemented: false
+    implemented: true
     input: "偽の推論の部品(127.0.0.1:0)で a. 点 3 の bimObjects を開いて送る b. 結果の塊を、見出しがオブジェクト 2 つの GLB と印の塊の番号、塊が 4 つの枠で返す c. job-progress が {state: running, stage: mesh, ratio: 0.4, detail: 5} を返す d. 閉じた後の run を 45 分止める e. c の途中で取り消す f. gpu の要求の応答を止めている間に bimObjects を開く"
     expected: "a の道が /v1/bim-objects-open・-part・-close で、見出しの points が {count: 3, format: 2}、塊の表の positions 36・colors 12(9 を 4 の倍数へ詰める)・labels 4 バイト。b は GET /v1/bim-objects-result/<requestId>/<seq> で受け、各オブジェクトの GLB と印が番号の塊のバイト列。c は JobEvent に stage mesh・ratio 0.4・detail 5。d は timeout。c・e の本文の requestId が httpId と同じ値。f は gpu の要求の済みを待たずに送られる"
 
@@ -324,8 +324,8 @@ cases:
     target: "src/main/ai/provider/local-provider.ts の能力"
     design_ref: "detailed-design.md §20.7.11"
     spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
-    implemented: false
-    input: "偽の probe の応答が a. 互換の表にある trimesh の版と面張りの子が使える b. 子が使えない c. trimesh の版が表に無い"
+    implemented: true
+    input: "偽の probe の応答が a. 互換の表(BIM_OBJECTS_TRIMESH)にある trimesh の版と bimObjects 真 b. bimObjects 偽 c. trimesh の版が表に無い"
     expected: "a だけ requestKinds に bimObjects がある。b・c は無く、bimFit などの他の種類は変わらない"
 
   - id: UT-2655
@@ -337,7 +337,7 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:cancel"
     design_ref: "detailed-design.md §20.4.1、detailed-design.md §18.4.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. objects の reading で cancel b. objects の fitting の送りの途中で cancel c. objects の fitting(mesh の途中)で cancel d. split の fitted でサイトを閉じる"
     expected: "a は cancel を呼ばず、b・c は開いたジョブの cancel を呼び、a〜c は idle で錠が空き bim-work/<runId>/ が消える。d は結果を捨て記録が変わらない"
 
@@ -350,7 +350,7 @@ cases:
     target: "src/main/bim/bim-objects.ts の結果の確かめ"
     design_ref: "detailed-design.md §20.4.2"
     spec_file: site-vantage/test/main/bim/bim-objects.test.ts
-    implemented: false
+    implemented: true
     input: "a. status tooFewPoints b. status splitTooSmall c. 名前の候補が null d. touching が空 e. split の role が keep と keep f. meshing.depth が小数"
     expected: "a は tooFewPoints、b は splitTooSmall で fitted にしない。c・d は受ける。e・f は inferenceResponse"
 
@@ -363,7 +363,7 @@ cases:
     target: "src/main/bim/bim-object-merge.ts"
     design_ref: "detailed-design.md §20.4.3"
     spec_file: site-vantage/test/main/bim/bim-object-merge.test.ts
-    implemented: false
+    implemented: true
     input: "a. 空の記録(版 null)に 2 件 b. range が floor の実行 c. range が crop の実行 d. 対象 2 つの join で 2 番目の ID が最初と同じ記録の位置にある"
     expected: "a は seq 1・2 と runs 1。b・c はどちらも範囲の箱で判定する。d は最初の ID を残す"
 
@@ -376,7 +376,7 @@ cases:
     target: "src/main/bim/bim-service.ts"
     design_ref: "detailed-design.md §20.4.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "a. objects の reading で bim:fit b. fit の reading で bim:objectify c. objects の fitted で bim:objectify d. idle で bim:objectify"
     expected: "どれも状態を変えずに拒む"
 
@@ -389,6 +389,6 @@ cases:
     target: "src/main/bim/bim-service.ts の bim:prepare"
     design_ref: "detailed-design.md §20.4.1"
     spec_file: site-vantage/test/main/bim/bim-service.test.ts
-    implemented: false
+    implemented: true
     input: "能力・錠・範囲・見積もり・ディスク・newerFormat・使う部材なし・objectMissing・objectUnreadable・joinTooLarge・rangeMismatch のそれぞれで 1 つずつ拒ませる"
     expected: "能力と錠で拒むときは release を呼ばない。他は release をちょうど 1 回呼ぶ"

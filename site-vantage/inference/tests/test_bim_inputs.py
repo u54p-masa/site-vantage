@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import json
 from pathlib import Path
 from typing import Any
 
@@ -55,3 +56,65 @@ def test_ut_2374_disk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(result_frame, "write", full)
     assert fit.run_job(job, 2, lambda *_: None, CancelToken(0)) == 11
+
+
+# ---- オブジェクト化の形 2(詳細設計 §20.3.4・§20.7.1) ----
+
+def _objects_job(tmp_path: Path, n: int, glbs: list[bytes] | None = None, mode: str = "run") -> dict[str, Any]:
+    import bim_room
+
+    rel = np.arange(n * 3, dtype=np.float32).reshape(n, 3)
+    colors = (np.arange(n * 3) % 251).astype(np.uint8).reshape(n, 3)
+    labels = (np.arange(n) % 3).astype(np.uint8)
+    targets = None
+    plane = None
+    if glbs:
+        targets = [{"id": bim_room.member_id(30 + k), "box": {"center": [0, 0, 0], "size": [1, 1, 1], "yaw": 0},
+                    "blob": f"glb-{k}"} for k in range(len(glbs))]
+    if mode == "split":
+        plane = {"point": [0, 0, 0], "normal": [1, 0, 0]}
+    return bim_room.scene_job(tmp_path, rel, colors, [], labels=labels, mode=mode, targets=targets, plane=plane,
+                              glbs=glbs)
+
+
+def test_ut_2769_objects_input(tmp_path: Path) -> None:
+    """UT-2769 形 2 の見出しは塊の表の並びと長さを確かめ、読みが位置・色・ラベルの番号の 3 つの配列と対象の GLB を返す。"""
+    from sv_inference.bim.schema import SchemaError, parse_objects_header
+
+    head = _objects_job(tmp_path / "a", 5)  # a
+    assert [(b["name"], b["length"]) for b in head["blobs"]] == [("positions", 60), ("colors", 16), ("labels", 8)]
+    header = parse_objects_header(head)
+    pos, col, lab, glbs = inputs.load_objects(header, tmp_path / "a" / "input.bin")
+    assert pos.dtype == np.float32 and pos.shape == (5, 3) and pos[4].tolist() == [12.0, 13.0, 14.0]
+    assert col.dtype == np.uint8 and col.shape == (5, 3) and col.reshape(-1).tolist() == list(range(15))
+    assert lab.dtype == np.uint8 and lab.tolist() == [0, 1, 2, 0, 1] and glbs == {}
+    blobs = [b"glTF" + bytes(8) + b"x" * 4, b"glTF" + bytes(12) + b"y" * 4]  # b
+    head = _objects_job(tmp_path / "b", 5, blobs, mode="join")
+    pos, col, lab, glbs = inputs.load_objects(parse_objects_header(head), tmp_path / "b" / "input.bin")
+    assert glbs == {"glb-0": blobs[0], "glb-1": blobs[1]}
+    bad = []
+    c = json.loads(json.dumps(head))
+    c["blobs"][1]["length"] = 15  # c 色を詰めていない
+    bad.append(c)
+    d = json.loads(json.dumps(head))
+    d["blobs"][3]["length"] = 0  # d 長さ 0 の glb の塊
+    bad.append(d)
+    e = json.loads(json.dumps(head))
+    for blob in e["blobs"][3:]:
+        blob["offset"] += 4  # e labels と glb の間に隙間
+    bad.append(e)
+    f = json.loads(json.dumps(head))
+    f["points"]["format"] = 1  # f
+    bad.append(f)
+    g = json.loads(json.dumps(head))
+    g["blobs"][3]["name"] = "other"
+    bad.append(g)
+    h = json.loads(json.dumps(head))
+    h["blobs"] = h["blobs"][:2]
+    bad.append(h)
+    order = json.loads(json.dumps(head))
+    order["targets"] = order["targets"][::-1]
+    bad.append(order)
+    for value in bad:
+        with pytest.raises(SchemaError):
+            parse_objects_header(value)

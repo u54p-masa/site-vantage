@@ -12,7 +12,7 @@ cases:
     target: "inference/src/sv_inference/bim/explain.py の GridIndex"
     design_ref: "detailed-design.md §20.7.3、detailed-design.md §20.9"
     spec_file: site-vantage/inference/tests/test_bim_explain.py
-    implemented: false
+    implemented: true
     input: "x が −0.001・0・0.499・0.5・1.2 の 5 点(y・z は 0.1)に索引を張り、x [0, 0.4] の箱を τ 0.03 広げて引く。原点から (1e6, −1e6, 0) 離した同じ点でも"
     expected: "返す点が x 0・0.499 と −0.001(セル −1 も覆う)で、0.5・1.2 を返さない。遠い座標でも同じ番号の点"
 
@@ -25,7 +25,7 @@ cases:
     target: "inference/src/sv_inference/bim/explain.py の remove(壁)"
     design_ref: "detailed-design.md §20.7.3、functional-design.md §19.4.3"
     spec_file: site-vantage/inference/tests/test_bim_explain.py
-    implemented: false
+    implemented: true
     input: "基準線 (0,0)→(4,0)・厚み 0.2・高さ 0〜3 の壁と、w が 0.1 + 0.03・0.1 + 0.031・0・−0.1 − 0.03 の点、u が −0.001・4.001 の点、z が 3.001 の点。a. 厚みを測った壁 b. 既定値の厚みでパノラマ (2, 3, 1.5)"
     expected: "a は w 0.13・0・−0.13 を外し、0.131・u と z の外を残す。b は w 0.13 と 0 を外し、−0.13(パノラマと反対の側の帯)を残す"
 
@@ -38,7 +38,7 @@ cases:
     target: "inference/src/sv_inference/bim/explain.py の remove(開口)"
     design_ref: "detailed-design.md §20.7.3、functional-design.md §19.4.3"
     spec_file: site-vantage/inference/tests/test_bim_explain.py
-    implemented: false
+    implemented: true
     input: "UT-2721 の壁(厚みを測った)に door(u 0.5・幅 0.9)と opening(u 2.5・幅 1.0)を置き、それぞれの矩形の中で w 0.12 と w 0 の点"
     expected: "door の中の点は外す。opening の中の点は w 0 も残る"
 
@@ -51,7 +51,7 @@ cases:
     target: "inference/src/sv_inference/bim/explain.py の remove(床・天井)"
     design_ref: "detailed-design.md §20.7.3、functional-design.md §19.4.3"
     spec_file: site-vantage/inference/tests/test_bim_explain.py
-    implemented: false
+    implemented: true
     input: "L 字の輪郭 (0,0)(4,0)(4,1)(1,1)(1,4)(0,4)・厚み 0.2 の a. 高さ 0 の床に z 0.03・0.031・−0.2・−0.21 の点 b. 高さ 2.8 の天井に z 2.77・2.769・3.0 の点 c. 凹みの中 (2, 2) の z 0 の点"
     expected: "a は 0.03 と −0.2 を外し、0.031・−0.21 を残す。b は 2.77 と 3.0 を外し、2.769 を残す。c は残る"
 
@@ -64,9 +64,9 @@ cases:
     target: "inference/src/sv_inference/bim/explain.py の remove(柱・配管)"
     design_ref: "detailed-design.md §20.7.3、functional-design.md §19.4.3"
     spec_file: site-vantage/inference/tests/test_bim_explain.py
-    implemented: false
-    input: "a. 0.4 角・angle 45° の角柱の側面の外 0.03・0.031 と断面の中の点 b. 径 0.35 の丸柱の中心から 0.205・0.206 c. 外径 0.1 と 0.4 の配管の軸から 0.06・0.061 と 0.23・0.231、区間の端の外へ 0.001 の点"
-    expected: "a は 0.03 と中を外し 0.031 を残す。b は 0.205 を外す。c は外径 0.1 の τ 0.01 で 0.06、外径 0.4 の τ 0.04 で 0.23 を外す。0.061・0.231・端の外は残る"
+    implemented: true
+    input: "a. 0.4 角・angle 45° の角柱の側面の外 0.03・0.031 と断面の中の点 b. 径 0.35 の丸柱の中心から 0.205・0.206 c. 外径 0.1 と 0.4 の配管の軸から 0.06・0.061 と 0.24・0.241、区間の端の外へ 0.001 の点"
+    expected: "a は 0.03 と中を外し 0.031 を残す。b は 0.205 を外す。c は外径 0.1 の τ 0.01 で 0.06(0.05 + 0.01)、外径 0.4 の τ 0.04 で 0.24(0.2 + 0.04)を外す。0.061・0.241・端の外は残る"
 
   - id: UT-2725
     type: blackbox
@@ -77,7 +77,7 @@ cases:
     target: "inference/src/sv_inference/bim/explain.py の remove"
     design_ref: "detailed-design.md §20.7.2、detailed-design.md §20.7.3"
     spec_file: site-vantage/inference/tests/test_bim_explain.py
-    implemented: false
+    implemented: true
     input: "壁 1・床 1・柱 1 と床の上の箱(0.4 m 立方、間隔 2 cm)の点。壁と床の両方の域に入る角の点を含める"
     expected: "残りの番号が箱の点(床から τ の帯の点を除く)。数が壁・床・柱ごとで、両方に入る点は 1 回だけ数える"
 
@@ -90,7 +90,7 @@ cases:
     target: "inference/src/sv_inference/bim/clusters.py の split"
     design_ref: "detailed-design.md §20.7.4、functional-design.md §19.4.4"
     spec_file: site-vantage/inference/tests/test_bim_clusters.py
-    implemented: false
+    implemented: true
     input: "ボクセル 0.05・捨てる点の数 1 で、各 10 点の群 2 つを a. 頂点だけで接するボクセル(番号の差 (1,1,1)) b. 面で接するボクセル c. 間に空のボクセル 1 つ(番号の差 2)に置く。d. 2 つの群を 1e4 m 離す。負の座標でも"
     expected: "a・b は 1 塊。c・d は 2 塊。d で密な 3 次元の配列を作らずに終わる。負の座標で同じ分かれ方"
 
@@ -103,7 +103,7 @@ cases:
     target: "inference/src/sv_inference/bim/clusters.py"
     design_ref: "detailed-design.md §20.7.4、functional-design.md §19.4.4"
     spec_file: site-vantage/inference/tests/test_bim_clusters.py
-    implemented: false
+    implemented: true
     input: "捨てる点の数 500 で、点 499・500・1,200 の離れた塊 3 つ"
     expected: "塊が 500 と 1,200 の 2 つ。統計の捨てた塊 1・点 499"
 
@@ -116,7 +116,7 @@ cases:
     target: "inference/src/sv_inference/bim/clusters.py"
     design_ref: "detailed-design.md §20.7.4、functional-design.md §19.4.4"
     spec_file: site-vantage/inference/tests/test_bim_clusters.py
-    implemented: false
+    implemented: true
     input: "a. 長さ 20.0 と 20.05 の細い棒の塊 b. 2 cm のボクセルの数の上限を 1,000 に差し替え、2 cm のボクセル 1,000 と 1,001 を占める塊"
     expected: "a の 20.0 と b の 1,000 は塊になる。20.05 と 1,001 は作らず、統計の飛ばした塊の tooLarge が 2"
 
@@ -129,7 +129,7 @@ cases:
     target: "inference/src/sv_inference/bim/clusters.py の並び"
     design_ref: "detailed-design.md §20.7.4"
     spec_file: site-vantage/inference/tests/test_bim_clusters.py
-    implemented: false
+    implemented: true
     input: "a. 点 600・800・600 の塊(600 の 2 つはボクセルの番号の大小を決めて置く) b. 点 500 の塊 201 個"
     expected: "a の順が 800・番号の小さい 600・大きい 600。b は 200 個を返し、統計の上限で作らなかった数が 1"
 
@@ -142,7 +142,7 @@ cases:
     target: "inference/src/sv_inference/bim/contact.py の面の列"
     design_ref: "detailed-design.md §20.7.5、functional-design.md §19.4.5"
     spec_file: site-vantage/inference/tests/test_bim_contact.py
-    implemented: false
+    implemented: true
     input: "a. 厚みを測った壁(opening 1) b. 既定値の厚みの壁とパノラマ c. 床と天井 d. 角柱 e. 丸柱 f. 配管"
     expected: "a は wall+・wall− の 2 面で、外形の除く矩形が opening。b は見えた側の 1 面。c は floor(上の面)と ceiling(下の面)。d は column0〜column3。e・f は 0 面。法線が部屋の側"
 
@@ -155,7 +155,7 @@ cases:
     target: "inference/src/sv_inference/bim/contact.py の接触の点"
     design_ref: "detailed-design.md §20.7.5、functional-design.md §19.4.5"
     spec_file: site-vantage/inference/tests/test_bim_contact.py
-    implemented: false
+    implemented: true
     input: "高さ 0 の床 [0,4]² に、z が 0・0.001・0.05・0.0501・−0.01 の点と、z 0.02 で (4.01, 2) の外形の外の点"
     expected: "接触の点は 0.001 と 0.05 だけ"
 
@@ -168,7 +168,7 @@ cases:
     target: "inference/src/sv_inference/bim/contact.py の supplement"
     design_ref: "detailed-design.md §20.7.5、functional-design.md §19.4.5"
     spec_file: site-vantage/inference/tests/test_bim_contact.py
-    implemented: false
+    implemented: true
     input: "接触の点の数 50 で、床に接触の点 50 と、壁に接触の点 49 の塊"
     expected: "接している部材が床の ID だけ。補う点が床の上にだけあり、面ごとの補った点の数が床だけ正の値"
 
@@ -181,7 +181,7 @@ cases:
     target: "inference/src/sv_inference/bim/contact.py の格子と足元の領域"
     design_ref: "detailed-design.md §20.7.5、functional-design.md §19.4.5"
     spec_file: site-vantage/inference/tests/test_bim_contact.py
-    implemented: false
+    implemented: true
     input: "格子 0.02 で、a. 1.0 × 0.6 の箱の側面の下端の帯(z 0.031〜0.05)の点だけ b. 0.1 角の脚 4 本(間隔 0.5)の下端の帯の点 c. a の帯に 2 セルと 3 セルの切れ目を入れる"
     expected: "a は足元のセルの数が 1,500(50 × 30)から周の 1 列(160)以内の差。b は 4 つの小さな領域で、脚の間を埋めない。c の 2 セルは閉じて a と同じ。3 セルは閉じないがつながりが 1 つのままで、凸包で底は埋まる"
 
@@ -194,7 +194,7 @@ cases:
     target: "inference/src/sv_inference/bim/contact.py の足元の領域"
     design_ref: "detailed-design.md §20.7.5、detailed-design.md §20.13"
     spec_file: site-vantage/inference/tests/test_bim_contact.py
-    implemented: false
+    implemented: true
     input: "格子 0.02 で、a. 射影 2 点 b. x 軸に沿って一直線に並ぶ 20 点 のつながり"
     expected: "どちらも例外を出さず、足元が閉じた後のセル(b は 1 列のセル)"
 
@@ -207,7 +207,7 @@ cases:
     target: "inference/src/sv_inference/bim/contact.py の補う点"
     design_ref: "detailed-design.md §20.7.5、functional-design.md §19.4.5"
     spec_file: site-vantage/inference/tests/test_bim_contact.py
-    implemented: false
+    implemented: true
     input: "a. 高さ 0 の床に接する箱 b. 高さ 2.8 の天井に接する箱 c. 西の壁(見えた面 x = 0、部屋の側 +x)に付く箱 d. 角柱の側面に接する箱"
     expected: "補う点が a は z 0 で法線 (0,0,−1)、b は z 2.8 で (0,0,+1)、c は x 0 で (−1,0,0)、d は側面の上で面の奥の向き。全部に補った点の印、色が無い。位置が格子の間隔の倍数 + 半分"
 
@@ -220,7 +220,7 @@ cases:
     target: "inference/src/sv_inference/bim/objview.py の select"
     design_ref: "detailed-design.md §20.7.6、functional-design.md §19.4.6"
     spec_file: site-vantage/inference/tests/test_bim_objview.py
-    implemented: false
+    implemented: true
     input: "代表の点 1,000 の塊と、外接箱から 15.0・15.01 m のパノラマ、見えの割合が 0.2・0.19 になるよう遮る板を置いたパノラマ、割合が同じで距離の違う 2 枚、割合 1 のパノラマ 10 枚"
     expected: "見本が等間隔の 200 点。15.01 と 0.19 を選ばない。同じ割合は近いほうが先。選ぶのは 8 枚まで"
 
@@ -233,7 +233,7 @@ cases:
     target: "inference/src/sv_inference/bim/objview.py の奥行きの格子"
     design_ref: "detailed-design.md §20.7.6、detailed-design.md §20.13、functional-design.md §19.4.6"
     spec_file: site-vantage/inference/tests/test_bim_objview.py
-    implemented: false
+    implemented: true
     input: "a. inference/tests/vectors/bim-object-depth.json の全例(点・パノラマの位置・上限の距離 radius = 範囲の箱の最も遠い角までの距離)で格子を作る b. 説明済みとして外した点を含む範囲で作る c. 作業の置き場を tmp_path にして 2 つの塊で使う"
     expected: "a は格子の形が (1024, 2048) で、全例の画素ごとの最も近い距離と点の数がベクトルの期待と一致する(UT-2707 と同じファイル)。ベクトルに上限の距離の外の点・0.5 m 未満の点・同じ画素の同じ距離の 2 点・256 点を超える画素がある。b の外した点も数える。c は np.memmap のファイルが 1 つで、2 つ目の塊で作り直さない"
 
@@ -246,7 +246,7 @@ cases:
     target: "inference/src/sv_inference/bim/objview.py、objmesh.py"
     design_ref: "detailed-design.md §20.7.6"
     spec_file: site-vantage/inference/tests/test_bim_objview.py
-    implemented: false
+    implemented: true
     input: "パノラマが 1 つも無い要求と、全部が遮られたパノラマ 2 枚の要求で、床の上の箱をオブジェクト化する"
     expected: "どちらもオブジェクトが 1 つで evidence.membrane が null。統計の膜を判定しなかった塊が 1"
 
@@ -259,7 +259,7 @@ cases:
     target: "inference/src/sv_inference/bim/objmesh.py の build"
     design_ref: "detailed-design.md §20.7.7、functional-design.md §19.4.6"
     spec_file: site-vantage/inference/tests/test_bim_objmesh.py
-    implemented: false
+    implemented: true
     input: "0.4 m 立方の箱の床に接しない 5 面の点(間隔 1 cm、色を面ごとに決める)と contact.supplement の補う点、パノラマ 2 つで build する"
     expected: "面が 1〜3,000。z が下端 + 1 cm 以内の面の重心の 90% 以上に印のビット 1、上面には無い。頂点の z の最小が −0.2 に 1 cm 以内。頂点の色が面の色のどれか。使った深さを返す"
 
@@ -272,7 +272,7 @@ cases:
     target: "inference/src/sv_inference/bim/objmesh.py の色と印"
     design_ref: "detailed-design.md §20.7.7"
     spec_file: site-vantage/inference/tests/test_bim_objmesh.py
-    implemented: false
+    implemented: true
     input: "決めた頂点 3 つの面 2 つと、代表の点・補う点を直接渡して色と印の段だけを呼ぶ。面 A は 3 頂点とも補う点が最も近い、面 B は 1 頂点だけ代表の点が最も近い"
     expected: "面 A だけにビット 1。A の頂点の色も補う点でなく代表の点の最も近いものの色"
 
@@ -285,7 +285,7 @@ cases:
     target: "inference/src/sv_inference/bim/objmesh.py の簡略化"
     design_ref: "detailed-design.md §20.7.7、detailed-design.md §20.13"
     spec_file: site-vantage/inference/tests/test_bim_objmesh.py
-    implemented: false
+    implemented: true
     input: "a. 面 3,000 の形 b. 面 8,000 の形で、+x の側の元の面にだけ塞いだ疑いのビット 2 を付ける"
     expected: "a は簡略化せず simplified 偽。b は面が 3,000 以下で simplified 真、ビット 2 の面の重心がどれも x > 0 の側"
 
@@ -298,7 +298,7 @@ cases:
     target: "inference/src/sv_inference/bim/objmesh.py の切り落とし・深さ"
     design_ref: "detailed-design.md §20.7.7"
     spec_file: site-vantage/inference/tests/test_bim_objmesh.py
-    implemented: false
+    implemented: true
     input: "a. 1.0 × 0.6 × 0.8 の箱の点(面張りが外へはみ出すよう雑音を足す) b. 0.3 m と 2.0 m の箱"
     expected: "a は全頂点が広げた箱(各辺 + 0.1)の中で、切った後の面の印が、切り落としの関数が返す元の面の番号の面の印と一致する。b は深さがメッシュ化の §16.5.4 の式に長い辺 0.5 m と 2.2 m を入れた値"
 
@@ -311,7 +311,7 @@ cases:
     target: "inference/src/sv_inference/bim/objmesh.py の間引きと法線"
     design_ref: "detailed-design.md §20.7.7、functional-design.md §19.4.6"
     spec_file: site-vantage/inference/tests/test_bim_objmesh.py
-    implemented: false
+    implemented: true
     input: "球の点(半径 0.3、間隔 1 cm)と底の補う点、パノラマなし"
     expected: "代表の点の法線と、重心から点への向きの内積がすべて正。補う点の法線が渡した (0,0,−1) のまま。補う点のあるボクセルにも代表の点が残る"
 
@@ -324,7 +324,7 @@ cases:
     target: "inference/src/sv_inference/bim/objworker.py"
     design_ref: "detailed-design.md §20.7.2、detailed-design.md §20.11"
     spec_file: site-vantage/inference/tests/test_bim_objworker.py
-    implemented: false
+    implemented: true
     input: "塊の時間の上限を 1 秒にした条件で、2 番目の塊でだけ眠る試験用の build を孫に渡し、塊 3 つを流す"
     expected: "1・3 番目のオブジェクトができ、統計の飛ばした塊の timeout が 1。孫のプロセスの ID が 2 番目の後で変わる。終わった後に孫が残らない"
 
@@ -337,7 +337,7 @@ cases:
     target: "inference/src/sv_inference/bim/objworker.py、objects.py"
     design_ref: "detailed-design.md §20.7.2"
     spec_file: site-vantage/inference/tests/test_bim_objworker.py
-    implemented: false
+    implemented: true
     input: "a. 1 番目の塊で例外、2 番目で面 0 を返す build で塊 3 つ b. 全部の塊で例外"
     expected: "a はオブジェクト 1 つで、統計の failed 1・empty 1。b は status ok・objects 空で failed 3"
 
@@ -350,7 +350,7 @@ cases:
     target: "inference/src/sv_inference/bim/naming.py の min_area_box"
     design_ref: "detailed-design.md §20.7.8、functional-design.md §19.5.2"
     spec_file: site-vantage/inference/tests/test_bim_naming.py
-    implemented: false
+    implemented: true
     input: "a. 0.5 × 0.5 を 30° 回した正方形の点 b. 1.0 × 0.6 を 120° 回した矩形の点 c. 1.0 × 0.6 を 0° で、z 0.1〜0.9 の点。原点から (1e6, −1e6) 離した同じ点でも"
     expected: "a は yaw 30°・size 0.5・0.5。b は yaw 30°で x と y の辺を入れ替えた size (0.6, 1.0)。c は yaw 0・size (1.0, 0.6, 0.8)・center.z 0.5。どれも 1e-6 以内で、遠い座標でも同じ"
 
@@ -363,7 +363,7 @@ cases:
     target: "inference/src/sv_inference/bim/naming.py の名前の候補"
     design_ref: "detailed-design.md §20.7.8、functional-design.md §19.4.7"
     spec_file: site-vantage/inference/tests/test_bim_naming.py
-    implemented: false
+    implemented: true
     input: "閾値 0.5 で、点 1,000 のラベルの番号が a. 3 が 500・0 が 500 b. 3 が 499 c. 2 と 5 が 500 ずつ d. 全部 0"
     expected: "a は {no: 3, ratio: 0.5}。b・d は null。c は {no: 2, ratio: 0.5}"
 
@@ -376,7 +376,7 @@ cases:
     target: "inference/src/sv_inference/bim/naming.py の確度と根拠"
     design_ref: "detailed-design.md §20.7.8、functional-design.md §19.4.7"
     spec_file: site-vantage/inference/tests/test_bim_naming.py
-    implemented: false
+    implemented: true
     input: "a. 代表の点 1,000・補完の面の面積の割合 0.25・名前の候補の割合 0.6 b. 代表の点 4,000・補完 0・候補なし c. 面積の違う 2 面のうち大きい面(面積 3)だけが補完の形(全体 4)"
     expected: "a は 0.4 × 0.5 + 0.4 × 0.75 + 0.2 × 0.6 = 0.62。b は 0.5 × 1 + 0.5 × 1 = 1.0。c の filledRatio は 0.75。evidence の repPoints・labelRatio・filled が渡した値"
 
@@ -389,7 +389,7 @@ cases:
     target: "inference/src/sv_inference/bim/explain.py"
     design_ref: "detailed-design.md §20.7.3"
     spec_file: site-vantage/inference/tests/test_bim_explain.py
-    implemented: false
+    implemented: true
     input: "a. 箱が覆うセルに点が 1 つも無い部材 b. 既定値の厚みの壁でパノラマが無く範囲の中心が −w の側 c. パノラマが w の正の側と負の側に 1 つずつで、近いのが負の側 d. 部材 0 件"
     expected: "a は外す点 0。b・c は −w の側だけを広げる。d は全点が残り、数が全種類 0"
 
@@ -402,7 +402,7 @@ cases:
     target: "inference/src/sv_inference/bim/clusters.py"
     design_ref: "detailed-design.md §20.7.4"
     spec_file: site-vantage/inference/tests/test_bim_clusters.py
-    implemented: false
+    implemented: true
     input: "a. 残りの点 0 b. 1 つのボクセルに 600 点 c. 全部の塊が捨てる点の数に満たない"
     expected: "a・c は塊 0(例外を出さない)。b は塊 1"
 
@@ -415,7 +415,7 @@ cases:
     target: "inference/src/sv_inference/bim/contact.py"
     design_ref: "detailed-design.md §20.7.5"
     spec_file: site-vantage/inference/tests/test_bim_contact.py
-    implemented: false
+    implemented: true
     input: "a. どの面にも接しない宙の塊 b. 接触の点が全面で閾値の未満 c. 外接矩形の中だが L 字の床の凹みに射影が入る点"
     expected: "a・b は補う点 0・接している部材なし。c は接触の点に入らない"
 
@@ -428,7 +428,7 @@ cases:
     target: "inference/src/sv_inference/bim/objview.py"
     design_ref: "detailed-design.md §20.7.6"
     spec_file: site-vantage/inference/tests/test_bim_objview.py
-    implemented: false
+    implemented: true
     input: "a. 外接箱からちょうど 15 m のパノラマ b. 見えの割合がちょうど 0.2 c. 代表の点 50 の塊"
     expected: "a・b は候補と選びに入る。c は見本が 50 点"
 
@@ -441,6 +441,6 @@ cases:
     target: "inference/src/sv_inference/bim/naming.py"
     design_ref: "detailed-design.md §20.7.8"
     spec_file: site-vantage/inference/tests/test_bim_naming.py
-    implemented: false
+    implemented: true
     input: "a. 塊の点の水平の範囲より 2 cm 外に補う点がある min_area_box b. 補う点が無い min_area_box c. labels の表が空の要求"
     expected: "a は外接箱が補う点を含み、b より辺が長い。c は名前の候補が null で、確度が候補なしの式"

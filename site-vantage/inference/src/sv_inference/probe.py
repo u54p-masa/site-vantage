@@ -113,6 +113,12 @@ def library_version(name: str, loader: Callable[[str], Any] | None = None) -> st
         return None
 
 
+def bim_objects_ready(open3d: str | None, trimesh: str | None) -> bool:
+    """オブジェクト化の塊の面張りの子と孫(メッシュ化の段の関数・Open3D)と GLB の読み書き(trimesh)が使えるか
+    (詳細設計 §20.7.11)。どちらかの版が読めなければ偽。"""
+    return open3d is not None and trimesh is not None
+
+
 def depth_weights(models: dict[str, dict[str, Any]]) -> bool:
     """深度推定の重みがそろっているか(候補のどれかの取るファイルがそろう)。"""
     return any(models.get(model_id, {}).get("complete") for model_id in DEPTH_MODEL_IDS)
@@ -195,13 +201,16 @@ def run_probe(root: Path, hf_home: Path | None, *, loader: Callable[[], Any] = i
         tag = None
     report = torch_report(loader)
     models = models_report(manifest, hf_home)
+    o3d = open3d_version(open3d)
+    trimesh = library("trimesh")
     return {"devices": report["devices"], "driverCuda": driver(), "torch": report["torch"],
             "cudaAvailable": report["cudaAvailable"],
             "llama": {"tag": tag, "ok": tag is not None and tag == expected},
-            "ramMiB": ram(), "models": models, "open3d": open3d_version(open3d),
+            "ramMiB": ram(), "models": models, "open3d": o3d,
             "depthWeights": depth_weights(models), "workFreeBytes": free(root), "meshLod": mesh_lod_limits(),
             "ocr": ocr_report(root / "ocr", ocr_output),
-            "ifcopenshell": library("ifcopenshell"), "trimesh": library("trimesh")}
+            "ifcopenshell": library("ifcopenshell"), "trimesh": trimesh,
+            "bimObjects": bim_objects_ready(o3d, trimesh)}
 
 
 def main(root: Path, hf_home: Path | None, stdout: IO[str]) -> int:

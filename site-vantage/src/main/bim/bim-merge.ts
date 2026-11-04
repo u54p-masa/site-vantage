@@ -4,6 +4,7 @@
 import {
   BIM_LIMITS,
   isBimKind,
+  type BimFitRunRecord,
   type BimFittedMember,
   type BimMember,
   type BimNextSeq,
@@ -26,7 +27,7 @@ const isFitMember = (m: { readonly kind: string }): m is BimMember => isBimKind(
  */
 export function mergeRun(
   record: BimRecord,
-  run: Omit<BimRunRecord, 'counts'>,
+  run: Omit<BimFitRunRecord, 'counts'>,
   rangeBox: CropBox,
   fitted: readonly BimFittedMember[],
   newId: () => string,
@@ -65,6 +66,6 @@ export function mergeRun(
   }
   const counts: BimRunCounts = { added: added.length, replaced, skipped };
   // 4. 実行の記録を先頭に足し、古いものから捨てる。
-  const runs = [{ ...clone(run), counts } as BimRunRecord, ...record.runs].slice(0, BIM_LIMITS.runs);
+  const runs: BimRunRecord[] = [{ ...clone(run), counts }, ...record.runs].slice(0, BIM_LIMITS.runs);
   return { record: { ...record, members: [...kept, ...added], nextSeq: nextSeq as BimNextSeq, runs }, counts };
 }

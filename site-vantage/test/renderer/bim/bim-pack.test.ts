@@ -70,3 +70,20 @@ describe('UT-2291 ラベルは元の番号を昇順の列で引き、優先の�
     expect(kindsOf(chunk)).toEqual([0, 0, 0, 1, 4]);
   });
 });
+
+describe('UT-2699 形 2 のラベルの番号は優先の順の列で番号の小さいほうを採り、当たらなければ 0。色は表示の色付けでない元の RGB', () => {
+  it('UT-2699 番号 1 が [1, 2]、番号 3 が [0, 1] の 4 点は [3, 1, 1, 0]、色は渡した元の色', () => {
+    const packer = new BimPacker([0, 0, 0], { center: [0, 0, 0], size: [10, 10, 10], yaw: 0 }, { '1': IDENTITY }, undefined, 2);
+    // 優先の順(番号の小さいほうが先)。
+    const labels = [
+      { kind: 1, indices: new Uint32Array([1, 2]) },
+      { kind: 3, indices: new Uint32Array([0, 1]) },
+    ];
+    const colors = new Uint8Array([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120]);
+    packer.add(1, [0, 0, 0], 4, new Float32Array(12), null, labels, colors);
+    const c = packer.finish().chunk!;
+    expect(c.bytes.byteLength).toBe(4 * 16);
+    expect([...c.bytes.subarray(4 * 15)]).toEqual([3, 1, 1, 0]);
+    expect([...c.bytes.subarray(4 * 12, 4 * 15)]).toEqual([...colors]);
+  });
+});

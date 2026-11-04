@@ -135,6 +135,7 @@ function makeBridge(over: Partial<{ [K in keyof BimRunBridge]: BimRunBridge[K] }
     bimPrepare: rec('bimPrepare', over.bimPrepare ?? (async () => ok(PREPARED))),
     bimPoints: rec('bimPoints', over.bimPoints ?? (async () => ok(undefined))),
     bimFit: rec('bimFit', over.bimFit ?? (async () => ok(FITTED))),
+    bimObjectify: rec('bimObjectify', over.bimObjectify ?? (async () => ok(FITTED))),
     bimCommit: rec('bimCommit', over.bimCommit ?? (async () => ok(COMMITTED))),
     bimCancel: rec('bimCancel', over.bimCancel ?? (async () => ok(undefined))),
     bimDiscard: rec('bimDiscard', over.bimDiscard ?? (async () => ok(undefined))),
@@ -214,7 +215,8 @@ describe('UT-2294 BimRun は見積もり → prepare → begin → node → poin
     const r = await t.run.start();
     const w = t.workers[0]!;
     expect(r.kind).toBe('committed');
-    const prepare = t.calls.find((c) => c.name === 'bimPrepare')!.arg as { estimate: number };
+    const prepare = t.calls.find((c) => c.name === 'bimPrepare')!.arg as { kind: string; estimate: number };
+    expect(prepare.kind).toBe('fit');
     expect(prepare.estimate).toBe(175_000);
     expect(t.log.options[0]!.budgetBytes).toBe(BIM_READ_BUDGET_BYTES);
     const sent = w.sent.map((m) => m.type);
@@ -593,5 +595,95 @@ describe('UT-W1231 BimRun の段ごとの取り消しの分岐', () => {
     commit.resolve(ok(COMMITTED));
     expect((await outcome).kind).toBe('committed');
     expect(t.order()).not.toContain('bimCancel');
+  });
+});
+
+describe('UT-2700 BimRun(objects)は prepare → ラベルの読み込み → 形 2 の begin → node → points → finish → objectify → commit → load の順', () => {
+  it('UT-2700 bim:prepare が labels 2 つを返し、worker が塊 2 つと done を返す', async () => {
+    const files: Record<string, Uint8Array> = {
+      L1: await encodeLabelPoints([{ dataset: 7, nodes: [{ name: 'r0', indices: Uint32Array.from([0]) }] }], plainZip),
+      L2: await encodeLabelPoints([{ dataset: 7, nodes: [{ name: 'r0', indices: Uint32Array.from([0, 1]) }] }], plainZip),
+    };
+    let chunks = 0;
+    const t = setup(names(2), {
+      input: { job: { kind: 'objects' } },
+      bridge: {
+        // 表の順は番号の順に並べ直す(no 2 を先に返しても labels:load は no 1 から)。
+        bimPrepare: async () => ok({ ...PREPARED, labels: [{ no: 2, labelId: 'L2', name: 'shelf' }, { no: 1, labelId: 'L1', name: 'cabinet' }] }),
+        bimCommit: async () => ok({ version: 'v3', added: 2, replaced: 0, skipped: 0 }),
+        labelsLoad: async (_h, id) => ok(files[id]!),
+      },
+      script: (m, post) => {
+        if (m.type === 'node') {
+          post({ type: 'chunk', generation: m.generation, seq: chunks++, count: 4, bytes: new Uint8Array(4 * 16) });
+          post({ type: 'ack', generation: m.generation, nodes: 1, points: 2 });
+        }
+        if (m.type === 'finish') post({ type: 'done', generation: m.generation, chunks: 2, points: 8 });
+      },
+    });
+    const r = await t.run.start();
+    expect(r.kind).toBe('committed');
+    const prepare = t.calls.find((c) => c.name === 'bimPrepare')!.arg as Record<string, unknown>;
+    expect(prepare['kind']).toBe('objects');
+    expect(Object.hasOwn(prepare, 'labels')).toBe(false);
+    expect(t.calls.filter((c) => c.name === 'labelsLoad').map((c) => c.arg)).toEqual([1, 1]);
+    expect(t.calls.filter((c) => c.name === 'labelsLoad').length).toBe(2);
+    expect(t.order()).toEqual(['bimPrepare', 'labelsLoad', 'labelsLoad', 'createWorker', 'bimPoints', 'bimPoints', 'bimObjectify', 'bimCommit']);
+    expect(t.order()).not.toContain('bimFit');
+    const w = t.workers[0]!;
+    expect(w.sent.map((m) => m.type)).toEqual(['begin', 'node', 'node', 'finish']);
+    const begin = w.sent[0] as Extract<BimWorkerRequest, { type: 'begin' }>;
+    expect(begin.format).toBe(2);
+    // ノードのラベルは番号の小さいほうが先(no 1 の cabinet・no 2 の shelf)で、元の色を添える。
+    const n0 = w.sent[1] as Extract<BimWorkerRequest, { type: 'node' }>;
+    expect(n0.labels.map((l) => ({ kind: l.kind, indices: [...l.indices] }))).toEqual([
+      { kind: 1, indices: [0] },
+      { kind: 2, indices: [0, 1] },
+    ]);
+    expect(n0.colors).toBeInstanceOf(Uint8Array);
+    expect(n0.colors!.length).toBe(n0.points * 3);
+    // 読み取りは元の色を読む形で頼む。
+    expect(t.log.options[0]!.colors).toBe(true);
+    // 終わりに bim.service へ読み直しを知らせる。
+    expect(t.changed).toHaveBeenCalled();
+    expect(r.kind === 'committed' && r.committed.version).toBe('v3');
+  });
+
+  it('UT-2700 面張りの進みは bim:progress の done・total を持ち、全体の棒は 3 : 1 : 1 : 5', async () => {
+    const gate = deferred<Result<BimFitted>>();
+    const t = setup(names(1), { input: { job: { kind: 'objects' } }, bridge: { bimObjectify: () => gate.promise } });
+    const p = t.run.start();
+    await flush();
+    expect(t.run.state()).toBe('fitting');
+    t.run.onProgress({ runId: RUN_ID, stage: 'mesh', ratio: 0.5, done: 5, total: 10 });
+    expect(t.run.progress()).toMatchObject({ stage: 'mesh', done: 5, total: 10, overall: 0.75 });
+    t.run.onProgress({ runId: RUN_ID, stage: 'remove', ratio: 0.5 });
+    expect(t.run.progress().overall).toBeCloseTo(0.35, 12);
+    gate.resolve(ok(FITTED));
+    await p;
+  });
+});
+
+describe('UT-2701 BimRun(join・split)は objectReadBox を範囲の箱として読み、prepare に ids か id と plane を載せる', () => {
+  const box = { center: [1, 2, 0.5] as [number, number, number], size: [1.2, 0.8, 1.0] as [number, number, number], yaw: 0 };
+  const A = '40000000-0000-4000-8000-00000000000a';
+  const B = '40000000-0000-4000-8000-00000000000b';
+
+  it('UT-2701 a 対象 2 つの join は {kind: join, ids(チェックした順), box, estimate}', async () => {
+    const t = setup(names(1), { input: { range: { kind: 'crop', box }, job: { kind: 'join', ids: [B, A] } }, bridge: { bimCommit: async () => ok({ version: 'v4', changed: [B] }) } });
+    const r = await t.run.start();
+    expect(r.kind).toBe('committed');
+    expect(t.calls.find((c) => c.name === 'bimPrepare')!.arg).toEqual({ handle: 1, kind: 'join', ids: [B, A], box, estimate: 100_000 });
+    const begin = t.workers[0]!.sent[0] as Extract<BimWorkerRequest, { type: 'begin' }>;
+    expect(begin.range).toEqual({ center: [1 - 10, 2 - 20, 0.5 - 1], size: box.size, yaw: 0 });
+    expect(t.order().slice(-2)).toEqual(['bimObjectify', 'bimCommit']);
+  });
+
+  it('UT-2701 b 対象 1 つと平面の split は {kind: split, id, plane: {point, normal}, box, estimate}', async () => {
+    const plane = { point: [1, 2, 0.5] as [number, number, number], normal: [1, 0, 0] as [number, number, number] };
+    const t = setup(names(1), { input: { range: { kind: 'crop', box }, job: { kind: 'split', id: A, plane } }, bridge: { bimCommit: async () => ok({ version: 'v5', changed: [A, B] }) } });
+    await t.run.start();
+    expect(t.calls.find((c) => c.name === 'bimPrepare')!.arg).toEqual({ handle: 1, kind: 'split', id: A, plane, box, estimate: 100_000 });
+    expect(t.order().slice(-2)).toEqual(['bimObjectify', 'bimCommit']);
   });
 });

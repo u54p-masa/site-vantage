@@ -1,13 +1,14 @@
-// 部材の書き出しの組み立て(詳細設計 §18.4.4・§18.2.5、機能設計 §17.7・§17.9.7)。出す部材と階の組み立て、階の割り当て storeyOf、
+// 部材の書き出しの組み立て(詳細設計 §18.4.4・§18.2.5・§20.4.5、機能設計 §17.7・§17.9.7・§19.10)。出す部材と階の組み立て、階の割り当て storeyOf、
 // GlobalId の UUID(UUIDv5)、ifcExport・glbExport の payload、既定のファイル名、一時のファイルからの置き換え。
 // 錠・推論の口・保存のダイアログの段取りは BimService が持つ。payload にインスタンスの鍵・サイト ID・パスを載せない(UUID だけ)。
 import { createHash, randomUUID } from 'node:crypto';
 import { open, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { BIM_COLORS, type BimKindNameKey, type BimMember } from '../../shared/bim-api.ts';
+import { BIM_COLORS, type BimKindNameKey, type BimMember, type BimRecordMember } from '../../shared/bim-api.ts';
+import { type BimObject, objectDisplayName } from '../../shared/bim-object-api.ts';
 import type { FloorView } from '../../shared/bridge-api.ts';
 import { type Result, err, ok } from '../../shared/result.ts';
-import type { ExportMember, GlbExportPayload, IfcExportPayload } from '../ai/provider/inference-provider.ts';
+import type { ExportMember, ExportObject, GlbExportPayload, IfcExportPayload } from '../ai/provider/inference-provider.ts';
 import { instanceKey } from '../model3d/local-paths.ts';
 
 /** サイトの名前空間の元の固定の UUID(§18.2.5)。変えると全部の GlobalId が変わる。 */
@@ -24,8 +25,22 @@ export interface ExportStorey {
   readonly elevation: number;
 }
 
-/** 出す部材(承認と人が直した)。 */
-export const exportable = (members: readonly BimMember[]): BimMember[] => members.filter((m) => m.state === 'approved' || m.state === 'edited');
+const settled = (m: BimRecordMember): boolean => m.state === 'approved' || m.state === 'edited';
+
+/** 出す部材(承認と人が直した。オブジェクトを除く)。 */
+export const exportable = (members: readonly BimRecordMember[]): BimMember[] => members.filter((m): m is BimMember => m.kind !== 'object' && settled(m));
+
+/** 出すオブジェクトの候補(承認と人が直した。ファイルの照合は呼び手が行う。§20.4.5)。 */
+export const exportableObjects = (members: readonly BimRecordMember[]): BimObject[] => members.filter((m): m is BimObject => m.kind === 'object' && settled(m));
+
+/** オブジェクトの下端(外接箱の下端 center.z − size.z / 2。§20.4.5)。 */
+export const objectBottom = (o: Pick<BimObject, 'box'>): number => o.box.center[2] - o.box.size[2] / 2;
+
+/** 書き出すオブジェクトと記録に属するファイルの GLB。 */
+export interface ExportObjectInput {
+  readonly object: BimObject;
+  readonly glb: Uint8Array;
+}
 
 /** 部材の下端(壁と柱は bottom、床と天井は height、配管は折れ線の最も低い z)。 */
 export function memberBottom(m: Pick<BimMember, 'kind' | 'params'>): number {
@@ -43,9 +58,9 @@ export function memberBottom(m: Pick<BimMember, 'kind' | 'params'>): number {
 }
 
 /** site model の階の列から階を組む。階の無いサイトは「階 1」(高さは出す部材の下端の最小)の 1 つ。 */
-export function exportStoreys(floors: readonly FloorView[], members: readonly BimMember[]): ExportStorey[] {
+export function exportStoreys(floors: readonly FloorView[], members: readonly BimMember[], objects: readonly Pick<BimObject, 'box'>[] = []): ExportStorey[] {
   if (floors.length === 0) {
-    const bottoms = members.map(memberBottom);
+    const bottoms = [...members.map(memberBottom), ...objects.map(objectBottom)];
     return [{ key: 's0', building: '', name: DEFAULT_STOREY_NAME, elevation: bottoms.length === 0 ? 0 : Math.min(...bottoms) }];
   }
   return floors.map((f, i) => ({ key: `s${i}`, building: f.building ?? '', name: f.name, elevation: f.floor }));
@@ -53,7 +68,14 @@ export function exportStoreys(floors: readonly FloorView[], members: readonly Bi
 
 /** 下端 + 0.05 m 以下に床がある階のうち床が最も高いもの。無ければ床の最も低い階。 */
 export function storeyOf(m: Pick<BimMember, 'kind' | 'params'>, storeys: readonly ExportStorey[]): ExportStorey {
-  const limit = memberBottom(m) + STOREY_MARGIN + 1e-9;
+  return storeyAt(memberBottom(m), storeys);
+}
+
+/** オブジェクトの階(外接箱の下端で storeyOf と同じ規則。§20.4.5)。 */
+export const objectStoreyOf = (o: Pick<BimObject, 'box'>, storeys: readonly ExportStorey[]): ExportStorey => storeyAt(objectBottom(o), storeys);
+
+function storeyAt(bottom: number, storeys: readonly ExportStorey[]): ExportStorey {
+  const limit = bottom + STOREY_MARGIN + 1e-9;
   let best: ExportStorey | null = null;
   let lowest = storeys[0]!;
   for (const s of storeys) {
@@ -83,7 +105,12 @@ export const storeyName = (s: ExportStorey): string => `storey:${s.building}\u00
  * 要素の鍵 → UUID の表。鍵は project・site・building:<建物名>・storey:<階の key>・<部材の ID>・<部材の ID>/opening:<開口の ID>・
  * <部材の ID>/fill:<開口の ID>(door・window だけ)・<部材の ID>/segment:<区間の番号>。
  */
-export function exportGuids(scope: { readonly instanceUrl: string; readonly siteId: number }, storeys: readonly ExportStorey[], members: readonly BimMember[]): Record<string, string> {
+export function exportGuids(
+  scope: { readonly instanceUrl: string; readonly siteId: number },
+  storeys: readonly ExportStorey[],
+  members: readonly BimMember[],
+  objects: readonly Pick<BimObject, 'id'>[] = [],
+): Record<string, string> {
   const ns = uuidV5(SV_IFC_NAMESPACE, `${instanceKey(scope.instanceUrl)}/${scope.siteId}`);
   const out: Record<string, string> = { project: uuidV5(ns, 'project'), site: uuidV5(ns, 'site') };
   for (const s of storeys) {
@@ -100,6 +127,8 @@ export function exportGuids(scope: { readonly instanceUrl: string; readonly site
     }
     if (m.kind === 'pipe') for (let i = 0; i + 1 < m.params.axis.length; i++) out[`${m.id}/segment:${i}`] = uuidV5(m.id, `segment:${i}`);
   }
+  // オブジェクトの GlobalId はオブジェクトの ID の UUID(§20.4.5)。
+  for (const o of objects) out[o.id] = o.id;
   return out;
 }
 
@@ -116,29 +145,51 @@ const exportMember = (m: BimMember, storeyKey?: string): ExportMember => ({
   ...(storeyKey === undefined ? {} : { storeyKey }),
 });
 
-/** 表示名(種類の名前 + 通し番号)。 */
-export const displayNames = (members: readonly BimMember[], kindNames: Readonly<Record<BimKindNameKey, string>>): Record<string, string> =>
-  Object.fromEntries(members.map((m) => [m.id, `${kindNames[m.kind]} ${m.seq}`]));
+/** 表示名(部材は種類の名前 + 通し番号、オブジェクトは objectDisplayName に kindNames.object を渡したもの)。 */
+export const displayNames = (members: readonly BimMember[], kindNames: Readonly<Record<BimKindNameKey, string>>, objects: readonly BimObject[] = []): Record<string, string> => ({
+  ...Object.fromEntries(members.map((m) => [m.id, `${kindNames[m.kind]} ${m.seq}`])),
+  ...Object.fromEntries(objects.map((o) => [o.id, objectDisplayName(o, kindNames.object)])),
+});
+
+const base64 = (bytes: Uint8Array): string => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
+const boxOf = (o: BimObject): ExportObject['box'] => ({ center: [...o.box.center], size: [...o.box.size], yaw: o.box.yaw });
 
 export function ifcPayload(spec: {
   readonly scope: { readonly instanceUrl: string; readonly siteId: number };
   readonly siteName: string;
   readonly floors: readonly FloorView[];
   readonly members: readonly BimMember[];
+  readonly objects?: readonly ExportObjectInput[];
   readonly kindNames: Readonly<Record<BimKindNameKey, string>>;
 }): IfcExportPayload {
-  const storeys = exportStoreys(spec.floors, spec.members);
+  const inputs = spec.objects ?? [];
+  const objects = inputs.map((x) => x.object);
+  const storeys = exportStoreys(spec.floors, spec.members, objects);
   return {
     members: spec.members.map((m) => exportMember(m, storeyOf(m, storeys).key)),
+    objects: inputs.map(({ object: o, glb }) => ({
+      id: o.id,
+      name: objectDisplayName(o, spec.kindNames.object),
+      state: o.state,
+      confidence: o.evidence.confidence,
+      points: o.points,
+      touching: [...o.touching],
+      labelName: o.nameCandidate?.name ?? null,
+      external: { ...o.external },
+      box: boxOf(o),
+      storeyKey: objectStoreyOf(o, storeys).key,
+      glb: base64(glb),
+    })),
     storeys,
     siteName: spec.siteName,
-    guids: exportGuids(spec.scope, storeys, spec.members),
-    names: displayNames(spec.members, spec.kindNames),
+    guids: exportGuids(spec.scope, storeys, spec.members, objects),
+    names: displayNames(spec.members, spec.kindNames, objects),
   };
 }
 
-export const glbPayload = (members: readonly BimMember[], kindNames: Readonly<Record<BimKindNameKey, string>>): GlbExportPayload => ({
+export const glbPayload = (members: readonly BimMember[], objects: readonly ExportObjectInput[], kindNames: Readonly<Record<BimKindNameKey, string>>): GlbExportPayload => ({
   members: members.map((m) => exportMember(m)),
+  objects: objects.map(({ object: o, glb }) => ({ id: o.id, name: objectDisplayName(o, kindNames.object), box: boxOf(o), glb: base64(glb) })),
   names: displayNames(members, kindNames),
   colors: { ...BIM_COLORS },
 });

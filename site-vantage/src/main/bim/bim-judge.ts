@@ -17,12 +17,15 @@ export interface BimJudgeInput {
 
 const MIB = 1024 * 1024;
 
+/** 部材の当てはめが使えて、requestKinds に bimObjects が無ければオブジェクト化だけ objectsUnsupported(§20.3.2)。 */
 export function judgeBim(input: BimJudgeInput): AiBimStatus {
-  const no = (reason: BimReason): AiBimStatus => ({ usable: false, reasons: [reason] });
+  // 部材の当てはめが使えないときは、オブジェクト化も同じ理由で使えない。
+  const no = (reason: BimReason): AiBimStatus => ({ usable: false, reasons: [reason], objects: { available: false, reasons: [reason] } });
   const { caps } = input;
   if (!input.installed || (caps !== null && caps.reasons.includes('notInstalled'))) return no('notInstalled');
   if (caps === null) return no('probing');
   if (caps.ramMiB !== undefined && caps.ramMiB * MIB < CHECK_MIN_MEMORY_BYTES) return no('cpuFormUnusable');
   if (!BIM_REQUEST_KINDS.every((k) => caps.requestKinds.includes(k))) return no('bimUnsupported');
-  return { usable: true, reasons: [] };
+  const objects = caps.requestKinds.includes('bimObjects') ? { available: true, reasons: [] } : { available: false, reasons: ['objectsUnsupported' as const] };
+  return { usable: true, reasons: [], objects };
 }

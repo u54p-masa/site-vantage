@@ -1,9 +1,10 @@
-// 合成の部屋の IFC を web-ifc で読む(詳細設計 §18.11、機能設計 §17.14.2)。読む IFC と期待の数は pytest(UT-2393)が
+// 合成の部屋の IFC を web-ifc で読む(詳細設計 §18.11・§20.11、機能設計 §17.14.2・§19.13)。オブジェクトの IFC は pytest(UT-2783)が bim-room-objects.ifc に書く。読む IFC と期待の数は pytest(UT-2393)が
 // inference/tests/out/ に書く。流す順は pytest の後に vitest。どちらかのファイルが無ければ skip せずに失敗する(流し忘れた回を緑にしないため)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  IFCBUILDINGELEMENTPROXY,
   IFCBUILDINGSTOREY,
   IFCCOLUMN,
   IFCDOOR,
@@ -12,6 +13,7 @@ import {
   IFCRELCONTAINEDINSPATIALSTRUCTURE,
   IFCRELFILLSELEMENT,
   IFCRELVOIDSELEMENT,
+  IFCTRIANGULATEDFACESET,
   IFCWALL,
   IFCWINDOW,
   IfcAPI,
@@ -83,6 +85,45 @@ describe('UT-2394 合成の部屋の IFC を web-ifc で開いて、要素の種
 
       const door = api.GetLine(model, doors[0]!) as { OverallWidth: { value: number } | null };
       expect(Math.abs(door.OverallWidth!.value - 0.9)).toBeLessThanOrEqual(0.05);
+    } finally {
+      api.CloseModel(model);
+    }
+  });
+});
+
+describe('UT-2784 合成の部屋のオブジェクトの IFC を web-ifc で開いて、Proxy・階・名前・形を読める', () => {
+  it('UT-2784 IfcBuildingElementProxy が 3 つで 1 つの階に入り、箱 A の名前が cabinet、どれも三角形の面の形を持つ', async () => {
+    const bytes = readFileSync(join(OUT, 'bim-room-objects.ifc'));
+    const api = new IfcAPI();
+    api.SetWasmPath(join(process.cwd(), 'node_modules/web-ifc/'), true);
+    await api.Init(undefined, true);
+    const model = api.OpenModel(new Uint8Array(bytes));
+    try {
+      const ids = (type: number): number[] => {
+        const v = api.GetLineIDsWithType(model, type);
+        return Array.from({ length: v.size() }, (_, i) => v.get(i));
+      };
+      const proxies = ids(IFCBUILDINGELEMENTPROXY);
+      expect(proxies.length).toBe(3);
+      const storeys = ids(IFCBUILDINGSTOREY);
+      expect(storeys.length).toBe(1);
+      const contained = new Map<number, number>();
+      for (const rel of ids(IFCRELCONTAINEDINSPATIALSTRUCTURE)) {
+        const line = api.GetLine(model, rel) as { RelatedElements: Ref[]; RelatingStructure: Ref };
+        for (const e of refsOf(line.RelatedElements)) contained.set(e, refOf(line.RelatingStructure)!);
+      }
+      for (const p of proxies) expect(contained.get(p)).toBe(storeys[0]);
+      const names = proxies.map((p) => (api.GetLine(model, p) as { Name: { value: string } | null }).Name?.value ?? null);
+      expect(names).toContain('cabinet');
+      // 形の表現: 製品の形 → 表現の列 → 項目に IfcTriangulatedFaceSet。
+      const faceSets = new Set(ids(IFCTRIANGULATEDFACESET));
+      expect(faceSets.size).toBeGreaterThanOrEqual(3);
+      for (const p of proxies) {
+        const line = api.GetLine(model, p) as { Representation: Ref };
+        const shape = api.GetLine(model, refOf(line.Representation)!) as { Representations: Ref[] };
+        const items = refsOf(shape.Representations).flatMap((r) => refsOf((api.GetLine(model, r) as { Items: Ref[] }).Items));
+        expect(items.some((i) => faceSets.has(i))).toBe(true);
+      }
     } finally {
       api.CloseModel(model);
     }

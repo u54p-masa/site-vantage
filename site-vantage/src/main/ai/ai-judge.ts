@@ -38,6 +38,8 @@ export interface ProbeResult {
   /** 読み込めた IfcOpenShell・trimesh の版(部材の当てはめ。詳細設計 §18.7.11)。読めなければ null、今までの推論の部品は省く。 */
   readonly ifcopenshell?: string | null;
   readonly trimesh?: string | null;
+  /** メッシュ化の面張りの子がオブジェクト化(--mode bim-objects)を受けるか(詳細設計 §20.7.11)。今までの推論の部品は省く。 */
+  readonly bimObjects?: boolean;
 }
 
 /** 調べの結末。null(判定の入力)はまだ調べていない・調べている最中。 */
@@ -227,6 +229,8 @@ export function parseProbeResult(v: unknown): ProbeResult | null {
   const ifc = v['ifcopenshell'];
   const tri = v['trimesh'];
   if ((ifc !== undefined && ifc !== null && !shortText(ifc)) || (tri !== undefined && tri !== null && !shortText(tri))) return null;
+  const objects = v['bimObjects'];
+  if (objects !== undefined && typeof objects !== 'boolean') return null;
   return {
     devices: devices as ProbeDevice[],
     driverCuda: driver as string | null,
@@ -241,6 +245,7 @@ export function parseProbeResult(v: unknown): ProbeResult | null {
     ...(lod === undefined ? {} : { meshLod: lod === null ? null : { inputBytesMax: lod['inputBytesMax'] as number, facesMax: lod['facesMax'] as number } }),
     ...(ifc === undefined ? {} : { ifcopenshell: ifc as string | null }),
     ...(tri === undefined ? {} : { trimesh: tri as string | null }),
+    ...(objects === undefined ? {} : { bimObjects: objects }),
   };
 }
 

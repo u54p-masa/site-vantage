@@ -162,7 +162,11 @@ describe('parseSettingsPatch', () => {
       plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] },
       mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 },
       meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' },
-      bim: { wallThickness: 0.15, slabThickness: 0.2 },
+      bim: {
+        wallThickness: 0.15,
+        slabThickness: 0.2,
+        objects: { explainWall: 0.03, explainColumn: 0.03, explainPipeRatio: 0.1, explainPipeMin: 0.01, voxel: 0.05, minClusterPoints: 500, contactDistance: 0.05, contactPoints: 50, fillGrid: 0.02, nameRatio: 0.5 },
+      },
     });
   });
 });

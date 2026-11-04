@@ -67,7 +67,7 @@ cases:
     spec_file: site-vantage/test/renderer/bim/bim-run.test.ts
     implemented: true
     input: "範囲と交わるノード 3 つ(点 100,000 で boxFraction 1・0.5・0.25)を返す偽の読み取りで実行を始め、worker が塊 2 つと done を返す"
-    expected: "bim:prepare の estimate が 175,000。begin が形 1。呼びの順が prepare・begin・node 3 回・bim:points 2 回(seq 0・1)・finish・bim:fit・bim:commit。終わりに worker を terminate し、bim.service へ読み直しを知らせる"
+    expected: "bim:prepare の kind が fit・estimate が 175,000。begin が形 1。呼びの順が prepare・begin・node 3 回・bim:points 2 回(seq 0・1)・finish・bim:fit・bim:commit。終わりに worker を terminate し、bim.service へ読み直しを知らせる"
 
   - id: UT-2295
     type: blackbox

@@ -640,10 +640,10 @@ describe('UT-2250 錠の持ち主に bim があり、AiStatus に bim の可否�
     await flushAll();
     const usable = service.aiStatus();
     if (!usable.ok) throw new Error('ok のはず');
-    expect(usable.value.bim).toEqual({ usable: true, reasons: [] });
+    expect(usable.value.bim).toMatchObject({ usable: true, reasons: [] });
     admin.set({ installed: false });
     const none = service.aiStatus();
-    expect(none.ok && none.value.bim).toEqual({ usable: false, reasons: ['notInstalled'] });
+    expect(none.ok && none.value.bim).toEqual({ usable: false, reasons: ['notInstalled'], objects: { available: false, reasons: ['notInstalled'] } });
     const lease = lock.acquire('bim');
     const running = service.aiStatus();
     expect(running.ok && running.value.running).toBe('bim');

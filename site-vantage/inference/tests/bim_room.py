@@ -8,6 +8,9 @@
 - 見え: 点ごとに、2 つのパノラマのどちらかから、面の表から見え(法線との内積が正)、線分が他の要素の形(柱・配管の
   円柱と角柱の箱、H 形鋼の柱の 3 つの箱)に解析的に遮られないものだけを残す。開口の側面は、線分が壁の内側の面を
   開口の矩形の中で横切ることも求める。東の壁の外側の面は見えの判定をしない(廊下から見えた形)。
+- 箱の足し分(詳細設計 §20.8): `boxes`(`fixtures/bim-room-objects.json`)を渡すと、箱の接する面を除く面に面ごとの色の
+  点を置き、箱の下の床と箱の裏の壁の点を作らず、箱を他の要素と箱の面の見えを遮るものに加える。`object_labels` が
+  真なら定義の `labels` の箱の点にラベルの番号を付けた列を返す(部材の種類のラベルとは別の列)。
 - 揺らしと雑音: 面の上で間隔の半分まで一様にずらし(格子とボクセルの境の重なりで面ごとの点の密度が偏り、外れ値の除きが
   一部の面を消すのを避ける)、面の法線の向きに `default_rng(seed)` の正規分布を足す。ラベル: 出どころの要素の種類(H 形鋼の柱は定義の
   `labelKind`)、開口の側面と開口の縁から 5 cm の壁の点は door・window。定義の割合の点を同じ乱数で別の種類へ替える。
@@ -25,6 +28,7 @@ from typing import Any
 import numpy as np
 
 FIXTURE = Path(__file__).parent / "fixtures" / "bim-room.json"
+OBJECTS_FIXTURE = Path(__file__).parent / "fixtures" / "bim-room-objects.json"
 LABELS = {"wall": 1, "floor": 2, "ceiling": 3, "column": 4, "pipe": 5, "door": 6, "window": 7}
 LABEL_KINDS = ["wall", "floor", "ceiling", "column", "pipe", "door", "window"]
 EDGE_BAND = 0.05
@@ -47,7 +51,22 @@ CONDITIONS: dict[str, float] = {
 }
 
 
+# main の BIM_OBJECTS_DEFAULTS と BIM_OBJECTS_CONSTANTS(詳細設計 §20.9)
+OBJECT_CONDITIONS: dict[str, float] = {
+    "explainWall": 0.03, "explainColumn": 0.03, "explainPipeRatio": 0.1, "explainPipeMin": 0.01, "voxel": 0.05,
+    "minClusterPoints": 500, "contactDistance": 0.05, "contactPoints": 50, "fillGrid": 0.02, "nameRatio": 0.5,
+    "seed": 0, "indexGrid": 0.5, "boxMargin": 0.1, "tooLargeEdge": 20, "tooLargePoints": 2_000_000, "maxObjects": 200,
+    "repVoxel": 0.02, "densityQuantile": 0.01, "markDistance": 0.05, "maxFaces": 3000, "membraneRange": 15,
+    "visibilitySamples": 200, "visibleRatio": 0.2, "membranePanoramas": 8, "occupancyCell": 0.05,
+    "occupancySkip": 0.1, "depthNear": 0.5, "clusterTimeout": 300,
+}
+
+
 def load_spec(path: Path = FIXTURE) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def load_boxes(path: Path = OBJECTS_FIXTURE) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -59,6 +78,9 @@ class Room:
     truth: list[dict[str, Any]]  # 定義の要素(params は origin からの相対)
     normals: np.ndarray  # (n, 3) 面の法線(試験の確かめ用)
     reveal: np.ndarray  # (n,) bool 開口の側面の点
+    object_labels: np.ndarray | None = None  # (n,) uint8 箱の足し分のラベルの番号(object_labels が真のとき)
+    colors: np.ndarray | None = None  # (n, 3) uint8(箱の足し分を渡したとき)
+    face: np.ndarray | None = None  # (n,) int16 箱の面の番号(箱 b の面 f は 6b + f、箱でない点は −1)
 
 
 # ---- 面の点 ----
@@ -208,6 +230,51 @@ def _occluders(spec: dict[str, Any]) -> list[tuple[int, int, str, Any]]:
     return out
 
 
+BOX_FACES = ("top", "bottom", "+x", "-x", "+y", "-y")
+
+
+def box_frame(box: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """箱の中心(3 次元)・局所の x・y 軸(サイトの軸)。"""
+    yaw = math.radians(box["yaw"])
+    ex = np.array([math.cos(yaw), math.sin(yaw), 0.0])
+    ey = np.array([-math.sin(yaw), math.cos(yaw), 0.0])
+    center = np.array([*box["center"], box["bottom"] + box["size"][2] / 2])
+    return center, ex, ey
+
+
+def inside_box(points: np.ndarray, box: dict[str, Any], margin: float = 0.0) -> np.ndarray:
+    center, ex, ey = box_frame(box)
+    rel = np.asarray(points, dtype=np.float64) - center
+    local = np.stack([rel @ ex, rel @ ey, rel[:, 2]], axis=1)
+    return np.all(np.abs(local) <= np.asarray(box["size"]) / 2 + margin, axis=1)
+
+
+def _box_patches(k: int, b: int, box: dict[str, Any], h: float) -> list[tuple[np.ndarray, np.ndarray, int]]:
+    """箱の接しない面の点・法線・面の番号。"""
+    center, ex, ey = box_frame(box)
+    ez = np.array([0.0, 0.0, 1.0])
+    sx, sy, sz = box["size"]
+    faces = {"top": (center + ez * sz / 2, ex, sx, ey, sy, ez), "bottom": (center - ez * sz / 2, ex, sx, ey, sy, -ez),
+             "+x": (center + ex * sx / 2, ey, sy, ez, sz, ex), "-x": (center - ex * sx / 2, ey, sy, ez, sz, -ex),
+             "+y": (center + ey * sy / 2, ex, sx, ez, sz, ey), "-y": (center - ey * sy / 2, ex, sx, ez, sz, -ey)}
+    out = []
+    for f, name in enumerate(BOX_FACES):
+        if name in box["contact"]:
+            continue
+        mid, e1, l1, e2, l2, n = faces[name]
+        q, _ = _rect(mid - e1 * l1 / 2 - e2 * l2 / 2, e1, l1, e2, l2, h)
+        out.append((q, np.tile(n, (len(q), 1)), 6 * b + f))
+    return out
+
+
+def _hit_obox(p: np.ndarray, q: np.ndarray, box: dict[str, Any]) -> np.ndarray:
+    center, ex, ey = box_frame(box)
+    rot = np.stack([ex, ey, np.array([0.0, 0.0, 1.0])])
+    half = np.asarray(box["size"], dtype=np.float64) / 2
+    lp, lq = (p - center) @ rot.T, (q - center) @ rot.T
+    return _hit_box(lp, lq, (np.zeros(2), half[:2], -half[2], half[2]))
+
+
 def _hit_box(p: np.ndarray, q: np.ndarray, box: tuple[np.ndarray, np.ndarray, float, float]) -> np.ndarray:
     c, half, z0, z1 = box
     lo = np.array([c[0] - half[0], c[1] - half[1], z0])
@@ -272,7 +339,12 @@ def _visible(patch: _Patch, panoramas: np.ndarray, occluders: list[tuple[int, in
                     break
                 if k == patch.element and (patch.own_box is None or sub == patch.own_box):
                     continue
-                hit = _hit_box(start_p, q, value) if shape == "box" else _hit_cylinder(start_p, q, value)
+                if shape == "box":
+                    hit = _hit_box(start_p, q, value)
+                elif shape == "obox":
+                    hit = _hit_obox(start_p, q, value)
+                else:
+                    hit = _hit_cylinder(start_p, q, value)
                 ok &= ~hit
             seen |= ok
         out[start:start + len(p)] = seen
@@ -280,11 +352,16 @@ def _visible(patch: _Patch, panoramas: np.ndarray, occluders: list[tuple[int, in
 
 
 def generate_room(spec: dict[str, Any], *, labels: bool, spacing: float | None = None,
-                  seed: int | None = None) -> Room:
+                  seed: int | None = None, boxes: dict[str, Any] | None = None, object_labels: bool = False) -> Room:
     h = float(spec["spacing"] if spacing is None else spacing)
     rng = np.random.default_rng(int(spec["seed"] if seed is None else seed))
     panos = np.array([p["position"] for p in spec["panoramas"]], dtype=np.float64)
     occluders = _occluders(spec)
+    extra = boxes  # 下の H 形鋼の柱の箱の列と名前が重なるので控える
+    box_list = list(extra["boxes"]) if extra is not None else []
+    first_box = len(spec["elements"])
+    for b, box in enumerate(box_list):
+        occluders.append((first_box + b, 0, "obox", box))
     patches: list[_Patch] = []
     for k, el in enumerate(spec["elements"]):
         p = el["params"]
@@ -318,14 +395,27 @@ def generate_room(spec: dict[str, Any], *, labels: bool, spacing: float | None =
             for a, b, dia in zip(axis[:-1], axis[1:], p["diameters"]):
                 q, n = _cylinder(a, b, dia / 2, h)
                 patches.append(_Patch(q, n, np.full(len(q), label, np.uint8), k))
-    pts, nrm, lab, src, rev = [], [], [], [], []
+    faces_of: list[int] = []
+    for b, box in enumerate(box_list):
+        for q, n, f in _box_patches(first_box + b, b, box, h):
+            patches.append(_Patch(q, n, np.zeros(len(q), np.uint8), first_box + b))
+            faces_of.append(f)
+    hidden_by = {el["name"]: k for k, el in enumerate(spec["elements"])}
+    pts, nrm, lab, src, rev, fac = [], [], [], [], [], []
+    box_patch = 0
     for patch in patches:
         keep = _visible(patch, panos, occluders) if patch.visibility else np.ones(len(patch.points), bool)
+        for box in box_list:  # 箱の下の床・箱の裏の壁(接する面の向こう)の点は作らない
+            if patch.element == hidden_by[box["contactMember"]]:
+                keep &= ~inside_box(patch.points, box, 1e-9)
+        is_box = patch.element >= first_box
         pts.append(patch.points[keep])
         nrm.append(patch.normals[keep])
         lab.append(patch.label[keep])
         src.append(np.full(int(keep.sum()), patch.element, dtype=np.int16))
         rev.append(np.full(int(keep.sum()), patch.reveal_of is not None))
+        fac.append(np.full(int(keep.sum()), faces_of[box_patch] if is_box else -1, dtype=np.int16))
+        box_patch += int(is_box)
     points = np.vstack(pts)
     normals = np.vstack(nrm)
     label_arr = np.concatenate(lab).astype(np.uint8)
@@ -343,8 +433,23 @@ def generate_room(spec: dict[str, Any], *, labels: bool, spacing: float | None =
     if not labels:
         label_arr = np.zeros(len(points), dtype=np.uint8)
     origin = np.asarray(spec["origin"], dtype=np.float64)
-    return Room(points + origin, label_arr, np.concatenate(src), list(spec["elements"]), normals,
+    room = Room(points + origin, label_arr, np.concatenate(src), list(spec["elements"]), normals,
                 np.concatenate(rev))
+    if extra is not None:
+        source = room.source
+        face = np.concatenate(fac)
+        colors = np.tile(np.asarray(extra["elementColor"], dtype=np.uint8), (len(points), 1))
+        for b, box in enumerate(box_list):
+            for f, name in enumerate(BOX_FACES):
+                colors[face == 6 * b + f] = box["colors"][name]
+        room.colors, room.face = colors, face
+        if object_labels:
+            obj = np.zeros(len(points), dtype=np.uint8)
+            names = [box["name"] for box in box_list]
+            for entry in extra["labels"]:
+                obj[source == first_box + names.index(entry["box"])] = entry["no"]
+            room.object_labels = obj
+    return room
 
 
 def panoramas(spec: dict[str, Any]) -> list[dict[str, Any]]:
@@ -474,4 +579,118 @@ def sample_job(job_dir: Path) -> dict[str, Any]:
     job_dir.mkdir(parents=True, exist_ok=True)
     (job_dir / "header.json").write_text(json.dumps(header), encoding="utf-8")
     (job_dir / "input.bin").write_bytes(small_body(pts, np.zeros(len(pts), np.uint8)))
+    return header
+
+
+# ---- オブジェクト化の要求(詳細設計 §20.8。真の要素をそのまま固めた部材として渡す) ----
+
+def member_id(k: int) -> str:
+    return f"00000000-0000-4000-8000-{k + 1:012d}"
+
+
+def objects_members(spec: dict[str, Any]) -> list[dict[str, Any]]:
+    """定義の要素を固めた部材(`{id, kind, params, defaultThickness}`。origin からの相対)。"""
+    return [{"id": member_id(k), "kind": el["kind"], "params": el["params"], "defaultThickness": False}
+            for k, el in enumerate(spec["elements"])]
+
+
+def objects_header(points: np.ndarray, spec: dict[str, Any], *, labels: list[dict[str, Any]] | None = None,
+                   conditions: dict[str, float] | None = None, mode: str = "run",
+                   targets: list[dict[str, Any]] | None = None, plane: dict[str, Any] | None = None,
+                   glb_lengths: list[int] | None = None, members: list[dict[str, Any]] | None = None,
+                   panoramas: list[list[float]] | None = None) -> dict[str, Any]:
+    from sv_inference.bim.schema import objects_layout
+
+    origin = np.asarray(spec["origin"], dtype=np.float64)
+    rel = np.asarray(points, dtype=np.float64) - origin
+    head: dict[str, Any] = {
+        "version": 1, "origin": origin.tolist(), "mode": mode,
+        "members": objects_members(spec) if members is None else members, "labels": labels or [],
+        "conditions": dict(conditions or OBJECT_CONDITIONS),
+        "panoramas": [{"position": list(p)} for p in (panoramas if panoramas is not None
+                                                       else [p["position"] for p in spec["panoramas"]])],
+        "threads": 1, "points": {"count": int(len(points)), "format": 2}, "blobs": objects_layout(len(points),
+                                                                                                    glb_lengths)}
+    if mode == "run":
+        lo, hi = rel.min(axis=0), rel.max(axis=0)
+        head["range"] = {"center": ((lo + hi) / 2).tolist(), "size": (hi - lo + 0.2).tolist(), "yaw": 0.0}
+    if targets is not None:
+        head["targets"] = targets
+    if plane is not None:
+        head["plane"] = plane
+    return head
+
+
+def objects_body(rel: np.ndarray, colors: np.ndarray, labels: np.ndarray, glbs: list[bytes] | None = None) -> bytes:
+    """形 2 の入力(位置・色・ラベルの番号と対象の GLB を、u8 と GLB は 4 の倍数へ 0 で詰める)。"""
+    def pad(b: bytes) -> bytes:
+        return b + bytes((-len(b)) % 4)
+
+    out = np.ascontiguousarray(rel, dtype="<f4").tobytes() + pad(np.asarray(colors, np.uint8).tobytes()) \
+        + pad(np.asarray(labels, np.uint8).tobytes())
+    return out + b"".join(pad(g) for g in (glbs or []))
+
+
+def write_objects_job(job_dir: Path, header: dict[str, Any], rel: np.ndarray, colors: np.ndarray,
+                      labels: np.ndarray, glbs: list[bytes] | None = None) -> None:
+    job_dir.mkdir(parents=True, exist_ok=True)
+    (job_dir / "header.json").write_text(json.dumps(header), encoding="utf-8")
+    (job_dir / "input.bin").write_bytes(objects_body(rel, colors, labels, glbs))
+
+
+def box_points(center: tuple[float, float, float], size: tuple[float, float, float], spacing: float,
+               skip: tuple[str, ...] = ("bottom",), colors: dict[str, list[int]] | None = None
+               ) -> tuple[np.ndarray, np.ndarray]:
+    """軸にそろえた箱(中心・3 辺)の skip 以外の面の格子の点と、面ごとの色(既定は面の番号で決めた色)。"""
+    spec = {"name": "box", "center": list(center[:2]), "size": list(size), "yaw": 0, "bottom": center[2] - size[2] / 2,
+            "contact": list(skip)}
+    pts, cols = [], []
+    for q, _, f in _box_patches(0, 0, spec, spacing):
+        pts.append(q)
+        name = BOX_FACES[f]
+        cols.append(np.tile(np.asarray((colors or {}).get(name, [40 * f + 20, 200 - 30 * f, 90]), np.uint8),
+                            (len(q), 1)))
+    return np.vstack(pts), np.vstack(cols)
+
+
+def floor_scene(boxes: list[tuple[tuple[float, float, float], tuple[float, float, float]]], spacing: float = 0.02,
+                extent: float = 6.0, wall: bool = False) -> tuple[np.ndarray, np.ndarray, list[dict[str, Any]]]:
+    """床(extent 四方、z = 0)と床の上の箱(床に接しない 5 面)、任意で y = 0 の壁の点・色・固めた部材(origin 0)。
+    箱の下の床の点は作らない。"""
+    x, y = np.meshgrid(np.arange(spacing / 2, extent, spacing), np.arange(spacing / 2, extent, spacing))
+    floor = np.stack([x.ravel(), y.ravel(), np.zeros(x.size)], axis=1)
+    pts, cols = [], []
+    for center, size in boxes:
+        hidden = (np.abs(floor[:, 0] - center[0]) <= size[0] / 2) & (np.abs(floor[:, 1] - center[1]) <= size[1] / 2)
+        floor = floor[~hidden]
+        p, c = box_points((center[0], center[1], size[2] / 2), size, spacing)
+        pts.append(p)
+        cols.append(c)
+    members = [{"id": member_id(0), "kind": "floor", "defaultThickness": False,
+                "params": {"outline": [[0.0, 0.0], [extent, 0.0], [extent, extent], [0.0, extent]], "height": 0.0,
+                           "thickness": 0.2}}]
+    pts.insert(0, floor)
+    cols.insert(0, np.full((len(floor), 3), 150, np.uint8))
+    if wall:
+        u, z = np.meshgrid(np.arange(spacing / 2, extent, spacing), np.arange(spacing / 2, 2.5, spacing))
+        pts.append(np.stack([u.ravel(), np.zeros(u.size), z.ravel()], axis=1))
+        cols.append(np.full((u.size, 3), 120, np.uint8))
+        members.append({"id": member_id(1), "kind": "wall", "defaultThickness": False,
+                        "params": {"start": [0.0, -0.075], "end": [extent, -0.075], "thickness": 0.15, "bottom": 0.0,
+                                   "top": 2.5, "openings": []}})
+    return np.vstack(pts), np.vstack(cols), members
+
+
+def scene_job(job_dir: Path, points: np.ndarray, colors: np.ndarray, members: list[dict[str, Any]], *,
+              panoramas: list[list[float]] | None = None, labels: np.ndarray | None = None,
+              label_table: list[dict[str, Any]] | None = None, conditions: dict[str, float] | None = None,
+              mode: str = "run", targets: list[dict[str, Any]] | None = None, plane: dict[str, Any] | None = None,
+              glbs: list[bytes] | None = None) -> dict[str, Any]:
+    """小さな形のオブジェクト化のジョブの置き場(origin 0)を書き、見出しを返す。"""
+    spec = {"origin": [0.0, 0.0, 0.0], "elements": [], "panoramas": []}
+    header = objects_header(points, spec, labels=label_table, conditions=conditions, mode=mode, targets=targets,
+                            plane=plane, glb_lengths=[len(g) for g in glbs or []], members=members,
+                            panoramas=[[3.0, 3.0, 1.5]] if panoramas is None else panoramas)
+    write_objects_job(job_dir, header, points, colors,
+                      np.zeros(len(points), np.uint8) if labels is None else labels, glbs)
     return header

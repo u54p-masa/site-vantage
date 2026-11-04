@@ -1702,7 +1702,10 @@
       "segment": "分割",
       "fit": "当てはめ",
       "save": "保存しています",
-      "export": "書き出しています"
+      "export": "書き出しています",
+      "remove": "点の除去",
+      "cluster": "塊の分割",
+      "mesh": "面張り"
     },
     "progressLine": "{percent} %・送った点 {points}",
     "cancel": "取り消し",
@@ -1719,7 +1722,8 @@
       "failed": "当てはめられませんでした: {reason}",
       "saveFailed": "結果を保存できませんでした: {reason}",
       "exported": "{count} 件の部材を書き出しました",
-      "exportFailed": "書き出せませんでした: {reason}"
+      "exportFailed": "書き出せませんでした: {reason}",
+      "exportedSkipped": "{count} 件を書き出しました(形を読めないオブジェクト {skipped} 件は出していません)"
     },
     "members": "部材",
     "exportIfc": "IFC に書き出す",
@@ -1831,7 +1835,23 @@
     "settings": {
       "title": "部材の当てはめ",
       "wallThickness": "壁の既定の厚み",
-      "slabThickness": "床と天井の既定の厚み"
+      "slabThickness": "床と天井の既定の厚み",
+      "objects": "オブジェクト化",
+      "objectRange": "{min}〜{max} {unit}({step} {unit} 刻み)で入れてください",
+      "objectPair": "接触の距離は、壁・床・天井と柱の閾値のどちらよりも大きくしてください",
+      "pointsUnit": "点",
+      "object": {
+        "explainWall": "説明済みの閾値(壁・床・天井)",
+        "explainColumn": "説明済みの閾値(柱)",
+        "explainPipeRatio": "説明済みの閾値(配管の外径の割合)",
+        "explainPipeMin": "説明済みの閾値(配管の下限)",
+        "voxel": "ボクセルの大きさ",
+        "minClusterPoints": "捨てる塊の点の数",
+        "contactDistance": "接触の距離",
+        "contactPoints": "接触の点の数",
+        "fillGrid": "補う点の格子の間隔",
+        "nameRatio": "名前の候補のラベルの割合"
+      }
     },
     "reason": {
       "notInstalled": "推論の部品を導入していません",
@@ -1891,6 +1911,71 @@
       "pipeDiameterCount": "外径の数が区間の数と合いません",
       "number": "数を入れてください",
       "field": "この欄は直せません"
+    },
+    "object": {
+      "word": "オブジェクト",
+      "area": "オブジェクト化",
+      "run": "残りをオブジェクト化",
+      "block": {
+        "noSite": "サイトを開いていません",
+        "noRange": "範囲を選んでください",
+        "unusable": "推論の部品が使えません",
+        "busy": "ほかの実行中は始められません",
+        "running": "実行中です",
+        "saveFailed": "保存し直すか捨てるまで実行できません",
+        "unreadable": "部材の記録を読めないため実行できません",
+        "noMembers": "範囲に使う部材がありません。先に部材を当てはめてください"
+      },
+      "settingsHint": "条件は設定の「部材の当てはめ」の項で変えられます",
+      "clusters": "塊 {done} / {total}",
+      "labels": "名前の候補に使うラベル {usable} 件・版が合わずに使わないラベル {stale} 件",
+      "noLabels": "ラベルなし(名前はオブジェクト n)",
+      "remeshing": "張り直しています({stage})",
+      "replaceBody": "承認・人が直した・却下のオブジェクト {count} 件は変えず、範囲の候補のオブジェクトを置き換えます。",
+      "failed": "オブジェクト化できませんでした: {reason}",
+      "changed": "{count} 件のオブジェクトを変えました",
+      "committed": "新しい候補 {added} 件・置き換えた候補 {replaced} 件・同じ物で作らなかった {skipped} 件。外した説明済みの点 {removed}・捨てた塊 {discarded}({discardedPoints} 点)・飛ばした塊 {skippedClusters}",
+      "join": "つなぐ",
+      "unreadable": {
+        "fileMissing": "形のファイルがありません",
+        "fileMismatch": "形のファイルが記録と合いません",
+        "meshInvalid": "形を読めません"
+      },
+      "split": {
+        "start": "分ける",
+        "orientation": "平面の向き",
+        "long": "縦(長い辺に直交)",
+        "short": "縦(短い辺に直交)",
+        "horizontal": "横(水平)",
+        "angle": "回し",
+        "offset": "ずらし",
+        "sides": "表 {front} 頂点・裏 {back} 頂点",
+        "run": "ここで分ける",
+        "cancel": "やめる"
+      },
+      "name": "名前",
+      "candidate": "名前の候補: {name}({ratio} %)",
+      "nameRule": "名前は 100 字までにしてください",
+      "box": "外接箱",
+      "center": "中心 {x}, {y}, {z} m",
+      "size": "3 辺 {x} × {y} × {z} m",
+      "yaw": "角 {deg}°",
+      "touching": "接している部材",
+      "goneMember": "(消えた部材)",
+      "ev": {
+        "label": "名前の候補のラベルの割合 {ratio}",
+        "filled": "補った面の割合 {ratio} %",
+        "noMembrane": "膜は判定しませんでした",
+        "membrane": "膜の判定: パノラマ {panoramas} 枚・削った面 {removed}",
+        "depth": "面張りの深さ {depth}",
+        "at": "作った実行 {at}"
+      },
+      "marks": "印",
+      "mark": {
+        "far": "点群から離れた面",
+        "filled": "補完で足した面",
+        "suspect": "塞いだ疑いが残る面"
+      }
     }
   }
 }

@@ -14,25 +14,28 @@ import { SiteService } from '../../services/site.service.ts';
 import { ConfirmRequests } from '../confirm-dialog.ts';
 import { BimMemberDetail } from './bim-member-detail.ts';
 import { BimMemberList } from './bim-member-list.ts';
+import { BimObjectDetail } from './bim-object-detail.ts';
+import { BimObjectifySection, type Translate, bimErrorText, committedText } from './bim-objectify-section.ts';
 
-export type Translate = (key: string, params?: Readonly<Record<string, unknown>>) => string;
-
-/** 失敗の文言(bim の理由のコードがあればそれ、無ければ種別。busy は使っている機能、cloudUnreadable は §2.10 の種別を添える)。 */
-export function bimErrorText(e: ResultError, t: Translate): string {
-  if (e.kind === 'bim' && e.reason !== undefined) {
-    const extra = e.owner !== undefined ? t(`bim.owner.${e.owner}`) : e.cause !== undefined ? t(`errors.${e.cause}`) : e.detail !== undefined ? `${Math.ceil(e.detail / 1024 ** 3)} GiB` : '';
-    return t(`bim.reason.${e.reason}`, { extra });
-  }
-  return t(`errors.${e.kind}`);
-}
+export { bimErrorText, type Translate };
 
 /** 進捗の段の名前。 */
-const STAGE_KEYS = { read: 'bim.stage.read', segment: 'bim.stage.segment', fit: 'bim.stage.fit', evidence: 'bim.stage.fit', save: 'bim.stage.save', export: 'bim.stage.export' } as const;
+const STAGE_KEYS = {
+  read: 'bim.stage.read',
+  segment: 'bim.stage.segment',
+  fit: 'bim.stage.fit',
+  evidence: 'bim.stage.fit',
+  save: 'bim.stage.save',
+  export: 'bim.stage.export',
+  remove: 'bim.stage.remove',
+  cluster: 'bim.stage.cluster',
+  mesh: 'bim.stage.mesh',
+} as const;
 
 @Component({
   selector: 'sv-bim-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BimMemberList, BimMemberDetail],
+  imports: [BimMemberList, BimMemberDetail, BimObjectDetail, BimObjectifySection],
   template: `
     <div class="panel-head">{{ i18n.t('bim.title') }}</div>
     <div class="body" data-testid="bim-section" [attr.data-phase]="svc.phase()">
@@ -94,7 +97,8 @@ const STAGE_KEYS = { read: 'bim.stage.read', segment: 'bim.stage.segment', fit: 
             <div class="muted" data-testid="bim-run-block">{{ i18n.t('bim.block.' + b) }}</div>
           }
         </details>
-        @if (svc.running()) {
+        <sv-bim-objectify-section />
+        @if (svc.running() && svc.runKind() === 'fit') {
           <div class="progress" data-testid="bim-progress">
             @if (svc.progress(); as p) {
               <div>{{ i18n.t(stageKey(p.stage)) }}</div>
@@ -147,6 +151,8 @@ const STAGE_KEYS = { read: 'bim.stage.read', segment: 'bim.stage.segment', fit: 
             <div class="error-box" data-testid="bim-unreadable">{{ i18n.t('bim.unreadable.' + rec.reason) }}</div>
           } @else if (svc.selectedMember() !== null) {
             <sv-bim-member-detail />
+          } @else if (svc.selectedObject() !== null) {
+            <sv-bim-object-detail />
           } @else {
             <sv-bim-member-list />
           }
@@ -226,7 +232,7 @@ export class BimSection {
   protected resultText(r: BimResultRow): string {
     switch (r.kind) {
       case 'committed':
-        return this.i18n.t('bim.result.committed', { added: r.committed.added, replaced: r.committed.replaced, skipped: r.committed.skipped });
+        return 'changed' in r.committed ? committedText(r.committed, {}, (k, p) => this.i18n.t(k, p)) : this.i18n.t('bim.result.committed', { added: r.committed.added, replaced: r.committed.replaced, skipped: r.committed.skipped });
       case 'empty':
         return this.i18n.t('bim.result.empty');
       case 'failed':
@@ -234,7 +240,7 @@ export class BimSection {
       case 'saveFailed':
         return this.i18n.t('bim.result.saveFailed', { reason: this.errorText(r.error) });
       case 'exported':
-        return this.i18n.t('bim.result.exported', { count: r.count });
+        return r.skipped > 0 ? this.i18n.t('bim.result.exportedSkipped', { count: r.count, skipped: r.skipped }) : this.i18n.t('bim.result.exported', { count: r.count });
       case 'exportFailed':
         return this.i18n.t('bim.result.exportFailed', { reason: this.errorText(r.error) });
     }
@@ -262,7 +268,7 @@ export class BimSection {
   }
 
   protected async removeAll(): Promise<void> {
-    const ok = await this.#confirm.ask({ title: this.i18n.t('bim.confirm.deleteAllTitle'), body: this.i18n.t('bim.confirm.deleteAllBody', { count: this.svc.members().length }), confirmLabel: this.i18n.t('bim.confirm.delete') });
+    const ok = await this.#confirm.ask({ title: this.i18n.t('bim.confirm.deleteAllTitle'), body: this.i18n.t('bim.confirm.deleteAllBody', { count: this.svc.elements().length }), confirmLabel: this.i18n.t('bim.confirm.delete') });
     if (ok) await this.svc.remove({ all: true });
   }
 }

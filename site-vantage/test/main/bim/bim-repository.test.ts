@@ -6,7 +6,7 @@ import { FaultyStorage } from '../../../src/main/model3d/faulty-storage.ts';
 import { MemoryStorageProvider } from '../../../src/main/model3d/memory-storage.ts';
 import { StorageError, type PlacementScope, type SiteDocName, type Version, type WriteCondition } from '../../../src/main/model3d/storage-provider.ts';
 import { encodeBimRecord, parseBimRecord, type BimMember, type BimRecord } from '../../../src/shared/bim-api.ts';
-import { BEFORE, NOW, RANGE, columnAt, fittedOf, member, pipeAt, record, run, runRecord, slabAt, wallAt } from './bim-record-fixtures.ts';
+import { BEFORE, NOW, RANGE, columnAt, fittedOf, member, objectMember, pipeAt, record, run, runRecord, slabAt, wallAt } from './bim-record-fixtures.ts';
 
 const SCOPE: PlacementScope = { instanceUrl: 'https://ivion.example.com', siteId: 3 };
 const MIB16 = 16 * 1024 * 1024;
@@ -38,6 +38,11 @@ class Spy implements BimStorage {
     const r = await this.inner.removeSiteDoc(scope, name, expected);
     return this.removeResult ?? r;
   }
+  prepare: BimStorage['prepare'] = (op, area, role, name, total) => this.inner.prepare(op, area, role, name, total);
+  statFile: BimStorage['statFile'] = (ref) => this.inner.statFile(ref);
+  readFile: BimStorage['readFile'] = (ref, offset, size, expected) => this.inner.readFile(ref, offset, size, expected);
+  queryOperation: BimStorage['queryOperation'] = (op) => this.inner.queryOperation(op);
+  abortOperation: BimStorage['abortOperation'] = (op) => this.inner.abortOperation(op);
 }
 
 function setup(initial?: BimRecord | Uint8Array) {
@@ -72,7 +77,7 @@ function setup(initial?: BimRecord | Uint8Array) {
 const A = member('wall', wallAt(1, 1), { id: 'aaaaaaaa-0000-4000-8000-000000000001' });
 const B = member('column', columnAt(5, 5), { id: 'aaaaaaaa-0000-4000-8000-000000000002' });
 const C = member('pipe', pipeAt(1, 5), { id: 'aaaaaaaa-0000-4000-8000-000000000003' });
-const BASE = record([A, B, C], { nextSeq: { wall: 2, floor: 1, ceiling: 1, column: 2, pipe: 2 }, runs: [runRecord(), runRecord(), runRecord()] });
+const BASE = record([A, B, C], { nextSeq: { wall: 2, floor: 1, ceiling: 1, column: 2, pipe: 2, object: 1 }, runs: [runRecord(), runRecord(), runRecord()] });
 const base = (): BimRecord => structuredClone(BASE);
 const approveAB = (r: BimRecord) => applyChanges(r, [{ id: A.id, op: 'approve', basis: BEFORE }, { id: B.id, op: 'approve', basis: BEFORE }], NOW);
 const commitFn = (r: BimRecord) => {
@@ -91,7 +96,7 @@ describe('UT-2264 記録の読みは notFound を空の記録(版 null)にし、
     await t.seed();
     const version = (await t.memory.getSiteDoc(SCOPE, 'bim')).version;
     const r = await t.repo.read(SCOPE);
-    expect(r.ok && loadedOf(r.value)).toEqual({ state: 'ok', version, writable: true, members: base().members, runs: base().runs });
+    expect(r.ok && loadedOf(r.value)).toEqual({ state: 'ok', version, writable: true, members: base().members, runs: base().runs, files: {}, unreadable: {} });
   });
   it('c JSON でないバイト列は unreadable の corrupt で版を添える', async () => {
     const t = setup(new TextEncoder().encode('not json'));
@@ -232,19 +237,17 @@ describe('UT-2267 bim:update の当て直しは changedAt が basis と一致す
 });
 
 describe('UT-2268 全部材の削除は読める記録の部材と通し番号を空にして実行の記録を残し、壊れた記録は消し、新しい版は拒む', () => {
-  it('a 部材 5・runs 3 の記録は members 空・nextSeq 全部 1・runs 3 で書く', async () => {
-    const five = record([A, B, C, member('floor', slabAt(1, 1)), member('ceiling', slabAt(1, 1, 2.8))], { nextSeq: { wall: 4, floor: 3, ceiling: 2, column: 9, pipe: 2 }, runs: [runRecord(), runRecord(), runRecord()] });
+  it('a 部材 5(オブジェクト 1 を含む)・runs 3 の記録は members 空・nextSeq 全部 1(object を含む)・runs 3 で書く', async () => {
+    const five = record([A, B, C, member('floor', slabAt(1, 1)), objectMember()], { nextSeq: { wall: 4, floor: 3, ceiling: 2, column: 9, pipe: 2, object: 6 }, runs: [runRecord(), runRecord(), runRecord()] });
     const t = setup(five);
     await t.seed();
     const r = await t.repo.clear(SCOPE, 1);
     const now = await t.current();
     expect(r.ok && r.value.version).toBe((await t.memory.getSiteDoc(SCOPE, 'bim')).version);
     expect(now?.members).toEqual([]);
-    expect(now?.nextSeq).toEqual({ wall: 1, floor: 1, ceiling: 1, column: 1, pipe: 1 });
+    expect(now?.nextSeq).toEqual({ wall: 1, floor: 1, ceiling: 1, column: 1, pipe: 1, object: 1 });
     expect(now?.runs).toEqual(five.runs);
     expect(t.spy.puts.map((p) => p.op)).toEqual([null]);
-    // object を持つ記録の形(§20)も通し番号を 1 に戻す。
-    expect(clearedRecord({ ...five, nextSeq: { ...five.nextSeq, object: 6 } as BimRecord['nextSeq'] }).nextSeq).toEqual({ wall: 1, floor: 1, ceiling: 1, column: 1, pipe: 1, object: 1 });
   });
   it('b corrupt の記録は removeSiteDoc を範囲・bim・読んだ版で呼び、filesLeft にかかわらず version null', async () => {
     const t = setup(new TextEncoder().encode('{broken'));

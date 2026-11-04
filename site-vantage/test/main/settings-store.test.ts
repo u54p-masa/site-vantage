@@ -8,6 +8,7 @@ import { SETTINGS_BROKEN_FILE, SETTINGS_FILE, SETTINGS_VERSION, SettingsStore } 
 import { CHANNELS, DEFAULT_MODEL3D_SETTINGS, DEFAULT_SETTINGS, type SettingsPatch } from '../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../src/shared/crop.ts';
 import { readPlateSettings, withExistingGroups } from '../../src/shared/plate-api.ts';
+import { BIM_OBJECTS_DEFAULTS } from '../../src/shared/bim-object-api.ts';
 import { makeBackend } from './backend-harness.ts';
 import { fakeIpcMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -27,7 +28,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2 } });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280 }, right: { open: true, width: 360 } }, pointBudget: 8_000_000, pointSize: 2, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, showPois: true, model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS } });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -659,7 +660,7 @@ describe('UT-2410 設定の meshTiled は範囲の外の項目だけを既定へ
 });
 
 describe('UT-2247 設定の bim は既定 0.15・0.2、範囲 0.01〜1.0 の 0.01 刻みで、範囲の外の更新は invalidArgument', () => {
-  const DEF = { wallThickness: 0.15, slabThickness: 0.2 };
+  const DEF = { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS };
 
   it('UT-2247 a bim キーが無ければ既定', () => {
     expect(new SettingsStore(withFile({ version: 1 })).settings.bim).toEqual(DEF);
@@ -667,7 +668,7 @@ describe('UT-2247 設定の bim は既定 0.15・0.2、範囲 0.01〜1.0 の 0.0
 
   it('UT-2247 b 範囲の外の値(1.5)はその項目だけ既定で、他のキーは保つ', () => {
     const s = new SettingsStore(withFile({ version: 1, pointSize: 3, bim: { wallThickness: 1.5, slabThickness: 0.3 } })).settings;
-    expect(s.bim).toEqual({ wallThickness: 0.15, slabThickness: 0.3 });
+    expect(s.bim).toEqual({ wallThickness: 0.15, slabThickness: 0.3, objects: BIM_OBJECTS_DEFAULTS });
     expect(s.pointSize).toBe(3);
   });
 
@@ -682,8 +683,36 @@ describe('UT-2247 設定の bim は既定 0.15・0.2、範囲 0.01〜1.0 の 0.0
       expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
     }
     const r = (await call(CHANNELS.settingsUpdate, { bim: { wallThickness: 0.01, slabThickness: 1.0 } })) as { ok: true; value: { settings: { bim: unknown } } };
-    expect(r.value.settings.bim).toEqual({ wallThickness: 0.01, slabThickness: 1.0 });
-    expect(new SettingsStore(d).settings.bim).toEqual({ wallThickness: 0.01, slabThickness: 1.0 });
+    expect(r.value.settings.bim).toEqual({ wallThickness: 0.01, slabThickness: 1.0, objects: BIM_OBJECTS_DEFAULTS });
+    expect(new SettingsStore(d).settings.bim).toEqual({ wallThickness: 0.01, slabThickness: 1.0, objects: BIM_OBJECTS_DEFAULTS });
     expect(await call(CHANNELS.settingsUpdate, { bim: { other: 0.1 } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+  });
+});
+
+describe('UT-2651 設定の bim.objects は既定を補い、外れた項目は項目ごとに既定へ、組の規則が外れれば全部を既定へ戻す', () => {
+  it('UT-2651 a objects の無い settings.json は全部既定', () => {
+    expect(new SettingsStore(withFile({ version: 1, bim: { wallThickness: 0.2 } })).settings.bim.objects).toEqual(BIM_OBJECTS_DEFAULTS);
+  });
+  it('UT-2651 b ボクセルだけ 0.5(範囲の外)はボクセルだけ既定', () => {
+    const s = new SettingsStore(withFile({ version: 1, bim: { objects: { ...BIM_OBJECTS_DEFAULTS, voxel: 0.5, contactPoints: 70 } } })).settings;
+    expect(s.bim.objects).toEqual({ ...BIM_OBJECTS_DEFAULTS, contactPoints: 70 });
+  });
+  it('UT-2651 c 接触の距離 0.02・壁の閾値 0.03(組の外れ)は objects の全部が既定で、wallThickness は保つ', () => {
+    const s = new SettingsStore(withFile({ version: 1, bim: { wallThickness: 0.3, objects: { ...BIM_OBJECTS_DEFAULTS, contactDistance: 0.02, explainWall: 0.03, contactPoints: 70 } } })).settings;
+    expect(s.bim.objects).toEqual(BIM_OBJECTS_DEFAULTS);
+    expect(s.bim.wallThickness).toBe(0.3);
+  });
+  it('UT-2651 d 接触の距離だけ 0.03 の更新は今の値に当てた組で invalidArgument で保存しない。e ボクセル 0.08 は保存する', async () => {
+    const d = tmp();
+    const m = makeBackend(d);
+    m.settings.patch({ pointSize: 3 });
+    const { call } = ipcOver(m);
+    const before = readFileSync(join(d, SETTINGS_FILE), 'utf8');
+    expect(await call(CHANNELS.settingsUpdate, { bim: { objects: { contactDistance: 0.03 } } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
+    const r = (await call(CHANNELS.settingsUpdate, { bim: { objects: { voxel: 0.08 } } })) as { ok: true; value: { settings: { bim: { objects: unknown } } } };
+    expect(r.value.settings.bim.objects).toEqual({ ...BIM_OBJECTS_DEFAULTS, voxel: 0.08 });
+    expect(new SettingsStore(d).settings.bim.objects).toEqual({ ...BIM_OBJECTS_DEFAULTS, voxel: 0.08 });
+    expect(new SettingsStore(d).settings.bim.wallThickness).toBe(0.15);
   });
 });

@@ -57,6 +57,7 @@ const BIM_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])
   ['bimPrepare', B.prepare, 1],
   ['bimPoints', B.points, 1],
   ['bimFit', B.fit, 1],
+  ['bimObjectify', B.objectify, 1],
   ['bimCommit', B.commit, 1],
   ['bimCancel', B.cancel, 1],
   ['bimDiscard', B.discard, 1],

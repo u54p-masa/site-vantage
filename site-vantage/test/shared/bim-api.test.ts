@@ -127,7 +127,7 @@ const goodRecord = (members: BimMember[] = fiveMembers(), runs: BimRunRecord[] =
   format: 'sv-bim',
   version: 1,
   members,
-  nextSeq: { wall: 2, floor: 2, ceiling: 2, column: 2, pipe: 2 },
+  nextSeq: { wall: 2, floor: 2, ceiling: 2, column: 2, pipe: 2, object: 1 },
   runs,
 });
 
@@ -416,12 +416,12 @@ describe('UT-2210 記録の部材の項目の範囲を確かめる(UUID・seq・
 });
 
 const BOX = { center: [1, 2, 1], size: [4, 4, 3], yaw: 0 };
-const okPrepare = (o: Record<string, unknown> = {}): Record<string, unknown> => ({ handle: 1, range: { kind: 'crop', box: BOX }, labels: [], estimate: 100_000, ...o });
+const okPrepare = (o: Record<string, unknown> = {}): Record<string, unknown> => ({ handle: 1, kind: 'fit', range: { kind: 'crop', box: BOX }, labels: [], estimate: 100_000, ...o });
 
 describe('UT-2211 bim:prepare の引数は範囲の形・辺の大きさ・ラベル 16 件・種類 1〜7・見積もりを確かめる', () => {
   it('a crop と floor(floorIndex 付き)の正しい範囲は通る', () => {
     expect(parseBimPrepare(okPrepare())).not.toBeNull();
-    expect(parseBimPrepare(okPrepare({ range: { kind: 'floor', floorIndex: 2, box: BOX } }))?.range).toEqual({ kind: 'floor', floorIndex: 2, box: BOX });
+    expect((parseBimPrepare(okPrepare({ range: { kind: 'floor', floorIndex: 2, box: BOX } })) as { range?: unknown } | null)?.range).toEqual({ kind: 'floor', floorIndex: 2, box: BOX });
   });
   it('b 辺が CROP_MIN_SIZE・CROP_MAX_SIZE は通り、その外側は拒む', () => {
     for (const s of [CROP_MIN_SIZE, CROP_MAX_SIZE]) expect(parseBimPrepare(okPrepare({ range: { kind: 'crop', box: { ...BOX, size: [s, s, s] } } }))).not.toBeNull();

@@ -1,7 +1,8 @@
 // 表示の設定(機能設計 §2.6・§9.3・§11.5)。変えた時点で表示に効かせて保存する。クロップの入切と箱のリセット、ドールハウスの天井の高さ(階とスライダー)もここに置く。
 // 推論の部品の項(機能設計 §14.5.7)は推論の部品が無い PC でも出し、押すと推論の部品のダイアログを出す。
 // プレートの読み取りのグループの編集の入口(機能設計 §15.11.6)もここに置く。条件(§15.14)はプレートの読み取りの節の詳細の条件で変える。
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { BIM_OBJECTS_DEFAULTS, BIM_OBJECTS_RANGES, type BimObjectConditionKey, objectConditionOk, objectConditionsPairOk } from '../../shared/bim-object-api.ts';
 import { SETTINGS_LIMITS } from '../../shared/bridge-api.ts';
 import { AiStatusService } from '../services/ai-status.service.ts';
 import { CropService } from '../services/crop.service.ts';
@@ -11,6 +12,10 @@ import { ceilingToSlider, floorOptions, matchFloor, sliderSteps, sliderToCeiling
 import { I18nService } from '../services/i18n.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { InferenceDialog } from './inference-dialog.ts';
+
+/** 割合の項目と点の数の項目(他は長さ)。 */
+const OBJECT_PERCENT: ReadonlySet<BimObjectConditionKey> = new Set(['explainPipeRatio', 'nameRatio']);
+const OBJECT_COUNT: ReadonlySet<BimObjectConditionKey> = new Set(['minClusterPoints', 'contactPoints']);
 
 @Component({
   selector: 'sv-settings-panel',
@@ -93,6 +98,29 @@ import { InferenceDialog } from './inference-dialog.ts';
           }
         </select>
       </label>
+      <div class="sub" data-testid="bim-objects-settings">{{ i18n.t('bim.settings.objects') }}</div>
+      @for (k of objectKeys; track k) {
+        <label class="field">
+          <span class="name">{{ i18n.t('bim.settings.object.' + k) }}</span>
+          <input
+            class="num"
+            type="number"
+            [attr.data-testid]="'bim-object-' + k"
+            [attr.min]="objectShown(k, ranges[k].min)"
+            [attr.max]="objectShown(k, ranges[k].max)"
+            [attr.step]="objectShown(k, ranges[k].step)"
+            [value]="objectShown(k, objectValue(k))"
+            (change)="onObject(k, $any($event.target))"
+          />
+          <span class="unit">{{ objectUnit(k) }}</span>
+        </label>
+        @if (objectError() === k) {
+          <div class="error" data-testid="bim-object-range">{{ i18n.t('bim.settings.objectRange', { min: objectShown(k, ranges[k].min), max: objectShown(k, ranges[k].max), step: objectShown(k, ranges[k].step), unit: objectUnit(k) }) }}</div>
+        }
+      }
+      @if (objectError() === 'pair') {
+        <div class="error" data-testid="bim-object-pair">{{ i18n.t('bim.settings.objectPair') }}</div>
+      }
     </div>
     <sv-inference-dialog />
   `,
@@ -106,6 +134,8 @@ import { InferenceDialog } from './inference-dialog.ts';
     .value.wide { width: 64px; }
     .sub { margin: 12px 0 6px; font-weight: 600; }
     .error { flex: 1; color: var(--state-danger-text); }
+    .num { width: 80px; padding: 2px 4px; text-align: right; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
+    .unit { color: var(--muted); }
     .switch { position: relative; flex: none; width: 34px; height: 18px; }
     .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
     .switch input:disabled { cursor: default; }
@@ -162,6 +192,42 @@ export class SettingsPanel {
   protected readonly thicknessesMm = Array.from({ length: 100 }, (_, i) => (i + 1) * 10);
   protected readonly wallMm = computed(() => Math.round(this.#settings.settings().bim.wallThickness * 1000));
   protected readonly slabMm = computed(() => Math.round(this.#settings.settings().bim.slabThickness * 1000));
+
+  /** オブジェクト化の条件(機能設計 §19.12。長さは cm、割合は %、点の数はそのまま出す)。 */
+  protected readonly objectKeys = Object.keys(BIM_OBJECTS_DEFAULTS) as BimObjectConditionKey[];
+  protected readonly ranges = BIM_OBJECTS_RANGES;
+  protected readonly objectError = signal<BimObjectConditionKey | 'pair' | null>(null);
+
+  protected objectValue(k: BimObjectConditionKey): number {
+    return this.#settings.settings().bim.objects[k];
+  }
+
+  /** 表示の単位(長さは cm、割合は %、点はそのまま)。 */
+  protected objectUnit(k: BimObjectConditionKey): string {
+    return OBJECT_PERCENT.has(k) ? '%' : OBJECT_COUNT.has(k) ? this.i18n.t('bim.settings.pointsUnit') : 'cm';
+  }
+
+  protected objectShown(k: BimObjectConditionKey, v: number): number {
+    return OBJECT_COUNT.has(k) ? v : Math.round(v * 100 * 1000) / 1000;
+  }
+
+  protected onObject(k: BimObjectConditionKey, input: HTMLInputElement): void {
+    const shown = Number(input.value);
+    const value = OBJECT_COUNT.has(k) ? shown : shown / 100;
+    if (!objectConditionOk(k, value)) {
+      this.objectError.set(k);
+      input.value = String(this.objectShown(k, this.objectValue(k)));
+      return;
+    }
+    const next = { ...this.#settings.settings().bim.objects, [k]: value };
+    if (!objectConditionsPairOk(next)) {
+      this.objectError.set('pair');
+      input.value = String(this.objectShown(k, this.objectValue(k)));
+      return;
+    }
+    this.objectError.set(null);
+    void this.#settings.patch({ bim: { objects: { [k]: value } } });
+  }
 
   protected onThickness(key: 'wallThickness' | 'slabThickness', e: Event): void {
     const mm = Number((e.target as HTMLSelectElement).value);

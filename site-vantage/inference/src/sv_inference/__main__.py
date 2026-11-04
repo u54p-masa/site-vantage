@@ -205,8 +205,13 @@ def main(argv: list[str] | None = None) -> int:
 
         parser.add_argument("--job", type=Path, required=True)
         parser.add_argument("--threads", type=int, required=True)
-        parser.add_argument("--mode", choices=("build", "lod", "bim-fit"), default="build")
+        parser.add_argument("--mode", choices=("build", "lod", "bim-fit", "bim-objects"), default="build")
+        parser.add_argument("--worker-build", help=argparse.SUPPRESS)  # 試験が孫の面張りを差し替える口(§20.7.2)
         parsed = parser.parse_args(rest)
+        if parsed.mode == "bim-objects":
+            from .bim import objects
+
+            return objects.main(parsed.job, parsed.threads, sys.stdin, sys.stdout, parsed.worker_build)
         if parsed.mode == "bim-fit":
             from .bim import fit
 

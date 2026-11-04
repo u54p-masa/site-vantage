@@ -261,10 +261,10 @@ def parse_mesh_close(body: bytes) -> tuple[int, int, int, str]:
 
 
 def parse_result_path(path: str) -> tuple[str, tuple[int, int]] | None:
-    """`/v1/mesh-result/<requestId>/<seq>`・`/v1/mesh-lod-result/<requestId>/<seq>`・`/v1/bim-result/<requestId>/<seq>` の
-    接頭辞(`mesh`・`mesh-lod`・`bim`)と
+    """`/v1/mesh-result/<requestId>/<seq>`・`/v1/mesh-lod-result/<requestId>/<seq>`・`/v1/bim-result/<requestId>/<seq>`・
+    `/v1/bim-objects-result/<requestId>/<seq>` の接頭辞(`mesh`・`mesh-lod`・`bim`・`bim-objects`)と
     2 つの番号(合わなければ None)。"""
-    match = re.fullmatch(r"/v1/(mesh|mesh-lod|bim)-result/([1-9][0-9]{0,15})/(0|[1-9][0-9]{0,8})", path)
+    match = re.fullmatch(r"/v1/(mesh-lod|mesh|bim-objects|bim)-result/([1-9][0-9]{0,15})/(0|[1-9][0-9]{0,8})", path)
     if match is None:
         return None
     request_id = int(match.group(2))

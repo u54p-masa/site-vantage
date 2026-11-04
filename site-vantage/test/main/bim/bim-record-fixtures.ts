@@ -6,14 +6,16 @@ import type {
   BimKind,
   BimMember,
   BimParamsOf,
+  BimFitRunRecord,
   BimRecord,
-  BimRunRecord,
+  BimRecordMember,
   BimState,
   ColumnParams,
   PipeParams,
   SlabParams,
   WallParams,
 } from '../../../src/shared/bim-api.ts';
+import type { BimObject } from '../../../src/shared/bim-object-api.ts';
 import type { CropBox } from '../../../src/shared/crop.ts';
 
 export const NOW = '2026-11-04T01:02:03.000Z';
@@ -61,29 +63,40 @@ export function member<K extends BimKind>(kind: K, params: BimParamsOf[K], over:
 
 export const fittedOf = <K extends BimKind>(kind: K, params: BimParamsOf[K]): BimFittedMember => ({ kind, params, defaultThickness: false, evidence: evidence() }) as BimFittedMember;
 
-/** オブジェクト(§20)の形の部材。この試験では記録に直接置くだけで、parseBimRecord を通さない。 */
-export const objectMember = (over: Partial<{ state: BimState }> = {}): BimMember =>
-  ({
-    id: randomUUID(),
+/** オブジェクト(§20.2.1 の形。parseBimRecord を通る値)。ファイルの参照は名前の規則に合う仮の値。 */
+export function objectMember(over: Partial<BimObject> = {}): BimObject {
+  const id = over.id ?? randomUUID();
+  const ref = (ext: 'glb' | 'svm') => ({ file: `${id}-${'a'.repeat(16)}.${ext}`, size: 100, sha256: 'a'.repeat(64) });
+  return {
+    id,
     kind: 'object',
     seq: 1,
-    state: over.state ?? 'candidate',
+    state: 'candidate',
     name: null,
+    nameCandidate: null,
     box: { center: [1, 1, 1], size: [1, 1, 1], yaw: 0 },
+    mesh: ref('glb'),
+    marks: ref('svm'),
+    touching: [],
+    points: 1000,
+    meshing: { depth: 8, voxel: 0.02, simplified: false },
+    evidence: { confidence: 0.5, repPoints: 500, labelRatio: null, filledRatio: 0, filled: [], membrane: null },
     external: { plateRecordId: null, equipmentKey: null, poiId: null },
     runId: RUN_ID,
     changedAt: BEFORE,
-    changedBy: 'fit',
-  }) as unknown as BimMember;
+    changedBy: 'objectify',
+    ...over,
+  };
+}
 
-export function record(members: readonly BimMember[] = [], over: Partial<BimRecord> = {}): BimRecord {
-  return { format: 'sv-bim', version: 1, members, nextSeq: { wall: 1, floor: 1, ceiling: 1, column: 1, pipe: 1 }, runs: [], ...over };
+export function record(members: readonly BimRecordMember[] = [], over: Partial<BimRecord> = {}): BimRecord {
+  return { format: 'sv-bim', version: 1, members, nextSeq: { wall: 1, floor: 1, ceiling: 1, column: 1, pipe: 1, object: 1 }, runs: [], ...over };
 }
 
 /** 範囲の箱 [0,10]×[0,10]×[−1,4](中心 (5,5,1.5))。 */
 export const RANGE: CropBox = { center: [5, 5, 1.5], size: [10, 10, 5], yaw: 0 };
 
-export function run(over: Partial<BimRunRecord> = {}): Omit<BimRunRecord, 'counts'> {
+export function run(over: Partial<BimFitRunRecord> = {}): Omit<BimFitRunRecord, 'counts'> {
   const { counts: _counts, ...rest } = {
     kind: 'fit' as const,
     runId: randomUUID(),
@@ -100,4 +113,4 @@ export function run(over: Partial<BimRunRecord> = {}): Omit<BimRunRecord, 'count
   return rest;
 }
 
-export const runRecord = (over: Partial<BimRunRecord> = {}): BimRunRecord => ({ ...run(over), counts: { added: 0, replaced: 0, skipped: 0 } });
+export const runRecord = (over: Partial<BimFitRunRecord> = {}): BimFitRunRecord => ({ ...run(over), counts: { added: 0, replaced: 0, skipped: 0 } });

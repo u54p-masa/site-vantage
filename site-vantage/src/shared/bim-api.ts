@@ -5,6 +5,7 @@
 import type { CloudVersion, Vec3Tuple } from './ai-api.ts';
 import { type CropBox, CROP_MAX_SIZE, CROP_MIN_SIZE, parseCropBox } from './crop.ts';
 import type { Result } from './result.ts';
+import { type BimObject, type BimObjectApplied, type BimObjectConditions, BIM_OBJECTS_DEFAULTS, applyObjectChange, isBimObject, objectConditionOk, objectFilesOf, readObjectConditions } from './bim-object-api.ts';
 
 export type { Vec3Tuple };
 export type Vec2Tuple = readonly [number, number];
@@ -20,6 +21,7 @@ export const BIM_CHANNELS = {
   update: 'bim:update',
   delete: 'bim:delete',
   export: 'bim:export',
+  objectify: 'bim:objectify',
 } as const;
 
 /** M→R の知らせ。 */
@@ -58,10 +60,11 @@ export const BIM_REASONS: readonly BimReason[] = [
 ];
 export const isBimReason = (v: unknown): v is BimReason => (BIM_REASONS as readonly unknown[]).includes(v);
 
-/** AiStatus.bim(§18.3.2)。使えなければ reasons に可否の理由(使えれば空)。 */
+/** AiStatus.bim(§18.3.2・§20.3.2)。使えなければ reasons に可否の理由(使えれば空)。objects はオブジェクト化の可否。 */
 export interface AiBimStatus {
   readonly usable: boolean;
   readonly reasons: readonly BimReason[];
+  readonly objects: { readonly available: boolean; readonly reasons: readonly BimReason[] };
 }
 
 // ---- 部材の型(§18.2.1) ----
@@ -184,6 +187,11 @@ interface BimMemberBase {
 /** 部材(§18.2.1)。fitted は作った時の params の写し。 */
 export type BimMember = { readonly [K in BimKind]: BimMemberBase & { readonly kind: K; readonly params: BimParamsOf[K]; readonly fitted: BimParamsOf[K] } }[BimKind];
 
+/** 記録の members の要素(部材とオブジェクトの判別の共用体。§20.1.5)。 */
+export type BimRecordMember = BimMember | BimObject;
+export const isObjectMember = (m: BimRecordMember): m is BimObject => m.kind === 'object';
+export const isFittedMember = (m: BimRecordMember): m is BimMember => m.kind !== 'object';
+
 /** 当てはめの結果の部材(§18.3.3。id・seq・state を持たない。main が原点を足し戻してサイト座標にしたもの)。 */
 export type BimFittedMember = { readonly [K in BimKind]: { readonly kind: K; readonly params: BimParamsOf[K]; readonly defaultThickness: boolean; readonly evidence: BimEvidence } }[BimKind];
 
@@ -195,8 +203,18 @@ export const BIM_LIMITS = {
   /** 見積もりの上限と下限。 */
   estimateMax: 30_000_000,
   estimateMin: 10_000,
-  /** 送った点の下限(bim:fit)。 */
+  /** 送った点の下限(bim:fit と bim:objectify の objects。join・split は 1。§20.3.1)。 */
   pointsMin: 10_000,
+  /** bim:load の known の上限とつなぐの対象(§20.9)。 */
+  known: 20_000,
+  joinMin: 2,
+  joinMax: 20,
+  /** ラベルの番号の表(§20.3.1)。 */
+  objectLabels: 255,
+  /** つなぐの外接箱を合わせた最も長い辺(m)。 */
+  joinEdgeMax: 20,
+  /** 1 回の実行のオブジェクトの上限。 */
+  objects: 200,
   /** 記録 1 件の大きさ・部材・実行の記録。 */
   recordBytes: 16 * 1024 * 1024,
   members: 10_000,
@@ -437,8 +455,9 @@ export interface BimChange {
   readonly params?: BimParams;
 }
 
-export type BimChangeReason = 'op' | 'transition' | 'params' | BimParamReason;
+export type BimChangeReason = 'op' | 'transition' | 'params' | 'name' | BimParamReason;
 export type BimApplied = { readonly ok: true; readonly member: BimMember } | { readonly ok: false; readonly reason: BimChangeReason };
+export type BimAnyApplied = BimApplied | BimObjectApplied;
 
 const ACCEPTS: Readonly<Record<BimOp, readonly BimState[]>> = {
   approve: ['candidate'],
@@ -451,8 +470,11 @@ const TO: Readonly<Record<BimOp, BimState>> = { approve: 'approved', reject: 're
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-/** 変更を当てた新しい部材か拒否の理由を返す純関数(機能設計 §17.6.3)。入力を書き換えない。 */
-export function applyChange(member: BimMember, change: { readonly op: unknown; readonly params?: unknown }, now: string): BimApplied {
+/** 変更を当てた新しい部材か拒否の理由を返す純関数(機能設計 §17.6.3)。入力を書き換えない。kind が object なら applyObjectChange へ回す(詳細設計 §20.2.2)。 */
+export function applyChange(member: BimMember, change: { readonly op: unknown; readonly params?: unknown; readonly name?: unknown }, now: string): BimApplied;
+export function applyChange(member: BimRecordMember, change: { readonly op: unknown; readonly params?: unknown; readonly name?: unknown }, now: string): BimAnyApplied;
+export function applyChange(member: BimRecordMember, change: { readonly op: unknown; readonly params?: unknown; readonly name?: unknown }, now: string): BimAnyApplied {
+  if (member.kind === 'object') return applyObjectChange(member, change, now);
   const op = change.op;
   if (!(BIM_OPS as readonly unknown[]).includes(op)) return { ok: false, reason: 'op' };
   const o = op as BimOp;
@@ -486,6 +508,12 @@ export interface BimRunLabel {
   readonly kind: number;
 }
 
+/** オブジェクト化の実行の記録のラベル(種類の番号を持たない。§20.2.4)。 */
+export interface BimObjectRunLabel {
+  readonly id: string;
+  readonly name: string;
+}
+
 export interface BimInferenceInfo {
   readonly version: string | null;
   readonly libs: readonly { readonly name: string; readonly version: string }[];
@@ -500,8 +528,8 @@ export interface BimRunCounts {
   readonly skipped: number;
 }
 
-/** 実行の記録(§18.2.3・§20.2.4)。kind は部材の当てはめでは fit。 */
-export interface BimRunRecord {
+/** 部材の当てはめの実行の記録(§18.2.3)。 */
+export interface BimFitRunRecord {
   readonly kind: 'fit';
   readonly runId: string;
   readonly at: string;
@@ -514,17 +542,50 @@ export interface BimRunRecord {
   readonly counts: BimRunCounts;
 }
 
-export type BimNextSeq = Readonly<Record<BimKind, number>>;
+/** 推論の部品の統計の写し(数か、数の表)。 */
+export type BimObjectStats = Readonly<Record<string, number | Readonly<Record<string, number>>>>;
+
+/** オブジェクト化の実行の記録(§20.2.4)。members は使った部材の数、conditions は条件と定数の写し。 */
+export interface BimObjectsRunRecord {
+  readonly kind: 'objects';
+  readonly runId: string;
+  readonly at: string;
+  readonly range: BimRunRange;
+  readonly labels: readonly BimObjectRunLabel[];
+  readonly datasets: readonly { readonly id: number; readonly version: CloudVersion | null }[];
+  readonly members: number;
+  readonly conditions: Readonly<Record<string, number>>;
+  readonly inference: BimInferenceInfo;
+  readonly stats: BimObjectStats;
+  readonly counts: BimRunCounts;
+}
+
+/** 分ける平面(サイト座標)。 */
+export interface BimSplitPlane {
+  readonly point: Vec3Tuple;
+  readonly normal: Vec3Tuple;
+}
+
+/** つなぐ・分けるの実行の記録(§20.2.4)。targets は対象の ID(つなぐはチェックした順)。 */
+export type BimEditRunRecord =
+  | { readonly kind: 'join'; readonly runId: string; readonly at: string; readonly targets: readonly string[]; readonly stats: BimObjectStats }
+  | { readonly kind: 'split'; readonly runId: string; readonly at: string; readonly targets: readonly string[]; readonly plane: BimSplitPlane; readonly stats: BimObjectStats };
+
+/** 実行の記録(§18.2.3・§20.2.4)。 */
+export type BimRunRecord = BimFitRunRecord | BimObjectsRunRecord | BimEditRunRecord;
+
+/** 種類ごとの次の通し番号(object はオブジェクト。§20.2.1)。 */
+export type BimNextSeq = Readonly<Record<BimKind | 'object', number>>;
 
 export interface BimRecord {
   readonly format: typeof BIM_FORMAT;
   readonly version: 1;
-  readonly members: readonly BimMember[];
+  readonly members: readonly BimRecordMember[];
   readonly nextSeq: BimNextSeq;
   readonly runs: readonly BimRunRecord[];
 }
 
-export const emptyBimRecord = (): BimRecord => ({ format: BIM_FORMAT, version: 1, members: [], nextSeq: { wall: 1, floor: 1, ceiling: 1, column: 1, pipe: 1 }, runs: [] });
+export const emptyBimRecord = (): BimRecord => ({ format: BIM_FORMAT, version: 1, members: [], nextSeq: { wall: 1, floor: 1, ceiling: 1, column: 1, pipe: 1, object: 1 }, runs: [] });
 
 export type BimRecordParse =
   | { readonly ok: true; readonly record: BimRecord }
@@ -583,12 +644,35 @@ function isRunRange(v: unknown): v is BimRunRange {
 const isNumberMap = (v: unknown, depth: number): boolean =>
   isRecord(v) && Object.keys(v).length <= 200 && Object.values(v).every((x) => (finite(x) && x >= 0) || (depth > 0 && isNumberMap(x, depth - 1)));
 
+const isSplitPlane = (v: unknown): v is BimSplitPlane =>
+  isRecord(v) && hasExactKeys(v, ['point', 'normal']) && vecCheck(v['point'], 3) === null && vecCheck(v['normal'], 3) === null && Math.hypot(...(v['normal'] as number[])) >= 1e-6;
+
+function isEditRunRecord(v: Record<string, unknown>): boolean {
+  const split = v['kind'] === 'split';
+  if (!hasExactKeys(v, split ? ['kind', 'runId', 'at', 'targets', 'plane', 'stats'] : ['kind', 'runId', 'at', 'targets', 'stats'])) return false;
+  if (!isBimUuid(v['runId']) || !isIsoDate(v['at']) || !isNumberMap(v['stats'], 1)) return false;
+  const t = v['targets'];
+  const n = split ? [1, 1] : [BIM_LIMITS.joinMin, BIM_LIMITS.joinMax];
+  if (!Array.isArray(t) || t.length < n[0]! || t.length > n[1]! || !t.every(isBimUuid) || new Set(t).size !== t.length) return false;
+  return !split || isSplitPlane(v['plane']);
+}
+
 export function isBimRunRecord(v: unknown): v is BimRunRecord {
-  if (!isRecord(v) || !hasExactKeys(v, ['kind', 'runId', 'at', 'range', 'labels', 'datasets', 'conditions', 'inference', 'stats', 'counts'])) return false;
-  if (v['kind'] !== 'fit' || !isBimUuid(v['runId']) || !isIsoDate(v['at']) || !isRunRange(v['range'])) return false;
+  if (!isRecord(v)) return false;
+  if (v['kind'] === 'join' || v['kind'] === 'split') return isEditRunRecord(v);
+  const objects = v['kind'] === 'objects';
+  if (!objects && v['kind'] !== 'fit') return false;
+  const keys = objects
+    ? ['kind', 'runId', 'at', 'range', 'labels', 'datasets', 'members', 'conditions', 'inference', 'stats', 'counts']
+    : ['kind', 'runId', 'at', 'range', 'labels', 'datasets', 'conditions', 'inference', 'stats', 'counts'];
+  if (!hasExactKeys(v, keys) || !isBimUuid(v['runId']) || !isIsoDate(v['at']) || !isRunRange(v['range'])) return false;
   const labels = v['labels'];
-  if (!Array.isArray(labels) || labels.length > BIM_LIMITS.labels) return false;
-  if (!labels.every((l) => isRecord(l) && hasExactKeys(l, ['id', 'name', 'kind']) && isText(l['id'], 128) && isText(l['name'], 512) && Number.isInteger(l['kind']) && (l['kind'] as number) >= 1 && (l['kind'] as number) <= 7)) return false;
+  if (!Array.isArray(labels) || labels.length > (objects ? BIM_LIMITS.objectLabels : BIM_LIMITS.labels)) return false;
+  const labelOk = objects
+    ? (l: unknown): boolean => isRecord(l) && hasExactKeys(l, ['id', 'name']) && isText(l['id'], 128) && isText(l['name'], 512)
+    : (l: unknown): boolean => isRecord(l) && hasExactKeys(l, ['id', 'name', 'kind']) && isText(l['id'], 128) && isText(l['name'], 512) && Number.isInteger(l['kind']) && (l['kind'] as number) >= 1 && (l['kind'] as number) <= 7;
+  if (!labels.every(labelOk)) return false;
+  if (objects && !isSafeCount(v['members'])) return false;
   const ds = v['datasets'];
   if (!Array.isArray(ds) || ds.length > 64 || !ds.every((d) => isRecord(d) && hasExactKeys(d, ['id', 'version']) && isSafeCount(d['id']) && (d['version'] === null || isCloudVersion(d['version'])))) return false;
   const c = v['conditions'];
@@ -597,7 +681,7 @@ export function isBimRunRecord(v: unknown): v is BimRunRecord {
   if (!isRecord(inf) || !hasExactKeys(inf, ['version', 'libs']) || !(inf['version'] === null || isText(inf['version'], 256))) return false;
   const libs = inf['libs'];
   if (!Array.isArray(libs) || libs.length > 32 || !libs.every((x) => isRecord(x) && hasExactKeys(x, ['name', 'version']) && isText(x['name'], 256) && isText(x['version'], 256))) return false;
-  if (!isNumberMap(v['stats'], 1) || !isSafeCount((v['stats'] as Record<string, unknown>)['members'])) return false;
+  if (!isNumberMap(v['stats'], 1) || (!objects && !isSafeCount((v['stats'] as Record<string, unknown>)['members']))) return false;
   const n = v['counts'];
   return isRecord(n) && hasExactKeys(n, ['added', 'replaced', 'skipped']) && isSafeCount(n['added']) && isSafeCount(n['replaced']) && isSafeCount(n['skipped']);
 }
@@ -605,20 +689,22 @@ export function isBimRunRecord(v: unknown): v is BimRunRecord {
 function parseBody(v: Record<string, unknown>): BimRecord | null {
   if (!hasExactKeys(v, ['format', 'version', 'members', 'nextSeq', 'runs'])) return null;
   const members = v['members'];
+  // 件数の上限は部材とオブジェクトを合わせて数え、ID は種類をまたいで重ならない(§20.2.1)。
   if (!Array.isArray(members) || members.length > BIM_LIMITS.members) return null;
   const ids = new Set<string>();
   for (const m of members) {
-    if (!isBimMember(m) || ids.has(m.id)) return null;
-    ids.add(m.id);
+    const ok = isRecord(m) && m['kind'] === 'object' ? isBimObject(m) : isBimMember(m);
+    if (!ok || ids.has((m as BimRecordMember).id)) return null;
+    ids.add((m as BimRecordMember).id);
   }
   const seq = v['nextSeq'];
-  // object はオブジェクト化(§20.2.1)の次の通し番号。持たない記録も読む。
+  // object はオブジェクト化(§20.2.1)の次の通し番号。持たない記録(オブジェクト化の前に書いた記録)は 1 として読む。
   if (!isRecord(seq) || !(hasExactKeys(seq, BIM_KINDS) || hasExactKeys(seq, [...BIM_KINDS, 'object']))) return null;
   if (!Object.values(seq).every((n) => isSafeCount(n) && n >= 1)) return null;
   const runs = v['runs'];
   if (!Array.isArray(runs) || runs.length > BIM_LIMITS.runs || !runs.every(isBimRunRecord)) return null;
-  const nextSeq = Object.fromEntries(BIM_KINDS.map((k) => [k, seq[k] as number])) as BimNextSeq;
-  return { format: BIM_FORMAT, version: 1, members: members as BimMember[], nextSeq, runs: runs as BimRunRecord[] };
+  const nextSeq = { ...Object.fromEntries(BIM_KINDS.map((k) => [k, seq[k] as number])), object: Object.hasOwn(seq, 'object') ? (seq['object'] as number) : 1 } as BimNextSeq;
+  return { format: BIM_FORMAT, version: 1, members: members as BimRecordMember[], nextSeq, runs: runs as BimRunRecord[] };
 }
 
 /**
@@ -649,8 +735,11 @@ export function parseBimRecord(input: unknown): BimRecordParse {
   return record === null ? { ok: false, reason: 'corrupt' } : { ok: true, record };
 }
 
-/** 記録が参照するファイル名の列(保存先の SITE_DOCS の bim。詳細設計 §20.2.3)。部材の当てはめの記録はファイルを持たないので空、読めない記録は null。 */
-export const bimRecordFiles = (bytes: Uint8Array): readonly string[] | null => (parseBimRecord(bytes).ok ? [] : null);
+/** 記録が参照するファイル名の列(保存先の SITE_DOCS の bim。詳細設計 §20.2.3)。全オブジェクトの mesh と marks のファイル名で、読めない記録は null。 */
+export function bimRecordFiles(bytes: Uint8Array): readonly string[] | null {
+  const r = parseBimRecord(bytes);
+  return r.ok ? objectFilesOf(r.record) : null;
+}
 
 /** 記録を書く形(UTF-8 の JSON)にする。 */
 export const encodeBimRecord = (record: BimRecord): Uint8Array => new TextEncoder().encode(JSON.stringify(record));
@@ -661,9 +750,11 @@ export interface BimSettings {
   /** m。0.01〜1.0 の 0.01 刻み。 */
   readonly wallThickness: number;
   readonly slabThickness: number;
+  /** オブジェクト化の条件(§20.2.4)。 */
+  readonly objects: BimObjectConditions;
 }
 
-export const DEFAULT_BIM_SETTINGS: BimSettings = { wallThickness: 0.15, slabThickness: 0.2 };
+export const DEFAULT_BIM_SETTINGS: BimSettings = { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS };
 export const BIM_THICKNESS_RANGE = { min: 0.01, max: 1.0, step: 0.01 } as const;
 
 const thicknessSetting = (v: unknown): v is number =>
@@ -675,18 +766,36 @@ export function readBimSettings(v: unknown): BimSettings {
   return {
     wallThickness: thicknessSetting(o['wallThickness']) ? o['wallThickness'] : DEFAULT_BIM_SETTINGS.wallThickness,
     slabThickness: thicknessSetting(o['slabThickness']) ? o['slabThickness'] : DEFAULT_BIM_SETTINGS.slabThickness,
+    objects: readObjectConditions(o['objects']),
   };
 }
 
+/** settings:update の bim の形。objects は項目ごとの部分(組の規則は今の値に当てた後に settings-store が確かめる。§20.2.4)。 */
+export interface BimSettingsPatch {
+  readonly wallThickness?: number;
+  readonly slabThickness?: number;
+  readonly objects?: Partial<BimObjectConditions>;
+}
+
 /** settings:update の bim。知らないキー・範囲の外は null(invalidArgument)。 */
-export function parseBimSettingsPatch(v: unknown): Partial<BimSettings> | null {
+export function parseBimSettingsPatch(v: unknown): BimSettingsPatch | null {
   if (!isRecord(v)) return null;
-  const out: Record<string, number> = {};
+  const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(v)) {
+    if (key === 'objects') {
+      if (!isRecord(value)) return null;
+      const objects: Record<string, number> = {};
+      for (const [k, x] of Object.entries(value)) {
+        if (!Object.hasOwn(BIM_OBJECTS_DEFAULTS, k) || !objectConditionOk(k as keyof BimObjectConditions, x)) return null;
+        objects[k] = x;
+      }
+      out[key] = objects;
+      continue;
+    }
     if ((key !== 'wallThickness' && key !== 'slabThickness') || !thicknessSetting(value)) return null;
     out[key] = value;
   }
-  return out as Partial<BimSettings>;
+  return out as BimSettingsPatch;
 }
 
 // ---- 条件(§18.9。値の正は機能設計 §17.5) ----
@@ -759,17 +868,29 @@ export const fitConditions = (settings: BimSettings): BimFitConditions => ({ ...
 
 export type BimRange = { readonly kind: 'crop'; readonly box: CropBox } | { readonly kind: 'floor'; readonly floorIndex: number; readonly box: CropBox };
 
-export interface BimPrepareRequest {
-  readonly handle: number;
-  readonly range: BimRange;
-  readonly labels: readonly { readonly labelId: string; readonly kind: number }[];
-  readonly estimate: number;
+/** 実行の種類(§20.4.1)。 */
+export type BimRunKind = 'fit' | 'objects' | 'join' | 'split';
+
+/** bim:prepare の引数。kind で分ける(§18.3.1・§20.3.1)。join・split の box は objectReadBox(対象)。 */
+export type BimPrepareRequest =
+  | { readonly handle: number; readonly kind: 'fit'; readonly range: BimRange; readonly labels: readonly { readonly labelId: string; readonly kind: number }[]; readonly estimate: number }
+  | { readonly handle: number; readonly kind: 'objects'; readonly range: BimRange; readonly estimate: number }
+  | { readonly handle: number; readonly kind: 'join'; readonly ids: readonly string[]; readonly box: CropBox; readonly estimate: number }
+  | { readonly handle: number; readonly kind: 'split'; readonly id: string; readonly plane: BimSplitPlane; readonly box: CropBox; readonly estimate: number };
+
+/** ラベルの番号の表の 1 行(no は 1〜255)。 */
+export interface BimPreparedLabel {
+  readonly no: number;
+  readonly labelId: string;
+  readonly name: string;
 }
 
 export interface BimPrepared {
   readonly runId: string;
   /** サイト座標。 */
   readonly origin: Vec3Tuple;
+  /** objects・join・split のラベルの番号の表(§20.3.1)。fit は持たない。 */
+  readonly labels?: readonly BimPreparedLabel[];
 }
 
 export interface BimPointsRequest {
@@ -787,8 +908,11 @@ export interface BimFitRequest {
 
 export interface BimChangeRequest {
   readonly id: string;
-  readonly op: BimOp;
+  /** rename はオブジェクトの名前の直し(§20.3.1)。 */
+  readonly op: BimOp | 'rename';
   readonly params?: BimParams;
+  /** rename の新しい名前(null は名前なし)。 */
+  readonly name?: string | null;
   /** renderer が見た changedAt。 */
   readonly basis: string;
 }
@@ -814,8 +938,28 @@ export interface BimExportRequest {
   readonly kindNames: Readonly<Record<BimKindNameKey, string>>;
 }
 
+/** bim:load の引数(known は renderer が持つファイル名。§20.3.1)。 */
+export interface BimLoadRequest {
+  readonly handle: number;
+  readonly known: readonly string[];
+}
+
+/** 形を読めないオブジェクトの理由(§20.4.4)。 */
+export const BIM_UNREADABLE_REASONS = ['fileMissing', 'fileMismatch', 'meshInvalid'] as const;
+export type BimUnreadableReason = (typeof BIM_UNREADABLE_REASONS)[number];
+
 export type BimLoaded =
-  | { readonly state: 'ok'; readonly version: string; readonly writable: boolean; readonly members: readonly BimMember[]; readonly runs: readonly BimRunRecord[] }
+  | {
+      readonly state: 'ok';
+      readonly version: string;
+      readonly writable: boolean;
+      readonly members: readonly BimRecordMember[];
+      readonly runs: readonly BimRunRecord[];
+      /** ファイル名 → バイト列(known に無く、照合を通ったものだけ)。 */
+      readonly files: Readonly<Record<string, Uint8Array>>;
+      /** オブジェクトの ID → 形を読めない理由。 */
+      readonly unreadable: Readonly<Record<string, BimUnreadableReason>>;
+    }
   | { readonly state: 'empty' }
   | { readonly state: 'unreadable'; readonly reason: 'corrupt' | 'newerFormat'; readonly version: string };
 
@@ -823,20 +967,30 @@ export interface BimFitted {
   readonly stats: BimStats;
 }
 
-export interface BimCommitted extends BimRunCounts {
+/** fit・objects の保存の結果。 */
+export interface BimCountsCommitted extends BimRunCounts {
   readonly version: string;
 }
+
+/** join・split の保存の結果(changed は変えた・足した ID)。 */
+export interface BimChangedCommitted {
+  readonly version: string;
+  readonly changed: readonly string[];
+}
+
+export type BimCommitted = BimCountsCommitted | BimChangedCommitted;
 
 export interface BimUpdated {
   readonly version: string;
-  readonly members: readonly BimMember[];
+  readonly members: readonly BimRecordMember[];
 }
 
-export const BIM_PROGRESS_STAGES = ['segment', 'fit', 'evidence', 'save', 'export'] as const;
+/** 後ろの 3 つはオブジェクト化(§20.3.1)。 */
+export const BIM_PROGRESS_STAGES = ['segment', 'fit', 'evidence', 'save', 'export', 'remove', 'cluster', 'mesh'] as const;
 export type BimProgressStage = (typeof BIM_PROGRESS_STAGES)[number];
 
-/** 実行の進み(runId)か書き出しの進み(requestId)。 */
-export type BimProgress = ({ readonly runId: string } | { readonly requestId: string }) & { readonly stage: BimProgressStage; readonly ratio: number };
+/** 実行の進み(runId)か書き出しの進み(requestId)。mesh の段では done・total(塊)を添える。 */
+export type BimProgress = ({ readonly runId: string } | { readonly requestId: string }) & { readonly stage: BimProgressStage; readonly ratio: number; readonly done?: number; readonly total?: number };
 
 export interface BimChanged {
   readonly handle: number;
@@ -845,16 +999,18 @@ export interface BimChanged {
 
 /** renderer の橋の部材の当てはめの部分(SiteVantageBridge が持つ)。 */
 export interface BimBridge {
-  bimLoad(handle: number): Promise<Result<BimLoaded>>;
+  bimLoad(request: BimLoadRequest): Promise<Result<BimLoaded>>;
   bimPrepare(request: BimPrepareRequest): Promise<Result<BimPrepared>>;
   bimPoints(request: BimPointsRequest): Promise<Result<void>>;
   bimFit(request: BimFitRequest): Promise<Result<BimFitted>>;
+  bimObjectify(request: BimFitRequest): Promise<Result<BimFitted>>;
   bimCommit(runId: string): Promise<Result<BimCommitted>>;
   bimCancel(runId: string): Promise<Result<void>>;
   bimDiscard(runId: string): Promise<Result<void>>;
   bimUpdate(request: BimUpdateRequest): Promise<Result<BimUpdated>>;
   bimDelete(request: BimDeleteRequest): Promise<Result<{ version: string | null }>>;
-  bimExport(request: BimExportRequest): Promise<Result<{ count: number }>>;
+  /** count は出した要素の数、skipped は形を読めずに出さなかったオブジェクトの数(§20.4.5)。 */
+  bimExport(request: BimExportRequest): Promise<Result<{ count: number; skipped: number }>>;
   onBimProgress(listener: (progress: BimProgress) => void): () => void;
   onBimChanged(listener: (changed: BimChanged) => void): () => void;
 }
@@ -883,13 +1039,47 @@ export function parseBimRange(v: unknown): BimRange | null {
   return null;
 }
 
+const PREPARE_KEYS: Readonly<Record<BimRunKind, readonly string[]>> = {
+  fit: ['handle', 'kind', 'range', 'labels', 'estimate'],
+  objects: ['handle', 'kind', 'range', 'estimate'],
+  join: ['handle', 'kind', 'ids', 'box', 'estimate'],
+  split: ['handle', 'kind', 'id', 'plane', 'box', 'estimate'],
+};
+
+/** bim:prepare の引数を kind で分けて確かめる(§18.3.1・§20.3.1)。 */
 export function parseBimPrepare(v: unknown): BimPrepareRequest | null {
-  if (!isRecord(v) || !hasExactKeys(v, ['handle', 'range', 'labels', 'estimate'])) return null;
-  const range = parseBimRange(v['range']);
-  const labels = v['labels'];
-  if (!isBimHandle(v['handle']) || range === null || !isSafeCount(v['estimate'])) return null;
-  if (!Array.isArray(labels) || labels.length > BIM_LIMITS.labels || !labels.every(isLabelRef)) return null;
-  return { handle: v['handle'], range, labels: labels.map((l) => ({ labelId: l.labelId as string, kind: l.kind as number })), estimate: v['estimate'] };
+  if (!isRecord(v)) return null;
+  const kind = v['kind'];
+  if (kind !== 'fit' && kind !== 'objects' && kind !== 'join' && kind !== 'split') return null;
+  if (!hasExactKeys(v, PREPARE_KEYS[kind]) || !isBimHandle(v['handle']) || !isSafeCount(v['estimate'])) return null;
+  const handle = v['handle'];
+  const estimate = v['estimate'];
+  if (kind === 'fit' || kind === 'objects') {
+    const range = parseBimRange(v['range']);
+    if (range === null) return null;
+    if (kind === 'objects') return { handle, kind, range, estimate };
+    const labels = v['labels'];
+    if (!Array.isArray(labels) || labels.length > BIM_LIMITS.labels || !labels.every(isLabelRef)) return null;
+    return { handle, kind, range, labels: labels.map((l) => ({ labelId: l.labelId as string, kind: l.kind as number })), estimate };
+  }
+  const box = parseRangeBox(v['box']);
+  if (box === null) return null;
+  if (kind === 'join') {
+    const ids = v['ids'];
+    if (!Array.isArray(ids) || ids.length < BIM_LIMITS.joinMin || ids.length > BIM_LIMITS.joinMax || !ids.every(isBimUuid) || new Set(ids).size !== ids.length) return null;
+    return { handle, kind, ids: [...(ids as string[])], box, estimate };
+  }
+  const plane = v['plane'];
+  if (!isBimUuid(v['id']) || !isSplitPlane(plane)) return null;
+  return { handle, kind, id: v['id'], plane: { point: [...plane.point] as unknown as Vec3Tuple, normal: [...plane.normal] as unknown as Vec3Tuple }, box, estimate };
+}
+
+/** bim:load の引数(§20.3.1)。known は 20,000 件まで・重ならない・1〜128 字。 */
+export function parseBimLoad(v: unknown): BimLoadRequest | null {
+  if (!isRecord(v) || !hasExactKeys(v, ['handle', 'known']) || !isBimHandle(v['handle'])) return null;
+  const known = v['known'];
+  if (!Array.isArray(known) || known.length > BIM_LIMITS.known || !known.every((k) => typeof k === 'string' && k.length >= 1 && k.length <= 128)) return null;
+  return { handle: v['handle'], known: [...(known as string[])] };
 }
 
 export function parseBimPoints(v: unknown): BimPointsRequest | null {
@@ -906,7 +1096,15 @@ export function parseBimFit(v: unknown): BimFitRequest | null {
 }
 
 function parseChange(v: unknown): BimChangeRequest | null {
-  if (!isRecord(v) || !isBimUuid(v['id']) || !(BIM_OPS as readonly unknown[]).includes(v['op']) || !isIsoDate(v['basis'])) return null;
+  if (!isRecord(v) || !isBimUuid(v['id']) || !isIsoDate(v['basis'])) return null;
+  // rename(オブジェクトの名前。§20.3.1): name は文字列か null。長さの規則は applyObjectChange が当てる。
+  if (v['op'] === 'rename') {
+    if (!hasExactKeys(v, ['id', 'op', 'name', 'basis'])) return null;
+    const name = v['name'];
+    if (name !== null && !(typeof name === 'string' && name.length <= 4096)) return null;
+    return { id: v['id'], op: 'rename', name, basis: v['basis'] };
+  }
+  if (!(BIM_OPS as readonly unknown[]).includes(v['op'])) return null;
   const op = v['op'] as BimOp;
   const withParams = op === 'edit' || op === 'move';
   if (!hasExactKeys(v, withParams ? ['id', 'op', 'params', 'basis'] : ['id', 'op', 'basis'])) return null;

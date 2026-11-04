@@ -276,3 +276,141 @@ def test_ut_2388_validator_reports() -> None:
     solid = b.f.by_type("IfcExtrudedAreaSolid")[0]
     solid.Depth = None
     assert [e.id() for e in ifc._validate(b.f)] == [solid.id()]
+
+
+# ---- オブジェクト(詳細設計 §20.7.10) ----
+
+CUBE_V = np.array([[x, y, z] for x in (-0.2, 0.2) for y in (-0.3, 0.3) for z in (-0.4, 0.4)], dtype=np.float64)
+CUBE_F = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6],
+                   [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+
+
+def obj(name: str, center: list[float], state: str = "approved", storey: str = "s0", touching: list[str] | None = None,
+        label: str | None = None, colors: np.ndarray | None = None, faces: np.ndarray = CUBE_F) -> dict[str, Any]:
+    import base64
+
+    from sv_inference.bim import objfiles
+
+    c = np.full((len(CUBE_V), 3), 120, np.uint8) if colors is None else colors
+    glb = objfiles.write_glb(CUBE_V, c, faces)
+    return {"id": uid(name), "name": f"obj-{name}", "state": state, "confidence": 0.625, "points": 1234,
+            "touching": touching or [], "labelName": label,
+            "external": {"plateRecordId": "P1", "equipmentKey": None, "poiId": None},
+            "box": {"center": center, "size": [0.4, 0.6, 0.8], "yaw": 0.0}, "storeyKey": storey,
+            "glb": base64.b64encode(glb).decode("ascii")}
+
+
+def build_objects(members: list[dict[str, Any]], objects: list[dict[str, Any]],
+                  storeys: list[dict[str, Any]] | None = None, **kw: Any) -> tuple[Any, ...]:
+    return ifc.build_ifc(P.parse_ifc_request({**payload(members, storeys), "objects": objects}), **kw)
+
+
+def _wall() -> dict[str, Any]:
+    return member("wall", "wall", {"start": [1000.0, 2000.0], "end": [1006.0, 2000.0], "thickness": 0.15,
+                                   "bottom": 0.0, "top": 2.8, "openings": []})
+
+
+def test_ut_2772_object_proxy() -> None:
+    """UT-2772 IFC のオブジェクトは IfcBuildingElementProxy に IfcTriangulatedFaceSet の Body を付け、外接箱の中心に置く。"""
+    data, invalid, counts = build_objects([_wall()], [obj("a", [1001.5, 2001.25, 0.4]), obj("b", [1003.0, 2002.0, 0.4])])
+    assert data is not None and invalid == [] and counts["IfcBuildingElementProxy"] == 2
+    f = load(data)
+    proxies = f.by_type("IfcBuildingElementProxy")
+    storey = f.by_type("IfcBuildingStorey")[0]
+    assert all(p.PredefinedType == "NOTDEFINED" for p in proxies)
+    a = next(p for p in proxies if p.Name == "obj-a")
+    placement = a.ObjectPlacement
+    assert placement.PlacementRelTo == storey.ObjectPlacement
+    loc = placement.RelativePlacement
+    assert list(loc.Location.Coordinates) == pytest.approx([1001.5, 2001.25, 0.4])
+    assert loc.Axis is None or list(loc.Axis.DirectionRatios) == pytest.approx([0, 0, 1])
+    assert loc.RefDirection is None or list(loc.RefDirection.DirectionRatios) == pytest.approx([1, 0, 0])
+    (rep,) = a.Representation.Representations
+    assert (rep.RepresentationIdentifier, rep.RepresentationType) == ("Body", "Tessellation")
+    (faceset,) = rep.Items
+    assert faceset.is_a("IfcTriangulatedFaceSet")
+    assert np.allclose(np.array(faceset.Coordinates.CoordList), CUBE_V)
+    assert np.array(faceset.CoordIndex).tolist() == (CUBE_F + 1).tolist()
+    assert _errors(f) == 0
+
+
+def test_ut_2773_closed() -> None:
+    """UT-2773 Closed はどの辺もちょうど 2 つの面に属するときだけ真。"""
+    assert ifc.closed(CUBE_F)  # a
+    assert not ifc.closed(CUBE_F[1:])  # b
+    fan = np.array([[0, 1, 2], [0, 1, 3], [0, 1, 4]])  # c 1 辺を 3 つの面が共有
+    assert not ifc.closed(np.vstack([CUBE_F, fan + 8]))
+    flipped = CUBE_F.copy()
+    flipped[0] = flipped[0][::-1]
+    assert ifc.closed(flipped)  # d
+    assert not ifc.closed(np.zeros((0, 3), int))
+    data, _, _ = build_objects([], [obj("open", [1.0, 1.0, 1.0], faces=CUBE_F[1:])])
+    assert load(data).by_type("IfcTriangulatedFaceSet")[0].Closed is False
+
+
+def test_ut_2774_colours() -> None:
+    """UT-2774 面の色は 3 頂点の色の平均を各色 16 段に丸め、IfcColourRgbList と 1 からの ColourIndex で付ける。"""
+    colors = np.zeros((9, 3), np.uint8)
+    colors[0:3] = [255, 0, 0]  # a
+    colors[5] = [48, 48, 48]  # b (0,0,0)・(0,0,0)・(48,48,48)
+    colors[6:9] = [255, 0, 0]  # c
+    faces = np.array([[0, 1, 2], [3, 4, 5], [6, 7, 8]])
+    table, index = ifc.face_colours(colors, faces)
+    level = round(16 / 255 * 15) / 15  # 16 段(0〜15)の式
+    assert table == [(1.0, 0.0, 0.0), (level, level, level)] and index == [1, 2, 1]
+    data, _, _ = build_objects([], [obj("c", [1.0, 1.0, 1.0], colors=np.tile([255, 0, 0], (8, 1)).astype(np.uint8))])
+    f = load(data)
+    (cmap,) = f.by_type("IfcIndexedColourMap")
+    assert list(cmap.ColourIndex) == [1] * 12 and [list(c) for c in cmap.Colours.ColourList] == [[1.0, 0.0, 0.0]]
+    assert cmap.MappedTo == f.by_type("IfcTriangulatedFaceSet")[0]
+
+
+def test_ut_2775_names_psets_guids() -> None:
+    """UT-2775 オブジェクトの名前・SiteVantage_Member の値・GlobalId、関係とプロパティセットの GlobalId が 2 回で同じ。"""
+    import ifcopenshell.guid
+    import ifcopenshell.util.element
+
+    objects = [obj("x", [1.0, 1.0, 1.0], touching=[uid("t1"), uid("t2")], label="cabinet"),
+               obj("y", [2.0, 1.0, 1.0], state="edited")]
+    first, _, _ = build_objects([_wall()], objects)
+    second, _, _ = build_objects([_wall()], objects)
+    f1, f2 = load(first), load(second)
+    x = next(p for p in f1.by_type("IfcBuildingElementProxy") if p.Name == "obj-x")
+    y = next(p for p in f1.by_type("IfcBuildingElementProxy") if p.Name == "obj-y")
+    px = ifcopenshell.util.element.get_psets(x)[ifc.PSET]
+    assert {k: v for k, v in px.items() if k != "id"} == {
+        "MemberId": uid("x"), "State": "approved", "Confidence": 0.625, "PointCount": 1234,
+        "TouchingMembers": f"{uid('t1')},{uid('t2')}", "LabelName": "cabinet", "PlateRecordId": "P1",
+        "EquipmentKey": "", "PoiId": ""}
+    py = ifcopenshell.util.element.get_psets(y)[ifc.PSET]
+    assert py["TouchingMembers"] == "" and py["LabelName"] == "" and py["State"] == "edited"
+    assert x.GlobalId == ifcopenshell.guid.compress(uuid.UUID(uid("x")).hex)
+    assert sorted(e.GlobalId for e in f1.by_type("IfcRoot")) == sorted(e.GlobalId for e in f2.by_type("IfcRoot"))
+
+
+def test_ut_2776_object_invalid() -> None:
+    """UT-2776 検証で誤りの出たオブジェクトの実体をその ID へ引き当て、schemaInvalid でバイト列を返さない。"""
+    def fake(f: Any) -> list[Any]:
+        return [f.by_type("IfcTriangulatedFaceSet")[0], f.by_type("IfcWall")[0]]
+
+    data, invalid, _ = build_objects([_wall()], [obj("v", [1.0, 1.0, 1.0]), obj("w", [3.0, 1.0, 1.0])],
+                                     validate=fake)
+    assert data is None and sorted(invalid) == sorted([uid("v"), uid("wall")])
+
+
+def test_ut_w1462_object_branches() -> None:
+    """UT-W1462 ifc.py のオブジェクトの分岐(部材なし・オブジェクトだけ・階 2 つへの振り分け)。"""
+    data, invalid, counts = build_objects([], [obj("only", [1.0, 1.0, 1.0])])  # a
+    assert data is not None and counts["IfcBuildingElementProxy"] == 1 and _errors(load(data)) == 0
+    plain = ifc.build_ifc(P.parse_ifc_request(payload([_wall()])))  # b objects のキーが無い要求
+    empty = build_objects([_wall()], [])
+    assert plain[2] == empty[2] and plain[2]["IfcBuildingElementProxy"] == 0
+    a, b = load(plain[0]), load(empty[0])
+    assert sorted((e.is_a(), e.GlobalId) for e in a.by_type("IfcRoot")) == \
+        sorted((e.is_a(), e.GlobalId) for e in b.by_type("IfcRoot"))
+    data, _, _ = build_objects([], [obj("s0", [1.0, 1.0, 1.0]), obj("s1", [1.0, 1.0, 4.0], storey="s1")])  # c
+    f = load(data)
+    import ifcopenshell.util.element
+
+    where = {p.Name: ifcopenshell.util.element.get_container(p).Name for p in f.by_type("IfcBuildingElementProxy")}
+    assert where == {"obj-s0": "1F", "obj-s1": "2F"}

@@ -9,6 +9,7 @@ import { FREE_MARGIN_BYTES, MAX_FILE_BYTES, type Area, type RecordId, type Stora
 import { encodeBimRecord, emptyBimRecord } from '../../../src/shared/bim-api.ts';
 import { isFileRole, parseLibraryItemInput, parsePlacementInput } from '../../../src/shared/model3d-api.ts';
 import { itemFileNames, recordFileNames } from '../../../src/main/model3d/local-catalog.ts';
+import { objectMember } from '../bim/bim-record-fixtures.ts';
 import { LIBRARY, PLACEMENTS, SCOPE, errno, itemInput, makeStorage, placeWithFiles, placementInput, prepareBytes, statfsOf, tree, useTmp, uuid } from './local-helpers.ts';
 
 const tmp = useTmp();
@@ -434,5 +435,54 @@ describe('UT-2249 ローカルのサイトの文書は site-bim.json に置き�
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('UT-2671 ローカルの記録に属するファイルは site-bim/ に置き、回収は 24 時間より古く参照の無いものだけを消す', () => {
+  const OA = 'aaaaaaaa-2222-4222-8222-000000000001';
+  const F1 = `${OA}-${'1'.repeat(16)}.glb`;
+  const F2 = `${OA}-${'2'.repeat(16)}.svm`;
+  const ref = (file: string) => ({ file, size: 3, sha256: 'd'.repeat(64) });
+  const DOC = encodeBimRecord({ ...emptyBimRecord(), members: [objectMember({ id: OA, mesh: ref(F1), marks: ref(F2) })] });
+  const HOUR = 3600_000;
+  const NOW_MS = 10_000 * HOUR;
+  const dirOf = (root: string, site: number) => join(root, 'placements', instanceKey(SCOPE.instanceUrl), 'models', String(site), 'site-bim');
+  const put = (dir: string, name: string, ageMs: number): Promise<void> => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, name), 'x');
+    const at = new Date(NOW_MS - ageMs);
+    return fsp.utimes(join(dir, name), at, at);
+  };
+
+  it('a 成立した文書のファイルの場所・b 参照の無い 24 時間 + 1 秒だけ消える・c 文書の無い置き場は古いものを全部・d corrupt の文書なら何も消さない', async () => {
+    const root = join(tmp(), 'model3d');
+    const s = await makeStorage(root, { now: () => NOW_MS });
+    const op = uuid();
+    const area: Area = { kind: 'siteDoc', scope: SCOPE, name: 'bim' };
+    await prepareBytes(s, op, area, 'docFile', F1, 'abc');
+    await prepareBytes(s, op, area, 'docFile', F2, 'abc');
+    await s.putSiteDoc(SCOPE, 'bim', DOC, { kind: 'absent' }, op);
+    // a
+    const dir = dirOf(root, SCOPE.siteId);
+    expect(tree(root)).toEqual(expect.arrayContaining([`placements/${instanceKey(SCOPE.instanceUrl)}/models/${SCOPE.siteId}/site-bim/${F1}`, `placements/${instanceKey(SCOPE.instanceUrl)}/models/${SCOPE.siteId}/site-bim/${F2}`]));
+    // b(参照のあるファイルは古くても残す)
+    await put(dir, F1, 48 * HOUR);
+    await put(dir, 'old.glb', 24 * HOUR + 1000);
+    await put(dir, 'young.glb', 23 * HOUR + 59 * 60_000);
+    // c(サイト 8 は文書が無い)
+    const dir8 = dirOf(root, 8);
+    await put(dir8, 'a.glb', 25 * HOUR);
+    await put(dir8, 'b.svm', 25 * HOUR);
+    // d(サイト 9 は文書が corrupt)
+    const dir9 = dirOf(root, 9);
+    await put(dir9, 'c.glb', 25 * HOUR);
+    const records9 = join(root, 'placements', instanceKey(SCOPE.instanceUrl), 'records', '9');
+    mkdirSync(records9, { recursive: true });
+    writeFileSync(join(records9, 'site-bim.json'), '{broken');
+    await s.recover();
+    expect(readdirSync(dir).sort()).toEqual([F1, F2, 'young.glb'].sort());
+    expect(existsSync(dir8) ? readdirSync(dir8) : []).toEqual([]);
+    expect(readdirSync(dir9)).toEqual(['c.glb']);
+    await s.dispose();
   });
 });

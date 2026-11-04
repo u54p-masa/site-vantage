@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BIM_KINDS, BIM_STATES, type BimKind, type BimMember, type BimState } from '../../../src/shared/bim-api.ts';
 import { DEFAULT_BIM_FILTER, confidenceLevel, isShown, summaryOf, visibleMembers } from '../../../src/renderer/bim/bim-list.ts';
 import { L_SHAPE, member } from './bim-members.ts';
+import { objectOf } from './bim-object-fixtures.ts';
 
 function of(kind: BimKind, state: BimState, confidence: number, seq = 1): BimMember {
   const extra = { state, confidence, seq };
@@ -61,5 +62,18 @@ describe('UT-2311 並びは確度の低い順(既定)・高い順・種類の順
     expect(values(of('column', 'candidate', 1))).toEqual([[400, 'mm'], [400, 'mm']]);
     expect(values(member('column', { position: [0, 0], section: { shape: 'circle', diameter: 0.35 }, bottom: 0, top: 2.8 }))).toEqual([[350, 'mm']]);
     expect(values(of('pipe', 'candidate', 1))).toEqual([[100, 'mm'], [7, 'm']]);
+  });
+});
+
+describe('UT-2703 一覧は種類 object で絞れ、summaryOf はオブジェクトに外接箱の長い辺・短い辺・高さを返す', () => {
+  it('UT-2703 a 壁 2・オブジェクト 3 を種類 object で絞ると 3 つで、N が 5・M が 3', () => {
+    const list = [of('wall', 'candidate', 0.9, 1), of('wall', 'approved', 0.9, 2), objectOf(1), objectOf(2), objectOf(3, { state: 'approved' })];
+    const r = visibleMembers(list, { kinds: new Set(['object']), states: new Set(BIM_STATES), confidence: 'all' }, 'kind');
+    expect(r.members.map((m) => m.kind)).toEqual(['object', 'object', 'object']);
+    expect([r.total, r.shown]).toEqual([5, 3]);
+    expect(DEFAULT_BIM_FILTER.kinds.has('object')).toBe(true);
+  });
+  it('UT-2703 b size (0.6, 1.0, 0.8) は長い辺 1.0・短い辺 0.6・高さ 0.8 の順', () => {
+    expect(summaryOf(objectOf(1, { size: [0.6, 1.0, 0.8] }))).toEqual({ values: [{ value: 1.0, unit: 'm' }, { value: 0.6, unit: 'm' }, { value: 0.8, unit: 'm' }] });
   });
 });

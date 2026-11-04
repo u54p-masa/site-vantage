@@ -6,13 +6,14 @@ import { open, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import type { JobRequest } from '../../../src/main/ai/provider/inference-provider.ts';
+import { EXPORT_BODY_MAX_BYTES, type JobRequest, exportBodyBytes } from '../../../src/main/ai/provider/inference-provider.ts';
 import { instanceKey } from '../../../src/main/model3d/local-paths.ts';
-import { SV_IFC_NAMESPACE, exportGuids, exportStoreys, storeyOf, type ExportFs } from '../../../src/main/bim/bim-export.ts';
+import { SV_IFC_NAMESPACE, exportGuids, exportStoreys, ifcPayload, storeyOf, type ExportFs } from '../../../src/main/bim/bim-export.ts';
+import { makeGlb } from './bim-object-bytes.ts';
 import { BIM_COLORS, type BimMember, type BimRecord, emptyBimRecord } from '../../../src/shared/bim-api.ts';
 import type { FloorView } from '../../../src/shared/bridge-api.ts';
 import { err } from '../../../src/shared/result.ts';
-import { HANDLE, SCOPE, StorageError, harness, member, type Harness } from './bim-service-harness.ts';
+import { HANDLE, SCOPE, StorageError, harness, member, putObjects, storedObject, type Harness } from './bim-service-harness.ts';
 
 const REQ = '55555555-5555-4555-8555-555555555555';
 const KIND_NAMES = { wall: '壁', floor: '床', ceiling: '天井', column: '柱', pipe: '配管', object: 'オブジェクト' } as const;
@@ -69,7 +70,7 @@ describe('UT-2270 書き出しは錠 → 出す部材 → ダイアログの順�
     const req = h.provider.submitted[0]!;
     expect(req.kind === 'ifcExport' || req.kind === 'glbExport' ? req.payload.members.length : -1).toBe(2);
     expect(h.lock.owner()).toBeNull();
-    expect(r.ok && r.value).toEqual({ count: 2 });
+    expect(r.ok && r.value).toEqual({ count: 2, skipped: 0 });
   });
 });
 
@@ -334,3 +335,97 @@ describe('UT-W1222 書き出しの各段の失敗で錠と一時のファイル�
 });
 
 void err;
+
+// ---- オブジェクトの書き出し(詳細設計 §20.4.5)----
+
+const OID = (n: number): string => `dddddddd-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const OBJ_GLB = makeGlb();
+
+/** JSON の塊を空白で詰めて全体を size バイトにした GLB(面 1)。 */
+function glbOfSize(size: number): Uint8Array {
+  const dv = new DataView(OBJ_GLB.buffer);
+  const jsonLen = dv.getUint32(12, true);
+  const binLen = dv.getUint32(20 + jsonLen, true);
+  const text = OBJ_GLB.subarray(20, 20 + jsonLen);
+  const newJson = size - 28 - binLen;
+  const out = new Uint8Array(size);
+  const o = new DataView(out.buffer);
+  o.setUint32(0, 0x46546c67, true);
+  o.setUint32(4, 2, true);
+  o.setUint32(8, size, true);
+  o.setUint32(12, newJson, true);
+  o.setUint32(16, 0x4e4f534a, true);
+  out.fill(0x20, 20, 20 + newJson);
+  out.set(text, 20);
+  out.set(OBJ_GLB.subarray(20 + jsonLen), 20 + newJson);
+  return out;
+}
+
+describe('UT-2673 書き出しは承認と人が直したもので読めるオブジェクトだけを出し、読めないものを数える', () => {
+  it.each(['ifc', 'glb'] as const)('%s', async (format) => {
+    const h = harness();
+    const items = (['approved', 'edited', 'candidate', 'rejected'] as const).map((state, i) => storedObject(OID(i + 1), { state, seq: i + 1 }));
+    const broken = storedObject(OID(9), { state: 'approved', seq: 9 });
+    const tampered = { ...broken, object: { ...broken.object, mesh: { ...broken.object.mesh, sha256: 'f'.repeat(64) } } };
+    await putObjects(h, [...items, tampered], [member({ id: id(1) })]);
+    const r = await doExport(h, format);
+    expect(r.ok && r.value).toEqual({ count: 3, skipped: 1 });
+    const req = h.provider.submitted[0]!;
+    if (req.kind !== 'ifcExport' && req.kind !== 'glbExport') throw new Error();
+    const objects = req.payload.objects;
+    expect(objects.map((o) => o.id)).toEqual([OID(1), OID(2)]);
+    const keys = format === 'ifc' ? ['box', 'confidence', 'external', 'glb', 'id', 'labelName', 'name', 'points', 'state', 'storeyKey', 'touching'] : ['box', 'glb', 'id', 'name'];
+    for (const o of objects) expect(Object.keys(o).sort()).toEqual(keys);
+    expect(Buffer.from(objects[0]!.glb, 'base64')).toEqual(Buffer.from(OBJ_GLB));
+    expect(h.lock.owner()).toBeNull();
+  });
+});
+
+describe('UT-2674 オブジェクトの階は外接箱の下端で当て、名前は kindNames.object を渡した表示の名前', () => {
+  it('下端 3.45 は床 3.5 の階、3.4499 は床 0 の階。名前は Object 4、guids はオブジェクトの ID', async () => {
+    const h = harness();
+    h.floors = [floor('1F', 0), floor('2F', 3.5)];
+    const hi = storedObject(OID(1), { state: 'approved', seq: 4, box: { center: [0, 0, 3.85], size: [1, 1, 0.8], yaw: 0 } });
+    const lo = storedObject(OID(2), { state: 'approved', seq: 5, box: { center: [0, 0, 3.8499], size: [1, 1, 0.8], yaw: 0 } });
+    await putObjects(h, [hi, lo]);
+    const r = await h.svc.export({ handle: HANDLE, format: 'ifc', requestId: REQ, kindNames: { ...KIND_NAMES, object: 'Object' } });
+    expect(r.ok).toBe(true);
+    const req = h.provider.submitted[0]!;
+    if (req.kind !== 'ifcExport') throw new Error();
+    const storeyOfKey = (key: string | undefined) => req.payload.storeys.find((s) => s.key === key)!;
+    const [a, b] = req.payload.objects;
+    expect(storeyOfKey(a!.storeyKey).elevation).toBe(3.5);
+    expect(storeyOfKey(b!.storeyKey).elevation).toBe(0);
+    expect(a!.name).toBe('Object 4');
+    expect(req.payload.names[OID(1)]).toBe('Object 4');
+    expect(req.payload.guids[OID(1)]).toBe(OID(1));
+    expect(req.payload.guids[OID(2)]).toBe(OID(2));
+  });
+});
+
+describe('UT-2675 書き出しの要求の本文の見積もりが 64 MiB を超えれば投入せずに tooLarge', () => {
+  it('ちょうどは投入し、+1 は投入せずに tooLarge でファイルを作らず錠が空く', async () => {
+    const T = EXPORT_BODY_MAX_BYTES;
+    const objectWith = (glb: Uint8Array, key: string) => storedObject(OID(1), { state: 'approved', external: { plateRecordId: null, equipmentKey: key, poiId: null } }, glb);
+    const bodyOf = (glb: Uint8Array, key: string) =>
+      exportBodyBytes(ifcPayload({ scope: SCOPE, siteName: '東棟', floors: [], members: [], objects: [{ object: objectWith(glb, key).object, glb }], kindNames: KIND_NAMES }));
+    // 本文 = c + Base64 の長さ(4 × ⌈L / 3⌉)+ キーの長さ。c を小さな GLB で求め、L を 3 の倍数に、残りをキーで合わせる。
+    const small = glbOfSize(OBJ_GLB.byteLength + 2);
+    const c = bodyOf(small, '') - 4 * Math.ceil(small.byteLength / 3);
+    let k = 0;
+    while ((T - c - k) % 4 !== 0) k++;
+    const L = (3 * (T - c - k)) / 4;
+    const big = glbOfSize(L);
+    const key = 'k'.repeat(k);
+    expect(bodyOf(big, key)).toBe(T);
+    for (const [extra, want] of [[0, 'ok'], [1, 'tooLarge']] as const) {
+      const h = harness();
+      await putObjects(h, [objectWith(big, key + 'k'.repeat(extra))]);
+      const r = await doExport(h);
+      expect(reasonOf(r), String(extra)).toBe(want);
+      expect(h.provider.submitted, String(extra)).toHaveLength(want === 'ok' ? 1 : 0);
+      if (want === 'tooLarge') expect(existsSync(join(h.userData, h.dialogNames[0]!))).toBe(false);
+      expect(h.lock.owner()).toBeNull();
+    }
+  }, 60_000);
+});

@@ -2,8 +2,10 @@
 // 選択は Model3dController の選択の問い合わせに部材の拾う口を加えて行い、モデルと部材で 1 つにする(selection の口)。
 // ギズモは Model3dController の TransformGizmo を層の代理(回転の中心)に付けて使い、ドラッグの間は仮の params で選んだ部材だけを描き直し、
 // 離した時点で move の変更を 1 回送る。回転は鉛直の軸の周りの角だけを採る。
+// オブジェクト(詳細設計 §20.5.3〜§20.5.5)はオブジェクトの層を持ち、拾う口に三角形を加え、分ける平面を出している間はギズモを平面の代理に付ける。
 import { Euler, Quaternion, type Object3D, type Scene, Vector3 } from 'three';
 import type { BimMember, BimParams } from '../../../shared/bim-api.ts';
+import type { SplitPlaneState } from '../../bim/bim-split-plane.ts';
 import { boxCenter, memberBox } from '../../../shared/bim-match.ts';
 import { rotateMember, translateMember } from '../../../shared/bim-geometry.ts';
 import type { Vec3 } from '../../../shared/node-box.ts';
@@ -12,6 +14,8 @@ import { overlayResidual, residualPaint, type ResidualColors } from '../../bim/b
 import type { BimDrawState, BimViewPort } from '../../services/bim.service.ts';
 import type { DrawnNode, PickQuery, Pickable } from '../pick.ts';
 import { BimLayer } from './bim-layer.ts';
+import { BimObjectLayer } from './bim-object-layer.ts';
+import { BimSplitView } from './bim-split-view.ts';
 
 export interface BimControllerDeps {
   readonly scene: Scene;
@@ -27,6 +31,8 @@ export interface BimControllerDeps {
   /** 選択(BimService.select)と、ギズモのドラッグを離したときの移動(BimService.change の move)。 */
   select(id: string | null): void;
   move(id: string, params: BimParams): void;
+  /** 分ける平面を動かす(BimService.setSplitPlane。切り詰めは BimService)。 */
+  setSplitPlane?(patch: Partial<SplitPlaneState>): void;
 }
 
 /** Model3dController が使う部材の選択とギズモの口(詳細設計 §18.5.6)。 */
@@ -46,6 +52,8 @@ export interface BimSelectionPort {
 
 export class BimController implements BimViewPort, BimSelectionPort {
   readonly layer: BimLayer;
+  readonly objectLayer: BimObjectLayer;
+  readonly splitView = new BimSplitView();
   readonly pickable: Pickable;
   readonly #deps: BimControllerDeps;
   #state: BimDrawState | null = null;
@@ -56,7 +64,13 @@ export class BimController implements BimViewPort, BimSelectionPort {
   constructor(deps: BimControllerDeps) {
     this.#deps = deps;
     this.layer = new BimLayer(deps.scene, () => deps.requestRender());
-    this.pickable = bimPickable({ bimPickTargets: () => this.layer.bimPickTargets() });
+    this.objectLayer = new BimObjectLayer(deps.scene, () => deps.requestRender());
+    this.objectLayer.root.add(this.splitView.proxy);
+    this.pickable = bimPickable({ bimPickTargets: () => this.#targets() });
+  }
+
+  #targets() {
+    return [...this.layer.bimPickTargets(), ...this.objectLayer.bimPickTargets()];
   }
 
   // ---- BimViewPort ----
@@ -64,10 +78,20 @@ export class BimController implements BimViewPort, BimSelectionPort {
   update(state: BimDrawState): void {
     this.#state = state;
     if (this.#drag === null) this.layer.update(state);
+    this.objectLayer.update(state);
+    const sp = state.split;
+    const o = sp === null ? null : this.objectLayer.object(sp.objectId);
+    if (o !== null && sp !== null) this.splitView.place(o, sp);
     this.#syncResidual();
   }
 
   focus(id: string): void {
+    // オブジェクトは外接箱の外接球へ寄せる(§20.5.4)。
+    const o = this.objectLayer.object(id);
+    if (o !== null) {
+      this.#deps.fitSphere(o.box.center, Math.max(Math.hypot(o.box.size[0], o.box.size[1], o.box.size[2]) / 2, 0.1));
+      return;
+    }
     const m = this.layer.member(id);
     if (m === null) return;
     const b = memberBox(m);
@@ -83,6 +107,8 @@ export class BimController implements BimViewPort, BimSelectionPort {
     this.#state = null;
     this.#drag = null;
     this.layer.clear();
+    this.objectLayer.clear();
+    this.splitView.end();
     this.#residualKey = '';
     this.#deps.setOverlay(null);
   }
@@ -90,6 +116,7 @@ export class BimController implements BimViewPort, BimSelectionPort {
   dispose(): void {
     this.clear();
     this.layer.dispose();
+    this.objectLayer.dispose();
   }
 
   /** 残差の色(選んだ部材・パラメータ・入切が変わったとき、とノードの載せ替えで塗り直す)。 */
@@ -124,7 +151,7 @@ export class BimController implements BimViewPort, BimSelectionPort {
   // ---- BimSelectionPort ----
 
   pickAt(query: PickQuery): { readonly id: string; readonly depth: number } | null {
-    const hit = pickMember({ bimPickTargets: () => this.layer.bimPickTargets() }, query);
+    const hit = pickMember({ bimPickTargets: () => this.#targets() }, query);
     return hit === null ? null : { id: hit.id, depth: hit.depth };
   }
 
@@ -138,12 +165,22 @@ export class BimController implements BimViewPort, BimSelectionPort {
 
   gizmoTarget(): { readonly object: Object3D; readonly mode: 'translate' | 'rotate' } | null {
     const s = this.#state;
+    // 分ける平面を出している間は平面の代理(移動。回し方は帯の角の欄で)。
+    if (s !== null && s.split !== null && this.objectLayer.object(s.split.objectId) !== null) return { object: this.splitView.proxy, mode: 'translate' };
     if (s === null || s.selected === null || s.gizmo === 'none' || this.layer.member(s.selected) === null) return null;
     return { object: this.layer.proxy, mode: s.gizmo === 'move' ? 'translate' : 'rotate' };
   }
 
   gizmoDrag(): void {
     const s = this.#state;
+    if (s !== null && s.split !== null) {
+      const o = this.objectLayer.object(s.split.objectId);
+      if (o === null) return;
+      if (!this.splitView.dragging()) this.splitView.begin(o, s.split);
+      const next = this.splitView.drag();
+      if (next !== null) this.#deps.setSplitPlane?.(next);
+      return;
+    }
     if (s === null || s.selected === null) return;
     if (this.#drag === null) {
       const member = this.layer.member(s.selected);
@@ -165,6 +202,13 @@ export class BimController implements BimViewPort, BimSelectionPort {
   }
 
   gizmoEnd(cancelled: boolean): void {
+    if (this.splitView.dragging()) {
+      this.splitView.end();
+      const s = this.#state;
+      const o = s?.split === null || s === null ? null : this.objectLayer.object(s.split.objectId);
+      if (o !== null && s !== null && s.split !== null) this.splitView.place(o, s.split);
+      return;
+    }
     const drag = this.#drag;
     this.#drag = null;
     if (drag === null) return;
@@ -186,7 +230,7 @@ export class BimController implements BimViewPort, BimSelectionPort {
     return null;
   }
 
-  probe(): { readonly members: number; readonly groups: number } {
-    return this.layer.probe();
+  probe(): { readonly members: number; readonly groups: number; readonly objects: number; readonly triangles: number } {
+    return { ...this.layer.probe(), ...this.objectLayer.probe() };
   }
 }

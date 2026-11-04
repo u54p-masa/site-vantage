@@ -17,6 +17,7 @@ import {
 } from '../shared/bridge-api.ts';
 import { readAiLabelSettings } from '../shared/ai-api.ts';
 import { readBimSettings } from '../shared/bim-api.ts';
+import { checkObjectConditions } from '../shared/bim-object-api.ts';
 import { readMeshSettings } from '../shared/mesh-api.ts';
 import { checkTiledConditions, readTiledSettings } from '../shared/mesh-tiled-api.ts';
 import { applyPlateSettingsPatch, readPlateSettings } from '../shared/plate-api.ts';
@@ -198,6 +199,11 @@ export class SettingsStore {
     return patch.meshTiled === undefined || checkTiledConditions({ ...this.#settings.meshTiled, ...patch.meshTiled }).ok;
   }
 
+  /** 今の値に当てたオブジェクト化の条件が組の規則を満たすか(詳細設計 §20.2.4)。 */
+  acceptsBimPatch(patch: SettingsPatch): boolean {
+    return patch.bim?.objects === undefined || checkObjectConditions({ ...this.#settings.bim.objects, ...patch.bim.objects }).ok;
+  }
+
   /** 検証済みの変更を当てて保存する。書けなくてもメモリの値は新しくし、saved を偽で返す(詳細設計 §10.3.1)。 */
   patch(patch: SettingsPatch): SettingsUpdated {
     const cur = this.#settings;
@@ -223,7 +229,11 @@ export class SettingsStore {
       mesh: { ...cur.mesh, ...patch.mesh },
       meshTiled: { ...cur.meshTiled, ...patch.meshTiled },
       plates: applyPlateSettingsPatch(cur.plates, patch.plates),
-      bim: { ...cur.bim, ...patch.bim },
+      bim: {
+        wallThickness: patch.bim?.wallThickness ?? cur.bim.wallThickness,
+        slabThickness: patch.bim?.slabThickness ?? cur.bim.slabThickness,
+        objects: { ...cur.bim.objects, ...patch.bim?.objects },
+      },
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };

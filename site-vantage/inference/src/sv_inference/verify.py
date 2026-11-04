@@ -372,8 +372,10 @@ def bim_sample_points(spacing: float = BIM_SAMPLE_SPACING) -> tuple[np.ndarray, 
     return points, [(2.0, 2.0, 1.0)]
 
 
-def verify_bim(work_dir: Path, *, clock: Callable[[], float] = time.monotonic) -> dict[str, Any]:
-    """小さな部屋を bimFit の子の入口(fit.run_job)で当てはめ、壁 2・配管 1 と IFC の検証を見る。段とモデルを使わない。"""
+def verify_bim(work_dir: Path, *, clock: Callable[[], float] = time.monotonic,
+               worker_factory: Any = None) -> dict[str, Any]:
+    """小さな部屋を bimFit の子の入口(fit.run_job)で当てはめ、壁 2・配管 1 と IFC の検証を見る。続けて床の上の
+    立方体を足した見本をオブジェクト化する(`verify_bim_objects`)。段とモデルを使わない。"""
     import shutil
     import tempfile
     import uuid
@@ -430,8 +432,98 @@ def verify_bim(work_dir: Path, *, clock: Callable[[], float] = time.monotonic) -
     data, _, _ = ifc.build_ifc(request)
     if data is None:
         raise VerifyError("bimInvalid")
-    return {"event": "result", "ok": True, "kind": "bim", "walls": walls, "pipes": pipes,
+    objects = verify_bim_objects(work_dir, worker_factory=worker_factory)
+    return {"event": "result", "ok": True, "kind": "bim", "walls": walls, "pipes": pipes, "objects": objects,
             "seconds": round(clock() - start, 3)}
+
+
+# ---- verify bim のオブジェクト化(詳細設計 §20.7.11) ----
+
+BIM_OBJECT_CUBE = ((2.0, 1.5), 0.3)  # 床の上の立方体の水平の中心と一辺(m)
+BIM_OBJECT_MEMBERS: list[dict[str, Any]] = [
+    {"id": "00000000-0000-4000-8000-0000000000a1", "kind": "wall", "defaultThickness": False,
+     "params": {"start": [0.0, -0.075], "end": [4.0, -0.075], "thickness": 0.15, "bottom": 0.0, "top": 2.5,
+                "openings": []}},
+    {"id": "00000000-0000-4000-8000-0000000000a2", "kind": "wall", "defaultThickness": False,
+     "params": {"start": [-0.075, 0.0], "end": [-0.075, 3.0], "thickness": 0.15, "bottom": 0.0, "top": 2.5,
+                "openings": []}},
+    {"id": "00000000-0000-4000-8000-0000000000a3", "kind": "floor", "defaultThickness": False,
+     "params": {"outline": [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]], "height": 0.0, "thickness": 0.2}},
+    {"id": "00000000-0000-4000-8000-0000000000a4", "kind": "pipe", "defaultThickness": False,
+     "params": {"axis": [[0.5, 1.5, 2.0], [3.5, 1.5, 2.0]], "diameters": [0.1]}},
+]
+# main の BIM_OBJECTS_DEFAULTS と BIM_OBJECTS_CONSTANTS(詳細設計 §20.9)。確かめは設定に依らないこの値で行う
+BIM_OBJECT_CONDITIONS: dict[str, float] = {
+    "explainWall": 0.03, "explainColumn": 0.03, "explainPipeRatio": 0.1, "explainPipeMin": 0.01, "voxel": 0.05,
+    "minClusterPoints": 500, "contactDistance": 0.05, "contactPoints": 50, "fillGrid": 0.02, "nameRatio": 0.5,
+    "seed": 0, "indexGrid": 0.5, "boxMargin": 0.1, "tooLargeEdge": 20, "tooLargePoints": 2_000_000, "maxObjects": 200,
+    "repVoxel": 0.02, "densityQuantile": 0.01, "markDistance": 0.05, "maxFaces": 3000, "membraneRange": 15,
+    "visibilitySamples": 200, "visibleRatio": 0.2, "membranePanoramas": 8, "occupancyCell": 0.05,
+    "occupancySkip": 0.1, "depthNear": 0.5, "clusterTimeout": 300,
+}
+
+
+def bim_object_points(spacing: float = BIM_SAMPLE_SPACING) -> tuple[np.ndarray, list[tuple[float, float, float]]]:
+    """§18.7.11 の見本に、床(4 × 3 m、z = 0)と床の上の 0.3 m の立方体の床に接しない 5 面を足した点と、パノラマの位置。"""
+    points, panoramas = bim_sample_points(spacing)
+    x, y = np.meshgrid(np.arange(spacing / 2, 4.0, spacing), np.arange(spacing / 2, 3.0, spacing))
+    floor = np.stack([x.ravel(), y.ravel(), np.zeros(x.size)], 1)
+    (cx, cy), a = BIM_OBJECT_CUBE
+    floor = floor[~((np.abs(floor[:, 0] - cx) <= a / 2) & (np.abs(floor[:, 1] - cy) <= a / 2))]
+    s = (np.arange(int(round(a / spacing))) + 0.5) * (a / int(round(a / spacing))) - a / 2
+    u, v = np.meshgrid(s, s)
+    u, v = u.ravel(), v.ravel()
+    faces = [np.stack([cx + u, cy + v, np.full(u.size, a)], 1)]
+    for sign in (-1.0, 1.0):
+        faces.append(np.stack([np.full(u.size, cx + sign * a / 2), cy + u, v + a / 2], 1))
+        faces.append(np.stack([cx + u, np.full(u.size, cy + sign * a / 2), v + a / 2], 1))
+    return np.vstack([points, floor, *faces]), panoramas
+
+
+def verify_bim_objects(work_dir: Path, *, worker_factory: Any = None) -> int:
+    """見本をオブジェクト化の子の入口(objects.run_job)で流し、オブジェクトが 1 つで、底(立方体の下端から 2 cm)に補完で
+    足した面(印のビット 1)があることを見る。外れたら `bimObjectsMismatch`。返すのはオブジェクトの数。"""
+    import shutil
+    import tempfile
+
+    from .bim import objects, objfiles
+    from .bim.schema import OBJECT_CONDITION_KEYS, objects_layout
+    from .progress import CancelToken
+
+    assert set(BIM_OBJECT_CONDITIONS) == set(OBJECT_CONDITION_KEYS)
+    points, panoramas = bim_object_points()
+    n = len(points)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    job = Path(tempfile.mkdtemp(prefix="verify-bim-objects-", dir=work_dir))
+    try:
+        lo, hi = points.min(axis=0), points.max(axis=0)
+        header = {"version": 1, "origin": [0.0, 0.0, 0.0], "mode": "run",
+                  "range": {"center": ((lo + hi) / 2).tolist(), "size": (hi - lo + 0.2).tolist(), "yaw": 0.0},
+                  "members": BIM_OBJECT_MEMBERS, "labels": [], "conditions": dict(BIM_OBJECT_CONDITIONS),
+                  "panoramas": [{"position": list(p)} for p in panoramas], "threads": 1,
+                  "points": {"count": n, "format": 2}, "blobs": objects_layout(n)}
+        (job / "header.json").write_text(json.dumps(header), encoding="utf-8")
+        colors = np.full(n * 3 + (-n * 3) % 4, 128, dtype=np.uint8)
+        labels = np.zeros(n + (-n) % 4, dtype=np.uint8)
+        (job / "input.bin").write_bytes(np.ascontiguousarray(points, dtype="<f4").tobytes() + colors.tobytes()
+                                        + labels.tobytes())
+        code = objects.run_job(job, 1, lambda stage, ratio, detail: None, CancelToken(0),
+                               worker_factory=worker_factory)
+        if code != objects.EXIT_DONE:
+            raise VerifyError({objects.EXIT_MEMORY: "memory", objects.EXIT_DISK: "disk"}.get(code, "bimFailed"))
+        head, blobs = objects.parse_result((job / "result.svf").read_bytes())
+    finally:
+        shutil.rmtree(job, ignore_errors=True)
+    items = head["objects"]
+    if len(items) != 1:
+        raise VerifyError("bimObjectsMismatch")
+    vertices, _, faces = objfiles.read_glb(blobs[items[0]["glb"]])
+    flags, _ = objfiles.read_marks(blobs[items[0]["marks"]])
+    bottom = -items[0]["box"]["size"][2] / 2
+    low = vertices[faces].mean(axis=1)[:, 2] <= bottom + 0.02
+    if not ((flags & 2) > 0)[low].any():
+        raise VerifyError("bimObjectsMismatch")
+    return len(items)
 
 
 # main の BIM_FIT_DEFAULTS と既定の厚み(詳細設計 §18.9)。確かめは設定に依らないこの値で当てる

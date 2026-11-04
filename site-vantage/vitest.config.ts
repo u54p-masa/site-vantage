@@ -33,7 +33,7 @@ export default defineConfig({
         'src/renderer/mesh/mesh.worker.ts',
         'src/renderer/view/mesh/**',
         'src/renderer/app/mesh/**',
-        // 部材の当てはめの worker の入口・three の層と配線・画面の部品(詳細設計 §18.11)。中身は bim-protocol.ts・bim-shapes.ts などで数える。
+        // 部材の当てはめの worker の入口・three の層と配線・画面の部品(詳細設計 §18.11・§20.11。オブジェクトの層・分ける平面の配線を含む)。中身は bim-protocol.ts・bim-shapes.ts・bim-object-mesh.ts などで数える。
         'src/renderer/bim/bim.worker.ts',
         'src/renderer/view/bim/**',
         'src/renderer/app/bim/**',

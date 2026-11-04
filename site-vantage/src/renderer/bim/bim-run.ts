@@ -3,14 +3,17 @@
 // ノードごとに node と bim:points(送り途中の塊は 2 つまで)→ finish → 残りの塊 → bim:fit → bim:commit の順に進める。
 // 取り消しは世代を進め、AbortController を切り(点の読み込みは cloud:cancel)、worker を 2 秒の猶予で terminate し、bim:cancel を送る。
 // 保存(bim:commit)を始めた後は取り消さない。保存の失敗は「保存し直す」(bim:commit)と「捨てる」(bim:discard)を待つ。
+// 実行の種類 objects・join・split(オブジェクト化。詳細設計 §20.5.2)は、準備の引数と最後の口(bim:objectify)を分け、bim:prepare の返すラベルの
+// 番号の表の順に labels:load してラベルの番号を詰め、元の色を復号して形 2 で送る。join・split の範囲は objectReadBox(対象)の箱。
 import type { AiBridge } from '../../shared/ai-api.ts';
-import type { BimBridge, BimCommitted, BimProgress, BimProgressStage, BimRange, BimStats } from '../../shared/bim-api.ts';
+import type { BimBridge, BimCommitted, BimPrepareRequest, BimProgress, BimProgressStage, BimRange, BimSplitPlane, BimStats } from '../../shared/bim-api.ts';
 import { boxFraction } from '../../shared/bim-geometry.ts';
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { decodeLabelPoints, type LabelZip } from '../../shared/label-codec.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { ResultError } from '../../shared/result.ts';
 import { FullResReader, ReadFailure, type FullResDeps, type FullResNode, type FullResOptions, type FullResSource, type NodeFilter, type PlannedNode } from '../volume/full-res-reader.ts';
+import { objectProgress } from './bim-object-progress.ts';
 import type { BimNodeLabel, BimWorkerReply, BimWorkerRequest } from './bim-protocol.ts';
 
 /** 部材だけの読み込みの予算(§18.9)。 */
@@ -22,7 +25,7 @@ export const BIM_WORKER_GRACE_MS = 2000;
 /** 進みの重み(読み取り・分割・当てはめ。機能設計 §17.11)。 */
 export const BIM_PROGRESS_WEIGHTS = { read: 0.3, segment: 0.4, fit: 0.3 } as const;
 
-export type BimRunBridge = Pick<BimBridge, 'bimPrepare' | 'bimPoints' | 'bimFit' | 'bimCommit' | 'bimCancel' | 'bimDiscard'> & Pick<AiBridge, 'labelsLoad'>;
+export type BimRunBridge = Pick<BimBridge, 'bimPrepare' | 'bimPoints' | 'bimFit' | 'bimObjectify' | 'bimCommit' | 'bimCancel' | 'bimDiscard'> & Pick<AiBridge, 'labelsLoad'>;
 export type BimRunReaderDeps = Omit<FullResDeps, 'sink' | 'progress'>;
 export type BimWorkerPort = Pick<Worker, 'postMessage' | 'addEventListener' | 'terminate'>;
 export type BimReaderFactory = (sources: readonly FullResSource[], filter: NodeFilter, deps: FullResDeps, signal: AbortSignal, options: FullResOptions) => Pick<FullResReader, 'plan' | 'read'>;
@@ -47,12 +50,24 @@ export interface BimRunLabel {
   readonly kind: number;
 }
 
+/** 実行の種類(詳細設計 §20.4.1)。fit は部材の当てはめ、objects はオブジェクト化、join・split はつなぐ・分ける。 */
+export type BimRunJob =
+  | { readonly kind: 'fit' }
+  | { readonly kind: 'objects' }
+  /** ids はチェックした順。 */
+  | { readonly kind: 'join'; readonly ids: readonly string[] }
+  | { readonly kind: 'split'; readonly id: string; readonly plane: BimSplitPlane };
+
 export interface BimRunInput {
   readonly handle: number;
+  /** join・split は objectReadBox(対象)を crop の箱として渡す。 */
   readonly range: BimRange;
+  /** fit だけ(他の種類は bim:prepare が返すラベルの表を使う)。 */
   readonly labels: readonly BimRunLabel[];
   /** 表示していて準備の済んだデータセット。 */
   readonly sources: readonly FullResSource[];
+  /** 省けば fit。 */
+  readonly job?: BimRunJob;
 }
 
 export type BimRunState = 'estimating' | 'preparing' | 'reading' | 'fitting' | 'saving' | 'saveFailed' | 'done' | 'failed' | 'cancelling' | 'cancelled';
@@ -76,6 +91,9 @@ export interface BimRunProgress {
   readonly overall: number;
   readonly sentPoints: number;
   readonly estimate: number;
+  /** 面張りの済んだ塊と塊の総数(mesh の段だけ)。 */
+  readonly done?: number;
+  readonly total?: number;
 }
 
 class RunCancelled {}
@@ -113,6 +131,10 @@ export function overallOf(stage: BimRunStage, ratio: number): number {
     case 'save':
     case 'export':
       return 1;
+    case 'remove':
+    case 'cluster':
+    case 'mesh':
+      return objectProgress(stage, r).overall;
   }
 }
 
@@ -152,6 +174,9 @@ export class BimRun {
   #pointsError: ResultError | null = null;
   #slotWaiters: (() => void)[] = [];
   #stats: BimStats | null = null;
+  #meshDone: { done: number; total: number } | null = null;
+  /** ラベルの番号の表の順のラベル(fit は入力のラベル、他は bim:prepare の表)。 */
+  #runLabels: readonly BimRunLabel[] = [];
 
   constructor(deps: BimRunDeps, input: BimRunInput) {
     this.#deps = deps;
@@ -169,8 +194,19 @@ export class BimRun {
     return this.#runId;
   }
 
+  /** 実行の種類。 */
+  kind(): BimRunJob['kind'] {
+    return this.#input.job?.kind ?? 'fit';
+  }
+
   progress(): BimRunProgress {
-    return { stage: this.#stage, ratio: this.#ratio, overall: overallOf(this.#stage, this.#ratio), sentPoints: this.#sentPoints, estimate: this.#estimate };
+    const fit = this.kind() === 'fit';
+    const s = this.#stage;
+    const objectStage = s === 'read' || s === 'remove' || s === 'cluster' || s === 'mesh';
+    // オブジェクト化は読み取り・除去・分割・面張りを 3 : 1 : 1 : 5 で並べる(bim-object-progress.ts)。保存は 1。
+    const overall = fit ? overallOf(s, this.#ratio) : objectStage ? objectProgress(s, this.#ratio, s === 'mesh' ? (this.#meshDone ?? undefined) : undefined).overall : 1;
+    const mesh = this.#stage === 'mesh' && this.#meshDone !== null ? { done: this.#meshDone.done, total: this.#meshDone.total } : {};
+    return { stage: this.#stage, ratio: this.#ratio, overall, sentPoints: this.#sentPoints, estimate: this.#estimate, ...mesh };
   }
 
   /** 試験の読み取りの口の値(main の test-hooks の bimRun() と組で使う)。 */
@@ -183,6 +219,7 @@ export class BimRun {
     if (this.#state !== 'fitting' || this.#runId === null || !('runId' in p) || p.runId !== this.#runId) return;
     this.#stage = p.stage;
     this.#ratio = p.ratio;
+    this.#meshDone = p.stage === 'mesh' && p.done !== undefined && p.total !== undefined ? { done: p.done, total: p.total } : null;
     this.#deps.changed?.();
   }
 
@@ -199,17 +236,21 @@ export class BimRun {
         const f = boxFraction(box, input.range.box);
         return f > 0 ? f : null;
       };
-      const reader = this.#createReader(input.sources, filter, deps, this.#abort.signal, { budgetBytes: BIM_READ_BUDGET_BYTES });
+      const fit = this.kind() === 'fit';
+      const reader = this.#createReader(input.sources, filter, deps, this.#abort.signal, fit ? { budgetBytes: BIM_READ_BUDGET_BYTES } : { budgetBytes: BIM_READ_BUDGET_BYTES, colors: true });
       const planned = await this.#step(reader.plan());
       this.#estimate = estimateOf(planned);
       this.#deps.changed?.();
       // 2. 準備。
       this.#state = 'preparing';
-      const prepared = await this.#step(this.#deps.bridge.bimPrepare({ handle: input.handle, range: input.range, labels: input.labels.map((l) => ({ labelId: l.labelId, kind: l.kind })), estimate: this.#estimate }));
+      const prepared = await this.#step(this.#deps.bridge.bimPrepare(this.#prepareRequest()));
       if (!prepared.ok) throw this.#bridgeFailure(prepared.error);
       this.#runId = prepared.value.runId;
       const origin = prepared.value.origin;
-      // 3. ラベルと worker。
+      // 3. ラベルと worker。fit は入力のラベル(種類の番号)、他は準備の返すラベルの表の順(番号の小さいほうが先)。
+      this.#runLabels = fit
+        ? input.labels
+        : [...(prepared.value.labels ?? [])].sort((a, b) => a.no - b.no).map((l) => ({ labelId: l.labelId, kind: l.no }));
       this.#labels = await this.#loadLabels();
       this.#state = 'reading';
       this.#startWorker(origin);
@@ -225,13 +266,14 @@ export class BimRun {
       );
       void done;
       this.#terminateWorker();
-      // 当てはめ。
+      // 当てはめ(オブジェクト化・つなぐ・分けるは bim:objectify)。
       this.#state = 'fitting';
-      this.#stageTo('segment', 0);
-      const fitted = await this.#step(this.#deps.bridge.bimFit({ runId: this.#runId, requestId: this.#deps.newRequestId() }));
+      this.#stageTo(fit ? 'segment' : 'remove', 0);
+      const request = { runId: this.#runId, requestId: this.#deps.newRequestId() };
+      const fitted = await this.#step(fit ? this.#deps.bridge.bimFit(request) : this.#deps.bridge.bimObjectify(request));
       if (!fitted.ok) throw this.#bridgeFailure(fitted.error);
       this.#stats = fitted.value.stats;
-      if (fitted.value.stats.members === 0) {
+      if (fit && fitted.value.stats.members === 0) {
         // 部材が 0 は記録を変えない(結果を捨てて錠を返す)。
         await this.#deps.bridge.bimDiscard(this.#runId).then(() => undefined, () => undefined);
         this.#state = 'done';
@@ -280,6 +322,23 @@ export class BimRun {
     return this.#cancelDone;
   }
 
+  /** 実行の種類ごとの bim:prepare の引数(§20.3.1)。 */
+  #prepareRequest(): BimPrepareRequest {
+    const input = this.#input;
+    const job = input.job ?? { kind: 'fit' };
+    const estimate = this.#estimate;
+    switch (job.kind) {
+      case 'fit':
+        return { handle: input.handle, kind: 'fit', range: input.range, labels: input.labels.map((l) => ({ labelId: l.labelId, kind: l.kind })), estimate };
+      case 'objects':
+        return { handle: input.handle, kind: 'objects', range: input.range, estimate };
+      case 'join':
+        return { handle: input.handle, kind: 'join', ids: [...job.ids], box: input.range.box, estimate };
+      case 'split':
+        return { handle: input.handle, kind: 'split', id: job.id, plane: job.plane, box: input.range.box, estimate };
+    }
+  }
+
   #reset(): void {
     this.#abort = new AbortController();
     this.#generation++;
@@ -301,6 +360,8 @@ export class BimRun {
     this.#pointsError = null;
     this.#slotWaiters = [];
     this.#stats = null;
+    this.#meshDone = null;
+    this.#runLabels = [];
     this.#cancelSignal = new Promise<never>((_, reject) => (this.#rejectCancel = reject));
     this.#cancelSignal.catch(() => undefined);
   }
@@ -317,7 +378,7 @@ export class BimRun {
     }
     this.#state = 'done';
     this.#deps.changed?.();
-    return { kind: 'committed', committed: r.value, stats: this.#stats ?? { members: 0 } };
+    return { kind: 'committed', committed: r.value, stats: this.#stats ?? ({ members: 0 } as BimStats) };
   }
 
   async #finishWith(e: unknown): Promise<BimRunOutcome> {
@@ -369,9 +430,9 @@ export class BimRun {
 
   async #loadLabels(): Promise<BimLabelTable> {
     const table = new Map<string, Uint32Array[]>();
-    const n = this.#input.labels.length;
+    const n = this.#runLabels.length;
     for (let i = 0; i < n; i++) {
-      const label = this.#input.labels[i]!;
+      const label = this.#runLabels[i]!;
       const loaded = await this.#step(this.#deps.bridge.labelsLoad(this.#input.handle, label.labelId));
       if (!loaded.ok) throw this.#bridgeFailure(loaded.error);
       const decoded = await this.#step(decodeLabelPoints(loaded.value, this.#deps.zip, null));
@@ -393,7 +454,7 @@ export class BimRun {
 
   /** ノードのラベルの番号の列(ラベルの一覧の順。当たらないラベルは空)。 */
   labelsOf(dataset: number, name: string): readonly Uint32Array[] {
-    return this.#labels.get(nodeKey(dataset, name)) ?? this.#input.labels.map(() => EMPTY);
+    return this.#labels.get(nodeKey(dataset, name)) ?? this.#runLabels.map(() => EMPTY);
   }
 
   /** worker へ渡すノードのラベル(当たるものだけを、ラベルの一覧の順=優先の順に、種類の番号と番号の列の写しで)。 */
@@ -401,7 +462,7 @@ export class BimRun {
     const rows = this.labelsOf(dataset, name);
     const out: BimNodeLabel[] = [];
     rows.forEach((indices, i) => {
-      if (indices.length > 0) out.push({ kind: this.#input.labels[i]!.kind, indices: indices.slice() });
+      if (indices.length > 0) out.push({ kind: this.#runLabels[i]!.kind, indices: indices.slice() });
     });
     return out;
   }
@@ -427,7 +488,7 @@ export class BimRun {
     this.#post({
       type: 'begin',
       generation,
-      format: 1,
+      format: this.kind() === 'fit' ? 1 : 2,
       origin: [origin[0], origin[1], origin[2]],
       range: { center: [box.center[0] - origin[0], box.center[1] - origin[1], box.center[2] - origin[2]], size: [box.size[0], box.size[1], box.size[2]], yaw: box.yaw },
       matrices,
@@ -526,7 +587,13 @@ export class BimRun {
     const transfer: Transferable[] = [node.positions.buffer as ArrayBuffer];
     if (node.indices !== null) transfer.push(node.indices.buffer as ArrayBuffer);
     for (const l of labels) transfer.push(l.indices.buffer as ArrayBuffer);
-    this.#post({ type: 'node', generation: this.#generation, dataset: source.id, nodeMin: node.nodeMin, points: node.points, positions: node.positions, indices: node.indices, labels }, transfer);
+    // 形 2 は元の色を添える(復号できなかったノードは黒)。
+    let colors: Uint8Array | null = null;
+    if (this.kind() !== 'fit') {
+      colors = node.colors instanceof Uint8Array && node.colors.length === node.points * 3 ? node.colors : new Uint8Array(node.points * 3);
+      transfer.push(colors.buffer as ArrayBuffer);
+    }
+    this.#post({ type: 'node', generation: this.#generation, dataset: source.id, nodeMin: node.nodeMin, points: node.points, positions: node.positions, indices: node.indices, labels, colors }, transfer);
     await this.#step(ack);
     // 送り途中の塊が 2 つあるうちは次のノードを受けない。
     while (this.#inFlight + this.#chunks.length >= BIM_POINTS_IN_FLIGHT && !this.#cancelled && this.#workerFailure === null && this.#pointsError === null) {

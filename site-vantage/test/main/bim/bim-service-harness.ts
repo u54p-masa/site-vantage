@@ -15,10 +15,12 @@ import { MeshWork } from '../../../src/main/mesh/mesh-work.ts';
 import { MemoryStorageProvider } from '../../../src/main/model3d/memory-storage.ts';
 import { StorageError, type PlacementScope } from '../../../src/main/model3d/storage-provider.ts';
 import type { CloudVersion } from '../../../src/shared/ai-api.ts';
-import { BIM_EVENTS, type BimChanged, type BimMember, type BimProgress, type BimRecord, DEFAULT_BIM_SETTINGS, type BimSettings, emptyBimRecord, encodeBimRecord } from '../../../src/shared/bim-api.ts';
+import { BIM_EVENTS, type BimChanged, type BimMember, type BimProgress, type BimRecord, type BimRecordMember, DEFAULT_BIM_SETTINGS, type BimSettings, emptyBimRecord, encodeBimRecord } from '../../../src/shared/bim-api.ts';
 import type { FloorView } from '../../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../../src/shared/crop.ts';
 import { type Result, err, ok } from '../../../src/shared/result.ts';
+import type { BimObject } from '../../../src/shared/bim-object-api.ts';
+import { makeGlb, makeMarks } from './bim-object-bytes.ts';
 import { fakeCapabilities } from '../ai/fake-provider.ts';
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -31,7 +33,7 @@ export const V2: CloudVersion = { metadataSha256: 'c'.repeat(64), hierarchySha25
 export const SECRET_MARKS = ['/home/sv/', 'C:\\\\', 'secret-key', ':8765'];
 
 export const bimCaps = (over: Partial<Capabilities> = {}): Capabilities =>
-  fakeCapabilities({ requestKinds: ['segment', 'translate', 'meshBuild', 'bimFit', 'ifcExport', 'glbExport'], ...over });
+  fakeCapabilities({ requestKinds: ['segment', 'translate', 'meshBuild', 'bimFit', 'ifcExport', 'glbExport', 'bimObjects'], ...over });
 
 export const evidence = { confidence: 0.8, points: 1200, rmsMm: 3, p95Mm: 6, coverage: 0.9, labelRatio: null, hullOutline: false, panoramas: [] };
 
@@ -59,7 +61,7 @@ export type FitOutcome = { kind: 'result'; body: Uint8Array } | { kind: 'failure
 export class FakeProvider implements Pick<BimServiceDeps['provider'], keyof BimServiceDeps['provider']> {
   readonly submitted: JobRequest[] = [];
   readonly cancelled: string[] = [];
-  readonly inputs: { request: InputOpenRequest; parts: number[]; close: InputClose | null }[] = [];
+  readonly inputs: { request: InputOpenRequest; parts: number[]; bytes: Uint8Array[]; close: InputClose | null }[] = [];
   readonly #listeners = new Set<(e: JobEvent) => void>();
   readonly #results = new Map<string, JobResult>();
   readonly #parts = new Map<string, readonly Uint8Array[]>();
@@ -67,7 +69,7 @@ export class FakeProvider implements Pick<BimServiceDeps['provider'], keyof BimS
   /** 閉じた後(結果の前)に出す進み。 */
   events: Omit<JobEvent, 'jobId'>[] = [];
   exportResult: (r: JobRequest) => JobResult | 'hold' = (r) =>
-    r.kind === 'ifcExport' ? { ok: true, kind: 'ifcExport', value: { status: 'ok', bytes: new Uint8Array([1, 2, 3]), invalid: [], counts: {} } } : { ok: true, kind: 'glbExport', value: { bytes: new Uint8Array([4, 5]), count: r.kind === 'glbExport' ? r.payload.members.length : 0 } };
+    r.kind === 'ifcExport' ? { ok: true, kind: 'ifcExport', value: { status: 'ok', bytes: new Uint8Array([1, 2, 3]), invalid: [], counts: {} } } : { ok: true, kind: 'glbExport', value: { bytes: new Uint8Array([4, 5]), count: r.kind === 'glbExport' ? r.payload.members.length + r.payload.objects.length : 0 } };
   partGate: ((seq: number) => Promise<void>) | null = null;
   cancelGate: Promise<void> | null = null;
   #n = 0;
@@ -96,13 +98,26 @@ export class FakeProvider implements Pick<BimServiceDeps['provider'], keyof BimS
   };
   result: BimServiceDeps['provider']['result'] = async (jobId) => this.#results.get(jobId) ?? { ok: false, failure: 'unavailable' };
   openInput: BimServiceDeps['provider']['openInput'] = async (request) => {
-    this.inputs.push({ request, parts: [], close: null });
+    this.inputs.push({ request, parts: [], bytes: [], close: null });
     return { jobId: `fit-${request.requestId}` };
   };
-  sendInputPart: BimServiceDeps['provider']['sendInputPart'] = async (jobId, seq) => {
+  sendInputPart: BimServiceDeps['provider']['sendInputPart'] = async (jobId, seq, bytes) => {
     await this.partGate?.(seq);
-    this.inputs.find((i) => `fit-${i.request.requestId}` === jobId)?.parts.push(seq);
+    const input = this.inputs.find((i) => `fit-${i.request.requestId}` === jobId);
+    input?.parts.push(seq);
+    input?.bytes.push(bytes.slice());
   };
+  /** 最後の入力の送ったバイト列(塊をつないだもの)。 */
+  lastBody(): Uint8Array {
+    const parts = this.inputs.at(-1)!.bytes;
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
+    let at = 0;
+    for (const p of parts) {
+      out.set(p, at);
+      at += p.byteLength;
+    }
+    return out;
+  }
   closeInput: BimServiceDeps['provider']['closeInput'] = async (jobId, close) => {
     const input = this.inputs.find((i) => `fit-${i.request.requestId}` === jobId)!;
     input.close = close;
@@ -113,7 +128,8 @@ export class FakeProvider implements Pick<BimServiceDeps['provider'], keyof BimS
       this.#results.set(jobId, o.result);
     } else {
       const body = o.body;
-      this.#results.set(jobId, { ok: true, kind: 'bimFit', value: { parts: 1, totalBytes: body.byteLength, sha256: createHash('sha256').update(body).digest('hex') } });
+      const kind = input.request.kind === 'bimObjects' ? 'bimObjects' : 'bimFit';
+      this.#results.set(jobId, { ok: true, kind, value: { parts: 1, totalBytes: body.byteLength, sha256: createHash('sha256').update(body).digest('hex') } });
       this.#parts.set(jobId, [body]);
     }
     queueMicrotask(() => {
@@ -131,6 +147,12 @@ export class FakeProvider implements Pick<BimServiceDeps['provider'], keyof BimS
     const i = this.inputs.at(-1);
     return i === undefined ? null : `fit-${i.request.requestId}`;
   }
+  /** 開いた bimObjects の見出し(最後のもの)。 */
+  lastObjectsHeader(): Extract<InputOpenRequest, { kind: 'bimObjects' }>['header'] {
+    const r = this.inputs.at(-1)!.request;
+    if (r.kind !== 'bimObjects') throw new Error('not bimObjects');
+    return r.header;
+  }
   /** 開いた bimFit の見出し(最後のもの)。 */
   lastHeader(): Extract<InputOpenRequest, { kind: 'bimFit' }>['header'] {
     const r = this.inputs.at(-1)!.request;
@@ -144,6 +166,18 @@ export class InjectStorage implements BimStorage {
   readonly inner: MemoryStorageProvider;
   putFailures: StorageError[] = [];
   puts = 0;
+  /** putSiteDoc に渡した操作 ID(順)。 */
+  readonly putOps: (string | null)[] = [];
+  /** prepare の呼び(操作 ID・置き場・役割・名前・全体)と write の大きさ。 */
+  readonly prepared: { op: string; area: unknown; role: string; name: string; total: number; writes: number[] }[] = [];
+  readonly queried: string[] = [];
+  readonly aborted: string[] = [];
+  /** queryOperation の答えの差し替え。 */
+  queryAnswer: Awaited<ReturnType<BimStorage['queryOperation']>> | null = null;
+  /** putSiteDoc の前に呼ぶ(他の書き手の書き込みを差し込む)。 */
+  beforePut: (() => Promise<void>) | null = null;
+  /** statFile を失敗させるファイル名と種別。 */
+  readonly statFailures = new Map<string, StorageError>();
   gets = 0;
   getFailure: StorageError | null = null;
   constructor(inner: MemoryStorageProvider) {
@@ -156,11 +190,35 @@ export class InjectStorage implements BimStorage {
   };
   putSiteDoc: BimStorage['putSiteDoc'] = async (scope, name, bytes, condition, op) => {
     this.puts++;
+    this.putOps.push(op);
+    const before = this.beforePut;
+    this.beforePut = null;
+    await before?.();
     const f = this.putFailures.shift();
     if (f !== undefined) throw f;
     return this.inner.putSiteDoc(scope, name, bytes, condition, op);
   };
   removeSiteDoc: BimStorage['removeSiteDoc'] = (scope, name, expected) => this.inner.removeSiteDoc(scope, name, expected);
+  prepare: BimStorage['prepare'] = async (op, area, role, name, total) => {
+    const entry = { op, area, role, name, total, writes: [] as number[] };
+    this.prepared.push(entry);
+    const w = await this.inner.prepare(op, area, role, name, total);
+    return { write: async (offset, chunk) => (entry.writes.push(chunk.byteLength), w.write(offset, chunk)), finish: () => w.finish(), abort: () => w.abort() };
+  };
+  statFile: BimStorage['statFile'] = async (ref) => {
+    const f = ref.area === 'siteDocFile' ? this.statFailures.get(ref.file) : undefined;
+    if (f !== undefined) throw f;
+    return this.inner.statFile(ref);
+  };
+  readFile: BimStorage['readFile'] = (ref, offset, size, expected) => this.inner.readFile(ref, offset, size, expected);
+  queryOperation: BimStorage['queryOperation'] = async (op) => {
+    this.queried.push(op);
+    return this.queryAnswer ?? this.inner.queryOperation(op);
+  };
+  abortOperation: BimStorage['abortOperation'] = async (op) => {
+    this.aborted.push(op);
+    return this.inner.abortOperation(op);
+  };
 }
 
 /** 試験の中で直接組む部材。 */
@@ -298,7 +356,7 @@ export const fitRange = { kind: 'crop' as const, box: BOX };
 
 /** 準備して count 点を 1 塊で送った実行の ID。 */
 export async function readyRun(h: Harness, count = 10_000): Promise<string> {
-  const p = await h.svc.prepare({ handle: HANDLE, range: fitRange, labels: [], estimate: 20_000 });
+  const p = await h.svc.prepare({ handle: HANDLE, kind: 'fit', range: fitRange, labels: [], estimate: 20_000 });
   if (!p.ok) throw new Error(`prepare failed ${JSON.stringify(p.error)}`);
   const r = await h.svc.points({ runId: p.value.runId, seq: 0, count, bytes: chunk(count) });
   if (!r.ok) throw new Error('points failed');
@@ -306,3 +364,108 @@ export async function readyRun(h: Harness, count = 10_000): Promise<string> {
 }
 
 export { emptyBimRecord, err, ok, StorageError };
+
+// ---- オブジェクト化(§20)の道具 ----
+
+/** count 点の 16 バイトの塊(位置は i、色は i % 256、ラベルの番号は i % 3)。 */
+export function chunk16(count: number, base = 0): Uint8Array {
+  const out = new Uint8Array(count * 16);
+  const f = new Float32Array(out.buffer, 0, count * 3);
+  for (let i = 0; i < count * 3; i++) f[i] = base + i;
+  for (let i = 0; i < count * 3; i++) out[count * 12 + i] = (base + i) % 256;
+  for (let i = 0; i < count; i++) out[count * 15 + i] = (base + i) % 3;
+  return out;
+}
+
+export const WALL_IN_ID = '00000000-0000-4000-8000-0000000000b1';
+/** 範囲 BOX の中の承認済みの壁(使う部材)。 */
+export const wallIn = (over: Partial<BimMember> = {}): BimMember =>
+  member({ id: WALL_IN_ID, params: { start: [999.25, 2000.5], end: [1001.25, 2000.5], thickness: 0.2, bottom: 49, top: 51, openings: [] }, ...over } as Partial<BimMember> & { id: string });
+
+/** 結果の objects の 1 要素(相対の外接箱。glb・marks は塊の番号)。 */
+export function objEntry(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    box: { center: [0.5, 0.25, 0], size: [1, 0.6, 0.8], yaw: 0.1 },
+    touching: [WALL_IN_ID],
+    points: 1500,
+    meshing: { depth: 8, voxel: 0.02, simplified: false },
+    evidence: { confidence: 0.7, repPoints: 900, labelRatio: null, filledRatio: 0.2, filled: [], membrane: null },
+    nameCandidate: null,
+    role: null,
+    glb: 0,
+    marks: 1,
+    ...over,
+  };
+}
+
+/** オブジェクト化の結果の本文(枠の形。塊は GLB と印のバイト列)。 */
+export function objectsBody(objects: readonly Record<string, unknown>[], blobs: readonly Uint8Array[], stats: Record<string, unknown> = { points: 20000, clusters: objects.length }, status = 'ok'): Uint8Array {
+  return buildFrames({ status, objects, stats, libs: [{ name: 'trimesh', version: '5.2.0' }] }, [...blobs]);
+}
+
+export type ObjectsPrepare = Exclude<Parameters<BimService['prepare']>[0], { kind: 'fit' }>;
+
+/** 範囲 BOX のオブジェクト化を準備する(記録に使う部材 wallIn を置いてから)。 */
+export async function prepareObjects(h: Harness, over: Partial<Extract<ObjectsPrepare, { kind: 'objects' }>> = {}, seed = true) {
+  if (seed) await h.put(record([wallIn()]));
+  return h.svc.prepare({ handle: HANDLE, kind: 'objects', range: fitRange, estimate: 20_000, ...over });
+}
+
+/** オブジェクト化を準備して count 点を 1 塊で送った実行の ID。 */
+export async function readyObjects(h: Harness, count = 10_000): Promise<string> {
+  const p = await prepareObjects(h);
+  if (!p.ok) throw new Error(`prepare failed ${JSON.stringify(p.error)}`);
+  const r = await h.svc.points({ runId: p.value.runId, seq: 0, count, bytes: chunk16(count) });
+  if (!r.ok) throw new Error('points failed');
+  return p.value.runId;
+}
+
+/** 記録(部材の当てはめの形を含む)を組む。 */
+export function record(members: readonly BimRecordMember[], over: Partial<BimRecord> = {}): BimRecord {
+  return { ...emptyBimRecord(), members, ...over };
+}
+
+/** 記録に属するファイルを保存先へ直に置く。 */
+export async function putFile(h: Harness, file: string, bytes: Uint8Array): Promise<void> {
+  await h.memory.external().writeFile({ area: 'siteDocFile', scope: SCOPE, name: 'bim', file }, bytes);
+}
+
+const sha = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
+
+/** 記録に置くオブジェクト(ファイルの参照は glb・marks のバイト列から作る)。files に置くファイルを返す。 */
+export function storedObject(
+  id: string,
+  over: Partial<BimObject> = {},
+  glb: Uint8Array = makeGlb(),
+  marks: Uint8Array = makeMarks([0]),
+): { object: BimObject; files: [string, Uint8Array][] } {
+  const meshFile = `${id}-${sha(glb).slice(0, 16)}.glb`;
+  const marksFile = `${id}-${sha(marks).slice(0, 16)}.svm`;
+  const object: BimObject = {
+    id,
+    kind: 'object',
+    seq: 1,
+    state: 'candidate',
+    name: null,
+    nameCandidate: null,
+    box: { center: [1000.25, 2000.5, 50], size: [1, 0.6, 0.8], yaw: 0 },
+    mesh: { file: meshFile, size: glb.byteLength, sha256: sha(glb) },
+    marks: { file: marksFile, size: marks.byteLength, sha256: sha(marks) },
+    touching: [],
+    points: 1500,
+    meshing: { depth: 8, voxel: 0.02, simplified: false },
+    evidence: { confidence: 0.7, repPoints: 900, labelRatio: null, filledRatio: 0, filled: [], membrane: null },
+    external: { plateRecordId: null, equipmentKey: null, poiId: null },
+    runId: '00000000-0000-4000-8000-0000000000aa',
+    changedAt: '2026-11-01T00:00:00.000Z',
+    changedBy: 'objectify',
+    ...over,
+  };
+  return { object, files: [[meshFile, glb], [marksFile, marks]] };
+}
+
+/** オブジェクトとそのファイルを保存先へ置く。 */
+export async function putObjects(h: Harness, items: readonly { object: BimObject; files: [string, Uint8Array][] }[], members: readonly BimRecordMember[] = []): Promise<void> {
+  for (const it of items) for (const [f, b] of it.files) await putFile(h, f, b);
+  await h.put(record([...members, ...items.map((i) => i.object)]));
+}

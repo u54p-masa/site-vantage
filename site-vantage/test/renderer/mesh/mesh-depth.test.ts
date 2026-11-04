@@ -1,6 +1,8 @@
 // renderer/mesh/mesh-depth.ts の点群から作る奥行きの格子(詳細設計 §17.5.3、機能設計 §16.5.2)。
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { gridIndex, gridPixel } from '../../../src/shared/mesh-grid.ts';
+import { GRID_PIXELS, gridIndex, gridPixel } from '../../../src/shared/mesh-grid.ts';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import { DepthGridBuilder } from '../../../src/renderer/mesh/mesh-depth.ts';
 import { type MeshDepthBegin, type MeshDepthGrid, type MeshDone, handleMeshMessage, newMeshWorkerState } from '../../../src/renderer/mesh/mesh-protocol.ts';
@@ -80,5 +82,39 @@ describe('UT-W1131 mesh-depth の分岐(depthBegin 無しの点・同じ距離�
     expect(grid.count.every((n) => n === 0)).toBe(true);
     handleMeshMessage(st, { type: 'finish', generation: 1 }, c.post);
     expect(c.out.find((m): m is MeshDone => m.type === 'done')!.rangePoints).toBe(1);
+  });
+});
+
+// オブジェクト化の膜の判定の奥行きの格子(詳細設計 §20.7.6・§20.11)。推論の部品の objview.py と同じ試験ベクトルを読む。ファイルが無ければ失敗する。
+describe('bim-residual UT-2707 bim-object-depth.json の全例で DepthGridBuilder の奥行きの格子が期待と一致する(TS の側)', () => {
+  interface DepthCase {
+    readonly name: string;
+    readonly position: Vec3;
+    readonly radius: number;
+    readonly points: readonly number[];
+    readonly pixels: readonly { readonly index: number; readonly depth: number; readonly count: number }[];
+  }
+  it('UT-2707 全例で 2,048 × 1,024 の格子の画素ごとの最も近い距離と点の数がベクトルと一致する', () => {
+    const cases = (JSON.parse(readFileSync(join(process.cwd(), 'inference/tests/vectors/bim-object-depth.json'), 'utf8')) as { cases: DepthCase[] }).cases;
+    expect(cases.length).toBeGreaterThan(0);
+    let saturated = false;
+    for (const c of cases) {
+      const g = new DepthGridBuilder(c.position, c.radius);
+      for (let i = 0; i + 2 < c.points.length; i += 3) g.add(c.points[i]!, c.points[i + 1]!, c.points[i + 2]!);
+      expect(g.depth.length, c.name).toBe(GRID_PIXELS);
+      expect(GRID_PIXELS).toBe(2048 * 1024);
+      const expected = new Map(c.pixels.map((p) => [p.index, p] as const));
+      for (let k = 0; k < GRID_PIXELS; k++) {
+        const e = expected.get(k);
+        if (e === undefined) {
+          if (g.count[k] !== 0 || g.depth[k] !== 0) expect({ name: c.name, pixel: k, depth: g.depth[k], count: g.count[k] }).toEqual({ name: c.name, pixel: k, depth: 0, count: 0 });
+          continue;
+        }
+        expect({ name: c.name, pixel: k, depth: g.depth[k], count: g.count[k] }).toEqual({ name: c.name, pixel: k, depth: Math.fround(e.depth), count: e.count });
+        if (e.count === 255) saturated = true;
+      }
+    }
+    // ベクトルは 256 点を超える画素(数が 255)を含む。
+    expect(saturated).toBe(true);
   });
 });

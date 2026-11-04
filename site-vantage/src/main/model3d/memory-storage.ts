@@ -464,6 +464,8 @@ export class MemoryStorageProvider implements StorageProvider, FaultHooks {
   }
 
   async prepare(op: OperationId, area: Area, role: FileRole, name: string, totalBytes: number): Promise<FileWriter> {
+    // サイトの文書の置き場の名前は SITE_DOCS のキーだけ(ローカルの保存先と同じ。詳細設計 §18.2.3)。
+    if (area.kind === 'siteDoc') assertDocName(area.name);
     const fileName = this.#preparedName(area.kind, role, name, totalBytes);
     const staging = this.#openStaging(op, areaKeyOf(area));
     const key = stagedKey(role, fileName);

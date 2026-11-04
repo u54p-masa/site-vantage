@@ -44,6 +44,8 @@ export interface FullResNode {
   readonly positions: Float32Array;
   /** マスクで点を落としたときの残した点の元の番号(落とさなければ null)。 */
   readonly indices: Uint32Array | null;
+  /** 元の色の R・G・B(表示の色付けではない。options.colors のときだけ。詳細設計 §20.5.2)。 */
+  readonly colors?: Uint8Array | null;
 }
 
 /** 表示が保持しているノードの写し。 */
@@ -134,7 +136,11 @@ export function sphereFilter(center: Vec3, radius: number): NodeFilter {
 export interface FullResOptions {
   /** この読み取りだけの読み込み途中の予算(既定は 256 MiB)。 */
   readonly budgetBytes?: number;
+  /** 元の色を復号してノードに添える(オブジェクト化。表示の写しは色付けが替わりうるので使わずに読む。詳細設計 §20.5.2)。 */
+  readonly colors?: boolean;
 }
+
+const positions3 = (d: DecodedNode): number => d.positions.length;
 
 /** 読み取りの世代ごとに 1 つ作る。 */
 export class FullResReader {
@@ -142,6 +148,7 @@ export class FullResReader {
   readonly #filter: NodeFilter;
   readonly #deps: FullResDeps;
   readonly #signal: AbortSignal;
+  readonly #colors: boolean;
   readonly #budget: { used: number; readonly limit: number };
 
   constructor(sources: readonly FullResSource[], filter: NodeFilter, deps: FullResDeps, signal: AbortSignal, options: FullResOptions = {}) {
@@ -150,6 +157,7 @@ export class FullResReader {
     this.#deps = deps;
     this.#signal = signal;
     this.#budget = { used: 0, limit: options.budgetBytes ?? VOLUME_IN_FLIGHT_BYTES };
+    this.#colors = options.colors === true;
   }
 
   #check(): void {
@@ -295,10 +303,10 @@ export class FullResReader {
         ({ n }) => (n.plan.mask === null ? 1 : 2),
         async ({ n, i }) => {
           try {
-            const { positions, indices } = await this.#points(n);
+            const { positions, indices, colors } = await this.#points(n);
             const s = this.#sources[n.source]!;
             const points = positions.length / 3;
-            const ok = await this.#deps.sink({ node: i, dataset: n.source, name: n.name, nodeMin: nodeBox(s.rootBox, n.name).min, points, positions, indices });
+            const ok = await this.#deps.sink({ node: i, dataset: n.source, name: n.name, nodeMin: nodeBox(s.rootBox, n.name).min, points, positions, indices, ...(this.#colors ? { colors } : {}) });
             if (!ok) throw new ReadFailure({ ok: false, reason: 'aborted' });
             sent += points;
             report();
@@ -315,20 +323,21 @@ export class FullResReader {
   }
 
   /** ノードの位置(マスクの後)と元の番号。表示が保持していれば読まずに写しを使う。 */
-  async #points(n: PlannedNode): Promise<RetainedNode> {
+  async #points(n: PlannedNode): Promise<RetainedNode & { readonly colors?: Uint8Array | null }> {
     const s = this.#sources[n.source]!;
-    const retained = this.#deps.retained(s.id, n.name);
+    const retained = this.#colors ? null : this.#deps.retained(s.id, n.name);
     if (retained !== null) return retained;
     const read = await this.#retryBusy(() => this.#deps.readNodeBytes(s.id, n.name, n.plan, this.#signal));
     this.#check();
     if (!read.ok) throw this.#readFailure(read.error);
     const decoded = await this.#deps.decode(
-      { points: n.plan.points, bytes: read.value.bytes, mask: read.value.mask, attributes: s.attributes, scale: s.scale, offset: s.offset, origin: nodeBox(s.rootBox, n.name).min, colorDivisor: s.colorDivisor, colors: false },
+      { points: n.plan.points, bytes: read.value.bytes, mask: read.value.mask, attributes: s.attributes, scale: s.scale, offset: s.offset, origin: nodeBox(s.rootBox, n.name).min, colorDivisor: s.colorDivisor, colors: this.#colors },
       this.#signal,
     );
     this.#check();
     if (!decoded.ok) throw this.#readFailure(decoded.error.kind === 'aborted' ? decoded.error : { kind: 'invalid' });
     // indices は node-decode.ts の DecodedNode に足す値(詳細設計 §15.1.4)。足す前の型でも読めるよう、無ければ null とする。
-    return { positions: decoded.value.positions, indices: (decoded.value as DecodedNode & { readonly indices?: Uint32Array | null }).indices ?? null };
+    const indices = (decoded.value as DecodedNode & { readonly indices?: Uint32Array | null }).indices ?? null;
+    return this.#colors ? { positions: decoded.value.positions, indices, colors: decoded.value.colors.length === positions3(decoded.value) ? decoded.value.colors : null } : { positions: decoded.value.positions, indices };
   }
 }

@@ -154,3 +154,102 @@ def test_ut_2382_export_failures(harness_factory: Any, tmp_path: Path, monkeypat
     assert _json(h, "/v1/ifc-export", {"requestId": 33, "payload": ifc_payload()}).status == 400
     assert _json(h, "/v1/glb-export", {"requestId": 34, "payload": {"members": []}}).status == 400
     assert json.loads(_json(h, "/v1/ifc-export", {"requestId": 0, "payload": {}}).body)["error"] == "badRequest"
+
+
+# ---- オブジェクト化の口(詳細設計 §20.3.3・§20.3.4) ----
+
+def _objects_upload_status(h: Any, rid: int, header: dict[str, Any], data: bytes | None = None) -> int:
+    """bim-objects-open・part・close を送り、最初に 200 でなかった状態のコード(全部通れば 200)。"""
+    total = sum(b["length"] for b in header["blobs"]) if isinstance(header.get("blobs"), list) else 0
+    data = bytes(total) if data is None else data
+    res = _json(h, "/v1/bim-objects-open", {"requestId": rid, "kind": "bimObjects", "header": header,
+                                            "totalBytes": len(data)})
+    if res.status != 200:
+        return res.status
+    res = _frame(h, "/v1/bim-objects-part", {"requestId": rid, "seq": 0}, [data])
+    if res.status != 200:
+        return res.status
+    res = _json(h, "/v1/bim-objects-close", {"requestId": rid, "parts": 1, "totalBytes": len(data),
+                                             "sha256": hashlib.sha256(data).hexdigest()})
+    return res.status
+
+
+def _objects_runner(job_dir: Path, threads: int, token: Any, on_progress: Any, mode: str) -> ChildReport:
+    from fakes.objbuild import Inline
+    from sv_inference.bim import objects
+
+    code = objects.run_job(job_dir, threads, on_progress, token, worker_factory=Inline)
+    return ChildReport({0: "done", 10: "memory", 11: "disk", 12: "cancelled"}.get(code, "modelFailed"), 0, code)
+
+
+class MeshStage:
+    """mesh の段の進み(塊 4 のうち 1 つ済み)を出して、取り消しまで止まる子の代わり。"""
+
+    def __init__(self) -> None:
+        self.cancelled: list[int] = []
+        self.modes: list[str] = []
+
+    def __call__(self, job_dir: Path, threads: int, token: Any, on_progress: Any, mode: str) -> ChildReport:
+        self.modes.append(mode)
+        on_progress("mesh", 0.25, 4)
+        while not token.cancelled:
+            import time
+
+            time.sleep(0.02)
+        self.cancelled.append(int(job_dir.name))
+        return ChildReport("cancelled", 0, 12)
+
+
+def test_ut_2771_objects_routes(harness_factory: Any, tmp_path: Path) -> None:
+    """UT-2771 /v1/bim-objects-open・part・close・result の口、queued、mesh の段の detail と ratio、読み込み中も受け、
+    cancel、gpu の通り道と独立。"""
+    from test_server_mesh import MIB, _content_length_only
+
+    h = _harness(harness_factory, tmp_path / "a", _objects_runner)
+    pts, cols, members = bim_room.floor_scene([((1.5, 1.5, 0.0), (0.4, 0.4, 0.4)), ((3.5, 3.5, 0.0), (0.4, 0.4, 0.4))])
+    head = bim_room.scene_job(tmp_path / "src", pts, cols, members, panoramas=[])
+    data = (tmp_path / "src" / "input.bin").read_bytes()
+    assert _objects_upload_status(h, 1, head, data) == 200  # a
+    _wait(lambda: _progress(h, 1).get("state") == "done", 120)
+    result = _progress(h, 1)["result"]
+    body = b"".join(h.send("GET", f"/v1/bim-objects-result/1/{k}", content_type=None)[0].body
+                    for k in range(result["parts"]))
+    assert hashlib.sha256(body).hexdigest() == result["sha256"]
+    header, blobs = frames.parse(body)
+    assert len(header["objects"]) == 2 and len(blobs) == 4
+    assert all(isinstance(o["glb"], int) and isinstance(o["marks"], int) for o in header["objects"])
+    assert bytes(blobs[header["objects"][0]["glb"]])[:4] == b"glTF"
+    assert bytes(blobs[header["objects"][0]["marks"]])[:4] == b"SVMK"
+    assert "glTF" not in json.dumps(header)
+    assert _content_length_only(h, "/v1/bim-objects-part", 32 * MIB + 64 * 1024 + 1, frames.CONTENT_TYPE) == 413  # b
+    big = bim_room.objects_header(np.zeros((2_700_000, 3)), {"origin": [0.0, 0.0, 0.0], "elements": [],
+                                                             "panoramas": []}, members=[])
+    total = sum(b["length"] for b in big["blobs"])
+    assert _json(h, "/v1/bim-objects-open", {"requestId": 40, "kind": "bimObjects", "header": big,
+                                             "totalBytes": total}).status == 200
+    assert _frame(h, "/v1/bim-objects-part", {"requestId": 40, "seq": 0}, [bytes(32 * MIB)]).json() == {"received": 0}
+    stage = MeshStage()  # c・d・f
+    q = _harness(harness_factory, tmp_path / "c", stage)
+    assert _objects_upload_status(q, 2, head, data) == 200
+    _wait(lambda: _progress(q, 2).get("stage") == "mesh")
+    answer = _progress(q, 2)
+    assert answer == {"state": "running", "stage": "mesh", "ratio": 0.25, "detail": 4}
+    assert round(answer["ratio"] * answer["detail"]) == 1
+    assert _objects_upload_status(q, 3, head, data) == 200
+    _upload(q, 4, *_small())
+    assert _progress(q, 3)["state"] == "queued" and _progress(q, 4)["state"] == "queued"
+    assert _json(q, "/v1/cancel", {"requestId": 2}).json() == {"found": True}  # f
+    _wait(lambda: _progress(q, 2).get("state") == "cancelled")
+    assert q.app.progress.get(2).token.cancelled and stage.cancelled[0] == 2
+    _wait(lambda: _progress(q, 3).get("state") == "running")
+    assert stage.modes[:2] == ["bim-objects", "bim-objects"]
+    for rid in (3, 4):
+        _json(q, "/v1/cancel", {"requestId": rid})
+    loading = _harness(harness_factory, tmp_path / "e", Runner(), loaded=False)  # e
+    assert loading.app.state == "loading" and _objects_upload_status(loading, 5, head, data) == 200
+    gpu = _harness(harness_factory, tmp_path / "g", Runner(block=True))  # g
+    assert gpu.app.lanes.acquire("gpu", 77)
+    assert _objects_upload_status(gpu, 6, head, data) == 200
+    _wait(lambda: _progress(gpu, 6).get("state") == "running")
+    gpu.app.lanes.release("gpu", 77)
+    assert h.send("GET", "/v1/bim-objects-result/1/x", content_type=None)[0].status == 400

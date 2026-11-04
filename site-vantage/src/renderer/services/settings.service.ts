@@ -27,7 +27,11 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     mesh: { ...base.mesh, ...patch.mesh },
     meshTiled: { ...base.meshTiled, ...patch.meshTiled },
     plates: patch.plates === undefined ? base.plates : applyPlateSettingsPatch(base.plates, patch.plates),
-    bim: { ...base.bim, ...patch.bim },
+    bim: {
+      wallThickness: patch.bim?.wallThickness ?? base.bim.wallThickness,
+      slabThickness: patch.bim?.slabThickness ?? base.bim.slabThickness,
+      objects: { ...base.bim.objects, ...patch.bim?.objects },
+    },
   };
 }
 

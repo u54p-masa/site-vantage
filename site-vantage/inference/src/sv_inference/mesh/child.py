@@ -1,6 +1,6 @@
 """面張りの子プロセスの親の側(詳細設計 §17.7.3)。
 
-`python -m sv_inference mesh-child --job <置き場> --threads <n> --mode <build|lod|bim-fit>` を `childproc.py` で起動し、環境に
+`python -m sv_inference mesh-child --job <置き場> --threads <n> --mode <build|lod|bim-fit|bim-objects>` を `childproc.py` で起動し、環境に
 `OMP_NUM_THREADS` を n で足す。子の標準出力は進みの JSON の行で、親は呼び手の `on_progress` へ写す。標準エラーは
 行の数だけを数えて捨てる。取り消しの印が付くと子の標準入力へ `cancel` の行を 1 回書き、2 秒で終わらなければ
 子のプロセスの木を終わらせる。
@@ -26,7 +26,7 @@ Outcome = Literal["done", "memory", "disk", "cancelled", "modelFailed"]
 _EXIT: dict[int, Outcome] = {10: "memory", 11: "disk", 12: "cancelled"}
 
 
-Mode = Literal["build", "lod", "bim-fit"]  # bim-fit は部材の当てはめ(詳細設計 §18.7.2)
+Mode = Literal["build", "lod", "bim-fit", "bim-objects"]  # bim-fit は部材の当てはめ(詳細設計 §18.7.2)、bim-objects はオブジェクト化(§20.7.2)
 
 
 def child_command(job_dir: Path, threads: int, mode: Mode = "build") -> list[str]:

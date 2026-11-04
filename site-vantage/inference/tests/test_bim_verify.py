@@ -53,3 +53,41 @@ def test_ut_2392_probe_versions(tmp_path: Path) -> None:
                              driver=lambda: None, llama_output=lambda p: "", ram=lambda: 1, form="wsl",
                              free=lambda p: 1, ocr_output=lambda p: "", library=lambda n: f"v-{n}")
     assert report["ifcopenshell"] == "v-ifcopenshell" and report["trimesh"] == "v-trimesh"
+    assert report["bimObjects"] is (report["open3d"] is not None)  # §20.7.11
+    assert probe.bim_objects_ready("0.19.0", "5.2.0") and not probe.bim_objects_ready(None, "5.2.0")
+    assert not probe.bim_objects_ready("0.19.0", None)
+
+
+def test_ut_2778_verify_objects(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """UT-2778 verify.py は見本に床の上の 0.3 m の立方体を足してオブジェクト化し、底に補完で足した面が無ければ
+    verifyFailed(bimObjectsMismatch)。"""
+    from fakes.objbuild import Inline
+    from sv_inference.bim import contact, objmesh
+    from sv_inference.bim.schema import OBJECT_CONDITION_KEYS
+
+    assert set(verify.BIM_OBJECT_CONDITIONS) == set(OBJECT_CONDITION_KEYS)
+    assert verify.verify_bim_objects(tmp_path / "a") == 1  # a(本物の孫)
+
+    def run(name: str) -> list[dict[str, Any]]:
+        out = io.StringIO()
+        code = verify.run(lambda: {"event": "result", "ok": True,
+                                   "objects": verify.verify_bim_objects(tmp_path / name, worker_factory=Inline)},
+                          out, "verifyBim")
+        lines = [json.loads(line) for line in out.getvalue().splitlines()]
+        assert code == (0 if lines[-1]["event"] == "result" else 1)
+        return lines
+
+    real = contact.supplement
+    monkeypatch.setattr(contact, "supplement", lambda *a, **k: contact.Supplement(np.zeros((0, 3)), np.zeros((0, 3)),
+                                                                                   real(*a, **k).touching, []))  # b
+    assert run("b")[-1] == {"event": "error", "kind": "bimObjectsMismatch"}
+    monkeypatch.undo()
+    from fakes.objbuild import empty
+
+    monkeypatch.setattr(objmesh, "build", empty)  # c
+    assert run("c")[-1] == {"event": "error", "kind": "bimObjectsMismatch"}
+    monkeypatch.undo()
+    from sv_inference.bim import objects
+
+    monkeypatch.setattr(objects, "run_job", lambda *a, **k: objects.EXIT_DISK)
+    assert run("d")[-1] == {"event": "error", "kind": "disk"}

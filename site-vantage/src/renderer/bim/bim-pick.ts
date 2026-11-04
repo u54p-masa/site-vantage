@@ -1,8 +1,10 @@
 // 部材を拾う(詳細設計 §18.5.6)。表示中の部材の三角形と光線の最も手前の交点を返す。外接球で絞ってから三角形を総当たりで見る。
 // 光線はサイト座標の倍精度のまま部材の origin からの相対へ移し、面の表裏を問わず当てる。奥行きは meshPickable と同じ尺度(viewDepth)。
+import type { BimObject } from '../../shared/bim-object-api.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { PickHit, PickQuery, Pickable } from '../view/pick.ts';
 import { viewDepth } from '../view/model3d/mesh-pick.ts';
+import { type ObjectGeometry, placeGeometry } from './bim-object-mesh.ts';
 import type { BimMesh } from './bim-shapes.ts';
 
 /** 拾える部材 1 つ(層が表示中のものだけを渡す)。 */
@@ -11,6 +13,21 @@ export interface BimPickTarget {
   /** mesh の頂点の基準(サイト座標)。 */
   readonly origin: Vec3;
   readonly mesh: Pick<BimMesh, 'positions' | 'indices'>;
+}
+
+/**
+ * 表示中のオブジェクトのメッシュの三角形を拾う対象にする(詳細設計 §20.5.4)。origin は外接箱の中心で、頂点はそこからの相対。
+ * 解いたメッシュの無いもの(形を読めない・まだ解いていない)は加えない。一覧で隠したものは呼び手が objects から除く。
+ */
+export function objectPickTargets(objects: readonly Pick<BimObject, 'id' | 'box'>[], geometries: ReadonlyMap<string, ObjectGeometry>): BimPickTarget[] {
+  const out: BimPickTarget[] = [];
+  for (const o of objects) {
+    const g = geometries.get(o.id);
+    if (g === undefined) continue;
+    const placed = placeGeometry(o.id, g, o.box.center, o.box.center);
+    out.push({ id: o.id, origin: o.box.center, mesh: { positions: placed.positions, indices: placed.indices } });
+  }
+  return out;
 }
 
 /** 拾う口が層から使う口。 */

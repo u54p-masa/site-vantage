@@ -68,3 +68,46 @@ def test_ut_2389_glb() -> None:
     _, wall_tri = shapes.member_mesh("wall", req.members[0].params, (0, 0, 0))
     assert len(walls) == 1 and len(walls[0].faces) == len(wall_tri)
     assert len(scene.geometry) == 2  # ドアの板の形が無い
+
+
+def test_ut_2777_object_node() -> None:
+    """UT-2777 GLB の書き出しはオブジェクトを 1 ノードで加え、extras が {memberId, kind: 'object'}、頂点を出す箱の
+    中心からの相対へ移す。印を出さない。"""
+    import base64
+    import io
+
+    import trimesh
+
+    from sv_inference.bim import objfiles
+
+    oid = "00000000-0000-4000-8000-0000000000c1"
+    verts = np.array([[-0.2, -0.3, -0.4], [0.2, -0.3, -0.4], [0.0, 0.3, -0.4], [0.0, 0.0, 0.4]])
+    faces = np.array([[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]])
+    colors = np.array([[255, 0, 0], [0, 255, 0], [0, 0, 255], [9, 9, 9]], np.uint8)
+    glb_bytes = objfiles.write_glb(verts, colors, faces)
+    center = np.array([1001.0, 2002.0, 50.4])
+    base = request()
+    payload = {"members": [{"id": WALL_ID, "kind": "wall", "params": {
+        "start": [1000.0, 2000.0], "end": [1004.0, 2000.0], "thickness": 0.15, "bottom": 50.0, "top": 52.8,
+        "openings": []}, "state": "approved", "confidence": 0.9, "defaultThickness": True, "external": EXT}],
+        "names": {WALL_ID: "壁 1"}, "colors": {"wall": "#4c8bf5"},
+        "objects": [{"id": oid, "name": "棚", "box": {"center": center.tolist(), "size": [0.4, 0.6, 0.8], "yaw": 0.0},
+                     "glb": base64.b64encode(glb_bytes).decode("ascii")}]}
+    assert base.members
+    data, count = glb.build_glb(P.parse_glb_request(payload))
+    assert count == 2
+    tree = _gltf(data)
+    nodes = {n["name"]: n for n in tree["nodes"]}
+    assert set(nodes) == {glb.ROOT, "壁 1", "棚"}  # 根と要素 2 つ
+    assert nodes["棚"]["extras"] == {"memberId": oid, "kind": "object"}
+    mesh = tree["meshes"][nodes["棚"]["mesh"]]
+    assert "COLOR_0" in mesh["primitives"][0]["attributes"]
+    assert all("SVMK" not in json.dumps(m) for m in tree["meshes"])
+    scene = trimesh.load(io.BytesIO(data), file_type="glb")
+    geom = scene.geometry[oid]
+    transform, _ = scene.graph[scene.graph.nodes_geometry[[scene.graph[n][1] for n in scene.graph.nodes_geometry]
+                                                          .index(oid)]]
+    world = trimesh.transform_points(geom.vertices, transform)
+    site = np.stack([world[:, 0], -world[:, 2], world[:, 1]], axis=1)  # 根の回し(Z-up → Y-up)を戻す
+    assert np.allclose(site, verts + center, atol=1e-4)
+    assert len(geom.faces) == 4

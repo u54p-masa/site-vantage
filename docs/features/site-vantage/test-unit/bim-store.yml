@@ -117,8 +117,8 @@ cases:
     design_ref: "detailed-design.md §18.4.3、functional-design.md §17.10.4、detailed-design.md §18.2.3"
     spec_file: site-vantage/test/main/bim/bim-repository.test.ts
     implemented: true
-    input: "all: true を a. 5 種類の部材 5・runs 3 の記録 b. corrupt の記録(removeSiteDoc が {filesLeft: true} を返す) c. newerFormat の記録 に送る。d. ids で 2 件を消す"
-    expected: "a は members 空・nextSeq が全種類 1・runs 3 のまま、操作 ID null の putSiteDoc で書き、{version}。b は removeSiteDoc を範囲・bim・読んだ版で呼び、filesLeft にかかわらず version null。c は readOnly で変えない。d は 2 件だけ消して nextSeq を変えない"
+    input: "all: true を a. 部材 5(オブジェクト 1 を含む)・runs 3 の記録 b. corrupt の記録(removeSiteDoc が {filesLeft: true} を返す) c. newerFormat の記録 に送る。d. ids で 2 件を消す"
+    expected: "a は members 空・nextSeq が全種類 1(object を含む)・runs 3 のまま、操作 ID null の putSiteDoc で書き、{version}。b は removeSiteDoc を範囲・bim・読んだ版で呼び、filesLeft にかかわらず version null。c は readOnly で変えない。d は 2 件だけ消して nextSeq を変えない"
 
   - id: UT-2269
     type: blackbox

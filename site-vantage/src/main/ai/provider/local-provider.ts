@@ -125,8 +125,23 @@ export const LOCAL_MESH_LOD_LIMITS: MeshLodLimits = { inputBytesMax: 4 * 1024 **
 export const MESH_LOD_TIMEOUT_MS = 10 * 60_000;
 /** bimFit の bim-close の後の時間の上限(詳細設計 §18.3.4)。 */
 export const BIM_FIT_TIMEOUT_MS = 30 * 60_000;
-/** bimFit の結果の大きさの上限(§18.3.4)。超える答えは塊を受けずに inferenceResponse。 */
+/** bimFit・bimObjects の結果の大きさの上限(§18.3.4・§20.3.4)。超える答えは塊を受けずに inferenceResponse。 */
 export const BIM_RESULT_MAX_BYTES = 64 * 1024 * 1024;
+/** bimObjects の閉じの後の時間の上限(run 45 分、join・split 5 分。§20.3.4)。 */
+export const BIM_OBJECTS_TIMEOUT_MS = { run: 45 * 60_000, edit: 5 * 60_000 } as const;
+/** オブジェクト化を受ける trimesh の版(互換の表。配布物の固定した版。§20.7.11)。 */
+export const BIM_OBJECTS_TRIMESH: readonly string[] = ['5.2.0'];
+
+/** 閉じの後の時間の上限(meshLod 10 分、bimFit 30 分、bimObjects はモードで分ける)。無ければ null。 */
+function closeTimeoutOf(job: { readonly kind: RequestKind; readonly input: InputOpenRequest | null }): number | null {
+  if (job.kind === 'meshLod') return MESH_LOD_TIMEOUT_MS;
+  if (job.kind === 'bimFit') return BIM_FIT_TIMEOUT_MS;
+  if (job.kind === 'bimObjects') {
+    const mode = job.input?.kind === 'bimObjects' ? job.input.header.mode : null;
+    return mode === 'run' ? BIM_OBJECTS_TIMEOUT_MS.run : BIM_OBJECTS_TIMEOUT_MS.edit;
+  }
+  return null;
+}
 
 /** 段とモデルを使わず、submit で送る cpu の種類(書き出し。§18.3.3)。 */
 const isTierless = (kind: RequestKind): kind is 'ifcExport' | 'glbExport' => kind === 'ifcExport' || kind === 'glbExport';
@@ -645,17 +660,15 @@ export class LocalProvider implements InferenceProvider {
       return;
     }
     waiter?.resolve();
-    // meshLod は閉じの後 10 分、bimFit は 30 分で時間切れにし、推論の部品に取り消しを送る(§19.3.3・§18.3.4)。
-    if (job.kind === 'meshLod' || job.kind === 'bimFit') {
-      job.limitTimer = setTimeout(
-        () => {
-          job.limitTimer = undefined;
-          if (FINISHED.has(job.state)) return;
-          this.deps.process.cancelPlain(job.httpId);
-          this.finish(job, { ok: false, failure: 'unavailable', reason: 'timeout' });
-        },
-        job.kind === 'meshLod' ? MESH_LOD_TIMEOUT_MS : BIM_FIT_TIMEOUT_MS,
-      );
+    // meshLod は閉じの後 10 分、bimFit は 30 分、bimObjects は run 45 分・join と split 5 分で時間切れにし、推論の部品に取り消しを送る(§19.3.3・§18.3.4・§20.3.4)。
+    const limit = closeTimeoutOf(job);
+    if (limit !== null) {
+      job.limitTimer = setTimeout(() => {
+        job.limitTimer = undefined;
+        if (FINISHED.has(job.state)) return;
+        this.deps.process.cancelPlain(job.httpId);
+        this.finish(job, { ok: false, failure: 'unavailable', reason: 'timeout' });
+      }, limit);
     }
     this.schedulePoll(job, 0);
     await job.finished;
@@ -692,7 +705,7 @@ export class LocalProvider implements InferenceProvider {
     switch (v.state) {
       case 'done':
         // bimFit の結果の大きさの上限(§18.3.4)。超える答えは受けない。
-        if (job.kind === 'bimFit' && v.result!.totalBytes > BIM_RESULT_MAX_BYTES) {
+        if ((job.kind === 'bimFit' || job.kind === 'bimObjects') && v.result!.totalBytes > BIM_RESULT_MAX_BYTES) {
           this.finish(job, { ok: false, failure: 'badResponse', reason: 'inferenceResponse' });
           return;
         }
@@ -817,7 +830,11 @@ export function meshKinds(input: {
   const lod = probe?.kind === 'ok' ? (probe.result.meshLod ?? null) : null;
   if (lod !== null) kinds.push('meshLod');
   // 部材の当てはめ(§18.7.11)。Open3D に加えて IfcOpenShell と trimesh を読み込めた版だけ。GPU の有無と形を見ない。
-  if (probe?.kind === 'ok' && typeof probe.result.ifcopenshell === 'string' && typeof probe.result.trimesh === 'string') kinds.push('bimFit', 'ifcExport', 'glbExport');
+  if (probe?.kind === 'ok' && typeof probe.result.ifcopenshell === 'string' && typeof probe.result.trimesh === 'string') {
+    kinds.push('bimFit', 'ifcExport', 'glbExport');
+    // オブジェクト化(§20.7.11)。trimesh の版が互換の表にあり、面張りの子が使えると調べが返す版だけ。
+    if (BIM_OBJECTS_TRIMESH.includes(probe.result.trimesh) && probe.result.bimObjects === true) kinds.push('bimObjects');
+  }
   return { kinds, depthReason, lodLimits: lod };
 }
 

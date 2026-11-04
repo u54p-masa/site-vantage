@@ -1,8 +1,10 @@
 // 部材の一覧(機能設計 §17.9.3、詳細設計 §18.5.7)。絞り込みの小札(3D の重ねの入切を兼ねる)・確度の下限・並び・件数・行・まとめての操作。
-// 絞り込みと並びと主な寸法は bim-list.ts の純関数(vitest の数えない対象)。
+// 絞り込みと並びと主な寸法は bim-list.ts の純関数(vitest の数えない対象)。オブジェクト(機能設計 §19.8.3)は種類 object の行として並べ、
+// まとめての操作に「つなぐ」(チェックがオブジェクトだけで 2〜20 個、却下と形を読めないものを含まないときだけ)を足す。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { BIM_COLORS, BIM_KINDS, BIM_STATES, type BimKind, type BimMember, type BimState } from '../../../shared/bim-api.ts';
-import { type BimSort, type ConfidenceFloor, confidenceLevel, summaryOf } from '../../bim/bim-list.ts';
+import { BIM_COLORS, BIM_STATES, type BimRecordMember, type BimState } from '../../../shared/bim-api.ts';
+import { objectDisplayName } from '../../../shared/bim-object-api.ts';
+import { BIM_LIST_KINDS, BIM_OBJECT_COLOR, type BimListKind, type BimSort, type ConfidenceFloor, confidenceLevel, summaryOf } from '../../bim/bim-list.ts';
 import { BimService } from '../../services/bim.service.ts';
 import { I18nService } from '../../services/i18n.service.ts';
 
@@ -41,6 +43,7 @@ const ROWS_MAX = 1000;
         <button type="button" class="btn" (click)="svc.bulk(svc.checked(), 'approve')">{{ i18n.t('bim.op.approve') }}</button>
         <button type="button" class="btn" (click)="svc.bulk(svc.checked(), 'reject')">{{ i18n.t('bim.op.reject') }}</button>
         <button type="button" class="btn" (click)="svc.bulk(svc.checked(), 'revert')">{{ i18n.t('bim.op.revert') }}</button>
+        <button type="button" class="btn" data-testid="bim-join" [disabled]="!svc.canJoin() || svc.editBlock() !== null" (click)="svc.runJoin()">{{ i18n.t('bim.object.join') }}</button>
       </div>
     }
     <div class="rows">
@@ -50,8 +53,11 @@ const ROWS_MAX = 1000;
           <span class="swatch" [style.background]="color(m.kind)"></span>
           <span class="mname">{{ nameOf(m) }}</span>
           <span class="dims">{{ dims(m) }}</span>
-          @if (m.defaultThickness) {
+          @if (m.kind !== 'object' && m.defaultThickness) {
             <span class="mark" [title]="i18n.t('bim.defaultMark')">{{ i18n.t('bim.defaultShort') }}</span>
+          }
+          @if (svc.unreadable().get(m.id); as why) {
+            <span class="mark warn" data-testid="bim-object-unreadable">{{ i18n.t('bim.object.unreadable.' + why) }}</span>
           }
           <span class="conf">{{ i18n.t('bim.confidence.' + level(m)) }} {{ m.evidence.confidence.toFixed(2) }}</span>
           <span class="state">{{ i18n.t('bim.state.' + m.state) }}</span>
@@ -77,38 +83,39 @@ const ROWS_MAX = 1000;
     .mname { flex: none; min-width: 3.5em; }
     .dims { flex: 1; color: var(--muted); }
     .mark { font-size: 10px; padding: 0 3px; border: 1px solid var(--control-border); border-radius: 3px; }
+    .mark.warn { color: var(--state-danger-text); border-color: var(--state-danger-text); }
     .conf, .state { flex: none; }
   `,
 })
 export class BimMemberList {
   protected readonly i18n = inject(I18nService);
   protected readonly svc = inject(BimService);
-  protected readonly kinds = BIM_KINDS;
+  protected readonly kinds = BIM_LIST_KINDS;
   protected readonly states = BIM_STATES;
   protected readonly floors: readonly ConfidenceFloor[] = ['all', 'medium', 'high'];
   protected readonly sorts: readonly BimSort[] = ['confidenceAsc', 'confidenceDesc', 'kind'];
   protected readonly rowsMax = ROWS_MAX;
   protected readonly rows = computed(() => this.svc.listed().members.slice(0, ROWS_MAX));
 
-  protected color(kind: BimKind): string {
-    return BIM_COLORS[kind];
+  protected color(kind: BimListKind): string {
+    return kind === 'object' ? BIM_OBJECT_COLOR : BIM_COLORS[kind];
   }
 
-  protected level(m: BimMember): string {
+  protected level(m: BimRecordMember): string {
     return confidenceLevel(m.evidence.confidence);
   }
 
-  protected nameOf(m: BimMember): string {
-    return `${this.i18n.t('bim.kind.' + m.kind)} ${m.seq}`;
+  protected nameOf(m: BimRecordMember): string {
+    return m.kind === 'object' ? objectDisplayName(m, this.i18n.t('bim.object.word')) : `${this.i18n.t('bim.kind.' + m.kind)} ${m.seq}`;
   }
 
-  protected dims(m: BimMember): string {
+  protected dims(m: BimRecordMember): string {
     return summaryOf(m)
       .values.map((v) => (v.unit === 'mm' ? `${v.value.toFixed(0)} mm` : v.unit === 'm2' ? `${v.value.toFixed(1)} m²` : `${v.value.toFixed(2)} m`))
       .join(' × ');
   }
 
-  protected toggleKind(k: BimKind): void {
+  protected toggleKind(k: BimListKind): void {
     const f = this.svc.filter();
     const kinds = new Set(f.kinds);
     if (kinds.has(k)) kinds.delete(k);

@@ -1,7 +1,7 @@
 // inference-provider.ts の列挙と checkRequest(詳細設計 §15.17.2)。偽の推論の口 fake-provider.ts が口の約束を満たすことも確かめる。
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
-  BIM_FIT_LIMITS, type BimFitHeader, type ExportMember, FAILURE_KINDS, type InputOpenRequest, type JobEvent, type JobRequest, REQUEST_KINDS, checkInputOpen, checkRequest, laneOf,
+  BIM_FIT_LIMITS, BIM_OBJECTS_LIMITS, type BimFitHeader, type BimObjectsHeader, type ExportMember, FAILURE_KINDS, type InputOpenRequest, type JobEvent, type JobRequest, REQUEST_KINDS, checkInputOpen, checkRequest, laneOf,
 } from '../../../../src/main/ai/provider/inference-provider.ts';
 import { FakeProvider, failureResult, fakeCapabilities, segmentResult } from '../fake-provider.ts';
 
@@ -15,7 +15,7 @@ const seg = (over: Partial<{ method: 'word' | 'sentence'; text: string; faceSize
 
 describe('inference-provider.ts', () => {
   it('UT-1628 要求の種類と失敗の種別は列挙で持ち、checkRequest は能力に無い種類・方式と上限を超える要求を拒む', () => {
-    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'plateDetect', 'readText', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod', 'bimFit', 'ifcExport', 'glbExport']);
+    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'plateDetect', 'readText', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod', 'bimFit', 'ifcExport', 'glbExport', 'bimObjects']);
     expect([...FAILURE_KINDS]).toEqual(['cancelled', 'unavailable', 'badResponse', 'resource', 'authRequired', 'rateLimited', 'quotaExceeded']);
     const caps = { requestKinds: ['segment'] as const, methods: ['word', 'sentence'] as const, limits: { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600 } };
     // a. segment の語・6 面。
@@ -69,7 +69,7 @@ describe('inference-provider.ts', () => {
     const depth = (width: number): JobRequest => ({ requestId: 'd', kind: 'panoDepth', tier: 2, payload: { rgb: new Uint8Array(width * 1024 * 3), width, height: 1024 } });
     const open = (points: number, panoramas: number, totalBytes: number): InputOpenRequest => ({ requestId: 'm', kind: 'meshBuild', header: { points: { count: points }, panoramas: Array.from({ length: panoramas }, () => ({})) }, totalBytes });
     // a. 通り道。
-    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'plateDetect', 'readText', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod', 'bimFit', 'ifcExport', 'glbExport']);
+    expect([...REQUEST_KINDS]).toEqual(['segment', 'translate', 'plateDetect', 'readText', 'meshBuild', 'panoDepth', 'meshCompare', 'meshLod', 'bimFit', 'ifcExport', 'glbExport', 'bimObjects']);
     expect(laneOf({ kind: 'meshBuild' })).toBe('cpu');
     for (const kind of ['panoDepth', 'meshCompare', 'segment', 'translate'] as const) expect(laneOf({ kind }), kind).toBe('gpu');
     // b. 見出しの点の数・パノラマの数・入力の大きさの上限ちょうどと 1 超え。
@@ -124,8 +124,8 @@ describe('UT-2251 要求の種類に bimFit・ifcExport・glbExport を足し、
   });
 
   it('UT-2251 e 書き出しの部材 10,000 件は通り、10,001 件は bimInput', () => {
-    const ifc = (n: number): JobRequest => ({ requestId: 'i', kind: 'ifcExport', payload: { members: members(n), storeys: [], siteName: 's', guids: {}, names: {} } });
-    const glb = (n: number): JobRequest => ({ requestId: 'g', kind: 'glbExport', payload: { members: members(n), names: {}, colors: {} } });
+    const ifc = (n: number): JobRequest => ({ requestId: 'i', kind: 'ifcExport', payload: { members: members(n), objects: [], storeys: [], siteName: 's', guids: {}, names: {} } });
+    const glb = (n: number): JobRequest => ({ requestId: 'g', kind: 'glbExport', payload: { members: members(n), objects: [], names: {}, colors: {} } });
     expect(checkRequest(caps, ifc(10_000))).toBeNull();
     expect(checkRequest(caps, ifc(10_001))).toBe('bimInput');
     expect(checkRequest(caps, glb(10_000))).toBeNull();
@@ -144,5 +144,77 @@ describe('UT-2251 要求の種類に bimFit・ifcExport・glbExport を足し、
     expectTypeOf<'tier' extends keyof Fit ? true : false>().toEqualTypeOf<false>();
     // 比べ: 切り出しは tier を持つ。
     expectTypeOf<'tier' extends keyof Extract<JobRequest, { kind: 'segment' }> ? true : false>().toEqualTypeOf<true>();
+  });
+});
+
+describe('UT-2652 REQUEST_KINDS・InputKind に bimObjects(cpu・tier なし)を足し、checkInputOpen が形・モード・件数を確かめる', () => {
+  const limits = { faceSizeMax: 1008, facesPerJobMax: 6, wordMax: 64, sentenceMax: 500, readTextLongSideMax: 1600 };
+  const caps = { requestKinds: ['bimFit', 'ifcExport', 'glbExport', 'bimObjects'] as const, methods: [] as const, limits };
+  const box = { center: [0, 0, 0] as const, size: [1, 1, 1] as const, yaw: 0 };
+  const target = (i: number) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, box, blob: `glb-${i}` });
+  const member = { id: '00000000-0000-4000-8000-0000000000aa', kind: 'wall' as const, params: {}, defaultThickness: false };
+  const header = (over: Partial<BimObjectsHeader> = {}): BimObjectsHeader => ({
+    version: 1,
+    origin: [0, 0, 0],
+    mode: 'run',
+    range: box,
+    members: [member],
+    labels: [],
+    conditions: {},
+    panoramas: [],
+    threads: 1,
+    points: { count: 10, format: 2 },
+    blobs: [],
+    ...over,
+  });
+  const open = (h: BimObjectsHeader): InputOpenRequest => ({ requestId: 'o', kind: 'bimObjects', header: h, totalBytes: 1 });
+  const without = (h: BimObjectsHeader, key: 'range' | 'plane'): BimObjectsHeader => {
+    const { [key]: _drop, ...rest } = h;
+    return rest as BimObjectsHeader;
+  };
+
+  it('UT-2652 a laneOf は cpu', () => {
+    expect(REQUEST_KINDS).toContain('bimObjects');
+    expect(laneOf({ kind: 'bimObjects' })).toBe('cpu');
+  });
+  it('UT-2652 b 能力に bimObjects が無ければ requestKind', () => {
+    expect(checkInputOpen({ ...caps, requestKinds: ['bimFit'] }, open(header()))).toBe('requestKind');
+    expect(checkInputOpen(caps, open(header()))).toBeNull();
+  });
+  it('UT-2652 c points.format 1・d run に range なしは bimInput', () => {
+    expect(checkInputOpen(caps, open(header({ points: { count: 10, format: 1 as unknown as 2 } })))).toBe('bimInput');
+    expect(checkInputOpen(caps, open(without(header(), 'range')))).toBe('bimInput');
+  });
+  it('UT-2652 e join の targets 1・2・20・21 件', () => {
+    const join = (n: number) => open(without(header({ mode: 'join', targets: Array.from({ length: n }, (_, i) => target(i)) }), 'range'));
+    expect(BIM_OBJECTS_LIMITS).toMatchObject({ joinMin: 2, joinMax: 20 });
+    expect(checkInputOpen(caps, join(1))).toBe('bimInput');
+    expect(checkInputOpen(caps, join(2))).toBeNull();
+    expect(checkInputOpen(caps, join(20))).toBeNull();
+    expect(checkInputOpen(caps, join(21))).toBe('bimInput');
+  });
+  it('UT-2652 f split の targets 2 件・plane なしは bimInput', () => {
+    const plane = { point: [0, 0, 0] as const, normal: [1, 0, 0] as const };
+    const split = (n: number, withPlane: boolean) =>
+      open(without(header({ mode: 'split', targets: Array.from({ length: n }, (_, i) => target(i)), ...(withPlane ? { plane } : {}) }), 'range'));
+    expect(checkInputOpen(caps, split(1, true))).toBeNull();
+    expect(checkInputOpen(caps, split(2, true))).toBe('bimInput');
+    expect(checkInputOpen(caps, split(1, false))).toBe('bimInput');
+  });
+  it('UT-2652 g members 10,000・10,001 件、h labels 255・256 件、i 点 30,000,000・30,000,001', () => {
+    const ms = (n: number) => Array.from({ length: n }, () => member);
+    const ls = (n: number) => Array.from({ length: n }, (_, i) => ({ no: i + 1, name: 'x' }));
+    expect(checkInputOpen(caps, open(header({ members: ms(10_000) })))).toBeNull();
+    expect(checkInputOpen(caps, open(header({ members: ms(10_001) })))).toBe('bimInput');
+    expect(checkInputOpen(caps, open(header({ labels: ls(255) })))).toBeNull();
+    expect(checkInputOpen(caps, open(header({ labels: ls(256) })))).toBe('bimInput');
+    expect(checkInputOpen(caps, open(header({ points: { count: 30_000_000, format: 2 } })))).toBeNull();
+    expect(checkInputOpen(caps, open(header({ points: { count: 30_000_001, format: 2 } })))).toBe('bimInput');
+  });
+  it('UT-2652 j JobRequest・InputOpenRequest の bimObjects は tier のキーを持たない', () => {
+    type Obj = Extract<InputOpenRequest, { kind: 'bimObjects' }>;
+    expectTypeOf<'tier' extends keyof Obj ? true : false>().toEqualTypeOf<false>();
+    // submit では送らない(入力を分けて送る種類)。
+    expect(checkRequest(caps, { kind: 'bimObjects' })).toBe('requestKind');
   });
 });

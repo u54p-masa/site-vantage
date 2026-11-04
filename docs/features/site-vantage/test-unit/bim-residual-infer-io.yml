@@ -12,7 +12,7 @@ cases:
     target: "inference/src/sv_inference/bim/objfiles.py の write_glb・read_glb"
     design_ref: "detailed-design.md §20.7.9、detailed-design.md §20.2.3"
     spec_file: site-vantage/inference/tests/test_bim_objfiles.py
-    implemented: false
+    implemented: true
     input: "同じ位置の頂点を 2 つ含む頂点 6・面 2 と、頂点の色(uint8)を write_glb し、GLB の JSON の塊と BIN の塊を struct で直接読む。続けて read_glb で戻す"
     expected: "シーン 1・ノード 1・メッシュ 1・プリミティブ 1(三角形)、テクスチャなし、POSITION が float32 の 3 成分で頂点 (1,2,3) が (1,3,−2)、COLOR_0 が正規化の uint8。read_glb の頂点・色・面が元と等しく、頂点が 6 のまま、面の順が同じ"
 
@@ -25,7 +25,7 @@ cases:
     target: "inference/src/sv_inference/bim/objfiles.py の write_marks"
     design_ref: "detailed-design.md §20.7.9、detailed-design.md §20.2.3"
     spec_file: site-vantage/inference/tests/test_bim_objfiles.py
-    implemented: false
+    implemented: true
     input: "面の数 1・4・5 の印(ビット 0・1・2 を混ぜる)と距離を書き、struct で読む"
     expected: "長さが 12 + n + 詰め + 4n(n 1 は 12 + 1 + 3 + 4)。先頭 SVMK、版 1、面の数、印のバイト、詰めが 0、距離が little-endian の float32 で渡した値"
 
@@ -38,7 +38,7 @@ cases:
     target: "inference/src/sv_inference/bim/objfiles.py の read_glb と印の読み"
     design_ref: "detailed-design.md §20.7.9、detailed-design.md §20.11"
     spec_file: site-vantage/inference/tests/test_bim_objfiles.py
-    implemented: false
+    implemented: true
     input: "ベクトルの GLB と印の Base64 を全件読む"
     expected: "全件で読めるかと面の数がベクトルの期待と一致する(UT-2614・UT-2667 と同じファイル)。読めるものの中に write_glb・write_marks の出力が少なくとも 1 つずつある"
 
@@ -51,7 +51,7 @@ cases:
     target: "inference/src/sv_inference/bim/objects.py の run_job、inference/src/sv_inference/progress.py"
     design_ref: "detailed-design.md §20.7.2、detailed-design.md §20.3.3、detailed-design.md §18.3.4"
     spec_file: site-vantage/inference/tests/test_bim_objects.py
-    implemented: false
+    implemented: true
     input: "壁 1 面と床の上の箱 2 つ(離して置く)の小さな形のジョブの置き場を作り、各段の関数をスパイで包んで run_job を直に呼び、標準出力の進みの行を集める"
     expected: "呼びの順が explain.remove・clusters.split、塊ごとに contact.supplement・objview.select・objmesh.build・naming.describe。進みの行が {stage, ratio, detail} の形で、stage が remove・cluster・mesh の順、mesh の行は detail 2・ratio が済んだ塊の数 ÷ 2 で減らない。done・total のキーが無い。終わり方 0 で result.svf のオブジェクトが 2"
 
@@ -64,7 +64,7 @@ cases:
     target: "inference/src/sv_inference/bim/objects.py の join・split の点の選び"
     design_ref: "detailed-design.md §20.7.2、functional-design.md §19.6.1"
     spec_file: site-vantage/inference/tests/test_bim_objects.py
-    implemented: false
+    implemented: true
     input: "床の上の 2 つの近い箱 P・Q の run の結果を対象にして a. P・Q の join(外接箱の広げた箱が重なり、同じ点が両方に入る) b. P を x = 中心 + 0.1 の平面で split c. 面からの距離がボクセル + 0.001 の点を混ぜる"
     expected: "a はオブジェクト 1 で points が和集合の数(同じ点は 1 回)。b は 2 つで、点の多い側が role keep、他が new。c の点はどちらにも入らない"
 
@@ -77,7 +77,7 @@ cases:
     target: "inference/src/sv_inference/bim/objects.py"
     design_ref: "detailed-design.md §20.7.2、functional-design.md §19.6.3"
     spec_file: site-vantage/inference/tests/test_bim_objects.py
-    implemented: false
+    implemented: true
     input: "捨てる点の数 500 で、平面の a. 裏が 499 点 b. 表と裏が 600 点ずつ c. 平面の上(符号付きの距離 0)の点を含む分け方"
     expected: "a は status splitTooSmall で objects 空。b は表が keep。c の距離 0 の点は表に数える"
 
@@ -90,7 +90,7 @@ cases:
     target: "inference/src/sv_inference/bim/objects.py の run_job、objworker.py、inference/src/sv_inference/mesh/child.py の取り消し"
     design_ref: "detailed-design.md §20.7.2、detailed-design.md §20.9"
     spec_file: site-vantage/inference/tests/test_bim_objects.py
-    implemented: false
+    implemented: true
     input: "a. remove の 2 つ目の部材の前 b. 連結の途中 で run_job に渡す CancelToken に印を付ける c. mesh/child.py で mesh-child --mode bim-objects を起こし、孫が 10 秒眠る build の最中に親の CancelToken に印を付ける"
     expected: "a・b は run_job が 12 を返し、次の段の関数を呼ばない。c は子へ cancel の行が書かれ、取り消しから 2 秒 + 余裕の内に子と孫のプロセスが無く、ジョブが state cancelled"
 
@@ -103,7 +103,7 @@ cases:
     target: "inference/src/sv_inference/bim/objects.py、objmesh.py の決まった結果"
     design_ref: "detailed-design.md §20.7.2"
     spec_file: site-vantage/inference/tests/test_bim_objects.py
-    implemented: false
+    implemented: true
     input: "床の上の箱 2 つの run を、条件の seed を同じにして 2 回、変えて 1 回流す"
     expected: "同じ seed の 2 回でオブジェクトの順・GLB・印・box が全部同じ。Open3D のスレッドの数が 1 に固定されている"
 
@@ -116,7 +116,7 @@ cases:
     target: "inference/src/sv_inference/bim/objects.py"
     design_ref: "detailed-design.md §20.7.2、detailed-design.md §20.3.3"
     spec_file: site-vantage/inference/tests/test_bim_objects.py
-    implemented: false
+    implemented: true
     input: "run_job を直に呼んで a. 全部の点が説明済みになる形 b. clusters.split を MemoryError に替える c. 目印の文を持つ ValueError に替える。d. conditions のキーを 1 つ欠かした見出しで /v1/bim-objects-open"
     expected: "a は終わり方 0 で result.svf が ok・objects 空・統計の残りの点 0。b は 10。c は 0・10・11・12 以外(modelFailed)で標準出力・標準エラー・caplog に目印が無い。d は 400"
 
@@ -129,7 +129,7 @@ cases:
     target: "inference/src/sv_inference/bim/schema.py の parse_objects_header、inference/src/sv_inference/bim/inputs.py の形 2"
     design_ref: "detailed-design.md §20.3.4、detailed-design.md §20.7.1"
     spec_file: site-vantage/inference/tests/test_bim_inputs.py
-    implemented: false
+    implemented: true
     input: "a. points.format 2・点 5 の run の header.json と input.bin(colors 15 を 16 へ、labels 5 を 8 へ 0 で詰める)を書いて読む b. join で glb-<n> の塊 2 つを足して読む c. colors の長さが 5 × 3(詰めていない) d. 長さ 0 の glb の塊 e. labels と glb の間に隙間 f. points.format 1"
     expected: "a は float32 の (5, 3)・uint8 の (5, 3)・uint8 の (5,) で書いた順の値で、詰めを含まない。b は対象ごとの GLB のバイト列が元と同じ。c〜f は parse_objects_header が SchemaError(口は 400)"
 
@@ -142,7 +142,7 @@ cases:
     target: "inference/src/sv_inference/bim/params.py の bimObjects"
     design_ref: "detailed-design.md §20.7.1、detailed-design.md §20.3.3"
     spec_file: site-vantage/inference/tests/test_bim_params.py
-    implemented: false
+    implemented: true
     input: "a. run・join・split の正しい見出し b. mode が merge c. run に range なし d. join の targets 1 件・21 件 e. split に plane なし f. labels 256 件 g. targets の blob が塊の表に無い名前"
     expected: "a は通る。b〜g は検証で拒み、口(/v1/bim-objects-open)は 400"
 
@@ -155,7 +155,7 @@ cases:
     target: "inference/src/sv_inference/server.py の JOB_ROUTES・BODY_LIMITS・parse_result_path、protocol.py・lanes.py・progress.py の bim-objects の口"
     design_ref: "detailed-design.md §20.3.4、detailed-design.md §20.3.3、detailed-design.md §18.3.3、detailed-design.md §18.3.4"
     spec_file: site-vantage/inference/tests/test_bim_server.py
-    implemented: false
+    implemented: true
     input: "a. 床の上の箱 2 つの run を bim-objects-open・part・close で送り、GET /v1/bim-objects-result/<requestId>/<seq> で受ける b. bim-objects-part の本文 32 MiB + 64 KiB と + 1 c. cpu の席を 1 にして、実行中に別の bimObjects と bimFit を閉じる d. mesh の段の実行中の job-progress e. 健康確認が loading の間に bim-objects-open・close f. 実行中に /v1/cancel {requestId} g. gpu の通り道を切り出しが占めている間に bimObjects を閉じる"
     expected: "a の結果の見出しにバイト列が無く、オブジェクトごとの番号の塊が GLB と印のバイト列。b は + 64 KiB が通り、+ 1 は 413。c は 409 にならず state queued。d は {state: running, stage: mesh, ratio, detail} で detail が塊の総数、ratio が済んだ数 ÷ 総数、done・total のキーが無い。e は拒まず受ける。f は進みの表のその行の CancelToken に印が付き、子へ cancel が渡る。g は 409 にならず動く"
 
@@ -168,7 +168,7 @@ cases:
     target: "inference/src/sv_inference/bim/ifc.py のオブジェクト"
     design_ref: "detailed-design.md §20.7.10、functional-design.md §19.10.1"
     spec_file: site-vantage/inference/tests/test_bim_ifc.py
-    implemented: false
+    implemented: true
     input: "壁 1 とオブジェクト 2(write_glb の GLB、中心のサイト座標 x 1000 付近)を階 1 つで書き出し、ifcopenshell.file.from_string で読み直す"
     expected: "IfcBuildingElementProxy 2 で PredefinedType NOTDEFINED。IfcLocalPlacement が階の配置からの相対で中心に置き、回しが無い。Body の表現が Tessellation の IfcTriangulatedFaceSet 1 つで、点が置き場所からの相対、添字が 1 から。ifcopenshell.validate が誤り 0"
 
@@ -181,7 +181,7 @@ cases:
     target: "inference/src/sv_inference/bim/ifc.py の Closed"
     design_ref: "detailed-design.md §20.7.10"
     spec_file: site-vantage/inference/tests/test_bim_ifc.py
-    implemented: false
+    implemented: true
     input: "a. 閉じた立方体(面 12) b. a から面を 1 つ除く c. 1 辺を 3 つの面が共有する形 d. a の 1 面の頂点の順を逆にする"
     expected: "a・d は真(向きを問わない)。b・c は偽"
 
@@ -194,7 +194,7 @@ cases:
     target: "inference/src/sv_inference/bim/ifc.py の色"
     design_ref: "detailed-design.md §20.7.10、functional-design.md §19.10.1"
     spec_file: site-vantage/inference/tests/test_bim_ifc.py
-    implemented: false
+    implemented: true
     input: "面 3 つで、頂点の色が a. 全部 (255, 0, 0) b. (0,0,0)・(0,0,0)・(48,48,48)(平均 16) c. a と同じ赤"
     expected: "IfcColourRgbList の色が 2 つ(赤と b の丸めた色)で、値が 0〜1。IfcIndexedColourMap の ColourIndex が [1, 2, 1]。b の丸めの期待値は試験の中で 16 段の式から作る"
 
@@ -207,7 +207,7 @@ cases:
     target: "inference/src/sv_inference/bim/ifc.py の名前と属性と GlobalId"
     design_ref: "detailed-design.md §20.7.10、detailed-design.md §18.2.5、functional-design.md §19.10.1"
     spec_file: site-vantage/inference/tests/test_bim_ifc.py
-    implemented: false
+    implemented: true
     input: "接している部材 2 つ・名前の候補 cabinet の approved のオブジェクトと、接している部材なし・候補なしの edited のオブジェクトを 2 回書き出す"
     expected: "Name が要求の name。SiteVantage_Member が ID・状態・確度・点の数・接している部材の ID をカンマでつないだもの・cabinet・外部のキー。2 つ目は接している部材と名前の候補が空の文字列。GlobalId がオブジェクトの ID の compress で、関係とプロパティセットも含めて 2 回で同じ"
 
@@ -220,7 +220,7 @@ cases:
     target: "inference/src/sv_inference/bim/ifc.py の検証"
     design_ref: "detailed-design.md §20.7.10、detailed-design.md §18.7.9"
     spec_file: site-vantage/inference/tests/test_bim_ifc.py
-    implemented: false
+    implemented: true
     input: "ifcopenshell.validate を、オブジェクト 1 つの IfcTriangulatedFaceSet と壁の実体に誤りを報告するよう差し替えて書き出す"
     expected: "status schemaInvalid、bytes が無く、invalid がそのオブジェクトの ID と壁の ID の 2 件"
 
@@ -233,7 +233,7 @@ cases:
     target: "inference/src/sv_inference/bim/glb.py のオブジェクト"
     design_ref: "detailed-design.md §20.7.10、functional-design.md §19.10.2"
     spec_file: site-vantage/inference/tests/test_bim_glb.py
-    implemented: false
+    implemented: true
     input: "壁 1 とオブジェクト 1(中心 (1001, 2002, 50.4))を書き出し、trimesh.load で読み直す"
     expected: "ノードが 2 つで、オブジェクトのノードの名前が name、extras が {memberId, kind: 'object'}、COLOR_0 を持つ。オブジェクトの頂点のサイト座標(根の回しを戻した値)が元の GLB の頂点 + 中心と 1e-4 以内。印を出さない"
 
@@ -246,7 +246,7 @@ cases:
     target: "inference/src/sv_inference/verify.py の下位のコマンド verify bim(オブジェクト化の見本)"
     design_ref: "detailed-design.md §20.7.11"
     spec_file: site-vantage/inference/tests/test_bim_verify.py
-    implemented: false
+    implemented: true
     input: "a. そのまま流す b. contact.supplement を補う点 0 を返す偽物に替える c. objmesh.build を面 0 を返す偽物に替える"
     expected: "a は通り、オブジェクト 1 つで底に印のビット 1 の面がある。b・c は verifyFailed"
 
@@ -259,7 +259,7 @@ cases:
     target: "inference/tests/bim_room.py の generate_room(箱の足し分)"
     design_ref: "detailed-design.md §20.8、functional-design.md §19.13.1"
     spec_file: site-vantage/inference/tests/test_bim_room_objects.py
-    implemented: false
+    implemented: true
     input: "spacing=0.02 で a. 箱 A・B・C を足し object_labels 真 b. 足し分を渡さない(§18.8 の呼び)"
     expected: "a は箱 A・B の底と C の西の面に点が無く、A・B の下の床と C の裏の壁(x 0、y 3.6〜4.4、z 0.8〜1.3)にも無い。箱の面の点が面ごとの色。ラベルの列が A の点だけ 1。b は箱の位置に点が無く、返す値の形が §18.8 のまま(オブジェクトのラベルの列を持たない)"
 
@@ -272,7 +272,7 @@ cases:
     target: "inference/tests/bim_object_score.py の score_objects"
     design_ref: "detailed-design.md §20.8"
     spec_file: site-vantage/inference/tests/test_bim_room_objects.py
-    implemented: false
+    implemented: true
     input: "真の箱 A・B・C と手で作ったオブジェクト a. A に 2 つ、C に 0 b. 箱の外に 1 つ c. A と同じ形の閉じた直方体のメッシュで、size の水平の辺を入れ替えたもの"
     expected: "a は A の重複 1・C の見逃し 1。b は余り 1。c は寸法の差が 0(長い辺どうし・短い辺どうしで比べる)、体積の割合 0、補完で足した面の頂点の距離が手計算の値"
 
@@ -285,7 +285,7 @@ cases:
     target: "inference/src/sv_inference/bim/ の全体(合成の部屋の精度)"
     design_ref: "detailed-design.md §20.8、functional-design.md §19.13.2"
     spec_file: site-vantage/inference/tests/test_bim_room_objects.py
-    implemented: false
+    implemented: true
     input: "間隔 5 mm・雑音 2 mm・ラベルなしの部屋(箱 A・B・C を足す)を、真の要素を固めた部材として run で流し、score_objects で数える"
     expected: "組が 3 で見逃し 0・余り 0。各箱の 3 辺の差が ±0.02 m 以内。補完で足した面の頂点から接する面までの最大が 0.005 m 以内。体積の差の割合が ±5% 以内。接している部材・深さ・面の数・時間を記録に出す"
 
@@ -298,7 +298,7 @@ cases:
     target: "inference/src/sv_inference/bim/ の全体(合成の部屋の精度)"
     design_ref: "detailed-design.md §20.8、functional-design.md §19.13.2"
     spec_file: site-vantage/inference/tests/test_bim_room_objects.py
-    implemented: false
+    implemented: true
     input: "UT-2781 の部屋に object_labels 真で箱 A にラベル 1(cabinet)を付け、labels [{no: 1, name: cabinet}] で流す"
     expected: "箱 A と組んだオブジェクトの名前の候補が no 1 で ratio 0.5 以上、B・C は null。組・寸法・接触面・体積が UT-2781 と同じ合格線に収まる"
 
@@ -311,7 +311,7 @@ cases:
     target: "inference/src/sv_inference/bim/ifc.py(合成の部屋)"
     design_ref: "detailed-design.md §20.8、functional-design.md §19.13.2"
     spec_file: site-vantage/inference/tests/test_bim_room_objects.py
-    implemented: false
+    implemented: true
     input: "UT-2782 のオブジェクト 3 つと部材を全部 approved にし、階 1 つで ifcExport を 2 回行う。1 回目を tests/out/bim-room-objects.ifc に書く"
     expected: "ifcopenshell.validate の誤り 0。IfcBuildingElementProxy が 3 つで 1 つの IfcBuildingStorey に入り、箱 A の Name が cabinet。2 回で全部の GlobalId が同じ"
 
@@ -324,7 +324,7 @@ cases:
     target: "inference/src/sv_inference/bim/ifc.py(オブジェクトの web-ifc での読み)"
     design_ref: "detailed-design.md §20.8、detailed-design.md §20.11"
     spec_file: site-vantage/test/inference/bim-ifc-webifc.test.ts
-    implemented: false
+    implemented: true
     input: "vitest で、UT-2783 が書いた bim-room-objects.ifc を join(process.cwd(), 'inference/tests/out/bim-room-objects.ifc') で web-ifc に読み込む"
     expected: "IfcBuildingElementProxy が 3 つあり、全部が 1 つの IfcBuildingStorey に入る。箱 A の Name が cabinet で、どの Proxy も形の表現(三角形の面)を持つ。bim-room-objects.ifc が無ければ skip せずに失敗する"
 
@@ -337,7 +337,7 @@ cases:
     target: "inference/src/sv_inference/bim/objfiles.py"
     design_ref: "detailed-design.md §20.7.9、detailed-design.md §20.2.3"
     spec_file: site-vantage/inference/tests/test_bim_objfiles.py
-    implemented: false
+    implemented: true
     input: "a. COLOR_0 が 4 成分の GLB の read_glb b. 添字が 32 ビットの GLB の read_glb c. 添字が 16 ビットの GLB の read_glb"
     expected: "a は色の 3 成分を返す。b と c が同じ形(頂点・色・面の配列)で返す"
 
@@ -350,7 +350,7 @@ cases:
     target: "inference/src/sv_inference/bim/objects.py"
     design_ref: "detailed-design.md §20.7.2"
     spec_file: site-vantage/inference/tests/test_bim_objects.py
-    implemented: false
+    implemented: true
     input: "a. join の対象の点が全部説明済みになる b. split の表と裏がどちらも 0 点 c. run で timeout・failed・empty・tooLarge を 1 つずつ起こす"
     expected: "a は ok で objects 空。b は splitTooSmall。c の統計の飛ばした塊が理由ごとに 1"
 
@@ -363,6 +363,6 @@ cases:
     target: "inference/src/sv_inference/bim/ifc.py"
     design_ref: "detailed-design.md §20.7.10"
     spec_file: site-vantage/inference/tests/test_bim_ifc.py
-    implemented: false
+    implemented: true
     input: "a. オブジェクトだけで部材 0 b. objects のキーが無い要求(部材だけ) c. storeyKey の違うオブジェクト 2 つ"
     expected: "a は Proxy だけの IFC で検証の誤り 0。b は今の部材の IFC と同じ。c はそれぞれの階に入る"

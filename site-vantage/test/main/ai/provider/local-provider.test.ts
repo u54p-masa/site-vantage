@@ -10,15 +10,21 @@ import { type BimExportClientValue, type ClientResult, type SegmentValue, bimExp
 import type { InferenceState } from '../../../../src/main/ai/inference-process.ts';
 import type { RecordRead } from '../../../../src/main/ai/inference-record.ts';
 import type { PlateDetectResponse, ReadTextResponse } from '../../../../src/main/ai/inference-client.ts';
-import { BIM_RESULT_MAX_BYTES, LOCAL_LIMITS, type LocalProcess, LocalProvider, MESH_LOD_TIMEOUT_MS, installedOcr, mapState, meshKinds, parseProbeOcr, runProbeCommand } from '../../../../src/main/ai/provider/local-provider.ts';
+import { BIM_OBJECTS_TRIMESH, BIM_RESULT_MAX_BYTES, LOCAL_LIMITS, type LocalProcess, LocalProvider, MESH_LOD_TIMEOUT_MS, installedOcr, mapState, meshKinds, parseProbeOcr, runProbeCommand } from '../../../../src/main/ai/provider/local-provider.ts';
 import { parseProbeOutput } from '../../../../src/main/ai/ai-judge.ts';
 import {
-  type BimFitHeader, type ExportMember, type InputOpenRequest, type JobEvent, type JobRequest, type JobResult, type ProviderState, type RequestKind, InputError, checkInputOpen, checkRequest, laneOf,
+  type BimFitHeader, type BimObjectsHeader, type ExportMember, type InputOpenRequest, type JobEvent, type JobRequest, type JobResult, type ProviderState, type RequestKind, InputError, checkInputOpen, checkRequest, laneOf,
 } from '../../../../src/main/ai/provider/inference-provider.ts';
 import { fakeCapabilities } from '../fake-provider.ts';
 
 const laneOfKind = (kind: Exclude<RequestKind, 'readText'>) => laneOf({ kind });
 import { useTmp } from '../../helpers.ts';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { appendObjectsChunk, createObjectsInput } from '../../../../src/main/bim/bim-input.ts';
+import { objectsHeader, parseObjectsResult } from '../../../../src/main/bim/bim-objects.ts';
+import { makeGlb, makeMarks } from '../../bim/bim-object-bytes.ts';
 import { GB, manifestValue, probeValue, recordValue } from '../install-fixtures.ts';
 import { type Harness, clientFail, healthValue, makeHarness, never, ok } from '../process-fakes.ts';
 
@@ -1110,6 +1116,57 @@ describe('local-provider.ts のメッシュ化の HTTP(inference-client.ts の�
       await fake.close();
     }
   });
+
+  it('UT-2653 a bimObjects の入力の操作は /v1/bim-objects-open・-part・-close で、見出しは points {count: 3, format: 2}・塊の表は positions 36・colors 12・labels 4。b 結果は GET /v1/bim-objects-result/<requestId>/<seq> の枠から GLB と印の塊を取り出す', async () => {
+    vi.useRealTimers();
+    const glbs = [makeGlb(), makeGlb({ index: 32 })];
+    const marks = [makeMarks([0]), makeMarks([1])];
+    const entry = (g: number, m: number) => ({
+      box: { center: [0, 0, 0], size: [1, 1, 1], yaw: 0 },
+      touching: [],
+      points: 600,
+      meshing: { depth: 8, voxel: 0.02, simplified: false },
+      evidence: { confidence: 0.5, repPoints: 500, labelRatio: null, filledRatio: 0, filled: [], membrane: null },
+      nameCandidate: null,
+      role: null,
+      glb: g,
+      marks: m,
+    });
+    const result = buildFrames({ status: 'ok', objects: [entry(0, 1), entry(2, 3)], stats: {}, libs: [] }, [glbs[0]!, marks[0]!, glbs[1]!, marks[1]!]);
+    const fake = await server((s, res) => {
+      if (s.url === '/v1/bim-objects-open') send(s, res, 200, JSON.stringify({ requestId: 7 }));
+      else if (s.url === '/v1/bim-objects-part') send(s, res, 200, JSON.stringify({ received: 0 }));
+      else if (s.url === '/v1/bim-objects-close') send(s, res, 200, JSON.stringify({ started: true }));
+      else send(s, res, 200, Buffer.from(result), 'application/octet-stream');
+    });
+    const dir = mkdtempSync(join(tmpdir(), 'sv-bim-objects-'));
+    try {
+      await appendObjectsChunk(dir, 3, new Uint8Array(48));
+      const header = objectsHeader({ mode: 'run', origin: [0, 0, 0], range: { center: [0, 0, 0], size: [2, 2, 2], yaw: 0 }, members: [], labels: [], conditions: {}, panoramas: [], points: 3 });
+      const input = await createObjectsInput(dir, header, []);
+      if (!input.ok) throw new Error('input');
+      expect(input.value.header.points).toEqual({ count: 3, format: 2 });
+      expect(input.value.header.blobs.map((b) => [b.name, b.length])).toEqual([['positions', 36], ['colors', 12], ['labels', 4]]);
+      const c = { port: fake.port, key: KEY, offsetMs: 0 };
+      expect((await meshOpen(c, { requestId: 7, kind: 'bimObjects', header: input.value.header, totalBytes: input.value.totalBytes }, {})).ok).toBe(true);
+      expect((await meshPart(c, 7, 0, new Uint8Array(52), {}, 'bimObjects')).ok).toBe(true);
+      expect((await meshClose(c, { requestId: 7, parts: 1, totalBytes: 52, sha256: SHA }, {}, 'bimObjects')).ok).toBe(true);
+      const got = await meshResult(c, 7, 0, {}, 'bimObjects');
+      expect(fake.seen.map((s) => [s.method, s.url])).toEqual([['POST', '/v1/bim-objects-open'], ['POST', '/v1/bim-objects-part'], ['POST', '/v1/bim-objects-close'], ['GET', '/v1/bim-objects-result/7/0']]);
+      expect(JSON.parse(fake.seen[0]!.body.toString())).toMatchObject({ requestId: 7, kind: 'bimObjects', header: { points: { count: 3, format: 2 } }, totalBytes: 52 });
+      if (!got.ok) throw new Error('result');
+      let n = 0;
+      const read = parseObjectsResult(got.value, { mode: 'run', origin: [0, 0, 0], members: new Set(), labels: [], targets: [], uuid: () => `00000000-0000-4000-8000-00000000000${++n}` });
+      if (!read.ok || read.value.status !== 'ok') throw new Error('parse');
+      const v = read.value;
+      v.objects.forEach((o, i) => {
+        expect(v.files.get(o.mesh.file)).toEqual(glbs[i]);
+        expect(v.files.get(o.marks.file)).toEqual(marks[i]);
+      });
+    } finally {
+      await fake.close();
+    }
+  });
 });
 
 describe('local-provider.ts のタイル化メッシュの meshLod(詳細設計 §19.3.3・§19.7.4)', () => {
@@ -1268,8 +1325,8 @@ const bimHeader: BimFitHeader = {
 };
 const bimOpen = (requestId = 'b1'): InputOpenRequest => ({ requestId, kind: 'bimFit', header: bimHeader, totalBytes: 132 });
 const exportMember: ExportMember = { id: '00000000-0000-4000-8000-000000000001', kind: 'wall', params: {}, state: 'approved', confidence: 0.9, defaultThickness: false, external: { plateRecordId: null, equipmentKey: null, poiId: null } };
-const ifcReq = (requestId = 'x1'): JobRequest => ({ requestId, kind: 'ifcExport', payload: { members: [exportMember], storeys: [], siteName: 's', guids: {}, names: {} } });
-const glbReq = (requestId = 'g1'): JobRequest => ({ requestId, kind: 'glbExport', payload: { members: [exportMember], names: {}, colors: {} } });
+const ifcReq = (requestId = 'x1'): JobRequest => ({ requestId, kind: 'ifcExport', payload: { members: [exportMember], objects: [], storeys: [], siteName: 's', guids: {}, names: {} } });
+const glbReq = (requestId = 'g1'): JobRequest => ({ requestId, kind: 'glbExport', payload: { members: [exportMember], objects: [], names: {}, colors: {} } });
 
 describe('local-provider.ts の部材の当てはめ', () => {
   it('UT-2253 a・b bim-close の後に 1 秒ごとに照会し、stage が空の答えを失敗にせず、done の後は照会しない', async () => {
@@ -1487,5 +1544,113 @@ describe('local-provider.ts の部材の当てはめ', () => {
     expect((await kindsOf({ open3d: '0.18.0', ifcopenshell: '0.8.2', trimesh: '4.6.0' })).requestKinds).not.toContain('bimFit');
     expect(parseProbeOutput(JSON.stringify({ ...probeValue(), ifcopenshell: '0.8.2', trimesh: '4.6.0' }))).toMatchObject({ ifcopenshell: '0.8.2', trimesh: '4.6.0' });
     expect(parseProbeOutput(JSON.stringify({ ...probeValue(), ifcopenshell: 3 }))).toBeNull();
+  });
+});
+
+// ---- 部材の残りの点群のオブジェクト化(詳細設計 §20.3.3・§20.3.4・§20.7.11)----
+
+const objectsHeaderOf = (mode: 'run' | 'join' | 'split'): BimObjectsHeader => ({
+  version: 1,
+  origin: [100, 200, 3],
+  mode,
+  ...(mode === 'run' ? { range: { center: [0, 0, 0] as const, size: [4, 4, 3] as const, yaw: 0 } } : {}),
+  ...(mode === 'run'
+    ? {}
+    : { targets: Array.from({ length: mode === 'join' ? 2 : 1 }, (_, i) => ({ id: `00000000-0000-4000-8000-00000000000${i + 1}`, box: { center: [0, 0, 0] as const, size: [1, 1, 1] as const, yaw: 0 }, blob: `glb-${i}` })) }),
+  ...(mode === 'split' ? { plane: { point: [0, 0, 0] as const, normal: [1, 0, 0] as const } } : {}),
+  members: [],
+  labels: [],
+  conditions: {},
+  panoramas: [],
+  threads: 1,
+  points: { count: 3, format: 2 },
+  blobs: [{ name: 'positions', offset: 0, length: 36 }, { name: 'colors', offset: 36, length: 12 }, { name: 'labels', offset: 48, length: 4 }],
+});
+const objectsOpen = (requestId: string, mode: 'run' | 'join' | 'split' = 'run'): InputOpenRequest => ({ requestId, kind: 'bimObjects', header: objectsHeaderOf(mode), totalBytes: 52 });
+
+describe('local-provider.ts のオブジェクト化', () => {
+  it('UT-2653 c job-progress の stage mesh・ratio・detail を JobEvent に写し、e 途中の取り消しの本文の requestId は httpId', async () => {
+    const { h, p, events } = onHarness();
+    h.script.jobProgress = async () => ok({ state: 'running' as const, stage: 'mesh', ratio: 0.4, detail: 5 });
+    const o = p.openInput(objectsOpen('o1'));
+    await boot();
+    await o;
+    await p.closeInput('o1', { parts: 0, totalBytes: 0, sha256: SHA });
+    await tick(1_000);
+    const id = (callsOf(h, 'meshOpen')[0] as { requestId: number; kind: string }).requestId;
+    expect((callsOf(h, 'meshOpen')[0] as { kind: string }).kind).toBe('bimObjects');
+    expect(events.filter((e) => e.jobId === 'o1' && e.state === 'running').at(-1)).toMatchObject({ stage: 'mesh', ratio: 0.4, detail: 5 });
+    expect(callsOf(h, 'jobProgress')).toEqual([id]);
+    await p.cancel('o1');
+    await tick(0);
+    expect(callsOf(h, 'cancel')).toEqual([id]);
+  });
+
+  it('UT-2653 d 閉じた後の run は 45 分、join・split は 5 分で timeout にし、取り消しを送る', async () => {
+    for (const [mode, limit] of [['run', 45 * 60_000], ['join', 5 * 60_000], ['split', 5 * 60_000]] as const) {
+      const { h, p } = onHarness();
+      h.script.jobProgress = async () => ok({ state: 'running' as const, stage: 'mesh', ratio: 0.1, detail: 3 });
+      const o = p.openInput(objectsOpen(`t-${mode}`, mode));
+      await boot();
+      await o;
+      await p.closeInput(`t-${mode}`, { parts: 0, totalBytes: 0, sha256: SHA });
+      const id = (callsOf(h, 'meshOpen')[0] as { requestId: number }).requestId;
+      await tick(limit - 1);
+      expect(await p.status(`t-${mode}`), mode).toMatchObject({ state: 'running' });
+      await tick(1);
+      expect(await p.result(`t-${mode}`), mode).toEqual({ ok: false, failure: 'unavailable', reason: 'timeout' });
+      await tick(0);
+      expect(callsOf(h, 'cancel'), mode).toEqual([id]);
+    }
+  });
+
+  it('UT-2653 結果の totalBytes が 64 MiB を超える答えは塊を受けずに inferenceResponse', async () => {
+    const { h, p } = onHarness();
+    h.script.jobProgress = async () => ok({ state: 'done' as const, result: { parts: 3, totalBytes: BIM_RESULT_MAX_BYTES + 1, sha256: SHA } });
+    const o = p.openInput(objectsOpen('big'));
+    await boot();
+    await o;
+    await p.closeInput('big', { parts: 0, totalBytes: 0, sha256: SHA });
+    await tick(1_000);
+    expect(await p.result('big')).toEqual({ ok: false, failure: 'badResponse', reason: 'inferenceResponse' });
+    expect(callsOf(h, 'meshResult')).toHaveLength(0);
+  });
+
+  it('UT-2653 f gpu の要求の応答を止めている間に bimObjects を開いて送る', async () => {
+    const fp = new FakeProcess();
+    fp.go('idle');
+    const sent: string[] = [];
+    fp.segment = () => (sent.push('segment'), never());
+    fp.meshOpen = async (b) => (sent.push(`meshOpen:${b.kind}`), ok({ requestId: b.requestId }));
+    fp.meshClose = async () => (sent.push('meshClose'), ok({ started: true as const }));
+    const lp = new LocalProvider({ process: fp, probe: async () => ({ kind: 'failed' }), record: () => okRecord, manifest: () => manifestValue() });
+    await lp.submit(segReq('s1'));
+    await tick(0);
+    await lp.openInput(objectsOpen('f1'));
+    await lp.closeInput('f1', { parts: 0, totalBytes: 0, sha256: SHA });
+    expect(sent).toEqual(['segment', 'meshOpen:bimObjects', 'meshClose']);
+  });
+
+  it('UT-2654 能力は trimesh の版が互換の表にあり面張りの子が使えるときだけ bimObjects を入れ、他の種類は変わらない', async () => {
+    const open3d = '0.19.0';
+    const kindsOf = async (over: Parameters<typeof probeValue>[0]) => {
+      const lp = new LocalProvider({ process: new FakeProcess(), probe: async () => ({ kind: 'ok', result: probeValue({ open3d, ifcopenshell: '0.9.0', ...over }) }), record: () => okRecord, manifest: () => manifestValue({ open3d }) });
+      return (await lp.capabilities('auto')).requestKinds;
+    };
+    expect(BIM_OBJECTS_TRIMESH).toContain('5.2.0');
+    const a = await kindsOf({ trimesh: '5.2.0', bimObjects: true });
+    expect(a).toContain('bimObjects');
+    // b. 子が使えない(調べが false か、今までの推論の部品で省く)。
+    for (const over of [{ trimesh: '5.2.0', bimObjects: false }, { trimesh: '5.2.0' }]) {
+      const b = await kindsOf(over);
+      expect(b).not.toContain('bimObjects');
+      expect(b).toEqual(expect.arrayContaining(['bimFit', 'ifcExport', 'glbExport']));
+    }
+    // c. trimesh の版が表に無い。
+    const c = await kindsOf({ trimesh: '4.6.0', bimObjects: true });
+    expect(c).not.toContain('bimObjects');
+    expect(c).toEqual(expect.arrayContaining(['bimFit', 'ifcExport', 'glbExport']));
+    expect(parseProbeOutput(JSON.stringify({ ...probeValue(), bimObjects: true }))).toMatchObject({ bimObjects: true });
+    expect(parseProbeOutput(JSON.stringify({ ...probeValue(), bimObjects: 1 }))).toBeNull();
   });
 });

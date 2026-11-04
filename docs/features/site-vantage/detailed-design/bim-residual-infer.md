@@ -32,7 +32,8 @@
 | `mesh` | 塊ごとに `contact.supplement` → `objview.select` → 孫の `objmesh.build` → `naming.describe` | オブジェクトの列 |
 
 - 要求の子: `objects.py` は入力のジョブの子(`python -m sv_inference mesh-child --mode bim-objects`。§17.7.3)の中で動く。親(`input_job.py`)は子の進みの行を進みの表へ写し、取り消しの印で子へ `cancel` の行を書き、2 秒で止まらなければ子と孫のプロセスの木を終わらせる。終わり方のコードは §17.7.3 のまま。
-- 塊の面張りの孫: 子は `objworker.py` の孫を 1 つ持ち続け、塊を 1 つずつ渡す。点と補う点と奥行きの格子は作業の置き場のファイル(`np.save` と `np.memmap`)で渡し、孫は結果を同じ置き場に書く。孫が 1 つの塊の時間の上限(5 分)を超えたら終わらせて作り直し、その塊を理由 `timeout` で飛ばす。孫が例外で終わった塊は `failed`、面が 0 の塊は `empty` で飛ばす。
+- 塊の面張りの孫: 子は `objworker.py` の孫を 1 つ持ち続け、塊を 1 つずつ渡す。点と補う点と奥行きの格子は作業の置き場のファイル(`np.save` と `np.memmap`)で渡し、孫は結果を同じ置き場に書く。孫が 1 つの塊の時間の上限(5 分)を超えたら終わらせて作り直し、その塊を理由 `timeout` で飛ばす。孫が例外で終わった塊は `failed`、面が 0 の塊は `empty` で飛ばす。孫は起動してライブラリ(Open3D・SciPy)を読み込んだら `ready` の 1 行を出し、子はそれを待ってから塊を渡す(読み込みの時間を塊の時間の上限に数えない)。子は孫を待つ間も 0.2 秒ごとに取り消しを確かめ、印があれば孫を終わらせて止まる。孫の環境は `childproc.child_env` に `OMP_NUM_THREADS=1` を足したもの。
+- 試験の口: 孫の面張りは `mesh-child` の隠した引数 `--worker-build <ファイル>:<関数>`(孫の `--build`)で差し替えられ、`run_job` の `worker_factory` は孫の代わり(`run(task, check)`・`close()` を持つもの)を受ける。どちらも試験だけが使う。
 - 対象の点(`join`・`split`): 残りの点のうち、対象の外接箱を各辺 0.1 m 広げた箱の中にあり、対象の GLB(`objfiles.read_glb`)の面からの距離(Open3D の `RaycastingScene.compute_distance`)がボクセルの大きさ以内の点。`join` は対象ごとの点の番号の和集合(同じ点は 1 つ)を 1 塊、`split` は平面の符号付きの距離が 0 以上を表、負を裏とし、どちらかが捨てる塊の点の数に満たなければ `splitTooSmall`。表と裏の点の数の多いほう(同じなら表)を `keep` にする。
 - 取り消し: `CancelToken.check()` を、域の判定の部材ごと、連結の 100 万ボクセルごと、塊ごと、奥行きの格子ごとに呼ぶ。孫の中は止めない(親が終わらせる)。
 - 進み: 子の進みの行 `{stage, ratio, detail}` で、`remove` は済んだ部材の割合、`cluster` は連結の済んだ割合、`mesh` は `ratio` を済んだ塊の数 ÷ 塊の総数、`detail` を塊の総数とする(§20.3.3)。
@@ -52,7 +53,7 @@
 | 丸柱 | 中心からの水平の距離が径の半分 + τ 以内、下端 ≤ z ≤ 上端 |
 | 配管 | 区間ごとに軸への射影が 0〜区間の長さ、軸からの距離が外径の半分 + τ 以内 |
 
-- 見えた面(既定値の壁): 基準線の中点から最も近いパノラマの位置が w の正の側にあるか(無ければ範囲の中心)で決める。接触の判定(§20.7.5)も同じ側を使う。
+- 見えた面(既定値の壁): 基準線の中点から水平に最も近いパノラマの位置が w の正の側にあるか(無ければ範囲の中心。`join`・`split` は対象の外接箱を各辺 0.1 m 広げた箱を合わせた箱の中心)で決める。w の正の側は基準線の向きを +90° 回した向き。接触の判定(§20.7.5)も同じ側を使う。
 - 外した点は残りの点から除くが、占有の格子と奥行きの格子(§20.7.6)は範囲の全点で作る。
 
 #### 20.7.4. 塊の分割(`clusters.py`)
@@ -74,7 +75,7 @@
 
 - 選び: 固めたパノラマのうち塊の外接箱から 15 m 以内のものを候補にし、塊の代表の点から等間隔に 200 点までを見本とし、`occupancy.py` の `blocked` で見えの割合を求める。値と並べ方は機能設計 §19.4.6。
 - 占有の格子: 範囲の全点で 1 回だけ作る(§18.7.4 の `occupancy.py`)。
-- 奥行きの格子: パノラマごとに、範囲の全点から機能設計 §16.4.3 の向きの約束の 2,048 × 1,024 の格子に、画素ごとの最も近い距離(float32、無い画素は 0)と点の数(u8、255 で頭打ち)を作る。作り方はメッシュ化の `DepthGridBuilder` と同じで、パノラマの位置から `DEPTH_NEAR_M`(0.5 m)未満と、上限の距離を超える点を使わず、距離は float32 に丸めた値で比べる。画素の式は `mesh/grid.py` を使う。上限の距離はパノラマの位置から範囲の箱の最も遠い角までの距離とし、範囲の点を遠さで落とさない(メッシュ化の球の 15 m は読むノードを絞るためで、オブジェクト化は範囲の点を既に全部受けているため)。最初に使う塊が出た時に子の作業の置き場へ `np.memmap` で書き、実行の終わりまで使い回す。
+- 奥行きの格子: パノラマごとに、範囲の全点から機能設計 §16.4.3 の向きの約束の 2,048 × 1,024 の格子に、画素ごとの最も近い距離(float32、無い画素は 0)と点の数(u8、255 で頭打ち)を作る。作り方はメッシュ化の `DepthGridBuilder` と同じで、パノラマの位置から `DEPTH_NEAR_M`(0.5 m)未満と、上限の距離を超える点を使わず、距離は float32 に丸めた値で比べる。画素の式は `mesh/grid.py` を使う。上限の距離はパノラマの位置から範囲の箱の最も遠い角までの距離とし、範囲の点を遠さで落とさない(メッシュ化の球の 15 m は読むノードを絞るためで、オブジェクト化は範囲の点を既に全部受けているため)。最初に使う塊が出た時に子の作業の置き場へ `np.memmap` で書き(パノラマごとに 1 つのファイル `depth-<番号>.bin`。距離の float32 の後に点の数の u8)、実行の終わりまで使い回す。孫へはファイルのパスを渡す。
 - 作り方のずれは、試験ベクトル `inference/tests/vectors/bim-object-depth.json`(例ごとにパノラマの位置・上限の距離・点と、画素ごとの最も近い距離と点の数の期待。上限の距離の外の点・0.5 m 未満の点・同じ画素の同じ距離の 2 点・256 点を超える画素を含む)を vitest(`DepthGridBuilder` に上限の距離をそのまま渡す)と pytest(`objview.py`)が両方読んで見つける。
 - 見えるパノラマが無い塊は、孫へ膜の削除をしない旨を渡し、根拠の `membrane` を null にする。
 
@@ -102,22 +103,22 @@
 
 #### 20.7.9. ファイルの組み立て(`objfiles.py`)
 
-- `write_glb(vertices, colors, faces)`: §20.2.3 の約束で trimesh の `Trimesh`(処理による頂点の併合をしない)を 1 つ持つシーンを書く。面の順を保つ。
+- `write_glb(vertices, colors, faces)`: §20.2.3 の約束の GLB を struct で書く(trimesh の書き出しは材質を持たせられず添字の幅も選べないため)。材質は白の基本色 1 つ(頂点の色を掛ける)、`COLOR_0` は正規化の u8 の 4 成分(4 成分目は 255)、添字は u16(頂点が 65,535 を超えれば u32)。頂点を併合せず、面の順を保つ。
 - `write_marks(flags, distances)`: §20.2.3 の印のファイル。
-- `read_glb(bytes)`: つなぐ・分けると書き出しが受けた GLB を、サイトの軸の外接箱の中心からの相対の頂点・色・面に戻す。
+- `read_glb(bytes)`: つなぐ・分けると書き出しが受けた GLB を、サイトの軸の外接箱の中心からの相対の頂点・色・面に戻す。§20.2.3 の約束(シーン・ノード・メッシュ・プリミティブが 1 つずつで三角形、ノードに変換が無い、材質 1 つまで、テクスチャなし、属性が `POSITION` と `COLOR_0` だけ、面 1〜3,000、頂点が面の 3 倍まで、添字が頂点の数より小さい、座標が有限)を確かめ、外れたら `GlbError`。`byteStride` は要素の大きさ以上を受ける(3 成分の u8 の色は 4 バイトの境に詰めて並ぶため)。`read_marks(bytes)` は TS の `parseMarks` の対。
 - TS の `inspectGlb`・`parseMarks` とのずれは、試験ベクトル `inference/tests/vectors/bim-object-files.json`(小さな GLB と印のファイルの Base64 と、面の数・読めるか)を vitest と pytest が両方読んで見つける。
 
 #### 20.7.10. IFC と GLB の書き出し(`ifc.py`・`glb.py`)
 
 - IFC: オブジェクトごとに `root.create_entity` で `IfcBuildingElementProxy`(PredefinedType NOTDEFINED)を作り、`IfcLocalPlacement` を階の配置からの相対で外接箱の中心に置く。形は `IfcCartesianPointList3D`(置き場所からの相対)と `IfcTriangulatedFaceSet`(添字は 1 から)を要素の生成(`file.create_entity`)で組み、`IfcShapeRepresentation`(`Body`・`Tessellation`)を `geometry.assign_representation` で付ける。
 - Closed: 面の辺を向きを問わずに数え、どの辺もちょうど 2 つの面に属するときだけ真。
-- 色: 面ごとに 3 頂点の色の平均を各色 16 段に丸め、出てきた色の列を `IfcColourRgbList`(0〜1)、面ごとの番号(1 から)を `IfcIndexedColourMap` の `ColourIndex` にする。
-- 属性・GlobalId・検証の扱い(誤りの出た実体をオブジェクトの ID へ引き当てて `invalid`)は §18.7.9 と同じ。
+- 色: 面ごとに 3 頂点の色の平均を各色 16 段に丸め(round(平均 ÷ 255 × 15) ÷ 15)、出てきた色の列を `IfcColourRgbList`(0〜1)、面ごとの番号(1 から)を `IfcIndexedColourMap` の `ColourIndex` にする。
+- 属性・GlobalId・検証の扱い(誤りの出た実体をオブジェクトの ID へ引き当てて `invalid`)は §18.7.9 と同じ。`SiteVantage_Member` のプロパティは `MemberId`・`State`・`Confidence`・`PointCount`・`TouchingMembers`(カンマでつなぐ)・`LabelName`(無ければ空の文字列)・`PlateRecordId`・`EquipmentKey`・`PoiId`。GlobalId は要求の `guids` にオブジェクトの ID の鍵があればその UUID、無ければオブジェクトの ID。`payload` の `objects` は持たなくてよい(部材だけの要求は今の形のまま)。
 - GLB: `glb.py` は `read_glb` の頂点を、外接箱の中心と出す要素の箱の中心の差だけ移し、ノード 1 つ(名前は `name`、`extras` は `{memberId, kind: 'object'}`)で加える。頂点の色を `COLOR_0` に持ち、根のノードの回しは §18.7.10 と同じ。
 
 #### 20.7.11. 能力と確かめ
 
-- 能力: `probe.py` が trimesh の版と、メッシュ化の面張りの子プロセスが使えることを返し、互換の表の組にあれば `LocalProvider` は `requestKinds` に `bimObjects` を入れる。
+- 能力: `probe.py` が trimesh の版(`trimesh`)と、メッシュ化の面張りの子プロセスが使えるか(`bimObjects`。真偽)を返す。`LocalProvider` は trimesh の版が互換の表(`local-provider.ts` の `BIM_OBJECTS_TRIMESH`。今は 5.2.0)にあり `bimObjects` が真のときだけ `requestKinds` に `bimObjects` を入れる(`bimObjects` を返さない古い版は使えないとする)。
 - 確かめ(`verify.py`): §18.7.11 の見本に、床の上の 0.3 m の立方体を 1 つ足した小さい形(間隔 2 cm)でオブジェクト化し、オブジェクトが 1 つできて底に補完で足した面があることを見る。
 
 ### 20.8. 合成の部屋と数え方
@@ -127,12 +128,15 @@
 | `inference/tests/fixtures/bim-room-objects.json` | `bim-room.json` への足し分。機能設計 §19.13.1 の箱 A・B・C(中心・3 辺・角・接する面)、面ごとの色、箱 A のラベル名 cabinet |
 | `inference/tests/bim_room.py` | `generate_room` に `boxes`(足し分)と `object_labels` を受ける引数を足す |
 | `inference/tests/bim_object_score.py` | 数える `score_objects` |
+| `inference/tests/bim_object_vectors.py` | 試験ベクトル `bim-object-files.json`・`bim-object-depth.json` を書く道具(期待値は試される関数を通さずに作る。§20.11) |
+| `inference/tests/fakes/objbuild.py` | 孫の面張りの差し替え(眠る・例外・面 0・小さな閉じた形)と、孫の代わりに同じプロセスで面張りする `Inline` |
 
 `generate_room` の足し分:
 
 - 箱の面: 接する面(A・B の底、C の西の面)を除く面に間隔の格子で点を置き、面ごとの色を付ける。
 - 隠れ: 箱の下の床と、C の裏の壁の点を作らない。他の要素と箱の面の点は、2 つのパノラマからの線分が箱(と既存の柱)に解析的に遮られないものだけを残す。
 - ラベル: `object_labels` が真なら、箱 A の点にラベルの番号 1(名前 cabinet)を付け、他の点は 0。部材の種類のラベル(§18.8)とは別の列として返す。
+- 足し分を渡したときは、点の色(箱は面ごとの色、他は定義の `elementColor`)と箱の面の番号の列も返す。渡さないときはどちらも持たない。
 - 部材の当てはめの試験(§18.8)は足し分を渡さないので、今の部屋のまま。
 
 `score_objects(truth_boxes, objects, truth_members)`:
@@ -140,10 +144,11 @@
 - 組: オブジェクトの外接箱の中心が真の箱(回した直方体)の中にあるものを組む。1 つの真の箱に 2 つ以上組めたもの、組めないオブジェクトを数える。
 - 外接箱: 真の箱の水平の 2 辺と高さを、組んだオブジェクトの `box.size` と比べる(水平は長い辺どうし・短い辺どうし)。
 - 接触面: 補完で足した面の頂点から、真の接する面までの距離の最大。
-- 体積: trimesh の `fill_holes` の後の符号付きの体積と真の体積の差の割合。
+- 体積: 境界の辺をループにつなぎ、ループごとに重心の頂点から扇で塞いだ後の符号付きの体積と真の体積の差の割合(trimesh の `fill_holes` は networkx を要り、推論の部品の依存に無いため使わない)。
 - 返す値: 組・見逃し・余り、寸法の差、接触面の距離、体積の割合、記録だけ取る値(接している部材、名前の候補、深さ、面の数、時間)。合否の判定は試験の側に置く。
 
 - IFC の書き出しの試験(合成の部屋のオブジェクトを承認して書き出す)は、1 回目の IFC を `inference/tests/out/bim-room-objects.ifc` に書く。vitest がこれを web-ifc で読む(§20.11)。
+- 精度の試験は数えた値と記録だけ取る値を `inference/tests/out/bim-room-objects-score.json` に書く。
 - pytest の精度の試験は、真の要素をそのまま固めた部材として渡してオブジェクト化する(当てはめの誤差を混ぜない)。部材の当てはめから続けて流す形(機能設計 §19.13.1 の手順)は E2E で、`dump` に足し分を渡して作ったサイトで行う。
 
 ### 20.9. 定数
@@ -164,6 +169,39 @@
 | ディスクの見積もり | 見積もり × 16 × 3 + 2 GiB、上限 10 GiB | `bim-service.ts` |
 | IFC の色の段 | 各色 16 | `ifc.py` |
 
+要求の `conditions` のキーは次のとおりとする(長さは m、割合は 0〜1、時間は秒)。`BIM_OBJECTS_DEFAULTS` の 10 個は設定の `bim` の `objects` と同じキーで、`BIM_OBJECTS_CONSTANTS` とキーが重ならない。
+
+| キー | 中身 | 値 | 置き場 |
+|---|---|---|---|
+| `explainWall` | 説明済みの点の閾値(壁・床・天井) | 0.03(0.01〜0.10、0.005 刻み) | `BIM_OBJECTS_DEFAULTS` |
+| `explainColumn` | 説明済みの点の閾値(柱) | 0.03(0.01〜0.10、0.005 刻み) | `BIM_OBJECTS_DEFAULTS` |
+| `explainPipeRatio` | 説明済みの点の閾値(配管の外径の割合) | 0.1(0.05〜0.5、0.05 刻み) | `BIM_OBJECTS_DEFAULTS` |
+| `explainPipeMin` | 説明済みの点の閾値(配管の下限) | 0.01(0.005〜0.05、0.005 刻み) | `BIM_OBJECTS_DEFAULTS` |
+| `voxel` | 塊の分割のボクセルの大きさ | 0.05(0.02〜0.20、0.01 刻み) | `BIM_OBJECTS_DEFAULTS` |
+| `minClusterPoints` | 捨てる塊の点の数 | 500(100〜100,000、100 刻み) | `BIM_OBJECTS_DEFAULTS` |
+| `contactDistance` | 接触の距離 | 0.05(0.01〜0.20、0.005 刻み) | `BIM_OBJECTS_DEFAULTS` |
+| `contactPoints` | 接触の点の数 | 50(10〜1,000、10 刻み) | `BIM_OBJECTS_DEFAULTS` |
+| `fillGrid` | 補う点の格子の間隔 | 0.02(0.01〜0.05、0.005 刻み) | `BIM_OBJECTS_DEFAULTS` |
+| `nameRatio` | 名前の候補のラベルの割合 | 0.5(0.3〜0.9、0.05 刻み) | `BIM_OBJECTS_DEFAULTS` |
+| `seed` | 乱数の種 | 0 | `BIM_OBJECTS_CONSTANTS` |
+| `indexGrid` | 説明の域の索引の格子 | 0.5 | `BIM_OBJECTS_CONSTANTS` |
+| `boxMargin` | 外接箱を広げる幅(面張りの範囲・つなぐと分けるの読み取り・使う部材の箱) | 0.1 | `BIM_OBJECTS_CONSTANTS` |
+| `tooLargeEdge` | 大きすぎる塊の最も長い辺 | 20 | `BIM_OBJECTS_CONSTANTS` |
+| `tooLargePoints` | 大きすぎる塊の代表の点の数 | 2,000,000 | `BIM_OBJECTS_CONSTANTS` |
+| `maxObjects` | 1 回の実行のオブジェクトの上限 | 200 | `BIM_OBJECTS_CONSTANTS` |
+| `repVoxel` | 代表の点のボクセル | 0.02 | `BIM_OBJECTS_CONSTANTS` |
+| `densityQuantile` | 密度による削除の下位の割合 | 0.01 | `BIM_OBJECTS_CONSTANTS` |
+| `markDistance` | 距離の印の閾値 | 0.05 | `BIM_OBJECTS_CONSTANTS` |
+| `maxFaces` | 面の数の上限 | 3,000 | `BIM_OBJECTS_CONSTANTS` |
+| `membraneRange` | 膜の判定の候補のパノラマの距離 | 15 | `BIM_OBJECTS_CONSTANTS` |
+| `visibilitySamples` | 見えの見本 | 200 | `BIM_OBJECTS_CONSTANTS` |
+| `visibleRatio` | 使うパノラマの見えの割合の下限 | 0.2 | `BIM_OBJECTS_CONSTANTS` |
+| `membranePanoramas` | 使うパノラマの上限 | 8 | `BIM_OBJECTS_CONSTANTS` |
+| `occupancyCell` | 占有の格子 | 0.05 | `BIM_OBJECTS_CONSTANTS` |
+| `occupancySkip` | 見本の側の数えない長さ | 0.1 | `BIM_OBJECTS_CONSTANTS` |
+| `depthNear` | 奥行きに使わない近さ | 0.5 | `BIM_OBJECTS_CONSTANTS` |
+| `clusterTimeout` | 塊の面張りの時間の上限 | 300 | `BIM_OBJECTS_CONSTANTS` |
+
 ### 20.10. なぜその構造か
 
 方式の選択の理由は機能設計 §19.1。ここにはプログラムの構造の判断だけを書く。
@@ -180,7 +218,7 @@
 | 説明の域を部材の箱で引いた格子のセルで判定する | 点の KD 木は域が距離の球でなく箱と帯なので絞りが粗い。部材の箱は既に持っている |
 | `bim:load` で renderer が持つファイル名を受ける | 記録の変更の知らせのたびに全オブジェクトの GLB を送り直すことになる。名前が中身で決まるので、名前が同じなら写しは正しい |
 | つなぐ・分けるの読み取りの箱を renderer が求め、main が照合する | 見積もりは renderer が箱から求めるので、main が箱を返す形では準備が 2 往復になる。照合は §18.4.1 のクロップの照合と同じ形 |
-| 要求の対象の GLB は JSON の Base64、結果は枠の形 | 対象は 20 個までで小さい。結果は 200 個までのファイルを返すので、Base64 の 3 分の 4 倍を避ける |
+| つなぐ・分けるの対象の GLB と結果を枠の形の塊で運び、書き出しのオブジェクトの GLB だけを JSON の Base64 にする | 入力と結果は入力を分けて送るジョブの塊の表に載せられ、Base64 の 3 分の 4 倍を避けられる。書き出しは JSON の 1 本の要求(§18.3.4)で、塊の表を持たない |
 | pytest で真の要素を部材として渡す | 当てはめの見逃し・誤差がオブジェクトの数え方に混ざり、失敗の原因を分けられない |
 
 ### 20.11. 単体試験の分け方
@@ -198,6 +236,9 @@
 - カバレッジの目標(分岐): `shared/bim-object-api.ts`・`bim-object-geometry.ts`、`main/bim/bim-objects.ts`・`bim-object-merge.ts`、`renderer/bim/bim-object-mesh.ts`・`bim-split-plane.ts`・`bim-object-progress.ts` は 100%、`main/bim/bim-object-files.ts` は 90% 以上。推論の部品は `explain.py`・`clusters.py`・`contact.py`・`objview.py`・`objmesh.py`・`objworker.py`・`objects.py` を `sv_inference/bim/` の 90% 以上に含め、`naming.py`・`objfiles.py` は 100%。
 - カバレッジの除外(vitest): `bim-object-layer.ts`・`bim-split-view.ts`・`app/bim/*.ts`(§18.11 と同じ扱い)。
 - 奥行きの格子の TS の側は、メッシュ化の `test/renderer/mesh/mesh-depth.test.ts`(`mesh-depth.ts` の試験のファイル)にオブジェクト化の `describe` を足して `bim-object-depth.json` を読む。メッシュ化の自動の深さの試験ベクトル `mesh-depth.json` とは別のファイルである。
+- 2 つの試験ベクトルは推論の部品の側(pytest の道具)が書いてコミットし、TS の側は読むだけとする。形は次のとおり(JSON。数値の配列は平らな列)。
+  - `bim-object-files.json`: `{comment, glb: [...], marks: [...]}`。`glb` の要素は `{name, base64, ok, faces}` で、`ok` が真のものは `index`(16 か 32)・`colorComponents`(3 か 4)・`positions`(glTF の POSITION の値のまま)・`colors`(COLOR_0 の RGB の 0〜255。4 成分目を除く)・`indices` を持つ。`ok` が偽のものの `faces` は null。`marks` の要素は `{name, base64, ok, faces}`(`ok` が偽なら `faces` は null)。読めるものに、POSITION に (1, 2, 3) を含む GLB、添字 16 と 32 ビット、色 3 と 4 成分を含める。
+  - `bim-object-depth.json`: `{comment, cases: [...]}`。要素は `{name, position, radius, points, pixels}` で、`position` は (x, y, z)、`points` は (x, y, z) を並べた列、`pixels` は点の入った画素だけを `{index, depth, count}`(`index` は `gridIndex` の値、`depth` は float32 の値を倍精度で書いたもの)で挙げる。挙げない画素は距離 0・点の数 0 とする。
 - web-ifc の試験: pytest が書いた `inference/tests/out/bim-room-objects.ifc`(§20.8)を vitest が読む。部材の当てはめと同じ段取りで、ファイルが無ければ skip でなく失敗にし、流す順(pytest の後に vitest)は単体試験仕様の `command` に書く(§18.11)。
 - 精度の試験(機能設計 §19.13.2)は pytest で、間隔 5 mm の部屋をラベルありとなしで流して `score_objects` で数える。
 

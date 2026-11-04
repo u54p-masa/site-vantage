@@ -31,8 +31,8 @@
 
 | ファイル | 責務(持たないもの) |
 |---|---|
-| `shared/bim-object-api.ts` | オブジェクトの型・検証(`parseBimRecord` が呼ぶ)、変更の当て方 `applyObjectChange`(§20.2.2)、表示の名前 `objectDisplayName`、名前の受け付け、条件の既定と受け付ける値 `BIM_OBJECTS_DEFAULTS`・`checkObjectConditions`、定数 `BIM_OBJECTS_CONSTANTS`、ファイル名の規則、印のファイルの読み `parseMarks`、記録が参照するファイル名の列 `bimRecordFiles`(§20.2.3) |
-| `shared/bim-object-geometry.ts` | 外接箱(鉛直の軸の周りに回した直方体)の体積の重なり `boxOverlapVolume`、範囲の中の判定 `objectInRange`、つなぐ・分けるの読み取りの箱 `objectReadBox`(§20.4.3・§20.5.2) |
+| `shared/bim-object-api.ts` | オブジェクトの型・検証(`parseBimRecord` が呼ぶ)、変更の当て方 `applyObjectChange`(§20.2.2)、表示の名前 `objectDisplayName`、名前の受け付け、条件の既定と受け付ける値 `BIM_OBJECTS_DEFAULTS`・`checkObjectConditions`、定数 `BIM_OBJECTS_CONSTANTS`、ファイル名の規則、印のファイルの読み `parseMarks`、記録のオブジェクトのファイル名の列 `objectFilesOf`(§20.2.3)。`bim-api.ts` が読み込みの時点でこのファイルの値を使うので、`bim-api.ts` からは型だけを import する |
+| `shared/bim-object-geometry.ts` | 外接箱(鉛直の軸の周りに回した直方体)の体積の重なり `boxOverlapVolume`、範囲の中の判定 `objectInRange`、つなぐ・分けるの読み取りの箱 `objectReadBox`、つなぐの大きさの判定に使う合わせた外接箱の最も長い辺 `joinedLongestEdge`(§20.4.1・§20.4.3・§20.5.2) |
 | `preload/preload.ts` | `bim:objectify` と、広げた口の引数 |
 
 #### 20.1.3. renderer
@@ -57,21 +57,24 @@
 | `main/bim/bim-service.ts` | `BimService` | 実行の種類 `fit`・`objects`・`join`・`split` を持ち、`bim:objectify` を受ける(§20.4.1)。結果を受けた時点でオブジェクトの ID を振る(§20.4.2) |
 | `main/bim/bim-judge.ts` | | オブジェクト化の可否と理由(§20.3.2) |
 | `main/bim/bim-merge.ts`・`shared/bim-match.ts` | `mergeRun`・`inRange`・`sameMember` | 部材の当てはめの保存はオブジェクトを範囲の候補として除かず、同じ部材の判定にも入れない |
-| `main/bim/bim-repository.ts` | `update` | 操作 ID を `putSiteDoc` へ渡す形(§20.4.4)。`bim:load` でファイルを読む |
+| `main/bim/bim-repository.ts` | `update`・`loadedOf` | `update` に操作 ID の引数を足して `putSiteDoc` へ渡し、`outcomeUnknown` は `queryOperation` で確かめる(§20.4.4)。準備への書き込み・ファイルの読み込みと照合・準備の取りやめを `bim-object-files.ts` に任せる口を持つ。`loadedOf` に `files` と `unreadable` を足す |
 | `main/bim/bim-export.ts` | | 確定した読めるオブジェクトを出す。`storeyOf` は外接箱の下端で当てる(§20.4.5) |
-| `shared/bim-api.ts` | 口の引数・DTO・理由のコード・`parseBimRecord`・`applyChange`・実行の記録 | §20.2・§20.3。`members` の要素を部材とオブジェクトの判別の共用体にし、`kind` が `object` のものは `applyObjectChange` へ回す |
+| `shared/bim-api.ts` | 口の引数・DTO・理由のコード・`parseBimRecord`・`applyChange`・実行の記録・`bimRecordFiles` | §20.2・§20.3。`members` の要素を部材とオブジェクトの判別の共用体 `BimRecordMember` にし、`kind` が `object` のものは `applyObjectChange` へ回す。`bimRecordFiles` は `parseBimRecord` と `objectFilesOf` で作る |
+| `shared/result.ts` | `ResultError`・`err` | 失敗に統計 `stats` を添えられるようにする(`noClusters`。§20.3.2) |
 | `main/model3d/storage-provider.ts`・`local-storage.ts`・`local-staging.ts`・`memory-storage.ts`・`storage-registry.ts`・`faulty-storage.ts`、`shared/model3d-api.ts` | `SITE_DOCS`・`Area`・`FileRef`・`FileRole`・`putSiteDoc`・`recover` | 記録に属するファイル(§18.2.3) |
-| `main/ai/provider/*`・`main/ai/inference-process.ts`・`inference-client.ts`・`main/ai/ai-service.ts` | `REQUEST_KINDS`・`InputKind`・`InputOpenRequest`・`JobResult`・`JobEvent`・`MeshInputKind`・`AiStatus.bim` | §20.3.3・§20.3.4(入力のジョブの種類 `bimObjects`) |
+| `main/ai/provider/*`・`main/ai/inference-process.ts`・`inference-client.ts`・`main/ai/ai-service.ts`・`main/ai/ai-judge.ts` | `REQUEST_KINDS`・`InputKind`・`InputOpenRequest`・`JobResult`・`JobEvent`・`MeshInputKind`・`AiStatus.bim`・調べの結果 | §20.3.3・§20.3.4(入力のジョブの種類 `bimObjects`)。調べの結果に `bimObjects`(§20.7.11) |
+| `main/mesh/mesh-input.ts` | `sendMeshInput`・`InputPayload` | 種類 `bimObjects` と見出し `BimObjectsHeader` を受ける |
 | `main/bim/bim-input.ts` | | 形 2 の点のファイルと、対象の GLB を足した塊の表(§20.3.4) |
 | 推論の部品の `server.py`・`protocol.py`・`input_job.py`・`mesh/child.py`・`__main__.py` | `JOB_ROUTES`・`BODY_LIMITS`・`parse_result_path`・`PARSERS`・`MODES`・`Mode` | 入力の口の接頭辞 `bim-objects`(`bimObjects`)と子の `--mode bim-objects`(§20.3.4・§20.7.2) |
 | `main/settings-store.ts`・`shared/bridge-api.ts` | `AppSettings`・`parseSettingsPatch` | `bim` の `objects`(§20.2.4) |
 | `main/test-hooks.ts`・`shared/test-probe.ts` | `bimRun()`・`bimLayer()` | 実行の種類、面張りの済んだ塊と総数、描いているオブジェクトの数と三角形の数 |
 | `renderer/bim/bim-run.ts` | `BimRun` | 実行の種類で準備の引数と最後の口(`bim:fit` か `bim:objectify`)を分け、形 2 で読む(§20.5.2) |
-| `renderer/bim/bim-pack.ts`・`bim-protocol.ts` | `BimPacker` | 形 2 の詰め(§20.3.4) |
+| `renderer/bim/bim-pack.ts`・`bim-protocol.ts` | `BimPacker`・`BimWorkerBegin`・`BimWorkerNode` | 形 2 の詰め(§20.3.4)。`begin` の `format` は 1 か 2、ノードの `colors` は元の RGB か null、形 2 のラベルの番号は 1〜255 |
+| `renderer/volume/full-res-reader.ts` | `FullResOptions`・`FullResNode` | `colors` の指定で表示の写しを使わずに元の RGB を復号して添える(§20.5.2) |
 | `renderer/bim/bim-pick.ts` | `bimPickable` | オブジェクトのメッシュの三角形を加える(§20.5.4) |
 | `renderer/bim/bim-list.ts` | `visibleMembers`・`summaryOf` | 種類 `object`、外接箱の 3 辺の主な寸法 |
-| `renderer/view/bim/bim-controller.ts` | | オブジェクトの層・分ける平面の配線 |
-| `renderer/services/bim.service.ts` | | §20.5.1 |
+| `renderer/view/bim/bim-controller.ts`・`renderer/app/viewport.ts` | | オブジェクトの層・分ける平面の配線 |
+| `renderer/services/bim.service.ts`・`settings.service.ts` | | §20.5.1。設定の `bim.objects` を項目ごとに当てる |
 | `renderer/app/bim/bim-section.ts`・`bim-member-list.ts`・`settings-panel.ts`・`i18n/{ja,en}.json` | | 区画・一覧の「つなぐ」・設定の「オブジェクト化」の見出し・文言 |
 | `vitest.config.ts` | | 数えない対象(§20.11) |
 
@@ -155,13 +158,14 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 |---|---|---|
 | `bim:prepare` | `kind` で分ける。`fit` は §18.3.1。`objects` は `range`・`estimate`(ラベルを受けない)。`join` は `ids`(2〜20、UUID、重ならない、チェックした順)・`box`・`estimate`。`split` は `id`・`plane`(`{point, normal}`。有限、法線の長さ 1e-6 以上)・`box`・`estimate`。`box` は §10.2.1 の形 | `objects`・`join`・`split` は `labels`(`{no, labelId, name}` の列。`no` は 1〜255)を足す |
 | `bim:points` | `bytes` の長さが `count` × 13 か `count` × 16。どちらかは main が実行の種類で決め、合わなければ `badRange`(§18.4.1)。形 2 は作業の置き場の `points.f32`・`colors.u8`・`labels.u8` へ分けて足す | |
-| `bim:objectify` | `runId`、`requestId`(UUID) | `{stats}` |
+| `bim:objectify` | `runId`、`requestId`(UUID)。形は `bim:fit` と同じで同じ検証を通す | `{stats}` |
 | `bim:commit` | | `objects` は `{version, added, replaced, skipped}`、`join`・`split` は `{version, changed}`(変えた・足した ID) |
 | `bim:load` | `known`(renderer が持つファイル名の列、20,000 件まで) | `ok` に `files`(ファイル名 → バイト列。`known` に無く、照合を通ったものだけ)と `unreadable`(オブジェクトの ID → `fileMissing`・`fileMismatch`・`meshInvalid`)を足す |
 | `bim:update` | 変更 `{id, op: 'rename', name, basis}`(`name` は文字列か null) | |
-| `bim:export` | `kindNames` に `object`(1〜32 字)を足す | |
+| `bim:export` | `kindNames` に `object`(1〜32 字)を足す | `skipped`(形を読めずに出さなかったオブジェクトの数)を足す |
 | `bim:progress`(M→R) | | `stage` に `remove`・`cluster`・`mesh` を足し、`mesh` では `done`・`total`(塊) |
 
+- 見積もりの下限(1 万)は `objects` にだけ当て、`join`・`split` は上限だけを見る。
 - `bim:objectify` は実行の種類が `objects`・`join`・`split` で `reading` のとき、送った点が `objects` は 1 万以上、`join`・`split` は 1 以上のときだけ受ける。下限に満たなければ投入せずに `tooFewPoints`(§18.3.2 のコード)で終える(`bim:fit` と同じ扱い。§18.4.1)。
 - メッシュのバイト列は main → renderer の向きだけに流れる。renderer から main へファイルの中身を送る口は無い。
 
@@ -172,11 +176,12 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 | 区分 | コード |
 |---|---|
 | 可否 | `objectsUnsupported`(導入した版が `bimObjects` を持たない) |
-| 準備の拒否 | `noMembers`(範囲に使う部材が無い)・`objectMissing`(対象が記録に無い・却下)・`objectUnreadable`(対象の形を読めない)・`joinTooLarge`(外接箱を合わせた最も長い辺が 20 m を超える)。`box` が `objectReadBox` と合わなければ `rangeMismatch` |
-| 実行の失敗 | `tooFewPoints`(§18.3.2 と同じコード。送った点が `bim:objectify` の下限に満たない)・`noClusters`(塊が 1 つもできない。統計を添える)・`splitTooSmall`(分けた片側が捨てる塊の点の数に満たない) |
+| 準備の拒否 | `noMembers`(`objects` の範囲に使う部材が無い。`join`・`split` は部材が無くても拒まない)・`objectMissing`(対象が記録に無い・却下)・`objectUnreadable`(対象の形を読めない)・`joinTooLarge`(外接箱を合わせた最も長い辺が 20 m を超える)。`box` が `objectReadBox` と合わなければ `rangeMismatch` |
+| 実行の失敗 | `tooFewPoints`(§18.3.2 と同じコード。送った点が `bim:objectify` の下限に満たない)・`noClusters`(塊が 1 つもできない。統計を `ResultError` の `stats` に添える)・`splitTooSmall`(分けた片側が捨てる塊の点の数に満たない) |
 | 保存の失敗 | `objectMissing`(つなぐ・分けるの当ての時点で対象が消えた・却下) |
 
-- `bim-judge.ts`: 部材の当てはめが使えて、`requestKinds` に `bimObjects` が無ければオブジェクト化だけ `objectsUnsupported`。`AiStatus.bim` に `objects: {available, reasons}` を足す。
+- `bim-judge.ts`: 部材の当てはめが使えて、`requestKinds` に `bimObjects` が無ければオブジェクト化だけ `objectsUnsupported`。`AiStatus.bim` に `objects: {available, reasons}` を足す。部材の当てはめが使えないときは `objects` も同じ理由で使えない。
+- `bim:objectify` の投入の前の `checkInputOpen` が `requestKind` を返したら `objectsUnsupported`、他は `tooManyPoints` にする。
 
 #### 20.3.3. 推論の口に足すもの
 
@@ -188,6 +193,9 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 | `payload` の `ifcExport`・`glbExport` | `objects` を足す。`{id, name, state, confidence, points, touching, labelName, external, box, storeyKey, glb}`(`glb` は Base64。`glbExport` は `id`・`name`・`box`・`glb`) |
 | `JobEvent` | `stage` の値に `remove`・`cluster`・`mesh` を足す。`mesh` の段は `detail` を塊の総数、`ratio` を済んだ塊の数 ÷ 総数とし、main は済んだ数を round(`ratio` × `detail`) で戻す |
 
+- 見出しの細部: `range` は `run` だけに、`plane` は `split` だけに置き、他のモードでは持たない。`targets` の `box` は §20.2.1 の形、`plane` の `normal` は長さ 1e-6 以上(推論の部品が単位にする)。`labels` の `no` は 1〜255 で重ならない。塊の表は `positions`・`colors`・`labels` の後に、`targets` の `blob` の名前を `targets` の順に並べる。
+- 結果の `objects` の要素のキー: `{box: {center, size, yaw}, touching, points, meshing: {depth, voxel, simplified}, evidence: {confidence, repPoints, labelRatio, filledRatio, filled, membrane}, nameCandidate: {no, ratio} | null, role, glb, marks}`。`role` は `split` で `keep`・`new`、他は null。`glb`・`marks` はその要素の GLB と印のファイルの枠の塊の番号(0 から)。
+- 結果の `stats`: `{points, removed: {wall, floor, ceiling, column, pipe}, remaining, clusters, discarded: {clusters, points}, skipped: {tooLarge, timeout, failed, empty}, overLimit, supplemented: {clusters, points}, noMembrane, objects, durationMs}`(機能設計 §19.11.1 の統計。`clusters` は捨てる前の塊の数、`objects` は作ったオブジェクトの数)。
 - `checkInputOpen`: `bimObjects` が能力に無ければ `requestKind`。`points.format` が 2 でない、`run` に `range` が無い、`join` の `targets` が 2〜20 件でない、`split` の `targets` が 1 件でない・`plane` が無い、`members` が 10,000 件を超える、`labels` が 255 件を超える、点の数が 3,000 万を超えるは `bimInput`。書き出しの要求の本文が 64 MiB を超えるときは投入せずに `tooLarge`。
 - 塊が 1 つもできないときは `ok` で `objects` を空にして返し、main が `noClusters` にする。
 - 段とモデルを使わないこと・`tier` を持たないこと・起動の待ち方・通り道は §18.3.3・§18.3.4 を `bimObjects` にも当てる。
@@ -211,8 +219,8 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 
 状態は §18.4.1 のまま使い、`fitting` を「推論の部品の段の実行中」と読み替え、実行の種類を持つ。錠・取り消し・破棄・`bim:commit` と `bim:discard` の扱いは §18.4.1 と同じ。
 
-- `bim:prepare`(`objects`)の順: 能力(`bimObjects`)→ 錠 → 範囲と原点(`bim-range.ts`)→ 見積もり → ディスク(見積もり × 16 × 3 + 2 GiB。10 GiB を超えれば拒む)→ 記録が `newerFormat` でない → 使う部材を固める(機能設計 §19.4.2。部材の箱が範囲を各辺 0.1 m 広げた箱と交わる候補・承認・人が直した部材。0 件なら `noMembers`)→ ラベルの番号の表(開いているサイトの保存済みのラベルのうち、記録の `datasets` の版が `cloud-version.ts` の今の版とすべて一致するものを一覧の順に 255 件まで)→ 条件(設定の `bim` の `objects` と `BIM_OBJECTS_CONSTANTS`)→ `runId` と作業の置き場 `bim-work/<runId>/`(§18.4.1 と同じ)。
-- `join`・`split`: 記録から対象を引き、無い・却下は `objectMissing`、ファイルが読めないものは `objectUnreadable`、合わせた外接箱の最も長い辺が 20 m を超えれば `joinTooLarge`。`objectReadBox(対象)` と受けた `box` が合わなければ `rangeMismatch`。部材はこの箱で固める。対象の `changedAt` を控え、GLB を記録のファイルから読んで持つ。
+- `bim:prepare`(`objects`)の順: 能力(`bimObjects`)→ 錠 → 範囲と原点(`bim-range.ts`)→ 見積もり → ディスク(見積もり × 16 × 3 + 2 GiB。10 GiB を超えれば拒む)→ 記録が `newerFormat` でない → 使う部材を固める(機能設計 §19.4.2。部材の箱が範囲を各辺 0.1 m 広げた箱と交わる候補・承認・人が直した部材。0 件なら `noMembers`)→ ラベルの番号の表(開いているサイトの保存済みのラベルのうち、記録の `datasets` の版が `cloud-version.ts` の今の版とすべて一致するものを一覧の順に 255 件まで。一覧を読めないときはラベルなしとして続ける)→ 条件(設定の `bim` の `objects` と `BIM_OBJECTS_CONSTANTS`)→ `runId` と作業の置き場 `bim-work/<runId>/`(§18.4.1 と同じ)。
+- `join`・`split`: 記録から対象を引き、無い・却下は `objectMissing`、ファイルが読めないもの(§20.4.4 の照合)は `objectUnreadable`、合わせた外接箱の最も長い辺(`joinedLongestEdge`)が 20 m を超えれば `joinTooLarge`、`objectReadBox(対象)` と受けた `box` が合わなければ(各値 1e-9)`rangeMismatch` の順に確かめる。部材は受けた箱を各辺 0.1 m 広げた箱で同じ規則で固める。GLB を記録のファイルから読んで持つ。対象の消失と却下は保存の時点に `applyJoin`・`applySplit` が記録から確かめる(§20.4.3)。
 - `bim:objectify`: パノラマは §18.4.1 と同じ規則で固め、`bim-input.ts` で形 2 の点のファイルと対象の GLB から塊の表を組み、`sendMeshInput`(種類 `bimObjects`)で送る。時間の上限は `run` 45 分、`join`・`split` 5 分(§20.3.4)。結果は `receiveMeshResult` で受けて §20.4.2 で確かめて持ち、作業の置き場を消して `fitted` にする。
 
 #### 20.4.2. 結果の確かめと ID(`bim-objects.ts`)
@@ -223,13 +231,13 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 
 #### 20.4.3. 記録との突き合わせ(`bim-object-merge.ts`)
 
-`mergeObjects(record, run, objects, now)` は機能設計 §19.9.3 の 4 段を当てた新しい記録と件数を返す。
+`mergeObjects(record, run, box, objects, now)` は機能設計 §19.9.3 の 4 段を当てた新しい記録と件数を返す。`box` は実行の範囲の箱で、範囲が階でもクロップの箱でもこの箱で判定する。
 
 - 範囲の候補を除く: `objectInRange(object, range)` は `box.center` が範囲の箱の中(境を含む)。`state` が `candidate` のオブジェクトだけを除き、部材には触れない。
 - 同じ物: `boxOverlapVolume(a, b)` は、2 つの外接箱を水平に写した回した矩形どうしの共通部分の面積(凸多角形の切り取り)× 高さの重なり。これが小さいほうの体積の 0.5 以上なら同じ物とする。新しいオブジェクトどうしは比べない。
 - 採番と実行の記録は §18.4.2 と同じ。`changedBy` は `objectify`。
-- `applyJoin(record, ids, object, basis, now)`: 対象のどれかが無い・却下なら `objectMissing`。最初の ID のオブジェクトの `seq`・`name`・`external` を残し、形・外接箱・接している部材・名前の候補・根拠・ファイルを結果に替え、`edited`・`join` にし、他の対象を除く。
-- `applySplit(record, id, keep, other, newId, now)`: 対象が無い・却下なら `objectMissing`。`keep` を元の ID に当て(`seq`・`name`・`external` を残す)、`other` を新しい ID・`nextSeq.object` の通し番号・名前 null・`runId` は分けた実行で足す。両方を `edited`・`split` にする。
+- `applyJoin(record, ids, object, run, now)`: `run` はつなぐの実行の記録。対象のどれかが無い・却下なら `objectMissing`。最初の ID のオブジェクトの `seq`・`name`・`external` を残し、形・外接箱・接している部材・名前の候補・根拠・ファイルを結果に替え、`runId` を `run` のものに、`edited`・`join` にし、他の対象を除く。`run` を実行の記録の先頭に足す。変えた ID は最初の ID。
+- `applySplit(record, id, keep, other, run, now)`: 対象が無い・却下なら `objectMissing`。`keep` を元の ID に当て(`seq`・`name`・`external` を残す)、`other` を結果で振った新しい ID・`nextSeq.object` の通し番号・名前 null・`runId` は `run` のもので足す。両方を `edited`・`split` にし、`run` を実行の記録の先頭に足す。変えた ID は元の ID と新しい ID。
 
 #### 20.4.4. 記録に属するファイルの書き込み・読み込み・回収(`bim-object-files.ts`)
 
@@ -238,7 +246,7 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 - 書き込み: `bim:commit` の初回に保存の操作 ID を 1 つ発番し、結果の全オブジェクトのファイルをその ID の準備へ書く(16 MiB ずつ)。同じ実行の「保存し直す」は同じ操作 ID で、準備を書き直さない。`bim-repository.ts` の `update` は記録を読み → 当て → `putSiteDoc(…, 操作 ID)` を行い、`conflict` なら読み直して当て直す(当て直しで作らなくなったオブジェクトのファイルは参照されずに残り、回収が消す)。`bim:discard` は `abortOperation`。
 - 保存先の種別が `outcomeUnknown` のときは `queryOperation` で成立を確かめてから結果に従う(§14.9.1 と同じ)。
 - 削除・名前の直し・承認と却下は操作 ID を null で `putSiteDoc` する。消えたオブジェクトのファイルは保存先が成立の後に消す。
-- 読み込み(`bim:load`): 記録を読んだ後、`known` に無い参照のファイルを `readFile` で読み、大きさと SHA-256 を照合し、GLB を `inspectGlb`、印を `parseMarks` で確かめて面の数を比べる。ファイルが無い・照合が合わない・形が合わないオブジェクトは `unreadable` に入れ、そのファイルは返さない。`readFile` が `notFound` 以外の保存先の種別の失敗(§13.3.3)を返したオブジェクトも `unreadable`(コードは `fileMissing`)に入れ、`bim:load` 全体を失敗にしない。オブジェクトごとに独立に判定し、1 つの失敗で記録全体を読めないとしない。
+- 読み込み(`bim:load`): 記録を読んだ後、`known` に無い参照のファイルを `readFile` で読み(2 つのファイルの名前が両方とも `known` にあるオブジェクトは読み直さない)、大きさと SHA-256 を照合し、GLB を `inspectGlb`、印を `parseMarks` で確かめて面の数を比べる。ファイルが無い・照合が合わない・形が合わないオブジェクトは `unreadable` に入れ、そのファイルは返さない。`readFile` が `notFound` 以外の保存先の種別の失敗(§13.3.3)を返したオブジェクトも `unreadable`(コードは `fileMissing`)に入れ、`bim:load` 全体を失敗にしない。オブジェクトごとに独立に判定し、1 つの失敗で記録全体を読めないとしない。
 - `inspectGlb(bytes)`: GLB の見出しと JSON の塊だけを読み、§20.2.3 の構成・属性の型・面と頂点の上限を確かめて面の数を返す。three を使わない。
 
 #### 20.4.5. 書き出し(`bim-export.ts`)
@@ -259,15 +267,15 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 | 形を読めないオブジェクトの ID と理由 | `bim.service.ts` | `bim:load` の `unreadable` |
 | オブジェクト化の範囲・結果の行・進捗 | `bim.service.ts` | 当てはめの区画と別に持つ |
 | 印の入切 | `bim.service.ts` | 選んだオブジェクトに付く。選び直すと全部切に戻す。保存しない |
-| 分ける平面 | `bim.service.ts` | `{objectId, orientation, offset, angle}` か null。実行の間は変えられない |
+| 分ける平面 | `bim.service.ts` | `{objectId, orientation, offset, angle}` か null。実行の間は変えられない。実行の外で選び直すと消す |
 | つなぐの対象 | `bim.service.ts` | チェックした順の ID の列 |
 
 #### 20.5.2. 実行の段取りと詰め
 
-- `BimRun` は種類 `objects` で、範囲・見積もり・読み込み・送りを §18.5.2 のとおり行い、最後に `bim:objectify` → `bim:commit` を呼ぶ。`join`・`split` は `objectReadBox(対象)` を範囲の箱として同じ経路で読む。
-- 復号: 形 2 では、点群の元の色の属性(表示の色付けではない RGB)を復号して `node` に添える。
-- ラベル: `bim:prepare` の返すラベルの表の順に `labels:load` → `label-codec.ts` で点の指しを作り、§18.5.3 の優先の順の列(番号の小さいほうが先)として worker へ渡す。種類の番号の代わりにラベルの番号を詰める。
-- worker(`BimPacker`): `begin` に形の番号を足す。形 2 では位置・色・ラベルの番号の 3 つの配列を 200 万点で持ち、満ちたら §20.3.4 の並びの 1 つのバイト列にして `chunk` で返す。
+- `BimRun` は実行の種類(`fit`・`objects`・`join`・`split`。`join` は ID の列、`split` は ID と平面を添える)を受ける。種類 `objects` で、範囲・見積もり・読み込み・送りを §18.5.2 のとおり行い、最後に `bim:objectify` → `bim:commit` を呼ぶ。`join`・`split` は `objectReadBox(対象)` をクロップの箱の範囲として同じ経路で読む。部材が 0 の結果の扱い(§18.5.2)は `fit` だけに当てる。
+- 復号: 形 2 では、読み取りに `colors` を指定し、点群の元の色の属性(表示の色付けではない RGB)を復号して `node` に添える。
+- ラベル: `bim:prepare` の返すラベルの表を `no` の順に並べ、その順に `labels:load` → `label-codec.ts` で点の指しを作り、§18.5.3 の優先の順の列(番号の小さいほうが先)として worker へ渡す。種類の番号の代わりにラベルの番号を詰める。
+- worker(`BimPacker`): `begin` に形の番号(1 か 2。他は失敗)を足し、`BimPacker` は形を受けて作る。形 2 では位置・色・ラベルの番号の 3 つの配列を 200 万点で持ち、満ちたら §20.3.4 の並びの 1 つのバイト列にして `chunk` で返す。
 - 進捗: 読み取りは送った点 ÷ 見積もり、他は `bim:progress` の `ratio` を `bim-object-progress.ts` で全体の棒へ写す。
 
 #### 20.5.3. 重ねと印(`bim-object-layer.ts`・`bim-object-mesh.ts`)
@@ -276,7 +284,7 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 - まとまり: 候補・確定(承認と人が直した)・却下の 3 つにそれぞれ 1 つの `Mesh`(頂点の色、陰は §14.6.1 の光源)を持ち、中のオブジェクトが変わったときだけ作り直す。選んだオブジェクトはまとまりから抜いて別の `Mesh` で描く。形を読めないオブジェクトは描かない。
 - 材質と順: 確定と選んだものは不透明の列(`depthWrite` 真)。候補(不透明度 0.6)と却下(灰色、0.2)は §18.5.5 の透過の列と同じ設定。値の正は機能設計 §19.8.5。
 - 外接箱: 選んだオブジェクトの 12 本の稜線を `LineSegments2`(#1a73e8、2 px)で描く。
-- 印: 選んだオブジェクトの入にした種類の面を、`bim-object-mesh.ts` の `markFaces(marks, enabled)` が色ごとの添字の列にする。1 つの面に複数の印があるときは機能設計 §16.8.4 の表の下の行の色を採る。印の `Mesh` は選んだオブジェクトの頂点を共有し、`polygonOffset` で手前に出す。
+- 印: 選んだオブジェクトの入にした種類の面を、`bim-object-mesh.ts` の `markFaces(marks, enabled, indices)` が色ごとの添字の列にする(`indices` はメッシュの添字)。1 つの面に複数の印があるときは機能設計 §16.8.4 の表の下の行の色を採る。印の `Mesh` は選んだオブジェクトの頂点を共有し、`polygonOffset` で手前に出す。
 - メッシュの三角形は `CloudView` の点の上限と保持に数えない。サイトを閉じると層を捨てる。
 
 #### 20.5.4. 選ぶ・視点

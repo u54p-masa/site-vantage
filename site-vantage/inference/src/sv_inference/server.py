@@ -41,10 +41,11 @@ OCTET_TYPE = "application/octet-stream"
 FRAME_HEAD_ALLOWANCE = 64 * 1024
 BODY_LIMITS = {"/v1/mesh-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE,
                "/v1/mesh-lod-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE,
-               "/v1/bim-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE, "/v1/pano-depth": 16 * 1024 * 1024,
+               "/v1/bim-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE,
+               "/v1/bim-objects-part": 32 * 1024 * 1024 + FRAME_HEAD_ALLOWANCE, "/v1/pano-depth": 16 * 1024 * 1024,
                "/v1/read-text": 8 * 1024 * 1024, "/v1/plate-detect": 64 * 1024 * 1024}
-# 入力を分けて送る口の接頭辞と、口が固定する要求の種類(詳細設計 §19.3.3・§18.3.4)
-JOB_ROUTES = {"mesh": "meshBuild", "mesh-lod": "meshLod", "bim": "bimFit"}
+# 入力を分けて送る口の接頭辞と、口が固定する要求の種類(詳細設計 §19.3.3・§18.3.4・§20.3.4)
+JOB_ROUTES = {"mesh": "meshBuild", "mesh-lod": "meshLod", "bim": "bimFit", "bim-objects": "bimObjects"}
 
 
 def body_limit(path: str) -> int:

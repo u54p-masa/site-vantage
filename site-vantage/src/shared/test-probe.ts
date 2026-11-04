@@ -338,9 +338,13 @@ export interface PlateRendererProbe {
   plateRun(): PlateRunProbe | null;
 }
 
-/** メインの bimRun() の値(詳細設計 §18.1.5)。実行の状態・段・送った点の数・塊の数・統計。パスは返さない。 */
+/** メインの bimRun() の値(詳細設計 §18.1.5・§20.1.5)。実行の状態・種類・段・送った点の数・塊の数・統計と、面張りの済んだ塊と総数。パスは返さない。 */
 export interface BimRunProbe {
   readonly state: string;
+  /** fit・objects・join・split(実行が無ければ null)。 */
+  readonly kind: string | null;
+  readonly meshDone: number;
+  readonly meshTotal: number;
   readonly stage: string | null;
   readonly points: number;
   readonly chunks: number;
@@ -351,10 +355,15 @@ export interface BimRunProbe {
 
 export const RENDERER_BIM_LAYER_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.bimLayer?.() ?? null';
 
-/** 部材の重ね(層が無ければ口は null を返す)。members は描いている部材の数、groups は種類 × 確認の状態のまとまりの数。 */
+/**
+ * 部材の重ね(層が無ければ口は null を返す)。members は描いている部材の数、groups は種類 × 確認の状態のまとまりの数、
+ * objects は描いているオブジェクトの数、triangles はオブジェクトの三角形の数(詳細設計 §20.1.5)。
+ */
 export interface BimLayerProbe {
   readonly members: number;
   readonly groups: number;
+  readonly objects: number;
+  readonly triangles: number;
 }
 
 /** renderer の部材の当てはめの口。 */
@@ -368,8 +377,8 @@ export function parseBimLayerProbe(value: unknown): BimLayerProbe | null {
   const v = value as Record<string, unknown>;
   const keys = Object.keys(v);
   const count = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
-  if (keys.length !== 2 || !count(v['members']) || !count(v['groups'])) return null;
-  return { members: v['members'], groups: v['groups'] };
+  if (keys.length !== 4 || !count(v['members']) || !count(v['groups']) || !count(v['objects']) || !count(v['triangles'])) return null;
+  return { members: v['members'], groups: v['groups'], objects: v['objects'], triangles: v['triangles'] };
 }
 
 /** メインの plates() の値(§16.13)。パスは返さない。 */

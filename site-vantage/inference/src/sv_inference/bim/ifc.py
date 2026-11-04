@@ -10,6 +10,11 @@ IfcOpenShell の `api`(root・aggregate・spatial・unit・context・geometry・
   `GuidMissing`(口は 400)。関係とプロパティセットは親の UUID からの UUIDv5(§18.2.5)で、組んだ後に置き換える。
 - 検証: `ifcopenshell.validate` の誤りの実体を属する部材の ID へ引き当てる。1 件でもあれば bytes は None。
 - 取り消しの確かめ `check` を部材ごとに呼ぶ。
+- オブジェクト(詳細設計 §20.7.10): `IfcBuildingElementProxy`(NOTDEFINED)を外接箱の中心に回さずに置き、形は
+  `IfcCartesianPointList3D`(置き場所からの相対)と `IfcTriangulatedFaceSet`(添字は 1 から。どの辺もちょうど 2 つの
+  面に属するときだけ Closed)を `Body`・`Tessellation` の表現にする。面の色は 3 頂点の色の平均を各色 16 段に丸めて
+  `IfcColourRgbList` と `IfcIndexedColourMap` で付ける。GlobalId は要求の guids にオブジェクトの ID の鍵があればその
+  UUID、無ければオブジェクトの ID。
 """
 
 from __future__ import annotations
@@ -20,14 +25,41 @@ from typing import Any, Callable
 
 import numpy as np
 
-from .params import CircleSection, Column, ExportMember, IfcRequest, ParamsError, Pipe, RectSection, Slab, Wall
+from . import objfiles
+from .params import (CircleSection, Column, ExportMember, ExportObject, IfcRequest, ParamsError, Pipe, RectSection,
+                     Slab, Wall)
 from .shapes import segment_basis
 
 PSET = "SiteVantage_Member"
 OPENING_MARGIN = 0.02
 FILL_DEPTH = 0.05
 COUNT_TYPES = ("IfcWall", "IfcSlab", "IfcCovering", "IfcColumn", "IfcPipeSegment", "IfcOpeningElement", "IfcDoor",
-               "IfcWindow")
+               "IfcWindow", "IfcBuildingElementProxy")
+COLOUR_STEPS = 16  # 面の色の段(各色)
+
+
+def closed(faces: np.ndarray) -> bool:
+    """どの辺(向きを問わない)もちょうど 2 つの面に属するか。"""
+    f = np.asarray(faces, dtype=np.int64).reshape(-1, 3)
+    if not len(f):
+        return False
+    edges = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1)
+    _, counts = np.unique(edges, axis=0, return_counts=True)
+    return bool((counts == 2).all())
+
+
+def face_colours(colors: np.ndarray, faces: np.ndarray) -> tuple[list[tuple[float, float, float]], list[int]]:
+    """面ごとの色(3 頂点の平均を各色 16 段に丸めた 0〜1)の重ならない列と、面ごとの番号(1 から、出てきた順)。"""
+    mean = np.asarray(colors, dtype=np.float64)[np.asarray(faces, dtype=np.int64)].mean(axis=1) / 255.0
+    steps = np.round(mean * (COLOUR_STEPS - 1)) / (COLOUR_STEPS - 1)
+    table: dict[tuple[float, float, float], int] = {}
+    index: list[int] = []
+    for row in steps:
+        key = (float(row[0]), float(row[1]), float(row[2]))
+        if key not in table:
+            table[key] = len(table) + 1
+        index.append(table[key])
+    return list(table), index
 
 
 class GuidMissing(ParamsError):
@@ -69,18 +101,19 @@ class _Builder:
 
     # ---- 共通 ----
 
-    def guid(self, key: str) -> uuid.UUID:
-        value = self.request.guids.get(key)
+    def guid(self, key: str, fallback: str | None = None) -> uuid.UUID:
+        value = self.request.guids.get(key, fallback)
         if value is None:
             raise GuidMissing("guid")
         return uuid.UUID(value)
 
-    def _root(self, ifc_class: str, key: str, name: str | None = None, predefined: str | None = None) -> Any:
+    def _root(self, ifc_class: str, key: str, name: str | None = None, predefined: str | None = None,
+              fallback: str | None = None) -> Any:
         import ifcopenshell.api.root
 
         entity = ifcopenshell.api.root.create_entity(self.f, ifc_class=ifc_class, predefined_type=predefined,
                                                      name=name)
-        self.uuids[entity.id()] = self.guid(key)
+        self.uuids[entity.id()] = self.guid(key, fallback)
         return entity
 
     def place(self, product: Any, matrix: np.ndarray) -> None:
@@ -226,6 +259,32 @@ class _Builder:
         self.pset(el, props)
         return [el]
 
+    def object_element(self, o: ExportObject, storey: Any) -> list[Any]:
+        """オブジェクトの IfcBuildingElementProxy(§20.7.10)。"""
+        import ifcopenshell.api.geometry
+        import ifcopenshell.api.spatial
+
+        vertices, colors, faces = objfiles.read_glb(o.glb)
+        el = self._root("IfcBuildingElementProxy", o.id, name=o.name, predefined="NOTDEFINED", fallback=o.id)
+        ifcopenshell.api.spatial.assign_container(self.f, products=[el], relating_structure=storey)
+        mat = np.eye(4)
+        mat[:3, 3] = o.box.center
+        self.place(el, mat)
+        f = self.f
+        coords = f.create_entity("IfcCartesianPointList3D", [[float(x) for x in v] for v in vertices])
+        faceset = f.create_entity("IfcTriangulatedFaceSet", coords, None, closed(faces),
+                                  [[int(i) + 1 for i in tri] for tri in faces], None)
+        table, index = face_colours(colors, faces)
+        rgb = f.create_entity("IfcColourRgbList", [list(c) for c in table])
+        f.create_entity("IfcIndexedColourMap", faceset, None, rgb, index)
+        rep = f.create_entity("IfcShapeRepresentation", self.body, "Body", "Tessellation", [faceset])
+        ifcopenshell.api.geometry.assign_representation(f, product=el, representation=rep)
+        self.pset(el, {"MemberId": o.id, "State": o.state, "Confidence": float(o.confidence), "PointCount": o.points,
+                       "TouchingMembers": ",".join(o.touching), "LabelName": o.label_name or "",
+                       "PlateRecordId": o.external.get("plateRecordId") or "",
+                       "EquipmentKey": o.external.get("equipmentKey") or "", "PoiId": o.external.get("poiId") or ""})
+        return [el]
+
     @staticmethod
     def _wall_matrix(p: Wall) -> np.ndarray:
         d = (np.array(p.end) - np.array(p.start)) / p.length
@@ -304,6 +363,12 @@ def build_ifc(request: IfcRequest, check: Callable[[], None] = lambda: None,
         assert m.storey_key is not None
         b.element(m, storeys[m.storey_key])
         ranges.append((start, _max_id(b.f), m.id))
+    for o in request.objects:
+        check()
+        start = _max_id(b.f)
+        assert o.storey_key is not None
+        b.object_element(o, storeys[o.storey_key])
+        ranges.append((start, _max_id(b.f), o.id))
     check()
     b.assign_guids()
     errors = (validate or _validate)(b.f)

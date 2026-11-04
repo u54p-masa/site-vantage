@@ -566,9 +566,9 @@ export async function shutdown(conn: InferenceConnection, options: ClientOptions
 // ---- メッシュ化の口(詳細設計 §17.3.4)。requestId は LocalProvider が振る正の安全な整数 ----
 
 /** 入力を分けて送る種類。meshLod は /v1/mesh-lod-*、bimFit は /v1/bim-* へ送る(詳細設計 §19.3.3・§18.3.4。本文の形と時間の上限は対の口と同じ)。 */
-export type MeshInputKind = 'meshBuild' | 'meshLod' | 'bimFit';
+export type MeshInputKind = 'meshBuild' | 'meshLod' | 'bimFit' | 'bimObjects';
 
-const MESH_PREFIX: Readonly<Record<MeshInputKind, string>> = { meshBuild: 'mesh', meshLod: 'mesh-lod', bimFit: 'bim' };
+const MESH_PREFIX: Readonly<Record<MeshInputKind, string>> = { meshBuild: 'mesh', meshLod: 'mesh-lod', bimFit: 'bim', bimObjects: 'bim-objects' };
 const meshPath = (kind: MeshInputKind, op: 'open' | 'part' | 'close' | 'result'): string => `/v1/${MESH_PREFIX[kind]}-${op}`;
 
 export interface MeshOpenBody {

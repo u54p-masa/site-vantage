@@ -837,6 +837,7 @@ export class Viewport implements OnDestroy {
       lookFrom: (position, target) => void controller.flyToPlate({ position, target, up: [0, 0, 1] }),
       select: (id) => bim.select(id),
       move: (id, params) => void bim.change(id, 'move', params),
+      setSplitPlane: (patch) => void bim.setSplitPlane(patch),
     });
     this.#bimController = bc;
     bim.attachReader(controller.view);
