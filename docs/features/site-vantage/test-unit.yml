@@ -15,7 +15,7 @@
 meta:
   feature: site-vantage
   kind: unit
-  updated: 2026-11-03
+  updated: 2026-11-04
   framework: |-
     vitest + @vitest/coverage-v8(版は bundle-editor と同じ。詳細設計 §1.1)。実行環境は devcontainer の Node 22。cwd は site-vantage/。対象は test/**/*.test.ts。
     1. Electron は起こさない。main と preload は test/main/fake-electron.ts と vi.mock('electron') で差し替える。safeStorage・session・shell・ipcMain も偽物にする。
@@ -51,6 +51,7 @@ meta:
     # 3D モデルのレンダラ: npx vitest run test/renderer/services/model3d-storage test/renderer/services/placement-catalog test/renderer/services/library-catalog test/renderer/services/model3d-scene test/renderer/services/model-load test/renderer/services/unsaved-guard test/renderer/services/model3d-busy test/renderer/view/model3d test/renderer/view/cloud-navigator
     # AI のラベル付け(TS): npx vitest run test/main/ai test/shared/ai-api test/shared/pano-geometry test/shared/label-codec test/shared/bit-grid test/renderer/ai test/renderer/view/pano-pick test/renderer/services/ai-label.service test/renderer/services/label.service
     # AI のラベル付け(推論の部品): cd /workspace/site-vantage/inference && uv run pytest tests/<モジュール>(全体は uv run pytest)
+    # 推論の部品の同梱とインストールスクリプト: npx vitest run test/main/ai/bundled-package test/main/ai/install-job test/main/ai/ai-ipc test/main/ai/ai-service test/shared/ai-api test/scripts/package test/scripts/package-inference test/renderer/app/inference-dialog test/renderer/services/ai-status.service && npm run test:install-scripts
     # プレートの読み取り(TS): npx vitest run test/main/plates test/shared/plate- test/renderer/plates test/renderer/services/plate test/renderer/view/plate- test/main/ai/run-lock test/main/ai/plate-crop
     # プレートの読み取り(OCR の子): cd /workspace/site-vantage/inference/ocr && uv run pytest tests
   command: |-
@@ -117,6 +118,7 @@ meta:
     - test-unit/ai-label-pano.yml       # AI のラベル付け: パノラマ・面・戻しと結合・切り出しの段取りと箱(帯は UT-1700〜UT-1739 / UT-W935〜UT-W949)
     - test-unit/ai-label-points.yml     # AI のラベル付け: 点群への写し・合算・作業の置き場・保存の形式・置き換え・点群の版・推論の口の境界(帯は UT-1740〜UT-1769 / UT-W950〜UT-W964)
     - test-unit/ai-label-ipc.yml        # AI のラベル付け: IPC・設定・実行の段取り・色・印・サービス・試験の口・ビルド(帯は UT-1770〜UT-1799 / UT-W965〜UT-W979)
+    - test-unit/ai-label-bundle.yml     # AI のラベル付け: 推論の部品の同梱・同梱の版での導入と古さの問い・ガイド・組み立ての確かめ・manifest の基の値・インストールスクリプト(帯は UT-2000〜UT-2049 / UT-W1100〜UT-W1119)
     - test-unit/plate-groups.yml        # プレートの読み取り: グループの定義・検証・保存・書き出しと読み込み・場所の規則・設定(帯は UT-1800〜UT-1819 / UT-W1000〜UT-W1009)
     - test-unit/plate-geometry.yml      # プレートの読み取り: 点を読む範囲・当てはめ・場所の判定・面の軸と向き・24 面・切り出し(帯は UT-1820〜UT-1859 / UT-W1010〜UT-W1029)
     - test-unit/plate-read.yml          # プレートの読み取り: 正規化・鍵・近さ・照合と確度・まとめ・代表・既存の記録との合わせ(帯は UT-1860〜UT-1889 / UT-W1030〜UT-W1044)

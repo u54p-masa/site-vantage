@@ -228,7 +228,7 @@
 
 | 置き場 | 足すもの |
 |---|---|
-| `manifest.json` | `ocr: {requirements: {native, wsl}, models: [id…]}`。`models` の行(§15.5.2)に OCR の 3 つのモデルを `kind: 'ocr'` で足す(`repo` は `PaddlePaddle/<モデル名>`、`revision` は固定)。互換の表 `compat` に OCR の環境の版を足す(`compat.*.ocr` は省略可)。検証で、`kind: 'ocr'` の行の ID の集合と `ocr.models` の一致、`repo` が `PaddlePaddle/` で始まることを確かめる |
+| `manifest.json`(基の値は `inference/manifest-base.json`。§15.5.2) | `ocr: {requirements: {native, wsl}, models: [id…]}`。`models` の行(§15.5.2)に OCR の 3 つのモデルを `kind: 'ocr'` で足す(`repo` は `PaddlePaddle/<モデル名>`、`revision` は固定)。互換の表 `compat` に OCR の環境の版を足す(`compat.*.ocr` は省略可)。検証で、`kind: 'ocr'` の行の ID の集合と `ocr.models` の一致、`repo` が `PaddlePaddle/` で始まることを確かめる |
 | `install.json` | `ocr: {version, models}` か null。OCR の環境を作り終え、モデルを取り終えたときだけ書く |
 | 導入の段(§15.5.3) | `selectModels` に「プレートの読み取りの OCR」を出し、選んだときだけ `env` の段で `uv venv` と `uv pip sync ocr/requirements-*.lock` を `versions/<版>/ocr/.venv` に流し、`fetch` で 3 つのモデルを取り、`verifySample` で見本のプレートを読む。段の順は `consent` → `env`(OCR を含む)→ `fetch` → `verifySample` → `record`。OCR を選ばない更新は、前の版の `install.json` の `ocr` の記録を残す |
 | 調べ(§15.5.5) | `probe.py` の出力に `ocr: {ok, version}` を足す(OCR の環境の Python で `import paddleocr` を流して版を読む。上限 30 秒) |

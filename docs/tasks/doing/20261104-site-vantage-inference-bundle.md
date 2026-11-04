@@ -35,14 +35,32 @@ AI のラベル付けとプレートの読み取りが使う推論の部品の�
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 要件・機能設計・詳細設計の改め(REQ-159・機能設計 §14.2.1・§14.2.5・§14.5.7・詳細設計 §15.1.4・§15.5.2 ほか)
-- [ ] 2. 単体試験仕様(と機能試験の正常系の見本があればそこも)
-- [ ] 3. ガイド `site-vantage/inference/SETUP.md`
-- [ ] 4. インストールスクリプト(`site-vantage/inference/install/`)とその試験
-- [ ] 5. 実装 → 単体試験・型チェック・ビルド・pytest・文書の検査
+- [x] 1. 要件・機能設計・詳細設計の改め(REQ-159・機能設計 §14.2.1・§14.2.5・§14.5.7・詳細設計 §15.1.4・§15.5.2 ほか)
+- [x] 2. 単体試験仕様(機能試験の正常系の見本は導入の画面に無かったので足していない)
+- [x] 3. ガイド `site-vantage/inference/SETUP.md`
+- [x] 4. インストールスクリプト(`site-vantage/inference/install/`)とその試験
+- [x] 5. 実装 → 単体試験・型チェック・ビルド・pytest・文書の検査
 - [ ] 6. `npm run package:win` で同梱を確かめる・正常系の E2E
 - [ ] 7. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
 ## 4. 記録
 
-(作業の記録をここへ書く)
+### 4.1. 更新したドキュメント
+
+- 要件 `requirements/ai-label.md`: REQ-141(同梱の版でも導入できる)・REQ-159(同梱・zip の経路を残す・比べ方・ガイド・インストールスクリプト)、AC-359(新設)、§6.14.2 の前提、§6.14.4 の補った値。
+- 機能設計 `functional-design/ai-label.md`: §14.1 の導入の入口の行、§14.2.1(同梱)、§14.2.5(源の表と比べ方・古さの問い)、§14.2.8(新設。ガイドとアプリの外からの導入)。`ai-label-run.md`: §14.4 の `ai:install`(源・`continueOlder`)・`ai:install-progress`(版)・`ai:open-guide`(新設)・`ai:status`(同梱の版)、§14.5.7(操作の並び・古さの問い・ガイド)、§14.14 の REQ-159 の行。
+- 詳細設計 `detailed-design/ai-label.md`: §15.1.1(`bundled-package.ts`)、§15.1.3(配布物に入れるもの・`install/`・`SETUP.md`・`manifest-base.json`)、§15.1.4、§15.5.2(基の値)、§15.5.3(源・`askOlder`)、§15.5.6(新設。同梱の配布物とガイド)、§15.5.7(新設。インストールスクリプト)。`ai-label-run.md`: §15.9.1・§15.11・§15.14・§15.15。`plate.md` §16.4.6、索引 `detailed-design.md` §1.6。
+- 単体試験仕様: `test-unit/ai-label-bundle.yml`(新設。UT-2000〜UT-2022・UT-2030〜UT-2039・UT-W1100・UT-W1101)。UT-1770(`ai-label-ipc.yml`)と UT-175(`main-guard.yml`)のチャネルの数を 16 → 17 本・94 → 95 本に直した。
+
+### 4.2. 決めたこと(推奨案)
+
+1. 版の比べ方: 同梱の版と導入済みの版で、画面の主の操作を決める(未導入は同梱の版の導入、同梱の版が新しければ同梱の版への更新)。zip の版は選ぶまで分からないので、選んだ zip が同梱の版より古ければ、展開の前に「この配布物で続ける」「やめる」を訊く(`askOlder`。WSL2 の問いと同じ待ち方)。止めはしない(差し替えのため)。
+2. ガイドの開き方: main が resources の `SETUP.md` を `shell.openPath` で開き、結び付けが無く開けなければ `shell.showItemInFolder` で在るフォルダを開いて選ぶ。renderer はパスを渡さない(新しい口 `ai:open-guide`)。
+3. 同梱の置き場: exe の `resources/inference/` に zip と `SETUP.md`。開発のビルドは同梱なし(ガイドは `site-vantage/inference/SETUP.md`)。E2E は差し込み口の `SITE_VANTAGE_TEST_INFERENCE_BUNDLE`。
+4. 配布物の基の値: `manifest.json` の基の JSON がリポジトリに無かったので `inference/manifest-base.json` を足した。revision・大きさ・llama.cpp と WSL のイメージの URL と SHA-256 は、2026-11-04 に公式の公開の情報(Hugging Face の API・GitHub のリリースの digest・Ubuntu の `SHA256SUMS`)から写した(ダウンロードはしていない)。段は 1〜3(段 4 は未定なので載せず、30B-A3B も載せない)。WSL のイメージは動く `current` でなく日付のフォルダ(20240423)に固定した。
+5. インストールスクリプト: Windows で直接は `install.ps1`、WSL2 は `install-wsl.ps1`(ディストリビューションを作るまで)+ `install.sh`(中の段取り)。`install.sh` は Linux でも直接流せる。PowerShell の共通の部品は `common.ps1`。中の段取りは配布物の `wsl/setup-user.sh`・`setup-ocr.sh` と `sv_inference verify`・`fetch` を呼び、`setup-*.sh` には置き場の環境変数 `SV_INFERENCE_BASE`(既定 `/home/sv/inference`)を足した。ジョブの控え `job.json` もアプリと同じ形で書き、途中で止まった物はアプリの未完の片付けに任せる。`--models` に書いた ID はライセンスへの同意とみなし、`--yes` だけではモデルを取らない。取得の子にだけプロキシの環境変数を写す。
+6. PowerShell の試験: devcontainer に pwsh が無く、取得は許可されなかったので、字句の確かめ(括弧の対応・引数・token の扱い)だけを流す。pwsh があれば構文の解析と `-DryRun` の照合も流す形にした。
+
+### 4.3. 実装の記録
+
+- 主な実装: `src/main/ai/bundled-package.ts`(新規)、`install-job.ts`(源 `bundled`・`askOlder`・`AdminInfo.bundledVersion`)、`ai-service.ts`・`ai-ipc.ts`・`preload.ts`・`shared/ai-api.ts`(`compareInferenceVersions`・`bundledOffer`・`ai:open-guide`)、`main.ts`・`test-hooks.ts`、`renderer/app/inference-dialog.ts`(`installChoices`)・`ai-status.service.ts`・辞書、`scripts/package/inference-bundle.ts`(新規)・`package-win.ts`・`builder-config.ts`・`verify.ts`(`verifyInferenceBundle`)・`package-inference.ts`、`inference/manifest-base.json`・`SETUP.md`・`install/`、`package.json` の `test:install-scripts`。

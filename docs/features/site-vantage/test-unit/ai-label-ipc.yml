@@ -13,7 +13,7 @@ cases:
     spec_file: site-vantage/test/shared/ai-api.test.ts
     implemented: true
     input: "チャネルの一覧と理由のコードの一覧を読む"
-    expected: "1. R→M が ai:status・ai:install・ai:install-consent・ai:install-cancel・ai:token-set・ai:token-clear・ai:panoramas・ai:prepare・ai:segment-pano・ai:cancel・ai:cloud-version・labels:list・labels:load・labels:save・labels:rename・labels:delete の 16 本、M→R が ai:changed・ai:install-progress。2. 理由のコードが §15.9.2 の表の 6 区分(知らせの samSlow を含む)の和と一致する"
+    expected: "1. R→M が ai:status・ai:install・ai:install-consent・ai:install-cancel・ai:token-set・ai:token-clear・ai:open-guide・ai:panoramas・ai:prepare・ai:segment-pano・ai:cancel・ai:cloud-version・labels:list・labels:load・labels:save・labels:rename・labels:delete の 17 本、M→R が ai:changed・ai:install-progress。2. 理由のコードが §15.9.2 の表の 6 区分(知らせの samSlow を含む)の和と一致する"
 
   - id: UT-1771
     type: blackbox

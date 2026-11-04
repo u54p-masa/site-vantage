@@ -149,8 +149,9 @@
 
 | チャネル | 引数の検証 | 成功の値 |
 |---|---|---|
-| `ai:status`・`ai:changed` | なし | `AiStatus`: `provider`(推論の口の種類。§15.17.2)・`installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(推論の口の `ProviderState`。local は §15.17.4 の写し)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null)・`notices`(知らせの理由のコード。今は `samSlow` だけ)・`running`(推論の錠の持ち主。§16.9.1)・`plates`(§16.9.1) |
-| `ai:install` | 操作が `install`・`update`・`rollback`・`remove`・`continueWsl` のどれか | なし。ファイルの選択を取りやめたら `aborted` |
+| `ai:status`・`ai:changed` | なし | `AiStatus`: `provider`(推論の口の種類。§15.17.2)・`installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(推論の口の `ProviderState`。local は §15.17.4 の写し)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null)・`notices`(知らせの理由のコード。今は `samSlow` だけ)・`running`(推論の錠の持ち主。§16.9.1)・`plates`(§16.9.1)・`bundledVersion`(同梱の版か null。§15.5.6) |
+| `ai:install` | 操作が `install`・`update`・`rollback`・`remove`・`continueWsl`・`continueOlder` のどれか。源は省くか `file`・`bundled` | なし。ファイルの選択を取りやめたら `aborted`。源が `bundled` で同梱の配布物が無い・`continueOlder` で古さの問いを待っていないときは `invalidArgument` |
+| `ai:open-guide` | なし | `{opened: 'file' \| 'folder'}`。ガイドのファイルが無ければ `notFound`(§15.5.6) |
 | `ai:install-consent` | モデルの ID が `manifest.json` の `models` にあり重複しない、64 件まで。同意は真偽 | なし |
 | `ai:token-set` | 文字列で 8〜256 字、`[A-Za-z0-9_-]` だけ | なし |
 | `ai:panoramas` | 取り回し番号 | `{imageId, datasetId, position, hidden}` の列(`position` はサイト座標の 3 つの数値) |
@@ -164,7 +165,7 @@
 | `labels:rename` | 取り回し番号、ラベル ID、名前(1〜64 字、前後の空白を除いて空でない) | なし。同じ名前は `duplicate` |
 | `labels:delete` | 取り回し番号、ラベル ID | なし |
 
-- `ai:install-progress` は M→R のイベントで、§15.5.3 の段の名前・進み・点検の結果・同意を求めるモデルの表・失敗の理由のコードを運ぶ。スクリプトの出力の原文・パスを載せない。
+- `ai:install-progress` は M→R のイベントで、§15.5.3 の段の名前・進み・点検の結果・同意を求めるモデルの表・古さの問いの版(`versions: {picked, bundled}`)・失敗の理由のコードを運ぶ。スクリプトの出力の原文・パスを載せない。
 - `ai:segment-pano` と `ai:prepare` は、取り回し番号がその時点の開いたサイトでなければ `aborted`。
 - 不変条件: どの戻りにも、鍵・ポート・pid・導入先のパス・token・パノラマの画像・署名付き URL を載せない。
 
@@ -235,6 +236,7 @@
 | `frameTimes()`(同上) | 3D 表示のフレームの時間の列(要件 AC-341 の 95 パーセンタイル) |
 | `aiWorkFiles()`(同上) | `ai-work/` の下のファイルの数と合計の大きさ |
 | 環境変数 `SITE_VANTAGE_TEST_INFERENCE_ROOT` | 導入先の置き場 |
+| 環境変数 `SITE_VANTAGE_TEST_INFERENCE_BUNDLE` | 同梱の配布物の置き場(§15.5.6)。ガイドを開く口は、有効なときは開かずに試験の記録(`ipcLog` の `ai:open-guide` の事象)に残す |
 | 環境変数 `SITE_VANTAGE_TEST_INFERENCE_COMMAND` | JSON の文字列の配列。`python -m sv_inference` の代わりに使う命令(偽の推論の部品)。`serve`・`probe`・`verify`・`fetch` の下位のコマンドはそのまま後ろに付く |
 
 偽の推論の部品は `e2e/fake-inference/` の Node のスクリプトで、製品のコードを読み込まない(HMAC と本文の形は試験ベクトルで本物とそろえる)。
@@ -292,7 +294,9 @@
 | 点の指し | `shared/label-codec.ts`・`label-repository.ts`・`cloud-version.ts` | 符号化の往復・壊れた入力・置き換えの各段の失敗(メモリの保存先の偽)・ETag の覚え |
 | 口と HMAC | `hmac.ts`・`frames.ts`・`inference-client.ts` | 試験ベクトル。偽の HTTP の相手で、署名の誤り・本文の上限・時間切れ・状態のコード |
 | 状態機械 | `inference-process.ts`・`listen-check.ts`・`wsl.ts` | 偽の spawn・時計・待ち受けの表の出力。§15.3.1 の各状態の時計と `exit` |
-| 導入 | `install-job.ts`・`install-check.ts`・`inference-record.ts`・`manifest.ts`・`hf-token-store.ts` | 一時のフォルダと偽の子プロセス。各段での失敗と中止の後の片付け |
+| 導入 | `install-job.ts`・`install-check.ts`・`inference-record.ts`・`manifest.ts`・`hf-token-store.ts`・`bundled-package.ts` | 一時のフォルダと偽の子プロセス。各段での失敗と中止の後の片付け。同梱の配布物は一時のフォルダに置いた zip |
+| 組み立て | `scripts/package/inference-bundle.ts`・`verify.ts` の `verifyInferenceBundle` | 一時のフォルダに作った配布物。中身の差し替え・余分なファイル・重みの混入 |
+| インストールスクリプト | `inference/install/*.sh`・`*.ps1` | bash の試験(§15.5.7)。偽の配布物と偽の Python |
 | 判定と窓口 | `ai-judge.ts`・`ai-service.ts`・`shared/ai-api.ts`・`ipc.ts` | 調べの結果と記録の組み合わせ。引数の検証の境 |
 | 推論の口 | `provider/inference-provider.ts`・`provider-registry.ts`・`local-provider.ts`、`ai-service.ts` の口の使い方 | 偽の実装(§15.11)で `AiService` を回す。`LocalProvider` は偽の `InferenceProcess`・`InferenceClient`。依存の向きは原文の import を読む |
 | renderer | `ai-run.ts`・`pano-order.ts`・`label-paint.ts`・`label-colors.ts`・`pano-markers.ts` の `pickMarker`・3 つのサービス・`node-decode.ts` の `indices` | 偽の bridge・worker・`NodeLoader`。取り消しの各段、世代の破棄、先読みの順 |
@@ -305,7 +309,8 @@
 | 機能設計 § | 実装対象 | 本章 |
 |---|---|---|
 | §14.1 | 全体の分け方 | §15.1 |
-| §14.2.1〜§14.2.6 | `install-job.ts`・`install-check.ts`・`inference-record.ts`・`manifest.ts`・`hf-token-store.ts`・`wsl.ts`・`inference/` | §15.4・§15.5 |
+| §14.2.1〜§14.2.6 | `install-job.ts`・`install-check.ts`・`inference-record.ts`・`manifest.ts`・`hf-token-store.ts`・`bundled-package.ts`・`wsl.ts`・`inference/` | §15.4・§15.5 |
+| §14.2.8 | `inference/SETUP.md`・`inference/install/`・`bundled-package.ts` の `openGuide` | §15.5.6・§15.5.7 |
 | §14.2.7 | `ai-judge.ts`・`probe.py` | §15.5.5 |
 | §14.3 | `inference-process.ts`・`inference-client.ts`・`hmac.ts`・`frames.ts`・`listen-check.ts`・`server.py`・`auth.py` | §15.2・§15.3 |
 | §14.4・§14.12 | `shared/ai-api.ts`・`ipc.ts`・`settings-store.ts` | §15.9 |
