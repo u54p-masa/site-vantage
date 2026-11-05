@@ -103,8 +103,8 @@ test('左ツールバーの見本 押せない節、節の中身、アイコン�
   const en = await titles();
   log('FT-1803', { order, ja, en });
   expect(order).toEqual(['site', 'dataset', 'poi']);
-  expect(ja).toEqual({ site: ['接続先とサイト', '接続先とサイト'], dataset: ['データセット', 'データセット'], poi: ['POI', 'POI'] });
-  expect(en).toEqual({ site: ['Connections and sites', 'Connections and sites'], dataset: ['Datasets', 'Datasets'], poi: ['POIs', 'POIs'] });
+  expect(ja).toEqual({ site: ['接続先とサイト', '接続先とサイト'], dataset: ['データセット', 'データセット'], poi: ['POIタイプ', 'POIタイプ'] });
+  expect(en).toEqual({ site: ['Connections and sites', 'Connections and sites'], dataset: ['Datasets', 'Datasets'], poi: ['POI types', 'POI types'] });
 });
 
 test('左ツールバーの見本 開いていた節と幅が再起動の後も戻り、閉じたままなら閉じて起動する', async () => {
