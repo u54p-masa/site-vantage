@@ -13,11 +13,11 @@ cases:
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
     steps:
       - "crop-toggle・crop-reset の有効と、view-cropping の有無を読む。"
-      - "crop-toggle を入れる。view-cropping の文字と view-drawn との左右の順、crop-reset、口 C、crops を読む。落ち着くのを待ち、view-drawn・N(赤)・N(緑)を読む。"
+      - "crop-toggle を入れる。view-cropping の文字と view-drawn との左右の順、crop-reset、口 C、crops を読む。"
       - "crop-toggle を切る。同じものを読む。"
     expected:
       - "入れる前は crop-toggle が有効で切、crop-reset が無効、view-cropping が無い。"
-      - "入れると box の辺が (10, 10, 3)・yaw 0(2026-11-06 から。中心は FT-424)。handles に corner が 8、face が 6、axis が 3。"
+      - "入れると box の辺が (10, 10, 3)・yaw 0(2026-11-06 から。中心は FT-424。視点が箱の中にあり近い面の手前の取っ手が出ないので、取っ手の数は見ない)。"
       - "view-cropping が view-drawn の右に「クロップ中」で出て、crop-reset が有効。"
       - "crops に F1・サイト 101 の行が 1 つで、箱が口 C の box と同じ。"
       - "切ると view-cropping が無く box が null、crop-reset が無効、crops からその行が消える。N(緑)> 0 のまま。"
@@ -146,7 +146,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §9.5, §45.2"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C の後に view-fit を押して落ち着くのを待つ(入れたときの箱が今の位置を中心にするため、クロップのオービットの注視点をサイトの箱の中心へ置き直す。2026-11-06)。"
     steps:
       - "どの取っ手からも 40px 以上離れた canvas の点で、左ドラッグで右へ 100px。"
       - "口 C の face:x+ の onScreen を読む。偽(前の操作で取っ手が画面の外へ出た)なら「全体を表示」を押して落ち着くのを待ち、もう一度読む。face:x+ の上で Shift + 左ドラッグで右へ 100px。"
@@ -219,7 +219,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §9.6"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Deep 棟で手順 C。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Deep 棟で手順 C の後に view-fit を押して落ち着くのを待つ(入れたときの箱が今の位置を中心にするため、クロップのオービットの注視点をサイトの箱の中心へ置き直す。2026-11-06)。"
     steps:
       - "face:x+ を 3 割の所まで D。x の上端が 8 以上なら 2 割の所まで D し直す。落ち着くのを待ち、要求の記録の数を R0 とする。"
       - "canvas の中央の点群へホイールで前へ進める(段 3 以上のノードが読まれるまで、最大 20 段)。落ち着くのを待つ。"
@@ -442,12 +442,12 @@ cases:
     design_ref: "functional-design.md §9.11, §9.7"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。地図棟(§2.12)を開いて落ち着くのを待つ。"
     steps:
-      - "口 F の drawn.crop(以下 口 M)を読む。crop-toggle を入れ、口 M と口 C の box を読む(B0)。"
+      - "口 F の drawn.crop(以下 口 M)を読む。crop-toggle を入れて口 M を読み、crop-reset を押して箱を地図に収まるサイトの箱にし、口 M と口 C の box を読む(B0)。"
       - "口 M の corner:++ の位置を押し、x へ −40 px・y へ +30 px(画面)まで 10 回に分けて動かす(離さない)。口 C の box と crops を読む。"
       - "離す。口 C の box・口 M・crops を読む。地図の箱の外の点を押して 50 px 動かして離し、口 C の box と floorMap().drawn.view を読む。"
       - "crop-toggle を切り、口 M を読む。"
     expected:
-      - "入れる前の口 M が null。入れると口 M の handles が corner 4・edge 4・rotate 1 の 9 個で、rotate が edge:y+ の 30 px(±1)上にある。"
+      - "入れる前の口 M が null。入れると口 M の handles が corner 4・edge 4・rotate 1 の 9 個になる。リセットの後(yaw 0)は rotate が edge:y+ の 30 px(±1)上にある。"
       - "動かしている間に口 C の box が B0 と違い、crops の箱は B0 のまま。"
       - "離した後の box は yaw と z の中心・高さの辺が B0 と同じで、x・y の辺が B0 より小さく、向かいの隅(局所の (−, −))のサイト座標が B0 と ±0.01 m で一致する。crops の箱が口 C の box と同じ。口 M の corner:++ が押して動かした先の ±2 px にある。"
       - "箱の外のドラッグでは box が変わらず、view の中心が動く。"
@@ -460,7 +460,7 @@ cases:
     status: active
     priority: high
     design_ref: "functional-design.md §9.11"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。地図棟(§2.12)を開いて落ち着くのを待ち、crop-toggle を入れる。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。地図棟(§2.12)を開いて落ち着くのを待ち、crop-toggle を入れて crop-reset を押す。"
     steps:
       - "口 C の box を B0 と控える。口 M の rotate を押し、地図の箱の中心の px の周りに反時計回りに 90° の所(中心から見て左)まで 10 回に分けて動かして離す。口 C の box・crops・口 M を読む。"
       - "もう一度 rotate を押し、少し回したところで Escape を押してから離す。口 C の box と crops を読む。"

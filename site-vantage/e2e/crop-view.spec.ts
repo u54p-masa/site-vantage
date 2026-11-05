@@ -48,10 +48,12 @@ async function launch(caseId: string, extra: boolean): Promise<AppHandle> {
   return a;
 }
 
-/** 手順 C(クロップを入れる)。 */
+/** 手順 C(クロップを入れ、箱をリセットしてサイトの箱にする。test-functional.md §2.8。2026-11-06 から入れたときの箱は今の位置を中心にした 10 × 10 × 3 m)。 */
 async function stepC(a: AppHandle): Promise<ProbeCrop> {
   await a.testId('crop-toggle').check();
   await a.testId('view-cropping').waitFor();
+  await a.testId('crop-reset').click();
+  await a.waitSettled();
   await waitStill(a);
   return crop(a);
 }
