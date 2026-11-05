@@ -194,7 +194,7 @@ test('区画の振り分けの見本 初めの起動で表示の区画が出て�
   for (const id of ['crop-toggle', 'floor-cut-toggle', 'show-pois', 'inference-open', 'bim-wall-thickness']) expect(ids.display).not.toContain(id);
   expect(ids.clip).toEqual(expect.arrayContaining(['crop-toggle', 'crop-reset', 'floor-cut-toggle', 'floor-cut-floor', 'floor-cut-height']));
   expect(ids.clip).not.toContain('point-budget');
-  expect(ids.poi).toContain('show-pois');
+  expect(ids.poi).not.toContain('show-pois');
   await expect(a.testId('right-section-settings')).toHaveCount(0);
   expect(ids.bim).toEqual(expect.arrayContaining(['bim-wall-thickness', 'bim-slab-thickness', 'bim-objects-settings']));
   expect(ids.aiLabel).toContain('inference-open');

@@ -5,7 +5,7 @@
 
 cases:
   - id: FT-1900
-    title: POIツールの区画が開き、POI を表示の切り替えが表示の設定から POIツールへ移っている
+    title: POIツールの区画が開き、POI を表示の切り替えがどこにも無い(表示の入切は表示の木)
     origin: agent
     status: active
     priority: high
@@ -14,14 +14,12 @@ cases:
     precondition: "接続先: 偽。手順 L の後、Alpha 現場を開く。"
     steps:
       - "right-tool-poi の title を読む。"
-      - "手順 RT で settings の区画を開き、show-pois を探す。"
+      - "right-section-settings の数を読む。"
       - "手順 RT で poi の区画を開く。"
-      - "show-pois を外し、もう一度入れる。"
     expected:
       - "title が「POIツール」。"
-      - "right-section-settings に show-pois が無い。"
-      - "right-section-poi に poi-tools が見え、show-pois がある。"
-      - "外すと poi-tools-status に表示を切っている旨が出て 3D の印が 0 件、入れると一覧が戻る。"
+      - "right-section-settings は無い。"
+      - "right-section-poi に poi-tools が見え、show-pois は無い(functional-design.md §31)。"
     cleanup: "§2.6"
 
   - id: FT-1901

@@ -9,12 +9,13 @@ import { DatasetList } from './dataset-list.ts';
 import { InstancePanel } from './instance-panel.ts';
 import { disabledLeftSections, leftPanelParts, shownLeftSection } from './left-toolbar-layout.ts';
 import { LoginSection } from './login-section.ts';
+import { PoiTree } from './poi-tree.ts';
 import { SiteList } from './site-list.ts';
 
 @Component({
   selector: 'sv-left-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [InstancePanel, LoginSection, SiteList, DatasetList],
+  imports: [InstancePanel, LoginSection, SiteList, DatasetList, PoiTree],
   template: `
     <div class="section" data-testid="left-section-site" [hidden]="shown() !== 'site'">
       <sv-instance-panel />
@@ -30,6 +31,9 @@ import { SiteList } from './site-list.ts';
       @if (parts().sites) {
         <sv-dataset-list class="grow" />
       }
+    </div>
+    <div class="section" data-testid="left-section-poi" [hidden]="shown() !== 'poi'">
+      <sv-poi-tree class="grow" />
     </div>
   `,
   styles: `
@@ -48,5 +52,5 @@ export class LeftPanel {
     return leftPanelParts({ selected: s !== null, loggedIn: s?.auth === 'loggedIn', offlineSites: this.#site.sites().length > 0 || this.#site.selectedSite() !== null });
   });
   /** 出している節(左パネルは開いているときだけ置かれる)。 */
-  protected readonly shown = computed<LeftSectionId>(() => shownLeftSection(this.#settings.settings().panels.left.section, disabledLeftSections(this.parts())));
+  protected readonly shown = computed<LeftSectionId>(() => shownLeftSection(this.#settings.settings().panels.left.section, disabledLeftSections(this.parts(), this.#site.selectedSite() !== null)));
 }

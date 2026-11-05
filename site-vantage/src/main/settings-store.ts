@@ -29,6 +29,7 @@ import { checkTiledConditions, readTiledSettings } from '../shared/mesh-tiled-ap
 import { applyPlateSettingsPatch, readPlateSettings } from '../shared/plate-api.ts';
 import { applyCropPatch, readCropRows } from '../shared/crop.ts';
 import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
+import { applyPoiFilterPatch, readPoiFilterRows } from '../shared/poi-filter.ts';
 import { filterSiteRows } from '../shared/site-rows.ts';
 import { isCacheLimit } from '../shared/cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, isMeasureDigit } from '../shared/measure.ts';
@@ -129,7 +130,8 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     dollhouses: readDollhouseRows(o['dollhouses'], instanceIds),
     cacheLimits: readCacheLimits(o['cacheLimits']),
     measureDigits: readMeasureDigits(o['measureDigits']),
-    showPois: typeof o['showPois'] === 'boolean' ? o['showPois'] : DEFAULT_SETTINGS.showPois,
+    // 前の版の showPois は読み捨てる(詳細設計 §31.2)。
+    poiFilters: readPoiFilterRows(o['poiFilters'], instanceIds),
     model3d: readModel3d(o['model3d']),
     aiLabel: readAiLabelSettings(o['aiLabel']),
     mesh: readMeshSettings(o['mesh']),
@@ -254,7 +256,7 @@ export class SettingsStore {
       dollhouses: patch.dollhouse === undefined ? cur.dollhouses : applyDollhousePatch(cur.dollhouses, patch.dollhouse),
       cacheLimits: { ...cur.cacheLimits, ...patch.cacheLimits },
       measureDigits: patch.measureDigits ?? cur.measureDigits,
-      showPois: patch.showPois ?? cur.showPois,
+      poiFilters: patch.poiFilter === undefined ? cur.poiFilters : applyPoiFilterPatch(cur.poiFilters, patch.poiFilter),
       model3d: {
         ...cur.model3d,
         ...(patch.model3d?.autoPreview === undefined ? {} : { autoPreview: patch.model3d.autoPreview }),
@@ -280,8 +282,9 @@ export class SettingsStore {
   setInstances(instances: readonly InstanceRecord[]): void {
     this.#instances = [...instances];
     const ids = new Set(instances.map((i) => i.id));
-    const { crops, dollhouses } = this.#settings;
-    if ([...crops, ...dollhouses].some((r) => !ids.has(r.instanceId))) this.#settings = { ...this.#settings, crops: filterSiteRows(crops, ids), dollhouses: filterSiteRows(dollhouses, ids) };
+    const { crops, dollhouses, poiFilters } = this.#settings;
+    if ([...crops, ...dollhouses, ...poiFilters].some((r) => !ids.has(r.instanceId)))
+      this.#settings = { ...this.#settings, crops: filterSiteRows(crops, ids), dollhouses: filterSiteRows(dollhouses, ids), poiFilters: filterSiteRows(poiFilters, ids) };
     this.#save();
   }
 

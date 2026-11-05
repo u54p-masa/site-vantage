@@ -122,7 +122,6 @@
     "customHeight": "任意の高さ",
     "ceilingValue": "{height} m",
     "floorsFailed": "階の情報を読めません。",
-    "showPois": "POI を表示",
     "cropTitle": "点群を箱で切り取って表示する",
     "cropResetTitle": "箱をサイトの範囲に戻す"
   },
@@ -174,7 +173,8 @@
     "measureSaveFailed": "計測を保存できませんでした。次に計測を変えたときにもう一度保存します。",
     "measureLoadFailed": "保存した計測を読めなかったので、空の一覧で始めました。",
     "login": "ログイン",
-    "panoViewFailed": "パノラマの写真を読めませんでした。"
+    "panoViewFailed": "パノラマの写真を読めませんでした。",
+    "poiFilterSaveFailed": "POI の表示の設定を保存できませんでした。"
   },
   "errors": {
     "network": "通信できません。接続を確認してください。",
@@ -469,7 +469,6 @@
     "countFiltered": "POI({shown} / {total})",
     "filter": "POI を絞り込む",
     "none": "サイトを選ぶと POI が出ます。",
-    "off": "POI を表示していません。右パネルの表示の設定で切り替えます。",
     "loading": "POI を読み込んでいます…",
     "empty": "このサイトに POI はありません。",
     "noMatch": "絞り込みに一致する POI がありません。",
@@ -2043,7 +2042,8 @@
     "label": "左パネルの節",
     "section": {
       "site": "接続先とサイト",
-      "dataset": "データセット"
+      "dataset": "データセット",
+      "poi": "POI"
     }
   },
   "rightToolbar": {
@@ -2071,7 +2071,6 @@
     "countFiltered": "POIツール({shown} / {total})",
     "refresh": "一覧を読み直す",
     "none": "サイトを選ぶと POI が出ます。",
-    "off": "POI を表示していません。上の「POI を表示」で切り替えます。",
     "loading": "POI を読み込んでいます…",
     "empty": "このサイトに POI はありません。",
     "noMatch": "絞り込みに一致する POI がありません。",
@@ -2155,5 +2154,17 @@
     "batchFailed": "更新できませんでした。",
     "batchDone": "{count} 件の POI を更新しました。",
     "batchDoneNoCount": "POI を更新しました。"
+  },
+  "poiTree": {
+    "title": "POI",
+    "count": "表示 {shown} / {total} 件",
+    "all": "すべて",
+    "unnamed": "(名前なし)",
+    "ungrouped": "グループなし",
+    "untyped": "種類なし",
+    "noSite": "サイトを開くと POI のグループと種類が出ます。",
+    "loading": "POI を読み込んでいます…",
+    "error": "POI を読み込めませんでした。右パネルの POIツールから再試行できます。",
+    "empty": "POI がありません。"
   }
 }

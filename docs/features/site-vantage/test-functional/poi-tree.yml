@@ -1,0 +1,95 @@
+# test-functional.yml の分割パーツ(POI の表示の木。FT-2000〜FT-2019)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。節を開く手順 LT は §2.15、表示の木は §2.16。cleanup はすべて §2.6。
+# 正常系の主なケースだけを置く(異常系・負荷は後の段)。
+
+cases:
+  - id: FT-2000
+    title: サイトを開く前は POI の節を押せず、開くと木が名前の順に件数付きで出て、既定はどれも外れて印が無い
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-920, AC-921, AC-922, AC-925"
+    design_ref: "functional-design.md §31.3, §31.4, §31.6"
+    precondition: "接続先: 偽。言語は日本語。手順 L の後(サイトを開く前)。"
+    steps:
+      - "left-tool-poi の disabled を読む。"
+      - "Alpha 現場を開いて落ち着くまで待ち、手順 LT で poi を開く。poi-tree-group と poi-tree-type の data-key と名前と件数を上から読み、poi-tree-check の checked と indeterminate を読む。見出しの件数を読む。試験の口の印の数を読む。"
+      - "手順 RT で poi を開き、show-pois の数と poi-tool-row の数を読む。"
+    expected:
+      - "left-tool-poi は disabled。"
+      - "left-tool-poi は押せる。グループは 動線(階段 1)・防災設備(消火器 1・非常口 1)・グループなし(種類なし 1)の順。どのチェックも checked と indeterminate が偽。見出しは「表示 0 / 4 件」。印は 0 件。"
+      - "show-pois は 0 件。poi-tool-row は 4 件(入切に関わらず全件)。"
+    cleanup: "§2.6"
+
+  - id: FT-2001
+    title: 種類のチェックで印が出入りし、グループのチェックで下がまとめて入切され、一部だけなら中間の見た目になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-923"
+    design_ref: "functional-design.md §31.5"
+    precondition: "FT-2000 の後(Alpha 現場、poi の節を開いている)。"
+    steps:
+      - "種類 消火器(t601)のチェックを押す。印の ID と、グループ 防災設備(g701)と poi-tree-all のチェックの状態を読む。"
+      - "グループ 防災設備(g701)のチェックを押す。印の ID とグループのチェックの状態を読む。"
+      - "グループ 防災設備をもう一度押す。印の ID を読む。"
+      - "poi-tree-all を押す。印の数と見出しを読む。"
+    expected:
+      - "印は 501 だけ。g701 と poi-tree-all は indeterminate が真。"
+      - "印は 501・502。g701 は checked が真で indeterminate が偽。"
+      - "印は 0 件。"
+      - "印は 4 件。見出しは「表示 4 / 4 件」。"
+    cleanup: "§2.6"
+
+  - id: FT-2002
+    title: 入切はサイトごとに覚え、起動し直すと同じサイトで同じ入切になり、別のサイトは覚えていない状態のまま
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-924"
+    design_ref: "functional-design.md §31.6"
+    precondition: "接続先: 偽。手順 L の後、Alpha 現場を開いて手順 LT で poi を開く。"
+    steps:
+      - "種類 階段(t603)と 種類なし(untyped)のチェックを押す。settings.json の poiFilters を読む。"
+      - "Beta 倉庫を開き、poi-tree-check の checked を読む。"
+      - "アプリを閉じて同じ user-data で手順 L をやり直し、Alpha 現場を開いて手順 LT で poi を開く。印の ID とチェックの状態を読む。"
+    expected:
+      - "poiFilters に Alpha 現場の組で state が { types: [603], untyped: true } の行が 1 つある。"
+      - "どのチェックも外れている。"
+      - "印は 503・504。t603 と untyped は checked、t601・t602 は外れている。"
+    cleanup: "§2.6"
+
+  - id: FT-2003
+    title: 実 IVION のサイト RVCテスト２で表示の木が出て、すべてを入れると印が出る(読み取りだけ)
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-921, AC-923"
+    design_ref: "functional-design.md §31.4, §31.5"
+    precondition: "接続先: kke(dev-site-vantage)。手順 K でログインし、RVCテスト２を開く。"
+    steps:
+      - "手順 LT で poi を開き、poi-tree-group の数と見出しを読む。"
+      - "poi-tree-all を押し、印の数と見出しを読む。"
+    expected:
+      - "poi-tree-group は 1 件以上で、見出しは「表示 0 / m 件」(m は 1 以上)。"
+      - "印が 1 件以上で、見出しは「表示 m / m 件」。IVION への書き込みの要求が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-2004
+    title: 印はアイコンの四角で、ホバーで印の右に題名だけの名札が出て、選ぶと名札が残る(IVION と同じ描き方)
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-926, AC-927"
+    design_ref: "functional-design.md §31.7"
+    precondition: "接続先: 偽。言語は日本語。手順 L の後、Alpha 現場を開いて落ち着くまで待ち、showAllPois(§2.16)で印を全部出す。"
+    steps:
+      - "試験の口の印の数を読み、画面を残す(印の形を人が見る)。"
+      - "印 502 の上にマウスを乗せ、data-state が hover の poi-label の文字と位置を読む。"
+      - "印 502 を押し、マウスを印の無い所へ動かして poi-label を読む。"
+    expected:
+      - "印は 4 件。印はアイコンの四角(台と縁が無い)。"
+      - "poi-label の文字は「非常口」だけ(種類名を出さない)。名札の左端は印の中心より右で、名札の縦の中心は印の中心と 3 px 以内。"
+      - "poi-label(data-poi-id が 502)の data-state が selected で残る。"
+    cleanup: "§2.6"

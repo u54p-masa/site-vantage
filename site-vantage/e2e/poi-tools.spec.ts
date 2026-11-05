@@ -38,6 +38,8 @@ async function start(caseId: string, extra: readonly Record<string, unknown>[] =
   await h.loginWithMandate(fake!, fake!.F1, 'inst1');
   await h.openSite('Alpha 現場');
   await h.waitSettled();
+  // 印は既定で出さない(機能設計 §31.6)。印を使うケースのために全部入れる。
+  await h.showAllPois();
   await h.openSection('poi');
   await expect(h.testId('poi-tool-row').first()).toBeVisible();
   return h;
@@ -72,7 +74,8 @@ test('POIツール(見本) 区画・一覧の並び・絞り込み・並べ替�
   const a = await start('poi-tools-list');
   // FT-1900: 区画の名前と、POI を表示の置き場所。
   await expect(a.testId('right-tool-poi')).toHaveAttribute('title', 'POIツール');
-  await expect(a.testId('right-section-poi').getByTestId('show-pois')).toBeVisible();
+  // 「POI を表示」は除いた(機能設計 §31)。
+  await expect(a.testId('right-section-poi').getByTestId('show-pois')).toHaveCount(0);
   await expect(a.testId('right-section-settings')).toHaveCount(0);
   // FT-1901: 元の並び(グループ名 → 種別名 → タイトル → ID)。内部の POI と位置未登録の POI は出ない。
   await expect(a.testId('poi-tools-head')).toContainText('POIツール(4)');

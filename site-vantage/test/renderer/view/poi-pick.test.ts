@@ -34,15 +34,16 @@ describe('UT-646 projectPois は近平面の手前と遠平面の奥を除き、
   });
 });
 
-describe('UT-647 pickPoi は印の円の中で重なりの順の最も手前を返す', () => {
-  it('a. 通常の印は 14 px で当たり 14.01 px で外れる', () => {
-    expect(pickPoi([{ id: 1, x: 100, y: 100 }], 114, 100, null)).toBe(1);
-    expect(pickPoi([{ id: 1, x: 100, y: 100 }], 114.01, 100, null)).toBeNull();
+describe('UT-647・UT-4041 pickPoi は印の四角(一辺 32 px)の中で重なりの順の最も手前を返す(IVION と同じ四角のアイコン。詳細設計 §31.8)', () => {
+  it('a. 中心から ±16 px で当たり 16.01 px で外れる。角(16, 16)も当たる', () => {
+    expect(pickPoi([{ id: 1, x: 100, y: 100 }], 116, 100, null)).toBe(1);
+    expect(pickPoi([{ id: 1, x: 100, y: 100 }], 116.01, 100, null)).toBeNull();
+    expect(pickPoi([{ id: 1, x: 100, y: 100 }], 116, 116, null)).toBe(1);
   });
 
-  it('b. 選択中の印は 18 px で当たり 18.01 px で外れる', () => {
-    expect(pickPoi([{ id: 1, x: 100, y: 100 }], 100, 118, 1)).toBe(1);
-    expect(pickPoi([{ id: 1, x: 100, y: 100 }], 100, 118.01, 1)).toBeNull();
+  it('b. 選択中でも大きさは同じ', () => {
+    expect(pickPoi([{ id: 1, x: 100, y: 100 }], 100, 116, 1)).toBe(1);
+    expect(pickPoi([{ id: 1, x: 100, y: 100 }], 100, 116.01, 1)).toBeNull();
   });
 
   it('c. 重なった 2 件は列の後ろ。d. 印が無ければ null', () => {

@@ -117,7 +117,7 @@ cases:
     spec_file: site-vantage/test/main/settings-store.test.ts
     implemented: true
     input: "空の userData で読む"
-    expected: "version 1、language と theme が null、instances と crops が空、panels が開で左 280・右 360 px(右の区画は settings。詳細設計 §22.2)、pointBudget が 8,000,000、pointSize が 2、cacheLimits が cloud 10・pano 1、measureDigits が length 3・area 2・angle 1、showPois が真、aiLabel が UT-1777 の既定、loadFailed が偽"
+    expected: "version 1、language と theme が null、instances と crops が空、panels が開で左 280・右 360 px(右の区画は settings。詳細設計 §22.2)、pointBudget が 8,000,000、pointSize が 2、cacheLimits が cloud 10・pano 1、measureDigits が length 3・area 2・angle 1、poiFilters が空(showPois は 2026-11-05 に除いた。§31.2)、aiLabel が UT-1777 の既定、loadFailed が偽"
 
   - id: UT-131
     type: blackbox
@@ -129,7 +129,7 @@ cases:
     design_ref: "detailed-design.md §2.1、detailed-design.md §9.2.3、requirements.md §3.5"
     spec_file: site-vantage/test/main/settings-store.test.ts
     implemented: true
-    input: "language・theme・panels・pointBudget・pointSize・measureDigits・showPois(偽)を変えて作り直す。インスタンスを選択し直す"
+    input: "language・theme・panels・pointBudget・pointSize・measureDigits を変えて作り直す。インスタンスを選択し直す"
     expected: "変えた値がそのまま読める。選択中のインスタンスとサイトはファイルに無い"
 
   - id: UT-132
@@ -142,8 +142,8 @@ cases:
     design_ref: "detailed-design.md §2.1、detailed-design.md §13.3.2、detailed-design.md §9.2.3"
     spec_file: site-vantage/test/main/settings-store.test.ts
     implemented: true
-    input: "pointBudget を 2,000,000・100,000,000・3,000,000・文字列、pointSize を 1・5・0・6・1.5、左の幅を 220・480・219・481、右の幅を 280・560・279・561、measureDigits の length を 1・4・0・5、area を 1・3・0・4、angle を 0・2・−1・3・1.5 にし、measureDigits そのものを文字列にし、showPois を false・'false'・0・null にする"
-    expected: "1. pointBudget の 2,000,000 と 100,000,000、pointSize の 1 と 5、幅の 220・480・280・560、length の 1・4、area の 1・3、angle の 0・2、showPois の false はそのまま。2. 他はその項目だけ既定(8,000,000・2・左 280・右 360・length 3・area 2・angle 1・showPois 真。measureDigits の 1 項目が外れても他の 2 項目は残り、文字列なら 3 項目とも既定)。3. どれでも loadFailed は偽"
+    input: "pointBudget を 2,000,000・100,000,000・3,000,000・文字列、pointSize を 1・5・0・6・1.5、左の幅を 220・480・219・481、右の幅を 280・560・279・561、measureDigits の length を 1・4・0・5、area を 1・3・0・4、angle を 0・2・−1・3・1.5 にし、measureDigits そのものを文字列にし、前の版の showPois を false・true にする"
+    expected: "1. pointBudget の 2,000,000 と 100,000,000、pointSize の 1 と 5、幅の 220・480・280・560、length の 1・4、area の 1・3、angle の 0・2 はそのまま。showPois は読み捨てる。2. 他はその項目だけ既定(8,000,000・2・左 280・右 360・length 3・area 2・angle 1。measureDigits の 1 項目が外れても他の 2 項目は残り、文字列なら 3 項目とも既定)。3. どれでも loadFailed は偽"
 
   - id: UT-133
     type: blackbox
@@ -194,8 +194,8 @@ cases:
     design_ref: "detailed-design.md §2.1、detailed-design.md §13.3.2、functional-design.md §1.3、detailed-design.md §9.2.3"
     spec_file: site-vantage/test/main/settings-store.test.ts
     implemented: true
-    input: "a. pointBudget が 3,000,000 b. pointSize が 6 c. 左の幅が 481 d. pointBudget が 16,000,000 e. measureDigits が length 5・area 2・angle 1 f. measureDigits が length 4・area 1・angle 0 g. showPois が 'false'・0・null h. showPois が false"
-    expected: "a・b・c・e・g は invalidArgument でファイルが変わらない。d・f・h は {settings: 反映後の設定, saved: true} を返して保存する"
+    input: "a. pointBudget が 3,000,000 b. pointSize が 6 c. 左の幅が 481 d. pointBudget が 16,000,000 e. measureDigits が length 5・area 2・angle 1 f. measureDigits が length 4・area 1・angle 0 g. showPois が false・true・'false'(除いたキー)"
+    expected: "a・b・c・e・g は invalidArgument でファイルが変わらない。d・f は {settings: 反映後の設定, saved: true} を返して保存する"
 
   - id: UT-137
     type: blackbox

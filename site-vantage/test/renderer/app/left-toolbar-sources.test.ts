@@ -34,12 +34,13 @@ describe('左ツールバーの部品', () => {
     expect(existsSync(join(ROOT, 'app/poi-list.ts'))).toBe(false);
   });
 
-  it('UT-3222 <sv-left-panel> は 2 つの節を隠して置いたままにし、出し分けは leftPanelParts で決める', () => {
+  it('UT-3222 <sv-left-panel> は 3 つの節を隠して置いたままにし、出し分けは leftPanelParts で決める', () => {
     const src = read('app/left-panel.ts');
     const tpl = src.slice(src.indexOf('template:'), src.indexOf('styles:'));
-    for (const id of ['site', 'dataset']) expect(tpl).toContain(`data-testid="left-section-${id}" [hidden]="shown() !== '${id}'"`);
+    for (const id of ['site', 'dataset', 'poi']) expect(tpl).toContain(`data-testid="left-section-${id}" [hidden]="shown() !== '${id}'"`);
     const site = tpl.slice(tpl.indexOf('left-section-site'), tpl.indexOf('left-section-dataset'));
-    const dataset = tpl.slice(tpl.indexOf('left-section-dataset'));
+    const dataset = tpl.slice(tpl.indexOf('left-section-dataset'), tpl.indexOf('left-section-poi'));
+    expect(tpl.slice(tpl.indexOf('left-section-poi'))).toContain('<sv-poi-tree');
     for (const tag of ['<sv-instance-panel', '<sv-login-section', '<sv-site-list']) expect(site).toContain(tag);
     expect(dataset).toContain('<sv-dataset-list');
     expect(tpl).not.toContain('sv-poi-list');
@@ -52,10 +53,10 @@ describe('左ツールバーの部品', () => {
     const en = dict('en')['leftToolbar'] as { label: string; section: Record<string, string> };
     for (const d of [ja, en]) {
       expect(d.label.length).toBeGreaterThan(0);
-      expect(Object.keys(d.section)).toEqual(['site', 'dataset']);
+      expect(Object.keys(d.section)).toEqual(['site', 'dataset', 'poi']);
       for (const v of Object.values(d.section)) expect(v.length).toBeGreaterThan(0);
     }
     expect(ja.label).not.toBe(en.label);
-    for (const id of ['site', 'dataset']) expect(ja.section[id]).not.toBe(en.section[id]);
+    for (const id of ['site', 'dataset', 'poi']) expect(ja.section[id]).not.toBe(en.section[id]);
   });
 });

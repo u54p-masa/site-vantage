@@ -125,6 +125,22 @@ export class AppHandle {
     return closeLeftPanel(this.page);
   }
 
+  /**
+   * POI の印を全部出す(機能試験仕様 §2.16。既定は全部非表示)。サイトを開いた後に呼ぶ。表示の木の節で「すべて」を入れ、元の節へ戻す。
+   * 表示の木が出るまで(POI の読み込みが済むまで)待つ。すでに全部入っていれば何もしない。
+   */
+  async showAllPois(): Promise<void> {
+    const pressed = this.page.locator('[data-testid^="left-tool-"][aria-pressed="true"]');
+    const before = (await pressed.count()) === 0 ? null : ((await pressed.first().getAttribute('data-testid')) ?? '').replace('left-tool-', '');
+    await this.openLeftSection('poi');
+    const all = this.testId('poi-tree-all').getByTestId('poi-tree-check');
+    await expect(all).toBeVisible({ timeout: WAIT_MS });
+    if (!(await all.isChecked())) await all.click();
+    await expect(all).toBeChecked();
+    if (before === null) await this.closeLeftPanel();
+    else if (before !== 'poi') await this.openLeftSection(before as LeftSectionName);
+  }
+
   /** 手順 A。インスタンスの一覧は接続先とサイトの節にあるので、先にその節を出す。 */
   async addInstance(url: string, name?: string): Promise<void> {
     await this.openLeftSection('site');
@@ -274,7 +290,7 @@ function logFiles(dir: string): string[] {
 }
 
 /** 左パネルの節の ID(src/shared/left-sections.ts の LEFT_SECTIONS。機能設計 §23.3)。 */
-export type LeftSectionName = 'site' | 'dataset';
+export type LeftSectionName = 'site' | 'dataset' | 'poi';
 
 /** 手順 LT: 左ツールバーで節を開く(機能試験仕様 §2.15、詳細設計 §24.7)。すでに出ていれば何もしない。節の中身が見えるまで待つ。 */
 export async function openLeftSection(page: Page, id: LeftSectionName): Promise<void> {

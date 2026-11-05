@@ -460,7 +460,7 @@ cases:
 
   - id: UT-3460
     type: blackbox
-    title: "右パネルの POI の区画は sv-poi-tools を置き、POI を表示の切り替えは設定パネルから POIツールへ移っている"
+    title: "右パネルの POI の区画は sv-poi-tools を置き、POI を表示の切り替えは持たない(表示の入切は表示の木。§31)"
     origin: agent
     status: active
     priority: high
@@ -469,7 +469,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/poi-tools-sources.test.ts
     implemented: true
     input: "right-panel.ts・settings-panel.ts・poi-tools.ts の原文"
-    expected: "right-panel に <sv-poi-tools />、settings-panel に show-pois が無く、poi-tools に show-pois と §26.6 のテスト ID がある"
+    expected: "right-panel に <sv-poi-tools />、settings-panel.ts が無く、poi-tools に §26.6 のテスト ID があり show-pois が無い"
 
   - id: UT-3461
     type: blackbox

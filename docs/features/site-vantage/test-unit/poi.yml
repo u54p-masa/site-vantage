@@ -14,7 +14,7 @@ cases:
     spec_file: site-vantage/test/main/poi-source.test.ts
     implemented: true
     input: "実データの形の 3 行(icon が相対パス・null・欠落)に visibility_check と attributes を付けて渡す"
-    expected: "1. id・typeId・location・titles・descriptions・iconId・importance・updatedAt と、POIツールの attributes・entityId・orientation・groupRead・groupWrite・canWrite(詳細設計 §26.1)を持つ。2. location が scs_location の 3 つの値。3. icon が null と欠落の行は iconId が null。4. 値の直列化に visibility_check・icon の文字列が無く、属性は文字列の値だけ"
+    expected: "1. id・typeId・location・titles・descriptions・iconId・importance・updatedAt と、POIツールの attributes・entityId・orientation・groupRead・groupWrite・canWrite(詳細設計 §26.1)と visibilityCheck(§31.8)を持つ。2. location が scs_location の 3 つの値。3. icon が null と欠落の行は iconId が null。4. 値の直列化に visibility_check・icon の文字列が無く、属性は文字列の値だけ"
 
   - id: UT-601
     type: blackbox
@@ -370,7 +370,7 @@ cases:
 
   - id: UT-647
     type: blackbox
-    title: "pickPoi は印の円の中で重なりの順の最も手前を返す"
+    title: "pickPoi は印の四角の中で重なりの順の最も手前を返す(2026-11-05 に円から四角へ。§31.8)"
     origin: agent
     status: active
     priority: high
@@ -379,7 +379,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/poi-pick.test.ts
     implemented: true
     input: "a. 通常の印の中心から 14 px と 14.01 px b. 選択中の印の中心から 18 px と 18.01 px c. 同じ位置に重なった 2 件(列の後ろがホバー中) d. 印を出していない"
-    expected: "a は 14 px で当たり 14.01 px で外れる。b は 18 px で当たり 18.01 px で外れる。c は列の後ろの 1 件。d は null"
+    expected: "a は中心から 16 px と角で当たり 16.01 px で外れる。b は選択中も同じ。c は列の後ろの 1 件。d は null"
 
   - id: UT-648
     type: blackbox
@@ -397,7 +397,7 @@ cases:
   # 9.4 レンダラのサービス
   - id: UT-660
     type: blackbox
-    title: "handle があり showPois が真になった時点で pois:list を呼ぶ"
+    title: "handle がある時点で pois:list を呼ぶ(showPois の条件は 2026-11-05 に除いた。§31.5)"
     origin: agent
     status: active
     priority: high
@@ -405,7 +405,7 @@ cases:
     design_ref: "detailed-design.md §9.4.8、functional-design.md §8.4.7、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/services/poi.service.test.ts
     implemented: true
-    input: "a. handle が null で showPois が真 b. handle 1 で showPois が偽 c. b から showPois を真にする d. handle 1・showPois 真で始める"
+    input: "a. handle が null b. handle を 1 にする d. handle 1 で始める"
     expected: "a・b は pois:list を呼ばない。c・d は handle 1 で 1 回呼び、届いた一覧が状態に入りビューの印が出る"
 
   - id: UT-661
@@ -418,7 +418,7 @@ cases:
     design_ref: "detailed-design.md §9.4.8、detailed-design.md §9.2.4、functional-design.md §8.5、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/services/poi.service.test.ts
     implemented: true
-    input: "一覧・選択・ホバー・絞り込み・画像・知らせを持つ状態で a. handle を 2 にする b. handle を null にする c. showPois を偽にする。別に、pois:list と poi:icon の応答を止めたまま a〜c を行ってから応答を返す"
+    input: "一覧・選択・ホバー・絞り込み・画像・知らせを持つ状態で a. handle を 2 にする b. handle を null にする。別に、pois:list と poi:icon の応答を止めたまま a・b を行ってから応答を返す"
     expected: "1. どれも一覧・選択・ホバー・絞り込みの文字・知らせが空になり、ビューの印が空になる。2. 行の画像の URL が revokeObjectURL で解かれる。3. 遅れた応答は状態にもビューにも入らない。4. c の後は pois:list を呼ばない"
 
   - id: UT-662
@@ -514,7 +514,7 @@ cases:
 
   - id: UT-669
     type: blackbox
-    title: "mergeSettings は showPois を併合する"
+    title: "mergeSettings は showPois を扱わない(2026-11-05 に除いた。§31.2)"
     origin: agent
     status: active
     priority: normal
@@ -522,8 +522,8 @@ cases:
     design_ref: "detailed-design.md §9.2.3、functional-design.md §8.4.7"
     spec_file: site-vantage/test/renderer/services/settings.service.test.ts
     implemented: true
-    input: "既定の設定へ a. {showPois: false} b. {pointSize: 3} を併合する"
-    expected: "a は showPois が偽で他が既定のまま。b は showPois が真のまま"
+    input: "既定の設定へ {pointSize: 3} を併合する"
+    expected: "pointSize が 3 で、値に showPois が無い"
 
   # 9.4.5〜9.4.7 ビュー
   - id: UT-680
@@ -567,7 +567,7 @@ cases:
 
   - id: UT-683
     type: blackbox
-    title: "印は showPois が真で視点が決まった後だけ出し、ホバーとクリックを当たり判定へつなぐ"
+    title: "印は視点が決まった後だけ出し、ホバーとクリックを当たり判定へつなぐ"
     origin: agent
     status: active
     priority: high
@@ -575,7 +575,7 @@ cases:
     design_ref: "detailed-design.md §9.4.5、detailed-design.md §9.4.6、functional-design.md §8.4.3、requirements.md §3.13"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "印の列を渡して a. 最初のデータセットの準備の前 b. 準備の後 c. b で showPois を偽にする。b でナビゲータの移動とクリックを印の上・印の無いところで起こし、Escape を フォーカスなし・text の input で送る"
+    input: "印の列を渡して a. 最初のデータセットの準備の前 b. 準備の後 c. b で印の列を空にする。b でナビゲータの移動とクリックを印の上・印の無いところで起こし、Escape を フォーカスなし・text の input で送る"
     expected: "1. a・c は印を出さず当たらない。b は出す。2. 移動は当たった ID と画面の位置を返す。3. 印の上のクリックは選択、無いところは選択を外す。4. Escape はフォーカスなしだけ選択を外す"
 
   - id: UT-684
@@ -602,7 +602,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/poi-layer.test.ts
     implemented: true
     input: "WebGL を持たない three の Scene で、(1,000,000.5, 2,000,000.25, 10) と (1,000,010.5, 2,000,000.25, 12) の 2 件(区画 3 と無し、状態 通常と選択)を渡し、次に状態だけを変え、最後に空の列を渡す"
-    expected: "1. Points が 1 つで position が最小の角、頂点が (0, 0, 0) と (10, 0, 2)。2. 区画の属性が 3 と −1、状態が通常と選択。3. depthTest・depthWrite が偽、transparent が真、renderOrder が点群より後。4. 状態の変更で位置の属性を作り直さない。5. 空でバッファを捨てる"
+    expected: "1. Points が 1 つで position が最小の角、頂点が (0, 0, 0) と (10, 0, 2)。2. 区画の属性が 3 と −1、状態が通常と選択。3. depthTest が真(隠れない印は近平面へ置く。§31.8)・depthWrite が偽、transparent が真、aOcclude が 0 と 1、renderOrder が点群より後。4. 状態の変更で位置の属性を作り直さない。5. 空でバッファを捨てる"
 
   - id: UT-686
     type: blackbox
@@ -615,7 +615,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/constants.test.ts
     implemented: true
     input: "定数を読む"
-    expected: "印の直径 28・36 px、絵の四角 20 px、一覧の行の絵 16 px、アトラスの区画 64 px と並び 16 × 16、クリックの許す移動 4 px、視点の移動の距離 8 m と時間 500 ms"
+    expected: "印の四角の一辺 32 px(2026-11-05 に IVION にそろえた。§31.8)、一覧の行の絵 16 px、アトラスの区画 64 px と並び 16 × 16、クリックの許す移動 4 px、視点の移動の距離 8 m と時間 500 ms"
 
   # 9.1 画面の部品(原文を読む)
   - id: UT-700
@@ -633,7 +633,7 @@ cases:
 
   - id: UT-701
     type: blackbox
-    title: "POIツールの区画に「POI を表示」を置き(表示の設定から移した)、辞書に pois と poiDetail の節がある"
+    title: "「POI を表示」は除き(表示の入切は表示の木。§31)、辞書に pois と poiDetail の節がある"
     origin: agent
     status: active
     priority: normal
@@ -642,7 +642,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/app-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の poi-tools.ts・settings-panel.ts と 2 つの辞書を読む"
-    expected: "1. settings-panel.ts に show-pois が無く、poi-tools.ts のチェックボックスが showPois を表示し、変えると showPois だけの patch を出す(POIツール 詳細設計 §26.6)。2. ja と en の両方に pois と poiDetail の節があり、値が空でない"
+    expected: "1. settings-panel.ts が無く、poi-tools.ts に show-pois と showPois が無い(§31)。2. ja と en の両方に pois と poiDetail の節があり、値が空でなく、settings.showPois が無い"
 
   # ホワイトボックス
   - id: UT-W300
@@ -707,7 +707,7 @@ cases:
     design_ref: "detailed-design.md §9.4.8"
     spec_file: site-vantage/test/renderer/services/poi.service.test.ts
     implemented: true
-    input: "a. showPois を偽 → 真にしてから 1 回目と 2 回目の pois:list の応答を逆の順で返す b. 世代を進めた後に前の世代の poi:icon と復号が届く c. 同じ handle が続けて渡される"
+    input: "a. handle を 1 → 2 にしてから 1 回目と 2 回目の pois:list の応答を逆の順で返す b. 世代を進めた後に前の世代の poi:icon と復号が届く c. 同じ handle が続けて渡される"
     expected: "a は 2 回目の応答だけが入る。b は区画もビューも変わらず、行の画像の URL を作らない。c は世代を進めず pois:list を呼び直さない"
 
   - id: UT-W305

@@ -547,6 +547,7 @@ export class Backend implements IpcHandlers, SiteScopes {
   async settingsUpdate(patch: SettingsPatch): Promise<SettingsUpdated> {
     if (patch.crop !== undefined && this.#deps.instances.get(patch.crop.instanceId) === undefined) throw badArgument();
     if (patch.dollhouse !== undefined && this.#deps.instances.get(patch.dollhouse.instanceId) === undefined) throw badArgument();
+    if (patch.poiFilter !== undefined && this.#deps.instances.get(patch.poiFilter.instanceId) === undefined) throw badArgument();
     if (!this.#deps.settings.acceptsTiledPatch(patch)) throw badArgument();
     if (!this.#deps.settings.acceptsBimPatch(patch)) throw badArgument();
     if (patch.cacheLimits !== undefined) {

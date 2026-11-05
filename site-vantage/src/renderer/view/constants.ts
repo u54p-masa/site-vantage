@@ -17,11 +17,8 @@ export const MAX_DATASET_OPENS = 4;
 
 // ---- POI(詳細設計 §9.4.9) ----
 
-/** 印の直径(CSS px): 通常・選択中。 */
-export const POI_MARKER_PX = 28;
-export const POI_SELECTED_PX = 36;
-/** 台の中の絵の四角(CSS px)。 */
-export const POI_ICON_PX = 20;
+/** 印の四角の一辺(CSS px)。IVION Web の 3D 表示の印の大きさ(2026-11-05 に kke で約 32 px)にそろえ、状態と距離で変えない(詳細設計 §31.8)。 */
+export const POI_MARKER_PX = 32;
 /** 一覧の行の絵(CSS px)。 */
 export const POI_LIST_ICON_PX = 16;
 /** アトラスの 1 区画の px と、縦横の区画の数。 */
