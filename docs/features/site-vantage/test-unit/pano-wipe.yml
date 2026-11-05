@@ -1,0 +1,56 @@
+# test-unit.yml の分割パーツ(パノラマの切り替わりの演出。renderer の pano-wipe.ts)。帯は UT-4100〜UT-4119。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数に値を直接渡して試す(詳細設計 §31.4)。
+# 除外: view/pano-sphere.ts・pano-view-controller.ts の演出の WebGL と時刻の配線は単体試験で数えず、E2E の見本(e2e/pano-wipe.spec.ts)で見る。
+cases:
+  - id: UT-4100
+    type: blackbox
+    title: "所要は 1,000 ms、ぼかしの幅は 24 px"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-wipe.ts"
+    design_ref: "detailed-design.md §31.2"
+    spec_file: site-vantage/test/renderer/view/pano-wipe.test.ts
+    implemented: true
+    input: "PANO_WIPE_MS と PANO_WIPE_FEATHER_PX"
+    expected: "1000 と 24"
+
+  - id: UT-4101
+    type: whitebox
+    title: "easeInOutCubic は 0・0.5・1 を通り、前半 4t³・後半 1 − (−2t + 2)³ / 2、範囲の外と NaN を丸め、単調に増える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-wipe.ts"
+    design_ref: "detailed-design.md §31.3.1"
+    spec_file: site-vantage/test/renderer/view/pano-wipe.test.ts
+    implemented: true
+    input: "0・0.25・0.5・0.75・1・−1・2・NaN と、0〜1 を 0.01 刻み"
+    expected: "0・0.0625・0.5・0.9375・1・0・1・0。刻みの値は前の値以上"
+
+  - id: UT-4102
+    type: whitebox
+    title: "wipeProgress は経過 / 所要を 0〜1 に丸め、所要が 0 以下なら 1"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-wipe.ts"
+    design_ref: "detailed-design.md §31.3.1"
+    spec_file: site-vantage/test/renderer/view/pano-wipe.test.ts
+    implemented: true
+    input: "(経過, 所要) = (0, 1000)・(−5, 1000)・(250, 1000)・(1000, 1000)・(5000, 1000)・(0, 0)・(10, −1)・(NaN, 1000)"
+    expected: "0・0・0.25・1・1・1・1・0"
+
+  - id: UT-4103
+    type: whitebox
+    title: "wipeCircle は画面の中央を中心に、0 で半径 0、1 で対角の半分 + ぼかしの幅になり、画素比で描画の画素へ換える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-wipe.ts"
+    design_ref: "detailed-design.md §31.3.1"
+    spec_file: site-vantage/test/renderer/view/pano-wipe.test.ts
+    implemented: true
+    input: "a. 800 × 600・画素比 1 で割合 0・0.5・1 b. 画素比 2・0 c. 幅 −10・高さ 0・ぼかし −3 d. 300 × 400・ぼかし 0 e. 1280 × 720 の割合 1"
+    expected: "a. 中心 (400, 300)・ぼかし 24 で半径 0・262・524 b. 画素比 2 は中心 (800, 600)・半径 1048・ぼかし 48、0 は a と同じ c. すべて 0 d. 半径 250 e. 四隅までの距離が 半径 − ぼかし 以下"

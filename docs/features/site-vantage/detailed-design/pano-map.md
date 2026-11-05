@@ -235,13 +235,13 @@ export class PanoViewController {
 }
 ```
 
-- `enter`: `site.viewMode === 'dollhouse'` なら `site.setViewMode('normal', false)`。`site.navigator.cancel()` の後、`site.setLook(panoCamera(pano, look))`・`site.setPanoMode(true)`。球に写真と向きを当てて出す。
+- `enter`: `site.viewMode === 'dollhouse'` なら `site.setViewMode('normal', false)`。`site.navigator.cancel()` の後、`site.setLook(panoCamera(pano, look))`・`site.setPanoMode(true)`。球に写真と向きを当てて出す。別のパノラマから入るときの切り替わりの演出は §31.3.3。
 - 描くたび(`beforeEachRender`): 球を視点の位置へ、半径を `(near + far) / 2` に置く。
 - 入力(`attach`。window の捕捉の段で受け、canvas の上のものだけを見る):
   - パノラマの表示の間: `pointerdown`・`pointermove`・`pointerup`・`wheel`・`dblclick`・`contextmenu` を止める(`stopImmediatePropagation`、wheel と contextmenu は `preventDefault`)。左の押下からのドラッグで `dragLook`、ホイールで `wheelLook` して `site.setLook`。3 px 以内で離したら隣の印を `pickMarker` で探し、当たれば `events.pick(id)`。`keydown` は対象が入力の欄でなければ止め、Escape なら `events.back()`。
   - 点群の表示の間: 左の押下を 3 px 以内で離したとき(`pointerup`)と `dblclick` で `markerAt` が当たれば、その事象を止めて `events.visit(id)` を呼ぶ(押下は止めない。点群の操作のドラッグを妨げない)。`pointermove` は止めずに `markerAt` を `PanoDiscs.setHover` へ渡す。計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置の間(`deps.blocked()`)は印を受けない。
 - 印: 点群の表示では `setMarkers(cloud, neighbours, drawCloud)` の `cloud` を撮影位置に、パノラマの表示では `neighbours` を足元に、`PanoMarkers`(§15.10.4 の部品)の別の 1 組で描く。AI のラベル付けの層(§15.10.4)は表示するパノラマを同じ位置に描くので、その層が印を描いている間は `drawCloud` を偽にして描かず、ダブルクリックとメニューの当たりだけに使う。
-- AI のラベル付けの層の印は、状態を見せる間(AI のラベル付けで印を選ぶ間・実行の間)だけ出し、他の間は床の円盤(§21.4.12)だけを描く。パノラマの表示の間は出さず、「印」で隠した間も出さない(AI のラベル付けで印を選ぶ間は出す)。「印」で隠した間は `cloud` を空にして当たりにも使わない。
+- AI のラベル付けの層の印は、状態を見せる間(AI のラベル付けで印を選ぶ間・実行の間)だけ出し、他の間は床の円盤(§21.4.12)だけを描く。パノラマの表示の間は出さず、「ロケーションマーカー」(`pano-markers-toggle`)で隠した間も出さない(AI のラベル付けで印を選ぶ間は出す)。「ロケーションマーカー」(`pano-markers-toggle`)で隠した間は `cloud` を空にして当たりにも使わない。
 
 #### 21.4.4. `SiteViewController` に足すもの
 

@@ -422,6 +422,10 @@ export interface PanoViewProbe {
   /** ホバーの円盤と、飾り(球・カメラのアイコン・垂線)を出しているか。 */
   readonly hover: number | null;
   readonly decor: boolean;
+  /** パノラマ → パノラマの切り替わりの割合 0〜1(途中でなければ null。詳細設計 §31.3.3)。 */
+  readonly wipe: number | null;
+  /** 切り替わりの所要(ms)。 */
+  readonly wipeMs: number;
 }
 
 /** フロアマップの試験の口(詳細設計 §21.4.7)。drawn の座標は地図の canvas の CSS px。 */
@@ -454,6 +458,8 @@ export interface FloorMapProbe {
 export interface PanoMapRendererProbe {
   panoView(): PanoViewProbe | null;
   floorMap(): FloorMapProbe | null;
+  /** パノラマ → パノラマの切り替わりの所要(ms)を替える(試験だけ。0 で即座。詳細設計 §31.3.3)。 */
+  setPanoWipeMs(ms: number): void;
 }
 
 export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<PanoMapRendererProbe> {

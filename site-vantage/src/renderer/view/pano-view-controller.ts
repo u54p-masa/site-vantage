@@ -3,7 +3,8 @@
 // 入力は window の捕捉の段で受け、canvas の上のものだけを見る。パノラマの表示の間は 3D 表示のポインタ・ホイール・キーを止め
 // (選択・編集・メニュー・計測の点の追加を起こさない)、点群の表示の間は印の上の押下・クリック・ダブルクリックとホバーだけを見る
 // (印のクリックは点群の表示のまま撮影位置へ動く。機能設計 §20.3.7)。印は床の円盤(pano-discs.ts。mmview2 の高さ別表示の形)。
-// DOM と WebGL の配線なので単体試験のカバレッジに数えない(式は pano-look.ts、円盤の当たりは height-band.ts)。
+// パノラマ → パノラマの移動は、画面の中央から円が広がって次のパノラマが現れる(所要 wipeMs。詳細設計 §31.3.3、機能設計 §31.2)。
+// DOM と WebGL の配線なので単体試験のカバレッジに数えない(式は pano-look.ts と pano-wipe.ts、円盤の当たりは height-band.ts)。
 import type { Vec3Tuple } from '../../shared/ai-api.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
 import type { CloudCamera, Vec3 } from './cloud-camera.ts';
@@ -12,11 +13,12 @@ import { type ScreenDisc, pickDisc } from './height-band.ts';
 import { type DiscDraw, PanoDiscs } from './pano-discs.ts';
 import { type PanoLook, dragLook, panoCamera, wheelLook } from './pano-look.ts';
 import { PanoSphere } from './pano-sphere.ts';
+import { PANO_WIPE_MS, wipeCircle, wipeProgress } from './pano-wipe.ts';
 import type { SiteViewController } from './site-view-controller.ts';
 import type { ViewEngine } from './view-engine.ts';
 
 export interface PanoViewDeps {
-  readonly engine: Pick<ViewEngine, 'scene' | 'camera' | 'width' | 'height' | 'requestRender' | 'beforeEachRender' | 'pixelRatio'>;
+  readonly engine: Pick<ViewEngine, 'scene' | 'camera' | 'width' | 'height' | 'requestRender' | 'beforeEachRender' | 'onBeforeRender' | 'pixelRatio'>;
   readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind'>;
   readonly events: {
     /** パノラマの表示で隣の印を押した。 */
@@ -41,6 +43,12 @@ export class PanoViewController {
   #cloud: readonly DiscDraw[] = [];
   #neighbours: readonly DiscDraw[] = [];
   #drawCloud = true;
+  /** 切り替わりの途中(始めた時刻。performance.now() の ms)。 */
+  #wipe: { readonly start: number } | null = null;
+  /** 切り替わりの割合(試験の口。途中でなければ null)。 */
+  #wipeProgress: number | null = null;
+  /** パノラマ → パノラマの切り替わりの所要(ms。0 以下なら即座に切り替える)。 */
+  wipeMs = PANO_WIPE_MS;
   readonly #off: (() => void)[] = [];
 
   constructor(deps: PanoViewDeps) {
@@ -80,9 +88,14 @@ export class PanoViewController {
     this.#deps.engine.requestRender();
   }
 
-  /** パノラマの表示へ入る(点群の表示から、または別のパノラマから)。 */
+  /**
+   * パノラマの表示へ入る(点群の表示から、または別のパノラマから)。別のパノラマからで wipeMs が正なら、前の写真の上に円が広がって
+   * 新しい写真が現れる。切り替わりの途中なら、先にそれを終わらせて(今の行き先の写真だけにして)から次の切り替わりを始める。
+   */
   enter(pano: ViewPano, look: PanoLook, image: ImageBitmap): void {
     const site = this.#deps.site;
+    const wipe = this.#current !== null && this.wipeMs > 0 && this.#sphere.beginWipe();
+    if (!wipe) this.#endWipe();
     if (!site.panoOn && site.cameraKind === 'orbit') site.setCamera('firstPerson', false);
     site.navigator.cancel();
     this.#current = pano;
@@ -92,7 +105,43 @@ export class PanoViewController {
     this.#sphere.setImage(image);
     this.#sphere.setQuaternion(pano.quaternion);
     this.#sphere.visible = true;
+    if (wipe) this.#startWipe();
     this.#drawMarkers();
+  }
+
+  #startWipe(): void {
+    const w = { start: performance.now() };
+    this.#wipe = w;
+    this.#wipeProgress = 0;
+    this.#applyWipe(0);
+    this.#deps.engine.onBeforeRender((now) => {
+      if (this.#wipe !== w) return false;
+      const t = wipeProgress(now - w.start, this.wipeMs);
+      if (t >= 1) {
+        this.#endWipe();
+        return false;
+      }
+      this.#wipeProgress = t;
+      this.#applyWipe(t);
+      return true;
+    });
+  }
+
+  #applyWipe(t: number): void {
+    const { width, height, pixelRatio } = this.#deps.engine;
+    const c = wipeCircle(t, width, height, pixelRatio);
+    this.#sphere.setWipe(c.cx, c.cy, c.radius, c.feather);
+  }
+
+  #endWipe(): void {
+    this.#wipe = null;
+    this.#wipeProgress = null;
+    this.#sphere.endWipe();
+  }
+
+  /** 切り替わりの割合 0〜1(試験の口。途中でなければ null)。 */
+  get wipe(): number | null {
+    return this.#wipeProgress;
   }
 
   /** 今のパノラマの写真の差し替え(違う ID は捨てる)。 */
@@ -110,6 +159,7 @@ export class PanoViewController {
     if (this.#current === null) return;
     this.#current = null;
     this.#look = null;
+    this.#endWipe();
     this.#sphere.visible = false;
     this.#deps.site.setPanoMode(false);
     this.#drawMarkers();
