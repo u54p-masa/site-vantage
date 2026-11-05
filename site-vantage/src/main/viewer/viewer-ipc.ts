@@ -6,7 +6,7 @@ import { VIEWER_CHANNELS as C, isViewHandle, parseTiledMapRequest, parseViewPano
 import { type IpcRecord, createRegistrar } from '../ipc.ts';
 import type { ViewerService } from './viewer-service.ts';
 
-export type ViewerHandlers = Pick<ViewerService, 'panoramas' | 'panoImage' | 'floorMaps' | 'tiledMap'>;
+export type ViewerHandlers = Pick<ViewerService, 'panoramas' | 'panoImage' | 'floorMaps' | 'tiledMaps' | 'tiledMap'>;
 
 /** Result の失敗を運ぶ例外(createRegistrar が toResultError の値を写す)。 */
 class ViewerResultError extends Error {
@@ -41,6 +41,7 @@ export function registerViewerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () =
     return unwrap(handlers.panoImage(request));
   });
   handle(C.floorMaps, (v) => unwrap(handlers.floorMaps(h(v))));
+  handle(C.tiledMaps, (v) => unwrap(handlers.tiledMaps(h(v))));
   handle(C.tiledMap, (v) => {
     const request = parseTiledMapRequest(v);
     if (request === null) throw invalid();

@@ -36,6 +36,7 @@ updated: 2026-11-05
 | 23. 左パネルの左ツールバー | [functional-design/left-toolbar.md](functional-design/left-toolbar.md) |
 | 28. Ubuntu 向けの実行形式 | [functional-design/linux-package.md](functional-design/linux-package.md) |
 | 26. 右パネルの POIツール | [functional-design/poi-tools.md](functional-design/poi-tools.md) |
+| 37. 2D フロアマップの速い表示 | [functional-design/map-fast.md](functional-design/map-fast.md) |
 
 ## 1. アーキテクチャ設計
 

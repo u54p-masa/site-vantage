@@ -2,14 +2,15 @@
 // 形は kke の実物(IVION 12.1.6 の Web のビューワのミニマップ・平面図の通信、2026-11-04)で確かめた: 一覧は GET /api/site/{id}/tiled_maps、
 // タイルは storage_file_path(<サイト>/datasets_web/bundle_<UUID>/maps/building_<n>/maps-<k>.nvr)を、2〜3 番目の区間を prefix_in_site にした署名付き URL で読む。
 // .nvr のエントリ k が四分木(shared/tiled-map.ts)の幅優先の順のノード k の 256 px の RGBA の PNG。
+// 接続中は Web のビューワと同じく、末尾の目次(サイズ表とフッタ)を読んでから要るエントリだけを範囲の要求で読む(詳細設計 §37.3.1、機能設計 §37.3)。
 import { parseQuadtree } from '../../shared/tiled-map.ts';
 import type { TiledMapInfo } from '../../shared/viewer-api.ts';
-import { parseNvrContainer } from '../ai/nvr.ts';
+import { NVR_FOOTER_SIZE, parseNvrContainer } from '../ai/nvr.ts';
 import { IvionError } from '../ivion-client.ts';
 import type { ByteSink, PinSource } from '../site-session.ts';
 
-/** 階の .nvr の上限。 */
-export const TILED_MAP_MAX_BYTES = 64 * 1024 * 1024;
+/** 同時に読むエントリの数(詳細設計 §37.3.1)。 */
+export const TILED_FETCH_CONCURRENCY = 8;
 /** メモリに持つ階の数。 */
 export const VIEWER_TILED_KEEP = 2;
 /** 四分木の段の上限(kke は 5。これより深い地図は形の違いとして外す)。 */
@@ -113,24 +114,74 @@ export async function readTiledMapList(source: Pick<PinSource, 'readApi'>, pinne
   }
 }
 
-/** 接続中に階の .nvr を丸ごと読む(上限 TILED_MAP_MAX_BYTES)。 */
-export async function fetchTiledMap(source: Pick<PinSource, 'probe' | 'fetchTo'>, row: Pick<TiledMapRow, 'storagePath'>, signal: AbortSignal): Promise<Uint8Array> {
-  const ref = { sitePath: row.storagePath };
-  const probe = await source.probe(-1, ref);
-  if (!Number.isSafeInteger(probe.size) || probe.size <= 0 || probe.size > TILED_MAP_MAX_BYTES) throw new IvionError('invalid', { reason: 'length' });
-  const bytes = new Uint8Array(probe.size);
-  let offset = 0;
+/** ノード k のエントリの位置と長さ(詳細設計 §37.3.1)。 */
+export interface TiledIndex {
+  readonly offsets: readonly number[];
+  readonly sizes: readonly number[];
+}
+
+/** .nvr の先頭の印の長さ。 */
+const MAGIC_SIZE = 4;
+const TRAILER = [0x52, 0x56, 0x4e];
+
+/** 目次として読む末尾の長さ = フッタ + 4 × ノードの数。 */
+export function tiledIndexTail(nodeCount: number): number {
+  return NVR_FOOTER_SIZE + 4 * nodeCount;
+}
+
+/**
+ * 末尾 tail と全長 fileSize → 目次。tail の長さが tiledIndexTail(nodeCount) でない・末尾 3 バイトが RVN でない・件数が nodeCount でない・
+ * サイズ表の合計 + 4 がサイズ表の始まり(fileSize − tail の長さ)と違えば null。
+ */
+export function parseTiledIndex(tail: Uint8Array, fileSize: number, nodeCount: number): TiledIndex | null {
+  const length = tiledIndexTail(nodeCount);
+  if (tail.byteLength !== length || !Number.isSafeInteger(fileSize) || fileSize < MAGIC_SIZE + length) return null;
+  if (TRAILER.some((v, i) => tail[length - 3 + i] !== v)) return null;
+  const view = new DataView(tail.buffer, tail.byteOffset, length);
+  if (view.getUint32(4 * nodeCount + 32) !== nodeCount) return null;
+  const offsets: number[] = [];
+  const sizes: number[] = [];
+  let offset = MAGIC_SIZE;
+  for (let k = 0; k < nodeCount; k++) {
+    const size = view.getUint32(k * 4);
+    offsets.push(offset);
+    sizes.push(size);
+    offset += size;
+  }
+  return offset === fileSize - length ? { offsets, sizes } : null;
+}
+
+/** 範囲 [offset, offset + size) を大きさの決まったバイト列へ読む。長さが合わなければ invalid(length)。 */
+async function readRange(source: Pick<PinSource, 'fetchTo'>, sitePath: string, offset: number, size: number, signal: AbortSignal): Promise<Uint8Array> {
+  const bytes = new Uint8Array(size);
+  let at = 0;
   const sink: ByteSink = {
     async write(chunk) {
-      if (offset + chunk.byteLength > probe.size) throw new IvionError('invalid', { reason: 'length' });
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
+      if (at + chunk.byteLength > size) throw new IvionError('invalid', { reason: 'length' });
+      bytes.set(chunk, at);
+      at += chunk.byteLength;
     },
     async reset() {
-      offset = 0;
+      at = 0;
     },
   };
-  const got = await source.fetchTo(-1, ref, 0, probe.size, sink, signal);
-  if (got.length !== probe.size) throw new IvionError('invalid', { reason: 'length' });
+  const got = await source.fetchTo(-1, { sitePath }, offset, size, sink, signal);
+  if (got.length !== size || at !== size) throw new IvionError('invalid', { reason: 'length' });
   return bytes;
+}
+
+/** probe で全長を求め、末尾の目次を読む。全長が足りない・安全な整数でない・目次が合わなければ null。通信の失敗は投げる。 */
+export async function readTiledIndex(source: Pick<PinSource, 'probe' | 'fetchTo'>, row: Pick<TiledMapRow, 'storagePath' | 'nodeCount'>, signal: AbortSignal): Promise<TiledIndex | null> {
+  const probe = await source.probe(-1, { sitePath: row.storagePath });
+  const length = tiledIndexTail(row.nodeCount);
+  if (!Number.isSafeInteger(probe.size) || probe.size < MAGIC_SIZE + length) return null;
+  const tail = await readRange(source, row.storagePath, probe.size - length, length, signal);
+  return parseTiledIndex(tail, probe.size, row.nodeCount);
+}
+
+/** ノード node のエントリを読む(長さ 0 のエントリは読まずに空)。 */
+export async function fetchTiledEntry(source: Pick<PinSource, 'fetchTo'>, row: Pick<TiledMapRow, 'storagePath'>, index: TiledIndex, node: number, signal: AbortSignal): Promise<Uint8Array> {
+  const size = index.sizes[node] ?? 0;
+  if (size === 0) return new Uint8Array(0);
+  return readRange(source, row.storagePath, index.offsets[node]!, size, signal);
 }

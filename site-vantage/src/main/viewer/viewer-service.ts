@@ -6,9 +6,9 @@ import type { PanoRequest, PanoResponse } from '../ai/pano-protocol.ts';
 import type { PanoWorkerPort } from '../ai/ai-service.ts';
 import { fetchNvr, listPanoramas, type PanoImage, type PanoSourcePort } from '../ai/pano-source.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
-import { VIEW_PANO_WIDTH, type FloorMapList, type TiledMapRequest, type TiledMapTiles, type ViewPano, type ViewPanoImage, type ViewPanoImageRequest, type ViewPanoList } from '../../shared/viewer-api.ts';
+import { VIEW_PANO_WIDTH, type FloorMapList, type TiledMapInfo, type TiledMapRequest, type TiledMapTiles, type ViewPano, type ViewPanoImage, type ViewPanoImageRequest, type ViewPanoList } from '../../shared/viewer-api.ts';
 import { IvionError } from '../ivion-client.ts';
-import { VIEWER_TILED_KEEP, fetchTiledMap, readTiledMapList, splitTiledMap, tiledInfo, type TiledMapRow } from './tiled-map.ts';
+import { TILED_FETCH_CONCURRENCY, VIEWER_TILED_KEEP, fetchTiledEntry, readTiledIndex, readTiledMapList, splitTiledMap, tiledInfo, type TiledIndex, type TiledMapRow } from './tiled-map.ts';
 import { onlineGridmapReader, pinnedGridmapReader, readFloorMaps, type GridmapFiles, type GridmapReader, type GridmapSource } from './gridmap.ts';
 
 /** メモリに持つ .nvr の数(今と直前)。 */
@@ -61,8 +61,17 @@ interface SiteState extends ViewerOpenSite {
   tiled: Promise<ReadonlyMap<number, TiledMapRow>> | null;
   /** 画像 ID → .nvr(新しいものが後)。 */
   readonly nvr: Map<number, Uint8Array>;
-  /** 地図の ID → 分けたタイル(新しいものが後)。 */
-  readonly tiles: Map<number, readonly Uint8Array[]>;
+  /** 地図の ID → 目次(接続中の階だけ。詳細設計 §37.3.2)。 */
+  readonly indexes: Map<number, Promise<Result<TiledIndex>>>;
+  /** 地図の ID → 読んだタイル(新しいものが後。VIEWER_TILED_KEEP 階まで)。 */
+  readonly tiles: Map<number, Promise<Result<MapTiles>>>;
+}
+
+/** 1 階の読んだタイル。pinned は PIN のファイルを分けたもの(接続中で PIN に無ければ null)。 */
+interface MapTiles {
+  readonly pinned: readonly Uint8Array[] | null;
+  readonly bytes: Map<number, Uint8Array>;
+  readonly inflight: Map<number, Promise<Uint8Array | null>>;
 }
 
 const toView = (i: PanoImage): ViewPano => ({ imageId: i.imageId, datasetId: i.datasetId, position: i.position, quaternion: i.quaternion, hidden: i.hidden, floorZ: i.floorZ });
@@ -82,7 +91,7 @@ export class ViewerService implements ViewerBackendHooks {
 
   siteOpened(site: ViewerOpenSite): void {
     this.siteClosed();
-    this.#site = { ...site, abort: new AbortController(), list: null, maps: null, tiled: null, nvr: new Map(), tiles: new Map() };
+    this.#site = { ...site, abort: new AbortController(), list: null, maps: null, tiled: null, nvr: new Map(), indexes: new Map(), tiles: new Map() };
   }
 
   siteClosed(): void {
@@ -96,7 +105,7 @@ export class ViewerService implements ViewerBackendHooks {
     const site = this.#site;
     if (site === null) return;
     site.abort.abort();
-    this.#site = { ...site, offline: true, abort: new AbortController(), list: null, maps: null, tiled: null, nvr: site.nvr, tiles: site.tiles };
+    this.#site = { ...site, offline: true, abort: new AbortController(), list: null, maps: null, tiled: null, nvr: site.nvr, indexes: new Map(), tiles: new Map() };
   }
 
   #siteFor(handle: number): SiteState | null {
@@ -249,8 +258,7 @@ export class ViewerService implements ViewerBackendHooks {
       },
     };
     try {
-      const grid = await readFloorMaps(ids, reader);
-      return ok({ ...grid, tiled: [...(await this.#tiledList(site)).values()].map(tiledInfo) });
+      return ok(await readFloorMaps(ids, reader));
     } catch (error) {
       return error instanceof IvionError ? { ok: false, error: error.toResultError() } : err('aborted');
     }
@@ -264,7 +272,61 @@ export class ViewerService implements ViewerBackendHooks {
     return site.tiled;
   }
 
-  // ---- カラーの地図のタイル ----
+  /** カラーの地図の諸元の列(機能設計 §37.3)。接続中は、返す前に全階の目次の読みを始める(待たない)。 */
+  async tiledMaps(handle: number): Promise<Result<readonly TiledMapInfo[]>> {
+    const site = this.#siteFor(handle);
+    if (site === null) return err('aborted');
+    const rows = await this.#tiledList(site);
+    if (this.#site !== site) return err('aborted');
+    if (!site.offline) for (const row of rows.values()) void this.#index(site, row);
+    return ok([...rows.values()].map(tiledInfo));
+  }
+
+  /** 目次(接続中だけ)。通信の失敗は持ち越さない(次の要求で読み直す)。 */
+  #index(site: SiteState, row: TiledMapRow): Promise<Result<TiledIndex>> {
+    const held = site.indexes.get(row.id);
+    if (held !== undefined) return held;
+    const pending = (async (): Promise<Result<TiledIndex>> => {
+      try {
+        const index = await readTiledIndex(site.source, row, site.abort.signal);
+        return index === null ? err('skipped', { reason: 'panoCorrupt' }) : ok(index);
+      } catch (error) {
+        if (site.abort.signal.aborted) return err('aborted');
+        return error instanceof IvionError ? { ok: false, error: error.toResultError() } : err('network');
+      }
+    })();
+    site.indexes.set(row.id, pending);
+    void pending.then((r) => {
+      if (!r.ok && r.error.kind !== 'skipped' && site.indexes.get(row.id) === pending) site.indexes.delete(row.id);
+    });
+    return pending;
+  }
+
+  /** 階の読んだタイルの入れ物(PIN にファイルがあれば分けて持つ。オフラインで PIN に無ければ offline)。 */
+  #mapTiles(site: SiteState, row: TiledMapRow): Promise<Result<MapTiles>> {
+    const held = site.tiles.get(row.id);
+    if (held !== undefined) {
+      site.tiles.delete(row.id);
+      site.tiles.set(row.id, held);
+      return held;
+    }
+    const pending = (async (): Promise<Result<MapTiles>> => {
+      const nvr = site.pinned === null ? null : await site.pinned.tiledMap(row.id);
+      if (nvr !== null) {
+        const entries = splitTiledMap(nvr, row.nodeCount);
+        return entries === null ? err('skipped', { reason: 'panoCorrupt' }) : ok({ pinned: entries, bytes: new Map(), inflight: new Map() });
+      }
+      return site.offline ? err('offline') : ok({ pinned: null, bytes: new Map(), inflight: new Map() });
+    })();
+    site.tiles.set(row.id, pending);
+    while (site.tiles.size > VIEWER_TILED_KEEP) site.tiles.delete(site.tiles.keys().next().value as number);
+    void pending.then((r) => {
+      if (!r.ok && site.tiles.get(row.id) === pending) site.tiles.delete(row.id);
+    });
+    return pending;
+  }
+
+  /** 求めたノードのタイル(詳細設計 §37.3.2)。PIN はファイルから、接続中は目次のエントリを範囲の要求で(同時 TILED_FETCH_CONCURRENCY まで)。読めたノードだけを返す。 */
   async tiledMap(request: TiledMapRequest): Promise<Result<TiledMapTiles>> {
     const site = this.#siteFor(request.handle);
     if (site === null) return err('aborted');
@@ -272,29 +334,48 @@ export class ViewerService implements ViewerBackendHooks {
     if (this.#site !== site) return err('aborted');
     const row = rows.get(request.mapId);
     if (row === undefined) return err('notFound');
-    const held = site.tiles.get(row.id);
-    if (held !== undefined) {
-      site.tiles.delete(row.id);
-      site.tiles.set(row.id, held);
-      return ok({ tiles: held });
-    }
-    let nvr = site.pinned === null ? null : await site.pinned.tiledMap(row.id);
+    const held = await this.#mapTiles(site, row);
     if (this.#site !== site) return err('aborted');
-    if (nvr === null) {
-      if (site.offline) return err('offline');
-      try {
-        nvr = await fetchTiledMap(site.source, row, site.abort.signal);
-      } catch (error) {
-        if (this.#site !== site || site.abort.signal.aborted) return err('aborted');
-        return error instanceof IvionError ? { ok: false, error: error.toResultError() } : err('network');
-      }
-      if (this.#site !== site) return err('aborted');
+    if (!held.ok) return held;
+    const tiles = held.value;
+    const nodes = request.nodes.filter((k) => k < row.nodeCount);
+    if (tiles.pinned !== null) {
+      const pinned = tiles.pinned;
+      return ok({ tiles: nodes.map((node) => ({ node, png: pinned[node]! })) });
     }
-    const tiles = splitTiledMap(nvr, row.nodeCount);
-    if (tiles === null) return err('skipped', { reason: 'panoCorrupt' });
-    site.tiles.set(row.id, tiles);
-    while (site.tiles.size > VIEWER_TILED_KEEP) site.tiles.delete(site.tiles.keys().next().value as number);
-    return ok({ tiles });
+    const index = await this.#index(site, row);
+    if (this.#site !== site) return err('aborted');
+    if (!index.ok) return index;
+    const got = new Map<number, Uint8Array>();
+    let next = 0;
+    const lane = async (): Promise<void> => {
+      while (next < nodes.length) {
+        const node = nodes[next++]!;
+        const png = await this.#entry(site, row, tiles, index.value, node);
+        if (png !== null) got.set(node, png);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(TILED_FETCH_CONCURRENCY, nodes.length) }, lane));
+    if (this.#site !== site || site.abort.signal.aborted) return err('aborted');
+    return ok({ tiles: nodes.filter((k) => got.has(k)).map((node) => ({ node, png: got.get(node)! })) });
+  }
+
+  /** 1 つのエントリ(読んだもの → 読んでいる途中 → IVION)。読めなければ null。 */
+  #entry(site: SiteState, row: TiledMapRow, tiles: MapTiles, index: TiledIndex, node: number): Promise<Uint8Array | null> {
+    const have = tiles.bytes.get(node);
+    if (have !== undefined) return Promise.resolve(have);
+    const running = tiles.inflight.get(node);
+    if (running !== undefined) return running;
+    const pending = fetchTiledEntry(site.source, row, index, node, site.abort.signal).then(
+      (png) => {
+        tiles.bytes.set(node, png);
+        return png;
+      },
+      () => null,
+    );
+    tiles.inflight.set(node, pending);
+    void pending.finally(() => tiles.inflight.delete(node));
+    return pending;
   }
 }
 

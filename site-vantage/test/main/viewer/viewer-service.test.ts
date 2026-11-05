@@ -205,7 +205,7 @@ describe('UT-2923 floorMaps は PIN の置き方を先に使い、無ければ�
     s.siteOpened({ siteId: 7, handle: 5, source: src, pinned: pinned({ gridmap: async (id) => (reads++, id === 1 ? { png: PNG, yaml: YAML } : null) }), offline: false });
     const r = await s.floorMaps(5);
     await s.floorMaps(5);
-    expect(r).toEqual({ ok: true, value: { maps: [{ datasetId: 1, png: PNG, resolution: 0.05, origin: [0, 0, 0] }], skipped: [{ datasetId: 2, reason: 'noGridmap' }], tiled: [] } });
+    expect(r).toEqual({ ok: true, value: { maps: [{ datasetId: 1, png: PNG, resolution: 0.05, origin: [0, 0, 0] }], skipped: [{ datasetId: 2, reason: 'noGridmap' }] } });
     expect(reads).toBe(2);
     expect(src.calls.fetch).toEqual([]);
   });
@@ -216,7 +216,7 @@ describe('UT-2923 floorMaps は PIN の置き方を先に使い、無ければ�
     expect((await s.floorMaps(5)).ok).toBe(true);
     expect(src.calls.fetch).toEqual(['maps/m.yaml', 'maps/m.png']);
     s.siteOpened({ siteId: 7, handle: 6, source: src, pinned: pinned(), offline: true });
-    expect(await s.floorMaps(6)).toEqual({ ok: true, value: { maps: [], skipped: [{ datasetId: 1, reason: 'notPinned' }, { datasetId: 2, reason: 'notPinned' }], tiled: [] } });
+    expect(await s.floorMaps(6)).toEqual({ ok: true, value: { maps: [], skipped: [{ datasetId: 1, reason: 'notPinned' }, { datasetId: 2, reason: 'notPinned' }] } });
   });
 });
 
@@ -286,51 +286,142 @@ function tiledSource(status: number | null = null, files: Record<string, Uint8Ar
   };
 }
 
-describe('UT-2984 ViewerService は地図の一覧にカラーの地図の諸元を載せ、tiledMap は メモリ → PIN → IVION の順に引いて 2 階まで持つ', () => {
-  it('a 諸元(パスを載せない)・b 2 階まで持つ', async () => {
+/** 範囲の要求を記録する(どの地図の、どの位置から何バイト)。 */
+const ranges = (src: FakeSource): string[] => src.calls.fetch;
+
+/** tiled_maps と bundle の下の .nvr を持つ偽の通信の口(範囲を `<ファイル>@<位置>+<長さ>` で記録する)。 */
+function rangeSource(files: Record<string, Uint8Array> = {}, failAt: number | null = null): FakeSource & { probes: number } {
+  const base = tiledSource(null, files);
+  const nvrOf = (ref: DataRef): Uint8Array => ('sitePath' in ref ? (files[ref.sitePath] ?? makeNvr(TILES)) : new Uint8Array(0));
+  const out = {
+    ...base,
+    probes: 0,
+    probe: async (_d: number, ref: DataRef) => {
+      out.probes++;
+      return { size: nvrOf(ref).byteLength, etag: null };
+    },
+    fetchTo: async (_d: number, ref: DataRef, offset: number, size: number, sink: ByteSink) => {
+      base.calls.fetch.push(`${'sitePath' in ref ? ref.sitePath.slice(-10) : ''}@${offset}+${size}`);
+      if (offset === failAt) throw new IvionError('network');
+      await sink.write(nvrOf(ref).subarray(offset, offset + size));
+      return { length: size, sha256: '', etag: null, total: size };
+    },
+  };
+  return out;
+}
+
+/** 目次の要求(末尾 42 + 4 × 2 = 50 バイト)と、エントリ 0(位置 4・2 バイト)・エントリ 1(位置 6・2 バイト)。 */
+const TAIL = (n: number) => `maps-${n}.nvr@${makeNvr(TILES).byteLength - 50}+50`;
+
+describe('UT-4703 tiledMaps はカラーの地図の諸元をパス無しで返し、接続中は返す前に全階の目次の読みを始める。floorMaps は諸元を載せない', () => {
+  it('a 諸元・目次の先読み・floorMaps', async () => {
     const { s } = service();
-    const src = tiledSource();
+    const src = rangeSource();
     s.siteOpened({ siteId: 7, handle: 5, source: src, pinned: null, offline: false });
-    const r = await s.floorMaps(5);
-    expect(r.ok && r.value.tiled.map((t) => [t.id, t.floorId, t.depth])).toEqual([[1, '3001', 1], [2, '3002', 1], [3, '3003', 1]]);
+    const r = await s.tiledMaps(5);
+    expect(r.ok && r.value.map((t) => [t.id, t.floorId, t.depth])).toEqual([[1, '3001', 1], [2, '3002', 1], [3, '3003', 1]]);
     expect(JSON.stringify(r)).not.toContain('datasets_web');
-    for (const id of [1, 2, 3, 1]) {
-      const t = await s.tiledMap({ handle: 5, mapId: id });
-      expect(t.ok && t.value.tiles.map((x) => [...x])).toEqual(TILES.map((x) => [...x]));
-    }
-    expect(src.calls.fetch.map((f) => f.slice(-10))).toEqual(['maps-1.nvr', 'maps-2.nvr', 'maps-3.nvr', 'maps-1.nvr']);
-    await s.tiledMap({ handle: 5, mapId: 1 });
-    expect(src.calls.fetch).toHaveLength(4);
+    await new Promise((x) => setTimeout(x, 0));
+    expect(src.probes).toBe(3);
+    expect(ranges(src)).toEqual([TAIL(1), TAIL(2), TAIL(3)]);
+    const f = await s.floorMaps(5);
+    expect(f.ok && 'tiled' in f.value).toBe(false);
   });
-  it('c PIN にあれば読まない・d オフラインで PIN に無ければ offline', async () => {
+  it('b オフラインは目次を読まない・c tiled_maps が 404・500 なら空', async () => {
     const { s } = service();
-    const src = tiledSource();
-    const body = enc(JSON.stringify([tiledRow(1), tiledRow(2)]));
-    s.siteOpened({ siteId: 7, handle: 5, source: src, pinned: pinned({ tiledMap: async (id) => (id === 1 ? makeNvr(TILES) : null) }), offline: false });
-    expect((await s.tiledMap({ handle: 5, mapId: 1 })).ok).toBe(true);
-    expect(src.calls.fetch).toEqual([]);
-    const apis = src.calls.api.length;
-    s.siteOpened({ siteId: 7, handle: 6, source: src, pinned: pinned({ tiledMaps: async () => body, tiledMap: async (id) => (id === 1 ? makeNvr(TILES) : null) }), offline: true });
-    const r = await s.floorMaps(6);
-    expect(r.ok && r.value.tiled.map((t) => t.id)).toEqual([1, 2]);
-    expect((await s.tiledMap({ handle: 6, mapId: 1 })).ok).toBe(true);
-    expect(await s.tiledMap({ handle: 6, mapId: 2 })).toEqual({ ok: false, error: { kind: 'offline' } });
-    expect(src.calls.api).toHaveLength(apis);
-  });
-  it('e 一覧に無い ID・エントリの数の違い・閉じた番号', async () => {
-    const { s } = service();
-    s.siteOpened({ siteId: 7, handle: 5, source: tiledSource(null, { '7/datasets_web/bundle_b/maps/building_1/maps-2.nvr': makeNvr([TILES[0]!]) }), pinned: null, offline: false });
-    expect(await s.tiledMap({ handle: 5, mapId: 99 })).toEqual({ ok: false, error: { kind: 'notFound' } });
-    expect(await s.tiledMap({ handle: 5, mapId: 2 })).toEqual({ ok: false, error: { kind: 'skipped', reason: 'panoCorrupt' } });
-    expect(await s.tiledMap({ handle: 9, mapId: 1 })).toEqual({ ok: false, error: { kind: 'aborted' } });
-  });
-  it('f tiled_maps が 404・500 なら空でグリッドマップは返す', async () => {
+    const src = rangeSource();
+    s.siteOpened({ siteId: 7, handle: 6, source: src, pinned: pinned({ tiledMaps: async () => enc(JSON.stringify([tiledRow(1)])) }), offline: true });
+    const r = await s.tiledMaps(6);
+    expect(r.ok && r.value.map((t) => t.id)).toEqual([1]);
+    expect(src.probes).toBe(0);
     for (const status of [404, 500]) {
-      const { s } = service();
-      s.siteOpened({ siteId: 7, handle: 5, source: tiledSource(status, { 'maps/m.yaml': YAML }), pinned: pinned({ gridmap: async (id) => (id === 1 ? { png: PNG, yaml: YAML } : null) }), offline: false });
-      const r = await s.floorMaps(5);
-      expect(r.ok && r.value.tiled).toEqual([]);
-      expect(r.ok && r.value.maps.length).toBe(1);
+      s.siteOpened({ siteId: 7, handle: 5, source: tiledSource(status), pinned: null, offline: false });
+      expect(await s.tiledMaps(5)).toEqual({ ok: true, value: [] });
     }
+    expect(await s.tiledMaps(99)).toEqual({ ok: false, error: { kind: 'aborted' } });
+  });
+});
+
+describe('UT-4704 tiledMap は接続中、目次を 1 回だけ読み、求めたノードのエントリだけを範囲の要求で読んで持つ', () => {
+  it('a 求めたノードだけ・2 度目は読まない・ノードの数以上は返さない', async () => {
+    const { s } = service();
+    const src = rangeSource();
+    s.siteOpened({ siteId: 7, handle: 5, source: src, pinned: null, offline: false });
+    const r = await s.tiledMap({ handle: 5, mapId: 1, nodes: [1, 5] });
+    expect(r.ok && r.value.tiles.map((t) => [t.node, ...t.png])).toEqual([[1, ...TILES[1]!]]);
+    expect(ranges(src)).toEqual([TAIL(1), 'maps-1.nvr@6+2']);
+    const again = await s.tiledMap({ handle: 5, mapId: 1, nodes: [0, 1] });
+    expect(again.ok && again.value.tiles.map((t) => [t.node, ...t.png])).toEqual([[0, ...TILES[0]!], [1, ...TILES[1]!]]);
+    expect(ranges(src)).toEqual([TAIL(1), 'maps-1.nvr@6+2', 'maps-1.nvr@4+2']);
+    expect(src.probes).toBe(1);
+  });
+  it('b 同時の要求は同じエントリを 1 回だけ読む・同時 8 本まで', async () => {
+    const big = Array.from({ length: 21 }, (_, k) => Uint8Array.from([0x89, k]));
+    const file = '7/datasets_web/bundle_b/maps/building_1/maps-1.nvr';
+    const { s } = service();
+    const src = rangeSource({ [file]: makeNvr(big) });
+    let running = 0;
+    let peak = 0;
+    const fetchTo = src.fetchTo;
+    src.fetchTo = async (...a: Parameters<typeof fetchTo>) => {
+      running++;
+      peak = Math.max(peak, running);
+      await new Promise((x) => setTimeout(x, 1));
+      try {
+        return await fetchTo(...a);
+      } finally {
+        running--;
+      }
+    };
+    s.siteOpened({ siteId: 7, handle: 5, source: { ...src, readApi: async () => enc(JSON.stringify([{ ...tiledRow(1), max_depth: 2, quadtree: 'fffff' }])) }, pinned: null, offline: false });
+    const nodes = Array.from({ length: 21 }, (_, k) => k);
+    const [x, y] = await Promise.all([s.tiledMap({ handle: 5, mapId: 1, nodes }), s.tiledMap({ handle: 5, mapId: 1, nodes: [3] })]);
+    expect(x.ok && x.value.tiles.length).toBe(21);
+    expect(y.ok && y.value.tiles.map((t) => t.node)).toEqual([3]);
+    expect(ranges(src).filter((f) => !f.endsWith('+126'))).toHaveLength(21);
+    expect(peak).toBeLessThanOrEqual(8);
+  });
+  it('c 読めないエントリは返さず次に読み直す・目次が合わなければ skipped・通信の失敗は理由を返して次に読み直す', async () => {
+    const { s } = service();
+    const src = rangeSource({}, 6);
+    s.siteOpened({ siteId: 7, handle: 5, source: src, pinned: null, offline: false });
+    const r = await s.tiledMap({ handle: 5, mapId: 1, nodes: [0, 1] });
+    expect(r.ok && r.value.tiles.map((t) => t.node)).toEqual([0]);
+    await s.tiledMap({ handle: 5, mapId: 1, nodes: [1] });
+    expect(ranges(src).filter((f) => f === 'maps-1.nvr@6+2')).toHaveLength(2);
+    const bad = makeNvr(TILES);
+    bad[bad.length - 1] = 0;
+    s.siteOpened({ siteId: 7, handle: 6, source: rangeSource({ '7/datasets_web/bundle_b/maps/building_1/maps-1.nvr': bad }), pinned: null, offline: false });
+    expect(await s.tiledMap({ handle: 6, mapId: 1, nodes: [0] })).toEqual({ ok: false, error: { kind: 'skipped', reason: 'panoCorrupt' } });
+    const flaky = rangeSource({}, makeNvr(TILES).byteLength - 50);
+    s.siteOpened({ siteId: 7, handle: 7, source: flaky, pinned: null, offline: false });
+    expect(await s.tiledMap({ handle: 7, mapId: 1, nodes: [0] })).toEqual({ ok: false, error: { kind: 'network' } });
+    await s.tiledMap({ handle: 7, mapId: 1, nodes: [0] });
+    expect(flaky.probes).toBe(2);
+  });
+});
+
+describe('UT-4705 tiledMap は PIN にファイルがあれば範囲の要求をせずに分けて返し、オフラインで PIN に無ければ offline、2 階まで持つ', () => {
+  it('a PIN・b オフライン・c 一覧に無い ID・閉じた番号・エントリの数の違い', async () => {
+    const { s } = service();
+    const src = rangeSource();
+    let opened = 0;
+    s.siteOpened({ siteId: 7, handle: 5, source: src, pinned: pinned({ tiledMap: async (id) => (opened++, id === 1 ? makeNvr(TILES) : id === 2 ? makeNvr([TILES[0]!]) : null) }), offline: false });
+    const r = await s.tiledMap({ handle: 5, mapId: 1, nodes: [1, 0] });
+    expect(r.ok && r.value.tiles.map((t) => [t.node, ...t.png])).toEqual([[1, ...TILES[1]!], [0, ...TILES[0]!]]);
+    expect(ranges(src)).toEqual([]);
+    expect(await s.tiledMap({ handle: 5, mapId: 2, nodes: [0] })).toEqual({ ok: false, error: { kind: 'skipped', reason: 'panoCorrupt' } });
+    expect(await s.tiledMap({ handle: 5, mapId: 99, nodes: [0] })).toEqual({ ok: false, error: { kind: 'notFound' } });
+    expect(await s.tiledMap({ handle: 9, mapId: 1, nodes: [0] })).toEqual({ ok: false, error: { kind: 'aborted' } });
+    s.siteOpened({ siteId: 7, handle: 6, source: src, pinned: pinned({ tiledMaps: async () => enc(JSON.stringify([tiledRow(1), tiledRow(2)])), tiledMap: async (id) => (id === 1 ? makeNvr(TILES) : null) }), offline: true });
+    expect((await s.tiledMap({ handle: 6, mapId: 1, nodes: [0] })).ok).toBe(true);
+    expect(await s.tiledMap({ handle: 6, mapId: 2, nodes: [0] })).toEqual({ ok: false, error: { kind: 'offline' } });
+  });
+  it('d 3 階目で最も古い階を捨てる(PIN を読み直す)', async () => {
+    const { s } = service();
+    let opened = 0;
+    s.siteOpened({ siteId: 7, handle: 5, source: rangeSource(), pinned: pinned({ tiledMap: async () => (opened++, makeNvr(TILES)) }), offline: false });
+    for (const id of [1, 2, 1, 3, 2]) await s.tiledMap({ handle: 5, mapId: id, nodes: [0] });
+    expect(opened).toBe(4);
   });
 });

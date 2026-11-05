@@ -7,6 +7,7 @@ export const VIEWER_CHANNELS = {
   panoramas: 'viewer:panoramas',
   panoImage: 'viewer:pano-image',
   floorMaps: 'viewer:floor-maps',
+  tiledMaps: 'viewer:tiled-maps',
   tiledMap: 'viewer:tiled-map',
 } as const;
 
@@ -79,17 +80,21 @@ export interface TiledMapInfo {
 export interface FloorMapList {
   readonly maps: readonly FloorMapImage[];
   readonly skipped: readonly { readonly datasetId: number; readonly reason: FloorMapSkipReason }[];
-  readonly tiled: readonly TiledMapInfo[];
 }
 
+/** 1 回の viewer:tiled-map で求めるノードの数の上限(詳細設計 §37.2)。 */
+export const TILED_NODES_MAX = 64;
+
+/** 階のタイルの要求。nodes は四分木の幅優先の順のノードの番号(詳細設計 §37.2)。 */
 export interface TiledMapRequest {
   readonly handle: number;
   readonly mapId: number;
+  readonly nodes: readonly number[];
 }
 
-/** 階のタイル(四分木の幅優先の順の PNG)。 */
+/** 読めたノードのタイルの PNG(求めた順。読めなかったノードは載せない)。 */
 export interface TiledMapTiles {
-  readonly tiles: readonly Uint8Array[];
+  readonly tiles: readonly { readonly node: number; readonly png: Uint8Array }[];
 }
 
 /** renderer の橋のパノラマの表示と地図の部分(SiteVantageBridge が持つ)。 */
@@ -97,6 +102,7 @@ export interface ViewerBridge {
   viewerPanoramas(handle: number): Promise<Result<ViewPanoList>>;
   viewerPanoImage(request: ViewPanoImageRequest): Promise<Result<ViewPanoImage>>;
   viewerFloorMaps(handle: number): Promise<Result<FloorMapList>>;
+  viewerTiledMaps(handle: number): Promise<Result<readonly TiledMapInfo[]>>;
   viewerTiledMap(request: TiledMapRequest): Promise<Result<TiledMapTiles>>;
 }
 
@@ -116,11 +122,12 @@ export function parseViewPanoImageRequest(v: unknown): ViewPanoImageRequest | nu
   return { handle, imageId, stage: stage as ViewPanoStage };
 }
 
-/** viewer:tiled-map の引数。余分な項目・形の違いは null。 */
+/** viewer:tiled-map の引数。handle・mapId・nodes の 3 つだけで、nodes は 1〜TILED_NODES_MAX 個の重なりの無い 0 以上の安全な整数。他は null。 */
 export function parseTiledMapRequest(v: unknown): TiledMapRequest | null {
   if (!isRecord(v)) return null;
-  if (Object.keys(v).some((k) => k !== 'handle' && k !== 'mapId')) return null;
-  const { handle, mapId } = v;
+  if (Object.keys(v).some((k) => k !== 'handle' && k !== 'mapId' && k !== 'nodes')) return null;
+  const { handle, mapId, nodes } = v;
   if (!isViewHandle(handle) || !isSafeCount(mapId)) return null;
-  return { handle, mapId };
+  if (!Array.isArray(nodes) || nodes.length === 0 || nodes.length > TILED_NODES_MAX || !nodes.every(isSafeCount) || new Set(nodes).size !== nodes.length) return null;
+  return { handle, mapId, nodes: [...(nodes as number[])] };
 }

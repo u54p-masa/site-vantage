@@ -8,7 +8,7 @@ import { expect, test } from '@playwright/test';
 import type { FloorMapProbe, PanoViewProbe } from '../src/shared/test-probe.ts';
 import { writeFakeInstall } from './fake-inference/install.ts';
 import type { ReadTextEntry, Scenario } from './fake-inference/scenario.ts';
-import { MAP_PANOS, MAP_SHIFT, MAP_SITE_ID, MAP_SITE_NAME, mapPanoSite, mapSiteModel, panoMapSite, shade } from './fake-ivion/pano-map-site.ts';
+import { MAP_PANOS, MAP_SHIFT, MAP_SITE_ID, MAP_SITE_NAME, MAP_TILED, mapPanoSite, mapSiteModel, panoMapSite, shade } from './fake-ivion/pano-map-site.ts';
 import { PLATE_BOARDS, PLATE_GROUP_COLORS, PLATE_SITE_NAME, boardCenter, plateSite } from './fake-ivion/plate-pano.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { AppHandle, REPO_ROOT, WAIT_MS } from './support/app.ts';
@@ -370,4 +370,30 @@ test('フロアマップの見本 カラーの地図のタイルが取れない�
   await expect.poll(async () => (await mapProbe(a)).drawn?.maps ?? 0, { message: 'グリッドマップに戻らない' }).toBe(1);
   expect((await mapProbe(a)).drawn!.tiles).toBe(0);
   await a.shot('map-fallback');
+});
+
+// 2D フロアマップの速い表示の見本(機能設計 §37、FT-2400)。カラーの地図の .nvr は丸ごと読まず、目次(末尾)とタイルごとの範囲だけを読み、拡大すると細かい段のタイルを足す。
+test('FT-2400 カラーの地図は目次とタイルごとの範囲の要求だけで出て、拡大すると細かい段のタイルを足す', async () => {
+  test.setTimeout(4 * 60_000);
+  const a = await openMapSite();
+  const nvr = (): { range: string | null; status: number | null; bytesSent: number }[] => fake.records.filter((r) => r.file === `datasets_web/${MAP_TILED.bundle}/${MAP_TILED.file}` && r.range !== null);
+  await expect.poll(async () => { const d = (await mapProbe(a)).drawn; return d !== null && d.tiles > 0 && d.pending === 0; }, { message: 'タイルが出そろわない' }).toBe(true);
+  const size = (await panoMapSite()).tiledMaps!.find((t) => t.id === MAP_TILED.id)!.nvr.byteLength;
+  const first = nvr();
+  const spans = first.map((r) => /^bytes=(\d+)-(\d+)$/.exec(r.range ?? '')).filter((m) => m !== null).map((m) => [Number(m![1]), Number(m![2])] as const);
+  // 目次は末尾の 42 + 4 × 21 バイト。全体(0 から末尾まで)を読む要求が無い。
+  expect(spans.some(([s0, s1]) => s0 === size - (42 + 4 * 21) && s1 === size - 1)).toBe(true);
+  expect(spans.some(([s0, s1]) => s0 === 0 && s1 === size - 1)).toBe(false);
+  const tileReads = spans.filter(([s0]) => s0 !== 0 && s0 !== size - (42 + 4 * 21)).length;
+  const firstTiles = (await mapProbe(a)).drawn!.tiles;
+  console.log(`FT-2400: ranges ${spans.length} (tiles ${tileReads}) drawn ${firstTiles} of 21 nodes, bytes ${first.reduce((n, r) => n + r.bytesSent, 0)} / ${size}`);
+  expect(tileReads).toBeLessThan(21);
+  // 地図の真ん中で拡大して、細かい段のタイルが足されて描かれる。
+  const box = (await a.testId('floor-map-canvas').boundingBox())!;
+  await a.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 4; i++) await a.page.mouse.wheel(0, -300);
+  await expect.poll(async () => nvr().length, { message: '拡大しても細かいタイルを読まない' }).toBeGreaterThan(first.length);
+  await expect.poll(async () => (await mapProbe(a)).drawn?.pending ?? -1, { message: '拡大した後のタイルが出そろわない' }).toBe(0);
+  expect((await mapProbe(a)).drawn!.tiles).toBeGreaterThan(0);
+  await a.shot('map-fast-zoom');
 });

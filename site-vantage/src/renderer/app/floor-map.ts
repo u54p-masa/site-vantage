@@ -135,7 +135,7 @@ export class FloorMap implements OnDestroy {
   #resize: ResizeObserver | null = null;
   protected press: { x: number; y: number; lastX: number; lastY: number; moved: number } | null = null;
   /** 描いたもの(試験の口)。 */
-  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, size: [1, 1], hover: null };
+  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null };
 
   /** データセット → 置く階(パノラマの最も多い階。パノラマの無いデータセットは無い)。 */
   readonly #datasetFloors = computed(() => datasetFloors(this.#pano.panos(), this.map.floors()));
@@ -255,7 +255,7 @@ export class FloorMap implements OnDestroy {
   #draw(canvas: HTMLCanvasElement | null): void {
     const view = this.#view();
     const [w, h] = this.size();
-    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, size: [w, h], hover: null });
+    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [w, h], hover: null });
     if (canvas === null) {
       this.drawn = empty();
       return;
@@ -279,6 +279,7 @@ export class FloorMap implements OnDestroy {
     const metersPerPx = view.height / h;
     // カラーの地図のタイル(機能設計 §20.5.5): 画面の 1 px に合う段の、見えているノードを描く。読めていないタイルは祖先の部分で代わりに描く。
     let drawnTiles = 0;
+    let pending = 0;
     const tiled = this.#floorTiled();
     const access = tiled === null ? null : this.map.tilesOf(tiled.info.id);
     if (tiled !== null && access !== null) {
@@ -290,6 +291,8 @@ export class FloorMap implements OnDestroy {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       const px = tiled.info.tilePx;
+      // 自分の画像で描けていないノードの数(試験の口。詳細設計 §37.4.2)。
+      pending = targets.filter((k) => !access.has(k)).length;
       for (const d of tileDrawPlan(tiled.nodes, targets, (k) => access.has(k))) {
         const image = access.image(d.source);
         if (image === null) continue;
@@ -382,7 +385,7 @@ export class FloorMap implements OnDestroy {
       ctx.setLineDash([]);
       drawRing(ctx, x, y, VIEW_MARK_PX, '#ffffff', 1);
     }
-    this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, size: [w, h], hover };
+    this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, pending, size: [w, h], hover };
   }
 
   #local(e: { clientX: number; clientY: number; currentTarget: EventTarget | null }): [number, number] {

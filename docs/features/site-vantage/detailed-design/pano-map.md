@@ -162,6 +162,8 @@ export function pinnedGridmapReader(pinned: ViewerPinStore): GridmapReader;
 
 #### 21.3.5. `tiled-map.ts`(カラーの地図)
 
+接続中のタイルの取り寄せ(目次とエントリの範囲の読み)と `TILED_MAP_MAX_BYTES` の除去は §37.3.1(2D フロアマップの速い表示)で替えた。本節の一覧・接頭辞・分け方・PIN はそのまま。
+
 ```ts
 export const TILED_MAP_MAX_BYTES = 64 * 1024 * 1024;
 export const VIEWER_TILED_KEEP = 2;
@@ -321,6 +323,8 @@ export function inkRgba(ink: Uint8Array): Uint8ClampedArray;
 - 収め方は `mapFitRect` の範囲を `fitPlanRect(rect, aspect, null, PLAN_FIT_MARGIN)`、ドラッグは `panPlan`、ホイールは `height × exp(deltaY × MAP_WHEEL_RATE)` を範囲へ丸め、カーソルの点を動かさない。
 
 #### 21.4.7. `FloorMapService` と `<sv-floor-map>`
+
+一覧とグリッドマップの読み込みの順と、タイルの持ち方(`tilesOf`)は §37.4.1 で替えた。
 
 - 自動の階: 視点の高さを含む階(`floorContaining`)にパノラマがある(パノラマの無いサイトでは階に入る)ならその階、そうでなければ(全体を見下ろす視点など)視点に水平に最も近いパノラマの階、パノラマも無ければ高さに最も近い階。視点が無ければ先頭のパノラマの高さで決める。`FloorMapService` は表示するパノラマ(`PanoViewService.panos`)を deps で受ける。
 - `FloorMapService`: `open`(設定 `panels.map.open`。`setOpen` は設定へ保存する)・`choice`(`'auto'` か階の番号)・`maps`(データセット ID → `ImageBitmap` と置き方)・`tiled`(カラーの地図の諸元と四分木のノード)・`tilesOf(mapId)`(その地図のタイルの `ImageBitmap` の列。まだ読んでいなければ読み始めて null を返し、届いたら `tilesVersion` を進める。読むのは出している階の地図だけで、持つのは新しい順に 2 階)・`reason`(`'noMap'`・`'loading'`・`null`)・`camera`(視点。Viewport が描くたびに比べて置く)・`floors`(`DollhouseService.floors()`)・`shownFloor`(自動なら視点の高さ、手なら選んだ階)。サイトの番号が替わると `viewerFloorMaps` を読み直す(開いているときだけ。閉じていれば次に開いたとき)。

@@ -129,7 +129,7 @@ IVION の Web のビューワ(12.1.6)のミニマップと 2D の平面図の通
 
 - 一覧: `GET /api/site/{id}/tiled_maps`(`x-authorization` のアクセストークン。SiteVantage の mandate のトークンで読める)。行は階ごとの地図で、`id`・`floor_id`(サイトのモデルの FLOOR の `id`)・`type`(`TILED_PYRAMID`)・`storage_file_path`(`<サイト ID>/datasets_web/bundle_<UUID>/maps/building_<n>/maps-<k>.nvr`)・`map_size_m`(根のタイルの一辺 m。kke は 81.92)・`tile_size_px`(タイルの一辺 px。256)・`max_depth`(最も深い段。5)・`quadtree`(四分木の 16 進の文字列)・`scs_location`(根のタイルの中心のサイト座標 [x, y, z]。z は地図の高さ)・`scs_orientation`(根のタイルの向き [w, x, y, z]。z 軸まわりの回転だけを使う)・`bundle_id`・`outdoor`。
 - タイルの置き場: 1 階につき 1 つの `.nvr`(パノラマと同じ入れ物。エントリの数 = 四分木のノードの数で、エントリ k が幅優先の順のノード k のタイル)。どのエントリも RGBA の 256 × 256 px の PNG(背景は透明)。kke の 10FL は 193 ノード・11.3 MB、9FL は 18 ノード・0.2 MB だった。
-- 取り寄せ: `POST /api/site/{id}/storage/download/prefix/signed/url` に `prefix_in_site` = `storage_file_path` の 2〜3 番目の区間(`datasets_web/bundle_<UUID>`)を渡して署名付き URL のベース(CDN、クエリ `signed`)を受け、その pathname の末尾へ `storage_file_path` を足して読む(パノラマの `.nvr` と同じ)。Cookie・ヘッダは要らない。Web のビューワは末尾 2,048 バイト(サイズ表とフッタ)を読んでからタイルを Range で 1 枚ずつ読むが、SiteVantage は PIN に丸ごと残すため、階の `.nvr` を丸ごと 1 回で読む(64 MiB まで)。
+- 取り寄せ: `POST /api/site/{id}/storage/download/prefix/signed/url` に `prefix_in_site` = `storage_file_path` の 2〜3 番目の区間(`datasets_web/bundle_<UUID>`)を渡して署名付き URL のベース(CDN、クエリ `signed`)を受け、その pathname の末尾へ `storage_file_path` を足して読む(パノラマの `.nvr` と同じ)。Cookie・ヘッダは要らない。Web のビューワと同じく、末尾(サイズ表とフッタ)を読んでから要るタイルだけを Range で 1 枚ずつ読む(§37。PIN は階の `.nvr` を丸ごと残し、そこから分ける)。
 - 四分木: 根から幅優先の順に、段が `max_depth` 未満のノードが 1 桁ずつ消費する。桁のビット s が立っていれば、象限 列 = s mod 2・行 = ⌊s / 2⌋ の子がある(1 = 左上・2 = 右上・4 = 左下・8 = 右下。行 0 が +y の側)。bundle-editor の `parseQuadtree` と同じ。桁の数が合わない・エントリの数がノードの数と違う地図は使わない。
 - 置き方: 段 l のノード (列 c, 行 r) のタイルは、一辺 s = `map_size_m` / 2^l の正方形で、左上の角を (cx − S / 2 + c × s, cy + S / 2 − r × s) に置き(S は根の一辺、(cx, cy) は根の中心)、根の中心のまわりに yaw = 2 atan2(qz, qw) だけ回す。画素 (u, v) は左上の角から (u × s / 256, −v × s / 256)。kke の 10FL で、この置き方の上にパノラマの撮影位置(images の `scs_location`)196 点を重ねて、廊下と部屋に乗ることを確かめた。
 - 段の選び方: 画面の 1 px の長さ m に対し、s / 256 ≤ m となる最も浅い段(無ければ最も深い段)。描くのは、見えている範囲に交わるノードを根から辿り、選んだ段に着いたノードと、選んだ段より浅いが子を持たないノード。まだ読んでいない(復号していない)タイルは、読めている最も近い祖先のタイルの対応する部分で代わりに描く(bundle-editor の `visibleTargets`・`drawPlan` と同じ)。
@@ -185,8 +185,9 @@ mmview2 の高さ別表示(height-visualization 機能設計 §2.5・§4.13.2、
 |---|---|---|
 | `viewer:panoramas` | サイトの取り回し番号 | 表示に使えるパノラマの列(画像 ID・データセット ID・撮影位置・撮影の向き・非表示)と、使えないときの理由 |
 | `viewer:pano-image` | 取り回し番号・画像 ID・段(`coarse` / `fine`) | 正距円筒の JPEG のバイト列と縦横の大きさ |
-| `viewer:floor-maps` | 取り回し番号 | データセットごとの PNG のバイト列と置き方(`resolution`・`origin`)と、外したデータセットの理由。カラーの地図の階ごとの諸元(地図の ID・階の ID・根の中心と一辺・向き・タイルの px・段・四分木) |
-| `viewer:tiled-map` | 取り回し番号・地図の ID | その階のタイルの PNG のバイト列の列(エントリの順) |
+| `viewer:floor-maps` | 取り回し番号 | データセットごとの PNG のバイト列と置き方(`resolution`・`origin`)と、外したデータセットの理由 |
+| `viewer:tiled-maps` | 取り回し番号 | カラーの地図の階ごとの諸元(地図の ID・階の ID・根の中心と一辺・向き・タイルの px・段・四分木。§37.4) |
+| `viewer:tiled-map` | 取り回し番号・地図の ID・ノードの番号の列 | 読めたノードのタイルの PNG のバイト列(§37.4) |
 
 - 値にトークン・署名付き URL・ファイルのパスを載せない(§4.2)。
 
@@ -225,4 +226,4 @@ sequenceDiagram
 - 隣の印は隠れを判定しない。印の高さは床の見積もり。
 - PIN していないサイトの写真はディスクのキャッシュに残さない。
 - 差分の確認は、置き方のファイルと画像の一覧の本文の変化を見ない。カラーの地図の変化も見ない。
-- カラーの地図は階の `.nvr` を丸ごと読む(Web のビューワのようにタイルを 1 枚ずつ Range で読まない)。大きな階(数十 MB)では最初の表示までに時間がかかる。
+- カラーの地図のタイルの取り方と読み込みの順は §37(2D フロアマップの速い表示)。

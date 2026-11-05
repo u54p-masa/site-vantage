@@ -444,6 +444,8 @@ export interface FloorMapProbe {
     readonly maps: number;
     /** 描いたカラーの地図のタイルの数。 */
     readonly tiles: number;
+    /** 選んだ段の見えているノードのうち、自分の画像で描けていない数(詳細設計 §37.4.2)。 */
+    readonly pending: number;
     /** canvas の CSS px の [幅, 高さ]。 */
     readonly size: readonly [number, number];
     /** ホバーの印。 */
