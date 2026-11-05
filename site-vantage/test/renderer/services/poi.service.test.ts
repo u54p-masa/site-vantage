@@ -426,3 +426,52 @@ describe('UT-4021 PoiService は handle だけで読み、setShown の判定で�
     expect('setEnabled' in s).toBe(false);
   });
 });
+
+describe('UT-5102 POI の無い種別のアイコンも読んで iconUrls に載せ、ビューのアトラスへは印に使う絵だけを渡す(詳細設計 §9.4.4・§33.5)', () => {
+  /** 種別 10 は POI 1 が使い、種別 11(アイコン 7)は POI が無い。 */
+  const typed = (pois: PoiView[]): PoiList => ({
+    pois,
+    types: [
+      { id: 10, groupId: null, name: { ja: '消火' }, iconId: 2 },
+      { id: 11, groupId: null, name: { ja: '空き' }, iconId: 7 },
+    ],
+    groups: [],
+    typesError: null,
+    groupsError: null,
+  });
+
+  it('a. 種別 11 のアイコン 7 も読み、iconUrls に入るが setPoiIcon には渡さない', async () => {
+    const h = harness({ poisList: async () => ok(typed([poi(1, { typeId: 10 })])) });
+    h.s.setSite(1);
+    await flush();
+    await flush();
+    expect(h.poiIcon.mock.calls.map((c) => c[1])).toEqual([2, 7]);
+    expect([...h.s.iconUrls().keys()].sort()).toEqual([2, 7]);
+    expect(h.view.setPoiIcon.mock.calls.map((c) => c[0])).toEqual([2]);
+  });
+
+  it('b. 読み直しで種別 11 に POI が付くと、読み込み済みの 7 をそのときに渡し、取り直さない', async () => {
+    let current = typed([poi(1, { typeId: 10 })]);
+    const h = harness({ poisList: async () => ok(current) });
+    h.s.setSite(1);
+    await flush();
+    await flush();
+    current = typed([poi(1, { typeId: 10 }), poi(2, { typeId: 11 })]);
+    await h.s.retry();
+    await flush();
+    expect(h.poiIcon.mock.calls.map((c) => c[1])).toEqual([2, 7]);
+    expect(h.view.setPoiIcon.mock.calls.map((c) => c[0])).toEqual([2, 7]);
+    expect(h.markers().find((m) => m.id === 2)!.iconId).toBe(7);
+  });
+
+  it('c. ビューを付け直すと、印に使う絵だけを渡し直す', async () => {
+    const h = harness({ poisList: async () => ok(typed([poi(1, { typeId: 10 })])) });
+    h.s.setSite(1);
+    await flush();
+    await flush();
+    h.view.setPoiIcon.mockClear();
+    h.s.detachView();
+    h.s.attachView(h.view);
+    expect(h.view.setPoiIcon.mock.calls.map((c) => c[0])).toEqual([2]);
+  });
+});

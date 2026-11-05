@@ -223,3 +223,56 @@ cases:
     implemented: true
     input: "app/viewport.ts を読む"
     expected: "poi-label の testId と data-poi-id・data-state・left = x + 16・題名の差し込みがあり、poi-tooltip が無い。.poi-label は translateY(-50%)・高さ 32 px・白い字・濃い半透明の地。位置は poiScreenPosition から取る"
+
+  # ---- 2026-11-05 の不具合の修正(種類の行のアイコンが出ない。タスク 20261105-site-vantage-poi-icon。帯は UT-5100〜UT-5119)----
+  - id: UT-5100
+    type: blackbox
+    title: "種別の icon が null・空・無いときは IVION Web の既定の POI のアイコンを指し、POI の icon には当てない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/poi-source.ts の parsePoiTypes・typeIconRef"
+    design_ref: "detailed-design.md §9.3.1"
+    spec_file: site-vantage/test/main/poi-source.test.ts
+    implemented: true
+    input: "a. icon が null b. 空文字 c. キーが無い種別 d. img/poi_navvis/a.png・data:・別のオリジンの種別 e. icon が null の POI"
+    expected: "a〜c. iconUrl はインスタンスの img/poi_navvis/generic_poi.png d. 相対パスは解決した URL、data: と別のオリジンは null のまま e. POI の iconUrl は null"
+
+  - id: UT-5101
+    type: blackbox
+    title: "読み込むアイコンは印に使うもの(POI の候補の順)の後に、POI の無い種別のアイコンを種別の一覧の順で足す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-text.ts の markerIcons・iconsToLoad"
+    design_ref: "detailed-design.md §9.4.4"
+    spec_file: site-vantage/test/renderer/services/poi-text.test.ts
+    implemented: true
+    input: "POI 1(自分のアイコン 1・種別 10)と POI 2(種別 13)、種別 10(2)・11(5)・12(null)・13(4)・14(2)。POI が 0 件の同じ種別"
+    expected: "markerIcons は [1, 2, 4]、iconsToLoad は [1, 2, 4, 5]。POI が 0 件なら markerIcons は空で iconsToLoad は [2, 5, 4]"
+
+  - id: UT-5102
+    type: blackbox
+    title: "POI の無い種別のアイコンも読んで iconUrls に載せ、ビューのアトラスへは印に使う絵だけを渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi.service.ts のアイコンの読み込み"
+    design_ref: "detailed-design.md §9.4.4、detailed-design.md §33.5"
+    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    implemented: true
+    input: "種別 10(アイコン 2)を POI 1 が使い、種別 11(アイコン 7)は POI が無い。a. 開く b. 種別 11 の POI 2 を足して読み直す c. ビューを付け直す"
+    expected: "a. poi:icon は 2・7 を呼び、iconUrls は 2・7、setPoiIcon は 2 だけ b. 取り直さず、setPoiIcon に 7 を足して POI 2 の印は 7 c. setPoiIcon は 2 だけ"
+
+  - id: UT-5103
+    type: blackbox
+    title: "PIN のアイコンの参照は、icon が null・空の種別の代わりに既定の POI のアイコンを含め、POI の null は含めない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/cache/pin-job.ts の iconRefs"
+    design_ref: "detailed-design.md §8.6.2"
+    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    implemented: true
+    input: "種別の icon が b.png・null・空・キー無し・行でない値、POI の icon が null・b.png・poi/image/1/icon-a.png。全部の種別に icon がある場合"
+    expected: "[b.png, generic_poi.png, poi/image/1/icon-a.png] の昇順で重ならない。全部に icon があれば generic_poi.png を足さない"

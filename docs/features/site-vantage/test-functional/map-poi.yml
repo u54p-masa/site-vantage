@@ -1,0 +1,75 @@
+# test-functional.yml の分割パーツ(2D フロアマップの POI。FT-2700〜FT-2709)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。左パネルの節を開く手順 LT・区画を開く手順 RT は §2.14。cleanup はすべて §2.6。
+# 正常系の基本だけを置く(異常系・負荷は後の段)。地図棟(§2 の偽 IVION の見本のサイト、詳細設計 §21.7。階は 1F(z −0.5〜3.5 m)と 2F(3.5〜7 m))に POI を 3 件置く: P1 は 1F の (3, 2, 1.0) で種類 消火器(601)、P2 は 1F の (9, 6, 1.0) で種類 階段(603)、P3 は 2F の (6, 4, 5.0) で種類 消火器(601)。位置はデータセット座標で、サイト座標は (50, 60, 0) を足す。種類とグループは偽 IVION の Alpha 現場と同じ本文。
+
+cases:
+  - id: FT-2700
+    title: 表示の木で種類を入れると、地図にその種類の出している階の POI だけが絵で出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1160"
+    design_ref: "functional-design.md §41.2, §41.3"
+    precondition: "接続先: 偽(地図棟に P1・P2・P3 を置いた本文)。手順 L の後、地図棟を開く。地図の階は自動(1F)。"
+    steps:
+      - "地図の POI の印の数を読む(口 F の drawn.pois)。"
+      - "手順 LT で poi を開き、種類 消火器(t601)のチェックを入れる。"
+      - "種類 階段(t603)のチェックを入れる。"
+    expected:
+      - "初めは地図に POI の印が無い。"
+      - "消火器を入れると、地図の印は P1 だけ(2F の P3 は出ない)で、絵で描かれ(icon が真)、一辺 32 px。P1 の位置の画素が消火器の絵の色(赤)。"
+      - "階段を入れると、地図の印は P1・P2 の 2 件。"
+    cleanup: "§2.6"
+
+  - id: FT-2701
+    title: 地図の階を替えると、地図の POI の印がその階のものに替わる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1161"
+    design_ref: "functional-design.md §41.2"
+    precondition: "FT-2700 の後(消火器・階段を入れ、地図は 1F)。"
+    steps:
+      - "地図の階の選び(floor-map-floor)で 2F を選ぶ。"
+      - "自動に戻す。"
+    expected:
+      - "2F: 地図の印は P3 だけ。"
+      - "自動(1F): 地図の印は P1・P2 に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-2702
+    title: 地図の印のホバーで名札、クリックで選択、種類を外すと消え、ダブルクリックで見えるパノラマへ移る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1162, AC-1163"
+    design_ref: "functional-design.md §41.3, §41.4"
+    precondition: "FT-2701 の後(地図は自動(1F)で P1・P2 が出ている)。"
+    steps:
+      - "地図の P2 の印にカーソルを載せる。"
+      - "P2 の印をクリックする。"
+      - "表示の木で消火器(t601)のチェックを外す。"
+      - "地図の P2 の印をダブルクリックする。"
+    expected:
+      - "ホバー: floor-map-poi-label に P2 の題名が出る(data-state が hover)。"
+      - "クリック: P2 が選ばれ(右パネルの POI の詳細か 3D の名札が P2)、地図の名札が data-state selected で残る。視点はパノラマへ入らない。"
+      - "外す: 地図の印は P2 だけになり、P1 が消える。"
+      - "ダブルクリック: パノラマの表示に替わる(P2 が見えるパノラマ)。"
+    cleanup: "§2.6"
+
+  - id: FT-2703
+    title: 実 IVION のサイト RVCテスト２で、すべてを入れると地図にその階の POI が出て、階を替えると替わる(読み取りだけ)
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1164"
+    design_ref: "functional-design.md §41.1, §41.2"
+    precondition: "接続先: kke(dev-site-vantage)。手順 K でログインし、RVCテスト２を開く。"
+    steps:
+      - "手順 LT で poi を開き、poi-tree-all を押す。地図の POI の印(描いた数 + 間引いた数)と ID を読む。"
+      - "地図の階の選びで別の階を選び、同じく読む。"
+    expected:
+      - "初めの階で地図の POI が 1 件以上出る。"
+      - "階を替えると、描いた POI の ID の組が替わり、初めの階の ID は出ない。IVION への書き込みの要求が無い。"
+    cleanup: "§2.6"

@@ -119,6 +119,8 @@ export interface AppSettings {
   readonly attenuatedPointSize: number;
   /** 3D 表示の背景色(#rrggbb の英小文字。詳細設計 §12.14)。 */
   readonly background: string;
+  /** パノラマの場所の印の遮蔽(真は隠れた印を描かず当たりにも使わない。既定は偽 = mmview2 の「遮蔽されたマーカーを非表示」の既定。詳細設計 §21.4.16)。 */
+  readonly markerOcclusion: boolean;
   /** クロップ中のサイトの箱(書いた順。詳細設計 §10.2.2)。 */
   readonly crops: readonly CropRow[];
   /** サイトごとのドールハウス・オービット・階の切り取りの状態(書いた順。詳細設計 §12.2.3)。 */
@@ -160,6 +162,7 @@ export interface SettingsPatch {
   readonly pointSizeMode?: PointSizeModeSetting;
   readonly attenuatedPointSize?: number;
   readonly background?: string;
+  readonly markerOcclusion?: boolean;
   /** クロップの箱の 1 組の書きか消し(列の全体は運ばない。詳細設計 §10.3.1)。 */
   readonly crop?: CropPatch;
   /** ドールハウスの表示の状態の 1 組の書き(詳細設計 §12.3.2)。 */
@@ -228,6 +231,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pointSizeMode: 'attenuated',
   attenuatedPointSize: SETTINGS_LIMITS.attenuatedPointSize.default,
   background: DEFAULT_BACKGROUND,
+  markerOcclusion: false,
   crops: [],
   dollhouses: [],
   cacheLimits: { cloud: CACHE_LIMITS.cloud.default, pano: CACHE_LIMITS.pano.default },
@@ -788,7 +792,7 @@ function parseMapPanelPatch(v: unknown): Partial<MapPanelSettings> | null {
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'markerOcclusion', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -819,6 +823,10 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (v['background'] !== undefined) {
     if (!isBackground(v['background'])) return null;
     out.background = v['background'];
+  }
+  if (v['markerOcclusion'] !== undefined) {
+    if (typeof v['markerOcclusion'] !== 'boolean') return null;
+    out.markerOcclusion = v['markerOcclusion'];
   }
   if (v['measureDigits'] !== undefined) {
     const d = v['measureDigits'];

@@ -188,6 +188,8 @@ export class SiteViewController {
   /** 前に描いた POI の印の並び・絵・状態の鍵と、印の列・絵・アトラスが替わって鍵では比べられないこと。 */
   #poiDrawKey = '';
   #poiKeyStale = true;
+  /** パノラマの表示の間の POI の隠れ(今のパノラマの奥行き。visibility_check の印だけに当てる。詳細設計 §21.4.16)。 */
+  #panoHidden: ((p: Vec3) => boolean) | null = null;
   #poiListener: (event: PoiPointerEvent) => void = () => undefined;
   readonly #panoMarkers: PanoMarkers;
   #panos: readonly PanoMarkerDraw[] = [];
@@ -1015,7 +1017,7 @@ export class SiteViewController {
   /** 出すのは印があって視点が決まった後だけ。クロップの箱の外と天井より上の印は出さない。重なりの順に頂点を並べる。 */
   #drawPois(): void {
     const cam = this.navigator.camera;
-    const pois = this.#pois.filter((m) => this.#shownAt(m.location));
+    const pois = this.#pois.filter((m) => this.#shownAt(m.location) && !(this.#panoOn && m.occlude === true && this.#panoHidden?.(m.location) === true));
     if (cam === null || pois.length === 0) {
       const had = this.#poiDrawKey !== '';
       if (this.#poiOrder.length > 0) this.#poiLayer.setMarkers([]);
@@ -1067,6 +1069,17 @@ export class SiteViewController {
     }
   }
 
+  /**
+   * パノラマの表示の間の POI のホバー・クリック(PanoViewController が印の外で渡す。詳細設計 §21.4.16)。当たりは #pick(奥行きで隠れた
+   * visibility_check の POI は外す)。点群の表示の間は何もしない(点群の表示は #pointer が受ける)。
+   */
+  panoPoiPointer(note: { readonly kind: 'hover' | 'click'; readonly x: number; readonly y: number } | { readonly kind: 'leave' }): void {
+    if (!this.#panoOn) return;
+    if (note.kind === 'leave') this.#poiListener({ kind: 'leave' });
+    else if (note.kind === 'hover') this.#poiListener({ kind: 'hover', id: this.#pick(note.x, note.y), x: note.x, y: note.y });
+    else this.#poiListener({ kind: 'click', id: this.#pick(note.x, note.y) });
+  }
+
   /** その位置に POI の印があるか(印は 3D モデルより上に描くので、クリックは POI を選び 3D モデルを選ばない。機能設計 §13.11.3)。 */
   poiAt(x: number, y: number): boolean {
     return this.poiIdAt(x, y) !== null;
@@ -1075,6 +1088,18 @@ export class SiteViewController {
   /** その位置の POI の印の ID(無ければ null。パノラマの表示の間も印を描くので同じ当たりで引ける。詳細設計 §39.4)。 */
   poiIdAt(x: number, y: number): number | null {
     return this.#pick(x, y);
+  }
+
+  /** パノラマの表示の間の POI の隠れの判定(今のパノラマの奥行き。null で隠さない。詳細設計 §21.4.16)。 */
+  setPanoHidden(fn: ((p: Vec3) => boolean) | null): void {
+    this.#panoHidden = fn;
+    this.refreshPois();
+  }
+
+  /** POI の印を並べ直す(パノラマの奥行きが届いた・今のパノラマが替わった)。 */
+  refreshPois(): void {
+    this.#poiKeyStale = true;
+    this.#drawPois();
   }
 
   /** 印を出していない間は当たらない。隠れる印は、その画素の点群がその印より(寄せる距離を超えて)手前にあれば当たらない(詳細設計 §33.8)。 */
@@ -1090,9 +1115,9 @@ export class SiteViewController {
     }
   }
 
-  /** 画面の (x, y) の点群が、その印より POI_OCCLUDE_BIAS_M を超えて視点の側にあるか。パノラマの表示の間は点群を描かないので隠れない。 */
+  /** 画面の (x, y) の点群が、その印より POI_OCCLUDE_BIAS_M を超えて視点の側にあるか。パノラマの表示の間は今のパノラマの奥行きで判定する(§21.4.16)。 */
   #poiHidden(location: Vec3, x: number, y: number): boolean {
-    if (this.#panoOn) return false;
+    if (this.#panoOn) return this.#panoHidden?.(location) === true;
     const cam = this.#engine.camera.position;
     const hit = this.pickAt(x, y);
     if (hit === null) return false;

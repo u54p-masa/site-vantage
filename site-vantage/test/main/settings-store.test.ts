@@ -28,7 +28,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'display' }, map: { open: true, height: 320 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS } });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'display' }, map: { open: true, height: 320 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', markerOcclusion: false, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS } });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -51,7 +51,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'crops', 'dollhouses', 'instances', 'language', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'panels', 'plates', 'poiFilters', 'pointBudget', 'pointSize', 'pointSizeMode', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'crops', 'dollhouses', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'panels', 'plates', 'poiFilters', 'pointBudget', 'pointSize', 'pointSizeMode', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -740,5 +740,26 @@ describe('UT-1074 設定の pointSizeMode・attenuatedPointSize・background を
     const d = tmp();
     const s = new SettingsStore(d);
     expect(s.patch({ pointSizeMode: 'fixed', background: '#ffffff' }).settings).toMatchObject({ pointSizeMode: 'fixed', background: '#ffffff', attenuatedPointSize: 0.7 });
+  });
+});
+
+describe('UT-4337 設定の markerOcclusion は真のときだけ真で読み、settings:update は真偽値だけを受けて残す', () => {
+  const write = (d: string, v: Record<string, unknown>): void => writeFileSync(join(d, SETTINGS_FILE), JSON.stringify({ version: 1, ...v }));
+  it('a 無い・真・真偽値でない b patch と保存', async () => {
+    const d = tmp();
+    write(d, {});
+    expect(new SettingsStore(d).settings.markerOcclusion).toBe(false);
+    write(d, { markerOcclusion: true });
+    expect(new SettingsStore(d).settings.markerOcclusion).toBe(true);
+    write(d, { markerOcclusion: 'yes' });
+    expect(new SettingsStore(d).settings.markerOcclusion).toBe(false);
+    const { parseSettingsPatch } = await import('../../src/shared/bridge-api.ts');
+    expect(parseSettingsPatch({ markerOcclusion: true })).toEqual({ markerOcclusion: true });
+    expect(parseSettingsPatch({ markerOcclusion: 1 })).toBeNull();
+    write(d, {});
+    const s = new SettingsStore(d);
+    expect(s.patch({ markerOcclusion: true }).settings.markerOcclusion).toBe(true);
+    expect(new SettingsStore(d).settings.markerOcclusion).toBe(true);
+    expect(s.patch({ pointSize: 3 }).settings.markerOcclusion).toBe(true);
   });
 });

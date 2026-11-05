@@ -72,6 +72,9 @@ export const POI_ICONS: Readonly<Record<string, readonly [number, number, number
   '/img/poi_navvis/exit.png': [30, 150, 60],
   '/img/poi_navvis/exit_custom.png': [30, 90, 200],
   '/img/poi_navvis/access_steps.png': [140, 90, 30],
+  // FT-2600(POI の無い種類と icon が null の種類)で使う。generic_poi.png は IVION の既定の POI のアイコン。
+  '/img/poi_navvis/hose.png': [200, 120, 220],
+  '/img/poi_navvis/generic_poi.png': [90, 90, 90],
 };
 
 /** 単色の RGB の PNG(size × size)。 */

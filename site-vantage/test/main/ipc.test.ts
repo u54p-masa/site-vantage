@@ -1495,7 +1495,8 @@ describe('UT-618 POI とアイコンの取得を通しても、戻りとログ�
     expect(list.ok).toBe(true);
     const value = (list as { value: PoiList }).value;
     const ids = new Set([...value.pois, ...value.types].map((p) => p.iconId).filter((id): id is number => id !== null));
-    expect(ids.size).toBe(2);
+    // icon が null の種別は既定の POI のアイコン(img/poi_navvis/generic_poi.png)を指すので 3 つ(UT-5100)。
+    expect(ids.size).toBe(3);
     for (const id of ids) {
       const icon = await m.call(CHANNELS.poiIcon, handle, id);
       expect(icon.ok).toBe(true);

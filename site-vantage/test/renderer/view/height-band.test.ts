@@ -5,6 +5,8 @@ import { HEIGHT_COLORS, discScale, floorZOf, heightBand, metersPerPxAt, pickDisc
 describe('UT-2995 heightBand は撮影の高さを 1.5 m と 1.9 m で分け、floorZOf は scs_floor_location の z を先に使う', () => {
   it('a 帯と色・b 床の z', () => {
     expect([1.49, 1.5, 1.89, 1.9, Number.NaN].map(heightBand)).toEqual(['low', 'medium', 'medium', 'high', 'medium']);
+    // 浮動小数の誤差(5.1 − 3.6 = 1.4999…)は mm に丸めて中。1.4994 は低。
+    expect([5.1 - 3.6, 1.4994, 1.8999999999].map(heightBand)).toEqual(['medium', 'low', 'high']);
     expect(HEIGHT_COLORS).toEqual({ low: '#AABEDC', medium: '#C8DCC8', high: '#DCBEAA' });
     const floors = [{ name: '1F', building: null, floor: -0.5, top: 3, id: null, region: null }];
     expect(floorZOf({ position: [0, 0, 0.93], floorZ: -0.92 }, floors)).toBe(-0.92);

@@ -121,6 +121,7 @@ const bridge: SiteVantageBridge = {
 
   viewerPanoramas: (handle) => ipcRenderer.invoke(V.panoramas, handle),
   viewerPanoImage: (request) => ipcRenderer.invoke(V.panoImage, request),
+  viewerPanoDepth: (request) => ipcRenderer.invoke(V.panoDepth, request),
   viewerFloorMaps: (handle) => ipcRenderer.invoke(V.floorMaps, handle),
   viewerTiledMaps: (handle) => ipcRenderer.invoke(V.tiledMaps, handle),
   viewerTiledMap: (request) => ipcRenderer.invoke(V.tiledMap, request),

@@ -9,7 +9,7 @@ import { siteFixture } from '../site-fixture.ts';
 import { apiKey, cloudKey, mapKey, panoKey } from '../../../src/main/cache/cache-key.ts';
 import { CacheWriteError, type DiskCache } from '../../../src/main/cache/disk-cache.ts';
 import { cancelledState, type PinRecord } from '../../../src/main/cache/pin-ledger.ts';
-import { PIN_JOB_CONCURRENCY, type PinJobCache, runPinJob } from '../../../src/main/cache/pin-job.ts';
+import { PIN_JOB_CONCURRENCY, type PinJobCache, iconRefs, runPinJob } from '../../../src/main/cache/pin-job.ts';
 import { IvionError } from '../../../src/main/ivion-client.ts';
 import { MAX_CONCURRENT_READS, PIN_CONCURRENT_READS, PIN_INFLIGHT_BYTES, PIN_QUEUED_READS, ReadGate } from '../../../src/main/node-fetcher.ts';
 import { useTmp } from '../helpers.ts';
@@ -728,5 +728,17 @@ describe('UT-484 PIN した後の cache/ の全ファイルにトークン・署
     const ledger = readFileSync(join(dir, 'cache', 'pins.json'), 'utf8');
     expect(ledger).toContain('サイト名');
     expect(ledger).not.toContain('インスタンス');
+  });
+});
+
+describe('UT-5103 PIN のアイコンの参照は、icon が null・空の種別の代わりに既定の POI のアイコンを含め、POI の null は含めない(詳細設計 §8.6.2・§9.3.1)', () => {
+  it('a〜c', () => {
+    const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
+    // a. 種別の null と空は既定の 1 つにまとまる。b. POI の null は足さない。c. 参照は昇順で重ならない
+    const types = enc([{ id: 1, icon: 'img/poi_navvis/b.png' }, { id: 2, icon: null }, { id: 3, icon: '' }, { id: 4 }, 'x']);
+    const pois = enc([{ id: 9, icon: null }, { id: 10, icon: 'img/poi_navvis/b.png' }, { id: 11, icon: 'poi/image/1/icon-a.png' }]);
+    expect(iconRefs(types, pois)).toEqual(['img/poi_navvis/b.png', 'img/poi_navvis/generic_poi.png', 'poi/image/1/icon-a.png']);
+    // 全部の種別に icon があれば既定は足さない
+    expect(iconRefs(enc([{ id: 1, icon: 'img/poi_navvis/b.png' }]), enc([{ id: 9, icon: null }]))).toEqual(['img/poi_navvis/b.png']);
   });
 });

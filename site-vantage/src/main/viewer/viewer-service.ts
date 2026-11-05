@@ -11,8 +11,9 @@ import type { FileProbe } from '../cache/dataset-version.ts';
 import type { ByteSink, DataRef, FetchedRange } from '../site-session.ts';
 import type { ViewerStats } from '../../shared/test-probe.ts';
 import { NVR_HEAD_GUESS_BYTES, type NvrIndex, levelFor, levelRange, parseNvrIndex, sliceRange, splitLevel, tailRange } from './pano-nvr-index.ts';
+import { NVR_DEPTH_FIRST, depthMmFromTiles } from '../ai/nvr-depth.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
-import { VIEW_PANO_WIDTH, type FloorMapList, type TiledMapInfo, type TiledMapRequest, type TiledMapTiles, type ViewPano, type ViewPanoImage, type ViewPanoImageRequest, type ViewPanoList } from '../../shared/viewer-api.ts';
+import { VIEW_PANO_WIDTH, type FloorMapList, type TiledMapInfo, type TiledMapRequest, type TiledMapTiles, type ViewPano, type ViewPanoDepth, type ViewPanoDepthRequest, type ViewPanoImage, type ViewPanoImageRequest, type ViewPanoList } from '../../shared/viewer-api.ts';
 import { IvionError } from '../ivion-client.ts';
 import { TILED_FETCH_CONCURRENCY, VIEWER_TILED_KEEP, fetchTiledEntry, readTiledIndex, readTiledMapList, splitTiledMap, tiledInfo, type TiledIndex, type TiledMapRow } from './tiled-map.ts';
 import { onlineGridmapReader, pinnedGridmapReader, readFloorMaps, type GridmapFiles, type GridmapReader, type GridmapSource } from './gridmap.ts';
@@ -422,6 +423,29 @@ export class ViewerService implements ViewerBackendHooks {
       photo.parts.delete(k);
       photo.partBytes -= v.byteLength;
     }
+  }
+
+  /**
+   * 奥行きの画像(詳細設計 §21.4.16)。写真と同じ目次から奥行きの段(エントリ 128〜159。段 4 の範囲)だけを、写真の段と同じ順
+   * (メモリ → PIN → ディスクキャッシュ → IVION の範囲の要求。詳細設計 §43.4.2)で引くので、PIN したサイトはオフラインでも読める。
+   * 奥行きの段は main の中で PNG を解いて mm の並びにする(1,024 × 512 で 1 MB)。奥行きの段の無い .nvr(キューブの型を含む)は null。
+   */
+  async panoDepth(request: ViewPanoDepthRequest): Promise<Result<ViewPanoDepth | null>> {
+    const site = this.#siteFor(request.handle);
+    if (site === null) return err('aborted');
+    const listed = await this.#list(site);
+    if (this.#site !== site) return err('aborted');
+    if (!listed.ok) return listed;
+    const image = listed.value.images.get(request.imageId);
+    if (image === undefined) return err('notFound');
+    const indexed = await this.#photoIndex(site, image);
+    if (this.#site !== site) return err('aborted');
+    if (!indexed.ok) return indexed;
+    if (indexed.value.index.format !== 'equirect') return ok(null);
+    const tiles = await this.#photoLevel(site, image, indexed.value, NVR_DEPTH_FIRST / 32);
+    if (this.#site !== site) return err('aborted');
+    if (!tiles.ok) return tiles;
+    return ok(depthMmFromTiles(tiles.value));
   }
 
   /** メモリ → PIN の記録 → IVION(接続中だけ)の順に引く。 */

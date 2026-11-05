@@ -44,6 +44,7 @@ updated: 2026-11-05
 | 35. キャッシュのインスタンス単位・サイト単位の削除 | [detailed-design/cache-delete.md](detailed-design/cache-delete.md) |
 | 39. POI のダブルクリックで見えるパノラマへ移る | [detailed-design/poi-jump.md](detailed-design/poi-jump.md) |
 | 37. 2D フロアマップの速い表示 | [detailed-design/map-fast.md](detailed-design/map-fast.md) |
+| 41. 2D フロアマップの POI | [detailed-design/map-poi.md](detailed-design/map-poi.md) |
 
 ## 1. ファイル構成設計
 

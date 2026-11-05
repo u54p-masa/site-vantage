@@ -37,6 +37,7 @@ updated: 2026-11-04
 | [`test-functional/cache-delete.yml`](test-functional/cache-delete.yml) | キャッシュのインスタンス単位・サイト単位の削除(正常系の基本) | FT-2300〜FT-2349 |
 | [`test-functional/poi-jump.yml`](test-functional/poi-jump.yml) | POI のダブルクリックで見えるパノラマへ移る(正常系の基本) | FT-2500〜FT-2509 |
 | [`test-functional/map-fast.yml`](test-functional/map-fast.yml) | 2D フロアマップの速い表示(正常系) | FT-2400〜FT-2409 |
+| [`test-functional/map-poi.yml`](test-functional/map-poi.yml) | 2D フロアマップの POI(正常系の基本) | FT-2700〜FT-2709 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -220,6 +221,7 @@ updated: 2026-11-04
 - プレートから開く: プレートの読み取りの見本(`e2e/plate.spec.ts` のプレート棟 `plate-pano.ts` と、OCR まで導入済みにした偽の推論の部品)で読み取りを行い、一覧の行を押す。
 - 印の見本(FT-2200〜FT-2249。見本は `site-vantage/e2e/pano-marks.spec.ts`): グループの地図棟は、地図棟のパノラマ 2 の x を 0.05 m ずらした位置に、撮影の高さ 1.2 m(低)のパノラマ 4 と 2.1 m(高)のパノラマ 5 を足したもの(2・4・5 が 1 つのグループになる)。重い地図棟は、地図棟に部屋を覆う手続きの点群(データセット 82、既定 100 万点・最も深い段 3。環境変数 `SV_PERF_POINTS` で替えられる)を足したもの。口 V には印のグループの円盤 `markers`(imageId はグループの base)・広げたサブマーカー `subs`・展開中のグループ `hover`・ホバーのサブマーカー `hoverSub`・飾り `decor` と `decors`(サブマーカーごとの円盤・球・アイコンの位置と帯の色)・ホバーの遅れ `hoverTimes`・3D 表示の描く時間 `renderTimes` がある。
 - 多い地図棟(FT-2203〜FT-2205。見本は `site-vantage/e2e/pano-marks2.spec.ts`): 地図棟の 1F の部屋に 0.8 m × 1.4 m の間隔で 70 枚(画像 ID 4〜73、撮影の高さ 1.5 m)、2F に 5 枚(画像 ID 74〜78、z 5.2 m。1F の印と平面で 0.3 m より離してグループにまとめない)のパノラマを足したもの(1F は元の 3 枚と合わせて 73 のグループ)。口 V の `shown` は 3D 表示に出しているグループ(base の画像 ID)。
+- 仕切りの地図棟(FT-2206・FT-2207。見本は `site-vantage/e2e/pano-occlusion.spec.ts`): 地図棟の部屋の x = 7.5 m に全面の仕切り(点群の点と、パノラマの .nvr の奥行きの段の距離。写真には描かない)を足したもの(`panoMapSite({ partitionX: 7.5 })`)。パノラマ 3(x = 9)は仕切りの向こう、パノラマ 2(x = 6)はパノラマ 1(x = 3)から見て手前。偽 IVION のパノラマの .nvr は、どのサイトでもエントリ 128〜159 に部屋の面までの距離を kke と同じ形(128 px の RGB の PNG、R + 256 × G の mm)で持つ。口 V の `occluded` は遮蔽で隠したグループ、`depthImageId` は奥行きの画像を持っているパノラマ。
 
 ### 2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649)
 

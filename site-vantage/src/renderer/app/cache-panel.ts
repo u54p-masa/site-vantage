@@ -2,7 +2,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CACHE_KINDS, CACHE_LIMITS, type CacheKind, type CacheKindView, type PinShortage, type PinView } from '../../shared/cache-api.ts';
 import type { ResultError } from '../../shared/result.ts';
-import { CacheService, donePercent, formatGb } from '../services/cache.service.ts';
+import { CacheService, donePercent, formatCacheSize, formatGb } from '../services/cache.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
@@ -171,6 +171,24 @@ export class PinRequest {
   template: `
     <div class="panel-head">{{ i18n.t('cache.title') }}</div>
     <div class="body" data-testid="cache-section">
+      <!-- 選んでいるインスタンス・サイトのキャッシュをまとめて消す(左パネルの行のメニューと同じ確認へ渡す。機能設計 §35.3)。 -->
+      @if (scopes(); as sc) {
+        <section class="block" data-testid="cache-scope">
+          <div class="block-title">{{ i18n.t('cache.delete.scopeTitle') }}</div>
+          <div class="field">
+            <span class="name">{{ sc.instance.name }}</span>
+            <span class="size" data-testid="cache-scope-instance-size">{{ sc.instance.size ?? '—' }}</span>
+            <button type="button" class="btn btn-sm" data-testid="cache-scope-instance-delete" [disabled]="!sc.instance.can" (click)="askDelete(sc.instance.id, null, sc.instance.name, null)">{{ i18n.t('cache.delete.menu') }}</button>
+          </div>
+          @if (sc.site; as st) {
+            <div class="field">
+              <span class="name">{{ st.name }}</span>
+              <span class="size" data-testid="cache-scope-site-size">{{ st.size ?? '—' }}</span>
+              <button type="button" class="btn btn-sm" data-testid="cache-scope-site-delete" [disabled]="!st.can" (click)="askDelete(sc.instance.id, st.id, sc.instance.name, st.name)">{{ i18n.t('cache.delete.menu') }}</button>
+            </div>
+          }
+        </section>
+      }
       @for (kind of kinds; track kind) {
         @let k = kindView(kind);
         <section class="block" [attr.data-testid]="'cache-kind-' + kind">
@@ -295,6 +313,8 @@ export class PinRequest {
     .note { font-size: 11px; }
     .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
     .dialog-body { margin: 0; font-size: 13px; }
+    [data-testid='cache-scope'] .field .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    [data-testid='cache-scope'] .size { color: var(--text-muted); font-size: 12px; }
   `,
 })
 export class CachePanel {
@@ -307,6 +327,22 @@ export class CachePanel {
   protected readonly clearTarget = signal<CacheKind | null>(null);
   protected readonly limitErrors = signal<Readonly<Record<CacheKind, ResultError | null>>>({ cloud: null, pano: null });
   protected readonly request = new PinRequest(this.cache);
+  /** 選んでいるインスタンスと開いているサイトの大きさと、消せるか(大きさが 0 か削除中なら押せない)。 */
+  protected readonly scopes = computed(() => {
+    const inst = this.#instances.selected();
+    if (inst === null) return null;
+    const idle = (this.cache.view()?.deleting ?? null) === null;
+    const sized = (siteId: number | null) => {
+      const bytes = this.cache.sizeOf({ instanceId: inst.id, siteId });
+      return { size: formatCacheSize(bytes), can: bytes > 0 && idle };
+    };
+    const s = this.site.selectedSite();
+    return { instance: { id: inst.id, name: inst.name, ...sized(null) }, site: s === null ? null : { id: s.id, name: s.name, ...sized(s.id) } };
+  });
+
+  protected askDelete(instanceId: string, siteId: number | null, instanceName: string, siteName: string | null): void {
+    this.cache.deleteTarget.set({ instanceId, siteId, instanceName, siteName });
+  }
   readonly #limits = computed(() => this.#settings.settings().cacheLimits);
   /** 選択中のインスタンスがオフライン、または一覧をキャッシュから返している。 */
   protected readonly offline = computed(() => this.#instances.offlineReason() !== null || this.site.offline() !== null);

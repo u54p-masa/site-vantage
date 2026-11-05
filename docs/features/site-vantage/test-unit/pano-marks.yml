@@ -145,3 +145,133 @@ cases:
     implemented: true
     input: "a. 道具なしでホバーと外れ b. 距離の道具を選んでホバー c. 輪を出した後に外へ出る"
     expected: "a. 求めない b. 1 回求め、描くと候補の輪が出る c. 1 回求める"
+
+  - id: UT-4330
+    type: blackbox
+    title: "viewer:pano-depth は handle と imageId だけを受けて ViewerService へ渡し、preload は決まったチャネルへ引数のまま渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/viewer-ipc.ts・src/shared/viewer-api.ts の parseViewPanoDepthRequest・src/preload/preload.ts"
+    design_ref: "detailed-design.md §21.4.16"
+    spec_file: site-vantage/test/main/viewer/viewer-ipc.test.ts
+    implemented: true
+    input: "a. { handle 3, imageId 9 } b. 余分な stage・handle 0・imageId −1・null・配列 c. preload の viewerPanoDepth"
+    expected: "a. ViewerService の値をそのまま返す b. どれも invalidArgument で渡さない c. viewer:pano-depth へ同じ引数"
+
+  - id: UT-4332
+    type: blackbox
+    title: "パノラマを開くと奥行きの画像を求めて 3D 表示の口へ渡し、読めなければ null、古い世代は捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/pano-view.service.ts の open"
+    design_ref: "detailed-design.md §21.4.16"
+    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "a. 画像 1 を開く b. 奥行きが offline で失敗 c. 画像 1 の奥行きが届く前に画像 2 を開く"
+    expected: "a. setDepth(1, 画像) b. setDepth(2, null) c. 画像 1 の分は渡さない"
+
+  - id: UT-4333
+    type: blackbox
+    title: "decodePngRgb は 8 bit の RGB・RGBA の PNG を 5 つのフィルタで解き、他の形は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/nvr-depth.ts の decodePngRgb"
+    design_ref: "detailed-design.md §21.4.16"
+    spec_file: site-vantage/test/main/ai/nvr-depth.test.ts
+    implemented: true
+    input: "a. 5 × 6 の RGB を行ごとにフィルタ 0・1・2・3・4・4 b. RGBA c. 16 bit・インターレース・色の型 4・フィルタ 7・途中で切れた・印の違い・IDAT 無し・deflate でない・行が足りない"
+    expected: "a. 元の画素 b. A を捨てた RGB c. どれも null(例外を投げない)"
+
+  - id: UT-4339
+    type: blackbox
+    title: "decodePngRgb はパレット(1・2・4・8 bit)と 8 bit の灰を RGB にし、パレットの無い・範囲の外の番号は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/nvr-depth.ts の decodePngRgb"
+    design_ref: "detailed-design.md §21.4.16、functional-design.md §20.5.12"
+    spec_file: site-vantage/test/main/ai/nvr-depth.test.ts
+    implemented: true
+    input: "a. 2 bit のパレット・幅 5 b. 8 bit のパレット c. 8 bit の灰 d. PLTE 無し e. 番号 9(4 色のパレット) f. パレットの 16 bit"
+    expected: "a. 番号 0・1・2・3・1 の色 b. 番号の色 c. R = G = B d・e・f. null"
+
+  - id: UT-4334
+    type: blackbox
+    title: "readNvrDepthMm は正距円筒の型のエントリ 128〜159 の PNG を 8 × 4 に並べて R + 256 × G の mm にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/nvr-depth.ts の readNvrDepthMm"
+    design_ref: "detailed-design.md §21.4.16、functional-design.md §20.5.12"
+    spec_file: site-vantage/test/main/ai/nvr-depth.test.ts
+    implemented: true
+    input: "a. 2 × 2 のタイル 32 枚(タイル k の画素 (x, y) は R = 7k + x・G = k + y) b. キューブの型(240) c. タイル 1 枚が壊れた d. 大きさの違うタイル e. 壊れた .nvr"
+    expected: "a. 16 × 8、(3, 3) は 64 + 256 × 10、(0, 0) は 0 b〜e. null"
+
+  - id: UT-4335
+    type: blackbox
+    title: "depthToward はパノラマの局所の向きへ戻した方向の画素の距離(m)、値なし・同じ位置は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/mark-occlusion.ts の depthToward"
+    design_ref: "detailed-design.md §21.4.16"
+    spec_file: site-vantage/test/renderer/view/mark-occlusion.test.ts
+    implemented: true
+    input: "8 × 4 の奥行き。a. 向きなしで +x(画素 (4, 2) が 2,500 mm) b. z まわり 90° の回転でサイトの +y c. 値が 0 d. 同じ位置"
+    expected: "a. 2.5 b. 1.2 c. null d. null"
+
+  - id: UT-4336
+    type: blackbox
+    title: "hiddenByDepth と hiddenByHit は物が印より 0.3 m を超えて手前なら隠れ、ちょうどは隠れず、物が無ければ隠れない。poseKey は mm・0.01° で丸める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/mark-occlusion.ts の hiddenByDepth・hiddenByHit・poseKey・MARK_OCCLUDE_BIAS_M"
+    design_ref: "detailed-design.md §21.4.16、functional-design.md §20.5.12"
+    spec_file: site-vantage/test/renderer/view/mark-occlusion.test.ts
+    implemented: true
+    input: "3 m 先の点に奥行き 2.0・2.7・2.699 m・値なし。5 m 先の点に拾い 2・4.7・6 m・無し。視点の鍵の丸めと版"
+    expected: "奥行きは 2.0 と 2.699 で隠れ、2.7・値なしは隠れない。拾いは 2 m だけ隠れる。0.0003 m の違いは同じ鍵、版・0.01 m の違いは別の鍵"
+
+  - id: UT-4337
+    type: blackbox
+    title: "設定の markerOcclusion は真のときだけ真で読み、settings:update は真偽値だけを受けて残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts・src/shared/bridge-api.ts の parseSettingsPatch"
+    design_ref: "detailed-design.md §21.4.16"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "a. 無い・true・'yes' b. patch の true・1、保存して読み直す、他の項目の patch"
+    expected: "a. 偽・真・偽 b. true は受け 1 は null、読み直しても真、他の patch で消えない"
+
+  - id: UT-4338
+    type: blackbox
+    title: "panoDepth は写真と同じ順(PIN → IVION)で .nvr を引き、奥行きの段を mm にし、段が無ければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts の panoDepth"
+    design_ref: "detailed-design.md §21.4.16"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "a. PIN の .nvr(1 × 1 のタイル 32 枚・1,000 mm) b. 奥行きの段の無い .nvr c. オフラインで PIN に無い d. 一覧に無い ID e. 開いていない番号"
+    expected: "a. 8 × 4・1,000 b. ok(null) c. offline d. notFound e. aborted"
+
+  - id: UT-4340
+    type: whitebox
+    title: "パノラマの表示の間は、visibility_check の POI を奥行きの判定で隠して当たりからも外し、印の外のホバー・クリックを当たりへつなぐ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の setPanoHidden・refreshPois・panoPoiPointer・#drawPois・#poiHidden"
+    design_ref: "detailed-design.md §21.4.16、functional-design.md §20.5.12"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "occlude の POI 1。a. 点群の表示で panoPoiPointer b. パノラマの表示で判定が真 c. 判定が偽にして並べ直し、hover・click・leave d. occlude の無い POI 2 e. 判定を外す"
+    expected: "a. 何も出さない b. 描く列が空、hover の id が null、当たりが null c. hover・click の id が 1、leave d. 判定が真でも当たる e. 当たる"

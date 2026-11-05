@@ -110,6 +110,8 @@
     "backgroundGray": "Gray",
     "backgroundWhite": "White",
     "backgroundReset": "Reset",
+    "markerOcclusion": "Hide occluded location markers",
+    "markerOcclusionTitle": "Hides location markers hidden behind the point cloud or, in the panorama view, behind walls in the panorama depth",
     "budgetMillion": "{count} million points",
     "budgetOku": "{count} million points",
     "crop": "Crop",
@@ -273,6 +275,7 @@
     },
     "reasonResponse": "an IVION response was too large",
     "delete": {
+      "scopeTitle": "By instance and site",
       "menu": "Delete cache",
       "title": "Delete cache",
       "targetInstance": "Target: all sites of {instance}",

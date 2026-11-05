@@ -66,7 +66,7 @@ cases:
     spec_file: site-vantage/test/main/poi-source.test.ts
     implemented: true
     input: "実データの形の種別 2 行(icon が img/poi_navvis/a.png と null)とグループ 1 行"
-    expected: "種別は id・groupId(poi_type_group_id)・name・iconId で、icon が null の行は iconId が null。グループは id・name。値に icon の文字列が無い"
+    expected: "種別は id・groupId(poi_type_group_id)・name・iconId で、icon が null の行は IVION Web の既定の POI のアイコン(img/poi_navvis/generic_poi.png)を指す(2026-11-05 に UT-5100 と合わせて改めた)。グループは id・name。値に icon の文字列が無い"
 
   - id: UT-605
     type: blackbox

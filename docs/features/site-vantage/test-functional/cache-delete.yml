@@ -43,3 +43,19 @@ cases:
       - "cache-delete-done が出る。"
       - "pin-row は 0 件、instance-cache-size は無い。pano.usedBytes は 0。"
     cleanup: "§2.6"
+
+  - id: FT-2302
+    title: 右パネルのキャッシュの区画の「インスタンス・サイトごと」から開いているサイトのキャッシュを消せる
+    origin: user
+    status: active
+    priority: high
+    design_ref: "functional-design.md §35.3"
+    precondition: "接続先: 偽。F1 で inst1 にログインし、Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "右パネルのキャッシュの区画を開き、cache-scope のインスタンスの行とサイトの行の大きさを読む。"
+      - "cache-scope-site-delete を押し、確認のダイアログの対象を読んで消す。"
+    expected:
+      - "cache-scope にインスタンスの行と Alpha 現場の行が出て、どちらにも大きさが出る。"
+      - "確認のダイアログの対象が Alpha 現場で、消すとサイトの行の大きさが「—」になり、cache-scope-site-delete が押せなくなる。"
+    cleanup: "§2.6"
+
