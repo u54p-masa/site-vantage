@@ -824,6 +824,45 @@ describe('UT-683 印は視点が決まった後だけ出し、ホバーとクリ
   });
 });
 
+describe('UT-4340 パノラマの表示の間は、visibility_check の POI を奥行きの判定で隠して当たりからも外し、印の外のホバー・クリックを当たりへつなぐ', () => {
+  it('a 隠れる・b 隠れない POI と occlude の無い POI・c 点群の表示では受けない・d 判定を外す', () => {
+    const h = controllerHarness();
+    const events: PoiPointerEvent[] = [];
+    h.c.onPoiPointer((e) => events.push(e));
+    h.c.setDatasets([0]);
+    h.c.setPois([{ ...marker(1, [5, 5, 5]), occlude: true }]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    const [p] = h.c.poiScreenPositions();
+    // c: 点群の表示の間は panoPoiPointer を受けない。
+    h.c.panoPoiPointer({ kind: 'hover', x: p!.x, y: p!.y });
+    expect(events).toEqual([]);
+    h.c.setPanoMode(true);
+    let hidden = true;
+    h.c.setPanoHidden(() => hidden);
+    // a: 隠れた POI は描く列にも当たりにも無い。
+    expect(h.c.poiScreenPositions()).toEqual([]);
+    h.c.panoPoiPointer({ kind: 'hover', x: p!.x, y: p!.y });
+    expect(events.at(-1)).toEqual({ kind: 'hover', id: null, x: p!.x, y: p!.y });
+    expect(h.c.poiIdAt(p!.x, p!.y)).toBeNull();
+    // b: 隠れなければホバーとクリックで当たる。occlude の無い POI は判定に依らない。
+    hidden = false;
+    h.c.refreshPois();
+    h.c.panoPoiPointer({ kind: 'hover', x: p!.x, y: p!.y });
+    expect(events.at(-1)).toEqual({ kind: 'hover', id: 1, x: p!.x, y: p!.y });
+    h.c.panoPoiPointer({ kind: 'click', x: p!.x, y: p!.y });
+    expect(events.at(-1)).toEqual({ kind: 'click', id: 1 });
+    h.c.panoPoiPointer({ kind: 'leave' });
+    expect(events.at(-1)).toEqual({ kind: 'leave' });
+    hidden = true;
+    h.c.setPois([marker(2, [5, 5, 5])]);
+    expect(h.c.poiIdAt(p!.x, p!.y)).toBe(2);
+    // d: 判定を外すと隠さない。
+    h.c.setPois([{ ...marker(1, [5, 5, 5]), occlude: true }]);
+    h.c.setPanoHidden(null);
+    expect(h.c.poiIdAt(p!.x, p!.y)).toBe(1);
+  });
+});
+
 describe('UT-4311 選び直しの POI の並べ直しは、並び・絵・状態が前と同じなら描き直さない', () => {
   it('a 同じ・b 状態が替わる・c 印の列を替える・d 印が無いまま', () => {
     const h = controllerHarness();

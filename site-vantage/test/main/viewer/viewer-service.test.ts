@@ -1,4 +1,5 @@
 // ViewerService(詳細設計 §21.3.1。単体試験仕様 test-unit/pano-map.yml)。通信の口・PIN の読み手・worker を偽物にする。
+import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import type { PanoWorkerPort } from '../../../src/main/ai/ai-service.ts';
 import type { PanoRequest, PanoResponse } from '../../../src/main/ai/pano-protocol.ts';
@@ -425,3 +426,33 @@ describe('UT-4705 tiledMap は PIN にファイルがあれば範囲の要求を
     expect(opened).toBe(4);
   });
 });
+
+describe('UT-4338 panoDepth は写真と同じ順(PIN → IVION)で .nvr を引き、奥行きの段を mm にし、段が無ければ null', () => {
+  it('a PIN の .nvr の奥行き・b 奥行きの段の無い .nvr・c オフラインで PIN に無い・d 知らない ID・e 開いていない番号', async () => {
+    const { s } = service();
+    const tile = makeNvr(Array.from({ length: 160 }, (_, i) => (i >= 128 ? pngTile() : new Uint8Array([1]))));
+    s.siteOpened({ siteId: 7, handle: 5, source: source([row(1), row(2)]), pinned: pinned({ pano: async (id) => (id === 1 ? tile : null) }), offline: false });
+    const a = await s.panoDepth({ handle: 5, imageId: 1 });
+    expect(a.ok && a.value !== null && [a.value.width, a.value.height, a.value.mm[0]]).toEqual([8, 4, 1000]);
+    expect(await s.panoDepth({ handle: 5, imageId: 2 })).toEqual({ ok: true, value: null });
+    expect(await s.panoDepth({ handle: 5, imageId: 99 })).toEqual({ ok: false, error: { kind: 'notFound' } });
+    expect(await s.panoDepth({ handle: 4, imageId: 1 })).toEqual({ ok: false, error: { kind: 'aborted' } });
+    s.siteOpened({ siteId: 7, handle: 6, source: source([]), pinned: pinned({ images: async () => enc(JSON.stringify([row(1)])) }), offline: true });
+    expect(await s.panoDepth({ handle: 6, imageId: 1 })).toEqual({ ok: false, error: { kind: 'offline' } });
+  });
+});
+
+/** 1 × 1 の RGB の PNG(値 1,000 mm = R 232・G 3)。 */
+function pngTile(): Uint8Array {
+  const chunk = (tag: string, data: Uint8Array): Buffer => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    return Buffer.concat([len, Buffer.from(tag, 'ascii'), Buffer.from(data), Buffer.alloc(4)]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(1, 0);
+  ihdr.writeUInt32BE(1, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  return new Uint8Array(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.from([0, 232, 3, 0]))), chunk('IEND', new Uint8Array())]));
+}

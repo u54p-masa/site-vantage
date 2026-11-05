@@ -360,3 +360,41 @@ test('FT-2401 実 IVION のサイト RVCテスト２で地図の最初のタイ�
     await app?.cleanup();
   }
 });
+
+// 実 IVION の奥行きの画像と印の遮蔽の見本(FT-2208。機能設計 §20.5.12、2026-11-05)。読み取りだけ。パスワードの環境変数が無ければ skip する。
+// 遮蔽 ON でパノラマへ入り、今のパノラマの .nvr の奥行きの段が届いて、壁の向こうの印が隠れることを、隠した数と画面で残す。
+test('FT-2208 実 IVION のサイト RVCテスト２で、パノラマの奥行きの画像が届き、遮蔽 ON で壁の向こうの印が隠れる', async () => {
+  test.setTimeout(10 * 60_000);
+  const account = kkeAccount();
+  test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
+  type Probe = { panoView(): { kind: string; currentId: number | null; shown: number[]; occluded: number[]; depthImageId: number | null } | null };
+  let app: AppHandle | null = null;
+  try {
+    app = await launchApp({ caseId: 'FT-2208', loopback: false });
+    const a = app;
+    const pano = () => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: Probe }).__siteVantageTestRenderer.panoView()!);
+    await loginKke(a, account!);
+    await a.openSite(account!.site);
+    await expect.poll(() => a.drawnPoints(), { timeout: 300_000 }).toBeGreaterThan(0);
+    await a.openSection('display');
+    const box = a.testId('marker-occlusion');
+    if (!(await box.isChecked())) await box.click();
+    await expect(a.testId('view-kind-pano')).toBeEnabled();
+    await a.testId('view-kind-pano').click();
+    await expect.poll(async () => (await pano()).kind).toBe('pano');
+    await expect.poll(async () => { const p = await pano(); return p.depthImageId !== null && p.depthImageId === p.currentId; }, { timeout: 180_000, message: '奥行きの画像が届かない' }).toBe(true);
+    await a.page.waitForTimeout(3_000);
+    const p = await pano();
+    console.log(`FT-2208: パノラマ ${p.currentId}・出した印 ${p.shown.length}・隠した印 ${p.occluded.length}`);
+    expect(p.shown.length + p.occluded.length).toBeGreaterThan(0);
+    expect(p.occluded.length, '壁の向こうの印が 1 つも隠れない').toBeGreaterThan(0);
+    await a.shot('pano-occlusion-on');
+    await box.click();
+    await expect.poll(async () => (await pano()).occluded.length).toBe(0);
+    await a.shot('pano-occlusion-off');
+    expect(await a.blocked()).toBe(0);
+    expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
+  } finally {
+    await app?.cleanup();
+  }
+});

@@ -103,3 +103,53 @@ cases:
       - "hidden が増え、panos の数 + hidden は 73 のまま。"
       - "hidden が縮めたときより減る。"
     cleanup: "§2.6"
+
+  - id: FT-2206
+    title: 点群の表示で、遮蔽 ON にすると仕切りの向こうの印が隠れて当たりにも使われず、手前の印は出て、OFF で全部出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1007, AC-1008"
+    design_ref: "functional-design.md §20.5.12"
+    precondition: "接続先: 偽。仕切りの地図棟(§2.12)を開き、落ち着くまで待つ。"
+    steps:
+      - "markers のパノラマ 1 をクリックして撮影位置へ動き、view-kind-pano で入って +x のやや下を向き、Escape で点群の表示へ戻って落ち着くまで待つ。"
+      - "右パネルの「表示」の marker-occlusion を入れ、口 V の occluded・shown・markers を読み、画面を残す。"
+      - "marker-occlusion を切り、口 V を読み、画面を残す。"
+    expected:
+      - "kind が cloud。"
+      - "occluded が [3]、shown に 2 があり 3 が無く、markers に 3 が無い。"
+      - "shown に 3 が戻り、occluded が空。"
+    cleanup: "§2.6"
+
+  - id: FT-2207
+    title: パノラマの表示で、今のパノラマの奥行きの画像が届き、遮蔽 ON で仕切りの向こうの印が隠れ、OFF で出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1007, AC-1009"
+    design_ref: "functional-design.md §20.5.12"
+    precondition: "接続先: 偽。仕切りの地図棟(§2.12)を開き、落ち着くまで待つ。"
+    steps:
+      - "marker-occlusion を入れ、パノラマ 1 の撮影位置へ動いて view-kind-pano で入り、+x のやや下を向き、口 V の depthImageId・occluded・shown を読み、画面を残す。"
+      - "marker-occlusion を切り、口 V を読み、画面を残す。"
+    expected:
+      - "depthImageId が 1、occluded が [3]、shown に 1 と 2 がある。"
+      - "shown に 3 が戻り、occluded が空。"
+    cleanup: "§2.6"
+
+  - id: FT-2208
+    title: 実 IVION の RVCテスト２で、パノラマの奥行きの画像が届き、遮蔽 ON で壁の向こうの印が隠れる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1009"
+    design_ref: "functional-design.md §20.5.12"
+    precondition: "接続先: 実 IVION kke(dev-site-vantage)。読み取りだけ。"
+    steps:
+      - "ログインして RVCテスト２を開き、点群が描かれるまで待つ。右パネルの「表示」の marker-occlusion を入れ、view-kind-pano で入り、口 V の depthImageId が currentId になるまで待って shown と occluded を読み、画面を残す。"
+      - "marker-occlusion を切り、口 V を読み、画面を残す。"
+    expected:
+      - "depthImageId が currentId で、occluded が 1 つ以上。"
+      - "occluded が空。"
+    cleanup: "§2.6"

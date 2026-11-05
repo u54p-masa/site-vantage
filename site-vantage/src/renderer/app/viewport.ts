@@ -880,7 +880,7 @@ export class Viewport implements OnDestroy {
         panoView: () => {
           const pc = this.#panoController;
           const cam = controller.navigator.camera;
-          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), shown: pc === null ? [] : [...pc.shownGroups], hover: pc?.hover.id ?? null, hoverSub: pc?.hover.sub ?? null, decor: pc?.hover.decor ?? false, decors: pc?.hover.decors ?? [], subs: pc === null ? [] : pc.screenSubs().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hoverTimes: pc === null ? [] : [...pc.hoverTimes], renderTimes: pc === null ? [] : [...pc.renderTimes], wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0 };
+          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), shown: pc === null ? [] : [...pc.shownGroups], occluded: pc === null ? [] : [...pc.occludedGroups], depthImageId: pc?.depthImageId ?? null, hover: pc?.hover.id ?? null, hoverSub: pc?.hover.sub ?? null, decor: pc?.hover.decor ?? false, decors: pc?.hover.decors ?? [], subs: pc === null ? [] : pc.screenSubs().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hoverTimes: pc === null ? [] : [...pc.hoverTimes], renderTimes: pc === null ? [] : [...pc.renderTimes], wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0 };
         },
         setPanoWipeMs: (ms) => {
           if (this.#panoController !== null && Number.isFinite(ms)) this.#panoController.wipeMs = ms;
@@ -1051,6 +1051,7 @@ export class Viewport implements OnDestroy {
         pick: (id) => void this.panoView.open(id),
         back: () => this.panoView.back(),
         visit: (id) => this.panoView.visit(id),
+        poiPointer: (note) => controller.panoPoiPointer(note),
         poiDouble: (x, y) => {
           const id = controller.poiIdAt(x, y);
           if (id !== null) this.poi.jump(id);
@@ -1058,8 +1059,20 @@ export class Viewport implements OnDestroy {
       },
       // 計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選びの間は、点群の表示の印を受けない(機能設計 §20.3.7)。
       blocked: () => this.panoView.blocked() || this.measure.tool() !== null || (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable),
+      // パノラマの奥行きが届いたら POI(visibility_check)の隠れを並べ直す(詳細設計 §21.4.16)。
+      poisChanged: () => controller.refreshPois(),
     });
     this.#panoController = pano;
+    controller.setPanoHidden((p) => pano.panoHidden(p));
+    // ロケーションマーカーの遮蔽の入切(設定 markerOcclusion。詳細設計 §21.4.16)。
+    const ref = effect(
+      () => {
+        const on = this.#settings.settings().markerOcclusion;
+        untracked(() => pano.setOcclusion(on));
+      },
+      { injector: this.#injector },
+    );
+    this.#off.push(() => ref.destroy());
     this.#off.push(pano.attach(canvas, window));
     this.panoView.attachView(pano);
     this.#off.push(engine.beforeEachRender(() => this.#floorMap.camera.set(controller.navigator.camera)));

@@ -1,4 +1,4 @@
-// 右パネルの「表示」の区画(機能設計 §2.6・§21.11、詳細設計 §22.9)。点の上限・点の大きさ・背景色。変えた時点で表示に効かせて保存する。
+// 右パネルの「表示」の区画(機能設計 §2.6・§21.11、詳細設計 §22.9)。点の上限・点の大きさ・背景色・ロケーションマーカーの遮蔽(詳細設計 §21.4.16)。変えた時点で表示に効かせて保存する。
 // 2026-11-05 に「表示の設定」の区画(settings-panel.ts)から分けた。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { BACKGROUND_PRESETS, DEFAULT_BACKGROUND, SETTINGS_LIMITS } from '../../shared/bridge-api.ts';
@@ -44,6 +44,10 @@ import { SettingsService } from '../services/settings.service.ts';
         }
         <button type="button" class="btn btn-sm" data-testid="background-reset" [disabled]="background() === defaultBackground" (click)="setBackground(defaultBackground)">{{ i18n.t('settings.backgroundReset') }}</button>
       </div>
+      <label class="field check" [title]="i18n.t('settings.markerOcclusionTitle')">
+        <input type="checkbox" data-testid="marker-occlusion" [checked]="occlusion()" (change)="onOcclusion($event)" />
+        <span>{{ i18n.t('settings.markerOcclusion') }}</span>
+      </label>
     </div>
   `,
   styles: `
@@ -56,6 +60,7 @@ import { SettingsService } from '../services/settings.service.ts';
     .value.wide { width: 64px; }
     input[type='color'] { width: 28px; height: 20px; padding: 0; border: 1px solid var(--border); background: none; cursor: pointer; }
     .swatch { flex: none; width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
+    .field.check input { flex: none; }
     .swatch.on { outline: 2px solid var(--accent); outline-offset: 1px; }
   `,
 })
@@ -69,6 +74,7 @@ export class DisplayPanel {
   protected readonly attenuatedSize = computed(() => this.#settings.settings().attenuatedPointSize);
   protected readonly background = computed(() => this.#settings.settings().background);
   protected readonly defaultBackground = DEFAULT_BACKGROUND;
+  protected readonly occlusion = computed(() => this.#settings.settings().markerOcclusion);
   /** 背景色のプリセット(詳細設計 §12.14)。 */
   protected readonly presets = BACKGROUND_PRESETS.map((color, i) => ({ color, key: (['black', 'dark', 'gray', 'white'] as const)[i]!, label: (['settings.backgroundBlack', 'settings.backgroundDark', 'settings.backgroundGray', 'settings.backgroundWhite'] as const)[i]! }));
 
@@ -96,6 +102,10 @@ export class DisplayPanel {
 
   protected onBackground(e: Event): void {
     this.setBackground((e.target as HTMLInputElement).value.toLowerCase());
+  }
+
+  protected onOcclusion(e: Event): void {
+    void this.#settings.patch({ markerOcclusion: (e.target as HTMLInputElement).checked });
   }
 
   protected setBackground(color: string): void {
