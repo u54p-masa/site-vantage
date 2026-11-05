@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-04
+updated: 2026-11-05
 ---
 
 # 機能設計書 — SiteVantage — IVION のサイトの点群表示
@@ -33,6 +33,7 @@ updated: 2026-11-04
 | 19. 部材の残りの点群のオブジェクト化 | [functional-design/bim-residual.md](functional-design/bim-residual.md)(§19〜§19.6)、[functional-design/bim-residual-run.md](functional-design/bim-residual-run.md)(§19.7〜§19.15) |
 | 20. パノラマの表示と 2D フロアマップ | [functional-design/pano-map.md](functional-design/pano-map.md) |
 | 21. 右パネルの右ツールバー | [functional-design/right-toolbar.md](functional-design/right-toolbar.md) |
+| 28. Ubuntu 向けの実行形式 | [functional-design/linux-package.md](functional-design/linux-package.md) |
 
 ## 1. アーキテクチャ設計
 
@@ -113,6 +114,8 @@ worker は複数本立て、レンダラの主スレッドとの間はバイト�
 ### 1.5. パッケージ
 
 Windows x64 向けに、bundle-editor の `package:win` と同じ形の手順を `site-vantage/` に置く。開発のコンテナでは未署名のパッケージまでを作り、起動の確認は Windows の実機で行う。
+
+Ubuntu(x64)向けの AppImage と .deb は `package:linux` で作る(§28)。`package:all` は両方を続けて作る。
 
 ## 2. フロントエンド・UI 機能設計
 

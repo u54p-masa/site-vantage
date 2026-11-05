@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-04
+updated: 2026-11-05
 ---
 
 # 詳細設計書 — SiteVantage — IVION のサイトの点群表示
@@ -36,6 +36,7 @@ updated: 2026-11-04
 | 20. 部材の残りの点群のオブジェクト化 | [detailed-design/bim-residual.md](detailed-design/bim-residual.md)(§20〜§20.6)・[detailed-design/bim-residual-infer.md](detailed-design/bim-residual-infer.md)(§20.7〜§20.13) |
 | 21. パノラマの表示と 2D フロアマップ | [detailed-design/pano-map.md](detailed-design/pano-map.md) |
 | 22. 右パネルの右ツールバー | [detailed-design/right-toolbar.md](detailed-design/right-toolbar.md) |
+| 29. Ubuntu 向けの実行形式 | [detailed-design/linux-package.md](detailed-design/linux-package.md) |
 
 ## 1. ファイル構成設計
 
@@ -139,6 +140,7 @@ POI の表示で足す・変えるファイルは §9.1。
 | `scripts/build.ts` | BE `scripts/build.ts` | esbuild は main と preload の 2 つ。辞書の合成と CLI の tsc を除く。external は `electron` だけ。`--test-hooks` で定数 `__SV_TEST_HOOKS__` を真にし、レンダラは `angular.json` の構成 `testHooks` の define で同じ定数を受ける |
 | `scripts/package-win.ts` | BE `scripts/package-win.ts` | Node の取得・同梱と依存の `npm ci` を除く。依存は束ねるので置くのは `dist/` と `build-info.json` と、推論の部品の配布物とガイド(`resources/inference/`。§15.5.6)だけ |
 | `scripts/package/{fetch,builder-config,launcher,options,stage,verify}.ts`・`launcher.nsi`・`splash.bmp` | BE の同名 | 名前を `site-vantage` へ替え、Node と依存の検査を除く。上限の環境変数は `SITE_VANTAGE_PACKAGE_MAX_MB`。`verify` に試験の口の文字列が main・preload・renderer の束に無いことの検査を足す。`splash.bmp` は題を「SiteVantage」にして `scripts/package/make_splash.py` で作る |
+| `scripts/package-linux.ts`・`scripts/package/{linux-config,linux-launcher}.ts`・`site-vantage-launcher.sh` | 新規 | Ubuntu(x64)向けの AppImage と .deb(§29)。取得・配置・確かめは上の部品を OS の引数で使い回す |
 | `test/{main,renderer,shared,scripts}/` | BE `test/` の分け方と `test/main/fake-electron.ts` | vitest。IVION は偽の `fetch` で差し替える |
 | `e2e/` | 新規 | Playwright の electron。実 IVION への接続は §3.4 の口を使う |
 

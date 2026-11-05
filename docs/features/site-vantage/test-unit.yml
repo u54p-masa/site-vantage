@@ -178,3 +178,4 @@ meta:
     - test-unit/bim-residual-infer-io.yml # オブジェクト化: 推論の部品のファイル・段取り・形 2・口・IFC・GLB・確かめ・合成の部屋と精度(帯は UT-2760〜UT-2799 / UT-W1460〜UT-W1499)
     - test-unit/pano-map.yml            # パノラマの表示と 2D フロアマップ: 口・グリッドマップ・worker の viewPano・ViewerService・PIN の足し分・見回しと地図の式・3D 表示の切り替え・サービス(帯は UT-2900〜UT-2999 / UT-W1600〜UT-W1699)
     - test-unit/right-toolbar.yml       # 右パネルの右ツールバー: 区画の ID と設定の読み・検証・押下と畳みの純関数・部品の原文と辞書(帯は UT-3000〜UT-3099 / UT-W1700〜UT-W1799)
+    - test-unit/package-linux.yml       # Ubuntu 向けの実行形式: Linux の設定・起動の包み・AppImage と .deb の確かめ・導入先の既定(帯は UT-3900〜UT-3949 / UT-W2900〜UT-W2919)
