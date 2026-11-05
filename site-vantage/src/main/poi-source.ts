@@ -1,5 +1,6 @@
 // POI の応答の解釈・アイコンの参照の解決・画像の形式の判定(詳細設計 §9.2.1・§9.3.1)。純関数だけを持ち、通信とアイコンの表は site-session.ts が持つ。
 import type { LocalizedText, PoiIconMime } from '../shared/bridge-api.ts';
+import type { PoiCreate, PoiGroupNode, PoiUpdate } from '../shared/poi-api.ts';
 import type { Vec3 } from '../shared/node-box.ts';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -39,6 +40,12 @@ export interface PoiRecord {
   readonly iconUrl: string | null;
   readonly importance: number;
   readonly updatedAt: number | null;
+  readonly attributes: Readonly<Record<string, string>>;
+  readonly entityId: number | null;
+  readonly orientation: readonly [number, number, number, number] | null;
+  readonly groupRead: number | null;
+  readonly groupWrite: number | null;
+  readonly canWrite: boolean;
 }
 
 export interface PoiTypeRecord {
@@ -71,7 +78,19 @@ function readRows<T extends { readonly id: number }>(rows: readonly unknown[], r
   return out;
 }
 
-/** pois の行。位置(scs_location)が 3 つの有限の数値でない行は捨てる。visibility_check と attributes は読まない。 */
+/** 属性(文字列の値だけ。POIツール 詳細設計 §26.1)。 */
+export function parseAttributes(v: unknown): Record<string, string> {
+  if (!isRecord(v)) return {};
+  return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string'));
+}
+
+function isQuat(v: unknown): v is [number, number, number, number] {
+  return Array.isArray(v) && v.length === 4 && v.every((x) => typeof x === 'number' && Number.isFinite(x));
+}
+
+const groupOf = (v: unknown): number | null => (isId(v) && v >= 0 ? v : null);
+
+/** pois の行。位置(scs_location)が 3 つの有限の数値でない行は捨てる。visibility_check は読まない。 */
 export function parsePois(rows: readonly unknown[], instanceUrl: string): PoiRecord[] {
   return readRows(rows, (row) => {
     const location = row['scs_location'];
@@ -87,6 +106,12 @@ export function parsePois(rows: readonly unknown[], instanceUrl: string): PoiRec
       iconUrl: resolveIconUrl(row['icon'], instanceUrl),
       importance: typeof importance === 'number' && Number.isFinite(importance) ? importance : 0,
       updatedAt: typeof updated === 'number' && Number.isFinite(updated) ? updated : null,
+      attributes: parseAttributes(row['attributes']),
+      entityId: isId(row['site_model_entity_id']) ? row['site_model_entity_id'] : null,
+      orientation: isQuat(row['scs_orientation']) ? [row['scs_orientation'][0], row['scs_orientation'][1], row['scs_orientation'][2], row['scs_orientation'][3]] : null,
+      groupRead: isRecord(row['security']) ? groupOf(row['security']['group_read']) : null,
+      groupWrite: isRecord(row['security']) ? groupOf(row['security']['group_write']) : null,
+      canWrite: isRecord(row['security']) && row['security']['can_write'] === true,
     };
   });
 }
@@ -129,4 +154,66 @@ function isSvg(bytes: Uint8Array): boolean {
   }
   const rest = text.replace(/^﻿?\s*/, '').replace(/^<\?xml[\s\S]*?\?>\s*/, '');
   return rest.startsWith('<') && text.includes('<svg');
+}
+
+// ---- POIツールの書き込み(詳細設計 §26.8) ----
+
+/** 取得したままの行に変更を重ねる。渡した項目だけを差し替え、他の項目はそのまま残す(security が無ければ作らない)。 */
+export function mergePoiRow(row: Readonly<Record<string, unknown>>, update: PoiUpdate): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...row };
+  if (update.location !== undefined) out['scs_location'] = [...update.location];
+  if (update.typeId !== undefined) out['poi_type_id'] = update.typeId;
+  if (update.titles !== undefined) out['titles'] = { ...update.titles };
+  if (update.descriptions !== undefined) out['descriptions'] = { ...update.descriptions };
+  if (update.attributes !== undefined) out['attributes'] = { ...update.attributes };
+  if ((update.groupRead !== undefined || update.groupWrite !== undefined) && isRecord(row['security'])) {
+    const security: Record<string, unknown> = { ...row['security'] };
+    if (update.groupRead !== undefined) security['group_read'] = update.groupRead;
+    if (update.groupWrite !== undefined) security['group_write'] = update.groupWrite;
+    out['security'] = security;
+  }
+  return out;
+}
+
+/** 新しい POI の行(mkr2poi と同じ項目。id は null で IVION が振る)。 */
+export function newPoiRow(create: PoiCreate): Record<string, unknown> {
+  return {
+    id: null,
+    scs_location: [...create.location],
+    scs_orientation: [...create.orientation],
+    dataset_location: null,
+    dataset_orientation: null,
+    dataset_id: null,
+    poi_type_id: create.typeId,
+    site_model_entity_id: null,
+    titles: { ...create.titles },
+    descriptions: { ...create.descriptions },
+    icon: null,
+    custom_data: null,
+    importance: 0.5,
+    visibility_check: true,
+    attributes: { ...create.attributes },
+  };
+}
+
+/** GET /api/site/{id}/groups の木から、そのサイトのグループを入れ子のまま読む(他のサイトの節は子ごと除く)。 */
+export function parseGroupTree(rows: unknown, siteId: number): PoiGroupNode[] {
+  if (!Array.isArray(rows)) return [];
+  const read = (list: readonly unknown[]): PoiGroupNode[] => {
+    const out: PoiGroupNode[] = [];
+    for (const row of list) {
+      if (!isRecord(row) || !isId(row['id']) || row['site_id'] !== siteId) continue;
+      const children = Array.isArray(row['child_groups']) ? read(row['child_groups']) : [];
+      out.push({ id: row['id'], name: typeof row['name'] === 'string' ? row['name'] : String(row['id']), children });
+    }
+    return out;
+  };
+  return read(rows);
+}
+
+/** GET /api/user の site_permissions[サイト ID] に CAN_MAKE_PUBLIC があるか。 */
+export function canMakePublic(user: unknown, siteId: number): boolean {
+  if (!isRecord(user) || !isRecord(user['site_permissions'])) return false;
+  const perms = user['site_permissions'][String(siteId)];
+  return Array.isArray(perms) && perms.includes('CAN_MAKE_PUBLIC');
 }

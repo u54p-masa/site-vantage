@@ -85,12 +85,12 @@ describe('右ツールバーの並び', () => {
     expect(topItems(hiddenSections({ plate: 'hidden', mesh: 'hidden' })).map((i) => i.id)).toContain('aiLabel');
   });
 
-  it('UT-3016 上段と下段で 14 の区画を 1 度ずつ持ち、下段は settings・cache で高さは 89 px', () => {
+  it('UT-3016 上段と下段で 13 の区画を 1 度ずつ持ち、下段は cache で高さは 49 px', () => {
     const all = [...RIGHT_TOOLBAR_GROUPS.flat(), ...RIGHT_TOOLBAR_BOTTOM];
     expect(new Set(all).size).toBe(all.length);
     expect([...all].sort()).toEqual([...RIGHT_SECTIONS].sort());
-    expect(RIGHT_TOOLBAR_BOTTOM).toEqual(['settings', 'cache']);
-    expect([bottomHeight(), RIGHT_TOOL_PX, RIGHT_TOOLBAR_GAP_PX, RIGHT_TOOLBAR_PX]).toEqual([89, 40, 9, 40]);
+    expect(RIGHT_TOOLBAR_BOTTOM).toEqual(['cache']);
+    expect([bottomHeight(), RIGHT_TOOL_PX, RIGHT_TOOLBAR_GAP_PX, RIGHT_TOOLBAR_PX]).toEqual([49, 40, 9, 40]);
   });
 
   it('UT-3017 各区画の名前のキーが ja と en の辞書にあり、絵柄が空でなく、計測の絵柄は計測の距離の絵柄と同じ', () => {
@@ -103,7 +103,7 @@ describe('右ツールバーの並び', () => {
       expect(RIGHT_SECTION_ICONS[id]).toMatch(/^M/);
     }
     expect(RIGHT_SECTION_ICONS.measure).toBe(KIND_ICONS.distance);
-    for (const key of ['rightToolbar.label', 'rightToolbar.more', 'rightToolbar.poiNone']) {
+    for (const key of ['rightToolbar.label', 'rightToolbar.more']) {
       expect(typeof lookup(ja, key)).toBe('string');
       expect(typeof lookup(en, key)).toBe('string');
     }

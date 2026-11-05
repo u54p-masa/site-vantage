@@ -11,7 +11,7 @@ import { flush } from './service-fakes.ts';
 
 afterEach(() => void vi.restoreAllMocks());
 
-const poi = (id: number, over: Partial<PoiView> = {}): PoiView => ({ id, typeId: null, location: [id, 0, 0], titles: { ja: `P${id}` }, descriptions: {}, iconId: null, importance: 0, updatedAt: null, ...over });
+const poi = (id: number, over: Partial<PoiView> = {}): PoiView => ({ id, typeId: null, location: [id, 0, 0], titles: { ja: `P${id}` }, descriptions: {}, iconId: null, importance: 0, updatedAt: null, attributes: {}, entityId: null, orientation: null, groupRead: null, groupWrite: null, canWrite: false, ...over });
 
 /** POI 1・2 は種別 10(アイコン 2・グループ 20)、POI 1 は自分のアイコン 1。 */
 const LIST: PoiList = {

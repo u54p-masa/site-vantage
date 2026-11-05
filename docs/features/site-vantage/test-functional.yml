@@ -39,5 +39,6 @@ meta:
     - test-functional/right-toolbar.yml  # 右パネルの右ツールバー、正常系(FT-1700〜FT-1749)
     - test-functional/left-toolbar.yml   # 左パネルの左ツールバー、正常系(FT-1800〜FT-1849)
     - test-functional/package-linux.yml  # Ubuntu 向けの実行形式(AppImage・.deb)、正常系(FT-1980〜FT-1989)
+    - test-functional/poi-tools.yml  # 右パネルの POIツール、正常系(FT-1900〜FT-1949)
 
 cases: []

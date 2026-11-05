@@ -26,6 +26,7 @@ export const ALPHA_POIS: PoiCatalog = {
       updated_date: 1761011520000,
       visibility_check: true,
       attributes: { inspection: 'yearly' },
+      security: { group_read: 0, group_write: 900, can_write: true },
     },
     {
       id: 502,
@@ -38,6 +39,7 @@ export const ALPHA_POIS: PoiCatalog = {
       updated_date: 1761011520000,
       visibility_check: false,
       attributes: {},
+      security: { group_read: 901, group_write: 900, can_write: true },
     },
     { id: 503, scs_location: [8, 4, 12], titles: {}, descriptions: {}, poi_type_id: null, icon: null, importance: 0, updated_date: null, visibility_check: false, attributes: {} },
     {

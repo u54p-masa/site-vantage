@@ -109,8 +109,8 @@ test('POI(見本) 表示を切ると読み込まず印を消し、入れ直す�
   const lists = (): number => fake.records.filter((r) => r.subPath === '/api/site/101/pois').length;
   const before = lists();
 
-  // 「POI を表示」は設定の区画に在る(機能設計 §21.11)。
-  await app.openSection('settings');
+  // POI を表示は POIツールの区画にある(詳細設計 §26.6)。
+  await app.openSection('poi');
   await app.testId('show-pois').uncheck();
   await expect.poll(async () => (await markers(app!.page)).length).toBe(0);
   // 点群の表示は続く。

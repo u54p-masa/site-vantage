@@ -60,7 +60,11 @@ flow: impl-first
 
 - 2026-11-05 に origin/site-vantage(07c11cc47。右パネルの分割と Ubuntu 向けの配布物)を取り込んだ。衝突は目次の行(両方残す)・設定の既定の表(左は節を足し、右の既定は `display`)・右の詳細設計 §22.2(取り込んだ側の文に左の節の文を足す)・ft-shell と st-ui の開き直し(`openLeftSection('site')` と `openSection('display')`)・設定の既定値の単体試験(左に `section: 'site'`、右は `display`)で解いた。番号の帯は取り込んだ側(§28・§29、UT-3900 帯、FT-1980 帯)と重ならない。
 
+- 2 回目: POI ツール(site-vantage-poi-tools)を含む origin/site-vantage を取り込んだ。衝突は test-functional.md の目次の行だけ(両方残す)。左の POI の一覧への参照(要件 REQ-44・AC-80・AC-84、機能設計 §8.4.5・§23、詳細設計 §9、試験仕様 §2.15)の「別のタスク」を POI ツールの機能設計 §26 への参照に改めた。`e2e/poi.spec.ts` は左の一覧を使わない形のまま取り込み側の区画(`openSection('poi')`)に合わさった。
+
 ### 4.2. 試験の結果(2026-11-05、取り込みの後)
+
+- 2 回目の取り込みの後: vitest の全件 5,363 件のうち 5,361 件が合格(落ちた 2 件は既知の UT-2784・bim-ifc-webifc)。型チェック 0 件。E2E は `left-toolbar`・`right-toolbar`・`poi`・`poi-tools` の 13 本が合格(新しい依存 xlsx を worktree の node_modules へ入れて流した)。以下は 1 回目の取り込みの後の記録。
 
 - vitest の全件: 5,302 件のうち 5,299 件が合格。落ちた 3 件は既知の UT-2784・bim-ifc-webifc(IFC の出力が無い)と、負荷で揺れる pin-job の UT-483(単独では 39 件とも合格)。足した 13 件(UT-3200〜3223)は全件合格。
 - 型チェック: `npm run typecheck` と `tsc -p e2e/tsconfig.json` は 0 件。`node scripts/build.ts --production --test-hooks` は成功。
@@ -73,4 +77,4 @@ flow: impl-first
 - 既存の E2E の全体の流し直し。特に寄せた後の ft-failure(FT-73・74・76・78・79)・ft-site(FT-46〜49)・ft-view(FT-55・56・61)・ft-instance(FT-35)・ft-shell(FT-9・FT-14)と、取り込みの後に落ちた FT-71・FT-77・FT-82・FT-87・FT-88・FT-416 の原因の切り分け。総合試験の st-* は静的に寄せただけで流していない。
 - 機能試験・単体試験の結果ファイルへの FT-1800〜1804・UT-3200 帯の記録(試験実行者の担当)。
 - UI 図: 左ツールバーの UI 図(機能設計 §23.1)を描き、`ui/main-window.png`・`ui/login-states.png`・`ui/offline-logged-out.png`・`ui/poi-states.png`(左パネルの POI の節の状態を含む)を描き直す。`INDEX.md` の再生成。
-- 右パネルの POI ツール(別のタスク)ができるまで、POI の一覧・絞り込み・読み込みの失敗の知らせが画面に出ない。辞書の `rightToolbar.poiNone` の文言(「左の一覧か 3D 表示で…」)は POI ツールのタスクで直す(衝突を避けて触っていない)。
+- 辞書の `rightToolbar.poiNone` が残っていれば、左の一覧に触れる文言かを POI ツールの側で確かめる(衝突を避けて触っていない)。

@@ -1,6 +1,6 @@
 // 部品のテンプレートと辞書・CSP の原文照合(詳細設計 §1.4・機能設計 §2.11)。
 import { MESH_BUILD_STAGES, MESH_MARK_KINDS, MESH_REASONS, MESH_STAGES } from '../../../src/shared/mesh-api.ts';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ERROR_KINDS } from '../../../src/shared/result.ts';
@@ -175,9 +175,10 @@ describe('UT-700 POI の説明は文字の差し込みで出し、HTML として
   });
 });
 
-describe('UT-701 表示の設定に「POI を表示」を置き、辞書に pois と poiDetail の節がある', () => {
-  it('チェックボックスが showPois を表示し、変えると showPois だけの patch を出す', () => {
-    const src = read('app/settings-panel.ts');
+describe('UT-701 POIツールの区画に「POI を表示」を置き、辞書に pois と poiDetail の節がある', () => {
+  it('チェックボックスが showPois を表示し、変えると showPois だけの patch を出す(表示の設定から POIツールへ移した。詳細設計 §26.6)', () => {
+    expect(existsSync(join(ROOT, 'app/settings-panel.ts'))).toBe(false);
+    const src = read('app/poi-tools.ts');
     expect(src).toMatch(/<input type="checkbox" data-testid="show-pois" \[checked\]="showPois\(\)" \(change\)="onShowPois\(\$event\)" \/>/);
     expect(src).toContain(`{{ i18n.t('settings.showPois') }}`);
     expect(src).toContain('protected readonly showPois = computed(() => this.#settings.settings().showPois);');

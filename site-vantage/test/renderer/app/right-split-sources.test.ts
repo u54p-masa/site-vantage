@@ -1,5 +1,5 @@
 // 右パネルの区画への振り分けの原文と辞書の照合(詳細設計 §22.9、機能設計 §21.11)。
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -29,13 +29,10 @@ describe('区画への振り分け', () => {
     expect(hasForeign(tpl, ['point-budget', 'point-size', 'background-', 'show-pois', 'inference-open', 'bim-'])).toEqual([]);
   });
 
-  it('UT-3032 <sv-settings-panel> は見出し「設定」と「POI を表示」だけを持つ', () => {
-    const src = read('app/settings-panel.ts');
-    const tpl = template(src);
-    expect(tpl).toContain(`{{ i18n.t('settings.title') }}`);
-    expect(testIds(tpl)).toEqual(['show-pois']);
-    expect(src).not.toContain('sv-inference-dialog');
-    expect(hasForeign(tpl, ['point-budget', 'point-size', 'background-', 'crop-', 'floor-cut-', 'inference-open', 'settings-plate-groups', 'bim-'])).toEqual([]);
+  it('UT-3032 設定の区画は「POI を表示」を POIツールへ移して除き、settings-panel.ts は無い(機能設計 §21.11)', () => {
+    expect(existsSync(join(ROOT, 'app/settings-panel.ts'))).toBe(false);
+    expect(testIds(template(read('app/poi-tools.ts')))).toContain('show-pois');
+    expect(read('app/right-panel.ts')).not.toContain('sv-settings-panel');
   });
 
   it('UT-3033 AI のラベル付けの節は推論の部品の入口を節の状態によらず出し、hidden の間は案内と入口だけを出す', () => {
@@ -78,8 +75,9 @@ describe('区画への振り分け', () => {
       }
       expect(lookup(d, 'settings.displayTitle')).toBe(lookup(d, 'rightToolbar.section.display'));
       expect(lookup(d, 'settings.clipTitle')).toBe(lookup(d, 'rightToolbar.section.clip'));
-      expect(lookup(d, 'settings.title')).toBe(lookup(d, 'rightToolbar.section.settings'));
+      // 設定の区画は除いた(機能設計 §21.11)。
+      expect(lookup(d, 'settings.title')).toBeUndefined();
+      expect(lookup(d, 'rightToolbar.section.settings')).toBeUndefined();
     }
-    expect(lookup(dict('ja'), 'settings.title')).toBe('設定');
   });
 });

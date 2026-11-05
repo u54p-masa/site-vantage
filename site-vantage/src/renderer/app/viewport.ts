@@ -2,7 +2,7 @@
 // 体積の計測では平面図の入力(plan-input.ts)と重ね表示(volume-layer.ts)を配線する。
 // 3D モデルの配線(詳細設計 §14.1.3・§14.8.2): Model3dLayer・Model3dController を SiteViewController に載せ、ModelLoadService の組み立てとシーンの口をつなぐ。
 // 3D 表示のメニュー・ライブラリからのドロップ(型 application/x-sv-library-item)・処理中の札と読み込みの札・配置ダイアログもここに置く。
-import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import type { Object3D } from 'three';
 import type { Point3 } from '../../shared/model3d-api.ts';
 import { type AiWorkFilesProbe, type Model3dProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
@@ -39,6 +39,7 @@ import { Model3dSceneService, attributeOf, transformOf } from '../services/model
 import { Model3dStorageService } from '../services/model3d-storage.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from '../services/notice.service.ts';
 import { PoiService } from '../services/poi.service.ts';
+import { PoiToolsService } from '../services/poi-tools.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { ThemeService } from '../services/theme.service.ts';
@@ -240,6 +241,9 @@ interface MenuState {
           <sv-mesh-compare [controller]="mc" />
         }
       }
+      @if (locateMarker(); as m) {
+        <div class="locate-marker" data-testid="poi-locate-marker" [style.left.px]="m.x" [style.top.px]="m.y"></div>
+      }
       @if (poi.hovered(); as h) {
         @if (tip(); as p) {
           <div class="poi-tip" data-testid="poi-tooltip" [style.left.px]="p.x + 14" [style.top.px]="p.y + 18">
@@ -349,6 +353,7 @@ interface MenuState {
     .measure-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
     .guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 14px; color: var(--muted); text-align: center; pointer-events: none; }
     .fatal { color: var(--state-danger-text); }
+    .locate-marker { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #00e5ff; border: 2px solid #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
     .poi-tip { position: absolute; max-width: 260px; padding: 6px 10px; font-size: 12px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); pointer-events: none; }
     .tip-title { font-weight: 600; overflow-wrap: anywhere; }
     .tip-type { color: var(--muted); }
@@ -369,6 +374,10 @@ export class Viewport implements OnDestroy {
   readonly #volumeLayer = new VolumeLayer();
   protected readonly measure = inject(MeasureService);
   protected readonly poi = inject(PoiService);
+  protected readonly poiTools = inject(PoiToolsService);
+  readonly #injector = inject(Injector);
+  /** 位置登録モードで拾った点の画面の位置(機能設計 §26.6)。 */
+  protected readonly locateMarker = signal<{ readonly x: number; readonly y: number } | null>(null);
   readonly #aiLabel = inject(AiLabelService);
   protected readonly mesh = inject(MeshService);
   readonly #bim = inject(BimService);
@@ -808,6 +817,7 @@ export class Viewport implements OnDestroy {
     });
     controller.onPoiPointer((e) => this.#poiPointer(e));
     this.#startPano(engine, controller, canvas);
+    this.#startLocate(engine, controller, canvas);
     this.#startModel3d(engine, controller);
     this.#labels.attachView(controller.view);
     this.#aiLabel.attachView(controller.view);
@@ -874,6 +884,67 @@ export class Viewport implements OnDestroy {
   }
 
   /** パノラマの表示(詳細設計 §21.4.3・§21.4.8)。入力は他の聞き手より先に受ける(window の捕捉の段)。フロアマップの視点を描くたびに写す。 */
+  /** POIツールの位置登録モード(詳細設計 §26.7)。Ctrl+クリック(4 px 以内)とダブルクリックで点を拾い、拾った点に印を出す。 */
+  #startLocate(engine: ViewEngine, controller: SiteViewController, canvas: HTMLCanvasElement): void {
+    const DRAG_PX = 4;
+    let down: { x: number; y: number } | null = null;
+    const local = (e: MouseEvent): { x: number; y: number } => {
+      const r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    const active = (): boolean => this.poiTools.locate() && !controller.panoOn && (controller.measure === null || controller.measure.snapshot().kind === null);
+    const pickAt = (p: { x: number; y: number }): void => {
+      const hit = controller.pickAt(p.x, p.y);
+      if (hit !== null) this.poiTools.pick([hit.point[0], hit.point[1], hit.point[2]]);
+    };
+    const onDown = (e: PointerEvent): void => {
+      if (!active() || e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
+      down = local(e);
+      // 同じ操作の見回しを止める。
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    };
+    const onUp = (e: PointerEvent): void => {
+      const d = down;
+      down = null;
+      if (d === null || !active()) return;
+      e.stopImmediatePropagation();
+      const p = local(e);
+      if (Math.hypot(p.x - d.x, p.y - d.y) <= DRAG_PX) pickAt(p);
+    };
+    const onDouble = (e: MouseEvent): void => {
+      if (!active()) return;
+      e.preventDefault();
+      pickAt(local(e));
+    };
+    canvas.addEventListener('pointerdown', onDown, true);
+    canvas.addEventListener('pointerup', onUp, true);
+    canvas.addEventListener('dblclick', onDouble, true);
+    this.#off.push(() => {
+      canvas.removeEventListener('pointerdown', onDown, true);
+      canvas.removeEventListener('pointerup', onUp, true);
+      canvas.removeEventListener('dblclick', onDouble, true);
+    });
+    const place = (): void => {
+      const point = untracked(() => this.poiTools.picked());
+      const next = point === null ? null : controller.projectPoint(point);
+      const cur = untracked(() => this.locateMarker());
+      if (next === null ? cur !== null : cur === null || cur.x !== next.x || cur.y !== next.y) this.locateMarker.set(next === null || next.x < 0 || next.y < 0 || next.x > engine.width || next.y > engine.height ? null : next);
+    };
+    this.#off.push(engine.beforeEachRender(place));
+    const ref = effect(
+      () => {
+        this.poiTools.picked();
+        untracked(() => {
+          place();
+          controller.requestRender();
+        });
+      },
+      { injector: this.#injector },
+    );
+    this.#off.push(() => ref.destroy());
+  }
+
   #startPano(engine: ViewEngine, controller: SiteViewController, canvas: HTMLCanvasElement): void {
     const pano = new PanoViewController({
       engine,

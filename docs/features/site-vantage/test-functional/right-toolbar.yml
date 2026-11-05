@@ -48,7 +48,7 @@ cases:
       - "right-toolbar の中の right-tool-* と right-toolbar-divider を上から順に読み、各ボタンの title と aria-label を読む。toggle-right の数を読む。"
       - "language を押して英語にし、同じものを読む。"
     expected:
-      - "上段が site・poi・区切り・display・clip・区切り・measure・volume・区切り・models・library・区切り・aiLabel・bim の順で、下段の settings・cache が下端に寄る(プレート・メッシュ化は推論の部品が無いので出ない。AI のラベル付けは推論の部品の入口を持つので出る)。title と aria-label は ja の区画の名前で同じ。toggle-right は 0 件。"
+      - "上段が site・poi・区切り・display・clip・区切り・measure・volume・区切り・models・library・区切り・aiLabel・bim の順で、下段の cache が下端に寄る(設定の区画は除いた。functional-design.md §21.11)(プレート・メッシュ化は推論の部品が無いので出ない。AI のラベル付けは推論の部品の入口を持つので出る)。title と aria-label は ja の区画の名前で同じ。toggle-right は 0 件。"
       - "title と aria-label が en の区画の名前に替わる。"
     cleanup: "§2.6"
 
@@ -75,7 +75,7 @@ cases:
     priority: normal
     req_ref: "AC-676"
     design_ref: "functional-design.md §21.4"
-    precondition: "接続先: 偽。手順 L の後、POI のある Alpha 現場を開く(poi.spec.ts の見本と同じ)。手順 RT で poi を開いて right-poi-none を読み、閉じる。"
+    precondition: "接続先: 偽。手順 L の後、POI のある Alpha 現場を開く(poi.spec.ts の見本と同じ)。手順 RT で poi を開いて poi-tools が出て poi-detail が無いことを読み、閉じる(POI の区画は POIツール。detailed-design.md §26.6)。"
     steps:
       - "3D 表示の POI の印(非常口)を押す(左パネルの POI の一覧は除いた。印の位置は poi.spec.ts の見本と同じ口で求める)。"
     expected:
@@ -108,10 +108,10 @@ cases:
     precondition: "接続先: 偽。手順 L の後(作業フォルダは空の user-data)、Alpha 現場を開く。"
     steps:
       - "right-section-display が見えていることと、right-tool-display の aria-pressed を読む。"
-      - "right-section-display・right-section-clip・right-section-settings・right-section-bim・right-section-aiLabel の中の testId を数える(隠れた区画も DOM には在る)。"
+      - "right-section-display・right-section-clip・right-section-poi・right-section-bim・right-section-aiLabel の中の testId を数える(隠れた区画も DOM には在る)。"
       - "手順 RT で clip を開き、crop-toggle と floor-cut-toggle が見えることを読む。手順 RT で bim を開き、bim-wall-thickness が見えることを読む。"
     expected:
       - "right-section-display が見え、right-tool-display の aria-pressed が true。"
-      - "display の中に point-budget・point-size-mode・point-size・background-color があり crop-toggle・floor-cut-toggle・show-pois・inference-open・bim-wall-thickness が無い。clip の中に crop-toggle・crop-reset・floor-cut-toggle・floor-cut-floor・floor-cut-height があり point-budget が無い。settings の中は show-pois だけで point-budget・crop-toggle・inference-open・settings-plate-groups・bim-wall-thickness が無い。bim の中に bim-wall-thickness・bim-slab-thickness・bim-objects-settings がある。aiLabel の中に inference-open がある。"
+      - "display の中に point-budget・point-size-mode・point-size・background-color があり crop-toggle・floor-cut-toggle・show-pois・inference-open・bim-wall-thickness が無い。clip の中に crop-toggle・crop-reset・floor-cut-toggle・floor-cut-floor・floor-cut-height があり point-budget が無い。poi の中に show-pois があり、right-section-settings は無い(functional-design.md §21.11)。bim の中に bim-wall-thickness・bim-slab-thickness・bim-objects-settings がある。aiLabel の中に inference-open がある。"
       - "crop-toggle・floor-cut-toggle・bim-wall-thickness が見える。"
     cleanup: "§2.6"

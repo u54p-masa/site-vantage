@@ -14,7 +14,7 @@ cases:
     spec_file: site-vantage/test/main/poi-source.test.ts
     implemented: true
     input: "実データの形の 3 行(icon が相対パス・null・欠落)に visibility_check と attributes を付けて渡す"
-    expected: "1. id・typeId・location・titles・descriptions・iconId・importance・updatedAt を持つ。2. location が scs_location の 3 つの値。3. icon が null と欠落の行は iconId が null。4. 値の直列化に visibility_check・attributes・icon の文字列が無い"
+    expected: "1. id・typeId・location・titles・descriptions・iconId・importance・updatedAt と、POIツールの attributes・entityId・orientation・groupRead・groupWrite・canWrite(詳細設計 §26.1)を持つ。2. location が scs_location の 3 つの値。3. icon が null と欠落の行は iconId が null。4. 値の直列化に visibility_check・icon の文字列が無く、属性は文字列の値だけ"
 
   - id: UT-601
     type: blackbox
@@ -633,16 +633,16 @@ cases:
 
   - id: UT-701
     type: blackbox
-    title: "表示の設定に「POI を表示」を置き、辞書に pois と poiDetail の節がある"
+    title: "POIツールの区画に「POI を表示」を置き(表示の設定から移した)、辞書に pois と poiDetail の節がある"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/app/settings-panel.ts と i18n/ja.json・en.json"
+    target: "src/renderer/app/poi-tools.ts・settings-panel.ts と i18n/ja.json・en.json"
     design_ref: "detailed-design.md §9.1、functional-design.md §8.4.7"
     spec_file: site-vantage/test/renderer/app/app-sources.test.ts
     implemented: true
-    input: "join(process.cwd(), 'src/renderer') の settings-panel.ts と 2 つの辞書を読む"
-    expected: "1. チェックボックスが showPois を表示し、変えると showPois だけの patch を出す。2. ja と en の両方に pois と poiDetail の節があり、値が空でない"
+    input: "join(process.cwd(), 'src/renderer') の poi-tools.ts・settings-panel.ts と 2 つの辞書を読む"
+    expected: "1. settings-panel.ts に show-pois が無く、poi-tools.ts のチェックボックスが showPois を表示し、変えると showPois だけの patch を出す(POIツール 詳細設計 §26.6)。2. ja と en の両方に pois と poiDetail の節があり、値が空でない"
 
   # ホワイトボックス
   - id: UT-W300

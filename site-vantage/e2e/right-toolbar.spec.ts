@@ -87,17 +87,19 @@ test('右ツールバーの見本 アイコンで開き、別のアイコンで�
   await expect(a.testId('language')).toHaveText('English');
   const en = await titles();
   log('FT-1702', { order, ja, en });
-  expect(order).toEqual(['site', 'poi', '|', 'display', 'clip', '|', 'measure', 'volume', '|', 'models', 'library', '|', 'aiLabel', 'bim', 'settings', 'cache']);
+  expect(order).toEqual(['site', 'poi', '|', 'display', 'clip', '|', 'measure', 'volume', '|', 'models', 'library', '|', 'aiLabel', 'bim', 'cache']);
   expect(ja).toEqual({
-    site: ['サイトの情報', 'サイトの情報'], poi: ['POI の詳細', 'POI の詳細'], display: ['表示', '表示'], clip: ['断面', '断面'], measure: ['計測', '計測'], volume: ['体積の計測', '体積の計測'],
-    models: ['3D モデル', '3D モデル'], library: ['ライブラリ', 'ライブラリ'], aiLabel: ['AI のラベル付け', 'AI のラベル付け'], bim: ['部材の当てはめ', '部材の当てはめ'], settings: ['設定', '設定'], cache: ['キャッシュ', 'キャッシュ'],
+    site: ['サイトの情報', 'サイトの情報'], poi: ['POIツール', 'POIツール'], display: ['表示', '表示'], clip: ['断面', '断面'], measure: ['計測', '計測'], volume: ['体積の計測', '体積の計測'],
+    models: ['3D モデル', '3D モデル'], library: ['ライブラリ', 'ライブラリ'], aiLabel: ['AI のラベル付け', 'AI のラベル付け'], bim: ['部材の当てはめ', '部材の当てはめ'], cache: ['キャッシュ', 'キャッシュ'],
   });
   expect(en['site']).toEqual(['Site information', 'Site information']);
-  expect(en['settings']).toEqual(['Settings', 'Settings']);
+  expect(en['poi']).toEqual(['POI tools', 'POI tools']);
+  // 設定の区画は「POI を表示」を POIツールへ移して除いた(機能設計 §21.11)。
+  expect(en['settings']).toBeUndefined();
   expect(en['display']).toEqual(['Display', 'Display']);
   expect(en['clip']).toEqual(['Clipping', 'Clipping']);
   await expect(a.testId('toggle-right')).toHaveCount(0);
-  // 下段(設定・キャッシュ)は下端に寄る。
+  // 下段(キャッシュ)は下端に寄る。
   const bottom = await a.page.evaluate(() => {
     const bar = document.querySelector('[data-testid=right-toolbar]')!.getBoundingClientRect();
     const cache = document.querySelector('[data-testid=right-tool-cache]')!.getBoundingClientRect();
@@ -136,9 +138,10 @@ test('右ツールバーの見本 POI を選ぶと、右パネルが閉じてい
   await a.loginWithMandate(fake!, fake!.F1, 'inst1');
   await a.openSite('Alpha 現場');
   await a.waitSettled();
-  // POI を選んでいない間の POI の詳細の区画には案内が出る。
+  // POI の区画は POIツール(詳細設計 §26.6)。POI を選んでいない間は詳細を出さない。
   await a.openSection('poi');
-  await expect(a.testId('right-poi-none')).toBeVisible();
+  await expect(a.testId('poi-tools')).toBeVisible();
+  await expect(a.testId('poi-detail')).toHaveCount(0);
   await a.closeRightPanel();
 
   // FT-1704: 3D 表示の POI の印(非常口、ID 502)を押す。左パネルの POI の一覧は除いた(機能設計 §8.4.5)。
@@ -185,13 +188,14 @@ test('区画の振り分けの見本 初めの起動で表示の区画が出て�
   expect(await pressed(a)).toEqual(['display']);
   await a.shot('display');
   // FT-1706 の 2: 区画ごとの中身。
-  const ids = { display: await idsIn(a, 'display'), clip: await idsIn(a, 'clip'), settings: await idsIn(a, 'settings'), bim: await idsIn(a, 'bim'), aiLabel: await idsIn(a, 'aiLabel') };
+  const ids = { display: await idsIn(a, 'display'), clip: await idsIn(a, 'clip'), poi: await idsIn(a, 'poi'), bim: await idsIn(a, 'bim'), aiLabel: await idsIn(a, 'aiLabel') };
   log('FT-1706', ids);
   expect(ids.display).toEqual(expect.arrayContaining(['point-budget', 'point-size-mode', 'point-size', 'background-color']));
   for (const id of ['crop-toggle', 'floor-cut-toggle', 'show-pois', 'inference-open', 'bim-wall-thickness']) expect(ids.display).not.toContain(id);
   expect(ids.clip).toEqual(expect.arrayContaining(['crop-toggle', 'crop-reset', 'floor-cut-toggle', 'floor-cut-floor', 'floor-cut-height']));
   expect(ids.clip).not.toContain('point-budget');
-  expect(ids.settings).toEqual(['show-pois']);
+  expect(ids.poi).toContain('show-pois');
+  await expect(a.testId('right-section-settings')).toHaveCount(0);
   expect(ids.bim).toEqual(expect.arrayContaining(['bim-wall-thickness', 'bim-slab-thickness', 'bim-objects-settings']));
   expect(ids.aiLabel).toContain('inference-open');
   // FT-1706 の 3: 断面と部材の当てはめの区画を開くと、その操作が見える。

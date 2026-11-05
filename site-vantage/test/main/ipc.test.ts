@@ -17,6 +17,7 @@ import { IvionError } from '../../src/main/ivion-client.ts';
 import { StorageError } from '../../src/main/model3d/storage-provider.ts';
 import { APP_BG } from '../../src/main/window.ts';
 import { CHANNELS } from '../../src/shared/bridge-api.ts';
+import { POI_CHANNELS } from '../../src/shared/poi-api.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, leakedMarks, loggedIn as loggedInHarness, makeBackend, secretRoutes, settle } from './backend-harness.ts';
 import { bootMain, fakeIpcMain, fakeSafeStorage } from './fake-electron.ts';
 import { POI_MARK, POI_ROWS, backendFixture, poiRoutes } from './site-fixture.ts';
@@ -85,6 +86,10 @@ const validArgs = (channel: string): unknown[] => {
     [CHANNELS.measurePut]: [1, { id: 'm', kind: 'point', name: 'n', visible: true, points: [[0, 0, 0]], createdAt: 0 }],
     [CHANNELS.measureRemove]: [1, 'm'],
     [CHANNELS.poisList]: [1],
+    [POI_CHANNELS.create]: [1, [{ location: [0, 0, 0], orientation: [1, 0, 0, 0], typeId: null, titles: {}, descriptions: {}, attributes: {} }]],
+    [POI_CHANNELS.update]: [1, [{ id: 1, location: [0, 0, 0] }]],
+    [POI_CHANNELS.remove]: [1, [1]],
+    [POI_CHANNELS.groups]: [1],
     [CHANNELS.poiIcon]: [1, 1],
   };
   return args[channel] ?? [];
@@ -102,7 +107,8 @@ describe('registerIpc', () => {
   it('イベント以外の全チャネルを登録する', () => {
     const { routes } = setup();
     const events: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
-    expect(new Set(routes.keys())).toEqual(new Set(Object.values(CHANNELS).filter((c) => !events.includes(c))));
+    const poiTools = [POI_CHANNELS.create, POI_CHANNELS.update, POI_CHANNELS.remove, POI_CHANNELS.groups];
+    expect(new Set(routes.keys())).toEqual(new Set([...Object.values(CHANNELS).filter((c) => !events.includes(c)), ...poiTools]));
   });
   it.each([
     ['a. 別の webContents', () => event({ sender: {} }), () => appContents],
@@ -118,7 +124,7 @@ describe('registerIpc', () => {
     const e = make();
     const handlers = allHandlers();
     registerIpc(ipcMain, getApp ?? (() => e.sender), handlers as unknown as IpcHandlers);
-    expect(routes.size).toBe(35);
+    expect(routes.size).toBe(39);
     for (const [channel, route] of routes) await expect(route(e, ...validArgs(channel)), channel).rejects.toThrow();
     for (const fn of Object.values(handlers)) expect(fn).not.toHaveBeenCalled();
   });

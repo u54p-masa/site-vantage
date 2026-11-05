@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { PoiList, PoiTypeView, PoiView } from '../../../src/shared/bridge-api.ts';
 import { buildRows, chooseIcon, filterRows, htmlToText, iconCandidates, pickLocalized, sortForDrawing, typeOf, type HtmlNode } from '../../../src/renderer/services/poi-text.ts';
 
-const poi = (id: number, over: Partial<PoiView> = {}): PoiView => ({ id, typeId: null, location: [0, 0, 0], titles: {}, descriptions: {}, iconId: null, importance: 0, updatedAt: null, ...over });
+const poi = (id: number, over: Partial<PoiView> = {}): PoiView => ({ id, typeId: null, location: [0, 0, 0], titles: {}, descriptions: {}, iconId: null, importance: 0, updatedAt: null, attributes: {}, entityId: null, orientation: null, groupRead: null, groupWrite: null, canWrite: false, ...over });
 const list = (pois: PoiView[], types: PoiTypeView[] = [], groups: PoiList['groups'] = []): PoiList => ({ pois, types, groups, typesError: null, groupsError: null });
 
 // 手で組む節点(DOM の無い単体試験)。

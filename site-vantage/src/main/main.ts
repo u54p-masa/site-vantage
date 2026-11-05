@@ -1,5 +1,5 @@
 // メインプロセスの入口(詳細設計 §1.2)。ready の前に app:// の特権を決め、ready の後に部品を配線してウィンドウを作る。
-import { readlink, statfs } from 'node:fs/promises';
+import { readFile, readlink, stat, statfs, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, powerMonitor, p
 import { MeshPanoPreparer } from './mesh/mesh-pano.ts';
 import { registerMeshIpc } from './mesh/mesh-ipc.ts';
 import { registerViewerIpc } from './viewer/viewer-ipc.ts';
+import { registerPoiFileIpc } from './poi-file.ts';
 import { ViewerService } from './viewer/viewer-service.ts';
 import { MeshRepository } from './mesh/mesh-repository.ts';
 import { MeshService } from './mesh/mesh-service.ts';
@@ -413,6 +414,25 @@ async function start(): Promise<void> {
   registerTiledIpc(ipcMain, appContents, tiled, record);
   registerBimIpc(ipcMain, appContents, bim, record);
   registerPlateIpc(ipcMain, appContents, plates, record);
+  // POIツールの表のファイル(詳細設計 §26.2)。選んだファイルだけを読み書きする。
+  registerPoiFileIpc(
+    ipcMain,
+    appContents,
+    {
+      pickOpen: async () => {
+        const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Excel / CSV', extensions: ['xlsx', 'xlsm', 'xls', 'csv'] }] });
+        return r.canceled ? null : (r.filePaths[0] ?? null);
+      },
+      pickSave: async (defaultName, extension) => {
+        const r = await dialog.showSaveDialog(win, { defaultPath: defaultName, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] });
+        return r.canceled || r.filePath === undefined || r.filePath === '' ? null : r.filePath;
+      },
+      size: async (path) => (await stat(path)).size,
+      read: async (path) => new Uint8Array(await readFile(path)),
+      write: (path, bytes) => writeFile(path, bytes),
+    },
+    record,
+  );
   // 前の起動で消せなかった作業の置き場と、削除の印のあるインスタンスのデータベースを消す(起動を待たせない)。
   void plateWork.sweep().catch(() => undefined);
   void plateStore.sweepRemoved().catch(() => undefined);

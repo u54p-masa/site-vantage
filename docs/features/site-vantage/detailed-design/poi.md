@@ -34,7 +34,7 @@
 | `view/site-view-controller.ts` | 変更 | `PoiLayer` を持ち、ホバーとクリックを当たり判定へつなぎ、遠平面に POI の箱を足す |
 | `view/cloud-navigator.ts` | 変更 | ドラッグでないポインタの移動とクリックを知らせる口、視点の移動の動き(§9.4.7) |
 | `view/constants.ts` | 変更 | §9.4.9 の定数 |
-| `app/poi-list.ts` | 削除(2026-11-05) | 左パネルの POI の節。左パネルの左ツールバー(§24)で除いた。一覧は右パネルの POI ツール(別のタスク)が受け持つ |
+| `app/poi-list.ts` | 削除(2026-11-05) | 左パネルの POI の節。左パネルの左ツールバー(§24)で除いた。一覧は右パネルの POI ツール(機能設計 §26)が受け持つ |
 | `app/poi-detail.ts` | 新規 | 右パネルの POI の詳細の節 |
 | `app/settings-panel.ts`・`app/viewport.ts`・`app/app-shell.ts`・`app.config.ts`・`i18n/{ja,en}.json` | 変更 | 「POI を表示」の切り替え、吹き出しとカーソル、節の配置と右パネルを開く処理、サービスの配線、辞書の pois と poiDetail の節 |
 | `vitest.config.ts` | 変更 | 計測の除外に `poi-layer.ts`・`poi-icon-image.ts`(判定は純関数のファイルに寄せてある) |

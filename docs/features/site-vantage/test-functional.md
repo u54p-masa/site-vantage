@@ -30,6 +30,7 @@ updated: 2026-11-04
 | [`test-functional/pano-map.yml`](test-functional/pano-map.yml) | パノラマの表示と 2D フロアマップ(正常系) | FT-1500〜FT-1549 |
 | [`test-functional/right-toolbar.yml`](test-functional/right-toolbar.yml) | 右パネルの右ツールバー(正常系) | FT-1700〜FT-1749 |
 | [`test-functional/left-toolbar.yml`](test-functional/left-toolbar.yml) | 左パネルの左ツールバー(正常系) | FT-1800〜FT-1849 |
+| [`test-functional/poi-tools.yml`](test-functional/poi-tools.yml) | 右パネルの POIツール(正常系) | FT-1900〜FT-1949 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -235,7 +236,7 @@ updated: 2026-11-04
 
 - 手順 LT(節を開く): `e2e/support/app.ts` の `openLeftSection(page, <節の ID>)`(`AppHandle.openLeftSection`)。左ツールバーの `left-tool-<ID>` を押し、`left-section-<ID>` が見えるまで待つ。すでに出ていれば何もしない。左パネルを閉じるのは `closeLeftPanel`(選択中のボタンをもう一度押す)。
 - 他の機能のケースで「左パネルのデータセットの節」を操作する手順は、先に手順 LT で `dataset` を開いてから行う。インスタンス・ログイン・サイトの節は `site` の節にある(既定で出ている)。トップバーの左パネルの開閉(`toggle-left`)は無くなったので、左パネルを開く・閉じる手順は手順 LT と `closeLeftPanel` で読み替える(節の ID は機能設計 §23.3)。
-- 左パネルの POI の一覧(`poi-row`・`poi-head`・`poi-filter`)は除いた(機能設計 §8.4.5)。それを読む手順は、右パネルの POI ツール(別のタスク)ができるまで実施しない。
+- 左パネルの POI の一覧(`poi-row`・`poi-head`・`poi-filter`)は除いた(機能設計 §8.4.5)。POI の一覧は右パネルの POI ツール(機能設計 §26)で読む。
 
 ## 3. 方針
 

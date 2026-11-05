@@ -8,7 +8,6 @@ import { I18nService } from '../services/i18n.service.ts';
 import { MeshService } from '../services/mesh.service.ts';
 import { Model3dStorageService } from '../services/model3d-storage.service.ts';
 import { PlateService } from '../services/plate.service.ts';
-import { PoiService } from '../services/poi.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { AiLabelSection } from './ai-label-section.ts';
@@ -22,26 +21,18 @@ import { MeshSection } from './mesh/mesh-section.ts';
 import { LibraryPanel } from './model3d/library-panel.ts';
 import { Model3dPanel } from './model3d/model3d-panel.ts';
 import { PlateSection } from './plate-section.ts';
-import { PoiDetail } from './poi-detail.ts';
+import { PoiTools } from './poi-tools.ts';
 import { hiddenSections, shownSection } from './right-toolbar-layout.ts';
-import { SettingsPanel } from './settings-panel.ts';
 import { SiteInfo } from './site-info.ts';
 import { VolumePanel } from './volume-panel.ts';
 
 @Component({
   selector: 'sv-right-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PoiDetail, DisplayPanel, ClipPanel, InferenceDialog, SettingsPanel, VolumePanel, MeasurePanel, SiteInfo, AiLabelSection, PlateSection, MeshSection, BimSection, CachePanel, Model3dPanel, LibraryPanel],
+  imports: [PoiTools, DisplayPanel, ClipPanel, InferenceDialog, VolumePanel, MeasurePanel, SiteInfo, AiLabelSection, PlateSection, MeshSection, BimSection, CachePanel, Model3dPanel, LibraryPanel],
   template: `
     <div class="section" data-testid="right-section-site" [hidden]="shown() !== 'site'"><sv-site-info /></div>
-    <div class="section" data-testid="right-section-poi" [hidden]="shown() !== 'poi'">
-      @if (poi.detail() !== null) {
-        <sv-poi-detail />
-      } @else {
-        <div class="panel-head">{{ i18n.t('rightToolbar.section.poi') }}</div>
-        <p class="gate" data-testid="right-poi-none">{{ i18n.t('rightToolbar.poiNone') }}</p>
-      }
-    </div>
+    <div class="section fill" data-testid="right-section-poi" [hidden]="shown() !== 'poi'"><sv-poi-tools class="grow" /></div>
     <div class="section" data-testid="right-section-display" [hidden]="shown() !== 'display'"><sv-display-panel /></div>
     <div class="section" data-testid="right-section-clip" [hidden]="shown() !== 'clip'"><sv-clip-panel /></div>
     <div class="section" data-testid="right-section-measure" [hidden]="shown() !== 'measure'"><sv-measure-panel /></div>
@@ -50,7 +41,6 @@ import { VolumePanel } from './volume-panel.ts';
     <div class="section" data-testid="right-section-plate" [hidden]="shown() !== 'plate'"><sv-plate-section /></div>
     <div class="section" data-testid="right-section-mesh" [hidden]="shown() !== 'mesh'"><sv-mesh-section /></div>
     <div class="section" data-testid="right-section-bim" [hidden]="shown() !== 'bim'"><sv-bim-section /></div>
-    <div class="section" data-testid="right-section-settings" [hidden]="shown() !== 'settings'"><sv-settings-panel /></div>
     <div class="section" data-testid="right-section-cache" [hidden]="shown() !== 'cache'"><sv-cache-panel /></div>
     @if (shown() === 'models' || shown() === 'library') {
       <div class="section fill" [attr.data-testid]="'right-section-' + shown()">
@@ -91,7 +81,6 @@ export class RightPanel {
   protected readonly i18n = inject(I18nService);
   protected readonly storage = inject(Model3dStorageService);
   protected readonly site = inject(SiteService);
-  protected readonly poi = inject(PoiService);
   readonly #settings = inject(SettingsService);
   readonly #plate = inject(PlateService);
   readonly #mesh = inject(MeshService);

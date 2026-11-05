@@ -24,12 +24,12 @@ const ascii = (s: string): Uint8Array => new TextEncoder().encode(s);
 const bytes = (...b: number[]): Uint8Array => new Uint8Array(b);
 
 describe('UT-600 pois の行を PoiView にし、読まない項目を返さない', () => {
-  it('8 項目を持ち、icon が null・欠落の行は null、読まない項目と icon の文字列が無い', () => {
+  it('14 項目を持ち、icon が null・欠落の行は null、読まない項目と icon の文字列が無い', () => {
     const { icon: _drop, ...noIcon } = poiRow({ id: 13 });
     void _drop;
     const out = parsePois([poiRow(), poiRow({ id: 12, icon: null }), noIcon], BASE);
     expect(out).toHaveLength(3);
-    expect(Object.keys(out[0]!).sort()).toEqual(['descriptions', 'iconUrl', 'id', 'importance', 'location', 'titles', 'typeId', 'updatedAt']);
+    expect(Object.keys(out[0]!).sort()).toEqual(['attributes', 'canWrite', 'descriptions', 'entityId', 'groupRead', 'groupWrite', 'iconUrl', 'id', 'importance', 'location', 'orientation', 'titles', 'typeId', 'updatedAt']);
     expect(out[0]!.location).toEqual([1.5, -2.25, 3]);
     expect(out[0]!.typeId).toBe(4);
     expect(out[0]!.iconUrl).toBe(`${BASE}/img/poi_navvis/access_steps.png`);
@@ -37,7 +37,8 @@ describe('UT-600 pois の行を PoiView にし、読まない項目を返さな�
     expect(out[2]!.iconUrl).toBeNull();
     const text = JSON.stringify(out.map(({ iconUrl: _u, ...rest }) => rest));
     expect(text).not.toContain('visibility_check');
-    expect(text).not.toContain('secret');
+    // 属性は POIツールのために文字列の値だけを返す(詳細設計 §26.1)。
+    expect(out[0]!.attributes).toEqual({ secret: 'x' });
     expect(text).not.toContain('access_steps');
   });
 });

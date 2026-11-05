@@ -1,0 +1,208 @@
+# test-functional.yml の分割パーツ(右パネルの POIツール。FT-1900〜FT-1949)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。区画を開く手順 RT は §2.14。cleanup はすべて §2.6。
+# 正常系だけを置く(異常系・負荷は後の段)。書き込みは偽 IVION だけで試す(本物の IVION は読み取りだけ)。
+
+cases:
+  - id: FT-1900
+    title: POIツールの区画が開き、POI を表示の切り替えが表示の設定から POIツールへ移っている
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-800"
+    design_ref: "functional-design.md §26.4.2"
+    precondition: "接続先: 偽。手順 L の後、Alpha 現場を開く。"
+    steps:
+      - "right-tool-poi の title を読む。"
+      - "手順 RT で settings の区画を開き、show-pois を探す。"
+      - "手順 RT で poi の区画を開く。"
+      - "show-pois を外し、もう一度入れる。"
+    expected:
+      - "title が「POIツール」。"
+      - "right-section-settings に show-pois が無い。"
+      - "right-section-poi に poi-tools が見え、show-pois がある。"
+      - "外すと poi-tools-status に表示を切っている旨が出て 3D の印が 0 件、入れると一覧が戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-1901
+    title: 一覧が元の並びで出て、見出しに件数、内部の POI が出ない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-801"
+    design_ref: "functional-design.md §26.4.3, §26.4.4"
+    precondition: "接続先: 偽(Alpha 現場の POI に内部の POI 1 件と位置未登録の POI 1 件を足した本文)。手順 L の後、Alpha 現場を開き、手順 RT で poi の区画を開く。"
+    steps:
+      - "poi-tools-head と poi-tool-row の data-poi-id の並びを読む。"
+    expected:
+      - "見出しが件数を出し、行がグループ名 → 種別名 → タイトル → ID の順。内部の POI と位置未登録の POI の行が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-1902
+    title: 検索語と位置未登録の切り替えで絞り込める
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-802"
+    design_ref: "functional-design.md §26.4.4"
+    precondition: "FT-1901 の後。"
+    steps:
+      - "poi-search に種別名の一部を入れる。"
+      - "poi-search を空にし、poi-unregistered を入れる。"
+    expected:
+      - "一致する行だけが残り、見出しが「残り / 全件」になる。"
+      - "位置未登録の POI の行だけが出る。"
+    cleanup: "§2.6"
+
+  - id: FT-1903
+    title: 並べ替えと、行のクリックで詳細・ダブルクリックで視点の移動
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-803, AC-804"
+    design_ref: "functional-design.md §26.4.3, §26.4.4"
+    precondition: "FT-1901 の後。"
+    steps:
+      - "poi-sort を 3 回押し、そのたびに行の並びを読む。"
+      - "行を 1 回押す。"
+      - "同じ行をダブルクリックする。"
+    expected:
+      - "タイトルの昇順・降順・元の並びの順に替わる。"
+      - "区画の下部に poi-detail が出て、タイトルがその行のもの。"
+      - "視点が動き、その POI の印が画面の中央の近くにある。"
+    cleanup: "§2.6"
+
+  - id: FT-1904
+    title: 選んだ POI を削除すると IVION から消え、一覧が読み直される
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-805"
+    design_ref: "functional-design.md §26.4.5"
+    precondition: "FT-1901 の後。"
+    steps:
+      - "1 行の poi-tool-check を入れ、poi-delete を押す。"
+      - "確かめのダイアログで dialog-confirm を押す。"
+    expected:
+      - "確かめのダイアログに件数 1 が出る。"
+      - "偽 IVION に DELETE /api/site/{id}/pois/{poiId} が 1 回届き、その行が一覧から消える。"
+    cleanup: "§2.6"
+
+  - id: FT-1905
+    title: エクスポートで xlsx を保存すると、列と行と共有 URL のファイルができる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-806"
+    design_ref: "functional-design.md §26.5.1"
+    precondition: "FT-1901 の後。保存の画面は試験の差し替えで一時のパスを返す。"
+    steps:
+      - "poi-export を押し、poi-format-xlsx を押す。"
+      - "保存したファイルを SheetJS で読む。"
+    expected:
+      - "poi-tools-message に完了が出る。"
+      - "シート ExportedPOIs の見出しが 11 列と属性の列で、行が一覧と同じ件数、url が {instance}/?site=<id>&poi=<id>。"
+    cleanup: "§2.6"
+
+  - id: FT-1906
+    title: POIリンク書出しで突き合った行に共有 URL が書かれる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-807"
+    design_ref: "functional-design.md §26.5.2"
+    precondition: "FT-1901 の後。開く画面は、見出し name と POI の属性 inspection に合う行・合わない行を持つ xlsx を返す。"
+    steps:
+      - "poi-writeback を押し、poi-file-pick でファイルを読む。"
+      - "ID 列に見出しの列、URL の列に 2 を入れ、poi-writeback-run を押す。"
+      - "poi-format-xlsx を押す。"
+    expected:
+      - "poi-file-name にファイル名が出る。"
+      - "形式の小さなダイアログが出る。"
+      - "poi-dialog-result に書込み 1 件・対象外 1 件が出て、保存したファイルの合う行の 2 列目に共有 URL がある。"
+    cleanup: "§2.6"
+
+  - id: FT-1907
+    title: 位置登録モードで点を拾い、行の配置で位置が保存される
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-808"
+    design_ref: "functional-design.md §26.6"
+    precondition: "FT-1901 の後。"
+    steps:
+      - "poi-locate を入れる。"
+      - "3D 表示の点の上を Ctrl+クリックする。"
+      - "poi-unregistered を入れ、位置未登録の行の poi-place を押す。"
+    expected:
+      - "poi-locate-hint が出る。"
+      - "poi-locate-marker が出て、各行に poi-place が出る。"
+      - "偽 IVION に PUT /api/site/{id}/pois が届き、本文の scs_location が拾った点。印が消え、その POI は位置未登録の一覧から消える。"
+    cleanup: "§2.6"
+
+  - id: FT-1908
+    title: インポートで件数を確かめて承諾すると POI が作られ、既存の POI が書き換わる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-809"
+    design_ref: "functional-design.md §26.7"
+    precondition: "FT-1901 の後。開く画面は、既存の POI の属性に合う行 1 つと新しい行 2 つを持つ xlsx を返す。"
+    steps:
+      - "poi-import を押し、ファイルを読み、ID 列・インポート列・タイトル・カテゴリグループ・カテゴリ列を入れて poi-import-run を押す。"
+      - "確かめで dialog-confirm を押す。"
+    expected:
+      - "確かめのダイアログに追加 2・更新 1 が出る。"
+      - "偽 IVION に POST(2 件)と PUT(1 件)が届き、ダイアログが閉じ、poi-unregistered を入れると作った 2 件が出る。"
+    cleanup: "§2.6"
+
+  - id: FT-1909
+    title: 一括編集でカテゴリと権限を付け替えて更新できる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-810"
+    design_ref: "functional-design.md §26.8"
+    precondition: "FT-1901 の後。"
+    steps:
+      - "poi-batch-edit を押す。"
+      - "2 行の poi-batch-check を入れ、一括の欄でカテゴリと閲覧権限を選んで poi-batch-apply を押す。"
+      - "poi-batch-save を押す。"
+    expected:
+      - "ダイアログに一覧に出ている POI が行で出る。"
+      - "2 行の欄が選んだ値になる。"
+      - "偽 IVION に PUT が届き、本文の 2 件の poi_type_id と security.group_read が選んだ値。ダイアログが閉じて件数が知らされる。"
+    cleanup: "§2.6"
+
+  - id: FT-1910
+    title: 言語とテーマを切り替えると POIツールの文言と色が替わる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-811"
+    design_ref: "functional-design.md §26.4.2"
+    precondition: "FT-1901 の後。"
+    steps:
+      - "言語を English にする。"
+      - "テーマを切り替える。"
+    expected:
+      - "poi-tools-head と各ボタンの文言が英語になる。"
+      - "区画の背景の色が替わる。"
+    cleanup: "§2.6"
+  - id: FT-1911
+    title: 本物の IVION(kke)の RVCテスト２で POIツールに一覧が出て、エクスポートと一括編集の権限の選択肢が読める(読み取りだけ)
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-801, AC-806"
+    design_ref: "functional-design.md §26.3, §26.5.1, §26.8"
+    precondition: "接続先: 本物(§2.4 の dev-site-vantage)。手順 L の後、RVCテスト２を開き、手順 RT で poi の区画を開く。保存の画面は試験の差し替えで一時のパスを返す。削除・配置・インポート・更新は押さない。"
+    steps:
+      - "poi-tool-row の件数を読む。"
+      - "poi-export を押し、poi-format-xlsx を押して、保存したファイルを SheetJS で読む。"
+      - "poi-batch-edit を押し、poi-batch-bulk-view の選択肢を読んで poi-batch-cancel で閉じる。"
+    expected:
+      - "1 件以上の行が出る。"
+      - "シート ExportedPOIs のデータ行の数が一覧の行の数と同じで、url が {instance}/?site= で始まる。"
+      - "権限の選択肢に「変更しない」の他にサイトの利用者グループが出る。IVION への書き込みの要求は無く、画面とログに秘密が出ない。"
+    cleanup: "§2.6"

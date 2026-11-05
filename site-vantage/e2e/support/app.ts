@@ -297,7 +297,7 @@ export async function closeLeftPanel(page: Page): Promise<void> {
 }
 
 /** 右パネルの区画の ID(src/shared/right-sections.ts の RIGHT_SECTIONS。機能設計 §21.3)。 */
-export type RightSectionName = 'site' | 'poi' | 'display' | 'clip' | 'measure' | 'volume' | 'models' | 'library' | 'aiLabel' | 'plate' | 'mesh' | 'bim' | 'settings' | 'cache';
+export type RightSectionName = 'site' | 'poi' | 'display' | 'clip' | 'measure' | 'volume' | 'models' | 'library' | 'aiLabel' | 'plate' | 'mesh' | 'bim' | 'cache';
 
 /**
  * 手順 RT: 右ツールバーで区画を開く(機能試験仕様 §2.13、詳細設計 §22.7)。すでに出ていれば何もしない。

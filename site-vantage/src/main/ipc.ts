@@ -37,6 +37,7 @@ import {
 import { type CacheKind, type CacheView, isCacheKind, isPinHandle, isPinId } from '../shared/cache-api.ts';
 import { type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, MEASURE_LIMITS, parseMeasurement } from '../shared/measure.ts';
 import type { CacheService } from './cache/cache-service.ts';
+import { POI_CHANNELS, type PoiCreate, type PoiDeleteResult, type PoiGroupTree, type PoiUpdate, type PoiWriteResult, parsePoiCreates, parsePoiIds, parsePoiUpdates } from '../shared/poi-api.ts';
 import { isUnreachable, opensFromCache } from './offline.ts';
 import { type Result, type ResultError, err, ok } from '../shared/result.ts';
 import {
@@ -120,6 +121,10 @@ export interface IpcHandlers {
   measureRemove(handle: number, id: string): MeasureRemoveResult;
   poisList(handle: number): Promise<PoiList>;
   poiIcon(handle: number, iconId: number): Promise<PoiIcon>;
+  poisCreate(handle: number, creates: readonly PoiCreate[]): Promise<PoiWriteResult>;
+  poisUpdate(handle: number, updates: readonly PoiUpdate[]): Promise<PoiWriteResult>;
+  poisDelete(handle: number, ids: readonly number[]): Promise<PoiDeleteResult>;
+  poisGroups(handle: number): Promise<PoiGroupTree>;
 }
 
 /** 送り手の検査: アプリのウィンドウの主フレームで、URL が app://site-vantage/ で始まる。 */
@@ -267,6 +272,24 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
   });
   handle(CHANNELS.poisList, (h) => handlers.poisList(intId(h)));
   handle(CHANNELS.poiIcon, (h, i) => handlers.poiIcon(intId(h), intId(i)));
+  // POIツールの書き込み(詳細設計 §26.2)。
+  const need = <T>(value: T | null): T => {
+    if (value === null) throw badArgument();
+    return value;
+  };
+  handle(POI_CHANNELS.create, (h, v) => {
+    const handleId = intId(h);
+    return handlers.poisCreate(handleId, need(parsePoiCreates(v)));
+  });
+  handle(POI_CHANNELS.update, (h, v) => {
+    const handleId = intId(h);
+    return handlers.poisUpdate(handleId, need(parsePoiUpdates(v)));
+  });
+  handle(POI_CHANNELS.remove, (h, v) => {
+    const handleId = intId(h);
+    return handlers.poisDelete(handleId, need(parsePoiIds(v)));
+  });
+  handle(POI_CHANNELS.groups, (h) => handlers.poisGroups(intId(h)));
 }
 
 /**
@@ -958,6 +981,23 @@ export class Backend implements IpcHandlers, SiteScopes {
 
   poiIcon(handle: number, iconId: number): Promise<PoiIcon> {
     return this.#current(handle, this.#open(handle).readPoiIcon(iconId));
+  }
+
+  /** POIツールの書き込み(詳細設計 §26.8)。閉じた handle は aborted、オフラインは offline。 */
+  poisCreate(handle: number, creates: readonly PoiCreate[]): Promise<PoiWriteResult> {
+    return this.#current(handle, this.#open(handle).createPois(creates));
+  }
+
+  poisUpdate(handle: number, updates: readonly PoiUpdate[]): Promise<PoiWriteResult> {
+    return this.#current(handle, this.#open(handle).updatePois(updates));
+  }
+
+  poisDelete(handle: number, ids: readonly number[]): Promise<PoiDeleteResult> {
+    return this.#current(handle, this.#open(handle).deletePois(ids));
+  }
+
+  poisGroups(handle: number): Promise<PoiGroupTree> {
+    return this.#current(handle, this.#open(handle).listPoiGroups());
   }
 
   #idForUrl(url: string): string | undefined {
