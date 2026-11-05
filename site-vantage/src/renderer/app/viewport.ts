@@ -261,7 +261,16 @@ interface MenuState {
             <button type="button" class="btn" data-testid="view-kind-pano" [class.on]="panoView.kind() === 'pano'" [attr.aria-pressed]="panoView.kind() === 'pano'" [disabled]="panoView.kind() !== 'pano' && !panoView.canEnter()" [title]="panoTitle()" (click)="panoView.toggle('pano')">{{ i18n.t('panoView.pano') }}</button>
           </div>
           @if (panoView.kind() === 'cloud' && panoView.panos().length > 0) {
-            <button type="button" class="btn" data-testid="pano-markers-toggle" [class.on]="panoView.showMarkers()" [attr.aria-pressed]="panoView.showMarkers()" [title]="i18n.t('panoView.markersTitle')" (click)="panoView.showMarkers.set(!panoView.showMarkers())">{{ i18n.t('panoView.markers') }}</button>
+            <button type="button" class="btn icon-toggle" data-testid="pano-markers-toggle" [class.on]="panoView.showMarkers()" [attr.aria-pressed]="panoView.showMarkers()" [title]="i18n.t(panoView.showMarkers() ? 'panoView.markersOnTitle' : 'panoView.markersOffTitle')" [attr.aria-label]="i18n.t('panoView.markers')" (click)="panoView.showMarkers.set(!panoView.showMarkers())">
+              <!-- ロケーションマーカー(地点のピン)。切っている間は斜線を重ねる(機能設計 §20.1)。 -->
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 14.5s4.5-4.2 4.5-7.8a4.5 4.5 0 0 0-9 0c0 3.6 4.5 7.8 4.5 7.8z" />
+                <circle cx="8" cy="6.7" r="1.7" />
+                @if (!panoView.showMarkers()) {
+                  <path class="slash" d="M2.5 2.5l11 11" />
+                }
+              </svg>
+            </button>
           }
           <div class="modes" role="group" [attr.aria-label]="i18n.t('view.modeLabel')">
             <button type="button" class="btn" data-testid="view-mode-normal" [class.on]="!dollhouse.isDollhouse()" [attr.aria-pressed]="!dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" (click)="dollhouse.setMode('normal')">{{ i18n.t('view.modeNormal') }}</button>
@@ -343,6 +352,10 @@ interface MenuState {
     .modes .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .modes .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .modes .btn.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
+    .icon-toggle { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+    .icon-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+    .icon-toggle:not(.on) { opacity: 0.75; }
+    .icon-toggle.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
     .seg { display: flex; }
     .seg .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .seg .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
