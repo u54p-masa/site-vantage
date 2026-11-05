@@ -83,14 +83,14 @@
 | | 　35.6. 定数 (L113) | 0.2KB | 名前 | 値 | 置き場 | |
 | | 　35.7. 試験の分け方 (L120) | 1.0KB | 単位 | 対象 | 入力の作り方 | |
 | | 　35.8. 対応関係 (L131) | 0.2KB | 機能設計 | 本章 | |
-| [detailed-design/cache.md](detailed-design/cache.md) | (全体) | 44.5KB | 上位は機能設計 §7。方式・状態遷移・画面・口の一覧はそちらが正で、ここには実装の契約と構造だけを書… |
+| [detailed-design/cache.md](detailed-design/cache.md) | (全体) | 44.6KB | 上位は機能設計 §7。方式・状態遷移・画面・口の一覧はそちらが正で、ここには実装の契約と構造だけを書… |
 | | 8. ディスクキャッシュとサイトの PIN (L3) | 0.3KB |  |
 | | 　8.1. ファイル構成 (L7) | 4.6KB | 新規はメインの src/main/cache/ にまとめる。純関数・ファイルの I/O・仕事の段取り… |
 | | 　8.2. 保存形式 (L55) | 7.1KB | <userData/cache/ |
 | | 　8.3. 設定 (L129) | 0.7KB | settings.json(§2.1)に cacheLimits: {cloud, pano} を足… |
 | | 　8.4. IPC と結果 (L136) | 3.0KB | 口の一覧と役割は機能設計 §7.12。引数の検証は shared/cache-api.ts で、合わ… |
 | | 　8.5. 上限と追い出し (L174) | 1.6KB | 上限・使用量・追い出しは点群の側とパノラマ写真の側で別々に数える。2D マップ・API の応答・アイ… |
-| | 　8.6. 処理フロー (L184) | 9.3KB | readHierarchy・readNode の順序は次のとおり。版が null か、キャッシュが無… |
+| | 　8.6. 処理フロー (L184) | 9.4KB | readHierarchy・readNode の順序は次のとおり。版が null か、キャッシュが無… |
 | | 　8.7. なぜその構造か (L257) | 1.4KB | 判断 | 採らなかった案と理由 | |
 | | 　8.8. 単体試験の分け方と対応関係 (L269) | 1.4KB | 純関数(cache-key.ts・eviction.ts・dataset-version.ts・hi… |
 | | 　8.9. 既知の制約 (L286) | 0.6KB | 使用量は記録の大きさの合計で、ファイルシステムの端数と索引のファイルを含まないので、ディスクの実際の… |
@@ -281,22 +281,22 @@
 | | 　26.7. 位置登録モード(`viewport.ts`) (L114) | 0.7KB | canvas に capture の pointerdown・pointerup・dblclick … |
 | | 　26.8. main の書き込み(`site-session.ts`) (L122) | 1.6KB | listPois で受けた POI の行を #poiRows(ID → 行)に置き換えて控える(オフ… |
 | | 　26.9. 試験の支え (L131) | 0.5KB | 単体試験は test/renderer/services/poi-table.test.ts・poi… |
-| [detailed-design/poi-tree.md](detailed-design/poi-tree.md) | (全体) | 11.1KB | 機能設計 §33 を実装の単位へ落とす。要件は §3.33(REQ-500〜REQ-507)。保存の… |
+| [detailed-design/poi-tree.md](detailed-design/poi-tree.md) | (全体) | 11.4KB | 機能設計 §33 を実装の単位へ落とす。要件は §3.33(REQ-500〜REQ-507)。保存の… |
 | | 33. POI の表示の木 (L3) | 0.3KB |  |
 | | 　33.1. ファイル構成 (L7) | 2.5KB | ファイル | 新規 / 変更 | 中身 | |
 | | 　33.2. 設定(`settings.json` の `poiFilters`) (L30) | 1.2KB | キー | 型 | 中身 | |
 | | 　33.3. `poi-tree.ts`(純関数) (L45) | 1.3KB | 名前 | 中身 | |
 | | 　33.4. `PoiFilterService` (L57) | 1.2KB | 依存: settings(settings・patch)、notices(report・clear)… |
-| | 　33.5. `PoiService` の変更 (L68) | 0.5KB | #enabled・setEnabled・状態 off を除く。読む条件は handle があることだ… |
-| | 　33.6. `<sv-poi-tree>` (L74) | 1.1KB | 置き場は <sv-left-panel の left-section-poi(他の節と同じく [hi… |
-| | 　33.8. 印の描き方(機能設計 §33.7) (L82) | 2.1KB | ファイル | 変更 | |
-| | 　33.9. 単体試験の方針 (L98) | 0.4KB | poi-filter.ts・poi-tree.ts・設定の読み・検証は値を直接渡して試す。 |
-| [detailed-design/poi.md](detailed-design/poi.md) | (全体) | 20.6KB | 上位は機能設計 §8(functional-design/poi.md)と要件 REQ-40〜REQ… |
+| | 　33.5. `PoiService` の変更 (L68) | 0.9KB | #enabled・setEnabled・状態 off を除く。読む条件は handle があることだ… |
+| | 　33.6. `<sv-poi-tree>` (L75) | 1.1KB | 置き場は <sv-left-panel の left-section-poi(他の節と同じく [hi… |
+| | 　33.8. 印の描き方(機能設計 §33.7) (L83) | 2.1KB | ファイル | 変更 | |
+| | 　33.9. 単体試験の方針 (L99) | 0.4KB | poi-filter.ts・poi-tree.ts・設定の読み・検証は値を直接渡して試す。 |
+| [detailed-design/poi.md](detailed-design/poi.md) | (全体) | 21.3KB | 上位は機能設計 §8(functional-design/poi.md)と要件 REQ-40〜REQ… |
 | | 9. POI の表示 (L3) | 0.3KB |  |
 | | 　9.1. ファイル構成 (L7) | 3.3KB | メインと共有: |
 | | 　9.2. データ (L42) | 2.7KB | どれも配列の応答を readJsonArray(64 MiB まで)で読む。 |
-| | 　9.3. IPC (L86) | 2.9KB | チャネル | 引数 | 成功の値 | 失敗 | |
-| | 　9.4. 関数・クラス (L118) | 8.5KB | poi-source.ts は解釈と検査だけで、SiteSession が通信と表を持つ。表を外へ出… |
+| | 　9.3. IPC (L86) | 3.1KB | チャネル | 引数 | 成功の値 | 失敗 | |
+| | 　9.4. 関数・クラス (L118) | 9.0KB | poi-source.ts は解釈と検査だけで、SiteSession が通信と表を持つ。表を外へ出… |
 | | 　9.5. なぜその構造か (L204) | 1.2KB | 判断 | 採らなかった案と理由 | |
 | | 　9.6. 既知の制約 (L215) | 0.6KB | アイコンの取得がインスタンスの外(CDN など)へリダイレクトされる環境では、そのアイコンは出ず、種… |
 | | 　9.7. 対応関係 (L222) | 0.8KB | 機能設計 § | 実装対象 | |
@@ -425,18 +425,18 @@
 | | 　17.5. 分割と当てはめ (L133) | 9.7KB | 値はどれも仮置きで、§17.14 の合成の部屋と実データの 1 階分で決め直す。値は実行の記録に条件… |
 | | 　17.6. 部材のデータの型 (L215) | 3.0KB | 項目 | 中身 | |
 | | 　17.7. IFC4 と GLB への対応 (L268) | 4.2KB | スキーマは IFC4(ADD2 TC1)、単位はメートルとラジアン、座標はサイト座標とし、地理参照(… |
-| [functional-design/cache-delete.md](functional-design/cache-delete.md) | (全体) | 9.2KB | 要件 §3.35(REQ-600〜REQ-605)を実現する。キャッシュの置き場・索引・PIN の台… |
-| | 35. キャッシュのインスタンス単位・サイト単位の削除 (L3) | 0.4KB |  |
+| [functional-design/cache-delete.md](functional-design/cache-delete.md) | (全体) | 10.0KB | 要件 §3.35(REQ-600〜REQ-605)を実現する。キャッシュの置き場・索引・PIN の台… |
+| | 35. キャッシュのインスタンス単位・サイト単位の削除 (L3) | 0.6KB |  |
 | | 　35.1. UI イメージ (L7) | 0.9KB | !キャッシュの削除の UI イメージ |
 | | 　35.2. 消すものと残すもの (L15) | 1.7KB | 置き場 | 中身 | 削除で | |
-| | 　35.3. 置き場と操作 (L33) | 0.8KB | 行 | 開き方 | 項目 | 押せる条件 | |
-| | 　35.4. 確認のダイアログ (L44) | 1.4KB | 項目 | 中身 | |
-| | 　35.5. PIN の扱い (L60) | 0.6KB | 「PIN した記録を残す」(既定): 対象のうち PIN の所属を持たない記録だけを消す。PIN の… |
-| | 　35.6. 表示中のサイト (L66) | 0.7KB | 開き方 | PIN | 削除の後 | |
-| | 　35.7. 処理の流れと IPC (L76) | 0.9KB | !キャッシュの削除の流れ |
-| | 　35.8. 書き込み中の記録との競合 (L89) | 0.7KB | 消す記録は開始の時点で索引に載っているものだけ。書き込みの途中のファイル(一時ファイルと置き換え先)… |
-| | 　35.9. i18n とテーマ (L96) | 0.2KB | 文言は cache.delete. の名前空間に ja / en で置く。 |
-| | 　35.10. 対応関係 (L101) | 0.2KB | 要件 | 本章 | |
+| | 　35.3. 置き場と操作 (L33) | 1.5KB | 行 | 開き方 | 項目 | 押せる条件 | |
+| | 　35.4. 確認のダイアログ (L46) | 1.4KB | 項目 | 中身 | |
+| | 　35.5. PIN の扱い (L62) | 0.6KB | 「PIN した記録を残す」(既定): 対象のうち PIN の所属を持たない記録だけを消す。PIN の… |
+| | 　35.6. 表示中のサイト (L68) | 0.7KB | 開き方 | PIN | 削除の後 | |
+| | 　35.7. 処理の流れと IPC (L78) | 0.9KB | !キャッシュの削除の流れ |
+| | 　35.8. 書き込み中の記録との競合 (L91) | 0.7KB | 消す記録は開始の時点で索引に載っているものだけ。書き込みの途中のファイル(一時ファイルと置き換え先)… |
+| | 　35.9. i18n とテーマ (L98) | 0.2KB | 文言は cache.delete. の名前空間に ja / en で置く。 |
+| | 　35.10. 対応関係 (L103) | 0.2KB | 要件 | 本章 | |
 | [functional-design/cache.md](functional-design/cache.md) | (全体) | 45.6KB | 点群とパノラマ写真などのサイトのデータを、この PC のストレージに保存して使い回す。普段の表示で読… |
 | | 7. キャッシュ (L3) | 0.7KB |  |
 | | 　7.1. 方式の選択 (L7) | 3.8KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
@@ -592,10 +592,10 @@
 | | 　13.5. ローカルの保存先 (L171) | 6.0KB | userData の下に次の形で置く。placements/<鍵/ が mmview2 の S3 の… |
 | | 　13.6. 将来の保存先の当てはめ (L246) | 4.8KB | !保存先の口と実装 |
 | | 　13.7. IPC の口 (L300) | 3.7KB | §1.3 の受け口の検証(呼び出し元のウィンドウ・主フレーム・URL・引数の型)に加えて、次の検証を… |
-| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 45.8KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-564)・§4.20・§5… |
+| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 45.9KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-564)・§4.20・§5… |
 | | 20. パノラマの表示と 2D フロアマップ (L3) | 0.4KB |  |
 | | 　20.1. 構成 (L7) | 2.2KB | 側 | 部品 | 役割 | |
-| | 　20.2. 画面 (L24) | 3.0KB | !パノラマの表示とフロアマップの UI イメージ |
+| | 　20.2. 画面 (L24) | 3.1KB | !パノラマの表示とフロアマップの UI イメージ |
 | | 　20.3. パノラマの表示の処理方式 (L39) | 7.9KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
 | | 　20.4. 写真の取り寄せ(main) (L87) | 1.5KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
 | | 　20.5. フロアマップの処理方式 (L95) | 25.6KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
@@ -652,25 +652,25 @@
 | | 　26.10. 状態の持ち方 (L179) | 0.5KB | 状態 | 置き場所 | 永続化 | |
 | | 　26.11. 対応関係 (L188) | 0.5KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　26.12. 既知の制約 (L204) | 0.5KB | 書き込みの口は本物の IVION で確かめていない(§26.3)。応答の形が違えば件数は null(… |
-| [functional-design/poi-tree.md](functional-design/poi-tree.md) | (全体) | 9.5KB | 要件 §3.33(REQ-500〜REQ-507)を実現する。左パネルに節「POI」を足し(§23 … |
+| [functional-design/poi-tree.md](functional-design/poi-tree.md) | (全体) | 9.7KB | 要件 §3.33(REQ-500〜REQ-507)を実現する。左パネルに節「POI」を足し(§23 … |
 | | 33. POI の表示の木 (L3) | 0.4KB |  |
 | | 　33.1. UI イメージ (L7) | 0.1KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
 | | 　33.2. 手本と、IVION Web との違い (L13) | 0.9KB | 手本は IVION Web(kke、版 12.1.6)の左の縦のツールの「POIs」の画面である(2… |
 | | 　33.3. 左ツールバーの節 (L28) | 0.4KB | §23.3 の表に 3 つ目の節を足す。 |
-| | 　33.4. 木の作り (L39) | 1.6KB | データは §8 の POI の読み込み(pois・poi_types・poi_type_groups… |
+| | 　33.4. 木の作り (L39) | 1.8KB | データは §8 の POI の読み込み(pois・poi_types・poi_type_groups… |
 | | 　33.5. 入切 (L49) | 1.5KB | 押したもの | 押す前 | 押した後 | |
 | | 　33.6. 既定と記憶 (L65) | 1.2KB | 入切は「入っている種類の ID の列」と「種類なしを入れているか」の組で、インスタンスとサイトの組ご… |
 | | 　33.7. 印の描き方(IVION Web と同じにする) (L73) | 2.6KB | 2026-11-05 のユーザー指示(「POIの描画のしかたもIVIONと同様にして。」)で、3D … |
 | | 　33.8. 対応関係 (L93) | 0.4KB | 要件 | 機能設計 | 機能試験 | |
-| [functional-design/poi.md](functional-design/poi.md) | (全体) | 15.5KB | 選んだサイトの POI を読み取り、点群の 3D 表示の中に印で出し、右パネルの詳細で扱う(要件 R… |
+| [functional-design/poi.md](functional-design/poi.md) | (全体) | 15.8KB | 選んだサイトの POI を読み取り、点群の 3D 表示の中に印で出し、右パネルの詳細で扱う(要件 R… |
 | | 8. POI の表示 (L3) | 0.4KB |  |
 | | 　8.1. 構成と方式 (L7) | 2.3KB | プロセス | POI について持つもの | |
 | | 　8.2. IPC の口 (L26) | 1.6KB | §1.3 の表に次の 2 つを加える。受け口の検証は §1.3 に従う。 |
-| | 　8.3. IVION の口 (L47) | 1.3KB | §3.2 の表に次を加える。認証とトークンの更新は §3.4・§4.3 に従う。 |
-| | 　8.4. 画面 (L63) | 6.7KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
-| | 　8.5. 主要な処理のシーケンス (L154) | 1.5KB | sequenceDiagram |
-| | 　8.6. 対応関係 (L189) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
-| | 　8.7. 既知の制約 (L202) | 0.9KB | 隠れの指定: POI の visibility_check(IVION で遮られた POI を出さな… |
+| | 　8.3. IVION の口 (L47) | 1.6KB | §3.2 の表に次を加える。認証とトークンの更新は §3.4・§4.3 に従う。 |
+| | 　8.4. 画面 (L64) | 6.7KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
+| | 　8.5. 主要な処理のシーケンス (L155) | 1.5KB | sequenceDiagram |
+| | 　8.6. 対応関係 (L190) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
+| | 　8.7. 既知の制約 (L203) | 0.9KB | 隠れの指定: POI の visibility_check(IVION で遮られた POI を出さな… |
 | [functional-design/right-toolbar.md](functional-design/right-toolbar.md) | (全体) | 12.8KB | 要件 §3.21(REQ-330〜REQ-337)を実現する。写す元は mmview2 の右ツールバ… |
 | | 21. 右パネルの右ツールバー (L3) | 0.4KB |  |
 | | 　21.1. UI イメージ (L7) | 0.2KB | §21.2〜§21.8 の内容。区画を開いている状態・右パネルを閉じた状態・上段を「⋯」へ畳んだ状態… |
@@ -914,7 +914,7 @@
 |---|---|---|---|
 | [test-functional/bim-residual.yml](test-functional/bim-residual.yml) | 定義 | 15 | FT-1400 〜 FT-1414 |
 | [test-functional/bim.yml](test-functional/bim.yml) | 定義 | 18 | FT-1200 〜 FT-1217 |
-| [test-functional/cache-delete.yml](test-functional/cache-delete.yml) | 定義 | 2 | FT-2300 〜 FT-2301 |
+| [test-functional/cache-delete.yml](test-functional/cache-delete.yml) | 定義 | 3 | FT-2300 〜 FT-2302 |
 | [test-functional/cache-diff.yml](test-functional/cache-diff.yml) | 定義 | 10 | FT-217 〜 FT-226 |
 | [test-functional/cache-offline.yml](test-functional/cache-offline.yml) | 定義 | 14 | FT-240 〜 FT-253 |
 | [test-functional/cache.yml](test-functional/cache.yml) | 定義 | 17 | FT-200 〜 FT-216 |
@@ -933,12 +933,12 @@
 | [test-functional/pano-wipe.yml](test-functional/pano-wipe.yml) | 定義 | 4 | FT-2100 〜 FT-2103 |
 | [test-functional/poi-jump.yml](test-functional/poi-jump.yml) | 定義 | 3 | FT-2500 〜 FT-2502 |
 | [test-functional/poi-tools.yml](test-functional/poi-tools.yml) | 定義 | 12 | FT-1900 〜 FT-1911 |
-| [test-functional/poi-tree.yml](test-functional/poi-tree.yml) | 定義 | 5 | FT-2000 〜 FT-2004 |
+| [test-functional/poi-tree.yml](test-functional/poi-tree.yml) | 定義 | 6 | FT-2000 〜 FT-2600 |
 | [test-functional/right-toolbar.yml](test-functional/right-toolbar.yml) | 定義 | 7 | FT-1700 〜 FT-1706 |
 | [test-functional/shell.yml](test-functional/shell.yml) | 定義 | 16 | FT-1 〜 FT-16 |
 | [test-functional/site-dataset.yml](test-functional/site-dataset.yml) | 定義 | 11 | FT-42 〜 FT-90 |
 | [test-functional/view.yml](test-functional/view.yml) | 定義 | 20 | FT-52 〜 FT-91 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 123 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 124 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義(索引) | 0 | (meta.parts を参照) |
 | [test-system/cache-nonfunctional.yml](test-system/cache-nonfunctional.yml) | 定義 | 16 | ST-250 〜 ST-S205 |
 | [test-system/cache-offline.yml](test-system/cache-offline.yml) | 定義 | 12 | ST-230 〜 ST-240 |
@@ -1026,7 +1026,7 @@
 | [test-unit/plate-read.yml](test-unit/plate-read.yml) | 定義 | 26 | UT-1860 〜 UT-W1033 |
 | [test-unit/poi-jump.yml](test-unit/poi-jump.yml) | 定義 | 14 | UT-4900 〜 UT-4930 |
 | [test-unit/poi-tools.yml](test-unit/poi-tools.yml) | 定義 | 37 | UT-3400 〜 UT-3461 |
-| [test-unit/poi-tree.yml](test-unit/poi-tree.yml) | 定義 | 17 | UT-4000 〜 UT-4044 |
+| [test-unit/poi-tree.yml](test-unit/poi-tree.yml) | 定義 | 21 | UT-4000 〜 UT-5103 |
 | [test-unit/poi.yml](test-unit/poi.yml) | 定義 | 56 | UT-600 〜 UT-687 |
 | [test-unit/renderer-services.yml](test-unit/renderer-services.yml) | 定義 | 33 | UT-280 〜 UT-379 |
 | [test-unit/renderer-tree.yml](test-unit/renderer-tree.yml) | 定義 | 32 | UT-80 〜 UT-W102 |
@@ -1037,5 +1037,5 @@
 | [test-unit/volume-reader.yml](test-unit/volume-reader.yml) | 定義 | 15 | UT-931 〜 UT-995 |
 | [test-unit/volume-store.yml](test-unit/volume-store.yml) | 定義 | 17 | UT-950 〜 UT-996 |
 | [test-unit/volume.yml](test-unit/volume.yml) | 定義 | 37 | UT-900 〜 UT-W504 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1206 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1210 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |
