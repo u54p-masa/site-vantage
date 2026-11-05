@@ -1,0 +1,121 @@
+# test-unit.yml の分割パーツ(2D フロアマップの速い表示。shared/viewer-api.ts の足し分、main/viewer/tiled-map.ts の目次とエントリ、viewer-service.ts の tiledMaps・tiledMap、viewer-ipc.ts・preload.ts の足し分、renderer の floor-map.service.ts の読み込みとタイル)。帯は UT-4700〜UT-4749。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: main は作った .nvr を範囲で返す偽の probe・fetchTo と偽の PIN の読み手で試し、renderer は偽の橋と偽の復号で試す(詳細設計 §37.5)。
+# 除外: app/floor-map.ts の pending は DOM と canvas の配線なので単体試験で数えず、E2E の見本(FT-2400)で見る。
+cases:
+  - id: UT-4700
+    type: blackbox
+    title: "parseTiledMapRequest は handle・mapId・nodes の 3 つだけの形を受け、nodes は 1〜64 個の重なりの無い 0 以上の整数。チャネルに viewer:tiled-maps を足す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/viewer-api.ts の parseTiledMapRequest・TILED_NODES_MAX・VIEWER_CHANNELS"
+    design_ref: "detailed-design.md §37.2"
+    spec_file: site-vantage/test/shared/viewer-api.test.ts
+    implemented: true
+    input: "a. { handle: 1, mapId: 0, nodes: [0, 5] }・nodes が 64 個 b. nodes が無い・空・65 個・重なり・−1・1.5・文字列・余分な項目・handle 0・mapId −1・null・配列 c. VIEWER_CHANNELS"
+    expected: "a. 同じ値 b. どれも null c. tiledMaps が viewer:tiled-maps、tiledMap が viewer:tiled-map、TILED_NODES_MAX が 64"
+
+  - id: UT-4701
+    type: blackbox
+    title: "parseTiledIndex は末尾のサイズ表とフッタをエントリの位置と長さにし、形が合わなければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/tiled-map.ts の tiledIndexTail・parseTiledIndex"
+    design_ref: "detailed-design.md §37.3.1"
+    spec_file: site-vantage/test/main/viewer/tiled-map.test.ts
+    implemented: true
+    input: "a. エントリ 3 つ(長さ 3・0・2)の .nvr の末尾 54 バイト b. 末尾 50 バイト・RVN を壊した末尾・エントリ 4 つの .nvr の末尾 54 バイト・全長 + 1・全長 57"
+    expected: "a. tiledIndexTail(3) が 54、offsets [4, 7, 7]・sizes [3, 0, 2] b. どれも null"
+
+  - id: UT-4702
+    type: blackbox
+    title: "readTiledIndex は probe と末尾の範囲の 2 回で目次を読み、fetchTiledEntry はエントリの範囲だけを読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/tiled-map.ts の readTiledIndex・fetchTiledEntry"
+    design_ref: "detailed-design.md §37.3.1"
+    spec_file: site-vantage/test/main/viewer/tiled-map.test.ts
+    implemented: true
+    input: "a. エントリ 3 つの .nvr を返す偽の口で目次・エントリ 2・エントリ 1(長さ 0) b. 全長 50 のファイル・1 バイト短く返す口"
+    expected: "a. 要求が probe・末尾の範囲・エントリ 2 の範囲の 3 つで、エントリ 2 の中身、エントリ 1 は読まずに空 b. null・IvionError を投げる"
+
+  - id: UT-4703
+    type: blackbox
+    title: "tiledMaps はカラーの地図の諸元をパス無しで返し、接続中は返す前に全階の目次の読みを始める。floorMaps は諸元を載せない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts の tiledMaps・floorMaps"
+    design_ref: "detailed-design.md §37.3.2"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "a. 接続中で tiled_maps に 3 階の行 b. キャッシュから開いたサイト(PIN に 1 行) c. tiled_maps が 404・500 d. 開いていない番号"
+    expected: "a. 3 行の諸元(datasets_web を含まない)、probe 3 回と末尾の範囲 3 つ、floorMaps の値に tiled が無い b. 1 行で probe を呼ばない c. 空の列 d. aborted"
+
+  - id: UT-4704
+    type: blackbox
+    title: "tiledMap は接続中、目次を 1 回だけ読み、求めたノードのエントリだけを範囲の要求で読んで持つ(同時 8 本まで)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts の tiledMap"
+    design_ref: "detailed-design.md §37.3.2"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "a. ノード [1, 5](ノード 2 つの地図)→ [0, 1] b. ノード 21 個の地図で 21 個と [3] を同時に求める c. エントリ 1 の範囲が失敗する口・末尾を壊したファイル・末尾の範囲が失敗する口"
+    expected: "a. ノード 1 だけ返し、要求は末尾とエントリ 1。2 回目はエントリ 0 だけ足し、probe は 1 回 b. 21 個と 1 個を返し、エントリの範囲の要求は 21 回、同時は 8 以下 c. ノード 0 だけ返して次に読み直す・skipped(panoCorrupt)・network を返して次に probe し直す"
+
+  - id: UT-4705
+    type: blackbox
+    title: "tiledMap は PIN にファイルがあれば範囲の要求をせずに分けて返し、オフラインで PIN に無ければ offline、2 階まで持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts の tiledMap"
+    design_ref: "detailed-design.md §37.3.2"
+    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "a. PIN に地図 1 のファイル、ノード [1, 0] b. PIN の地図 2 のエントリの数が違う・一覧に無い ID・閉じた番号 c. キャッシュから開いたサイトで PIN に無い地図 d. 地図 1・2・1・3・2 の順"
+    expected: "a. ノード 1・0 の順に返し、範囲の要求が無い b. skipped(panoCorrupt)・notFound・aborted c. offline d. PIN の読みが 4 回(3 階目で最も古い階を捨てる)"
+
+  - id: UT-4706
+    type: blackbox
+    title: "viewer:tiled-maps と viewer:tiled-map は形を確かめて ViewerService へ渡し、preload は決まったチャネルへ引数のまま渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/viewer-ipc.ts、src/preload/preload.ts"
+    design_ref: "detailed-design.md §37.1、§37.2"
+    spec_file: site-vantage/test/main/viewer/viewer-ipc.test.ts
+    implemented: true
+    input: "a. 正しい引数(nodes 付き)・handle 3 b. nodes が無い・handle 0 c. preload の viewerTiledMaps・viewerTiledMap"
+    expected: "a. ViewerService の値がそのまま返る b. invalidArgument で呼ばない c. チャネルと引数がそのまま"
+
+  - id: UT-4707
+    type: blackbox
+    title: "FloorMapService はカラーの地図の一覧をグリッドマップを待たずに置き、グリッドマップの復号は要るときだけ行う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/floor-map.service.ts の handleChanged・#load・#needGrid・#decodeGrid"
+    design_ref: "detailed-design.md §37.4.1"
+    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    implemented: true
+    input: "a. グリッドマップの応答を止めたまま一覧が届く b. 階 2 つのどちらにもカラーの地図がある c. カラーの地図の無い階がある・一覧が空・一覧が失敗 d. グリッドマップが失敗し一覧はある e. どの階にもカラーの地図があり、タイルの要求が skipped f. グリッドマップの応答を止めたままタイルの要求が notFound になり、その後グリッドマップが届く"
+    expected: "a. tiled が 2 行で state は loading b. ready で decode を呼ばず maps は空、reason は null c. どれも decode して maps が 1 枚 d. ready で reason は null e. tilesFailed が真になり、その時点で decode して maps が 1 枚 f. 届くまで decode せず、届いたら decode して maps が 1 枚・ready"
+
+  - id: UT-4708
+    type: blackbox
+    title: "tilesOf は初めての階で根を求め、同じフレームの要るノードを 1 回の要求にまとめ、届いたら復号し、届かなかったノードは 2 秒後に求め直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/floor-map.service.ts の tilesOf・#ask・#flush・#loadTiles・#decodeTile"
+    design_ref: "detailed-design.md §37.4.1"
+    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    implemented: true
+    input: "a. tilesOf(1) で image(2)・image(1)・image(2) b. 届いた後にもう一度 image c. 復号できないタイル(ノード 2) d. tilesOf(2)・(3) e. ノード 1〜70 を求める f. ノード 0 だけ返す橋でノード 5 を、2 秒の前と後に求める g. setOpen(false) を 2 回"
+    expected: "a. 次のマイクロタスクで 1 回だけ nodes [0, 2, 1] を求める b. 求め直さず、画像を返す c. その位置は null で他は描ける d. 地図 1 の画像を閉じて捨てる e. 64 個と 7 個の 2 回 f. 2 秒の前は求めず、2 秒で tilesVersion が進み、後に [5] を求める g. 設定の差分を 1 回だけ送る"

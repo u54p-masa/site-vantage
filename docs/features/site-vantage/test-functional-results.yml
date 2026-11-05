@@ -411,3 +411,5 @@ results:
   FT-1984: {status: pass, date: '2026-11-05', note: "package:linux の後に npm run package:win が終了コード 0・確かめの外れ 0 件。exe 108.1 MiB、先頭 MZ。"}
   FT-2300: {status: pass, date: '2026-11-05', note: "e2e/cache-delete.spec.ts で pass(worktree sv-cachedel、origin/site-vantage を取り込んだ後のコミット b55109b6c)。右クリックと「⋮」の両方で開き、キャンセルでは usedBytes が変わらず、削除で Alpha の大きさだけが消えた。開き直しで octree.bin の GET があり同じ点数を描いた。"}
   FT-2301: {status: pass, date: '2026-11-05', note: "e2e/cache-delete.spec.ts で pass(worktree sv-cachedel、origin/site-vantage を取り込んだ後のコミット b55109b6c)。既定(PIN を残す)では pin-row が done のまま残り Beta の大きさだけが消えた。外して消すと pin-row 0 件・pano.usedBytes 0。"}
+  FT-2400: {status: pass, date: '2026-11-05', note: "e2e/pano-map.spec.ts で pass(worktree sv-mapfast、コミット c58ab94a5)。範囲の要求 6(目次 1・タイル 5)で 21 ノードのうち 4 枚を描き、読んだのは 5,316 / 17,180 バイト。全体を読む要求は無し。拡大で要求が増え pending 0 に戻った。地図の見本・グリッドマップへ戻す見本も pass。"}
+  FT-2401: {status: pass, date: '2026-11-05', note: "e2e/kke.spec.ts で 3 回 pass(worktree sv-mapfast、コミット c58ab94a5)。サイトの行を押してから最初のタイルまで 0.75・1.0・1.5 秒(改修前は 10.8〜17.3 秒)。"}

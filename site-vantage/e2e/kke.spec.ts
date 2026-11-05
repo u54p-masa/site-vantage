@@ -316,3 +316,47 @@ test('FT-1513 実 IVION のサイト RVCテスト２でカラーの地図のタ�
     await app?.cleanup();
   }
 });
+
+// 実 IVION で地図の最初の絵が出るまでの時間を測る(機能設計 §37.2、FT-2401。AC-1082 は 8 秒未満)。サイトの行を押した時から、地図の区画にタイルが 1 枚でも描かれるまでと、
+// 見えているタイルが全部自分の画像で描かれる(祖先の代わりが無くなる)までを、renderer の中で 50 ms ごとに見て記録する。読み取りだけ。
+test('FT-2401 実 IVION のサイト RVCテスト２で地図の最初のタイルが早く出る', async () => {
+  test.setTimeout(10 * 60_000);
+  const account = kkeAccount();
+  test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
+  let app: AppHandle | null = null;
+  try {
+    app = await launchApp({ caseId: 'FT-2401', loopback: false });
+    const a = app;
+    await loginKke(a, account!);
+    await a.openLeftSection('site');
+    await a.page.evaluate(() => {
+      type Probe = { floorMap(): { state: string; drawn: { tiles: number; maps: number; pending?: number } | null } | null };
+      const g = globalThis as unknown as { __siteVantageTestRenderer: Probe; __mapTimes: Record<string, number> };
+      const t0 = performance.now();
+      const times: Record<string, number> = {};
+      g.__mapTimes = times;
+      const timer = setInterval(() => {
+        const m = g.__siteVantageTestRenderer.floorMap();
+        const t = Math.round(performance.now() - t0);
+        if (m === null) return;
+        if (m.state === 'ready' && times['ready'] === undefined) times['ready'] = t;
+        const d = m.drawn;
+        if (d !== null && d.maps > 0 && times['gridmap'] === undefined) times['gridmap'] = t;
+        if (d !== null && d.tiles > 0 && times['first'] === undefined) times['first'] = t;
+        if (d !== null && d.tiles > 0 && (d.pending ?? 0) === 0 && times['full'] === undefined) times['full'] = t;
+        if (times['full'] !== undefined) clearInterval(timer);
+      }, 50);
+    });
+    await a.testId('site-row').filter({ hasText: account!.site }).click();
+    const times = () => a.page.evaluate(() => (globalThis as unknown as { __mapTimes: Record<string, number> }).__mapTimes);
+    await expect.poll(async () => (await times())['full'] ?? null, { timeout: 300_000, intervals: [500], message: '地図のタイルが出そろわない' }).not.toBeNull();
+    const t = await times();
+    const points = await a.drawnPoints();
+    console.log(`FT-2401 map times(ms from site click): ${JSON.stringify(t)} points ${points}`);
+    expect(t['first']).toBeLessThan(8_000);
+    expect(await a.blocked()).toBe(0);
+    expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
+  } finally {
+    await app?.cleanup();
+  }
+});

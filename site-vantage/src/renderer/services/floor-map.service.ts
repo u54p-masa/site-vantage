@@ -1,10 +1,11 @@
 // フロアマップの状態(詳細設計 §21.4.7、機能設計 §20.5)。開閉(設定 panels.map.open)・階の選び(自動か手)・データセットごとのグリッドマップの画像と置き方・
 // 階ごとのカラーの地図の諸元とタイル(出している階だけを読み、2 階まで持つ)・視点を持つ。
 // 地図はサイトごとに 1 回、開いているときだけ main から読む(閉じていれば次に開いたとき)。描くのは <sv-floor-map>。
+// カラーの地図の一覧はグリッドマップを待たずに読み、タイルは描くときに要るノードだけをまとめて求める。グリッドマップの復号は要るまで遅らせる(詳細設計 §37.4.1)。
 import { computed, signal } from '@angular/core';
 import type { FloorView } from '../../shared/bridge-api.ts';
 import { type QuadNode, parseQuadtree } from '../../shared/tiled-map.ts';
-import type { FloorMapSkipReason, TiledMapInfo, ViewerBridge } from '../../shared/viewer-api.ts';
+import { TILED_NODES_MAX, type FloorMapImage, type FloorMapSkipReason, type TiledMapInfo, type ViewerBridge } from '../../shared/viewer-api.ts';
 import type { CloudCamera } from '../view/cloud-camera.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
 import { floorContaining, floorIndexOf } from '../view/floor-map-geom.ts';
@@ -43,9 +44,11 @@ export interface TileAccess {
 
 /** 持つ階の数(新しい順)。 */
 export const TILED_KEEP = 2;
+/** 求めたのに届かなかったタイルを求め直すまでの間(詳細設計 §37.4.1)。 */
+export const TILE_RETRY_MS = 2_000;
 
 export interface FloorMapDeps {
-  readonly bridge: Pick<ViewerBridge, 'viewerFloorMaps' | 'viewerTiledMap'>;
+  readonly bridge: Pick<ViewerBridge, 'viewerFloorMaps' | 'viewerTiledMaps' | 'viewerTiledMap'>;
   readonly site: { handle(): number | null };
   readonly floors: () => readonly FloorView[] | null;
   /** 表示するパノラマ(PanoViewService.panos)。自動の階の手がかりにする。 */
@@ -56,14 +59,22 @@ export interface FloorMapDeps {
   readonly decodeTile: (png: Uint8Array) => Promise<ImageBitmap | null>;
   /** 区画の開閉を設定へ残す(panels.map.open。詳細設計 §21.4.11)。 */
   readonly saveOpen: (open: boolean) => void;
+  /** 今の時刻(ms。既定 Date.now)。 */
+  readonly now?: () => number;
 }
 
-/** 読んだ階のタイル(PNG と復号した画像)。 */
+/** 読んだ階のタイル(届いた PNG と復号した画像。詳細設計 §37.4.1)。 */
 interface TileSet {
-  readonly pngs: readonly Uint8Array[];
-  readonly images: (ImageBitmap | null)[];
+  readonly pngs: Map<number, Uint8Array>;
+  readonly images: Map<number, ImageBitmap>;
   /** 復号を始めた・読めなかったノード。 */
-  readonly started: Set<number>;
+  readonly decoding: Set<number>;
+  /** 求めた(届くのを待っている・届いた)ノード。 */
+  readonly asked: Set<number>;
+  /** 届かなかったノード → 求め直してよい時刻。 */
+  readonly retryAt: Map<number, number>;
+  /** 次にまとめて求めるノード。 */
+  readonly queue: number[];
 }
 
 /** 地図を出せない理由(noMap は置ける地図が 1 枚も無い、notPinned は PIN に地図の置き方が無い、failed は読めなかった)。 */
@@ -85,6 +96,8 @@ export interface FloorMapDrawn {
   readonly maps: number;
   /** 描いたカラーの地図のタイルの数。 */
   readonly tiles: number;
+  /** 選んだ段の見えているノードのうち、自分の画像で描けていない数(詳細設計 §37.4.2)。 */
+  readonly pending: number;
   /** canvas の CSS px の [幅, 高さ]。 */
   readonly size: readonly [number, number];
   readonly hover: number | null;
@@ -103,7 +116,10 @@ export class FloorMapService {
   /** タイルが届く・復号できるたびに進む(描き直しの合図)。 */
   readonly tilesVersion = signal(0);
   /** 地図の ID → タイル(新しいものが後。読み込み中は null)。 */
-  readonly #tiles = new Map<number, TileSet | null>();
+  readonly #tiles = new Map<number, TileSet>();
+  /** 届いたグリッドマップ(復号は要るまで遅らせる。まだ届いていなければ null)。 */
+  #rawMaps: readonly FloorMapImage[] | null = null;
+  #gridDecoding: Promise<void> | null = null;
   readonly state = signal<LoadState>('idle');
   readonly #skipped = signal<readonly FloorMapSkipReason[]>([]);
   /** 描いた画面の部品が置く(試験の口)。 */
@@ -152,6 +168,8 @@ export class FloorMapService {
     this.#seq++;
     this.#closeImages();
     this.#closeTiles();
+    this.#rawMaps = null;
+    this.#gridDecoding = null;
     this.maps.set([]);
     this.tiled.set([]);
     this.#skipped.set([]);
@@ -177,70 +195,94 @@ export class FloorMapService {
     const seq = ++this.#seq;
     this.#loadedFor = handle;
     this.state.set('loading');
+    // カラーの地図の一覧はグリッドマップを待たずに置く(機能設計 §37.3)。
+    const tiledDone = this.#deps.bridge.viewerTiledMaps(handle).then((r) => {
+      if (seq !== this.#seq) return;
+      const tiled: LoadedTiledMap[] = [];
+      for (const info of r.ok ? r.value : []) {
+        const nodes = parseQuadtree(info.quadtree, info.depth);
+        if (nodes !== null) tiled.push({ info, nodes });
+      }
+      this.tiled.set(tiled);
+    });
     const r = await this.#deps.bridge.viewerFloorMaps(handle);
+    await tiledDone;
     if (seq !== this.#seq) return;
     if (!r.ok) {
-      this.#loadedFor = null;
-      this.state.set('failed');
-      return;
-    }
-    const maps: LoadedFloorMap[] = [];
-    const skipped: FloorMapSkipReason[] = r.value.skipped.map((s) => s.reason);
-    for (const m of r.value.maps) {
-      const decoded = await this.#deps.decode(m.png);
-      if (seq !== this.#seq) return;
-      if (decoded === null) {
-        skipped.push('unreadable');
-        continue;
+      if (this.tiled().length === 0) {
+        this.#loadedFor = null;
+        this.state.set('failed');
+        return;
       }
-      maps.push({ datasetId: m.datasetId, image: decoded.image, width: decoded.width, height: decoded.height, levels: decoded.levels ?? [{ image: decoded.image, width: decoded.width, height: decoded.height }], resolution: m.resolution, origin: m.origin });
+      this.#rawMaps = [];
+    } else {
+      this.#rawMaps = r.value.maps;
+      this.#skipped.set(r.value.skipped.map((s) => s.reason));
     }
-    const tiled: LoadedTiledMap[] = [];
-    for (const info of r.value.tiled ?? []) {
-      const nodes = parseQuadtree(info.quadtree, info.depth);
-      if (nodes !== null) tiled.push({ info, nodes });
-    }
-    this.maps.set(maps);
-    this.tiled.set(tiled);
-    this.#skipped.set(skipped);
+    if (this.#needGrid()) await this.#decodeGrid();
+    if (seq !== this.#seq) return;
     this.state.set('ready');
   }
 
+  /** グリッドマップの画像が要るか: カラーの地図が無い・階が無い・カラーの地図の無い階がある・読めなかったカラーの地図がある。 */
+  #needGrid(): boolean {
+    const tiled = this.tiled();
+    const floors = this.floors();
+    if (tiled.length === 0 || floors.length === 0 || this.#failedTiles.size > 0) return true;
+    return floors.some((f) => !tiled.some((t) => t.info.floorId === f.id));
+  }
+
+  /** グリッドマップの PNG を 1 枚ずつ(UI のスレッドへ戻しながら)復号する。1 回だけ走る。まだ届いていなければ何もしない(届いたときに #load が呼ぶ)。 */
+  #decodeGrid(): Promise<void> {
+    const raw = this.#rawMaps;
+    if (raw === null) return Promise.resolve();
+    this.#gridDecoding ??= (async () => {
+      const seq = this.#seq;
+      const maps: LoadedFloorMap[] = [];
+      const unreadable: FloorMapSkipReason[] = [];
+      for (const m of raw) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        if (seq !== this.#seq) return;
+        const decoded = await this.#deps.decode(m.png);
+        if (seq !== this.#seq) return;
+        if (decoded === null) {
+          unreadable.push('unreadable');
+          continue;
+        }
+        maps.push({ datasetId: m.datasetId, image: decoded.image, width: decoded.width, height: decoded.height, levels: decoded.levels ?? [{ image: decoded.image, width: decoded.width, height: decoded.height }], resolution: m.resolution, origin: m.origin });
+      }
+      this.maps.set(maps);
+      if (unreadable.length > 0) this.#skipped.update((s) => [...s, ...unreadable]);
+    })();
+    return this.#gridDecoding;
+  }
+
   /**
-   * その階のタイルの読み手(詳細設計 §21.4.7)。まだ読んでいなければ main から読み始めて null を返し、届いたら tilesVersion を進める。
-   * 持つのは新しい順に TILED_KEEP 階(古い階の画像は閉じる)。読めなかった階は null のまま(グリッドマップに戻す)。
+   * その階のタイルの読み手(詳細設計 §37.4.1)。初めての階は根(ノード 0)を求める。image(k) は、まだ画像が無ければ、PNG があれば復号を始め、
+   * 無ければ求める列に積んで null を返す(届いて復号できると tilesVersion を進める)。持つのは新しい順に TILED_KEEP 階(古い階の画像は閉じる)。
    */
   tilesOf(mapId: number): TileAccess | null {
     const handle = this.#handle;
     if (handle === null) return null;
-    if (!this.#tiles.has(mapId)) {
-      this.#tiles.set(mapId, null);
+    let set = this.#tiles.get(mapId);
+    if (set === undefined) {
+      set = { pngs: new Map(), images: new Map(), decoding: new Set(), asked: new Set(), retryAt: new Map(), queue: [] };
+      this.#tiles.set(mapId, set);
       this.#trimTiles();
-      void this.#loadTiles(handle, mapId);
-      return null;
+      this.#ask(mapId, set, 0);
+    } else {
+      this.#tiles.delete(mapId);
+      this.#tiles.set(mapId, set);
     }
-    const set = this.#tiles.get(mapId) ?? null;
-    if (set === null) return null;
-    this.#tiles.delete(mapId);
-    this.#tiles.set(mapId, set);
+    const tiles = set;
     return {
-      has: (k) => set.images[k] != null,
+      has: (k) => tiles.images.has(k),
       image: (k) => {
-        const got = set.images[k] ?? null;
-        if (got === null && !set.started.has(k) && k >= 0 && k < set.pngs.length) {
-          set.started.add(k);
-          const seq = this.#seq;
-          void this.#deps.decodeTile(set.pngs[k]!).then((image) => {
-            if (image === null) return;
-            if (seq !== this.#seq || this.#tiles.get(mapId) !== set) {
-              image.close();
-              return;
-            }
-            set.images[k] = image;
-            this.tilesVersion.update((v) => v + 1);
-          });
-        }
-        return got;
+        const got = tiles.images.get(k);
+        if (got !== undefined) return got;
+        if (tiles.pngs.has(k)) this.#decodeTile(mapId, tiles, k);
+        else this.#ask(mapId, tiles, k);
+        return null;
       },
     };
   }
@@ -252,17 +294,68 @@ export class FloorMapService {
 
   readonly #failedTiles = new Set<number>();
 
-  async #loadTiles(handle: number, mapId: number): Promise<void> {
+  #now(): number {
+    return (this.#deps.now ?? Date.now)();
+  }
+
+  /** ノード k を求める列に積む(求めた・待ちの間なら積まない)。同じフレームの分は queueMicrotask でまとめて送る。 */
+  #ask(mapId: number, set: TileSet, k: number): void {
+    if (k < 0 || set.asked.has(k) || (set.retryAt.get(k) ?? 0) > this.#now()) return;
+    set.asked.add(k);
+    set.queue.push(k);
+    if (set.queue.length === 1) queueMicrotask(() => this.#flush(mapId, set));
+  }
+
+  #flush(mapId: number, set: TileSet): void {
+    const handle = this.#handle;
+    const nodes = set.queue.splice(0);
+    if (handle === null || this.#tiles.get(mapId) !== set) return;
+    for (let i = 0; i < nodes.length; i += TILED_NODES_MAX) void this.#loadTiles(handle, mapId, set, nodes.slice(i, i + TILED_NODES_MAX));
+  }
+
+  async #loadTiles(handle: number, mapId: number, set: TileSet, nodes: readonly number[]): Promise<void> {
     const seq = this.#seq;
-    const r = await this.#deps.bridge.viewerTiledMap({ handle, mapId });
-    if (seq !== this.#seq || !this.#tiles.has(mapId)) return;
+    const r = await this.#deps.bridge.viewerTiledMap({ handle, mapId, nodes });
+    if (seq !== this.#seq || this.#tiles.get(mapId) !== set) return;
     if (!r.ok) {
+      if (r.error.kind === 'aborted') return;
       this.#failedTiles.add(mapId);
       this.tilesVersion.update((v) => v + 1);
+      void this.#decodeGrid();
       return;
     }
-    this.#tiles.set(mapId, { pngs: r.value.tiles, images: r.value.tiles.map(() => null), started: new Set() });
-    this.tilesVersion.update((v) => v + 1);
+    const got = new Set<number>();
+    for (const t of r.value.tiles) {
+      got.add(t.node);
+      set.pngs.set(t.node, t.png);
+      this.#decodeTile(mapId, set, t.node);
+    }
+    const missed = nodes.filter((k) => !got.has(k));
+    if (missed.length === 0) return;
+    const at = this.#now() + TILE_RETRY_MS;
+    for (const k of missed) {
+      set.asked.delete(k);
+      set.retryAt.set(k, at);
+    }
+    setTimeout(() => {
+      if (seq === this.#seq && this.#tiles.get(mapId) === set) this.tilesVersion.update((v) => v + 1);
+    }, TILE_RETRY_MS);
+  }
+
+  #decodeTile(mapId: number, set: TileSet, k: number): void {
+    const png = set.pngs.get(k);
+    if (png === undefined || set.decoding.has(k)) return;
+    set.decoding.add(k);
+    const seq = this.#seq;
+    void this.#deps.decodeTile(png).then((image) => {
+      if (image === null) return;
+      if (seq !== this.#seq || this.#tiles.get(mapId) !== set) {
+        image.close();
+        return;
+      }
+      set.images.set(k, image);
+      this.tilesVersion.update((v) => v + 1);
+    });
   }
 
   #trimTiles(): void {
@@ -270,12 +363,12 @@ export class FloorMapService {
       const oldest = this.#tiles.keys().next().value as number;
       const set = this.#tiles.get(oldest);
       this.#tiles.delete(oldest);
-      for (const image of set?.images ?? []) image?.close();
+      for (const image of set?.images.values() ?? []) image.close();
     }
   }
 
   #closeTiles(): void {
-    for (const set of this.#tiles.values()) for (const image of set?.images ?? []) image?.close();
+    for (const set of this.#tiles.values()) for (const image of set.images.values()) image.close();
     this.#tiles.clear();
     this.#failedTiles.clear();
   }

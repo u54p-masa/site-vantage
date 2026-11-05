@@ -22,6 +22,7 @@ describe('UT-2903 viewer:* は形を確かめて ViewerService へ渡し、Resul
       panoramas: vi.fn(async () => ok({ panos: [], reason: null })),
       panoImage: vi.fn(async () => ok({ jpeg: new Uint8Array(1), width: 2, height: 1 })),
       floorMaps: vi.fn(async () => err('aborted')),
+      tiledMaps: vi.fn(async () => ok([])),
       tiledMap: vi.fn(async () => ok({ tiles: [] })),
     };
     const { call, routes } = routesFor(handlers);
@@ -32,7 +33,7 @@ describe('UT-2903 viewer:* は形を確かめて ViewerService へ渡し、Resul
     expect(await call(C.floorMaps, 3)).toEqual({ ok: false, error: { kind: 'aborted' } });
   });
   it('b 形の違いは渡さずに invalidArgument', async () => {
-    const handlers: ViewerHandlers = { panoramas: vi.fn(), panoImage: vi.fn(), floorMaps: vi.fn(), tiledMap: vi.fn() };
+    const handlers: ViewerHandlers = { panoramas: vi.fn(), panoImage: vi.fn(), floorMaps: vi.fn(), tiledMaps: vi.fn(), tiledMap: vi.fn() };
     const { call } = routesFor(handlers);
     expect(await call(C.panoramas, 0)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
     expect(await call(C.panoImage, { handle: 3, imageId: 9, stage: 'huge' })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
@@ -63,16 +64,20 @@ describe('UT-2904 preload は viewer の 3 つの口を決まったチャネル�
   });
 });
 
-describe('UT-2986 viewer:tiled-map は形を確かめて ViewerService へ渡し、preload は決まったチャネルへ引数のまま渡す', () => {
+describe('UT-4706 viewer:tiled-maps と viewer:tiled-map は形を確かめて ViewerService へ渡し、preload は決まったチャネルへ引数のまま渡す', () => {
   afterEach(() => void vi.doUnmock('electron'));
   it('a 正しい引数・b 形の違い', async () => {
-    const tiles = { tiles: [Uint8Array.from([1])] };
-    const handlers: ViewerHandlers = { panoramas: vi.fn(), panoImage: vi.fn(), floorMaps: vi.fn(), tiledMap: vi.fn(async () => ok(tiles)) };
+    const tiles = { tiles: [{ node: 0, png: Uint8Array.from([1]) }] };
+    const handlers: ViewerHandlers = { panoramas: vi.fn(), panoImage: vi.fn(), floorMaps: vi.fn(), tiledMaps: vi.fn(async () => ok([])), tiledMap: vi.fn(async () => ok(tiles)) };
     const { call } = routesFor(handlers);
-    expect(await call(C.tiledMap, { handle: 3, mapId: 9 })).toEqual({ ok: true, value: tiles });
-    expect(handlers.tiledMap).toHaveBeenCalledWith({ handle: 3, mapId: 9 });
-    expect(await call(C.tiledMap, { handle: 3, mapId: '9' })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(C.tiledMap, { handle: 3, mapId: 9, nodes: [0] })).toEqual({ ok: true, value: tiles });
+    expect(handlers.tiledMap).toHaveBeenCalledWith({ handle: 3, mapId: 9, nodes: [0] });
+    expect(await call(C.tiledMap, { handle: 3, mapId: 9 })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
     expect(handlers.tiledMap).toHaveBeenCalledTimes(1);
+    expect(await call(C.tiledMaps, 3)).toEqual({ ok: true, value: [] });
+    expect(handlers.tiledMaps).toHaveBeenCalledWith(3);
+    expect(await call(C.tiledMaps, 0)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(handlers.tiledMaps).toHaveBeenCalledTimes(1);
   });
   it('preload', async () => {
     const fake = fakeIpcRenderer();
@@ -81,7 +86,11 @@ describe('UT-2986 viewer:tiled-map は形を確かめて ViewerService へ渡し
     vi.doMock('electron', () => ({ contextBridge: { exposeInMainWorld: (n: string, v: unknown) => void exposed.push([n, v]) }, ipcRenderer: fake.ipcRenderer }));
     await import('../../../src/preload/preload.ts');
     const bridge = exposed[0]![1] as SiteVantageBridge;
-    await bridge.viewerTiledMap({ handle: 4, mapId: 2 });
-    expect(fake.invoke.mock.calls).toEqual([[C.tiledMap, { handle: 4, mapId: 2 }]]);
+    await bridge.viewerTiledMaps(4);
+    await bridge.viewerTiledMap({ handle: 4, mapId: 2, nodes: [0, 3] });
+    expect(fake.invoke.mock.calls).toEqual([
+      [C.tiledMaps, 4],
+      [C.tiledMap, { handle: 4, mapId: 2, nodes: [0, 3] }],
+    ]);
   });
 });

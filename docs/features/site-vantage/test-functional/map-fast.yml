@@ -1,0 +1,37 @@
+# test-functional.yml の分割パーツ(2D フロアマップの速い表示。FT-2400〜FT-2409)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。地図棟・口 F は §2.12、実 IVION kke は §2.4。cleanup はすべて §2.6。
+# 正常系の主なものだけを置く(異常系・負荷は置かない。2026-11-05 ユーザー方針)。
+
+cases:
+  - id: FT-2400
+    title: カラーの地図は目次とタイルごとの範囲の要求だけで出て、拡大すると細かい段のタイルを足す
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1080, AC-1081"
+    design_ref: "functional-design.md §37.3, §37.4"
+    precondition: "接続先: 偽。地図棟を開き、落ち着くまで待つ。"
+    steps:
+      - "口 F の drawn の tiles が 1 以上・pending が 0 になるまで待ち、偽 IVION の記録からカラーの地図の .nvr への範囲の要求を読む。"
+      - "地図の区画の真ん中でホイールを 4 回(拡大)回し、口 F と記録を読む。"
+    expected:
+      - "末尾の 42 + 4 × 21 バイトの要求が 1 つあり、0 から末尾までの要求が無く、タイルの範囲の要求がノードの数(21)より少ない。"
+      - "範囲の要求が増え、pending が 0 に戻り、tiles が 1 以上。"
+    cleanup: "§2.6"
+
+  - id: FT-2401
+    title: 実 IVION のサイト RVCテスト２で、サイトの行を押してから地図に最初のタイルが描かれるまでが 8 秒未満
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1082"
+    design_ref: "functional-design.md §37.2, §37.3"
+    precondition: "接続先: 実 IVION kke(§2.4。アカウント dev-site-vantage)。読み取りだけ。"
+    steps:
+      - "承認を通してログインし、左パネルのサイトの区画を開いて、renderer の中で 50 ms ごとに口 F を見る仕掛けを置いてから、RVCテスト２の行を押す。"
+      - "口 F の drawn の tiles が 1 以上・pending が 0 になるまで待ち、押した時からの時間を読む。"
+    expected:
+      - "サイトが開いて地図の区画が出る。"
+      - "最初のタイルまでが 8 秒未満。漏れの判定(パスワードが出力に無い)と遮断の数 0。"
+    cleanup: "§2.6"

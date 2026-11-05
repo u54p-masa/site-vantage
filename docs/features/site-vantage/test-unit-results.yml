@@ -1229,3 +1229,12 @@ results:
   UT-4541: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cachedel、コミット b55109b6c)で pass。全体で落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902・UT-2475・UT-180 だけ。"}
   UT-4542: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cachedel、コミット b55109b6c)で pass。全体で落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902・UT-2475・UT-180 だけ。"}
   UT-4550: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cachedel、コミット b55109b6c)で pass。全体で落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902・UT-2475・UT-180 だけ。"}
+  UT-4700: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-mapfast、コミット c58ab94a5)で pass。全体 347 ファイル 5,385 件で落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-4701: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-mapfast、コミット c58ab94a5)で pass。全体 347 ファイル 5,385 件で落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-4702: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-mapfast、コミット c58ab94a5)で pass。全体 347 ファイル 5,385 件で落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-4703: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-mapfast、コミット c58ab94a5)で pass。全体 347 ファイル 5,385 件で落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-4704: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-mapfast、コミット c58ab94a5)で pass。全体 347 ファイル 5,385 件で落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-4705: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-mapfast、コミット c58ab94a5)で pass。全体 347 ファイル 5,385 件で落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-4706: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-mapfast、コミット c58ab94a5)で pass。全体 347 ファイル 5,385 件で落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-4707: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-mapfast、コミット c58ab94a5)で pass。全体 347 ファイル 5,385 件で落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-4708: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-mapfast、コミット c58ab94a5)で pass。全体 347 ファイル 5,385 件で落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}

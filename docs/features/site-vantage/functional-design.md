@@ -40,6 +40,7 @@ updated: 2026-11-05
 | 33. POI の表示の木 | [functional-design/poi-tree.md](functional-design/poi-tree.md) |
 | 35. キャッシュのインスタンス単位・サイト単位の削除 | [functional-design/cache-delete.md](functional-design/cache-delete.md) |
 | 39. POI のダブルクリックで見えるパノラマへ移る | [functional-design/poi-jump.md](functional-design/poi-jump.md) |
+| 37. 2D フロアマップの速い表示 | [functional-design/map-fast.md](functional-design/map-fast.md) |
 
 ## 1. アーキテクチャ設計
 
