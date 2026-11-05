@@ -1,9 +1,27 @@
-// 右パネルの「表示」の区画(機能設計 §2.6・§21.11、詳細設計 §22.9)。点の上限・点の大きさ・背景色・ロケーションマーカーの遮蔽(詳細設計 §21.4.16)。変えた時点で表示に効かせて保存する。
-// 2026-11-05 に「表示の設定」の区画(settings-panel.ts)から分けた。
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+// 右パネルの「表示」の区画(機能設計 §2.6・§21.11・§47.2、詳細設計 §22.9・§47.6)。bundle-editor の点群表示の表示設定と同じ項目・並び
+// (点の色・エッジの強調・点の大きさ・点の透明度・背景色・表示クオリティ・上限・その他の設定)と、末尾にロケーションマーカーの遮蔽(詳細設計 §21.4.16)。
+// 変えた時点で表示に効かせて保存する。2026-11-05 に「表示の設定」の区画(settings-panel.ts)から分けた。
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { BACKGROUND_PRESETS, DEFAULT_BACKGROUND, SETTINGS_LIMITS } from '../../shared/bridge-api.ts';
+import {
+  CLOUD_DEPTH,
+  CLOUD_MIN_NODE_PIXELS,
+  CLOUD_QUALITY_PRESET_IDS,
+  CLOUD_RANGE,
+  POINT_COLOR_MODES,
+  POINT_TRANSPARENCY,
+  type CloudQualitySettings,
+  type QualityValueRange,
+  budgetPatch,
+  isPointColorMode,
+  parseQualityValue,
+  presetPatch,
+  qualityValuePatch,
+} from '../../shared/cloud-display.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
+
+type QualityKey = 'range' | 'maxDepth' | 'minNodePixels';
 
 @Component({
   selector: 'sv-display-panel',
@@ -12,29 +30,39 @@ import { SettingsService } from '../services/settings.service.ts';
     <div class="panel-head">{{ i18n.t('settings.displayTitle') }}</div>
     <div class="body">
       <label class="field">
-        <span class="name">{{ i18n.t('settings.budget') }}</span>
-        <select data-testid="point-budget" (change)="onBudget($event)">
-          @for (b of limits.pointBudget.options; track b) {
-            <option [value]="b" [selected]="b === budget()">{{ budgetLabel(b) }}</option>
+        <span class="name">{{ i18n.t('settings.pointColor') }}</span>
+        <select data-testid="point-color-mode" (change)="onColorMode($event)">
+          @for (m of colorModes; track m) {
+            <option [value]="m" [selected]="m === colorMode()">{{ i18n.t(m === 'rgb' ? 'settings.pointColorRgb' : 'settings.pointColorDataset') }}</option>
           }
         </select>
       </label>
-      <label class="field">
-        <span class="name">{{ i18n.t('settings.pointSizeMode') }}</span>
-        <select data-testid="point-size-mode" (change)="onSizeMode($event)">
-          <option value="attenuated" [selected]="sizeMode() === 'attenuated'">{{ i18n.t('settings.pointSizeAttenuated') }}</option>
-          <option value="fixed" [selected]="sizeMode() === 'fixed'">{{ i18n.t('settings.pointSizeFixed') }}</option>
-        </select>
+      <label class="field check">
+        <span class="name"></span>
+        <input type="checkbox" data-testid="cloud-edl" [checked]="edl()" (change)="onEdl($event)" />
+        <span>{{ i18n.t('settings.edl') }}</span>
       </label>
       <label class="field">
         <span class="name">{{ i18n.t('settings.pointSize') }}</span>
+        <select data-testid="point-size-mode" (change)="onSizeMode($event)">
+          <option value="fixed" [selected]="sizeMode() === 'fixed'">{{ i18n.t('settings.pointSizeFixed') }}</option>
+          <option value="attenuated" [selected]="sizeMode() === 'attenuated'">{{ i18n.t('settings.pointSizeAttenuated') }}</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="name"></span>
         @if (sizeMode() === 'fixed') {
-          <input type="range" data-testid="point-size" [min]="limits.pointSize.min" [max]="limits.pointSize.max" step="1" [value]="size()" (input)="onSize($event)" />
+          <input type="range" data-testid="point-size" [attr.aria-label]="i18n.t('settings.pointSize')" [min]="limits.pointSize.min" [max]="limits.pointSize.max" step="1" [value]="size()" (input)="onSize($event)" />
           <span class="value" data-testid="point-size-value">{{ i18n.t('settings.pointSizeValue', { size: size() }) }}</span>
         } @else {
-          <input type="range" data-testid="point-size" [min]="limits.attenuatedPointSize.min" [max]="limits.attenuatedPointSize.max" [step]="limits.attenuatedPointSize.step" [value]="attenuatedSize()" (input)="onAttenuatedSize($event)" />
+          <input type="range" data-testid="point-size" [attr.aria-label]="i18n.t('settings.pointSize')" [min]="limits.attenuatedPointSize.min" [max]="limits.attenuatedPointSize.max" [step]="limits.attenuatedPointSize.step" [value]="attenuatedSize()" (input)="onAttenuatedSize($event)" />
           <span class="value" data-testid="point-size-value">{{ i18n.t('settings.attenuatedValue', { size: attenuatedSize().toFixed(2) }) }}</span>
         }
+      </label>
+      <label class="field">
+        <span class="name">{{ i18n.t('settings.pointTransparency') }}</span>
+        <input type="range" data-testid="point-transparency" [min]="transparency.min" [max]="transparency.max" [step]="transparency.step" [value]="pointTransparency()" (change)="onTransparency($any($event.target).value)" />
+        <input type="number" class="num" data-testid="point-transparency-input" [min]="transparency.min" [max]="transparency.max" [step]="transparency.step" [value]="pointTransparency()" (change)="onTransparency($any($event.target).value, $event)" />
       </label>
       <div class="field">
         <span class="name">{{ i18n.t('settings.background') }}</span>
@@ -44,6 +72,41 @@ import { SettingsService } from '../services/settings.service.ts';
         }
         <button type="button" class="btn btn-sm" data-testid="background-reset" [disabled]="background() === defaultBackground" (click)="setBackground(defaultBackground)">{{ i18n.t('settings.backgroundReset') }}</button>
       </div>
+      <label class="field">
+        <span class="name">{{ i18n.t('settings.quality') }}</span>
+        <select data-testid="cloud-quality-preset" (change)="onPreset($event)">
+          @for (p of presetIds; track p) {
+            <option [value]="p" [selected]="p === quality().preset">{{ i18n.t('settings.qualityPreset.' + p) }}</option>
+          }
+          @if (quality().preset === 'custom') {
+            <option value="custom" disabled selected>{{ i18n.t('settings.qualityPreset.custom') }}</option>
+          }
+        </select>
+      </label>
+      <label class="field">
+        <span class="name">{{ i18n.t('settings.budget') }}</span>
+        <select data-testid="point-budget" (change)="onBudget($event)">
+          @for (b of limits.pointBudget.options; track b) {
+            <option [value]="b" [selected]="b === budget()">{{ budgetLabel(b) }}</option>
+          }
+        </select>
+      </label>
+      <div class="field">
+        <span class="name"></span>
+        <button type="button" class="btn btn-sm" data-testid="cloud-quality-more" [attr.aria-expanded]="moreOpen()" (click)="moreOpen.set(!moreOpen())">{{ i18n.t('settings.qualityMore') }}</button>
+      </div>
+      @if (moreOpen()) {
+        <div class="more" data-testid="cloud-quality-panel">
+          @for (q of qualityRows; track q.key) {
+            <label class="field">
+              <span class="name wide">{{ i18n.t(q.label) }}</span>
+              <input type="range" [attr.data-testid]="q.testId" [min]="q.range.min" [max]="q.range.max" [step]="q.range.step" [value]="quality()[q.key]" (change)="onQuality(q.key, $any($event.target).value, $event)" />
+              <input type="number" class="num" [attr.data-testid]="q.testId + '-input'" [min]="q.range.min" [max]="q.range.max" [step]="q.range.step" [value]="quality()[q.key]" (change)="onQuality(q.key, $any($event.target).value, $event)" />
+            </label>
+          }
+        </div>
+      }
+      <!-- ロケーションマーカーの遮蔽(site-vantage-marker-occlusion。区画の末尾の別のブロック) -->
       <label class="field check" [title]="i18n.t('settings.markerOcclusionTitle')">
         <input type="checkbox" data-testid="marker-occlusion" [checked]="occlusion()" (change)="onOcclusion($event)" />
         <span>{{ i18n.t('settings.markerOcclusion') }}</span>
@@ -54,8 +117,11 @@ import { SettingsService } from '../services/settings.service.ts';
     .body { padding: 8px; font-size: 12px; }
     .field { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
     .name { flex: none; width: 90px; color: var(--muted); }
+    .name.wide { width: 120px; }
+    .more { padding-left: 8px; }
     select { flex: 1; min-width: 0; padding: 3px 6px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
     input { flex: 1; min-width: 0; accent-color: var(--accent); }
+    input.num { flex: none; width: 56px; padding: 2px 4px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
     .value { flex: none; width: 36px; text-align: right; }
     .value.wide { width: 64px; }
     input[type='color'] { width: 28px; height: 20px; padding: 0; border: 1px solid var(--border); background: none; cursor: pointer; }
@@ -68,6 +134,20 @@ export class DisplayPanel {
   protected readonly i18n = inject(I18nService);
   readonly #settings = inject(SettingsService);
   protected readonly limits = SETTINGS_LIMITS;
+  protected readonly colorModes = POINT_COLOR_MODES;
+  protected readonly transparency = POINT_TRANSPARENCY;
+  protected readonly presetIds = CLOUD_QUALITY_PRESET_IDS;
+  protected readonly qualityRows: readonly { readonly key: QualityKey; readonly label: string; readonly testId: string; readonly range: QualityValueRange }[] = [
+    { key: 'range', label: 'settings.qualityRange', testId: 'cloud-quality-range', range: CLOUD_RANGE },
+    { key: 'maxDepth', label: 'settings.qualityDepth', testId: 'cloud-quality-depth', range: CLOUD_DEPTH },
+    { key: 'minNodePixels', label: 'settings.qualityMinNode', testId: 'cloud-quality-min-node', range: CLOUD_MIN_NODE_PIXELS },
+  ];
+  /** その他の設定を開いているか(保存しない)。 */
+  protected readonly moreOpen = signal(false);
+  protected readonly colorMode = computed(() => this.#settings.settings().pointColorMode);
+  protected readonly edl = computed(() => this.#settings.settings().edl);
+  protected readonly pointTransparency = computed(() => this.#settings.settings().pointTransparency);
+  protected readonly quality = computed<CloudQualitySettings>(() => this.#settings.settings().cloudQuality);
   protected readonly budget = computed(() => this.#settings.settings().pointBudget);
   protected readonly size = computed(() => this.#settings.settings().pointSize);
   protected readonly sizeMode = computed(() => this.#settings.settings().pointSizeMode);
@@ -83,8 +163,42 @@ export class DisplayPanel {
     return points >= 100_000_000 ? this.i18n.t('settings.budgetOku', { count: points / 100_000_000 }) : this.i18n.t('settings.budgetMillion', { count: (points / 10_000).toLocaleString('ja') });
   }
 
+  protected onColorMode(e: Event): void {
+    const v = (e.target as HTMLSelectElement).value;
+    if (isPointColorMode(v)) void this.#settings.patch({ pointColorMode: v });
+  }
+
+  protected onEdl(e: Event): void {
+    void this.#settings.patch({ edl: (e.target as HTMLInputElement).checked });
+  }
+
+  /** 透明度の確定(範囲の端と刻みへ丸め、数でなければ今の値へ戻す)。 */
+  protected onTransparency(text: string, e?: Event): void {
+    const v = parseQualityValue(String(text), POINT_TRANSPARENCY);
+    if (v === null || v === this.pointTransparency()) {
+      if (e !== undefined) (e.target as HTMLInputElement).value = String(this.pointTransparency());
+      return;
+    }
+    if (e !== undefined) (e.target as HTMLInputElement).value = String(v);
+    void this.#settings.patch({ pointTransparency: v });
+  }
+
+  protected onPreset(e: Event): void {
+    const p = presetPatch((e.target as HTMLSelectElement).value);
+    if (p !== null) void this.#settings.patch(p);
+  }
+
   protected onBudget(e: Event): void {
-    void this.#settings.patch({ pointBudget: Number((e.target as HTMLSelectElement).value) });
+    void this.#settings.patch(budgetPatch(this.budget(), Number((e.target as HTMLSelectElement).value)));
+  }
+
+  /** 範囲・詳細度・最小ノードサイズの確定(今と同じ・数でなければ送らずに表示を今の値へ戻す)。 */
+  protected onQuality(key: QualityKey, text: string, e: Event): void {
+    const range = this.qualityRows.find((q) => q.key === key)!.range;
+    const v = parseQualityValue(String(text), range);
+    const patch = v === null ? null : qualityValuePatch(this.quality(), key, v);
+    (e.target as HTMLInputElement).value = String(v ?? this.quality()[key]);
+    if (patch !== null) void this.#settings.patch(patch);
   }
 
   protected onSize(e: Event): void {

@@ -8,13 +8,14 @@ import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { nodeBox, type Box3, type Vec3 } from '../../shared/node-box.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
 import { nodeCeilingPlane } from './ceiling.ts';
-import { createCloudMaterial, createSharedUniforms, setCeilingPlane, setCropMatrix, type SharedCloudUniforms } from './cloud-material.ts';
+import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, setCeilingPlane, setCropMatrix, setMaterialDatasetColor, setMaterialTranslucent, type SharedCloudUniforms } from './cloud-material.ts';
+import { datasetColorOf, datasetColorRgb, type PointColorMode } from '../../shared/cloud-display.ts';
 import type { CullNode } from './dollhouse-cull.ts';
 import { attenuatedWorldSize, type PointSizeMode } from './point-size.ts';
 import { cropNodeMatrix, cropOriented, type CropBox, type OrientedBox } from './crop-box.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS, NODE_RETRY_AFTER_MS } from './constants.ts';
 import { LoadBudget, RETAINED_BUDGET_BYTES, chunkLoadBytes, nodeLoadBytes, retainedNodeBytes, retainedTreeBytes } from './load-budget.ts';
-import { LodSelector, type LodResult, type LodSelection, type LodTree } from './lod-selector.ts';
+import { LOD_LIMITS_DEFAULT, LodSelector, type LodLimits, type LodResult, type LodSelection, type LodTree } from './lod-selector.ts';
 import { NodeCache } from './node-cache.ts';
 import type { DecodedNode } from './node-decode.ts';
 import type { NodePlan, NodeTree, ProxyPlan } from './node-tree.ts';
@@ -116,6 +117,11 @@ export class CloudView {
   #selection: LodResult = { selected: [], proxies: [] };
   #selectedKeys: ReadonlySet<string> = new Set();
   #budget = 8_000_000;
+  /** 段の上限と最小ノードサイズ(詳細設計 §47.4)。 */
+  #limits: LodLimits = LOD_LIMITS_DEFAULT;
+  #rangeFar: number | null = null;
+  /** データセットの色(ID → 各成分 0〜1。詳細設計 §47.4)。 */
+  #datasetColors = new Map<number, [number, number, number]>();
   /** GPU へ載せる(描ける印を付ける)のを待つノード(来た順)と、印を付けたノードの鍵。 */
   #uploads: Upload[] = [];
   readonly #uploaded = new Set<string>();
@@ -158,8 +164,9 @@ export class CloudView {
   }
 
   /** サイトを替える(全部捨てて、データセットの Group を置く)。 */
-  setDatasets(ids: readonly number[]): void {
+  setDatasets(ids: readonly number[], colors?: ReadonlyMap<number, string>): void {
     this.reset();
+    this.#datasetColors = new Map(ids.map((id, i) => [id, datasetColorRgb(colors?.get(id) ?? datasetColorOf(i))]));
     for (const id of ids) {
       const g = new Group();
       g.matrixAutoUpdate = false;
@@ -230,6 +237,64 @@ export class CloudView {
 
   setBudget(budget: number): void {
     this.#budget = budget;
+  }
+
+  /** 段の上限と最小ノードサイズ(次の選び直しから効く。詳細設計 §47.4)。 */
+  setLodLimits(limits: LodLimits): void {
+    this.#limits = limits;
+  }
+
+  get lodLimits(): LodLimits {
+    return this.#limits;
+  }
+
+  /** 範囲の奥行き(m。null は切らない。詳細設計 §47.6): 点のシェーダの uRangeFar と LOD の距離の上限。選び直しは呼び手が行う。 */
+  setRangeFar(far: number | null): void {
+    this.#uniforms.uRangeFar.value = far ?? 0;
+    this.#rangeFar = far;
+  }
+
+  get rangeFar(): number | null {
+    return this.#rangeFar;
+  }
+
+  /** 点の色の選び方(共有の uniform を書き換えるだけ。選び直さない)。 */
+  setColorMode(mode: PointColorMode): void {
+    this.#uniforms.uColorMode.value = CLOUD_COLOR_MODE[mode];
+  }
+
+  /** データセットの色(ID → '#rrggbb')を置き換え、載っているノードの材質へ書く。 */
+  setDatasetColors(colors: ReadonlyMap<number, string>): void {
+    for (const [id, hex] of colors) if (this.#groups.has(id)) this.#datasetColors.set(id, datasetColorRgb(hex));
+    for (const n of this.#cache.values()) {
+      const rgb = this.#datasetColors.get(datasetOf(n.key));
+      if (rgb !== undefined) setMaterialDatasetColor(n.value.material as ShaderMaterial, rgb);
+    }
+  }
+
+  /** データセットの色(試験の口。ID → 各成分 0〜1)。 */
+  get datasetColors(): ReadonlyMap<number, readonly [number, number, number]> {
+    return this.#datasetColors;
+  }
+
+  /** 点の不透明度(共有の uniform と載っているノードの材質。選び直さない)。 */
+  setPointOpacity(opacity: number): void {
+    this.#uniforms.uOpacity.value = opacity;
+    for (const n of this.#cache.values()) setMaterialTranslucent(n.value.material as ShaderMaterial, opacity < 1);
+  }
+
+  /** 混ぜて描いているノードの数(試験の口)。 */
+  get translucentNodes(): number {
+    let n = 0;
+    for (const c of this.#cache.values()) if ((c.value.material as ShaderMaterial).transparent) n++;
+    return n;
+  }
+
+  /** 選んだノードの最も深い段(試験の口。選んでいなければ −1)。 */
+  get maxSelectedDepth(): number {
+    let d = -1;
+    for (const s of this.#selection.selected) d = Math.max(d, s.name.length - 1);
+    return d;
   }
 
   /** クロップの箱を替える(null で切る): 共有の uCrop と全ノードの行列を書き直す。選び直しは呼び手が行う。 */
@@ -482,7 +547,7 @@ export class CloudView {
   /** 選び直す(透視か平面図の平行投影のカメラ)。 */
   update(camera: PerspectiveCamera | OrthographicCamera, height: number): void {
     const trees = [...this.#trees.values()].filter((t) => !this.#hidden.has(t.dataset));
-    this.#selection = this.#selector.select({ camera, height }, trees, this.#budget, this.#cropOriented, this.#ceiling);
+    this.#selection = this.#selector.select({ camera, height }, trees, this.#budget, this.#cropOriented, this.#ceiling, this.#rangeFar === null || camera.type === 'OrthographicCamera' ? this.#limits : { ...this.#limits, maxDistance: this.#rangeFar });
     const selectedKeys = new Set(this.#selection.selected.map((s) => key(s.dataset, s.name)));
     this.#selectedKeys = selectedKeys;
     const proxyKeys = new Set(this.#selection.proxies.map((p) => key(p.dataset, p.name)));
@@ -684,7 +749,9 @@ export class CloudView {
     // 法線(ドールハウス。詳細設計 §12.12.2)。無いノードは属性を置かず uNormals を偽にする。
     const normals = data.normals ?? null;
     if (normals !== null) geometry.setAttribute('normal', new BufferAttribute(normals, 3, true));
-    const points = new Points(geometry, createCloudMaterial(this.#uniforms, normals !== null));
+    const material = createCloudMaterial(this.#uniforms, normals !== null, this.#datasetColors.get(s.dataset) ?? [1, 1, 1]);
+    setMaterialTranslucent(material, this.#uniforms.uOpacity.value < 1);
+    const points = new Points(geometry, material);
     const box = nodeBox(tree.rootBox, s.name);
     points.position.set(box.min[0], box.min[1], box.min[2]);
     points.frustumCulled = false;

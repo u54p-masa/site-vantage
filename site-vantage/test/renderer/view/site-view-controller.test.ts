@@ -211,7 +211,7 @@ describe('SiteViewController', () => {
     const a = wire(8_000_000);
     a.h.lost[0]!();
     expect(a.settings.settings().pointBudget).toBe(4_000_000);
-    expect(a.settingsUpdate).toHaveBeenCalledWith({ pointBudget: 4_000_000 });
+    expect(a.settingsUpdate).toHaveBeenCalledWith({ pointBudget: 4_000_000, cloudQuality: { preset: 'custom' } });
     expect(a.notice).toHaveBeenCalledTimes(1);
     expect(a.h.fatal).toEqual([]);
     const renders = vi.mocked(a.h.engine.requestRender).mock.calls.length;

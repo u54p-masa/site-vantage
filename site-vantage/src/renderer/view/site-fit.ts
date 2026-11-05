@@ -97,6 +97,17 @@ export function farPlane(p: Vec3, box: Box3): number {
   return Math.max(FIT_NEAR_M + 1, Math.hypot(d[0]!, d[1]!, d[2]!) * 1.01);
 }
 
+/** 点から箱までの距離(m。箱の中は 0)。 */
+export function boxDistance(p: Vec3, box: Box3): number {
+  const d = [0, 1, 2].map((i) => Math.max(box.min[i]! - p[i]!, 0, p[i]! - box.max[i]!));
+  return Math.hypot(d[0]!, d[1]!, d[2]!);
+}
+
+/** 範囲の遠い面(詳細設計 §47.6): 視点から箱までの距離 + 範囲(近い面 + 1 m を下回らない)。 */
+export function rangeFar(p: Vec3, box: Box3, range: number): number {
+  return Math.max(FIT_NEAR_M + 1, boxDistance(p, box) + range);
+}
+
 /** 今の向きのまま、球を縦横の画角の狭いほうに収める距離へ視点を移す(3D モデルへ視点を移す。詳細設計 §14.6.4)。半径が 0 以下・有限でなければ null。 */
 export function fitSphereView(cam: CloudCamera, center: Vec3, radius: number, aspect: number): CloudCamera | null {
   if (!(radius > 0) || !Number.isFinite(radius) || !center.every(Number.isFinite)) return null;

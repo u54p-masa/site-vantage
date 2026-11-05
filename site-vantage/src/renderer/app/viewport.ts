@@ -2,6 +2,7 @@
 // 体積の計測では平面図の入力(plan-input.ts)と重ね表示(volume-layer.ts)を配線する。
 // 3D モデルの配線(詳細設計 §14.1.3・§14.8.2): Model3dLayer・Model3dController を SiteViewController に載せ、ModelLoadService の組み立てとシーンの口をつなぐ。
 // 3D 表示のメニュー・ライブラリからのドロップ(型 application/x-sv-library-item)・処理中の札と読み込みの札・配置ダイアログもここに置く。
+import { pointOpacity } from '../../shared/cloud-display.ts';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import type { Object3D } from 'three';
 import type { Point3 } from '../../shared/model3d-api.ts';
@@ -533,10 +534,12 @@ export class Viewport implements OnDestroy {
     });
     effect(() => {
       const c = this.controller();
-      const { pointBudget, pointSize, pointSizeMode, attenuatedPointSize } = this.#settings.settings();
+      const { pointBudget, pointSize, pointSizeMode, attenuatedPointSize, pointColorMode, edl, pointTransparency, cloudQuality } = this.#settings.settings();
       untracked(() => {
         c?.setBudget(pointBudget);
         c?.setPointSize(clampPointSize(pointSize), pointSizeMode, attenuatedPointSize);
+        // 点群の表示の設定(詳細設計 §47.6)。
+        c?.setCloudDisplay({ colorMode: pointColorMode, opacity: pointOpacity(pointTransparency), edl, quality: cloudQuality });
       });
     });
     effect(() => {
@@ -908,6 +911,7 @@ export class Viewport implements OnDestroy {
           const drawn = map.drawnProbe?.() ?? null;
           return { open: map.open(), state: map.state(), reason: map.reason(), floor: map.shownFloor(), auto: map.choice() === 'auto', floors: map.floors().length, drawn };
         },
+        cloudDisplay: () => this.controller()?.cloudDisplayProbe() ?? null,
         frameTimes: () => (this.controller() === null ? null : [...this.#frameTimes]),
         aiWorkFiles: () => countWorkFiles(),
       });

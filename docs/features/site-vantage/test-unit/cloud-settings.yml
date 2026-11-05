@@ -1,0 +1,224 @@
+# test-unit.yml の分割パーツ(点群の表示の設定。shared の cloud-display.ts、main の settings-store.ts、renderer の cloud-material・cloud-edl・lod-selector・cloud-view・site-view-controller)。帯は UT-5900〜UT-5949。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 除外: display-panel.ts・dataset-list.ts・viewport.ts の DOM の配線は単体試験で数えず、E2E の見本(e2e/cloud-settings.spec.ts)で見る(詳細設計 §47.7)。
+cases:
+  - id: UT-5900
+    type: blackbox
+    title: "normalizeQualityValue と parseQualityValue は範囲の端へ挟み近い刻みへ丸め、数でない・空の入力は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/cloud-display.ts"
+    design_ref: "detailed-design.md §47.2"
+    spec_file: site-vantage/test/shared/cloud-display.test.ts
+    implemented: true
+    input: "範囲 20〜1000 の 5・1500・150.4、最小ノードサイズ 0〜1000(10 刻み)の 44・45、NaN、'' と ' 300 ' と 'abc'"
+    expected: "20・1000・150、40・50、null、null・300・null"
+
+  - id: UT-5901
+    type: whitebox
+    title: "isQualityValue・isPointTransparency・isPointColorMode・isCloudQualityState は範囲・刻み・型の外を偽にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/cloud-display.ts"
+    design_ref: "detailed-design.md §47.2"
+    spec_file: site-vantage/test/shared/cloud-display.test.ts
+    implemented: true
+    input: "透明度 0・95・100・7・'5'、詳細度 12・13・1.5、点の色 'rgb'・'dataset'・'x'、preset 'balanced'・'custom'・'foo'"
+    expected: "0・95 と詳細度 12・点の色の 2 つ・preset の 2 つが真、他は偽"
+
+  - id: UT-5902
+    type: blackbox
+    title: "presetPatch は 4 つの preset の範囲・詳細度・上限と preset の ID を返し、最小ノードサイズは含めず、知らない ID と custom は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/cloud-display.ts"
+    design_ref: "detailed-design.md §47.2"
+    spec_file: site-vantage/test/shared/cloud-display.test.ts
+    implemented: true
+    input: "highPerformance・balanced・highQuality・outdoor・custom・'x'"
+    expected: "75・6・400 万、150・8・800 万、300・12・4,000 万、1000・6・800 万(preset はその ID)、custom と 'x' は null"
+
+  - id: UT-5903
+    type: whitebox
+    title: "qualityValuePatch は丸めた値が今と違うときだけその値と preset custom を返し、同じ値・数でない値は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/cloud-display.ts"
+    design_ref: "detailed-design.md §47.2"
+    spec_file: site-vantage/test/shared/cloud-display.test.ts
+    implemented: true
+    input: "既定(balanced・150・8・50)に range 200、range 150.2、maxDepth NaN、minNodePixels 54"
+    expected: "range 200 と custom、null、null、minNodePixels 50 は今と同じで null"
+
+  - id: UT-5904
+    type: blackbox
+    title: "budgetPatch は今と違う上限なら preset を custom にし、同じ上限なら上限だけを返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/cloud-display.ts"
+    design_ref: "detailed-design.md §47.2"
+    spec_file: site-vantage/test/shared/cloud-display.test.ts
+    implemented: true
+    input: "今 800 万で 1,600 万、今 800 万で 800 万"
+    expected: "{ pointBudget: 16000000, cloudQuality: { preset: 'custom' } }、{ pointBudget: 8000000 }"
+
+  - id: UT-5905
+    type: whitebox
+    title: "readCloudQuality は項目ごとに不正・無い値を既定にし、parseCloudQualityPatch は知らないキー・不正な値で null、空でない一部の項目を受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/cloud-display.ts"
+    design_ref: "detailed-design.md §47.2, §47.3"
+    spec_file: site-vantage/test/shared/cloud-display.test.ts
+    implemented: true
+    input: "undefined・{ preset: 'x', range: 5000, maxDepth: 6, minNodePixels: 55 }・{ range: 300 }・{ foo: 1 }・{ maxDepth: 1.5 }・配列"
+    expected: "既定、{ balanced, 150, 6, 50 }、{ range: 300 }、null、null、null"
+
+  - id: UT-5906
+    type: blackbox
+    title: "pointOpacity は 1 − 透明度 ÷ 100、datasetColorOf は 10 色を巡り、datasetColorMap は並びの位置の色、datasetColorRgb は 0〜1 の成分"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/cloud-display.ts"
+    design_ref: "detailed-design.md §47.2"
+    spec_file: site-vantage/test/shared/cloud-display.test.ts
+    implemented: true
+    input: "透明度 0・50・95、位置 0・9・10・−1、ID [7, 3, 9]、'#ff8000'"
+    expected: "1・0.5・0.05、#56b4e9・#dddddd・#56b4e9・#dddddd、7→#56b4e9・3→#d55e00・9→#009e73、[1, 128/255, 0]"
+
+  - id: UT-5907
+    type: blackbox
+    title: "normalizeSettings は 4 項目を持たない前の版の設定を既定で読み、不正な項目だけを既定へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts"
+    design_ref: "detailed-design.md §47.3"
+    spec_file: site-vantage/test/main/settings-cloud-display.test.ts
+    implemented: true
+    input: "4 項目の無い前の版の本文、{ pointColorMode: 'x', edl: 1, pointTransparency: 7, cloudQuality: { preset: 'outdoor', range: 1000, maxDepth: 99, minNodePixels: 0 } }"
+    expected: "前の版は rgb・false・0・既定の表示クオリティで他の項目は保つ。不正は rgb・false・0、表示クオリティは outdoor・1000・既定 8・0"
+
+  - id: UT-5908
+    type: whitebox
+    title: "parseSettingsPatch は 4 項目を型と範囲で確かめ、合わなければ変更の全体を拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts"
+    design_ref: "detailed-design.md §47.3"
+    spec_file: site-vantage/test/main/settings-cloud-display.test.ts
+    implemented: true
+    input: "{ pointColorMode: 'dataset', edl: true, pointTransparency: 50, cloudQuality: { preset: 'custom', range: 300 } }、{ edl: 'yes' }、{ pointTransparency: 3 }、{ cloudQuality: { range: 10 } }、{ cloudQuality: { bad: 1 } }"
+    expected: "1 つ目はそのまま受け、他は null"
+
+  - id: UT-5909
+    type: whitebox
+    title: "SettingsStore.patch と mergeSettings は cloudQuality を項目ごとに重ね、保存して読み直すと同じ値、stepDownBudget は preset custom を送る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts, src/renderer/services/settings.service.ts"
+    design_ref: "detailed-design.md §47.3"
+    spec_file: site-vantage/test/main/settings-cloud-display.test.ts
+    implemented: true
+    input: "既定に { cloudQuality: { range: 300 } }、続けて { pointColorMode: 'dataset', edl: true, pointTransparency: 30 }。SettingsService で上限 800 万から stepDownBudget"
+    expected: "cloudQuality は balanced・300・8・50(preset は送った値のまま)、4 項目が保存されて読み直しで同じ。stepDownBudget は { pointBudget: 4000000, cloudQuality: { preset: 'custom' } } を送る"
+
+  - id: UT-5910
+    type: blackbox
+    title: "LodSelector.select は limits の詳細度を超える段を選ばず、子の画面上の半径が最小ノードサイズ未満なら候補にせず、既定は 8・50"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/lod-selector.ts"
+    design_ref: "detailed-design.md §47.4"
+    spec_file: site-vantage/test/renderer/view/cloud-display-view.test.ts
+    implemented: true
+    input: "深さ 3 の木、limits { maxDepth: 1, minNodePixels: 0 }・{ maxDepth: 12, minNodePixels: 0 }・{ maxDepth: 12, minNodePixels: 100000 }、LOD_LIMITS_DEFAULT"
+    expected: "段 0〜1 だけ、全段、根だけ、{ maxDepth: 8, minNodePixels: 50 }。maxDistance より遠いノードは選ばない"
+
+  - id: UT-5911
+    type: whitebox
+    title: "点の材質は共有の uColorMode・uOpacity とノードの uDatasetColor を持ち、setMaterialTranslucent は透明と深度の書き込みを切り替え、同じ値では needsUpdate を進めない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-material.ts"
+    design_ref: "detailed-design.md §47.4"
+    spec_file: site-vantage/test/renderer/view/cloud-display-view.test.ts
+    implemented: true
+    input: "createCloudMaterial(shared, false, [1, 0, 0])、setMaterialDatasetColor、setMaterialTranslucent を真・真・偽"
+    expected: "シェーダに uColorMode・uDatasetColor・uOpacity、色は (1, 0, 0) から書き換わる、真で transparent 真・depthWrite 偽、2 回目は版が進まない、偽で戻る"
+
+  - id: UT-5912
+    type: whitebox
+    title: "CloudView は setColorMode で共有の値を書き、setDatasets の色の表をノードの材質へ渡し、setPointOpacity を載っているノードと後で作るノードに当て、段の上限と範囲を select へ渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts"
+    design_ref: "detailed-design.md §47.4"
+    spec_file: site-vantage/test/renderer/view/cloud-display-view.test.ts
+    implemented: true
+    input: "データセット 2 つ(色の表あり・なし)、ノードを 1 つ載せてから setPointOpacity(0.5)、その後にもう 1 つ載せる、setColorMode('dataset')"
+    expected: "uColorMode 1、ノードの uDatasetColor は表の色(無ければ位置の色)、2 つのノードとも transparent 真、setPointOpacity(1) で戻る"
+
+  - id: UT-5913
+    type: blackbox
+    title: "エッジの強調の式は bundle-editor と同じ値を返す(edlDepth・edlOrthoRef・edlRadius・edlOffsets・edlResponse・edlShade・edlShadeAt)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-edl.ts"
+    design_ref: "detailed-design.md §47.5"
+    spec_file: site-vantage/test/renderer/view/cloud-edl.test.ts
+    implemented: true
+    input: "z 1 と 0.5(near 0.1・far 100、透視と平行投影)、近傍の応答(自分あり・なし・近傍なし)、平らな深度と段差のある深度の 3 × 3"
+    expected: "点なしは null、透視は log2 の奥行き、平行投影は orthoRef × ln2 で割る、近傍 8 個が半径の円の上、応答は max(0, 自分 − 近傍) と noPoint、平らは陰 1、段差の奥の画素は陰が 1 未満"
+
+  - id: UT-5914
+    type: whitebox
+    title: "CloudEdlPass は切り・根が見えないなら 1 回だけ描き、入れると描画先へ根だけ・陰の四角・根を除いて地なしの順に描き、大きさが変われば描画先を作り直し、切ると捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-edl.ts"
+    design_ref: "detailed-design.md §47.5"
+    spec_file: site-vantage/test/renderer/view/cloud-edl.test.ts
+    implemented: true
+    input: "偽の renderer(描いた先・見えていた子・background・autoClear を記録)と偽の描画先の工場、根と印の 2 つの子"
+    expected: "切り: render 1 回。入れ: 3 回(1 回目は描画先に根だけ、2 回目は四角、3 回目は根を除き background null・autoClear 偽)、子の見え方と background・autoClear は元へ戻る。大きさを替えると工場を 2 回呼び、切ると前の描画先を dispose"
+
+  - id: UT-5915
+    type: whitebox
+    title: "範囲は一人称の間だけ、視点からサイトの箱までの距離 + 範囲より奥の点群を切り(rangeFar・boxDistance)、オービットには当てず、遠い面は変えず、表示クオリティが変わると選び直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts, src/renderer/view/site-fit.ts"
+    design_ref: "detailed-design.md §47.6"
+    spec_file: site-vantage/test/renderer/view/cloud-display-view.test.ts
+    implemented: true
+    input: "boxDistance・rangeFar(箱の中・外)、サイトの箱 0〜400 m を開いた一人称で range 150・1000、箱の中の視点で range 150、オービットへ替える、詳細度 3"
+    expected: "箱の中は距離 0・外は最も近い面まで。遠い面は変わらない。箱の中の一人称は範囲の奥行き 150 で CloudView に渡り、オービットは当てない(null)。範囲・詳細度を替えると選び直しを求める"
+
+  - id: UT-5916
+    type: whitebox
+    title: "SiteViewController.setCloudDisplay は不透明のときだけエッジの強調を ViewEngine へ渡し、点の色・不透明度・詳細度を CloudView へ渡して試験の口に出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts"
+    design_ref: "detailed-design.md §47.6"
+    spec_file: site-vantage/test/renderer/view/cloud-display-view.test.ts
+    implemented: true
+    input: "{ colorMode: 'dataset', opacity: 1, edl: true }、{ opacity: 0.5, edl: true }、{ edl: false }"
+    expected: "1 つ目は setEdl(根)・probe の edl 真・colorMode dataset、2 つ目は setEdl(null)・translucent、3 つ目は setEdl(null)"

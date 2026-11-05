@@ -72,7 +72,8 @@
       "oldVersion": "表示できません(IVION の版が古い形式)",
       "notPotree2": "表示できません(ストリーミングに非対応)",
       "noReferenceSystem": "表示できません(サイトへの変換が無い)"
-    }
+    },
+    "colorTitle": "データセットの色"
   },
   "view": {
     "fit": "全体を表示",
@@ -101,9 +102,8 @@
   "settings": {
     "displayTitle": "表示",
     "clipTitle": "断面",
-    "budget": "点の上限",
+    "budget": "上限",
     "pointSize": "点の大きさ",
-    "pointSizeMode": "点の大きさの方式",
     "pointSizeFixed": "固定",
     "pointSizeAttenuated": "減衰",
     "pointSizeValue": "{size} px",
@@ -130,7 +130,24 @@
     "ceilingValue": "{height} m",
     "floorsFailed": "階の情報を読めません。",
     "cropTitle": "点群を箱で切り取って表示する",
-    "cropResetTitle": "箱をサイトの範囲に戻す"
+    "cropResetTitle": "箱をサイトの範囲に戻す",
+    "pointColor": "点の色",
+    "pointColorRgb": "カラー",
+    "pointColorDataset": "データセットの色",
+    "edl": "エッジの強調",
+    "pointTransparency": "点の透明度 (%)",
+    "quality": "表示クオリティ",
+    "qualityPreset": {
+      "highPerformance": "表示速度優先",
+      "balanced": "バランス",
+      "highQuality": "表示品質優先",
+      "outdoor": "アウトドア",
+      "custom": "カスタム"
+    },
+    "qualityMore": "その他の設定",
+    "qualityRange": "範囲 (m)",
+    "qualityDepth": "詳細度(八分木)",
+    "qualityMinNode": "最小ノードサイズ (px)"
   },
   "siteInfo": {
     "title": "サイトの情報",

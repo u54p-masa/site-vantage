@@ -1,0 +1,89 @@
+# test-functional.yml の分割パーツ(点群の表示の設定。FT-3000〜FT-3049)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。区画を開く手順 RT は §2.14、ドールハウス棟・口 D は §2.13、環境 K(実 kke)は §2.1・§2.4。cleanup はすべて §2.6。
+# 正常系の基本だけを置く(異常系・負荷は後の段)。表示の値はレンダラの試験の口 cloudDisplay(機能設計 §47.5)、画面は 3D 表示の canvas の画素で見る。
+
+cases:
+  - id: FT-3000
+    title: 区画「表示」に bundle-editor と同じ項目が同じ並びで、既定の値で出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1280"
+    design_ref: "functional-design.md §47.2"
+    precondition: "接続先: 偽(ドールハウス棟)。設定ファイルの無い初めての起動。手順 L の後、ドールハウス棟を開く。"
+    steps:
+      - "手順 RT で display を開き、区画の部品の data-testid を上から読む。"
+      - "各部品の値を読む。"
+    expected:
+      - "並びが point-color-mode・cloud-edl・point-size-mode・point-size・point-transparency・background-color・cloud-quality-preset・point-budget・cloud-quality-more の順。"
+      - "点の色 rgb・エッジの強調 切り・点の大きさの方式 attenuated・透明度 0・表示クオリティ balanced・上限 8000000。口の cloudDisplay は詳細度 8・最小ノードサイズ 50・範囲 150。"
+    cleanup: "§2.6"
+
+  - id: FT-3001
+    title: 点の色・エッジの強調・点の透明度を替えると 3D 表示の描画が変わる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1281"
+    design_ref: "functional-design.md §47.3"
+    precondition: "FT-3000 の後(ドールハウス棟をオービットで外から見ている)。"
+    steps:
+      - "点の色をデータセットの色にする。"
+      - "点の色をカラーへ戻し、エッジの強調を入れる。"
+      - "点の透明度を 50 にする。"
+    expected:
+      - "点の画素がどれもデータセットの色(#56b4e9)に近くなり、左パネルのデータセットの行に色の見本(dataset-color)が出る。"
+      - "エッジの強調で、画面の点の画素の 1 % 以上が暗く替わる。口の edl が真。"
+      - "透明度 50 で口の edl が偽(透けている間は掛けない)・不透明度 0.5・透けて描くノードが 1 以上になり、画面が替わる。"
+    cleanup: "§2.6"
+
+  - id: FT-3002
+    title: 表示クオリティを替えると上限と詳細度が preset の値になり、その他の設定で値を変えるとカスタムになる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1282"
+    design_ref: "functional-design.md §47.1, §47.4"
+    precondition: "FT-3001 の後。"
+    steps:
+      - "表示クオリティを表示速度優先にする。"
+      - "その他の設定を開き、詳細度に 2 を入れて確定する。"
+      - "表示クオリティをバランスに戻す。"
+    expected:
+      - "上限が 4000000、口の詳細度 6・範囲 75。"
+      - "表示クオリティが custom になり、口の詳細度 2、選んだノードの最も深い段が 2 以下。"
+      - "上限 8000000・詳細度 8・範囲 150 に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-3003
+    title: 変えた項目はアプリを開き直しても同じ値で表示に効く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1283"
+    design_ref: "functional-design.md §47.2"
+    precondition: "FT-3002 の後に、点の色 データセットの色・エッジの強調 入れ・透明度 0・表示クオリティ 表示品質優先にしておく。"
+    steps:
+      - "アプリを閉じて開き直し、ドールハウス棟を開いて display を開く。"
+    expected:
+      - "点の色 dataset・エッジの強調 入れ・表示クオリティ highQuality・上限 40000000。口の colorMode dataset・edl 真・詳細度 12。"
+    cleanup: "§2.6"
+
+  - id: FT-3004
+    title: kke のサイト「RVCテスト２」で点の色・エッジの強調・点の透明度を替えると描画が変わる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1284"
+    design_ref: "functional-design.md §47.1, §47.3"
+    precondition: "環境 K(実 kke の dev-site-vantage)。読み取りのみ。手順 K でログインし、RVCテスト２ を開いて点が描かれるまで待つ。"
+    steps:
+      - "display を開き、点の色をデータセットの色にする。カラーへ戻す。"
+      - "エッジの強調を入れる。切る。"
+      - "点の透明度を 50 にする。0 へ戻す。"
+    expected:
+      - "データセットの色で画面の点の画素の色が替わり、データセットの色の数が 1 以上。"
+      - "エッジの強調で画面が替わり、口の edl が真。"
+      - "透明度 50 で画面が替わる。どの段でもトークン・URL が画面と記録に漏れていない。"
+    cleanup: "§2.6"

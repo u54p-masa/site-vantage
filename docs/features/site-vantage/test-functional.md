@@ -40,6 +40,7 @@ updated: 2026-11-04
 | [`test-functional/pano-fast.yml`](test-functional/pano-fast.yml) | パノラマの速い移動と、写真と地図のタイルのキャッシュ(主なケース) | FT-2800〜FT-2809 |
 | [`test-functional/crop-view.yml`](test-functional/crop-view.yml) | クロップ中の視点と向きのボタン(正常系の主なケース) | FT-2900〜FT-2909 |
 | [`test-functional/map-poi.yml`](test-functional/map-poi.yml) | 2D フロアマップの POI(正常系の基本) | FT-2700〜FT-2709 |
+| [`test-functional/cloud-settings.yml`](test-functional/cloud-settings.yml) | 点群の表示の設定(正常系の基本) | FT-3000〜FT-3049 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`

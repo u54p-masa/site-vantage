@@ -1,6 +1,6 @@
 // 点群の LOD(詳細設計 §1.5)。IVION(Potree 2.0 系)にそろえ、重み「画面上の半径 + 1 ÷ 距離」の大きい順に取り出し、
 // カメラがノードの箱の中にあれば最優先にする(機能設計 §4.6)。視野の外の箱は選ばず、足すと上限を超えるノードを取り出したらそこで選ぶのをやめる。
-// 根は必ず候補にし、子は画面上の半径が最小ノードサイズ(50 px)に満たなければ候補にしない。段の上限は 8。上限の判定は段・視野の判定より先に行う。
+// 根は必ず候補にし、子は画面上の半径が最小ノードサイズ(既定 50 px)に満たなければ候補にしない。段の上限は既定 8(表示クオリティで替わる。詳細設計 §47.4)。上限の判定は段・視野の判定より先に行う。
 // クロップ中は、サイト座標のノードの有向の箱がクロップの箱と交わらないノードを選ばず、proxy でも読まず、子も探さない(詳細設計 §10.6)。
 // 天井を除いている間は、サイト座標のノードの最も低い点が天井の高さより上のノードを同じく扱う(詳細設計 §12.6)。
 import { Frustum, Matrix4, OrthographicCamera, Sphere, Vector3, type PerspectiveCamera } from 'three';
@@ -11,6 +11,17 @@ import { boxesIntersect, nodeOriented, type OrientedBox } from './crop-box.ts';
 import type { LodNode } from './node-tree.ts';
 import { nodeLowestZ } from './ceiling.ts';
 
+
+/** 段の上限と、子を候補に入れる画面上の半径の下限(詳細設計 §47.4)。 */
+export interface LodLimits {
+  /** 描く段の上限(根が 0)。 */
+  readonly maxDepth: number;
+  /** 子を候補に入れる画面上の半径の下限(px)。 */
+  readonly minNodePixels: number;
+  /** 範囲(透視で、外接球の最も近い所がこの距離より遠いノードを選ばない。省けば切らない。詳細設計 §47.6)。 */
+  readonly maxDistance?: number;
+}
+export const LOD_LIMITS_DEFAULT: LodLimits = { maxDepth: MAX_NODE_DEPTH, minNodePixels: MIN_NODE_PIXELS };
 
 export interface LodTree {
   /** データセットの鍵。 */
@@ -107,8 +118,8 @@ function affine12(m: Matrix4): AffineMatrix12 {
 }
 
 export class LodSelector {
-  /** 選んだノードと当たった proxy を重みの順に返す。crop はクロップの有向の箱(サイト座標。クロップ中でなければ省く)、ceiling は天井の高さ(除いていなければ省く)。 */
-  select(view: LodCamera, trees: readonly LodTree[], budget: number, crop: OrientedBox | null = null, ceiling: number | null = null): LodResult {
+  /** 選んだノードと当たった proxy を重みの順に返す。crop はクロップの有向の箱(サイト座標。クロップ中でなければ省く)、ceiling は天井の高さ(除いていなければ省く)、limits は段の上限と最小ノードサイズ。 */
+  select(view: LodCamera, trees: readonly LodTree[], budget: number, crop: OrientedBox | null = null, ceiling: number | null = null, limits: LodLimits = LOD_LIMITS_DEFAULT): LodResult {
     const { camera, height } = view;
     camera.updateMatrixWorld();
     const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -135,7 +146,8 @@ export class LodSelector {
       const inside = !ortho && local.x >= x0 && local.x <= x1 && local.y >= y0 && local.y <= y1 && local.z >= z0 && local.z <= z1;
       const pixels = inside ? Infinity : ortho ? radius * scale : (radius / d) * scale;
       const priority = inside ? Infinity : ortho ? pixels : pixels + 1 / d;
-      return { tree, name, box, priority, pixels, inFrustum: inside || frustum.intersectsSphere(sphere), order: order++ };
+      const inRange = ortho || limits.maxDistance === undefined || d - radius <= limits.maxDistance;
+      return { tree, name, box, priority, pixels, inFrustum: inside || (inRange && frustum.intersectsSphere(sphere)), order: order++ };
     };
 
     const heap = new CandidateHeap();
@@ -149,7 +161,7 @@ export class LodSelector {
       const node = c.tree.nodes.get(c.name) as LodNode;
       const points = node.points;
       if (total + points > budget) break;
-      if (c.name.length - 1 > MAX_NODE_DEPTH) continue;
+      if (c.name.length - 1 > limits.maxDepth) continue;
       if (!c.inFrustum) continue;
       if (crop !== null && !boxesIntersect(nodeOriented(c.box, matrices.get(c.tree)!), crop)) continue;
       // 等しいノードは選ぶ(最も低い点が天井より上のときだけ外す)。
@@ -164,7 +176,7 @@ export class LodSelector {
         const child = c.name + String(i);
         if (!c.tree.nodes.has(child)) continue;
         const next = evaluate(c.tree, child, childBox(c.box, i));
-        if (next.pixels >= MIN_NODE_PIXELS) heap.push(next);
+        if (next.pixels >= limits.minNodePixels) heap.push(next);
       }
     }
     return { selected, proxies };

@@ -1,5 +1,6 @@
 // サイトの選択・セッションの世代・データセットの表示の状態(詳細設計 §4.2・§5.7)。古いサイトの応答は世代で捨てる。
 // bridge.service.ts と node-decoder.service.ts を NodeLoader でつなぎ、CloudView は Angular も IPC も知らない。
+import { datasetColorMap } from '../../shared/cloud-display.ts';
 import { computed, signal } from '@angular/core';
 import type { ConnectivityChanged, DatasetOpened, InstanceView, OfflineReason, SiteView } from '../../shared/bridge-api.ts';
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
@@ -163,7 +164,7 @@ export class SiteService {
   /** ビューができた: 開いている分を渡し直す。 */
   attachView(view: SiteViewPort): void {
     this.#view = view;
-    view.setDatasets(this.datasets().filter((d) => d.state !== 'unavailable').map((d) => d.id));
+    view.setDatasets(this.datasets().filter((d) => d.state !== 'unavailable').map((d) => d.id), datasetColorMap(this.datasets().map((d) => d.id)));
     this.#applyHidden();
     for (const [id, p] of this.#prepared()) this.#addToView(view, id, p);
   }
@@ -361,7 +362,7 @@ export class SiteService {
     this.#openContext = { handle: opened.value.handle, siteId: site.id, instanceUrl: this.#instance.url };
     this.datasetsState.set('ready');
     this.datasets.set(opened.value.datasets.map((d) => ({ id: d.id, label: d.label, state: d.streamable ? 'waiting' : 'unavailable', visible: d.streamable, error: null, reason: d.streamable ? null : unavailableReason(d.reason) })));
-    this.#view?.setDatasets(opened.value.datasets.filter((d) => d.streamable).map((d) => d.id));
+    this.#view?.setDatasets(opened.value.datasets.filter((d) => d.streamable).map((d) => d.id), datasetColorMap(opened.value.datasets.map((d) => d.id)));
     this.#siteListener(opened.value.handle);
     this.#pumpPrepare(generation);
     this.#hooks?.opened(this.#openContext);
