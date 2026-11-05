@@ -235,7 +235,7 @@ export class PanoViewController {
 }
 ```
 
-- `enter`: `site.viewMode === 'dollhouse'` なら `site.setViewMode('normal', false)`。`site.navigator.cancel()` の後、`site.setLook(panoCamera(pano, look))`・`site.setPanoMode(true)`。球に写真と向きを当てて出す。
+- `enter`: `site.viewMode === 'dollhouse'` なら `site.setViewMode('normal', false)`。`site.navigator.cancel()` の後、`site.setLook(panoCamera(pano, look))`・`site.setPanoMode(true)`。球に写真と向きを当てて出す。別のパノラマから入るときの切り替わりの演出は §31.3.3。
 - 描くたび(`beforeEachRender`): 球を視点の位置へ、半径を `(near + far) / 2` に置く。
 - 入力(`attach`。window の捕捉の段で受け、canvas の上のものだけを見る):
   - パノラマの表示の間: `pointerdown`・`pointermove`・`pointerup`・`wheel`・`dblclick`・`contextmenu` を止める(`stopImmediatePropagation`、wheel と contextmenu は `preventDefault`)。左の押下からのドラッグで `dragLook`、ホイールで `wheelLook` して `site.setLook`。3 px 以内で離したら隣の印を `pickMarker` で探し、当たれば `events.pick(id)`。`keydown` は対象が入力の欄でなければ止め、Escape なら `events.back()`。

@@ -181,3 +181,4 @@ meta:
     - test-unit/left-toolbar.yml        # 左パネルの左ツールバー: 節の ID と設定の読み・検証・出し分けと押下の純関数・部品の原文と辞書(帯は UT-3200〜UT-3299 / UT-W1900〜UT-W1999)
     - test-unit/package-linux.yml       # Ubuntu 向けの実行形式: Linux の設定・起動の包み・AppImage と .deb の確かめ・導入先の既定(帯は UT-3900〜UT-3949 / UT-W2900〜UT-W2919)
     - test-unit/poi-tools.yml           # 右パネルの POIツール: 口の検証・main の書き込みとファイル・一覧と表とシートの純関数・サービス・部品の原文と辞書(帯は UT-3400〜UT-3499 / UT-W2000〜UT-W2099)
+    - test-unit/pano-wipe.yml           # パノラマの切り替わりの演出: イージング・割合・円の純関数(帯は UT-4100〜UT-4119)
