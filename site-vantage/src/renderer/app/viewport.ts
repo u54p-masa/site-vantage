@@ -234,6 +234,7 @@ interface MenuState {
   template: `
     <div class="stage">
       <canvas #canvas data-testid="view-canvas" (contextmenu)="$event.preventDefault()"></canvas>
+      <canvas #markCanvas class="mark-layer" data-testid="mark-canvas"></canvas>
       <div #layer class="measure-layer" data-testid="measure-layer"></div>
       @if (meshRect(); as r) {
         <div class="mesh-rect" [style.left.px]="r.x" [style.top.px]="r.y" [style.width.px]="r.w" [style.height.px]="r.h"></div>
@@ -263,7 +264,7 @@ interface MenuState {
             <button type="button" class="btn" data-testid="view-kind-cloud" [class.on]="panoView.kind() === 'cloud'" [attr.aria-pressed]="panoView.kind() === 'cloud'" (click)="panoView.toggle('cloud')">{{ i18n.t('panoView.cloud') }}</button>
             <button type="button" class="btn" data-testid="view-kind-pano" [class.on]="panoView.kind() === 'pano'" [attr.aria-pressed]="panoView.kind() === 'pano'" [disabled]="panoView.kind() !== 'pano' && !panoView.canEnter()" [title]="panoTitle()" (click)="panoView.toggle('pano')">{{ i18n.t('panoView.pano') }}</button>
           </div>
-          @if (panoView.kind() === 'cloud' && panoView.panos().length > 0) {
+          @if (panoView.panos().length > 0) {
             <button type="button" class="btn icon-toggle" data-testid="pano-markers-toggle" [class.on]="panoView.showMarkers()" [attr.aria-pressed]="panoView.showMarkers()" [title]="i18n.t(panoView.showMarkers() ? 'panoView.markersOnTitle' : 'panoView.markersOffTitle')" [attr.aria-label]="i18n.t('panoView.markers')" (click)="panoView.showMarkers.set(!panoView.showMarkers())">
               <!-- ロケーションマーカー(地点のピン)。切っている間は斜線を重ねる(機能設計 §20.1)。 -->
               <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -370,6 +371,7 @@ interface MenuState {
     .legend-ticks { display: flex; flex-direction: column; justify-content: space-between; }
     .vertex-menu { position: absolute; z-index: var(--z-menu); padding: 4px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; }
     .measure-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    .mark-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
     .guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 14px; color: var(--muted); text-align: center; pointer-events: none; }
     .fatal { color: var(--state-danger-text); }
     .locate-marker { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #00e5ff; border: 2px solid #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
@@ -446,6 +448,7 @@ export class Viewport implements OnDestroy {
   protected readonly tip = signal<{ readonly x: number; readonly y: number } | null>(null);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly layer = viewChild.required<ElementRef<HTMLElement>>('layer');
+  private readonly markCanvas = viewChild.required<ElementRef<HTMLCanvasElement>>('markCanvas');
   #overlay: MeasureOverlay | null = null;
   readonly #scene = inject(Model3dSceneService);
   readonly #busy = inject(Model3dBusyService);
@@ -575,9 +578,8 @@ export class Viewport implements OnDestroy {
       // AI のラベル付けの層が状態を見せている間は円盤を描かずに当たりだけに使う。
       const aiStateful = (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable) || this.#aiLabel.runState() !== null;
       const draw = show && !(aiStateful && this.#aiLabel.markerItems().length > 0);
-      const near = this.panoView.neighbourMarkers();
-      const discs = this.panoView.cloudDiscs();
-      untracked(() => this.#panoController?.setMarkers(c === null || !show || panos.length === 0 ? [] : discs, near, draw));
+      const marks = this.panoView.marks();
+      untracked(() => this.#panoController?.setMarkers(c === null || panos.length === 0 ? [] : marks, show, draw));
     });
     // プレートの記録の印と押した印・飛ぶ(詳細設計 §16.11.4)。押した印は記録を選び詳細を出す(飛ばない)。一覧で選ぶと飛ぶ。
     effect(() => {
@@ -882,10 +884,11 @@ export class Viewport implements OnDestroy {
         panoView: () => {
           const pc = this.#panoController;
           const cam = controller.navigator.camera;
-          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hover: pc?.hover.id ?? null, decor: pc?.hover.decor ?? false, wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0 };
+          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hover: pc?.hover.id ?? null, hoverSub: pc?.hover.sub ?? null, decor: pc?.hover.decor ?? false, decors: pc?.hover.decors ?? [], subs: pc === null ? [] : pc.screenSubs().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hoverTimes: pc === null ? [] : [...pc.hoverTimes], renderTimes: pc === null ? [] : [...pc.renderTimes], wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0 };
         },
         setPanoWipeMs: (ms) => {
           if (this.#panoController !== null && Number.isFinite(ms)) this.#panoController.wipeMs = ms;
+
         },
         floorMap: () => {
           const map = this.#floorMap;
@@ -1011,6 +1014,7 @@ export class Viewport implements OnDestroy {
   #startPano(engine: ViewEngine, controller: SiteViewController, canvas: HTMLCanvasElement): void {
     const pano = new PanoViewController({
       engine,
+      overlay: this.markCanvas().nativeElement,
       site: controller,
       events: {
         pick: (id) => void this.panoView.open(id),

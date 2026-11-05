@@ -1,55 +1,28 @@
-// 3D 表示のパノラマの床の円盤の印(詳細設計 §21.4.12、機能設計 §20.5.8)。mmview2 の高さ別表示の 3D の印の見せ方を写す
-// (height-markers.service.ts の createMapMarker の輪のテクスチャの円盤・getCameraIconTexture のカメラのアイコン・実際の位置の球・垂線、renderOrder の並び)。
-// 円盤は床の z + 0.01 m に置く半径 0.4 m の水平の円柱で、面を輪(濃い灰の外周 + 帯の色)のテクスチャで描く。深度を見ない(遮られても描く)。
-// 描くたびに画面の半径が 4 px を下回らないよう拡大する。ホバーの円盤だけ不透明度を上げ、撮影位置に球とカメラのアイコンを出して円盤まで垂線で結ぶ。
-// three の配線なので単体試験のカバレッジに数えない(式は height-band.ts)。
-import { CanvasTexture, Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, type PerspectiveCamera, type Scene, SphereGeometry, Sprite, SpriteMaterial } from 'three';
-import type { Vec3 } from './cloud-camera.ts';
-import { DISC_LIFT_M, DISC_RADIUS_M, type HeightBand, HEIGHT_COLORS, type ScreenDisc, discScale, metersPerPxAt } from './height-band.ts';
-import { MAP_MARKER_HOVER_OPACITY, MAP_MARKER_OPACITY, MARKER_INNER_ALPHA, MARKER_INNER_RATIO, MARKER_RIM_ALPHA, MARKER_RIM_RGB } from './map-marker.ts';
+// 3D 表示のパノラマの印(詳細設計 §21.4.13、機能設計 §20.5.9)。mmview2 の高さ別表示のパノラマのグルーピングの印を写す
+// (height-markers.service.ts の createGroupMarker・showSubMarkersFor・createSubMarkerSphere / Icon / Line・getCameraIconTexture)。
+// グループの円盤(白・半径 0.4 m)を床の z + 0.01 m に置き、ホバーしたグループにだけ帯ごとのサブマーカー(帯の色の小さい円盤)を扇状に出し、
+// サブマーカーごとに撮影位置へ半透明の球・カメラのアイコン・グループの円盤の面までの垂線を出す。どれも深度を見ない(遮られても描く)。
+// 描くたびに円盤の画面の半径が 4 px を下回らないよう、グループの円盤とその上のサブマーカーを拡大する。
+// 印は点群と別の重ねの canvas(mark-overlay.ts)のシーンに置く。three の配線なので単体試験のカバレッジに数えない(式は pano-groups.ts・height-band.ts)。
+import { CanvasTexture, Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, type OrthographicCamera, type PerspectiveCamera, type Scene, SphereGeometry, Sprite, SpriteMaterial } from 'three';
+import { DISC_LIFT_M, DISC_RADIUS_M, HEIGHT_COLORS, type ScreenDisc, discScale, metersPerPxAt } from './height-band.ts';
+import { GROUP_THICKNESS_M, type MarkPano, type PanoGroup, lineSpan, subAngle, subCenter, subEntries, subLayout } from './pano-groups.ts';
 
-/** 円盤 1 つの入力。 */
-export interface DiscDraw {
-  readonly imageId: number;
-  /** 撮影位置(サイト座標)。 */
-  readonly camera: Vec3;
-  /** 床の z。 */
-  readonly floorZ: number;
-  readonly band: HeightBand;
-}
-
-const THICKNESS = 0.02;
-const SPHERE_RADIUS = 0.16;
-const SPHERE_OPACITY = 0.35;
-/** mmview2 と同じく球の半径 : アイコンの一辺 = 2 : 1.6(球の中に収まる)。 */
-const ICON_SIZE = SPHERE_RADIUS * 0.8;
-const LINE_RADIUS = 0.016;
-const LINE_OPACITY = 0.6;
-/** mmview2 と同じ並び: 垂線 < 球 < アイコン < 円盤。 */
-const ORDER = { line: 0.3, sphere: 0.5, icon: 0.6, disc: 2 } as const;
+/** mmview2 の値: グループの円盤 白・通常 0.5 / ホバー 0.7、サブマーカー 0.9・ホバーで白、球 0.35 / 0.65、垂線 0.6 / 1.0。 */
+export const MARK_STYLE = {
+  groupColor: '#FFFFFF',
+  groupOpacity: 0.5,
+  groupHoverOpacity: 0.7,
+  subOpacity: 0.9,
+  subHoverColor: '#FFFFFF',
+  sphereOpacity: 0.35,
+  sphereHoverOpacity: 0.65,
+  lineOpacity: 0.6,
+  lineHoverOpacity: 1.0,
+} as const;
+/** mmview2 と同じ並び: 垂線 0.3 < 球 0.5 < アイコン 0.6 < グループの円盤 1 < サブマーカー 100。 */
+export const MARK_ORDER = { line: 0.3, sphere: 0.5, icon: 0.6, group: 1, sub: 100 } as const;
 const TEXTURE_SIZE = 128;
-
-function ringTexture(color: string): CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = TEXTURE_SIZE;
-  const ctx = canvas.getContext('2d')!;
-  const c = TEXTURE_SIZE / 2;
-  ctx.beginPath();
-  ctx.arc(c, c, c, 0, Math.PI * 2);
-  ctx.fillStyle = `rgba(${MARKER_RIM_RGB.join(', ')}, ${MARKER_RIM_ALPHA})`;
-  ctx.fill();
-  const rgb = new Color(color)
-    .toArray()
-    .map((v) => Math.round(v * 255))
-    .join(', ');
-  ctx.beginPath();
-  ctx.arc(c, c, c * MARKER_INNER_RATIO, 0, Math.PI * 2);
-  ctx.fillStyle = `rgba(${rgb}, ${MARKER_INNER_ALPHA})`;
-  ctx.fill();
-  const texture = new CanvasTexture(canvas);
-  texture.needsUpdate = true;
-  return texture;
-}
 
 /** mmview2 の getCameraIconTexture と同じ線画(白。SpriteMaterial.color で帯の色にする)。 */
 function cameraIconTexture(): CanvasTexture {
@@ -70,160 +43,251 @@ function cameraIconTexture(): CanvasTexture {
   return texture;
 }
 
-interface DiscEntry {
-  readonly draw: DiscDraw;
+const decor = { transparent: true, depthTest: false, depthWrite: false } as const;
+
+interface GroupEntry {
+  readonly group: PanoGroup;
   readonly mesh: Mesh<CylinderGeometry, MeshBasicMaterial>;
+}
+
+/** 展開したサブマーカー 1 つ(円盤と飾り)。 */
+interface SubEntry {
+  readonly pano: MarkPano;
+  readonly color: Color;
+  readonly disc: Mesh<CylinderGeometry, MeshBasicMaterial>;
+  readonly sphere: Mesh<SphereGeometry, MeshBasicMaterial>;
+  readonly icon: Sprite;
+  readonly line: Mesh<CylinderGeometry, MeshBasicMaterial>;
+  /** グループの中心から見たサブマーカーの中心の向きの x・y(拡大の前の m)。 */
+  readonly dx: number;
+  readonly dy: number;
+}
+
+/** ホバーの的: グループの円盤(base の画像 ID)かサブマーカー(そのパノラマの画像 ID)。 */
+export interface MarkTarget {
+  readonly kind: 'group' | 'sub';
+  readonly imageId: number;
 }
 
 export class PanoDiscs {
   readonly group = new Group();
-  readonly #geometry = new CylinderGeometry(DISC_RADIUS_M, DISC_RADIUS_M, THICKNESS, 32);
-  readonly #textures = new Map<HeightBand, CanvasTexture>();
-  #entries: DiscEntry[] = [];
-  #hover: number | null = null;
-  #visible = true;
-  /** ホバーの飾り(球・アイコン・垂線)。 */
-  readonly #sphere: Mesh<SphereGeometry, MeshBasicMaterial>;
-  readonly #icon: Sprite;
-  readonly #line: Mesh<CylinderGeometry, MeshBasicMaterial>;
+  readonly #geometry = new CylinderGeometry(DISC_RADIUS_M, DISC_RADIUS_M, GROUP_THICKNESS_M, 32);
   readonly #iconTexture = cameraIconTexture();
+  #entries: GroupEntry[] = [];
+  #visible = true;
+  /** 展開しているグループ(base の画像 ID)と、ホバーしているサブマーカーの画像 ID。 */
+  #expanded: GroupEntry | null = null;
+  #subs: SubEntry[] = [];
+  #hoverSub: number | null = null;
+  #layout = subLayout(1, DISC_RADIUS_M);
 
   constructor(scene: Scene) {
-    this.group.name = 'pano-discs';
+    this.group.name = 'pano-marks';
     scene.add(this.group);
-    const decor = { transparent: true, depthTest: false, depthWrite: false } as const;
-    this.#sphere = new Mesh(new SphereGeometry(SPHERE_RADIUS, 16, 12), new MeshBasicMaterial({ ...decor, opacity: SPHERE_OPACITY }));
-    this.#sphere.renderOrder = ORDER.sphere;
-    this.#icon = new Sprite(new SpriteMaterial({ ...decor, map: this.#iconTexture }));
-    this.#icon.renderOrder = ORDER.icon;
-    this.#icon.scale.set(ICON_SIZE, ICON_SIZE, 1);
-    this.#line = new Mesh(new CylinderGeometry(LINE_RADIUS, LINE_RADIUS, 1, 8), new MeshBasicMaterial({ ...decor, opacity: LINE_OPACITY }));
-    this.#line.renderOrder = ORDER.line;
-    for (const o of [this.#sphere, this.#icon, this.#line]) {
-      o.visible = false;
-      o.frustumCulled = false;
-      scene.add(o);
-    }
   }
 
-  #texture(band: HeightBand): CanvasTexture {
-    let t = this.#textures.get(band);
-    if (t === undefined) {
-      t = ringTexture(HEIGHT_COLORS[band]);
-      this.#textures.set(band, t);
-    }
-    return t;
-  }
-
-  /** 円盤の列。visible が偽なら描かずに当たりだけに使う。 */
-  setDiscs(discs: readonly DiscDraw[], visible = true): void {
+  /** グループの列。visible が偽なら描かずに当たりだけに使う。 */
+  setGroups(groups: readonly PanoGroup[], visible = true): void {
+    const expandedId = this.#expanded?.group.base.imageId ?? null;
+    const hoverSub = this.#hoverSub;
+    this.#collapse();
     for (const e of this.#entries) {
       e.mesh.removeFromParent();
       e.mesh.material.dispose();
     }
     this.#visible = visible;
-    this.#entries = discs.map((draw) => {
-      const mesh = new Mesh(this.#geometry, new MeshBasicMaterial({ map: this.#texture(draw.band), transparent: true, depthTest: false, depthWrite: false, opacity: MAP_MARKER_OPACITY }));
+    this.#entries = groups.map((group) => {
+      const mesh = new Mesh(this.#geometry, new MeshBasicMaterial({ ...decor, color: MARK_STYLE.groupColor, opacity: MARK_STYLE.groupOpacity }));
       // 円柱の軸(y)をサイトの z へ向けて水平の円盤にする。
       mesh.rotation.x = Math.PI / 2;
-      mesh.position.set(draw.camera[0], draw.camera[1], draw.floorZ + DISC_LIFT_M);
-      mesh.renderOrder = ORDER.disc;
+      mesh.position.set(group.base.camera[0], group.base.camera[1], group.base.floorZ + DISC_LIFT_M);
+      mesh.renderOrder = MARK_ORDER.group;
       mesh.frustumCulled = false;
       mesh.visible = visible;
       this.group.add(mesh);
-      return { draw, mesh };
+      return { group, mesh };
     });
-    if (this.#hover !== null && !discs.some((d) => d.imageId === this.#hover)) this.#hover = null;
-    this.#applyHover();
+    const again = this.#entries.find((e) => e.group.base.imageId === expandedId);
+    if (again !== undefined) {
+      this.#expand(again);
+      this.#setHoverSub(this.#subs.some((s) => s.pano.imageId === hoverSub) ? hoverSub : null);
+    }
   }
 
   get count(): number {
     return this.#entries.length;
   }
 
-  /** ホバーの円盤(無ければ null)。変われば真。 */
-  setHover(imageId: number | null): boolean {
-    const id = imageId !== null && this.#entries.some((e) => e.draw.imageId === imageId) ? imageId : null;
-    if (id === this.#hover) return false;
-    this.#hover = id;
-    this.#applyHover();
-    return true;
+  /** ホバーの的を当てる(null で畳む)。サブマーカーは展開中のグループのものだけ。変われば真。 */
+  setHover(target: MarkTarget | null): boolean {
+    const before = `${this.#expanded?.group.base.imageId ?? ''}/${this.#hoverSub ?? ''}`;
+    if (target === null) this.#collapse();
+    else if (target.kind === 'group') {
+      const e = this.#entries.find((x) => x.group.base.imageId === target.imageId);
+      if (e === undefined) this.#collapse();
+      else {
+        if (e !== this.#expanded) this.#expand(e);
+        this.#setHoverSub(null);
+      }
+    } else if (this.#subs.some((s) => s.pano.imageId === target.imageId)) this.#setHoverSub(target.imageId);
+    else this.#collapse();
+    return before !== `${this.#expanded?.group.base.imageId ?? ''}/${this.#hoverSub ?? ''}`;
   }
 
-  get hover(): number | null {
-    return this.#hover;
+  /** 展開しているグループ(無ければ null)。 */
+  get expanded(): PanoGroup | null {
+    return this.#expanded?.group ?? null;
   }
 
-  /** 飾りを出しているか(試験の口)。 */
-  get decorShown(): boolean {
-    return this.#sphere.visible;
+  get hoverSub(): number | null {
+    return this.#hoverSub;
   }
 
-  #applyHover(): void {
-    let hovered: DiscEntry | null = null;
-    for (const e of this.#entries) {
-      const on = e.draw.imageId === this.#hover;
-      e.mesh.material.opacity = on ? MAP_MARKER_HOVER_OPACITY : MAP_MARKER_OPACITY;
-      if (on) hovered = e;
+  /** 出している飾り(球・アイコン・垂線)の組の数(試験の口)。 */
+  get decorCount(): number {
+    return this.#visible ? this.#subs.length : 0;
+  }
+
+  /** 試験の口: 展開中のサブマーカーの飾りの位置(球・アイコン)と色。 */
+  decorProbe(): { imageId: number; sphere: number[]; icon: number[]; disc: number[]; color: string }[] {
+    return this.#subs.map((s) => ({ imageId: s.pano.imageId, sphere: s.sphere.position.toArray(), icon: s.icon.position.toArray(), disc: s.disc.position.toArray(), color: `#${s.color.getHexString()}` }));
+  }
+
+  #expand(e: GroupEntry): void {
+    this.#collapse();
+    this.#expanded = e;
+    e.mesh.material.opacity = MARK_STYLE.groupHoverOpacity;
+    const entries = subEntries(e.group);
+    const n = entries.length;
+    const L = subLayout(n, DISC_RADIUS_M);
+    this.#layout = L;
+    const planeZ = e.mesh.position.z;
+    this.#subs = entries.map((pano, i) => {
+      const color = new Color(HEIGHT_COLORS[pano.band]);
+      const [sx, sy] = subCenter(0, 0, L.orbit, subAngle(i, n));
+      const disc = new Mesh(new CylinderGeometry(L.radius, L.radius, L.thickness, 16), new MeshBasicMaterial({ ...decor, color, opacity: MARK_STYLE.subOpacity }));
+      disc.rotation.x = Math.PI / 2;
+      disc.renderOrder = MARK_ORDER.sub;
+      const [cx, cy, cz] = pano.camera;
+      const sphere = new Mesh(new SphereGeometry(L.sphereRadius, 24, 16), new MeshBasicMaterial({ ...decor, color, opacity: MARK_STYLE.sphereOpacity }));
+      sphere.position.set(cx, cy, cz);
+      sphere.renderOrder = MARK_ORDER.sphere;
+      const icon = new Sprite(new SpriteMaterial({ ...decor, map: this.#iconTexture, color }));
+      icon.scale.set(L.iconSize, L.iconSize, 1);
+      // mmview2 と同じく球と同じ撮影位置に置く。
+      icon.position.set(cx, cy, cz);
+      icon.renderOrder = MARK_ORDER.icon;
+      const span = lineSpan(cz, planeZ, L.sphereRadius);
+      const length = Math.abs(span.to - span.from);
+      const line = new Mesh(new CylinderGeometry(L.lineRadius, L.lineRadius, length, 8), new MeshBasicMaterial({ ...decor, color, opacity: MARK_STYLE.lineOpacity }));
+      line.rotation.x = Math.PI / 2;
+      line.position.set(cx, cy, (span.from + span.to) / 2);
+      line.renderOrder = MARK_ORDER.line;
+      for (const o of [disc, sphere, icon, line]) {
+        o.frustumCulled = false;
+        o.visible = this.#visible;
+        this.group.add(o);
+      }
+      return { pano, color, disc, sphere, icon, line, dx: sx, dy: sy };
+    });
+    this.#placeSubs();
+  }
+
+  #collapse(): void {
+    if (this.#expanded !== null) this.#expanded.mesh.material.opacity = MARK_STYLE.groupOpacity;
+    this.#expanded = null;
+    this.#hoverSub = null;
+    for (const s of this.#subs) {
+      for (const m of [s.disc, s.sphere, s.line]) {
+        m.removeFromParent();
+        m.geometry.dispose();
+        m.material.dispose();
+      }
+      // Sprite の geometry は three の共有なので捨てない(mmview2 の disposeSubMarkerObject と同じ)。
+      s.icon.removeFromParent();
+      s.icon.material.dispose();
     }
-    const show = hovered !== null && this.#visible;
-    this.#sphere.visible = this.#icon.visible = this.#line.visible = show;
-    if (hovered === null || !show) return;
-    const { camera, floorZ, band } = hovered.draw;
-    const color = new Color(HEIGHT_COLORS[band]);
-    this.#sphere.material.color.copy(color);
-    (this.#icon.material as SpriteMaterial).color.copy(color);
-    this.#line.material.color.copy(color);
-    this.#sphere.position.set(camera[0], camera[1], camera[2]);
-    // mmview2 と同じく球と同じ撮影位置に置く(上へずらさない)。
-    this.#icon.position.set(camera[0], camera[1], camera[2]);
-    const height = Math.max(0.01, camera[2] - floorZ);
-    this.#line.rotation.x = Math.PI / 2;
-    this.#line.scale.set(1, height, 1);
-    this.#line.position.set(camera[0], camera[1], floorZ + height / 2);
+    this.#subs = [];
+  }
+
+  #setHoverSub(imageId: number | null): void {
+    this.#hoverSub = imageId;
+    for (const s of this.#subs) {
+      const on = s.pano.imageId === imageId;
+      s.disc.material.color.set(on ? MARK_STYLE.subHoverColor : s.color);
+      // mmview2 は球に帯の色の emissive を足して光らせる。MeshBasicMaterial には emissive が無いので白へ半分寄せて明るくする。
+      s.sphere.material.color.copy(s.color);
+      if (on) s.sphere.material.color.lerp(new Color('#FFFFFF'), 0.5);
+      s.sphere.material.opacity = on ? MARK_STYLE.sphereHoverOpacity : MARK_STYLE.sphereOpacity;
+      s.line.material.opacity = on ? MARK_STYLE.lineHoverOpacity : MARK_STYLE.lineOpacity;
+    }
+  }
+
+  /** サブマーカーをグループの円盤の拡大に合わせて置く(半径・軌道・高さを同じ倍率で)。 */
+  #placeSubs(): void {
+    const e = this.#expanded;
+    if (e === null) return;
+    const s = e.mesh.scale.x;
+    const p = e.mesh.position;
+    for (const sub of this.#subs) {
+      sub.disc.scale.set(s, 1, s);
+      sub.disc.position.set(p.x + sub.dx * s, p.y + sub.dy * s, p.z + this.#layout.lift);
+    }
   }
 
   /** 描く前に、画面の半径が最小の px を下回らないよう円盤を拡大する。 */
-  update(camera: PerspectiveCamera, heightPx: number): void {
+  update(camera: PerspectiveCamera | OrthographicCamera, heightPx: number): void {
+    const persp = (camera as PerspectiveCamera).isPerspectiveCamera === true;
     for (const e of this.#entries) {
-      const depth = camera.position.distanceTo(e.mesh.position);
-      const s = discScale(metersPerPxAt(depth, camera.fov, heightPx));
+      const s = persp ? discScale(metersPerPxAt(camera.position.distanceTo(e.mesh.position), (camera as PerspectiveCamera).fov, heightPx)) : 1;
       e.mesh.scale.set(s, 1, s);
     }
+    this.#placeSubs();
   }
 
-  /** 画面に写した円盤(中心・半径・奥行き。近平面より手前は除く)。 */
-  screenDiscs(camera: PerspectiveCamera, width: number, height: number): ScreenDisc[] {
-    camera.updateMatrixWorld();
-    const e = camera.matrixWorldInverse.elements;
-    const f = 1 / Math.tan((camera.fov * Math.PI) / 360);
-    const out: ScreenDisc[] = [];
-    for (const { draw, mesh } of this.#entries) {
-      const p = mesh.position;
-      const vx = e[0]! * p.x + e[4]! * p.y + e[8]! * p.z + e[12]!;
-      const vy = e[1]! * p.x + e[5]! * p.y + e[9]! * p.z + e[13]!;
-      const vz = e[2]! * p.x + e[6]! * p.y + e[10]! * p.z + e[14]!;
-      const depth = -vz;
-      if (depth < camera.near) continue;
-      const mpp = metersPerPxAt(depth, camera.fov, height);
-      const r = (DISC_RADIUS_M * discScale(mpp)) / mpp;
-      out.push({ imageId: draw.imageId, x: ((f * vx) / camera.aspect / depth + 1) * (width / 2), y: (1 - (f * vy) / depth) * (height / 2), r, depth });
-    }
-    return out;
+  /** 画面に写したグループの円盤(imageId は base。中心・半径・奥行き。近平面より手前は除く)。 */
+  screenGroups(camera: PerspectiveCamera, width: number, height: number): ScreenDisc[] {
+    return project(
+      camera,
+      width,
+      height,
+      this.#entries.map((e) => ({ imageId: e.group.base.imageId, x: e.mesh.position.x, y: e.mesh.position.y, z: e.mesh.position.z, radius: DISC_RADIUS_M })),
+    );
+  }
+
+  /** 画面に写した展開中のサブマーカー(imageId はそのパノラマ)。 */
+  screenSubs(camera: PerspectiveCamera, width: number, height: number): ScreenDisc[] {
+    return project(
+      camera,
+      width,
+      height,
+      this.#subs.map((s) => ({ imageId: s.pano.imageId, x: s.disc.position.x, y: s.disc.position.y, z: s.disc.position.z, radius: this.#layout.radius, scale: s.disc.scale.x })),
+    );
   }
 
   dispose(): void {
-    this.setDiscs([]);
+    this.setGroups([]);
     this.group.removeFromParent();
     this.#geometry.dispose();
-    for (const t of this.#textures.values()) t.dispose();
     this.#iconTexture.dispose();
-    for (const o of [this.#sphere, this.#line]) {
-      o.removeFromParent();
-      o.geometry.dispose();
-      o.material.dispose();
-    }
-    this.#icon.removeFromParent();
-    this.#icon.material.dispose();
   }
+}
+
+/** 位置と実寸の半径を画面へ写す。scale があればその倍率、無ければ discScale で最小の px を当てる。 */
+function project(camera: PerspectiveCamera, width: number, height: number, items: readonly { imageId: number; x: number; y: number; z: number; radius: number; scale?: number }[]): ScreenDisc[] {
+  camera.updateMatrixWorld();
+  const e = camera.matrixWorldInverse.elements;
+  const f = 1 / Math.tan((camera.fov * Math.PI) / 360);
+  const out: ScreenDisc[] = [];
+  for (const p of items) {
+    const vx = e[0]! * p.x + e[4]! * p.y + e[8]! * p.z + e[12]!;
+    const vy = e[1]! * p.x + e[5]! * p.y + e[9]! * p.z + e[13]!;
+    const vz = e[2]! * p.x + e[6]! * p.y + e[10]! * p.z + e[14]!;
+    const depth = -vz;
+    if (depth < camera.near) continue;
+    const mpp = metersPerPxAt(depth, camera.fov, height);
+    const r = (p.radius * (p.scale ?? discScale(mpp))) / mpp;
+    out.push({ imageId: p.imageId, x: ((f * vx) / camera.aspect / depth + 1) * (width / 2), y: (1 - (f * vy) / depth) * (height / 2), r, depth });
+  }
+  return out;
 }

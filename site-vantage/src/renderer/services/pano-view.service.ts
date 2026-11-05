@@ -6,9 +6,9 @@ import type { FloorView } from '../../shared/bridge-api.ts';
 import type { Result } from '../../shared/result.ts';
 import type { ViewerBridge, ViewPano, ViewPanoStage } from '../../shared/viewer-api.ts';
 import type { CloudCamera, Vec3 } from '../view/cloud-camera.ts';
-import { type PanoLook, enterLook, horizontalDistance, lookToward, nearestPano, neighbours } from '../view/pano-look.ts';
+import { type PanoLook, enterLook, horizontalDistance, lookToward, nearestPano } from '../view/pano-look.ts';
 import { bandOf, floorZOf } from '../view/height-band.ts';
-import type { DiscDraw } from '../view/pano-discs.ts';
+import type { MarkPano } from '../view/pano-groups.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
 
 export type ViewKind = 'cloud' | 'pano';
@@ -78,18 +78,10 @@ export class PanoViewService {
   /** 入れる(表示するパノラマがあり、入れない操作の間でない)。 */
   readonly canEnter = computed(() => this.panos().length > 0 && !this.blocked());
 
-  /** パノラマの表示の隣の印(床の円盤。機能設計 §20.3.3・§20.5.8)。 */
-  readonly neighbourMarkers = computed<readonly DiscDraw[]>(() => {
-    const current = this.current();
-    if (current === null) return [];
+  /** 3D 表示の印にする表示するパノラマ(撮影位置・床の z・高さの帯。機能設計 §20.5.9。点群の表示とパノラマの表示で同じ列)。 */
+  readonly marks = computed<readonly MarkPano[]>(() => {
     const floors = this.#deps.floors() ?? [];
-    return neighbours(this.panos(), current).map((p) => discOf(p, floors));
-  });
-
-  /** 点群の表示の印(表示するパノラマの床の円盤)。 */
-  readonly cloudDiscs = computed<readonly DiscDraw[]>(() => {
-    const floors = this.#deps.floors() ?? [];
-    return this.panos().map((p) => discOf(p, floors));
+    return this.panos().map((p) => markOf(p, floors));
   });
 
   constructor(deps: PanoViewDeps) {
@@ -239,7 +231,7 @@ export class PanoViewService {
   }
 }
 
-/** パノラマ → 床の円盤(撮影位置・床の z・撮影の高さの帯)。 */
-export function discOf(p: ViewPano, floors: readonly FloorView[]): DiscDraw {
+/** パノラマ → 印の 1 枚(撮影位置・床の z・撮影の高さの帯)。 */
+export function markOf(p: ViewPano, floors: readonly FloorView[]): MarkPano {
   return { imageId: p.imageId, camera: p.position, floorZ: floorZOf(p, floors), band: bandOf(p, floors) };
 }

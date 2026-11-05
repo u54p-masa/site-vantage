@@ -204,7 +204,7 @@ cases:
     status: active
     priority: high
     req_ref: "AC-650, AC-640"
-    design_ref: "functional-design.md §20.5.8, §20.2"
+    design_ref: "functional-design.md §20.5.9, §20.2"
     precondition: "FT-1511 の後。"
     steps:
       - "口 V の discs のパノラマ 2 の位置へカーソルを動かし、口 V の hover と view-canvas の cursor を読む。"

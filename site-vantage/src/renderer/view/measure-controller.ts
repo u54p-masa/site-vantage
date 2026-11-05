@@ -272,8 +272,11 @@ export class MeasureController implements PointerClaim {
       this.#overHandle = over;
       this.#updateCursor();
     }
+    const hadCandidate = this.#candidate !== null;
     if (this.#hover === null) this.#candidate = null;
-    this.#deps.frames.requestRender();
+    // 候補の輪を求める状態(道具を選んでいる・取っ手の上)か、出している輪を消すときだけ描き直す。他のホバーで点群ごと描き直さない(詳細設計 §21.4.14)。
+    const mode = this.#state.mode;
+    if (mode === 'armed' || mode === 'placing' || over || hadCandidate) this.#deps.frames.requestRender();
   }
 
   click(x: number, y: number, time: number, press?: ClaimPress): void {
