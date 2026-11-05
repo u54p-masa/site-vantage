@@ -64,14 +64,18 @@ export class CropController implements PointerClaim {
     return this.#hover;
   }
 
-  /** 箱を置き換える(null で切る)。自分が出した箱と同じ参照なら何もしない。別の箱ならドラッグを捨てて(保存しない)置き換え、すぐ選び直す。 */
-  setCrop(box: CropBox | null): void {
+  /**
+   * 箱を置き換える(null で切る)。自分が出した箱と同じ参照なら何もしない。別の箱ならドラッグを捨てて(保存しない)置き換え、すぐ選び直す。
+   * live(2D フロアマップのドラッグの途中の箱)なら、3D の取っ手のドラッグと同じく間引いて選び直す(詳細設計 §10.12.2)。
+   */
+  setCrop(box: CropBox | null, live = false): void {
     if (box === this.#box) return;
     this.#drag = null;
     if (box === null) this.#hover = null;
     this.#apply(box);
     this.#updateCursor();
-    this.#deps.reselectNow();
+    if (live) this.#deps.requestReselect();
+    else this.#deps.reselectNow();
   }
 
   #apply(box: CropBox | null): void {

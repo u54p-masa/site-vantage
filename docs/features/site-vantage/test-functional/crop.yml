@@ -1,7 +1,7 @@
-# test-functional.yml の分割パーツ(点群のクロップ表示。FT-400〜FT-423)。
+# test-functional.yml の分割パーツ(点群のクロップ表示。FT-400〜FT-426。FT-425・FT-426 は 2D フロアマップの箱 §9.11)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。口 C・手順 C・D(ドラッグ)・箱の比較・crops・手順 W は §2.8。cleanup はすべて §2.6。
-# 見本は site-vantage/e2e/crop.spec.ts。幾何の数値・当たりの距離・取っ手を出さない条件の細部は単体試験(test-unit/crop.yml・crop-view.yml)が持つ。
+# 見本は site-vantage/e2e/crop.spec.ts。FT-424〜FT-426 は site-vantage/e2e/map-crop.spec.ts。幾何の数値・当たりの距離・取っ手を出さない条件の細部は単体試験(test-unit/crop.yml・crop-view.yml)が持つ。
 
 cases:
   - id: FT-400
@@ -17,8 +17,8 @@ cases:
       - "crop-toggle を切る。同じものを読む。"
     expected:
       - "入れる前は crop-toggle が有効で切、crop-reset が無効、view-cropping が無い。"
-      - "入れると box が中心 (28, 8, 8)・辺 (56, 16, 16)・yaw 0。handles に corner が 8、face が 6、axis が 3。"
-      - "view-cropping が view-drawn の右に「クロップ中」で出て、crop-reset が有効。表示点数 18,000、N(赤)> 0、N(緑)> 0。"
+      - "入れると box の辺が (10, 10, 3)・yaw 0(2026-11-06 から。中心は FT-424)。handles に corner が 8、face が 6、axis が 3。"
+      - "view-cropping が view-drawn の右に「クロップ中」で出て、crop-reset が有効。"
       - "crops に F1・サイト 101 の行が 1 つで、箱が口 C の box と同じ。"
       - "切ると view-cropping が無く box が null、crop-reset が無効、crops からその行が消える。N(緑)> 0 のまま。"
     cleanup: "§2.6"
@@ -26,7 +26,7 @@ cases:
   - id: FT-401
     title: 入れたときの箱は見ている範囲を囲み、サイトが見えない視点ではサイトの箱になる
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-06: 入れたときの箱を見ている範囲から今の位置を中心にした 10 × 10 × 3 m へ替えた(機能設計 §9.4)。後継は FT-424
     priority: normal
     design_ref: "functional-design.md §9.4"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
@@ -418,3 +418,54 @@ cases:
       - "押すと view-cropping が「クロップ中」で出て、view-crop の aria-pressed が true、crop-toggle が入。"
       - "もう一度押すと view-cropping が無く、view-crop の aria-pressed が false、crop-toggle が切。"
     cleanup: "§2.6"
+
+  - id: FT-424
+    title: 入れたときの箱は今の位置(一人称はカメラの位置、オービットは注視点)を中心に 10 × 10 × 3 m・角 0 で、入れても画面は動かない
+    origin: user
+    status: active
+    priority: high
+    design_ref: "functional-design.md §9.4, §45.2"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "口 D の view(カメラの位置)を P として控え、crop-toggle を入れる。口 C の box と口 D の view を読む。crop-toggle を切る。"
+      - "view-orbit を押してオービットにし、落ち着くのを待つ。口 D の orbit.target を T として控え、crop-toggle を入れる。口 C の box と口 D の view を読む。crop-toggle を切る。"
+    expected:
+      - "一人称で入れた box の中心が P と ±0.01 m で一致し、辺が (10, 10, 3)・yaw 0。入れた後の view の位置が P と ±0.01 m で一致する(画面が動かない)。"
+      - "オービットで入れた box の中心が T と ±0.01 m で一致し、辺が (10, 10, 3)・yaw 0。入れた後の view の位置が入れる前と ±0.01 m で一致する。"
+    cleanup: "§2.6"
+
+  - id: FT-425
+    title: 2D フロアマップにクロップの箱と 9 個の取っ手が描かれ、隅のドラッグで向かいの隅を保ったまま 2 辺が変わり 3D の箱と保存した箱も変わる
+    origin: user
+    status: active
+    priority: high
+    design_ref: "functional-design.md §9.11, §9.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。地図棟(§2.12)を開いて落ち着くのを待つ。"
+    steps:
+      - "口 F の drawn.crop(以下 口 M)を読む。crop-toggle を入れ、口 M と口 C の box を読む(B0)。"
+      - "口 M の corner:++ の位置を押し、x へ −40 px・y へ +30 px(画面)まで 10 回に分けて動かす(離さない)。口 C の box と crops を読む。"
+      - "離す。口 C の box・口 M・crops を読む。地図の箱の外の点を押して 50 px 動かして離し、口 C の box と floorMap().drawn.view を読む。"
+      - "crop-toggle を切り、口 M を読む。"
+    expected:
+      - "入れる前の口 M が null。入れると口 M の handles が corner 4・edge 4・rotate 1 の 9 個で、rotate が edge:y+ の 30 px(±1)上にある。"
+      - "動かしている間に口 C の box が B0 と違い、crops の箱は B0 のまま。"
+      - "離した後の box は yaw と z の中心・高さの辺が B0 と同じで、x・y の辺が B0 より小さく、向かいの隅(局所の (−, −))のサイト座標が B0 と ±0.01 m で一致する。crops の箱が口 C の box と同じ。口 M の corner:++ が押して動かした先の ±2 px にある。"
+      - "箱の外のドラッグでは box が変わらず、view の中心が動く。"
+      - "切ると口 M が null。"
+    cleanup: "§2.6"
+
+  - id: FT-426
+    title: 2D フロアマップの回転の取っ手で箱が中心の周りに回り、3D の箱の yaw も変わり、Escape で押した時の箱へ戻る
+    origin: user
+    status: active
+    priority: high
+    design_ref: "functional-design.md §9.11"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。地図棟(§2.12)を開いて落ち着くのを待ち、crop-toggle を入れる。"
+    steps:
+      - "口 C の box を B0 と控える。口 M の rotate を押し、地図の箱の中心の px の周りに反時計回りに 90° の所(中心から見て左)まで 10 回に分けて動かして離す。口 C の box・crops・口 M を読む。"
+      - "もう一度 rotate を押し、少し回したところで Escape を押してから離す。口 C の box と crops を読む。"
+    expected:
+      - "離した後の box の yaw が B0 の yaw + π/2 と ±0.05 rad で一致し、中心と 3 辺が B0 と同じ。crops の箱が口 C の box と同じ。口 M の rotate が地図の箱の中心の左にある。"
+      - "Escape の後は box が 1 回目の結果と同じで、crops も同じ。"
+    cleanup: "§2.6"
+

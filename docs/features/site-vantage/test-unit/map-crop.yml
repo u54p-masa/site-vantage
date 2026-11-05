@@ -1,0 +1,146 @@
+# test-unit.yml の分割パーツ(2D フロアマップのクロップの箱: map-crop.ts の置き方・当たり・ドラッグの純関数、CropService の地図の口、CropController の地図のドラッグの間引き)。帯は UT-860〜UT-879 / UT-W420〜UT-W429。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 箱は {center, size, yaw}(詳細設計 §10.2.1)。地図の写しは中心 (0, 0)・1 px = 0.1 m・画面 400 × 300 px(北が上。x_px = 200 + x / 0.1、y_px = 150 − y / 0.1)。期待値は手計算の値で持つ。描画と配線の floor-map.ts は単体試験のカバレッジに数えない(E2E の FT-425・FT-426)。
+cases:
+  - id: UT-860
+    type: blackbox
+    title: "layoutMapCrop は 4 隅・4 辺の中点を画面へ写し、回転の取っ手を +y の辺の中点の外 30 px に置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-crop.ts の layoutMapCrop・mapCropHandleId"
+    design_ref: "detailed-design.md §10.12.1、detailed-design.md §10.12.4、functional-design.md §9.11"
+    spec_file: site-vantage/test/renderer/view/map-crop.test.ts
+    implemented: true
+    input: "中心 (1, 2, 5)・辺 (10, 6, 3)・yaw 0 の箱を共通の写しで置く"
+    expected: "corners が (160, 160)・(260, 160)・(260, 100)・(160, 100) の順。handles は edge:x+ (260, 130)・edge:x- (160, 130)・edge:y+ (210, 100)・edge:y- (210, 160)、corner:+- (260, 160) など 4 隅、rotate (210, 70) の 9 個(描く順は辺の中点 4・隅 4・回転)。rotateBase は (210, 100)。誤差 1e-9"
+
+  - id: UT-861
+    type: blackbox
+    title: "回した箱では回転の取っ手が +y の辺と一緒に回り、取っ手の離れは地図の拡大率に依らず 30 px"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-crop.ts の layoutMapCrop"
+    design_ref: "detailed-design.md §10.12.1、functional-design.md §9.11"
+    spec_file: site-vantage/test/renderer/view/map-crop.test.ts
+    implemented: true
+    input: "中心 (0, 0, 0)・辺 (4, 2, 1) の箱で a. yaw 90°(+y の辺は −x の側)を共通の写しで置く b. 同じ箱を 1 px = 0.01 m の写しで置く c. yaw 180°"
+    expected: "a. edge:y+ が (190, 150)、rotate が (160, 150)。b. edge:y+ が (100, 150) 相当の位置で、rotate はそこから −x の向きに 30 px。c. edge:y+ が (200, 160)、rotate が (200, 190)"
+
+  - id: UT-862
+    type: blackbox
+    title: "当たりは回転 → 隅 → 辺の中点の順で、どれでもなければ箱の内側か外(null)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-crop.ts の pickMapCrop"
+    design_ref: "detailed-design.md §10.12.1、detailed-design.md §10.12.4、functional-design.md §9.11"
+    spec_file: site-vantage/test/renderer/view/map-crop.test.ts
+    implemented: true
+    input: "UT-860 の箱の置き方に a. rotate の丸の中心から 11 px b. corner:++ から 8 px c. edge:x+ の上 d. 隅と辺の中点の両方から 9 px の内になる小さな箱(辺 0.2 m)の隅 e. 箱の中心 f. 箱の外の (10, 10) g. rotate から 13 px(箱の外) h. 辺 0.2 m を 1 px = 0.01 m で写した箱で、回転の丸から 11.4 px・+y の隅から 21.2 px の位置(回転は辺の中点から 30 px 離すので、隅の当たりと回転の当たりは重ならない)"
+    expected: "a rotate b corner:++ c edge:x+ d 隅 e inside f null g 箱の外なので null h rotate"
+
+  - id: UT-863
+    type: blackbox
+    title: "隅のドラッグは向かいの隅を固定して 2 辺を変え、裏返る分は下限 0.1 m で止め、高さと角は変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-crop.ts の dragMapCrop(corner)"
+    design_ref: "detailed-design.md §10.12.1、functional-design.md §9.11、requirements.md §3.9"
+    spec_file: site-vantage/test/renderer/view/map-crop.test.ts
+    implemented: true
+    input: "中心 (0, 0, 5)・辺 (10, 10, 3)・yaw 0 の箱の corner:++ を a. (5, 5) から (4, 7) b. (5, 5) から (−20, −20)(向かいの隅の先)。中心 (0, 0, 5)・辺 (10, 10, 3)・yaw 90° の箱の corner:++(サイトの (−5, 5))を c. (−5, 5) から (−6, 8)"
+    expected: "a. center (−0.5, 1, 5)・size (9, 12, 3)・yaw 0(向かいの隅 (−5, −5) が動かない)。b. size (0.1, 0.1, 3)、center (−4.95, −4.95, 5)。c. 局所の x が 3 m・局所の y が 1 m 伸び size (13, 11, 3)、center (−0.5, 1.5, 5)、yaw 90°(向かいの隅 (5, −5) が動かない)。誤差 1e-9"
+
+  - id: UT-864
+    type: blackbox
+    title: "辺の中点のドラッグは向かいの辺を固定して、動きの辺に垂直な成分だけでその辺を動かす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-crop.ts の dragMapCrop(edge)"
+    design_ref: "detailed-design.md §10.12.1、functional-design.md §9.11"
+    spec_file: site-vantage/test/renderer/view/map-crop.test.ts
+    implemented: true
+    input: "中心 (0, 0, 5)・辺 (10, 10, 3)・yaw 0 の箱で a. edge:x+ を (5, 0) から (7, 3) b. edge:y- を (0, −5) から (1, −8) c. edge:x+ を (5, 0) から (−30, 0)。yaw 90° の同じ箱で d. edge:x+(サイトの (0, 5))を (0, 5) から (2, 6)"
+    expected: "a. size (12, 10, 3)・center (1, 0, 5)。b. size (10, 13, 3)・center (0, −1.5, 5)。c. size (0.1, 10, 3)・center (−4.95, 0, 5)。d. size (11, 10, 3)・center (0, 0.5, 5)。どれも yaw は変わらない。誤差 1e-9"
+
+  - id: UT-865
+    type: blackbox
+    title: "回転のドラッグは中心から見た方位の差を角に足して正規化し、中心のごく近くでは null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-crop.ts の dragMapCrop(rotate)"
+    design_ref: "detailed-design.md §10.12.1、functional-design.md §9.11"
+    spec_file: site-vantage/test/renderer/view/map-crop.test.ts
+    implemented: true
+    input: "中心 (10, 20, 5)・辺 (4, 2, 3) の箱で a. yaw 0、(10, 25) から (5, 20) b. yaw 170°、(10, 25) から (5, 20)(方位の差 +90°) c. yaw 0、(10.5, 25) から (10, 25)(掴んだ所が丸の中心からずれている) d. to が中心から 0.0005 m e. from が中心と同じ"
+    expected: "a. yaw 90°(π/2)。b. yaw −100°(正規化して (−π, π])。c. 方位の差だけ回り、跳ばない(yaw ≈ atan2(5, 0) − atan2(5, 0.5))。d・e は null。どれも center と size は変わらない"
+
+  - id: UT-866
+    type: blackbox
+    title: "内側のドラッグは中心の x・y だけを動かし、大きさ・高さ・角を変えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/map-crop.ts の dragMapCrop(inside)"
+    design_ref: "detailed-design.md §10.12.1、functional-design.md §9.11"
+    spec_file: site-vantage/test/renderer/view/map-crop.test.ts
+    implemented: true
+    input: "中心 (400000, −250000, 35)・辺 (10, 10, 3)・yaw 30° の箱を (400001, −250001) から (400004.5, −249997) へ"
+    expected: "center (400003.5, −249996, 35)、size と yaw は同じ。渡した箱は変えない"
+
+  - id: UT-867
+    type: blackbox
+    title: "CropService の地図の口は動かす間 mapLive を立てて保存せず、離すと保存し、取り消しは押した時の箱へ戻して保存しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/crop.service.ts の mapDrag・mapCancel・mapLive"
+    design_ref: "detailed-design.md §10.12.2、functional-design.md §9.11、functional-design.md §9.7"
+    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    implemented: true
+    input: "(A, 1) を開いてクロップ中(箱 X)。a. mapDrag(Y, 偽) b. mapDrag(Z, 真) c. mapDrag(Y, 偽) の後に mapCancel(X) d. クロップしていない間に mapDrag(Y, 偽)・mapCancel(X) e. サイトを開いていない間"
+    expected: "a. box が Y、mapLive が真、patch を出さない。b. box が Z、mapLive が偽、patch が crop (A, 1, Z) で 1 回。c. box が X、mapLive が偽、patch を出さない。d・e は box と mapLive が変わらず patch を出さない"
+
+  - id: UT-868
+    type: blackbox
+    title: "地図のドラッグの途中で届いた箱は間引いて選び直し、それ以外はすぐ選び直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-controller.ts の setCrop、src/renderer/view/site-view-controller.ts の setCrop"
+    design_ref: "detailed-design.md §10.12.2、detailed-design.md §10.6"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "箱 X を置いた CropController に a. setCrop(Y, 真) b. setCrop(Z, 偽) c. setCrop(Z, 真)(同じ参照)。SiteViewController で d. setCrop(X, 偽) の後に setCrop(Y, 真)"
+    expected: "a. 箱が Y で CloudView.setCrop(Y)、requestReselect を 1 回・reselectNow を呼ばない。b. reselectNow を 1 回。c. 何もしない。d. 2 回目は CropController に live 真で渡り(間引きの選び直し)、視点を動かさない"
+
+  - id: UT-W420
+    type: whitebox
+    title: "取っ手の識別の全形と、写した +y の向きが潰れたときの回転の取っ手の向き"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/map-crop.ts の mapCropHandleId・layoutMapCrop"
+    design_ref: "detailed-design.md §10.12.1、detailed-design.md §10.12.5"
+    spec_file: site-vantage/test/renderer/view/map-crop.test.ts
+    implemented: true
+    input: "a. 隅 4・辺 4・回転・内側の識別 b. 写しがどの点も同じ px へ送る(拡大率が極端に小さい)箱を yaw 0 と yaw 90° で置く"
+    expected: "a. corner:++・corner:+-・corner:-+・corner:--・edge:x+・edge:x-・edge:y+・edge:y-・rotate・inside。b. 回転の取っ手が yaw 0 では辺の中点の真上 30 px、yaw 90° では真左 30 px で、NaN を出さない"
+
+  - id: UT-W421
+    type: whitebox
+    title: "当たりの境界と内側の判定の境界"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/map-crop.ts の pickMapCrop"
+    design_ref: "detailed-design.md §10.12.1"
+    spec_file: site-vantage/test/renderer/view/map-crop.test.ts
+    implemented: true
+    input: "UT-860 の置き方で a. edge:x- からちょうど 9 px と 9.001 px(箱の外の側) b. 4 隅の多角形の辺の上 c. 同じ種類の取っ手 2 つが同じ距離になる小さな箱"
+    expected: "a. 9 px は edge:x-、9.001 px は null。b. inside。c. 置いた順の先"

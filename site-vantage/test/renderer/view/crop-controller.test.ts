@@ -247,3 +247,23 @@ describe('UT-856 軸の線の候補が 2 本以上なら、3 px を超えて動�
     expect(h.c.box).toBe(BIG);
   });
 });
+
+describe('UT-868 地図のドラッグの途中で届いた箱は間引いて選び直し、それ以外はすぐ選び直す', () => {
+  it('a〜c', () => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    const now = vi.mocked(h.deps.reselectNow);
+    const later = vi.mocked(h.deps.requestReselect);
+    now.mockClear();
+    h.c.setCrop(OTHER, true);
+    expect(h.c.box).toBe(OTHER);
+    expect(h.setCrop.mock.lastCall).toEqual([OTHER]);
+    expect([later.mock.calls.length, now.mock.calls.length]).toEqual([1, 0]);
+    const z: CropBox = { center: [2, 2, 2], size: [1, 1, 1], yaw: 0 };
+    h.c.setCrop(z, false);
+    expect([later.mock.calls.length, now.mock.calls.length]).toEqual([1, 1]);
+    const calls = h.setCrop.mock.calls.length;
+    h.c.setCrop(z, true);
+    expect([h.setCrop.mock.calls.length, later.mock.calls.length, now.mock.calls.length]).toEqual([calls, 1, 1]);
+  });
+});

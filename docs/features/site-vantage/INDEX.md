@@ -126,19 +126,20 @@
 | | 　45.7. 向きのボタンの UI (L88) | 1.2KB | orient-icon.ts: @Component({ selector: 'sv-orient-… |
 | | 　45.8. 試験の口 (L104) | 0.3KB | ProbeDollhouse に view: { position: [x, y, z]; yaw;… |
 | | 　45.9. E2E の見本 (L108) | 0.2KB | e2e/crop-view.spec.ts。偽 IVION の Alpha 現場でクロップを入れて画… |
-| [detailed-design/crop.md](detailed-design/crop.md) | (全体) | 25.0KB | 上位は機能設計 §9。移植元は BE src/renderer/view/crop-box.ts・c… |
+| [detailed-design/crop.md](detailed-design/crop.md) | (全体) | 34.0KB | 上位は機能設計 §9。移植元は BE src/renderer/view/crop-box.ts・c… |
 | | 10. 点群のクロップ表示 (L3) | 0.5KB |  |
-| | 　10.1. ファイル構成 (L7) | 3.3KB | ファイル | 移植元 | 変更点・責務 | |
-| | 　10.2. データ (L30) | 2.4KB | 項目 | 内容 | |
-| | 　10.3. I/F (L58) | 1.5KB | 引数 SettingsPatch に crop?: {instanceId, siteId, box… |
-| | 　10.4. 責務と構造 (L73) | 3.1KB | 箱の正は表示の側で 2 段に分ける。ドラッグの間は CropController が持ち、動くたびに… |
-| | 　10.5. 切り取りの精度 (L91) | 2.0KB | ノードごとに、ノード基準の座標 l(§5.6 の段 3)からクロップの箱の座標への行列 K = C … |
-| | 　10.6. LOD と入れたときの箱 (L105) | 2.4KB | LodSelector.select は任意の引数でクロップの有向の箱を受ける。判定の順は、上限の打… |
-| | 　10.7. 取っ手 (L125) | 5.5KB | 取っ手の位置はすべてサイト座標で求め、cloud-camera.ts の写像で画面の px と奥行き… |
-| | 　10.8. 流れと状態 (L162) | 1.6KB | サイトの切り替え: CropService は、選択中のインスタンスの ID とサイトの ID の組… |
-| | 　10.9. 定数 (L175) | 0.9KB | 置き場は crop-box.ts(保存の範囲は shared/crop.ts、件数は shared/… |
-| | 　10.10. 対応関係 (L193) | 1.0KB | 単体試験のケースは単体試験仕様のパーツ test-unit/crop.yml(保存の形・IPC・箱の… |
-| | 　10.11. 既知の制約 (L206) | 0.3KB | 境界の点: シェーダの判定は 32 ビットなので、箱の面の上にちょうど載る点は、丸めで描かれたり描か… |
+| | 　10.1. ファイル構成 (L7) | 3.8KB | ファイル | 移植元 | 変更点・責務 | |
+| | 　10.2. データ (L32) | 2.4KB | 項目 | 内容 | |
+| | 　10.3. I/F (L60) | 1.5KB | 引数 SettingsPatch に crop?: {instanceId, siteId, box… |
+| | 　10.4. 責務と構造 (L75) | 3.1KB | 箱の正は表示の側で 2 段に分ける。ドラッグの間は CropController が持ち、動くたびに… |
+| | 　10.5. 切り取りの精度 (L93) | 2.0KB | ノードごとに、ノード基準の座標 l(§5.6 の段 3)からクロップの箱の座標への行列 K = C … |
+| | 　10.6. LOD と入れたときの箱 (L107) | 2.3KB | LodSelector.select は任意の引数でクロップの有向の箱を受ける。判定の順は、上限の打… |
+| | 　10.7. 取っ手 (L121) | 5.5KB | 取っ手の位置はすべてサイト座標で求め、cloud-camera.ts の写像で画面の px と奥行き… |
+| | 　10.8. 流れと状態 (L158) | 1.7KB | サイトの切り替え: CropService は、選択中のインスタンスの ID とサイトの ID の組… |
+| | 　10.9. 定数 (L171) | 1.0KB | 置き場は crop-box.ts(保存の範囲は shared/crop.ts、件数は shared/… |
+| | 　10.10. 対応関係 (L189) | 1.3KB | 単体試験のケースは単体試験仕様のパーツ test-unit/crop.yml(保存の形・IPC・箱の… |
+| | 　10.11. 既知の制約 (L203) | 0.3KB | 境界の点: シェーダの判定は 32 ビットなので、箱の面の上にちょうど載る点は、丸めで描かれたり描か… |
+| | 　10.12. 2D フロアマップの箱 (L208) | 8.2KB | 上位は機能設計 §9.11。純関数は view/map-crop.ts、描画とポインタの振り分けは … |
 | [detailed-design/dollhouse.md](detailed-design/dollhouse.md) | (全体) | 35.8KB | 上位は機能設計 §11(ドールハウス・オービット・階の切り取り)と §2.5.2・§2.6(点の大き… |
 | | 12. 点群のドールハウス表示・オービット・階の切り取り・点の描き方 (L3) | 0.8KB |  |
 | | 　12.1. ファイル構成 (L7) | 5.6KB | ファイル | 移植元 | 変更点・責務 | |
@@ -269,15 +270,15 @@
 | | 　43.7. 単体試験の方針 (L151) | 0.9KB | pano-nvr-index.ts の純関数は値を直接渡して分岐 100%(test/main/vi… |
 | | 　43.8. E2E の見本 (L160) | 1.2KB | e2e/pano-fast.spec.ts(偽 IVION の地図棟を panoMapSite({ … |
 | | 　43.9. 計測の結果 (L168) | 1.2KB | 機能設計 §43.8 の表の「後」。計測の手順は §43.8(2026-11-05)。 |
-| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 75.2KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-… |
+| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 75.4KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-… |
 | | 21. パノラマの表示と 2D フロアマップ (L3) | 0.1KB |  |
 | | 　21.1. ファイル構成 (L7) | 5.9KB | ファイル | 新規 / 変更 | 中身 | |
 | | 　21.2. 共有の型(`src/shared/viewer-api.ts`) (L56) | 3.7KB | export const VIEWER_CHANNELS = { panoramas: 'viewe… |
 | | 　21.3. main (L103) | 10.5KB | export interface ViewerPinStore { |
-| | 　21.4. renderer (L197) | 49.2KB | export const PANO_FOV_MIN = 30; export const PANO_… |
-| | 　21.5. 定数 (L598) | 1.9KB | 名前 | 値 | 場所 | |
-| | 　21.6. 単体試験の方針 (L629) | 1.2KB | 純関数(viewer-api.ts・gridmap.ts の gridmapYamlPath・par… |
-| | 　21.7. E2E の見本 (L637) | 2.3KB | 見本のサイト e2e/fake-ivion/pano-map-site.ts(ID 140、「地図棟… |
+| | 　21.4. renderer (L197) | 49.4KB | export const PANO_FOV_MIN = 30; export const PANO_… |
+| | 　21.5. 定数 (L599) | 1.9KB | 名前 | 値 | 場所 | |
+| | 　21.6. 単体試験の方針 (L630) | 1.2KB | 純関数(viewer-api.ts・gridmap.ts の gridmapYamlPath・par… |
+| | 　21.7. E2E の見本 (L638) | 2.3KB | 見本のサイト e2e/fake-ivion/pano-map-site.ts(ID 140、「地図棟… |
 | [detailed-design/pano-wipe.md](detailed-design/pano-wipe.md) | (全体) | 4.2KB | 機能設計 §31 を実装の単位へ落とす。要件は §3.31(REQ-520〜REQ-524)。 |
 | | 31. パノラマの切り替わりの演出 (L3) | 0.1KB |  |
 | | 　31.1. ファイル構成 (L7) | 0.5KB | src/renderer/view/pano-wipe.ts(新規): 所要・ぼかしの幅の定数と、イ… |
@@ -520,27 +521,28 @@
 | | 　47.3. 描き方 (L61) | 1.4KB | 点の色: 全ノードで共有する値で「カラー / データセットの色」を選び、ノードごとにそのデータセット… |
 | | 　47.4. 表示クオリティの効き方 (L68) | 1.6KB | 詳細度: 段(ノード名の長さ − 1、根が 0)が詳細度を超えるノードを選ばない。今の上限 8 は既… |
 | | 　47.5. 試験の口 (L76) | 0.7KB | 口 H(cloudDisplay())に、点の色・データセットの色の数・不透明度・エッジの強調を掛け… |
-| [functional-design/crop-view.md](functional-design/crop-view.md) | (全体) | 9.4KB | クロップ中の 3D 表示の見え方を bundle-editor(以下 BE)の点群のクロップ(BE … |
+| [functional-design/crop-view.md](functional-design/crop-view.md) | (全体) | 9.7KB | クロップ中の 3D 表示の見え方を bundle-editor(以下 BE)の点群のクロップ(BE … |
 | | 45. クロップ中の視点と向きのボタン (L3) | 0.4KB |  |
-| | 　45.1. BE との対応 (L7) | 3.1KB | BE のコード(cloud-preset.ts・view-controller.ts の toggl… |
-| | 　45.2. クロップのオービット (L28) | 2.2KB | 入れる: クロップを入れた時点の視点を P(位置)・v(視線の単位の向き)、箱の中心を C とし、t… |
+| | 　45.1. BE との対応 (L7) | 3.3KB | BE のコード(cloud-preset.ts・view-controller.ts の toggl… |
+| | 　45.2. クロップのオービット (L28) | 2.4KB | 入れる: クロップを入れた時点の視点を P(位置)・v(視線の単位の向き)、箱の中心を C とし、t… |
 | | 　45.3. 向きのボタン (L39) | 1.9KB | ボタン | 仰角 | 名前(title・aria-label) | |
 | | 　45.4. 箱の外のロケーションマーカー (L55) | 0.5KB | クロップ中は、3D 表示のパノラマの印(§20.3.7・§20.5.11 で選んだもの)のうち位置が… |
 | | 　45.5. UI イメージ (L61) | 0.6KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
 | | 　45.6. 対応関係 (L70) | 0.2KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
-| [functional-design/crop.md](functional-design/crop.md) | (全体) | 14.6KB | 点群を箱(直方体)で切り取り、箱の中だけを見る表示の機能。要件は REQ-50〜REQ-54。表示だ… |
+| [functional-design/crop.md](functional-design/crop.md) | (全体) | 21.0KB | 点群を箱(直方体)で切り取り、箱の中だけを見る表示の機能。要件は REQ-50〜REQ-55。表示だ… |
 | | 9. 点群のクロップ表示 (L3) | 0.4KB |  |
-| | 　9.1. 方式の選択 (L7) | 2.0KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
-| | 　9.2. UI イメージ (L19) | 0.3KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
-| | 　9.3. 右パネルと状態行 (L27) | 1.4KB | 右パネルの断面の区画(§21.11。2026-11-05 までは表示の設定の点の大きさの下)の先頭に… |
-| | 　9.4. 箱 (L42) | 0.7KB | 形: 箱は 1 つで、中心(サイト座標)、3 辺の長さ、鉛直の軸の周りの角で表す。高さの辺はサイトの… |
-| | 　9.5. 取っ手と操作 (L50) | 3.9KB | 取っ手は次の 4 種で、どれも左ドラッグで動かす。ドラッグの間も箱の変化を描画と LOD に効かせ、… |
-| | 　9.6. 描き方と LOD (L71) | 1.8KB | 切り取り: ノードごとに、ノード基準の座標(§4.5.1 の n)からクロップの箱の座標(箱の中心を… |
-| | 　9.7. 保存と復元 (L83) | 2.2KB | 置き場: 設定のファイル(§3.3)に、インスタンス ID とサイト ID の組ごとに、箱の中心・3… |
-| | 　9.8. 失敗時の振る舞い (L111) | 0.7KB | 失敗 | 振る舞い | |
-| | 　9.9. 対応関係 (L121) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
-| | 　9.10. 既知の制約 (L131) | 0.3KB | 表示点数: 箱と交わるノードの点で数えるので、箱の外で描かない点も含む。 |
-| [functional-design/dollhouse.md](functional-design/dollhouse.md) | (全体) | 23.9KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない表示である。壁を外から見ると手前の壁の点… |
+| | 　9.1. 方式の選択 (L7) | 2.7KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
+| | 　9.2. UI イメージ (L20) | 0.3KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
+| | 　9.3. 右パネルと状態行 (L28) | 1.4KB | 右パネルの断面の区画(§21.11。2026-11-05 までは表示の設定の点の大きさの下)の先頭に… |
+| | 　9.4. 箱 (L43) | 0.9KB | 形: 箱は 1 つで、中心(サイト座標)、3 辺の長さ、鉛直の軸の周りの角で表す。高さの辺はサイトの… |
+| | 　9.5. 取っ手と操作 (L51) | 3.9KB | 取っ手は次の 4 種で、どれも左ドラッグで動かす。ドラッグの間も箱の変化を描画と LOD に効かせ、… |
+| | 　9.6. 描き方と LOD (L72) | 1.8KB | 切り取り: ノードごとに、ノード基準の座標(§4.5.1 の n)からクロップの箱の座標(箱の中心を… |
+| | 　9.7. 保存と復元 (L84) | 2.2KB | 置き場: 設定のファイル(§3.3)に、インスタンス ID とサイト ID の組ごとに、箱の中心・3… |
+| | 　9.8. 失敗時の振る舞い (L112) | 0.7KB | 失敗 | 振る舞い | |
+| | 　9.9. 対応関係 (L122) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
+| | 　9.10. 既知の制約 (L133) | 0.5KB | 表示点数: 箱と交わるノードの点で数えるので、箱の外で描かない点も含む。 |
+| | 　9.11. 2D フロアマップの箱 (L139) | 5.2KB | クロップ中は、2D フロアマップ(§20.5)にも箱の水平の断面を描き、地図の上で変形・回転できるよ… |
+| [functional-design/dollhouse.md](functional-design/dollhouse.md) | (全体) | 24.0KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない表示である。壁を外から見ると手前の壁の点… |
 | | 11. 点群のドールハウス表示・オービット・階の切り取り (L3) | 1.0KB |  |
 | | 　11.1. 方式の選択 (L9) | 2.4KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　11.2. UI イメージ (L24) | 0.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
@@ -679,19 +681,19 @@
 | | 　43.8. 計測 (L98) | 1.5KB | 計測は e2e/pano-fast.spec.ts(偽 IVION の地図棟の .nvr を kke… |
 | | 　43.9. 試験の口 (L115) | 0.3KB | 口 V(panoView())の stage に medium を足し、先に読んだ絵の画像 ID の… |
 | | 　43.10. 既知の制約 (L120) | 0.6KB | 押してから最も粗い段が届くまでの間(先に読んでいないとき)は、今までどおり前のパノラマを出したまま待… |
-| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 53.5KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
+| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 53.9KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
 | | 20. パノラマの表示と 2D フロアマップ (L3) | 0.4KB |  |
 | | 　20.1. 構成 (L7) | 2.2KB | 側 | 部品 | 役割 | |
 | | 　20.2. 画面 (L24) | 3.3KB | !パノラマの表示とフロアマップの UI イメージ |
 | | 　20.3. パノラマの表示の処理方式 (L39) | 8.0KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
 | | 　20.4. 写真の取り寄せ(main) (L87) | 1.5KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
-| | 　20.5. フロアマップの処理方式 (L95) | 32.9KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
-| | 　20.6. キャッシュ(PIN)へ足すもの (L240) | 1.2KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
-| | 　20.7. プレートとの結合 (L247) | 0.5KB | プレートの一覧で記録を選び詳細が届いたとき(§16.11.4 の「飛ぶ」の時)、代表の読み(無ければ… |
-| | 　20.8. IPC (L252) | 1.0KB | チャネル | 引数 | 値 | |
-| | 　20.9. 処理のシーケンス (L264) | 0.6KB | sequenceDiagram |
-| | 　20.10. i18n とテーマ (L288) | 0.5KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左下の札・知らせ・理由)と floorM… |
-| | 　20.11. 既知の制約 (L293) | 0.8KB | グリッドマップの置き方のファイルが IVION の同じ場所にあることは kke の実物で確かめた(2… |
+| | 　20.5. フロアマップの処理方式 (L95) | 33.3KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
+| | 　20.6. キャッシュ(PIN)へ足すもの (L241) | 1.2KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
+| | 　20.7. プレートとの結合 (L248) | 0.5KB | プレートの一覧で記録を選び詳細が届いたとき(§16.11.4 の「飛ぶ」の時)、代表の読み(無ければ… |
+| | 　20.8. IPC (L253) | 1.0KB | チャネル | 引数 | 値 | |
+| | 　20.9. 処理のシーケンス (L265) | 0.6KB | sequenceDiagram |
+| | 　20.10. i18n とテーマ (L289) | 0.5KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左下の札・知らせ・理由)と floorM… |
+| | 　20.11. 既知の制約 (L294) | 0.8KB | グリッドマップの置き方のファイルが IVION の同じ場所にあることは kke の実物で確かめた(2… |
 | [functional-design/pano-wipe.md](functional-design/pano-wipe.md) | (全体) | 3.4KB | 要件 §3.31(REQ-520〜REQ-524)・§4.31・§5.31(AC-960〜AC-96… |
 | | 31. パノラマの切り替わりの演出 (L3) | 0.2KB |  |
 | | 　31.1. 構成 (L7) | 0.5KB | 演出は renderer の中だけで閉じる。main・IPC・PanoViewService(写真の… |
@@ -846,11 +848,11 @@
 | | 　4.47. 点群の表示の設定の非機能要件 (L17) | 0.4KB | 描画: 点の色・点の透明度・エッジの強調の切り替えは点の配列を作り直さず、次の描画で効く。表示クオリ… |
 | | 　5.47. 点群の表示の設定の受入基準 (L23) | 1.0KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.47. 点群の表示の設定の制約・前提 (L33) | 0.7KB | bundle-editor の項目のうち「重なりの整理」は置かない(SiteVantage は IV… |
-| [requirements/crop-view.md](requirements/crop-view.md) | (全体) | 5.2KB | 利用者は、クロップ表示(§3.9)の間、bundle-editor の点群のクロップと同じく箱の周り… |
+| [requirements/crop-view.md](requirements/crop-view.md) | (全体) | 5.3KB | 利用者は、クロップ表示(§3.9)の間、bundle-editor の点群のクロップと同じく箱の周り… |
 | | 　3.45. クロップ中の視点と向きのボタン (L3) | 2.9KB |  |
 | | 　4.45. クロップ中の視点と向きのボタンの非機能要件 (L35) | 0.3KB | 向きのボタンは押した次の描画で視点が替わること(1 フレーム以内)。 |
 | | 　5.45. クロップ中の視点と向きのボタンの受入基準 (L40) | 1.0KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.45. クロップ中の視点と向きのボタンの制約・前提 (L50) | 0.4KB | bundle-editor の視点の欄のうち、パースペクティブ / オルソの切り替えと、サイド・バー… |
+| | 　6.45. クロップ中の視点と向きのボタンの制約・前提 (L50) | 0.5KB | bundle-editor の視点の欄のうち、パースペクティブ / オルソの切り替えと、サイド・バー… |
 | [requirements/left-toolbar.md](requirements/left-toolbar.md) | (全体) | 6.4KB | 利用者は、画面の左端の縦のツールバー(以下、左ツールバー)のアイコンで、左パネルに出す節を切り替えら… |
 | | 　3.23. 左パネルの左ツールバー (L3) | 3.6KB |  |
 | | 　4.23. 左パネルの左ツールバーの非機能要件 (L49) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
@@ -937,17 +939,17 @@
 | | 　4.21. 右パネルの右ツールバーの非機能要件 (L66) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
 | | 　5.21. 右パネルの右ツールバーの受入基準 (L71) | 2.1KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.21. 右パネルの右ツールバーの制約・前提 (L86) | 1.1KB | 区画の中身(各節の部品)は変えない。これまで「表示」のタブで縦に並べていた節を 1 つずつ区画に分け… |
-| [requirements/s03-features.md](requirements/s03-features.md) | (全体) | 34.1KB | REQ-23 読んだデータをキャッシュから使う |
+| [requirements/s03-features.md](requirements/s03-features.md) | (全体) | 35.6KB | REQ-23 読んだデータをキャッシュから使う |
 | | 3. 機能要件(続き) (L3) | 0.0KB |  |
 | | 　3.7. キャッシュ (L5) | 4.9KB |  |
 | | 　3.8. オフライン (L53) | 2.6KB | REQ-29 オフラインでキャッシュから開く |
-| | 　3.9. クロップ表示 (L82) | 3.3KB | REQ-50 クロップを入れる・切る |
-| | 　3.10. 体積の計測 (L126) | 8.2KB | REQ-60 体積の計測を始める |
-| | 　3.11. ドールハウス表示・オービット・階の切り取り (L213) | 5.3KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない(透明にする)表示とする。壁を外から見る… |
-| | 　3.12. 計測 (L267) | 4.7KB | REQ-80 計測の種類を選んで測る |
-| | 　3.13. POI (L328) | 4.6KB | REQ-40 POI を読み込む |
-| [requirements/s05.md](requirements/s05.md) | (全体) | 31.4KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
-| | 5. 受入基準 (L3) | 31.3KB |  |
+| | 　3.9. クロップ表示 (L82) | 4.8KB | REQ-50 クロップを入れる・切る |
+| | 　3.10. 体積の計測 (L135) | 8.2KB | REQ-60 体積の計測を始める |
+| | 　3.11. ドールハウス表示・オービット・階の切り取り (L222) | 5.3KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない(透明にする)表示とする。壁を外から見る… |
+| | 　3.12. 計測 (L276) | 4.7KB | REQ-80 計測の種類を選んで測る |
+| | 　3.13. POI (L337) | 4.6KB | REQ-40 POI を読み込む |
+| [requirements/s05.md](requirements/s05.md) | (全体) | 32.1KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
+| | 5. 受入基準 (L3) | 31.9KB |  |
 | [requirements.md](requirements.md) | (全体) | 37.9KB | feature: site-vantage |
 | | 本文の分割(目次) (L13) | 3.9KB | 本文は下表のファイルへ分けてある(規約: writing-conventions.md §4)。節番… |
 | | 1. 目的・背景 (L57) | 0.7KB | SiteVantage は、IVION の点群・パノラマ・POI をデータソースにして、ローカル P… |
@@ -972,7 +974,7 @@
 | | 　6.2. 実装の前提 (L355) | 1.6KB | 置き場はリポジトリ直下の site-vantage/、構成は Electron + Angular … |
 | | 　6.3. 既知の制約 (L368) | 1.3KB | IVION が発行した refresh token を持たないセッション(Cognito の ID … |
 | | 　6.4. 本書で補った値 (L376) | 3.7KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
-| [test-functional.md](test-functional.md) | (全体) | 46.4KB | feature: site-vantage |
+| [test-functional.md](test-functional.md) | (全体) | 47.2KB | feature: site-vantage |
 | | 1. テストケース (L11) | 5.1KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
 | | 2. 前提環境 (L51) | 0.0KB |  |
 | | 　2.1. 起動(手順 L) (L53) | 2.1KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
@@ -982,17 +984,17 @@
 | | 　2.5. mmview2 の比較(手順 M) (L132) | 0.8KB | 環境 dev-default の mmview2 に docs/testing/README.md … |
 | | 　2.6. 作業フォルダと後片付け (L138) | 0.4KB | 各ケースは temp/site-vantage-ft/<ケース ID/ を作り、user-data … |
 | | 　2.7. キャッシュとオフライン(FT-200〜FT-253) (L144) | 2.8KB | 口 C: メインの evaluate で __siteVantageTest.cacheStats(… |
-| | 　2.8. クロップの試験(FT-400〜FT-422) (L158) | 2.3KB | 見本は site-vantage/e2e/crop.spec.ts。 |
-| | 　2.9. メッシュ化の試験(FT-1100〜FT-1149) (L170) | 3.6KB | 見本は site-vantage/e2e/mesh.spec.ts。正常系の基本だけを置き、異常系・… |
-| | 　2.10. タイル化メッシュの試験(FT-1300〜FT-1349) (L187) | 1.3KB | 見本は site-vantage/e2e/mesh-tiled.spec.ts。偽 IVION のサ… |
-| | 　2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449) (L198) | 4.6KB | 部屋の点: site-vantage/inference で python -m tests.bim… |
-| | 　2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549) (L217) | 4.5KB | 見本は site-vantage/e2e/pano-map.spec.ts。 |
-| | 　2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649) (L230) | 1.4KB | 見本は site-vantage/e2e/dollhouse.spec.ts(偽)と site-va… |
-| | 　2.14. 右パネルの右ツールバーの試験(FT-1700〜FT-1749) (L239) | 1.3KB | 見本は site-vantage/e2e/right-toolbar.spec.ts。 |
-| | 　2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849) (L247) | 1.0KB | 見本は site-vantage/e2e/left-toolbar.spec.ts。 |
-| | 　2.16. POI の表示の木の試験(FT-2000〜FT-2019) (L255) | 0.8KB | 見本は site-vantage/e2e/poi-tree.spec.ts(FT-2003 は e2… |
-| | 3. 方針 (L263) | 2.2KB | 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・user-data のファイルを判… |
-| | 4. 最新の実施状況 (L274) | 0.8KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
+| | 　2.8. クロップの試験(FT-400〜FT-426) (L158) | 3.1KB | 見本は site-vantage/e2e/crop.spec.ts。 |
+| | 　2.9. メッシュ化の試験(FT-1100〜FT-1149) (L171) | 3.6KB | 見本は site-vantage/e2e/mesh.spec.ts。正常系の基本だけを置き、異常系・… |
+| | 　2.10. タイル化メッシュの試験(FT-1300〜FT-1349) (L188) | 1.3KB | 見本は site-vantage/e2e/mesh-tiled.spec.ts。偽 IVION のサ… |
+| | 　2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449) (L199) | 4.6KB | 部屋の点: site-vantage/inference で python -m tests.bim… |
+| | 　2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549) (L218) | 4.5KB | 見本は site-vantage/e2e/pano-map.spec.ts。 |
+| | 　2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649) (L231) | 1.4KB | 見本は site-vantage/e2e/dollhouse.spec.ts(偽)と site-va… |
+| | 　2.14. 右パネルの右ツールバーの試験(FT-1700〜FT-1749) (L240) | 1.3KB | 見本は site-vantage/e2e/right-toolbar.spec.ts。 |
+| | 　2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849) (L248) | 1.0KB | 見本は site-vantage/e2e/left-toolbar.spec.ts。 |
+| | 　2.16. POI の表示の木の試験(FT-2000〜FT-2019) (L256) | 0.8KB | 見本は site-vantage/e2e/poi-tree.spec.ts(FT-2003 は e2… |
+| | 3. 方針 (L264) | 2.2KB | 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・user-data のファイルを判… |
+| | 4. 最新の実施状況 (L275) | 0.8KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system.md](test-system.md) | (全体) | 26.6KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.7KB | ケースの正は test-system.yml と、その meta.parts のパーツ(このファイル… |
 | | 2. 前提環境 (L20) | 0.0KB |  |
@@ -1028,7 +1030,7 @@
 | [test-functional/cache.yml](test-functional/cache.yml) | 定義 | 17 | FT-200 〜 FT-216 |
 | [test-functional/cloud-settings.yml](test-functional/cloud-settings.yml) | 定義 | 5 | FT-3000 〜 FT-3004 |
 | [test-functional/crop-view.yml](test-functional/crop-view.yml) | 定義 | 4 | FT-2900 〜 FT-2903 |
-| [test-functional/crop.yml](test-functional/crop.yml) | 定義 | 24 | FT-400 〜 FT-423 |
+| [test-functional/crop.yml](test-functional/crop.yml) | 定義 | 27 | FT-400 〜 FT-426 |
 | [test-functional/dollhouse.yml](test-functional/dollhouse.yml) | 定義 | 8 | FT-1600 〜 FT-1607 |
 | [test-functional/failure-guard.yml](test-functional/failure-guard.yml) | 定義 | 19 | FT-71 〜 FT-89 |
 | [test-functional/instance-login.yml](test-functional/instance-login.yml) | 定義 | 25 | FT-17 〜 FT-41 |
@@ -1092,7 +1094,7 @@
 | [test-unit/cache.yml](test-unit/cache.yml) | 定義 | 36 | UT-400 〜 UT-W207 |
 | [test-unit/cloud-settings.yml](test-unit/cloud-settings.yml) | 定義 | 17 | UT-5900 〜 UT-5916 |
 | [test-unit/crop-orient.yml](test-unit/crop-orient.yml) | 定義 | 15 | UT-5700 〜 UT-5730 |
-| [test-unit/crop-view.yml](test-unit/crop-view.yml) | 定義 | 29 | UT-830 〜 UT-858 |
+| [test-unit/crop-view.yml](test-unit/crop-view.yml) | 定義 | 30 | UT-830 〜 UT-859 |
 | [test-unit/crop.yml](test-unit/crop.yml) | 定義 | 35 | UT-800 〜 UT-855 |
 | [test-unit/dollhouse-normals.yml](test-unit/dollhouse-normals.yml) | 定義 | 18 | UT-1061 〜 UT-W609 |
 | [test-unit/dollhouse-store.yml](test-unit/dollhouse-store.yml) | 定義 | 32 | UT-1033 〜 UT-1060 |
@@ -1102,6 +1104,7 @@
 | [test-unit/main-ivion.yml](test-unit/main-ivion.yml) | 定義 | 43 | UT-1 〜 UT-W6 |
 | [test-unit/main-points.yml](test-unit/main-points.yml) | 定義 | 52 | UT-16 〜 UT-380 |
 | [test-unit/main-store.yml](test-unit/main-store.yml) | 定義 | 28 | UT-120 〜 UT-W44 |
+| [test-unit/map-crop.yml](test-unit/map-crop.yml) | 定義 | 11 | UT-860 〜 UT-W421 |
 | [test-unit/map-fast.yml](test-unit/map-fast.yml) | 定義 | 9 | UT-4700 〜 UT-4708 |
 | [test-unit/map-poi.yml](test-unit/map-poi.yml) | 定義 | 13 | UT-5300 〜 UT-5312 |
 | [test-unit/measure-data.yml](test-unit/measure-data.yml) | 定義 | 35 | UT-1150 〜 UT-W711 |

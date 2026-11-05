@@ -15,7 +15,8 @@ import {
   pickCropCandidates,
   CORNER_HIT_PX,
   CORNER_SQUARE_PX,
-  CROP_INSIDE_TOLERANCE_M,
+  CROP_DEFAULT_SIZE,
+  cropBoxAt,
   EDGE_ON_COS,
   FACE_DOT_PX,
   FACE_HIT_PX,
@@ -29,12 +30,10 @@ import {
   cropContains,
   cropNodeMatrix,
   dragCropBox,
-  frustumCorners,
   nodeOriented,
   normalizeYaw,
   pickCropHandle,
   placeCropHandles,
-  visibleCropBox,
   type CropHandle,
   type OrientedBox,
   type PlacedCropHandle,
@@ -188,43 +187,19 @@ describe('UT-817 有向の箱の交わりは分離軸で判定し、接する箱
   });
 });
 
-describe('UT-818 入れたときの箱は視錐台とサイトの箱の共通部分を軸に沿って囲み、角は 0', () => {
-  const SITE: Box3 = { min: [0, 0, 0], max: [100, 100, 10] };
-  const visible = (c: CloudCamera, far: number): CropBox => visibleCropBox(SITE, frustumCorners(c, 1, 0.1, far));
-  const siteBox: CropBox = { center: [50, 50, 5], size: [100, 100, 10], yaw: 0 };
-  it('a. 中から +x を見る', () => {
-    const b = visible(cam([50, 50, 5], 0, 0), 20);
-    const lo = sub(b.center, mul(b.size, 0.5));
-    const hi = add(b.center, mul(b.size, 0.5));
-    close([...lo, ...hi], [50.1, 30, 0, 70, 70, 10], 1e-6);
-    expect(b.yaw).toBe(0);
-  });
-  it('b〜e はサイトの箱', () => {
-    expect(visible(cam([50, -200, 5], 90, 0), 500)).toEqual(siteBox);
-    expect(visible(cam([50, -50, 5], 270, 0), 500)).toEqual(siteBox);
-    expect(visible(cam([50, 50, 10.05], 0, 89.99), 20)).toEqual(siteBox);
-    expect(visible(cam([-19.95, 50, 5], 0, 0), 20)).toEqual(siteBox);
-  });
-});
-
 describe('UT-819 リセットの箱はサイトの箱で角 0', () => {
   it('[−10, 30] × [5, 25] × [0, 8]', () => {
     expect(cropBoxFromBounds({ min: [-10, 5, 0], max: [30, 25, 8] })).toEqual({ center: [10, 15, 4], size: [40, 20, 8], yaw: 0 });
   });
 });
 
-describe('UT-854 サイトの箱の辺が 0.1 m 未満なら、リセットと入れたときの箱はその辺を中心を保って 0.1 m へ広げる', () => {
+describe('UT-854 サイトの箱の辺が 0.1 m 未満なら、リセットの箱はその辺を中心を保って 0.1 m へ広げる', () => {
   const FLAT: Box3 = { min: [0, 0, 5], max: [10, 20, 5.04] };
   it('リセットの箱', () => {
     const b = cropBoxFromBounds(FLAT);
     close(b.center, [5, 10, 5.02], 1e-12);
     close(b.size, [10, 20, 0.1], 1e-12);
     expect(b.yaw).toBe(0);
-  });
-  it('入れたときの箱(共通部分の高さが 0.1 m に満たない)', () => {
-    const b = visibleCropBox(FLAT, frustumCorners(cam([5, 10, 30], 0, -89.99), 1, 0.1, 100));
-    close(b.center, [5, 10, 5.02], 1e-9);
-    close(b.size, [10, 20, 0.1], 1e-9);
   });
 });
 
@@ -429,26 +404,8 @@ describe('UT-828 クロップの定数の値', () => {
     expect([ARC_RADIUS_PX, ARC_SEGMENTS, ARC_HIT_PX, AXIS_HIT_PX]).toEqual([70, 16, 6, 6]);
     expect(PARALLEL_COS).toBe(0.995);
     expect(EDGE_ON_COS).toBe(Math.sqrt(1 - 0.995 * 0.995));
-    expect(CROP_INSIDE_TOLERANCE_M).toBe(0.001);
+    expect(CROP_DEFAULT_SIZE).toEqual([10, 10, 3]);
     expect([AXIS_DECIDE_PX, AXIS_TIE_COS]).toEqual([3, 0.001]);
-  });
-});
-
-describe('UT-W401 入れたときの箱の候補の 3 種のそれぞれで決まる配置', () => {
-  const lohi = (b: CropBox): number[] => [...sub(b.center, mul(b.size, 0.5)), ...add(b.center, mul(b.size, 0.5))];
-  const eye = cam([0, 0, 0], 0, 0);
-  it('a. 視錐台がサイトの箱を含む', () => {
-    const site: Box3 = { min: [40, -5, -5], max: [50, 5, 5] };
-    expect(visibleCropBox(site, frustumCorners(eye, 1, 0.1, 100))).toEqual({ center: [45, 0, 0], size: [10, 10, 10], yaw: 0 });
-  });
-  it('b. サイトの箱が視錐台を含む', () => {
-    close(lohi(visibleCropBox({ min: [-1000, -1000, -1000], max: [1000, 1000, 1000] }, frustumCorners(eye, 1, 0.1, 20))), [0.1, -20, -20, 20, 20, 20], 1e-6);
-  });
-  it('c. 辺と面の交点だけで決まる', () => {
-    close(lohi(visibleCropBox({ min: [10, -100, -100], max: [11, 100, 100] }, frustumCorners(eye, 1, 0.1, 20))), [10, -11, -11, 11, 11, 11], 1e-6);
-  });
-  it('d. 交点が面の上にちょうど載る', () => {
-    close(lohi(visibleCropBox({ min: [5, -1000, -1000], max: [20, 1000, 1000] }, frustumCorners(eye, 1, 0.1, 20))), [5, -20, -20, 20, 20, 20], 1e-6);
   });
 });
 
@@ -529,3 +486,20 @@ describe('UT-855 軸の線が当たりの内に 2 本以上あれば押した時
     expect(chooseAxisByDrag([], [100, 100], [110, 100])).toBeNull();
   });
 });
+
+describe('UT-859 cropBoxAt は中心に既定の大きさ 10 × 10 × 3 m・角 0 の箱を置き、サイトの箱を見ない', () => {
+  it('a〜c', () => {
+    for (const c of [
+      [1, 2, 3],
+      [400000, -250000, 35.5],
+      [-1000, -1000, -50],
+    ] as Vec3[]) {
+      const b = cropBoxAt(c);
+      expect(b).toEqual({ center: c, size: [10, 10, 3], yaw: 0 });
+      expect(b.size).toEqual([...CROP_DEFAULT_SIZE]);
+      expect(b.center).not.toBe(c);
+      expect(b.size).not.toBe(CROP_DEFAULT_SIZE);
+    }
+  });
+});
+
