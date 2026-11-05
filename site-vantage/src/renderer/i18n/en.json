@@ -705,29 +705,42 @@
       "simultaneous": "Transform unlocked models together"
     },
     "menu": {
-      "load": "Load 3D model",
-      "loadAtOrigin": "Load 3D model at the origin",
-      "fromLibrary": "Add from library"
+      "load": "Load CAD model",
+      "loadAtOrigin": "Load CAD model at origin",
+      "fromLibrary": "Add from CAD model library"
     },
     "place": {
-      "title": "Load 3D model",
-      "editTitle": "Edit attributes",
-      "file": "File",
-      "titleLabel": "Title *",
+      "title": "Load CAD model",
+      "editTitle": "Edit CAD Model Attributes",
+      "file": "CAD file",
+      "titleLabel": "Title",
       "memo": "Memo",
       "position": "Position",
-      "yUp": "Y-up→Z-up",
-      "origin": "Origin correction",
-      "icon": "Icon",
-      "iconDefault": "Default",
-      "iconKeep": "Keep",
-      "iconThumbnail": "Thumbnail",
-      "iconCapture": "Capture the preview",
+      "yUp": "Convert Y-up to Z-up",
+      "origin": "Bounding box origin correction",
+      "iconDefault": "Default icon",
+      "iconKeep": "Current icon (keep)",
+      "iconThumbnail": "Library thumbnail",
+      "iconCapture": "Use the preview as the icon",
       "validated": "The header check and trial load succeeded.",
-      "previewUnavailable": "The file in the storage cannot be read, so no preview is shown.",
-      "saveFirst": "There are unsaved transforms. Save them first.",
+      "previewUnavailable": "The preview cannot be shown.",
+      "saveFirst": "This model has unsaved transform changes. Save them first.",
       "submit": "Load",
-      "ok": "OK"
+      "ok": "OK",
+      "titleFromLibrary": "Add \"{name}\" from library",
+      "add": "Add",
+      "loading": "Loading...",
+      "saving": "Saving...",
+      "sectionBasic": "CAD model basic information",
+      "sectionBasicDesc": "Specify the title, category, description, permissions, and so on of the POI that stores the CAD model information.",
+      "sectionLoad": "CAD model load information",
+      "sectionLoadDesc": "Specify the position where the CAD model is saved.",
+      "sectionTransform": "CAD model transformation",
+      "sectionTransformDesc": "Specify the coordinate transformation applied after loading the CAD model.",
+      "sectionIcon": "Icon",
+      "sectionIconDesc": "Specify the POI icon shown in the 3D view, the map and the list.",
+      "iconNotReady": "Available after the preview is shown.",
+      "iconRecapture": "Capture the current view again"
     },
     "busy": {
       "verify": "Waiting for validation",
@@ -743,18 +756,18 @@
     "load": {
       "badge": "Loading CAD file",
       "progress": "{done} / {total}",
-      "errorTitle": "Load failure",
+      "errorTitle": "Failed to show the model",
       "invalid": "The file could not be parsed as a 3D model.",
-      "formatHint": "Check that the file format matches its extension."
+      "formatHint": "The file format is invalid. The file may be corrupted or not in a supported format.",
+      "close": "Close"
     },
     "preview": {
-      "edges": "Edges",
-      "axes": "Axes",
+      "edges": "Show edges",
+      "axes": "Show axes",
       "background": "Background",
-      "loading": "Loading.",
-      "failed": "The preview could not be shown.",
+      "failed": "Failed to load preview",
       "load": "Preview",
-      "label": "Preview (Z-up)"
+      "placeholder": "Select a CAD file to see a preview"
     },
     "confirm": {
       "unsavedTitle": "Unsaved changes",
@@ -796,7 +809,7 @@
       "loading": "Loading...",
       "failed": "Failed to load the CAD library",
       "empty": "No items",
-      "guide": "Drag & drop an item onto the view, or select one and use \"Add from library\" in the view context menu.",
+      "guide": "Drag & drop an item onto the view, or select one and use \"Add from CAD model library\" in the view context menu.",
       "add": "Add item",
       "edit": "Edit",
       "removeItem": "Delete",
@@ -814,19 +827,21 @@
       "removeTip": "Delete the selected CAD model library item"
     },
     "item": {
-      "addTitle": "Add item",
-      "editTitle": "Edit item",
-      "replace": "Replace",
+      "addTitle": "Register in CAD model library",
+      "editTitle": "Edit CAD model library item",
       "category": "Category",
-      "newCategory": "Create a new category",
+      "newCategory": "(Create new category)",
       "newCategoryName": "New category name",
-      "thumbnail": "Thumbnail",
-      "thumbnailPick": "Choose image",
-      "thumbnailCapture": "Capture the preview",
+      "thumbnail": "Thumbnail image (optional)",
+      "thumbnailCapture": "Use current view as thumbnail",
       "thumbnailClear": "Clear",
       "register": "Register",
       "save": "Save",
-      "conflict": "Another writer changed it first. Reload the library and try again."
+      "conflict": "Another writer changed it first. Reload the library and try again.",
+      "sectionBasic": "CAD model library basic information",
+      "sectionBasicDesc": "Specify the CAD file, title, category, and thumbnail image of the CAD model library item.",
+      "sectionTransformDesc": "Specify the initial CAD model transformation used when placing from the library.",
+      "currentFile": "Current: {name}"
     }
   },
   "cadAdd": {

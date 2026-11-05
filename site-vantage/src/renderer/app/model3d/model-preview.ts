@@ -1,7 +1,8 @@
 // ダイアログの中のプレビュー(機能設計 §13.14.2。移植元 MM `cad/cad-model-preview.ts`、描画は view/model3d/preview-engine.ts)。
-// 配置ダイアログと追加・編集ダイアログで共用する。読み込みは 3D 表示と同じ ModelLoader を通し、補正の変更は読み直さずに当て直す。
+// 配置ダイアログと追加・編集ダイアログで共用する。見た目は MM のダイアログの .preview-toolbar と cad-model-preview.ts の .preview-root を写す(機能設計 §13.27.2 #33)。
+// 読み込みは 3D 表示と同じ ModelLoader を通し、補正の変更は読み直さずに当て直す。
 // 読み込みの結果は試し読みの状態として呼び手へ渡す(検証の判定は呼び手が file-validation.ts で行う)。
-import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, effect, inject, input, output, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import type { Object3D } from 'three';
 import { I18nService } from '../../services/i18n.service.ts';
 import { type CadTrialLoadState, cadTrialLoadFailureOf, startCadTrialLoadTimer } from '../../view/model3d/file-validation.ts';
@@ -20,41 +21,52 @@ export interface PreviewSource {
   selector: 'sv-model-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="tools">
-      <button type="button" class="btn btn-sm" [class.on]="edges()" (click)="toggleEdges()">{{ i18n.t('model3d.preview.edges') }}</button>
-      <button type="button" class="btn btn-sm" [class.on]="axes()" (click)="toggleAxes()">{{ i18n.t('model3d.preview.axes') }}</button>
-      <button type="button" class="btn btn-sm" (click)="toggleBackground()">{{ i18n.t('model3d.preview.background') }}</button>
+    <!-- プレビューのツールバー(MM のダイアログの .preview-toolbar: エッジ表示・座標軸表示・背景色) -->
+    <div class="preview-toolbar">
+      <label class="check-field-inline"><input type="checkbox" data-testid="model-preview-edges" [checked]="edges()" (change)="setEdges($any($event.target).checked)" />{{ i18n.t('model3d.preview.edges') }}</label>
+      <label class="check-field-inline"><input type="checkbox" data-testid="model-preview-axes" [checked]="axes()" (change)="setAxes($any($event.target).checked)" />{{ i18n.t('model3d.preview.axes') }}</label>
+      <label class="color-field">{{ i18n.t('model3d.preview.background') }}<input type="color" data-testid="model-preview-background" [value]="background()" (input)="setBackground($any($event.target).value)" /></label>
     </div>
-    <div class="stage">
-      <canvas #canvas data-testid="model-preview-canvas"></canvas>
-      @switch (state().status) {
-        @case ('loading') {
-          <div class="overlay" data-testid="model-preview-loading">{{ i18n.t('model3d.preview.loading') }}</div>
-        }
-        @case ('failed') {
-          <div class="overlay error" data-testid="model-preview-error">{{ i18n.t('model3d.preview.failed') }}</div>
-        }
-        @case ('timeout') {
-          <div class="overlay error">{{ i18n.t('model3d.preview.failed') }}</div>
-        }
-        @case ('pending') {
-          @if (source() !== null && !autoLoad()) {
-            <div class="overlay"><button type="button" class="btn" data-testid="model-preview-load" (click)="load()">{{ i18n.t('model3d.preview.load') }}</button></div>
+    <!-- MM cad-model-preview.ts の .preview-root -->
+    <div class="preview-root">
+      <canvas #canvas class="preview-canvas" data-testid="model-preview-canvas"></canvas>
+      @if (source() === null) {
+        <div class="preview-placeholder">{{ i18n.t('model3d.preview.placeholder') }}</div>
+      } @else {
+        @switch (state().status) {
+          @case ('loading') {
+            <div class="preview-overlay" data-testid="model-preview-loading">
+              <svg class="spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 11a8 8 0 1 0-2.3 6.3" /></svg>
+            </div>
+          }
+          @case ('failed') {
+            <div class="preview-overlay preview-error" data-testid="model-preview-error"><span>{{ i18n.t('model3d.preview.failed') }}</span></div>
+          }
+          @case ('timeout') {
+            <div class="preview-overlay preview-error"><span>{{ i18n.t('model3d.preview.failed') }}</span></div>
+          }
+          @case ('pending') {
+            @if (!autoLoad()) {
+              <div class="preview-placeholder"><button type="button" class="btn btn-sm" data-testid="model-preview-load" (click)="load()">{{ i18n.t('model3d.preview.load') }}</button></div>
+            }
           }
         }
       }
-      <span class="label">{{ i18n.t('model3d.preview.label') }}</span>
     </div>
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-    .tools { display: flex; gap: 4px; }
-    .on { color: var(--accent); border-color: var(--accent); }
-    .stage { position: relative; flex: 1; min-height: 240px; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
-    canvas { display: block; width: 100%; height: 100%; }
-    .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 12px; font-size: 12px; color: #fff; text-align: center; background: rgba(0, 0, 0, 0.25); }
-    .overlay.error { color: #fff; background: rgba(160, 0, 0, 0.45); }
-    .label { position: absolute; left: 6px; bottom: 4px; font-size: 11px; color: #ccc; pointer-events: none; }
+    :host { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .preview-toolbar { flex: none; display: flex; align-items: center; gap: 16px; }
+    .check-field-inline { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
+    .color-field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .color-field input[type='color'] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
+    .preview-root { position: relative; flex: 1; min-height: 0; border-radius: 6px; overflow: hidden; background: var(--hover-bg); }
+    .preview-canvas { display: block; width: 100%; height: 100%; }
+    .preview-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); background: color-mix(in srgb, var(--hover-bg) 70%, transparent); }
+    .preview-error { padding: 0 12px; font-size: 12px; color: #d1242f; text-align: center; }
+    .preview-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 12px; background: var(--hover-bg); }
+    .spinner { width: 24px; height: 24px; animation: preview-spin 0.8s linear infinite; }
+    @keyframes preview-spin { to { transform: rotate(360deg); } }
   `,
 })
 export class ModelPreview implements OnDestroy {
@@ -69,8 +81,11 @@ export class ModelPreview implements OnDestroy {
   readonly trial = output<CadTrialLoadState>();
   protected readonly state = signal<CadTrialLoadState>({ status: 'pending' });
   protected readonly edges = signal(false);
-  protected readonly axes = signal(false);
-  #background = 0;
+  /** 座標軸の既定は ON、背景色の既定は #4d4d4d(MM `previewShowAxes`・`previewBackgroundColor`)。 */
+  protected readonly axes = signal(true);
+  protected readonly background = signal<string>(PREVIEW_BACKGROUNDS[0]);
+  /** 読み込み済み(呼び手のアイコンの選択の可否に使う)。 */
+  readonly loaded = computed(() => this.state().status === 'loaded');
   #engine: PreviewEngine | null = null;
   #abort: AbortController | null = null;
   #stopTimer: () => void = () => undefined;
@@ -79,6 +94,8 @@ export class ModelPreview implements OnDestroy {
     afterNextRender(() => {
       try {
         this.#engine = new PreviewEngine(this.canvas().nativeElement);
+        this.#engine.setAxes(this.axes());
+        this.#engine.setBackground(this.background());
       } catch {
         this.#engine = null;
       }
@@ -143,19 +160,19 @@ export class ModelPreview implements OnDestroy {
     return this.#engine?.takeContent() ?? null;
   }
 
-  protected toggleEdges(): void {
-    this.edges.update((v) => !v);
-    this.#engine?.setEdges(this.edges());
+  protected setEdges(show: boolean): void {
+    this.edges.set(show);
+    this.#engine?.setEdges(show);
   }
 
-  protected toggleAxes(): void {
-    this.axes.update((v) => !v);
-    this.#engine?.setAxes(this.axes());
+  protected setAxes(show: boolean): void {
+    this.axes.set(show);
+    this.#engine?.setAxes(show);
   }
 
-  protected toggleBackground(): void {
-    this.#background = (this.#background + 1) % PREVIEW_BACKGROUNDS.length;
-    this.#engine?.setBackground(PREVIEW_BACKGROUNDS[this.#background]!);
+  protected setBackground(color: string): void {
+    this.background.set(color);
+    this.#engine?.setBackground(color);
   }
 
   #setState(state: CadTrialLoadState): void {

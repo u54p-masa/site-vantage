@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(3D モデル: mmview2 の見た目と振る舞いの写し。詳細設計 §14.14)。帯は UT-1570〜UT-1589。
+# test-unit.yml の分割パーツ(3D モデル: mmview2 の見た目と振る舞いの写し。詳細設計 §14.14)。帯は UT-1570〜UT-1590。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: model3d-ui.ts は純関数として直接呼ぶ。部品は TestBed を使わず、原文と辞書を join(process.cwd(), '<パス>') から読んで照合する(方針 4・6)。mmview2 の辞書は ../ng-apps/projects/mmview2/public/i18n/ を読む。
 cases:
@@ -209,3 +209,68 @@ cases:
     implemented: true
     input: "model3d-icon.ts の原文"
     expected: "viewBox=\"0 0 24 24\"・aria-hidden を持ち、線幅は M3D_ICON_STROKE が無ければ 1.8、ホストが pointer-events: none"
+
+  - id: UT-1586
+    type: blackbox
+    title: "配置ダイアログの原文は mmview2 の見出しの行・2 列・4 節の構成と、アイコンの撮影と撮り直しを持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/place-dialog.ts"
+    design_ref: "detailed-design.md §14.14.10、functional-design.md §13.27.2"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    implemented: true
+    input: "place-dialog.ts の原文"
+    expected: "dialog-header(題・spacer・place-cancel・place-submit)→ dialog-columns → form-column → section が 4 つ(sectionBasic・sectionLoad・sectionTransform・sectionIcon)→ preview-column の順。メモが textarea、place-icon-recapture が在り、btn-row が無い"
+
+  - id: UT-1587
+    type: blackbox
+    title: "アイテムの追加・編集ダイアログの原文は mmview2 の見出しの行・2 節・サムネイルの並びを持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/item-dialog.ts"
+    design_ref: "detailed-design.md §14.14.10"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    implemented: true
+    input: "item-dialog.ts の原文"
+    expected: "dialog-header(item-cancel・item-submit)→ form-column の 2 節(sectionBasic・sectionTransform)→ preview-column。item-replace・item-thumbnail-capture・item-thumbnail-file・thumbnail-preview(96px)が在り、btn-row が無い"
+
+  - id: UT-1588
+    type: blackbox
+    title: "読み込みのエラーのダイアログとプレビューの原文は mmview2 の構成と CSS を持つ"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/model3d/load-error-dialog.ts・model-preview.ts"
+    design_ref: "detailed-design.md §14.14.10"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    implemented: true
+    input: "load-error-dialog.ts・model-preview.ts の原文"
+    expected: "エラーは model-name・error-guide・pre.error-detail(#d1242f)・塗りの閉じる。プレビューは preview-toolbar(チェック 2 つと type=color)・preview-root・preview-overlay・preview-placeholder を持ち、座標軸の既定が true で、札 model3d.preview.label が無い"
+
+  - id: UT-1589
+    type: blackbox
+    title: "ダイアログ・プレビュー・メニューの辞書の値が mmview2 と同じで、一覧のスクロールで行の拡大を閉じる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/i18n/ja.json・en.json・app/model3d/model3d-panel.ts・model3d-row.ts"
+    design_ref: "detailed-design.md §14.14.10"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    implemented: true
+    input: "SiteVantage と mmview2 の ja.json・en.json、区画と行の原文"
+    expected: "§14.14.10 の表の対の値が一致し、消したキーが無い。model3d.library.guide が cad.placeHint と同じ。一覧の (scroll) が listScrolled を増やし、行がそれで拡大を閉じる"
+
+  - id: UT-1590
+    type: blackbox
+    title: "アイコンを付けて置いた行は、置いた直後と同じ版の読み直しの後もアイコンを持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/placement-catalog.service.ts の place"
+    design_ref: "functional-design.md §13.27.3"
+    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    implemented: true
+    input: "アイコンの bytes 付き / null で place。読み直しは同じ版 v2 の記録を返す"
+    expected: "record.hasIcon が付き = true・なし = false で、読み直しの後も変わらない"

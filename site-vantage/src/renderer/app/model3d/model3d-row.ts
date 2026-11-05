@@ -2,12 +2,13 @@
 // チェック・28 px の丸いアイコン(1 秒指すと元の大きさで拡大)・タイトルと未保存の印・メモ、右端に参照アイテム・ロック・表示・属性編集のアイコンのボタン。
 // 行の中のボタンとチェックは選択を変えない。読み込み中は半透明にして回る印を重ね、読み込みの失敗は赤の覆いと詳細・閉じるを、閉じるまで残す。
 // 同時変形が ON のとき、表示中でロックを外した行に参照アイテムの印と左端の帯を出す(詳細設計 §14.8.7。MM の行のリファレンストグル)。
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { I18nService } from '../../services/i18n.service.ts';
 import { NO_IMAGE_URL } from '../../services/library-catalog.service.ts';
 import { Model3dStorageService } from '../../services/model3d-storage.service.ts';
 import type { SceneRow } from '../../services/model3d-scene.service.ts';
 import { Model3dIcon } from './model3d-icon.ts';
+import { Model3dUiState } from './model3d-ops-panel.ts';
 
 /** アイコンを指してから拡大するまで(MM と同じ 1 秒)。 */
 const ICON_ZOOM_DELAY_MS = 1000;
@@ -193,6 +194,12 @@ export class Model3dRow {
     });
     effect(() => {
       if (this.row().load !== 'failed') this.errorClosed.set(false);
+    });
+    // 区画の一覧をスクロールしたら拡大を閉じる(MM `(scroll)="iconZoom.hide()"`)。
+    const ui = inject(Model3dUiState);
+    effect(() => {
+      ui.listScrolled();
+      untracked(() => this.zoomHide());
     });
     inject(DestroyRef).onDestroy(() => this.zoomHide());
   }

@@ -1,8 +1,8 @@
 // 配置ダイアログと属性編集(機能設計 §13.12.1・§13.12.2。移植元 MM `cad/load-cad-model-dialog.ts` からカテゴリ・グループ・cad-draw を除いた)。
-// 左に入力、右にプレビュー。ローカルのファイルはヘッダ検査を開いた時点で行い、試し読みはプレビューの読み込みで兼ねる。
+// 見た目は MM の見出しの行(題・キャンセル・確定)・4 節(基本情報・読込情報・変換・アイコン)・2 列の CSS を写す(機能設計 §13.27.2 #25)。左に入力、右にプレビュー。ローカルのファイルはヘッダ検査を開いた時点で行い、試し読みはプレビューの読み込みで兼ねる。
 // 自動プレビューが OFF のまま読込を押したら、画面に出さない試し読みをしてから置く(REQ-100)。
 // 読込で記録の中身を組み、置く処理(PlacementCatalogService.place)へ渡して閉じる。進みは 3D 表示の処理中の札が出す。
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { MODEL3D_LIMITS, type PlacementAttribute, type PlacementInput, type Point3 } from '../../../shared/model3d-api.ts';
 import { I18nService } from '../../services/i18n.service.ts';
 import type { LibraryItemView } from '../../services/library-catalog.service.ts';
@@ -59,91 +59,147 @@ type IconChoice = 'default' | 'thumbnail' | 'capture';
   template: `
     @let req = request();
     <div class="modal-backdrop" (pointerdown)="closed.emit()"></div>
-    <div class="modal wide" role="dialog" aria-modal="true" data-testid="place-dialog">
-      <h2 class="modal-title">{{ i18n.t(req.type === 'edit' ? 'model3d.place.editTitle' : 'model3d.place.title') }}</h2>
-      <div class="cols">
-        <div class="form">
-          <div class="field"><span class="name">{{ i18n.t('model3d.place.file') }}</span><span data-testid="place-file">{{ fileLabel() }}</span></div>
-          <label class="field">
-            <span class="name">{{ i18n.t('model3d.place.titleLabel') }}</span>
-            <input type="text" data-testid="place-title" [value]="title()" (input)="title.set($any($event.target).value)" />
-          </label>
-          <label class="field">
-            <span class="name">{{ i18n.t('model3d.place.memo') }}</span>
-            <input type="text" data-testid="place-memo" [value]="memo()" (input)="memo.set($any($event.target).value)" />
-          </label>
-          @if (req.type !== 'edit') {
-            <div class="field">
-              <span class="name">{{ i18n.t('model3d.place.position') }}</span>
-              @for (a of axes; track a) {
-                <span class="axis">{{ a.toUpperCase() }}</span>
-                <input type="number" class="num" step="0.001" [attr.data-testid]="'place-pos-' + a" [value]="position()[a]" (change)="setPosition(a, $event)" />
-              }
-              <span>m</span>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" data-testid="place-dialog">
+      <!-- 見出しの行(MM load-cad-model-dialog.ts の .dialog-header: 題・キャンセル・確定) -->
+      <header class="dialog-header">
+        <h3 class="dialog-title" data-testid="place-dialog-title">{{ dialogTitle() }}</h3>
+        <div class="spacer"></div>
+        <button type="button" class="btn" data-testid="place-cancel" (click)="closed.emit()">{{ i18n.t('dialog.cancel') }}</button>
+        <button type="button" class="btn btn-primary" data-testid="place-submit" [attr.aria-disabled]="!canSubmit() || null" (click)="submit()">{{ submitLabel() }}</button>
+      </header>
+      <div class="dialog-columns">
+        <div class="dialog-body form-column">
+          <section class="section">
+            <h4 class="section-title">{{ i18n.t('model3d.place.sectionBasic') }}</h4>
+            <p class="section-desc">{{ i18n.t('model3d.place.sectionBasicDesc') }}</p>
+            <div class="section-fields">
+              <label class="field">
+                {{ i18n.t('model3d.place.titleLabel') }}
+                <input type="text" data-testid="place-title" [value]="title()" (input)="title.set($any($event.target).value)" />
+              </label>
+              <div class="field">
+                {{ i18n.t('model3d.place.file') }}
+                <span class="current-file" data-testid="place-file">{{ fileLabel() }}</span>
+              </div>
+              <label class="field">
+                {{ i18n.t('model3d.place.memo') }}
+                <textarea rows="3" data-testid="place-memo" [value]="memo()" (input)="memo.set($any($event.target).value)"></textarea>
+              </label>
             </div>
+          </section>
+          @if (req.type !== 'edit') {
+            <section class="section">
+              <h4 class="section-title">{{ i18n.t('model3d.place.sectionLoad') }}</h4>
+              <p class="section-desc">{{ i18n.t('model3d.place.sectionLoadDesc') }}</p>
+              <div class="section-fields">
+                <div class="field">
+                  {{ i18n.t('model3d.place.position') }}
+                  <div class="coords">
+                    @for (a of axes; track a) {
+                      <label class="coord">{{ a.toUpperCase() }}:<input type="number" step="0.01" [attr.data-testid]="'place-pos-' + a" [value]="position()[a]" (change)="setPosition(a, $event)" /></label>
+                    }
+                  </div>
+                </div>
+              </div>
+            </section>
           }
-          <label class="field">
-            <span class="name">{{ i18n.t('model3d.place.yUp') }}</span>
-            <input type="checkbox" data-testid="place-yup" [checked]="yUp()" (change)="yUp.set($any($event.target).checked)" />
-          </label>
-          <label class="field">
-            <span class="name">{{ i18n.t('model3d.place.origin') }}</span>
-            <select data-testid="place-origin" (change)="origin.set($any($event.target).value)">
-              @for (o of origins; track o.choice) {
-                <option [value]="o.choice" [selected]="origin() === o.choice">{{ i18n.t(o.labelKey) }}</option>
+          <section class="section">
+            <h4 class="section-title">{{ i18n.t('model3d.place.sectionTransform') }}</h4>
+            <p class="section-desc">{{ i18n.t('model3d.place.sectionTransformDesc') }}</p>
+            <div class="section-fields">
+              <label class="check-field"><input type="checkbox" data-testid="place-yup" [checked]="yUp()" (change)="yUp.set($any($event.target).checked)" />{{ i18n.t('model3d.place.yUp') }}</label>
+              <label class="field">
+                {{ i18n.t('model3d.place.origin') }}
+                <select data-testid="place-origin" (change)="origin.set($any($event.target).value)">
+                  @for (o of origins; track o.choice) {
+                    <option [value]="o.choice" [selected]="origin() === o.choice">{{ i18n.t(o.labelKey) }}</option>
+                  }
+                </select>
+              </label>
+            </div>
+          </section>
+          <section class="section">
+            <h4 class="section-title">{{ i18n.t('model3d.place.sectionIcon') }}</h4>
+            <p class="section-desc">{{ i18n.t('model3d.place.sectionIconDesc') }}</p>
+            <div class="section-fields">
+              <label class="check-field icon-choice"><input type="radio" name="sv-place-icon" data-testid="place-icon-default" [checked]="icon() === 'default'" (change)="selectIcon('default')" />{{ i18n.t(req.type === 'edit' ? 'model3d.place.iconKeep' : 'model3d.place.iconDefault') }}</label>
+              @if (thumbnailName() !== null) {
+                <label class="check-field icon-choice"><input type="radio" name="sv-place-icon" data-testid="place-icon-thumbnail" [checked]="icon() === 'thumbnail'" (change)="selectIcon('thumbnail')" />{{ i18n.t('model3d.place.iconThumbnail') }}</label>
               }
-            </select>
-          </label>
-          <div class="field">
-            <span class="name">{{ i18n.t('model3d.place.icon') }}</span>
-            <label><input type="radio" name="sv-place-icon" [checked]="icon() === 'default'" (change)="icon.set('default')" />{{ i18n.t(req.type === 'edit' ? 'model3d.place.iconKeep' : 'model3d.place.iconDefault') }}</label>
-            @if (thumbnailName() !== null) {
-              <label><input type="radio" name="sv-place-icon" [checked]="icon() === 'thumbnail'" (change)="icon.set('thumbnail')" />{{ i18n.t('model3d.place.iconThumbnail') }}</label>
-            }
-            <label><input type="radio" name="sv-place-icon" data-testid="place-icon-capture" [checked]="icon() === 'capture'" (change)="icon.set('capture')" />{{ i18n.t('model3d.place.iconCapture') }}</label>
-          </div>
+              <label class="check-field icon-choice"><input type="radio" name="sv-place-icon" data-testid="place-icon-capture" [checked]="icon() === 'capture'" [disabled]="!previewLoaded()" (change)="selectIcon('capture')" />{{ i18n.t('model3d.place.iconCapture') }}</label>
+              @if (!previewLoaded()) {
+                <div class="icon-hint">{{ i18n.t('model3d.place.iconNotReady') }}</div>
+              }
+              @if (icon() === 'capture') {
+                <div class="icon-capture">
+                  @if (capturedUrl(); as url) {
+                    <img class="icon-sample icon-sample-captured" data-testid="place-icon-sample" [src]="url" alt="" />
+                  }
+                  <button type="button" class="btn btn-sm" data-testid="place-icon-recapture" [attr.aria-disabled]="!previewLoaded() || running() || null" (click)="recapture()">{{ i18n.t('model3d.place.iconRecapture') }}</button>
+                </div>
+              }
+            </div>
+          </section>
+          @if (req.type === 'edit' && req.row.dirty) {
+            <div class="error-text">{{ i18n.t('model3d.place.saveFirst') }}</div>
+          }
           @if (validation(); as v) {
-            <div class="validation" [class.error]="v.error" data-testid="place-validation">
-              <div>{{ text(v.message) }}</div>
-              @if (v.message.description; as d) {
-                <div class="desc">{{ describe(v.message) }}</div>
+            <div class="validation-message" data-testid="place-validation">
+              <div [class]="v.error ? 'error-text' : 'validation-text'">{{ text(v.message) }}</div>
+              @if (v.message.description) {
+                <div class="error-text validation-desc">{{ describe(v.message) }}</div>
               }
             </div>
           } @else if (validated()) {
-            <div class="validation ok" data-testid="place-validation">{{ i18n.t('model3d.place.validated') }}</div>
+            <div class="validation-text" data-testid="place-validation">{{ i18n.t('model3d.place.validated') }}</div>
           }
           @if (sourceError(); as e) {
-            <div class="validation error">{{ i18n.t(e) }}</div>
-          }
-          @if (req.type === 'edit' && req.row.dirty) {
-            <div class="validation error">{{ i18n.t('model3d.place.saveFirst') }}</div>
+            <div class="error-text">{{ i18n.t(e) }}</div>
           }
           @if (submitError(); as e) {
-            <div class="validation error" data-testid="place-error">{{ i18n.t(e) }}</div>
+            <div class="error-text" data-testid="place-error">{{ i18n.t(e) }}</div>
           }
         </div>
-        <sv-model-preview class="preview" [source]="previewSource()" [corrections]="corrections()" [autoLoad]="autoPreview()" (trial)="trial.set($event)" />
-      </div>
-      <div class="btn-row">
-        <button type="button" class="btn" data-testid="place-cancel" (click)="closed.emit()">{{ i18n.t('dialog.cancel') }}</button>
-        <button type="button" class="btn btn-primary" data-testid="place-submit" [disabled]="!canSubmit()" (click)="submit()">{{ i18n.t(req.type === 'edit' ? 'model3d.place.ok' : 'model3d.place.submit') }}</button>
+        <div class="preview-column">
+          <sv-model-preview class="big-preview" [source]="previewSource()" [corrections]="corrections()" [autoLoad]="autoPreview()" (trial)="trial.set($event)" />
+        </div>
       </div>
     </div>
   `,
   styles: `
-    .wide { width: min(880px, calc(100vw - 32px)); max-width: none; }
-    .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-    .form { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
-    .field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .name { flex: none; width: 90px; color: var(--muted); }
-    .field input[type='text'], select { flex: 1; min-width: 0; padding: 3px 6px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
-    .num { width: 80px; padding: 3px 4px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
-    .axis { font-weight: 600; }
-    .validation { padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; }
-    .validation.ok { color: var(--state-success-text, var(--app-fg)); border-color: var(--state-success, var(--border)); }
-    .validation.error { color: var(--state-danger-text); border-color: var(--state-danger); }
-    .desc { margin-top: 4px; font-size: 11px; color: var(--muted); }
-    .preview { min-height: 300px; }
+    /* MM load-cad-model-dialog.ts の styles を写す */
+    .modal-wide { width: 900px; max-width: calc(100vw - 32px); max-height: 90vh; }
+    .dialog-header { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+    .dialog-title { margin: 0; font-size: 15px; font-weight: 600; }
+    .spacer { flex: 1; }
+    .dialog-columns { display: flex; gap: 20px; align-items: stretch; overflow: hidden; max-height: calc(90vh - 70px); }
+    .form-column { flex: 0 0 420px; min-width: 0; overflow-y: auto; padding-right: 4px; }
+    .preview-column { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; height: 480px; }
+    .big-preview { flex: 1; min-height: 0; }
+    .dialog-body { display: flex; flex-direction: column; gap: 8px; }
+    .section { display: flex; flex-direction: column; }
+    .section-title { margin: 0 0 6px; font-size: 13px; }
+    .section-desc { margin: 0 0 8px; font-size: 11px; color: var(--muted); }
+    .section-fields { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+    .field input[type='text'], .field input[type='number'], .field select, .field textarea { padding: 6px 8px; font-size: 13px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--border); border-radius: 4px; font-family: inherit; }
+    .field textarea { resize: vertical; }
+    .current-file { font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .coords { display: flex; gap: 12px; }
+    .coord { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+    .coord input { width: 100px; padding: 5px 7px; font-size: 12px; text-align: right; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--border); border-radius: 4px; }
+    .check-field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
+    .check-field input[type='checkbox'] { width: 16px; height: 16px; accent-color: #f0883e; }
+    .validation-text { margin-top: 8px; font-size: 12px; color: var(--muted); }
+    .error-text { margin-top: 8px; font-size: 12px; color: #d1242f; }
+    .error-text.validation-desc { margin-top: 2px; }
+    .icon-sample { width: 24px; height: 24px; object-fit: contain; flex: none; }
+    .icon-sample-captured { width: 48px; height: 48px; background: var(--hover-bg); border-radius: 4px; }
+    .icon-hint { margin: -4px 0 0 22px; font-size: 11px; color: var(--muted); }
+    .icon-capture { display: flex; align-items: center; gap: 8px; margin-left: 22px; }
+    .btn[aria-disabled='true'] { opacity: 0.5; cursor: default; }
+    .btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+    .btn-primary:focus-visible { box-shadow: inset 0 0 0 2px var(--surface); }
   `,
 })
 export class PlaceDialog {
@@ -172,6 +228,23 @@ export class PlaceDialog {
   protected readonly submitError = signal<string | null>(null);
   protected readonly running = signal(false);
   protected readonly autoPreview = computed(() => this.#settings.settings().model3d.autoPreview);
+  /** プレビューを読み終えた(「プレビューをアイコンにする」を選べる。MM `previewLoaded`)。 */
+  protected readonly previewLoaded = computed(() => this.preview()?.loaded() ?? false);
+  /** 「プレビューをアイコンにする」で撮った絵(MM `capturedIcon`)。 */
+  protected readonly captured = signal<Uint8Array | null>(null);
+  protected readonly capturedUrl = signal<string | null>(null);
+  protected readonly dialogTitle = computed(() => {
+    const r = this.request();
+    if (r.type === 'edit') return this.i18n.t('model3d.place.editTitle');
+    if (r.type === 'library') return this.i18n.t('model3d.place.titleFromLibrary', { name: r.item.content.title || r.item.content.fileName });
+    return this.i18n.t('model3d.place.title');
+  });
+  protected readonly submitLabel = computed(() => {
+    const r = this.request();
+    if (this.running()) return this.i18n.t(r.type === 'edit' ? 'model3d.place.saving' : 'model3d.place.loading');
+    if (r.type === 'edit') return this.i18n.t('model3d.place.ok');
+    return this.i18n.t(r.type === 'library' ? 'model3d.place.add' : 'model3d.place.submit');
+  });
 
   protected readonly fileName = computed(() => {
     const r = this.request();
@@ -221,11 +294,41 @@ export class PlaceDialog {
       const r = this.request();
       untracked(() => void this.#open(r));
     });
+    // 撮ったあとにプレビューが外れたら(ファイルの読み直し)、撮った絵を捨てる。
+    effect(() => {
+      if (!this.previewLoaded()) untracked(() => this.#setCaptured(null));
+    });
+    inject(DestroyRef).onDestroy(() => this.#setCaptured(null));
+  }
+
+  #setCaptured(png: Uint8Array | null): void {
+    const old = this.capturedUrl();
+    if (old !== null) URL.revokeObjectURL(old);
+    this.captured.set(png);
+    this.capturedUrl.set(png === null ? null : URL.createObjectURL(new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' })));
+  }
+
+  /** アイコンの選択。「プレビューをアイコンにする」は選んだ時点で今の表示を撮る(MM `selectIconChoice`)。 */
+  protected selectIcon(choice: IconChoice): void {
+    this.icon.set(choice);
+    if (choice === 'capture' && this.captured() === null) void this.recapture();
+  }
+
+  /** 今の表示で撮り直す。 */
+  protected async recapture(): Promise<void> {
+    if (!this.previewLoaded() || this.running()) return;
+    this.#setCaptured((await this.preview()?.capture()) ?? null);
+  }
+
+  /** 確定で使うアイコンの絵(撮っていなければ今撮る)。 */
+  async #capturedIcon(): Promise<Uint8Array | null> {
+    return this.captured() ?? (await this.preview()?.capture()) ?? null;
   }
 
   async #open(r: PlaceDialogRequest): Promise<void> {
     this.submitError.set(null);
     this.sourceError.set(null);
+    this.#setCaptured(null);
     this.trial.set({ status: 'pending' });
     if (r.type === 'local') {
       const ext = fileNameExtension(r.file.name);
@@ -357,7 +460,7 @@ export class PlaceDialog {
     let icon: PlaceRequest['icon'] = null;
     const choice = this.icon();
     if (choice === 'capture') {
-      const png = (await this.preview()?.capture()) ?? null;
+      const png = await this.#capturedIcon();
       icon = png === null ? null : { type: 'bytes', bytes: png };
     } else if (choice === 'thumbnail' && r.type === 'library' && r.item.content.thumbnailFileName !== null) {
       icon = { type: 'copy', from: { area: 'library', itemId: r.item.id, name: r.item.content.thumbnailFileName } };
@@ -372,7 +475,7 @@ export class PlaceDialog {
   async #submitEdit(row: SceneRow): Promise<void> {
     const c = this.corrections();
     let icon: Uint8Array | undefined;
-    if (this.icon() === 'capture') icon = (await this.preview()?.capture()) ?? undefined;
+    if (this.icon() === 'capture') icon = (await this.#capturedIcon()) ?? undefined;
     const result = await this.#catalog.editAttributes(row.id, {
       title: this.title().trim(),
       description: this.memo(),

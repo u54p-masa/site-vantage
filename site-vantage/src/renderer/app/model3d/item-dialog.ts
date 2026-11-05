@@ -1,4 +1,4 @@
-// アイテムの追加・編集ダイアログ(機能設計 §13.14.1。移植元 MM `cad/add-cad-item-dialog.ts`)。
+// アイテムの追加・編集ダイアログ(機能設計 §13.14.1・§13.27.2 #26。移植元 MM `cad/add-cad-item-dialog.ts` の見出しの行・2 節・CSS)。
 // 追加は OS のファイルの選択で受け付けたファイルで開く。編集は選んだアイテムで開き、既存のファイルを保存先から読んでプレビューする(読めなくても編集できる)。
 // 登録・保存は処理中でなく、カテゴリが決まり、検証に失敗していないときに押せる(REQ-126)。失敗はダイアログの中に出して閉じない。
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
@@ -52,103 +52,123 @@ async function toThumbnailPng(file: Blob): Promise<Uint8Array | null> {
   template: `
     @let req = request();
     <div class="modal-backdrop" (pointerdown)="close()"></div>
-    <div class="modal wide" role="dialog" aria-modal="true" data-testid="item-dialog">
-      <h2 class="modal-title">{{ i18n.t(req.type === 'add' ? 'model3d.item.addTitle' : 'model3d.item.editTitle') }}</h2>
-      <div class="cols">
-        <div class="form">
-          <div class="field">
-            <span class="name">{{ i18n.t('model3d.place.file') }}</span>
-            <span data-testid="item-file">{{ fileLabel() }}</span>
-            @if (req.type === 'edit') {
-              <button type="button" class="btn btn-sm" (click)="replaceInput.click()">{{ i18n.t('model3d.item.replace') }}</button>
-              <input #replaceInput type="file" hidden [accept]="accept" (change)="onReplace($event)" />
-            }
-          </div>
-          <label class="field">
-            <span class="name">{{ i18n.t('model3d.place.titleLabel') }}</span>
-            <input type="text" data-testid="item-title" [value]="title()" (input)="title.set($any($event.target).value)" />
-          </label>
-          <label class="field">
-            <span class="name">{{ i18n.t('model3d.item.category') }}</span>
-            <select data-testid="item-category" (change)="category.set($any($event.target).value)">
-              @for (c of library.categories(); track c) {
-                <option [value]="c" [selected]="category() === c">{{ c }}</option>
-              }
-              <option [value]="newCategory" [selected]="category() === newCategory">{{ i18n.t('model3d.item.newCategory') }}</option>
-            </select>
-          </label>
-          @if (category() === newCategory) {
-            <label class="field">
-              <span class="name">{{ i18n.t('model3d.item.newCategoryName') }}</span>
-              <input type="text" data-testid="item-new-category" [value]="newName()" (input)="newName.set($any($event.target).value)" />
+    <div class="modal modal-wide" role="dialog" aria-modal="true" data-testid="item-dialog">
+      <!-- 見出しの行(MM add-cad-item-dialog.ts の .dialog-header: 題・キャンセル・登録 / 保存) -->
+      <header class="dialog-header">
+        <h3 class="modal-title" data-testid="item-dialog-title">{{ i18n.t(req.type === 'add' ? 'model3d.item.addTitle' : 'model3d.item.editTitle') }}</h3>
+        <div class="spacer"></div>
+        <button type="button" class="btn" data-testid="item-cancel" [attr.aria-disabled]="running() || null" (click)="close()">{{ i18n.t('dialog.cancel') }}</button>
+        <button type="button" class="btn btn-primary" data-testid="item-submit" [attr.aria-disabled]="!canSubmit() || null" (click)="submit()">{{ i18n.t(req.type === 'add' ? 'model3d.item.register' : 'model3d.item.save') }}</button>
+      </header>
+      <div class="dialog-columns">
+        <div class="form-column">
+          <section class="section">
+            <h4 class="section-title">{{ i18n.t('model3d.item.sectionBasic') }}</h4>
+            <p class="section-desc">{{ i18n.t('model3d.item.sectionBasicDesc') }}</p>
+            <label class="form-field">
+              {{ i18n.t('model3d.place.titleLabel') }}
+              <input type="text" data-testid="item-title" [value]="title()" (input)="title.set($any($event.target).value)" />
             </label>
-            @if (newNameExists()) {
-              <div class="validation error">{{ i18n.t('model3d.library.nameExists') }}</div>
+            <label class="form-field">
+              {{ i18n.t('model3d.item.category') }}
+              <select data-testid="item-category" (change)="category.set($any($event.target).value)">
+                @for (c of library.categories(); track c) {
+                  <option [value]="c" [selected]="category() === c">{{ c }}</option>
+                }
+                <option [value]="newCategory" [selected]="category() === newCategory">{{ i18n.t('model3d.item.newCategory') }}</option>
+              </select>
+            </label>
+            @if (category() === newCategory) {
+              <label class="form-field">
+                {{ i18n.t('model3d.item.newCategoryName') }}
+                <input type="text" data-testid="item-new-category" [value]="newName()" (input)="newName.set($any($event.target).value)" />
+              </label>
+              @if (newNameExists()) {
+                <div class="error-text name-exists">{{ i18n.t('model3d.library.nameExists') }}</div>
+              }
             }
-          }
-          <label class="field">
-            <span class="name">{{ i18n.t('model3d.place.yUp') }}</span>
-            <input type="checkbox" [checked]="yUp()" (change)="yUp.set($any($event.target).checked)" />
-          </label>
-          <label class="field">
-            <span class="name">{{ i18n.t('model3d.place.origin') }}</span>
-            <select (change)="origin.set($any($event.target).value)">
-              @for (o of origins; track o.choice) {
-                <option [value]="o.choice" [selected]="origin() === o.choice">{{ i18n.t(o.labelKey) }}</option>
+            <div class="form-field">
+              {{ i18n.t('model3d.place.file') }}
+              @if (req.type === 'edit') {
+                <span class="current-file">{{ i18n.t('model3d.item.currentFile', { name: req.item.content.fileName }) }}</span>
+                <input type="file" data-testid="item-replace" [accept]="accept" [disabled]="running()" (change)="onReplace($event)" />
               }
-            </select>
-          </label>
-          <div class="field">
-            <span class="name">{{ i18n.t('model3d.item.thumbnail') }}</span>
-            <span class="thumb">
+              <span class="current-file" data-testid="item-file">{{ fileLabel() }}</span>
+            </div>
+            <div class="form-field">
+              {{ i18n.t('model3d.item.thumbnail') }}
+              @if (previewLoaded()) {
+                <button type="button" class="btn btn-sm thumb-capture" data-testid="item-thumbnail-capture" (click)="capture()">{{ i18n.t('model3d.item.thumbnailCapture') }}</button>
+              }
+              <input type="file" accept="image/*" data-testid="item-thumbnail-file" (change)="onImage($event)" />
               @if (thumbUrl(); as u) {
-                <img [src]="u" alt="" />
+                <img class="thumbnail-preview" data-testid="item-thumbnail-preview" [src]="u" alt="" />
+                <button type="button" class="btn btn-sm thumb-clear" data-testid="item-thumbnail-clear" (click)="clearThumbnail()">{{ i18n.t('model3d.item.thumbnailClear') }}</button>
               }
-            </span>
-            <button type="button" class="btn btn-sm" (click)="imageInput.click()">{{ i18n.t('model3d.item.thumbnailPick') }}</button>
-            <input #imageInput type="file" hidden accept="image/*" (change)="onImage($event)" />
-            <button type="button" class="btn btn-sm" data-testid="item-thumbnail-capture" (click)="capture()">{{ i18n.t('model3d.item.thumbnailCapture') }}</button>
-            <button type="button" class="btn btn-sm" (click)="clearThumbnail()">{{ i18n.t('model3d.item.thumbnailClear') }}</button>
-          </div>
+            </div>
+          </section>
+          <section class="section">
+            <h4 class="section-title">{{ i18n.t('model3d.place.sectionTransform') }}</h4>
+            <p class="section-desc">{{ i18n.t('model3d.item.sectionTransformDesc') }}</p>
+            <label class="check-field"><input type="checkbox" [checked]="yUp()" (change)="yUp.set($any($event.target).checked)" />{{ i18n.t('model3d.place.yUp') }}</label>
+            <label class="form-field">
+              {{ i18n.t('model3d.place.origin') }}
+              <select (change)="origin.set($any($event.target).value)">
+                @for (o of origins; track o.choice) {
+                  <option [value]="o.choice" [selected]="origin() === o.choice">{{ i18n.t(o.labelKey) }}</option>
+                }
+              </select>
+            </label>
+          </section>
           @if (validation(); as v) {
-            <div class="validation" [class.error]="v.error" data-testid="item-validation">
-              <div>{{ i18n.t(v.message.key, v.message.params ?? {}) }}</div>
+            <div data-testid="item-validation">
+              <div [class]="v.error ? 'error-text' : 'validation-text'">{{ i18n.t(v.message.key, v.message.params ?? {}) }}</div>
               @if (v.message.description) {
-                <div class="desc">{{ describe(v.message) }}</div>
+                <div class="error-text validation-desc">{{ describe(v.message) }}</div>
               }
             </div>
           }
           @if (sourceError(); as e) {
-            <div class="validation error">{{ i18n.t(e) }}</div>
+            <div class="error-text">{{ i18n.t(e) }}</div>
           }
           @if (busy.card() !== null && running()) {
-            <div class="validation" data-testid="item-progress">{{ i18n.t('model3d.busy.' + busy.card()!.stage) }}</div>
+            <div class="validation-text" data-testid="item-progress">{{ i18n.t('model3d.busy.' + busy.card()!.stage) }}</div>
           }
           @if (submitError(); as e) {
-            <div class="validation error" data-testid="item-error">{{ i18n.t(e) }}</div>
+            <div class="error-text" data-testid="item-error">{{ i18n.t(e) }}</div>
           }
         </div>
-        <sv-model-preview class="preview" [source]="previewSource()" [corrections]="corrections()" [autoLoad]="true" (trial)="trial.set($event)" />
-      </div>
-      <div class="btn-row">
-        <button type="button" class="btn" data-testid="item-cancel" (click)="close()">{{ i18n.t('dialog.cancel') }}</button>
-        <button type="button" class="btn btn-primary" data-testid="item-submit" [disabled]="!canSubmit()" (click)="submit()">{{ i18n.t(req.type === 'add' ? 'model3d.item.register' : 'model3d.item.save') }}</button>
+        <div class="preview-column">
+          <sv-model-preview class="big-preview" [source]="previewSource()" [corrections]="corrections()" [autoLoad]="true" (trial)="trial.set($event)" />
+        </div>
       </div>
     </div>
   `,
   styles: `
-    .wide { width: min(880px, calc(100vw - 32px)); max-width: none; }
-    .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-    .form { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
-    .field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .name { flex: none; width: 90px; color: var(--muted); }
-    .field input[type='text'], select { flex: 1; min-width: 0; padding: 3px 6px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
-    .thumb { width: 48px; height: 48px; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; }
-    .thumb img { width: 100%; height: 100%; object-fit: contain; }
-    .validation { padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; }
-    .validation.error { color: var(--state-danger-text); border-color: var(--state-danger); }
-    .desc { margin-top: 4px; font-size: 11px; color: var(--muted); }
-    .preview { min-height: 300px; }
+    /* MM add-cad-item-dialog.ts の styles を写す(.form-field・.modal・.btn はアプリ共通の lib の styles) */
+    .modal-wide { width: 820px; max-width: calc(100vw - 32px); max-height: 88vh; }
+    .dialog-header { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+    .dialog-header .modal-title { margin: 0; }
+    .spacer { flex: 1; }
+    .dialog-columns { display: flex; gap: 20px; align-items: stretch; }
+    .form-column { flex: 0 0 300px; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; max-height: calc(88vh - 70px); }
+    .preview-column { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; height: 480px; }
+    .big-preview { flex: 1; min-height: 0; }
+    .current-file { font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .check-field { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 12px; color: var(--muted); cursor: pointer; }
+    .thumbnail-preview { width: 96px; height: 96px; object-fit: contain; background: var(--hover-bg); border-radius: 4px; margin-top: 4px; }
+    .thumb-capture, .thumb-clear { align-self: flex-start; }
+    .validation-text { margin-top: 8px; font-size: 12px; color: var(--muted); }
+    .error-text { margin-top: 8px; font-size: 12px; color: #d1242f; }
+    .error-text.validation-desc { margin-top: 2px; }
+    .error-text.name-exists { margin: -6px 0 10px; }
+    .section { display: flex; flex-direction: column; }
+    .section + .section { margin-top: 6px; }
+    .section-title { margin: 0 0 6px; font-size: 13px; }
+    .section-desc { margin: 0 0 10px; font-size: 11px; color: var(--muted); }
+    .btn[aria-disabled='true'] { opacity: 0.5; cursor: default; }
+    .btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+    .btn-primary:focus-visible { box-shadow: inset 0 0 0 2px var(--surface); }
   `,
 })
 export class ItemDialog implements OnDestroy {
@@ -179,6 +199,8 @@ export class ItemDialog implements OnDestroy {
   protected readonly sourceError = signal<string | null>(null);
   protected readonly submitError = signal<string | null>(null);
   protected readonly running = signal(false);
+  /** プレビューを読み終えた(「現在の表示をサムネイルに」を出す。MM は previewFile がある間)。 */
+  protected readonly previewLoaded = computed(() => this.preview()?.loaded() ?? false);
 
   protected readonly fileName = computed(() => {
     const f = this.file();

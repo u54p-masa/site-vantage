@@ -705,29 +705,42 @@
       "simultaneous": "アンロックを同時変形する"
     },
     "menu": {
-      "load": "3D モデル読込",
-      "loadAtOrigin": "原点を合わせて 3D モデル読込",
-      "fromLibrary": "ライブラリから追加"
+      "load": "CADモデル読込",
+      "loadAtOrigin": "原点を合わせてCADモデル読込",
+      "fromLibrary": "CADモデルライブラリから追加"
     },
     "place": {
-      "title": "3D モデル読込",
-      "editTitle": "属性編集",
-      "file": "ファイル",
-      "titleLabel": "タイトル *",
+      "title": "CADモデル読込",
+      "editTitle": "CADモデル属性編集",
+      "file": "CADファイル",
+      "titleLabel": "タイトル",
       "memo": "メモ",
       "position": "配置座標",
-      "yUp": "Y-up→Z-up",
-      "origin": "原点補正",
-      "icon": "アイコン",
-      "iconDefault": "既定",
-      "iconKeep": "変えない",
-      "iconThumbnail": "サムネイル",
-      "iconCapture": "プレビューを撮る",
+      "yUp": "Y-upからZ-upに変換",
+      "origin": "BoundingBox原点補正",
+      "iconDefault": "既定のアイコン",
+      "iconKeep": "今のアイコン(変更しない)",
+      "iconThumbnail": "ライブラリのサムネイル",
+      "iconCapture": "プレビューをアイコンにする",
       "validated": "ヘッダ検査と試し読みに成功しました。",
-      "previewUnavailable": "保存先のファイルを読めないため、プレビューを出せません。",
-      "saveFirst": "未保存の変形があります。先に保存してください。",
+      "previewUnavailable": "プレビューを表示できません。",
+      "saveFirst": "このモデルには未保存の変形があります。先に保存してください。",
       "submit": "読込",
-      "ok": "OK"
+      "ok": "OK",
+      "titleFromLibrary": "ライブラリから\"{name}\"を追加",
+      "add": "追加",
+      "loading": "読込中...",
+      "saving": "保存中...",
+      "sectionBasic": "CADモデルの基本情報",
+      "sectionBasicDesc": "CADモデルの情報を保存するPOIのタイトル、カテゴリ、説明、権限等を指定します。",
+      "sectionLoad": "CADモデル読込情報",
+      "sectionLoadDesc": "CADモデルを保存する位置を指定します。",
+      "sectionTransform": "CADモデル変換",
+      "sectionTransformDesc": "CADモデル読込後の座標変換を指定します。",
+      "sectionIcon": "アイコン",
+      "sectionIconDesc": "3Dビュー・地図・一覧に表示するPOIのアイコンを指定します。",
+      "iconNotReady": "プレビューを表示すると選べます。",
+      "iconRecapture": "今の表示で撮り直す"
     },
     "busy": {
       "verify": "検証の待ち",
@@ -743,18 +756,18 @@
     "load": {
       "badge": "CAD ファイル読込中",
       "progress": "{done} / {total} 件",
-      "errorTitle": "読み込みの失敗",
+      "errorTitle": "モデルの表示に失敗しました",
       "invalid": "ファイルを 3D モデルとして解析できませんでした。",
-      "formatHint": "ファイルの形式と拡張子が合っているか確かめてください。"
+      "formatHint": "形式が不正です。ファイルが破損しているか、正しい形式ではありません。",
+      "close": "閉じる"
     },
     "preview": {
-      "edges": "エッジ",
-      "axes": "座標軸",
-      "background": "背景",
-      "loading": "読み込み中です。",
-      "failed": "プレビューを出せませんでした。",
+      "edges": "エッジ表示",
+      "axes": "座標軸表示",
+      "background": "背景色",
+      "failed": "プレビューに失敗しました",
       "load": "プレビュー",
-      "label": "プレビュー(Z-up)"
+      "placeholder": "CADファイルを選択するとプレビューが表示されます"
     },
     "confirm": {
       "unsavedTitle": "未保存の変更",
@@ -796,7 +809,7 @@
       "loading": "読み込み中...",
       "failed": "CADライブラリの読み込みに失敗しました",
       "empty": "アイテムがありません",
-      "guide": "アイテムをビューへドラッグ&ドロップ、または選択してビューの右クリックメニュー「ライブラリから追加」で配置できます。",
+      "guide": "アイテムをビューへドラッグ&ドロップ、または選択してビューの右クリックメニュー「CADモデルライブラリから追加」で配置できます。",
       "add": "アイテム追加",
       "edit": "編集",
       "removeItem": "削除",
@@ -814,19 +827,21 @@
       "removeTip": "選択したCADモデルライブラリを削除します"
     },
     "item": {
-      "addTitle": "アイテムの追加",
-      "editTitle": "アイテムの編集",
-      "replace": "差し替え",
+      "addTitle": "CADモデルライブラリ登録",
+      "editTitle": "CADモデルライブラリ編集",
       "category": "カテゴリ",
-      "newCategory": "新しいカテゴリを作成",
+      "newCategory": "(新しいカテゴリを作成)",
       "newCategoryName": "新しいカテゴリ名",
-      "thumbnail": "サムネイル",
-      "thumbnailPick": "画像を選ぶ",
-      "thumbnailCapture": "プレビューを撮る",
+      "thumbnail": "サムネイル画像(任意)",
+      "thumbnailCapture": "現在の表示をサムネイルに",
       "thumbnailClear": "消す",
       "register": "登録",
       "save": "保存",
-      "conflict": "他の書き手が先に変更しました。ライブラリを読み直してからやり直してください。"
+      "conflict": "他の書き手が先に変更しました。ライブラリを読み直してからやり直してください。",
+      "sectionBasic": "CADモデルライブラリの基本情報",
+      "sectionBasicDesc": "CADモデルライブラリのCADファイル、タイトル、カテゴリ、サムネ画像を指定します。",
+      "sectionTransformDesc": "ライブラリから配置するときのCADモデル変換の初期値を指定します。",
+      "currentFile": "現在: {name}"
     }
   },
   "cadAdd": {

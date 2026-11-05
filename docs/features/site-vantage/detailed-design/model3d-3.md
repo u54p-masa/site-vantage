@@ -122,6 +122,34 @@ ja / en の値は MM の辞書の値を写す。`{{x}}` は SiteVantage の `{x}
 - 一覧は `.item-grid`(大 96 px・小 64 px の最小幅の格子、`.item-tile` と正方形の `.thumb-tile`、題は 2 行まで)と `.item-list`(`.item-row` に 40 px の `.thumb-row`・題・「カテゴリ / ファイル名」)。テスト ID `library-item`・`library-thumb`・`library-noimage` は両方の形で同じ要素に付ける。
 - 操作の行 `.actions`: アイテム追加(`btn-primary`)・編集・空き・削除(`btn-danger`)。無効は `aria-disabled`。
 
+#### 14.14.10. ダイアログ・プレビュー・メニュー(段 4)
+
+機能設計 §13.27.2 の #25〜#27・#33〜#35 の作り。
+
+- 配置ダイアログ(`place-dialog.ts`): 根は `.modal.modal-wide`(幅 900 px)。`header.dialog-header` に `h3.dialog-title`・`.spacer`・キャンセル(`place-cancel`)・確定(`place-submit`)。その下の `.dialog-columns` に `.form-column`(420 px)と `.preview-column`(高さ 480 px)。フォームは `section.section` を 4 つ(基本情報: タイトル・CAD ファイル・メモ / 読込情報: 配置座標(属性編集では描かない)/ 変換: Y-up→Z-up の `.check-field`・原点補正 / アイコン: ラジオ)並べ、各節は `h4.section-title`・`p.section-desc`・`.section-fields`、欄は `label.field`(見出しの文字の下に入力)。検証の文言は `.validation-text`(検証中)か `.error-text`(失敗)、成功は `.validation-text`。
+- 題: 属性編集は `model3d.place.editTitle`、ライブラリからは `model3d.place.titleFromLibrary`({name})、ローカルは `model3d.place.title`。確定の文言: 処理中は `model3d.place.loading`(属性編集は `model3d.place.saving`)、属性編集は `model3d.place.ok`、ライブラリは `model3d.place.add`、ローカルは `model3d.place.submit`。
+- アイコンの「プレビューをアイコンにする」(`capture`)は、プレビューの状態が読み込み済みでないあいだ押せない。選んだら `ModelPreview.capture()` の PNG を部品に持って `.icon-sample-captured`(48 px)で見せ、「今の表示で撮り直す」(`place-icon-recapture`)で撮り直す。確定はその PNG を使い、撮れていなければ確定の時点で撮る。
+- アイテムの追加・編集ダイアログ(`item-dialog.ts`): 根は `.modal.modal-wide`(幅 820 px)。見出しの行に題・キャンセル(`item-cancel`)・登録 / 保存(`item-submit`)。`.form-column`(300 px)に 2 節(基本情報: タイトル・カテゴリ・新しいカテゴリ名・(編集)CAD ファイル・サムネイル / 変換: Y-up→Z-up・原点補正)。CAD ファイルは `.current-file`(「現在: 名前」)と見えるファイルの選択(`item-replace`)。追加ではファイル名を `item-file` に出す。サムネイルは「現在の表示をサムネイルに」(`item-thumbnail-capture`。プレビューを読み終えたときだけ描く)・画像のファイルの選択(`item-thumbnail-file`)・96 px の `.thumbnail-preview`・消す(`item-thumbnail-clear`。サムネイルがあるときだけ)。
+- 読み込みのエラーのダイアログ(`load-error-dialog.ts`): `h3.modal-title`(`model3d.load.errorTitle` = `cad.errorShowFailed`)・`p.model-name`・形式の不正なら `p.error-guide`(`model3d.load.formatHint` = `cad.errorInvalidFileFormat`)・`pre.error-detail`(種別の文言)・塗りの閉じる(`model3d-load-error-close`)。
+- プレビュー(`model-preview.ts`): 上に `.preview-toolbar`(`.check-field-inline` のエッジ表示 `model-preview-edges`・座標軸表示 `model-preview-axes`、`.color-field` の背景色 `model-preview-background`)。既定はエッジ OFF・座標軸 ON・`PREVIEW_BACKGROUNDS[0]`(#4d4d4d)。下に `.preview-root`(角丸 6 px・地 `--hover-bg`)の中に canvas と `.preview-overlay`(読み込み中は回る印 `model-preview-loading`、失敗は `.preview-error` の `model3d.preview.failed` `model-preview-error`)。ファイルが無いときは `.preview-placeholder` に `model3d.preview.placeholder`、自動プレビューが OFF で読む前は `.preview-placeholder` に「プレビュー」(`model-preview-load`)。状態は `loaded()` で呼び手に見せる(アイコンの選択の可否に使う)。
+- 3D 表示のメニュー(`view-menu.ts`): 文言のキーは変えず、値を `cad.ctxLoadModel`・`ctxLoadModelAtOrigin`・`ctxAddFromLibrary` の値にする。`model3d.library.guide` は `cad.placeHint` の値のまま。
+- 行の拡大を閉じる: `Model3dUiState.listScrolled`(数の signal)を区画の一覧の `scroll` で増やし、行はその変化で拡大を閉じる。
+
+辞書(足す・改めるキー。値は mmview2 の値):
+
+| SiteVantage のキー | MM のキー |
+|---|---|
+| `model3d.place.title` / `titleFromLibrary` / `editTitle` / `submit` / `add` / `ok` / `loading` / `saving` | cadAdd.title / `titleFromLibrary` / `cadAttr.title` / cadAdd.load / `add` / `cadAttr.ok` / cadAdd.loading / `cadAttr.saving` |
+| `model3d.place.sectionBasic` / `sectionBasicDesc` / `sectionLoad` / `sectionLoadDesc` / `sectionTransform` / `sectionTransformDesc` / `sectionIcon` / `sectionIconDesc` | `cadAdd.*` の同名 |
+| `model3d.place.titleLabel` / `memo` / `position` / `yUp` / `origin` / `file` | cadAdd.poiTitle / `memo` / `position` / `yUpToZUp` / `originCorrection` / `cad.cadFile` |
+| `model3d.place.iconKeep` / `iconThumbnail` / `iconCapture` / `iconNotReady` / `iconRecapture` / `saveFirst` / `previewUnavailable` | cadAdd.iconKeep / `iconLibraryThumbnail` / `iconPreview` / `iconPreviewNotReady` / `iconRecapture` / `cadAttr.dirtyBlocked` / `previewUnavailable` |
+| `model3d.item.addTitle` / `editTitle` / `register` / `save` / `sectionBasic` / `sectionBasicDesc` / `sectionTransformDesc` / `category` / `newCategory` / `newCategoryName` / `currentFile` / `thumbnail` / `thumbnailCapture` | `cad.addItemTitle` / `editItemTitle` / `register` / `save` / `itemSectionBasic` / `itemSectionBasicDesc` / `itemSectionTransformDesc` / `category` / `newCategory` / `newCategoryName` / `currentFile` / `thumbnail` / `cadPreview.useAsThumbnail` |
+| `model3d.preview.edges` / `axes` / `background` / `load` / `placeholder` / `failed` | `cadPreview.showEdges` / `showAxes` / `background` / `showPreview` / `placeholder` / `cad.previewFailed` |
+| `model3d.load.errorTitle` / `formatHint` / `close` | `cad.errorShowFailed` / `errorInvalidFileFormat` / `close` |
+| `model3d.menu.load` / `loadAtOrigin` / `fromLibrary` | `cad.ctxLoadModel` / `ctxLoadModelAtOrigin` / `ctxAddFromLibrary` |
+
+消すキー(`model3d` の下): place.icon、item.replace・item.thumbnailPick、preview.loading・preview.label。
+
 #### 14.14.9. 単体試験の対象
 
 `model3d-ui.ts` は分岐 100%。部品は TestBed を使わず、原文と辞書の照合(`test/renderer/app/model3d-clone-sources.test.ts`)で構成・テスト ID・辞書のキーと値を確かめる(test-unit の方針 6)。

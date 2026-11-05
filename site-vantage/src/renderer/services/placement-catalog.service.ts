@@ -336,7 +336,9 @@ export class PlacementCatalogService<T = unknown> {
     const content: PlacementInput = files.length === 0 ? base : { ...base, files: [...files], pinned: true };
     const result = await this.#deps.storage.run<PlacementPutResult>('place', { prepare, publish: (opId) => this.#deps.storage.api.placementPut(site.handle, null, content, null, opId) }, { notify: NOTICE_PLACE, retry: () => void this.place(request) });
     if (!result.ok || this.#site !== site) return result.ok ? err('aborted') : result;
-    const row = rowFromRecord({ id: result.value.id, version: result.value.version, writable: true, content: syntheticRecord(result.value.id, site.siteId, content) });
+    // アイコンを準備に載せて成立したなら、行は初めからアイコンを持つ(読み直しは版が同じだと記録を差し替えないため。機能設計 §13.27.3)。
+    const record: PlacementRecord = { ...syntheticRecord(result.value.id, site.siteId, content), hasIcon: request.icon !== null };
+    const row = rowFromRecord({ id: result.value.id, version: result.value.version, writable: true, content: record });
     this.#deps.scene.setRows([...this.#deps.scene.rows().filter((r) => r.id !== row.id), { ...row, visible: true }].sort(compareRows));
     this.#deps.scene.select(row.id);
     const source: FileRefDto = { area: 'placementModel', handle: site.handle, id: row.id, name: fileName };

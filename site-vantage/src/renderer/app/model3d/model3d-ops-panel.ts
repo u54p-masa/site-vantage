@@ -41,6 +41,8 @@ import {
 export class Model3dUiState {
   readonly relocation = signal<RelocationSettings>(DEFAULT_RELOCATION);
   readonly scaleLocked = signal(true);
+  /** 区画の一覧をスクロールした回数(行のアイコンの拡大を閉じる。MM `(scroll)="iconZoom.hide()"`)。 */
+  readonly listScrolled = signal(0);
   /** 視点をモデルへ移す(3D 表示が置く)。 */
   focus: (id: string) => void = () => undefined;
   /** 読み込んだ可動モデルの関節(3D 表示が置く。読み込む前・URDF でなければ null)。 */

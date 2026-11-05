@@ -250,8 +250,8 @@
 | | 　14.11. 単体試験の対象とカバレッジの除外 (L297) | 4.1KB | 単体試験しやすい分け方: 保存先は fs を実際の一時フォルダで使い、three を使う部品は We… |
 | | 　14.12. 対応関係 (L335) | 1.6KB | 単体試験のケースは単体試験仕様のパーツ test-unit/model3d.yml の design… |
 | | 　14.13. 既知の制約 (L356) | 1.3KB | 計測との共有: pick.ts・CloudView.drawnNodes・持ち手の口は計測と共有する… |
-| [detailed-design/model3d-3.md](detailed-design/model3d-3.md) | (全体) | 16.6KB | 機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。 |
-| | 　14.14. mmview2 の見た目と振る舞いの写し (L3) | 16.3KB |  |
+| [detailed-design/model3d-3.md](detailed-design/model3d-3.md) | (全体) | 22.6KB | 機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。 |
+| | 　14.14. mmview2 の見た目と振る舞いの写し (L3) | 22.3KB |  |
 | [detailed-design/model3d.md](detailed-design/model3d.md) | (全体) | 35.2KB | 上位は機能設計 §13(functional-design/model3d.md〜model3d-3… |
 | | 14. 3D モデルの配置とライブラリ (L3) | 0.3KB |  |
 | | 　14.1. ファイルの構成 (L7) | 8.8KB | ファイル | 責務 | |
@@ -656,8 +656,8 @@
 | | 　13.24. エラー時の表示 (L262) | 2.1KB | 保存先の失敗の文言は §13.3.3 の種別ごとに持ち、文言にパスと保存先の原文を含めない。知らせは… |
 | | 　13.25. 対応関係 (L286) | 2.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　13.26. 既知の制約 (L337) | 2.5KB | 強制で閉じるときの未保存: トークンの更新を拒否されて未ログインへ戻るときは確認を出せず、未保存の変… |
-| [functional-design/model3d-4.md](functional-design/model3d-4.md) | (全体) | 15.2KB | REQ-880(2026-11-05 ユーザー指示「3D モデルの機能は mmview2 を忠実にク… |
-| | 　13.27. mmview2 の見た目と振る舞いの写し (L3) | 14.8KB |  |
+| [functional-design/model3d-4.md](functional-design/model3d-4.md) | (全体) | 19.1KB | REQ-880(2026-11-05 ユーザー指示「3D モデルの機能は mmview2 を忠実にク… |
+| | 　13.27. mmview2 の見た目と振る舞いの写し (L3) | 18.8KB |  |
 | [functional-design/model3d.md](functional-design/model3d.md) | (全体) | 35.7KB | サイトの点群に CAD ファイルの 3D モデルを重ねて置き、変形して保存し、よく使うモデルをライブ… |
 | | 13. 3D モデルの配置とライブラリ (L3) | 0.6KB |  |
 | | 　13.1. 方式の選択 (L7) | 2.9KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
@@ -1037,7 +1037,7 @@
 | [test-functional/map-poi.yml](test-functional/map-poi.yml) | 定義 | 4 | FT-2700 〜 FT-2703 |
 | [test-functional/mesh-tiled.yml](test-functional/mesh-tiled.yml) | 定義 | 18 | FT-1300 〜 FT-1345 |
 | [test-functional/mesh.yml](test-functional/mesh.yml) | 定義 | 21 | FT-1100 〜 FT-1145 |
-| [test-functional/model3d-clone.yml](test-functional/model3d-clone.yml) | 定義 | 3 | FT-3500 〜 FT-3502 |
+| [test-functional/model3d-clone.yml](test-functional/model3d-clone.yml) | 定義 | 5 | FT-3500 〜 FT-3504 |
 | [test-functional/package-linux.yml](test-functional/package-linux.yml) | 定義 | 5 | FT-1980 〜 FT-1984 |
 | [test-functional/pano-fast.yml](test-functional/pano-fast.yml) | 定義 | 4 | FT-2800 〜 FT-2803 |
 | [test-functional/pano-map.yml](test-functional/pano-map.yml) | 定義 | 15 | FT-1500 〜 FT-1514 |
@@ -1129,7 +1129,7 @@
 | [test-unit/model3d-local-2.yml](test-unit/model3d-local-2.yml) | 定義 | 20 | UT-1259 〜 UT-W821 |
 | [test-unit/model3d-local.yml](test-unit/model3d-local.yml) | 定義 | 22 | UT-1240 〜 UT-W812 |
 | [test-unit/model3d-services.yml](test-unit/model3d-services.yml) | 定義 | 47 | UT-1360 〜 UT-W841 |
-| [test-unit/model3d-ui.yml](test-unit/model3d-ui.yml) | 定義 | 16 | UT-1570 〜 UT-1585 |
+| [test-unit/model3d-ui.yml](test-unit/model3d-ui.yml) | 定義 | 21 | UT-1570 〜 UT-1590 |
 | [test-unit/package-linux.yml](test-unit/package-linux.yml) | 定義 | 15 | UT-3900 〜 UT-W2900 |
 | [test-unit/pano-fast.yml](test-unit/pano-fast.yml) | 定義 | 18 | UT-5500 〜 UT-5551 |
 | [test-unit/pano-map.yml](test-unit/pano-map.yml) | 定義 | 94 | UT-2900 〜 UT-2999 |

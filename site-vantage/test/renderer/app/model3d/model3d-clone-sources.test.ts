@@ -133,3 +133,70 @@ describe('UT-1584 辞書の model3d は ja と en で同じ鍵を持ち、§14.1
     for (const gone of ['panel.saveAll', 'panel.sort.none', 'row.locked', 'row.unlocked', 'row.visible', 'row.loading', 'ops.displacement', 'ops.scaleLock', 'ops.limit', 'ops.pivot', 'library.rename', 'library.remove']) expect(ja[gone], gone).toBeUndefined();
   });
 });
+
+describe('UT-1586 配置ダイアログの原文は mmview2 の見出しの行・2 列・4 節とアイコンの撮影を持つ', () => {
+  it('構成とテスト ID', () => {
+    const src = read('app/model3d/place-dialog.ts');
+    const tpl = templateOf(src);
+    expectInOrder(tpl, ['class="dialog-header"', 'class="dialog-title"', 'class="spacer"', 'data-testid="place-cancel"', 'data-testid="place-submit"', 'class="dialog-columns"', 'form-column', "'model3d.place.sectionBasic'", "'model3d.place.sectionLoad'", "'model3d.place.sectionTransform'", "'model3d.place.sectionIcon'", 'class="preview-column"']);
+    expect(tpl).toContain('<textarea rows="3" data-testid="place-memo"');
+    for (const id of ['place-dialog-title', 'place-file', 'place-yup', 'place-origin', 'place-icon-default', 'place-icon-capture', 'place-icon-recapture', 'place-icon-sample', 'place-validation']) expect(tpl, id).toContain(`data-testid="${id}"`);
+    expect(tpl).not.toContain('btn-row');
+    expect(src).toContain('.form-column { flex: 0 0 420px;');
+    expect(src).toContain('.preview-column { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; height: 480px; }');
+    expect(src).toContain("[disabled]=\"!previewLoaded()\" (change)=\"selectIcon('capture')\"");
+  });
+});
+
+describe('UT-1587 アイテムの追加・編集ダイアログの原文は mmview2 の見出しの行・2 節・サムネイルの並びを持つ', () => {
+  it('構成とテスト ID', () => {
+    const src = read('app/model3d/item-dialog.ts');
+    const tpl = templateOf(src);
+    expectInOrder(tpl, ['class="dialog-header"', 'data-testid="item-cancel"', 'data-testid="item-submit"', 'class="form-column"', "'model3d.item.sectionBasic'", 'data-testid="item-replace"', 'data-testid="item-thumbnail-capture"', 'data-testid="item-thumbnail-file"', 'class="thumbnail-preview"', "'model3d.place.sectionTransform'", 'class="preview-column"']);
+    expect(tpl).not.toContain('btn-row');
+    expect(src).toContain('.form-column { flex: 0 0 300px;');
+    expect(src).toContain('.thumbnail-preview { width: 96px; height: 96px;');
+  });
+});
+
+describe('UT-1588 読み込みのエラーのダイアログとプレビューの原文は mmview2 の構成と CSS を持つ', () => {
+  it('エラー', () => {
+    const tpl = templateOf(read('app/model3d/load-error-dialog.ts'));
+    expectInOrder(tpl, ['class="modal-title"', 'class="model-name"', 'class="error-guide"', '<pre class="error-detail">', 'btn btn-primary']);
+    expect(read('app/model3d/load-error-dialog.ts')).toContain('color: #d1242f; background: rgba(209, 36, 47, 0.08);');
+  });
+  it('プレビュー', () => {
+    const src = read('app/model3d/model-preview.ts');
+    const tpl = templateOf(src);
+    expectInOrder(tpl, ['class="preview-toolbar"', 'data-testid="model-preview-edges"', 'data-testid="model-preview-axes"', 'type="color" data-testid="model-preview-background"', 'class="preview-root"', 'preview-placeholder', 'preview-overlay', 'preview-error']);
+    expect(src).toContain('protected readonly axes = signal(true);');
+    expect(src).not.toContain('model3d.preview.label');
+  });
+});
+
+describe('UT-1589 ダイアログ・プレビュー・メニューの辞書の値が mmview2 と同じで、一覧のスクロールで行の拡大を閉じる', () => {
+  const DIALOG_PAIRS: Readonly<Record<string, string>> = {
+    'place.title': 'cadAdd.title', 'place.titleFromLibrary': 'cadAdd.titleFromLibrary', 'place.editTitle': 'cadAttr.title', 'place.submit': 'cadAdd.load', 'place.add': 'cadAdd.add', 'place.ok': 'cadAttr.ok', 'place.loading': 'cadAdd.loading', 'place.saving': 'cadAttr.saving',
+    'place.sectionBasic': 'cadAdd.sectionBasic', 'place.sectionBasicDesc': 'cadAdd.sectionBasicDesc', 'place.sectionLoad': 'cadAdd.sectionLoad', 'place.sectionLoadDesc': 'cadAdd.sectionLoadDesc', 'place.sectionTransform': 'cadAdd.sectionTransform', 'place.sectionTransformDesc': 'cadAdd.sectionTransformDesc', 'place.sectionIcon': 'cadAdd.sectionIcon', 'place.sectionIconDesc': 'cadAdd.sectionIconDesc',
+    'place.titleLabel': 'cadAdd.poiTitle', 'place.memo': 'cadAdd.memo', 'place.position': 'cadAdd.position', 'place.yUp': 'cadAdd.yUpToZUp', 'place.origin': 'cadAdd.originCorrection', 'place.file': 'cad.cadFile',
+    'place.iconKeep': 'cadAdd.iconKeep', 'place.iconThumbnail': 'cadAdd.iconLibraryThumbnail', 'place.iconCapture': 'cadAdd.iconPreview', 'place.iconNotReady': 'cadAdd.iconPreviewNotReady', 'place.iconRecapture': 'cadAdd.iconRecapture', 'place.saveFirst': 'cadAttr.dirtyBlocked', 'place.previewUnavailable': 'cadAttr.previewUnavailable',
+    'item.addTitle': 'cad.addItemTitle', 'item.editTitle': 'cad.editItemTitle', 'item.register': 'cad.register', 'item.save': 'cad.save', 'item.sectionBasic': 'cad.itemSectionBasic', 'item.sectionBasicDesc': 'cad.itemSectionBasicDesc', 'item.sectionTransformDesc': 'cad.itemSectionTransformDesc',
+    'item.category': 'cad.category', 'item.newCategory': 'cad.newCategory', 'item.newCategoryName': 'cad.newCategoryName', 'item.currentFile': 'cad.currentFile', 'item.thumbnail': 'cad.thumbnail', 'item.thumbnailCapture': 'cadPreview.useAsThumbnail',
+    'preview.edges': 'cadPreview.showEdges', 'preview.axes': 'cadPreview.showAxes', 'preview.background': 'cadPreview.background', 'preview.load': 'cadPreview.showPreview', 'preview.placeholder': 'cadPreview.placeholder', 'preview.failed': 'cad.previewFailed',
+    'load.errorTitle': 'cad.errorShowFailed', 'load.formatHint': 'cad.errorInvalidFileFormat', 'load.close': 'cad.close',
+    'menu.load': 'cad.ctxLoadModel', 'menu.loadAtOrigin': 'cad.ctxLoadModelAtOrigin', 'menu.fromLibrary': 'cad.ctxAddFromLibrary', 'library.guide': 'cad.placeHint',
+  };
+  it('辞書', () => {
+    for (const lang of ['ja', 'en']) {
+      const sv = svDict(lang);
+      const mm = mmDict(lang);
+      for (const [k, mk] of Object.entries(DIALOG_PAIRS)) expect(sv[k], `${lang} ${k}`).toBe(String(mm[mk]).replace(/\{\{\s*(\w+)\s*\}\}/g, '{$1}'));
+      for (const gone of ['place.icon', 'item.replace', 'item.thumbnailPick', 'preview.loading', 'preview.label']) expect(sv[gone], gone).toBeUndefined();
+    }
+  });
+  it('スクロールで拡大を閉じる', () => {
+    expect(read('app/model3d/model3d-panel.ts')).toContain('data-testid="model3d-list" (scroll)="listScrolled()"');
+    expect(read('app/model3d/model3d-panel.ts')).toContain('this.#ui.listScrolled.update((n) => n + 1);');
+    expect(read('app/model3d/model3d-row.ts')).toMatch(/ui\.listScrolled\(\);\s*untracked\(\(\) => this\.zoomHide\(\)\);/);
+  });
+});

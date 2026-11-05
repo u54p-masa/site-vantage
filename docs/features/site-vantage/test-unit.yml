@@ -128,7 +128,7 @@ meta:
     - test-unit/measure-tool.yml        # 計測の操作: 状態機械・ポインタとキー・視点を当てる(帯は UT-1125〜UT-1149 / UT-W703・UT-W705〜UT-W709。UT-1180〜UT-1184 を受ける)
     - test-unit/measure-data.yml        # 計測の検証・保存・IPC・サービス・断面・コントローラ・試験の口(帯は UT-1150〜UT-1199 / UT-W710〜UT-W719)
     - test-unit/poi.yml                 # POI の表示(帯は UT-600〜UT-799 / UT-W300〜UT-W349)
-    # 3D モデルの配置とライブラリ(詳細設計 §14)の帯は UT-1200〜UT-1599 / UT-W800〜UT-W899。UT-1530(オフラインの配置の範囲。model3d-ipc.yml)・UT-1531(ギズモのカーソル。model3d-input.yml)は計測・キャッシュの取り込みで足した。UT-1532〜UT-1534(POI の印との重なり・取らなかった押下の取り消し・入力の停止。model3d-input.yml)はプレビュー版の機能試験の直しで足した。UT-1570〜UT-1589(mmview2 の見た目の写し。model3d-ui.yml)は 2026-11-05 に足した。UT-1535〜UT-1569・UT-1590〜UT-1599・UT-W890〜UT-W899 は予備
+    # 3D モデルの配置とライブラリ(詳細設計 §14)の帯は UT-1200〜UT-1599 / UT-W800〜UT-W899。UT-1530(オフラインの配置の範囲。model3d-ipc.yml)・UT-1531(ギズモのカーソル。model3d-input.yml)は計測・キャッシュの取り込みで足した。UT-1532〜UT-1534(POI の印との重なり・取らなかった押下の取り消し・入力の停止。model3d-input.yml)はプレビュー版の機能試験の直しで足した。UT-1570〜UT-1590(mmview2 の見た目の写し。model3d-ui.yml)は 2026-11-05 に足した。UT-1535〜UT-1569・UT-1591〜UT-1599・UT-W890〜UT-W899 は予備
     - test-unit/model3d-contract.yml    # 保存先の口の共通の試験(帯は UT-1200〜UT-1239 / UT-W800〜UT-W809)
     - test-unit/model3d-local.yml       # ローカルの保存先の書き込み・版・パスの守り・準備と公開と回収(帯は UT-1240〜UT-1258 / UT-W810〜UT-W819)
     - test-unit/model3d-local-2.yml     # ローカルの記録と目録・監視・状態と容量、保存先の表・資格情報・設定(帯は UT-1259〜UT-1299 / UT-W820〜UT-W829)
@@ -136,7 +136,7 @@ meta:
     - test-unit/model3d-services.yml    # レンダラのサービス・未保存の確認と下書き(帯は UT-1360〜UT-1429 / UT-W840〜UT-W859)
     - test-unit/model3d-loader.yml      # ローダ・worker・変換結果・層と描く順・解放(帯は UT-1430〜UT-1469 / UT-W860〜UT-W869)
     - test-unit/model3d-input.yml       # 入力の調停・持ち手の口・拾う口・面の当てはめ・再配置・変形・ギズモ(帯は UT-1470〜UT-1529 / UT-W870〜UT-W889)
-    - test-unit/model3d-ui.yml          # mmview2 の見た目と振る舞いの写し(純関数・部品の原文・辞書。帯は UT-1570〜UT-1589。詳細設計 §14.14)
+    - test-unit/model3d-ui.yml          # mmview2 の見た目と振る舞いの写し(純関数・部品の原文・辞書。帯は UT-1570〜UT-1590。詳細設計 §14.14)
     - test-unit/ai-label-proto.yml      # AI のラベル付け: HMAC・拒否の条件・枠の形・HTTP の 1 要求・推論の口の型(帯は UT-1600〜UT-1629 / UT-W900〜UT-W909)
     - test-unit/ai-label-process.yml    # AI のラベル付け: 起動・確かめ・停止の状態機械・待ち受け・WSL2・推論の口の local(帯は UT-1630〜UT-1659 / UT-W910〜UT-W919)
     - test-unit/ai-label-install.yml    # AI のラベル付け: 記録・配布物・導入のジョブ・片付け・token・判定・窓口・推論の口の能力と差し替え(帯は UT-1660〜UT-1699 / UT-W920〜UT-W934)

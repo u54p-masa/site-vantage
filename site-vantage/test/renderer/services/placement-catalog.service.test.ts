@@ -338,3 +338,19 @@ describe('UT-1402 配置とキャンセルの通信の失敗は、帯の再試�
     expect(h.notices.action(h.notices.of('app:model3d-place')!)).toBeNull();
   });
 });
+
+describe('UT-1590 アイコンを付けて置いた行は初めからアイコンを持ち、付けないで置いた行は持たない', () => {
+  it('place の直後と、同じ版の読み直しの後の行の record.hasIcon', async () => {
+    for (const [icon, expected] of [[{ type: 'bytes' as const, bytes: new Uint8Array([1, 2, 3]) }, true], [null, false]] as const) {
+      const h = catalogHarness();
+      await openWith(h, []);
+      // 読み直しは同じ版(v2)を返す。版が同じなら記録を差し替えないので、置いた時点の hasIcon が残る。
+      h.bridge.placementsList.mockResolvedValue(ok({ records: [record('new-1', 'v2')], unreadable: [] }));
+      const placed = await h.catalog.place({ content: placementInput({ title: 'm' }), source: { type: 'local', name: 'a.glb', bytes: new Uint8Array(4) }, icon });
+      expect(placed).toEqual(ok('new-1'));
+      expect(h.scene.row('new-1')!.record.hasIcon).toBe(expected);
+      await flush();
+      expect(h.scene.row('new-1')!.record.hasIcon).toBe(expected);
+    }
+  });
+});

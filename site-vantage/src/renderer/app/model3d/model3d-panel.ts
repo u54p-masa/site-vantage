@@ -87,7 +87,7 @@ const SORT_ICONS = { default: 'sortDefault', asc: 'sortAsc', desc: 'sortDesc' } 
       @if (catalog.listState() === 'loading') {
         <p class="loading-band" role="status" data-testid="model3d-list-loading"><sv-m3d-icon class="spinner" name="spinner" />{{ i18n.t('model3d.panel.loading') }}</p>
       }
-      <div class="model-list" data-testid="model3d-list">
+      <div class="model-list" data-testid="model3d-list" (scroll)="listScrolled()">
         @for (r of visibleRows(); track r.id) {
           <sv-model3d-row
             [row]="r"
@@ -227,6 +227,11 @@ export class Model3dPanel {
     const moving = this.scene.rows().filter((r) => r.visible && !r.locked && r.conflict === null);
     return moving.length > 0 && !moving.some((r) => r.id === this.scene.simultaneousRef());
   });
+
+  /** 一覧のスクロールで行のアイコンの拡大を閉じる。 */
+  protected listScrolled(): void {
+    this.#ui.listScrolled.update((n) => n + 1);
+  }
 
   protected refresh(): void {
     if (this.catalog.listState() === 'loading') return;
