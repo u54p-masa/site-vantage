@@ -239,5 +239,5 @@ cases:
     steps:
       - "ログインして RVCテストサイトを開き、点群が描かれ floor-map-floor が出るまで待つ。floor-map-floor の option の文字を読む。"
     expected:
-      - "自動の 1 つを除く option が 2 つで、どちらも「〇〇事務所 /」で始まり、「◇▽ビル」を含む option が無い。"
+      - "自動の 1 つを除く option が B1F・1FL の 2 つ(残る階が 1 つの建物だけになるので札は建物名を省く)で、「◇▽ビル」を含む option が無い。"
     cleanup: "§2.6"

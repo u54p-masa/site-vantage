@@ -371,7 +371,8 @@ interface MenuState {
     .seg { display: flex; }
     .seg .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .seg .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
-    .mode-label { position: absolute; top: 12px; left: 12px; font-size: 12px; color: var(--muted); pointer-events: none; }
+    /* 左下に置く(上部の中央のツールバーと、狭い窓で重なっていたため。2026-11-05)。 */
+    .mode-label { position: absolute; bottom: 10px; left: 12px; font-size: 12px; color: var(--muted); pointer-events: none; }
     .legend { position: absolute; right: 8px; bottom: 36px; padding: 6px 8px; font-size: 11px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; }
     .legend-title { margin-bottom: 4px; color: var(--muted); }
     .legend-body { display: flex; gap: 6px; }

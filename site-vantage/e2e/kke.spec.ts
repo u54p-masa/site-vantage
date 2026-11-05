@@ -282,7 +282,8 @@ test('FT-1514 実 IVION のサイト RVCテストサイトで、地図の階の�
     await expect.poll(options, { timeout: 120_000, message: 'カラーの地図の一覧が届いて階が 2 つに縮まない' }).toHaveLength(3);
     const floors = (await options()).slice(1);
     console.log(`[FT-1514] floors=${JSON.stringify(floors)}`);
-    expect(floors.every((t) => t.startsWith('〇〇事務所 /'))).toBe(true);
+    // 残る階が 1 つの建物だけになると、札は建物名を省く(floorLabel)。
+    expect(floors.map((t) => t.replace(/^〇〇事務所 \/ /, ''))).toEqual(['B1F', '1FL']);
     expect(floors.some((t) => t.includes('◇▽ビル'))).toBe(false);
     expect(await a.blocked()).toBe(0);
     expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);

@@ -42,7 +42,7 @@
 | `src/renderer/services/pano-view.service.ts` | 新規 | `PanoViewService` |
 | `src/renderer/services/floor-map.service.ts` | 新規 | `FloorMapService` |
 | `src/renderer/app/floor-map.ts` | 新規 | `<sv-floor-map>`(中央パネルの下の区画。§21.4.7・§21.4.11) |
-| `src/renderer/app/viewport.ts`・`app/model3d/view-menu.ts` | 変更 | 切り替え・印の入切・メニューの項目・左上の札・プレートの結合・試験の口。3D 表示と地図の区画の上下の分割と境目 |
+| `src/renderer/app/viewport.ts`・`app/model3d/view-menu.ts` | 変更 | 切り替え・印の入切・メニューの項目・左下の札・プレートの結合・試験の口。3D 表示と地図の区画の上下の分割と境目 |
 | `src/renderer/services/plate-records.service.ts` | 変更 | `PlateFlyRequest.pano` |
 | `src/renderer/i18n/{ja,en}.json` | 変更 | `panoView.*`・`floorMap.*` |
 | `src/shared/test-probe.ts` | 変更 | `PanoMapRendererProbe` |
