@@ -316,5 +316,19 @@ code=$?
 check UT-2844 "serve は受けず 64" test "$code" -eq 64
 check UT-2844 "拒んだときは Python を呼ばない" test ! -e "$r/out"
 
+# ---- UT-3913 native の既定の導入先(--root なし)はアプリと同じ順(詳細設計 §29.5) ----
+new_case defroot
+h="$work/defroot/home" x="$work/defroot/xdg" l="$work/defroot/local"
+mkdir -p "$h"
+env -u LOCALAPPDATA -u XDG_DATA_HOME HOME="$h" bash "$pkg/install/install.sh" --dry-run </dev/null >"$log/a" 2>&1
+check UT-3913 "どちらも無ければ ~/.local/share" grep -qF "置き場: $h/.local/share/SiteVantage/inference /" "$log/a"
+env -u LOCALAPPDATA HOME="$h" XDG_DATA_HOME="$x" bash "$pkg/install/install.sh" --dry-run </dev/null >"$log/b" 2>&1
+check UT-3913 "XDG_DATA_HOME があればその下" grep -qF "置き場: $x/SiteVantage/inference /" "$log/b"
+env -u LOCALAPPDATA HOME="$h" XDG_DATA_HOME="rel/dir" bash "$pkg/install/install.sh" --dry-run </dev/null >"$log/c" 2>&1
+check UT-3913 "相対の XDG_DATA_HOME は使わない" grep -qF "置き場: $h/.local/share/SiteVantage/inference /" "$log/c"
+env HOME="$h" LOCALAPPDATA="$l" XDG_DATA_HOME="$x" bash "$pkg/install/install.sh" --dry-run </dev/null >"$log/d" 2>&1
+check UT-3913 "LOCALAPPDATA が先" grep -qF "置き場: $l/SiteVantage/inference /" "$log/d"
+check UT-3913 "どれも書かない" test ! -e "$h/.local" -a ! -e "$x" -a ! -e "$l"
+
 printf '\n%d 件合格、%d 件不合格\n' "$pass" "$fail"
 ((fail == 0))

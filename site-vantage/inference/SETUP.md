@@ -4,7 +4,7 @@ SiteVantage の AI のラベル付け(SAM 3.1 と Qwen3-VL によるパノラマ
 
 推論の部品は 3 つから成ります。
 
-- 推論の部品のプログラム(配布物 `site-vantage-inference-<版>.zip`、約 0.5 MB): Python のソース、版を固定した依存の一覧、導入と確かめのスクリプト、見本の画像、このガイド。Windows のアプリ(exe)に 1 つ同梱しています。
+- 推論の部品のプログラム(配布物 `site-vantage-inference-<版>.zip`、約 0.5 MB): Python のソース、版を固定した依存の一覧、導入と確かめのスクリプト、見本の画像、このガイド。Windows のアプリ(exe)と Ubuntu のアプリ(AppImage・.deb)に 1 つ同梱しています。
 - 実行の環境(Python 3.12・PyTorch の CUDA 版・llama.cpp・PaddleOCR、数 GB): 同梱しません。導入のときに公式の配布元から取り、ハッシュを確かめて置きます。
 - モデルの重み(SAM 3.1・Qwen3-VL・PaddleOCR のモデル): 同梱しません。導入のときに Hugging Face の公式のリポジトリから、固定した版(revision)で取ります。SAM 3.1 は利用条件への同意と Hugging Face の token が要ります。
 
@@ -20,6 +20,7 @@ SiteVantage の AI のラベル付け(SAM 3.1 と Qwen3-VL によるパノラマ
 - 6. 確かめ
 - 7. 更新・戻し・取り除き
 - 8. よくある問題
+- 9. Ubuntu の PC で使う
 
 ## 1. 必要な PC
 
@@ -120,7 +121,7 @@ powershell -ExecutionPolicy Bypass -File .\install\install-wsl.ps1 -Models qwen3
 ```
 
 - `-HfTokenStdin` は `-Yes` と一緒に使います(確認を標準入力で受けられないため)。例: `Get-Content .\token.txt | powershell -File .\install\install-wsl.ps1 -Models sam3.1 -HfTokenStdin -Yes`(token のファイルは使い終えたら消してください)。
-- Linux の PC で開発・試験に使うときは、`install.sh` を直接流せます(`bash install/install.sh --models qwen3-vl-4b --dry-run`。導入先の既定は `${LOCALAPPDATA:-$HOME/AppData/Local}/SiteVantage/inference`、`--root` で替えられます)。
+- Ubuntu の PC では、`install.sh` を直接流します(§9.4)。
 
 ## 4. 手作業で入れる
 
@@ -269,3 +270,67 @@ $env:HF_HOME = "<導入先>\models"; $env:HF_HUB_OFFLINE = "1"; $env:PYTHONPATH 
 - 「申請の承認が要ります」と出る: §5.2 の申請が承認されていないか、別のアカウントの token です。承認の後に流し直すか、アプリの画面から取り直します。
 - 「推論の部品が動いています」「途中で止まった導入があります」でスクリプトが止まる: アプリを閉じます。途中で止まった導入の残りは、アプリの設定の「推論の部品」を開くと片付きます。
 - 配布物の中身がハッシュの一覧と合わない: 配布物の zip を展開し直すか、取り直してください。展開したフォルダにファイルを足したり書き換えたりしても合わなくなります。
+
+## 9. Ubuntu の PC で使う
+
+SiteVantage は Ubuntu 22.04 / 24.04(x64)でも動きます。配布物は AppImage(1 ファイル)と .deb の 2 つで、中身は同じです。
+
+### 9.1. 起動する(AppImage)
+
+```bash
+chmod +x site-vantage-0.1.0-linux-x86_64.AppImage
+./site-vantage-0.1.0-linux-x86_64.AppImage
+```
+
+- FUSE 2(`libfuse2`)は要りません(FUSE 2 に頼らない形で作っています)。カーネルの FUSE が使えない環境(コンテナ・一部の仮想マシン)では「Cannot mount AppImage」と出て止まります。そのときは `--appimage-extract-and-run` を付けて起動するか(一時フォルダへ展開して起動し、終わると消します)、`--appimage-extract` で `squashfs-root/` へ展開して `squashfs-root/AppRun` を起動します。
+- 設定やキャッシュは `~/.config/site-vantage/` に置かれます。
+- 端末やエディタ(VS Code など)から起動して環境変数 `ELECTRON_RUN_AS_NODE` が残っていても、起動の包みが外すので画面が出ます。
+
+### 9.2. 起動する(.deb)
+
+```bash
+sudo apt install ./site-vantage_0.1.0_amd64.deb
+site-vantage            # またはアプリのメニューの site-vantage
+```
+
+`/opt/site-vantage/` に入ります。取り除くときは `sudo apt remove site-vantage` です。
+
+### 9.3. サンドボックスと「--no-sandbox で起動します」の知らせ
+
+Chromium(アプリの画面の部品)は、画面のプロセスを OS の機能で閉じ込める「サンドボックス」を使います。Ubuntu 24.04 は、AppArmor の設定(`kernel.apparmor_restrict_unprivileged_userns=1`)でこの機能を制限しているため、AppImage はそのままではサンドボックスを使えません。
+
+- AppImage は起動のたびにサンドボックスを使えるかを確かめ、使えないときだけ外して起動し、端末に「site-vantage: この環境では Chromium のサンドボックスを使えないので --no-sandbox で起動します」と出します。アプリの側の守り(画面から OS の機能に触れさせない・外部のページを開かない・決めた通信先にだけ通信する)は変わりません。root で起動したときも外します。
+- 外さずに使うには、.deb を使ってください。.deb は入れるときに AppArmor のプロファイル(`/etc/apparmor.d/site-vantage`)を置き、サンドボックスを使えるようにします。
+- AppImage のままで外さずに使うには、管理者が AppImage の置き場のパスに対して名前空間を許す AppArmor のプロファイルを置くか、`kernel.apparmor_restrict_unprivileged_userns=0` にします(PC 全体の守りが弱まるので、管理者の判断で行ってください)。
+- 自分で `--no-sandbox` を付けて起動したときは、確かめずにそのまま起動します。
+
+### 9.4. 推論の部品を入れる
+
+Ubuntu では、アプリの画面からは推論の部品を入れられません(「この OS では導入できません」と出ます)。インストールスクリプト `install.sh` で入れます。入れた後はアプリが導入済みとして扱います。
+
+要るもの:
+
+- GPU を使うとき: NVIDIA の GPU と、Ubuntu の NVIDIA のドライバ(`nvidia-smi` が GPU を返すこと。§1 の計算能力とドライバの条件)。
+- `python3-venv` と `curl`(`sudo apt install python3-venv curl`)。Python 3.12 は導入のときに uv が取ります。
+
+同梱の配布物の取り出し:
+
+```bash
+# AppImage から
+./site-vantage-0.1.0-linux-x86_64.AppImage --appimage-extract 'resources/inference/*'
+ls squashfs-root/resources/inference/            # site-vantage-inference-<版>.zip と SETUP.md
+# .deb を入れた PC では
+ls /opt/site-vantage/resources/inference/
+```
+
+入れる:
+
+```bash
+mkdir -p ~/work/sv-inference && cd ~/work/sv-inference
+unzip <上の置き場>/site-vantage-inference-0.1.0.zip
+bash install/install.sh --models qwen3-vl-4b,sam3.1 --ocr --dry-run   # 計画を確かめる
+bash install/install.sh --models qwen3-vl-4b,sam3.1 --ocr             # 入れる
+```
+
+- 導入先の既定は `~/.local/share/SiteVantage/inference`(`XDG_DATA_HOME` を設定していればその下)で、アプリも同じ場所を見ます。`--root` で替えるとアプリからは見えなくなるので、ふつうは替えません。
+- 引数・確認・token の扱いは §3 の共通の決まりと同じです。§4.1 の導入先のフォルダの形・§6 の確かめは、パスの区切りを `/`、Python を `.venv/bin/python` に読み替えます。
