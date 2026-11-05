@@ -1963,3 +1963,37 @@ describe('UT-615 サイトを閉じると POI の取得が切れ、アイコン�
     expect(m.f.calls).toHaveLength(before);
   });
 });
+
+describe('UT-6142 probeIcon は HEAD が拒まれたら GET の Content-Length(無ければ本文の長さ)と ETag を使い、そのセッションでは HEAD を試さない', () => {
+  const ICON = new Uint8Array(37).fill(3);
+  const iconRoute = (headAnswer: () => Response, getAnswer: () => Response): Route => (c) => (isHead(c) ? headAnswer() : getAnswer());
+  const got = (length: boolean) => () => new Response(ICON as BodyInit, { status: 200, headers: { ETag: '"i"', ...(length ? { 'Content-Length': String(ICON.length) } : {}) } });
+  it.each<[string, () => Response, () => Response, number]>([
+    ['a. HEAD が 403、GET が 200 で Content-Length あり', () => status(403), got(true), 1],
+    ['b. HEAD が 405、GET が 200 で Content-Length 無し', () => status(405), got(false), 1],
+    ['c. HEAD が 200 で Content-Length 無し', () => new Response(null, { status: 200, headers: { ETag: '"i"' } }), got(true), 1],
+    ['d. HEAD が 200 で Content-Length あり', () => new Response(null, { status: 200, headers: { 'Content-Length': String(ICON.length), ETag: '"i"' } }), got(true), 0],
+  ])('%s', async (name, head, get, gets) => {
+    const m = siteFixture({ 'poi/image/': iconRoute(head, get) });
+    expect(await m.session.probeIcon('poi/image/1/a.png')).toEqual({ size: ICON.length, etag: '"i"' });
+    expect(callsTo(m.f, 'poi/image/').filter((c) => !isHead(c))).toHaveLength(gets);
+    if (!name.startsWith('d')) {
+      const heads = m.f.calls.filter(isHead).length;
+      expect(await m.session.probeIcon('poi/image/1/b.png')).toEqual({ size: ICON.length, etag: '"i"' });
+      expect(m.f.calls.filter(isHead)).toHaveLength(heads);
+    }
+    for (const c of callsTo(m.f, 'poi/image/')) expect(bearer(c)).not.toBeNull();
+  });
+  it.each<[string, number, string]>([
+    ['e. HEAD が 403 で GET も 403', 403, 'forbidden'],
+    ['f. HEAD が 403 で GET が 404', 404, 'notFound'],
+  ])('%s は種別の失敗を投げる', async (_n, code, kind) => {
+    const m = siteFixture({ 'poi/image/': iconRoute(() => status(403), () => status(code)) });
+    await expect(m.session.probeIcon('poi/image/1/a.png')).rejects.toMatchObject({ kind });
+  });
+  it('g. HEAD が 404 なら GET を出さずに notFound', async () => {
+    const m = siteFixture({ 'poi/image/': iconRoute(() => status(404), got(true)) });
+    await expect(m.session.probeIcon('poi/image/1/a.png')).rejects.toMatchObject({ kind: 'notFound' });
+    expect(callsTo(m.f, 'poi/image/').filter((c) => !isHead(c))).toHaveLength(0);
+  });
+});

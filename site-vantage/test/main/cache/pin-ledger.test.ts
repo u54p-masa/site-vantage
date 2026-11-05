@@ -76,3 +76,24 @@ describe('pin-ledger', () => {
     expect(ledger?.map((p) => p.id)).toEqual(['p1']);
   });
 });
+
+describe('UT-6144 台帳の行の skipped は書いて読み直せ、無い・形の違う古い行は 0', () => {
+  it('a. 3 を書いて読み直すと 3', () => {
+    const pin = newPin('p1', 'i1', 7, 'S', true);
+    pin.skipped = 3;
+    expect(parseLedger(serializeLedger([pin]))![0]!.skipped).toBe(3);
+  });
+  it.each<[string, unknown]>([
+    ['b. 無い', undefined],
+    ['c. 負', -1],
+    ['d. 文字列', '3'],
+  ])('%s は 0', (_n, value) => {
+    const row = JSON.parse(serializeLedger([newPin('p1', 'i1', 7, 'S', true)])).pins[0] as Record<string, unknown>;
+    if (value === undefined) delete row['skipped'];
+    else row['skipped'] = value;
+    expect(readPin(row)?.skipped).toBe(0);
+  });
+  it('e. 新しい行は 0', () => {
+    expect(newPin('p1', 'i1', 7, 'S', true).skipped).toBe(0);
+  });
+});

@@ -58,3 +58,21 @@ cases:
       - "メニューに「差分を確認して取り直す」「ダウンロードを解除」と、区切りの下に「キャッシュを削除」がある。"
       - "site-download が無く、site-cache-size は出たまま。pin-row は 0 件で、口 V に地図棟の行が無い。"
     cleanup: "§2.6"
+
+  - id: FT-3103
+    title: 実 IVION のサイト RVCテスト２を行のメニューからダウンロードすると完了で終わる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1300"
+    design_ref: "functional-design.md §49.2, §49.4"
+    precondition: "接続先: kke(§2.4)。手順 L の後、手順 K。RVCテスト２は HEAD に 403 を返す POI のアイコン(`poi/image/…`)を持つ(2026-11-06 の不具合の再現条件)。"
+    steps:
+      - "RVCテスト２の行を右クリックし、site-download-download を押す。"
+      - "行の site-download の `data-state` が待機中・見積もり中・取得中・確認中でなくなるまで待つ(最大 25 分)。`data-state`・行の文言・ツールチップ・口 C の両側の書き込みの数と使用量を読む。"
+      - "口 H の blocked を読む。判定 X を見る。"
+    expected:
+      - "`data-state` が done で、行に ✓ と大きさが出る。中断(stopped)にならない。"
+      - "口 C のパノラマ写真の側の書き込みが 1 件以上ある。"
+      - "blocked の値が 0。判定 X を満たす。"
+    cleanup: "§2.6"

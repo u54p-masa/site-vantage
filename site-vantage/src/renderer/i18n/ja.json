@@ -261,6 +261,7 @@
       "checking": "確認中",
       "done": "完了",
       "doneAt": "完了・確認 {time}",
+      "skipped": "({count} 件取得できず)",
       "diff": "差分あり: 追加 {added}・変更 {changed}・削除 {removed}(取り直し {refetch} GB)",
       "diffUnknown": "差分あり",
       "stopped": "中断・欠け {missing}%",

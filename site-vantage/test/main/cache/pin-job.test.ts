@@ -742,3 +742,48 @@ describe('UT-5103 PIN のアイコンの参照は、icon が null・空の種別
     expect(iconRefs(enc([{ id: 1, icon: 'img/poi_navvis/b.png' }]), enc([{ id: 9, icon: null }]))).toEqual(['img/poi_navvis/b.png']);
   });
 });
+
+describe('UT-6143 アイコンの probe の拒否・欠け・形の違いはそのアイコンだけを飛ばし、完了の行に飛ばした件数を置く', () => {
+  it('a. 403・404・invalid のアイコンを飛ばし、残りを取って完了(skipped 3)', async () => {
+    const s = await caches();
+    const src = fakeSource([{ id: 1, cloud: singleChunkLayer([4]) }]);
+    src.state.apis.poi_types = enc(JSON.stringify([{ icon: 'poi/image/1/a.png' }, { icon: 'poi/image/1/b.png' }, { icon: 'poi/image/1/c.png' }, { icon: 'img/poi_navvis/d.png' }]));
+    src.state.icons.set('poi/image/1/a.png', new IvionError('forbidden', { status: 403 }));
+    src.state.icons.set('poi/image/1/b.png', new IvionError('notFound', { status: 404 }));
+    src.state.icons.set('poi/image/1/c.png', new IvionError('invalid', { reason: 'length' }));
+    src.state.icons.set('img/poi_navvis/d.png', { size: 5, etag: '"d"' });
+    const pin = makePin(true);
+    s.pins.push(pin);
+    const result = await runPinJob(context(pin, src.source, jobCaches(s)).ctx);
+    expect(pin.state).toBe('done');
+    expect(pin.reason).toBeNull();
+    expect(result.skipped).toBe(3);
+    expect(pin.skipped).toBe(3);
+    expect(pin.pois?.icons.map((i) => i.ref)).toEqual(['img/poi_navvis/d.png']);
+    expect(src.calls.iconReads).toEqual(['img/poi_navvis/d.png']);
+  });
+  it.each<[string, () => IvionError]>([
+    ['b. network', () => new IvionError('network')],
+    ['c. server', () => new IvionError('server', { status: 500 })],
+  ])('%s のアイコンは仕事を止めて中断', async (_n, error) => {
+    const s = await caches();
+    const src = fakeSource([{ id: 1, cloud: singleChunkLayer([4]) }]);
+    src.state.apis.poi_types = enc(JSON.stringify([{ icon: 'poi/image/1/a.png' }]));
+    src.state.icons.set('poi/image/1/a.png', error());
+    const pin = makePin(true);
+    s.pins.push(pin);
+    await runPinJob(context(pin, src.source, jobCaches(s)).ctx);
+    expect(pin.state).toBe('stopped');
+    expect(pin.skipped).toBe(0);
+  });
+  it('d. 飛ばしが無ければ skipped は 0 に戻る', async () => {
+    const s = await caches();
+    const src = fakeSource([{ id: 1, cloud: singleChunkLayer([4]) }]);
+    const pin = makePin(true);
+    pin.skipped = 9;
+    s.pins.push(pin);
+    await runPinJob(context(pin, src.source, jobCaches(s)).ctx);
+    expect(pin.state).toBe('done');
+    expect(pin.skipped).toBe(0);
+  });
+});

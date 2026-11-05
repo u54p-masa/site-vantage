@@ -124,6 +124,8 @@ export function jobErrorKind(error: unknown): PinReason {
 }
 
 const SKIPPABLE: readonly PinReason[] = ['invalid', 'unsupported', 'notFound'];
+/** アイコンの probe で、そのアイコンだけを飛ばす失敗(拒否・欠け・形の違い)。 */
+const ICON_SKIPPABLE: readonly PinReason[] = ['forbidden', 'notFound', 'invalid'];
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const sideOf = (key: string): CacheKind => (key.startsWith('pano|') ? 'pano' : 'cloud');
 
@@ -303,7 +305,8 @@ async function collect(ctx: PinJobContext): Promise<Current> {
       try {
         probe = await source.probeIcon(ref);
       } catch (error) {
-        if (jobErrorKind(error) === 'notFound' && !signal.aborted) {
+        // アイコン 1 つの拒否・欠け・形の違いは、そのアイコンだけを飛ばして数える(仕事は止めない)。
+        if (ICON_SKIPPABLE.includes(jobErrorKind(error)) && !signal.aborted) {
           skipped++;
           continue;
         }
@@ -568,6 +571,7 @@ async function fetchAll(ctx: PinJobContext, current: Current, diff: PerSide<PinD
   // 7. 全部そろえば完了。
   markComplete();
   pin.state = 'done';
+  pin.skipped = current.skipped;
   pin.diff = null;
   pin.checkedAt = ctx.now();
   pin.reason = null;

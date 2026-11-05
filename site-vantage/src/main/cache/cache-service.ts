@@ -225,6 +225,7 @@ export class CacheService {
       state: p.state,
       estimateBytes: { ...p.estimateBytes },
       checkedAt: p.checkedAt,
+      skipped: p.skipped,
       reason: p.reason,
       shortage: p.shortage,
       diff: p.diff,
