@@ -28,6 +28,7 @@ updated: 2026-11-04
 | [`test-functional/mesh-tiled.yml`](test-functional/mesh-tiled.yml) | 広い範囲のタイル化メッシュ(正常系の基本) | FT-1300〜FT-1349 |
 | [`test-functional/bim-residual.yml`](test-functional/bim-residual.yml) | 部材の残りの点群のオブジェクト化(正常系の基本) | FT-1400〜FT-1449 |
 | [`test-functional/pano-map.yml`](test-functional/pano-map.yml) | パノラマの表示と 2D フロアマップ(正常系) | FT-1500〜FT-1549 |
+| [`test-functional/pano-marks.yml`](test-functional/pano-marks.yml) | 3D 表示のパノラマの印(mmview2 の高さ別表示の出し方)・パノラマの表示の印・ホバーの応答(正常系) | FT-2200〜FT-2249 |
 | [`test-functional/right-toolbar.yml`](test-functional/right-toolbar.yml) | 右パネルの右ツールバー(正常系) | FT-1700〜FT-1749 |
 | [`test-functional/left-toolbar.yml`](test-functional/left-toolbar.yml) | 左パネルの左ツールバー(正常系) | FT-1800〜FT-1849 |
 | [`test-functional/poi-tools.yml`](test-functional/poi-tools.yml) | 右パネルの POIツール(正常系) | FT-1900〜FT-1949 |
@@ -212,6 +213,7 @@ updated: 2026-11-04
 - 口 F: `__siteVantageTestRenderer.floorMap()`(開閉 `open`・大きさ `large`・理由 `reason`・出している階 `floor`・自動 `auto`・描いたもの `drawn`(地図の枚数 `maps`・パノラマの印と視点の地図の canvas の位置・見え方 `view`))を読む。
 - 画面の中央の色: `view-canvas` の要素のスクリーンショットの中央 5 × 5 画素の平均。期待の色は、撮影位置から口 V の向きへ飛ばした光線が当たる面の色(見本のサイトの `shade`)。
 - プレートから開く: プレートの読み取りの見本(`e2e/plate.spec.ts` のプレート棟 `plate-pano.ts` と、OCR まで導入済みにした偽の推論の部品)で読み取りを行い、一覧の行を押す。
+- 印の見本(FT-2200〜FT-2249。見本は `site-vantage/e2e/pano-marks.spec.ts`): グループの地図棟は、地図棟のパノラマ 2 の x を 0.05 m ずらした位置に、撮影の高さ 1.2 m(低)のパノラマ 4 と 2.1 m(高)のパノラマ 5 を足したもの(2・4・5 が 1 つのグループになる)。重い地図棟は、地図棟に部屋を覆う手続きの点群(データセット 82、既定 100 万点・最も深い段 3。環境変数 `SV_PERF_POINTS` で替えられる)を足したもの。口 V には印のグループの円盤 `markers`(imageId はグループの base)・広げたサブマーカー `subs`・展開中のグループ `hover`・ホバーのサブマーカー `hoverSub`・飾り `decor` と `decors`(サブマーカーごとの円盤・球・アイコンの位置と帯の色)・ホバーの遅れ `hoverTimes`・3D 表示の描く時間 `renderTimes` がある。
 
 ### 2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649)
 

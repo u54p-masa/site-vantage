@@ -2,7 +2,7 @@
 
 ## 21. パノラマの表示と 2D フロアマップ
 
-機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323)。
+機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-560〜REQ-562)。
 
 ### 21.1. ファイル構成
 
@@ -30,7 +30,10 @@
 | `src/renderer/view/floor-map-tiles.ts` | 新規 | カラーの地図のタイルの置き方・段・描くタイル・代わりの描き方・範囲の純関数(§21.4.9) |
 | `src/renderer/view/map-marker.ts` | 新規 | パノラマの印の見た目の定数・地図の印の半径・間引き(§21.4.10) |
 | `src/renderer/view/pano-markers.ts`・`pano-pick.ts` | 変更 | AI のラベル付けの点の印を §21.4.10 の輪の見た目にする。当たりを 7 px にする |
-| `src/renderer/view/pano-discs.ts` | 新規 | `PanoDiscs`(パノラマの表示の床の円盤・球・カメラのアイコン・垂線。§21.4.12) |
+| `src/renderer/view/pano-discs.ts` | 新規・変更 | `PanoDiscs`(3D 表示のパノラマの印。グループの円盤・サブマーカー・球・カメラのアイコン・垂線。§21.4.13) |
+| `src/renderer/view/pano-groups.ts` | 新規 | グループ・優先のパノラマ・距離の切り取り・サブマーカーの寸法と並び・垂線・当たりの純関数(§21.4.13) |
+| `src/renderer/view/mark-overlay.ts` | 新規 | `MarkOverlay`(印を描く重ねの canvas と WebGL。§21.4.14) |
+| `src/renderer/view/view-engine.ts` | 変更 | `afterEachRender`(描いた直後に呼ぶ関数。§21.4.14) |
 | `src/renderer/view/height-band.ts` | 新規 | 撮影の高さの帯と色・床の高さ・円盤の画面の半径と当たりの純関数(§21.4.12) |
 | `src/main/ai/pano-source.ts`・`src/main/cache/pin-job.ts` | 変更 | images の行の `scs_floor_location` を読み(`PanoImage.floorZ`)、PIN の削った本文にも残す |
 | `src/renderer/view/site-view-controller.ts` | 変更 | POI のホバー(`pointer`)と計測の道具(`crosshair`)でカーソルの形を変えない(計測の制御は `crosshair` を出したままで、当てる側で捨てる。§21.4.11) |
@@ -45,6 +48,7 @@
 | `src/shared/test-probe.ts` | 変更 | `PanoMapRendererProbe` |
 | `e2e/fake-ivion/server.ts`・`catalog.ts`・`pano-map-site.ts` | 変更・新規 | グリッドマップの本物の PNG と `.yaml` を配るデータセットと、見本のサイト。カラーの地図の `tiled_maps` と、`bundle_<UUID>` の接頭辞の下の `maps-<k>.nvr`(本物と同じ形) |
 | `e2e/pano-map.spec.ts` | 新規 | 正常系の見本 |
+| `e2e/pano-marks.spec.ts` | 新規 | 印のグループとサブマーカー・パノラマの表示の印・ホバーの遅れの計測の見本(§21.7) |
 | `e2e/kke.spec.ts` | 変更 | 本物の kke でカラーの地図と印が出る見本(読み取りだけ) |
 
 ### 21.2. 共有の型(`src/shared/viewer-api.ts`)
@@ -216,7 +220,9 @@ export function footprint(p: Pick<ViewPano, 'position'>, floors: readonly FloorV
 
 ```ts
 export interface PanoViewDeps {
-  readonly engine: Pick<ViewEngine, 'scene' | 'camera' | 'width' | 'height' | 'requestRender' | 'beforeEachRender' | 'pixelRatio'>;
+  readonly engine: Pick<ViewEngine, 'scene' | 'camera' | 'activeCamera' | 'width' | 'height' | 'requestRender' | 'beforeEachRender' | 'afterEachRender' | 'pixelRatio' | 'onResize'>;
+  /** 印を描く重ねの canvas(§21.4.14)。 */
+  readonly overlay: HTMLCanvasElement;
   readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setViewMode' | 'setLook' | 'viewMode'>;
   readonly events: { pick(imageId: number): void; back(): void; visit(imageId: number): void };
   /** 印を受けない間(計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置)。 */
@@ -226,10 +232,13 @@ export class PanoViewController {
   enter(pano: ViewPano, look: PanoLook, image: ImageBitmap): void;  // 点群の表示から、または別のパノラマから
   setImage(imageId: number, image: ImageBitmap): void;               // 今のパノラマの写真の差し替え(違う ID は捨てる)
   exit(): void;
-  setMarkers(cloud: readonly ViewPano[], neighbours: readonly { imageId: number; foot: Vec3 }[]): void;
+  setMarkers(panos: readonly MarkPano[], show?: boolean, drawCloud?: boolean): void; // 表示するパノラマの印(§21.4.13)
   get look(): PanoLook | null;
-  markerAt(x: number, y: number): number | null;                     // 点群の表示の印(7 px、最も手前)
-  screenMarkers(): ScreenMarker[];                                   // 今の表示の印の画面の位置(試験の口)
+  markerAt(x: number, y: number): number | null;                     // 印で移るパノラマ(サブマーカーを先に、グループは 中 > 高 > 低)
+  screenMarkers(): ScreenDisc[];                                     // グループの円盤の画面の位置(試験の口)
+  screenSubs(): ScreenDisc[];                                        // 広げたサブマーカーの画面の位置(試験の口)
+  get hover(): { id: number | null; sub: number | null; decor: boolean; decors: DecorProbe[] }; // 試験の口
+  readonly hoverTimes: [number, number, number][];                   // ホバーの遅れ(試験の口。§21.4.14)
   attach(canvas: HTMLCanvasElement, win: Window): () => void;
   dispose(): void;
 }
@@ -238,10 +247,10 @@ export class PanoViewController {
 - `enter`: `site.viewMode === 'dollhouse'` なら `site.setViewMode('normal', false)`。`site.navigator.cancel()` の後、`site.setLook(panoCamera(pano, look))`・`site.setPanoMode(true)`。球に写真と向きを当てて出す。
 - 描くたび(`beforeEachRender`): 球を視点の位置へ、半径を `(near + far) / 2` に置く。
 - 入力(`attach`。window の捕捉の段で受け、canvas の上のものだけを見る):
-  - パノラマの表示の間: `pointerdown`・`pointermove`・`pointerup`・`wheel`・`dblclick`・`contextmenu` を止める(`stopImmediatePropagation`、wheel と contextmenu は `preventDefault`)。左の押下からのドラッグで `dragLook`、ホイールで `wheelLook` して `site.setLook`。3 px 以内で離したら隣の印を `pickMarker` で探し、当たれば `events.pick(id)`。`keydown` は対象が入力の欄でなければ止め、Escape なら `events.back()`。
-  - 点群の表示の間: 左の押下を 3 px 以内で離したとき(`pointerup`)と `dblclick` で `markerAt` が当たれば、その事象を止めて `events.visit(id)` を呼ぶ(押下は止めない。点群の操作のドラッグを妨げない)。`pointermove` は止めずに `markerAt` を `PanoDiscs.setHover` へ渡す。計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置の間(`deps.blocked()`)は印を受けない。
-- 印: 点群の表示では `setMarkers(cloud, neighbours, drawCloud)` の `cloud` を撮影位置に、パノラマの表示では `neighbours` を足元に、`PanoMarkers`(§15.10.4 の部品)の別の 1 組で描く。AI のラベル付けの層(§15.10.4)は表示するパノラマを同じ位置に描くので、その層が印を描いている間は `drawCloud` を偽にして描かず、ダブルクリックとメニューの当たりだけに使う。
-- AI のラベル付けの層の印は、状態を見せる間(AI のラベル付けで印を選ぶ間・実行の間)だけ出し、他の間は床の円盤(§21.4.12)だけを描く。パノラマの表示の間は出さず、「印」で隠した間も出さない(AI のラベル付けで印を選ぶ間は出す)。「印」で隠した間は `cloud` を空にして当たりにも使わない。
+  - パノラマの表示の間: `pointerdown`・`pointermove`・`pointerup`・`wheel`・`dblclick`・`contextmenu` を止める(`stopImmediatePropagation`、wheel と contextmenu は `preventDefault`)。左の押下からのドラッグで `dragLook`、ホイールで `wheelLook` して `site.setLook`。押していない間の `pointermove` は点群の表示と同じくホバーを当てる。3 px 以内で離したら `markerAt` で印を探し、当たって今のパノラマでなければ `events.pick(id)`。`keydown` は対象が入力の欄でなければ止め、Escape なら `events.back()`。
+  - 点群の表示の間: 左の押下を 3 px 以内で離したとき(`pointerup`)と `dblclick` で `markerAt` が当たれば、その事象を止めて `events.visit(id)` を呼ぶ(押下は止めない。点群の操作のドラッグを妨げない)。`pointermove` は止めずに `pickMark(screenSubs(), screenMarkers(), x, y)` を `PanoDiscs.setHover` へ渡し、変われば `MarkOverlay.requestRender()`(点群は描き直さない)。計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置の間(`deps.blocked()`)は印を受けない。
+- 印: `setMarkers(panos, show, drawCloud)` で `buildPanoGroups(panos)` を持ち、`show`(「印」の切り替え)が偽なら空、点群の表示では全部のグループを、パノラマの表示では `clipGroups(groups, 今の撮影位置)` を `PanoDiscs.setGroups` へ渡す(§21.4.13)。AI のラベル付けの層(§15.10.4)は表示するパノラマを同じ位置に描くので、その層が印を描いている間は `drawCloud` を偽にして描かず、ダブルクリックとメニューの当たりだけに使う。Viewport は `PanoViewService.marks()`(表示するパノラマ全部の `markOf`)を渡す。
+- AI のラベル付けの層の印は、状態を見せる間(AI のラベル付けで印を選ぶ間・実行の間)だけ出し、他の間は床の円盤(§21.4.12)だけを描く。パノラマの表示の間は出さず、「印」で隠した間も出さない(AI のラベル付けで印を選ぶ間は出す)。「印」で隠した間は点群の表示とパノラマの表示の印を空にして当たりにも使わない(「印」のボタン `pano-markers-toggle` はパノラマの表示の間も出す)。
 
 #### 21.4.4. `SiteViewController` に足すもの
 
@@ -382,7 +391,7 @@ export function drawRing(ctx: CanvasRenderingContext2D, x: number, y: number, r:
 - `viewport.ts` の並び: `.stage`(3D 表示。`flex: 1`)→ 断面の帯(出ているとき)→ サイトを開いている間だけ `floor-map-splitter`(開いているとき。`cursor: row-resize`)と `<sv-floor-map>`(開いていれば `fitMapHeight` の高さ、閉じていれば見出しの行だけ)。境目のドラッグは `trackSplitDrag` で、動かす間は表示の高さ、離したら `settings.patch({ panels: { map: { height } } })`。
 - カーソル: `SiteViewController.#applyCursor` はクロップの取っ手と 3D モデルのギズモの形(`grab`・`grabbing`)> 計測の点の掴む形(`grab`・`grabbing`)だけを当て、他は空(矢印)にする。計測の `armed`・`placing` の `crosshair` と POI のホバーの `pointer` は当てない。`<sv-floor-map>` の canvas は `cursor: default`。
 
-#### 21.4.12. 3D 表示の床の円盤(`height-band.ts`・`pano-discs.ts`)
+#### 21.4.12. 撮影の高さの帯と円盤の式(`height-band.ts`)
 
 ```ts
 export type HeightBand = 'low' | 'medium' | 'high';
@@ -401,9 +410,69 @@ export function discScale(metersPerPx: number): number;
 export function pickDisc(discs: readonly { imageId: number; x: number; y: number; r: number; depth: number }[], x: number, y: number): number | null;
 ```
 
-- `PanoDiscs`(three。単体試験で数えない): 円盤ごとに `Mesh(CylinderGeometry(0.4, 0.4, 0.02, 24))` を x 軸まわりに 90° 回して床の z + 0.01 に置き、`MeshBasicMaterial({ map: 輪のテクスチャ(帯の色ごとに共有。128 px の canvas に外周と内側の円), transparent, depthTest: false, depthWrite: false })`・`renderOrder = 2`。`beforeEachRender` で円盤ごとに視点からの奥行きで `discScale` を求めて x・z(円柱の軸の外)へ当てる。ホバーの円盤には、撮影位置に `SphereGeometry(0.16)` の帯の色・不透明度 0.35(`renderOrder` 0.5)、カメラのアイコン(mmview2 の `getCameraIconTexture` と同じ線画を白で描き `SpriteMaterial.color` に帯の色。一辺 0.4 m・`renderOrder` 0.6)、撮影位置から床の z までの `CylinderGeometry(0.016)` の垂線(不透明度 0.6・`renderOrder` 0.3)を出す。`setDiscs(list)`・`setHover(imageId | null)`・`screenDiscs()`(画面の中心・半径・奥行き)・`dispose()`。
-- `PanoViewController`: 点群の表示の印と隣の印を `PanoDiscs` で描く(AI のラベル付けの層が描いている間は点群の表示の円盤を描かず、当たりだけに `PanoMarkers` の点の位置を使う。今までどおり)。`markerAt` と隣の印のクリックは `pickDisc(screenDiscs())`。点群の表示の間は canvas の `pointermove`(止めない)で `pickDisc` を求めて `setHover`。
+- 円盤と飾りの three のオブジェクトと当たりの使い方は §21.4.13。`pickDisc` は §21.4.13 の `pickMark` が使う。
 - `pano-source.ts` の `parseImageRow` は `scs_floor_location`(数 3 つ)の z を `floorZ` に読む(無い・形が違えば null)。`viewImagesBody` は `scs_floor_location` も残す。
+
+#### 21.4.13. 3D 表示のパノラマの印(`pano-groups.ts`・`pano-discs.ts`)
+
+機能設計 §20.5.9 を実装する。
+
+```ts
+export const GROUPING_RADIUS_M = 0.3; export const PANO_CLIP_M = 100; export const GROUP_THICKNESS_M = 0.02;
+export const SUB_ORDER: readonly HeightBand[] = ['high', 'medium', 'low'];
+export const ICON_SIZE_RATIO = 1.6; export const SPHERE_RADIUS_RATIO = 2; export const LINE_RADIUS_RATIO = 0.08;
+export interface MarkPano { readonly imageId: number; readonly camera: Vec3; readonly floorZ: number; readonly band: HeightBand }
+export interface PanoGroup { readonly base: MarkPano; readonly low?: MarkPano; readonly medium?: MarkPano; readonly high?: MarkPano }
+/** 並びの順に貪欲に、水平の距離 ≤ radius で帯の空いたものをまとめる(mmview2 の buildGroups)。 */
+export function buildPanoGroups(panos: readonly MarkPano[], radius?: number): PanoGroup[];
+/** 中 > 高 > 低(どれも無ければ base)。 */
+export function priorityPano(group: PanoGroup): MarkPano;
+/** 高 → 中 → 低 の在る帯。 */
+export function subEntries(group: PanoGroup): MarkPano[];
+export function groupHas(group: PanoGroup, imageId: number): boolean;
+/** base の撮影位置が from から 3 次元で max 以内のもの。 */
+export function clipGroups(groups: readonly PanoGroup[], from: Vec3, max?: number): PanoGroup[];
+/** サブマーカーの寸法(mmview2 の showSubMarkersFor の式)。 */
+export function subLayout(n: number, groupRadius: number): SubLayout; // radius・thickness・orbit・lift・iconSize・sphereRadius・lineRadius
+export function subAngle(i: number, n: number): number;              // π/2 + (i − (n − 1) / 2) × π/3
+export function subCenter(x: number, y: number, orbit: number, angle: number): [number, number];
+/** 垂線の z の両端: 撮影位置から面へ、始まりを球の半径だけ寄せる。長さ 0.0001 m 以上。 */
+export function lineSpan(cameraZ: number, planeZ: number, sphereRadius: number): { from: number; to: number };
+/** サブマーカーを先に pickDisc、無ければグループの円盤を pickDisc。 */
+export function pickMark(subs: readonly ScreenDisc[], groups: readonly ScreenDisc[], x: number, y: number): { kind: 'sub' | 'group'; imageId: number } | null;
+```
+
+- `PanoDiscs`(three。単体試験で数えない。シーンは §21.4.14 の重ねのもの):
+  - `setGroups(groups, visible)`: グループごとに `Mesh(CylinderGeometry(0.4, 0.4, 0.02, 32), MeshBasicMaterial({ color: 白, opacity: 0.5, transparent, depthTest: false, depthWrite: false }))` を x 軸まわりに 90° 回して (base の撮影位置の x・y, base の床の z + 0.01) に置き、`renderOrder` 1。作り直しの前に広げていたグループが新しい列にもあれば、広げ直してホバーのサブマーカーも戻す。
+  - `setHover(target | null)`: グループの円盤なら、そのグループを広げて(他を畳み)不透明度 0.7。サブマーカーなら(広げているグループのものだけ)そのサブマーカーを強調。null・列に無い的なら畳む。変われば真。
+  - 広げる: `subEntries` の n 個について `subLayout(n, 0.4)` で、円盤 `CylinderGeometry(r, r, t, 16)`(帯の色・0.9・`renderOrder` 100)をグループの中心から `subCenter(0, 0, orbit, subAngle(i, n))` だけずらして円盤の z + lift に、球 `SphereGeometry(r × 2, 24, 16)`(帯の色・0.35・0.5)とアイコンの `Sprite`(`getCameraIconTexture` と同じ線画を白で描き `SpriteMaterial.color` に帯の色、一辺 r × 1.6・0.6)を撮影位置に、垂線 `CylinderGeometry(r × 0.08, r × 0.08, 長さ, 8)`(帯の色・0.6・0.3)を撮影位置の x・y で `lineSpan(撮影位置の z, 円盤の z, r × 2)` の間に置く。畳むと捨てる(Sprite の geometry は共有なので捨てない)。
+  - サブマーカーの強調: 円盤を白、球を不透明度 0.65 で色を白へ 0.5 寄せる、垂線を不透明度 1.0。外れたら戻す。
+  - `update(camera, heightPx)`(重ねの描く前): グループの円盤を透視なら `discScale(metersPerPxAt(奥行き, fov, heightPx))` で x・z に拡大し、広げたサブマーカーを同じ倍率で半径と中心からのずれを拡大して置き直す。
+  - `screenGroups`・`screenSubs`(画面の中心・半径・奥行き)・`expanded`・`hoverSub`・`decorCount`・`decorProbe()`(試験の口: 広げたサブマーカーごとの円盤・球・アイコンの位置と帯の色)・`dispose()`。
+- `PanoViewService.marks`(computed): 表示するパノラマを `markOf(p, floors)`(`{ imageId, camera: position, floorZ: floorZOf, band: bandOf }`)にした列。点群の表示とパノラマの表示で同じ列(隣の印の 10 m の絞り込みは除いた)。
+
+#### 21.4.14. 印の重ね(`mark-overlay.ts`)と読み込み中の描き直しの間隔
+
+機能設計 §20.5.10 を実装する。
+
+```ts
+export class MarkOverlay {
+  readonly scene: Scene;
+  constructor(canvas: HTMLCanvasElement, engine: Pick<ViewEngine, 'activeCamera' | 'width' | 'height' | 'pixelRatio' | 'afterEachRender' | 'onResize'>);
+  beforeRender(fn: () => void): () => void; // 描く前(印の拡大)
+  afterRender(fn: () => void): () => void;  // 描いた直後(試験の口のホバーの遅れ)
+  requestRender(): void;                    // 印だけを次のフレームで(requestAnimationFrame を 1 本)
+  renderNow(): void;                        // 待ちを消して今描く
+  dispose(): void;
+}
+```
+
+- `WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true })`、出力の色空間は 3D 表示と同じ線形、消す色は透明。大きさは `engine.onResize` で 3D 表示の大きさと画素の比に合わせる(CSS は 100%)。
+- `engine.afterEachRender` で `renderNow()`(3D 表示が描いた同じフレームで、同じ `activeCamera` で描く)。印だけの変化は `requestRender()`。
+- canvas は Viewport のテンプレートの 3D 表示の canvas の直後に置く(`data-testid="mark-canvas"`・`position: absolute; inset: 0; pointer-events: none`。計測のラベルの層より下)。
+- `ViewEngine`・`FrameScheduler` に `afterEachRender(fn)` を足す(描いた直後に呼ぶ。次のフレームは求めない)。
+- 読み込み中の描き直しの間隔: `SiteViewController` の `CloudView` の `changed`(ノードが届いた・載せ残しがある)は、前に描いてから `LOAD_RENDER_INTERVAL_MS`(150 ms)経っていなければ、経つまで描き直しを待つ(待ちは 1 本。選び直しの `requestReselect` は今までどおり)。視点の操作などの `requestRender` は待たない。
+- 試験の口: `PanoViewController.hoverTimes`(ホバーが変わった `pointermove` の `timeStamp` から [ハンドラ, 重ねを描き終わり, その次のフレーム] の ms。200 件)と `renderTimes`(3D 表示の描く時間。400 件)を `panoView()` の `hoverTimes`・`renderTimes` で出す。
 
 ### 21.5. 定数
 
@@ -424,6 +493,10 @@ export function pickDisc(discs: readonly { imageId: number; x: number; y: number
 | `PANO_MARKER_PX` / `PANO_PICK_RADIUS_PX` | 14 / 7(px) | pano-pick.ts |
 | `HEIGHT_LOW_M` / `HEIGHT_HIGH_M` | 1.5 / 1.9(m) | height-band.ts |
 | `DISC_RADIUS_M` / `DISC_MIN_PX` / `DISC_LIFT_M` | 0.4(m)/ 4(px)/ 0.01(m) | height-band.ts |
+| `GROUPING_RADIUS_M` / `PANO_CLIP_M` | 0.3 / 100(m) | pano-groups.ts |
+| `MARK_STYLE` | グループ 白 0.5 / 0.7・サブ 0.9 / 白・球 0.35 / 0.65・垂線 0.6 / 1.0 | pano-discs.ts |
+| `MARK_ORDER` | 垂線 0.3・球 0.5・アイコン 0.6・グループ 1・サブ 100 | pano-discs.ts |
+| `LOAD_RENDER_INTERVAL_MS` | 150(ms) | constants.ts |
 | `MAP_HIT_PX` | 8 | floor-map-geom.ts |
 | `MAP_FIT_PAD_M` | 3(m) | floor-map-geom.ts |
 | `MAP_CAMERA_INSET_PX` | 8 | floor-map-geom.ts |

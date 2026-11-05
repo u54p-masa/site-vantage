@@ -7,7 +7,7 @@ import { ok, type Result } from '../../../src/shared/result.ts';
 import { SettingsService } from '../../../src/renderer/services/settings.service.ts';
 import { OPENED, SITE, flush as flushService, siteHarness } from '../services/service-fakes.ts';
 import type { CloudStats, NodeLoader } from '../../../src/renderer/view/cloud-view.ts';
-import { RESELECT_INTERVAL_MS } from '../../../src/renderer/view/constants.ts';
+import { LOAD_RENDER_INTERVAL_MS, RESELECT_INTERVAL_MS } from '../../../src/renderer/view/constants.ts';
 import type { DecodedNode } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 import type { HierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
@@ -277,6 +277,40 @@ describe('SiteViewController', () => {
     h.advance(RESELECT_INTERVAL_MS);
     h.c.requestReselect();
     expect(h.scheduled.length).toBe(1);
+  });
+
+  it('UT-4310 読み込みの進みによる描き直しは、前に描いてから 150 ms 経つまで待ち(待ちは 1 本)、経っていれば待たない', async () => {
+    const M = 1_000_000;
+    const chunk: HierarchyChunk = { nodes: ['r', 'r0', 'r1', 'r2', 'r3'].map((name, i) => ({ name, points: M, offset: i * 10, size: 10 })), proxies: [] };
+    const h = controllerHarness(chunk, { width: 2000, height: 1000 });
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.runFrame();
+    expect(LOAD_RENDER_INTERVAL_MS).toBe(150);
+    const render = h.engine.requestRender as ReturnType<typeof vi.fn>;
+    expect(h.nodes.length).toBeGreaterThan(1);
+    const before = render.mock.calls.length;
+    const timers = h.scheduled.length;
+    h.nodes[0]!.resolve(ok({ points: 1, positions: new Float32Array(3), colors: new Uint8Array(3) }));
+    h.nodes[1]!.resolve(ok({ points: 1, positions: new Float32Array(3), colors: new Uint8Array(3) }));
+    await flush();
+    // 描いた直後なので待つ(2 つ届いても待ちは 1 本)。
+    expect(render.mock.calls.length).toBe(before);
+    const waits = h.scheduled.length - timers;
+    h.runTo(LOAD_RENDER_INTERVAL_MS - 1);
+    expect(render.mock.calls.length).toBe(before);
+    h.runTo(1);
+    expect(render.mock.calls.length).toBe(before + 1);
+    // 描いてから 150 ms 以上経っていれば待たない。
+    h.runFrame();
+    h.runTo(LOAD_RENDER_INTERVAL_MS);
+    const after = render.mock.calls.length;
+    const t2 = h.scheduled.length;
+    h.nodes[2]!.resolve(ok({ points: 1, positions: new Float32Array(3), colors: new Uint8Array(3) }));
+    await flush();
+    expect(render.mock.calls.length).toBeGreaterThan(after);
+    expect(waits).toBeGreaterThanOrEqual(1);
+    expect(h.scheduled.length - t2).toBeLessThanOrEqual(1);
   });
 
   it('ダイアログの間は操作を受けない', () => {
@@ -787,6 +821,29 @@ describe('UT-683 印は showPois が真で視点が決まった後だけ出し�
     expect(h.events.at(-1)).toMatchObject({ kind: 'hover', id: 1 });
     expect(h.c.focusPoi(1)).toBe(true);
     expect(h.c.focusPoi(99)).toBe(false);
+  });
+});
+
+describe('UT-4311 選び直しの POI の並べ直しは、並び・絵・状態が前と同じなら描き直さない', () => {
+  it('a 同じ・b 状態が替わる・c 印の列を替える・d 印が無いまま', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.setPois([marker(1, [2, 2, 2]), marker(2, [8, 8, 8])]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    h.runFrame();
+    const render = h.engine.requestRender as ReturnType<typeof vi.fn>;
+    let n = render.mock.calls.length;
+    h.c.reselectNow();
+    expect(render.mock.calls.length).toBe(n);
+    h.c.setPoiState(1, null);
+    expect(render.mock.calls.length).toBe(n + 1);
+    n = render.mock.calls.length;
+    h.c.setPois([marker(1, [2, 2, 2]), marker(2, [8, 8, 8])]);
+    expect(render.mock.calls.length).toBeGreaterThan(n);
+    h.c.setPois([]);
+    n = render.mock.calls.length;
+    h.c.reselectNow();
+    expect(render.mock.calls.length).toBe(n);
   });
 });
 

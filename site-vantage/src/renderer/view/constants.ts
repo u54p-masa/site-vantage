@@ -2,6 +2,8 @@
 
 /** 選び直しの最短の間隔(ms)。 */
 export const RESELECT_INTERVAL_MS = 100;
+/** 点群の読み込みの進みによる描き直しの最短の間隔(ms。詳細設計 §21.4.14)。続けて描くとホバーの入力と描画がその後ろで待つため。 */
+export const LOAD_RENDER_INTERVAL_MS = 150;
 /** 読み込みの同時の本数(cloud:read-hierarchy と cloud:read-node の要求の数。部分可視のノードは 2 本)。 */
 export const MAX_NODE_LOADS = 32;
 /** 点群のノードを GPU へ載せる(描ける印を付ける)数の 1 回の描画あたりの上限。 */
