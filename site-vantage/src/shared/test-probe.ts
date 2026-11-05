@@ -481,8 +481,6 @@ export interface FloorMapProbe {
     readonly hover: number | null;
     /** 描いた POI の印(描く順。最後が最も上。size は一辺 px、icon は絵で描いたか。詳細設計 §41.4)。 */
     readonly pois: readonly { readonly id: number; readonly x: number; readonly y: number; readonly size: number; readonly icon: boolean }[];
-    /** 間引いた POI の印の数。 */
-    readonly poiHidden: number;
     /** 地図でホバーしている POI。 */
     readonly poiHover: number | null;
   } | null;

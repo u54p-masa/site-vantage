@@ -404,7 +404,7 @@ test('FT-2703 実 IVION のサイト RVCテスト２で、すべてを入れる�
   test.setTimeout(10 * 60_000);
   const account = kkeAccount();
   test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
-  type Drawn = { pois: { id: number; icon: boolean }[]; poiHidden: number };
+  type Drawn = { pois: { id: number; icon: boolean }[] };
   type Probe = { floorMap(): { floor: number | null; floors: number; drawn: Drawn | null } | null };
   let app: AppHandle | null = null;
   try {
@@ -421,7 +421,7 @@ test('FT-2703 実 IVION のサイト RVCテスト２で、すべてを入れる�
     await app.page.waitForTimeout(5_000);
     const first = (await probe())!;
     const firstIds = first.drawn!.pois.map((p) => p.id);
-    console.log(`[FT-2703] floor=${first.floor} pois=${firstIds.length} hidden=${first.drawn!.poiHidden} icons=${first.drawn!.pois.filter((p) => p.icon).length}`);
+    console.log(`[FT-2703] floor=${first.floor} pois=${firstIds.length} icons=${first.drawn!.pois.filter((p) => p.icon).length}`);
     await app.shot('map-poi-first');
     // 別の階を選ぶ(選びの値は階の番号)。
     const other = first.floor === 0 ? 1 : 0;
@@ -430,7 +430,7 @@ test('FT-2703 実 IVION のサイト RVCテスト２で、すべてを入れる�
     await app.page.waitForTimeout(3_000);
     const second = (await probe())!;
     const secondIds = second.drawn!.pois.map((p) => p.id);
-    console.log(`[FT-2703] floor=${second.floor} pois=${secondIds.length} hidden=${second.drawn!.poiHidden}`);
+    console.log(`[FT-2703] floor=${second.floor} pois=${secondIds.length}`);
     await app.shot('map-poi-other');
     expect(secondIds.some((id) => firstIds.includes(id)), '別の階に初めの階の POI が出ている').toBe(false);
     expect(secondIds.join(',')).not.toBe(firstIds.join(','));

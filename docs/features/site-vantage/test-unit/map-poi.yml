@@ -30,7 +30,7 @@ cases:
 
   - id: UT-5302
     type: blackbox
-    title: "layoutMapPois は toScreen で画面へ置き、四角が canvas に掛からない印を除き、hidden に数えない"
+    title: "layoutMapPois は toScreen で画面へ置き、四角が canvas に掛からない印を除く"
     origin: agent
     status: active
     priority: high
@@ -39,7 +39,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/map-poi.test.ts
     implemented: true
     input: "幅 200・高さ 100 の canvas、中心が (−17, 50)・(−15, 50)・(217, 50)・(100, 117) の 4 件(一辺 32)"
-    expected: "(−15, 50) だけが drawn に残り、hidden は 0"
+    expected: "(−15, 50) だけが返る"
 
   - id: UT-5303
     type: blackbox
@@ -52,11 +52,11 @@ cases:
     spec_file: site-vantage/test/renderer/view/map-poi.test.ts
     implemented: true
     input: "iconId 7 と null の 2 件(離れている)"
-    expected: "drawn の各要素の id・iconId が入力と同じで、x・y が toScreen の値"
+    expected: "戻りの各要素の id・iconId が入力と同じで、x・y が toScreen の値"
 
   - id: UT-5304
     type: blackbox
-    title: "layoutMapPois は size × 0.6 より近い印を間引き、ちょうどの間隔は残す"
+    title: "layoutMapPois は重なる印を間引かず全部を返す(IVION と同じ)"
     origin: agent
     status: active
     priority: high
@@ -64,12 +64,12 @@ cases:
     design_ref: "detailed-design.md §41.2"
     spec_file: site-vantage/test/renderer/view/map-poi.test.ts
     implemented: true
-    input: "一辺 32(間隔 19.2)で、x が 0 差 19.1 と 19.2 の組"
-    expected: "19.1 の組は 1 件が残り hidden 1、19.2 の組は両方残る"
+    input: "一辺 32 で、同じ位置の 2 件と x が 0.5 だけ違う 2 件"
+    expected: "どちらの組も 2 件とも返る(2026-11-05 に間引く形から改めた)"
 
   - id: UT-5305
     type: whitebox
-    title: "layoutMapPois の残す順は選んでいる POI → importance の降順 → id の昇順"
+    title: "layoutMapPois の上に描く順は選んでいる POI → importance の降順 → id の昇順"
     origin: agent
     status: active
     priority: high
@@ -78,11 +78,11 @@ cases:
     spec_file: site-vantage/test/renderer/view/map-poi.test.ts
     implemented: true
     input: "同じ位置に id 3(importance 0)・id 2(importance 5)・id 1(importance 0)。selectedId null と 3"
-    expected: "null なら id 2 が残る。importance が同じ 1 と 3 だけなら 1 が残る。selectedId 3 なら 3 が残る"
+    expected: "null なら戻りの最後(最も上)が id 2。importance が同じ 1 と 3 だけなら最後が 1。selectedId 3 なら最後が 3"
 
   - id: UT-5306
     type: blackbox
-    title: "layoutMapPois の drawn は残す順の逆(選んでいる POI が最後)"
+    title: "layoutMapPois の戻りは上に描く順の逆(選んでいる POI が最後)"
     origin: agent
     status: active
     priority: high
@@ -91,18 +91,18 @@ cases:
     spec_file: site-vantage/test/renderer/view/map-poi.test.ts
     implemented: true
     input: "離れた 3 件(importance 1・2・3)と selectedId に importance 1 のもの"
-    expected: "残す順は 選んだ POI → importance 3 → importance 2 で、drawn はその逆の importance 2 → importance 3 → 選んだ POI(最後)"
+    expected: "上に描く順は 選んだ POI → importance 3 → importance 2 で、戻りはその逆の importance 2 → importance 3 → 選んだ POI(最後)"
 
   - id: UT-5307
     type: whitebox
     title: "layoutMapPois の格子の間引きは升の境をまたぐ近い印も比べる"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-05: 地図の POI は IVION と同じく間引かない形に改め、間引きの格子を外した(UT-5304)
     priority: high
     target: "src/renderer/view/map-poi.ts"
     design_ref: "detailed-design.md §41.2"
     spec_file: site-vantage/test/renderer/view/map-poi.test.ts
-    implemented: true
+    implemented: false
     input: "間隔 19.2 の升の境の両側(x 19.1 と 19.3、y 同じ)と、斜めの升の (19.1, 19.1)・(19.3, 19.3)"
     expected: "どちらの組も 1 件だけ残る"
 

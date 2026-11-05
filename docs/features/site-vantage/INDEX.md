@@ -174,14 +174,14 @@
 | | 　37.4. renderer (L71) | 2.7KB | deps の bridge に viewerTiledMaps を足す。deps に now?: (… |
 | | 　37.5. 単体試験の方針 (L90) | 0.6KB | tiled-map.ts の目次とエントリは、作った .nvr を範囲で返す偽の probe・fet… |
 | | 　37.6. 対応関係 (L97) | 0.4KB | 機能設計 | 本章 | |
-| [detailed-design/map-poi.md](detailed-design/map-poi.md) | (全体) | 6.6KB | 上位は機能設計 §41(functional-design/map-poi.md)。フロアマップの詳… |
+| [detailed-design/map-poi.md](detailed-design/map-poi.md) | (全体) | 6.3KB | 上位は機能設計 §41(functional-design/map-poi.md)。フロアマップの詳… |
 | | 41. 2D フロアマップの POI (L3) | 0.2KB |  |
 | | 　41.1. ファイル構成 (L7) | 0.8KB | ファイル | 変えること | |
-| | 　41.2. `map-poi.ts` (L17) | 2.1KB | / 地図に描く POI(PoiService.shownPois の行)。 / |
-| | 　41.3. `PoiService` に足すもの (L41) | 0.7KB | / 表示の木の判定(setShown で替える。既定は出さない)。 / |
-| | 　41.4. `<sv-floor-map>` に足すもの (L54) | 1.6KB | #floorPois = computed(() = floorPois(poi.shownPois… |
-| | 　41.5. 単体試験の方針 (L64) | 0.4KB | map-poi.ts の 3 つの関数(階の絞り込み・画面の外・間引きの順と格子・描く順・当たりの重… |
-| | 　41.6. 対応関係 (L69) | 0.4KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
+| | 　41.2. `map-poi.ts` (L17) | 1.8KB | / 地図に描く POI(PoiService.shownPois の行)。 / |
+| | 　41.3. `PoiService` に足すもの (L39) | 0.7KB | / 表示の木の判定(setShown で替える。既定は出さない)。 / |
+| | 　41.4. `<sv-floor-map>` に足すもの (L52) | 1.6KB | #floorPois = computed(() = floorPois(poi.shownPois… |
+| | 　41.5. 単体試験の方針 (L62) | 0.4KB | map-poi.ts の 3 つの関数(階の絞り込み・画面の外・重なりの順・描く順・当たりの重なり)… |
+| | 　41.6. 対応関係 (L67) | 0.4KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
 | [detailed-design/measure.md](detailed-design/measure.md) | (全体) | 32.6KB | 上位は機能設計 §12。ピックの移植元は BE src/renderer/view/point-pi… |
 | | 13. 点をピックして測る計測 (L3) | 0.4KB |  |
 | | 　13.1. ファイル構成 (L7) | 3.5KB | ファイル | 責務 | |
@@ -555,11 +555,11 @@
 | | 　37.4. IPC (L50) | 1.0KB | チャネル | 引数 | 値 | |
 | | 　37.5. 処理のシーケンス (L61) | 0.7KB | sequenceDiagram |
 | | 　37.6. 既知の制約 (L83) | 0.6KB | 目次は probe(HEAD)と末尾の範囲の 2 往復で読む(Web のビューワは bytes=-2… |
-| [functional-design/map-poi.md](functional-design/map-poi.md) | (全体) | 6.5KB | 要件 §3.41(REQ-720〜REQ-725)・§4.41・§5.41(AC-1160〜AC-1… |
+| [functional-design/map-poi.md](functional-design/map-poi.md) | (全体) | 6.6KB | 要件 §3.41(REQ-720〜REQ-725)・§4.41・§5.41(AC-1160〜AC-1… |
 | | 41. 2D フロアマップの POI (L3) | 0.4KB |  |
-| | 　41.1. IVION の Web のビューワの 2D の表示(kke の実物) (L9) | 2.1KB | kke のサイト「RVCテスト２」を IVION 12.1.6 の Web のビューワの 2D の表… |
+| | 　41.1. IVION の Web のビューワの 2D の表示(kke の実物) (L9) | 2.2KB | kke のサイト「RVCテスト２」を IVION 12.1.6 の Web のビューワの 2D の表… |
 | | 　41.2. 出す POI と階 (L25) | 0.7KB | 対象: PoiService の一覧のうち、表示の木の判定(§33.5 の shownPredica… |
-| | 　41.3. 描き方 (L31) | 1.5KB | 描く順(§20.5.3 に足す): 地 → 地図 → パノラマの印 → POI の印 → 選んだ P… |
+| | 　41.3. 描き方 (L31) | 1.6KB | 描く順(§20.5.3 に足す): 地 → 地図 → パノラマの印 → POI の印 → 選んだ P… |
 | | 　41.4. 操作と当たり (L40) | 1.1KB | 当たり: 描いた POI の四角(32 px)の中。重なれば上に描いたもの。POI の当たりをパノラ… |
 | | 　41.5. 試験の口 (L48) | 0.3KB | 口 F(floorMap())の drawn に、描いた POI の印の列 pois(ID・画面の中… |
 | [functional-design/measure.md](functional-design/measure.md) | (全体) | 24.7KB | 3D 表示の点をクリックで拾い、IVION と Potree にある種類の計測を行う機能。要件は R… |
@@ -834,7 +834,7 @@
 | | 　5.37. 2D フロアマップの速い表示の受入基準 (L22) | 0.8KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.37. 2D フロアマップの速い表示の制約・前提 (L31) | 0.5KB | IVION の取り方は kke の実物(IVION 12.1.6 の Web のビューワ、2026-… |
 | [requirements/map-poi.md](requirements/map-poi.md) | (全体) | 4.2KB | 利用者は、左パネルの節「POI」の表示の木(§3.33)で表示を入れた POI を、3D 表示に加え… |
-| | 　3.41. 2D フロアマップの POI (L3) | 1.9KB |  |
+| | 　3.41. 2D フロアマップの POI (L3) | 2.0KB |  |
 | | 　4.41. 2D フロアマップの POI の非機能要件 (L16) | 0.5KB | 描画: 1 つの階に POI が数千件あっても、地図のドラッグ・ホイールが引っかからないこと(画面の… |
 | | 　5.41. 2D フロアマップの POI の受入基準 (L22) | 0.8KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.41. 2D フロアマップの POI の制約・前提 (L32) | 0.5KB | 3D 表示で POI の印を隠すクロップの箱の外・天井より上の条件は、地図には当てない(地図は階で絞… |

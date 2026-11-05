@@ -1,6 +1,6 @@
 // フロアマップ(詳細設計 §21.4.7・§21.4.11、機能設計 §20.2・§20.5)。中央パネルの 3D 表示の下に分けた区画。見出しの行(題・階の選び・高さの帯の凡例・閉じる / 開く)と、
 // 区画の残り全部の canvas を持つ。canvas の大きさは区画の大きさ(ResizeObserver)で決め、変わると描き直して収め直す。
-// 描く順: 地(テーマの面の色)→ その階のカラーの地図のタイル(無ければグリッドマップの墨)→ パノラマの印(mmview2 の高さ別表示の輪。間引く)→ その階の POI の印(表示の木で入れたもの。間引く。§41)
+// 描く順: 地(テーマの面の色)→ その階のカラーの地図のタイル(無ければグリッドマップの墨)→ パノラマの印(mmview2 の高さ別表示の輪。間引く)→ その階の POI の印(表示の木で入れたもの。間引かない。§41)
 // → 選んだ POI の印(地図に POI を描いていないときだけ)→ 視点の扇と印。POI の印の当たりはパノラマの印より先に見る(クリックで選び、ダブルクリックで見えるパノラマへ移る)。
 // 座標の換算は平面図と同じ PlanView(北 = +y が上)。印のクリックは、点群の表示なら点群のまま撮影位置へ動き、パノラマの表示ならそのパノラマへ移る。
 // 印の外は点群の表示なら視点をその位置へ移し、パノラマの表示ならその階の最も近いパノラマへ移る。カーソルは矢印のまま。
@@ -19,7 +19,7 @@ import { applyAffine, clampMarker, composeAffine, datasetFloors, fanOf, floorInd
 import { levelForScale } from '../view/floor-map-raster.ts';
 import { chooseTileLevel, tileDrawPlan, tilePlacement, tiledBounds, tiledMapForFloor, visibleTiles } from '../view/floor-map-tiles.ts';
 import { HEIGHT_COLORS, type HeightBand, bandOf } from '../view/height-band.ts';
-import { MAP_POI_PX, floorPois, hitMapPoi, layoutMapPois } from '../view/map-poi.ts';
+import { MAP_POI_PX, type MapPoiPlaced, floorPois, hitMapPoi, layoutMapPois } from '../view/map-poi.ts';
 import { MAP_MARKER_HOVER_OPACITY, MAP_MARKER_MIN_PX, MAP_MARKER_OPACITY, MARKER_THIN_RATIO, drawRing, mapMarkerRadius, thinMarkers } from '../view/map-marker.ts';
 import { nearestPano, PANO_EYE_HEIGHT_M } from '../view/pano-look.ts';
 import { type PlanView, fitPlanRect, panPlan, screenToPlan } from '../view/plan-camera.ts';
@@ -177,7 +177,7 @@ export class FloorMap implements OnDestroy {
   #resize: ResizeObserver | null = null;
   protected press: { x: number; y: number; lastX: number; lastY: number; moved: number } | null = null;
   /** 描いたもの(試験の口)。 */
-  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHidden: 0, poiHover: null };
+  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHover: null };
 
   /** データセット → 置く階(パノラマの最も多い階。パノラマの無いデータセットは無い)。 */
   readonly #datasetFloors = computed(() => datasetFloors(this.#pano.panos(), this.map.floors()));
@@ -304,7 +304,7 @@ export class FloorMap implements OnDestroy {
   #draw(canvas: HTMLCanvasElement | null): void {
     const view = this.#view();
     const [w, h] = this.size();
-    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [w, h], hover: null, pois: [], poiHidden: 0, poiHover: null });
+    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [w, h], hover: null, pois: [], poiHover: null });
     if (canvas === null) {
       this.drawn = empty();
       this.poiLabels.set([]);
@@ -397,25 +397,25 @@ export class FloorMap implements OnDestroy {
       drawRing(ctx, p.x, p.y, r, HEIGHT_COLORS[p.band], strong ? MAP_MARKER_HOVER_OPACITY : MAP_MARKER_OPACITY);
       shown.push({ imageId: p.imageId, x: p.x, y: p.y, r });
     });
-    // その階の POI の印(機能設計 §41.3): 3D と同じ絵を 32 px の四角で、選んでいる POI を先に残して重なりを間引き、残す順の逆に描く。ホバーは最後にもう一度描く。
+    // その階の POI の印(機能設計 §41.3): 3D と同じ絵を 32 px の四角で、間引かずに、上に描く順(選んでいる POI が最も上)の逆に描く。ホバーは最後にもう一度描く。
     const selectedId = this.#poi.selectedId();
     const poiHover = this.#poiHover();
-    const layout = layoutMapPois(this.#floorPois(), (x, y) => applyAffine(toScreen, x, y), w, h, selectedId);
+    const placed = layoutMapPois(this.#floorPois(), (x, y) => applyAffine(toScreen, x, y), w, h, selectedId);
     const half = MAP_POI_PX / 2;
     const drawnPois: FloorMapDrawn['pois'][number][] = [];
-    const drawPoi = (p: (typeof layout.drawn)[number]): boolean => {
+    const drawPoi = (p: MapPoiPlaced): boolean => {
       const image = p.iconId === null ? null : this.#poi.iconImage(p.iconId);
       if (image === null) drawDefaultPoi(ctx, p.x, p.y, MAP_POI_PX, accent);
       else ctx.drawImage(image, p.x - half, p.y - half, MAP_POI_PX, MAP_POI_PX);
       return image !== null;
     };
-    for (const p of layout.drawn) drawnPois.push({ id: p.id, x: p.x, y: p.y, size: MAP_POI_PX, icon: drawPoi(p) });
-    const hovered = layout.drawn.find((p) => p.id === poiHover);
+    for (const p of placed) drawnPois.push({ id: p.id, x: p.x, y: p.y, size: MAP_POI_PX, icon: drawPoi(p) });
+    const hovered = placed.find((p) => p.id === poiHover);
     if (hovered !== undefined) drawPoi(hovered);
     const titles = new Map(this.#poi.rows().map((row) => [row.id, row.title]));
     const labels: MapPoiLabel[] = [];
     for (const [id, state] of [[selectedId, 'selected'], [poiHover, 'hover']] as const) {
-      const p = id === null || labels.some((l) => l.id === id) ? undefined : layout.drawn.find((d) => d.id === id);
+      const p = id === null || labels.some((l) => l.id === id) ? undefined : placed.find((d) => d.id === id);
       if (p !== undefined) labels.push({ id: p.id, x: p.x, y: p.y, title: titles.get(p.id) ?? '', state });
     }
     this.poiLabels.set(labels);
@@ -459,7 +459,7 @@ export class FloorMap implements OnDestroy {
       ctx.setLineDash([]);
       drawRing(ctx, x, y, VIEW_MARK_PX, '#ffffff', 1);
     }
-    this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, pending, size: [w, h], hover, pois: drawnPois, poiHidden: layout.hidden, poiHover: hovered === undefined ? null : hovered.id };
+    this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, pending, size: [w, h], hover, pois: drawnPois, poiHover: hovered === undefined ? null : hovered.id };
   }
 
   #local(e: { clientX: number; clientY: number; currentTarget: EventTarget | null }): [number, number] {
