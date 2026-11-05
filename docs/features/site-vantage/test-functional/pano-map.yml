@@ -227,3 +227,17 @@ cases:
     expected:
       - "drawn の tiles が 1 以上・パノラマの印が 1 つ以上。discs が 1 つ以上。"
     cleanup: "§2.6"
+
+  - id: FT-1514
+    title: 実 IVION の RVCテストサイトで、地図の階の選びにカラーの地図を持つ階だけが出る(サイトのモデルだけの「◇▽ビル」は出ない)
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-650"
+    design_ref: "functional-design.md §20.5.2, §20.5.5"
+    precondition: "接続先: 実 IVION kke(dev-site-vantage)。読み取りだけ。"
+    steps:
+      - "ログインして RVCテストサイトを開き、点群が描かれ floor-map-floor が出るまで待つ。floor-map-floor の option の文字を読む。"
+    expected:
+      - "自動の 1 つを除く option が 2 つで、どちらも「〇〇事務所 /」で始まり、「◇▽ビル」を含む option が無い。"
+    cleanup: "§2.6"

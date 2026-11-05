@@ -257,15 +257,15 @@
 | | 　43.7. 単体試験の方針 (L151) | 0.9KB | pano-nvr-index.ts の純関数は値を直接渡して分岐 100%(test/main/vi… |
 | | 　43.8. E2E の見本 (L160) | 1.2KB | e2e/pano-fast.spec.ts(偽 IVION の地図棟を panoMapSite({ … |
 | | 　43.9. 計測の結果 (L168) | 1.2KB | 機能設計 §43.8 の表の「後」。計測の手順は §43.8(2026-11-05)。 |
-| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 66.2KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-… |
+| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 66.7KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-… |
 | | 21. パノラマの表示と 2D フロアマップ (L3) | 0.1KB |  |
 | | 　21.1. ファイル構成 (L7) | 5.5KB | ファイル | 新規 / 変更 | 中身 | |
 | | 　21.2. 共有の型(`src/shared/viewer-api.ts`) (L54) | 3.7KB | export const VIEWER_CHANNELS = { panoramas: 'viewe… |
 | | 　21.3. main (L101) | 10.5KB | export interface ViewerPinStore { |
-| | 　21.4. renderer (L195) | 40.7KB | export const PANO_FOV_MIN = 30; export const PANO_… |
-| | 　21.5. 定数 (L539) | 1.8KB | 名前 | 値 | 場所 | |
-| | 　21.6. 単体試験の方針 (L569) | 1.2KB | 純関数(viewer-api.ts・gridmap.ts の gridmapYamlPath・par… |
-| | 　21.7. E2E の見本 (L577) | 2.3KB | 見本のサイト e2e/fake-ivion/pano-map-site.ts(ID 140、「地図棟… |
+| | 　21.4. renderer (L195) | 41.2KB | export const PANO_FOV_MIN = 30; export const PANO_… |
+| | 　21.5. 定数 (L542) | 1.8KB | 名前 | 値 | 場所 | |
+| | 　21.6. 単体試験の方針 (L572) | 1.2KB | 純関数(viewer-api.ts・gridmap.ts の gridmapYamlPath・par… |
+| | 　21.7. E2E の見本 (L580) | 2.3KB | 見本のサイト e2e/fake-ivion/pano-map-site.ts(ID 140、「地図棟… |
 | [detailed-design/pano-wipe.md](detailed-design/pano-wipe.md) | (全体) | 4.2KB | 機能設計 §31 を実装の単位へ落とす。要件は §3.31(REQ-520〜REQ-524)。 |
 | | 31. パノラマの切り替わりの演出 (L3) | 0.1KB |  |
 | | 　31.1. ファイル構成 (L7) | 0.5KB | src/renderer/view/pano-wipe.ts(新規): 所要・ぼかしの幅の定数と、イ… |
@@ -652,19 +652,19 @@
 | | 　43.8. 計測 (L98) | 1.5KB | 計測は e2e/pano-fast.spec.ts(偽 IVION の地図棟の .nvr を kke… |
 | | 　43.9. 試験の口 (L115) | 0.3KB | 口 V(panoView())の stage に medium を足し、先に読んだ絵の画像 ID の… |
 | | 　43.10. 既知の制約 (L120) | 0.6KB | 押してから最も粗い段が届くまでの間(先に読んでいないとき)は、今までどおり前のパノラマを出したまま待… |
-| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 50.7KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
+| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 51.4KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
 | | 20. パノラマの表示と 2D フロアマップ (L3) | 0.4KB |  |
 | | 　20.1. 構成 (L7) | 2.2KB | 側 | 部品 | 役割 | |
 | | 　20.2. 画面 (L24) | 3.1KB | !パノラマの表示とフロアマップの UI イメージ |
 | | 　20.3. パノラマの表示の処理方式 (L39) | 8.0KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
 | | 　20.4. 写真の取り寄せ(main) (L87) | 1.5KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
-| | 　20.5. フロアマップの処理方式 (L95) | 30.3KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
-| | 　20.6. キャッシュ(PIN)へ足すもの (L238) | 1.2KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
-| | 　20.7. プレートとの結合 (L245) | 0.5KB | プレートの一覧で記録を選び詳細が届いたとき(§16.11.4 の「飛ぶ」の時)、代表の読み(無ければ… |
-| | 　20.8. IPC (L250) | 1.0KB | チャネル | 引数 | 値 | |
-| | 　20.9. 処理のシーケンス (L262) | 0.6KB | sequenceDiagram |
-| | 　20.10. i18n とテーマ (L286) | 0.5KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左上の札・知らせ・理由)と floorM… |
-| | 　20.11. 既知の制約 (L291) | 0.8KB | グリッドマップの置き方のファイルが IVION の同じ場所にあることは kke の実物で確かめた(2… |
+| | 　20.5. フロアマップの処理方式 (L95) | 31.0KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
+| | 　20.6. キャッシュ(PIN)へ足すもの (L239) | 1.2KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
+| | 　20.7. プレートとの結合 (L246) | 0.5KB | プレートの一覧で記録を選び詳細が届いたとき(§16.11.4 の「飛ぶ」の時)、代表の読み(無ければ… |
+| | 　20.8. IPC (L251) | 1.0KB | チャネル | 引数 | 値 | |
+| | 　20.9. 処理のシーケンス (L263) | 0.6KB | sequenceDiagram |
+| | 　20.10. i18n とテーマ (L287) | 0.5KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左上の札・知らせ・理由)と floorM… |
+| | 　20.11. 既知の制約 (L292) | 0.8KB | グリッドマップの置き方のファイルが IVION の同じ場所にあることは kke の実物で確かめた(2… |
 | [functional-design/pano-wipe.md](functional-design/pano-wipe.md) | (全体) | 3.4KB | 要件 §3.31(REQ-520〜REQ-524)・§4.31・§5.31(AC-960〜AC-96… |
 | | 31. パノラマの切り替わりの演出 (L3) | 0.2KB |  |
 | | 　31.1. 構成 (L7) | 0.5KB | 演出は renderer の中だけで閉じる。main・IPC・PanoViewService(写真の… |
@@ -870,11 +870,11 @@
 | | 　4.43. パノラマの速い移動の非機能要件 (L17) | 0.6KB | 本物の kke で、先に読んでいない隣のパノラマの印を押してから演出が始まるまでを、今の作り(202… |
 | | 　5.43. パノラマの速い移動の受入基準 (L23) | 0.9KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.43. パノラマの速い移動の制約・前提 (L32) | 1.3KB | 本物の kke の .nvr(2026-11-05 に確かめた)は正距円筒の型(160 エントリ)で… |
-| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 24.5KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
-| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 15.1KB |  |
-| | 　4.20. パノラマの表示と 2D フロアマップの非機能要件 (L153) | 1.5KB | パノラマを開く操作から粗い写真が出るまで: PIN したサイトで 1 秒以内、接続中のサイトで写真の… |
-| | 　5.20. パノラマの表示と 2D フロアマップの受入基準 (L175) | 5.2KB | ID | 受入基準 | 対応する総合試験 | |
-| | 　6.20. パノラマの表示と 2D フロアマップの制約・前提 (L204) | 2.1KB | パノラマの一覧・撮影位置と向き・.nvr の取り寄せと復号は、AI のラベル付け(§3.14)の部品… |
+| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 24.7KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
+| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 15.3KB |  |
+| | 　4.20. パノラマの表示と 2D フロアマップの非機能要件 (L154) | 1.5KB | パノラマを開く操作から粗い写真が出るまで: PIN したサイトで 1 秒以内、接続中のサイトで写真の… |
+| | 　5.20. パノラマの表示と 2D フロアマップの受入基準 (L176) | 5.2KB | ID | 受入基準 | 対応する総合試験 | |
+| | 　6.20. パノラマの表示と 2D フロアマップの制約・前提 (L205) | 2.1KB | パノラマの一覧・撮影位置と向き・.nvr の取り寄せと復号は、AI のラベル付け(§3.14)の部品… |
 | [requirements/pano-wipe.md](requirements/pano-wipe.md) | (全体) | 3.3KB | 利用者は、パノラマの表示で別のパノラマへ移るとき、画面の中央から円が広がって次のパノラマが現れる演出… |
 | | 　3.31. パノラマの切り替わりの演出 (L3) | 1.6KB |  |
 | | 　4.31. パノラマの切り替わりの演出の非機能要件 (L15) | 0.3KB | 演出の間も、描く速さが演出の無いパノラマの表示と大きく変わらないこと(前後の 2 枚の写真を 1 回… |
@@ -1006,7 +1006,7 @@
 | [test-functional/mesh.yml](test-functional/mesh.yml) | 定義 | 21 | FT-1100 〜 FT-1145 |
 | [test-functional/package-linux.yml](test-functional/package-linux.yml) | 定義 | 5 | FT-1980 〜 FT-1984 |
 | [test-functional/pano-fast.yml](test-functional/pano-fast.yml) | 定義 | 4 | FT-2800 〜 FT-2803 |
-| [test-functional/pano-map.yml](test-functional/pano-map.yml) | 定義 | 14 | FT-1500 〜 FT-1513 |
+| [test-functional/pano-map.yml](test-functional/pano-map.yml) | 定義 | 15 | FT-1500 〜 FT-1514 |
 | [test-functional/pano-marks.yml](test-functional/pano-marks.yml) | 定義 | 10 | FT-2200 〜 FT-2209 |
 | [test-functional/pano-wipe.yml](test-functional/pano-wipe.yml) | 定義 | 4 | FT-2100 〜 FT-2103 |
 | [test-functional/poi-jump.yml](test-functional/poi-jump.yml) | 定義 | 3 | FT-2500 〜 FT-2502 |
@@ -1096,7 +1096,7 @@
 | [test-unit/model3d-services.yml](test-unit/model3d-services.yml) | 定義 | 47 | UT-1360 〜 UT-W841 |
 | [test-unit/package-linux.yml](test-unit/package-linux.yml) | 定義 | 15 | UT-3900 〜 UT-W2900 |
 | [test-unit/pano-fast.yml](test-unit/pano-fast.yml) | 定義 | 18 | UT-5500 〜 UT-5551 |
-| [test-unit/pano-map.yml](test-unit/pano-map.yml) | 定義 | 93 | UT-2900 〜 UT-2998 |
+| [test-unit/pano-map.yml](test-unit/pano-map.yml) | 定義 | 94 | UT-2900 〜 UT-2999 |
 | [test-unit/pano-marks.yml](test-unit/pano-marks.yml) | 定義 | 21 | UT-4300 〜 UT-4340 |
 | [test-unit/pano-wipe.yml](test-unit/pano-wipe.yml) | 定義 | 4 | UT-4100 〜 UT-4103 |
 | [test-unit/plate-db.yml](test-unit/plate-db.yml) | 定義 | 28 | UT-1890 〜 UT-W1048 |

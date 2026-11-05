@@ -8,7 +8,7 @@ import { type QuadNode, parseQuadtree } from '../../shared/tiled-map.ts';
 import { TILED_NODES_MAX, type FloorMapImage, type FloorMapSkipReason, type TiledMapInfo, type ViewerBridge } from '../../shared/viewer-api.ts';
 import type { CloudCamera } from '../view/cloud-camera.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
-import { floorContaining, floorIndexOf } from '../view/floor-map-geom.ts';
+import { floorContaining, floorIndexOf, floorsWithPlans } from '../view/floor-map-geom.ts';
 import { nearestPano } from '../view/pano-look.ts';
 
 /** 墨の段 1 つ(段 k は元の 2^k 分の 1。詳細設計 §21.4.7)。 */
@@ -132,7 +132,8 @@ export class FloorMapService {
   #loadedFor: number | null = null;
   #seq = 0;
 
-  readonly floors = computed<readonly FloorView[]>(() => this.#deps.floors() ?? []);
+  /** 地図の階(サイトにカラーの地図があればそれを持つ階だけ。機能設計 §20.5.2)。 */
+  readonly floors = computed<readonly FloorView[]>(() => floorsWithPlans(this.#deps.floors() ?? [], new Set(this.tiled().map((t) => t.info.floorId))));
 
   /**
    * 出す階の番号(階の無いサイトは null)。自動は、視点の高さを含む階にパノラマがある(パノラマの無いサイトでは階に入る)ならその階、

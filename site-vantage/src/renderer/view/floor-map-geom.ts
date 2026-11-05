@@ -53,6 +53,16 @@ export function applyAffine(t: Affine2, x: number, y: number): readonly [number,
 }
 
 /** 高さ z を床 ≤ z < 上端 に含む階(どれにも入らなければ null)。 */
+/**
+ * カラーの地図を持つ階だけ(機能設計 §20.5.2。IVION の Web のビューワの階の選びと同じ)。planFloorIds が空(カラーの地図の無いサイト)か、
+ * どの階も持たなければ floors のまま。並びは floors の順。
+ */
+export function floorsWithPlans(floors: readonly FloorView[], planFloorIds: ReadonlySet<string>): readonly FloorView[] {
+  if (planFloorIds.size === 0) return floors;
+  const kept = floors.filter((f) => f.id !== null && planFloorIds.has(f.id));
+  return kept.length === 0 ? floors : kept;
+}
+
 export function floorContaining(floors: readonly FloorView[], z: number): number | null {
   let best: number | null = null;
   floors.forEach((f, i) => {

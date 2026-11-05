@@ -1,7 +1,7 @@
 // floor-map-geom.ts の置き方・階・扇・当たり・拡大(詳細設計 §21.4.6。単体試験仕様 test-unit/pano-map.yml)。
 import { describe, expect, it } from 'vitest';
 import type { AffineMatrix12, FloorView } from '../../../src/shared/bridge-api.ts';
-import { MAP_HIT_PX, MAP_MAX_HEIGHT_M, MAP_MIN_HEIGHT_M, applyAffine, floorContaining, composeAffine, datasetFloors, fanOf, floorIndexOf, clampMarker, hitPano, mapBounds, mapFitRect, mapPixelToSite, siteToScreenAffine, zoomMap } from '../../../src/renderer/view/floor-map-geom.ts';
+import { MAP_HIT_PX, MAP_MAX_HEIGHT_M, MAP_MIN_HEIGHT_M, applyAffine, floorContaining, composeAffine, datasetFloors, fanOf, floorIndexOf, floorsWithPlans, clampMarker, hitPano, mapBounds, mapFitRect, mapPixelToSite, siteToScreenAffine, zoomMap } from '../../../src/renderer/view/floor-map-geom.ts';
 import { planToScreen, screenToPlan } from '../../../src/renderer/view/plan-camera.ts';
 
 const IDENTITY: AffineMatrix12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
@@ -147,5 +147,16 @@ describe('UT-2972 clampMarker は canvas の中の印をそのまま、外の印
     expect(clampMarker(117, 223, 240, 180, 8)).toEqual({ x: 117, y: 172, outside: true });
     expect(clampMarker(-30, -5, 240, 180, 8)).toEqual({ x: 8, y: 8, outside: true });
     expect(clampMarker(300, 90, 240, 180)).toEqual({ x: 232, y: 90, outside: true });
+  });
+});
+
+describe('UT-2999 floorsWithPlans はカラーの地図を持つ階だけを返し、地図が無い・どの階も持たなければ全部を返す', () => {
+  const withId = (id: string | null, name: string): FloorView => ({ name, building: null, floor: 0, top: null, id, region: null });
+  const floors = [withId('1078', '◇▽ビル 1FL'), withId('185', 'B1F'), withId('184', '1FL')];
+  it('持つ階だけ・空・どの階にも無い・id が null', () => {
+    expect(floorsWithPlans(floors, new Set(['185', '184'])).map((f) => f.id)).toEqual(['185', '184']);
+    expect(floorsWithPlans(floors, new Set())).toBe(floors);
+    expect(floorsWithPlans(floors, new Set(['9']))).toBe(floors);
+    expect(floorsWithPlans([withId(null, 'x'), floors[2]!], new Set(['184'])).map((f) => f.id)).toEqual(['184']);
   });
 });

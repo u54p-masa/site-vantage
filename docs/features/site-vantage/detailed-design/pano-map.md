@@ -298,6 +298,8 @@ export type Affine2 = readonly [a: number, b: number, c: number, d: number, e: n
 /** 画像の画素(左上が原点の i, j)→ サイト座標の x・y(§20.5.1)。 */
 export function mapPixelToSite(map: Pick<FloorMapImage, 'resolution' | 'origin'>, imageHeight: number, matrix: AffineMatrix12): Affine2;
 export function composeAffine(outer: Affine2, inner: Affine2): Affine2;
+/** カラーの地図を持つ階だけ(planFloorIds が空か、どの階も持たなければ floors のまま。§20.5.2)。 */
+export function floorsWithPlans(floors: readonly FloorView[], planFloorIds: ReadonlySet<string>): readonly FloorView[];
 export function siteToScreenAffine(v: PlanView, width: number, height: number): Affine2;  // planToScreen と同じ値
 export function applyAffine(t: Affine2, x: number, y: number): readonly [number, number];
 export function floorIndexOf(floors: readonly FloorView[], z: number): number | null;   // 半開区間、無ければ最も近い(並べば下)。階が無ければ null
@@ -336,6 +338,7 @@ export function inkRgba(ink: Uint8Array): Uint8ClampedArray;
 一覧とグリッドマップの読み込みの順と、タイルの持ち方(`tilesOf`)は §37.4.1 で替えた。
 
 - 自動の階: 視点の高さを含む階(`floorContaining`)にパノラマがある(パノラマの無いサイトでは階に入る)ならその階、そうでなければ(全体を見下ろす視点など)視点に水平に最も近いパノラマの階、パノラマも無ければ高さに最も近い階。視点が無ければ先頭のパノラマの高さで決める。`FloorMapService` は表示するパノラマ(`PanoViewService.panos`)を deps で受ける。
+- 地図の階 `floors`: `floorsWithPlans(deps.floors() ?? [], tiled() の info.floorId の集合)`。カラーの地図の一覧が届くと階の列が縮むので、`choice` の番号は縮んだ列の番号で読む(届く前に手で選ぶことは想定しない)。
 - `FloorMapService`: `open`(設定 `panels.map.open`。`setOpen` は設定へ保存する)・`choice`(`'auto'` か階の番号)・`maps`(データセット ID → `ImageBitmap` と置き方)・`tiled`(カラーの地図の諸元と四分木のノード)・`tilesOf(mapId)`(その地図のタイルの `ImageBitmap` の列。まだ読んでいなければ読み始めて null を返し、届いたら `tilesVersion` を進める。読むのは出している階の地図だけで、持つのは新しい順に 2 階)・`reason`(`'noMap'`・`'loading'`・`null`)・`camera`(視点。Viewport が描くたびに比べて置く)・`floors`(`DollhouseService.floors()`)・`shownFloor`(自動なら視点の高さ、手なら選んだ階)。サイトの番号が替わると `viewerFloorMaps` を読み直す(開いているときだけ。閉じていれば次に開いたとき)。
 - 地図の画像の読み(`app.config.ts` の `decode`): PNG を `ImageBitmap` にし、`OffscreenCanvas` で画素を読み、`gridmapInk` → `inkLevels` → 段ごとに `inkRgba` を `createImageBitmap(ImageData)` へ。`LoadedFloorMap` は段の列 `levels`(段 k は 2^k 分の 1)を持つ。
 - `<sv-floor-map>`: §20.2 の見出しと canvas。canvas の大きさは区画の大きさ(`ResizeObserver`)で決め、変わると描き直して収め直す。描くのは §20.5.3 の順。出している階の FLOOR の `id` に当たるカラーの地図があれば、`visibleTargets`・`drawPlan`(§21.4.9)で描くタイルを選び、`composeAffine(siteToScreenAffine(view), tilePlacement(info, node))` を `setTransform` に当てて `drawImage(tile, u × px, v × px, size × px, size × px, 0, 0, px, px)` で描く(グリッドマップは描かない)。無ければ下のグリッドマップを描く。行列は `composeAffine(siteToScreenAffine(view), mapPixelToSite(map, h, datasetMatrix))`(行列は `CloudView.datasetMatrix(id)`。まだ無いデータセットは描かない)から画面の 1 px あたりの画像の画素 perPx = 1 / √|det| を求め、段 k = `levelForScale(perPx, levels.length)` を、行列に 2^k の拡大を足して `setTransform` に当て、滑らかに `drawImage` する。暗いテーマでは `filter = 'invert(1)'` で墨を白にする。視点の扇は `clampMarker(x, y, w, h, 8)` の位置に描き、外なら縁取りを破線にする。パノラマの印は `mapMarkerRadius`・`thinMarkers`(§21.4.10)で半径と描く印を決め、`drawRing` で描く。ホバー(押していない `pointermove` で当たった印)はその印だけ不透明度を 1.0 にする。クリックとドラッグは §20.5.4(印のクリックは点群の表示なら `PanoViewService.visit`、パノラマの表示なら `open`)。POI は `PoiService.selected()` の位置。canvas の `cursor` は `default`。

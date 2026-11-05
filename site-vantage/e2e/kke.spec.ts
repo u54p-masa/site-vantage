@@ -265,6 +265,32 @@ test('実 IVION のサイト RVCテスト２でドールハウスにすると手
 // 実 IVION のカラーの地図と印の見本(FT-1513。機能設計 §20.5.5・§20.5.8、2026-11-04)。読み取りだけ。パスワードの環境変数が無ければ skip する。
 // 地図の区画(中央パネルの下)に 10FL のカラーのタイルとパノラマの印が描かれ、3D 表示に床の円盤の印が出ることを見て、画面を残す。
 const KKE_SHOTS = '/tmp/claude-1000/-workspace/2e2aede7-c9e4-4e9d-b459-0623f48c1d55/scratchpad/maptiles';
+// 地図の階の選びはカラーの地図を持つ階だけ(FT-1514。機能設計 §20.5.2、2026-11-05)。RVCテストサイトのサイトのモデルにだけ在る「◇▽ビル / 1FL」は出ない。読み取りだけ。
+test('FT-1514 実 IVION のサイト RVCテストサイトで、地図の階の選びにカラーの地図を持つ階だけが出る', async () => {
+  test.setTimeout(10 * 60_000);
+  const account = kkeAccount();
+  test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
+  let app: AppHandle | null = null;
+  try {
+    app = await launchApp({ caseId: 'FT-1514', loopback: false });
+    const a = app;
+    await loginKke(a, account!);
+    await a.openSite('RVCテストサイト');
+    await expect.poll(() => a.drawnPoints(), { timeout: 300_000 }).toBeGreaterThan(0);
+    await expect(a.testId('floor-map-floor')).toBeVisible({ timeout: 120_000 });
+    const options = () => a.testId('floor-map-floor').locator('option').allTextContents();
+    await expect.poll(options, { timeout: 120_000, message: 'カラーの地図の一覧が届いて階が 2 つに縮まない' }).toHaveLength(3);
+    const floors = (await options()).slice(1);
+    console.log(`[FT-1514] floors=${JSON.stringify(floors)}`);
+    expect(floors.every((t) => t.startsWith('〇〇事務所 /'))).toBe(true);
+    expect(floors.some((t) => t.includes('◇▽ビル'))).toBe(false);
+    expect(await a.blocked()).toBe(0);
+    expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
+  } finally {
+    await app?.cleanup();
+  }
+});
+
 test('FT-1513 実 IVION のサイト RVCテスト２でカラーの地図のタイルと印が描かれる', async () => {
   test.setTimeout(10 * 60_000);
   const account = kkeAccount();

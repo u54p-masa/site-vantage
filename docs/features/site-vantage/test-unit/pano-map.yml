@@ -1195,3 +1195,16 @@ cases:
     implemented: true
     input: "a. パノラマ 1・2・3(x 0・10・20)で visit(3) b. 視点が (20.5, 0) のまま toggle('pano') c. 視点を (9, 0) へ動かして toggle('pano')"
     expected: "a. port.visit がパノラマ 3 の撮影位置で呼ばれ、kind は cloud のまま b. パノラマ 3 を開く c. パノラマ 2 を開く"
+
+  - id: UT-2999
+    type: blackbox
+    title: "floorsWithPlans はカラーの地図を持つ階だけを返し、地図が無い・どの階も持たなければ全部を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/floor-map-geom.ts の floorsWithPlans"
+    design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.2"
+    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    implemented: true
+    input: "a. 階 id 1078・185・184 と集合 {185, 184} b. 空の集合 c. 集合 {9}(どの階にも無い) d. id が null の階と集合 {184}"
+    expected: "a. 185・184 の 2 つ(並びは入力の順) b. 3 つ全部 c. 3 つ全部 d. id null の階は落ちて 184 だけ"
