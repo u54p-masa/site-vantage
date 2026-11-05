@@ -109,6 +109,7 @@ IPC の口:
 - インスタンスの行: `.pick` の右に `formatCacheSize(sizeOf({ instanceId, siteId: null }))` を `instance-cache-size` で出す(null なら出さない)。行の `contextmenu` は既定を止めて `menuFor` をその ID にする(「⋮」と同じメニュー)。メニューの先頭に `instance-cache-delete`(押せるのは大きさが 0 より大きく `view().deleting` が null のとき)。押すと `deleteTarget` を `{ instanceId, siteId: null, instanceName, siteName: null }` にしてメニューを閉じる。Escape でもメニューを閉じる。
 - サイトの行: `<li class="item">` の中にこれまでの `site-row` のボタン(`selected` の class も残す。既存の E2E が読む)、大きさ `site-cache-size`、「⋮」`site-menu`、メニュー `site-cache-delete` を並べる。大きさは選択中のインスタンスの `sizeOf({ instanceId, siteId })`。「⋮」は `.item:hover` とメニューを開いている間(`.item.menu-open`)とフォーカスの間だけ見せる(`visibility`)。メニューの外の押下・Escape で閉じる。押すと `deleteTarget` を `{ instanceId, siteId, instanceName, siteName }` にする。
 - 行の地の色(ホバー・選択中)はサイトの行では `<li>` に移す。
+- メニューの置き場: `src/renderer/app/row-menu.ts` の `rowMenuAnchor(el)`(要素の右下を画面の座標で返す)を、「⋮」の `click`(`toggleMenu`。同じ行なら閉じる)と行の `contextmenu`(`openMenu`。行の `.more` を起点にする)で `menuAt` に置き、`.menu` は `position: fixed; transform: translateX(-100%)` で `left = menuAt.x`・`top = menuAt.y` に置く(節の `overflow` に切られない。機能設計 §35.3)。
 
 ### 35.6. 定数
 

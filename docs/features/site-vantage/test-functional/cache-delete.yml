@@ -38,7 +38,7 @@ cases:
       - "instance-row を右クリックし、instance-cache-delete を押す。cache-delete-keep-pins を外して cache-delete-confirm を押し、cache-delete-done を待って cache-delete-close を押す。"
       - "pin-row の数・instance-cache-size の数・口 C の usedBytes を読む。"
     expected:
-      - "cache-delete-pins が出て、cache-delete-keep-pins は入っている。cache-delete-done が出る。"
+      - "instance-cache-delete は節の枠に切られずに見える(その中心の elementFromPoint がそのボタン。2026-11-05 に足した)。cache-delete-pins が出て、cache-delete-keep-pins は入っている。cache-delete-done が出る。"
       - "pin-row は 1 件で done。Beta 倉庫の site-cache-size は無く、Alpha 現場は出ている。cloud.usedBytes は 0 より大きく控え以下。"
       - "cache-delete-done が出る。"
       - "pin-row は 0 件、instance-cache-size は無い。pano.usedBytes は 0。"

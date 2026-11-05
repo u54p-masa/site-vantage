@@ -7,6 +7,7 @@ import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
 import { NoticeService } from '../services/notice.service.ts';
 import { NOTICE_SITES, SiteService } from '../services/site.service.ts';
+import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
 
 @Component({
   selector: 'sv-site-list',
@@ -42,9 +43,9 @@ import { NOTICE_SITES, SiteService } from '../services/site.service.ts';
           @if (sizeText(s.id); as size) {
             <span class="size" data-testid="site-cache-size">{{ size }}</span>
           }
-          <button type="button" class="more" data-testid="site-menu" [title]="i18n.t('instance.menu')" [attr.aria-label]="i18n.t('instance.menu')" (pointerdown)="$event.stopPropagation()" (click)="menuFor.set(menuFor() === s.id ? null : s.id)">⋮</button>
+          <button type="button" class="more" data-testid="site-menu" [title]="i18n.t('instance.menu')" [attr.aria-label]="i18n.t('instance.menu')" (pointerdown)="$event.stopPropagation()" (click)="toggleMenu($event, s.id)">⋮</button>
           @if (menuFor() === s.id) {
-            <div class="menu" (pointerdown)="$event.stopPropagation()">
+            <div class="menu" [style.left.px]="menuAt().x" [style.top.px]="menuAt().y" (pointerdown)="$event.stopPropagation()">
               <button type="button" data-testid="site-cache-delete" [disabled]="!canDelete(s.id)" (click)="askDeleteCache(s)">{{ i18n.t('cache.delete.menu') }}</button>
             </div>
           }
@@ -69,7 +70,7 @@ import { NOTICE_SITES, SiteService } from '../services/site.service.ts';
     .size { flex: none; padding: 0 2px; font-size: 11px; color: var(--muted); white-space: nowrap; }
     .more { flex: none; width: 22px; color: var(--muted); background: none; border: none; cursor: pointer; visibility: hidden; }
     .item:hover .more, .item.menu-open .more, .more:focus-visible { visibility: visible; }
-    .menu { position: absolute; right: 4px; top: 100%; z-index: var(--z-menu); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
+    .menu { position: fixed; transform: translateX(-100%); z-index: var(--z-menu); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
     .menu button { display: block; width: 100%; padding: 5px 12px; font-size: 12px; color: var(--app-fg); text-align: left; white-space: nowrap; background: none; border: none; cursor: pointer; }
     .menu button:hover:not(:disabled) { background: var(--hover-bg); }
     .menu button:disabled { opacity: 0.5; cursor: default; }
@@ -82,6 +83,8 @@ export class SiteList {
   readonly #notices = inject(NoticeService);
   readonly #cache = inject(CacheService);
   protected readonly menuFor = signal<number | null>(null);
+  /** 開いているメニューの起点(「⋮」の右下。画面の座標)。 */
+  protected readonly menuAt = signal<RowMenuAnchor>({ x: 0, y: 0 });
   protected readonly failure = computed(() => this.#notices.of(NOTICE_SITES));
   protected readonly status = computed(() => {
     if (this.site.sitesState() === 'loading' && this.site.sites().length === 0) return this.i18n.t('sites.loading');
@@ -101,9 +104,19 @@ export class SiteList {
     return instanceId !== null && this.#cache.sizeOf({ instanceId, siteId }) > 0 && (this.#cache.view()?.deleting ?? null) === null;
   }
 
-  /** 右クリックでも「⋮」と同じメニューを開く。 */
+  protected toggleMenu(event: Event, siteId: number): void {
+    if (this.menuFor() === siteId) {
+      this.menuFor.set(null);
+      return;
+    }
+    this.menuAt.set(rowMenuAnchor(event.currentTarget));
+    this.menuFor.set(siteId);
+  }
+
+  /** 右クリックでも「⋮」と同じメニューを同じ位置に開く。 */
   protected openMenu(event: MouseEvent, siteId: number): void {
     event.preventDefault();
+    this.menuAt.set(rowMenuAnchor((event.currentTarget as HTMLElement | null)?.querySelector('.more') ?? null));
     this.menuFor.set(siteId);
   }
 

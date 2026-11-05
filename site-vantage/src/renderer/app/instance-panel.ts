@@ -1,9 +1,11 @@
 // インスタンスの節(機能設計 §2.4.1)。行のキャッシュの大きさと、「⋮」・右クリックのメニューの「キャッシュを削除」(機能設計 §35.1・§35.3)。
+// メニューは節のスクロール枠に切られないよう、「⋮」の右下を起点に画面に固定して置く(§35.3。rowMenuAnchor)。
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import type { InstanceView } from '../../shared/bridge-api.ts';
 import { CacheService, formatCacheSize } from '../services/cache.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
+import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
 
 @Component({
   selector: 'sv-instance-panel',
@@ -24,9 +26,9 @@ import { InstanceService } from '../services/instance.service.ts';
           @if (sizeText(i.id); as size) {
             <span class="size" data-testid="instance-cache-size">{{ size }}</span>
           }
-          <button type="button" class="more" data-testid="instance-menu" [title]="i18n.t('instance.menu')" [attr.aria-label]="i18n.t('instance.menu')" (pointerdown)="$event.stopPropagation()" (click)="menuFor.set(menuFor() === i.id ? null : i.id)">⋮</button>
+          <button type="button" class="more" data-testid="instance-menu" [title]="i18n.t('instance.menu')" [attr.aria-label]="i18n.t('instance.menu')" (pointerdown)="$event.stopPropagation()" (click)="toggleMenu($event, i.id)">⋮</button>
           @if (menuFor() === i.id) {
-            <div class="menu" (pointerdown)="$event.stopPropagation()">
+            <div class="menu" [style.left.px]="menuAt().x" [style.top.px]="menuAt().y" (pointerdown)="$event.stopPropagation()">
               <button type="button" data-testid="instance-cache-delete" [disabled]="!canDelete(i.id)" (click)="askDeleteCache(i)">{{ i18n.t('cache.delete.menu') }}</button>
               <button type="button" data-testid="instance-remove" (click)="askRemove(i)">{{ i18n.t('instance.remove') }}</button>
             </div>
@@ -50,7 +52,7 @@ import { InstanceService } from '../services/instance.service.ts';
     .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .size { flex: none; padding: 0 2px; font-size: 11px; color: var(--muted); white-space: nowrap; }
     .more { flex: none; width: 22px; color: var(--muted); }
-    .menu { position: absolute; right: 4px; top: 100%; z-index: var(--z-menu); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
+    .menu { position: fixed; transform: translateX(-100%); z-index: var(--z-menu); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
     .menu button { display: block; width: 100%; padding: 5px 12px; font-size: 12px; text-align: left; white-space: nowrap; }
     .menu button:hover:not(:disabled) { background: var(--hover-bg); }
     .menu button:disabled { opacity: 0.5; cursor: default; }
@@ -60,6 +62,8 @@ export class InstancePanel {
   protected readonly i18n = inject(I18nService);
   protected readonly instances = inject(InstanceService);
   protected readonly menuFor = signal<string | null>(null);
+  /** 開いているメニューの起点(「⋮」の右下。画面の座標)。 */
+  protected readonly menuAt = signal<RowMenuAnchor>({ x: 0, y: 0 });
   readonly #cache = inject(CacheService);
 
   protected sizeText(instanceId: string): string | null {
@@ -70,9 +74,19 @@ export class InstancePanel {
     return this.#cache.sizeOf({ instanceId, siteId: null }) > 0 && (this.#cache.view()?.deleting ?? null) === null;
   }
 
-  /** 右クリックでも「⋮」と同じメニューを開く。 */
+  protected toggleMenu(event: Event, id: string): void {
+    if (this.menuFor() === id) {
+      this.menuFor.set(null);
+      return;
+    }
+    this.menuAt.set(rowMenuAnchor(event.currentTarget));
+    this.menuFor.set(id);
+  }
+
+  /** 右クリックでも「⋮」と同じメニューを同じ位置に開く。 */
   protected openMenu(event: MouseEvent, id: string): void {
     event.preventDefault();
+    this.menuAt.set(rowMenuAnchor((event.currentTarget as HTMLElement | null)?.querySelector('.more') ?? null));
     this.menuFor.set(id);
   }
 

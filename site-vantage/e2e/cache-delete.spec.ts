@@ -87,6 +87,11 @@ test('FT-2301 インスタンスの行のメニューから消すと、既定で
   const pinned = await usedBytes(app);
 
   await app.testId('instance-menu').click();
+  // メニューが節のスクロール枠に切られずに見える(§35.3。インスタンスが 1 つだけのとき行の下に出たメニューが枠の外へ出ていた)。
+  expect(await app.testId('instance-cache-delete').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el;
+  })).toBe(true);
   await app.testId('instance-cache-delete').click();
   await expect(app.testId('cache-delete-target')).toBeVisible();
   await expect(app.testId('cache-delete-pins')).toBeVisible();
