@@ -576,7 +576,9 @@ export class Viewport implements OnDestroy {
       const aiStateful = (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable) || this.#aiLabel.runState() !== null;
       const draw = show && !(aiStateful && this.#aiLabel.markerItems().length > 0);
       const marks = this.panoView.marks();
-      untracked(() => this.#panoController?.setMarkers(c === null || panos.length === 0 ? [] : marks, show, draw));
+      // 3D 表示に出す印は階・距離・数で選ぶ(機能設計 §20.5.11)。
+      const floors = this.dollhouse.floors() ?? [];
+      untracked(() => this.#panoController?.setMarkers(c === null || panos.length === 0 ? [] : marks, floors, show, draw));
     });
     // プレートの記録の印と押した印・飛ぶ(詳細設計 §16.11.4)。押した印は記録を選び詳細を出す(飛ばない)。一覧で選ぶと飛ぶ。
     effect(() => {
@@ -878,7 +880,7 @@ export class Viewport implements OnDestroy {
         panoView: () => {
           const pc = this.#panoController;
           const cam = controller.navigator.camera;
-          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hover: pc?.hover.id ?? null, hoverSub: pc?.hover.sub ?? null, decor: pc?.hover.decor ?? false, decors: pc?.hover.decors ?? [], subs: pc === null ? [] : pc.screenSubs().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hoverTimes: pc === null ? [] : [...pc.hoverTimes], renderTimes: pc === null ? [] : [...pc.renderTimes], wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0 };
+          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), shown: pc === null ? [] : [...pc.shownGroups], hover: pc?.hover.id ?? null, hoverSub: pc?.hover.sub ?? null, decor: pc?.hover.decor ?? false, decors: pc?.hover.decors ?? [], subs: pc === null ? [] : pc.screenSubs().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hoverTimes: pc === null ? [] : [...pc.hoverTimes], renderTimes: pc === null ? [] : [...pc.renderTimes], wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0 };
         },
         setPanoWipeMs: (ms) => {
           if (this.#panoController !== null && Number.isFinite(ms)) this.#panoController.wipeMs = ms;

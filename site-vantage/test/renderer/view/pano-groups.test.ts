@@ -1,7 +1,8 @@
 // pano-groups.ts(詳細設計 §21.4.13、機能設計 §20.5.9。単体試験仕様 test-unit/pano-map.yml)。式と値は mmview2 の高さ別表示の
 // pano-height.service.ts の buildGroups と height-markers.service.ts の pickPriorityPano・showSubMarkersFor・createSubMarkerLine。
 import { describe, expect, it } from 'vitest';
-import { GROUPING_RADIUS_M, PANO_CLIP_M, type MarkPano, buildPanoGroups, clipGroups, groupHas, lineSpan, pickMark, priorityPano, subAngle, subCenter, subEntries, subLayout } from '../../../src/renderer/view/pano-groups.ts';
+import type { FloorView } from '../../../src/shared/bridge-api.ts';
+import { GROUPING_RADIUS_M, MARK_MAX_COUNT, MARK_RANGE_M, type MarkPano, buildPanoGroups, cameraFloor, floorAreas, groupHas, groupsKey, selectGroups, lineSpan, pickMark, priorityPano, subAngle, subCenter, subEntries, subLayout } from '../../../src/renderer/view/pano-groups.ts';
 
 const pano = (imageId: number, x: number, y: number, z: number, band: MarkPano['band']): MarkPano => ({ imageId, camera: [x, y, z], floorZ: 0, band });
 
@@ -38,11 +39,56 @@ describe('UT-4301 priorityPano は 中 > 高 > 低、subEntries は 高 → 中 
   });
 });
 
-describe('UT-4302 clipGroups は base の撮影位置が 3 次元で 100 m 以内のグループだけ残す', () => {
-  it('ちょうど 100 m は残し、超えると外す', () => {
-    expect(PANO_CLIP_M).toBe(100);
-    const g = (id: number, x: number, z = 0) => ({ base: pano(id, x, 0, z, 'medium') });
-    expect(clipGroups([g(1, 100), g(2, 100.01), g(3, 60, 80), g(4, 60, 80.1)], [0, 0, 0]).map((x) => x.base.imageId)).toEqual([1, 3]);
+const floor = (f: number, top: number | null, region: FloorView['region'] = null): FloorView => ({ name: `F${f}`, building: null, floor: f, top, id: null, region });
+
+describe('UT-4302 selectGroups は基準から 100 m 以内(3 次元)・階が合うものを近い順に 50 個まで選び、groupsKey は base の並び', () => {
+  it('a 距離・b 階・c 数と並び・d 階の条件なし', () => {
+    expect(MARK_RANGE_M).toBe(100);
+    expect(MARK_MAX_COUNT).toBe(50);
+    const g = (id: number, x: number, z = 1.5) => ({ base: pano(id, x, 0, z, 'medium') });
+    // a: ちょうど 100 m は残し、超えると外す。斜め (60, 0, 80) は 100 m。
+    expect(selectGroups([g(1, 100, 0), g(2, 100.01, 0), { base: pano(3, 60, 0, 80, 'medium') }], [0, 0, 0], null, []).map((x) => x.base.imageId)).toEqual([1, 3]);
+    // b: 階 [0, 3) と [3, 6) で、階 0 だけ。
+    const floors = [floor(0, 3), floor(3, 6)];
+    expect(selectGroups([g(1, 5, 1.5), g(2, 1, 4.5), g(3, 2, 1.5)], [0, 0, 1.5], 0, floors).map((x) => x.base.imageId)).toEqual([3, 1]);
+    // c: 60 個から近い 50 個、等しい距離は並びの先。
+    const many = Array.from({ length: 60 }, (_, i) => g(i + 1, 60 - i));
+    const picked = selectGroups(many, [0, 0, 1.5], null, []);
+    expect(picked).toHaveLength(50);
+    expect(picked[0]!.base.imageId).toBe(60);
+    expect(picked.at(-1)!.base.imageId).toBe(11);
+    expect(selectGroups([g(7, 3), g(8, -3)], [0, 0, 1.5], null, []).map((x) => x.base.imageId)).toEqual([7, 8]);
+    expect(selectGroups(many, [0, 0, 1.5], null, [], 100, 0)).toEqual([]);
+    expect(groupsKey(selectGroups([g(7, 3), g(8, -3)], [0, 0, 1.5], null, []))).toBe('7,8');
+  });
+});
+
+describe('UT-4320 floorAreas は階の region を使い、無ければその階のパノラマを囲む矩形 + 3 m、パノラマも無ければ null', () => {
+  it('a region・b パノラマの矩形・c 何も無い・d 階の無いサイト', () => {
+    const r = { xMin: -10, yMin: -10, xMax: 10, yMax: 10 };
+    const floors = [floor(0, 3, r), floor(3, 6), floor(6, null)];
+    const areas = floorAreas(floors, [pano(1, 1, 2, 1.5, 'medium'), pano(2, 5, -1, 4.5, 'medium'), pano(3, 7, 4, 4.4, 'low')]);
+    expect(areas[0]).toEqual(r);
+    expect(areas[1]).toEqual({ xMin: 2, yMin: -4, xMax: 10, yMax: 7 });
+    expect(areas[2]).toBeNull();
+    // 階の無いサイトは空。
+    expect(floorAreas([], [pano(1, 1, 2, 1.5, 'medium')])).toEqual([]);
+  });
+});
+
+describe('UT-4321 cameraFloor は高さが床 ≤ z < 上端で平面が区画の中の階、無ければ null', () => {
+  it('a 中・b 上端ちょうど・c 区画の外・d 最上階・e 区画が無い・f 縁', () => {
+    const r = { xMin: 0, yMin: 0, xMax: 10, yMax: 10 };
+    const floors = [floor(0, 3), floor(3, null)];
+    const areas = [r, r];
+    expect(cameraFloor(floors, [5, 5, 1.5], areas)).toBe(0);
+    expect(cameraFloor(floors, [5, 5, 3], areas)).toBe(1);
+    expect(cameraFloor(floors, [11, 5, 1.5], areas)).toBeNull();
+    expect(cameraFloor(floors, [5, 5, 50], areas)).toBe(1);
+    expect(cameraFloor(floors, [5, 5, -1], areas)).toBeNull();
+    expect(cameraFloor(floors, [5, 5, 1.5], [null, null])).toBeNull();
+    expect(cameraFloor(floors, [10, 0, 1.5], areas)).toBe(0);
+    expect(cameraFloor([], [0, 0, 0], [])).toBeNull();
   });
 });
 

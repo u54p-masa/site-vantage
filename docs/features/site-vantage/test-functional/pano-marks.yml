@@ -55,3 +55,51 @@ cases:
       - "10 回とも反応する(値は機能設計 §20.5.10 の表に記録する)。"
       - "renderTimes の件数が控えと同じ(ホバーで 3D 表示を描き直さない)。"
     cleanup: "§2.6"
+
+  - id: FT-2203
+    title: パノラマの表示で、今のパノラマと同じ階・100 m 以内・近い順に 50 個だけ印が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1004"
+    design_ref: "functional-design.md §20.5.11, §20.3.3"
+    precondition: "接続先: 偽。多い地図棟(§2.12)を開き、落ち着くまで待つ。"
+    steps:
+      - "view-kind-pano を押してパノラマの表示に入り、口 V の shown・position を読む。"
+    expected:
+      - "shown が 50 個で、どれも 1F のパノラマ(2F の画像 ID 74〜78 が無い)、どれも position から、1F の出ていないどの印より遠くない。"
+    cleanup: "§2.6"
+
+  - id: FT-2204
+    title: 点群の表示で、区画の外の全体の視点では階を問わず近い 50 個、印のクリックで 1F の区画の中へ動くと 1F の近い 50 個だけが出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1005"
+    design_ref: "functional-design.md §20.5.11"
+    precondition: "接続先: 偽。多い地図棟(§2.12)を開き、落ち着くまで待つ。"
+    steps:
+      - "口 V の position と shown を読む。"
+      - "markers のパノラマ 2 の位置をクリックし、動きが止まるまで待って口 V を読む。"
+    expected:
+      - "position が建物の上(2F の上端 7 m より上)で、shown が階を問わず position から近い 50 個。"
+      - "position が 1F の撮影位置で、shown が 1F の印だけの近い 50 個。"
+    cleanup: "§2.6"
+
+  - id: FT-2205
+    title: 2D 地図は出している階のパノラマの全部を対象に、縮めると間引く印が増え、拡大すると減る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1006"
+    design_ref: "functional-design.md §20.5.6, §20.5.11"
+    precondition: "接続先: 偽。多い地図棟(§2.12)を開き、落ち着くまで待つ。"
+    steps:
+      - "口 F の drawn の panos の数と hidden を読む。"
+      - "地図の上でホイールを縮める向きに 6 回回し、口 F を読む。"
+      - "拡大する向きに 14 回回し、口 F を読む。"
+    expected:
+      - "panos の数 + hidden が 73(1F の全部。3D 表示の 50 個の絞り込みを当てない)。"
+      - "hidden が増え、panos の数 + hidden は 73 のまま。"
+      - "hidden が縮めたときより減る。"
+    cleanup: "§2.6"

@@ -2,12 +2,15 @@
 // (pano-height.service.ts の buildGroups、height-markers.service.ts の pickPriorityPano・showSubMarkersFor の寸法と並び)を写す。
 // three のオブジェクトは pano-discs.ts。純関数なので単体試験で分岐を数える。
 import type { Vec3 } from './cloud-camera.ts';
+import type { FloorRegion, FloorView } from '../../shared/bridge-api.ts';
+import { MAP_FIT_PAD_M, floorIndexOf } from './floor-map-geom.ts';
 import { type HeightBand, type ScreenDisc, pickDisc } from './height-band.ts';
 
 /** グループにまとめる水平の距離(m。mmview2 の既定 `DEFAULT_GROUPING_RADIUS`)。 */
 export const GROUPING_RADIUS_M = 0.3;
-/** パノラマの表示で印を出す、今のパノラマの撮影位置からの距離(m。mmview2 の `MAIN_VIEW_CLIP_DISTANCE_SQ` の 100 m)。 */
-export const PANO_CLIP_M = 100;
+/** 3D 表示に印を出す、基準(今のパノラマの撮影位置かカメラ)からの距離の上限(m。mmview2 の `MAIN_VIEW_CLIP_DISTANCE_SQ` の 100 m)と数の上限(機能設計 §20.5.11)。 */
+export const MARK_RANGE_M = 100;
+export const MARK_MAX_COUNT = 50;
 /** グループの円盤の厚み(m。mmview2 の `MARKER_THICKNESS`)。 */
 export const GROUP_THICKNESS_M = 0.02;
 /** サブマーカーの並び(mmview2 と同じく 高 → 中 → 低)。 */
@@ -74,16 +77,54 @@ export function subEntries(group: PanoGroup): MarkPano[] {
 /** グループの中に imageId があるか。 */
 export const groupHas = (group: PanoGroup, imageId: number): boolean => SUB_ORDER.some((b) => group[b]?.imageId === imageId);
 
-/** 今のパノラマの撮影位置から max 以内(3 次元の距離)に base の撮影位置があるグループだけ(mmview2 の filterByDistance)。 */
-export function clipGroups(groups: readonly PanoGroup[], from: Vec3, max: number = PANO_CLIP_M): PanoGroup[] {
-  const m2 = max * max;
-  return groups.filter((g) => {
+/**
+ * 基準 from から range 以内(3 次元)で、floor が null でなければグループの階(base の撮影位置の高さの floorIndexOf)が floor のものを、
+ * 近い順に count 個まで(等しい距離は並びの先。機能設計 §20.5.11)。
+ */
+export function selectGroups(groups: readonly PanoGroup[], from: Vec3, floor: number | null, floors: readonly FloorView[], range: number = MARK_RANGE_M, count: number = MARK_MAX_COUNT): PanoGroup[] {
+  const r2 = range * range;
+  const near: { g: PanoGroup; d: number; i: number }[] = [];
+  groups.forEach((g, i) => {
     const c = g.base.camera;
-    const dx = c[0] - from[0];
-    const dy = c[1] - from[1];
-    const dz = c[2] - from[2];
-    return dx * dx + dy * dy + dz * dz <= m2;
+    const d = (c[0] - from[0]) ** 2 + (c[1] - from[1]) ** 2 + (c[2] - from[2]) ** 2;
+    if (d > r2) return;
+    if (floor !== null && floorIndexOf(floors, c[2]) !== floor) return;
+    near.push({ g, d, i });
   });
+  near.sort((a, b) => a.d - b.d || a.i - b.i);
+  return near.slice(0, Math.max(0, count)).map((x) => x.g);
+}
+
+/** 選んだ組の鍵(base の画像 ID の並び)。 */
+export const groupsKey = (groups: readonly PanoGroup[]): string => groups.map((g) => g.base.imageId).join(',');
+
+/** 階ごとの区画: region があればそれ、無ければその階のパノラマの撮影位置を囲む矩形に MAP_FIT_PAD_M を足したもの、パノラマも無ければ null。 */
+export function floorAreas(floors: readonly FloorView[], panos: readonly MarkPano[]): (FloorRegion | null)[] {
+  const boxes: (FloorRegion | null)[] = floors.map(() => null);
+  for (const p of panos) {
+    const i = floorIndexOf(floors, p.camera[2]);
+    if (i === null) continue;
+    const [x, y] = p.camera;
+    const b = boxes[i] ?? null;
+    boxes[i] = b === null ? { xMin: x, yMin: y, xMax: x, yMax: y } : { xMin: Math.min(b.xMin, x), yMin: Math.min(b.yMin, y), xMax: Math.max(b.xMax, x), yMax: Math.max(b.yMax, y) };
+  }
+  return floors.map((f, i) => {
+    if (f.region !== null) return f.region;
+    const b = boxes[i] ?? null;
+    return b === null ? null : { xMin: b.xMin - MAP_FIT_PAD_M, yMin: b.yMin - MAP_FIT_PAD_M, xMax: b.xMax + MAP_FIT_PAD_M, yMax: b.yMax + MAP_FIT_PAD_M };
+  });
+}
+
+/** 位置 p が入っている階の区画の階の番号(高さが床 ≤ z < 上端(上端が無ければ床 ≤ z)、平面が区画の中(縁を含む))。無ければ null。 */
+export function cameraFloor(floors: readonly FloorView[], p: Vec3, areas: readonly (FloorRegion | null)[]): number | null {
+  const [x, y, z] = p;
+  for (let i = 0; i < floors.length; i++) {
+    const f = floors[i]!;
+    const a = areas[i] ?? null;
+    if (a === null || z < f.floor || (f.top !== null && z >= f.top)) continue;
+    if (x >= a.xMin && x <= a.xMax && y >= a.yMin && y <= a.yMax) return i;
+  }
+  return null;
 }
 
 /** サブマーカーの寸法(グループの円盤の半径 R に対する m。mmview2 の showSubMarkersFor と同じ式)。 */
