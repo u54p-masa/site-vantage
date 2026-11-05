@@ -1,4 +1,4 @@
-// キャッシュのインスタンス単位・サイト単位の削除の見本(機能設計 §35・詳細設計 §35、FT-2300・FT-2301)。偽 IVION で流す。
+// キャッシュのインスタンス単位・サイト単位の削除の見本(機能設計 §35・詳細設計 §35、FT-2300〜FT-2302)。偽 IVION で流す。
 import { expect, test } from '@playwright/test';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
@@ -118,3 +118,23 @@ test('FT-2301 インスタンスの行のメニューから消すと、既定で
   expect(after.pano).toBe(0);
   expect(after.cloud).toBeLessThan(kept.cloud + 1);
 });
+
+test('FT-2302 右パネルのキャッシュの区画の「インスタンス・サイトごと」から開いているサイトのキャッシュを消せる', async () => {
+  app = await launchApp({ caseId: 'FT-2302' });
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await app.openSite('Alpha 現場');
+  await app.waitSettled();
+  await app.openSection('cache');
+  await expect(app.testId('cache-scope')).toBeVisible();
+  await expect(app.testId('cache-scope-instance-size')).not.toHaveText('—');
+  await expect(app.testId('cache-scope-site-size')).not.toHaveText('—');
+  await app.shot('scope');
+  await app.testId('cache-scope-site-delete').click();
+  await expect(app.testId('cache-delete-target')).toContainText('Alpha 現場');
+  await app.testId('cache-delete-confirm').click();
+  await expect(app.testId('cache-delete-done')).toBeVisible();
+  await app.testId('cache-delete-close').click();
+  await expect(app.testId('cache-scope-site-size')).toHaveText('—');
+  await expect(app.testId('cache-scope-site-delete')).toBeDisabled();
+});
+
