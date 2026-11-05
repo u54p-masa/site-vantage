@@ -885,7 +885,9 @@ export class Viewport implements OnDestroy {
         },
         setPanoWipeMs: (ms) => {
           if (this.#panoController !== null && Number.isFinite(ms)) this.#panoController.wipeMs = ms;
-
+        },
+        setPanoPrefetchCount: (count) => {
+          if (Number.isSafeInteger(count) && count >= 0) this.panoView.prefetchCount = count;
         },
         floorMap: () => {
           const map = this.#floorMap;

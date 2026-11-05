@@ -491,6 +491,8 @@ export interface PanoMapRendererProbe {
   floorMap(): FloorMapProbe | null;
   /** パノラマ → パノラマの切り替わりの所要(ms)を替える(試験だけ。0 で即座。詳細設計 §31.3.3)。 */
   setPanoWipeMs(ms: number): void;
+  /** 先読みする件数を替える(試験だけ。0 で先読みしない。詳細設計 §43.6)。 */
+  setPanoPrefetchCount(count: number): void;
 }
 
 export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<PanoMapRendererProbe> {

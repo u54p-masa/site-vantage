@@ -76,6 +76,8 @@ export class PanoViewService {
   /** 入れない操作の間(体積の計測・メッシュ化の面の選択・3D モデルの再配置。Viewport が置く)。 */
   readonly blocked = signal(false);
   #lastId: number | null = null;
+  /** 先読みする件数(試験の口 setPanoPrefetchCount が替える)。 */
+  prefetchCount: number;
   /** 先読みした粗い段の絵(画像 ID → 絵と段)。 */
   readonly #shelf = new PanoShelf<Shelved>();
 
@@ -104,6 +106,7 @@ export class PanoViewService {
 
   constructor(deps: PanoViewDeps) {
     this.#deps = deps;
+    this.prefetchCount = deps.prefetchCount ?? PANO_PREFETCH_COUNT;
   }
 
   attachView(port: PanoViewPort | null): void {
@@ -208,7 +211,7 @@ export class PanoViewService {
   /** 近くのパノラマの粗い段を先読みして棚へ置く(詳細設計 §43.5.3)。世代・サイト・表示の種類が替わったら次を始めない。 */
   async #prefetch(handle: number, from: ViewPano, gen: number): Promise<void> {
     const skip = new Set(this.#shelf.ids());
-    const queue = prefetchTargets(this.panos(), from, skip, this.#deps.prefetchCount ?? PANO_PREFETCH_COUNT);
+    const queue = prefetchTargets(this.panos(), from, skip, this.prefetchCount);
     const live = (): boolean => gen === this.#gen && this.#handle === handle && this.kind() === 'pano';
     const lane = async (): Promise<void> => {
       for (let id = queue.shift(); id !== undefined && live(); id = queue.shift()) {
