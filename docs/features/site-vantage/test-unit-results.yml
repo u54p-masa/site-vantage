@@ -1203,3 +1203,18 @@ results:
   UT-W1460: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
   UT-W1461: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
   UT-W1462: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
+  UT-3900: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3901: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3902: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3903: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3904: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3905: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3906: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3907: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3908: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3909: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3910: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3911: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3912: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-W2900: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3913: {status: pass, date: '2026-11-05', note: "npm run test:install-scripts(install-sh.test.sh 91 件・PowerShell の字句 32 件)で pass。"}
