@@ -51,12 +51,13 @@ flow: spec-first
 
 ### 4.1. 試験の結果(2026-11-05)
 
-- 単体: `test/renderer/view/pano-wipe.test.ts` の 7 件(UT-4100〜4103)合格。
+- 単体: `test/renderer/view/pano-wipe.test.ts` の 7 件(UT-4100〜4103)合格。`test/renderer` 全体は 160 ファイル・1,719 件合格。
 - 型チェック: `npm run typecheck` と `tsc -p e2e/tsconfig.json` は 0 件。
 - E2E: `e2e/pano-wipe.spec.ts` 1 本(FT-2100〜2103)合格。押してから演出の終わりまで 1.5〜1.6 秒(写真の読み込みを含む)。途中の画(割合 0.45〜0.58)で、前後で色の違う画素のうち円の内側 625/625 が後の色、外側 6,341/6,342 が前の色。
+- 既存の `e2e/pano-map.spec.ts` 5 本は全件合格(演出の後も隣へ移る・向きと画角を保つ・プレートから開くが通る)。
 - 文書の検査: check_docs_yaml・check_unit_test_ids・check_design_refs・check_code_refs・check_code_doc_refs・check_doc_links・check_i18n_key_refs・check_test_env_features・check_test_results は 0 件。check_spec_source_paths の 6 件は ng-apps の既知。
 
 ### 4.2. 残り
 
 - 実物レビュー(見え方・所要・ぼかしの幅の好み)。
-- 既存の pano-map の E2E の流し直し(下記)。
+- 結果ファイル(`test-functional-results.yml`・`test-unit-results.yml`)への FT-2100〜2103・UT-4100〜4103 の記録(試験実行者の担当)。
