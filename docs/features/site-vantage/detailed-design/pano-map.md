@@ -298,7 +298,7 @@ export type Affine2 = readonly [a: number, b: number, c: number, d: number, e: n
 /** 画像の画素(左上が原点の i, j)→ サイト座標の x・y(§20.5.1)。 */
 export function mapPixelToSite(map: Pick<FloorMapImage, 'resolution' | 'origin'>, imageHeight: number, matrix: AffineMatrix12): Affine2;
 export function composeAffine(outer: Affine2, inner: Affine2): Affine2;
-/** カラーの地図を持つ階だけ(planFloorIds が空か、どの階も持たなければ floors のまま。§20.5.2)。 */
+/** カラーの地図を持たない階のうち、高さの範囲がカラーの地図を持つ階と重なるものを除く(planFloorIds が空か、全部除かれるなら floors のまま。§20.5.2)。 */
 export function floorsWithPlans(floors: readonly FloorView[], planFloorIds: ReadonlySet<string>): readonly FloorView[];
 export function siteToScreenAffine(v: PlanView, width: number, height: number): Affine2;  // planToScreen と同じ値
 export function applyAffine(t: Affine2, x: number, y: number): readonly [number, number];

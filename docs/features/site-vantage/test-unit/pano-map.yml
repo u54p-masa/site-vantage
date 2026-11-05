@@ -1198,7 +1198,7 @@ cases:
 
   - id: UT-2999
     type: blackbox
-    title: "floorsWithPlans はカラーの地図を持つ階だけを返し、地図が無い・どの階も持たなければ全部を返す"
+    title: "floorsWithPlans はカラーの地図を持つ階と重ならない階を残し、重なる地図の無い階を除き、地図が無いサイトは全部を返す"
     origin: agent
     status: active
     priority: high
@@ -1206,5 +1206,5 @@ cases:
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.2"
     spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
     implemented: true
-    input: "a. 階 id 1078・185・184 と集合 {185, 184} b. 空の集合 c. 集合 {9}(どの階にも無い) d. id が null の階と集合 {184}"
-    expected: "a. 185・184 の 2 つ(並びは入力の順) b. 3 つ全部 c. 3 つ全部 d. id null の階は落ちて 184 だけ"
+    input: "a. kke の RVCテストサイトの 3 階(◇▽ビル 1FL −1.21〜3 は 〇〇事務所 1FL −1.05〜5.96 と重なる)と集合 {185, 184} b. 空の集合 c. 集合 {9}(どの階にも無い) d. id が null で重なる階と集合 {184} e. 1F(0〜4)だけ地図を持ち 2F(4〜8)・3F(8〜)が重ならない f. 1F と、上端の無い 2〜 の建物"
+    expected: "a. 185・184(◇▽ビルが落ちる。並びは入力の順) b. 3 つ全部 c. 3 つ全部 d. 184 だけ e. 3 つ全部残る f. 1F だけ"

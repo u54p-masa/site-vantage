@@ -150,13 +150,19 @@ describe('UT-2972 clampMarker は canvas の中の印をそのまま、外の印
   });
 });
 
-describe('UT-2999 floorsWithPlans はカラーの地図を持つ階だけを返し、地図が無い・どの階も持たなければ全部を返す', () => {
-  const withId = (id: string | null, name: string): FloorView => ({ name, building: null, floor: 0, top: null, id, region: null });
-  const floors = [withId('1078', '◇▽ビル 1FL'), withId('185', 'B1F'), withId('184', '1FL')];
-  it('持つ階だけ・空・どの階にも無い・id が null', () => {
+describe('UT-2999 floorsWithPlans はカラーの地図を持つ階と重ならない階を残し、重なる地図の無い階を除き、地図が無いサイトは全部を返す', () => {
+  const withId = (id: string | null, name: string, f: number, top: number | null): FloorView => ({ name, building: null, floor: f, top, id, region: null });
+  // kke の RVCテストサイト: ◇▽ビル 1FL(−1.21〜3)は 〇〇事務所 1FL(−1.05〜5.96)と重なり、カラーの地図を持たない。
+  const floors = [withId('1078', '◇▽ビル 1FL', -1.21, 3), withId('185', 'B1F', -5.08, -1.05), withId('184', '1FL', -1.05, 5.96)];
+  it('重なる地図の無い階を除く・空・どの階にも無い・id が null', () => {
     expect(floorsWithPlans(floors, new Set(['185', '184'])).map((f) => f.id)).toEqual(['185', '184']);
     expect(floorsWithPlans(floors, new Set())).toBe(floors);
     expect(floorsWithPlans(floors, new Set(['9']))).toBe(floors);
-    expect(floorsWithPlans([withId(null, 'x'), floors[2]!], new Set(['184'])).map((f) => f.id)).toEqual(['184']);
+    expect(floorsWithPlans([withId(null, 'x', -1.21, 3), floors[2]!], new Set(['184'])).map((f) => f.id)).toEqual(['184']);
+  });
+  it('地図の無い階でも重ならなければ残す(グリッドマップで描く階。上端の無い最上階も)', () => {
+    const f = [withId('1', '1F', 0, 4), withId('2', '2F', 4, 8), withId('3', '3F', 8, null)];
+    expect(floorsWithPlans(f, new Set(['1'])).map((x) => x.id)).toEqual(['1', '2', '3']);
+    expect(floorsWithPlans([withId('1', '1F', 0, 4), withId('x', 'ビル', 2, null)], new Set(['1'])).map((x) => x.id)).toEqual(['1']);
   });
 });
