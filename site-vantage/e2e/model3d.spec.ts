@@ -485,3 +485,41 @@ test('3D モデル: ライブラリのカテゴリの名前を変え、空のカ
   await app.shot('categories-removed');
   expect(await app.findLeaks(fake.secrets())).toEqual([]);
 });
+
+// ---- mmview2 の見た目の写し(機能設計 §13.27。test-functional/model3d-clone.yml) ----
+
+test('FT-3500 3D モデルの区画が mmview2 と同じ見出し・保存バー・アイコンのコマンドバー・行で出て、行のアイコンで表示とロックを切り替えられる', async () => {
+  app = await launchApp({ caseId: 'FT-3500' });
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await openAlpha(app);
+  const placed = await placeAtOrigin(app, 'cube.glb');
+
+  await expect(app.testId('model3d-panel-head')).toBeVisible();
+  await expect(app.testId('model3d-search')).toBeVisible();
+  await expect(app.testId('model3d-refresh')).toBeVisible();
+  await expect(app.testId('model3d-save-all')).toHaveText(/All changes are saved\.|全ての変更は保存済です。/);
+  const order = ['model3d-select-all', 'model3d-clear-selection', 'model3d-sort', 'model3d-bulk-show', 'model3d-bulk-hide', 'model3d-bulk-unlock', 'model3d-bulk-lock', 'model3d-bulk-duplicate', 'model3d-bulk-remove'];
+  const xs: number[] = [];
+  for (const id of order) {
+    const b = app.testId(id);
+    await expect(b).toBeVisible();
+    expect((await b.innerText()).trim(), id).toBe('');
+    xs.push((await b.boundingBox())!.x);
+  }
+  expect([...xs].sort((a, b) => a - b)).toEqual(xs);
+
+  const row = rowOf(app, placed.id);
+  await expect(row.getByTestId('model3d-row-title')).toHaveClass(/shown/);
+  await row.getByTestId('model3d-row-lock').click();
+  await expect.poll(async () => (await probe(app!)).rows[0]!.locked).toBe(false);
+  await expect(row.getByTestId('model3d-row-lock')).toHaveClass(/\bon\b/);
+  await row.getByTestId('model3d-row-visible').click();
+  await expect.poll(async () => (await probe(app!)).rows[0]!.visible).toBe(false);
+  await expect(row.getByTestId('model3d-row-lock')).toHaveCount(0);
+  await expect(row.getByTestId('model3d-row-title')).not.toHaveClass(/shown/);
+  await row.getByTestId('model3d-row-visible').click();
+  await expect.poll(async () => (await probe(app!)).rows[0]!.loadState).toBe('loaded');
+  await expect(row.getByTestId('model3d-row-lock')).toHaveCount(1);
+  await app.shot('panel');
+  expect(await app.findLeaks(fake.secrets())).toEqual([]);
+});

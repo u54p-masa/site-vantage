@@ -571,7 +571,6 @@
     "panel": {
       "search": "Filter CAD models (partial match)",
       "sort": {
-        "none": "Original order",
         "asc": "Order: title, A to Z (click for Z to A)",
         "desc": "Order: title, Z to A (click to restore the default order)",
         "default": "Order: default (click to sort by title, A to Z)"
@@ -579,7 +578,6 @@
       "refresh": "Refresh the list",
       "settings": "3D model settings",
       "readOnly": "The storage is read-only. You can only view.",
-      "saveAll": "Save unsaved changes ({count})",
       "show": "Show the selected model",
       "hide": "Hide the selected model",
       "lock": "Lock the selected model",
@@ -599,13 +597,9 @@
       "noReference": "No reference item is set. Choose a reference in the list before transforming."
     },
     "row": {
-      "locked": "Locked",
-      "unlocked": "Unlocked",
-      "visible": "Show",
       "edit": "Edit attributes",
       "dirty": "Unsaved changes",
       "conflict": "Conflict draft",
-      "loading": "Loading…",
       "failed": "Failed to show the model",
       "details": "Show error message",
       "referenceItem": "Reference item",
@@ -614,7 +608,10 @@
       "show": "Show the selected model",
       "hide": "Hide the selected model",
       "lock": "Lock the selected model",
-      "unlock": "Unlock the selected model for editing"
+      "unlock": "Unlock the selected model for editing",
+      "locked": "Locked",
+      "unlocked": "Unlocked",
+      "visible": "Show"
     },
     "ops": {
       "close": "Close",

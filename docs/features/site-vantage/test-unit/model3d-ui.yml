@@ -141,7 +141,7 @@ cases:
     target: "src/renderer/app/model3d/model3d-panel.ts"
     design_ref: "detailed-design.md §14.14.5、functional-design.md §13.27.2"
     spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
-    implemented: false
+    implemented: true
     input: "model3d-panel.ts の原文"
     expected: "panel-head・save-bar・command-bar・list-error-bar・list-warn-bar・loading-band がこの順に在り、コマンドバーのアイコンが selectAll → clearSelection → sort → show → hide → unlock → lock → duplicate → remove の順。model3d-check-all が無い"
 
@@ -154,7 +154,7 @@ cases:
     target: "src/renderer/app/model3d/model3d-row.ts"
     design_ref: "detailed-design.md §14.14.6"
     spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
-    implemented: false
+    implemented: true
     input: "model3d-row.ts の原文"
     expected: "model-row-top・poi-icon・model-title-line・model-content・model-status・row-loading-overlay・row-error-overlay が在り、ボタンが reference → lock → visible → edit の順。.poi-icon が 28px の丸"
 

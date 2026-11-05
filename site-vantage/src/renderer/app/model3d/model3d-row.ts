@@ -1,81 +1,133 @@
-// 「3D モデル」のタブの行(機能設計 §13.10.1。移植元 MM `right-panel/model3d-view.ts` の行)。
-// チェック・アイコン(ホバーで拡大)・タイトル・未保存の印・競合の印と、右端から属性編集・表示・ロックのボタン。
-// 行の中のボタンとチェックは選択を変えない。読み込みの失敗は赤の覆いと詳細のボタンを、閉じるまで残す。
-// 同時変形が ON のとき、ロックを外した行に参照アイテムの印(照準)と左端の帯を出す(詳細設計 §14.8.7。MM の行のリファレンストグル)。
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+// 「3D モデル」の区画の行(機能設計 §13.10.1・§13.27、詳細設計 §14.14.6。移植元 MM `right-panel/model3d-view.ts` の .model-row)。
+// チェック・28 px の丸いアイコン(1 秒指すと元の大きさで拡大)・タイトルと未保存の印・メモ、右端に参照アイテム・ロック・表示・属性編集のアイコンのボタン。
+// 行の中のボタンとチェックは選択を変えない。読み込み中は半透明にして回る印を重ね、読み込みの失敗は赤の覆いと詳細・閉じるを、閉じるまで残す。
+// 同時変形が ON のとき、表示中でロックを外した行に参照アイテムの印と左端の帯を出す(詳細設計 §14.8.7。MM の行のリファレンストグル)。
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
 import { I18nService } from '../../services/i18n.service.ts';
 import { NO_IMAGE_URL } from '../../services/library-catalog.service.ts';
 import { Model3dStorageService } from '../../services/model3d-storage.service.ts';
 import type { SceneRow } from '../../services/model3d-scene.service.ts';
+import { Model3dIcon } from './model3d-icon.ts';
+
+/** アイコンを指してから拡大するまで(MM と同じ 1 秒)。 */
+const ICON_ZOOM_DELAY_MS = 1000;
+/** 拡大の上限(長辺)。 */
+const ICON_ZOOM_MAX = 256;
+/** 行のアイコンの大きさ(これ以下の画像は拡大しない)。 */
+const ICON_SIZE = 28;
+
+interface IconZoom {
+  readonly url: string;
+  readonly top: number;
+  readonly left: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 @Component({
   selector: 'sv-model3d-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Model3dIcon],
   template: `
     @let r = row();
     @let target = simultaneous() && r.visible && !r.locked;
-    <div class="row" [class.selected]="selected()" [class.loading]="r.load === 'loading'" [class.target]="target" data-testid="model3d-row" [attr.data-id]="r.id" (click)="pick.emit()" (dblclick)="focus.emit()">
-      <input type="checkbox" data-testid="model3d-row-check" [checked]="checked()" (click)="$event.stopPropagation()" (change)="toggleCheck.emit()" />
-      <span class="icon">
+    @let loading = r.load === 'loading';
+    <div class="model-row" [class.selected]="selected()" [class.loading]="loading" [class.multi-target]="target" data-testid="model3d-row" [attr.data-id]="r.id" (click)="pick.emit()" (dblclick)="focus.emit()">
+      <div class="model-row-top">
+        <input type="checkbox" class="row-check" data-testid="model3d-row-check" [checked]="checked()" [disabled]="loading" (click)="$event.stopPropagation()" (change)="toggleCheck.emit()" />
         @if (iconUrl(); as url) {
-          <img [src]="url" alt="" (error)="iconUrl.set(noImage)" />
+          <img class="poi-icon" [src]="url" alt="" (error)="iconUrl.set(noImage)" (pointerenter)="zoomEnter($event, url)" (pointerleave)="zoomHide()" />
+        } @else {
+          <span class="poi-icon poi-icon-fallback"></span>
         }
-      </span>
-      <span class="title" [class.shown]="r.visible" data-testid="model3d-row-title">{{ r.working.title }}</span>
-      @if (r.conflict !== null) {
-        <span class="mark conflict" data-testid="model3d-row-conflict" [title]="i18n.t('model3d.row.conflict')">!</span>
-      } @else if (r.dirty) {
-        <span class="mark dirty" data-testid="model3d-row-dirty" [title]="i18n.t('model3d.row.dirty')"></span>
-      }
-      @if (r.load === 'loading') {
-        <span class="muted">{{ i18n.t('model3d.row.loading') }}</span>
-      }
-      <span class="buttons" (click)="$event.stopPropagation()" (dblclick)="$event.stopPropagation()">
-        @if (target) {
-          <button type="button" class="btn btn-sm reference" [class.on]="reference()" data-testid="model3d-row-reference" [attr.aria-pressed]="reference()" [attr.aria-label]="i18n.t(reference() ? 'model3d.row.referenceItem' : 'model3d.row.setAsReferenceItem')" [title]="i18n.t(reference() ? 'model3d.row.referenceItem' : 'model3d.row.setAsReferenceItem')" (click)="setReference.emit()">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <circle cx="12" cy="12" r="7.5" />
-              <circle cx="12" cy="12" r="2.8" [attr.fill]="reference() ? 'currentColor' : 'none'" [attr.stroke]="reference() ? 'none' : 'currentColor'" />
-              <path d="M12 2.2v3.4M12 18.4v3.4M2.2 12h3.4M18.4 12h3.4" />
-            </svg>
+        <div class="model-info">
+          <div class="model-title-line">
+            <span class="model-title" [class.shown]="r.visible" data-testid="model3d-row-title">{{ r.working.title }}</span>
+            @if (r.conflict !== null) {
+              <span class="conflict-mark" data-testid="model3d-row-conflict" [title]="i18n.t('model3d.row.conflict')">!</span>
+            } @else if (r.dirty) {
+              <span class="dirty-mark" role="img" data-testid="model3d-row-dirty" [attr.aria-label]="i18n.t('model3d.row.dirty')" [title]="i18n.t('model3d.row.dirty')"></span>
+            }
+          </div>
+          @if (r.working.description) {
+            <span class="model-content" data-testid="model3d-row-memo">{{ r.working.description }}</span>
+          }
+        </div>
+        <div class="model-status" (click)="$event.stopPropagation()" (dblclick)="$event.stopPropagation()">
+          @if (target) {
+            <button type="button" class="status-icon reference-toggle" [class.on]="reference()" data-testid="model3d-row-reference" [attr.aria-pressed]="reference()" [attr.aria-label]="i18n.t(reference() ? 'model3d.row.referenceItem' : 'model3d.row.setAsReferenceItem')" [title]="i18n.t(reference() ? 'model3d.row.referenceItem' : 'model3d.row.setAsReferenceItem')" [attr.aria-disabled]="loading || null" (click)="!loading && setReference.emit()">
+              <sv-m3d-icon [name]="reference() ? 'referenceOn' : 'reference'" />
+            </button>
+          }
+          <!-- ロックは表示中で書ける行にだけ描く(MM app-shell REQ-101。アンロック中はアクセント色) -->
+          @if (r.visible && writable()) {
+            <button type="button" class="status-icon" [class.on]="!r.locked" data-testid="model3d-row-lock" [attr.aria-label]="i18n.t(r.locked ? 'model3d.row.unlock' : 'model3d.row.lock')" [title]="i18n.t(r.locked ? 'model3d.row.unlock' : 'model3d.row.lock')" [attr.aria-disabled]="loading || r.conflict !== null || null" (click)="!loading && r.conflict === null && toggleLock.emit()">
+              <sv-m3d-icon [name]="r.locked ? 'lock' : 'unlock'" />
+            </button>
+          }
+          <button type="button" class="status-icon" [class.on]="r.visible" data-testid="model3d-row-visible" [attr.aria-label]="i18n.t(r.visible ? 'model3d.row.hide' : 'model3d.row.show')" [title]="i18n.t(r.visible ? 'model3d.row.hide' : 'model3d.row.show')" [attr.aria-disabled]="loading || r.conflict !== null || null" (click)="!loading && r.conflict === null && toggleVisible.emit()">
+            <sv-m3d-icon [name]="r.visible ? 'show' : 'hide'" />
           </button>
-        }
-        <button type="button" class="btn btn-sm" [class.on]="r.locked" data-testid="model3d-row-lock" [disabled]="r.conflict !== null || (r.locked && !writable())" (click)="toggleLock.emit()">{{ i18n.t(r.locked ? 'model3d.row.locked' : 'model3d.row.unlocked') }}</button>
-        <button type="button" class="btn btn-sm" [class.on]="r.visible" data-testid="model3d-row-visible" [disabled]="r.conflict !== null" (click)="toggleVisible.emit()">{{ i18n.t('model3d.row.visible') }}</button>
-        @if (writable()) {
-          <button type="button" class="btn btn-sm" data-testid="model3d-row-edit" [disabled]="!canWrite() || r.conflict !== null" (click)="edit.emit()">{{ i18n.t('model3d.row.edit') }}</button>
-        }
-      </span>
+          @if (writable()) {
+            <button type="button" class="status-icon attr-edit-btn" data-testid="model3d-row-edit" [attr.aria-label]="i18n.t('model3d.row.edit')" [title]="i18n.t('model3d.row.edit')" [attr.aria-disabled]="editDisabled() || null" (click)="!editDisabled() && edit.emit()">
+              <sv-m3d-icon name="edit" />
+            </button>
+          }
+        </div>
+      </div>
+      @if (loading) {
+        <div class="row-loading-overlay" data-testid="model3d-row-loading"><sv-m3d-icon class="spinner" name="spinner" /></div>
+      }
       @if (r.load === 'failed' && !errorClosed()) {
-        <span class="failed" (click)="$event.stopPropagation()">
-          <span>{{ i18n.t('model3d.row.failed') }}</span>
-          <button type="button" class="btn btn-sm" data-testid="model3d-row-details" (click)="details.emit()">{{ i18n.t('model3d.row.details') }}</button>
-          <button type="button" class="btn btn-sm" (click)="errorClosed.set(true)">×</button>
-        </span>
+        <div class="row-error-overlay" (click)="$event.stopPropagation()" (dblclick)="$event.stopPropagation()">
+          <span class="row-error-text">{{ i18n.t('model3d.row.failed') }}</span>
+          <button type="button" class="row-error-detail" data-testid="model3d-row-details" [title]="i18n.t('model3d.row.details')" [attr.aria-label]="i18n.t('model3d.row.details')" (click)="details.emit()"><sv-m3d-icon name="info" /></button>
+          <button type="button" class="row-error-close" data-testid="model3d-row-error-close" [title]="i18n.t('model3d.row.close')" [attr.aria-label]="i18n.t('model3d.row.close')" (click)="errorClosed.set(true)"><sv-m3d-icon name="close" /></button>
+        </div>
       }
     </div>
+    @if (zoom(); as z) {
+      <div class="icon-zoom" role="tooltip" [style.top.px]="z.top" [style.left.px]="z.left">
+        <img [src]="z.url" alt="" [style.width.px]="z.width" [style.height.px]="z.height" />
+      </div>
+    }
   `,
   styles: `
-    .row { position: relative; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px 6px; font-size: 12px; border-bottom: 1px solid var(--border); cursor: default; }
-    .row:hover { background: var(--hover-bg); }
-    .row.selected { background: var(--active-bg); }
-    .row.loading { opacity: 0.6; }
-    .row.target::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 4px; background: var(--accent); }
-    .reference { display: inline-flex; align-items: center; padding: 0 3px; color: var(--muted); }
-    .reference svg { width: 16px; height: 16px; }
-    .reference.on { color: var(--accent); }
-    .icon { flex: none; width: 22px; height: 22px; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; }
-    .icon img { width: 100%; height: 100%; object-fit: contain; transition: transform 0.1s; }
-    .icon:hover img { position: relative; z-index: 2; transform: scale(4); transform-origin: left center; background: var(--panel-bg); }
-    .title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .title.shown { color: var(--accent); }
-    .mark.dirty { flex: none; width: 8px; height: 8px; background: var(--accent); border-radius: 50%; }
-    .mark.conflict { flex: none; padding: 0 4px; color: var(--on-emphasis); background: var(--state-danger); border-radius: 3px; font-weight: 700; }
-    .muted { color: var(--muted); }
-    .buttons { flex: none; display: flex; gap: 2px; }
-    .on { color: var(--accent); border-color: var(--accent); }
-    .failed { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 0 6px; color: var(--state-danger-text); background: color-mix(in srgb, var(--state-danger) 18%, var(--panel-bg)); border: 1px solid var(--state-danger); }
-    .failed span { flex: 1; }
+    :host { display: block; }
+    /* MM .model-row ほか(行の高さはダブルクリックでタイトルの文字選択を起こさない) */
+    .model-row { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 7px 8px; border-bottom: 1px solid var(--border); cursor: pointer; user-select: none; }
+    .model-row:hover { background: var(--hover-bg); }
+    .model-row.selected { background: var(--active-bg); }
+    .model-row.multi-target { box-shadow: inset 4px 0 0 var(--accent); }
+    .model-row.loading { pointer-events: none; cursor: default; }
+    .model-row.loading .model-row-top { opacity: 0.45; }
+    .row-loading-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--panel-bg) 55%, transparent); }
+    .spinner { width: 18px; height: 18px; color: var(--accent); animation: m3d-row-spin 0.8s linear infinite; }
+    @keyframes m3d-row-spin { to { transform: rotate(360deg); } }
+    .row-error-overlay { position: absolute; inset: 0; display: flex; align-items: center; gap: 4px; padding: 0 6px; background: color-mix(in srgb, #8f1420 58%, transparent); backdrop-filter: blur(1px); cursor: default; }
+    .row-error-text { flex: 1; min-width: 0; padding: 2px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.28); font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row-error-detail, .row-error-close { flex: none; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.28); color: #fff; cursor: pointer; }
+    .row-error-detail:hover, .row-error-close:hover { background: rgba(0, 0, 0, 0.48); }
+    .row-error-detail sv-m3d-icon, .row-error-close sv-m3d-icon { width: 14px; height: 14px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5)); }
+    .model-row-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .row-check { flex: none; margin: 0; }
+    .poi-icon { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: contain; }
+    .poi-icon-fallback { background: var(--border); }
+    .model-info { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+    .model-title-line { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .model-title { min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .model-title.shown { color: var(--accent); }
+    .dirty-mark { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .conflict-mark { flex: none; padding: 0 4px; font-size: 10px; font-weight: 700; line-height: 14px; color: #fff; background: #d1242f; border-radius: 3px; }
+    .model-content { font-size: 11px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .model-status { flex: none; display: flex; align-items: center; gap: 4px; }
+    .status-icon { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: none; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; transition: background-color 0.1s ease, color 0.1s ease; }
+    .status-icon:hover:not([aria-disabled='true']) { color: var(--accent); background: var(--hover-bg); }
+    .status-icon[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+    .status-icon:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
+    .status-icon.on { color: var(--accent); }
+    .icon-zoom { position: fixed; z-index: var(--z-menu, 30); pointer-events: none; padding: 4px; background: var(--app-bg); border: 1px solid var(--border); box-shadow: 0 8px 24px var(--shadow); }
+    .icon-zoom img { display: block; object-fit: contain; }
   `,
 })
 export class Model3dRow {
@@ -105,6 +157,9 @@ export class Model3dRow {
   readonly details = output();
   protected readonly iconUrl = signal<string | null>(null);
   protected readonly errorClosed = signal(false);
+  protected readonly zoom = signal<IconZoom | null>(null);
+  #zoomTimer: ReturnType<typeof setTimeout> | null = null;
+  protected readonly editDisabled = computed(() => !this.canWrite() || this.row().conflict !== null || this.row().load === 'loading');
   readonly #iconKey = computed(
     () => {
       const r = this.row();
@@ -132,11 +187,34 @@ export class Model3dRow {
       });
       onCleanup(() => {
         alive = false;
+        this.zoomHide();
         if (url !== null) URL.revokeObjectURL(url);
       });
     });
     effect(() => {
       if (this.row().load !== 'failed') this.errorClosed.set(false);
     });
+    inject(DestroyRef).onDestroy(() => this.zoomHide());
+  }
+
+  /** 1 秒指したら、元の大きさ(長辺 256 px まで)が 28 px より大きいときだけ行のアイコンの右に拡大を出す(MM `iconZoom.enter`)。 */
+  protected zoomEnter(event: PointerEvent, url: string): void {
+    this.zoomHide();
+    const img = event.currentTarget as HTMLImageElement;
+    this.#zoomTimer = setTimeout(() => {
+      this.#zoomTimer = null;
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      if (Math.max(w, h) <= ICON_SIZE) return;
+      const k = Math.min(1, ICON_ZOOM_MAX / Math.max(w, h));
+      const rect = img.getBoundingClientRect();
+      this.zoom.set({ url, top: rect.top, left: rect.right + 8, width: Math.round(w * k), height: Math.round(h * k) });
+    }, ICON_ZOOM_DELAY_MS);
+  }
+
+  protected zoomHide(): void {
+    if (this.#zoomTimer !== null) clearTimeout(this.#zoomTimer);
+    this.#zoomTimer = null;
+    this.zoom.set(null);
   }
 }
