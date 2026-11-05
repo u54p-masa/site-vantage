@@ -94,6 +94,27 @@ cases:
       - "poi-label(data-poi-id が 502)の data-state が selected で残る。"
     cleanup: "§2.6"
 
+  # ---- 2026-11-05 のグループの折り畳み(要件 REQ-508)----
+  - id: FT-2005
+    title: グループの行の矢印で種類の行を畳み、畳んだままグループのチェックで入切でき、畳みは起動し直しても残る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-929"
+    design_ref: "functional-design.md §33.4, §33.6"
+    precondition: "接続先: 偽。言語は日本語。手順 L の後。"
+    steps:
+      - "Alpha 現場を開いて落ち着くまで待ち、手順 LT で poi を開く。poi-tree-toggle の数と aria-expanded、poi-tree-type の data-key を上から読む。"
+      - "g701 の行の poi-tree-toggle を押し、その aria-expanded と文字、poi-tree-type の data-key、試験の口の印の数を読み、画面を残す。"
+      - "g701 の poi-tree-check を押し、試験の口の印と、settings.json の poiFilters を読む。"
+      - "アプリを閉じて起動し直し、同じインスタンスで Alpha 現場を開いて手順 LT で poi を開く。g701 の poi-tree-toggle の aria-expanded・poi-tree-type の data-key・印を読む。g701 の poi-tree-toggle を押し、t601・t602 の poi-tree-check と settings.json の poiFilters を読む。"
+    expected:
+      - "poi-tree-toggle は 3 個(g702・g701・ungrouped)で、どれも aria-expanded が true。種類の行は t603・t601・t602・untyped。"
+      - "aria-expanded が false で文字は ▸。種類の行は t603・untyped(t601・t602 が消える)。印は 0 件(畳んでも入切は変わらない)。"
+      - "印は 501・502。g701 のチェックは入。poiFilters は Alpha(101)の 1 行で、state が { types: [601, 602], untyped: false }、collapsed が ['g701']。"
+      - "g701 は畳んだまま(aria-expanded が false)、種類の行は t603・untyped、印は 501・502。開くと文字が ▾ で t601・t602 が戻り、どちらも入。poiFilters の行は collapsed を持たない。"
+    cleanup: "§2.6"
+
   # ---- 2026-11-05 の不具合の修正(種類の行のアイコンが出ない。タスク 20261105-site-vantage-poi-icon。帯は FT-2600〜FT-2619)----
   - id: FT-2600
     title: POI が 0 件の種類と icon が null の種類の行にもアイコンの絵が出る

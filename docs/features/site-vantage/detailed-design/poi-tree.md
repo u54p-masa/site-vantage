@@ -2,7 +2,7 @@
 
 ## 33. POI の表示の木
 
-機能設計 §33 を実装の単位へ落とす。要件は §3.33(REQ-500〜REQ-507)。保存の形はドールハウスの状態(§12.2.3)と同じくサイトごとの行の列(`site-rows.ts`)に載せ、木の組み立てと見える判定は Angular に依存しない純関数にする。
+機能設計 §33 を実装の単位へ落とす。要件は §3.33(REQ-500〜REQ-508)。保存の形はドールハウスの状態(§12.2.3)と同じくサイトごとの行の列(`site-rows.ts`)に載せ、木の組み立てと見える判定は Angular に依存しない純関数にする。
 
 ### 33.1. ファイル構成
 
@@ -20,7 +20,7 @@
 | `src/renderer/app.config.ts` | 変更 | `PoiFilterService` の提供と、サイトへの追従・判定の受け渡しの `effect` |
 | `src/renderer/app/left-toolbar-layout.ts` | 変更 | `poi` の題・絵柄、`disabledLeftSections` に `siteOpen` |
 | `src/renderer/app/left-toolbar.ts`・`left-panel.ts` | 変更 | `siteOpen` を渡し、`left-section-poi` に `<sv-poi-tree>` を置く |
-| `src/renderer/app/poi-tree.ts` | 新規 | `<sv-poi-tree>`(§33.6) |
+| `src/renderer/app/poi-tree.ts` | 新規 | `<sv-poi-tree>`(§33.6・§33.7) |
 | `src/renderer/app/poi-tools.ts` | 変更 | 「POI を表示」のチェックと状態 `off` の文言を除く |
 | `src/renderer/app/viewport.ts` | 変更 | `showPois` を `PoiService` へ渡す `effect` を除く |
 | `src/renderer/i18n/ja.json`・`en.json` | 変更 | `leftToolbar.section.poi`・`poiTree` の名前空間・帯の文言 `notice.poiFilterSaveFailed` を足し、設定の「POI を表示」と POI の区画の「切っている」の文言を除く |
@@ -36,6 +36,7 @@
 | `poiFilters[].siteId` | number | サイトの ID |
 | `poiFilters[].state.types` | number[] | 入れている種類の ID(重ならない安全な整数、昇順で保存) |
 | `poiFilters[].state.untyped` | boolean | 「種類なし」を入れているか |
+| `poiFilters[].collapsed` | string[](任意) | 畳んでいるグループの key(§33.3 の `PoiTreeGroup.key`。昇順・重ならない)。空なら持たない(§33.7) |
 
 - `POI_FILTER_LIMITS.typesMax` は 2000。超える・整数でない・重なる ID の列は形の違い。
 - `parsePoiFilterPatch` は `{ instanceId, siteId, state }` だけを受け、他のキー・空の `instanceId`・負の `siteId` は null。`ipc.ts` は `instanceId` が登録済みでなければ `badArgument`。
@@ -79,6 +80,27 @@
 - 「すべて」の行(`poi-tree-all`)、グループの行(`poi-tree-group`、`data-key`)、種類の行(`poi-tree-type`、`data-key`)。各行は `label` の中にチェック(`poi-tree-check`、`[checked]` と `[indeterminate]`)・名前・件数(`poi-tree-count`)。種類の行は 16 px 字下げし、右端にアイコン(`PoiService.iconUrls` の `iconId` の URL。無ければ `--accent` の丸)。
 - チェックの `change` は既定の動きを止め(`preventDefault` 相当に、描き直しで `[checked]` へ戻す)、サービスの `toggle*` を呼ぶ。
 - 行の高さ 28 px、件数は `--muted` の右寄せ、0 件の行は名前も `--muted`。色はテーマの変数だけを使う。
+
+### 33.7. グループの折り畳み(機能設計 §33.4・§33.6)
+
+2026-11-05 のユーザー指示で足した(要件 REQ-508)。畳みは入切(`PoiFilterState`)とは別に、保存の行 `PoiFilterRow` の任意のキー `collapsed` に持つ。入切の純関数(`toggleKeys` など)と `PoiFilterState` の形は変えない。
+
+| ファイル | 変更 |
+|---|---|
+| `src/shared/poi-filter.ts` | `PoiFilterRow.collapsed?`(`PoiFilterPatch` も同じ)、上限 `POI_FILTER_LIMITS.collapsedMax`(2000)、検証 `parsePoiFilterCollapsed`、引く `findPoiFilterCollapsed` |
+| `src/renderer/services/poi-filter.service.ts` | signal `collapsed`、`isCollapsed(group)`・`toggleCollapsed(group)`、`follow` と `#save` で `collapsed` も扱う |
+| `src/renderer/app/poi-tree.ts` | グループの行に開閉のボタン `poi-tree-toggle`、畳んだグループの種類の行を出さない |
+| `src/renderer/i18n/ja.json`・`en.json` | `poiTree.collapse`・`poiTree.expand`(ボタンの `aria-label` と `title`) |
+
+- `parsePoiFilterCollapsed(v)`: 文字列の配列で、各値が `g` + 整数か `ungrouped`、重ならず 2000 件以下なら昇順にした列、他は null。
+- `parsePoiFilterPatch`: `collapsed` は任意。在れば `parsePoiFilterCollapsed` で確かめ、null なら書き全体を null(`badArgument`)。空の列は持たない形にそろえる。
+- `readPoiFilterRows`: `collapsed` が壊れた行は入切を残して `collapsed` だけを捨てる(入切を失わないため)。`collapsed` の無い前の版の行はそのまま読める。`applyPoiFilterPatch` は書きの `collapsed`(空なら持たない)を行へ写す。
+- `findPoiFilterCollapsed(rows, instanceId, siteId)`: その組の `collapsed`、無ければ空の列。
+- `PoiFilterService.follow(key)`: 組が変わったとき、入切と一緒に `collapsed` を保存した値(無ければ空)に替える。
+- `toggleCollapsed(group)`: サイトが無ければ何もしない。`group.key` を列から除くか足して昇順にし、`#save()`。入切(`state`)は変えない。
+- `#save()`: `{ instanceId, siteId, state }` に、`collapsed` が空でなければ `collapsed` を足して `settings.patch` する(入切を押したときも畳みを一緒に書く)。
+- `<sv-poi-tree>`: グループの行の先頭(チェックの `label` の前・外)に `<button type="button" data-testid="poi-tree-toggle">` を置く。中身は開いて `▾`・畳んで `▸`、`aria-expanded` は開いているか、`aria-label`・`title` は `poiTree.collapse` / `poiTree.expand`、押すと `toggleCollapsed(g)`。畳んだグループは種類の行を描かない(`@for` を空の列で回す)。ボタンは `label` の外なのでチェックを入切しない。
+- 字下げ: ボタンは幅 16 px・色 `--muted`(ホバーで `--app-fg`)。「すべて」の行はチェックをグループのチェックの位置(左 30 px)にそろえ、種類の行はグループのチェックから 16 px 字下げ(左 46 px)。
 
 ### 33.8. 印の描き方(機能設計 §33.7)
 

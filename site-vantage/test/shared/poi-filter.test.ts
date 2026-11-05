@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsStore, normalizeSettings } from '../../src/main/settings-store.ts';
 import { DEFAULT_SETTINGS, parseSettingsPatch } from '../../src/shared/bridge-api.ts';
-import { POI_FILTER_LIMITS, applyPoiFilterPatch, findPoiFilter, parsePoiFilterPatch, parsePoiFilterState, readPoiFilterRows } from '../../src/shared/poi-filter.ts';
+import { POI_FILTER_LIMITS, applyPoiFilterPatch, findPoiFilter, findPoiFilterCollapsed, parsePoiFilterCollapsed, parsePoiFilterPatch, parsePoiFilterState, readPoiFilterRows } from '../../src/shared/poi-filter.ts';
 import { mergeSettings } from '../../src/renderer/services/settings.service.ts';
 import { makeBackend } from '../main/backend-harness.ts';
 import { useTmp } from '../main/helpers.ts';
@@ -72,5 +72,45 @@ describe('POI の表示の木の入切の形', () => {
     const b = mergeSettings(a, { pointSize: 3 });
     expect(b.poiFilters).toEqual(a.poiFilters);
     for (const s of [a, b]) expect('showPois' in s).toBe(false);
+  });
+});
+
+describe('UT-4045 グループの折り畳みは入切と同じ行の collapsed に載り、無い古い行は全部開いているものとして読める', () => {
+  const folded = (instanceId: string, siteId: number, types: number[], collapsed: string[]) => ({ ...row(instanceId, siteId, types), collapsed });
+
+  it('a. parsePoiFilterCollapsed はグループの key の列を昇順にし、形の違いは null', () => {
+    expect(parsePoiFilterCollapsed(['ungrouped', 'g702', 'g-3'])).toEqual(['g-3', 'g702', 'ungrouped']);
+    expect(parsePoiFilterCollapsed([])).toEqual([]);
+    const many = Array.from({ length: POI_FILTER_LIMITS.collapsedMax + 1 }, (_, i) => `g${i}`);
+    for (const v of [['t601'], ['g'], ['g1', 'g1'], [701], 'g1', null, many]) expect(parsePoiFilterCollapsed(v), JSON.stringify(v).slice(0, 20)).toBeNull();
+  });
+
+  it('b. parsePoiFilterPatch は collapsed を任意で受け、空なら持たない。壊れた collapsed は null', () => {
+    expect(parsePoiFilterPatch(folded('A', 1, [1], ['g702', 'g701']))).toEqual(folded('A', 1, [1], ['g701', 'g702']));
+    expect(parsePoiFilterPatch(folded('A', 1, [1], []))).toEqual(row('A', 1, [1]));
+    expect(parsePoiFilterPatch(row('A', 1, [1]))).toEqual(row('A', 1, [1]));
+    expect(parsePoiFilterPatch(folded('A', 1, [1], ['x']))).toBeNull();
+    expect(parseSettingsPatch({ poiFilter: folded('A', 1, [1], ['g701']) })).toEqual({ poiFilter: folded('A', 1, [1], ['g701']) });
+  });
+
+  it('c. readPoiFilterRows は collapsed を読み、壊れた collapsed だけを捨てて入切を残す。findPoiFilterCollapsed は無ければ空', () => {
+    const read = readPoiFilterRows([folded('A', 1, [1], ['g701']), row('A', 2, [2]), folded('A', 3, [3], ['bad'])], new Set(['A']));
+    expect(read).toEqual([folded('A', 1, [1], ['g701']), row('A', 2, [2]), row('A', 3, [3])]);
+    expect(findPoiFilterCollapsed(read, 'A', 1)).toEqual(['g701']);
+    expect(findPoiFilterCollapsed(read, 'A', 2)).toEqual([]);
+    expect(findPoiFilterCollapsed(read, 'A', 9)).toEqual([]);
+    expect(findPoiFilter(read, 'A', 1)).toEqual({ types: [1], untyped: false });
+    const applied = applyPoiFilterPatch(read, folded('A', 2, [2], ['ungrouped']));
+    expect(applied.at(-1)).toEqual(folded('A', 2, [2], ['ungrouped']));
+    expect(applyPoiFilterPatch(applied, row('A', 2, [2])).at(-1)).toEqual(row('A', 2, [2]));
+  });
+
+  it('d. SettingsStore と mergeSettings は collapsed を書いて読み戻し、古い形のファイルもそのまま読める', () => {
+    const m = makeBackend(tmp());
+    const a = m.b.instancesAdd('https://a.example', 'A');
+    m.settings.patch({ poiFilter: row(a.id, 1, [3]) });
+    m.settings.patch({ poiFilter: folded(a.id, 2, [4], ['g701']) });
+    expect(new SettingsStore(m.dir).settings.poiFilters).toEqual([row(a.id, 1, [3]), folded(a.id, 2, [4], ['g701'])]);
+    expect(mergeSettings(DEFAULT_SETTINGS, { poiFilter: folded('A', 1, [1], ['g701']) }).poiFilters).toEqual([folded('A', 1, [1], ['g701'])]);
   });
 });
