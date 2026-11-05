@@ -269,6 +269,7 @@ test('FT-9 言語を再起動なしで切り替え、IVION の名前は翻訳し
   await app.waitSettled();
   await app.page.evaluate(() => ((window as unknown as { __ft9: number }).__ft9 = 1));
   const lang1 = await app.testId('language').innerText();
+  await app.openLeftSection('dataset');
   const text1 = await app.page.evaluate(() => document.body.innerText);
   await app.testId('language').click();
   await expect(app.testId('language')).not.toHaveText(lang1);
@@ -445,6 +446,7 @@ test('FT-14 保存する設定が再起動後に引き継がれ、選択は引�
   await app.testId('point-budget').selectOption('4000000');
   await app.testId('point-size-mode').selectOption('fixed');
   await app.testId('point-size').fill('4');
+  await app.openLeftSection('dataset');
   await app.testId('dataset-row').filter({ hasText: 'green' }).getByTestId('dataset-toggle').uncheck();
   await app.closeRightPanel();
   await app.page.waitForTimeout(500);

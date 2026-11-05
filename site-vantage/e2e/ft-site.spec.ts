@@ -106,6 +106,7 @@ test('FT-45 別のサイトへ切り替えると前の取得を取り消して�
 });
 
 async function alphaRows(app: AppHandle) {
+  await app.openLeftSection('dataset');
   const rows = await app.testId('dataset-row').allInnerTexts();
   const checked = await app.testId('dataset-toggle').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).checked));
   const unavailable = await app.testId('dataset-row').evaluateAll((els) => els.filter((e) => e.classList.contains('unavailable')).map((e) => ({ text: (e as HTMLElement).innerText, toggle: e.querySelector('[data-testid=dataset-toggle]') !== null, retry: e.querySelector('[data-testid=dataset-retry]') !== null })));
@@ -145,6 +146,7 @@ test('FT-47 版の判定(古い版は全部表示できない・11.9.5 は可・
   f.setVersion('iv', '11.9.4');
   await app.loginWithMandate(f, f.F1, 'inst1');
   await app.openSite('Alpha 現場');
+  await app.openLeftSection('dataset');
   await app.testId('dataset-row').first().waitFor();
   await app.page.waitForTimeout(3000);
   const old = { ...(await alphaRows(app)), signed: f.records.filter((r) => r.subPath.endsWith('/signed/url')).length };
@@ -181,10 +183,12 @@ test('FT-48 データセットを消すと点を描かず、出し直すと読�
   const octree = (): number => fake!.records.filter((r) => r.file === 'octree.bin').length;
   await app.openSection('site');
   const s0 = { nRed: await N(app, RED), nGreen: await N(app, GREEN), oct: octree() };
+  await app.openLeftSection('dataset');
   await toggleOf(app, 'green').uncheck();
   await app.waitSettled();
   const read = async () => ({ nGreen: await N(app, GREEN), nRed: await N(app, RED), drawn: await app.drawnPoints(), head: (await alphaRows(app)).head, info: await app.testId('site-info').innerText(), oct: octree() });
   const s1 = await read();
+  await app.openLeftSection('dataset');
   await toggleOf(app, 'green').check();
   await app.waitSettled();
   const s2 = await read();
@@ -211,12 +215,14 @@ test('FT-49 読み込み中にデータセットを消すと進行中の取得�
   await h.waitHeld();
   const held = [...h.held()];
   const d2 = (): number => fake!.records.filter((r) => r.dataset === 'D2' && r.file === 'octree.bin' && r.method === 'GET').length;
+  await app.openLeftSection('dataset');
   await toggleOf(app, 'green').uncheck();
   await expect.soft.poll(() => held.every((r) => r.aborted), { timeout: 10_000 }).toBe(true);
   const n0 = d2();
   h.release();
   await app.page.waitForTimeout(3000);
   const s1 = { aborted: held.map((r) => r.aborted), newReq: d2() - n0, nGreen: await N(app, GREEN) };
+  await app.openLeftSection('dataset');
   await toggleOf(app, 'green').check();
   await app.waitSettled();
   const s2 = { newReq: d2() - n0, nGreen: await N(app, GREEN), drawn: await app.drawnPoints() };

@@ -129,6 +129,7 @@ test('FT-50 実 IVION でデータセットの一覧と切り替えが効く', a
   await waitStill(h);
   const headOf = () => h.testId('dataset-list').locator('xpath=preceding-sibling::div[contains(@class,"panel-head")][1]').innerText();
   await h.openSection('site');
+  await h.openLeftSection('dataset');
   const before = { rows: await h.testId('dataset-row').allInnerTexts(), head: await headOf(), info: await h.testId('site-info').innerText(), drawn: await h.drawnPoints() };
   const shot0 = (await h.canvasShot()).image;
   const toggle = h.testId('dataset-toggle').first();

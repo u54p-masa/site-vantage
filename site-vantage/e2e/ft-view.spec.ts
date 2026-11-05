@@ -144,6 +144,7 @@ test('FT-55 視点を動かした後は、データセットの追加でも失�
   await dragCanvas(app, 100, 0);
   await waitStill(app);
   const c0 = await B(app, RED);
+  await app.openLeftSection('dataset');
   await app.testId('dataset-retry').waitFor();
   await app.waitSettled();
   await waitStill(app);
@@ -171,6 +172,7 @@ test('FT-56 データセットをサイトへの変換で重ねる', async () =>
   fake!.inject({ dataset: 'D2', path: '/api/site/101/affine_ref_sys', action: { type: 'status', status: 500 } });
   await app.openSite('Beta 倉庫');
   await app.openSite('Alpha 現場');
+  await app.openLeftSection('dataset');
   await app.testId('dataset-retry').waitFor();
   await app.waitSettled();
   const c = { row: await app.testId('dataset-row').filter({ has: app.testId('dataset-retry') }).innerText(), nGreen: await N(app, GREEN), ext: await extent(app) };
@@ -303,6 +305,7 @@ test('FT-61 可視性の情報を読めなければその部分を描かず失�
   app = await fresh('FT-61-b');
   fake!.inject({ dataset: 'D8', layer: 'visibility', file: 'metadata.json', action: { type: 'status', status: 500 } });
   await app.openSite('Visibility 棟');
+  await app.openLeftSection('dataset');
   await app.testId('dataset-retry').waitFor();
   await app.waitSettled();
   const c = { row: await app.testId('dataset-row').filter({ hasText: 'vis' }).first().innerText(), retry: await app.testId('dataset-row').filter({ hasText: /^.*vis/ }).getByTestId('dataset-retry').count(), mag: await N(app, MAGENTA), cyan: await N(app, CYAN) };
@@ -562,6 +565,7 @@ test('FT-69 全体を表示でその時点のサイトの箱へ視点を当て�
   await waitStill(app);
   const after = await app.canvasShot();
   const r = { dMoved: moved, dFit: D(base.image, after.image), red: colorPixels(after.image, RED, after.exclude).bounds, green: colorPixels(after.image, GREEN, after.exclude).bounds };
+  await app.openLeftSection('dataset');
   await app.testId('dataset-row').filter({ hasText: 'green' }).getByTestId('dataset-toggle').uncheck();
   await fit(app);
   const red2 = (await B(app, RED))!;

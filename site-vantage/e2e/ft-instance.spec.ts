@@ -528,6 +528,7 @@ test('FT-35 401 は更新の後に 1 回だけやり直し、更新は同時に 
   // 同じ間に複数の要求を出す: 一覧の再読み込みとサイトを開く。
   await app.testId('sites-reload').click();
   await app.openSite('Alpha 現場');
+  await app.openLeftSection('dataset');
   await app.testId('dataset-row').first().waitFor();
   await app.page.waitForTimeout(1500);
   const rec = fake.records.slice(mark).map((r) => `${r.subPath.replace(/\/api\/site\/\d+\//, '/api/site/N/')}:${r.status}`).filter((s) => s.startsWith('/api/'));
