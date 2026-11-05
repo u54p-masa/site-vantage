@@ -118,12 +118,20 @@ export function parsePois(rows: readonly unknown[], instanceUrl: string): PoiRec
   });
 }
 
+/** IVION Web の既定の POI のアイコン(種別の icon が無いときに IVION Web が出す絵。詳細設計 §9.3.1)。 */
+export const GENERIC_POI_ICON = 'img/poi_navvis/generic_poi.png';
+
+/** 種別の icon の参照。null・空・無いときは IVION Web と同じく既定の POI のアイコン。 */
+export function typeIconRef(icon: unknown): unknown {
+  return icon === null || icon === undefined || icon === '' ? GENERIC_POI_ICON : icon;
+}
+
 export function parsePoiTypes(rows: readonly unknown[], instanceUrl: string): PoiTypeRecord[] {
   return readRows(rows, (row) => ({
     id: row.id,
     groupId: isId(row['poi_type_group_id']) ? row['poi_type_group_id'] : null,
     name: parseLocalized(row['name']),
-    iconUrl: resolveIconUrl(row['icon'], instanceUrl),
+    iconUrl: resolveIconUrl(typeIconRef(row['icon']), instanceUrl),
   }));
 }
 

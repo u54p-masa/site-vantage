@@ -130,3 +130,47 @@ test('FT-2002 入切はサイトごとに覚え、起動し直すと同じサイ
   await expect(check(app, 't601')).not.toBeChecked();
   await expect(check(app, 't602')).not.toBeChecked();
 });
+
+test('FT-2600 POI が 0 件の種類と icon が null の種類の行にもアイコンの絵が出る', async () => {
+  // Alpha 現場(101)の種類に、POI の無い 605(アイコンあり)と 606(icon が null)を足す。
+  const bodies = fake.poiBodies(101);
+  fake.setPois(101, {
+    poi_types: [
+      ...(bodies.poi_types as unknown[]),
+      { id: 605, name: { ja: 'ホース', en: 'Hose' }, icon: 'img/poi_navvis/hose.png', poi_type_group_id: 701 },
+      { id: 606, name: { ja: '予備', en: 'Spare' }, icon: null, poi_type_group_id: 701 },
+    ],
+  });
+  app = await launchApp({ caseId: 'poi-tree-icons' });
+  await useJapanese(app);
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await app.openSite('Alpha 現場');
+  await app.waitSettled();
+  await app.openLeftSection('poi');
+  const keys = ['t601', 't602', 't603', 't605', 't606'];
+  const icons = () =>
+    app!.page.locator('[data-testid="poi-tree-type"]').evaluateAll((els) =>
+      els.map((e) => {
+        const img = e.querySelector('img.icon') as HTMLImageElement | null;
+        return [e.getAttribute('data-key'), img !== null && img.src.startsWith('blob:') && img.complete && img.naturalWidth > 0 ? 'img' : e.querySelector('.dot') !== null ? 'dot' : 'none', e.querySelector('[data-testid="poi-tree-count"]')?.textContent?.trim()];
+      }),
+    );
+  await expect.poll(async () => (await icons()).filter((r) => keys.includes(r[0]!) && r[1] === 'img').length, { timeout: 30_000 }).toBe(keys.length).catch(async (e: unknown) => {
+    console.log(`[FT-2600] ${JSON.stringify(await icons())} ${JSON.stringify(fake.records.filter((r) => r.subPath.startsWith('/img/')).map((r) => [r.subPath, r.status]))}`);
+    throw e;
+  });
+  const rows = await icons();
+  console.log(`[FT-2600] ${JSON.stringify(rows)}`);
+  expect(rows.filter((r) => keys.includes(r[0]!) && r[1] !== 'img')).toEqual([]);
+  // 種類なしの行は絵を持たないので既定の丸のまま。
+  expect(rows.find((r) => r[0] === 'untyped')?.[1]).toBe('dot');
+  expect(rows.find((r) => r[0] === 't605')?.[2]).toBe('0');
+  expect(rows.find((r) => r[0] === 't606')?.[2]).toBe('0');
+  await app.shot('tree-icons');
+  const iconPaths = new Set(fake.records.filter((r) => r.subPath.startsWith('/img/')).map((r) => r.subPath));
+  console.log(`[FT-2600] icons ${JSON.stringify([...iconPaths].sort())}`);
+  expect(iconPaths.has('/img/poi_navvis/hose.png')).toBe(true);
+  expect(iconPaths.has('/img/poi_navvis/generic_poi.png')).toBe(true);
+  expect(await app.blocked()).toBe(0);
+  expect(await app.findLeaks(fake.secrets())).toEqual([]);
+});

@@ -1,7 +1,7 @@
 // poi-text.ts(詳細設計 §9.4.2〜§9.4.4)。
 import { describe, expect, it } from 'vitest';
 import type { PoiList, PoiTypeView, PoiView } from '../../../src/shared/bridge-api.ts';
-import { buildRows, chooseIcon, filterRows, htmlToText, iconCandidates, pickLocalized, sortForDrawing, typeOf, type HtmlNode } from '../../../src/renderer/services/poi-text.ts';
+import { buildRows, chooseIcon, filterRows, htmlToText, iconCandidates, iconsToLoad, markerIcons, pickLocalized, sortForDrawing, typeOf, type HtmlNode } from '../../../src/renderer/services/poi-text.ts';
 
 const poi = (id: number, over: Partial<PoiView> = {}): PoiView => ({ id, typeId: null, location: [0, 0, 0], titles: {}, descriptions: {}, iconId: null, importance: 0, updatedAt: null, attributes: {}, entityId: null, orientation: null, groupRead: null, groupWrite: null, canWrite: false, ...over });
 const list = (pois: PoiView[], types: PoiTypeView[] = [], groups: PoiList['groups'] = []): PoiList => ({ pois, types, groups, typesError: null, groupsError: null });
@@ -105,5 +105,25 @@ describe('UT-W305 pickLocalized と sortForDrawing の分岐', () => {
     expect(b).toEqual([2, 3, 1]);
     expect(sortForDrawing(items, [0, 0, 0], null, null).map((i) => i.id)).toEqual([2, 1, 3]);
     expect(sortForDrawing([], [0, 0, 0], null, null)).toEqual([]);
+  });
+});
+
+describe('UT-5101 読み込むアイコンは印に使うもの(POI の候補の順)の後に、POI の無い種別のアイコンを種別の一覧の順で足す(詳細設計 §9.4.4)', () => {
+  it('a〜c', () => {
+    const types: PoiTypeView[] = [
+      { id: 10, groupId: null, name: {}, iconId: 2 },
+      { id: 11, groupId: null, name: {}, iconId: 5 },
+      { id: 12, groupId: null, name: {}, iconId: null },
+      { id: 13, groupId: null, name: {}, iconId: 4 },
+      { id: 14, groupId: null, name: {}, iconId: 2 },
+    ];
+    const l = list([poi(1, { iconId: 1, typeId: 10 }), poi(2, { typeId: 13 })], types);
+    // a. 印に使うのは POI 1 の 1・種別 10 の 2・POI 2 の種別 13 の 4
+    expect(markerIcons(l)).toEqual([1, 2, 4]);
+    // b. その後に POI の無い種別 11 の 5(null と重なりは足さない)
+    expect(iconsToLoad(l)).toEqual([1, 2, 4, 5]);
+    // c. POI が 0 件でも種別のアイコンは読む
+    expect(markerIcons(list([], types))).toEqual([]);
+    expect(iconsToLoad(list([], types))).toEqual([2, 5, 4]);
   });
 });

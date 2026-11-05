@@ -209,7 +209,7 @@ PIN はサイトごとに 1 行で、台帳 `pins.json`(`{version: 1, pins}`)に
 - `listImages()`: `GET /api/site/{id}/images` の `id`・`dataset_id`・`storage_file_path`。
 - `storage_file_path`・`gridmap_filename`・アイコンの参照は、英数字と `._-` の区間を `/` でつないだ形だけを受け、`.` と `..` だけの区間を拒む。
 - `readApi(種類)`: `site_model` と、`includePois` のとき `GET /api/site/{id}/pois`・`/poi_types`・`/poi_type_groups`(どれもサイトの下)の応答の本文(64 MiB まで)。本文が 64 MiB を超えたら書かずに PIN を中断にし、`reason` を `response` にする。`site_model` の 404(`notFound`)だけは止めずに記録を持たず、控えの `siteModelSha` を null にする(階の無いサイト。§12.3.1 の 404 と同じ扱い。差分では控えにあって現況に無い応答として削除に数える)。`authorizedFetch` で読む。`site`・`datasets`・`affine_ref_sys`・`metadata` の本文は、一覧の読みと `openDataset` が読んだものを使う。
-- アイコン: `poi_types` の `icon`(`img/poi_navvis/access_steps.png` のようなインスタンスからの相対パス)と、POI の `icon`(null でなければ)が指すアイコンを、インスタンスと同じオリジンの参照だけ `authorizedFetch` の `HEAD` で大きさと `ETag` を得て、全体を読む(他のオリジンは取らずに数える)。POI を含めるかは PIN の行で固定し、変えるときは解除して PIN し直す(機能設計 §7.7.1)。
+- アイコン: `poi_types` の `icon`(`img/poi_navvis/access_steps.png` のようなインスタンスからの相対パス。null・空の種別があれば、その代わりの既定の POI のアイコン `img/poi_navvis/generic_poi.png`。§9.3.1)と、POI の `icon`(null でなければ)が指すアイコンを、インスタンスと同じオリジンの参照だけ `authorizedFetch` の `HEAD` で大きさと `ETag` を得て、全体を読む(他のオリジンは取らずに数える)。POI を含めるかは PIN の行で固定し、変えるときは解除して PIN し直す(機能設計 §7.7.1)。
 
 見積もり・取得の順序は次のとおり。1〜3 で止まったら控えと記録を変えない。
 

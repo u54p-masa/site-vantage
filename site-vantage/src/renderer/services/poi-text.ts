@@ -103,10 +103,17 @@ export function chooseIcon(candidates: readonly number[], loaded: (iconId: numbe
 }
 
 /** 印に使う iconId を重ねずに集める(POI の候補の順)。 */
-export function iconsToLoad(list: PoiList): number[] {
+export function markerIcons(list: PoiList): number[] {
   const types = new Map(list.types.map((t) => [t.id, t]));
   const out = new Set<number>();
   for (const poi of list.pois) for (const id of iconCandidates(poi, poi.typeId === null ? null : (types.get(poi.typeId) ?? null))) out.add(id);
+  return [...out];
+}
+
+/** 読み込む iconId: 印に使うもの(POI の候補の順)の後に、印に使わない種別のアイコン(種別の一覧の順。左パネルの木の種類の行に出す)。詳細設計 §9.4.4。 */
+export function iconsToLoad(list: PoiList): number[] {
+  const out = new Set(markerIcons(list));
+  for (const type of list.types) if (type.iconId !== null) out.add(type.iconId);
   return [...out];
 }
 

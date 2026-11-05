@@ -1,6 +1,6 @@
 // poi-source.ts(詳細設計 §9.2.1・§9.3.1)。行は kke の実データ(2026-11-03)の形で作る。
 import { describe, expect, it } from 'vitest';
-import { SVG_SNIFF_BYTES, parseLocalized, parsePoiGroups, parsePoiTypes, parsePois, resolveIconUrl, sniffImage } from '../../src/main/poi-source.ts';
+import { GENERIC_POI_ICON, SVG_SNIFF_BYTES, parseLocalized, parsePoiGroups, parsePoiTypes, parsePois, resolveIconUrl, sniffImage, typeIconRef } from '../../src/main/poi-source.ts';
 
 const BASE = 'https://ivion.example';
 const MARK = 'MARK_ICON_TOKEN';
@@ -106,7 +106,7 @@ describe('UT-604 poi_types と poi_type_groups を PoiTypeView と PoiGroupView 
     );
     expect(types).toEqual([
       { id: 1, groupId: 7, name: { ja: '階段', en: 'Stairs' }, iconUrl: `${BASE}/img/poi_navvis/a.png` },
-      { id: 2, groupId: 7, name: { en: 'Door' }, iconUrl: null },
+      { id: 2, groupId: 7, name: { en: 'Door' }, iconUrl: `${BASE}/img/poi_navvis/generic_poi.png` },
     ]);
     expect(parsePoiGroups([{ id: 7, name: { ja: '設備' }, extra: 1 }])).toEqual([{ id: 7, name: { ja: '設備' } }]);
     expect(parsePoiTypes([{ id: 3, name: {} }], BASE)[0]!.groupId).toBeNull();
@@ -174,5 +174,21 @@ describe('UT-W302 SVG の判定の境界', () => {
     const outside = `${pad(SVG_SNIFF_BYTES - 3)}<svg/>`;
     expect(sniffImage(ascii(outside))).toBeNull();
     expect(sniffImage(bytes(0x89, 0x50, 0x4e, 0x47))).toBeNull();
+  });
+});
+
+describe('UT-5100 種別の icon が null・空・無いときは IVION Web の既定の POI のアイコンを指し、POI の icon には当てない(詳細設計 §9.3.1)', () => {
+  it('a〜e', () => {
+    const generic = `${BASE}/img/poi_navvis/generic_poi.png`;
+    expect(GENERIC_POI_ICON).toBe('img/poi_navvis/generic_poi.png');
+    // a〜c. null・空・キーが無い
+    const types = parsePoiTypes([{ id: 1, name: {}, icon: null }, { id: 2, name: {}, icon: '' }, { id: 3, name: {} }], BASE);
+    expect(types.map((t) => t.iconUrl)).toEqual([generic, generic, generic]);
+    // d. 参照があればそのまま、別のオリジン・data: は従来どおり null(既定には落とさない)
+    const kept = parsePoiTypes([{ id: 4, name: {}, icon: 'img/poi_navvis/a.png' }, { id: 5, name: {}, icon: 'data:image/png;base64,AA==' }, { id: 6, name: {}, icon: 'https://cdn.example/x.png' }], BASE);
+    expect(kept.map((t) => t.iconUrl)).toEqual([`${BASE}/img/poi_navvis/a.png`, null, null]);
+    expect([typeIconRef(null), typeIconRef(undefined), typeIconRef(''), typeIconRef('x.png'), typeIconRef(1)]).toEqual([GENERIC_POI_ICON, GENERIC_POI_ICON, GENERIC_POI_ICON, 'x.png', 1]);
+    // e. POI の icon が null なら iconUrl は null のまま(種別のアイコンへ落ちる)
+    expect(parsePois([{ id: 1, scs_location: [0, 0, 0], icon: null }], BASE)[0]!.iconUrl).toBeNull();
   });
 });
