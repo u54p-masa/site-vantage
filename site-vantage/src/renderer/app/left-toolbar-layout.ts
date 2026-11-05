@@ -37,7 +37,7 @@ export function leftPanelParts(s: { readonly selected: boolean; readonly loggedI
   return { login: true, sites: s.offlineSites };
 }
 
-/** 押せない節(機能設計 §23.5・§31.3)。データセットの節はサイトの節を出していない間、POI の節はサイトを開いていない間だけ押せない。 */
+/** 押せない節(機能設計 §23.5・§33.3)。データセットの節はサイトの節を出していない間、POI の節はサイトを開いていない間だけ押せない。 */
 export function disabledLeftSections(parts: LeftPanelParts, siteOpen: boolean): ReadonlySet<LeftSectionId> {
   const out = new Set<LeftSectionId>();
   if (!parts.sites) out.add('dataset');

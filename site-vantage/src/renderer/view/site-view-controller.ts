@@ -38,7 +38,7 @@ export interface PoiMarkerInput {
   readonly location: Vec3;
   readonly importance: number;
   readonly iconId: number | null;
-  /** 点群に隠れたら描かず選べない(IVION の visibility_check。詳細設計 §31.8)。 */
+  /** 点群に隠れたら描かず選べない(IVION の visibility_check。詳細設計 §33.8)。 */
   readonly occlude?: boolean;
 }
 
@@ -846,7 +846,7 @@ export class SiteViewController {
     return true;
   }
 
-  /** 描いている印のうち、その ID の画面の位置(描いていない・画面の外の奥行きなら null。名札が使う。詳細設計 §31.8)。 */
+  /** 描いている印のうち、その ID の画面の位置(描いていない・画面の外の奥行きなら null。名札が使う。詳細設計 §33.8)。 */
   poiScreenPosition(id: number): ScreenPoi | null {
     const marker = this.#poiOrder.find((m) => m.id === id);
     return marker === undefined ? null : (projectPois([marker], this.#engine.camera, this.#engine.width, this.#engine.height)[0] ?? null);
@@ -1039,7 +1039,7 @@ export class SiteViewController {
     return this.#pick(x, y) !== null;
   }
 
-  /** 印を出していない間は当たらない。隠れる印は、その画素の点群がその印より(寄せる距離を超えて)手前にあれば当たらない(詳細設計 §31.8)。 */
+  /** 印を出していない間は当たらない。隠れる印は、その画素の点群がその印より(寄せる距離を超えて)手前にあれば当たらない(詳細設計 §33.8)。 */
   #pick(x: number, y: number): number | null {
     if (this.#poiOrder.length === 0) return null;
     let drawn = projectPois(this.#poiOrder, this.#engine.camera, this.#engine.width, this.#engine.height);

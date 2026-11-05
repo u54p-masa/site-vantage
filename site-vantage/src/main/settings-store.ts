@@ -130,7 +130,7 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     dollhouses: readDollhouseRows(o['dollhouses'], instanceIds),
     cacheLimits: readCacheLimits(o['cacheLimits']),
     measureDigits: readMeasureDigits(o['measureDigits']),
-    // 前の版の showPois は読み捨てる(詳細設計 §31.2)。
+    // 前の版の showPois は読み捨てる(詳細設計 §33.2)。
     poiFilters: readPoiFilterRows(o['poiFilters'], instanceIds),
     model3d: readModel3d(o['model3d']),
     aiLabel: readAiLabelSettings(o['aiLabel']),

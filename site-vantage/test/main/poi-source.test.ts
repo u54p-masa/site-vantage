@@ -37,7 +37,7 @@ describe('UT-600 pois の行を PoiView にし、読まない項目を返さな�
     expect(out[2]!.iconUrl).toBeNull();
     const text = JSON.stringify(out.map(({ iconUrl: _u, ...rest }) => rest));
     expect(text).not.toContain('visibility_check');
-    // UT-4043 visibility_check は真のときだけ visibilityCheck が真(詳細設計 §31.8)。
+    // UT-4043 visibility_check は真のときだけ visibilityCheck が真(詳細設計 §33.8)。
     expect(out[0]!.visibilityCheck).toBe(true);
     for (const v of [false, 'true', 1, undefined]) expect(parsePois([poiRow({ visibility_check: v })], BASE)[0]!.visibilityCheck).toBe(false);
     // 属性は POIツールのために文字列の値だけを返す(詳細設計 §26.1)。

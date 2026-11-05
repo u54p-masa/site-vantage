@@ -10,7 +10,7 @@ cases:
     status: active
     priority: high
     req_ref: "AC-920, AC-921, AC-922, AC-925"
-    design_ref: "functional-design.md §31.3, §31.4, §31.6"
+    design_ref: "functional-design.md §33.3, §33.4, §33.6"
     precondition: "接続先: 偽。言語は日本語。手順 L の後(サイトを開く前)。"
     steps:
       - "left-tool-poi の disabled を読む。"
@@ -28,7 +28,7 @@ cases:
     status: active
     priority: high
     req_ref: "AC-923"
-    design_ref: "functional-design.md §31.5"
+    design_ref: "functional-design.md §33.5"
     precondition: "FT-2000 の後(Alpha 現場、poi の節を開いている)。"
     steps:
       - "種類 消火器(t601)のチェックを押す。印の ID と、グループ 防災設備(g701)と poi-tree-all のチェックの状態を読む。"
@@ -48,7 +48,7 @@ cases:
     status: active
     priority: high
     req_ref: "AC-924"
-    design_ref: "functional-design.md §31.6"
+    design_ref: "functional-design.md §33.6"
     precondition: "接続先: 偽。手順 L の後、Alpha 現場を開いて手順 LT で poi を開く。"
     steps:
       - "種類 階段(t603)と 種類なし(untyped)のチェックを押す。settings.json の poiFilters を読む。"
@@ -66,7 +66,7 @@ cases:
     status: active
     priority: normal
     req_ref: "AC-921, AC-923"
-    design_ref: "functional-design.md §31.4, §31.5"
+    design_ref: "functional-design.md §33.4, §33.5"
     precondition: "接続先: kke(dev-site-vantage)。手順 K でログインし、RVCテスト２を開く。"
     steps:
       - "手順 LT で poi を開き、poi-tree-group の数と見出しを読む。"
@@ -82,7 +82,7 @@ cases:
     status: active
     priority: high
     req_ref: "AC-926, AC-927"
-    design_ref: "functional-design.md §31.7"
+    design_ref: "functional-design.md §33.7"
     precondition: "接続先: 偽。言語は日本語。手順 L の後、Alpha 現場を開いて落ち着くまで待ち、showAllPois(§2.16)で印を全部出す。"
     steps:
       - "試験の口の印の数を読み、画面を残す(印の形を人が見る)。"

@@ -20,7 +20,7 @@ describe('UT-685・UT-4040 PoiLayer は箱の最小の角を原点にした Floa
     expect([...(layer.points.geometry.getAttribute('aSlot') as BufferAttribute).array.slice(0, 2)]).toEqual([3, -1]);
     expect([...(layer.points.geometry.getAttribute('aState') as BufferAttribute).array.slice(0, 2)]).toEqual([POI_STATE.normal, POI_STATE.selected]);
     const material = layer.points.material as ShaderMaterial;
-    // 隠れの判定は頂点の深度で行い(隠れない印は近平面へ置く)、深度は書かない(詳細設計 §31.8)。
+    // 隠れの判定は頂点の深度で行い(隠れない印は近平面へ置く)、深度は書かない(詳細設計 §33.8)。
     expect([material.depthTest, material.depthWrite, material.transparent]).toEqual([true, false, true]);
     expect([...(layer.points.geometry.getAttribute('aOcclude') as BufferAttribute).array.slice(0, 2)]).toEqual([0, 1]);
     expect(material.vertexShader).toContain('gl_Position.z = -gl_Position.w');

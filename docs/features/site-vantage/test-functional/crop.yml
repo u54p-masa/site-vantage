@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(点群のクロップ表示。FT-400〜FT-422)。
+# test-functional.yml の分割パーツ(点群のクロップ表示。FT-400〜FT-423)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。口 C・手順 C・D(ドラッグ)・箱の比較・crops・手順 W は §2.8。cleanup はすべて §2.6。
 # 見本は site-vantage/e2e/crop.spec.ts。幾何の数値・当たりの距離・取っ手を出さない条件の細部は単体試験(test-unit/crop.yml・crop-view.yml)が持つ。
@@ -401,3 +401,20 @@ cases:
       - "切ると 2 つとも描かれる。"
     cleanup: "§2.6"
     note: "このブランチ(site-vantage-crop)には POI の表示(§8)がまだ無い。POI の表示と取り込んだ後に実施し、それまでは blocked。偽 IVION の POI の口と POI の testid は POI の機能試験仕様に合わせる。"
+
+  - id: FT-423
+    title: 3D 表示の右上の「クロップ」のボタンでクロップを入切でき、右パネルのスイッチと同じ状態を示す
+    origin: user
+    status: active
+    priority: high
+    design_ref: "functional-design.md §9.3"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "view-crop の有効と aria-pressed を読む。"
+      - "view-crop を押す。view-cropping の有無、view-crop の aria-pressed、crop-toggle の入切を読む。"
+      - "view-crop をもう一度押す。同じものを読む。"
+    expected:
+      - "押す前は view-crop が有効で aria-pressed が false。"
+      - "押すと view-cropping が「クロップ中」で出て、view-crop の aria-pressed が true、crop-toggle が入。"
+      - "もう一度押すと view-cropping が無く、view-crop の aria-pressed が false、crop-toggle が切。"
+    cleanup: "§2.6"

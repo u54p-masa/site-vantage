@@ -175,7 +175,7 @@ describe('UT-700 POI の説明は文字の差し込みで出し、HTML として
   });
 });
 
-describe('UT-701 「POI を表示」は除き(表示の入切は表示の木。詳細設計 §31)、辞書に pois と poiDetail の節がある', () => {
+describe('UT-701 「POI を表示」は除き(表示の入切は表示の木。詳細設計 §33)、辞書に pois と poiDetail の節がある', () => {
   it('settings-panel.ts が無く、POIツールに show-pois と showPois が無い', () => {
     expect(existsSync(join(ROOT, 'app/settings-panel.ts'))).toBe(false);
     const src = read('app/poi-tools.ts');

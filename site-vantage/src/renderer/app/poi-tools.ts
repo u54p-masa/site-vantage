@@ -36,7 +36,7 @@ export const POI_TOOL_ICONS = {
         <svg viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="icons.refresh" /></svg>
       </button>
     </div>
-    <!-- 「POI を表示」は除いた。表示の入切は左パネルの表示の木(詳細設計 §31)。 -->
+    <!-- 「POI を表示」は除いた。表示の入切は左パネルの表示の木(詳細設計 §33)。 -->
     @if (ready()) {
       <div class="toggles">
         <label class="check"><input type="checkbox" data-testid="poi-unregistered" [checked]="tools.unregistered()" (change)="tools.unregistered.set($any($event.target).checked)" /><span>{{ i18n.t('poiTools.unregistered') }}</span></label>

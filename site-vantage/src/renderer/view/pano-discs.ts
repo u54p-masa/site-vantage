@@ -21,7 +21,8 @@ export interface DiscDraw {
 const THICKNESS = 0.02;
 const SPHERE_RADIUS = 0.16;
 const SPHERE_OPACITY = 0.35;
-const ICON_SIZE = 0.4;
+/** mmview2 と同じく球の半径 : アイコンの一辺 = 2 : 1.6(球の中に収まる)。 */
+const ICON_SIZE = SPHERE_RADIUS * 0.8;
 const LINE_RADIUS = 0.016;
 const LINE_OPACITY = 0.6;
 /** mmview2 と同じ並び: 垂線 < 球 < アイコン < 円盤。 */
@@ -174,7 +175,8 @@ export class PanoDiscs {
     (this.#icon.material as SpriteMaterial).color.copy(color);
     this.#line.material.color.copy(color);
     this.#sphere.position.set(camera[0], camera[1], camera[2]);
-    this.#icon.position.set(camera[0], camera[1], camera[2] + SPHERE_RADIUS + ICON_SIZE / 2);
+    // mmview2 と同じく球と同じ撮影位置に置く(上へずらさない)。
+    this.#icon.position.set(camera[0], camera[1], camera[2]);
     const height = Math.max(0.01, camera[2] - floorZ);
     this.#line.rotation.x = Math.PI / 2;
     this.#line.scale.set(1, height, 1);

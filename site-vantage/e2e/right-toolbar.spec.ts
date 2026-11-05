@@ -138,6 +138,8 @@ test('右ツールバーの見本 POI を選ぶと、右パネルが閉じてい
   await a.loginWithMandate(fake!, fake!.F1, 'inst1');
   await a.openSite('Alpha 現場');
   await a.waitSettled();
+  // 印は既定で出さない(機能設計 §33.6)。表示の木で全部入れる。
+  await a.showAllPois();
   // POI の区画は POIツール(詳細設計 §26.6)。POI を選んでいない間は詳細を出さない。
   await a.openSection('poi');
   await expect(a.testId('poi-tools')).toBeVisible();

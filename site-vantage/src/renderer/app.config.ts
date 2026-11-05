@@ -148,7 +148,7 @@ export const appConfig: ApplicationConfig = {
         return tools;
       },
     },
-    // POI の表示の木(詳細設計 §31.4)。サイトの組に追従して覚えた入切を当て、印の判定を PoiService へ渡す。
+    // POI の表示の木(詳細設計 §33.4)。サイトの組に追従して覚えた入切を当て、印の判定を PoiService へ渡す。
     {
       provide: PoiFilterService,
       useFactory: () => {

@@ -1,4 +1,4 @@
-// POI の表示の木の節(詳細設計 §31.6、機能設計 §31)。IVION Web の POIs の画面と同じく「すべて」→ グループ → 種類のチェックで印を入切する。
+// POI の表示の木の節(詳細設計 §33.6、機能設計 §33)。IVION Web の POIs の画面と同じく「すべて」→ グループ → 種類のチェックで印を入切する。
 // チェックの見た目は描き直しで状態から決め直す(押したときの既定の切り替えはサービスの状態に従わせる)。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { I18nService } from '../services/i18n.service.ts';
@@ -75,7 +75,7 @@ export class PoiTree {
   protected readonly filter = inject(PoiFilterService);
   readonly #poi = inject(PoiService);
   protected readonly ready = computed(() => this.#poi.state() === 'ready');
-  /** 木の代わりに出す文言(機能設計 §31.5)。null なら木を出す。 */
+  /** 木の代わりに出す文言(機能設計 §33.5)。null なら木を出す。 */
   protected readonly message = computed<string | null>(() => {
     switch (this.#poi.state()) {
       case 'closed':

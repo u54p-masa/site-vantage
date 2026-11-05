@@ -1,4 +1,4 @@
-// POI の印(詳細設計 §9.4.5・§31.8)。全 POI を 1 つの Points と 1 つの ShaderMaterial で 1 回の描画にする。Angular と IPC を知らず、
+// POI の印(詳細設計 §9.4.5・§33.8)。全 POI を 1 つの Points と 1 つの ShaderMaterial で 1 回の描画にする。Angular と IPC を知らず、
 // 受けるのは重なりの順に並べた印の列(ID・位置・アトラスの区画・状態)だけ。深度の判定を切っているので、描く順は頂点の順で決まる。
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, Points, ShaderMaterial, type Scene } from 'three';
 import type { Vec3 } from '../../shared/node-box.ts';
@@ -15,7 +15,7 @@ export interface PoiMarkerDraw {
   /** アトラスの区画。無しは −1(既定の印)。 */
   readonly slot: number;
   readonly state: PoiMarkerState;
-  /** 点群などに隠れたら描かない(IVION の visibility_check)。偽なら常に手前に描く(詳細設計 §31.8)。 */
+  /** 点群などに隠れたら描かない(IVION の visibility_check)。偽なら常に手前に描く(詳細設計 §33.8)。 */
   readonly occlude?: boolean;
 }
 
@@ -47,7 +47,7 @@ void main() {
 }
 `;
 
-// IVION Web と同じく、種類(か POI)のアイコンの絵そのものを四角のまま描く(台・縁は描かない。詳細設計 §31.8)。
+// IVION Web と同じく、種類(か POI)のアイコンの絵そのものを四角のまま描く(台・縁は描かない。詳細設計 §33.8)。
 // 区画が無ければ IVION の既定の印に似せた強調色の角丸の四角と白い丸。状態は大きさと見た目を変えない(ホバー・選択は画面の名札で示す)。
 const FRAGMENT_SHADER = `
 uniform sampler2D uAtlas;

@@ -1,4 +1,4 @@
-// PoiFilterService(詳細設計 §31.4)。偽の設定・知らせ・POI の一覧で試す。
+// PoiFilterService(詳細設計 §33.4)。偽の設定・知らせ・POI の一覧で試す。
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type AppSettings, type PoiList, type PoiView, type SettingsPatch } from '../../../src/shared/bridge-api.ts';

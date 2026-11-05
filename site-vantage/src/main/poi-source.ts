@@ -91,7 +91,7 @@ function isQuat(v: unknown): v is [number, number, number, number] {
 
 const groupOf = (v: unknown): number | null => (isId(v) && v >= 0 ? v : null);
 
-/** pois の行。位置(scs_location)が 3 つの有限の数値でない行は捨てる。visibility_check は真のときだけ真(詳細設計 §31.8)。 */
+/** pois の行。位置(scs_location)が 3 つの有限の数値でない行は捨てる。visibility_check は真のときだけ真(詳細設計 §33.8)。 */
 export function parsePois(rows: readonly unknown[], instanceUrl: string): PoiRecord[] {
   return readRows(rows, (row) => {
     const location = row['scs_location'];

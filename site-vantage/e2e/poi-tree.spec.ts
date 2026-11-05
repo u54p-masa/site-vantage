@@ -1,4 +1,4 @@
-// POI の表示の木の見本(機能設計 §31、機能試験仕様 test-functional/poi-tree.yml の FT-2000〜FT-2002)。偽 IVION の Alpha 現場の POI で流す。
+// POI の表示の木の見本(機能設計 §33、機能試験仕様 test-functional/poi-tree.yml の FT-2000〜FT-2002)。偽 IVION の Alpha 現場の POI で流す。
 // Alpha の POI: 501(消火器 601)・502(非常口 602)・503(種類なし)・504(階段 603)。グループ: 701 防災設備(601・602)・702 動線(603)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

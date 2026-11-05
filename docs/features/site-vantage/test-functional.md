@@ -31,6 +31,7 @@ updated: 2026-11-04
 | [`test-functional/right-toolbar.yml`](test-functional/right-toolbar.yml) | 右パネルの右ツールバー(正常系) | FT-1700〜FT-1749 |
 | [`test-functional/left-toolbar.yml`](test-functional/left-toolbar.yml) | 左パネルの左ツールバー(正常系) | FT-1800〜FT-1849 |
 | [`test-functional/poi-tools.yml`](test-functional/poi-tools.yml) | 右パネルの POIツール(正常系) | FT-1900〜FT-1949 |
+| [`test-functional/pano-wipe.yml`](test-functional/pano-wipe.yml) | パノラマの切り替わりの演出(正常系の基本) | FT-2100〜FT-2109 |
 | [`test-functional/poi-tree.yml`](test-functional/poi-tree.yml) | POI の表示の木(正常系) | FT-2000〜FT-2019 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
@@ -243,7 +244,7 @@ updated: 2026-11-04
 
 見本は `site-vantage/e2e/poi-tree.spec.ts`(FT-2003 は `e2e/kke.spec.ts`)。
 
-- POI の印は既定でどれも出ない(機能設計 §31.6)。他の機能のケースで 3D 表示の POI の印を使う手順は、サイトを開いた後に `e2e/support/app.ts` の `showAllPois`(`AppHandle.showAllPois`。手順 LT で `poi` を開いて `poi-tree-all` を入れ、元の節へ戻す)を呼んでから行う。
+- POI の印は既定でどれも出ない(機能設計 §33.6)。他の機能のケースで 3D 表示の POI の印を使う手順は、サイトを開いた後に `e2e/support/app.ts` の `showAllPois`(`AppHandle.showAllPois`。手順 LT で `poi` を開いて `poi-tree-all` を入れ、元の節へ戻す)を呼んでから行う。
 - 「POI を表示」(`show-pois`)は除いた。それを切る・入れる手順は、`poi-tree-all` を外す・入れるで読み替える。
 - 木の行は `poi-tree-group` / `poi-tree-type`(`data-key` はグループが `g<ID>`・グループなしが `ungrouped`、種類が `t<ID>`・種類なしが `untyped`)、その中のチェックは `poi-tree-check`、件数は `poi-tree-count`、見出しの件数は `poi-tree-head`。
 

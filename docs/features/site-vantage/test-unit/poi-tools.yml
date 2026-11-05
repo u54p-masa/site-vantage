@@ -460,7 +460,7 @@ cases:
 
   - id: UT-3460
     type: blackbox
-    title: "右パネルの POI の区画は sv-poi-tools を置き、POI を表示の切り替えは持たない(表示の入切は表示の木。§31)"
+    title: "右パネルの POI の区画は sv-poi-tools を置き、POI を表示の切り替えは持たない(表示の入切は表示の木。§33)"
     origin: agent
     status: active
     priority: high

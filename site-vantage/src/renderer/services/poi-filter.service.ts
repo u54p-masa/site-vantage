@@ -1,4 +1,4 @@
-// POI の表示の木の入切の signal、サイトの切り替えへの追従、保存と知らせ(詳細設計 §31.4、機能設計 §31.5・§31.6)。
+// POI の表示の木の入切の signal、サイトの切り替えへの追従、保存と知らせ(詳細設計 §33.4、機能設計 §33.5・§33.6)。
 // 木の組み立てと判定は poi-tree.ts の純関数。印の絞り込みは shownPredicate を PoiService.setShown へ渡して行う(app.config.ts)。
 import { computed, signal } from '@angular/core';
 import type { PoiView } from '../../shared/bridge-api.ts';

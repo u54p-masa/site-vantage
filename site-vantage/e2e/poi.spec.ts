@@ -1,4 +1,4 @@
-// POI の表示の見本(詳細設計 §9・§31.8、機能設計 §8・§31)。偽 IVION の Alpha 現場の POI で、表示・ホバーの名札・クリック・詳細からの視点の移動を流す。表示の入切は e2e/poi-tree.spec.ts。
+// POI の表示の見本(詳細設計 §9・§33.8、機能設計 §8・§33)。偽 IVION の Alpha 現場の POI で、表示・ホバーの名札・クリック・詳細からの視点の移動を流す。表示の入切は e2e/poi-tree.spec.ts。
 // 左パネルの POI の一覧は除いた(機能設計 §8.4.5)。一覧・絞り込みは右パネルの POI ツール(別のタスク)の試験で見る。
 // ケース全部の実装と結果の記録は試験実行者の担当。
 import { type Page, expect, test } from '@playwright/test';
@@ -45,14 +45,14 @@ async function markerAt(a: AppHandle, id: number): Promise<{ x: number; y: numbe
 }
 
 test('POI(見本)・FT-2004 印・ホバーの名札・クリック・詳細から視点の移動', async () => {
-  // 501 は visibility_check が真で、D1 の点の箱の中にあり点群に隠れる(機能設計 §31.7)。この見本は印の操作を見るので隠れない形にする。
+  // 501 は visibility_check が真で、D1 の点の箱の中にあり点群に隠れる(機能設計 §33.7)。この見本は印の操作を見るので隠れない形にする。
   fake.setPois(101, { pois: ALPHA_POIS.pois.map((p) => ({ ...p, visibility_check: false })) });
   app = await launchApp({ caseId: 'poi-sample' });
   await useJapanese(app);
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await app.openSite('Alpha 現場');
   await app.waitSettled();
-  // 印は既定で出さない(機能設計 §31.6)。表示の木で全部入れる。
+  // 印は既定で出さない(機能設計 §33.6)。表示の木で全部入れる。
   await app.showAllPois();
 
   // 3D の印: 視点が決まった後に 4 件。
@@ -66,7 +66,7 @@ test('POI(見本)・FT-2004 印・ホバーの名札・クリック・詳細か�
   expect(fake.records.some((r) => r.url.includes('elsewhere.png'))).toBe(false);
   expect(new Set(icons.map((r) => r.subPath)).size).toBe(icons.length);
 
-  // ホバー: IVION と同じく印の右に題名だけの名札、カーソルは矢印のまま(機能設計 §20.2・§31.8)。
+  // ホバー: IVION と同じく印の右に題名だけの名札、カーソルは矢印のまま(機能設計 §20.2・§33.8)。
   const exit = await markerAt(app, 502);
   await app.page.mouse.move(exit.x, exit.y);
   await expect(app.page.locator('[data-testid="poi-label"][data-state="hover"]')).toHaveText('非常口');

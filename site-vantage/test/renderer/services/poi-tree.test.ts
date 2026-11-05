@@ -1,4 +1,4 @@
-// POI の表示の木の純関数(詳細設計 §31.3)。グループと種類は kke の実データの形(2026-11-05: name は言語ごと、NavVis 既定は de と en だけ)で作る。
+// POI の表示の木の純関数(詳細設計 §33.3)。グループと種類は kke の実データの形(2026-11-05: name は言語ごと、NavVis 既定は de と en だけ)で作る。
 import { describe, expect, it } from 'vitest';
 import type { PoiList, PoiView } from '../../../src/shared/bridge-api.ts';
 import { UNGROUPED_KEY, UNTYPED_KEY, buildPoiTree, checkOf, isPoiShown, poiShownPredicate, poiTypeKey, shownCount, toggleKeys } from '../../../src/renderer/services/poi-tree.ts';

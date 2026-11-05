@@ -112,6 +112,6 @@ cases:
       - "手順 RT で clip を開き、crop-toggle と floor-cut-toggle が見えることを読む。手順 RT で bim を開き、bim-wall-thickness が見えることを読む。"
     expected:
       - "right-section-display が見え、right-tool-display の aria-pressed が true。"
-      - "display の中に point-budget・point-size-mode・point-size・background-color があり crop-toggle・floor-cut-toggle・show-pois・inference-open・bim-wall-thickness が無い。clip の中に crop-toggle・crop-reset・floor-cut-toggle・floor-cut-floor・floor-cut-height があり point-budget が無い。poi の中にも show-pois が無く(functional-design.md §31)、right-section-settings は無い(functional-design.md §21.11)。bim の中に bim-wall-thickness・bim-slab-thickness・bim-objects-settings がある。aiLabel の中に inference-open がある。"
+      - "display の中に point-budget・point-size-mode・point-size・background-color があり crop-toggle・floor-cut-toggle・show-pois・inference-open・bim-wall-thickness が無い。clip の中に crop-toggle・crop-reset・floor-cut-toggle・floor-cut-floor・floor-cut-height があり point-budget が無い。poi の中にも show-pois が無く(functional-design.md §33)、right-section-settings は無い(functional-design.md §21.11)。bim の中に bim-wall-thickness・bim-slab-thickness・bim-objects-settings がある。aiLabel の中に inference-open がある。"
       - "crop-toggle・floor-cut-toggle・bim-wall-thickness が見える。"
     cleanup: "§2.6"

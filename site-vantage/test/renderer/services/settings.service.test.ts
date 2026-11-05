@@ -176,7 +176,7 @@ describe('UT-561 上限の変更が cacheTooSmall で拒まれたら値を戻し
   });
 });
 
-describe('UT-669 mergeSettings は showPois を扱わない(2026-11-05 に除いた。詳細設計 §31.2)', () => {
+describe('UT-669 mergeSettings は showPois を扱わない(2026-11-05 に除いた。詳細設計 §33.2)', () => {
   it('{pointSize: 3} を併合しても showPois を持たない', () => {
     const b = mergeSettings(DEFAULT_SETTINGS, { pointSize: 3 });
     expect('showPois' in b).toBe(false);

@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(POI の表示の木。shared/poi-filter.ts と設定の poiFilters、renderer の poi-tree.ts・poi-filter.service.ts・poi.service.ts の絞り込み・左パネルの節と部品の原文と辞書)。帯は UT-4000〜UT-4049 / UT-W3000〜UT-W3019。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: 純関数と設定の読み・検証は値を直接渡して試す。サービスは偽の設定・知らせ・ビューで試す。部品はテンプレートの原文と辞書を照合する(詳細設計 §31.9)。
+# 共通: 純関数と設定の読み・検証は値を直接渡して試す。サービスは偽の設定・知らせ・ビューで試す。部品はテンプレートの原文と辞書を照合する(詳細設計 §33.9)。
 # 除外: 部品の DOM の振る舞い(チェックの中間の見た目・押下)は単体試験で数えず、E2E の見本(e2e/poi-tree.spec.ts)で見る。
 cases:
   - id: UT-4000
@@ -10,7 +10,7 @@ cases:
     status: active
     priority: high
     target: "src/shared/poi-filter.ts"
-    design_ref: "detailed-design.md §31.2"
+    design_ref: "detailed-design.md §33.2"
     spec_file: site-vantage/test/shared/poi-filter.test.ts
     implemented: true
     input: "a. { types: [3, 1], untyped: true } b. { types: [], untyped: false } c. types に 1.5・-1 でない文字列・重なる ID・2001 件 d. untyped が無い・文字列 e. 知らないキー f. patch の instanceId が空・siteId が -1・state が壊れている"
@@ -23,7 +23,7 @@ cases:
     status: active
     priority: high
     target: "src/shared/poi-filter.ts"
-    design_ref: "detailed-design.md §31.2"
+    design_ref: "detailed-design.md §33.2"
     spec_file: site-vantage/test/shared/poi-filter.test.ts
     implemented: true
     input: "a. 登録に在るインスタンスと無いインスタンスの行・state の壊れた行・同じ組の 2 行を readPoiFilterRows に渡す b. 列へ同じ組の書きを当てる c. 在る組と無い組を findPoiFilter で引く"
@@ -36,7 +36,7 @@ cases:
     status: active
     priority: high
     target: "src/shared/bridge-api.ts・src/main/settings-store.ts"
-    design_ref: "detailed-design.md §31.2"
+    design_ref: "detailed-design.md §33.2"
     spec_file: site-vantage/test/shared/poi-filter.test.ts
     implemented: true
     input: "a. normalizeSettings に showPois: false と poiFilters(登録済みの行と未登録の行)を渡す b. parseSettingsPatch に { poiFilter: 正しい書き } と { showPois: false } c. DEFAULT_SETTINGS"
@@ -49,7 +49,7 @@ cases:
     status: active
     priority: high
     target: "src/main/settings-store.ts・src/main/ipc.ts"
-    design_ref: "detailed-design.md §31.2"
+    design_ref: "detailed-design.md §33.2"
     spec_file: site-vantage/test/shared/poi-filter.test.ts
     implemented: true
     input: "a. 既定のストアに patch({ poiFilter }) して作り直す b. setInstances で行のインスタンスを除く c. ipc の settingsUpdate に未登録のインスタンスの poiFilter"
@@ -62,7 +62,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/settings.service.ts"
-    design_ref: "detailed-design.md §31.2"
+    design_ref: "detailed-design.md §33.2"
     spec_file: site-vantage/test/shared/poi-filter.test.ts
     implemented: true
     input: "DEFAULT_SETTINGS に { poiFilter } と { pointSize: 3 } を当てる"
@@ -75,7 +75,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi-tree.ts"
-    design_ref: "detailed-design.md §31.3"
+    design_ref: "detailed-design.md §33.3"
     spec_file: site-vantage/test/renderer/services/poi-tree.test.ts
     implemented: true
     input: "kke の形のグループ 3(名前は ja と en、de と en、空)・種類 5(1 つは一覧に無いグループ、1 つは groupId が null)・POI 7(種類なし 1・一覧に無い種類 1)を ja と en で組む"
@@ -88,7 +88,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi-tree.ts"
-    design_ref: "detailed-design.md §31.3"
+    design_ref: "detailed-design.md §33.3"
     spec_file: site-vantage/test/renderer/services/poi-tree.test.ts
     implemented: true
     input: "種類 601 の POI・種類 null の POI・一覧に無い種類 999 の POI を、state の types [601] / [] と untyped 真 / 偽の組で判定する"
@@ -101,7 +101,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi-tree.ts"
-    design_ref: "detailed-design.md §31.3"
+    design_ref: "detailed-design.md §33.3"
     spec_file: site-vantage/test/renderer/services/poi-tree.test.ts
     implemented: true
     input: "鍵の列 [t1, t2, untyped] に、全部入・一部・全部外・空の列で checkOf。一部と全部入の状態に toggleKeys。木と state で shownCount"
@@ -114,7 +114,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi-filter.service.ts"
-    design_ref: "detailed-design.md §31.4"
+    design_ref: "detailed-design.md §33.4"
     spec_file: site-vantage/test/renderer/services/poi-filter.service.test.ts
     implemented: true
     input: "偽の設定(poiFilters に組 A の行)・知らせ・POI の一覧で作る。a. follow(A)・follow(B)・follow(null) b. A で toggleType・toggleGroup・toggleAll c. patch が偽・拒否・真 d. サイトの無い間の toggle"
@@ -127,7 +127,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/services/poi.service.ts"
-    design_ref: "detailed-design.md §31.5"
+    design_ref: "detailed-design.md §33.5"
     spec_file: site-vantage/test/renderer/services/poi.service.test.ts
     implemented: true
     input: "偽のブリッジとビューで setSite(1)、読み込みの後に setShown を「出さない」「501 だけ」「全部」と替える"
@@ -140,7 +140,7 @@ cases:
     status: active
     priority: high
     target: "src/shared/left-sections.ts・src/renderer/app/left-toolbar-layout.ts"
-    design_ref: "detailed-design.md §31.1"
+    design_ref: "detailed-design.md §33.1"
     spec_file: site-vantage/test/renderer/app/left-toolbar-layout.test.ts
     implemented: true
     input: "LEFT_SECTIONS・LEFT_SECTION_LABEL_KEYS・LEFT_SECTION_ICONS・disabledLeftSections に parts と siteOpen 真 / 偽"
@@ -153,7 +153,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/app/poi-tree.ts・left-panel.ts・poi-tools.ts・viewport.ts と i18n/ja.json・en.json"
-    design_ref: "detailed-design.md §31.6"
+    design_ref: "detailed-design.md §33.6"
     spec_file: site-vantage/test/renderer/app/poi-tree-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の各ファイルと辞書を読む"
@@ -166,7 +166,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/poi-layer.ts・constants.ts"
-    design_ref: "detailed-design.md §31.8"
+    design_ref: "detailed-design.md §33.8"
     spec_file: site-vantage/test/renderer/view/poi-layer.test.ts
     implemented: true
     input: "UT-685 の印の列(1 つは occlude 真)を setMarkers し、材質とシェーダの原文と aOcclude を読む。定数 POI_MARKER_PX"
@@ -179,7 +179,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/poi-pick.ts"
-    design_ref: "detailed-design.md §31.8"
+    design_ref: "detailed-design.md §33.8"
     spec_file: site-vantage/test/renderer/view/poi-pick.test.ts
     implemented: true
     input: "中心 (100, 100) の印に (116, 100)・(116.01, 100)・(116, 116)、選択中で (100, 116)・(100, 116.01)"
@@ -192,7 +192,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/view/site-view-controller.ts"
-    design_ref: "detailed-design.md §31.8"
+    design_ref: "detailed-design.md §33.8"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "pickAt を偽にし、a. 隠れる印の手前(視点から半分)に点群 b. 隠れない印で同じ c. 隠れる印の奥に点群 で印の上にマウスを乗せる"
@@ -205,7 +205,7 @@ cases:
     status: active
     priority: high
     target: "src/main/poi-source.ts"
-    design_ref: "detailed-design.md §31.8"
+    design_ref: "detailed-design.md §33.8"
     spec_file: site-vantage/test/main/poi-source.test.ts
     implemented: true
     input: "visibility_check が true・false・'true'・1・無い行"
@@ -218,7 +218,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/app/viewport.ts"
-    design_ref: "detailed-design.md §31.8"
+    design_ref: "detailed-design.md §33.8"
     spec_file: site-vantage/test/renderer/app/poi-tree-sources.test.ts
     implemented: true
     input: "app/viewport.ts を読む"

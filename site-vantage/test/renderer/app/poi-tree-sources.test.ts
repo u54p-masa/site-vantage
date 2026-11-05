@@ -1,4 +1,4 @@
-// POI の表示の木の部品・左パネルの節・POIツールの原文と辞書の照合(詳細設計 §31.6・§31.9)。
+// POI の表示の木の部品・左パネルの節・POIツールの原文と辞書の照合(詳細設計 §33.6・§33.9)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -26,7 +26,7 @@ describe('UT-4031 <sv-poi-tree> と左パネルの節と POIツールの原文�
       const src = read(p);
       expect(src, p).not.toContain('show-pois');
       expect(src, p).not.toContain('showPois');
-      expect(src, p).not.toContain('setEnabled(');
+      expect(src, p).not.toContain('poi.setEnabled(');
     }
     expect(read('app/viewport.ts')).toContain('inject(PoiFilterService)');
   });
@@ -51,7 +51,7 @@ describe('UT-4031 <sv-poi-tree> と左パネルの節と POIツールの原文�
   });
 });
 
-describe('UT-4044 3D 表示の POI の名札は IVION と同じく印の右に題名だけを出し、吹き出しは無い(詳細設計 §31.8)', () => {
+describe('UT-4044 3D 表示の POI の名札は IVION と同じく印の右に題名だけを出し、吹き出しは無い(詳細設計 §33.8)', () => {
   it('viewport.ts の名札', () => {
     const src = read('app/viewport.ts');
     expect(src).toContain('data-testid="poi-label" [attr.data-poi-id]="l.id" [attr.data-state]="l.state" [style.left.px]="l.x + 16" [style.top.px]="l.y">{{ l.title }}</div>');

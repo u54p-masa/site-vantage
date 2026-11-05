@@ -91,7 +91,7 @@ describe('SettingsStore', () => {
     ['pointSize', 0, 2],
     ['pointSize', 6, 2],
     ['pointSize', 1.5, 2],
-    // showPois は 2026-11-05 に除き、前の版のファイルの値は読み捨てる(詳細設計 §31.2)。
+    // showPois は 2026-11-05 に除き、前の版のファイルの値は読み捨てる(詳細設計 §33.2)。
     ['showPois', false, undefined],
     ['showPois', true, undefined],
   ])('UT-132 読んだ %s の値 %s はその項目だけ %s になり知らせない', (key, value, expected) => {

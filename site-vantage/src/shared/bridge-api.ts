@@ -125,7 +125,7 @@ export interface AppSettings {
   readonly cacheLimits: { readonly cloud: number; readonly pano: number };
   /** 計測の桁(詳細設計 §13.3.2)。 */
   readonly measureDigits: MeasureDigits;
-  /** サイトごとの POI の表示の木の入切(書いた順。詳細設計 §31.2)。これまでの showPois は除いた。 */
+  /** サイトごとの POI の表示の木の入切(書いた順。詳細設計 §33.2)。これまでの showPois は除いた。 */
   readonly poiFilters: readonly PoiFilterRow[];
   readonly model3d: Model3dSettings;
   /** AI のラベル付けの条件・段・推論の口の種類(詳細設計 §15.9.3)。 */
@@ -165,7 +165,7 @@ export interface SettingsPatch {
   readonly cacheLimits?: { readonly cloud?: number; readonly pano?: number };
   /** 3 項目を全部そろえて渡す(一部だけなら拒む)。 */
   readonly measureDigits?: MeasureDigits;
-  /** POI の表示の木の入切の 1 組の書き(詳細設計 §31.2)。 */
+  /** POI の表示の木の入切の 1 組の書き(詳細設計 §33.2)。 */
   readonly poiFilter?: PoiFilterPatch;
   readonly model3d?: Model3dSettingsPatch;
   /** 6 つの部分ごとに受ける(詳細設計 §15.9.3)。 */
@@ -488,7 +488,7 @@ export interface PoiView {
   readonly groupWrite: number | null;
   /** 利用者が書けるか(security.can_write)。 */
   readonly canWrite: boolean;
-  /** 点群に隠れたら描かないか(visibility_check。無ければ偽。詳細設計 §31.8)。 */
+  /** 点群に隠れたら描かないか(visibility_check。無ければ偽。詳細設計 §33.8)。 */
   readonly visibilityCheck?: boolean;
 }
 

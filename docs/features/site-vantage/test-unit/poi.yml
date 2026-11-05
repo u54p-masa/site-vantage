@@ -14,7 +14,7 @@ cases:
     spec_file: site-vantage/test/main/poi-source.test.ts
     implemented: true
     input: "実データの形の 3 行(icon が相対パス・null・欠落)に visibility_check と attributes を付けて渡す"
-    expected: "1. id・typeId・location・titles・descriptions・iconId・importance・updatedAt と、POIツールの attributes・entityId・orientation・groupRead・groupWrite・canWrite(詳細設計 §26.1)と visibilityCheck(§31.8)を持つ。2. location が scs_location の 3 つの値。3. icon が null と欠落の行は iconId が null。4. 値の直列化に visibility_check・icon の文字列が無く、属性は文字列の値だけ"
+    expected: "1. id・typeId・location・titles・descriptions・iconId・importance・updatedAt と、POIツールの attributes・entityId・orientation・groupRead・groupWrite・canWrite(詳細設計 §26.1)と visibilityCheck(§33.8)を持つ。2. location が scs_location の 3 つの値。3. icon が null と欠落の行は iconId が null。4. 値の直列化に visibility_check・icon の文字列が無く、属性は文字列の値だけ"
 
   - id: UT-601
     type: blackbox
@@ -370,7 +370,7 @@ cases:
 
   - id: UT-647
     type: blackbox
-    title: "pickPoi は印の四角の中で重なりの順の最も手前を返す(2026-11-05 に円から四角へ。§31.8)"
+    title: "pickPoi は印の四角の中で重なりの順の最も手前を返す(2026-11-05 に円から四角へ。§33.8)"
     origin: agent
     status: active
     priority: high
@@ -397,7 +397,7 @@ cases:
   # 9.4 レンダラのサービス
   - id: UT-660
     type: blackbox
-    title: "handle がある時点で pois:list を呼ぶ(showPois の条件は 2026-11-05 に除いた。§31.5)"
+    title: "handle がある時点で pois:list を呼ぶ(showPois の条件は 2026-11-05 に除いた。§33.5)"
     origin: agent
     status: active
     priority: high
@@ -514,7 +514,7 @@ cases:
 
   - id: UT-669
     type: blackbox
-    title: "mergeSettings は showPois を扱わない(2026-11-05 に除いた。§31.2)"
+    title: "mergeSettings は showPois を扱わない(2026-11-05 に除いた。§33.2)"
     origin: agent
     status: active
     priority: normal
@@ -602,7 +602,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/poi-layer.test.ts
     implemented: true
     input: "WebGL を持たない three の Scene で、(1,000,000.5, 2,000,000.25, 10) と (1,000,010.5, 2,000,000.25, 12) の 2 件(区画 3 と無し、状態 通常と選択)を渡し、次に状態だけを変え、最後に空の列を渡す"
-    expected: "1. Points が 1 つで position が最小の角、頂点が (0, 0, 0) と (10, 0, 2)。2. 区画の属性が 3 と −1、状態が通常と選択。3. depthTest が真(隠れない印は近平面へ置く。§31.8)・depthWrite が偽、transparent が真、aOcclude が 0 と 1、renderOrder が点群より後。4. 状態の変更で位置の属性を作り直さない。5. 空でバッファを捨てる"
+    expected: "1. Points が 1 つで position が最小の角、頂点が (0, 0, 0) と (10, 0, 2)。2. 区画の属性が 3 と −1、状態が通常と選択。3. depthTest が真(隠れない印は近平面へ置く。§33.8)・depthWrite が偽、transparent が真、aOcclude が 0 と 1、renderOrder が点群より後。4. 状態の変更で位置の属性を作り直さない。5. 空でバッファを捨てる"
 
   - id: UT-686
     type: blackbox
@@ -615,7 +615,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/constants.test.ts
     implemented: true
     input: "定数を読む"
-    expected: "印の四角の一辺 32 px(2026-11-05 に IVION にそろえた。§31.8)、一覧の行の絵 16 px、アトラスの区画 64 px と並び 16 × 16、クリックの許す移動 4 px、視点の移動の距離 8 m と時間 500 ms"
+    expected: "印の四角の一辺 32 px(2026-11-05 に IVION にそろえた。§33.8)、一覧の行の絵 16 px、アトラスの区画 64 px と並び 16 × 16、クリックの許す移動 4 px、視点の移動の距離 8 m と時間 500 ms"
 
   # 9.1 画面の部品(原文を読む)
   - id: UT-700
@@ -633,7 +633,7 @@ cases:
 
   - id: UT-701
     type: blackbox
-    title: "「POI を表示」は除き(表示の入切は表示の木。§31)、辞書に pois と poiDetail の節がある"
+    title: "「POI を表示」は除き(表示の入切は表示の木。§33)、辞書に pois と poiDetail の節がある"
     origin: agent
     status: active
     priority: normal
@@ -642,7 +642,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/app-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の poi-tools.ts・settings-panel.ts と 2 つの辞書を読む"
-    expected: "1. settings-panel.ts が無く、poi-tools.ts に show-pois と showPois が無い(§31)。2. ja と en の両方に pois と poiDetail の節があり、値が空でなく、settings.showPois が無い"
+    expected: "1. settings-panel.ts が無く、poi-tools.ts に show-pois と showPois が無い(§33)。2. ja と en の両方に pois と poiDetail の節があり、値が空でなく、settings.showPois が無い"
 
   # ホワイトボックス
   - id: UT-W300

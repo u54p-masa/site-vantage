@@ -54,7 +54,7 @@ function harness(over: { poisList?: SiteVantageBridge['poisList']; poiIcon?: Sit
   return { s, lang, poisList, poiIcon, decodeIcon, releaseIcon, notices, view, markers };
 }
 
-describe('UT-660 handle がある時点で pois:list を呼ぶ(showPois の条件は除いた。詳細設計 §31.5)', () => {
+describe('UT-660 handle がある時点で pois:list を呼ぶ(showPois の条件は除いた。詳細設計 §33.5)', () => {
   it('a. handle が null なら呼ばない', async () => {
     const h = harness();
     await flush();
@@ -387,7 +387,7 @@ describe('UT-W304 PoiService の世代の競合', () => {
   });
 });
 
-describe('UT-4021 PoiService は handle だけで読み、setShown の判定で絞った印だけをビューへ渡す(詳細設計 §31.5)', () => {
+describe('UT-4021 PoiService は handle だけで読み、setShown の判定で絞った印だけをビューへ渡す(詳細設計 §33.5)', () => {
   it('既定は出さず、判定を替えても読み直さず、絞った印を渡す', async () => {
     const lang = signal<'ja' | 'en'>('ja');
     const poisList = vi.fn<SiteVantageBridge['poisList']>(async () => ok(LIST));

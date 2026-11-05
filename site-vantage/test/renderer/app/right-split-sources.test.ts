@@ -29,7 +29,7 @@ describe('区画への振り分け', () => {
     expect(hasForeign(tpl, ['point-budget', 'point-size', 'background-', 'show-pois', 'inference-open', 'bim-'])).toEqual([]);
   });
 
-  it('UT-3032 設定の区画は除き、settings-panel.ts は無い。「POI を表示」は POIツールからも除いた(機能設計 §21.11・§31)', () => {
+  it('UT-3032 設定の区画は除き、settings-panel.ts は無い。「POI を表示」は POIツールからも除いた(機能設計 §21.11・§33)', () => {
     expect(existsSync(join(ROOT, 'app/settings-panel.ts'))).toBe(false);
     expect(testIds(template(read('app/poi-tools.ts')))).not.toContain('show-pois');
     expect(read('app/right-panel.ts')).not.toContain('sv-settings-panel');

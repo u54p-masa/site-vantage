@@ -1,4 +1,4 @@
-// POI の表示の木の入切の保存の形と設定の読み・検証・併合(詳細設計 §31.2)。
+// POI の表示の木の入切の保存の形と設定の読み・検証・併合(詳細設計 §33.2)。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsStore, normalizeSettings } from '../../src/main/settings-store.ts';
 import { DEFAULT_SETTINGS, parseSettingsPatch } from '../../src/shared/bridge-api.ts';

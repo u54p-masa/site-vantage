@@ -248,7 +248,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-split-sources.test.ts
     implemented: true
     input: "app の下のファイルと right-panel.ts・poi-tools.ts の原文"
-    expected: "settings-panel.ts が無く、poi-tools.ts のテンプレートに show-pois が無く(functional-design.md §31)、right-panel.ts に sv-settings-panel が無い(functional-design.md §21.11)"
+    expected: "settings-panel.ts が無く、poi-tools.ts のテンプレートに show-pois が無く(functional-design.md §33)、right-panel.ts に sv-settings-panel が無い(functional-design.md §21.11)"
 
   - id: UT-3033
     type: whitebox

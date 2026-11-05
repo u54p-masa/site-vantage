@@ -36,7 +36,8 @@ updated: 2026-11-05
 | 23. 左パネルの左ツールバー | [functional-design/left-toolbar.md](functional-design/left-toolbar.md) |
 | 28. Ubuntu 向けの実行形式 | [functional-design/linux-package.md](functional-design/linux-package.md) |
 | 26. 右パネルの POIツール | [functional-design/poi-tools.md](functional-design/poi-tools.md) |
-| 31. POI の表示の木 | [functional-design/poi-tree.md](functional-design/poi-tree.md) |
+| 31. パノラマの切り替わりの演出 | [functional-design/pano-wipe.md](functional-design/pano-wipe.md) |
+| 33. POI の表示の木 | [functional-design/poi-tree.md](functional-design/poi-tree.md) |
 
 ## 1. アーキテクチャ設計
 

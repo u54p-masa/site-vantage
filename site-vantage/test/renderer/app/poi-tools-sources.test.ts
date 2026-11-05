@@ -13,7 +13,7 @@ function flatten(value: unknown, prefix = ''): Record<string, unknown> {
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => Object.entries(flatten(v, prefix === '' ? k : `${prefix}.${k}`))));
 }
 
-describe('UT-3460 右パネルの POI の区画は sv-poi-tools を置き、POI を表示の切り替えは持たない(表示の入切は表示の木。詳細設計 §31)', () => {
+describe('UT-3460 右パネルの POI の区画は sv-poi-tools を置き、POI を表示の切り替えは持たない(表示の入切は表示の木。詳細設計 §33)', () => {
   it('部品の原文', () => {
     expect(read('app/right-panel.ts')).toContain(`<div class="section fill" data-testid="right-section-poi" [hidden]="shown() !== 'poi'"><sv-poi-tools class="grow" /></div>`);
     expect(existsSync(join(ROOT, 'app/settings-panel.ts'))).toBe(false);

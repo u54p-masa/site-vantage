@@ -1001,7 +1001,7 @@ describe('UT-2952 パノラマの表示の間は POI のホバー・クリック
   });
 });
 
-describe('UT-4042 隠れる印(visibility_check)は、その画素の点群が印より 0.3 m を超えて手前なら当たらず、隠れない印は当たる(詳細設計 §31.8)', () => {
+describe('UT-4042 隠れる印(visibility_check)は、その画素の点群が印より 0.3 m を超えて手前なら当たらず、隠れない印は当たる(詳細設計 §33.8)', () => {
   it('a. 手前に点群がある隠れる印は外れ、次の候補へ進む b. 隠れない印は点群が手前でも当たる c. 点群が印の奥なら当たる', () => {
     const h = controllerHarness();
     const events: PoiPointerEvent[] = [];

@@ -1,10 +1,10 @@
-<!-- detailed-design.md のパーツ(§31 POI の表示の木)。節番号(§)は通し番号。目次: ../detailed-design.md -->
+<!-- detailed-design.md のパーツ(§33 POI の表示の木)。節番号(§)は通し番号。目次: ../detailed-design.md -->
 
-## 31. POI の表示の木
+## 33. POI の表示の木
 
-機能設計 §31 を実装の単位へ落とす。要件は §3.31(REQ-500〜REQ-507)。保存の形はドールハウスの状態(§12.2.3)と同じくサイトごとの行の列(`site-rows.ts`)に載せ、木の組み立てと見える判定は Angular に依存しない純関数にする。
+機能設計 §33 を実装の単位へ落とす。要件は §3.33(REQ-500〜REQ-507)。保存の形はドールハウスの状態(§12.2.3)と同じくサイトごとの行の列(`site-rows.ts`)に載せ、木の組み立てと見える判定は Angular に依存しない純関数にする。
 
-### 31.1. ファイル構成
+### 33.1. ファイル構成
 
 | ファイル | 新規 / 変更 | 中身 |
 |---|---|---|
@@ -14,20 +14,20 @@
 | `src/main/settings-store.ts` | 変更 | `normalizeSettings`・`patch`・`setInstances` に `poiFilters`。`showPois` を読まない |
 | `src/main/ipc.ts` | 変更 | `settingsUpdate` で `poiFilter` のインスタンスが登録済みかを確かめる |
 | `src/renderer/services/settings.service.ts` | 変更 | `mergeSettings` に `poiFilters`、`showPois` を除く |
-| `src/renderer/services/poi-tree.ts` | 新規 | 純関数 `buildPoiTree`・`poiTypeKey`・`isPoiShown`・`checkOf`・`toggleKeys`・`shownCount`(§31.3) |
-| `src/renderer/services/poi-filter.service.ts` | 新規 | `PoiFilterService`(§31.4) |
-| `src/renderer/services/poi.service.ts` | 変更 | `setEnabled`・状態 `off` を除き、印を渡すときに `setShown` で受けた判定で絞る(§31.5) |
+| `src/renderer/services/poi-tree.ts` | 新規 | 純関数 `buildPoiTree`・`poiTypeKey`・`isPoiShown`・`checkOf`・`toggleKeys`・`shownCount`(§33.3) |
+| `src/renderer/services/poi-filter.service.ts` | 新規 | `PoiFilterService`(§33.4) |
+| `src/renderer/services/poi.service.ts` | 変更 | `setEnabled`・状態 `off` を除き、印を渡すときに `setShown` で受けた判定で絞る(§33.5) |
 | `src/renderer/app.config.ts` | 変更 | `PoiFilterService` の提供と、サイトへの追従・判定の受け渡しの `effect` |
 | `src/renderer/app/left-toolbar-layout.ts` | 変更 | `poi` の題・絵柄、`disabledLeftSections` に `siteOpen` |
 | `src/renderer/app/left-toolbar.ts`・`left-panel.ts` | 変更 | `siteOpen` を渡し、`left-section-poi` に `<sv-poi-tree>` を置く |
-| `src/renderer/app/poi-tree.ts` | 新規 | `<sv-poi-tree>`(§31.6) |
+| `src/renderer/app/poi-tree.ts` | 新規 | `<sv-poi-tree>`(§33.6) |
 | `src/renderer/app/poi-tools.ts` | 変更 | 「POI を表示」のチェックと状態 `off` の文言を除く |
 | `src/renderer/app/viewport.ts` | 変更 | `showPois` を `PoiService` へ渡す `effect` を除く |
 | `src/renderer/i18n/ja.json`・`en.json` | 変更 | `leftToolbar.section.poi`・`poiTree` の名前空間・帯の文言 `notice.poiFilterSaveFailed` を足し、設定の「POI を表示」と POI の区画の「切っている」の文言を除く |
 | `e2e/support/app.ts` | 変更 | `LeftSectionName` に `poi` |
 | `e2e/fake-ivion` | 変更なし | 既存の `poi_types`・`poi_type_groups` の応答(kke の形)を使う |
 
-### 31.2. 設定(`settings.json` の `poiFilters`)
+### 33.2. 設定(`settings.json` の `poiFilters`)
 
 | キー | 型 | 中身 |
 |---|---|---|
@@ -42,7 +42,7 @@
 - `readPoiFilterRows` は `readSiteRows` で、形の合わない行と登録に無いインスタンスの行を捨て、同じ組は後ろを残し、後ろの 500 行を残す。`applyPoiFilterPatch` は `putSiteRow`。`setInstances` はクロップ・ドールハウスと同じ書き込みで登録に無いインスタンスの行を落とす。
 - `showPois`: `normalizeSettings` は読まない(保存のときに落ちる)。`parseSettingsPatch` は知らないキーとして null。
 
-### 31.3. `poi-tree.ts`(純関数)
+### 33.3. `poi-tree.ts`(純関数)
 
 | 名前 | 中身 |
 |---|---|
@@ -54,7 +54,7 @@
 | `toggleKeys(state, keys)` | `checkOf` が `'on'` なら列を全部外し、それ以外なら全部入れた新しい状態(種類の ID は昇順) |
 | `shownCount(tree, state)` | 入っている種類の件数の和 |
 
-### 31.4. `PoiFilterService`
+### 33.4. `PoiFilterService`
 
 - 依存: `settings`(`settings`・`patch`)、`notices`(`report`・`clear`)、`poi`(`list`・`iconUrls`)、`language()`、`labels()`(`unnamed`・`ungrouped`・`untyped` の辞書の文字)。
 - signal: `#site`(`{ instanceId, siteId } | null`)、`state`(`PoiFilterState`。既定 `{ types: [], untyped: false }`)。
@@ -65,13 +65,13 @@
 - `#save()`: `settings.patch({ poiFilter: { instanceId, siteId, state } })`。偽か拒否で `notices.report('app:poiFilter', 'poiFilterSaveFailed')`、真で `clear`。
 - `app.config.ts`: ドールハウスと同じく `instances.selectedId()` と `site.selectedSite()` から `follow` を呼ぶ `effect`、`shownPredicate()` を `poi.setShown(...)` へ渡す `effect`。
 
-### 31.5. `PoiService` の変更
+### 33.5. `PoiService` の変更
 
 - `#enabled`・`setEnabled`・状態 `off` を除く。読む条件は `handle` があることだけ。
 - `setShown(predicate)`: 判定を置き換え、`#syncView()` を呼ぶ(世代は進めず、一覧と絵と選択は捨てない)。既定の判定は「出さない」(`() => false`)。
 - `#syncView()`: `list.pois` のうち判定が真のものだけを印にして `view.setPois` へ渡す。ビューの当たり判定は渡した印だけを見るので、出していない POI はホバー・クリックで選べない。
 
-### 31.6. `<sv-poi-tree>`
+### 33.6. `<sv-poi-tree>`
 
 - 置き場は `<sv-left-panel>` の `left-section-poi`(他の節と同じく `[hidden]` で隠して置いたままにする)。見出し `.panel-head` は「POI」と「表示 n / m 件」。
 - 状態の文言(`poi-tree-message`): サイトを開いていない(`poiTree.noSite`)・読み込み中(`poiTree.loading`)・失敗(`poiTree.error`)・0 件(`poiTree.empty`)。読み込みの状態は `PoiService.state` を見る。
@@ -79,7 +79,7 @@
 - チェックの `change` は既定の動きを止め(`preventDefault` 相当に、描き直しで `[checked]` へ戻す)、サービスの `toggle*` を呼ぶ。
 - 行の高さ 28 px、件数は `--muted` の右寄せ、0 件の行は名前も `--muted`。色はテーマの変数だけを使う。
 
-### 31.8. 印の描き方(機能設計 §31.7)
+### 33.8. 印の描き方(機能設計 §33.7)
 
 | ファイル | 変更 |
 |---|---|
@@ -95,7 +95,7 @@
 - 断片のシェーダ: 区画があればアトラスの区画を四角いっぱいに写し、透明(α < 0.02)は捨てる。区画が無ければ半径 3 px の角丸の四角を強調色で塗り、中心に半径 5 px の白い丸。状態(`aState`)は見た目を変えない(属性は重なりの順のために残す)。
 - 名札の位置は `poiScreenPosition` の中心の右 16 px(印の右端)で、縦は中心にそろえる(`translateY(-50%)`)。題名は `PoiService.rows()` の題名(無ければ「(タイトルなし)」)。
 
-### 31.9. 単体試験の方針
+### 33.9. 単体試験の方針
 
 - `poi-filter.ts`・`poi-tree.ts`・設定の読み・検証は値を直接渡して試す。
 - `PoiFilterService` と `PoiService.setShown` は偽の設定・知らせ・ビューで試す。

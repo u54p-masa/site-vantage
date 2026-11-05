@@ -1,0 +1,71 @@
+# test-functional.yml の分割パーツ(パノラマの切り替わりの演出。FT-2100〜FT-2109)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。地図棟・口 V は §2.12。cleanup はすべて §2.6。見本は site-vantage/e2e/pano-wipe.spec.ts(1 本で 4 ケースを続けて見る)。
+# 正常系の基本だけを置く。
+
+cases:
+  - id: FT-2100
+    title: 点群の表示からパノラマの表示へ入るときは演出しない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-963"
+    design_ref: "functional-design.md §31.2"
+    precondition: "接続先: 偽。地図棟を開き、落ち着くまで待つ。"
+    steps:
+      - "view-kind-pano を押し、口 V の kind が pano になったら wipe と wipeMs を読む。"
+    expected:
+      - "wipe が null、wipeMs が 1000。"
+    cleanup: "§2.6"
+
+  - id: FT-2101
+    title: 隣の印を押すと演出が始まり、約 1 秒で終わって次のパノラマになる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-960"
+    design_ref: "functional-design.md §31.2"
+    precondition: "FT-2100 の後、パノラマ 2 を開いて細かい写真に替わるまで待ち、yaw 0・pitch −30 を向く。"
+    steps:
+      - "隣の印 3 を押し、口 V の wipe を 20 ms ごとに読む。"
+      - "wipe が null に戻るまで読み、押してからの時間を測る。"
+    expected:
+      - "wipe が null でない値(0〜1)になり、そのとき currentId が 3。"
+      - "押してから 0.7 秒より長く 2.5 秒未満で wipe が null に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-2102
+    title: 演出の途中の画で、円の内側は次のパノラマ、外側は前のパノラマの画である
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-961"
+    design_ref: "functional-design.md §31.2, §31.4"
+    precondition: "FT-2101 の後(パノラマ 3)。setPanoWipeMs(8000)。"
+    steps:
+      - "yaw 180・pitch −30 を向き、落ち着いてから 3D 表示を撮る(前)。"
+      - "隣の印 2 を押し、wipe が 0.45 を過ぎたら wipe を読み、3D 表示を撮り(途中)、もう一度 wipe を読む。"
+      - "wipe が null に戻って細かい写真になってから撮る(後)。"
+      - "前と後で色の差が 80 以上の画素を、途中の画の中央からの距離で、撮る前の wipe の半径 − ぼかし − 4 px より内側と、撮った後の wipe の半径 + 4 px より外側に分ける。"
+    expected:
+      - "内側と外側にそれぞれ 50 画素より多くある。"
+      - "内側の 85% より多くが後の色に近く、外側の 85% より多くが前の色に近い。"
+    cleanup: "§2.6"
+
+  - id: FT-2103
+    title: 演出の途中で別の印を押すと演出が始まり直して後に押したパノラマになり、所要 0 では演出しない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-962"
+    design_ref: "functional-design.md §31.3"
+    precondition: "FT-2102 の後(パノラマ 2)。setPanoWipeMs(4000)。"
+    steps:
+      - "yaw 0・pitch −30 を向いて隣の印 3 を押し、wipe が 0.2 を過ぎたら yaw 180・pitch −30 を向いて隣の印 2 を押す。currentId が 2 になったら wipe を読む。"
+      - "wipe が null に戻るまで待ち、currentId を読む。"
+      - "setPanoWipeMs(0) にし、yaw 0・pitch −30 を向いて隣の印 3 を押し、currentId が 3 になるまで 10 ms ごとに wipe を読む。"
+    expected:
+      - "wipe が null でなく 0.2 未満(始まり直した)。"
+      - "currentId が 2。"
+      - "読んだ wipe がすべて null。"
+    cleanup: "§2.6"

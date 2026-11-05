@@ -37,7 +37,7 @@ export function projectPois(items: readonly { readonly id: number; readonly loca
 /** 印の四角の半分の一辺(CSS px)。 */
 export const markerHalf = (): number => POI_MARKER_PX / 2;
 
-/** 当たり: 四角の中の印のうち、描く順(手前ほど後)で最も手前のもの。無ければ null。selectedId は描く順に効くだけで、大きさは変えない(詳細設計 §31.8)。 */
+/** 当たり: 四角の中の印のうち、描く順(手前ほど後)で最も手前のもの。無ければ null。selectedId は描く順に効くだけで、大きさは変えない(詳細設計 §33.8)。 */
 export function pickPoi(drawn: readonly ScreenPoi[], x: number, y: number, _selectedId: number | null): number | null {
   const h = markerHalf();
   for (let i = drawn.length - 1; i >= 0; i--) {

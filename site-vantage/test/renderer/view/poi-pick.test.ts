@@ -34,7 +34,7 @@ describe('UT-646 projectPois は近平面の手前と遠平面の奥を除き、
   });
 });
 
-describe('UT-647・UT-4041 pickPoi は印の四角(一辺 32 px)の中で重なりの順の最も手前を返す(IVION と同じ四角のアイコン。詳細設計 §31.8)', () => {
+describe('UT-647・UT-4041 pickPoi は印の四角(一辺 32 px)の中で重なりの順の最も手前を返す(IVION と同じ四角のアイコン。詳細設計 §33.8)', () => {
   it('a. 中心から ±16 px で当たり 16.01 px で外れる。角(16, 16)も当たる', () => {
     expect(pickPoi([{ id: 1, x: 100, y: 100 }], 116, 100, null)).toBe(1);
     expect(pickPoi([{ id: 1, x: 100, y: 100 }], 116.01, 100, null)).toBeNull();

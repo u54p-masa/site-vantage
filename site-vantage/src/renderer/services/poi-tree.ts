@@ -1,4 +1,4 @@
-// POI の表示の木の純関数(詳細設計 §31.3、機能設計 §31.4・§31.5)。木の組み立て・見える判定・チェックの 3 状態・まとめての入切・件数。Angular に依存しない。
+// POI の表示の木の純関数(詳細設計 §33.3、機能設計 §33.4・§33.5)。木の組み立て・見える判定・チェックの 3 状態・まとめての入切・件数。Angular に依存しない。
 import type { PoiList, PoiView } from '../../shared/bridge-api.ts';
 import type { PoiFilterState } from '../../shared/poi-filter.ts';
 import { pickLocalized } from './poi-text.ts';
@@ -37,7 +37,7 @@ export interface PoiTreeLabels {
 
 export type CheckState = 'on' | 'off' | 'mixed';
 
-/** 木を作る(機能設計 §31.4)。グループと種類はそれぞれ名前の順(今の言語の照合順、数字は数値として、同じなら ID の順)。 */
+/** 木を作る(機能設計 §33.4)。グループと種類はそれぞれ名前の順(今の言語の照合順、数字は数値として、同じなら ID の順)。 */
 export function buildPoiTree(list: PoiList, lang: string, labels: PoiTreeLabels): PoiTreeGroup[] {
   const collator = new Intl.Collator(lang, { numeric: true });
   const types = new Map(list.types.map((t) => [t.id, t]));

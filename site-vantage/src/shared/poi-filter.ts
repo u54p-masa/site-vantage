@@ -1,4 +1,4 @@
-// POI の表示の木の入切と保存の形(詳細設計 §31.2)。状態・保存の行・書き込みの操作、その検証、行の列への操作。
+// POI の表示の木の入切と保存の形(詳細設計 §33.2)。状態・保存の行・書き込みの操作、その検証、行の列への操作。
 // 行の列への操作は site-rows.ts を使い、main(settings-store.ts)と renderer(settings.service.ts)の両方が同じ関数で当てる。shared は Node も electron も import しない。
 import { findSiteRow, putSiteRow, readSiteRows } from './site-rows.ts';
 
@@ -23,7 +23,7 @@ export const POI_FILTER_LIMITS = {
   typesMax: 2000,
 } as const;
 
-/** 覚えた入切の無いサイトの状態(どれも出さない。機能設計 §31.6)。 */
+/** 覚えた入切の無いサイトの状態(どれも出さない。機能設計 §33.6)。 */
 export const EMPTY_POI_FILTER: PoiFilterState = { types: [], untyped: false };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

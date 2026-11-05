@@ -1,4 +1,4 @@
-// POI の一覧の状態・世代・アイコンの読み込みの列・選択と、表示の木の判定による印の絞り込み(詳細設計 §9.4.1・§9.4.8・§31.5)。three を知らず、ビューへは PoiViewPort を通して渡す。
+// POI の一覧の状態・世代・アイコンの読み込みの列・選択と、表示の木の判定による印の絞り込み(詳細設計 §9.4.1・§9.4.8・§33.5)。three を知らず、ビューへは PoiViewPort を通して渡す。
 // 画像の復号と HTML の解析は依存として受ける(試験で偽にする)。
 import { computed, signal } from '@angular/core';
 import type { PoiIcon, PoiList, PoiView, SiteVantageBridge } from '../../shared/bridge-api.ts';
@@ -54,7 +54,7 @@ export class PoiService {
   readonly #deps: PoiServiceDeps;
   #view: PoiViewPort | null = null;
   #handle: number | null = null;
-  /** 印を出すかの判定(表示の木。既定は出さない。詳細設計 §31.5)。 */
+  /** 印を出すかの判定(表示の木。既定は出さない。詳細設計 §33.5)。 */
   #shown: (poi: PoiView) => boolean = () => false;
   #generation = 0;
   readonly #list = signal<PoiList | null>(null);
@@ -135,7 +135,7 @@ export class PoiService {
     this.#advance();
   }
 
-  /** 印を出すかの判定を替える(表示の木の入切。詳細設計 §31.5)。世代は進めず、一覧・絵・選択は捨てない。 */
+  /** 印を出すかの判定を替える(表示の木の入切。詳細設計 §33.5)。世代は進めず、一覧・絵・選択は捨てない。 */
   setShown(predicate: (poi: PoiView) => boolean): void {
     this.#shown = predicate;
     this.#syncView();

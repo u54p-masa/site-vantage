@@ -19,7 +19,7 @@ cases:
     expected:
       - "title が「POIツール」。"
       - "right-section-settings は無い。"
-      - "right-section-poi に poi-tools が見え、show-pois は無い(functional-design.md §31)。"
+      - "right-section-poi に poi-tools が見え、show-pois は無い(functional-design.md §33)。"
     cleanup: "§2.6"
 
   - id: FT-1901
