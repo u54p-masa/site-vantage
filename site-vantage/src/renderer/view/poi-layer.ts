@@ -1,8 +1,8 @@
-// POI の印(詳細設計 §9.4.5)。全 POI を 1 つの Points と 1 つの ShaderMaterial で 1 回の描画にする。Angular と IPC を知らず、
+// POI の印(詳細設計 §9.4.5・§33.8)。全 POI を 1 つの Points と 1 つの ShaderMaterial で 1 回の描画にする。Angular と IPC を知らず、
 // 受けるのは重なりの順に並べた印の列(ID・位置・アトラスの区画・状態)だけ。深度の判定を切っているので、描く順は頂点の順で決まる。
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, Points, ShaderMaterial, type Scene } from 'three';
 import type { Vec3 } from '../../shared/node-box.ts';
-import { POI_ATLAS_CELL_PX, POI_ATLAS_GRID, POI_ICON_PX, POI_MARKER_PX, POI_SELECTED_PX } from './constants.ts';
+import { POI_ATLAS_CELL_PX, POI_ATLAS_GRID, POI_MARKER_PX } from './constants.ts';
 
 /** 印の状態(頂点の属性の値)。 */
 export const POI_STATE = { normal: 0, hover: 1, selected: 2 } as const;
@@ -15,7 +15,12 @@ export interface PoiMarkerDraw {
   /** アトラスの区画。無しは −1(既定の印)。 */
   readonly slot: number;
   readonly state: PoiMarkerState;
+  /** 点群などに隠れたら描かない(IVION の visibility_check)。偽なら常に手前に描く(詳細設計 §33.8)。 */
+  readonly occlude?: boolean;
 }
+
+/** 隠れの判定で印を視点の側へ寄せる距離(m)。壁の面に置いた印が面の点に隠れないため。 */
+export const POI_OCCLUDE_BIAS_M = 0.3;
 
 /** 点群の後に描く。 */
 export const POI_RENDER_ORDER = 10;
@@ -25,52 +30,51 @@ const f = (n: number): string => n.toFixed(1);
 const VERTEX_SHADER = `
 attribute float aSlot;
 attribute float aState;
+attribute float aOcclude;
 uniform float uPixelRatio;
 varying float vSlot;
 varying float vState;
-varying float vSize;
 void main() {
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  vSize = aState > 1.5 ? ${f(POI_SELECTED_PX)} : ${f(POI_MARKER_PX)};
-  gl_PointSize = vSize * uPixelRatio;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  float d = length(mv.xyz);
+  // 隠れる印は視点の側へ少し寄せて深度の判定に掛け、隠れない印は近平面に置いて必ず手前に描く。
+  if (aOcclude > 0.5 && d > ${f(POI_OCCLUDE_BIAS_M)}) mv.xyz *= (d - ${f(POI_OCCLUDE_BIAS_M)}) / d;
+  gl_Position = projectionMatrix * mv;
+  if (aOcclude < 0.5) gl_Position.z = -gl_Position.w * 0.999999;
+  gl_PointSize = ${f(POI_MARKER_PX)} * uPixelRatio;
   vSlot = aSlot;
   vState = aState;
 }
 `;
 
-// 円の外を捨て、縁(ホバーは強調色の細い線、選択は強調色の太い線)、白い台、台の中の 20 px の四角にアトラスの区画を描く。区画が無ければ強調色の丸。
+// IVION Web と同じく、種類(か POI)のアイコンの絵そのものを四角のまま描く(台・縁は描かない。詳細設計 §33.8)。
+// 区画が無ければ IVION の既定の印に似せた強調色の角丸の四角と白い丸。状態は大きさと見た目を変えない(ホバー・選択は画面の名札で示す)。
 const FRAGMENT_SHADER = `
 uniform sampler2D uAtlas;
 uniform vec3 uAccent;
 varying float vSlot;
 varying float vState;
-varying float vSize;
 void main() {
-  vec2 p = (gl_PointCoord - 0.5) * vSize;
-  float r = length(p);
-  float outer = vSize * 0.5;
-  if (r > outer) discard;
-  float alpha = 1.0 - smoothstep(outer - 1.0, outer, r);
-  float border = vState > 1.5 ? 3.0 : (vState > 0.5 ? 2.0 : 1.0);
-  vec3 ring = vState > 0.5 ? uAccent : vec3(0.55, 0.58, 0.62);
-  if (r > outer - border) {
-    gl_FragColor = vec4(ring, alpha);
+  float size = ${f(POI_MARKER_PX)};
+  vec2 p = (gl_PointCoord - 0.5) * size;
+  if (vSlot < -0.5) {
+    vec2 q = abs(p) - vec2(size * 0.5 - 3.0);
+    float d = length(max(q, 0.0)) - 3.0;
+    if (d > 0.0) discard;
+    float alpha = 1.0 - smoothstep(-1.0, 0.0, d);
+    float r = length(p);
+    vec3 color = mix(vec3(1.0), uAccent, smoothstep(4.5, 5.5, r));
+    gl_FragColor = vec4(color, alpha);
     return;
   }
-  vec3 color = vec3(1.0);
-  float hs = ${f(POI_ICON_PX / 2)};
-  if (vSlot < -0.5) {
-    color = mix(color, uAccent, 1.0 - smoothstep(6.0, 7.0, r));
-  } else if (abs(p.x) <= hs && abs(p.y) <= hs) {
-    float grid = ${f(POI_ATLAS_GRID)};
-    float col = mod(vSlot, grid);
-    float row = floor(vSlot / grid + 0.001);
-    vec2 local = (p + hs) / (2.0 * hs);
-    vec2 uv = vec2((col + local.x) / grid, 1.0 - (row + local.y) / grid);
-    vec4 t = texture2D(uAtlas, uv);
-    color = mix(color, t.rgb, t.a);
-  }
-  gl_FragColor = vec4(color, alpha);
+  float grid = ${f(POI_ATLAS_GRID)};
+  float col = mod(vSlot, grid);
+  float row = floor(vSlot / grid + 0.001);
+  vec2 local = gl_PointCoord;
+  vec2 uv = vec2((col + local.x) / grid, 1.0 - (row + local.y) / grid);
+  vec4 t = texture2D(uAtlas, uv);
+  if (t.a < 0.02) discard;
+  gl_FragColor = t;
 }
 `;
 
@@ -95,7 +99,8 @@ export class PoiLayer {
       vertexShader: VERTEX_SHADER,
       fragmentShader: FRAGMENT_SHADER,
       transparent: true,
-      depthTest: false,
+      // 隠れの判定は頂点の深度で行う(隠れない印は近平面に置く)。深度は書かない。
+      depthTest: true,
       depthWrite: false,
     });
     this.points = new Points(this.#geometry, this.#material);
@@ -159,18 +164,21 @@ export class PoiLayer {
       this.#geometry.setAttribute('position', new BufferAttribute(new Float32Array(this.#capacity * 3), 3));
       this.#geometry.setAttribute('aSlot', new BufferAttribute(new Float32Array(this.#capacity), 1));
       this.#geometry.setAttribute('aState', new BufferAttribute(new Float32Array(this.#capacity), 1));
+      this.#geometry.setAttribute('aOcclude', new BufferAttribute(new Float32Array(this.#capacity), 1));
       this.points.geometry = this.#geometry;
     }
     const position = this.#geometry.getAttribute('position') as BufferAttribute;
     const slot = this.#geometry.getAttribute('aSlot') as BufferAttribute;
     const state = this.#geometry.getAttribute('aState') as BufferAttribute;
+    const occlude = this.#geometry.getAttribute('aOcclude') as BufferAttribute;
     // 頂点は箱の最小の角を原点にした相対の座標で持ち、最小の角(倍精度)は Points.position に置く。
     markers.forEach((m, i) => {
       position.setXYZ(i, m.location[0] - min[0], m.location[1] - min[1], m.location[2] - min[2]);
       slot.setX(i, m.slot);
       state.setX(i, m.state);
+      occlude.setX(i, m.occlude === true ? 1 : 0);
     });
-    position.needsUpdate = slot.needsUpdate = state.needsUpdate = true;
+    position.needsUpdate = slot.needsUpdate = state.needsUpdate = occlude.needsUpdate = true;
     this.#geometry.setDrawRange(0, markers.length);
     this.#count = markers.length;
     this.points.position.set(min[0], min[1], min[2]);

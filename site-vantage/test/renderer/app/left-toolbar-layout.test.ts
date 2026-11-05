@@ -12,10 +12,20 @@ describe('左ツールバーの純関数', () => {
   });
 
   it('UT-3211 disabledLeftSections はサイトの節を出さない間だけデータセットの節を押せなくする', () => {
-    expect([...disabledLeftSections({ login: false, sites: false })]).toEqual(['dataset']);
-    expect([...disabledLeftSections({ login: true, sites: false })]).toEqual(['dataset']);
-    expect(disabledLeftSections({ login: false, sites: true }).size).toBe(0);
-    expect(disabledLeftSections({ login: true, sites: true }).size).toBe(0);
+    expect([...disabledLeftSections({ login: false, sites: false }, true)]).toEqual(['dataset']);
+    expect([...disabledLeftSections({ login: true, sites: false }, true)]).toEqual(['dataset']);
+    expect(disabledLeftSections({ login: false, sites: true }, true).size).toBe(0);
+    expect(disabledLeftSections({ login: true, sites: true }, true).size).toBe(0);
+  });
+
+  it('UT-4030 POI の節はサイトを開いていない間だけ押せず、題と絵柄を持つ(詳細設計 §33.1)', () => {
+    expect(LEFT_SECTIONS).toEqual(['site', 'dataset', 'poi']);
+    expect([...disabledLeftSections({ login: false, sites: true }, false)]).toEqual(['poi']);
+    expect([...disabledLeftSections({ login: false, sites: false }, false)]).toEqual(['dataset', 'poi']);
+    expect(disabledLeftSections({ login: false, sites: true }, true).has('poi')).toBe(false);
+    expect(LEFT_SECTION_LABEL_KEYS.poi).toBe('leftToolbar.section.poi');
+    expect(LEFT_SECTION_ICONS.poi).not.toBe(LEFT_SECTION_ICONS.dataset);
+    expect(shownLeftSection('poi', disabledLeftSections({ login: false, sites: true }, false))).toBe('site');
   });
 
   it('UT-3212 shownLeftSection は覚えた節が押せないなら既定の節を返す', () => {
@@ -30,7 +40,7 @@ describe('左ツールバーの純関数', () => {
     expect(pressSection<LeftSectionId>(true, 'site', 'dataset')).toEqual({ open: true, section: 'dataset' });
   });
 
-  it('UT-3214 左ツールバーの表は 2 つの節の名前の辞書キーと絵柄を持ち、幅は 40 px', () => {
+  it('UT-3214 左ツールバーの表は 3 つの節の名前の辞書キーと絵柄を持ち、幅は 40 px', () => {
     expect(LEFT_TOOLBAR_ITEMS).toEqual(LEFT_SECTIONS);
     for (const id of LEFT_SECTIONS) {
       expect(LEFT_SECTION_LABEL_KEYS[id]).toBe(`leftToolbar.section.${id}`);

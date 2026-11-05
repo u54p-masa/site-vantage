@@ -2,6 +2,7 @@
 // shared は Node も electron も import しない。
 import { parseCropPatch, type CropPatch, type CropRow } from './crop.ts';
 import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './dollhouse.ts';
+import { parsePoiFilterPatch, type PoiFilterPatch, type PoiFilterRow } from './poi-filter.ts';
 import { CACHE_LIMITS, type CacheDeleteRequest, type CacheDeleteResult, type CacheKind, type CacheSiteUsage, type CacheView, isCacheLimit } from './cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
 import { type AiBridge, type AiLabelSettings, DEFAULT_AI_LABEL_SETTINGS, parseAiLabelPatch } from './ai-api.ts';
@@ -126,8 +127,8 @@ export interface AppSettings {
   readonly cacheLimits: { readonly cloud: number; readonly pano: number };
   /** 計測の桁(詳細設計 §13.3.2)。 */
   readonly measureDigits: MeasureDigits;
-  /** POI を表示するか(詳細設計 §9.2.3)。 */
-  readonly showPois: boolean;
+  /** サイトごとの POI の表示の木の入切(書いた順。詳細設計 §33.2)。これまでの showPois は除いた。 */
+  readonly poiFilters: readonly PoiFilterRow[];
   readonly model3d: Model3dSettings;
   /** AI のラベル付けの条件・段・推論の口の種類(詳細設計 §15.9.3)。 */
   readonly aiLabel: AiLabelSettings;
@@ -166,7 +167,8 @@ export interface SettingsPatch {
   readonly cacheLimits?: { readonly cloud?: number; readonly pano?: number };
   /** 3 項目を全部そろえて渡す(一部だけなら拒む)。 */
   readonly measureDigits?: MeasureDigits;
-  readonly showPois?: boolean;
+  /** POI の表示の木の入切の 1 組の書き(詳細設計 §33.2)。 */
+  readonly poiFilter?: PoiFilterPatch;
   readonly model3d?: Model3dSettingsPatch;
   /** 6 つの部分ごとに受ける(詳細設計 §15.9.3)。 */
   readonly aiLabel?: Partial<AiLabelSettings>;
@@ -230,7 +232,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dollhouses: [],
   cacheLimits: { cloud: CACHE_LIMITS.cloud.default, pano: CACHE_LIMITS.pano.default },
   measureDigits: DEFAULT_MEASURE_DIGITS,
-  showPois: true,
+  poiFilters: [],
   model3d: DEFAULT_MODEL3D_SETTINGS,
   aiLabel: DEFAULT_AI_LABEL_SETTINGS,
   mesh: DEFAULT_MESH_CONDITIONS,
@@ -488,6 +490,8 @@ export interface PoiView {
   readonly groupWrite: number | null;
   /** 利用者が書けるか(security.can_write)。 */
   readonly canWrite: boolean;
+  /** 点群に隠れたら描かないか(visibility_check。無ければ偽。詳細設計 §33.8)。 */
+  readonly visibilityCheck?: boolean;
 }
 
 export interface PoiTypeView {
@@ -784,7 +788,7 @@ function parseMapPanelPatch(v: unknown): Partial<MapPanelSettings> | null {
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'showPois', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -823,9 +827,10 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     if (keys.length !== 3 || !isMeasureDigit('length', d['length']) || !isMeasureDigit('area', d['area']) || !isMeasureDigit('angle', d['angle'])) return null;
     out.measureDigits = { length: d['length'], area: d['area'], angle: d['angle'] };
   }
-  if (v['showPois'] !== undefined) {
-    if (typeof v['showPois'] !== 'boolean') return null;
-    out.showPois = v['showPois'];
+  if (v['poiFilter'] !== undefined) {
+    const poiFilter = parsePoiFilterPatch(v['poiFilter']);
+    if (poiFilter === null) return null;
+    out.poiFilter = poiFilter;
   }
   if (v['panels'] !== undefined) {
     const p = v['panels'];

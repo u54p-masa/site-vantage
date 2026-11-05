@@ -10,10 +10,10 @@ beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => undefi
 afterEach(() => void vi.restoreAllMocks());
 
 describe('左パネルの節', () => {
-  it('UT-3200 isLeftSection は 2 つの節の ID だけを受け、既定の節は site', () => {
-    expect(LEFT_SECTIONS).toEqual(['site', 'dataset']);
+  it('UT-3200 isLeftSection は 3 つの節の ID だけを受け、既定の節は site', () => {
+    expect(LEFT_SECTIONS).toEqual(['site', 'dataset', 'poi']);
     for (const id of LEFT_SECTIONS) expect(isLeftSection(id)).toBe(true);
-    for (const v of ['instance', 'poi', 'mesh', '', 'Site', 1, null, undefined, {}]) expect(isLeftSection(v)).toBe(false);
+    for (const v of ['instance', 'pois', 'mesh', '', 'Site', 1, null, undefined, {}]) expect(isLeftSection(v)).toBe(false);
     expect(DEFAULT_LEFT_SECTION).toBe('site');
   });
 
@@ -21,7 +21,7 @@ describe('左パネルの節', () => {
     const read = (left: unknown) => normalizeSettings({ panels: { left } }).panels.left;
     expect(read({ open: false, width: 300 })).toEqual({ open: false, width: 300, section: 'site' });
     expect(read({ open: false, width: 300, section: 'dataset' })).toEqual({ open: false, width: 300, section: 'dataset' });
-    expect(read({ open: false, width: 300, section: 'poi' })).toEqual({ open: false, width: 300, section: 'site' });
+    expect(read({ open: false, width: 300, section: 'pois' })).toEqual({ open: false, width: 300, section: 'site' });
     expect(read({ open: false, width: 300, section: 3 })).toEqual({ open: false, width: 300, section: 'site' });
     expect(normalizeSettings({}).panels.left).toEqual(DEFAULT_SETTINGS.panels.left);
     expect(DEFAULT_SETTINGS.panels.left).toEqual({ open: true, width: 280, section: 'site' });
@@ -30,7 +30,7 @@ describe('左パネルの節', () => {
   it('UT-3202 parseSettingsPatch は左パネルに節を受け、知らない節・右パネルの区画の ID は形の違い', () => {
     expect(parseSettingsPatch({ panels: { left: { section: 'dataset' } } })).toEqual({ panels: { left: { section: 'dataset' } } });
     expect(parseSettingsPatch({ panels: { left: { open: false, width: 300, section: 'site' } } })).toEqual({ panels: { left: { open: false, width: 300, section: 'site' } } });
-    for (const section of ['poi', 'mesh', 1, null]) expect(parseSettingsPatch({ panels: { left: { section } } })).toBeNull();
+    for (const section of ['pois', 'mesh', 1, null]) expect(parseSettingsPatch({ panels: { left: { section } } })).toBeNull();
     expect(parseSettingsPatch({ panels: { left: { x: 1 } } })).toBeNull();
   });
 

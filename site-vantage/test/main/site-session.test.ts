@@ -1703,7 +1703,7 @@ describe('UT-600 PoiView はアイコンの番号だけを持ち、読まない�
   it('pois:list の値の直列化に visibility_check・icon の文字列が無い(属性は POIツールのために返す)', async () => {
     const m = poiSessionFixture();
     const list = await m.session.listPois();
-    expect(Object.keys(list.pois[0]!).sort()).toEqual(['attributes', 'canWrite', 'descriptions', 'entityId', 'groupRead', 'groupWrite', 'iconId', 'id', 'importance', 'location', 'orientation', 'titles', 'typeId', 'updatedAt']);
+    expect(Object.keys(list.pois[0]!).sort()).toEqual(['attributes', 'canWrite', 'descriptions', 'entityId', 'groupRead', 'groupWrite', 'iconId', 'id', 'importance', 'location', 'orientation', 'titles', 'typeId', 'updatedAt', 'visibilityCheck']);
     expect(Object.keys(list.types[0]!).sort()).toEqual(['groupId', 'iconId', 'id', 'name']);
     const text = JSON.stringify(list);
     for (const word of ['visibility_check', 'img/', 'png', POI_MARK, 'cdn.example', 'https:']) expect(text, word).not.toContain(word);

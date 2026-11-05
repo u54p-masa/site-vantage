@@ -5,7 +5,6 @@ import { I18nService } from '../services/i18n.service.ts';
 import { NoticeService } from '../services/notice.service.ts';
 import { NOTICE_POI_META, NOTICE_POIS, PoiService } from '../services/poi.service.ts';
 import { PoiToolsService } from '../services/poi-tools.service.ts';
-import { SettingsService } from '../services/settings.service.ts';
 import { PoiBatchEditDialog } from './poi-batch-edit-dialog.ts';
 import { PoiDetail } from './poi-detail.ts';
 import { PoiFormatDialog } from './poi-format-dialog.ts';
@@ -37,13 +36,11 @@ export const POI_TOOL_ICONS = {
         <svg viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="icons.refresh" /></svg>
       </button>
     </div>
-    @if (poi.state() !== 'closed') {
+    <!-- 「POI を表示」は除いた。表示の入切は左パネルの表示の木(詳細設計 §33)。 -->
+    @if (ready()) {
       <div class="toggles">
-        <label class="check"><input type="checkbox" data-testid="show-pois" [checked]="showPois()" (change)="onShowPois($event)" /><span>{{ i18n.t('settings.showPois') }}</span></label>
-        @if (ready()) {
-          <label class="check"><input type="checkbox" data-testid="poi-unregistered" [checked]="tools.unregistered()" (change)="tools.unregistered.set($any($event.target).checked)" /><span>{{ i18n.t('poiTools.unregistered') }}</span></label>
-          <label class="check"><input type="checkbox" data-testid="poi-locate" [checked]="tools.locate()" (change)="tools.setLocate($any($event.target).checked)" /><span>{{ i18n.t('poiTools.locate') }}</span></label>
-        }
+        <label class="check"><input type="checkbox" data-testid="poi-unregistered" [checked]="tools.unregistered()" (change)="tools.unregistered.set($any($event.target).checked)" /><span>{{ i18n.t('poiTools.unregistered') }}</span></label>
+        <label class="check"><input type="checkbox" data-testid="poi-locate" [checked]="tools.locate()" (change)="tools.setLocate($any($event.target).checked)" /><span>{{ i18n.t('poiTools.locate') }}</span></label>
       </div>
     }
     @if (ready() && tools.locate()) {
@@ -189,12 +186,10 @@ export class PoiTools {
   protected readonly i18n = inject(I18nService);
   protected readonly poi = inject(PoiService);
   protected readonly tools = inject(PoiToolsService);
-  readonly #settings = inject(SettingsService);
   readonly #notices = inject(NoticeService);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly icons = POI_TOOL_ICONS;
   protected readonly ready = computed(() => this.poi.state() === 'ready');
-  protected readonly showPois = computed(() => this.#settings.settings().showPois);
   protected readonly failure = computed(() => this.#notices.of(NOTICE_POIS));
   protected readonly metaFailure = computed(() => this.#notices.of(NOTICE_POI_META));
   protected readonly sortIcon = computed(() => (this.tools.sort() === 'asc' ? POI_TOOL_ICONS.sortAsc : this.tools.sort() === 'desc' ? POI_TOOL_ICONS.sortDesc : POI_TOOL_ICONS.sortOriginal));
@@ -208,8 +203,6 @@ export class PoiTools {
     switch (this.poi.state()) {
       case 'closed':
         return this.i18n.t('poiTools.none');
-      case 'off':
-        return this.i18n.t('poiTools.off');
       case 'loading':
         return this.i18n.t('poiTools.loading');
       case 'ready':
@@ -227,10 +220,6 @@ export class PoiTools {
       if (id === null) return;
       requestAnimationFrame(() => this.#host.nativeElement.querySelector(`[data-testid="poi-tool-row"][data-poi-id="${id}"]`)?.scrollIntoView({ block: 'nearest' }));
     });
-  }
-
-  protected onShowPois(e: Event): void {
-    void this.#settings.patch({ showPois: (e.target as HTMLInputElement).checked });
   }
 
   /** ダブルクリック: 選んで、見えるパノラマへ移る(見えなければ視点を寄せる。詳細設計 §39.4)。位置未登録の POI は選ぶだけ。 */

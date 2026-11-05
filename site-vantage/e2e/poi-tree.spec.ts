@@ -1,0 +1,132 @@
+// POI の表示の木の見本(機能設計 §33、機能試験仕様 test-functional/poi-tree.yml の FT-2000〜FT-2002)。偽 IVION の Alpha 現場の POI で流す。
+// Alpha の POI: 501(消火器 601)・502(非常口 602)・503(種類なし)・504(階段 603)。グループ: 701 防災設備(601・602)・702 動線(603)。
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type Page, expect, test } from '@playwright/test';
+import { FakeIvion } from './fake-ivion/server.ts';
+import { type AppHandle, launchApp } from './support/app.ts';
+
+let fake: FakeIvion;
+let app: AppHandle | null = null;
+
+test.beforeEach(async () => {
+  fake = await FakeIvion.start();
+});
+
+test.afterEach(async () => {
+  await app?.cleanup();
+  app = null;
+  await fake.stop();
+});
+
+const markerIds = (page: Page): Promise<number[]> =>
+  page.evaluate(() => ((globalThis as unknown as { __siteVantageTestRenderer?: { poiMarkers(): { id: number }[] | null } }).__siteVantageTestRenderer?.poiMarkers() ?? []).map((m) => m.id).sort((a, b) => a - b));
+
+const check = (a: AppHandle, key: string) => a.page.locator(`[data-key="${key}"] [data-testid="poi-tree-check"]`);
+const allCheck = (a: AppHandle) => a.testId('poi-tree-all').getByTestId('poi-tree-check');
+const indeterminate = (a: AppHandle, key: string | null): Promise<boolean> => (key === null ? allCheck(a) : check(a, key)).evaluate((el) => (el as HTMLInputElement).indeterminate);
+
+async function useJapanese(a: AppHandle): Promise<void> {
+  if ((await a.testId('language').innerText()).trim() !== '日本語') await a.testId('language').click();
+  await expect(a.testId('language')).toHaveText('日本語');
+}
+
+test('FT-2000・FT-2001 POI の節は木を名前の順に件数付きで出し、既定は外れ。チェックで印が出入りし、グループは中間の見た目になる', async () => {
+  app = await launchApp({ caseId: 'poi-tree' });
+  await useJapanese(app);
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  // FT-2000 の 1: サイトを開く前は押せない。
+  await expect(app.testId('left-tool-poi')).toBeDisabled();
+  await app.openSite('Alpha 現場');
+  await app.waitSettled();
+  await app.openLeftSection('poi');
+  await expect(app.testId('poi-tree-group').first()).toBeVisible();
+  const rows = await app.page.locator('[data-testid="poi-tree-group"], [data-testid="poi-tree-type"]').evaluateAll((els) =>
+    els.map((e) => [e.getAttribute('data-key'), e.querySelector('.label')?.textContent?.trim(), e.querySelector('[data-testid="poi-tree-count"]')?.textContent?.trim()]),
+  );
+  console.log(`[FT-2000] ${JSON.stringify(rows)}`);
+  expect(rows).toEqual([
+    ['g702', '動線', '1'],
+    ['t603', '階段', '1'],
+    ['g701', '防災設備', '2'],
+    ['t601', '消火器', '1'],
+    ['t602', '非常口', '1'],
+    ['ungrouped', 'グループなし', '1'],
+    ['untyped', '種類なし', '1'],
+  ]);
+  for (const el of await app.testId('poi-tree-check').all()) {
+    await expect(el).not.toBeChecked();
+    expect(await el.evaluate((e) => (e as HTMLInputElement).indeterminate)).toBe(false);
+  }
+  await expect(app.testId('poi-tree-head')).toContainText('表示 0 / 4 件');
+  expect(await markerIds(app.page)).toEqual([]);
+  await app.shot('tree-default');
+  // FT-2000 の 3: POIツールに「POI を表示」は無く、一覧は全件。
+  await app.openSection('poi');
+  await expect(app.testId('show-pois')).toHaveCount(0);
+  await expect(app.testId('poi-tool-row')).toHaveCount(4);
+
+  // FT-2001: 種類 → グループ → グループ → すべて。
+  await check(app, 't601').click();
+  await expect.poll(() => markerIds(app!.page)).toEqual([501]);
+  expect(await indeterminate(app, 'g701')).toBe(true);
+  expect(await indeterminate(app, null)).toBe(true);
+  await check(app, 'g701').click();
+  await expect.poll(() => markerIds(app!.page)).toEqual([501, 502]);
+  await expect(check(app, 'g701')).toBeChecked();
+  expect(await indeterminate(app, 'g701')).toBe(false);
+  await app.shot('tree-group');
+  await check(app, 'g701').click();
+  await expect.poll(() => markerIds(app!.page)).toEqual([]);
+  await allCheck(app).click();
+  await expect.poll(() => markerIds(app!.page)).toEqual([501, 502, 503, 504]);
+  await expect(app.testId('poi-tree-head')).toContainText('表示 4 / 4 件');
+  await app.shot('tree-all');
+  // ダークでも読める(人が見る)。
+  await app.testId('theme').click();
+  await app.shot('tree-all-dark');
+  expect(await app.blocked()).toBe(0);
+  expect(await app.findLeaks(fake.secrets())).toEqual([]);
+});
+
+test('FT-2002 入切はサイトごとに覚え、起動し直すと同じサイトで同じ入切になる', async () => {
+  app = await launchApp({ caseId: 'poi-tree-memory' });
+  await useJapanese(app);
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await app.openSite('Alpha 現場');
+  await app.waitSettled();
+  await app.openLeftSection('poi');
+  await check(app, 't603').click();
+  await check(app, 'untyped').click();
+  await expect.poll(() => markerIds(app!.page)).toEqual([503, 504]);
+  const saved = (): unknown => (JSON.parse(readFileSync(join(app!.userData, 'settings.json'), 'utf8')) as { poiFilters?: { siteId: number; state: unknown }[] }).poiFilters?.map((r) => [r.siteId, r.state]);
+  await expect.poll(saved).toEqual([[101, { types: [603], untyped: true }]]);
+
+  // 別のサイトは覚えていない状態(全部外れ)。
+  await app.openSite('Beta 倉庫');
+  await app.waitSettled();
+  await app.openLeftSection('poi');
+  await expect(app.testId('poi-tree-all').or(app.testId('poi-tree-message')).first()).toBeVisible();
+  for (const el of await app.testId('poi-tree-check').all()) await expect(el).not.toBeChecked();
+
+  // 起動し直して同じサイトを開くと同じ入切。
+  await app.close();
+  await app.launch();
+  await app.selectInstance('inst1');
+  await expect(app.testId('login-start').or(app.testId('site-list')).first()).toBeVisible();
+  if (await app.testId('login-start').isVisible()) {
+    await app.testId('login-start').click();
+    let opened: string[] = [];
+    await expect.poll(async () => (opened = await app!.takeOpenedUrls()).length).toBe(1);
+    fake.authorize(opened[0]!);
+  }
+  await app.testId('site-list').waitFor();
+  await app.openSite('Alpha 現場');
+  await app.waitSettled();
+  await app.openLeftSection('poi');
+  await expect.poll(() => markerIds(app!.page)).toEqual([503, 504]);
+  await expect(check(app, 't603')).toBeChecked();
+  await expect(check(app, 'untyped')).toBeChecked();
+  await expect(check(app, 't601')).not.toBeChecked();
+  await expect(check(app, 't602')).not.toBeChecked();
+});

@@ -33,6 +33,7 @@ updated: 2026-11-04
 | [`test-functional/left-toolbar.yml`](test-functional/left-toolbar.yml) | 左パネルの左ツールバー(正常系) | FT-1800〜FT-1849 |
 | [`test-functional/poi-tools.yml`](test-functional/poi-tools.yml) | 右パネルの POIツール(正常系) | FT-1900〜FT-1949 |
 | [`test-functional/pano-wipe.yml`](test-functional/pano-wipe.yml) | パノラマの切り替わりの演出(正常系の基本) | FT-2100〜FT-2109 |
+| [`test-functional/poi-tree.yml`](test-functional/poi-tree.yml) | POI の表示の木(正常系) | FT-2000〜FT-2019 |
 | [`test-functional/cache-delete.yml`](test-functional/cache-delete.yml) | キャッシュのインスタンス単位・サイト単位の削除(正常系の基本) | FT-2300〜FT-2349 |
 | [`test-functional/poi-jump.yml`](test-functional/poi-jump.yml) | POI のダブルクリックで見えるパノラマへ移る(正常系の基本) | FT-2500〜FT-2509 |
 
@@ -233,7 +234,7 @@ updated: 2026-11-04
 
 - 手順 RT(区画を開く): `e2e/support/app.ts` の `openSection(page, <区画の ID>)`(`AppHandle.openSection`)。右ツールバーの `right-tool-<ID>` を押し(畳まれていれば `right-toolbar-more` から選び)、`right-section-<ID>` が見えるまで待つ。すでに出ていれば何もしない。右パネルを閉じるのは `closeRightPanel`(選択中のボタンをもう一度押す)。
 - 他の機能のケースで「右パネルの○○の節」を操作する手順は、先に手順 RT でその区画を開いてから行う(区画の ID は機能設計 §21.3)。トップバーの右パネルの開閉(`toggle-right`)は無くなったので、右パネルを開く・閉じる手順は手順 RT と `closeRightPanel` で読み替える。
-- 2026-11-05 に区画を機能ごとに分けた(機能設計 §21.11)。他の機能のケースの「表示の設定」の操作は、点の上限・点の大きさ・背景色なら区画 `display`、クロップと階の切り取りなら `clip`、推論の部品の画面なら `aiLabel`、部材の当てはめの厚みとオブジェクト化の条件なら `bim`、「POI を表示」なら `settings` を手順 RT で開いてから行う。何も開いていない作業フォルダで起動したときの既定の区画は `display`。
+- 2026-11-05 に区画を機能ごとに分けた(機能設計 §21.11)。他の機能のケースの「表示の設定」の操作は、点の上限・点の大きさ・背景色なら区画 `display`、クロップと階の切り取りなら `clip`、推論の部品の画面なら `aiLabel`、部材の当てはめの厚みとオブジェクト化の条件なら `bim`、「POI を表示」は 2026-11-05 に除いた(§2.16)。何も開いていない作業フォルダで起動したときの既定の区画は `display`。
 
 ### 2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849)
 
@@ -242,6 +243,14 @@ updated: 2026-11-04
 - 手順 LT(節を開く): `e2e/support/app.ts` の `openLeftSection(page, <節の ID>)`(`AppHandle.openLeftSection`)。左ツールバーの `left-tool-<ID>` を押し、`left-section-<ID>` が見えるまで待つ。すでに出ていれば何もしない。左パネルを閉じるのは `closeLeftPanel`(選択中のボタンをもう一度押す)。
 - 他の機能のケースで「左パネルのデータセットの節」を操作する手順は、先に手順 LT で `dataset` を開いてから行う。インスタンス・ログイン・サイトの節は `site` の節にある(既定で出ている)。トップバーの左パネルの開閉(`toggle-left`)は無くなったので、左パネルを開く・閉じる手順は手順 LT と `closeLeftPanel` で読み替える(節の ID は機能設計 §23.3)。
 - 左パネルの POI の一覧(`poi-row`・`poi-head`・`poi-filter`)は除いた(機能設計 §8.4.5)。POI の一覧は右パネルの POI ツール(機能設計 §26)で読む。
+
+### 2.16. POI の表示の木の試験(FT-2000〜FT-2019)
+
+見本は `site-vantage/e2e/poi-tree.spec.ts`(FT-2003 は `e2e/kke.spec.ts`)。
+
+- POI の印は既定でどれも出ない(機能設計 §33.6)。他の機能のケースで 3D 表示の POI の印を使う手順は、サイトを開いた後に `e2e/support/app.ts` の `showAllPois`(`AppHandle.showAllPois`。手順 LT で `poi` を開いて `poi-tree-all` を入れ、元の節へ戻す)を呼んでから行う。
+- 「POI を表示」(`show-pois`)は除いた。それを切る・入れる手順は、`poi-tree-all` を外す・入れるで読み替える。
+- 木の行は `poi-tree-group` / `poi-tree-type`(`data-key` はグループが `g<ID>`・グループなしが `ungrouped`、種類が `t<ID>`・種類なしが `untyped`)、その中のチェックは `poi-tree-check`、件数は `poi-tree-count`、見出しの件数は `poi-tree-head`。
 
 ## 3. 方針
 

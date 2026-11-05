@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { DEFAULT_SETTINGS, SETTINGS_LIMITS, type AppSettings, type Model3dSettings, type Model3dSettingsPatch, type SettingsPatch, type SettingsUpdated, type SiteVantageBridge } from '../../shared/bridge-api.ts';
 import { applyCropPatch } from '../../shared/crop.ts';
 import { applyDollhousePatch } from '../../shared/dollhouse.ts';
+import { applyPoiFilterPatch } from '../../shared/poi-filter.ts';
 import { applyPlateSettingsPatch } from '../../shared/plate-api.ts';
 import type { Result, ResultError } from '../../shared/result.ts';
 
@@ -16,7 +17,6 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     attenuatedPointSize: patch.attenuatedPointSize ?? base.attenuatedPointSize,
     background: patch.background ?? base.background,
     measureDigits: patch.measureDigits ?? base.measureDigits,
-    showPois: patch.showPois ?? base.showPois,
     panels: {
       left: { ...base.panels.left, ...patch.panels?.left },
       right: { ...base.panels.right, ...patch.panels?.right },
@@ -25,6 +25,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     // メインの SettingsStore.patch と同じ関数で当てる(詳細設計 §10.3.1)。
     crops: patch.crop === undefined ? base.crops : applyCropPatch(base.crops, patch.crop),
     dollhouses: patch.dollhouse === undefined ? base.dollhouses : applyDollhousePatch(base.dollhouses, patch.dollhouse),
+    poiFilters: patch.poiFilter === undefined ? base.poiFilters : applyPoiFilterPatch(base.poiFilters, patch.poiFilter),
     cacheLimits: { ...base.cacheLimits, ...patch.cacheLimits },
     model3d: mergeModel3d(base.model3d, patch.model3d),
     aiLabel: { ...base.aiLabel, ...patch.aiLabel },

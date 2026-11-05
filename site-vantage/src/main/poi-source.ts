@@ -46,6 +46,7 @@ export interface PoiRecord {
   readonly groupRead: number | null;
   readonly groupWrite: number | null;
   readonly canWrite: boolean;
+  readonly visibilityCheck: boolean;
 }
 
 export interface PoiTypeRecord {
@@ -90,7 +91,7 @@ function isQuat(v: unknown): v is [number, number, number, number] {
 
 const groupOf = (v: unknown): number | null => (isId(v) && v >= 0 ? v : null);
 
-/** pois の行。位置(scs_location)が 3 つの有限の数値でない行は捨てる。visibility_check は読まない。 */
+/** pois の行。位置(scs_location)が 3 つの有限の数値でない行は捨てる。visibility_check は真のときだけ真(詳細設計 §33.8)。 */
 export function parsePois(rows: readonly unknown[], instanceUrl: string): PoiRecord[] {
   return readRows(rows, (row) => {
     const location = row['scs_location'];
@@ -112,6 +113,7 @@ export function parsePois(rows: readonly unknown[], instanceUrl: string): PoiRec
       groupRead: isRecord(row['security']) ? groupOf(row['security']['group_read']) : null,
       groupWrite: isRecord(row['security']) ? groupOf(row['security']['group_write']) : null,
       canWrite: isRecord(row['security']) && row['security']['can_write'] === true,
+      visibilityCheck: row['visibility_check'] === true,
     };
   });
 }

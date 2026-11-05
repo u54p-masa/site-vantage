@@ -1,5 +1,5 @@
 // 左ツールバー(詳細設計 §24.4、機能設計 §23)。画面の左端の縦のアイコンで左パネルの節を開閉・切り替える。
-// 見た目と押下は右ツールバー(right-toolbar.ts)の鏡写し。節は 2 つだけなので区切りと「⋯」は持たない。
+// 見た目と押下は右ツールバー(right-toolbar.ts)の鏡写し。節は 3 つだけなので区切りと「⋯」は持たない。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import type { LeftSectionId } from '../../shared/left-sections.ts';
 import { I18nService } from '../services/i18n.service.ts';
@@ -46,7 +46,7 @@ export class LeftToolbar {
     const s = this.#instances.selected();
     return leftPanelParts({ selected: s !== null, loggedIn: s?.auth === 'loggedIn', offlineSites: this.#site.sites().length > 0 || this.#site.selectedSite() !== null });
   });
-  protected readonly disabled = computed(() => disabledLeftSections(this.#parts()));
+  protected readonly disabled = computed(() => disabledLeftSections(this.#parts(), this.#site.selectedSite() !== null));
   /** 出している節(閉じている間は null)。 */
   protected readonly shown = computed<LeftSectionId | null>(() => (this.#left().open ? shownLeftSection(this.#left().section, this.disabled()) : null));
 

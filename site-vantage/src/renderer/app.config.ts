@@ -29,6 +29,7 @@ import { Model3dStorageService } from './services/model3d-storage.service.ts';
 import { NodeDecoderService, decoderPoolSize } from './services/node-decoder.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from './services/notice.service.ts';
 import { PoiService } from './services/poi.service.ts';
+import { PoiFilterService } from './services/poi-filter.service.ts';
 import { PanoViewService } from './services/pano-view.service.ts';
 import { type FloorMapLevel, FloorMapService } from './services/floor-map.service.ts';
 import { SettingsService } from './services/settings.service.ts';
@@ -145,6 +146,33 @@ export const appConfig: ApplicationConfig = {
           untracked(() => void tools.loadEntities(handle));
         });
         return tools;
+      },
+    },
+    // POI の表示の木(詳細設計 §33.4)。サイトの組に追従して覚えた入切を当て、印の判定を PoiService へ渡す。
+    {
+      provide: PoiFilterService,
+      useFactory: () => {
+        const i18n = inject(I18nService);
+        const site = inject(SiteService);
+        const instances = inject(InstanceService);
+        const poi = inject(PoiService);
+        const filter = new PoiFilterService({
+          settings: inject(SettingsService),
+          notices: inject(NoticeService),
+          poi,
+          language: () => i18n.language(),
+          labels: () => ({ unnamed: i18n.t('poiTree.unnamed'), ungrouped: i18n.t('poiTree.ungrouped'), untyped: i18n.t('poiTree.untyped') }),
+        });
+        effect(() => {
+          const instanceId = instances.selectedId();
+          const opened = site.selectedSite();
+          untracked(() => filter.follow(instanceId === null || opened === null ? null : { instanceId, siteId: opened.id }));
+        });
+        effect(() => {
+          const shown = filter.shownPredicate();
+          untracked(() => poi.setShown(shown));
+        });
+        return filter;
       },
     },
     {

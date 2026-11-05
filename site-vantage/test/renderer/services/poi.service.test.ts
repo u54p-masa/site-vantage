@@ -47,27 +47,24 @@ function harness(over: { poisList?: SiteVantageBridge['poisList']; poiIcon?: Sit
   const parseHtml = (html: string): HtmlNode => ({ nodeType: 1, nodeName: 'BODY', nodeValue: null, childNodes: [{ nodeType: 3, nodeName: '#text', nodeValue: html.replace(/<[^>]+>/g, ''), childNodes: [] }] });
   const s = new PoiService({ bridge: { poisList, poiIcon }, notices, language: () => lang(), untitled: () => (lang() === 'ja' ? '(タイトルなし)' : '(Untitled)'), decodeIcon, releaseIcon, parseHtml });
   s.attachView(view);
+  // 表示の木の判定は既定で「出さない」。この表の他のケースは印の中身を見るので全部出す(UT-4021 が既定と絞り込みを見る)。
+  s.setShown(() => true);
   /** 最後に渡した印の列。 */
   const markers = () => view.setPois.mock.calls.at(-1)?.[0] ?? [];
   return { s, lang, poisList, poiIcon, decodeIcon, releaseIcon, notices, view, markers };
 }
 
-describe('UT-660 handle があり showPois が真になった時点で pois:list を呼ぶ', () => {
-  it('a. handle が null で showPois が真は呼ばない', async () => {
+describe('UT-660 handle がある時点で pois:list を呼ぶ(showPois の条件は除いた。詳細設計 §33.5)', () => {
+  it('a. handle が null なら呼ばない', async () => {
     const h = harness();
     await flush();
     expect(h.poisList).not.toHaveBeenCalled();
     expect(h.s.state()).toBe('closed');
   });
 
-  it('b. handle 1 で showPois が偽は呼ばず、c. 真にすると 1 回呼んで一覧と印が出る', async () => {
+  it('b. handle 1 にすると 1 回呼んで一覧と印が出る', async () => {
     const h = harness();
-    h.s.setEnabled(false);
     h.s.setSite(1);
-    await flush();
-    expect(h.poisList).not.toHaveBeenCalled();
-    expect(h.s.state()).toBe('off');
-    h.s.setEnabled(true);
     await flush();
     expect(h.poisList.mock.calls).toEqual([[1]]);
     expect(h.s.state()).toBe('ready');
@@ -75,7 +72,7 @@ describe('UT-660 handle があり showPois が真になった時点で pois:list
     expect(h.markers().map((m) => m.id)).toEqual([1, 2]);
   });
 
-  it('d. handle 1・showPois 真で始めると 1 回呼ぶ', async () => {
+  it('d. handle 1 で始めると 1 回呼ぶ', async () => {
     const h = harness();
     h.s.setSite(1);
     await flush();
@@ -84,7 +81,7 @@ describe('UT-660 handle があり showPois が真になった時点で pois:list
   });
 });
 
-describe('UT-661 handle の変化と表示の切りで世代を進め、前の状態と遅れた応答を捨てる', () => {
+describe('UT-661 handle の変化で世代を進め、前の状態と遅れた応答を捨てる', () => {
   const loaded = async () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
     const h = harness({ poisList: async () => ok({ ...LIST, typesError: { kind: 'server' } }) });
@@ -121,20 +118,9 @@ describe('UT-661 handle の変化と表示の切りで世代を進め、前の�
     expect(h.s.state()).toBe('closed');
   });
 
-  it('c. showPois を偽にすると、以後 pois:list を呼ばない', async () => {
-    const { h, revoke } = await loaded();
-    const calls = h.poisList.mock.calls.length;
-    h.s.setEnabled(false);
-    expectCleared(h, revoke);
-    await flush();
-    expect(h.poisList.mock.calls).toHaveLength(calls);
-    expect(h.s.state()).toBe('off');
-  });
-
   it.each([
     ['a', (s: PoiService) => s.setSite(2)],
     ['b', (s: PoiService) => s.setSite(null)],
-    ['c', (s: PoiService) => s.setEnabled(false)],
   ])('%s の前に止めた pois:list と poi:icon の遅れた応答は状態にもビューにも入らない', async (_n, change) => {
     const list = deferred<Result<PoiList>>();
     const icon = deferred<Result<PoiIcon>>();
@@ -346,13 +332,12 @@ describe('UT-667 選択とホバーの ID を持ち、一覧からの選択だ�
 });
 
 describe('UT-W304 PoiService の世代の競合', () => {
-  it('a. 偽 → 真の後に応答が逆の順で届くと 2 回目だけが入る', async () => {
+  it('a. handle を 1 → 2 にした後に応答が逆の順で届くと 2 回目だけが入る', async () => {
     const answers = [deferred<Result<PoiList>>(), deferred<Result<PoiList>>()];
     let n = 0;
     const h = harness({ poisList: () => answers[n++]!.promise });
     h.s.setSite(1);
-    h.s.setEnabled(false);
-    h.s.setEnabled(true);
+    h.s.setSite(2);
     expect(h.poisList).toHaveBeenCalledTimes(2);
     answers[1]!.resolve(ok({ ...LIST, pois: [poi(7)] }));
     await flush();
@@ -396,7 +381,6 @@ describe('UT-W304 PoiService の世代の競合', () => {
     await flush();
     h.s.select(1);
     h.s.setSite(1);
-    h.s.setEnabled(true);
     await flush();
     expect(h.poisList).toHaveBeenCalledTimes(1);
     expect(h.s.selectedId()).toBe(1);
@@ -416,5 +400,29 @@ describe('UT-4920 PoiService.jump は選んでから置いた処理を呼び、�
     expect(h.s.selectedId()).toBe(1);
     expect(h.view.focusPoi).toHaveBeenCalledWith(1);
     expect(seen).toHaveLength(1);
+  });
+});
+
+describe('UT-4021 PoiService は handle だけで読み、setShown の判定で絞った印だけをビューへ渡す(詳細設計 §33.5)', () => {
+  it('既定は出さず、判定を替えても読み直さず、絞った印を渡す', async () => {
+    const lang = signal<'ja' | 'en'>('ja');
+    const poisList = vi.fn<SiteVantageBridge['poisList']>(async () => ok(LIST));
+    const view = { setPois: vi.fn<PoiViewPort['setPois']>(), setPoiIcon: vi.fn<PoiViewPort['setPoiIcon']>(), setPoiState: vi.fn<PoiViewPort['setPoiState']>(), focusPoi: vi.fn<PoiViewPort['focusPoi']>(() => true), clearPoiIcons: vi.fn<PoiViewPort['clearPoiIcons']>() } satisfies PoiViewPort;
+    const s = new PoiService({ bridge: { poisList, poiIcon: async () => err('notFound') }, notices: new NoticeService(), language: () => lang(), untitled: () => '', decodeIcon: async () => null, releaseIcon: () => undefined, parseHtml: () => ({ nodeType: 1, nodeName: 'BODY', nodeValue: null, childNodes: [] }) });
+    s.attachView(view);
+    const ids = () => (view.setPois.mock.calls.at(-1)?.[0] ?? []).map((m) => m.id);
+    s.setSite(1);
+    await flush();
+    expect(poisList).toHaveBeenCalledTimes(1);
+    expect(s.state()).toBe('ready');
+    expect(s.rows()).toHaveLength(2);
+    expect(ids()).toEqual([]);
+    s.setShown((p) => p.id === 1);
+    expect(ids()).toEqual([1]);
+    s.setShown(() => true);
+    expect(ids()).toEqual([1, 2]);
+    await flush();
+    expect(poisList).toHaveBeenCalledTimes(1);
+    expect('setEnabled' in s).toBe(false);
   });
 });

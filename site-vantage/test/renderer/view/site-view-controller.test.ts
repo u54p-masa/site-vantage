@@ -1,5 +1,5 @@
 // SiteViewController の配線(詳細設計 §1.5・§5.6・§5.7)。WebGL を持たない three の Scene の上で試す。
-import { OrthographicCamera, PerspectiveCamera, Points, Scene } from 'three';
+import { BufferAttribute, OrthographicCamera, PerspectiveCamera, Points, Scene } from 'three';
 import { VolumeLayer } from '../../../src/renderer/view/volume-layer.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type AffineMatrix12, type AppSettings, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
@@ -763,7 +763,7 @@ describe('UT-682 POI の箱は遠平面にだけ入れ、初期視点と全体�
   });
 });
 
-describe('UT-683 印は showPois が真で視点が決まった後だけ出し、ホバーとクリックを当たり判定へつなぐ', () => {
+describe('UT-683 印は視点が決まった後だけ出し、ホバーとクリックを当たり判定へつなぐ', () => {
   const setup = () => {
     const h = controllerHarness();
     const events: PoiPointerEvent[] = [];
@@ -1055,5 +1055,29 @@ describe('UT-2952 パノラマの表示の間は POI のホバー・クリック
     h.c.navigator.press(100, 50, 0, false);
     h.c.navigator.release(100, 50);
     expect(events).toHaveLength(n);
+  });
+});
+
+describe('UT-4042 隠れる印(visibility_check)は、その画素の点群が印より 0.3 m を超えて手前なら当たらず、隠れない印は当たる(詳細設計 §33.8)', () => {
+  it('a. 手前に点群がある隠れる印は外れ、次の候補へ進む b. 隠れない印は点群が手前でも当たる c. 点群が印の奥なら当たる', () => {
+    const h = controllerHarness();
+    const events: PoiPointerEvent[] = [];
+    h.c.onPoiPointer((e) => events.push(e));
+    h.c.setDatasets([0]);
+    h.c.setPois([{ ...marker(1, [5, 5, 5]), occlude: true }]);
+    h.c.addPrepared(0, h.prepared(0, 10));
+    const cam = h.engine.camera.position;
+    const toward = (t: number): [number, number, number] => [cam.x + (5 - cam.x) * t, cam.y + (5 - cam.y) * t, cam.z + (5 - cam.z) * t];
+    const pick = vi.spyOn(h.c, 'pickAt').mockReturnValue({ point: toward(0.5) } as unknown as ReturnType<typeof h.c.pickAt>);
+    h.c.navigator.hover(100, 50);
+    expect(events.at(-1)).toEqual({ kind: 'hover', id: null, x: 100, y: 50 });
+    expect((poiPoints(h.engine.scene).geometry.getAttribute('aOcclude') as BufferAttribute).getX(0)).toBe(1);
+    h.c.setPois([marker(1, [5, 5, 5])]);
+    h.c.navigator.hover(101, 50);
+    expect(events.at(-1)).toMatchObject({ kind: 'hover', id: 1 });
+    h.c.setPois([{ ...marker(1, [5, 5, 5]), occlude: true }]);
+    pick.mockReturnValue({ point: toward(1.01) } as unknown as ReturnType<typeof h.c.pickAt>);
+    h.c.navigator.hover(102, 50);
+    expect(events.at(-1)).toMatchObject({ kind: 'hover', id: 1 });
   });
 });

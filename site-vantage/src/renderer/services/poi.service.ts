@@ -1,4 +1,4 @@
-// POI の一覧の状態・世代・表示の入切・アイコンの読み込みの列・選択(詳細設計 §9.4.1・§9.4.8)。three を知らず、ビューへは PoiViewPort を通して渡す。
+// POI の一覧の状態・世代・アイコンの読み込みの列・選択と、表示の木の判定による印の絞り込み(詳細設計 §9.4.1・§9.4.8・§33.5)。three を知らず、ビューへは PoiViewPort を通して渡す。
 // 画像の復号と HTML の解析は依存として受ける(試験で偽にする)。
 import { computed, signal } from '@angular/core';
 import type { PoiIcon, PoiList, PoiView, SiteVantageBridge } from '../../shared/bridge-api.ts';
@@ -12,8 +12,8 @@ export const NOTICE_POI_META = 'poiMeta';
 /** アイコンの同時の読み込み(詳細設計 §9.4.9)。 */
 export const MAX_ICON_LOADS = 4;
 
-/** closed はサイトを開いていない、off は POI の表示を切っている。 */
-export type PoiLoadState = 'closed' | 'off' | 'loading' | 'ready' | 'error';
+/** closed はサイトを開いていない。 */
+export type PoiLoadState = 'closed' | 'loading' | 'ready' | 'error';
 
 /** サービスが使うビューの口。 */
 export type PoiViewPort = Pick<SiteViewController, 'setPois' | 'setPoiIcon' | 'setPoiState' | 'focusPoi' | 'clearPoiIcons'>;
@@ -55,7 +55,8 @@ export class PoiService {
   #view: PoiViewPort | null = null;
   #jump: ((id: number) => void) | null = null;
   #handle: number | null = null;
-  #enabled = true;
+  /** 印を出すかの判定(表示の木。既定は出さない。詳細設計 §33.5)。 */
+  #shown: (poi: PoiView) => boolean = () => false;
   #generation = 0;
   readonly #list = signal<PoiList | null>(null);
   readonly #images = new Map<number, PoiImage>();
@@ -66,7 +67,7 @@ export class PoiService {
   readonly state = signal<PoiLoadState>('closed');
   /** 読み込んだ一覧(POIツールが使う。詳細設計 §26.5)。 */
   readonly list = this.#list.asReadonly();
-  /** 世代が進んだ(サイトの切り替え・表示の入切)ときの聞き手(POIツールの状態を戻す)。 */
+  /** 世代が進んだ(サイトの切り替え)ときの聞き手(POIツールの状態を戻す)。 */
   #advanceListener: () => void = () => undefined;
   readonly filter = signal('');
   readonly selectedId = signal<number | null>(null);
@@ -135,11 +136,10 @@ export class PoiService {
     this.#advance();
   }
 
-  /** POI の表示の入切(設定の showPois)。 */
-  setEnabled(enabled: boolean): void {
-    if (enabled === this.#enabled) return;
-    this.#enabled = enabled;
-    this.#advance();
+  /** 印を出すかの判定を替える(表示の木の入切。詳細設計 §33.5)。世代は進めず、一覧・絵・選択は捨てない。 */
+  setShown(predicate: (poi: PoiView) => boolean): void {
+    this.#shown = predicate;
+    this.#syncView();
   }
 
   /** 世代が進んだときの聞き手を置く(POIツール。詳細設計 §26.5)。 */
@@ -167,13 +167,12 @@ export class PoiService {
     this.#view?.setPois([]);
     this.#view?.setPoiState(null, null);
     if (this.#handle === null) this.state.set('closed');
-    else if (!this.#enabled) this.state.set('off');
     else void this.#load();
   }
 
   /** 再試行: 今の世代のまま 3 つの一覧を読み直す。読み込み済みの絵は使い続ける。 */
   retry(): Promise<void> {
-    if (this.#handle === null || !this.#enabled) return Promise.resolve();
+    if (this.#handle === null) return Promise.resolve();
     return this.#load();
   }
 
@@ -275,7 +274,7 @@ export class PoiService {
     this.#view?.setPoiState(this.selectedId(), this.hoverId());
   }
 
-  /** 印の列(絵は読み込み済みの最初の候補)と状態をビューへ渡す。 */
+  /** 表示の木で出す POI の印の列(絵は読み込み済みの最初の候補)と状態をビューへ渡す。 */
   #syncView(): void {
     const view = this.#view;
     if (view === null) return;
@@ -283,7 +282,7 @@ export class PoiService {
     view.setPois(
       list === null
         ? []
-        : list.pois.map((poi) => ({ id: poi.id, location: poi.location, importance: poi.importance, iconId: chooseIcon(iconCandidates(poi, typeOf(list, poi)), (i) => this.#images.has(i)) })),
+        : list.pois.filter((poi) => this.#shown(poi)).map((poi) => ({ id: poi.id, location: poi.location, importance: poi.importance, occlude: poi.visibilityCheck === true, iconId: chooseIcon(iconCandidates(poi, typeOf(list, poi)), (i) => this.#images.has(i)) })),
     );
     this.#syncState();
   }

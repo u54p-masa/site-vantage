@@ -25,7 +25,7 @@ import { pickMarker, type ScreenMarker } from './pano-pick.ts';
 import { PlateMarkers, type PlateMarkerDraw } from './plate-markers.ts';
 import { pickPlate, type ScreenPlate } from './plate-pick.ts';
 import { flyCamera, type FlyTarget } from './plate-fly.ts';
-import { POI_STATE, PoiLayer } from './poi-layer.ts';
+import { POI_OCCLUDE_BIAS_M, POI_STATE, PoiLayer } from './poi-layer.ts';
 import { pickPoi, poiBox, poiFocusView, projectPois, type ScreenPoi } from './poi-pick.ts';
 import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitPointsView, fitSphereView, fitView, moveSpeed, panDepth, unionBoxes } from './site-fit.ts';
 import type { ViewEngine } from './view-engine.ts';
@@ -38,6 +38,8 @@ export interface PoiMarkerInput {
   readonly location: Vec3;
   readonly importance: number;
   readonly iconId: number | null;
+  /** 点群に隠れたら描かず選べない(IVION の visibility_check。詳細設計 §33.8)。 */
+  readonly occlude?: boolean;
 }
 
 /** 印の当たりの知らせ。hover と click の id は当たった印(無ければ null)。x・y は canvas の CSS px。 */
@@ -869,6 +871,12 @@ export class SiteViewController {
     return true;
   }
 
+  /** 描いている印のうち、その ID の画面の位置(描いていない・画面の外の奥行きなら null。名札が使う。詳細設計 §33.8)。 */
+  poiScreenPosition(id: number): ScreenPoi | null {
+    const marker = this.#poiOrder.find((m) => m.id === id);
+    return marker === undefined ? null : (projectPois([marker], this.#engine.camera, this.#engine.width, this.#engine.height)[0] ?? null);
+  }
+
   /** 描いている印の画面の位置(重なりの順。試験の口が使う)。 */
   poiScreenPositions(): ScreenPoi[] {
     if (this.#poiOrder.length === 0) return [];
@@ -1026,6 +1034,7 @@ export class SiteViewController {
       location: m.location,
       slot: m.iconId === null ? -1 : layer.slotOf(m.iconId),
       state: m.id === this.#poiSelected ? POI_STATE.selected : m.id === this.#poiHover ? POI_STATE.hover : POI_STATE.normal,
+      occlude: m.occlude === true,
     }));
     layer.setMarkers(draws);
     layer.setVisible(true);
@@ -1068,10 +1077,28 @@ export class SiteViewController {
     return this.#pick(x, y);
   }
 
-  /** 印を出していない間は当たらない。 */
+  /** 印を出していない間は当たらない。隠れる印は、その画素の点群がその印より(寄せる距離を超えて)手前にあれば当たらない(詳細設計 §33.8)。 */
   #pick(x: number, y: number): number | null {
     if (this.#poiOrder.length === 0) return null;
-    return pickPoi(projectPois(this.#poiOrder, this.#engine.camera, this.#engine.width, this.#engine.height), x, y, this.#poiSelected);
+    let drawn = projectPois(this.#poiOrder, this.#engine.camera, this.#engine.width, this.#engine.height);
+    for (;;) {
+      const id = pickPoi(drawn, x, y, this.#poiSelected);
+      if (id === null) return null;
+      const marker = this.#poiOrder.find((m) => m.id === id);
+      if (marker?.occlude !== true || !this.#poiHidden(marker.location, x, y)) return id;
+      drawn = drawn.filter((p) => p.id !== id);
+    }
+  }
+
+  /** 画面の (x, y) の点群が、その印より POI_OCCLUDE_BIAS_M を超えて視点の側にあるか。パノラマの表示の間は点群を描かないので隠れない。 */
+  #poiHidden(location: Vec3, x: number, y: number): boolean {
+    if (this.#panoOn) return false;
+    const cam = this.#engine.camera.position;
+    const hit = this.pickAt(x, y);
+    if (hit === null) return false;
+    const toPoi = Math.hypot(location[0] - cam.x, location[1] - cam.y, location[2] - cam.z);
+    const toHit = Math.hypot(hit.point[0] - cam.x, hit.point[1] - cam.y, hit.point[2] - cam.z);
+    return toHit < toPoi - POI_OCCLUDE_BIAS_M;
   }
 
   dispose(): void {

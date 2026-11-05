@@ -36,6 +36,7 @@ updated: 2026-11-05
 | 3.28・4.28・5.28・6.28. Ubuntu 向けの実行形式 | [linux-package.md](requirements/linux-package.md) |
 | 3.26・4.26・5.26・6.26. 右パネルの POIツール | [poi-tools.md](requirements/poi-tools.md) |
 | 3.31・4.31・5.31・6.31. パノラマの切り替わりの演出 | [pano-wipe.md](requirements/pano-wipe.md) |
+| 3.33・4.33・5.33・6.33. POI の表示の木 | [poi-tree.md](requirements/poi-tree.md) |
 | 3.35・4.35・5.35・6.35. キャッシュのインスタンス単位・サイト単位の削除 | [cache-delete.md](requirements/cache-delete.md) |
 | 3.39・4.39・5.39・6.39. POI のダブルクリックで見えるパノラマへ移る | [poi-jump.md](requirements/poi-jump.md) |
 | 4. 非機能要件 | 本ファイル |

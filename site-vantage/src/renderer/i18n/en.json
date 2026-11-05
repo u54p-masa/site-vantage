@@ -122,7 +122,6 @@
     "customHeight": "Custom height",
     "ceilingValue": "{height} m",
     "floorsFailed": "Cannot read the floor information.",
-    "showPois": "Show POIs",
     "cropTitle": "Show only the points inside a box",
     "cropResetTitle": "Reset the box to the site extent"
   },
@@ -176,7 +175,8 @@
     "login": "Sign in",
     "panoViewFailed": "Could not read the panorama image.",
     "poiJumpNoPano": "There are no panoramas, so the view moved near the POI.",
-    "poiJumpNotVisible": "No panorama that can see the POI was found, so the view moved near the POI."
+    "poiJumpNotVisible": "No panorama that can see the POI was found, so the view moved near the POI.",
+    "poiFilterSaveFailed": "Could not save the POI display settings."
   },
   "errors": {
     "network": "Cannot connect. Check your connection.",
@@ -487,7 +487,6 @@
     "countFiltered": "POIs ({shown} / {total})",
     "filter": "Filter POIs",
     "none": "Select a site to see its POIs.",
-    "off": "POIs are hidden. Turn them on in the display settings on the right panel.",
     "loading": "Loading POIs…",
     "empty": "This site has no POIs.",
     "noMatch": "No POIs match the filter.",
@@ -2062,7 +2061,8 @@
     "label": "Left panel sections",
     "section": {
       "site": "Connections and sites",
-      "dataset": "Datasets"
+      "dataset": "Datasets",
+      "poi": "POIs"
     }
   },
   "rightToolbar": {
@@ -2090,7 +2090,6 @@
     "countFiltered": "POI tools ({shown} / {total})",
     "refresh": "Reload the list",
     "none": "Select a site to see its POIs.",
-    "off": "POIs are hidden. Turn on \"Show POIs\" above.",
     "loading": "Loading POIs…",
     "empty": "This site has no POIs.",
     "noMatch": "No POIs match the filter.",
@@ -2174,5 +2173,17 @@
     "batchFailed": "Could not update.",
     "batchDone": "Updated {count} POIs.",
     "batchDoneNoCount": "POIs updated."
+  },
+  "poiTree": {
+    "title": "POIs",
+    "count": "Showing {shown} / {total}",
+    "all": "All",
+    "unnamed": "(Unnamed)",
+    "ungrouped": "No group",
+    "untyped": "No type",
+    "noSite": "Open a site to see its POI groups and types.",
+    "loading": "Loading POIs…",
+    "error": "Could not load POIs. Retry from the POI tools in the right panel.",
+    "empty": "No POIs."
   }
 }

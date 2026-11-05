@@ -138,6 +138,8 @@ test('右ツールバーの見本 POI を選ぶと、右パネルが閉じてい
   await a.loginWithMandate(fake!, fake!.F1, 'inst1');
   await a.openSite('Alpha 現場');
   await a.waitSettled();
+  // 印は既定で出さない(機能設計 §33.6)。表示の木で全部入れる。
+  await a.showAllPois();
   // POI の区画は POIツール(詳細設計 §26.6)。POI を選んでいない間は詳細を出さない。
   await a.openSection('poi');
   await expect(a.testId('poi-tools')).toBeVisible();
@@ -194,7 +196,7 @@ test('区画の振り分けの見本 初めの起動で表示の区画が出て�
   for (const id of ['crop-toggle', 'floor-cut-toggle', 'show-pois', 'inference-open', 'bim-wall-thickness']) expect(ids.display).not.toContain(id);
   expect(ids.clip).toEqual(expect.arrayContaining(['crop-toggle', 'crop-reset', 'floor-cut-toggle', 'floor-cut-floor', 'floor-cut-height']));
   expect(ids.clip).not.toContain('point-budget');
-  expect(ids.poi).toContain('show-pois');
+  expect(ids.poi).not.toContain('show-pois');
   await expect(a.testId('right-section-settings')).toHaveCount(0);
   expect(ids.bim).toEqual(expect.arrayContaining(['bim-wall-thickness', 'bim-slab-thickness', 'bim-objects-settings']));
   expect(ids.aiLabel).toContain('inference-open');

@@ -74,6 +74,38 @@ test('FT-1911 実 IVION のサイト RVCテスト２で POIツールに一覧が
   }
 });
 
+// 実 IVION の POI の表示の木の見本(機能設計 §33、FT-2003)。読み取りだけ。既定は印が無く、「すべて」で印が出ることを見る。
+test('FT-2003 実 IVION のサイト RVCテスト２で表示の木が出て、すべてを入れると印が出る', async () => {
+  const account = kkeAccount();
+  test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
+  let app: AppHandle | null = null;
+  try {
+    app = await launchApp({ caseId: 'FT-2003', loopback: false });
+    await loginKke(app, account!);
+    await app.openSite(account!.site);
+    await expect.poll(() => app!.drawnPoints(), { timeout: 300_000 }).toBeGreaterThan(0);
+    await app.openLeftSection('poi');
+    await expect(app.testId('poi-tree-all')).toBeVisible({ timeout: 120_000 });
+    const groups = await app.testId('poi-tree-group').count();
+    const head = await app.testId('poi-tree-head').innerText();
+    console.log(`[FT-2003] groups=${groups} head=${head.replace(/\s+/g, ' ')}`);
+    expect(groups).toBeGreaterThan(0);
+    expect(head).toMatch(/表示 0 \/ [1-9]\d* 件|Showing 0 \/ [1-9]/);
+    const markers = (): Promise<number> => app!.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer?: { poiMarkers(): unknown[] | null } }).__siteVantageTestRenderer?.poiMarkers()?.length ?? 0);
+    expect(await markers()).toBe(0);
+    await app.shot('poi-tree');
+    await app.testId('poi-tree-all').getByTestId('poi-tree-check').click();
+    await expect.poll(markers, { timeout: 60_000 }).toBeGreaterThan(0);
+    console.log(`[FT-2003] markers=${await markers()} head=${(await app.testId('poi-tree-head').innerText()).replace(/\s+/g, ' ')}`);
+    await app.page.waitForTimeout(5_000);
+    await app.shot('poi-all');
+    expect(await app.blocked()).toBe(0);
+    expect(await app.findLeaks(kkeSecrets(account!))).toEqual([]);
+  } finally {
+    await app?.cleanup();
+  }
+});
+
 // 実 IVION のパノラマの表示と 2D フロアマップの見本(機能設計 §20.4・§20.5、2026-11-04)。読み取りだけ。パスワードの環境変数が無ければ skip する。
 // 画像の一覧が kke の形(scs_location・scs_orientation)で読め、地図に地図(カラーのタイルか墨)・パノラマの印・視点の扇が出て、地図の印で撮影位置へ動き、上部の切り替えでパノラマへ入れることを見る。
 // 写真と点群の向きのそろいは、同じ向きの写真と点群の画面(pano-y*.png・cloud-y*.png)を残して人が見比べる。
@@ -167,9 +199,7 @@ test('実 IVION のサイト RVCテスト２でドールハウスにすると手
     await a.testId('view-orbit').click();
     await expect.poll(async () => (await probe()).camera).toBe('orbit');
     // 印を隠し、部屋の壁が画面を占めるまで寄る(ホイールで注視点の近くへ)。
-    // POI を表示は POIツールの区画にある(詳細設計 §26.6)。
-    await a.openSection('poi');
-    await a.testId('show-pois').uncheck();
+    // POI の印は既定で出ない(機能設計 §33.6)。
     await a.openSection('display');
     if ((await a.testId('pano-markers-toggle').getAttribute('aria-pressed')) === 'true') await a.testId('pano-markers-toggle').click();
     const box = (await a.testId('view-canvas').boundingBox())!;
@@ -208,8 +238,7 @@ test('実 IVION のサイト RVCテスト２でドールハウスにすると手
     await a.shot('fixed');
     await a.testId('point-size-mode').selectOption('attenuated');
     // 黒と白の背景で、パノラマの円盤・POI・地図の区画が読めるかを人が見る(印を出し直す)。
-    await a.openSection('poi');
-    await a.testId('show-pois').check();
+    await a.showAllPois();
     await a.openSection('display');
     if ((await a.testId('pano-markers-toggle').getAttribute('aria-pressed')) !== 'true') await a.testId('pano-markers-toggle').click();
     await a.page.waitForTimeout(2_000);

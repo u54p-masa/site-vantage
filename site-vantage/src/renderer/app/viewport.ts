@@ -39,6 +39,7 @@ import { Model3dSceneService, attributeOf, transformOf } from '../services/model
 import { Model3dStorageService } from '../services/model3d-storage.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from '../services/notice.service.ts';
 import { PoiService } from '../services/poi.service.ts';
+import { PoiFilterService } from '../services/poi-filter.service.ts';
 import { PoiToolsService } from '../services/poi-tools.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
@@ -248,15 +249,9 @@ interface MenuState {
       @if (locateMarker(); as m) {
         <div class="locate-marker" data-testid="poi-locate-marker" [style.left.px]="m.x" [style.top.px]="m.y"></div>
       }
-      @if (poi.hovered(); as h) {
-        @if (tip(); as p) {
-          <div class="poi-tip" data-testid="poi-tooltip" [style.left.px]="p.x + 14" [style.top.px]="p.y + 18">
-            <div class="tip-title">{{ h.title }}</div>
-            @if (h.typeName !== '') {
-              <div class="tip-type">{{ h.typeName }}</div>
-            }
-          </div>
-        }
+      <!-- POI の名札(IVION Web と同じく、ホバー中と選択中の印の右に題名だけを出す。詳細設計 §33.8)。 -->
+      @for (l of poiLabels(); track l.id) {
+        <div class="poi-label" data-testid="poi-label" [attr.data-poi-id]="l.id" [attr.data-state]="l.state" [style.left.px]="l.x + 16" [style.top.px]="l.y">{{ l.title }}</div>
       }
       @if (site.selectedSite() !== null) {
         <div class="tools">
@@ -375,9 +370,8 @@ interface MenuState {
     .guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 14px; color: var(--muted); text-align: center; pointer-events: none; }
     .fatal { color: var(--state-danger-text); }
     .locate-marker { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #00e5ff; border: 2px solid #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
-    .poi-tip { position: absolute; max-width: 260px; padding: 6px 10px; font-size: 12px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); pointer-events: none; }
-    .tip-title { font-weight: 600; overflow-wrap: anywhere; }
-    .tip-type { color: var(--muted); }
+    /* IVION Web の名札: 印の右に接した濃い半透明の帯に白い題名(テーマに関わらず同じ。3D 表示の上に重ねるため)。 */
+    .poi-label { position: absolute; transform: translateY(-50%); max-width: 320px; height: 32px; box-sizing: border-box; display: flex; align-items: center; padding: 0 8px; font-size: 12px; color: #ffffff; background: rgba(32, 33, 36, 0.82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
     .mesh-rect { position: absolute; border: 1px dashed var(--accent); background: rgba(51, 204, 255, 0.12); pointer-events: none; }
     .cards { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
   `,
@@ -396,6 +390,8 @@ export class Viewport implements OnDestroy {
   readonly #volumeLayer = new VolumeLayer();
   protected readonly measure = inject(MeasureService);
   protected readonly poi = inject(PoiService);
+  /** 表示の木の入切を印へ効かせる(作るだけで追従の effect が動く。詳細設計 §33.4)。 */
+  readonly #poiFilter = inject(PoiFilterService);
   protected readonly poiTools = inject(PoiToolsService);
   readonly #injector = inject(Injector);
   /** 位置登録モードで拾った点の画面の位置(機能設計 §26.6)。 */
@@ -445,7 +441,8 @@ export class Viewport implements OnDestroy {
   /** 3D 表示のフレームの時間(ms。試験の口 frameTimes。詳細設計 §15.11)。古いものから捨てる。 */
   readonly #frameTimes: number[] = [];
   /** 吹き出しの位置(canvas の CSS px。ホバーで当たっている間)。 */
-  protected readonly tip = signal<{ readonly x: number; readonly y: number } | null>(null);
+  /** 名札(ホバー中・選択中の描いている印。描くたびに位置を決め直す)。 */
+  protected readonly poiLabels = signal<readonly { readonly id: number; readonly x: number; readonly y: number; readonly title: string; readonly state: 'hover' | 'selected' }[]>([]);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   private readonly markCanvas = viewChild.required<ElementRef<HTMLCanvasElement>>('markCanvas');
@@ -606,10 +603,6 @@ export class Viewport implements OnDestroy {
           if (!opened && this.#plateRecords.flyRequest() === fly) toFly();
         });
       });
-    });
-    effect(() => {
-      const show = this.#settings.settings().showPois;
-      untracked(() => this.poi.setEnabled(show));
     });
     effect(() => {
       const c = this.controller();
@@ -841,6 +834,7 @@ export class Viewport implements OnDestroy {
     this.#startPano(engine, controller, canvas);
     this.#startPoiJump(controller, canvas);
     this.#startLocate(engine, controller, canvas);
+    this.#startPoiLabels(engine, controller);
     this.#startModel3d(engine, controller);
     this.#labels.attachView(controller.view);
     this.#aiLabel.attachView(controller.view);
@@ -911,6 +905,41 @@ export class Viewport implements OnDestroy {
   }
 
   /** パノラマの表示(詳細設計 §21.4.3・§21.4.8)。入力は他の聞き手より先に受ける(window の捕捉の段)。フロアマップの視点を描くたびに写す。 */
+  /** POI の名札(詳細設計 §33.8)。ホバー中と選択中の印が描かれていれば、描くたびに画面の位置を写す。題名は PoiService の行から引く。 */
+  #startPoiLabels(engine: ViewEngine, controller: SiteViewController): void {
+    const place = (): void => {
+      const rows = untracked(() => this.poi.rows());
+      const wanted: [number | null, 'hover' | 'selected'][] = [
+        [untracked(() => this.poi.selectedId()), 'selected'],
+        [untracked(() => this.poi.hoverId()), 'hover'],
+      ];
+      const next: { id: number; x: number; y: number; title: string; state: 'hover' | 'selected' }[] = [];
+      for (const [id, state] of wanted) {
+        if (id === null || next.some((l) => l.id === id)) continue;
+        const at = controller.poiScreenPosition(id);
+        const row = rows.find((r) => r.id === id);
+        if (at === null || row === undefined || at.x < 0 || at.y < 0 || at.x > engine.width || at.y > engine.height) continue;
+        next.push({ id, x: at.x, y: at.y, title: row.title, state });
+      }
+      const cur = untracked(() => this.poiLabels());
+      if (next.length !== cur.length || next.some((l, i) => l.id !== cur[i]!.id || l.x !== cur[i]!.x || l.y !== cur[i]!.y || l.title !== cur[i]!.title || l.state !== cur[i]!.state)) this.poiLabels.set(next);
+    };
+    this.#off.push(engine.beforeEachRender(place));
+    const ref = effect(
+      () => {
+        this.poi.selectedId();
+        this.poi.hoverId();
+        this.poi.rows();
+        untracked(() => {
+          place();
+          controller.requestRender();
+        });
+      },
+      { injector: this.#injector },
+    );
+    this.#off.push(() => ref.destroy());
+  }
+
   /** POIツールの位置登録モード(詳細設計 §26.7)。Ctrl+クリック(4 px 以内)とダブルクリックで点を拾い、拾った点に印を出す。 */
   #startLocate(engine: ViewEngine, controller: SiteViewController, canvas: HTMLCanvasElement): void {
     const DRAG_PX = 4;
@@ -1337,14 +1366,12 @@ export class Viewport implements OnDestroy {
     switch (e.kind) {
       case 'hover':
         this.poi.setHover(e.id);
-        this.tip.set(e.id === null ? null : { x: e.x, y: e.y });
         return;
       case 'click':
         this.poi.select(e.id);
         return;
       case 'leave':
         this.poi.setHover(null);
-        this.tip.set(null);
         return;
       case 'escape':
         this.poi.select(null);
