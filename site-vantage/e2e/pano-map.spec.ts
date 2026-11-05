@@ -380,6 +380,7 @@ test('ロケーションマーカーのボタンの見本 アイコンだけの�
   const on = await read();
   await a.shot('markers-on');
   await btn.click();
+  await expect.poll(() => btn.getAttribute('aria-pressed')).toBe('false');
   const off = await read();
   await a.shot('markers-off');
   console.log('[markers-toggle]', JSON.stringify({ on, off }));
