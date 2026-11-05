@@ -5,9 +5,9 @@ import { type IpcHandlers, registerIpc } from '../../src/main/ipc.ts';
 import { IvionClient } from '../../src/main/ivion-client.ts';
 import { ReadGate } from '../../src/main/node-fetcher.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
-import type { OfflineStore } from '../../src/main/offline.ts';
+
 import { canMakePublic, mergePoiRow, newPoiRow, parseGroupTree, parsePois } from '../../src/main/poi-source.ts';
-import { SiteSession } from '../../src/main/site-session.ts';
+import { type OfflineStore, SiteSession } from '../../src/main/site-session.ts';
 import { POI_CHANNELS, type PoiCreate } from '../../src/shared/poi-api.ts';
 import { type Call, type Route, fakeFetch, json } from './ivion-fake.ts';
 import { POI_BASE, poiRoutes } from './site-fixture.ts';

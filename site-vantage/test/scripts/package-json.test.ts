@@ -76,3 +76,12 @@ describe('UT-1320 angular.json は 2 つの wasm を決めた場所へ写し、p
     expect(sv.dependencies?.['occt-import-js']).toBe('file:../ng-apps/occt-import-js-0.0.23-4gb.1.tgz');
   });
 });
+
+describe('UT-3912 package.json に package:linux と package:all がある', () => {
+  it('入口と続けて流す形', () => {
+    const sv = read('package.json');
+    expect(sv.scripts['package:win']).toBe('node scripts/package-win.ts');
+    expect(sv.scripts['package:linux']).toBe('node scripts/package-linux.ts');
+    expect(sv.scripts['package:all']).toBe('node scripts/package-win.ts && node scripts/package-linux.ts');
+  });
+});

@@ -12,7 +12,7 @@
 #   --ocr             プレートの読み取りの OCR の環境とモデルも入れる。
 #   --hf-token-stdin  Hugging Face の token を標準入力の 1 行目から読む(申請の要るモデル SAM 3.1 を取るとき)。
 #                     無ければ、申請の要るモデルを取るときだけ画面に出さない入力で訊く。空なら申請の要るモデルを取らない。
-#   --root            版の環境とモデルの置き場。既定は native が ${LOCALAPPDATA:-$HOME/AppData/Local}/SiteVantage/inference、
+#   --root            版の環境とモデルの置き場。既定は native が $LOCALAPPDATA か ${XDG_DATA_HOME:-$HOME/.local/share} の下の SiteVantage/inference、
 #                     wsl が /home/sv/inference。
 #   --form            記録に書く形(既定 native)。wsl は --record が要る(Windows 側の導入先の install.json)。
 #   --continue-job    install-wsl.ps1 が書いた同じ版・同じ形のジョブの控え(job.json)を引き継ぐ。
@@ -223,7 +223,15 @@ version="$(py field "$pkg" version)"
 
 # ---- 2. 導入先の確かめ ----
 if [[ "$form" == native ]]; then
-  base="${root:-${LOCALAPPDATA:-$HOME/AppData/Local}/SiteVantage/inference}"
+  # 既定はアプリと同じ順(詳細設計 §29.5): LOCALAPPDATA、XDG_DATA_HOME(絶対パスのときだけ)、~/.local/share。
+  if [[ -n "${LOCALAPPDATA:-}" ]]; then
+    default_base="$LOCALAPPDATA/SiteVantage/inference"
+  elif [[ "${XDG_DATA_HOME:-}" == /* ]]; then
+    default_base="$XDG_DATA_HOME/SiteVantage/inference"
+  else
+    default_base="$HOME/.local/share/SiteVantage/inference"
+  fi
+  base="${root:-$default_base}"
   record="${record:-$base/install.json}"
 else
   base="${root:-/home/sv/inference}"

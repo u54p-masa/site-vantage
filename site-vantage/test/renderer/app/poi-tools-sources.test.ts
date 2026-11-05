@@ -1,5 +1,5 @@
 // POIツールの部品の原文と辞書(詳細設計 §26.6)。
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -16,7 +16,7 @@ function flatten(value: unknown, prefix = ''): Record<string, unknown> {
 describe('UT-3460 右パネルの POI の区画は sv-poi-tools を置き、POI を表示の切り替えは設定パネルから POIツールへ移っている', () => {
   it('部品の原文', () => {
     expect(read('app/right-panel.ts')).toContain(`<div class="section fill" data-testid="right-section-poi" [hidden]="shown() !== 'poi'"><sv-poi-tools class="grow" /></div>`);
-    expect(read('app/settings-panel.ts')).not.toContain('show-pois');
+    expect(existsSync(join(ROOT, 'app/settings-panel.ts'))).toBe(false);
     const tools = read('app/poi-tools.ts');
     for (const id of ['poi-tools-head', 'poi-tools-refresh', 'show-pois', 'poi-unregistered', 'poi-locate', 'poi-locate-hint', 'poi-search', 'poi-check-all', 'poi-uncheck-all', 'poi-delete', 'poi-sort', 'poi-export', 'poi-tool-row', 'poi-tool-check', 'poi-place', 'poi-import', 'poi-writeback', 'poi-batch-edit', 'poi-tools-message', 'poi-tools-status']) {
       expect(tools, id).toContain(`data-testid="${id}"`);

@@ -24,7 +24,7 @@
 | `src/renderer/app/poi-tools.ts` | 新規 | `<sv-poi-tools>`(区画。§26.6) |
 | `src/renderer/app/poi-format-dialog.ts`・`poi-writeback-dialog.ts`・`poi-import-dialog.ts`・`poi-batch-edit-dialog.ts`・`poi-file-state.ts`・`poi-sheet-preview.ts` | 新規 | ダイアログとその部品(§26.6) |
 | `src/renderer/app/right-panel.ts` | 変更 | POI の区画に `<sv-poi-tools>` を置く |
-| `src/renderer/app/settings-panel.ts` | 変更 | 「POI を表示」を除く |
+| `src/renderer/app/settings-panel.ts` | 削除 | 「POI を表示」を POIツールへ移し、残る操作の無くなった「設定」の区画ごと除く(機能設計 §21.11)。`right-sections.ts` の `settings`・右ツールバーの下段・辞書の区画の名前と見出しも除く |
 | `src/renderer/app/viewport.ts` | 変更 | 位置登録モードの拾い方と拾った点の印(§26.7) |
 | `src/renderer/i18n/ja.json`・`en.json` | 変更 | `poiTools` の名前空間を足す。`rightToolbar.section.poi` を「POIツール」にし、使わなくなった右ツールバーの名前空間の poiNone(POI の詳細の案内)を除く |
 | `e2e/fake-ivion/server.ts`・`poi.ts` | 変更 | `POST`・`PUT` の `pois`、`DELETE` の `pois/{id}`、`groups`、`user`(`#poiApi`)。Alpha 現場の POI 501・502 に `security` を足す |

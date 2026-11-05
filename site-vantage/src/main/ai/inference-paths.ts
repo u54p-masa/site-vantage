@@ -20,12 +20,24 @@ const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
 export const isInferenceVersion = (v: unknown): v is string => typeof v === 'string' && VERSION_RE.test(v);
 
-/** 導入先の置き場。差し込み口が有効で環境変数があればそれ、他は %LOCALAPPDATA%\SiteVantage\inference。 */
+/**
+ * 導入先の置き場の既定(詳細設計 §15.5.1・§29.5)。LOCALAPPDATA があればその下、Windows は <home>/AppData/Local の下、
+ * 他(Ubuntu)は XDG_DATA_HOME(絶対パスのときだけ)か <home>/.local/share の下の SiteVantage/inference。install.sh も同じ順で決める。
+ */
+export function platformInferenceRoot(options: { readonly platform: NodeJS.Platform; readonly env: NodeJS.ProcessEnv; readonly home: string }): string {
+  const { env, home } = options;
+  const local = env['LOCALAPPDATA'];
+  if (local !== undefined && local !== '') return join(local, 'SiteVantage', 'inference');
+  if (options.platform === 'win32') return join(home, 'AppData', 'Local', 'SiteVantage', 'inference');
+  const xdg = env['XDG_DATA_HOME'];
+  return join(xdg !== undefined && xdg.startsWith('/') ? xdg : join(home, '.local', 'share'), 'SiteVantage', 'inference');
+}
+
+/** 導入先の置き場。差し込み口が有効で環境変数があればそれ、他は platformInferenceRoot の既定。 */
 export function inferenceRoot(options: { readonly hooksEnabled: boolean; readonly env: NodeJS.ProcessEnv }): string {
   const test = options.env[TEST_INFERENCE_ROOT_ENV];
   if (options.hooksEnabled && test !== undefined && test !== '') return test;
-  const local = options.env['LOCALAPPDATA'];
-  return join(local !== undefined && local !== '' ? local : join(homedir(), 'AppData', 'Local'), 'SiteVantage', 'inference');
+  return platformInferenceRoot({ platform: process.platform, env: options.env, home: homedir() });
 }
 
 export interface InferencePaths {

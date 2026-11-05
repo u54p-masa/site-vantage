@@ -43,6 +43,8 @@ const greenNodeReads = (since: number): number => fake.records.slice(since).filt
 test('クロップ(見本) 取っ手で箱を縮めると箱の外の点が消えて読み込みも減り、再起動の後に箱が戻る', async () => {
   app = await launchApp({ caseId: 'crop-sample' });
   await app.loginWithMandate(fake, fake.F1, 'inst1');
+  // クロップのスイッチは断面の区画に在る(機能設計 §21.11)。区画は設定に残るので、再起動の後も同じ区画が出る。
+  await app.openSection('clip');
   await expect(app.testId('crop-toggle')).toBeDisabled();
   await app.openSite('Alpha 現場');
   await app.waitSettled();

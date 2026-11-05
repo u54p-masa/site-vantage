@@ -35,7 +35,7 @@ import { PlateWork } from './plates/plate-work.ts';
 import { registerAiIpc } from './ai/ai-ipc.ts';
 import { CloudVersions, cloudVersionsFile } from './ai/cloud-version.ts';
 import { HfTokenStore } from './ai/hf-token-store.ts';
-import { inferenceRoot } from './ai/inference-paths.ts';
+import { inferenceRoot, platformInferenceRoot } from './ai/inference-paths.ts';
 import { type InferenceProcess, cleanupLeftover, createRunCommand, defaultProcessPath, defaultSpawn } from './ai/inference-process.ts';
 import { selectPackageWith } from './ai/install-job.ts';
 import { LabelRepository } from './ai/label-repository.ts';
@@ -98,12 +98,11 @@ const PLATE_DB_WORKER = join(APP_ROOT, 'dist', 'main', 'plate-db-worker.mjs');
 const WASM_DIR = join(APP_ROOT, 'dist', 'main', 'wasm');
 
 /**
- * 推論の部品の導入先の既定(詳細設計 §15.5.1)。inference-paths.ts の inferenceRoot は試験の環境変数の名前を持つので、
- * 偽の束に残さないよう試験の分岐の中だけで呼び、既定はここで求める(値は inferenceRoot の既定と同じ)。
+ * 推論の部品の導入先の既定(詳細設計 §15.5.1・§29.5)。inference-paths.ts の inferenceRoot は試験の環境変数の名前を持つので、
+ * 偽の束に残さないよう試験の分岐の中だけで呼び、既定は platformInferenceRoot で求める(値は inferenceRoot の既定と同じ)。
  */
 function defaultInferenceRoot(env: NodeJS.ProcessEnv): string {
-  const local = env['LOCALAPPDATA'];
-  return join(local !== undefined && local !== '' ? local : join(homedir(), 'AppData', 'Local'), 'SiteVantage', 'inference');
+  return platformInferenceRoot({ platform: process.platform, env, home: homedir() });
 }
 
 const testOptions: TestOptions | null = __SV_TEST_HOOKS__ && testHooksEnabled(true, app.isPackaged, process.env) ? readTestOptions(process.env) : null;

@@ -294,7 +294,7 @@ sequenceDiagram
 
 #### 15.5.1. 導入先と記録
 
-置き場は `%LOCALAPPDATA%\SiteVantage\inference`(試験では §15.11 の環境変数で替える)。
+置き場は `%LOCALAPPDATA%\SiteVantage\inference`(試験では §15.11 の環境変数で替える)。Windows でない OS(Ubuntu)の既定は `${XDG_DATA_HOME:-~/.local/share}/SiteVantage/inference`(決め方は §29.5 の `platformInferenceRoot`)。
 
 ```text
 inference/

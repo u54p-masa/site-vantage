@@ -16,6 +16,8 @@
     "test:e2e": "node scripts/build.ts --production --test-hooks && xvfb-run -a playwright test",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.renderer.json && tsc -p tsconfig.test.json",
     "package:win": "node scripts/package-win.ts",
+    "package:linux": "node scripts/package-linux.ts",
+    "package:all": "node scripts/package-win.ts && node scripts/package-linux.ts",
     "test:inference": "cd inference && uv venv --allow-existing .venv && uv pip install -e \".[test]\" && uv run --no-project pytest",
     "test:install-scripts": "bash inference/install/tests/install-sh.test.sh && bash inference/install/tests/install-ps1.test.sh"
   },

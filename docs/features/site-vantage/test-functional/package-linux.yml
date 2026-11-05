@@ -1,0 +1,90 @@
+# test-functional.yml の分割パーツ(Ubuntu 向けの実行形式。FT-1980〜FT-1989)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 接続先は使わない(起動と同梱だけを見る)。devcontainer(Linux x64・FUSE なし・xvfb)で流す。
+# FT-1981〜FT-1983 は e2e/package-linux.spec.ts(SV_E2E_LINUX_APPIMAGE に AppImage のパスを置いたときだけ流れる)。
+# 正常系だけを置く(異常系・負荷は後の段)。
+
+cases:
+  - id: FT-1980
+    title: Linux x64 の AppImage と .deb を手順で作れて、確かめの外れが無い
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-900, AC-901, AC-904, AC-905"
+    design_ref: "functional-design.md §28.1, §28.5"
+    precondition: "接続先: なし。devcontainer。npm ci の済んだ site-vantage/。"
+    steps:
+      - "site-vantage/ で npm run package:linux を実行する。終了コードと標準出力を読む。"
+      - "release/ の AppImage と .deb の大きさを読む。AppImage の先頭のバイトと ELF の e_machine を読む。"
+      - "dpkg-deb -f で .deb の Package・Version・Architecture を読む。"
+    expected:
+      - "終了コード 0 で、標準出力に確かめの外れが無く、release/ に site-vantage-<版>-linux-x86_64.AppImage と site-vantage_<版>_amd64.deb ができる。"
+      - "どちらも 250 MiB 以下。AppImage は ELF で e_machine が 0x3e(x86-64)。"
+      - ".deb の制御情報が site-vantage・package.json の版・amd64。"
+    cleanup: "出力の AppImage と .deb は残す(FT-1981〜FT-1983 が使う)。"
+
+  - id: FT-1981
+    title: 展開した AppImage が xvfb の上で起動して窓を開き、出自の記録と推論の部品の同梱を持つ
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-902, AC-904"
+    design_ref: "functional-design.md §28.2, §28.3, §28.4"
+    precondition: "FT-1980 の後。SV_E2E_LINUX_APPIMAGE に AppImage のパスを置く。HOME と XDG_CONFIG_HOME を作業フォルダの下にする。"
+    steps:
+      - "AppImage を作業フォルダで --appimage-extract し、squashfs-root/AppRun を Playwright の Electron の起動で起こす。"
+      - "最初の窓の題と、画面のトップバーを読む。メインの evaluate で app.isPackaged・process.resourcesPath を読む。"
+      - "resourcesPath の build-info.json の target と、resources/inference/ のファイルの名前を読む。起こしたプロセスの /proc/<pid>/cmdline を読む。"
+    expected:
+      - "窓が開き、トップバーが見える。app.isPackaged が真。"
+      - "build-info.json の target が linux-x64。resources/inference/ に site-vantage-inference-<版>.zip と SETUP.md がある。"
+      - "この環境(利用者の名前空間を使える)では cmdline に --no-sandbox が無い。"
+    cleanup: "アプリを閉じ、作業フォルダ(temp/site-vantage-ft/FT-1981/)を消す。"
+
+  - id: FT-1982
+    title: FUSE の無い環境で --appimage-extract-and-run を付けると起動し続ける
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-902"
+    design_ref: "functional-design.md §28.3"
+    precondition: "FT-1980 の後。SV_E2E_LINUX_APPIMAGE。devcontainer に /dev/fuse が無い。HOME を作業フォルダの下にする。"
+    steps:
+      - "AppImage を引数なしで起こし、終了コードと標準エラーを読む。"
+      - "xvfb の上で AppImage を --appimage-extract-and-run を付けて起こす。15 秒待つ。"
+      - "プロセスが生きているかと、HOME の下の .config/site-vantage/ が在るかを読む。"
+    expected:
+      - "引数なしでは FUSE を使えない旨を出して 0 でない終了コードで終わる。"
+      - "--appimage-extract-and-run では 15 秒後もプロセスが生きていて、.config/site-vantage/ ができている。"
+    cleanup: "プロセスを止め、作業フォルダ(temp/site-vantage-ft/FT-1982/)を消す。"
+
+  - id: FT-1983
+    title: サンドボックスを使えない環境を偽ると、起動の包みが --no-sandbox を足して知らせ、窓を開く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-903"
+    design_ref: "functional-design.md §28.2"
+    precondition: "FT-1981 と同じ。作業フォルダの bin/ に CapEff: 0000000000000000 を出す偽の unshare を置き、PATH の先頭にする。"
+    steps:
+      - "展開した squashfs-root/AppRun を Playwright の Electron の起動で起こす。"
+      - "最初の窓の題を読む。起こしたプロセスの /proc/<pid>/cmdline と標準エラーを読む。"
+    expected:
+      - "窓が開く。"
+      - "cmdline に --no-sandbox があり、標準エラーに site-vantage: で始まりサンドボックスを外した旨と SETUP.md §9 を含む行がある。"
+    cleanup: "アプリを閉じ、作業フォルダ(temp/site-vantage-ft/FT-1983/)を消す。"
+
+  - id: FT-1984
+    title: Linux の組み立ての後でも Windows の exe を今までどおり作れる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-907"
+    design_ref: "functional-design.md §28.1, §1.5"
+    precondition: "FT-1980 の後。"
+    steps:
+      - "site-vantage/ で npm run package:win を実行する。終了コードと標準出力を読む。"
+      - "できた exe の先頭のバイトを読む。"
+    expected:
+      - "終了コード 0 で、確かめの外れが無く、release/ に site-vantage-<版>-win-x64.exe ができる。先頭が MZ。"
+    cleanup: "出力の exe は残す。"

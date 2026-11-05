@@ -95,7 +95,8 @@
     "separator": "・"
   },
   "settings": {
-    "title": "表示の設定",
+    "displayTitle": "表示",
+    "clipTitle": "断面",
     "budget": "点の上限",
     "pointSize": "点の大きさ",
     "pointSizeMode": "点の大きさの方式",
@@ -1017,7 +1018,8 @@
       "bundled": "同梱の版: {version}",
       "noBundled": "同梱の版: なし",
       "askOlder": "選んだ配布物(版 {picked})は、アプリに同梱の版({bundled})より古い版です。同梱の版を勧めます。",
-      "guide": "導入のガイドを開く"
+      "guide": "導入のガイドを開く",
+      "none": "推論の部品が入っていません。入れると AI のラベル付け・プレートの読み取り・メッシュ化・部材の当てはめを使えます。"
     },
     "notice": {
       "samSlow": "この GPU では SAM が遅くなります(1 枚に十数秒)。"
@@ -1874,7 +1876,8 @@
         "contactPoints": "接触の点の数",
         "fillGrid": "補う点の格子の間隔",
         "nameRatio": "名前の候補のラベルの割合"
-      }
+      },
+      "section": "設定"
     },
     "reason": {
       "notInstalled": "推論の部品を導入していません",
@@ -1949,7 +1952,7 @@
         "unreadable": "部材の記録を読めないため実行できません",
         "noMembers": "範囲に使う部材がありません。先に部材を当てはめてください"
       },
-      "settingsHint": "条件は設定の「部材の当てはめ」の項で変えられます",
+      "settingsHint": "条件はこの区画の下の「設定」で変えられます",
       "clusters": "塊 {done} / {total}",
       "labels": "名前の候補に使うラベル {usable} 件・版が合わずに使わないラベル {stale} 件",
       "noLabels": "ラベルなし(名前はオブジェクト n)",
@@ -2043,6 +2046,8 @@
     "section": {
       "site": "サイトの情報",
       "poi": "POIツール",
+      "display": "表示",
+      "clip": "断面",
       "measure": "計測",
       "volume": "体積の計測",
       "models": "3D モデル",
@@ -2051,7 +2056,6 @@
       "plate": "プレートの読み取り",
       "mesh": "メッシュ化",
       "bim": "部材の当てはめ",
-      "settings": "表示の設定",
       "cache": "キャッシュ"
     }
   },

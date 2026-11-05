@@ -5,13 +5,14 @@ import { DEFAULT_RIGHT_SECTION, type RightSectionId } from '../../shared/right-s
 /** 上段のまとまり(この順に並べ、まとまりの間に区切りを引く)。 */
 export const RIGHT_TOOLBAR_GROUPS: readonly (readonly RightSectionId[])[] = [
   ['site', 'poi'],
+  ['display', 'clip'],
   ['measure', 'volume'],
   ['models', 'library'],
   ['aiLabel', 'plate', 'mesh', 'bim'],
 ];
 
 /** 下段(下端に固定し、畳まない)。 */
-export const RIGHT_TOOLBAR_BOTTOM: readonly RightSectionId[] = ['settings', 'cache'];
+export const RIGHT_TOOLBAR_BOTTOM: readonly RightSectionId[] = ['cache'];
 
 /** ボタンの高さ(px)。mmview2 の .icon-button.tool と同じ。 */
 export const RIGHT_TOOL_PX = 40;
@@ -24,6 +25,8 @@ export const RIGHT_TOOLBAR_PX = 40;
 export const RIGHT_SECTION_LABEL_KEYS: Readonly<Record<RightSectionId, string>> = {
   site: 'rightToolbar.section.site',
   poi: 'rightToolbar.section.poi',
+  display: 'rightToolbar.section.display',
+  clip: 'rightToolbar.section.clip',
   measure: 'rightToolbar.section.measure',
   volume: 'rightToolbar.section.volume',
   models: 'rightToolbar.section.models',
@@ -32,7 +35,6 @@ export const RIGHT_SECTION_LABEL_KEYS: Readonly<Record<RightSectionId, string>> 
   plate: 'rightToolbar.section.plate',
   mesh: 'rightToolbar.section.mesh',
   bim: 'rightToolbar.section.bim',
-  settings: 'rightToolbar.section.settings',
   cache: 'rightToolbar.section.cache',
 };
 
@@ -41,6 +43,10 @@ export const RIGHT_SECTION_ICONS: Readonly<Record<RightSectionId, string>> = {
   site: 'M8 8m-6 0a6 6 0 1 0 12 0a6 6 0 1 0-12 0M8 7.5v4M8 4.75v.01',
   poi: 'M8 14.5s-4.5-4.6-4.5-8a4.5 4.5 0 0 1 9 0c0 3.4-4.5 8-4.5 8zM8 6.5m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
   // 計測の種類の「距離」の絵柄(measure-panel.ts の KIND_ICONS.distance)と同じ値。部品を import しないので写す(単体試験が一致を見る)。
+  // 目(点群の見え方)。
+  display: 'M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8zM8 8m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+  // 箱の上面を切る面(断面)。
+  clip: 'M3.5 8.5v4L8 14.5l4.5-2v-4M1.5 6.5L8 3.5l6.5 3L8 9.5zM8 9.5v5',
   measure: 'M2 12l5-5 7-3M2 12m-1 0h2M7 7m-1 0h2M14 4m-1 0h2',
   volume: 'M1.5 13.5h13M2.5 13.5l3.5-7 2.5 3 2-4.5 3 8.5',
   models: 'M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7zM2.5 4.5L8 7.5l5.5-3M8 7.5v7',
@@ -49,7 +55,6 @@ export const RIGHT_SECTION_ICONS: Readonly<Record<RightSectionId, string>> = {
   plate: 'M1.5 4h13v8h-13zM4 7h8M4 9.5h5',
   mesh: 'M2 13.5L8 2.5l6 11zM5 8h6M8 13.5L5 8M8 13.5L11 8',
   bim: 'M1.5 3h13v10h-13zM1.5 6.33h13M1.5 9.67h13M6 3v3.33M10.5 6.33v3.34M6 9.67V13',
-  settings: 'M2 4h7M12 4h2M2 8h2M7 8h7M2 12h9M14 12h0M10.5 2.5v3M5.5 6.5v3M12.5 10.5v3',
   cache: 'M3 4c0-1.1 2.2-2 5-2s5 .9 5 2-2.2 2-5 2-5-.9-5-2zM3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2',
 };
 
@@ -117,10 +122,9 @@ export function foldTopItems(items: readonly RightToolbarItem[], available: numb
   return { visibleCount, overflowCount: items.length - visibleCount };
 }
 
-/** 節の状態から、アイコンを出さない区画を集める(機能設計 §21.7)。 */
-export function hiddenSections(kinds: { readonly aiLabel: string; readonly plate: string; readonly mesh: string }): ReadonlySet<RightSectionId> {
+/** 節の状態から、アイコンを出さない区画を集める(機能設計 §21.7)。AI のラベル付けは推論の部品の入口を持つので集めない。 */
+export function hiddenSections(kinds: { readonly plate: string; readonly mesh: string }): ReadonlySet<RightSectionId> {
   const out = new Set<RightSectionId>();
-  if (kinds.aiLabel === 'hidden') out.add('aiLabel');
   if (kinds.plate === 'hidden') out.add('plate');
   if (kinds.mesh === 'hidden') out.add('mesh');
   return out;

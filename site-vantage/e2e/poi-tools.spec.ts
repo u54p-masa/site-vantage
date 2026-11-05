@@ -73,7 +73,7 @@ test('POIツール(見本) 区画・一覧の並び・絞り込み・並べ替�
   // FT-1900: 区画の名前と、POI を表示の置き場所。
   await expect(a.testId('right-tool-poi')).toHaveAttribute('title', 'POIツール');
   await expect(a.testId('right-section-poi').getByTestId('show-pois')).toBeVisible();
-  await expect(a.testId('right-section-settings').getByTestId('show-pois')).toHaveCount(0);
+  await expect(a.testId('right-section-settings')).toHaveCount(0);
   // FT-1901: 元の並び(グループ名 → 種別名 → タイトル → ID)。内部の POI と位置未登録の POI は出ない。
   await expect(a.testId('poi-tools-head')).toContainText('POIツール(4)');
   expect(await rowIds(a)).toEqual([504, 501, 502, 503]);

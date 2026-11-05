@@ -229,13 +229,13 @@
 | §11.3 | `viewport.ts`・`status-line.ts`・`site-view-controller.ts`(`setDollhouse`)・`cloud-material.ts`・`cloud-view.ts`・`dollhouse-cull.ts`・`dollhouse.service.ts` |
 | §11.4(オービット) | `viewport.ts`・`site-view-controller.ts`(`setCamera`)・`orbit-camera.ts`(`orbitView`・`interpolateCamera`)・`cloud-navigator.ts`・`ceiling.ts`(`showBox`)・`dollhouse.service.ts` |
 | §11.4 | `orbit-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts` |
-| §11.5 | `settings-panel.ts`・`ceiling.ts`(階の高さ・既定・一致・スライダー)・`dollhouse.service.ts`・`main/site-model.ts` |
+| §11.5 | `clip-panel.ts`・`ceiling.ts`(階の高さ・既定・一致・スライダー)・`dollhouse.service.ts`・`main/site-model.ts` |
 | §11.6 | `node-decode.ts`・`node-decoder.worker.ts`・`site.service.ts`・`cloud-material.ts`・`cloud-view.ts`・`lod-selector.ts`・`ceiling.ts`(係数・最も低い点) |
 | §11.7 | `cloud-material.ts`・`lod-selector.ts`・`cloud-navigator.ts`(取っ手の先取り) |
 | §11.8 | `shared/dollhouse.ts`・`shared/site-rows.ts`・`shared/bridge-api.ts`・`settings-store.ts`・`ipc.ts`・`settings.service.ts`・`dollhouse.service.ts` |
 | §11.9 | `dollhouse.service.ts`・`settings-store.ts`・`site-session.ts` |
 | §11.10 | `node-decode.ts`(法線の属性)・`cloud-material.ts`(IVION と同じ判定)・`site-session.ts`・`main/site-model.ts`・`ipc.ts`・`preload.ts` |
-| §2.5.2・§2.6(点の大きさの方式・背景色) | `point-size.ts`・`cloud-material.ts`・`cloud-view.ts`・`site-view-controller.ts`・`settings-panel.ts`・`viewport.ts`・`shared/bridge-api.ts`・`settings-store.ts`・`settings.service.ts` |
+| §2.5.2・§2.6(点の大きさの方式・背景色) | `point-size.ts`・`cloud-material.ts`・`cloud-view.ts`・`site-view-controller.ts`・`display-panel.ts`・`viewport.ts`・`shared/bridge-api.ts`・`settings-store.ts`・`settings.service.ts` |
 
 ### 12.11. 既知の制約
 

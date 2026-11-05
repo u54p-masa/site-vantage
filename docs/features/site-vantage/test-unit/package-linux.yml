@@ -1,0 +1,198 @@
+# test-unit.yml の分割パーツ(Ubuntu 向けの実行形式)。帯は UT-3900〜UT-3949 / UT-W2900〜UT-W2919。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 原文を読むケースの起点は join(process.cwd(), '<パス>')(cwd は site-vantage/)。実際の AppImage・.deb は作らず、切り出した判定を一時フォルダと偽の run で試す。
+cases:
+  - id: UT-3900
+    type: blackbox
+    title: "linuxBuilderConfig は Linux の dir を作らせ、静的な runtime と成果物の名前を決める"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/linux-config.ts"
+    design_ref: "detailed-design.md §29.3"
+    spec_file: site-vantage/test/scripts/package/linux-config.test.ts
+    implemented: true
+    input: "作業フォルダ /w・版 44.7.2・Electron の置き場 /c で linuxBuilderConfig を作る"
+    expected: "linux.target が dir の x64、toolsets.appimage が 1.0.3、linux.executableArgs が空、appImage・deb の artifactName が site-vantage-${version}-linux-x86_64.${ext}・site-vantage_${version}_amd64.${ext}、extraMetadata に description・homepage・author、extraResources が build-info.json と inference、electronDist が /c、署名の設定と publish が無い"
+
+  - id: UT-3901
+    type: blackbox
+    title: "成果物の名前と出自の記録の target"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/linux-config.ts と scripts/package/stage.ts"
+    design_ref: "detailed-design.md §29.2、detailed-design.md §29.7"
+    spec_file: site-vantage/test/scripts/package/linux-config.test.ts
+    implemented: true
+    input: "版 0.1.0 で appImageName・debName を求める。createBuildInfo を target なしと linux-x64 で流す(偽の git)"
+    expected: "site-vantage-0.1.0-linux-x86_64.AppImage と site-vantage_0.1.0_amd64.deb。target なしは win32-x64、指定は linux-x64"
+
+  - id: UT-3902
+    type: blackbox
+    title: "electronArtifact は OS の引数で zip の名前を替え、既定は win32"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/fetch.ts"
+    design_ref: "detailed-design.md §29.1"
+    spec_file: site-vantage/test/scripts/package/linux-config.test.ts
+    implemented: true
+    input: "版 44.7.2 で a. OS なし b. linux"
+    expected: "a は electron-v44.7.2-win32-x64.zip、b は electron-v44.7.2-linux-x64.zip。版のフォルダと取得元は同じ"
+
+  - id: UT-3903
+    type: blackbox
+    title: "installLauncher は Electron を site-vantage-bin へ改名し、包みを実行の権限で置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/linux-launcher.ts"
+    design_ref: "detailed-design.md §29.4"
+    spec_file: site-vantage/test/scripts/package/linux-launcher.test.ts
+    implemented: true
+    input: "a. site-vantage だけの一時フォルダ b. site-vantage が無い c. site-vantage-bin が既に在る"
+    expected: "a は site-vantage-bin が元の中身、site-vantage が包みの原本と一致し 0755。b・c は PackageError で、フォルダを変えない"
+
+  - id: UT-3904
+    type: blackbox
+    title: "起動の包みは名前空間を使えればそのまま起こし、ELECTRON_RUN_AS_NODE を外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/site-vantage-launcher.sh"
+    design_ref: "detailed-design.md §29.4"
+    spec_file: site-vantage/test/scripts/package/linux-launcher.test.ts
+    implemented: true
+    input: "偽の site-vantage-bin(引数と ELECTRON_RUN_AS_NODE を書き出す)と、CapEff: 000001ffffffffff を出す偽の unshare・0 でない id を PATH の先頭に置き、ELECTRON_RUN_AS_NODE=1 で包みを引数 a 'b c' で流す"
+    expected: "site-vantage-bin が引数 a と 'b c' のまま(--no-sandbox なし)で起き、ELECTRON_RUN_AS_NODE が無く、標準エラーが空"
+
+  - id: UT-3905
+    type: blackbox
+    title: "起動の包みは名前空間を使えないときと root のとき --no-sandbox を足して知らせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/site-vantage-launcher.sh"
+    design_ref: "detailed-design.md §29.4"
+    spec_file: site-vantage/test/scripts/package/linux-launcher.test.ts
+    implemented: true
+    input: "a. 偽の unshare が CapEff: 0000000000000000 b. 偽の unshare が終了コード 1 c. unshare が PATH に無い d. 偽の id が 0"
+    expected: "どれも先頭に --no-sandbox を足して起き、標準エラーに site-vantage: で始まり SETUP.md §9 を含む 1 行がある。a〜c の理由は userns、d は root"
+
+  - id: UT-3906
+    type: blackbox
+    title: "起動の包みは利用者の --no-sandbox に従い、確かめを流さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/site-vantage-launcher.sh"
+    design_ref: "detailed-design.md §29.4"
+    spec_file: site-vantage/test/scripts/package/linux-launcher.test.ts
+    implemented: true
+    input: "呼ばれたら印のファイルを書く偽の unshare を置き、引数 --no-sandbox x で流す"
+    expected: "site-vantage-bin が --no-sandbox x の 1 回だけで起き、印のファイルが無く、標準エラーが空"
+
+  - id: UT-3907
+    type: blackbox
+    title: "readElfMachine は 64 ビットの ELF の x86-64 を見分ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/verify.ts"
+    design_ref: "detailed-design.md §29.6"
+    spec_file: site-vantage/test/scripts/package/verify-linux.test.ts
+    implemented: true
+    input: "a. ELF64 で e_machine 0x3e b. ELF64 で 0xb7(arm64) c. ELF32 d. PE e. 16 バイトに足りない"
+    expected: "a は x64、b・c は other、d・e は null"
+
+  - id: UT-3908
+    type: blackbox
+    title: "verifyUnpacked の linux は site-vantage の ELF と一致を見て、PE を外れにし ELF を許す"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/verify.ts"
+    design_ref: "detailed-design.md §29.6"
+    spec_file: site-vantage/test/scripts/package/verify-linux.test.ts
+    implemented: true
+    input: "一時フォルダの linux-unpacked(site-vantage は偽の ELF x64、libffmpeg.so は ELF)と、electron に同じバイト列を持つ zip で a. そのまま b. site-vantage を zip と違うバイト列 c. resources に MZ の dll を足す d. 出自の記録の target を win32-x64"
+    expected: "a は外れ 0 件。b は site-vantage、c は PE・Mach-O・リンク、d は出自の記録の外れを返す。win32 の既定の確かめは今までどおり(UT-375 を流し直す)"
+
+  - id: UT-3909
+    type: blackbox
+    title: "verifyAppImage は展開した中身を包みを入れたフォルダと比べる"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/verify.ts"
+    design_ref: "detailed-design.md §29.6"
+    spec_file: site-vantage/test/scripts/package/verify-linux.test.ts
+    implemented: true
+    input: "偽の ELF の AppImage と、--appimage-extract で squashfs-root を書く偽の run で a. フォルダと同じ中身に AppRun・.desktop・png・usr/ を足す b. 余計な x.txt c. ファイルが 1 つ欠ける d. site-vantage が包みと違う e. 上限を 1 バイト f. AppImage が ELF でない g. run が 0 でない"
+    expected: "a は外れ 0 件。b〜g はそれぞれ AppImage の外れを返し、投げない"
+
+  - id: UT-3910
+    type: blackbox
+    title: "verifyDeb は制御情報と /opt/site-vantage の中身を見る"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/verify.ts"
+    design_ref: "detailed-design.md §29.6"
+    spec_file: site-vantage/test/scripts/package/verify-linux.test.ts
+    implemented: true
+    input: "dpkg-deb -f と -c の応答を返す偽の run で a. 一致 b. Architecture が arm64 c. 1 つのファイルの大きさが違う d. .desktop が無い e. dpkg-deb が起きない(reject) f. 上限を超える"
+    expected: "a は外れ 0 件。b〜f はそれぞれ deb の外れを返し、投げない"
+
+  - id: UT-3911
+    type: blackbox
+    title: "platformInferenceRoot は LOCALAPPDATA・Windows・XDG_DATA_HOME・~/.local/share の順に決める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/inference-paths.ts"
+    design_ref: "detailed-design.md §29.5"
+    spec_file: site-vantage/test/main/ai/inference-paths.test.ts
+    implemented: true
+    input: "home /h で a. linux・LOCALAPPDATA=/l b. win32・env なし c. linux・XDG_DATA_HOME=/x d. linux・XDG_DATA_HOME=rel e. linux・env なし。main.ts の原文を読む"
+    expected: "a /l/SiteVantage/inference、b /h/AppData/Local/SiteVantage/inference、c /x/SiteVantage/inference、d・e /h/.local/share/SiteVantage/inference。main.ts が platformInferenceRoot を呼び、AppData を自分で組み立てない"
+
+  - id: UT-3912
+    type: blackbox
+    title: "package.json に package:linux と package:all がある"
+    origin: agent
+    status: active
+    priority: normal
+    target: "site-vantage/package.json"
+    design_ref: "detailed-design.md §29.1"
+    spec_file: site-vantage/test/scripts/package-json.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'package.json') を読む"
+    expected: "package:linux が node scripts/package-linux.ts、package:all が package-win.ts の後に && で package-linux.ts を流す。package:win は変わらない"
+
+  - id: UT-3913
+    type: blackbox
+    title: "install.sh の native の既定の導入先はアプリと同じ順に決まる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "site-vantage/inference/install/install.sh"
+    design_ref: "detailed-design.md §29.5"
+    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    implemented: true
+    input: "--root を付けずに --dry-run で a. LOCALAPPDATA と XDG_DATA_HOME なし b. XDG_DATA_HOME=<一時> c. LOCALAPPDATA=<一時>"
+    expected: "計画の導入先が a は $HOME/.local/share/SiteVantage/inference、b は <一時>/SiteVantage/inference、c は <一時>/SiteVantage/inference"
+
+  - id: UT-W2900
+    type: whitebox
+    title: "Linux の確かめの関数の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/verify.ts と scripts/package/linux-launcher.ts"
+    design_ref: "detailed-design.md §29.6"
+    spec_file: site-vantage/test/scripts/package/verify-linux.test.ts
+    implemented: true
+    input: "UT-3907〜UT-3910 の組。squashfs-root が作られない run、dpkg-deb -f が 0 でない run、空の展開済みフォルダ"
+    expected: "各判定の真偽の両側を通り、例外が外へ出ない"

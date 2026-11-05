@@ -33,32 +33,33 @@ describe('右ツールバーの押下と出す区画', () => {
   });
 
   it('UT-3011 shownSection は覚えた区画が出さない区画なら既定の区画を返す', () => {
-    expect(shownSection('aiLabel', set())).toBe('aiLabel');
-    expect(shownSection('aiLabel', set('aiLabel'))).toBe('settings');
-    expect(shownSection('bim', set('aiLabel', 'plate', 'mesh'))).toBe('bim');
+    expect(shownSection('plate', set())).toBe('plate');
+    expect(shownSection('plate', set('plate'))).toBe('display');
+    expect(shownSection('bim', set('plate', 'mesh'))).toBe('bim');
   });
 });
 
 describe('右ツールバーの並び', () => {
   const dividers = (items: ReturnType<typeof topItems>): RightSectionId[] => items.filter((i) => i.divider).map((i) => i.id);
 
-  it('UT-3012 topItems は上段の 10 区画を 4 つのまとまりの順に並べ、2 つ目以降のまとまりの先頭に区切りを付ける', () => {
+  it('UT-3012 topItems は上段の 12 区画を 5 つのまとまりの順に並べ、2 つ目以降のまとまりの先頭に区切りを付ける', () => {
     const items = topItems(set());
-    expect(items.map((i) => i.id)).toEqual(['site', 'poi', 'measure', 'volume', 'models', 'library', 'aiLabel', 'plate', 'mesh', 'bim']);
-    expect(dividers(items)).toEqual(['measure', 'models', 'aiLabel']);
+    expect(items.map((i) => i.id)).toEqual(['site', 'poi', 'display', 'clip', 'measure', 'volume', 'models', 'library', 'aiLabel', 'plate', 'mesh', 'bim']);
+    expect(dividers(items)).toEqual(['display', 'measure', 'models', 'aiLabel']);
   });
 
   it('UT-3013 topItems は出さない区画を除き、まとまりの先頭が除かれたら残りの先頭に区切りを付け、空のまとまりは数えない', () => {
-    const a = topItems(set('aiLabel', 'plate', 'mesh'));
-    expect(a).toHaveLength(7);
-    expect(dividers(a)).toEqual(['measure', 'models', 'bim']);
+    const a = topItems(set('plate', 'mesh'));
+    expect(a).toHaveLength(10);
+    expect(dividers(a)).toEqual(['display', 'measure', 'models', 'aiLabel']);
+    expect(a.at(-1)).toEqual({ id: 'bim', divider: false });
     const b = topItems(set('site', 'poi'));
-    expect(b).toHaveLength(8);
-    expect(b[0]).toEqual({ id: 'measure', divider: false });
-    expect(dividers(b)).toEqual(['models', 'aiLabel']);
-    const c = topItems(set('measure', 'volume'));
+    expect(b).toHaveLength(10);
+    expect(b[0]).toEqual({ id: 'display', divider: false });
+    expect(dividers(b)).toEqual(['measure', 'models', 'aiLabel']);
+    const c = topItems(set('aiLabel', 'plate', 'mesh', 'bim'));
     expect(c).toHaveLength(8);
-    expect(dividers(c)).toEqual(['models', 'aiLabel']);
+    expect(dividers(c)).toEqual(['display', 'measure', 'models']);
   });
 
   it('UT-3014 foldTopItems は高さの和が収まれば畳まず、超えれば「⋯」の 40 px を先に数えて入る数だけを描く', () => {
@@ -67,27 +68,29 @@ describe('右ツールバーの並び', () => {
       const f = foldTopItems(items, available);
       return [f.visibleCount, f.overflowCount];
     };
-    expect(fold(427)).toEqual([10, 0]);
-    expect(fold(426)).toEqual([8, 2]);
-    expect(fold(207)).toEqual([3, 7]);
-    expect(fold(80)).toEqual([1, 9]);
-    expect(fold(79)).toEqual([0, 10]);
-    for (const v of [0, -5, Number.NaN]) expect(fold(v)).toEqual([0, 10]);
-    expect(fold(Number.POSITIVE_INFINITY)).toEqual([10, 0]);
+    expect(fold(516)).toEqual([12, 0]);
+    expect(fold(515)).toEqual([10, 2]);
+    expect(fold(207)).toEqual([3, 9]);
+    expect(fold(80)).toEqual([1, 11]);
+    expect(fold(79)).toEqual([0, 12]);
+    for (const v of [0, -5, Number.NaN]) expect(fold(v)).toEqual([0, 12]);
+    expect(fold(Number.POSITIVE_INFINITY)).toEqual([12, 0]);
   });
 
-  it('UT-3015 hiddenSections は節の状態が hidden の区画だけを集める', () => {
-    expect([...hiddenSections({ aiLabel: 'hidden', plate: 'hidden', mesh: 'hidden' })].sort()).toEqual(['aiLabel', 'mesh', 'plate']);
-    expect([...hiddenSections({ aiLabel: 'listOnly', plate: 'unusable', mesh: 'usable' })]).toEqual([]);
-    expect([...hiddenSections({ aiLabel: 'usable', plate: 'hidden', mesh: 'listOnly' })]).toEqual(['plate']);
+  it('UT-3015 hiddenSections はプレートとメッシュ化のうち節の状態が hidden の区画だけを集め、AI のラベル付けは集めない', () => {
+    expect([...hiddenSections({ plate: 'hidden', mesh: 'hidden' })].sort()).toEqual(['mesh', 'plate']);
+    expect([...hiddenSections({ plate: 'unusable', mesh: 'usable' })]).toEqual([]);
+    expect([...hiddenSections({ plate: 'hidden', mesh: 'listOnly' })]).toEqual(['plate']);
+    // AI のラベル付けの節が hidden(推論の部品が無い)でも、入口を持つのでアイコンは残る(機能設計 §21.7)。
+    expect(topItems(hiddenSections({ plate: 'hidden', mesh: 'hidden' })).map((i) => i.id)).toContain('aiLabel');
   });
 
-  it('UT-3016 上段と下段で 12 の区画を 1 度ずつ持ち、下段は settings・cache で高さは 89 px', () => {
+  it('UT-3016 上段と下段で 13 の区画を 1 度ずつ持ち、下段は cache で高さは 49 px', () => {
     const all = [...RIGHT_TOOLBAR_GROUPS.flat(), ...RIGHT_TOOLBAR_BOTTOM];
     expect(new Set(all).size).toBe(all.length);
     expect([...all].sort()).toEqual([...RIGHT_SECTIONS].sort());
-    expect(RIGHT_TOOLBAR_BOTTOM).toEqual(['settings', 'cache']);
-    expect([bottomHeight(), RIGHT_TOOL_PX, RIGHT_TOOLBAR_GAP_PX, RIGHT_TOOLBAR_PX]).toEqual([89, 40, 9, 40]);
+    expect(RIGHT_TOOLBAR_BOTTOM).toEqual(['cache']);
+    expect([bottomHeight(), RIGHT_TOOL_PX, RIGHT_TOOLBAR_GAP_PX, RIGHT_TOOLBAR_PX]).toEqual([49, 40, 9, 40]);
   });
 
   it('UT-3017 各区画の名前のキーが ja と en の辞書にあり、絵柄が空でなく、計測の絵柄は計測の距離の絵柄と同じ', () => {

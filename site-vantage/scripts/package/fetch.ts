@@ -1,4 +1,4 @@
-// 配布物の取得物(Electron の win32-x64 の zip)の取得と照合(詳細設計 §1.6)。
+// 配布物の取得物(Electron の win32-x64・linux-x64 の zip)の取得と照合(詳細設計 §1.6・§29.1)。
 // 取得物は版ごとのフォルダにキャッシュし、組み立てのたびに公式の SHASUMS256 で照合し直す。合わないキャッシュは取り直さずに止める
 // (壊れた・すり替えられたのを黙って取り直して隠さないため)。取得の途中は <名前>.part に書き、照合が合ってから改名する。
 import { createHash } from 'node:crypto';
@@ -27,10 +27,13 @@ export interface Artifact {
   readonly fileName: string;
 }
 
-export const electronArtifact = (cacheRoot: string, version: string): Artifact => ({
+/** 取得する Electron の OS(Windows の exe と Ubuntu の AppImage・.deb。詳細設計 §29.1)。 */
+export type ElectronPlatform = 'win32' | 'linux';
+
+export const electronArtifact = (cacheRoot: string, version: string, platform: ElectronPlatform = 'win32'): Artifact => ({
   dir: join(cacheRoot, 'electron', `v${version}`),
   baseUrl: `https://github.com/electron/electron/releases/download/v${version}/`,
-  fileName: `electron-v${version}-win32-x64.zip`,
+  fileName: `electron-v${version}-${platform}-x64.zip`,
 });
 
 /** package.json の devDependencies の electron の版(完全一致の x.y.z でなければ止める)。 */

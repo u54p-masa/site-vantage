@@ -196,7 +196,7 @@
 
 | 機能設計 § | 実装対象 |
 |---|---|
-| §9.3 | `settings-panel.ts`・`status-line.ts`・`crop.service.ts` |
+| §9.3 | `clip-panel.ts`・`status-line.ts`・`crop.service.ts` |
 | §9.4 | `crop-box.ts`(`visibleCropBox`・リセットの箱)・`crop.service.ts` |
 | §9.5 | `crop-box.ts`(置き方・当たり・ドラッグ)・`crop-controller.ts`・`crop-layer.ts`・`cloud-navigator.ts`・`cloud-camera.ts` |
 | §9.6 | `cloud-material.ts`・`cloud-view.ts`・`lod-selector.ts`・`crop-box.ts`(ノードの行列・有向の箱・交わり)・`site-view-controller.ts` |

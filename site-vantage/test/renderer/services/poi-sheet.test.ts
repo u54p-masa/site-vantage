@@ -9,7 +9,7 @@ const xlsxBytes = (wb: XLSX.WorkBook): Uint8Array => new Uint8Array(XLSX.write(w
 describe('UT-3440 readWorkbook と sheetCells は xlsx と BOM 付きの CSV を A1 起点で読む', () => {
   it('B2 から始まる xlsx', () => {
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['ID', 'name'], ['A', 1]], { origin: 'B2' }), 'S1');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.sheet_add_aoa(XLSX.utils.aoa_to_sheet([]), [['ID', 'name'], ['A', 1]], { origin: 'B2' }), 'S1');
     const read = readWorkbook(xlsxBytes(wb), 'list.xlsx')!;
     expect(read.SheetNames).toEqual(['S1']);
     expect(sheetCells(read, 'S1')).toEqual([['', '', ''], ['', 'ID', 'name'], ['', 'A', '1']]);

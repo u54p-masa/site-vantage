@@ -1,9 +1,9 @@
-// 右パネルの区画(詳細設計 §22.2、機能設計 §21.3)。main と renderer の両方が読む。
+// 右パネルの区画(詳細設計 §22.2、機能設計 §21.3)。main と renderer の両方が読む。1 つの区画は 1 つの機能だけを受け持つ(機能設計 §21.11)。
 /** 区画の ID(右ツールバーの上段の順 → 下段の順)。 */
-export const RIGHT_SECTIONS = ['site', 'poi', 'measure', 'volume', 'models', 'library', 'aiLabel', 'plate', 'mesh', 'bim', 'settings', 'cache'] as const;
+export const RIGHT_SECTIONS = ['site', 'poi', 'display', 'clip', 'measure', 'volume', 'models', 'library', 'aiLabel', 'plate', 'mesh', 'bim', 'cache'] as const;
 export type RightSectionId = (typeof RIGHT_SECTIONS)[number];
 
-/** 区画の記録が無い・知らない値のときに開く区画。 */
-export const DEFAULT_RIGHT_SECTION: RightSectionId = 'settings';
+/** 区画の記録が無い・知らない値(無くなった区画を含む。2026-11-05 に除いた settings も)のときに開く区画。 */
+export const DEFAULT_RIGHT_SECTION: RightSectionId = 'display';
 
 export const isRightSection = (v: unknown): v is RightSectionId => typeof v === 'string' && (RIGHT_SECTIONS as readonly string[]).includes(v);

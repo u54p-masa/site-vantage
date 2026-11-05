@@ -1,7 +1,9 @@
 // inference-paths.ts(詳細設計 §15.5.1・§15.11)。
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TEST_INFERENCE_ROOT_ENV, inferencePaths, inferenceRoot, isInferenceVersion, sidecarCommand, sidecarPythonPath, toWslPath, versionDir } from '../../../src/main/ai/inference-paths.ts';
+import { TEST_INFERENCE_ROOT_ENV, inferencePaths, inferenceRoot, platformInferenceRoot, isInferenceVersion, sidecarCommand, sidecarPythonPath, toWslPath, versionDir } from '../../../src/main/ai/inference-paths.ts';
 
 describe('inference-paths', () => {
   it('UT-1660 導入先の置き場と版のパス', () => {
@@ -9,7 +11,7 @@ describe('inference-paths', () => {
     expect(inferenceRoot({ hooksEnabled: false, env })).toBe(join('/x/Local', 'SiteVantage', 'inference'));
     expect(inferenceRoot({ hooksEnabled: true, env })).toBe('/t/inference');
     expect(inferenceRoot({ hooksEnabled: true, env: { LOCALAPPDATA: '/x/Local', [TEST_INFERENCE_ROOT_ENV]: '' } })).toBe(join('/x/Local', 'SiteVantage', 'inference'));
-    expect(inferenceRoot({ hooksEnabled: false, env: {} })).toMatch(/AppData.Local.SiteVantage.inference$/);
+    expect(inferenceRoot({ hooksEnabled: false, env: {} })).toBe(platformInferenceRoot({ platform: process.platform, env: {}, home: homedir() }));
     expect(versionDir('/r', '1.2.3')).toBe(join('/r', 'versions', '1.2.3'));
     expect(versionDir('/r', '1.2')).toBeNull();
     for (const bad of ['1.2', '1.2.3.4', '../1.2.3', '1.2.3/..', '12345.1.1', 'a.b.c', 1]) expect(isInferenceVersion(bad)).toBe(false);
@@ -41,5 +43,23 @@ describe('inference-paths', () => {
     expect(toWslPath('/tmp/x')).toBeNull();
     expect(sidecarPythonPath('/r', '1.2.3')).toBe(join('/r', 'versions', '1.2.3', 'src'));
     expect(sidecarPythonPath('/r', '1.2')).toBeNull();
+  });
+});
+
+describe('UT-3911 platformInferenceRoot は LOCALAPPDATA・Windows・XDG_DATA_HOME・~/.local/share の順に決める', () => {
+  const root = (platform: NodeJS.Platform, env: NodeJS.ProcessEnv): string => platformInferenceRoot({ platform, env, home: '/h' });
+  it('a〜e', () => {
+    expect(root('linux', { LOCALAPPDATA: '/l', XDG_DATA_HOME: '/x' })).toBe(join('/l', 'SiteVantage', 'inference'));
+    expect(root('win32', {})).toBe(join('/h', 'AppData', 'Local', 'SiteVantage', 'inference'));
+    expect(root('win32', { LOCALAPPDATA: '' })).toBe(join('/h', 'AppData', 'Local', 'SiteVantage', 'inference'));
+    expect(root('linux', { XDG_DATA_HOME: '/x' })).toBe(join('/x', 'SiteVantage', 'inference'));
+    expect(root('linux', { XDG_DATA_HOME: 'rel' })).toBe(join('/h', '.local', 'share', 'SiteVantage', 'inference'));
+    expect(root('linux', {})).toBe(join('/h', '.local', 'share', 'SiteVantage', 'inference'));
+  });
+
+  it('main.ts は platformInferenceRoot を呼び、AppData を自分で組み立てない', () => {
+    const main = readFileSync(join(process.cwd(), 'src/main/main.ts'), 'utf8');
+    expect(main).toContain('platformInferenceRoot({ platform: process.platform, env, home: homedir() })');
+    expect(main).not.toContain("'AppData'");
   });
 });

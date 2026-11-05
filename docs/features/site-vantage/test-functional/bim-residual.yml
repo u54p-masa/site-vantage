@@ -198,7 +198,7 @@ cases:
     design_ref: "functional-design.md §19.12, §19.4.4"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。"
     steps:
-      - "設定を開き、bim-objects-settings の捨てる塊の点の数を 100,000 にする。手順 L の再起動(同じ user-data・環境 I)。設定を開いてその値を読む。"
+      - "手順 RT で bim を開き(区画の末尾の設定。機能設計 §21.11)、bim-objects-settings の捨てる塊の点の数を 100,000 にする。手順 L の再起動(同じ user-data・環境 I)。手順 RT で bim を開いてその値を読む。"
       - "Room+ 棟を開き、手順 F、手順 V、手順 O。bim-object-result の文字と記録を読む。"
     expected:
       - "再起動後も捨てる塊の点の数が 100,000。"
