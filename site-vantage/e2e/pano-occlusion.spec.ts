@@ -1,11 +1,11 @@
 // ロケーションマーカーの遮蔽の見本(詳細設計 §21.4.16、機能設計 §20.5.12)。地図棟(pano-map-site.ts)の部屋の x = 7.5 m に全面の仕切りを
 // 足したサイト(パノラマ 3(x = 9)は仕切りの向こう、パノラマ 2(x = 6)は手前)で、(1) 点群の表示でパノラマ 1 の撮影位置から +x を見ると、
-// 遮蔽 ON で 3 の印が隠れ 2 は出て、OFF で 3 も出る(FT-2206)、(2) パノラマの表示でパノラマ 1 に入ると奥行きの画像が届き、ON で印の重ねの
+// 遮蔽 ON で 3 の円盤の内側の仕切りの点の画素が点群の深度で印より手前に出て(仕切りの色のまま)2 は床の点に隠れず、OFF で 3 も仕切りの点の上に描かれる(FT-2206)、(2) パノラマの表示でパノラマ 1 に入ると奥行きの画像が届き、ON で印の重ねの
 // canvas の 3 の円盤の中心の画素が透明(画素ごとに隠れる)で 2 の中心には色があり、OFF で両方に色がある(FT-2207)、(3) パノラマの表示で POI にカーソルを載せると名札、クリックで選んで名札が残り、仕切りの向こうの visibility_check の POI は
 // 描かず当たりにも使わない(FT-2209)、を見る。
 import { expect, test } from '@playwright/test';
 import type { PanoViewProbe } from '../src/shared/test-probe.ts';
-import { MAP_SHIFT, MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
+import { MAP_COLORS, MAP_SHIFT, MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
 import type { PoiCatalog } from './fake-ivion/poi.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { AppHandle } from './support/app.ts';
@@ -88,6 +88,53 @@ const overlayAlpha = (a: AppHandle, points: readonly { x: number; y: number }[])
     return pts.map((p) => ctx.getImageData(Math.round(p.x * k), Math.round(p.y * k), 1, 1).data[3]!);
   }, points);
 
+/** 円盤(CSS の px の中心・半径)の外接の四角の画素の、3D 表示の canvas の上に印の重ねの canvas を重ねた見えている色と、重ねの不透明度。 */
+type DiscPixels = { rgb: number[][]; overlay: number[]; x0: number; y0: number; w: number; k: number };
+const snapDisc = (a: AppHandle, d: { x: number; y: number; r: number }): Promise<DiscPixels> =>
+  a.page.evaluate(async (d) => {
+    const read = async (id: string) => {
+      const c = document.querySelector<HTMLCanvasElement>(`[data-testid="${id}"]`)!;
+      const img = new Image();
+      img.src = c.toDataURL('image/png');
+      await img.decode();
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.canvas.width = c.width;
+      ctx.canvas.height = c.height;
+      ctx.drawImage(img, 0, 0);
+      return { data: ctx.getImageData(0, 0, c.width, c.height).data, w: c.width, k: c.width / c.getBoundingClientRect().width };
+    };
+    const main = await read('view-canvas');
+    const over = await read('mark-canvas');
+    const k = main.k;
+    const x0 = Math.floor((d.x - d.r) * k);
+    const y0 = Math.floor((d.y - d.r) * k);
+    const x1 = Math.floor((d.x + d.r) * k);
+    const out = { rgb: [] as number[][], overlay: [] as number[], x0, y0, w: x1 - x0 + 1, k };
+    for (let y = y0; y <= (d.y + d.r) * k; y++)
+      for (let x = x0; x <= x1; x++) {
+        const i = (y * main.w + x) * 4;
+        const al = over.data[i + 3]! / 255;
+        out.rgb.push([0, 1, 2].map((j) => over.data[i + j]! * al + main.data[i + j]! * (1 - al)));
+        out.overlay.push(over.data[i + 3]!);
+      }
+    return out;
+  }, d);
+
+/** px の中で pred が真の画素のうち、上下左右も真のもの(点の内側)の CSS の px の位置(無ければ null)。 */
+function interiorPixel(px: DiscPixels, pred: (i: number) => boolean): { x: number; y: number } | null {
+  for (let i = 0; i < px.rgb.length; i++) {
+    const cx = i % px.w;
+    if (cx === 0 || cx === px.w - 1) continue;
+    if (![i, i - 1, i + 1, i - px.w, i + px.w].every((j) => j >= 0 && j < px.rgb.length && pred(j))) continue;
+    return { x: (px.x0 + cx + 0.5) / px.k, y: (px.y0 + Math.floor(i / px.w) + 0.5) / px.k };
+  }
+  return null;
+}
+
+/** mask(遮蔽 OFF で重ねに円盤が描かれた画素)の中で、色 rgb(±tol)の画素の数。 */
+const countMasked = (px: DiscPixels, mask: DiscPixels, rgb: readonly number[], tol: number): number =>
+  px.rgb.filter((c, i) => mask.overlay[i]! > 0 && c.every((v, j) => Math.abs(v - rgb[j]!) <= tol)).length;
+
 /** 口 V の markers のパノラマ 2 と 3 の円盤の中心の、印の重ねの不透明度 [2, 3]。 */
 async function centerAlphas(a: AppHandle): Promise<[number, number]> {
   const m = (await panoProbe(a)).markers;
@@ -103,7 +150,25 @@ const setOcclusion = async (a: AppHandle, on: boolean): Promise<void> => {
   await expect(box).toBeChecked({ checked: on });
 };
 
-test('FT-2206 点群の表示 遮蔽 ON で仕切りの向こうの印が隠れ、手前の印は出て、OFF で全部出る', async () => {
+/** 遮蔽 ON で、隠れた印 3 の中心はホバーが null でクリックしても state() が変わらず、手前の印 2 の中心はホバーが 2(詳細設計 §21.4.17)。 */
+async function expectHiddenNotHit(a: AppHandle, m2: { x: number; y: number }, m3: { x: number; y: number }, state: () => Promise<string>): Promise<void> {
+  const view = (await a.testId('view-canvas').boundingBox())!;
+  await a.page.mouse.move(view.x + 5, view.y + view.height - 5);
+  await a.page.mouse.move(view.x + m3.x, view.y + m3.y, { steps: 3 });
+  await a.page.waitForTimeout(500);
+  expect((await panoProbe(a)).hover, '隠れた印 3 にホバーが当たる').toBeNull();
+  const before = await state();
+  await a.page.mouse.down();
+  await a.page.mouse.up();
+  await a.page.waitForTimeout(1_500);
+  expect(await state(), '隠れた印 3 のクリックで移る').toBe(before);
+  await a.page.mouse.move(view.x + m2.x, view.y + m2.y, { steps: 3 });
+  await expect.poll(async () => (await panoProbe(a)).hover, { message: '見えている印 2 にホバーが当たらない' }).toBe(2);
+  await a.page.mouse.move(view.x + 5, view.y + view.height - 5, { steps: 3 });
+  await expect.poll(async () => (await panoProbe(a)).hover).toBeNull();
+}
+
+test('FT-2206 点群の表示 遮蔽 ON で仕切りの向こうの印の画素だけが点群の深度で描かれず手前の印は描かれ、OFF で両方描かれる', async () => {
   test.setTimeout(6 * 60_000);
   const a = await openPartition('ft-2206');
   await enterPano1(a);
@@ -112,14 +177,53 @@ test('FT-2206 点群の表示 遮蔽 ON で仕切りの向こうの印が隠れ�
   await expect.poll(async () => (await panoProbe(a)).kind).toBe('cloud');
   await a.waitSettled();
   await setOcclusion(a, true);
-  await expect.poll(async () => (await panoProbe(a)).occluded, { message: '仕切りの向こうの印 3 が隠れない' }).toEqual([3]);
+  await expect.poll(async () => (await panoProbe(a)).cloudDepth, { message: '点群の深度で隠さない' }).toBe(true);
+  await a.waitSettled();
   let p = await panoProbe(a);
-  expect(p.shown).toContain(2);
-  expect(p.shown).not.toContain(3);
-  expect(p.markers.some((m) => m.imageId === 3), '隠れた印は当たりにも使わない').toBe(false);
+  expect(p.occluded).toEqual([]);
+  expect(p.shown).toEqual(expect.arrayContaining([2, 3]));
+  expect(p.markers.some((m) => m.imageId === 3), '印 3 を当たりから外さない').toBe(true);
+  // 印 3 の円盤の画素のうち仕切りの点の色がそのまま見える画素(点群の深度で印より手前)と、印 2 の円盤の画素のうち床の点に白の円盤(0.5)が
+  // 重なった色の画素(床の点は寄せ 0.3 m で印を隠さない)を、遮蔽 OFF の重ねに円盤が描かれた画素の中で数える。
+  const FLOOR_UNDER_DISC = [192, 192, 192] as const;
+  const m2 = p.markers.find((x) => x.imageId === 2)!;
+  const m3 = p.markers.find((x) => x.imageId === 3)!;
+  const on2 = await snapDisc(a, m2);
+  const on3 = await snapDisc(a, m3);
+  expect([...on2.overlay, ...on3.overlay].filter((v) => v > 0), '合成の間は重ねの canvas は透明').toEqual([]);
   await a.shot('cloud-on');
   await setOcclusion(a, false);
-  await expect.poll(async () => (await panoProbe(a)).shown.includes(3)).toBe(true);
+  await expect.poll(async () => (await panoProbe(a)).cloudDepth).toBe(false);
+  await expect.poll(async () => (await snapDisc(a, m3)).overlay.filter((v) => v > 0).length, { message: 'OFF で印 3 を重ねに描かない' }).toBeGreaterThan(0);
+  const off2 = await snapDisc(a, m2);
+  const off3 = await snapDisc(a, m3);
+  const disc3 = off3.overlay.filter((v) => v > 0).length;
+  const r = {
+    on3: countMasked(on3, off3, MAP_COLORS.partition, 6),
+    off3: countMasked(off3, off3, MAP_COLORS.partition, 6),
+    on2: countMasked(on2, off2, FLOOR_UNDER_DISC, 6),
+    off2: countMasked(off2, off2, FLOOR_UNDER_DISC, 6),
+    disc3,
+  };
+  console.log(`FT-2206: ${JSON.stringify(r)}`);
+  expect(r.on3, '遮蔽 ON で仕切りの向こうの印 3 が仕切りの点で隠れない').toBeGreaterThan(disc3 * 0.03);
+  expect(r.off3, 'OFF で印 3 が仕切りの点に隠れる').toBe(0);
+  expect(r.off2, '床の点の上に印 2 が重なった画素が無い').toBeGreaterThan(0);
+  expect(r.on2, '遮蔽 ON で手前の印 2 が床の点に隠れる').toBeGreaterThanOrEqual(r.off2 * 0.9);
+  // 当たり: 印 3 の円盤の中で仕切りの点が手前に出ている画素(遮蔽 ON の見た目で仕切りの色)は当たらず、点の隙間(円盤が見えている)は 3 に当たる。
+  const isPart = (c: number[]) => c.every((v, j) => Math.abs(v - MAP_COLORS.partition[j]!) <= 6);
+  const hidden3 = interiorPixel(on3, (i) => off3.overlay[i]! > 0 && isPart(on3.rgb[i]!));
+  const shown3 = interiorPixel(on3, (i) => off3.overlay[i]! > 0 && !isPart(on3.rgb[i]!) && !isPart(off3.rgb[i]!));
+  expect(hidden3, '仕切りの点に隠れた画素が無い').not.toBeNull();
+  expect(shown3, '印 3 の見えている画素が無い').not.toBeNull();
+  await setOcclusion(a, true);
+  await expect.poll(async () => (await panoProbe(a)).cloudDepth).toBe(true);
+  await a.waitSettled();
+  await expectHiddenNotHit(a, m2, hidden3!, async () => JSON.stringify((await panoProbe(a)).position));
+  const view = (await a.testId('view-canvas').boundingBox())!;
+  await a.page.mouse.move(view.x + shown3!.x, view.y + shown3!.y, { steps: 3 });
+  await expect.poll(async () => (await panoProbe(a)).hover, { message: '印 3 の見えている画素に当たらない' }).toBe(3);
+  await a.page.mouse.move(view.x + 5, view.y + view.height - 5, { steps: 3 });
   p = await panoProbe(a);
   expect(p.occluded).toEqual([]);
   await a.shot('cloud-off');
@@ -142,12 +246,23 @@ test('FT-2207 パノラマの表示 奥行きの画像が届き、遮蔽 ON で�
   console.log(`FT-2207 ON: 印 2 の中心の不透明度 ${a2}・印 3 ${a3}`);
   expect(a2, '手前の印 2 の中心の画素が描かれない').toBeGreaterThan(0);
   await a.shot('pano-on');
+  {
+    const m = (await panoProbe(a)).markers;
+    await expectHiddenNotHit(a, m.find((x) => x.imageId === 2)!, m.find((x) => x.imageId === 3)!, async () => String((await panoProbe(a)).currentId));
+  }
   await setOcclusion(a, false);
   await expect.poll(async () => (await panoProbe(a)).depthSphere).toBe(false);
   await expect.poll(async () => (await centerAlphas(a))[1], { message: 'OFF で印 3 の中心の画素が描かれない' }).toBeGreaterThan(0);
   [a2, a3] = await centerAlphas(a);
   console.log(`FT-2207 OFF: 印 2 の中心の不透明度 ${a2}・印 3 ${a3}`);
   expect(a2).toBeGreaterThan(0);
+  {
+    // 遮蔽 OFF は今までどおり印 3 にも当たる。
+    const view = (await a.testId('view-canvas').boundingBox())!;
+    const m3 = (await panoProbe(a)).markers.find((x) => x.imageId === 3)!;
+    await a.page.mouse.move(view.x + m3.x, view.y + m3.y, { steps: 3 });
+    await expect.poll(async () => (await panoProbe(a)).hover, { message: 'OFF で印 3 にホバーが当たらない' }).toBe(3);
+  }
   p = await panoProbe(a);
   expect(p.occluded).toEqual([]);
   await a.shot('pano-off');
