@@ -1,4 +1,4 @@
-// 機能試験 FT-400〜FT-421(test-functional/crop.yml。点群のクロップ表示)。FT-422 は POI の表示が無いので流さない。
+// 機能試験 FT-400〜FT-421・FT-423(test-functional/crop.yml。点群のクロップ表示)。FT-422 は POI の表示が無いので流さない。
 // 3D の見た目は SwiftShader(ソフトウェア描画)のスクリーンショットで判定する。共通の手順は test-functional.md §2.7。
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -1041,4 +1041,23 @@ test('FT-421b(参考) 縮退しない視点で axis:z を動かしたときの�
   log('FT-421b', { n, trail, box: r3(box), zLo: lo(box, 2), s });
   expect.soft(lo(box, 2)).toBeGreaterThan(16);
   expect.soft(s).toMatchObject({ red: 0, green: 0, cropping: 1, drawn: 0, failed: 0, notice: 0 });
+});
+
+test('FT-423 3D 表示の右上の「クロップ」のボタンで入切でき、右パネルのスイッチと同じ状態を示す', async () => {
+  const app = await fresh('FT-423');
+  await opened(app, 'Alpha 現場');
+  const btn = app.testId('view-crop');
+  const read = async () => ({ enabled: await btn.isEnabled(), pressed: await btn.getAttribute('aria-pressed'), cropping: await app.testId('view-cropping').count(), toggle: await app.testId('crop-toggle').isChecked() });
+  const before = await read();
+  await btn.click();
+  await app.testId('view-cropping').waitFor();
+  const on = await read();
+  await app.shot('on');
+  await btn.click();
+  await app.waitSettled();
+  const off = await read();
+  log('FT-423', { before, on, off });
+  expect.soft(before).toEqual({ enabled: true, pressed: 'false', cropping: 0, toggle: false });
+  expect.soft(on).toEqual({ enabled: true, pressed: 'true', cropping: 1, toggle: true });
+  expect.soft(off).toEqual({ enabled: true, pressed: 'false', cropping: 0, toggle: false });
 });
