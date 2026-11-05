@@ -123,35 +123,35 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-2207
-    title: パノラマの表示で、今のパノラマの奥行きの画像が届き、遮蔽 ON で仕切りの向こうの印が隠れ、OFF で出る
+    title: パノラマの表示で、今のパノラマの奥行きの画像が届き、遮蔽 ON で仕切りの向こうの印の画素だけが描かれず手前の印の画素は描かれ、OFF で両方描かれる
     origin: agent
     status: active
     priority: high
     req_ref: "AC-1007, AC-1009"
-    design_ref: "functional-design.md §20.5.12"
+    design_ref: "functional-design.md §20.5.12、detailed-design.md §21.4.16"
     precondition: "接続先: 偽。仕切りの地図棟(§2.12)を開き、落ち着くまで待つ。"
     steps:
-      - "marker-occlusion を入れ、パノラマ 1 の撮影位置へ動いて view-kind-pano で入り、+x のやや下を向き、口 V の depthImageId・occluded・shown を読み、画面を残す。"
-      - "marker-occlusion を切り、口 V を読み、画面を残す。"
+      - "marker-occlusion を入れ、パノラマ 1 の撮影位置へ動いて view-kind-pano で入り、+x のやや下を向き、口 V の depthImageId・depthSphere・occluded・shown・markers を読み、印の重ねの canvas(mark-canvas)の、markers のパノラマ 2 と 3 の円盤の中心の画素の不透明度を読み、画面を残す。"
+      - "marker-occlusion を切り、口 V と同じ 2 つの画素を読み、画面を残す。"
     expected:
-      - "depthImageId が 1、occluded が [3]、shown に 1 と 2 がある。"
-      - "shown に 3 が戻り、occluded が空。"
+      - "depthImageId が 1、depthSphere が真、occluded が空、shown に 1・2・3 があり markers に 3 がある(当たりから外さない)。3 の中心の画素は透明(不透明度 0)、2 の中心の画素は不透明度が 0 より大きい。"
+      - "depthSphere が偽、occluded が空。2 と 3 の中心の画素がどちらも不透明度が 0 より大きい。"
     cleanup: "§2.6"
 
   - id: FT-2208
-    title: 実 IVION の RVCテスト２で、パノラマの奥行きの画像が届き、遮蔽 ON で壁の向こうの印が隠れる
+    title: 実 IVION の RVCテスト２で、パノラマの奥行きの画像が届き、遮蔽 ON で壁の向こうの印の画素が描かれない
     origin: agent
     status: active
     priority: high
     req_ref: "AC-1009"
-    design_ref: "functional-design.md §20.5.12"
+    design_ref: "functional-design.md §20.5.12、detailed-design.md §21.4.16"
     precondition: "接続先: 実 IVION kke(dev-site-vantage)。読み取りだけ。"
     steps:
-      - "ログインして RVCテスト２を開き、点群が描かれるまで待つ。右パネルの「表示」の marker-occlusion を入れ、view-kind-pano で入り、口 V の depthImageId が currentId になるまで待って shown と occluded を読み、画面を残す。"
-      - "marker-occlusion を切り、口 V を読み、画面を残す。"
+      - "ログインして RVCテスト２を開き、点群が描かれるまで待つ。右パネルの「表示」の marker-occlusion を入れ、view-kind-pano で入り、口 V の depthImageId が currentId になるまで待って depthSphere・occluded・markers を読み、印の重ねの canvas の、画面の中の円盤の中心の画素の不透明度を数え、画面を残す。"
+      - "marker-occlusion を切り、口 V と同じ画素を数え、画面を残す。"
     expected:
-      - "depthImageId が currentId で、occluded が 1 つ以上。"
-      - "occluded が空。"
+      - "depthImageId が currentId、depthSphere が真、occluded が空。中心の画素が透明の円盤が 1 つ以上ある。"
+      - "depthSphere が偽。中心の画素が透明の円盤の数が遮蔽 ON より少ない。"
     cleanup: "§2.6"
 
   - id: FT-2209

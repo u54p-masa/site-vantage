@@ -433,9 +433,11 @@ export interface PanoViewProbe {
   readonly hover: number | null;
   /** 3D 表示に出しているグループ(base の画像 ID。近い順。画面の外のものも含む。機能設計 §20.5.11)。 */
   readonly shown: readonly number[];
-  /** 遮蔽で隠したグループ(base の画像 ID。詳細設計 §21.4.16)と、奥行きの画像を持っているパノラマ。 */
+  /** 遮蔽で隠したグループ(base の画像 ID。点群の表示だけ。パノラマの表示は画素ごとに隠すので空。詳細設計 §21.4.16)と、奥行きの画像を持っているパノラマ。 */
   readonly occluded: readonly number[];
   readonly depthImageId: number | null;
+  /** パノラマの表示で奥行きの球(画素ごとの遮蔽の深度)を描いているか。 */
+  readonly depthSphere: boolean;
   /** ホバーしているサブマーカーの画像 ID。 */
   readonly hoverSub: number | null;
   readonly decor: boolean;

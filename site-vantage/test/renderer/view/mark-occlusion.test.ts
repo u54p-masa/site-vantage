@@ -1,6 +1,6 @@
 // mark-occlusion.ts(詳細設計 §21.4.16、機能設計 §20.5.12。単体試験仕様 test-unit/pano-marks.yml)。
 import { describe, expect, it } from 'vitest';
-import { MARK_OCCLUDE_BIAS_M, depthToward, hiddenByDepth, hiddenByHit, poseKey } from '../../../src/renderer/view/mark-occlusion.ts';
+import { MARK_OCCLUDE_BIAS_M, depthMeters, depthToward, hiddenByDepth, hiddenByHit, poseKey } from '../../../src/renderer/view/mark-occlusion.ts';
 import { equirectPosition } from '../../../src/shared/pano-geometry.ts';
 
 /** 8 × 4 の奥行きの画像。全部 v mm、(x, y) の 1 画素だけ w mm。 */
@@ -40,5 +40,14 @@ describe('UT-4336 hiddenByDepth と hiddenByHit は物が印より 0.3 m を超�
     expect(poseKey([1.0004, 2, 3], 10.004, -5, 60, 7)).toBe(poseKey([1.0001, 2, 3], 10.001, -5, 60, 7));
     expect(poseKey([1, 2, 3], 10, -5, 60, 7)).not.toBe(poseKey([1, 2, 3], 10, -5, 60, 8));
     expect(poseKey([1, 2, 3], 10, -5, 60, 7)).not.toBe(poseKey([1.01, 2, 3], 10, -5, 60, 7));
+  });
+});
+
+describe('UT-4341 depthMeters は奥行きの画像の mm を同じ並びの m にし、値なし(0)は 0 のまま', () => {
+  it('3 × 2 の mm を同じ添字の m にする', () => {
+    const out = depthMeters({ mm: Uint16Array.from([0, 1, 1000, 2500, 65535, 0]) });
+    expect(out).toBeInstanceOf(Float32Array);
+    expect(out.length).toBe(6);
+    expect(Array.from(out)).toEqual([0, Math.fround(0.001), 1, 2.5, Math.fround(65.535), 0]);
   });
 });

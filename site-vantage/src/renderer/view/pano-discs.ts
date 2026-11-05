@@ -1,7 +1,8 @@
 // 3D 表示のパノラマの印(詳細設計 §21.4.13、機能設計 §20.5.9)。mmview2 の高さ別表示のパノラマのグルーピングの印を写す
 // (height-markers.service.ts の createGroupMarker・showSubMarkersFor・createSubMarkerSphere / Icon / Line・getCameraIconTexture)。
 // グループの円盤(白・半径 0.4 m)を床の z + 0.01 m に置き、ホバーしたグループにだけ帯ごとのサブマーカー(帯の色の小さい円盤)を扇状に出し、
-// サブマーカーごとに撮影位置へ半透明の球・カメラのアイコン・グループの円盤の面までの垂線を出す。どれも深度を見ない(遮られても描く)。
+// サブマーカーごとに撮影位置へ半透明の球・カメラのアイコン・グループの円盤の面までの垂線を出す。既定は深度を見ない(遮られても描く)。
+// パノラマの表示で遮蔽 ON の間だけ setDepthTest(true) で全部の材質の depthTest を入れ、奥行きの球(pano-depth-sphere.ts)の深度で画素ごとに隠す(詳細設計 §21.4.16)。
 // 描くたびに円盤の画面の半径が 4 px を下回らないよう、グループの円盤とその上のサブマーカーを拡大する。
 // 印は点群と別の重ねの canvas(mark-overlay.ts)のシーンに置く。three の配線なので単体試験のカバレッジに数えない(式は pano-groups.ts・height-band.ts)。
 import { CanvasTexture, Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, type OrthographicCamera, type PerspectiveCamera, type Scene, SphereGeometry, Sprite, SpriteMaterial } from 'three';
@@ -80,6 +81,8 @@ export class PanoDiscs {
   #subs: SubEntry[] = [];
   #hoverSub: number | null = null;
   #layout = subLayout(1, DISC_RADIUS_M);
+  /** 材質の深度の比較(パノラマの表示で遮蔽 ON の間だけ真)。 */
+  #depthTest = false;
 
   constructor(scene: Scene) {
     this.group.name = 'pano-marks';
@@ -97,7 +100,7 @@ export class PanoDiscs {
     }
     this.#visible = visible;
     this.#entries = groups.map((group) => {
-      const mesh = new Mesh(this.#geometry, new MeshBasicMaterial({ ...decor, color: MARK_STYLE.groupColor, opacity: MARK_STYLE.groupOpacity }));
+      const mesh = new Mesh(this.#geometry, new MeshBasicMaterial({ ...decor, depthTest: this.#depthTest, color: MARK_STYLE.groupColor, opacity: MARK_STYLE.groupOpacity }));
       // 円柱の軸(y)をサイトの z へ向けて水平の円盤にする。
       mesh.rotation.x = Math.PI / 2;
       mesh.position.set(group.base.camera[0], group.base.camera[1], group.base.floorZ + DISC_LIFT_M);
@@ -112,6 +115,14 @@ export class PanoDiscs {
       this.#expand(again);
       this.#setHoverSub(this.#subs.some((s) => s.pano.imageId === hoverSub) ? hoverSub : null);
     }
+  }
+
+  /** 全部の材質の深度の比較を入れ切りする(後から作るサブマーカーにも当てる。depthWrite は偽のまま)。 */
+  setDepthTest(on: boolean): void {
+    if (on === this.#depthTest) return;
+    this.#depthTest = on;
+    for (const e of this.#entries) e.mesh.material.depthTest = on;
+    for (const s of this.#subs) for (const m of [s.disc.material, s.sphere.material, s.icon.material, s.line.material]) m.depthTest = on;
   }
 
   get count(): number {
@@ -165,21 +176,21 @@ export class PanoDiscs {
     this.#subs = entries.map((pano, i) => {
       const color = new Color(HEIGHT_COLORS[pano.band]);
       const [sx, sy] = subCenter(0, 0, L.orbit, subAngle(i, n));
-      const disc = new Mesh(new CylinderGeometry(L.radius, L.radius, L.thickness, 16), new MeshBasicMaterial({ ...decor, color, opacity: MARK_STYLE.subOpacity }));
+      const disc = new Mesh(new CylinderGeometry(L.radius, L.radius, L.thickness, 16), new MeshBasicMaterial({ ...decor, depthTest: this.#depthTest, color, opacity: MARK_STYLE.subOpacity }));
       disc.rotation.x = Math.PI / 2;
       disc.renderOrder = MARK_ORDER.sub;
       const [cx, cy, cz] = pano.camera;
-      const sphere = new Mesh(new SphereGeometry(L.sphereRadius, 24, 16), new MeshBasicMaterial({ ...decor, color, opacity: MARK_STYLE.sphereOpacity }));
+      const sphere = new Mesh(new SphereGeometry(L.sphereRadius, 24, 16), new MeshBasicMaterial({ ...decor, depthTest: this.#depthTest, color, opacity: MARK_STYLE.sphereOpacity }));
       sphere.position.set(cx, cy, cz);
       sphere.renderOrder = MARK_ORDER.sphere;
-      const icon = new Sprite(new SpriteMaterial({ ...decor, map: this.#iconTexture, color }));
+      const icon = new Sprite(new SpriteMaterial({ ...decor, depthTest: this.#depthTest, map: this.#iconTexture, color }));
       icon.scale.set(L.iconSize, L.iconSize, 1);
       // mmview2 と同じく球と同じ撮影位置に置く。
       icon.position.set(cx, cy, cz);
       icon.renderOrder = MARK_ORDER.icon;
       const span = lineSpan(cz, planeZ, L.sphereRadius);
       const length = Math.abs(span.to - span.from);
-      const line = new Mesh(new CylinderGeometry(L.lineRadius, L.lineRadius, length, 8), new MeshBasicMaterial({ ...decor, color, opacity: MARK_STYLE.lineOpacity }));
+      const line = new Mesh(new CylinderGeometry(L.lineRadius, L.lineRadius, length, 8), new MeshBasicMaterial({ ...decor, depthTest: this.#depthTest, color, opacity: MARK_STYLE.lineOpacity }));
       line.rotation.x = Math.PI / 2;
       line.position.set(cx, cy, (span.from + span.to) / 2);
       line.renderOrder = MARK_ORDER.line;

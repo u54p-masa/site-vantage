@@ -498,7 +498,7 @@ export function groupsKey(groups: readonly PanoGroup[]): string;
 - Viewport は `PanoViewService.marks()` と `DollhouseService.floors()` を渡す。
 - 2D 地図(`<sv-floor-map>`)の印の間引きは変えない(出している階のパノラマ全部を `thinMarkers` に渡す。§21.4.10)。
 
-#### 21.4.16. ロケーションマーカーの遮蔽(`mark-occlusion.ts`・`nvr-depth.ts`・`viewer:pano-depth`)
+#### 21.4.16. ロケーションマーカーの遮蔽(`mark-occlusion.ts`・`pano-depth-sphere.ts`・`nvr-depth.ts`・`viewer:pano-depth`)
 
 機能設計 §20.5.12 を実装する。
 
@@ -520,6 +520,18 @@ export function depthToward(depth, quaternion, origin, point): number | null; //
 export function hiddenByDepth(depth, quaternion, origin, point, bias?): boolean;
 export function hiddenByHit(eye, point, hit: Vec3 | null, bias?): boolean;
 export function poseKey(position, yaw, pitch, fov, version): string; // mm・0.01° に丸めた視点と描いている点の版
+export function depthMeters(depth): Float32Array; // 奥行きの画像の mm を同じ並び(行 0 が上 = 緯度 +90°)の m にする。0(値なし)は 0
+
+// src/renderer/view/pano-depth-sphere.ts(three と WebGL の配線。単体試験のカバレッジに数えない)
+export const PANO_DEPTH_SPHERE_RENDER_ORDER = -10;
+export class PanoDepthSphere {
+  constructor(scene: Pick<Scene, 'add'>);
+  setDepth(depth: ViewPanoDepth | null): void;          // depthMeters を DataTexture(RedFormat・FloatType・NearestFilter・flipY 偽)にする
+  setPano(position: Vec3Tuple, quaternion: QuatTuple): void; // 撮影位置と向き(シェーダへは向きの逆)
+  place(position: Vec3Tuple, radius: number): void;    // 球の中心と半径(視点の位置、近平面と遠平面の間)
+  visible: boolean;                                     // 奥行きがあるときだけ真にできる
+  dispose(): void;
+}
 ```
 
 - `ViewerService.panoDepth(request)`: `panoImage` と同じく一覧・目次を引き、奥行きの段(段 4 の範囲)だけを写真の段と同じ順(メモリ → PIN → ディスクキャッシュ → IVION。§43.4.2)で読んで `depthMmFromTiles` を返す(main の中で解く。worker を使わない。1,024 × 512 で数 ms)。`readNvrDepth`(メッシュ化の奥行きのタイル)は今も null のまま(呼び手の切り替えは別の作業)。
@@ -527,9 +539,12 @@ export function poseKey(position, yaw, pitch, fov, version): string; // mm・0.0
 - `PanoViewService.open`: 入った後に `viewerPanoDepth({ handle, imageId })` を細かい写真と並べて求め、世代と今のパノラマが同じなら `PanoViewPort.setDepth(imageId, r.ok ? r.value : null)`。
 - `PanoViewController`:
   - `setOcclusion(on)`(Viewport が設定の effect で呼ぶ)・`setDepth(imageId, depth)`(今のパノラマと違う ID は捨てる)・`panoHidden(point)`(POI 用)。
-  - `#select()`(§21.4.15)の後、遮蔽 ON なら `#hiddenOf(選んだ組)` を除いて `PanoDiscs.setGroups` へ渡す。組の鍵は除いた後の組で作る。
-  - `#hiddenOf`: パノラマの表示は今のパノラマの奥行きが届いていれば `hiddenByDepth(depth, 今の quaternion, 今の撮影位置, 円盤の中心)`。点群の表示は、`navigator.moving` の間は前の結果を返して 150 ms 後に重ねを描き直させ、止まっていれば `poseKey(視点, view.drawnVersion)` と組の鍵が前と同じなら前の結果、違えばグループごとに `projectPoint(円盤の中心)` の画素で `pickAt` して `hiddenByHit`。
-  - 試験の口: `occludedGroups`(隠したグループ)・`depthImageId`。口 V の `occluded`・`depthImageId`。
+  - `#select()`(§21.4.15)の後、点群の表示で遮蔽 ON なら `#hiddenOf(選んだ組)` を除いて `PanoDiscs.setGroups` へ渡す。組の鍵は除いた後の組で作る。パノラマの表示では除かない(画素ごとに隠すので、組は選んだまま。当たりも全部)。
+  - パノラマの表示の画素ごとの遮蔽: `PanoDepthSphere` を印の重ね(`MarkOverlay.scene`)に置き、重ねの `beforeRender` で、遮蔽 ON・パノラマの表示・今のパノラマの奥行きが届いているときだけ `visible` を真にして `place(視点の位置, (near + far) / 2)`(写真の球と同じ置き方)。`PanoDiscs.setDepthTest(on)` に「遮蔽 ON かつパノラマの表示」を渡す(グループの円盤・サブマーカー・球・アイコン・垂線の材質の `depthTest`。`depthWrite` は偽のまま。後から作るサブマーカーにも当てる)。`setDepth`・`enter` で奥行きの球へ奥行きと撮影位置・向きを渡す(違うパノラマの奥行きは渡さない)。
+  - 奥行きの球のシェーダ: 頂点は写真の球と同じ。断片で、撮影位置から断片の位置への方向 d を向きの逆で局所へ戻し、写真の球と同じ正距円筒の式で奥行きのテクスチャを引く(m)。0 なら `discard`、在れば点 = 撮影位置 + d × (m + `MARK_OCCLUDE_BIAS_M`) を `uViewProj`(描く直前の `onBeforeRender` でカメラの `projectionMatrix × matrixWorldInverse`)で写し、`gl_FragDepth = ndc.z × 0.5 + 0.5`(0〜1 に収める)。材質は `colorWrite: false`・`depthWrite: true`・`depthTest: true`・`depthFunc: AlwaysDepth`(深度の比較を切ると WebGL は深度も書かないため)・`side: BackSide`・不透明(印の半透明の列より先に描く)。描く順 `PANO_DEPTH_SPHERE_RENDER_ORDER`。
+  - 重ねの renderer は深度バッファを持ち(`WebGLRenderer` の既定)、`autoClear` で描くたびに色と深度を消す。カメラは 3D 表示と同じ `engine.activeCamera`(近平面・遠平面も同じ)。
+  - `#hiddenOf`: 点群の表示は、`navigator.moving` の間は前の結果を返して 150 ms 後に重ねを描き直させ、止まっていれば `poseKey(視点, view.drawnVersion)` と組の鍵が前と同じなら前の結果、違えばグループごとに `projectPoint(円盤の中心)` の画素で `pickAt` して `hiddenByHit`。
+  - 試験の口: `occludedGroups`(点群の表示で隠したグループ。パノラマの表示では空)・`depthImageId`・`depthSphere`(奥行きの球を描いているか)。口 V の `occluded`・`depthImageId`・`depthSphere`。
   - 奥行きが届いた・入ったときに `deps.poisChanged()`(Viewport は `SiteViewController.refreshPois()`)。
 - `PanoViewController` の入力: パノラマの表示の間、押していない `pointermove` で印を広げていなければ `events.poiPointer({ kind: 'hover', x, y })`(広げていれば `leave`)、印の外のクリックで `events.poiPointer({ kind: 'click', x, y })`。Viewport は `SiteViewController.panoPoiPointer(note)` へ渡す(パノラマの表示の間だけ `#pick` の当たりで POI の聞き手へ hover / click / leave を出す)。
 - `SiteViewController`: `setPanoHidden(fn)`(Viewport が `PanoViewController.panoHidden` を渡す)・`refreshPois()`。パノラマの表示の間は、`occlude` の POI のうち `fn(location)` が真のものを `#drawPois` の列から除き、`#poiHidden` も同じ判定で当たりから外す(点群の表示はこれまでどおり点群の拾い)。
@@ -560,6 +575,7 @@ export function poseKey(position, yaw, pitch, fov, version): string; // mm・0.0
 | `MARK_ORDER` | 垂線 0.3・球 0.5・アイコン 0.6・グループ 1・サブ 100 | pano-discs.ts |
 | `LOAD_RENDER_INTERVAL_MS` | 150(ms) | constants.ts |
 | `MARK_OCCLUDE_BIAS_M` | 0.3(m) | mark-occlusion.ts |
+| `PANO_DEPTH_SPHERE_RENDER_ORDER` | −10 | pano-depth-sphere.ts |
 | `NVR_DEPTH_FIRST` / `NVR_DEPTH_TILES` | 128 / 32 | nvr-depth.ts |
 | `MAP_HIT_PX` | 8 | floor-map-geom.ts |
 | `MAP_FIT_PAD_M` | 3(m) | floor-map-geom.ts |

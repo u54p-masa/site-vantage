@@ -237,6 +237,19 @@ cases:
     input: "3 m 先の点に奥行き 2.0・2.7・2.699 m・値なし。5 m 先の点に拾い 2・4.7・6 m・無し。視点の鍵の丸めと版"
     expected: "奥行きは 2.0 と 2.699 で隠れ、2.7・値なしは隠れない。拾いは 2 m だけ隠れる。0.0003 m の違いは同じ鍵、版・0.01 m の違いは別の鍵"
 
+  - id: UT-4341
+    type: blackbox
+    title: "depthMeters は奥行きの画像の mm を同じ並びの m にし、値なし(0)は 0 のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/mark-occlusion.ts の depthMeters"
+    design_ref: "detailed-design.md §21.4.16"
+    spec_file: site-vantage/test/renderer/view/mark-occlusion.test.ts
+    implemented: true
+    input: "3 × 2 の奥行き(mm: 0・1・1,000・2,500・65,535・0)"
+    expected: "長さ 6 の Float32Array で 0・0.001・1・2.5・65.535・0(添字は入力と同じ。行 0 が上)"
+
   - id: UT-4337
     type: blackbox
     title: "設定の markerOcclusion は真のときだけ真で読み、settings:update は真偽値だけを受けて残す"

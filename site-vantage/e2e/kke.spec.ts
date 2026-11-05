@@ -362,17 +362,36 @@ test('FT-2401 実 IVION のサイト RVCテスト２で地図の最初のタイ�
 });
 
 // 実 IVION の奥行きの画像と印の遮蔽の見本(FT-2208。機能設計 §20.5.12、2026-11-05)。読み取りだけ。パスワードの環境変数が無ければ skip する。
-// 遮蔽 ON でパノラマへ入り、今のパノラマの .nvr の奥行きの段が届いて、壁の向こうの印が隠れることを、隠した数と画面で残す。
-test('FT-2208 実 IVION のサイト RVCテスト２で、パノラマの奥行きの画像が届き、遮蔽 ON で壁の向こうの印が隠れる', async () => {
+// 遮蔽 ON でパノラマへ入り、今のパノラマの .nvr の奥行きの段が届いて奥行きの球を描き、壁の向こうの印の画素が描かれない(画素ごとに隠れる)ことを、
+// 画面の中の円盤の中心の画素が透明の数と画面で残す。
+test('FT-2208 実 IVION のサイト RVCテスト２で、パノラマの奥行きの画像が届き、遮蔽 ON で壁の向こうの印の画素が描かれない', async () => {
   test.setTimeout(10 * 60_000);
   const account = kkeAccount();
   test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
-  type Probe = { panoView(): { kind: string; currentId: number | null; shown: number[]; occluded: number[]; depthImageId: number | null } | null };
+  type Probe = { panoView(): { kind: string; currentId: number | null; shown: number[]; occluded: number[]; depthImageId: number | null; depthSphere: boolean; markers: { imageId: number; x: number; y: number }[] } | null };
   let app: AppHandle | null = null;
   try {
     app = await launchApp({ caseId: 'FT-2208', loopback: false });
     const a = app;
     const pano = () => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: Probe }).__siteVantageTestRenderer.panoView()!);
+    /** 画面の中の円盤の中心の、印の重ねの不透明度が 0 の数と、画面の中の円盤の数。 */
+    const hiddenCenters = () =>
+      a.page.evaluate(async () => {
+        const p = (globalThis as unknown as { __siteVantageTestRenderer: Probe }).__siteVantageTestRenderer.panoView()!;
+        const c = document.querySelector<HTMLCanvasElement>('[data-testid="mark-canvas"]')!;
+        const r = c.getBoundingClientRect();
+        const inside = p.markers.filter((m) => m.x >= 1 && m.y >= 1 && m.x < r.width - 1 && m.y < r.height - 1);
+        const img = new Image();
+        img.src = c.toDataURL('image/png');
+        await img.decode();
+        const k = c.width / r.width;
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        ctx.canvas.width = c.width;
+        ctx.canvas.height = c.height;
+        ctx.drawImage(img, 0, 0);
+        const hidden = inside.filter((m) => ctx.getImageData(Math.round(m.x * k), Math.round(m.y * k), 1, 1).data[3] === 0).length;
+        return { hidden, inside: inside.length };
+      });
     await loginKke(a, account!);
     await a.openSite(account!.site);
     await expect.poll(() => a.drawnPoints(), { timeout: 300_000 }).toBeGreaterThan(0);
@@ -383,14 +402,20 @@ test('FT-2208 実 IVION のサイト RVCテスト２で、パノラマの奥行�
     await a.testId('view-kind-pano').click();
     await expect.poll(async () => (await pano()).kind).toBe('pano');
     await expect.poll(async () => { const p = await pano(); return p.depthImageId !== null && p.depthImageId === p.currentId; }, { timeout: 180_000, message: '奥行きの画像が届かない' }).toBe(true);
+    await expect.poll(async () => (await pano()).depthSphere, { message: '奥行きの球を描かない' }).toBe(true);
     await a.page.waitForTimeout(3_000);
     const p = await pano();
-    console.log(`FT-2208: パノラマ ${p.currentId}・出した印 ${p.shown.length}・隠した印 ${p.occluded.length}`);
-    expect(p.shown.length + p.occluded.length).toBeGreaterThan(0);
-    expect(p.occluded.length, '壁の向こうの印が 1 つも隠れない').toBeGreaterThan(0);
+    const on = await hiddenCenters();
+    console.log(`FT-2208 ON: パノラマ ${p.currentId}・出した印 ${p.shown.length}・画面の中の円盤 ${on.inside}・中心が透明 ${on.hidden}`);
+    expect(p.occluded).toEqual([]);
+    expect(on.hidden, '壁の向こうの印の画素が 1 つも隠れない').toBeGreaterThan(0);
     await a.shot('pano-occlusion-on');
     await box.click();
-    await expect.poll(async () => (await pano()).occluded.length).toBe(0);
+    await expect.poll(async () => (await pano()).depthSphere).toBe(false);
+    await a.page.waitForTimeout(1_000);
+    const off = await hiddenCenters();
+    console.log(`FT-2208 OFF: 画面の中の円盤 ${off.inside}・中心が透明 ${off.hidden}`);
+    expect(off.hidden).toBeLessThan(on.hidden);
     await a.shot('pano-occlusion-off');
     expect(await a.blocked()).toBe(0);
     expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
