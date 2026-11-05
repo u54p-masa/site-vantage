@@ -52,6 +52,7 @@ function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: []
       return cameras.activeCamera;
     },
     setPlan: vi.fn((view, box) => cameras.setPlan(view, box)),
+    setCloudOrtho: (cam) => cameras.setCloudOrtho(cam),
     width: over.width ?? 200,
     height: over.height ?? 100,
     pixelRatio: 1,
@@ -100,7 +101,7 @@ function controllerHarness(chunk: HierarchyChunk = { nodes: rows(1), proxies: []
   const runFrame = (): void => {
     for (const cb of pendingFrames.splice(0)) cb(now);
   };
-  return { c, engine, nodes, scheduled, prepared, fatal, lost, restored, stats, advance: (ms: number) => (now += ms), runTo, runFrame, setLowered: (v: boolean) => (lowered = v) };
+  return { c, engine, cameras, nodes, scheduled, prepared, fatal, lost, restored, stats, advance: (ms: number) => (now += ms), runTo, runFrame, setLowered: (v: boolean) => (lowered = v) };
 }
 
 describe('SiteViewController', () => {
@@ -1285,5 +1286,130 @@ describe('UT-868 地図のドラッグの途中の箱は SiteViewController.setC
     h.c.setCrop(Y, true);
     expect(spy).toHaveBeenCalledExactlyOnceWith(Y, true);
     expect(h.c.navigator.camera).toEqual(cam);
+  });
+});
+
+// ---- 点群の表示の透視と平行投影の切り替え(詳細設計 §53.6。単体試験仕様 test-unit/projection.yml) ----
+
+const orthoOf = (h: ReturnType<typeof cropHarness>): number | undefined => h.c.navigator.camera?.orthoHeight;
+
+describe('UT-6309 setProjection(ortho) は一人称から視点を動かさずにオービットへ入り、見える高さを注視点の距離から決め、平行投影のカメラで描く', () => {
+  it('a. 一人称 b. オービット', () => {
+    const h = cropHarness();
+    h.c.setProjection('ortho');
+    expect(h.c.projection).toBe('ortho');
+    const s = h.c.navigator.state;
+    expect(s?.kind).toBe('orbit');
+    closeCam(h.c.navigator.camera, START);
+    const d = s?.kind === 'orbit' ? s.orbit.distance : NaN;
+    expect(orthoOf(h)).toBeCloseTo(2 * d * Math.tan(Math.PI / 6), 9);
+    expect(h.engine.activeCamera).toBe(h.cameras.orthoCamera);
+    expect(h.c.camera).toBe(h.cameras.orthoCamera);
+
+    const o = cropHarness();
+    o.c.setCamera('orbit', false);
+    const before = o.c.navigator.state;
+    o.c.setProjection('ortho');
+    expect(o.c.navigator.state).toBe(before);
+    expect(orthoOf(o)).toBeGreaterThan(0);
+  });
+});
+
+describe('UT-6310 setProjection(perspective) は動かしていなければ切り替える前の視点へ戻し、動かしていれば今の視点の一人称へ戻す', () => {
+  it('a. 動かさない b. ホイールで動かした c. オービットの種類', () => {
+    const h = cropHarness();
+    const before = h.c.navigator.state;
+    h.c.setProjection('ortho');
+    h.c.setProjection('perspective');
+    expect(h.c.navigator.state?.kind).toBe('firstPerson');
+    closeCam(h.c.navigator.camera, START);
+    expect(sameNavStateLike(h.c.navigator.state, before)).toBe(true);
+    expect(h.engine.activeCamera).toBe(h.cameras.camera);
+
+    const m = cropHarness();
+    m.c.setProjection('ortho');
+    m.c.navigator.wheel(100, 50, 100);
+    const moved = m.c.navigator.camera!;
+    m.c.setProjection('perspective');
+    expect(m.c.navigator.state?.kind).toBe('firstPerson');
+    closeCam(m.c.navigator.camera, { position: moved.position, yaw: moved.yaw, pitch: moved.pitch, fov: moved.fov });
+    expect(m.c.navigator.camera?.orthoHeight).toBeUndefined();
+
+    const o = cropHarness();
+    o.c.setCamera('orbit', false);
+    o.c.setProjection('ortho');
+    o.c.navigator.wheel(100, 50, 100);
+    o.c.setProjection('perspective');
+    expect(o.c.navigator.state?.kind).toBe('orbit');
+    expect(orthoOf(o)).toBeUndefined();
+  });
+});
+
+const sameNavStateLike = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+describe('UT-6311 平行投影の間は setCamera が種類を覚えるだけで、クロップを切ってもオービットのまま、全体を表示・fitSphere もオービットで置く', () => {
+  it('a. setCamera b. クロップを切る c. 全体を表示 d. fitSphere', () => {
+    const h = cropHarness();
+    h.c.setProjection('ortho');
+    const s = h.c.navigator.state;
+    h.c.setCamera('orbit', false);
+    h.c.setCamera('firstPerson', false);
+    expect(h.c.navigator.state).toBe(s);
+    expect(h.c.cameraKind).toBe('firstPerson');
+    h.c.setCrop(CROP_BOX);
+    expect(h.c.navigator.state?.kind).toBe('orbit');
+    expect(orthoOf(h)).toBeGreaterThan(0);
+    h.c.setCrop(null);
+    expect(h.c.navigator.state?.kind).toBe('orbit');
+    h.c.fitSite();
+    expect(h.c.navigator.state?.kind).toBe('orbit');
+    expect(orthoOf(h)).toBeGreaterThan(0);
+    h.c.fitSphere([4, 4, 4], 1);
+    const f = h.c.navigator.state;
+    expect(f?.kind).toBe('orbit');
+    if (f?.kind === 'orbit') close3(f.orbit.target, [4, 4, 4], 1e-6);
+  });
+});
+
+const close3 = (a: readonly number[], b: readonly number[], eps: number): void => a.forEach((v, i) => expect(Math.abs(v - b[i]!)).toBeLessThanOrEqual(eps));
+
+describe('UT-6312 パノラマの表示の間は透視で描き、点群の表示へ戻ると平行投影のオービットにする。平面図の間は平面図のカメラ', () => {
+  it('a. パノラマ b. 平面図', () => {
+    const h = cropHarness();
+    h.c.setProjection('ortho');
+    const look = { position: [2, 2, 1.5] as [number, number, number], yaw: 10, pitch: -5, fov: 60 };
+    h.c.setLook(look);
+    h.c.setPanoMode(true);
+    expect(h.engine.activeCamera).toBe(h.cameras.camera);
+    expect(h.c.navigator.camera?.orthoHeight).toBeUndefined();
+    h.c.setPanoMode(false);
+    expect(h.c.navigator.state?.kind).toBe('orbit');
+    closeCam(h.c.navigator.camera, look);
+    expect(h.engine.activeCamera).toBe(h.cameras.orthoCamera);
+    h.c.beginMeasure();
+    expect(h.engine.activeCamera).toBe(h.cameras.planCamera);
+    h.c.endMeasure();
+    expect(h.engine.activeCamera).toBe(h.cameras.orthoCamera);
+    expect(h.c.navigator.state?.kind).toBe('orbit');
+  });
+});
+
+describe('UT-6315 平行投影の間の pickQuery は光線を視線に平行にして起点を戻し、ortho を持ち、選び直しと写しは平行投影のカメラを使う', () => {
+  it('a. pickQuery b. projectPoint c. 透視', () => {
+    const h = cropHarness();
+    h.c.setProjection('ortho');
+    const cam = h.c.navigator.camera!;
+    const q = h.c.pickQuery(150, 30)!;
+    expect(q.ortho?.metersPerPx).toBeCloseTo(cam.orthoHeight! / 100, 12);
+    expect(q.near).toBe(0);
+    const f = [Math.cos((cam.pitch * Math.PI) / 180) * Math.cos((cam.yaw * Math.PI) / 180), Math.cos((cam.pitch * Math.PI) / 180) * Math.sin((cam.yaw * Math.PI) / 180), Math.sin((cam.pitch * Math.PI) / 180)];
+    close3(q.ray.direction, f, 1e-12);
+    const back = q.ray.origin.map((v, i) => v - cam.position[i]!).reduce((a, v, i) => a + v * f[i]!, 0);
+    expect(back).toBeCloseTo(-10_000, 6);
+    const target = h.c.navigator.state?.kind === 'orbit' ? h.c.navigator.state.orbit.target : null;
+    const p = h.c.projectPoint(target!);
+    close3([p!.x, p!.y], [100, 50], 1e-6);
+    h.c.setProjection('perspective');
+    expect(h.c.pickQuery(150, 30)!.ortho).toBeUndefined();
   });
 });

@@ -351,14 +351,16 @@ export class PanoViewController {
   /** 今の表示のグループの円盤の画面の位置と半径(imageId は base。試験の口)。 */
   screenMarkers(): ScreenDisc[] {
     if (this.#deps.site.navigator.camera === null) return [];
-    const { camera, width, height } = this.#deps.engine;
+    // 点群の平行投影の間は平行投影のカメラで写す(詳細設計 §53.9)。
+    const { activeCamera: camera, width, height } = this.#deps.engine;
     return this.#markers.screenGroups(camera, width, height);
   }
 
   /** 展開中のサブマーカーの画面の位置と半径(試験の口)。 */
   screenSubs(): ScreenDisc[] {
     if (this.#deps.site.navigator.camera === null) return [];
-    const { camera, width, height } = this.#deps.engine;
+    // 点群の平行投影の間は平行投影のカメラで写す(詳細設計 §53.9)。
+    const { activeCamera: camera, width, height } = this.#deps.engine;
     return this.#markers.screenSubs(camera, width, height);
   }
 

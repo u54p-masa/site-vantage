@@ -5,6 +5,7 @@ import {
   BoxGeometry,
   BufferGeometry,
   type Camera,
+  type OrthographicCamera,
   Color,
   CylinderGeometry,
   DoubleSide,
@@ -37,6 +38,8 @@ export type GizmoAxis = 'x' | 'y' | 'z' | 'xy' | 'xyz';
 export const GIZMO_RENDER_ORDER = 1000;
 /** カメラからの距離に対する見かけの大きさの係数(移植元と同じ)。 */
 export const GIZMO_SCREEN_SIZE_FACTOR = 0.3;
+/** 平行投影の大きさの係数(見える高さに掛ける。画角 60° の透視で注視点の距離に置いたときの見かけ。詳細設計 §53.9)。 */
+export const GIZMO_ORTHO_SIZE_FACTOR = 0.26;
 
 const AXIS_VECTORS: Record<'x' | 'y' | 'z', Vector3> = {
   x: new Vector3(1, 0, 0),
@@ -292,8 +295,13 @@ export class TransformGizmo {
     }
     if (!this.#dragging) {
       camera.updateMatrixWorld();
-      const cameraPosition = new Vector3().setFromMatrixPosition(camera.matrixWorld);
-      this.root.scale.setScalar(Math.max(cameraPosition.distanceTo(this.root.position) * GIZMO_SCREEN_SIZE_FACTOR, 0.001));
+      const ortho = camera as Partial<OrthographicCamera>;
+      if (ortho.isOrthographicCamera === true) {
+        this.root.scale.setScalar(Math.max(((ortho.top! - ortho.bottom!) / ortho.zoom!) * GIZMO_ORTHO_SIZE_FACTOR, 0.001));
+      } else {
+        const cameraPosition = new Vector3().setFromMatrixPosition(camera.matrixWorld);
+        this.root.scale.setScalar(Math.max(cameraPosition.distanceTo(this.root.position) * GIZMO_SCREEN_SIZE_FACTOR, 0.001));
+      }
     }
     this.root.updateMatrixWorld(true);
   }

@@ -194,3 +194,4 @@ meta:
     - test-unit/map-poi.yml             # 2D フロアマップの POI: 階の絞り込み・置き方と間引き・当たりの純関数・PoiService の shownPois と iconImage(帯は UT-5300〜UT-5349)
     - test-unit/cloud-settings.yml      # 点群の表示の設定: 値と preset と変更の純関数・設定の保存と読み直し・点の材質・エッジの強調・LOD の段と大きさ・範囲の遠い面(帯は UT-5900〜UT-5949)
     - test-unit/cache-download.yml      # サイトごとのダウンロード: 口の検証・CacheService の確認からの取り直しと POI を含める改め・Backend の口・renderer の純関数とサービス・部品の原文と辞書(帯は UT-6100〜UT-6149)
+    - test-unit/projection.yml          # 点群の表示の透視と平行投影の切り替え: 幾何の純関数・ナビゲータ・カメラ・拾う・取っ手・SiteViewController の配線・設定・ボタンの原文と辞書(帯は UT-6300〜UT-6349)

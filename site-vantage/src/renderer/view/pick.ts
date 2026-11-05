@@ -1,4 +1,4 @@
-// 点を拾う(詳細設計 §13.5、3D モデルのメッシュは §14.6.3)。拾える形状を Pickable の口にまとめ、点群は描いているノードの点を CPU で画面へ写して、カーソルの半径の中で最も手前の点を選ぶ。
+// 点を拾う(詳細設計 §13.5、3D モデルのメッシュは §14.6.3、平行投影は §53.7)。拾える形状を Pickable の口にまとめ、点群は描いているノードの点を CPU で画面へ写して、カーソルの半径の中で最も手前の点を選ぶ。
 // 行列はノードごとに倍精度で合成してから点を写す(サイト座標が原点から遠くても画面の位置の誤差を px の桁に入れない)。three と DOM を持たない。
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
 
@@ -30,6 +30,28 @@ export interface PickQuery {
   readonly focalPx: number;
   /** 点を受けるか(クロップの外を落とす口。サイト座標)。 */
   readonly accept?: (p: Vec3) => boolean;
+  /** 平行投影(在れば光線は視線に平行で、起点は描くカメラの面。metersPerPx は画面の 1 px の長さ m。詳細設計 §53.7)。 */
+  readonly ortho?: { readonly metersPerPx: number };
+}
+
+/** 当たりの奥行き: 平行投影は光線の起点からの視線の向きの距離、透視は viewProjection の同次座標の w(詳細設計 §53.7)。 */
+export function pickDepth(query: Pick<PickQuery, 'viewProjection' | 'ray' | 'ortho'>, p: Vec3): number {
+  if (query.ortho !== undefined) {
+    const o = query.ray.origin;
+    const d = query.ray.direction;
+    return (p[0] - o[0]) * d[0] + (p[1] - o[1]) * d[1] + (p[2] - o[2]) * d[2];
+  }
+  const m = query.viewProjection;
+  return m[3]! * p[0] + m[7]! * p[1] + m[11]! * p[2] + m[15]!;
+}
+
+/** 球が直線 origin + t·direction(direction は単位)から within 以内に入り得るか(平行投影のノードの絞り込み)。 */
+export function sphereNearLine(center: Vec3, radius: number, origin: Vec3, direction: Vec3, within: number): boolean {
+  const v: Vec3 = [center[0] - origin[0], center[1] - origin[1], center[2] - origin[2]];
+  const t = v[0] * direction[0] + v[1] * direction[1] + v[2] * direction[2];
+  const d2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2] - t * t;
+  const r = radius + within;
+  return d2 <= r * r;
 }
 
 export interface PickHit {
@@ -110,8 +132,9 @@ export function sphereInCone(center: Vec3, radius: number, origin: Vec3, directi
   return Math.acos(cos) <= halfAngle + Math.asin(Math.min(1, radius / len));
 }
 
-/** 点群のピック(詳細設計 §13.5.3)。 */
+/** 点群のピック(詳細設計 §13.5.3。平行投影は §53.7)。 */
 export function pickCloudPoint(nodes: readonly DrawnNode[], query: PickQuery): PickHit | null {
+  if (query.ortho !== undefined) return pickCloudPointOrtho(nodes, query, query.ortho.metersPerPx);
   const halfAngle = Math.atan((query.radius * CONE_MARGIN) / Math.max(query.focalPx, 1e-9));
   // 半径ちょうどの点を行列の丸めで落とさないよう、10⁻⁹ の比だけ許す。
   const r2 = query.radius * query.radius * (1 + 1e-9);
@@ -139,6 +162,41 @@ export function pickCloudPoint(nodes: readonly DrawnNode[], query: PickQuery): P
       const site = transformPoint(node.transform, [node.min[0] + lx, node.min[1] + ly, node.min[2] + lz]);
       if (query.accept !== undefined && !query.accept(site)) continue;
       bestDepth = w;
+      best = site;
+    }
+  }
+  return best === null ? null : { point: best, depth: bestDepth, source: 'cloud' };
+}
+
+/** 平行投影の点群のピック: 光線の直線の近くのノードだけを見て、画面の半径の内側の点のうち pickDepth の最も小さい点(w は 1 なので奥行きに使わない)。 */
+function pickCloudPointOrtho(nodes: readonly DrawnNode[], query: PickQuery, metersPerPx: number): PickHit | null {
+  const within = query.radius * CONE_MARGIN * metersPerPx;
+  const r2 = query.radius * query.radius * (1 + 1e-9);
+  const hw = query.width / 2;
+  const hh = query.height / 2;
+  let bestDepth = Infinity;
+  let best: Vec3 | null = null;
+  for (const node of nodes) {
+    const sphere = nodeSphere(node);
+    if (!sphereNearLine(sphere.center, sphere.radius, query.ray.origin, query.ray.direction, within)) continue;
+    const st = multiply(node.transform, translation(node.min));
+    const m = multiply(query.viewProjection, st);
+    const p = node.positions;
+    for (let i = 0, o = 0; i < node.count; i++, o += 3) {
+      const lx = p[o]!;
+      const ly = p[o + 1]!;
+      const lz = p[o + 2]!;
+      const w = m[3]! * lx + m[7]! * ly + m[11]! * lz + m[15]!;
+      if (w < query.near) continue;
+      const sx = ((m[0]! * lx + m[4]! * ly + m[8]! * lz + m[12]!) / w + 1) * hw;
+      const sy = (1 - (m[1]! * lx + m[5]! * ly + m[9]! * lz + m[13]!) / w) * hh;
+      const dx = sx - query.x;
+      const dy = sy - query.y;
+      if (dx * dx + dy * dy > r2) continue;
+      const site = transformPoint(node.transform, [node.min[0] + lx, node.min[1] + ly, node.min[2] + lz]);
+      const depth = pickDepth(query, site);
+      if (depth >= bestDepth || (query.accept !== undefined && !query.accept(site))) continue;
+      bestDepth = depth;
       best = site;
     }
   }

@@ -167,6 +167,7 @@ describe('parseSettingsPatch', () => {
       background: '#000000',
       pointColorMode: 'rgb',
       edl: false,
+      projection: 'perspective',
       pointTransparency: 0,
       cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 },
       markerOcclusion: false,

@@ -17,6 +17,10 @@ export interface MeasureCamera extends DrawCamera {
   readonly focalPx: number;
   /** 画面の px の視線の単位の向き。 */
   rayDirection(x: number, y: number): Vec3;
+  /** 画面の px の光線(在れば起点も px ごと。平行投影。詳細設計 §53.6)。 */
+  ray?(x: number, y: number): { readonly origin: Vec3; readonly dir: Vec3 };
+  /** 平行投影(PickQuery.ortho と同じ)。 */
+  readonly ortho?: { readonly metersPerPx: number };
 }
 
 /** 描画の列の書き手(measure-overlay.ts)。 */
@@ -191,10 +195,16 @@ export class MeasureController implements PointerClaim {
       height: cam.height,
       viewProjection: cam.viewProjection,
       near: cam.near,
-      ray: { origin: cam.position, direction: cam.rayDirection(x, y) },
+      ray: this.#ray(cam, x, y),
       focalPx: cam.focalPx,
+      ...(cam.ortho === undefined ? {} : { ortho: cam.ortho }),
       ...(this.#deps.accept === undefined ? {} : { accept: this.#deps.accept }),
     });
+  }
+
+  #ray(cam: MeasureCamera, x: number, y: number): { readonly origin: Vec3; readonly direction: Vec3 } {
+    const r = cam.ray?.(x, y);
+    return r === undefined ? { origin: cam.position, direction: cam.rayDirection(x, y) } : { origin: r.origin, direction: r.dir };
   }
 
   /** 点の画面の px(近平面より手前は null)。 */

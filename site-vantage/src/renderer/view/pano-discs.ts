@@ -264,15 +264,17 @@ export class PanoDiscs {
   /** 描く前に、画面の半径が最小の px を下回らないよう円盤を拡大する。 */
   update(camera: PerspectiveCamera | OrthographicCamera, heightPx: number): void {
     const persp = (camera as PerspectiveCamera).isPerspectiveCamera === true;
+    // 平行投影は 1 px の長さが奥行きによらない(詳細設計 §53.9)。
+    const orthoMpp = persp ? 0 : orthoMetersPerPx(camera as OrthographicCamera, heightPx);
     for (const e of this.#entries) {
-      const s = persp ? discScale(metersPerPxAt(camera.position.distanceTo(e.mesh.position), (camera as PerspectiveCamera).fov, heightPx)) : 1;
+      const s = discScale(persp ? metersPerPxAt(camera.position.distanceTo(e.mesh.position), (camera as PerspectiveCamera).fov, heightPx) : orthoMpp);
       e.mesh.scale.set(s, 1, s);
     }
     this.#placeSubs();
   }
 
   /** 画面に写したグループの円盤(imageId は base。中心・半径・奥行き。近平面より手前は除く)。 */
-  screenGroups(camera: PerspectiveCamera, width: number, height: number): ScreenDisc[] {
+  screenGroups(camera: PerspectiveCamera | OrthographicCamera, width: number, height: number): ScreenDisc[] {
     return project(
       camera,
       width,
@@ -282,7 +284,7 @@ export class PanoDiscs {
   }
 
   /** 画面に写した展開中のサブマーカー(imageId はそのパノラマ)。 */
-  screenSubs(camera: PerspectiveCamera, width: number, height: number): ScreenDisc[] {
+  screenSubs(camera: PerspectiveCamera | OrthographicCamera, width: number, height: number): ScreenDisc[] {
     return project(
       camera,
       width,
@@ -299,11 +301,19 @@ export class PanoDiscs {
   }
 }
 
-/** 位置と実寸の半径を画面へ写す。scale があればその倍率、無ければ discScale で最小の px を当てる。 */
-function project(camera: PerspectiveCamera, width: number, height: number, items: readonly { imageId: number; x: number; y: number; z: number; radius: number; scale?: number }[]): ScreenDisc[] {
+/** 平行投影の 1 px の長さ(m)。 */
+function orthoMetersPerPx(camera: OrthographicCamera, heightPx: number): number {
+  return (camera.top - camera.bottom) / camera.zoom / Math.max(1, heightPx);
+}
+
+/** 位置と実寸の半径を画面へ写す。scale があればその倍率、無ければ discScale で最小の px を当てる。平行投影は x・y を半幅・半高で割る(詳細設計 §53.9)。 */
+function project(camera: PerspectiveCamera | OrthographicCamera, width: number, height: number, items: readonly { imageId: number; x: number; y: number; z: number; radius: number; scale?: number }[]): ScreenDisc[] {
   camera.updateMatrixWorld();
   const e = camera.matrixWorldInverse.elements;
-  const f = 1 / Math.tan((camera.fov * Math.PI) / 360);
+  const persp = (camera as PerspectiveCamera).isPerspectiveCamera === true;
+  const f = persp ? 1 / Math.tan(((camera as PerspectiveCamera).fov * Math.PI) / 360) : 0;
+  const ortho = camera as OrthographicCamera;
+  const orthoMpp = persp ? 0 : orthoMetersPerPx(ortho, height);
   const out: ScreenDisc[] = [];
   for (const p of items) {
     const vx = e[0]! * p.x + e[4]! * p.y + e[8]! * p.z + e[12]!;
@@ -311,9 +321,17 @@ function project(camera: PerspectiveCamera, width: number, height: number, items
     const vz = e[2]! * p.x + e[6]! * p.y + e[10]! * p.z + e[14]!;
     const depth = -vz;
     if (depth < camera.near) continue;
-    const mpp = metersPerPxAt(depth, camera.fov, height);
+    const mpp = persp ? metersPerPxAt(depth, (camera as PerspectiveCamera).fov, height) : orthoMpp;
     const r = (p.radius * (p.scale ?? discScale(mpp))) / mpp;
-    out.push({ imageId: p.imageId, x: ((f * vx) / camera.aspect / depth + 1) * (width / 2), y: (1 - (f * vy) / depth) * (height / 2), r, depth });
+    if (persp) {
+      out.push({ imageId: p.imageId, x: ((f * vx) / (camera as PerspectiveCamera).aspect / depth + 1) * (width / 2), y: (1 - (f * vy) / depth) * (height / 2), r, depth });
+    } else {
+      const cx = (ortho.left + ortho.right) / 2;
+      const cy = (ortho.top + ortho.bottom) / 2;
+      const halfW = (ortho.right - ortho.left) / 2 / ortho.zoom;
+      const halfH = (ortho.top - ortho.bottom) / 2 / ortho.zoom;
+      out.push({ imageId: p.imageId, x: ((vx - cx) / halfW + 1) * (width / 2), y: (1 - (vy - cy) / halfH) * (height / 2), r, depth });
+    }
   }
   return out;
 }

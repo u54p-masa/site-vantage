@@ -45,6 +45,7 @@ updated: 2026-11-05
 | 3.43・4.43・5.43・6.43. パノラマの速い移動と、写真と地図のタイルのキャッシュ | [pano-fast.md](requirements/pano-fast.md) |
 | 3.47・4.47・5.47・6.47. 点群の表示の設定 | [cloud-settings.md](requirements/cloud-settings.md) |
 | 3.49・4.49・5.49・6.49. サイトごとのダウンロード | [cache-download.md](requirements/cache-download.md) |
+| 3.53・4.53・5.53・6.53. 点群の表示の透視と平行投影の切り替え | [projection.md](requirements/projection.md) |
 | 4. 非機能要件 | 本ファイル |
 | 5. 受入基準 | [s05.md](requirements/s05.md) |
 | 6. 制約・前提 | 本ファイル |

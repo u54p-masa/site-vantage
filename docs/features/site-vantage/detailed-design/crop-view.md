@@ -2,7 +2,7 @@
 
 ## 45. クロップ中の視点と向きのボタン
 
-上位は機能設計 §45(functional-design/crop-view.md)。値と振る舞いの正はそちらで、ここにはファイル・関数・配線だけを書く。移植元は BE の `src/renderer/view/cloud-preset.ts`(`rotationCenter`・`orientButton`・`placeAround`・`placeDistance`)、`view-controller.ts` の `toggleCrop`・`orient`、`app/bar-icon.ts` の `BAR_ICONS` の `top`・`bottom`・`side`・`bird`。BE の投影の切り替え(`switchProjection`・`backToPerspective`)と回り込みの行(`OrbitRow`・`orbitRowApply`・`orbitRowKeyAction`)は移さない。
+上位は機能設計 §45(functional-design/crop-view.md)。値と振る舞いの正はそちらで、ここにはファイル・関数・配線だけを書く。移植元は BE の `src/renderer/view/cloud-preset.ts`(`rotationCenter`・`orientButton`・`placeAround`・`placeDistance`)、`view-controller.ts` の `toggleCrop`・`orient`、`app/bar-icon.ts` の `BAR_ICONS` の `top`・`bottom`・`side`・`bird`。回り込みの行(`OrbitRow`・`orbitRowApply`・`orbitRowKeyAction`)は移さない。BE の投影の切り替え(`switchProjection`・`backToPerspective`)は §53 で移した(2026-11-06)。
 
 ### 45.1. ファイル構成
 

@@ -1,4 +1,4 @@
-// 点群表示のカメラの状態と幾何(詳細設計 §1.5)。一人称の量の計算だけを持つ。
+// 点群表示のカメラの状態と幾何(詳細設計 §1.5・§53.2)。一人称の量の計算だけを持つ。
 // CloudCamera はサイト座標の値だけを持つ不変の組で、操作の関数は新しい組を返す。three のカメラはこの組から毎回写す。
 // yaw は +x から反時計回りの度([0, 360))、pitch は上が正の度。カメラは +z を上にして傾けない(ロールを持たない)。
 
@@ -10,9 +10,14 @@ export interface CloudCamera {
   readonly position: Vec3;
   readonly yaw: number;
   readonly pitch: number;
-  /** 縦の FOV(度)。 */
+  /** 縦の FOV(度)。平行投影の間も保つ(透視へ戻すときと見える高さの計算に使う)。 */
   readonly fov: number;
+  /** 平行投影の見える高さ(m。画面の縦に入るサイトの長さ)。在れば平行投影で、position は視点(注視点 − 視線 × 距離)。無ければ透視(詳細設計 §53.2)。 */
+  readonly orthoHeight?: number;
 }
+
+/** 平行投影のカメラを視点の後ろに置く距離(m)。光線の起点もここに置き、視点の後ろの物にも届かせる(詳細設計 §53.2)。 */
+export const ORTHO_DEPTH_M = 10_000;
 
 /** 仰角の制限(度)。 */
 export const PITCH_LIMIT = 89.99;
@@ -93,8 +98,36 @@ export function metersPerPx(fov: number, depth: number, heightPx: number): numbe
   return (2 * depth * Math.tan((fov * RAD) / 2)) / Math.max(1, heightPx);
 }
 
-/** 画面の px の視線の単位の向き。 */
+/** 平行投影の見える高さ: 2 × 距離 × tan(fov / 2)(距離の奥行きで透視と同じ見かけになる)。 */
+export function orthoHeightAt(fov: number, distance: number): number {
+  return 2 * distance * Math.tan((fov * RAD) / 2);
+}
+
+/** 画面の 1 px の長さ(m)。平行投影は見える高さ ÷ 高さ(奥行きを使わない)、透視は metersPerPx。 */
+export function cameraMetersPerPx(cam: Pick<CloudCamera, 'fov' | 'orthoHeight'>, depth: number, heightPx: number): number {
+  return cam.orthoHeight !== undefined ? cam.orthoHeight / Math.max(1, heightPx) : metersPerPx(cam.fov, depth, heightPx);
+}
+
+/**
+ * 画面の px の視線(起点と単位の向き)。透視は起点が視点。平行投影は向きが視線で、起点は画面の位置に合わせて横へずらし、
+ * 視線に沿って ORTHO_DEPTH_M だけ戻す(描く平行投影のカメラの面。視点の後ろの物にも届く。詳細設計 §53.2)。
+ */
+export function screenRay(cam: CloudCamera, x: number, y: number, width: number, height: number): { readonly origin: Vec3; readonly dir: Vec3 } {
+  if (cam.orthoHeight === undefined) return { origin: cam.position, dir: screenRayDir(cam, x, y, width, height) };
+  const w = Math.max(1, width);
+  const h = Math.max(1, height);
+  const nx = (x / w) * 2 - 1;
+  const ny = 1 - (y / h) * 2;
+  const halfH = cam.orthoHeight / 2;
+  const halfW = (halfH * w) / h;
+  const f = viewDirection(cam);
+  const lateral = add(scale(rightAxis(cam.yaw), nx * halfW), scale(upAxis(cam.yaw, cam.pitch), ny * halfH));
+  return { origin: add(cam.position, add(lateral, scale(f, -ORTHO_DEPTH_M))), dir: f };
+}
+
+/** 画面の px の視線の単位の向き(平行投影は視線)。 */
 export function screenRayDir(cam: CloudCamera, x: number, y: number, width: number, height: number): Vec3 {
+  if (cam.orthoHeight !== undefined) return viewDirection(cam);
   const w = Math.max(1, width);
   const h = Math.max(1, height);
   const nx = (x / w) * 2 - 1;
@@ -112,12 +145,20 @@ export interface ScreenPoint {
   readonly depth: number;
 }
 
-/** サイト座標の点を画面の px と奥行きへ写す(screenRayDir の逆。詳細設計 §10.7.1)。奥行きが 0 以下(カメラの横か後ろ)の点の px は意味を持たないので、呼び手が奥行きで捨てる。 */
+/** サイト座標の点を画面の px と奥行きへ写す(screenRayDir の逆。詳細設計 §10.7.1。平行投影は §53.2)。奥行きが 0 以下(カメラの横か後ろ)の点の px は意味を持たないので、呼び手が奥行きで捨てる。 */
 export function projectToScreen(cam: CloudCamera, p: Vec3, width: number, height: number): ScreenPoint {
   const w = Math.max(1, width);
   const h = Math.max(1, height);
   const rel = sub(p, cam.position);
   const depth = dot(rel, viewDirection(cam));
+  if (cam.orthoHeight !== undefined) {
+    // 平行投影: 右・上の成分を半幅・半高で割る。depth は視点からの奥行き(負にもなる)。
+    const halfH = cam.orthoHeight / 2;
+    const halfW = (halfH * w) / h;
+    const ox = dot(rel, rightAxis(cam.yaw)) / halfW;
+    const oy = dot(rel, upAxis(cam.yaw, cam.pitch)) / halfH;
+    return { x: ((ox + 1) / 2) * w, y: ((1 - oy) / 2) * h, depth };
+  }
   const tanV = Math.tan((cam.fov * RAD) / 2);
   const tanH = (tanV * w) / h;
   const nx = dot(rel, rightAxis(cam.yaw)) / (depth * tanH);

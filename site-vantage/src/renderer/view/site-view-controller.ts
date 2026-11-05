@@ -2,7 +2,9 @@
 // 3D モデルの層は useModel3d で載せる: 持ち手の列・拾う源・遠平面の箱・描く前の追従・カーソル(詳細設計 §14.6.3・§14.6.4・§14.7.1)。
 // パノラマの印(詳細設計 §15.10.4): AI のラベル付けの対象の印を描き、動かさずに離した押下を POI より先に印の判定へ渡す。
 // ドールハウス(詳細設計 §12.7.2): 表示の種類と天井の高さを受け、覚えた一人称の視点・全体を表示・最初の視点を表示の種類に応じて置く。
-import type { PerspectiveCamera } from 'three';
+// 投影(詳細設計 §53.6): 平行投影の間はオービットで見て、拾う・写す口を描くカメラ(activeCamera)と screenRay に替える。
+import type { OrthographicCamera, PerspectiveCamera } from 'three';
+import type { CloudProjection } from '../../shared/cloud-display.ts';
 import type { CameraKind } from '../../shared/dollhouse.ts';
 import type { MeasureKind, MeasurePoint } from '../../shared/measure.ts';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
@@ -10,15 +12,15 @@ import { sortForDrawing } from '../services/poi-text.ts';
 import { showBox } from './ceiling.ts';
 import { CloudNavigator, type NavState, type PointerClaim, type PointerNote } from './cloud-navigator.ts';
 import { CloudView, type CloudPreparedTree, type CloudStats, type NodeLoader } from './cloud-view.ts';
-import { type CloudCamera, screenRayDir } from './cloud-camera.ts';
+import { type CloudCamera, ORTHO_DEPTH_M, cameraMetersPerPx, screenRay, screenRayDir } from './cloud-camera.ts';
 import { LOAD_RENDER_INTERVAL_MS, RESELECT_INTERVAL_MS } from './constants.ts';
 import { cropBoxAt, cropBoxFromBounds, cropContains, type CropBox } from './crop-box.ts';
 import { CropController, type CropCursor } from './crop-controller.ts';
 import { CropLayer } from './crop-layer.ts';
 import { type MeasureCamera, MeasureController, type MeasureControllerEvents, type MeasureWriter } from './measure-controller.ts';
-import { PICK_RADIUS_PX, type PickHit, type PickQuery, type Pickable, cloudPickable, multiply, pickNearest } from './pick.ts';
+import { PICK_RADIUS_PX, type PickHit, type PickQuery, type Pickable, cloudPickable, multiply, pickDepth, pickNearest } from './pick.ts';
 import { orbitKeeping, orbitMaxDistance, orbitToCamera, orbitView } from './orbit-camera.ts';
-import { type OrientButton, cropOrbitFrom, leaveFreeOrbit, orientAngles, orientCenter, orientDistance, orientFirstPerson, orientOrbit } from './cloud-preset.ts';
+import { type OrientButton, type ProjectionEntry, cropOrbitFrom, leaveFreeOrbit, orientAngles, orientCenter, orientDistance, orientFirstPerson, orientOrbit, sameNavState } from './cloud-preset.ts';
 import type { PointSizeMode } from './point-size.ts';
 import { clampPlan, fitPlanRect, initialPlan, type PlanView } from './plan-camera.ts';
 import { PanoMarkers, type PanoMarkerDraw } from './pano-markers.ts';
@@ -53,7 +55,29 @@ export type ViewEnginePort = Pick<
   ViewEngine,
   'scene' | 'camera' | 'activeCamera' | 'setPlan' | 'width' | 'height' | 'pixelRatio' | 'requestRender' | 'onBeforeRender' | 'beforeEachRender' | 'onResize' | 'onContextLost' | 'onContextRestored' | 'setBackground' | 'dispose'
 > &
-  Partial<Pick<ViewEngine, 'setEdl'>>;
+  Partial<Pick<ViewEngine, 'setEdl' | 'setCloudOrtho'>>;
+
+/** 画面へ写す行列と奥行きの行(詳細設計 §53.6)。奥行きはビューの z の符号を替えたもの(透視では同次座標の w と同じ)。 */
+interface Projector {
+  readonly m: readonly number[];
+  readonly v: ArrayLike<number>;
+  readonly near: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+function projector(camera: PerspectiveCamera | OrthographicCamera, width: number, height: number): Projector {
+  return { m: multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements), v: camera.matrixWorldInverse.elements, near: camera.near, width, height };
+}
+
+/** 点の画面の px と奥行き(近い面より手前なら null)。 */
+function projectBy(pr: Projector, p: readonly [number, number, number] | readonly number[]): { readonly x: number; readonly y: number; readonly depth: number } | null {
+  const { m, v } = pr;
+  const depth = -(v[2]! * p[0]! + v[6]! * p[1]! + v[10]! * p[2]! + v[14]!);
+  if (depth < pr.near) return null;
+  const w = m[3]! * p[0]! + m[7]! * p[1]! + m[11]! * p[2]! + m[15]!;
+  return { x: ((m[0]! * p[0]! + m[4]! * p[1]! + m[8]! * p[2]! + m[12]!) / w + 1) * (pr.width / 2), y: (1 - (m[1]! * p[0]! + m[5]! * p[1]! + m[9]! * p[2]! + m[13]!) / w) * (pr.height / 2), depth };
+}
 
 /** 点群の表示の設定のうち描き方に効くもの(詳細設計 §47.6)。 */
 export interface CloudDisplay {
@@ -218,6 +242,9 @@ export class SiteViewController {
   #plateListener: ((id: string) => void) | null = null;
   /** パノラマの表示の間(詳細設計 §21.4.4)。点群を隠し、ナビゲータの入力と点群の選び直しを止める。 */
   #panoOn = false;
+  /** 選んだ投影と、透視から平行投影へ切り替えたときの控え(詳細設計 §53.6)。 */
+  #projection: CloudProjection = 'perspective';
+  #projectionEntry: ProjectionEntry | null = null;
 
   constructor(deps: SiteViewDeps) {
     this.#engine = deps.engine;
@@ -237,7 +264,8 @@ export class SiteViewController {
       layer: this.#cropLayer,
       camera: () => this.navigator.camera,
       size: () => ({ width: this.#engine.width, height: this.#engine.height }),
-      near: () => this.#engine.camera.near,
+      // 平行投影の間は視点の後ろの取っ手も出す(詳細設計 §53.6)。
+      near: () => (this.navigator.camera?.orthoHeight !== undefined ? -ORTHO_DEPTH_M : this.#engine.camera.near),
       changed: (box, done) => deps.cropChanged?.(box, done),
       reselectNow: () => this.reselectNow(),
       requestReselect: () => this.requestReselect(),
@@ -294,6 +322,8 @@ export class SiteViewController {
         return box === null ? Number.POSITIVE_INFINITY : orbitMaxDistance(box, this.#aspect());
       },
       changed: (cam, byUser) => this.#cameraChanged(cam, byUser),
+      // 平行投影の CloudCamera は平行投影のカメラへ写し、透視なら外す(詳細設計 §53.6)。
+      projected: (cam) => this.#engine.setCloudOrtho?.(cam.orthoHeight === undefined ? null : cam),
       pointerClaim: combineClaims(this.#claims),
       pointer: (note) => this.#pointer(note),
     });
@@ -307,8 +337,9 @@ export class SiteViewController {
         this.view.syncViewport(this.#engine.height);
         this.#poiLayer.setPixelRatio(this.#engine.pixelRatio);
         this.#panoMarkers.setPixelRatio(this.#engine.pixelRatio);
-        // プレートの印の 10 px の下限(1 px の長さ / 奥行き 1 m)。
-        this.#plateMarkers.setPxToWorld((2 * Math.tan((this.#engine.camera.fov * Math.PI) / 360)) / Math.max(1, this.#engine.height));
+        // プレートの印の 10 px の下限(1 px の長さ / 奥行き 1 m。平行投影は 1 px の長さ。詳細設計 §53.9)。
+        const navCam = this.navigator.camera;
+        this.#plateMarkers.setPxToWorld(navCam?.orthoHeight !== undefined && !this.#planOn ? cameraMetersPerPx(navCam, 1, this.#engine.height) : (2 * Math.tan((this.#engine.camera.fov * Math.PI) / 360)) / Math.max(1, this.#engine.height));
         this.view.flushUploads();
         // 取っ手の px の大きさがカメラで変わるので、描くたびに置き直す。
         this.crop.prepareFrame();
@@ -342,9 +373,19 @@ export class SiteViewController {
     return this.#claims;
   }
 
-  /** 描くカメラ。 */
-  get camera(): PerspectiveCamera {
-    return this.#engine.camera;
+  /** 描くカメラ(点群の平行投影の間は平行投影のカメラ。詳細設計 §53.6)。 */
+  get camera(): PerspectiveCamera | OrthographicCamera {
+    return this.#viewCamera();
+  }
+
+  /** 拾う・写すのに使うカメラ: 平面図の間は透視のカメラ(今までどおり)、そうでなければ描くカメラ。 */
+  #viewCamera(): PerspectiveCamera | OrthographicCamera {
+    return this.#planOn ? this.#engine.camera : this.#engine.activeCamera;
+  }
+
+  /** 拾う・写すのが平行投影か(点群の平行投影で、平面図でない)。 */
+  #orthoView(cam: CloudCamera): boolean {
+    return cam.orthoHeight !== undefined && !this.#planOn;
   }
 
   /** 描く面の大きさ(CSS の px)。 */
@@ -401,8 +442,11 @@ export class SiteViewController {
   pickQuery(x: number, y: number): PickQuery | null {
     const cam = this.navigator.camera;
     if (cam === null) return null;
-    const camera = this.#engine.camera;
+    const camera = this.#viewCamera();
     const { width, height } = this.#engine;
+    // 平行投影は光線を視線に平行にし、起点を描くカメラの面へ戻す(詳細設計 §53.6)。
+    const ortho = this.#orthoView(cam);
+    const ray = ortho ? screenRay(cam, x, y, width, height) : { origin: cam.position, dir: screenRayDir(cam, x, y, width, height) };
     return {
       x,
       y,
@@ -410,11 +454,12 @@ export class SiteViewController {
       width,
       height,
       viewProjection: multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements),
-      near: camera.near,
-      ray: { origin: cam.position, direction: screenRayDir(cam, x, y, width, height) },
+      near: ortho ? 0 : camera.near,
+      ray: { origin: ray.origin, direction: ray.dir },
       focalPx: Math.max(1, height) / 2 / Math.tan((cam.fov * Math.PI) / 360),
       // クロップの外と天井より上の点は拾わない(計測と同じ。メッシュの源は accept を見ない)。
       accept: (p) => this.#shownAt(p),
+      ...(ortho ? { ortho: { metersPerPx: cameraMetersPerPx(cam, 1, height) } } : {}),
     };
   }
 
@@ -432,15 +477,8 @@ export class SiteViewController {
   /** サイト座標の点の画面の px(視点が無い・近平面より手前なら null。試験の口 project に使う)。 */
   projectPoint(p: Vec3): { readonly x: number; readonly y: number } | null {
     if (this.navigator.camera === null) return null;
-    const camera = this.#engine.camera;
-    const m = multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
-    const w = m[3]! * p[0] + m[7]! * p[1] + m[11]! * p[2] + m[15]!;
-    if (w < camera.near) return null;
-    const { width, height } = this.#engine;
-    return {
-      x: ((m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!) / w + 1) * (width / 2),
-      y: (1 - (m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!) / w) * (height / 2),
-    };
+    const s = projectBy(projector(this.#viewCamera(), this.#engine.width, this.#engine.height), p);
+    return s === null ? null : { x: s.x, y: s.y };
   }
 
   /** 今の向きのまま球を収める視点へ移す(3D モデルへ視点を移す。詳細設計 §14.6.4)。 */
@@ -449,7 +487,7 @@ export class SiteViewController {
     if (cam === null) return;
     const next = fitSphereView(cam, center, radius, this.#engine.width / Math.max(1, this.#engine.height));
     if (next === null) return;
-    this.navigator.set(next);
+    this.#placeView(next, center);
     this.#syncCropCamera(false);
     this.#userMoved = true;
     this.reselectNow();
@@ -482,17 +520,20 @@ export class SiteViewController {
   #measureCamera(): MeasureCamera | null {
     const cam = this.navigator.camera;
     if (cam === null) return null;
-    const camera = this.#engine.camera;
+    const camera = this.#viewCamera();
     const width = this.#engine.width;
     const height = this.#engine.height;
+    const ortho = this.#orthoView(cam);
     return {
       viewProjection: multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements),
       width,
       height,
-      near: camera.near,
+      near: ortho ? 0 : camera.near,
       position: cam.position,
       focalPx: Math.max(1, height) / 2 / Math.tan((cam.fov * Math.PI) / 360),
       rayDirection: (x, y) => screenRayDir(cam, x, y, width, height),
+      // 平行投影の光線と 1 px の長さ(詳細設計 §53.6)。
+      ...(ortho ? { ray: (x: number, y: number) => screenRay(cam, x, y, width, height), ortho: { metersPerPx: cameraMetersPerPx(cam, 1, height) } } : {}),
     };
   }
 
@@ -502,10 +543,18 @@ export class SiteViewController {
     if (cam === null) return;
     const next = fitPointsView(cam, points, this.#engine.width / Math.max(1, this.#engine.height));
     if (next === null) return;
-    this.navigator.set(next);
+    const n = Math.max(1, points.length);
+    const centroid: Vec3 = [0, 1, 2].map((k) => points.reduce((a, q) => a + q[k]!, 0) / n) as unknown as Vec3;
+    this.#placeView(next, centroid);
     this.#syncCropCamera(false);
     this.#userMoved = true;
     this.reselectNow();
+  }
+
+  /** 一人称の視点を置く。平行投影の間は、その位置と向きのまま注視点を center に最も近い視線の上の点に置いたオービットにする(詳細設計 §53.6)。 */
+  #placeView(cam: CloudCamera, center: Vec3): void {
+    if (this.#orthoActive()) this.navigator.setOrbit(orbitKeeping(cam, center), false);
+    else this.navigator.set(cam);
   }
 
   /** ダイアログの間はキーを受けない(機能設計 §2.5.1)。押している途中の押下は pointercancel と同じく取り消す(ギズモのドラッグは押した時の変形へ戻す。詳細設計 §14.7.3)。取っ手のドラッグは取り消す(詳細設計 §10.4)。 */
@@ -541,7 +590,8 @@ export class SiteViewController {
       return;
     }
     if (!changed || state.kind !== 'orbit' || state.orbit.pitchMax === undefined) return;
-    if (this.#cameraKind === 'firstPerson') this.navigator.setFirstPerson(cam, false);
+    // 平行投影の間はカメラの種類によらずオービットのまま(詳細設計 §53.6)。
+    if (this.#cameraKind === 'firstPerson' && !this.#orthoActive()) this.navigator.setFirstPerson(orbitToCamera(state.orbit), false);
     else this.navigator.setOrbit(leaveFreeOrbit(state.orbit), false);
   }
 
@@ -598,23 +648,77 @@ export class SiteViewController {
     if (kind === this.#cameraKind) return;
     this.#cameraKind = kind;
     this.#updateFar();
-    // クロップ中はクロップのオービットのまま、種類だけを覚える(切ったときにこの種類へ戻す。機能設計 §45.2)。
-    if (this.crop.box !== null && !this.#panoOn) return;
+    // クロップ中・平行投影の間はオービットのまま、種類だけを覚える(切ったときにこの種類へ戻す。機能設計 §45.2・§53.2)。
+    if ((this.crop.box !== null && !this.#panoOn) || this.#orthoActive()) return;
     const state = this.navigator.state;
     const site = this.view.bounds();
     if (state === null || site === null) return;
     // 入切で視点は動かさない(機能設計 §11.4。2026-11-05)。注視点は画面の中央の点、無ければ見せる範囲の中心に最も近い視線の上の点。
     if (kind === 'orbit') {
-      if (state.kind === 'firstPerson') {
-        const hit = this.pickAt(this.#engine.width / 2, this.#engine.height / 2);
-        const box = this.#showBox() ?? site;
-        const center: Vec3 = hit?.point ?? [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
-        this.navigator.setOrbit(orbitKeeping(state.cam, center), false);
-      }
+      if (state.kind === 'firstPerson') this.navigator.setOrbit(orbitKeeping(state.cam, this.#keepingCenter(site)), false);
     } else if (state.kind === 'orbit') {
       this.navigator.setFirstPerson(orbitToCamera(state.orbit), false);
     }
     this.reselectNow();
+  }
+
+  /** オービットへ入るときの注視点の寄せ先: 画面の中央の点、無ければ見せる範囲の中心(機能設計 §11.4)。 */
+  #keepingCenter(site: Box3): Vec3 {
+    const hit = this.pickAt(this.#engine.width / 2, this.#engine.height / 2);
+    const box = this.#showBox() ?? site;
+    return hit?.point ?? [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
+  }
+
+  // ---- 投影(詳細設計 §53.6) ----
+
+  /** 選んだ投影。 */
+  get projection(): CloudProjection {
+    return this.#projection;
+  }
+
+  /** 平行投影が効いているか(平行投影を選んでいて、パノラマの表示・平面図の間でない)。 */
+  #orthoActive(): boolean {
+    return this.#projection === 'ortho' && !this.#panoOn && !this.#planOn;
+  }
+
+  /** 投影を替える。押している途中の操作を取り消し、視点を当て直してすぐ選び直す。 */
+  setProjection(projection: CloudProjection): void {
+    if (projection === this.#projection) return;
+    this.#projection = projection;
+    this.navigator.cancel();
+    this.#syncProjection(true);
+    this.reselectNow();
+  }
+
+  /**
+   * 投影を視点へ当てる(詳細設計 §53.6)。平行投影ならナビゲータを平行投影にし、一人称なら視点を動かさずにオービットへ入る(changed なら控えを持つ)。
+   * 透視へ戻す(changed)ときは、控えのあと視点も箱も変えていなければ控えの視点へ、そうでなく一人称の種類でクロップ中でなければ今の視点の一人称へ戻す。
+   */
+  #syncProjection(changed: boolean): void {
+    const ortho = this.#projection === 'ortho';
+    const before = this.navigator.state;
+    this.navigator.setOrtho(ortho);
+    const state = this.navigator.state;
+    const site = this.view.bounds();
+    if (state === null || site === null || this.#panoOn || this.#planOn) {
+      if (changed) this.#projectionEntry = null;
+      return;
+    }
+    if (ortho) {
+      if (state.kind === 'firstPerson') this.navigator.setOrbit(orbitKeeping(state.cam, this.#keepingCenter(site)), false);
+      const after = this.navigator.state;
+      if (changed && before !== null && after !== null) this.#projectionEntry = { before, after, box: this.crop.box };
+      return;
+    }
+    const entry = this.#projectionEntry;
+    this.#projectionEntry = null;
+    if (!changed) return;
+    if (entry !== null && entry.box === this.crop.box && sameNavState(entry.after, state)) {
+      if (entry.before.kind === 'orbit') this.navigator.setOrbit(entry.before.orbit, false);
+      else this.navigator.set(entry.before.cam);
+      return;
+    }
+    if (state.kind === 'orbit' && this.#cameraKind === 'firstPerson' && this.crop.box === null) this.navigator.setFirstPerson(orbitToCamera(state.orbit), false);
   }
 
   /** ドールハウスの入切(詳細設計 §12.12.2)。視点と LOD の選択は変えず、描き直しだけを頼む。 */
@@ -729,6 +833,7 @@ export class SiteViewController {
       else this.navigator.set(before.cam);
     }
     this.#syncCropCamera(false);
+    this.#syncProjection(false);
     this.reselectNow();
   }
 
@@ -767,7 +872,8 @@ export class SiteViewController {
     const box = this.view.bounds();
     if (box === null) return false;
     const crop = this.crop.box;
-    if (this.#cameraKind === 'orbit') {
+    // 平行投影の間はオービットの視点で置く(詳細設計 §53.6)。
+    if (this.#cameraKind === 'orbit' || this.#orthoActive()) {
       const yaw = this.navigator.camera?.yaw ?? FIT_YAW_DEG;
       const orbit = orbitView(this.#showBox() ?? box, this.#aspect(), yaw);
       // クロップ中は同じ視点をクロップのオービットで置く(機能設計 §45.2)。
@@ -907,7 +1013,8 @@ export class SiteViewController {
     if (this.#panoOn) {
       // パノラマの表示の間は点群を選び直さない(読み込みも止める)。印の並べ直しだけを行う。
     } else if (this.#planOn) this.view.update(this.#engine.activeCamera, this.#engine.height);
-    else if (this.navigator.camera !== null) this.view.update(this.#engine.camera, this.#engine.height);
+    // 点群の平行投影の間は平行投影のカメラで選ぶ(平面図と同じ LOD の分岐。詳細設計 §53.6)。
+    else if (this.navigator.camera !== null) this.view.update(this.#engine.activeCamera, this.#engine.height);
     // 印の重なりの順も選び直しと同じ間引きで並べ直す。
     this.#drawPois();
   }
@@ -932,8 +1039,11 @@ export class SiteViewController {
     }
     this.#panoOn = on;
     this.view.root.visible = !on;
-    // 点群の表示へ戻ったら、クロップ中ならクロップのオービットへ戻す(機能設計 §45.2)。
-    if (!on) this.#syncCropCamera(false);
+    // 点群の表示へ戻ったら、クロップ中ならクロップのオービットへ、平行投影を選んでいれば平行投影のオービットへ戻す(機能設計 §45.2・§53.2)。
+    if (!on) {
+      this.#syncCropCamera(false);
+      this.#syncProjection(false);
+    }
     this.#engine.requestRender();
     this.reselectNow();
   }
@@ -999,13 +1109,13 @@ export class SiteViewController {
   /** 描いている印のうち、その ID の画面の位置(描いていない・画面の外の奥行きなら null。名札が使う。詳細設計 §33.8)。 */
   poiScreenPosition(id: number): ScreenPoi | null {
     const marker = this.#poiOrder.find((m) => m.id === id);
-    return marker === undefined ? null : (projectPois([marker], this.#engine.camera, this.#engine.width, this.#engine.height)[0] ?? null);
+    return marker === undefined ? null : (projectPois([marker], this.#viewCamera(), this.#engine.width, this.#engine.height)[0] ?? null);
   }
 
   /** 描いている印の画面の位置(重なりの順。試験の口が使う)。 */
   poiScreenPositions(): ScreenPoi[] {
     if (this.#poiOrder.length === 0) return [];
-    return projectPois(this.#poiOrder, this.#engine.camera, this.#engine.width, this.#engine.height);
+    return projectPois(this.#poiOrder, this.#viewCamera(), this.#engine.width, this.#engine.height);
   }
 
   // ---- パノラマの印(詳細設計 §15.10.4) ----
@@ -1031,20 +1141,11 @@ export class SiteViewController {
   /** 印の画面の位置と奥行き(視点が無い・近平面より手前の印は除く。試験の口と押した印の判定が使う)。 */
   panoScreenMarkers(): ScreenMarker[] {
     if (this.navigator.camera === null || this.#panos.length === 0) return [];
-    const camera = this.#engine.camera;
-    const m = multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
-    const { width, height } = this.#engine;
+    const pr = projector(this.#viewCamera(), this.#engine.width, this.#engine.height);
     const out: ScreenMarker[] = [];
     for (const pano of this.#panos) {
-      const p = pano.position;
-      const w = m[3]! * p[0] + m[7]! * p[1] + m[11]! * p[2] + m[15]!;
-      if (w < camera.near) continue;
-      out.push({
-        imageId: pano.imageId,
-        x: ((m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!) / w + 1) * (width / 2),
-        y: (1 - (m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!) / w) * (height / 2),
-        depth: w,
-      });
+      const s = projectBy(pr, pano.position);
+      if (s !== null) out.push({ imageId: pano.imageId, x: s.x, y: s.y, depth: s.depth });
     }
     return out;
   }
@@ -1081,9 +1182,7 @@ export class SiteViewController {
   /** 印の画面の四角(面の 4 隅を投影した外接矩形)と奥行き。隅が近平面より手前の印は除く。 */
   plateScreenRects(): ScreenPlate[] {
     if (this.navigator.camera === null || this.#plates.length === 0) return [];
-    const camera = this.#engine.camera;
-    const m = multiply(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
-    const { width, height } = this.#engine;
+    const pr = projector(this.#viewCamera(), this.#engine.width, this.#engine.height);
     const out: ScreenPlate[] = [];
     for (const plate of this.#plates) {
       let x0 = Infinity;
@@ -1092,20 +1191,18 @@ export class SiteViewController {
       let y1 = -Infinity;
       let ok = true;
       const c = plate.center;
-      const wc = m[3]! * c[0] + m[7]! * c[1] + m[11]! * c[2] + m[15]!;
+      const v = pr.v;
+      const wc = -(v[2]! * c[0] + v[6]! * c[1] + v[10]! * c[2] + v[14]!);
       for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] as const) {
-        const p = [0, 1, 2].map((k) => c[k]! + plate.e1[k]! * a * plate.w + plate.e2[k]! * b * plate.h);
-        const w = m[3]! * p[0]! + m[7]! * p[1]! + m[11]! * p[2]! + m[15]!;
-        if (w < camera.near) {
+        const s = projectBy(pr, [0, 1, 2].map((k) => c[k]! + plate.e1[k]! * a * plate.w + plate.e2[k]! * b * plate.h));
+        if (s === null) {
           ok = false;
           break;
         }
-        const x = ((m[0]! * p[0]! + m[4]! * p[1]! + m[8]! * p[2]! + m[12]!) / w + 1) * (width / 2);
-        const y = (1 - (m[1]! * p[0]! + m[5]! * p[1]! + m[9]! * p[2]! + m[13]!) / w) * (height / 2);
-        x0 = Math.min(x0, x);
-        x1 = Math.max(x1, x);
-        y0 = Math.min(y0, y);
-        y1 = Math.max(y1, y);
+        x0 = Math.min(x0, s.x);
+        x1 = Math.max(x1, s.x);
+        y0 = Math.min(y0, s.y);
+        y1 = Math.max(y1, s.y);
       }
       if (ok) out.push({ id: plate.id, x0, y0, x1, y1, depth: wc });
     }
@@ -1228,7 +1325,7 @@ export class SiteViewController {
   /** 印を出していない間は当たらない。隠れる印は、その画素の点群がその印より(寄せる距離を超えて)手前にあれば当たらない(詳細設計 §33.8)。 */
   #pick(x: number, y: number): number | null {
     if (this.#poiOrder.length === 0) return null;
-    let drawn = projectPois(this.#poiOrder, this.#engine.camera, this.#engine.width, this.#engine.height);
+    let drawn = projectPois(this.#poiOrder, this.#viewCamera(), this.#engine.width, this.#engine.height);
     for (;;) {
       const id = pickPoi(drawn, x, y, this.#poiSelected);
       if (id === null) return null;
@@ -1241,6 +1338,13 @@ export class SiteViewController {
   /** 画面の (x, y) の点群が、その印より POI_OCCLUDE_BIAS_M を超えて視点の側にあるか。パノラマの表示の間は今のパノラマの奥行きで判定する(§21.4.16)。 */
   #poiHidden(location: Vec3, x: number, y: number): boolean {
     if (this.#panoOn) return this.#panoHidden?.(location) === true;
+    // 平行投影は視線の向きの奥行きで比べる(詳細設計 §53.6)。
+    const nav = this.navigator.camera;
+    if (nav !== null && this.#orthoView(nav)) {
+      const q = this.pickQuery(x, y);
+      const h = q === null ? null : pickNearest(this.pickables(), q);
+      return q !== null && h !== null && h.depth < pickDepth(q, location) - POI_OCCLUDE_BIAS_M;
+    }
     const cam = this.#engine.camera.position;
     const hit = this.pickAt(x, y);
     if (hit === null) return false;

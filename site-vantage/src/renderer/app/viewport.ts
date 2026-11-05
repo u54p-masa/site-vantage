@@ -19,6 +19,7 @@ import { flyTarget } from '../view/plate-fly.ts';
 import type { PlateMarkerDraw } from '../view/plate-markers.ts';
 import { CropService } from '../services/crop.service.ts';
 import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
+import type { CloudProjection } from '../../shared/cloud-display.ts';
 import { OrientIcon } from './orient-icon.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
 import { VolumeService } from '../services/volume.service.ts';
@@ -280,7 +281,11 @@ interface MenuState {
             <button type="button" class="btn" data-testid="view-mode-dollhouse" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" [title]="i18n.t('view.modeDollhouseTitle')" (click)="dollhouse.setMode('dollhouse')">{{ i18n.t('view.modeDollhouse') }}</button>
           </div>
           <div class="modes">
-            <button type="button" class="btn" data-testid="view-orbit" [class.on]="dollhouse.isOrbit() || crop.active()" [attr.aria-pressed]="dollhouse.isOrbit() || crop.active()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano' || crop.active()" [title]="i18n.t('view.orbitTitle')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">{{ i18n.t('view.orbit') }}</button>
+            <button type="button" class="btn" data-testid="view-orbit" [class.on]="dollhouse.isOrbit() || crop.active() || ortho()" [attr.aria-pressed]="dollhouse.isOrbit() || crop.active() || ortho()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano' || ortho() || crop.active()" [title]="i18n.t('view.orbitTitle')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">{{ i18n.t('view.orbit') }}</button>
+          </div>
+          <!-- 透視 / 平行投影の切り替え(機能設計 §53.4)。押した見た目が平行投影。 -->
+          <div class="modes">
+            <button type="button" class="btn" data-testid="view-projection" [class.on]="ortho()" [attr.aria-pressed]="ortho()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano' || (volume.measuring() && volume.plan())" [title]="i18n.t('view.projectionTitle')" [attr.aria-label]="i18n.t('view.projectionTitle')" (click)="setProjection(ortho() ? 'perspective' : 'ortho')">{{ i18n.t('view.projectionOrtho') }}</button>
           </div>
           <div class="modes">
             <button type="button" class="btn" data-testid="view-crop" [class.on]="crop.active()" [attr.aria-pressed]="crop.active()" [disabled]="!crop.canToggle() || panoView.kind() === 'pano'" [title]="i18n.t('settings.cropTitle')" (click)="crop.setEnabled(!crop.active())">{{ i18n.t('settings.crop') }}</button>
@@ -401,6 +406,8 @@ export class Viewport implements OnDestroy {
   /** 向きのボタンの並びと名前の鍵(機能設計 §45.3)。 */
   protected readonly orientButtons = ORIENT_BUTTONS;
   protected readonly orientKey: Readonly<Record<OrientButton, string>> = { top: 'view.orientTop', bottom: 'view.orientBottom', side: 'view.orientSide', bird: 'view.orientBird' };
+  /** 平行投影を選んでいるか(設定 projection。機能設計 §53.5)。 */
+  protected readonly ortho = computed(() => this.#settings.settings().projection === 'ortho');
   readonly #crop = this.crop;
   protected readonly dollhouse = inject(DollhouseService);
   protected readonly volume = inject(VolumeService);
@@ -652,6 +659,12 @@ export class Viewport implements OnDestroy {
       const c = this.controller();
       const on = this.dollhouse.isDollhouse();
       untracked(() => c?.setDollhouse(on));
+    });
+    // 投影を 3D 表示へ渡す(詳細設計 §53.10)。
+    effect(() => {
+      const c = this.controller();
+      const projection = this.#settings.settings().projection;
+      untracked(() => c?.setProjection(projection));
     });
     // 重ね表示(ポリゴンと上面の格子)を計測の状態に合わせる。
     effect(() => {
@@ -1253,6 +1266,11 @@ export class Viewport implements OnDestroy {
   }
 
   // ---- メニュー(機能設計 §13.11.1) ----
+
+  /** 投影を切り替えて保存する(機能設計 §53.5)。 */
+  protected setProjection(projection: CloudProjection): void {
+    void this.#settings.patch({ projection });
+  }
 
   protected closeMenu(): void {
     if (this.menu() === null) return;
