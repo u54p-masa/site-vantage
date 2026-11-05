@@ -159,7 +159,7 @@ POI の表示で足す・変えるファイルは §9.1。
 | `version` | number | 1 | 新しい版は読めないものとして扱う |
 | `language` | `'ja'`・`'en'`・null | null | null は OS の言語(`app.getPreferredSystemLanguages()` の先頭が日本語なら `ja`、他は `en`) |
 | `theme` | `'light'`・`'dark'`・null | null | null は OS の設定。切り替えて初めて値を持つ |
-| `panels` | 左右の `{open, width}`。右は `section` も持つ | 開。左 280・右 360 px・区画は表示の設定 | 幅の範囲は左 220〜480・右 280〜560 px。`section` は §22.2 |
+| `panels` | 左右の `{open, width}`。右は `section` も持つ | 開。左 280・右 360 px・区画は表示 | 幅の範囲は左 220〜480・右 280〜560 px。`section` は §22.2 |
 | `pointBudget` | number | 8,000,000 | 200 万・400 万・800 万・1,600 万・2,400 万・4,000 万・6,000 万・1 億のいずれか |
 | `pointSize` | number | 2 | 1〜5 の整数(固定の px) |
 | `pointSizeMode` | `'fixed'`・`'attenuated'` | `'attenuated'` | 点の大きさの方式(§12.13) |
@@ -384,7 +384,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §2.4.3・§2.4.4・§2.9.3 | `site.service.ts`・`site-list.ts`・`dataset-list.ts` |
 | §2.5.1 | `cloud-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts`・`site-fit.ts` |
 | §2.5・§2.5.2 | `viewport.ts`・`status-line.ts`・`view-engine.ts`・`cloud-material.ts`・`site-view-controller.ts`・`point-size.ts` |
-| §2.6 | `settings-panel.ts`・`site-info.ts`・`model3d/right-tabs.ts`(「表示」のタブ。§13.9) |
+| §2.6 | `display-panel.ts`・`clip-panel.ts`・`settings-panel.ts`・`site-info.ts`・`right-panel.ts`(区画への振り分けは §22.9) |
 | §2.10 | `shared/result.ts`・`notice.service.ts`・`notice-bar.ts` |
 | §2.11 | `i18n.service.ts`・`theme.service.ts` |
 | §3.2・§3.4・§4.3 | `ivion-client.ts` |

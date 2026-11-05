@@ -37,6 +37,8 @@ async function start(o: LaunchOptions): Promise<AppHandle> {
   const h = new Handle({ ...o, extraEnv: { ...JA_ENV, ...o.extraEnv } });
   rmSync(h.workDir, { recursive: true, force: true });
   await h.launch();
+  // クロップのスイッチは断面の区画に在る(機能設計 §21.11)。区画は設定に残るので、起動し直しても断面の区画が出る。
+  await h.openSection('clip');
   apps.push(h);
   return h;
 }
@@ -137,11 +139,11 @@ const greenReads = (since: number): number => fake!.records.slice(since).filter(
 /** 口 C(キャッシュ。test-functional.md §2.7)の cloud の数。 */
 const cloudStats = (app: AppHandle): Promise<{ hits: number; fetches: number; writes: number }> =>
   app.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { cacheStats(): { cloud: { hits: number; fetches: number; writes: number } } } }).__siteVantageTest.cacheStats().cloud);
-/** サイトの情報の文。サイトの情報の区画を開いて読み、表示の設定の区画へ戻す(機能設計 §21.3)。 */
+/** サイトの情報の文。サイトの情報の区画を開いて読み、断面の区画へ戻す(機能設計 §21.3・§21.11)。 */
 const siteInfoText = async (app: AppHandle): Promise<string> => {
   await app.openSection('site');
   const text = await app.testId('site-info').innerText();
-  await app.openSection('settings');
+  await app.openSection('clip');
   return text;
 };
 const extent = async (app: AppHandle): Promise<string> => /([\d.]+ × [\d.]+ × [\d.]+)/.exec(await siteInfoText(app))?.[1] ?? '';
@@ -839,7 +841,7 @@ test('FT-417 箱の保存に失敗すると閉じられる知らせを出し、�
   await dragCanvas(app, 60, 0, { from: await toPage(app, await freePoint(app)) });
   await waitStill(app);
   const dView = D(before, (await app.canvasShot()).image);
-  const rb = (await app.testId('point-size').boundingBox())!;
+  const rb = (await app.testId('crop-reset').boundingBox())!;
   const hit = await app.page.evaluate((p) => document.elementFromPoint(p.x, p.y)?.getAttribute('data-testid') ?? null, { x: rb.x + rb.width / 2, y: rb.y + rb.height / 2 });
   await bar.first().locator('button').click();
   // 帯が消えると 3D 表示が帯の高さだけ上へ広がる。消えるのと描き直しを待ってから取っ手の位置を読む。
@@ -866,7 +868,7 @@ test('FT-417 箱の保存に失敗すると閉じられる知らせを出し、�
   expect.soft(s1.drawn).toBe(9_000);
   expect.soft(hi(s1.box, 0)).toBeLessThan(hi(b0, 0) - 0.01);
   expect.soft(dView).toBeGreaterThanOrEqual(2);
-  expect.soft(hit).toBe('point-size');
+  expect.soft(hit).toBe('crop-reset');
   expect.soft(afterClose).toBe(0);
   expect.soft(again).toBe(1);
   expect.soft(crops.length).toBe(1);

@@ -353,7 +353,7 @@ E2E は `dump` が書いた点を `e2e/fake-ivion/bim-room.ts` が `potree-encod
 | §17.10.4 | `bim-repository.ts` | §18.4.3 |
 | §17.11・§17.11.1 | `bim-service.ts`・`bim-run.ts`・`bim-export.ts`・`run-lock.ts` | §18.4.1・§18.4.4・§18.5.2 |
 | §17.12 | `bim-service.ts`(ディスク)・`bim-run.ts`(メモリ) | §18.9 |
-| §17.13 | `settings-store.ts`・`settings-panel.ts` | §18.2.4 |
+| §17.13 | `settings-store.ts`・`bim/bim-settings.ts` | §18.2.4 |
 | §17.14 | `bim_room.py`・`bim_score.py`・`catalog.ts` | §18.8・§18.11 |
 | §17.15 | 本表 | §18.12 |
 | §17.16 | 本章の既知の制約 | §18.13 |

@@ -174,7 +174,7 @@ test('ST-37 左右のパネルを開閉し、下限と上限の間で幅を変�
   await app.closeRightPanel();
   r['ratioClosed'] = await ratio('closed');
   await app.testId('toggle-left').click();
-  await app.openSection('settings');
+  await app.openSection('display');
   await sleep(300);
   r['leftReopened'] = await width('left-panel');
   r['rightReopened'] = await width('right-panel');
@@ -460,7 +460,7 @@ test('ST-41 保存するものは再起動後に引き継がれ、選択と表�
     selectedInstance: await app.page.locator('[data-testid=instance-row].selected').count(),
     guide: await app.testId('view-guide').count(),
   };
-  await app.openSection('settings');
+  await app.openSection('display');
   const budget = await app.testId('point-budget').inputValue();
   const size = await app.testId('point-size-value').innerText();
   await app.closeRightPanel();

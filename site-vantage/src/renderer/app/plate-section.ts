@@ -93,6 +93,13 @@ export function plateOutcomeText(o: PlateRunOutcome, t: Translate): string {
         } @else if (kind() === 'unusable') {
           <div class="notice-box" data-testid="plate-unusable">{{ i18n.t('plates.unusable', { reasons: reasons(['notInstalled']) }) }}</div>
         }
+        @if (kind() === 'unusable') {
+          <!-- 読み取りの欄を出さない間のグループの編集の入口(機能設計 §21.11。2026-11-05 までは表示の設定にあった) -->
+          <div class="field">
+            <span class="name">{{ i18n.t('plates.settingsGroups') }}</span>
+            <button type="button" class="btn btn-sm" data-testid="plate-edit-groups" (click)="groups.open()">{{ i18n.t('plates.editGroups') }}</button>
+          </div>
+        }
         @if (kind() === 'labelRunning') {
           <div class="muted" data-testid="plate-label-running">{{ i18n.t('plates.block.labelRunning') }}</div>
         }

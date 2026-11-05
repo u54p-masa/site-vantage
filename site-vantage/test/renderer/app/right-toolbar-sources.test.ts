@@ -43,8 +43,8 @@ describe('右ツールバーの部品', () => {
   it('UT-3022 <sv-right-panel> は旧「表示」の区画を隠して置いたままにし、3D モデルとライブラリは出している間だけ置く', () => {
     const src = read('app/right-panel.ts');
     const tpl = src.slice(src.indexOf('template:'), src.indexOf('styles:'));
-    for (const id of ['site', 'poi', 'measure', 'volume', 'aiLabel', 'plate', 'mesh', 'bim', 'settings', 'cache']) expect(tpl).toContain(`data-testid="right-section-${id}" [hidden]="shown() !== '${id}'"`);
-    for (const tag of ['sv-site-info', 'sv-poi-detail', 'sv-measure-panel', 'sv-volume-panel', 'sv-ai-label-section', 'sv-plate-section', 'sv-mesh-section', 'sv-bim-section', 'sv-settings-panel', 'sv-cache-panel']) expect(tpl).toContain(`<${tag} />`);
+    for (const id of ['site', 'poi', 'display', 'clip', 'measure', 'volume', 'aiLabel', 'plate', 'mesh', 'bim', 'settings', 'cache']) expect(tpl).toContain(`data-testid="right-section-${id}" [hidden]="shown() !== '${id}'"`);
+    for (const tag of ['sv-site-info', 'sv-poi-detail', 'sv-display-panel', 'sv-clip-panel', 'sv-measure-panel', 'sv-volume-panel', 'sv-ai-label-section', 'sv-plate-section', 'sv-mesh-section', 'sv-bim-section', 'sv-settings-panel', 'sv-cache-panel']) expect(tpl).toContain(`<${tag} />`);
     const fill = tpl.slice(tpl.indexOf("@if (shown() === 'models' || shown() === 'library')"));
     expect(fill.length).toBeLessThan(tpl.length);
     expect(fill).toContain('<sv-model3d-panel');
@@ -52,6 +52,9 @@ describe('右ツールバーの部品', () => {
     expect(tpl.indexOf('<sv-model3d-panel')).toBeGreaterThan(tpl.indexOf("@if (shown() === 'models' || shown() === 'library')"));
     for (const id of ['model3d-storage-gate', 'model3d-no-site', 'right-poi-none']) expect(tpl).toContain(`data-testid="${id}"`);
     expect(src).toContain('.section[hidden] { display: none; }');
+    // 推論の部品の画面は区画の外に 1 つだけ置く(隠した区画の中のモーダルは見えない。詳細設計 §22.9)。
+    expect(tpl.split('<sv-inference-dialog').length - 1).toBe(1);
+    expect(tpl.lastIndexOf('</div>')).toBeLessThan(tpl.indexOf('<sv-inference-dialog'));
   });
 
   it('UT-3023 POI を選ぶと右パネルを開いて POI の詳細の区画にする', () => {

@@ -257,7 +257,7 @@ test('ST-49 同じ原因の失敗の知らせが操作を妨げず、どの操�
     if (i === 4) {
       await app.closeRightPanel();
       ops['panelClose'] = await expect.poll(() => app!.testId('right-panel').count(), { timeout: 5_000 }).toBe(0).then(() => true, () => false);
-      await app.openSection('settings');
+      await app.openSection('display');
       ops['panelOpen'] = await expect.poll(() => app!.testId('right-panel').count(), { timeout: 5_000 }).toBe(1).then(() => true, () => false);
     }
     if (i === 6) {

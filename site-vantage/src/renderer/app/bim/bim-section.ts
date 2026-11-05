@@ -16,6 +16,7 @@ import { BimMemberDetail } from './bim-member-detail.ts';
 import { BimMemberList } from './bim-member-list.ts';
 import { BimObjectDetail } from './bim-object-detail.ts';
 import { BimObjectifySection, type Translate, bimErrorText, committedText } from './bim-objectify-section.ts';
+import { BimSettings } from './bim-settings.ts';
 
 export { bimErrorText, type Translate };
 
@@ -35,7 +36,7 @@ const STAGE_KEYS = {
 @Component({
   selector: 'sv-bim-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BimMemberList, BimMemberDetail, BimObjectDetail, BimObjectifySection],
+  imports: [BimMemberList, BimMemberDetail, BimObjectDetail, BimObjectifySection, BimSettings],
   template: `
     <div class="panel-head">{{ i18n.t('bim.title') }}</div>
     <div class="body" data-testid="bim-section" [attr.data-phase]="svc.phase()">
@@ -159,6 +160,8 @@ const STAGE_KEYS = {
         }
       }
     </div>
+    <!-- 当てはめの設定(機能設計 §21.11。2026-11-05 までは表示の設定にあった) -->
+    <sv-bim-settings />
   `,
   styles: `
     .body { padding: 8px; font-size: 12px; }

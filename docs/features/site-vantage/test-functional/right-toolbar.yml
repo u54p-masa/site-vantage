@@ -11,7 +11,7 @@ cases:
     priority: high
     req_ref: "AC-670"
     design_ref: "functional-design.md §21.2, §21.4"
-    precondition: "接続先: 偽。手順 L の後、Alpha 現場を開く。right-tool-settings を押して右パネルを閉じ、right-panel が無いことを確かめる。"
+    precondition: "接続先: 偽。手順 L の後、Alpha 現場を開く。right-tool-display を押して右パネルを閉じ、right-panel が無いことを確かめる。"
     steps:
       - "right-toolbar と right-tool-volume が見えていることを読む。"
       - "right-tool-volume を押す。"
@@ -37,18 +37,18 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-1702
-    title: 上段の 4 つのまとまりと下段の並び、題、トップバーに右パネルの開閉が無いこと
+    title: 上段の 5 つのまとまりと下段の並び、題、トップバーに右パネルの開閉が無いこと
     origin: agent
     status: active
     priority: normal
-    req_ref: "AC-672, AC-673"
-    design_ref: "functional-design.md §21.3, §21.4, §21.5"
+    req_ref: "AC-672, AC-673, AC-677"
+    design_ref: "functional-design.md §21.3, §21.4, §21.5, §21.7"
     precondition: "接続先: 偽。手順 L の後(推論の部品なし)。"
     steps:
       - "right-toolbar の中の right-tool-* と right-toolbar-divider を上から順に読み、各ボタンの title と aria-label を読む。toggle-right の数を読む。"
       - "language を押して英語にし、同じものを読む。"
     expected:
-      - "上段が site・poi・区切り・measure・volume・区切り・models・library・区切り・bim の順で、下段の settings・cache が下端に寄る(AI のラベル付け・プレート・メッシュ化は推論の部品が無いので出ない)。title と aria-label は ja の区画の名前で同じ。toggle-right は 0 件。"
+      - "上段が site・poi・区切り・display・clip・区切り・measure・volume・区切り・models・library・区切り・aiLabel・bim の順で、下段の settings・cache が下端に寄る(プレート・メッシュ化は推論の部品が無いので出ない。AI のラベル付けは推論の部品の入口を持つので出る)。title と aria-label は ja の区画の名前で同じ。toggle-right は 0 件。"
       - "title と aria-label が en の区画の名前に替わる。"
     cleanup: "§2.6"
 
@@ -80,4 +80,38 @@ cases:
       - "POI の一覧の先頭の行を押す。"
     expected:
       - "right-panel が出て right-section-poi が見え、poi-detail が見える。right-tool-poi の aria-pressed が true。"
+    cleanup: "§2.6"
+
+  - id: FT-1705
+    title: 推論の部品が無くても AI のラベル付けの区画が開け、そこから推論の部品の画面を開ける
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-677, AC-679"
+    design_ref: "functional-design.md §21.7, §21.9, §21.11"
+    precondition: "接続先: 偽。手順 L の後(推論の部品なし)。"
+    steps:
+      - "手順 RT で aiLabel を開き、ai-label-install-none と inference-open を読む。"
+      - "inference-open を押す。"
+    expected:
+      - "right-section-aiLabel の中に ai-label-install-none(推論の部品が入っていない旨)と inference-open が見える。ai-label-section は無い。"
+      - "inference-dialog が見える(区画の外に置いたダイアログが、出している区画によらず見える)。"
+    cleanup: "§2.6"
+
+  - id: FT-1706
+    title: 初めの起動で「表示」の区画が出て、操作が機能ごとの区画に分かれている
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-675, AC-679"
+    design_ref: "functional-design.md §21.6, §21.11"
+    precondition: "接続先: 偽。手順 L の後(作業フォルダは空の user-data)、Alpha 現場を開く。"
+    steps:
+      - "right-section-display が見えていることと、right-tool-display の aria-pressed を読む。"
+      - "right-section-display・right-section-clip・right-section-settings・right-section-bim・right-section-aiLabel の中の testId を数える(隠れた区画も DOM には在る)。"
+      - "手順 RT で clip を開き、crop-toggle と floor-cut-toggle が見えることを読む。手順 RT で bim を開き、bim-wall-thickness が見えることを読む。"
+    expected:
+      - "right-section-display が見え、right-tool-display の aria-pressed が true。"
+      - "display の中に point-budget・point-size-mode・point-size・background-color があり crop-toggle・floor-cut-toggle・show-pois・inference-open・bim-wall-thickness が無い。clip の中に crop-toggle・crop-reset・floor-cut-toggle・floor-cut-floor・floor-cut-height があり point-budget が無い。settings の中は show-pois だけで point-budget・crop-toggle・inference-open・settings-plate-groups・bim-wall-thickness が無い。bim の中に bim-wall-thickness・bim-slab-thickness・bim-objects-settings がある。aiLabel の中に inference-open がある。"
+      - "crop-toggle・floor-cut-toggle・bim-wall-thickness が見える。"
     cleanup: "§2.6"

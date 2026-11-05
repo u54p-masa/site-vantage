@@ -294,12 +294,12 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/app/settings-panel.ts・status-line.ts・app.config.ts の原文と辞書"
+    target: "src/renderer/app/clip-panel.ts・status-line.ts・app.config.ts の原文と辞書"
     design_ref: "detailed-design.md §10.1、functional-design.md §9.3"
     spec_file: site-vantage/test/renderer/app/app-sources.test.ts
     implemented: true
-    input: "join(process.cwd(), 'src/renderer') の settings-panel.ts・status-line.ts・app.config.ts と i18n/ja.json・en.json を読む"
-    expected: "1. 点の大きさの後にスイッチとボタンがあり、スイッチはサイトの箱が無くクロップ中でない間 disabled、ボタンはクロップ中でサイトの箱があるときだけ押せる。スイッチとボタンの title と aria-label が辞書の説明(settings.cropTitle・settings.cropResetTitle)を引く。2. 状態行は表示点数の後にクロップ中のときだけ文言を出す。3. app.config.ts が CropService を提供する。4. 文言と説明のキーが ja と en にある"
+    input: "join(process.cwd(), 'src/renderer') の clip-panel.ts・status-line.ts・app.config.ts と i18n/ja.json・en.json を読む"
+    expected: "1. 断面の区画(2026-11-05 までは表示の設定の点の大きさの後)にスイッチとボタンがこの順にあり、スイッチはサイトの箱が無くクロップ中でない間 disabled、ボタンはクロップ中でサイトの箱があるときだけ押せる。スイッチとボタンの title と aria-label が辞書の説明(settings.cropTitle・settings.cropResetTitle)を引く。2. 状態行は表示点数の後にクロップ中のときだけ文言を出す。3. app.config.ts が CropService を提供する。4. 文言と説明のキーが ja と en にある"
 
   - id: UT-853
     type: blackbox

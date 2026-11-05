@@ -124,7 +124,9 @@ test('実 IVION のサイト RVCテスト２でドールハウスにすると手
     await a.testId('view-orbit').click();
     await expect.poll(async () => (await probe()).camera).toBe('orbit');
     // 印を隠し、部屋の壁が画面を占めるまで寄る(ホイールで注視点の近くへ)。
+    await a.openSection('settings');
     await a.testId('show-pois').uncheck();
+    await a.openSection('display');
     if ((await a.testId('pano-markers-toggle').getAttribute('aria-pressed')) === 'true') await a.testId('pano-markers-toggle').click();
     const box = (await a.testId('view-canvas').boundingBox())!;
     await a.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -162,7 +164,9 @@ test('実 IVION のサイト RVCテスト２でドールハウスにすると手
     await a.shot('fixed');
     await a.testId('point-size-mode').selectOption('attenuated');
     // 黒と白の背景で、パノラマの円盤・POI・地図の区画が読めるかを人が見る(印を出し直す)。
+    await a.openSection('settings');
     await a.testId('show-pois').check();
+    await a.openSection('display');
     if ((await a.testId('pano-markers-toggle').getAttribute('aria-pressed')) !== 'true') await a.testId('pano-markers-toggle').click();
     await a.page.waitForTimeout(2_000);
     await a.shot('black-markers');
