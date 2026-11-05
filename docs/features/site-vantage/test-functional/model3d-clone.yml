@@ -1,0 +1,56 @@
+# test-functional.yml の分割パーツ(3D モデルとライブラリの区画の mmview2 の見た目の写し。FT-3500〜FT-3509)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。cleanup はすべて §2.6。正常系の主なケースだけを置く(異常系・負荷は後の段)。
+# 見比べの正は mmview2 の UI イメージ(docs/features/model3d-cad/ui/model3d-cad-layout.png・model3d-library/ui/model3d-library-panel.png)。画面の見本は temp/site-vantage-ft-shots/<ケース>/ に残す。
+
+cases:
+  - id: FT-3500
+    title: 3D モデルの区画が mmview2 と同じ見出し・保存バー・アイコンのコマンドバー・行で出て、行のアイコンで表示とロックを切り替えられる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1310"
+    design_ref: "functional-design.md §13.27.2"
+    precondition: "接続先: 偽。手順 L の後、Alpha 現場を開き、右ツールバーで 3D モデルの区画を開く。3D 表示のメニュー「原点を合わせて 3D モデル読込」で立方体の GLB を 1 つ置く。"
+    steps:
+      - "model3d-panel-head・model3d-save-all・model3d-select-all・model3d-clear-selection・model3d-sort・model3d-bulk-show・model3d-bulk-hide・model3d-bulk-unlock・model3d-bulk-lock・model3d-bulk-duplicate・model3d-bulk-remove を読む。"
+      - "行の model3d-row-lock を押してアンロックし、model3d-row-visible を押して非表示にし、もう一度押して表示に戻す。"
+      - "画面の見本を撮る。"
+    expected:
+      - "見出しに題と検索窓と更新のアイコンが並び、保存バーは「All changes are saved.」で、コマンドバーのボタンは文字を持たないアイコンで左から上の順に並ぶ。"
+      - "アンロックすると行のロックのアイコンがアクセント色になる。非表示にするとロックのアイコンが消えてタイトルがアクセント色でなくなり、表示に戻すとロックのアイコンが戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-3501
+    title: 操作パネルがショートカットと移動の op-block で出て、プリセットと ±X で動かし、基準設定の知らせと基準変位が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1310"
+    design_ref: "functional-design.md §13.27.2"
+    precondition: "FT-3500 の後。置いたモデルを選んでアンロックしている。"
+    steps:
+      - "model3d-baseline-set を押す。"
+      - "model3d-move-preset の「10cm」を押し、model3d-move-x-plus を押す。"
+      - "画面の見本を撮る。"
+    expected:
+      - "操作パネルの上に移動・回転・スケール・再配置のショートカットが並び、移動が選ばれている。基準設定を押すと model3d-base-notice に基準設定の知らせが出る。"
+      - "移動量の欄が 100 になり、モデルが X に 0.1 m 動いて未保存の印が付き、model3d-disp に「0.100, 0.000, 0.000」が出て、保存の行(キャンセルと保存)が出る。"
+    cleanup: "§2.6"
+
+  - id: FT-3502
+    title: ライブラリの区画が mmview2 と同じ見出しの検索・カテゴリのアイコン・表示形式の切り替え・操作の行で出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1310"
+    design_ref: "functional-design.md §13.27.2"
+    precondition: "接続先: 偽。手順 L の後、Alpha 現場を開き、ライブラリの区画でカテゴリ「設備」を作りながら立方体の GLB を 1 つ登録する。"
+    steps:
+      - "library-view-list を押し、行を読む。library-view-icon-l に戻す。"
+      - "library-search に存在しない語を入れ、library-search-clear を押す。"
+      - "画面の見本を撮る。"
+    expected:
+      - "リストの行に題と「設備 / <ファイル名>」が出る。大アイコンに戻すとタイルで出る。"
+      - "存在しない語で一覧が空の文言になり、クリアで検索窓が空になってアイテムが戻る。カテゴリの行に + と鉛筆とごみ箱のアイコンが並ぶ。"
+    cleanup: "§2.6"

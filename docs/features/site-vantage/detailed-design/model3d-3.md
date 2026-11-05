@@ -1,0 +1,124 @@
+<!-- detailed-design.md の分割パーツ(14. 3D モデルの配置とライブラリのうち 14.14。mmview2 の見た目と振る舞いの写し)。節番号(§)は本体の続き。§14.1〜§14.4 は model3d.md、§14.5〜§14.13 は model3d-2.md。目次: ../detailed-design.md -->
+
+### 14.14. mmview2 の見た目と振る舞いの写し
+
+機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。
+
+#### 14.14.1. ファイル構成
+
+| ファイル | 中身 |
+|---|---|
+| `src/renderer/app/model3d/model3d-ui.ts` | 新規。部品から切り出した純関数と表(アイコンの形・並べ替えの巡り・基準点の出し分け・基準変位・プリセット・ショートカットの並び) |
+| `src/renderer/app/model3d/model3d-icon.ts` | 新規。`sv-m3d-icon`(`model3d-ui.ts` の `M3D_ICONS` の名前を受けて 24 × 24 の線画を描く。押下の当たりを持たない) |
+| `src/renderer/app/model3d/model3d-panel.ts` | 見出し・保存バー・コマンドバー・帯・一覧を MM `right-panel/model3d-view.ts` の構成と CSS に改める(#1〜#5) |
+| `src/renderer/app/model3d/model3d-row.ts` | 行を MM の `.model-row` の構成と CSS に改める(#6〜#12) |
+| `src/renderer/app/model3d/model3d-ops-panel.ts` | 操作パネルを MM `floating-panel/cad-model-float-menu.ts` の構成と CSS に改める(#13〜#24) |
+| `src/renderer/app/model3d/library-panel.ts` | ライブラリの区画を MM `right-panel/model3d-library-view.ts` の構成と CSS に改める(#28〜#32) |
+| `src/renderer/i18n/{ja,en}.json` | `model3d.panel`・`model3d.row`・`model3d.ops`・`model3d.library` の値を MM の辞書の値へ改め、足りないキーを足す(§14.14.4) |
+
+#### 14.14.2. 純関数と表(`model3d-ui.ts`)
+
+| 名前 | 形 | 振る舞い |
+|---|---|---|
+| `TitleSort` | `'default' \| 'asc' \| 'desc'` | 一覧の並べ替えの状態(MM `PoiTitleSortOrder`) |
+| `NEXT_TITLE_SORT` | `Record<TitleSort, TitleSort>` | default → asc → desc → default |
+| `TITLE_SORT_LABEL_KEYS` | `Record<TitleSort, string>` | `model3d.panel.sort.default` などの辞書のキー(値は MM `poiTk.sortByTitle*`) |
+| `IconShape` | `{ d: string; fill?: boolean; cls?: string; dash?: string; opacity?: number }` | 1 本の線画(`cls` は `axis-x` などの色のクラス) |
+| `rectPath(x, y, w, h, r)` | `string` | 角丸の四角を `path` の `d` にする(r = 0 なら角なし)。SVG の `rect` と同じ形 |
+| `circlePath(cx, cy, r)` | `string` | 円を 2 つの弧の `d` にする |
+| `M3D_ICONS` | `Record<M3dIconName, readonly IconShape[]>` | MM のテンプレートの SVG を写したアイコン(名前は §14.14.3) |
+| `visiblePivots(limit)` | `readonly RelocationPivot[]` | 垂直は `['origin', 'top', 'bottom']`、水平は `['origin', 'pos-x', 'neg-x', 'pos-y', 'neg-y']`(MM `CadSceneService.visiblePivotIds`) |
+| `PIVOT_LABEL_KEYS` | `Record<RelocationPivot, string>` | `model3d.ops.pivotValue.origin` など(値は MM `cadFloat.pivot*`。改行 `\n` を含む) |
+| `baselineDisplacement(base, current, coordinate)` | `{ move: string; rotate: string; scale: string } \| null` | MM `CadModelPanelBase.displacement` と同じ計算。移動は `current − base` を、OBJECT なら基準の姿勢の逆で回す。回転は OBJECT なら `base⁻¹ · current`、サイトなら `current · base⁻¹` の XYZ のオイラー角(°)。移動・回転・スケールの差がどれも 0.001 未満なら null。文字は移動 3 桁・回転 1 桁・スケール(今の値)1 桁を「, 」で区切る |
+| `MOVE_PRESETS` | `{ mm, label }[]` | 1 / '1mm'・10 / '1cm'・100 / '10cm' |
+| `ROTATE_PRESETS` | `number[]` | 10・1・0.1(表示は小数 1 桁) |
+| `SCALE_FACTOR_PRESETS` | `number[]` | 2・10・1000 |
+| `DEFAULT_SCALE_FACTOR` | `number` | 1.1(MM `scaleFactor` の初期値) |
+| `modeShortcuts(movable)` | `readonly OperationMode[]` | `['move', 'rotate', 'scale', 'relocate']`、可動モデルなら末尾に `'deform'` |
+| `effectiveSpace(mode, space)` | `CoordinateSpace` | 移動・回転なら `space`、ほかは `'object'`(MM `effectiveCoordinate`) |
+| `BASE_NOTICE_MS` | `number` | 基準の知らせを出す時間 3000 ms |
+
+#### 14.14.3. アイコン
+
+`M3D_ICONS` の名前と写し元。線画の値は MM のテンプレートの `path`・`rect`・`circle` をそのまま写し、`rect` と `circle` は `rectPath`・`circlePath` で `path` にする。
+
+| 名前 | 写し元(MM) |
+|---|---|
+| `selectAll`・`clearSelection`・`sortDefault`・`sortAsc`・`sortDesc`・`show`・`hide`・`unlock`・`lock`・`duplicate`・`remove` | `model3d-view.ts` のコマンドバー |
+| `reference`・`referenceOn`・`edit`・`info`・`close`・`spinner` | `model3d-view.ts` の行 |
+| `move`・`rotate`・`scale`・`relocate`・`coordSite`・`coordObject` | `ribbon/ribbon-icon.ts` の `cadGizmoMove`・`cadGizmoRotate`・`cadGizmoScale`・`cadRelocOff`・`cadCoordSite`・`cadCoordObject` |
+| `deform`・`ratioLocked`・`ratioUnlocked`・`shrink`・`enlarge`・`limitVertical`・`limitHorizontal`・`pivotOrigin`・`pivotTop`・`pivotBottom`・`pivotPosX`・`pivotNegX`・`pivotPosY`・`pivotNegY`・`level`・`alignFace`・`baseRestore`・`baseSet`・`edges`・`bbox`・`transparent`・`disp` | `cad-model-float-menu.ts` |
+| `refresh`・`settings`・`pencil`・`trash` | 更新は MM `app.html` の右パネルの見出しの更新。設定は SiteVantage の歯車(MM はアプリメニューに置くので絵を持たない)。鉛筆とごみ箱は行の属性編集・コマンドバーの削除と同じ絵 |
+
+`sv-m3d-icon` は入力 `name` で `M3D_ICONS[name]` の形を描く。`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">`(線幅は `M3D_ICON_STROKE` に無ければ 1.8。MM で 1.6・2 の絵はその値)の中に形ごとの `path` を置き、`fill` なら `fill="currentColor" stroke="none"`、`cls` は class、`dash` は `stroke-dasharray` にする。ホストは `pointer-events: none`(MM の `.icon` の当たりを持たない決め。速い 2 回目の押下を落とさない)。
+
+#### 14.14.4. 辞書
+
+ja / en の値は MM の辞書の値を写す。`{{x}}` は SiteVantage の `{x}` に直す。
+
+| SiteVantage のキー | MM のキー |
+|---|---|
+| `model3d.panel.title` | `rightTool.model3d` |
+| `model3d.panel.search` / `model3d.panel.clearSearch` | `cad.quickFilter` / `cad.clearSearch` |
+| `model3d.panel.refresh` / `model3d.panel.settings` | `cad.refreshList` / アプリメニューの「3Dモデル設定」(model3d-cad の画面構成の ①。ja「3Dモデル設定」en「3D model settings」) |
+| `model3d.panel.saveDirty` / `model3d.panel.saveClean` | `cad.saveBarDirty` / `cad.saveBarClean` |
+| `model3d.panel.selectAll` / `model3d.panel.clearSelection` | `cad.selectAll` / `cad.clearSelection` |
+| `model3d.panel.sort.default` / `.asc` / `.desc` | `poiTk.sortByTitleDefault` / `Asc` / `Desc` |
+| `model3d.panel.show` / `hide` / `unlock` / `lock` / `duplicate` / `remove` | `cad.showSelected` / `hideSelected` / `unlockSelected` / `lockSelected` / `duplicateSelected` / `deleteSelected` |
+| `model3d.panel.loading` / `listFailed` / `empty` / `noReference` | `cad.loading` / `cad.errorRefreshListFailed` / `cad.noSiteModels` / `cad.warnNoReferenceItem` |
+| `model3d.row.dirty` / `failed` / `details` / `close` / `edit` | `cad.unsaved` / `cad.errorShowFailed` / `cad.showErrorDetail` / `cad.close` / `cadFloat.editAttributes` |
+| `model3d.ops.lock` / `unlock` / `show` / `hide` / `close` | `cad.lock` / `cad.unlock` / `cad.show` / `cad.hide` / `cad.close` |
+| `model3d.ops.mode.*` | `cadRibbon.move` / `rotate` / `scale` / `relocation` / `cadFloat.deform` |
+| `model3d.ops.coordAxis` / `coordAxisRotate` / `spaceSite` / `spaceObject` | `cadFloat.coordAxis` / `coordAxisRotate` / `cadRibbon.coordSite` / `coordObject` |
+| `model3d.ops.moveStep` / `rotateStep` / `scaleFactor` / `shrink` / `enlarge` / `lockRatioOn` / `lockRatioOff` | `cadRibbon.moveAmount` / `rotateAmount` / `scaleFactor` / `shrink` / `enlarge` / `cadFloat.lockRatioOn` / `lockRatioOff` |
+| `model3d.ops.limitValue.*` / `pivotValue.*` / `level` / `alignToFace` / `relocateGuide` | `cadFloat.limitVertical` / `limitHorizontal` / `pivot*` / `relocLevel` / `relocAlignFace` / `relocHint` |
+| `model3d.ops.baselineSet` / `baselineReset` / `baseSetNotice` / `baseRestoredNotice` / `dispSite` / `dispObject` | `cadFloat.baseSet` / `baseRestore` / `cad.baseSetNotice` / `baseRestoredNotice` / `cadFloat.baseDispSite` / `baseDispObject` |
+| `model3d.ops.edges` / `transparent` / `boundingBox` / `cancel` / `save` / `multiCount` | `cad.edges` / `cad.transparent` / `cadFloat.boundingBox` / `cadFloat.discardChanges` / `cad.save` / `cadFloat.multiTransformCount` |
+| `model3d.library.title` / `search` / `clearSearch` | `rightTool.model3dLibrary` / `cad.searchItems` / `cad.clearSearch` |
+| `model3d.library.addCategory` / `renameCategory` / `removeCategory` | `cad.addCategory` / `cad.renameCategory` / `cad.deleteCategory` |
+| `model3d.library.view.*` / `loading` / `failed` / `empty` / `guide` | `cad.viewLargeIcons` / `viewSmallIcons` / `viewList` / `cad.loading` / `cad.loadFailed` / `cad.empty` / `cad.placeHint`(メニュー名を「ライブラリから追加」に読み替え) |
+| `model3d.library.add` / `addTip` / `edit` / `editTip` / `removeItem` / `removeTip` | `cad.addItem` / `addItemTip` / `editItem` / `editItemTip` / `delete` / `deleteItemTip` |
+
+消すキー(`model3d` の下。使う所が無くなる): panel.saveAll、row.locked・row.unlocked・row.visible・row.loading、ops.displacement・ops.scaleLock・ops.limit・ops.pivot、library.rename・library.remove。
+
+#### 14.14.5. 区画(`model3d-panel.ts`)
+
+- 並べ替えの状態は `TitleSort`(`'none'` を `'default'` に改める)。並べ方は今と同じ(タイトル → ID)。
+- `selectAll()` は `visibleRows()` の ID を全部チェックし、`clearChecked()` は空にする。どちらも `aria-disabled` の条件(全解除はチェックが 0 件のとき)を先頭で見る。
+- 一括のボタンの無効はチェックが 0 件(複製・削除は加えて書き込みの操作の途中)で、`aria-disabled` と押下の捨てで表す。
+- 参照アイテム未設定の帯 `model3d-no-reference` は、同時変形が ON で、表示中でアンロックの行が 1 つ以上あり、`simultaneousRef` がそのどれでもないときに出す。
+- 見出しの検索窓は検索語が空でないときクリアの × `model3d-search-clear` を出す(MM `app.html` の `header-search-clear`)。
+- テスト ID: 今の `model3d-search`・`model3d-sort`・`model3d-refresh`・`model3d-settings-open`・`model3d-save-all`・`model3d-bulk-show`・`model3d-bulk-hide`・`model3d-bulk-duplicate`・`model3d-bulk-remove`・`model3d-list`・`model3d-list-loading`・`model3d-list-error`・`model3d-readonly` を残す。`model3d-check-all` を消し、`model3d-select-all`・`model3d-clear-selection`・`model3d-bulk-lock`・`model3d-bulk-unlock`・`model3d-panel-head`・`model3d-search-clear`・`model3d-no-reference` を足す。
+
+#### 14.14.6. 行(`model3d-row.ts`)
+
+- 構成: `.model-row` の中に `.model-row-top`(チェック・`.poi-icon`・`.model-info`(タイトルの行と、メモがあればメモの行)・`.model-status`)。読み込み中は `.row-loading-overlay`、失敗は `.row-error-overlay`。
+- `.model-status` の並び(左から): 参照アイテム(同時変形 ON ∧ 表示中 ∧ アンロック ∧ 書ける)・ロック(表示中 ∧ 書ける)・表示(いつも)・属性編集(書ける)。ロックの解除だけは書けない記録で押せないので、書けないときはロックを描かない(今の「ロック中で書けないなら押せない」と同じ結果)。
+- アイコンの拡大: `pointerenter` から 1 秒で、行のアイコンの右に `position: fixed` の札(`.icon-zoom`)を出し、`pointerleave` と一覧のスクロールで消す。大きさは画像の元の大きさ(長辺 256 px まで)。元の大きさが 28 px 以下なら出さない。
+- テスト ID: 今の `model3d-row`・`model3d-row-check`・`model3d-row-title`・`model3d-row-dirty`・`model3d-row-conflict`・`model3d-row-reference`・`model3d-row-lock`・`model3d-row-visible`・`model3d-row-edit`・`model3d-row-details` を残し、`model3d-row-memo`・`model3d-row-error-close`・`model3d-row-loading` を足す。
+
+#### 14.14.7. 操作パネル(`model3d-ops-panel.ts`)
+
+- 見出し: 題(ダブルクリックで視点を移す)・ロック(表示中 ∧ 書ける)・表示・閉じる。`.icon-btn`(24 × 22 px)で ON は `--accent-emphasis` の塗り。
+- ショートカット: `modeShortcuts(movable)` を 4 列の格子(行の高さ 44 px)に並べ、`aria-pressed` で選択を示す。5 つ目(変形)は 2 行目に回る。下に区切り線。
+- 座標系の行・移動・回転・スケール・再配置・変形・下の段・知らせ・基準変位・保存の行は MM の同名の class と CSS を写す。
+- 再配置の既定を `{ limit: 'vertical', pivot: 'origin', levelHorizontal: false, alignToFace: false }` に改め、移動制限を替えたら基準点を `'origin'` へ戻す(MM `setRelocationAxisLimit`)。同じ制限を押したときは何もしない。水平にする・選択面に合わせるは押すたびに切り替える。
+- スケールの倍率は部品の signal(既定 `DEFAULT_SCALE_FACTOR`)。縮小は `1 / 倍率`、拡大は `倍率` を 3 軸に掛ける。倍率の欄の 0 以下・数でない値は直前の値へ戻す。
+- 回転量のプリセットは `ROTATE_PRESETS` を `scene.rotateStepDeg` へ入れる。
+- 基準設定・基準に戻すを押すと `BASE_NOTICE_MS` のあいだ知らせを出す(押し直すと数え直す。部品を壊すと時計を止める)。
+- 基準変位は `baselineDisplacement(基準, 今, effectiveSpace(mode, space))` が null でないときだけ出す。
+- 変形が効かないあいだ(`transformBlocked`)は、変形の入力のボタンを `aria-disabled` にし、ツールチップに理由を出す(今の `fieldset` の `disabled` をやめる)。表示の切り替えと保存の行は止めない。
+- 同時変形が ON のとき、ショートカットの下に件数の行(アンロック中で変形を止めていない行の数)を出す。
+- テスト ID: 今の `model3d-ops-title`・`model3d-ops-lock`・`model3d-ops-visible`・`model3d-ops-close`・`model3d-mode-*`・`model3d-move-step`・`model3d-move-{x,y,z}-{plus,minus}`・`model3d-rotate-step`・`model3d-rotate-*`・`model3d-scale-{x,y,z}`・`model3d-joint*`・`model3d-resize*`・`model3d-baseline-set`・`model3d-baseline-reset`・`model3d-look-*`・`model3d-ops-cancel`・`model3d-ops-save` を残し、`model3d-move-preset`・`model3d-rotate-preset`・`model3d-scale-lock`・`model3d-scale-factor`・`model3d-scale-shrink`・`model3d-scale-enlarge`・`model3d-reloc-limit-{vertical,horizontal}`・`model3d-reloc-pivot`・`model3d-reloc-level`・`model3d-reloc-align`・`model3d-space-{site,object}`・`model3d-base-notice`・`model3d-disp`・`model3d-multi-count` を足す。
+
+#### 14.14.8. ライブラリ(`library-panel.ts`)
+
+- 見出し `.panel-head`: 題 `model3d.library.title`・検索窓 `library-search`・検索語が空でないときのクリアの × `library-search-clear`。
+- カテゴリの行: 選択欄・+(`library-category-add`)・鉛筆(`library-category-rename`)・ごみ箱(`library-category-remove`)。鉛筆とごみ箱はカテゴリを選んでいるときだけ描く。
+- 表示形式は `.view-switch` の 3 つの `.switch-btn`(`library-view-icon-l`・`library-view-icon-s`・`library-view-list`)。
+- 一覧は `.item-grid`(大 96 px・小 64 px の最小幅の格子、`.item-tile` と正方形の `.thumb-tile`、題は 2 行まで)と `.item-list`(`.item-row` に 40 px の `.thumb-row`・題・「カテゴリ / ファイル名」)。テスト ID `library-item`・`library-thumb`・`library-noimage` は両方の形で同じ要素に付ける。
+- 操作の行 `.actions`: アイテム追加(`btn-primary`)・編集・空き・削除(`btn-danger`)。無効は `aria-disabled`。
+
+#### 14.14.9. 単体試験の対象
+
+`model3d-ui.ts` は分岐 100%。部品は TestBed を使わず、原文と辞書の照合(`test/renderer/app/model3d-clone-sources.test.ts`)で構成・テスト ID・辞書のキーと値を確かめる(test-unit の方針 6)。

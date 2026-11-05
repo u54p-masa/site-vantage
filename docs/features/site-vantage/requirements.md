@@ -102,7 +102,7 @@ updated: 2026-11-05
 
 要件に対応する総合試験のケース ID は「対応する総合試験」に示す。ケースが未作成のものは「未定」とする。
 
-3D モデルの配置とライブラリの要件・非機能要件・受入基準(§7。REQ-90〜REQ-133・AC-180〜AC-264)は [requirements/model3d.md](requirements/model3d.md)(§7.1〜§7.9)と [requirements/model3d-2.md](requirements/model3d-2.md)(§7.10〜§7.13)に置く。
+3D モデルの配置とライブラリの要件・非機能要件・受入基準(§7。REQ-90〜REQ-133・REQ-880・AC-180〜AC-264・AC-1310)は [requirements/model3d.md](requirements/model3d.md)(§7.1〜§7.9)と [requirements/model3d-2.md](requirements/model3d-2.md)(§7.10〜§7.13)に置く。
 
 ### 3.1. 接続先のインスタンス
 

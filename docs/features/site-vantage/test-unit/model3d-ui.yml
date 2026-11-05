@@ -1,0 +1,211 @@
+# test-unit.yml の分割パーツ(3D モデル: mmview2 の見た目と振る舞いの写し。詳細設計 §14.14)。帯は UT-1570〜UT-1589。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: model3d-ui.ts は純関数として直接呼ぶ。部品は TestBed を使わず、原文と辞書を join(process.cwd(), '<パス>') から読んで照合する(方針 4・6)。mmview2 の辞書は ../ng-apps/projects/mmview2/public/i18n/ を読む。
+cases:
+  - id: UT-1570
+    type: blackbox
+    title: "並べ替えの状態は default → asc → desc → default と巡り、状態ごとの辞書のキーを持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/model3d-ui.ts の NEXT_TITLE_SORT・TITLE_SORT_LABEL_KEYS"
+    design_ref: "detailed-design.md §14.14.2"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    implemented: true
+    input: "default から 3 回巡らせる"
+    expected: "asc・desc・default の順。キーは model3d.panel.sort.default / asc / desc"
+
+  - id: UT-1571
+    type: whitebox
+    title: "rectPath は角の有無で形を分け、circlePath は 2 つの弧で円を閉じる"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/model3d/model3d-ui.ts の rectPath・circlePath"
+    design_ref: "detailed-design.md §14.14.2"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    implemented: true
+    input: "rectPath(4, 4, 16, 16, 2)・rectPath(1, 2, 3, 4, 0)・circlePath(12, 12, 3)"
+    expected: "角丸は M6 4 から始まり 4 つの弧を持つ。角なしは M1 2h3v4h-3Z。円は M9 12 から 2 つの弧で Z"
+
+  - id: UT-1572
+    type: blackbox
+    title: "M3D_ICONS は詳細設計 §14.14.3 の名前を全部持ち、どの形も空でない d を持つ"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/model3d/model3d-ui.ts の M3D_ICONS"
+    design_ref: "detailed-design.md §14.14.3"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    implemented: true
+    input: "M3D_ICONS"
+    expected: "名前の集合が §14.14.3 の表と同じで、各形の d が M で始まる。コマンドバーの表示のアイコンは MM の model3d-view.ts と同じ d を持つ"
+
+  - id: UT-1573
+    type: blackbox
+    title: "visiblePivots は垂直で原点・上面・下面、水平で原点・±X 面・±Y 面を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/model3d-ui.ts の visiblePivots"
+    design_ref: "detailed-design.md §14.14.2"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    implemented: true
+    input: "'vertical'・'horizontal'"
+    expected: "['origin','top','bottom']・['origin','pos-x','neg-x','pos-y','neg-y']"
+
+  - id: UT-1574
+    type: blackbox
+    title: "baselineDisplacement は OBJECT 座標で移動を基準の姿勢の軸の成分にし、回転を基準からの回転にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/model3d-ui.ts の baselineDisplacement"
+    design_ref: "detailed-design.md §14.14.2"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    implemented: true
+    input: "基準: 原点・Z 軸まわり 90°・スケール 1。今: (0, 1, 0)・Z 軸まわり 120°・スケール 2"
+    expected: "move '1.000, 0.000, 0.000'、rotate '0.0, 0.0, 30.0'、scale '2.0, 2.0, 2.0'"
+
+  - id: UT-1575
+    type: blackbox
+    title: "baselineDisplacement はサイト座標で移動をサイトの軸の成分にし、回転を今 · 基準⁻¹ にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/model3d-ui.ts の baselineDisplacement"
+    design_ref: "detailed-design.md §14.14.2"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    implemented: true
+    input: "UT-1574 と同じ基準と今で coordinate = 'site'"
+    expected: "move '0.000, 1.000, 0.000'、rotate '0.0, 0.0, 30.0'"
+
+  - id: UT-1576
+    type: whitebox
+    title: "baselineDisplacement は移動・回転・スケールの差がどれも 0.001 未満なら null を返す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/model3d/model3d-ui.ts の baselineDisplacement"
+    design_ref: "detailed-design.md §14.14.2"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    implemented: true
+    input: "今 = 基準 + 移動 0.0005 m。スケールだけ 0.01 違う組"
+    expected: "前者は null、後者は null でない"
+
+  - id: UT-1577
+    type: blackbox
+    title: "modeShortcuts は可動モデルのときだけ変形を末尾に足し、effectiveSpace は移動・回転のときだけ選んだ座標系を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/model3d-ui.ts の modeShortcuts・effectiveSpace"
+    design_ref: "detailed-design.md §14.14.2"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    implemented: true
+    input: "movable = false / true。mode = move・rotate・scale・relocate・deform と space = 'site'"
+    expected: "4 つ / 5 つ(末尾 deform)。move・rotate は site、ほかは object"
+
+  - id: UT-1578
+    type: blackbox
+    title: "プリセットと倍率の既定は mmview2 と同じ値を持つ"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/model3d/model3d-ui.ts の MOVE_PRESETS・ROTATE_PRESETS・SCALE_FACTOR_PRESETS・DEFAULT_SCALE_FACTOR・BASE_NOTICE_MS"
+    design_ref: "detailed-design.md §14.14.2"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    implemented: true
+    input: "定数"
+    expected: "1mm / 1cm / 10cm(1・10・100)、10・1・0.1、2・10・1000、1.1、3000"
+
+  - id: UT-1579
+    type: blackbox
+    title: "nextRelocation は移動制限を替えると基準点を原点へ戻し、同じ制限なら何も変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/model3d-ui.ts の nextRelocation・DEFAULT_RELOCATION"
+    design_ref: "detailed-design.md §14.14.7"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    implemented: true
+    input: "既定(垂直・原点)から基準点 bottom、制限 horizontal、もう一度 horizontal、水平にする・選択面に合わせるの切り替え"
+    expected: "既定は垂直・原点。制限を替えると pivot が origin に戻り、同じ制限では同じ物を返す。切り替えは真偽を反転する"
+
+  - id: UT-1580
+    type: blackbox
+    title: "区画の原文は見出し・保存バー・コマンドバー(mmview2 の並び)・帯・一覧を持ち、§14.14.5 のテスト ID を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/model3d-panel.ts"
+    design_ref: "detailed-design.md §14.14.5、functional-design.md §13.27.2"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    implemented: false
+    input: "model3d-panel.ts の原文"
+    expected: "panel-head・save-bar・command-bar・list-error-bar・list-warn-bar・loading-band がこの順に在り、コマンドバーのアイコンが selectAll → clearSelection → sort → show → hide → unlock → lock → duplicate → remove の順。model3d-check-all が無い"
+
+  - id: UT-1581
+    type: blackbox
+    title: "行の原文は mmview2 の model-row の構成と、右端の参照・ロック・表示・属性編集の並びと覆いを持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/model3d-row.ts"
+    design_ref: "detailed-design.md §14.14.6"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    implemented: false
+    input: "model3d-row.ts の原文"
+    expected: "model-row-top・poi-icon・model-title-line・model-content・model-status・row-loading-overlay・row-error-overlay が在り、ボタンが reference → lock → visible → edit の順。.poi-icon が 28px の丸"
+
+  - id: UT-1582
+    type: blackbox
+    title: "操作パネルの原文はショートカットの格子・op-block・reloc-block・action-row・disp-block・save-row を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/model3d-ops-panel.ts"
+    design_ref: "detailed-design.md §14.14.7"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    implemented: false
+    input: "model3d-ops-panel.ts の原文"
+    expected: "mode-shortcut-grid・coord-row・op-block・axis-grid・amount-presets・scale-block・reloc-block・joint-block・action-row・base-notices・disp-block・save-row が在り、§14.14.7 のテスト ID を持ち、fieldset が無い"
+
+  - id: UT-1583
+    type: blackbox
+    title: "ライブラリの原文は見出しの検索とクリア・カテゴリのアイコン・view-switch・item-grid と item-list・actions を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/library-panel.ts"
+    design_ref: "detailed-design.md §14.14.8"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    implemented: false
+    input: "library-panel.ts の原文"
+    expected: "panel-head・library-search-clear・view-switch・switch-btn・item-grid・item-tile・item-list・item-row・item-meta・hint・actions が在り、カテゴリの改名と削除が pencil と trash のアイコン"
+
+  - id: UT-1584
+    type: blackbox
+    title: "辞書の model3d.panel・row・ops・library は ja と en で同じ鍵を持ち、§14.14.4 の表の値が mmview2 の辞書の値と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/i18n/ja.json・en.json"
+    design_ref: "detailed-design.md §14.14.4"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    implemented: false
+    input: "SiteVantage と mmview2 の ja.json・en.json"
+    expected: "鍵の集合が同じで空の値が無い。対の値が一致する({{x}} は {x} に直して比べる)。§14.14.4 で消したキーが無い"
+
+  - id: UT-1585
+    type: blackbox
+    title: "sv-m3d-icon は 24 の格子・線幅 1.8 で描き、当たりを持たない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/model3d/model3d-icon.ts"
+    design_ref: "detailed-design.md §14.14.3"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    implemented: false
+    input: "model3d-icon.ts の原文"
+    expected: "viewBox=\"0 0 24 24\"・aria-hidden を持ち、線幅は M3D_ICON_STROKE が無ければ 1.8、ホストが pointer-events: none"

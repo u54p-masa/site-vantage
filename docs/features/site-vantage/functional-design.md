@@ -24,7 +24,7 @@ updated: 2026-11-05
 | 10. 体積の計測 | [functional-design/volume.md](functional-design/volume.md) |
 | 11. 点群のドールハウス表示・オービット・階の切り取り | [functional-design/dollhouse.md](functional-design/dollhouse.md) |
 | 12. 計測 | [functional-design/measure.md](functional-design/measure.md) |
-| 13. 3D モデルの配置とライブラリ | [functional-design/model3d.md](functional-design/model3d.md)(〜§13.7)・[functional-design/model3d-2.md](functional-design/model3d-2.md)(〜§13.16)・[functional-design/model3d-3.md](functional-design/model3d-3.md)(〜§13.26) |
+| 13. 3D モデルの配置とライブラリ | [functional-design/model3d.md](functional-design/model3d.md)(〜§13.7)・[functional-design/model3d-2.md](functional-design/model3d-2.md)(〜§13.16)・[functional-design/model3d-3.md](functional-design/model3d-3.md)(〜§13.26)・[functional-design/model3d-4.md](functional-design/model3d-4.md)(§13.27) |
 | 14. パノラマの物の切り出しと点群のラベル付け | [functional-design/ai-label.md](functional-design/ai-label.md)(§14.1〜§14.3)・[ai-label-run.md](functional-design/ai-label-run.md)(§14.4〜) |
 | 15. プレートの読み取り | [functional-design/plate.md](functional-design/plate.md) |
 | 16. 箱の中の点群のメッシュ化とパノラマによる修正 | [functional-design/mesh.md](functional-design/mesh.md)(§16〜§16.6)、[functional-design/mesh-run.md](functional-design/mesh-run.md)(§16.7〜§16.13) |
@@ -498,7 +498,7 @@ stateDiagram-v2
 | REQ-60〜REQ-69 | §10 | §10.11 |
 | REQ-70〜REQ-75 | §11 | §11.11 |
 | REQ-80〜REQ-87 | §12 | §12.12 |
-| REQ-90〜REQ-133 | §13 | §13.25 |
+| REQ-90〜REQ-133・REQ-880 | §13 | §13.25 |
 | REQ-140〜REQ-159 | §14 | §14.14 |
 | REQ-170〜REQ-194 | §15 | §15.16 |
 | 要件 §4.1 | §1.1、§1.3、§4.1、§4.6.2 | FT-62(残りは総合試験) |
