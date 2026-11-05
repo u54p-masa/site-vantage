@@ -15,6 +15,10 @@ import type { PoiTreeGroup } from '../services/poi-tree.ts';
       <span>{{ i18n.t('poiTree.title') }}</span>
       @if (ready()) {
         <span class="head-count">{{ i18n.t('poiTree.count', { shown: filter.shown(), total: filter.total() }) }}</span>
+        <span class="head-tools">
+          <button type="button" class="fold-all" data-testid="poi-tree-expand-all" [title]="i18n.t('poiTree.expandAll')" [attr.aria-label]="i18n.t('poiTree.expandAll')" (click)="filter.setAllCollapsed(false)">⊞</button>
+          <button type="button" class="fold-all" data-testid="poi-tree-collapse-all" [title]="i18n.t('poiTree.collapseAll')" [attr.aria-label]="i18n.t('poiTree.collapseAll')" (click)="filter.setAllCollapsed(true)">⊟</button>
+        </span>
       }
     </div>
     @if (message(); as text) {
@@ -22,10 +26,8 @@ import type { PoiTreeGroup } from '../services/poi-tree.ts';
     } @else {
       <ul class="rows">
         <li class="row all" data-testid="poi-tree-all">
-          <label class="check">
-            <input type="checkbox" data-testid="poi-tree-check" [checked]="filter.allCheck() === 'on'" [indeterminate]="filter.allCheck() === 'mixed'" (change)="onAll($event)" />
-            <span class="label">{{ i18n.t('poiTree.all') }}</span>
-          </label>
+          <button type="button" class="all-btn" data-testid="poi-tree-select-all" (click)="filter.selectAll()">{{ i18n.t('poiTree.selectAll') }}</button>
+          <button type="button" class="all-btn" data-testid="poi-tree-select-none" (click)="filter.selectNone()">{{ i18n.t('poiTree.selectNone') }}</button>
           <span class="count" data-testid="poi-tree-count">{{ filter.total() }}</span>
         </li>
         @for (g of filter.tree(); track g.key) {
@@ -64,6 +66,12 @@ import type { PoiTreeGroup } from '../services/poi-tree.ts';
     .row:hover { background: var(--hover-bg); }
     .all { padding-left: 30px; }
     .type { padding-left: 46px; }
+    .head-tools { flex: none; display: inline-flex; gap: 2px; margin-left: 4px; }
+    .fold-all { width: 22px; height: 20px; padding: 0; font-size: 13px; line-height: 1; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
+    .fold-all:hover { color: var(--app-fg); background: var(--hover-bg); }
+    .all-btn { height: 22px; padding: 0 8px; font-size: 12px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; cursor: pointer; }
+    .all-btn:hover { background: var(--hover-bg); }
+    .row.group .label { font-weight: 600; }
     .toggle { flex: none; width: 16px; height: 20px; margin: 0; padding: 0; border: none; background: none; color: var(--muted); font-size: 11px; line-height: 20px; cursor: pointer; }
     .toggle:hover { color: var(--app-fg); }
     .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; }
@@ -104,10 +112,6 @@ export class PoiTree {
     input.checked = !input.checked;
   }
 
-  protected onAll(e: Event): void {
-    this.#reset(e);
-    this.filter.toggleAll();
-  }
 
   protected onGroup(group: PoiTreeGroup, e: Event): void {
     this.#reset(e);

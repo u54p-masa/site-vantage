@@ -133,10 +133,14 @@ export class AppHandle {
     const pressed = this.page.locator('[data-testid^="left-tool-"][aria-pressed="true"]');
     const before = (await pressed.count()) === 0 ? null : ((await pressed.first().getAttribute('data-testid')) ?? '').replace('left-tool-', '');
     await this.openLeftSection('poi');
-    const all = this.testId('poi-tree-all').getByTestId('poi-tree-check');
+    const all = this.testId('poi-tree-select-all');
     await expect(all).toBeVisible({ timeout: WAIT_MS });
-    if (!(await all.isChecked())) await all.click();
-    await expect(all).toBeChecked();
+    await all.click();
+    // 見出しの「表示 n / m 件」が n = m になるまで待つ。
+    await expect.poll(async () => {
+      const m = (await this.testId('poi-tree-head').innerText()).match(/(\d[\d,]*) \/ (\d[\d,]*)/);
+      return m !== null && m[1] === m[2];
+    }, { timeout: WAIT_MS }).toBe(true);
     if (before === null) await this.closeLeftPanel();
     else if (before !== 'poi') await this.openLeftSection(before as LeftSectionName);
   }

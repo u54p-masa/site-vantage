@@ -75,9 +75,9 @@
 
 ### 33.6. `<sv-poi-tree>`
 
-- 置き場は `<sv-left-panel>` の `left-section-poi`(他の節と同じく `[hidden]` で隠して置いたままにする)。見出し `.panel-head` は「POI」と「表示 n / m 件」。
+- 置き場は `<sv-left-panel>` の `left-section-poi`(他の節と同じく `[hidden]` で隠して置いたままにする)。見出し `.panel-head` は「POIタイプ」(`poiTree.title`)と「表示 n / m 件」、その右に `poi-tree-expand-all`(⊞)・`poi-tree-collapse-all`(⊟)(`poiTree.expandAll`・`poiTree.collapseAll`。`PoiFilterService.setAllCollapsed(false / true)`)。
 - 状態の文言(`poi-tree-message`): サイトを開いていない(`poiTree.noSite`)・読み込み中(`poiTree.loading`)・失敗(`poiTree.error`)・0 件(`poiTree.empty`)。読み込みの状態は `PoiService.state` を見る。
-- 「すべて」の行(`poi-tree-all`)、グループの行(`poi-tree-group`、`data-key`)、種類の行(`poi-tree-type`、`data-key`)。各行は `label` の中にチェック(`poi-tree-check`、`[checked]` と `[indeterminate]`)・名前・件数(`poi-tree-count`)。種類の行は 16 px 字下げし、右端にアイコン(`PoiService.iconUrls` の `iconId` の URL。無ければ `--accent` の丸)。
+- 先頭の行(`poi-tree-all`)はボタン `poi-tree-select-all`(`poiTree.selectAll`。`selectAll()`)・`poi-tree-select-none`(`poiTree.selectNone`。`selectNone()`)と全件の数(`poi-tree-count`)。グループの行(`poi-tree-group`、`data-key`)、種類の行(`poi-tree-type`、`data-key`)。各行は `label` の中にチェック(`poi-tree-check`、`[checked]` と `[indeterminate]`)・名前・件数(`poi-tree-count`)。種類の行は 16 px 字下げし、右端にアイコン(`PoiService.iconUrls` の `iconId` の URL。無ければ `--accent` の丸)。
 - チェックの `change` は既定の動きを止め(`preventDefault` 相当に、描き直しで `[checked]` へ戻す)、サービスの `toggle*` を呼ぶ。
 - 行の高さ 28 px、件数は `--muted` の右寄せ、0 件の行は名前も `--muted`。色はテーマの変数だけを使う。
 
@@ -88,7 +88,7 @@
 | ファイル | 変更 |
 |---|---|
 | `src/shared/poi-filter.ts` | `PoiFilterRow.collapsed?`(`PoiFilterPatch` も同じ)、上限 `POI_FILTER_LIMITS.collapsedMax`(2000)、検証 `parsePoiFilterCollapsed`、引く `findPoiFilterCollapsed` |
-| `src/renderer/services/poi-filter.service.ts` | signal `collapsed`、`isCollapsed(group)`・`toggleCollapsed(group)`、`follow` と `#save` で `collapsed` も扱う |
+| `src/renderer/services/poi-filter.service.ts` | signal `collapsed`、`isCollapsed(group)`・`toggleCollapsed(group)`・`setAllCollapsed(collapse)`、`selectAll()`・`selectNone()`、`follow` と `#save` で `collapsed` も扱う |
 | `src/renderer/app/poi-tree.ts` | グループの行に開閉のボタン `poi-tree-toggle`、畳んだグループの種類の行を出さない |
 | `src/renderer/i18n/ja.json`・`en.json` | `poiTree.collapse`・`poiTree.expand`(ボタンの `aria-label` と `title`) |
 
@@ -98,9 +98,11 @@
 - `findPoiFilterCollapsed(rows, instanceId, siteId)`: その組の `collapsed`、無ければ空の列。
 - `PoiFilterService.follow(key)`: 組が変わったとき、入切と一緒に `collapsed` を保存した値(無ければ空)に替える。
 - `toggleCollapsed(group)`: サイトが無ければ何もしない。`group.key` を列から除くか足して昇順にし、`#save()`。入切(`state`)は変えない。
+- `setAllCollapsed(collapse)`: サイトが無ければ何もしない。真なら木の全部のグループの key を昇順にした列、偽なら空の列にし、今と同じなら保存せず、違えば `#save()`。入切は変えない。
+- `selectAll()`: 全部入っていれば何もせず、そうでなければ `toggleKeys(state, allKeys)`(一部なら全部入れる)で `#save()`。`selectNone()`: 全部外れていれば何もせず、そうでなければ `EMPTY_POI_FILTER` にして `#save()`。
 - `#save()`: `{ instanceId, siteId, state }` に、`collapsed` が空でなければ `collapsed` を足して `settings.patch` する(入切を押したときも畳みを一緒に書く)。
 - `<sv-poi-tree>`: グループの行の先頭(チェックの `label` の前・外)に `<button type="button" data-testid="poi-tree-toggle">` を置く。中身は開いて `▾`・畳んで `▸`、`aria-expanded` は開いているか、`aria-label`・`title` は `poiTree.collapse` / `poiTree.expand`、押すと `toggleCollapsed(g)`。畳んだグループは種類の行を描かない(`@for` を空の列で回す)。ボタンは `label` の外なのでチェックを入切しない。
-- 字下げ: ボタンは幅 16 px・色 `--muted`(ホバーで `--app-fg`)。「すべて」の行はチェックをグループのチェックの位置(左 30 px)にそろえ、種類の行はグループのチェックから 16 px 字下げ(左 46 px)。
+- 字下げ: ボタンは幅 16 px・色 `--muted`(ホバーで `--app-fg`)。先頭の行はボタンを左 30 px から並べ、グループの行の名前は `font-weight: 600`、種類の行はグループのチェックから 16 px 字下げ(左 46 px)。
 
 ### 33.8. 印の描き方(機能設計 §33.7)
 

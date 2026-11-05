@@ -54,13 +54,16 @@ export function applyAffine(t: Affine2, x: number, y: number): readonly [number,
 
 /** 高さ z を床 ≤ z < 上端 に含む階(どれにも入らなければ null)。 */
 /**
- * カラーの地図を持つ階だけ(機能設計 §20.5.2。IVION の Web のビューワの階の選びと同じ)。planFloorIds が空(カラーの地図の無いサイト)か、
- * どの階も持たなければ floors のまま。並びは floors の順。
+ * 地図に出す階(機能設計 §20.5.2)。カラーの地図を持たない階のうち、高さの範囲がカラーの地図を持つ階と重なるものを除く
+ * (IVION の Web のビューワの階の選びに合わせる。サイトのモデルにだけ在る建物が、データの在る階と同じ高さに重なっていたため)。
+ * カラーの地図を持たず重なりも無い階(グリッドマップで描く階)は残す。planFloorIds が空(カラーの地図の無いサイト)なら floors のまま。並びは floors の順。
  */
 export function floorsWithPlans(floors: readonly FloorView[], planFloorIds: ReadonlySet<string>): readonly FloorView[] {
   if (planFloorIds.size === 0) return floors;
-  const kept = floors.filter((f) => f.id !== null && planFloorIds.has(f.id));
-  return kept.length === 0 ? floors : kept;
+  const hasPlan = (f: FloorView): boolean => f.id !== null && planFloorIds.has(f.id);
+  const overlaps = (a: FloorView, b: FloorView): boolean => a.floor < (b.top ?? Number.POSITIVE_INFINITY) && b.floor < (a.top ?? Number.POSITIVE_INFINITY);
+  const kept = floors.filter((f) => hasPlan(f) || !floors.some((g) => g !== f && hasPlan(g) && overlaps(f, g)));
+  return kept.length === 0 || kept.length === floors.length ? floors : kept;
 }
 
 export function floorContaining(floors: readonly FloorView[], z: number): number | null {

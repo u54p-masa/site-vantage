@@ -74,6 +74,29 @@ export class PoiFilterService {
     this.#save();
   }
 
+  /** 全部のグループを畳む / 開く(見出しの「すべて折り畳む」「すべて展開」)。入切は変えない。サイトが無ければ何もしない。 */
+  setAllCollapsed(collapse: boolean): void {
+    if (this.#site() === null) return;
+    const next = collapse ? this.tree().map((g) => g.key).sort() : [];
+    const cur = this.collapsed();
+    if (next.length === cur.length && next.every((k, i) => k === cur[i])) return;
+    this.collapsed.set(next);
+    this.#save();
+  }
+
+  /** 「全て選択」: 全部の種類(「種類なし」を含む)を入れる。すでに全部入っていれば何もしない。 */
+  selectAll(): void {
+    if (this.allCheck() === 'on') return;
+    this.#toggle(this.allKeys());
+  }
+
+  /** 「全て非選択」: 全部外す。すでに全部外れていれば何もしない。 */
+  selectNone(): void {
+    if (this.#site() === null || this.allCheck() === 'off') return;
+    this.state.set(EMPTY_POI_FILTER);
+    this.#save();
+  }
+
   checkOfGroup(group: PoiTreeGroup): CheckState {
     return checkOf(
       group.types.map((t) => t.key),
