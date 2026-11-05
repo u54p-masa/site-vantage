@@ -98,7 +98,11 @@ export async function width(app: AppHandle, id: string): Promise<number> {
 /** 日本語の OS として起動する環境変数(ケースが言語を指定しないときの既定。文言の照合を決めるため)。 */
 export const JA_ENV = { LANGUAGE: 'ja', LANG: 'ja_JP.UTF-8', LC_ALL: 'ja_JP.UTF-8' } as const;
 
-/** 足してあるインスタンスで手順 G を行う(選択 → login-start → 承認 → site-list)。 */
+/**
+ * 足してあるインスタンスで手順 G を行う(選択 → login-start → 承認 → site-list)。
+ * 再起動前に「データセット」の節を覚えていると、ログインが済んだ時点で左パネルがその節へ戻り site-list が隠れる
+ * (機能設計 §23.6)。site-list が出来たのを待ってから「接続先とサイト」の節を開き直し、見えるのを待つ。
+ */
 export async function loginExisting(app: AppHandle, fake: { authorize(u: string): void }, name: string): Promise<void> {
   await app.selectInstance(name);
   await app.testId('login-start').click();
@@ -106,6 +110,8 @@ export async function loginExisting(app: AppHandle, fake: { authorize(u: string)
   let opened: string[] = [];
   await expect.poll(async () => (opened = await app.takeOpenedUrls()).length).toBe(1);
   fake.authorize(opened[0]!);
+  await app.testId('site-list').waitFor({ state: 'attached' });
+  await app.openLeftSection('site');
   await app.testId('site-list').waitFor();
 }
 

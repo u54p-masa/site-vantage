@@ -238,12 +238,13 @@ cases:
     design_ref: "functional-design.md §2.9.1, §3.3"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Alpha 現場を開く。"
     steps:
-      - "言語を替え、theme を押し、左幅 300px、右パネルを閉じ(closeRightPanel)、point-budget を 400 万点、point-size-mode を固定にして point-size を 4、D2 の dataset-toggle を外す。"
+      - "言語を替え、theme を押し、左幅 300px、point-budget を 400 万点、point-size-mode を固定にして point-size を 4 にする。手順 LT(dataset)でデータセットの節を開いて D2 の dataset-toggle を外し、右パネルを閉じる(closeRightPanel)。左パネルはデータセットの節を開いたまま。"
       - "settings.json を読む。閉じて手順 L。"
-      - "language、:root、左幅、right-panel の有無を読む。手順 RT(settings)で右パネルを開いて point-budget、point-size-value、幅を読む。instance-row、selected の行、site-row、top-title を読む。"
+      - "language、:root、左幅、right-panel の有無を読む。手順 RT(settings)で右パネルを開いて point-budget、point-size-value、幅を読む。instance-row、selected の行、site-row、top-title、dataset-list の有無を読む。"
+      - "F1 に手順 G(ログインが済むと左パネルは覚えていたデータセットの節へ戻るので、site-list が出来たのを待って手順 LT(site)で接続先とサイトの節を開き直す)。Alpha 現場を開き、手順 LT(dataset)で D2 の dataset-toggle を読む。"
     expected:
       - "再起動の後、言語・テーマ・左幅 300・右は閉・点の上限 400 万・大きさ 4 が引き継がれ、右の幅は 360。"
-      - "インスタンスの行は残り、どの行も選択されず、サイトとデータセットの節が無く、top-title は SiteVantage だけ。"
+      - "インスタンスの行は残り、どの行も選択されず、サイトの行とデータセットの一覧が無く、top-title は SiteVantage だけ(覚えていたデータセットの節は押せないので接続先とサイトの節が出る。機能設計 §23.6)。"
       - "F1 を選び Alpha 現場を開き直すと D2 は表示に戻る。"
       - "settings.json にトークン・署名付き URL・選択中のインスタンスが無い。"
     cleanup: "§2.6"

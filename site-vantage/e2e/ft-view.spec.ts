@@ -315,6 +315,7 @@ test('FT-61 可視性の情報を読めなければその部分を描かず失�
   await app.openSite('Visibility 棟');
   await app.waitSettled();
   await app.page.waitForTimeout(1000);
+  await app.openLeftSection('dataset');
   const rows = await app.testId('dataset-row').evaluateAll((els) => els.map((e) => ({ text: (e as HTMLElement).innerText, cls: e.className, retry: e.querySelector('[data-testid=dataset-retry]') !== null })));
   const d = { rows, mag: await N(app, MAGENTA), cyan: await N(app, CYAN) };
   log('FT-61', { a, b, c, d });

@@ -484,6 +484,7 @@ test('FT-14 保存する設定が再起動後に引き継がれ、選択は引�
   expect.soft(raw).not.toMatch(/SVSECRET|sig=|selected|token/i);
   await loginExisting(app, fake, 'inst1');
   await app.openSite('Alpha 現場');
+  await app.openLeftSection('dataset');
   await expect.soft(app.testId('dataset-row').filter({ hasText: 'green' }).getByTestId('dataset-toggle')).toBeChecked();
 });
 

@@ -161,7 +161,7 @@ cases:
     steps:
       - "Visibility 棟を開く。view-failed まで待つ(再試行の後)。N(マゼンタ)、view-drawn、view-failed を読む。"
       - "手順 S を外して view-retry を押す。落ち着くのを待つ。同じものを読む。"
-      - "作業フォルダを替えて、可視性の metadata を 500(D8 の失敗)、次に encoding が BROTLI でないもの(非対応)で開く。D8 の行を読む。"
+      - "作業フォルダを替えて、可視性の metadata を 500(D8 の失敗)、次に encoding が BROTLI でないもの(非対応)で開く。それぞれ手順 LT(dataset)でデータセットの節を開いて D8 の行を読む。"
     expected:
       - "r1 の点を描かない(N(マゼンタ)0、表示点数 2,000)。view-failed が 1 件。"
       - "回復で 2,500、view-failed が消える。"
