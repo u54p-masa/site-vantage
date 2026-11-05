@@ -1,26 +1,45 @@
-// 操作パネル(機能設計 §13.10.2。移植元 MM `cad/cad-model-panel-base.ts`)。モデルを選んでいるあいだ一覧の下に出す。
+// 操作パネル(機能設計 §13.10.2・§13.27、詳細設計 §14.14.7。移植元 MM `floating-panel/cad-model-float-menu.ts` と `cad/cad-model-panel-base.ts`)。モデルを選んでいるあいだ一覧の下に出す。
+// 見出し(題・ロック・表示・閉じる)、操作モードのショートカット、座標系、モードごとの op-block、下の段(基準・エッジ・枠・透過)、基準の知らせ、基準変位、保存の行を MM と同じ class と CSS で並べる。
 // 数値の入力は確定ごとに Model3dSceneService.commit へ写し(未保存の印)、3D 表示の外側の行列は Model3dController が場面から当て直す。
-// 再配置の設定とスケールの比の固定は Model3dUiState に置き、3D 表示の Model3dController が読む。
+// 再配置の設定とスケールの比の固定は Model3dUiState に置き、3D 表示の Model3dController が読む。無効のボタンは aria-disabled で表し、押下はハンドラの先頭で捨てる。
 // 変形(可動モデルの関節と寸法。詳細設計 §14.8.6)は MM `cad/cad-model-panel-base.ts` の関節の行と `floating-panel/cad-model-float-menu.ts` の変形の区画を写す。
 // 関節の定義は 3D 表示の層のロボットから Model3dUiState.joints で読み、値は記録の属性(JN_・rszeScale*_)へ確定で写す。
 import { ChangeDetectionStrategy, Component, DestroyRef, Injectable, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Quaternion, Vector3 } from 'three';
 import { I18nService } from '../../services/i18n.service.ts';
 import { Model3dBusyService } from '../../services/model3d-busy.service.ts';
-import { type OperationMode, type SceneCommit, type SceneRow, Model3dSceneService, attributeOf, transformBlocked, transformOf } from '../../services/model3d-scene.service.ts';
+import { type SceneCommit, type SceneRow, Model3dSceneService, attributeOf, transformBlocked, transformOf } from '../../services/model3d-scene.service.ts';
 import { Model3dStorageService } from '../../services/model3d-storage.service.ts';
 import { PlacementCatalogService } from '../../services/placement-catalog.service.ts';
 import { SettingsService } from '../../services/settings.service.ts';
-import { BASELINE_ATTRIBUTE_KEYS, baselineAttributesOf, formatScaleText } from '../../view/model3d/model-transform.ts';
-import type { RelocationAxisLimit, RelocationPivot, RelocationSettings } from '../../view/model3d/relocation.ts';
+import { BASELINE_ATTRIBUTE_KEYS, type ModelTransform, baselineAttributesOf, formatScaleText } from '../../view/model3d/model-transform.ts';
+import type { RelocationAxisLimit, RelocationSettings } from '../../view/model3d/relocation.ts';
 import { isUrdfMovableModel, isUrdfPrismaticInMeters, urdfResizableRows } from '../../view/model3d/urdf-attributes.ts';
 import { type UrdfJointInfo, type UrdfJointNotice, type UrdfJointRow, parseFiniteInput, urdfJointFromInput, urdfJointFromPercent, urdfJointPercent, urdfJointRow, urdfResizePatch } from '../../view/model3d/urdf-joints.ts';
 import { ConfirmRequests } from '../confirm-dialog.ts';
+import { Model3dIcon } from './model3d-icon.ts';
+import {
+  BASE_NOTICE_MS,
+  DEFAULT_RELOCATION,
+  DEFAULT_SCALE_FACTOR,
+  MODE_ICONS,
+  MOVE_PRESETS,
+  PIVOT_ICONS,
+  PIVOT_LABEL_KEYS,
+  ROTATE_PRESETS,
+  SCALE_FACTOR_PRESETS,
+  type RelocationAction,
+  baselineDisplacement,
+  effectiveSpace,
+  modeShortcuts,
+  nextRelocation,
+  visiblePivots,
+} from './model3d-ui.ts';
 
 /** 右パネルと 3D 表示が共有する画面の状態(再配置の設定・比の固定・視点を移す口)。 */
 @Injectable({ providedIn: 'root' })
 export class Model3dUiState {
-  readonly relocation = signal<RelocationSettings>({ limit: 'horizontal', pivot: 'bottom', levelHorizontal: false, alignToFace: false });
+  readonly relocation = signal<RelocationSettings>(DEFAULT_RELOCATION);
   readonly scaleLocked = signal(true);
   /** 視点をモデルへ移す(3D 表示が置く)。 */
   focus: (id: string) => void = () => undefined;
@@ -48,182 +67,372 @@ const RESIZE_AXES = [
 
 const jointKey = (id: string, name: string): string => `${id}\u0000${name}`;
 
-const MOVE_PRESETS_MM = [1, 10, 100] as const;
-const SCALE_FACTORS = [2, 10, 1000] as const;
-const PIVOTS: readonly RelocationPivot[] = ['origin', 'top', 'bottom', 'pos-x', 'neg-x', 'pos-y', 'neg-y'];
-const MODES: readonly OperationMode[] = ['move', 'rotate', 'scale', 'relocate', 'deform'];
 type Axis = 'x' | 'y' | 'z';
 const AXES: readonly Axis[] = ['x', 'y', 'z'];
 const UNIT: Record<Axis, Vector3> = { x: new Vector3(1, 0, 0), y: new Vector3(0, 1, 0), z: new Vector3(0, 0, 1) };
+const LIMITS: readonly RelocationAxisLimit[] = ['vertical', 'horizontal'];
 
 const attrMap = (row: SceneRow): Record<string, string> => Object.fromEntries(row.working.attributes.map((a) => [a.name, a.value]));
 
 @Component({
   selector: 'sv-model3d-ops-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Model3dIcon],
   template: `
     @let r = row();
-    <div class="head">
-      <span class="title" data-testid="model3d-ops-title" (dblclick)="ui.focus(r.id)">{{ r.working.title }}</span>
-      <button type="button" class="btn btn-sm" [class.on]="r.locked" data-testid="model3d-ops-lock" [disabled]="r.locked && !writable()" (click)="scene.setLocked(r.id, !r.locked)">{{ i18n.t(r.locked ? 'model3d.row.locked' : 'model3d.row.unlocked') }}</button>
-      <button type="button" class="btn btn-sm" [class.on]="r.visible" data-testid="model3d-ops-visible" (click)="catalog.setVisible(r.id, !r.visible)">{{ i18n.t('model3d.row.visible') }}</button>
-      <button type="button" class="btn btn-sm" data-testid="model3d-ops-close" (click)="scene.select(null)">{{ i18n.t('model3d.ops.close') }}</button>
-    </div>
-    <div class="modes">
-      @for (m of modes; track m) {
-        <button type="button" class="btn btn-sm" [class.on]="scene.mode() === m" [attr.data-testid]="'model3d-mode-' + m" [disabled]="m === 'deform' && !movable()" (click)="scene.setMode(m)">{{ i18n.t('model3d.ops.mode.' + m) }}</button>
+    @let mode = scene.mode();
+    <div class="menu-root">
+      <!-- 見出し(MM の埋め込みの見出し: 題 + ロック(表示中で書けるときだけ)・表示のゴーストのボタン + 閉じる) -->
+      <div class="head-row">
+        <span class="title" data-testid="model3d-ops-title" [title]="r.working.title" (dblclick)="ui.focus(r.id)">{{ r.working.title }}</span>
+        @if (r.visible && writable()) {
+          <button type="button" class="icon-btn ghost" [class.on]="!r.locked" data-testid="model3d-ops-lock" [title]="i18n.t(r.locked ? 'model3d.ops.unlock' : 'model3d.ops.lock')" [attr.aria-label]="i18n.t(r.locked ? 'model3d.ops.unlock' : 'model3d.ops.lock')" (click)="scene.setLocked(r.id, !r.locked)">
+            <sv-m3d-icon [name]="r.locked ? 'lock' : 'unlock'" />
+          </button>
+        }
+        <button type="button" class="icon-btn ghost" [class.on]="r.visible" data-testid="model3d-ops-visible" [title]="i18n.t(r.visible ? 'model3d.ops.hide' : 'model3d.ops.show')" [attr.aria-label]="i18n.t(r.visible ? 'model3d.ops.hide' : 'model3d.ops.show')" (click)="catalog.setVisible(r.id, !r.visible)">
+          <sv-m3d-icon [name]="r.visible ? 'show' : 'hide'" />
+        </button>
+        <button type="button" class="icon-btn ghost" data-testid="model3d-ops-close" [title]="i18n.t('model3d.ops.close')" [attr.aria-label]="i18n.t('model3d.ops.close')" (click)="scene.select(null)"><sv-m3d-icon name="close" /></button>
+      </div>
+
+      <!-- 操作モードのショートカット(MM .mode-shortcuts。4 列の格子、アイコンの下に文字) -->
+      <div class="mode-shortcut-grid">
+        @for (m of shortcuts(); track m) {
+          <button type="button" class="reloc-btn mode-shortcut" [class.active]="mode === m" [attr.aria-pressed]="mode === m" [attr.data-testid]="'model3d-mode-' + m" (click)="scene.setMode(m)">
+            <sv-m3d-icon class="reloc-icon" [name]="modeIcons[m]" />
+            <span class="mode-shortcut-label">{{ i18n.t('model3d.ops.mode.' + m) }}</span>
+          </button>
+        }
+      </div>
+      <hr class="mode-shortcut-divider" />
+      @if (multiCount(); as n) {
+        <div class="row multi-count-row" data-testid="model3d-multi-count">{{ i18n.t('model3d.ops.multiCount', { count: n }) }}</div>
       }
-    </div>
-    <fieldset class="body" [disabled]="blocked()" [title]="blocked() ? blockedReason() : ''">
-      @if (scene.mode() === 'move' || scene.mode() === 'rotate') {
-        <div class="line">
-          <label><input type="radio" name="sv-space" [checked]="scene.space() === 'object'" (change)="scene.setSpace('object')" />{{ i18n.t('model3d.ops.spaceObject') }}</label>
-          <label><input type="radio" name="sv-space" [checked]="scene.space() === 'site'" (change)="scene.setSpace('site')" />{{ i18n.t('model3d.ops.spaceSite') }}</label>
+
+      <!-- 座標系(移動・回転のときだけ。MM .coord-row) -->
+      @if ((mode === 'move' || mode === 'rotate') && canEdit()) {
+        <div class="row coord-row">
+          <span class="coord-label">{{ i18n.t(mode === 'rotate' ? 'model3d.ops.coordAxisRotate' : 'model3d.ops.coordAxis') }}</span>
+          <div class="coord-radio" role="radiogroup">
+            <button type="button" role="radio" class="reloc-btn coord-radio-btn" data-testid="model3d-space-site" [class.active]="scene.space() === 'site'" [attr.aria-checked]="scene.space() === 'site'" (click)="scene.setSpace('site')">
+              <sv-m3d-icon class="reloc-icon" name="coordSite" /><span class="coord-radio-label">{{ i18n.t('model3d.ops.spaceSite') }}</span>
+            </button>
+            <button type="button" role="radio" class="reloc-btn coord-radio-btn" data-testid="model3d-space-object" [class.active]="scene.space() === 'object'" [attr.aria-checked]="scene.space() === 'object'" (click)="scene.setSpace('object')">
+              <sv-m3d-icon class="reloc-icon" name="coordObject" /><span class="coord-radio-label">{{ i18n.t('model3d.ops.spaceObject') }}</span>
+            </button>
+          </div>
         </div>
       }
-      @switch (scene.mode()) {
+
+      @switch (mode) {
         @case ('move') {
-          <div class="line">
-            <span class="name">{{ i18n.t('model3d.ops.moveStep') }}</span>
-            <input type="number" class="num" min="0.1" step="1" data-testid="model3d-move-step" [value]="scene.moveStepMm()" (change)="setMoveStep($event)" />
-            <span>mm</span>
-            @for (p of movePresets; track p) {
-              <button type="button" class="btn btn-sm" (click)="scene.moveStepMm.set(p)">{{ presetLabel(p) }}</button>
-            }
-          </div>
-          <div class="line">
-            @for (a of axes; track a) {
-              <span class="axis">{{ a.toUpperCase() }}</span>
-              <button type="button" class="btn btn-sm" [attr.data-testid]="'model3d-move-' + a + '-minus'" (click)="move(a, -1)">−</button>
-              <button type="button" class="btn btn-sm" [attr.data-testid]="'model3d-move-' + a + '-plus'" (click)="move(a, 1)">+</button>
-            }
+          <div class="op-block">
+            <div class="op-input">
+              <label for="sv-m3d-move-amount">{{ i18n.t('model3d.ops.moveStep') }}</label>
+              <input id="sv-m3d-move-amount" type="number" min="0.1" step="1" data-testid="model3d-move-step" [value]="scene.moveStepMm()" (change)="setMoveStep($event)" />
+              <div class="amount-presets">
+                @for (preset of movePresets; track preset.mm) {
+                  <button type="button" data-testid="model3d-move-preset" [class.active]="scene.moveStepMm() === preset.mm" (click)="scene.moveStepMm.set(preset.mm)">{{ preset.label }}</button>
+                }
+              </div>
+            </div>
+            <div class="axis-grid" [title]="editReason() ?? ''">
+              @for (a of axes; track a) {
+                <button type="button" [class]="'axis-btn axis-' + a" [attr.data-testid]="'model3d-move-' + a + '-plus'" [attr.aria-disabled]="!canEdit() || null" (click)="move(a, 1)">+{{ a.toUpperCase() }}</button>
+              }
+              @for (a of axes; track a) {
+                <button type="button" [class]="'axis-btn axis-' + a" [attr.data-testid]="'model3d-move-' + a + '-minus'" [attr.aria-disabled]="!canEdit() || null" (click)="move(a, -1)">-{{ a.toUpperCase() }}</button>
+              }
+            </div>
           </div>
         }
         @case ('rotate') {
-          <div class="line">
-            <span class="name">{{ i18n.t('model3d.ops.rotateStep') }}</span>
-            <input type="number" class="num" min="0.1" step="1" data-testid="model3d-rotate-step" [value]="scene.rotateStepDeg()" (change)="setRotateStep($event)" />
-            <span>°</span>
-          </div>
-          <div class="line">
-            @for (a of axes; track a) {
-              <span class="axis">{{ a.toUpperCase() }}</span>
-              <button type="button" class="btn btn-sm" [attr.data-testid]="'model3d-rotate-' + a + '-minus'" (click)="rotate(a, -1)">−</button>
-              <button type="button" class="btn btn-sm" [attr.data-testid]="'model3d-rotate-' + a + '-plus'" (click)="rotate(a, 1)">+</button>
-            }
+          <div class="op-block">
+            <div class="op-input">
+              <label for="sv-m3d-rotate-amount">{{ i18n.t('model3d.ops.rotateStep') }}</label>
+              <input id="sv-m3d-rotate-amount" type="number" min="0.1" step="1" data-testid="model3d-rotate-step" [value]="scene.rotateStepDeg()" (change)="setRotateStep($event)" />
+              <div class="amount-presets">
+                @for (preset of rotatePresets; track preset) {
+                  <button type="button" data-testid="model3d-rotate-preset" [class.active]="scene.rotateStepDeg() === preset" (click)="scene.rotateStepDeg.set(preset)">{{ preset.toFixed(1) }}</button>
+                }
+              </div>
+            </div>
+            <div class="axis-grid" [title]="editReason() ?? ''">
+              @for (a of axes; track a) {
+                <button type="button" [class]="'axis-btn axis-' + a" [attr.data-testid]="'model3d-rotate-' + a + '-plus'" [attr.aria-disabled]="!canEdit() || null" (click)="rotate(a, 1)">+{{ a.toUpperCase() }}</button>
+              }
+              @for (a of axes; track a) {
+                <button type="button" [class]="'axis-btn axis-' + a" [attr.data-testid]="'model3d-rotate-' + a + '-minus'" [attr.aria-disabled]="!canEdit() || null" (click)="rotate(a, -1)">-{{ a.toUpperCase() }}</button>
+              }
+            </div>
           </div>
         }
         @case ('scale') {
-          <label class="line"><input type="checkbox" [checked]="ui.scaleLocked()" (change)="ui.scaleLocked.set($any($event.target).checked)" />{{ i18n.t('model3d.ops.scaleLock') }}</label>
-          <div class="line">
-            @for (a of axes; track a) {
-              <span class="axis">{{ a.toUpperCase() }}</span>
-              <input type="number" class="num" step="0.1" [attr.data-testid]="'model3d-scale-' + a" [value]="scaleText(a)" (change)="setScale(a, $event)" />
-            }
-          </div>
-          <div class="line">
-            @for (f of scaleFactors; track f) {
-              <button type="button" class="btn btn-sm" (click)="multiplyScale(1 / f)">÷{{ f }}</button>
-              <button type="button" class="btn btn-sm" (click)="multiplyScale(f)">×{{ f }}</button>
-            }
-          </div>
-        }
-        @case ('relocate') {
-          <div class="line">
-            <span class="name">{{ i18n.t('model3d.ops.limit') }}</span>
-            @for (l of limits; track l) {
-              <label><input type="radio" name="sv-reloc-limit" [checked]="ui.relocation().limit === l" (change)="patchRelocation({ limit: l })" />{{ i18n.t('model3d.ops.limitValue.' + l) }}</label>
-            }
-          </div>
-          <label class="line">
-            <span class="name">{{ i18n.t('model3d.ops.pivot') }}</span>
-            <select (change)="patchRelocation({ pivot: $any($event.target).value })">
-              @for (p of pivots; track p) {
-                <option [value]="p" [selected]="ui.relocation().pivot === p">{{ i18n.t('model3d.ops.pivotValue.' + pivotKey(p)) }}</option>
-              }
-            </select>
-          </label>
-          <label class="line"><input type="checkbox" [checked]="ui.relocation().levelHorizontal" (change)="patchRelocation({ levelHorizontal: $any($event.target).checked })" />{{ i18n.t('model3d.ops.level') }}</label>
-          <label class="line"><input type="checkbox" [disabled]="ui.relocation().limit !== 'horizontal'" [checked]="ui.relocation().alignToFace" (change)="patchRelocation({ alignToFace: $any($event.target).checked })" />{{ i18n.t('model3d.ops.alignToFace') }}</label>
-          <p class="guide">{{ i18n.t('model3d.ops.relocateGuide') }}</p>
-        }
-        @case ('deform') {
-          @for (j of jointRows(); track j.info.name) {
-            <div class="joint" data-testid="model3d-joint" [attr.data-name]="j.info.name">
-              <div class="line">
-                <span class="joint-name" [title]="j.info.name">{{ j.info.name }}</span>
-                @if (jointNotice(j); as noticeKey) {
-                  <span class="joint-notice" role="status">{{ i18n.t(noticeKey) }}</span>
-                }
+          <div class="op-block scale-block">
+            <div class="scale-row">
+              <div class="op-input scale-lock-input">
+                <label>&nbsp;</label>
+                <button type="button" class="icon-btn lock-ratio-btn" data-testid="model3d-scale-lock" [class.on]="ui.scaleLocked()" [title]="editReason() ?? i18n.t(ui.scaleLocked() ? 'model3d.ops.lockRatioOn' : 'model3d.ops.lockRatioOff')" [attr.aria-label]="i18n.t(ui.scaleLocked() ? 'model3d.ops.lockRatioOn' : 'model3d.ops.lockRatioOff')" [attr.aria-pressed]="ui.scaleLocked()" [attr.aria-disabled]="!canEdit() || null" (click)="canEdit() && ui.scaleLocked.set(!ui.scaleLocked())">
+                  <sv-m3d-icon [name]="ui.scaleLocked() ? 'ratioLocked' : 'ratioUnlocked'" />
+                </button>
               </div>
-              <div class="line">
-                <input type="range" class="slider" data-testid="model3d-joint-slider" [min]="j.sliderMin" [max]="j.sliderMax" [step]="j.sliderStep" [value]="j.sliderValue" (input)="onJointSliderInput(j, $any($event.target).value)" (change)="onJointSliderChange(j, $any($event.target).value)" />
-                @if (jointMode(j) === 'pct') {
-                  <input type="number" class="num" min="0" max="100" step="0.1" data-testid="model3d-joint-value" [value]="percent(j)" (input)="onJointPercentInput(j, $any($event.target))" />
-                } @else {
-                  <input type="number" class="num" data-testid="model3d-joint-value" [min]="j.displayMin" [max]="j.displayMax" [step]="j.step" [value]="j.displayValue" (input)="onJointInput(j, $any($event.target))" />
-                }
-                <span class="unit">{{ jointMode(j) === 'pct' ? '%' : j.unit }}</span>
-                <button type="button" class="btn btn-sm" [class.on]="jointMode(j) === 'abs'" [attr.aria-label]="i18n.t('model3d.ops.jointUnitActual', { unit: j.unit })" (click)="setJointMode(j, 'abs')">{{ j.unit }}</button>
-                <button type="button" class="btn btn-sm" [class.on]="jointMode(j) === 'pct'" [attr.aria-label]="i18n.t('model3d.ops.jointUnitPercent')" (click)="setJointMode(j, 'pct')">%</button>
-              </div>
-            </div>
-          }
-          @for (m of resizeRows(); track m.name) {
-            <div class="joint" data-testid="model3d-resize" [attr.data-name]="m.name">
-              <div class="line"><span class="joint-name" [title]="m.name">{{ i18n.t('model3d.ops.boardResize') }}:{{ m.name }}</span></div>
-              @for (a of m.axes; track a.axis) {
-                <div class="line">
-                  <span class="resize-label">{{ i18n.t(a.labelKey) }}</span>
-                  <input type="number" class="num" [attr.data-testid]="'model3d-resize-' + a.axis" [value]="a.valueMm" (input)="onResizeInput(m.name, a.axis, $any($event.target).value)" />
-                  <span class="unit">mm</span>
+              @for (a of axes; track a) {
+                <div class="op-input scale-axis-input">
+                  <label [class]="'axis-' + a">{{ a.toUpperCase() }}</label>
+                  <input type="number" step="0.1" [attr.data-testid]="'model3d-scale-' + a" [value]="scaleText(a)" [disabled]="!canEdit()" (change)="setScale(a, $event)" />
                 </div>
               }
             </div>
-          }
+            <div class="scale-row factor-row">
+              <div class="op-input">
+                <div class="factor-input-row">
+                  <label for="sv-m3d-scale-factor">{{ i18n.t('model3d.ops.scaleFactor') }}</label>
+                  <input id="sv-m3d-scale-factor" type="number" step="0.1" data-testid="model3d-scale-factor" [value]="scaleFactor()" [disabled]="!canEdit()" (change)="setScaleFactor($event)" />
+                </div>
+                <div class="amount-presets">
+                  @for (preset of scaleFactorPresets; track preset) {
+                    <button type="button" [class.active]="scaleFactor() === preset" (click)="scaleFactor.set(preset)">{{ preset }}</button>
+                  }
+                </div>
+              </div>
+              <div class="factor-btns" [title]="editReason() ?? ''">
+                <button type="button" class="reloc-btn factor-btn" data-testid="model3d-scale-shrink" [attr.aria-disabled]="!canEdit() || null" (click)="multiplyScale(1 / scaleFactor())"><sv-m3d-icon class="reloc-icon" name="shrink" /><span>{{ i18n.t('model3d.ops.shrink') }}</span></button>
+                <button type="button" class="reloc-btn factor-btn" data-testid="model3d-scale-enlarge" [attr.aria-disabled]="!canEdit() || null" (click)="multiplyScale(scaleFactor())"><sv-m3d-icon class="reloc-icon" name="enlarge" /><span>{{ i18n.t('model3d.ops.enlarge') }}</span></button>
+              </div>
+            </div>
+          </div>
+        }
+        @case ('relocate') {
+          @let reloc = ui.relocation();
+          <div class="op-block reloc-block" [title]="editReason() ?? ''">
+            <div class="reloc-row">
+              @for (l of limits; track l) {
+                <button type="button" class="reloc-btn limit-btn" [attr.data-testid]="'model3d-reloc-limit-' + l" [class.active]="reloc.limit === l" [attr.aria-pressed]="reloc.limit === l" [attr.aria-disabled]="!canEdit() || null" (click)="relocate({ limit: l })">
+                  <sv-m3d-icon class="reloc-icon" [name]="l === 'vertical' ? 'limitVertical' : 'limitHorizontal'" />
+                  <span>{{ i18n.t('model3d.ops.limitValue.' + l) }}</span>
+                </button>
+              }
+            </div>
+            <div class="reloc-row">
+              @for (p of pivots(); track p) {
+                <button type="button" class="reloc-btn" data-testid="model3d-reloc-pivot" [attr.data-pivot]="p" [class.active]="reloc.pivot === p" [attr.aria-pressed]="reloc.pivot === p" [attr.aria-disabled]="!canEdit() || null" (click)="relocate({ pivot: p })">
+                  <sv-m3d-icon class="reloc-icon" [name]="pivotIcons[p]" />
+                  <span>{{ i18n.t(pivotLabelKeys[p]) }}</span>
+                </button>
+              }
+            </div>
+            <div class="reloc-row">
+              @if (reloc.limit === 'vertical') {
+                <button type="button" class="reloc-btn" data-testid="model3d-reloc-level" [class.active]="reloc.levelHorizontal" [attr.aria-pressed]="reloc.levelHorizontal" [attr.aria-disabled]="!canEdit() || null" (click)="relocate({ toggle: 'level' })">
+                  <sv-m3d-icon class="reloc-icon" name="level" /><span>{{ i18n.t('model3d.ops.level') }}</span>
+                </button>
+              } @else {
+                <button type="button" class="reloc-btn" data-testid="model3d-reloc-align" [class.active]="reloc.alignToFace" [attr.aria-pressed]="reloc.alignToFace" [attr.aria-disabled]="!canEdit() || null" (click)="relocate({ toggle: 'align' })">
+                  <sv-m3d-icon class="reloc-icon" name="alignFace" /><span>{{ i18n.t('model3d.ops.alignToFace') }}</span>
+                </button>
+              }
+            </div>
+            <div class="reloc-hint">{{ i18n.t('model3d.ops.relocateGuide') }}</div>
+          </div>
+        }
+        @case ('deform') {
+          <div class="op-block joint-block">
+            @for (j of jointRows(); track j.info.name) {
+              <div class="joint-row" data-testid="model3d-joint" [attr.data-name]="j.info.name">
+                <div class="joint-head">
+                  <span class="joint-name" [title]="j.info.name">{{ j.info.name }}</span>
+                  @if (jointNotice(j); as noticeKey) {
+                    <span class="joint-notice" role="status">{{ i18n.t(noticeKey) }}</span>
+                  }
+                </div>
+                <div class="joint-ctrl">
+                  <input type="range" data-testid="model3d-joint-slider" [min]="j.sliderMin" [max]="j.sliderMax" [step]="j.sliderStep" [value]="j.sliderValue" [disabled]="!canEdit()" (input)="onJointSliderInput(j, $any($event.target).value)" (change)="onJointSliderChange(j, $any($event.target).value)" />
+                  @if (jointMode(j) === 'pct') {
+                    <input type="number" class="joint-num" min="0" max="100" step="0.1" data-testid="model3d-joint-value" [value]="percent(j)" [disabled]="!canEdit()" (input)="onJointPercentInput(j, $any($event.target))" />
+                  } @else {
+                    <input type="number" class="joint-num" data-testid="model3d-joint-value" [min]="j.displayMin" [max]="j.displayMax" [step]="j.step" [value]="j.displayValue" [disabled]="!canEdit()" (input)="onJointInput(j, $any($event.target))" />
+                  }
+                  <span class="joint-unit">{{ jointMode(j) === 'pct' ? '%' : j.unit }}</span>
+                  <span class="unit-toggle">
+                    <button type="button" [class.active]="jointMode(j) === 'abs'" [attr.aria-label]="i18n.t('model3d.ops.jointUnitActual', { unit: j.unit })" (click)="setJointMode(j, 'abs')">{{ j.unit }}</button>
+                    <button type="button" [class.active]="jointMode(j) === 'pct'" [attr.aria-label]="i18n.t('model3d.ops.jointUnitPercent')" (click)="setJointMode(j, 'pct')">%</button>
+                  </span>
+                </div>
+              </div>
+            }
+            @for (m of resizeRows(); track m.name) {
+              <div class="joint-row resize-group" data-testid="model3d-resize" [attr.data-name]="m.name">
+                <div class="joint-head"><span class="joint-name" [title]="m.name">{{ i18n.t('model3d.ops.boardResize') }}:{{ m.name }}</span></div>
+                @for (a of m.axes; track a.axis) {
+                  <div class="joint-ctrl resize-ctrl">
+                    <span class="resize-label">{{ i18n.t(a.labelKey) }}</span>
+                    <input type="number" class="joint-num" [attr.data-testid]="'model3d-resize-' + a.axis" [value]="a.valueMm" [disabled]="!canEdit()" (input)="onResizeInput(m.name, a.axis, $any($event.target).value)" />
+                    <span class="joint-unit">mm</span>
+                  </div>
+                }
+              </div>
+            }
+          </div>
         }
       }
-      <div class="line">
-        <button type="button" class="btn btn-sm" data-testid="model3d-baseline-set" (click)="setBaseline()">{{ i18n.t('model3d.ops.baselineSet') }}</button>
-        <button type="button" class="btn btn-sm" data-testid="model3d-baseline-reset" [disabled]="baseline() === null" (click)="resetBaseline()">{{ i18n.t('model3d.ops.baselineReset') }}</button>
-        @if (displacement(); as d) {
-          <span class="muted">{{ i18n.t('model3d.ops.displacement', { meters: d }) }}</span>
+
+      <!-- 下の段(MM .action-row): 基準に戻す・基準設定、右寄せにエッジ・バウンディングボックス・透過 -->
+      <div class="row action-row">
+        @if (writable()) {
+          <button type="button" class="icon-btn" data-testid="model3d-baseline-reset" [title]="restoreReason() ?? i18n.t('model3d.ops.baselineReset')" [attr.aria-label]="i18n.t('model3d.ops.baselineReset')" [attr.aria-disabled]="restoreReason() !== null || null" (click)="resetBaseline()"><sv-m3d-icon name="baseRestore" /></button>
+          <button type="button" class="icon-btn" data-testid="model3d-baseline-set" [title]="editReason() ?? i18n.t('model3d.ops.baselineSet')" [attr.aria-label]="i18n.t('model3d.ops.baselineSet')" [attr.aria-disabled]="!canEdit() || null" (click)="setBaseline()"><sv-m3d-icon name="baseSet" /></button>
         }
-      </div>
-    </fieldset>
-    <div class="line">
-      <button type="button" class="btn btn-sm" [class.on]="r.edges" data-testid="model3d-look-edges" (click)="scene.setLook(r.id, { edges: !r.edges })">{{ i18n.t('model3d.ops.edges') }}</button>
-      <button type="button" class="btn btn-sm" [class.on]="r.transparent" data-testid="model3d-look-transparent" (click)="scene.setLook(r.id, { transparent: !r.transparent })">{{ i18n.t('model3d.ops.transparent') }}</button>
-      <button type="button" class="btn btn-sm" [class.on]="r.boundingBox" data-testid="model3d-look-bbox" (click)="scene.setLook(r.id, { boundingBox: !r.boundingBox })">{{ i18n.t('model3d.ops.boundingBox') }}</button>
-      @if (r.dirty && writable()) {
         <span class="spacer"></span>
-        <button type="button" class="btn btn-sm" data-testid="model3d-ops-cancel" [disabled]="!busy.canWrite()" (click)="cancel()">{{ i18n.t('model3d.ops.cancel') }}</button>
-        <button type="button" class="btn btn-sm btn-primary" data-testid="model3d-ops-save" [disabled]="!busy.canWrite() || catalog.saving()" (click)="save()">{{ i18n.t('model3d.ops.save') }}</button>
+        <button type="button" class="icon-btn" data-testid="model3d-look-edges" [class.on]="r.edges" [title]="hiddenReason() ?? i18n.t('model3d.ops.edges')" [attr.aria-label]="i18n.t('model3d.ops.edges')" [attr.aria-pressed]="r.edges" [attr.aria-disabled]="!r.visible || null" (click)="look({ edges: !r.edges })"><sv-m3d-icon name="edges" /></button>
+        <button type="button" class="icon-btn" data-testid="model3d-look-bbox" [class.on]="r.boundingBox" [title]="hiddenReason() ?? i18n.t('model3d.ops.boundingBox')" [attr.aria-label]="i18n.t('model3d.ops.boundingBox')" [attr.aria-pressed]="r.boundingBox" [attr.aria-disabled]="!r.visible || null" (click)="look({ boundingBox: !r.boundingBox })"><sv-m3d-icon name="bbox" /></button>
+        <button type="button" class="icon-btn" data-testid="model3d-look-transparent" [class.on]="r.transparent" [title]="hiddenReason() ?? i18n.t('model3d.ops.transparent')" [attr.aria-label]="i18n.t('model3d.ops.transparent')" [attr.aria-pressed]="r.transparent" [attr.aria-disabled]="!r.visible || null" (click)="look({ transparent: !r.transparent })"><sv-m3d-icon name="transparent" /></button>
+      </div>
+
+      <!-- 基準操作の知らせ(MM .base-notices。3 秒。色は MM と同じ固定の値) -->
+      @if (baseNotice(); as n) {
+        <div class="base-notices">
+          <div class="base-notice" [class.base-notice-set]="n === 'set'" [class.base-notice-restored]="n === 'restored'" role="status" data-testid="model3d-base-notice">{{ i18n.t(n === 'set' ? 'model3d.ops.baseSetNotice' : 'model3d.ops.baseRestoredNotice') }}</div>
+        </div>
+      }
+
+      <!-- 基準変位(MM .disp-block) -->
+      @if (writable()) {
+        @if (displacement(); as d) {
+          <div class="disp-block" data-testid="model3d-disp">
+            <div class="disp-title"><sv-m3d-icon name="disp" />{{ i18n.t(d.space === 'site' ? 'model3d.ops.dispSite' : 'model3d.ops.dispObject') }}</div>
+            <div class="disp-row">「{{ i18n.t('model3d.ops.mode.move') }}」(x, y, z)[m]: ({{ d.move }})</div>
+            <div class="disp-row">「{{ i18n.t('model3d.ops.mode.rotate') }}」(x, y, z)[°]: ({{ d.rotate }})</div>
+            <div class="disp-row">「{{ i18n.t('model3d.ops.mode.scale') }}」(x, y, z): ({{ d.scale }})</div>
+          </div>
+        }
+      }
+
+      <!-- 保存とキャンセル(MM .save-row。未保存のときだけ) -->
+      @if (r.dirty && writable()) {
+        <div class="save-row">
+          <button type="button" class="save-btn cancel-btn" data-testid="model3d-ops-cancel" [attr.aria-disabled]="!busy.canWrite() || null" (click)="cancel()">{{ i18n.t('model3d.ops.cancel') }}</button>
+          <button type="button" class="save-btn" data-testid="model3d-ops-save" [attr.aria-disabled]="saveDisabled() || null" (click)="save()">{{ i18n.t('model3d.ops.save') }}</button>
+        </div>
       }
     </div>
   `,
   styles: `
-    :host { display: block; padding: 6px 8px; font-size: 12px; border-top: 1px solid var(--border); background: var(--panel-bg); }
-    .head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
-    .title { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; cursor: default; }
-    .modes { display: flex; gap: 4px; margin-bottom: 6px; }
-    .modes .btn { flex: 1; }
-    fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
-    .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 6px; }
-    .name { color: var(--muted); }
-    .axis { margin-left: 4px; font-weight: 600; }
-    .num { width: 64px; padding: 2px 4px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
-    select { padding: 2px 4px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
-    .on { color: var(--accent); border-color: var(--accent); }
-    .guide, .muted { margin: 0; color: var(--muted); }
+    :host { display: flex; flex-direction: column; min-height: 0; background: var(--panel-bg); }
+    .menu-root { display: flex; flex-direction: column; gap: 5px; padding: 0 6px 6px; font-size: 13px; color: var(--app-fg); }
+    .menu-root > * { flex: none; }
+    .row { display: flex; align-items: center; gap: 4px; }
+    /* 見出し(MM の埋め込みの見出しの行。ボタンはゴースト、ON は塗り) */
+    .head-row { display: flex; align-items: center; gap: 2px; min-height: 28px; margin: 0 -6px; padding: 2px 4px 2px 8px; border-bottom: 1px solid var(--border); background: var(--hover-bg); }
+    .head-row .title { flex: 1; min-width: 0; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+    .icon-btn { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--muted); cursor: pointer; transition: transform 0.05s ease, background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease; }
+    .icon-btn:hover:not([aria-disabled='true']):not(.on) { border-color: var(--accent); color: var(--accent); }
+    .icon-btn:active:not([aria-disabled='true']) { transform: scale(0.9); }
+    .icon-btn.on { background: var(--accent-emphasis); border-color: var(--accent-emphasis); color: #fff; }
+    .icon-btn.on:hover:not([aria-disabled='true']) { background-image: linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%)); }
+    .icon-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+    .icon-btn sv-m3d-icon { width: 14px; height: 14px; }
+    .icon-btn.ghost { border-color: transparent; background: transparent; }
+    .icon-btn.ghost.on { background: var(--accent-emphasis); border-color: var(--accent-emphasis); }
+    /* 操作モードのショートカット(MM .mode-shortcut-grid) */
+    .mode-shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; margin-top: 5px; }
+    .reloc-btn .mode-shortcut-label { width: 100%; white-space: nowrap; overflow: hidden; }
+    .mode-shortcut-divider { width: 100%; margin: 0; border: none; border-top: 1px solid var(--border); }
+    .multi-count-row { justify-content: center; padding: 3px 6px; font-size: 12px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 4px; }
+    /* 座標系(MM .coord-row) */
+    .coord-row { gap: 8px; }
+    .coord-label { flex: none; font-size: 13px; color: var(--muted); white-space: nowrap; }
+    .coord-radio { flex: 1; min-width: 0; display: flex; gap: 4px; }
+    .reloc-btn.coord-radio-btn { flex-direction: row; justify-content: center; gap: 6px; height: 32px; padding: 0 6px; }
+    .reloc-btn.coord-radio-btn .coord-radio-label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; }
+    /* 数値入力の区画(MM .op-block ほか) */
+    .op-block { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 6px; background: var(--surface); }
+    .op-input { flex: none; width: 148px; display: flex; flex-direction: column; gap: 4px; }
+    .op-input label { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .op-input input { width: 100%; box-sizing: border-box; padding: 3px 6px; font-size: 13px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+    .amount-presets { display: flex; gap: 2px; }
+    .amount-presets button { flex: 1; min-width: 0; padding: 2px 0; font-size: 13px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: 3px; cursor: pointer; transition: transform 0.05s ease, border-color 0.1s ease; }
+    .amount-presets button:hover:not(.active) { border-color: var(--accent); }
+    .amount-presets button:active { transform: scale(0.92); }
+    .amount-presets button.active { background: var(--accent-emphasis); border-color: var(--accent-emphasis); color: #fff; }
+    .axis-grid { flex: 1; min-width: 0; align-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(32px, 1fr)); grid-template-rows: repeat(2, 1fr); gap: 4px; }
+    .scale-block { flex-direction: column; align-items: stretch; gap: 6px; }
+    .scale-row { display: flex; align-items: center; gap: 6px; }
+    .factor-row { align-items: stretch; }
+    .factor-input-row { display: flex; align-items: center; gap: 6px; }
+    .factor-input-row label { flex: none; }
+    .factor-input-row input { flex: 1; min-width: 0; }
+    .factor-btns { flex: 1; min-width: 0; display: flex; gap: 4px; }
+    .reloc-btn.factor-btn { justify-content: center; }
+    .reloc-btn.factor-btn .reloc-icon { width: 24px; height: 24px; }
+    .scale-lock-input { flex: none; width: auto; align-items: center; }
+    .scale-lock-input label { visibility: hidden; }
+    .scale-axis-input { flex: 1; width: auto; min-width: 0; gap: 2px; }
+    .scale-axis-input label { text-align: center; font-weight: 600; }
+    .scale-axis-input label.axis-x { color: var(--axis-x); }
+    .scale-axis-input label.axis-y { color: var(--axis-y); }
+    .scale-axis-input label.axis-z { color: var(--axis-z); }
+    .scale-axis-input input { width: 100%; box-sizing: border-box; text-align: center; }
+    .axis-btn { display: flex; align-items: center; justify-content: center; height: 100%; box-sizing: border-box; padding: 3px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); font-size: 13px; font-weight: 600; color: var(--app-fg); cursor: pointer; white-space: nowrap; transition: transform 0.05s ease, border-color 0.1s ease; }
+    .axis-btn:hover:not([aria-disabled='true']) { border-color: var(--accent); }
+    .axis-btn:active:not([aria-disabled='true']) { transform: scale(0.92); }
+    .axis-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+    .axis-x { color: var(--axis-x); }
+    .axis-y { color: var(--axis-y); }
+    .axis-z { color: var(--axis-z); }
+    /* 変形(MM .joint-block ほか) */
+    .joint-block { flex-direction: column; align-items: stretch; gap: 4px; }
+    .joint-row { display: flex; flex-direction: column; gap: 2px; }
+    .joint-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 13px; }
+    .joint-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--app-fg); }
+    .joint-unit { flex: none; width: 28px; color: var(--muted); }
+    .joint-notice { flex: 1 1 0; min-width: 6em; font-size: 12px; color: #d1242f; }
+    .unit-toggle { flex: none; display: flex; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
+    .unit-toggle button { width: 24px; padding: 3px 0; border: none; border-right: 1px solid var(--border); background: var(--surface); font-size: 13px; line-height: 1.2; color: var(--muted); cursor: pointer; transition: background-color 0.1s ease, color 0.1s ease; }
+    .unit-toggle button:last-child { border-right: none; }
+    .unit-toggle button:hover:not(.active) { color: var(--accent); background: var(--hover-bg); }
+    .unit-toggle button.active { background: var(--accent-emphasis); color: #fff; }
+    .joint-ctrl { display: flex; align-items: center; gap: 4px; }
+    .joint-ctrl input[type='range'] { flex: 1; min-width: 0; }
+    .joint-ctrl input[type='range']:disabled { opacity: 0.4; }
+    .joint-num { flex: none; width: 72px; box-sizing: border-box; padding: 2px 4px; font-size: 13px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+    .resize-group { padding-top: 4px; border-top: 1px solid var(--border); }
+    .resize-ctrl { gap: 4px; }
+    .resize-ctrl .joint-num { flex: 1; min-width: 0; width: auto; }
+    .resize-label { flex: none; width: 4em; font-size: 13px; color: var(--muted); white-space: nowrap; }
+    /* 再配置(MM .reloc-block・.reloc-btn) */
+    .reloc-block { flex-direction: column; align-items: stretch; gap: 5px; }
+    .reloc-row { display: flex; gap: 4px; }
+    .reloc-btn { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 1px 3px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--app-fg); cursor: pointer; transition: transform 0.05s ease, border-color 0.1s ease; }
+    .reloc-btn:hover:not(.active):not([aria-disabled='true']) { border-color: var(--accent); }
+    .reloc-btn:active:not([aria-disabled='true']) { transform: scale(0.96); }
+    .reloc-btn.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+    .reloc-btn .reloc-icon { width: 18px; height: 18px; }
+    .reloc-btn span { max-width: 100%; white-space: pre-line; overflow-wrap: anywhere; text-align: center; line-height: 1.15; font-size: 10px; color: var(--muted); }
+    .reloc-btn.active span { color: var(--app-fg); }
+    .reloc-hint { font-size: 12px; color: var(--muted); text-align: left; }
+    /* 下の段(MM .action-row) */
+    .action-row { gap: 4px; padding-top: 6px; border-top: 1px solid var(--border); margin-top: -3px; }
     .spacer { flex: 1; }
-    .joint { margin-bottom: 6px; padding-bottom: 2px; border-bottom: 1px dashed var(--border); }
-    .joint .line { margin-bottom: 2px; }
-    .joint-name { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-    .joint-notice { color: var(--state-danger-text); }
-    .slider { flex: 1; min-width: 80px; }
-    .unit { min-width: 18px; color: var(--muted); }
-    .resize-label { min-width: 48px; color: var(--muted); }
+    .base-notices { display: flex; flex-direction: column; gap: 2px; }
+    .base-notice { overflow-wrap: anywhere; font-size: 12px; }
+    .base-notice-set { color: #d1242f; }
+    .base-notice-restored { color: #1a7f37; }
+    .disp-block { display: flex; flex-direction: column; gap: 2px; padding: 5px 6px; border-radius: 6px; background: var(--surface); color: var(--app-fg); font-size: 13px; }
+    .disp-title { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 13px; }
+    .disp-title sv-m3d-icon { width: 12px; height: 12px; color: var(--accent); }
+    .disp-row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* 保存の行(MM .save-row・.save-btn) */
+    .save-row { display: flex; gap: 6px; }
+    .save-row .save-btn { flex: 1; min-width: 0; }
+    .save-btn { width: 100%; box-sizing: border-box; padding: 5px 0; border: 1px solid var(--accent-emphasis); border-radius: 6px; background: var(--accent-emphasis); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; transition: transform 0.05s ease, filter 0.1s ease; }
+    .save-btn.cancel-btn { background: var(--surface); color: var(--app-fg); border: 1px solid var(--border); }
+    .save-btn:hover:not([aria-disabled='true']) { background-image: linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%)); }
+    .save-btn:active:not([aria-disabled='true']) { transform: scale(0.98); filter: brightness(0.95); }
+    .save-btn[aria-disabled='true'] { opacity: 0.6; cursor: default; }
+    .icon-btn:focus-visible, .axis-btn:focus-visible, .reloc-btn:focus-visible, .amount-presets button:focus-visible, .unit-toggle button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
+    .icon-btn.on:focus-visible, .amount-presets button.active:focus-visible, .unit-toggle button.active:focus-visible, .save-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--surface); outline: none; }
+    .save-btn.cancel-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
   `,
 })
 export class Model3dOpsPanel {
@@ -237,15 +446,24 @@ export class Model3dOpsPanel {
   readonly #confirm = inject(ConfirmRequests);
   readonly row = input.required<SceneRow>();
 
-  protected readonly modes = MODES;
   protected readonly axes = AXES;
-  protected readonly movePresets = MOVE_PRESETS_MM;
-  protected readonly scaleFactors = SCALE_FACTORS;
-  protected readonly pivots = PIVOTS;
-  protected readonly limits: readonly RelocationAxisLimit[] = ['vertical', 'horizontal'];
+  protected readonly movePresets = MOVE_PRESETS;
+  protected readonly rotatePresets = ROTATE_PRESETS;
+  protected readonly scaleFactorPresets = SCALE_FACTOR_PRESETS;
+  protected readonly limits = LIMITS;
+  protected readonly modeIcons = MODE_ICONS;
+  protected readonly pivotIcons = PIVOT_ICONS;
+  protected readonly pivotLabelKeys = PIVOT_LABEL_KEYS;
+  /** 倍率の欄(MM `scaleFactor`)。 */
+  protected readonly scaleFactor = signal(DEFAULT_SCALE_FACTOR);
+  /** 基準操作の知らせ(押してから 3 秒。MM `baseSetNoticeShown`・`baseRestoredNoticeShown`)。 */
+  protected readonly baseNotice = signal<'set' | 'restored' | null>(null);
+  #baseNoticeTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly writable = computed(() => (this.#storage.status()?.placementsWritable ?? false) && this.row().writable);
   protected readonly movable = computed(() => isUrdfMovableModel(attrMap(this.row())));
+  protected readonly shortcuts = computed(() => modeShortcuts(this.movable()));
+  protected readonly pivots = computed(() => visiblePivots(this.ui.relocation().limit));
   /** 範囲外の知らせ(キー → 上限 / 下限)と消す時計。 */
   readonly #jointNotices = signal<ReadonlyMap<string, UrdfJointNotice>>(new Map());
   readonly #jointNoticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -272,42 +490,59 @@ export class Model3dOpsPanel {
     inject(DestroyRef).onDestroy(() => {
       for (const t of this.#jointNoticeTimers.values()) clearTimeout(t);
       this.#jointNoticeTimers.clear();
+      if (this.#baseNoticeTimer !== null) clearTimeout(this.#baseNoticeTimer);
     });
   }
   /** 変形が効かない(表示中でロックを外したモデルだけ効く。REQ-107)。 */
   protected readonly blocked = computed(() => transformBlocked(this.row(), this.busy.targets()));
-  protected readonly blockedReason = computed(() => {
+  protected readonly canEdit = computed(() => !this.blocked());
+  /** 変形の入力が効かない理由(効くなら null)。ツールチップに出す。 */
+  protected readonly editReason = computed(() => {
+    if (!this.blocked()) return null;
     const r = this.row();
     if (!r.visible) return this.i18n.t('model3d.ops.blockedHidden');
     if (r.locked) return this.i18n.t('model3d.ops.blockedLocked');
     return this.i18n.t('model3d.ops.blockedOther');
   });
+  /** 表示の切り替え(エッジ・枠・透過)は表示中だけ効く(MM `hiddenReason`)。 */
+  protected readonly hiddenReason = computed(() => (this.row().visible ? null : this.i18n.t('model3d.ops.blockedHidden')));
   protected readonly baseline = computed(() => {
     const r = this.row();
     const v = BASELINE_ATTRIBUTE_KEYS.map((k) => Number(attributeOf(r.working, k)));
     return v.every((n) => Number.isFinite(n)) && attributeOf(r.working, 'refLocX') !== undefined ? v : null;
   });
+  /** 基準に戻すが効かない理由(変形が効かない、または基準が無い)。 */
+  protected readonly restoreReason = computed(() => this.editReason() ?? (this.baseline() === null ? this.i18n.t('model3d.ops.baseNotSet') : null));
+  /** 基準変位(MM `displacement`)。座標系は移動・回転なら選んだもの、ほかは OBJECT。 */
   protected readonly displacement = computed(() => {
     const b = this.baseline();
     if (b === null) return null;
-    const p = this.row().working.position;
-    return Math.hypot(p.x - b[0]!, p.y - b[1]!, p.z - b[2]!).toFixed(3);
+    const [lx, ly, lz, rx, ry, rz, rw, sx, sy, sz] = b as [number, number, number, number, number, number, number, number, number, number];
+    const base: ModelTransform = { position: { x: lx, y: ly, z: lz }, quaternion: { x: rx, y: ry, z: rz, w: rw }, scale: { x: sx, y: sy, z: sz } };
+    const space = effectiveSpace(this.scene.mode(), this.scene.space());
+    const d = baselineDisplacement(base, transformOf(this.row().working), space);
+    return d === null ? null : { ...d, space };
   });
-
-  protected presetLabel(mm: number): string {
-    return mm >= 10 ? `${mm / 10} cm` : `${mm} mm`;
-  }
-
-  protected pivotKey(p: RelocationPivot): string {
-    return p.replace('-', '');
-  }
+  /** 同時変形の件数(ON のとき、変形を止めていない行の数。0 なら出さない)。 */
+  protected readonly multiCount = computed(() => {
+    if (!this.#settings.settings().model3d.simultaneous) return 0;
+    const busy = this.busy.targets();
+    return this.scene.rows().filter((x) => !transformBlocked(x, busy)).length;
+  });
+  protected readonly saveDisabled = computed(() => !this.busy.canWrite() || this.catalog.saving());
 
   protected scaleText(axis: Axis): string {
     return formatScaleText(transformOf(this.row().working).scale[axis]);
   }
 
-  protected patchRelocation(patch: Partial<RelocationSettings>): void {
-    this.ui.relocation.update((r) => ({ ...r, ...patch, alignToFace: (patch.limit ?? r.limit) === 'horizontal' && (patch.alignToFace ?? r.alignToFace) }));
+  protected relocate(action: RelocationAction): void {
+    if (!this.canEdit()) return;
+    this.ui.relocation.update((r) => nextRelocation(r, action));
+  }
+
+  protected look(patch: Partial<Pick<SceneRow, 'edges' | 'transparent' | 'boundingBox'>>): void {
+    if (!this.row().visible) return;
+    this.scene.setLook(this.row().id, patch);
   }
 
   protected setMoveStep(e: Event): void {
@@ -320,6 +555,14 @@ export class Model3dOpsPanel {
     const v = Number((e.target as HTMLInputElement).value);
     if (Number.isFinite(v) && v > 0) this.scene.rotateStepDeg.set(v);
     else (e.target as HTMLInputElement).value = `${this.scene.rotateStepDeg()}`;
+  }
+
+  /** 倍率の欄: 0 以下・数でない値は直前の値へ戻す。 */
+  protected setScaleFactor(e: Event): void {
+    const el = e.target as HTMLInputElement;
+    const v = Number(el.value);
+    if (Number.isFinite(v) && v > 0) this.scaleFactor.set(v);
+    else el.value = `${this.scaleFactor()}`;
   }
 
   /**
@@ -392,20 +635,33 @@ export class Model3dOpsPanel {
     this.scene.commit([{ id: r.id, transform: { scale: { x: s.x * factor, y: s.y * factor, z: s.z * factor } } }]);
   }
 
+  /** 3 秒の知らせを出す(押し直したら数え直す)。 */
+  #showBaseNotice(kind: 'set' | 'restored'): void {
+    if (this.#baseNoticeTimer !== null) clearTimeout(this.#baseNoticeTimer);
+    this.baseNotice.set(kind);
+    this.#baseNoticeTimer = setTimeout(() => {
+      this.#baseNoticeTimer = null;
+      this.baseNotice.set(null);
+    }, BASE_NOTICE_MS);
+  }
+
   /** 基準設定: 今の位置・姿勢・スケールを ref* の属性に書く(MM と同じ名前)。 */
   protected setBaseline(): void {
+    if (!this.canEdit()) return;
     const r = this.row();
     const t = transformOf(r.working);
     const attrs = Object.fromEntries(baselineAttributesOf(t).map((a) => [a.name, a.value]));
     this.scene.commit([{ id: r.id, attributes: attrs }]);
+    this.#showBaseNotice('set');
   }
 
   /** 基準に戻す: ref* の値へ変形を戻す。 */
   protected resetBaseline(): void {
     const b = this.baseline();
-    if (b === null) return;
+    if (b === null || !this.canEdit()) return;
     const [lx, ly, lz, rx, ry, rz, rw, sx, sy, sz] = b as [number, number, number, number, number, number, number, number, number, number];
     this.scene.commit([{ id: this.row().id, transform: { position: { x: lx, y: ly, z: lz }, quaternion: { x: rx, y: ry, z: rz, w: rw }, scale: { x: sx, y: sy, z: sz } } }]);
+    this.#showBaseNotice('restored');
   }
 
   // ---- 変形(詳細設計 §14.8.6) ----
@@ -499,10 +755,12 @@ export class Model3dOpsPanel {
   }
 
   protected save(): void {
+    if (this.saveDisabled()) return;
     void this.catalog.save([this.row().id]);
   }
 
   protected async cancel(): Promise<void> {
+    if (!this.busy.canWrite()) return;
     const r = this.row();
     const ok = await this.#confirm.ask({ title: this.i18n.t('model3d.confirm.cancelTitle'), body: this.i18n.t('model3d.confirm.cancelBody', { title: r.working.title }), confirmLabel: this.i18n.t('model3d.confirm.cancelConfirm') });
     if (ok) await this.catalog.cancel(r.id);

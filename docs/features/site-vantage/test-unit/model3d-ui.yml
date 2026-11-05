@@ -167,7 +167,7 @@ cases:
     target: "src/renderer/app/model3d/model3d-ops-panel.ts"
     design_ref: "detailed-design.md §14.14.7"
     spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
-    implemented: false
+    implemented: true
     input: "model3d-ops-panel.ts の原文"
     expected: "mode-shortcut-grid・coord-row・op-block・axis-grid・amount-presets・scale-block・reloc-block・joint-block・action-row・base-notices・disp-block・save-row が在り、§14.14.7 のテスト ID を持ち、fieldset が無い"
 

@@ -74,6 +74,8 @@ ja / en の値は MM の辞書の値を写す。`{{x}}` は SiteVantage の `{x}
 | `model3d.ops.limitValue.*` / `pivotValue.*` / `level` / `alignToFace` / `relocateGuide` | `cadFloat.limitVertical` / `limitHorizontal` / `pivot*` / `relocLevel` / `relocAlignFace` / `relocHint` |
 | `model3d.ops.baselineSet` / `baselineReset` / `baseSetNotice` / `baseRestoredNotice` / `dispSite` / `dispObject` | `cadFloat.baseSet` / `baseRestore` / `cad.baseSetNotice` / `baseRestoredNotice` / `cadFloat.baseDispSite` / `baseDispObject` |
 | `model3d.ops.edges` / `transparent` / `boundingBox` / `cancel` / `save` / `multiCount` | `cad.edges` / `cad.transparent` / `cadFloat.boundingBox` / `cadFloat.discardChanges` / `cad.save` / `cadFloat.multiTransformCount` |
+| `model3d.ops.baseNotSet` | `cad.baseNotSetDisabled`(基準に戻すが押せない理由) |
+| `model3d.row.show` / `hide` / `lock` / `unlock` | `cad.showSelected` / `hideSelected` / `lockSelected` / `unlockSelected`(行のボタンのツールチップ) |
 | `model3d.library.title` / `search` / `clearSearch` | `rightTool.model3dLibrary` / `cad.searchItems` / `cad.clearSearch` |
 | `model3d.library.addCategory` / `renameCategory` / `removeCategory` | `cad.addCategory` / `cad.renameCategory` / `cad.deleteCategory` |
 | `model3d.library.view.*` / `loading` / `failed` / `empty` / `guide` | `cad.viewLargeIcons` / `viewSmallIcons` / `viewList` / `cad.loading` / `cad.loadFailed` / `cad.empty` / `cad.placeHint`(メニュー名を「ライブラリから追加」に読み替え) |
@@ -107,6 +109,7 @@ ja / en の値は MM の辞書の値を写す。`{{x}}` は SiteVantage の `{x}
 - 回転量のプリセットは `ROTATE_PRESETS` を `scene.rotateStepDeg` へ入れる。
 - 基準設定・基準に戻すを押すと `BASE_NOTICE_MS` のあいだ知らせを出す(押し直すと数え直す。部品を壊すと時計を止める)。
 - 基準変位は `baselineDisplacement(基準, 今, effectiveSpace(mode, space))` が null でないときだけ出す。
+- エッジ・バウンディングボックス・透過は表示中だけ押せ、非表示のあいだは `aria-disabled` で理由(表示中だけ)を出す(MM `hiddenReason`)。
 - 変形が効かないあいだ(`transformBlocked`)は、変形の入力のボタンを `aria-disabled` にし、ツールチップに理由を出す(今の `fieldset` の `disabled` をやめる)。表示の切り替えと保存の行は止めない。
 - 同時変形が ON のとき、ショートカットの下に件数の行(アンロック中で変形を止めていない行の数)を出す。
 - テスト ID: 今の `model3d-ops-title`・`model3d-ops-lock`・`model3d-ops-visible`・`model3d-ops-close`・`model3d-mode-*`・`model3d-move-step`・`model3d-move-{x,y,z}-{plus,minus}`・`model3d-rotate-step`・`model3d-rotate-*`・`model3d-scale-{x,y,z}`・`model3d-joint*`・`model3d-resize*`・`model3d-baseline-set`・`model3d-baseline-reset`・`model3d-look-*`・`model3d-ops-cancel`・`model3d-ops-save` を残し、`model3d-move-preset`・`model3d-rotate-preset`・`model3d-scale-lock`・`model3d-scale-factor`・`model3d-scale-shrink`・`model3d-scale-enlarge`・`model3d-reloc-limit-{vertical,horizontal}`・`model3d-reloc-pivot`・`model3d-reloc-level`・`model3d-reloc-align`・`model3d-space-{site,object}`・`model3d-base-notice`・`model3d-disp`・`model3d-multi-count` を足す。

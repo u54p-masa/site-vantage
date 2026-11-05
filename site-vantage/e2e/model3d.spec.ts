@@ -523,3 +523,36 @@ test('FT-3500 3D モデルの区画が mmview2 と同じ見出し・保存バー
   await app.shot('panel');
   expect(await app.findLeaks(fake.secrets())).toEqual([]);
 });
+
+test('FT-3501 操作パネルがショートカットと移動の op-block で出て、プリセットと ±X で動かし、基準設定の知らせと基準変位が出る', async () => {
+  app = await launchApp({ caseId: 'FT-3501' });
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await openAlpha(app);
+  const placed = await placeAtOrigin(app, 'cube.glb');
+  await rowOf(app, placed.id).getByTestId('model3d-row-lock').click();
+  await expect.poll(async () => (await probe(app!)).rows[0]!.locked).toBe(false);
+
+  for (const m of ['move', 'rotate', 'scale', 'relocate']) await expect(app.testId(`model3d-mode-${m}`)).toBeVisible();
+  await expect(app.testId('model3d-mode-deform')).toHaveCount(0);
+  await expect(app.testId('model3d-mode-move')).toHaveAttribute('aria-pressed', 'true');
+
+  await app.testId('model3d-baseline-set').click();
+  await expect(app.testId('model3d-base-notice')).toBeVisible();
+  await app.testId('model3d-move-preset').filter({ hasText: '10cm' }).click();
+  await expect(app.testId('model3d-move-step')).toHaveValue('100');
+  await app.testId('model3d-move-x-plus').click();
+  await expect.poll(async () => (await probe(app!)).rows[0]!.position.x).toBeCloseTo(0.1, 6);
+  expect((await probe(app)).rows[0]!.unsaved).toBe(true);
+  await expect(app.testId('model3d-disp')).toContainText('(0.100, 0.000, 0.000)');
+  await expect(app.testId('model3d-ops-save')).toBeVisible();
+  await expect(app.testId('model3d-ops-cancel')).toBeVisible();
+  await app.shot('ops');
+  await app.testId('model3d-mode-relocate').click();
+  await expect(app.testId('model3d-reloc-pivot')).toHaveCount(3);
+  await app.testId('model3d-reloc-limit-horizontal').click();
+  await expect(app.testId('model3d-reloc-pivot')).toHaveCount(5);
+  await app.shot('ops-relocate');
+  await app.testId('model3d-mode-scale').click();
+  await app.shot('ops-scale');
+  expect(await app.findLeaks(fake.secrets())).toEqual([]);
+});

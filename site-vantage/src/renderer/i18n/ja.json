@@ -608,10 +608,7 @@
       "show": "選択したモデルを表示します",
       "hide": "選択したモデルを非表示にします",
       "lock": "選択したモデルの移動をロックにします",
-      "unlock": "選択したモデルを移動対象にします",
-      "locked": "ロック",
-      "unlocked": "解除中",
-      "visible": "表示"
+      "unlock": "選択したモデルを移動対象にします"
     },
     "ops": {
       "close": "閉じる",
@@ -626,13 +623,10 @@
       "spaceSite": "サイト座標",
       "moveStep": "移動量(mm)",
       "rotateStep": "回転量(°)",
-      "scaleLock": "比を固定する",
-      "limit": "移動制限",
       "limitValue": {
         "vertical": "垂直移動のみ",
         "horizontal": "水平移動のみ"
       },
-      "pivot": "基準点",
       "pivotValue": {
         "origin": "モデル\n原点",
         "top": "上面\n中心",
@@ -647,7 +641,6 @@
       "relocateGuide": "Ctrl+クリック(またはダブルクリック)した位置へ配置します",
       "baselineSet": "基準設定",
       "baselineReset": "基準に戻す",
-      "displacement": "基準からの変位 {meters} m",
       "edges": "エッジ表示",
       "transparent": "透過表示",
       "boundingBox": "バウンディングボックス表示",
@@ -679,7 +672,8 @@
       "baseRestoredNotice": "モデルが基準に戻りました。",
       "dispSite": "基準変位「サイト座標系」",
       "dispObject": "基準変位「OBJECT座標系」",
-      "multiCount": "同時変形: {count}件が動きます"
+      "multiCount": "同時変形: {count}件が動きます",
+      "baseNotSet": "基準設定をすると使用できます"
     },
     "settings": {
       "autoPreview": "3D モデルの自動プレビュー",
@@ -772,8 +766,6 @@
     "library": {
       "search": "ライブラリアイテムを検索(部分一致)",
       "allCategories": "すべてのカテゴリ",
-      "rename": "改名",
-      "remove": "削除",
       "view": {
         "iconl": "大アイコン",
         "icons": "小アイコン",

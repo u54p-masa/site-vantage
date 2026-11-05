@@ -44,3 +44,22 @@ describe('UT-1581 行の原文は mmview2 の model-row の構成と右端のボ
     expect(src).toContain('const ICON_ZOOM_DELAY_MS = 1000;');
   });
 });
+
+describe('UT-1582 操作パネルの原文は mmview2 の float-menu の区画を同じ class で持つ', () => {
+  it('構成とテスト ID', () => {
+    const src = read('app/model3d/model3d-ops-panel.ts');
+    const tpl = templateOf(src);
+    expectInOrder(tpl, ['class="head-row"', 'class="mode-shortcut-grid"', 'class="mode-shortcut-divider"', 'coord-row', 'class="op-block"', 'class="axis-grid"', 'scale-block', 'reloc-block', 'joint-block', 'action-row', 'class="base-notices"', 'class="disp-block"', 'class="save-row"']);
+    expect(tpl).toContain('class="amount-presets"');
+    expect(tpl).not.toContain('<fieldset');
+    for (const id of ['model3d-ops-title', 'model3d-ops-lock', 'model3d-ops-visible', 'model3d-ops-close', 'model3d-move-step', 'model3d-move-preset', 'model3d-rotate-step', 'model3d-rotate-preset', 'model3d-scale-lock', 'model3d-scale-factor', 'model3d-scale-shrink', 'model3d-scale-enlarge', 'model3d-reloc-pivot', 'model3d-reloc-level', 'model3d-reloc-align', 'model3d-space-site', 'model3d-space-object', 'model3d-base-notice', 'model3d-disp', 'model3d-multi-count', 'model3d-baseline-set', 'model3d-baseline-reset', 'model3d-look-edges', 'model3d-look-bbox', 'model3d-look-transparent', 'model3d-ops-cancel', 'model3d-ops-save', 'model3d-joint', 'model3d-resize']) {
+      expect(tpl, id).toContain(`data-testid="${id}"`);
+    }
+    for (const id of ["'model3d-mode-' + m", "'model3d-move-' + a + '-plus'", "'model3d-rotate-' + a + '-minus'", "'model3d-scale-' + a", "'model3d-reloc-limit-' + l"]) expect(tpl, id).toContain(id);
+    expect(src).toContain('.mode-shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px;');
+    expect(src).toContain('.op-input { flex: none; width: 148px;');
+    expect(src).toContain('.base-notice-set { color: #d1242f; }');
+    expect(src).toContain('.base-notice-restored { color: #1a7f37; }');
+    expect(src).toContain('readonly relocation = signal<RelocationSettings>(DEFAULT_RELOCATION);');
+  });
+});

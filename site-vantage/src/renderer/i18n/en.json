@@ -608,10 +608,7 @@
       "show": "Show the selected model",
       "hide": "Hide the selected model",
       "lock": "Lock the selected model",
-      "unlock": "Unlock the selected model for editing",
-      "locked": "Locked",
-      "unlocked": "Unlocked",
-      "visible": "Show"
+      "unlock": "Unlock the selected model for editing"
     },
     "ops": {
       "close": "Close",
@@ -626,13 +623,10 @@
       "spaceSite": "Site",
       "moveStep": "Amount (mm)",
       "rotateStep": "Amount (deg)",
-      "scaleLock": "Keep proportions",
-      "limit": "Limit",
       "limitValue": {
         "vertical": "Vertical only",
         "horizontal": "Horizontal only"
       },
-      "pivot": "Pivot",
       "pivotValue": {
         "origin": "Model\norigin",
         "top": "Top\ncenter",
@@ -647,7 +641,6 @@
       "relocateGuide": "Ctrl+click (or double-click) to place the model",
       "baselineSet": "Set base",
       "baselineReset": "Restore base",
-      "displacement": "Displacement {meters} m",
       "edges": "Show edges",
       "transparent": "Transparent",
       "boundingBox": "Show bounding box",
@@ -679,7 +672,8 @@
       "baseRestoredNotice": "The model has been restored to the base.",
       "dispSite": "Displacement from base (site coords)",
       "dispObject": "Displacement from base (object coords)",
-      "multiCount": "Transform together: {count} models"
+      "multiCount": "Transform together: {count} models",
+      "baseNotSet": "Available once a base is set"
     },
     "settings": {
       "autoPreview": "Preview 3D models automatically",
@@ -772,8 +766,6 @@
     "library": {
       "search": "Search library items (partial match)",
       "allCategories": "All categories",
-      "rename": "Rename",
-      "remove": "Delete",
       "view": {
         "iconl": "Large icons",
         "icons": "Small icons",
