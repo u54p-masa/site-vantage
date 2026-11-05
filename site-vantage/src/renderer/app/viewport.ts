@@ -270,6 +270,9 @@ interface MenuState {
           <div class="modes">
             <button type="button" class="btn" data-testid="view-orbit" [class.on]="dollhouse.isOrbit()" [attr.aria-pressed]="dollhouse.isOrbit()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" [title]="i18n.t('view.orbitTitle')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">{{ i18n.t('view.orbit') }}</button>
           </div>
+          <div class="modes">
+            <button type="button" class="btn" data-testid="view-crop" [class.on]="crop.active()" [attr.aria-pressed]="crop.active()" [disabled]="!crop.canToggle() || panoView.kind() === 'pano'" [title]="i18n.t('settings.cropTitle')" (click)="crop.setEnabled(!crop.active())">{{ i18n.t('settings.crop') }}</button>
+          </div>
           @if (volume.measuring()) {
             <div class="seg" role="group">
               <button type="button" class="btn" data-testid="view-plan" [class.btn-primary]="volume.plan()" [attr.aria-pressed]="volume.plan()" (click)="volume.setPlan(true)">{{ i18n.t('volume.plan') }}</button>
@@ -368,7 +371,8 @@ export class Viewport implements OnDestroy {
   readonly #theme = inject(ThemeService);
   readonly #instances = inject(InstanceService);
   readonly #notices = inject(NoticeService);
-  readonly #crop = inject(CropService);
+  protected readonly crop = inject(CropService);
+  readonly #crop = this.crop;
   protected readonly dollhouse = inject(DollhouseService);
   protected readonly volume = inject(VolumeService);
   readonly #volumeLayer = new VolumeLayer();
