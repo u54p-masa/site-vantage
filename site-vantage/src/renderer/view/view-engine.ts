@@ -1,7 +1,9 @@
 // WebGL・シーン・カメラ・描く時機(詳細設計 §1.5)。変化があったときと動きの間だけ描く。
 // シーンはサイト座標のまま置き、camera.up を +z にする。色の管理は切り、点の色をそのまま出す。
-import { Color, ColorManagement, LinearSRGBColorSpace, PerspectiveCamera, Scene, WebGLRenderer, type Object3D, type OrthographicCamera } from 'three';
+import { Color, ColorManagement, LinearSRGBColorSpace, PerspectiveCamera, Scene, Vector2, WebGLRenderer, type Object3D, type OrthographicCamera } from 'three';
 import { CloudEdlPass } from './cloud-edl.ts';
+import { type MarkLayer, MarkComposite } from './mark-composite.ts';
+import { MarkIdPass, type MarkPickItem } from './mark-pick.ts';
 import type { Box3 } from '../../shared/node-box.ts';
 import { createPlanCamera, writePlanCamera, type PlanView } from './plan-camera.ts';
 
@@ -125,6 +127,10 @@ export class ViewEngine {
   readonly #contextRestored = new Set<() => void>();
   /** 描き方(エッジの強調を掛けている間は 3 段。詳細設計 §47.5)。 */
   readonly #edl = new CloudEdlPass();
+  /** 点群の表示のロケーションマーカーの遮蔽の合成(詳細設計 §21.4.16)と、その間に描く印の層。 */
+  readonly #composite = new MarkComposite();
+  #markLayer: MarkLayer | null = null;
+  #idPass: MarkIdPass | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
@@ -133,7 +139,7 @@ export class ViewEngine {
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.#frames = new FrameScheduler(
       { request: (callback) => requestAnimationFrame(callback), cancel: (handle) => cancelAnimationFrame(handle) },
-      () => this.#edl.render(this.renderer, this.scene, this.cameras.activeCamera),
+      () => this.#draw(),
     );
     // コンテキストが戻ったら描き直す(three がバッファを載せ直す)。
     canvas.addEventListener('webglcontextrestored', () => {
@@ -148,6 +154,60 @@ export class ViewEngine {
     this.#resize = new ResizeObserver(() => this.resize());
     this.#resize.observe(canvas.parentElement ?? canvas);
     this.resize();
+  }
+
+  /** 描く: 印の層が無ければ今までどおり画面へ。在れば描画先へ描いてから、色と寄せた深度を写して印を描く。 */
+  #draw(): void {
+    const camera = this.cameras.activeCamera;
+    const layer = this.#markLayer;
+    if (layer === null) {
+      this.#edl.render(this.renderer, this.scene, camera);
+      return;
+    }
+    const [w, h] = this.#bufferSize();
+    this.#edl.render(this.renderer, this.scene, camera, this.#composite.target(w, h));
+    this.#composite.compose(this.renderer, layer, camera);
+  }
+
+  #bufferSize(): [number, number] {
+    const size = this.renderer.getDrawingBufferSize(new Vector2());
+    return [Math.max(1, Math.floor(size.x)), Math.max(1, Math.floor(size.y))];
+  }
+
+  /** 点群の表示の遮蔽の間に 3D 表示の canvas へ深度の比較付きで描く印の層(null で切る。詳細設計 §21.4.16)。 */
+  setMarkLayer(layer: MarkLayer | null): void {
+    if (layer === this.#markLayer) return;
+    this.#markLayer = layer;
+    this.requestRender();
+  }
+
+  /** 印だけを描き直す(描画先が今の大きさで在れば写して印を描くだけ。点群は描き直さず afterEachRender も呼ばない。無ければ全体を描かせる)。 */
+  renderMarks(): void {
+    const layer = this.#markLayer;
+    if (layer === null) return;
+    const [w, h] = this.#bufferSize();
+    if (!this.#composite.ready(w, h)) {
+      this.requestRender();
+      return;
+    }
+    this.#composite.compose(this.renderer, layer, this.cameras.activeCamera);
+  }
+
+  /**
+   * 合成の間の印の当たり: CSS の px の位置 (x, y) で、点群の深度(合成の描画先の寄せた深度)を通って見えている円盤の ID(詳細設計 §21.4.17)。
+   * 合成していない・描画先が無ければ undefined(呼び手は幾何の当たりを使う)。
+   */
+  pickMarks(scene: Scene, x: number, y: number, items: readonly MarkPickItem[], keep: (o: Object3D) => boolean): number | null | undefined {
+    if (this.#markLayer === null) return undefined;
+    const [w, h] = this.#bufferSize();
+    if (!this.#composite.ready(w, h)) return undefined;
+    const camera = this.cameras.activeCamera;
+    const W = this.width;
+    const H = this.height;
+    this.#idPass ??= new MarkIdPass();
+    return this.#idPass.pick(this.renderer, scene, camera, W, H, x, y, items, keep, (renderer) => {
+      this.#composite.depthAt(renderer as WebGLRenderer, camera, (x + 0.5) / Math.max(1, W), 1 - (y + 0.5) / Math.max(1, H));
+    });
   }
 
   get width(): number {
@@ -240,6 +300,8 @@ export class ViewEngine {
     this.#frames.dispose();
     this.#resize.disconnect();
     this.#edl.dispose();
+    this.#composite.dispose();
+    this.#idPass?.dispose();
     this.renderer.dispose();
   }
 }

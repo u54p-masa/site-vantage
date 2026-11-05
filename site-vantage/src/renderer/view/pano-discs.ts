@@ -145,6 +145,21 @@ export class PanoDiscs {
     return before !== `${this.#expanded?.group.base.imageId ?? ''}/${this.#hoverSub ?? ''}`;
   }
 
+  /** 見えている画素の当たりに描く円盤(グループの円盤とサブマーカーの円盤)と、ID ごとの的(詳細設計 §21.4.17)。 */
+  pickItems(): { readonly items: { readonly mesh: Mesh; readonly id: number }[]; readonly targets: readonly MarkTarget[] } {
+    const targets: MarkTarget[] = [];
+    const items: { mesh: Mesh; id: number }[] = [];
+    for (const e of this.#entries) {
+      items.push({ mesh: e.mesh, id: targets.length });
+      targets.push({ kind: 'group', imageId: e.group.base.imageId });
+    }
+    for (const s of this.#subs) {
+      items.push({ mesh: s.disc, id: targets.length });
+      targets.push({ kind: 'sub', imageId: s.pano.imageId });
+    }
+    return { items, targets };
+  }
+
   /** 展開しているグループ(無ければ null)。 */
   get expanded(): PanoGroup | null {
     return this.#expanded?.group ?? null;

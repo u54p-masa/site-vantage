@@ -1,6 +1,6 @@
 // mark-occlusion.ts(詳細設計 §21.4.16、機能設計 §20.5.12。単体試験仕様 test-unit/pano-marks.yml)。
 import { describe, expect, it } from 'vitest';
-import { MARK_OCCLUDE_BIAS_M, depthMeters, depthToward, hiddenByDepth, hiddenByHit, poseKey } from '../../../src/renderer/view/mark-occlusion.ts';
+import { MARK_OCCLUDE_BIAS_M, depthMeters, depthToward, hiddenByDepth } from '../../../src/renderer/view/mark-occlusion.ts';
 import { equirectPosition } from '../../../src/shared/pano-geometry.ts';
 
 /** 8 × 4 の奥行きの画像。全部 v mm、(x, y) の 1 画素だけ w mm。 */
@@ -25,21 +25,14 @@ describe('UT-4335 depthToward はパノラマの局所の向きへ戻した方�
   });
 });
 
-describe('UT-4336 hiddenByDepth と hiddenByHit は物が印より 0.3 m を超えて手前なら隠れ、ちょうどは隠れず、物が無ければ隠れない', () => {
-  it('a 奥行き・b 点群の拾い・c 視点の鍵', () => {
+describe('UT-4336 hiddenByDepth は物が印より 0.3 m を超えて手前なら隠れ、ちょうどは隠れず、物が無ければ隠れない', () => {
+  it('奥行き 2.0・2.7・2.699 m・値なし', () => {
     expect(MARK_OCCLUDE_BIAS_M).toBe(0.3);
     const d = (mm: number) => depth(mm);
     expect(hiddenByDepth(d(2000), I, [0, 0, 0], [3, 0, 0])).toBe(true);
     expect(hiddenByDepth(d(2700), I, [0, 0, 0], [3, 0, 0])).toBe(false);
     expect(hiddenByDepth(d(2699), I, [0, 0, 0], [3, 0, 0])).toBe(true);
     expect(hiddenByDepth(d(0), I, [0, 0, 0], [3, 0, 0])).toBe(false);
-    expect(hiddenByHit([0, 0, 0], [5, 0, 0], [2, 0, 0])).toBe(true);
-    expect(hiddenByHit([0, 0, 0], [5, 0, 0], [4.7, 0, 0])).toBe(false);
-    expect(hiddenByHit([0, 0, 0], [5, 0, 0], [6, 0, 0])).toBe(false);
-    expect(hiddenByHit([0, 0, 0], [5, 0, 0], null)).toBe(false);
-    expect(poseKey([1.0004, 2, 3], 10.004, -5, 60, 7)).toBe(poseKey([1.0001, 2, 3], 10.001, -5, 60, 7));
-    expect(poseKey([1, 2, 3], 10, -5, 60, 7)).not.toBe(poseKey([1, 2, 3], 10, -5, 60, 8));
-    expect(poseKey([1, 2, 3], 10, -5, 60, 7)).not.toBe(poseKey([1.01, 2, 3], 10, -5, 60, 7));
   });
 });
 
