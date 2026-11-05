@@ -35,7 +35,7 @@ import { isCacheLimit } from '../shared/cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, isMeasureDigit } from '../shared/measure.ts';
 import { DEFAULT_LEFT_SECTION, isLeftSection } from '../shared/left-sections.ts';
 import { DEFAULT_RIGHT_SECTION, isRightSection } from '../shared/right-sections.ts';
-import { EDL_DEFAULT, POINT_COLOR_MODE_DEFAULT, POINT_TRANSPARENCY, isPointColorMode, isPointTransparency, readCloudQuality } from '../shared/cloud-display.ts';
+import { CLOUD_PROJECTION_DEFAULT, EDL_DEFAULT, POINT_COLOR_MODE_DEFAULT, POINT_TRANSPARENCY, isCloudProjection, isPointColorMode, isPointTransparency, readCloudQuality } from '../shared/cloud-display.ts';
 import { normalizeInstanceUrl } from './instance-store.ts';
 import { writeJsonAtomic } from './json-file.ts';
 import { safeLog } from './safe-log.ts';
@@ -130,6 +130,8 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     // 点群の表示の設定(詳細設計 §47.3)。前の版のファイルは持たないので既定になる。
     pointColorMode: isPointColorMode(o['pointColorMode']) ? o['pointColorMode'] : POINT_COLOR_MODE_DEFAULT,
     edl: typeof o['edl'] === 'boolean' ? o['edl'] : EDL_DEFAULT,
+    // 投影(詳細設計 §53.10)。前の版のファイルは持たないので透視になる。
+    projection: isCloudProjection(o['projection']) ? o['projection'] : CLOUD_PROJECTION_DEFAULT,
     pointTransparency: isPointTransparency(o['pointTransparency']) ? o['pointTransparency'] : POINT_TRANSPARENCY.default,
     cloudQuality: readCloudQuality(o['cloudQuality']),
     markerOcclusion: o['markerOcclusion'] === true,
@@ -261,6 +263,7 @@ export class SettingsStore {
       background: patch.background ?? cur.background,
       pointColorMode: patch.pointColorMode ?? cur.pointColorMode,
       edl: patch.edl ?? cur.edl,
+      projection: patch.projection ?? cur.projection,
       pointTransparency: patch.pointTransparency ?? cur.pointTransparency,
       cloudQuality: { ...cur.cloudQuality, ...patch.cloudQuality },
       markerOcclusion: patch.markerOcclusion ?? cur.markerOcclusion,

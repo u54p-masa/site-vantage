@@ -1,8 +1,10 @@
 // 向きのボタン(トップ・ボトム・サイド・バード)の当て方と、クロップのオービットの出し入れ(詳細設計 §45.3、機能設計 §45.2・§45.3)。
-// 移植元は BE の cloud-preset.ts の rotationCenter・orientButton・placeAround・placeDistance。投影の切り替えと回り込みの行は移さない。
+// 移植元は BE の cloud-preset.ts の rotationCenter・orientButton・placeAround・placeDistance。投影の切り替えの控え(BE の OrthoEntry・backToPerspective)は ProjectionEntry・sameNavState(詳細設計 §53.3)。回り込みの行は移さない。
 // DOM・three を持たない純関数だけ。当て方はアニメーションを付けずにすぐ当てる前提で、画角は変えない。
 import { type CloudCamera, type Vec3, add, direction, dot, length, scale, sub, viewDirection, wrapYaw } from './cloud-camera.ts';
 import { ORBIT_FREE_PITCH_MAX, ORBIT_MIN_DISTANCE, ORBIT_PITCH_MAX, ORBIT_PITCH_MIN, type OrbitState, orbitThrough } from './orbit-camera.ts';
+import type { NavState } from './cloud-navigator.ts';
+import type { CropBox } from '../../shared/crop.ts';
 
 export type OrientButton = 'top' | 'bottom' | 'side' | 'bird';
 export const ORIENT_BUTTONS: readonly OrientButton[] = ['top', 'bottom', 'side', 'bird'];
@@ -56,4 +58,30 @@ export function cropOrbitFrom(cam: CloudCamera, boxCenter: Vec3): OrbitState {
 export function leaveFreeOrbit(o: OrbitState): OrbitState {
   const { pitchMax: _drop, ...rest } = o;
   return { ...rest, pitch: Math.min(o.pitch, ORBIT_PITCH_MAX) };
+}
+
+/** 透視から平行投影へ切り替えたときの控え(BE の OrthoEntry。透視へ戻すとき、間に視点も箱も変えていなければ before へ戻す)。 */
+export interface ProjectionEntry {
+  /** 切り替える前の状態。 */
+  readonly before: NavState;
+  /** 切り替えた直後の状態。 */
+  readonly after: NavState;
+  /** 切り替えた時のクロップの箱(無ければ null)。 */
+  readonly box: CropBox | null;
+}
+
+const sameVec = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** 2 つの状態が同じか(種類と各値が === で一致。null どうしは偽)。 */
+export function sameNavState(a: NavState | null, b: NavState | null): boolean {
+  if (a === null || b === null || a.kind !== b.kind) return false;
+  if (a.kind === 'firstPerson' && b.kind === 'firstPerson') {
+    return sameVec(a.cam.position, b.cam.position) && a.cam.yaw === b.cam.yaw && a.cam.pitch === b.cam.pitch && a.cam.fov === b.cam.fov && a.cam.orthoHeight === b.cam.orthoHeight;
+  }
+  if (a.kind === 'orbit' && b.kind === 'orbit') {
+    const p = a.orbit;
+    const q = b.orbit;
+    return sameVec(p.target, q.target) && p.distance === q.distance && p.yaw === q.yaw && p.pitch === q.pitch && p.fov === q.fov && p.pitchMax === q.pitchMax;
+  }
+  return false;
 }

@@ -53,9 +53,10 @@ attribute vec3 aColor;
 uniform float uPxToWorld;
 varying vec3 vColor;
 void main() {
-  // 中心の奥行きから 10 px の大きさ(m)を求め、面の大きさの下限にする。
+  // 中心の奥行きから 10 px の大きさ(m)を求め、面の大きさの下限にする。平行投影(P[3][3] が 1)は uPxToWorld が 1 px の長さそのもの(詳細設計 §53.9)。
   vec4 mvCenter = modelViewMatrix * vec4(aCenter, 1.0);
-  float minSize = ${f(PLATE_MARKER_MIN_PX)} * uPxToWorld * max(-mvCenter.z, 0.0);
+  float depthK = projectionMatrix[3][3] == 1.0 ? 1.0 : max(-mvCenter.z, 0.0);
+  float minSize = ${f(PLATE_MARKER_MIN_PX)} * uPxToWorld * depthK;
   vec2 size = max(aSize, vec2(minSize));
   vec3 p = aCenter + aE1 * position.x * size.x + aE2 * position.y * size.y;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
@@ -144,7 +145,7 @@ export class PlateMarkers {
     this.#rebuild();
   }
 
-  /** 1 px の長さ(m)/ 奥行き 1 m(2 tan(fov / 2) / 画面の高さ)。描くたびに当てる。 */
+  /** 1 px の長さ(m)/ 奥行き 1 m(2 tan(fov / 2) / 画面の高さ。平行投影は 1 px の長さ)。描くたびに当てる。 */
   setPxToWorld(value: number): void {
     this.#fillMaterial.uniforms['uPxToWorld']!.value = value;
     this.#edgeMaterial.uniforms['uPxToWorld']!.value = value;

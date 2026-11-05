@@ -1,7 +1,7 @@
 // オービットの状態と量(詳細設計 §12.4、機能設計 §11.4)。移植元は BE の cloud-camera.ts の orbit・wheelOrbit・panMetersPerPx。
 // 一人称の CloudCamera と別の組 {target, distance, yaw, pitch, fov} で持ち、描くときに orbitToCamera で CloudCamera へ写す。角の定義は cloud-camera.ts と同じ。
 import type { Box3 } from '../../shared/node-box.ts';
-import { type CloudCamera, type Vec3, add, direction, dot, metersPerPx, rightAxis, scale, sub, upAxis, wrapYaw } from './cloud-camera.ts';
+import { type CloudCamera, type Vec3, add, direction, dot, metersPerPx, orthoHeightAt, rightAxis, scale, sub, upAxis, wrapYaw } from './cloud-camera.ts';
 import { FIT_FOV_DEG, fitView } from './site-fit.ts';
 
 export interface OrbitState {
@@ -38,9 +38,10 @@ export const VIEW_TRANSITION_MS = 500;
 
 const clampPitch = (deg: number, max: number = ORBIT_PITCH_MAX): number => Math.max(ORBIT_PITCH_MIN, Math.min(max, deg));
 
-/** カメラ: 位置は 注視点 − 向き × 距離 で、注視点を向く。 */
-export function orbitToCamera(o: OrbitState): CloudCamera {
-  return { position: sub(o.target, scale(direction(o.yaw, o.pitch), o.distance)), yaw: o.yaw, pitch: o.pitch, fov: o.fov };
+/** カメラ: 位置は 注視点 − 向き × 距離 で、注視点を向く。ortho なら見える高さ 2 × 距離 × tan(fov / 2) の平行投影にする(詳細設計 §53.3)。 */
+export function orbitToCamera(o: OrbitState, ortho = false): CloudCamera {
+  const cam: CloudCamera = { position: sub(o.target, scale(direction(o.yaw, o.pitch), o.distance)), yaw: o.yaw, pitch: o.pitch, fov: o.fov };
+  return ortho ? { ...cam, orthoHeight: orthoHeightAt(o.fov, o.distance) } : cam;
 }
 
 /** 回す: 押した時の状態 start から求め直す。物を掴んで回す向きで、画面の幅のドラッグで 1 周する。 */
@@ -94,16 +95,18 @@ export function orbitMaxDistance(box: Box3, aspect: number, fov: number = FIT_FO
 
 const smoothstep = (t: number): number => t * t * (3 - 2 * t);
 
-/** 視点の補間: 位置・仰角・画角は線形、方位は短い側へ。t(0〜1)に smoothstep を掛ける。 */
+/** 視点の補間: 位置・仰角・画角は線形、方位は短い側へ。t(0〜1)に smoothstep を掛ける。見える高さは b が持つときだけ持たせ、a も持てば線形(詳細設計 §53.3)。 */
 export function interpolateCamera(a: CloudCamera, b: CloudCamera, t: number): CloudCamera {
   if (t <= 0) return a;
   if (t >= 1) return b;
   const s = smoothstep(t);
   const dYaw = wrapYaw(b.yaw - a.yaw + 180) - 180;
-  return {
+  const cam: CloudCamera = {
     position: add(a.position, scale(sub(b.position, a.position), s)),
     yaw: wrapYaw(a.yaw + dYaw * s),
     pitch: a.pitch + (b.pitch - a.pitch) * s,
     fov: a.fov + (b.fov - a.fov) * s,
   };
+  if (b.orthoHeight === undefined) return cam;
+  return { ...cam, orthoHeight: a.orthoHeight === undefined ? b.orthoHeight : a.orthoHeight + (b.orthoHeight - a.orthoHeight) * s };
 }

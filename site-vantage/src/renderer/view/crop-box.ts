@@ -4,7 +4,7 @@
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { CROP_MAX_SIZE, CROP_MIN_SIZE, type CropBox } from '../../shared/crop.ts';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
-import { add, cross, dot, length, metersPerPx, projectToScreen, rightAxis, scale, screenRayDir, sub, upAxis, viewDirection, type CloudCamera } from './cloud-camera.ts';
+import { ORTHO_DEPTH_M, add, cameraMetersPerPx, cross, dot, length, projectToScreen, rightAxis, scale, screenRay, sub, upAxis, viewDirection, type CloudCamera } from './cloud-camera.ts';
 
 export type { CropBox };
 
@@ -188,7 +188,7 @@ export function boxesIntersect(a: OrientedBox, b: OrientedBox): boolean {
 
 // ---- 入れたときの箱(詳細設計 §10.6) ----
 
-/** 視錐台の 8 頂点(近平面の 4 つ、遠平面の 4 つ。どちらも (右, 上) の符号が (−,−)(+,−)(+,+)(−,+) の順)。aspect は幅 ÷ 高さ。 */
+/** 視錐台の 8 頂点(近平面の 4 つ、遠平面の 4 つ。どちらも (右, 上) の符号が (−,−)(+,−)(+,+)(−,+) の順)。aspect は幅 ÷ 高さ。平行投影は半高を見える高さ ÷ 2 にした直方体(詳細設計 §53.8)。 */
 export function frustumCorners(cam: CloudCamera, aspect: number, near: number, far: number): Vec3[] {
   const f = viewDirection(cam);
   const r = rightAxis(cam.yaw);
@@ -197,7 +197,7 @@ export function frustumCorners(cam: CloudCamera, aspect: number, near: number, f
   const out: Vec3[] = [];
   for (const d of [near, far]) {
     const c = add(cam.position, scale(f, d));
-    const hv = d * tanV;
+    const hv = cam.orthoHeight !== undefined ? cam.orthoHeight / 2 : d * tanV;
     const hh = hv * aspect;
     for (const [sx, sy] of [
       [-1, -1],
@@ -438,12 +438,14 @@ export function placeCropHandles(box: CropBox, v: CropViewport): PlacedCropHandl
   for (const axis of [0, 1, 2] as const) {
     for (const s of [1, -1] as const) out.push(point({ kind: 'face', axis, sign: s }, add(box.center, scale(axes[axis], (s * box.size[axis]) / 2))));
   }
-  const arcCenter: Vec3 = [box.center[0], box.center[1], arcHeight(box, cam.position[2])];
-  const eye = sub(cam.position, arcCenter);
+  // 平行投影は視点の向きを視線の逆にし、円弧の高さは視線の後ろの遠い所の高さで選ぶ(詳細設計 §53.8)。
+  const ortho = cam.orthoHeight !== undefined;
+  const arcCenter: Vec3 = [box.center[0], box.center[1], arcHeight(box, ortho ? box.center[2] - forward[2] * ORTHO_DEPTH_M : cam.position[2])];
+  const eye = ortho ? scale(forward, -1) : sub(cam.position, arcCenter);
   const eyeLength = length(eye);
   const arcDepth = depthOf(arcCenter);
   if (eyeLength > 0 && Math.abs(eye[2]) / eyeLength >= EDGE_ON_COS && arcDepth >= near) {
-    const radius = ARC_RADIUS_PX * metersPerPx(cam.fov, arcDepth, height);
+    const radius = ARC_RADIUS_PX * cameraMetersPerPx(cam, arcDepth, height);
     const u = dot(axes[0], eye) < 0 ? scale(axes[0], -1) : axes[0];
     const w = dot(axes[1], eye) < 0 ? scale(axes[1], -1) : axes[1];
     const points: Vec3[] = [];
@@ -537,9 +539,9 @@ export interface Ray {
   readonly dir: Vec3;
 }
 
-/** カメラの位置からカーソルの向きの光線。 */
+/** カーソルの光線(透視はカメラの位置から、平行投影は視線に平行。詳細設計 §53.8)。 */
 export function cursorRay(cam: CloudCamera, x: number, y: number, width: number, height: number): Ray {
-  return { origin: cam.position, dir: screenRayDir(cam, x, y, width, height) };
+  return screenRay(cam, x, y, width, height);
 }
 
 /** 直線 P + t·n(n は単位)と光線の最も近い点の t。平行に近ければ null。 */

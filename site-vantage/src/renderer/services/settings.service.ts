@@ -18,6 +18,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     background: patch.background ?? base.background,
     pointColorMode: patch.pointColorMode ?? base.pointColorMode,
     edl: patch.edl ?? base.edl,
+    projection: patch.projection ?? base.projection,
     pointTransparency: patch.pointTransparency ?? base.pointTransparency,
     cloudQuality: { ...base.cloudQuality, ...patch.cloudQuality },
     markerOcclusion: patch.markerOcclusion ?? base.markerOcclusion,

@@ -89,6 +89,8 @@
     "modeDollhouseTitle": "Hide points seen from their back side (by normal) to look into rooms through walls",
     "orbit": "Orbit",
     "orbitTitle": "Orbit around a target point from outside",
+    "projectionOrtho": "Ortho",
+    "projectionTitle": "Orthographic projection. While pressed, the scale does not change with distance",
     "orientLabel": "View direction",
     "orientTop": "Top view",
     "orientBottom": "Bottom view",

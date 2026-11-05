@@ -17,7 +17,7 @@ import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
 import { DEFAULT_LEFT_SECTION, type LeftSectionId, isLeftSection } from './left-sections.ts';
 import { DEFAULT_RIGHT_SECTION, type RightSectionId, isRightSection } from './right-sections.ts';
-import { type CloudQualitySettings, DEFAULT_CLOUD_QUALITY, EDL_DEFAULT, POINT_COLOR_MODE_DEFAULT, POINT_TRANSPARENCY, type PointColorMode, isPointColorMode, isPointTransparency, parseCloudQualityPatch } from './cloud-display.ts';
+import { CLOUD_PROJECTION_DEFAULT, type CloudProjection, type CloudQualitySettings, DEFAULT_CLOUD_QUALITY, EDL_DEFAULT, POINT_COLOR_MODE_DEFAULT, POINT_TRANSPARENCY, type PointColorMode, isCloudProjection, isPointColorMode, isPointTransparency, parseCloudQualityPatch } from './cloud-display.ts';
 
 export const CHANNELS = {
   settingsGet: 'settings:get',
@@ -126,6 +126,8 @@ export interface AppSettings {
   readonly pointColorMode: PointColorMode;
   /** エッジの強調。 */
   readonly edl: boolean;
+  /** 点群の表示の投影(詳細設計 §53.10)。 */
+  readonly projection: CloudProjection;
   /** 点の透明度(%。0〜95 の 5 刻み)。 */
   readonly pointTransparency: number;
   /** 表示クオリティの状態と範囲・詳細度・最小ノードサイズ(上限は pointBudget)。 */
@@ -175,6 +177,7 @@ export interface SettingsPatch {
   readonly background?: string;
   readonly pointColorMode?: PointColorMode;
   readonly edl?: boolean;
+  readonly projection?: CloudProjection;
   readonly pointTransparency?: number;
   /** 項目ごとに受ける(詳細設計 §47.3)。 */
   readonly cloudQuality?: Partial<CloudQualitySettings>;
@@ -249,6 +252,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   background: DEFAULT_BACKGROUND,
   pointColorMode: POINT_COLOR_MODE_DEFAULT,
   edl: EDL_DEFAULT,
+  projection: CLOUD_PROJECTION_DEFAULT,
   pointTransparency: POINT_TRANSPARENCY.default,
   cloudQuality: DEFAULT_CLOUD_QUALITY,
   markerOcclusion: false,
@@ -816,7 +820,7 @@ function parseMapPanelPatch(v: unknown): Partial<MapPanelSettings> | null {
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -855,6 +859,10 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (v['edl'] !== undefined) {
     if (typeof v['edl'] !== 'boolean') return null;
     out.edl = v['edl'];
+  }
+  if (v['projection'] !== undefined) {
+    if (!isCloudProjection(v['projection'])) return null;
+    out.projection = v['projection'];
   }
   if (v['pointTransparency'] !== undefined) {
     if (!isPointTransparency(v['pointTransparency'])) return null;

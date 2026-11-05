@@ -1,4 +1,4 @@
-// 点群表示のカメラ(詳細設計 §1.5・§12.4.2)。一人称の CloudCamera かオービットの状態のどちらかを持ち、視点の操作を受けて状態を進め、
+// 点群表示のカメラ(詳細設計 §1.5・§12.4.2・§53.4)。一人称の CloudCamera かオービットの状態のどちらかを持ち、視点の操作を受けて状態を進め、
 // 変わるたびに今描いている CloudCamera を three のカメラへ写して changed を呼ぶ(呼び手は表示の種類を知らない)。表示の切り替えは 500 ms で動かす。
 // 量の計算はすべて cloud-camera.ts・orbit-camera.ts の純関数で、ここは時刻と DOM の配線だけを持つ。ポインタとホイールは canvas に直接付け、キーは window に付ける。
 // 持ち手(詳細設計 §13.9.2・§14.7.1): どのボタン・修飾キーの押下も先に pointerClaim へ渡し、受けたら以後のポインタをそちらへ渡す。
@@ -49,6 +49,8 @@ export interface CloudNavigatorDeps {
   orbitMaxDistance(): number;
   /** 状態が変わった(カメラへは写した後)。byUser は利用者の操作か。 */
   changed(cam: CloudCamera, byUser: boolean): void;
+  /** 描く CloudCamera を写すたびに呼ぶ(平行投影のカメラへ写す。詳細設計 §53.4)。 */
+  projected?(cam: CloudCamera): void;
   /** ポインタとキーを先に取る持ち手(3D モデルのギズモ・再配置 > クロップの取っ手 > 計測 > 3D モデルの選択・メニューの順に問う。詳細設計 §10.4・§13.9.2・§14.7.1)。 */
   readonly pointerClaim?: PointerClaim;
   /** ドラッグでないポインタの移動・クリック・Escape(POI の当たり判定)。 */
@@ -109,7 +111,8 @@ export type NavKeyEvent = Pick<KeyboardEvent, 'code' | 'shiftKey' | 'altKey' | '
 /** カメラの状態: 一人称か、オービットか。 */
 export type NavState = { readonly kind: 'firstPerson'; readonly cam: CloudCamera } | { readonly kind: 'orbit'; readonly orbit: OrbitState };
 
-const cameraOf = (state: NavState): CloudCamera => (state.kind === 'firstPerson' ? state.cam : orbitToCamera(state.orbit));
+/** 状態の描く CloudCamera。オービットは ortho なら平行投影にする(一人称は平行投影にしない。詳細設計 §53.4)。 */
+const cameraOf = (state: NavState, ortho: boolean): CloudCamera => (state.kind === 'firstPerson' ? state.cam : orbitToCamera(state.orbit, ortho));
 
 interface Drag {
   readonly kind: DragKind;
@@ -158,6 +161,8 @@ export class CloudNavigator {
   /** 慣性の印。止めたら null にし、古い印のフレームは偽を返す。 */
   #motion: object | null = null;
   #generation = 0;
+  /** オービットを平行投影で描くか(サイトを閉じても捨てない。詳細設計 §53.4)。 */
+  #ortho = false;
   readonly #keys = new Set<string>();
   #fast = false;
   #keysRunning = false;
@@ -196,6 +201,19 @@ export class CloudNavigator {
     return this.#keys;
   }
 
+  /** オービットを平行投影で描くか。 */
+  get ortho(): boolean {
+    return this.#ortho;
+  }
+
+  /** 平行投影の入切。切り替えの動きを捨て、今の状態を写し直す(利用者の操作として数えない)。 */
+  setOrtho(on: boolean): void {
+    if (on === this.#ortho) return;
+    this.#ortho = on;
+    this.#transition = null;
+    if (this.#state !== null) this.#applyState(this.#state, false);
+  }
+
   /** 一人称の状態へすぐ置き換える(setFirstPerson(cam, false))。 */
   set(cam: CloudCamera): void {
     this.setFirstPerson(cam, false);
@@ -221,7 +239,7 @@ export class CloudNavigator {
     }
     // 種類は動きの始めに替える(動きの間の入力は行き先の種類で受ける)。
     this.#state = state;
-    this.#startTransition(from, cameraOf(state));
+    this.#startTransition(from, cameraOf(state, this.#ortho));
   }
 
   #startTransition(from: CloudCamera, to: CloudCamera): void {
@@ -253,7 +271,7 @@ export class CloudNavigator {
 
   #applyState(state: NavState, byUser: boolean): void {
     this.#state = state;
-    this.#apply(cameraOf(state), byUser);
+    this.#apply(cameraOf(state, this.#ortho), byUser);
   }
 
   /** 一人称の状態を進める(オービットでは何もしない)。 */
@@ -265,6 +283,7 @@ export class CloudNavigator {
   #apply(cam: CloudCamera, byUser: boolean): void {
     this.#cam = cam;
     writeCloudCamera(cam, this.#deps.camera);
+    this.#deps.projected?.(cam);
     this.#deps.changed(cam, byUser);
     this.#deps.frames.requestRender();
   }

@@ -3,7 +3,7 @@
 // 面の表裏を問わず当て(材質の side に依らない)、法線は三角形から作る(法線の属性を使わない)。
 import { Matrix3, Matrix4, Ray, Sphere, Vector3 } from 'three';
 import type { Vec3 } from '../../../shared/node-box.ts';
-import type { PickHit, PickQuery, Pickable } from '../pick.ts';
+import { type PickHit, type PickQuery, type Pickable, pickDepth } from '../pick.ts';
 import type { Model3dLayer } from './model3d-layer.ts';
 
 /** 拾う源が層から使う口。 */
@@ -59,7 +59,7 @@ export function pickMesh(source: MeshPickSource, query: PickQuery): MeshHit | nu
         if (localRay.intersectTriangle(a, b, c, false, local) === null) continue;
         const world = local.clone().applyMatrix4(o.matrixWorld);
         const point: Vec3 = [world.x, world.y, world.z];
-        const depth = viewDepth(query.viewProjection, point);
+        const depth = pickDepth(query, point);
         if (depth < query.near || (best !== null && depth >= best.depth)) continue;
         // 法線: 三角形から作り、normalMatrix でサイト座標へ移してカメラの側へ向ける。
         const n = b.clone().sub(a).cross(c.clone().sub(a));

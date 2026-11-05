@@ -2,7 +2,7 @@
 // 箱を CloudView と CropLayer へ当て、ドラッグで変わった箱を changed(box, done) で呼び手へ返す(done は離した時だけ真)。Angular を知らない。
 // ポインタは CloudNavigator が先に渡す(pointerClaim)。取っ手を指して押した左ドラッグだけを受け、他は視点の操作に残す。
 import type { CloudCamera } from './cloud-camera.ts';
-import { metersPerPx } from './cloud-camera.ts';
+import { cameraMetersPerPx } from './cloud-camera.ts';
 import type { CloudView } from './cloud-view.ts';
 import { AXIS_DECIDE_PX, chooseAxisByDrag, cursorRay, dragCropBox, pickCropCandidates, pickCropHandle, placeCropHandles, sameHandle, type CropBox, type CropHandle, type PlacedCropHandle, type Px, type Ray } from './crop-box.ts';
 import { type ClaimPress, type PointerClaim, isPlainLeft } from './cloud-navigator.ts';
@@ -102,7 +102,7 @@ export class CropController implements PointerClaim {
     // 箱が無ければ層は setCrop(null) で消してある。
     if (box === null || cam === null) return;
     const { height } = this.#deps.size();
-    this.#deps.layer.update({ box, handles: this.handles(), hover: this.#drag?.handle ?? this.#hover, metersPerPx: (depth) => metersPerPx(cam.fov, depth, height) });
+    this.#deps.layer.update({ box, handles: this.handles(), hover: this.#drag?.handle ?? this.#hover, metersPerPx: (depth) => cameraMetersPerPx(cam, depth, height) });
   }
 
   #ray(x: number, y: number): Ray | null {

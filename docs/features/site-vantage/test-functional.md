@@ -42,6 +42,7 @@ updated: 2026-11-04
 | [`test-functional/map-poi.yml`](test-functional/map-poi.yml) | 2D フロアマップの POI(正常系の基本) | FT-2700〜FT-2709 |
 | [`test-functional/cloud-settings.yml`](test-functional/cloud-settings.yml) | 点群の表示の設定(正常系の基本) | FT-3000〜FT-3049 |
 | [`test-functional/cache-download.yml`](test-functional/cache-download.yml) | サイトごとのダウンロード(正常系の主なケース) | FT-3100〜FT-3109 |
+| [`test-functional/projection.yml`](test-functional/projection.yml) | 点群の表示の透視と平行投影の切り替え(正常系の主なケース) | FT-3700〜FT-3709 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`

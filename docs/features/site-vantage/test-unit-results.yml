@@ -1274,3 +1274,20 @@ results:
   UT-5914: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cloudset、ブランチ site-vantage-cloud-settings)で pass。全体 367 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
   UT-5915: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cloudset、ブランチ site-vantage-cloud-settings)で pass。全体 367 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
   UT-5916: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cloudset、ブランチ site-vantage-cloud-settings)で pass。全体 367 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-6300: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6301: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6302: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6303: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6304: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6305: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6306: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6307: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6308: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6309: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6310: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6311: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6312: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6313: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6314: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6315: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6316: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}

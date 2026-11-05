@@ -433,3 +433,19 @@ results:
     status: pass
     date: '2026-11-05'
     note: "e2e/kke.spec.ts(実 kke の RVCテスト２、読み取りのみ)で pass。データセットの色は 8 個で点の画素の 32.4% が替わり、エッジの強調で 27.7%、透明度 50 で 13.7% が替わった。トークン・URL の漏れ 0。"
+  FT-3700:
+    status: pass
+    date: '2026-11-06'
+    note: "e2e/projection.spec.ts で pass(worktree sv-ortho)。押す前後で視点の位置・方位 90・仰角 −45 が同じ、注視点 (28, 8, 8)・距離 60.40、見える高さ 69.74 = 2 × 距離 × tan 30°。赤の箱の縦の外接矩形 (221, 高さ 208) が同じ。ホイール 1 段で距離 54.36・見える高さ 62.77(比は同じ)。"
+  FT-3701:
+    status: pass
+    date: '2026-11-06'
+    note: "e2e/projection.spec.ts で pass(worktree sv-ortho)。押して戻すと一人称で、位置・方位 90・仰角 −45 が最初と同じ、orthoHeight null、aria-pressed false。"
+  FT-3702:
+    status: pass
+    date: '2026-11-06'
+    note: "e2e/projection.spec.ts で pass(worktree sv-ortho)。平行投影のままクロップのオービットになり face:x+ が画面の中、6 割まで引いて x の大きさ 56 → 33.6、トップで仰角 −89.9・注視点が箱の中心 (16.8, 8, 8)、ortho のまま。"
+  FT-3703:
+    status: pass
+    date: '2026-11-06'
+    note: "e2e/projection.spec.ts で pass(worktree sv-ortho)。開き直した地図棟が ortho のオービットで始まり aria-pressed true、パノラマの表示の間は無効、戻ると ortho。title と aria-label が ja / en で一致し期待の名前。"

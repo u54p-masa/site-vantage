@@ -46,6 +46,7 @@ updated: 2026-11-05
 | 43. パノラマの速い移動と、写真と地図のタイルのキャッシュ | [functional-design/pano-fast.md](functional-design/pano-fast.md) |
 | 47. 点群の表示の設定 | [functional-design/cloud-settings.md](functional-design/cloud-settings.md) |
 | 49. サイトごとのダウンロード | [functional-design/cache-download.md](functional-design/cache-download.md) |
+| 53. 点群の表示の透視と平行投影の切り替え | [functional-design/projection.md](functional-design/projection.md) |
 
 ## 1. アーキテクチャ設計
 

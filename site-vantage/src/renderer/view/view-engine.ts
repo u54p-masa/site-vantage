@@ -1,6 +1,7 @@
 // WebGL・シーン・カメラ・描く時機(詳細設計 §1.5)。変化があったときと動きの間だけ描く。
 // シーンはサイト座標のまま置き、camera.up を +z にする。色の管理は切り、点の色をそのまま出す。
-import { Color, ColorManagement, LinearSRGBColorSpace, PerspectiveCamera, Scene, Vector2, WebGLRenderer, type Object3D, type OrthographicCamera } from 'three';
+import { Color, ColorManagement, LinearSRGBColorSpace, OrthographicCamera, PerspectiveCamera, Scene, Vector2, WebGLRenderer, type Object3D } from 'three';
+import { ORTHO_DEPTH_M, upAxis, viewDirection, type CloudCamera } from './cloud-camera.ts';
 import { CloudEdlPass } from './cloud-edl.ts';
 import { type MarkLayer, MarkComposite } from './mark-composite.ts';
 import { MarkIdPass, type MarkPickItem } from './mark-pick.ts';
@@ -82,18 +83,58 @@ export function createViewCamera(): PerspectiveCamera {
   return camera;
 }
 
+/** 点群の平行投影のカメラの近い面(m。カメラは視点の ORTHO_DEPTH_M 後ろに置く。詳細設計 §53.5)。 */
+export const ORTHO_NEAR_M = 1;
+
+/** 点群の平行投影のカメラ(+z を上にする)。 */
+export function createOrthoViewCamera(): OrthographicCamera {
+  const camera = new OrthographicCamera(-1, 1, 1, -1, ORTHO_NEAR_M, 2 * ORTHO_DEPTH_M);
+  camera.up.set(0, 0, 1);
+  return camera;
+}
+
+/** 平行投影の CloudCamera を three のカメラへ写す: 位置は視点 − 視線 × ORTHO_DEPTH_M、範囲は見える高さ × aspect(詳細設計 §53.5)。 */
+export function writeOrthoCamera(cam: CloudCamera, camera: OrthographicCamera, aspect: number): void {
+  const d = viewDirection(cam);
+  const up = upAxis(cam.yaw, cam.pitch);
+  const half = (cam.orthoHeight ?? 1) / 2;
+  const p = cam.position;
+  camera.position.set(p[0] - d[0] * ORTHO_DEPTH_M, p[1] - d[1] * ORTHO_DEPTH_M, p[2] - d[2] * ORTHO_DEPTH_M);
+  camera.up.set(up[0], up[1], up[2]);
+  camera.lookAt(p[0], p[1], p[2]);
+  camera.up.set(0, 0, 1);
+  camera.left = -half * aspect;
+  camera.right = half * aspect;
+  camera.top = half;
+  camera.bottom = -half;
+  camera.zoom = 1;
+  camera.near = ORTHO_NEAR_M;
+  camera.far = 2 * ORTHO_DEPTH_M;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+}
+
 /**
- * 透視と平面図の 2 つのカメラと、描く・大きさを合わせる・LOD に使う activeCamera(詳細設計 §11.7)。WebGL を持たない。
- * 平面図の間は大きさの変更で平行投影の範囲を当て直す。
+ * 透視・平面図・点群の平行投影の 3 つのカメラと、描く・大きさを合わせる・LOD に使う activeCamera(詳細設計 §11.7・§53.5)。WebGL を持たない。
+ * 平面図と点群の平行投影の間は大きさの変更で平行投影の範囲を当て直す。activeCamera は平面図 > 点群の平行投影 > 透視。
  */
 export class ViewCameras {
   readonly camera = createViewCamera();
   readonly planCamera = createPlanCamera();
+  readonly orthoCamera = createOrthoViewCamera();
   #plan: { view: PlanView; box: Box3 | null } | null = null;
+  #cloudOrtho: CloudCamera | null = null;
   #aspect = 1;
 
   get activeCamera(): PerspectiveCamera | OrthographicCamera {
-    return this.#plan === null ? this.camera : this.planCamera;
+    if (this.#plan !== null) return this.planCamera;
+    return this.#cloudOrtho === null ? this.camera : this.orthoCamera;
+  }
+
+  /** 点群の平行投影の視点を当てる(null か見える高さの無い CloudCamera で透視へ戻す)。 */
+  setCloudOrtho(cam: CloudCamera | null): void {
+    this.#cloudOrtho = cam === null || cam.orthoHeight === undefined ? null : cam;
+    if (this.#cloudOrtho !== null) writeOrthoCamera(this.#cloudOrtho, this.orthoCamera, this.#aspect);
   }
 
   get planView(): PlanView | null {
@@ -111,6 +152,7 @@ export class ViewCameras {
     this.camera.aspect = this.#aspect;
     this.camera.updateProjectionMatrix();
     if (this.#plan !== null) writePlanCamera(this.#plan.view, this.planCamera, this.#plan.box, this.#aspect);
+    if (this.#cloudOrtho !== null) writeOrthoCamera(this.#cloudOrtho, this.orthoCamera, this.#aspect);
   }
 }
 
@@ -225,6 +267,12 @@ export class ViewEngine {
   /** 平面図の視点を当てる(null で透視へ戻す)。 */
   setPlan(view: PlanView | null, box: Box3 | null): void {
     this.cameras.setPlan(view, box);
+    this.requestRender();
+  }
+
+  /** 点群の平行投影の視点を当てる(null で透視へ戻す。詳細設計 §53.5)。 */
+  setCloudOrtho(cam: CloudCamera | null): void {
+    this.cameras.setCloudOrtho(cam);
     this.requestRender();
   }
 

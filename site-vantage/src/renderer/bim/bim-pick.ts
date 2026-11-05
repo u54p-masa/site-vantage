@@ -1,9 +1,8 @@
 // 部材を拾う(詳細設計 §18.5.6)。表示中の部材の三角形と光線の最も手前の交点を返す。外接球で絞ってから三角形を総当たりで見る。
-// 光線はサイト座標の倍精度のまま部材の origin からの相対へ移し、面の表裏を問わず当てる。奥行きは meshPickable と同じ尺度(viewDepth)。
+// 光線はサイト座標の倍精度のまま部材の origin からの相対へ移し、面の表裏を問わず当てる。奥行きは meshPickable と同じ尺度(pickDepth。詳細設計 §53.7)。
 import type { BimObject } from '../../shared/bim-object-api.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
-import type { PickHit, PickQuery, Pickable } from '../view/pick.ts';
-import { viewDepth } from '../view/model3d/mesh-pick.ts';
+import { type PickHit, type PickQuery, type Pickable, pickDepth } from '../view/pick.ts';
 import { type ObjectGeometry, placeGeometry } from './bim-object-mesh.ts';
 import type { BimMesh } from './bim-shapes.ts';
 
@@ -109,7 +108,7 @@ export function pickMember(source: BimPickSource, query: PickQuery): BimHit | nu
       const t = intersect(o, d, p, idx[i]!, idx[i + 1]!, idx[i + 2]!);
       if (t === null) continue;
       const point: Vec3 = [query.ray.origin[0] + d[0] * t, query.ray.origin[1] + d[1] * t, query.ray.origin[2] + d[2] * t];
-      const depth = viewDepth(query.viewProjection, point);
+      const depth = pickDepth(query, point);
       if (depth < query.near || (best !== null && depth >= best.depth)) continue;
       best = { point, depth, source: 'mesh', id: target.id };
     }

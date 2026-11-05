@@ -7,6 +7,11 @@ export type PointColorMode = (typeof POINT_COLOR_MODES)[number];
 export const POINT_COLOR_MODE_DEFAULT: PointColorMode = 'rgb';
 /** 点の透明度(%)の範囲と刻みと既定。0 が不透明。 */
 export const POINT_TRANSPARENCY = { min: 0, max: 95, step: 5, default: 0 } as const;
+/** 点群の表示の投影(透視・平行投影。詳細設計 §53.10)と既定。 */
+export const CLOUD_PROJECTIONS = ['perspective', 'ortho'] as const;
+export type CloudProjection = (typeof CLOUD_PROJECTIONS)[number];
+export const CLOUD_PROJECTION_DEFAULT: CloudProjection = 'perspective';
+export const isCloudProjection = (v: unknown): v is CloudProjection => (CLOUD_PROJECTIONS as readonly unknown[]).includes(v);
 /** エッジの強調の既定(遅い PC があるので切り)。 */
 export const EDL_DEFAULT = false;
 
