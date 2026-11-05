@@ -1,0 +1,186 @@
+# test-unit.yml の分割パーツ(POI のダブルクリックで見えるパノラマへ移る。renderer の poi-sight.ts・poi-jump.ts・poi.service.ts の jump と受け口の原文・辞書)。帯は UT-4900〜UT-4949。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数は偽のノード(Float32Array の点と単位行列・平行移動の transform)を直接渡す。段取りは deps を偽にして呼んだ口を記録する(詳細設計 §39.5)。
+# 除外: viewport.ts・pano-view-controller.ts のダブルクリックの配線は単体試験で数えず、E2E の見本(e2e/poi-jump.spec.ts)で見る。
+cases:
+  - id: UT-4900
+    type: blackbox
+    title: "poiPanoCandidates は 30 m 以内を 3 次元の距離の昇順(同じなら画像 ID の昇順)で 12 件まで返し、入力を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/poi-sight.ts"
+    design_ref: "detailed-design.md §39.2"
+    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    implemented: true
+    input: "上下だけ離れたもの・30 m ちょうど・30.01 m・同じ距離の 2 件・20 件"
+    expected: "30 m ちょうどまでが距離の順(同点は ID の小さい順)に先頭 12 件だけ返り、入力の並びは元のまま"
+
+  - id: UT-4901
+    type: blackbox
+    title: "sightLine は筒の中の点が 3 点以上で blocked、2 点で clear"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/poi-sight.ts"
+    design_ref: "detailed-design.md §39.2"
+    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    implemented: true
+    input: "線分の中ほどの筒の中に 2 点・3 点を置いたノード"
+    expected: "2 点は clear、3 点は blocked"
+
+  - id: UT-4902
+    type: whitebox
+    title: "sightLine は撮影位置から 0.3 m 未満・POI まで 0.5 m 未満・線分から 0.2 m を超える点を数えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/poi-sight.ts"
+    design_ref: "detailed-design.md §39.2"
+    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    implemented: true
+    input: "各 3 点を撮影位置から 0.29 m・POI の手前 0.49 m・線分から 0.21 m に置く、および 0.3 m・0.5 m・0.2 m ちょうどに置く"
+    expected: "前の 3 組は clear、ちょうどの組は blocked"
+
+  - id: UT-4903
+    type: whitebox
+    title: "sightLine は線分に届かないノードを飛ばし、飛ばさなかったノードが無ければ unknown"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/poi-sight.ts"
+    design_ref: "detailed-design.md §39.2"
+    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    implemented: true
+    input: "ノード無し・線分から遠い箱のノード(中に点が多数)・線分に届く空のノード"
+    expected: "前の 2 つは unknown、届く空のノードは clear"
+
+  - id: UT-4904
+    type: blackbox
+    title: "sightLine はノードの transform と min で点をサイト座標へ写す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/poi-sight.ts"
+    design_ref: "detailed-design.md §39.2"
+    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    implemented: true
+    input: "平行移動 (50, 60, 0) と min (1, 0, 0) のノードの局所の点が、写すと線分の筒に入る / 入らない"
+    expected: "写した位置で判定し、入る組は blocked、入らない組は clear"
+
+  - id: UT-4905
+    type: blackbox
+    title: "sightLine は数える区間の無い短い線分(0.8 m 以下)を clear にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/poi-sight.ts"
+    design_ref: "detailed-design.md §39.2"
+    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    implemented: true
+    input: "長さ 0.8 m・0 m の線分と、その上に点を置いたノード"
+    expected: "どちらも clear"
+
+  - id: UT-4906
+    type: blackbox
+    title: "choosePoiPano は近い順に判定し blocked でない最初のものを判定と組で返し、無ければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/poi-sight.ts"
+    design_ref: "detailed-design.md §39.2"
+    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    implemented: true
+    input: "最も近いものだけ blocked・最も近いものが unknown・全部 blocked・候補 0 件。judge の呼ばれた回数を数える"
+    expected: "2 番目が clear で返る、最も近いものが unknown で返る、null、null。見つけた後は judge を呼ばない"
+
+  - id: UT-4910
+    type: blackbox
+    title: "jumpToPoi は位置の無い POI では何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-jump.ts"
+    design_ref: "detailed-design.md §39.3"
+    spec_file: site-vantage/test/renderer/services/poi-jump.test.ts
+    implemented: true
+    input: "location が null を返す偽の deps"
+    expected: "none。open・focus・report・back を呼ばない"
+
+  - id: UT-4911
+    type: blackbox
+    title: "jumpToPoi は入れないとき視点を寄せ、パノラマが無いときだけ poiJumpNoPano を知らせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-jump.ts"
+    design_ref: "detailed-design.md §39.3"
+    spec_file: site-vantage/test/renderer/services/poi-jump.test.ts
+    implemented: true
+    input: "canEnter が偽で panos が空 / panos が 1 件"
+    expected: "どちらも focus。空のときだけ report(app:poi-jump, poiJumpNoPano)。open は呼ばない"
+
+  - id: UT-4912
+    type: blackbox
+    title: "jumpToPoi は見えるパノラマが無いと poiJumpNotVisible を知らせ、パノラマの表示なら戻ってから寄せる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-jump.ts"
+    design_ref: "detailed-design.md §39.3"
+    spec_file: site-vantage/test/renderer/services/poi-jump.test.ts
+    implemented: true
+    input: "judge が常に blocked、inPano が真 / 偽"
+    expected: "report(app:poi-jump, poiJumpNotVisible) と focus。inPano が真のときだけ back を focus より先に呼ぶ。open は呼ばない"
+
+  - id: UT-4913
+    type: blackbox
+    title: "jumpToPoi は選んだパノラマを POI の位置を向き先に開き、開けたら知らせを消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-jump.ts"
+    design_ref: "detailed-design.md §39.3"
+    spec_file: site-vantage/test/renderer/services/poi-jump.test.ts
+    implemented: true
+    input: "3 枚のうち最も近いものが blocked、open が真を返す"
+    expected: "2 番目に近いパノラマの ID と POI の位置で open を呼び、clear(app:poi-jump) して pano。focus を呼ばない"
+
+  - id: UT-4914
+    type: blackbox
+    title: "jumpToPoi は開けなかったとき、点群の表示なら寄せ、パノラマの表示なら留まる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-jump.ts"
+    design_ref: "detailed-design.md §39.3"
+    spec_file: site-vantage/test/renderer/services/poi-jump.test.ts
+    implemented: true
+    input: "open が偽を返す、inPano が偽 / 真"
+    expected: "偽のときは focus して focus、真のときは focus を呼ばず focus を返す。clear は呼ばない"
+
+  - id: UT-4920
+    type: blackbox
+    title: "PoiService.jump は選んでから置いた処理を呼び、置いていなければ視点を寄せる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi.service.ts"
+    design_ref: "detailed-design.md §39.4"
+    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    implemented: true
+    input: "setJump で記録する関数を置く / null に戻す"
+    expected: "置いているときは selectedId が ID になり関数が ID で呼ばれ focusPoi は呼ばない。戻した後は focusPoi が呼ばれる"
+
+  - id: UT-4930
+    type: whitebox
+    title: "受け口の原文: 行のダブルクリックが poi.jump を呼び、パノラマの表示のダブルクリックが poiDouble を呼び、viewport が setJump と poiIdAt を使い、辞書に知らせの 2 つの鍵がある"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/poi-tools.ts, src/renderer/view/pano-view-controller.ts, src/renderer/app/viewport.ts, src/renderer/i18n/ja.json, src/renderer/i18n/en.json"
+    design_ref: "detailed-design.md §39.4"
+    spec_file: site-vantage/test/renderer/app/poi-jump-sources.test.ts
+    implemented: true
+    input: "各ファイルの原文と ja / en の辞書"
+    expected: "onDouble に poi.jump、dbl の聞き手に poiDouble、viewport に setJump・poiIdAt・jumpToPoi、notice.poiJumpNoPano と notice.poiJumpNotVisible が ja / en の双方にある"

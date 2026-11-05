@@ -25,6 +25,8 @@ export interface PanoViewDeps {
     back(): void;
     /** 点群の表示で印をクリック・ダブルクリックした(点群の表示のまま撮影位置へ動く)。 */
     visit(imageId: number): void;
+    /** パノラマの表示でダブルクリックした(その位置の POI の印へ移る。詳細設計 §39.4)。 */
+    poiDouble?(x: number, y: number): void;
   };
   /** 点群の表示の印を受けない間(計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選び)。 */
   readonly blocked: () => boolean;
@@ -262,6 +264,8 @@ export class PanoViewController {
       if (!onCanvas(e)) return;
       if (this.#current !== null) {
         stop(e);
+        const [px, py] = local(e);
+        this.#deps.events.poiDouble?.(px, py);
         return;
       }
       if (this.#deps.blocked()) return;

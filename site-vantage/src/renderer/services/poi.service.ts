@@ -53,6 +53,7 @@ export interface PoiDetail {
 export class PoiService {
   readonly #deps: PoiServiceDeps;
   #view: PoiViewPort | null = null;
+  #jump: ((id: number) => void) | null = null;
   #handle: number | null = null;
   #enabled = true;
   #generation = 0;
@@ -245,6 +246,18 @@ export class PoiService {
   open(id: number): void {
     this.select(id);
     this.focus(id);
+  }
+
+  /** ダブルクリック(3D の印と POIツールの行。詳細設計 §39.4): 選んで、置いてあれば見えるパノラマへ移る処理を、無ければ視点を寄せる。 */
+  jump(id: number): void {
+    this.select(id);
+    if (this.#jump !== null) this.#jump(id);
+    else this.focus(id);
+  }
+
+  /** 見えるパノラマへ移る処理を置く(Viewport が置き、破棄で null)。 */
+  setJump(fn: ((id: number) => void) | null): void {
+    this.#jump = fn;
   }
 
   /** その POI が見える位置へ視点を移す(視点が無ければ何もしない)。 */

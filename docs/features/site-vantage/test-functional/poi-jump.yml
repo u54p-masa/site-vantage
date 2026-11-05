@@ -1,0 +1,51 @@
+# test-functional.yml の分割パーツ(POI のダブルクリックで見えるパノラマへ移る。FT-2500〜FT-2509)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。区画を開く手順 RT は §2.14。cleanup はすべて §2.6。
+# 正常系の基本だけを置く(異常系・負荷は後の段)。地図棟(§2 の偽 IVION の見本のサイト、詳細設計 §21.7)に POI を 3 件置く: A は部屋の中の (4.2, 2, 1.0)(パノラマ 1 が最も近い)、C は部屋の中の (8.5, 6, 1.0)(パノラマ 3 が最も近い)、B は +x の壁の外の (13.5, 4, 1.5)(どのパノラマからも壁が遮る)。位置はデータセット座標で、サイト座標は (50, 60, 0) を足す。
+
+cases:
+  - id: FT-2500
+    title: 点群の表示で POI の印をダブルクリックすると、最も近いパノラマへ入り POI の方を向く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1120"
+    design_ref: "functional-design.md §39.2, §39.4"
+    precondition: "接続先: 偽(地図棟に POI A・B・C を置いた本文)。手順 L の後、地図棟を開く。"
+    steps:
+      - "3D 表示の POI A の印の位置をダブルクリックする。"
+    expected:
+      - "パノラマの表示に替わり、今のパノラマがパノラマ 1。POI A が選ばれている。"
+      - "視線の水平の向きと上下の向きが、撮影位置から POI A への向きと 1° 以内で合う。"
+    cleanup: "§2.6"
+
+  - id: FT-2501
+    title: パノラマの表示で別の POI の印をダブルクリックすると、その POI の見えるパノラマへ移る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1122"
+    design_ref: "functional-design.md §39.1, §39.4"
+    precondition: "FT-2500 の後(パノラマ 1 で POI A を向いている)。"
+    steps:
+      - "ドラッグで POI C の方を向く。"
+      - "POI C の印の位置をダブルクリックする。"
+    expected:
+      - "今のパノラマがパノラマ 3 に替わり、視線が撮影位置から POI C への向きと 1° 以内で合う。"
+    cleanup: "§2.6"
+
+  - id: FT-2502
+    title: 壁が遮る POI を一覧の行でダブルクリックすると、パノラマへ入らず視点を寄せて知らせる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1121, AC-1123"
+    design_ref: "functional-design.md §39.3, §39.5"
+    precondition: "FT-2501 の後(パノラマの表示)。手順 RT で poi の区画を開く。"
+    steps:
+      - "POI B の行をダブルクリックする。"
+      - "POI A の行をダブルクリックする。"
+    expected:
+      - "B: 点群の表示へ戻り、視点が POI B の近くへ動き、notice-bar に見えるパノラマが無い旨が出る。"
+      - "A: パノラマ 1 へ入って POI A を向き、notice-bar の知らせが消える。"
+    cleanup: "§2.6"

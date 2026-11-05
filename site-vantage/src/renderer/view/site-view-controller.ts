@@ -1027,7 +1027,12 @@ export class SiteViewController {
 
   /** その位置に POI の印があるか(印は 3D モデルより上に描くので、クリックは POI を選び 3D モデルを選ばない。機能設計 §13.11.3)。 */
   poiAt(x: number, y: number): boolean {
-    return this.#pick(x, y) !== null;
+    return this.poiIdAt(x, y) !== null;
+  }
+
+  /** その位置の POI の印の ID(無ければ null。パノラマの表示の間も印を描くので同じ当たりで引ける。詳細設計 §39.4)。 */
+  poiIdAt(x: number, y: number): number | null {
+    return this.#pick(x, y);
   }
 
   /** 印を出していない間は当たらない。 */

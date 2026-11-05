@@ -39,6 +39,7 @@ updated: 2026-11-05
 | 24. 左パネルの左ツールバー | [detailed-design/left-toolbar.md](detailed-design/left-toolbar.md) |
 | 29. Ubuntu 向けの実行形式 | [detailed-design/linux-package.md](detailed-design/linux-package.md) |
 | 26. 右パネルの POIツール | [detailed-design/poi-tools.md](detailed-design/poi-tools.md) |
+| 39. POI のダブルクリックで見えるパノラマへ移る | [detailed-design/poi-jump.md](detailed-design/poi-jump.md) |
 
 ## 1. ファイル構成設計
 

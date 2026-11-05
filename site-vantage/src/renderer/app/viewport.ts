@@ -74,6 +74,9 @@ import { BridgeService } from '../services/bridge.service.ts';
 import { TiledLayer } from '../view/mesh-tiled/tiled-layer.ts';
 import { workerParser } from '../view/mesh-tiled/tile-loader.ts';
 import { PanoViewService } from '../services/pano-view.service.ts';
+import { jumpToPoi } from '../services/poi-jump.ts';
+import { isUnregistered } from '../../shared/poi-api.ts';
+import { sightLine } from '../view/poi-sight.ts';
 import { FloorMapService } from '../services/floor-map.service.ts';
 import { PanoViewController } from '../view/pano-view-controller.ts';
 import { nearestPano } from '../view/pano-look.ts';
@@ -821,6 +824,7 @@ export class Viewport implements OnDestroy {
     });
     controller.onPoiPointer((e) => this.#poiPointer(e));
     this.#startPano(engine, controller, canvas);
+    this.#startPoiJump(controller, canvas);
     this.#startLocate(engine, controller, canvas);
     this.#startModel3d(engine, controller);
     this.#labels.attachView(controller.view);
@@ -949,6 +953,45 @@ export class Viewport implements OnDestroy {
     this.#off.push(() => ref.destroy());
   }
 
+  /**
+   * POI のダブルクリックで見えるパノラマへ移る(詳細設計 §39.4)。点群の表示の印のダブルクリックをここで受け(パノラマの表示の間は
+   * PanoViewController の poiDouble が受ける)、POIツールの行のダブルクリックと同じく PoiService.jump を呼ぶ。
+   */
+  #startPoiJump(controller: SiteViewController, canvas: HTMLCanvasElement): void {
+    this.poi.setJump((id) =>
+      void jumpToPoi(
+        {
+          location: (poiId) => {
+            const loc = this.poi.list()?.pois.find((p) => p.id === poiId)?.location ?? null;
+            return loc === null || isUnregistered(loc) ? null : loc;
+          },
+          panos: () => this.panoView.panos(),
+          canEnter: () => this.panoView.canEnter(),
+          inPano: () => this.panoView.kind() === 'pano',
+          open: (imageId, target) => this.panoView.open(imageId, { target }),
+          back: () => this.panoView.back(),
+          focus: (poiId) => this.poi.focus(poiId),
+          judge: (from, to) => sightLine(controller.view.drawnNodes(), from, to),
+          notices: this.#notices,
+        },
+        id,
+      ),
+    );
+    const onDouble = (e: MouseEvent): void => {
+      if (controller.panoOn || !controller.inputEnabled || this.poiTools.locate() || this.measure.tool() !== null) return;
+      const r = canvas.getBoundingClientRect();
+      const id = controller.poiIdAt(e.clientX - r.left, e.clientY - r.top);
+      if (id === null) return;
+      e.preventDefault();
+      this.poi.jump(id);
+    };
+    canvas.addEventListener('dblclick', onDouble);
+    this.#off.push(() => {
+      canvas.removeEventListener('dblclick', onDouble);
+      this.poi.setJump(null);
+    });
+  }
+
   #startPano(engine: ViewEngine, controller: SiteViewController, canvas: HTMLCanvasElement): void {
     const pano = new PanoViewController({
       engine,
@@ -957,6 +1000,10 @@ export class Viewport implements OnDestroy {
         pick: (id) => void this.panoView.open(id),
         back: () => this.panoView.back(),
         visit: (id) => this.panoView.visit(id),
+        poiDouble: (x, y) => {
+          const id = controller.poiIdAt(x, y);
+          if (id !== null) this.poi.jump(id);
+        },
       },
       // 計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選びの間は、点群の表示の印を受けない(機能設計 §20.3.7)。
       blocked: () => this.panoView.blocked() || this.measure.tool() !== null || (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable),

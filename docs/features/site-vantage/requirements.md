@@ -35,6 +35,7 @@ updated: 2026-11-05
 | 3.23・4.23・5.23・6.23. 左パネルの左ツールバー | [left-toolbar.md](requirements/left-toolbar.md) |
 | 3.28・4.28・5.28・6.28. Ubuntu 向けの実行形式 | [linux-package.md](requirements/linux-package.md) |
 | 3.26・4.26・5.26・6.26. 右パネルの POIツール | [poi-tools.md](requirements/poi-tools.md) |
+| 3.39・4.39・5.39・6.39. POI のダブルクリックで見えるパノラマへ移る | [poi-jump.md](requirements/poi-jump.md) |
 | 4. 非機能要件 | 本ファイル |
 | 5. 受入基準 | [s05.md](requirements/s05.md) |
 | 6. 制約・前提 | 本ファイル |

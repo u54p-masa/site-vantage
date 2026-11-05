@@ -233,10 +233,10 @@ export class PoiTools {
     void this.#settings.patch({ showPois: (e.target as HTMLInputElement).checked });
   }
 
-  /** ダブルクリック: 選んで視点を移す(位置未登録の POI は選ぶだけ)。 */
+  /** ダブルクリック: 選んで、見えるパノラマへ移る(見えなければ視点を寄せる。詳細設計 §39.4)。位置未登録の POI は選ぶだけ。 */
   protected onDouble(id: number, unregistered: boolean): void {
     if (unregistered) this.poi.select(id);
-    else this.poi.open(id);
+    else this.poi.jump(id);
   }
 
   protected openBatch(): void {

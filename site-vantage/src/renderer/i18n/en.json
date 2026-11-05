@@ -174,7 +174,9 @@
     "measureSaveFailed": "Could not save the measurement. It will be saved again on the next change.",
     "measureLoadFailed": "Could not read the saved measurements, so the list starts empty.",
     "login": "Sign in",
-    "panoViewFailed": "Could not read the panorama image."
+    "panoViewFailed": "Could not read the panorama image.",
+    "poiJumpNoPano": "There are no panoramas, so the view moved near the POI.",
+    "poiJumpNotVisible": "No panorama that can see the POI was found, so the view moved near the POI."
   },
   "errors": {
     "network": "Cannot connect. Check your connection.",
