@@ -1,4 +1,4 @@
-// クロップの状態の signal、入切・リセット・保存、サイトの切り替えへの追従(詳細設計 §10.3.2・§10.4・§10.8、機能設計 §9.3・§9.4・§9.7・§9.8)。
+// クロップの状態の signal、入切・リセット・保存、サイトの切り替えへの追従、2D フロアマップのドラッグの口(詳細設計 §10.3.2・§10.4・§10.8・§10.12.2、機能設計 §9.3・§9.4・§9.7・§9.8・§9.11)。
 // 箱の正は表示の側で、ドラッグの間は CropController、それ以外はこの signal が持つ。保存は入れた・離した・リセット・切った時だけ settings:update で行う。
 import { computed, signal } from '@angular/core';
 import type { CropBox } from '../../shared/crop.ts';
@@ -36,6 +36,9 @@ export class CropService {
   /** 表示中の箱(クロップ中でなければ null)。 */
   readonly box = signal<CropBox | null>(null);
   readonly active = computed(() => this.box() !== null);
+  readonly #mapLive = signal(false);
+  /** 2D フロアマップのドラッグの途中か(Viewport が箱を 3D へ渡すとき、選び直しを間引く印。詳細設計 §10.12.2)。 */
+  readonly mapLive = this.#mapLive.asReadonly();
   /** スイッチを入れられるか(サイトを開いていてサイトの箱がある)。入っている間はいつでも切れる。 */
   readonly canToggle = computed(() => this.active() || (this.#site() !== null && this.#deps.bounds() !== null));
   /** 箱をリセットできるか(クロップ中でサイトの箱がある)。 */
@@ -58,6 +61,7 @@ export class CropService {
     const cur = this.#site();
     if (cur === key || (cur !== null && key !== null && cur.instanceId === key.instanceId && cur.siteId === key.siteId)) return;
     this.#site.set(key);
+    this.#mapLive.set(false);
     this.box.set(key === null ? null : findCrop(this.#deps.settings.settings().crops, key.instanceId, key.siteId));
   }
 
@@ -67,7 +71,7 @@ export class CropService {
     else this.disable();
   }
 
-  /** 入れる: 今の視点で見えている範囲に合う箱を出して保存する。サイトの箱が無ければ何もしない。 */
+  /** 入れる: 今の位置を中心にした既定の大きさの箱を出して保存する(機能設計 §9.4)。サイトの箱が無ければ何もしない。 */
   enable(): void {
     const bounds = this.#deps.bounds();
     if (this.#site() === null || bounds === null || this.active()) return;
@@ -77,6 +81,7 @@ export class CropService {
   /** 切る: 箱を消し、保存した箱を消す。 */
   disable(): void {
     if (!this.active()) return;
+    this.#mapLive.set(false);
     this.box.set(null);
     this.#save(null);
   }
@@ -95,7 +100,22 @@ export class CropService {
     if (done) this.#save(box);
   }
 
+  /** 2D フロアマップのドラッグで箱が変わった(done は離した時だけ真で、そのときだけ保存する)。クロップ中でなければ何もしない。 */
+  mapDrag(box: CropBox, done: boolean): void {
+    if (this.#site() === null || !this.active()) return;
+    this.#mapLive.set(!done);
+    this.viewChanged(box, done);
+  }
+
+  /** 2D フロアマップのドラッグを取り消した: 押した時の箱へ戻す(押した時の箱は保存済みなので保存しない)。 */
+  mapCancel(start: CropBox): void {
+    if (this.#site() === null || !this.active()) return;
+    this.#mapLive.set(false);
+    this.viewChanged(start, false);
+  }
+
   #put(box: CropBox): void {
+    this.#mapLive.set(false);
     this.box.set(box);
     this.#save(box);
   }

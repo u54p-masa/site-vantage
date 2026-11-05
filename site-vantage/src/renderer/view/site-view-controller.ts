@@ -14,7 +14,7 @@ import { CloudNavigator, type NavState, type PointerClaim, type PointerNote } fr
 import { CloudView, type CloudPreparedTree, type CloudStats, type NodeLoader } from './cloud-view.ts';
 import { type CloudCamera, ORTHO_DEPTH_M, cameraMetersPerPx, screenRay, screenRayDir } from './cloud-camera.ts';
 import { LOAD_RENDER_INTERVAL_MS, RESELECT_INTERVAL_MS } from './constants.ts';
-import { cropBoxFromBounds, cropContains, frustumCorners, visibleCropBox, type CropBox } from './crop-box.ts';
+import { cropBoxAt, cropBoxFromBounds, cropContains, type CropBox } from './crop-box.ts';
 import { CropController, type CropCursor } from './crop-controller.ts';
 import { CropLayer } from './crop-layer.ts';
 import { type MeasureCamera, MeasureController, type MeasureControllerEvents, type MeasureWriter } from './measure-controller.ts';
@@ -585,10 +585,10 @@ export class SiteViewController {
     }
   }
 
-  /** クロップの箱を当てる(null で切る)。サイトの準備を待たず、最初の選択から効く(詳細設計 §10.8)。 */
-  setCrop(box: CropBox | null): void {
+  /** クロップの箱を当てる(null で切る)。サイトの準備を待たず、最初の選択から効く(詳細設計 §10.8)。live は 2D フロアマップのドラッグの途中の箱で、選び直しを間引く(§10.12.2)。 */
+  setCrop(box: CropBox | null, live = false): void {
     const was = this.crop.box !== null;
-    this.crop.setCrop(box);
+    this.crop.setCrop(box, live);
     // 入れた・切った時だけカメラを替える。箱の置き換え(リセット・別の箱)では視点を動かさない(機能設計 §45.2)。
     if (was !== (box !== null)) this.#syncCropCamera(true);
   }
@@ -639,16 +639,17 @@ export class SiteViewController {
     return true;
   }
 
-  /** 入れたときの箱: 今のカメラの視錐台とサイトの箱の共通部分を囲む箱。カメラが無ければサイトの箱、サイトの箱が無ければ null(詳細設計 §10.6)。 */
+  /**
+   * 入れたときの箱: 今の位置(オービットなら注視点、一人称ならカメラの位置)を中心にした既定の大きさの箱(機能設計 §9.4、詳細設計 §10.6)。
+   * 視点がまだ無ければサイトの箱、サイトの箱が無ければ null。サイトの箱と交わるかは見ない。
+   */
   initialCropBox(): CropBox | null {
     const site = this.view.bounds();
     if (site === null) return null;
+    const state = this.navigator.state;
     const cam = this.navigator.camera;
-    if (cam === null) return cropBoxFromBounds(site);
-    const aspect = this.#engine.width / Math.max(1, this.#engine.height);
-    // 遠平面は §5.6 と同じくサイトの箱の最も遠い点まで。平行投影は視点の後ろも含む直方体(詳細設計 §53.6)。
-    const far = farPlane(cam.position, site);
-    return visibleCropBox(site, frustumCorners(cam, aspect, cam.orthoHeight !== undefined ? -far : FIT_NEAR_M, far));
+    if (state === null || cam === null) return cropBoxFromBounds(site);
+    return cropBoxAt(state.kind === 'orbit' ? state.orbit.target : cam.position);
   }
 
   /** カメラの種類。 */

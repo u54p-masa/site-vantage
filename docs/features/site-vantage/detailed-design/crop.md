@@ -9,21 +9,23 @@
 | ファイル | 移植元 | 変更点・責務 |
 |---|---|---|
 | `shared/crop.ts` | 新規 | 保存と IPC の形(箱・保存の行・書き込みの操作)、その検証、行の列へ操作を当てる純関数。main と renderer の両方が同じ関数で当てる(§10.3)。行の列への操作(書く・消す・読んで整える・インスタンスで絞る)は `shared/site-rows.ts`(§12.1)に箱の検証を渡して当てる |
-| `renderer/view/crop-box.ts` | BE `crop-box.ts` | 四元数を角へ替え、角の四角と水平の円弧を足し、3 軸の円弧を除く。入れたときの箱・ノードの行列の合成・ノードの有向の箱を足す。DOM・three・WebGL を持たない純関数だけ |
+| `renderer/view/crop-box.ts` | BE `crop-box.ts` | 四元数を角へ替え、角の四角と水平の円弧を足し、3 軸の円弧を除く。入れたときの箱(`cropBoxAt`)・ノードの行列の合成・ノードの有向の箱を足す。DOM・three・WebGL を持たない純関数だけ |
 | `renderer/view/crop-layer.ts` | BE `crop-layer.ts` | 箱の辺と取っ手を three で描く。群を箱の中心に置き、形は中心からの相対で作る(§10.5)。角の四角を足す |
 | `renderer/view/crop-controller.ts` | 新規。BE `view-controller.ts` の `#cropDown`・`#cropMove`・`#hoverCrop` | 表示中の箱とドラッグの状態を持ち、`CloudView`・`CropLayer` へ当て、変化を呼び手へ返す。Angular を知らない |
-| `renderer/services/crop.service.ts` | 新規 | クロップの状態の signal、入切・リセット・保存、サイトの切り替えへの追従 |
+| `renderer/services/crop.service.ts` | 新規 | クロップの状態の signal、入切・リセット・保存、サイトの切り替えへの追従。2D フロアマップのドラッグの口(§10.12) |
+| `renderer/view/map-crop.ts` | 新規(2026-11-06) | 2D フロアマップの箱の置き方・当たり・ドラッグの純関数(§10.12)。canvas を知らない |
+| `renderer/app/floor-map.ts` | | 箱と取っ手の描画とポインタの振り分け(§10.12) |
 | `renderer/view/cloud-material.ts` | BE `cloud-material.ts` の `uCrop` | 共有の `uCrop` とノードごとの `uCropMatrix` を足す(§10.5) |
 | `renderer/view/cloud-view.ts` | BE `cloud-view.ts` の `setCrop` | `setCrop` を足し、ノードを足すときと箱を変えるときにノードの行列を書く。選択へ有向の箱を渡す |
 | `renderer/view/lod-selector.ts` | BE `lod-selector.ts` の `crop` 引数と `nodeOriented` | `select` にクロップの有向の箱を足す(§10.6) |
 | `renderer/view/cloud-camera.ts` | 新規の関数 | サイト座標の点を画面の px と奥行きへ写す純関数を足す(取っ手の置き方と当たりが使う) |
 | `renderer/view/cloud-navigator.ts` | | ポインタを先に取る口(§10.4)と Escape を足す |
-| `renderer/view/site-view-controller.ts` | | `CropController`・`CropLayer` を作って配線し、入れたときの箱を求める口と、箱の変化の通知を足す |
+| `renderer/view/site-view-controller.ts` | | `CropController`・`CropLayer` を作って配線し、入れたときの箱を求める口と、箱の変化の通知を足す。`setCrop` に地図のドラッグの印 `live` を足す(§10.12) |
 | `shared/bridge-api.ts` | | `AppSettings.crops`・`SettingsPatch.crop`・`settings:update` の値の形(§10.3) |
 | `main/settings-store.ts`・`main/ipc.ts` | | 保存の行の読み込み・書き込み・インスタンスの削除との連動(§10.2・§10.3) |
 | `renderer/services/settings.service.ts` | | 写しへ同じ操作を当て、保存できたかを返す |
 | `renderer/app/settings-panel.ts`・`status-line.ts`・`viewport.ts`・`app.config.ts` | | スイッチとリセットのボタン、状態行の「クロップ中」、配線、`CropService` の提供 |
-| `shared/test-probe.ts` | | レンダラの口に、今の箱と画面に写した取っ手の位置と、その位置が描く面の中(0 ≤ x ≤ 幅、0 ≤ y ≤ 高さ)にあるかの印 `onScreen` を足す(E2E が取っ手を掴む位置と結果を数値で読み、画面の外の取っ手を掴もうとしないため) |
+| `shared/test-probe.ts` | | レンダラの口に、今の箱と画面に写した取っ手の位置と、その位置が描く面の中(0 ≤ x ≤ 幅、0 ≤ y ≤ 高さ)にあるかの印 `onScreen` を足す(E2E が取っ手を掴む位置と結果を数値で読み、画面の外の取っ手を掴もうとしないため)。フロアマップの口 `floorMap().drawn.crop` に地図の箱の 4 隅と取っ手の px を足す(§10.12) |
 
 `crop-layer.ts` はカバレッジの除外(§1.1)へ足す。判定と幾何は `crop-box.ts` に寄せ、`crop-controller.ts` は `CropLayer` と `CloudView` の口を差し替えて試す。
 
@@ -108,19 +110,13 @@
 
 - ノードの有向の箱: データセット座標の箱を `site_transform` で移す。中心は行列を当てた点、軸は 3 列を正規化したもの、半分の辺は箱の半分の辺 × 列の長さ(BE の `nodeOriented` と同じ)。
 - 交わり: 両方の 3 軸とその外積の 9 軸での分離軸の判定(BE の `boxesIntersect`)。外積が 0 に近い軸は使わない。境界で接する箱は交わるとする。
-- 選び直し: 入れた・切った・リセット・サイトの切り替えではすぐ、ドラッグの間は `requestReselect` の間引き(§4.4)で行う。
+- 選び直し: 入れた・切った・リセット・サイトの切り替えではすぐ、ドラッグの間(3D の取っ手と 2D フロアマップのどちらも)は `requestReselect` の間引き(§4.4)で行う。
 
-入れたときの箱(`visibleCropBox`): 今のカメラの視錐台(近平面 0.1 m・遠平面は §5.6)とサイトの箱の共通部分の頂点を、次の候補から両方の内側にあるものとして集め、サイトの軸に沿って囲む。
+入れたときの箱(`cropBoxAt(center)`): 中心を `center`、3 辺を `CROP_DEFAULT_SIZE`(10 × 10 × 3 m)、角を 0 にした箱(2026-11-06。それまでの視錐台とサイトの箱の共通部分を囲む `visibleCropBox` は除いた)。`SiteViewController.initialCropBox()` は、ナビゲータの状態がオービットなら注視点、一人称ならカメラの位置を `center` にする(機能設計 §9.4)。サイトの箱と交わるかは見ない。
 
-1. サイトの箱の 8 頂点のうち視錐台の内側のもの。
-2. 視錐台の 8 頂点のうちサイトの箱の内側のもの。
-3. サイトの箱の 12 辺と視錐台の 6 面の交点、視錐台の 12 辺とサイトの箱の 6 面の交点。
+サイトの箱のどれかの辺が 0.1 m に満たない(平らな点群)ときは、リセットの箱(と、視点がまだ無いときの入れたときの箱)のその辺を、中心を保ったまま 0.1 m へ広げる(100,000 m を超える辺も同じく 100,000 m へ縮める)。箱を辺の範囲(§10.2.1)の中に保ち、保存の検証で拒まれないためである。
 
-候補が無い、またはどれかの辺が 0.1 m に満たなければサイトの箱にする。角は 0。内側の判定は面からの距離に 1 mm の許しを持たせる(面の上の交点を丸めで落とさないため)。
-
-サイトの箱のどれかの辺が 0.1 m に満たない(平らな点群)ときは、リセットの箱と入れたときの箱のその辺を、中心を保ったまま 0.1 m へ広げる(100,000 m を超える辺も同じく 100,000 m へ縮める)。箱を辺の範囲(§10.2.1)の中に保ち、保存の検証で拒まれないためである。
-
-サイトの箱は `SiteService.bounds`(§5.6 の視点と同じ箱)を使い、リセットも同じ箱で角を 0 にする。入れたときの箱を求める口 `SiteViewController.initialCropBox()` は、同じ箱を `CloudView.bounds()`(準備の済んだデータセットの `contentBox` を `site_transform` で移した和で、`SiteService.bounds` と同じ値)から取り、サイトの箱が無ければ null を返す。
+サイトの箱は `SiteService.bounds`(§5.6 の視点と同じ箱)を使い、リセットも同じ箱で角を 0 にする。入れたときの箱を求める口 `SiteViewController.initialCropBox()` は、`CloudView.bounds()`(準備の済んだデータセットの `contentBox` を `site_transform` で移した和で、`SiteService.bounds` と同じ値)が無ければ null を返し、視点がまだ無ければその箱で角 0 の箱(`cropBoxFromBounds`)を返し、視点があれば上の `cropBoxAt` を返す。
 
 ### 10.7. 取っ手
 
@@ -162,7 +158,7 @@
 ### 10.8. 流れと状態
 
 - サイトの切り替え: `CropService` は、選択中のインスタンスの ID とサイトの ID の組が変わった時だけ(設定の写しの変化では動かない)、写しの `crops` からその組の箱を引いて signal に置く。無ければ null。サイトを閉じたら null。
-- 入れる: サイトの箱が無ければ何もしない(スイッチは押せない)。`SiteViewController` の入れたときの箱を求める口(§10.6)で箱を作り、signal に置いて保存する。
+- 入れる: サイトの箱が無ければ何もしない(スイッチは押せない)。`SiteViewController` の入れたときの箱を求める口(§10.6)で今の位置を中心にした既定の大きさの箱を作り、signal に置いて保存する。
 - 切る: signal を null にし、`box: null` で保存する(行を消す)。
 - リセット: サイトの箱で角 0 の箱を signal に置いて保存する。
 - 箱を当てる: `SiteViewController.setCrop(box)` → `CropController` が持ち、`CloudView.setCrop` で材質と選択の箱を書き、`CropLayer` を出し入れし、選び直す。サイトの準備を待たず、最初の選択から箱が効く。
@@ -179,6 +175,7 @@
 | 定数 | 値 |
 |---|---|
 | 辺の長さ | 0.1〜100,000 m |
+| `CROP_DEFAULT_SIZE` | 10 × 10 × 3 m(入れたときの箱の x・y・高さ。IVION と同じ) |
 | 保存の行 | 500 |
 | 角の四角 | 一辺 10 px、当たり 8 px |
 | 面の丸 | 直径 14 px、当たり 10 px |
@@ -188,22 +185,100 @@
 | `AXIS_TIE_COS` | 0.001(軸の選び直しで、そろい方の差がこの内なら同じとみなす) |
 | `PARALLEL_COS` | 0.995(直線と視線がほぼ平行) |
 | `EDGE_ON_COS` | √(1 − 0.995²)(円弧の水平面を真横から見る) |
-| 入れたときの箱の内側の許し | 1 mm |
 
 ### 10.10. 対応関係
 
-単体試験のケースは単体試験仕様のパーツ `test-unit/crop.yml`(保存の形・IPC・箱の幾何・取っ手とドラッグの純関数)と `test-unit/crop-view.yml`(ドラッグの状態・ポインタの振り分け・描画と LOD・サービスと画面)の `design_ref` から引く。
+単体試験のケースは単体試験仕様のパーツ `test-unit/crop.yml`(保存の形・IPC・箱の幾何・取っ手とドラッグの純関数)と `test-unit/crop-view.yml`(ドラッグの状態・ポインタの振り分け・描画と LOD・サービスと画面)、`test-unit/map-crop.yml`(2D フロアマップの箱の純関数とサービスの口)の `design_ref` から引く。
 
 | 機能設計 § | 実装対象 |
 |---|---|
 | §9.3 | `clip-panel.ts`・`status-line.ts`・`crop.service.ts` |
-| §9.4 | `crop-box.ts`(`visibleCropBox`・リセットの箱)・`crop.service.ts` |
+| §9.4 | `crop-box.ts`(`cropBoxAt`・リセットの箱)・`site-view-controller.ts`(`initialCropBox`)・`crop.service.ts` |
 | §9.5 | `crop-box.ts`(置き方・当たり・ドラッグ)・`crop-controller.ts`・`crop-layer.ts`・`cloud-navigator.ts`・`cloud-camera.ts` |
 | §9.6 | `cloud-material.ts`・`cloud-view.ts`・`lod-selector.ts`・`crop-box.ts`(ノードの行列・有向の箱・交わり)・`site-view-controller.ts` |
 | §9.7 | `shared/crop.ts`・`shared/bridge-api.ts`・`settings-store.ts`・`ipc.ts`・`settings.service.ts`・`crop.service.ts` |
 | §9.8 | `crop.service.ts`・`settings-store.ts` |
+| §9.11 | `map-crop.ts`・`floor-map.ts`・`crop.service.ts`(`mapDrag`・`mapLive`)・`crop-controller.ts`(`setCrop` の `live`)・`floor-map.service.ts`(`FloorMapDrawn.crop`)・`test-probe.ts` |
 
 ### 10.11. 既知の制約
 
 - 境界の点: シェーダの判定は 32 ビットなので、箱の面の上にちょうど載る点は、丸めで描かれたり描かれなかったりする。リセットの箱(サイトの箱)の面の上の点も同じ。
 - 表示点数(機能設計 §9.10)は箱と交わるノードの点数で、シェーダで捨てた点を含む。
+
+### 10.12. 2D フロアマップの箱
+
+上位は機能設計 §9.11。純関数は `view/map-crop.ts`、描画とポインタの振り分けは `app/floor-map.ts`。地図の画面の座標は `siteToScreenAffine`(`floor-map-geom.ts`)で写し、カーソルは `screenToPlan`(`plan-camera.ts`)でサイト座標へ戻す。ドラッグの式はサイト座標の x・y で持ち、px を知らない。
+
+#### 10.12.1. `map-crop.ts`
+
+```ts
+export type MapCropHandle =
+  | { readonly kind: 'corner'; readonly sx: 1 | -1; readonly sy: 1 | -1 }
+  | { readonly kind: 'edge'; readonly axis: 0 | 1; readonly sign: 1 | -1 }
+  | { readonly kind: 'rotate' }
+  | { readonly kind: 'inside' };
+export interface PlacedMapCropHandle { readonly handle: MapCropHandle; readonly id: string; readonly x: number; readonly y: number }
+export interface MapCropLayout {
+  /** 箱の 4 隅の px(局所の (−,−)・(+,−)・(+,+)・(−,+) の順)。 */
+  readonly corners: readonly (readonly [number, number])[];
+  /** 取っ手(描く順: 辺の中点 4・隅 4・回転)。 */
+  readonly handles: readonly PlacedMapCropHandle[];
+  /** 回転の取っ手と結ぶ +y の辺の中点の px。 */
+  readonly rotateBase: readonly [number, number];
+}
+export function mapCropHandleId(h: MapCropHandle): string;           // corner:+-・edge:x+・rotate・inside
+export function layoutMapCrop(box: CropBox, toScreen: (x: number, y: number) => readonly [number, number]): MapCropLayout;
+export function pickMapCrop(layout: MapCropLayout, x: number, y: number): MapCropHandle | null;
+export function dragMapCrop(start: CropBox, handle: MapCropHandle, from: readonly [number, number], to: readonly [number, number]): CropBox | null;
+```
+
+- `layoutMapCrop`: 4 隅と 4 辺の中点はサイト座標の x・y(`cropAxes` の局所の x・y)を `toScreen` で写す。回転の取っ手は、+y の辺の中点の px から、局所の +y を画面へ写した向き(箱の中心の px から +y の辺の中点の px へ。長さが 1e−9 px 未満なら局所の +y を画面の上向きの回転 (−sin yaw, −cos yaw) で代える)へ `MAP_CROP_ROTATE_OFFSET_PX` 離す。地図の画面は北が上で回らないので、画面へ写した向きは yaw だけで決まる。
+- `pickMapCrop`: 回転 → 隅 → 辺の中点の順に、丸の中心から `MAP_CROP_HIT_PX`(回転は `MAP_CROP_ROTATE_HIT_PX`)の内のものを取り、同じ種類なら近い方、同じ距離なら置いた順の先。どれでもなく 4 隅の多角形の内(境界を含む)なら `inside`、外なら null。
+- `dragMapCrop`(`from`・`to` は押した位置・今の位置のサイト座標の x・y。押した時の箱 `start` から求め直す):
+  - `inside`: 中心の x・y に `to − from` を足す。
+  - `corner`: 動かす隅 = 押した時の隅 + (`to − from`)。向かいの隅を固定し、局所の x・y で測った長さを `clampCropSize` で丸めて辺にし(裏返る分は下限で止める)、中心を向かいの隅から局所の軸で辺の半分ずつ進めた所に置く(3D の角の四角の §10.7.2 と同じ式)。
+  - `edge`: 法線 n = sign × 局所の軸 `axis`。Δ = (`to − from`)・n とし、辺を `clampCropSize(長さ + Δ)`、中心を n × (新しい長さ − 長さ) ÷ 2 だけ動かす(向かいの辺は動かない)。
+  - `rotate`: 角を `normalizeYaw(start.yaw + atan2(to − 中心) − atan2(from − 中心))` にする。`from` か `to` が中心から `PIVOT_MIN_M`(1 mm)未満なら null(直前の箱のまま置く)。中心と辺は変えない。
+  - どれも中心の z・高さの辺は `start` のまま。結果は `normalizeYaw` と `clampCropSize` を通した値。
+
+#### 10.12.2. `CropService` と 3D への届け方
+
+```ts
+readonly mapLive: Signal<boolean>;            // 地図のドラッグの途中(読むだけ)
+mapDrag(box: CropBox, done: boolean): void;   // 地図のドラッグで箱が変わった・離した
+mapCancel(start: CropBox): void;              // 地図のドラッグを取り消した(押した時の箱へ戻す。保存しない)
+```
+
+- `mapDrag(box, false)`: `mapLive` を真にして `viewChanged(box, false)`。`mapDrag(box, true)`: `mapLive` を偽にして `viewChanged(box, true)`(保存)。`mapCancel(start)`: `mapLive` を偽にして `viewChanged(start, false)`。サイトを開いていない・クロップ中でない間はどれも何もしない。
+- `Viewport` のクロップの effect は、`box` を読んだ時の `mapLive` を(追わずに)添えて `SiteViewController.setCrop(box, live)` を呼ぶ。`setCrop` はそれを `CropController.setCrop(box, live)` へ渡し、`live` が真なら `reselectNow` の代わりに `requestReselect`(3D のドラッグと同じ間引き)で選び直す。ほかは今までどおり(3D のドラッグは捨てる。両方を同時にドラッグすることは無い)。
+- 3D の取っ手で変えた箱は `viewChanged` から `box` の signal に載り、`<sv-floor-map>` の描く effect が `box` を追うので、その場で描き直す。
+
+#### 10.12.3. `<sv-floor-map>` の配線
+
+- 描く: `#draw` は、`CropService.box()` が null でなければ `layoutMapCrop(box, 画面への写し)` を求め、地図の後・パノラマの印の前に線と塗り、視点の印の後に取っ手を描き、`drawn.crop`(試験の口)に `{corners, handles: [{id, x, y}], hover}` を置く。null なら `drawn.crop` は null。描く effect は `CropService.box()` も追う。
+- 押す(`pointerdown`、左ボタン): クロップ中なら `pickMapCrop` を見る。取っ手なら `#cropDrag = {handle, start: box, from: 押した位置のサイト座標, moved: false}` を置いて地図のパンを始めない。`inside` なら同じく置くが、`CLICK_MOVE_PX` を超えて動くまでは箱を変えず、動かずに離したら今までどおりのクリック(`#click`)にする。null なら今までどおり。
+- 動かす: `#cropDrag` があれば `dragMapCrop(start, handle, from, 今の位置のサイト座標)` を求め、null でなく今の箱と違えば `mapDrag(box, false)`。地図はパンしない。ドラッグの間に `CropService.box()` が `#cropDrag` で出した箱でも押した時の箱でもなくなった(切った・サイトが替わった・リセット)ら、`#cropDrag` を捨てる(保存も戻しもしない)。
+- 離す: 箱を変えていれば `mapDrag(今の箱, true)`、変えていなければ `mapLive` を偽に戻すだけ(内側を動かさずに離したら `#click`)。
+- 取り消し: `#cropDrag` がある間は window の `keydown`(捕捉の段)で Escape を受けて `mapCancel(start)` を呼び、既定の動作と伝播を止める。`pointercancel` も `mapCancel(start)`。どちらも `#cropDrag` を捨てる。
+- カーソル: 押していない間の移動で `pickMapCrop` を見て、取っ手なら `grab`、`inside` なら `move`、ドラッグの間は `grabbing`、それ以外は既定(canvas の style の `cursor`)。ホバーした取っ手は描き直して白の縁を付ける。
+- POI の印・パノラマの印のホバーは、取っ手か内側の上でも今までどおり求める(内側のクリックは印を選べるため)。
+
+#### 10.12.4. 定数(`map-crop.ts`)
+
+| 定数 | 値 |
+|---|---|
+| `MAP_CROP_DOT_PX` | 6 px(隅と辺の中点の丸の半径) |
+| `MAP_CROP_HIT_PX` | 9 px(隅と辺の中点の当たり) |
+| `MAP_CROP_ROTATE_PX` | 10 px(回転の取っ手の丸の半径) |
+| `MAP_CROP_ROTATE_HIT_PX` | 12 px(回転の取っ手の当たり) |
+| `MAP_CROP_ROTATE_OFFSET_PX` | 30 px(+y の辺の中点から回転の取っ手の中心まで) |
+| `MAP_CROP_ROTATE_COLOR` | `#f2994a`(橙) |
+| `MAP_CROP_FILL_OPACITY` | 0.12 |
+| `MAP_CROP_LINE_PX` | 2 px |
+
+線・塗り・隅と辺の丸の黄は `crop-box.ts` の `CROP_EDGE_COLOR`、丸の縁は `CROP_CORNER_BORDER`。
+
+#### 10.12.5. 試験の口
+
+`FloorMapDrawn`(`floor-map.service.ts`)と `FloorMapProbe.drawn`(`test-probe.ts`)に `crop: { corners: [x, y][]; handles: { id: string; x: number; y: number }[]; hover: string | null } | null` を足す。`id` は `mapCropHandleId` の形(`corner:+-`・`edge:x+`・`rotate`)。座標は `floor-map-canvas` の左上からの CSS px。E2E はこの位置を押して動かし、結果の箱は口 C(§10.1)の `box` で読む。
+

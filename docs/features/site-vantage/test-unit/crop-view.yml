@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(点群のクロップ表示: ドラッグの状態・ポインタの振り分け・描画と LOD・サービスと画面)。帯は UT-830〜UT-899 / UT-W403〜UT-W419。保存と幾何は crop.yml。
+# test-unit.yml の分割パーツ(点群のクロップ表示: ドラッグの状態・ポインタの振り分け・描画と LOD・サービスと画面)。帯は UT-830〜UT-859・UT-880〜UT-899 / UT-W403〜UT-W419(UT-860〜UT-879・UT-W420〜UT-W429 は map-crop.yml)。保存と幾何は crop.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 箱は {center, size, yaw}(詳細設計 §10.2.1)。CropController と SiteViewController の試験は CloudView・CropLayer・canvas を偽物にする。サービスは TestBed を使わず直接作る。
 cases:
@@ -199,16 +199,16 @@ cases:
 
   - id: UT-845
     type: blackbox
-    title: "入れたときの箱を求める口は今のカメラとサイトの箱を使い、全体を表示と遠平面はサイトの箱のまま"
+    title: "入れたときの箱を求める口は今の位置(一人称はカメラの位置、オービットは注視点)を中心にした既定の大きさの箱を返し、全体を表示と遠平面はサイトの箱のまま"
     origin: agent
     status: active
     priority: normal
     target: "src/renderer/view/site-view-controller.ts"
-    design_ref: "detailed-design.md §10.6、detailed-design.md §10.8、functional-design.md §9.6"
+    design_ref: "detailed-design.md §10.6、detailed-design.md §10.8、functional-design.md §9.4、functional-design.md §9.6"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "サイトの箱がある状態で a. 口を呼ぶ b. サイトの箱より小さい箱でクロップして全体を表示し、遠平面を読む c. サイトの箱が無い状態で口を呼ぶ"
-    expected: "a は同じカメラとサイトの箱で visibleCropBox を呼んだ値。b は視点と遠平面がクロップなしと同じ。c は null"
+    input: "サイトの箱がある状態で a. 一人称で口を呼ぶ a2. オービット(注視点がカメラの位置と違う)で口を呼ぶ b. サイトの箱より小さい箱でクロップして全体を表示し、遠平面を読む c. サイトの箱が無い状態で口を呼ぶ"
+    expected: "a はカメラの位置を中心にした cropBoxAt の値(辺 10・10・3、yaw 0)。a2 は注視点を中心にした cropBoxAt の値。b は視点と遠平面がクロップなしと同じ。c は null"
 
   - id: UT-846
     type: blackbox
@@ -376,3 +376,17 @@ cases:
     implemented: true
     input: "dragging が偽で押下を取る持ち手で、押して pointercancel。もう一度押して動かさずに離す"
     expected: "pointercancel は cancel を 1 回呼び up を呼ばない。持ち手が取った押下を離しても POI の click の知らせを出さない"
+
+  - id: UT-859
+    type: blackbox
+    title: "cropBoxAt は中心に既定の大きさ 10 × 10 × 3 m・角 0 の箱を置き、サイトの箱を見ない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts の cropBoxAt・CROP_DEFAULT_SIZE"
+    design_ref: "detailed-design.md §10.6、detailed-design.md §10.9、functional-design.md §9.4、requirements.md §3.9"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "中心 a. (1, 2, 3) b. 原点から遠い (400000, −250000, 35.5) c. サイトの箱の外にあたる (−1000, −1000, −50)"
+    expected: "どれも center が渡した点と同じ(同じ数)、size (10, 10, 3)、yaw 0。返す size は CROP_DEFAULT_SIZE と同じ値で、CROP_DEFAULT_SIZE は (10, 10, 3)。渡した配列を返り値に共有しない"
+

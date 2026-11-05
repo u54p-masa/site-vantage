@@ -641,7 +641,8 @@ export class Viewport implements OnDestroy {
     effect(() => {
       const c = this.controller();
       const box = this.#crop.box();
-      untracked(() => c?.setCrop(box));
+      // 2D フロアマップのドラッグの途中の箱は選び直しを間引く(詳細設計 §10.12.2)。
+      untracked(() => c?.setCrop(box, this.#crop.mapLive()));
     });
     // 切り取る高さ・カメラの種類・ドールハウスを 3D 表示へ渡す。高さを先に渡し、オービットへ入るときの視点を見せる範囲で決める。利用者の切り替えだけを動きにする(詳細設計 §12.7.2)。
     effect(() => {

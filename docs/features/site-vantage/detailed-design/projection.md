@@ -109,7 +109,7 @@ setProjection(p: CloudProjection): void;
   - `reselectNow`: 平面図とパノラマの表示の間でなければ `activeCamera` で選び直す(平行投影の LOD は平面図と同じ `lod-selector.ts` の分岐)。
   - プレートの印の最小の px: 平行投影の間は `setPxToWorld(cameraMetersPerPx(cam, 1, 高さ))`。
   - クロップの取っ手の近い面: 平行投影の間は `−ORTHO_DEPTH_M`(視点の後ろの取っ手も出す)。
-  - `initialCropBox`: 平行投影の間は `frustumCorners(cam, aspect, −遠い面, 遠い面)`。
+  - `initialCropBox`: 平行投影の間はいつもオービットなので注視点を中心にした `cropBoxAt`(§10.6。2026-11-06 に視錐台の共通部分を囲む形から改めた)。`frustumCorners` の平行投影の分岐は残す(UT-6308)。
   - `camera`(3D モデルのギズモ・取っ手の向き)は `activeCamera` を返す(型は `PerspectiveCamera | OrthographicCamera`)。
 
 ### 53.7. 拾う(`pick.ts`)

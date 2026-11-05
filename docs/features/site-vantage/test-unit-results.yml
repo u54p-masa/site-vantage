@@ -1291,3 +1291,18 @@ results:
   UT-6314: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
   UT-6315: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
   UT-6316: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-828: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-845: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-854: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-859: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-860: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-861: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-862: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-863: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-864: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-865: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-866: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-867: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-868: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-W420: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-W421: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}

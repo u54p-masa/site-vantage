@@ -240,12 +240,12 @@ cases:
     type: blackbox
     title: "入れたときの箱は視錐台とサイトの箱の共通部分を軸に沿って囲み、角は 0"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-06: 入れたときの箱を今の位置を中心にした既定の大きさの箱へ替え(機能設計 §9.4)、visibleCropBox を除いた。後継は UT-859・UT-845
     priority: high
     target: "src/renderer/view/crop-box.ts の visibleCropBox"
     design_ref: "detailed-design.md §10.6、functional-design.md §9.4、requirements.md §3.9"
     spec_file: site-vantage/test/renderer/view/crop-box.test.ts
-    implemented: true
+    implemented: false
     input: "サイトの箱 [0, 100] × [0, 100] × [0, 10] で、カメラが a. 遠平面 20 m で (50, 50, 5) から +x を水平に見る b. 遠平面 500 m で箱の外から全体が視錐台に入る c. 箱から離れた所で外を向く d. 箱の上面の 0.05 m 上で真上を見る e. 遠平面 20 m で (−19.95, 50, 5) から +x を見る(共通部分の x の幅 0.05 m)"
     expected: "a は x 50.1〜70・y 30〜70・z 0〜10(誤差 1e-6)。b〜e はサイトの箱。どれも yaw 0"
 
@@ -377,7 +377,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/crop-box.test.ts
     implemented: true
     input: "定数を読む"
-    expected: "辺 0.1〜100,000、行 500、角 10 px と当たり 8 px、面 14 px と当たり 10 px、円弧 70 px・16・当たり 6 px、軸の当たり 6 px、PARALLEL_COS 0.995、EDGE_ON_COS √(1 − 0.995²)、内側の許し 0.001 m、AXIS_DECIDE_PX 3 px、AXIS_TIE_COS 0.001"
+    expected: "辺 0.1〜100,000、行 500、角 10 px と当たり 8 px、面 14 px と当たり 10 px、円弧 70 px・16・当たり 6 px、軸の当たり 6 px、PARALLEL_COS 0.995、EDGE_ON_COS √(1 − 0.995²)、入れたときの箱の大きさ CROP_DEFAULT_SIZE (10, 10, 3)(2026-11-06 に内側の許し 0.001 m と入れ替えた)、AXIS_DECIDE_PX 3 px、AXIS_TIE_COS 0.001"
 
   - id: UT-829
     type: blackbox
@@ -394,16 +394,16 @@ cases:
 
   - id: UT-854
     type: blackbox
-    title: "サイトの箱の辺が 0.1 m 未満なら、リセットの箱と入れたときの箱はその辺を中心を保って 0.1 m へ広げる"
+    title: "サイトの箱の辺が 0.1 m 未満なら、リセットの箱はその辺を中心を保って 0.1 m へ広げる"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/view/crop-box.ts のリセットの箱と visibleCropBox"
+    target: "src/renderer/view/crop-box.ts のリセットの箱(cropBoxFromBounds)"
     design_ref: "detailed-design.md §10.6、detailed-design.md §10.2.1"
     spec_file: site-vantage/test/renderer/view/crop-box.test.ts
     implemented: true
-    input: "平らなサイトの箱 [0, 10] × [0, 20] × [5, 5.04] で a. リセットの箱 b. 上から真下を見るカメラ(遠平面 100 m)の入れたときの箱"
-    expected: "a・b とも center (5, 10, 5.02)・size (10, 20, 0.1)・yaw 0(誤差 1e-9)"
+    input: "平らなサイトの箱 [0, 10] × [0, 20] × [5, 5.04] のリセットの箱(2026-11-06 に入れたときの箱 b を除いた。入れたときの箱はサイトの箱に依らない。UT-859)"
+    expected: "center (5, 10, 5.02)・size (10, 20, 0.1)・yaw 0(誤差 1e-9)"
 
   - id: UT-W400
     type: whitebox
@@ -422,12 +422,12 @@ cases:
     type: whitebox
     title: "入れたときの箱の候補の 3 種のそれぞれで決まる配置"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-06: visibleCropBox を除いた(UT-818 と同じ)
     priority: normal
     target: "src/renderer/view/crop-box.ts の visibleCropBox"
     design_ref: "detailed-design.md §10.6"
     spec_file: site-vantage/test/renderer/view/crop-box.test.ts
-    implemented: true
+    implemented: false
     input: "a. 視錐台がサイトの箱を含む(候補はサイトの頂点だけ) b. サイトの箱が視錐台を含む(視錐台の頂点だけ) c. 辺と面の交点だけで共通部分が決まる配置 d. 交点が面の上にちょうど載る配置"
     expected: "a はサイトの箱。b は視錐台の 8 頂点の囲み。c・d は手計算の囲み(誤差 1e-6)で、面の上の交点を落とさない"
 

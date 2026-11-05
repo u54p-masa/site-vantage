@@ -1,4 +1,4 @@
-// 機能試験 FT-400〜FT-421・FT-423(test-functional/crop.yml。点群のクロップ表示)。FT-422 は POI の表示が無いので流さない。
+// 機能試験 FT-400・FT-402〜FT-421・FT-423(test-functional/crop.yml。点群のクロップ表示)。FT-422 は POI の表示が無いので流さない。FT-401 は obsolete(2026-11-06)、FT-424〜FT-426 は map-crop.spec.ts。
 // 3D の見た目は SwiftShader(ソフトウェア描画)のスクリーンショットで判定する。共通の手順は test-functional.md §2.7。
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -55,10 +55,12 @@ async function opened(app: AppHandle, site: string): Promise<void> {
   await app.waitSettled();
   await waitStill(app);
 }
-/** 手順 C。B0 を返す。 */
+/** 手順 C。入れてから箱をリセットしてサイトの箱にする(2026-11-06 から入れたときの箱は今の位置を中心にした 10 × 10 × 3 m。test-functional.md §2.8)。B0 を返す。 */
 async function stepC(app: AppHandle): Promise<Box3> {
   await app.testId('crop-toggle').check();
   await app.testId('view-cropping').waitFor();
+  await app.testId('crop-reset').click();
+  await app.waitSettled();
   await waitStill(app);
   return (await probe(app))!.box!;
 }
@@ -197,14 +199,12 @@ test('FT-400 クロップを入れるとサイトの箱が出て状態行に「�
   await app.shot('off');
   log('FT-400', { renderer, before, text, order: [drawnBox.x, cropBox.x], box: r3(c.box), counts, crops1: crops1.map((r) => ({ ...r, box: r3(r.box), f1: r.instanceId === f1 })), on, off });
   expect.soft(before).toEqual({ toggleEnabled: true, checked: false, resetEnabled: false, cropping: 0 });
-  expect.soft(same(c.box, { center: [28, 8, 8], size: [56, 16, 16], yaw: 0 })).toBe(true);
-  expect.soft(counts).toMatchObject({ corner: 8, face: 6, axis: 3 });
+  // 2026-11-06 から入れたときの箱は 10 × 10 × 3 m(中心は FT-424)。取っ手の数は視点が箱の中にあると近い面の手前の分が出ないので見ない。
+  expect.soft(c.box?.size).toEqual([10, 10, 3]);
+  expect.soft(c.box?.yaw).toBe(0);
   expect.soft(text).toBe('クロップ中');
   expect.soft(cropBox.x).toBeGreaterThan(drawnBox.x + drawnBox.width - 1);
-  expect.soft(on.drawn).toBe(18_000);
   expect.soft(on.reset).toBe(true);
-  expect.soft(on.red).toBeGreaterThan(0);
-  expect.soft(on.green).toBeGreaterThan(0);
   expect.soft(crops1.length).toBe(1);
   expect.soft(crops1[0]?.instanceId).toBe(f1);
   expect.soft(crops1[0]?.siteId).toBe(101);
@@ -214,53 +214,6 @@ test('FT-400 クロップを入れるとサイトの箱が出て状態行に「�
   expect.soft(off.reset).toBe(false);
   expect.soft(off.crops.length).toBe(0);
   expect.soft(off.green).toBeGreaterThan(0);
-});
-
-test('FT-401 入れたときの箱は見ている範囲を囲み、サイトが見えない視点ではサイトの箱', async () => {
-  const app = await fresh('FT-401');
-  await opened(app, 'Alpha 現場');
-  const br = (await B(app, RED))!;
-  const o = await origin(app);
-  const at = { x: o.x + br.x + br.width / 2, y: o.y + br.y + br.height / 2 };
-  let steps = 0;
-  for (; steps < 30; steps++) {
-    if ((await N(app, GREEN)) === 0) break;
-    await wheel(app, 1, at);
-    await waitStill(app, 5_000);
-  }
-  await app.waitSettled();
-  await waitStill(app);
-  const greenAfter = await N(app, GREEN);
-  await app.shot('near');
-  await app.testId('crop-toggle').check();
-  await app.testId('view-cropping').waitFor();
-  const near = (await probe(app))!.box!;
-  await app.shot('near-crop');
-  await app.testId('crop-toggle').uncheck();
-  await fit(app);
-  const fp = await toPage(app, await freePoint(app));
-  await dragCanvas(app, 0, 5_000, { from: fp });
-  await waitStill(app);
-  let r = { red: await N(app, RED), green: await N(app, GREEN), dir: 'down' };
-  if (r.red > 0 || r.green > 0) {
-    await dragCanvas(app, 0, -10_000, { from: fp });
-    await waitStill(app);
-    r = { red: await N(app, RED), green: await N(app, GREEN), dir: 'up' };
-  }
-  await app.shot('away');
-  await app.testId('crop-toggle').check();
-  await app.testId('view-cropping').waitFor();
-  const away = (await probe(app))!.box!;
-  await app.shot('away-crop');
-  const inside = [0, 1, 2].every((a) => lo(near, a) >= -0.001 && hi(near, a) <= [56, 16, 16][a]! + 0.001);
-  log('FT-401', { steps, greenAfter, near: r3(near), inside, xHi: hi(near, 0), r, away: r3(away) });
-  expect.soft(greenAfter).toBe(0);
-  expect.soft(inside).toBe(true);
-  expect.soft(hi(near, 0)).toBeLessThan(56);
-  expect.soft(near.yaw).toBe(0);
-  expect.soft(Math.min(...near.size)).toBeGreaterThanOrEqual(0.1);
-  expect.soft(r.red + r.green).toBe(0);
-  expect.soft(same(away, { center: [28, 8, 8], size: [56, 16, 16], yaw: 0 })).toBe(true);
 });
 
 test('FT-402 サイトを開いていない間とサイトの箱が無い間はクロップを入れられない', async () => {
@@ -475,6 +428,8 @@ test('FT-408 取っ手の外の左ドラッグ、Shift + 左・右ドラッグ�
   const app = await fresh('FT-408');
   await opened(app, 'Alpha 現場');
   const b0 = await stepC(app);
+  // 入れたときの箱は今の位置が中心なので、クロップのオービットの注視点は 0.5 m 先になる。全体を表示でサイトの箱の中心へ注視点を置き直してから操作する(2026-11-06)。
+  await fit(app);
   const results: { op: string; d: number; same: boolean; crops: boolean; dist?: number; onScreen?: boolean }[] = [];
   const check = async (op: string, act: () => Promise<void>, dist?: number, onScreen?: boolean): Promise<void> => {
     const before = (await app.canvasShot()).image;
@@ -623,6 +578,8 @@ test('FT-412 深い八分木でも箱の外のノードを読まず、近づく�
   const app = await fresh('FT-412');
   await opened(app, 'Deep 棟');
   await stepC(app);
+  // 入れたときの箱は今の位置が中心なので、クロップのオービットの注視点は 0.5 m 先になる。全体を表示でサイトの箱の中心へ注視点を置き直してから操作する(2026-11-06)。
+  await fit(app);
   await dragFrac(app, 'x', 0.3);
   let b = (await probe(app))!.box!;
   if (hi(b, 0) >= 8) {
