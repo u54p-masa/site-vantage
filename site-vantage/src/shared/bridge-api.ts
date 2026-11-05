@@ -17,6 +17,7 @@ import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
 import { DEFAULT_LEFT_SECTION, type LeftSectionId, isLeftSection } from './left-sections.ts';
 import { DEFAULT_RIGHT_SECTION, type RightSectionId, isRightSection } from './right-sections.ts';
+import { type CloudQualitySettings, DEFAULT_CLOUD_QUALITY, EDL_DEFAULT, POINT_COLOR_MODE_DEFAULT, POINT_TRANSPARENCY, type PointColorMode, isPointColorMode, isPointTransparency, parseCloudQualityPatch } from './cloud-display.ts';
 
 export const CHANNELS = {
   settingsGet: 'settings:get',
@@ -119,6 +120,14 @@ export interface AppSettings {
   readonly attenuatedPointSize: number;
   /** 3D 表示の背景色(#rrggbb の英小文字。詳細設計 §12.14)。 */
   readonly background: string;
+  /** 点の色の選び方(詳細設計 §47.3)。 */
+  readonly pointColorMode: PointColorMode;
+  /** エッジの強調。 */
+  readonly edl: boolean;
+  /** 点の透明度(%。0〜95 の 5 刻み)。 */
+  readonly pointTransparency: number;
+  /** 表示クオリティの状態と範囲・詳細度・最小ノードサイズ(上限は pointBudget)。 */
+  readonly cloudQuality: CloudQualitySettings;
   /** クロップ中のサイトの箱(書いた順。詳細設計 §10.2.2)。 */
   readonly crops: readonly CropRow[];
   /** サイトごとのドールハウス・オービット・階の切り取りの状態(書いた順。詳細設計 §12.2.3)。 */
@@ -160,6 +169,11 @@ export interface SettingsPatch {
   readonly pointSizeMode?: PointSizeModeSetting;
   readonly attenuatedPointSize?: number;
   readonly background?: string;
+  readonly pointColorMode?: PointColorMode;
+  readonly edl?: boolean;
+  readonly pointTransparency?: number;
+  /** 項目ごとに受ける(詳細設計 §47.3)。 */
+  readonly cloudQuality?: Partial<CloudQualitySettings>;
   /** クロップの箱の 1 組の書きか消し(列の全体は運ばない。詳細設計 §10.3.1)。 */
   readonly crop?: CropPatch;
   /** ドールハウスの表示の状態の 1 組の書き(詳細設計 §12.3.2)。 */
@@ -228,6 +242,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pointSizeMode: 'attenuated',
   attenuatedPointSize: SETTINGS_LIMITS.attenuatedPointSize.default,
   background: DEFAULT_BACKGROUND,
+  pointColorMode: POINT_COLOR_MODE_DEFAULT,
+  edl: EDL_DEFAULT,
+  pointTransparency: POINT_TRANSPARENCY.default,
+  cloudQuality: DEFAULT_CLOUD_QUALITY,
   crops: [],
   dollhouses: [],
   cacheLimits: { cloud: CACHE_LIMITS.cloud.default, pano: CACHE_LIMITS.pano.default },
@@ -788,7 +806,7 @@ function parseMapPanelPatch(v: unknown): Partial<MapPanelSettings> | null {
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'pointTransparency', 'cloudQuality', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -819,6 +837,23 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (v['background'] !== undefined) {
     if (!isBackground(v['background'])) return null;
     out.background = v['background'];
+  }
+  if (v['pointColorMode'] !== undefined) {
+    if (!isPointColorMode(v['pointColorMode'])) return null;
+    out.pointColorMode = v['pointColorMode'];
+  }
+  if (v['edl'] !== undefined) {
+    if (typeof v['edl'] !== 'boolean') return null;
+    out.edl = v['edl'];
+  }
+  if (v['pointTransparency'] !== undefined) {
+    if (!isPointTransparency(v['pointTransparency'])) return null;
+    out.pointTransparency = v['pointTransparency'];
+  }
+  if (v['cloudQuality'] !== undefined) {
+    const cloudQuality = parseCloudQualityPatch(v['cloudQuality']);
+    if (cloudQuality === null) return null;
+    out.cloudQuality = cloudQuality;
   }
   if (v['measureDigits'] !== undefined) {
     const d = v['measureDigits'];

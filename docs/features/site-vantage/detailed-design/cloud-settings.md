@@ -17,6 +17,7 @@
 | `src/renderer/view/view-engine.ts` | 描くときに `CloudEdlPass` を通す。`setEdl(root | null)` |
 | `src/renderer/view/lod-selector.ts` | `select` に段の上限と最小ノードサイズ(`LodLimits`)を足す |
 | `src/renderer/view/cloud-view.ts` | `setColorMode`・`setDatasets(ids, colors)`・`setPointOpacity`・`setLodLimits` |
+| `src/renderer/view/site-fit.ts` | 範囲の遠い面 `rangeFar`・箱までの距離 `boxDistance` |
 | `src/renderer/view/site-view-controller.ts` | `setCloudDisplay`(点の色・不透明度・エッジの強調・表示クオリティ)と範囲の遠い面、`setDatasets(ids, colors)`、試験の口 `cloudDisplayProbe` |
 | `src/renderer/services/site.service.ts` | `setDatasets` にデータセットの色の表を渡す |
 | `src/renderer/app/display-panel.ts` | 区画の項目と並び(機能設計 §47.2) |
@@ -121,7 +122,7 @@ cloudDisplayProbe(): CloudDisplayProbe;
 ```
 
 - `setCloudDisplay`: CloudView の `setColorMode`・`setPointOpacity`・`setLodLimits({ maxDepth, minNodePixels })` と、ViewEngine の `setEdl(d.edl && d.opacity === 1 ? 点群の根 : null)`。範囲を覚えて `#updateFar()`。詳細度・最小ノードサイズ・範囲が変わったら `reselectNow()`、他は `requestRender()`。
-- `#updateFar`: 今の遠い面 `far` を求めたあと、平面図でなく `#cameraKind === 'firstPerson'` なら `Math.min(far, range)`(ただし `near + 1` を下回らない)。
+- `#updateFar`: 今の遠い面 `far` を求めたあと、`#cameraKind === 'firstPerson'` なら `Math.min(far, rangeFar(視点, サイトの箱, range))`。`rangeFar` は `boxDistance(視点, 箱) + range`(箱の中は距離 0。`near + 1` を下回らない。`site-fit.ts` に置く純関数)。平面図は平行投影のカメラなので当たらない。`setCamera` でも呼び直す。
 - `setDatasets(ids, colors?)`: CloudView の `setDatasets(ids, colors)` へ渡す。`SiteService` は `datasetColorMap(this.datasets().map((d) => d.id))` を渡す(行が後から表示できなくなっても色の位置は変えない)。
 - `cloudDisplayProbe()`: `{ colorMode, datasetColors(ID → 色), opacity, translucent(不透明でないノードの数), edl(ViewEngine が掛けているか), maxDepth, minNodePixels, range, rangeApplied, far, maxSelectedDepth(選んだノードの最も深い段) }`。
 - `DisplayPanel`: 機能設計 §47.2 の並びで置く。preset は `presetPatch`、上限は `budgetPatch`、範囲・詳細度・最小ノードサイズは `qualityValuePatch`(null なら送らず、数値の入力を今の値へ戻す)。透明度と 3 つの値はスライダの `change` と数値の入力の `change` で確定する(スライダの `input` は数値の表示だけ替える)。「その他の設定」の開閉は部品の signal(保存しない)。末尾にロケーションマーカーの遮蔽のブロックを置く余地を残す(テンプレートの最後の `</div>` の前)。
@@ -130,7 +131,7 @@ cloudDisplayProbe(): CloudDisplayProbe;
 
 ### 47.7. 単体試験の方針
 
-- `cloud-display.ts` の純関数(丸め・検証・読み直し・preset と値と上限の変更・色)、`settings-store.ts` と `parseSettingsPatch` の 4 項目(前の版のファイル・不正の既定・拒否・当て方)、`cloud-edl.ts` の式と `CloudEdlPass` の描く順(偽の renderer)、`LodSelector` の段と最小ノードサイズ、`CloudView` の点の色・データセットの色・不透明度、`SiteViewController.setCloudDisplay` の範囲の遠い面を網羅する。
+- `cloud-display.ts` の純関数(丸め・検証・読み直し・preset と値と上限の変更・色)、`site-fit.ts` の `rangeFar`・`boxDistance`、`settings-store.ts` と `parseSettingsPatch` の 4 項目(前の版のファイル・不正の既定・拒否・当て方)、`cloud-edl.ts` の式と `CloudEdlPass` の描く順(偽の renderer)、`LodSelector` の段と最小ノードサイズ、`CloudView` の点の色・データセットの色・不透明度、`SiteViewController.setCloudDisplay` の範囲の遠い面を網羅する。
 - `display-panel.ts`・`dataset-list.ts`・`viewport.ts` は DOM の配線なので単体試験のカバレッジに数えず、E2E(`e2e/cloud-settings.spec.ts`)で見る。
 
 ### 47.8. 対応関係

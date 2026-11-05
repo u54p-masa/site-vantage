@@ -482,7 +482,33 @@ export interface PanoMapRendererProbe {
   setPanoWipeMs(ms: number): void;
 }
 
-export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<PanoMapRendererProbe> {
+/** 点群の表示の設定の口(詳細設計 §47.6)。 */
+export interface CloudDisplayProbe {
+  readonly colorMode: 'rgb' | 'dataset';
+  /** データセットの色(ID と各成分 0〜1)。 */
+  readonly datasetColors: readonly { readonly id: number; readonly rgb: readonly number[] }[];
+  readonly opacity: number;
+  /** 混ぜて描いているノードの数。 */
+  readonly translucent: number;
+  /** ViewEngine へエッジの強調を渡しているか。 */
+  readonly edl: boolean;
+  readonly maxDepth: number;
+  readonly minNodePixels: number;
+  readonly range: number;
+  /** 遠い面に範囲を当てているか。 */
+  readonly rangeApplied: boolean;
+  /** 透視のカメラの遠い面(m)。 */
+  readonly far: number;
+  /** 選んだノードの最も深い段(選んでいなければ −1)。 */
+  readonly maxSelectedDepth: number;
+}
+
+export interface CloudDisplayRendererProbe {
+  /** 3D 表示ができる前は null。 */
+  cloudDisplay(): CloudDisplayProbe | null;
+}
+
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */

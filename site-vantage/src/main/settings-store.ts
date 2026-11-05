@@ -35,6 +35,7 @@ import { isCacheLimit } from '../shared/cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, isMeasureDigit } from '../shared/measure.ts';
 import { DEFAULT_LEFT_SECTION, isLeftSection } from '../shared/left-sections.ts';
 import { DEFAULT_RIGHT_SECTION, isRightSection } from '../shared/right-sections.ts';
+import { EDL_DEFAULT, POINT_COLOR_MODE_DEFAULT, POINT_TRANSPARENCY, isPointColorMode, isPointTransparency, readCloudQuality } from '../shared/cloud-display.ts';
 import { normalizeInstanceUrl } from './instance-store.ts';
 import { writeJsonAtomic } from './json-file.ts';
 import { safeLog } from './safe-log.ts';
@@ -126,6 +127,11 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     pointSizeMode: isPointSizeMode(o['pointSizeMode']) ? o['pointSizeMode'] : DEFAULT_SETTINGS.pointSizeMode,
     attenuatedPointSize: isAttenuatedPointSize(o['attenuatedPointSize']) ? Math.round(o['attenuatedPointSize'] * 100) / 100 : DEFAULT_SETTINGS.attenuatedPointSize,
     background: isBackground(o['background']) ? o['background'] : DEFAULT_SETTINGS.background,
+    // 点群の表示の設定(詳細設計 §47.3)。前の版のファイルは持たないので既定になる。
+    pointColorMode: isPointColorMode(o['pointColorMode']) ? o['pointColorMode'] : POINT_COLOR_MODE_DEFAULT,
+    edl: typeof o['edl'] === 'boolean' ? o['edl'] : EDL_DEFAULT,
+    pointTransparency: isPointTransparency(o['pointTransparency']) ? o['pointTransparency'] : POINT_TRANSPARENCY.default,
+    cloudQuality: readCloudQuality(o['cloudQuality']),
     crops: readCropRows(o['crops'], instanceIds),
     dollhouses: readDollhouseRows(o['dollhouses'], instanceIds),
     cacheLimits: readCacheLimits(o['cacheLimits']),
@@ -252,6 +258,10 @@ export class SettingsStore {
       pointSizeMode: patch.pointSizeMode ?? cur.pointSizeMode,
       attenuatedPointSize: patch.attenuatedPointSize ?? cur.attenuatedPointSize,
       background: patch.background ?? cur.background,
+      pointColorMode: patch.pointColorMode ?? cur.pointColorMode,
+      edl: patch.edl ?? cur.edl,
+      pointTransparency: patch.pointTransparency ?? cur.pointTransparency,
+      cloudQuality: { ...cur.cloudQuality, ...patch.cloudQuality },
       crops: patch.crop === undefined ? cur.crops : applyCropPatch(cur.crops, patch.crop),
       dollhouses: patch.dollhouse === undefined ? cur.dollhouses : applyDollhousePatch(cur.dollhouses, patch.dollhouse),
       cacheLimits: { ...cur.cacheLimits, ...patch.cacheLimits },

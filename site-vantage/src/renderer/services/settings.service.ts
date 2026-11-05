@@ -16,6 +16,10 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     pointSizeMode: patch.pointSizeMode ?? base.pointSizeMode,
     attenuatedPointSize: patch.attenuatedPointSize ?? base.attenuatedPointSize,
     background: patch.background ?? base.background,
+    pointColorMode: patch.pointColorMode ?? base.pointColorMode,
+    edl: patch.edl ?? base.edl,
+    pointTransparency: patch.pointTransparency ?? base.pointTransparency,
+    cloudQuality: { ...base.cloudQuality, ...patch.cloudQuality },
     measureDigits: patch.measureDigits ?? base.measureDigits,
     panels: {
       left: { ...base.panels.left, ...patch.panels?.left },
@@ -109,11 +113,11 @@ export class SettingsService {
     await this.patch({ model3d: patch });
   }
 
-  /** 点の上限を 1 段下げて保存する(GPU のメモリ不足)。下げられなければ偽。 */
+  /** 点の上限を 1 段下げて保存する(GPU のメモリ不足)。下げられなければ偽。表示クオリティはカスタムにする(詳細設計 §47.3)。 */
   stepDownBudget(): boolean {
     const next = lowerBudget(this.settings().pointBudget);
     if (next === null) return false;
-    void this.patch({ pointBudget: next });
+    void this.patch({ pointBudget: next, cloudQuality: { preset: 'custom' } });
     return true;
   }
 }

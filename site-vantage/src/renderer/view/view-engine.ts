@@ -1,6 +1,7 @@
 // WebGL・シーン・カメラ・描く時機(詳細設計 §1.5)。変化があったときと動きの間だけ描く。
 // シーンはサイト座標のまま置き、camera.up を +z にする。色の管理は切り、点の色をそのまま出す。
-import { Color, ColorManagement, LinearSRGBColorSpace, PerspectiveCamera, Scene, WebGLRenderer, type OrthographicCamera } from 'three';
+import { Color, ColorManagement, LinearSRGBColorSpace, PerspectiveCamera, Scene, WebGLRenderer, type Object3D, type OrthographicCamera } from 'three';
+import { CloudEdlPass } from './cloud-edl.ts';
 import type { Box3 } from '../../shared/node-box.ts';
 import { createPlanCamera, writePlanCamera, type PlanView } from './plan-camera.ts';
 
@@ -122,6 +123,8 @@ export class ViewEngine {
   readonly #resized = new Set<() => void>();
   readonly #contextLost = new Set<() => void>();
   readonly #contextRestored = new Set<() => void>();
+  /** 描き方(エッジの強調を掛けている間は 3 段。詳細設計 §47.5)。 */
+  readonly #edl = new CloudEdlPass();
 
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
@@ -130,7 +133,7 @@ export class ViewEngine {
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.#frames = new FrameScheduler(
       { request: (callback) => requestAnimationFrame(callback), cancel: (handle) => cancelAnimationFrame(handle) },
-      () => this.renderer.render(this.scene, this.cameras.activeCamera),
+      () => this.#edl.render(this.renderer, this.scene, this.cameras.activeCamera),
     );
     // コンテキストが戻ったら描き直す(three がバッファを載せ直す)。
     canvas.addEventListener('webglcontextrestored', () => {
@@ -203,6 +206,17 @@ export class ViewEngine {
     this.requestRender();
   }
 
+  /** エッジの強調を掛ける点群の根(シーンの直下の子。null で切る。詳細設計 §47.5)。 */
+  setEdl(cloud: Object3D | null): void {
+    this.#edl.setEdl(cloud);
+    this.requestRender();
+  }
+
+  /** エッジの強調を掛けているか。 */
+  get edl(): boolean {
+    return this.#edl.edl;
+  }
+
   /** 描く前に呼ぶ関数(真を返す間は次のフレームも描く)。 */
   onBeforeRender(fn: (now: number) => boolean): () => void {
     return this.#frames.onBeforeRender(fn);
@@ -225,6 +239,7 @@ export class ViewEngine {
   dispose(): void {
     this.#frames.dispose();
     this.#resize.disconnect();
+    this.#edl.dispose();
     this.renderer.dispose();
   }
 }

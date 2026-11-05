@@ -27,7 +27,9 @@ import { pickPlate, type ScreenPlate } from './plate-pick.ts';
 import { flyCamera, type FlyTarget } from './plate-fly.ts';
 import { POI_OCCLUDE_BIAS_M, POI_STATE, PoiLayer } from './poi-layer.ts';
 import { pickPoi, poiBox, poiFocusView, projectPois, type ScreenPoi } from './poi-pick.ts';
-import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitPointsView, fitSphereView, fitView, moveSpeed, panDepth, unionBoxes } from './site-fit.ts';
+import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitPointsView, fitSphereView, fitView, moveSpeed, panDepth, rangeFar, unionBoxes } from './site-fit.ts';
+import { DEFAULT_CLOUD_QUALITY, POINT_COLOR_MODE_DEFAULT, type CloudQualitySettings, type PointColorMode } from '../../shared/cloud-display.ts';
+import type { CloudDisplayProbe } from '../../shared/test-probe.ts';
 import type { ViewEngine } from './view-engine.ts';
 import type { VolumeLayer } from './volume-layer.ts';
 
@@ -49,7 +51,17 @@ export type PoiPointerEvent = { readonly kind: 'hover'; readonly id: number | nu
 export type ViewEnginePort = Pick<
   ViewEngine,
   'scene' | 'camera' | 'activeCamera' | 'setPlan' | 'width' | 'height' | 'pixelRatio' | 'requestRender' | 'onBeforeRender' | 'beforeEachRender' | 'onResize' | 'onContextLost' | 'onContextRestored' | 'setBackground' | 'dispose'
->;
+> &
+  Partial<Pick<ViewEngine, 'setEdl'>>;
+
+/** 点群の表示の設定のうち描き方に効くもの(詳細設計 §47.6)。 */
+export interface CloudDisplay {
+  readonly colorMode: PointColorMode;
+  /** 不透明度(1 で不透明)。 */
+  readonly opacity: number;
+  readonly edl: boolean;
+  readonly quality: CloudQualitySettings;
+}
 
 /** 計測の配線に要るもの(詳細設計 §13.10)。無ければ計測を持たない。 */
 export interface SiteMeasureDeps {
@@ -174,6 +186,11 @@ export class SiteViewController {
   readonly #off: (() => void)[] = [];
   /** カメラの種類(ナビゲータが視点を持つ前に受けた種類も覚える。詳細設計 §12.7.2)。 */
   #cameraKind: CameraKind = 'firstPerson';
+  /** 点群の表示の設定(詳細設計 §47.6)と、ViewEngine へエッジの強調を渡しているか。 */
+  #display: CloudDisplay = { colorMode: POINT_COLOR_MODE_DEFAULT, opacity: 1, edl: false, quality: DEFAULT_CLOUD_QUALITY };
+  #edlOn = false;
+  /** 遠い面に範囲を当てているか(試験の口)。 */
+  #rangeApplied = false;
   /** オービットへ入る前の一人称の視点(サイトを替えると捨てる)。 */
   #firstPersonMemo: CloudCamera | null = null;
   /** 天井の高さ(除いていなければ null)。 */
@@ -526,6 +543,7 @@ export class SiteViewController {
   setCamera(kind: CameraKind, animate: boolean): void {
     if (kind === this.#cameraKind) return;
     this.#cameraKind = kind;
+    this.#updateFar();
     const state = this.navigator.state;
     const site = this.view.bounds();
     if (state === null || site === null) return;
@@ -566,7 +584,7 @@ export class SiteViewController {
   }
 
   /** サイトを替える(空の列で閉じる)。視点は次のサイトの準備が届いたら収める。覚えた一人称の視点を捨てる。 */
-  setDatasets(ids: readonly number[]): void {
+  setDatasets(ids: readonly number[], colors?: ReadonlyMap<number, string>): void {
     if (this.#planOn || this.#overlay !== null) this.endMeasure();
     this.#beforeMeasure = null;
     this.measure?.stop();
@@ -575,7 +593,7 @@ export class SiteViewController {
     this.navigator.clear();
     this.#firstPersonMemo = null;
     this.#userMoved = false;
-    this.view.setDatasets(ids);
+    this.view.setDatasets(ids, colors);
     this.#drawPois();
   }
 
@@ -724,6 +742,43 @@ export class SiteViewController {
     this.#engine.setBackground(color);
   }
 
+  /**
+   * 点群の表示の設定(詳細設計 §47.6): 点の色・不透明度・段の上限と最小ノードサイズを CloudView へ、エッジの強調を不透明のときだけ ViewEngine へ渡し、
+   * 範囲を遠い面へ当てる。詳細度・最小ノードサイズ・範囲が変わったら選び直し、他は描き直すだけ。
+   */
+  setCloudDisplay(d: CloudDisplay): void {
+    const prev = this.#display;
+    this.#display = d;
+    this.view.setColorMode(d.colorMode);
+    this.view.setPointOpacity(d.opacity);
+    const edl = d.edl && d.opacity === 1;
+    if (edl !== this.#edlOn) this.#engine.setEdl?.(edl ? this.view.root : null);
+    this.#edlOn = edl;
+    this.view.setLodLimits({ maxDepth: d.quality.maxDepth, minNodePixels: d.quality.minNodePixels });
+    const q = prev.quality;
+    if (q.maxDepth !== d.quality.maxDepth || q.minNodePixels !== d.quality.minNodePixels || q.range !== d.quality.range) {
+      this.#updateFar();
+      this.reselectNow();
+    } else this.#engine.requestRender();
+  }
+
+  /** 点群の表示の設定の試験の口(詳細設計 §47.6)。 */
+  cloudDisplayProbe(): CloudDisplayProbe {
+    return {
+      colorMode: this.#display.colorMode,
+      datasetColors: [...this.view.datasetColors].map(([id, rgb]) => ({ id, rgb: [...rgb] })),
+      opacity: this.#display.opacity,
+      translucent: this.view.translucentNodes,
+      edl: this.#edlOn,
+      maxDepth: this.view.lodLimits.maxDepth,
+      minNodePixels: this.view.lodLimits.minNodePixels,
+      range: this.#display.quality.range,
+      rangeApplied: this.#rangeApplied,
+      far: this.#engine.camera.far,
+      maxSelectedDepth: this.view.maxSelectedDepth,
+    };
+  }
+
   /** 読めていないノードを読み直す。 */
   retryFailed(): void {
     this.view.retryFailed();
@@ -745,7 +800,12 @@ export class SiteViewController {
     const models = this.#model3d?.bounds() ?? null;
     const box = unionBoxes([this.view.bounds(), this.#poiBox, models].filter((b): b is Box3 => b !== null));
     camera.near = FIT_NEAR_M;
-    camera.far = box === null || cam === null ? DEFAULT_FAR_M : farPlane(cam.position, box);
+    const far = box === null || cam === null ? DEFAULT_FAR_M : farPlane(cam.position, box);
+    // 範囲(詳細設計 §47.6): 一人称の間だけ、視点からサイトの箱までの距離 + 範囲 で遠い面を切る。
+    const site = this.view.bounds();
+    const ranged = this.#cameraKind === 'firstPerson' && cam !== null && site !== null ? rangeFar(cam.position, site, this.#display.quality.range) : Infinity;
+    this.#rangeApplied = ranged < far;
+    camera.far = Math.min(far, ranged);
     camera.updateProjectionMatrix();
   }
 
