@@ -66,3 +66,25 @@ mmview2 の POIツール(docs/features/poi-tools。POI 一覧・位置登録モ�
 - 書き込みの口(`POST`・`PUT` の `pois`、`DELETE` の `pois/{id}`)は本物へ投げていない。形は mkr2poi(`srv/images/mkr2poi/processpano.py`)と mmview2(`carryin-route/route-model.service.ts` の削除)の使い方にそろえ、偽 IVION で試した。設計書(要件 §6.26.1・機能設計 §26.3)に「本物で未確認」と書いた。
 - E2E の FT-1911(`e2e/kke.spec.ts`)で、一覧(35 件。内部の POI と位置未登録の POI を除いた数)・エクスポート・一括編集の権限の選択肢(公開・Admin・-Editor・- -Viewer・- -PartnerSharedPOIEditor)を本物で確かめた。削除・配置・インポート・更新は押していない。
 - 確かめは `POST /api/auth/generate_tokens` で取ったトークンで読み取りの GET だけを投げた(トークンは出力していない)。
+
+### 4.2. 取り込み
+
+- origin/site-vantage(右パネルの分割 07c11cc47)を取り込んだ。「POI を表示」を POIツールへ移したので、残る操作の無くなった「設定」の区画を除いた(機能設計 §21.11 の予定どおり)。`settings-panel.ts` を削除し、`right-sections.ts` の `settings`・右ツールバーの下段(キャッシュだけになった)・辞書の区画の名前と見出しを除いた。覚えた `settings` は既定の区画(表示)で開く。右ツールバーの要件・設計・試験仕様の該当の記述と試験を合わせた。
+
+### 4.3. 試験の結果(2026-11-05)
+
+- vitest の全件(取り込みの後): 5,360 件のうち 5,358 件が合格。落ちた 2 件は worktree で必ず落ちる UT-2394・UT-2784。足した 37 件(UT-3400〜3461)は全件合格。取り込みの前の回では UT-18 が 1 回落ち、単独では合格。
+- 型チェック(`npm run typecheck`・`tsc -p e2e/tsconfig.json`)は 0 件。`npm run build` は成功。
+- E2E(偽 IVION、取り込みの後): `e2e/poi-tools.spec.ts`(4 本。FT-1900〜1910)と `e2e/right-toolbar.spec.ts`(5 本)の 9 本が合格。ユーザーの指示(主なケースだけでよい)で、広い回帰は取り込みの後には流していない。取り込みの前に流した広い回帰では 146 本のうち 78 本まで進み、落ちたのは ft-failure の 6 本(FT-71・77・82・85・87・88。CSP・公開の口の数・多重起動などの前からの食い違いで、この変更と関係しない)と fake-ivion の 1 本(差し替えの drop の記録。この変更と関係しない)。
+- 本物の確かめ: `e2e/kke.spec.ts` の FT-1911 が合格(取り込みの前)。スクリーンショットは `temp/site-vantage-ft-shots/FT-1911/`。
+- 文書の検査: check_docs_yaml・check_unit_test_ids・check_design_refs・check_code_refs・check_code_doc_refs・check_doc_links・check_i18n_key_refs・check_test_env_features・check_test_results は 0 件。check_spec_source_paths の 6 件は ng-apps の spec(worktree の ng-apps に node_modules が無い)で、この変更と関係しない。
+
+### 4.4. 残りの作業
+
+- 6 区分(一覧・位置登録・インポート・エクスポート・POIリンク書出し・一括編集)はすべて実装した。未着手の区分は無い。
+- 実物レビュー。
+- 取り込みの後の広い E2E の回帰(ユーザーの指示で省いた)と、取り込みの後の FT-1911 の流し直し。
+- 書き込みの口(POST・PUT・DELETE の pois)の本物での確認(本物は読み取りだけの方針のため未確認)。
+- 機能試験・単体試験の結果ファイルへの記録(試験実行者の担当)、`INDEX.md` の再生成。
+- フェーズ 7(総合試験仕様・Codex レビュー・異常系と負荷)。
+- 左パネルの POI 一覧の削除は site-vantage-left-toolbar の担当(この枝では残している。e2e/poi.spec.ts は左の一覧を使ったまま)。
