@@ -106,6 +106,7 @@ test('FT-73 データセットの一覧の失敗でサイトの選択を保ち�
   const app = await fresh('FT-73');
   const s = fake!.inject({ path: '/api/site/101/datasets', action: { type: 'status', status: 500 } });
   await app.openSite('Alpha 現場');
+  await app.openLeftSection('dataset');
   await app.testId('datasets-error').waitFor();
   const a = { err: await app.testId('datasets-error').innerText(), retry: await app.testId('datasets-retry').count(), sel: await app.page.locator('[data-testid=site-row].selected').innerText(), title: await app.testId('top-title').innerText() };
   s.remove();
@@ -133,6 +134,7 @@ test('FT-74 署名付き URL・metadata・階層の根の失敗はその行だ�
     const app = await fresh(`FT-74-${k}`);
     const s = fake!.inject(rule);
     await app.openSite('Alpha 現場');
+    await app.openLeftSection('dataset');
     await app.testId('dataset-retry').waitFor();
     await app.waitSettled();
     const a = { row: await app.testId('dataset-row').filter({ has: app.testId('dataset-retry') }).innerText(), retries: await app.testId('dataset-retry').count(), nRed: await N(app, RED), nGreen: await N(app, GREEN), head: await head(app), signed: fake!.records.filter((r) => r.dataset === 'D2' && r.subPath.endsWith('/signed/url')).length, hier: fake!.records.filter((r) => r.dataset === 'D2' && r.file === 'hierarchy.bin').length };
@@ -216,6 +218,7 @@ test('FT-76 Range の契約違反は受信を打ち切ってノードの失敗�
   const app = await fresh('FT-76-hier');
   fake!.inject({ dataset: 'D1', file: 'hierarchy.bin', action: { type: 'full200' } });
   await app.openSite('Alpha 現場');
+  await app.openLeftSection('dataset');
   await app.testId('dataset-retry').waitFor();
   await app.waitSettled();
   const h = { row: await app.testId('dataset-row').filter({ has: app.testId('dataset-retry') }).innerText(), hier: fake!.records.filter((r) => r.dataset === 'D1' && r.file === 'hierarchy.bin').length, nGreen: await N(app, GREEN), nRed: await N(app, RED) };
@@ -282,6 +285,7 @@ test('FT-78 許されない署名付き URL の先は通信せずに拒み、そ
     const app = await fresh(`FT-78-${k}`);
     fake!.setSignedUrlResponse('iv', 'D2', { url });
     await app.openSite('Alpha 現場');
+    await app.openLeftSection('dataset');
     await app.testId('dataset-retry').waitFor();
     await app.waitSettled();
     out[k] = { row: await app.testId('dataset-row').filter({ has: app.testId('dataset-retry') }).innerText(), title: await app.testId('dataset-row').filter({ has: app.testId('dataset-retry') }).locator('.label').getAttribute('title'), cdn: cdn.records.length, blocked: await app.blocked(), nRed: await N(app, RED) };
@@ -290,6 +294,7 @@ test('FT-78 許されない署名付き URL の先は通信せずに拒み、そ
   const b0 = await app.blocked();
   fake!.inject({ dataset: 'D2', layer: 'cloud', file: 'metadata.json', action: { type: 'redirect', location: `http://127.0.0.1:${cdn.port}/x` } });
   await app.openSite('Alpha 現場');
+  await app.openLeftSection('dataset');
   await app.testId('dataset-retry').waitFor();
   await app.waitSettled();
   out['redirect'] = { row: await app.testId('dataset-row').filter({ has: app.testId('dataset-retry') }).innerText(), cdn: cdn.records.length, blocked: (await app.blocked()) - b0, nRed: await N(app, RED) };
@@ -331,6 +336,7 @@ test('FT-79 同じ失敗を 1 つにまとめて件数だけ更新し、操作�
   await app.testId('theme').click();
   await app.testId('point-size-mode').selectOption('fixed');
   await app.testId('point-size').fill('4');
+  await app.openLeftSection('dataset');
   await app.testId('dataset-row').filter({ hasText: 'green' }).getByTestId('dataset-toggle').uncheck();
   const g0 = await N(app, GREEN);
   await wheel(app, 2);

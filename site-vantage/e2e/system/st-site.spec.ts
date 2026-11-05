@@ -114,8 +114,10 @@ test('ST-22 データセットごとに点群を出す・消すを切り替え�
   await app.openSite('S-A');
   await app.waitSettled();
   const head0 = await datasetsHead(app);
+  await app.openLeftSection('dataset');
   const toggles = await app.testId('dataset-toggle').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).checked));
   const c0 = await counts(app, { r: S_RED });
+  await app.openLeftSection('dataset');
   await rowByLabel(app, 'sa-red').getByTestId('dataset-toggle').click();
   await sleep(500);
   const head1 = await datasetsHead(app);
@@ -124,6 +126,7 @@ test('ST-22 データセットごとに点群を出す・消すを切り替え�
   await keepMoving(app, 6_000);
   await sleep(1000);
   const d1While = octreeOf(f.records.slice(mark), 'D1').length;
+  await app.openLeftSection('dataset');
   await rowByLabel(app, 'sa-red').getByTestId('dataset-toggle').click();
   await expect.poll(async () => (await counts(app!, { r: S_RED })).r, { timeout: 60_000 }).toBeGreaterThan(0);
   await app.shot('re-shown');
@@ -319,6 +322,7 @@ test('ST-27 データセットの 1 つが遅い・失敗するサイトでも�
   const red2 = colorPixels(s2.image, S_RED, s2.exclude).bounds;
   const green2 = colorPixels(s2.image, S_GREEN, s2.exclude).bounds;
   await app.shot('both');
+  await app.openLeftSection('dataset');
   await expect(rowByLabel(app, 'sa-blue').getByTestId('dataset-retry')).toBeVisible();
   // 選び直して動かす。
   await app.openSite('S-B');
@@ -330,6 +334,7 @@ test('ST-27 データセットの 1 つが遅い・失敗するサイトでも�
   const m1 = await app.canvasShot();
   const mRed1 = colorPixels(m1.image, S_RED, m1.exclude).bounds;
   await expect.poll(async () => (await counts(app!, { g: S_GREEN })).g, { timeout: 60_000 }).toBeGreaterThanOrEqual(0);
+  await app.openLeftSection('dataset');
   await expect(rowByLabel(app, 'sa-green').getByTestId('dataset-toggle')).toBeVisible({ timeout: 60_000 });
   await expect(rowByLabel(app, 'sa-green')).not.toContainText('準備中', { timeout: 60_000 });
   await sleep(3000);
@@ -485,6 +490,7 @@ test('ST-30 IVION で非表示にした点が描かれず、可視性の情報�
   await app.waitSettled();
   const only = async (label: string): Promise<number> => {
     for (const l of ['v1', 'v2', 'v3']) {
+      await app!.openLeftSection('dataset');
       const box = rowByLabel(app!, l).getByTestId('dataset-toggle');
       if ((await box.isChecked()) !== (l === label)) await box.click();
     }
@@ -536,6 +542,7 @@ test('ST-31 可視性の情報を読めなかった部分の点が描かれず�
   await app.openSite('S-A');
   await waitFirstPoint(app);
   await app.openSite('S-V');
+  await app.openLeftSection('dataset');
   await expect(rowByLabel(app, 'v3').getByTestId('dataset-retry')).toBeVisible({ timeout: 60_000 });
   await app.waitSettled();
   const blueMeta = (await counts(app, { b: S_BLUE, m: S_MAGENTA }));
@@ -741,6 +748,7 @@ test('ST-34 初期視点と全体を表示で、対象のデータセットの�
   await app.testId('view-fit').click();
   await app.waitSettled();
   const fit = await s('fit');
+  await app.openLeftSection('dataset');
   await rowByLabel(app, 'sa-red').getByTestId('dataset-toggle').click();
   await app.testId('view-fit').click();
   await app.waitSettled();

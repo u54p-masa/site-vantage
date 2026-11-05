@@ -266,6 +266,7 @@ test('FT-80 主要な流れと失敗を通してトークン・署名付き URL�
   const s1 = fake.inject({ dataset: 'D2', path: '/api/site/101/storage', action: { type: 'status', status: 500 } });
   await app.openSite('Beta 倉庫');
   await app.openSite('Alpha 現場');
+  await app.openLeftSection('dataset');
   await app.testId('dataset-retry').waitFor();
   s1.remove();
   const s2 = fake.inject({ dataset: 'D1', file: 'octree.bin', node: 'r0', action: { type: 'status', status: 503 } });

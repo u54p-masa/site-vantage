@@ -200,6 +200,7 @@ test('ST-P3 参考値: 読み込みの間の操作の反映(ソフトウェア�
   for (let k = 0; k < 5; k++) {
     await wheel(app, -120, 3);
     await drag(app, c.width * 0.05, 0, { steps: 5 });
+    await app.openLeftSection('dataset');
     const box = app.testId('dataset-row').filter({ hasText: 'sa-blue' }).getByTestId('dataset-toggle');
     const was = await box.isChecked();
     await reflect('dataset', () => box.click(), async () => (await box.isChecked()) !== was);

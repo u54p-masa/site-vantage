@@ -133,6 +133,7 @@ test('ST-37 左右のパネルを開閉し、下限と上限の間で幅を変�
   await app.openSite('S-C');
   await app.waitSettled();
   // 橙だけにする(格子が 2 枚重なるため)。
+  await app.openLeftSection('dataset');
   await app.testId('dataset-row').filter({ hasText: 'sc-lightblue' }).getByTestId('dataset-toggle').click();
   await app.testId('view-fit').click();
   await app.waitSettled();
@@ -447,6 +448,7 @@ test('ST-41 保存するものは再起動後に引き継がれ、選択と表�
   await app.closeRightPanel();
   await expect(app.testId('right-panel')).toHaveCount(0);
   await app.openSite('S-A');
+  await app.openLeftSection('dataset');
   await app.testId('dataset-row').filter({ hasText: 'sa-red' }).getByTestId('dataset-toggle').click();
   await sleep(1000);
   await app.close();
@@ -471,6 +473,7 @@ test('ST-41 保存するものは再起動後に引き継がれ、選択と表�
   const siteSelected = await app.page.locator('[data-testid=site-row].selected').count();
   await app.openSite('S-A');
   await expect(app.testId('dataset-toggle')).toHaveCount(3, { timeout: 60_000 });
+  await app.openLeftSection('dataset');
   const toggles = await app.testId('dataset-toggle').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).checked));
   observe('ST-41', { after, budget, size, siteSelectedAfterSelect: siteSelected, toggles, darkWanted });
   expect(after).toEqual({ instances: ['inst'], language: 'English', dark: darkWanted, leftWidth: 300, rightPanel: 0, selectedInstance: 0, guide: 1 });
