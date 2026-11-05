@@ -66,6 +66,8 @@ const bridge: SiteVantageBridge = {
   cacheCheck: (pinId) => ipcRenderer.invoke(CHANNELS.cacheCheck, pinId),
   cacheCancelPin: (pinId) => ipcRenderer.invoke(CHANNELS.cacheCancelPin, pinId),
   cacheUnpin: (pinId) => ipcRenderer.invoke(CHANNELS.cacheUnpin, pinId),
+  cacheUsage: () => ipcRenderer.invoke(CHANNELS.cacheUsage),
+  cacheDeleteScope: (request) => ipcRenderer.invoke(CHANNELS.cacheDeleteScope, request),
   onCacheChanged: (listener) => subscribe(CHANNELS.cacheChanged, isCacheView, listener),
   onConnectivityChanged: (listener) => subscribe(CHANNELS.connectivityChanged, isConnectivityChanged, listener),
 

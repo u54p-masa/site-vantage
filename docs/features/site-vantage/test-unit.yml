@@ -182,4 +182,5 @@ meta:
     - test-unit/package-linux.yml       # Ubuntu 向けの実行形式: Linux の設定・起動の包み・AppImage と .deb の確かめ・導入先の既定(帯は UT-3900〜UT-3949 / UT-W2900〜UT-W2919)
     - test-unit/poi-tools.yml           # 右パネルの POIツール: 口の検証・main の書き込みとファイル・一覧と表とシートの純関数・サービス・部品の原文と辞書(帯は UT-3400〜UT-3499 / UT-W2000〜UT-W2099)
     - test-unit/pano-wipe.yml           # パノラマの切り替わりの演出: イージング・割合・円の純関数(帯は UT-4100〜UT-4119)
+    - test-unit/cache-delete.yml        # キャッシュのインスタンス単位・サイト単位の削除: 口の検証とキーの読み・DiskCache と CacheService の削除・Backend・renderer の純関数とサービス・部品の原文と辞書(帯は UT-4500〜UT-4599)
     - test-unit/poi-jump.yml            # POI のダブルクリックで見えるパノラマへ移る: 遮りの判定と選ぶ純関数・移る段取り・受け口の原文と辞書(帯は UT-4900〜UT-4949)

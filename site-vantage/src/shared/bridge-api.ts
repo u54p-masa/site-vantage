@@ -2,7 +2,7 @@
 // shared は Node も electron も import しない。
 import { parseCropPatch, type CropPatch, type CropRow } from './crop.ts';
 import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './dollhouse.ts';
-import { CACHE_LIMITS, type CacheKind, type CacheView, isCacheLimit } from './cache-api.ts';
+import { CACHE_LIMITS, type CacheDeleteRequest, type CacheDeleteResult, type CacheKind, type CacheSiteUsage, type CacheView, isCacheLimit } from './cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
 import { type AiBridge, type AiLabelSettings, DEFAULT_AI_LABEL_SETTINGS, parseAiLabelPatch } from './ai-api.ts';
 import { type BimBridge, type BimSettings, type BimSettingsPatch, DEFAULT_BIM_SETTINGS, parseBimSettingsPatch } from './bim-api.ts';
@@ -54,6 +54,8 @@ export const CHANNELS = {
   cacheCheck: 'cache:check',
   cacheCancelPin: 'cache:cancel-pin',
   cacheUnpin: 'cache:unpin',
+  cacheUsage: 'cache:usage',
+  cacheDeleteScope: 'cache:delete-scope',
   cacheChanged: 'cache:changed',
   connectivityChanged: 'connectivity:changed',
 } as const;
@@ -684,6 +686,10 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   cacheCheck(pinId: string): Promise<Result<void>>;
   cacheCancelPin(pinId: string): Promise<Result<void>>;
   cacheUnpin(pinId: string): Promise<Result<void>>;
+  /** サイトごとのキャッシュの大きさ(詳細設計 §35.2)。 */
+  cacheUsage(): Promise<Result<readonly CacheSiteUsage[]>>;
+  /** インスタンス単位(siteId が null)・サイト単位のキャッシュの削除(詳細設計 §35.2)。 */
+  cacheDeleteScope(request: CacheDeleteRequest): Promise<Result<CacheDeleteResult>>;
   /** 戻りの関数で解除する。 */
   onCacheChanged(listener: (view: CacheView) => void): () => void;
   /** 戻りの関数で解除する。 */

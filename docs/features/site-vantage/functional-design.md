@@ -37,6 +37,7 @@ updated: 2026-11-05
 | 28. Ubuntu 向けの実行形式 | [functional-design/linux-package.md](functional-design/linux-package.md) |
 | 26. 右パネルの POIツール | [functional-design/poi-tools.md](functional-design/poi-tools.md) |
 | 31. パノラマの切り替わりの演出 | [functional-design/pano-wipe.md](functional-design/pano-wipe.md) |
+| 35. キャッシュのインスタンス単位・サイト単位の削除 | [functional-design/cache-delete.md](functional-design/cache-delete.md) |
 | 39. POI のダブルクリックで見えるパノラマへ移る | [functional-design/poi-jump.md](functional-design/poi-jump.md) |
 
 ## 1. アーキテクチャ設計

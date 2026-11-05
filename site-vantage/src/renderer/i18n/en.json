@@ -271,7 +271,23 @@
       "pano": "Panoramas {done} / {total} GB · {doneCount} / {totalCount} images",
       "separator": " · "
     },
-    "reasonResponse": "an IVION response was too large"
+    "reasonResponse": "an IVION response was too large",
+    "delete": {
+      "menu": "Delete cache",
+      "title": "Delete cache",
+      "targetInstance": "Target: all sites of {instance}",
+      "targetSite": "Target: {site} ({instance})",
+      "size": "Size to delete: {size}",
+      "pins": "Pinned sites: {count} ({size})",
+      "keepPins": "Keep pinned data",
+      "closesOffline": "The site open offline will be closed.",
+      "keepsUserData": "Plates, AI labels, 3D models, measurements and other data are not deleted.",
+      "confirm": "Delete",
+      "progress": "Deleting {done} / {total}",
+      "done": "Deleted {size}.",
+      "failed": "Could not delete. {reason}",
+      "close": "Close"
+    }
   },
   "offline": {
     "badge": "Offline",

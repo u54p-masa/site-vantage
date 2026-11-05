@@ -32,6 +32,7 @@ updated: 2026-11-04
 | [`test-functional/left-toolbar.yml`](test-functional/left-toolbar.yml) | 左パネルの左ツールバー(正常系) | FT-1800〜FT-1849 |
 | [`test-functional/poi-tools.yml`](test-functional/poi-tools.yml) | 右パネルの POIツール(正常系) | FT-1900〜FT-1949 |
 | [`test-functional/pano-wipe.yml`](test-functional/pano-wipe.yml) | パノラマの切り替わりの演出(正常系の基本) | FT-2100〜FT-2109 |
+| [`test-functional/cache-delete.yml`](test-functional/cache-delete.yml) | キャッシュのインスタンス単位・サイト単位の削除(正常系の基本) | FT-2300〜FT-2349 |
 | [`test-functional/poi-jump.yml`](test-functional/poi-jump.yml) | POI のダブルクリックで見えるパノラマへ移る(正常系の基本) | FT-2500〜FT-2509 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。

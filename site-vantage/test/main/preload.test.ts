@@ -213,9 +213,12 @@ describe('preload', () => {
     await bridge.cacheCheck('p');
     await bridge.cacheCancelPin('p');
     await bridge.cacheUnpin('p');
+    await bridge.cacheUsage();
+    await bridge.cacheDeleteScope({ instanceId: 'i', siteId: 1, keepPins: true });
     const eventChannels: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(Object.values(CHANNELS).filter((c) => !eventChannels.includes(c)));
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cachePin, 3, true);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.cacheDeleteScope, { instanceId: 'i', siteId: 1, keepPins: true });
     expect(invoke).toHaveBeenCalledWith(CHANNELS.volumeSave, 1, save);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.volumeLoad, 1, 'r');
     expect(invoke).toHaveBeenCalledWith(CHANNELS.datasetOpen, 1, 2);
