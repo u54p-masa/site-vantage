@@ -858,6 +858,7 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const cloudQuality = parseCloudQualityPatch(v['cloudQuality']);
     if (cloudQuality === null) return null;
     out.cloudQuality = cloudQuality;
+  }
   if (v['markerOcclusion'] !== undefined) {
     if (typeof v['markerOcclusion'] !== 'boolean') return null;
     out.markerOcclusion = v['markerOcclusion'];

@@ -37,6 +37,8 @@ export interface SharedCloudUniforms {
   readonly uColorMode: IUniform<number>;
   /** 点の不透明度(1 で不透明)。 */
   readonly uOpacity: IUniform<number>;
+  /** 範囲で点を描かない奥行き(m。透視だけ。0 以下は切らない。詳細設計 §47.6)。 */
+  readonly uRangeFar: IUniform<number>;
 }
 
 /** 点の色の選び方 → uColorMode の値。 */
@@ -67,6 +69,7 @@ export function createSharedUniforms(): SharedCloudUniforms {
     uViewportHeight: { value: 1 },
     uColorMode: { value: CLOUD_COLOR_MODE.rgb },
     uOpacity: { value: 1 },
+    uRangeFar: { value: 0 },
   };
 }
 
@@ -85,6 +88,7 @@ uniform float uAttenuatedSize;
 uniform float uViewportHeight;
 uniform int uColorMode;
 uniform vec3 uDatasetColor;
+uniform float uRangeFar;
 varying vec3 vColor;
 void main() {
   vColor = uColorMode == 1 ? uDatasetColor : color;
@@ -109,6 +113,12 @@ void main() {
       gl_PointSize = 0.0;
       return;
     }
+  }
+  if (uRangeFar > 0.0 && projectionMatrix[3][3] != 1.0 && -mvPosition.z > uRangeFar) {
+    // 範囲より奥(一人称の透視だけ): クロップの外と同じく描かない。
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 0.0;
+    return;
   }
   gl_Position = projectionMatrix * mvPosition;
   if (uAttenuated && projectionMatrix[3][3] != 1.0) {

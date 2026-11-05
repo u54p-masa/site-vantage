@@ -63,7 +63,7 @@ describe('site.service', () => {
     await flush();
     await h.s.openSite(SITE);
     await flush();
-    expect(h.view.setDatasets).toHaveBeenLastCalledWith([1]);
+    expect(h.view.setDatasets).toHaveBeenLastCalledWith([1], expect.any(Map));
     expect(h.api.datasetOpen).toHaveBeenCalledWith(1, 1);
     expect(h.view.addPrepared).toHaveBeenCalledTimes(1);
     expect(h.s.datasets()).toEqual([
@@ -218,7 +218,7 @@ describe('site.service', () => {
     h.s.detachView();
     const view = { setDatasets: vi.fn(), addPrepared: vi.fn(), setHidden: vi.fn(), retryFailed: vi.fn(), dropDataset: vi.fn() } satisfies SiteViewPort;
     h.s.attachView(view);
-    expect(view.setDatasets).toHaveBeenCalledWith([1]);
+    expect(view.setDatasets).toHaveBeenCalledWith([1], expect.any(Map));
     expect(view.addPrepared).toHaveBeenCalledTimes(1);
   });
 });

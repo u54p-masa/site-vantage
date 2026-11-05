@@ -776,7 +776,7 @@ export class SiteViewController {
       minNodePixels: this.view.lodLimits.minNodePixels,
       range: this.#display.quality.range,
       rangeApplied: this.#rangeApplied,
-      far: this.#engine.camera.far,
+      far: this.view.rangeFar ?? this.#engine.camera.far,
       maxSelectedDepth: this.view.maxSelectedDepth,
     };
   }
@@ -802,13 +802,13 @@ export class SiteViewController {
     const models = this.#model3d?.bounds() ?? null;
     const box = unionBoxes([this.view.bounds(), this.#poiBox, models].filter((b): b is Box3 => b !== null));
     camera.near = FIT_NEAR_M;
-    const far = box === null || cam === null ? DEFAULT_FAR_M : farPlane(cam.position, box);
-    // 範囲(詳細設計 §47.6): 一人称の間だけ、視点からサイトの箱までの距離 + 範囲 で遠い面を切る。
-    const site = this.view.bounds();
-    const ranged = this.#cameraKind === 'firstPerson' && cam !== null && site !== null ? rangeFar(cam.position, site, this.#display.quality.range) : Infinity;
-    this.#rangeApplied = ranged < far;
-    camera.far = Math.min(far, ranged);
+    camera.far = box === null || cam === null ? DEFAULT_FAR_M : farPlane(cam.position, box);
     camera.updateProjectionMatrix();
+    // 範囲(詳細設計 §47.6): 一人称の間だけ、視点からサイトの箱までの距離 + 範囲 より奥の点群を描かない(遠い面・POI・3D モデルは変えない)。
+    const site = this.view.bounds();
+    const ranged = this.#cameraKind === 'firstPerson' && cam !== null && site !== null ? rangeFar(cam.position, site, this.#display.quality.range) : null;
+    this.#rangeApplied = ranged !== null && ranged < camera.far;
+    this.view.setRangeFar(this.#rangeApplied ? ranged : null);
   }
 
   /** 選び直しを求める(100 ms に 1 回まで)。 */

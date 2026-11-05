@@ -143,7 +143,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/cloud-display-view.test.ts
     implemented: true
     input: "深さ 3 の木、limits { maxDepth: 1, minNodePixels: 0 }・{ maxDepth: 12, minNodePixels: 0 }・{ maxDepth: 12, minNodePixels: 100000 }、LOD_LIMITS_DEFAULT"
-    expected: "段 0〜1 だけ、全段、根だけ、{ maxDepth: 8, minNodePixels: 50 }"
+    expected: "段 0〜1 だけ、全段、根だけ、{ maxDepth: 8, minNodePixels: 50 }。maxDistance より遠いノードは選ばない"
 
   - id: UT-5911
     type: whitebox
@@ -160,7 +160,7 @@ cases:
 
   - id: UT-5912
     type: whitebox
-    title: "CloudView は setColorMode で共有の値を書き、setDatasets の色の表をノードの材質へ渡し、setPointOpacity を載っているノードと後で作るノードに当てる"
+    title: "CloudView は setColorMode で共有の値を書き、setDatasets の色の表をノードの材質へ渡し、setPointOpacity を載っているノードと後で作るノードに当て、段の上限と範囲を select へ渡す"
     origin: agent
     status: active
     priority: high
@@ -199,16 +199,16 @@ cases:
 
   - id: UT-5915
     type: whitebox
-    title: "SiteViewController.setCloudDisplay の範囲は一人称の透視の遠い面だけを今の遠い面と範囲の小さいほうにし、オービットと平面図には当てず、表示クオリティが変わると選び直す"
+    title: "範囲は一人称の間だけ、視点からサイトの箱までの距離 + 範囲より奥の点群を切り(rangeFar・boxDistance)、オービットには当てず、遠い面は変えず、表示クオリティが変わると選び直す"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/site-view-controller.ts"
+    target: "src/renderer/view/site-view-controller.ts, src/renderer/view/site-fit.ts"
     design_ref: "detailed-design.md §47.6"
     spec_file: site-vantage/test/renderer/view/cloud-display-view.test.ts
     implemented: true
-    input: "サイトの箱 0〜400 m を開いた一人称、range 150、range 1000、オービットへ替えて range 150"
-    expected: "一人称は far 150・rangeApplied 真、1000 では今の遠い面、オービットは今の遠い面・rangeApplied 偽。詳細度を替えると選び直しを求める"
+    input: "boxDistance・rangeFar(箱の中・外)、サイトの箱 0〜400 m を開いた一人称で range 150・1000、箱の中の視点で range 150、オービットへ替える、詳細度 3"
+    expected: "箱の中は距離 0・外は最も近い面まで。遠い面は変わらない。箱の中の一人称は範囲の奥行き 150 で CloudView に渡り、オービットは当てない(null)。範囲・詳細度を替えると選び直しを求める"
 
   - id: UT-5916
     type: whitebox

@@ -1,6 +1,8 @@
-// データセットの節(機能設計 §2.4.4・§2.10)。
+// データセットの節(機能設計 §2.4.4・§2.10)。点の色がデータセットの色の間は行に色の見本を出す(機能設計 §47.2)。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { datasetColorOf } from '../../shared/cloud-display.ts';
 import { I18nService } from '../services/i18n.service.ts';
+import { SettingsService } from '../services/settings.service.ts';
 import { NoticeService } from '../services/notice.service.ts';
 import { NOTICE_DATASETS, SiteService } from '../services/site.service.ts';
 
@@ -16,7 +18,7 @@ import { NOTICE_DATASETS, SiteService } from '../services/site.service.ts';
       </div>
     }
     <ul class="rows" data-testid="dataset-list">
-      @for (d of site.datasets(); track d.id) {
+      @for (d of site.datasets(); track d.id; let i = $index) {
         <li class="row" data-testid="dataset-row" [class.unavailable]="d.state === 'unavailable'" [class.failed]="d.state === 'failed'">
           @if (d.state === 'unavailable') {
             <span class="dash" aria-hidden="true">−</span>
@@ -28,6 +30,9 @@ import { NOTICE_DATASETS, SiteService } from '../services/site.service.ts';
           } @else {
             <label class="check">
               <input type="checkbox" data-testid="dataset-toggle" [checked]="d.visible" (change)="toggle(d.id, $event)" />
+              @if (datasetColors()) {
+                <span class="swatch" data-testid="dataset-color" [style.background]="colorOf(i)" [title]="i18n.t('datasets.colorTitle')"></span>
+              }
               <span class="label">{{ d.label }}</span>
             </label>
             @if (d.state === 'preparing') {
@@ -50,6 +55,7 @@ import { NOTICE_DATASETS, SiteService } from '../services/site.service.ts';
     .label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .unavailable { color: var(--faint); }
     .failed { color: var(--state-danger-text); }
+    .swatch { flex: none; width: 10px; height: 10px; border: 1px solid var(--border); border-radius: 2px; }
     .progress { flex: none; font-size: 11px; color: var(--faint); }
   `,
 })
@@ -57,12 +63,19 @@ export class DatasetList {
   protected readonly i18n = inject(I18nService);
   protected readonly site = inject(SiteService);
   readonly #notices = inject(NoticeService);
+  readonly #settings = inject(SettingsService);
+  /** 点の色がデータセットの色か。 */
+  protected readonly datasetColors = computed(() => this.#settings.settings().pointColorMode === 'dataset');
   protected readonly failure = computed(() => this.#notices.of(NOTICE_DATASETS));
   protected readonly status = computed(() => {
     if (this.site.datasetsState() === 'loading') return this.i18n.t('datasets.loading');
     if (this.site.selectedSite() === null) return this.i18n.t('datasets.none');
     return this.site.datasetsState() === 'ready' && this.site.datasets().length === 0 ? this.i18n.t('datasets.empty') : null;
   });
+
+  protected colorOf(position: number): string {
+    return datasetColorOf(position);
+  }
 
   protected toggle(id: number, e: Event): void {
     this.site.setVisible(id, (e.target as HTMLInputElement).checked);

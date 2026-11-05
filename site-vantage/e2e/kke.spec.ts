@@ -440,3 +440,64 @@ test('FT-2703 実 IVION のサイト RVCテスト２で、すべてを入れる�
     await app?.cleanup();
   }
 });
+
+// 実 IVION の点群の表示の設定の見本(FT-3004。機能設計 §47、2026-11-05)。読み取りだけ。パスワードの環境変数が無ければ skip する。
+// 点の色・エッジの強調・点の透明度を替えると描画が変わることを見て、画面を残す(kke-cloud-settings の rgb・dataset・edl・transparency-50)。
+test('FT-3004 実 IVION のサイト RVCテスト２で点の色・エッジの強調・点の透明度を替えると描画が変わる', async () => {
+  test.setTimeout(10 * 60_000);
+  const account = kkeAccount();
+  test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
+  type Probe = { colorMode: string; datasetColors: unknown[]; opacity: number; edl: boolean };
+  let app: AppHandle | null = null;
+  try {
+    app = await launchApp({ caseId: 'kke-cloud-settings', loopback: false });
+    const a = app;
+    const probe = () => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { cloudDisplay(): Probe } }).__siteVantageTestRenderer.cloudDisplay());
+    const png = async () => decodePng(await a.testId('view-canvas').screenshot());
+    const changed = (x: { width: number; height: number; rgb: Uint8Array }, y: { rgb: Uint8Array }): number => {
+      let n = 0;
+      const all = x.width * x.height;
+      for (let i = 0; i < all; i++) if (Math.abs(x.rgb[i * 3]! - y.rgb[i * 3]!) + Math.abs(x.rgb[i * 3 + 1]! - y.rgb[i * 3 + 1]!) + Math.abs(x.rgb[i * 3 + 2]! - y.rgb[i * 3 + 2]!) > 30) n++;
+      return n / all;
+    };
+    await loginKke(a, account!);
+    await a.openSite(account!.site);
+    await expect.poll(() => a.drawnPoints(), { timeout: 300_000 }).toBeGreaterThan(0);
+    await a.page.waitForTimeout(45_000);
+    await a.openSection('display');
+    await a.shot('rgb');
+    const base = await png();
+    await a.testId('point-color-mode').selectOption('dataset');
+    await expect.poll(async () => (await probe()).colorMode).toBe('dataset');
+    await a.page.waitForTimeout(2_000);
+    const ds = await png();
+    await a.shot('dataset');
+    const p = await probe();
+    console.log(`kke-cloud-settings: データセットの色 ${p.datasetColors.length} 個・替わった画素 ${(changed(base, ds) * 100).toFixed(1)}%`);
+    expect(p.datasetColors.length).toBeGreaterThan(0);
+    expect(changed(base, ds)).toBeGreaterThan(0.02);
+    await a.testId('point-color-mode').selectOption('rgb');
+    await a.testId('cloud-edl').check();
+    await expect.poll(async () => (await probe()).edl).toBe(true);
+    await a.page.waitForTimeout(2_000);
+    const edl = await png();
+    await a.shot('edl');
+    console.log(`kke-cloud-settings: エッジの強調で替わった画素 ${(changed(base, edl) * 100).toFixed(1)}%`);
+    expect(changed(base, edl)).toBeGreaterThan(0.005);
+    await a.testId('cloud-edl').uncheck();
+    await a.testId('point-transparency-input').fill('50');
+    await a.testId('point-transparency-input').press('Tab');
+    await expect.poll(async () => (await probe()).opacity).toBe(0.5);
+    await a.page.waitForTimeout(2_000);
+    const tp = await png();
+    await a.shot('transparency-50');
+    console.log(`kke-cloud-settings: 透明度 50 で替わった画素 ${(changed(base, tp) * 100).toFixed(1)}%`);
+    expect(changed(base, tp)).toBeGreaterThan(0.02);
+    await a.testId('point-transparency-input').fill('0');
+    await a.testId('point-transparency-input').press('Tab');
+    expect(await a.blocked()).toBe(0);
+    expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
+  } finally {
+    await app?.cleanup();
+  }
+});

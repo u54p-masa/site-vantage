@@ -119,6 +119,7 @@ export class CloudView {
   #budget = 8_000_000;
   /** 段の上限と最小ノードサイズ(詳細設計 §47.4)。 */
   #limits: LodLimits = LOD_LIMITS_DEFAULT;
+  #rangeFar: number | null = null;
   /** データセットの色(ID → 各成分 0〜1。詳細設計 §47.4)。 */
   #datasetColors = new Map<number, [number, number, number]>();
   /** GPU へ載せる(描ける印を付ける)のを待つノード(来た順)と、印を付けたノードの鍵。 */
@@ -245,6 +246,16 @@ export class CloudView {
 
   get lodLimits(): LodLimits {
     return this.#limits;
+  }
+
+  /** 範囲の奥行き(m。null は切らない。詳細設計 §47.6): 点のシェーダの uRangeFar と LOD の距離の上限。選び直しは呼び手が行う。 */
+  setRangeFar(far: number | null): void {
+    this.#uniforms.uRangeFar.value = far ?? 0;
+    this.#rangeFar = far;
+  }
+
+  get rangeFar(): number | null {
+    return this.#rangeFar;
   }
 
   /** 点の色の選び方(共有の uniform を書き換えるだけ。選び直さない)。 */
@@ -536,7 +547,7 @@ export class CloudView {
   /** 選び直す(透視か平面図の平行投影のカメラ)。 */
   update(camera: PerspectiveCamera | OrthographicCamera, height: number): void {
     const trees = [...this.#trees.values()].filter((t) => !this.#hidden.has(t.dataset));
-    this.#selection = this.#selector.select({ camera, height }, trees, this.#budget, this.#cropOriented, this.#ceiling, this.#limits);
+    this.#selection = this.#selector.select({ camera, height }, trees, this.#budget, this.#cropOriented, this.#ceiling, this.#rangeFar === null || camera.type === 'OrthographicCamera' ? this.#limits : { ...this.#limits, maxDistance: this.#rangeFar });
     const selectedKeys = new Set(this.#selection.selected.map((s) => key(s.dataset, s.name)));
     this.#selectedKeys = selectedKeys;
     const proxyKeys = new Set(this.#selection.proxies.map((p) => key(p.dataset, p.name)));

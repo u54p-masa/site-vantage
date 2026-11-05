@@ -16,7 +16,7 @@
 | `src/renderer/view/cloud-edl.ts`(新) | エッジの強調の式(純関数)とシェーダ、描き方の `CloudEdlPass` |
 | `src/renderer/view/view-engine.ts` | 描くときに `CloudEdlPass` を通す。`setEdl(root | null)` |
 | `src/renderer/view/lod-selector.ts` | `select` に段の上限と最小ノードサイズ(`LodLimits`)を足す |
-| `src/renderer/view/cloud-view.ts` | `setColorMode`・`setDatasets(ids, colors)`・`setPointOpacity`・`setLodLimits` |
+| `src/renderer/view/cloud-view.ts` | `setColorMode`・`setDatasets(ids, colors)`・`setPointOpacity`・`setLodLimits`・`setRangeFar` |
 | `src/renderer/view/site-fit.ts` | 範囲の遠い面 `rangeFar`・箱までの距離 `boxDistance` |
 | `src/renderer/view/site-view-controller.ts` | `setCloudDisplay`(点の色・不透明度・エッジの強調・表示クオリティ)と範囲の遠い面、`setDatasets(ids, colors)`、試験の口 `cloudDisplayProbe` |
 | `src/renderer/services/site.service.ts` | `setDatasets` にデータセットの色の表を渡す |
@@ -122,9 +122,9 @@ cloudDisplayProbe(): CloudDisplayProbe;
 ```
 
 - `setCloudDisplay`: CloudView の `setColorMode`・`setPointOpacity`・`setLodLimits({ maxDepth, minNodePixels })` と、ViewEngine の `setEdl(d.edl && d.opacity === 1 ? 点群の根 : null)`。範囲を覚えて `#updateFar()`。詳細度・最小ノードサイズ・範囲が変わったら `reselectNow()`、他は `requestRender()`。
-- `#updateFar`: 今の遠い面 `far` を求めたあと、`#cameraKind === 'firstPerson'` なら `Math.min(far, rangeFar(視点, サイトの箱, range))`。`rangeFar` は `boxDistance(視点, 箱) + range`(箱の中は距離 0。`near + 1` を下回らない。`site-fit.ts` に置く純関数)。平面図は平行投影のカメラなので当たらない。`setCamera` でも呼び直す。
+- `#updateFar`: 今の遠い面は変えない。`#cameraKind === 'firstPerson'` なら `rangeFar(視点, サイトの箱, range)`(`boxDistance(視点, 箱) + range`。箱の中は距離 0。`near + 1` を下回らない。`site-fit.ts` の純関数)を求め、遠い面より近ければ CloudView の `setRangeFar(値)`、そうでなければ `setRangeFar(null)`。`setRangeFar` は共有の `uRangeFar`(頂点のシェーダが透視で `-mvPosition.z > uRangeFar` の点を描かない。0 は切らない)と、`LodSelector.select` の `limits.maxDistance`(透視で、外接球の中心までの距離 − 半径がこれより遠いノードを視野の外と同じく扱う)を置く。平面図は平行投影なので当たらない。`setCamera` でも呼び直す。
 - `setDatasets(ids, colors?)`: CloudView の `setDatasets(ids, colors)` へ渡す。`SiteService` は `datasetColorMap(this.datasets().map((d) => d.id))` を渡す(行が後から表示できなくなっても色の位置は変えない)。
-- `cloudDisplayProbe()`: `{ colorMode, datasetColors(ID → 色), opacity, translucent(不透明でないノードの数), edl(ViewEngine が掛けているか), maxDepth, minNodePixels, range, rangeApplied, far, maxSelectedDepth(選んだノードの最も深い段) }`。
+- `cloudDisplayProbe()`: `{ colorMode, datasetColors(ID → 色), opacity, translucent(不透明でないノードの数), edl(ViewEngine が掛けているか), maxDepth, minNodePixels, range, rangeApplied, far(範囲の奥行き。当てていなければ遠い面), maxSelectedDepth(選んだノードの最も深い段) }`。
 - `DisplayPanel`: 機能設計 §47.2 の並びで置く。preset は `presetPatch`、上限は `budgetPatch`、範囲・詳細度・最小ノードサイズは `qualityValuePatch`(null なら送らず、数値の入力を今の値へ戻す)。透明度と 3 つの値はスライダの `change` と数値の入力の `change` で確定する(スライダの `input` は数値の表示だけ替える)。「その他の設定」の開閉は部品の signal(保存しない)。末尾にロケーションマーカーの遮蔽のブロックを置く余地を残す(テンプレートの最後の `</div>` の前)。
 - `DatasetList`: `settings.pointColorMode === 'dataset'` の間、表示できる行のチェックの後ろに `<span class="swatch" data-testid="dataset-color">` を `datasetColorOf(行の位置)` の色で出す。
 - `Viewport` の設定の effect: 4 項目を読み、`c?.setCloudDisplay({ colorMode, opacity: pointOpacity(pointTransparency), edl, quality: cloudQuality })`。

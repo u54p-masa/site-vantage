@@ -206,7 +206,7 @@ describe('UT-288 インスタンスの切り替えと削除で表示を閉じ、
     expect(h.site.selectedSite()).toEqual(SITE);
     expect(h.order).toEqual([]);
     expect(h.settingsUpdate).not.toHaveBeenCalled();
-    expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'crops', 'dollhouses', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'panels', 'plates', 'poiFilters', 'pointBudget', 'pointSize', 'pointSizeMode', 'theme']);
+    expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'cloudQuality', 'crops', 'dollhouses', 'edl', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'panels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'theme']);
   });
 });
 

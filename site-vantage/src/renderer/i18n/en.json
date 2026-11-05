@@ -72,7 +72,8 @@
       "oldVersion": "Cannot be displayed (old IVION format)",
       "notPotree2": "Cannot be displayed (streaming not supported)",
       "noReferenceSystem": "Cannot be displayed (no site transform)"
-    }
+    },
+    "colorTitle": "Dataset color"
   },
   "view": {
     "fit": "Fit all",
@@ -98,7 +99,6 @@
     "clipTitle": "Clipping",
     "budget": "Point budget",
     "pointSize": "Point size",
-    "pointSizeMode": "Point size mode",
     "pointSizeFixed": "Fixed",
     "pointSizeAttenuated": "Attenuated",
     "pointSizeValue": "{size} px",
@@ -125,7 +125,24 @@
     "ceilingValue": "{height} m",
     "floorsFailed": "Cannot read the floor information.",
     "cropTitle": "Show only the points inside a box",
-    "cropResetTitle": "Reset the box to the site extent"
+    "cropResetTitle": "Reset the box to the site extent",
+    "pointColor": "Point color",
+    "pointColorRgb": "RGB",
+    "pointColorDataset": "Dataset color",
+    "edl": "Edge enhancement (EDL)",
+    "pointTransparency": "Transparency (%)",
+    "quality": "Display quality",
+    "qualityPreset": {
+      "highPerformance": "High performance",
+      "balanced": "Balanced",
+      "highQuality": "High quality",
+      "outdoor": "Outdoor",
+      "custom": "Custom"
+    },
+    "qualityMore": "More settings",
+    "qualityRange": "Range (m)",
+    "qualityDepth": "Level of detail (octree)",
+    "qualityMinNode": "Min node size (px)"
   },
   "siteInfo": {
     "title": "Site information",

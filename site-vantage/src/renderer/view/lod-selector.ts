@@ -18,6 +18,8 @@ export interface LodLimits {
   readonly maxDepth: number;
   /** 子を候補に入れる画面上の半径の下限(px)。 */
   readonly minNodePixels: number;
+  /** 範囲(透視で、外接球の最も近い所がこの距離より遠いノードを選ばない。省けば切らない。詳細設計 §47.6)。 */
+  readonly maxDistance?: number;
 }
 export const LOD_LIMITS_DEFAULT: LodLimits = { maxDepth: MAX_NODE_DEPTH, minNodePixels: MIN_NODE_PIXELS };
 
@@ -144,7 +146,8 @@ export class LodSelector {
       const inside = !ortho && local.x >= x0 && local.x <= x1 && local.y >= y0 && local.y <= y1 && local.z >= z0 && local.z <= z1;
       const pixels = inside ? Infinity : ortho ? radius * scale : (radius / d) * scale;
       const priority = inside ? Infinity : ortho ? pixels : pixels + 1 / d;
-      return { tree, name, box, priority, pixels, inFrustum: inside || frustum.intersectsSphere(sphere), order: order++ };
+      const inRange = ortho || limits.maxDistance === undefined || d - radius <= limits.maxDistance;
+      return { tree, name, box, priority, pixels, inFrustum: inside || (inRange && frustum.intersectsSphere(sphere)), order: order++ };
     };
 
     const heap = new CandidateHeap();
