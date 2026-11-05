@@ -556,3 +556,31 @@ test('FT-3501 操作パネルがショートカットと移動の op-block で�
   await app.shot('ops-scale');
   expect(await app.findLeaks(fake.secrets())).toEqual([]);
 });
+
+test('FT-3502 ライブラリの区画が mmview2 と同じ見出しの検索・カテゴリのアイコン・表示形式の切り替え・操作の行で出る', async () => {
+  app = await launchApp({ caseId: 'FT-3502' });
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await app.openSite('Alpha 現場');
+  await app.waitSettled();
+  await registerLibraryItem(app, { name: 'pump.glb', buffer: cubeGlb(0.5) }, '設備');
+  await expect(app.testId('library-panel-head')).toBeVisible();
+
+  await app.testId('library-view-list').click();
+  await expect(app.testId('library-view-list')).toHaveAttribute('aria-pressed', 'true');
+  await expect(app.testId('library-item-meta')).toHaveText('設備 / pump.glb');
+  await app.shot('library-list');
+  await app.testId('library-view-icon-l').click();
+  await expect(app.testId('library-item-meta')).toHaveCount(0);
+  await expect(app.testId('library-item')).toHaveCount(1);
+
+  await app.testId('library-search').fill('no-such-item');
+  await expect(app.testId('library-item')).toHaveCount(0);
+  await app.testId('library-search-clear').click();
+  await expect(app.testId('library-search')).toHaveValue('');
+  await expect(app.testId('library-item')).toHaveCount(1);
+  await app.testId('library-category').selectOption('設備');
+  for (const id of ['library-category-add', 'library-category-rename', 'library-category-remove']) await expect(app.testId(id)).toBeVisible();
+  expect((await app.testId('library-category-rename').innerText()).trim()).toBe('');
+  await app.shot('library');
+  expect(await app.findLeaks(fake.secrets())).toEqual([]);
+});

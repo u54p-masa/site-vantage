@@ -63,3 +63,73 @@ describe('UT-1582 操作パネルの原文は mmview2 の float-menu の区画�
     expect(src).toContain('readonly relocation = signal<RelocationSettings>(DEFAULT_RELOCATION);');
   });
 });
+
+describe('UT-1583 ライブラリの原文は mmview2 の model3d-library-view の構成を同じ class で持つ', () => {
+  it('構成とテスト ID', () => {
+    const src = read('app/model3d/library-panel.ts');
+    const tpl = templateOf(src);
+    expectInOrder(tpl, ['class="panel-head lib-head"', 'library-search-clear', 'class="toolbar"', 'class="view-switch"', 'class="items-scroll"', 'class="item-list"', 'class="item-row"', 'class="item-meta"', 'class="item-grid"', 'class="item-tile"', 'class="hint"', 'class="actions"', 'class="spacer"', 'btn-danger']);
+    expectInOrder(tpl, ['data-testid="library-category-rename"', '<sv-m3d-icon name="pencil" />', 'data-testid="library-category-remove"', '<sv-m3d-icon name="trash" />']);
+    for (const id of ['library-panel-head', 'library-search', 'library-search-clear', 'library-category', 'library-category-add', 'library-list', 'library-item', 'library-item-meta', 'library-thumb', 'library-noimage', 'library-add', 'library-add-file', 'library-edit', 'library-remove']) expect(tpl, id).toContain(`data-testid="${id}"`);
+    expect(tpl).toContain("'library-view-' + m");
+    expect(src).toContain('.item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));');
+    expect(src).toContain('.item-grid.grid-small { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));');
+    expect(src).toContain('.thumb-row { width: 40px; height: 40px; flex: none; }');
+  });
+});
+
+describe('UT-1585 sv-m3d-icon は 24 の格子で描き、当たりを持たない', () => {
+  it('原文', () => {
+    const src = read('app/model3d/model3d-icon.ts');
+    expect(src).toContain('viewBox="0 0 24 24"');
+    expect(src).toContain('aria-hidden="true"');
+    expect(src).toContain('M3D_ICON_STROKE[this.name()] ?? 1.8');
+    expect(src).toContain('pointer-events: none');
+  });
+});
+
+/** 入れ子の鍵を平らにする。 */
+function flatten(value: unknown, prefix = ''): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return { [prefix]: value };
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => Object.entries(flatten(v, prefix === '' ? k : `${prefix}.${k}`))));
+}
+const svDict = (lang: string): Record<string, unknown> => flatten((JSON.parse(read(`i18n/${lang}.json`)) as Record<string, unknown>)['model3d']);
+const mmDict = (lang: string): Record<string, unknown> => flatten(JSON.parse(readFileSync(join(process.cwd(), '..', 'ng-apps', 'projects', 'mmview2', 'public', 'i18n', `${lang}.json`), 'utf8')));
+/** 詳細設計 §14.14.4 の対(SiteVantage の model3d の下のキー → mmview2 のキー)。 */
+const PAIRS: Readonly<Record<string, string>> = {
+  'panel.title': 'rightTool.model3d', 'panel.search': 'cad.quickFilter', 'panel.clearSearch': 'cad.clearSearch', 'panel.refresh': 'cad.refreshList',
+  'panel.saveDirty': 'cad.saveBarDirty', 'panel.saveClean': 'cad.saveBarClean', 'panel.selectAll': 'cad.selectAll', 'panel.clearSelection': 'cad.clearSelection',
+  'panel.sort.default': 'poiTk.sortByTitleDefault', 'panel.sort.asc': 'poiTk.sortByTitleAsc', 'panel.sort.desc': 'poiTk.sortByTitleDesc',
+  'panel.show': 'cad.showSelected', 'panel.hide': 'cad.hideSelected', 'panel.unlock': 'cad.unlockSelected', 'panel.lock': 'cad.lockSelected', 'panel.duplicate': 'cad.duplicateSelected', 'panel.remove': 'cad.deleteSelected',
+  'panel.loading': 'cad.loading', 'panel.listFailed': 'cad.errorRefreshListFailed', 'panel.empty': 'cad.noSiteModels', 'panel.noReference': 'cad.warnNoReferenceItem',
+  'row.dirty': 'cad.unsaved', 'row.failed': 'cad.errorShowFailed', 'row.details': 'cad.showErrorDetail', 'row.close': 'cad.close', 'row.edit': 'cadFloat.editAttributes',
+  'ops.lock': 'cad.lock', 'ops.unlock': 'cad.unlock', 'ops.show': 'cad.show', 'ops.hide': 'cad.hide', 'ops.close': 'cad.close',
+  'ops.mode.move': 'cadRibbon.move', 'ops.mode.rotate': 'cadRibbon.rotate', 'ops.mode.scale': 'cadRibbon.scale', 'ops.mode.relocate': 'cadRibbon.relocation', 'ops.mode.deform': 'cadFloat.deform',
+  'ops.coordAxis': 'cadFloat.coordAxis', 'ops.coordAxisRotate': 'cadFloat.coordAxisRotate', 'ops.spaceSite': 'cadRibbon.coordSite', 'ops.spaceObject': 'cadRibbon.coordObject',
+  'ops.moveStep': 'cadRibbon.moveAmount', 'ops.rotateStep': 'cadRibbon.rotateAmount', 'ops.scaleFactor': 'cadRibbon.scaleFactor', 'ops.shrink': 'cadRibbon.shrink', 'ops.enlarge': 'cadRibbon.enlarge',
+  'ops.lockRatioOn': 'cadFloat.lockRatioOn', 'ops.lockRatioOff': 'cadFloat.lockRatioOff', 'ops.limitValue.vertical': 'cadFloat.limitVertical', 'ops.limitValue.horizontal': 'cadFloat.limitHorizontal',
+  'ops.pivotValue.origin': 'cadFloat.pivotOrigin', 'ops.pivotValue.posx': 'cadFloat.pivotPosX', 'ops.level': 'cadFloat.relocLevel', 'ops.alignToFace': 'cadFloat.relocAlignFace', 'ops.relocateGuide': 'cadFloat.relocHint',
+  'ops.baselineSet': 'cadFloat.baseSet', 'ops.baselineReset': 'cadFloat.baseRestore', 'ops.baseSetNotice': 'cad.baseSetNotice', 'ops.baseRestoredNotice': 'cad.baseRestoredNotice', 'ops.baseNotSet': 'cad.baseNotSetDisabled',
+  'ops.dispSite': 'cadFloat.baseDispSite', 'ops.dispObject': 'cadFloat.baseDispObject', 'ops.edges': 'cad.edges', 'ops.transparent': 'cad.transparent', 'ops.boundingBox': 'cadFloat.boundingBox',
+  'ops.cancel': 'cadFloat.discardChanges', 'ops.save': 'cad.save', 'ops.multiCount': 'cadFloat.multiTransformCount',
+  'library.title': 'rightTool.model3dLibrary', 'library.search': 'cad.searchItems', 'library.clearSearch': 'cad.clearSearch', 'library.allCategories': 'cad.allCategories',
+  'library.addCategory': 'cad.addCategory', 'library.renameCategory': 'cad.renameCategory', 'library.removeCategory': 'cad.deleteCategory',
+  'library.view.iconl': 'cad.viewLargeIcons', 'library.view.icons': 'cad.viewSmallIcons', 'library.view.list': 'cad.viewList', 'library.loading': 'cad.loading', 'library.failed': 'cad.loadFailed', 'library.empty': 'cad.empty',
+  'library.add': 'cad.addItem', 'library.addTip': 'cad.addItemTip', 'library.edit': 'cad.editItem', 'library.editTip': 'cad.editItemTip', 'library.removeItem': 'cad.delete', 'library.removeTip': 'cad.deleteItemTip',
+};
+
+describe('UT-1584 辞書の model3d は ja と en で同じ鍵を持ち、§14.14.4 の値が mmview2 の辞書の値と同じ', () => {
+  it('鍵の集合・mmview2 の値・消したキー', () => {
+    const ja = svDict('ja');
+    const en = svDict('en');
+    const scoped = (d: Record<string, unknown>): string[] => Object.keys(d).filter((k) => /^(panel|row|ops|library)\./.test(k)).sort();
+    expect(scoped(ja)).toEqual(scoped(en));
+    for (const k of scoped(ja)) expect(String(ja[k]), k).not.toBe('');
+    for (const lang of ['ja', 'en']) {
+      const sv = lang === 'ja' ? ja : en;
+      const mm = mmDict(lang);
+      for (const [k, mk] of Object.entries(PAIRS)) expect(sv[k], `${lang} ${k}`).toBe(String(mm[mk]).replace(/\{\{\s*(\w+)\s*\}\}/g, '{$1}'));
+    }
+    for (const gone of ['panel.saveAll', 'panel.sort.none', 'row.locked', 'row.unlocked', 'row.visible', 'row.loading', 'ops.displacement', 'ops.scaleLock', 'ops.limit', 'ops.pivot', 'library.rename', 'library.remove']) expect(ja[gone], gone).toBeUndefined();
+  });
+});

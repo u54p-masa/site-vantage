@@ -180,7 +180,7 @@ cases:
     target: "src/renderer/app/model3d/library-panel.ts"
     design_ref: "detailed-design.md §14.14.8"
     spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
-    implemented: false
+    implemented: true
     input: "library-panel.ts の原文"
     expected: "panel-head・library-search-clear・view-switch・switch-btn・item-grid・item-tile・item-list・item-row・item-meta・hint・actions が在り、カテゴリの改名と削除が pencil と trash のアイコン"
 
@@ -193,7 +193,7 @@ cases:
     target: "src/renderer/i18n/ja.json・en.json"
     design_ref: "detailed-design.md §14.14.4"
     spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
-    implemented: false
+    implemented: true
     input: "SiteVantage と mmview2 の ja.json・en.json"
     expected: "鍵の集合が同じで空の値が無い。対の値が一致する({{x}} は {x} に直して比べる)。§14.14.4 で消したキーが無い"
 
@@ -206,6 +206,6 @@ cases:
     target: "src/renderer/app/model3d/model3d-icon.ts"
     design_ref: "detailed-design.md §14.14.3"
     spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
-    implemented: false
+    implemented: true
     input: "model3d-icon.ts の原文"
     expected: "viewBox=\"0 0 24 24\"・aria-hidden を持ち、線幅は M3D_ICON_STROKE が無ければ 1.8、ホストが pointer-events: none"

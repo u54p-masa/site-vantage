@@ -240,8 +240,8 @@
 | | 　14.11. 単体試験の対象とカバレッジの除外 (L297) | 4.1KB | 単体試験しやすい分け方: 保存先は fs を実際の一時フォルダで使い、three を使う部品は We… |
 | | 　14.12. 対応関係 (L335) | 1.6KB | 単体試験のケースは単体試験仕様のパーツ test-unit/model3d.yml の design… |
 | | 　14.13. 既知の制約 (L356) | 1.3KB | 計測との共有: pick.ts・CloudView.drawnNodes・持ち手の口は計測と共有する… |
-| [detailed-design/model3d-3.md](detailed-design/model3d-3.md) | (全体) | 16.2KB | 機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。 |
-| | 　14.14. mmview2 の見た目と振る舞いの写し (L3) | 15.8KB |  |
+| [detailed-design/model3d-3.md](detailed-design/model3d-3.md) | (全体) | 16.6KB | 機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。 |
+| | 　14.14. mmview2 の見た目と振る舞いの写し (L3) | 16.3KB |  |
 | [detailed-design/model3d.md](detailed-design/model3d.md) | (全体) | 35.2KB | 上位は機能設計 §13(functional-design/model3d.md〜model3d-3… |
 | | 14. 3D モデルの配置とライブラリ (L3) | 0.3KB |  |
 | | 　14.1. ファイルの構成 (L7) | 8.8KB | ファイル | 責務 | |
