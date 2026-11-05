@@ -94,7 +94,7 @@ test('FT-2003 実 IVION のサイト RVCテスト２で表示の木が出て、�
     const markers = (): Promise<number> => app!.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer?: { poiMarkers(): unknown[] | null } }).__siteVantageTestRenderer?.poiMarkers()?.length ?? 0);
     expect(await markers()).toBe(0);
     await app.shot('poi-tree');
-    await app.testId('poi-tree-all').getByTestId('poi-tree-check').click();
+    await app.testId('poi-tree-select-all').click();
     await expect.poll(markers, { timeout: 60_000 }).toBeGreaterThan(0);
     console.log(`[FT-2003] markers=${await markers()} head=${(await app.testId('poi-tree-head').innerText()).replace(/\s+/g, ' ')}`);
     await app.page.waitForTimeout(5_000);
@@ -468,7 +468,7 @@ test('FT-2703 実 IVION のサイト RVCテスト２で、すべてを入れる�
     await expect.poll(async () => (await probe())?.floors ?? 0, { timeout: 120_000 }).toBeGreaterThan(1);
     await app.openLeftSection('poi');
     await expect(app.testId('poi-tree-all')).toBeVisible({ timeout: 120_000 });
-    await app.testId('poi-tree-all').getByTestId('poi-tree-check').click();
+    await app.testId('poi-tree-select-all').click();
     await expect.poll(async () => (await probe())?.drawn?.pois.length ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
     await app.page.waitForTimeout(5_000);
     const first = (await probe())!;

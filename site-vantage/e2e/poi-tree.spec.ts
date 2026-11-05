@@ -23,8 +23,8 @@ const markerIds = (page: Page): Promise<number[]> =>
   page.evaluate(() => ((globalThis as unknown as { __siteVantageTestRenderer?: { poiMarkers(): { id: number }[] | null } }).__siteVantageTestRenderer?.poiMarkers() ?? []).map((m) => m.id).sort((a, b) => a - b));
 
 const check = (a: AppHandle, key: string) => a.page.locator(`[data-key="${key}"] [data-testid="poi-tree-check"]`);
-const allCheck = (a: AppHandle) => a.testId('poi-tree-all').getByTestId('poi-tree-check');
-const indeterminate = (a: AppHandle, key: string | null): Promise<boolean> => (key === null ? allCheck(a) : check(a, key)).evaluate((el) => (el as HTMLInputElement).indeterminate);
+const selectAll = (a: AppHandle) => a.testId('poi-tree-select-all');
+const indeterminate = (a: AppHandle, key: string): Promise<boolean> => check(a, key).evaluate((el) => (el as HTMLInputElement).indeterminate);
 
 async function useJapanese(a: AppHandle): Promise<void> {
   if ((await a.testId('language').innerText()).trim() !== '日本語') await a.testId('language').click();
@@ -70,7 +70,6 @@ test('FT-2000・FT-2001 POI の節は木を名前の順に件数付きで出し�
   await check(app, 't601').click();
   await expect.poll(() => markerIds(app!.page)).toEqual([501]);
   expect(await indeterminate(app, 'g701')).toBe(true);
-  expect(await indeterminate(app, null)).toBe(true);
   await check(app, 'g701').click();
   await expect.poll(() => markerIds(app!.page)).toEqual([501, 502]);
   await expect(check(app, 'g701')).toBeChecked();
@@ -78,7 +77,7 @@ test('FT-2000・FT-2001 POI の節は木を名前の順に件数付きで出し�
   await app.shot('tree-group');
   await check(app, 'g701').click();
   await expect.poll(() => markerIds(app!.page)).toEqual([]);
-  await allCheck(app).click();
+  await selectAll(app).click();
   await expect.poll(() => markerIds(app!.page)).toEqual([501, 502, 503, 504]);
   await expect(app.testId('poi-tree-head')).toContainText('表示 4 / 4 件');
   await app.shot('tree-all');
@@ -157,6 +156,15 @@ test('FT-2005 グループの行の矢印で種類の行を畳み、畳んだま
   await expect(check(app, 'g701')).toBeChecked();
   expect(await typeKeys(app)).toEqual(['t603', 'untyped']);
   const saved = (): unknown => (JSON.parse(readFileSync(join(app!.userData, 'settings.json'), 'utf8')) as { poiFilters?: { siteId: number; state: unknown; collapsed?: unknown }[] }).poiFilters?.map((r) => [r.siteId, r.state, r.collapsed]);
+  await expect.poll(saved).toEqual([[101, { types: [601, 602], untyped: false }, ['g701']]]);
+  // 見出しの「すべて折り畳む」「すべて展開」(2026-11-05)。入切は変わらない。
+  await app.testId('poi-tree-collapse-all').click();
+  await expect(app.testId('poi-tree-type')).toHaveCount(0);
+  await app.testId('poi-tree-expand-all').click();
+  await expect.poll(() => typeKeys(app!)).toEqual(['t603', 't601', 't602', 'untyped']);
+  expect(await markerIds(app.page)).toEqual([501, 502]);
+  await toggle(app, 'g701').click();
+  await expect(toggle(app, 'g701')).toHaveAttribute('aria-expanded', 'false');
   await expect.poll(saved).toEqual([[101, { types: [601, 602], untyped: false }, ['g701']]]);
 
   // 起動し直して同じサイトを開くと畳んだまま。

@@ -10,13 +10,14 @@ const dict = (lang: string): Record<string, Record<string, unknown>> => JSON.par
 describe('UT-4031 <sv-poi-tree> と左パネルの節と POIツールの原文、辞書が設計どおり', () => {
   it('<sv-poi-tree> のテスト ID と中間の見た目の束縛', () => {
     const src = read('app/poi-tree.ts');
-    for (const id of ['poi-tree-head', 'poi-tree-all', 'poi-tree-group', 'poi-tree-type', 'poi-tree-check', 'poi-tree-count', 'poi-tree-message']) expect(src, id).toContain(`data-testid="${id}"`);
+    for (const id of ['poi-tree-head', 'poi-tree-all', 'poi-tree-select-all', 'poi-tree-select-none', 'poi-tree-expand-all', 'poi-tree-collapse-all', 'poi-tree-group', 'poi-tree-type', 'poi-tree-check', 'poi-tree-count', 'poi-tree-message']) expect(src, id).toContain(`data-testid="${id}"`);
     expect(src).toContain(`'data-testid': 'poi-tree'`);
-    expect(src).toContain('[indeterminate]="filter.allCheck() === \'mixed\'"');
+    expect(src).not.toContain('filter.allCheck()');
+    expect(src).toContain('.row.group .label { font-weight: 600; }');
     expect(src).toContain('[indeterminate]="filter.checkOfGroup(g) === \'mixed\'"');
     expect(src).toContain('[attr.data-key]="g.key"');
     expect(src).toContain('[attr.data-key]="t.key"');
-    for (const name of ['toggleAll()', 'toggleGroup(group)', 'toggleType(key)']) expect(src).toContain(name);
+    for (const name of ['filter.selectAll()', 'filter.selectNone()', 'filter.setAllCollapsed(false)', 'filter.setAllCollapsed(true)', 'toggleGroup(group)', 'toggleType(key)']) expect(src).toContain(name);
   });
 
   it('左パネルに POI の節、POIツールとビューに「POI を表示」が無い', () => {
@@ -32,7 +33,7 @@ describe('UT-4031 <sv-poi-tree> と左パネルの節と POIツールの原文�
   });
 
   it('辞書は ja と en に poiTree・leftToolbar.section.poi・notice.poiFilterSaveFailed を持ち、settings.showPois と pois.off が無い', () => {
-    const keys = ['title', 'count', 'all', 'unnamed', 'ungrouped', 'untyped', 'noSite', 'loading', 'error', 'empty', 'collapse', 'expand'];
+    const keys = ['title', 'count', 'selectAll', 'selectNone', 'unnamed', 'ungrouped', 'untyped', 'noSite', 'loading', 'error', 'empty', 'collapse', 'expand', 'expandAll', 'collapseAll'];
     const ja = dict('ja');
     const en = dict('en');
     for (const d of [ja, en]) {

@@ -316,3 +316,29 @@ cases:
     implemented: true
     input: "種別の icon が b.png・null・空・キー無し・行でない値、POI の icon が null・b.png・poi/image/1/icon-a.png。全部の種別に icon がある場合"
     expected: "[b.png, generic_poi.png, poi/image/1/icon-a.png] の昇順で重ならない。全部に icon があれば generic_poi.png を足さない"
+
+  - id: UT-4005
+    type: blackbox
+    title: "PoiFilterService.setAllCollapsed は全部のグループを畳む / 開き、入切は変えず、同じなら保存しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-filter.service.ts の setAllCollapsed"
+    design_ref: "detailed-design.md §33.7、functional-design.md §33.4"
+    spec_file: site-vantage/test/renderer/services/poi-filter.service.test.ts
+    implemented: true
+    input: "UT-4020 と同じ偽で組 A を follow し、a. setAllCollapsed(true) b. もう一度 true c. false d. follow(null) の後に true"
+    expected: "a. collapsed が木の全部のグループの key の昇順で、state は同じ参照、保存が 1 回 b. 保存しない c. 空になり保存がもう 1 回 d. 何もしない(空のまま・保存なし)"
+
+  - id: UT-4006
+    type: blackbox
+    title: "PoiFilterService.selectAll / selectNone は全部を入れる・外し、すでにそうなら保存しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-filter.service.ts の selectAll・selectNone"
+    design_ref: "detailed-design.md §33.7、functional-design.md §33.5"
+    spec_file: site-vantage/test/renderer/services/poi-filter.service.test.ts
+    implemented: true
+    input: "UT-4020 と同じ偽で組 A を follow し selectNone で全部外してから、a. もう一度 selectNone b. selectAll c. もう一度 selectAll d. selectNone"
+    expected: "a. 保存しない b. allCheck が on で保存 1 回 c. 保存しない d. allCheck が off・state が空で保存がもう 1 回"
