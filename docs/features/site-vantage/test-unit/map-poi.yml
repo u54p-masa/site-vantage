@@ -1,0 +1,172 @@
+# test-unit.yml の分割パーツ(2D フロアマップの POI。renderer の map-poi.ts と poi.service.ts の shownPois・iconImage)。帯は UT-5300〜UT-5349。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 除外: floor-map.ts の描画と事象の配線は単体試験で数えず、E2E の見本(e2e/map-poi.spec.ts)で見る(詳細設計 §41.5)。
+cases:
+  - id: UT-5300
+    type: blackbox
+    title: "floorPois は高さが床 ≤ z < 上端の階の POI だけを返し、階の上端ちょうどは上の階に入る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-poi.ts"
+    design_ref: "detailed-design.md §41.2"
+    spec_file: site-vantage/test/renderer/view/map-poi.test.ts
+    implemented: true
+    input: "1F(0〜3.5)・2F(3.5〜7)と z 1.0・3.5・5.0 の POI、shown 0 と 1"
+    expected: "shown 0 は z 1.0 だけ、shown 1 は z 3.5・5.0。並びは入力の順"
+
+  - id: UT-5301
+    type: whitebox
+    title: "floorPois は階の範囲の外の POI を最も近い階に入れ、shown が null なら全部を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-poi.ts"
+    design_ref: "detailed-design.md §41.2"
+    spec_file: site-vantage/test/renderer/view/map-poi.test.ts
+    implemented: true
+    input: "z −2(1F の床より下)・z 9(2F の上端より上)、階の無い列と shown null"
+    expected: "−2 は 1F、9 は 2F に入る。shown null は入力の全部(階の列が空でも)"
+
+  - id: UT-5302
+    type: blackbox
+    title: "layoutMapPois は toScreen で画面へ置き、四角が canvas に掛からない印を除き、hidden に数えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-poi.ts"
+    design_ref: "detailed-design.md §41.2"
+    spec_file: site-vantage/test/renderer/view/map-poi.test.ts
+    implemented: true
+    input: "幅 200・高さ 100 の canvas、中心が (−17, 50)・(−15, 50)・(217, 50)・(100, 117) の 4 件(一辺 32)"
+    expected: "(−15, 50) だけが drawn に残り、hidden は 0"
+
+  - id: UT-5303
+    type: blackbox
+    title: "layoutMapPois は iconId と id をそのまま drawn に写す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-poi.ts"
+    design_ref: "detailed-design.md §41.2"
+    spec_file: site-vantage/test/renderer/view/map-poi.test.ts
+    implemented: true
+    input: "iconId 7 と null の 2 件(離れている)"
+    expected: "drawn の各要素の id・iconId が入力と同じで、x・y が toScreen の値"
+
+  - id: UT-5304
+    type: blackbox
+    title: "layoutMapPois は size × 0.6 より近い印を間引き、ちょうどの間隔は残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-poi.ts"
+    design_ref: "detailed-design.md §41.2"
+    spec_file: site-vantage/test/renderer/view/map-poi.test.ts
+    implemented: true
+    input: "一辺 32(間隔 19.2)で、x が 0 差 19.1 と 19.2 の組"
+    expected: "19.1 の組は 1 件が残り hidden 1、19.2 の組は両方残る"
+
+  - id: UT-5305
+    type: whitebox
+    title: "layoutMapPois の残す順は選んでいる POI → importance の降順 → id の昇順"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-poi.ts"
+    design_ref: "detailed-design.md §41.2"
+    spec_file: site-vantage/test/renderer/view/map-poi.test.ts
+    implemented: true
+    input: "同じ位置に id 3(importance 0)・id 2(importance 5)・id 1(importance 0)。selectedId null と 3"
+    expected: "null なら id 2 が残る。importance が同じ 1 と 3 だけなら 1 が残る。selectedId 3 なら 3 が残る"
+
+  - id: UT-5306
+    type: blackbox
+    title: "layoutMapPois の drawn は残す順の逆(選んでいる POI が最後)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-poi.ts"
+    design_ref: "detailed-design.md §41.2"
+    spec_file: site-vantage/test/renderer/view/map-poi.test.ts
+    implemented: true
+    input: "離れた 3 件(importance 1・2・3)と selectedId に importance 1 のもの"
+    expected: "残す順は 選んだ POI → importance 3 → importance 2 で、drawn はその逆の importance 2 → importance 3 → 選んだ POI(最後)"
+
+  - id: UT-5307
+    type: whitebox
+    title: "layoutMapPois の格子の間引きは升の境をまたぐ近い印も比べる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-poi.ts"
+    design_ref: "detailed-design.md §41.2"
+    spec_file: site-vantage/test/renderer/view/map-poi.test.ts
+    implemented: true
+    input: "間隔 19.2 の升の境の両側(x 19.1 と 19.3、y 同じ)と、斜めの升の (19.1, 19.1)・(19.3, 19.3)"
+    expected: "どちらの組も 1 件だけ残る"
+
+  - id: UT-5308
+    type: blackbox
+    title: "hitMapPoi は一辺 size の四角の中(縁を含む)の印を返し、外は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-poi.ts"
+    design_ref: "detailed-design.md §41.2"
+    spec_file: site-vantage/test/renderer/view/map-poi.test.ts
+    implemented: true
+    input: "中心 (100, 100) の印に (116, 116)・(116.1, 100)・(84, 84)"
+    expected: "(116, 116)・(84, 84) は当たり、(116.1, 100) は null"
+
+  - id: UT-5309
+    type: blackbox
+    title: "hitMapPoi は重なる印のうち drawn の後ろ(上に描いたもの)を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-poi.ts"
+    design_ref: "detailed-design.md §41.2"
+    spec_file: site-vantage/test/renderer/view/map-poi.test.ts
+    implemented: true
+    input: "中心が (100, 100) の id 1 と (110, 100) の id 2 をこの順に"
+    expected: "(105, 100) は 2。drawn が空なら null"
+
+  - id: UT-5310
+    type: blackbox
+    title: "PoiService.shownPois は表示の木の判定が真で位置未登録でない POI を返し、判定を替えると替わる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi.service.ts"
+    design_ref: "detailed-design.md §41.3"
+    spec_file: site-vantage/test/renderer/services/poi-map.test.ts
+    implemented: true
+    input: "POI 3 件(1 件は位置未登録)、判定 既定・全部・id 2 だけ"
+    expected: "既定は空、全部は位置未登録を除く 2 件、id 2 だけなら 1 件。一覧が無い間は空"
+
+  - id: UT-5311
+    type: whitebox
+    title: "PoiService.shownPois の iconId は読み込み済みの最初の候補(POI の絵 → 種類の絵)で、届くと替わる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi.service.ts"
+    design_ref: "detailed-design.md §41.3"
+    spec_file: site-vantage/test/renderer/services/poi-map.test.ts
+    implemented: true
+    input: "POI 1(自分の絵 1・種類の絵 2)、POI 2(種類の絵 2)。絵 1 の読み込みを止めて 2 だけ先に届ける"
+    expected: "2 が届いた時点で POI 1・2 とも 2、1 が届くと POI 1 は 1"
+
+  - id: UT-5312
+    type: blackbox
+    title: "PoiService.iconImage は読み込んだ絵を返し、無い絵とサイトを閉じた後は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi.service.ts"
+    design_ref: "detailed-design.md §41.3"
+    spec_file: site-vantage/test/renderer/services/poi-map.test.ts
+    implemented: true
+    input: "絵 1・2 を読み込んだ後に iconImage(1)・iconImage(9)、setSite(null) の後に iconImage(1)"
+    expected: "1 は復号した絵、9 は null、閉じた後は null"
