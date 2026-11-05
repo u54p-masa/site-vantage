@@ -137,7 +137,7 @@ cases:
 
   - id: UT-1071
     type: blackbox
-    title: "setDollhouse は視点を動かさず、setCamera がオービットの視点と一人称の視点を行き来する"
+    title: "setDollhouse は視点を動かさず、setCamera はオービットと一人称を視点を動かさずに行き来する"
     origin: agent
     status: active
     priority: high
@@ -146,7 +146,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "偽のエンジンでサイトを開き、a. setDollhouse(true) b. setCamera(orbit, false) c. setCamera(firstPerson, false) d. パノラマの表示へ入る(PanoViewController)"
-    expected: "a. ナビゲータの状態が同じ参照で、view の uDollhouse 真 b. cameraKind orbit・pitch −35 c. 覚えた一人称の視点へ戻る d. 入る前に cameraKind が firstPerson へ戻る"
+    expected: "a. ナビゲータの状態が同じ参照で、view の uDollhouse 真 b. cameraKind orbit で pitch は入る前の −10 のまま(視点が動かない) c. 一人称に戻ると位置・向きが入る前と同じ d. 入る前に cameraKind が firstPerson へ戻る"
 
   # ---- 点の大きさの方式(point-size.ts・cloud-material.ts・cloud-view.ts) ----
   - id: UT-1072

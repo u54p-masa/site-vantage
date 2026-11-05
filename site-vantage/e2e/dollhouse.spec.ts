@@ -54,6 +54,11 @@ function probeDollhouse(a: AppHandle): Promise<ProbeDollhouse> {
   return a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { dollhouse(): ProbeDollhouse | null } }).__siteVantageTestRenderer.dollhouse()!);
 }
 
+/** 口 V の視点の位置(点群の表示でも読める)。 */
+function viewPosition(a: AppHandle): Promise<readonly number[]> {
+  return a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { panoView(): { position: number[] | null } | null } }).__siteVantageTestRenderer.panoView()!.position!);
+}
+
 function project(a: AppHandle, p: Vec3): Promise<{ x: number; y: number } | null> {
   return a.page.evaluate((q) => (globalThis as unknown as { __siteVantageTestRenderer: { project(p: { x: number; y: number; z: number }): { x: number; y: number } | null } }).__siteVantageTestRenderer.project(q), { x: p[0], y: p[1], z: p[2] });
 }
@@ -180,9 +185,13 @@ test('ドールハウスの見本 外から見ると手前の壁が消えて奥�
   await expect(app.testId('floor-cut-toggle')).not.toBeChecked();
   await expect(app.testId('floor-cut-floor')).toBeDisabled();
 
-  // オービット(FT-1602): 斜めに見下ろす。表示の種類は通常のまま。
+  // オービット(FT-1602): 入れても視点は動かず、全体を表示で斜めに見下ろす。表示の種類は通常のまま。
+  const posBefore = await viewPosition(app);
   await app.testId('view-orbit').click();
   await expect.poll(async () => (await probeDollhouse(app!)).camera).toBe('orbit');
+  const posAfter = await viewPosition(app);
+  posAfter.forEach((v, i) => expect(v).toBeCloseTo(posBefore[i]!, 5));
+  await app.testId('view-fit').click();
   await app.waitSettled();
   p = await probeDollhouse(app);
   expect(p.mode).toBe('normal');
@@ -220,9 +229,12 @@ test('ドールハウスの見本 外から見ると手前の壁が消えて奥�
   await expect.poll(async () => (await probeDollhouse(app!)).cut).toBe(true);
   expect(await probeDollhouse(app)).toMatchObject({ mode: 'dollhouse', camera: 'orbit', cut: true });
   await expect(app.testId('floor-cut-floor')).toBeEnabled();
+  const posOrbit = await viewPosition(app);
   await app.testId('view-orbit').click();
   await expect.poll(async () => (await probeDollhouse(app!)).camera).toBe('firstPerson');
   expect(await probeDollhouse(app)).toMatchObject({ mode: 'dollhouse', cut: true });
+  // 切っても視点は動かない(FT-1602)。
+  (await viewPosition(app)).forEach((v, i) => expect(v).toBeCloseTo(posOrbit[i]!, 5));
   await app.testId('floor-cut-toggle').uncheck();
   await expect.poll(async () => (await probeDollhouse(app!)).cut).toBe(false);
   expect(await probeDollhouse(app)).toMatchObject({ mode: 'dollhouse', camera: 'firstPerson' });

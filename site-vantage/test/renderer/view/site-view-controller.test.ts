@@ -14,7 +14,7 @@ import type { HierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
 import { cropBoxFromBounds, cropHandleId, frustumCorners, visibleCropBox } from '../../../src/renderer/view/crop-box.ts';
 import { FIT_YAW_DEG, farPlane, fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
 import { showBox } from '../../../src/renderer/view/ceiling.ts';
-import { orbitView, orbitToCamera } from '../../../src/renderer/view/orbit-camera.ts';
+import { orbitKeeping, orbitView, orbitToCamera } from '../../../src/renderer/view/orbit-camera.ts';
 import type { CropBox } from '../../../src/shared/crop.ts';
 import { SiteViewController, type PoiPointerEvent, type SiteViewDeps, type ViewEnginePort, combineClaims } from '../../../src/renderer/view/site-view-controller.ts';
 import { POI_RENDER_ORDER, PoiLayer } from '../../../src/renderer/view/poi-layer.ts';
@@ -478,7 +478,7 @@ describe('UT-846 CropController のカーソルを canvas の style へ当てる
 
 // ---- オービットとドールハウス(詳細設計 §12.7.2) ----
 
-describe('UT-1071 setDollhouse は視点を動かさず、setCamera がオービットの視点と一人称の視点を行き来する', () => {
+describe('UT-1071 setDollhouse は視点を動かさず、setCamera はオービットと一人称を視点を動かさずに行き来する', () => {
   it('a〜c', () => {
     const h = controllerHarness();
     h.c.setDatasets([0]);
@@ -494,17 +494,24 @@ describe('UT-1071 setDollhouse は視点を動かさず、setCamera がオービ
     expect(h.c.cameraKind).toBe('orbit');
     const s = h.c.navigator.state;
     expect(s?.kind).toBe('orbit');
-    expect(s?.kind === 'orbit' ? s.orbit.pitch : null).toBe(-35);
+    // 入っても視点は動かない(pitch は c のまま)。
+    expect(s?.kind === 'orbit' ? s.orbit.pitch : null).toBe(-10);
     expect(h.c.view.sharedUniforms.uDollhouse.value).toBe(true);
     h.c.setCamera('firstPerson', false);
-    expect(h.c.navigator.state).toEqual({ kind: 'firstPerson', cam: { ...c, position: [1, 2, 3] } });
+    const back = h.c.navigator.state;
+    expect(back?.kind).toBe('firstPerson');
+    if (back?.kind === 'firstPerson') {
+      back.cam.position.forEach((v, i) => expect(v).toBeCloseTo(c.position[i]!, 9));
+      expect(back.cam).toMatchObject({ yaw: 40, pitch: -10, fov: 60 });
+    }
     h.c.setDollhouse(false);
     expect(h.c.view.sharedUniforms.uDollhouse.value).toBe(false);
   });
 });
 
-describe('UT-1029 オービットを入れると一人称の視点を覚え、切ると覚えた視点へ戻す', () => {
+describe('UT-1029 オービットの入切で視点は変わらず、入れると視線の上の注視点のオービット、切ると今のカメラの一人称になる', () => {
   const site = { min: [0, 0, 0], max: [8, 8, 8] } as const;
+  const center = [4, 4, 4] as const;
   it('a. 入る b. 戻る', () => {
     const h = controllerHarness();
     h.c.setDatasets([0]);
@@ -514,18 +521,33 @@ describe('UT-1029 オービットを入れると一人称の視点を覚え、�
     const setOrbit = vi.spyOn(h.c.navigator, 'setOrbit');
     const setFirstPerson = vi.spyOn(h.c.navigator, 'setFirstPerson');
     h.c.setCamera('orbit', true);
-    expect(setOrbit).toHaveBeenCalledExactlyOnceWith(orbitView(showBox(site, null, null), 2, 40), true);
+    const orbit = orbitKeeping({ ...c, position: [1, 2, 3] }, center);
+    expect(setOrbit).toHaveBeenCalledExactlyOnceWith(orbit, false);
+    const cam = h.c.navigator.camera!;
+    cam.position.forEach((v, i) => expect(v).toBeCloseTo(c.position[i]!, 9));
+    expect(cam.yaw).toBe(40);
+    expect(cam.pitch).toBe(-10);
     h.c.setCamera('firstPerson', true);
-    expect(setFirstPerson).toHaveBeenCalledExactlyOnceWith({ ...c, position: [1, 2, 3] }, true);
+    expect(setFirstPerson).toHaveBeenCalledExactlyOnceWith(orbitToCamera(orbit), false);
   });
-  it('c. オービットで開いたサイトから戻ると初期の視点', () => {
+  it('c. 見上げている視点では下からも見られるオービット', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.c.navigator.set({ position: [1, 2, 3], yaw: 40, pitch: 20, fov: 60 });
+    h.c.setCamera('orbit', true);
+    expect(h.c.navigator.state).toMatchObject({ kind: 'orbit', orbit: { pitch: 20, pitchMax: 89.9 } });
+  });
+  it('d. オービットで開いたサイトから戻っても視点は変わらない', () => {
     const h = controllerHarness();
     h.c.setDatasets([0]);
     h.c.setCamera('orbit', false);
     h.c.addPrepared(0, h.prepared(0, 8));
+    const orbit = orbitView(site, 2, FIT_YAW_DEG);
     const setFirstPerson = vi.spyOn(h.c.navigator, 'setFirstPerson');
     h.c.setCamera('firstPerson', true);
-    expect(setFirstPerson).toHaveBeenCalledExactlyOnceWith(fitView(site, 2).camera, true);
+    expect(setFirstPerson).toHaveBeenCalledExactlyOnceWith(orbitToCamera(orbit), false);
+    expect(setFirstPerson).not.toHaveBeenCalledWith(fitView(site, 2).camera, expect.anything());
   });
 });
 
@@ -587,7 +609,7 @@ describe('UT-1031 ドールハウスの間の全体を表示と当て直しは�
   });
 });
 
-describe('UT-1032 天井の高さを変えても視点を動かさず、サイトの切り替えで覚えた視点を捨てる', () => {
+describe('UT-1032 天井の高さを変えても視点を動かさず、サイトを切り替えてからオービットを切っても視点を動かさない', () => {
   it('a. 天井 5', () => {
     const h = controllerHarness();
     h.c.setDatasets([0]);
@@ -601,7 +623,7 @@ describe('UT-1032 天井の高さを変えても視点を動かさず、サイ�
     expect(update).toHaveBeenCalledOnce();
     expect(h.c.navigator.camera).toBe(before);
   });
-  it('b. サイトの切り替えで覚えた視点を捨てる', () => {
+  it('b. サイトを切り替えてから切っても、今のオービットのカメラのまま', () => {
     const h = controllerHarness();
     h.c.setDatasets([0]);
     h.c.addPrepared(0, h.prepared(0, 8));
@@ -609,9 +631,12 @@ describe('UT-1032 天井の高さを変えても視点を動かさず、サイ�
     h.c.setCamera('orbit', false);
     h.c.setDatasets([0]);
     h.c.addPrepared(0, h.prepared(0, 20));
+    const state = h.c.navigator.state;
+    expect(state?.kind).toBe('orbit');
     const setFirstPerson = vi.spyOn(h.c.navigator, 'setFirstPerson');
     h.c.setCamera('firstPerson', true);
-    expect(setFirstPerson).toHaveBeenCalledExactlyOnceWith(fitView({ min: [0, 0, 0], max: [20, 20, 20] }, 2).camera, true);
+    expect(setFirstPerson).toHaveBeenCalledExactlyOnceWith(orbitToCamera(state?.kind === 'orbit' ? state.orbit : orbitView({ min: [0, 0, 0], max: [20, 20, 20] }, 2, FIT_YAW_DEG)), false);
+    expect(setFirstPerson).not.toHaveBeenCalledWith(fitView({ min: [0, 0, 0], max: [20, 20, 20] }, 2).camera, expect.anything());
   });
 });
 

@@ -387,7 +387,7 @@ cases:
   # ---- 視点の配線(site-view-controller.ts) ----
   - id: UT-1029
     type: blackbox
-    title: "オービットを入れると一人称の視点を覚え、切ると覚えた視点へ戻す"
+    title: "オービットの入切で視点は変わらず、入れると視線の上の注視点のオービット、切ると今のカメラの一人称になる"
     origin: agent
     status: active
     priority: high
@@ -395,8 +395,8 @@ cases:
     design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "偽のエンジンでデータセットを準備し、一人称の視点 c(yaw 40)から a. setCamera('orbit', true) b. setCamera('firstPerson', true)。c. オービットで開いたサイト(覚えた視点なし)で setCamera('firstPerson', true)"
-    expected: "a. setOrbit が orbitView(showBox, aspect, 40) と animate 真で呼ばれる b. setFirstPerson が c と animate 真で呼ばれる c. setFirstPerson が fitView の初期の視点で呼ばれる"
+    input: "偽のエンジン(画面の中央の拾いは無し)でデータセットを準備し、一人称の視点 c(pitch −10)から a. setCamera('orbit', true) b. setCamera('firstPerson', true)。c. 見上げる視点(pitch 20)から setCamera('orbit', true)。d. オービットで開いたサイトで setCamera('firstPerson', true)"
+    expected: "a. setOrbit が orbitKeeping(c, 箱の中心) と動き無しで呼ばれ、カメラの位置・向きは c のまま b. setFirstPerson が orbitToCamera(そのオービット)と動き無しで呼ばれる c. オービットの pitch が 20 のままで pitchMax 89.9 d. setFirstPerson が orbitToCamera(初期のオービット)で呼ばれ、fitView の視点へ戻らない"
 
   - id: UT-1030
     type: blackbox
@@ -426,7 +426,7 @@ cases:
 
   - id: UT-1032
     type: blackbox
-    title: "切り取る高さを変えても視点を動かさず、サイトの切り替えで覚えた視点を捨てる"
+    title: "切り取る高さを変えても視点を動かさず、サイトを切り替えてからオービットを切っても視点を動かさない"
     origin: agent
     status: active
     priority: normal
@@ -434,8 +434,8 @@ cases:
     design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3、§11.8"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "a. オービットで setCeiling(5) b. 一人称の視点 c を覚えたままオービットで setDatasets(別のサイト)を呼び、準備の後に setCamera('firstPerson', true)"
-    expected: "a. CloudView.setCeiling(5) が呼ばれてすぐ選び直し、navigator の camera が変わらない b. 戻り先が c でなく新しいサイトの fitView の初期の視点"
+    input: "a. オービットで setCeiling(5) b. 一人称の視点 c からオービットに入り、setDatasets(別のサイト)を呼んで準備の後に setCamera('firstPerson', true)"
+    expected: "a. CloudView.setCeiling(5) が呼ばれてすぐ選び直し、navigator の camera が変わらない b. setFirstPerson が今のオービットのカメラ(orbitToCamera)で呼ばれ、c にも新しいサイトの fitView の視点にも戻らない"
 
   # ---- ホワイトボックス ----
   - id: UT-W600
@@ -489,3 +489,16 @@ cases:
     implemented: true
     input: "読んで整える操作に、行が null・数値・配列、instanceId が数値、siteId が文字列・1.5、中身の検証がいつも偽・いつも真の関数を渡す"
     expected: "形の合わない行は中身の検証を呼ばずに捨て、中身の検証は形の合う行ごとに 1 回呼ばれ、偽の行だけを捨てる"
+
+  - id: UT-1077
+    type: blackbox
+    title: "orbitKeeping は視点を変えずに視線の上の注視点のオービットを作り、見上げていれば下からも見られるオービットにする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/orbit-camera.ts の orbitKeeping"
+    design_ref: "detailed-design.md §12.4、functional-design.md §11.4"
+    spec_file: site-vantage/test/renderer/view/orbit-camera.test.ts
+    implemented: true
+    input: "a. 位置 (0, 0, 1.6)・yaw 0・pitch −10 と中心 (10, 2, 0) b. 中心が後ろ (−10, 0, 0) c. pitch 20"
+    expected: "a. orbitToCamera が入力の位置・向き・画角と同じで、注視点が視線の上の (center − 位置)・視線 の距離、pitchMax 無し b. 距離は 0.5 c. pitch 20 のまま pitchMax 89.9"

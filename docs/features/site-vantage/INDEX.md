@@ -129,22 +129,22 @@
 | | 　10.9. 定数 (L175) | 0.9KB | 置き場は crop-box.ts(保存の範囲は shared/crop.ts、件数は shared/… |
 | | 　10.10. 対応関係 (L193) | 1.0KB | 単体試験のケースは単体試験仕様のパーツ test-unit/crop.yml(保存の形・IPC・箱の… |
 | | 　10.11. 既知の制約 (L206) | 0.3KB | 境界の点: シェーダの判定は 32 ビットなので、箱の面の上にちょうど載る点は、丸めで描かれたり描か… |
-| [detailed-design/dollhouse.md](detailed-design/dollhouse.md) | (全体) | 35.4KB | 上位は機能設計 §11(ドールハウス・オービット・階の切り取り)と §2.5.2・§2.6(点の大き… |
+| [detailed-design/dollhouse.md](detailed-design/dollhouse.md) | (全体) | 35.8KB | 上位は機能設計 §11(ドールハウス・オービット・階の切り取り)と §2.5.2・§2.6(点の大き… |
 | | 12. 点群のドールハウス表示・オービット・階の切り取り・点の描き方 (L3) | 0.8KB |  |
 | | 　12.1. ファイル構成 (L7) | 5.6KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　12.2. データ (L40) | 3.9KB | site:model の値は {floors: FloorView[]}。FloorView は次の… |
 | | 　12.3. I/F (L87) | 1.6KB | 引数は handle。開いているサイトの番号でなければ aborted。 |
-| | 　12.4. カメラ (L106) | 3.3KB | OrbitState は {target, distance, yaw, pitch, fov}。y… |
-| | 　12.5. 階の切り取りの精度 (L130) | 1.8KB | 以下の「天井の高さ」は切り取る高さ(機能設計 §11.5)を指す(コードの名前 ceiling は以… |
-| | 　12.6. LOD (L140) | 1.1KB | LodSelector.select は任意の引数で天井の高さを受ける。判定の順は、上限の打ち切り … |
-| | 　12.7. 流れと状態 (L150) | 5.9KB | signal: mode(ViewMode)、camera({value: 'firstPerson… |
-| | 　12.8. 定数 (L185) | 1.1KB | 置き場は orbit-camera.ts・ceiling.ts(保存の件数は shared/site… |
-| | 　12.9. 単体試験の分け方 (L208) | 1.6KB | 対象 | 試し方 | |
-| | 　12.10. 対応関係 (L223) | 1.7KB | 単体試験のケースは単体試験仕様のパーツ test-unit/dollhouse.yml の desi… |
-| | 　12.11. 既知の制約 (L240) | 0.7KB | 境界の点: シェーダの判定は 32 ビットなので、切り取る高さにちょうど載る点・内積が閾値にちょうど… |
-| | 　12.12. ドールハウスの判定と法線 (L247) | 2.5KB | NodeDecodeInput.normals が真のとき、attributes の名前を小文字で比… |
-| | 　12.13. 点の大きさの方式 (L264) | 2.0KB | 設定 pointSizeMode は 'fixed'・'attenuated'(既定 'attenu… |
-| | 　12.14. 背景色 (L274) | 1.1KB | 設定 background は #rrggbb(小文字の 16 進 6 桁)で、既定 #000000… |
+| | 　12.4. カメラ (L106) | 3.6KB | OrbitState は {target, distance, yaw, pitch, fov}。y… |
+| | 　12.5. 階の切り取りの精度 (L131) | 1.8KB | 以下の「天井の高さ」は切り取る高さ(機能設計 §11.5)を指す(コードの名前 ceiling は以… |
+| | 　12.6. LOD (L141) | 1.1KB | LodSelector.select は任意の引数で天井の高さを受ける。判定の順は、上限の打ち切り … |
+| | 　12.7. 流れと状態 (L151) | 6.0KB | signal: mode(ViewMode)、camera({value: 'firstPerson… |
+| | 　12.8. 定数 (L186) | 1.1KB | 置き場は orbit-camera.ts・ceiling.ts(保存の件数は shared/site… |
+| | 　12.9. 単体試験の分け方 (L209) | 1.6KB | 対象 | 試し方 | |
+| | 　12.10. 対応関係 (L224) | 1.7KB | 単体試験のケースは単体試験仕様のパーツ test-unit/dollhouse.yml の desi… |
+| | 　12.11. 既知の制約 (L241) | 0.7KB | 境界の点: シェーダの判定は 32 ビットなので、切り取る高さにちょうど載る点・内積が閾値にちょうど… |
+| | 　12.12. ドールハウスの判定と法線 (L248) | 2.5KB | NodeDecodeInput.normals が真のとき、attributes の名前を小文字で比… |
+| | 　12.13. 点の大きさの方式 (L265) | 2.0KB | 設定 pointSizeMode は 'fixed'・'attenuated'(既定 'attenu… |
+| | 　12.14. 背景色 (L275) | 1.1KB | 設定 background は #rrggbb(小文字の 16 進 6 桁)で、既定 #000000… |
 | [detailed-design/left-toolbar.md](detailed-design/left-toolbar.md) | (全体) | 8.0KB | 機能設計 §23 を実装の単位へ落とす。要件は §3.23(REQ-370〜REQ-375)。右パネ… |
 | | 24. 左パネルの左ツールバー (L3) | 0.2KB |  |
 | | 　24.1. ファイル構成 (L7) | 1.9KB | ファイル | 新規 / 変更 | 中身 | |
@@ -515,12 +515,12 @@
 | | 　9.8. 失敗時の振る舞い (L111) | 0.7KB | 失敗 | 振る舞い | |
 | | 　9.9. 対応関係 (L121) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　9.10. 既知の制約 (L131) | 0.3KB | 表示点数: 箱と交わるノードの点で数えるので、箱の外で描かない点も含む。 |
-| [functional-design/dollhouse.md](functional-design/dollhouse.md) | (全体) | 23.4KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない表示である。壁を外から見ると手前の壁の点… |
+| [functional-design/dollhouse.md](functional-design/dollhouse.md) | (全体) | 23.9KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない表示である。壁を外から見ると手前の壁の点… |
 | | 11. 点群のドールハウス表示・オービット・階の切り取り (L3) | 1.0KB |  |
 | | 　11.1. 方式の選択 (L9) | 2.4KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　11.2. UI イメージ (L24) | 0.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
 | | 　11.3. 表示の切り替え(ドールハウス) (L32) | 1.5KB | 中央パネルの右上、「全体を表示」(§2.5)の左に、表示の切り替え「通常 / ドールハウス」を置く。… |
-| | 　11.4. オービット (L43) | 3.0KB | 中央パネルの「通常 / ドールハウス」の右に、入切のボタン「オービット」を置く。押せない条件は §1… |
+| | 　11.4. オービット (L43) | 3.5KB | 中央パネルの「通常 / ドールハウス」の右に、入切のボタン「オービット」を置く。押せない条件は §1… |
 | | 　11.5. 階の切り取り (L70) | 2.8KB | 右パネルの断面の区画(§21.11)のクロップの下に、小見出し「階の切り取り」と次の 3 つを置く。… |
 | | 　11.6. 描き方と LOD (L87) | 2.1KB | 法線: 点群の属性 normal_oct16(§11.10)を復号の worker で 3 成分の法… |
 | | 　11.7. クロップとの併用 (L98) | 0.6KB | クロップ(§9)・ドールハウス・オービット・階の切り取りは互いに独立に入切し、どれかの入切で他の状態… |
@@ -652,10 +652,10 @@
 | | 　43.8. 計測 (L98) | 1.5KB | 計測は e2e/pano-fast.spec.ts(偽 IVION の地図棟の .nvr を kke… |
 | | 　43.9. 試験の口 (L115) | 0.3KB | 口 V(panoView())の stage に medium を足し、先に読んだ絵の画像 ID の… |
 | | 　43.10. 既知の制約 (L120) | 0.6KB | 押してから最も粗い段が届くまでの間(先に読んでいないとき)は、今までどおり前のパノラマを出したまま待… |
-| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 52.4KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
+| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 52.6KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
 | | 20. パノラマの表示と 2D フロアマップ (L3) | 0.4KB |  |
 | | 　20.1. 構成 (L7) | 2.2KB | 側 | 部品 | 役割 | |
-| | 　20.2. 画面 (L24) | 3.1KB | !パノラマの表示とフロアマップの UI イメージ |
+| | 　20.2. 画面 (L24) | 3.3KB | !パノラマの表示とフロアマップの UI イメージ |
 | | 　20.3. パノラマの表示の処理方式 (L39) | 8.0KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
 | | 　20.4. 写真の取り寄せ(main) (L87) | 1.5KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
 | | 　20.5. フロアマップの処理方式 (L95) | 32.0KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
@@ -663,7 +663,7 @@
 | | 　20.7. プレートとの結合 (L246) | 0.5KB | プレートの一覧で記録を選び詳細が届いたとき(§16.11.4 の「飛ぶ」の時)、代表の読み(無ければ… |
 | | 　20.8. IPC (L251) | 1.0KB | チャネル | 引数 | 値 | |
 | | 　20.9. 処理のシーケンス (L263) | 0.6KB | sequenceDiagram |
-| | 　20.10. i18n とテーマ (L287) | 0.5KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左上の札・知らせ・理由)と floorM… |
+| | 　20.10. i18n とテーマ (L287) | 0.5KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左下の札・知らせ・理由)と floorM… |
 | | 　20.11. 既知の制約 (L292) | 0.8KB | グリッドマップの置き方のファイルが IVION の同じ場所にあることは kke の実物で確かめた(2… |
 | [functional-design/pano-wipe.md](functional-design/pano-wipe.md) | (全体) | 3.4KB | 要件 §3.31(REQ-520〜REQ-524)・§4.31・§5.31(AC-960〜AC-96… |
 | | 31. パノラマの切り替わりの演出 (L3) | 0.2KB |  |
@@ -905,16 +905,16 @@
 | | 　4.21. 右パネルの右ツールバーの非機能要件 (L66) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
 | | 　5.21. 右パネルの右ツールバーの受入基準 (L71) | 2.1KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.21. 右パネルの右ツールバーの制約・前提 (L86) | 1.1KB | 区画の中身(各節の部品)は変えない。これまで「表示」のタブで縦に並べていた節を 1 つずつ区画に分け… |
-| [requirements/s03-features.md](requirements/s03-features.md) | (全体) | 34.0KB | REQ-23 読んだデータをキャッシュから使う |
+| [requirements/s03-features.md](requirements/s03-features.md) | (全体) | 34.1KB | REQ-23 読んだデータをキャッシュから使う |
 | | 3. 機能要件(続き) (L3) | 0.0KB |  |
 | | 　3.7. キャッシュ (L5) | 4.9KB |  |
 | | 　3.8. オフライン (L53) | 2.6KB | REQ-29 オフラインでキャッシュから開く |
 | | 　3.9. クロップ表示 (L82) | 3.3KB | REQ-50 クロップを入れる・切る |
 | | 　3.10. 体積の計測 (L126) | 8.2KB | REQ-60 体積の計測を始める |
-| | 　3.11. ドールハウス表示・オービット・階の切り取り (L213) | 5.2KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない(透明にする)表示とする。壁を外から見る… |
+| | 　3.11. ドールハウス表示・オービット・階の切り取り (L213) | 5.3KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない(透明にする)表示とする。壁を外から見る… |
 | | 　3.12. 計測 (L267) | 4.7KB | REQ-80 計測の種類を選んで測る |
 | | 　3.13. POI (L328) | 4.6KB | REQ-40 POI を読み込む |
-| [requirements/s05.md](requirements/s05.md) | (全体) | 31.5KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
+| [requirements/s05.md](requirements/s05.md) | (全体) | 31.4KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
 | | 5. 受入基準 (L3) | 31.3KB |  |
 | [requirements.md](requirements.md) | (全体) | 37.8KB | feature: site-vantage |
 | | 本文の分割(目次) (L13) | 3.8KB | 本文は下表のファイルへ分けてある(規約: writing-conventions.md §4)。節番… |
@@ -1061,7 +1061,7 @@
 | [test-unit/crop.yml](test-unit/crop.yml) | 定義 | 35 | UT-800 〜 UT-855 |
 | [test-unit/dollhouse-normals.yml](test-unit/dollhouse-normals.yml) | 定義 | 18 | UT-1061 〜 UT-W609 |
 | [test-unit/dollhouse-store.yml](test-unit/dollhouse-store.yml) | 定義 | 32 | UT-1033 〜 UT-1060 |
-| [test-unit/dollhouse.yml](test-unit/dollhouse.yml) | 定義 | 37 | UT-1000 〜 UT-W603 |
+| [test-unit/dollhouse.yml](test-unit/dollhouse.yml) | 定義 | 38 | UT-1000 〜 UT-1077 |
 | [test-unit/left-toolbar.yml](test-unit/left-toolbar.yml) | 定義 | 13 | UT-3200 〜 UT-3223 |
 | [test-unit/main-guard.yml](test-unit/main-guard.yml) | 定義 | 45 | UT-170 〜 UT-377 |
 | [test-unit/main-ivion.yml](test-unit/main-ivion.yml) | 定義 | 43 | UT-1 〜 UT-W6 |

@@ -39,7 +39,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-1602
-    title: オービットはドールハウスと別に入切し、入れると斜めに見下ろし、切ると前の一人称の視点へ戻る
+    title: オービットはドールハウスと別に入切し、入れても切っても視点は動かず、全体を表示で斜めに見下ろす
     origin: agent
     status: active
     priority: high
@@ -47,11 +47,11 @@ cases:
     design_ref: "functional-design.md §11.4"
     precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。"
     steps:
-      - "口 D の camera と、口 V の camera を控え、view-orbit を押す。"
+      - "口 D の camera と、口 V の position を控え、view-orbit を押す。続けて view-fit を押す。"
       - "view-orbit をもう一度押す。"
     expected:
-      - "camera が orbit で orbit の pitch が −35、mode は normal のまま。view-orbit-mode に「オービット」が出る。"
-      - "camera が firstPerson に戻り、口 V の camera が控えた値と同じ。"
+      - "camera が orbit で、口 V の position は控えた値と同じ(視点が動かない)。view-fit の後は orbit の pitch が −35、mode は normal のまま。view-orbit-mode に「オービット」が出る。"
+      - "camera が firstPerson に戻り、口 V の position は切る前と同じ。"
     cleanup: "§2.6"
 
   - id: FT-1603

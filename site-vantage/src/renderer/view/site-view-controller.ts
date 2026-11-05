@@ -17,7 +17,7 @@ import { CropController, type CropCursor } from './crop-controller.ts';
 import { CropLayer } from './crop-layer.ts';
 import { type MeasureCamera, MeasureController, type MeasureControllerEvents, type MeasureWriter } from './measure-controller.ts';
 import { PICK_RADIUS_PX, type PickHit, type PickQuery, type Pickable, cloudPickable, multiply, pickNearest } from './pick.ts';
-import { orbitMaxDistance, orbitToCamera, orbitView } from './orbit-camera.ts';
+import { orbitKeeping, orbitMaxDistance, orbitToCamera, orbitView } from './orbit-camera.ts';
 import { type OrientButton, cropOrbitFrom, leaveFreeOrbit, orientAngles, orientCenter, orientDistance, orientFirstPerson, orientOrbit } from './cloud-preset.ts';
 import type { PointSizeMode } from './point-size.ts';
 import { clampPlan, fitPlanRect, initialPlan, type PlanView } from './plan-camera.ts';
@@ -193,7 +193,6 @@ export class SiteViewController {
   /** 遠い面に範囲を当てているか(試験の口)。 */
   #rangeApplied = false;
   /** オービットへ入る前の一人称の視点(サイトを替えると捨てる)。 */
-  #firstPersonMemo: CloudCamera | null = null;
   /** 天井の高さ(除いていなければ null)。 */
   #ceiling: number | null = null;
   readonly #poiLayer: PoiLayer;
@@ -593,7 +592,7 @@ export class SiteViewController {
    * カメラの種類を替える(詳細設計 §12.7.2)。オービットへは今の一人称の視点を覚えて今の方位のオービットの視点へ、一人称へは覚えた視点(無ければ初期の視点)へ。
    * ナビゲータがまだ視点を持たないときは種類だけを覚え、最初の視点を決めるときにその種類の視点を置く。
    */
-  setCamera(kind: CameraKind, animate: boolean): void {
+  setCamera(kind: CameraKind, _animate: boolean): void {
     if (kind === this.#cameraKind) return;
     this.#cameraKind = kind;
     this.#updateFar();
@@ -602,14 +601,16 @@ export class SiteViewController {
     const state = this.navigator.state;
     const site = this.view.bounds();
     if (state === null || site === null) return;
+    // 入切で視点は動かさない(機能設計 §11.4。2026-11-05)。注視点は画面の中央の点、無ければ見せる範囲の中心に最も近い視線の上の点。
     if (kind === 'orbit') {
-      if (state.kind === 'firstPerson') this.#firstPersonMemo = state.cam;
-      const yaw = this.navigator.camera?.yaw ?? FIT_YAW_DEG;
-      this.navigator.setOrbit(orbitView(this.#showBox() ?? site, this.#aspect(), yaw), animate);
-    } else {
-      const back = this.#firstPersonMemo ?? fitView(site, this.#aspect()).camera;
-      this.#firstPersonMemo = null;
-      this.navigator.setFirstPerson(back, animate);
+      if (state.kind === 'firstPerson') {
+        const hit = this.pickAt(this.#engine.width / 2, this.#engine.height / 2);
+        const box = this.#showBox() ?? site;
+        const center: Vec3 = hit?.point ?? [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
+        this.navigator.setOrbit(orbitKeeping(state.cam, center), false);
+      }
+    } else if (state.kind === 'orbit') {
+      this.navigator.setFirstPerson(orbitToCamera(state.orbit), false);
     }
     this.reselectNow();
   }
@@ -646,7 +647,6 @@ export class SiteViewController {
     this.measure?.scanSection(null);
     this.#hidden = new Set();
     this.navigator.clear();
-    this.#firstPersonMemo = null;
     this.#userMoved = false;
     this.view.setDatasets(ids, colors);
     this.#drawPois();

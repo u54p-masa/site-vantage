@@ -1,7 +1,7 @@
 // オービットの状態と量(詳細設計 §12.4、機能設計 §11.4)。移植元は BE の cloud-camera.ts の orbit・wheelOrbit・panMetersPerPx。
 // 一人称の CloudCamera と別の組 {target, distance, yaw, pitch, fov} で持ち、描くときに orbitToCamera で CloudCamera へ写す。角の定義は cloud-camera.ts と同じ。
 import type { Box3 } from '../../shared/node-box.ts';
-import { type CloudCamera, type Vec3, add, direction, metersPerPx, rightAxis, scale, sub, upAxis, wrapYaw } from './cloud-camera.ts';
+import { type CloudCamera, type Vec3, add, direction, dot, metersPerPx, rightAxis, scale, sub, upAxis, wrapYaw } from './cloud-camera.ts';
 import { FIT_FOV_DEG, fitView } from './site-fit.ts';
 
 export interface OrbitState {
@@ -53,6 +53,15 @@ export function orbitRotate(start: OrbitState, dx: number, dy: number, widthPx: 
 export function orbitThrough(cam: CloudCamera, distance: number, pitchMax?: number): OrbitState {
   const o: OrbitState = { target: add(cam.position, scale(direction(cam.yaw, cam.pitch), distance)), distance, yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov };
   return pitchMax === undefined ? o : { ...o, pitchMax };
+}
+
+/**
+ * 今の視点を変えずにオービットへ入る(機能設計 §11.4、詳細設計 §12.4): 注視点は視線の上で center に最も近い所(0.5 m 以上先)。
+ * 見上げている(pitch > 0)間は下からも見られるオービット(pitchMax 89.9°)にして視点を保ち、見下ろしていれば普段のオービット。
+ */
+export function orbitKeeping(cam: CloudCamera, center: Vec3): OrbitState {
+  const t = Math.max(ORBIT_MIN_DISTANCE, dot(sub(center, cam.position), direction(cam.yaw, cam.pitch)));
+  return cam.pitch > ORBIT_PITCH_MAX ? orbitThrough(cam, t, ORBIT_FREE_PITCH_MAX) : orbitThrough(cam, t);
 }
 
 /** 平行移動の 1 px の長さ(押した時に決める): 注視点の奥行きでの長さ。 */

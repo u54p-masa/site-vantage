@@ -1,7 +1,7 @@
 // orbit-camera.ts(詳細設計 §12.4)。オービットの状態と量、ドールハウスの視点、視点の補間。
 import { describe, expect, it } from 'vitest';
 import { direction, length, sub, type CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
-import { orbitView, interpolateCamera, orbitMaxDistance, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, orbitWheel, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
+import { orbitView, interpolateCamera, orbitKeeping, orbitMaxDistance, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, orbitWheel, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
 import { fitView } from '../../../src/renderer/view/site-fit.ts';
 
 const close = (a: number, b: number): void => expect(a).toBeCloseTo(b, 4);
@@ -137,4 +137,23 @@ describe('UT-W600 orbit-camera.ts の挟みと補間の全分岐', () => {
     expect(interpolateCamera(cam(0), cam(90), -1)).toEqual(cam(0));
     expect(interpolateCamera(cam(0), cam(90), 2)).toEqual(cam(90));
   });
+});
+
+describe('UT-1077 orbitKeeping は視点を変えずに視線の上の注視点のオービットを作り、見上げていれば下からも見られるオービットにする', () => {
+  const cam: CloudCamera = { position: [0, 0, 1.6], yaw: 0, pitch: -10, fov: 60 };
+  it('a. 視点を変えない・注視点は視線の上', () => {
+    const o = orbitKeeping(cam, [10, 2, 0]);
+    const back = orbitToCamera(o);
+    back.position.forEach((v, i) => expect(v).toBeCloseTo(cam.position[i]!, 9));
+    expect(back.yaw).toBe(0);
+    expect(back.pitch).toBe(-10);
+    expect(back.fov).toBe(60);
+    const d = direction(0, -10);
+    const t = 10 * d[0] + 2 * d[1] + (0 - 1.6) * d[2];
+    expect(o.distance).toBeCloseTo(t, 9);
+    expect(length(sub(o.target, cam.position))).toBeCloseTo(t, 9);
+    expect(o.pitchMax).toBeUndefined();
+  });
+  it('b. 中心が後ろなら 0.5 m 先', () => expect(orbitKeeping(cam, [-10, 0, 0]).distance).toBe(0.5));
+  it('c. 見上げていれば pitch を保ち pitchMax 89.9', () => expect(orbitKeeping({ ...cam, pitch: 20 }, [10, 0, 0])).toMatchObject({ pitch: 20, pitchMax: 89.9 }));
 });

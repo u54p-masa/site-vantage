@@ -115,6 +115,7 @@
 | 平行移動 | 押した時に `mPerPx = metersPerPx(fov, distance, 高さ)` を決め、`target` を `−(dx × 右 − dy × 上) × mPerPx` だけ動かす。右と上は `cloud-camera.ts` の `rightAxis`・`upAxis` |
 | ホイール | `distance × 0.9 ^ (−deltaY ÷ 100)` を `[0.5, 上限]` に挟む。上限は `orbitMaxDistance`(今の見せる範囲のオービットの視点の距離 × 5)を依存から読む |
 | オービットの視点 | `orbitView(box, aspect, yaw, fov)`(以前の `dollhouseView`): `target` は箱の中心、`pitch` は −35°(`ORBIT_VIEW_PITCH_DEG`)、`distance` は `site-fit.ts` の `fitView` と同じ外接球の式 |
+| 入るときの視点 | `orbitKeeping(cam, center)`: `t = max(0.5, (center − 位置)・視線)` で `orbitThrough(cam, t)`(視点を変えない)。`cam.pitch > 0` なら `orbitThrough(cam, t, ORBIT_FREE_PITCH_MAX)`(機能設計 §11.4) |
 
 注視点と距離を状態に持つのは、回すたびに位置から注視点を求め直すと丸めが溜まり、距離の上限と下限を 1 つの値の挟みで守れるためである。BE の `CloudCamera` に注視点を足す形は、一人称の操作の全関数が注視点を運ぶことになるので採らない。
 
@@ -162,7 +163,7 @@
 
 #### 12.7.2. `SiteViewController`
 
-- `setCamera(kind, animate)`(以前の `setViewMode`): オービットへは、今の一人称の `CloudCamera` を覚え、`orbitView(showBox, aspect, 今の方位)` へ `setOrbit(…, animate)`。一人称へは、覚えた視点があればそれへ、無ければ `fitView` の初期の視点へ `setFirstPerson(…, animate)`。ナビゲータがまだ視点を持たない(最初のデータセットの前)ときは種類だけを覚え、最初の視点を決めるときにその種類の視点を置く。`cameraKind` で今の種類を返す。
+- `setCamera(kind, animate)`(以前の `setViewMode`): オービットへは、一人称の視点 `cam` から `orbitKeeping(cam, center)` を `setOrbit(…, false)`(視点は動かないので動きは使わない。`center` は `pickAt(画面の中央)` の点、無ければ `showBox` の中心)。一人称へは `orbitToCamera(今のオービット)` を `setFirstPerson(…, false)`。視点を覚えない(2026-11-05 に改めた。`animate` は呼び手との契約のため残す)。ナビゲータがまだ視点を持たない(最初のデータセットの前)ときは種類だけを覚え、最初の視点を決めるときにその種類の視点を置く。`cameraKind` で今の種類を返す。
 - `setDollhouse(on)`: `CloudView.setDollhouse` で共有の uniform を替え、描き直しを頼む。視点と LOD の選択は変えない。
 - `setCeiling(height)`: `CloudView.setCeiling` で係数と選択の高さを書き、選び直す。視点は動かさない。
 - 全体を表示と当て直し: オービットの間は `orbitView` を今の方位で置く(初期の視点は方位 `FIT_YAW_DEG`)。`#userMoved` の扱いは §5.6 のまま(切り替えの動きは利用者の操作に数えない)。
