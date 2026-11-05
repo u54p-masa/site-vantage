@@ -1081,3 +1081,121 @@ describe('UT-4042 隠れる印(visibility_check)は、その画素の点群が�
     expect(events.at(-1)).toMatchObject({ kind: 'hover', id: 1 });
   });
 });
+
+// ---- クロップ中の視点と向きのボタン(詳細設計 §45.4) ----
+
+const closeCam = (a: CloudCameraLike | null, b: CloudCameraLike, eps = 1e-9): void => {
+  expect(a).not.toBeNull();
+  a!.position.forEach((v, i) => expect(Math.abs(v - b.position[i]!)).toBeLessThanOrEqual(eps));
+  expect(Math.abs(a!.yaw - b.yaw)).toBeLessThanOrEqual(eps);
+  expect(Math.abs(a!.pitch - b.pitch)).toBeLessThanOrEqual(eps);
+  expect(a!.fov).toBe(b.fov);
+};
+interface CloudCameraLike {
+  readonly position: readonly number[];
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly fov: number;
+}
+const START = { position: [1, 2, 3] as [number, number, number], yaw: 40, pitch: -10, fov: 60 };
+const CROP_BOX = cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] });
+function cropHarness() {
+  const h = controllerHarness();
+  h.c.setDatasets([0]);
+  h.c.addPrepared(0, h.prepared(0, 8));
+  h.c.navigator.set(START);
+  return h;
+}
+
+describe('UT-5720 SiteViewController はクロップを入れると視点を変えずにクロップのオービットにし、切ると一人称へ、オービットを選んでいればオービットへ戻す', () => {
+  it('a. 一人称 b. 箱の置き換え c. 切る', () => {
+    const h = cropHarness();
+    h.c.setCrop(CROP_BOX);
+    const s = h.c.navigator.state;
+    expect(s?.kind).toBe('orbit');
+    expect(s?.kind === 'orbit' ? s.orbit.pitchMax : null).toBe(89.9);
+    closeCam(h.c.navigator.camera, START);
+    h.c.setCrop({ ...CROP_BOX, yaw: 0.3 });
+    expect(h.c.navigator.state).toBe(s);
+    h.c.setCrop(null);
+    expect(h.c.navigator.state?.kind).toBe('firstPerson');
+    closeCam(h.c.navigator.camera, START);
+  });
+  it('d. オービットの種類では普段のオービットへ戻す', () => {
+    const h = cropHarness();
+    h.c.setCamera('orbit', false);
+    h.c.setCrop(CROP_BOX);
+    expect(h.c.orient('bottom')).toBe(true);
+    h.c.setCrop(null);
+    const s = h.c.navigator.state;
+    expect(s?.kind).toBe('orbit');
+    expect(s?.kind === 'orbit' ? [s.orbit.pitch, 'pitchMax' in s.orbit] : null).toEqual([0, false]);
+  });
+});
+
+describe('UT-5721 クロップ中は setCamera が種類を覚えるだけで視点を動かさず、全体を表示・パノラマの表示から戻る・fitSphere はクロップのオービットで置く', () => {
+  it('a. setCamera b. 全体を表示', () => {
+    const h = cropHarness();
+    h.c.setCrop(CROP_BOX);
+    const s = h.c.navigator.state;
+    h.c.setCamera('orbit', false);
+    expect(h.c.navigator.state).toBe(s);
+    expect(h.c.cameraKind).toBe('orbit');
+
+    const f = cropHarness();
+    const plain = cropHarness();
+    f.c.setCrop(CROP_BOX);
+    f.c.fitSite();
+    plain.c.fitSite();
+    expect(f.c.navigator.state?.kind).toBe('orbit');
+    closeCam(f.c.navigator.camera, plain.c.navigator.camera!);
+  });
+  it('c. パノラマの表示から戻る d. fitSphere', () => {
+    const h = cropHarness();
+    h.c.setCrop(CROP_BOX);
+    const look = { position: [2, 2, 1.5] as [number, number, number], yaw: 10, pitch: 5, fov: 60 };
+    h.c.setPanoMode(true);
+    h.c.setLook(look);
+    expect(h.c.navigator.state?.kind).toBe('firstPerson');
+    h.c.setPanoMode(false);
+    expect(h.c.navigator.state?.kind).toBe('orbit');
+    closeCam(h.c.navigator.camera, look);
+    h.c.fitSphere([4, 4, 4], 1);
+    expect(h.c.navigator.state?.kind).toBe('orbit');
+  });
+});
+
+describe('UT-5722 orient はクロップ中に箱の中心を向いて距離を保つオービットに、一人称の間は一人称のまま置き、パノラマの表示・平面図の間は偽を返す', () => {
+  it('a. クロップ中のトップ・ボトム', () => {
+    const h = cropHarness();
+    h.c.setCrop(CROP_BOX);
+    const d0 = Math.hypot(...START.position.map((v, i) => v - CROP_BOX.center[i]!));
+    for (const [b, pitch] of [['top', -89.9], ['bottom', 89.9]] as const) {
+      expect(h.c.orient(b)).toBe(true);
+      const s = h.c.navigator.state;
+      expect(s?.kind).toBe('orbit');
+      if (s?.kind !== 'orbit') return;
+      expect(s.orbit.target).toEqual(CROP_BOX.center);
+      expect(s.orbit.distance).toBeCloseTo(d0, 9);
+      expect(s.orbit.pitch).toBe(pitch);
+    }
+  });
+  it('b. 一人称のサイド', () => {
+    const h = cropHarness();
+    expect(h.c.orient('side')).toBe(true);
+    const s = h.c.navigator.state;
+    expect(s?.kind).toBe('firstPerson');
+    expect(h.c.navigator.camera!.pitch).toBe(0);
+    expect(h.c.navigator.camera!.yaw).toBe(40);
+  });
+  it('c. パノラマの表示 d. 平面図', () => {
+    const h = cropHarness();
+    h.c.setPanoMode(true);
+    const s = h.c.navigator.state;
+    expect(h.c.orient('top')).toBe(false);
+    expect(h.c.navigator.state).toBe(s);
+    h.c.setPanoMode(false);
+    h.c.beginMeasure();
+    expect(h.c.orient('top')).toBe(false);
+  });
+});

@@ -509,7 +509,9 @@ test('FT-408 取っ手の外の左ドラッグ、Shift + 左・右ドラッグ�
     if (r.onScreen !== undefined) expect.soft(r.onScreen, `${r.op} onScreen`).toBe(true);
     expect.soft(r.same, r.op).toBe(true);
     expect.soft(r.crops, r.op).toBe(true);
-    expect.soft(r.d, r.op).toBeGreaterThanOrEqual(2);
+    // クロップ中はクロップのオービットで移動のキーを受けない(機能設計 §45.2)。
+    if (r.op === 'W') expect.soft(r.d, r.op).toBeLessThanOrEqual(0.5);
+    else expect.soft(r.d, r.op).toBeGreaterThanOrEqual(2);
   }
 });
 

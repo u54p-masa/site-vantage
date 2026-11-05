@@ -22,7 +22,7 @@ import {
   type CloudCamera,
 } from './cloud-camera.ts';
 import { dragKind, dragStartPx, focusKind, keyAccepted, type DragKind, type DragModifiers, type ViewKind } from './cloud-gesture.ts';
-import { VIEW_TRANSITION_MS, interpolateCamera, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, orbitWheel, type OrbitState } from './orbit-camera.ts';
+import { VIEW_TRANSITION_MS, interpolateCamera, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitThrough, orbitToCamera, orbitWheel, type OrbitState } from './orbit-camera.ts';
 import { CLICK_MOVE_PX, POI_CLICK_SLOP_PX, POI_FOCUS_MS } from './constants.ts';
 import { focusStep } from './poi-pick.ts';
 import type { ViewEngine } from './view-engine.ts';
@@ -415,8 +415,14 @@ export class CloudNavigator {
   /** 位置だけを 500 ms で移す(緩急は 3 次の ease-out。詳細設計 §9.4.7)。押下・ホイール・移動のキーで止まる。各段は利用者の操作として数える。視点が無ければ何もしない。 */
   flyTo(target: CloudCamera): void {
     const from = this.#cam;
-    // オービットの間は一人称の視点へ移さない(状態とカメラがずれるため)。
-    if (from === null || this.#state?.kind === 'orbit') return;
+    const state = this.#state;
+    // 下からも見られるオービット(クロップのオービット・向きのボタンで置いたもの)は、行き先の視点を通るオービットへ動かす(詳細設計 §45.5)。
+    if (from !== null && state?.kind === 'orbit' && state.orbit.pitchMax !== undefined) {
+      this.setOrbit(orbitThrough(target, state.orbit.distance, state.orbit.pitchMax), true);
+      return;
+    }
+    // 他のオービットの間は一人称の視点へ移さない(状態とカメラがずれるため)。
+    if (from === null || state?.kind === 'orbit') return;
     const token = {};
     this.#motion = token;
     const generation = this.#generation;

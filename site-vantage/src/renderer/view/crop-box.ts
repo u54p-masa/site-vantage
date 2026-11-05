@@ -85,6 +85,11 @@ export function cropContains(box: CropBox, p: Vec3): boolean {
   return true;
 }
 
+/** 箱の中(境界を含む)の物だけを残す。箱が無ければ items をそのまま返す(詳細設計 §45.6)。 */
+export function filterInCrop<T>(items: readonly T[], box: CropBox | null, at: (item: T) => Vec3): readonly T[] {
+  return box === null ? items : items.filter((item) => cropContains(box, at(item)));
+}
+
 /** 8 頂点(番号のビット 2 が x、1 が y、0 が z の + の側)。 */
 export function cropCorners(box: CropBox): Vec3[] {
   const axes = cropAxes(box);

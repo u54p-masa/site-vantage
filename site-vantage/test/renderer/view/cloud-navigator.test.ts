@@ -1097,3 +1097,29 @@ describe('UT-681 視点の移動は 500 ms の 3 次の ease-out で位置だけ
     expect(h.nav.camera).toBeNull();
   });
 });
+
+describe('UT-5710 CloudNavigator.flyTo は pitchMax を持つオービットの間は行き先の視点を通るオービットへ動かし、持たないオービットでは動かさない', () => {
+  const ORBIT: OrbitState = { target: [0, 0, 0], distance: 10, yaw: 30, pitch: -20, fov: 60 };
+  const TO: CloudCamera = { position: [5, 6, 7], yaw: 80, pitch: -30, fov: 60 };
+  it('a. pitchMax あり', () => {
+    const h = poiHarness();
+    h.nav.setOrbit({ ...ORBIT, pitchMax: 89.9 }, false);
+    h.nav.flyTo(TO);
+    for (const t of [0, 250, 600]) h.tick(t);
+    const c = h.nav.camera!;
+    c.position.forEach((v, i) => expect(v).toBeCloseTo(TO.position[i]!, 6));
+    expect(c.yaw).toBeCloseTo(80, 6);
+    expect(c.pitch).toBeCloseTo(-30, 6);
+    const s = h.nav.state;
+    expect(s?.kind).toBe('orbit');
+    expect(s?.kind === 'orbit' ? [s.orbit.distance, s.orbit.pitchMax] : null).toEqual([10, 89.9]);
+  });
+  it('b. pitchMax なし', () => {
+    const h = poiHarness();
+    h.nav.setOrbit(ORBIT, false);
+    const before = h.nav.state;
+    h.nav.flyTo(TO);
+    for (const t of [0, 600]) h.tick(t);
+    expect(h.nav.state).toBe(before);
+  });
+});

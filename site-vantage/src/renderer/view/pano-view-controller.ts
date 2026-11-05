@@ -20,13 +20,15 @@ import { type PanoLook, dragLook, panoCamera, wheelLook } from './pano-look.ts';
 import { PanoSphere } from './pano-sphere.ts';
 import { PANO_WIPE_MS, wipeCircle, wipeProgress } from './pano-wipe.ts';
 import type { SiteViewController } from './site-view-controller.ts';
+import type { CropController } from './crop-controller.ts';
+import { filterInCrop } from './crop-box.ts';
 import type { ViewEngine } from './view-engine.ts';
 
 export interface PanoViewDeps {
   readonly engine: Pick<ViewEngine, 'scene' | 'camera' | 'activeCamera' | 'width' | 'height' | 'requestRender' | 'beforeEachRender' | 'afterEachRender' | 'onBeforeRender' | 'pixelRatio' | 'onResize'>;
   /** 印を描く重ねの canvas(3D 表示の canvas と同じ大きさで上に重ね、入力を受けない)。 */
   readonly overlay: HTMLCanvasElement;
-  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind'>;
+  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind'> & { readonly crop?: Pick<CropController, 'box'> };
   readonly events: {
     /** パノラマの表示で隣の印を押した。 */
     pick(imageId: number): void;
@@ -239,7 +241,9 @@ export class PanoViewController {
       if (current !== null) picked = selectGroups(this.#groups, current.position, floors.length === 0 ? null : floorIndexOf(floors, current.position[2]), floors);
       else {
         const cam = this.#deps.site.navigator.camera;
-        if (cam !== null) picked = selectGroups(this.#groups, cam.position, cameraFloor(floors, cam.position, this.#areas), floors);
+        // クロップ中は撮影位置が箱の外のグループを出さない(機能設計 §45.4)。
+        const groups = filterInCrop(this.#groups, this.#deps.site.crop?.box ?? null, (g) => g.base.camera);
+        if (cam !== null) picked = selectGroups(groups, cam.position, cameraFloor(floors, cam.position, this.#areas), floors);
       }
     }
     const key = `${current === null ? (this.#drawCloud ? 'c' : 'h') : 'p'}:${groupsKey(picked)}`;
