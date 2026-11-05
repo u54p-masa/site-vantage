@@ -6,7 +6,7 @@ REQ-880(2026-11-05 ユーザー指示「3D モデルの機能は mmview2 を忠�
 
 #### 13.27.1. 方針
 
-- 見た目の正は mmview2 の部品のテンプレートとスタイル、および mmview2 の UI イメージ([model3d-cad の画面構成](../../model3d-cad/ui/model3d-cad-layout.png)・[3Dモデルライブラリのパネル](../../model3d-library/ui/model3d-library-panel.png)・[アイテム追加・編集ダイアログ](../../model3d-library/ui/model3d-library-add-dialog.png)・[配置ダイアログ](../../model3d-cad/ui/model3d-cad-place-dialog-origin.png))とする。§13.8 の SiteVantage の UI イメージは要素の有無の説明として残し、見た目はこの節の差分表と mmview2 の UI イメージが優先する。
+- 見た目の正は mmview2 の部品のテンプレートとスタイル、および mmview2 の UI イメージ([model3d-cad の画面構成](../../model3d-cad/ui/model3d-cad-layout.png)・[3Dモデルライブラリのパネル](../../model3d-library/ui/model3d-library-panel.png)・[アイテム追加・編集ダイアログ](../../model3d-library/ui/model3d-library-add-dialog.png)・[配置ダイアログ](../../model3d-cad/ui/model3d-cad-place-dialog-origin.png))とする。§13.8 の UI イメージは、写したあとの画面の見本(E2E のスクリーンショット)へ差し替えた。
 - 色と寸法は mmview2 と同じ共通のトークン(`ng-apps/projects/lib/styles/_tokens.scss` の `--accent`・`--accent-emphasis`・`--surface`・`--hover-bg`・`--active-bg`・`--border`・`--muted`・`--faint`・`--axis-x/y/z`)で書き、ライト・ダークの切り替えはトークンに任せる。mmview2 が固定の色で書いている要素(保存バーの赤・一覧の失敗の帯・読み込みの失敗の覆い・基準の知らせの赤と緑)は同じ固定の値を写す。
 - 文言は mmview2 の辞書(`projects/mmview2/public/i18n/{ja,en}.json` の `cad`・`cadFloat`・`cadRibbon`・`poiTk` の該当キー)の値を SiteVantage の辞書の `model3d.*` のキーへ写す。mmview2 の語「CADモデル」「CADモデルライブラリ」は mmview2 の値のまま写す。
 - アイコンは mmview2 のテンプレートの SVG の線画(viewBox 24、線幅 1.8)をそのまま写す。ボタンの名前は `aria-label` と `title` に mmview2 のツールチップの文言を入れる。
