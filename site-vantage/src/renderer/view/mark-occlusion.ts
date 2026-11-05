@@ -45,3 +45,10 @@ export function poseKey(position: Vec3, yaw: number, pitch: number, fov: number,
   const r = (v: number, k: number): number => Math.round(v * k);
   return `${r(position[0], 1000)},${r(position[1], 1000)},${r(position[2], 1000)},${r(yaw, 100)},${r(pitch, 100)},${r(fov, 100)},${version}`;
 }
+
+/** 奥行きの画像の mm を同じ並び(行 0 が上 = 緯度 +90°)の m にする(パノラマの表示の奥行きの球のテクスチャ。詳細設計 §21.4.16)。0(値なし)は 0。 */
+export function depthMeters(depth: Pick<ViewPanoDepth, 'mm'>): Float32Array {
+  const out = new Float32Array(depth.mm.length);
+  for (let i = 0; i < out.length; i++) out[i] = depth.mm[i]! / 1000;
+  return out;
+}
