@@ -106,6 +106,8 @@ export interface ProbeDollhouse {
   readonly orbit: { readonly target: readonly [number, number, number]; readonly distance: number; readonly yaw: number; readonly pitch: number } | null;
   /** 階の数(未着・読めないときは 0)。 */
   readonly floors: number;
+  /** 今の視点(ナビゲータの今のカメラ。視点が無ければ null。詳細設計 §45.8)。 */
+  readonly view: { readonly position: readonly [number, number, number]; readonly yaw: number; readonly pitch: number } | null;
 }
 
 /** 計測の口の 1 件(詳細設計 §13.10)。value は measureValues と同じ値、screen は各点の画面の px(近平面より手前は null)。 */
@@ -571,8 +573,10 @@ export function createRendererProbe(view: () => RendererBudgetSource | null, cro
       const state = d.navigator.state;
       const orbit = state?.kind === 'orbit' ? { target: state.orbit.target, distance: state.orbit.distance, yaw: state.orbit.yaw, pitch: state.orbit.pitch } : null;
       const eye = d.navigator.camera?.position ?? null;
+      const cam = d.navigator.camera;
+      const view = cam === null ? null : { position: cam.position, yaw: cam.yaw, pitch: cam.pitch };
       const counts = eye === null ? { withNormals: 0, backfacing: 0 } : countBackfacing(d.view.cullNodes(), eye);
-      return { mode: d.service.mode(), camera: d.service.camera().value, cut: d.service.cut(), ceiling: d.service.effectiveCeiling(), orbit, floors: d.service.floors()?.length ?? 0, ...counts };
+      return { mode: d.service.mode(), camera: d.service.camera().value, cut: d.service.cut(), ceiling: d.service.effectiveCeiling(), orbit, floors: d.service.floors()?.length ?? 0, ...counts, view };
     },
     measure: () => {
       const m = measure();

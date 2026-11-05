@@ -46,6 +46,7 @@ meta:
     - test-functional/cache-delete.yml  # キャッシュのインスタンス単位・サイト単位の削除、正常系の基本(FT-2300〜FT-2349)
     - test-functional/poi-jump.yml   # POI のダブルクリックで見えるパノラマへ移る、正常系の基本(FT-2500〜FT-2509)
     - test-functional/map-fast.yml  # 2D フロアマップの速い表示、正常系(FT-2400〜FT-2409)
+    - test-functional/crop-view.yml  # クロップ中の視点と向きのボタン、正常系の主なケース(FT-2900〜FT-2909)
     - test-functional/map-poi.yml  # 2D フロアマップの POI、正常系の基本(FT-2700〜FT-2709)
     - test-functional/cloud-settings.yml  # 点群の表示の設定、正常系の基本(FT-3000〜FT-3049)
 

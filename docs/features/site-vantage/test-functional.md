@@ -37,6 +37,7 @@ updated: 2026-11-04
 | [`test-functional/cache-delete.yml`](test-functional/cache-delete.yml) | キャッシュのインスタンス単位・サイト単位の削除(正常系の基本) | FT-2300〜FT-2349 |
 | [`test-functional/poi-jump.yml`](test-functional/poi-jump.yml) | POI のダブルクリックで見えるパノラマへ移る(正常系の基本) | FT-2500〜FT-2509 |
 | [`test-functional/map-fast.yml`](test-functional/map-fast.yml) | 2D フロアマップの速い表示(正常系) | FT-2400〜FT-2409 |
+| [`test-functional/crop-view.yml`](test-functional/crop-view.yml) | クロップ中の視点と向きのボタン(正常系の主なケース) | FT-2900〜FT-2909 |
 | [`test-functional/map-poi.yml`](test-functional/map-poi.yml) | 2D フロアマップの POI(正常系の基本) | FT-2700〜FT-2709 |
 | [`test-functional/cloud-settings.yml`](test-functional/cloud-settings.yml) | 点群の表示の設定(正常系の基本) | FT-3000〜FT-3049 |
 
@@ -229,7 +230,7 @@ updated: 2026-11-04
 見本は `site-vantage/e2e/dollhouse.spec.ts`(偽)と `site-vantage/e2e/kke.spec.ts`(本物の kke。読み取りだけ)。
 
 - ドールハウス棟(偽 IVION の追加のサイト。`e2e/fake-ivion/dollhouse-room.ts`、ID 150): 地図棟と同じ 12 m × 8 m × 3 m の部屋(+x 赤・−x 緑・+y 青・−y 黄・床 灰)の点群で、点に本物の kke と同じ形の `normal_oct16`(部屋の内側を向く)を持たせる(データセット 82。サイト座標はデータセット座標に (50, 60, 0) を足した位置)。法線を持たない Alpha 現場(既定のカタログ)と比べる。
-- 口 D: レンダラの evaluate で `__siteVantageTestRenderer.dollhouse()`(表示の種類 `mode`・カメラの種類 `camera`・階の切り取り `cut`・切り取る高さ `ceiling`・オービットの状態 `orbit`・階の数 `floors`・描いている点のうち法線を持つ点 `withNormals` と今の視点で裏側の点 `backfacing`)を読む。
+- 口 D: レンダラの evaluate で `__siteVantageTestRenderer.dollhouse()`(表示の種類 `mode`・カメラの種類 `camera`・階の切り取り `cut`・切り取る高さ `ceiling`・オービットの状態 `orbit`・階の数 `floors`・描いている点のうち法線を持つ点 `withNormals` と今の視点で裏側の点 `backfacing`・今の視点 `view`(位置 `position`・方位 `yaw`・仰角 `pitch`。詳細設計 §45.8))を読む。
 - 壁の画素: 口 `project` でサイト座標の点を画面の位置へ移し、`view-canvas` のスクリーンショットのその位置の 5 × 5 画素の平均の色を読む。
 - 点の大きさ: 体積の見本と同じ口 `project` と画素で、近い点と遠い点の描かれた幅(同じ色の画素の連なり)を比べる。
 

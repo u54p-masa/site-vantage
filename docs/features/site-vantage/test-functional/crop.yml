@@ -145,18 +145,18 @@ cases:
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design.md §9.5, §2.5.1"
+    design_ref: "functional-design.md §9.5, §45.2"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
     steps:
       - "どの取っ手からも 40px 以上離れた canvas の点で、左ドラッグで右へ 100px。"
       - "口 C の face:x+ の onScreen を読む。偽(前の操作で取っ手が画面の外へ出た)なら「全体を表示」を押して落ち着くのを待ち、もう一度読む。face:x+ の上で Shift + 左ドラッグで右へ 100px。"
       - "同じく face:x+ が画面の中にあることを確かめ(偽なら「全体を表示」で戻す)、face:x+ の上で右ドラッグで下へ 100px。"
-      - "ホイールで前へ 2 段。canvas を押してフォーカスし、W を 1 秒押す。"
+      - "ホイールで前へ 2 段。canvas を押してフォーカスし、W を 1 秒押す(クロップ中は移動のキーを受けない。機能設計 §45.2)。"
       - "各操作の前後で canvas を採り、口 C と crops を読む(「全体を表示」で戻したときは戻した後を操作の前とする)。"
     expected:
       - "Shift + 左・右ドラッグを始める時の face:x+ の onScreen が真。"
       - "どの操作の後も口 C の box と crops の箱が B0 と同じ(「全体を表示」の後も同じ)。"
-      - "各操作で画が変わる(D ≥ 2)。"
+      - "W を除く各操作で画が変わる(D ≥ 2)。W の前後では画が変わらない(2026-11-05 から、クロップ中のカメラはクロップのオービットで移動のキーを受けない)。"
     cleanup: "§2.6"
 
   - id: FT-409

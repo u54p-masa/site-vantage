@@ -17,7 +17,8 @@ import { CropController, type CropCursor } from './crop-controller.ts';
 import { CropLayer } from './crop-layer.ts';
 import { type MeasureCamera, MeasureController, type MeasureControllerEvents, type MeasureWriter } from './measure-controller.ts';
 import { PICK_RADIUS_PX, type PickHit, type PickQuery, type Pickable, cloudPickable, multiply, pickNearest } from './pick.ts';
-import { orbitMaxDistance, orbitView } from './orbit-camera.ts';
+import { orbitMaxDistance, orbitToCamera, orbitView } from './orbit-camera.ts';
+import { type OrientButton, cropOrbitFrom, leaveFreeOrbit, orientAngles, orientCenter, orientDistance, orientFirstPerson, orientOrbit } from './cloud-preset.ts';
 import type { PointSizeMode } from './point-size.ts';
 import { clampPlan, fitPlanRect, initialPlan, type PlanView } from './plan-camera.ts';
 import { PanoMarkers, type PanoMarkerDraw } from './pano-markers.ts';
@@ -450,6 +451,7 @@ export class SiteViewController {
     const next = fitSphereView(cam, center, radius, this.#engine.width / Math.max(1, this.#engine.height));
     if (next === null) return;
     this.navigator.set(next);
+    this.#syncCropCamera(false);
     this.#userMoved = true;
     this.reselectNow();
   }
@@ -502,6 +504,7 @@ export class SiteViewController {
     const next = fitPointsView(cam, points, this.#engine.width / Math.max(1, this.#engine.height));
     if (next === null) return;
     this.navigator.set(next);
+    this.#syncCropCamera(false);
     this.#userMoved = true;
     this.reselectNow();
   }
@@ -519,7 +522,55 @@ export class SiteViewController {
 
   /** クロップの箱を当てる(null で切る)。サイトの準備を待たず、最初の選択から効く(詳細設計 §10.8)。 */
   setCrop(box: CropBox | null): void {
+    const was = this.crop.box !== null;
     this.crop.setCrop(box);
+    // 入れた・切った時だけカメラを替える。箱の置き換え(リセット・別の箱)では視点を動かさない(機能設計 §45.2)。
+    if (was !== (box !== null)) this.#syncCropCamera(true);
+  }
+
+  /**
+   * クロップのオービットを保つ(詳細設計 §45.4)。クロップ中で一人称か普段のオービットなら、または入れた時(changed)はクロップのオービットへ(画面は動かさない)。
+   * 切った時(changed)は、下からも見られるオービットをカメラの種類へ戻す。視点が無い・パノラマの表示・平面図の間は何もしない。
+   */
+  #syncCropCamera(changed: boolean): void {
+    const state = this.navigator.state;
+    const cam = this.navigator.camera;
+    if (state === null || cam === null || this.#panoOn || this.#planOn) return;
+    const box = this.crop.box;
+    if (box !== null) {
+      if (changed || state.kind === 'firstPerson' || state.orbit.pitchMax === undefined) this.navigator.setOrbit(cropOrbitFrom(cam, box.center), false);
+      return;
+    }
+    if (!changed || state.kind !== 'orbit' || state.orbit.pitchMax === undefined) return;
+    if (this.#cameraKind === 'firstPerson') this.navigator.setFirstPerson(cam, false);
+    else this.navigator.setOrbit(leaveFreeOrbit(state.orbit), false);
+  }
+
+  /**
+   * 向きのボタン(詳細設計 §45.4)。回転の中心を向き、押す前の距離を保って仰角を替える。オービット(クロップのオービットを含む)はオービットのまま、
+   * 一人称は一人称のまま置く。視点が無い・パノラマの表示・平面図・入力を止めている間は偽。
+   */
+  orient(button: OrientButton): boolean {
+    const state = this.navigator.state;
+    const cam = this.navigator.camera;
+    if (state === null || cam === null || this.#panoOn || this.#planOn || !this.#inputEnabled) return false;
+    this.navigator.cancel();
+    this.navigator.blur();
+    const box = this.crop.box;
+    const hit = box === null ? this.pickAt(this.#engine.width / 2, this.#engine.height / 2) : null;
+    const center = orientCenter(cam, box?.center ?? null, hit?.point ?? null, state.kind === 'orbit' ? state.orbit.target : null);
+    const { yaw, pitch } = orientAngles(cam, button);
+    const distance = orientDistance(cam, center);
+    if (state.kind === 'orbit') {
+      const site = this.view.bounds();
+      const max = site === null ? Number.POSITIVE_INFINITY : orbitMaxDistance(this.#showBox() ?? site, this.#aspect());
+      this.navigator.setOrbit(orientOrbit(cam, center, yaw, pitch, distance, max), false);
+    } else {
+      this.navigator.set(orientFirstPerson(cam, center, yaw, pitch, distance));
+    }
+    this.#userMoved = true;
+    this.reselectNow();
+    return true;
   }
 
   /** 入れたときの箱: 今のカメラの視錐台とサイトの箱の共通部分を囲む箱。カメラが無ければサイトの箱、サイトの箱が無ければ null(詳細設計 §10.6)。 */
@@ -546,6 +597,8 @@ export class SiteViewController {
     if (kind === this.#cameraKind) return;
     this.#cameraKind = kind;
     this.#updateFar();
+    // クロップ中はクロップのオービットのまま、種類だけを覚える(切ったときにこの種類へ戻す。機能設計 §45.2)。
+    if (this.crop.box !== null && !this.#panoOn) return;
     const state = this.navigator.state;
     const site = this.view.bounds();
     if (state === null || site === null) return;
@@ -673,6 +726,7 @@ export class SiteViewController {
       if (before.kind === 'orbit') this.navigator.setOrbit(before.orbit, false);
       else this.navigator.set(before.cam);
     }
+    this.#syncCropCamera(false);
     this.reselectNow();
   }
 
@@ -710,11 +764,16 @@ export class SiteViewController {
   #fit(): boolean {
     const box = this.view.bounds();
     if (box === null) return false;
+    const crop = this.crop.box;
     if (this.#cameraKind === 'orbit') {
       const yaw = this.navigator.camera?.yaw ?? FIT_YAW_DEG;
-      this.navigator.setOrbit(orbitView(this.#showBox() ?? box, this.#aspect(), yaw), false);
+      const orbit = orbitView(this.#showBox() ?? box, this.#aspect(), yaw);
+      // クロップ中は同じ視点をクロップのオービットで置く(機能設計 §45.2)。
+      this.navigator.setOrbit(crop === null ? orbit : cropOrbitFrom(orbitToCamera(orbit), crop.center), false);
     } else {
-      this.navigator.set(fitView(box, this.#aspect()).camera);
+      const cam = fitView(box, this.#aspect()).camera;
+      if (crop === null) this.navigator.set(cam);
+      else this.navigator.setOrbit(cropOrbitFrom(cam, crop.center), false);
     }
     return true;
   }
@@ -806,7 +865,7 @@ export class SiteViewController {
     camera.updateProjectionMatrix();
     // 範囲(詳細設計 §47.6): 一人称の間だけ、視点からサイトの箱までの距離 + 範囲 より奥の点群を描かない(遠い面・POI・3D モデルは変えない)。
     const site = this.view.bounds();
-    const ranged = this.#cameraKind === 'firstPerson' && cam !== null && site !== null ? rangeFar(cam.position, site, this.#display.quality.range) : null;
+    const ranged = this.navigator.state?.kind !== 'orbit' && this.#cameraKind === 'firstPerson' && cam !== null && site !== null ? rangeFar(cam.position, site, this.#display.quality.range) : null;
     this.#rangeApplied = ranged !== null && ranged < camera.far;
     this.view.setRangeFar(this.#rangeApplied ? ranged : null);
   }
@@ -871,6 +930,8 @@ export class SiteViewController {
     }
     this.#panoOn = on;
     this.view.root.visible = !on;
+    // 点群の表示へ戻ったら、クロップ中ならクロップのオービットへ戻す(機能設計 §45.2)。
+    if (!on) this.#syncCropCamera(false);
     this.#engine.requestRender();
     this.reselectNow();
   }

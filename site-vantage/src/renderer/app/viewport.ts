@@ -18,6 +18,8 @@ import { add as addVec, planeAxes } from '../../shared/plate-frame.ts';
 import { flyTarget } from '../view/plate-fly.ts';
 import type { PlateMarkerDraw } from '../view/plate-markers.ts';
 import { CropService } from '../services/crop.service.ts';
+import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
+import { OrientIcon } from './orient-icon.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
 import { VolumeService } from '../services/volume.service.ts';
 import { PlanInput } from '../view/plan-input.ts';
@@ -231,7 +233,7 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap, OrientIcon],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <div class="stage">
@@ -278,10 +280,16 @@ interface MenuState {
             <button type="button" class="btn" data-testid="view-mode-dollhouse" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" [title]="i18n.t('view.modeDollhouseTitle')" (click)="dollhouse.setMode('dollhouse')">{{ i18n.t('view.modeDollhouse') }}</button>
           </div>
           <div class="modes">
-            <button type="button" class="btn" data-testid="view-orbit" [class.on]="dollhouse.isOrbit()" [attr.aria-pressed]="dollhouse.isOrbit()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" [title]="i18n.t('view.orbitTitle')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">{{ i18n.t('view.orbit') }}</button>
+            <button type="button" class="btn" data-testid="view-orbit" [class.on]="dollhouse.isOrbit() || crop.active()" [attr.aria-pressed]="dollhouse.isOrbit() || crop.active()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano' || crop.active()" [title]="i18n.t('view.orbitTitle')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">{{ i18n.t('view.orbit') }}</button>
           </div>
           <div class="modes">
             <button type="button" class="btn" data-testid="view-crop" [class.on]="crop.active()" [attr.aria-pressed]="crop.active()" [disabled]="!crop.canToggle() || panoView.kind() === 'pano'" [title]="i18n.t('settings.cropTitle')" (click)="crop.setEnabled(!crop.active())">{{ i18n.t('settings.crop') }}</button>
+          </div>
+          <!-- 向きのボタン(機能設計 §45.3・§45.5)。BE の視点の欄と同じアイコンで、押すたびに視点を置く(押した状態を持たない)。 -->
+          <div class="modes orient" role="group" [attr.aria-label]="i18n.t('view.orientLabel')">
+            @for (b of orientButtons; track b) {
+              <button type="button" class="btn orient-btn" [attr.data-testid]="'view-orient-' + b" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano' || (volume.measuring() && volume.plan())" [title]="i18n.t(orientKey[b])" [attr.aria-label]="i18n.t(orientKey[b])" (click)="controller()?.orient(b)"><sv-orient-icon [name]="b" /></button>
+            }
           </div>
           @if (volume.measuring()) {
             <div class="seg" role="group">
@@ -353,6 +361,9 @@ interface MenuState {
     .modes .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .modes .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .modes .btn.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
+    .orient .btn:not(:first-child) { margin-left: -1px; }
+    .orient .btn:not(:first-child):not(:last-child) { border-radius: 0; }
+    .orient-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
     .icon-toggle { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
     .icon-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
     .icon-toggle:not(.on) { opacity: 0.75; }
@@ -386,6 +397,9 @@ export class Viewport implements OnDestroy {
   readonly #instances = inject(InstanceService);
   readonly #notices = inject(NoticeService);
   protected readonly crop = inject(CropService);
+  /** 向きのボタンの並びと名前の鍵(機能設計 §45.3)。 */
+  protected readonly orientButtons = ORIENT_BUTTONS;
+  protected readonly orientKey: Readonly<Record<OrientButton, string>> = { top: 'view.orientTop', bottom: 'view.orientBottom', side: 'view.orientSide', bird: 'view.orientBird' };
   readonly #crop = this.crop;
   protected readonly dollhouse = inject(DollhouseService);
   protected readonly volume = inject(VolumeService);
