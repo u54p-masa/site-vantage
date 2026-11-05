@@ -39,7 +39,7 @@ flow: design-first
 - [x] 1. 要件・機能設計・詳細設計 — 要件 `requirements/right-toolbar.md`(REQ-332・334・336 の改め、REQ-338・AC-679 を足す)、機能設計 §21.3・§21.6・§21.7・§21.9・§21.11、詳細設計 §22.1〜§22.5・§22.9
 - [x] 2. 単体試験仕様と正常系の機能試験仕様 — `test-unit/right-toolbar.yml`(UT-3000〜3022 の改め、UT-3030〜3035 を足す)・`test-unit/crop-view.yml` の UT-852、`test-functional/right-toolbar.yml`(FT-1700・FT-1702 の改め、FT-1705・FT-1706 を足す)、`test-functional.md` §2.14 の読み替え
 - [x] 3. 実装 → 単体試験
-- [ ] 4. 既存の E2E の寄せと、正常系の E2E
+- [x] 4. 既存の E2E の寄せと、正常系の E2E — `e2e/right-toolbar.spec.ts` に FT-1705・FT-1706 の見本 2 本を足した
 
 ## 4. 記録
 
@@ -54,3 +54,20 @@ flow: design-first
   6. 推論の部品のダイアログを右パネルの直下(区画の外)へ移した。右ツールバー化の後、ダイアログは表示の設定の区画の中にあり、他の区画(プレート・メッシュ化・部材の当てはめの「推論の部品の画面を開く」)から開くと隠れた区画の中で見えなかった(右ツールバー化で生じた不具合をこの作業で直した)。
   7. 部材の当てはめの設定の誤りの testId を `bim-settings-range`・`bim-settings-pair` に改めた(同じ区画のオブジェクト化の範囲の選択欄 `bim-object-range` と重なるため)。
 - E2E の寄せ: `openSection('settings')` で点の上限などを読んでいた ft-shell・ft-view・st-ui・st-failure は `display`、ft-crop は `clip`(起動の直後にも開く。FT-417 の当たりの確かめは点の大きさのスライダから箱のリセットへ替えた)、crop・dollhouse は `clip`、poi・kke の「POI を表示」は `settings`、inference-bundle は `aiLabel` を開く。
+
+### 4.1. 試験の結果(2026-11-05)
+
+- vitest の全件: 5,245 件のうち 5,241 件が合格。落ちた 4 件は worktree で必ず落ちる UT-2394・UT-2784 と、既知の不安定な UT-18、UT-1622(負荷の高い間。2 件とも単独では合格)。足した UT-3030〜3035 と改めた UT-3000〜3022・UT-852 は全件合格。
+- 型チェック(`npm run typecheck`・`tsc -p e2e/tsconfig.json`)は 0 件、`npm run build` は成功。
+- E2E(`env -u RVC_TEST_PASSWORD_DEV -u RVC_TEST_PASSWORD_DEV04 xvfb-run -a npx playwright test … --grep-invert FT-53`、`--test-hooks` でビルド):
+  - right-toolbar・inference-bundle・crop・dollhouse・poi: 13 件すべて合格。
+  - ft-shell・ft-view・ft-crop・ft-instance・ft-failure・ft-site・samples・plate・ai-label・pano-map・volume・measure・cache・model3d: 121 件のうち 115 件が合格。落ちた 6 件は ft-failure の FT-71・FT-77・FT-81・FT-85・FT-87・FT-88。FT-81 以外の 5 件は基の版(dca965eca)でも同じく落ちる(CSP の期待・公開の口の数など、期待が古い。この変更と関係しない)。FT-81 は単独で合格(負荷の高い間の知らせの閉じの待ち)。
+- 文書の検査: check_docs_yaml・check_unit_test_ids・check_design_refs・check_doc_links・check_code_refs・check_code_doc_refs・check_i18n_key_refs・check_test_results は 0 件。check_spec_source_paths の 6 件は ng-apps の spec(この worktree の ng-apps に node_modules が無い)で、この変更と関係しない。
+
+### 4.2. 残りの作業
+
+- UI 図 `ui/right-toolbar.drawio`・`ui/main-window.drawio` の描き直し(表示・断面のアイコン、設定の区画の名前)。今の図は「表示の設定」の頃のまま。
+- 「POI を表示」の POI のツールへの移し(POI の担当、sv-poitools)。移した後に設定の区画に残るものが無ければ区画ごと除く(機能設計 §21.11)。
+- 機能試験・単体試験の結果ファイルへの FT-1705・FT-1706・UT-3030 帯の記録(試験実行者の担当)と `INDEX.md` の再生成。
+- 窓の最小の高さ(640 px)で推論の部品があるとき、上段 12 個(高さ 516 px)が「⋯」へ畳まれうる(単体試験の式どおり。E2E では見ていない)。
+- ft-failure の基の版から落ちる 5 件(FT-71・FT-77・FT-85・FT-87・FT-88)の期待の直し(別のタスク)。
