@@ -83,6 +83,8 @@ test('POI のダブルクリックで見えるパノラマへ移る見本 印(�
   await a.loginWithMandate(fake, fake.F1, 'inst1');
   await a.openSite(MAP_SITE_NAME);
   await a.waitSettled();
+  // POI は既定で全部非表示(POI ツリー §33)なので、印を出してから試す。
+  await a.showAllPois();
   await expect.poll(async () => (await panoProbe(a)).panos).toBe(MAP_PANOS.length);
   await a.shot('cloud');
 
