@@ -90,7 +90,7 @@ export interface FloorMapDrawn {
   /** 間引いた印の数。 */
   readonly hidden: number;
   /** 描いた視点の位置(地図の外なら縁へ寄せた位置で outside が真)。 */
-  readonly camera: { readonly x: number; readonly y: number; readonly outside: boolean } | null;
+  readonly camera: { readonly x: number; readonly y: number; readonly outside: boolean; readonly heading: number } | null;
   readonly poi: { readonly x: number; readonly y: number } | null;
   /** 描いたグリッドマップの数。 */
   readonly maps: number;

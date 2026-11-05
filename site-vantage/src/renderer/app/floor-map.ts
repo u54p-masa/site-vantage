@@ -439,8 +439,8 @@ export class FloorMap implements OnDestroy {
       const [cx, cy] = applyAffine(toScreen, cam.position[0], cam.position[1]);
       // 地図の外の視点(全体を見下ろす視点など)は縁の内側へ寄せ、縁取りを破線にする(§20.5.3)。
       const { x, y, outside } = clampMarker(cx, cy, w, h);
-      camera = { x, y, outside };
       const fan = fanOf(cam, host?.aspect() ?? 1);
+      camera = { x, y, outside, heading: fan.heading };
       // 画面は y が下向きなので、サイトの反時計回りの角度は符号を反す。
       const a0 = (-(fan.heading + fan.spread / 2) * Math.PI) / 180;
       const a1 = (-(fan.heading - fan.spread / 2) * Math.PI) / 180;

@@ -474,7 +474,7 @@ export interface FloorMapProbe {
     readonly panos: readonly { readonly imageId: number; readonly x: number; readonly y: number; readonly r: number }[];
     /** 間引いた印の数。 */
     readonly hidden: number;
-    readonly camera: { readonly x: number; readonly y: number; readonly outside: boolean } | null;
+    readonly camera: { readonly x: number; readonly y: number; readonly outside: boolean; readonly heading: number } | null;
     readonly poi: { readonly x: number; readonly y: number } | null;
     /** 描いたグリッドマップの数。 */
     readonly maps: number;

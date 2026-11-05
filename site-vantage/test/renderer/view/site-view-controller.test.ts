@@ -1370,6 +1370,36 @@ describe('UT-6312 パノラマの表示の間は透視で描き、点群の表�
   });
 });
 
+describe('UT-6317 平行投影でクロップ中にパノラマから点群へ戻ると、箱の中心が視点の近くでも直前の見える高さを保ち、視点は動かない', () => {
+  it('パノラマから戻る', () => {
+    const h = cropHarness();
+    h.c.setProjection('ortho');
+    h.c.setCrop(CROP_BOX);
+    const h0 = h.c.navigator.camera?.orthoHeight;
+    expect(h0).toBeGreaterThan(1);
+    // 撮影位置が箱の中心(注視点までの距離が 0.5 m になる所)
+    const look = { position: [...CROP_BOX.center] as [number, number, number], yaw: 10, pitch: -5, fov: 60 };
+    h.c.setLook(look);
+    h.c.setPanoMode(true);
+    h.c.setPanoMode(false);
+    const s = h.c.navigator.state;
+    expect(s?.kind).toBe('orbit');
+    closeCam(h.c.navigator.camera, look);
+    expect(h.c.navigator.camera?.orthoHeight).toBeCloseTo(h0!, 6);
+    expect(s?.kind === 'orbit' ? s.orbit.distance : 0).toBeGreaterThan(1);
+  });
+  it('平行投影でなければ注視点は箱の中心に最も近い所のまま', () => {
+    const h = cropHarness();
+    h.c.setCrop(CROP_BOX);
+    const look = { position: [...CROP_BOX.center] as [number, number, number], yaw: 10, pitch: -5, fov: 60 };
+    h.c.setLook(look);
+    h.c.setPanoMode(true);
+    h.c.setPanoMode(false);
+    const s = h.c.navigator.state;
+    expect(s?.kind === 'orbit' ? s.orbit.distance : 0).toBe(0.5);
+  });
+});
+
 describe('UT-6315 平行投影の間の pickQuery は光線を視線に平行にして起点を戻し、ortho を持ち、選び直しと写しは平行投影のカメラを使う', () => {
   it('a. pickQuery b. projectPoint c. 透視', () => {
     const h = cropHarness();

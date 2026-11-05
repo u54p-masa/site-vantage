@@ -100,6 +100,7 @@ setProjection(p: CloudProjection): void;
   - `#fit`: カメラの種類がオービットか `#orthoActive` ならオービットの視点で置く。
   - `fitSphere`・`fitPoints`: `#orthoActive` の間は、求めた一人称の視点を `orbitKeeping(視点, 球の中心・点の重心)` のオービットにして置く。
   - `setPanoMode(false)`・`setPlan(false)`: `#syncCropCamera` の後に `#syncProjection(false)`。
+- 見える高さを保つ(`#orthoOrbit`): `projected(cam)` で平行投影の見える高さを `#orthoHeightMemo` に覚える。`#syncCropCamera` のクロップのオービットは、`#orthoActive` で控えがあれば、控えの高さになる距離(高さ ÷ (2 tan(画角 ÷ 2)))が求めた距離より長いときその距離の `orbitThrough` に置き換える(位置と向きは変えず注視点だけ視線の先へ)。箱の中心が視点の近く・後ろ(パノラマから戻ったときなど)で距離が 0.5 m に落ち、見える高さが 0.6 m に縮んで極端に寄るのを防ぐ(2026-11-06)。`fitSphere`・`fitPoints` の収める視点には当てない(収める距離が見える高さを決める)。
 - 拾う・写す口:
   - `pickQuery`: 光線は `screenRay`。平行投影の間は `viewProjection` を `activeCamera` から作り、`near` を 0、`ortho` を `{ metersPerPx: cameraMetersPerPx(cam, 1, 高さ) }` にする。
   - `#measureCamera`: `activeCamera` の行列と近い面、`ray`(`screenRay`)、平行投影の間は `ortho`。

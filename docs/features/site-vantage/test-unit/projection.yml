@@ -223,3 +223,15 @@ cases:
     implemented: true
     input: "既定のファイル無しで始め、patch({projection: 'ortho'}) の後に読み直す。projection が 'iso' のファイル"
     expected: "始めは perspective、patch の後はファイルにも ortho が書かれ、読み直しても ortho。iso のファイルは perspective"
+  - id: UT-6317
+    type: blackbox
+    title: "平行投影でクロップ中にパノラマから点群へ戻ると、箱の中心が視点の近くでも直前の見える高さを保ち、視点は動かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の #orthoOrbit・setPanoMode"
+    design_ref: "detailed-design.md §53.6、functional-design.md §53.2"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "平行投影でクロップを入れ(見える高さ h0)、撮影位置を箱の中心にした setLook・setPanoMode(真)・setPanoMode(偽)。透視で同じ手順"
+    expected: "平行投影は戻った後もオービットで、視点は撮影位置と向きのまま、見える高さが h0 と同じで距離は 1 m より大きい(0.5 m に縮まない)。透視は注視点までの距離が 0.5 m"
