@@ -93,3 +93,18 @@ cases:
       - "poi-label の文字は「非常口」だけ(種類名を出さない)。名札の左端は印の中心より右で、名札の縦の中心は印の中心と 3 px 以内。"
       - "poi-label(data-poi-id が 502)の data-state が selected で残る。"
     cleanup: "§2.6"
+
+  # ---- 2026-11-05 の不具合の修正(種類の行のアイコンが出ない。タスク 20261105-site-vantage-poi-icon。帯は FT-2600〜FT-2619)----
+  - id: FT-2600
+    title: POI が 0 件の種類と icon が null の種類の行にもアイコンの絵が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-921"
+    design_ref: "functional-design.md §8.3, §33.4"
+    precondition: "接続先: 偽。言語は日本語。Alpha 現場の poi_types に、グループ 701 の種類 605「ホース」(icon が img/poi_navvis/hose.png、POI 0 件)と 606「予備」(icon が null、POI 0 件)を足して置き換える。手順 L の後。"
+    steps:
+      - "Alpha 現場を開いて落ち着くまで待ち、手順 LT で poi を開く。種類の行(t601・t602・t603・t605・t606)の右端が img(src が blob:)か既定の丸かを読み、画面を残す。偽 IVION へ来たアイコンの要求のパスを読む。"
+    expected:
+      - "5 行とも img で、既定の丸(.dot)は無い(種類なしの行は既定の丸のまま)。t605 と t606 は件数 0。偽 IVION へ img/poi_navvis/hose.png と img/poi_navvis/generic_poi.png の要求が来ている。"
+    cleanup: "§2.6"

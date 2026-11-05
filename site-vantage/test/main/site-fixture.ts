@@ -304,6 +304,8 @@ export const poiRoutes = (over: Readonly<Record<string, Route>> = {}): Record<st
   '/api/site/7/poi_type_groups': () => json(POI_GROUP_ROWS),
   '/img/a.png': () => new Response(PNG_BYTES as BodyInit, { headers: { 'Content-Type': 'image/png' } }),
   '/img/b.png': () => new Response(GIF_BYTES as BodyInit, { headers: { 'Content-Type': 'image/gif' } }),
+  // icon が null の種別(11)が指す既定の POI のアイコン(UT-5100)。
+  '/img/poi_navvis/generic_poi.png': () => new Response(PNG_BYTES as BodyInit, { headers: { 'Content-Type': 'image/png' } }),
   ...over,
 });
 
