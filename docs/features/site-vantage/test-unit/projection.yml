@@ -234,4 +234,4 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "平行投影でクロップを入れ(見える高さ h0)、撮影位置を箱の中心にした setLook・setPanoMode(真)・setPanoMode(偽)。透視で同じ手順"
-    expected: "平行投影は戻った後もオービットで、視点は撮影位置と向きのまま、見える高さが h0 と同じで距離は 1 m より大きい(0.5 m に縮まない)。透視は注視点までの距離が 0.5 m"
+    expected: "平行投影は戻った後もオービットで、視点は撮影位置と向きのまま、見える高さが h0 と同じで距離は 1 m より大きい(0.5 m に縮まない)。透視も視点はそのままで、注視点までの距離は 0.5 m より長い(画面の中央の点・見せる範囲の中心より手前にしない)"

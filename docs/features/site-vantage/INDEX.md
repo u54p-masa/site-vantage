@@ -115,12 +115,12 @@
 | | 　47.6. `SiteViewController` と区画 (L116) | 2.9KB | export interface CloudDisplay { readonly colorMode… |
 | | 　47.7. 単体試験の方針 (L132) | 0.7KB | cloud-display.ts の純関数(丸め・検証・読み直し・preset と値と上限の変更・色… |
 | | 　47.8. 対応関係 (L137) | 0.6KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
-| [detailed-design/crop-view.md](detailed-design/crop-view.md) | (全体) | 10.7KB | 上位は機能設計 §45(functional-design/crop-view.md)。値と振る舞い… |
+| [detailed-design/crop-view.md](detailed-design/crop-view.md) | (全体) | 11.0KB | 上位は機能設計 §45(functional-design/crop-view.md)。値と振る舞い… |
 | | 45. クロップ中の視点と向きのボタン (L3) | 0.6KB |  |
 | | 　45.1. ファイル構成 (L7) | 1.7KB | ファイル | 変更 | 責務 | |
 | | 　45.2. `orbit-camera.ts` の足し分 (L22) | 0.7KB | export interface OrbitState { / 既存の target・distanc… |
 | | 　45.3. `cloud-preset.ts` (L34) | 2.2KB | export type OrientButton = 'top' | 'bottom' | 'sid… |
-| | 　45.4. `SiteViewController` (L59) | 2.3KB | orient(button: OrientButton): boolean; |
+| | 　45.4. `SiteViewController` (L59) | 2.6KB | orient(button: OrientButton): boolean; |
 | | 　45.5. `CloudNavigator.flyTo` (L74) | 0.3KB | ナビゲータの状態が pitchMax を持つオービットなら、setOrbit(orbitThroug… |
 | | 　45.6. `PanoViewController#select` (L78) | 0.7KB | 点群の表示の間(今のパノラマが無い)は、filterInCrop(グループ, site.crop?.… |
 | | 　45.7. 向きのボタンの UI (L88) | 1.2KB | orient-icon.ts: @Component({ selector: 'sv-orient-… |
@@ -346,22 +346,22 @@
 | | 　9.5. なぜその構造か (L204) | 1.2KB | 判断 | 採らなかった案と理由 | |
 | | 　9.6. 既知の制約 (L215) | 0.6KB | アイコンの取得がインスタンスの外(CDN など)へリダイレクトされる環境では、そのアイコンは出ず、種… |
 | | 　9.7. 対応関係 (L222) | 0.8KB | 機能設計 § | 実装対象 | |
-| [detailed-design/projection.md](detailed-design/projection.md) | (全体) | 18.1KB | 上位は機能設計 §53(functional-design/projection.md)。値と振る舞… |
+| [detailed-design/projection.md](detailed-design/projection.md) | (全体) | 18.8KB | 上位は機能設計 §53(functional-design/projection.md)。値と振る舞… |
 | | 53. 点群の表示の透視と平行投影の切り替え (L3) | 0.6KB |  |
 | | 　53.1. ファイル構成 (L7) | 2.7KB | ファイル | 変更 | 責務 | |
 | | 　53.2. `cloud-camera.ts` の足し分 (L29) | 1.5KB | export interface CloudCamera { / 既存の position・yaw・… |
 | | 　53.3. `orbit-camera.ts`・`cloud-preset.ts` の足し分 (L45) | 0.9KB | export function orbitToCamera(o: OrbitState, ortho… |
 | | 　53.4. `CloudNavigator` (L57) | 0.7KB | get ortho(): boolean; |
 | | 　53.5. `ViewCameras`・`ViewEngine` (L71) | 0.9KB | readonly orthoCamera: OrthographicCamera;         … |
-| | 　53.6. `SiteViewController` (L84) | 3.8KB | get projection(): CloudProjection;               /… |
-| | 　53.7. 拾う(`pick.ts`) (L114) | 0.9KB | export interface PickQuery { / 既存 / readonly ortho… |
-| | 　53.8. 取っ手(`crop-box.ts`・`crop-controller.ts`) (L125) | 0.6KB | frustumCorners(cam, aspect, near, far): 平行投影は、近い面・… |
-| | 　53.9. 印と 3D モデルのギズモ (L132) | 0.9KB | PanoDiscs.update(camera, heightPx): 平行投影は 1 px の長さ… |
-| | 　53.10. 設定と画面 (L139) | 1.0KB | AppSettings.projection: CloudProjection('perspecti… |
-| | 　53.11. 定数 (L145) | 0.3KB | 名前 | 値 | 置き場 | |
-| | 　53.12. なぜその構造か (L153) | 1.0KB | 平行投影の状態はナビゲータの旗 1 つにし、OrbitState に持たせない: オービットを置く経… |
-| | 　53.13. 単体試験の対象とカバレッジの除外 (L159) | 1.1KB | 単位 | 対象 | 入力の作り方 | |
-| | 　53.14. 対応関係 (L172) | 0.5KB | 機能設計 § | 実装対象 | 本章 | |
+| | 　53.6. `SiteViewController` (L84) | 4.5KB | get projection(): CloudProjection;               /… |
+| | 　53.7. 拾う(`pick.ts`) (L115) | 0.9KB | export interface PickQuery { / 既存 / readonly ortho… |
+| | 　53.8. 取っ手(`crop-box.ts`・`crop-controller.ts`) (L126) | 0.6KB | frustumCorners(cam, aspect, near, far): 平行投影は、近い面・… |
+| | 　53.9. 印と 3D モデルのギズモ (L133) | 0.9KB | PanoDiscs.update(camera, heightPx): 平行投影は 1 px の長さ… |
+| | 　53.10. 設定と画面 (L140) | 1.0KB | AppSettings.projection: CloudProjection('perspecti… |
+| | 　53.11. 定数 (L146) | 0.3KB | 名前 | 値 | 置き場 | |
+| | 　53.12. なぜその構造か (L154) | 1.0KB | 平行投影の状態はナビゲータの旗 1 つにし、OrbitState に持たせない: オービットを置く経… |
+| | 　53.13. 単体試験の対象とカバレッジの除外 (L160) | 1.1KB | 単位 | 対象 | 入力の作り方 | |
+| | 　53.14. 対応関係 (L173) | 0.5KB | 機能設計 § | 実装対象 | 本章 | |
 | [detailed-design/right-toolbar.md](detailed-design/right-toolbar.md) | (全体) | 14.2KB | 機能設計 §21 を実装の単位へ落とす。要件は §3.21(REQ-330〜REQ-337)。写す元… |
 | | 22. 右パネルの右ツールバー (L3) | 0.3KB |  |
 | | 　22.1. ファイル構成 (L7) | 2.1KB | ファイル | 新規 / 変更 | 中身 | |
@@ -537,10 +537,10 @@
 | | 　47.3. 描き方 (L61) | 1.4KB | 点の色: 全ノードで共有する値で「カラー / データセットの色」を選び、ノードごとにそのデータセット… |
 | | 　47.4. 表示クオリティの効き方 (L68) | 1.6KB | 詳細度: 段(ノード名の長さ − 1、根が 0)が詳細度を超えるノードを選ばない。今の上限 8 は既… |
 | | 　47.5. 試験の口 (L76) | 0.7KB | 口 H(cloudDisplay())に、点の色・データセットの色の数・不透明度・エッジの強調を掛け… |
-| [functional-design/crop-view.md](functional-design/crop-view.md) | (全体) | 9.7KB | クロップ中の 3D 表示の見え方を bundle-editor(以下 BE)の点群のクロップ(BE … |
+| [functional-design/crop-view.md](functional-design/crop-view.md) | (全体) | 10.0KB | クロップ中の 3D 表示の見え方を bundle-editor(以下 BE)の点群のクロップ(BE … |
 | | 45. クロップ中の視点と向きのボタン (L3) | 0.4KB |  |
 | | 　45.1. BE との対応 (L7) | 3.3KB | BE のコード(cloud-preset.ts・view-controller.ts の toggl… |
-| | 　45.2. クロップのオービット (L28) | 2.4KB | 入れる: クロップを入れた時点の視点を P(位置)・v(視線の単位の向き)、箱の中心を C とし、t… |
+| | 　45.2. クロップのオービット (L28) | 2.7KB | 入れる: クロップを入れた時点の視点を P(位置)・v(視線の単位の向き)、箱の中心を C とし、t… |
 | | 　45.3. 向きのボタン (L39) | 1.9KB | ボタン | 仰角 | 名前(title・aria-label) | |
 | | 　45.4. 箱の外のロケーションマーカー (L55) | 0.5KB | クロップ中は、3D 表示のパノラマの印(§20.3.7・§20.5.11 で選んだもの)のうち位置が… |
 | | 　45.5. UI イメージ (L61) | 0.6KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
@@ -776,10 +776,10 @@
 | | 　8.5. 主要な処理のシーケンス (L155) | 1.5KB | sequenceDiagram |
 | | 　8.6. 対応関係 (L190) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　8.7. 既知の制約 (L203) | 0.9KB | 隠れの指定: POI の visibility_check(IVION で遮られた POI を出さな… |
-| [functional-design/projection.md](functional-design/projection.md) | (全体) | 10.7KB | 点群の表示の投影を、bundle-editor(以下 BE)の視点の欄の「パースペクティブ / オル… |
+| [functional-design/projection.md](functional-design/projection.md) | (全体) | 10.9KB | 点群の表示の投影を、bundle-editor(以下 BE)の視点の欄の「パースペクティブ / オル… |
 | | 53. 点群の表示の透視と平行投影の切り替え (L3) | 0.5KB |  |
 | | 　53.1. BE との対応 (L7) | 3.4KB | BE のコード(cloud-camera.ts の CloudProjection・orthoHei… |
-| | 　53.2. 切り替え (L27) | 3.0KB | 透視 → 平行投影: 視線の向きは変えない。カメラが一人称なら、注視点を §11.4 のオービットを… |
+| | 　53.2. 切り替え (L27) | 3.2KB | 透視 → 平行投影: 視線の向きは変えない。カメラが一人称なら、注視点を §11.4 のオービットを… |
 | | 　53.3. 平行投影の間の表示と操作 (L39) | 1.8KB | カメラ: 視線の向きの平行投影で、画面の上をカメラの上の向きにする。近い面と遠い面は注視点から十分遠… |
 | | 　53.4. UI イメージ (L49) | 0.6KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
 | | 　53.5. 保存 (L58) | 0.7KB | 置き場: 設定のファイル(§3.3)の利用者の表示の設定(点の色やエッジの強調と同じ階層)に、投影(… |
@@ -1178,7 +1178,7 @@
 | [test-unit/poi-tools.yml](test-unit/poi-tools.yml) | 定義 | 37 | UT-3400 〜 UT-3461 |
 | [test-unit/poi-tree.yml](test-unit/poi-tree.yml) | 定義 | 26 | UT-4000 〜 UT-4006 |
 | [test-unit/poi.yml](test-unit/poi.yml) | 定義 | 56 | UT-600 〜 UT-687 |
-| [test-unit/projection.yml](test-unit/projection.yml) | 定義 | 17 | UT-6300 〜 UT-6316 |
+| [test-unit/projection.yml](test-unit/projection.yml) | 定義 | 18 | UT-6300 〜 UT-6317 |
 | [test-unit/renderer-services.yml](test-unit/renderer-services.yml) | 定義 | 33 | UT-280 〜 UT-379 |
 | [test-unit/renderer-tree.yml](test-unit/renderer-tree.yml) | 定義 | 32 | UT-80 〜 UT-W102 |
 | [test-unit/renderer-view.yml](test-unit/renderer-view.yml) | 定義 | 56 | UT-220 〜 UT-270 |

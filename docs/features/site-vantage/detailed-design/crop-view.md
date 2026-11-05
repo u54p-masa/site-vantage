@@ -63,7 +63,7 @@ orient(button: OrientButton): boolean;
 ```
 
 - `orient`: 視点が無い・パノラマの表示・平面図・入力を止めている間は偽。`navigator.cancel()`・`navigator.blur()` で押している途中の操作とキーを止める。回転の中心はクロップ中なら箱の中心、そうでなければ `pickAt(幅 / 2, 高さ / 2)` の点(`#shownAt` で箱の外と天井より上を除く)、オービットなら注視点、の順に `orientCenter` で決める。オービットの状態(クロップのオービットを含む)なら `navigator.setOrbit(orientOrbit(…, orbitMaxDistance), false)`、一人称なら `navigator.set(orientFirstPerson(…))`。`#userMoved` を立ててすぐ選び直し、真を返す。
-- `#syncCropCamera()`: 視点が無い・パノラマの表示・平面図の間は何もしない。クロップ中で、ナビゲータの状態が一人称か `pitchMax` の無いオービットなら `setOrbit(cropOrbitFrom(今のカメラ, 箱の中心), false)`。クロップしていない間に `pitchMax` を持つオービットなら、カメラの種類が一人称のときは `setFirstPerson(今のカメラ, false)`、オービットのときは `setOrbit(leaveFreeOrbit(…), false)`。
+- `#syncCropCamera()`: 視点が無い・パノラマの表示・平面図の間は何もしない。クロップ中で、ナビゲータの状態が一人称か `pitchMax` の無いオービットなら `setOrbit(#cropOrbit(今のカメラ, 箱の中心), false)`。`#cropOrbit` は `cropOrbitFrom` の距離が `orbitKeeping(今のカメラ, #keepingCenter(サイトの箱))` の距離より短ければ、その距離の `orbitThrough`(位置と向きはそのまま、`pitchMax` は保つ)に置き換え、平行投影の間は `#orthoOrbit`(§53.6)で見える高さを保つ(2026-11-06)。クロップしていない間に `pitchMax` を持つオービットなら、カメラの種類が一人称のときは `setFirstPerson(今のカメラ, false)`、オービットのときは `setOrbit(leaveFreeOrbit(…), false)`。
   - 例外: クロップしていない間に向きのボタンで置いたオービット(カメラの種類がオービット)は残す。このため、クロップを切ったときだけ後半を行う(`setCrop` が箱の有無の変化を見て `#syncCropCamera(true)` を呼ぶ。引数が偽のときは前半だけ)。
 - `setCrop(box)`: `CropController.setCrop` の前後で箱の有無が変わったら `#syncCropCamera(true)`。箱を置き換えた(リセット・別の箱)だけなら視点を動かさない。
 - `setCamera(kind, animate)`: クロップ中(パノラマの表示でない)は `#cameraKind` を覚えるだけで視点を動かさない。

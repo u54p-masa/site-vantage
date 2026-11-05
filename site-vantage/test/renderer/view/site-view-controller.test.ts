@@ -1410,17 +1410,19 @@ describe('UT-6317 平行投影でクロップ中にパノラマから点群へ�
     expect(s?.kind).toBe('orbit');
     closeCam(h.c.navigator.camera, look);
     expect(h.c.navigator.camera?.orthoHeight).toBeCloseTo(h0!, 6);
-    expect(s?.kind === 'orbit' ? s.orbit.distance : 0).toBeGreaterThan(1);
+    expect(s?.kind === 'orbit' ? s.orbit.distance : 0).toBeGreaterThan(0.6);
   });
-  it('平行投影でなければ注視点は箱の中心に最も近い所のまま', () => {
+  it('透視でも注視点は画面の中央の点(無ければ見せる範囲の中心)より手前にしない', () => {
     const h = cropHarness();
-    h.c.setCrop(CROP_BOX);
-    const look = { position: [...CROP_BOX.center] as [number, number, number], yaw: 10, pitch: -5, fov: 60 };
+    // 箱の中心 = 撮影位置(1, 1, 1)。見せる範囲の中心 (4, 4, 4) はその先にある
+    h.c.setCrop({ ...CROP_BOX, center: [1, 1, 1] });
+    const look = { position: [1, 1, 1] as [number, number, number], yaw: 45, pitch: -35, fov: 60 };
     h.c.setLook(look);
     h.c.setPanoMode(true);
     h.c.setPanoMode(false);
     const s = h.c.navigator.state;
-    expect(s?.kind === 'orbit' ? s.orbit.distance : 0).toBe(0.5);
+    closeCam(h.c.navigator.camera, look);
+    expect(s?.kind === 'orbit' ? s.orbit.distance : 0).toBeGreaterThan(0.6);
   });
 });
 

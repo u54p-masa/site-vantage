@@ -563,6 +563,17 @@ export class SiteViewController {
   }
 
   /**
+   * クロップのオービット(機能設計 §45.2): 注視点は視線の上で箱の中心に最も近い点。ただし画面の中央の点(無ければ見せる範囲の中心)より手前にはしない
+   * (入れたときの箱の中心が視点のときは 0.5 m になり、ホイール・平行移動がほとんど効かないため。2026-11-06)。位置と向きは変えない。平行投影の間は見える高さも保つ。
+   */
+  #cropOrbit(cam: CloudCamera, boxCenter: Vec3): OrbitState {
+    const o = cropOrbitFrom(cam, boxCenter);
+    const site = this.view.bounds();
+    const far = site === null ? o : orbitKeeping(cam, this.#keepingCenter(site));
+    return this.#orthoOrbit(far.distance > o.distance ? orbitThrough(orbitToCamera(o), far.distance, o.pitchMax) : o);
+  }
+
+  /**
    * 平行投影の間に置くクロップのオービットの距離を、直前の平行投影の見える高さを保つ距離以上にする(詳細設計 §53.6)。「見る」・fitSphere の収める視点には当てない。
    * 注視点が視点のすぐ先(箱の中心が視点の近く・後ろ。パノラマから戻ったときなど)だと距離 0.5 m から見える高さが 0.6 m に縮み、極端に寄った表示になるため。
    * カメラの位置と向きは変えない(注視点だけ視線の先へ動く)。平行投影でない・まだ平行投影で描いていなければそのまま。
@@ -603,7 +614,7 @@ export class SiteViewController {
     if (state === null || cam === null || this.#panoOn || this.#planOn) return;
     const box = this.crop.box;
     if (box !== null) {
-      if (changed || state.kind === 'firstPerson' || state.orbit.pitchMax === undefined) this.navigator.setOrbit(this.#orthoOrbit(cropOrbitFrom(cam, box.center)), false);
+      if (changed || state.kind === 'firstPerson' || state.orbit.pitchMax === undefined) this.navigator.setOrbit(this.#cropOrbit(cam, box.center), false);
       return;
     }
     if (!changed || state.kind !== 'orbit' || state.orbit.pitchMax === undefined) return;
