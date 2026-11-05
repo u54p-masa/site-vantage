@@ -244,16 +244,16 @@
     "limit": "上限",
     "gb": "{gb} GB",
     "disabled": "無効",
-    "usage": "{used} GB / {limit} GB(うち PIN {pinned} GB)",
+    "usage": "{used} GB / {limit} GB(うちダウンロード {pinned} GB)",
     "clear": "消去",
     "clearTitle": "キャッシュを消去",
     "clearBody": "{kind}のキャッシュから PIN していない記録を消します。PIN した記録は残ります。",
-    "pinSite": "{name} を PIN",
-    "pinned": "PIN したサイト",
-    "noPins": "PIN したサイトはありません。サイトを開いて PIN すると、サイト全体をこの PC に取得します。",
+    "pinSite": "{name} をダウンロード",
+    "pinned": "ダウンロードしたサイト",
+    "noPins": "ダウンロードしたサイトはありません。サイトの行の「⋮」か、開いたサイトでここからダウンロードすると、サイト全体をこの PC に取得します。",
     "rowTitle": "{site} — {instance}",
     "loginRequired": "このインスタンスにログインすると操作できます。",
-    "tooSmall": "上限は PIN の合計({pinned} GB)より小さくできません。",
+    "tooSmall": "上限はダウンロードの合計({pinned} GB)より小さくできません。",
     "reason": "({reason})",
     "state": {
       "queued": "待機中",
@@ -266,11 +266,11 @@
       "stopped": "中断・欠け {missing}%",
       "shortage": "容量不足",
       "diskFull": "ストレージの空きが足りません。",
-      "fetching": "取得中 {percent}%"
+      "fetching": "ダウンロード中 {percent}%"
     },
     "action": {
       "cancel": "取り消し",
-      "unpin": "解除",
+      "unpin": "ダウンロードを解除",
       "resume": "再開",
       "check": "差分を確認",
       "refetch": "取り直す"
@@ -279,15 +279,14 @@
       "cloud": "点群の側",
       "pano": "パノラマ写真の側"
     },
-    "pinTitle": "PIN",
-    "includePois": "POI を含める",
-    "offlineNote": "オフラインのため PIN の操作はできません",
+    "pinTitle": "ダウンロード",
+    "offlineNote": "オフラインのためダウンロードの操作はできません",
     "offlineRow": "オフラインのため再開・差分の確認はできません。",
     "poisYes": "POI あり",
     "poisNo": "POI なし",
     "sizes": "点群 {cloud} GB・パノラマ {pano} GB",
     "reasonFileMissing": "ファイルが欠けた",
-    "shortageSide": "{side}: 必要 {needed} GB、使える {available} GB。推奨の上限は {recommended} GB です(PIN の合計 + {margin} GB)。",
+    "shortageSide": "{side}: 必要 {needed} GB、使える {available} GB。推奨の上限は {recommended} GB です(ダウンロードの合計 + {margin} GB)。",
     "shortageMax": "選べる上限の最大でも足りません。",
     "setLimit": "{side}の上限を {gb} GB にする",
     "progress": {
@@ -312,6 +311,29 @@
       "done": "{size} を削除しました。",
       "failed": "削除できませんでした。{reason}",
       "close": "閉じる"
+    },
+    "download": {
+      "menu": "ダウンロード",
+      "cancel": "取り消し",
+      "refresh": "差分を確認して取り直す",
+      "resume": "再開",
+      "unpin": "ダウンロードを解除",
+      "state": {
+        "queued": "待機中",
+        "estimating": "見積もり中",
+        "fetching": "ダウンロード中 {percent}%",
+        "checking": "確認中",
+        "diff": "差分あり",
+        "stopped": "中断",
+        "shortage": "容量不足"
+      },
+      "status": {
+        "fetching": "ダウンロード中: {site} {percent}%",
+        "estimating": "見積もり中: {site}",
+        "checking": "確認中: {site}",
+        "queued": "待機中 {count} 件"
+      },
+      "failed": "ダウンロードを始められません。{reason}"
     }
   },
   "offline": {

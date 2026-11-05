@@ -44,6 +44,8 @@ function harness(initial: CacheView = view()) {
     cacheUnpin: vi.fn<SiteVantageBridge['cacheUnpin']>(async () => ok(undefined)),
     cacheUsage: vi.fn<SiteVantageBridge['cacheUsage']>(async () => ok([])),
     cacheDeleteScope: vi.fn<SiteVantageBridge['cacheDeleteScope']>(async () => ok({ deletedBytes: 0, deletedCount: 0, removedPins: 0 })),
+    cacheDownload: vi.fn<SiteVantageBridge['cacheDownload']>(async () => ok('id')),
+    cacheRefresh: vi.fn<SiteVantageBridge['cacheRefresh']>(async () => ok(undefined)),
     onCacheChanged: vi.fn<SiteVantageBridge['onCacheChanged']>((l) => {
       fire = l;
       return off;

@@ -244,16 +244,16 @@
     "limit": "Limit",
     "gb": "{gb} GB",
     "disabled": "Disabled",
-    "usage": "{used} GB / {limit} GB ({pinned} GB pinned)",
+    "usage": "{used} GB / {limit} GB ({pinned} GB downloaded)",
     "clear": "Clear",
     "clearTitle": "Clear cache",
     "clearBody": "Delete the unpinned {kind} records from the cache. Pinned records are kept.",
-    "pinSite": "Pin {name}",
-    "pinned": "Pinned sites",
-    "noPins": "No pinned sites. Open a site and pin it to fetch the whole site to this PC.",
+    "pinSite": "Download {name}",
+    "pinned": "Downloaded sites",
+    "noPins": "No downloaded sites. Use the “⋮” menu of a site row, or download the open site here, to fetch the whole site to this PC.",
     "rowTitle": "{site} — {instance}",
     "loginRequired": "Log in to this instance to use these actions.",
-    "tooSmall": "The limit cannot be smaller than the pinned total ({pinned} GB).",
+    "tooSmall": "The limit cannot be smaller than the downloaded total ({pinned} GB).",
     "reason": " ({reason})",
     "state": {
       "queued": "Waiting",
@@ -266,11 +266,11 @@
       "stopped": "Stopped · {missing}% missing",
       "shortage": "Not enough space",
       "diskFull": "Not enough free storage.",
-      "fetching": "Fetching {percent}%"
+      "fetching": "Downloading {percent}%"
     },
     "action": {
       "cancel": "Cancel",
-      "unpin": "Unpin",
+      "unpin": "Remove download",
       "resume": "Resume",
       "check": "Check for changes",
       "refetch": "Refetch"
@@ -279,15 +279,14 @@
       "cloud": "Point cloud",
       "pano": "Panoramas"
     },
-    "pinTitle": "PIN",
-    "includePois": "Include POIs",
-    "offlineNote": "PIN actions are unavailable while offline.",
+    "pinTitle": "Download",
+    "offlineNote": "Download actions are unavailable while offline.",
     "offlineRow": "Resume and checks are unavailable while offline.",
     "poisYes": "With POIs",
     "poisNo": "No POIs",
     "sizes": "Cloud {cloud} GB · Panoramas {pano} GB",
     "reasonFileMissing": "files are missing",
-    "shortageSide": "{side}: needed {needed} GB, available {available} GB. Recommended limit: {recommended} GB (pinned total + {margin} GB).",
+    "shortageSide": "{side}: needed {needed} GB, available {available} GB. Recommended limit: {recommended} GB (downloaded total + {margin} GB).",
     "shortageMax": " Even the largest limit is not enough.",
     "setLimit": "Set the {side} limit to {gb} GB",
     "progress": {
@@ -312,6 +311,29 @@
       "done": "Deleted {size}.",
       "failed": "Could not delete. {reason}",
       "close": "Close"
+    },
+    "download": {
+      "menu": "Download",
+      "cancel": "Cancel",
+      "refresh": "Check for changes and refetch",
+      "resume": "Resume",
+      "unpin": "Remove download",
+      "state": {
+        "queued": "Waiting",
+        "estimating": "Estimating",
+        "fetching": "Downloading {percent}%",
+        "checking": "Checking",
+        "diff": "Changed",
+        "stopped": "Stopped",
+        "shortage": "Not enough space"
+      },
+      "status": {
+        "fetching": "Downloading: {site} {percent}%",
+        "estimating": "Estimating: {site}",
+        "checking": "Checking: {site}",
+        "queued": "{count} waiting"
+      },
+      "failed": "Cannot start the download. {reason}"
     }
   },
   "offline": {

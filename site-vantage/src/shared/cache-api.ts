@@ -166,6 +166,23 @@ export function parseCacheDeleteRequest(v: unknown): CacheDeleteRequest | null {
   return { instanceId, siteId, keepPins };
 }
 
+// ---- サイトごとのダウンロード(詳細設計 §49.2、機能設計 §49) ----
+
+/** cache:download の引数(開いていないサイトでもよい)。 */
+export interface CacheDownloadRequest {
+  readonly instanceId: string;
+  readonly siteId: number;
+}
+
+/** cache:download の引数の検査。形が違えば null。インスタンスの ID は cache:delete-scope と同じ規則、siteId は 0 以上の安全な整数。余分なキーは落とす。 */
+export function parseCacheDownloadRequest(v: unknown): CacheDownloadRequest | null {
+  if (!isRecord(v)) return null;
+  const { instanceId, siteId } = v;
+  if (typeof instanceId !== 'string' || instanceId === '' || instanceId.length > MAX_SCOPE_INSTANCE_ID_LENGTH || instanceId.includes('|')) return null;
+  if (!(typeof siteId === 'number' && Number.isSafeInteger(siteId) && siteId >= 0)) return null;
+  return { instanceId, siteId };
+}
+
 /** 索引のキーの文字列のインスタンスとサイト(5 種類とも 2 つ目と 3 つ目の要素。詳細設計 §8.2.1)。読めなければ null。 */
 export function scopeOfKey(text: string): { readonly instanceId: string; readonly siteId: number } | null {
   const a = text.indexOf('|');

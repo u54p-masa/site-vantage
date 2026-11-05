@@ -52,27 +52,21 @@ describe('UT-563 「このサイトを PIN」の押せる条件と POI を含め
     expect(SRC).toContain('data-testid="cache-pin"');
   });
 
-  it('2. 「POI を含める」の既定は外れていて、pin が includePois 偽、次に真で呼ばれる。拒否は理由を残す', async () => {
+  it('2. pin は常に includePois 真で呼ばれ、テンプレートに「POI を含める」が無い。拒否は理由を残す', async () => {
     const calls: [number, boolean][] = [];
     const cache: Pick<CacheService, 'pin'> = {
       pin: vi.fn(async (handle: number, includePois: boolean) => {
         calls.push([handle, includePois]);
-        return calls.length === 3 ? err('offline') : ok('id');
+        return calls.length === 2 ? err('offline') : ok('id');
       }),
     };
     const r = new PinRequest(cache);
-    expect(r.includePois()).toBe(false);
-    await r.pin(3);
-    r.includePois.set(true);
     await r.pin(3);
     await r.pin(null);
-    expect(calls).toEqual([
-      [3, false],
-      [3, true],
-    ]);
+    expect(calls).toEqual([[3, true]]);
     await r.pin(4);
     expect(r.error()).toBe('offline');
-    expect(SRC).toContain('data-testid="cache-include-pois"');
+    expect(SRC).not.toContain('cache-include-pois');
   });
 
   it('3. 消去は PIN していない記録が 1 バイト以上あるときだけ押せる', () => {

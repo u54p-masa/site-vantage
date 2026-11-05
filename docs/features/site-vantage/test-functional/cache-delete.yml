@@ -31,7 +31,7 @@ cases:
     priority: high
     req_ref: "AC-1040, AC-1042, AC-1043"
     design_ref: "functional-design.md §35.3, §35.4, §35.5"
-    precondition: "接続先: 偽。手順 L の後、Alpha 現場で手順 P(POI なし、完了まで)を行い、Beta 倉庫を開いて落ち着くのを待つ。口 C の usedBytes を控える。"
+    precondition: "接続先: 偽。手順 L の後、Alpha 現場で手順 P(完了まで)を行い、Beta 倉庫を開いて落ち着くのを待つ。口 C の usedBytes を控える。"
     steps:
       - "instance-menu を押し、instance-cache-delete を押す。cache-delete-pins と cache-delete-keep-pins を読み、cache-delete-confirm を押して cache-delete-done を待ち、cache-delete-close を押す。"
       - "pin-row とその data-pin-state、Beta 倉庫と Alpha 現場の行の site-cache-size、口 C の usedBytes を読む。"

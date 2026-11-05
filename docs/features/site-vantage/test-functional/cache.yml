@@ -125,40 +125,38 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-207
-    title: サイトを PIN すると点群の全ノード・全パノラマ写真・2D マップ・site_model を取り、POI は取らない
+    title: サイトを PIN すると点群の全ノード・全パノラマ写真・2D マップ・site_model・POI を取る
     origin: agent
     status: active
     priority: high
     design_ref: "functional-design/cache.md §7.7, §7.7.1, §7.7.5, §7.9, §7.10"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
     steps:
-      - "cache-include-pois の checked を読む。Alpha 現場で手順 P(完了まで)。pin-row の文、口 C、口 V の行、要求の記録を読む。"
+      - "Alpha 現場で手順 P(完了まで)。pin-row の文、口 C、口 V の行、要求の記録を読む。"
       - "user-data/cache/ の全ファイルを SVSECRET で検索し、判定 X を見る。"
       - "印を付けて Beta 倉庫、Alpha 現場を開き、落ち着くのを待つ。印の後の octree.bin の GET と view-drawn を読む。"
       - "Visibility 棟で手順 P(完了まで)。D8 の両層の octree.bin の GET のノードを読む。"
     expected:
-      - "既定で外れている。images・site_model・D1 と D2 の affine_ref_sys が 200、images(101) の全 .nvr が 206 で各 1 回、D1 の maps/map.2cm.png が取られ、D2 のマップの要求は無い。"
-      - "POI の 3 つの口と /img/ の要求が無い。octree.bin の GET は全実行でデータセット・層・Range ごとに 1 回まで。"
-      - "行にサイト名とインスタンスの表示名、POI を含まない旨、完了と時刻。pano.usedBytes と estimateBytes.pano が images(101) の大きさの和。"
+      - "images・site_model・D1 と D2 の affine_ref_sys が 200、images(101) の全 .nvr が 206 で各 1 回、D1 の maps/map.2cm.png が取られ、D2 のマップの要求は無い。"
+      - "POI の 3 つの口が 200(2026-11-05 に POI を必ず含めるように改めた。機能設計 §49.6)。octree.bin の GET は全実行でデータセット・層・Range ごとに 1 回まで。"
+      - "行にサイト名とインスタンスの表示名、POI を含む旨、完了と時刻。pano.usedBytes と estimateBytes.pano が images(101) の大きさの和。"
       - "SVSECRET が無く判定 X を満たす。開き直しで octree.bin の GET が無く表示点数 18,000。"
       - "D8 は両層とも根・r0・r1 がそろう。"
     cleanup: "§2.6"
 
   - id: FT-208
-    title: POI を含めて PIN すると POI の応答と同じオリジンのアイコンを取り、含め直しでは既存の記録を取り直さない
+    title: PIN は POI の応答と同じオリジンのアイコンを取り、解除して PIN し直しても既存の記録を取り直さない
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design/cache.md §7.7.1, §7.10"
+    design_ref: "functional-design/cache.md §7.7.1, §7.10, functional-design/cache-download.md §49.6"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
     steps:
-      - "口 H の blocked を控える。Alpha 現場で cache-include-pois を入れて手順 P(完了まで)。要求の記録、pin-row の文、blocked を読む。"
-      - "pin-unpin を押す。印を付け、cache-include-pois を外して手順 P(完了まで)。印の後の要求と pin-row の文を読む。"
-      - "pin-unpin を押す。印を付け、cache-include-pois を入れて手順 P(完了まで)。印の後の要求を読む。"
+      - "口 H の blocked を控える。Alpha 現場で手順 P(完了まで)。要求の記録、pin-row の文、blocked を読む。"
+      - "pin-unpin を押す。印を付けて手順 P(完了まで)。印の後の要求と pin-row の文を読む。"
     expected:
       - "pois・poi_types・poi_type_groups が 200。img/poi_navvis/access_steps.png・img/poi_navvis/fire_extinguisher.png・img/poi_custom/marker_red.png が取られ、icons.example.invalid への要求が無く blocked が増えない。行は POI を含む旨。"
-      - "外した PIN では POI の要求が無く、行は POI を含まない旨。"
-      - "2 回目と 3 回目の PIN では、印の後に .nvr・マップの画像・アイコンの GET と octree.bin の GET が無い。"
+      - "2 回目の PIN では、印の後に .nvr・マップの画像・アイコンの GET と octree.bin の GET が無く、行は POI を含む旨。"
     cleanup: "§2.6"
 
   - id: FT-209

@@ -80,7 +80,8 @@ export interface PinRecord {
   readonly id: string;
   readonly instanceId: string;
   readonly siteId: number;
-  readonly includePois: boolean;
+  /** POI を含めるか。含めない古い記録は確認・再開で真に改める(詳細設計 §49.3)。 */
+  includePois: boolean;
   state: PinState;
   checkFrom: CheckFrom | null;
   estimateBytes: { cloud: number; pano: number };

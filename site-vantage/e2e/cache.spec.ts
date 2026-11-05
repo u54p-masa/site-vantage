@@ -21,14 +21,13 @@ async function cacheStats(a: AppHandle): Promise<{ cloud: { hits: number; fetche
   return a.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { cacheStats(): never } }).__siteVantageTest.cacheStats());
 }
 
-/** Alpha 現場を開いて描き終え、POI を含めてサイトを PIN し、完了まで待つ。戻りは描いた点数。 */
+/** Alpha 現場を開いて描き終え、サイトを PIN し(POI は必ず含める。機能設計 §49.6)、完了まで待つ。戻りは描いた点数。 */
 async function pinAlpha(a: AppHandle): Promise<number> {
   await a.loginWithMandate(fake, fake.F1, 'inst1');
   await a.openSite('Alpha 現場');
   await a.waitSettled();
   await a.openSection('cache');
   const drawn = await a.drawnPoints();
-  await a.testId('cache-include-pois').check();
   await a.testId('cache-pin').click();
   await expect(a.testId('pin-row')).toHaveCount(1);
   await expect(a.testId('pin-row')).toHaveAttribute('data-pin-state', 'done');

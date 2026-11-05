@@ -1,0 +1,199 @@
+# test-unit.yml の分割パーツ(サイトごとのダウンロード。shared/cache-api.ts の足し分、main の cache-service.ts・ipc.ts の足し分、renderer の cache.service.ts の足し分と site-list.ts・cache-panel.ts の原文と辞書)。帯は UT-6100〜UT-6149。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数は値を直接渡す。CacheService は一時フォルダの実物と偽の仕事(runJob)、Backend は ipc.test.ts の偽の IVION で試す(詳細設計 §49.7)。
+# 除外: 部品の DOM と Angular の配線(メニューの開閉・印の描き直し)は単体試験で数えず、E2E(e2e/cache-download.spec.ts)で見る。
+cases:
+  - id: UT-6100
+    type: blackbox
+    title: "parseCacheDownloadRequest は形の正しい引数だけを通し、余分なキーを落とす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/cache-api.ts"
+    design_ref: "detailed-design.md §49.2"
+    spec_file: site-vantage/test/shared/cache-download.test.ts
+    implemented: true
+    input: "正しい形(siteId が 0・7、余分なキー付き)、128 字のインスタンスの ID、null・配列・文字列、インスタンスの ID が無い・空・129 字・| を含む・数値、siteId が null・-1・1.5・'1'・無い"
+    expected: "正しい形は { instanceId, siteId } だけを返し、128 字は通る。それ以外は null"
+
+  - id: UT-6110
+    type: blackbox
+    title: "CacheService.refresh は確認の後に差分があれば取り直しへ続け、差分が無ければ完了のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/cache-service.ts"
+    design_ref: "detailed-design.md §49.3"
+    spec_file: site-vantage/test/main/cache/cache-download.test.ts
+    implemented: true
+    input: "完了の PIN を 2 つ。偽の仕事は check で a. 1 つ目を diff に b. 2 つ目を done にし、fetch で done にする。それぞれ refresh を呼んで列が空になるまで待つ"
+    expected: "a. 仕事の呼ばれ方が check → fetch で、終わりは done。b. check だけで、終わりは done"
+
+  - id: UT-6111
+    type: blackbox
+    title: "CacheService.refresh は確認できない状態・列にある・ログインが無い・オフラインを拒む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/cache/cache-service.ts"
+    design_ref: "detailed-design.md §49.3"
+    spec_file: site-vantage/test/main/cache/cache-download.test.ts
+    implemented: true
+    input: "a. 中断の PIN b. 列に確認がある完了の PIN c. ログインが無いインスタンスの完了の PIN d. オフラインのインスタンスの完了の PIN e. 無い ID"
+    expected: "a・b・e は invalidArgument、c は forbidden、d は offline。どれも仕事を呼ばない"
+
+  - id: UT-6112
+    type: whitebox
+    title: "POI を含めない PIN は check・resume・refresh で includePois が真になり、台帳に書かれる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/cache-service.ts"
+    design_ref: "detailed-design.md §49.3"
+    spec_file: site-vantage/test/main/cache/cache-download.test.ts
+    implemented: true
+    input: "includePois が偽の完了の PIN で check、中断の PIN で resume、完了の PIN で refresh を呼び、仕事の ctx.pin.includePois を記録する。終えてから閉じ、台帳を読み直す"
+    expected: "3 つとも仕事に渡る PIN の includePois が真で、view の行も真。読み直した台帳の 3 行とも includePois が真"
+
+  - id: UT-6113
+    type: blackbox
+    title: "refresh の確認を取り消すと取り直しへ続かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/cache/cache-service.ts"
+    design_ref: "detailed-design.md §49.3"
+    spec_file: site-vantage/test/main/cache/cache-download.test.ts
+    implemented: true
+    input: "偽の仕事の check が signal の abort まで待ち、abort されたら投げる。refresh の後、確認中のうちに cancel を呼ぶ"
+    expected: "仕事は check の 1 回だけで、終わりの状態は done(取り消しの戻り先)"
+
+  - id: UT-6120
+    type: blackbox
+    title: "cache:download は開いていないサイトでも PIN を作り、POI を含める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts"
+    design_ref: "detailed-design.md §49.3"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "ログイン済みで sites:list を読み、サイトを開かずに cache:download({ instanceId, siteId: Beta 倉庫 })"
+    expected: "UUID の PIN の ID を返し、行の siteName が Beta 倉庫、includePois が真、状態が待機中か進行中"
+
+  - id: UT-6121
+    type: blackbox
+    title: "cache:download は形の違う引数・一覧に無いサイト・ログインが無い・接続できない・重ねての PIN を拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts"
+    design_ref: "detailed-design.md §49.2, §49.3"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "a. siteId が文字列 b. 一覧に無いサイトの ID c. 未ログインのインスタンス d. ログイン済みで接続できない(offline) e. 同じサイトへ 2 回目"
+    expected: "a・b・e は invalidArgument、c は forbidden、d は offline。行は 1 つ目の成功の分だけ"
+
+  - id: UT-6122
+    type: blackbox
+    title: "cache:refresh は PIN の ID だけを受けて CacheService.refresh へ渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ipc.ts"
+    design_ref: "detailed-design.md §49.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "PIN の ID を空文字・数値・null・65 字にして口の検証へ渡し、完了の PIN の ID で呼ぶ"
+    expected: "形の違うものは invalidArgument。正しい ID は成功し、PIN が確認の列に入る"
+
+  - id: UT-6130
+    type: blackbox
+    title: "downloadBadge は PIN の状態ごとに印と割合を返し、PIN が無ければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/cache.service.ts"
+    design_ref: "detailed-design.md §49.4"
+    spec_file: site-vantage/test/renderer/services/cache-download.test.ts
+    implemented: true
+    input: "undefined、待機中・見積もり中・取得中(見積もり 200・済み 50)・確認中・完了・差分あり・中断・容量不足の行"
+    expected: "null、wait・spin・spin(percent 25)・spin・done・changed・warn・danger。percent は取得中だけ数で他は null"
+
+  - id: UT-6131
+    type: blackbox
+    title: "downloadActions は状態ごとにメニューの操作を並べる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/cache.service.ts"
+    design_ref: "detailed-design.md §49.4"
+    spec_file: site-vantage/test/renderer/services/cache-download.test.ts
+    implemented: true
+    input: "undefined と 8 つの状態の行"
+    expected: "undefined は [download]、待機中・見積もり中・取得中・確認中は [cancel]、完了・差分ありは [refresh, unpin]、中断・容量不足は [resume, unpin]"
+
+  - id: UT-6132
+    type: blackbox
+    title: "downloadSummary は進行中の 1 件と待機中の数を返し、どちらも無ければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/cache.service.ts"
+    design_ref: "detailed-design.md §49.4"
+    spec_file: site-vantage/test/renderer/services/cache-download.test.ts
+    implemented: true
+    input: "a. 完了と中断だけ b. 取得中 1・待機中 2・完了 1 c. 待機中 1 だけ d. 確認中 1 e. 空"
+    expected: "a. null b. { current: 取得中の行, queued: 2 } c. { current: null, queued: 1 } d. { current: 確認中の行, queued: 0 } e. null"
+
+  - id: UT-6133
+    type: blackbox
+    title: "canStartDownload はログイン済みでオンラインのときだけ真で、download は両方の側の上限が 0 でないことも見る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/cache.service.ts"
+    design_ref: "detailed-design.md §49.4"
+    spec_file: site-vantage/test/renderer/services/cache-download.test.ts
+    implemented: true
+    input: "download・refresh・resume それぞれで、オンライン・オフライン、上限 { 10, 1 }・{ 0, 1 }・{ 10, 0 }"
+    expected: "オフラインはどれも偽。オンラインで download は上限が両方 0 でないときだけ真、refresh・resume は上限によらず真"
+
+  - id: UT-6134
+    type: blackbox
+    title: "CacheService の download・refresh・pinOf は口を呼び、行を引く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/cache.service.ts"
+    design_ref: "detailed-design.md §49.4"
+    spec_file: site-vantage/test/renderer/services/cache-download.test.ts
+    implemented: true
+    input: "偽の橋で cache:get を返して load し、download('i1', 7)・refresh('p1')・pinOf('i1', 7)・pinOf('i1', 8) を呼ぶ"
+    expected: "cacheDownload が { instanceId: 'i1', siteId: 7 }、cacheRefresh が 'p1' で呼ばれ Result をそのまま返す。pinOf は 7 の行、8 は null"
+
+  - id: UT-6140
+    type: blackbox
+    title: "サイトの行の原文は印・進みの行・ダウンロードの操作・キャッシュの削除を持ち、右パネルは POI の選択を持たない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/site-list.ts"
+    design_ref: "detailed-design.md §49.5"
+    spec_file: site-vantage/test/renderer/app/site-list-download.test.ts
+    implemented: true
+    input: "site-list.ts と cache-panel.ts の原文"
+    expected: "site-list.ts に site-download・site-download-status・site-download-queued・site-download-error と 5 つの操作の testid の組み立て、site-cache-delete、prefers-reduced-motion がある。cache-panel.ts に cache-include-pois が無い"
+
+  - id: UT-6141
+    type: blackbox
+    title: "辞書は cache.download.* を ja / en の両方に持ち、右パネルの言い方が「ダウンロード」になっている"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/i18n/ja.json"
+    design_ref: "detailed-design.md §49.6"
+    spec_file: site-vantage/test/renderer/app/site-list-download.test.ts
+    implemented: true
+    input: "ja.json・en.json"
+    expected: "cache.download の menu・cancel・refresh・resume・unpin・failed・state の 7 つ・status の 4 つが両方にある。ja の cache.pinTitle・cache.state.fetching・cache.action.unpin に「ダウンロード」、en に Download が入る。cache.includePois が無い"

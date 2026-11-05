@@ -41,6 +41,7 @@ updated: 2026-11-04
 | [`test-functional/crop-view.yml`](test-functional/crop-view.yml) | クロップ中の視点と向きのボタン(正常系の主なケース) | FT-2900〜FT-2909 |
 | [`test-functional/map-poi.yml`](test-functional/map-poi.yml) | 2D フロアマップの POI(正常系の基本) | FT-2700〜FT-2709 |
 | [`test-functional/cloud-settings.yml`](test-functional/cloud-settings.yml) | 点群の表示の設定(正常系の基本) | FT-3000〜FT-3049 |
+| [`test-functional/cache-download.yml`](test-functional/cache-download.yml) | サイトごとのダウンロード(正常系の主なケース) | FT-3100〜FT-3109 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -146,11 +147,11 @@ updated: 2026-11-04
 - 口 V: 口 H の `ipcLog()` の最後の `cache:changed` の `args[0]`(`cache:get` と同じ形。機能設計 §7.12)。PIN の行は `pins` の要素を `siteId` で引く。`settings:update` の結果と `connectivity:changed` も同じ記録から読む。
 - 環境 G: ケースが示すときだけ、手順 L の環境変数に `SITE_VANTAGE_TEST_CACHE_GB_BYTES=<G>` を足す。上限の「1 GB」が G バイトになる。G を足したケースでは、画面の大きさの数字ではなく口 V の値で大きさを判定する。
 - 上限の操作: `cache-limit-cloud`・`cache-limit-pano` の選択欄で値(GB の数。`0` が無効)を選ぶ。
-- 手順 P(PIN): サイトを開いて落ち着くのを待ち、ケースが示すときだけ `cache-include-pois` を入れ、`cache-pin` を押す。「完了まで」とあれば、その `pin-row` の `data-pin-state` が `done` になるまで待つ(上限 300 秒)。
+- 手順 P(PIN): サイトを開いて落ち着くのを待ち、`cache-pin` を押す(POI は必ず含める。2026-11-05 に `cache-include-pois` を外した。機能設計 §49.6)。「完了まで」とあれば、その `pin-row` の `data-pin-state` が `done` になるまで待つ(上限 300 秒)。
 - PIN の行: 操作は行の中の `pin-cancel`・`pin-unpin`・`pin-resume`・`pin-check`・`pin-refetch` と、容量不足の `pin-set-limit-cloud`・`pin-set-limit-pano`。状態は `data-pin-state`(`queued`・`estimating`・`fetching`・`done`・`checking`・`diff`・`stopped`・`shortage`)、文は `pin-status`。
 - 測り値: 環境 G を足さずに別の作業フォルダで F1 に手順 G を行い、次を測って実施の記録に控える(偽 IVION の内容は決まっているので 1 回でよい)。
   - Mc(A)・Mc(B): Alpha 現場、次に Beta 倉庫を開いて落ち着くたびの、口 C の `cloud.usedBytes` の増分。
-  - Pc・Pp: 作業フォルダを替え、Alpha 現場で手順 P(POI なし、完了まで)をした後の口 V の行の `estimateBytes.cloud`・`estimateBytes.pano`。
+  - Pc・Pp: 作業フォルダを替え、Alpha 現場で手順 P(完了まで)をした後の口 V の行の `estimateBytes.cloud`・`estimateBytes.pano`。
 - 印: その時点の要求の記録の件数を控えることを「印を付ける」、それより後の要求を「印の後」と書く。「octree.bin の GET」は `file` が `octree.bin` で `method` が `GET` の要求、「.nvr の GET」は `file` が `pano/` で始まる `GET`。
 - 断つ・戻す: 偽 IVION の `setUnreachable('iv', true)` と `setCdnUnreachable(true)` を「断つ」、両方を偽にするのを「戻す」。断った後は、ケースが別の契機を示さなければ `sites-reload` を押して `offline-badge` が出るまで待つ。
 - キャッシュのフォルダ: `user-data/cache/` の `pins.json`・`cloud/index.json`・`cloud/objects/`・`pano/index.json`・`pano/objects/`(詳細設計 §8.2.1)。索引はまとめて書かれるので、読む前に 6 秒待つ。索引のキーは `|` で区切り、2 番目の要素がインスタンス ID、3 番目がサイト ID。

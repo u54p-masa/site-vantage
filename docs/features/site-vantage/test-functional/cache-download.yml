@@ -1,0 +1,60 @@
+# test-functional.yml の分割パーツ(サイトごとのダウンロード。FT-3100〜FT-3109)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。キャッシュの口 C・口 V は §2.7。cleanup はすべて §2.6。
+# 正常系の主なケースだけを置く(容量不足・取り消し・再開・異常系は後の段)。見本の地図棟(e2e/fake-ivion/pano-map-site.ts。部屋の x = 7.5 m に仕切り)を Alpha 現場などの見本のサイトに足して使う。
+cases:
+  - id: FT-3100
+    title: 開いていないサイトの行のメニューからダウンロードすると、行と節の見出しの下に「ダウンロード中」と進みが出て、終わると完了の印と大きさが出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1300, AC-1301"
+    design_ref: "functional-design.md §49.1, §49.2, §49.3, §49.4, §49.5, §49.6, §49.7"
+    precondition: "接続先: 偽(見本のサイトに地図棟を足し、地図棟に site_model と POI 2 件を置く)。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。手順 S で method GET の pano/2.nvr を hold にする。"
+    steps:
+      - "地図棟の行を右クリックし、メニューの項目を読む。site-download-download を押す。"
+      - "hold に 1 本入るまで待ち、地図棟の行の site-download(data-state と文と進捗の帯)、site-download-status の文、右パネルのキャッシュの区画の pin-status を読む。"
+      - "hold を解放し、地図棟の行の site-download の data-state が done になるまで待つ。行の文、site-download-status の有無、要求の記録、pin-row の文を読む。"
+    expected:
+      - "メニューの先頭が「ダウンロード」で、区切りの下に「キャッシュを削除」がある。POI を含めるかの選択は出ない。"
+      - "site-download の data-state が fetching で、文が「ダウンロード中 n%」、進捗の帯がある。site-download-status が「ダウンロード中: 地図棟 n%」。pin-status が「ダウンロード中 n%」。開いているのは Alpha 現場のまま。"
+      - "site-download に ✓ と大きさが出る。site-download-status は無い。地図棟の pois・poi_types・poi_type_groups が 200 で、POI のアイコンが取られている。pin-row は POI を含む旨と完了。"
+    cleanup: "§2.6"
+
+  - id: FT-3101
+    title: ダウンロードしたサイトは IVION に接続できない間も、点群・ロケーションマーカー・パノラマと奥行き・2D フロアマップ・POI・階が全部出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1302"
+    design_ref: "functional-design.md §49.8, functional-design/cache.md §7.15"
+    precondition: "接続先: 偽(FT-3100 と同じ地図棟)。手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待ち、描いた点数を控える。地図棟の行のメニューの site-download-download を押し、完了まで待つ。"
+    steps:
+      - "アプリを閉じ、偽 IVION の API と CDN を届かなくし(setUnreachable・setCdnUnreachable)、印を付けて同じ user-data で手順 L をやり直し、offline-badge を待つ。"
+      - "地図棟を開いて落ち着くのを待つ。描いた点数、口 V のパノラマの数と 3D 表示の印、ドールハウスの階の数、地図のタイルの数、viewer:floor-maps の行を読む。"
+      - "POI の表示の木を開いて「すべて」を入れる。木の行、3D 表示の POI の印、地図の POI の印(絵で描いたか)を読む。"
+      - "表示の区画で遮蔽を入れ、パノラマ 1 の印から撮影位置へ動いてパノラマの表示に入る。口 V の stage と depthImageId と depthSphere を読む。"
+      - "印の後の要求の記録を読む。"
+    expected:
+      - "offline-badge が出て、サイトの一覧が地図棟だけ。"
+      - "描いた点数が控えと同じ。パノラマ 3 枚と印 3 つ、階 2 つ、カラーの地図のタイルが 1 つ以上、viewer:floor-maps にグリッドマップが 1 件。"
+      - "木に種類とグループの行が出て、3D 表示に POI の印が 2 つ、地図の POI の印が絵で描かれる。"
+      - "stage が粗い → 細かい(fine)になり、depthImageId が 1、depthSphere が真。"
+      - "印の後に、IVION と CDN へ届いた(dropped でない)要求が無い。"
+    cleanup: "§2.6"
+
+  - id: FT-3102
+    title: 「ダウンロードを解除」で行の印と一覧の行が消え、記録は普段使いの大きさとして残る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1303"
+    design_ref: "functional-design.md §49.4"
+    precondition: "FT-3100 の終わりの状態(地図棟のダウンロードが完了)。"
+    steps:
+      - "地図棟の行の「⋮」を押し、メニューの項目を読む。site-download-unpin を押す。"
+      - "地図棟の行の site-download と site-cache-size、pin-row の数、口 V の地図棟の行を読む。"
+    expected:
+      - "メニューに「差分を確認して取り直す」「ダウンロードを解除」と、区切りの下に「キャッシュを削除」がある。"
+      - "site-download が無く、site-cache-size は出たまま。pin-row は 0 件で、口 V に地図棟の行が無い。"
+    cleanup: "§2.6"

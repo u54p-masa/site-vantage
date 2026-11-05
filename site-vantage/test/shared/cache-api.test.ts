@@ -63,7 +63,7 @@ describe('UT-523 キャッシュの口の引数の検証', () => {
     const source = readFileSync(join(process.cwd(), 'src/shared/bridge-api.ts'), 'utf8');
     const bridge = /export interface SiteVantageBridge(?: extends [\w, ]+)? \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
     const cacheLines = bridge.split('\n').filter((l) => /^\s*cache\w*\(/.test(l));
-    expect(cacheLines).toHaveLength(9);
+    expect(cacheLines).toHaveLength(11);
     expect(cacheLines.find((l) => l.includes('cachePin('))).toMatch(/cachePin\(handle: number, includePois\?: boolean\)/);
     for (const l of cacheLines) expect(l).not.toMatch(/\b(path|key|url)\b/i);
   });

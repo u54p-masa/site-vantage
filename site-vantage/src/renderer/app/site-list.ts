@@ -1,12 +1,16 @@
 // サイトの節(機能設計 §2.4.3)。見出しの再読み込みは sites:list を読み直し、失敗しても読めている一覧と選択を残す(§2.10)。
 // 行のキャッシュの大きさと、ホバーで出る「⋮」・右クリックのメニューの「キャッシュを削除」(機能設計 §35.1・§35.3)。
+// 行のダウンロードの印・節の見出しの下の進みの行・メニューのダウンロードの操作(機能設計 §49、詳細設計 §49.5)。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import type { SiteView } from '../../shared/bridge-api.ts';
-import { CacheService, formatCacheSize } from '../services/cache.service.ts';
+import type { PinView } from '../../shared/cache-api.ts';
+import { CacheService, type DownloadAction, type DownloadBadge, canStartDownload, downloadActions, downloadBadge, downloadSummary, formatCacheSize, totalEstimate } from '../services/cache.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
 import { NoticeService } from '../services/notice.service.ts';
+import { SettingsService } from '../services/settings.service.ts';
 import { NOTICE_SITES, SiteService } from '../services/site.service.ts';
+import { pinStatusText } from './cache-panel.ts';
 import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
 
 @Component({
@@ -20,6 +24,23 @@ import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.25 8A5.25 5.25 0 1 1 11.7 4.3" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M12.5 1.75V5H9.25" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
       </button>
     </div>
+    @if (summary(); as sm) {
+      <div class="dl-status" data-testid="site-download-status" [attr.data-state]="sm.current?.state ?? 'queued'">
+        @if (sm.current; as c) {
+          <span class="dl-icon spin" aria-hidden="true"></span>
+          <span class="dl-text">{{ summaryText(c) }}</span>
+        }
+        @if (sm.queued > 0) {
+          <span class="dl-queued" data-testid="site-download-queued">{{ i18n.t('cache.download.status.queued', { count: sm.queued }) }}</span>
+        }
+        @if (sm.current?.state === 'fetching') {
+          <span class="dl-track" aria-hidden="true"><span [style.width.%]="percentOf(sm.current!)"></span></span>
+        }
+      </div>
+    }
+    @if (downloadError(); as e) {
+      <div class="notice-box warn" data-testid="site-download-error">{{ i18n.t('cache.download.failed', { reason: i18n.t('errors.' + e) }) }}</div>
+    }
     <div class="filter"><input type="text" data-testid="site-filter" [placeholder]="i18n.t('sites.filter')" [value]="site.filter()" (input)="onFilter($event)" /></div>
     @if (failure(); as f) {
       <div class="notice-box" data-testid="sites-error">
@@ -40,12 +61,25 @@ import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
       @for (s of site.filteredSites(); track s.id) {
         <li class="item" [class.selected]="s.id === site.selectedSite()?.id" [class.menu-open]="menuFor() === s.id" (contextmenu)="openMenu($event, s.id)">
           <button type="button" class="row" data-testid="site-row" [class.selected]="s.id === site.selectedSite()?.id" (click)="site.openSite(s)">{{ s.name }}</button>
+          @if (badgeOf(s.id); as b) {
+            <span class="dl" data-testid="site-download" [attr.data-state]="b.badge.state" [title]="b.title">
+              <span class="dl-icon" [class]="'dl-icon ' + b.badge.icon" aria-hidden="true">{{ iconText(b.badge) }}</span>
+              <span class="dl-label">{{ b.text }}</span>
+              @if (b.badge.percent !== null) {
+                <span class="dl-bar" aria-hidden="true"><span [style.width.%]="b.badge.percent"></span></span>
+              }
+            </span>
+          }
           @if (sizeText(s.id); as size) {
             <span class="size" data-testid="site-cache-size">{{ size }}</span>
           }
           <button type="button" class="more" data-testid="site-menu" [title]="i18n.t('instance.menu')" [attr.aria-label]="i18n.t('instance.menu')" (pointerdown)="$event.stopPropagation()" (click)="toggleMenu($event, s.id)">⋮</button>
           @if (menuFor() === s.id) {
             <div class="menu" [style.left.px]="menuAt().x" [style.top.px]="menuAt().y" (pointerdown)="$event.stopPropagation()">
+              @for (a of actionsOf(s.id); track a) {
+                <button type="button" [attr.data-testid]="'site-download-' + a" [disabled]="!canAct(s.id, a)" (click)="act(s, a)">{{ i18n.t('cache.download.' + (a === 'download' ? 'menu' : a)) }}</button>
+              }
+              <div class="sep" role="separator"></div>
               <button type="button" data-testid="site-cache-delete" [disabled]="!canDelete(s.id)" (click)="askDeleteCache(s)">{{ i18n.t('cache.delete.menu') }}</button>
             </div>
           }
@@ -74,6 +108,21 @@ import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
     .menu button { display: block; width: 100%; padding: 5px 12px; font-size: 12px; color: var(--app-fg); text-align: left; white-space: nowrap; background: none; border: none; cursor: pointer; }
     .menu button:hover:not(:disabled) { background: var(--hover-bg); }
     .menu button:disabled { opacity: 0.5; cursor: default; }
+    .menu .sep { height: 1px; margin: 3px 0; background: var(--border); }
+    .dl { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 0 2px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+    .dl[data-state='fetching'], .dl[data-state='estimating'], .dl[data-state='checking'] { color: var(--accent); font-weight: 600; }
+    .dl[data-state='diff'], .dl[data-state='stopped'] { color: var(--state-warning-text); }
+    .dl[data-state='shortage'] { color: var(--state-danger-text); font-weight: 600; }
+    .dl-icon { display: inline-block; min-width: 10px; text-align: center; }
+    .dl-icon.spin { width: 10px; height: 10px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: sv-dl-spin 0.9s linear infinite; }
+    .dl-bar, .dl-track { display: inline-block; height: 4px; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 2px; }
+    .dl-bar { width: 32px; }
+    .dl-bar span, .dl-track span { display: block; height: 100%; background: var(--accent); }
+    .dl-status { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 8px 0; padding: 4px 8px; font-size: 12px; font-weight: 600; color: var(--accent); background: var(--active-bg); border-radius: 4px; }
+    .dl-status .dl-queued { font-weight: normal; color: var(--muted); }
+    .dl-track { flex-basis: 100%; width: 100%; }
+    @keyframes sv-dl-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .dl-icon.spin { animation: none; } }
   `,
 })
 export class SiteList {
@@ -82,6 +131,11 @@ export class SiteList {
   protected readonly instances = inject(InstanceService);
   readonly #notices = inject(NoticeService);
   readonly #cache = inject(CacheService);
+  readonly #settings = inject(SettingsService);
+  /** ダウンロードを始められなかった理由(次の操作で消す)。 */
+  protected readonly downloadError = signal<string | null>(null);
+  /** 進みの行(インスタンスを問わず全部の PIN。機能設計 §49.3)。 */
+  protected readonly summary = computed(() => downloadSummary(this.#cache.pins()));
   protected readonly menuFor = signal<number | null>(null);
   /** 開いているメニューの起点(「⋮」の右下。画面の座標)。 */
   protected readonly menuAt = signal<RowMenuAnchor>({ x: 0, y: 0 });
@@ -103,6 +157,86 @@ export class SiteList {
     const instanceId = this.instances.selectedId();
     return instanceId !== null && this.#cache.sizeOf({ instanceId, siteId }) > 0 && (this.#cache.view()?.deleting ?? null) === null;
   }
+
+  /** 選択中のインスタンスのそのサイトの PIN の行。 */
+  #pinOf(siteId: number): PinView | null {
+    const instanceId = this.instances.selectedId();
+    return instanceId === null ? null : this.#cache.pinOf(instanceId, siteId);
+  }
+
+  /** 行の印と文言とツールチップ(機能設計 §49.2)。 */
+  protected badgeOf(siteId: number): { readonly badge: DownloadBadge; readonly text: string; readonly title: string } | null {
+    const pin = this.#pinOf(siteId);
+    const badge = downloadBadge(pin);
+    if (pin === null || badge === null) return null;
+    const text = badge.state === 'done' ? (formatCacheSize(totalEstimate(pin)) ?? '') : this.i18n.t(`cache.download.state.${badge.state}`, { percent: badge.percent ?? 0 });
+    return { badge, text, title: pinStatusText(this.#t, pin) };
+  }
+
+  protected iconText(b: DownloadBadge): string {
+    switch (b.icon) {
+      case 'wait':
+        return '◷';
+      case 'done':
+      case 'changed':
+        return '✓';
+      case 'warn':
+      case 'danger':
+        return '⚠';
+      case 'spin':
+        return '';
+    }
+  }
+
+  protected percentOf(pin: PinView): number {
+    return downloadBadge(pin)?.percent ?? 0;
+  }
+
+  /** 進みの行の文言。別のインスタンスのサイトならインスタンスの表示名を添える。 */
+  protected summaryText(pin: PinView): string {
+    const site = pin.instanceId === this.instances.selectedId() ? pin.siteName : `${pin.siteName}(${pin.instanceName})`;
+    return this.i18n.t(`cache.download.status.${pin.state === 'fetching' ? 'fetching' : pin.state === 'checking' ? 'checking' : 'estimating'}`, { site, percent: this.percentOf(pin) });
+  }
+
+  protected actionsOf(siteId: number): readonly DownloadAction[] {
+    return downloadActions(this.#pinOf(siteId));
+  }
+
+  protected canAct(siteId: number, a: DownloadAction): boolean {
+    if (a === 'cancel' || a === 'unpin') return true;
+    if (a === 'download') return canStartDownload({ action: a, offline: this.instances.offlineReason() !== null || this.site.offline() !== null, limits: this.#settings.settings().cacheLimits });
+    const pin = this.#pinOf(siteId);
+    return pin !== null && pin.loggedIn && canStartDownload({ action: a, offline: pin.offline, limits: this.#settings.settings().cacheLimits });
+  }
+
+  protected act(s: SiteView, a: DownloadAction): void {
+    this.menuFor.set(null);
+    this.downloadError.set(null);
+    const instanceId = this.instances.selectedId();
+    if (instanceId === null) return;
+    const pin = this.#pinOf(s.id);
+    const report = (r: { readonly ok: boolean; readonly error?: { readonly kind: string } }): void => {
+      if (!r.ok && r.error !== undefined && r.error.kind !== 'aborted') this.downloadError.set(r.error.kind);
+    };
+    switch (a) {
+      case 'download':
+        void this.#cache.download(instanceId, s.id).then(report);
+        return;
+      case 'refresh':
+        if (pin !== null) void this.#cache.refresh(pin.id).then(report);
+        return;
+      case 'resume':
+        if (pin !== null) void this.#cache.resume(pin.id).then(report);
+        return;
+      case 'cancel':
+        if (pin !== null) void this.#cache.cancel(pin.id);
+        return;
+      case 'unpin':
+        if (pin !== null) void this.#cache.unpin(pin.id);
+    }
+  }
+
+  readonly #t = (key: string, params?: Readonly<Record<string, unknown>>): string => this.i18n.t(key, params);
 
   protected toggleMenu(event: Event, siteId: number): void {
     if (this.menuFor() === siteId) {

@@ -1,4 +1,4 @@
-// 右パネルの「キャッシュ」の節(機能設計 §7.10・§7.11・§7.15.6)。点群の側とパノラマ写真の側の区画(上限・使用量・消去)と、PIN の区画(POI を含める・このサイトを PIN・PIN の一覧)を縦に並べる。判断はメインが持つ。
+// 右パネルの「キャッシュ」の節(機能設計 §7.10・§7.11・§7.15.6)。点群の側とパノラマ写真の側の区画(上限・使用量・消去)と、PIN の区画(このサイトをダウンロード・ダウンロードしたサイトの一覧。画面では PIN を「ダウンロード」と呼ぶ。機能設計 §49.7)を縦に並べる。判断はメインが持つ。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CACHE_KINDS, CACHE_LIMITS, type CacheKind, type CacheKindView, type PinShortage, type PinView } from '../../shared/cache-api.ts';
 import type { ResultError } from '../../shared/result.ts';
@@ -146,9 +146,8 @@ export async function applyRecommendedLimit(side: CacheKind, s: PinShortage, pat
   return patch({ cacheLimits: { [side]: s.recommendedGb } });
 }
 
-/** 「POI を含める」(既定は外れている)と「このサイトを PIN」の呼び出し。 */
+/** 「このサイトをダウンロード」の呼び出し。POI は必ず含める(機能設計 §49.6。2026-11-05 に選択を外した)。 */
 export class PinRequest {
-  readonly includePois = signal(false);
   readonly error = signal<string | null>(null);
   readonly #cache: Pick<CacheService, 'pin'>;
 
@@ -159,7 +158,7 @@ export class PinRequest {
   async pin(handle: number | null): Promise<void> {
     if (handle === null) return;
     this.error.set(null);
-    const result = await this.#cache.pin(handle, this.includePois());
+    const result = await this.#cache.pin(handle, true);
     if (!result.ok && result.error.kind !== 'aborted') this.error.set(result.error.kind);
   }
 }
@@ -218,10 +217,6 @@ export class PinRequest {
       }
       <section class="block">
         <div class="block-title">{{ i18n.t('cache.pinTitle') }}</div>
-        <label class="check">
-          <input type="checkbox" data-testid="cache-include-pois" [checked]="request.includePois()" (change)="request.includePois.set($any($event.target).checked)" />
-          {{ i18n.t('cache.includePois') }}
-        </label>
         <button type="button" class="btn pin-btn" data-testid="cache-pin" [disabled]="!canPin()" (click)="request.pin(site.openHandle())">{{ i18n.t('cache.pinSite', { name: site.selectedSite()?.name ?? '' }) }}</button>
         @if (offline()) {
           <p class="warn" data-testid="cache-pin-offline">{{ i18n.t('cache.offlineNote') }}</p>
@@ -298,8 +293,6 @@ export class PinRequest {
     .seg.pinned, .progress span { background: var(--accent); }
     .seg.other { background: var(--muted); }
     .muted { color: var(--muted); }
-    .check { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-    .check input { accent-color: var(--accent); }
     .pin-btn { width: 100%; margin-bottom: 6px; }
     .list-head { margin: 4px 0; color: var(--muted); }
     .pin-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; }

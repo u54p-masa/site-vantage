@@ -5,7 +5,7 @@ import { CACHE_KINDS, GB_BYTES, type CacheDeleteRequest, type CacheDeleteResult,
 import type { Result } from '../../shared/result.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
 
-export type CacheBridge = Pick<SiteVantageBridge, 'cacheGet' | 'cacheClear' | 'cachePin' | 'cacheResume' | 'cacheCheck' | 'cacheCancelPin' | 'cacheUnpin' | 'cacheUsage' | 'cacheDeleteScope' | 'onCacheChanged'>;
+export type CacheBridge = Pick<SiteVantageBridge, 'cacheGet' | 'cacheClear' | 'cachePin' | 'cacheResume' | 'cacheCheck' | 'cacheCancelPin' | 'cacheUnpin' | 'cacheUsage' | 'cacheDeleteScope' | 'cacheDownload' | 'cacheRefresh' | 'onCacheChanged'>;
 
 /** 進行中の状態(一覧の先に並べる)。 */
 export const ACTIVE_PIN_STATES: readonly PinState[] = ['queued', 'estimating', 'fetching', 'checking'];
@@ -69,6 +69,70 @@ export function closesOfflineSite(args: { readonly scope: CacheScope; readonly k
   const o = args.offlineOpen;
   if (args.keepPins || o === null || o.instanceId !== args.scope.instanceId || (args.scope.siteId !== null && args.scope.siteId !== o.siteId)) return false;
   return args.pins.some((p) => p.instanceId === o.instanceId && p.siteId === o.siteId);
+}
+
+// ---- サイトごとのダウンロード(詳細設計 §49.4、機能設計 §49) ----
+
+/** 行の印の絵。 */
+export type DownloadIcon = 'wait' | 'spin' | 'done' | 'changed' | 'warn' | 'danger';
+
+/** サイトの行の印(PIN の状態と、取得中の割合)。 */
+export interface DownloadBadge {
+  readonly state: PinState;
+  readonly icon: DownloadIcon;
+  /** 取得中だけ 0〜100、他は null。 */
+  readonly percent: number | null;
+}
+
+const BADGE_ICONS: Readonly<Record<PinState, DownloadIcon>> = { queued: 'wait', estimating: 'spin', fetching: 'spin', checking: 'spin', done: 'done', diff: 'changed', stopped: 'warn', shortage: 'danger' };
+
+/** 行の印(機能設計 §49.2)。PIN が無ければ null。 */
+export function downloadBadge(pin: PinView | null | undefined): DownloadBadge | null {
+  if (pin === null || pin === undefined) return null;
+  return { state: pin.state, icon: BADGE_ICONS[pin.state], percent: pin.state === 'fetching' ? donePercent(pin) : null };
+}
+
+/** 行のメニューのダウンロードの操作。 */
+export type DownloadAction = 'download' | 'cancel' | 'refresh' | 'resume' | 'unpin';
+
+/** 状態ごとのメニューの操作(機能設計 §49.4)。 */
+export function downloadActions(pin: Pick<PinView, 'state'> | null | undefined): readonly DownloadAction[] {
+  if (pin === null || pin === undefined) return ['download'];
+  switch (pin.state) {
+    case 'queued':
+    case 'estimating':
+    case 'fetching':
+    case 'checking':
+      return ['cancel'];
+    case 'done':
+    case 'diff':
+      return ['refresh', 'unpin'];
+    case 'stopped':
+    case 'shortage':
+      return ['resume', 'unpin'];
+  }
+}
+
+/** 進みの行の値(機能設計 §49.3)。 */
+export interface DownloadSummary {
+  /** 見積もり中・取得中・確認中の 1 件(仕事は 1 件ずつ)。 */
+  readonly current: PinView | null;
+  readonly queued: number;
+}
+
+const RUNNING_STATES: readonly PinState[] = ['estimating', 'fetching', 'checking'];
+
+/** 進みの行。進行中も待機中も無ければ null。 */
+export function downloadSummary(pins: readonly PinView[]): DownloadSummary | null {
+  const current = pins.find((p) => RUNNING_STATES.includes(p.state)) ?? null;
+  const queued = pins.filter((p) => p.state === 'queued').length;
+  return current === null && queued === 0 ? null : { current, queued };
+}
+
+/** download・refresh・resume を押せるか(機能設計 §49.4)。オフラインは押せず、download は両方の側の上限が 0 でないこと。 */
+export function canStartDownload(args: { readonly action: 'download' | 'refresh' | 'resume'; readonly offline: boolean; readonly limits: Readonly<Record<CacheKind, number>> }): boolean {
+  if (args.offline) return false;
+  return args.action !== 'download' || (args.limits.cloud !== 0 && args.limits.pano !== 0);
 }
 
 export class CacheService {
@@ -181,5 +245,20 @@ export class CacheService {
 
   unpin(pinId: string): Promise<Result<void>> {
     return this.#bridge.cacheUnpin(pinId);
+  }
+
+  /** サイトごとのダウンロード(開いていないサイトでもよい)。 */
+  download(instanceId: string, siteId: number): Promise<Result<string>> {
+    return this.#bridge.cacheDownload({ instanceId, siteId });
+  }
+
+  /** 差分を確かめ、差分があれば続けて取り直す。 */
+  refresh(pinId: string): Promise<Result<void>> {
+    return this.#bridge.cacheRefresh(pinId);
+  }
+
+  /** そのサイトの PIN の行(無ければ null)。 */
+  pinOf(instanceId: string, siteId: number): PinView | null {
+    return this.view()?.pins.find((p) => p.instanceId === instanceId && p.siteId === siteId) ?? null;
   }
 }
