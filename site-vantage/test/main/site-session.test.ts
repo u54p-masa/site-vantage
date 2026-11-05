@@ -1708,7 +1708,8 @@ describe('UT-600 PoiView はアイコンの番号だけを持ち、読まない�
     const text = JSON.stringify(list);
     for (const word of ['visibility_check', 'img/', 'png', POI_MARK, 'cdn.example', 'https:']) expect(text, word).not.toContain(word);
     expect(list.pois.find((p) => p.id === 4)!.iconId).toBeNull();
-    expect(list.types.find((t) => t.id === 11)!.iconId).toBeNull();
+    // icon が null の種別は既定の POI のアイコンを指す(UT-5100)。
+    expect(list.types.find((t) => t.id === 11)!.iconId).not.toBeNull();
   });
 });
 

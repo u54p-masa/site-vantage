@@ -4,7 +4,7 @@ import { computed, signal } from '@angular/core';
 import type { PoiIcon, PoiList, PoiView, SiteVantageBridge } from '../../shared/bridge-api.ts';
 import type { SiteViewController } from '../view/site-view-controller.ts';
 import type { NoticeService } from './notice.service.ts';
-import { buildRows, chooseIcon, filterRows, htmlToText, iconCandidates, iconsToLoad, pickLocalized, typeOf, type HtmlNode, type PoiRow } from './poi-text.ts';
+import { buildRows, chooseIcon, filterRows, htmlToText, iconCandidates, iconsToLoad, markerIcons, pickLocalized, typeOf, type HtmlNode, type PoiRow } from './poi-text.ts';
 
 export const NOTICE_POIS = 'pois';
 /** 種別・グループの失敗(POI の節に出す)。 */
@@ -63,6 +63,8 @@ export class PoiService {
   readonly #failed = new Set<number>();
   readonly #loading = new Set<number>();
   #queue: number[] = [];
+  /** 印に使う iconId(ビューのアトラスへ渡すのはこれだけ)。 */
+  #markerIcons = new Set<number>();
 
   readonly state = signal<PoiLoadState>('closed');
   /** 読み込んだ一覧(POIツールが使う。詳細設計 §26.5)。 */
@@ -121,7 +123,7 @@ export class PoiService {
   /** ビューができた: 読み込んだ絵と印を渡し直す。 */
   attachView(view: PoiViewPort): void {
     this.#view = view;
-    for (const [id, image] of this.#images) view.setPoiIcon(id, image.image);
+    for (const [id, image] of this.#images) if (this.#markerIcons.has(id)) view.setPoiIcon(id, image.image);
     this.#syncView();
   }
 
@@ -160,6 +162,7 @@ export class PoiService {
     this.#failed.clear();
     this.#loading.clear();
     this.#queue = [];
+    this.#markerIcons = new Set();
     this.iconUrls.set(new Map());
     this.#deps.notices.clear(NOTICE_POIS);
     this.#deps.notices.clear(NOTICE_POI_META);
@@ -201,6 +204,13 @@ export class PoiService {
     const selected = this.selectedId();
     if (selected !== null && !list.pois.some((p) => p.id === selected)) this.selectedId.set(null);
     this.state.set('ready');
+    // 印に使う絵だけをビューのアトラスへ渡す(木のためだけの絵で区画を埋めない)。読み込み済みで新たに印に使うものはここで渡す。
+    const before = this.#markerIcons;
+    this.#markerIcons = new Set(markerIcons(list));
+    for (const id of this.#markerIcons) {
+      const image = this.#images.get(id);
+      if (image !== undefined && !before.has(id)) this.#view?.setPoiIcon(id, image.image);
+    }
     this.#syncView();
     for (const id of iconsToLoad(list)) if (!this.#images.has(id) && !this.#failed.has(id) && !this.#loading.has(id) && !this.#queue.includes(id)) this.#queue.push(id);
     this.#pump(generation, handle);
@@ -229,7 +239,7 @@ export class PoiService {
     } else {
       this.#images.set(id, image);
       this.iconUrls.update((m) => new Map(m).set(id, image.url));
-      this.#view?.setPoiIcon(id, image.image);
+      if (this.#markerIcons.has(id)) this.#view?.setPoiIcon(id, image.image);
       this.#syncView();
     }
     this.#pump(generation, handle);

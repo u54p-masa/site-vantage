@@ -5,6 +5,7 @@ import type { Layer } from '../../shared/bridge-api.ts';
 import type { CacheKind, PerSide, PinReason } from '../../shared/cache-api.ts';
 import { IvionError, MAX_API_RESPONSE_BYTES, classifyFetchError } from '../ivion-client.ts';
 import { PIN_INFLIGHT_BYTES } from '../node-fetcher.ts';
+import { typeIconRef } from '../poi-source.ts';
 import { type DataRef, type PinSource, isSafePath } from '../site-session.ts';
 import { type CacheKey, apiKey, cloudKey, iconKey, mapKey, panoKey, parseKey } from './cache-key.ts';
 import { type DigestChunk, hierarchyDigest } from './dataset-version.ts';
@@ -126,8 +127,8 @@ const SKIPPABLE: readonly PinReason[] = ['invalid', 'unsupported', 'notFound'];
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const sideOf = (key: string): CacheKind => (key.startsWith('pano|') ? 'pano' : 'cloud');
 
-/** poi_types の icon と POI の icon(null でなければ)の参照。 */
-function iconRefs(types: Uint8Array, pois: Uint8Array): string[] {
+/** poi_types の icon(無ければ既定の POI のアイコン)と POI の icon(null でなければ)の参照。 */
+export function iconRefs(types: Uint8Array, pois: Uint8Array): string[] {
   const refs = new Set<string>();
   for (const body of [types, pois]) {
     let rows: unknown;
@@ -138,7 +139,9 @@ function iconRefs(types: Uint8Array, pois: Uint8Array): string[] {
     }
     if (!Array.isArray(rows)) continue;
     for (const row of rows) {
-      const icon = typeof row === 'object' && row !== null ? (row as Record<string, unknown>)['icon'] : undefined;
+      if (typeof row !== 'object' || row === null) continue;
+      const raw = (row as Record<string, unknown>)['icon'];
+      const icon = body === types ? typeIconRef(raw) : raw;
       if (typeof icon === 'string' && icon !== '') refs.add(icon);
     }
   }

@@ -275,6 +275,7 @@
     },
     "reasonResponse": "an IVION response was too large",
     "delete": {
+      "scopeTitle": "By instance and site",
       "menu": "Delete cache",
       "title": "Delete cache",
       "targetInstance": "Target: all sites of {instance}",

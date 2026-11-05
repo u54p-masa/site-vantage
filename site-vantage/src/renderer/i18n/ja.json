@@ -275,6 +275,7 @@
     },
     "reasonResponse": "IVION の応答が大きすぎる",
     "delete": {
+      "scopeTitle": "インスタンス・サイトごと",
       "menu": "キャッシュを削除",
       "title": "キャッシュを削除",
       "targetInstance": "対象: {instance} のすべてのサイト",

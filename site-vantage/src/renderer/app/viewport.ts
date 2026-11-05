@@ -261,10 +261,11 @@ interface MenuState {
           </div>
           @if (panoView.panos().length > 0) {
             <button type="button" class="btn icon-toggle" data-testid="pano-markers-toggle" [class.on]="panoView.showMarkers()" [attr.aria-pressed]="panoView.showMarkers()" [title]="i18n.t(panoView.showMarkers() ? 'panoView.markersOnTitle' : 'panoView.markersOffTitle')" [attr.aria-label]="i18n.t('panoView.markers')" (click)="panoView.showMarkers.set(!panoView.showMarkers())">
-              <!-- ロケーションマーカー(地点のピン)。切っている間は斜線を重ねる(機能設計 §20.1)。 -->
+              <!-- ロケーションマーカー(斜めから見た床の円盤の上にカメラ)。切っている間は斜線を重ねる(機能設計 §20.1)。 -->
               <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M8 14.5s4.5-4.2 4.5-7.8a4.5 4.5 0 0 0-9 0c0 3.6 4.5 7.8 4.5 7.8z" />
-                <circle cx="8" cy="6.7" r="1.7" />
+                <ellipse cx="8" cy="12" rx="6.3" ry="2.3" />
+                <path d="M6.6 4.2h2.8l.6 1h1.5a.8.8 0 0 1 .8.8v3.4a.8.8 0 0 1-.8.8H4.5a.8.8 0 0 1-.8-.8V6a.8.8 0 0 1 .8-.8H6z" />
+                <circle cx="8" cy="7.6" r="1.3" />
                 @if (!panoView.showMarkers()) {
                   <path class="slash" d="M2.5 2.5l11 11" />
                 }
