@@ -21,6 +21,7 @@ export class FrameScheduler {
   readonly #render: () => void;
   readonly #beforeRender = new Set<(now: number) => boolean>();
   readonly #beforeEach = new Set<() => void>();
+  readonly #afterEach = new Set<() => void>();
   #frame: number | null = null;
   #disposed = false;
 
@@ -42,6 +43,12 @@ export class FrameScheduler {
     return () => this.#beforeEach.delete(fn);
   }
 
+  /** 描くたびに直後に呼ぶ関数(次のフレームは求めない)。 */
+  afterEachRender(fn: () => void): () => void {
+    this.#afterEach.add(fn);
+    return () => this.#afterEach.delete(fn);
+  }
+
   requestRender(): void {
     if (this.#frame !== null || this.#disposed) return;
     this.#frame = this.#clock.request((now) => {
@@ -53,6 +60,7 @@ export class FrameScheduler {
       }
       for (const fn of [...this.#beforeEach]) fn();
       this.#render();
+      for (const fn of [...this.#afterEach]) fn();
       if (again) this.requestRender();
     });
   }
@@ -203,6 +211,11 @@ export class ViewEngine {
   /** 描くたびに直前に呼ぶ関数(次のフレームは求めない。止まっている間は呼ばれない)。 */
   beforeEachRender(fn: () => void): () => void {
     return this.#frames.beforeEachRender(fn);
+  }
+
+  /** 描くたびに直後に呼ぶ関数(次のフレームは求めない)。 */
+  afterEachRender(fn: () => void): () => void {
+    return this.#frames.afterEachRender(fn);
   }
 
   requestRender(): void {

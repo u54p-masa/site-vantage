@@ -174,7 +174,9 @@
     "measureSaveFailed": "Could not save the measurement. It will be saved again on the next change.",
     "measureLoadFailed": "Could not read the saved measurements, so the list starts empty.",
     "login": "Sign in",
-    "panoViewFailed": "Could not read the panorama image."
+    "panoViewFailed": "Could not read the panorama image.",
+    "poiJumpNoPano": "There are no panoramas, so the view moved near the POI.",
+    "poiJumpNotVisible": "No panorama that can see the POI was found, so the view moved near the POI."
   },
   "errors": {
     "network": "Cannot connect. Check your connection.",
@@ -269,7 +271,23 @@
       "pano": "Panoramas {done} / {total} GB · {doneCount} / {totalCount} images",
       "separator": " · "
     },
-    "reasonResponse": "an IVION response was too large"
+    "reasonResponse": "an IVION response was too large",
+    "delete": {
+      "menu": "Delete cache",
+      "title": "Delete cache",
+      "targetInstance": "Target: all sites of {instance}",
+      "targetSite": "Target: {site} ({instance})",
+      "size": "Size to delete: {size}",
+      "pins": "Pinned sites: {count} ({size})",
+      "keepPins": "Keep pinned data",
+      "closesOffline": "The site open offline will be closed.",
+      "keepsUserData": "Plates, AI labels, 3D models, measurements and other data are not deleted.",
+      "confirm": "Delete",
+      "progress": "Deleting {done} / {total}",
+      "done": "Deleted {size}.",
+      "failed": "Could not delete. {reason}",
+      "close": "Close"
+    }
   },
   "offline": {
     "badge": "Offline",
@@ -2008,8 +2026,9 @@
     "cloud": "Point cloud",
     "pano": "Panorama",
     "title": "Switch to the panorama view",
-    "markers": "Markers",
-    "markersTitle": "Show or hide the panorama markers",
+    "markers": "Location markers",
+    "markersOnTitle": "Location markers: shown (click to hide)",
+    "markersOffTitle": "Location markers: hidden (click to show)",
     "menu": "View as panorama",
     "label": "Panorama: {dataset} #{id}",
     "stageCoarse": "low resolution",

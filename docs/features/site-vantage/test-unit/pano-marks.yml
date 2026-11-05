@@ -1,0 +1,121 @@
+# test-unit.yml の分割パーツ(3D 表示のパノラマの印を mmview2 の高さ別表示の出し方にする・ホバーの応答。renderer の pano-groups.ts、site-view-controller.ts・measure-controller.ts の描き直しの足し分)。帯は UT-4300〜UT-4399。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数は値を直接渡して試す。描き直しは偽のフレームの時計と偽の時計で数える(詳細設計 §21.6)。
+# 除外: view/pano-discs.ts・mark-overlay.ts・pano-view-controller.ts は three と DOM の配線なので単体試験で数えず、E2E の見本(e2e/pano-marks.spec.ts)で見る。
+cases:
+  - id: UT-4300
+    type: blackbox
+    title: "buildPanoGroups は水平に 0.3 m 以内のパノラマを帯ごとに 1 枚まで貪欲にまとめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-groups.ts の buildPanoGroups"
+    design_ref: "detailed-design.md §21.4.13、functional-design.md §20.5.9"
+    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    implemented: true
+    input: "a. 中 (0, 0)・低 (0.1, 0)・高 (0, 0.2) b. 中 (0, 0)・中 (0.1, 0) c. 距離ちょうど 0.3 m d. 0.31 m e. 空の列"
+    expected: "a. グループ 1 つ(base 1、低 2・中 1・高 3) b. base 1 と 2 の 2 つ c. 1 つ d. 2 つ e. 空"
+
+  - id: UT-4301
+    type: blackbox
+    title: "priorityPano は 中 > 高 > 低、subEntries は 高 → 中 → 低 の在る帯だけ、groupHas は帯のどれか"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-groups.ts の priorityPano・subEntries・groupHas"
+    design_ref: "detailed-design.md §21.4.13、functional-design.md §20.5.9"
+    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    implemented: true
+    input: "低・中・高のグループ、低・高のグループ、低だけのグループ、帯の無いグループ"
+    expected: "優先は 中・高・低・base。並びは [高, 中, 低]・[高, 低]。groupHas は在る帯の画像 ID だけ真"
+
+  - id: UT-4302
+    type: blackbox
+    title: "clipGroups は base の撮影位置が 3 次元で 100 m 以内のグループだけ残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-groups.ts の clipGroups"
+    design_ref: "detailed-design.md §21.4.13、functional-design.md §20.3.3"
+    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    implemented: true
+    input: "原点から x 100・x 100.01・(60, 0, 80)・(60, 0, 80.1)"
+    expected: "100 と (60, 0, 80) だけ残る"
+
+  - id: UT-4303
+    type: blackbox
+    title: "subLayout は mmview2 の showSubMarkersFor と同じ寸法、subAngle・subCenter は +y の側の扇"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-groups.ts の subLayout・subAngle・subCenter"
+    design_ref: "detailed-design.md §21.4.13、functional-design.md §20.5.9"
+    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    implemented: true
+    input: "a. 円盤 0.4 m で n = 1・2・3・4 b. 円盤 0.01 m・0.1 m(n = 3)・0 m c. 角度 (0, 1)・(0, 3)・(2, 3)、中心 (10, 20) から軌道 0.2・π/2"
+    expected: "a. 半径 0.072・0.072・0.064・0.056、n = 1 の厚み 0.008・軌道 0.288・高さ 0.0156・アイコン 0.1152・球 0.144・垂線 0.00576 b. 厚みの下限 0.0035、軌道 0.0744、軌道 0 で止まる c. π/2・π/2 − π/3・π/2 + π/3、(10, 20.2)"
+
+  - id: UT-4304
+    type: whitebox
+    title: "lineSpan は撮影位置の球の表面から円盤の面まで、短すぎれば 0.0001 m を保つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-groups.ts の lineSpan"
+    design_ref: "detailed-design.md §21.4.13"
+    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    implemented: true
+    input: "a. 撮影 1.6・面 0.01・球 0.144 b. 撮影 −1・面 0.01・球 0.1 c. 撮影 0.05(球の中に面) d. 撮影と面が同じ高さ"
+    expected: "a. 1.456 → 0.01 b. −0.9 → 0.01 c・d. 終わりが面で長さ 0.0001"
+
+  - id: UT-4305
+    type: blackbox
+    title: "pickMark はサブマーカーを先に、無ければグループの円盤のうち最も手前"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-groups.ts の pickMark"
+    design_ref: "detailed-design.md §21.4.13、functional-design.md §20.5.9"
+    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    implemented: true
+    input: "サブマーカー 7 と重なる 2 つのグループの円盤(1 は奥、2 は手前)。a. サブマーカーの上 b. 円盤だけの上 c. どれの上でもない"
+    expected: "a. sub 7 b. group 2 c. null"
+
+  - id: UT-4310
+    type: whitebox
+    title: "読み込みの進みによる描き直しは、前に描いてから 150 ms 経つまで待ち(待ちは 1 本)、経っていれば待たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の #requestLoadRender"
+    design_ref: "detailed-design.md §21.4.14、functional-design.md §20.5.10"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "描いた直後に 2 つのノードが届く → 149 ms → 150 ms。描いて 150 ms 経ってから 1 つ届く"
+    expected: "149 ms までは描き直しを求めず、150 ms で 1 回。経っていれば届いた時点で求め、待ちは 1 本まで"
+
+  - id: UT-4311
+    type: whitebox
+    title: "選び直しの POI の並べ直しは、並び・絵・状態が前と同じなら描き直さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の #drawPois"
+    design_ref: "detailed-design.md §21.4.14"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "a. 印 2 つで描いた後の選び直し b. 選択を替える c. 印の列を渡し直す d. 印を空にした後の選び直し"
+    expected: "a. 求めない b. 1 回求める c. 求める d. 求めない"
+
+  - id: UT-4312
+    type: whitebox
+    title: "計測の道具を選んでいない・取っ手の上でない・輪を出していないホバーでは描き直しを求めない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-controller.ts の hover"
+    design_ref: "detailed-design.md §21.4.14"
+    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    implemented: true
+    input: "a. 道具なしでホバーと外れ b. 距離の道具を選んでホバー c. 輪を出した後に外へ出る"
+    expected: "a. 求めない b. 1 回求め、描くと候補の輪が出る c. 1 回求める"

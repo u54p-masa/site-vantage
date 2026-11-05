@@ -74,6 +74,9 @@ import { BridgeService } from '../services/bridge.service.ts';
 import { TiledLayer } from '../view/mesh-tiled/tiled-layer.ts';
 import { workerParser } from '../view/mesh-tiled/tile-loader.ts';
 import { PanoViewService } from '../services/pano-view.service.ts';
+import { jumpToPoi } from '../services/poi-jump.ts';
+import { isUnregistered } from '../../shared/poi-api.ts';
+import { sightLine } from '../view/poi-sight.ts';
 import { FloorMapService } from '../services/floor-map.service.ts';
 import { PanoViewController } from '../view/pano-view-controller.ts';
 import { nearestPano } from '../view/pano-look.ts';
@@ -231,6 +234,7 @@ interface MenuState {
   template: `
     <div class="stage">
       <canvas #canvas data-testid="view-canvas" (contextmenu)="$event.preventDefault()"></canvas>
+      <canvas #markCanvas class="mark-layer" data-testid="mark-canvas"></canvas>
       <div #layer class="measure-layer" data-testid="measure-layer"></div>
       @if (meshRect(); as r) {
         <div class="mesh-rect" [style.left.px]="r.x" [style.top.px]="r.y" [style.width.px]="r.w" [style.height.px]="r.h"></div>
@@ -260,8 +264,17 @@ interface MenuState {
             <button type="button" class="btn" data-testid="view-kind-cloud" [class.on]="panoView.kind() === 'cloud'" [attr.aria-pressed]="panoView.kind() === 'cloud'" (click)="panoView.toggle('cloud')">{{ i18n.t('panoView.cloud') }}</button>
             <button type="button" class="btn" data-testid="view-kind-pano" [class.on]="panoView.kind() === 'pano'" [attr.aria-pressed]="panoView.kind() === 'pano'" [disabled]="panoView.kind() !== 'pano' && !panoView.canEnter()" [title]="panoTitle()" (click)="panoView.toggle('pano')">{{ i18n.t('panoView.pano') }}</button>
           </div>
-          @if (panoView.kind() === 'cloud' && panoView.panos().length > 0) {
-            <button type="button" class="btn" data-testid="pano-markers-toggle" [class.on]="panoView.showMarkers()" [attr.aria-pressed]="panoView.showMarkers()" [title]="i18n.t('panoView.markersTitle')" (click)="panoView.showMarkers.set(!panoView.showMarkers())">{{ i18n.t('panoView.markers') }}</button>
+          @if (panoView.panos().length > 0) {
+            <button type="button" class="btn icon-toggle" data-testid="pano-markers-toggle" [class.on]="panoView.showMarkers()" [attr.aria-pressed]="panoView.showMarkers()" [title]="i18n.t(panoView.showMarkers() ? 'panoView.markersOnTitle' : 'panoView.markersOffTitle')" [attr.aria-label]="i18n.t('panoView.markers')" (click)="panoView.showMarkers.set(!panoView.showMarkers())">
+              <!-- ロケーションマーカー(地点のピン)。切っている間は斜線を重ねる(機能設計 §20.1)。 -->
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 14.5s4.5-4.2 4.5-7.8a4.5 4.5 0 0 0-9 0c0 3.6 4.5 7.8 4.5 7.8z" />
+                <circle cx="8" cy="6.7" r="1.7" />
+                @if (!panoView.showMarkers()) {
+                  <path class="slash" d="M2.5 2.5l11 11" />
+                }
+              </svg>
+            </button>
           }
           <div class="modes" role="group" [attr.aria-label]="i18n.t('view.modeLabel')">
             <button type="button" class="btn" data-testid="view-mode-normal" [class.on]="!dollhouse.isDollhouse()" [attr.aria-pressed]="!dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" (click)="dollhouse.setMode('normal')">{{ i18n.t('view.modeNormal') }}</button>
@@ -343,6 +356,10 @@ interface MenuState {
     .modes .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .modes .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .modes .btn.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
+    .icon-toggle { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+    .icon-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+    .icon-toggle:not(.on) { opacity: 0.75; }
+    .icon-toggle.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
     .seg { display: flex; }
     .seg .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .seg .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
@@ -354,6 +371,7 @@ interface MenuState {
     .legend-ticks { display: flex; flex-direction: column; justify-content: space-between; }
     .vertex-menu { position: absolute; z-index: var(--z-menu); padding: 4px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; }
     .measure-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    .mark-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
     .guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 14px; color: var(--muted); text-align: center; pointer-events: none; }
     .fatal { color: var(--state-danger-text); }
     .locate-marker { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #00e5ff; border: 2px solid #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
@@ -430,6 +448,7 @@ export class Viewport implements OnDestroy {
   protected readonly tip = signal<{ readonly x: number; readonly y: number } | null>(null);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly layer = viewChild.required<ElementRef<HTMLElement>>('layer');
+  private readonly markCanvas = viewChild.required<ElementRef<HTMLCanvasElement>>('markCanvas');
   #overlay: MeasureOverlay | null = null;
   readonly #scene = inject(Model3dSceneService);
   readonly #busy = inject(Model3dBusyService);
@@ -559,9 +578,8 @@ export class Viewport implements OnDestroy {
       // AI のラベル付けの層が状態を見せている間は円盤を描かずに当たりだけに使う。
       const aiStateful = (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable) || this.#aiLabel.runState() !== null;
       const draw = show && !(aiStateful && this.#aiLabel.markerItems().length > 0);
-      const near = this.panoView.neighbourMarkers();
-      const discs = this.panoView.cloudDiscs();
-      untracked(() => this.#panoController?.setMarkers(c === null || !show || panos.length === 0 ? [] : discs, near, draw));
+      const marks = this.panoView.marks();
+      untracked(() => this.#panoController?.setMarkers(c === null || panos.length === 0 ? [] : marks, show, draw));
     });
     // プレートの記録の印と押した印・飛ぶ(詳細設計 §16.11.4)。押した印は記録を選び詳細を出す(飛ばない)。一覧で選ぶと飛ぶ。
     effect(() => {
@@ -821,6 +839,7 @@ export class Viewport implements OnDestroy {
     });
     controller.onPoiPointer((e) => this.#poiPointer(e));
     this.#startPano(engine, controller, canvas);
+    this.#startPoiJump(controller, canvas);
     this.#startLocate(engine, controller, canvas);
     this.#startModel3d(engine, controller);
     this.#labels.attachView(controller.view);
@@ -865,7 +884,11 @@ export class Viewport implements OnDestroy {
         panoView: () => {
           const pc = this.#panoController;
           const cam = controller.navigator.camera;
-          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hover: pc?.hover.id ?? null, decor: pc?.hover.decor ?? false };
+          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hover: pc?.hover.id ?? null, hoverSub: pc?.hover.sub ?? null, decor: pc?.hover.decor ?? false, decors: pc?.hover.decors ?? [], subs: pc === null ? [] : pc.screenSubs().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hoverTimes: pc === null ? [] : [...pc.hoverTimes], renderTimes: pc === null ? [] : [...pc.renderTimes], wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0 };
+        },
+        setPanoWipeMs: (ms) => {
+          if (this.#panoController !== null && Number.isFinite(ms)) this.#panoController.wipeMs = ms;
+
         },
         floorMap: () => {
           const map = this.#floorMap;
@@ -949,14 +972,58 @@ export class Viewport implements OnDestroy {
     this.#off.push(() => ref.destroy());
   }
 
+  /**
+   * POI のダブルクリックで見えるパノラマへ移る(詳細設計 §39.4)。点群の表示の印のダブルクリックをここで受け(パノラマの表示の間は
+   * PanoViewController の poiDouble が受ける)、POIツールの行のダブルクリックと同じく PoiService.jump を呼ぶ。
+   */
+  #startPoiJump(controller: SiteViewController, canvas: HTMLCanvasElement): void {
+    this.poi.setJump((id) =>
+      void jumpToPoi(
+        {
+          location: (poiId) => {
+            const loc = this.poi.list()?.pois.find((p) => p.id === poiId)?.location ?? null;
+            return loc === null || isUnregistered(loc) ? null : loc;
+          },
+          panos: () => this.panoView.panos(),
+          canEnter: () => this.panoView.canEnter(),
+          inPano: () => this.panoView.kind() === 'pano',
+          open: (imageId, target) => this.panoView.open(imageId, { target }),
+          back: () => this.panoView.back(),
+          focus: (poiId) => this.poi.focus(poiId),
+          judge: (from, to) => sightLine(controller.view.drawnNodes(), from, to),
+          notices: this.#notices,
+        },
+        id,
+      ),
+    );
+    const onDouble = (e: MouseEvent): void => {
+      if (controller.panoOn || !controller.inputEnabled || this.poiTools.locate() || this.measure.tool() !== null) return;
+      const r = canvas.getBoundingClientRect();
+      const id = controller.poiIdAt(e.clientX - r.left, e.clientY - r.top);
+      if (id === null) return;
+      e.preventDefault();
+      this.poi.jump(id);
+    };
+    canvas.addEventListener('dblclick', onDouble);
+    this.#off.push(() => {
+      canvas.removeEventListener('dblclick', onDouble);
+      this.poi.setJump(null);
+    });
+  }
+
   #startPano(engine: ViewEngine, controller: SiteViewController, canvas: HTMLCanvasElement): void {
     const pano = new PanoViewController({
       engine,
+      overlay: this.markCanvas().nativeElement,
       site: controller,
       events: {
         pick: (id) => void this.panoView.open(id),
         back: () => this.panoView.back(),
         visit: (id) => this.panoView.visit(id),
+        poiDouble: (x, y) => {
+          const id = controller.poiIdAt(x, y);
+          if (id !== null) this.poi.jump(id);
+        },
       },
       // 計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選びの間は、点群の表示の印を受けない(機能設計 §20.3.7)。
       blocked: () => this.panoView.blocked() || this.measure.tool() !== null || (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable),

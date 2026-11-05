@@ -1,0 +1,57 @@
+# test-functional.yml の分割パーツ(3D 表示のパノラマの印を mmview2 の高さ別表示の出し方にする・パノラマの表示の印・ホバーの応答。FT-2200〜FT-2249)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。地図棟・口 V は §2.12、グループの見本と重い見本は §2.12。cleanup はすべて §2.6。
+# 正常系の主なケースだけを置く(異常系・負荷・環境 K は後の段)。
+
+cases:
+  - id: FT-2200
+    title: 点群の表示で、同じ平面位置の低・中・高が 1 つのグループの印になり、ホバーでサブマーカーと撮影位置の球・アイコン・垂線が出て、サブマーカーのクリックでそのパノラマの撮影位置へ動く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1000, AC-1001"
+    design_ref: "functional-design.md §20.5.9, §20.3.7"
+    precondition: "接続先: 偽。グループの地図棟(§2.12)を開き、落ち着くまで待つ。"
+    steps:
+      - "口 V の panos と markers を読む。"
+      - "markers のパノラマ 2 のグループの円盤へカーソルを載せ、口 V の hover・decor・subs・decors を読み、画面を残す。"
+      - "subs のパノラマ 4(低)へカーソルを載せて口 V の hoverSub を読み、画面を残してから押して離し、動きが止まるまで待って口 V を読む。"
+    expected:
+      - "panos が 5、markers がパノラマ 1・2・3 の 3 つ(4 と 5 は 2 のグループに入る)。"
+      - "hover が 2・decor が真・subs が 3 つ(並びは 5・2・4)。decors の各組で icon の位置が sphere の位置と同じで、sphere の z が撮影位置の z(2 は 1.5・4 は 1.2・5 は 2.1)、色が帯の色(#c8dcc8・#aabedc・#dcbeaa)。"
+      - "hoverSub が 4。kind が cloud のまま、position の z が 1.2。"
+    cleanup: "§2.6"
+
+  - id: FT-2201
+    title: パノラマの表示で、写真に印が重なって出て、ホバーでサブマーカーと球・アイコンが出て、サブマーカーのクリックでそのパノラマへ移る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1002, AC-1001"
+    design_ref: "functional-design.md §20.3.3, §20.5.9"
+    precondition: "接続先: 偽。グループの地図棟(§2.12)を開き、落ち着くまで待つ。"
+    steps:
+      - "view-kind-pano を押してパノラマの表示に入り、グループ 2 の円盤が画面に入るまでドラッグで向きを変え、口 V の markers を読んで画面を残す。"
+      - "グループ 2 の円盤へカーソルを載せ、口 V を読んで画面を残す。"
+      - "subs のうち今のパノラマでないものへカーソルを載せて押して離し、口 V を読む。"
+    expected:
+      - "markers が 2 つ以上でグループ 2 を含む。"
+      - "hover が 2・subs が 3 つ・decor が真、decors は FT-2200 と同じ(アイコンが球と同じ撮影位置、帯の色)。"
+      - "currentId がそのサブマーカーのパノラマになり、kind が pano のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-2202
+    title: 読み込み中と読み終えた後の印のホバーの遅れを測り、読み終えた後のホバーで点群を描き直さない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1003"
+    design_ref: "functional-design.md §20.5.10"
+    precondition: "接続先: 偽。重い地図棟(§2.12。既定 100 万点)を開き、落ち着くのを待たない。"
+    steps:
+      - "印 2 の上へカーソルを載せて hover が 2 になるのを待ち、外して null になるのを待つ、を 10 回行い、口 V の hoverTimes の増えた分の中央値・90% をログへ出す(読み込み中)。"
+      - "落ち着くまで待ち、口 V の renderTimes の件数を控えてから同じことを 10 回行い、ログへ出して renderTimes の件数を読む(読み終えた後)。"
+    expected:
+      - "10 回とも反応する(値は機能設計 §20.5.10 の表に記録する)。"
+      - "renderTimes の件数が控えと同じ(ホバーで 3D 表示を描き直さない)。"
+    cleanup: "§2.6"

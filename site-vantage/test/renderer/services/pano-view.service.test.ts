@@ -238,13 +238,15 @@ describe('UT-2962 今のパノラマのデータセットを隠すと戻り、�
   });
 });
 
-describe('UT-2963 隣の印は水平に 10 m 以内の他の表示するパノラマを足元に置く', () => {
+describe('UT-2963 印の列は表示するパノラマ全部を(撮影位置・床の z・高さの帯)にし、パノラマの表示へ入っても同じ', () => {
   it('階の床の高さ', async () => {
     const h = harness({ floors: [{ name: '1F', building: null, floor: 0, top: 3, id: null, region: null }] });
     await opened(h);
-    expect(h.service.neighbourMarkers()).toEqual([]);
+    const before = h.service.marks();
+    expect(before.map((m) => m.imageId)).toEqual(h.service.panos().map((p) => p.imageId));
+    expect(before.find((m) => m.imageId === 2)).toEqual({ imageId: 2, camera: [5, 0, 1.5], floorZ: 0, band: 'medium' });
     await h.service.open(1);
-    expect(h.service.neighbourMarkers()).toEqual([{ imageId: 2, camera: [5, 0, 1.5], floorZ: 0, band: 'medium' }]);
+    expect(h.service.marks()).toEqual(before);
   });
 });
 

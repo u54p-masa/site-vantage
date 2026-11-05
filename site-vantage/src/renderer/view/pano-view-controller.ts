@@ -2,21 +2,28 @@
 // SiteViewController に点群を隠させ、視点(CloudNavigator の一人称の視点)を撮影位置へ置く。
 // 入力は window の捕捉の段で受け、canvas の上のものだけを見る。パノラマの表示の間は 3D 表示のポインタ・ホイール・キーを止め
 // (選択・編集・メニュー・計測の点の追加を起こさない)、点群の表示の間は印の上の押下・クリック・ダブルクリックとホバーだけを見る
-// (印のクリックは点群の表示のまま撮影位置へ動く。機能設計 §20.3.7)。印は床の円盤(pano-discs.ts。mmview2 の高さ別表示の形)。
-// DOM と WebGL の配線なので単体試験のカバレッジに数えない(式は pano-look.ts、円盤の当たりは height-band.ts)。
+// (印のクリックは点群の表示のまま撮影位置へ動く。機能設計 §20.3.7)。印は mmview2 の高さ別表示のグループとサブマーカー(pano-discs.ts)で、
+// 点群と別の重ねの canvas(mark-overlay.ts)に描き、ホバーでは印だけを描き直す(機能設計 §20.5.9・§20.5.10)。パノラマの表示でも同じ印を出す。
+// DOM と WebGL の配線なので単体試験のカバレッジに数えない(式は pano-look.ts、グループと当たりは pano-groups.ts)。
+// パノラマ → パノラマの移動は、画面の中央から円が広がって次のパノラマが現れる(所要 wipeMs。詳細設計 §31.3.3、機能設計 §31.2。式は pano-wipe.ts)。
 import type { Vec3Tuple } from '../../shared/ai-api.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
 import type { CloudCamera, Vec3 } from './cloud-camera.ts';
 import { CLICK_MOVE_PX } from './constants.ts';
-import { type ScreenDisc, pickDisc } from './height-band.ts';
-import { type DiscDraw, PanoDiscs } from './pano-discs.ts';
+import type { ScreenDisc } from './height-band.ts';
+import { MarkOverlay } from './mark-overlay.ts';
+import { PanoDiscs } from './pano-discs.ts';
+import { type MarkPano, type PanoGroup, buildPanoGroups, clipGroups, groupHas, pickMark, priorityPano } from './pano-groups.ts';
 import { type PanoLook, dragLook, panoCamera, wheelLook } from './pano-look.ts';
 import { PanoSphere } from './pano-sphere.ts';
+import { PANO_WIPE_MS, wipeCircle, wipeProgress } from './pano-wipe.ts';
 import type { SiteViewController } from './site-view-controller.ts';
 import type { ViewEngine } from './view-engine.ts';
 
 export interface PanoViewDeps {
-  readonly engine: Pick<ViewEngine, 'scene' | 'camera' | 'width' | 'height' | 'requestRender' | 'beforeEachRender' | 'pixelRatio'>;
+  readonly engine: Pick<ViewEngine, 'scene' | 'camera' | 'activeCamera' | 'width' | 'height' | 'requestRender' | 'beforeEachRender' | 'afterEachRender' | 'onBeforeRender' | 'pixelRatio' | 'onResize'>;
+  /** 印を描く重ねの canvas(3D 表示の canvas と同じ大きさで上に重ね、入力を受けない)。 */
+  readonly overlay: HTMLCanvasElement;
   readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind'>;
   readonly events: {
     /** パノラマの表示で隣の印を押した。 */
@@ -25,6 +32,8 @@ export interface PanoViewDeps {
     back(): void;
     /** 点群の表示で印をクリック・ダブルクリックした(点群の表示のまま撮影位置へ動く)。 */
     visit(imageId: number): void;
+    /** パノラマの表示でダブルクリックした(その位置の POI の印へ移る。詳細設計 §39.4)。 */
+    poiDouble?(x: number, y: number): void;
   };
   /** 点群の表示の印を受けない間(計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選び)。 */
   readonly blocked: () => boolean;
@@ -33,25 +42,58 @@ export interface PanoViewDeps {
 export class PanoViewController {
   readonly #deps: PanoViewDeps;
   readonly #sphere: PanoSphere;
+  readonly #overlay: MarkOverlay;
   readonly #markers: PanoDiscs;
   #current: ViewPano | null = null;
   #look: PanoLook | null = null;
-  #cloud: readonly DiscDraw[] = [];
-  #neighbours: readonly DiscDraw[] = [];
+  /** 表示するパノラマのグループ(点群の表示は全部、パノラマの表示は今のパノラマから 100 m 以内)。 */
+  #groups: readonly PanoGroup[] = [];
+  #show = true;
   #drawCloud = true;
+  /** 切り替わりの途中(始めた時刻。performance.now() の ms)。 */
+  #wipe: { readonly start: number } | null = null;
+  /** 切り替わりの割合(試験の口。途中でなければ null)。 */
+  #wipeProgress: number | null = null;
+  /** パノラマ → パノラマの切り替わりの所要(ms。0 以下なら即座に切り替える)。 */
+  wipeMs = PANO_WIPE_MS;
   readonly #off: (() => void)[] = [];
+  /** ホバーが変わった pointermove の時刻(event.timeStamp)。描いた後に遅れを記録して空にする。 */
+  #hoverAt: number | null = null;
+  #hoverHandled = 0;
+  #renderStart = 0;
+  /** 描くのに掛かった時間(試験の口。ms。読み込みの転送と選び直しを含む beforeEachRender から描き終わりまで)。 */
+  readonly renderTimes: number[] = [];
+  /** ホバーの遅れの記録(試験の口。ms。[入力 → 判定, 入力 → 描き終わり, 入力 → 次のフレーム])。 */
+  readonly hoverTimes: [number, number, number][] = [];
 
   constructor(deps: PanoViewDeps) {
     this.#deps = deps;
     this.#sphere = new PanoSphere(deps.engine.scene);
-    this.#markers = new PanoDiscs(deps.engine.scene);
+    this.#overlay = new MarkOverlay(deps.overlay, deps.engine);
+    this.#markers = new PanoDiscs(this.#overlay.scene);
     this.#off.push(
+      this.#overlay.beforeRender(() => this.#markers.update(deps.engine.activeCamera, deps.engine.height)),
       deps.engine.beforeEachRender(() => {
-        this.#markers.update(deps.engine.camera, deps.engine.height);
+        this.#renderStart = performance.now();
         if (!this.#sphere.visible) return;
         const camera = deps.engine.camera;
         const p = camera.position;
         this.#sphere.place([p.x, p.y, p.z], (camera.near + camera.far) / 2);
+      }),
+      deps.engine.afterEachRender(() => {
+        this.renderTimes.push(performance.now() - this.#renderStart);
+        if (this.renderTimes.length > 400) this.renderTimes.shift();
+      }),
+      this.#overlay.afterRender(() => {
+        const at = this.#hoverAt;
+        if (at === null) return;
+        this.#hoverAt = null;
+        const rendered = performance.now() - at;
+        const handled = this.#hoverHandled;
+        requestAnimationFrame(() => {
+          this.hoverTimes.push([handled, rendered, performance.now() - at]);
+          if (this.hoverTimes.length > 200) this.hoverTimes.shift();
+        });
       }),
     );
   }
@@ -78,9 +120,14 @@ export class PanoViewController {
     this.#deps.engine.requestRender();
   }
 
-  /** パノラマの表示へ入る(点群の表示から、または別のパノラマから)。 */
+  /**
+   * パノラマの表示へ入る(点群の表示から、または別のパノラマから)。別のパノラマからで wipeMs が正なら、前の写真の上に円が広がって
+   * 新しい写真が現れる。切り替わりの途中なら、先にそれを終わらせて(今の行き先の写真だけにして)から次の切り替わりを始める。
+   */
   enter(pano: ViewPano, look: PanoLook, image: ImageBitmap): void {
     const site = this.#deps.site;
+    const wipe = this.#current !== null && this.wipeMs > 0 && this.#sphere.beginWipe();
+    if (!wipe) this.#endWipe();
     if (!site.panoOn && site.cameraKind === 'orbit') site.setCamera('firstPerson', false);
     site.navigator.cancel();
     this.#current = pano;
@@ -90,7 +137,43 @@ export class PanoViewController {
     this.#sphere.setImage(image);
     this.#sphere.setQuaternion(pano.quaternion);
     this.#sphere.visible = true;
+    if (wipe) this.#startWipe();
     this.#drawMarkers();
+  }
+
+  #startWipe(): void {
+    const w = { start: performance.now() };
+    this.#wipe = w;
+    this.#wipeProgress = 0;
+    this.#applyWipe(0);
+    this.#deps.engine.onBeforeRender((now) => {
+      if (this.#wipe !== w) return false;
+      const t = wipeProgress(now - w.start, this.wipeMs);
+      if (t >= 1) {
+        this.#endWipe();
+        return false;
+      }
+      this.#wipeProgress = t;
+      this.#applyWipe(t);
+      return true;
+    });
+  }
+
+  #applyWipe(t: number): void {
+    const { width, height, pixelRatio } = this.#deps.engine;
+    const c = wipeCircle(t, width, height, pixelRatio);
+    this.#sphere.setWipe(c.cx, c.cy, c.radius, c.feather);
+  }
+
+  #endWipe(): void {
+    this.#wipe = null;
+    this.#wipeProgress = null;
+    this.#sphere.endWipe();
+  }
+
+  /** 切り替わりの割合 0〜1(試験の口。途中でなければ null)。 */
+  get wipe(): number | null {
+    return this.#wipeProgress;
   }
 
   /** 今のパノラマの写真の差し替え(違う ID は捨てる)。 */
@@ -108,43 +191,70 @@ export class PanoViewController {
     if (this.#current === null) return;
     this.#current = null;
     this.#look = null;
+    this.#endWipe();
     this.#sphere.visible = false;
     this.#deps.site.setPanoMode(false);
     this.#drawMarkers();
   }
 
   /**
-   * 点群の表示の印と、パノラマの表示の隣の印(どちらも床の円盤)。drawCloud が偽なら点群の表示の印を描かない(AI のラベル付けの層が同じ位置に
-   * 描いている)が、クリックとメニューの当たりには使う。
+   * 表示するパノラマの印(mmview2 の高さ別表示のグループ)。show が偽なら点群の表示でもパノラマの表示でも印を出さず当たりにも使わない(「印」の切り替え)。
+   * drawCloud が偽なら点群の表示の印を描かない(AI のラベル付けの層が同じ位置に描いている)が、クリックとメニューの当たりには使う。
    */
-  setMarkers(cloud: readonly DiscDraw[], neighbours: readonly DiscDraw[], drawCloud = true): void {
-    this.#cloud = cloud;
-    this.#neighbours = neighbours;
+  setMarkers(panos: readonly MarkPano[], show = true, drawCloud = true): void {
+    this.#groups = buildPanoGroups(panos);
+    this.#show = show;
     this.#drawCloud = drawCloud;
     this.#drawMarkers();
   }
 
   #drawMarkers(): void {
-    if (this.#current !== null) this.#markers.setDiscs(this.#neighbours);
-    else this.#markers.setDiscs(this.#cloud, this.#drawCloud);
-    this.#deps.engine.requestRender();
+    const current = this.#current;
+    if (!this.#show) this.#markers.setGroups([]);
+    else if (current !== null) this.#markers.setGroups(clipGroups(this.#groups, current.position));
+    else this.#markers.setGroups(this.#groups, this.#drawCloud);
+    this.#overlay.requestRender();
   }
 
-  /** 今の表示の印の画面の位置と半径(試験の口と押した印の判定が使う)。 */
+  /** 今の表示のグループの円盤の画面の位置と半径(imageId は base。試験の口)。 */
   screenMarkers(): ScreenDisc[] {
     if (this.#deps.site.navigator.camera === null) return [];
     const { camera, width, height } = this.#deps.engine;
-    return this.#markers.screenDiscs(camera, width, height);
+    return this.#markers.screenGroups(camera, width, height);
   }
 
-  /** 位置 (x, y) の印(カーソルが入っている円盤のうち最も手前)。 */
+  /** 展開中のサブマーカーの画面の位置と半径(試験の口)。 */
+  screenSubs(): ScreenDisc[] {
+    if (this.#deps.site.navigator.camera === null) return [];
+    const { camera, width, height } = this.#deps.engine;
+    return this.#markers.screenSubs(camera, width, height);
+  }
+
+  /** 位置 (x, y) の的(サブマーカーを先に、無ければグループの円盤のうち最も手前)。 */
+  #targetAt(x: number, y: number): { readonly kind: 'sub' | 'group'; readonly imageId: number } | null {
+    return pickMark(this.screenSubs(), this.screenMarkers(), x, y);
+  }
+
+  /** 位置 (x, y) の印で移るパノラマ(サブマーカーはそのパノラマ、グループの円盤は 中 > 高 > 低)。無ければ null。 */
   markerAt(x: number, y: number): number | null {
-    return pickDisc(this.screenMarkers(), x, y);
+    const t = this.#targetAt(x, y);
+    if (t === null) return null;
+    if (t.kind === 'sub') return t.imageId;
+    const g = this.#groups.find((x) => x.base.imageId === t.imageId);
+    return g === undefined ? null : priorityPano(g).imageId;
   }
 
-  /** ホバーの円盤と飾り(試験の口)。 */
-  get hover(): { readonly id: number | null; readonly decor: boolean } {
-    return { id: this.#markers.hover, decor: this.#markers.decorShown };
+  /** ホバーの状態(試験の口): 展開しているグループ(base)・ホバーのサブマーカー・飾りの組の数と位置。 */
+  get hover(): { readonly id: number | null; readonly sub: number | null; readonly decor: boolean; readonly decors: ReturnType<PanoDiscs['decorProbe']> } {
+    const g = this.#markers.expanded;
+    return { id: g?.base.imageId ?? null, sub: this.#markers.hoverSub, decor: this.#markers.decorCount > 0, decors: this.#markers.decorProbe() };
+  }
+
+  /** 今のパノラマが入っているグループか(試験の口)。 */
+  currentInGroup(imageId: number): boolean {
+    const c = this.#current;
+    const g = this.#groups.find((x) => x.base.imageId === imageId);
+    return c !== null && g !== undefined && groupHas(g, c.imageId);
   }
 
   #setLook(look: PanoLook): void {
@@ -168,8 +278,13 @@ export class PanoViewController {
     let visit: { x: number; y: number; id: number; moved: number } | null = null;
     const hoverAt = (e: PointerEvent): void => {
       const [x, y] = local(e);
-      const id = onCanvas(e) && !this.#deps.blocked() ? this.markerAt(x, y) : null;
-      if (this.#markers.setHover(id)) this.#deps.engine.requestRender();
+      const t = onCanvas(e) && (this.#current !== null || !this.#deps.blocked()) ? this.#targetAt(x, y) : null;
+      if (this.#markers.setHover(t)) {
+        this.#hoverAt = e.timeStamp;
+        this.#hoverHandled = performance.now() - e.timeStamp;
+        // 点群は描き直さず、印の重ねだけを描き直す(機能設計 §20.5.10)。
+        this.#overlay.requestRender();
+      }
     };
     const stop = (e: Event): void => {
       e.stopImmediatePropagation();
@@ -209,6 +324,7 @@ export class PanoViewController {
       }
       if (press === null) {
         if (onCanvas(e)) stop(e);
+        hoverAt(e);
         return;
       }
       stop(e);
@@ -238,7 +354,8 @@ export class PanoViewController {
       if (p.moved > CLICK_MOVE_PX) return;
       const [x, y] = local(e);
       const id = this.markerAt(x, y);
-      if (id !== null) this.#deps.events.pick(id);
+      // 今のパノラマの印(同じグループの今の高さ)は移らない。
+      if (id !== null && id !== this.#current.imageId) this.#deps.events.pick(id);
     };
     const cancel = (e: Event): void => {
       visit = null;
@@ -262,6 +379,8 @@ export class PanoViewController {
       if (!onCanvas(e)) return;
       if (this.#current !== null) {
         stop(e);
+        const [px, py] = local(e);
+        this.#deps.events.poiDouble?.(px, py);
         return;
       }
       if (this.#deps.blocked()) return;
@@ -306,5 +425,6 @@ export class PanoViewController {
     for (const off of this.#off.splice(0)) off();
     this.#sphere.dispose();
     this.#markers.dispose();
+    this.#overlay.dispose();
   }
 }

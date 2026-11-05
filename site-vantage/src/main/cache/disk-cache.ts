@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import * as fsp from 'node:fs/promises';
 import { join } from 'node:path';
-import type { CacheKind, WriteFailure } from '../../shared/cache-api.ts';
+import { type CacheKind, type CacheScope, type WriteFailure, keyInScope, scopeOfKey } from '../../shared/cache-api.ts';
 import { IvionError } from '../ivion-client.ts';
 import { safeLog } from '../safe-log.ts';
 import { type CacheKey, hashOfText, objectPath, parseKey } from './cache-key.ts';
@@ -507,6 +507,48 @@ export class DiskCache {
   async removeInstance(instanceId: string): Promise<void> {
     for (const key of [...this.#index.entries.keys()]) if (parseKey(key)?.instanceId === instanceId) await this.#delete(key);
     this.#onChanged();
+  }
+
+  /** サイトごとの大きさ(`${instanceId}|${siteId}` → 和。詳細設計 §35.3)。読めないキーは数えない。 */
+  siteUsage(): Map<string, { readonly instanceId: string; readonly siteId: number; usedBytes: number; pinnedBytes: number }> {
+    const out = new Map<string, { readonly instanceId: string; readonly siteId: number; usedBytes: number; pinnedBytes: number }>();
+    for (const [key, e] of this.#index.entries) {
+      const s = scopeOfKey(key);
+      if (s === null) continue;
+      const id = `${s.instanceId}|${s.siteId}`;
+      let row = out.get(id);
+      if (row === undefined) out.set(id, (row = { instanceId: s.instanceId, siteId: s.siteId, usedBytes: 0, pinnedBytes: 0 }));
+      row.usedBytes += e.length;
+      if (e.pins.length > 0) row.pinnedBytes += e.length;
+    }
+    return out;
+  }
+
+  /** 対象の記録(開始の時点の索引から選ぶ)。keepPinned なら PIN の所属を持つ記録を除く。 */
+  scopeEntries(scope: CacheScope, keepPinned: boolean): { readonly key: string; readonly entry: IndexEntry }[] {
+    const out: { key: string; entry: IndexEntry }[] = [];
+    for (const [key, entry] of this.#index.entries) if (keyInScope(key, scope) && !(keepPinned && entry.pins.length > 0)) out.push({ key, entry });
+    return out;
+  }
+
+  /**
+   * インスタンス単位・サイト単位の削除(詳細設計 §35.3)。開始の時点で選んだ記録を 1 件ずつ索引から外してファイルを消す。
+   * 選んだ後に書き直された記録(索引の行が替わった)と、その間に PIN の所属が付いた記録(keepPinned のとき)は残す。書き込み中のファイルには触れない。
+   */
+  async removeScope(scope: CacheScope, keepPinned: boolean, onDeleted: (bytes: number) => void = () => undefined): Promise<{ readonly bytes: number; readonly count: number }> {
+    let bytes = 0;
+    let count = 0;
+    for (const { key, entry } of this.scopeEntries(scope, keepPinned)) {
+      if (this.#index.entries.get(key) !== entry || (keepPinned && entry.pins.length > 0)) continue;
+      // 同じキーを書き直している最中の記録は置き換え先のファイルを消し合わないよう残す(書き終われば新しい記録になる)。
+      if (this.#busy.has(this.#rel(this.#hashes.get(key) ?? ''))) continue;
+      await this.#delete(key);
+      bytes += entry.length;
+      count++;
+      onDeleted(entry.length);
+    }
+    if (count > 0) this.#onChanged();
+    return { bytes, count };
   }
 
   /** そのデータセットの別の版の PIN していない記録を消す(dataset:open で版が求まったとき)。 */

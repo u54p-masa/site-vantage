@@ -63,6 +63,27 @@ function harness(o: { pick?: (q: PickQuery) => PickHit | null; label?: string | 
 const meas = (id: string, points: MeasurePoint[], over: Partial<Measurement> = {}): Measurement => ({ id, kind: 'distance', name: id, visible: true, points, createdAt: 0, ...over });
 
 describe('MeasureController', () => {
+  it('UT-4312 道具を選んでいない・取っ手の上でない・輪を出していないホバーでは描き直しを求めない', () => {
+    const h = harness();
+    h.c.render();
+    h.requestRender.mockClear();
+    h.c.hover(10, 10);
+    h.c.hover(null, null);
+    expect(h.requestRender).not.toHaveBeenCalled();
+    // 道具を選ぶと求める(候補の輪)。
+    h.c.setTool('distance');
+    h.c.render();
+    h.requestRender.mockClear();
+    h.c.hover(30, 40);
+    expect(h.requestRender).toHaveBeenCalledTimes(1);
+    h.c.render();
+    expect(h.c.candidate).not.toBeNull();
+    // 外へ出ると(輪を出していたので)消すために求める。
+    h.requestRender.mockClear();
+    h.c.hover(null, null);
+    expect(h.requestRender).toHaveBeenCalledTimes(1);
+  });
+
   it('UT-1180 ホバーのピックは描く前に、カーソルが動き視点が止まっているときだけ行う', () => {
     const h = harness();
     h.c.setTool('distance');

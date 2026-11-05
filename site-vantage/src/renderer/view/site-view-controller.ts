@@ -11,7 +11,7 @@ import { showBox } from './ceiling.ts';
 import { CloudNavigator, type NavState, type PointerClaim, type PointerNote } from './cloud-navigator.ts';
 import { CloudView, type CloudPreparedTree, type CloudStats, type NodeLoader } from './cloud-view.ts';
 import { type CloudCamera, screenRayDir } from './cloud-camera.ts';
-import { RESELECT_INTERVAL_MS } from './constants.ts';
+import { LOAD_RENDER_INTERVAL_MS, RESELECT_INTERVAL_MS } from './constants.ts';
 import { cropBoxFromBounds, cropContains, frustumCorners, visibleCropBox, type CropBox } from './crop-box.ts';
 import { CropController, type CropCursor } from './crop-controller.ts';
 import { CropLayer } from './crop-layer.ts';
@@ -152,6 +152,9 @@ export class SiteViewController {
   readonly #schedule: (fn: () => void, ms: number) => unknown;
   #lastReselect = -Infinity;
   #reselectQueued = false;
+  /** 最後に描いた時刻と、読み込みの進みによる描き直しの待ち(詳細設計 §21.4.14)。 */
+  #lastRender = -Infinity;
+  #loadRenderQueued = false;
   #disposed = false;
   #userMoved = false;
   #inputEnabled = true;
@@ -180,6 +183,9 @@ export class SiteViewController {
   #poiHover: number | null = null;
   /** 描いている印(重なりの順)。 */
   #poiOrder: readonly PoiMarkerInput[] = [];
+  /** 前に描いた POI の印の並び・絵・状態の鍵と、印の列・絵・アトラスが替わって鍵では比べられないこと。 */
+  #poiDrawKey = '';
+  #poiKeyStale = true;
   #poiListener: (event: PoiPointerEvent) => void = () => undefined;
   readonly #panoMarkers: PanoMarkers;
   #panos: readonly PanoMarkerDraw[] = [];
@@ -200,7 +206,7 @@ export class SiteViewController {
       stats: (s) => deps.stats(s),
       changed: () => {
         this.requestReselect();
-        this.#engine.requestRender();
+        this.#requestLoadRender();
       },
     });
     this.cloudPickable = cloudPickable(this.view);
@@ -275,6 +281,7 @@ export class SiteViewController {
     this.#plateMarkers = new PlateMarkers(this.#engine.scene);
     this.#off.push(
       this.#engine.beforeEachRender(() => {
+        this.#lastRender = this.#now();
         this.view.syncPixelRatio(this.#engine.pixelRatio);
         this.view.syncViewport(this.#engine.height);
         this.#poiLayer.setPixelRatio(this.#engine.pixelRatio);
@@ -741,6 +748,21 @@ export class SiteViewController {
   }
 
   /** 選び直しを求める(100 ms に 1 回まで)。 */
+  /** 読み込みの進みによる描き直し: 前に描いてから LOAD_RENDER_INTERVAL_MS 経つまで待つ(待ちは 1 本)。 */
+  #requestLoadRender(): void {
+    if (this.#loadRenderQueued || this.#disposed) return;
+    const wait = this.#lastRender + LOAD_RENDER_INTERVAL_MS - this.#now();
+    if (wait <= 0) {
+      this.#engine.requestRender();
+      return;
+    }
+    this.#loadRenderQueued = true;
+    this.#schedule(() => {
+      this.#loadRenderQueued = false;
+      if (!this.#disposed) this.#engine.requestRender();
+    }, wait);
+  }
+
   requestReselect(): void {
     if (this.#reselectQueued || this.#disposed) return;
     const wait = this.#lastReselect + RESELECT_INTERVAL_MS - this.#now();
@@ -801,6 +823,7 @@ export class SiteViewController {
   /** 印の列(空の列で消す)。 */
   setPois(markers: readonly PoiMarkerInput[]): void {
     this.#pois = markers;
+    this.#poiKeyStale = true;
     this.#poiBox = poiBox(markers.map((m) => m.location));
     this.#updateFar();
     this.#drawPois();
@@ -809,12 +832,14 @@ export class SiteViewController {
   /** 絵をアトラスへ載せる。 */
   setPoiIcon(iconId: number, image: CanvasImageSource): void {
     this.#poiLayer.addIcon(iconId, image);
+    this.#poiKeyStale = true;
     this.#drawPois();
   }
 
   /** アトラスを空にする(POI の世代が変わったとき)。 */
   clearPoiIcons(): void {
     this.#poiLayer.clearIcons();
+    this.#poiKeyStale = true;
   }
 
   setPoiState(selectedId: number | null, hoverId: number | null): void {
@@ -984,23 +1009,31 @@ export class SiteViewController {
     const cam = this.navigator.camera;
     const pois = this.#pois.filter((m) => this.#shownAt(m.location));
     if (cam === null || pois.length === 0) {
+      const had = this.#poiDrawKey !== '';
       if (this.#poiOrder.length > 0) this.#poiLayer.setMarkers([]);
       this.#poiOrder = [];
       this.#poiLayer.setVisible(false);
-      this.#engine.requestRender();
+      this.#poiDrawKey = '';
+      // 出していなかったなら描き直さない(読み込み中の選び直しのたびに点群ごと描き直さない。詳細設計 §21.4.14)。
+      if (had || this.#poiKeyStale) this.#engine.requestRender();
+      this.#poiKeyStale = false;
       return;
     }
     const layer = this.#poiLayer;
     this.#poiOrder = sortForDrawing(pois, cam.position, this.#poiSelected, this.#poiHover);
-    layer.setMarkers(
-      this.#poiOrder.map((m) => ({
-        id: m.id,
-        location: m.location,
-        slot: m.iconId === null ? -1 : layer.slotOf(m.iconId),
-        state: m.id === this.#poiSelected ? POI_STATE.selected : m.id === this.#poiHover ? POI_STATE.hover : POI_STATE.normal,
-      })),
-    );
+    const draws = this.#poiOrder.map((m) => ({
+      id: m.id,
+      location: m.location,
+      slot: m.iconId === null ? -1 : layer.slotOf(m.iconId),
+      state: m.id === this.#poiSelected ? POI_STATE.selected : m.id === this.#poiHover ? POI_STATE.hover : POI_STATE.normal,
+    }));
+    layer.setMarkers(draws);
     layer.setVisible(true);
+    // 並び・絵・状態が前と同じなら描き直さない(印の列や絵が替わると #poiKeyStale が立つ。詳細設計 §21.4.14)。
+    const key = draws.map((d) => `${d.id}:${d.slot}:${d.state}`).join(',');
+    if (key === this.#poiDrawKey && !this.#poiKeyStale) return;
+    this.#poiDrawKey = key;
+    this.#poiKeyStale = false;
     this.#engine.requestRender();
   }
 
@@ -1027,7 +1060,12 @@ export class SiteViewController {
 
   /** その位置に POI の印があるか(印は 3D モデルより上に描くので、クリックは POI を選び 3D モデルを選ばない。機能設計 §13.11.3)。 */
   poiAt(x: number, y: number): boolean {
-    return this.#pick(x, y) !== null;
+    return this.poiIdAt(x, y) !== null;
+  }
+
+  /** その位置の POI の印の ID(無ければ null。パノラマの表示の間も印を描くので同じ当たりで引ける。詳細設計 §39.4)。 */
+  poiIdAt(x: number, y: number): number | null {
+    return this.#pick(x, y);
   }
 
   /** 印を出していない間は当たらない。 */

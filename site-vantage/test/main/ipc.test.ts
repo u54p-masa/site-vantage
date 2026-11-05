@@ -82,6 +82,7 @@ const validArgs = (channel: string): unknown[] => {
     [CHANNELS.cacheCheck]: ['p'],
     [CHANNELS.cacheCancelPin]: ['p'],
     [CHANNELS.cacheUnpin]: ['p'],
+    [CHANNELS.cacheDeleteScope]: [{ instanceId: 'i', siteId: null, keepPins: true }],
     [CHANNELS.measureList]: [1],
     [CHANNELS.measurePut]: [1, { id: 'm', kind: 'point', name: 'n', visible: true, points: [[0, 0, 0]], createdAt: 0 }],
     [CHANNELS.measureRemove]: [1, 'm'],
@@ -124,7 +125,7 @@ describe('registerIpc', () => {
     const e = make();
     const handlers = allHandlers();
     registerIpc(ipcMain, getApp ?? (() => e.sender), handlers as unknown as IpcHandlers);
-    expect(routes.size).toBe(39);
+    expect(routes.size).toBe(41);
     for (const [channel, route] of routes) await expect(route(e, ...validArgs(channel)), channel).rejects.toThrow();
     for (const fn of Object.values(handlers)) expect(fn).not.toHaveBeenCalled();
   });
@@ -1505,5 +1506,49 @@ describe('UT-618 POI とアイコンの取得を通しても、戻りとログ�
     expect(m.f.calls.every((c) => c.url.startsWith(`${instance}/`))).toBe(true);
     expect(m.f.calls.some((c) => /x_authorization/i.test(c.url))).toBe(false);
     expect(m.f.calls.every((c) => (c.init.method ?? 'GET') === 'GET')).toBe(true);
+  });
+});
+
+describe('UT-4530 cache:delete-scope の口と Backend: 形の検査、PIN を残す・消す、オフラインで開いているサイトの PIN を消すと閉じる', () => {
+  it('a. 形の違う引数はハンドラを呼ばずに invalidArgument', async () => {
+    const { ipcMain, routes } = fakeIpcMain();
+    const handlers = allHandlers();
+    registerIpc(ipcMain, () => appContents, handlers as unknown as IpcHandlers);
+    for (const bad of [undefined, null, 'i', { instanceId: '', siteId: null, keepPins: true }, { instanceId: 'a|b', siteId: null, keepPins: true }, { instanceId: 'i', siteId: -1, keepPins: true }, { instanceId: 'i', siteId: 1.5, keepPins: true }, { instanceId: 'i', siteId: null, keepPins: 'yes' }]) {
+      expect(await routes.get(CHANNELS.cacheDeleteScope)!(event(), bad)).toMatchObject({ ok: false, error: { kind: 'invalidArgument' } });
+    }
+    expect(handlers['cacheDeleteScope']).not.toHaveBeenCalled();
+    expect(await routes.get(CHANNELS.cacheDeleteScope)!(event(), { instanceId: 'i', siteId: 3, keepPins: false })).toEqual({ ok: true, value: 'done' });
+    expect(handlers['cacheDeleteScope']).toHaveBeenCalledWith({ instanceId: 'i', siteId: 3, keepPins: false });
+  });
+  it('b. インスタンス単位で PIN を残すと PIN していない記録だけ消え、cache:usage は PIN のサイトだけを返す', async () => {
+    const m = await oflBackend([{ siteId: 1, state: 'done' }], { unpinnedSite: 3 });
+    const unpinned = cloudKey({ instanceId: m.ids.A, siteId: 3, datasetId: 1, version: 'v1', layer: 'cloud', file: 'octree', offset: 100, size: OFL_NODE.length });
+    expect((await m.b.cacheUsage()).map((r) => r.siteId).sort()).toEqual([1, 3]);
+    const r = await m.b.cacheDeleteScope({ instanceId: m.ids.A, siteId: null, keepPins: true });
+    expect(r).toMatchObject({ removedPins: 0 });
+    expect(r.deletedCount).toBeGreaterThan(0);
+    expect(m.disk.has(unpinned.text)).toBe(false);
+    expect(m.cache.pin('pin-0')).toBeDefined();
+    const rows = await m.b.cacheUsage();
+    expect(rows.map((x) => x.siteId)).toEqual([1]);
+    expect(rows[0]!.usedBytes).toBe(rows[0]!.pinnedBytes);
+  });
+  it('c. オフラインで開いているサイトの PIN を消すと行を消してサイトを閉じ、closedSiteId で知らせる。残すなら閉じない', async () => {
+    const m = await oflBackend([{ siteId: 1, state: 'done' }]);
+    m.b.instancesSelect(m.ids.A);
+    await m.b.sitesList();
+    const { handle } = await m.b.siteOpen(1);
+    const events = m.events.length;
+    await m.b.cacheDeleteScope({ instanceId: m.ids.A, siteId: 1, keepPins: true });
+    expect(m.cache.pin('pin-0')).toBeDefined();
+    expect(m.events.length).toBe(events);
+    const r = await m.b.cacheDeleteScope({ instanceId: m.ids.A, siteId: 1, keepPins: false });
+    expect(r.removedPins).toBe(1);
+    expect(r.deletedCount).toBeGreaterThan(0);
+    expect(m.cache.pin('pin-0')).toBeUndefined();
+    expect(m.disk.usage().usedBytes).toBe(0);
+    expect(() => m.b.datasetOpen(handle, 1)).toThrow('aborted');
+    expect(m.events.at(-1)).toMatchObject({ closedSiteId: 1 });
   });
 });

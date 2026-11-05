@@ -372,6 +372,21 @@ test('フロアマップの見本 カラーの地図のタイルが取れない�
   await a.shot('map-fallback');
 });
 
+test('ロケーションマーカーのボタンの見本 アイコンだけのボタンで、入りは押された見た目・切りは斜線が付き、印が消える', async () => {
+  test.setTimeout(4 * 60_000);
+  const a = await openMapSite();
+  const btn = a.testId('pano-markers-toggle');
+  const read = async () => ({ pressed: await btn.getAttribute('aria-pressed'), text: (await btn.innerText()).trim(), slash: await btn.locator('path.slash').count(), title: await btn.getAttribute('title') });
+  const on = await read();
+  await a.shot('markers-on');
+  await btn.click();
+  const off = await read();
+  await a.shot('markers-off');
+  console.log('[markers-toggle]', JSON.stringify({ on, off }));
+  expect.soft(on).toEqual({ pressed: 'true', text: '', slash: 0, title: expect.stringMatching(/^(ロケーションマーカー: 表示中|Location markers: shown)/) });
+  expect.soft(off).toEqual({ pressed: 'false', text: '', slash: 1, title: expect.stringMatching(/^(ロケーションマーカー: 非表示|Location markers: hidden)/) });
+});
+
 // 2D フロアマップの速い表示の見本(機能設計 §37、FT-2400)。カラーの地図の .nvr は丸ごと読まず、目次(末尾)とタイルごとの範囲だけを読み、拡大すると細かい段のタイルを足す。
 test('FT-2400 カラーの地図は目次とタイルごとの範囲の要求だけで出て、拡大すると細かい段のタイルを足す', async () => {
   test.setTimeout(4 * 60_000);

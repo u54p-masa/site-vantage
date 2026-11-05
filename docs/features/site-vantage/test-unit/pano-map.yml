@@ -785,16 +785,16 @@ cases:
 
   - id: UT-2963
     type: blackbox
-    title: "隣の印は水平に 10 m 以内の他の表示するパノラマを床の円盤(撮影位置・床の z・高さの帯)にする"
+    title: "印の列(marks)は表示するパノラマ全部を(撮影位置・床の z・高さの帯)にし、パノラマの表示へ入っても同じ"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/services/pano-view.service.ts"
-    design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.3"
+    target: "src/renderer/services/pano-view.service.ts の marks・markOf"
+    design_ref: "detailed-design.md §21.4.13、functional-design.md §20.3.3"
     spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "階 [0, 3) のサイトで画像 1 を開く前と後"
-    expected: "前は空、後は画像 2 の撮影位置 (5, 0, 1.5)・床の z 0・帯 medium"
+    expected: "前も後も表示するパノラマ全部で同じ列。画像 2 は撮影位置 (5, 0, 1.5)・床の z 0・帯 medium"
 
   - id: UT-2964
     type: blackbox

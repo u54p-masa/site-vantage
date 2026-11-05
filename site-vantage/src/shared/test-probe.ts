@@ -417,11 +417,25 @@ export interface PanoViewProbe {
   readonly position: readonly number[] | null;
   readonly camera: { readonly yaw: number; readonly pitch: number; readonly fov: number } | null;
   readonly cloudVisible: boolean;
-  /** 今の表示の印(床の円盤。r は画面の半径 px)。 */
+  /** 今の表示のグループの円盤(imageId はグループの最初のパノラマ。r は画面の半径 px)。 */
   readonly markers: readonly { readonly imageId: number; readonly x: number; readonly y: number; readonly r: number }[];
   /** ホバーの円盤と、飾り(球・カメラのアイコン・垂線)を出しているか。 */
   readonly hover: number | null;
+  /** ホバーしているサブマーカーの画像 ID。 */
+  readonly hoverSub: number | null;
   readonly decor: boolean;
+  /** 展開中のサブマーカーごとの円盤・球・カメラのアイコンの位置(サイト座標)と帯の色。 */
+  readonly decors: readonly { readonly imageId: number; readonly sphere: readonly number[]; readonly icon: readonly number[]; readonly disc: readonly number[]; readonly color: string }[];
+  /** 展開中のサブマーカー(r は画面の半径 px)。 */
+  readonly subs: readonly { readonly imageId: number; readonly x: number; readonly y: number; readonly r: number }[];
+  /** ホバーの遅れ(ms。[入力 → 判定, 入力 → 描き終わり, 入力 → 次のフレーム])。古いものから 200 件。 */
+  readonly hoverTimes: readonly (readonly [number, number, number])[];
+  /** 描くのに掛かった時間(ms)。古いものから 400 件。 */
+  readonly renderTimes: readonly number[];
+  /** パノラマ → パノラマの切り替わりの割合 0〜1(途中でなければ null。詳細設計 §31.3.3)。 */
+  readonly wipe: number | null;
+  /** 切り替わりの所要(ms)。 */
+  readonly wipeMs: number;
 }
 
 /** フロアマップの試験の口(詳細設計 §21.4.7)。drawn の座標は地図の canvas の CSS px。 */
@@ -456,6 +470,8 @@ export interface FloorMapProbe {
 export interface PanoMapRendererProbe {
   panoView(): PanoViewProbe | null;
   floorMap(): FloorMapProbe | null;
+  /** パノラマ → パノラマの切り替わりの所要(ms)を替える(試験だけ。0 で即座。詳細設計 §31.3.3)。 */
+  setPanoWipeMs(ms: number): void;
 }
 
 export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<PanoMapRendererProbe> {

@@ -174,7 +174,9 @@
     "measureSaveFailed": "計測を保存できませんでした。次に計測を変えたときにもう一度保存します。",
     "measureLoadFailed": "保存した計測を読めなかったので、空の一覧で始めました。",
     "login": "ログイン",
-    "panoViewFailed": "パノラマの写真を読めませんでした。"
+    "panoViewFailed": "パノラマの写真を読めませんでした。",
+    "poiJumpNoPano": "パノラマが無いので、POI の近くへ視点を移しました。",
+    "poiJumpNotVisible": "POI が見えるパノラマが見つからないので、POI の近くへ視点を移しました。"
   },
   "errors": {
     "network": "通信できません。接続を確認してください。",
@@ -269,7 +271,23 @@
       "pano": "パノラマ {done} / {total} GB・{doneCount} / {totalCount} 枚",
       "separator": "・"
     },
-    "reasonResponse": "IVION の応答が大きすぎる"
+    "reasonResponse": "IVION の応答が大きすぎる",
+    "delete": {
+      "menu": "キャッシュを削除",
+      "title": "キャッシュを削除",
+      "targetInstance": "対象: {instance} のすべてのサイト",
+      "targetSite": "対象: {site}({instance})",
+      "size": "消える大きさ: {size}",
+      "pins": "PIN したサイト {count} 件・{size}",
+      "keepPins": "PIN した記録を残す",
+      "closesOffline": "オフラインで開いているサイトを閉じます。",
+      "keepsUserData": "プレート・AI のラベル・3D モデル・計測などのデータは消えません。",
+      "confirm": "削除",
+      "progress": "削除中 {done} / {total}",
+      "done": "{size} を削除しました。",
+      "failed": "削除できませんでした。{reason}",
+      "close": "閉じる"
+    }
   },
   "offline": {
     "badge": "オフライン",
@@ -2008,8 +2026,9 @@
     "cloud": "点群",
     "pano": "パノラマ",
     "title": "パノラマの表示に入ります",
-    "markers": "印",
-    "markersTitle": "パノラマの位置の印を出す・隠す",
+    "markers": "ロケーションマーカー",
+    "markersOnTitle": "ロケーションマーカー: 表示中(押すと隠す)",
+    "markersOffTitle": "ロケーションマーカー: 非表示(押すと表示)",
     "menu": "パノラマで見る",
     "label": "パノラマ: {dataset} #{id}",
     "stageCoarse": "粗い写真",

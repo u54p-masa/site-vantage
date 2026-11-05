@@ -1,0 +1,45 @@
+# test-functional.yml の分割パーツ(キャッシュのインスタンス単位・サイト単位の削除。FT-2300〜FT-2349)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。キャッシュの口 C・口 V は §2.7。cleanup はすべて §2.6。
+# 正常系の基本だけを置く(異常系・負荷・オフラインで開いているサイトを閉じる場合は後の段)。
+
+cases:
+  - id: FT-2300
+    title: サイトの行の右クリックから開いているサイトのキャッシュを消すと、そのサイトの大きさだけが消え、表示は続く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1041, AC-1043, AC-1044"
+    design_ref: "functional-design.md §35.1, §35.3, §35.4, §35.6"
+    precondition: "接続先: 偽。手順 L の後、Beta 倉庫を開いて落ち着くのを待ち、Alpha 現場を開いて落ち着くのを待つ。描いた点数を控える。"
+    steps:
+      - "Alpha 現場と Beta 倉庫の行の site-cache-size と instance-cache-size が出ていることを読み、Beta 倉庫の大きさの文字を控える。"
+      - "Alpha 現場の行を右クリックし、site-cache-delete を押す。cache-delete-target・cache-delete-size・cache-delete-pins を読み、口 C の usedBytes を控えて cache-delete-cancel を押す。"
+      - "Alpha 現場の行にポインタを重ねて site-menu を押し、site-cache-delete、cache-delete-confirm を押す。cache-delete-done を待って cache-delete-close を押す。"
+      - "描いた点数を読み、Beta 倉庫、Alpha 現場の順に開き直して落ち着くのを待つ。"
+    expected:
+      - "3 つとも出ている。"
+      - "cache-delete-target に Alpha 現場が出て、cache-delete-size が出る。cache-delete-pins は無い。キャンセルの後ダイアログは無く、口 C の usedBytes は控えと同じ。"
+      - "cache-delete-done が出る。閉じた後 Alpha 現場の行の site-cache-size は無く、Beta 倉庫の行は控えと同じ文字。口 C の cloud.usedBytes は控えより小さい。"
+      - "描いた点数は控えと同じ。開き直した Alpha 現場は控えと同じ点数を描き、印の後に octree.bin の GET がある。"
+    cleanup: "§2.6"
+
+  - id: FT-2301
+    title: インスタンスの行のメニューから消すと、既定では PIN が残り、PIN を残すを外すと PIN の行も消える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1040, AC-1042, AC-1043"
+    design_ref: "functional-design.md §35.3, §35.4, §35.5"
+    precondition: "接続先: 偽。手順 L の後、Alpha 現場で手順 P(POI なし、完了まで)を行い、Beta 倉庫を開いて落ち着くのを待つ。口 C の usedBytes を控える。"
+    steps:
+      - "instance-menu を押し、instance-cache-delete を押す。cache-delete-pins と cache-delete-keep-pins を読み、cache-delete-confirm を押して cache-delete-done を待ち、cache-delete-close を押す。"
+      - "pin-row とその data-pin-state、Beta 倉庫と Alpha 現場の行の site-cache-size、口 C の usedBytes を読む。"
+      - "instance-row を右クリックし、instance-cache-delete を押す。cache-delete-keep-pins を外して cache-delete-confirm を押し、cache-delete-done を待って cache-delete-close を押す。"
+      - "pin-row の数・instance-cache-size の数・口 C の usedBytes を読む。"
+    expected:
+      - "cache-delete-pins が出て、cache-delete-keep-pins は入っている。cache-delete-done が出る。"
+      - "pin-row は 1 件で done。Beta 倉庫の site-cache-size は無く、Alpha 現場は出ている。cloud.usedBytes は 0 より大きく控え以下。"
+      - "cache-delete-done が出る。"
+      - "pin-row は 0 件、instance-cache-size は無い。pano.usedBytes は 0。"
+    cleanup: "§2.6"
