@@ -1,0 +1,238 @@
+# test-unit.yml の分割パーツ(パノラマの速い移動と、写真と地図のタイルのキャッシュ)。帯は UT-5500〜UT-5599。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: main は偽の source・disk・PIN の読み手、CacheService は本物とディスク、renderer は偽の橋と 3D 表示の口で試す(詳細設計 §43.7)。
+# 除外: app.config.ts の decodePanoImage(createImageBitmap・OffscreenCanvas)の DOM の配線は単体試験で数えず、E2E の見本(e2e/pano-fast.spec.ts)で見る。
+cases:
+  - id: UT-5500
+    type: blackbox
+    title: "定数と tailRange は末尾 2 KiB(小さいファイルは全体)を指す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/pano-nvr-index.ts"
+    design_ref: "detailed-design.md §43.2、§43.4.1"
+    spec_file: site-vantage/test/main/viewer/pano-nvr-index.test.ts
+    implemented: true
+    input: "NVR_TAIL_BYTES・NVR_HEAD_GUESS_BYTES、全長 3,480,076・1,000・0"
+    expected: "2,048・65,536。末尾は最後の 2,048 バイト・全体・長さ 0"
+
+  - id: UT-5501
+    type: whitebox
+    title: "parseNvrIndex は末尾だけからエントリの位置と大きさを求め、形の違いは null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/pano-nvr-index.ts"
+    design_ref: "detailed-design.md §43.4.1"
+    spec_file: site-vantage/test/main/viewer/pano-nvr-index.test.ts
+    implemented: true
+    input: "a. 正距円筒 160・キューブ 240 の .nvr の末尾と全体 b. 短い全長・短い末尾・RVN でない・件数 10・サイズ表が末尾に収まらない・全長の違い・NaN"
+    expected: "a. 型・全長・各エントリの位置と大きさが本文と合い、全体から読んでも同じ b. どれも null"
+
+  - id: UT-5502
+    type: whitebox
+    title: "levelRange・splitLevel・sliceRange は段の連続した範囲を切り分ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/pano-nvr-index.ts"
+    design_ref: "detailed-design.md §43.4.1"
+    spec_file: site-vantage/test/main/viewer/pano-nvr-index.test.ts
+    implemented: true
+    input: "正距円筒の段 0〜4(4 は奥行き)とキューブの段 1、長さの違う本文、含む・前にはみ出す・後ろにはみ出す範囲"
+    expected: "段の最初の位置と大きさの和、切り分けたタイルが元のエントリと同じ、長さ違いと範囲の外は null"
+
+  - id: UT-5503
+    type: blackbox
+    title: "levelFor は段 0 の横から 2 倍ずつとみなして下限を満たす最も浅い段を選ぶ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/pano-nvr-index.ts"
+    design_ref: "detailed-design.md §43.4.1、functional-design.md §43.3"
+    spec_file: site-vantage/test/main/viewer/pano-nvr-index.test.ts
+    implemented: true
+    input: "正距円筒の一辺 128 と 512 で下限 1,024・2,048・4,096、キューブの一辺 64 で 2,048、どれも満たさない下限"
+    expected: "0・1・2、0・0・0、2、3"
+
+  - id: UT-5510
+    type: blackbox
+    title: "正距円筒の型は probe・末尾と先頭(同時)で目次と段 0 を読み、段のタイルの列を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts の panoImage"
+    design_ref: "detailed-design.md §43.4.2"
+    spec_file: site-vantage/test/main/viewer/viewer-pano-fast.test.ts
+    implemented: true
+    input: "kke と同じ段の形の .nvr で coarse・medium・fine、段 0 が先頭の 64 KiB に収まらない .nvr で coarse"
+    expected: "段 0・1・2(一辺 128・256・512)のタイル 32 枚。要求は probe 1 本・末尾と先頭・段 1・段 2 の 5 本で worker を使わない。収まらなければ段 0 を範囲で 1 本読む"
+
+  - id: UT-5511
+    type: blackbox
+    title: "段はメモリ → PIN の全体 → ディスクキャッシュ → IVION の順に引き、IVION から読んだ範囲をディスクキャッシュへ書く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts の panoImage"
+    design_ref: "detailed-design.md §43.4.2、functional-design.md §43.5"
+    spec_file: site-vantage/test/main/viewer/viewer-pano-fast.test.ts
+    implemented: true
+    input: "a. 1 回目に 3 段を読み、開き直して 3 段 b. ETag を替えて開き直す c. PIN の全体があるオフラインのサイトで fine d. オフラインで PIN に無い"
+    expected: "a. 記録 4 件(末尾・段 0〜2)を書き、2 回目は probe だけ b. 範囲を読み直す c. 通信せず書かない(PIN から 2 回) d. offline"
+
+  - id: UT-5512
+    type: blackbox
+    title: "読めない目次・段の見出しの違いは skipped(panoCorrupt)、同じ段を同時に 2 本読まない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/viewer-service.ts の panoImage"
+    design_ref: "detailed-design.md §43.4.2"
+    spec_file: site-vantage/test/main/viewer/viewer-pano-fast.test.ts
+    implemented: true
+    input: "a. 末尾が RVN でない .nvr、段 1 の一辺が 200 の .nvr b. fine を同時に 2 回 c. VIEWER_PANO_PART_BYTES"
+    expected: "a. panoCorrupt(段 1 の方は coarse は成功して medium が panoCorrupt) b. 段 2 の範囲は 1 本 c. 64 MiB"
+
+  - id: UT-5513
+    type: blackbox
+    title: "panoDepth は写真と同じ目次から奥行きの段(エントリ 128〜159)の範囲だけを読み、ディスクキャッシュに載せる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts の panoDepth、src/main/ai/nvr-depth.ts の depthMmFromTiles"
+    design_ref: "detailed-design.md §43.4.2"
+    spec_file: site-vantage/test/main/viewer/viewer-pano-fast.test.ts
+    implemented: true
+    input: "奥行きの段に 2 × 2 の PNG を置いた正距円筒の .nvr で 2 回(開き直す)、キューブの型の .nvr"
+    expected: "16 × 8 の mm(R + 256 × G)、1 回目は奥行きの段の範囲を 1 本、2 回目は probe だけ、キューブは null"
+
+  - id: UT-5520
+    type: blackbox
+    title: "panoPartKey・mapPartKey はファイルの要素を「パス#開始+長さ」にし、parseKey で読める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/cache/cache-key.ts"
+    design_ref: "detailed-design.md §43.4.4"
+    spec_file: site-vantage/test/main/cache/viewer-disk.test.ts
+    implemented: true
+    input: "| を含む ETag の範囲(4+96)と開始の違う範囲"
+    expected: "panoKey・mapKey のファイルを替えたものと同じキー、範囲が違えば別のキー、parseKey で種類・インスタンス・サイト・データセット・ファイルが読める"
+
+  - id: UT-5521
+    type: blackbox
+    title: "viewerDisk は pano をパノラマ写真の側、map を点群の側に書いて読み、キャッシュの削除で消え、側が無効なら読まず書かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/cache-service.ts の viewerDisk"
+    design_ref: "detailed-design.md §43.4.4、functional-design.md §43.5"
+    spec_file: site-vantage/test/main/cache/viewer-disk.test.ts
+    implemented: true
+    input: "本物の CacheService で同じ範囲を 2 度書き、map も書き、読み、別のサイトで読み、サイト単位で削除する。パノラマ写真の側の上限を 0 にして書く"
+    expected: "pano の書き込み 1・取得 1・ヒット 1 以上・使用量 96、点群の側の書き込み 1、別のサイトは null、削除の後は null で使用量 0。無効の側は null で書き込み 0"
+
+  - id: UT-5530
+    type: blackbox
+    title: "カラーの地図の目次とエントリは、ディスクキャッシュにあれば読まず、無ければ読んで map の記録として書く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/tiled-map.ts の readTiledIndex・fetchTiledEntry"
+    design_ref: "detailed-design.md §43.4.3"
+    spec_file: site-vantage/test/main/viewer/tiled-map-disk.test.ts
+    implemented: true
+    input: "1 回目と 2 回目に目次とエントリ 2 を読む、probe の無い目次でエントリを読む"
+    expected: "1 回目は probe・末尾・エントリの 3 本で記録はデータセット 0・ETag・全長のキー、2 回目は probe だけでヒット 2、probe の無い目次はディスクキャッシュを使わない"
+
+  - id: UT-5531
+    type: blackbox
+    title: "グリッドマップの置き方と画像は、ディスクキャッシュにあれば読まず、無ければ読んで書く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/viewer/gridmap.ts の onlineGridmapReader"
+    design_ref: "detailed-design.md §43.4.3"
+    spec_file: site-vantage/test/main/viewer/tiled-map-disk.test.ts
+    implemented: true
+    input: "1 回目と 2 回目に read(1)"
+    expected: "1 回目は全体の範囲を 2 本、2 回目は probe の 2 本だけでヒット 2、本文は同じ"
+
+  - id: UT-5540
+    type: blackbox
+    title: "先読みの定数は 6 件・30 m・同時 2 本・8 枚"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-prefetch.ts"
+    design_ref: "detailed-design.md §43.2"
+    spec_file: site-vantage/test/renderer/view/pano-prefetch.test.ts
+    implemented: true
+    input: "PANO_PREFETCH_COUNT・PANO_PREFETCH_RADIUS_M・PANO_PREFETCH_LANES・PANO_PREFETCH_KEEP"
+    expected: "6・30・2・8"
+
+  - id: UT-5541
+    type: whitebox
+    title: "prefetchTargets は今と skip を除き、半径の中を近い順(並べば画像 ID の小さい順)に件数まで選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-prefetch.ts"
+    design_ref: "detailed-design.md §43.5.1、functional-design.md §43.4"
+    spec_file: site-vantage/test/renderer/view/pano-prefetch.test.ts
+    implemented: true
+    input: "距離 1・√5・5・5・30・31 と遠いもの 8 件、skip、件数 0・既定・半径 1.5"
+    expected: "近い順(同じ距離は ID 順)、skip を除く、31 m は外・30 m は入る、0 件は空、既定は 6 件、半径 1.5 は 1 件"
+
+  - id: UT-5542
+    type: blackbox
+    title: "tilePlace は行ごとに左上から並べる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-prefetch.ts"
+    design_ref: "detailed-design.md §43.5.1"
+    spec_file: site-vantage/test/renderer/view/pano-prefetch.test.ts
+    implemented: true
+    input: "8 × 4・一辺 128 のタイル 0・7・8・31"
+    expected: "(0, 0)・(896, 0)・(0, 128)・(896, 384)"
+
+  - id: UT-5543
+    type: whitebox
+    title: "PanoShelf は件数まで持ち、古いものから close し、取り出しは close しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-prefetch.ts"
+    design_ref: "detailed-design.md §43.5.1"
+    spec_file: site-vantage/test/renderer/view/pano-prefetch.test.ts
+    implemented: true
+    input: "2 枚の棚に 1・2・1(置き換え)・3 を置き、1 を 2 回取り出し、空にする"
+    expected: "置き換えで前を close、溢れで最も古い 2 を close、取り出しは close せず 2 回目は null、空にすると残りを close"
+
+  - id: UT-5550
+    type: blackbox
+    title: "open は粗い・中くらい・細かいの順に求め、深い段だけを差し替え、浅い段は絵を捨てて段の名前だけを替える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/pano-view.service.ts の open"
+    design_ref: "detailed-design.md §43.5.3、functional-design.md §43.3"
+    spec_file: site-vantage/test/renderer/services/pano-view-fast.test.ts
+    implemented: true
+    input: "a. 段 0・1・2 を返す橋 b. どの段も段 0 を返す橋(偽 IVION の既定の .nvr の形)"
+    expected: "a. 入る(段 0)・差し替え(段 1・段 2)、段は fine b. 入るだけで、中くらい・細かいの絵は close して段は fine"
+
+  - id: UT-5551
+    type: blackbox
+    title: "細かい段の後に 30 m 以内の近い順に粗い段を先読みして棚に置き、棚のパノラマへは要求を待たずに入り、開く・戻る・サイトの替わりで止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/pano-view.service.ts の open・#prefetch・probe"
+    design_ref: "detailed-design.md §43.5.3、functional-design.md §43.4"
+    spec_file: site-vantage/test/renderer/services/pano-view-fast.test.ts
+    implemented: true
+    input: "撮影位置 0・5・10・100 m のパノラマで 1 を開き、棚の 3 を開く。件数 3 で 1 を開いてすぐ戻り、サイトを閉じる"
+    expected: "先読みは 2・3 の粗い段(100 m は外)、棚の 3 は同じ呼び出しの中で入って粗い段を求めず、続けて中くらい・細かい。戻ると 3 件目を始めず、サイトを閉じると棚が空"

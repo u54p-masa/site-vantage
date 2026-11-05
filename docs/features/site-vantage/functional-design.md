@@ -43,6 +43,7 @@ updated: 2026-11-05
 | 37. 2D フロアマップの速い表示 | [functional-design/map-fast.md](functional-design/map-fast.md) |
 | 45. クロップ中の視点と向きのボタン | [functional-design/crop-view.md](functional-design/crop-view.md) |
 | 41. 2D フロアマップの POI | [functional-design/map-poi.md](functional-design/map-poi.md) |
+| 43. パノラマの速い移動と、写真と地図のタイルのキャッシュ | [functional-design/pano-fast.md](functional-design/pano-fast.md) |
 
 ## 1. アーキテクチャ設計
 

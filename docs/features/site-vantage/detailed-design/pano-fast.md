@@ -8,10 +8,11 @@
 
 - `src/main/viewer/pano-nvr-index.ts`(新規): `.nvr` の末尾の目次の読み・段の範囲・段の切り分け・段の選びの純関数。
 - `src/main/viewer/viewer-service.ts`: 写真の段の取り寄せ(メモリ・PIN・ディスクキャッシュ・IVION)、タイルの列の応答、通信と引き当ての数(`stats`)。カラーの地図とグリッドマップの読みにディスクキャッシュの口を渡す。
+- `src/main/ai/nvr-depth.ts`: 奥行きの段の 32 エントリから mm の並びを作る `depthMmFromTiles`(`readNvrDepthMm` はこれを呼ぶ)。`ViewerService.panoDepth` は目次と段 4 の範囲を写真と同じ順で引く(§21.4.16 を替えた)。
 - `src/main/viewer/tiled-map.ts`・`gridmap.ts`: 目次・エントリ・グリッドマップの画像と置き方の読みに、ディスクキャッシュの口(省略可)を足す。
 - `src/main/cache/cache-key.ts`: 段の記録のキー `panoPartKey`・`mapPartKey`。
 - `src/main/cache/cache-service.ts`: 普段使いの読み書きの口 `viewerDisk(instanceId, siteId)`。
-- `src/main/ipc.ts`: `viewer.siteOpened` に `disk` を渡す。`src/main/test-hooks.ts`・`main.ts`: 試験の口 `viewerStats()`。
+- `src/main/ipc.ts`: `ViewerService.siteOpened` に `disk` を渡す。`src/main/test-hooks.ts`・`main.ts`: 試験の口 `viewerStats()`。
 - `src/shared/viewer-api.ts`: 段 `medium`、応答の型 `ViewPanoImage`(タイルの列か JPEG)。`src/shared/test-probe.ts`: 口 V の `stage`・`prefetched`、`ViewerStats`。
 - `src/renderer/view/pano-prefetch.ts`(新規): 先読みの相手の選び・タイルの並べ方の純関数と、先読みの絵の棚 `PanoShelf`。
 - `src/renderer/services/pano-view.service.ts`: 段の順の取り寄せ、先読み、口の値。`src/renderer/app.config.ts`: 応答を絵にする `decodePanoImage`。`src/renderer/app/viewport.ts`: 口 V の値。
@@ -100,7 +101,7 @@ export class ViewerService { stats(): ViewerStats }
 
 - `cache-key.ts`: `panoPartKey(p: PanoKeyParts & { offset; length })` は `panoKey({ ...p, path: \`${p.path}#${p.offset}+${p.length}\` })`、`mapPartKey` は同じ形の `mapKey`。`parseKey` は今のまま読める(ファイルの要素が `#…` を含むだけ)。
 - `CacheService.viewerDisk(instanceId, siteId): ViewerDiskStore`: `read` は側(`pano` → パノラマ写真の側、`map` → 点群の側)の `DiskCache` が `enabled` でなければ null、そうでなければ `get(key)`(当たれば `hits` が増える)。`write` は `writable` でなく・同じキーが在る(`has`)・同じキーを書いている途中なら何もせず、そうでなければ `noteFetch()` の後に `put(key, bytes)` を待たずに呼ぶ(失敗は捨てる)。PIN の所属は付けない(普段使いの記録)。
-- `ipc.ts` の `#emitSite`: `viewer.siteOpened({ …, disk: cache.viewerDisk(instanceId, siteId) })`。
+- `ipc.ts` の `#emitSite`: `ViewerService.siteOpened({ …, disk: cache.viewerDisk(instanceId, siteId) })`。
 
 ### 43.5. renderer
 
@@ -166,6 +167,8 @@ export class PanoShelf<T extends { close(): void }> {
 
 ### 43.9. 計測の結果
 
-機能設計 §43.8 の表の「後」。計測の手順は §43.8。
+機能設計 §43.8 の表の「後」。計測の手順は §43.8(2026-11-05)。
 
-(実装の後に記入する)
+- 偽 IVION(FT-2800〜FT-2802): 先に読んでいない隣へ押して → 演出 268 ms・中くらい 268 ms・細かい 586 ms、その移動の `.nvr` の GET は末尾・先頭・奥行き・段 1・段 2 の 5 本で計 485 KB(全長 642 KB)。先に読んだ隣へは押して → 演出 2 ms。開き直すと本文の GET 0 本・HEAD 8 本、`viewerStats` の pano の disk +9・map の disk +8。
+- 本物の kke(FT-2803、RVCテスト２): 入る(点群から)は押して → 粗い 3.1 秒(サイトを開いた直後で点群の読み込みと重なる)・細かい 5.0 秒。隣へ 5 回: 先に読んでいないもの 187・176・151 ms、先に読んだもの 15・5 ms で演出が始まり、細かい段は 817〜1,547 ms。開き直すと写真の要求 7 本(HEAD)・本文 0 B・ディスクキャッシュ 17 件、地図は要求 22 本・本文 61 KB・ディスクキャッシュ 25 件(開き直した視点で新しく見えたタイルの分)。
+- 点群のノードは、普段の表示でも開き直すと `octree.bin` の GET が 0 本(今までどおり)。

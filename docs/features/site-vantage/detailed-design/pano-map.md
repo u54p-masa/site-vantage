@@ -128,7 +128,7 @@ export class ViewerService implements ViewerBackendHooks {
 ```
 
 - `panoramas`: 開いたサイトの番号でなければ `aborted`。一覧はサイトごとに 1 回だけ読んで持つ。`offline` なら `pinned.images()` を `readApi('images')` の代わりに返す口で包んで `listPanoramas` を呼ぶ(本文が無ければ `{ panos: [], reason: 'notPinned' }`)。接続中は `listPanoramas(source)`。`PanoImage` を `ViewPano` へ写す(`storagePath` を出さない)。
-- `panoImage`: 一覧に無ければ `notFound`。`.nvr` は `#nvr`(画像 ID → バイト列、新しい順に 2 件。`VIEWER_NVR_KEEP`)→ `pinned.pano` → 接続中なら `fetchNvr`(取り消しはサイトの `AbortController`)の順に引く。どれも無く `offline` なら `offline`。worker へ `{ type: 'viewPano', generation: 0, requestId, nvr, width: VIEW_PANO_WIDTH[stage] }` を送り(`nvr` は写しを transfer する)、`viewPano` の応答を `{ jpeg, width, height }` で返す。`failure` は `skipped`(`panoCorrupt`)。worker は最初の要求で 1 本作り、`siteClosed`・`sessionLost` で止める(進行中の要求は `aborted`)。
+- `panoImage`: 一覧に無ければ `notFound`。正距円筒の型の段の読み(目次と段ごとの範囲、タイルの列の応答)は §43.4.2 で替えた。以下はキューブの型の読み。`.nvr` は `#nvr`(画像 ID → バイト列、新しい順に 2 件。`VIEWER_NVR_KEEP`)→ `pinned.pano` → 接続中なら `fetchNvr`(取り消しはサイトの `AbortController`)の順に引く。どれも無く `offline` なら `offline`。worker へ `{ type: 'viewPano', generation: 0, requestId, nvr, width: VIEW_PANO_WIDTH[stage] }` を送り(`nvr` は写しを transfer する)、`viewPano` の応答を `{ jpeg, width, height }` で返す。`failure` は `skipped`(`panoCorrupt`)。worker は最初の要求で 1 本作り、`siteClosed`・`sessionLost` で止める(進行中の要求は `aborted`)。
 - `floorMaps`: サイトごとに 1 回だけ読んで持つ。`readFloorMaps`(§21.3.2)へ表示しているデータセット(`source.datasetViews()` の streamable)と読み手を渡し、`tiled` に `readTiledMapList`(§21.3.5)の諸元を載せる。一覧が読めない(404 以外の失敗も含む)ときは `tiled` を空にし、グリッドマップだけを返す。
 - `tiledMap`: 地図の ID が一覧に無ければ `notFound`。`.nvr` は `#tiles`(地図の ID → 分けたエントリ、新しい順に 2 件。`VIEWER_TILED_KEEP`)→ `pinned.tiledMap` → 接続中なら `source.fetchTo(-1, { sitePath }, …)`(上限 `TILED_MAP_MAX_BYTES`)の順に引く。どれも無く `offline` なら `offline`。`splitTiledMap` が null なら `skipped`(`panoCorrupt`)。
 
@@ -522,7 +522,7 @@ export function hiddenByHit(eye, point, hit: Vec3 | null, bias?): boolean;
 export function poseKey(position, yaw, pitch, fov, version): string; // mm・0.01° に丸めた視点と描いている点の版
 ```
 
-- `ViewerService.panoDepth(request)`: `panoImage` と同じく一覧・.nvr(`#nvrOf`)を引いて `readNvrDepthMm` を返す(main の中で解く。worker を使わない。1,024 × 512 で数 ms)。`readNvrDepth`(メッシュ化の奥行きのタイル)は今も null のまま(呼び手の切り替えは別の作業)。
+- `ViewerService.panoDepth(request)`: `panoImage` と同じく一覧・目次を引き、奥行きの段(段 4 の範囲)だけを写真の段と同じ順(メモリ → PIN → ディスクキャッシュ → IVION。§43.4.2)で読んで `depthMmFromTiles` を返す(main の中で解く。worker を使わない。1,024 × 512 で数 ms)。`readNvrDepth`(メッシュ化の奥行きのタイル)は今も null のまま(呼び手の切り替えは別の作業)。
 - 設定: `AppSettings.markerOcclusion: boolean`(既定 false)。`parseSettingsPatch` は真偽値だけを受け、`SettingsStore` は真のときだけ真で読む。`DisplayPanel` に `<input type="checkbox" data-testid="marker-occlusion">`(i18n `settings.markerOcclusion`・`settings.markerOcclusionTitle`)。
 - `PanoViewService.open`: 入った後に `viewerPanoDepth({ handle, imageId })` を細かい写真と並べて求め、世代と今のパノラマが同じなら `PanoViewPort.setDepth(imageId, r.ok ? r.value : null)`。
 - `PanoViewController`:

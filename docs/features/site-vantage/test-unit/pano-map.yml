@@ -26,12 +26,12 @@ cases:
     design_ref: "detailed-design.md §21.2"
     spec_file: site-vantage/test/shared/viewer-api.test.ts
     implemented: true
-    input: "a. 正しい形(coarse・fine) b. 余分な項目・段の違い・負の画像 ID・番号 0・画像 ID 1.5・配列・null"
+    input: "a. 正しい形(coarse・medium・fine。medium は詳細設計 §43.3) b. 余分な項目・段の違い・負の画像 ID・番号 0・画像 ID 1.5・配列・null"
     expected: "a. 同じ値を写す b. どれも null"
 
   - id: UT-2902
     type: blackbox
-    title: "段の横幅は粗い 1,024・細かい 4,096 で、チャネルは viewer: の 3 本"
+    title: "段の横幅は粗い 1,024・中くらい 2,048・細かい 4,096 で、チャネルは viewer: で始まる"
     origin: agent
     status: active
     priority: normal
@@ -40,7 +40,7 @@ cases:
     spec_file: site-vantage/test/shared/viewer-api.test.ts
     implemented: true
     input: "VIEW_PANO_WIDTH と VIEWER_CHANNELS"
-    expected: "{ coarse: 1024, fine: 4096 } と viewer:panoramas・viewer:pano-image・viewer:floor-maps・viewer:tiled-maps・viewer:tiled-map(viewer:tiled-maps は 2026-11-05 の map-fast で足した)"
+    expected: "{ coarse: 1024, medium: 2048, fine: 4096 }(medium は 2026-11-05 の pano-fast で足した)と viewer:panoramas・viewer:pano-image・viewer:floor-maps・viewer:tiled-maps・viewer:tiled-map(viewer:tiled-maps は 2026-11-05 の map-fast で足した)"
 
   - id: UT-2903
     type: blackbox
@@ -226,7 +226,7 @@ cases:
 
   - id: UT-2918
     type: blackbox
-    title: "panoImage は PIN の記録の .nvr を IVION より先に使い、worker で段の横幅の JPEG にする"
+    title: "panoImage は PIN の記録の .nvr を IVION より先に使い、キューブの型は worker で段の横幅の JPEG にする"
     origin: agent
     status: active
     priority: high
@@ -234,8 +234,8 @@ cases:
     design_ref: "detailed-design.md §21.3.1、functional-design.md §20.4"
     spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
     implemented: true
-    input: "PIN の読み手が画像 1 の .nvr を返す接続中のサイトで coarse と fine"
-    expected: "JPEG・1,024 × 512 と 4,096 の値を返し、IVION から .nvr を読まず、worker への width が 1,024・4,096"
+    input: "PIN の読み手が画像 1 のキューブの型の .nvr を返す接続中のサイトで coarse と fine(正距円筒の型の段の読みは UT-5510〜UT-5512)"
+    expected: "kind jpeg・level null の JPEG・1,024 × 512 と 4,096 の値を返し、IVION から .nvr を読まず、worker への width が 1,024・4,096"
 
   - id: UT-2919
     type: blackbox
@@ -248,7 +248,7 @@ cases:
     spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "a. 接続中で PIN に無い b. キャッシュから開いて PIN に無い"
-    expected: "a. storage_file_path の .nvr を 1 回読んで成功 b. offline"
+    expected: "a. storage_file_path の .nvr を読んで成功(目次の末尾と全体) b. offline"
 
   - id: UT-2920
     type: blackbox
@@ -274,7 +274,7 @@ cases:
     spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "画像 1・2・1・3・2 の順に求める"
-    expected: "IVION から読むのは 1・2・3・2 の 4 回(VIEWER_NVR_KEEP は 2)"
+    expected: "IVION から全体を読むのは 1・2・3・2 の 4 回(VIEWER_NVR_KEEP は 2。目次の末尾の読みは数えない)"
 
   - id: UT-2922
     type: blackbox
@@ -694,7 +694,7 @@ cases:
 
   - id: UT-2956
     type: blackbox
-    title: "open はまず粗い写真で入り(点群の向きを引き継ぐ)、続けて細かい写真に替える"
+    title: "open はまず粗い写真で入り(点群の向きを引き継ぐ)、続けて中くらい・細かい写真に替える"
     origin: agent
     status: active
     priority: high
@@ -703,7 +703,7 @@ cases:
     spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "点群の視点 yaw 30・pitch −10・画角 60 で画像 2 を開く"
-    expected: "3D 表示の口へ enter(粗い)・setImage(細かい)の順、向きは点群のまま、要求は coarse・fine、表示の種類 pano・段 fine"
+    expected: "3D 表示の口へ enter(粗い)・setImage(中くらい)・setImage(細かい)の順、向きは点群のまま、要求は coarse・medium・fine、表示の種類 pano・段 fine(先読みは止めて見る。先読みは UT-5551)"
 
   - id: UT-2957
     type: blackbox
@@ -729,11 +729,11 @@ cases:
     spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "1 の粗い写真の返事を遅らせて 2 を開く、3 を開いて返事の前に戻る"
-    expected: "1 は偽で enter しない、2 だけ入る、3 は偽で、最後は exit と表示の種類 cloud"
+    expected: "1 は偽で enter しない、2 だけ入って中くらい・細かいに替わる、3 は偽で、最後は exit と表示の種類 cloud"
 
   - id: UT-2959
     type: blackbox
-    title: "粗い写真を読めなければ入らずに知らせ、細かい写真を読めなければ粗い写真のまま続ける"
+    title: "粗い写真を読めなければ入らずに知らせ、中くらい・細かい写真を読めなければ粗い写真のまま続ける"
     origin: agent
     status: active
     priority: normal
@@ -741,7 +741,7 @@ cases:
     design_ref: "detailed-design.md §21.4.5"
     spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
     implemented: true
-    input: "画像 1 の粗い写真と全部の細かい写真が失敗"
+    input: "画像 1 の粗い写真と全部の中くらい・細かい写真が失敗"
     expected: "1 は偽で cloud のまま app:pano-view に panoViewFailed、2 は粗い写真で入り段 coarse、知らせは消える"
 
   - id: UT-2960
