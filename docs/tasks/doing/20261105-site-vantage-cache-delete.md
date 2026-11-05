@@ -35,10 +35,30 @@ flow: impl-first
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 要件・機能設計・詳細設計
-- [ ] 2. 単体試験仕様と正常系の機能試験仕様
-- [ ] 3. 実装 → 単体試験
-- [ ] 4. 正常系の E2E
+- [x] 1. 要件・機能設計・詳細設計 — 要件 `requirements/cache-delete.md`(§3.35〜§6.35、REQ-600〜605・AC-1040〜1045)、機能設計 §35(`functional-design/cache-delete.md`、図 `diagrams/cache-delete-ui`・`cache-delete-flow`)、詳細設計 §35(`detailed-design/cache-delete.md`)
+- [x] 2. 単体試験仕様と正常系の機能試験仕様 — `test-unit/cache-delete.yml`(UT-4500〜4502・UT-4510・4511・4520・4530・4540〜4542・4550 の 11 件)、`test-functional/cache-delete.yml`(FT-2300・FT-2301)。既存の UT-175・UT-177・UT-182・UT-523 の数と一覧を 2 つの口の分だけ改めた
+- [x] 3. 実装 → 単体試験
+- [x] 4. 正常系の E2E — `e2e/cache-delete.spec.ts`(2 本。FT-2300・FT-2301)
 - [ ] 5. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
 ## 4. 記録
+
+### 4.1. 実装の要点
+
+- 消す単位は索引のキーの 2 つ目(インスタンス)と 3 つ目(サイト)の要素で選ぶ(`scopeOfKey`)。対象は `<userData>/cache` の点群・2D マップ・API の応答・POI のアイコン・パノラマ写真。プレート・AI のラベル・3D モデル・計測・体積・メッシュは残す(機能設計 §35.2 の表)。
+- 置き場は左パネルのインスタンスの行(「⋮」のメニューと右クリック)とサイトの行(ホバーで出る「⋮」と右クリック)。行に大きさを小さく出す。右パネルのキャッシュの区画には足していない。
+- PIN: 確認のダイアログに件数と大きさを出し、「PIN した記録を残す」(既定オン)。外すと対象の PIN の仕事を止めて台帳から除いてから消す。
+- 表示中のサイト: オンラインなら開いたまま(次の読みはネットから)。オフラインで PIN から開いているサイトの PIN を消すと確認で警告し、消した後で閉じる(PIN の解除と同じ処理 `#closeIfOfflinePinGone` を共通にした)。
+- 競合: 開始の時点で索引にある記録だけを 1 件ずつ消し、書き直し中(`#busy`)・選んだ後に書き直された記録は飛ばす。
+
+### 4.2. 試験の結果(2026-11-05)
+
+- 単体: vitest 全体 351 ファイル 5,395 件のうち、落ちたのは worktree で必ず落ちる UT-2394・UT-2784(web-ifc)と、負荷で落ちて単独で再実行すると通る UT-1902・UT-2475・UT-180 だけ。足した 11 件は pass。
+- E2E: `e2e/cache-delete.spec.ts` の 2 本(FT-2300・FT-2301)が pass(origin/site-vantage を取り込んだ後にも再実行)。
+- 検査: check_docs_yaml・check_unit_test_ids・check_design_refs・check_code_refs・check_i18n_key_refs・check_code_doc_refs・check_doc_links が exit 0。check_spec_source_paths は既知の ng-apps の 6 件だけ。
+
+### 4.3. 残り
+
+- 総合試験仕様・Codex レビュー・異常系(削除の失敗・オフラインで開いているサイトを閉じる E2E)と負荷(記録が多いときの削除の時間と `cache:usage` の重さ)。
+- `cache:usage` は全キーを数えるので、記録が数十万件になったときの重さは未計測。
+

@@ -409,3 +409,5 @@ results:
   FT-1982: {status: pass, date: '2026-11-05', note: "e2e/package-linux.spec.ts で pass。引数なしは FUSE の誤りで止まり、--appimage-extract-and-run は 15 秒後も生きて ~/.config/site-vantage ができた。"}
   FT-1983: {status: pass, date: '2026-11-05', note: "e2e/package-linux.spec.ts で pass。偽の unshare(CapEff 0)で cmdline に --no-sandbox が付き、包みが site-vantage: … SETUP.md §9 の 1 行を出した。"}
   FT-1984: {status: pass, date: '2026-11-05', note: "package:linux の後に npm run package:win が終了コード 0・確かめの外れ 0 件。exe 108.1 MiB、先頭 MZ。"}
+  FT-2300: {status: pass, date: '2026-11-05', note: "e2e/cache-delete.spec.ts で pass(worktree sv-cachedel、origin/site-vantage を取り込んだ後のコミット b55109b6c)。右クリックと「⋮」の両方で開き、キャンセルでは usedBytes が変わらず、削除で Alpha の大きさだけが消えた。開き直しで octree.bin の GET があり同じ点数を描いた。"}
+  FT-2301: {status: pass, date: '2026-11-05', note: "e2e/cache-delete.spec.ts で pass(worktree sv-cachedel、origin/site-vantage を取り込んだ後のコミット b55109b6c)。既定(PIN を残す)では pin-row が done のまま残り Beta の大きさだけが消えた。外して消すと pin-row 0 件・pano.usedBytes 0。"}

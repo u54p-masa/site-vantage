@@ -84,7 +84,7 @@ describe('UT-4511 removeScope は書き込み中のファイルに触れず、�
     const { f, cache } = await openFake();
     const key = ck('A', 1, 0);
     await write(cache, key, 10, null);
-    const gate = deferred<void>();
+    const gate = deferred();
     f.hold.readFile = (p) => (p.includes(key.hash) ? gate.promise : undefined);
     const reading = cache.get(key);
     await cache.removeScope({ instanceId: 'A', siteId: null }, false);
