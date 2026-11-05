@@ -188,3 +188,4 @@ meta:
     - test-unit/poi-jump.yml            # POI のダブルクリックで見えるパノラマへ移る: 遮りの判定と選ぶ純関数・移る段取り・受け口の原文と辞書(帯は UT-4900〜UT-4949)
     - test-unit/crop-orient.yml         # クロップ中の視点と向きのボタン: cloud-preset.ts の純関数・オービットの仰角の上限・filterInCrop・flyTo・SiteViewController の配線・ボタンの原文と辞書(帯は UT-5700〜UT-5749)
     - test-unit/map-fast.yml            # 2D フロアマップの速い表示: 口の検証・目次とエントリの範囲の読み・ViewerService の tiledMaps と tiledMap・FloorMapService の読み込みとタイル(帯は UT-4700〜UT-4749)
+    - test-unit/map-poi.yml             # 2D フロアマップの POI: 階の絞り込み・置き方と間引き・当たりの純関数・PoiService の shownPois と iconImage(帯は UT-5300〜UT-5349)

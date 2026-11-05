@@ -45,6 +45,7 @@ updated: 2026-11-05
 | 39. POI のダブルクリックで見えるパノラマへ移る | [detailed-design/poi-jump.md](detailed-design/poi-jump.md) |
 | 37. 2D フロアマップの速い表示 | [detailed-design/map-fast.md](detailed-design/map-fast.md) |
 | 45. クロップ中の視点と向きのボタン | [detailed-design/crop-view.md](detailed-design/crop-view.md) |
+| 41. 2D フロアマップの POI | [detailed-design/map-poi.md](detailed-design/map-poi.md) |
 
 ## 1. ファイル構成設計
 

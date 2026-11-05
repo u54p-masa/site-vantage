@@ -41,6 +41,7 @@ updated: 2026-11-05
 | 3.39・4.39・5.39・6.39. POI のダブルクリックで見えるパノラマへ移る | [poi-jump.md](requirements/poi-jump.md) |
 | 3.37・4.37・5.37・6.37. 2D フロアマップの速い表示 | [map-fast.md](requirements/map-fast.md) |
 | 3.45・4.45・5.45・6.45. クロップ中の視点と向きのボタン | [crop-view.md](requirements/crop-view.md) |
+| 3.41・4.41・5.41・6.41. 2D フロアマップの POI | [map-poi.md](requirements/map-poi.md) |
 | 4. 非機能要件 | 本ファイル |
 | 5. 受入基準 | [s05.md](requirements/s05.md) |
 | 6. 制約・前提 | 本ファイル |

@@ -15,7 +15,7 @@ export const MAP_SHIFT: Vec3 = [50, 60, 0];
 /** 部屋の大きさ(m)。 */
 export const ROOM = { x: 12, y: 8, z: 3 } as const;
 /** 壁と床と背景の色(8 ビット)。 */
-export const MAP_COLORS = { px: [220, 40, 40], nx: [40, 200, 60], py: [40, 80, 220], ny: [230, 210, 40], floor: [128, 128, 128], background: [30, 30, 40] } as const satisfies Record<string, Rgb>;
+export const MAP_COLORS = { px: [220, 40, 40], nx: [40, 200, 60], py: [40, 80, 220], ny: [230, 210, 40], floor: [128, 128, 128], background: [30, 30, 40], partition: [200, 120, 220] } as const satisfies Record<string, Rgb>;
 
 /** パノラマの撮影位置(データセット座標)と撮影の向き(度)。 */
 export const MAP_PANOS: readonly { readonly number: number; readonly camera: Vec3; readonly yawDeg: number }[] = [
@@ -65,18 +65,55 @@ function renderPano(camera: Vec3, yawDeg: number): Uint8Array {
   return rgb;
 }
 
-/** 正距円筒の型の .nvr(段 0 だけ中身を持つ。ai-pano.ts と同じ)。 */
-async function panoNvr(camera: Vec3, yawDeg: number): Promise<Buffer> {
+/** 奥行きの段の正距円筒の大きさ(kke の実物と同じ 1,024 × 512、128 px のタイル 8 × 4。機能設計 §20.5.12)。 */
+export const DEPTH_W = 1024;
+export const DEPTH_H = 512;
+
+/**
+ * 撮影位置 c(データセット座標)から向き d の、部屋の面(壁・床・天井 z = ROOM.z)と仕切り(x = partitionX の全面)までの最も近い距離(m)。
+ */
+export function roomDistance(c: Vec3, d: Vec3, partitionX?: number): number {
+  let best = Infinity;
+  const hit = (t: number): void => {
+    if (t > 1e-6 && t < best) best = t;
+  };
+  for (const [axis, lo, hi] of [[0, 0, ROOM.x], [1, 0, ROOM.y], [2, 0, ROOM.z]] as const) {
+    if (d[axis] !== 0) {
+      hit((lo - c[axis]) / d[axis]);
+      hit((hi - c[axis]) / d[axis]);
+    }
+  }
+  if (partitionX !== undefined && d[0] !== 0) hit((partitionX - c[0]) / d[0]);
+  return best;
+}
+
+/** 奥行きの段のタイル k(8 × 4 の並び)の PNG(8 bit の RGB。距離の mm を R + 256 × G。kke の実物と同じ形)。 */
+function depthTile(camera: Vec3, yawDeg: number, k: number, partitionX?: number): Buffer {
+  const q = quatOf(yawDeg);
+  const tw = DEPTH_W / 8;
+  const ox = (k % 8) * tw;
+  const oy = Math.floor(k / 8) * tw;
+  const scale = EQ_W / DEPTH_W;
+  return rgbPng(tw, tw, (i, j) => {
+    const dir = rotate(q, equirectDirection((ox + i + 0.5) * scale, (oy + j + 0.5) * scale));
+    const mm = Math.min(65535, Math.round(roomDistance(camera, dir, partitionX) * 1000));
+    return [mm & 0xff, mm >> 8, 0];
+  });
+}
+
+/** 正距円筒の型の .nvr(写真は段 0 だけ中身を持つ。ai-pano.ts と同じ)。エントリ 128〜159 に奥行きの段を置く。 */
+async function panoNvr(camera: Vec3, yawDeg: number, partitionX?: number): Promise<Buffer> {
   await initEncoder();
   const image = renderPano(camera, yawDeg);
   const entries: Uint8Array[] = [];
   for (let m = 0; m < 32; m++) entries.push(await encodeTile(image, m % 8, Math.floor(m / 8)));
-  while (entries.length < 160) entries.push(new Uint8Array([0]));
+  while (entries.length < 128) entries.push(new Uint8Array([0]));
+  for (let k = 0; k < 32; k++) entries.push(depthTile(camera, yawDeg, k, partitionX));
   return packNvr(entries);
 }
 
 /** 部屋の点(壁と床。間隔 step m)。 */
-function roomPoints(step: number): { readonly points: Vec3[]; readonly colors: Rgb[] } {
+function roomPoints(step: number, partitionX?: number): { readonly points: Vec3[]; readonly colors: Rgb[] } {
   const points: Vec3[] = [];
   const colors: Rgb[] = [];
   const to16 = (c: Rgb): Rgb => [c[0] * 256, c[1] * 256, c[2] * 256];
@@ -92,6 +129,11 @@ function roomPoints(step: number): { readonly points: Vec3[]; readonly colors: R
   for (const x of range(ROOM.x)) for (const y of range(ROOM.y)) {
     points.push([x, y, 0]);
     colors.push(to16(MAP_COLORS.floor));
+  }
+  // 仕切り(x = partitionX の全面。印の遮蔽の見本。機能設計 §20.5.12)。
+  if (partitionX !== undefined) for (const a of range(ROOM.y)) for (const z of range(ROOM.z)) {
+    points.push([partitionX, a, z]);
+    colors.push(to16(MAP_COLORS.partition));
   }
   return { points, colors };
 }
@@ -115,6 +157,22 @@ function chunk(type: string, data: Buffer): Buffer {
   const crc = Buffer.alloc(4);
   crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0);
   return Buffer.concat([head, data, crc]);
+}
+
+/** RGB の PNG(色の型 2。pixel は [r, g, b])。 */
+export function rgbPng(width: number, height: number, pixel: (i: number, j: number) => readonly [number, number, number]): Buffer {
+  const stride = width * 3 + 1;
+  const raw = Buffer.alloc(stride * height);
+  for (let j = 0; j < height; j++) {
+    raw[j * stride] = 0;
+    for (let i = 0; i < width; i++) raw.set(pixel(i, j), j * stride + 1 + i * 3);
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 /** RGBA の PNG(pixel は [r, g, b, a])。 */
@@ -215,9 +273,9 @@ export function mapSiteModel(): unknown {
 }
 
 /** 見本のサイト(FakeIvion の extraSites に渡す)。.nvr を作るので非同期。 */
-export async function panoMapSite(): Promise<SiteDef> {
+export async function panoMapSite(opts: { readonly partitionX?: number } = {}): Promise<SiteDef> {
   const box = { min: [0, 0, 0] as Vec3, max: [ROOM.x, ROOM.y, ROOM.z] as Vec3 };
-  const scene = roomPoints(0.1);
+  const scene = roomPoints(0.1, opts.partitionX);
   let cloud: MaterializedCloud | null = null;
   const yaml = `image: map.2cm.png\nresolution: ${MAP_GRID.resolution}\norigin: [${MAP_GRID.origin.join(', ')}]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n`;
   const dataset: DatasetDef = {
@@ -240,7 +298,7 @@ export async function panoMapSite(): Promise<SiteDef> {
   for (const p of MAP_PANOS) {
     const q = quatOf(p.yawDeg);
     const site = mapPanoSite(p.number);
-    panoramas.push({ datasetKey: 'MAP1', number: p.number, bytes: await panoNvr(p.camera, p.yawDeg), pose: { scs_location: [site[0], site[1], site[2]], scs_orientation: [q[0], q[1], q[2], q[3]], scs_floor_location: [site[0], site[1], MAP_SHIFT[2]] } });
+    panoramas.push({ datasetKey: 'MAP1', number: p.number, bytes: await panoNvr(p.camera, p.yawDeg, opts.partitionX), pose: { scs_location: [site[0], site[1], site[2]], scs_orientation: [q[0], q[1], q[2], q[3]], scs_floor_location: [site[0], site[1], MAP_SHIFT[2]] } });
   }
   const tiled: TiledMapDef = { ...MAP_TILED, nvr: tiledNvr(), center: [MAP_SHIFT[0] + ROOM.x / 2, MAP_SHIFT[1] + ROOM.y / 2, MAP_SHIFT[2]] };
   return { id: MAP_SITE_ID, name: MAP_SITE_NAME, datasets: [dataset], panoramas, tiledMaps: [tiled] };

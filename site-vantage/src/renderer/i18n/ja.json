@@ -115,6 +115,8 @@
     "backgroundGray": "灰",
     "backgroundWhite": "白",
     "backgroundReset": "既定に戻す",
+    "markerOcclusion": "遮蔽されたロケーションマーカーを非表示",
+    "markerOcclusionTitle": "点群やパノラマの壁に隠れたロケーションマーカーを表示しない(パノラマの表示では写真の奥行きで判定する)",
     "budgetMillion": "{count} 万点",
     "budgetOku": "{count} 億点",
     "crop": "クロップ",

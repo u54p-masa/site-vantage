@@ -2,7 +2,7 @@
 
 ## 21. パノラマの表示と 2D フロアマップ
 
-機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-560〜REQ-564)。
+機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)。
 
 ### 21.1. ファイル構成
 
@@ -498,6 +498,44 @@ export function groupsKey(groups: readonly PanoGroup[]): string;
 - Viewport は `PanoViewService.marks()` と `DollhouseService.floors()` を渡す。
 - 2D 地図(`<sv-floor-map>`)の印の間引きは変えない(出している階のパノラマ全部を `thinMarkers` に渡す。§21.4.10)。
 
+#### 21.4.16. ロケーションマーカーの遮蔽(`mark-occlusion.ts`・`nvr-depth.ts`・`viewer:pano-depth`)
+
+機能設計 §20.5.12 を実装する。
+
+```ts
+// src/shared/viewer-api.ts
+export interface ViewPanoDepthRequest { readonly handle: number; readonly imageId: number }
+export interface ViewPanoDepth { readonly width: number; readonly height: number; readonly mm: Uint16Array }
+export function parseViewPanoDepthRequest(v: unknown): ViewPanoDepthRequest | null; // handle・imageId の 2 つだけ
+// ViewerBridge.viewerPanoDepth(request): Promise<Result<ViewPanoDepth | null>>(チャネル viewer:pano-depth)
+
+// src/main/ai/nvr-depth.ts
+export const NVR_DEPTH_FIRST = 128; export const NVR_DEPTH_TILES = 32;
+export function decodePngRgb(bytes: Uint8Array): { width: number; height: number; rgb: Uint8Array } | null; // インターレース無し、色の型 0・2・6 は 8 bit、3(パレット)は 1・2・4・8 bit、フィルタ 0〜4
+export function readNvrDepthMm(nvr: Uint8Array): { width: number; height: number; mm: Uint16Array } | null; // 正距円筒の型のエントリ 128〜159 を 8 × 4 に並べ R + 256 × G
+
+// src/renderer/view/mark-occlusion.ts
+export const MARK_OCCLUDE_BIAS_M = 0.3;
+export function depthToward(depth, quaternion, origin, point): number | null; // 局所へ戻した方向の画素(最近傍)の m。0 と同じ位置は null
+export function hiddenByDepth(depth, quaternion, origin, point, bias?): boolean;
+export function hiddenByHit(eye, point, hit: Vec3 | null, bias?): boolean;
+export function poseKey(position, yaw, pitch, fov, version): string; // mm・0.01° に丸めた視点と描いている点の版
+```
+
+- `ViewerService.panoDepth(request)`: `panoImage` と同じく一覧・.nvr(`#nvrOf`)を引いて `readNvrDepthMm` を返す(main の中で解く。worker を使わない。1,024 × 512 で数 ms)。`readNvrDepth`(メッシュ化の奥行きのタイル)は今も null のまま(呼び手の切り替えは別の作業)。
+- 設定: `AppSettings.markerOcclusion: boolean`(既定 false)。`parseSettingsPatch` は真偽値だけを受け、`SettingsStore` は真のときだけ真で読む。`DisplayPanel` に `<input type="checkbox" data-testid="marker-occlusion">`(i18n `settings.markerOcclusion`・`settings.markerOcclusionTitle`)。
+- `PanoViewService.open`: 入った後に `viewerPanoDepth({ handle, imageId })` を細かい写真と並べて求め、世代と今のパノラマが同じなら `PanoViewPort.setDepth(imageId, r.ok ? r.value : null)`。
+- `PanoViewController`:
+  - `setOcclusion(on)`(Viewport が設定の effect で呼ぶ)・`setDepth(imageId, depth)`(今のパノラマと違う ID は捨てる)・`panoHidden(point)`(POI 用)。
+  - `#select()`(§21.4.15)の後、遮蔽 ON なら `#hiddenOf(選んだ組)` を除いて `PanoDiscs.setGroups` へ渡す。組の鍵は除いた後の組で作る。
+  - `#hiddenOf`: パノラマの表示は今のパノラマの奥行きが届いていれば `hiddenByDepth(depth, 今の quaternion, 今の撮影位置, 円盤の中心)`。点群の表示は、`navigator.moving` の間は前の結果を返して 150 ms 後に重ねを描き直させ、止まっていれば `poseKey(視点, view.drawnVersion)` と組の鍵が前と同じなら前の結果、違えばグループごとに `projectPoint(円盤の中心)` の画素で `pickAt` して `hiddenByHit`。
+  - 試験の口: `occludedGroups`(隠したグループ)・`depthImageId`。口 V の `occluded`・`depthImageId`。
+  - 奥行きが届いた・入ったときに `deps.poisChanged()`(Viewport は `SiteViewController.refreshPois()`)。
+- `PanoViewController` の入力: パノラマの表示の間、押していない `pointermove` で印を広げていなければ `events.poiPointer({ kind: 'hover', x, y })`(広げていれば `leave`)、印の外のクリックで `events.poiPointer({ kind: 'click', x, y })`。Viewport は `SiteViewController.panoPoiPointer(note)` へ渡す(パノラマの表示の間だけ `#pick` の当たりで POI の聞き手へ hover / click / leave を出す)。
+- `SiteViewController`: `setPanoHidden(fn)`(Viewport が `PanoViewController.panoHidden` を渡す)・`refreshPois()`。パノラマの表示の間は、`occlude` の POI のうち `fn(location)` が真のものを `#drawPois` の列から除き、`#poiHidden` も同じ判定で当たりから外す(点群の表示はこれまでどおり点群の拾い)。
+- 偽 IVION: `pano-map-site.ts` の `panoNvr` はエントリ 128〜159 に、部屋の面(と `panoMapSite({ partitionX })` の仕切り)までの距離を kke と同じ形(128 px の RGB の PNG、R + 256 × G の mm)で置く。`partitionX` は点群にも x = partitionX の全面の点を足す(写真には描かない)。
+- 撮影の高さの帯(§21.4.12 の `heightBand`)は高さを mm に丸めてから比べる(5.1 − 3.6 = 1.4999… が低に入らないため)。
+
 ### 21.5. 定数
 
 | 名前 | 値 | 場所 |
@@ -521,6 +559,8 @@ export function groupsKey(groups: readonly PanoGroup[]): string;
 | `MARK_STYLE` | グループ 白 0.5 / 0.7・サブ 0.9 / 白・球 0.35 / 0.65・垂線 0.6 / 1.0 | pano-discs.ts |
 | `MARK_ORDER` | 垂線 0.3・球 0.5・アイコン 0.6・グループ 1・サブ 100 | pano-discs.ts |
 | `LOAD_RENDER_INTERVAL_MS` | 150(ms) | constants.ts |
+| `MARK_OCCLUDE_BIAS_M` | 0.3(m) | mark-occlusion.ts |
+| `NVR_DEPTH_FIRST` / `NVR_DEPTH_TILES` | 128 / 32 | nvr-depth.ts |
 | `MAP_HIT_PX` | 8 | floor-map-geom.ts |
 | `MAP_FIT_PAD_M` | 3(m) | floor-map-geom.ts |
 | `MAP_CAMERA_INSET_PX` | 8 | floor-map-geom.ts |

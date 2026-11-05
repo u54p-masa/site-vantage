@@ -412,3 +412,4 @@ results:
   FT-2902: {status: pass, date: '2026-11-05', note: "e2e/crop-view.spec.ts で pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。トップ・ボトム・サイド・バードの仰角 −89.9・89.9・0・−45、注視点はどれも箱の中心 (28, 8, 8)、距離 60.40 を保つ。D は 6.10・3.63・11.83・6.09。"}
   FT-2903: {status: pass, date: '2026-11-05', note: "e2e/crop-view.spec.ts で pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。地図棟で 4 つとも有効、バードの後も一人称で仰角 −45°。パノラマの表示の間は 4 つとも無効。title と aria-label が ja / en で一致し期待の名前。"}
   FT-423: {status: pass, date: '2026-11-05', note: "e2e/ft-crop.spec.ts で pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。押す前は有効で aria-pressed false、押すと「クロップ中」・true・crop-toggle 入、もう一度で戻る。"}
+  FT-2600: {status: pass, date: '2026-11-05', note: "e2e/poi-tree.spec.ts で pass(worktree sv-poiicon、コミット be039eb0d)。t601・t602・t603・t605(POI 0 件)・t606(icon が null)の 5 行がすべて img、種類なしは既定の丸。偽 IVION に hose.png と generic_poi.png の要求が来た。本物の kke(RVCテスト２)でも木の 55 行すべてが絵になった。"}

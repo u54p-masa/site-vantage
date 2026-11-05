@@ -425,6 +425,9 @@ export interface PanoViewProbe {
   readonly hover: number | null;
   /** 3D 表示に出しているグループ(base の画像 ID。近い順。画面の外のものも含む。機能設計 §20.5.11)。 */
   readonly shown: readonly number[];
+  /** 遮蔽で隠したグループ(base の画像 ID。詳細設計 §21.4.16)と、奥行きの画像を持っているパノラマ。 */
+  readonly occluded: readonly number[];
+  readonly depthImageId: number | null;
   /** ホバーしているサブマーカーの画像 ID。 */
   readonly hoverSub: number | null;
   readonly decor: boolean;
@@ -468,6 +471,12 @@ export interface FloorMapProbe {
     readonly size: readonly [number, number];
     /** ホバーの印。 */
     readonly hover: number | null;
+    /** 描いた POI の印(描く順。最後が最も上。size は一辺 px、icon は絵で描いたか。詳細設計 §41.4)。 */
+    readonly pois: readonly { readonly id: number; readonly x: number; readonly y: number; readonly size: number; readonly icon: boolean }[];
+    /** 間引いた POI の印の数。 */
+    readonly poiHidden: number;
+    /** 地図でホバーしている POI。 */
+    readonly poiHover: number | null;
   } | null;
 }
 

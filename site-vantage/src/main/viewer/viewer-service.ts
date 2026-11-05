@@ -5,8 +5,9 @@
 import type { PanoRequest, PanoResponse } from '../ai/pano-protocol.ts';
 import type { PanoWorkerPort } from '../ai/ai-service.ts';
 import { fetchNvr, listPanoramas, type PanoImage, type PanoSourcePort } from '../ai/pano-source.ts';
+import { readNvrDepthMm } from '../ai/nvr-depth.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
-import { VIEW_PANO_WIDTH, type FloorMapList, type TiledMapInfo, type TiledMapRequest, type TiledMapTiles, type ViewPano, type ViewPanoImage, type ViewPanoImageRequest, type ViewPanoList } from '../../shared/viewer-api.ts';
+import { VIEW_PANO_WIDTH, type FloorMapList, type TiledMapInfo, type TiledMapRequest, type TiledMapTiles, type ViewPano, type ViewPanoDepth, type ViewPanoDepthRequest, type ViewPanoImage, type ViewPanoImageRequest, type ViewPanoList } from '../../shared/viewer-api.ts';
 import { IvionError } from '../ivion-client.ts';
 import { TILED_FETCH_CONCURRENCY, VIEWER_TILED_KEEP, fetchTiledEntry, readTiledIndex, readTiledMapList, splitTiledMap, tiledInfo, type TiledIndex, type TiledMapRow } from './tiled-map.ts';
 import { onlineGridmapReader, pinnedGridmapReader, readFloorMaps, type GridmapFiles, type GridmapReader, type GridmapSource } from './gridmap.ts';
@@ -163,6 +164,24 @@ export class ViewerService implements ViewerBackendHooks {
     if (this.#site !== site || reply === null) return err('aborted');
     if (reply.type !== 'viewPano') return err('skipped', { reason: 'panoCorrupt' });
     return ok({ jpeg: reply.jpeg, width: reply.width, height: reply.height });
+  }
+
+  /**
+   * 奥行きの画像(詳細設計 §21.4.16)。.nvr は写真と同じ順(メモリ → PIN → IVION)で引くので、PIN したサイトはオフラインでも読める。
+   * 奥行きの段は main の中で PNG を解いて mm の並びにする(1,024 × 512 で 1 MB)。奥行きの段の無い .nvr は null。
+   */
+  async panoDepth(request: ViewPanoDepthRequest): Promise<Result<ViewPanoDepth | null>> {
+    const site = this.#siteFor(request.handle);
+    if (site === null) return err('aborted');
+    const listed = await this.#list(site);
+    if (this.#site !== site) return err('aborted');
+    if (!listed.ok) return listed;
+    const image = listed.value.images.get(request.imageId);
+    if (image === undefined) return err('notFound');
+    const nvr = await this.#nvrOf(site, image);
+    if (this.#site !== site) return err('aborted');
+    if (!nvr.ok) return nvr;
+    return ok(readNvrDepthMm(nvr.value));
   }
 
   /** メモリ → PIN の記録 → IVION(接続中だけ)の順に引く。 */

@@ -16,6 +16,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     pointSizeMode: patch.pointSizeMode ?? base.pointSizeMode,
     attenuatedPointSize: patch.attenuatedPointSize ?? base.attenuatedPointSize,
     background: patch.background ?? base.background,
+    markerOcclusion: patch.markerOcclusion ?? base.markerOcclusion,
     measureDigits: patch.measureDigits ?? base.measureDigits,
     panels: {
       left: { ...base.panels.left, ...patch.panels?.left },

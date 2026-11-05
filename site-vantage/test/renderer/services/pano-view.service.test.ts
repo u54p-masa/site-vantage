@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { FloorView } from '../../../src/shared/bridge-api.ts';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
-import type { ViewPano, ViewPanoImage, ViewPanoImageRequest, ViewPanoList, ViewerBridge } from '../../../src/shared/viewer-api.ts';
+import type { ViewPano, ViewPanoDepth, ViewPanoDepthRequest, ViewPanoImage, ViewPanoImageRequest, ViewPanoList, ViewerBridge } from '../../../src/shared/viewer-api.ts';
 import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
 import { PANO_VIEW_NOTICE, PanoViewService, type PanoViewPort } from '../../../src/renderer/services/pano-view.service.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
@@ -28,9 +28,13 @@ const deferred = <T,>(): Deferred<T> => {
 function port(camera: CloudCamera | null = { position: [0, 0, 0], yaw: 30, pitch: -10, fov: 60 }) {
   const log: string[] = [];
   let look: PanoLook | null = null;
-  const p: PanoViewPort & { log: string[]; entered: { pano: ViewPano; look: PanoLook }[]; camera: CloudCamera | null } = {
+  const p: PanoViewPort & { log: string[]; entered: { pano: ViewPano; look: PanoLook }[]; camera: CloudCamera | null; depths: [number, unknown][] } = {
     log,
     entered: [],
+    depths: [],
+    setDepth(id, depth) {
+      p.depths.push([id, depth]);
+    },
     camera,
     visit(position) {
       log.push(`visit ${position.join(',')}`);
@@ -57,14 +61,15 @@ function port(camera: CloudCamera | null = { position: [0, 0, 0], yaw: 30, pitch
   return p;
 }
 
-function harness(opts: { panos?: ViewPano[]; reason?: 'notPinned' | null; image?: (r: ViewPanoImageRequest) => Promise<Result<ViewPanoImage>>; floors?: FloorView[] } = {}) {
+function harness(opts: { panos?: ViewPano[]; reason?: 'notPinned' | null; image?: (r: ViewPanoImageRequest) => Promise<Result<ViewPanoImage>>; floors?: FloorView[]; depth?: (r: ViewPanoDepthRequest) => Promise<Result<ViewPanoDepth | null>> } = {}) {
   const datasets = signal([
     { id: 1, visible: true },
     { id: 2, visible: true },
   ]);
   const handle = signal<number | null>(null);
   const requests: ViewPanoImageRequest[] = [];
-  const bridge: Pick<ViewerBridge, 'viewerPanoramas' | 'viewerPanoImage'> = {
+  const bridge: Pick<ViewerBridge, 'viewerPanoramas' | 'viewerPanoImage' | 'viewerPanoDepth'> = {
+    viewerPanoDepth: async (r) => (opts.depth === undefined ? ok({ width: 2, height: 1, mm: Uint16Array.from([r.imageId, 0]) }) : opts.depth(r)),
     viewerPanoramas: vi.fn(async (): Promise<Result<ViewPanoList>> => ok({ panos: opts.panos ?? [pano(1, 1, 0), pano(2, 1, 5), pano(3, 2, 30)], reason: opts.reason ?? null })),
     viewerPanoImage: async (r) => {
       requests.push(r);
@@ -296,5 +301,29 @@ describe('UT-2998 visit は点群の表示のまま撮影位置へ動かして�
     h.service.toggle('pano');
     await flush();
     expect(h.service.current()?.imageId).toBe(2);
+  });
+});
+
+describe('UT-4332 パノラマを開くと奥行きの画像を求めて 3D 表示の口へ渡し、読めなければ null、古い世代は捨てる', () => {
+  it('a 渡す・b 失敗は null・c 別のパノラマを開いた後に届いたものは捨てる', async () => {
+    const h = harness();
+    const p = await opened(h);
+    await h.service.open(1);
+    await flush();
+    expect(p.depths).toEqual([[1, { width: 2, height: 1, mm: Uint16Array.from([1, 0]) }]]);
+    const f = harness({ depth: async () => err('offline') });
+    const q = await opened(f);
+    await f.service.open(2);
+    await flush();
+    expect(q.depths).toEqual([[2, null]]);
+    let release: (() => void) | null = null;
+    const s = harness({ depth: (r) => new Promise((resolve) => (release = () => resolve(ok({ width: 1, height: 1, mm: Uint16Array.from([r.imageId]) })))) });
+    const t = await opened(s);
+    await s.service.open(1);
+    const first = release!;
+    await s.service.open(2);
+    first();
+    await flush();
+    expect(t.depths.every(([id]) => id !== 1)).toBe(true);
   });
 });

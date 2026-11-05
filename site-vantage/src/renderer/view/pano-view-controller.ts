@@ -11,7 +11,9 @@ import type { ViewPano } from '../../shared/viewer-api.ts';
 import type { CloudCamera, Vec3 } from './cloud-camera.ts';
 import { CLICK_MOVE_PX } from './constants.ts';
 import type { ScreenDisc } from './height-band.ts';
+import type { ViewPanoDepth } from '../../shared/viewer-api.ts';
 import { MarkOverlay } from './mark-overlay.ts';
+import { hiddenByDepth, hiddenByHit, poseKey } from './mark-occlusion.ts';
 import { PanoDiscs } from './pano-discs.ts';
 import type { FloorRegion, FloorView } from '../../shared/bridge-api.ts';
 import { floorIndexOf } from './floor-map-geom.ts';
@@ -28,7 +30,7 @@ export interface PanoViewDeps {
   readonly engine: Pick<ViewEngine, 'scene' | 'camera' | 'activeCamera' | 'width' | 'height' | 'requestRender' | 'beforeEachRender' | 'afterEachRender' | 'onBeforeRender' | 'pixelRatio' | 'onResize'>;
   /** 印を描く重ねの canvas(3D 表示の canvas と同じ大きさで上に重ね、入力を受けない)。 */
   readonly overlay: HTMLCanvasElement;
-  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind'> & { readonly crop?: Pick<CropController, 'box'> };
+  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind' | 'pickAt' | 'projectPoint' | 'view'> & { readonly crop?: Pick<CropController, 'box'> };
   readonly events: {
     /** パノラマの表示で隣の印を押した。 */
     pick(imageId: number): void;
@@ -38,7 +40,11 @@ export interface PanoViewDeps {
     visit(imageId: number): void;
     /** パノラマの表示でダブルクリックした(その位置の POI の印へ移る。詳細設計 §39.4)。 */
     poiDouble?(x: number, y: number): void;
+    /** パノラマの表示の間の、印の外の POI のホバー・クリック(詳細設計 §21.4.16。隠れた POI は SiteViewController の当たりで外す)。 */
+    poiPointer?(note: { readonly kind: 'hover' | 'click'; readonly x: number; readonly y: number } | { readonly kind: 'leave' }): void;
   };
+  /** パノラマの奥行きが届いた・今のパノラマが替わった(POI の隠れを並べ直す。詳細設計 §21.4.16)。 */
+  readonly poisChanged?: () => void;
   /** 点群の表示の印を受けない間(計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選び)。 */
   readonly blocked: () => boolean;
 }
@@ -58,6 +64,15 @@ export class PanoViewController {
   /** 描いている組の鍵(null は作り直しを強いる)。 */
   #drawnKey: string | null = null;
   #shown: readonly PanoGroup[] = [];
+  /** 遮蔽の入切(設定 markerOcclusion。機能設計 §20.5.12)と、今のパノラマの奥行きの画像。 */
+  #occlusion = false;
+  #depth: { readonly imageId: number; readonly depth: ViewPanoDepth } | null = null;
+  /** 点群の表示の隠れ: 拾った視点の鍵と隠れたグループ(base の画像 ID)。視点が止まって変わったときだけ拾い直す。 */
+  #cloudHiddenKey: string | null = null;
+  #cloudHidden: ReadonlySet<number> = new Set();
+  #recheck: ReturnType<typeof setTimeout> | null = null;
+  /** 遮蔽で隠したグループ(試験の口)。 */
+  #occluded: readonly number[] = [];
   #show = true;
   #drawCloud = true;
   /** 切り替わりの途中(始めた時刻。performance.now() の ms)。 */
@@ -152,6 +167,7 @@ export class PanoViewController {
     this.#sphere.visible = true;
     if (wipe) this.#startWipe();
     this.#drawMarkers();
+    this.#deps.poisChanged?.();
   }
 
   #startWipe(): void {
@@ -246,11 +262,90 @@ export class PanoViewController {
         if (cam !== null) picked = selectGroups(groups, cam.position, cameraFloor(floors, cam.position, this.#areas), floors);
       }
     }
-    const key = `${current === null ? (this.#drawCloud ? 'c' : 'h') : 'p'}:${groupsKey(picked)}`;
+    const hidden = this.#occlusion && picked.length > 0 ? this.#hiddenOf(picked) : new Set<number>();
+    const visible = hidden.size === 0 ? picked : picked.filter((g) => !hidden.has(g.base.imageId));
+    const key = `${current === null ? (this.#drawCloud ? 'c' : 'h') : 'p'}:${groupsKey(visible)}`;
     if (key === this.#drawnKey) return;
     this.#drawnKey = key;
-    this.#shown = picked;
-    this.#markers.setGroups(picked, current !== null || this.#drawCloud);
+    this.#shown = visible;
+    this.#occluded = picked.filter((g) => hidden.has(g.base.imageId)).map((g) => g.base.imageId);
+    this.#markers.setGroups(visible, current !== null || this.#drawCloud);
+  }
+
+  /** 遮蔽 ON の隠れたグループ(機能設計 §20.5.12)。判定する点はグループの円盤の中心(床の z + 0.01 m)。 */
+  #hiddenOf(groups: readonly PanoGroup[]): ReadonlySet<number> {
+    const disc = (g: PanoGroup): Vec3 => [g.base.camera[0], g.base.camera[1], g.base.floorZ + 0.01];
+    const current = this.#current;
+    if (current !== null) {
+      // パノラマの表示: 今のパノラマの奥行きの画像(届く前・無いパノラマは隠さない)。
+      const d = this.#depth;
+      if (d === null || d.imageId !== current.imageId) return new Set();
+      return new Set(groups.filter((g) => hiddenByDepth(d.depth, current.quaternion, current.position, disc(g))).map((g) => g.base.imageId));
+    }
+    // 点群の表示: 視点が止まっていて、視点か描いている点が変わったときだけ拾い直す。動いている間は前の結果を使い、止まったら測り直す。
+    const site = this.#deps.site;
+    const cam = site.navigator.camera;
+    if (cam === null) return new Set();
+    if (site.navigator.moving) {
+      this.#scheduleRecheck();
+      return this.#cloudHidden;
+    }
+    const key = `${poseKey(cam.position, cam.yaw, cam.pitch, cam.fov, site.view.drawnVersion)}|${groupsKey(groups)}`;
+    if (key === this.#cloudHiddenKey) return this.#cloudHidden;
+    const eye: Vec3 = [cam.position[0], cam.position[1], cam.position[2]];
+    const hidden = new Set<number>();
+    for (const g of groups) {
+      const p = disc(g);
+      const at = site.projectPoint(p);
+      if (at === null) continue;
+      const hit = site.pickAt(at.x, at.y);
+      if (hiddenByHit(eye, p, hit === null ? null : hit.point)) hidden.add(g.base.imageId);
+    }
+    this.#cloudHiddenKey = key;
+    this.#cloudHidden = hidden;
+    return hidden;
+  }
+
+  #scheduleRecheck(): void {
+    if (this.#recheck !== null) clearTimeout(this.#recheck);
+    this.#recheck = setTimeout(() => {
+      this.#recheck = null;
+      this.#overlay.requestRender();
+    }, 150);
+  }
+
+  /** 遮蔽の入切(設定 markerOcclusion)。 */
+  setOcclusion(on: boolean): void {
+    if (on === this.#occlusion) return;
+    this.#occlusion = on;
+    this.#cloudHiddenKey = null;
+    this.#drawMarkers();
+  }
+
+  /** 今のパノラマの奥行きの画像(届いた・無いと分かった。違う画像 ID は捨てる)。 */
+  setDepth(imageId: number, depth: ViewPanoDepth | null): void {
+    if (this.#current?.imageId !== imageId) return;
+    this.#depth = depth === null ? null : { imageId, depth };
+    this.#drawMarkers();
+    this.#deps.poisChanged?.();
+  }
+
+  /** 今のパノラマの奥行きで point が隠れるか(パノラマの表示で奥行きがあるときだけ。POI の visibility_check に使う)。 */
+  panoHidden(point: Vec3): boolean {
+    const current = this.#current;
+    const d = this.#depth;
+    if (current === null || d === null || d.imageId !== current.imageId) return false;
+    return hiddenByDepth(d.depth, current.quaternion, current.position, point);
+  }
+
+  /** 遮蔽で隠したグループ(試験の口)。 */
+  get occludedGroups(): readonly number[] {
+    return this.#occluded;
+  }
+
+  /** 奥行きの画像を持っているパノラマ(試験の口)。 */
+  get depthImageId(): number | null {
+    return this.#depth?.imageId ?? null;
   }
 
   /** 出しているグループ(試験の口)。 */
@@ -367,6 +462,11 @@ export class PanoViewController {
       if (press === null) {
         if (onCanvas(e)) stop(e);
         hoverAt(e);
+        // 印の外なら POI のホバー(印が POI より手前の当たり)。
+        if (onCanvas(e) && this.#markers.expanded === null) {
+          const [x, y] = local(e);
+          this.#deps.events.poiPointer?.({ kind: 'hover', x, y });
+        } else this.#deps.events.poiPointer?.({ kind: 'leave' });
         return;
       }
       stop(e);
@@ -396,8 +496,9 @@ export class PanoViewController {
       if (p.moved > CLICK_MOVE_PX) return;
       const [x, y] = local(e);
       const id = this.markerAt(x, y);
-      // 今のパノラマの印(同じグループの今の高さ)は移らない。
+      // 今のパノラマの印(同じグループの今の高さ)は移らない。印の外は POI のクリック(選ぶ)。
       if (id !== null && id !== this.#current.imageId) this.#deps.events.pick(id);
+      else if (id === null) this.#deps.events.poiPointer?.({ kind: 'click', x, y });
     };
     const cancel = (e: Event): void => {
       visit = null;
@@ -468,5 +569,6 @@ export class PanoViewController {
     this.#sphere.dispose();
     this.#markers.dispose();
     this.#overlay.dispose();
+    if (this.#recheck !== null) clearTimeout(this.#recheck);
   }
 }

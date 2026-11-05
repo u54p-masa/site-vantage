@@ -4,7 +4,7 @@
 import { computed, signal } from '@angular/core';
 import type { FloorView } from '../../shared/bridge-api.ts';
 import type { Result } from '../../shared/result.ts';
-import type { ViewerBridge, ViewPano, ViewPanoStage } from '../../shared/viewer-api.ts';
+import type { ViewerBridge, ViewPano, ViewPanoDepth, ViewPanoStage } from '../../shared/viewer-api.ts';
 import type { CloudCamera, Vec3 } from '../view/cloud-camera.ts';
 import { type PanoLook, enterLook, horizontalDistance, lookToward, nearestPano } from '../view/pano-look.ts';
 import { bandOf, floorZOf } from '../view/height-band.ts';
@@ -20,6 +20,8 @@ export const PANO_VIEW_NOTICE = `${APP_TARGET_PREFIX}pano-view`;
 export interface PanoViewPort {
   enter(pano: ViewPano, look: PanoLook, image: ImageBitmap): void;
   setImage(imageId: number, image: ImageBitmap): void;
+  /** 今のパノラマの奥行きの画像(無い・読めなければ null。機能設計 §20.5.12)。 */
+  setDepth(imageId: number, depth: ViewPanoDepth | null): void;
   exit(): void;
   readonly look: PanoLook | null;
   cloudCamera(): CloudCamera | null;
@@ -31,7 +33,7 @@ export interface PanoViewPort {
 export const PANO_LAST_NEAR_M = 1;
 
 export interface PanoViewDeps {
-  readonly bridge: Pick<ViewerBridge, 'viewerPanoramas' | 'viewerPanoImage'>;
+  readonly bridge: Pick<ViewerBridge, 'viewerPanoramas' | 'viewerPanoImage' | 'viewerPanoDepth'>;
   readonly notices: Pick<NoticeService, 'report' | 'clear'>;
   /** 開いているサイトの番号とデータセットの表示(SiteService)。 */
   readonly site: { handle(): number | null; datasets(): readonly { readonly id: number; readonly visible: boolean }[] };
@@ -148,6 +150,11 @@ export class PanoViewService {
     this.stage.set('coarse');
     this.#lastId = imageId;
     this.#deps.notices.clear(PANO_VIEW_NOTICE);
+    // 奥行きの画像(印と POI の隠れ。§20.5.12)は細かい写真と並べて求める。読めなければ隠さない。
+    void this.#deps.bridge.viewerPanoDepth({ handle, imageId }).then((r) => {
+      if (gen !== this.#gen || this.#port !== port || this.current()?.imageId !== imageId) return;
+      port.setDepth(imageId, r.ok ? r.value : null);
+    });
     const fine = await this.#image(handle, imageId, 'fine');
     if (gen !== this.#gen || this.#port !== port || this.current()?.imageId !== imageId) {
       fine?.close();

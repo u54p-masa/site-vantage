@@ -165,6 +165,7 @@ describe('parseSettingsPatch', () => {
       pointSizeMode: 'attenuated',
       attenuatedPointSize: 0.7,
       background: '#000000',
+      markerOcclusion: false,
       crops: [],
       dollhouses: [],
       cacheLimits: { cloud: 10, pano: 1 },

@@ -115,6 +115,8 @@
     "backgroundGray": "Gray",
     "backgroundWhite": "White",
     "backgroundReset": "Reset",
+    "markerOcclusion": "Hide occluded location markers",
+    "markerOcclusionTitle": "Hides location markers hidden behind the point cloud or, in the panorama view, behind walls in the panorama depth",
     "budgetMillion": "{count} million points",
     "budgetOku": "{count} million points",
     "crop": "Crop",
