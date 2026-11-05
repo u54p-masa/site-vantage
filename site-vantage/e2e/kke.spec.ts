@@ -442,7 +442,7 @@ test('FT-2703 実 IVION のサイト RVCテスト２で、すべてを入れる�
 });
 
 // 実 IVION の点群の表示の設定の見本(FT-3004。機能設計 §47、2026-11-05)。読み取りだけ。パスワードの環境変数が無ければ skip する。
-// 点の色・エッジの強調・点の透明度を替えると描画が変わることを見て、画面を残す(kke-cloud-settings の rgb・dataset・edl・transparency-50)。
+// 点の色・エッジの強調・点の透明度を替えると、点の画素の色が替わることを見て、画面を残す(kke-cloud-settings の rgb・dataset・edl・transparency-50)。
 test('FT-3004 実 IVION のサイト RVCテスト２で点の色・エッジの強調・点の透明度を替えると描画が変わる', async () => {
   test.setTimeout(10 * 60_000);
   const account = kkeAccount();
@@ -455,10 +455,15 @@ test('FT-3004 実 IVION のサイト RVCテスト２で点の色・エッジの�
     const probe = () => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { cloudDisplay(): Probe } }).__siteVantageTestRenderer.cloudDisplay());
     const png = async () => decodePng(await a.testId('view-canvas').screenshot());
     const changed = (x: { width: number; height: number; rgb: Uint8Array }, y: { rgb: Uint8Array }): number => {
+      // 元の画面の点の画素(地の黒でない画素)のうち、色が 30 より替わった割合(点群は画面の一部にしか出ないため)。
       let n = 0;
-      const all = x.width * x.height;
-      for (let i = 0; i < all; i++) if (Math.abs(x.rgb[i * 3]! - y.rgb[i * 3]!) + Math.abs(x.rgb[i * 3 + 1]! - y.rgb[i * 3 + 1]!) + Math.abs(x.rgb[i * 3 + 2]! - y.rgb[i * 3 + 2]!) > 30) n++;
-      return n / all;
+      let points = 0;
+      for (let i = 0; i < x.width * x.height; i++) {
+        if (x.rgb[i * 3]! + x.rgb[i * 3 + 1]! + x.rgb[i * 3 + 2]! <= 60) continue;
+        points++;
+        if (Math.abs(x.rgb[i * 3]! - y.rgb[i * 3]!) + Math.abs(x.rgb[i * 3 + 1]! - y.rgb[i * 3 + 1]!) + Math.abs(x.rgb[i * 3 + 2]! - y.rgb[i * 3 + 2]!) > 30) n++;
+      }
+      return points === 0 ? 0 : n / points;
     };
     await loginKke(a, account!);
     await a.openSite(account!.site);
@@ -475,7 +480,7 @@ test('FT-3004 実 IVION のサイト RVCテスト２で点の色・エッジの�
     const p = await probe();
     console.log(`kke-cloud-settings: データセットの色 ${p.datasetColors.length} 個・替わった画素 ${(changed(base, ds) * 100).toFixed(1)}%`);
     expect(p.datasetColors.length).toBeGreaterThan(0);
-    expect(changed(base, ds)).toBeGreaterThan(0.02);
+    expect(changed(base, ds)).toBeGreaterThan(0.15);
     await a.testId('point-color-mode').selectOption('rgb');
     await a.testId('cloud-edl').check();
     await expect.poll(async () => (await probe()).edl).toBe(true);
@@ -483,7 +488,7 @@ test('FT-3004 実 IVION のサイト RVCテスト２で点の色・エッジの�
     const edl = await png();
     await a.shot('edl');
     console.log(`kke-cloud-settings: エッジの強調で替わった画素 ${(changed(base, edl) * 100).toFixed(1)}%`);
-    expect(changed(base, edl)).toBeGreaterThan(0.005);
+    expect(changed(base, edl)).toBeGreaterThan(0.05);
     await a.testId('cloud-edl').uncheck();
     await a.testId('point-transparency-input').fill('50');
     await a.testId('point-transparency-input').press('Tab');
@@ -492,7 +497,7 @@ test('FT-3004 実 IVION のサイト RVCテスト２で点の色・エッジの�
     const tp = await png();
     await a.shot('transparency-50');
     console.log(`kke-cloud-settings: 透明度 50 で替わった画素 ${(changed(base, tp) * 100).toFixed(1)}%`);
-    expect(changed(base, tp)).toBeGreaterThan(0.02);
+    expect(changed(base, tp)).toBeGreaterThan(0.05);
     await a.testId('point-transparency-input').fill('0');
     await a.testId('point-transparency-input').press('Tab');
     expect(await a.blocked()).toBe(0);

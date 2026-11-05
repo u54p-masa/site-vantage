@@ -413,3 +413,23 @@ results:
   FT-2903: {status: pass, date: '2026-11-05', note: "e2e/crop-view.spec.ts で pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。地図棟で 4 つとも有効、バードの後も一人称で仰角 −45°。パノラマの表示の間は 4 つとも無効。title と aria-label が ja / en で一致し期待の名前。"}
   FT-423: {status: pass, date: '2026-11-05', note: "e2e/ft-crop.spec.ts で pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。押す前は有効で aria-pressed false、押すと「クロップ中」・true・crop-toggle 入、もう一度で戻る。"}
   FT-2600: {status: pass, date: '2026-11-05', note: "e2e/poi-tree.spec.ts で pass(worktree sv-poiicon、コミット be039eb0d)。t601・t602・t603・t605(POI 0 件)・t606(icon が null)の 5 行がすべて img、種類なしは既定の丸。偽 IVION に hose.png と generic_poi.png の要求が来た。本物の kke(RVCテスト２)でも木の 55 行すべてが絵になった。"}
+  FT-3000:
+    status: pass
+    date: '2026-11-05'
+    note: "e2e/cloud-settings.spec.ts(偽 IVION のドールハウス棟)で pass。区画の部品の並びが point-color-mode〜cloud-quality-more の順で末尾が marker-occlusion、既定は rgb・切り・attenuated・0・balanced・8000000、口は詳細度 8・最小ノードサイズ 50・範囲 150。"
+  FT-3001:
+    status: pass
+    date: '2026-11-05'
+    note: "同じ spec で pass。データセットの色で点の画素の 79% が #56b4e9 に近く赤の壁の画素は 11,091 → 0、dataset-color が 1 つ。エッジの強調で点の画素の 62.6% が替わり口の edl 真。透明度 50 で 76.9% が替わり、edl 偽・不透明度 0.5・透けて描くノードあり。"
+  FT-3002:
+    status: pass
+    date: '2026-11-05'
+    note: "同じ spec で pass。表示速度優先で上限 4000000・詳細度 6・範囲 75、詳細度 2 を入れるとカスタムで選んだ最も深い段が 2 以下、バランスで 8000000・8・150 に戻る。"
+  FT-3003:
+    status: pass
+    date: '2026-11-05'
+    note: "同じ spec で pass。データセットの色・エッジの強調・表示品質優先で閉じて開き直すと dataset・入れ・highQuality・40000000、口は詳細度 12・範囲 300。"
+  FT-3004:
+    status: pass
+    date: '2026-11-05'
+    note: "e2e/kke.spec.ts(実 kke の RVCテスト２、読み取りのみ)で pass。データセットの色は 8 個で点の画素の 32.4% が替わり、エッジの強調で 27.7%、透明度 50 で 13.7% が替わった。トークン・URL の漏れ 0。"

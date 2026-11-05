@@ -85,7 +85,13 @@ test('点群の表示の設定の見本 bundle-editor と同じ項目が同じ�
   const px = pointPixels(ds);
   const near = px.filter((i) => Math.abs(ds.rgb[i * 3]! - 0x56) + Math.abs(ds.rgb[i * 3 + 1]! - 0xb4) + Math.abs(ds.rgb[i * 3 + 2]! - 0xe9) < 60).length;
   console.log(`cloud-settings: データセットの色に近い点の画素 ${near} / ${px.length}`);
-  expect(near / px.length).toBeGreaterThan(0.8);
+  // 縁の画素は地の黒と混ざるので、近い画素が 7 割を超え、元の壁の赤(220, 40, 40)に近い画素がほぼ無いことで見る。
+  const red = px.filter((i) => Math.abs(ds.rgb[i * 3]! - 220) + Math.abs(ds.rgb[i * 3 + 1]! - 40) + Math.abs(ds.rgb[i * 3 + 2]! - 40) < 60).length;
+  const baseRed = pointPixels(base).filter((i) => Math.abs(base.rgb[i * 3]! - 220) + Math.abs(base.rgb[i * 3 + 1]! - 40) + Math.abs(base.rgb[i * 3 + 2]! - 40) < 60).length;
+  console.log(`cloud-settings: 赤に近い点の画素 カラー ${baseRed}・データセットの色 ${red}`);
+  expect(near / px.length).toBeGreaterThan(0.7);
+  expect(baseRed).toBeGreaterThan(100);
+  expect(red).toBeLessThan(baseRed * 0.02);
   await expect(a.testId('dataset-color')).toHaveCount(1);
   await a.shot('dataset-color');
   await a.testId('point-color-mode').selectOption('rgb');
