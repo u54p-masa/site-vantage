@@ -2,7 +2,7 @@
 
 ## 21. パノラマの表示と 2D フロアマップ
 
-機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-560〜REQ-562)。
+機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-560〜REQ-564)。
 
 ### 21.1. ファイル構成
 
@@ -232,7 +232,7 @@ export class PanoViewController {
   enter(pano: ViewPano, look: PanoLook, image: ImageBitmap): void;  // 点群の表示から、または別のパノラマから
   setImage(imageId: number, image: ImageBitmap): void;               // 今のパノラマの写真の差し替え(違う ID は捨てる)
   exit(): void;
-  setMarkers(panos: readonly MarkPano[], show?: boolean, drawCloud?: boolean): void; // 表示するパノラマの印(§21.4.13)
+  setMarkers(panos: readonly MarkPano[], floors: readonly FloorView[], show?: boolean, drawCloud?: boolean): void; // 表示するパノラマの印(§21.4.13・§21.4.15)
   get look(): PanoLook | null;
   markerAt(x: number, y: number): number | null;                     // 印で移るパノラマ(サブマーカーを先に、グループは 中 > 高 > 低)
   screenMarkers(): ScreenDisc[];                                     // グループの円盤の画面の位置(試験の口)
@@ -249,7 +249,7 @@ export class PanoViewController {
 - 入力(`attach`。window の捕捉の段で受け、canvas の上のものだけを見る):
   - パノラマの表示の間: `pointerdown`・`pointermove`・`pointerup`・`wheel`・`dblclick`・`contextmenu` を止める(`stopImmediatePropagation`、wheel と contextmenu は `preventDefault`)。左の押下からのドラッグで `dragLook`、ホイールで `wheelLook` して `site.setLook`。押していない間の `pointermove` は点群の表示と同じくホバーを当てる。3 px 以内で離したら `markerAt` で印を探し、当たって今のパノラマでなければ `events.pick(id)`。`keydown` は対象が入力の欄でなければ止め、Escape なら `events.back()`。
   - 点群の表示の間: 左の押下を 3 px 以内で離したとき(`pointerup`)と `dblclick` で `markerAt` が当たれば、その事象を止めて `events.visit(id)` を呼ぶ(押下は止めない。点群の操作のドラッグを妨げない)。`pointermove` は止めずに `pickMark(screenSubs(), screenMarkers(), x, y)` を `PanoDiscs.setHover` へ渡し、変われば `MarkOverlay.requestRender()`(点群は描き直さない)。計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置の間(`deps.blocked()`)は印を受けない。
-- 印: `setMarkers(panos, show, drawCloud)` で `buildPanoGroups(panos)` を持ち、`show`(「ロケーションマーカー」の切り替え)が偽なら空、点群の表示では全部のグループを、パノラマの表示では `clipGroups(groups, 今の撮影位置)` を `PanoDiscs.setGroups` へ渡す(§21.4.13)。AI のラベル付けの層(§15.10.4)は表示するパノラマを同じ位置に描くので、その層が印を描いている間は `drawCloud` を偽にして描かず、ダブルクリックとメニューの当たりだけに使う。Viewport は `PanoViewService.marks()`(表示するパノラマ全部の `markOf`)を渡す。
+- 印: `setMarkers(panos, floors, show, drawCloud)` で `buildPanoGroups(panos)` を持ち、`show`(「ロケーションマーカー」の切り替え)が偽なら空、他は点群の表示でもパノラマの表示でも §21.4.15 で選んだグループを `PanoDiscs.setGroups` へ渡す(§21.4.13)。AI のラベル付けの層(§15.10.4)は表示するパノラマを同じ位置に描くので、その層が印を描いている間は `drawCloud` を偽にして描かず、ダブルクリックとメニューの当たりだけに使う。Viewport は `PanoViewService.marks()`(表示するパノラマ全部の `markOf`)を渡す。
 - AI のラベル付けの層の印は、状態を見せる間(AI のラベル付けで印を選ぶ間・実行の間)だけ出し、他の間は床の円盤(§21.4.12)だけを描く。パノラマの表示の間は出さず、「ロケーションマーカー」で隠した間も出さない(AI のラベル付けで印を選ぶ間は出す)。「ロケーションマーカー」で隠した間は点群の表示とパノラマの表示の印を空にして当たりにも使わない(ボタン `pano-markers-toggle` はパノラマの表示の間も出す)。
 
 #### 21.4.4. `SiteViewController` に足すもの
@@ -418,7 +418,7 @@ export function pickDisc(discs: readonly { imageId: number; x: number; y: number
 機能設計 §20.5.9 を実装する。
 
 ```ts
-export const GROUPING_RADIUS_M = 0.3; export const PANO_CLIP_M = 100; export const GROUP_THICKNESS_M = 0.02;
+export const GROUPING_RADIUS_M = 0.3; export const GROUP_THICKNESS_M = 0.02;
 export const SUB_ORDER: readonly HeightBand[] = ['high', 'medium', 'low'];
 export const ICON_SIZE_RATIO = 1.6; export const SPHERE_RADIUS_RATIO = 2; export const LINE_RADIUS_RATIO = 0.08;
 export interface MarkPano { readonly imageId: number; readonly camera: Vec3; readonly floorZ: number; readonly band: HeightBand }
@@ -430,8 +430,6 @@ export function priorityPano(group: PanoGroup): MarkPano;
 /** 高 → 中 → 低 の在る帯。 */
 export function subEntries(group: PanoGroup): MarkPano[];
 export function groupHas(group: PanoGroup, imageId: number): boolean;
-/** base の撮影位置が from から 3 次元で max 以内のもの。 */
-export function clipGroups(groups: readonly PanoGroup[], from: Vec3, max?: number): PanoGroup[];
 /** サブマーカーの寸法(mmview2 の showSubMarkersFor の式)。 */
 export function subLayout(n: number, groupRadius: number): SubLayout; // radius・thickness・orbit・lift・iconSize・sphereRadius・lineRadius
 export function subAngle(i: number, n: number): number;              // π/2 + (i − (n − 1) / 2) × π/3
@@ -474,6 +472,28 @@ export class MarkOverlay {
 - 読み込み中の描き直しの間隔: `SiteViewController` の `CloudView` の `changed`(ノードが届いた・載せ残しがある)は、前に描いてから `LOAD_RENDER_INTERVAL_MS`(150 ms)経っていなければ、経つまで描き直しを待つ(待ちは 1 本。選び直しの `requestReselect` は今までどおり)。視点の操作などの `requestRender` は待たない。
 - 試験の口: `PanoViewController.hoverTimes`(ホバーが変わった `pointermove` の `timeStamp` から [ハンドラ, 重ねを描き終わり, その次のフレーム] の ms。200 件)と `renderTimes`(3D 表示の描く時間。400 件)を `panoView()` の `hoverTimes`・`renderTimes` で出す。
 
+#### 21.4.15. 3D 表示に出す印の選び方(`pano-groups.ts` の足し分)
+
+機能設計 §20.5.11 を実装する。
+
+```ts
+export const MARK_RANGE_M = 100; export const MARK_MAX_COUNT = 50;
+/** カメラの位置 p が入っている階の区画の階の番号(高さが床 ≤ z < 上端、平面が区画の中)。どれにも入らなければ null。 */
+export function cameraFloor(floors: readonly FloorView[], p: Vec3, areas: readonly (FloorRegion | null)[]): number | null;
+/** 階ごとの区画: region があればそれ、無ければその階のパノラマの撮影位置を囲む矩形 + MAP_FIT_PAD_M、パノラマも無ければ null。 */
+export function floorAreas(floors: readonly FloorView[], panos: readonly MarkPano[]): (FloorRegion | null)[];
+/** from から range 以内(3 次元)で、floor が null でなければグループの階(base の高さの floorIndexOf)が floor のものを、近い順に count 個まで(等しい距離は並びの先)。 */
+export function selectGroups(groups: readonly PanoGroup[], from: Vec3, floor: number | null, floors: readonly FloorView[], range?: number, count?: number): PanoGroup[];
+/** 選んだ組の鍵(base の画像 ID を並べたもの。組が変わったかを比べる)。 */
+export function groupsKey(groups: readonly PanoGroup[]): string;
+```
+
+- `clipGroups`(§21.4.13)は `selectGroups` に置き換えて除く(`PANO_CLIP_M` は `MARK_RANGE_M` にする)。
+- `PanoViewController.setMarkers(panos, floors, show, drawCloud)`: `buildPanoGroups(panos)` と `floorAreas(floors, panos)` を持つ。
+- 選び直し `#select()`(重ねの描く前に毎回と、`setMarkers`・`enter`・`exit` で): パノラマの表示は `selectGroups(groups, 今の撮影位置, floorIndexOf(floors, 今の z), floors)`、点群の表示は `selectGroups(groups, カメラの位置, cameraFloor(floors, カメラの位置, areas), floors)`(カメラが無ければ空)。階の無いサイトは floor を null にする。`groupsKey` が前と同じなら `PanoDiscs.setGroups` を呼ばない(作り直さない)。
+- Viewport は `PanoViewService.marks()` と `DollhouseService.floors()` を渡す。
+- 2D 地図(`<sv-floor-map>`)の印の間引きは変えない(出している階のパノラマ全部を `thinMarkers` に渡す。§21.4.10)。
+
 ### 21.5. 定数
 
 | 名前 | 値 | 場所 |
@@ -493,7 +513,7 @@ export class MarkOverlay {
 | `PANO_MARKER_PX` / `PANO_PICK_RADIUS_PX` | 14 / 7(px) | pano-pick.ts |
 | `HEIGHT_LOW_M` / `HEIGHT_HIGH_M` | 1.5 / 1.9(m) | height-band.ts |
 | `DISC_RADIUS_M` / `DISC_MIN_PX` / `DISC_LIFT_M` | 0.4(m)/ 4(px)/ 0.01(m) | height-band.ts |
-| `GROUPING_RADIUS_M` / `PANO_CLIP_M` | 0.3 / 100(m) | pano-groups.ts |
+| `GROUPING_RADIUS_M` / `MARK_RANGE_M` / `MARK_MAX_COUNT` | 0.3 / 100(m)/ 50 | pano-groups.ts |
 | `MARK_STYLE` | グループ 白 0.5 / 0.7・サブ 0.9 / 白・球 0.35 / 0.65・垂線 0.6 / 1.0 | pano-discs.ts |
 | `MARK_ORDER` | 垂線 0.3・球 0.5・アイコン 0.6・グループ 1・サブ 100 | pano-discs.ts |
 | `LOAD_RENDER_INTERVAL_MS` | 150(ms) | constants.ts |

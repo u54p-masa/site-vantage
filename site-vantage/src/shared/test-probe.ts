@@ -421,6 +421,8 @@ export interface PanoViewProbe {
   readonly markers: readonly { readonly imageId: number; readonly x: number; readonly y: number; readonly r: number }[];
   /** ホバーの円盤と、飾り(球・カメラのアイコン・垂線)を出しているか。 */
   readonly hover: number | null;
+  /** 3D 表示に出しているグループ(base の画像 ID。近い順。画面の外のものも含む。機能設計 §20.5.11)。 */
+  readonly shown: readonly number[];
   /** ホバーしているサブマーカーの画像 ID。 */
   readonly hoverSub: number | null;
   readonly decor: boolean;

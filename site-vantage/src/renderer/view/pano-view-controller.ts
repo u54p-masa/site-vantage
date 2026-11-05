@@ -13,7 +13,9 @@ import { CLICK_MOVE_PX } from './constants.ts';
 import type { ScreenDisc } from './height-band.ts';
 import { MarkOverlay } from './mark-overlay.ts';
 import { PanoDiscs } from './pano-discs.ts';
-import { type MarkPano, type PanoGroup, buildPanoGroups, clipGroups, groupHas, pickMark, priorityPano } from './pano-groups.ts';
+import type { FloorRegion, FloorView } from '../../shared/bridge-api.ts';
+import { floorIndexOf } from './floor-map-geom.ts';
+import { type MarkPano, type PanoGroup, buildPanoGroups, cameraFloor, floorAreas, groupHas, groupsKey, pickMark, priorityPano, selectGroups } from './pano-groups.ts';
 import { type PanoLook, dragLook, panoCamera, wheelLook } from './pano-look.ts';
 import { PanoSphere } from './pano-sphere.ts';
 import { PANO_WIPE_MS, wipeCircle, wipeProgress } from './pano-wipe.ts';
@@ -48,6 +50,12 @@ export class PanoViewController {
   #look: PanoLook | null = null;
   /** 表示するパノラマのグループ(点群の表示は全部、パノラマの表示は今のパノラマから 100 m 以内)。 */
   #groups: readonly PanoGroup[] = [];
+  /** サイトの階と階ごとの区画(機能設計 §20.5.11)。 */
+  #floors: readonly FloorView[] = [];
+  #areas: readonly (FloorRegion | null)[] = [];
+  /** 描いている組の鍵(null は作り直しを強いる)。 */
+  #drawnKey: string | null = null;
+  #shown: readonly PanoGroup[] = [];
   #show = true;
   #drawCloud = true;
   /** 切り替わりの途中(始めた時刻。performance.now() の ms)。 */
@@ -72,7 +80,10 @@ export class PanoViewController {
     this.#overlay = new MarkOverlay(deps.overlay, deps.engine);
     this.#markers = new PanoDiscs(this.#overlay.scene);
     this.#off.push(
-      this.#overlay.beforeRender(() => this.#markers.update(deps.engine.activeCamera, deps.engine.height)),
+      this.#overlay.beforeRender(() => {
+        this.#select();
+        this.#markers.update(deps.engine.activeCamera, deps.engine.height);
+      }),
       deps.engine.beforeEachRender(() => {
         this.#renderStart = performance.now();
         if (!this.#sphere.visible) return;
@@ -201,19 +212,46 @@ export class PanoViewController {
    * 表示するパノラマの印(mmview2 の高さ別表示のグループ)。show が偽なら点群の表示でもパノラマの表示でも印を出さず当たりにも使わない(「印」の切り替え)。
    * drawCloud が偽なら点群の表示の印を描かない(AI のラベル付けの層が同じ位置に描いている)が、クリックとメニューの当たりには使う。
    */
-  setMarkers(panos: readonly MarkPano[], show = true, drawCloud = true): void {
+  setMarkers(panos: readonly MarkPano[], floors: readonly FloorView[], show = true, drawCloud = true): void {
     this.#groups = buildPanoGroups(panos);
+    this.#floors = floors;
+    this.#areas = floorAreas(floors, panos);
     this.#show = show;
     this.#drawCloud = drawCloud;
     this.#drawMarkers();
   }
 
   #drawMarkers(): void {
-    const current = this.#current;
-    if (!this.#show) this.#markers.setGroups([]);
-    else if (current !== null) this.#markers.setGroups(clipGroups(this.#groups, current.position));
-    else this.#markers.setGroups(this.#groups, this.#drawCloud);
+    this.#drawnKey = null;
+    this.#select();
     this.#overlay.requestRender();
+  }
+
+  /**
+   * 出すグループを選び、組が変わったときだけ印を作り直す(機能設計 §20.5.11)。パノラマの表示は今のパノラマの階・撮影位置、
+   * 点群の表示はカメラの位置で、カメラが階の区画の中ならその階、外なら階を問わない。どちらも 100 m 以内・近い順に 50 個まで。
+   */
+  #select(): void {
+    const current = this.#current;
+    const floors = this.#floors;
+    let picked: readonly PanoGroup[] = [];
+    if (this.#show) {
+      if (current !== null) picked = selectGroups(this.#groups, current.position, floors.length === 0 ? null : floorIndexOf(floors, current.position[2]), floors);
+      else {
+        const cam = this.#deps.site.navigator.camera;
+        if (cam !== null) picked = selectGroups(this.#groups, cam.position, cameraFloor(floors, cam.position, this.#areas), floors);
+      }
+    }
+    const key = `${current === null ? (this.#drawCloud ? 'c' : 'h') : 'p'}:${groupsKey(picked)}`;
+    if (key === this.#drawnKey) return;
+    this.#drawnKey = key;
+    this.#shown = picked;
+    this.#markers.setGroups(picked, current !== null || this.#drawCloud);
+  }
+
+  /** 出しているグループ(試験の口)。 */
+  get shownGroups(): readonly number[] {
+    return this.#shown.map((g) => g.base.imageId);
   }
 
   /** 今の表示のグループの円盤の画面の位置と半径(imageId は base。試験の口)。 */

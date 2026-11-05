@@ -31,16 +31,42 @@ cases:
 
   - id: UT-4302
     type: blackbox
-    title: "clipGroups は base の撮影位置が 3 次元で 100 m 以内のグループだけ残す"
+    title: "selectGroups は基準から 100 m 以内(3 次元)・階が合うものを近い順に 50 個まで選び、groupsKey は base の並び"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-groups.ts の selectGroups・groupsKey・MARK_RANGE_M・MARK_MAX_COUNT"
+    design_ref: "detailed-design.md §21.4.15、functional-design.md §20.5.11"
+    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    implemented: true
+    input: "a. 原点から x 100・x 100.01・(60, 0, 80) b. 階 [0, 3)・[3, 6) で階 0 を指定し、z 1.5 の 2 つと z 4.5 の 1 つ c. x 1〜60 の 60 個、等しい距離の 2 つ、数の上限 0 d. 鍵"
+    expected: "a. 100 と (60, 0, 80)(距離が同じなので並びの順) b. 階 0 の 2 つを近い順 c. 近い 50 個(60 から 11)、等しい距離は並びの先、上限 0 は空 d. '7,8'"
+
+  - id: UT-4320
+    type: blackbox
+    title: "floorAreas は階の region を使い、無ければその階のパノラマを囲む矩形 + 3 m、パノラマも無ければ null"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/view/pano-groups.ts の clipGroups"
-    design_ref: "detailed-design.md §21.4.13、functional-design.md §20.3.3"
+    target: "src/renderer/view/pano-groups.ts の floorAreas"
+    design_ref: "detailed-design.md §21.4.15、functional-design.md §20.5.11"
     spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
     implemented: true
-    input: "原点から x 100・x 100.01・(60, 0, 80)・(60, 0, 80.1)"
-    expected: "100 と (60, 0, 80) だけ残る"
+    input: "a. region のある階 b. region の無い階にパノラマ (5, −1)・(7, 4) c. region もパノラマも無い階 d. 階の無いサイト"
+    expected: "a. region のまま b. (2, −4)〜(10, 7) c. null d. 空の列"
+
+  - id: UT-4321
+    type: blackbox
+    title: "cameraFloor は高さが床 ≤ z < 上端で平面が区画の中の階、無ければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-groups.ts の cameraFloor"
+    design_ref: "detailed-design.md §21.4.15、functional-design.md §20.5.11"
+    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    implemented: true
+    input: "階 [0, 3)・[3, ∞) と区画 (0, 0)〜(10, 10)。a. (5, 5, 1.5) b. z 3 c. x 11 d. z 50 e. z −1 f. 区画 null g. 縁 (10, 0) h. 階の無いサイト"
+    expected: "a. 0 b. 1 c. null d. 1 e. null f. null g. 0 h. null"
 
   - id: UT-4303
     type: blackbox
