@@ -31,9 +31,9 @@ describe('UT-2901 parseViewPanoImageRequest は 3 つの項目だけの形を受
 });
 
 describe('UT-2902 段の横幅とチャネル名', () => {
-  it('粗い 1,024・細かい 4,096、チャネルは viewer: で始まる 5 つ', () => {
+  it('粗い 1,024・細かい 4,096、チャネルは viewer: で始まる 6 つ', () => {
     expect(VIEW_PANO_WIDTH).toEqual({ coarse: 1024, fine: 4096 });
-    expect(Object.values(VIEWER_CHANNELS)).toEqual(['viewer:panoramas', 'viewer:pano-image', 'viewer:floor-maps', 'viewer:tiled-maps', 'viewer:tiled-map']);
+    expect(Object.values(VIEWER_CHANNELS)).toEqual(['viewer:panoramas', 'viewer:pano-image', 'viewer:pano-depth', 'viewer:floor-maps', 'viewer:tiled-maps', 'viewer:tiled-map']);
   });
 });
 

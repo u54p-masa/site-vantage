@@ -6,6 +6,7 @@ import type { Result } from './result.ts';
 export const VIEWER_CHANNELS = {
   panoramas: 'viewer:panoramas',
   panoImage: 'viewer:pano-image',
+  panoDepth: 'viewer:pano-depth',
   floorMaps: 'viewer:floor-maps',
   tiledMaps: 'viewer:tiled-maps',
   tiledMap: 'viewer:tiled-map',
@@ -48,6 +49,22 @@ export interface ViewPanoImage {
   readonly jpeg: Uint8Array;
   readonly width: number;
   readonly height: number;
+}
+
+/** パノラマ 1 枚の奥行きの画像の要求(詳細設計 §21.4.16)。 */
+export interface ViewPanoDepthRequest {
+  readonly handle: number;
+  readonly imageId: number;
+}
+
+/**
+ * パノラマの奥行きの画像(.nvr の奥行きの段。正距円筒・パノラマの局所の向きで写真と同じ並び。機能設計 §20.5.12)。
+ * mm は撮影位置からの距離(mm。0 は値なし)を行の順に並べたもの。.nvr に奥行きの段が無い(キューブの型など)ときは null。
+ */
+export interface ViewPanoDepth {
+  readonly width: number;
+  readonly height: number;
+  readonly mm: Uint16Array;
 }
 
 /** 地図から外したデータセットの理由(機能設計 §20.5.1)。 */
@@ -101,6 +118,8 @@ export interface TiledMapTiles {
 export interface ViewerBridge {
   viewerPanoramas(handle: number): Promise<Result<ViewPanoList>>;
   viewerPanoImage(request: ViewPanoImageRequest): Promise<Result<ViewPanoImage>>;
+  /** 奥行きの画像。奥行きの段の無い .nvr は null。 */
+  viewerPanoDepth(request: ViewPanoDepthRequest): Promise<Result<ViewPanoDepth | null>>;
   viewerFloorMaps(handle: number): Promise<Result<FloorMapList>>;
   viewerTiledMaps(handle: number): Promise<Result<readonly TiledMapInfo[]>>;
   viewerTiledMap(request: TiledMapRequest): Promise<Result<TiledMapTiles>>;
@@ -120,6 +139,15 @@ export function parseViewPanoImageRequest(v: unknown): ViewPanoImageRequest | nu
   const { handle, imageId, stage } = v;
   if (!isViewHandle(handle) || !isSafeCount(imageId) || !VIEW_PANO_STAGES.includes(stage as ViewPanoStage)) return null;
   return { handle, imageId, stage: stage as ViewPanoStage };
+}
+
+/** viewer:pano-depth の引数。handle・imageId の 2 つだけ。他は null。 */
+export function parseViewPanoDepthRequest(v: unknown): ViewPanoDepthRequest | null {
+  if (!isRecord(v)) return null;
+  if (Object.keys(v).some((k) => k !== 'handle' && k !== 'imageId')) return null;
+  const { handle, imageId } = v;
+  if (!isViewHandle(handle) || !isSafeCount(imageId)) return null;
+  return { handle, imageId };
 }
 
 /** viewer:tiled-map の引数。handle・mapId・nodes の 3 つだけで、nodes は 1〜TILED_NODES_MAX 個の重なりの無い 0 以上の安全な整数。他は null。 */

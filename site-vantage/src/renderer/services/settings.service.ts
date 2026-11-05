@@ -20,6 +20,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     edl: patch.edl ?? base.edl,
     pointTransparency: patch.pointTransparency ?? base.pointTransparency,
     cloudQuality: { ...base.cloudQuality, ...patch.cloudQuality },
+    markerOcclusion: patch.markerOcclusion ?? base.markerOcclusion,
     measureDigits: patch.measureDigits ?? base.measureDigits,
     panels: {
       left: { ...base.panels.left, ...patch.panels?.left },

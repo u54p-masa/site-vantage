@@ -128,6 +128,8 @@ export interface AppSettings {
   readonly pointTransparency: number;
   /** 表示クオリティの状態と範囲・詳細度・最小ノードサイズ(上限は pointBudget)。 */
   readonly cloudQuality: CloudQualitySettings;
+  /** パノラマの場所の印の遮蔽(真は隠れた印を描かず当たりにも使わない。既定は偽 = mmview2 の「遮蔽されたマーカーを非表示」の既定。詳細設計 §21.4.16)。 */
+  readonly markerOcclusion: boolean;
   /** クロップ中のサイトの箱(書いた順。詳細設計 §10.2.2)。 */
   readonly crops: readonly CropRow[];
   /** サイトごとのドールハウス・オービット・階の切り取りの状態(書いた順。詳細設計 §12.2.3)。 */
@@ -174,6 +176,7 @@ export interface SettingsPatch {
   readonly pointTransparency?: number;
   /** 項目ごとに受ける(詳細設計 §47.3)。 */
   readonly cloudQuality?: Partial<CloudQualitySettings>;
+  readonly markerOcclusion?: boolean;
   /** クロップの箱の 1 組の書きか消し(列の全体は運ばない。詳細設計 §10.3.1)。 */
   readonly crop?: CropPatch;
   /** ドールハウスの表示の状態の 1 組の書き(詳細設計 §12.3.2)。 */
@@ -246,6 +249,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   edl: EDL_DEFAULT,
   pointTransparency: POINT_TRANSPARENCY.default,
   cloudQuality: DEFAULT_CLOUD_QUALITY,
+  markerOcclusion: false,
   crops: [],
   dollhouses: [],
   cacheLimits: { cloud: CACHE_LIMITS.cloud.default, pano: CACHE_LIMITS.pano.default },
@@ -806,7 +810,7 @@ function parseMapPanelPatch(v: unknown): Partial<MapPanelSettings> | null {
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'pointTransparency', 'cloudQuality', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -854,6 +858,9 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const cloudQuality = parseCloudQualityPatch(v['cloudQuality']);
     if (cloudQuality === null) return null;
     out.cloudQuality = cloudQuality;
+  if (v['markerOcclusion'] !== undefined) {
+    if (typeof v['markerOcclusion'] !== 'boolean') return null;
+    out.markerOcclusion = v['markerOcclusion'];
   }
   if (v['measureDigits'] !== undefined) {
     const d = v['measureDigits'];

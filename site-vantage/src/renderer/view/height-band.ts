@@ -16,10 +16,11 @@ export const DISC_RADIUS_M = 0.4;
 export const DISC_MIN_PX = 4;
 export const DISC_LIFT_M = 0.01;
 
-/** 撮影の高さ h の帯(h < 1.5 は低、< 1.9 は中、他は高。数でなければ中)。 */
+/** 撮影の高さ h の帯(h を mm に丸めて < 1.5 は低、< 1.9 は中、他は高。数でなければ中)。丸めは 5.1 − 3.6 = 1.4999… のような浮動小数の誤差で帯がずれないため。 */
 export function heightBand(h: number): HeightBand {
   if (!Number.isFinite(h)) return 'medium';
-  return h < HEIGHT_LOW_M ? 'low' : h < HEIGHT_HIGH_M ? 'medium' : 'high';
+  const v = Math.round(h * 1000) / 1000;
+  return v < HEIGHT_LOW_M ? 'low' : v < HEIGHT_HIGH_M ? 'medium' : 'high';
 }
 
 /** 床の z: floorZ(images の scs_floor_location)があればそれ、無ければ footprint(撮影位置の階の床、階も無ければ撮影位置の 1.6 m 下)。 */
