@@ -14,12 +14,12 @@ import { CloudNavigator, type NavState, type PointerClaim, type PointerNote } fr
 import { CloudView, type CloudPreparedTree, type CloudStats, type NodeLoader } from './cloud-view.ts';
 import { type CloudCamera, ORTHO_DEPTH_M, cameraMetersPerPx, screenRay, screenRayDir } from './cloud-camera.ts';
 import { LOAD_RENDER_INTERVAL_MS, RESELECT_INTERVAL_MS } from './constants.ts';
-import { cropBoxFromBounds, cropContains, frustumCorners, visibleCropBox, type CropBox } from './crop-box.ts';
+import { cropBoxAt, cropBoxFromBounds, cropContains, type CropBox } from './crop-box.ts';
 import { CropController, type CropCursor } from './crop-controller.ts';
 import { CropLayer } from './crop-layer.ts';
 import { type MeasureCamera, MeasureController, type MeasureControllerEvents, type MeasureWriter } from './measure-controller.ts';
 import { PICK_RADIUS_PX, type PickHit, type PickQuery, type Pickable, cloudPickable, multiply, pickDepth, pickNearest } from './pick.ts';
-import { orbitKeeping, orbitMaxDistance, orbitToCamera, orbitView } from './orbit-camera.ts';
+import { type OrbitState, orbitKeeping, orbitMaxDistance, orbitThrough, orbitToCamera, orbitView } from './orbit-camera.ts';
 import { type OrientButton, type ProjectionEntry, cropOrbitFrom, leaveFreeOrbit, orientAngles, orientCenter, orientDistance, orientFirstPerson, orientOrbit, sameNavState } from './cloud-preset.ts';
 import type { PointSizeMode } from './point-size.ts';
 import { clampPlan, fitPlanRect, initialPlan, type PlanView } from './plan-camera.ts';
@@ -245,6 +245,8 @@ export class SiteViewController {
   /** 選んだ投影と、透視から平行投影へ切り替えたときの控え(詳細設計 §53.6)。 */
   #projection: CloudProjection = 'perspective';
   #projectionEntry: ProjectionEntry | null = null;
+  /** 直前に描いた平行投影の見える高さ(m。まだ平行投影で描いていなければ null。詳細設計 §53.6)。 */
+  #orthoHeightMemo: number | null = null;
 
   constructor(deps: SiteViewDeps) {
     this.#engine = deps.engine;
@@ -323,7 +325,10 @@ export class SiteViewController {
       },
       changed: (cam, byUser) => this.#cameraChanged(cam, byUser),
       // 平行投影の CloudCamera は平行投影のカメラへ写し、透視なら外す(詳細設計 §53.6)。
-      projected: (cam) => this.#engine.setCloudOrtho?.(cam.orthoHeight === undefined ? null : cam),
+      projected: (cam) => {
+        if (cam.orthoHeight !== undefined) this.#orthoHeightMemo = cam.orthoHeight;
+        this.#engine.setCloudOrtho?.(cam.orthoHeight === undefined ? null : cam);
+      },
       pointerClaim: combineClaims(this.#claims),
       pointer: (note) => this.#pointer(note),
     });
@@ -557,6 +562,29 @@ export class SiteViewController {
     else this.navigator.set(cam);
   }
 
+  /**
+   * クロップのオービット(機能設計 §45.2): 注視点は視線の上で箱の中心に最も近い点。ただし画面の中央の点(無ければ見せる範囲の中心)より手前にはしない
+   * (入れたときの箱の中心が視点のときは 0.5 m になり、ホイール・平行移動がほとんど効かないため。2026-11-06)。位置と向きは変えない。平行投影の間は見える高さも保つ。
+   */
+  #cropOrbit(cam: CloudCamera, boxCenter: Vec3): OrbitState {
+    const o = cropOrbitFrom(cam, boxCenter);
+    const site = this.view.bounds();
+    const far = site === null ? o : orbitKeeping(cam, this.#keepingCenter(site));
+    return this.#orthoOrbit(far.distance > o.distance ? orbitThrough(orbitToCamera(o), far.distance, o.pitchMax) : o);
+  }
+
+  /**
+   * 平行投影の間に置くクロップのオービットの距離を、直前の平行投影の見える高さを保つ距離以上にする(詳細設計 §53.6)。「見る」・fitSphere の収める視点には当てない。
+   * 注視点が視点のすぐ先(箱の中心が視点の近く・後ろ。パノラマから戻ったときなど)だと距離 0.5 m から見える高さが 0.6 m に縮み、極端に寄った表示になるため。
+   * カメラの位置と向きは変えない(注視点だけ視線の先へ動く)。平行投影でない・まだ平行投影で描いていなければそのまま。
+   */
+  #orthoOrbit(o: OrbitState): OrbitState {
+    const h = this.#orthoHeightMemo;
+    if (!this.#orthoActive() || h === null) return o;
+    const d = h / (2 * Math.tan((o.fov * Math.PI) / 360));
+    return d <= o.distance ? o : orbitThrough(orbitToCamera(o), d, o.pitchMax);
+  }
+
   /** ダイアログの間はキーを受けない(機能設計 §2.5.1)。押している途中の押下は pointercancel と同じく取り消す(ギズモのドラッグは押した時の変形へ戻す。詳細設計 §14.7.3)。取っ手のドラッグは取り消す(詳細設計 §10.4)。 */
   setInputEnabled(enabled: boolean): void {
     this.#inputEnabled = enabled;
@@ -568,10 +596,10 @@ export class SiteViewController {
     }
   }
 
-  /** クロップの箱を当てる(null で切る)。サイトの準備を待たず、最初の選択から効く(詳細設計 §10.8)。 */
-  setCrop(box: CropBox | null): void {
+  /** クロップの箱を当てる(null で切る)。サイトの準備を待たず、最初の選択から効く(詳細設計 §10.8)。live は 2D フロアマップのドラッグの途中の箱で、選び直しを間引く(§10.12.2)。 */
+  setCrop(box: CropBox | null, live = false): void {
     const was = this.crop.box !== null;
-    this.crop.setCrop(box);
+    this.crop.setCrop(box, live);
     // 入れた・切った時だけカメラを替える。箱の置き換え(リセット・別の箱)では視点を動かさない(機能設計 §45.2)。
     if (was !== (box !== null)) this.#syncCropCamera(true);
   }
@@ -586,7 +614,7 @@ export class SiteViewController {
     if (state === null || cam === null || this.#panoOn || this.#planOn) return;
     const box = this.crop.box;
     if (box !== null) {
-      if (changed || state.kind === 'firstPerson' || state.orbit.pitchMax === undefined) this.navigator.setOrbit(cropOrbitFrom(cam, box.center), false);
+      if (changed || state.kind === 'firstPerson' || state.orbit.pitchMax === undefined) this.navigator.setOrbit(this.#cropOrbit(cam, box.center), false);
       return;
     }
     if (!changed || state.kind !== 'orbit' || state.orbit.pitchMax === undefined) return;
@@ -622,16 +650,17 @@ export class SiteViewController {
     return true;
   }
 
-  /** 入れたときの箱: 今のカメラの視錐台とサイトの箱の共通部分を囲む箱。カメラが無ければサイトの箱、サイトの箱が無ければ null(詳細設計 §10.6)。 */
+  /**
+   * 入れたときの箱: 今の位置(オービットなら注視点、一人称ならカメラの位置)を中心にした既定の大きさの箱(機能設計 §9.4、詳細設計 §10.6)。
+   * 視点がまだ無ければサイトの箱、サイトの箱が無ければ null。サイトの箱と交わるかは見ない。
+   */
   initialCropBox(): CropBox | null {
     const site = this.view.bounds();
     if (site === null) return null;
+    const state = this.navigator.state;
     const cam = this.navigator.camera;
-    if (cam === null) return cropBoxFromBounds(site);
-    const aspect = this.#engine.width / Math.max(1, this.#engine.height);
-    // 遠平面は §5.6 と同じくサイトの箱の最も遠い点まで。平行投影は視点の後ろも含む直方体(詳細設計 §53.6)。
-    const far = farPlane(cam.position, site);
-    return visibleCropBox(site, frustumCorners(cam, aspect, cam.orthoHeight !== undefined ? -far : FIT_NEAR_M, far));
+    if (state === null || cam === null) return cropBoxFromBounds(site);
+    return cropBoxAt(state.kind === 'orbit' ? state.orbit.target : cam.position);
   }
 
   /** カメラの種類。 */

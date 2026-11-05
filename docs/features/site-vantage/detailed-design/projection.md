@@ -100,6 +100,7 @@ setProjection(p: CloudProjection): void;
   - `#fit`: カメラの種類がオービットか `#orthoActive` ならオービットの視点で置く。
   - `fitSphere`・`fitPoints`: `#orthoActive` の間は、求めた一人称の視点を `orbitKeeping(視点, 球の中心・点の重心)` のオービットにして置く。
   - `setPanoMode(false)`・`setPlan(false)`: `#syncCropCamera` の後に `#syncProjection(false)`。
+- 見える高さを保つ(`#orthoOrbit`): `projected(cam)` で平行投影の見える高さを `#orthoHeightMemo` に覚える。`#syncCropCamera` のクロップのオービットは、`#orthoActive` で控えがあれば、控えの高さになる距離(高さ ÷ (2 tan(画角 ÷ 2)))が求めた距離より長いときその距離の `orbitThrough` に置き換える(位置と向きは変えず注視点だけ視線の先へ)。箱の中心が視点の近く・後ろ(パノラマから戻ったときなど)で距離が 0.5 m に落ち、見える高さが 0.6 m に縮んで極端に寄るのを防ぐ(2026-11-06)。`fitSphere`・`fitPoints` の収める視点には当てない(収める距離が見える高さを決める)。
 - 拾う・写す口:
   - `pickQuery`: 光線は `screenRay`。平行投影の間は `viewProjection` を `activeCamera` から作り、`near` を 0、`ortho` を `{ metersPerPx: cameraMetersPerPx(cam, 1, 高さ) }` にする。
   - `#measureCamera`: `activeCamera` の行列と近い面、`ray`(`screenRay`)、平行投影の間は `ortho`。
@@ -108,7 +109,7 @@ setProjection(p: CloudProjection): void;
   - `reselectNow`: 平面図とパノラマの表示の間でなければ `activeCamera` で選び直す(平行投影の LOD は平面図と同じ `lod-selector.ts` の分岐)。
   - プレートの印の最小の px: 平行投影の間は `setPxToWorld(cameraMetersPerPx(cam, 1, 高さ))`。
   - クロップの取っ手の近い面: 平行投影の間は `−ORTHO_DEPTH_M`(視点の後ろの取っ手も出す)。
-  - `initialCropBox`: 平行投影の間は `frustumCorners(cam, aspect, −遠い面, 遠い面)`。
+  - `initialCropBox`: 平行投影の間はいつもオービットなので注視点を中心にした `cropBoxAt`(§10.6。2026-11-06 に視錐台の共通部分を囲む形から改めた)。`frustumCorners` の平行投影の分岐は残す(UT-6308)。
   - `camera`(3D モデルのギズモ・取っ手の向き)は `activeCamera` を返す(型は `PerspectiveCamera | OrthographicCamera`)。
 
 ### 53.7. 拾う(`pick.ts`)

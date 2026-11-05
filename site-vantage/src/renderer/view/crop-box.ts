@@ -1,5 +1,5 @@
 // 点群のクロップの箱の幾何(詳細設計 §10.2・§10.5〜§10.7・§10.9、機能設計 §9.4〜§9.6)。移植元は BE の crop-box.ts で、四元数を鉛直の軸の周りの角へ替え、
-// 角の四角と水平の円弧を足し、3 軸の円弧を除いた。逆の変換・内外・ノードの行列・有向の箱と交わり・入れたときの箱・取っ手の置き方と当たり・ドラッグの当て方と色。
+// 角の四角と水平の円弧を足し、3 軸の円弧を除いた。逆の変換・内外・ノードの行列・有向の箱と交わり・入れたときの箱(cropBoxAt)・取っ手の置き方と当たり・ドラッグの当て方と色。
 // DOM・three・WebGL を持たない純関数だけ。表示だけの箱で、点データ・キャッシュ・PIN・解析には関わらない。
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { CROP_MAX_SIZE, CROP_MIN_SIZE, type CropBox } from '../../shared/crop.ts';
@@ -38,8 +38,8 @@ export const AXIS_TIE_COS = 0.001;
 export const PARALLEL_COS = 0.995;
 /** 円弧の水平面を真横から見る(鉛直とのなす角の余弦の絶対値がこれ未満)。 */
 export const EDGE_ON_COS = Math.sqrt(1 - PARALLEL_COS * PARALLEL_COS);
-/** 入れたときの箱の内側の判定の許し(m)。 */
-export const CROP_INSIDE_TOLERANCE_M = 0.001;
+/** 入れたときの箱の大きさ(m。x・y・高さ。IVION の Crop view と同じ。機能設計 §9.4)。 */
+export const CROP_DEFAULT_SIZE: readonly [number, number, number] = [10, 10, 3];
 /** 回転の交点が鉛直線からこれ未満なら角が定まらない(m)。 */
 const PIVOT_MIN_M = 0.001;
 
@@ -186,7 +186,7 @@ export function boxesIntersect(a: OrientedBox, b: OrientedBox): boolean {
   return true;
 }
 
-// ---- 入れたときの箱(詳細設計 §10.6) ----
+// ---- 視錐台(平行投影の LOD の判定と試験が使う。詳細設計 §53.8) ----
 
 /** 視錐台の 8 頂点(近平面の 4 つ、遠平面の 4 つ。どちらも (右, 上) の符号が (−,−)(+,−)(+,+)(−,+) の順)。aspect は幅 ÷ 高さ。平行投影は半高を見える高さ ÷ 2 にした直方体(詳細設計 §53.8)。 */
 export function frustumCorners(cam: CloudCamera, aspect: number, near: number, far: number): Vec3[] {
@@ -211,102 +211,16 @@ export function frustumCorners(cam: CloudCamera, aspect: number, near: number, f
   return out;
 }
 
-interface Plane {
-  readonly n: Vec3;
-  readonly p: Vec3;
-}
-
-/** 視錐台の 6 面(法線は内向き)。 */
-function frustumPlanes(corners: readonly Vec3[]): Plane[] {
-  const centroid = scale(corners.reduce((s, c) => add(s, c), [0, 0, 0] as Vec3), 1 / corners.length);
-  const faces: [number, number, number][] = [
-    [0, 1, 2], // 近
-    [4, 5, 6], // 遠
-    [0, 1, 5], // 下
-    [1, 2, 6], // 右
-    [2, 3, 7], // 上
-    [3, 0, 4], // 左
-  ];
-  return faces.map(([a, b, c]) => {
-    let n = cross(sub(corners[b]!, corners[a]!), sub(corners[c]!, corners[a]!));
-    n = scale(n, 1 / length(n));
-    if (dot(n, sub(centroid, corners[a]!)) < 0) n = scale(n, -1);
-    return { n, p: corners[a]! };
-  });
-}
-
-const FRUSTUM_EDGES: readonly (readonly [number, number])[] = [
-  [0, 1], [1, 2], [2, 3], [3, 0],
-  [4, 5], [5, 6], [6, 7], [7, 4],
-  [0, 4], [1, 5], [2, 6], [3, 7],
-];
-
-/** 軸に沿う箱の 8 頂点(番号は cropCorners と同じビット)と 12 辺(ビットが 1 つだけ違う頂点どうし)。 */
-const BOX_EDGES: readonly (readonly [number, number])[] = [
-  [0, 1], [2, 3], [4, 5], [6, 7],
-  [0, 2], [1, 3], [4, 6], [5, 7],
-  [0, 4], [1, 5], [2, 6], [3, 7],
-];
-
-function boundsCorners(b: Box3): Vec3[] {
-  const out: Vec3[] = [];
-  for (let c = 0; c < 8; c++) out.push([c & 4 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 1 ? b.max[2] : b.min[2]]);
-  return out;
-}
-
 const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => add(a, scale(sub(b, a), t));
 
+// ---- 入れたときの箱(詳細設計 §10.6) ----
+
 /**
- * 入れたときの箱(visibleCropBox): 視錐台とサイトの箱の共通部分の頂点を、サイトの箱の頂点のうち視錐台の内側のもの・視錐台の頂点のうちサイトの箱の
- * 内側のもの・辺と面の交点から集め、サイトの軸に沿って囲む。候補が無いか、どれかの辺が 0.1 m に満たなければサイトの箱にする。角は 0。
- * frustum は frustumCorners の 8 頂点。
+ * 入れたときの箱(cropBoxAt): 中心を center、3 辺を CROP_DEFAULT_SIZE、角を 0 にした箱(機能設計 §9.4。2026-11-06)。サイトの箱は見ない。
+ * 呼び手(SiteViewController.initialCropBox)が、一人称ならカメラの位置、オービットなら注視点を center に渡す。
  */
-export function visibleCropBox(site: Box3, frustum: readonly Vec3[]): CropBox {
-  const tol = CROP_INSIDE_TOLERANCE_M;
-  const planes = frustumPlanes(frustum);
-  const inFrustum = (p: Vec3): boolean => planes.every((pl) => dot(pl.n, sub(p, pl.p)) >= -tol);
-  const inSite = (p: Vec3): boolean => [0, 1, 2].every((i) => p[i]! >= site.min[i]! - tol && p[i]! <= site.max[i]! + tol);
-  const siteCorners = boundsCorners(site);
-  const candidates: Vec3[] = [];
-  const keep = (p: Vec3): void => {
-    if (inFrustum(p) && inSite(p)) candidates.push(p);
-  };
-  for (const p of siteCorners) keep(p);
-  for (const p of frustum) keep(p);
-  // サイトの箱の辺と視錐台の面。
-  for (const [i, j] of BOX_EDGES) {
-    const a = siteCorners[i]!;
-    const b = siteCorners[j]!;
-    for (const pl of planes) {
-      const da = dot(pl.n, sub(a, pl.p));
-      const db = dot(pl.n, sub(b, pl.p));
-      if (da === db || (da > 0 && db > 0) || (da < 0 && db < 0)) continue;
-      keep(lerp(a, b, da / (da - db)));
-    }
-  }
-  // 視錐台の辺とサイトの箱の面。
-  for (const [i, j] of FRUSTUM_EDGES) {
-    const a = frustum[i]!;
-    const b = frustum[j]!;
-    for (let k = 0; k < 3; k++) {
-      if (a[k] === b[k]) continue;
-      for (const v of [site.min[k]!, site.max[k]!]) {
-        const t = (v - a[k]!) / (b[k]! - a[k]!);
-        if (t >= 0 && t <= 1) keep(lerp(a, b, t));
-      }
-    }
-  }
-  if (candidates.length === 0) return cropBoxFromBounds(site);
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  for (const p of candidates) {
-    for (let i = 0; i < 3; i++) {
-      min[i] = Math.min(min[i]!, p[i]!);
-      max[i] = Math.max(max[i]!, p[i]!);
-    }
-  }
-  if ([0, 1, 2].some((i) => max[i]! - min[i]! < CROP_MIN_SIZE)) return cropBoxFromBounds(site);
-  return cropBoxFromBounds({ min, max });
+export function cropBoxAt(center: Vec3): CropBox {
+  return { center: [center[0], center[1], center[2]], size: [...CROP_DEFAULT_SIZE], yaw: 0 };
 }
 
 // ---- 取っ手(詳細設計 §10.7) ----

@@ -90,7 +90,7 @@ export interface FloorMapDrawn {
   /** 間引いた印の数。 */
   readonly hidden: number;
   /** 描いた視点の位置(地図の外なら縁へ寄せた位置で outside が真)。 */
-  readonly camera: { readonly x: number; readonly y: number; readonly outside: boolean } | null;
+  readonly camera: { readonly x: number; readonly y: number; readonly outside: boolean; readonly heading: number } | null;
   readonly poi: { readonly x: number; readonly y: number } | null;
   /** 描いたグリッドマップの数。 */
   readonly maps: number;
@@ -105,6 +105,8 @@ export interface FloorMapDrawn {
   readonly pois: readonly { readonly id: number; readonly x: number; readonly y: number; readonly size: number; readonly icon: boolean }[];
   /** 地図でホバーしている POI。 */
   readonly poiHover: number | null;
+  /** クロップの箱(クロップ中だけ。corners は 4 隅の px、handles は取っ手の識別と px、hover はホバー・ドラッグ中の取っ手。詳細設計 §10.12.5)。 */
+  readonly crop: { readonly corners: readonly (readonly [number, number])[]; readonly handles: readonly { readonly id: string; readonly x: number; readonly y: number }[]; readonly hover: string | null } | null;
 }
 
 export class FloorMapService {

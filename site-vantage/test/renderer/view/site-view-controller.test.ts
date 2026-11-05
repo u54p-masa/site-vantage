@@ -11,7 +11,7 @@ import { LOAD_RENDER_INTERVAL_MS, RESELECT_INTERVAL_MS } from '../../../src/rend
 import type { DecodedNode } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 import type { HierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
-import { cropBoxFromBounds, cropHandleId, frustumCorners, visibleCropBox } from '../../../src/renderer/view/crop-box.ts';
+import { cropBoxAt, cropBoxFromBounds, cropHandleId } from '../../../src/renderer/view/crop-box.ts';
 import { FIT_YAW_DEG, farPlane, fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
 import { showBox } from '../../../src/renderer/view/ceiling.ts';
 import { orbitKeeping, orbitView, orbitToCamera } from '../../../src/renderer/view/orbit-camera.ts';
@@ -432,8 +432,8 @@ describe('UT-844 SiteViewController は箱の変化で選び直し、ドラッ�
   });
 });
 
-describe('UT-845 入れたときの箱を求める口は今のカメラとサイトの箱を使い、全体を表示と遠平面はサイトの箱のまま', () => {
-  it('a. 口の値 b. 全体を表示と遠平面 c. サイトの箱が無い', () => {
+describe('UT-845 入れたときの箱を求める口は今の位置(一人称はカメラの位置、オービットは注視点)を中心にした既定の大きさの箱を返し、全体を表示と遠平面はサイトの箱のまま', () => {
+  it('a. 一人称の口の値 a2. オービットの口の値 b. 全体を表示と遠平面 c. サイトの箱が無い', () => {
     const h = controllerHarness();
     expect(h.c.initialCropBox()).toBeNull();
     h.c.setDatasets([0]);
@@ -441,9 +441,17 @@ describe('UT-845 入れたときの箱を求める口は今のカメラとサイ
     h.c.navigator.down(0, 0, 0, {});
     h.c.navigator.move(30, 10);
     h.c.navigator.up();
-    const site = h.c.view.bounds()!;
     const cam = h.c.navigator.camera!;
-    expect(h.c.initialCropBox()).toEqual(visibleCropBox(site, frustumCorners(cam, 2, 0.1, farPlane(cam.position, site))));
+    expect(h.c.initialCropBox()).toEqual(cropBoxAt(cam.position));
+    expect(h.c.initialCropBox()).toEqual({ center: [...cam.position], size: [10, 10, 3], yaw: 0 });
+
+    const o = controllerHarness();
+    o.c.setDatasets([0]);
+    o.c.addPrepared(0, o.prepared(0, 8));
+    const oc = o.c.navigator.camera!;
+    o.c.navigator.setOrbit({ target: [3, 4, 2], distance: 6, yaw: oc.yaw, pitch: -20, fov: oc.fov }, false);
+    expect(o.c.navigator.camera!.position).not.toEqual([3, 4, 2]);
+    expect(o.c.initialCropBox()).toEqual({ center: [3, 4, 2], size: [10, 10, 3], yaw: 0 });
 
     const plain = controllerHarness();
     plain.c.setDatasets([0]);
@@ -1265,6 +1273,22 @@ describe('UT-5722 orient はクロップ中に箱の中心を向いて距離を�
   });
 });
 
+describe('UT-868 地図のドラッグの途中の箱は SiteViewController.setCrop から live 真で CropController へ渡り、視点を動かさない', () => {
+  it('d', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const X = cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] });
+    h.c.setCrop(X);
+    const cam = h.c.navigator.camera;
+    const spy = vi.spyOn(h.c.crop, 'setCrop');
+    const Y = { ...X, center: [5, 4, 4] as const };
+    h.c.setCrop(Y, true);
+    expect(spy).toHaveBeenCalledExactlyOnceWith(Y, true);
+    expect(h.c.navigator.camera).toEqual(cam);
+  });
+});
+
 // ---- 点群の表示の透視と平行投影の切り替え(詳細設計 §53.6。単体試験仕様 test-unit/projection.yml) ----
 
 const orthoOf = (h: ReturnType<typeof cropHarness>): number | undefined => h.c.navigator.camera?.orthoHeight;
@@ -1367,6 +1391,38 @@ describe('UT-6312 パノラマの表示の間は透視で描き、点群の表�
     h.c.endMeasure();
     expect(h.engine.activeCamera).toBe(h.cameras.orthoCamera);
     expect(h.c.navigator.state?.kind).toBe('orbit');
+  });
+});
+
+describe('UT-6317 平行投影でクロップ中にパノラマから点群へ戻ると、箱の中心が視点の近くでも直前の見える高さを保ち、視点は動かない', () => {
+  it('パノラマから戻る', () => {
+    const h = cropHarness();
+    h.c.setProjection('ortho');
+    h.c.setCrop(CROP_BOX);
+    const h0 = h.c.navigator.camera?.orthoHeight;
+    expect(h0).toBeGreaterThan(1);
+    // 撮影位置が箱の中心(注視点までの距離が 0.5 m になる所)
+    const look = { position: [...CROP_BOX.center] as [number, number, number], yaw: 10, pitch: -5, fov: 60 };
+    h.c.setLook(look);
+    h.c.setPanoMode(true);
+    h.c.setPanoMode(false);
+    const s = h.c.navigator.state;
+    expect(s?.kind).toBe('orbit');
+    closeCam(h.c.navigator.camera, look);
+    expect(h.c.navigator.camera?.orthoHeight).toBeCloseTo(h0!, 6);
+    expect(s?.kind === 'orbit' ? s.orbit.distance : 0).toBeGreaterThan(0.6);
+  });
+  it('透視でも注視点は画面の中央の点(無ければ見せる範囲の中心)より手前にしない', () => {
+    const h = cropHarness();
+    // 箱の中心 = 撮影位置(1, 1, 1)。見せる範囲の中心 (4, 4, 4) はその先にある
+    h.c.setCrop({ ...CROP_BOX, center: [1, 1, 1] });
+    const look = { position: [1, 1, 1] as [number, number, number], yaw: 45, pitch: -35, fov: 60 };
+    h.c.setLook(look);
+    h.c.setPanoMode(true);
+    h.c.setPanoMode(false);
+    const s = h.c.navigator.state;
+    closeCam(h.c.navigator.camera, look);
+    expect(s?.kind === 'orbit' ? s.orbit.distance : 0).toBeGreaterThan(0.6);
   });
 });
 

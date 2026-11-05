@@ -179,3 +179,42 @@ describe('UT-W404 CropService の分岐', () => {
     expect(h.crop.box()).toEqual({ center: [5, 10, 2], size: [10, 20, 4], yaw: 0 });
   });
 });
+
+describe('UT-867 CropService の地図の口は動かす間 mapLive を立てて保存せず、離すと保存し、取り消しは押した時の箱へ戻して保存しない', () => {
+  it('a〜c', async () => {
+    const h = harness();
+    h.crop.follow({ instanceId: 'A', siteId: 2 });
+    h.crop.enable();
+    await flush();
+    expect(h.crop.box()).toBe(X);
+    h.settingsUpdate.mockClear();
+    h.crop.mapDrag(Y, false);
+    expect([h.crop.box(), h.crop.mapLive()]).toEqual([Y, true]);
+    await flush();
+    expect(h.settingsUpdate).not.toHaveBeenCalled();
+    h.crop.mapDrag(Z, true);
+    expect([h.crop.box(), h.crop.mapLive()]).toEqual([Z, false]);
+    await flush();
+    expect(h.crops()).toEqual([{ instanceId: 'A', siteId: 2, box: Z }]);
+    h.settingsUpdate.mockClear();
+    h.crop.mapDrag(Y, false);
+    h.crop.mapCancel(X);
+    expect([h.crop.box(), h.crop.mapLive()]).toEqual([X, false]);
+    await flush();
+    expect(h.settingsUpdate).not.toHaveBeenCalled();
+  });
+  it('d. クロップしていない間 e. サイトを開いていない間', async () => {
+    const h = harness();
+    h.crop.follow({ instanceId: 'A', siteId: 2 });
+    h.crop.mapDrag(Y, false);
+    h.crop.mapCancel(X);
+    expect([h.crop.box(), h.crop.mapLive()]).toEqual([null, false]);
+    const n = harness();
+    n.crop.mapDrag(Y, true);
+    n.crop.mapCancel(X);
+    expect([n.crop.box(), n.crop.mapLive()]).toEqual([null, false]);
+    await flush();
+    expect(h.settingsUpdate).not.toHaveBeenCalled();
+    expect(n.settingsUpdate).not.toHaveBeenCalled();
+  });
+});

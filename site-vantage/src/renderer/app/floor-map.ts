@@ -1,13 +1,16 @@
 // フロアマップ(詳細設計 §21.4.7・§21.4.11、機能設計 §20.2・§20.5)。中央パネルの 3D 表示の下に分けた区画。見出しの行(題・階の選び・高さの帯の凡例・閉じる / 開く)と、
 // 区画の残り全部の canvas を持つ。canvas の大きさは区画の大きさ(ResizeObserver)で決め、変わると描き直して収め直す。
-// 描く順: 地(テーマの面の色)→ その階のカラーの地図のタイル(無ければグリッドマップの墨)→ パノラマの印(mmview2 の高さ別表示の輪。間引く)→ その階の POI の印(表示の木で入れたもの。間引かない。§41)
-// → 選んだ POI の印(地図に POI を描いていないときだけ)→ 視点の扇と印。POI の印の当たりはパノラマの印より先に見る(クリックで選び、ダブルクリックで見えるパノラマへ移る)。
+// 描く順: 地(テーマの面の色)→ その階のカラーの地図のタイル(無ければグリッドマップの墨)→ クロップの箱の線と塗り(クロップ中。§9.11)→ パノラマの印(mmview2 の高さ別表示の輪。間引く)→ その階の POI の印(表示の木で入れたもの。間引かない。§41)
+// → 選んだ POI の印(地図に POI を描いていないときだけ)→ 視点の扇と印 → クロップの箱の取っ手。POI の印の当たりはパノラマの印より先に見る(クリックで選び、ダブルクリックで見えるパノラマへ移る)。
+// クロップ中は箱の取っ手と内側の押下を地図のパンとクリックより先に受け、箱を変形・回転・平行移動する(式は view/map-crop.ts、届け方は CropService。詳細設計 §10.12)。
 // 座標の換算は平面図と同じ PlanView(北 = +y が上)。印のクリックは、点群の表示なら点群のまま撮影位置へ動き、パノラマの表示ならそのパノラマへ移る。
 // 印の外は点群の表示なら視点をその位置へ移し、パノラマの表示ならその階の最も近いパノラマへ移る。カーソルは矢印のまま。
 // DOM と canvas の配線なので単体試験のカバレッジに数えない(式は view/floor-map-geom.ts・floor-map-tiles.ts・map-marker.ts)。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import type { AffineMatrix12, FloorView } from '../../shared/bridge-api.ts';
+import type { CropBox } from '../../shared/crop.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
+import { CropService } from '../services/crop.service.ts';
 import { type FloorMapDrawn, FloorMapService } from '../services/floor-map.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { PanoViewService } from '../services/pano-view.service.ts';
@@ -15,6 +18,8 @@ import { PoiService } from '../services/poi.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { ThemeService } from '../services/theme.service.ts';
 import { CLICK_MOVE_PX } from '../view/constants.ts';
+import { CROP_CORNER_BORDER, CROP_EDGE_COLOR } from '../view/crop-box.ts';
+import { MAP_CROP_DOT_PX, MAP_CROP_FILL_OPACITY, MAP_CROP_LINE_PX, MAP_CROP_ROTATE_COLOR, MAP_CROP_ROTATE_PX, type MapCropHandle, type MapCropLayout, dragMapCrop, layoutMapCrop, mapCropHandleId, pickMapCrop } from '../view/map-crop.ts';
 import { applyAffine, clampMarker, composeAffine, datasetFloors, fanOf, floorIndexOf, hitPano, mapFitRect, mapPixelToSite, siteToScreenAffine, zoomMap } from '../view/floor-map-geom.ts';
 import { levelForScale } from '../view/floor-map-raster.ts';
 import { chooseTileLevel, tileDrawPlan, tilePlacement, tiledBounds, tiledMapForFloor, visibleTiles } from '../view/floor-map-tiles.ts';
@@ -62,6 +67,58 @@ function drawDefaultPoi(ctx: CanvasRenderingContext2D, x: number, y: number, siz
   ctx.arc(x, y, 5, 0, Math.PI * 2);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
+}
+
+/** クロップの箱の取っ手(詳細設計 §10.12.3): 隅と辺の中点は黄の丸、回転は橙の丸に白の回転の矢印。強調は白の縁。 */
+function drawCropHandles(ctx: CanvasRenderingContext2D, layout: MapCropLayout, hover: string | null): void {
+  ctx.beginPath();
+  ctx.moveTo(layout.rotateBase[0], layout.rotateBase[1]);
+  const rot = layout.handles.find((h) => h.handle.kind === 'rotate')!;
+  ctx.lineTo(rot.x, rot.y);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = CROP_EDGE_COLOR;
+  ctx.stroke();
+  for (const h of layout.handles) {
+    const isRotate = h.handle.kind === 'rotate';
+    const r = isRotate ? MAP_CROP_ROTATE_PX : MAP_CROP_DOT_PX;
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = isRotate ? MAP_CROP_ROTATE_COLOR : CROP_EDGE_COLOR;
+    ctx.fill();
+    const strong = h.id === hover;
+    ctx.lineWidth = strong ? 2 : 1;
+    ctx.strokeStyle = strong ? '#ffffff' : CROP_CORNER_BORDER;
+    ctx.stroke();
+    if (!isRotate) continue;
+    // 回転の矢印: 3/4 周の円弧と、終わりの矢じり。
+    const a0 = -Math.PI * 0.25;
+    const a1 = Math.PI * 1.25;
+    const ar = r * 0.5;
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, ar, a0, a1);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    const ex = h.x + ar * Math.cos(a1);
+    const ey = h.y + ar * Math.sin(a1);
+    ctx.beginPath();
+    ctx.moveTo(ex + 3, ey);
+    ctx.lineTo(ex, ey - 3);
+    ctx.lineTo(ex - 1.5, ey + 2);
+    ctx.closePath();
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+  }
+}
+
+/** 地図のクロップの箱のドラッグ(詳細設計 §10.12.3)。from はサイト座標、px は押した canvas の px。last は最後に出した箱。 */
+interface CropDrag {
+  readonly handle: MapCropHandle;
+  readonly start: CropBox;
+  readonly from: readonly [number, number];
+  readonly px: readonly [number, number];
+  moved: boolean;
+  last: CropBox;
 }
 
 const FAN_PX = 28;
@@ -119,11 +176,12 @@ const floorLabel = (floors: readonly FloorView[], f: FloorView): string => {
               (pointerdown)="down($event)"
               (pointermove)="move($event)"
               (pointerup)="up($event)"
-              (pointercancel)="press = null"
+              (pointercancel)="cancelPointer()"
               (pointerleave)="leave()"
               (wheel)="wheel($event)"
               (dblclick)="double($event)"
               (contextmenu)="$event.preventDefault()"
+              [style.cursor]="cursor() || null"
             ></canvas>
             @for (l of poiLabels(); track l.id) {
               <div class="poi-label" data-testid="floor-map-poi-label" [attr.data-poi-id]="l.id" [attr.data-state]="l.state" [style.left.px]="l.x + poiHalf" [style.top.px]="l.y">{{ l.title }}</div>
@@ -159,6 +217,7 @@ export class FloorMap implements OnDestroy {
   readonly #poi = inject(PoiService);
   readonly #site = inject(SiteService);
   readonly #theme = inject(ThemeService);
+  readonly #crop = inject(CropService);
   readonly host = input<FloorMapHost | null>(null);
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly body = viewChild<ElementRef<HTMLElement>>('body');
@@ -176,8 +235,22 @@ export class FloorMap implements OnDestroy {
   protected readonly poiHalf = MAP_POI_PX / 2;
   #resize: ResizeObserver | null = null;
   protected press: { x: number; y: number; lastX: number; lastY: number; moved: number } | null = null;
+  /** クロップの箱のドラッグ(クロップ中だけ。§10.12.3)。 */
+  #cropDrag: CropDrag | null = null;
+  /** 最後に描いたクロップの箱の置き方(当たりに使う)。 */
+  #cropLayout: MapCropLayout | null = null;
+  /** ホバーしているクロップの取っ手(識別)。 */
+  readonly #cropHover = signal<string | null>(null);
+  /** canvas のカーソル(空なら既定)。 */
+  protected readonly cursor = signal('');
+  readonly #onKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape' || this.#cropDrag === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.#cancelCropDrag();
+  };
   /** 描いたもの(試験の口)。 */
-  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHover: null };
+  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHover: null, crop: null };
 
   /** データセット → 置く階(パノラマの最も多い階。パノラマの無いデータセットは無い)。 */
   readonly #datasetFloors = computed(() => datasetFloors(this.#pano.panos(), this.map.floors()));
@@ -220,6 +293,7 @@ export class FloorMap implements OnDestroy {
 
   constructor() {
     this.map.drawnProbe = () => this.drawn;
+    window.addEventListener('keydown', this.#onKey, true);
     // 区画の大きさを追う(境目のドラッグ・ウィンドウ・左右のパネル)。
     effect((onCleanup) => {
       const body = this.body()?.nativeElement ?? null;
@@ -256,6 +330,8 @@ export class FloorMap implements OnDestroy {
       this.#theme.theme();
       this.size();
       this.#hover();
+      this.#crop.box();
+      this.#cropHover();
       this.i18n.language();
       untracked(() => this.#draw(canvas));
     });
@@ -304,9 +380,10 @@ export class FloorMap implements OnDestroy {
   #draw(canvas: HTMLCanvasElement | null): void {
     const view = this.#view();
     const [w, h] = this.size();
-    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [w, h], hover: null, pois: [], poiHover: null });
+    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [w, h], hover: null, pois: [], poiHover: null, crop: null });
     if (canvas === null) {
       this.drawn = empty();
+      this.#cropLayout = null;
       this.poiLabels.set([]);
       return;
     }
@@ -323,6 +400,7 @@ export class FloorMap implements OnDestroy {
     const host = this.host();
     if (view === null) {
       this.drawn = empty();
+      this.#cropLayout = null;
       this.poiLabels.set([]);
       return;
     }
@@ -376,6 +454,22 @@ export class FloorMap implements OnDestroy {
       }
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // クロップの箱の水平の断面(機能設計 §9.11): 黄の線と薄い塗り。地図の上、印の下。出している階に依らず描く。
+    const cropBox = this.#crop.box();
+    const cropLayout = cropBox === null ? null : layoutMapCrop(cropBox, (x, y) => applyAffine(toScreen, x, y));
+    this.#cropLayout = cropLayout;
+    if (cropLayout !== null) {
+      ctx.beginPath();
+      cropLayout.corners.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      ctx.globalAlpha = MAP_CROP_FILL_OPACITY;
+      ctx.fillStyle = CROP_EDGE_COLOR;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = MAP_CROP_LINE_PX;
+      ctx.strokeStyle = CROP_EDGE_COLOR;
+      ctx.stroke();
+    }
     const accent = css('--accent', '#1a73e8');
     const fg = css('--app-fg', '#1f2328');
     // パノラマの印(機能設計 §20.5.6): 実寸 0.4 m で 8 px を下回らない輪。今のパノラマを先に残して重なりを間引く。
@@ -439,8 +533,8 @@ export class FloorMap implements OnDestroy {
       const [cx, cy] = applyAffine(toScreen, cam.position[0], cam.position[1]);
       // 地図の外の視点(全体を見下ろす視点など)は縁の内側へ寄せ、縁取りを破線にする(§20.5.3)。
       const { x, y, outside } = clampMarker(cx, cy, w, h);
-      camera = { x, y, outside };
       const fan = fanOf(cam, host?.aspect() ?? 1);
+      camera = { x, y, outside, heading: fan.heading };
       // 画面は y が下向きなので、サイトの反時計回りの角度は符号を反す。
       const a0 = (-(fan.heading + fan.spread / 2) * Math.PI) / 180;
       const a1 = (-(fan.heading - fan.spread / 2) * Math.PI) / 180;
@@ -459,7 +553,11 @@ export class FloorMap implements OnDestroy {
       ctx.setLineDash([]);
       drawRing(ctx, x, y, VIEW_MARK_PX, '#ffffff', 1);
     }
-    this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, pending, size: [w, h], hover, pois: drawnPois, poiHover: hovered === undefined ? null : hovered.id };
+    // クロップの箱の取っ手は最も上に描く(当たりも最も先に見る)。
+    const cropHover = this.#cropDrag === null ? this.#cropHover() : mapCropHandleId(this.#cropDrag.handle);
+    if (cropLayout !== null) drawCropHandles(ctx, cropLayout, cropHover);
+    const crop: FloorMapDrawn['crop'] = cropLayout === null ? null : { corners: cropLayout.corners.map(([x, y]) => [x, y] as const), handles: cropLayout.handles.map((h) => ({ id: h.id, x: h.x, y: h.y })), hover: cropHover };
+    this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, pending, size: [w, h], hover, pois: drawnPois, poiHover: hovered === undefined ? null : hovered.id, crop };
   }
 
   #local(e: { clientX: number; clientY: number; currentTarget: EventTarget | null }): [number, number] {
@@ -473,17 +571,89 @@ export class FloorMap implements OnDestroy {
     return hitPano(this.drawn.panos, x, y, Math.max(MAP_MARKER_MIN_PX, r));
   }
 
+  /** canvas の px のサイト座標(見え方が無ければ null)。 */
+  #siteAt(x: number, y: number): readonly [number, number] | null {
+    const view = this.#view();
+    if (view === null) return null;
+    const [w, h] = this.size();
+    return screenToPlan(view, x, y, w, h);
+  }
+
+  /** クロップの箱の当たり(クロップ中でなければ null)。 */
+  #cropHit(x: number, y: number): MapCropHandle | null {
+    const layout = this.#cropLayout;
+    return layout === null || this.#crop.box() === null ? null : pickMapCrop(layout, x, y);
+  }
+
+  #setCropCursor(hit: MapCropHandle | null): void {
+    this.cursor.set(this.#cropDrag !== null ? 'grabbing' : hit === null ? '' : hit.kind === 'inside' ? 'move' : 'grab');
+  }
+
   protected down(e: PointerEvent): void {
     if (e.button !== 0) return;
     const [x, y] = this.#local(e);
-    this.press = { x, y, lastX: x, lastY: y, moved: 0 };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    // クロップの取っ手か箱の内側なら箱の操作(§10.12.3)。内側は動くまで箱を変えず、動かずに離せばクリック。
+    const hit = this.#cropHit(x, y);
+    const box = this.#crop.box();
+    const from = this.#siteAt(x, y);
+    if (hit !== null && box !== null && from !== null) {
+      this.#cropDrag = { handle: hit, start: box, from, px: [x, y], moved: false, last: box };
+      this.press = null;
+      this.#setCropCursor(hit);
+      if (hit.kind !== 'inside') this.#cropHover.set(mapCropHandleId(hit));
+      return;
+    }
+    this.press = { x, y, lastX: x, lastY: y, moved: 0 };
+  }
+
+  /** クロップの箱のドラッグの移動。押した時の箱から求め直す。 */
+  #moveCrop(d: CropDrag, x: number, y: number): void {
+    const now = this.#crop.box();
+    // 切った・サイトが替わった・3D 側から別の箱が置かれたら、地図のドラッグだけをやめる。
+    if (now === null || (now !== d.last && now !== d.start)) {
+      this.#cropDrag = null;
+      this.#setCropCursor(null);
+      return;
+    }
+    if (!d.moved) {
+      if (d.handle.kind === 'inside' && !(Math.hypot(x - d.px[0], y - d.px[1]) > CLICK_MOVE_PX)) return;
+      d.moved = true;
+      this.#setCropCursor(d.handle);
+    }
+    const to = this.#siteAt(x, y);
+    if (to === null) return;
+    const next = dragMapCrop(d.start, d.handle, d.from, to);
+    if (next === null) return;
+    d.last = next;
+    this.#crop.mapDrag(next, false);
+  }
+
+  #cancelCropDrag(): void {
+    const d = this.#cropDrag;
+    if (d === null) return;
+    this.#cropDrag = null;
+    this.#setCropCursor(null);
+    if (d.last !== d.start) this.#crop.mapCancel(d.start);
+  }
+
+  protected cancelPointer(): void {
+    this.press = null;
+    this.#cancelCropDrag();
   }
 
   protected move(e: PointerEvent): void {
     const p = this.press;
     const [x, y] = this.#local(e);
+    const d = this.#cropDrag;
+    if (d !== null) {
+      this.#moveCrop(d, x, y);
+      return;
+    }
     if (p === null) {
+      const crop = this.#cropHit(x, y);
+      this.#cropHover.set(crop === null || crop.kind === 'inside' ? null : mapCropHandleId(crop));
+      this.#setCropCursor(crop);
       // POI の印の当たりをパノラマの印より先に見る(§41.4)。
       const poi = hitMapPoi(this.drawn.pois, x, y);
       this.#poiHover.set(poi);
@@ -501,6 +671,10 @@ export class FloorMap implements OnDestroy {
   protected leave(): void {
     this.#hover.set(null);
     this.#poiHover.set(null);
+    if (this.#cropDrag === null) {
+      this.#cropHover.set(null);
+      this.#setCropCursor(null);
+    }
   }
 
   /** ダブルクリック: POI の印なら見えるパノラマへ移る(3D 表示の印と同じ PoiService.jump。§41.4)。 */
@@ -513,6 +687,16 @@ export class FloorMap implements OnDestroy {
   }
 
   protected up(e: PointerEvent): void {
+    const d = this.#cropDrag;
+    if (d !== null) {
+      this.#cropDrag = null;
+      const [x, y] = this.#local(e);
+      this.#setCropCursor(this.#cropHit(x, y));
+      // 箱を変えていれば離した時に保存する。内側を動かさずに離したら今までどおりのクリック。
+      if (d.last !== d.start) this.#crop.mapDrag(d.last, true);
+      else if (d.handle.kind === 'inside' && !d.moved) this.#click(x, y);
+      return;
+    }
     const p = this.press;
     this.press = null;
     if (p === null || p.moved > CLICK_MOVE_PX) return;
@@ -567,6 +751,8 @@ export class FloorMap implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    window.removeEventListener('keydown', this.#onKey, true);
+    this.#cancelCropDrag();
     this.#resize?.disconnect();
     if (this.map.drawnProbe !== null) this.map.drawnProbe = null;
   }

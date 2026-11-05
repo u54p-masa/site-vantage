@@ -22,7 +22,7 @@ updated: 2026-11-04
 | [`test-functional/cache.yml`](test-functional/cache.yml) | キャッシュの上限・普段使い・追い出し・消去・PIN・容量 | FT-200〜FT-216 |
 | [`test-functional/cache-diff.yml`](test-functional/cache-diff.yml) | PIN の差分と取り直し、失敗、記録の欠け、索引、インスタンスの削除、実 IVION | FT-217〜FT-226 |
 | [`test-functional/cache-offline.yml`](test-functional/cache-offline.yml) | オフライン、キャッシュの節とオフラインの画面 | FT-240〜FT-253 |
-| [`test-functional/crop.yml`](test-functional/crop.yml) | 点群のクロップ表示 | FT-400〜FT-422 |
+| [`test-functional/crop.yml`](test-functional/crop.yml) | 点群のクロップ表示と 2D フロアマップの箱 | FT-400〜FT-426 |
 | [`test-functional/mesh.yml`](test-functional/mesh.yml) | 箱の中の点群のメッシュ化とパノラマによる修正(正常系の基本) | FT-1100〜FT-1149 |
 | [`test-functional/bim.yml`](test-functional/bim.yml) | 部材の当てはめによるモデル化(正常系の基本) | FT-1200〜FT-1249 |
 | [`test-functional/mesh-tiled.yml`](test-functional/mesh-tiled.yml) | 広い範囲のタイル化メッシュ(正常系の基本) | FT-1300〜FT-1349 |
@@ -157,12 +157,13 @@ updated: 2026-11-04
 - 印: その時点の要求の記録の件数を控えることを「印を付ける」、それより後の要求を「印の後」と書く。「octree.bin の GET」は `file` が `octree.bin` で `method` が `GET` の要求、「.nvr の GET」は `file` が `pano/` で始まる `GET`。
 - 断つ・戻す: 偽 IVION の `setUnreachable('iv', true)` と `setCdnUnreachable(true)` を「断つ」、両方を偽にするのを「戻す」。断った後は、ケースが別の契機を示さなければ `sites-reload` を押して `offline-badge` が出るまで待つ。
 - キャッシュのフォルダ: `user-data/cache/` の `pins.json`・`cloud/index.json`・`cloud/objects/`・`pano/index.json`・`pano/objects/`(詳細設計 §8.2.1)。索引はまとめて書かれるので、読む前に 6 秒待つ。索引のキーは `|` で区切り、2 番目の要素がインスタンス ID、3 番目がサイト ID。
-### 2.8. クロップの試験(FT-400〜FT-422)
+### 2.8. クロップの試験(FT-400〜FT-426)
 
 見本は `site-vantage/e2e/crop.spec.ts`。
 
 - 口 C: レンダラの evaluate で `globalThis.__siteVantageTestRenderer.crop()` を読む(`--test-hooks` のビルドだけにある)。値は `{box, handles}` で、`box` は `{center, size, yaw}`(サイト座標の m とラジアン。詳細設計 §10.2.1)か null、`handles` は画面に写った取っ手の `{kind, id, x, y, onScreen}`(`x`・`y` は掴む位置で、`view-canvas` の左上からの px。`onScreen` は掴む位置が描く面の中(0 ≤ x ≤ 幅、0 ≤ y ≤ 高さ)にあれば真。近平面より奥にあっても画面の外に写る取っ手は偽で、掴めない)。`id` は `corner:+-+`(x・y・z の符号)・`face:x+`・`arc`・`axis:z` の形。3D 表示ができる前は値の全体が null。
-- 手順 C(クロップを入れる): サイトを開いて落ち着くのを待ち、`crop-toggle` を入れ、`view-cropping` が出るまで待つ。口 C の box を B0 と控える。
+- 手順 C(クロップを入れる): サイトを開いて落ち着くのを待ち、`crop-toggle` を入れ、`view-cropping` が出るまで待つ。続けて `crop-reset` を押して箱をサイトの箱にし(2026-11-06 から入れたときの箱は今の位置を中心にした 10 × 10 × 3 m なので、サイトの箱を前提に書いたケースのためにそろえる。入れたときの箱そのものは FT-424)、落ち着くのを待つ。口 C の box を B0 と控える。
+- 口 M(2D フロアマップの箱。FT-425・FT-426): 口 F(§2.12)の `drawn.crop`。クロップしていなければ null、クロップ中は `{corners, handles, hover}` で、`corners` は地図の箱の 4 隅の px(局所の (−,−)・(+,−)・(+,+)・(−,+) の順)、`handles` は `{id, x, y}`(`id` は `corner:+-`・`edge:x+`・`rotate` の形。`floor-map-canvas` の左上からの CSS px。詳細設計 §10.12.5)。見本は `site-vantage/e2e/map-crop.spec.ts`。
 - D(ドラッグ): 「h を … 先へ D」は、h の位置で左ボタンを押し、先まで 10 回に分けて動かして離す。h の `onScreen` が偽の取っ手は掴めないので、手順で「全体を表示」(`view-fit`。サイトの箱へ視点を当て、クロップの箱は変えない。機能設計 §9.6)を押して落ち着くのを待ってから読み直す(FT-408 など、前の操作で視点が動くケースは手順に書く)。「face:x+ を n 割の所まで D」は、画面で face:x- から face:x+ への線の face:x- から n 割の点を先とする(z などの軸も同じ)。
 - 箱の比較: 中心と辺は ±0.01 m、yaw は ±0.001 rad で「同じ」とする。yaw が 0 の箱の上端・下端は中心 ± 辺 ÷ 2。
 - crops: `user-data` の settings.json の `crops`(行 `{instanceId, siteId, box}`。詳細設計 §10.2.2)。「F1 の行」は `instanceId` が settings.json の `instances` の F1 の ID の行。

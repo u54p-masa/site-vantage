@@ -52,11 +52,13 @@ test('クロップ(見本) 取っ手で箱を縮めると箱の外の点が消�
   expect(before).toBe(18_000);
   expect(greenNodeReads(0)).toBeGreaterThan(0);
 
-  // 入れる: 全体を表示の視点なので、サイトの箱に合う箱が出る。
+  // 入れる。
   await expect(app.testId('crop-toggle')).toBeEnabled();
   await app.testId('crop-toggle').check();
   await expect(app.testId('view-cropping')).toBeVisible();
   await expect(app.testId('crop-reset')).toBeEnabled();
+  // 入れたときの箱は今の位置を中心にした 10 × 10 × 3 m(2026-11-06)。サイトの箱にしてから縮める。
+  await app.testId('crop-reset').click();
   let crop = (await probeCrop(app))!;
   expect(crop.box).not.toBeNull();
   expect(crop.box!.center[0]! + crop.box!.size[0]! / 2).toBeGreaterThan(55);
