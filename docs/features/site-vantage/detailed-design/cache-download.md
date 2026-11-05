@@ -8,14 +8,17 @@
 
 | ファイル | 新規 / 変更 | 中身 |
 |---|---|---|
-| `src/shared/cache-api.ts` | 変更 | 型 `CacheDownloadRequest`、純関数 `parseCacheDownloadRequest`(§49.2) |
+| `src/shared/cache-api.ts` | 変更 | 型 `CacheDownloadRequest`、純関数 `parseCacheDownloadRequest`(§49.2)、`PinView.skipped`(§49.3) |
 | `src/shared/bridge-api.ts` | 変更 | チャネル `cacheDownload`(`cache:download`)・`cacheRefresh`(`cache:refresh`)と `SiteVantageBridge` の 2 つの口 |
 | `src/preload/preload.ts` | 変更 | 2 つの口(決まった引数だけを渡す) |
 | `src/main/cache/cache-service.ts` | 変更 | `CacheService.refresh`、`check`・`resume`・`refresh` での POI を含める記録への改め、列の仕事の `refetch` と `#pump` の続きの取り直し(§49.3) |
+| `src/main/site-session.ts` | 変更 | `probeIcon` の `HEAD` が拒まれたときの `GET` の代わり(§49.3) |
+| `src/main/cache/pin-job.ts` | 変更 | アイコンの probe の拒否・欠け・形の違いを飛ばす `ICON_SKIPPABLE`、完了の行への `skipped`(§49.3) |
+| `src/main/cache/pin-ledger.ts` | 変更 | `PinRecord.skipped`(§49.3) |
 | `src/main/ipc.ts` | 変更 | 2 つのチャネルの登録と引数の検査、`Backend.cacheDownload`・`cacheRefresh`(§49.3) |
 | `src/renderer/services/cache.service.ts` | 変更 | `download`・`refresh`・`pinOf`、純関数 `downloadBadge`・`downloadActions`・`downloadSummary`・`canStartDownload`(§49.4) |
 | `src/renderer/app/site-list.ts` | 変更 | 行の印、進みの行、メニューのダウンロードの操作、始められなかった理由(§49.5) |
-| `src/renderer/app/cache-panel.ts` | 変更 | 「POI を含める」を外し、`PinRequest.pin` は常に POI を含める(§49.5) |
+| `src/renderer/app/cache-panel.ts` | 変更 | 「POI を含める」を外し、`PinRequest.pin` は常に POI を含める。`pinStatusText` の完了に飛ばした件数を添える(§49.5) |
 | `src/renderer/i18n/ja.json`・`en.json` | 変更 | `cache.download.*` を足し、`cache.*` の「PIN」の言い方を「ダウンロード」へ改める(機能設計 §49.7) |
 | `e2e/cache-download.spec.ts` | 新規 | 正常系の E2E(§49.7) |
 
@@ -47,6 +50,15 @@ IPC の口:
 | `#pump()` | 仕事の後、`refetch` の仕事で PIN の状態が `diff` なら、状態を `queued` にして `{ pinId, mode: 'fetch' }` を列へ足す。`done` のままなら何もしない(取り消し・失敗で `done` へ戻ったときも足さない) |
 
 - 列の仕事(`QueuedJob`)に `refetch?: boolean` を足す。`stopInstance` で列から外すときは、これまでどおり `mode` で中断の扱いを決める(`refetch` の確認は確認として外す)。
+
+アイコンと飛ばした件数(2026-11-06 の不具合の修正。kke のアップロードしたアイコン `poi/image/…` が `HEAD` に 403 を返し、`collect` の `probeIcon` の失敗で RVCテスト２のダウンロードが必ず中断(`forbidden`)になっていた):
+
+| 名前 | 中身 |
+|---|---|
+| `SiteSession.probeIcon(ref)` | `HEAD` の `Content-Length` と `ETag`。`HEAD` が 403・405・501 か長さを返さなければ、`GET` の `Content-Length`(無い・`Content-Encoding` があるときは `MAX_API_RESPONSE_BYTES` まで読んだ本文の長さ)と `ETag` を使い、`#iconHeadRefused` を立ててそのセッションでは `HEAD` を試さない。`HEAD` のそれ以外の失敗と `GET` の失敗は `statusError` |
+| `ICON_SKIPPABLE`(`pin-job.ts`) | `['forbidden', 'notFound', 'invalid']`。`collect` のアイコンの `probeIcon` がこれを投げたら(取り消しでなければ)そのアイコンを控えに入れずに `skipped` を足して続ける。他(`network`・`server` など)は仕事を止めて中断 |
+| `PinRecord.skipped` | 最後の取得で飛ばした件数(`collect` の `skipped`。壊れたデータセット・形の違う `.nvr`・他のオリジンのアイコン・上のアイコンを含む)。`fetchAll` が完了にするときに置き、台帳に書く。古い台帳の行と形の違う値は 0 |
+| `PinView.skipped` | `PinRecord.skipped` をそのまま渡す |
 
 `Backend`:
 
@@ -83,6 +95,7 @@ IPC の口:
 
 `cache-panel.ts`:
 
+- `pinStatusText` の完了は、`skipped` が 1 以上なら完了の文言の後(理由の前)に `cache.state.skipped`(`count` に件数)を添える。行の印のツールチップと右パネルの一覧の行の状態が同じ文言になる。
 - 「POI を含める」(`cache-include-pois`)を外し、`PinRequest` の `includePois` の signal を無くす。`PinRequest.pin(handle)` は `cache.pin(handle, true)`。
 
 ### 49.6. i18n
@@ -98,6 +111,7 @@ IPC の口:
 | `cache.download.status.fetching` | ダウンロード中: {site} {percent}% | Downloading: {site} {percent}% |
 | `cache.download.status.estimating`・`checking` | 見積もり中: {site}・確認中: {site} | Estimating: {site}・Checking: {site} |
 | `cache.download.status.queued` | 待機中 {count} 件 | {count} waiting |
+| `cache.state.skipped` | ({count} 件取得できず) | ` ({count} not available)` |
 | `cache.download.failed` | ダウンロードを始められません。{reason} | Cannot start the download. {reason} |
 
 `cache.*` の既存のキーは値だけを改める(`pinTitle`・`pinSite`・`pinned`・`noPins`・`usage`・`tooSmall`・`shortageSide`・`offlineNote`・`state.fetching`・`action.unpin`)。`includePois` は使わなくなるので消す。
@@ -109,6 +123,7 @@ IPC の口:
 | 共有の純関数 | `parseCacheDownloadRequest` | 値を直接渡す |
 | `CacheService` | `refresh`(差分ありで取り直しへ続く・差分なしで完了のまま・状態の拒否)、`check`・`resume` の POI を含める記録への改め | 一時フォルダの実物と偽の仕事(`runJob`) |
 | IPC と `Backend` | `cache:download` の引数の検査・ログインとオンラインの拒否・一覧に無いサイト・開いていないサイトの PIN、`cache:refresh` | `test/main/ipc.test.ts` の偽の IVION |
+| `SiteSession`・PIN の仕事・台帳 | `probeIcon` の `GET` の代わり、アイコンの飛ばしと `skipped`、台帳の `skipped` | `test/main/site-session.test.ts` の偽の fetch、一時フォルダの実物と偽の `PinSource`(`pin-fixture.ts`)、台帳の文字列 |
 | renderer のサービス | `downloadBadge`・`downloadActions`・`downloadSummary`・`canStartDownload`、`download`・`refresh`・`pinOf` | 値を直接渡す・偽の橋 |
 | 部品と辞書 | `site-list.ts`・`cache-panel.ts` のテンプレートの原文、辞書の ja / en | 原文と辞書を読む。DOM と配線は E2E(`e2e/cache-download.spec.ts`)で見る |
 

@@ -263,6 +263,8 @@ export class SiteSession implements PinSource {
   readonly #writes: CacheWriteQueue | null;
   /** HEAD を一度拒まれたら、このセッションでは試さない。 */
   #headRefused = false;
+  /** アイコンの HEAD が拒まれた(probeIcon は GET で大きさを得る)。 */
+  #iconHeadRefused = false;
   #offline: OfflineStore | null;
   /** アイコンの表(解決後の URL ↔ 番号)。番号は振り足すだけで、pois:list を読み直しても同じ URL は同じ番号(詳細設計 §9.2.4)。 */
   readonly #iconIds = new Map<string, number>();
@@ -1132,16 +1134,35 @@ export class SiteSession implements PinSource {
     return isSafePath(path) ? path : null;
   }
 
+  /**
+   * アイコンの大きさと ETag。`HEAD` が 403・405・501 か長さを返さなければ、`GET` の `Content-Length`(無ければ本文の長さ)と `ETag` を使う
+   * (kke のアップロードしたアイコン `poi/image/…` は `HEAD` に 403、`GET` に 200 を返す。2026-11-06)。一度落ちたらそのセッションでは `HEAD` を試さない。
+   */
   async probeIcon(ref: string): Promise<FileProbe | null> {
     this.#checkOpen();
     const path = this.#iconPath(ref);
     if (path === null) return null;
-    const response = await this.#deps.client.authorizedFetch(`/${path}`, { method: 'HEAD', signal: this.#abort.signal });
-    await response.body?.cancel().catch(() => undefined);
-    if (!response.ok) throw statusError(response.status);
+    if (!this.#iconHeadRefused) {
+      const head = await this.#deps.client.authorizedFetch(`/${path}`, { method: 'HEAD', signal: this.#abort.signal });
+      await head.body?.cancel().catch(() => undefined);
+      const length = Number(head.headers.get('content-length') ?? Number.NaN);
+      if (head.ok && Number.isSafeInteger(length) && length >= 0) return { size: length, etag: responseEtag(head) };
+      if (!head.ok && !HEAD_REFUSED.includes(head.status)) throw statusError(head.status);
+      this.#iconHeadRefused = true;
+    }
+    const response = await this.#deps.client.authorizedFetch(`/${path}`, { signal: this.#abort.signal });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      throw statusError(response.status);
+    }
+    const etag = responseEtag(response);
     const length = Number(response.headers.get('content-length') ?? Number.NaN);
-    if (!Number.isSafeInteger(length) || length < 0) throw new IvionError('invalid', { reason: 'length' });
-    return { size: length, etag: responseEtag(response) };
+    if (Number.isSafeInteger(length) && length >= 0 && response.headers.get('content-encoding') === null) {
+      await response.body?.cancel().catch(() => undefined);
+      return { size: length, etag };
+    }
+    const bytes = await readBytesLimited(response, MAX_API_RESPONSE_BYTES, 'length');
+    return { size: bytes.byteLength, etag };
   }
 
   async readIcon(ref: string, maxBytes: number): Promise<Uint8Array> {

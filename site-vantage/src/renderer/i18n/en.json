@@ -263,6 +263,7 @@
       "checking": "Checking",
       "done": "Complete",
       "doneAt": "Complete · checked {time}",
+      "skipped": " ({count} not available)",
       "diff": "Changed: {added} added · {changed} changed · {removed} removed (refetch {refetch} GB)",
       "diffUnknown": "Changed",
       "stopped": "Stopped · {missing}% missing",

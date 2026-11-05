@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(サイトごとのダウンロード。shared/cache-api.ts の足し分、main の cache-service.ts・ipc.ts の足し分、renderer の cache.service.ts の足し分と site-list.ts・cache-panel.ts の原文と辞書)。帯は UT-6100〜UT-6149。
+# test-unit.yml の分割パーツ(サイトごとのダウンロード。shared/cache-api.ts の足し分、main の cache-service.ts・ipc.ts・site-session.ts・pin-job.ts・pin-ledger.ts の足し分、renderer の cache.service.ts の足し分と site-list.ts・cache-panel.ts の原文と辞書)。帯は UT-6100〜UT-6149。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 純関数は値を直接渡す。CacheService は一時フォルダの実物と偽の仕事(runJob)、Backend は ipc.test.ts の偽の IVION で試す(詳細設計 §49.7)。
 # 除外: 部品の DOM と Angular の配線(メニューの開閉・印の描き直し)は単体試験で数えず、E2E(e2e/cache-download.spec.ts)で見る。
@@ -197,3 +197,55 @@ cases:
     implemented: true
     input: "ja.json・en.json"
     expected: "cache.download の menu・cancel・refresh・resume・unpin・failed・state の 7 つ・status の 4 つが両方にある。ja の cache.pinTitle・cache.state.fetching・cache.action.unpin に「ダウンロード」、en に Download が入る。cache.includePois が無い"
+
+  - id: UT-6142
+    type: blackbox
+    title: "probeIcon は HEAD が拒まれたら GET の Content-Length(無ければ本文の長さ)と ETag を使い、そのセッションでは HEAD を試さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts"
+    design_ref: "detailed-design.md §49.3"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "アイコンの経路が a. HEAD 403・GET 200(Content-Length あり) b. HEAD 405・GET 200(Content-Length 無し) c. HEAD 200(Content-Length 無し)・GET 200 d. HEAD 200(Content-Length あり) e. HEAD 403・GET 403 f. HEAD 403・GET 404 g. HEAD 404。a〜c は 2 つ目のアイコンも probeIcon する"
+    expected: "a〜d は { size: 37, etag: '\"i\"' }。GET は a〜c で 1 回、d で 0 回。a〜c の 2 つ目は HEAD を出さない。要求はどれも認証の見出しを持つ。e は forbidden、f は notFound、g は GET を出さずに notFound"
+
+  - id: UT-6143
+    type: blackbox
+    title: "アイコンの probe の拒否・欠け・形の違いはそのアイコンだけを飛ばし、完了の行に飛ばした件数を置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/pin-job.ts"
+    design_ref: "detailed-design.md §49.3"
+    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    implemented: true
+    input: "POI を含める PIN。a. 種別のアイコン 4 つのうち probeIcon が forbidden・notFound・invalid を投げる 3 つと、取れる 1 つ b. probeIcon が network c. probeIcon が server d. 飛ばしの無いサイトで、前の skipped が 9"
+    expected: "a. 完了で reason は null、skipped が 3(戻りと PIN の行)、控えのアイコンと読んだアイコンは取れる 1 つだけ。b・c. 中断で skipped は 0 のまま。d. 完了で skipped が 0"
+
+  - id: UT-6144
+    type: blackbox
+    title: "台帳の行の skipped は書いて読み直せ、無い・形の違う古い行は 0"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/cache/pin-ledger.ts"
+    design_ref: "detailed-design.md §49.3"
+    spec_file: site-vantage/test/main/cache/pin-ledger.test.ts
+    implemented: true
+    input: "a. skipped 3 の行を serializeLedger → parseLedger b. skipped の無い行 c. -1 d. '3' を readPin e. newPin"
+    expected: "a は 3、b〜e は 0(行は捨てない)"
+
+  - id: UT-6145
+    type: blackbox
+    title: "完了の行の文言は飛ばした件数があれば「n 件取得できず」を添え、辞書は ja / en の両方に持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/cache-panel.ts"
+    design_ref: "detailed-design.md §49.6"
+    spec_file: site-vantage/test/renderer/app/cache-panel.test.ts
+    implemented: true
+    input: "完了の行で skipped が 34 と 0 の pinStatusText(キーと引数を出す偽の翻訳)、ja.json・en.json の cache.state.skipped"
+    expected: "34 は cache.state.done の後に cache.state.skipped(count 34)を添え、0 は添えない。ja は「({count} 件取得できず)」、en は「 ({count} not available)」"

@@ -591,3 +591,33 @@ test('FT-3004 実 IVION のサイト RVCテスト２で点の色・エッジの�
     await app?.cleanup();
   }
 });
+
+// 実 IVION のサイトごとのダウンロードの見本(機能設計 §49、FT-3103、2026-11-06 の不具合の確認)。読み取りだけ。パスワードの環境変数が無ければ skip する。
+// kke のアップロードした POI のアイコン(poi/image/…)は HEAD に 403 を返すので、GET の大きさで取ってダウンロードが完了で終わることを見る。
+test('FT-3103 実 IVION のサイト RVCテスト２を行のメニューからダウンロードすると完了で終わる', async () => {
+  test.setTimeout(30 * 60_000);
+  const account = kkeAccount();
+  test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
+  let app: AppHandle | null = null;
+  try {
+    app = await launchApp({ caseId: 'FT-3103', loopback: false });
+    await loginKke(app, account!);
+    const item = app.page.locator('li.item', { has: app.page.getByTestId('site-row').filter({ hasText: account!.site }) });
+    await item.click({ button: 'right' });
+    await item.getByTestId('site-download-download').click();
+    const badge = item.getByTestId('site-download');
+    const started = Date.now();
+    await expect.poll(async () => badge.getAttribute('data-state'), { timeout: 25 * 60_000, intervals: [2_000] }).toMatch(/^(done|diff|stopped|shortage)$/);
+    const state = await badge.getAttribute('data-state');
+    const title = (await badge.getAttribute('title')) ?? '';
+    const stats = await app.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { cacheStats(): Record<'cloud' | 'pano', { writes: number; usedBytes: number }> } }).__siteVantageTest.cacheStats());
+    console.log(`[FT-3103] state=${state} ${Math.round((Date.now() - started) / 1000)}s badge=${(await badge.innerText()).replace(/\s+/g, ' ')} title=${title} cloud=${stats.cloud.writes}件/${stats.cloud.usedBytes}B pano=${stats.pano.writes}件/${stats.pano.usedBytes}B`);
+    expect(state).toBe('done');
+    expect(stats.pano.writes).toBeGreaterThan(0);
+    await app.shot('download-done');
+    expect(await app.blocked()).toBe(0);
+    expect(await app.findLeaks(kkeSecrets(account!))).toEqual([]);
+  } finally {
+    await app?.cleanup();
+  }
+});

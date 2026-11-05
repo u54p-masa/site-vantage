@@ -99,6 +99,8 @@ export interface PinView {
   readonly estimateBytes: PerSide<number>;
   /** 最後に差分を確かめた(取得を終えた)時刻(ミリ秒)。 */
   readonly checkedAt: number | null;
+  /** 最後の取得で飛ばした(取得できなかった)件数(詳細設計 §49.3)。 */
+  readonly skipped: number;
   /** 中断・確認の失敗・空きの不足の理由。 */
   readonly reason: PinReason | null;
   /** 足りない側ごと。容量不足でなければ null。 */

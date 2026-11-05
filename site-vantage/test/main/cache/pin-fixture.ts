@@ -86,8 +86,8 @@ export function fakeSource(datasets: FakeDataset[]) {
     /** `${datasetId}|${path}` → 大きさと ETag(2D マップは prefixPath、.nvr は storagePath)。サイトの下のファイル(カラーの地図)は `site|${sitePath}`。 */
     files: new Map<string, FakeFile>(),
     apis: { site_model: enc('{"model":1}'), pois: enc('[]'), poi_types: enc('[]'), poi_type_groups: enc('[]') } as Record<ApiKind, Uint8Array | IvionError>,
-    /** 参照 → 大きさと ETag。null は他のオリジン(probeIcon が null)。 */
-    icons: new Map<string, FakeFile | null>(),
+    /** 参照 → 大きさと ETag。null は他のオリジン(probeIcon が null)、IvionError は probeIcon がそれを投げる。 */
+    icons: new Map<string, FakeFile | IvionError | null>(),
     datasetsBody: enc('[{"id":1}]'),
     /** 取得の差し替え(全長・ETag・失敗)。 */
     fetchHook: null as ((call: FetchCall, n: number) => Promise<Partial<FetchedRange> | void> | Partial<FetchedRange> | void) | null,
@@ -165,12 +165,13 @@ export function fakeSource(datasets: FakeDataset[]) {
       calls.iconProbes.push(ref);
       const f = state.icons.get(ref);
       if (f === undefined) throw new IvionError('notFound', { status: 404 });
+      if (f instanceof IvionError) throw f;
       return f === null ? null : { size: f.size, etag: f.etag };
     },
     readIcon: async (ref) => {
       calls.iconReads.push(ref);
       const f = state.icons.get(ref);
-      if (f == null) throw new IvionError('notFound');
+      if (f == null || f instanceof IvionError) throw new IvionError('notFound');
       return new Uint8Array(f.size).fill(7);
     },
     close: () => void calls.closed++,

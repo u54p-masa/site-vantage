@@ -26,6 +26,7 @@ const pin = (over: Partial<PinView> = {}): PinView => ({
   includePois: false,
   state: 'done',
   estimateBytes: { cloud: 60, pano: 40 },
+  skipped: 0,
   checkedAt: null,
   reason: null,
   shortage: null,
@@ -187,5 +188,17 @@ describe('UT-564 PIN の行の側ごとの大きさ: 取得中と中断は側ご
   it('1. 大きさの欄は取得中と中断で側ごとの進捗、他の状態は側ごとの見積もり', () => {
     for (const state of ['fetching', 'stopped'] as const) expect(pinSizeLine(t, pin({ state, progress }))).toBe(pinProgressText(t, { progress }));
     for (const state of ['done', 'diff', 'queued', 'shortage'] as const) expect(pinSizeLine(t, pin({ state, progress }))).toBe('cache.sizes{"cloud":"0.00","pano":"0.00"}');
+  });
+});
+
+describe('UT-6145 完了の行の文言は飛ばした件数があれば「n 件取得できず」を添え、辞書は ja / en の両方に持つ', () => {
+  it('a. 完了で skipped 34 は件数を添える、0 は添えない', () => {
+    expect(pinStatusText(t, pin({ state: 'done', checkedAt: null, skipped: 34 }))).toBe('cache.state.donecache.state.skipped{"count":34}');
+    expect(pinStatusText(t, pin({ state: 'done', checkedAt: null, skipped: 0 }))).toBe('cache.state.done');
+  });
+  it('b. 辞書の cache.state.skipped', () => {
+    const read = (lang: string) => JSON.parse(readFileSync(join(process.cwd(), `src/renderer/i18n/${lang}.json`), 'utf8')) as { cache: { state: Record<string, string> } };
+    expect(read('ja').cache.state['skipped']).toBe('({count} 件取得できず)');
+    expect(read('en').cache.state['skipped']).toBe(' ({count} not available)');
   });
 });

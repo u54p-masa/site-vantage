@@ -83,24 +83,24 @@
 | | 　35.6. 定数 (L114) | 0.2KB | 名前 | 値 | 置き場 | |
 | | 　35.7. 試験の分け方 (L121) | 1.0KB | 単位 | 対象 | 入力の作り方 | |
 | | 　35.8. 対応関係 (L132) | 0.2KB | 機能設計 | 本章 | |
-| [detailed-design/cache-download.md](detailed-design/cache-download.md) | (全体) | 10.7KB | 機能設計 §49 を実装の単位へ落とす。要件は §3.49(REQ-860〜REQ-864)。PIN… |
+| [detailed-design/cache-download.md](detailed-design/cache-download.md) | (全体) | 13.2KB | 機能設計 §49 を実装の単位へ落とす。要件は §3.49(REQ-860〜REQ-864)。PIN… |
 | | 49. サイトごとのダウンロード (L3) | 0.3KB |  |
-| | 　49.1. ファイル構成 (L7) | 1.5KB | ファイル | 新規 / 変更 | 中身 | |
-| | 　49.2. 共有の型と純関数(`cache-api.ts`) (L22) | 0.6KB | 名前 | 中身 | |
-| | 　49.3. main (L36) | 2.0KB | CacheService: |
-| | 　49.4. renderer のサービス(`cache.service.ts`) (L61) | 1.6KB | 名前 | 中身 | |
-| | 　49.5. renderer の部品 (L75) | 1.6KB | site-list.ts: |
-| | 　49.6. i18n (L88) | 1.3KB | キー | ja | en | |
-| | 　49.7. 試験の分け方 (L105) | 0.9KB | 単位 | 対象 | 入力の作り方 | |
-| | 　49.8. 対応関係 (L115) | 0.4KB | 機能設計 | 本章 | |
-| [detailed-design/cache.md](detailed-design/cache.md) | (全体) | 44.6KB | 上位は機能設計 §7。方式・状態遷移・画面・口の一覧はそちらが正で、ここには実装の契約と構造だけを書… |
+| | 　49.1. ファイル構成 (L7) | 1.9KB | ファイル | 新規 / 変更 | 中身 | |
+| | 　49.2. 共有の型と純関数(`cache-api.ts`) (L25) | 0.6KB | 名前 | 中身 | |
+| | 　49.3. main (L39) | 3.4KB | CacheService: |
+| | 　49.4. renderer のサービス(`cache.service.ts`) (L73) | 1.6KB | 名前 | 中身 | |
+| | 　49.5. renderer の部品 (L87) | 1.8KB | site-list.ts: |
+| | 　49.6. i18n (L101) | 1.4KB | キー | ja | en | |
+| | 　49.7. 試験の分け方 (L119) | 1.2KB | 単位 | 対象 | 入力の作り方 | |
+| | 　49.8. 対応関係 (L130) | 0.4KB | 機能設計 | 本章 | |
+| [detailed-design/cache.md](detailed-design/cache.md) | (全体) | 44.7KB | 上位は機能設計 §7。方式・状態遷移・画面・口の一覧はそちらが正で、ここには実装の契約と構造だけを書… |
 | | 8. ディスクキャッシュとサイトの PIN (L3) | 0.3KB |  |
 | | 　8.1. ファイル構成 (L7) | 4.6KB | 新規はメインの src/main/cache/ にまとめる。純関数・ファイルの I/O・仕事の段取り… |
 | | 　8.2. 保存形式 (L55) | 7.1KB | <userData/cache/ |
 | | 　8.3. 設定 (L129) | 0.7KB | settings.json(§2.1)に cacheLimits: {cloud, pano} を足… |
 | | 　8.4. IPC と結果 (L136) | 3.0KB | 口の一覧と役割は機能設計 §7.12。引数の検証は shared/cache-api.ts で、合わ… |
 | | 　8.5. 上限と追い出し (L174) | 1.6KB | 上限・使用量・追い出しは点群の側とパノラマ写真の側で別々に数える。2D マップ・API の応答・アイ… |
-| | 　8.6. 処理フロー (L184) | 9.4KB | readHierarchy・readNode の順序は次のとおり。版が null か、キャッシュが無… |
+| | 　8.6. 処理フロー (L184) | 9.6KB | readHierarchy・readNode の順序は次のとおり。版が null か、キャッシュが無… |
 | | 　8.7. なぜその構造か (L257) | 1.4KB | 判断 | 採らなかった案と理由 | |
 | | 　8.8. 単体試験の分け方と対応関係 (L269) | 1.4KB | 純関数(cache-key.ts・eviction.ts・dataset-version.ts・hi… |
 | | 　8.9. 既知の制約 (L286) | 0.6KB | 使用量は記録の大きさの合計で、ファイルシステムの端数と索引のファイルを含まないので、ディスクの実際の… |
@@ -498,19 +498,19 @@
 | | 　35.8. 書き込み中の記録との競合 (L94) | 0.7KB | 消す記録は開始の時点で索引に載っているものだけ。書き込みの途中のファイル(一時ファイルと置き換え先)… |
 | | 　35.9. i18n とテーマ (L101) | 0.2KB | 文言は cache.delete. の名前空間に ja / en で置く。 |
 | | 　35.10. 対応関係 (L106) | 0.2KB | 要件 | 本章 | |
-| [functional-design/cache-download.md](functional-design/cache-download.md) | (全体) | 9.9KB | 要件 §3.49(REQ-860〜REQ-864)を実現する。ダウンロードはサイトの PIN(§7.… |
+| [functional-design/cache-download.md](functional-design/cache-download.md) | (全体) | 11.0KB | 要件 §3.49(REQ-860〜REQ-864)を実現する。ダウンロードはサイトの PIN(§7.… |
 | | 49. サイトごとのダウンロード (L3) | 0.6KB |  |
 | | 　49.1. UI イメージ (L7) | 0.6KB | !サイトごとのダウンロードの UI イメージ |
-| | 　49.2. サイトの行の印 (L15) | 1.1KB | 行の印はそのサイトの PIN の状態(§7.7.4)で決める。PIN が無ければ印を出さない。 |
-| | 　49.3. 進みの行 (L34) | 0.9KB | サイトの節の見出しの下に、取得中・見積もり中・確認中・待機中の PIN があるときだけ 1 行を出す… |
-| | 　49.4. メニューの項目 (L42) | 1.4KB | PIN の状態 | 項目(上から) | 押せる条件 | |
-| | 　49.5. 開いていないサイトのダウンロード (L57) | 0.5KB | PIN の仕事は、もともと開いているサイトの表示のセッションを使わず、インスタンスのログインとサイト… |
-| | 　49.6. POI を必ず含める (L63) | 0.6KB | 新しい PIN は、行からも右パネルからも POI を含める(pois・poi_types・poi_… |
-| | 　49.7. 右パネルの言い方 (L68) | 1.2KB | 右パネルの「キャッシュ」の節(§7.10)の文言の「PIN」を「ダウンロード」に改める(en は "… |
-| | 　49.8. オフラインで全部の表示 (L85) | 1.2KB | ダウンロードを終えた(PIN が完了か差分あり)サイトを、IVION に接続できない状態で開いたとき… |
-| | 　49.9. IPC の口 (L100) | 0.8KB | §7.12 の表に次を加える。受け口の検証は §1.3 と同じ。 |
-| | 　49.10. i18n とテーマ (L111) | 0.4KB | 文言は cache.download. に ja / en で置き、§49.7 の改めは cache… |
-| | 　49.11. 対応関係 (L116) | 0.2KB | 要件 | 本章 | |
+| | 　49.2. サイトの行の印 (L15) | 1.5KB | 行の印はそのサイトの PIN の状態(§7.7.4)で決める。PIN が無ければ印を出さない。 |
+| | 　49.3. 進みの行 (L35) | 0.9KB | サイトの節の見出しの下に、取得中・見積もり中・確認中・待機中の PIN があるときだけ 1 行を出す… |
+| | 　49.4. メニューの項目 (L43) | 1.4KB | PIN の状態 | 項目(上から) | 押せる条件 | |
+| | 　49.5. 開いていないサイトのダウンロード (L58) | 0.5KB | PIN の仕事は、もともと開いているサイトの表示のセッションを使わず、インスタンスのログインとサイト… |
+| | 　49.6. POI を必ず含める (L64) | 1.2KB | 新しい PIN は、行からも右パネルからも POI を含める(pois・poi_types・poi_… |
+| | 　49.7. 右パネルの言い方 (L71) | 1.2KB | 右パネルの「キャッシュ」の節(§7.10)の文言の「PIN」を「ダウンロード」に改める(en は "… |
+| | 　49.8. オフラインで全部の表示 (L88) | 1.2KB | ダウンロードを終えた(PIN が完了か差分あり)サイトを、IVION に接続できない状態で開いたとき… |
+| | 　49.9. IPC の口 (L103) | 0.8KB | §7.12 の表に次を加える。受け口の検証は §1.3 と同じ。 |
+| | 　49.10. i18n とテーマ (L114) | 0.4KB | 文言は cache.download. に ja / en で置き、§49.7 の改めは cache… |
+| | 　49.11. 対応関係 (L119) | 0.2KB | 要件 | 本章 | |
 | [functional-design/cache.md](functional-design/cache.md) | (全体) | 46.3KB | 点群とパノラマ写真などのサイトのデータを、この PC のストレージに保存して使い回す。普段の表示で読… |
 | | 7. キャッシュ (L3) | 0.7KB |  |
 | | 　7.1. 方式の選択 (L7) | 3.8KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
@@ -1052,7 +1052,7 @@
 | [test-functional/bim.yml](test-functional/bim.yml) | 定義 | 18 | FT-1200 〜 FT-1217 |
 | [test-functional/cache-delete.yml](test-functional/cache-delete.yml) | 定義 | 3 | FT-2300 〜 FT-2302 |
 | [test-functional/cache-diff.yml](test-functional/cache-diff.yml) | 定義 | 10 | FT-217 〜 FT-226 |
-| [test-functional/cache-download.yml](test-functional/cache-download.yml) | 定義 | 3 | FT-3100 〜 FT-3102 |
+| [test-functional/cache-download.yml](test-functional/cache-download.yml) | 定義 | 4 | FT-3100 〜 FT-3103 |
 | [test-functional/cache-offline.yml](test-functional/cache-offline.yml) | 定義 | 14 | FT-240 〜 FT-253 |
 | [test-functional/cache.yml](test-functional/cache.yml) | 定義 | 17 | FT-200 〜 FT-216 |
 | [test-functional/cloud-settings.yml](test-functional/cloud-settings.yml) | 定義 | 5 | FT-3000 〜 FT-3004 |
@@ -1115,7 +1115,7 @@
 | [test-unit/bim-shared.yml](test-unit/bim-shared.yml) | 定義 | 28 | UT-2200 〜 UT-W1203 |
 | [test-unit/bim-store.yml](test-unit/bim-store.yml) | 定義 | 21 | UT-2260 〜 UT-W1222 |
 | [test-unit/cache-delete.yml](test-unit/cache-delete.yml) | 定義 | 11 | UT-4500 〜 UT-4550 |
-| [test-unit/cache-download.yml](test-unit/cache-download.yml) | 定義 | 15 | UT-6100 〜 UT-6141 |
+| [test-unit/cache-download.yml](test-unit/cache-download.yml) | 定義 | 19 | UT-6100 〜 UT-6145 |
 | [test-unit/cache-ipc.yml](test-unit/cache-ipc.yml) | 定義 | 29 | UT-520 〜 UT-W205 |
 | [test-unit/cache-offline.yml](test-unit/cache-offline.yml) | 定義 | 40 | UT-490 〜 UT-W217 |
 | [test-unit/cache-pin.yml](test-unit/cache-pin.yml) | 定義 | 30 | UT-470 〜 UT-W213 |

@@ -101,7 +101,7 @@ export function pinStatusText(t: Translate, pin: PinView): string {
     case 'fetching':
       return t('cache.state.fetching', { percent: donePercent(pin) });
     case 'done':
-      return (pin.checkedAt === null ? t('cache.state.done') : t('cache.state.doneAt', { time: hhmm(pin.checkedAt) })) + reason;
+      return (pin.checkedAt === null ? t('cache.state.done') : t('cache.state.doneAt', { time: hhmm(pin.checkedAt) })) + (pin.skipped > 0 ? t('cache.state.skipped', { count: pin.skipped }) : '') + reason;
     case 'diff': {
       const d = pin.diff;
       if (d === null) return t('cache.state.diffUnknown') + reason;
