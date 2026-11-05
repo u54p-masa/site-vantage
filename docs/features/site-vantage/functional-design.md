@@ -36,6 +36,7 @@ updated: 2026-11-05
 | 23. 左パネルの左ツールバー | [functional-design/left-toolbar.md](functional-design/left-toolbar.md) |
 | 28. Ubuntu 向けの実行形式 | [functional-design/linux-package.md](functional-design/linux-package.md) |
 | 26. 右パネルの POIツール | [functional-design/poi-tools.md](functional-design/poi-tools.md) |
+| 35. キャッシュのインスタンス単位・サイト単位の削除 | [functional-design/cache-delete.md](functional-design/cache-delete.md) |
 
 ## 1. アーキテクチャ設計
 

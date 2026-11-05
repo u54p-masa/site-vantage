@@ -34,7 +34,7 @@ import {
   parseSettingsPatch,
   parseVolumeSave,
 } from '../shared/bridge-api.ts';
-import { type CacheKind, type CacheView, isCacheKind, isPinHandle, isPinId } from '../shared/cache-api.ts';
+import { type CacheDeleteRequest, type CacheDeleteResult, type CacheKind, type CacheSiteUsage, type CacheView, isCacheKind, isPinHandle, isPinId, parseCacheDeleteRequest } from '../shared/cache-api.ts';
 import { type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, MEASURE_LIMITS, parseMeasurement } from '../shared/measure.ts';
 import type { CacheService } from './cache/cache-service.ts';
 import { POI_CHANNELS, type PoiCreate, type PoiDeleteResult, type PoiGroupTree, type PoiUpdate, type PoiWriteResult, parsePoiCreates, parsePoiIds, parsePoiUpdates } from '../shared/poi-api.ts';
@@ -112,6 +112,8 @@ export interface IpcHandlers {
   cacheCheck(pinId: string): Promise<void>;
   cacheCancelPin(pinId: string): Promise<void>;
   cacheUnpin(pinId: string): Promise<void>;
+  cacheUsage(): Promise<readonly CacheSiteUsage[]>;
+  cacheDeleteScope(request: CacheDeleteRequest): Promise<CacheDeleteResult>;
   volumeList(handle: number): VolumeList;
   volumeLoad(handle: number, id: string): VolumeLoaded;
   volumeSave(handle: number, request: VolumeSaveRequest): VolumeSaved;
@@ -245,6 +247,13 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
   handle(CHANNELS.cacheCheck, (id) => handlers.cacheCheck(pinId(id)));
   handle(CHANNELS.cacheCancelPin, (id) => handlers.cacheCancelPin(pinId(id)));
   handle(CHANNELS.cacheUnpin, (id) => handlers.cacheUnpin(pinId(id)));
+  // インスタンス単位・サイト単位の削除(詳細設計 §35.2)。
+  handle(CHANNELS.cacheUsage, () => handlers.cacheUsage());
+  handle(CHANNELS.cacheDeleteScope, (v) => {
+    const request = parseCacheDeleteRequest(v);
+    if (request === null) throw badArgument();
+    return handlers.cacheDeleteScope(request);
+  });
   // 体積の記録(詳細設計 §11.10)。ID はメインが発番した記録の ID で、パスはメインが決める。
   const recordId = (v: unknown): string => {
     if (!isNonEmptyString(v) || v.length > 64) throw badArgument();
@@ -907,13 +916,27 @@ export class Backend implements IpcHandlers, SiteScopes {
   async cacheUnpin(pinId: string): Promise<void> {
     const pin = this.#deps.cache.pin(pinId);
     await this.#deps.cache.unpin(pinId);
-    // キャッシュから開いているサイトの PIN を解除したら閉じる(詳細設計 §8.10.4)。
-    if (pin !== undefined && this.#session?.offline === true && this.#selectedId === pin.instanceId && this.#session.siteId === pin.siteId) {
-      this.siteClose();
-      const client = this.#connections.get(pin.instanceId)?.client;
-      const reason = this.#reasonOf(pin.instanceId);
-      this.#deps.sendConnectivity?.({ instanceId: pin.instanceId, connectivity: reason === null ? 'online' : 'offline', reason, lastOnlineAt: client?.lastOnlineAt ?? null, closedSiteId: pin.siteId });
-    }
+    if (pin !== undefined) this.#closeIfOfflinePinGone(pin.instanceId, pin.siteId);
+  }
+
+  /** キャッシュから開いているサイトの PIN が無くなったら閉じる(詳細設計 §8.10.4・§35.3)。 */
+  #closeIfOfflinePinGone(instanceId: string, siteId: number): void {
+    if (this.#session?.offline !== true || this.#selectedId !== instanceId || this.#session.siteId !== siteId) return;
+    this.siteClose();
+    const client = this.#connections.get(instanceId)?.client;
+    const reason = this.#reasonOf(instanceId);
+    this.#deps.sendConnectivity?.({ instanceId, connectivity: reason === null ? 'online' : 'offline', reason, lastOnlineAt: client?.lastOnlineAt ?? null, closedSiteId: siteId });
+  }
+
+  cacheUsage(): Promise<readonly CacheSiteUsage[]> {
+    return this.#deps.cache.siteUsage();
+  }
+
+  /** インスタンス単位・サイト単位の削除(詳細設計 §35.3)。PIN の行を除いたら、オフラインで開いているそのサイトを閉じる。 */
+  async cacheDeleteScope(request: CacheDeleteRequest): Promise<CacheDeleteResult> {
+    const { removedPinRecords, ...result } = await this.#deps.cache.deleteScope(request);
+    for (const pin of removedPinRecords) this.#closeIfOfflinePinGone(pin.instanceId, pin.siteId);
+    return result;
   }
 
   /** 試験の口: キャッシュの数(詳細設計 §8.4.3)。 */

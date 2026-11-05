@@ -2,6 +2,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { PoiService } from '../services/poi.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
+import { CacheDeleteDialog } from './cache-delete-dialog.ts';
 import { ConfirmDialog } from './confirm-dialog.ts';
 import { InstanceAddDialog } from './instance-add-dialog.ts';
 import { LeftPanel } from './left-panel.ts';
@@ -18,7 +19,7 @@ import { Viewport } from './viewport.ts';
 @Component({
   selector: 'sv-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TopBar, NoticeBar, LeftToolbar, LeftPanel, Viewport, RightPanel, RightToolbar, ConfirmDialog, InstanceAddDialog],
+  imports: [TopBar, NoticeBar, LeftToolbar, LeftPanel, Viewport, RightPanel, RightToolbar, ConfirmDialog, InstanceAddDialog, CacheDeleteDialog],
   host: { '(window:resize)': 'windowWidth.set(windowInnerWidth())' },
   template: `
     <sv-top-bar />
@@ -42,6 +43,7 @@ import { Viewport } from './viewport.ts';
     </div>
     <sv-instance-add-dialog />
     <sv-confirm-dialog />
+    <sv-cache-delete-dialog />
   `,
   styles: `
     :host { display: flex; flex-direction: column; height: 100%; min-height: 0; }

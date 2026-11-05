@@ -40,5 +40,6 @@ meta:
     - test-functional/left-toolbar.yml   # 左パネルの左ツールバー、正常系(FT-1800〜FT-1849)
     - test-functional/package-linux.yml  # Ubuntu 向けの実行形式(AppImage・.deb)、正常系(FT-1980〜FT-1989)
     - test-functional/poi-tools.yml  # 右パネルの POIツール、正常系(FT-1900〜FT-1949)
+    - test-functional/cache-delete.yml  # キャッシュのインスタンス単位・サイト単位の削除、正常系の基本(FT-2300〜FT-2349)
 
 cases: []

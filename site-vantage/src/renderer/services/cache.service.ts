@@ -1,11 +1,11 @@
 // キャッシュと PIN の写しの signal と操作の呼び出し(詳細設計 §8.1、機能設計 §7.10・§7.11)。判断はメインが持ち、ここは写しと並べ替えと知らせだけ。
 import { computed, signal } from '@angular/core';
 import type { SiteVantageBridge } from '../../shared/bridge-api.ts';
-import { CACHE_KINDS, GB_BYTES, type CacheKind, type CacheView, type PinState, type PinView, type WriteFailure } from '../../shared/cache-api.ts';
+import { CACHE_KINDS, GB_BYTES, type CacheDeleteRequest, type CacheDeleteResult, type CacheKind, type CacheScope, type CacheSiteUsage, type CacheView, type PinState, type PinView, type WriteFailure, scopeUsage } from '../../shared/cache-api.ts';
 import type { Result } from '../../shared/result.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
 
-export type CacheBridge = Pick<SiteVantageBridge, 'cacheGet' | 'cacheClear' | 'cachePin' | 'cacheResume' | 'cacheCheck' | 'cacheCancelPin' | 'cacheUnpin' | 'onCacheChanged'>;
+export type CacheBridge = Pick<SiteVantageBridge, 'cacheGet' | 'cacheClear' | 'cachePin' | 'cacheResume' | 'cacheCheck' | 'cacheCancelPin' | 'cacheUnpin' | 'cacheUsage' | 'cacheDeleteScope' | 'onCacheChanged'>;
 
 /** 進行中の状態(一覧の先に並べる)。 */
 export const ACTIVE_PIN_STATES: readonly PinState[] = ['queued', 'estimating', 'fetching', 'checking'];
@@ -33,13 +33,57 @@ export function donePercent(pin: Pick<PinView, 'estimateBytes' | 'progress'>): n
   return Math.min(100, Math.floor((pin.progress.doneBytes / total) * 100));
 }
 
+/** 行の大きさを読み直す最短の間隔(機能設計 §35.3)。 */
+export const CACHE_USAGE_INTERVAL_MS = 1_000;
+
+/** 行に出すキャッシュの大きさ(機能設計 §35.1)。0 は null(出さない)、1 MB 未満は <1 MB、1 GB 未満は MB の整数、それ以上は GB の小数 2 桁。 */
+export function formatCacheSize(bytes: number): string | null {
+  if (!(bytes > 0)) return null;
+  if (bytes < 1_000_000) return '<1 MB';
+  if (bytes < GB_BYTES) return `${Math.floor(bytes / 1_000_000)} MB`;
+  return `${formatGb(bytes)} GB`;
+}
+
+/** 削除の確認の対象(名前は表示だけに使う)。 */
+export interface CacheDeleteTarget extends CacheScope {
+  readonly instanceName: string;
+  readonly siteName: string | null;
+}
+
+/** 確認のダイアログに出す値(機能設計 §35.4)。 */
+export interface CacheDeleteSummary {
+  /** 消える大きさ(keepPins なら PIN していない記録だけ)。 */
+  readonly deleteBytes: number;
+  readonly pinCount: number;
+  readonly pinBytes: number;
+}
+
+export function deleteSummary(usage: readonly CacheSiteUsage[], pins: readonly Pick<PinView, 'instanceId' | 'siteId'>[], scope: CacheScope, keepPins: boolean): CacheDeleteSummary {
+  const u = scopeUsage(usage, scope);
+  const pinCount = pins.filter((p) => p.instanceId === scope.instanceId && (scope.siteId === null || p.siteId === scope.siteId)).length;
+  return { deleteBytes: keepPins ? u.usedBytes - u.pinnedBytes : u.usedBytes, pinCount, pinBytes: u.pinnedBytes };
+}
+
+/** 消すと閉じるサイトがあるか: PIN を消し、オフラインで(PIN から)開いているサイトが対象に入る(機能設計 §35.6)。 */
+export function closesOfflineSite(args: { readonly scope: CacheScope; readonly keepPins: boolean; readonly offlineOpen: { readonly instanceId: string; readonly siteId: number } | null; readonly pins: readonly Pick<PinView, 'instanceId' | 'siteId'>[] }): boolean {
+  const o = args.offlineOpen;
+  if (args.keepPins || o === null || o.instanceId !== args.scope.instanceId || (args.scope.siteId !== null && args.scope.siteId !== o.siteId)) return false;
+  return args.pins.some((p) => p.instanceId === o.instanceId && p.siteId === o.siteId);
+}
+
 export class CacheService {
   readonly #bridge: CacheBridge;
   readonly #notices: NoticeService;
   readonly view = signal<CacheView | null>(null);
   /** 並べ替えた PIN の行(サイト単位で 1 行)。 */
   readonly pins = computed<readonly PinView[]>(() => sortPins(this.view()?.pins ?? []));
+  /** サイトごとの大きさ(cache:usage の写し)。 */
+  readonly usage = signal<readonly CacheSiteUsage[]>([]);
+  /** 確認のダイアログの対象(開いていなければ null)。 */
+  readonly deleteTarget = signal<CacheDeleteTarget | null>(null);
   #off: (() => void) | null = null;
+  #usageTimer: ReturnType<typeof setTimeout> | null = null;
+  #usageAgain = false;
   readonly #lastFailure: Record<CacheKind, WriteFailure | null> = { cloud: null, pano: null };
   readonly #indexReported: Record<CacheKind, boolean> = { cloud: false, pano: false };
 
@@ -53,16 +97,54 @@ export class CacheService {
     this.#off ??= this.#bridge.onCacheChanged((view) => this.apply(view));
     const result = await this.#bridge.cacheGet();
     if (result.ok) this.apply(result.value);
+    await this.refreshUsage();
   }
 
   dispose(): void {
     this.#off?.();
     this.#off = null;
+    if (this.#usageTimer !== null) clearTimeout(this.#usageTimer);
+    this.#usageTimer = null;
+  }
+
+  /** cache:usage を読み直す。 */
+  async refreshUsage(): Promise<void> {
+    const result = await this.#bridge.cacheUsage();
+    if (result.ok) this.usage.set(result.value);
+  }
+
+  /** cache:changed を受けたら 1 秒に 1 回まで読み直す(間に来た分は最後に 1 回)。 */
+  #scheduleUsage(): void {
+    if (this.#usageTimer !== null) {
+      this.#usageAgain = true;
+      return;
+    }
+    void this.refreshUsage();
+    this.#usageTimer = setTimeout(() => {
+      this.#usageTimer = null;
+      if (this.#usageAgain) {
+        this.#usageAgain = false;
+        this.#scheduleUsage();
+      }
+    }, CACHE_USAGE_INTERVAL_MS);
+  }
+
+  /** その対象の大きさ(siteId が null ならインスタンス全体)。 */
+  sizeOf(scope: CacheScope): number {
+    return scopeUsage(this.usage(), scope).usedBytes;
+  }
+
+  /** インスタンス単位・サイト単位の削除。終わったら大きさを読み直す。 */
+  async deleteScope(request: CacheDeleteRequest): Promise<Result<CacheDeleteResult>> {
+    const result = await this.#bridge.cacheDeleteScope(request);
+    await this.refreshUsage();
+    return result;
   }
 
   /** メインの値を写し、書き込みの失敗と索引の作り直しを上端の帯へ知らせる(変わった時点で 1 回)。 */
   apply(view: CacheView): void {
     this.view.set(view);
+    if (this.#off !== null) this.#scheduleUsage();
     for (const kind of CACHE_KINDS) {
       const k = view[kind];
       if (k.writeFailure !== this.#lastFailure[kind]) {

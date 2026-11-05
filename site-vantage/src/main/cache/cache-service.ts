@@ -2,7 +2,7 @@
 import { randomUUID, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import type { AppSettings, SettingsPatch } from '../../shared/bridge-api.ts';
-import { CACHE_CHANGED_INTERVAL_MS, type CacheKind, type CacheKindView, type CacheView, GB_BYTES, OFFLINE_OPENABLE_STATES, type PinView, gbToBytes } from '../../shared/cache-api.ts';
+import { CACHE_CHANGED_INTERVAL_MS, type CacheDeleteRequest, type CacheDeleteResult, type CacheDeleting, type CacheKind, type CacheKindView, type CacheSiteUsage, type CacheView, GB_BYTES, OFFLINE_OPENABLE_STATES, type PinView, gbToBytes } from '../../shared/cache-api.ts';
 import { IvionError } from '../ivion-client.ts';
 import { safeLog } from '../safe-log.ts';
 import type { OfflineDatasetRow, OfflineStore, PinSource } from '../site-session.ts';
@@ -68,6 +68,8 @@ export class CacheService {
   #ledgerTimer: ReturnType<typeof setTimeout> | null = null;
   #ledgerWriting: Promise<void> | null = null;
   #closed = false;
+  /** 進行中のインスタンス単位・サイト単位の削除(詳細設計 §35.3)。 */
+  #deleting: CacheDeleting | null = null;
   readonly #autoChecks = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(deps: CacheServiceDeps) {
@@ -202,7 +204,7 @@ export class CacheService {
       const usage = cache?.usage() ?? { usedBytes: 0, pinnedUsedBytes: 0, pinnedEstimateBytes: this.#pinned(kind) };
       return { limitGb: limits[kind], ...usage, writeFailure: cache?.writeFailure ?? null, indexReset: cache?.indexReset ?? false };
     };
-    return { cloud: side('cloud'), pano: side('pano'), pins: this.#pins.map((p) => this.#pinView(p)) };
+    return { cloud: side('cloud'), pano: side('pano'), pins: this.#pins.map((p) => this.#pinView(p)), deleting: this.#deleting };
   }
 
   #pinView(p: PinRecord): PinView {
@@ -387,6 +389,76 @@ export class CacheService {
     await this.#cache('cloud').removeInstance(instanceId);
     await this.#cache('pano').removeInstance(instanceId);
     this.#pinChanged();
+  }
+
+  // ---- インスタンス単位・サイト単位の削除(詳細設計 §35.3、機能設計 §35) ----
+
+  /** cache:usage: サイトごとの大きさ(両側の和。0 のサイトは載せない)。 */
+  async siteUsage(): Promise<CacheSiteUsage[]> {
+    await this.ready;
+    const rows = new Map<string, { instanceId: string; siteId: number; usedBytes: number; pinnedBytes: number }>();
+    for (const side of ['cloud', 'pano'] as const) {
+      for (const [id, r] of this.#cache(side).siteUsage()) {
+        const row = rows.get(id);
+        if (row === undefined) rows.set(id, { ...r });
+        else {
+          row.usedBytes += r.usedBytes;
+          row.pinnedBytes += r.pinnedBytes;
+        }
+      }
+    }
+    return [...rows.values()].filter((r) => r.usedBytes > 0);
+  }
+
+  /** 進行中の削除があるか。 */
+  get deleting(): CacheDeleting | null {
+    return this.#deleting;
+  }
+
+  /**
+   * cache:delete-scope。keepPins が偽なら対象の PIN の仕事を列から外して止め、台帳の行を除いてから(インスタンスの削除と同じ順)、両側の対象の記録を消す。
+   * 進行中の削除があれば busy。戻りの removedPins は台帳から除いた PIN の行(Backend がオフラインで開いているサイトを閉じるのに使う)。
+   */
+  async deleteScope(req: CacheDeleteRequest): Promise<CacheDeleteResult & { readonly removedPinRecords: readonly PinRecord[] }> {
+    await this.ready;
+    if (this.#deleting !== null) throw new IvionError('busy');
+    const scope = { instanceId: req.instanceId, siteId: req.siteId };
+    const inScope = (p: PinRecord): boolean => p.instanceId === scope.instanceId && (scope.siteId === null || p.siteId === scope.siteId);
+    const total = (['cloud', 'pano'] as const).reduce((sum, side) => sum + this.#cache(side).scopeEntries(scope, req.keepPins).reduce((s, e) => s + e.entry.length, 0), 0);
+    this.#deleting = { ...scope, doneBytes: 0, totalBytes: total };
+    this.#notify();
+    let removed: PinRecord[] = [];
+    let bytes = 0;
+    let count = 0;
+    try {
+      if (!req.keepPins) {
+        removed = this.#pins.filter(inScope);
+        const ids = new Set(removed.map((p) => p.id));
+        this.#dequeue((q) => ids.has(q.pinId));
+        if (this.#running !== null && ids.has(this.#running.pinId)) this.#running.controller.abort();
+        this.#pins = this.#pins.filter((p) => !ids.has(p.id));
+        if (ids.size > 0) this.#scheduleLedger();
+      }
+      for (const side of ['cloud', 'pano'] as const) {
+        const r = await this.#cache(side).removeScope(scope, req.keepPins, (n) => {
+          const d = this.#deleting;
+          if (d !== null) this.#deleting = { ...d, doneBytes: d.doneBytes + n };
+          this.#notify();
+        });
+        bytes += r.bytes;
+        count += r.count;
+      }
+      // PIN の所属を外した後に残った所属(書いている間に付いたもの)は台帳に無いので外す。
+      if (removed.length > 0) {
+        const known = new Set(this.#pins.map((p) => p.id));
+        this.#cache('cloud').dropUnknownPins(known);
+        this.#cache('pano').dropUnknownPins(known);
+      }
+    } finally {
+      this.#deleting = null;
+      this.#notify();
+    }
+    return { deletedBytes: bytes, deletedCount: count, removedPins: removed.length, removedPinRecords: removed };
   }
 
   /** ログアウト・更新の拒否・オフライン: そのインスタンスの仕事を止めて中断にする(記録と行は残す)。 */

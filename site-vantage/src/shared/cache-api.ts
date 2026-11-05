@@ -113,6 +113,89 @@ export interface CacheView {
   readonly cloud: CacheKindView;
   readonly pano: CacheKindView;
   readonly pins: readonly PinView[];
+  /** 進行中のインスタンス単位・サイト単位の削除(機能設計 §35.7)。無ければ null(前の版の値は省く)。 */
+  readonly deleting?: CacheDeleting | null;
+}
+
+// ---- インスタンス単位・サイト単位の削除(詳細設計 §35.2、機能設計 §35) ----
+
+/** 削除の対象。siteId が null ならインスタンス全体。 */
+export interface CacheScope {
+  readonly instanceId: string;
+  readonly siteId: number | null;
+}
+
+/** cache:usage の 1 行(サイトごと。両側の和)。 */
+export interface CacheSiteUsage {
+  readonly instanceId: string;
+  readonly siteId: number;
+  readonly usedBytes: number;
+  /** うち PIN の所属を持つ記録の大きさ。 */
+  readonly pinnedBytes: number;
+}
+
+/** cache:delete-scope の引数。keepPins が真なら PIN の所属を持つ記録と PIN の行を残す。 */
+export interface CacheDeleteRequest extends CacheScope {
+  readonly keepPins: boolean;
+}
+
+/** cache:delete-scope の戻り。 */
+export interface CacheDeleteResult {
+  readonly deletedBytes: number;
+  readonly deletedCount: number;
+  /** 台帳から除いた PIN の数(keepPins なら 0)。 */
+  readonly removedPins: number;
+}
+
+/** 進行中の削除(cache:changed で送る)。 */
+export interface CacheDeleting extends CacheScope {
+  readonly doneBytes: number;
+  readonly totalBytes: number;
+}
+
+/** インスタンスの ID の長さの上限(口の検査)。 */
+export const MAX_SCOPE_INSTANCE_ID_LENGTH = 128;
+
+/** cache:delete-scope の引数の検査。形が違えば null。インスタンスの ID は空でなく | を含まない文字列(キーの区切りと混ざらない)。 */
+export function parseCacheDeleteRequest(v: unknown): CacheDeleteRequest | null {
+  if (!isRecord(v)) return null;
+  const { instanceId, siteId, keepPins } = v;
+  if (typeof instanceId !== 'string' || instanceId === '' || instanceId.length > MAX_SCOPE_INSTANCE_ID_LENGTH || instanceId.includes('|')) return null;
+  if (siteId !== null && !(typeof siteId === 'number' && Number.isSafeInteger(siteId) && siteId >= 0)) return null;
+  if (typeof keepPins !== 'boolean') return null;
+  return { instanceId, siteId, keepPins };
+}
+
+/** 索引のキーの文字列のインスタンスとサイト(5 種類とも 2 つ目と 3 つ目の要素。詳細設計 §8.2.1)。読めなければ null。 */
+export function scopeOfKey(text: string): { readonly instanceId: string; readonly siteId: number } | null {
+  const a = text.indexOf('|');
+  if (a < 0) return null;
+  const b = text.indexOf('|', a + 1);
+  if (b < 0) return null;
+  const c = text.indexOf('|', b + 1);
+  const instanceId = text.slice(a + 1, b);
+  const site = text.slice(b + 1, c < 0 ? undefined : c);
+  if (instanceId === '' || !/^\d+$/.test(site)) return null;
+  const siteId = Number(site);
+  return Number.isSafeInteger(siteId) ? { instanceId, siteId } : null;
+}
+
+/** キーがその対象に入るか。 */
+export function keyInScope(text: string, scope: CacheScope): boolean {
+  const s = scopeOfKey(text);
+  return s !== null && s.instanceId === scope.instanceId && (scope.siteId === null || s.siteId === scope.siteId);
+}
+
+/** 対象の大きさ(サイトごとの行の和)。 */
+export function scopeUsage(rows: readonly CacheSiteUsage[], scope: CacheScope): { readonly usedBytes: number; readonly pinnedBytes: number } {
+  let usedBytes = 0;
+  let pinnedBytes = 0;
+  for (const r of rows) {
+    if (r.instanceId !== scope.instanceId || (scope.siteId !== null && r.siteId !== scope.siteId)) continue;
+    usedBytes += r.usedBytes;
+    pinnedBytes += r.pinnedBytes;
+  }
+  return { usedBytes, pinnedBytes };
 }
 
 /** PIN の操作の状態の組(機能設計 §7.7.4)。 */

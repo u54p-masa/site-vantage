@@ -269,7 +269,23 @@
       "pano": "パノラマ {done} / {total} GB・{doneCount} / {totalCount} 枚",
       "separator": "・"
     },
-    "reasonResponse": "IVION の応答が大きすぎる"
+    "reasonResponse": "IVION の応答が大きすぎる",
+    "delete": {
+      "menu": "キャッシュを削除",
+      "title": "キャッシュを削除",
+      "targetInstance": "対象: {instance} のすべてのサイト",
+      "targetSite": "対象: {site}({instance})",
+      "size": "消える大きさ: {size}",
+      "pins": "PIN したサイト {count} 件・{size}",
+      "keepPins": "PIN した記録を残す",
+      "closesOffline": "オフラインで開いているサイトを閉じます。",
+      "keepsUserData": "プレート・AI のラベル・3D モデル・計測などのデータは消えません。",
+      "confirm": "削除",
+      "progress": "削除中 {done} / {total}",
+      "done": "{size} を削除しました。",
+      "failed": "削除できませんでした。{reason}",
+      "close": "閉じる"
+    }
   },
   "offline": {
     "badge": "オフライン",
