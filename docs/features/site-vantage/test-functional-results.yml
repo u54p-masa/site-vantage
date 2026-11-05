@@ -330,10 +330,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "D10 の hierarchy.bin の 206 が 2 本、r0 の octree.bin の 206 がちょうど 1 本、view-failed 無し、表示 9,000、N(赤) 14,625。SwiftShader → common_causes[0]。"
-  FT-400:
-    status: pass
-    date: '2026-11-03'
-    note: "入れる前 toggle 有効・切、reset 無効、cropping 無し。入れると box 中心 (28,8,8)・辺 (56,16,16)・yaw 0、corner 8・face 6・axis 3、「クロップ中」が view-drawn の右、表示 18,000、N(赤) 14,657・N(緑) 14,458。crops は F1・101 の 1 行で box と同じ。切ると cropping 無し・box null・reset 無効・crops 空・N(緑) 14,856。SwiftShader → common_causes[0]"
+  FT-400: {status: pass, date: '2026-11-05', note: "e2e/ft-crop.spec.ts で再 pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。クロップのオービットにした後も box 中心 (28,8,8)・辺 (56,16,16)、corner 8・face 6・axis 3・arc 1、表示 18,000、crops の行と切った後の空を確かめた。"}
   FT-401:
     status: pass
     date: '2026-11-03'
@@ -359,7 +356,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "arc は見回し無しで 1 つ。右へ 80px で yaw 0→1.255、中心・辺は不変、crops の yaw も同じ。回した後の axis:x の 60px で中心が箱の x 軸に沿って 7.27 m 動き、直交成分は 1e-15。"
-  FT-408: {status: untested}
+  FT-408: {status: pass, date: '2026-11-05', note: "e2e/ft-crop.spec.ts で pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。左・Shift + 左・右・ホイールの D が 11.45・11.34・11.04・8.03、W は 0(クロップ中は移動のキーを受けない)。どの操作の後も box と crops は B0 のまま。"}
   FT-409:
     status: pass
     date: '2026-11-03'
@@ -394,10 +391,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "起動して notice-bar 無し。Alpha は toggle 切・cropping 無し・表示 18,000。Beta は toggle 入り・box が書いた箱 (8,8,8)/(8,8,8)。theme で書かせた後の crops は F1・102 の 1 行だけ。"
-  FT-419:
-    status: pass
-    date: '2026-11-03'
-    note: "縮める前の B(赤) と、ホイール 3 段・右へ 100px の後の view-fit の B(赤) が同じ (13,334,320,307)。loseContext から restoreContext の後、box は縮めた箱のまま、cropping あり、N(赤) 14,028、N(緑) 0。SwiftShader → common_causes[0]"
+  FT-419: {status: pass, date: '2026-11-05', note: "e2e/ft-crop.spec.ts で再 pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。クロップのオービットで全体を表示した後の B(赤) が縮める前と同じ (123,221,216,208)。loseContext の後も箱は縮めたまま、N(緑) 0。"}
   FT-420: {status: untested}
   FT-421: {status: untested}
   FT-422:
@@ -413,4 +407,9 @@ results:
   FT-2301: {status: pass, date: '2026-11-05', note: "e2e/cache-delete.spec.ts で pass(worktree sv-cachedel、origin/site-vantage を取り込んだ後のコミット b55109b6c)。既定(PIN を残す)では pin-row が done のまま残り Beta の大きさだけが消えた。外して消すと pin-row 0 件・pano.usedBytes 0。"}
   FT-2400: {status: pass, date: '2026-11-05', note: "e2e/pano-map.spec.ts で pass(worktree sv-mapfast、コミット c58ab94a5)。範囲の要求 6(目次 1・タイル 5)で 21 ノードのうち 4 枚を描き、読んだのは 5,316 / 17,180 バイト。全体を読む要求は無し。拡大で要求が増え pending 0 に戻った。地図の見本・グリッドマップへ戻す見本も pass。"}
   FT-2401: {status: pass, date: '2026-11-05', note: "e2e/kke.spec.ts で 3 回 pass(worktree sv-mapfast、コミット c58ab94a5)。サイトの行を押してから最初のタイルまで 0.75・1.0・1.5 秒(改修前は 10.8〜17.3 秒)。"}
+  FT-2900: {status: pass, date: '2026-11-05', note: "e2e/crop-view.spec.ts で pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。入れる前後で視点の位置・方位・仰角が同じ(-45°・方位 90)、赤の外接矩形の左端が 3px ずれただけ(箱の線の分)。オービットの注視点 (28, 8, 8)・距離 60.40。左ドラッグで方位 90→48.6、注視点と距離は同じ。クロップ中の W で位置不変、切ると一人称で W で動いた。"}
+  FT-2901: {status: pass, date: '2026-11-05', note: "e2e/crop-view.spec.ts で pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。入れる前の shown [1,2,3]、face:x+ を 6 割まで引いて x の上端 57.2 で [1,2]、リセットで [1,2,3]。"}
+  FT-2902: {status: pass, date: '2026-11-05', note: "e2e/crop-view.spec.ts で pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。トップ・ボトム・サイド・バードの仰角 −89.9・89.9・0・−45、注視点はどれも箱の中心 (28, 8, 8)、距離 60.40 を保つ。D は 6.10・3.63・11.83・6.09。"}
+  FT-2903: {status: pass, date: '2026-11-05', note: "e2e/crop-view.spec.ts で pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。地図棟で 4 つとも有効、バードの後も一人称で仰角 −45°。パノラマの表示の間は 4 つとも無効。title と aria-label が ja / en で一致し期待の名前。"}
+  FT-423: {status: pass, date: '2026-11-05', note: "e2e/ft-crop.spec.ts で pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。押す前は有効で aria-pressed false、押すと「クロップ中」・true・crop-toggle 入、もう一度で戻る。"}
   FT-2600: {status: pass, date: '2026-11-05', note: "e2e/poi-tree.spec.ts で pass(worktree sv-poiicon、コミット be039eb0d)。t601・t602・t603・t605(POI 0 件)・t606(icon が null)の 5 行がすべて img、種類なしは既定の丸。偽 IVION に hose.png と generic_poi.png の要求が来た。本物の kke(RVCテスト２)でも木の 55 行すべてが絵になった。"}

@@ -1,0 +1,83 @@
+# test-functional.yml の分割パーツ(クロップ中の視点と向きのボタン。FT-2900〜FT-2909)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。口 C・手順 C は §2.8、口 D は §2.13(view を足した。詳細設計 §45.8)、地図棟と口 V は §2.12。cleanup はすべて §2.6。
+# 正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/crop-view.spec.ts。仰角・距離・中心の求め方の細部は単体試験(test-unit/crop-orient.yml)が持つ。
+
+cases:
+  - id: FT-2900
+    title: クロップを入れても画面は動かずオービットになり、取っ手の外の左ドラッグで回り、切ると一人称へ戻る
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1240"
+    design_ref: "functional-design.md §45.2"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "口 D の orbit と view を読み、canvas を採る。"
+      - "手順 C。口 D の orbit と view を読み、canvas を採る。クロップ中の canvas を撮って残す。"
+      - "どの取っ手からも 40px 以上離れた canvas の点で、左ドラッグで右へ 100px。口 D と口 C を読む。"
+      - "canvas を押してフォーカスし、W を 1 秒押す。口 D の view を読む。"
+      - "crop-toggle を切る。口 D を読む。W を 1 秒押して口 D の view を読む。"
+    expected:
+      - "入れる前は orbit が null(一人称)。"
+      - "入れた後は orbit が null でなく、view の位置・方位・仰角が入れる前と同じ(位置 ±0.01 m・角 ±0.01°)。canvas が入れる前と比べて点の描き方以外で動いていない(赤・緑の画素の重心が ±2px)。"
+      - "左ドラッグの後は orbit の注視点が同じ(±0.01 m)で方位が変わり、view の位置が注視点から同じ距離(±0.01 m)にある。口 C の box は手順 C の B0 と同じ。"
+      - "クロップ中の W では view の位置が変わらない(±0.01 m)。"
+      - "切ると orbit が null(一人称)に戻り、W で view の位置が変わる。"
+    cleanup: "§2.6"
+
+  - id: FT-2901
+    title: クロップ中は箱の外のロケーションマーカーを 3D 表示に出さず、箱を広げると出る
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1241"
+    design_ref: "functional-design.md §45.4"
+    precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。"
+    steps:
+      - "口 V の shown を読む。"
+      - "手順 C。face:x+ を 6 割の所まで D。口 C の box と口 V の shown を読む。"
+      - "crop-reset を押す。口 V の shown を読む。"
+    expected:
+      - "入れる前の shown にパノラマ 1・2・3 の 3 つがある。"
+      - "縮めた箱の x の上端が 59 より小さく 56 より大きいとき、shown にパノラマ 3 が無く、パノラマ 1・2 はある。"
+      - "リセットの後の shown に 3 つがそろう。"
+    cleanup: "§2.6"
+
+  - id: FT-2902
+    title: クロップ中にトップ・ボトム・サイド・バードを押すと、箱の中心を向いて仰角が替わり距離を保つ
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1242"
+    design_ref: "functional-design.md §45.3"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
+    steps:
+      - "口 D の view を読み、箱の中心との距離 d0 を控える。"
+      - "view-orient-top を押す。口 D の orbit・view を読み、canvas を撮って残す。"
+      - "view-orient-bottom・view-orient-side・view-orient-bird を順に押し、各回で同じものを読んで撮る。"
+    expected:
+      - "トップ・ボトム・サイド・バードの view の仰角がそれぞれ −89.9°・+89.9°・0°・−45°(±0.01°)。"
+      - "各回で orbit の注視点が口 C の箱の中心(±0.01 m)で、view の位置と箱の中心の距離が d0(±0.01 m)。"
+      - "各回で canvas が直前と変わる(D ≥ 2)。"
+    cleanup: "§2.6"
+
+  - id: FT-2903
+    title: クロップしていない一人称でも向きのボタンが効き、パノラマの表示の間は押せず、名前が ja/en で替わる
+    origin: user
+    status: active
+    priority: normal
+    req_ref: "AC-1243, AC-1244"
+    design_ref: "functional-design.md §45.3, §45.5"
+    precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。"
+    steps:
+      - "4 つの view-orient-* の有効と title・aria-label を読む。"
+      - "view-orient-bird を押す。口 D の orbit・view を読む。"
+      - "view-kind-pano を押してパノラマの表示へ入る。4 つの view-orient-* の有効を読む。view-kind-cloud を押して点群の表示へ戻る。"
+      - "language を押して英語にする。4 つの title・aria-label を読む。"
+    expected:
+      - "サイトを開いた後は 4 つとも有効。日本語の title と aria-label が同じで、トップビュー・ボトムビュー・サイドビュー・バードビュー(45°)。"
+      - "バードの後も orbit が null(一人称のまま)で、view の仰角が −45°(±0.01°)。"
+      - "パノラマの表示の間は 4 つとも無効。"
+      - "英語では Top view・Bottom view・Side view・Bird's-eye view (45°) になる。"
+    cleanup: "§2.6"

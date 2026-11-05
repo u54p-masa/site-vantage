@@ -186,5 +186,6 @@ meta:
     - test-unit/poi-tree.yml            # POI の表示の木: 入切の保存の形と設定・木と見える判定の純関数・PoiFilterService・PoiService の絞り込み・左パネルの節と部品の原文と辞書(帯は UT-4000〜UT-4049 / UT-W3000〜UT-W3019)
     - test-unit/cache-delete.yml        # キャッシュのインスタンス単位・サイト単位の削除: 口の検証とキーの読み・DiskCache と CacheService の削除・Backend・renderer の純関数とサービス・部品の原文と辞書(帯は UT-4500〜UT-4599)
     - test-unit/poi-jump.yml            # POI のダブルクリックで見えるパノラマへ移る: 遮りの判定と選ぶ純関数・移る段取り・受け口の原文と辞書(帯は UT-4900〜UT-4949)
+    - test-unit/crop-orient.yml         # クロップ中の視点と向きのボタン: cloud-preset.ts の純関数・オービットの仰角の上限・filterInCrop・flyTo・SiteViewController の配線・ボタンの原文と辞書(帯は UT-5700〜UT-5749)
     - test-unit/map-fast.yml            # 2D フロアマップの速い表示: 口の検証・目次とエントリの範囲の読み・ViewerService の tiledMaps と tiledMap・FloorMapService の読み込みとタイル(帯は UT-4700〜UT-4749)
     - test-unit/map-poi.yml             # 2D フロアマップの POI: 階の絞り込み・置き方と間引き・当たりの純関数・PoiService の shownPois と iconImage(帯は UT-5300〜UT-5349)

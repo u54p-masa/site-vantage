@@ -41,6 +41,7 @@ updated: 2026-11-05
 | 35. キャッシュのインスタンス単位・サイト単位の削除 | [functional-design/cache-delete.md](functional-design/cache-delete.md) |
 | 39. POI のダブルクリックで見えるパノラマへ移る | [functional-design/poi-jump.md](functional-design/poi-jump.md) |
 | 37. 2D フロアマップの速い表示 | [functional-design/map-fast.md](functional-design/map-fast.md) |
+| 45. クロップ中の視点と向きのボタン | [functional-design/crop-view.md](functional-design/crop-view.md) |
 | 41. 2D フロアマップの POI | [functional-design/map-poi.md](functional-design/map-poi.md) |
 
 ## 1. アーキテクチャ設計

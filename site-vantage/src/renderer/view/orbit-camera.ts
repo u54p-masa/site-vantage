@@ -14,6 +14,8 @@ export interface OrbitState {
   readonly pitch: number;
   /** 縦の FOV(度)。 */
   readonly fov: number;
+  /** 仰角の上限(度)。無ければ ORBIT_PITCH_MAX。クロップのオービットと向きのボタンで置いたオービットは ORBIT_FREE_PITCH_MAX(詳細設計 §45.2)。 */
+  readonly pitchMax?: number;
 }
 
 /** オービットの視点の仰角(度。詳細設計 §12.8)。 */
@@ -21,6 +23,8 @@ export const ORBIT_VIEW_PITCH_DEG = -35;
 /** 仰角の範囲(度)。 */
 export const ORBIT_PITCH_MIN = -89.9;
 export const ORBIT_PITCH_MAX = 0;
+/** 下からも見られるオービットの仰角の上限(度。機能設計 §45.2)。 */
+export const ORBIT_FREE_PITCH_MAX = 89.9;
 /** 回す量(画面の幅あたりの度)。 */
 export const ORBIT_DEG_PER_WIDTH = 360;
 /** ホイールの底と割り(距離に 0.9 ^ (−deltaY ÷ 100) を掛ける)。 */
@@ -32,7 +36,7 @@ export const ORBIT_MAX_DISTANCE_FACTOR = 5;
 /** 表示の切り替えの動きの時間(ms)。 */
 export const VIEW_TRANSITION_MS = 500;
 
-const clampPitch = (deg: number): number => Math.max(ORBIT_PITCH_MIN, Math.min(ORBIT_PITCH_MAX, deg));
+const clampPitch = (deg: number, max: number = ORBIT_PITCH_MAX): number => Math.max(ORBIT_PITCH_MIN, Math.min(max, deg));
 
 /** カメラ: 位置は 注視点 − 向き × 距離 で、注視点を向く。 */
 export function orbitToCamera(o: OrbitState): CloudCamera {
@@ -42,7 +46,13 @@ export function orbitToCamera(o: OrbitState): CloudCamera {
 /** 回す: 押した時の状態 start から求め直す。物を掴んで回す向きで、画面の幅のドラッグで 1 周する。 */
 export function orbitRotate(start: OrbitState, dx: number, dy: number, widthPx: number): OrbitState {
   const k = -ORBIT_DEG_PER_WIDTH / Math.max(1, widthPx);
-  return { ...start, yaw: wrapYaw(start.yaw + dx * k), pitch: clampPitch(start.pitch + dy * k) };
+  return { ...start, yaw: wrapYaw(start.yaw + dx * k), pitch: clampPitch(start.pitch + dy * k, start.pitchMax) };
+}
+
+/** カメラ cam の位置と向きを変えないオービット: 注視点は位置 + 視線 × distance(詳細設計 §45.2)。pitchMax は渡したときだけ持たせる。 */
+export function orbitThrough(cam: CloudCamera, distance: number, pitchMax?: number): OrbitState {
+  const o: OrbitState = { target: add(cam.position, scale(direction(cam.yaw, cam.pitch), distance)), distance, yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov };
+  return pitchMax === undefined ? o : { ...o, pitchMax };
 }
 
 /** 平行移動の 1 px の長さ(押した時に決める): 注視点の奥行きでの長さ。 */

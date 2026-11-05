@@ -1,0 +1,199 @@
+# test-unit.yml の分割パーツ(クロップ中の視点と向きのボタン。renderer の cloud-preset.ts・orbit-camera.ts の足し分・crop-box.ts の filterInCrop・CloudNavigator.flyTo・SiteViewController の配線と、ボタンの原文・辞書)。帯は UT-5700〜UT-5749。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数は CloudCamera と OrbitState の組を直接渡す。SiteViewController は既存の site-view-controller.test.ts の controllerHarness(WebGL を持たない Scene)で試す。
+# 除外: PanoViewController#select の配線と viewport のボタンの押下は単体試験で数えず、E2E の見本(e2e/crop-view.spec.ts)で見る。
+cases:
+  - id: UT-5700
+    type: blackbox
+    title: "orientAngles は 4 つのボタンの仰角を −89.9・89.9・0・−45 にし、方位を今のまま保つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-preset.ts"
+    design_ref: "detailed-design.md §45.3"
+    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    implemented: true
+    input: "方位 40°・仰角 −10° のカメラと 4 つのボタン"
+    expected: "仰角が top −89.9・bottom 89.9・side 0・bird −45、方位はどれも 40"
+
+  - id: UT-5701
+    type: whitebox
+    title: "orientAngles は真上を向いているとき、ボトム以外で方位に 180° を足す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-preset.ts"
+    design_ref: "detailed-design.md §45.3"
+    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    implemented: true
+    input: "方位 300°・仰角 89.9° と 89.89° のカメラ"
+    expected: "89.9° では top・side・bird の方位が 120、bottom は 300。89.89° ではどれも 300"
+
+  - id: UT-5702
+    type: blackbox
+    title: "orientCenter は箱の中心、画面の中央の点、注視点、視線の 5 m 先の順に選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-preset.ts"
+    design_ref: "detailed-design.md §45.3"
+    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    implemented: true
+    input: "箱の中心・中央の点・注視点を順に null にした 4 通り"
+    expected: "それぞれ箱の中心・中央の点・注視点・位置 + 視線 × 5"
+
+  - id: UT-5703
+    type: blackbox
+    title: "orientDistance は位置と中心の距離で、1e−6 未満は 5"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-preset.ts"
+    design_ref: "detailed-design.md §45.3"
+    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    implemented: true
+    input: "中心から (3, 4, 0) 離れた位置、中心と同じ位置"
+    expected: "5 と 5(後者は既定)。(6, 8, 0) 離れれば 10"
+
+  - id: UT-5704
+    type: blackbox
+    title: "orientFirstPerson はカメラを C − d·v に置いて C を向け、画角を保つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-preset.ts"
+    design_ref: "detailed-design.md §45.3"
+    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    implemented: true
+    input: "中心 (10, 20, 0)・距離 5・方位 90・仰角 −89.9、画角 50 のカメラ"
+    expected: "位置 + 視線 × 5 が中心に ±1e−9 で一致し、方位 90・仰角 −89.9・画角 50"
+
+  - id: UT-5705
+    type: blackbox
+    title: "orientOrbit は注視点を C にし、距離を 0.5〜上限に丸め、仰角の上限を 89.9 にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-preset.ts"
+    design_ref: "detailed-design.md §45.3"
+    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    implemented: true
+    input: "距離 0.1・20・200 と上限 100"
+    expected: "距離 0.5・20・100、注視点 C、pitchMax 89.9、方位と仰角は渡したもの"
+
+  - id: UT-5706
+    type: blackbox
+    title: "cropOrbitFrom はカメラの位置と向きを変えず、注視点を視線の上で箱の中心に最も近い所(0.5 m 以上)に置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-preset.ts, src/renderer/view/orbit-camera.ts"
+    design_ref: "detailed-design.md §45.2, §45.3"
+    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    implemented: true
+    input: "原点から +x を向くカメラと、箱の中心 (10, 3, 0)・(−5, 0, 0)、仰角 89.99 のカメラ"
+    expected: "前者は注視点 (10, 0, 0)・距離 10、後者は距離 0.5。どちらも orbitToCamera の位置・方位・仰角が元と ±1e−9 で同じで pitchMax 89.9。仰角 89.99 は 89.9 へ丸める"
+
+  - id: UT-5707
+    type: blackbox
+    title: "leaveFreeOrbit は pitchMax を除き、仰角を 0 以下へ丸める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-preset.ts"
+    design_ref: "detailed-design.md §45.3"
+    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    implemented: true
+    input: "仰角 30・−20 で pitchMax 89.9 のオービット"
+    expected: "仰角 0・−20 で pitchMax を持たず、他は同じ"
+
+  - id: UT-5708
+    type: whitebox
+    title: "orbitRotate は pitchMax があればその値まで、無ければ 0 まで仰角を上げ、pitchMax を引き継ぐ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/orbit-camera.ts"
+    design_ref: "detailed-design.md §45.2"
+    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    implemented: true
+    input: "仰角 −10 のオービットを上へ大きく回す(pitchMax 89.9 / 無し)"
+    expected: "89.9 と 0。前者の結果も pitchMax 89.9"
+
+  - id: UT-5709
+    type: blackbox
+    title: "filterInCrop は箱が無ければ同じ配列を返し、あれば箱の中(境界を含む)の物だけを返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts"
+    design_ref: "detailed-design.md §45.6"
+    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    implemented: true
+    input: "箱 [0, 10]³ と、中・境界・外の 3 点"
+    expected: "箱なしは入力と同じ参照、箱ありは中と境界の 2 つ"
+
+  - id: UT-5710
+    type: blackbox
+    title: "CloudNavigator.flyTo は pitchMax を持つオービットの間は行き先の視点を通るオービットへ動かし、持たないオービットでは動かさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-navigator.ts"
+    design_ref: "detailed-design.md §45.5"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "pitchMax 89.9 / 無しのオービットで flyTo し、動きの時間を進める"
+    expected: "前者は終わった後のカメラの位置・方位・仰角が行き先と ±1e−6 で同じで、状態がオービットのまま距離を保つ。後者は状態が変わらない"
+
+  - id: UT-5720
+    type: blackbox
+    title: "SiteViewController はクロップを入れると視点を変えずにクロップのオービットにし、切ると一人称へ、オービットを選んでいればオービットへ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts"
+    design_ref: "detailed-design.md §45.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "一人称の視点で setCrop(箱) → setCrop(null)。カメラの種類をオービットにして同じ"
+    expected: "入れた後は状態がオービットで pitchMax 89.9、カメラが入れる前と ±1e−9 で同じ。箱の置き換えでは状態が変わらない。切ると一人称で同じカメラ。オービットの種類では pitchMax の無いオービットで仰角 0 以下"
+
+  - id: UT-5721
+    type: blackbox
+    title: "クロップ中は setCamera が種類を覚えるだけで視点を動かさず、全体を表示・パノラマの表示から戻る・fitSphere はクロップのオービットで置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts"
+    design_ref: "detailed-design.md §45.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "クロップ中に setCamera('orbit')、fitSite、setPanoMode(true) → setLook → setPanoMode(false)、fitSphere"
+    expected: "setCamera の後も状態が同じで cameraKind が orbit。fitSite のカメラがクロップなしの fitSite のカメラと ±1e−9 で同じで状態はオービット。パノラマの表示の間は一人称、戻るとオービットで setLook の視点のまま。fitSphere の後もオービット"
+
+  - id: UT-5722
+    type: blackbox
+    title: "orient はクロップ中に箱の中心を向いて距離を保つオービットに、一人称の間は一人称のまま置き、パノラマの表示・平面図の間は偽を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts"
+    design_ref: "detailed-design.md §45.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "クロップ中に orient('top')・orient('bottom')。クロップなしの一人称で orient('side')。setPanoMode(true) と beginMeasure の間の orient"
+    expected: "クロップ中は注視点が箱の中心で距離が押す前の距離、仰角 −89.9・89.9。一人称は一人称のまま仰角 0。パノラマの表示・平面図では偽で状態が変わらない"
+
+  - id: UT-5730
+    type: whitebox
+    title: "向きのボタンの原文と辞書: viewport が 4 つのボタンを orient へ配線し、オービットのボタンがクロップ中に無効で、辞書に 5 つの鍵がある"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/viewport.ts, src/renderer/app/orient-icon.ts, src/renderer/i18n/ja.json, src/renderer/i18n/en.json"
+    design_ref: "detailed-design.md §45.7"
+    spec_file: site-vantage/test/renderer/app/crop-orient-sources.test.ts
+    implemented: true
+    input: "viewport.ts・orient-icon.ts の原文と ja / en の辞書"
+    expected: "viewport に view-orient- の testid・controller()?.orient(・sv-orient-icon・crop.active() を含む view-orbit の無効、orient-icon に 4 つの名前、view.orientLabel・orientTop・orientBottom・orientSide・orientBird が ja / en の双方にある"
