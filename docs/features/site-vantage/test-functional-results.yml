@@ -413,3 +413,4 @@ results:
   FT-2301: {status: pass, date: '2026-11-05', note: "e2e/cache-delete.spec.ts で pass(worktree sv-cachedel、origin/site-vantage を取り込んだ後のコミット b55109b6c)。既定(PIN を残す)では pin-row が done のまま残り Beta の大きさだけが消えた。外して消すと pin-row 0 件・pano.usedBytes 0。"}
   FT-2400: {status: pass, date: '2026-11-05', note: "e2e/pano-map.spec.ts で pass(worktree sv-mapfast、コミット c58ab94a5)。範囲の要求 6(目次 1・タイル 5)で 21 ノードのうち 4 枚を描き、読んだのは 5,316 / 17,180 バイト。全体を読む要求は無し。拡大で要求が増え pending 0 に戻った。地図の見本・グリッドマップへ戻す見本も pass。"}
   FT-2401: {status: pass, date: '2026-11-05', note: "e2e/kke.spec.ts で 3 回 pass(worktree sv-mapfast、コミット c58ab94a5)。サイトの行を押してから最初のタイルまで 0.75・1.0・1.5 秒(改修前は 10.8〜17.3 秒)。"}
+  FT-2600: {status: pass, date: '2026-11-05', note: "e2e/poi-tree.spec.ts で pass(worktree sv-poiicon、コミット be039eb0d)。t601・t602・t603・t605(POI 0 件)・t606(icon が null)の 5 行がすべて img、種類なしは既定の丸。偽 IVION に hose.png と generic_poi.png の要求が来た。本物の kke(RVCテスト２)でも木の 55 行すべてが絵になった。"}
