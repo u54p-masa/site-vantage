@@ -402,3 +402,19 @@ describe('UT-W304 PoiService の世代の競合', () => {
     expect(h.s.selectedId()).toBe(1);
   });
 });
+
+describe('UT-4920 PoiService.jump は選んでから置いた処理を呼び、置いていなければ視点を寄せる', () => {
+  it('置いている / 戻した', () => {
+    const h = harness();
+    const seen: { id: number; selected: number | null }[] = [];
+    h.s.setJump((id) => void seen.push({ id, selected: h.s.selectedId() }));
+    h.s.jump(2);
+    expect(seen).toEqual([{ id: 2, selected: 2 }]);
+    expect(h.view.focusPoi).not.toHaveBeenCalled();
+    h.s.setJump(null);
+    h.s.jump(1);
+    expect(h.s.selectedId()).toBe(1);
+    expect(h.view.focusPoi).toHaveBeenCalledWith(1);
+    expect(seen).toHaveLength(1);
+  });
+});
