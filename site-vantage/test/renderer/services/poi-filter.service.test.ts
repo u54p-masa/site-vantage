@@ -89,3 +89,45 @@ describe('UT-4020 PoiFilterService はサイトの組に追従して保存した
     expect(h.s.shownPredicate()(poi(1, 601))).toBe(false);
   });
 });
+
+describe('UT-4046 PoiFilterService はグループの折り畳みをサイトごとに覚えて戻し、畳んでも入切を変えない', () => {
+  it('a. 保存した組は保存した折り畳み、他の組と閉じたときは全部開いている', () => {
+    const h = harness();
+    h.s.follow({ instanceId: 'A', siteId: 1 });
+    expect(h.s.collapsed()).toEqual([]);
+    const group = h.s.tree()[0]!;
+    expect(h.s.isCollapsed(group)).toBe(false);
+    h.s.toggleCollapsed(group);
+    expect(h.s.isCollapsed(group)).toBe(true);
+    expect(h.s.state()).toEqual({ types: [602], untyped: false });
+    expect(h.patch.mock.calls.at(-1)![0]).toEqual({ poiFilter: { instanceId: 'A', siteId: 1, state: { types: [602], untyped: false }, collapsed: ['g701'] } });
+  });
+
+  it('b. 畳んだまま入切を押すと collapsed も一緒に保存し、開くと collapsed を持たない', () => {
+    const h = harness();
+    h.s.follow({ instanceId: 'A', siteId: 2 });
+    const group = h.s.tree()[0]!;
+    h.s.toggleCollapsed(group);
+    h.s.toggleGroup(group);
+    expect(h.patch.mock.calls.at(-1)![0]).toEqual({ poiFilter: { instanceId: 'A', siteId: 2, state: { types: [601, 602], untyped: false }, collapsed: ['g701'] } });
+    h.s.toggleCollapsed(group);
+    expect(h.s.collapsed()).toEqual([]);
+    expect(h.patch.mock.calls.at(-1)![0]).toEqual({ poiFilter: { instanceId: 'A', siteId: 2, state: { types: [601, 602], untyped: false } } });
+  });
+
+  it('c. 保存した折り畳みをサイトを開いたときに当て、別のサイトと閉じたときは空。サイトの無い間は何もしない', () => {
+    const h = harness();
+    h.s.toggleCollapsed(h.s.tree()[0]!);
+    expect(h.patch).not.toHaveBeenCalled();
+    expect(h.s.collapsed()).toEqual([]);
+    const settings = signal<AppSettings>({ ...DEFAULT_SETTINGS, poiFilters: [{ instanceId: 'A', siteId: 1, state: { types: [], untyped: false }, collapsed: ['g701', 'ungrouped'] }] });
+    const s = new PoiFilterService({ settings: { settings, patch: vi.fn(async () => true) }, notices: { report: vi.fn(), clear: vi.fn() }, poi: { list: signal<PoiList | null>(LIST) }, language: () => 'en', labels: () => ({ unnamed: '-', ungrouped: 'No group', untyped: 'No type' }) });
+    s.follow({ instanceId: 'A', siteId: 1 });
+    expect(s.collapsed()).toEqual(['g701', 'ungrouped']);
+    expect(s.tree().map((g) => s.isCollapsed(g))).toEqual([true, true]);
+    s.follow({ instanceId: 'A', siteId: 2 });
+    expect(s.collapsed()).toEqual([]);
+    s.follow(null);
+    expect(s.collapsed()).toEqual([]);
+  });
+});

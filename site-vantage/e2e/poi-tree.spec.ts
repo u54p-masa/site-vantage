@@ -1,4 +1,4 @@
-// POI の表示の木の見本(機能設計 §33、機能試験仕様 test-functional/poi-tree.yml の FT-2000〜FT-2002)。偽 IVION の Alpha 現場の POI で流す。
+// POI の表示の木の見本(機能設計 §33、機能試験仕様 test-functional/poi-tree.yml の FT-2000〜FT-2002・FT-2005)。偽 IVION の Alpha 現場の POI で流す。
 // Alpha の POI: 501(消火器 601)・502(非常口 602)・503(種類なし)・504(階段 603)。グループ: 701 防災設備(601・602)・702 動線(603)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -129,6 +129,63 @@ test('FT-2002 入切はサイトごとに覚え、起動し直すと同じサイ
   await expect(check(app, 'untyped')).toBeChecked();
   await expect(check(app, 't601')).not.toBeChecked();
   await expect(check(app, 't602')).not.toBeChecked();
+});
+
+test('FT-2005 グループの行の矢印で種類の行を畳み、畳んだままグループのチェックで入切でき、畳みは起動し直しても残る', async () => {
+  app = await launchApp({ caseId: 'poi-tree-fold' });
+  await useJapanese(app);
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await app.openSite('Alpha 現場');
+  await app.waitSettled();
+  await app.openLeftSection('poi');
+  const toggle = (a: AppHandle, key: string) => a.page.locator(`[data-testid="poi-tree-group"][data-key="${key}"] [data-testid="poi-tree-toggle"]`);
+  const typeKeys = (a: AppHandle): Promise<(string | null)[]> => a.testId('poi-tree-type').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
+  // 既定は全部開いている。
+  await expect(app.testId('poi-tree-toggle')).toHaveCount(3);
+  for (const el of await app.testId('poi-tree-toggle').all()) await expect(el).toHaveAttribute('aria-expanded', 'true');
+  expect(await typeKeys(app)).toEqual(['t603', 't601', 't602', 'untyped']);
+  // 防災設備を畳む。チェックは変わらない。
+  await toggle(app, 'g701').click();
+  await expect(toggle(app, 'g701')).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle(app, 'g701')).toHaveText('▸');
+  expect(await typeKeys(app)).toEqual(['t603', 'untyped']);
+  expect(await markerIds(app.page)).toEqual([]);
+  await app.shot('tree-folded');
+  // 畳んだままグループのチェックで下の種類をまとめて入れる。
+  await check(app, 'g701').click();
+  await expect.poll(() => markerIds(app!.page)).toEqual([501, 502]);
+  await expect(check(app, 'g701')).toBeChecked();
+  expect(await typeKeys(app)).toEqual(['t603', 'untyped']);
+  const saved = (): unknown => (JSON.parse(readFileSync(join(app!.userData, 'settings.json'), 'utf8')) as { poiFilters?: { siteId: number; state: unknown; collapsed?: unknown }[] }).poiFilters?.map((r) => [r.siteId, r.state, r.collapsed]);
+  await expect.poll(saved).toEqual([[101, { types: [601, 602], untyped: false }, ['g701']]]);
+
+  // 起動し直して同じサイトを開くと畳んだまま。
+  await app.close();
+  await app.launch();
+  await app.selectInstance('inst1');
+  await expect(app.testId('login-start').or(app.testId('site-list')).first()).toBeVisible();
+  if (await app.testId('login-start').isVisible()) {
+    await app.testId('login-start').click();
+    let opened: string[] = [];
+    await expect.poll(async () => (opened = await app!.takeOpenedUrls()).length).toBe(1);
+    fake.authorize(opened[0]!);
+  }
+  await app.testId('site-list').waitFor();
+  await app.openSite('Alpha 現場');
+  await app.waitSettled();
+  await app.openLeftSection('poi');
+  await expect(toggle(app, 'g701')).toHaveAttribute('aria-expanded', 'false');
+  expect(await typeKeys(app)).toEqual(['t603', 'untyped']);
+  await expect.poll(() => markerIds(app!.page)).toEqual([501, 502]);
+  // 開くと種類の行が戻り、チェックは入ったまま。
+  await toggle(app, 'g701').click();
+  await expect(toggle(app, 'g701')).toHaveText('▾');
+  expect(await typeKeys(app)).toEqual(['t603', 't601', 't602', 'untyped']);
+  await expect(check(app, 't601')).toBeChecked();
+  await expect(check(app, 't602')).toBeChecked();
+  await expect.poll(saved).toEqual([[101, { types: [601, 602], untyped: false }, undefined]]);
+  expect(await app.blocked()).toBe(0);
+  expect(await app.findLeaks(fake.secrets())).toEqual([]);
 });
 
 test('FT-2600 POI が 0 件の種類と icon が null の種類の行にもアイコンの絵が出る', async () => {

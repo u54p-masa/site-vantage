@@ -313,16 +313,17 @@
 | | 　26.7. 位置登録モード(`viewport.ts`) (L114) | 0.7KB | canvas に capture の pointerdown・pointerup・dblclick … |
 | | 　26.8. main の書き込み(`site-session.ts`) (L122) | 1.6KB | listPois で受けた POI の行を #poiRows(ID → 行)に置き換えて控える(オフ… |
 | | 　26.9. 試験の支え (L131) | 0.5KB | 単体試験は test/renderer/services/poi-table.test.ts・poi… |
-| [detailed-design/poi-tree.md](detailed-design/poi-tree.md) | (全体) | 11.4KB | 機能設計 §33 を実装の単位へ落とす。要件は §3.33(REQ-500〜REQ-507)。保存の… |
+| [detailed-design/poi-tree.md](detailed-design/poi-tree.md) | (全体) | 14.6KB | 機能設計 §33 を実装の単位へ落とす。要件は §3.33(REQ-500〜REQ-508)。保存の… |
 | | 33. POI の表示の木 (L3) | 0.3KB |  |
 | | 　33.1. ファイル構成 (L7) | 2.5KB | ファイル | 新規 / 変更 | 中身 | |
-| | 　33.2. 設定(`settings.json` の `poiFilters`) (L30) | 1.2KB | キー | 型 | 中身 | |
-| | 　33.3. `poi-tree.ts`(純関数) (L45) | 1.3KB | 名前 | 中身 | |
-| | 　33.4. `PoiFilterService` (L57) | 1.2KB | 依存: settings(settings・patch)、notices(report・clear)… |
-| | 　33.5. `PoiService` の変更 (L68) | 0.9KB | #enabled・setEnabled・状態 off を除く。読む条件は handle があることだ… |
-| | 　33.6. `<sv-poi-tree>` (L75) | 1.1KB | 置き場は <sv-left-panel の left-section-poi(他の節と同じく [hi… |
-| | 　33.8. 印の描き方(機能設計 §33.7) (L83) | 2.1KB | ファイル | 変更 | |
-| | 　33.9. 単体試験の方針 (L99) | 0.4KB | poi-filter.ts・poi-tree.ts・設定の読み・検証は値を直接渡して試す。 |
+| | 　33.2. 設定(`settings.json` の `poiFilters`) (L30) | 1.4KB | キー | 型 | 中身 | |
+| | 　33.3. `poi-tree.ts`(純関数) (L46) | 1.3KB | 名前 | 中身 | |
+| | 　33.4. `PoiFilterService` (L58) | 1.2KB | 依存: settings(settings・patch)、notices(report・clear)… |
+| | 　33.5. `PoiService` の変更 (L69) | 0.9KB | #enabled・setEnabled・状態 off を除く。読む条件は handle があることだ… |
+| | 　33.6. `<sv-poi-tree>` (L76) | 1.1KB | 置き場は <sv-left-panel の left-section-poi(他の節と同じく [hi… |
+| | 　33.7. グループの折り畳み(機能設計 §33.4・§33.6) (L84) | 2.9KB | 2026-11-05 のユーザー指示で足した(要件 REQ-508)。畳みは入切(PoiFilter… |
+| | 　33.8. 印の描き方(機能設計 §33.7) (L105) | 2.1KB | ファイル | 変更 | |
+| | 　33.9. 単体試験の方針 (L121) | 0.4KB | poi-filter.ts・poi-tree.ts・設定の読み・検証は値を直接渡して試す。 |
 | [detailed-design/poi.md](detailed-design/poi.md) | (全体) | 21.3KB | 上位は機能設計 §8(functional-design/poi.md)と要件 REQ-40〜REQ… |
 | | 9. POI の表示 (L3) | 0.3KB |  |
 | | 　9.1. ファイル構成 (L7) | 3.3KB | メインと共有: |
@@ -711,16 +712,16 @@
 | | 　26.10. 状態の持ち方 (L179) | 0.5KB | 状態 | 置き場所 | 永続化 | |
 | | 　26.11. 対応関係 (L188) | 0.5KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　26.12. 既知の制約 (L204) | 0.5KB | 書き込みの口は本物の IVION で確かめていない(§26.3)。応答の形が違えば件数は null(… |
-| [functional-design/poi-tree.md](functional-design/poi-tree.md) | (全体) | 9.9KB | 要件 §3.33(REQ-500〜REQ-507)を実現する。左パネルに節「POI」を足し(§23 … |
+| [functional-design/poi-tree.md](functional-design/poi-tree.md) | (全体) | 11.1KB | 要件 §3.33(REQ-500〜REQ-508)を実現する。左パネルに節「POI」を足し(§23 … |
 | | 33. POI の表示の木 (L3) | 0.4KB |  |
 | | 　33.1. UI イメージ (L7) | 0.1KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
-| | 　33.2. 手本と、IVION Web との違い (L13) | 0.9KB | 手本は IVION Web(kke、版 12.1.6)の左の縦のツールの「POIs」の画面である(2… |
+| | 　33.2. 手本と、IVION Web との違い (L13) | 1.1KB | 手本は IVION Web(kke、版 12.1.6)の左の縦のツールの「POIs」の画面である(2… |
 | | 　33.3. 左ツールバーの節 (L28) | 0.4KB | §23.3 の表に 3 つ目の節を足す。 |
-| | 　33.4. 木の作り (L39) | 1.8KB | データは §8 の POI の読み込み(pois・poi_types・poi_type_groups… |
-| | 　33.5. 入切 (L49) | 1.5KB | 押したもの | 押す前 | 押した後 | |
-| | 　33.6. 既定と記憶 (L65) | 1.2KB | 入切は「入っている種類の ID の列」と「種類なしを入れているか」の組で、インスタンスとサイトの組ご… |
-| | 　33.7. 印の描き方(IVION Web と同じにする) (L73) | 2.7KB | 2026-11-05 のユーザー指示(「POIの描画のしかたもIVIONと同様にして。」)で、3D … |
-| | 　33.8. 対応関係 (L93) | 0.4KB | 要件 | 機能設計 | 機能試験 | |
+| | 　33.4. 木の作り (L39) | 2.4KB | データは §8 の POI の読み込み(pois・poi_types・poi_type_groups… |
+| | 　33.5. 入切 (L51) | 1.5KB | 押したもの | 押す前 | 押した後 | |
+| | 　33.6. 既定と記憶 (L67) | 1.6KB | 入切は「入っている種類の ID の列」と「種類なしを入れているか」の組で、インスタンスとサイトの組ご… |
+| | 　33.7. 印の描き方(IVION Web と同じにする) (L76) | 2.7KB | 2026-11-05 のユーザー指示(「POIの描画のしかたもIVIONと同様にして。」)で、3D … |
+| | 　33.8. 対応関係 (L96) | 0.4KB | 要件 | 機能設計 | 機能試験 | |
 | [functional-design/poi.md](functional-design/poi.md) | (全体) | 15.8KB | 選んだサイトの POI を読み取り、点群の 3D 表示の中に印で出し、右パネルの詳細で扱う(要件 R… |
 | | 8. POI の表示 (L3) | 0.4KB |  |
 | | 　8.1. 構成と方式 (L7) | 2.3KB | プロセス | POI について持つもの | |
@@ -894,11 +895,11 @@
 | | 　4.26. 右パネルの POIツールの非機能要件 (L98) | 0.7KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
 | | 　5.26. 右パネルの POIツールの受入基準 (L105) | 2.1KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.26. 右パネルの POIツールの制約・前提 (L122) | 1.6KB | POI の作成・更新・削除の IVION の口(POST・PUT の /api/site/{id}/… |
-| [requirements/poi-tree.md](requirements/poi-tree.md) | (全体) | 9.9KB | 利用者は、左パネルの節「POI」に出る POI のグループと種類の木(IVION Web の POI… |
-| | 　3.33. POI の表示の木 (L3) | 5.1KB |  |
-| | 　4.33. POI の表示の木の非機能要件 (L64) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
-| | 　5.33. POI の表示の木の受入基準 (L69) | 1.6KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.33. POI の表示の木の制約・前提 (L83) | 2.6KB | グループと種類は、POI の表示(§3.13)が既に読んでいる GET /api/site/{id}… |
+| [requirements/poi-tree.md](requirements/poi-tree.md) | (全体) | 11.4KB | 利用者は、左パネルの節「POI」に出る POI のグループと種類の木(IVION Web の POI… |
+| | 　3.33. POI の表示の木 (L3) | 6.1KB |  |
+| | 　4.33. POI の表示の木の非機能要件 (L71) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
+| | 　5.33. POI の表示の木の受入基準 (L76) | 1.9KB | ID | 基準 | 対応する総合試験 | |
+| | 　6.33. POI の表示の木の制約・前提 (L91) | 2.8KB | グループと種類は、POI の表示(§3.13)が既に読んでいる GET /api/site/{id}… |
 | [requirements/right-toolbar.md](requirements/right-toolbar.md) | (全体) | 9.6KB | 利用者は、画面の右端の縦のツールバー(以下、右ツールバー)のアイコンで、右パネルに出す区画を切り替え… |
 | | 　3.21. 右パネルの右ツールバー (L3) | 5.7KB |  |
 | | 　4.21. 右パネルの右ツールバーの非機能要件 (L66) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
@@ -1010,7 +1011,7 @@
 | [test-functional/pano-wipe.yml](test-functional/pano-wipe.yml) | 定義 | 4 | FT-2100 〜 FT-2103 |
 | [test-functional/poi-jump.yml](test-functional/poi-jump.yml) | 定義 | 3 | FT-2500 〜 FT-2502 |
 | [test-functional/poi-tools.yml](test-functional/poi-tools.yml) | 定義 | 12 | FT-1900 〜 FT-1911 |
-| [test-functional/poi-tree.yml](test-functional/poi-tree.yml) | 定義 | 6 | FT-2000 〜 FT-2600 |
+| [test-functional/poi-tree.yml](test-functional/poi-tree.yml) | 定義 | 7 | FT-2000 〜 FT-2600 |
 | [test-functional/right-toolbar.yml](test-functional/right-toolbar.yml) | 定義 | 7 | FT-1700 〜 FT-1706 |
 | [test-functional/shell.yml](test-functional/shell.yml) | 定義 | 16 | FT-1 〜 FT-16 |
 | [test-functional/site-dataset.yml](test-functional/site-dataset.yml) | 定義 | 11 | FT-42 〜 FT-90 |
@@ -1106,7 +1107,7 @@
 | [test-unit/plate-read.yml](test-unit/plate-read.yml) | 定義 | 26 | UT-1860 〜 UT-W1033 |
 | [test-unit/poi-jump.yml](test-unit/poi-jump.yml) | 定義 | 14 | UT-4900 〜 UT-4930 |
 | [test-unit/poi-tools.yml](test-unit/poi-tools.yml) | 定義 | 37 | UT-3400 〜 UT-3461 |
-| [test-unit/poi-tree.yml](test-unit/poi-tree.yml) | 定義 | 21 | UT-4000 〜 UT-5103 |
+| [test-unit/poi-tree.yml](test-unit/poi-tree.yml) | 定義 | 24 | UT-4000 〜 UT-5103 |
 | [test-unit/poi.yml](test-unit/poi.yml) | 定義 | 56 | UT-600 〜 UT-687 |
 | [test-unit/renderer-services.yml](test-unit/renderer-services.yml) | 定義 | 33 | UT-280 〜 UT-379 |
 | [test-unit/renderer-tree.yml](test-unit/renderer-tree.yml) | 定義 | 32 | UT-80 〜 UT-W102 |
