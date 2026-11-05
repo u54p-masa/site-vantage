@@ -36,10 +36,27 @@ flow: spec-first
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 要件・機能設計・詳細設計
-- [ ] 2. 単体試験仕様と機能試験仕様(基本)
-- [ ] 3. 実装 → 単体試験
-- [ ] 4. 基本の E2E
+- [x] 1. 要件・機能設計・詳細設計 — 要件 `requirements/pano-wipe.md`(REQ-520〜524・AC-960〜963)、機能設計 §31、詳細設計 §31
+- [x] 2. 単体試験仕様と機能試験仕様(基本) — `test-unit/pano-wipe.yml`(UT-4100〜4103)、`test-functional/pano-wipe.yml`(FT-2100〜2103)
+- [x] 3. 実装 → 単体試験
+- [x] 4. 基本の E2E — `e2e/pano-wipe.spec.ts`(1 本で FT-2100〜2103)
 - [ ] 5. 実物レビュー
 
 ## 4. 記録
+
+- 方式: 写真の球のシェーダに前の写真と向きを持たせ、1 回の描画で `gl_FragCoord` と画面の中央の距離により、円の内側を新しい写真・外側を前の写真で描く(2 つの球やステンシルは使わない)。半径は 3 次の ease-in-out で 0 → 対角の半分 + ぼかし 24 px。所要 1,000 ms(`PANO_WIPE_MS`。0 で即座)。
+- 途中で別の印を押したとき: 次の写真が届くまでは今の演出が続き、届いたら今の演出を終わらせて(前の写真を捨てて今の行き先にして)次の演出を始める。途中で戻ると演出をやめて戻る。
+- 点群の表示から入るとき・戻るときは演出しない。隣の印とラベルは移った時点で次のものに替わる(印の描画は別の担当 site-vantage-pano-marks の範囲なので触らない)。
+- 試験の口: 口 V に `wipe`(割合)・`wipeMs`、`setPanoWipeMs(ms)`(試験だけ)。
+
+### 4.1. 試験の結果(2026-11-05)
+
+- 単体: `test/renderer/view/pano-wipe.test.ts` の 7 件(UT-4100〜4103)合格。
+- 型チェック: `npm run typecheck` と `tsc -p e2e/tsconfig.json` は 0 件。
+- E2E: `e2e/pano-wipe.spec.ts` 1 本(FT-2100〜2103)合格。押してから演出の終わりまで 1.5〜1.6 秒(写真の読み込みを含む)。途中の画(割合 0.45〜0.58)で、前後で色の違う画素のうち円の内側 625/625 が後の色、外側 6,341/6,342 が前の色。
+- 文書の検査: check_docs_yaml・check_unit_test_ids・check_design_refs・check_code_refs・check_code_doc_refs・check_doc_links・check_i18n_key_refs・check_test_env_features・check_test_results は 0 件。check_spec_source_paths の 6 件は ng-apps の既知。
+
+### 4.2. 残り
+
+- 実物レビュー(見え方・所要・ぼかしの幅の好み)。
+- 既存の pano-map の E2E の流し直し(下記)。

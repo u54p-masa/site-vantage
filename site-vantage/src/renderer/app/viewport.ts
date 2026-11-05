@@ -861,7 +861,10 @@ export class Viewport implements OnDestroy {
         panoView: () => {
           const pc = this.#panoController;
           const cam = controller.navigator.camera;
-          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hover: pc?.hover.id ?? null, decor: pc?.hover.decor ?? false };
+          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hover: pc?.hover.id ?? null, decor: pc?.hover.decor ?? false, wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0 };
+        },
+        setPanoWipeMs: (ms) => {
+          if (this.#panoController !== null && Number.isFinite(ms)) this.#panoController.wipeMs = ms;
         },
         floorMap: () => {
           const map = this.#floorMap;
