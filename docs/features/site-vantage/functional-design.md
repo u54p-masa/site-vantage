@@ -45,6 +45,7 @@ updated: 2026-11-05
 | 41. 2D フロアマップの POI | [functional-design/map-poi.md](functional-design/map-poi.md) |
 | 43. パノラマの速い移動と、写真と地図のタイルのキャッシュ | [functional-design/pano-fast.md](functional-design/pano-fast.md) |
 | 47. 点群の表示の設定 | [functional-design/cloud-settings.md](functional-design/cloud-settings.md) |
+| 49. サイトごとのダウンロード | [functional-design/cache-download.md](functional-design/cache-download.md) |
 
 ## 1. アーキテクチャ設計
 

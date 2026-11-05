@@ -34,7 +34,7 @@ import {
   parseSettingsPatch,
   parseVolumeSave,
 } from '../shared/bridge-api.ts';
-import { type CacheDeleteRequest, type CacheDeleteResult, type CacheKind, type CacheSiteUsage, type CacheView, isCacheKind, isPinHandle, isPinId, parseCacheDeleteRequest } from '../shared/cache-api.ts';
+import { type CacheDeleteRequest, type CacheDeleteResult, type CacheDownloadRequest, type CacheKind, type CacheSiteUsage, type CacheView, isCacheKind, isPinHandle, isPinId, parseCacheDeleteRequest, parseCacheDownloadRequest } from '../shared/cache-api.ts';
 import { type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, MEASURE_LIMITS, parseMeasurement } from '../shared/measure.ts';
 import type { CacheService } from './cache/cache-service.ts';
 import { POI_CHANNELS, type PoiCreate, type PoiDeleteResult, type PoiGroupTree, type PoiUpdate, type PoiWriteResult, parsePoiCreates, parsePoiIds, parsePoiUpdates } from '../shared/poi-api.ts';
@@ -114,6 +114,8 @@ export interface IpcHandlers {
   cacheUnpin(pinId: string): Promise<void>;
   cacheUsage(): Promise<readonly CacheSiteUsage[]>;
   cacheDeleteScope(request: CacheDeleteRequest): Promise<CacheDeleteResult>;
+  cacheDownload(request: CacheDownloadRequest): Promise<string>;
+  cacheRefresh(pinId: string): Promise<void>;
   volumeList(handle: number): VolumeList;
   volumeLoad(handle: number, id: string): VolumeLoaded;
   volumeSave(handle: number, request: VolumeSaveRequest): VolumeSaved;
@@ -254,6 +256,13 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
     if (request === null) throw badArgument();
     return handlers.cacheDeleteScope(request);
   });
+  // サイトごとのダウンロード(詳細設計 §49.2)。
+  handle(CHANNELS.cacheDownload, (v) => {
+    const request = parseCacheDownloadRequest(v);
+    if (request === null) throw badArgument();
+    return handlers.cacheDownload(request);
+  });
+  handle(CHANNELS.cacheRefresh, (id) => handlers.cacheRefresh(pinId(id)));
   // 体積の記録(詳細設計 §11.10)。ID はメインが発番した記録の ID で、パスはメインが決める。
   const recordId = (v: unknown): string => {
     if (!isNonEmptyString(v) || v.length > 64) throw badArgument();
@@ -908,6 +917,20 @@ export class Backend implements IpcHandlers, SiteScopes {
 
   cacheCheck(pinId: string): Promise<void> {
     return this.#deps.cache.check(pinId);
+  }
+
+  /** サイトごとのダウンロード(詳細設計 §49.3)。開いていないサイトでもよく、POI を含める。名前は sites:list で控えた行から取り、一覧に無いサイトは拒む。 */
+  async cacheDownload(request: CacheDownloadRequest): Promise<string> {
+    const reason = this.#reasonOf(request.instanceId);
+    if (reason === 'notLoggedIn') throw new IvionError('forbidden');
+    if (reason === 'unreachable') throw new IvionError('offline');
+    const row = this.#siteRows.get(`${request.instanceId}|${request.siteId}`);
+    if (row === undefined) throw badArgument();
+    return this.#deps.cache.createPin(request.instanceId, request.siteId, row.name, true);
+  }
+
+  cacheRefresh(pinId: string): Promise<void> {
+    return this.#deps.cache.refresh(pinId);
   }
 
   cacheCancelPin(pinId: string): Promise<void> {

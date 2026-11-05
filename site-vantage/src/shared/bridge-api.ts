@@ -3,7 +3,7 @@
 import { parseCropPatch, type CropPatch, type CropRow } from './crop.ts';
 import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './dollhouse.ts';
 import { parsePoiFilterPatch, type PoiFilterPatch, type PoiFilterRow } from './poi-filter.ts';
-import { CACHE_LIMITS, type CacheDeleteRequest, type CacheDeleteResult, type CacheKind, type CacheSiteUsage, type CacheView, isCacheLimit } from './cache-api.ts';
+import { CACHE_LIMITS, type CacheDeleteRequest, type CacheDeleteResult, type CacheDownloadRequest, type CacheKind, type CacheSiteUsage, type CacheView, isCacheLimit } from './cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
 import { type AiBridge, type AiLabelSettings, DEFAULT_AI_LABEL_SETTINGS, parseAiLabelPatch } from './ai-api.ts';
 import { type BimBridge, type BimSettings, type BimSettingsPatch, DEFAULT_BIM_SETTINGS, parseBimSettingsPatch } from './bim-api.ts';
@@ -58,6 +58,8 @@ export const CHANNELS = {
   cacheUnpin: 'cache:unpin',
   cacheUsage: 'cache:usage',
   cacheDeleteScope: 'cache:delete-scope',
+  cacheDownload: 'cache:download',
+  cacheRefresh: 'cache:refresh',
   cacheChanged: 'cache:changed',
   connectivityChanged: 'connectivity:changed',
 } as const;
@@ -716,6 +718,10 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   cacheUsage(): Promise<Result<readonly CacheSiteUsage[]>>;
   /** インスタンス単位(siteId が null)・サイト単位のキャッシュの削除(詳細設計 §35.2)。 */
   cacheDeleteScope(request: CacheDeleteRequest): Promise<Result<CacheDeleteResult>>;
+  /** サイトごとのダウンロード(開いていないサイトでもよい。POI を含める。詳細設計 §49.2)。戻りは PIN の ID。 */
+  cacheDownload(request: CacheDownloadRequest): Promise<Result<string>>;
+  /** 差分を確認し、差分があれば続けて取り直す(詳細設計 §49.3)。 */
+  cacheRefresh(pinId: string): Promise<Result<void>>;
   /** 戻りの関数で解除する。 */
   onCacheChanged(listener: (view: CacheView) => void): () => void;
   /** 戻りの関数で解除する。 */

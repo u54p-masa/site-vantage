@@ -46,6 +46,8 @@ export interface CacheServiceDeps {
 interface QueuedJob {
   readonly pinId: string;
   readonly mode: PinJobMode;
+  /** 確認で差分があれば続けて取り直す(cache:refresh。詳細設計 §49.3)。 */
+  readonly refetch?: boolean;
 }
 
 interface RunningJob extends QueuedJob {
@@ -342,6 +344,7 @@ export class CacheService {
     const pin = this.#pinOrThrow(id);
     if (!acceptsOperation(pin.state, 'resume') || this.#queue.some((q) => q.pinId === id)) throw new IvionError('invalidArgument');
     this.#checkOnline(pin.instanceId);
+    this.#includeAll(pin);
     pin.state = 'queued';
     pin.reason = null;
     this.#enqueue({ pinId: id, mode: 'fetch' });
@@ -349,12 +352,30 @@ export class CacheService {
   }
 
   async check(id: string): Promise<void> {
+    await this.#enqueueCheck(id, false);
+  }
+
+  /** cache:refresh: 差分を確かめ、差分があれば続けて取り直す(詳細設計 §49.3)。 */
+  async refresh(id: string): Promise<void> {
+    await this.#enqueueCheck(id, true);
+  }
+
+  async #enqueueCheck(id: string, refetch: boolean): Promise<void> {
     await this.ready;
     const pin = this.#pinOrThrow(id);
     if (!acceptsOperation(pin.state, 'check') || this.#queue.some((q) => q.pinId === id)) throw new IvionError('invalidArgument');
     this.#checkOnline(pin.instanceId);
-    this.#enqueue({ pinId: id, mode: 'check' });
-    this.#notify();
+    const changed = this.#includeAll(pin);
+    this.#enqueue(refetch ? { pinId: id, mode: 'check', refetch: true } : { pinId: id, mode: 'check' });
+    if (changed) this.#pinChanged();
+    else this.#notify();
+  }
+
+  /** POI を含めずに PIN した記録を、POI を含める記録に改める(次の確認・取得が POI を集める。機能設計 §49.6)。改めたら真。 */
+  #includeAll(pin: PinRecord): boolean {
+    if (pin.includePois) return false;
+    pin.includePois = true;
+    return true;
   }
 
   async cancel(id: string): Promise<void> {
@@ -679,6 +700,12 @@ export class CacheService {
     this.#running = { ...next, controller };
     try {
       await this.#run(pin, next.mode, controller.signal);
+      // 確認に続く取り直し(差分ありのときだけ。取り消し・失敗で戻ったときは足さない)。
+      if (next.refetch === true && !controller.signal.aborted && pin.state === 'diff' && this.pin(pin.id) === pin) {
+        pin.state = 'queued';
+        pin.reason = null;
+        this.#queue.push({ pinId: pin.id, mode: 'fetch' });
+      }
     } finally {
       this.#running = null;
       this.#pinChanged();

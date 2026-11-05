@@ -321,16 +321,16 @@ cases:
 
   - id: UT-563
     type: blackbox
-    title: "「このサイトを PIN」の押せる条件と POI を含める選択、消去の押せる条件"
+    title: "「このサイトをダウンロード」の押せる条件と常に POI を含めること、消去の押せる条件"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/app/cache-panel.ts"
-    design_ref: "functional-design.md §7.10"
+    design_ref: "functional-design.md §7.10, §49.6"
     spec_file: site-vantage/test/renderer/app/cache-panel.test.ts
     implemented: true
-    input: "a. サイトが開いていない b. 点群の上限 0 c. パノラマ写真の上限 0 d. 開いているサイトが PIN 済み e. 開いていて PIN が無いがオフライン f. 開いていて PIN が無くオンライン。f で「POI を含める」を触らずに押し、次に入れて押す。消去は PIN していない記録が 0 と 1 バイト"
-    expected: "1. 「このサイトを PIN」は f だけ押せ、サイト名を添える。2. 「POI を含める」の既定は外れていて、pin が includePois 偽、次に真で呼ばれる。3. 消去は 1 バイトのときだけ押せる"
+    input: "a. サイトが開いていない b. 点群の上限 0 c. パノラマ写真の上限 0 d. 開いているサイトが PIN 済み e. 開いていて PIN が無いがオフライン f. 開いていて PIN が無くオンライン。f で押す。消去は PIN していない記録が 0 と 1 バイト"
+    expected: "1. 「このサイトをダウンロード」は f だけ押せ、サイト名を添える。2. pin が includePois 真で呼ばれ、テンプレートに cache-include-pois が無い(2026-11-05 に選択を外した)。3. 消去は 1 バイトのときだけ押せる"
 
   - id: UT-564
     type: blackbox

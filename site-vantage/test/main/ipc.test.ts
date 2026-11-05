@@ -83,6 +83,8 @@ const validArgs = (channel: string): unknown[] => {
     [CHANNELS.cacheCancelPin]: ['p'],
     [CHANNELS.cacheUnpin]: ['p'],
     [CHANNELS.cacheDeleteScope]: [{ instanceId: 'i', siteId: null, keepPins: true }],
+    [CHANNELS.cacheDownload]: [{ instanceId: 'i', siteId: 1 }],
+    [CHANNELS.cacheRefresh]: ['p'],
     [CHANNELS.measureList]: [1],
     [CHANNELS.measurePut]: [1, { id: 'm', kind: 'point', name: 'n', visible: true, points: [[0, 0, 0]], createdAt: 0 }],
     [CHANNELS.measureRemove]: [1, 'm'],
@@ -125,7 +127,7 @@ describe('registerIpc', () => {
     const e = make();
     const handlers = allHandlers();
     registerIpc(ipcMain, getApp ?? (() => e.sender), handlers as unknown as IpcHandlers);
-    expect(routes.size).toBe(41);
+    expect(routes.size).toBe(43);
     for (const [channel, route] of routes) await expect(route(e, ...validArgs(channel)), channel).rejects.toThrow();
     for (const fn of Object.values(handlers)) expect(fn).not.toHaveBeenCalled();
   });
@@ -1551,5 +1553,55 @@ describe('UT-4530 cache:delete-scope の口と Backend: 形の検査、PIN を�
     expect(m.disk.usage().usedBytes).toBe(0);
     expect(() => m.b.datasetOpen(handle, 1)).toThrow('aborted');
     expect(m.events.at(-1)).toMatchObject({ closedSiteId: 1 });
+  });
+});
+
+describe('サイトごとのダウンロードの口(詳細設計 §49.2・§49.3)', () => {
+  it('UT-6120 cache:download は開いていないサイトでも PIN を作り、POI を含める', async () => {
+    const m = await oflBackend([]);
+    m.login();
+    m.b.instancesSelect(m.ids.A);
+    await m.b.sitesList();
+    const id = await m.b.cacheDownload({ instanceId: m.ids.A, siteId: 6 });
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    const row = (await m.b.cacheGet()).pins.find((p) => p.id === id)!;
+    expect(row).toMatchObject({ siteId: 6, siteName: 'S6', includePois: true });
+    expect(['queued', 'estimating', 'fetching', 'done']).toContain(row.state);
+  });
+
+  it('UT-6121 cache:download は形の違う引数・一覧に無いサイト・ログインが無い・接続できない・重ねての PIN を拒む', async () => {
+    const { ipcMain, routes } = fakeIpcMain();
+    const handlers = allHandlers();
+    registerIpc(ipcMain, () => appContents, handlers as unknown as IpcHandlers);
+    expect(await routes.get(CHANNELS.cacheDownload)!(event(), { instanceId: 'i', siteId: '1' })).toMatchObject({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(handlers['cacheDownload']).not.toHaveBeenCalled();
+
+    const m = await oflBackend([]);
+    await expect(m.b.cacheDownload({ instanceId: m.ids.A, siteId: 6 })).rejects.toMatchObject({ kind: 'forbidden' });
+    m.login();
+    m.b.instancesSelect(m.ids.A);
+    await m.b.sitesList();
+    await expect(m.b.cacheDownload({ instanceId: m.ids.A, siteId: 99 })).rejects.toMatchObject({ kind: 'invalidArgument' });
+    await m.b.cacheDownload({ instanceId: m.ids.A, siteId: 6 });
+    await expect(m.b.cacheDownload({ instanceId: m.ids.A, siteId: 6 })).rejects.toMatchObject({ kind: 'invalidArgument' });
+    m.state.down = true;
+    await m.b.sitesList().catch(() => undefined);
+    await expect(m.b.cacheDownload({ instanceId: m.ids.A, siteId: 7 })).rejects.toMatchObject({ kind: 'offline' });
+    expect((await m.b.cacheGet()).pins).toHaveLength(1);
+  });
+
+  it('UT-6122 cache:refresh は PIN の ID だけを受けて CacheService.refresh へ渡す', async () => {
+    const { ipcMain, routes } = fakeIpcMain();
+    const handlers = allHandlers();
+    registerIpc(ipcMain, () => appContents, handlers as unknown as IpcHandlers);
+    for (const bad of ['', 1, null, 'x'.repeat(65)]) expect(await routes.get(CHANNELS.cacheRefresh)!(event(), bad)).toMatchObject({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(handlers['cacheRefresh']).not.toHaveBeenCalled();
+
+    const m = await oflBackend([{ siteId: 1, state: 'done' }]);
+    m.login();
+    m.b.instancesSelect(m.ids.A);
+    await m.b.sitesList();
+    await m.b.cacheRefresh('pin-0');
+    await vi.waitFor(() => expect(m.jobs).toContainEqual({ pinId: 'pin-0', mode: 'check' }));
   });
 });
