@@ -153,3 +153,21 @@ cases:
       - "depthImageId が currentId で、occluded が 1 つ以上。"
       - "occluded が空。"
     cleanup: "§2.6"
+
+  - id: FT-2209
+    title: パノラマの表示で、POI にカーソルを載せると名札、クリックで選んで名札が残り、仕切りの向こうの visibility_check の POI は描かず当たりにも使わない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1009"
+    design_ref: "functional-design.md §20.5.12"
+    precondition: "接続先: 偽。仕切りの地図棟に POI 801(手前、部屋の (5, 5, 1.2))と 802(仕切りの向こう、(10, 4, 1.2)。どちらも visibility_check が真)を足したサイトを開き、POI の表示の木を全部入れる。"
+    steps:
+      - "パノラマ 1 に入って +x のやや下を向き、口 V の depthImageId と、描いている POI の印(poiMarkers)を読む。"
+      - "801 の印へカーソルを載せ、poi-label の hover を読み、画面を残す。"
+      - "押して離し、カーソルを印の外へ動かし、poi-label を読み、画面を残す。"
+    expected:
+      - "depthImageId が 1、poiMarkers が [801] だけ。"
+      - "hover の名札に「手前の消火器」(英語では Near extinguisher)。"
+      - "selected の名札が同じ題名で残り、hover の名札は無く、kind が pano のまま。"
+    cleanup: "§2.6"
