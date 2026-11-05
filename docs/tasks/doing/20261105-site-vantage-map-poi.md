@@ -24,12 +24,14 @@ flow: impl-first
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. IVION Web の 2D 表示の POI の描き方の確認(kke、読み取りのみ)
-- [ ] 2. 要件・機能設計・詳細設計
-- [ ] 3. 単体試験仕様と正常系の機能試験仕様
-- [ ] 4. 実装と単体試験
-- [ ] 5. 機能試験(主なケース)
+- [x] 1. IVION Web の 2D 表示の POI の描き方の確認(kke、読み取りのみ) — RVCテスト２ を IVION Web 12.1.6 の 2D の表示で撮った(ui/ivion-map-poi-*.png)。出している階の POI だけ・絵の 32 px の四角・拡大率に依らない大きさ・縮めても間引かずに重ねる・ホバーで印の右に濃い灰の名札。結果は機能設計 §41.1 の表
+- [x] 2. 要件・機能設計・詳細設計 — 要件 §3.41〜§6.41(REQ-720〜REQ-725・AC-1160〜AC-1164)、機能設計 §41(UI イメージ ui/map-poi.drawio)、詳細設計 §41
+- [x] 3. 単体試験仕様と正常系の機能試験仕様 — UT-5300〜UT-5312(test-unit/map-poi.yml)、FT-2700〜FT-2703(test-functional/map-poi.yml)
+- [x] 4. 実装と単体試験 — view/map-poi.ts(floorPois・layoutMapPois・hitMapPoi)、PoiService の shownPois・iconImage(判定を signal に)、floor-map.ts(描画・名札・ホバー・クリック・ダブルクリック)、口 F の drawn に pois・poiHidden・poiHover
+- [x] 5. 機能試験(主なケース) — e2e/map-poi.spec.ts(FT-2700〜FT-2702、偽 IVION の地図棟)合格、e2e/kke.spec.ts の FT-2703(実 kke)合格
 
 ## 4. 結果と残り
 
-- (未)
+- 階の決め方はパノラマの印と同じ `floorIndexOf`。当たりは POI をパノラマの印より先に見る。重なりは IVION と違って間引く(選択中 → 重要度 → ID の順に残す)。
+- kke の RVCテスト２ の 10FL は POI 66 件(階段 50 件が近くに固まる)で、既定の拡大率で 15 件を描き 51 件を間引いた。9FL は 0 件。絵は 15 件とも絵で描けた。
+- 残り: 地図のホバーは 3D の名札と連動しない(地図の中だけ)。クロップの箱・天井の条件は地図に当てない(要件 §6.41)。異常系・負荷は後回し。

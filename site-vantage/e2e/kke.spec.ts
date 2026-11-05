@@ -360,3 +360,45 @@ test('FT-2401 実 IVION のサイト RVCテスト２で地図の最初のタイ�
     await app?.cleanup();
   }
 });
+
+// 実 IVION の 2D フロアマップの POI の見本(機能設計 §41、FT-2703)。読み取りだけ。「すべて」を入れると地図にその階の POI が出て、階を替えると替わることを見る。
+test('FT-2703 実 IVION のサイト RVCテスト２で、すべてを入れると地図にその階の POI が出て、階を替えると替わる', async () => {
+  test.setTimeout(10 * 60_000);
+  const account = kkeAccount();
+  test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
+  type Drawn = { pois: { id: number; icon: boolean }[]; poiHidden: number };
+  type Probe = { floorMap(): { floor: number | null; floors: number; drawn: Drawn | null } | null };
+  let app: AppHandle | null = null;
+  try {
+    app = await launchApp({ caseId: 'FT-2703', loopback: false });
+    await loginKke(app, account!);
+    await app.openSite(account!.site);
+    await expect.poll(() => app!.drawnPoints(), { timeout: 300_000 }).toBeGreaterThan(0);
+    const probe = () => app!.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: Probe }).__siteVantageTestRenderer.floorMap());
+    await expect.poll(async () => (await probe())?.floors ?? 0, { timeout: 120_000 }).toBeGreaterThan(1);
+    await app.openLeftSection('poi');
+    await expect(app.testId('poi-tree-all')).toBeVisible({ timeout: 120_000 });
+    await app.testId('poi-tree-all').getByTestId('poi-tree-check').click();
+    await expect.poll(async () => (await probe())?.drawn?.pois.length ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
+    await app.page.waitForTimeout(5_000);
+    const first = (await probe())!;
+    const firstIds = first.drawn!.pois.map((p) => p.id);
+    console.log(`[FT-2703] floor=${first.floor} pois=${firstIds.length} hidden=${first.drawn!.poiHidden} icons=${first.drawn!.pois.filter((p) => p.icon).length}`);
+    await app.shot('map-poi-first');
+    // 別の階を選ぶ(選びの値は階の番号)。
+    const other = first.floor === 0 ? 1 : 0;
+    await app.testId('floor-map-floor').selectOption(String(other));
+    await expect.poll(async () => (await probe())?.floor, { timeout: 30_000 }).toBe(other);
+    await app.page.waitForTimeout(3_000);
+    const second = (await probe())!;
+    const secondIds = second.drawn!.pois.map((p) => p.id);
+    console.log(`[FT-2703] floor=${second.floor} pois=${secondIds.length} hidden=${second.drawn!.poiHidden}`);
+    await app.shot('map-poi-other');
+    expect(secondIds.some((id) => firstIds.includes(id)), '別の階に初めの階の POI が出ている').toBe(false);
+    expect(secondIds.join(',')).not.toBe(firstIds.join(','));
+    expect(await app.blocked()).toBe(0);
+    expect(await app.findLeaks(kkeSecrets(account!))).toEqual([]);
+  } finally {
+    await app?.cleanup();
+  }
+});
