@@ -1,4 +1,4 @@
-// 右パネルの「AI のラベル付け」の節(機能設計 §14.5.2・§14.5.6、詳細設計 §15.10)。出すかどうかと操作の可否は AiLabelService.section(状態表)に従う。
+// 右パネルの「AI のラベル付け」の節(機能設計 §14.5.2・§14.5.6・§21.11、詳細設計 §15.10・§22.9)。末尾に推論の部品の画面の入口を節の状態によらず置く。出すかどうかと操作の可否は AiLabelService.section(状態表)に従う。
 // 文言の組み立て(状態の行・進捗・結果の行)はこのファイルの純関数に置く。一覧は ai-label-list.ts。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { AI_LIMITS, type AiReason, type AiStatus } from '../../shared/ai-api.ts';
@@ -244,10 +244,23 @@ const RATIOS = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
           <sv-ai-label-list [toggleOnly]="state().list === 'toggleOnly'" />
         }
       </div>
+    } @else {
+      <div class="panel-head">{{ i18n.t('aiLabel.title') }}</div>
+      <div class="body">
+        <p class="muted" data-testid="ai-label-install-none">{{ i18n.t('aiLabel.install.none') }}</p>
+      </div>
     }
+    <!-- 推論の部品の画面の入口(機能設計 §14.5.7・§21.11)。節の状態によらず出す。画面は right-panel.ts が区画の外に置く。 -->
+    <div class="body install">
+      <div class="field">
+        <span class="name">{{ i18n.t('aiLabel.install.open') }}</span>
+        <button type="button" class="btn btn-sm" data-testid="inference-open" (click)="aiStatus.openDialog()">{{ i18n.t('aiLabel.install.openButton') }}</button>
+      </div>
+    </div>
   `,
   styles: `
     .body { padding: 8px; font-size: 12px; }
+    .body.install { padding-top: 0; }
     .status { margin-bottom: 4px; }
     .status.bad { color: var(--state-danger-text); }
     .muted { margin: 2px 0 6px; color: var(--muted); }

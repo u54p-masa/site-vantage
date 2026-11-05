@@ -169,6 +169,8 @@ async function openRoom(a: AppHandle): Promise<void> {
 test('ドールハウスの見本 外から見ると手前の壁が消えて奥が見え、視点は動かず、オービット・階の切り取りと互いに独立する', async () => {
   app = await launchApp({ caseId: 'dollhouse-sample' });
   await openRoom(app);
+  // 階の切り取りは断面の区画に在る(機能設計 §21.11)。
+  await app.openSection('clip');
 
   // 通常・一人称・階の切り取りは切りで始まり、描いている点は全部が法線を持つ。
   let p = await probeDollhouse(app);
@@ -265,6 +267,7 @@ test('階の切り取りの見本 既定で切りで、入れると高さのス�
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await app.openSite('Alpha 現場');
   await app.waitSettled();
+  await app.openSection('clip');
   const ceilingIs = async (h: number | null): Promise<void> => {
     await expect.poll(async () => (await probeDollhouse(app!)).ceiling).toBe(h);
     await app!.waitSettled();

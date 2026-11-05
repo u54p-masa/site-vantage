@@ -279,7 +279,7 @@
 | §19.10.2 | `glb.py` | §20.7.10 |
 | §19.11.1 | `objects.py`・`bim-object-progress.ts` | §20.5.2・§20.7.2 |
 | §19.11.2 | `bim-service.ts`・`bim-run.ts`・`objects.py` | §20.4.1・§20.6・§20.7.2 |
-| §19.12 | `settings-store.ts`・`settings-panel.ts`・`shared/bim-object-api.ts` | §20.2.4・§20.9 |
+| §19.12 | `settings-store.ts`・`bim/bim-settings.ts`・`shared/bim-object-api.ts` | §20.2.4・§20.9 |
 | §19.13 | `bim_room.py`・`bim_object_score.py` | §20.8・§20.11 |
 | §19.14 | 本表 | §20.12 |
 | §19.15 | 本章の既知の制約 | §20.13 |

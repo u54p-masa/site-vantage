@@ -1,7 +1,7 @@
 // 出力の確かめ(詳細設計 §1.6)。外れた項目を全部集めて返し、投げない(最初の 1 つで打ち切らない)。
 // 外側の exe(NSIS)は開かず、exe に詰めた 7z の書庫の写しが exe にバイト列のまま含まれることと、その中身が展開済みフォルダと一致することで、
 // 展開済みフォルダに当てた確かめが exe の中身にも当たることを示す。
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync } from 'node:fs';
 import { createReadStream } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -36,6 +36,17 @@ export function nativeKind(head: Uint8Array): 'elf' | 'macho' | null {
   if (head[0] === 0x7f && head[1] === 0x45 && head[2] === 0x4c && head[3] === 0x46) return 'elf';
   const magic = new DataView(head.buffer, head.byteOffset, 4).getUint32(0, false);
   return MACHO_MAGICS.has(magic) ? 'macho' : null;
+}
+
+export type ElfMachine = 'x64' | 'other';
+
+/** 64 ビット・リトルエンディアンの ELF の e_machine(0x12)が 0x3e なら x64、他の ELF は other、ELF でなければ null(詳細設計 §29.6)。 */
+export function readElfMachine(head: Uint8Array): ElfMachine | null {
+  if (head.length < 0x14 || nativeKind(head) !== 'elf') return null;
+  // EI_CLASS 2 は 64 ビット、EI_DATA 1 はリトルエンディアン。
+  if (head[4] !== 2 || head[5] !== 1) return 'other';
+  const machine = new DataView(head.buffer, head.byteOffset, head.byteLength).getUint16(0x12, true);
+  return machine === 0x3e ? 'x64' : 'other';
 }
 
 /** ファイルの先頭 n バイト。 */
@@ -100,7 +111,22 @@ export async function listArchive(archive: string, sevenZip: string, run: RunLik
 // ---- 確かめ ----
 
 /** 外れた項目の箇条(詳細設計 §1.6)。 */
-export type VerifyItem = '外側の exe' | 'site-vantage.exe' | 'app の置き場' | '依存' | 'ELF・Mach-O・リンク' | 'map・d.ts' | '書庫' | '出自の記録' | '試験の口' | '推論の部品';
+export type VerifyItem =
+  | '外側の exe'
+  | 'site-vantage.exe'
+  | 'app の置き場'
+  | '依存'
+  | 'ELF・Mach-O・リンク'
+  | 'map・d.ts'
+  | '書庫'
+  | '出自の記録'
+  | '試験の口'
+  | '推論の部品'
+  // Ubuntu の組み立て(詳細設計 §29.6)。
+  | 'site-vantage'
+  | 'PE・Mach-O・リンク'
+  | 'AppImage'
+  | 'deb';
 
 export interface Problem {
   readonly item: VerifyItem;
@@ -114,6 +140,8 @@ export interface VerifyUnpackedInput {
   readonly electronZip: string;
   /** 1 で読んだ値(出自の記録と比べる)。 */
   readonly buildInfo: Pick<BuildInfo, 'version' | 'commit' | 'electron' | 'target'>;
+  /** 展開済みフォルダの OS(既定 win32。linux は win-unpacked でなく linux-unpacked。詳細設計 §29.6)。 */
+  readonly platform?: 'win32' | 'linux';
 }
 
 /** フォルダの下の全部(フォルダ・ファイル・リンク)を / 区切りの相対パスで返す。 */
@@ -177,15 +205,28 @@ export async function verifyUnpacked(input: VerifyUnpackedInput): Promise<Proble
   const resources = join(input.unpacked, 'resources');
   const entries = walk(input.unpacked);
 
-  // site-vantage.exe: PE の x64 で、Electron の zip の electron.exe とバイト一致。
-  await guard(add, 'site-vantage.exe', async () => {
-    const exe = join(input.unpacked, 'site-vantage.exe');
-    if (!existsSync(exe)) return add('site-vantage.exe', `${exe} がありません`);
-    const machine = readPeMachine(readHead(exe));
-    if (machine !== 'x64') add('site-vantage.exe', `${exe} が PE の x64 ではありません(${String(machine)})`);
-    const [actual, expected] = await Promise.all([sha256File(exe), zipEntrySha256(input.electronZip, 'electron.exe')]);
-    if (actual !== expected) add('site-vantage.exe', `${exe} が Electron の zip の electron.exe と一致しません`);
-  });
+  const linux = input.platform === 'linux';
+  if (linux) {
+    // site-vantage: ELF の x64 で、Electron の zip の electron とバイト一致。
+    await guard(add, 'site-vantage', async () => {
+      const exe = join(input.unpacked, 'site-vantage');
+      if (!existsSync(exe)) return add('site-vantage', `${exe} がありません`);
+      const machine = readElfMachine(readHead(exe));
+      if (machine !== 'x64') add('site-vantage', `${exe} が ELF の x86-64 ではありません(${String(machine)})`);
+      const [actual, expected] = await Promise.all([sha256File(exe), zipEntrySha256(input.electronZip, 'electron')]);
+      if (actual !== expected) add('site-vantage', `${exe} が Electron の zip の electron と一致しません`);
+    });
+  } else {
+    // site-vantage.exe: PE の x64 で、Electron の zip の electron.exe とバイト一致。
+    await guard(add, 'site-vantage.exe', async () => {
+      const exe = join(input.unpacked, 'site-vantage.exe');
+      if (!existsSync(exe)) return add('site-vantage.exe', `${exe} がありません`);
+      const machine = readPeMachine(readHead(exe));
+      if (machine !== 'x64') add('site-vantage.exe', `${exe} が PE の x64 ではありません(${String(machine)})`);
+      const [actual, expected] = await Promise.all([sha256File(exe), zipEntrySha256(input.electronZip, 'electron.exe')]);
+      if (actual !== expected) add('site-vantage.exe', `${exe} が Electron の zip の electron.exe と一致しません`);
+    });
+  }
 
   // app の置き場: ファイルが在る。
   for (const f of APP_FILES) if (!existsSync(join(resources, 'app', f))) add('app の置き場', `resources/app/${f} がありません`);
@@ -193,8 +234,17 @@ export async function verifyUnpacked(input: VerifyUnpackedInput): Promise<Proble
   // 依存: 束ねるので resources の下に node_modules を置かない。
   for (const e of entries) if (e.rel.startsWith('resources/') && e.kind === 'dir' && e.rel.endsWith('node_modules')) add('依存', `${e.rel} は置きません`);
 
-  // 混入: ELF・Mach-O・シンボリックリンクが無い。
+  // 混入: Windows は ELF・Mach-O・シンボリックリンク、Linux は PE・Mach-O・シンボリックリンクが無い(Linux の ELF は在ってよい)。
   for (const e of entries) {
+    if (linux) {
+      if (e.kind === 'link') add('PE・Mach-O・リンク', `${e.rel} はシンボリックリンクです`);
+      else if (e.kind === 'file') {
+        const head = readHead(e.abs, 512);
+        if (readPeMachine(head) !== null) add('PE・Mach-O・リンク', `${e.rel} は PE です`);
+        else if (nativeKind(head) === 'macho') add('PE・Mach-O・リンク', `${e.rel} は Mach-O です`);
+      }
+      continue;
+    }
     if (e.kind === 'link') add('ELF・Mach-O・リンク', `${e.rel} はシンボリックリンクです`);
     else if (e.kind === 'file') {
       const kind = nativeKind(readHead(e.abs, 4));
@@ -371,3 +421,113 @@ function safeJson(text: string): unknown {
   }
 }
 
+
+// ---- Ubuntu の AppImage と .deb(詳細設計 §29.6) ----
+
+export interface VerifyAppImageInput {
+  readonly appImage: string;
+  readonly maxBytes: number;
+  /** 起動の包みを入れた、AppImage の元のフォルダ。 */
+  readonly appDir: string;
+  /** --appimage-extract を流すフォルダ(squashfs-root がここにできる)。 */
+  readonly checkDir: string;
+  /** 起動の包みの原本(scripts/package/site-vantage-launcher.sh)。 */
+  readonly launcher: string;
+  /** AppImage の中で元のフォルダに無くてよいもの(linux-config.ts の LINUX_ARTIFACT_EXTRAS)。 */
+  readonly extras: readonly RegExp[];
+  readonly run: RunLike;
+}
+
+/** AppImage の確かめ(項目 AppImage)。外れを全部返し、投げない。 */
+export async function verifyAppImage(input: VerifyAppImageInput): Promise<Problem[]> {
+  const problems: Problem[] = [];
+  const add = (detail: string): void => void problems.push({ item: 'AppImage', detail });
+  if (!existsSync(input.appImage)) {
+    add(`${input.appImage} がありません`);
+    return problems;
+  }
+  const machine = readElfMachine(readHead(input.appImage));
+  if (machine !== 'x64') add(`${input.appImage} が ELF の x86-64 ではありません(${String(machine)})`);
+  const size = statSync(input.appImage).size;
+  if (size > input.maxBytes) add(`${input.appImage} の大きさ ${size} バイトが上限 ${input.maxBytes} バイトを超えています`);
+  const extracted = join(input.checkDir, 'squashfs-root');
+  await guard((_i, d) => add(d), 'AppImage', async () => {
+    rmSync(extracted, { recursive: true, force: true });
+    mkdirSync(input.checkDir, { recursive: true });
+    const r = await input.run(input.appImage, ['--appimage-extract'], { cwd: input.checkDir });
+    if (r.status !== 0) return add(`--appimage-extract が失敗しました(終了コード ${String(r.status)})`);
+    if (!existsSync(extracted)) return add(`--appimage-extract が ${extracted} を作りませんでした`);
+    const isExtra = (rel: string): boolean => input.extras.some((re) => re.test(rel));
+    const inside = new Set((await unpackedRecords(extracted)).filter((r) => !isExtra(r.path)).map(recordKey));
+    const local = new Set((await unpackedRecords(input.appDir)).map(recordKey));
+    for (const k of inside) if (!local.has(k)) add(`AppImage にだけ在るか違うもの: ${k}`);
+    for (const k of local) if (!inside.has(k)) add(`元のフォルダにだけ在るか違うもの: ${k}`);
+    for (const e of walk(extracted)) if (e.kind === 'link' && !isExtra(e.rel)) add(`${e.rel} はシンボリックリンクです`);
+    const wrapper = join(extracted, 'site-vantage');
+    if (!existsSync(wrapper) || !readFileSync(wrapper).equals(readFileSync(input.launcher))) add('site-vantage が起動の包みと一致しません');
+    else if ((statSync(wrapper).mode & 0o111) === 0) add('site-vantage に実行の権限がありません');
+    if (!existsSync(join(extracted, 'site-vantage-bin'))) add('site-vantage-bin がありません');
+  });
+  rmSync(extracted, { recursive: true, force: true });
+  return problems;
+}
+
+export interface VerifyDebInput {
+  readonly deb: string;
+  readonly maxBytes: number;
+  /** .deb の元の展開済みフォルダ(linux-unpacked)。 */
+  readonly unpacked: string;
+  readonly version: string;
+  readonly run: RunLike;
+  readonly cwd: string;
+}
+
+/** .deb の中で /opt/site-vantage/ の下に置く場所の接頭辞と、在るべき .desktop。 */
+const DEB_PREFIX = './opt/site-vantage/';
+const DEB_DESKTOP = './usr/share/applications/site-vantage.desktop';
+
+/** dpkg-deb -c の 1 行(種類・大きさ・パス)。読めなければ null。 */
+export function parseDebListLine(line: string): { readonly type: string; readonly size: number; readonly path: string } | null {
+  const m = /^(\S)\S*\s+\S+\s+(\d+)\s+\S+\s+\S+\s+(.+)$/.exec(line.trim());
+  if (m === null) return null;
+  const path = (m[3] as string).replace(/ -> .*$/, '');
+  return { type: m[1] as string, size: Number(m[2]), path };
+}
+
+/** .deb の確かめ(項目 deb)。外れを全部返し、投げない。 */
+export async function verifyDeb(input: VerifyDebInput): Promise<Problem[]> {
+  const problems: Problem[] = [];
+  const add = (detail: string): void => void problems.push({ item: 'deb', detail });
+  if (!existsSync(input.deb)) {
+    add(`${input.deb} がありません`);
+    return problems;
+  }
+  const size = statSync(input.deb).size;
+  if (size > input.maxBytes) add(`${input.deb} の大きさ ${size} バイトが上限 ${input.maxBytes} バイトを超えています`);
+  await guard((_i, d) => add(d), 'deb', async () => {
+    const f = await input.run('dpkg-deb', ['-f', input.deb, 'Package', 'Version', 'Architecture'], { cwd: input.cwd });
+    if (f.status !== 0) return add(`dpkg-deb -f が失敗しました(終了コード ${String(f.status)})`);
+    const fields = new Map<string, string>();
+    for (const line of f.stdout.split(/\r?\n/)) {
+      const m = /^([A-Za-z-]+):\s*(.*)$/.exec(line);
+      if (m !== null) fields.set(m[1] as string, (m[2] as string).trim());
+    }
+    const want: Record<string, string> = { Package: 'site-vantage', Version: input.version, Architecture: 'amd64' };
+    for (const [k, v] of Object.entries(want)) if (fields.get(k) !== v) add(`制御情報の ${k} が ${String(fields.get(k))} です(期待 ${v})`);
+    const c = await input.run('dpkg-deb', ['-c', input.deb], { cwd: input.cwd });
+    if (c.status !== 0) return add(`dpkg-deb -c が失敗しました(終了コード ${String(c.status)})`);
+    const inside = new Set<string>();
+    let desktop = false;
+    for (const line of c.stdout.split(/\r?\n/)) {
+      const e = parseDebListLine(line);
+      if (e === null) continue;
+      if (e.path === DEB_DESKTOP) desktop = true;
+      if (e.type === '-' && e.path.startsWith(DEB_PREFIX)) inside.add(`${e.path.slice(DEB_PREFIX.length)}\t${e.size}`);
+    }
+    const local = new Set(walk(input.unpacked).filter((e) => e.kind === 'file').map((e) => `${e.rel}\t${statSync(e.abs).size}`));
+    for (const k of inside) if (!local.has(k)) add(`.deb にだけ在るか違うもの: ${k}`);
+    for (const k of local) if (!inside.has(k)) add(`展開済みフォルダにだけ在るか違うもの: ${k}`);
+    if (!desktop) add(`${DEB_DESKTOP} がありません`);
+  });
+  return problems;
+}

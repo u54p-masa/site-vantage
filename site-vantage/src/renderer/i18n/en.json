@@ -94,7 +94,9 @@
     "separator": "· "
   },
   "settings": {
-    "title": "Display settings",
+    "title": "Settings",
+    "displayTitle": "Display",
+    "clipTitle": "Clipping",
     "budget": "Point budget",
     "pointSize": "Point size",
     "pointSizeMode": "Point size mode",
@@ -1016,7 +1018,8 @@
       "bundled": "Bundled version: {version}",
       "noBundled": "Bundled version: none",
       "askOlder": "The selected package (version {picked}) is older than the version bundled with the app ({bundled}). The bundled version is recommended.",
-      "guide": "Open the setup guide"
+      "guide": "Open the setup guide",
+      "none": "The inference component is not installed. Install it to use AI labeling, plate reading, meshing and element fitting."
     },
     "notice": {
       "samSlow": "SAM runs slowly on this GPU (over ten seconds per panorama)."
@@ -1873,7 +1876,8 @@
         "contactPoints": "Contact points",
         "fillGrid": "Fill grid spacing",
         "nameRatio": "Label ratio for name candidates"
-      }
+      },
+      "section": "Settings"
     },
     "reason": {
       "notInstalled": "The inference component is not installed",
@@ -1948,7 +1952,7 @@
         "unreadable": "The element record cannot be read",
         "noMembers": "No elements in the range. Fit elements first"
       },
-      "settingsHint": "Change the conditions in the Element fitting settings",
+      "settingsHint": "Change the conditions under \"Settings\" at the bottom of this panel",
       "clusters": "Cluster {done} / {total}",
       "labels": "Labels used for names: {usable} · not used (version mismatch): {stale}",
       "noLabels": "No labels (named Object n)",
@@ -2050,6 +2054,8 @@
     "section": {
       "site": "Site information",
       "poi": "POI details",
+      "display": "Display",
+      "clip": "Clipping",
       "measure": "Measure",
       "volume": "Volume measurement",
       "models": "3D models",
@@ -2058,7 +2064,7 @@
       "plate": "Plate reading",
       "mesh": "Meshing",
       "bim": "Element fitting",
-      "settings": "Display settings",
+      "settings": "Settings",
       "cache": "Cache"
     }
   }

@@ -59,6 +59,8 @@ export interface BuildInfoInput {
   readonly now: () => Date;
   readonly version: string;
   readonly electron: string;
+  /** 出自の記録の target(既定 win32-x64。Ubuntu の組み立ては linux-x64。詳細設計 §29.2)。 */
+  readonly target?: string;
 }
 
 /** 出自の記録を作る。汚れは site-vantage/ の下だけを見る。git が使えなければ止める(出自の分からない配布物を作らない)。node の欄は Node を同梱しないので印だけ。 */
@@ -84,6 +86,6 @@ export async function createBuildInfo(input: BuildInfoInput): Promise<BuildInfo>
     builtAt: input.now().toISOString(),
     electron: input.electron,
     node: 'electron',
-    target: 'win32-x64',
+    target: input.target ?? 'win32-x64',
   };
 }

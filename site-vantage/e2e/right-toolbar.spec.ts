@@ -1,4 +1,4 @@
-// 右パネルの右ツールバーの見本(機能試験 FT-1700〜FT-1704、test-functional/right-toolbar.yml。機能設計 §21)。
+// 右パネルの右ツールバーの見本(機能試験 FT-1700〜FT-1706、test-functional/right-toolbar.yml。機能設計 §21)。
 // アイコンで区画が開くこと、同じアイコンで閉じること、別のアイコンで切り替わること、再起動の後も開いていた区画が戻ることを見る。
 import { expect, test } from '@playwright/test';
 import { FakeIvion } from './fake-ivion/server.ts';
@@ -47,10 +47,10 @@ test('右ツールバーの見本 アイコンで開き、別のアイコンで�
   await a.openSite('Alpha 現場');
   await a.waitSettled();
 
-  // 既定の区画は表示の設定。表示の設定のアイコンを押すと閉じる(FT-1700 の前提)。
-  await expect(a.testId('right-section-settings')).toBeVisible();
-  expect(await pressed(a)).toEqual(['settings']);
-  await a.testId('right-tool-settings').click();
+  // 既定の区画は表示。表示のアイコンを押すと閉じる(FT-1700 の前提)。
+  await expect(a.testId('right-section-display')).toBeVisible();
+  expect(await pressed(a)).toEqual(['display']);
+  await a.testId('right-tool-display').click();
   await expect(a.testId('right-panel')).toHaveCount(0);
   await expect(a.testId('right-toolbar')).toBeVisible();
   await expect(a.testId('right-tool-volume')).toBeVisible();
@@ -75,7 +75,7 @@ test('右ツールバーの見本 アイコンで開き、別のアイコンで�
   await expect(a.testId('right-toolbar')).toBeVisible();
   expect(await pressed(a)).toEqual([]);
 
-  // FT-1702: 並び・区切り・題。推論の部品が無いので AI のラベル付け・プレート・メッシュ化は出ない。トップバーに右パネルの開閉は無い。
+  // FT-1702: 並び・区切り・題。推論の部品が無いのでプレート・メッシュ化は出ない(AI のラベル付けは入口を持つので出る)。トップバーに右パネルの開閉は無い。
   const order = await toolbarOrder(a);
   const titles = async (): Promise<Record<string, [string | null, string | null]>> => {
     const out: Record<string, [string | null, string | null]> = {};
@@ -87,15 +87,17 @@ test('右ツールバーの見本 アイコンで開き、別のアイコンで�
   await expect(a.testId('language')).toHaveText('English');
   const en = await titles();
   log('FT-1702', { order, ja, en });
-  expect(order).toEqual(['site', 'poi', '|', 'measure', 'volume', '|', 'models', 'library', '|', 'bim', 'settings', 'cache']);
+  expect(order).toEqual(['site', 'poi', '|', 'display', 'clip', '|', 'measure', 'volume', '|', 'models', 'library', '|', 'aiLabel', 'bim', 'settings', 'cache']);
   expect(ja).toEqual({
-    site: ['サイトの情報', 'サイトの情報'], poi: ['POI の詳細', 'POI の詳細'], measure: ['計測', '計測'], volume: ['体積の計測', '体積の計測'],
-    models: ['3D モデル', '3D モデル'], library: ['ライブラリ', 'ライブラリ'], bim: ['部材の当てはめ', '部材の当てはめ'], settings: ['表示の設定', '表示の設定'], cache: ['キャッシュ', 'キャッシュ'],
+    site: ['サイトの情報', 'サイトの情報'], poi: ['POI の詳細', 'POI の詳細'], display: ['表示', '表示'], clip: ['断面', '断面'], measure: ['計測', '計測'], volume: ['体積の計測', '体積の計測'],
+    models: ['3D モデル', '3D モデル'], library: ['ライブラリ', 'ライブラリ'], aiLabel: ['AI のラベル付け', 'AI のラベル付け'], bim: ['部材の当てはめ', '部材の当てはめ'], settings: ['設定', '設定'], cache: ['キャッシュ', 'キャッシュ'],
   });
   expect(en['site']).toEqual(['Site information', 'Site information']);
-  expect(en['settings']).toEqual(['Display settings', 'Display settings']);
+  expect(en['settings']).toEqual(['Settings', 'Settings']);
+  expect(en['display']).toEqual(['Display', 'Display']);
+  expect(en['clip']).toEqual(['Clipping', 'Clipping']);
   await expect(a.testId('toggle-right')).toHaveCount(0);
-  // 下段(表示の設定・キャッシュ)は下端に寄る。
+  // 下段(設定・キャッシュ)は下端に寄る。
   const bottom = await a.page.evaluate(() => {
     const bar = document.querySelector('[data-testid=right-toolbar]')!.getBoundingClientRect();
     const cache = document.querySelector('[data-testid=right-tool-cache]')!.getBoundingClientRect();
@@ -154,4 +156,50 @@ test('右ツールバーの見本 POI を選ぶと、右パネルが閉じてい
   await expect(a.testId('poi-detail')).toBeVisible();
   expect(await pressed(a)).toEqual(['poi']);
   await a.shot('poi');
+});
+
+/** 区画の中の testId(隠れた区画も DOM には在る)。 */
+const idsIn = (a: AppHandle, section: string): Promise<string[]> =>
+  a.page.evaluate((s) => [...document.querySelectorAll(`[data-testid=right-section-${s}] [data-testid]`)].map((el) => el.getAttribute('data-testid')!), section);
+
+test('区画の振り分けの見本 推論の部品が無くても AI のラベル付けの区画から推論の部品の画面を開ける', async () => {
+  const a = await start('right-split-ai');
+  // FT-1705: 推論の部品が無い(節の状態は hidden)。アイコンは出て、区画には案内と入口だけが出る。
+  await a.openSection('aiLabel');
+  await expect(a.testId('ai-label-install-none')).toBeVisible();
+  await expect(a.testId('inference-open')).toBeVisible();
+  await expect(a.testId('ai-label-section')).toHaveCount(0);
+  await a.shot('ai-label-none');
+  await a.testId('inference-open').click();
+  await expect(a.testId('inference-dialog')).toBeVisible();
+  await a.shot('inference-dialog');
+});
+
+test('区画の振り分けの見本 初めの起動で表示の区画が出て、操作が機能ごとの区画に分かれている', async () => {
+  const a = await start('right-split-sections');
+  await a.loginWithMandate(fake!, fake!.F1, 'inst1');
+  await a.openSite('Alpha 現場');
+  await a.waitSettled();
+  // FT-1706 の 1: 何も覚えていない作業フォルダでは表示の区画が出る。
+  await expect(a.testId('right-section-display')).toBeVisible();
+  expect(await pressed(a)).toEqual(['display']);
+  await a.shot('display');
+  // FT-1706 の 2: 区画ごとの中身。
+  const ids = { display: await idsIn(a, 'display'), clip: await idsIn(a, 'clip'), settings: await idsIn(a, 'settings'), bim: await idsIn(a, 'bim'), aiLabel: await idsIn(a, 'aiLabel') };
+  log('FT-1706', ids);
+  expect(ids.display).toEqual(expect.arrayContaining(['point-budget', 'point-size-mode', 'point-size', 'background-color']));
+  for (const id of ['crop-toggle', 'floor-cut-toggle', 'show-pois', 'inference-open', 'bim-wall-thickness']) expect(ids.display).not.toContain(id);
+  expect(ids.clip).toEqual(expect.arrayContaining(['crop-toggle', 'crop-reset', 'floor-cut-toggle', 'floor-cut-floor', 'floor-cut-height']));
+  expect(ids.clip).not.toContain('point-budget');
+  expect(ids.settings).toEqual(['show-pois']);
+  expect(ids.bim).toEqual(expect.arrayContaining(['bim-wall-thickness', 'bim-slab-thickness', 'bim-objects-settings']));
+  expect(ids.aiLabel).toContain('inference-open');
+  // FT-1706 の 3: 断面と部材の当てはめの区画を開くと、その操作が見える。
+  await a.openSection('clip');
+  await expect(a.testId('crop-toggle')).toBeVisible();
+  await expect(a.testId('floor-cut-toggle')).toBeVisible();
+  await a.shot('clip');
+  await a.openSection('bim');
+  await expect(a.testId('bim-wall-thickness')).toBeVisible();
+  await a.shot('bim');
 });

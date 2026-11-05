@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-04
+updated: 2026-11-05
 ---
 
 # 詳細設計書 — SiteVantage — IVION のサイトの点群表示
@@ -37,6 +37,7 @@ updated: 2026-11-04
 | 21. パノラマの表示と 2D フロアマップ | [detailed-design/pano-map.md](detailed-design/pano-map.md) |
 | 22. 右パネルの右ツールバー | [detailed-design/right-toolbar.md](detailed-design/right-toolbar.md) |
 | 24. 左パネルの左ツールバー | [detailed-design/left-toolbar.md](detailed-design/left-toolbar.md) |
+| 29. Ubuntu 向けの実行形式 | [detailed-design/linux-package.md](detailed-design/linux-package.md) |
 
 ## 1. ファイル構成設計
 
@@ -141,6 +142,7 @@ POI の表示で足す・変えるファイルは §9.1。
 | `scripts/build.ts` | BE `scripts/build.ts` | esbuild は main と preload の 2 つ。辞書の合成と CLI の tsc を除く。external は `electron` だけ。`--test-hooks` で定数 `__SV_TEST_HOOKS__` を真にし、レンダラは `angular.json` の構成 `testHooks` の define で同じ定数を受ける |
 | `scripts/package-win.ts` | BE `scripts/package-win.ts` | Node の取得・同梱と依存の `npm ci` を除く。依存は束ねるので置くのは `dist/` と `build-info.json` と、推論の部品の配布物とガイド(`resources/inference/`。§15.5.6)だけ |
 | `scripts/package/{fetch,builder-config,launcher,options,stage,verify}.ts`・`launcher.nsi`・`splash.bmp` | BE の同名 | 名前を `site-vantage` へ替え、Node と依存の検査を除く。上限の環境変数は `SITE_VANTAGE_PACKAGE_MAX_MB`。`verify` に試験の口の文字列が main・preload・renderer の束に無いことの検査を足す。`splash.bmp` は題を「SiteVantage」にして `scripts/package/make_splash.py` で作る |
+| `scripts/package-linux.ts`・`scripts/package/{linux-config,linux-launcher}.ts`・`site-vantage-launcher.sh` | 新規 | Ubuntu(x64)向けの AppImage と .deb(§29)。取得・配置・確かめは上の部品を OS の引数で使い回す |
 | `test/{main,renderer,shared,scripts}/` | BE `test/` の分け方と `test/main/fake-electron.ts` | vitest。IVION は偽の `fetch` で差し替える |
 | `e2e/` | 新規 | Playwright の electron。実 IVION への接続は §3.4 の口を使う |
 
@@ -159,7 +161,7 @@ POI の表示で足す・変えるファイルは §9.1。
 | `version` | number | 1 | 新しい版は読めないものとして扱う |
 | `language` | `'ja'`・`'en'`・null | null | null は OS の言語(`app.getPreferredSystemLanguages()` の先頭が日本語なら `ja`、他は `en`) |
 | `theme` | `'light'`・`'dark'`・null | null | null は OS の設定。切り替えて初めて値を持つ |
-| `panels` | 左右の `{open, width}`。右は `section` も持つ | 開。左 280・右 360 px・区画は表示の設定 | 幅の範囲は左 220〜480・右 280〜560 px。`section` は §22.2 |
+| `panels` | 左右の `{open, width}`。右は `section` も持つ | 開。左 280・右 360 px・区画は表示 | 幅の範囲は左 220〜480・右 280〜560 px。`section` は §22.2 |
 | `pointBudget` | number | 8,000,000 | 200 万・400 万・800 万・1,600 万・2,400 万・4,000 万・6,000 万・1 億のいずれか |
 | `pointSize` | number | 2 | 1〜5 の整数(固定の px) |
 | `pointSizeMode` | `'fixed'`・`'attenuated'` | `'attenuated'` | 点の大きさの方式(§12.13) |
@@ -384,7 +386,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §2.4.3・§2.4.4・§2.9.3 | `site.service.ts`・`site-list.ts`・`dataset-list.ts` |
 | §2.5.1 | `cloud-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts`・`site-fit.ts` |
 | §2.5・§2.5.2 | `viewport.ts`・`status-line.ts`・`view-engine.ts`・`cloud-material.ts`・`site-view-controller.ts`・`point-size.ts` |
-| §2.6 | `settings-panel.ts`・`site-info.ts`・`model3d/right-tabs.ts`(「表示」のタブ。§13.9) |
+| §2.6 | `display-panel.ts`・`clip-panel.ts`・`settings-panel.ts`・`site-info.ts`・`right-panel.ts`(区画への振り分けは §22.9) |
 | §2.10 | `shared/result.ts`・`notice.service.ts`・`notice-bar.ts` |
 | §2.11 | `i18n.service.ts`・`theme.service.ts` |
 | §3.2・§3.4・§4.3 | `ivion-client.ts` |
