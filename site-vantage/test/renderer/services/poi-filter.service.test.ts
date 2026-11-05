@@ -131,3 +131,48 @@ describe('UT-4046 PoiFilterService はグループの折り畳みをサイトご
     expect(s.collapsed()).toEqual([]);
   });
 });
+
+describe('UT-4005 PoiFilterService.setAllCollapsed は全部のグループを畳む / 開き、入切は変えず、同じなら保存しない', () => {
+  it('畳む → 同じ値 → 開く → サイト無し', () => {
+    const h = harness();
+    h.s.follow({ instanceId: 'A', siteId: 1 });
+    const keys = h.s.tree().map((g) => g.key).sort();
+    expect(keys.length).toBeGreaterThan(1);
+    const state = h.s.state();
+    const before = h.patch.mock.calls.length;
+    h.s.setAllCollapsed(true);
+    expect(h.s.collapsed()).toEqual(keys);
+    expect(h.s.state()).toBe(state);
+    expect(h.patch.mock.calls.length).toBe(before + 1);
+    h.s.setAllCollapsed(true);
+    expect(h.patch.mock.calls.length).toBe(before + 1);
+    h.s.setAllCollapsed(false);
+    expect(h.s.collapsed()).toEqual([]);
+    expect(h.patch.mock.calls.length).toBe(before + 2);
+    h.s.follow(null);
+    h.s.setAllCollapsed(true);
+    expect(h.s.collapsed()).toEqual([]);
+    expect(h.patch.mock.calls.length).toBe(before + 2);
+  });
+});
+
+describe('UT-4006 PoiFilterService.selectAll / selectNone は全部を入れる・外し、すでにそうなら保存しない', () => {
+  it('外れ → 全部 → 全部(同じ)→ 外す → 外す(同じ)', () => {
+    const h = harness();
+    h.s.follow({ instanceId: 'A', siteId: 1 });
+    h.s.selectNone();
+    expect(h.s.allCheck()).toBe('off');
+    const before = h.patch.mock.calls.length;
+    h.s.selectNone();
+    expect(h.patch.mock.calls.length).toBe(before);
+    h.s.selectAll();
+    expect(h.s.allCheck()).toBe('on');
+    expect(h.patch.mock.calls.length).toBe(before + 1);
+    h.s.selectAll();
+    expect(h.patch.mock.calls.length).toBe(before + 1);
+    h.s.selectNone();
+    expect(h.s.allCheck()).toBe('off');
+    expect(h.s.state()).toEqual({ types: [], untyped: false });
+    expect(h.patch.mock.calls.length).toBe(before + 2);
+  });
+});

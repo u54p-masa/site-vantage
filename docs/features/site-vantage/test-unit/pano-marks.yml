@@ -226,16 +226,16 @@ cases:
 
   - id: UT-4336
     type: blackbox
-    title: "hiddenByDepth と hiddenByHit は物が印より 0.3 m を超えて手前なら隠れ、ちょうどは隠れず、物が無ければ隠れない。poseKey は mm・0.01° で丸める"
+    title: "hiddenByDepth は物が印より 0.3 m を超えて手前なら隠れ、ちょうどは隠れず、物が無ければ隠れない"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/mark-occlusion.ts の hiddenByDepth・hiddenByHit・poseKey・MARK_OCCLUDE_BIAS_M"
+    target: "src/renderer/view/mark-occlusion.ts の hiddenByDepth・MARK_OCCLUDE_BIAS_M"
     design_ref: "detailed-design.md §21.4.16、functional-design.md §20.5.12"
     spec_file: site-vantage/test/renderer/view/mark-occlusion.test.ts
     implemented: true
-    input: "3 m 先の点に奥行き 2.0・2.7・2.699 m・値なし。5 m 先の点に拾い 2・4.7・6 m・無し。視点の鍵の丸めと版"
-    expected: "奥行きは 2.0 と 2.699 で隠れ、2.7・値なしは隠れない。拾いは 2 m だけ隠れる。0.0003 m の違いは同じ鍵、版・0.01 m の違いは別の鍵"
+    input: "3 m 先の点に奥行き 2.0・2.7・2.699 m・値なし"
+    expected: "2.0 と 2.699 で隠れ、2.7・値なしは隠れない"
 
   - id: UT-4341
     type: blackbox
@@ -249,6 +249,58 @@ cases:
     implemented: true
     input: "3 × 2 の奥行き(mm: 0・1・1,000・2,500・65,535・0)"
     expected: "長さ 6 の Float32Array で 0・0.001・1・2.5・65.535・0(添字は入力と同じ。行 0 が上)"
+
+  - id: UT-4342
+    type: blackbox
+    title: "biasedDepth は窓の深度を視線の奥へ bias m 寄せ、透視・平行投影の式に合い、点の無い画素(1 以上)は 1、遠平面を越えれば 1"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/mark-composite.ts の biasedDepth"
+    design_ref: "detailed-design.md §21.4.16"
+    spec_file: site-vantage/test/renderer/view/mark-composite.test.ts
+    implemented: true
+    input: "near 0.1・far 1000。a. 透視で奥行き 5 m の z に 0.3 b. 平行投影で z 0.25 に 0.3 c. z 1 と 1.2 d. 透視で奥行き 999.9 m に 0.3 e. bias 0"
+    expected: "a. viewDepth が 5.3 b. 0.25 + 0.3 ÷ 999.9 c. 1 d. 1 e. z のまま"
+
+  - id: UT-4343
+    type: whitebox
+    title: "MarkComposite は描画先を大きさで作り直し、compose で描画先の色と深度を写してから印を地なし・消さずに描いて元へ戻し、描画先が無ければ偽を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/mark-composite.ts の MarkComposite・src/renderer/view/cloud-edl.ts の CloudEdlPass.render の出力の描画先"
+    design_ref: "detailed-design.md §21.4.16"
+    spec_file: site-vantage/test/renderer/view/mark-composite.test.ts
+    implemented: true
+    input: "偽の renderer と偽の描画先。a. 描画先の前に compose b. target を 2 回同じ大きさ・違う大きさ c. compose(背景のあるシーン、透視と平行投影) d. dispose e. CloudEdlPass.render に出力の描画先を渡す(切り・3 段)"
+    expected: "a. 偽で何も描かない b. 同じ大きさは同じもの、違う大きさで作り直して前を捨てる c. 真。写す段 → before → 印のシーンの順に描き、印の間は autoClear が偽で背景が null、後で元へ戻る。写す段の uniform に near・far・平行投影・寄せ 0.3 d. 描画先と深度テクスチャを捨てる e. 切りは出力へ 1 回、3 段は描画先 → 出力 → 出力の順に描き、最後に画面(null)へ戻す"
+
+  - id: UT-4344
+    type: blackbox
+    title: "encodeMarkId と decodeMarkId は ID + 1 を 24 bit の色で往復し、透明・0 は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/mark-pick.ts の encodeMarkId・decodeMarkId"
+    design_ref: "detailed-design.md §21.4.17"
+    spec_file: site-vantage/test/renderer/view/mark-pick.test.ts
+    implemented: true
+    input: "ID 0・1・254・255・256・65,535・65,536・0xFFFFFD。[0, 0, 0, 0]・[0, 0, 0, 255]・[5, 0, 0, 128]"
+    expected: "どれも往復で同じ ID、0 は [1, 0, 0]、255 は [0, 1, 0]。3 つの色は null"
+
+  - id: UT-4345
+    type: whitebox
+    title: "MarkIdPass は的の円盤と残すものだけを ID の色で描いて 1 画素を読み、見た目・材質・視野・描く先・消す色を元へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/mark-pick.ts の MarkIdPass"
+    design_ref: "detailed-design.md §21.4.17"
+    spec_file: site-vantage/test/renderer/view/mark-pick.test.ts
+    implemented: true
+    input: "偽の renderer。円盤 A・隠れた円盤 B・アイコン・奥行きの球。a. 的が無い b. 読んだ画素が ID 1 c. 透明 d. 深度の関数を渡す"
+    expected: "a. null で描かない b. 1。描く間は A・B・球が見えアイコンが隠れ、A は ID 0 の色、視野は (800, 600, 10, 20, 1, 1)、背景 null・autoClear 偽・描画先へ。後で見た目・材質・投影・背景・autoClear・描く先・消す色が元どおり c. null d. 消す → 深度の関数 → 描くの順"
 
   - id: UT-4337
     type: blackbox

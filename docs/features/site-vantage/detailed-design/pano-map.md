@@ -33,7 +33,9 @@
 | `src/renderer/view/pano-discs.ts` | 新規・変更 | `PanoDiscs`(3D 表示のパノラマの印。グループの円盤・サブマーカー・球・カメラのアイコン・垂線。§21.4.13) |
 | `src/renderer/view/pano-groups.ts` | 新規 | グループ・優先のパノラマ・距離の切り取り・サブマーカーの寸法と並び・垂線・当たりの純関数(§21.4.13) |
 | `src/renderer/view/mark-overlay.ts` | 新規 | `MarkOverlay`(印を描く重ねの canvas と WebGL。§21.4.14) |
-| `src/renderer/view/view-engine.ts` | 変更 | `afterEachRender`(描いた直後に呼ぶ関数。§21.4.14) |
+| `src/renderer/view/view-engine.ts` | 変更 | `afterEachRender`(描いた直後に呼ぶ関数。§21.4.14)、`setMarkLayer`・`renderMarks`(点群の表示の遮蔽の合成。§21.4.16) |
+| `src/renderer/view/mark-composite.ts` | 新規 | `MarkComposite`(点群の表示の遮蔽の描画先・写す段・印の段)と `biasedDepth`(§21.4.16) |
+| `src/renderer/view/mark-pick.ts` | 新規 | `MarkIdPass`(遮蔽 ON の見えている画素の当たり)と ID の色の式(§21.4.17) |
 | `src/renderer/view/height-band.ts` | 新規 | 撮影の高さの帯と色・床の高さ・円盤の画面の半径と当たりの純関数(§21.4.12) |
 | `src/main/ai/pano-source.ts`・`src/main/cache/pin-job.ts` | 変更 | images の行の `scs_floor_location` を読み(`PanoImage.floorZ`)、PIN の削った本文にも残す |
 | `src/renderer/view/site-view-controller.ts` | 変更 | POI のホバー(`pointer`)と計測の道具(`crosshair`)でカーソルの形を変えない(計測の制御は `crosshair` を出したままで、当てる側で捨てる。§21.4.11) |
@@ -298,7 +300,7 @@ export type Affine2 = readonly [a: number, b: number, c: number, d: number, e: n
 /** 画像の画素(左上が原点の i, j)→ サイト座標の x・y(§20.5.1)。 */
 export function mapPixelToSite(map: Pick<FloorMapImage, 'resolution' | 'origin'>, imageHeight: number, matrix: AffineMatrix12): Affine2;
 export function composeAffine(outer: Affine2, inner: Affine2): Affine2;
-/** カラーの地図を持つ階だけ(planFloorIds が空か、どの階も持たなければ floors のまま。§20.5.2)。 */
+/** カラーの地図を持たない階のうち、高さの範囲がカラーの地図を持つ階と重なるものを除く(planFloorIds が空か、全部除かれるなら floors のまま。§20.5.2)。 */
 export function floorsWithPlans(floors: readonly FloorView[], planFloorIds: ReadonlySet<string>): readonly FloorView[];
 export function siteToScreenAffine(v: PlanView, width: number, height: number): Affine2;  // planToScreen と同じ値
 export function applyAffine(t: Affine2, x: number, y: number): readonly [number, number];
@@ -468,6 +470,8 @@ export class MarkOverlay {
   afterRender(fn: () => void): () => void;  // 描いた直後(試験の口のホバーの遅れ)
   requestRender(): void;                    // 印だけを次のフレームで(requestAnimationFrame を 1 本)
   renderNow(): void;                        // 待ちを消して今描く
+  setComposite(on: boolean): void;          // 真の間は印を 3D 表示の canvas へ描かせる(§21.4.16。自分の canvas は透明にする)
+  get composite(): boolean;
   dispose(): void;
 }
 ```
@@ -501,7 +505,7 @@ export function groupsKey(groups: readonly PanoGroup[]): string;
 - Viewport は `PanoViewService.marks()` と `DollhouseService.floors()` を渡す。
 - 2D 地図(`<sv-floor-map>`)の印の間引きは変えない(出している階のパノラマ全部を `thinMarkers` に渡す。§21.4.10)。
 
-#### 21.4.16. ロケーションマーカーの遮蔽(`mark-occlusion.ts`・`pano-depth-sphere.ts`・`nvr-depth.ts`・`viewer:pano-depth`)
+#### 21.4.16. ロケーションマーカーの遮蔽(`mark-occlusion.ts`・`pano-depth-sphere.ts`・`mark-composite.ts`・`nvr-depth.ts`・`viewer:pano-depth`)
 
 機能設計 §20.5.12 を実装する。
 
@@ -521,9 +525,18 @@ export function readNvrDepthMm(nvr: Uint8Array): { width: number; height: number
 export const MARK_OCCLUDE_BIAS_M = 0.3;
 export function depthToward(depth, quaternion, origin, point): number | null; // 局所へ戻した方向の画素(最近傍)の m。0 と同じ位置は null
 export function hiddenByDepth(depth, quaternion, origin, point, bias?): boolean;
-export function hiddenByHit(eye, point, hit: Vec3 | null, bias?): boolean;
-export function poseKey(position, yaw, pitch, fov, version): string; // mm・0.01° に丸めた視点と描いている点の版
 export function depthMeters(depth): Float32Array; // 奥行きの画像の mm を同じ並び(行 0 が上 = 緯度 +90°)の m にする。0(値なし)は 0
+
+// src/renderer/view/mark-composite.ts(点群の表示の遮蔽。描画先の作り方と renderer は差し替えられる)
+export function biasedDepth(z: number, near: number, far: number, ortho: boolean, bias: number): number; // 窓の深度を視線の奥へ bias m 寄せた窓の深度(1 以上は 1、0〜1 に収める)
+export interface MarkLayer { readonly scene: Scene; before(): void }
+export class MarkComposite {
+  constructor(factory?: TargetFactory);                  // 既定は cloud-edl.ts の createDepthTarget(色 MSAA 4・深度テクスチャ)
+  target(renderer, width, height): WebGLRenderTarget;   // 大きさが違えば作り直す
+  compose(renderer, layer: MarkLayer, camera): boolean; // 描画先の色と寄せた深度を画面へ写し、印を地なし・消さずに描く。描画先が無ければ偽
+  dispose(): void;
+}
+// ViewEngine: setMarkLayer(layer: MarkLayer | null)・renderMarks(): void
 
 // src/renderer/view/pano-depth-sphere.ts(three と WebGL の配線。単体試験のカバレッジに数えない)
 export const PANO_DEPTH_SPHERE_RENDER_ORDER = -10;
@@ -542,17 +555,45 @@ export class PanoDepthSphere {
 - `PanoViewService.open`: 入った後に `viewerPanoDepth({ handle, imageId })` を細かい写真と並べて求め、世代と今のパノラマが同じなら `PanoViewPort.setDepth(imageId, r.ok ? r.value : null)`。
 - `PanoViewController`:
   - `setOcclusion(on)`(Viewport が設定の effect で呼ぶ)・`setDepth(imageId, depth)`(今のパノラマと違う ID は捨てる)・`panoHidden(point)`(POI 用)。
-  - `#select()`(§21.4.15)の後、点群の表示で遮蔽 ON なら `#hiddenOf(選んだ組)` を除いて `PanoDiscs.setGroups` へ渡す。組の鍵は除いた後の組で作る。パノラマの表示では除かない(画素ごとに隠すので、組は選んだまま。当たりも全部)。
+  - `#select()`(§21.4.15)は遮蔽で組を除かない(どちらの表示も画素ごとに隠すので、組は選んだまま。当たりは見えている画素だけ。§21.4.17)。`PanoDiscs.setDepthTest` には遮蔽 ON をそのまま渡す(点群の表示・パノラマの表示とも)。
   - パノラマの表示の画素ごとの遮蔽: `PanoDepthSphere` を印の重ね(`MarkOverlay.scene`)に置き、重ねの `beforeRender` で、遮蔽 ON・パノラマの表示・今のパノラマの奥行きが届いているときだけ `visible` を真にして `place(視点の位置, (near + far) / 2)`(写真の球と同じ置き方)。`PanoDiscs.setDepthTest(on)` に「遮蔽 ON かつパノラマの表示」を渡す(グループの円盤・サブマーカー・球・アイコン・垂線の材質の `depthTest`。`depthWrite` は偽のまま。後から作るサブマーカーにも当てる)。`setDepth`・`enter` で奥行きの球へ奥行きと撮影位置・向きを渡す(違うパノラマの奥行きは渡さない)。
   - 奥行きの球のシェーダ: 頂点は写真の球と同じ。断片で、撮影位置から断片の位置への方向 d を向きの逆で局所へ戻し、写真の球と同じ正距円筒の式で奥行きのテクスチャを引く(m)。0 なら `discard`、在れば点 = 撮影位置 + d × (m + `MARK_OCCLUDE_BIAS_M`) を `uViewProj`(描く直前の `onBeforeRender` でカメラの `projectionMatrix × matrixWorldInverse`)で写し、`gl_FragDepth = ndc.z × 0.5 + 0.5`(0〜1 に収める)。材質は `colorWrite: false`・`depthWrite: true`・`depthTest: true`・`depthFunc: AlwaysDepth`(深度の比較を切ると WebGL は深度も書かないため)・`side: BackSide`・不透明(印の半透明の列より先に描く)。描く順 `PANO_DEPTH_SPHERE_RENDER_ORDER`。
   - 重ねの renderer は深度バッファを持ち(`WebGLRenderer` の既定)、`autoClear` で描くたびに色と深度を消す。カメラは 3D 表示と同じ `engine.activeCamera`(近平面・遠平面も同じ)。
-  - `#hiddenOf`: 点群の表示は、`navigator.moving` の間は前の結果を返して 150 ms 後に重ねを描き直させ、止まっていれば `poseKey(視点, view.drawnVersion)` と組の鍵が前と同じなら前の結果、違えばグループごとに `projectPoint(円盤の中心)` の画素で `pickAt` して `hiddenByHit`。
-  - 試験の口: `occludedGroups`(点群の表示で隠したグループ。パノラマの表示では空)・`depthImageId`・`depthSphere`(奥行きの球を描いているか)。口 V の `occluded`・`depthImageId`・`depthSphere`。
+  - 点群の表示の画素ごとの遮蔽(2026-11-05): 遮蔽 ON かつ点群の表示の間は `MarkOverlay.setComposite(true)`(`setOcclusion`・`enter`・`exit` で当て直す)。`MarkOverlay` は `engine.setMarkLayer({ scene, before })`(before は重ねの描く前の関数)を渡し、自分の canvas を一度消して透明にする。
+  - `ViewEngine` の描く関数: 印の層が無ければ今までどおり。在れば (1) `MarkComposite.target` の描画先へ `CloudEdlPass.render(renderer, scene, camera, 描画先)` で描き(エッジの強調の 3 段も描画先へ。`CloudEdlPass.render` に出力の描画先の引数を足し、既定は null = 画面)、(2) `compose`: 画面へ全面の四角形で描画先の色を写し `gl_FragDepth = biasedDepth(描画先の深度)`(`depthFunc: AlwaysDepth`)、(3) `layer.before()` の後に `autoClear` を切って背景を外し印のシーンを描く。
+  - `MarkOverlay.renderNow()` は合成の間、3D 表示の描いた直後(`afterEachRender`)からは描かず(3D 表示の (3) で描き済み)後の関数だけを呼び、それ以外(ホバーの `requestRender`)は `engine.renderMarks()` を呼ぶ。`renderMarks` は描画先が今の大きさで在れば (2)(3) だけを描き(点群は描き直さない。`afterEachRender` も呼ばない)、無ければ `requestRender()`。
+  - `biasedDepth`: 透視は 視線の奥行き v = near × far ÷ (far − z × (far − near)) に bias を足し z' = far × (v' − near) ÷ (v' × (far − near))、平行投影は z' = z + bias ÷ (far − near)。z が 1 以上(点の無い画素)は 1。
+  - 中心 1 点の判定(`pickAt` して `hiddenByHit`、視点の鍵 `poseKey`、止まって 150 ms の測り直し)は除く。
+  - 試験の口: `occludedGroups`(いつも空。丸ごと隠すグループは無い)・`depthImageId`・`depthSphere`(奥行きの球を描いているか)・`cloudDepth`(点群の表示で点群の深度で隠しているか = `MarkOverlay.composite`)。口 V の `occluded`・`depthImageId`・`depthSphere`・`cloudDepth`。
   - 奥行きが届いた・入ったときに `deps.poisChanged()`(Viewport は `SiteViewController.refreshPois()`)。
 - `PanoViewController` の入力: パノラマの表示の間、押していない `pointermove` で印を広げていなければ `events.poiPointer({ kind: 'hover', x, y })`(広げていれば `leave`)、印の外のクリックで `events.poiPointer({ kind: 'click', x, y })`。Viewport は `SiteViewController.panoPoiPointer(note)` へ渡す(パノラマの表示の間だけ `#pick` の当たりで POI の聞き手へ hover / click / leave を出す)。
 - `SiteViewController`: `setPanoHidden(fn)`(Viewport が `PanoViewController.panoHidden` を渡す)・`refreshPois()`。パノラマの表示の間は、`occlude` の POI のうち `fn(location)` が真のものを `#drawPois` の列から除き、`#poiHidden` も同じ判定で当たりから外す(点群の表示はこれまでどおり点群の拾い)。
 - 偽 IVION: `pano-map-site.ts` の `panoNvr` はエントリ 128〜159 に、部屋の面(と `panoMapSite({ partitionX })` の仕切り)までの距離を kke と同じ形(128 px の RGB の PNG、R + 256 × G の mm)で置く。`partitionX` は点群にも x = partitionX の全面の点を足す(写真には描かない)。
 - 撮影の高さの帯(§21.4.12 の `heightBand`)は高さを mm に丸めてから比べる(5.1 − 3.6 = 1.4999… が低に入らないため)。
+
+#### 21.4.17. 見えている画素の当たり(`mark-pick.ts`)
+
+機能設計 §20.5.10・§20.5.12 の遮蔽 ON の当たりを実装する(2026-11-05)。
+
+```ts
+// src/renderer/view/mark-pick.ts
+export function encodeMarkId(id: number): [number, number, number]; // ID + 1 を R + 256 G + 65536 B に
+export function decodeMarkId(rgba): number | null;                   // 不透明でない・0 は null
+export interface MarkPickItem { readonly mesh: Mesh; readonly id: number }
+export class MarkIdPass {
+  pick(renderer, scene, camera, width, height, x, y, items, keep: (o) => boolean, depth?: (renderer, target) => void): number | null;
+  dispose(): void;
+}
+// PanoDiscs.pickItems(): { items, targets: MarkTarget[] }   // グループの円盤 → サブマーカーの円盤の順に ID 0, 1, …
+// MarkOverlay.pick(x, y, items, keep): number | null | undefined
+// ViewEngine.pickMarks(scene, x, y, items, keep): number | null | undefined
+// MarkComposite.depthAt(renderer, camera, u, v): boolean     // 描画先の (u, v) の寄せた深度だけを書く(色は書かない)
+```
+
+- `PanoViewController.#targetAt(x, y)`: 幾何の当たり `pickMark` で候補が無ければ null。遮蔽 OFF なら候補をそのまま。遮蔽 ON なら `PanoDiscs.pickItems()` を `MarkOverlay.pick` へ渡し、ID が在ればその的、null なら当たり無し、undefined(判定できない。合成の描画先がまだ無い)なら幾何の候補。ホバー・クリック・ダブルクリック・押下・`markerAt` はみなこれを通る。読むのはカーソルが動いた・押した・離したときで、幾何の候補があるときだけ。
+- `MarkIdPass.pick`: 1 × 1 の描画先(深度あり、MSAA なし)を消して(透明)、`depth` があれば先に呼び、`camera.setViewOffset(width, height, x, y, 1, 1)` で カーソルの 1 画素だけを写して scene を描き、`readRenderTargetPixels` で読む。描く間は、items の円盤の材質を ID の色の不透明な `MeshBasicMaterial`(`depthTest`・`depthWrite` 真)に替えて見せ、`keep` が真のもの(奥行きの球 `pano-depth-sphere`)と `Group` 以外を隠し、背景を外し `autoClear` を切る。後で、見た目・材質(ID の材質は捨てる)・視野(`clearViewOffset` と `aspect`。three の `setViewOffset` は `aspect` を書き換える)・描く先・消す色・`autoClear`・背景を元へ戻す。
+- パノラマの表示(重ねの renderer): 奥行きの球が scene にあるので `depth` は無し。点群の表示で合成の間(3D 表示の renderer): `ViewEngine.pickMarks` が `MarkComposite.depthAt(u = (x + 0.5) ÷ W, v = 1 − (y + 0.5) ÷ H)` を `depth` に渡す(写す段の uniform `uPick` でその 1 点の深度を引き、`colorWrite` を切って描く)。
+- 遮蔽 OFF は今までどおり幾何の当たりだけ(描き直さない)。
 
 ### 21.5. 定数
 

@@ -2111,7 +2111,7 @@
     "section": {
       "site": "Connections and sites",
       "dataset": "Datasets",
-      "poi": "POIs"
+      "poi": "POI types"
     }
   },
   "rightToolbar": {
@@ -2224,9 +2224,10 @@
     "batchDoneNoCount": "POIs updated."
   },
   "poiTree": {
-    "title": "POIs",
+    "title": "POI types",
     "count": "Showing {shown} / {total}",
-    "all": "All",
+    "selectAll": "Select all",
+    "selectNone": "Deselect all",
     "unnamed": "(Unnamed)",
     "ungrouped": "No group",
     "untyped": "No type",
@@ -2235,6 +2236,8 @@
     "error": "Could not load POIs. Retry from the POI tools in the right panel.",
     "empty": "No POIs.",
     "collapse": "Collapse group",
-    "expand": "Expand group"
+    "expand": "Expand group",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all"
   }
 }

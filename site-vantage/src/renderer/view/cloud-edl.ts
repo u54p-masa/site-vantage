@@ -197,10 +197,13 @@ export class CloudEdlPass {
     return this.#target;
   }
 
-  render(renderer: EdlPassRenderer, scene: Scene, camera: PerspectiveCamera | OrthographicCamera): void {
+  /** output は描く先(既定の null は画面。ロケーションマーカーの遮蔽の合成は描画先へ描かせる。詳細設計 §21.4.16)。 */
+  render(renderer: EdlPassRenderer, scene: Scene, camera: PerspectiveCamera | OrthographicCamera, output: WebGLRenderTarget | null = null): void {
     const edl = this.#edl;
     if (edl === null || !edl.visible || edl.parent !== scene) {
+      if (output !== null) renderer.setRenderTarget(output);
       renderer.render(scene, camera);
+      if (output !== null) renderer.setRenderTarget(null);
       return;
     }
     const size = renderer.getDrawingBufferSize(this.#size);
@@ -216,7 +219,7 @@ export class CloudEdlPass {
     scene.children.forEach((c) => (c.visible = c === edl));
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
-    renderer.setRenderTarget(null);
+    renderer.setRenderTarget(output);
     scene.children.forEach((c, i) => (c.visible = shown[i] as boolean));
     // (2) 陰を掛けて画面へ(深度も書く)。
     const u = this.#material.uniforms;
@@ -240,6 +243,7 @@ export class CloudEdlPass {
     renderer.autoClear = autoClear;
     scene.background = background;
     edl.visible = true;
+    if (output !== null) renderer.setRenderTarget(null);
   }
 
   #release(): void {

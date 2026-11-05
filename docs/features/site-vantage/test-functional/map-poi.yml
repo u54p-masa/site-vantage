@@ -67,7 +67,7 @@ cases:
     design_ref: "functional-design.md §41.1, §41.2"
     precondition: "接続先: kke(dev-site-vantage)。手順 K でログインし、RVCテスト２を開く。"
     steps:
-      - "手順 LT で poi を開き、poi-tree-all を押す。地図の POI の印の数と ID を読む。"
+      - "手順 LT で poi を開き、poi-tree-select-all を押す。地図の POI の印の数と ID を読む。"
       - "地図の階の選びで別の階を選び、同じく読む。"
     expected:
       - "初めの階で地図の POI が 1 件以上出る。"

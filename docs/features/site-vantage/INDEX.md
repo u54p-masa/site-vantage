@@ -259,15 +259,15 @@
 | | 　43.7. 単体試験の方針 (L151) | 0.9KB | pano-nvr-index.ts の純関数は値を直接渡して分岐 100%(test/main/vi… |
 | | 　43.8. E2E の見本 (L160) | 1.2KB | e2e/pano-fast.spec.ts(偽 IVION の地図棟を panoMapSite({ … |
 | | 　43.9. 計測の結果 (L168) | 1.2KB | 機能設計 §43.8 の表の「後」。計測の手順は §43.8(2026-11-05)。 |
-| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 69.6KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-… |
+| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 75.2KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-… |
 | | 21. パノラマの表示と 2D フロアマップ (L3) | 0.1KB |  |
-| | 　21.1. ファイル構成 (L7) | 5.5KB | ファイル | 新規 / 変更 | 中身 | |
-| | 　21.2. 共有の型(`src/shared/viewer-api.ts`) (L54) | 3.7KB | export const VIEWER_CHANNELS = { panoramas: 'viewe… |
-| | 　21.3. main (L101) | 10.5KB | export interface ViewerPinStore { |
-| | 　21.4. renderer (L195) | 43.9KB | export const PANO_FOV_MIN = 30; export const PANO_… |
-| | 　21.5. 定数 (L557) | 1.9KB | 名前 | 値 | 場所 | |
-| | 　21.6. 単体試験の方針 (L588) | 1.2KB | 純関数(viewer-api.ts・gridmap.ts の gridmapYamlPath・par… |
-| | 　21.7. E2E の見本 (L596) | 2.3KB | 見本のサイト e2e/fake-ivion/pano-map-site.ts(ID 140、「地図棟… |
+| | 　21.1. ファイル構成 (L7) | 5.9KB | ファイル | 新規 / 変更 | 中身 | |
+| | 　21.2. 共有の型(`src/shared/viewer-api.ts`) (L56) | 3.7KB | export const VIEWER_CHANNELS = { panoramas: 'viewe… |
+| | 　21.3. main (L103) | 10.5KB | export interface ViewerPinStore { |
+| | 　21.4. renderer (L197) | 49.2KB | export const PANO_FOV_MIN = 30; export const PANO_… |
+| | 　21.5. 定数 (L598) | 1.9KB | 名前 | 値 | 場所 | |
+| | 　21.6. 単体試験の方針 (L629) | 1.2KB | 純関数(viewer-api.ts・gridmap.ts の gridmapYamlPath・par… |
+| | 　21.7. E2E の見本 (L637) | 2.3KB | 見本のサイト e2e/fake-ivion/pano-map-site.ts(ID 140、「地図棟… |
 | [detailed-design/pano-wipe.md](detailed-design/pano-wipe.md) | (全体) | 4.2KB | 機能設計 §31 を実装の単位へ落とす。要件は §3.31(REQ-520〜REQ-524)。 |
 | | 31. パノラマの切り替わりの演出 (L3) | 0.1KB |  |
 | | 　31.1. ファイル構成 (L7) | 0.5KB | src/renderer/view/pano-wipe.ts(新規): 所要・ぼかしの幅の定数と、イ… |
@@ -315,17 +315,17 @@
 | | 　26.7. 位置登録モード(`viewport.ts`) (L114) | 0.7KB | canvas に capture の pointerdown・pointerup・dblclick … |
 | | 　26.8. main の書き込み(`site-session.ts`) (L122) | 1.6KB | listPois で受けた POI の行を #poiRows(ID → 行)に置き換えて控える(オフ… |
 | | 　26.9. 試験の支え (L131) | 0.5KB | 単体試験は test/renderer/services/poi-table.test.ts・poi… |
-| [detailed-design/poi-tree.md](detailed-design/poi-tree.md) | (全体) | 14.6KB | 機能設計 §33 を実装の単位へ落とす。要件は §3.33(REQ-500〜REQ-508)。保存の… |
+| [detailed-design/poi-tree.md](detailed-design/poi-tree.md) | (全体) | 15.5KB | 機能設計 §33 を実装の単位へ落とす。要件は §3.33(REQ-500〜REQ-508)。保存の… |
 | | 33. POI の表示の木 (L3) | 0.3KB |  |
 | | 　33.1. ファイル構成 (L7) | 2.5KB | ファイル | 新規 / 変更 | 中身 | |
 | | 　33.2. 設定(`settings.json` の `poiFilters`) (L30) | 1.4KB | キー | 型 | 中身 | |
 | | 　33.3. `poi-tree.ts`(純関数) (L46) | 1.3KB | 名前 | 中身 | |
 | | 　33.4. `PoiFilterService` (L58) | 1.2KB | 依存: settings(settings・patch)、notices(report・clear)… |
 | | 　33.5. `PoiService` の変更 (L69) | 0.9KB | #enabled・setEnabled・状態 off を除く。読む条件は handle があることだ… |
-| | 　33.6. `<sv-poi-tree>` (L76) | 1.1KB | 置き場は <sv-left-panel の left-section-poi(他の節と同じく [hi… |
-| | 　33.7. グループの折り畳み(機能設計 §33.4・§33.6) (L84) | 2.9KB | 2026-11-05 のユーザー指示で足した(要件 REQ-508)。畳みは入切(PoiFilter… |
-| | 　33.8. 印の描き方(機能設計 §33.7) (L105) | 2.1KB | ファイル | 変更 | |
-| | 　33.9. 単体試験の方針 (L121) | 0.4KB | poi-filter.ts・poi-tree.ts・設定の読み・検証は値を直接渡して試す。 |
+| | 　33.6. `<sv-poi-tree>` (L76) | 1.5KB | 置き場は <sv-left-panel の left-section-poi(他の節と同じく [hi… |
+| | 　33.7. グループの折り畳み(機能設計 §33.4・§33.6) (L84) | 3.5KB | 2026-11-05 のユーザー指示で足した(要件 REQ-508)。畳みは入切(PoiFilter… |
+| | 　33.8. 印の描き方(機能設計 §33.7) (L107) | 2.1KB | ファイル | 変更 | |
+| | 　33.9. 単体試験の方針 (L123) | 0.4KB | poi-filter.ts・poi-tree.ts・設定の読み・検証は値を直接渡して試す。 |
 | [detailed-design/poi.md](detailed-design/poi.md) | (全体) | 21.3KB | 上位は機能設計 §8(functional-design/poi.md)と要件 REQ-40〜REQ… |
 | | 9. POI の表示 (L3) | 0.3KB |  |
 | | 　9.1. ファイル構成 (L7) | 3.3KB | メインと共有: |
@@ -656,19 +656,19 @@
 | | 　43.8. 計測 (L98) | 1.5KB | 計測は e2e/pano-fast.spec.ts(偽 IVION の地図棟の .nvr を kke… |
 | | 　43.9. 試験の口 (L115) | 0.3KB | 口 V(panoView())の stage に medium を足し、先に読んだ絵の画像 ID の… |
 | | 　43.10. 既知の制約 (L120) | 0.6KB | 押してから最も粗い段が届くまでの間(先に読んでいないとき)は、今までどおり前のパノラマを出したまま待… |
-| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 52.6KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
+| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 53.5KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
 | | 20. パノラマの表示と 2D フロアマップ (L3) | 0.4KB |  |
 | | 　20.1. 構成 (L7) | 2.2KB | 側 | 部品 | 役割 | |
 | | 　20.2. 画面 (L24) | 3.3KB | !パノラマの表示とフロアマップの UI イメージ |
 | | 　20.3. パノラマの表示の処理方式 (L39) | 8.0KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
 | | 　20.4. 写真の取り寄せ(main) (L87) | 1.5KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
-| | 　20.5. フロアマップの処理方式 (L95) | 32.0KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
-| | 　20.6. キャッシュ(PIN)へ足すもの (L239) | 1.2KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
-| | 　20.7. プレートとの結合 (L246) | 0.5KB | プレートの一覧で記録を選び詳細が届いたとき(§16.11.4 の「飛ぶ」の時)、代表の読み(無ければ… |
-| | 　20.8. IPC (L251) | 1.0KB | チャネル | 引数 | 値 | |
-| | 　20.9. 処理のシーケンス (L263) | 0.6KB | sequenceDiagram |
-| | 　20.10. i18n とテーマ (L287) | 0.5KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左下の札・知らせ・理由)と floorM… |
-| | 　20.11. 既知の制約 (L292) | 0.8KB | グリッドマップの置き方のファイルが IVION の同じ場所にあることは kke の実物で確かめた(2… |
+| | 　20.5. フロアマップの処理方式 (L95) | 32.9KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
+| | 　20.6. キャッシュ(PIN)へ足すもの (L240) | 1.2KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
+| | 　20.7. プレートとの結合 (L247) | 0.5KB | プレートの一覧で記録を選び詳細が届いたとき(§16.11.4 の「飛ぶ」の時)、代表の読み(無ければ… |
+| | 　20.8. IPC (L252) | 1.0KB | チャネル | 引数 | 値 | |
+| | 　20.9. 処理のシーケンス (L264) | 0.6KB | sequenceDiagram |
+| | 　20.10. i18n とテーマ (L288) | 0.5KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左下の札・知らせ・理由)と floorM… |
+| | 　20.11. 既知の制約 (L293) | 0.8KB | グリッドマップの置き方のファイルが IVION の同じ場所にあることは kke の実物で確かめた(2… |
 | [functional-design/pano-wipe.md](functional-design/pano-wipe.md) | (全体) | 3.4KB | 要件 §3.31(REQ-520〜REQ-524)・§4.31・§5.31(AC-960〜AC-96… |
 | | 31. パノラマの切り替わりの演出 (L3) | 0.2KB |  |
 | | 　31.1. 構成 (L7) | 0.5KB | 演出は renderer の中だけで閉じる。main・IPC・PanoViewService(写真の… |
@@ -716,16 +716,16 @@
 | | 　26.10. 状態の持ち方 (L179) | 0.5KB | 状態 | 置き場所 | 永続化 | |
 | | 　26.11. 対応関係 (L188) | 0.5KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　26.12. 既知の制約 (L204) | 0.5KB | 書き込みの口は本物の IVION で確かめていない(§26.3)。応答の形が違えば件数は null(… |
-| [functional-design/poi-tree.md](functional-design/poi-tree.md) | (全体) | 11.1KB | 要件 §3.33(REQ-500〜REQ-508)を実現する。左パネルに節「POI」を足し(§23 … |
-| | 33. POI の表示の木 (L3) | 0.4KB |  |
+| [functional-design/poi-tree.md](functional-design/poi-tree.md) | (全体) | 11.7KB | 要件 §3.33(REQ-500〜REQ-508)を実現する。左パネルに節「POIタイプ」(2026… |
+| | 33. POI の表示の木 (L3) | 0.5KB |  |
 | | 　33.1. UI イメージ (L7) | 0.1KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
 | | 　33.2. 手本と、IVION Web との違い (L13) | 1.1KB | 手本は IVION Web(kke、版 12.1.6)の左の縦のツールの「POIs」の画面である(2… |
 | | 　33.3. 左ツールバーの節 (L28) | 0.4KB | §23.3 の表に 3 つ目の節を足す。 |
-| | 　33.4. 木の作り (L39) | 2.4KB | データは §8 の POI の読み込み(pois・poi_types・poi_type_groups… |
-| | 　33.5. 入切 (L51) | 1.5KB | 押したもの | 押す前 | 押した後 | |
-| | 　33.6. 既定と記憶 (L67) | 1.6KB | 入切は「入っている種類の ID の列」と「種類なしを入れているか」の組で、インスタンスとサイトの組ご… |
-| | 　33.7. 印の描き方(IVION Web と同じにする) (L76) | 2.7KB | 2026-11-05 のユーザー指示(「POIの描画のしかたもIVIONと同様にして。」)で、3D … |
-| | 　33.8. 対応関係 (L96) | 0.4KB | 要件 | 機能設計 | 機能試験 | |
+| | 　33.4. 木の作り (L39) | 2.7KB | データは §8 の POI の読み込み(pois・poi_types・poi_type_groups… |
+| | 　33.5. 入切 (L53) | 1.7KB | 押したもの | 押す前 | 押した後 | |
+| | 　33.6. 既定と記憶 (L69) | 1.6KB | 入切は「入っている種類の ID の列」と「種類なしを入れているか」の組で、インスタンスとサイトの組ご… |
+| | 　33.7. 印の描き方(IVION Web と同じにする) (L78) | 2.7KB | 2026-11-05 のユーザー指示(「POIの描画のしかたもIVIONと同様にして。」)で、3D … |
+| | 　33.8. 対応関係 (L98) | 0.4KB | 要件 | 機能設計 | 機能試験 | |
 | [functional-design/poi.md](functional-design/poi.md) | (全体) | 15.8KB | 選んだサイトの POI を読み取り、点群の 3D 表示の中に印で出し、右パネルの詳細で扱う(要件 R… |
 | | 8. POI の表示 (L3) | 0.4KB |  |
 | | 　8.1. 構成と方式 (L7) | 2.3KB | プロセス | POI について持つもの | |
@@ -874,10 +874,10 @@
 | | 　4.43. パノラマの速い移動の非機能要件 (L17) | 0.6KB | 本物の kke で、先に読んでいない隣のパノラマの印を押してから演出が始まるまでを、今の作り(202… |
 | | 　5.43. パノラマの速い移動の受入基準 (L23) | 0.9KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.43. パノラマの速い移動の制約・前提 (L32) | 1.3KB | 本物の kke の .nvr(2026-11-05 に確かめた)は正距円筒の型(160 エントリ)で… |
-| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 24.9KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
-| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 15.5KB |  |
+| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 25.2KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
+| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 15.7KB |  |
 | | 　4.20. パノラマの表示と 2D フロアマップの非機能要件 (L154) | 1.5KB | パノラマを開く操作から粗い写真が出るまで: PIN したサイトで 1 秒以内、接続中のサイトで写真の… |
-| | 　5.20. パノラマの表示と 2D フロアマップの受入基準 (L176) | 5.3KB | ID | 受入基準 | 対応する総合試験 | |
+| | 　5.20. パノラマの表示と 2D フロアマップの受入基準 (L176) | 5.4KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.20. パノラマの表示と 2D フロアマップの制約・前提 (L205) | 2.1KB | パノラマの一覧・撮影位置と向き・.nvr の取り寄せと復号は、AI のラベル付け(§3.14)の部品… |
 | [requirements/pano-wipe.md](requirements/pano-wipe.md) | (全体) | 3.3KB | 利用者は、パノラマの表示で別のパノラマへ移るとき、画面の中央から円が広がって次のパノラマが現れる演出… |
 | | 　3.31. パノラマの切り替わりの演出 (L3) | 1.6KB |  |
@@ -899,11 +899,11 @@
 | | 　4.26. 右パネルの POIツールの非機能要件 (L98) | 0.7KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
 | | 　5.26. 右パネルの POIツールの受入基準 (L105) | 2.1KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.26. 右パネルの POIツールの制約・前提 (L122) | 1.6KB | POI の作成・更新・削除の IVION の口(POST・PUT の /api/site/{id}/… |
-| [requirements/poi-tree.md](requirements/poi-tree.md) | (全体) | 11.4KB | 利用者は、左パネルの節「POI」に出る POI のグループと種類の木(IVION Web の POI… |
-| | 　3.33. POI の表示の木 (L3) | 6.1KB |  |
-| | 　4.33. POI の表示の木の非機能要件 (L71) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
-| | 　5.33. POI の表示の木の受入基準 (L76) | 1.9KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.33. POI の表示の木の制約・前提 (L91) | 2.8KB | グループと種類は、POI の表示(§3.13)が既に読んでいる GET /api/site/{id}… |
+| [requirements/poi-tree.md](requirements/poi-tree.md) | (全体) | 11.9KB | 利用者は、左パネルの節「POIタイプ」に出る POI のグループと種類の木(IVION Web の … |
+| | 　3.33. POI の表示の木 (L3) | 6.6KB |  |
+| | 　4.33. POI の表示の木の非機能要件 (L72) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
+| | 　5.33. POI の表示の木の受入基準 (L77) | 1.9KB | ID | 基準 | 対応する総合試験 | |
+| | 　6.33. POI の表示の木の制約・前提 (L92) | 2.8KB | グループと種類は、POI の表示(§3.13)が既に読んでいる GET /api/site/{id}… |
 | [requirements/right-toolbar.md](requirements/right-toolbar.md) | (全体) | 9.6KB | 利用者は、画面の右端の縦のツールバー(以下、右ツールバー)のアイコンで、右パネルに出す区画を切り替え… |
 | | 　3.21. 右パネルの右ツールバー (L3) | 5.7KB |  |
 | | 　4.21. 右パネルの右ツールバーの非機能要件 (L66) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
@@ -944,7 +944,7 @@
 | | 　6.2. 実装の前提 (L354) | 1.6KB | 置き場はリポジトリ直下の site-vantage/、構成は Electron + Angular … |
 | | 　6.3. 既知の制約 (L367) | 1.3KB | IVION が発行した refresh token を持たないセッション(Cognito の ID … |
 | | 　6.4. 本書で補った値 (L375) | 3.7KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
-| [test-functional.md](test-functional.md) | (全体) | 46.0KB | feature: site-vantage |
+| [test-functional.md](test-functional.md) | (全体) | 46.3KB | feature: site-vantage |
 | | 1. テストケース (L11) | 4.9KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
 | | 2. 前提環境 (L50) | 0.0KB |  |
 | | 　2.1. 起動(手順 L) (L52) | 2.1KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
@@ -958,7 +958,7 @@
 | | 　2.9. メッシュ化の試験(FT-1100〜FT-1149) (L169) | 3.6KB | 見本は site-vantage/e2e/mesh.spec.ts。正常系の基本だけを置き、異常系・… |
 | | 　2.10. タイル化メッシュの試験(FT-1300〜FT-1349) (L186) | 1.3KB | 見本は site-vantage/e2e/mesh-tiled.spec.ts。偽 IVION のサ… |
 | | 　2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449) (L197) | 4.6KB | 部屋の点: site-vantage/inference で python -m tests.bim… |
-| | 　2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549) (L216) | 4.3KB | 見本は site-vantage/e2e/pano-map.spec.ts。 |
+| | 　2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549) (L216) | 4.5KB | 見本は site-vantage/e2e/pano-map.spec.ts。 |
 | | 　2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649) (L229) | 1.4KB | 見本は site-vantage/e2e/dollhouse.spec.ts(偽)と site-va… |
 | | 　2.14. 右パネルの右ツールバーの試験(FT-1700〜FT-1749) (L238) | 1.3KB | 見本は site-vantage/e2e/right-toolbar.spec.ts。 |
 | | 　2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849) (L246) | 1.0KB | 見本は site-vantage/e2e/left-toolbar.spec.ts。 |
@@ -1103,7 +1103,7 @@
 | [test-unit/package-linux.yml](test-unit/package-linux.yml) | 定義 | 15 | UT-3900 〜 UT-W2900 |
 | [test-unit/pano-fast.yml](test-unit/pano-fast.yml) | 定義 | 18 | UT-5500 〜 UT-5551 |
 | [test-unit/pano-map.yml](test-unit/pano-map.yml) | 定義 | 94 | UT-2900 〜 UT-2999 |
-| [test-unit/pano-marks.yml](test-unit/pano-marks.yml) | 定義 | 22 | UT-4300 〜 UT-4340 |
+| [test-unit/pano-marks.yml](test-unit/pano-marks.yml) | 定義 | 26 | UT-4300 〜 UT-4340 |
 | [test-unit/pano-wipe.yml](test-unit/pano-wipe.yml) | 定義 | 4 | UT-4100 〜 UT-4103 |
 | [test-unit/plate-db.yml](test-unit/plate-db.yml) | 定義 | 28 | UT-1890 〜 UT-W1048 |
 | [test-unit/plate-geometry.yml](test-unit/plate-geometry.yml) | 定義 | 34 | UT-1820 〜 UT-W1014 |
@@ -1113,7 +1113,7 @@
 | [test-unit/plate-read.yml](test-unit/plate-read.yml) | 定義 | 26 | UT-1860 〜 UT-W1033 |
 | [test-unit/poi-jump.yml](test-unit/poi-jump.yml) | 定義 | 14 | UT-4900 〜 UT-4930 |
 | [test-unit/poi-tools.yml](test-unit/poi-tools.yml) | 定義 | 37 | UT-3400 〜 UT-3461 |
-| [test-unit/poi-tree.yml](test-unit/poi-tree.yml) | 定義 | 24 | UT-4000 〜 UT-5103 |
+| [test-unit/poi-tree.yml](test-unit/poi-tree.yml) | 定義 | 26 | UT-4000 〜 UT-4006 |
 | [test-unit/poi.yml](test-unit/poi.yml) | 定義 | 56 | UT-600 〜 UT-687 |
 | [test-unit/renderer-services.yml](test-unit/renderer-services.yml) | 定義 | 33 | UT-280 〜 UT-379 |
 | [test-unit/renderer-tree.yml](test-unit/renderer-tree.yml) | 定義 | 32 | UT-80 〜 UT-W102 |

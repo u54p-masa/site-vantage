@@ -31,12 +31,12 @@ cases:
     design_ref: "functional-design.md §33.5"
     precondition: "FT-2000 の後(Alpha 現場、poi の節を開いている)。"
     steps:
-      - "種類 消火器(t601)のチェックを押す。印の ID と、グループ 防災設備(g701)と poi-tree-all のチェックの状態を読む。"
+      - "種類 消火器(t601)のチェックを押す。印の ID と、グループ 防災設備(g701)のチェックの状態を読む。"
       - "グループ 防災設備(g701)のチェックを押す。印の ID とグループのチェックの状態を読む。"
       - "グループ 防災設備をもう一度押す。印の ID を読む。"
-      - "poi-tree-all を押す。印の数と見出しを読む。"
+      - "poi-tree-select-all を押す。印の数と見出しを読む。"
     expected:
-      - "印は 501 だけ。g701 と poi-tree-all は indeterminate が真。"
+      - "印は 501 だけ。g701 は indeterminate が真。"
       - "印は 501・502。g701 は checked が真で indeterminate が偽。"
       - "印は 0 件。"
       - "印は 4 件。見出しは「表示 4 / 4 件」。"
@@ -70,7 +70,7 @@ cases:
     precondition: "接続先: kke(dev-site-vantage)。手順 K でログインし、RVCテスト２を開く。"
     steps:
       - "手順 LT で poi を開き、poi-tree-group の数と見出しを読む。"
-      - "poi-tree-all を押し、印の数と見出しを読む。"
+      - "poi-tree-select-all を押し、印の数と見出しを読む。"
     expected:
       - "poi-tree-group は 1 件以上で、見出しは「表示 0 / m 件」(m は 1 以上)。"
       - "印が 1 件以上で、見出しは「表示 m / m 件」。IVION への書き込みの要求が無い。"
@@ -107,11 +107,13 @@ cases:
       - "Alpha 現場を開いて落ち着くまで待ち、手順 LT で poi を開く。poi-tree-toggle の数と aria-expanded、poi-tree-type の data-key を上から読む。"
       - "g701 の行の poi-tree-toggle を押し、その aria-expanded と文字、poi-tree-type の data-key、試験の口の印の数を読み、画面を残す。"
       - "g701 の poi-tree-check を押し、試験の口の印と、settings.json の poiFilters を読む。"
+      - "poi-tree-collapse-all を押し poi-tree-type の数を読む。poi-tree-expand-all を押し poi-tree-type の data-key を読む。もう一度 g701 の poi-tree-toggle を押して畳む。"
       - "アプリを閉じて起動し直し、同じインスタンスで Alpha 現場を開いて手順 LT で poi を開く。g701 の poi-tree-toggle の aria-expanded・poi-tree-type の data-key・印を読む。g701 の poi-tree-toggle を押し、t601・t602 の poi-tree-check と settings.json の poiFilters を読む。"
     expected:
       - "poi-tree-toggle は 3 個(g702・g701・ungrouped)で、どれも aria-expanded が true。種類の行は t603・t601・t602・untyped。"
       - "aria-expanded が false で文字は ▸。種類の行は t603・untyped(t601・t602 が消える)。印は 0 件(畳んでも入切は変わらない)。"
       - "印は 501・502。g701 のチェックは入。poiFilters は Alpha(101)の 1 行で、state が { types: [601, 602], untyped: false }、collapsed が ['g701']。"
+      - "すべて折り畳むで種類の行が 0、すべて展開で t603・t601・t602・untyped に戻る(印は 501・502 のまま)。"
       - "g701 は畳んだまま(aria-expanded が false)、種類の行は t603・untyped、印は 501・502。開くと文字が ▾ で t601・t602 が戻り、どちらも入。poiFilters の行は collapsed を持たない。"
     cleanup: "§2.6"
 

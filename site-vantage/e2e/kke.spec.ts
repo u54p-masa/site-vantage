@@ -94,7 +94,7 @@ test('FT-2003 実 IVION のサイト RVCテスト２で表示の木が出て、�
     const markers = (): Promise<number> => app!.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer?: { poiMarkers(): unknown[] | null } }).__siteVantageTestRenderer?.poiMarkers()?.length ?? 0);
     expect(await markers()).toBe(0);
     await app.shot('poi-tree');
-    await app.testId('poi-tree-all').getByTestId('poi-tree-check').click();
+    await app.testId('poi-tree-select-all').click();
     await expect.poll(markers, { timeout: 60_000 }).toBeGreaterThan(0);
     console.log(`[FT-2003] markers=${await markers()} head=${(await app.testId('poi-tree-head').innerText()).replace(/\s+/g, ' ')}`);
     await app.page.waitForTimeout(5_000);
@@ -391,11 +391,11 @@ test('FT-2401 実 IVION のサイト RVCテスト２で地図の最初のタイ�
 // 実 IVION の奥行きの画像と印の遮蔽の見本(FT-2208。機能設計 §20.5.12、2026-11-05)。読み取りだけ。パスワードの環境変数が無ければ skip する。
 // 遮蔽 ON でパノラマへ入り、今のパノラマの .nvr の奥行きの段が届いて奥行きの球を描き、壁の向こうの印の画素が描かれない(画素ごとに隠れる)ことを、
 // 画面の中の円盤の中心の画素が透明の数と画面で残す。
-test('FT-2208 実 IVION のサイト RVCテスト２で、パノラマの奥行きの画像が届き、遮蔽 ON で壁の向こうの印の画素が描かれない', async () => {
+test('FT-2208 実 IVION のサイト RVCテスト２で、パノラマの奥行きの画像が届き、遮蔽 ON で壁の向こうの印の画素が描かれず、点群の表示でも点群の深度で隠してホバーで点群を描き直さない', async () => {
   test.setTimeout(10 * 60_000);
   const account = kkeAccount();
   test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
-  type Probe = { panoView(): { kind: string; currentId: number | null; shown: number[]; occluded: number[]; depthImageId: number | null; depthSphere: boolean; markers: { imageId: number; x: number; y: number }[] } | null };
+  type Probe = { panoView(): { kind: string; currentId: number | null; shown: number[]; occluded: number[]; depthImageId: number | null; depthSphere: boolean; cloudDepth: boolean; hover: number | null; hoverTimes: number[][]; renderTimes: number[]; markers: { imageId: number; x: number; y: number }[] } | null };
   let app: AppHandle | null = null;
   try {
     app = await launchApp({ caseId: 'FT-2208', loopback: false });
@@ -444,6 +444,39 @@ test('FT-2208 実 IVION のサイト RVCテスト２で、パノラマの奥行�
     console.log(`FT-2208 OFF: 画面の中の円盤 ${off.inside}・中心が透明 ${off.hidden}`);
     expect(off.hidden).toBeLessThan(on.hidden);
     await a.shot('pano-occlusion-off');
+    // 点群の表示: 遮蔽 ON で点群の深度で隠し、ホバーでは点群を描き直さない(renderTimes が増えない)。
+    await box.click();
+    await a.testId('view-kind-cloud').click();
+    await expect.poll(async () => (await pano()).kind).toBe('cloud');
+    await expect.poll(async () => (await pano()).cloudDepth, { message: '点群の深度で隠さない' }).toBe(true);
+    await a.waitSettled();
+    await a.page.waitForTimeout(2_000);
+    const c = await pano();
+    expect(c.occluded).toEqual([]);
+    await a.shot('cloud-occlusion-on');
+    const view = (await a.testId('view-canvas').boundingBox())!;
+    const target = c.markers.find((m) => m.x > 20 && m.y > 20 && m.x < view.width - 20 && m.y < view.height - 20);
+    if (target !== undefined) {
+      // 読み込みの描き直しが止まるまで待つ(1.5 秒の間に描いた回数が変わらない)。
+      let last = -1;
+      await expect
+        .poll(async () => {
+          const n = (await pano()).renderTimes.length;
+          const same = n === last;
+          last = n;
+          return same;
+        }, { timeout: 120_000, intervals: [1_500] })
+        .toBe(true);
+      const renders = (await pano()).renderTimes.length;
+      const hovers = c.hoverTimes.length;
+      await a.page.mouse.move(view.x + target.x, view.y + target.y);
+      await expect.poll(async () => (await pano()).hoverTimes.length, { message: 'ホバーが変わらない' }).toBeGreaterThan(hovers);
+      await a.page.waitForTimeout(500);
+      const h = await pano();
+      console.log(`FT-2208 cloud: 描いた回数 ${renders} → ${h.renderTimes.length}・ホバーの遅れ ${JSON.stringify(h.hoverTimes.at(-1)?.map((v) => Math.round(v)))} ms`);
+      expect(h.renderTimes.length, 'ホバーで点群を描き直した').toBe(renders);
+      await a.shot('cloud-occlusion-hover');
+    } else console.log('FT-2208 cloud: 画面の中に印が無い');
     expect(await a.blocked()).toBe(0);
     expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
   } finally {
@@ -468,7 +501,7 @@ test('FT-2703 実 IVION のサイト RVCテスト２で、すべてを入れる�
     await expect.poll(async () => (await probe())?.floors ?? 0, { timeout: 120_000 }).toBeGreaterThan(1);
     await app.openLeftSection('poi');
     await expect(app.testId('poi-tree-all')).toBeVisible({ timeout: 120_000 });
-    await app.testId('poi-tree-all').getByTestId('poi-tree-check').click();
+    await app.testId('poi-tree-select-all').click();
     await expect.poll(async () => (await probe())?.drawn?.pois.length ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
     await app.page.waitForTimeout(5_000);
     const first = (await probe())!;

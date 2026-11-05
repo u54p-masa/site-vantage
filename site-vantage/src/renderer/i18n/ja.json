@@ -2111,7 +2111,7 @@
     "section": {
       "site": "接続先とサイト",
       "dataset": "データセット",
-      "poi": "POI"
+      "poi": "POIタイプ"
     }
   },
   "rightToolbar": {
@@ -2224,9 +2224,10 @@
     "batchDoneNoCount": "POI を更新しました。"
   },
   "poiTree": {
-    "title": "POI",
+    "title": "POIタイプ",
     "count": "表示 {shown} / {total} 件",
-    "all": "すべて",
+    "selectAll": "全て選択",
+    "selectNone": "全て非選択",
     "unnamed": "(名前なし)",
     "ungrouped": "グループなし",
     "untyped": "種類なし",
@@ -2235,6 +2236,8 @@
     "error": "POI を読み込めませんでした。右パネルの POIツールから再試行できます。",
     "empty": "POI がありません。",
     "collapse": "グループを畳む",
-    "expand": "グループを開く"
+    "expand": "グループを開く",
+    "expandAll": "すべて展開",
+    "collapseAll": "すべて折り畳む"
   }
 }
