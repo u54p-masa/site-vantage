@@ -1,8 +1,8 @@
-// POI の表示の木の入切の signal、サイトの切り替えへの追従、保存と知らせ(詳細設計 §33.4、機能設計 §33.5・§33.6)。
+// POI の表示の木の入切とグループの折り畳みの signal、サイトの切り替えへの追従、保存と知らせ(詳細設計 §33.4、機能設計 §33.5・§33.6)。
 // 木の組み立てと判定は poi-tree.ts の純関数。印の絞り込みは shownPredicate を PoiService.setShown へ渡して行う(app.config.ts)。
 import { computed, signal } from '@angular/core';
 import type { PoiView } from '../../shared/bridge-api.ts';
-import { EMPTY_POI_FILTER, findPoiFilter, type PoiFilterState } from '../../shared/poi-filter.ts';
+import { EMPTY_POI_FILTER, findPoiFilter, findPoiFilterCollapsed, type PoiFilterPatch, type PoiFilterState } from '../../shared/poi-filter.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
 import type { PoiService } from './poi.service.ts';
 import { buildPoiTree, checkOf, poiShownPredicate, shownCount, toggleKeys, type CheckState, type PoiTreeGroup, type PoiTreeLabels } from './poi-tree.ts';
@@ -32,6 +32,8 @@ export class PoiFilterService {
   readonly #deps: PoiFilterServiceDeps;
   readonly #site = signal<PoiFilterSiteKey | null>(null);
   readonly state = signal<PoiFilterState>(EMPTY_POI_FILTER);
+  /** 折り畳んでいるグループの key(昇順)。既定は空(全部開いている)。入切とは別に持ち、入切を変えない。 */
+  readonly collapsed = signal<readonly string[]>([]);
   readonly tree = computed<readonly PoiTreeGroup[]>(() => {
     const list = this.#deps.poi.list();
     return list === null ? [] : buildPoiTree(list, this.#deps.language(), this.#deps.labels());
@@ -55,7 +57,21 @@ export class PoiFilterService {
     const cur = this.#site();
     if (cur === key || (cur !== null && key !== null && cur.instanceId === key.instanceId && cur.siteId === key.siteId)) return;
     this.#site.set(key);
-    this.state.set((key === null ? null : findPoiFilter(this.#deps.settings.settings().poiFilters, key.instanceId, key.siteId)) ?? EMPTY_POI_FILTER);
+    const rows = this.#deps.settings.settings().poiFilters;
+    this.state.set((key === null ? null : findPoiFilter(rows, key.instanceId, key.siteId)) ?? EMPTY_POI_FILTER);
+    this.collapsed.set(key === null ? [] : findPoiFilterCollapsed(rows, key.instanceId, key.siteId));
+  }
+
+  isCollapsed(group: PoiTreeGroup): boolean {
+    return this.collapsed().includes(group.key);
+  }
+
+  /** グループを開く / 畳む。入切は変えず、入切と同じ行に保存する。サイトが無ければ何もしない。 */
+  toggleCollapsed(group: PoiTreeGroup): void {
+    if (this.#site() === null) return;
+    const cur = this.collapsed();
+    this.collapsed.set(cur.includes(group.key) ? cur.filter((k) => k !== group.key) : [...cur, group.key].sort());
+    this.#save();
   }
 
   checkOfGroup(group: PoiTreeGroup): CheckState {
@@ -90,7 +106,9 @@ export class PoiFilterService {
   #save(): void {
     const site = this.#site();
     if (site === null) return;
-    void this.#deps.settings.patch({ poiFilter: { instanceId: site.instanceId, siteId: site.siteId, state: this.state() } }).then(
+    const collapsed = this.collapsed();
+    const poiFilter: PoiFilterPatch = { instanceId: site.instanceId, siteId: site.siteId, state: this.state(), ...(collapsed.length > 0 ? { collapsed } : {}) };
+    void this.#deps.settings.patch({ poiFilter }).then(
       (saved) => {
         if (saved) this.#deps.notices.clear(NOTICE_POI_FILTER);
         else this.#deps.notices.report(NOTICE_POI_FILTER, NOTICE_POI_FILTER_SAVE_FAILED);

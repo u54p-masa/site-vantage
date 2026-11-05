@@ -2209,6 +2209,8 @@
     "noSite": "Open a site to see its POI groups and types.",
     "loading": "Loading POIs…",
     "error": "Could not load POIs. Retry from the POI tools in the right panel.",
-    "empty": "No POIs."
+    "empty": "No POIs.",
+    "collapse": "Collapse group",
+    "expand": "Expand group"
   }
 }

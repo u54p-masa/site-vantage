@@ -32,7 +32,7 @@ describe('UT-4031 <sv-poi-tree> と左パネルの節と POIツールの原文�
   });
 
   it('辞書は ja と en に poiTree・leftToolbar.section.poi・notice.poiFilterSaveFailed を持ち、settings.showPois と pois.off が無い', () => {
-    const keys = ['title', 'count', 'all', 'unnamed', 'ungrouped', 'untyped', 'noSite', 'loading', 'error', 'empty'];
+    const keys = ['title', 'count', 'all', 'unnamed', 'ungrouped', 'untyped', 'noSite', 'loading', 'error', 'empty', 'collapse', 'expand'];
     const ja = dict('ja');
     const en = dict('en');
     for (const d of [ja, en]) {
@@ -48,6 +48,32 @@ describe('UT-4031 <sv-poi-tree> と左パネルの節と POIツールの原文�
     expect((ja['poiTree'] as Record<string, string>)['count']).toContain('{shown}');
     expect((en['poiTree'] as Record<string, string>)['count']).toContain('{total}');
     expect(ja['poiTree']!['ungrouped']).not.toBe(en['poiTree']!['ungrouped']);
+  });
+});
+
+describe('UT-4047 グループの行の左に開閉の矢印があり、畳んだグループは種類の行を出さず、チェックは畳んでも操作できる(詳細設計 §33.6)', () => {
+  it('poi-tree.ts の開閉', () => {
+    const src = read('app/poi-tree.ts');
+    expect(src).toContain('data-testid="poi-tree-toggle"');
+    expect(src).toContain('@let folded = filter.isCollapsed(g);');
+    expect(src).toContain('[attr.aria-expanded]="!folded"');
+    expect(src).toContain('(click)="filter.toggleCollapsed(g)"');
+    expect(src).toContain("{{ folded ? '▸' : '▾' }}");
+    expect(src).toContain('@for (t of folded ? [] : g.types; track t.key)');
+    // 開閉のボタンはグループの行の中でチェックの label より前(IVION と同じく左)に置き、label の外なのでチェックを入切しない。
+    const group = src.slice(src.indexOf('data-testid="poi-tree-group"'));
+    expect(group.indexOf('poi-tree-toggle')).toBeLessThan(group.indexOf('<label class="check">'));
+    expect(group.slice(0, group.indexOf('</li>'))).toContain('(change)="onGroup(g, $event)"');
+  });
+
+  it('辞書の poiTree.collapse・poiTree.expand は ja と en で異なる文字', () => {
+    const ja = dict('ja')['poiTree'] as Record<string, string>;
+    const en = dict('en')['poiTree'] as Record<string, string>;
+    for (const k of ['collapse', 'expand']) {
+      expect(ja[k], k).toBeTruthy();
+      expect(en[k], k).toBeTruthy();
+      expect(ja[k]).not.toBe(en[k]);
+    }
   });
 });
 

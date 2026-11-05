@@ -225,6 +225,46 @@ cases:
     expected: "poi-label の testId と data-poi-id・data-state・left = x + 16・題名の差し込みがあり、poi-tooltip が無い。.poi-label は translateY(-50%)・高さ 32 px・白い字・濃い半透明の地。位置は poiScreenPosition から取る"
 
   # ---- 2026-11-05 の不具合の修正(種類の行のアイコンが出ない。タスク 20261105-site-vantage-poi-icon。帯は UT-5100〜UT-5119)----
+  # ---- 2026-11-05 のグループの折り畳み(要件 REQ-508、詳細設計 §33.7)----
+  - id: UT-4045
+    type: blackbox
+    title: "グループの折り畳みは入切と同じ行の collapsed に載り、無い古い行は全部開いているものとして読める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/poi-filter.ts の parsePoiFilterCollapsed・parsePoiFilterPatch・readPoiFilterRows・applyPoiFilterPatch・findPoiFilterCollapsed と設定の poiFilters"
+    design_ref: "detailed-design.md §33.7"
+    spec_file: site-vantage/test/shared/poi-filter.test.ts
+    implemented: true
+    input: "a. parsePoiFilterCollapsed に ['ungrouped', 'g702', 'g-3']・空・'t601'・'g'・重なる key・数・文字列・null・2001 件 b. parsePoiFilterPatch に collapsed あり・空・無し・壊れた値 c. readPoiFilterRows に collapsed あり・無し・壊れた行 d. SettingsStore.patch と mergeSettings に collapsed あり・無しの書き"
+    expected: "a. 昇順の列、空は空、他は null b. 昇順で持ち、空と無しは collapsed を持たない、壊れた値は null c. あり・無しはそのまま、壊れた行は入切を残して collapsed を捨てる。findPoiFilterCollapsed は無ければ空 d. ファイルに書いて読み戻せ、無しの行は前の形のまま"
+
+  - id: UT-4046
+    type: blackbox
+    title: "PoiFilterService はグループの折り畳みをサイトごとに覚えて戻し、畳んでも入切を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-filter.service.ts の collapsed・isCollapsed・toggleCollapsed・follow・#save"
+    design_ref: "detailed-design.md §33.7"
+    spec_file: site-vantage/test/renderer/services/poi-filter.service.test.ts
+    implemented: true
+    input: "UT-4020 と同じ偽で作る。a. 組 A で g701 を toggleCollapsed b. 別の組で畳んでから toggleGroup、もう一度 toggleCollapsed c. サイトの無い間の toggleCollapsed、collapsed を保存した組・保存の無い組・null への follow"
+    expected: "a. isCollapsed が真で state は変わらず、patch に collapsed ['g701'] b. 入切の patch にも collapsed ['g701']、開くと collapsed を持たない patch c. 何もしない。保存した組は保存した列、他と null は空"
+
+  - id: UT-4047
+    type: blackbox
+    title: "グループの行の左に開閉の矢印があり、畳んだグループは種類の行を出さず、チェックは畳んでも操作できる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/poi-tree.ts と i18n/ja.json・en.json の poiTree.collapse・poiTree.expand"
+    design_ref: "detailed-design.md §33.7"
+    spec_file: site-vantage/test/renderer/app/poi-tree-sources.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer') の poi-tree.ts と辞書を読む"
+    expected: "poi-tree-toggle(aria-expanded・toggleCollapsed(g)・▸ / ▾)がグループの行のチェックの label より前に在り、畳んだグループは種類の行を空の列で回す。グループの行の onGroup はそのまま。辞書の poiTree.collapse・poiTree.expand が ja と en に在り、異なる"
+
   - id: UT-5100
     type: blackbox
     title: "種別の icon が null・空・無いときは IVION Web の既定の POI のアイコンを指し、POI の icon には当てない"

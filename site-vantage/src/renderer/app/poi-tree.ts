@@ -1,4 +1,4 @@
-// POI の表示の木の節(詳細設計 §33.6、機能設計 §33)。IVION Web の POIs の画面と同じく「すべて」→ グループ → 種類のチェックで印を入切する。
+// POI の表示の木の節(詳細設計 §33.6、機能設計 §33)。IVION Web の POIs の画面と同じく「すべて」→ グループ → 種類のチェックで印を入切し、グループの行の左の矢印で種類の行を折り畳む。
 // チェックの見た目は描き直しで状態から決め直す(押したときの既定の切り替えはサービスの状態に従わせる)。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { I18nService } from '../services/i18n.service.ts';
@@ -21,7 +21,7 @@ import type { PoiTreeGroup } from '../services/poi-tree.ts';
       <p class="status-text" data-testid="poi-tree-message">{{ text }}</p>
     } @else {
       <ul class="rows">
-        <li class="row" data-testid="poi-tree-all">
+        <li class="row all" data-testid="poi-tree-all">
           <label class="check">
             <input type="checkbox" data-testid="poi-tree-check" [checked]="filter.allCheck() === 'on'" [indeterminate]="filter.allCheck() === 'mixed'" (change)="onAll($event)" />
             <span class="label">{{ i18n.t('poiTree.all') }}</span>
@@ -29,14 +29,16 @@ import type { PoiTreeGroup } from '../services/poi-tree.ts';
           <span class="count" data-testid="poi-tree-count">{{ filter.total() }}</span>
         </li>
         @for (g of filter.tree(); track g.key) {
+          @let folded = filter.isCollapsed(g);
           <li class="row group" data-testid="poi-tree-group" [attr.data-key]="g.key" [class.zero]="g.count === 0">
+            <button type="button" class="toggle" data-testid="poi-tree-toggle" [attr.aria-expanded]="!folded" [attr.aria-label]="i18n.t(folded ? 'poiTree.expand' : 'poiTree.collapse')" [title]="i18n.t(folded ? 'poiTree.expand' : 'poiTree.collapse')" (click)="filter.toggleCollapsed(g)">{{ folded ? '▸' : '▾' }}</button>
             <label class="check">
               <input type="checkbox" data-testid="poi-tree-check" [checked]="filter.checkOfGroup(g) === 'on'" [indeterminate]="filter.checkOfGroup(g) === 'mixed'" (change)="onGroup(g, $event)" />
               <span class="label" [title]="g.name">{{ g.name }}</span>
             </label>
             <span class="count" data-testid="poi-tree-count">{{ g.count }}</span>
           </li>
-          @for (t of g.types; track t.key) {
+          @for (t of folded ? [] : g.types; track t.key) {
             <li class="row type" data-testid="poi-tree-type" [attr.data-key]="t.key" [class.zero]="t.count === 0">
               <label class="check">
                 <input type="checkbox" data-testid="poi-tree-check" [checked]="filter.isOn(t.key)" (change)="onType(t.key, $event)" />
@@ -60,7 +62,10 @@ import type { PoiTreeGroup } from '../services/poi-tree.ts';
     .rows { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 4px 0; }
     .row { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; font-size: 13px; }
     .row:hover { background: var(--hover-bg); }
-    .type { padding-left: 24px; }
+    .all { padding-left: 30px; }
+    .type { padding-left: 46px; }
+    .toggle { flex: none; width: 16px; height: 20px; margin: 0; padding: 0; border: none; background: none; color: var(--muted); font-size: 11px; line-height: 20px; cursor: pointer; }
+    .toggle:hover { color: var(--app-fg); }
     .check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; }
     input { flex: none; margin: 0; }
     .label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
