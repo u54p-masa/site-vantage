@@ -134,9 +134,10 @@ test('右ツールバーの見本 POI を選ぶと、右パネルが閉じてい
   await a.loginWithMandate(fake!, fake!.F1, 'inst1');
   await a.openSite('Alpha 現場');
   await a.waitSettled();
-  // POI を選んでいない間の POI の詳細の区画には案内が出る。
+  // POI の区画は POIツール(詳細設計 §26.6)。POI を選んでいない間は詳細を出さない。
   await a.openSection('poi');
-  await expect(a.testId('right-poi-none')).toBeVisible();
+  await expect(a.testId('poi-tools')).toBeVisible();
+  await expect(a.testId('poi-detail')).toHaveCount(0);
   await a.closeRightPanel();
 
   // FT-1704: 一覧で POI を選ぶ。

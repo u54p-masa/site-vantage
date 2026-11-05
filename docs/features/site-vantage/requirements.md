@@ -32,6 +32,7 @@ updated: 2026-11-04
 | 3.19. 部材の残りの点群のオブジェクト化(§4.19・§5.19・§6.19 を含む) | [bim-residual.md](requirements/bim-residual.md) |
 | 3.20・4.20・5.20・6.20. パノラマの表示と 2D フロアマップ | [pano-map.md](requirements/pano-map.md) |
 | 3.21・4.21・5.21・6.21. 右パネルの右ツールバー | [right-toolbar.md](requirements/right-toolbar.md) |
+| 3.26・4.26・5.26・6.26. 右パネルの POIツール | [poi-tools.md](requirements/poi-tools.md) |
 | 4. 非機能要件 | 本ファイル |
 | 5. 受入基準 | [s05.md](requirements/s05.md) |
 | 6. 制約・前提 | 本ファイル |

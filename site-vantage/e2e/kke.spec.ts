@@ -1,8 +1,9 @@
 // 実 IVION kke のケースの見本(機能試験仕様 §2.4、FT-53)。承認画面を実際に通してログインする(support/kke.ts)。
 // アカウントは docs/testing/test-environments.json の dev-site-vantage。パスワードの環境変数が無ければ skip する。読み取りだけ。
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import * as XLSX from 'xlsx';
 import { type AppHandle, launchApp } from './support/app.ts';
 import { kkeAccount, kkeSecrets, loginKke } from './support/kke.ts';
 import { decodePng } from './support/pixels.ts';
@@ -24,6 +25,48 @@ test('FT-53(抜粋) 実 IVION のサイト RVCテスト２の点群が描かれ�
     await expect(app.testId('site-info')).toContainText(account!.site);
     // 右ツールバーと右パネルの区画の見え方を残す(機能設計 §21。サイトの情報の区画を開いた画面)。
     await app.shot('right-toolbar');
+    expect(await app.blocked()).toBe(0);
+    expect(await app.findLeaks(kkeSecrets(account!))).toEqual([]);
+  } finally {
+    await app?.cleanup();
+  }
+});
+
+// 実 IVION の POIツールの見本(機能設計 §26、FT-1911)。読み取りだけ: 一覧・エクスポート(手元のファイル)・一括編集の権限の選択肢を見て、削除・配置・インポート・更新は押さない。
+test('FT-1911 実 IVION のサイト RVCテスト２で POIツールに一覧が出て、エクスポートと一括編集の選択肢が読める', async () => {
+  const account = kkeAccount();
+  test.skip(account === null, 'dev-site-vantage のパスワードの環境変数がありません');
+  let app: AppHandle | null = null;
+  try {
+    app = await launchApp({ caseId: 'FT-1911', loopback: false });
+    await loginKke(app, account!);
+    await app.openSite(account!.site);
+    await app.openSection('poi');
+    await expect.poll(() => app!.testId('poi-tool-row').count(), { timeout: 120_000 }).toBeGreaterThan(0);
+    const shown = await app.testId('poi-tool-row').count();
+    console.log(`[FT-1911] rows=${shown} head=${await app.testId('poi-tools-head').innerText()}`);
+    await app.shot('poi-tools');
+    // エクスポート(手元のファイルへ書くだけ)。
+    const dir = join(app.workDir, 'files');
+    mkdirSync(dir, { recursive: true });
+    const out = join(dir, 'exported-pois.xlsx');
+    await app.app.evaluate(({ dialog }, p) => {
+      (dialog as unknown as Record<string, unknown>)['showSaveDialog'] = async () => ({ canceled: false, filePath: p });
+    }, out);
+    await app.testId('poi-export').click();
+    await app.testId('poi-format-xlsx').click();
+    await expect(app.testId('poi-tools-message')).toBeVisible();
+    await expect.poll(() => existsSync(out)).toBe(true);
+    const sheet = XLSX.read(readFileSync(out), { type: 'buffer' }).Sheets['ExportedPOIs']!;
+    const exported = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1 });
+    expect(exported.length - 1).toBe(shown);
+    expect(String(exported[1]![9])).toContain(`${account!.url}/?site=`);
+    // 一括編集: 権限の選択肢(GET groups・GET user)を読み、キャンセルで閉じる。
+    await app.testId('poi-batch-edit').click();
+    await expect.poll(() => app!.testId('poi-batch-bulk-view').locator('option').count(), { timeout: 60_000 }).toBeGreaterThan(1);
+    console.log(`[FT-1911] groups=${JSON.stringify(await app.testId('poi-batch-bulk-view').locator('option').allInnerTexts())}`);
+    await app.shot('poi-batch');
+    await app.testId('poi-batch-cancel').click();
     expect(await app.blocked()).toBe(0);
     expect(await app.findLeaks(kkeSecrets(account!))).toEqual([]);
   } finally {
@@ -124,7 +167,10 @@ test('実 IVION のサイト RVCテスト２でドールハウスにすると手
     await a.testId('view-orbit').click();
     await expect.poll(async () => (await probe()).camera).toBe('orbit');
     // 印を隠し、部屋の壁が画面を占めるまで寄る(ホイールで注視点の近くへ)。
+    // POI を表示は POIツールの区画にある(詳細設計 §26.6)。
+    await a.openSection('poi');
     await a.testId('show-pois').uncheck();
+    await a.openSection('settings');
     if ((await a.testId('pano-markers-toggle').getAttribute('aria-pressed')) === 'true') await a.testId('pano-markers-toggle').click();
     const box = (await a.testId('view-canvas').boundingBox())!;
     await a.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -162,7 +208,9 @@ test('実 IVION のサイト RVCテスト２でドールハウスにすると手
     await a.shot('fixed');
     await a.testId('point-size-mode').selectOption('attenuated');
     // 黒と白の背景で、パノラマの円盤・POI・地図の区画が読めるかを人が見る(印を出し直す)。
+    await a.openSection('poi');
     await a.testId('show-pois').check();
+    await a.openSection('settings');
     if ((await a.testId('pano-markers-toggle').getAttribute('aria-pressed')) !== 'true') await a.testId('pano-markers-toggle').click();
     await a.page.waitForTimeout(2_000);
     await a.shot('black-markers');

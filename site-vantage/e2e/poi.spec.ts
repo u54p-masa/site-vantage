@@ -117,6 +117,8 @@ test('POI(見本) 表示を切ると読み込まず印と一覧を消し、入�
   const lists = (): number => fake.records.filter((r) => r.subPath === '/api/site/101/pois').length;
   const before = lists();
 
+  // POI を表示は POIツールの区画にある(詳細設計 §26.6)。
+  await app.openSection('poi');
   await app.testId('show-pois').uncheck();
   await expect(app.testId('pois-status')).toContainText('POI を表示していません');
   await expect(app.testId('poi-row')).toHaveCount(0);

@@ -37,5 +37,6 @@ meta:
     - test-functional/pano-map.yml  # パノラマの表示と 2D フロアマップ、正常系(FT-1500〜FT-1549)
     - test-functional/dollhouse.yml # ドールハウス・オービット・階の切り取り・点の大きさの方式・背景色、正常系(FT-1600〜FT-1649)
     - test-functional/right-toolbar.yml  # 右パネルの右ツールバー、正常系(FT-1700〜FT-1749)
+    - test-functional/poi-tools.yml  # 右パネルの POIツール、正常系(FT-1900〜FT-1949)
 
 cases: []

@@ -33,6 +33,7 @@ updated: 2026-11-04
 | 19. 部材の残りの点群のオブジェクト化 | [functional-design/bim-residual.md](functional-design/bim-residual.md)(§19〜§19.6)、[functional-design/bim-residual-run.md](functional-design/bim-residual-run.md)(§19.7〜§19.15) |
 | 20. パノラマの表示と 2D フロアマップ | [functional-design/pano-map.md](functional-design/pano-map.md) |
 | 21. 右パネルの右ツールバー | [functional-design/right-toolbar.md](functional-design/right-toolbar.md) |
+| 26. 右パネルの POIツール | [functional-design/poi-tools.md](functional-design/poi-tools.md) |
 
 ## 1. アーキテクチャ設計
 

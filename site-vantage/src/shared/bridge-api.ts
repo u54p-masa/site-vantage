@@ -10,6 +10,7 @@ import type { ViewerBridge } from './viewer-api.ts';
 import { type MeshBridge, type MeshConditions, DEFAULT_MESH_CONDITIONS, parseMeshPatch } from './mesh-api.ts';
 import { type MeshTiledBridge, type MeshTiledConditions, DEFAULT_TILED_CONDITIONS, parseTiledPatch } from './mesh-tiled-api.ts';
 import type { Model3dBridge } from './model3d-api.ts';
+import type { PoiBridge } from './poi-api.ts';
 import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
@@ -468,6 +469,17 @@ export interface PoiView {
   readonly importance: number;
   /** UNIX ミリ秒。読めなければ null。 */
   readonly updatedAt: number | null;
+  /** 属性(文字列の値だけ。POIツール 詳細設計 §26.1)。 */
+  readonly attributes: Readonly<Record<string, string>>;
+  /** サイトの階層の要素の ID(無ければ null)。 */
+  readonly entityId: number | null;
+  /** 姿勢(x, y, z, w)。無ければ null。 */
+  readonly orientation: readonly [number, number, number, number] | null;
+  /** 閲覧グループ・編集グループ(security の group_read・group_write。無ければ null)。 */
+  readonly groupRead: number | null;
+  readonly groupWrite: number | null;
+  /** 利用者が書けるか(security.can_write)。 */
+  readonly canWrite: boolean;
 }
 
 export interface PoiTypeView {
@@ -620,7 +632,7 @@ export type VolumeSaved = { readonly saved: string } | { readonly exists: true }
 // ---- 口 ----
 
 /** 対象のインスタンスはメインが持つ選択中のもの(auth:*・sites:list)。 */
-export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge, BimBridge, ViewerBridge {
+export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge, BimBridge, ViewerBridge, PoiBridge {
   settingsGet(): Promise<Result<SettingsInfo>>;
   settingsUpdate(patch: SettingsPatch): Promise<Result<SettingsUpdated>>;
   instancesList(): Promise<Result<InstanceList>>;

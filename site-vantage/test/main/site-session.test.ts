@@ -1700,13 +1700,13 @@ describe('UT-607 pois:list は 3 つの口を並べて認証付きで取り、Po
 });
 
 describe('UT-600 PoiView はアイコンの番号だけを持ち、読まない項目と icon の文字列を返さない', () => {
-  it('pois:list の値の直列化に visibility_check・attributes・icon の文字列が無い', async () => {
+  it('pois:list の値の直列化に visibility_check・icon の文字列が無い(属性は POIツールのために返す)', async () => {
     const m = poiSessionFixture();
     const list = await m.session.listPois();
-    expect(Object.keys(list.pois[0]!).sort()).toEqual(['descriptions', 'iconId', 'id', 'importance', 'location', 'titles', 'typeId', 'updatedAt']);
+    expect(Object.keys(list.pois[0]!).sort()).toEqual(['attributes', 'canWrite', 'descriptions', 'entityId', 'groupRead', 'groupWrite', 'iconId', 'id', 'importance', 'location', 'orientation', 'titles', 'typeId', 'updatedAt']);
     expect(Object.keys(list.types[0]!).sort()).toEqual(['groupId', 'iconId', 'id', 'name']);
     const text = JSON.stringify(list);
-    for (const word of ['visibility_check', 'attributes', 'img/', 'png', POI_MARK, 'cdn.example', 'https:']) expect(text, word).not.toContain(word);
+    for (const word of ['visibility_check', 'img/', 'png', POI_MARK, 'cdn.example', 'https:']) expect(text, word).not.toContain(word);
     expect(list.pois.find((p) => p.id === 4)!.iconId).toBeNull();
     expect(list.types.find((t) => t.id === 11)!.iconId).toBeNull();
   });

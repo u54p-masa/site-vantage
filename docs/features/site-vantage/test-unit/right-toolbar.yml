@@ -157,7 +157,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "RIGHT_SECTION_LABEL_KEYS と RIGHT_SECTION_ICONS の全区画、辞書 ja.json・en.json、KIND_ICONS.distance"
-    expected: "キーは rightToolbar.section.<ID> で両方の辞書に文字列がある。絵柄は空でない path。measure の絵柄は KIND_ICONS.distance と一致。rightToolbar.label・rightToolbar.more・rightToolbar.poiNone も両方にある"
+    expected: "キーは rightToolbar.section.<ID> で両方の辞書に文字列がある。絵柄は空でない path。measure の絵柄は KIND_ICONS.distance と一致。rightToolbar.label・rightToolbar.more も両方にある(rightToolbar.poiNone は POIツールに置き換えて除いた。detailed-design.md §26.1)"
 
   - id: UT-3020
     type: whitebox
@@ -196,7 +196,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-toolbar-sources.test.ts
     implemented: true
     input: "right-panel.ts の原文"
-    expected: "'right-section-' + の testId と [hidden] があり、10 の部品(sv-site-info・sv-poi-detail・sv-measure-panel・sv-volume-panel・sv-ai-label-section・sv-plate-section・sv-mesh-section・sv-bim-section・sv-settings-panel・sv-cache-panel)を置く。sv-model3d-panel と sv-library-panel は @if の中。model3d-storage-gate・model3d-no-site・right-poi-none を持つ"
+    expected: "'right-section-' + の testId と [hidden] があり、9 の部品(sv-site-info・sv-measure-panel・sv-volume-panel・sv-ai-label-section・sv-plate-section・sv-mesh-section・sv-bim-section・sv-settings-panel・sv-cache-panel)を置く。sv-model3d-panel と sv-library-panel は @if の中。POI の区画に <sv-poi-tools class=\"grow\" />(detailed-design.md §26.6)。model3d-storage-gate・model3d-no-site を持つ"
 
   - id: UT-3023
     type: whitebox

@@ -1,0 +1,485 @@
+# test-unit.yml の分割パーツ(右パネルの POIツール。shared/poi-api.ts、main の poi-source.ts・site-session.ts・ipc.ts・poi-file.ts の足し分、renderer の poi-table.ts・poi-sheet.ts・poi-tools.service.ts と部品の原文・辞書)。帯は UT-3400〜UT-3499 / UT-W2000〜UT-W2099。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数と検証は値を直接渡して試す。main の書き込みは偽の fetch で要求を数える。部品はテンプレートの原文と辞書を照合する(詳細設計 §26.9)。
+# 除外: 部品の DOM・ダイアログの操作・3D 表示での拾い方は単体試験で数えず、E2E の見本(e2e/poi-tools.spec.ts)で見る。
+cases:
+  - id: UT-3400
+    type: blackbox
+    title: "parsePoiCreates は 1〜200 件の正しい作成の行だけを受け、形の違いは null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/poi-api.ts"
+    design_ref: "detailed-design.md §26.2"
+    spec_file: site-vantage/test/shared/poi-api.test.ts
+    implemented: true
+    input: "正しい 1 件・0 件・201 件・位置が数 2 つ・NaN を含む・typeId が小数・言語の鍵が空・属性の値が数・説明が 64 KiB を超える"
+    expected: "正しい 1 件だけが同じ値で返り、他は null"
+
+  - id: UT-3401
+    type: blackbox
+    title: "parsePoiUpdates は ID が重ならず変える項目のある行だけを受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/poi-api.ts"
+    design_ref: "detailed-design.md §26.2"
+    spec_file: site-vantage/test/shared/poi-api.test.ts
+    implemented: true
+    input: "位置だけ・groupRead だけ・項目なし・ID が重なる・groupRead が負"
+    expected: "位置だけ・groupRead だけの行は受け、他は null"
+
+  - id: UT-3402
+    type: blackbox
+    title: "parsePoiIds と parsePoiFileSave の上限と形"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/poi-api.ts"
+    design_ref: "detailed-design.md §26.2"
+    spec_file: site-vantage/test/shared/poi-api.test.ts
+    implemented: true
+    input: "ID の列(空・重なり・501 件・正しい 3 件)、保存(名前に / を含む・拡張子 txt・bytes が配列・正しいもの)"
+    expected: "正しい ID の列と正しい保存の引数だけを受ける"
+
+  - id: UT-3403
+    type: blackbox
+    title: "isUnregistered は z が -3776 以下の位置だけ真"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/poi-api.ts"
+    design_ref: "detailed-design.md §26.2"
+    spec_file: site-vantage/test/shared/poi-api.test.ts
+    implemented: true
+    input: "z = -3776・-3775.9・-4000・0"
+    expected: "-3776 と -4000 が真、他は偽"
+
+  - id: UT-3410
+    type: blackbox
+    title: "parsePois は属性(文字列の値だけ)・エンティティ ID・姿勢・閲覧と編集のグループ・書けるかを読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/poi-source.ts"
+    design_ref: "detailed-design.md §26.1"
+    spec_file: site-vantage/test/main/poi-write.test.ts
+    implemented: true
+    input: "kke の形の行(security・site_model_entity_id・scs_orientation・attributes に数の値を含む)と、それらが無い行"
+    expected: "値が読め、無い項目は空の属性・null・既定の姿勢・null・偽"
+
+  - id: UT-3411
+    type: blackbox
+    title: "mergePoiRow は変える項目だけを差し替え、他の項目をそのまま残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/poi-source.ts"
+    design_ref: "detailed-design.md §26.8"
+    spec_file: site-vantage/test/main/poi-write.test.ts
+    implemented: true
+    input: "kke の形の行に位置・種別・グループの変更を重ねる、security の無い行に groupRead を重ねる"
+    expected: "変えた項目だけが変わり、point_of_view・custom_data などは同じ値。security の無い行には security を作らない"
+
+  - id: UT-3412
+    type: blackbox
+    title: "newPoiRow は mkr2poi と同じ項目で id を null にした行を作る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/poi-source.ts"
+    design_ref: "detailed-design.md §26.8"
+    spec_file: site-vantage/test/main/poi-write.test.ts
+    implemented: true
+    input: "PoiCreate 1 件"
+    expected: "id が null、scs_location・scs_orientation・poi_type_id・titles・descriptions・attributes が渡した値、importance 0.5、visibility_check 真"
+
+  - id: UT-3413
+    type: blackbox
+    title: "parseGroupTree はサイトのグループの木を、canMakePublic はサイトの CAN_MAKE_PUBLIC を読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/poi-source.ts"
+    design_ref: "detailed-design.md §26.8"
+    spec_file: site-vantage/test/main/poi-write.test.ts
+    implemented: true
+    input: "kke の形の groups(child_groups の入れ子、他のサイトのグループを含む)と user(site_permissions)"
+    expected: "開いているサイトのグループだけが入れ子のまま返る。権限があれば真、無い・他のサイトだけなら偽"
+
+  - id: UT-3414
+    type: blackbox
+    title: "updatePois は控えの行に重ねて 50 件ずつ PUT し、控えに無い ID は送らずに失敗"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts"
+    design_ref: "detailed-design.md §26.8"
+    spec_file: site-vantage/test/main/poi-write.test.ts
+    implemented: true
+    input: "listPois の後に 120 件の更新、控えに無い ID を含む更新"
+    expected: "PUT が 50・50・20 件の 3 回で、本文は控えの行に変更を重ねたもの。件数は応答の長さの和。控えに無い ID は invalidArgument で要求が 0 回"
+
+  - id: UT-3415
+    type: blackbox
+    title: "createPois は POST し、deletePois は 404 を消せたとして失敗の種別を添える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts"
+    design_ref: "detailed-design.md §26.8"
+    spec_file: site-vantage/test/main/poi-write.test.ts
+    implemented: true
+    input: "作成 2 件、削除 3 件(200・404・500)"
+    expected: "POST の本文が newPoiRow の 2 件で件数 2。削除は 2 件が deleted、500 の 1 件が server の種別で failed"
+
+  - id: UT-3416
+    type: blackbox
+    title: "オフラインの間は書き込みとグループの読みを offline で返し、IVION へ問い合わせない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts"
+    design_ref: "detailed-design.md §26.8"
+    spec_file: site-vantage/test/main/poi-write.test.ts
+    implemented: true
+    input: "PIN から開いたセッションで createPois・updatePois・deletePois・listPoiGroups"
+    expected: "すべて offline で、要求は 0 回"
+
+  - id: UT-3417
+    type: blackbox
+    title: "pois:create・pois:update・pois:delete・pois:groups の受け口は形の違いを invalidArgument にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts"
+    design_ref: "detailed-design.md §26.2"
+    spec_file: site-vantage/test/main/poi-write.test.ts
+    implemented: true
+    input: "取り回し番号が文字列・作成の 0 件・更新の項目なし・削除の重なり"
+    expected: "すべて invalidArgument で、Backend を呼ばない。正しい引数は Backend へ渡る"
+
+  - id: UT-3418
+    type: blackbox
+    title: "poi-file:open と poi-file:save は選んだファイルだけを読み書きする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/poi-file.ts"
+    design_ref: "detailed-design.md §26.2"
+    spec_file: site-vantage/test/main/poi-file.test.ts
+    implemented: true
+    input: "open: キャンセル・32 MiB を超えるファイル・正しいファイル。save: キャンセル・拡張子の無い名前を選ぶ・正しい名前"
+    expected: "open はキャンセルで null、大きすぎれば invalid、正しければ名前とバイト列。save はキャンセルで null、拡張子を足して書き、保存した名前を返す"
+
+  - id: UT-3420
+    type: blackbox
+    title: "isInternalPoi は mmview2 の内部の POI を判定する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "RvcPoiModel が mmviewProject・mmviewPcHideVolume・mmviewExplorerNode・mmview・mmviewMeasurement、mmviewRouteManaged が True・False、属性なし"
+    expected: "前の 3 つと True が真、他は偽"
+
+  - id: UT-3421
+    type: blackbox
+    title: "toolRows は内部の POI を除き、グループ名 → 種別名 → タイトル → ID の順に並べ、種別の無い POI は ㊙"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "グループ・種別・タイトルの違う 5 件と種別の無い 1 件・内部の 1 件、エンティティの名前の表"
+    expected: "内部の POI が無く、REQ-401 の順。種別の無い行の typeLabel が ㊙>㊙、entityName が表の名前、summary が説明の文"
+
+  - id: UT-3422
+    type: blackbox
+    title: "sortRows と nextSort はタイトルの昇順・降順・元の並びを巡る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "同じタイトルを含む 4 行、original から 3 回 nextSort"
+    expected: "asc・desc はタイトルの順(同じタイトルは元の順)。巡る順は asc → desc → original"
+
+  - id: UT-3423
+    type: blackbox
+    title: "filterToolRows は位置未登録の切り替えと検索語で絞る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "登録済み 2 件・未登録 1 件、検索語なし・大文字の種別名・要約の語"
+    expected: "切っている間は登録済みだけ、入れると未登録だけ。検索語はタイトル・種別名・グループ名・要約に大文字小文字を問わず当たる"
+
+  - id: UT-3424
+    type: blackbox
+    title: "deletePlan は出ている行の選択だけを対象にし、外れた選択を数える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "選択 3 件のうち 1 件が出ていない"
+    expected: "ids が出ている 2 件(行の順)、hidden が 1"
+
+  - id: UT-3425
+    type: blackbox
+    title: "shareUrl は IVION の POI の URL を作る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "インスタンスの URL の末尾の / が無い・ある"
+    expected: "どちらも {instance}/?site=<id>&poi=<id>"
+
+  - id: UT-3426
+    type: blackbox
+    title: "exportTable は 11 列と属性の列を出てきた順に作り、url にリンクを付ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "属性の違う 2 行(https の属性を含む)、種別の無い行"
+    expected: "見出しが REQ-406 の 11 列と属性の列。url と https の属性のセルにリンク。種別の無い行の type_id と type_name が ㊙"
+
+  - id: UT-3427
+    type: blackbox
+    title: "parseColumnList・parseColumn・parseSkip は 0 以上の整数だけを読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "'0 2  3'・''・'1 x'・'-1'・' 4 '・'1.5'"
+    expected: "'0 2  3' は [0, 2, 3]、' 4 ' は 4、他は null"
+
+  - id: UT-3428
+    type: blackbox
+    title: "splitSheet・idAttributes・findByAttributes は見出しの次の行から突き合わせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "スキップ 1 のシート、ID 列に見出しの無い列と空の値の行、属性の一致する POI 2 件"
+    expected: "見出しが 2 行目、ID の属性は見出しのある列だけ、空の値の行は null、一致は最初の POI"
+
+  - id: UT-3429
+    type: blackbox
+    title: "formatTitle は {{C<n>}} を差し込み、contentHtml は見出しと値の表をエスケープして作る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "'{{C0}}-{{{C2}}}'・範囲外の列、値に <script> と https の URL を含む行"
+    expected: "差し込んだ文字列。表のセルはエスケープされ、https の値はリンク"
+
+  - id: UT-3430
+    type: blackbox
+    title: "resolveType はグループの中でいずれかの言語の名前が一致する種別を選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "2 つのグループに同じ名前の種別、前後に空白のある値、無い名前"
+    expected: "選んだグループの種別の ID。無い名前は null"
+
+  - id: UT-3431
+    type: blackbox
+    title: "importPlan は追加・更新・飛ばす行を数え、同じ ID の行を 1 つにまとめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "既存と合う行・新しい行・同じ ID の新しい行 2 つ・ID が空の行・種別の無い行"
+    expected: "added 2・updated 1・skippedNoId 1・skippedNoType 1。creates は位置未登録の位置と既定の姿勢で後の行の値。updates は位置を持たない"
+
+  - id: UT-3432
+    type: blackbox
+    title: "writebackPlan は突き合った行の行番号と URL を返し、他を対象外に数える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "スキップ 2、合う行 2・合わない行 1・ID が空の行 1"
+    expected: "cells の行番号が skip + 1 + i、written 2・skipped 2"
+
+  - id: UT-3433
+    type: blackbox
+    title: "selectableGroups は公開を先頭に置き、木を字下げで並べる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "kke の形の木(Admin > Editor > Viewer)、公開できる・できない"
+    expected: "公開できるときだけ ID 0 が先頭。ラベルは Admin・ -Editor・ - -Viewer の形"
+
+  - id: UT-3434
+    type: blackbox
+    title: "batchChanges は値の変わった行だけを更新にし、表示用のグループ名の属性を合わせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-table.ts"
+    design_ref: "detailed-design.md §26.3"
+    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    implemented: true
+    input: "チェックした 3 行(種別だけ変える・権限を変え view_group_label を持つ・何も変えない)とチェックしない変えた行"
+    expected: "2 件の更新。権限を変えた行の attributes の view_group_label が新しい名前。チェックしない行と変えない行は入らない"
+
+  - id: UT-3440
+    type: blackbox
+    title: "readWorkbook と sheetCells は xlsx と BOM 付きの CSV を A1 起点で読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-sheet.ts"
+    design_ref: "detailed-design.md §26.4"
+    spec_file: site-vantage/test/renderer/services/poi-sheet.test.ts
+    implemented: true
+    input: "B2 から始まる xlsx、BOM 付きの CSV、壊れたバイト列"
+    expected: "xlsx の 1 行目と A 列は空文字。CSV は見出しに BOM を含まない。壊れたものは null"
+
+  - id: UT-3441
+    type: blackbox
+    title: "exportWorkbook は ExportedPOIs のシートにリンクを付けて xlsx と CSV を作る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-sheet.ts"
+    design_ref: "detailed-design.md §26.4"
+    spec_file: site-vantage/test/renderer/services/poi-sheet.test.ts
+    implemented: true
+    input: "exportTable の結果"
+    expected: "xlsx を読み直すとシート名が ExportedPOIs で url のセルに l.Target。CSV は BOM 付きで 1 行目が見出し"
+
+  - id: UT-3442
+    type: blackbox
+    title: "writeLinks は複製の指定のセルだけに URL を書き、toBytes は CSV で選んだシートを出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-sheet.ts"
+    design_ref: "detailed-design.md §26.4"
+    spec_file: site-vantage/test/renderer/services/poi-sheet.test.ts
+    implemented: true
+    input: "2 枚のシートのブック、2 枚目に書く"
+    expected: "元のブックは変わらない。2 枚目の他のセルは同じ値で URL のセルにリンク。CSV は 2 枚目の中身"
+
+  - id: UT-3450
+    type: blackbox
+    title: "remove は確かめた後に出ている選択を削除し、件数を知らせて読み直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-tools.service.ts"
+    design_ref: "detailed-design.md §26.5"
+    spec_file: site-vantage/test/renderer/services/poi-tools.service.test.ts
+    implemented: true
+    input: "選択 2 件(出ている)、確かめで承諾・取り消し、削除の結果に失敗 1 件"
+    expected: "取り消しでは削除しない。承諾で poisDelete に 2 件、知らせが削除 1 件・失敗 1 件、PoiService の retry を呼ぶ"
+
+  - id: UT-3451
+    type: blackbox
+    title: "place は拾った点を位置にして更新し、成功で拾った点を消して読み直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-tools.service.ts"
+    design_ref: "detailed-design.md §26.5"
+    spec_file: site-vantage/test/renderer/services/poi-tools.service.test.ts
+    implemented: true
+    input: "位置登録モードで点を拾い place、モードを切って pick"
+    expected: "poisUpdate に { id, location }。成功の後に picked が null で retry を呼ぶ。モードを切っている間の pick は無視"
+
+  - id: UT-3452
+    type: blackbox
+    title: "サイトを替えると絞り込み・選択・位置登録の状態を既定へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-tools.service.ts"
+    design_ref: "detailed-design.md §26.5"
+    spec_file: site-vantage/test/renderer/services/poi-tools.service.test.ts
+    implemented: true
+    input: "検索語・並べ替え・未登録・選択・モード・拾った点を置いてからサイトを替える"
+    expected: "すべて既定(空・original・偽・空・偽・null)"
+
+  - id: UT-3453
+    type: blackbox
+    title: "writeCreates と writeUpdates は 50 件ずつ送り、進みを数え、失敗で止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/poi-tools.service.ts"
+    design_ref: "detailed-design.md §26.5"
+    spec_file: site-vantage/test/renderer/services/poi-tools.service.test.ts
+    implemented: true
+    input: "作成 120 件(2 回目が失敗)"
+    expected: "要求が 2 回で止まり、失敗を返す。progress は 50 / 120 まで進む"
+
+  - id: UT-3460
+    type: blackbox
+    title: "右パネルの POI の区画は sv-poi-tools を置き、POI を表示の切り替えは設定パネルから POIツールへ移っている"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/right-panel.ts"
+    design_ref: "detailed-design.md §26.6"
+    spec_file: site-vantage/test/renderer/app/poi-tools-sources.test.ts
+    implemented: true
+    input: "right-panel.ts・settings-panel.ts・poi-tools.ts の原文"
+    expected: "right-panel に <sv-poi-tools />、settings-panel に show-pois が無く、poi-tools に show-pois と §26.6 のテスト ID がある"
+
+  - id: UT-3461
+    type: blackbox
+    title: "poiTools の辞書は ja と en で同じ鍵を持ち、区画の名前が POIツール"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/i18n/ja.json"
+    design_ref: "detailed-design.md §26.1"
+    spec_file: site-vantage/test/renderer/app/poi-tools-sources.test.ts
+    implemented: true
+    input: "ja.json・en.json"
+    expected: "poiTools の鍵の集合が同じで、空の値が無い。rightToolbar.section.poi が POIツール / POI tools"

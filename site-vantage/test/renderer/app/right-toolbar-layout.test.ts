@@ -100,7 +100,7 @@ describe('右ツールバーの並び', () => {
       expect(RIGHT_SECTION_ICONS[id]).toMatch(/^M/);
     }
     expect(RIGHT_SECTION_ICONS.measure).toBe(KIND_ICONS.distance);
-    for (const key of ['rightToolbar.label', 'rightToolbar.more', 'rightToolbar.poiNone']) {
+    for (const key of ['rightToolbar.label', 'rightToolbar.more']) {
       expect(typeof lookup(ja, key)).toBe('string');
       expect(typeof lookup(en, key)).toBe('string');
     }

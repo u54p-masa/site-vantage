@@ -13,7 +13,8 @@ import { parseCloudMetadata, parseVisibilityMetadata } from './dataset-compat.ts
 import { DATA_TIMEOUT_MS, IvionError, type IvionClient, MAX_API_RESPONSE_BYTES, type SecretSink, classifyFetchError, jsonPost, readBytesLimited, readJson, readTextLimited, statusError } from './ivion-client.ts';
 import { type ReadGate, contentRangeMatches, contentRangeTotal, decompressNode, readRangeResponse, responseEtag, withRetry } from './node-fetcher.ts';
 import { parseSiteModel } from './site-model.ts';
-import { parsePoiGroups, parsePoiTypes, parsePois, resolveIconUrl, sniffImage } from './poi-source.ts';
+import { canMakePublic, mergePoiRow, newPoiRow, parseGroupTree, parsePoiGroups, parsePoiTypes, parsePois, resolveIconUrl, sniffImage } from './poi-source.ts';
+import { POI_LIMITS, type PoiCreate, type PoiDeleteResult, type PoiGroupTree, type PoiUpdate, type PoiWriteResult } from '../shared/poi-api.ts';
 
 export const SIGNED_URL_MARGIN_MS = 60_000;
 const MAX_METADATA_BYTES = 16 * 1024 * 1024;
@@ -268,6 +269,8 @@ export class SiteSession implements PinSource {
   readonly #iconUrls = new Map<number, string>();
   /** 実行中のアイコンの取得(同じ番号は 1 本にまとめる)。 */
   readonly #iconLoads = new Map<number, Promise<PoiIcon>>();
+  /** 直前の pois:list の取得したままの行(ID → 行。POIツールの更新の土台。詳細設計 §26.8)。 */
+  #poiRows = new Map<number, Readonly<Record<string, unknown>>>();
 
   constructor(deps: SiteSessionDeps) {
     this.#deps = deps;
@@ -744,6 +747,14 @@ export class SiteSession implements PinSource {
 
   #poiList(rows: readonly unknown[], t: { rows: unknown[]; error: ResultError | null }, g: { rows: unknown[]; error: ResultError | null }): PoiList {
     const base = this.#deps.client.baseUrl;
+    const kept = new Map<number, Readonly<Record<string, unknown>>>();
+    for (const row of rows) {
+      if (typeof row === 'object' && row !== null && !Array.isArray(row)) {
+        const id = (row as Record<string, unknown>)['id'];
+        if (typeof id === 'number' && Number.isSafeInteger(id) && !kept.has(id)) kept.set(id, row as Record<string, unknown>);
+      }
+    }
+    this.#poiRows = kept;
     return {
       pois: parsePois(rows, base).map(({ iconUrl, ...p }) => ({ ...p, iconId: this.#iconIdOf(iconUrl) })),
       types: parsePoiTypes(t.rows, base).map(({ iconUrl, ...p }) => ({ ...p, iconId: this.#iconIdOf(iconUrl) })),
@@ -751,6 +762,113 @@ export class SiteSession implements PinSource {
       typesError: t.error,
       groupsError: g.error,
     };
+  }
+
+  // ---- POIツールの書き込み(詳細設計 §26.8)。本物の IVION では確かめていない形(mkr2poi・mmview2 と同じ)。 ----
+
+  /** 認証付きの JSON の要求。応答が配列ならそれを、本文が無い・配列でなければ null を返す。 */
+  async #writeJson(method: 'POST' | 'PUT', body: unknown): Promise<unknown[] | null> {
+    const signal = this.#abort.signal;
+    let response: Response;
+    try {
+      response = await this.#deps.client.authorizedFetch(`/api/site/${this.#deps.siteId}/pois`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+    } catch (error) {
+      throw classifyFetchError(error, signal);
+    }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      throw statusError(response.status);
+    }
+    try {
+      const value: unknown = JSON.parse(await readTextLimited(response, MAX_API_RESPONSE_BYTES, 'response'));
+      return Array.isArray(value) ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  #checkWritable(): void {
+    this.#checkOpen();
+    if (this.#offline !== null) throw new IvionError('offline');
+  }
+
+  async #sendBatches(method: 'POST' | 'PUT', rows: readonly Record<string, unknown>[]): Promise<PoiWriteResult> {
+    let count: number | null = 0;
+    for (let i = 0; i < rows.length; i += POI_LIMITS.batch) {
+      const saved = await this.#writeJson(method, rows.slice(i, i + POI_LIMITS.batch));
+      this.#checkOpen();
+      count = saved === null || count === null ? null : count + saved.length;
+    }
+    return { count };
+  }
+
+  /** POI を作る(50 件ずつ POST)。 */
+  createPois(creates: readonly PoiCreate[]): Promise<PoiWriteResult> {
+    this.#checkWritable();
+    return this.#sendBatches('POST', creates.map(newPoiRow));
+  }
+
+  /** 控えの行に変更を重ねて 50 件ずつ PUT する。控えに無い ID があれば何も送らない。 */
+  updatePois(updates: readonly PoiUpdate[]): Promise<PoiWriteResult> {
+    this.#checkWritable();
+    const rows: Record<string, unknown>[] = [];
+    for (const u of updates) {
+      const row = this.#poiRows.get(u.id);
+      if (row === undefined) return Promise.reject(new IvionError('invalidArgument'));
+      rows.push(mergePoiRow(row, u));
+    }
+    return this.#sendBatches('PUT', rows);
+  }
+
+  /** 4 本まで同時に DELETE する。2xx と 404 は消せたとする。 */
+  async deletePois(ids: readonly number[]): Promise<PoiDeleteResult> {
+    this.#checkWritable();
+    const signal = this.#abort.signal;
+    const deleted: number[] = [];
+    const failed: { id: number; error: string }[] = [];
+    const queue = [...ids];
+    const worker = async (): Promise<void> => {
+      for (;;) {
+        const id = queue.shift();
+        if (id === undefined) return;
+        try {
+          const response = await this.#deps.client.authorizedFetch(`/api/site/${this.#deps.siteId}/pois/${id}`, { method: 'DELETE', signal });
+          await response.body?.cancel().catch(() => undefined);
+          if (response.ok || response.status === 404) deleted.push(id);
+          else failed.push({ id, error: statusError(response.status).kind });
+        } catch (error) {
+          failed.push({ id, error: classifyFetchError(error, signal).kind });
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(POI_LIMITS.deleteConcurrency, ids.length) }, worker));
+    this.#checkOpen();
+    const order = new Map(ids.map((id, i) => [id, i]));
+    deleted.sort((a, b) => order.get(a)! - order.get(b)!);
+    failed.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+    return { deleted, failed };
+  }
+
+  /** サイトの利用者グループの木と、公開できるか(GET groups と GET user)。 */
+  async listPoiGroups(): Promise<PoiGroupTree> {
+    this.#checkWritable();
+    const signal = this.#abort.signal;
+    const get = async (path: string): Promise<unknown> => {
+      try {
+        const response = await this.#deps.client.authorizedFetch(path, { signal });
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => undefined);
+          throw statusError(response.status);
+        }
+        return JSON.parse(await readTextLimited(response, MAX_API_RESPONSE_BYTES, 'response')) as unknown;
+      } catch (error) {
+        if (error instanceof SyntaxError) throw new IvionError('invalid', { reason: 'response' });
+        throw classifyFetchError(error, signal);
+      }
+    };
+    const [groups, user] = await Promise.all([get(`/api/site/${this.#deps.siteId}/groups`), get('/api/user')]);
+    this.#checkOpen();
+    return { groups: parseGroupTree(groups, this.#deps.siteId), canMakePublic: canMakePublic(user, this.#deps.siteId) };
   }
 
   /** PIN の POI の記録(詳細設計 §8.10.4)。POI を含めない PIN は空の成功。pois が読めなければ投げ、種別・グループは種別を添えて空にする。 */

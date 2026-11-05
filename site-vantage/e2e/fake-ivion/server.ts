@@ -251,6 +251,9 @@ function selfSignedCertificate(): { key: Buffer; cert: Buffer } {
 export class FakeIvion {
   /** 全要求の記録(到着順)。 */
   readonly records: RequestRecord[] = [];
+  /** POIツールの書き込みの要求(POST・PUT の pois、DELETE の pois/{id}。詳細設計 §26.9)。本文は受けたまま。 */
+  readonly poiWrites: { readonly method: string; readonly siteId: number; readonly poiId: number | null; readonly body: unknown }[] = [];
+  #nextPoiId = 900_000;
   /** 目印(機能試験は SVSECRET、総合試験は STSECRET<乱数>)。 */
   readonly marker: string;
   readonly #catalogKind: 'functional' | 'system' | 'volume' | 'measure' | 'none';
@@ -970,10 +973,76 @@ export class FakeIvion {
         this.#send(res, record, 401, 'application/json', '{"error":"unauthorized"}');
         return;
       }
+      if (this.#poiApi(state, method, res, record, subPath, body, action)) return;
       this.#api(state, res, record, subPath, route, action);
       return;
     }
     this.#send(res, record, 404, 'text/plain', 'not found');
+  }
+
+  /** POIツールの口(詳細設計 §26.3): POI の作成・更新・削除、サイトの利用者グループ、利用者。扱ったら真。 */
+  #poiApi(state: InstanceState, method: string, res: ServerResponse, record: RequestRecord, subPath: string, body: string, action: InjectAction): boolean {
+    if (subPath === '/api/user' && method === 'GET') {
+      this.#json(res, record, 200, { id: 7, username: 'user01', groups: [0, 900, 901], site_permissions: Object.fromEntries(state.sites.map((s) => [String(s.id), ['CAN_CREATE_POIS', 'CAN_MAKE_PUBLIC']])) }, action);
+      return true;
+    }
+    const m = /^\/api\/site\/(\d+)\/(pois|groups)(?:\/(\d+))?$/.exec(subPath);
+    if (m === null) return false;
+    const siteId = Number(m[1]);
+    if (!state.sites.some((s) => s.id === siteId)) return false;
+    if (m[2] === 'groups') {
+      if (method !== 'GET' || m[3] !== undefined) return false;
+      const g = (id: number, name: string, children: unknown[]): unknown => ({ security: { group_read: 1, group_write: 1, can_write: false }, id, name, site_id: siteId, sso_group_names: [], sso_mapping_active: false, attributes: [], child_groups: children });
+      this.#json(res, record, 200, [g(900, 'Admin', [g(901, 'Editor', [g(902, 'Viewer', [])])]), { id: 950, name: 'Other', site_id: siteId + 1, child_groups: [] }], action);
+      return true;
+    }
+    const pois = (this.poiBodies(siteId, state.name).pois as Record<string, unknown>[]).map((p) => ({ ...p }));
+    let parsed: unknown;
+    if (method === 'POST' || method === 'PUT') {
+      try {
+        parsed = JSON.parse(body);
+      } catch {
+        parsed = null;
+      }
+      if (!Array.isArray(parsed) || m[3] !== undefined) {
+        this.#send(res, record, 400, 'application/json', '{"error":"bad body"}');
+        return true;
+      }
+    }
+    if (method === 'POST' && m[3] === undefined) {
+      this.poiWrites.push({ method, siteId, poiId: null, body: parsed });
+      const created = (parsed as Record<string, unknown>[]).map((p) => ({ ...p, id: this.#nextPoiId++, updated_date: Date.now(), security: { group_read: 0, group_write: 900, can_write: true } }));
+      this.setPois(siteId, { pois: [...pois, ...created] }, state.name);
+      this.#json(res, record, 200, created, action);
+      return true;
+    }
+    if (method === 'PUT' && m[3] === undefined) {
+      this.poiWrites.push({ method, siteId, poiId: null, body: parsed });
+      const byId = new Map((parsed as Record<string, unknown>[]).map((p) => [p['id'], p]));
+      const saved: unknown[] = [];
+      const next = pois.map((p) => {
+        const u = byId.get(p['id']);
+        if (u === undefined) return p;
+        const row = { ...u, updated_date: Date.now() };
+        saved.push(row);
+        return row;
+      });
+      this.setPois(siteId, { pois: next }, state.name);
+      this.#json(res, record, 200, saved, action);
+      return true;
+    }
+    if (method === 'DELETE' && m[3] !== undefined) {
+      const id = Number(m[3]);
+      this.poiWrites.push({ method, siteId, poiId: id, body: null });
+      if (!pois.some((p) => p['id'] === id)) {
+        this.#send(res, record, 404, 'application/json', '{"error":"not found"}');
+        return true;
+      }
+      this.setPois(siteId, { pois: pois.filter((p) => p['id'] !== id) }, state.name);
+      this.#send(res, record, 200, 'application/json', '{}');
+      return true;
+    }
+    return false;
   }
 
   #authorized(state: InstanceState, req: IncomingMessage): boolean {

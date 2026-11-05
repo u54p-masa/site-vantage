@@ -29,6 +29,7 @@ updated: 2026-11-04
 | [`test-functional/bim-residual.yml`](test-functional/bim-residual.yml) | 部材の残りの点群のオブジェクト化(正常系の基本) | FT-1400〜FT-1449 |
 | [`test-functional/pano-map.yml`](test-functional/pano-map.yml) | パノラマの表示と 2D フロアマップ(正常系) | FT-1500〜FT-1549 |
 | [`test-functional/right-toolbar.yml`](test-functional/right-toolbar.yml) | 右パネルの右ツールバー(正常系) | FT-1700〜FT-1749 |
+| [`test-functional/poi-tools.yml`](test-functional/poi-tools.yml) | 右パネルの POIツール(正常系) | FT-1900〜FT-1949 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`

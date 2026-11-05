@@ -44,13 +44,15 @@ describe('右ツールバーの部品', () => {
     const src = read('app/right-panel.ts');
     const tpl = src.slice(src.indexOf('template:'), src.indexOf('styles:'));
     for (const id of ['site', 'poi', 'measure', 'volume', 'aiLabel', 'plate', 'mesh', 'bim', 'settings', 'cache']) expect(tpl).toContain(`data-testid="right-section-${id}" [hidden]="shown() !== '${id}'"`);
-    for (const tag of ['sv-site-info', 'sv-poi-detail', 'sv-measure-panel', 'sv-volume-panel', 'sv-ai-label-section', 'sv-plate-section', 'sv-mesh-section', 'sv-bim-section', 'sv-settings-panel', 'sv-cache-panel']) expect(tpl).toContain(`<${tag} />`);
+    // POI の区画は POIツール(詳細設計 §26.6)。
+    expect(tpl).toContain('<sv-poi-tools class="grow" />');
+    for (const tag of ['sv-site-info', 'sv-measure-panel', 'sv-volume-panel', 'sv-ai-label-section', 'sv-plate-section', 'sv-mesh-section', 'sv-bim-section', 'sv-settings-panel', 'sv-cache-panel']) expect(tpl).toContain(`<${tag} />`);
     const fill = tpl.slice(tpl.indexOf("@if (shown() === 'models' || shown() === 'library')"));
     expect(fill.length).toBeLessThan(tpl.length);
     expect(fill).toContain('<sv-model3d-panel');
     expect(fill).toContain('<sv-library-panel');
     expect(tpl.indexOf('<sv-model3d-panel')).toBeGreaterThan(tpl.indexOf("@if (shown() === 'models' || shown() === 'library')"));
-    for (const id of ['model3d-storage-gate', 'model3d-no-site', 'right-poi-none']) expect(tpl).toContain(`data-testid="${id}"`);
+    for (const id of ['model3d-storage-gate', 'model3d-no-site']) expect(tpl).toContain(`data-testid="${id}"`);
     expect(src).toContain('.section[hidden] { display: none; }');
   });
 

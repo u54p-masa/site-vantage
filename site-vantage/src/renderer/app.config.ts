@@ -49,6 +49,7 @@ import { DEFAULT_LABEL_LIMITS } from './ai/label-protocol.ts';
 import { FullResReader, type FullResDeps } from './volume/full-res-reader.ts';
 import { Model3dBuilder, Model3dLayerAdapter } from './app/viewport.ts';
 import { ModelLoader } from './view/model3d/model-loader.ts';
+import { PoiToolsService } from './services/poi-tools.service.ts';
 import type { Object3D } from 'three';
 
 export const appConfig: ApplicationConfig = {
@@ -115,6 +116,35 @@ export const appConfig: ApplicationConfig = {
         const poi = inject(PoiService);
         site.setSiteListener((handle) => poi.setSite(handle));
         return site;
+      },
+    },
+    {
+      provide: PoiToolsService,
+      useFactory: () => {
+        const i18n = inject(I18nService);
+        const poi = inject(PoiService);
+        const site = inject(SiteService);
+        const instances = inject(InstanceService);
+        const confirm = inject(ConfirmRequests);
+        const tools = new PoiToolsService({
+          bridge: inject(BridgeService).api,
+          poi,
+          handle: () => site.openHandle(),
+          siteId: () => site.selectedSite()?.id ?? null,
+          instanceUrl: () => instances.selected()?.url ?? null,
+          language: () => i18n.language(),
+          untitled: () => i18n.t('pois.untitled'),
+          parseHtml: (html) => new DOMParser().parseFromString(html, 'text/html').body,
+          t: (key, params) => i18n.t(key, params),
+          confirm: (request) => confirm.ask(request),
+        });
+        // サイトの切り替え・POI の表示の入切で状態を戻し、開いたサイトの階の名前を読む(詳細設計 §26.5)。
+        poi.setAdvanceListener(() => tools.reset());
+        effect(() => {
+          const handle = site.openHandle();
+          untracked(() => void tools.loadEntities(handle));
+        });
+        return tools;
       },
     },
     {

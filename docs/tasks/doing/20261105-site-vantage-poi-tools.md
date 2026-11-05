@@ -35,15 +35,34 @@ mmview2 の POIツール(docs/features/poi-tools。POI 一覧・位置登録モ�
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 本物の IVION(kke)で読み取りの応答の形を確かめる
-- [ ] 2. 要件・機能設計・詳細設計
-- [ ] 3. 単体試験仕様と正常系の機能試験仕様
-- [ ] 4. 実装(前半: 一覧・エクスポート・POIリンク書出し)→ 単体試験 → コミット
-- [ ] 5. 実装(後半: 位置登録・インポート・一括編集)→ 単体試験 → コミット
-- [ ] 6. E2E(偽 IVION)と本物の確かめ(kke、読み取りだけ)
+- [x] 1. 本物の IVION(kke)で読み取りの応答の形を確かめる
+- [x] 2. 要件・機能設計・詳細設計 — 要件 `requirements/poi-tools.md`(REQ-400〜410・AC-800〜811)、機能設計 §26(移す / 省くの表は §26.1)、詳細設計 §26、UI 図 `ui/poi-tools.drawio`
+- [x] 3. 単体試験仕様と正常系の機能試験仕様 — `test-unit/poi-tools.yml`(UT-3400〜3461 の 37 件)、`test-functional/poi-tools.yml`(FT-1900〜1911)
+- [x] 4. 実装(前半: 一覧・エクスポート・POIリンク書出し)→ 単体試験 → コミット
+- [x] 5. 実装(後半: 位置登録・インポート・一括編集)→ 単体試験 → コミット(前半と後半は同じ回で仕上がったので 1 つのコミットにした)
+- [x] 6. E2E(偽 IVION)と本物の確かめ(kke、読み取りだけ)
 - [ ] 7. (後でまとめて)総合試験仕様・Codex レビュー・異常系と負荷の試験
 
 ## 4. 記録
 
 - 試験仕様の順序(`flow`)と理由: impl-first。画面の見え方と操作感を実物で判断するため。
 - 番号の帯(並行の sv-ltoolbar・sv-rsplit を避けて離した): REQ-400〜REQ-449 / AC-800〜AC-869 / 要件・機能設計・詳細設計の §26(`requirements/poi-tools.md`・`functional-design/poi-tools.md`・`detailed-design/poi-tools.md`)/ UT-3400〜UT-3499・UT-W2000〜UT-W2099(`test-unit/poi-tools.yml`)/ FT-1900〜FT-1949(`test-functional/poi-tools.yml`)。
+- 決定(推奨案で決めたもの):
+  1. 区画は新しく足さず、これまでの POI の区画(ID `poi`)を「POIツール」にした(右ツールバーのアイコンと設定の `panels.right.section` の値を変えずに済み、並行の右パネルの分割と衝突しにくい)。POI の詳細は区画の下部に出す。
+  2. 「POI を表示」(showPois)は表示の設定から POIツールの区画へ移した(追加指示)。
+  3. 書き込みは main が直前の `pois:list` で受けたままの行を控え、変える項目だけを重ねて `PUT` する(本物の行は `security`・`point_of_view`・`custom_data` など SiteVantage が読まない項目を持つため)。作成は mkr2poi と同じ項目で `POST`、削除は `DELETE /pois/{id}`。
+  4. xlsx・CSV はレンダラで SheetJS 0.20.3(mmview2 と同じ配布元の tarball)で読み書きし、main はファイルの画面と読み書きだけを持つ(パスをレンダラへ渡さない)。
+  5. 共有 URL は IVION の URL(`{instance}/?site=&poi=`)に固定した(mmview2 の URL が無いため)。
+  6. 一括編集の権限の選択肢は `GET /api/site/{id}/groups` の木と、`GET /api/user` の `site_permissions` に `CAN_MAKE_PUBLIC` があるときの「公開」(mmview2 の `buildSelectableGroups` と同じ字下げ)。
+  7. インポートは同じ ID の行を 1 つの POI にまとめ、確かめの件数と結果をそろえた(mmview2 の P-8 を持ち込まない)。テンプレートが無いので既定値(スキップ 0・ID 列 0・タイトル `{{C0}}`・カテゴリ列 1)から始める。
+- 省いたもの(機能設計 §26.1 の表): テナントの契約・GlobalAdmin・プロファイルの出し分け、`/api/v2` のインポートのテンプレート、テナント設定の CSV の可否、カテゴリ絞込・エリア絞込、メインのビューの範囲の絞り込みと隠れた POI、ピンの連動、CAD モデル POI・共有計測 POI の表示設定、インポートの位置取り込みモード・表示 / 編集グループの選択・POI プレビュー・Handlebars の構文とヘルパー、CAD の再配置モードとの排他、マップビューの z=0 の拾い方。
+
+### 4.1. 本物の IVION(kke)で確かめたこと(2026-11-05、読み取りだけ)
+
+- `GET /api/site/{id}/pois`(RVCテスト２ は 68 件): 行は `security`(`group_read`・`group_write`・`can_write`)・`id`・`scs_location`・`scs_orientation`・`dataset_location`・`dataset_orientation`・`dataset_id`・`poi_type_id`・`site_model_entity_id`・`titles`・`descriptions`・`icon`・`custom_data`・`importance`・`visibility_check`・`point_of_view`・`updated_date`・`attributes`(値は文字列。mmview2 の `RvcPoiModel` などを含む)。
+- `GET /api/site/{id}/groups`: サイトの利用者グループの木(`id`・`name`・`site_id`・`child_groups`・`security`・`attributes` など。Admin > Editor > Viewer・PartnerSharedPOIEditor)。
+- `GET /api/user`: `groups`・`primary_groups`・`site_permissions`(サイトごとの権限の名前。`CAN_MAKE_PUBLIC`・`CAN_CREATE_POIS` など)・`site_default_group_read`・`site_default_group_write`。
+- `GET /api/site/{id}/site_model` の要素の ID が POI の `site_model_entity_id` と合い、エンティティの名前「事務所NS > 10FL」を出せた。
+- 書き込みの口(`POST`・`PUT` の `pois`、`DELETE` の `pois/{id}`)は本物へ投げていない。形は mkr2poi(`srv/images/mkr2poi/processpano.py`)と mmview2(`carryin-route/route-model.service.ts` の削除)の使い方にそろえ、偽 IVION で試した。設計書(要件 §6.26.1・機能設計 §26.3)に「本物で未確認」と書いた。
+- E2E の FT-1911(`e2e/kke.spec.ts`)で、一覧(35 件。内部の POI と位置未登録の POI を除いた数)・エクスポート・一括編集の権限の選択肢(公開・Admin・-Editor・- -Viewer・- -PartnerSharedPOIEditor)を本物で確かめた。削除・配置・インポート・更新は押していない。
+- 確かめは `POST /api/auth/generate_tokens` で取ったトークンで読み取りの GET だけを投げた(トークンは出力していない)。

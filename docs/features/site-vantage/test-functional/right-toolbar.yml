@@ -75,7 +75,7 @@ cases:
     priority: normal
     req_ref: "AC-676"
     design_ref: "functional-design.md §21.4"
-    precondition: "接続先: 偽。手順 L の後、POI のある Alpha 現場を開く(poi.spec.ts の見本と同じ)。手順 RT で poi を開いて right-poi-none を読み、閉じる。"
+    precondition: "接続先: 偽。手順 L の後、POI のある Alpha 現場を開く(poi.spec.ts の見本と同じ)。手順 RT で poi を開いて poi-tools が出て poi-detail が無いことを読み、閉じる(POI の区画は POIツール。detailed-design.md §26.6)。"
     steps:
       - "POI の一覧の先頭の行を押す。"
     expected:

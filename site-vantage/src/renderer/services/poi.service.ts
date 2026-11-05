@@ -63,6 +63,10 @@ export class PoiService {
   #queue: number[] = [];
 
   readonly state = signal<PoiLoadState>('closed');
+  /** 読み込んだ一覧(POIツールが使う。詳細設計 §26.5)。 */
+  readonly list = this.#list.asReadonly();
+  /** 世代が進んだ(サイトの切り替え・表示の入切)ときの聞き手(POIツールの状態を戻す)。 */
+  #advanceListener: () => void = () => undefined;
   readonly filter = signal('');
   readonly selectedId = signal<number | null>(null);
   readonly hoverId = signal<number | null>(null);
@@ -137,9 +141,15 @@ export class PoiService {
     this.#advance();
   }
 
+  /** 世代が進んだときの聞き手を置く(POIツール。詳細設計 §26.5)。 */
+  setAdvanceListener(listener: () => void): void {
+    this.#advanceListener = listener;
+  }
+
   /** 世代を進め、持っているものを捨て、条件が揃っていれば読む。 */
   #advance(): void {
     this.#generation++;
+    this.#advanceListener();
     this.#list.set(null);
     this.selectedId.set(null);
     this.hoverId.set(null);

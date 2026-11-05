@@ -60,7 +60,7 @@
 ### 22.5. `<sv-right-panel>`
 
 - 注入: `SettingsService`・`AiLabelService`・`PlateService`・`MeshService`(`shown` の計算は `<sv-right-toolbar>` と同じ関数で行う)、`Model3dStorageService`・`SiteService`・`PoiService`・`I18nService`。
-- §21.9 の旧「表示」の区画は、区画ごとの `<div class="section" [hidden]="shown() !== ID" [attr.data-testid]="'right-section-' + ID">` に部品を 1 つずつ置く(POI の詳細は `poi.detail()` が在るときだけ部品を置き、無いときは案内 `right-poi-none`)。
+- §21.9 の旧「表示」の区画は、区画ごとの `<div class="section" [hidden]="shown() !== ID" [attr.data-testid]="'right-section-' + ID">` に部品を 1 つずつ置く(POI の区画は §26 の POIツール `<sv-poi-tools>` を置く)。
 - 3D モデルとライブラリは `@if (shown() === 'models')` などで置き、保存先の理由(`model3d-storage-gate`)・サイトの案内(`model3d-no-site`)はこれまでの `RightTabs` のテンプレートを写す。
 - 区画の外枠は縦にスクロールする(`overflow-y: auto`)。3D モデルとライブラリは中で一覧がスクロールするので、外枠を伸ばして高さを渡す(これまでの `.grow`)。
 

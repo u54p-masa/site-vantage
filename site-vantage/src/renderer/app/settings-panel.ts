@@ -96,10 +96,6 @@ const OBJECT_COUNT: ReadonlySet<BimObjectConditionKey> = new Set(['minClusterPoi
         <input type="range" data-testid="floor-cut-height" min="0" [max]="steps()" step="1" [value]="sliderValue()" [disabled]="!dollhouse.cut() || box() === null" (input)="onSlide($event)" (change)="dollhouse.commitSlide()" />
         <span class="value wide" data-testid="floor-cut-height-value">{{ ceilingText() }}</span>
       </label>
-      <label class="field check">
-        <input type="checkbox" data-testid="show-pois" [checked]="showPois()" (change)="onShowPois($event)" />
-        <span>{{ i18n.t('settings.showPois') }}</span>
-      </label>
       <div class="field">
         <span class="name">{{ i18n.t('aiLabel.install.open') }}</span>
         <button type="button" class="btn btn-sm" data-testid="inference-open" (click)="ai.openDialog()">{{ i18n.t('aiLabel.install.openButton') }}</button>
@@ -223,7 +219,6 @@ export class SettingsPanel {
     const h = this.#shown();
     return h === null ? this.i18n.t('settings.noCut') : this.i18n.t('settings.ceilingValue', { height: h.toFixed(1) });
   });
-  protected readonly showPois = computed(() => this.#settings.settings().showPois);
   /** 部材の当てはめの既定の厚み(10〜1,000 mm の 10 mm 刻み。機能設計 §17.13)。 */
   protected readonly thicknessesMm = Array.from({ length: 100 }, (_, i) => (i + 1) * 10);
   protected readonly wallMm = computed(() => Math.round(this.#settings.settings().bim.wallThickness * 1000));
@@ -320,9 +315,5 @@ export class SettingsPanel {
     this.crop.setEnabled(input.checked);
     // 入れられなかったとき(サイトの箱が無い)はスイッチを状態へ戻す。
     input.checked = this.crop.active();
-  }
-
-  protected onShowPois(e: Event): void {
-    void this.#settings.patch({ showPois: (e.target as HTMLInputElement).checked });
   }
 }
