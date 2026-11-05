@@ -5,7 +5,11 @@ import type { PanoRequest, PanoResponse } from '../../../src/main/ai/pano-protoc
 import { IvionError } from '../../../src/main/ivion-client.ts';
 import type { ByteSink, DataRef } from '../../../src/main/site-session.ts';
 import { VIEWER_NVR_KEEP, ViewerService, type ViewerPinStore, type ViewerSource } from '../../../src/main/viewer/viewer-service.ts';
-import { makeNvr } from '../ai/pano-fixtures.ts';
+import { headerEntries, makeNvr } from '../ai/pano-fixtures.ts';
+
+/** キューブの型の .nvr(段ごとの範囲の読みを使わず、全体を worker で組み直す経路。詳細設計 §43.4.2)。 */
+const CUBE = makeNvr(headerEntries('cubemap', [64, 128, 256, 512]));
+const lenByte = (b: Uint8Array): number => b.byteLength & 0xff;
 
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9]);
@@ -22,13 +26,13 @@ const row = (id: number, datasetId = 1, extra: Record<string, unknown> = {}) => 
 });
 
 interface FakeSource extends ViewerSource {
-  readonly calls: { api: string[]; fetch: string[] };
+  readonly calls: { api: string[]; fetch: string[]; ranges: { path: string; offset: number; size: number }[] };
 }
 
 function source(rows: unknown[], files: Record<string, Uint8Array> = {}): FakeSource {
-  const calls = { api: [] as string[], fetch: [] as string[] };
+  const calls = { api: [] as string[], fetch: [] as string[], ranges: [] as { path: string; offset: number; size: number }[] };
   const pathOf = (ref: DataRef): string => ('storagePath' in ref ? ref.storagePath : 'prefixPath' in ref ? ref.prefixPath : '');
-  const nvr = (path: string): Uint8Array | undefined => files[path] ?? (path.endsWith('.nvr') ? enc(`nvr:${path}`) : undefined);
+  const nvr = (path: string): Uint8Array | undefined => files[path] ?? (path.endsWith('.nvr') ? CUBE : undefined);
   return {
     calls,
     readApi: async (kind) => {
@@ -42,6 +46,7 @@ function source(rows: unknown[], files: Record<string, Uint8Array> = {}): FakeSo
     },
     fetchTo: async (_d, ref, offset, size, sink: ByteSink) => {
       calls.fetch.push(pathOf(ref));
+      calls.ranges.push({ path: pathOf(ref), offset, size });
       await sink.write(nvr(pathOf(ref))!.subarray(offset, offset + size));
       return { length: size, sha256: '', etag: null, total: size };
     },
@@ -140,15 +145,15 @@ describe('UT-2917 開いていない番号・閉じた後・読みの途中で�
   });
 });
 
-describe('UT-2918 panoImage は PIN の記録の .nvr を IVION より先に使い、worker で段の横幅の JPEG にする', () => {
+describe('UT-2918 panoImage は PIN の記録の .nvr を IVION より先に使い、キューブの型は worker で段の横幅の JPEG にする', () => {
   it('粗い 1,024・細かい 4,096 で worker へ写しを渡し、IVION から読まない', async () => {
     const { s, w } = service();
     const src = source([row(1)]);
-    s.siteOpened({ siteId: 7, handle: 5, source: src, pinned: pinned({ pano: async (id) => (id === 1 ? enc('pinned-nvr') : null) }), offline: false });
+    s.siteOpened({ siteId: 7, handle: 5, source: src, pinned: pinned({ pano: async (id) => (id === 1 ? CUBE : null) }), offline: false });
     const coarse = await s.panoImage({ handle: 5, imageId: 1, stage: 'coarse' });
     const fine = await s.panoImage({ handle: 5, imageId: 1, stage: 'fine' });
-    expect(coarse).toEqual({ ok: true, value: { jpeg: Uint8Array.from([10]), width: 1024, height: 512 } });
-    expect(fine.ok && fine.value.width).toBe(4096);
+    expect(coarse).toEqual({ ok: true, value: { kind: 'jpeg', level: null, jpeg: Uint8Array.from([lenByte(CUBE)]), width: 1024, height: 512 } });
+    expect(fine.ok && fine.value.kind === 'jpeg' && fine.value.width).toBe(4096);
     expect(src.calls.fetch).toEqual([]);
     expect(w.posted.map((m) => (m.type === 'viewPano' ? m.width : 0))).toEqual([1024, 4096]);
   });
@@ -160,7 +165,7 @@ describe('UT-2919 PIN に無い .nvr は接続中だけ IVION から読み、キ
     const src = source([row(1)]);
     s.siteOpened({ siteId: 7, handle: 5, source: src, pinned: pinned(), offline: false });
     expect((await s.panoImage({ handle: 5, imageId: 1, stage: 'coarse' })).ok).toBe(true);
-    expect(src.calls.fetch).toEqual(['7/datasets_web/p/pano/1.nvr']);
+    expect(new Set(src.calls.fetch)).toEqual(new Set(['7/datasets_web/p/pano/1.nvr']));
     s.siteOpened({ siteId: 7, handle: 6, source: source([]), pinned: pinned({ images: async () => enc(JSON.stringify([row(1)])) }), offline: true });
     expect(await s.panoImage({ handle: 6, imageId: 1, stage: 'coarse' })).toEqual({ ok: false, error: { kind: 'offline' } });
   });
@@ -182,7 +187,8 @@ describe('UT-2921 .nvr はメモリに 2 枚まで持ち、3 枚目で最も古�
     const src = source([row(1), row(2), row(3)]);
     s.siteOpened({ siteId: 7, handle: 5, source: src, pinned: null, offline: false });
     for (const id of [1, 2, 1, 3, 2]) expect((await s.panoImage({ handle: 5, imageId: id, stage: 'coarse' })).ok).toBe(true);
-    expect(src.calls.fetch.map((p) => p.split('/').at(-1))).toEqual(['1.nvr', '2.nvr', '3.nvr', '2.nvr']);
+    // 全体の読み(先頭から全長)だけを数える(目次の末尾の読みは除く)。
+    expect(src.calls.ranges.filter((r) => r.offset === 0 && r.size === CUBE.byteLength).map((r) => r.path.split('/').at(-1))).toEqual(['1.nvr', '2.nvr', '3.nvr', '2.nvr']);
   });
 });
 

@@ -4,7 +4,7 @@
 // 写真の向きの当て方が合っていれば、どのパノラマでも +x を向くと画面の中央が赤になる。偽 IVION は製品のコードを読み込まないので、式は ai-pano.ts のものを使う。
 import { deflateSync } from 'node:zlib';
 import { type DatasetDef, type SiteDef, type TiledMapDef, translate } from './catalog.ts';
-import { EQ_H, EQ_W, type PanoDef, encodeTile, equirectDirection, initEncoder, packNvr, rotate } from './ai-pano.ts';
+import { EQ_H, EQ_W, type PanoDef, encodeTile, encodeTileSized, equirectDirection, initEncoder, packNvr, rotate } from './ai-pano.ts';
 import { MaterializedCloud, type Rgb, type Vec3 } from './cloud.ts';
 
 export const MAP_SITE_ID = 140;
@@ -65,13 +65,40 @@ function renderPano(camera: Vec3, yawDeg: number): Uint8Array {
   return rgb;
 }
 
-/** 正距円筒の型の .nvr(段 0 だけ中身を持つ。ai-pano.ts と同じ)。 */
-async function panoNvr(camera: Vec3, yawDeg: number): Promise<Buffer> {
+/** 正距円筒 src(横 EQ_W)を 1 / k に縮める(k × k の画素の平均)。 */
+function shrink(src: Uint8Array, k: number): Uint8Array {
+  const w = EQ_W / k;
+  const h = EQ_H / k;
+  const out = new Uint8Array(w * h * 3);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      for (let c = 0; c < 3; c++) {
+        let sum = 0;
+        for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) sum += src[((y * k + dy) * EQ_W + x * k + dx) * 3 + c]!;
+        out[(y * w + x) * 3 + c] = Math.round(sum / (k * k));
+      }
+  return out;
+}
+
+/**
+ * 正距円筒の型の .nvr。既定は段 0 だけ中身を持つ(ai-pano.ts と同じ。段 0 が横 4,096)。levels が真なら kke の実物と同じ段の形にする:
+ * 段 0〜2 を一辺 128・256・512 px のタイル 8 × 4(横 1,024・2,048・4,096)、段 3 は段 2 と同じタイル、深度の 32 エントリは 4 KiB の詰め物(詳細設計 §43.7)。
+ */
+async function panoNvr(camera: Vec3, yawDeg: number, levels = false): Promise<Buffer> {
   await initEncoder();
   const image = renderPano(camera, yawDeg);
   const entries: Uint8Array[] = [];
-  for (let m = 0; m < 32; m++) entries.push(await encodeTile(image, m % 8, Math.floor(m / 8)));
-  while (entries.length < 160) entries.push(new Uint8Array([0]));
+  if (!levels) {
+    for (let m = 0; m < 32; m++) entries.push(await encodeTile(image, m % 8, Math.floor(m / 8)));
+    while (entries.length < 160) entries.push(new Uint8Array([0]));
+    return packNvr(entries);
+  }
+  for (const k of [4, 2, 1]) {
+    const src = k === 1 ? image : shrink(image, k);
+    for (let m = 0; m < 32; m++) entries.push(await encodeTileSized(src, EQ_W / k, 512 / k, m % 8, Math.floor(m / 8)));
+  }
+  entries.push(...entries.slice(64, 96));
+  while (entries.length < 160) entries.push(new Uint8Array(4096).fill(entries.length % 251));
   return packNvr(entries);
 }
 
@@ -214,8 +241,8 @@ export function mapSiteModel(): unknown {
   return [{ id: 1401, name: 'Building', children: [{ id: 14001, name: '1F', scs_z_min: MAP_SHIFT[2] - 0.5, scs_z_max: MAP_SHIFT[2] + 3.5, scs_polygon: corners }, { id: 14002, name: '2F', scs_z_min: MAP_SHIFT[2] + 3.5, scs_z_max: MAP_SHIFT[2] + 7, scs_polygon: corners }] }];
 }
 
-/** 見本のサイト(FakeIvion の extraSites に渡す)。.nvr を作るので非同期。 */
-export async function panoMapSite(): Promise<SiteDef> {
+/** 見本のサイト(FakeIvion の extraSites に渡す)。.nvr を作るので非同期。levels が真なら .nvr を kke と同じ段の形にする(panoNvr)。 */
+export async function panoMapSite(options: { readonly levels?: boolean } = {}): Promise<SiteDef> {
   const box = { min: [0, 0, 0] as Vec3, max: [ROOM.x, ROOM.y, ROOM.z] as Vec3 };
   const scene = roomPoints(0.1);
   let cloud: MaterializedCloud | null = null;
@@ -240,7 +267,7 @@ export async function panoMapSite(): Promise<SiteDef> {
   for (const p of MAP_PANOS) {
     const q = quatOf(p.yawDeg);
     const site = mapPanoSite(p.number);
-    panoramas.push({ datasetKey: 'MAP1', number: p.number, bytes: await panoNvr(p.camera, p.yawDeg), pose: { scs_location: [site[0], site[1], site[2]], scs_orientation: [q[0], q[1], q[2], q[3]], scs_floor_location: [site[0], site[1], MAP_SHIFT[2]] } });
+    panoramas.push({ datasetKey: 'MAP1', number: p.number, bytes: await panoNvr(p.camera, p.yawDeg, options.levels === true), pose: { scs_location: [site[0], site[1], site[2]], scs_orientation: [q[0], q[1], q[2], q[3]], scs_floor_location: [site[0], site[1], MAP_SHIFT[2]] } });
   }
   const tiled: TiledMapDef = { ...MAP_TILED, nvr: tiledNvr(), center: [MAP_SHIFT[0] + ROOM.x / 2, MAP_SHIFT[1] + ROOM.y / 2, MAP_SHIFT[2]] };
   return { id: MAP_SITE_ID, name: MAP_SITE_NAME, datasets: [dataset], panoramas, tiledMaps: [tiled] };

@@ -406,10 +406,18 @@ export interface PlatesProbe {
 
 /** 3D モデルの口・AI の口・プレートの口・メッシュ化の口は、その部品を配線したときだけ足す。 */
 /** パノラマの表示の試験の口(詳細設計 §21.4.8)。座標は canvas の CSS px。 */
+/** 写真・地図の、IVION への要求の数・本文のバイト数・メモリ・PIN・ディスクキャッシュから引いた数(main の試験の口 viewerStats。詳細設計 §43.4.2)。 */
+export interface ViewerStats {
+  readonly pano: { requests: number; bytes: number; memory: number; pin: number; disk: number };
+  readonly map: { requests: number; bytes: number; memory: number; pin: number; disk: number };
+}
+
 export interface PanoViewProbe {
   readonly kind: 'cloud' | 'pano';
   readonly currentId: number | null;
-  readonly stage: 'coarse' | 'fine' | null;
+  readonly stage: 'coarse' | 'medium' | 'fine' | null;
+  /** 先読みした絵の画像 ID(古い順。詳細設計 §43.5.3)。 */
+  readonly prefetched: readonly number[];
   readonly loading: boolean;
   readonly panos: number;
   readonly reason: string | null;

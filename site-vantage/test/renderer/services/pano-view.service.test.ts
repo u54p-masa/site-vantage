@@ -68,7 +68,7 @@ function harness(opts: { panos?: ViewPano[]; reason?: 'notPinned' | null; image?
     viewerPanoramas: vi.fn(async (): Promise<Result<ViewPanoList>> => ok({ panos: opts.panos ?? [pano(1, 1, 0), pano(2, 1, 5), pano(3, 2, 30)], reason: opts.reason ?? null })),
     viewerPanoImage: async (r) => {
       requests.push(r);
-      return opts.image === undefined ? ok({ jpeg: new TextEncoder().encode(`${r.imageId}-${r.stage}`), width: 1, height: 1 }) : opts.image(r);
+      return opts.image === undefined ? jpegImage(`${r.imageId}-${r.stage}`) : opts.image(r);
     },
   };
   const notices = new NoticeService();
@@ -77,10 +77,15 @@ function harness(opts: { panos?: ViewPano[]; reason?: 'notPinned' | null; image?
     notices,
     site: { handle: () => handle(), datasets: () => datasets() },
     floors: () => opts.floors ?? null,
-    decode: async (jpeg) => ({ tag: new TextDecoder().decode(jpeg), close: vi.fn() }) as unknown as ImageBitmap,
+    decode: async (image) => ({ tag: image.kind === 'jpeg' ? new TextDecoder().decode(image.jpeg) : `tiles${image.level}`, close: vi.fn() }) as unknown as ImageBitmap,
+    // 先読みは test/renderer/services/pano-view-fast.test.ts で見る。
+    prefetchCount: 0,
   });
   return { service, datasets, handle, requests, notices, bridge };
 }
+
+/** キューブの型の JPEG の応答(段を持たないので、段の名前の順で深さを比べる)。 */
+const jpegImage = (tag: string): Result<ViewPanoImage> => ok({ kind: 'jpeg', level: null, jpeg: new TextEncoder().encode(tag), width: 1, height: 1 });
 
 async function opened(h: ReturnType<typeof harness>, p = port()) {
   h.handle.set(5);
@@ -109,14 +114,14 @@ describe('UT-2955 サイトが替わると一覧を読み直し、非表示と�
   });
 });
 
-describe('UT-2956 open はまず粗い写真で入り(点群の向きを引き継ぐ)、続けて細かい写真に替える', () => {
-  it('粗い → 入る → 細かい の順と段の状態', async () => {
+describe('UT-2956 open はまず粗い写真で入り(点群の向きを引き継ぐ)、続けて中くらい・細かい写真に替える', () => {
+  it('粗い → 入る → 中くらい → 細かい の順と段の状態', async () => {
     const h = harness();
     const p = await opened(h);
     expect(await h.service.open(2)).toBe(true);
-    expect(p.log).toEqual(['enter 2 2-coarse', 'image 2 2-fine']);
+    expect(p.log).toEqual(['enter 2 2-coarse', 'image 2 2-medium', 'image 2 2-fine']);
     expect(p.entered[0]!.look).toEqual({ yaw: 30, pitch: -10, fov: 60 });
-    expect(h.requests.map((r) => r.stage)).toEqual(['coarse', 'fine']);
+    expect(h.requests.map((r) => r.stage)).toEqual(['coarse', 'medium', 'fine']);
     expect(h.service.kind()).toBe('pano');
     expect(h.service.current()?.imageId).toBe(2);
     expect(h.service.stage()).toBe('fine');
@@ -147,26 +152,28 @@ describe('UT-2958 粗い写真の前に別のパノラマを選ぶ・戻ると�
     const p = await opened(h);
     const first = h.service.open(1);
     const second = h.service.open(2);
-    const img = (s: string) => ok({ jpeg: new TextEncoder().encode(s), width: 1, height: 1 });
+    const img = jpegImage;
     waits[1]!.resolve(img('b'));
     await flush();
     waits[0]!.resolve(img('a'));
     expect(await first).toBe(false);
     waits[2]!.resolve(img('b2'));
+    await flush();
+    waits[3]!.resolve(img('b3'));
     expect(await second).toBe(true);
-    expect(p.log).toEqual(['enter 2 b', 'image 2 b2']);
+    expect(p.log).toEqual(['enter 2 b', 'image 2 b2', 'image 2 b3']);
     const third = h.service.open(3);
     h.service.back();
-    waits[3]!.resolve(img('c'));
+    waits[4]!.resolve(img('c'));
     expect(await third).toBe(false);
     expect(p.log.at(-1)).toBe('exit');
     expect(h.service.kind()).toBe('cloud');
   });
 });
 
-describe('UT-2959 粗い写真を読めなければ入らずに知らせ、細かい写真を読めなければ粗い写真のまま続ける', () => {
-  it('粗いの失敗・細かいの失敗', async () => {
-    const h = harness({ image: async (r) => (r.imageId === 1 || r.stage === 'fine' ? err('skipped', { reason: 'panoCorrupt' }) : ok({ jpeg: new TextEncoder().encode('x'), width: 1, height: 1 })) });
+describe('UT-2959 粗い写真を読めなければ入らずに知らせ、中くらい・細かい写真を読めなければ粗い写真のまま続ける', () => {
+  it('粗いの失敗・中くらいと細かいの失敗', async () => {
+    const h = harness({ image: async (r) => (r.imageId === 1 || r.stage !== 'coarse' ? err('skipped', { reason: 'panoCorrupt' }) : jpegImage('x')) });
     const p = await opened(h);
     expect(await h.service.open(1)).toBe(false);
     expect(h.service.kind()).toBe('cloud');

@@ -52,6 +52,22 @@ export function mapKey(p: { readonly instanceId: string; readonly siteId: number
   return makeKey(['map', p.instanceId, p.siteId, p.datasetId, p.path, p.etag ?? '-', p.size]);
 }
 
+/** 範囲の要素(段の記録。詳細設計 §43.4.4)。 */
+export interface PartRange {
+  readonly offset: number;
+  readonly length: number;
+}
+
+/** 普段の表示で読んだパノラマ写真の範囲(末尾の目次・段)。ファイルの要素を「パス#開始+長さ」にした panoKey。 */
+export function panoPartKey(p: PanoKeyParts & PartRange): CacheKey {
+  return panoKey({ ...p, path: `${p.path}#${p.offset}+${p.length}` });
+}
+
+/** 普段の表示で読んだ 2D マップの範囲(カラーの地図の目次・エントリ、グリッドマップの全体)。ファイルの要素を「パス#開始+長さ」にした mapKey。 */
+export function mapPartKey(p: { readonly instanceId: string; readonly siteId: number; readonly datasetId: number; readonly path: string; readonly etag: string | null; readonly size: number } & PartRange): CacheKey {
+  return mapKey({ ...p, path: `${p.path}#${p.offset}+${p.length}` });
+}
+
 /** API の応答(点群の側)。datasetId はサイトの応答なら null。 */
 export function apiKey(p: { readonly instanceId: string; readonly siteId: number; readonly datasetId: number | null; readonly kind: string; readonly sha256: string }): CacheKey {
   return makeKey(['api', p.instanceId, p.siteId, p.datasetId ?? '-', p.kind, p.sha256]);

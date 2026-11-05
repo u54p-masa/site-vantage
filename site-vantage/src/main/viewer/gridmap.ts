@@ -4,6 +4,7 @@
 import type { FloorMapImage, FloorMapList, FloorMapSkipReason } from '../../shared/viewer-api.ts';
 import { IvionError } from '../ivion-client.ts';
 import type { ByteSink, PinSource } from '../site-session.ts';
+import type { ViewerDiskStore } from './viewer-service.ts';
 
 /** 画像の上限。 */
 export const GRIDMAP_MAX_BYTES = 32 * 1024 * 1024;
@@ -91,20 +92,36 @@ function arraySink(size: number): ByteSink & { readonly bytes: Uint8Array } {
 }
 
 /** prefixPath のファイルの全体(大きさが上限を超える・0 なら null)。404 などの失敗は投げる。 */
-async function readWhole(source: GridmapSource, datasetId: number, path: string, max: number, signal: AbortSignal): Promise<Uint8Array | null> {
+async function readWhole(source: GridmapSource, datasetId: number, path: string, max: number, signal: AbortSignal, disk: GridmapDisk | null): Promise<Uint8Array | null> {
   const ref = { prefixPath: path };
   const probe = await source.probe(datasetId, ref);
   if (!Number.isSafeInteger(probe.size) || probe.size <= 0 || probe.size > max) return null;
+  const part = { datasetId, path, etag: probe.etag, size: probe.size, offset: 0, length: probe.size };
+  if (disk !== null) {
+    const cached = await disk.store.read('map', part);
+    if (cached !== null && cached.byteLength === probe.size) {
+      disk.hit?.();
+      return cached;
+    }
+  }
   const sink = arraySink(probe.size);
   const got = await source.fetchTo(datasetId, ref, 0, probe.size, sink, signal);
-  return got.length === probe.size ? sink.bytes : null;
+  if (got.length !== probe.size) return null;
+  disk?.store.write('map', part, sink.bytes);
+  return sink.bytes;
+}
+
+/** グリッドマップのディスクキャッシュ(詳細設計 §43.4.3)。hit は引けたとき呼ぶ。 */
+export interface GridmapDisk {
+  readonly store: ViewerDiskStore;
+  hit?(): void;
 }
 
 /** 接続中の読み手: gridmapPath → 置き方 → 画像。置き方を読めなければ noPlacement、画像を読めなければ unreadable、パスが無ければ noGridmap。取り消しは投げる。 */
-export function onlineGridmapReader(source: GridmapSource, signal: AbortSignal): GridmapReader {
+export function onlineGridmapReader(source: GridmapSource, signal: AbortSignal, disk: GridmapDisk | null = null): GridmapReader {
   const attempt = async (datasetId: number, path: string, max: number): Promise<Uint8Array | null> => {
     try {
-      return await readWhole(source, datasetId, path, max, signal);
+      return await readWhole(source, datasetId, path, max, signal, disk);
     } catch (error) {
       if (signal.aborted || (error instanceof IvionError && error.kind === 'aborted')) throw new IvionError('aborted');
       return null;

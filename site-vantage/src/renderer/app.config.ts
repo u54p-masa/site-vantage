@@ -31,6 +31,8 @@ import { APP_TARGET_PREFIX, NoticeService } from './services/notice.service.ts';
 import { PoiService } from './services/poi.service.ts';
 import { PoiFilterService } from './services/poi-filter.service.ts';
 import { PanoViewService } from './services/pano-view.service.ts';
+import type { ViewPanoImage } from '../shared/viewer-api.ts';
+import { tilePlace } from './view/pano-prefetch.ts';
 import { type FloorMapLevel, FloorMapService } from './services/floor-map.service.ts';
 import { SettingsService } from './services/settings.service.ts';
 import { SiteService } from './services/site.service.ts';
@@ -220,7 +222,7 @@ export const appConfig: ApplicationConfig = {
           notices: inject(NoticeService),
           site: { handle: () => site.openHandle(), datasets: () => site.datasets() },
           floors: () => dollhouse.floors(),
-          decode: decodeJpegBitmap,
+          decode: decodePanoImage,
         });
         effect(() => {
           const handle = site.openHandle();
@@ -782,4 +784,26 @@ async function gridmapInkLevels(image: ImageBitmap): Promise<readonly FloorMapLe
   }
 }
 
-const decodeJpegBitmap = (jpeg: Uint8Array): Promise<ImageBitmap | null> => decodeBitmap(jpeg, 'image/jpeg');
+/**
+ * パノラマの段の絵(詳細設計 §43.5.2)。JPEG はそのまま、タイルの列は各タイルを createImageBitmap で並行して絵にし(ブラウザが主スレッドの外で復号する)、
+ * 1 枚の正距円筒へ並べる。どれかが読めなければ null。
+ */
+async function decodePanoImage(image: ViewPanoImage): Promise<ImageBitmap | null> {
+  if (image.kind === 'jpeg') return decodeBitmap(image.jpeg, 'image/jpeg');
+  const bitmaps = await Promise.all(image.tiles.map((t) => decodeBitmap(t, t[0] === 0xff && t[1] === 0xd8 ? 'image/jpeg' : 'image/webp')));
+  try {
+    if (bitmaps.some((b) => b === null)) return null;
+    const canvas = new OffscreenCanvas(image.columns * image.tileWidth, image.rows * image.tileHeight);
+    const ctx = canvas.getContext('2d');
+    if (ctx === null) return null;
+    bitmaps.forEach((b, m) => {
+      const at = tilePlace(m, image.columns, image.tileWidth, image.tileHeight);
+      ctx.drawImage(b!, at.x, at.y, image.tileWidth, image.tileHeight);
+    });
+    return canvas.transferToImageBitmap();
+  } catch {
+    return null;
+  } finally {
+    for (const b of bitmaps) b?.close();
+  }
+}

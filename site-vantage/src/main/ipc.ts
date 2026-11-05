@@ -802,7 +802,7 @@ export class Backend implements IpcHandlers, SiteScopes {
       if (this.#selectedId !== null) {
         const instanceId = this.#selectedId;
         const pin = this.#deps.cache.offlinePins(instanceId).find((p) => p.siteId === site.scope.siteId);
-        this.#deps.viewer?.siteOpened({ handle: site.handle, siteId: site.scope.siteId, source: this.#session, pinned: pin === undefined ? null : this.#deps.cache.viewerStore(pin), offline: this.#reasonOf(instanceId) !== null });
+        this.#deps.viewer?.siteOpened({ handle: site.handle, siteId: site.scope.siteId, source: this.#session, pinned: pin === undefined ? null : this.#deps.cache.viewerStore(pin), offline: this.#reasonOf(instanceId) !== null, disk: this.#deps.cache.viewerDisk(instanceId, site.scope.siteId) });
       }
       if (this.#selectedId !== null) this.#deps.plates?.siteOpened({ ...site, instanceId: this.#selectedId, source: this.#session });
       const instanceId = this.#volumeTarget?.instanceId ?? null;

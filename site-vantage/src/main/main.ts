@@ -498,6 +498,7 @@ async function start(): Promise<void> {
         bim,
         readRendererBim,
         readRendererMeshTiled,
+        viewer,
       }),
     );
   }

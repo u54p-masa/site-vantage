@@ -6,13 +6,13 @@ import { CACHE_CHANGED_INTERVAL_MS, type CacheDeleteRequest, type CacheDeleteRes
 import { IvionError } from '../ivion-client.ts';
 import { safeLog } from '../safe-log.ts';
 import type { OfflineDatasetRow, OfflineStore, PinSource } from '../site-session.ts';
-import { apiKey, iconKey, mapKey, panoKey, parseKey } from './cache-key.ts';
+import { apiKey, iconKey, mapKey, mapPartKey, panoKey, panoPartKey, parseKey } from './cache-key.ts';
 import { TEMP_SUFFIX } from './cache-index.ts';
 import { type CacheFs, type CacheStats, DiskCache, nodeCacheFs } from './disk-cache.ts';
 import { limitCovers, raisedLimit } from './eviction.ts';
 import { LEDGER_BROKEN_FILE, LEDGER_FILE, type PinRecord, acceptsOperation, cancelledState, markFileMissing, newPin, parseLedger, recoverPinStates, serializeLedger } from './pin-ledger.ts';
 import { type PinJobContext, type PinJobMode, runPinJob } from './pin-job.ts';
-import type { ViewerPinStore } from '../viewer/viewer-service.ts';
+import type { ViewerDiskStore, ViewerPinStore } from '../viewer/viewer-service.ts';
 
 /** 自動の確認を列へ足すまでの待ち(詳細設計 §8.6.3)。 */
 export const AUTO_CHECK_DELAY_MS = 5_000;
@@ -621,6 +621,36 @@ export class CacheService {
         const cache = side('cloud');
         if (t === undefined || cache === null) return null;
         return cache.getMember(mapKey({ ...id, datasetId: 0, path: t.path, etag: t.etag, size: t.size }), pin.id);
+      },
+    };
+  }
+
+  /**
+   * 普段の表示のパノラマ写真と 2D マップの範囲の記録の読み書き(詳細設計 §43.4.4)。pano はパノラマ写真の側、map は点群の側の DiskCache に置く。
+   * 読みはその側が有効なときだけ、書きは書ける・同じキーが無い・書いている途中でないときだけ行い、待たない(失敗は捨てる)。PIN の所属は付けない。
+   */
+  viewerDisk(instanceId: string, siteId: number): ViewerDiskStore {
+    const writing = new Set<string>();
+    const keyOf = (side: 'pano' | 'map', part: Parameters<ViewerDiskStore['read']>[1]) =>
+      side === 'pano' ? panoPartKey({ instanceId, siteId, ...part }) : mapPartKey({ instanceId, siteId, ...part });
+    const cacheOf = (side: 'pano' | 'map'): DiskCache | null => this.#caches?.[side === 'pano' ? 'pano' : 'cloud'] ?? null;
+    return {
+      read: async (side, part) => {
+        const cache = cacheOf(side);
+        if (cache === null || !cache.enabled) return null;
+        return cache.get(keyOf(side, part)).catch(() => null);
+      },
+      write: (side, part, bytes) => {
+        const cache = cacheOf(side);
+        if (cache === null || !cache.writable) return;
+        const key = keyOf(side, part);
+        if (writing.has(key.text) || cache.has(key.text)) return;
+        writing.add(key.text);
+        cache.noteFetch();
+        void cache
+          .put(key, bytes)
+          .catch(() => false)
+          .finally(() => writing.delete(key.text));
       },
     };
   }

@@ -20,7 +20,7 @@ describe('UT-2903 viewer:* は形を確かめて ViewerService へ渡し、Resul
   it('a 3 本を登録し、正しい引数を渡す', async () => {
     const handlers: ViewerHandlers = {
       panoramas: vi.fn(async () => ok({ panos: [], reason: null })),
-      panoImage: vi.fn(async () => ok({ jpeg: new Uint8Array(1), width: 2, height: 1 })),
+      panoImage: vi.fn(async () => ok({ kind: 'jpeg' as const, level: null, jpeg: new Uint8Array(1), width: 2, height: 1 })),
       floorMaps: vi.fn(async () => err('aborted')),
       tiledMaps: vi.fn(async () => ok([])),
       tiledMap: vi.fn(async () => ok({ tiles: [] })),

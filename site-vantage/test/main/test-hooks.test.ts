@@ -83,7 +83,7 @@ describe('readTestOptions', () => {
 const NO_STATS = { mainQueuedBytes: 0, completedRequests: 0, decompressedCount: 0 };
 const HOOK_NAMES = [
   'ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'bimLayer', 'bimRun', 'blocked', 'cacheStats', 'failNextDbWrite', 'frameTimes', 'ipcLog', 'memoryBudget', 'meshLayer', 'meshRun', 'meshTiledLayer', 'meshTiledRun', 'plateRun',
-  'plates', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'volumeResult',
+  'plates', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'viewerStats', 'volumeResult',
 ];
 const NO_MODEL3D_STATS = { writers: 0, copies: 0, watches: 0, recovered: { runs: 0, removed: 0, completed: 0 } };
 
@@ -417,12 +417,12 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
 });
 
 describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える', () => {
-  it('26 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、プレートの plates・failNextDbWrite・plateRun と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer と、部材の当てはめの bimRun・bimLayer)を置き、どの戻りにも秘密の値が無い', async () => {
+  it('27 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、プレートの plates・failNextDbWrite・plateRun と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer と、部材の当てはめの bimRun・bimLayer と、写真と地図の viewerStats)を置き、どの戻りにも秘密の値が無い', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
     const hooks = hooksGlobal()!;
-    expect(HOOK_NAMES).toHaveLength(26);
+    expect(HOOK_NAMES).toHaveLength(27);
     expect(Object.keys(hooks).sort()).toEqual(HOOK_NAMES);
     hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
     const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };

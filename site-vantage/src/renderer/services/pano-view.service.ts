@@ -1,14 +1,16 @@
 // パノラマの表示の状態と操作(詳細設計 §21.4.5、機能設計 §20.3)。表示の種類(点群 / パノラマ)・今のパノラマ・一覧・写真の段を持ち、
-// 開く・移る・戻るを PanoViewController(PanoViewPort)へ伝える。写真はまず粗い段を求め、届いたら入る(前の表示を出したまま待つ)。続けて細かい段を求めて差し替える。
+// 開く・移る・戻るを PanoViewController(PanoViewPort)へ伝える。写真はまず粗い段を求め、届いたら入る(前の表示を出したまま待つ)。続けて中くらい・細かい段を
+// 求め、深い段のときだけ差し替える。細かい段の後に近くのパノラマの粗い段を先読みして棚に置き、棚にあるパノラマへは待たずに入る(詳細設計 §43.5.3)。
 // 要求には世代を付け、届く前に別のパノラマを選ぶ・戻る・サイトを替えると古い結果を捨てる。
 import { computed, signal } from '@angular/core';
 import type { FloorView } from '../../shared/bridge-api.ts';
 import type { Result } from '../../shared/result.ts';
-import type { ViewerBridge, ViewPano, ViewPanoStage } from '../../shared/viewer-api.ts';
+import type { ViewerBridge, ViewPano, ViewPanoImage, ViewPanoStage } from '../../shared/viewer-api.ts';
 import type { CloudCamera, Vec3 } from '../view/cloud-camera.ts';
 import { type PanoLook, enterLook, horizontalDistance, lookToward, nearestPano } from '../view/pano-look.ts';
 import { bandOf, floorZOf } from '../view/height-band.ts';
 import type { MarkPano } from '../view/pano-groups.ts';
+import { PANO_PREFETCH_COUNT, PANO_PREFETCH_LANES, PanoShelf, prefetchTargets } from '../view/pano-prefetch.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
 
 export type ViewKind = 'cloud' | 'pano';
@@ -37,9 +39,21 @@ export interface PanoViewDeps {
   readonly site: { handle(): number | null; datasets(): readonly { readonly id: number; readonly visible: boolean }[] };
   /** サイトのモデルの階(DollhouseService.floors)。 */
   readonly floors: () => readonly FloorView[] | null;
-  /** JPEG を描ける画像へ(読めなければ null)。 */
-  readonly decode: (jpeg: Uint8Array) => Promise<ImageBitmap | null>;
+  /** 段の絵(タイルの列か JPEG)を描ける画像へ(読めなければ null。詳細設計 §43.5.2)。 */
+  readonly decode: (image: ViewPanoImage) => Promise<ImageBitmap | null>;
+  /** 先読みする件数(既定 PANO_PREFETCH_COUNT。0 で先読みしない)。 */
+  readonly prefetchCount?: number;
 }
+
+/** 段の絵と .nvr の段(キューブの型の JPEG は段の順 STAGE_ORDER で代える)。 */
+interface Shelved {
+  readonly bitmap: ImageBitmap;
+  readonly level: number;
+  close(): void;
+}
+
+/** 段の名前の順(キューブの型の JPEG の深さの比べに使う)。 */
+const STAGE_ORDER: Readonly<Record<ViewPanoStage, number>> = { coarse: 0, medium: 1, fine: 2 };
 
 /** 一覧を出せない理由。 */
 export type PanoViewReason = 'noPanos' | 'notPinned' | 'failed';
@@ -60,6 +74,8 @@ export class PanoViewService {
   /** 入れない操作の間(体積の計測・メッシュ化の面の選択・3D モデルの再配置。Viewport が置く)。 */
   readonly blocked = signal(false);
   #lastId: number | null = null;
+  /** 先読みした粗い段の絵(画像 ID → 絵と段)。 */
+  readonly #shelf = new PanoShelf<Shelved>();
 
   /** 表示するパノラマ(非表示と、表示していないデータセットのものを除く)。 */
   readonly panos = computed<readonly ViewPano[]>(() => {
@@ -90,6 +106,7 @@ export class PanoViewService {
 
   attachView(port: PanoViewPort | null): void {
     if (port === null && this.kind() === 'pano') this.#reset();
+    if (port === null) this.#shelf.clear();
     this.#port = port;
   }
 
@@ -99,6 +116,7 @@ export class PanoViewService {
     this.#handle = handle;
     this.back();
     this.#lastId = null;
+    this.#shelf.clear();
     this.#all.set([]);
     // 閉じている間も読み込み中と同じく理由を出さない。
     this.#listReason.set('loading');
@@ -119,6 +137,7 @@ export class PanoViewService {
 
   /**
    * そのパノラマを開く。target があれば撮影位置からそこを向き、パノラマの表示から移るときは今の向きを保ち、点群から入るときは点群の向きを引き継ぐ。
+   * 先読みの棚にあればその絵で待たずに入り、無ければ粗い段を求めて入る。続けて中くらい・細かい段を順に求め、深い段のときだけ差し替える(詳細設計 §43.5.3)。
    * 粗い写真を読めなければ入らずに知らせて偽。古い世代になれば偽。
    */
   async open(imageId: number, opts: { readonly target?: Vec3 } = {}): Promise<boolean> {
@@ -128,43 +147,71 @@ export class PanoViewService {
     const pano = this.panos().find((p) => p.imageId === imageId);
     if (pano === undefined) return false;
     const gen = ++this.#gen;
-    this.loading.set(true);
-    const image = await this.#image(handle, imageId, 'coarse');
-    if (gen !== this.#gen || this.#port !== port) {
-      image?.close();
-      return false;
-    }
-    this.loading.set(false);
-    if (image === null) {
+    let first = this.#shelf.take(imageId);
+    if (first === null) {
+      this.loading.set(true);
+      first = await this.#image(handle, imageId, 'coarse');
+      if (gen !== this.#gen || this.#port !== port) {
+        first?.bitmap.close();
+        return false;
+      }
+      this.loading.set(false);
+    } else this.loading.set(false);
+    if (first === null) {
       this.#deps.notices.report(PANO_VIEW_NOTICE, 'panoViewFailed');
       return false;
     }
     const camera = port.cloudCamera();
     const fov = port.look?.fov ?? enterLook(camera).fov;
     const look = opts.target !== undefined ? lookToward(pano.position, opts.target, fov) : this.kind() === 'pano' && port.look !== null ? port.look : enterLook(camera);
-    port.enter(pano, look, image);
+    port.enter(pano, look, first.bitmap);
+    let shown = first.level;
     this.kind.set('pano');
     this.current.set(pano);
     this.stage.set('coarse');
     this.#lastId = imageId;
     this.#deps.notices.clear(PANO_VIEW_NOTICE);
-    const fine = await this.#image(handle, imageId, 'fine');
-    if (gen !== this.#gen || this.#port !== port || this.current()?.imageId !== imageId) {
-      fine?.close();
-      return true;
+    const alive = (): boolean => gen === this.#gen && this.#port === port && this.current()?.imageId === imageId;
+    for (const stage of ['medium', 'fine'] as const) {
+      const next = await this.#image(handle, imageId, stage);
+      if (!alive()) {
+        next?.bitmap.close();
+        return true;
+      }
+      // 読めない段は飛ばす(前の段のまま続ける)。前の段より深くなければ絵を捨て、段の名前だけを替える(その段の横は既に満たしている)。
+      if (next === null) continue;
+      if (next.level > shown) {
+        port.setImage(imageId, next.bitmap);
+        shown = next.level;
+      } else next.bitmap.close();
+      this.stage.set(stage);
     }
-    // 細かい写真を読めなければ粗い写真のまま続ける。
-    if (fine !== null) {
-      port.setImage(imageId, fine);
-      this.stage.set('fine');
-    }
+    void this.#prefetch(handle, pano, gen);
     return true;
   }
 
-  async #image(handle: number, imageId: number, stage: ViewPanoStage): Promise<ImageBitmap | null> {
+  async #image(handle: number, imageId: number, stage: ViewPanoStage): Promise<Shelved | null> {
     const r = await this.#deps.bridge.viewerPanoImage({ handle, imageId, stage });
     if (!r.ok) return null;
-    return this.#deps.decode(r.value.jpeg);
+    const bitmap = await this.#deps.decode(r.value);
+    // JPEG(キューブの型)は段を持たないので、段の横の順で比べる。
+    return bitmap === null ? null : { bitmap, level: r.value.level ?? STAGE_ORDER[stage], close: () => bitmap.close() };
+  }
+
+  /** 近くのパノラマの粗い段を先読みして棚へ置く(詳細設計 §43.5.3)。世代・サイト・表示の種類が替わったら次を始めない。 */
+  async #prefetch(handle: number, from: ViewPano, gen: number): Promise<void> {
+    const skip = new Set(this.#shelf.ids());
+    const queue = prefetchTargets(this.panos(), from, skip, this.#deps.prefetchCount ?? PANO_PREFETCH_COUNT);
+    const live = (): boolean => gen === this.#gen && this.#handle === handle && this.kind() === 'pano';
+    const lane = async (): Promise<void> => {
+      for (let id = queue.shift(); id !== undefined && live(); id = queue.shift()) {
+        const got = await this.#image(handle, id, 'coarse');
+        if (got === null) continue;
+        if (this.#handle !== handle) got.close();
+        else this.#shelf.put(id, got);
+      }
+    };
+    await Promise.all(Array.from({ length: PANO_PREFETCH_LANES }, lane));
   }
 
   /** point に最も近い表示するパノラマを開く(無ければ偽)。 */
@@ -226,8 +273,8 @@ export class PanoViewService {
   }
 
   /** 試験の口の一部。 */
-  probe(): { kind: ViewKind; currentId: number | null; stage: ViewPanoStage | null; loading: boolean; panos: number; reason: PanoViewReason | null; look: PanoLook | null } {
-    return { kind: this.kind(), currentId: this.current()?.imageId ?? null, stage: this.stage(), loading: this.loading(), panos: this.panos().length, reason: this.reason(), look: this.#port?.look ?? null };
+  probe(): { kind: ViewKind; currentId: number | null; stage: ViewPanoStage | null; loading: boolean; panos: number; reason: PanoViewReason | null; look: PanoLook | null; prefetched: number[] } {
+    return { kind: this.kind(), currentId: this.current()?.imageId ?? null, stage: this.stage(), loading: this.loading(), panos: this.panos().length, reason: this.reason(), look: this.#port?.look ?? null, prefetched: this.#shelf.ids() };
   }
 }
 

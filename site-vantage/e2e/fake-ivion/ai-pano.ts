@@ -148,6 +148,22 @@ export async function encodeTile(src: Uint8Array, col: number, row: number): Pro
   return new Uint8Array(await jpegEncoder.default({ data, width: TILE, height: TILE, colorSpace: 'srgb' } as ImageData, { quality: 95, baseline: true }));
 }
 
+/** 横 width・縦 width / 2 の正距円筒 src(RGB)の、一辺 tile のタイル (col, row) を JPEG にする(段ごとの大きさの違う .nvr を作る。pano-map-site.ts)。 */
+export async function encodeTileSized(src: Uint8Array, width: number, tile: number, col: number, row: number): Promise<Uint8Array> {
+  const data = new Uint8ClampedArray(tile * tile * 4);
+  for (let y = 0; y < tile; y++) {
+    for (let x = 0; x < tile; x++) {
+      const s = ((row * tile + y) * width + col * tile + x) * 3;
+      const d = (y * tile + x) * 4;
+      data[d] = src[s]!;
+      data[d + 1] = src[s + 1]!;
+      data[d + 2] = src[s + 2]!;
+      data[d + 3] = 255;
+    }
+  }
+  return new Uint8Array(await jpegEncoder.default({ data, width: tile, height: tile, colorSpace: 'srgb' } as ImageData, { quality: 95, baseline: true }));
+}
+
 /** エントリを並べて .nvr にする(NVR\x01・本体・サイズ表(big-endian)・フッタ 42(本体の SHA-256・件数・版・RVN))。 */
 export function packNvr(entries: readonly Uint8Array[]): Buffer {
   const table = Buffer.alloc(entries.length * 4);

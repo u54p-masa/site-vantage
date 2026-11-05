@@ -11,12 +11,12 @@ export const VIEWER_CHANNELS = {
   tiledMap: 'viewer:tiled-map',
 } as const;
 
-/** 写真の段(粗い・細かい)。 */
-export const VIEW_PANO_STAGES = ['coarse', 'fine'] as const;
+/** 写真の段(粗い・中くらい・細かい。中くらいは詳細設計 §43.3)。 */
+export const VIEW_PANO_STAGES = ['coarse', 'medium', 'fine'] as const;
 export type ViewPanoStage = (typeof VIEW_PANO_STAGES)[number];
 
-/** 段ごとの正距円筒の横(縦はその半分。機能設計 §20.3.2)。 */
-export const VIEW_PANO_WIDTH: Readonly<Record<ViewPanoStage, number>> = { coarse: 1024, fine: 4096 };
+/** 段ごとの正距円筒の横の下限(縦はその半分。機能設計 §20.3.2・§43.3)。 */
+export const VIEW_PANO_WIDTH: Readonly<Record<ViewPanoStage, number>> = { coarse: 1024, medium: 2048, fine: 4096 };
 
 /** 表示に使えるパノラマ 1 枚。position はサイト座標(m)、quaternion は局所 → サイトの回転 [w, x, y, z]。 */
 export interface ViewPano {
@@ -43,12 +43,14 @@ export interface ViewPanoImageRequest {
   readonly stage: ViewPanoStage;
 }
 
-/** 正距円筒の JPEG(パノラマの局所の向き。経度 = 180° − x / W × 360°、緯度 = 90° − y / H × 180°)。 */
-export interface ViewPanoImage {
-  readonly jpeg: Uint8Array;
-  readonly width: number;
-  readonly height: number;
-}
+/**
+ * 段の絵(パノラマの局所の向きの正距円筒。経度 = 180° − x / W × 360°、緯度 = 90° − y / H × 180°。詳細設計 §43.3)。
+ * tiles は正距円筒の型の .nvr の段のタイルの本文(行ごとに左上から columns × rows 枚、一辺 tileWidth × tileHeight)、
+ * jpeg はキューブの型を組み直した JPEG。level は .nvr の段(jpeg は null)。
+ */
+export type ViewPanoImage =
+  | { readonly kind: 'tiles'; readonly level: number; readonly columns: number; readonly rows: number; readonly tileWidth: number; readonly tileHeight: number; readonly tiles: readonly Uint8Array[] }
+  | { readonly kind: 'jpeg'; readonly level: null; readonly jpeg: Uint8Array; readonly width: number; readonly height: number };
 
 /** 地図から外したデータセットの理由(機能設計 §20.5.1)。 */
 export type FloorMapSkipReason = 'noGridmap' | 'noPlacement' | 'notPinned' | 'unreadable';

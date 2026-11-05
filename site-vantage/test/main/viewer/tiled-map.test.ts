@@ -124,7 +124,7 @@ describe('UT-4702 readTiledIndex は probe と末尾の範囲の 2 回で目次�
   it('a 目次とエントリ', async () => {
     const src = fake(nvr);
     const index = await readTiledIndex(src, row, signal);
-    expect(index).toEqual({ offsets: [4, 7, 7], sizes: [3, 0, 2] });
+    expect(index).toEqual({ offsets: [4, 7, 7], sizes: [3, 0, 2], probe: { size: nvr.byteLength, etag: null } });
     expect([...(await fetchTiledEntry(src, row, index!, 2, signal))]).toEqual([0x89, 3]);
     expect((await fetchTiledEntry(src, row, index!, 1, signal)).byteLength).toBe(0);
     expect(src.calls).toEqual([`probe ${row.storagePath}`, `range ${nvr.byteLength - 54}+54`, 'range 7+2']);

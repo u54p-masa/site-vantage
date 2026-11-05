@@ -7,7 +7,9 @@ import { parseQuadtree } from '../../shared/tiled-map.ts';
 import type { TiledMapInfo } from '../../shared/viewer-api.ts';
 import { NVR_FOOTER_SIZE, parseNvrContainer } from '../ai/nvr.ts';
 import { IvionError } from '../ivion-client.ts';
+import type { FileProbe } from '../cache/dataset-version.ts';
 import type { ByteSink, PinSource } from '../site-session.ts';
+import type { ViewerDiskStore } from './viewer-service.ts';
 
 /** 同時に読むエントリの数(詳細設計 §37.3.1)。 */
 export const TILED_FETCH_CONCURRENCY = 8;
@@ -118,6 +120,29 @@ export async function readTiledMapList(source: Pick<PinSource, 'readApi'>, pinne
 export interface TiledIndex {
   readonly offsets: readonly number[];
   readonly sizes: readonly number[];
+  /** 読んだときの大きさと ETag(ディスクキャッシュのキー。詳細設計 §43.4.3)。parseTiledIndex は付けない。 */
+  readonly probe?: FileProbe;
+}
+
+/** ディスクキャッシュから引く・書く(省略・null なら IVION だけ)。hit は引けたとき呼ぶ。 */
+export interface TiledDisk {
+  readonly store: ViewerDiskStore;
+  hit?(): void;
+}
+
+/** ディスクキャッシュ → IVION の順に範囲を読み、IVION から読んだら書く(詳細設計 §43.4.3)。 */
+async function readRangeCached(source: Pick<PinSource, 'fetchTo'>, sitePath: string, probe: FileProbe, offset: number, size: number, signal: AbortSignal, disk: TiledDisk | null | undefined): Promise<Uint8Array> {
+  const part = { datasetId: 0, path: sitePath, etag: probe.etag, size: probe.size, offset, length: size };
+  if (disk != null) {
+    const cached = await disk.store.read('map', part);
+    if (cached !== null && cached.byteLength === size) {
+      disk.hit?.();
+      return cached;
+    }
+  }
+  const bytes = await readRange(source, sitePath, offset, size, signal);
+  disk?.store.write('map', part, bytes);
+  return bytes;
 }
 
 /** .nvr の先頭の印の長さ。 */
@@ -171,17 +196,19 @@ async function readRange(source: Pick<PinSource, 'fetchTo'>, sitePath: string, o
 }
 
 /** probe で全長を求め、末尾の目次を読む。全長が足りない・安全な整数でない・目次が合わなければ null。通信の失敗は投げる。 */
-export async function readTiledIndex(source: Pick<PinSource, 'probe' | 'fetchTo'>, row: Pick<TiledMapRow, 'storagePath' | 'nodeCount'>, signal: AbortSignal): Promise<TiledIndex | null> {
+export async function readTiledIndex(source: Pick<PinSource, 'probe' | 'fetchTo'>, row: Pick<TiledMapRow, 'storagePath' | 'nodeCount'>, signal: AbortSignal, disk?: TiledDisk | null): Promise<TiledIndex | null> {
   const probe = await source.probe(-1, { sitePath: row.storagePath });
   const length = tiledIndexTail(row.nodeCount);
   if (!Number.isSafeInteger(probe.size) || probe.size < MAGIC_SIZE + length) return null;
-  const tail = await readRange(source, row.storagePath, probe.size - length, length, signal);
-  return parseTiledIndex(tail, probe.size, row.nodeCount);
+  const tail = await readRangeCached(source, row.storagePath, probe, probe.size - length, length, signal, disk);
+  const index = parseTiledIndex(tail, probe.size, row.nodeCount);
+  return index === null ? null : { ...index, probe };
 }
 
 /** ノード node のエントリを読む(長さ 0 のエントリは読まずに空)。 */
-export async function fetchTiledEntry(source: Pick<PinSource, 'fetchTo'>, row: Pick<TiledMapRow, 'storagePath'>, index: TiledIndex, node: number, signal: AbortSignal): Promise<Uint8Array> {
+export async function fetchTiledEntry(source: Pick<PinSource, 'fetchTo'>, row: Pick<TiledMapRow, 'storagePath'>, index: TiledIndex, node: number, signal: AbortSignal, disk?: TiledDisk | null): Promise<Uint8Array> {
   const size = index.sizes[node] ?? 0;
   if (size === 0) return new Uint8Array(0);
-  return readRange(source, row.storagePath, index.offsets[node]!, size, signal);
+  if (index.probe === undefined) return readRange(source, row.storagePath, index.offsets[node]!, size, signal);
+  return readRangeCached(source, row.storagePath, index.probe, index.offsets[node]!, size, signal, disk);
 }

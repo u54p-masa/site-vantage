@@ -28,6 +28,7 @@ import {
   parseMeshTiledRunProbe,
   parseRendererBudget,
   parseVolumeProbe,
+  type ViewerStats,
 } from '../shared/test-probe.ts';
 import type { ChildLike, ChildStdin, ProcessSnapshot, SpawnFn } from './ai/inference-process.ts';
 import type { AdminInfo, InferenceProvider } from './ai/provider/inference-provider.ts';
@@ -412,6 +413,8 @@ export interface TestHooks {
   plateRun(): Promise<PlateRunProbe | null>;
   /** メインの部材の当てはめの実行(詳細設計 §18.1.5)。配線していなければ null。 */
   bimRun(): BimRunProbe | null;
+  /** 写真・地図の通信と引き当ての数(詳細設計 §43.6)。配線していなければ null。 */
+  viewerStats(): ViewerStats | null;
   /** レンダラの部材の重ねの口(meshLayer と同じ形。詳細設計 §18.1.5)。読めなければ null。 */
   bimLayer(): Promise<BimLayerProbe | null>;
 }
@@ -454,6 +457,8 @@ export interface TestHookDeps {
   readonly bim?: { probe(): BimRunProbe };
   /** レンダラの部材の重ねの口を読む(式は test-probe.ts の RENDERER_BIM_LAYER_EXPRESSION)。配線していなければ省く(口は null を返す)。 */
   readonly readRendererBim?: () => Promise<unknown>;
+  /** 写真・地図の通信と引き当ての数(ViewerService.stats)。配線していなければ省く。 */
+  readonly viewer?: { stats(): ViewerStats };
 }
 
 async function readParsed<T>(read: () => Promise<unknown>, parse: (v: unknown) => T | null): Promise<T | null> {
@@ -514,6 +519,7 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
     failNextDbWrite: async (reason) => (reason === 'dbWrite' || reason === 'dbFull' ? (await deps.plates.failNextDbWrite(reason)).ok : false),
     plateRun: () => readParsed(() => deps.readRendererAi('plateRun'), parsePlateRunProbe),
     bimRun: () => deps.bim?.probe() ?? null,
+    viewerStats: () => deps.viewer?.stats() ?? null,
     bimLayer: () => readParsed(() => deps.readRendererBim?.() ?? Promise.resolve(null), parseBimLayerProbe),
   };
 }
