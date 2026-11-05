@@ -121,7 +121,7 @@ test('FT-46 サイトを開くと表示できる全データセットが表示�
   await app.openSite('Alpha 現場');
   await app.waitSettled();
   const a = await alphaRows(app);
-  await app.openSection('site');
+  await app.openLeftSection('site');
   const info = await app.testId('site-info').innerText();
   log('FT-46', { ...a, info });
   expect.soft(a.checked).toEqual([true, true]);
@@ -181,7 +181,7 @@ test('FT-48 データセットを消すと点を描かず、出し直すと読�
   await app.openSite('Alpha 現場');
   await app.waitSettled();
   const octree = (): number => fake!.records.filter((r) => r.file === 'octree.bin').length;
-  await app.openSection('site');
+  await app.openLeftSection('site');
   const s0 = { nRed: await N(app, RED), nGreen: await N(app, GREEN), oct: octree() };
   await app.openLeftSection('dataset');
   await toggleOf(app, 'green').uncheck();

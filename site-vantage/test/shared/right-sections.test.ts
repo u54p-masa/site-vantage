@@ -10,10 +10,10 @@ beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => undefi
 afterEach(() => void vi.restoreAllMocks());
 
 describe('右パネルの区画', () => {
-  it('UT-3000 isRightSection は 14 の区画の ID だけを受け、既定の区画は display', () => {
-    expect(RIGHT_SECTIONS).toEqual(['site', 'poi', 'display', 'clip', 'measure', 'volume', 'models', 'library', 'aiLabel', 'plate', 'mesh', 'bim', 'cache']);
+  it('UT-3000 isRightSection は 12 の区画の ID だけを受け、既定の区画は display', () => {
+    expect(RIGHT_SECTIONS).toEqual(['poi', 'display', 'clip', 'measure', 'volume', 'models', 'library', 'aiLabel', 'plate', 'mesh', 'bim', 'cache']);
     for (const id of RIGHT_SECTIONS) expect(isRightSection(id)).toBe(true);
-    for (const v of ['view', 'tabs', '', 'Settings', 1, null, undefined, {}]) expect(isRightSection(v)).toBe(false);
+    for (const v of ['view', 'tabs', '', 'Settings', 'site', 1, null, undefined, {}]) expect(isRightSection(v)).toBe(false);
     expect(DEFAULT_RIGHT_SECTION).toBe('display');
   });
 
@@ -27,6 +27,8 @@ describe('右パネルの区画', () => {
     expect(DEFAULT_SETTINGS.panels.right).toEqual({ open: true, width: 360, section: 'display' });
     // 設定の区画は「POI を表示」を POIツールへ移して除いた(機能設計 §21.11)ので、覚えた settings は既定の区画で読む(§21.6)。
     expect(read({ open: true, width: 360, section: 'settings' })).toEqual({ open: true, width: 360, section: 'display' });
+    // サイトの情報の区画は左パネルのサイトの節のサブパネルへ移して除いた(機能設計 §57.4)ので、覚えた site も既定の区画で読む。
+    expect(read({ open: true, width: 360, section: 'site' })).toEqual({ open: true, width: 360, section: 'display' });
   });
 
   it('UT-3002 parseSettingsPatch は右パネルにだけ区画を受け、知らない区画・左パネルの区画は形の違い', () => {

@@ -1,0 +1,86 @@
+<!-- detailed-design.md のパーツ(§57 左パネルの選択と開く・情報のサブパネル)。節番号(§)は通し番号。目次: ../detailed-design.md -->
+
+## 57. 左パネルの選択と開く・情報のサブパネル
+
+機能設計 §57 を実装の単位へ落とす。要件は §3.57(REQ-940〜REQ-944)。サービスに「選んだ」状態を足し、これまでの「選択中」(`InstanceService.selectedId`・`SiteService.selectedSite`)は意味を「接続している・開いている」に絞って名前のまま残す(参照が多く、他の部品が「選択中のサイト」として使うのは今後も開いているサイトのため)。
+
+### 57.1. ファイル構成
+
+| ファイル | 新規 / 変更 | 中身 |
+|---|---|---|
+| `src/renderer/services/site.service.ts` | 変更 | `pickedSite`・`pickedIsOpen`・`pickSite`(§57.3) |
+| `src/renderer/services/instance.service.ts` | 変更 | `pickedId`・`picked`・`pickedAuth`・`pick`(§57.3) |
+| `src/renderer/app/info-rows.ts` | 新規 | Angular に依存しないサブパネルの行の純関数 `siteInfoRows`・`instanceInfoRows` と型 `InfoRow`・`OpenSiteStats`(§57.4) |
+| `src/renderer/app/info-subpanel.ts` | 新規 | `<sv-info-subpanel>`(見出しと 2 列の表の共通の部品。§57.5) |
+| `src/renderer/app/instance-info.ts` | 新規 | `<sv-instance-info>`(インスタンスの情報。§57.5) |
+| `src/renderer/app/site-info.ts` | 変更 | `<sv-site-info>` を `<sv-info-subpanel>` で描き、内容を選んだサイトにする(§57.5) |
+| `src/renderer/app/site-list.ts` | 変更 | 行の押下を `pickSite`、開くボタン `site-open` とダブルクリックを `open`、`.open` の見た目(§57.6) |
+| `src/renderer/app/instance-panel.ts` | 変更 | 行の押下を `pick`、開くボタン `instance-open` とダブルクリックを `connect`、`.open` の見た目(§57.6) |
+| `src/renderer/app/left-panel.ts` | 変更 | `<sv-instance-info>` と `<sv-site-info>` を置く(§57.5) |
+| `src/renderer/app/right-panel.ts` | 変更 | `right-section-site` の区画と `<sv-site-info>` を除く |
+| `src/shared/right-sections.ts`・`src/renderer/app/right-toolbar-layout.ts` | 変更 | 区画の ID `site` と、その並び・題・絵柄を除く(§22.2・§22.3) |
+| `src/renderer/i18n/ja.json`・`en.json` | 変更 | `sites.open`・`instance.open`・`siteInfo.openToSee`・`instanceInfo` の名前空間を足し、右ツールバーの区画の題の `site`(`rightToolbar` の名前空間)を除く |
+| `e2e/support/app.ts` | 変更 | `openSite`・`selectInstance` を開くボタンの押下にし、`pickSite`・`pickInstance`・`siteItem` を足す(§57.7) |
+
+### 57.2. 状態の名前
+
+| 意味 | インスタンス | サイト | 保存 |
+|---|---|---|---|
+| 選んだ(行の押下) | `InstanceService.pickedId`・`picked` | `SiteService.pickedSite` | しない |
+| 接続している・開いている | `InstanceService.selectedId`・`selected`(メインの選択と同じ) | `SiteService.selectedSite`(`site:open` を送った時点から閉じるまで) | インスタンスはメインがこれまでどおり覚える。サイトは保存しない |
+
+### 57.3. サービス
+
+- `SiteService.pickSite(site)`: `pickedSite` を替えるだけ。`site:open` を送らず、`selectedSite` を変えない。
+- `SiteService.openSite(site)`: これまでの処理に加え、`selectedSite` を替えるときに `pickedSite` も同じサイトにする(未保存の確認でキャンセルなら何も変えない)。
+- `SiteService.pickedIsOpen`: `pickedSite` と `selectedSite` の ID が同じなら真(computed)。
+- `SiteService.selectionChanged(instance)`: これまでの処理に加え、`pickedSite` を null にする。オフラインで開いているサイトを閉じた(`closedSiteId`)ときは選んだサイトを残す。
+- `InstanceService.pick(id)`: `pickedId` を替えるだけ。`instances:select` を送らず、選択の聞き手を呼ばない。
+- `InstanceService.select(id)`(接続): これまでの処理に加え、未保存の確認を通って `selectedId` を替えるときに `pickedId` も同じにする。
+- `InstanceService.load()`: メインの `selectedId` を `pickedId` にも入れる。
+- `InstanceService.remove(id)`: これまでの処理に加え、`pickedId` が消したインスタンスなら `selectedId`(消したのが接続しているインスタンスなら null)にする。
+- `InstanceService.pickedAuth`: 選んだインスタンスの `AuthView`(`auth:changed` で受けた値。無ければ一覧の `auth` の状態だけ)。`auth` の computed と同じ形。
+
+### 57.4. `info-rows.ts`(純関数)
+
+| 名前 | 中身 |
+|---|---|
+| `InfoRow` | `{ key, label, value }`。`key` は値の要素の testId の接尾辞 |
+| `siteInfoRows(site, open, t)` | `site` が null なら null。名前(`name`)・説明(`description`)・ID(`id`)の行。`open`(`OpenSiteStats`: `shown`・`total`・`points`・`size`)が null でなければ、データセット(`datasets`。`siteInfo.datasetsValue`)・総点数(`points`。`toLocaleString`)・範囲(`extent`。`size` を小数 1 桁で `siteInfo.extentValue`、`size` が null なら空)を足す |
+| `instanceInfoRows(instance, auth, connected, cacheText, t)` | `instance` が null なら null。表示名(`name`)・URL(`url`)・接続(`connection`。`instanceInfo.connected` / `notConnected`)・ログイン(`auth`。`instanceInfo.authState.<状態>`、`auth` が null なら一覧の `auth`)・ユーザー(`user`。`AuthView` にユーザー名があるときだけ)・通信(`network`。`instanceInfo.online`、オフラインは `instanceInfo.offline` に `offline.reason.<理由>` を `reason` で渡す。理由が無ければ `unreachable`)・キャッシュ(`cache`。`cacheText`、null なら `instanceInfo.cacheNone`)の行 |
+
+### 57.5. 部品
+
+- `<sv-info-subpanel>`: 入力は `heading`・`rows`(`InfoRow[]` か null)・`note`(null 可)・`empty`・`testId`。`.panel-head` の見出しの下に、`rows` があれば `<dl [attr.data-testid]="testId">` に `dt`(`label`)と `dd`(`value`、testId `<testId>-<key>`)を並べ、`note` があれば `<testId>-note` の段落を添える。`rows` が null なら `<testId>-none` の段落に `empty` を出す。ホストは `flex: 1 1 auto`、本文は `overflow-y: auto`。
+- `<sv-site-info>`: testId `site-info`。`rows` は `siteInfoRows(pickedSite, pickedIsOpen ? { shown: shownCount, total: datasets.length, points: totalPoints, size: bounds の max − min } : null, t)`。`note` は選んでいて開いていないとき `siteInfo.openToSee`。`empty` は `siteInfo.none`。ホストは `flex: none`・`max-height: 30%`。
+- `<sv-instance-info>`: testId `instance-info`。`rows` は `instanceInfoRows(picked, pickedAuth, picked.id === selectedId, formatCacheSize(sizeOf({ instanceId, siteId: null })), t)`。`empty` は `instanceInfo.none`。ホストは `<sv-site-info>` と同じ。
+- `<sv-left-panel>`(§24.5): `site` の節は上から `<sv-instance-panel>`、`instances().length > 0` なら `<sv-instance-info>`、`parts.login` なら `<sv-login-section>`、`parts.sites` なら `<sv-site-list class="grow">` と `<sv-site-info>`。
+
+### 57.6. 行
+
+- `site-list.ts`: `li.item` に `[class.selected]`(`pickedSite` の ID)・`[class.open]`・`[attr.data-state]`(`selectedSite` の ID なら `'open'`)。名前のボタン `site-row` は `(click)="site.pickSite(s)"`・`(dblclick)="open(s)"`・`aria-current`(開いている行で `'true'`)。「⋮」の前に開くボタン `site-open`(`title`・`aria-label` は `sites.open`、`(click)="open(s)"`)。`open(s)` は `pickSite(s)` の後、`selectedSite` が同じ ID で `datasetsState` が `'error'` でなければ何もせず、そうでなければ `openSite(s)`。
+- `instance-panel.ts`: `li.row` に `[class.selected]`(`pickedId`)・`[class.open]`・`[attr.data-state]`(`selectedId`)。名前のボタン `.pick` は `(click)="instances.pick(i.id)"`・`(dblclick)="connect(i.id)"`・`aria-current`。「⋮」の前に開くボタン `instance-open`(`instance.open`、`(click)="connect(i.id)"`)。`connect(id)` は `pick(id)` の後に `select(id)`(同じ ID なら `select` が何もしない)。
+- CSS: `.item.open, .item.open:hover`(インスタンスは `.row.open`)の地を `var(--accent-emphasis)`、名前を `font-weight: 700`、行の中の文字(名前・大きさ・ダウンロードの印・「⋮」・開くボタン)を `var(--on-emphasis)`。開くボタンは 22 × 22 px、絵柄は `M9.5 2.5h4v4M13.5 2.5L7 9M11.5 9.5v4h-9v-9h4` を 14 px で線画(stroke 1.5)。
+
+### 57.7. E2E の支え
+
+- `AppHandle.openSite(name)`: 左パネルの `site` の節を出し、`siteItem(name)` の `site-open` を押す(これまでの「行を押す」と同じ結果になるので、呼ぶ spec は変えない)。
+- `AppHandle.selectInstance(name)`: 同じくインスタンスの行の `instance-open` を押す(名前はこれまでのまま)。
+- `AppHandle.pickSite(name)`・`pickInstance(name)`: 行の名前のボタンを押して選ぶだけ。
+- `AppHandle.siteItem(name)`: `site-list` の直下の `li` のうち、`site-row` が名前を含むもの。
+- 右パネルの `openSection('site')` を呼んでいた spec は `openLeftSection('site')` に替える(サイトの情報は左パネルのサイトの節にある)。行の `site-row` を直に押して開いていた spec は `siteItem(name)` の `site-open` を押す。
+
+### 57.8. 単体試験の方針
+
+- サービスは `service-fakes.ts` の `siteHarness`・`instanceHarness` で、選ぶ操作が IPC を送らないこと・開く・接続すると選んだ状態がそろうこと・切り替えと削除で選んだ状態が戻ることを見る。
+- `info-rows.ts` は値を直接渡して、行の並びと値を見る(辞書の代わりにキーをそのまま返す関数を渡す)。
+- 部品(`site-list.ts`・`instance-panel.ts`・`left-panel.ts`・`right-panel.ts`・`site-info.ts`・`instance-info.ts`・`info-subpanel.ts`)はテンプレートの原文と辞書を照合する。DOM・ダブルクリック・色のコントラストは E2E の見本(`e2e/left-select.spec.ts`)で見る。
+
+### 57.9. 対応関係
+
+| 機能設計 | 本章 | 単体試験 |
+|---|---|---|
+| §57.2 | §57.3、§57.6 | UT-6400、UT-6401、UT-6405 |
+| §57.3 | §57.6 | UT-6405 |
+| §57.4 | §57.3、§57.4、§57.5 | UT-6402、UT-6403、UT-6404、UT-6406 |
+| §57.5 | §57.1、§57.5 | UT-6406、UT-6407、UT-3000、UT-3022 |

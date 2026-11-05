@@ -17,7 +17,31 @@
     "add": "インスタンスを追加",
     "empty": "接続先がありません。+ で追加してください。",
     "menu": "メニュー",
-    "remove": "削除"
+    "remove": "削除",
+    "open": "インスタンスへ接続"
+  },
+  "instanceInfo": {
+    "title": "インスタンスの情報",
+    "none": "インスタンスを選ぶと情報が出ます。",
+    "name": "表示名",
+    "url": "URL",
+    "connection": "接続",
+    "connected": "接続中",
+    "notConnected": "接続していません",
+    "auth": "ログイン",
+    "authState": {
+      "loggedOut": "未ログイン",
+      "awaitingApproval": "承認待ち",
+      "exchanging": "受け取り中",
+      "restoring": "復元中",
+      "loggedIn": "ログイン済み"
+    },
+    "user": "ユーザー",
+    "network": "通信",
+    "online": "オンライン",
+    "offline": "オフライン: {reason}",
+    "cache": "キャッシュ",
+    "cacheNone": "なし"
   },
   "login": {
     "title": "ログイン",
@@ -53,7 +77,8 @@
     "reload": "サイトの一覧を読み直す",
     "offlineHeading": "オフライン(PIN したサイト)",
     "offlineEmpty": "オフラインで開けるサイトはありません。",
-    "closedOffline": "オフラインになったので、PIN していないサイトを閉じました。PIN したサイトは開けます。"
+    "closedOffline": "オフラインになったので、PIN していないサイトを閉じました。PIN したサイトは開けます。",
+    "open": "サイトを開く"
   },
   "datasets": {
     "title": "データセット({shown} / {total})",
@@ -161,7 +186,8 @@
     "datasetsValue": "表示 {shown} / 全 {total}",
     "points": "総点数",
     "extent": "範囲",
-    "extentValue": "{x} × {y} × {z} m"
+    "extentValue": "{x} × {y} × {z} m",
+    "openToSee": "データセット・総点数・範囲は、サイトを開くと出ます。"
   },
   "dialog": {
     "cancel": "キャンセル",
@@ -2158,7 +2184,6 @@
     "label": "右パネルの区画",
     "more": "その他の区画",
     "section": {
-      "site": "サイトの情報",
       "poi": "POIツール",
       "display": "表示",
       "clip": "断面",

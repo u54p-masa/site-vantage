@@ -23,15 +23,13 @@ import { Model3dPanel } from './model3d/model3d-panel.ts';
 import { PlateSection } from './plate-section.ts';
 import { PoiTools } from './poi-tools.ts';
 import { hiddenSections, shownSection } from './right-toolbar-layout.ts';
-import { SiteInfo } from './site-info.ts';
 import { VolumePanel } from './volume-panel.ts';
 
 @Component({
   selector: 'sv-right-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PoiTools, DisplayPanel, ClipPanel, InferenceDialog, VolumePanel, MeasurePanel, SiteInfo, AiLabelSection, PlateSection, MeshSection, BimSection, CachePanel, Model3dPanel, LibraryPanel],
+  imports: [PoiTools, DisplayPanel, ClipPanel, InferenceDialog, VolumePanel, MeasurePanel, AiLabelSection, PlateSection, MeshSection, BimSection, CachePanel, Model3dPanel, LibraryPanel],
   template: `
-    <div class="section" data-testid="right-section-site" [hidden]="shown() !== 'site'"><sv-site-info /></div>
     <div class="section fill" data-testid="right-section-poi" [hidden]="shown() !== 'poi'"><sv-poi-tools class="grow" /></div>
     <div class="section" data-testid="right-section-display" [hidden]="shown() !== 'display'"><sv-display-panel /></div>
     <div class="section" data-testid="right-section-clip" [hidden]="shown() !== 'clip'"><sv-clip-panel /></div>

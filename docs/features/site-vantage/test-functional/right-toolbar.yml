@@ -29,10 +29,10 @@ cases:
     design_ref: "functional-design.md §21.4"
     precondition: "FT-1700 の後。"
     steps:
-      - "right-tool-site を押す。"
-      - "right-tool-site をもう一度押す。"
+      - "right-tool-measure を押す。"
+      - "right-tool-measure をもう一度押す。"
     expected:
-      - "right-section-site が見え、right-section-volume が隠れる。right-tool-site の aria-pressed が true、right-tool-volume が false。"
+      - "right-section-measure が見え、right-section-volume が隠れる。right-tool-measure の aria-pressed が true、right-tool-volume が false。"
       - "right-panel が無くなり right-toolbar が残る。どのボタンも aria-pressed が false。"
     cleanup: "§2.6"
 
@@ -48,7 +48,7 @@ cases:
       - "right-toolbar の中の right-tool-* と right-toolbar-divider を上から順に読み、各ボタンの title と aria-label を読む。toggle-right の数を読む。"
       - "language を押して英語にし、同じものを読む。"
     expected:
-      - "上段が site・poi・区切り・display・clip・区切り・measure・volume・区切り・models・library・区切り・aiLabel・bim の順で、下段の cache が下端に寄る(設定の区画は除いた。functional-design.md §21.11)(プレート・メッシュ化は推論の部品が無いので出ない。AI のラベル付けは推論の部品の入口を持つので出る)。title と aria-label は ja の区画の名前で同じ。toggle-right は 0 件。"
+      - "上段が poi・区切り・display・clip・区切り・measure・volume・区切り・models・library・区切り・aiLabel・bim の順で、下段の cache が下端に寄る(設定の区画は除いた。functional-design.md §21.11)(プレート・メッシュ化は推論の部品が無いので出ない。AI のラベル付けは推論の部品の入口を持つので出る)。title と aria-label は ja の区画の名前で同じ。toggle-right は 0 件。"
       - "title と aria-label が en の区画の名前に替わる。"
     cleanup: "§2.6"
 

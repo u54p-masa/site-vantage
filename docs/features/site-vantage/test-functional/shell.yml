@@ -20,7 +20,7 @@ cases:
       - "左パネルの幅 280px、右パネルの幅 360px。"
       - "最小の大きさが 960 × 640、窓は 1 つ。ルーターの URL の変化が無い(location は app://site-vantage/ の下)。"
       - "top-title が SiteVantage だけ。user-menu が無い。view-guide が出る。"
-      - "site-info が無く、右パネルのサイトの情報の節に案内が出る。"
+      - "site-info と instance-info が無い(インスタンスが無い間はサブパネルを置かない。functional-design.md §57.4)。right-tool-site が無い(functional-design.md §57.5)。"
     cleanup: "§2.6"
 
   - id: FT-2
@@ -177,7 +177,7 @@ cases:
     expected:
       - "各時点の英語の文字に CJK の文字が無い。"
       - "日本語へ替えると、出ている知らせがそのまま日本語の文へ替わる(再操作なし)。"
-      - "どの文にもトークンと URL が含まれない。"
+      - "どの文にもトークンと URL が含まれない(インスタンスの情報のサブパネル(functional-design.md §57.4)は利用者が入れた URL を出す欄なので読む範囲から除く)。"
     cleanup: "§2.6"
 
   - id: FT-11

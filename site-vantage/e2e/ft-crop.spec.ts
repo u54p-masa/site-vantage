@@ -141,7 +141,7 @@ const cloudStats = (app: AppHandle): Promise<{ hits: number; fetches: number; wr
   app.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { cacheStats(): { cloud: { hits: number; fetches: number; writes: number } } } }).__siteVantageTest.cacheStats().cloud);
 /** サイトの情報の文。サイトの情報の区画を開いて読み、断面の区画へ戻す(機能設計 §21.3・§21.11)。 */
 const siteInfoText = async (app: AppHandle): Promise<string> => {
-  await app.openSection('site');
+  await app.openLeftSection('site');
   const text = await app.testId('site-info').innerText();
   await app.openSection('clip');
   return text;

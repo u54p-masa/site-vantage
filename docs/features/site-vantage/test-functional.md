@@ -43,6 +43,7 @@ updated: 2026-11-04
 | [`test-functional/cloud-settings.yml`](test-functional/cloud-settings.yml) | 点群の表示の設定(正常系の基本) | FT-3000〜FT-3049 |
 | [`test-functional/cache-download.yml`](test-functional/cache-download.yml) | サイトごとのダウンロード(正常系の主なケース) | FT-3100〜FT-3109 |
 | [`test-functional/projection.yml`](test-functional/projection.yml) | 点群の表示の透視と平行投影の切り替え(正常系の主なケース) | FT-3700〜FT-3709 |
+| [`test-functional/left-select.yml`](test-functional/left-select.yml) | 左パネルの選択と開く・情報のサブパネル(正常系の主なケース) | FT-3800〜FT-3809 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -83,8 +84,8 @@ updated: 2026-11-04
 - 版: `version.json` は既定で `11.9.5`。
 - トークン: `h.<base64url の claims>.s` の形で、claims に `exp`・`iat`・`SVSECRET` を含む。既定の期限はアクセストークン 1 時間、refresh token 30 日。`exchange` の `principal` のユーザー名は `user01`。
 - 承認を立てる: `takeOpenedUrls` の URL の mandate について、偽 IVION の `validate` が `authorized: true` を返すようにする。
-- 手順 G(ログイン): 手順 A でインスタンスを足して行を押し、`login-start` を押し、承認を立てて `site-list` が出るまで待つ。
-- 手順 T(トークンの注入): 手順 A でインスタンスを足し、口 H の `setTokens(url, {accessToken, refreshToken})` を呼んで行を押す。`persist` はケースが示すときだけ付ける。偽 IVION だけで使う。
+- 手順 G(ログイン): 手順 A でインスタンスを足して行の開くボタン(`instance-open`)を押し、`login-start` を押し、承認を立てて `site-list` が出るまで待つ。
+- 手順 T(トークンの注入): 手順 A でインスタンスを足し、口 H の `setTokens(url, {accessToken, refreshToken})` を呼んで行の開くボタンを押す。`persist` はケースが示すときだけ付ける。偽 IVION だけで使う。
 - 箱: データセット一覧の `bounding_box_min`・`bounding_box_max` と metadata の `boundingBox` は、どちらも点を置いた箱とする。サイトの箱と範囲はデータセット一覧の箱から決まる(機能設計 §2.5.1)。
 - 署名付き URL: 既定で `{instance}/_cdn/?sig=SVSECRET<通番>`、`expires_at_millis` は 1 時間後。Range は `206` と正しい `Content-Range` で返す。
 - 記録: 全要求の時刻・メソッド・パス・`X-Authorization` の有無・`Range`・応答の状態・接続が途中で切られたかを控える。以下「要求の記録」。
@@ -260,6 +261,13 @@ updated: 2026-11-04
 - POI の印は既定でどれも出ない(機能設計 §33.6)。他の機能のケースで 3D 表示の POI の印を使う手順は、サイトを開いた後に `e2e/support/app.ts` の `showAllPois`(`AppHandle.showAllPois`。手順 LT で `poi` を開いて `poi-tree-all` を入れ、元の節へ戻す)を呼んでから行う。
 - 「POI を表示」(`show-pois`)は除いた。それを切る・入れる手順は、`poi-tree-all` を外す・入れるで読み替える。
 - 木の行は `poi-tree-group` / `poi-tree-type`(`data-key` はグループが `g<ID>`・グループなしが `ungrouped`、種類が `t<ID>`・種類なしが `untyped`)、その中のチェックは `poi-tree-check`、件数は `poi-tree-count`、見出しの件数は `poi-tree-head`。
+
+### 2.17. 左パネルの選択と開くの読み替え(2026-11-06)
+
+見本は `site-vantage/e2e/left-select.spec.ts`(FT-3800〜FT-3809)。
+
+- 2026-11-06 から、インスタンスとサイトの行を押すのは選ぶだけで、接続する・開くのは行の開くボタン(`instance-open`・`site-open`)かダブルクリックになった(機能設計 §57.2)。これより前に書いたケースの「インスタンスの行を押す」「インスタンスを選ぶ」は接続すること、「サイトを押す」「サイトの行を押す」「サイトを開く」は開くことを指し、行の開くボタンを押すと読み替える(`e2e/support/app.ts` の `selectInstance`・`openSite` が開くボタンを押す)。選ぶだけの操作は `pickInstance`・`pickSite`。
+- サイトの情報(`site-info`)は右パネルの区画から左パネルの `site` の節のサブパネルへ移した(機能設計 §57.4)。これより前に書いたケースの「右パネルのサイトの情報を読む」は、手順 LT で `site` を開いて `site-info` を読むと読み替える。
 
 ## 3. 方針
 

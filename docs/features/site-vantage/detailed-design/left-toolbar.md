@@ -61,7 +61,7 @@
 
 - 注入: `SettingsService`・`InstanceService`・`SiteService`(`parts` と `shown` は `<sv-left-toolbar>` と同じ関数で計算する)。
 - 節ごとに `<div class="section" [hidden]="shown() !== ID" [attr.data-testid]="'left-section-' + ID">` を置く。
-  - `site`: `<sv-instance-panel>`、`parts.login` なら `<sv-login-section>`、`parts.sites` なら `<sv-site-list class="grow">`。
+  - `site`: `<sv-instance-panel>`、インスタンスがあれば `<sv-instance-info>`、`parts.login` なら `<sv-login-section>`、`parts.sites` なら `<sv-site-list class="grow">` と `<sv-site-info>`(情報のサブパネルは §57.5)。
   - `dataset`: `parts.sites` なら `<sv-dataset-list class="grow">`。
 - 節の外枠は縦に伸ばし(`flex: 1`)、中の `.grow` が残りの高さを使う。インスタンスの節は部品の `max-height: 40%` のまま(節の高さの 40%)。
 

@@ -43,7 +43,7 @@ test.afterEach(async () => {
 const log = (id: string, o: unknown): void => console.log(`[${id}] ${JSON.stringify(o)}`);
 /** サイトの情報の範囲。サイトの情報の区画を開いて読み、表示の区画へ戻す(機能設計 §21.3・§21.11)。 */
 const extent = async (app: AppHandle): Promise<string> => {
-  await app.openSection('site');
+  await app.openLeftSection('site');
   const text = await app.testId('site-info').innerText();
   await app.openSection('display');
   return /([\d.]+ × [\d.]+ × [\d.]+)/.exec(text)?.[1] ?? '';

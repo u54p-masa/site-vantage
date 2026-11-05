@@ -1,4 +1,4 @@
-// サイトの節(機能設計 §2.4.3)。見出しの再読み込みは sites:list を読み直し、失敗しても読めている一覧と選択を残す(§2.10)。
+// サイトの節(機能設計 §2.4.3)。行のクリックは選択だけ、開くボタンとダブルクリックで開く(機能設計 §57.2・§57.3)。見出しの再読み込みは sites:list を読み直し、失敗しても読めている一覧と選択を残す(§2.10)。
 // 行のキャッシュの大きさと、ホバーで出る「⋮」・右クリックのメニューの「キャッシュを削除」(機能設計 §35.1・§35.3)。
 // 行のダウンロードの印・節の見出しの下の進みの行・メニューのダウンロードの操作(機能設計 §49、詳細設計 §49.5)。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
@@ -59,8 +59,8 @@ import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
     }
     <ul class="rows" data-testid="site-list">
       @for (s of site.filteredSites(); track s.id) {
-        <li class="item" [class.selected]="s.id === site.selectedSite()?.id" [class.menu-open]="menuFor() === s.id" (contextmenu)="openMenu($event, s.id)">
-          <button type="button" class="row" data-testid="site-row" [class.selected]="s.id === site.selectedSite()?.id" (click)="site.openSite(s)">{{ s.name }}</button>
+        <li class="item" [class.selected]="s.id === site.pickedSite()?.id" [class.open]="s.id === site.selectedSite()?.id" [attr.data-state]="s.id === site.selectedSite()?.id ? 'open' : null" [class.menu-open]="menuFor() === s.id" (contextmenu)="openMenu($event, s.id)">
+          <button type="button" class="row" data-testid="site-row" [class.selected]="s.id === site.pickedSite()?.id" [class.open]="s.id === site.selectedSite()?.id" [attr.aria-current]="s.id === site.selectedSite()?.id ? 'true' : null" (click)="site.pickSite(s)" (dblclick)="open(s)">{{ s.name }}</button>
           @if (badgeOf(s.id); as b) {
             <span class="dl" data-testid="site-download" [attr.data-state]="b.badge.state" [title]="b.title">
               <span class="dl-icon" [class]="'dl-icon ' + b.badge.icon" aria-hidden="true">{{ iconText(b.badge) }}</span>
@@ -73,6 +73,9 @@ import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
           @if (sizeText(s.id); as size) {
             <span class="size" data-testid="site-cache-size">{{ size }}</span>
           }
+          <button type="button" class="open-btn" data-testid="site-open" [title]="i18n.t('sites.open')" [attr.aria-label]="i18n.t('sites.open')" (click)="open(s)">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5L7 9M11.5 9.5v4h-9v-9h4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+          </button>
           <button type="button" class="more" data-testid="site-menu" [title]="i18n.t('instance.menu')" [attr.aria-label]="i18n.t('instance.menu')" (pointerdown)="$event.stopPropagation()" (click)="toggleMenu($event, s.id)">⋮</button>
           @if (menuFor() === s.id) {
             <div class="menu" [style.left.px]="menuAt().x" [style.top.px]="menuAt().y" (pointerdown)="$event.stopPropagation()">
@@ -100,6 +103,13 @@ import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
     .item { position: relative; display: flex; align-items: center; }
     .item:hover { background: var(--hover-bg); }
     .item.selected { background: var(--active-bg); }
+    /* 開いているサイト: 選択より目立つ塗り(--accent-emphasis の上の --on-emphasis は両テーマでコントラスト 4.5 以上)と太字(機能設計 §57.3)。 */
+    .item.open, .item.open:hover { background: var(--accent-emphasis); }
+    .item.open .row { font-weight: 700; }
+    .item.open .row, .item.open .size, .item.open .more, .item.open .open-btn, .item.open .dl { color: var(--on-emphasis); }
+    .open-btn { flex: none; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; color: var(--muted); background: none; border: none; border-radius: 4px; cursor: pointer; }
+    .open-btn svg { width: 14px; height: 14px; }
+    .open-btn:hover { color: var(--accent); background: var(--hover-bg); }
     .row { flex: 1; min-width: 0; display: block; padding: 5px 8px; overflow: hidden; font-size: 13px; color: var(--app-fg); text-align: left; white-space: nowrap; text-overflow: ellipsis; background: none; border: none; cursor: pointer; }
     .size { flex: none; padding: 0 2px; font-size: 11px; color: var(--muted); white-space: nowrap; }
     .more { flex: none; width: 22px; color: var(--muted); background: none; border: none; cursor: pointer; visibility: hidden; }
@@ -259,6 +269,14 @@ export class SiteList {
     const instance = this.instances.selected();
     if (instance === null) return;
     this.#cache.deleteTarget.set({ instanceId: instance.id, siteId: s.id, instanceName: instance.name, siteName: s.name });
+  }
+
+  /** 開く(開くボタン・行のダブルクリック)。選択も合わせる(機能設計 §57.2)。 */
+  protected open(s: SiteView): void {
+    this.site.pickSite(s);
+    // 開いている(読み込み中を含む)サイトは開き直さない。データセットの一覧の読み込みに失敗したときだけ開き直す。
+    if (this.site.selectedSite()?.id === s.id && this.site.datasetsState() !== 'error') return;
+    void this.site.openSite(s);
   }
 
   protected onFilter(e: Event): void {

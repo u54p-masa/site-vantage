@@ -1,4 +1,4 @@
-// インスタンスの節(機能設計 §2.4.1)。行のキャッシュの大きさと、「⋮」・右クリックのメニューの「キャッシュを削除」(機能設計 §35.1・§35.3)。
+// インスタンスの節(機能設計 §2.4.1)。行のクリックは選択だけ、開くボタンとダブルクリックで接続する(機能設計 §57.2・§57.3)。行のキャッシュの大きさと、「⋮」・右クリックのメニューの「キャッシュを削除」(機能設計 §35.1・§35.3)。
 // メニューは節のスクロール枠に切られないよう、「⋮」の右下を起点に画面に固定して置く(§35.3。rowMenuAnchor)。
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import type { InstanceView } from '../../shared/bridge-api.ts';
@@ -18,14 +18,17 @@ import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
     </div>
     <ul class="rows" data-testid="instance-list">
       @for (i of instances.instances(); track i.id) {
-        <li class="row" [class.selected]="i.id === instances.selectedId()" data-testid="instance-row" (contextmenu)="openMenu($event, i.id)">
-          <button type="button" class="pick" (click)="instances.select(i.id)">
+        <li class="row" [class.selected]="i.id === instances.pickedId()" [class.open]="i.id === instances.selectedId()" [attr.data-state]="i.id === instances.selectedId() ? 'open' : null" data-testid="instance-row" (contextmenu)="openMenu($event, i.id)">
+          <button type="button" class="pick" [attr.aria-current]="i.id === instances.selectedId() ? 'true' : null" (click)="instances.pick(i.id)" (dblclick)="connect(i.id)">
             <span class="mark" [class.on]="i.id === instances.selectedId()" aria-hidden="true"></span>
             <span class="name">{{ i.name }}</span>
           </button>
           @if (sizeText(i.id); as size) {
             <span class="size" data-testid="instance-cache-size">{{ size }}</span>
           }
+          <button type="button" class="open-btn" data-testid="instance-open" [title]="i18n.t('instance.open')" [attr.aria-label]="i18n.t('instance.open')" (click)="connect(i.id)">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5L7 9M11.5 9.5v4h-9v-9h4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+          </button>
           <button type="button" class="more" data-testid="instance-menu" [title]="i18n.t('instance.menu')" [attr.aria-label]="i18n.t('instance.menu')" (pointerdown)="$event.stopPropagation()" (click)="toggleMenu($event, i.id)">⋮</button>
           @if (menuFor() === i.id) {
             <div class="menu" [style.left.px]="menuAt().x" [style.top.px]="menuAt().y" (pointerdown)="$event.stopPropagation()">
@@ -45,6 +48,11 @@ import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
     .row { position: relative; display: flex; align-items: center; }
     .row:hover { background: var(--hover-bg); }
     .row.selected { background: var(--active-bg); }
+    /* 接続しているインスタンス: 選択より目立つ塗り(--accent-emphasis の上の --on-emphasis は両テーマでコントラスト 4.5 以上)と太字(機能設計 §57.3)。 */
+    .row.open, .row.open:hover { background: var(--accent-emphasis); }
+    .row.open .pick, .row.open .size, .row.open .more, .row.open .open-btn { color: var(--on-emphasis); }
+    .row.open .name { font-weight: 700; }
+    .row.open .mark.on { background: var(--on-emphasis); border-color: var(--on-emphasis); }
     .rows button { color: var(--app-fg); background: none; border: none; cursor: pointer; }
     .pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 5px 8px; font-size: 13px; text-align: left; }
     .mark { flex: none; width: 10px; height: 10px; border: 1px solid var(--control-border); border-radius: 50%; }
@@ -52,6 +60,9 @@ import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
     .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .size { flex: none; padding: 0 2px; font-size: 11px; color: var(--muted); white-space: nowrap; }
     .more { flex: none; width: 22px; color: var(--muted); }
+    .open-btn { flex: none; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; color: var(--muted); border-radius: 4px; }
+    .open-btn svg { width: 14px; height: 14px; }
+    .open-btn:hover { color: var(--accent); background: var(--hover-bg); }
     .menu { position: fixed; transform: translateX(-100%); z-index: var(--z-menu); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
     .menu button { display: block; width: 100%; padding: 5px 12px; font-size: 12px; text-align: left; white-space: nowrap; }
     .menu button:hover:not(:disabled) { background: var(--hover-bg); }
@@ -88,6 +99,12 @@ export class InstancePanel {
     event.preventDefault();
     this.menuAt.set(rowMenuAnchor((event.currentTarget as HTMLElement | null)?.querySelector('.more') ?? null));
     this.menuFor.set(id);
+  }
+
+  /** 接続する(開くボタン・行のダブルクリック)。選択も合わせる(機能設計 §57.2)。 */
+  protected connect(id: string): void {
+    this.instances.pick(id);
+    void this.instances.select(id);
   }
 
   protected askDeleteCache(instance: InstanceView): void {

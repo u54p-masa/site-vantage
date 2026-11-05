@@ -17,7 +17,31 @@
     "add": "Add instance",
     "empty": "No instances yet. Use + to add one.",
     "menu": "Menu",
-    "remove": "Remove"
+    "remove": "Remove",
+    "open": "Connect to instance"
+  },
+  "instanceInfo": {
+    "title": "Instance information",
+    "none": "Select an instance to see its information.",
+    "name": "Name",
+    "url": "URL",
+    "connection": "Connection",
+    "connected": "Connected",
+    "notConnected": "Not connected",
+    "auth": "Login",
+    "authState": {
+      "loggedOut": "Not logged in",
+      "awaitingApproval": "Awaiting approval",
+      "exchanging": "Receiving",
+      "restoring": "Restoring",
+      "loggedIn": "Logged in"
+    },
+    "user": "User",
+    "network": "Network",
+    "online": "Online",
+    "offline": "Offline: {reason}",
+    "cache": "Cache",
+    "cacheNone": "None"
   },
   "login": {
     "title": "Log in",
@@ -53,7 +77,8 @@
     "reload": "Reload the site list",
     "offlineHeading": "Offline (pinned sites)",
     "offlineEmpty": "No sites can be opened offline.",
-    "closedOffline": "The site was closed because the app went offline. Pinned sites can still be opened."
+    "closedOffline": "The site was closed because the app went offline. Pinned sites can still be opened.",
+    "open": "Open site"
   },
   "datasets": {
     "title": "Datasets ({shown} / {total})",
@@ -161,7 +186,8 @@
     "datasetsValue": "{shown} shown / {total} total",
     "points": "Total points",
     "extent": "Extent",
-    "extentValue": "{x} × {y} × {z} m"
+    "extentValue": "{x} × {y} × {z} m",
+    "openToSee": "Datasets, total points and extent appear when the site is open."
   },
   "dialog": {
     "cancel": "Cancel",
@@ -2158,7 +2184,6 @@
     "label": "Right panel sections",
     "more": "More sections",
     "section": {
-      "site": "Site information",
       "poi": "POI tools",
       "display": "Display",
       "clip": "Clipping",

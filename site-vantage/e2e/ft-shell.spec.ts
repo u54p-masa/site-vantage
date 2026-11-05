@@ -67,9 +67,10 @@ test('FT-1 初回の起動でトップバーと 3 パネルが並び、未選択
   await expect.soft(app.testId('top-title')).toHaveText('SiteVantage');
   await expect.soft(app.testId('user-menu')).toHaveCount(0);
   await expect.soft(app.testId('view-guide')).toBeVisible();
+  // サイトの情報は左パネルのサイトの節の下部のサブパネル(機能設計 §57.4)。インスタンスが無い間はサブパネルを置かず、右ツールバーにサイトの情報の区画は無い。
   await expect.soft(app.testId('site-info')).toHaveCount(0);
-  await app.openSection('site');
-  await expect.soft(app.testId('right-panel')).toContainText('サイトを選ぶと情報が出ます。');
+  await expect.soft(app.testId('instance-info')).toHaveCount(0);
+  await expect.soft(app.testId('right-tool-site')).toHaveCount(0);
   await app.shot('initial');
 });
 
@@ -89,6 +90,8 @@ test('FT-2 トップバーの要素の順とタイトル', async () => {
     expect.soft(((await app.testId(id).getAttribute('title')) ?? '').length, id).toBeGreaterThan(0);
   }
   await expect.soft(app.testId('language')).toHaveText('日本語');
+  // ポインタをアイコンに置いてから読む(行のホバーで出る「⋮」が読みの前後で替わらないように)。
+  await app.page.locator('.app-icon').hover({ force: true });
   const before = await app.page.evaluate(() => document.body.innerText);
   await app.page.locator('.app-icon').click({ force: true });
   expect.soft(await app.page.evaluate(() => document.body.innerText)).toBe(before);
@@ -297,6 +300,17 @@ test('FT-9 言語を再起動なしで切り替え、IVION の名前は翻訳し
   expect.soft(await app.page.evaluate(() => (window as unknown as { __ft9?: number }).__ft9)).toBe(1);
 });
 
+/** 左パネルの文字。インスタンスの情報のサブパネル(利用者が入れた URL を出す。機能設計 §57.4)は知らせではないので除く。 */
+const noticeText = (app: AppHandle): Promise<string> =>
+  app.testId('left-panel').evaluate((el) => {
+    const copy = el.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('sv-instance-info').forEach((n) => n.remove());
+    document.body.appendChild(copy);
+    const text = copy.innerText;
+    copy.remove();
+    return text;
+  });
+
 test('FT-10 知らせ・ダイアログ・確認の文言も切り替わる', async () => {
   fake = await FakeIvion.start();
   const app = await start({ caseId: 'FT-10' });
@@ -318,7 +332,7 @@ test('FT-10 知らせ・ダイアログ・確認の文言も切り替わる', as
   await app.selectInstance('inst1');
   await app.testId('login-start').click();
   await app.testId('login-action-error').waitFor();
-  texts['loginFail'] = await app.testId('left-panel').innerText();
+  texts['loginFail'] = await noticeText(app);
   req.remove();
   fake.inject({ instance: 'iv', path: '/api/sites', action: { type: 'status', status: 500 } });
   await app.testId('login-start').click();
@@ -326,12 +340,12 @@ test('FT-10 知らせ・ダイアログ・確認の文言も切り替わる', as
   await expect.poll(async () => (opened = await app.takeOpenedUrls()).length).toBe(1);
   fake.authorize(opened[0]!);
   await app.testId('sites-error').waitFor();
-  texts['sitesError'] = await app.testId('left-panel').innerText();
+  texts['sitesError'] = await noticeText(app);
   const errEn = await app.testId('sites-error').innerText();
   await app.testId('language').click();
   await expect(app.testId('language')).toHaveText('日本語');
   const errJa = await app.testId('sites-error').innerText();
-  texts['sitesErrorJa'] = await app.testId('left-panel').innerText();
+  texts['sitesErrorJa'] = await noticeText(app);
   log('FT-10', texts);
   for (const k of ['addDialog', 'removeDialog', 'loginFail', 'sitesError']) {
     expect.soft([...texts[k]!].filter((c) => CJK.test(c)).join(''), k).toBe('');

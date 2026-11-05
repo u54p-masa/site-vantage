@@ -30,7 +30,7 @@
 | `width` | number | 360 | これまでと同じ(280〜560) |
 | `section` | `RightSectionId` | `'display'` | 新規。最後に開いた区画。無い・知らない値は既定として読み、知らせない(2026-11-05 に既定を `settings` から `display` へ替えた) |
 
-- `RIGHT_SECTIONS` は `['site', 'poi', 'display', 'clip', 'measure', 'volume', 'models', 'library', 'aiLabel', 'plate', 'mesh', 'bim', 'cache']`(`settings` は 2026-11-05 に除いた)。`DEFAULT_RIGHT_SECTION` は `'display'`。
+- `RIGHT_SECTIONS` は `['poi', 'display', 'clip', 'measure', 'volume', 'models', 'library', 'aiLabel', 'plate', 'mesh', 'bim', 'cache']`(`settings` は 2026-11-05 に、`site` は 2026-11-06 に除いた。§57)。`DEFAULT_RIGHT_SECTION` は `'display'`。
 - 区画の ID を除くときは、覚えた値が `isRightSection` に通らなくなり、`readRightPanel` が既定の区画で読む(前の版の値 `view` などと同じ扱い)。
 - `parseSettingsPatch` は `panels.right` にだけ `section` を受け、`RIGHT_SECTIONS` に無い値・文字列でない値は形の違い(null)とする。`panels.left` の `section` は左パネルの節(§24.2)として受け、右パネルの区画の ID は形の違いとする。
 - 写しへの当て方(`mergeSettings`)と `SettingsStore.patch` は右パネルの項目を広げて重ねるので変えない。
@@ -39,7 +39,7 @@
 
 | 名前 | 中身 |
 |---|---|
-| `RIGHT_TOOLBAR_GROUPS` | 上段のまとまりの列 `[['site', 'poi'], ['display', 'clip'], ['measure', 'volume'], ['models', 'library'], ['aiLabel', 'plate', 'mesh', 'bim']]` |
+| `RIGHT_TOOLBAR_GROUPS` | 上段のまとまりの列 `[['poi'], ['display', 'clip'], ['measure', 'volume'], ['models', 'library'], ['aiLabel', 'plate', 'mesh', 'bim']]` |
 | `RIGHT_TOOLBAR_BOTTOM` | 下段の列 `['cache']` |
 | `RIGHT_SECTION_LABEL_KEYS` | 区画 → 名前の辞書キー `rightToolbar.section.<ID>` |
 | `RIGHT_SECTION_ICONS` | 区画 → 16 × 16 の viewBox の path。`measure` は計測の `KIND_ICONS.distance` と同じ値 |

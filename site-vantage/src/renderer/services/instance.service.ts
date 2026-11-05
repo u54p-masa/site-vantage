@@ -19,9 +19,18 @@ export class InstanceService {
   /** 未保存の確認(UnsavedGuardService.attach が置く)。無ければ確かめない。 */
   #confirm: ((reason: InstanceConfirmReason) => Promise<boolean>) | null = null;
   readonly instances = signal<readonly InstanceView[]>([]);
+  /** 接続しているインスタンス(名前は 2026-11-06 まで「選択」と「接続」が同じだった名残。メインの選択と同じ。詳細設計 §57.3)。 */
   readonly selectedId = signal<string | null>(null);
   readonly selected = computed(() => this.instances().find((i) => i.id === this.selectedId()) ?? null);
+  /** 一覧で選んだインスタンス(行のクリック)。選んでも接続しない。保存しない(機能設計 §57.2)。 */
+  readonly pickedId = signal<string | null>(null);
+  readonly picked = computed(() => this.instances().find((i) => i.id === this.pickedId()) ?? null);
   readonly #auths = signal<ReadonlyMap<string, AuthView>>(new Map());
+  /** 選んだインスタンスのログインの状態(サブパネル。機能設計 §57.4)。 */
+  readonly pickedAuth = computed<AuthView | null>(() => {
+    const p = this.picked();
+    return p === null ? null : (this.#auths().get(p.id) ?? { state: p.auth });
+  });
   /** 選択中のインスタンスのログインの状態。 */
   readonly auth = computed<AuthView | null>(() => {
     const s = this.selected();
@@ -62,16 +71,23 @@ export class InstanceService {
     if (!result.ok) return;
     this.instances.set(result.value.instances);
     this.selectedId.set(result.value.selectedId);
+    this.pickedId.set(result.value.selectedId);
     if (result.value.selectedId !== null) this.#selectionListener(this.selected());
   }
 
-  /** 行を押す。同じ行なら何もしない。サイトを先に閉じ、メインの選択が済んでから次を読む(sites:list はメインの選択を対象にするため)。 */
+  /** 一覧の行を選ぶ(接続しない。メインの選択・ログイン・サイトの一覧の読み込みを始めない。機能設計 §57.2)。 */
+  pick(id: string | null): void {
+    this.pickedId.set(id);
+  }
+
+  /** 接続する(開くボタン・行のダブルクリック)。同じ行なら何もしない。サイトを先に閉じ、メインの選択が済んでから次を読む(sites:list はメインの選択を対象にするため)。 */
   async select(id: string | null): Promise<void> {
     if (id === this.selectedId()) return;
     // 未保存の確認を先に待つ。キャンセルなら何も変えない。
     if (this.#confirm !== null && !(await this.#confirm('instance'))) return;
     if (id === this.selectedId()) return;
     this.selectedId.set(id);
+    this.pickedId.set(id);
     this.reason.set(null);
     this.actionError.set(null);
     this.#selectionListener(null);
@@ -108,6 +124,7 @@ export class InstanceService {
         this.actionError.set(null);
         this.#selectionListener(null);
       }
+      if (this.pickedId() === id) this.pickedId.set(this.selectedId());
       this.instances.update((list) => list.filter((i) => i.id !== id));
       this.#auths.update((m) => {
         const next = new Map(m);

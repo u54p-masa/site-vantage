@@ -116,7 +116,15 @@ export class SiteService {
   readonly sitesState = signal<LoadState>('idle');
   readonly filter = signal('');
   readonly filteredSites = computed(() => filterSites(this.sites(), this.filter()));
+  /** 開いているサイト(名前は 2026-11-06 まで「選択」と「開く」が同じだった名残。詳細設計 §57.3)。 */
   readonly selectedSite = signal<SiteView | null>(null);
+  /** 一覧で選んだサイト(行のクリック)。選んでも開かない。開くと開いたサイトになる。保存しない(機能設計 §57.2)。 */
+  readonly pickedSite = signal<SiteView | null>(null);
+  /** 選んだサイトが開いているサイトか(サブパネルにデータセット数・点数・範囲を出すか。機能設計 §57.4)。 */
+  readonly pickedIsOpen = computed(() => {
+    const picked = this.pickedSite();
+    return picked !== null && picked.id === this.selectedSite()?.id;
+  });
   /** 開いているサイトの取り回し番号(site:open の成功から閉じるまで。キャッシュの PIN と、DollhouseService の site:model に使う。詳細設計 §12.7.1)。 */
   readonly openHandle = signal<number | null>(null);
   /** 一覧をキャッシュ(PIN)から返したときの理由。オンラインの一覧なら null(機能設計 §7.15.6)。 */
@@ -226,6 +234,7 @@ export class SiteService {
     this.offline.set(null);
     this.closedByOffline.set(false);
     this.filter.set('');
+    this.pickedSite.set(null);
     this.#connectivityOffline = instance?.connectivity === 'offline';
     this.#connectivityReason = instance?.reason ?? null;
     this.#deps.notices.setOffline(this.#connectivityOffline);
@@ -335,6 +344,11 @@ export class SiteService {
     }
   }
 
+  /** 一覧の行を選ぶ(開かない。点群・POI の読み込みを始めない。機能設計 §57.2)。 */
+  pickSite(site: SiteView | null): void {
+    this.pickedSite.set(site);
+  }
+
   /** サイトを開く(前のサイトの取得を取り消して点を捨ててから)。site:open がメインの前のサイトも閉じる。
    * 別のサイトを選ぶときは先に未保存の確認を待ち、キャンセルなら何も変えない。 */
   async openSite(site: SiteView): Promise<void> {
@@ -346,6 +360,7 @@ export class SiteService {
     const generation = this.#clearSite(false);
     this.closedByOffline.set(false);
     this.selectedSite.set(site);
+    this.pickedSite.set(site);
     this.datasetsState.set('loading');
     const opened = await this.#deps.bridge.api.siteOpen(site.id);
     if (generation !== this.#generation) return;

@@ -21,7 +21,7 @@ test('FT-53(抜粋) 実 IVION のサイト RVCテスト２の点群が描かれ�
     const drawn = await app.drawnPoints();
     expect(drawn).toBeGreaterThan(0);
     expect(drawn).toBeLessThanOrEqual(8_000_000);
-    await app.openSection('site');
+    await app.openLeftSection('site');
     await expect(app.testId('site-info')).toContainText(account!.site);
     // 右ツールバーと右パネルの区画の見え方を残す(機能設計 §21。サイトの情報の区画を開いた画面)。
     await app.shot('right-toolbar');
@@ -374,7 +374,7 @@ test('FT-2401 実 IVION のサイト RVCテスト２で地図の最初のタイ�
         if (times['full'] !== undefined) clearInterval(timer);
       }, 50);
     });
-    await a.testId('site-row').filter({ hasText: account!.site }).click();
+    await a.siteItem(account!.site).getByTestId('site-open').click();
     const times = () => a.page.evaluate(() => (globalThis as unknown as { __mapTimes: Record<string, number> }).__mapTimes);
     await expect.poll(async () => (await times())['full'] ?? null, { timeout: 300_000, intervals: [500], message: '地図のタイルが出そろわない' }).not.toBeNull();
     const t = await times();

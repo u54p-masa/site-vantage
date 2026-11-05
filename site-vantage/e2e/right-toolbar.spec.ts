@@ -64,13 +64,12 @@ test('右ツールバーの見本 アイコンで開き、別のアイコンで�
   expect(await pressed(a)).toEqual(['volume']);
 
   // FT-1701: 別のアイコンで替わり、同じアイコンで閉じて右ツールバーが残る。
-  await a.testId('right-tool-site').click();
-  await expect(a.testId('right-section-site')).toBeVisible();
+  await a.testId('right-tool-measure').click();
+  await expect(a.testId('right-section-measure')).toBeVisible();
   await expect(a.testId('right-section-volume')).toBeHidden();
-  await expect(a.testId('site-info')).toBeVisible();
-  expect(await pressed(a)).toEqual(['site']);
-  await a.shot('site');
-  await a.testId('right-tool-site').click();
+  expect(await pressed(a)).toEqual(['measure']);
+  await a.shot('measure');
+  await a.testId('right-tool-measure').click();
   await expect(a.testId('right-panel')).toHaveCount(0);
   await expect(a.testId('right-toolbar')).toBeVisible();
   expect(await pressed(a)).toEqual([]);
@@ -87,12 +86,13 @@ test('右ツールバーの見本 アイコンで開き、別のアイコンで�
   await expect(a.testId('language')).toHaveText('English');
   const en = await titles();
   log('FT-1702', { order, ja, en });
-  expect(order).toEqual(['site', 'poi', '|', 'display', 'clip', '|', 'measure', 'volume', '|', 'models', 'library', '|', 'aiLabel', 'bim', 'cache']);
+  expect(order).toEqual(['poi', '|', 'display', 'clip', '|', 'measure', 'volume', '|', 'models', 'library', '|', 'aiLabel', 'bim', 'cache']);
   expect(ja).toEqual({
-    site: ['サイトの情報', 'サイトの情報'], poi: ['POIツール', 'POIツール'], display: ['表示', '表示'], clip: ['断面', '断面'], measure: ['計測', '計測'], volume: ['体積の計測', '体積の計測'],
+    poi: ['POIツール', 'POIツール'], display: ['表示', '表示'], clip: ['断面', '断面'], measure: ['計測', '計測'], volume: ['体積の計測', '体積の計測'],
     models: ['3D モデル', '3D モデル'], library: ['ライブラリ', 'ライブラリ'], aiLabel: ['AI のラベル付け', 'AI のラベル付け'], bim: ['部材の当てはめ', '部材の当てはめ'], cache: ['キャッシュ', 'キャッシュ'],
   });
-  expect(en['site']).toEqual(['Site information', 'Site information']);
+  // サイトの情報の区画は左パネルのサイトの節のサブパネルへ移して除いた(機能設計 §57.4)。
+  expect(en['site']).toBeUndefined();
   expect(en['poi']).toEqual(['POI tools', 'POI tools']);
   // 設定の区画は「POI を表示」を POIツールへ移して除いた(機能設計 §21.11)。
   expect(en['settings']).toBeUndefined();

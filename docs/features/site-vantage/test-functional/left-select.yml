@@ -1,0 +1,77 @@
+# test-functional.yml の分割パーツ(左パネルの選択と開く・情報のサブパネル。FT-3800〜FT-3809)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。読み替えは §2.17、手順 LT は §2.15。cleanup はすべて §2.6。
+# 正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/left-select.spec.ts。行の純関数・原文の細部は単体試験(test-unit/left-select.yml)が持つ。
+
+cases:
+  - id: FT-3800
+    title: サイトの行を押すと選ぶだけで、点群もデータセットの一覧も始まらず、サブパネルに名前・説明・ID と開くと出る旨が出る
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1360"
+    design_ref: "functional-design.md §57.2、functional-design.md §57.4"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "site-info-none を読む。"
+      - "Alpha 現場の site-row を押す(pickSite)。行の class と data-state、site-info-name・site-info-id・site-info-note・site-info-datasets を読む。"
+      - "1.5 秒待ち、view-guide・dataset-row・view-drawn の数を読む。site-open の title を読む。"
+    expected:
+      - "押す前は site-info-none が出る。"
+      - "押した後は行が selected で data-state が open でない。site-info-name が Alpha 現場、site-info-id が 101、site-info-note が出て、site-info-datasets が無い。"
+      - "view-guide が 1、dataset-row が 0、状態行の表示点数(view-drawn)が無い。site-open の title が「サイトを開く」。"
+    cleanup: "§2.6"
+
+  - id: FT-3801
+    title: サイトの行の開くボタンで開き、その行が選んだ行より目立つ塗りと太字になり、サブパネルにデータセット・総点数・範囲が出る。ライト・ダークでコントラスト比 4.5 以上
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1361"
+    design_ref: "functional-design.md §57.2、functional-design.md §57.3、functional-design.md §57.4"
+    precondition: "接続先: 偽。FT-3800 の後。"
+    steps:
+      - "Alpha 現場の行の site-open を押し、落ち着くのを待つ。行の data-state、site-info-datasets・site-info-points・site-info-extent・site-info-note を読む。"
+      - "開いている行の地の色と名前の文字の色・太さを読み、コントラスト比を求める。テーマを切り替えて同じく読み、もう一度切り替えて戻す。"
+    expected:
+      - "行の data-state が open。site-info-datasets が「表示 2 / 全 5」、site-info-points が 18,000、site-info-extent に 56.0 を含み、site-info-note が無い。"
+      - "ライト・ダークとも名前が太字(700 以上)で、地と文字のコントラスト比が 4.5 以上。地の色は選んだだけの行(FT-3802)と違う。"
+    cleanup: "§2.6"
+
+  - id: FT-3802
+    title: サイトを開いたまま別の行を押すと開いている行の見た目と点群が残り、サブパネルが押した行に替わる。ダブルクリックで開く。右ツールバーにサイトの情報が無い
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1362, AC-1364"
+    design_ref: "functional-design.md §57.2、functional-design.md §57.3、functional-design.md §57.5"
+    precondition: "接続先: 偽。FT-3801 の後(Alpha 現場を開いている)。"
+    steps:
+      - "Beta 倉庫の site-row を押す。Beta 倉庫と Alpha 現場の行の class・data-state、site-info-name・site-info-note、表示点数を読む。選んだだけの行の地の色と名前の太さを読む。"
+      - "Beta 倉庫の site-row をダブルクリックし、落ち着くのを待つ。両方の行の data-state、site-info-name・site-info-datasets を読む。"
+      - "right-tool-site の数を読む。"
+    expected:
+      - "Beta 倉庫が selected、Alpha 現場の data-state が open のまま。site-info-name が Beta 倉庫で site-info-note が出る。表示点数が 0 より大きい。選んだだけの行の名前は太字でない(700 未満)。"
+      - "Beta 倉庫の data-state が open、Alpha 現場は open でない。site-info-name が Beta 倉庫で site-info-datasets が出る。"
+      - "right-tool-site が 0 件。"
+    cleanup: "§2.6"
+
+  - id: FT-3803
+    title: インスタンスの行を押すと接続を保ったままサブパネルに押したインスタンスの情報が出て、開くボタンとダブルクリックで接続が替わる。接続している行は目立つ塗りと太字
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1363"
+    design_ref: "functional-design.md §57.2、functional-design.md §57.3、functional-design.md §57.4"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G(表示名 inst1)。手順 A で F2 を表示名 inst2 で足す。"
+    steps:
+      - "inst1 の行の data-state、instance-info-name・instance-info-connection・instance-info-auth を読む。"
+      - "inst2 の行の名前のボタンを押す(pickInstance)。両方の行の class・data-state、instance-info-name・url・connection・auth を読む。1 秒待ち、site-row と login-start の数を読む。inst2 の instance-open の title を読む。両方の行の地の色と名前の色・太さを読む。"
+      - "inst2 の instance-open を押す。両方の行の data-state、login-start、instance-info-connection を読む。"
+      - "inst1 の行の名前のボタンをダブルクリックする。inst1 の data-state、site-row、instance-info-name を読む。"
+    expected:
+      - "inst1 の data-state が open。instance-info-name が inst1、接続が「接続中」、ログインが「ログイン済み」。"
+      - "inst2 が selected、inst1 の data-state が open のまま。instance-info-name が inst2、url が F2、接続が「接続していません」、ログインが「未ログイン」。site-row が 1 件以上、login-start が 0 件。title が「インスタンスへ接続」。接続している行の名前が太字(700 以上)でコントラスト比が 4.5 以上、地の色が選んだだけの行と違う。"
+      - "inst2 の data-state が open、inst1 が open でない。login-start が出て、接続が「接続中」。"
+      - "inst1 の data-state が open に戻り、site-row が出て、instance-info-name が inst1。"
+    cleanup: "§2.6"

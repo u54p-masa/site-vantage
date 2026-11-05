@@ -156,8 +156,14 @@ export class AppHandle {
     await expect(this.testId('instance-row')).toHaveCount(before + 1);
   }
 
-  /** インスタンスの行を押す。 */
+  /** インスタンスへ接続する(行の開くボタンを押す。行のクリックは選択だけ。機能設計 §57.2)。名前は 2026-11-06 まで行のクリックで接続していた名残。 */
   async selectInstance(name: string): Promise<void> {
+    await this.openLeftSection('site');
+    await this.testId('instance-row').filter({ hasText: name }).getByTestId('instance-open').click();
+  }
+
+  /** インスタンスの行を押して選ぶだけ(接続しない)。 */
+  async pickInstance(name: string): Promise<void> {
     await this.openLeftSection('site');
     await this.testId('instance-row').filter({ hasText: name }).locator('button.pick').click();
   }
@@ -198,10 +204,21 @@ export class AppHandle {
     await this.testId('site-list').waitFor();
   }
 
-  /** サイトの行を押す。 */
+  /** サイトを開く(行の開くボタンを押す。行のクリックは選択だけ。機能設計 §57.2)。 */
   async openSite(name: string): Promise<void> {
     await this.openLeftSection('site');
+    await this.siteItem(name).getByTestId('site-open').click();
+  }
+
+  /** サイトの行を押して選ぶだけ(開かない)。 */
+  async pickSite(name: string): Promise<void> {
+    await this.openLeftSection('site');
     await this.testId('site-row').filter({ hasText: name }).click();
+  }
+
+  /** サイトの一覧の行(li。名前のボタン・開くボタン・「⋮」を含む)。 */
+  siteItem(name: string): Locator {
+    return this.page.locator('[data-testid=site-list] > li', { has: this.page.getByTestId('site-row').filter({ hasText: name }) });
   }
 
   /**
@@ -317,7 +334,7 @@ export async function closeLeftPanel(page: Page): Promise<void> {
 }
 
 /** 右パネルの区画の ID(src/shared/right-sections.ts の RIGHT_SECTIONS。機能設計 §21.3)。 */
-export type RightSectionName = 'site' | 'poi' | 'display' | 'clip' | 'measure' | 'volume' | 'models' | 'library' | 'aiLabel' | 'plate' | 'mesh' | 'bim' | 'cache';
+export type RightSectionName = 'poi' | 'display' | 'clip' | 'measure' | 'volume' | 'models' | 'library' | 'aiLabel' | 'plate' | 'mesh' | 'bim' | 'cache';
 
 /**
  * 手順 RT: 右ツールバーで区画を開く(機能試験仕様 §2.13、詳細設計 §22.7)。すでに出ていれば何もしない。

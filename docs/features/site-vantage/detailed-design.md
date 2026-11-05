@@ -50,6 +50,7 @@ updated: 2026-11-05
 | 47. 点群の表示の設定 | [detailed-design/cloud-settings.md](detailed-design/cloud-settings.md) |
 | 49. サイトごとのダウンロード | [detailed-design/cache-download.md](detailed-design/cache-download.md) |
 | 53. 点群の表示の透視と平行投影の切り替え | [detailed-design/projection.md](detailed-design/projection.md) |
+| 57. 左パネルの選択と開く・情報のサブパネル | [detailed-design/left-select.md](detailed-design/left-select.md) |
 
 ## 1. ファイル構成設計
 
@@ -398,7 +399,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §2.4.3・§2.4.4・§2.9.3 | `site.service.ts`・`site-list.ts`・`dataset-list.ts` |
 | §2.5.1 | `cloud-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts`・`site-fit.ts` |
 | §2.5・§2.5.2 | `viewport.ts`・`status-line.ts`・`view-engine.ts`・`cloud-material.ts`・`site-view-controller.ts`・`point-size.ts` |
-| §2.6 | `display-panel.ts`・`clip-panel.ts`・`settings-panel.ts`・`site-info.ts`・`right-panel.ts`(区画への振り分けは §22.9) |
+| §2.6 | `display-panel.ts`・`clip-panel.ts`・`settings-panel.ts`・`right-panel.ts`(区画への振り分けは §22.9)。サイトの情報 `site-info.ts` は左パネルのサブパネル(§57.5) |
 | §2.10 | `shared/result.ts`・`notice.service.ts`・`notice-bar.ts` |
 | §2.11 | `i18n.service.ts`・`theme.service.ts` |
 | §3.2・§3.4・§4.3 | `ivion-client.ts` |

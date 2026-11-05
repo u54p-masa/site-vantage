@@ -17,7 +17,9 @@ describe('UT-4550 インスタンスの行・サイトの行・確認のダイ�
   });
   it('サイトの行はこれまでの site-row と selected を残し、大きさ・ホバーの「⋮」・右クリック・メニューを持つ', () => {
     const src = read('app/site-list.ts');
-    expect(src).toContain('data-testid="site-row" [class.selected]="s.id === site.selectedSite()?.id" (click)="site.openSite(s)"');
+    // 2026-11-06 から行の押下は選ぶだけ、開くのは開くボタンとダブルクリック(詳細設計 §57.6)。
+    expect(src).toContain('data-testid="site-row" [class.selected]="s.id === site.pickedSite()?.id"');
+    expect(src).toContain('(click)="site.pickSite(s)" (dblclick)="open(s)"');
     expect(src).toContain('(contextmenu)="openMenu($event, s.id)"');
     expect(src).toContain('data-testid="site-cache-size"');
     expect(src).toContain('data-testid="site-menu"');

@@ -4,7 +4,7 @@ import { DEFAULT_RIGHT_SECTION, type RightSectionId } from '../../shared/right-s
 
 /** 上段のまとまり(この順に並べ、まとまりの間に区切りを引く)。 */
 export const RIGHT_TOOLBAR_GROUPS: readonly (readonly RightSectionId[])[] = [
-  ['site', 'poi'],
+  ['poi'],
   ['display', 'clip'],
   ['measure', 'volume'],
   ['models', 'library'],
@@ -23,7 +23,6 @@ export const RIGHT_TOOLBAR_PX = 40;
 
 /** 区画の名前の辞書キー。 */
 export const RIGHT_SECTION_LABEL_KEYS: Readonly<Record<RightSectionId, string>> = {
-  site: 'rightToolbar.section.site',
   poi: 'rightToolbar.section.poi',
   display: 'rightToolbar.section.display',
   clip: 'rightToolbar.section.clip',
@@ -40,7 +39,6 @@ export const RIGHT_SECTION_LABEL_KEYS: Readonly<Record<RightSectionId, string>> 
 
 /** 区画の絵柄(16 × 16 の viewBox の線画の path。計測の種類のアイコンと同じ描き方)。 */
 export const RIGHT_SECTION_ICONS: Readonly<Record<RightSectionId, string>> = {
-  site: 'M8 8m-6 0a6 6 0 1 0 12 0a6 6 0 1 0-12 0M8 7.5v4M8 4.75v.01',
   poi: 'M8 14.5s-4.5-4.6-4.5-8a4.5 4.5 0 0 1 9 0c0 3.4-4.5 8-4.5 8zM8 6.5m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
   // 計測の種類の「距離」の絵柄(measure-panel.ts の KIND_ICONS.distance)と同じ値。部品を import しないので写す(単体試験が一致を見る)。
   // 目(点群の見え方)。

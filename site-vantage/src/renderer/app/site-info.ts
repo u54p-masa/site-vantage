@@ -1,39 +1,32 @@
-// サイトの情報(機能設計 §2.6)。
+// サイトの情報のサブパネル(機能設計 §57.4。2026-11-06 に右パネルの区画から左パネルのサイトの節の下部へ移した)。
+// 内容は一覧で選んだサイト。データセット数・点数・範囲は開いているサイトでしか分からないので、選んだサイトが開いているときだけ出す。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { I18nService } from '../services/i18n.service.ts';
 import { SiteService } from '../services/site.service.ts';
+import { type OpenSiteStats, siteInfoRows } from './info-rows.ts';
+import { InfoSubpanel } from './info-subpanel.ts';
 
 @Component({
   selector: 'sv-site-info',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <div class="panel-head">{{ i18n.t('siteInfo.title') }}</div>
-    @if (site.selectedSite(); as s) {
-      <dl data-testid="site-info">
-        <dt>{{ i18n.t('siteInfo.name') }}</dt><dd>{{ s.name }}</dd>
-        <dt>{{ i18n.t('siteInfo.description') }}</dt><dd>{{ s.description }}</dd>
-        <dt>{{ i18n.t('siteInfo.id') }}</dt><dd>{{ s.id }}</dd>
-        <dt>{{ i18n.t('siteInfo.datasets') }}</dt><dd>{{ i18n.t('siteInfo.datasetsValue', { shown: site.shownCount(), total: site.datasets().length }) }}</dd>
-        <dt>{{ i18n.t('siteInfo.points') }}</dt><dd>{{ site.totalPoints().toLocaleString() }}</dd>
-        <dt>{{ i18n.t('siteInfo.extent') }}</dt><dd>{{ extent() }}</dd>
-      </dl>
-    } @else {
-      <p class="status-text">{{ i18n.t('siteInfo.none') }}</p>
-    }
-  `,
+  imports: [InfoSubpanel],
+  template: `<sv-info-subpanel testId="site-info" [heading]="i18n.t('siteInfo.title')" [rows]="rows()" [note]="note()" [empty]="i18n.t('siteInfo.none')" />`,
   styles: `
-    dl { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 6px 8px; margin: 0; padding: 8px; font-size: 12px; }
-    dt { color: var(--muted); }
-    dd { margin: 0; overflow-wrap: anywhere; }
+    :host { flex: none; display: flex; flex-direction: column; max-height: 30%; min-height: 0; }
   `,
 })
 export class SiteInfo {
   protected readonly i18n = inject(I18nService);
-  protected readonly site = inject(SiteService);
-  protected readonly extent = computed(() => {
-    const b = this.site.bounds();
-    if (b === null) return '';
-    const f = (i: number): string => (b.max[i]! - b.min[i]!).toFixed(1);
-    return this.i18n.t('siteInfo.extentValue', { x: f(0), y: f(1), z: f(2) });
+  readonly #site = inject(SiteService);
+  readonly #t = (key: string, params?: Readonly<Record<string, unknown>>): string => this.i18n.t(key, params);
+  protected readonly rows = computed(() => {
+    let open: OpenSiteStats | null = null;
+    if (this.#site.pickedIsOpen()) {
+      const b = this.#site.bounds();
+      open = { shown: this.#site.shownCount(), total: this.#site.datasets().length, points: this.#site.totalPoints(), size: b === null ? null : [b.max[0]! - b.min[0]!, b.max[1]! - b.min[1]!, b.max[2]! - b.min[2]!] };
+    }
+    return siteInfoRows(this.#site.pickedSite(), open, this.#t);
   });
+  /** 選んだサイトが開いていないときの案内。 */
+  protected readonly note = computed(() => (this.#site.pickedSite() !== null && !this.#site.pickedIsOpen() ? this.i18n.t('siteInfo.openToSee') : null));
 }

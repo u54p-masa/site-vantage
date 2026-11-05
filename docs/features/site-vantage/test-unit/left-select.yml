@@ -1,0 +1,108 @@
+# test-unit.yml の分割パーツ(左パネルの選択と開く・情報のサブパネル。renderer の site.service.ts・instance.service.ts の選んだ状態、info-rows.ts の純関数、site-list.ts・instance-panel.ts・left-panel.ts・right-panel.ts・site-info.ts・instance-info.ts・info-subpanel.ts の原文と辞書)。帯は UT-6400〜UT-6449。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: サービスは service-fakes.ts の siteHarness・instanceHarness で試す。純関数は値を直接渡し、辞書の代わりにキーをそのまま返す関数を渡す。部品はテンプレートの原文と辞書を照合する(詳細設計 §57.8)。
+# 除外: 部品の DOM・ダブルクリック・色のコントラストは単体試験で数えず、E2E の見本(e2e/left-select.spec.ts)で見る。右ツールバーから site を除いた分は test-unit/right-toolbar.yml の UT-3000〜UT-3022 が見る。
+cases:
+  - id: UT-6400
+    type: blackbox
+    title: "SiteService の pickSite は選んだサイトを替えるだけで site:open を送らず、openSite は選んだサイトもそろえ、インスタンスの切り替えで選んだサイトを消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts の pickSite・pickedSite・pickedIsOpen・openSite・selectionChanged"
+    design_ref: "detailed-design.md §57.3"
+    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    implemented: true
+    input: "a. 一覧を読んだ後に pickSite(S) b. openSite(S) の後に pickSite(A) c. pickSite(S) の後に selectionChanged(I2)"
+    expected: "a. pickedSite が S、selectedSite が null、pickedIsOpen が偽、siteOpen を呼ばない b. 開いた直後は pickedSite が S で pickedIsOpen が真、A を選ぶと selectedSite は S のまま pickedIsOpen が偽、siteOpen は 1 回だけ c. pickedSite が null"
+
+  - id: UT-6401
+    type: blackbox
+    title: "InstanceService の pick は選んだインスタンスを替えるだけで instances:select を送らず、select・load は選んだインスタンスもそろえ、削除で接続しているインスタンスへ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/instance.service.ts の pick・pickedId・picked・select・load・remove"
+    design_ref: "detailed-design.md §57.3"
+    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    implemented: true
+    input: "a. load の後に pick('b') b. メインの選択が a の load の後に pick('a')・select('b') c. select('a')・pick('b')・remove('b')、続けて pick('a')・remove('a')"
+    expected: "a. pickedId が b、picked の名前が B、selectedId は null、instancesSelect も選択の聞き手も呼ばない b. load の直後の pickedId が a、select の後は selectedId と pickedId が b、instancesSelect は b で 1 回 c. 選んだ b を消すと pickedId が a、接続している a を消すと null"
+
+  - id: UT-6402
+    type: blackbox
+    title: "InstanceService の pickedAuth は選んだインスタンスのログインの状態で、auth:changed の値を写し、無ければ一覧の状態だけ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/instance.service.ts の pickedAuth"
+    design_ref: "detailed-design.md §57.3"
+    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    implemented: true
+    input: "load の後(未選択)、pick('b')、b の auth:changed(loggedIn・ユーザー名 v)"
+    expected: "未選択は null、pick の後は { state: 'loggedOut' }、auth:changed の後は state が loggedIn で username が v"
+
+  - id: UT-6403
+    type: blackbox
+    title: "siteInfoRows は未選択で null、開いていなければ名前・説明・ID だけ、開いていればデータセット・総点数・範囲を足す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/info-rows.ts の siteInfoRows"
+    design_ref: "detailed-design.md §57.4"
+    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    implemented: true
+    input: "a. site が null b. ID 101・名前 Alpha・説明 d で open が null c. 同じに open が shown 2・total 5・points 18000・size [56, 16, 16] d. open の size が null"
+    expected: "a. null b. 行の key と値が name Alpha・description d・id 101 の 3 行 c. key が name・description・id・datasets・points・extent の 6 行で、datasets は siteInfo.datasetsValue に shown 2・total 5、points は 18000 の toLocaleString、extent は siteInfo.extentValue に 56.0・16.0・16.0 d. extent の値が空"
+
+  - id: UT-6404
+    type: blackbox
+    title: "instanceInfoRows は未選択で null、表示名・URL・接続・ログイン・通信・キャッシュを出し、ユーザー名は分かるときだけ足す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/info-rows.ts の instanceInfoRows"
+    design_ref: "detailed-design.md §57.4"
+    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    implemented: true
+    input: "a. instance が null b. I1(オンライン)・{ state: loggedIn, username: u }・接続中・12 MB c. I2(オフライン・notLoggedIn)・auth が null・接続していない・キャッシュ null"
+    expected: "a. null b. name A・url https://a・connection instanceInfo.connected・auth instanceInfo.authState.loggedIn・user u・network instanceInfo.online・cache 12 MB の 7 行 c. user が無い 6 行で、connection が instanceInfo.notConnected、auth が一覧の loggedOut、network が instanceInfo.offline に reason offline.reason.notLoggedIn、cache が instanceInfo.cacheNone"
+
+  - id: UT-6405
+    type: blackbox
+    title: "サイトとインスタンスの行は押下で選ぶだけ、ダブルクリックと開くボタン(site-open・instance-open)で開く・接続し、開いている行は .open と data-state=\"open\" の目立つ塗りと太字"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/site-list.ts・src/renderer/app/instance-panel.ts のテンプレートと styles"
+    design_ref: "detailed-design.md §57.6"
+    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    implemented: true
+    input: "site-list.ts と instance-panel.ts の原文"
+    expected: "サイトの行は (click)=\"site.pickSite(s)\" (dblclick)=\"open(s)\"、site-open は title と aria-label が sites.open で open(s)、li に pickedSite の .selected と selectedSite の .open・data-state。site.openSite(s) を行の押下に持たない。開くボタンは site-menu より前で、ダウンロードとキャッシュの削除のメニューは残る。.item.open の地が --accent-emphasis、.row が太字 700。開いているサイトは datasetsState が error でなければ開き直さない。インスタンスの行も同じ形(instances.pick・connect・instance-open・instance.open・pickedId と selectedId、メニューの instance-cache-delete・instance-remove)で、connect は pick の後に select を呼ぶ"
+
+  - id: UT-6406
+    type: blackbox
+    title: "左パネルの接続先とサイトの節はインスタンスの一覧の下にインスタンスの情報、サイトの一覧の下にサイトの情報を置き、2 つは同じ <sv-info-subpanel> を使う。右パネルにサイトの情報の区画が無い"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/left-panel.ts・right-panel.ts・site-info.ts・instance-info.ts・info-subpanel.ts"
+    design_ref: "detailed-design.md §57.5"
+    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    implemented: true
+    input: "各ファイルの原文"
+    expected: "site の節で sv-instance-panel → sv-instance-info(hasInstances() の中)→ sv-site-list → sv-site-info(parts().sites の中)の順。right-panel.ts に right-section-site と sv-site-info が無い。site-info.ts と instance-info.ts は sv-info-subpanel を testId site-info・instance-info で使い、ホストは max-height 30%。info-subpanel.ts は dl に testId、値に testId-key、案内に testId-note・testId-none を付ける"
+
+  - id: UT-6407
+    type: blackbox
+    title: "開くボタンの題とサブパネルの文言は ja と en で対になり、右ツールバーにサイトの情報の題が無い"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/i18n/ja.json・en.json"
+    design_ref: "detailed-design.md §57.1"
+    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    implemented: true
+    input: "ja と en の辞書"
+    expected: "sites.open が サイトを開く / Open site、instance.open が インスタンスへ接続 / Connect to instance。siteInfo.openToSee・title・none が文字列。instanceInfo の名前空間のキーが ja と en で同じで、authState に 5 つのログインの状態がある。rightToolbar.section.site が無い"
