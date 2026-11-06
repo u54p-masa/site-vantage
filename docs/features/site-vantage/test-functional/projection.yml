@@ -56,7 +56,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-3703
-    title: 平行投影を選んで開き直すと平行投影で始まり、パノラマの表示の間はボタンが押せず、名前が ja / en で切り替わる
+    title: 平行投影を選んで開き直すと平行投影で始まり、パノラマの表示の間はボタンが出ず、名前が ja / en で切り替わる
     origin: user
     status: active
     priority: high
@@ -65,10 +65,10 @@ cases:
     precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。"
     steps:
       - "view-projection を押す。アプリを閉じて同じ user-data で手順 L をやり直し、地図棟を開いて落ち着くのを待つ。口 D の projection と view-projection の aria-pressed を読む。"
-      - "view-kind-pano を押してパノラマの表示へ入り、view-projection の disabled を読む。view-kind-cloud で点群の表示へ戻り、口 D の projection と orthoHeight を読む。"
+      - "view-kind-pano を押してパノラマの表示へ入り、view-projection・view-cloud-tools・view-orient-top・view-fit・view-kind-cloud の数を読む。view-kind-cloud で点群の表示へ戻り、口 D の projection と orthoHeight を読む。"
       - "ja と en で view-projection の title と aria-label を読む。"
     expected:
       - "開き直した後も projection が ortho で aria-pressed が true。"
-      - "パノラマの表示の間は view-projection が無効。戻った後は projection が ortho で orthoHeight が null でない。"
+      - "パノラマの表示の間は view-projection・view-cloud-tools・view-orient-top・view-fit が 0 個で、view-kind-cloud は 1 個(切り替えは残る)。戻った後は projection が ortho で orthoHeight が null でない。"
       - "title と aria-label が一致し、ja「平行投影(オルソ)。押している間は距離で縮尺が変わらない」、en「Orthographic projection. While pressed, the scale does not change with distance」。"
     cleanup: "§2.6"

@@ -63,7 +63,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-2903
-    title: クロップしていない一人称でも向きのボタンが効き、パノラマの表示の間は押せず、名前が ja/en で替わる
+    title: クロップしていない一人称でも向きのボタンが効き、パノラマの表示の間は出ず、名前が ja/en で替わる
     origin: user
     status: active
     priority: normal
@@ -73,11 +73,11 @@ cases:
     steps:
       - "4 つの view-orient-* の有効と title・aria-label を読む。"
       - "view-orient-bird を押す。口 D の orbit・view を読む。"
-      - "view-kind-pano を押してパノラマの表示へ入る。4 つの view-orient-* の有効を読む。view-kind-cloud を押して点群の表示へ戻る。"
+      - "view-kind-pano を押してパノラマの表示へ入る。4 つの view-orient-* の数を読む。view-kind-cloud を押して点群の表示へ戻る。"
       - "language を押して英語にする。4 つの title・aria-label を読む。"
     expected:
       - "サイトを開いた後は 4 つとも有効。日本語の title と aria-label が同じで、トップビュー・ボトムビュー・サイドビュー・バードビュー(45°)。"
       - "バードの後も orbit が null(一人称のまま)で、view の仰角が −45°(±0.01°)。"
-      - "パノラマの表示の間は 4 つとも無効。"
+      - "パノラマの表示の間は 4 つとも出ない(数が 0)。"
       - "英語では Top view・Bottom view・Side view・Bird's-eye view (45°) になる。"
     cleanup: "§2.6"

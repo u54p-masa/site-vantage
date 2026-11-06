@@ -135,7 +135,7 @@ test('FT-3702 平行投影の間もクロップを入れて取っ手で箱が変
   expect.soft(top.projection).toBe('ortho');
 });
 
-test('FT-3703 平行投影を選んで開き直すと平行投影で始まり、パノラマの表示の間はボタンが押せず、名前が ja / en で切り替わる', async () => {
+test('FT-3703 平行投影を選んで開き直すと平行投影で始まり、パノラマの表示の間はボタンが出ず、名前が ja / en で切り替わる', async () => {
   const a = await launch('FT-3703', true);
   await a.testId('view-projection').click();
   await waitStill(a);
@@ -158,7 +158,9 @@ test('FT-3703 平行投影を選んで開き直すと平行投影で始まり、
   const ja = { title: await a.testId('view-projection').getAttribute('title'), aria: await a.testId('view-projection').getAttribute('aria-label') };
   await a.testId('view-kind-pano').click();
   await expect.poll(async () => (await pano(a)).kind).toBe('pano');
-  const inPano = await a.testId('view-projection').isEnabled();
+  const inPano = await a.testId('view-projection').count();
+  // パノラマの表示の間は点群の表示の道具の組・向きのボタン・全体を表示を出さない(2026-11-06)。
+  const hiddenInPano = { tools: await a.testId('view-cloud-tools').count(), orient: await a.testId('view-orient-top').count(), fit: await a.testId('view-fit').count(), kind: await a.testId('view-kind-cloud').count() };
   await a.testId('view-kind-cloud').click();
   await expect.poll(async () => (await pano(a)).kind).toBe('cloud');
   await waitStill(a);
@@ -166,12 +168,13 @@ test('FT-3703 平行投影を選んで開き直すと平行投影で始まり、
   await a.testId('language').click();
   await expect(a.testId('view-orient-top')).toHaveAttribute('title', 'Top view');
   const en = { title: await a.testId('view-projection').getAttribute('title'), aria: await a.testId('view-projection').getAttribute('aria-label') };
-  log('FT-3703', { projection: reopened.projection, orbit: reopened.orbit !== null, pressed, inPano, backFromPano: backFromPano.projection, ja, en });
+  log('FT-3703', { projection: reopened.projection, orbit: reopened.orbit !== null, pressed, inPano, hiddenInPano, backFromPano: backFromPano.projection, ja, en });
   expect.soft(reopened.projection).toBe('ortho');
   expect.soft(reopened.orbit).not.toBeNull();
   expect.soft(reopened.orthoHeight).not.toBeNull();
   expect.soft(pressed).toBe('true');
-  expect.soft(inPano).toBe(false);
+  expect.soft(inPano).toBe(0);
+  expect.soft(hiddenInPano).toEqual({ tools: 0, orient: 0, fit: 0, kind: 1 });
   expect.soft(backFromPano.projection).toBe('ortho');
   expect.soft(backFromPano.orthoHeight).not.toBeNull();
   expect.soft(ja.title).toBe('平行投影(オルソ)。押している間は距離で縮尺が変わらない');

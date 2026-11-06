@@ -187,7 +187,7 @@ cases:
 
   - id: UT-6314
     type: blackbox
-    title: "投影のボタンの原文と辞書: viewport が view-projection を設定の保存と setProjection へ配線し、オービットのボタンが平行投影の間に無効で、辞書に 2 つの鍵がある"
+    title: "投影のボタンの原文と辞書: viewport が view-projection を点群の表示の道具の組に置いて設定の保存と setProjection へ配線し、オービットのボタンが平行投影の間に無効で、辞書に名前の鍵がある"
     origin: agent
     status: active
     priority: normal
@@ -196,7 +196,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
     input: "viewport.ts と ja / en の辞書の原文"
-    expected: "view-projection・切り替えの式・aria-label・ラベル・settings.patch・setProjection の effect が在り、view-orbit の disabled に ortho()、view-projection の disabled にパノラマと平面図の条件がある。ja / en の view に projectionOrtho・projectionTitle がある"
+    expected: "view-projection・切り替えの式・aria-label・settings.patch・setProjection の effect が在り、view-orbit の disabled に ortho()、view-projection の disabled に平面図の条件がある。view-projection は @if (panoView.kind() === 'cloud') の中の view-cloud-tools の組にある。ja / en の view に projectionTitle がある"
 
   - id: UT-6315
     type: blackbox

@@ -216,17 +216,19 @@ describe('UT-6313 設定 projection は既定が透視で、2 つの値だけを
 const ROOT = join(process.cwd(), 'src', 'renderer');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 
-describe('UT-6314 投影のボタンの原文と辞書: viewport が view-projection を設定の保存と setProjection へ配線し、オービットのボタンが平行投影の間に無効で、辞書に 2 つの鍵がある', () => {
+describe('UT-6314 投影のボタンの原文と辞書: viewport が view-projection を点群の表示の道具の組に置いて設定の保存と setProjection へ配線し、オービットのボタンが平行投影の間に無効で、辞書に名前の鍵がある', () => {
   it('原文', () => {
     const vp = read('app/viewport.ts');
-    for (const s of ['data-testid="view-projection"', "setProjection(ortho() ? 'perspective' : 'ortho')", "[attr.aria-label]=\"i18n.t('view.projectionTitle')\"", "i18n.t('view.projectionOrtho')", 'void this.#settings.patch({ projection })', 'c?.setProjection(projection)']) expect(vp, s).toContain(s);
+    for (const s of ['data-testid="view-projection"', "setProjection(ortho() ? 'perspective' : 'ortho')", "[attr.aria-label]=\"i18n.t('view.projectionTitle')\"", 'void this.#settings.patch({ projection })', 'c?.setProjection(projection)']) expect(vp, s).toContain(s);
     expect(vp).toMatch(/data-testid="view-orbit"[^>]*\[disabled\]="[^"]*ortho\(\)/);
-    expect(vp).toMatch(/data-testid="view-projection"[^>]*\[disabled\]="[^"]*panoView\.kind\(\) === 'pano'[^"]*volume\.plan\(\)/);
+    expect(vp).toMatch(/data-testid="view-projection"[^>]*\[disabled\]="[^"]*volume\.plan\(\)/);
+    // パノラマの表示では無効でなく出さない(点群の表示の道具の組ごと @if。機能設計 §53.4、2026-11-06)。
+    expect(vp).toMatch(/@if \(panoView\.kind\(\) === 'cloud'\) \{\s*<div class="modes cloud-tools" data-testid="view-cloud-tools"[\s\S]*?data-testid="view-projection"[\s\S]*?<\/div>\s*\}/);
   });
   it('辞書', () => {
     for (const lang of ['ja', 'en']) {
       const view = (JSON.parse(read(`i18n/${lang}.json`)) as { view: Record<string, unknown> }).view;
-      for (const k of ['projectionOrtho', 'projectionTitle']) expect(typeof view[k], `${lang} ${k}`).toBe('string');
+      for (const k of ['projectionTitle']) expect(typeof view[k], `${lang} ${k}`).toBe('string');
     }
   });
 });

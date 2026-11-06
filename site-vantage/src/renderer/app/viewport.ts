@@ -279,38 +279,67 @@ interface MenuState {
               </button>
             }
           </div>
-          <!-- ドールハウスの入切(機能設計 §11.3)。アイコンだけのボタンで、名前は title と aria-label。 -->
-          <button type="button" class="btn icon-toggle" data-testid="view-dollhouse-toggle" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" [title]="i18n.t('view.dollhouse')" [attr.aria-label]="i18n.t('view.dollhouse')" (click)="dollhouse.setMode(dollhouse.isDollhouse() ? 'normal' : 'dollhouse')">
-            <!-- 家の断面(屋根・壁・床と、中を仕切る壁)。 -->
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M1.8 7.4 8 2.2l6.2 5.2" />
-              <path d="M3.4 6.1v7.7h9.2V6.1" />
-              <path d="M8 8.2v5.6M3.4 9.6h4.6" />
-            </svg>
-          </button>
-          <div class="modes">
-            <button type="button" class="btn" data-testid="view-orbit" [class.on]="dollhouse.isOrbit() || crop.active() || ortho()" [attr.aria-pressed]="dollhouse.isOrbit() || crop.active() || ortho()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano' || ortho() || crop.active()" [title]="i18n.t('view.orbitTitle')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">{{ i18n.t('view.orbit') }}</button>
-          </div>
-          <!-- 透視 / 平行投影の切り替え(機能設計 §53.4)。押した見た目が平行投影。 -->
-          <div class="modes">
-            <button type="button" class="btn" data-testid="view-projection" [class.on]="ortho()" [attr.aria-pressed]="ortho()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano' || (volume.measuring() && volume.plan())" [title]="i18n.t('view.projectionTitle')" [attr.aria-label]="i18n.t('view.projectionTitle')" (click)="setProjection(ortho() ? 'perspective' : 'ortho')">{{ i18n.t('view.projectionOrtho') }}</button>
-          </div>
-          <div class="modes">
-            <button type="button" class="btn" data-testid="view-crop" [class.on]="crop.active()" [attr.aria-pressed]="crop.active()" [disabled]="!crop.canToggle() || panoView.kind() === 'pano'" [title]="i18n.t('settings.cropTitle')" (click)="crop.setEnabled(!crop.active())">{{ i18n.t('settings.crop') }}</button>
-          </div>
-          <!-- 向きのボタン(機能設計 §45.3・§45.5)。BE の視点の欄と同じアイコンで、押すたびに視点を置く(押した状態を持たない)。 -->
-          <div class="modes orient" role="group" [attr.aria-label]="i18n.t('view.orientLabel')">
-            @for (b of orientButtons; track b) {
-              <button type="button" class="btn orient-btn" [attr.data-testid]="'view-orient-' + b" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano' || (volume.measuring() && volume.plan())" [title]="i18n.t(orientKey[b])" [attr.aria-label]="i18n.t(orientKey[b])" (click)="controller()?.orient(b)"><sv-orient-icon [name]="b" /></button>
-            }
-          </div>
+          <!-- 点群の表示の道具の組: ドールハウス → オービット → オルソ → クロップのアイコンの入切(機能設計 §2.5・§11.3・§11.4・§53.4・§9.3)。
+               点群の表示の間だけ出す(パノラマの表示では組ごと出さない。2026-11-06 ユーザー指示)。名前は title と aria-label。 -->
+          @if (panoView.kind() === 'cloud') {
+            <div class="modes cloud-tools" data-testid="view-cloud-tools" role="group" [attr.aria-label]="i18n.t('view.cloudToolsLabel')">
+              <button type="button" class="btn icon-toggle" data-testid="view-dollhouse-toggle" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle()" [title]="i18n.t('view.dollhouse')" [attr.aria-label]="i18n.t('view.dollhouse')" (click)="dollhouse.setMode(dollhouse.isDollhouse() ? 'normal' : 'dollhouse')">
+                <!-- 家の断面(屋根・壁・床と、中を仕切る壁)。 -->
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M1.8 7.4 8 2.2l6.2 5.2" />
+                  <path d="M3.4 6.1v7.7h9.2V6.1" />
+                  <path d="M8 8.2v5.6M3.4 9.6h4.6" />
+                </svg>
+              </button>
+              <button type="button" class="btn icon-toggle" data-testid="view-orbit" [class.on]="dollhouse.isOrbit() || crop.active() || ortho()" [attr.aria-pressed]="dollhouse.isOrbit() || crop.active() || ortho()" [disabled]="!dollhouse.canToggle() || ortho() || crop.active()" [title]="i18n.t('view.orbit')" [attr.aria-label]="i18n.t('view.orbit')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">
+                <!-- 注視点(中の点)の周りの傾いた軌道と、その上のカメラ(塗りの点)。 -->
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <ellipse cx="8" cy="8" rx="6.6" ry="2.9" transform="rotate(-20 8 8)" />
+                  <circle class="dot" cx="8" cy="8" r="1.3" />
+                  <circle class="dot" cx="13.6" cy="5.6" r="1.2" />
+                </svg>
+              </button>
+              <!-- 透視 / 平行投影(機能設計 §53.4)。押した見た目が平行投影。 -->
+              <button type="button" class="btn icon-toggle" data-testid="view-projection" [class.on]="ortho()" [attr.aria-pressed]="ortho()" [disabled]="!dollhouse.canToggle() || (volume.measuring() && volume.plan())" [title]="i18n.t('view.projectionTitle')" [attr.aria-label]="i18n.t('view.projectionTitle')" (click)="setProjection(ortho() ? 'perspective' : 'ortho')">
+                <!-- 平行投影の箱(奥の辺が手前の辺と平行のまま縮まない)。 -->
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M2 5.5h8.5V14H2z" />
+                  <path d="M2 5.5 5.5 2H14v8.5L10.5 14M10.5 5.5 14 2" />
+                </svg>
+              </button>
+              <button type="button" class="btn icon-toggle" data-testid="view-crop" [class.on]="crop.active()" [attr.aria-pressed]="crop.active()" [disabled]="!crop.canToggle()" [title]="i18n.t('settings.crop')" [attr.aria-label]="i18n.t('settings.crop')" (click)="crop.setEnabled(!crop.active())">
+                <!-- 切り抜きの枠(互いに角を欠いた 2 本の L)。 -->
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4.5 1.5v10h10" />
+                  <path d="M1.5 4.5h10v10" />
+                </svg>
+              </button>
+            </div>
+          }
+          <!-- 向きのボタン(機能設計 §45.3・§45.5)。BE の視点の欄と同じアイコンで、押すたびに視点を置く(押した状態を持たない)。点群の表示の間だけ出す(2026-11-06)。 -->
+          @if (panoView.kind() === 'cloud') {
+            <div class="modes orient" role="group" [attr.aria-label]="i18n.t('view.orientLabel')">
+              @for (b of orientButtons; track b) {
+                <button type="button" class="btn orient-btn" [attr.data-testid]="'view-orient-' + b" [disabled]="!dollhouse.canToggle() || (volume.measuring() && volume.plan())" [title]="i18n.t(orientKey[b])" [attr.aria-label]="i18n.t(orientKey[b])" (click)="controller()?.orient(b)"><sv-orient-icon [name]="b" /></button>
+              }
+            </div>
+          }
           @if (volume.measuring()) {
             <div class="seg" role="group">
               <button type="button" class="btn" data-testid="view-plan" [class.btn-primary]="volume.plan()" [attr.aria-pressed]="volume.plan()" (click)="volume.setPlan(true)">{{ i18n.t('volume.plan') }}</button>
               <button type="button" class="btn" data-testid="view-3d" [class.btn-primary]="!volume.plan()" [attr.aria-pressed]="!volume.plan()" (click)="volume.setPlan(false)">{{ i18n.t('volume.view3d') }}</button>
             </div>
           }
-          <button type="button" class="btn" data-testid="view-fit" (click)="panoView.back(); controller()?.fitSite()">{{ i18n.t('view.fit') }}</button>
+          <!-- 全体を表示(機能設計 §2.5)。押すだけのアイコンのボタン(入切でないので aria-pressed を付けない)。点群の表示の間だけ出す(2026-11-06)。 -->
+          @if (panoView.kind() === 'cloud') {
+            <button type="button" class="btn icon-btn" data-testid="view-fit" [title]="i18n.t('view.fit')" [attr.aria-label]="i18n.t('view.fit')" (click)="panoView.back(); controller()?.fitSite()">
+              <!-- 四隅の角で囲んだ枠(全体を画面に収める)。 -->
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M2 5.5V2h3.5M10.5 2H14v3.5M14 10.5V14h-3.5M5.5 14H2v-3.5" />
+                <path d="M6 6h4v4H6z" />
+              </svg>
+            </button>
+          }
         </div>
         @if (panoView.current(); as p) {
           <div class="mode-label pano-label" data-testid="pano-label" [attr.data-stage]="panoView.stage()">{{ i18n.t('panoView.label', { dataset: datasetLabel(p.datasetId), id: p.imageId }) }}・{{ i18n.t(panoView.stage() === 'fine' ? 'panoView.stageFine' : 'panoView.stageCoarse') }}</div>
@@ -378,11 +407,12 @@ interface MenuState {
     .modes .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .modes .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .modes .btn.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
-    .orient .btn:not(:first-child) { margin-left: -1px; }
-    .orient .btn:not(:first-child):not(:last-child) { border-radius: 0; }
+    .orient .btn:not(:first-child), .cloud-tools .btn:not(:first-child) { margin-left: -1px; }
+    .orient .btn:not(:first-child):not(:last-child), .cloud-tools .btn:not(:first-child):not(:last-child) { border-radius: 0; }
+    .icon-toggle svg .dot { fill: currentColor; stroke: none; }
     .orient-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
-    .icon-toggle { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
-    .icon-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+    .icon-toggle, .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+    .icon-toggle svg, .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
     .icon-toggle:not(.on) { opacity: 0.75; }
     .icon-toggle.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
     /* 押した見た目の入切は、ホバーでも地を替えない(汎用の .btn:hover が地を薄い灰にして白の前景が読めなくなるため。2026-11-06)。 */

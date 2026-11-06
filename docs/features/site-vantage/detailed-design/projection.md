@@ -24,7 +24,7 @@
 | `src/shared/bridge-api.ts`・`src/main/settings-store.ts`・`src/renderer/services/settings.service.ts` | 変更 | 設定 `projection`(`'perspective'`・`'ortho'`。既定 `'perspective'`) |
 | `src/renderer/app/viewport.ts` | 変更 | 右上の道具の `view-projection` のボタン、設定から `setProjection` を呼ぶ effect、オービットのボタンの押した見た目と無効 |
 | `src/shared/test-probe.ts` | 変更 | `ProbeDollhouse.projection`・`ProbeDollhouse.orthoHeight` |
-| `src/renderer/i18n/{ja,en}.json` | 変更 | `view.projectionOrtho`・`view.projectionTitle` |
+| `src/renderer/i18n/{ja,en}.json` | 変更 | `view.projectionTitle`(2026-11-06 にボタンをアイコンにして、文字のボタンの鍵 projectionOrtho を消した) |
 
 ### 53.2. `cloud-camera.ts` の足し分
 
@@ -140,7 +140,7 @@ export function pickDepth(query: Pick<PickQuery, 'viewProjection' | 'ray' | 'ort
 ### 53.10. 設定と画面
 
 - `AppSettings.projection: CloudProjection`(`'perspective' | 'ortho'`)、`SettingsPatch.projection?`。`parseSettingsPatch` は 2 つのどちらかでなければ拒む。`SettingsStore` の読み直しは値が無い・不正なら `'perspective'`。`mergeSettings` は他の表示の設定と同じく上書きする。
-- `Viewport`: 右上の道具の「オービット」の組の右に `<button data-testid="view-projection">` を置く。`[class.on]`・`aria-pressed` は設定が `'ortho'`、`disabled` は向きのボタンと同じ条件(サイトの箱が無い・パノラマの表示・平面図)、押すと `settings.patch({ projection })`。オービットのボタンの押した見た目と無効の条件に「平行投影」を足す。effect が設定の `projection` を `controller.setProjection` へ渡す。
+- `Viewport`: 上部の点群の表示の道具の組(`view-cloud-tools`。dollhouse 詳細設計 §12.7.3)の「オービット」の右に `<button class="btn icon-toggle" data-testid="view-projection">`(インライン SVG の平行投影の箱。title と aria-label は `view.projectionTitle`)を置く。組ごと点群の表示の間だけ出す。`[class.on]`・`aria-pressed` は設定が `'ortho'`、`disabled` は向きのボタンと同じ条件(サイトの箱が無い・平面図)、押すと `settings.patch({ projection })`。オービットのボタンの押した見た目と無効の条件に「平行投影」を足す。effect が設定の `projection` を `controller.setProjection` へ渡す。
 - 試験の口: `ProbeDollhouse.projection`(ナビゲータの `ortho` から `'ortho'`・`'perspective'`)と `orthoHeight`(今の CloudCamera の `orthoHeight`。無ければ null)。
 
 ### 53.11. 点の大きさ(`cloud-material.ts`・`point-size.ts`)
