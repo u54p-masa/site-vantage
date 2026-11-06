@@ -2,7 +2,7 @@
 
 ## 57. 左パネルの選択と開く・情報のサブパネル
 
-機能設計 §57 を実装の単位へ落とす。要件は §3.57(REQ-940〜REQ-944)。サービスに「選んだ」状態を足し、これまでの「選択中」(`InstanceService.selectedId`・`SiteService.selectedSite`)は意味を「接続している・開いている」に絞って名前のまま残す(参照が多く、他の部品が「選択中のサイト」として使うのは今後も開いているサイトのため)。
+機能設計 §57 を実装の単位へ落とす。要件は §3.57(REQ-940〜REQ-946)。サービスに「選んだ」状態を足し、これまでの「選択中」(`InstanceService.selectedId`・`SiteService.selectedSite`)は意味を「接続している・開いている」に絞って名前のまま残す(参照が多く、他の部品が「選択中のサイト」として使うのは今後も開いているサイトのため)。
 
 ### 57.1. ファイル構成
 
@@ -21,6 +21,9 @@
 | `src/shared/right-sections.ts`・`src/renderer/app/right-toolbar-layout.ts` | 変更 | 区画の ID `site` と、その並び・題・絵柄を除く(§22.2・§22.3) |
 | `src/renderer/i18n/ja.json`・`en.json` | 変更 | `sites.open`・`instance.open`・`siteInfo.openToSee`・`instanceInfo` の名前空間を足し、右ツールバーの区画の題の `site`(`rightToolbar` の名前空間)を除く |
 | `e2e/support/app.ts` | 変更 | `openSite`・`selectInstance` を開くボタンの押下にし、`pickSite`・`pickInstance`・`siteItem` を足す(§57.7) |
+| `src/renderer/services/left-info.service.ts` | 新規 | `LeftInfoService`(サブパネルの開閉の状態。§57.10) |
+| `src/renderer/services/cache.service.ts` | 変更 | `CacheService.usageOf`(サイトのキャッシュ全体とうち PIN の大きさ。§57.11) |
+| `src/renderer/app/info-rows.ts`・`info-subpanel.ts`・`instance-info.ts`・`site-info.ts` | 変更 | 開閉(§57.10)とキャッシュの行(§57.11)。2026-11-06 |
 
 ### 57.2. 状態の名前
 
@@ -74,6 +77,7 @@
 
 - サービスは `service-fakes.ts` の `siteHarness`・`instanceHarness` で、選ぶ操作が IPC を送らないこと・開く・接続すると選んだ状態がそろうこと・切り替えと削除で選んだ状態が戻ることを見る。
 - `info-rows.ts` は値を直接渡して、行の並びと値を見る(辞書の代わりにキーをそのまま返す関数を渡す)。
+- 開閉の状態(`LeftInfoService`)とキャッシュの行の純関数(`siteCacheRows`・`siteCacheValue`・`formatDateTime`)は値を直接渡して見る。開閉の DOM(`aria-expanded`・本文が消えること)とキャッシュの行の表示は E2E(FT-3804・FT-3805)で見る。
 - 部品(`site-list.ts`・`instance-panel.ts`・`left-panel.ts`・`right-panel.ts`・`site-info.ts`・`instance-info.ts`・`info-subpanel.ts`)はテンプレートの原文と辞書を照合する。DOM・ダブルクリック・色のコントラストは E2E の見本(`e2e/left-select.spec.ts`)で見る。
 
 ### 57.9. 対応関係
@@ -84,3 +88,41 @@
 | §57.3 | §57.6 | UT-6405 |
 | §57.4 | §57.3、§57.4、§57.5 | UT-6402、UT-6403、UT-6404、UT-6406 |
 | §57.5 | §57.1、§57.5 | UT-6406、UT-6407、UT-3000、UT-3022 |
+| §57.7 | §57.10 | UT-6408、UT-6411 |
+| §57.8 | §57.11 | UT-6409、UT-6410、UT-6411 |
+
+### 57.10. サブパネルの開閉
+
+- `LeftInfoService`(`providedIn: 'root'`): `instanceOpen`・`siteOpen` の `WritableSignal<boolean>`(既定は真)。renderer の中だけで持ち、設定に書かない。部品が作り直されても(左パネルの節の切り替え)値が残るようにサービスへ置く。
+- `<sv-info-subpanel>` に入力 `collapsible`(既定は偽)と `model` の `open`(既定は真)を足す。`collapsible` が真なら見出しを `<button type="button" class="panel-head toggle" [attr.data-testid]="testId + '-toggle'" [attr.aria-expanded]="open()" (click)="toggle()">` にし、中に開閉の印 `.caret`(`open()` なら `▾`、でなければ `▸`。`aria-hidden`)と題を置く。`toggle()` は `open.set(!open())`。本文(`.body`)は `!collapsible() || open()` のときだけ描く。`collapsible` が偽ならこれまでの `<div class="panel-head">`。
+- 見出しのボタンの見た目は `.panel-head` のまま、幅いっぱい・左寄せ・枠なし・`cursor: pointer`、`:focus-visible` で `outline: 2px solid var(--accent)`(内側)。畳んだときのホストの高さは見出しだけになる(本文が無いので `max-height: 30%` に届かない)。
+- `<sv-instance-info>` は `collapsible` と `[(open)]="info.instanceOpen"`、`<sv-site-info>` は `[(open)]="info.siteOpen"` で使う。testId はそれぞれ `instance-info`・`site-info` のままなので、ボタンは `instance-info-toggle`・`site-info-toggle`。
+
+### 57.11. サイトの情報のキャッシュの行
+
+| 名前 | 中身 |
+|---|---|
+| `SiteCacheInfo` | `{ pin, percent, usedBytes, pinnedBytes }`。`pin` は接続しているインスタンスのそのサイトの `PinView` の `state`・`estimateBytes`・`progress`・`skipped`・`checkedAt`(無ければ null)、`percent` は `donePercent(pin)`(PIN が無ければ 0)、`usedBytes`・`pinnedBytes` は `CacheService.usageOf` の値 |
+| `siteCacheValue(usedBytes, pinnedBytes, t, size)` | `usedBytes` が 0 以下なら null。`pinnedBytes` が 0 以下なら `size(used)`、`used − pinned` が 0 以下なら `siteInfo.cacheAllPinned`(`total`)、それ以外は `siteInfo.cacheSplit`(`total`・`pinned`・`other`)。`size` は `formatCacheSize` を渡す(0 の分は `0 MB`) |
+| `siteCacheRows(info, t, size)` | 行 `download`(PIN が無ければ `siteInfo.downloadNone`、完了は `siteInfo.downloadDone`、他は `cache.download.state.<状態>` に `percent`)、`downloadSize`(PIN があり見積もりの和が 0 より大きいときだけ。完了・差分ありは `size(見積もりの和)`、他は `siteInfo.downloadProgress` に `done`(`progress.doneBytes`)・`total`)、`skipped`(PIN の `skipped` が 1 以上のときだけ `siteInfo.skippedValue` に `count`)、`checkedAt`(PIN の `checkedAt` が null でないときだけ `formatDateTime`)、`cache`(`siteCacheValue`、null なら `siteInfo.cacheNone`) |
+| `formatDateTime(ms)` | 手元の時刻の `YYYY-MM-DD HH:mm` |
+| `siteInfoRows(site, open, t, cache)` | 引数 `cache`(`InfoRow[]`、既定は空)を足し、名前・説明・ID(と開いているときのデータセット・総点数・範囲)の後に並べる |
+| `CacheService.usageOf(scope)` | `scopeUsage(usage(), scope)`(`usedBytes`・`pinnedBytes`)。`sizeOf` はこれの `usedBytes` |
+
+- `<sv-site-info>` の `rows` は、選んだサイトがあり接続しているインスタンスがあるとき `siteCacheRows({ pin: pinOf(selectedId, picked.id), percent, ...usageOf({ instanceId: selectedId, siteId: picked.id }) }, t, formatCacheSize)` を `siteInfoRows` の `cache` に渡す。接続しているインスタンスが無ければ空。
+- 文言は `siteInfo.*` に足す(§57.12)。状態の文言は §49.6 の `cache.download.state.*` を使う。
+
+### 57.12. i18n(2026-11-06 に足したもの)
+
+| キー | ja | en |
+|---|---|---|
+| `siteInfo.download` | ダウンロード | Download |
+| `siteInfo.downloadNone` | ダウンロードしていません | Not downloaded |
+| `siteInfo.downloadDone` | 完了 | Done |
+| `siteInfo.downloadSize` | ダウンロード量 | Download size |
+| `siteInfo.downloadProgress` | {done} / 見積もり {total} | {done} / estimated {total} |
+| `siteInfo.skipped`・`skippedValue` | 取得できず・{count} 件 | Not available・{count} |
+| `siteInfo.checkedAt` | 最後の取得・確認 | Last fetched or checked |
+| `siteInfo.cache`・`cacheNone` | キャッシュ・なし | Cache・None |
+| `siteInfo.cacheSplit` | {total}(うちダウンロード {pinned}・普段使い {other}) | {total} (downloaded {pinned}, regular use {other}) |
+| `siteInfo.cacheAllPinned` | {total}(すべてダウンロード) | {total} (all downloaded) |

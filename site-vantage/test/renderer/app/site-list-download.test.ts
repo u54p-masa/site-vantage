@@ -34,3 +34,18 @@ describe('UT-6141 辞書は cache.download.* を ja / en の両方に持ち、�
     }
   });
 });
+
+describe('UT-6146 サイトの行の 2 つの大きさのツールチップ', () => {
+  it('完了の印はダウンロードの大きさを先頭に添え、キャッシュの大きさはキャッシュ全体と内訳を出す。辞書は ja / en', () => {
+    const src = read('src/renderer/app/site-list.ts');
+    expect(src).toContain('data-testid="site-cache-size" [title]="sizeTitle(s.id)"');
+    expect(src).toContain("this.i18n.t('cache.download.cacheTitle', { value })");
+    expect(src).toContain('siteCacheValue(u.usedBytes, u.pinnedBytes, this.#t, formatCacheSize)');
+    expect(src).toContain('this.#cache.usageOf({ instanceId, siteId })');
+    expect(src).toContain("pin.state === 'done' || pin.state === 'diff' ? `${this.i18n.t('cache.download.sizeTitle', { size: formatCacheSize(totalEstimate(pin)) ?? '0 MB' })}\\n${status}` : status");
+    const ja = JSON.parse(read('src/renderer/i18n/ja.json')) as { cache: { download: Record<string, string> } };
+    const en = JSON.parse(read('src/renderer/i18n/en.json')) as typeof ja;
+    expect([ja.cache.download['sizeTitle'], ja.cache.download['cacheTitle']]).toEqual(['ダウンロード {size}', 'キャッシュ全体 {value}']);
+    expect([en.cache.download['sizeTitle'], en.cache.download['cacheTitle']]).toEqual(['Download {size}', 'Whole cache {value}']);
+  });
+});

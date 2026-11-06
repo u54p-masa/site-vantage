@@ -75,3 +75,41 @@ cases:
       - "inst2 の data-state が open、inst1 が open でない。login-start が出て、接続が「接続中」。"
       - "inst1 の data-state が open に戻り、site-row が出て、instance-info-name が inst1。"
     cleanup: "§2.6"
+
+  - id: FT-3804
+    title: インスタンスの情報とサイトの情報の見出しを押すと本文が畳まれて見出しだけが残り、もう一度押すと開く。左パネルの節を切り替えて戻っても畳んだ状態が残る
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1365"
+    design_ref: "functional-design.md §57.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "instance-info-toggle と site-info-toggle の aria-expanded を読む。Alpha 現場の site-open を押して開き(データセットの節を押せるようにする)、site-info-name を読む。"
+      - "site-info-toggle を押す。site-info-toggle の aria-expanded、site-info-name の数、instance-info-name の数、サイトの情報のサブパネルの高さと見出しの高さを読む。"
+      - "左ツールバーでデータセットの節を開き、もう一度接続先とサイトの節を開く。site-info-toggle の aria-expanded と site-info-name の数を読む。"
+      - "site-info-toggle を押し、aria-expanded と site-info-name を読む。instance-info-toggle を押し、instance-info-toggle の aria-expanded と instance-info-name の数を読み、もう一度押して戻す。"
+    expected:
+      - "どちらも true。site-info-name が Alpha 現場。"
+      - "site-info-toggle が false、site-info-name が 0 件、instance-info-name は 1 件のまま。サブパネルの高さが見出しの高さと同じ(差が 2 px 以内)。"
+      - "site-info-toggle が false のまま、site-info-name が 0 件。"
+      - "site-info-toggle が true に戻り site-info-name が Alpha 現場。instance-info-toggle が false で instance-info-name が 0 件。"
+    cleanup: "§2.6"
+
+  - id: FT-3805
+    title: サイトの情報にキャッシュの状況が出る。ダウンロードしていないサイトは「ダウンロードしていません」、ダウンロードを終えたサイトは「完了」・ダウンロードの大きさ・キャッシュ全体と内訳。行の 2 つの大きさのツールチップで見分けられる
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1366, AC-1305"
+    design_ref: "functional-design.md §57.8、functional-design.md §49.12"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
+    steps:
+      - "Beta 倉庫を選び(pickSite)、site-info-download・site-info-cache・site-info-downloadSize の数を読む。"
+      - "Beta 倉庫の行の「⋮」から site-download-download を押し、行の site-download の data-state が done になるのを待つ。site-info-download・site-info-downloadSize・site-info-cache を読む。"
+      - "Beta 倉庫の行の site-download の title と site-cache-size の title を読む。"
+    expected:
+      - "site-info-download が「ダウンロードしていません」、site-info-cache が「なし」または大きさ、site-info-downloadSize が 0 件。"
+      - "site-info-download が「完了」、site-info-downloadSize が行の印の大きさ(site-download の文言)と同じ、site-info-cache が「すべてダウンロード」か「うちダウンロード」を含む。"
+      - "site-download の title の先頭の行が「ダウンロード 」で始まり、site-cache-size の title が「キャッシュ全体 」で始まる。"
+    cleanup: "§2.6"

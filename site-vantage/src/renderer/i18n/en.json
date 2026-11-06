@@ -187,7 +187,19 @@
     "points": "Total points",
     "extent": "Extent",
     "extentValue": "{x} × {y} × {z} m",
-    "openToSee": "Datasets, total points and extent appear when the site is open."
+    "openToSee": "Datasets, total points and extent appear when the site is open.",
+    "download": "Download",
+    "downloadNone": "Not downloaded",
+    "downloadDone": "Done",
+    "downloadSize": "Download size",
+    "downloadProgress": "{done} / estimated {total}",
+    "skipped": "Not available",
+    "skippedValue": "{count}",
+    "checkedAt": "Last fetched or checked",
+    "cache": "Cache",
+    "cacheNone": "None",
+    "cacheSplit": "{total} (downloaded {pinned}, regular use {other})",
+    "cacheAllPinned": "{total} (all downloaded)"
   },
   "dialog": {
     "cancel": "Cancel",
@@ -362,7 +374,9 @@
         "checking": "Checking: {site}",
         "queued": "{count} waiting"
       },
-      "failed": "Cannot start the download. {reason}"
+      "failed": "Cannot start the download. {reason}",
+      "sizeTitle": "Download {size}",
+      "cacheTitle": "Whole cache {value}"
     }
   },
   "offline": {

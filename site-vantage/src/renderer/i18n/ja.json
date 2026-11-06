@@ -187,7 +187,19 @@
     "points": "総点数",
     "extent": "範囲",
     "extentValue": "{x} × {y} × {z} m",
-    "openToSee": "データセット・総点数・範囲は、サイトを開くと出ます。"
+    "openToSee": "データセット・総点数・範囲は、サイトを開くと出ます。",
+    "download": "ダウンロード",
+    "downloadNone": "ダウンロードしていません",
+    "downloadDone": "完了",
+    "downloadSize": "ダウンロード量",
+    "downloadProgress": "{done} / 見積もり {total}",
+    "skipped": "取得できず",
+    "skippedValue": "{count} 件",
+    "checkedAt": "最後の取得・確認",
+    "cache": "キャッシュ",
+    "cacheNone": "なし",
+    "cacheSplit": "{total}(うちダウンロード {pinned}・普段使い {other})",
+    "cacheAllPinned": "{total}(すべてダウンロード)"
   },
   "dialog": {
     "cancel": "キャンセル",
@@ -362,7 +374,9 @@
         "checking": "確認中: {site}",
         "queued": "待機中 {count} 件"
       },
-      "failed": "ダウンロードを始められません。{reason}"
+      "failed": "ダウンロードを始められません。{reason}",
+      "sizeTitle": "ダウンロード {size}",
+      "cacheTitle": "キャッシュ全体 {value}"
     }
   },
   "offline": {

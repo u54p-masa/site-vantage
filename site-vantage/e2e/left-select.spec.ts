@@ -1,5 +1,5 @@
-// 左パネルの選択と開く・情報のサブパネルの見本(機能試験 FT-3800〜FT-3803、test-functional/left-select.yml。機能設計 §57)。
-// 行のクリックは選択だけで開かない・開くボタンとダブルクリックで開く・開いている行の目立つ見た目(両テーマのコントラスト)・サブパネルの内容を、サイトとインスタンスの両方で見る。
+// 左パネルの選択と開く・情報のサブパネルの見本(機能試験 FT-3800〜FT-3805、test-functional/left-select.yml。機能設計 §57)。
+// 行のクリックは選択だけで開かない・開くボタンとダブルクリックで開く・開いている行の目立つ見た目(両テーマのコントラスト)・サブパネルの内容を、サイトとインスタンスの両方で見る。サブパネルの開閉と、サイトの情報のキャッシュの行・行の 2 つの大きさのツールチップ(FT-3804・FT-3805)も見る。
 import { type Locator, expect, test } from '@playwright/test';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, AppHandle as Handle } from './support/app.ts';
@@ -164,4 +164,73 @@ test('FT-3803 インスタンスの行のクリックは選択だけ、開くボ
   await expect(a.testId('site-row').first()).toBeVisible();
   await expect(a.testId('instance-info-name')).toHaveText('inst1');
   expect(await a.blocked()).toBe(0);
+});
+
+test('FT-3804 インスタンスの情報とサイトの情報は見出しで畳め、左パネルの節を切り替えても畳んだ状態が残る', async () => {
+  const a = await start('left-select-collapse');
+  await a.loginWithMandate(fake!, fake!.F1, 'inst1');
+  await a.testId('site-row').first().waitFor();
+  const siteToggle = a.testId('site-info-toggle');
+  const instToggle = a.testId('instance-info-toggle');
+  await expect(siteToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(instToggle).toHaveAttribute('aria-expanded', 'true');
+  await a.openSite(ALPHA);
+  await a.waitSettled();
+  await expect(a.testId('site-info-name')).toHaveText(ALPHA);
+
+  // 畳むと見出しだけが残る。インスタンスの情報は開いたまま。
+  await siteToggle.click();
+  await expect(siteToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(a.testId('site-info-name')).toHaveCount(0);
+  await expect(a.testId('instance-info-name')).toHaveCount(1);
+  const heights = await a.page.locator('sv-site-info').evaluate((el) => ({ host: el.getBoundingClientRect().height, head: el.querySelector('.panel-head')!.getBoundingClientRect().height }));
+  log('FT-3804', heights);
+  expect(Math.abs(heights.host - heights.head)).toBeLessThanOrEqual(2);
+  await a.shot('site-info-collapsed');
+
+  // 節を切り替えて戻っても畳んだまま。
+  await a.openLeftSection('dataset');
+  await a.openLeftSection('site');
+  await expect(siteToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(a.testId('site-info-name')).toHaveCount(0);
+
+  // もう一度押すと開く。インスタンスの情報も同じく畳める。
+  await siteToggle.click();
+  await expect(siteToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(a.testId('site-info-name')).toHaveText(ALPHA);
+  await instToggle.click();
+  await expect(instToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(a.testId('instance-info-name')).toHaveCount(0);
+  await instToggle.click();
+  await expect(a.testId('instance-info-name')).toHaveCount(1);
+});
+
+test('FT-3805 サイトの情報にキャッシュの状況が出て、行の 2 つの大きさをツールチップで見分けられる', async () => {
+  test.setTimeout(4 * 60_000);
+  const a = await start('left-select-cache');
+  await a.loginWithMandate(fake!, fake!.F1, 'inst1');
+  await a.testId('site-row').first().waitFor();
+
+  // ダウンロードしていないサイト。
+  await a.pickSite(BETA);
+  await expect(a.testId('site-info-download')).toHaveText('ダウンロードしていません');
+  await expect(a.testId('site-info-cache')).toHaveCount(1);
+  await expect(a.testId('site-info-downloadSize')).toHaveCount(0);
+
+  // 行のメニューからダウンロードして完了まで待つ。
+  const item = a.siteItem(BETA);
+  await item.click({ button: 'right' });
+  await item.getByTestId('site-download-download').click();
+  const badge = item.getByTestId('site-download');
+  await expect(badge).toHaveAttribute('data-state', 'done', { timeout: 180_000 });
+  await expect(a.testId('site-info-download')).toHaveText('完了');
+  const label = (await badge.innerText()).replace('✓', '').trim();
+  await expect(a.testId('site-info-downloadSize')).toHaveText(label);
+  await expect(a.testId('site-info-cache')).toHaveText(/すべてダウンロード|うちダウンロード/);
+  const sizeTitle = await item.getByTestId('site-cache-size').getAttribute('title');
+  const badgeTitle = await badge.getAttribute('title');
+  log('FT-3805', { label, cache: await a.testId('site-info-cache').innerText(), sizeTitle, badgeTitle, checkedAt: await a.testId('site-info-checkedAt').innerText() });
+  expect(badgeTitle?.split('\n')[0]).toMatch(/^ダウンロード /);
+  expect(sizeTitle).toMatch(/^キャッシュ全体 /);
+  await a.shot('site-info-cache');
 });

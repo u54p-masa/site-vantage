@@ -2,7 +2,7 @@
 
 ## 49. サイトごとのダウンロード
 
-機能設計 §49 を実装の単位へ落とす。要件は §3.49(REQ-860〜REQ-864)。PIN の台帳・仕事・オフラインの読み(§8)の形は変えず、開いていないサイトの PIN を始める口、確認に続けて取り直す口、POI を含める記録への改め、サイトの行の印・進みの行・メニューを足す。
+機能設計 §49 を実装の単位へ落とす。要件は §3.49(REQ-860〜REQ-865)。PIN の台帳・仕事・オフラインの読み(§8)の形は変えず、開いていないサイトの PIN を始める口、確認に続けて取り直す口、POI を含める記録への改め、サイトの行の印・進みの行・メニューを足す。
 
 ### 49.1. ファイル構成
 
@@ -92,6 +92,7 @@ IPC の口:
 - 進みの行 `site-download-status`: 節の見出しの下(絞り込みの欄の上)に `downloadSummary(cache.pins())` が null でないときだけ出す。回る印と帯は `current` が取得中のときだけ帯の幅を割合にし、見積もり中・確認中は回る印だけ。待機中の数は `site-download-queued` に出す。サイト名は `current.siteName`、インスタンスが選んでいるものと違えば `(<インスタンスの表示名>)` を添える。
 - メニュー: `downloadActions(pinOf(...))` の順に `site-download-<操作>` のボタン(`download`・`cancel`・`refresh`・`resume`・`unpin`)を置き、区切り `.sep` の下に `site-cache-delete`。押すとメニューを閉じて `download`・`cancel`・`refresh`・`resume`・`unpin` を呼ぶ。`download`・`refresh`・`resume` が失敗(`aborted` 以外)したら、`downloadError` に理由を置いて節の上に `site-download-error` で出す(次の操作で消す)。
 - 回る印は `@keyframes` の回転で、`@media (prefers-reduced-motion: reduce)` では回さない。
+- 2 つの大きさのツールチップ(機能設計 §49.12。2026-11-06): 印 `site-download` の `title` は、完了・差分ありのとき `cache.download.sizeTitle`(`size` に印の大きさ)の行と `pinStatusText` を改行でつなぐ。他の状態はこれまでどおり `pinStatusText` だけ。`site-cache-size` の `title` は `cache.download.cacheTitle`(`value` に `siteCacheValue(usedBytes, pinnedBytes, t, formatCacheSize)`。詳細設計 §57.11)。値は `CacheService.usageOf({ instanceId: selectedId, siteId })`。
 
 `cache-panel.ts`:
 
@@ -113,6 +114,8 @@ IPC の口:
 | `cache.download.status.queued` | 待機中 {count} 件 | {count} waiting |
 | `cache.state.skipped` | ({count} 件取得できず) | ` ({count} not available)` |
 | `cache.download.failed` | ダウンロードを始められません。{reason} | Cannot start the download. {reason} |
+| `cache.download.sizeTitle` | ダウンロード {size} | Download {size} |
+| `cache.download.cacheTitle` | キャッシュ全体 {value} | Whole cache {value} |
 
 `cache.*` の既存のキーは値だけを改める(`pinTitle`・`pinSite`・`pinned`・`noPins`・`usage`・`tooSmall`・`shortageSide`・`offlineNote`・`state.fetching`・`action.unpin`)。`includePois` は使わなくなるので消す。
 
@@ -138,3 +141,4 @@ IPC の口:
 | §49.7・§49.10 | §49.6 |
 | §49.8 | 変更なし(§8.10・§21.3.4 の読みのまま。E2E で確かめる) |
 | §49.9 | §49.2・§49.3 |
+| §49.12 | §49.5(2 つの大きさのツールチップ)・§49.6 |
