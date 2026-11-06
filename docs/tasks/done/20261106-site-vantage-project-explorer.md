@@ -4,7 +4,7 @@ type: feature-add
 title: SiteVantage — プロジェクトエクスプローラー(プロジェクト・フォルダのツリーでアイテムを整理する)を mmview2 から移植する
 feature: site-vantage
 target: site-vantage/(main の保存、renderer の左パネルの区画とツリー、各機能からの取り込み、E2E の支え)
-status: doing
+status: done
 created: 2026-11-06
 issue: "2026-11-06 のユーザー指示「クリアスペース、とプロジェクトエクスプローラの機能も mmview2 から移植してください」「可能な限り並列で」"
 interactive: false

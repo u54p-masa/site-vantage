@@ -4,7 +4,7 @@ type: feature-add
 title: SiteVantage — 配置した 3D モデルと点群の干渉チェック(mmview2 のバウンディングボックスの方式)
 feature: site-vantage
 target: site-vantage/(renderer の 3D モデルの区画の干渉チェックの操作と結果、点群の点の読み出し、干渉した点の表示、設定の保存)
-status: doing
+status: done
 created: 2026-11-06
 issue: "2026-11-06 のユーザー指示「干渉チェックの機能を付けて、mmview2 に実装されているバウンディングボックスでやる方法で OK」"
 interactive: false

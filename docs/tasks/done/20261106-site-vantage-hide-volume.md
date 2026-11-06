@@ -4,7 +4,7 @@ type: feature-add
 title: SiteVantage — スペースクリア(立体の中の点群を描かない)を mmview2 から移植する
 feature: site-vantage
 target: site-vantage/(renderer の点群の材質・立体の指定の操作・右パネルの区画・2D マップと 3D の描画、設定の保存、E2E の支え)
-status: doing
+status: done
 created: 2026-11-06
 issue: "2026-11-06 のユーザー指示「クリアスペース、とプロジェクトエクスプローラの機能も mmview2 から移植してください」「可能な限り並列で」"
 interactive: false

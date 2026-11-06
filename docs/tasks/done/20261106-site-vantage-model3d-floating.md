@@ -4,7 +4,7 @@ type: feature-add
 title: SiteVantage — 3D モデルの操作パネルを切り離して浮かせる(mmview2 と同じ宿の切り替え)
 feature: site-vantage
 target: site-vantage/(renderer の 3D モデルの操作パネルの宿の切り替え・浮いた窓・設定の保存)
-status: doing
+status: done
 created: 2026-11-06
 issue: "2026-11-06 のユーザー指示「3D モデルの右パネル下に出している操作パネルはフローティングにもできるようにしてください。mmview2 と同様に。」"
 interactive: false
