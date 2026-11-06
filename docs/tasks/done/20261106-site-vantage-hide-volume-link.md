@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — スペースクリアをドールハウスの拾いとプロジェクトエクスプローラーへ結ぶ
 feature: site-vantage
 target: site-vantage/(renderer の描かない点の条件 pick-hidden・スペースクリアの service・プロジェクトエクスプローラーの port・app.config の通知、i18n、E2E)
-status: doing
+status: done
 created: 2026-11-06
 issue: "2026-11-06 にスペースクリア(§62)・プロジェクトエクスプローラー(§63)・ドールハウスで描かない点を拾わない修正が並行で作られてマージされ、結合が 2 つ残った"
 interactive: false
