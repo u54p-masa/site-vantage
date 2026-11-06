@@ -17,7 +17,7 @@
 | `src/renderer/view/cloud-material.ts` | 変更 | 共有の `uHideCount`・`uHideTable`、ノードの `uHideMatrix`、頂点シェーダの判定(§62.5) |
 | `src/renderer/view/cloud-view.ts` | 変更 | `setHideShapes`・`hideShapes`・`hiddenAt`、ノードの行列の書き込み(§62.6) |
 | `src/renderer/view/site-view-controller.ts` | 変更 | ピックと断面の `accept` に `hiddenAt` を足す 2 行だけ(§62.6) |
-| `src/renderer/view/map-hide-volume.ts` | 新規 | 2D フロアマップへの写し・当たり・平行移動の純関数と描く関数(§62.9) |
+| `src/renderer/view/map-hide-volume.ts` | 新規 | 2D フロアマップへの写し・当たり・平行移動の純関数と描く関数、押す・動かす・離す・取り消す・クリックを受ける `MapHideInput`(§62.9) |
 | `src/renderer/services/hide-volume.service.ts` | 新規 | 一覧・入切・下書き(描く・直す)・保存・2D フロアマップの移動(§62.7) |
 | `src/renderer/app.config.ts` | 変更 | `HideVolumeService` の提供と、サイトの追従・体積の計測との排他の effect(§62.7) |
 | `src/renderer/app/hide-volume-section.ts` | 新規 | 小区画の部品(§62.10) |
@@ -68,7 +68,7 @@
 ### 62.5. 材質(`cloud-material.ts`)
 
 - 共有の uniform に `uHideCount`(int、既定 0)と `uHideTable`(`createHideTexture()`)を足し、ノードの uniform に `uHideMatrix`(mat4、既定は単位)を足す。`setHideMatrix(material, k)` で行優先 12 項目を書く(`setCropMatrix` と同じ形)。
-- 頂点シェーダ: 定数 `HIDE_MAX_VOLUMES`・`HIDE_MAX_VERTICES`・表の寸法を原文へ埋め、`uniform highp sampler2D uHideTable`(頂点シェーダの既定の精度で座標が丸められないよう `highp`)を宣言する。画素は `texture2D(uHideTable, (vec2(列, 行) + 0.5) / 寸法)` で読む(three が WebGL2 で `texture` に置き換える)。
+- 頂点シェーダ: 定数 `HIDE_MAX_VOLUMES`・`HIDE_MAX_VERTICES`・表の寸法を原文へ埋め、`uniform sampler2D uHideTable` を宣言する(精度は three が WebGL2 の頂点シェーダの前置きに置く `precision highp sampler2D` に従う)。画素は `texture2D(uHideTable, (vec2(列, 行) + 0.5) / 寸法)` で読む(three が WebGL2 で `texture` に置き換える)。
 - 判定の関数 `svHidden(vec3 q)`: 立体のループ(上限 64、`i >= uHideCount` で打ち切り)で、列 `HIDE_MAX_VERTICES + 1` の高さの外なら次、列 `HIDE_MAX_VERTICES` の外接矩形の外なら次、頂点のループ(上限 64、`j >= n` で打ち切り)で前の頂点 a と今の頂点 c の辺について `(c.y > q.y) != (a.y > q.y) && q.x < (a.x − c.x) · (q.y − c.y) / (a.y − c.y) + c.x` で内外を反転し、中なら真。
 - `main` の中の置き場: クロップの判定の後、範囲の判定の前に `if (uHideCount > 0 && svHidden((uHideMatrix * vec4(position, 1.0)).xyz))` で切り取りの空間の外へ置いて戻る(クロップの外と同じ値)。
 
@@ -101,16 +101,16 @@
 | `add`・`close`・`select`・`dragMove`・`dragEnd`・`removeVertex`・`key` | `polygon-editor.ts` の関数を当てる(体積の計測の `VolumeService` と同じ流れ)。`add` と辺の中点のドラッグは、頂点が 64 個に達していれば `tooMany` で拒む |
 | `setName`・`setBottom`・`setTop` | 下書きの値を替える(数値は有限のときだけ) |
 | `save()` | `canSave` でなければ何もしない。新規は `crypto.randomUUID()` の ID・入りで末尾に足し、編集は同じ ID の行を置き換える(入切は前のまま)。保存して下書きを捨て、`endMeasure` |
-| `cancel()` | 下書きを捨て、`endMeasure`(保存しない) |
+| `cancel(keepView = false)` | 下書きを捨て、`endMeasure`(保存しない)。keepView が真なら平面図を終えない(体積の計測が平面図を引き継いだとき) |
 | `toggle(id, on)`・`setAll(on)` | 入切を替えて保存する |
 | `remove(id)` | 確認(`ConfirmRequests.ask`)の後に除いて保存する。選んでいればはずす |
 | `selectVolume(id)` | 選ぶ(null で外す) |
-| `mapMove(id, base, dx, dy, done)` | 押した時の立体 base の頂点を (dx, dy) だけ動かした立体で一覧を置き換え、done のときだけ保存する。下書きの間は何もしない |
+| `mapMove(base, dx, dy, done)` | 押した時の立体 base の頂点を (dx, dy) だけ動かした立体で一覧を置き換え、done のときだけ保存する。下書きの間は何もしない |
 | `mapCancel(base)` | 押した時の立体へ戻す(保存しない) |
 
 - 保存は `settings.patch({ hideVolume: { instanceId, siteId, volumes } })`。結果が偽なら帯 `app:hideVolume` に `hideVolumeSaveFailed` を出し、真なら消す。
 - 視点の口 `HideVolumeViewPort` は `beginMeasure`・`endMeasure`・`planView` だけ(`SiteViewController` のもの)。
-- `app.config.ts`: クロップと同じ形で、選択中のインスタンスとサイトの組を `follow` へ渡す effect と、`VolumeService.measuring()` が真になったら `cancel()` を呼ぶ effect を置く。体積の計測の間かは `busy` の口(`() => volume.measuring()`)で受ける。
+- `app.config.ts`: クロップと同じ形で、選択中のインスタンスとサイトの組を `follow` へ渡す effect と、`VolumeService.measuring()` が真になったら `cancel(true)` を呼ぶ effect を置く。体積の計測の間かは `busy` の口(`() => volume.measuring()`)で受ける。
 
 ### 62.8. 3D 表示の配線(`viewport.ts`)
 
@@ -129,7 +129,8 @@
 | `drawMapHide(ctx, layout, selectedId)` | §62.7(機能設計)の色・線・塗りで描く |
 | 定数 | `MAP_HIDE_COLOR`(229, 83, 75)・`MAP_HIDE_FILL_OPACITY` 0.15・線 2 / 1.5 / 3 px・点線 [6, 4] |
 
-- `floor-map.ts`: 描く effect の読みに `hide.volumes()`・`hide.selectedId()`・`hide.draft()` を足し、クロップの線と塗りの後に `drawMapHide` を呼ぶ。押下は、クロップの当たりが無いとき、`hide.editing()` でも体積の計測の間でもなく、選んだ立体の内側なら移動のドラッグの記録(押した時の立体・サイト座標・px)を持つ。動きはクリックの判定の距離を超えてから `mapMove(…, false)`、離した時に動いていれば `mapMove(…, true)`、動いていなければクリック。クリックは、立体の内側なら `selectVolume` して印の操作をしない、外なら選択を外して今までどおり。Escape と入力の取り消しで `mapCancel`。
+- `MapHideInput`(口は `HideVolumeService` の `volumes`・`selectedId`・`editing`・`selectVolume`・`mapMove`・`mapCancel`): `setLayout` で最後に描いた置き方を受ける。`down(x, y, from)` は、直している間でなく、選んだ立体の内側なら押した時の立体・サイト座標・px を控えて真。`move(x, y, to)` はクリックの判定の距離を超えてから `mapMove(base, dx, dy, false)`。`up()` は動いていれば `mapMove(…, true)` で `'moved'`、動いていなければ `'click'`。`cancel()` は動いていれば `mapCancel(base)`。`click(x, y)` は、選んでいない立体の内側なら `selectVolume` して真(印の操作をしない)、選んだ立体の内側は偽、外は選択を外して偽。
+- `floor-map.ts`(配線だけ): 描く effect の読みに `hide.volumes()`・`hide.selectedId()`・`hide.draft()` を足し、クロップの線と塗りの後に `layoutMapHide` を `setLayout` へ渡して `drawMapHide` を呼ぶ。押下はクロップの当たりの後に `down`、動きはクロップのドラッグの後に `move`、離すと `up` が `'click'` なら立体の判定を飛ばした今までどおりのクリック、クリックの先頭で `click`、Escape と入力の取り消しで `cancel`。
 
 ### 62.10. 小区画(`hide-volume-section.ts`)
 
@@ -139,7 +140,7 @@
 
 ### 62.11. 辞書
 
-名前空間 `hideVolume`(ja / en): `title`・`all`・`allTitle`・`newPolygon`・`newPolygonTitle`・`newRect`・`newRectTitle`・`empty`・`toggleTitle`・`edit`・`editTitle`・`delete`・`deleteTitle`・`vertices`・`defaultName`・`guideDraw`・`guideEdit`・`name`・`bottom`・`top`・`save`・`cancel`・`deleteConfirmTitle`・`deleteConfirmBody`・`deleteConfirmOk`・`heightInvalid`・`tooMany`。帯の `notice.hideVolumeSaveFailed`。
+名前空間 `hideVolume`(ja / en): `title`・`all`・`allTitle`・`newPolygon`・`newPolygonTitle`・`newRect`・`newRectTitle`・`empty`・`toggleTitle`・`edit`・`editTitle`・`delete`・`deleteTitle`・`vertices`・`defaultName`・`guideDraw`・`guideEdit`・`name`・`bottom`・`top`・`save`・`cancel`・`deleteConfirmTitle`・`deleteConfirmBody`・`deleteConfirmOk`・`heightInvalid`・`tooMany`・`unit`・`titleTitle`(小見出しの title)。帯の `notice.hideVolumeSaveFailed`。
 
 ### 62.12. 対応関係
 

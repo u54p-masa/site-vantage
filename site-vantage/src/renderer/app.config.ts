@@ -16,6 +16,7 @@ import { AiStatusService } from './services/ai-status.service.ts';
 import { LabelService } from './services/label.service.ts';
 import { BridgeService, getBridge } from './services/bridge.service.ts';
 import { CropService } from './services/crop.service.ts';
+import { HideVolumeService } from './services/hide-volume.service.ts';
 import { DollhouseService } from './services/dollhouse.service.ts';
 import { CacheService } from './services/cache.service.ts';
 import { AppTranslocoLoader, I18nService, resolveLanguage } from './services/i18n.service.ts';
@@ -190,6 +191,35 @@ export const appConfig: ApplicationConfig = {
           untracked(() => crop.follow(instanceId === null || opened === null ? null : { instanceId, siteId: opened.id }));
         });
         return crop;
+      },
+    },
+    {
+      provide: HideVolumeService,
+      useFactory: () => {
+        const site = inject(SiteService);
+        const instances = inject(InstanceService);
+        const i18n = inject(I18nService);
+        const confirm = inject(ConfirmRequests);
+        const volume = inject(VolumeService);
+        const hide = new HideVolumeService({
+          settings: inject(SettingsService),
+          notices: inject(NoticeService),
+          bounds: () => site.bounds(),
+          busy: () => volume.measuring(),
+          nameFor: (n) => i18n.t('hideVolume.defaultName', { n }),
+          confirmRemove: (name) =>
+            confirm.ask({ title: i18n.t('hideVolume.deleteConfirmTitle'), body: i18n.t('hideVolume.deleteConfirmBody', { name }), confirmLabel: i18n.t('hideVolume.deleteConfirmOk') }),
+        });
+        // サイトの切り替えへの追従と、体積の計測を始めたら描いている立体をやめる(詳細設計 §62.7)。
+        effect(() => {
+          const instanceId = instances.selectedId();
+          const opened = site.selectedSite();
+          untracked(() => hide.follow(instanceId === null || opened === null ? null : { instanceId, siteId: opened.id }));
+        });
+        effect(() => {
+          if (volume.measuring()) untracked(() => hide.cancel(true));
+        });
+        return hide;
       },
     },
     {
@@ -728,6 +758,7 @@ export const appConfig: ApplicationConfig = {
       const notices = inject(NoticeService);
       const cache = inject(CacheService);
       inject(CropService);
+      inject(HideVolumeService);
       inject(DollhouseService);
       inject(VolumeService);
       inject(MeasureService);

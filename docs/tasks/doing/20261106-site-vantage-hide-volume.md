@@ -34,11 +34,16 @@ mmview2 のスペースクリア(docs/features の `pointcloud-hide-volume`: 多
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 要件・機能設計・詳細設計 — `requirements/hide-volume.md`、`functional-design/hide-volume.md`(新しい章番号)、`detailed-design/hide-volume.md`、UI イメージ `ui/hide-volume.drawio`/`.png`。移植元との差は機能設計の「移植元との対応」の表に書く
-- [ ] 2. 単体試験仕様と正常系の機能試験仕様 — `test-unit/hide-volume.yml`・`test-functional/hide-volume.yml`
-- [ ] 3. 実装 → 単体試験
-- [ ] 4. 正常系の E2E — 新規 `e2e/hide-volume.spec.ts`(偽 IVION。立体を描くとその中の点が描かれず、入切で戻り、再起動後も残る)
+- [x] 1. 要件・機能設計・詳細設計 — `requirements/hide-volume.md`、`functional-design/hide-volume.md`(新しい章番号)、`detailed-design/hide-volume.md`、UI イメージ `ui/hide-volume.drawio`/`.png`。移植元との差は機能設計の「移植元との対応」の表に書く
+- [x] 2. 単体試験仕様と正常系の機能試験仕様 — `test-unit/hide-volume.yml`・`test-functional/hide-volume.yml`
+- [x] 3. 実装 → 単体試験
+- [x] 4. 正常系の E2E — 新規 `e2e/hide-volume.spec.ts`(偽 IVION。立体を描くとその中の点が描かれず、入切で戻り、再起動後も残る)
 
 ## 4. 記録
 
 - 試験仕様の順序(`flow`): design-first。
+- 文書(2026-11-06): 要件 §3.62〜§6.62(REQ-990〜REQ-996・AC-1410〜AC-1416)、機能設計 §62(移植元との対応は §62.10)、詳細設計 §62、UI イメージ `ui/hide-volume.drawio`・`.png`、単体試験仕様 `test-unit/hide-volume.yml`(UT-6850〜UT-6865)、機能試験仕様 `test-functional/hide-volume.yml`(FT-4400〜FT-4405)。
+- 推奨案で決めたこと: 入切も保存する(移植元はメモリだけ)/置き場は断面の区画の小区画/矩形は平面図の中央に辺 = 表示の高さ ÷ 4 の正方形/高さの既定はサイトの箱の底と上/3D の枠線と縞の塗り・ギズモ・並べ替えと絞り込み・POI タイプ等は持たない/体積の計測を始めたら描いている立体は保存せずにやめる/地図のドラッグは選んだ立体だけ。
+- 単体試験: `npx vitest run` の hide-volume の 4 ファイル(UT-6850〜UT-6865)が合格。既存の設定のキーの一覧を持つ試験(settings-store・bridge-api・instance.service)と材質の uniform の一覧(cloud-material UT-252)を `hideVolumes`・`uHide*` の追加に合わせて直した。全体の流しでは tiled-service・plate-query・label-candidates が負荷で落ちたが、単独では合格(本タスクと無関係)。
+- E2E: `e2e/hide-volume.spec.ts`(偽 IVION)2 本が合格。FT-4400〜FT-4403・FT-4405 の主な判定を含む。FT-4404(2D フロアマップのドラッグ)は Alpha 現場に 2D マップが無いため E2E では流しておらず、単体(UT-6862・UT-6865)で見た。
+- 検査: check_docs_yaml・check_unit_test_ids・check_design_refs・check_code_doc_refs・check_i18n_key_refs・check_code_refs・check_doc_links はエラー 0、`npm run typecheck` 合格。check_spec_source_paths の 6 件は作業ツリーに ng-apps の node_modules が無いことによる既存の分。

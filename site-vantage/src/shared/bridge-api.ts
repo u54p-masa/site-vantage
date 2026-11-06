@@ -1,6 +1,7 @@
 // preload が window.siteVantage に出す口とチャネル名・DTO・引数の検証(詳細設計 §3.2)。型の正はこのファイルで、main と preload の両方が使う。
 // shared は Node も electron も import しない。
 import { parseCropPatch, parsePaneCropPatch, type CropPatch, type CropRow, type PaneCropPatch, type PaneCropRow } from './crop.ts';
+import { parseHideVolumePatch, type HideVolumePatch, type HideVolumeRow } from './hide-volume.ts';
 import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './dollhouse.ts';
 import { parsePoiFilterPatch, type PoiFilterPatch, type PoiFilterRow } from './poi-filter.ts';
 import { CACHE_LIMITS, type CacheDeleteRequest, type CacheDeleteResult, type CacheDownloadRequest, type CacheKind, type CacheSiteUsage, type CacheView, isCacheLimit } from './cache-api.ts';
@@ -174,6 +175,8 @@ export interface AppSettings {
   readonly crops: readonly CropRow[];
   /** 立面のペインだけの箱(書いた順。詳細設計 §58.15)。 */
   readonly paneCrops: readonly PaneCropRow[];
+  /** サイトごとのスペースクリアの立体(書いた順。詳細設計 §62.2)。 */
+  readonly hideVolumes: readonly HideVolumeRow[];
   /** サイトごとのドールハウス・オービット・階の切り取りの状態(書いた順。詳細設計 §12.2.3)。 */
   readonly dollhouses: readonly DollhouseRow[];
   /** キャッシュの上限(GB。0 は無効。詳細設計 §8.3)。 */
@@ -226,6 +229,8 @@ export interface SettingsPatch {
   readonly crop?: CropPatch;
   /** 立面のペインだけの箱の 1 組の書きか消し(詳細設計 §58.15)。 */
   readonly paneCrop?: PaneCropPatch;
+  /** スペースクリアの 1 組の立体の列の書き(空なら消す。詳細設計 §62.3)。 */
+  readonly hideVolume?: HideVolumePatch;
   /** ドールハウスの表示の状態の 1 組の書き(詳細設計 §12.3.2)。 */
   readonly dollhouse?: DollhousePatch;
   readonly cacheLimits?: { readonly cloud?: number; readonly pano?: number };
@@ -302,6 +307,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   markerOcclusion: false,
   crops: [],
   paneCrops: [],
+  hideVolumes: [],
   dollhouses: [],
   cacheLimits: { cloud: CACHE_LIMITS.cloud.default, pano: CACHE_LIMITS.pano.default },
   measureDigits: DEFAULT_MEASURE_DIGITS,
@@ -883,7 +889,7 @@ function parseMapPanelPatch(v: unknown): Partial<MapPanelSettings> | null {
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'paneCrop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -975,6 +981,11 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const paneCrop = parsePaneCropPatch(v['paneCrop']);
     if (paneCrop === null) return null;
     out.paneCrop = paneCrop;
+  }
+  if (v['hideVolume'] !== undefined) {
+    const hideVolume = parseHideVolumePatch(v['hideVolume']);
+    if (hideVolume === null) return null;
+    out.hideVolume = hideVolume;
   }
   if (v['dollhouse'] !== undefined) {
     const dollhouse = parseDollhousePatch(v['dollhouse']);

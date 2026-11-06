@@ -175,6 +175,7 @@ describe('parseSettingsPatch', () => {
       markerOcclusion: false,
       crops: [],
       paneCrops: [],
+      hideVolumes: [],
       dollhouses: [],
       cacheLimits: { cloud: 10, pano: 1 },
       measureDigits: { length: 3, area: 2, angle: 1 },

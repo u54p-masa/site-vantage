@@ -1,13 +1,15 @@
 // 右パネルの「断面」の区画(機能設計 §9.3・§9.12・§11.5・§21.11、詳細設計 §22.9)。クロップの入切・箱の編集の入切と箱のリセット、階の切り取り(階とスライダー)。
-// 2026-11-05 に「表示の設定」の区画(settings-panel.ts)から分けた。
+// 2026-11-05 に「表示の設定」の区画(settings-panel.ts)から分けた。階の切り取りの下にスペースクリアの小区画(機能設計 §62.3)を置く。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { CropService } from '../services/crop.service.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
+import { HideVolumeSection } from './hide-volume-section.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { ceilingToSlider, floorOptions, matchFloor, sliderSteps, sliderToCeiling } from '../view/ceiling.ts';
 
 @Component({
   selector: 'sv-clip-panel',
+  imports: [HideVolumeSection],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="panel-head">{{ i18n.t('settings.clipTitle') }}</div>
@@ -59,6 +61,7 @@ import { ceilingToSlider, floorOptions, matchFloor, sliderSteps, sliderToCeiling
         <input type="range" data-testid="floor-cut-height" min="0" [max]="steps()" step="1" [value]="sliderValue()" [disabled]="!dollhouse.cut() || box() === null" (input)="onSlide($event)" (change)="dollhouse.commitSlide()" />
         <span class="value wide" data-testid="floor-cut-height-value">{{ ceilingText() }}</span>
       </label>
+      <sv-hide-volume-section />
     </div>
   `,
   styles: `
