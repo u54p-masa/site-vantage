@@ -249,3 +249,16 @@ cases:
     implemented: true
     input: "完了の行で skipped が 34 と 0 の pinStatusText(キーと引数を出す偽の翻訳)、ja.json・en.json の cache.state.skipped"
     expected: "34 は cache.state.done の後に cache.state.skipped(count 34)を添え、0 は添えない。ja は「({count} 件取得できず)」、en は「 ({count} not available)」"
+
+  - id: UT-6146
+    type: blackbox
+    title: "サイトの行の完了の印のツールチップはダウンロードの大きさを先頭に添え、キャッシュの大きさのツールチップはキャッシュ全体と内訳を出し、辞書は ja / en の両方に持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/site-list.ts の badgeOf・sizeTitle、src/renderer/i18n/ja.json・en.json"
+    design_ref: "detailed-design.md §49.5、detailed-design.md §49.6"
+    spec_file: site-vantage/test/renderer/app/site-list-download.test.ts
+    implemented: true
+    input: "site-list.ts の原文、ja.json・en.json の cache.download.sizeTitle・cacheTitle"
+    expected: "site-cache-size に [title]=\"sizeTitle(s.id)\"、sizeTitle が cache.download.cacheTitle に siteCacheValue と usageOf の値を渡す。badgeOf の title は done・diff のとき cache.download.sizeTitle と pinStatusText を改行でつなぐ。ja は「ダウンロード {size}」「キャッシュ全体 {value}」、en は「Download {size}」「Whole cache {value}」"

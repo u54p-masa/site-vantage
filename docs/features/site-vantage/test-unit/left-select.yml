@@ -106,3 +106,55 @@ cases:
     implemented: true
     input: "ja と en の辞書"
     expected: "sites.open が サイトを開く / Open site、instance.open が インスタンスへ接続 / Connect to instance。siteInfo.openToSee・title・none が文字列。instanceInfo の名前空間のキーが ja と en で同じで、authState に 5 つのログインの状態がある。rightToolbar.section.site が無い"
+
+  - id: UT-6408
+    type: blackbox
+    title: "サブパネルは collapsible のとき見出しを開閉のボタン(<testId>-toggle・aria-expanded・▾/▸)にして本文を open のときだけ描き、開閉の状態は LeftInfoService がインスタンスとサイトで別々に既定の開で持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/info-subpanel.ts・instance-info.ts・site-info.ts、src/renderer/services/left-info.service.ts"
+    design_ref: "detailed-design.md §57.10"
+    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    implemented: true
+    input: "a. 各ファイルの原文 b. LeftInfoService を作り、siteOpen を偽にする"
+    expected: "a. info-subpanel.ts に collapsible = input(false)・open = model(true)、testId() + '-toggle' の button.panel-head に aria-expanded が open()、印が ▾ と ▸、本文は !collapsible() || open() の中。instance-info.ts は collapsible と [(open)]=\"info.instanceOpen\"、site-info.ts は collapsible と [(open)]=\"info.siteOpen\" b. 作った直後は instanceOpen・siteOpen とも真、siteOpen を偽にしても instanceOpen は真"
+
+  - id: UT-6409
+    type: blackbox
+    title: "siteCacheRows は PIN の有無と状態でダウンロードの行を作り、大きさ・取得できず・最後の取得・確認は値があるときだけ足し、キャッシュの行はいつも出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/info-rows.ts の siteCacheRows"
+    design_ref: "detailed-design.md §57.11"
+    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    implemented: true
+    input: "大きさはバイトをそのまま文字にする偽の size、辞書はキーと引数を返す偽。a. PIN 無し・used 0 b. 完了(見積もり 400+199、skipped 2、checkedAt あり)・used 682・pinned 599 c. 取得中(percent 40、doneBytes 240、見積もり 600、skipped 0、checkedAt null)・used 300・pinned 240 d. 待機中で見積もり 0"
+    expected: "a. key が download・cache の 2 行で、download が siteInfo.downloadNone、cache が siteInfo.cacheNone b. download・downloadSize・skipped・checkedAt・cache の 5 行。download が siteInfo.downloadDone、downloadSize が 599、skipped が siteInfo.skippedValue(count 2)、checkedAt が formatDateTime の値、cache が siteInfo.cacheSplit(total 682・pinned 599・other 83) c. download が cache.download.state.fetching(percent 40)、downloadSize が siteInfo.downloadProgress(done 240・total 600)、skipped と checkedAt が無い d. download が cache.download.state.queued で downloadSize が無い"
+
+  - id: UT-6410
+    type: blackbox
+    title: "siteCacheValue はキャッシュ全体と内訳を、formatDateTime は手元の時刻の YYYY-MM-DD HH:mm を返し、siteInfoRows はキャッシュの行を名前・説明・ID(と開いているときの行)の後に並べる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/info-rows.ts の siteCacheValue・formatDateTime・siteInfoRows"
+    design_ref: "detailed-design.md §57.11"
+    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    implemented: true
+    input: "a. used 0 b. used 500・pinned 0 c. used 599・pinned 599 d. used 682・pinned 599 e. used 10・pinned 20 f. 2026-11-06 09:05(手元の時刻)の ms g. siteInfoRows に cache の 1 行を渡す(開いていない・開いている)"
+    expected: "a. null b. 500 c. siteInfo.cacheAllPinned(total 599) d. siteInfo.cacheSplit(total 682・pinned 599・other 83) e. siteInfo.cacheAllPinned(total 10) f. 2026-11-06 09:05 g. 開いていなければ name・description・id の後、開いていれば extent の後に cache の行"
+
+  - id: UT-6411
+    type: blackbox
+    title: "サイトの情報は接続しているインスタンスの PIN とキャッシュの大きさ(usageOf)からキャッシュの行を作り、文言は ja と en で対になる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/site-info.ts・src/renderer/services/cache.service.ts の usageOf・src/renderer/i18n/ja.json・en.json"
+    design_ref: "detailed-design.md §57.11、detailed-design.md §57.12"
+    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    implemented: true
+    input: "a. site-info.ts と cache.service.ts の原文 b. ja と en の辞書"
+    expected: "a. site-info.ts が siteCacheRows・pinOf・usageOf・donePercent・formatCacheSize を使い、siteInfoRows の 4 つ目の引数に渡す。cache.service.ts の usageOf が scopeUsage を返し、sizeOf がその usedBytes b. siteInfo の download・downloadNone・downloadDone・downloadSize・downloadProgress・skipped・skippedValue・checkedAt・cache・cacheNone・cacheSplit・cacheAllPinned が ja と en の両方に文字列であり、ja の cacheSplit が「{total}(うちダウンロード {pinned}・普段使い {other})」"

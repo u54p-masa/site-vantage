@@ -195,7 +195,12 @@ export class CacheService {
 
   /** その対象の大きさ(siteId が null ならインスタンス全体)。 */
   sizeOf(scope: CacheScope): number {
-    return scopeUsage(this.usage(), scope).usedBytes;
+    return this.usageOf(scope).usedBytes;
+  }
+
+  /** その対象のキャッシュ全体の大きさと、うち PIN の所属を持つ記録の大きさ(詳細設計 §57.11)。 */
+  usageOf(scope: CacheScope): { readonly usedBytes: number; readonly pinnedBytes: number } {
+    return scopeUsage(this.usage(), scope);
   }
 
   /** インスタンス単位・サイト単位の削除。終わったら大きさを読み直す。 */

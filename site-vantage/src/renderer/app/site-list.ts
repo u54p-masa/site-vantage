@@ -11,6 +11,7 @@ import { NoticeService } from '../services/notice.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { NOTICE_SITES, SiteService } from '../services/site.service.ts';
 import { pinStatusText } from './cache-panel.ts';
+import { siteCacheValue } from './info-rows.ts';
 import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
 
 @Component({
@@ -71,7 +72,7 @@ import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
             </span>
           }
           @if (sizeText(s.id); as size) {
-            <span class="size" data-testid="site-cache-size">{{ size }}</span>
+            <span class="size" data-testid="site-cache-size" [title]="sizeTitle(s.id)">{{ size }}</span>
           }
           <button type="button" class="open-btn" data-testid="site-open" [title]="i18n.t('sites.open')" [attr.aria-label]="i18n.t('sites.open')" (click)="open(s)">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5L7 9M11.5 9.5v4h-9v-9h4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
@@ -163,6 +164,15 @@ export class SiteList {
     return instanceId === null ? null : formatCacheSize(this.#cache.sizeOf({ instanceId, siteId }));
   }
 
+  /** 行の大きさのツールチップ: キャッシュ全体とうちダウンロード・普段使い(機能設計 §49.12)。 */
+  protected sizeTitle(siteId: number): string | null {
+    const instanceId = this.instances.selectedId();
+    if (instanceId === null) return null;
+    const u = this.#cache.usageOf({ instanceId, siteId });
+    const value = siteCacheValue(u.usedBytes, u.pinnedBytes, this.#t, formatCacheSize);
+    return value === null ? null : this.i18n.t('cache.download.cacheTitle', { value });
+  }
+
   protected canDelete(siteId: number): boolean {
     const instanceId = this.instances.selectedId();
     return instanceId !== null && this.#cache.sizeOf({ instanceId, siteId }) > 0 && (this.#cache.view()?.deleting ?? null) === null;
@@ -180,7 +190,10 @@ export class SiteList {
     const badge = downloadBadge(pin);
     if (pin === null || badge === null) return null;
     const text = badge.state === 'done' ? (formatCacheSize(totalEstimate(pin)) ?? '') : this.i18n.t(`cache.download.state.${badge.state}`, { percent: badge.percent ?? 0 });
-    return { badge, text, title: pinStatusText(this.#t, pin) };
+    // 完了・差分ありは、印の大きさがダウンロードの大きさであることを先頭の行に添える(機能設計 §49.12)。
+    const status = pinStatusText(this.#t, pin);
+    const title = pin.state === 'done' || pin.state === 'diff' ? `${this.i18n.t('cache.download.sizeTitle', { size: formatCacheSize(totalEstimate(pin)) ?? '0 MB' })}\n${status}` : status;
+    return { badge, text, title };
   }
 
   protected iconText(b: DownloadBadge): string {

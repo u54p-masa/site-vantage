@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { instanceInfoRows, siteInfoRows } from '../../../src/renderer/app/info-rows.ts';
+import { formatDateTime, instanceInfoRows, siteCacheRows, siteCacheValue, siteInfoRows } from '../../../src/renderer/app/info-rows.ts';
+import { LeftInfoService } from '../../../src/renderer/services/left-info.service.ts';
 import { I1, I2, SITE, flush, instanceHarness, siteHarness } from '../services/service-fakes.ts';
 
 const ROOT = join(process.cwd(), 'src/renderer');
@@ -185,8 +186,8 @@ describe('UT-6406 サブパネルの置き場と部品', () => {
   });
 
   it('b サイトの情報とインスタンスの情報は同じ <sv-info-subpanel> を testId site-info・instance-info で使い、サブパネルは値に <testId>-<key> を付ける', () => {
-    expect(read('app/site-info.ts')).toContain('<sv-info-subpanel testId="site-info" [heading]="i18n.t(\'siteInfo.title\')" [rows]="rows()" [note]="note()" [empty]="i18n.t(\'siteInfo.none\')" />');
-    expect(read('app/instance-info.ts')).toContain('<sv-info-subpanel testId="instance-info" [heading]="i18n.t(\'instanceInfo.title\')" [rows]="rows()" [empty]="i18n.t(\'instanceInfo.none\')" />');
+    expect(read('app/site-info.ts')).toContain('<sv-info-subpanel testId="site-info" [collapsible]="true" [(open)]="info.siteOpen" [heading]="i18n.t(\'siteInfo.title\')" [rows]="rows()" [note]="note()" [empty]="i18n.t(\'siteInfo.none\')" />');
+    expect(read('app/instance-info.ts')).toContain('<sv-info-subpanel testId="instance-info" [collapsible]="true" [(open)]="info.instanceOpen" [heading]="i18n.t(\'instanceInfo.title\')" [rows]="rows()" [empty]="i18n.t(\'instanceInfo.none\')" />');
     const sub = tpl(read('app/info-subpanel.ts'));
     for (const s of ['<dl [attr.data-testid]="testId()">', '[attr.data-testid]="testId() + \'-\' + r.key"', "testId() + '-note'", "testId() + '-none'"]) expect(sub).toContain(s);
     for (const p of ['app/site-info.ts', 'app/instance-info.ts']) expect(read(p)).toContain('max-height: 30%');
@@ -206,5 +207,109 @@ describe('UT-6407 辞書', () => {
     expect(flat(ja['instanceInfo'])).toEqual(flat(en['instanceInfo']));
     for (const s of ['loggedOut', 'awaitingApproval', 'exchanging', 'restoring', 'loggedIn']) for (const d of [ja, en]) expect(typeof lookup(d, `instanceInfo.authState.${s}`)).toBe('string');
     for (const d of [ja, en]) expect(lookup(d, 'rightToolbar.section.site')).toBeUndefined();
+  });
+});
+
+describe('UT-6408 サブパネルの開閉', () => {
+  it('a collapsible のとき見出しを開閉のボタンにし、本文は開いているときだけ描く。インスタンスとサイトの情報は LeftInfoService の状態で開閉する', () => {
+    const src = read('app/info-subpanel.ts');
+    const t0 = tpl(src);
+    expect(src).toContain('readonly collapsible = input(false);');
+    expect(src).toContain('readonly open = model(true);');
+    expect(t0).toContain('<button type="button" class="panel-head toggle" [attr.data-testid]="testId() + \'-toggle\'" [attr.aria-expanded]="open()" (click)="toggle()">');
+    expect(t0).toContain("{{ open() ? '▾' : '▸' }}");
+    const body = t0.slice(t0.indexOf('@if (!collapsible() || open())'));
+    expect(body).toContain('<div class="body">');
+    expect(t0.indexOf('@if (!collapsible() || open())')).toBeLessThan(t0.indexOf('<div class="body">'));
+    expect(src).toMatch(/toggle\(\): void \{\s+this\.open\.set\(!this\.open\(\)\);/);
+    expect(read('app/instance-info.ts')).toContain('[collapsible]="true" [(open)]="info.instanceOpen"');
+    expect(read('app/site-info.ts')).toContain('[collapsible]="true" [(open)]="info.siteOpen"');
+  });
+
+  it('b LeftInfoService は既定で両方開いていて、別々に畳める', () => {
+    const s = new LeftInfoService();
+    expect(s.instanceOpen()).toBe(true);
+    expect(s.siteOpen()).toBe(true);
+    s.siteOpen.set(false);
+    expect(s.siteOpen()).toBe(false);
+    expect(s.instanceOpen()).toBe(true);
+  });
+});
+
+/** 大きさの代わり: バイトをそのまま文字にする(0 以下は null)。 */
+const size = (b: number): string | null => (b > 0 ? String(b) : null);
+const pinOf = (o: { state: 'queued' | 'estimating' | 'fetching' | 'checking' | 'done' | 'diff' | 'stopped' | 'shortage'; cloud: number; pano: number; done: number; skipped: number; checkedAt: number | null }) => ({
+  state: o.state,
+  estimateBytes: { cloud: o.cloud, pano: o.pano },
+  progress: { doneBytes: o.done, doneCount: 0, totalCount: 0, cloud: { doneBytes: 0, estimateBytes: 0, doneCount: 0, totalCount: 0 }, pano: { doneBytes: 0, estimateBytes: 0, doneCount: 0, totalCount: 0 } },
+  skipped: o.skipped,
+  checkedAt: o.checkedAt,
+});
+
+describe('UT-6409 サイトの情報のキャッシュの行', () => {
+  it('siteCacheRows は PIN の有無と状態でダウンロードの行を作り、大きさ・取得できず・最後の取得・確認は値があるときだけ足し、キャッシュの行はいつも出す', () => {
+    const kv = (rows: readonly { key: string; value: string }[]) => rows.map((r) => [r.key, r.value]);
+    expect(kv(siteCacheRows({ pin: null, percent: 0, usedBytes: 0, pinnedBytes: 0 }, t, size))).toEqual([
+      ['download', 'siteInfo.downloadNone'],
+      ['cache', 'siteInfo.cacheNone'],
+    ]);
+    const at = new Date(2026, 10, 6, 9, 5).getTime();
+    const done = siteCacheRows({ pin: pinOf({ state: 'done', cloud: 400, pano: 199, done: 599, skipped: 2, checkedAt: at }), percent: 100, usedBytes: 682, pinnedBytes: 599 }, t, size);
+    expect(kv(done)).toEqual([
+      ['download', 'siteInfo.downloadDone'],
+      ['downloadSize', '599'],
+      ['skipped', 'siteInfo.skippedValue{"count":2}'],
+      ['checkedAt', formatDateTime(at)],
+      ['cache', 'siteInfo.cacheSplit{"total":"682","pinned":"599","other":"83"}'],
+    ]);
+    expect(done.map((r) => r.label)).toEqual(['siteInfo.download', 'siteInfo.downloadSize', 'siteInfo.skipped', 'siteInfo.checkedAt', 'siteInfo.cache']);
+    const fetching = siteCacheRows({ pin: pinOf({ state: 'fetching', cloud: 400, pano: 200, done: 240, skipped: 0, checkedAt: null }), percent: 40, usedBytes: 300, pinnedBytes: 240 }, t, size);
+    expect(kv(fetching)).toEqual([
+      ['download', 'cache.download.state.fetching{"percent":40}'],
+      ['downloadSize', 'siteInfo.downloadProgress{"done":"240","total":"600"}'],
+      ['cache', 'siteInfo.cacheSplit{"total":"300","pinned":"240","other":"60"}'],
+    ]);
+    const queued = siteCacheRows({ pin: pinOf({ state: 'queued', cloud: 0, pano: 0, done: 0, skipped: 0, checkedAt: null }), percent: 0, usedBytes: 0, pinnedBytes: 0 }, t, size);
+    expect(kv(queued)).toEqual([
+      ['download', 'cache.download.state.queued{"percent":0}'],
+      ['cache', 'siteInfo.cacheNone'],
+    ]);
+    // 中断で済んだ大きさが 0 なら 0 MB と書く。
+    const stopped = siteCacheRows({ pin: pinOf({ state: 'stopped', cloud: 10, pano: 0, done: 0, skipped: 0, checkedAt: null }), percent: 0, usedBytes: 0, pinnedBytes: 0 }, t, size);
+    expect(stopped[1]!.value).toBe('siteInfo.downloadProgress{"done":"0 MB","total":"10"}');
+  });
+});
+
+describe('UT-6410 キャッシュ全体の値・日時・サイトの情報の並び', () => {
+  it('siteCacheValue・formatDateTime・siteInfoRows の cache の並び', () => {
+    expect(siteCacheValue(0, 0, t, size)).toBeNull();
+    expect(siteCacheValue(500, 0, t, size)).toBe('500');
+    expect(siteCacheValue(599, 599, t, size)).toBe('siteInfo.cacheAllPinned{"total":"599"}');
+    expect(siteCacheValue(682, 599, t, size)).toBe('siteInfo.cacheSplit{"total":"682","pinned":"599","other":"83"}');
+    expect(siteCacheValue(10, 20, t, size)).toBe('siteInfo.cacheAllPinned{"total":"10"}');
+    expect(formatDateTime(new Date(2026, 10, 6, 9, 5).getTime())).toBe('2026-11-06 09:05');
+    const site = { id: 101, name: 'Alpha', description: 'd' };
+    const cache = [{ key: 'cache', label: 'L', value: 'V' }];
+    expect(siteInfoRows(site, null, t, cache)?.map((r) => r.key)).toEqual(['name', 'description', 'id', 'cache']);
+    expect(siteInfoRows(site, { shown: 1, total: 1, points: 1, size: null }, t, cache)?.map((r) => r.key)).toEqual(['name', 'description', 'id', 'datasets', 'points', 'extent', 'cache']);
+  });
+});
+
+describe('UT-6411 サイトの情報のキャッシュの配線と辞書', () => {
+  it('a site-info.ts は接続しているインスタンスの PIN と usageOf からキャッシュの行を作る。usageOf は scopeUsage', () => {
+    const src = read('app/site-info.ts');
+    for (const s of ['siteCacheRows(', 'this.#cache.pinOf(instanceId, site.id)', 'this.#cache.usageOf({ instanceId, siteId: site.id })', 'donePercent(pin)', 'formatCacheSize', 'this.#instances.selectedId()']) expect(src).toContain(s);
+    expect(src).toContain('siteInfoRows(this.#site.pickedSite(), open, this.#t, this.#cacheRows())');
+    const cache = read('services/cache.service.ts');
+    expect(cache).toMatch(/usageOf\(scope: CacheScope\): \{ readonly usedBytes: number; readonly pinnedBytes: number \} \{\s+return scopeUsage\(this\.usage\(\), scope\);/);
+    expect(cache).toMatch(/sizeOf\(scope: CacheScope\): number \{\s+return this\.usageOf\(scope\)\.usedBytes;/);
+  });
+
+  it('b siteInfo のキャッシュの文言は ja と en の両方にある', () => {
+    const ja = dict('ja');
+    const en = dict('en');
+    for (const k of ['download', 'downloadNone', 'downloadDone', 'downloadSize', 'downloadProgress', 'skipped', 'skippedValue', 'checkedAt', 'cache', 'cacheNone', 'cacheSplit', 'cacheAllPinned']) for (const d of [ja, en]) expect(typeof lookup(d, `siteInfo.${k}`), k).toBe('string');
+    expect(lookup(ja, 'siteInfo.cacheSplit')).toBe('{total}(うちダウンロード {pinned}・普段使い {other})');
+    expect(lookup(ja, 'siteInfo.downloadNone')).toBe('ダウンロードしていません');
   });
 });

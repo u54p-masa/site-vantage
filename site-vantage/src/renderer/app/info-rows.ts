@@ -1,5 +1,6 @@
 // 左パネルの情報のサブパネルの行(機能設計 §57.4、詳細設計 §57.4)。Angular に依存しない。
 import type { AuthView, InstanceView, SiteView } from '../../shared/bridge-api.ts';
+import type { PinView } from '../../shared/cache-api.ts';
 
 /** サブパネルの 1 行(項目名と値)。 */
 export interface InfoRow {
@@ -20,21 +21,72 @@ export interface OpenSiteStats {
   readonly size: readonly [number, number, number] | null;
 }
 
-/** サイトの情報の行。選んでいなければ null。open が null(選んだサイトが開いていない)ならデータセット・点数・範囲を出さない。 */
-export function siteInfoRows(site: SiteView | null, open: OpenSiteStats | null, t: Translate): readonly InfoRow[] | null {
+/** サイトの情報の行。選んでいなければ null。open が null(選んだサイトが開いていない)ならデータセット・点数・範囲を出さない。cache(キャッシュの行。詳細設計 §57.11)は最後に並べる。 */
+export function siteInfoRows(site: SiteView | null, open: OpenSiteStats | null, t: Translate, cache: readonly InfoRow[] = []): readonly InfoRow[] | null {
   if (site === null) return null;
   const rows: InfoRow[] = [
     { key: 'name', label: t('siteInfo.name'), value: site.name },
     { key: 'description', label: t('siteInfo.description'), value: site.description },
     { key: 'id', label: t('siteInfo.id'), value: String(site.id) },
   ];
-  if (open === null) return rows;
+  if (open === null) return [...rows, ...cache];
   const size = open.size;
   rows.push(
     { key: 'datasets', label: t('siteInfo.datasets'), value: t('siteInfo.datasetsValue', { shown: open.shown, total: open.total }) },
     { key: 'points', label: t('siteInfo.points'), value: open.points.toLocaleString() },
     { key: 'extent', label: t('siteInfo.extent'), value: size === null ? '' : t('siteInfo.extentValue', { x: size[0].toFixed(1), y: size[1].toFixed(1), z: size[2].toFixed(1) }) },
+    ...cache,
   );
+  return rows;
+}
+
+/** 大きさの書き方(formatCacheSize を渡す。0 以下は null)。 */
+export type SizeFormat = (bytes: number) => string | null;
+
+/** サイトのキャッシュの状況(詳細設計 §57.11)。pin は接続しているインスタンスのそのサイトの PIN(無ければ null)。 */
+export interface SiteCacheInfo {
+  readonly pin: Pick<PinView, 'state' | 'estimateBytes' | 'progress' | 'skipped' | 'checkedAt'> | null;
+  /** 取得の割合(donePercent。PIN が無ければ 0)。 */
+  readonly percent: number;
+  /** そのサイトのキャッシュ全体の大きさ。 */
+  readonly usedBytes: number;
+  /** うち PIN の所属を持つ記録の大きさ。 */
+  readonly pinnedBytes: number;
+}
+
+/** 手元の時刻の YYYY-MM-DD HH:mm。 */
+export function formatDateTime(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** キャッシュ全体の大きさと内訳(機能設計 §49.12・§57.8)。0 なら null。 */
+export function siteCacheValue(usedBytes: number, pinnedBytes: number, t: Translate, size: SizeFormat): string | null {
+  const total = size(usedBytes);
+  if (total === null) return null;
+  if (!(pinnedBytes > 0)) return total;
+  const other = usedBytes - pinnedBytes;
+  if (!(other > 0)) return t('siteInfo.cacheAllPinned', { total });
+  return t('siteInfo.cacheSplit', { total, pinned: size(pinnedBytes) ?? '0 MB', other: size(other) ?? '0 MB' });
+}
+
+/** サイトの情報のキャッシュの行(機能設計 §57.8、詳細設計 §57.11)。 */
+export function siteCacheRows(info: SiteCacheInfo, t: Translate, size: SizeFormat): readonly InfoRow[] {
+  const { pin } = info;
+  const sz = (b: number): string => size(b) ?? '0 MB';
+  const state = pin === null ? t('siteInfo.downloadNone') : pin.state === 'done' ? t('siteInfo.downloadDone') : t(`cache.download.state.${pin.state}`, { percent: info.percent });
+  const rows: InfoRow[] = [{ key: 'download', label: t('siteInfo.download'), value: state }];
+  if (pin !== null) {
+    const estimate = pin.estimateBytes.cloud + pin.estimateBytes.pano;
+    if (estimate > 0) {
+      const finished = pin.state === 'done' || pin.state === 'diff';
+      rows.push({ key: 'downloadSize', label: t('siteInfo.downloadSize'), value: finished ? sz(estimate) : t('siteInfo.downloadProgress', { done: sz(pin.progress.doneBytes), total: sz(estimate) }) });
+    }
+    if (pin.skipped > 0) rows.push({ key: 'skipped', label: t('siteInfo.skipped'), value: t('siteInfo.skippedValue', { count: pin.skipped }) });
+    if (pin.checkedAt !== null) rows.push({ key: 'checkedAt', label: t('siteInfo.checkedAt'), value: formatDateTime(pin.checkedAt) });
+  }
+  rows.push({ key: 'cache', label: t('siteInfo.cache'), value: siteCacheValue(info.usedBytes, info.pinnedBytes, t, size) ?? t('siteInfo.cacheNone') });
   return rows;
 }
 
