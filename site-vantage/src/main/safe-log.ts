@@ -25,6 +25,8 @@ export type LogEvent =
   | 'pinFailed'
   | 'volumeIndexReset'
   | 'volumeWriteFailed'
+  | 'physicsIndexReadFailed'
+  | 'physicsIndexWriteFailed'
   | 'storageFailed';
 
 export interface LogFields {

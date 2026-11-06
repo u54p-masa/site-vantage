@@ -1,6 +1,6 @@
 // model3d-layer.ts(詳細設計 §14.6.1・§14.6.2・§14.6.4、機能設計 §13.18)。WebGL の無い Node で three のオブジェクトだけを作る。
 import { describe, expect, it, vi } from 'vitest';
-import { BoxGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, Scene, Texture, type Material } from 'three';
+import { BoxGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, Points, PointsMaterial, Scene, Texture, type Material } from 'three';
 import { IfcLoader } from '../../../../src/renderer/view/model3d/ifc-loader.ts';
 import type { ResolvedLoadCorrections } from '../../../../src/renderer/view/model3d/load-corrections.ts';
 import {
@@ -253,5 +253,122 @@ describe('model3d-layer', () => {
     layer.remove('M');
     expect(changed).toHaveBeenCalledTimes(6);
     expect(layer.bounds()).toBeNull();
+  });
+});
+
+describe('UT-7043 setPhysicsTint は hit を赤・outside を灰色の半透明の上掛けにして材質を書き換えず、null・clear・remove で外し、edge では出さない(詳細設計 §65.13)', () => {
+  const tintIn = (layer: Model3dLayer, id: string): Mesh[] => {
+    const out: Mesh[] = [];
+    layer.get(id)?.helpers.traverse((o) => {
+      if (o.name === 'sv-model3d-physics-tint') out.push(o as Mesh);
+    });
+    return out;
+  };
+  const setup = () => {
+    const e = engine();
+    const layer = new Model3dLayer(e.port);
+    const material = new MeshStandardMaterial({ color: 0x3366cc });
+    const content = boxContent(2, material);
+    layer.add('m', content, NO_CORRECTION, pose(0));
+    return { e, layer, material, mesh: content.children[0] as Mesh };
+  };
+  it('a. hit は同じジオメトリの上掛けで #ff0000・0.35・transparent・depthWrite 偽・polygonOffset、材質はそのまま、拾わない', () => {
+    const { e, layer, material, mesh } = setup();
+    layer.setPhysicsTint('m', 'hit');
+    e.frame();
+    const [over] = tintIn(layer, 'm');
+    expect(over).toBeDefined();
+    expect(over!.geometry).toBe(mesh.geometry);
+    const m = over!.material as MeshBasicMaterial;
+    expect(m.color.getHex()).toBe(0xff0000);
+    expect(m).toMatchObject({ opacity: 0.35, transparent: true, depthWrite: false, polygonOffset: true });
+    expect(material.color.getHex()).toBe(0x3366cc);
+    expect(layer.pickTargets().flatMap((t) => t.meshes)).not.toContain(over);
+    expect(over!.matrix.equals(mesh.matrixWorld)).toBe(true);
+  });
+  it('b. outside は #808080・0.35', () => {
+    const { layer } = setup();
+    layer.setPhysicsTint('m', 'outside');
+    const m = tintIn(layer, 'm')[0]!.material as MeshBasicMaterial;
+    expect([m.color.getHex(), m.opacity]).toEqual([0x808080, 0.35]);
+  });
+  it('c. edge では上掛けを出さない(呼び手が null を渡す)', () => {
+    const { layer } = setup();
+    layer.setPhysicsTint('m', null);
+    expect(tintIn(layer, 'm')).toEqual([]);
+    expect(layer.physicsTint('m')).toBeNull();
+  });
+  it('d. 透過を入れて hit、null で透過の不透明度を保ったまま外れる', () => {
+    const { layer, material } = setup();
+    layer.setTransparent('m', true);
+    layer.setPhysicsTint('m', 'hit');
+    layer.setPhysicsTint('m', null);
+    expect(tintIn(layer, 'm')).toEqual([]);
+    expect(material.opacity).toBe(TRANSPARENT_OPACITY);
+  });
+  it('e. clear・remove で外れる', () => {
+    const a = setup();
+    a.layer.setPhysicsTint('m', 'hit');
+    a.layer.clear();
+    expect(a.layer.physicsTint('m')).toBeNull();
+    const b = setup();
+    b.layer.setPhysicsTint('m', 'hit');
+    const over = tintIn(b.layer, 'm')[0]!;
+    b.layer.remove('m');
+    expect(over.parent).toBeNull();
+    // 共有の材質は解放せず、次の上掛けにも使える
+    const c = setup();
+    c.layer.setPhysicsTint('m', 'hit');
+    expect(tintIn(c.layer, 'm')[0]!.material).toBe(over.material);
+  });
+});
+
+describe('UT-7044 接触点の組は根の直下に橙・6 px で置かれて拾わず、差し替えと null で解放し、shapeRevision は載せたときと補正で増える(詳細設計 §65.13)', () => {
+  const contactsIn = (layer: Model3dLayer) => layer.root.children.filter((c) => c.name === 'sv-model3d-physics-contacts');
+  it('a. 根の直下の Points・位置・色・大きさ・深度・描く順・拾わない・数', () => {
+    const e = engine();
+    const layer = new Model3dLayer(e.port);
+    layer.setPhysicsContacts([5, 6, 7], new Float32Array(9));
+    const [p] = contactsIn(layer) as Points[];
+    expect(p).toBeDefined();
+    expect(p!.position.toArray()).toEqual([5, 6, 7]);
+    const m = p!.material as PointsMaterial;
+    expect(m.color.getHex()).toBe(0xff8c00);
+    expect(m).toMatchObject({ size: 6, sizeAttenuation: false, depthTest: false });
+    expect(p!.renderOrder).toBe(1100);
+    expect(p!.parent).toBe(layer.root);
+    expect(layer.pickTargets()).toEqual([]);
+    expect(layer.bounds()).toBeNull();
+    expect(layer.physicsContactCount()).toBe(3);
+  });
+  it('b. 差し替えで前の組のジオメトリを解放する', () => {
+    const layer = new Model3dLayer(engine().port);
+    layer.setPhysicsContacts([0, 0, 0], new Float32Array(9));
+    const old = (contactsIn(layer)[0] as Points).geometry;
+    const disposed = vi.fn();
+    old.addEventListener('dispose', disposed);
+    layer.setPhysicsContacts([0, 0, 0], new Float32Array(6));
+    expect(disposed).toHaveBeenCalled();
+    expect(layer.physicsContactCount()).toBe(2);
+  });
+  it('c. null と空の組は置かない', () => {
+    const layer = new Model3dLayer(engine().port);
+    layer.setPhysicsContacts([0, 0, 0], new Float32Array(3));
+    layer.setPhysicsContacts(null, null);
+    expect(contactsIn(layer)).toEqual([]);
+    layer.setPhysicsContacts([0, 0, 0], new Float32Array(0));
+    expect(layer.physicsContactCount()).toBe(0);
+  });
+  it('d. shapeRevision は載せたときと補正で増え、位置では変わらない', () => {
+    const layer = new Model3dLayer(engine().port);
+    layer.add('m', boxContent(), NO_CORRECTION, pose(0));
+    const r1 = layer.shapeRevision('m')!;
+    layer.setCorrections('m', { leftToRight: true, upCorrection: 'none', originCorrection: 'none' });
+    const r2 = layer.shapeRevision('m')!;
+    expect(r2).toBeGreaterThan(r1);
+    layer.setPose('m', pose(3));
+    expect(layer.shapeRevision('m')).toBe(r2);
+    layer.add('m', boxContent(), NO_CORRECTION, pose(0));
+    expect(layer.shapeRevision('m')!).toBeGreaterThan(r2);
   });
 });

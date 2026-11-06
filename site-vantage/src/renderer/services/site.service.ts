@@ -1,5 +1,6 @@
 // サイトの選択・セッションの世代・データセットの表示の状態(詳細設計 §4.2・§5.7)。古いサイトの応答は世代で捨てる。
 // bridge.service.ts と node-decoder.service.ts を NodeLoader でつなぎ、CloudView は Angular も IPC も知らない。
+import type { PhysicsKeyCloud } from '../../shared/model-physics.ts';
 import { datasetColorMap } from '../../shared/cloud-display.ts';
 import { computed, signal } from '@angular/core';
 import type { ConnectivityChanged, DatasetOpened, InstanceView, OfflineReason, SiteView } from '../../shared/bridge-api.ts';
@@ -229,6 +230,19 @@ export class SiteService {
       if (!row.visible || p === undefined) continue;
       const m = p.opened.metadata;
       out.push({ id: row.id, name: row.label, tree: p.tree, rootBox: m.boundingBox, matrix: p.opened.matrix, attributes: m.attributes, scale: m.scale, offset: m.offset, colorDivisor: m.colorDivisor, pointBytes: pointBytes(m.attributes) });
+    }
+    return out;
+  }
+
+  /** 簡易物理の索引のキャッシュの鍵の補助の指紋(volumeSources と同じ順の、表示していて準備の済んだデータセット。詳細設計 §65.5.1)。 */
+  physicsClouds(): PhysicsKeyCloud[] {
+    const prepared = this.#prepared();
+    const out: PhysicsKeyCloud[] = [];
+    for (const row of this.datasets()) {
+      const p = prepared.get(row.id);
+      if (!row.visible || p === undefined) continue;
+      const m = p.opened.metadata;
+      out.push({ datasetId: row.id, points: m.points, boundingBox: { min: [...m.boundingBox.min], max: [...m.boundingBox.max] }, firstChunkSize: m.firstChunkSize, matrix: [...p.opened.matrix], visibilityFirstChunkSize: p.opened.visibility?.firstChunkSize ?? null });
     }
     return out;
   }

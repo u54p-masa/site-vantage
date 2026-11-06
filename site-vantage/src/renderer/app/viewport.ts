@@ -62,6 +62,9 @@ import { AMBIENT_LIGHT_NAME, DIRECTIONAL_LIGHT_NAME, Model3dLayer } from '../vie
 import { judgeOcctResultJson, OCCT_SOURCE_VERSION_FIELD, buildOcctGroup, serializeOcctResult } from '../view/model3d/occt-result-json.ts';
 import type { OcctReadResult } from '../view/model3d/occt.worker.ts';
 import type { PickHit } from '../view/pick.ts';
+import { fitPlaneAt } from '../view/model3d/plane-fit.ts';
+import type { DropHint } from '../physics/surface-normal.ts';
+import { ModelPhysicsService } from '../services/model-physics.service.ts';
 import { clampPointSize } from '../view/point-size.ts';
 import { SiteViewController, type PoiPointerEvent } from '../view/site-view-controller.ts';
 import { ViewEngine } from '../view/view-engine.ts';
@@ -604,6 +607,8 @@ export class Viewport implements OnDestroy {
   private readonly markCanvas = viewChild.required<ElementRef<HTMLCanvasElement>>('markCanvas');
   #overlay: MeasureOverlay | null = null;
   readonly #scene = inject(Model3dSceneService);
+  /** 3D モデルの簡易物理(詳細設計 §65.15)。 */
+  readonly #physics = inject(ModelPhysicsService, { optional: true });
   readonly #busy = inject(Model3dBusyService);
   readonly #storage = inject(Model3dStorageService);
   readonly #library = inject(LibraryCatalogService);
@@ -623,6 +628,8 @@ export class Viewport implements OnDestroy {
   #modelLayer: Model3dLayer | null = null;
   /** ファイルの選択を開いたときの初期位置。 */
   #pickPosition: Point3 | null = null;
+  /** ファイルを選ぶ間の簡易物理の手がかり。 */
+  #pickHint: DropHint | undefined = undefined;
   readonly #off: (() => void)[] = [];
 
   /** 3D モデルを置けるか(サイトを開いていて、保存先が使えて配置に書ける。機能設計 §13.11.1)。 */
@@ -1528,8 +1535,10 @@ export class Viewport implements OnDestroy {
     this.#bimController = bc;
     bim.attachReader(controller.view);
     bim.attachView(bc);
+    const physics = this.#physics;
     const m3d = new Model3dController({
       bim: bc,
+      ...(physics === null ? {} : { physics }),
       site: controller,
       layer,
       scene: this.#scene,
@@ -1600,18 +1609,30 @@ export class Viewport implements OnDestroy {
       }
       return;
     }
+    // 簡易物理の手がかり(当たりの点・源・法線・視線の向き)。「原点を合わせて読込」には添えない(詳細設計 §65.15.1)。
+    const hint = m.hit === null ? undefined : this.#dropHint(m.x, m.y, m.hit);
     if (item === 'load') {
       if (point === null) return;
-      this.#openFilePicker(point);
+      this.#openFilePicker(point, hint);
     } else if (item === 'loadAtOrigin') {
       this.#openFilePicker({ x: 0, y: 0, z: 0 });
     } else {
-      this.#placeFromLibrary(this.#library.selectedId(), point);
+      this.#placeFromLibrary(this.#library.selectedId(), point, hint);
     }
   }
 
-  #openFilePicker(position: Point3): void {
+  /** 配置のクリックの当たりを落とす手がかりにする。点群の当たりの法線は再配置の選択面に合わせると同じ fitPlaneAt で求める(詳細設計 §65.8)。 */
+  #dropHint(x: number, y: number, hit: PickHit): DropHint | undefined {
+    const controller = this.controller();
+    const query = controller?.pickQuery(x, y) ?? null;
+    if (controller === null || query === null) return undefined;
+    const normal = hit.source === 'mesh' ? (hit.normal ?? null) : fitPlaneAt(controller.view.drawnNodes(), query, hit.point).normal;
+    return { point: hit.point, source: hit.source, normal, view: query.ray.direction };
+  }
+
+  #openFilePicker(position: Point3, hint?: DropHint): void {
     this.#pickPosition = position;
+    this.#pickHint = hint;
     this.fileInput().nativeElement.click();
   }
 
@@ -1620,18 +1641,20 @@ export class Viewport implements OnDestroy {
     const file = el.files?.[0];
     el.value = '';
     const position = this.#pickPosition;
+    const hint = this.#pickHint;
     this.#pickPosition = null;
+    this.#pickHint = undefined;
     if (file === undefined || position === null) return;
     const rejected = rejectPickedModelFile(file);
     if (rejected !== null) {
       this.#notices.report(NOTICE_VIEW, rejected, 1);
       return;
     }
-    this.placeRequest.set({ type: 'local', file, position });
+    this.placeRequest.set({ type: 'local', file, position, ...(hint === undefined ? {} : { hint }) });
   }
 
   /** ライブラリのアイテムを置く。選んでいない・見つからないときは警告して終える(REQ-102)。点が無ければ点もモデルも無い旨を知らせる。 */
-  #placeFromLibrary(itemId: string | null, point: Point3 | null): void {
+  #placeFromLibrary(itemId: string | null, point: Point3 | null, hint?: DropHint): void {
     const item = itemId === null ? null : (this.#library.items().find((i) => i.id === itemId) ?? null);
     if (item === null) {
       this.#notices.report(NOTICE_VIEW, 'noLibraryItem', 1);
@@ -1641,7 +1664,7 @@ export class Viewport implements OnDestroy {
       this.#notices.report(NOTICE_VIEW, 'noTarget', 1);
       return;
     }
-    this.placeRequest.set({ type: 'library', item, position: point });
+    this.placeRequest.set({ type: 'library', item, position: point, ...(hint === undefined ? {} : { hint }) });
   }
 
   // ---- ドロップ(機能設計 §13.11.2) ----
@@ -1657,8 +1680,10 @@ export class Viewport implements OnDestroy {
     if (!this.canPlace() || id === '') return;
     e.preventDefault();
     const rect = this.canvas().nativeElement.getBoundingClientRect();
-    const hit = this.controller()?.pickAt(e.clientX - rect.left, e.clientY - rect.top) ?? null;
-    this.#placeFromLibrary(id, hit === null ? null : { x: hit.point[0], y: hit.point[1], z: hit.point[2] });
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const hit = this.controller()?.pickAt(x, y) ?? null;
+    this.#placeFromLibrary(id, hit === null ? null : { x: hit.point[0], y: hit.point[1], z: hit.point[2] }, hit === null ? undefined : this.#dropHint(x, y, hit));
   }
 
   // ---- 試験の口(詳細設計 §14.10) ----

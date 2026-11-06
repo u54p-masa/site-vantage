@@ -1,0 +1,135 @@
+// 簡易物理の worker との受け渡しと 1 通の処理 handlePhysicsMessage(詳細設計 §65.1・§65.4.2)。入口(physics.worker.ts)は処理を呼ぶだけ。
+// どの通も世代を持ち、今の世代(最後の begin)と違う通は捨てる。cancel はその世代を捨てる。途中の進み具合は返さない(§65.4.1)。
+import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
+import type { CropBox } from '../../shared/crop.ts';
+import type { Vec3 } from '../../shared/node-box.ts';
+import type { HideShape } from '../view/hide-volume.ts';
+import { IndexBuilder } from './index-build.ts';
+import type { IndexGrid } from './occupancy-index.ts';
+
+export interface PhysicsBegin {
+  readonly type: 'begin';
+  readonly generation: number;
+  /** 原点 o(サイト座標)= 箱の中心。 */
+  readonly origin: Vec3;
+  readonly box: CropBox;
+  readonly margin: number;
+  readonly cell: number;
+  readonly voxel: number;
+  readonly occupancyMin: number;
+  /** データセットの ID(10 進の文字列)→ データセット座標からサイト座標への行列 12 項。 */
+  readonly matrices: Readonly<Record<string, AffineMatrix12>>;
+  /** 入っているスペースクリアの立体の形(サイト座標)。 */
+  readonly hide: readonly HideShape[];
+  readonly tableLimitBytes: number;
+  /** 代表点の数の上限。 */
+  readonly pointsMax: number;
+}
+
+export interface PhysicsNode {
+  readonly type: 'node';
+  readonly generation: number;
+  readonly dataset: number;
+  /** ノードの箱の最小の角(データセット座標・倍精度)。 */
+  readonly nodeMin: Vec3;
+  readonly points: number;
+  /** ノードの最小の角からの単精度の x, y, z の繰り返し(transfer)。 */
+  readonly positions: Float32Array;
+}
+
+export interface PhysicsFinish {
+  readonly type: 'finish';
+  readonly generation: number;
+}
+
+export interface PhysicsCancel {
+  readonly type: 'cancel';
+  readonly generation: number;
+}
+
+export type PhysicsRequest = PhysicsBegin | PhysicsNode | PhysicsFinish | PhysicsCancel;
+
+export interface PhysicsDone {
+  readonly type: 'done';
+  readonly generation: number;
+  readonly grid: IndexGrid;
+  /** transfer。 */
+  readonly cellStart: Uint32Array;
+  /** transfer。 */
+  readonly positions: Float32Array;
+  /** 範囲の中で足した点の数。 */
+  readonly points: number;
+}
+
+export interface PhysicsFailure {
+  readonly type: 'failure';
+  readonly generation: number;
+  readonly reason: 'invalid' | 'memory' | 'tooMany';
+}
+
+export type PhysicsResponse = PhysicsDone | PhysicsFailure;
+
+export type PhysicsPost = (message: PhysicsResponse, transfer: ArrayBuffer[]) => void;
+
+/** worker の中の状態(世代ごとに begin で作り直す)。 */
+export interface PhysicsWorkerState {
+  generation: number | null;
+  builder: IndexBuilder | null;
+  pointsMax: number;
+  /** 表が上限に達した(以後の node を捨て、finish に memory を返す)。 */
+  memory: boolean;
+  /** failure を返した後は通を受けない。 */
+  failed: boolean;
+}
+
+export function newPhysicsWorkerState(): PhysicsWorkerState {
+  return { generation: null, builder: null, pointsMax: 0, memory: false, failed: false };
+}
+
+function fail(state: PhysicsWorkerState, post: PhysicsPost, reason: PhysicsFailure['reason']): void {
+  state.failed = true;
+  state.builder = null;
+  post({ type: 'failure', generation: state.generation ?? -1, reason }, []);
+}
+
+/** 1 通の処理。世代の違う通は捨てる。begin は世代を替えて状態を作り直す。 */
+export function handlePhysicsMessage(state: PhysicsWorkerState, message: PhysicsRequest, post: PhysicsPost): void {
+  if (message.type === 'begin') {
+    Object.assign(state, newPhysicsWorkerState(), { generation: message.generation, pointsMax: message.pointsMax });
+    try {
+      state.builder = new IndexBuilder(message);
+    } catch {
+      fail(state, post, 'invalid');
+      return;
+    }
+    state.memory = state.builder.memory;
+    return;
+  }
+  if (message.generation !== state.generation || state.failed) return;
+  switch (message.type) {
+    case 'cancel':
+      Object.assign(state, newPhysicsWorkerState());
+      return;
+    case 'node': {
+      if (state.memory || state.builder === null) return;
+      const r = state.builder.addNode(message.dataset, message.nodeMin, message.positions, message.points);
+      if (r === 'invalid') fail(state, post, 'invalid');
+      else if (r === 'memory') state.memory = true;
+      return;
+    }
+    case 'finish': {
+      const builder = state.builder;
+      if (builder === null) return;
+      state.builder = null;
+      const r = builder.finish(state.pointsMax);
+      if (!r.ok) {
+        fail(state, post, r.reason);
+        return;
+      }
+      const { grid, cellStart, positions, points } = r.index;
+      state.generation = null;
+      post({ type: 'done', generation: message.generation, grid, cellStart, positions, points }, [cellStart.buffer as ArrayBuffer, positions.buffer as ArrayBuffer]);
+      return;
+    }
+  }
+}

@@ -2,6 +2,7 @@
 // 見出し(題・検索窓・更新・設定)・保存バー・アイコンのコマンドバー・一覧の帯・行。選んでいるあいだは一覧の下に操作パネル(競合の下書きならその窓)。
 // 見た目は MM の同じ class の CSS を写す(色は共通のトークン、MM が固定の色で書く帯と保存バーは同じ値)。無効のボタンは aria-disabled で表し、押下はハンドラの先頭で捨てる。
 // 一覧は残りの高さ(最小 160 px)、操作パネルは内容の高さで、パネルの高さの 60% を超えたら中でスクロールする。
+import { ModelPhysicsPanel } from './model-physics-panel.ts';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { I18nService } from '../../services/i18n.service.ts';
 import { FILE_NAME_ATTRIBUTE } from '../../services/model-load.service.ts';
@@ -30,7 +31,7 @@ const SORT_ICONS = { default: 'sortDefault', asc: 'sortAsc', desc: 'sortDesc' } 
 @Component({
   selector: 'sv-model3d-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Model3dRow, Model3dOpsHost, Model3dSettingsPanel, LoadErrorDialog, PlaceDialog, Model3dIcon],
+  imports: [Model3dRow, Model3dOpsHost, Model3dSettingsPanel, LoadErrorDialog, PlaceDialog, Model3dIcon, ModelPhysicsPanel],
   template: `
     <div class="panel-head m3d-head" data-testid="model3d-panel-head">
       <span class="head-title">{{ i18n.t('model3d.panel.title') }}</span>
@@ -127,6 +128,8 @@ const SORT_ICONS = { default: 'sortDefault', asc: 'sortAsc', desc: 'sortDesc' } 
         }
       </div>
     }
+    <!-- 簡易物理(機能設計 §65.4): 選んだモデルに依らない節なので、操作パネルの宿の外で区画の最下部に置く -->
+    <sv-model-physics-panel />
     @if (errorRow(); as e) {
       <sv-load-error-dialog [row]="e" (closed)="errorRow.set(null)" />
     }

@@ -25,6 +25,7 @@ import type { BufferAttribute, InterleavedBufferAttribute, Material, Object3D, S
 import type { Box3 as SiteBox } from '../../../shared/node-box.ts';
 import type { ViewEngine } from '../view-engine.ts';
 import { createCollisionPoints } from './collision-points.ts';
+import { type PhysicsTint, createPhysicsContacts, createTintMesh } from './physics-marks.ts';
 import type { ResolvedLoadCorrections } from './load-corrections.ts';
 import { normalizeOriginCorrection, type OriginCorrection } from './origin-correction.ts';
 
@@ -383,7 +384,14 @@ interface EntryState extends Model3dEntry {
   readonly originalOpacity: Map<Material, number>;
   readonly originalDepthWrite: Map<Material, boolean>;
   readonly originalTransparent: Map<Material, boolean>;
+  /** 簡易物理の上掛け(詳細設計 §65.13)。 */
+  tint: { readonly kind: PhysicsTint; readonly meshes: { readonly mesh: Mesh; readonly over: Mesh }[] } | null;
+  /** 形の版(載せたとき・補正を替えたときに増やす)。 */
+  shapeRevision: number;
 }
+
+/** 形の版の通し番号(同じ ID を載せ直しても前と違う版になる)。 */
+let shapeRevisionSeq = 0;
 
 /** シーンごとの生きている層(同じシーンに 2 つ目を作ったら 1 つ目を捨てる)。 */
 const liveLayers = new WeakMap<Scene, Model3dLayer>();
@@ -407,6 +415,8 @@ export class Model3dLayer {
   /** 干渉した点の組と、その表示。 */
   #collision: Points | null = null;
   #collisionVisible = true;
+  /** 簡易物理の接触点の組(詳細設計 §65.13)。 */
+  #physicsContacts: Points | null = null;
 
   constructor(engine: Model3dLayerEngine) {
     this.#engine = engine;
@@ -468,6 +478,8 @@ export class Model3dLayer {
       originalOpacity: new Map(),
       originalDepthWrite: new Map(),
       originalTransparent: new Map(),
+      tint: null,
+      shapeRevision: ++shapeRevisionSeq,
     };
     this.#entries.set(id, entry);
     entry.localBox = this.#computeLocalBox(entry);
@@ -579,12 +591,70 @@ export class Model3dLayer {
     return this.#collision !== null && this.#collision.visible;
   }
 
+  /** 簡易物理の上掛け(hit は赤・outside は灰色の半透明、null で外す)。中身の材質は書き換えない(詳細設計 §65.13)。 */
+  setPhysicsTint(id: string, tint: PhysicsTint | null): void {
+    const entry = this.#entries.get(id);
+    if (!entry || (entry.tint?.kind ?? null) === tint) return;
+    this.#removeTint(entry);
+    if (tint !== null) {
+      const meshes = meshesOf(entry.content).map((mesh) => ({ mesh, over: createTintMesh(mesh, tint) }));
+      for (const { over } of meshes) entry.helpers.add(over);
+      entry.tint = { kind: tint, meshes };
+    }
+    this.syncHelpers();
+    this.#engine.requestRender();
+  }
+
+  /** 今の上掛け(無ければ null)。 */
+  physicsTint(id: string): PhysicsTint | null {
+    return this.#entries.get(id)?.tint?.kind ?? null;
+  }
+
+  /** 上掛けを外す(ジオメトリは中身のもの、材質は共有なので解放しない)。 */
+  #removeTint(entry: EntryState): void {
+    if (entry.tint === null) return;
+    for (const { over } of entry.tint.meshes) over.removeFromParent();
+    entry.tint = null;
+  }
+
+  /** 簡易物理の接触点の組を差し替える(null か空なら置かない)。層の根の直下(models の外)に置く。 */
+  setPhysicsContacts(origin: readonly [number, number, number] | null, positions: Float32Array | null): void {
+    if (this.#physicsContacts !== null) {
+      this.#physicsContacts.removeFromParent();
+      disposeThreeResources(this.#physicsContacts);
+      this.#physicsContacts = null;
+    }
+    if (origin !== null && positions !== null && positions.length > 0) {
+      this.#physicsContacts = createPhysicsContacts(origin, positions);
+      this.root.add(this.#physicsContacts);
+    }
+    this.#engine.requestRender();
+  }
+
+  /** 置いている接触点の数。 */
+  physicsContactCount(): number {
+    return this.#physicsContacts?.geometry.getAttribute('position').count ?? 0;
+  }
+
+  /** 外側の変形(サイト座標の位置・姿勢・尺度。無ければ null。簡易物理が読む)。 */
+  pose(id: string): { readonly position: readonly [number, number, number]; readonly quaternion: readonly [number, number, number, number]; readonly scale: readonly [number, number, number] } | null {
+    const o = this.#entries.get(id)?.outer;
+    if (o === undefined) return null;
+    return { position: [o.position.x, o.position.y, o.position.z], quaternion: [o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w], scale: [o.scale.x, o.scale.y, o.scale.z] };
+  }
+
+  /** 形の版(載せたとき・補正を替えたときに増える。無ければ null)。 */
+  shapeRevision(id: string): number | null {
+    return this.#entries.get(id)?.shapeRevision ?? null;
+  }
+
   /** 補正を当て直す(属性編集の保存で補正が変わったとき)。 */
   setCorrections(id: string, corrections: ResolvedLoadCorrections): void {
     const entry = this.#entries.get(id);
     if (!entry) return;
     applyResolvedLoadCorrections(entry.correction, corrections);
     entry.localBox = this.#computeLocalBox(entry);
+    entry.shapeRevision = ++shapeRevisionSeq;
     this.#refreshBoxes(entry);
     this.#emitBoundsChanged();
   }
@@ -739,6 +809,7 @@ export class Model3dLayer {
       entry.outer.matrixWorld.decompose(position, quaternion, scale);
       entry.pose.matrix.compose(position, quaternion, new Vector3(1, 1, 1));
       if (entry.edgesShown) for (const { mesh, line } of entry.edges) line.matrix.copy(mesh.matrixWorld);
+      if (entry.tint !== null) for (const { mesh, over } of entry.tint.meshes) over.matrix.copy(mesh.matrixWorld);
       entry.helpers.updateMatrixWorld(true);
     }
   }
@@ -750,6 +821,7 @@ export class Model3dLayer {
     this.#offFrame();
     for (const id of [...this.#entries.keys()]) this.#detach(id);
     this.setCollisionPoints(null, null);
+    this.setPhysicsContacts(null, null);
     disposeThreeResources(this.overlay);
     this.root.removeFromParent();
     this.#boundsChanged.clear();
@@ -761,6 +833,8 @@ export class Model3dLayer {
     if (!entry) return;
     this.#entries.delete(id);
     if (this.#checkHidden === id) this.#checkHidden = null;
+    // 上掛けは共有の材質を持つので、補助の表示を解放する前に外す。
+    this.#removeTint(entry);
     entry.outer.removeFromParent();
     entry.helpers.removeFromParent();
     disposeThreeResources(entry.outer);

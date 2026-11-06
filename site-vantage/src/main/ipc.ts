@@ -68,6 +68,8 @@ import type { MeshBackendHooks } from './mesh/mesh-service.ts';
 import type { BimBackendHooks } from './bim/bim-service.ts';
 import type { TiledBackendHooks } from './mesh-tiled/tiled-service.ts';
 import { type CropBox, findCrop } from '../shared/crop.ts';
+import { type PhysicsIndexKey, acceptsPhysicsIndexBytes, parsePhysicsIndexKey } from '../shared/model-physics.ts';
+import type { PhysicsIndexStore } from './physics-index-store.ts';
 import type { PlateBackendHooks } from './plates/plate-service.ts';
 import type { Model3dHandlers, OpenSite, SiteScopes } from './model3d/model3d-backend.ts';
 import type { PlacementScope } from './model3d/storage-provider.ts';
@@ -122,6 +124,10 @@ export interface IpcHandlers {
   volumeLoad(handle: number, id: string): VolumeLoaded;
   volumeSave(handle: number, request: VolumeSaveRequest): VolumeSaved;
   volumeDelete(handle: number, id: string): void;
+  /** 簡易物理の索引のキャッシュ(詳細設計 §65.5.2)。 */
+  physicsIndexGet(handle: number, key: PhysicsIndexKey): ArrayBuffer | null;
+  physicsIndexPut(handle: number, key: PhysicsIndexKey, bytes: ArrayBuffer): boolean;
+  physicsIndexDelete(handle: number): void;
   measureList(handle: number): MeasureList;
   measurePut(handle: number, measurement: Measurement): MeasurePutResult;
   measureRemove(handle: number, id: string): MeasureRemoveResult;
@@ -280,6 +286,20 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
     return handlers.volumeSave(intId(h), request);
   });
   handle(CHANNELS.volumeDelete, (h, id) => handlers.volumeDelete(intId(h), recordId(id)));
+  // 簡易物理の索引のキャッシュ(詳細設計 §65.5.2)。置き場はメインが組で決め、鍵の形と本体の大きさを確かめる。
+  const physicsKey = (v: unknown): PhysicsIndexKey => {
+    const key = parsePhysicsIndexKey(v);
+    if (key === null) throw badArgument();
+    return key;
+  };
+  handle(CHANNELS.physicsIndexGet, (h, k) => handlers.physicsIndexGet(intId(h), physicsKey(k)));
+  handle(CHANNELS.physicsIndexPut, (h, k, b) => {
+    const handleId = intId(h);
+    const key = physicsKey(k);
+    if (!(b instanceof ArrayBuffer) || !acceptsPhysicsIndexBytes(b.byteLength)) throw badArgument();
+    return handlers.physicsIndexPut(handleId, key, b);
+  });
+  handle(CHANNELS.physicsIndexDelete, (h) => handlers.physicsIndexDelete(intId(h)));
   handle(CHANNELS.measureList, (h) => handlers.measureList(intId(h)));
   handle(CHANNELS.measurePut, (h, v) => {
     const handleId = intId(h);
@@ -412,6 +432,8 @@ export interface BackendDeps {
   readonly onSecret?: SecretSink;
   /** 体積の計測の記録(詳細設計 §11.9)。 */
   readonly volumes: Pick<VolumeStore, 'list' | 'load' | 'save' | 'delete' | 'removeInstance'>;
+  /** 簡易物理の索引のキャッシュ(詳細設計 §65.5)。無ければ読めず書けない。 */
+  readonly physicsIndex?: Pick<PhysicsIndexStore, 'get' | 'put' | 'removeSite' | 'removeInstance'>;
   /** AI のラベル付け(詳細設計 §15.1.4): 開いたサイトを渡し、閉じる・ログイン状態の喪失で実行を取り消し、インスタンスの削除でラベルを消す。 */
   readonly ai?: AiBackendHooks;
   /** メッシュ化(詳細設計 §17.1.6): 開いたサイトを渡し、閉じる・選択の変更・ログイン状態の喪失で実行を取り消して作業を捨てる。 */
@@ -579,6 +601,7 @@ export class Backend implements IpcHandlers, SiteScopes {
     if (patch.crop !== undefined && this.#deps.instances.get(patch.crop.instanceId) === undefined) throw badArgument();
     if (patch.paneCrop !== undefined && this.#deps.instances.get(patch.paneCrop.instanceId) === undefined) throw badArgument();
     if (patch.hideVolume !== undefined && this.#deps.instances.get(patch.hideVolume.instanceId) === undefined) throw badArgument();
+    if (patch.physicsVoxel !== undefined && this.#deps.instances.get(patch.physicsVoxel.instanceId) === undefined) throw badArgument();
     if (patch.dollhouse !== undefined && this.#deps.instances.get(patch.dollhouse.instanceId) === undefined) throw badArgument();
     if (patch.poiFilter !== undefined && this.#deps.instances.get(patch.poiFilter.instanceId) === undefined) throw badArgument();
     if (!this.#deps.settings.acceptsTiledPatch(patch)) throw badArgument();
@@ -624,6 +647,7 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#deps.projects?.removeInstance(instanceId);
     this.#deps.instances.remove(instanceId);
     this.#deps.volumes.removeInstance(instanceId);
+    this.#deps.physicsIndex?.removeInstance(instanceId);
     this.#syncAllowlist();
     await removing;
   }
@@ -1015,6 +1039,26 @@ export class Backend implements IpcHandlers, SiteScopes {
   volumeSave(handle: number, request: VolumeSaveRequest): VolumeSaved {
     const t = this.#volumeSite(handle);
     return this.#deps.volumes.save(t.instanceId, t.siteId, request);
+  }
+
+  /** 鍵のデータセットごとの点群の版(開いているサイトのセッションが持つ値。求まっていなければ null)。 */
+  #physicsVersions(key: PhysicsIndexKey): (string | null)[] {
+    return key.datasets.map((id) => this.#session?.datasetVersionOf(id) ?? null);
+  }
+
+  physicsIndexGet(handle: number, key: PhysicsIndexKey): ArrayBuffer | null {
+    const t = this.#volumeSite(handle);
+    return this.#deps.physicsIndex?.get(t.instanceId, t.siteId, key, this.#physicsVersions(key)) ?? null;
+  }
+
+  physicsIndexPut(handle: number, key: PhysicsIndexKey, bytes: ArrayBuffer): boolean {
+    const t = this.#volumeSite(handle);
+    return this.#deps.physicsIndex?.put(t.instanceId, t.siteId, key, this.#physicsVersions(key), new Uint8Array(bytes)) ?? false;
+  }
+
+  physicsIndexDelete(handle: number): void {
+    const t = this.#volumeSite(handle);
+    this.#deps.physicsIndex?.removeSite(t.instanceId, t.siteId);
   }
 
   volumeDelete(handle: number, id: string): void {

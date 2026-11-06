@@ -15,7 +15,7 @@
 meta:
   feature: site-vantage
   kind: unit
-  updated: 2026-11-04                   # 部材の当てはめ・オブジェクト化のケースを、メッシュ化の入力のジョブ・子・進みと RunLease にそろえた詳細設計 §18・§20 に合わせた。推論の部品の同梱(ai-label-bundle.yml)を取り込んだ
+  updated: 2026-11-06                   # 3D モデルの簡易物理(model-physics.yml。詳細設計 §65)を足した
   framework: |-
     vitest + @vitest/coverage-v8(版は bundle-editor と同じ。詳細設計 §1.1)。実行環境は devcontainer の Node 22。cwd は site-vantage/。対象は test/**/*.test.ts。
     1. Electron は起こさない。main と preload は test/main/fake-electron.ts と vi.mock('electron') で差し替える。safeStorage・session・shell・ipcMain も偽物にする。
@@ -69,6 +69,7 @@ meta:
     # オブジェクト化: npx vitest run test/shared/bim-object-api test/shared/bim-object-geometry test/shared/bim-api test/main/bim test/main/model3d test/main/settings-store test/main/ai test/renderer/bim test/renderer/mesh/mesh-depth test/renderer/services/bim.service test/inference/bim-ifc-webifc
     # オブジェクト化(推論の部品): cd /workspace/site-vantage/inference && .venv/bin/pytest tests/test_bim_explain.py tests/test_bim_clusters.py tests/test_bim_contact.py tests/test_bim_objview.py tests/test_bim_objmesh.py tests/test_bim_objworker.py tests/test_bim_naming.py tests/test_bim_objfiles.py tests/test_bim_objects.py tests/test_bim_schema.py tests/test_bim_inputs.py tests/test_bim_ifc.py tests/test_bim_glb.py tests/test_bim_server.py tests/test_bim_verify.py tests/test_bim_room_objects.py
     # パノラマの表示と 2D フロアマップ: npx vitest run test/shared/viewer-api test/main/viewer test/main/ai/pano-view-protocol test/main/cache/pin-viewer test/main/cache/pin-job test/main/preload test/shared/bridge-api test/renderer/view/pano-look test/renderer/view/floor-map-geom test/renderer/view/site-view-controller test/renderer/services/pano-view.service test/renderer/services/floor-map.service test/renderer/services/plate-records.service
+    # 3D モデルの簡易物理: npx vitest run test/shared/model-physics test/renderer/physics test/main/physics-index-store test/main/ipc test/main/cache/cache-service test/main/settings-store test/renderer/services/model-physics.service test/renderer/services/settings.service test/renderer/services/crop.service test/renderer/view/model3d/model3d-layer test/renderer/view/model3d/model3d-controller test/renderer/app/model3d/model-physics-panel test/renderer/mesh/mesh-voxel
   command: |-
     cd /workspace/site-vantage
     npm ci
@@ -101,6 +102,7 @@ meta:
     タイル化メッシュ: shared/tile-grid.ts・mesh-tiled-api.ts、main/mesh-tiled/tiled-plan.ts・tile-scheduler.ts・pano-pool.ts、renderer/mesh-tiled/tile-estimate.ts、view/mesh-tiled/tile-lod.ts・tile-glb-parse.ts、app/mesh-tiled/tile-map-geom.ts は分岐 100%。main/mesh-tiled/ の残り(tiled-service.ts・tiled-store.ts・tiled-finish.ts・tiled-rebuild.ts・tiled-repository.ts・tiled-ply.ts)、renderer/mesh-tiled/tiled-run.ts、view/mesh-tiled/tile-loader.ts、services/mesh-tiled.service.ts は分岐 90% 以上。除外は tile-glb.worker.ts(入口)・view/mesh-tiled/tiled-layer.ts・app/mesh-tiled/*.ts(tile-map-geom.ts を除く)(詳細設計 §19.11)。推論の部品の mesh/lod.py は pytest-cov の分岐 90% 以上(schema.py の足した分は 100%)。
     部材の当てはめ: shared/bim-api.ts・bim-match.ts・bim-geometry.ts、main/bim/bim-judge.ts・bim-range.ts・bim-merge.ts、renderer/bim/bim-shapes.ts・bim-pick.ts・bim-residual.ts・bim-list.ts・bim-fields.ts・bim-pack.ts は分岐 100%。main/bim/bim-service.ts・bim-repository.ts・bim-export.ts、renderer/bim/bim-run.ts・bim-protocol.ts、services/bim.service.ts は分岐 90% 以上。除外は bim.worker.ts(入口)・view/bim/bim-layer.ts・bim-controller.ts・app/bim/*.ts(詳細設計 §18.11)。推論の部品の sv_inference/bim/ は pytest-cov の分岐 90% 以上(classify.py・geom.py・params.py は 100%)。
     オブジェクト化: shared/bim-object-api.ts・bim-object-geometry.ts、main/bim/bim-objects.ts・bim-object-merge.ts、renderer/bim/bim-object-mesh.ts・bim-split-plane.ts・bim-object-progress.ts は分岐 100%。main/bim/bim-object-files.ts は分岐 90% 以上。除外は view/bim/bim-object-layer.ts・bim-split-view.ts・app/bim/*.ts(詳細設計 §20.11)。推論の部品の explain.py・clusters.py・contact.py・objview.py・objmesh.py・objworker.py・objects.py は sv_inference/bim/ の 90% 以上に含め、naming.py・objfiles.py は 100%。
+    3D モデルの簡易物理: shared/model-physics.ts、renderer/physics/ の occupancy-index.ts・index-build.ts・physics-protocol.ts・surface-normal.ts・height-map.ts・contact.ts・drop.ts・sweep.ts は分岐 100%。index-run.ts・index-cache.ts・model-shape.ts、main/physics-index-store.ts、services/model-physics.service.ts は分岐 90% 以上。除外は physics.worker.ts(入口)・view/model3d/physics-marks.ts・app/model3d/model-physics-panel.ts(詳細設計 §65.1)。
     パノラマの表示と 2D フロアマップ: shared/viewer-api.ts、main/viewer/gridmap.ts、view/pano-look.ts・floor-map-geom.ts は分岐 100%。main/viewer/viewer-service.ts・viewer-ipc.ts、services/pano-view.service.ts・floor-map.service.ts は分岐 90% 以上。除外は view/pano-sphere.ts・pano-view-controller.ts・app/floor-map.ts(詳細設計 §21.6)。
   parts:                                # ケース本体(この順で連結して読む)
     - test-unit/main-ivion.yml          # IvionClient・AuthFlow(帯は UT-1〜UT-49 / UT-W1〜UT-W19)
@@ -203,3 +205,5 @@ meta:
     - test-unit/hide-volume.yml         # スペースクリア: 保存の形と検証・形の表と判定の純関数・材質と CloudView・HideVolumeService・2D フロアマップの純関数・ピックの条件・小区画と配線の原文と辞書(帯は UT-6850〜UT-6899)
     - test-unit/project-explorer.yml    # プロジェクトエクスプローラー: 文書の検証とツリーの純関数・main の保存と口・ProjectService と配線・各機能の created・区画の原文と辞書(帯は UT-6900〜UT-6949)
     - test-unit/model3d-floating.yml    # 3D モデルの操作パネルの切り離し: 窓の位置の純関数・設定の panels.model3d・宿と窓の原文と辞書(帯は UT-6950〜UT-6999)
+    - test-unit/model-physics.yml      # 3D モデルの簡易物理: 設定と鍵・索引の純関数と worker・実行・キャッシュと main の置き場と IPC・形・高さマップ・面の向き・当たり(帯は UT-7000〜UT-7099 を model-physics*.yml の 2 パーツで分ける。このパーツは UT-7000〜UT-7024)
+    - test-unit/model-physics-2.yml    # 3D モデルの簡易物理の続き: 落とす・滑る・状態のサービス・設定の保存・層の上掛けと接触点・コントローラ・区画の原文と辞書・mesh-voxel・CropService.settled(UT-7025〜UT-7048。残りの UT-7049〜UT-7099 は予備)

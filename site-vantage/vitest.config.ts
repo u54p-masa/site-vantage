@@ -46,6 +46,9 @@ export default defineConfig({
         'src/main/plates/plate-db-worker.ts',
         'src/renderer/plates/plate.worker.ts',
         'src/renderer/view/plate-markers.ts',
+        // 簡易物理の worker の入口と、接触点・上掛けの three のオブジェクト(詳細設計 §65.1)。中身は physics-protocol.ts・model3d-layer.ts で数える。
+        'src/renderer/physics/physics.worker.ts',
+        'src/renderer/view/model3d/physics-marks.ts',
       ],
       reportsDirectory: 'coverage',
     },

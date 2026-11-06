@@ -75,5 +75,6 @@ updated: 2026-11-03
 - 最終実施: 2026-11-04(製品の不具合 5 件の修正後の再実施 115 ケース。vitest 21 ファイル 400 件・pytest 91 件+test_mesh_room_tiled.py 8 件)。同じ日にオブジェクト化 bim-residual*.yml の 157 ケースと再実行 3 ケースも流した
 - 合否集計: 今回 115 ケースは pass 115 / fail 0 / blocked 0(全体では pass 843 / blocked 1。UT-1845 は spec が implemented: false)
 - タスク: [20261103-site-vantage-mesh-tiled-floor](../../tasks/doing/20261103-site-vantage-mesh-tiled-floor.md)、[20261103-site-vantage-bim-residual-objects](../../tasks/doing/20261103-site-vantage-bim-residual-objects.md)
+- 追加実施: 2026-11-06 3D モデルの簡易物理 UT-7000〜7048(49 ケース。vitest 25 ファイル 590 件)は pass 49 / fail 0 / blocked 0。分岐カバレッジは目標の一部が未達([`test-unit-results.yml`](test-unit-results.yml) の `physics_ts_branch`)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

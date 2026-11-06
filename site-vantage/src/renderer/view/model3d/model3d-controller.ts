@@ -12,6 +12,8 @@ import { type GizmoAxis, type GizmoMode, TransformGizmo } from './gizmo.ts';
 import { type ArbiterCommand, type ArbiterContext, type ArbiterEvent, type ArbiterState, IDLE, step } from './input-arbiter.ts';
 import { meshPickable, pickMesh } from './mesh-pick.ts';
 import type { BimSelectionPort } from '../bim/bim-controller.ts';
+import type { ModelPhysicsPort, PhysicsOutcome } from '../../services/model-physics.service.ts';
+import type { DropHint } from '../../physics/surface-normal.ts';
 import { transformFromObject } from './model-transform.ts';
 import type { Model3dLayer, SelectionBoxStyle } from './model3d-layer.ts';
 import { resolveLoadCorrections } from './load-corrections.ts';
@@ -27,7 +29,7 @@ export type Model3dSitePort = Pick<SiteViewController, 'pickQuery' | 'cloudPicka
 /** コントローラが使う層の口。 */
 export type Model3dLayerPort = Pick<
   Model3dLayer,
-  'pickTargets' | 'get' | 'localBox' | 'worldBox' | 'bounds' | 'commitTransform' | 'overlay' | 'onBoundsChanged' | 'setPose' | 'setVisible' | 'setEdges' | 'setTransparent' | 'setBoundingBox' | 'setSelectionBox' | 'setAxes' | 'setCorrections'
+  'pickTargets' | 'get' | 'localBox' | 'worldBox' | 'bounds' | 'commitTransform' | 'overlay' | 'onBoundsChanged' | 'setPose' | 'setVisible' | 'setEdges' | 'setTransparent' | 'setBoundingBox' | 'setSelectionBox' | 'setAxes' | 'setCorrections' | 'setPhysicsTint' | 'setPhysicsContacts'
 >;
 /** コントローラが使う場面の口。 */
 export type Model3dScenePort = Pick<Model3dSceneService, 'rows' | 'row' | 'selected' | 'selectedId' | 'mode' | 'space' | 'busyTargets' | 'simultaneousRef' | 'select' | 'commit' | 'setRenderListener'>;
@@ -65,6 +67,8 @@ export interface Model3dControllerDeps {
   selectionBox(): SelectionBoxStyle | null;
   /** 部材の当てはめの選択とギズモ(詳細設計 §18.5.6)。省けば部材を拾わない。 */
   readonly bim?: BimSelectionPort;
+  /** 3D モデルの簡易物理(詳細設計 §65.15)。省けば今までどおり落とさず止めない。 */
+  readonly physics?: ModelPhysicsPort;
   /** 試験で差し替える(既定は setTimeout・clearTimeout)。 */
   schedule?(fn: () => void, ms: number): unknown;
   cancelSchedule?(handle: unknown): void;
@@ -116,6 +120,12 @@ export class Model3dController implements SiteModel3d {
   #gizmoId: string | null = null;
   readonly #applied = new Map<string, Applied>();
   readonly #off: (() => void)[] = [];
+  /** 簡易物理のドラッグ(最後に通れた位置 p0 と、水平の移動か)。 */
+  #physicsDrag: { readonly id: string; p0: Vec3; readonly horizontal: boolean } | null = null;
+  /** 簡易物理の上掛けを当てたモデル。 */
+  readonly #physicsTinted = new Set<string>();
+  /** 自分で確定した変形(場面からの写しで当たりを求め直さない)。 */
+  readonly #ownCommits = new Set<string>();
 
   constructor(deps: Model3dControllerDeps) {
     this.#deps = deps;
@@ -251,6 +261,8 @@ export class Model3dController implements SiteModel3d {
         layer.setPose(row.id, { position: [t.position.x, t.position.y, t.position.z], quaternion: [t.quaternion.x, t.quaternion.y, t.quaternion.z, t.quaternion.w], scale: [t.scale.x, t.scale.y, t.scale.z] });
         // 外から確定した変形(数値の入力・キャンセル)は遠平面と座標軸を合わせ直す。
         if (prev !== undefined) layer.commitTransform(row.id);
+        // 数値の入力・± のボタンの後は、位置を変えずに当たりだけを表示する(詳細設計 §65.15.2)。
+        if (prev !== undefined && !this.#ownCommits.delete(row.id) && this.#deps.physics?.active() === true) this.#physicsPaint(row.id, this.#deps.physics.judge(row.id));
       }
       // 関節の値と寸法は属性が正。変わったとき・中身が替わったときに当て直し、箱と枠を求め直す。
       if (prev === undefined || prev.urdf !== next.urdf || prev.content !== next.content) {
@@ -258,8 +270,52 @@ export class Model3dController implements SiteModel3d {
         if (applyUrdfPose(layer.get(row.id)!.content, attrs)) layer.setCorrections(row.id, resolveLoadCorrections(attrs, attributeOf(row.working, FILE_NAME_ATTRIBUTE) ?? ''));
       }
       this.#applied.set(row.id, next);
+      // 置いた直後の待ち: 層に載ったら落とした位置を当てて確定する(未保存の変形。詳細設計 §65.15.1)。待ちは載った後に届くこともあるので毎回見る。
+      this.#takeQueuedDrop(row.id);
     }
     for (const id of [...this.#applied.keys()]) if (!seen.has(id)) this.#applied.delete(id);
+  }
+
+  /** 置いた直後の待ちを受けて落とす(簡易物理が判定できるときだけ)。 */
+  #takeQueuedDrop(id: string): void {
+    const physics = this.#deps.physics;
+    if (physics === undefined || !physics.active()) return;
+    const hint = physics.takeQueued(id);
+    if (hint === null) return;
+    this.#physicsDrop(id, hint);
+  }
+
+  /** 落として位置を当て、確定する。outside は位置を変えずに判定なしの上掛けにする。 */
+  #physicsDrop(id: string, hint: DropHint | null): void {
+    const r = this.#deps.physics?.dropAt(id, hint) ?? null;
+    if (r === null) return;
+    this.#physicsPaint(id, r);
+    const outer = this.#deps.layer.get(id)?.outer;
+    if (r.position === null || outer === undefined) return;
+    outer.position.set(r.position[0], r.position[1], r.position[2]);
+    this.#commit([id]);
+  }
+
+  /** 判定を層へ当てる(上掛けと接触点。edge では上掛けを出さない。詳細設計 §65.13)。 */
+  #physicsPaint(id: string, r: PhysicsOutcome | null): void {
+    const { layer } = this.#deps;
+    for (const t of this.#physicsTinted) layer.setPhysicsTint(t, null);
+    this.#physicsTinted.clear();
+    if (r === null || r.kind === null || r.kind === 'edge') {
+      layer.setPhysicsContacts(null, null);
+      return;
+    }
+    const tint = r.kind === 'outside' ? 'outside' : 'hit';
+    for (const t of [id, ...(tint === 'hit' ? r.models : [])]) {
+      layer.setPhysicsTint(t, tint);
+      this.#physicsTinted.add(t);
+    }
+    layer.setPhysicsContacts(r.contacts === null ? null : r.origin, r.contacts);
+  }
+
+  /** 上掛けと接触点を消す。 */
+  #physicsClear(): void {
+    this.#physicsPaint('', null);
   }
 
   /** 読み込んだ可動モデルの関節(操作パネルの変形。詳細設計 §14.8.6)。読み込む前・URDF でなければ null。 */
@@ -471,6 +527,14 @@ export class Model3dController implements SiteModel3d {
     const targets = this.gizmo.mode === 'scale' ? null : this.#targets();
     const others = (targets?.ids ?? []).filter((id) => id !== selected).map((id) => this.#snapshot(id)).filter((s): s is Snapshot => s !== null);
     this.#drag = { id: selected, reference, others };
+    // 簡易物理は単体のドラッグにだけ挟む(同時変形では呼ばない。詳細設計 §65.15.2)。
+    const physics = this.#deps.physics;
+    this.#physicsDrag = null;
+    if (physics !== undefined && others.length === 0 && physics.active()) {
+      this.#physicsClear();
+      physics.dragBegin(selected, axis, this.gizmo.mode);
+      this.#physicsDrag = { id: selected, p0: [reference.position.x, reference.position.y, reference.position.z], horizontal: this.gizmo.mode === 'translate' && (axis === 'x' || axis === 'y' || axis === 'xy') };
+    }
   }
 
   /** ドラッグの途中: 参照の変化(回転 → 移動)を同時変形の他のモデルへ配る。 */
@@ -494,6 +558,16 @@ export class Model3dController implements SiteModel3d {
         }
       }
     }
+    const pd = this.#physicsDrag;
+    if (pd !== null && drag?.id === pd.id) {
+      const outer = this.#deps.layer.get(pd.id)?.outer;
+      const r = outer === undefined ? null : (this.#deps.physics?.dragMove(pd.id, pd.p0, [outer.position.x, outer.position.y, outer.position.z]) ?? null);
+      if (outer !== undefined && r !== null && r.position !== null) {
+        outer.position.set(r.position[0], r.position[1], r.position[2]);
+        pd.p0 = r.position;
+      }
+      this.#physicsPaint(pd.id, r);
+    }
     this.#deps.site.requestRender();
   }
 
@@ -507,7 +581,13 @@ export class Model3dController implements SiteModel3d {
       this.#deps.site.requestRender();
       return;
     }
+    const pd = this.#physicsDrag;
+    this.#physicsDrag = null;
     if (cancelled) {
+      if (pd !== null) {
+        this.#deps.physics?.dragEnd(pd.id, true);
+        this.#physicsClear();
+      }
       this.gizmo.cancel();
       for (const o of drag?.others ?? []) {
         const other = this.#deps.layer.get(o.id)?.outer;
@@ -519,9 +599,24 @@ export class Model3dController implements SiteModel3d {
       this.#deps.site.requestRender();
       return;
     }
+    const mode = this.gizmo.mode;
     const moved = this.gizmo.end();
     this.#drag = null;
+    const physics = this.#deps.physics;
+    if (pd !== null && physics !== undefined) {
+      physics.dragEnd(pd.id, false);
+      // 自由移動・Z の軸・回転・尺度の後は、その姿勢で落とし直す(尺度なら先に形を作り直す)。
+      if (moved && !pd.horizontal) {
+        if (mode === 'scale') physics.shapeChanged(pd.id);
+        const r = physics.settle(pd.id);
+        const outer = this.#deps.layer.get(pd.id)?.outer;
+        if (r !== null && r.position !== null && outer !== undefined) outer.position.set(r.position[0], r.position[1], r.position[2]);
+        this.#physicsPaint(pd.id, r);
+      }
+    }
     if (moved && drag !== null) this.#commit([drag.id, ...drag.others.map((o) => o.id)]);
+    // 同時変形の後は位置を変えずに当たりだけを表示する。
+    if (moved && drag !== null && drag.others.length > 0 && physics?.active() === true) this.#physicsPaint(drag.id, physics.judge(drag.id));
   }
 
   /** 外側の変形を場面へ写す(未保存の印。描き直しは 1 回)。 */
@@ -532,6 +627,7 @@ export class Model3dController implements SiteModel3d {
       return outer === undefined ? [] : [{ id, transform: transformFromObject(outer) }];
     });
     if (changes.length === 0) return;
+    for (const c of changes) this.#ownCommits.add(c.id);
     scene.commit(changes);
     for (const c of changes) layer.commitTransform(c.id);
     this.#deps.site.refreshFar();
@@ -593,6 +689,16 @@ export class Model3dController implements SiteModel3d {
       const o = layer.get(id)?.outer;
       return o === undefined ? [] : [o];
     });
-    if (applyRelocation(plan, reference, outers)) this.#commit(targets.ids);
+    if (!applyRelocation(plan, reference, outers)) return;
+    // 簡易物理: 移動制限が垂直のみでなく対象が 1 件なら、当たりを手がかりに落とす(詳細設計 §65.15.1)。
+    const physics = this.#deps.physics;
+    if (physics !== undefined && settings.limit !== 'vertical' && targets.ids.length === 1 && physics.active()) {
+      const faceNormal = hit.source === 'mesh' ? (hit.normal ?? null) : (normal ?? fitPlaneAt(this.#deps.drawnNodes(), query, hit.point).normal);
+      // 再配置の計画で決めた xy(基準点の扱いを含む)を保ち、z と横向きの面のずらしだけを受ける。
+      const r = physics.dropAt(targets.ids[0]!, { point: hit.point, source: hit.source === 'mesh' ? 'mesh' : 'cloud', normal: faceNormal, view: query.ray.direction }, true);
+      this.#physicsPaint(targets.ids[0]!, r);
+      if (r !== null && r.position !== null) reference.position.set(r.position[0], r.position[1], r.position[2]);
+    }
+    this.#commit(targets.ids);
   }
 }

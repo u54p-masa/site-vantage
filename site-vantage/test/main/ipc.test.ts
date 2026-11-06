@@ -59,6 +59,18 @@ const foreign = (frame: unknown) => ({ mainFrame: frame });
 const EVENT_KEYS = ['authChanged', 'cacheChanged', 'connectivityChanged'];
 const allHandlers = () => Object.fromEntries(Object.keys(CHANNELS).filter((k) => !EVENT_KEYS.includes(k)).map((k) => [k, vi.fn((): unknown => 'done')])) as Record<string, Mock<() => unknown>>;
 const validRead = { handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, requestId: 1 };
+/** 簡易物理の索引のキャッシュの正しい鍵(詳細設計 §65.5.1)。 */
+const physicsKey = (): Record<string, unknown> => ({
+  format: 1,
+  box: { center: [0, 0, 1], size: [10, 10, 4], yaw: 0 },
+  voxel: 0.05,
+  occupancyMin: 1,
+  margin: 0.2,
+  cell: 0.25,
+  datasets: [3],
+  hide: [],
+  clouds: [{ datasetId: 3, points: 10, boundingBox: { min: [0, 0, 0], max: [1, 1, 1] }, firstChunkSize: 22, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], visibilityFirstChunkSize: null }],
+});
 /** どのチャネルも引数としては正しい呼び方にする(送り手の検査で止まることを見るため)。 */
 const validArgs = (channel: string): unknown[] => {
   const args: Readonly<Record<string, unknown[]>> = {
@@ -76,6 +88,9 @@ const validArgs = (channel: string): unknown[] => {
     [CHANNELS.volumeLoad]: [1, 'id'],
     [CHANNELS.volumeSave]: [1, validVolumeSave()],
     [CHANNELS.volumeDelete]: [1, 'id'],
+    [CHANNELS.physicsIndexGet]: [1, physicsKey()],
+    [CHANNELS.physicsIndexPut]: [1, physicsKey(), new ArrayBuffer(8)],
+    [CHANNELS.physicsIndexDelete]: [1],
     [CHANNELS.cacheClear]: ['cloud'],
     [CHANNELS.cachePin]: [1, false],
     [CHANNELS.cacheResume]: ['p'],
@@ -128,7 +143,7 @@ describe('registerIpc', () => {
     const e = make();
     const handlers = allHandlers();
     registerIpc(ipcMain, getApp ?? (() => e.sender), handlers as unknown as IpcHandlers);
-    expect(routes.size).toBe(44);
+    expect(routes.size).toBe(47);
     for (const [channel, route] of routes) await expect(route(e, ...validArgs(channel)), channel).rejects.toThrow();
     for (const fn of Object.values(handlers)) expect(fn).not.toHaveBeenCalled();
   });
@@ -1626,5 +1641,49 @@ describe('サイトごとのダウンロードの口(詳細設計 §49.2・§49.
       expect(m.opened).toEqual(result === '' ? [{ how: 'file', path }] : [{ how: 'file', path }, { how: 'folder', path }]);
       expect((await m.b.cacheGet()).pins.map((p) => p.hasSkipLog)).toEqual([true, false]);
     }
+  });
+});
+
+describe('UT-7014 簡易物理の索引のキャッシュの口(詳細設計 §65.5.2)', () => {
+  const setup = () => {
+    const store = { get: vi.fn((): ArrayBuffer | null => new ArrayBuffer(4)), put: vi.fn(() => true), removeSite: vi.fn(), removeInstance: vi.fn() };
+    const m = makeBackend(tmp(), {}, { physicsIndex: store });
+    const v = loggedInHarness(m);
+    const { ipcMain, routes } = fakeIpcMain();
+    registerIpc(ipcMain, () => appContents, m.b);
+    const call = (ch: string, ...a: unknown[]) => routes.get(ch)!(event(), ...a) as Promise<{ ok: boolean; value?: unknown; error?: { kind: string } }>;
+    return { m, v, store, call };
+  };
+  const open = async (b: Backend): Promise<number> => {
+    await b.sitesList();
+    return (await b.siteOpen(7)).handle;
+  };
+  it('a. get・put・delete はその handle のインスタンス ID とサイト ID でストアを呼び、put のバイト列は ArrayBuffer のまま渡る', async () => {
+    const { m, v, store, call } = setup();
+    const h = await open(m.b);
+    expect((await call(CHANNELS.physicsIndexGet, h, physicsKey())).ok).toBe(true);
+    const bytes = new ArrayBuffer(16);
+    expect(await call(CHANNELS.physicsIndexPut, h, physicsKey(), bytes)).toEqual({ ok: true, value: true });
+    expect((await call(CHANNELS.physicsIndexDelete, h)).ok).toBe(true);
+    expect(store.get.mock.calls[0]!.slice(0, 2)).toEqual([v.id, 7]);
+    expect(store.put.mock.calls[0]!.slice(0, 2)).toEqual([v.id, 7]);
+    expect((store.put.mock.calls[0] as unknown[])[4]).toBeInstanceOf(Uint8Array);
+    expect(((store.put.mock.calls[0] as unknown[])[4] as Uint8Array).buffer).toBe(bytes);
+    expect(store.removeSite).toHaveBeenCalledWith(v.id, 7);
+  });
+  it('b・c. 項目の欠けた鍵と 128 MiB + 1 のバイト列は invalidArgument でストアを呼ばない', async () => {
+    const { m, store, call } = setup();
+    const h = await open(m.b);
+    const { voxel: _voxel, ...broken } = physicsKey();
+    expect((await call(CHANNELS.physicsIndexGet, h, broken)).error?.kind).toBe('invalidArgument');
+    expect((await call(CHANNELS.physicsIndexPut, h, broken, new ArrayBuffer(4))).error?.kind).toBe('invalidArgument');
+    expect((await call(CHANNELS.physicsIndexPut, h, physicsKey(), new ArrayBuffer(128 * 1024 * 1024 + 1))).error?.kind).toBe('invalidArgument');
+    expect(store.get).not.toHaveBeenCalled();
+    expect(store.put).not.toHaveBeenCalled();
+  });
+  it('d. インスタンスの削除で removeInstance', () => {
+    const { m, v, store } = setup();
+    m.b.instancesRemove(v.id);
+    expect(store.removeInstance).toHaveBeenCalledWith(v.id);
   });
 });

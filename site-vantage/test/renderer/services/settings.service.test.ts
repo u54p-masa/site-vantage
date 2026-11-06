@@ -212,3 +212,13 @@ describe('UT-1075 設定の写しへ新しい 3 つの項目の書き込みを�
     expect(mergeSettings(DEFAULT_SETTINGS, { background: '#ffffff' })).toEqual({ ...DEFAULT_SETTINGS, background: '#ffffff' });
   });
 });
+
+describe('UT-7042 mergeSettings は modelPhysics と physicsVoxel を main と同じ合わせ方で写しに当てる(詳細設計 §65.12.4)', () => {
+  it('clearance だけが替わり、physicsVoxels に 1 行', () => {
+    const a = mergeSettings(DEFAULT_SETTINGS, { modelPhysics: { clearance: 0.03 } });
+    expect(a.modelPhysics).toEqual({ ...DEFAULT_SETTINGS.modelPhysics, clearance: 0.03 });
+    const b = mergeSettings(a, { physicsVoxel: { instanceId: 'A', siteId: 1, voxel: 0.02 } });
+    expect(b.physicsVoxels).toEqual([{ instanceId: 'A', siteId: 1, voxel: 0.02 }]);
+    expect(mergeSettings(b, { modelPhysics: { targets: { cloud: false } } }).modelPhysics.targets).toEqual({ cloud: false, models: true });
+  });
+});

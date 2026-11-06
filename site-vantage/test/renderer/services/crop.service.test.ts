@@ -317,3 +317,37 @@ describe('UT-6523 ペインだけの箱: follow で読み、setPaneBox は done 
     expect(paneCrops(h).length).toBe(2);
   });
 });
+
+describe('UT-7048 CropService.settled は離した時・リセット・入切・サイトの切り替えで替わり、ドラッグ中と取り消しでは替わらない(詳細設計 §65.12.3)', () => {
+  it('a〜g', () => {
+    const h = harness();
+    const B2: CropBox = { center: [2, 2, 3], size: [1, 1, 1], yaw: 0 };
+    const B3: CropBox = { center: [3, 2, 3], size: [1, 1, 1], yaw: 0 };
+    // a. follow で保存した箱
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    expect(h.crop.settled()).toEqual(BOX_A1);
+    // b. ドラッグ中は box だけが替わる
+    h.crop.viewChanged(B2, false);
+    expect([h.crop.box(), h.crop.settled()]).toEqual([B2, BOX_A1]);
+    // c. 離すと替わる
+    h.crop.viewChanged(B2, true);
+    expect(h.crop.settled()).toEqual(B2);
+    // d. 地図のドラッグと取り消しでは替わらない
+    h.crop.mapDrag(B3, false);
+    expect(h.crop.box()).toEqual(B3);
+    h.crop.mapCancel(B2);
+    expect([h.crop.box(), h.crop.settled()]).toEqual([B2, B2]);
+    // e. リセット
+    h.crop.reset();
+    expect(h.crop.settled()).toEqual(h.crop.box());
+    expect(h.crop.settled()).not.toEqual(B2);
+    // f. 切る
+    h.crop.disable();
+    expect(h.crop.settled()).toBeNull();
+    // g. 箱の無い別のサイトへ follow して enable
+    h.crop.follow({ instanceId: 'A', siteId: 2 });
+    expect(h.crop.settled()).toBeNull();
+    h.crop.enable();
+    expect(h.crop.settled()).toEqual(X);
+  });
+});

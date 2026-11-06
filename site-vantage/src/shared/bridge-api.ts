@@ -2,6 +2,7 @@
 // shared は Node も electron も import しない。
 import { parseCropPatch, parsePaneCropPatch, type CropPatch, type CropRow, type PaneCropPatch, type PaneCropRow } from './crop.ts';
 import { parseHideVolumePatch, type HideVolumePatch, type HideVolumeRow } from './hide-volume.ts';
+import { DEFAULT_MODEL_PHYSICS, parseModelPhysicsPatch, parsePhysicsVoxelPatch, type ModelPhysicsPatch, type ModelPhysicsSettings, type PhysicsIndexKey, type PhysicsVoxelPatch, type PhysicsVoxelRow } from './model-physics.ts';
 import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './dollhouse.ts';
 import { parsePoiFilterPatch, type PoiFilterPatch, type PoiFilterRow } from './poi-filter.ts';
 import { CACHE_LIMITS, type CacheDeleteRequest, type CacheDeleteResult, type CacheDownloadRequest, type CacheKind, type CacheSiteUsage, type CacheView, isCacheLimit } from './cache-api.ts';
@@ -46,6 +47,9 @@ export const CHANNELS = {
   volumeLoad: 'volume:load',
   volumeSave: 'volume:save',
   volumeDelete: 'volume:delete',
+  physicsIndexGet: 'physics:index-get',
+  physicsIndexPut: 'physics:index-put',
+  physicsIndexDelete: 'physics:index-delete',
   measureList: 'measure:list',
   measurePut: 'measure:put',
   measureRemove: 'measure:remove',
@@ -210,6 +214,10 @@ export interface AppSettings {
   readonly bim: BimSettings;
   /** 中央パネルの分割レイアウトとペインの選択(詳細設計 §58.2)。 */
   readonly center: CenterLayout;
+  /** 3D モデルの簡易物理の全体の設定(v 以外。詳細設計 §65.12.4)。 */
+  readonly modelPhysics: ModelPhysicsSettings;
+  /** サイトごとの簡易物理の v(書いた順。詳細設計 §65.12.4)。 */
+  readonly physicsVoxels: readonly PhysicsVoxelRow[];
 }
 
 /** settings:update の 3D モデルの項目。どの項目も省いてよい。 */
@@ -263,6 +271,10 @@ export interface SettingsPatch {
   readonly bim?: BimSettingsPatch;
   /** 全体を渡す(一部だけの変更は受けない。詳細設計 §58.2)。 */
   readonly center?: CenterLayout;
+  /** 簡易物理の全体の設定の部分の値(詳細設計 §65.12.4)。 */
+  readonly modelPhysics?: ModelPhysicsPatch;
+  /** 簡易物理の v の 1 組の書き(詳細設計 §65.12.4)。 */
+  readonly physicsVoxel?: PhysicsVoxelPatch;
 }
 
 /** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */
@@ -334,6 +346,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   plates: DEFAULT_PLATE_SETTINGS,
   bim: DEFAULT_BIM_SETTINGS,
   center: DEFAULT_CENTER_LAYOUT,
+  modelPhysics: DEFAULT_MODEL_PHYSICS,
+  physicsVoxels: [],
 };
 
 /** settings:get の値。 */
@@ -783,6 +797,11 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   volumeLoad(handle: number, id: string): Promise<Result<VolumeLoaded>>;
   volumeSave(handle: number, request: VolumeSaveRequest): Promise<Result<VolumeSaved>>;
   volumeDelete(handle: number, id: string): Promise<Result<void>>;
+  /** 簡易物理の索引のキャッシュ(詳細設計 §65.5.2)。一致するものが無ければ null。 */
+  physicsIndexGet(handle: number, key: PhysicsIndexKey): Promise<Result<ArrayBuffer | null>>;
+  /** 書けたか。 */
+  physicsIndexPut(handle: number, key: PhysicsIndexKey, bytes: ArrayBuffer): Promise<Result<boolean>>;
+  physicsIndexDelete(handle: number): Promise<Result<void>>;
   /** 開いているサイトの計測(詳細設計 §13.4)。 */
   measureList(handle: number): Promise<Result<MeasureList>>;
   measurePut(handle: number, measurement: Measurement): Promise<Result<MeasurePutResult>>;
@@ -920,7 +939,7 @@ function parseModel3dPanelPatch(v: unknown): Partial<Model3dPanelSettings> | nul
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center', 'modelPhysics', 'physicsVoxel']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -1060,6 +1079,16 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const bim = parseBimSettingsPatch(v['bim']);
     if (bim === null) return null;
     out.bim = bim;
+  }
+  if (v['modelPhysics'] !== undefined) {
+    const modelPhysics = parseModelPhysicsPatch(v['modelPhysics']);
+    if (modelPhysics === null) return null;
+    out.modelPhysics = modelPhysics;
+  }
+  if (v['physicsVoxel'] !== undefined) {
+    const physicsVoxel = parsePhysicsVoxelPatch(v['physicsVoxel']);
+    if (physicsVoxel === null) return null;
+    out.physicsVoxel = physicsVoxel;
   }
   return out;
 }

@@ -6,9 +6,9 @@
 
 | ファイル | § | サイズ | 要約 |
 |---|---|---|---|
-| [README.md](README.md) | (全体) | 1.4KB | feature: site-vantage |
+| [README.md](README.md) | (全体) | 1.6KB | feature: site-vantage |
 | | 1. ドキュメント (L12) | 0.7KB | V字 | ドキュメント | |
-| | 2. 関連タスク (L26) | 0.3KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
+| | 2. 関連タスク (L26) | 0.5KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
 | [detailed-design/ai-label-provider.md](detailed-design/ai-label-provider.md) | (全体) | 11.9KB | 上位は機能設計 §14.16(functional-design/ai-label-provider… |
 | | 　15.17. 推論の口 (L3) | 11.6KB |  |
 | [detailed-design/ai-label-run.md](detailed-design/ai-label-run.md) | (全体) | 48.9KB | 一覧: GET {instance}/api/site/{siteId}/images を認証付きで… |
@@ -83,9 +83,9 @@
 | | 　35.6. 定数 (L114) | 0.2KB | 名前 | 値 | 置き場 | |
 | | 　35.7. 試験の分け方 (L121) | 1.0KB | 単位 | 対象 | 入力の作り方 | |
 | | 　35.8. 対応関係 (L132) | 0.2KB | 機能設計 | 本章 | |
-| [detailed-design/cache-download.md](detailed-design/cache-download.md) | (全体) | 27.1KB | 機能設計 §49 を実装の単位へ落とす。要件は §3.49(REQ-860〜REQ-867)。PIN… |
+| [detailed-design/cache-download.md](detailed-design/cache-download.md) | (全体) | 27.5KB | 機能設計 §49 を実装の単位へ落とす。要件は §3.49(REQ-860〜REQ-867)。PIN… |
 | | 49. サイトごとのダウンロード (L3) | 0.3KB |  |
-| | 　49.1. ファイル構成 (L7) | 3.7KB | ファイル | 新規 / 変更 | 中身 | |
+| | 　49.1. ファイル構成 (L7) | 3.9KB | ファイル | 新規 / 変更 | 中身 | |
 | | 　49.2. 共有の型と純関数(`cache-api.ts`) (L36) | 0.6KB | 名前 | 中身 | |
 | | 　49.3. main (L50) | 3.4KB | CacheService: |
 | | 　49.4. renderer のサービス(`cache.service.ts`) (L84) | 1.6KB | 名前 | 中身 | |
@@ -93,8 +93,8 @@
 | | 　49.6. i18n (L113) | 2.2KB | キー | ja | en | |
 | | 　49.7. 試験の分け方 (L139) | 1.7KB | 単位 | 対象 | 入力の作り方 | |
 | | 　49.8. 対応関係 (L152) | 0.5KB | 機能設計 | 本章 | |
-| | 　49.9. 飛ばした資源の記録と IVION の CDN (L167) | 5.2KB | 機能設計 §49.13。どの資源を・なぜ飛ばしたかを PIN の行に残し、IVION のフロントエン… |
-| | 　49.10. 取得できなかったときの詳細なログ (L206) | 4.8KB | 機能設計 §49.14。 |
+| | 　49.9. 飛ばした資源の記録と IVION の CDN (L167) | 5.3KB | 機能設計 §49.13。どの資源を・なぜ飛ばしたかを PIN の行に残し、IVION のフロントエン… |
+| | 　49.10. 取得できなかったときの詳細なログ (L206) | 5.0KB | 機能設計 §49.14。 |
 | [detailed-design/cache.md](detailed-design/cache.md) | (全体) | 44.7KB | 上位は機能設計 §7。方式・状態遷移・画面・口の一覧はそちらが正で、ここには実装の契約と構造だけを書… |
 | | 8. ディスクキャッシュとサイトの PIN (L3) | 0.3KB |  |
 | | 　8.1. ファイル構成 (L7) | 4.6KB | 新規はメインの src/main/cache/ にまとめる。純関数・ファイルの I/O・仕事の段取り… |
@@ -304,27 +304,27 @@
 | | 　61.9. なぜその構造か (L175) | 1.1KB | 判定をレンダラに置いた: 全解像度の読み取り(FullResReader)・階層の木・復号の wor… |
 | | 　61.10. 対応関係 (L183) | 0.3KB | 機能設計 | 詳細設計 | |
 | | 　61.11. 単体試験の分け方 (L195) | 0.7KB | collision-judge.ts: 値を直接渡す(test/renderer/model-col… |
-| [detailed-design/model-physics.md](detailed-design/model-physics.md) | (全体) | 44.8KB | 機能設計は functional-design.md §65(functional-design/m… |
+| [detailed-design/model-physics.md](detailed-design/model-physics.md) | (全体) | 47.5KB | 機能設計は functional-design.md §65(functional-design/m… |
 | | 65. 3D モデルの簡易物理 (L3) | 0.4KB |  |
-| | 　65.1. ファイル構成 (L7) | 5.0KB | 置き場 src/renderer/physics/ を新しく起こす。three を知るのは mode… |
-| | 　65.2. 定数と設定の既定値 (L47) | 3.6KB | 既定・範囲・意味の正は機能設計 §65.9.1。読み込みでは範囲の外の値をその項目の既定にし、pat… |
-| | 　65.3. データ(占有の索引) (L96) | 2.2KB | 索引の座標 I: 原点 o = クロップの箱の中心(サイト座標)、軸はサイトの軸のまま(重力がサイト… |
-| | 　65.4. 索引の構築 (L114) | 2.4KB | FullResReader を、ノードの箱が範囲(有向の箱)と交わるかの NodeFilter(§6… |
-| | 　65.5. キャッシュ(`index-cache.ts`・`physics-index-store.ts`) (L132) | 3.4KB | renderer が組む鍵: 形式の版・箱(中心・3 辺・yaw)・v・occupancyMin・P… |
-| | 　65.6. モデルの形(`model-shape.ts`) (L160) | 1.6KB | 構築: 層の collectRootLocalMeshes(outer, 補助の表示) で外側の局所… |
-| | 　65.7. 底面の高さマップ(`height-map.ts`) (L168) | 0.8KB | 形: 今の姿勢と尺度でのモデルの外接箱の xy を bottomSpacing の格子に切り、格子の… |
-| | 　65.8. 法線と面の向き(`surface-normal.ts`) (L174) | 0.8KB | 配置のクリックの手がかり(§65.15.1)は当たった点・源(点群かメッシュ)・法線(求まらなければ… |
-| | 　65.9. 当たりの判定(`contact.ts`) (L180) | 1.3KB | 1 つの姿勢について、当たりの有無・種類(cloud・model・edge)・接触点(近い順に PH… |
-| | 　65.10. 落とす(`drop.ts`) (L189) | 2.9KB | 入力は手がかり(無ければ今の位置)・面の向き・高さマップ・索引・相手の形・設定・落下先の高さ、出力は… |
-| | 　65.11. 止まる・滑る(`sweep.ts`) (L202) | 2.4KB | ドラッグの 1 回の移動は、最後に通れた位置 p0 と、ギズモが求めた位置 p1 と、ギズモの軸を受… |
-| | 　65.12. 状態のサービス(`model-physics.service.ts`) (L219) | 4.5KB | signal | 中身 | |
-| | 　65.13. 層への表示(`model3d-layer.ts`・`physics-marks.ts`) (L254) | 1.5KB | setPhysicsTint(id, tint): hit は PHYSICS_HIT_COLOR、… |
-| | 　65.14. 区画(`model-physics-panel.ts`) (L262) | 2.0KB | 部品 sv-model-physics-panel。入力は無く、ModelPhysicsServic… |
-| | 　65.15. 処理の流れ (L269) | 2.8KB | 置く: 3D 表示のメニューの「3D モデル読込」「ライブラリから追加」と、ライブラリのドロップで配… |
-| | 　65.16. なぜその構造か (L301) | 3.0KB | 判定を three に依らない純関数にし、BVH を ShapePort で包んだ: 落とす・滑るの… |
-| | 　65.17. 既知の制約 (L316) | 1.0KB | 置いた直後に落とした位置は、未保存の変形として残る(配置の記録はダイアログの位置で先に保存される)。… |
-| | 　65.18. 対応関係 (L326) | 1.1KB | 機能設計 | 本章 | 単体試験 | |
-| | 　65.19. 単体試験の分け方 (L343) | 1.2KB | shared/model-physics.ts・occupancy-index.ts・index-b… |
+| | 　65.1. ファイル構成 (L7) | 5.6KB | 置き場 src/renderer/physics/ を新しく起こす。three を知るのは mode… |
+| | 　65.2. 定数と設定の既定値 (L51) | 3.6KB | 既定・範囲・意味の正は機能設計 §65.9.1。読み込みでは範囲の外の値をその項目の既定にし、pat… |
+| | 　65.3. データ(占有の索引) (L100) | 2.5KB | 索引の座標 I: 原点 o = クロップの箱の中心(サイト座標)、軸はサイトの軸のまま(重力がサイト… |
+| | 　65.4. 索引の構築 (L119) | 2.5KB | FullResReader を、ノードの箱が範囲(有向の箱)と交わるかの NodeFilter(§6… |
+| | 　65.5. キャッシュ(`index-cache.ts`・`physics-index-store.ts`) (L137) | 3.7KB | renderer が組む鍵: 形式の版・箱(中心・3 辺・yaw)・v・occupancyMin・P… |
+| | 　65.6. モデルの形(`model-shape.ts`) (L166) | 1.6KB | 構築: 層の collectRootLocalMeshes(outer, 補助の表示) で外側の局所… |
+| | 　65.7. 底面の高さマップ(`height-map.ts`) (L174) | 0.8KB | 形: 今の姿勢と尺度でのモデルの外接箱の xy を bottomSpacing の格子に切り、格子の… |
+| | 　65.8. 法線と面の向き(`surface-normal.ts`) (L180) | 0.8KB | 配置のクリックの手がかり(§65.15.1)は当たった点・源(点群かメッシュ)・法線(求まらなければ… |
+| | 　65.9. 当たりの判定(`contact.ts`) (L186) | 1.4KB | 1 つの姿勢について、当たりの有無・種類(cloud・model・edge)・接触点(近い順に PH… |
+| | 　65.10. 落とす(`drop.ts`) (L195) | 3.0KB | 入力は手がかり(無ければ今の位置)・面の向き・高さマップ・索引・相手の形・設定・落下先の高さ、出力は… |
+| | 　65.11. 止まる・滑る(`sweep.ts`) (L208) | 3.0KB | ドラッグの 1 回の移動は、最後に通れた位置 p0 と、ギズモが求めた位置 p1 と、ギズモの軸を受… |
+| | 　65.12. 状態のサービス(`model-physics.service.ts`) (L226) | 4.6KB | signal | 中身 | |
+| | 　65.13. 層への表示(`model3d-layer.ts`・`physics-marks.ts`) (L261) | 1.5KB | setPhysicsTint(id, tint): hit は PHYSICS_HIT_COLOR、… |
+| | 　65.14. 区画(`model-physics-panel.ts`) (L269) | 2.2KB | 部品 sv-model-physics-panel。入力は無く、ModelPhysicsServic… |
+| | 　65.15. 処理の流れ (L276) | 3.0KB | 置く: 3D 表示のメニューの「3D モデル読込」「ライブラリから追加」と、ライブラリのドロップで配… |
+| | 　65.16. なぜその構造か (L308) | 3.0KB | 判定を three に依らない純関数にし、BVH を ShapePort で包んだ: 落とす・滑るの… |
+| | 　65.17. 既知の制約 (L323) | 1.2KB | 置いた直後に落とした位置は、未保存の変形として残る(配置の記録はダイアログの位置で先に保存される)。… |
+| | 　65.18. 対応関係 (L333) | 1.1KB | 機能設計 | 本章 | 単体試験 | |
+| | 　65.19. 単体試験の分け方 (L350) | 1.2KB | shared/model-physics.ts・occupancy-index.ts・index-b… |
 | [detailed-design/model3d-2.md](detailed-design/model3d-2.md) | (全体) | 45.8KB | model-loader.ts の入口は「拡張子とバイト列と取り消しの signal」を受け、{ro… |
 | | 　14.5. ローダの移植の形 (L3) | 4.9KB |  |
 | | 　14.6. 重畳と拾う口 (L37) | 4.7KB | Model3dLayer は ViewEngine.scene に 1 つの Group(名前 sv… |
@@ -623,7 +623,7 @@
 | | 　35.8. 書き込み中の記録との競合 (L94) | 0.7KB | 消す記録は開始の時点で索引に載っているものだけ。書き込みの途中のファイル(一時ファイルと置き換え先)… |
 | | 　35.9. i18n とテーマ (L101) | 0.2KB | 文言は cache.delete. の名前空間に ja / en で置く。 |
 | | 　35.10. 対応関係 (L106) | 0.2KB | 要件 | 本章 | |
-| [functional-design/cache-download.md](functional-design/cache-download.md) | (全体) | 19.6KB | 要件 §3.49(REQ-860〜REQ-867)を実現する。ダウンロードはサイトの PIN(§7.… |
+| [functional-design/cache-download.md](functional-design/cache-download.md) | (全体) | 19.8KB | 要件 §3.49(REQ-860〜REQ-867)を実現する。ダウンロードはサイトの PIN(§7.… |
 | | 49. サイトごとのダウンロード (L3) | 0.6KB |  |
 | | 　49.1. UI イメージ (L7) | 0.6KB | !サイトごとのダウンロードの UI イメージ |
 | | 　49.2. サイトの行の印 (L15) | 1.7KB | 行の印はそのサイトの PIN の状態(§7.7.4)で決める。PIN が無ければ印を出さない。 |
@@ -637,9 +637,9 @@
 | | 　49.10. i18n とテーマ (L117) | 0.4KB | 文言は cache.download. に ja / en で置き、§49.7 の改めは cache… |
 | | 　49.11. 対応関係 (L122) | 0.3KB | 要件 | 本章 | |
 | | 　49.12. 行の 2 つの大きさ (L135) | 2.0KB | 完了したサイトの行には、印の大きさ(ダウンロードの大きさ)と、その右のキャッシュの大きさ(§35.1… |
-| | 　49.13. 取得できなかったものの理由 (L148) | 3.7KB | 2026-11-06 に本物の kke(IVION 12.1.6)のサイト RVCテスト２のダウンロ… |
-| | 　49.14. 取得できなかったときの詳細なログ (L167) | 1.9KB | ダウンロードの取得(差分の確認ではない)を終えて 1 件でも飛ばしがあったとき、または取得が中断した… |
-| [functional-design/cache.md](functional-design/cache.md) | (全体) | 46.3KB | 点群とパノラマ写真などのサイトのデータを、この PC のストレージに保存して使い回す。普段の表示で読… |
+| | 　49.13. 取得できなかったものの理由 (L148) | 3.8KB | 2026-11-06 に本物の kke(IVION 12.1.6)のサイト RVCテスト２のダウンロ… |
+| | 　49.14. 取得できなかったときの詳細なログ (L167) | 2.0KB | ダウンロードの取得か差分の確認を終えて 1 件でも飛ばしがあったとき、または取得が中断したとき、原因… |
+| [functional-design/cache.md](functional-design/cache.md) | (全体) | 46.8KB | 点群とパノラマ写真などのサイトのデータを、この PC のストレージに保存して使い回す。普段の表示で読… |
 | | 7. キャッシュ (L3) | 0.7KB |  |
 | | 　7.1. 方式の選択 (L7) | 3.8KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　7.2. 構成と置き場 (L22) | 1.8KB | !キャッシュの構成と読みの経路 |
@@ -650,13 +650,13 @@
 | | 　7.7. PIN (L119) | 9.1KB | PIN は「インスタンス・サイト」の組を 1 件とし、サイト単位の 1 つの操作で両方の側のデータを… |
 | | 　7.8. 差分の確認と取り直し (L229) | 3.2KB | PIN の行の「差分を確認」と、PIN したサイトをオンラインで開いたとき(site:open の後… |
 | | 　7.9. パノラマ写真の取得 (L270) | 0.9KB | 一覧: GET {instance}/api/site/{id}/images を読み、各画像の属す… |
-| | 　7.10. 右パネルの「キャッシュ」の節 (L277) | 3.1KB | 図は見え方を示すものであり、要素と条件の正は本節の本文とする。 |
-| | 　7.11. エラー時の表示 (L319) | 1.7KB | 通信の失敗の種別は §2.10 に従い、キャッシュに固有のものを次に加える。文言はレンダラが辞書から… |
-| | 　7.12. IPC の口 (L335) | 2.0KB | §1.3 の表に次を加える。受け口の検証は §1.3 と同じで、PIN はメインが発行する ID で… |
-| | 　7.13. 保存の項目 (L353) | 0.6KB | §3.3 の表に次を加える。 |
-| | 　7.14. 対応関係 (L365) | 0.7KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
-| | 　7.15. オフライン (L380) | 9.8KB | IVION に接続できないとき、またはそのインスタンスに IVION のログインが無いとき(ログアウ… |
-| | 　7.16. 既知の制約 (L476) | 1.4KB | オフラインの権限: オフラインでは、IVION で外された権限と変わったデータを見分けられない。この… |
+| | 　7.10. 右パネルの「キャッシュ」の節 (L277) | 3.5KB | 図は見え方を示すものであり、要素と条件の正は本節の本文とする。 |
+| | 　7.11. エラー時の表示 (L320) | 1.7KB | 通信の失敗の種別は §2.10 に従い、キャッシュに固有のものを次に加える。文言はレンダラが辞書から… |
+| | 　7.12. IPC の口 (L336) | 2.0KB | §1.3 の表に次を加える。受け口の検証は §1.3 と同じで、PIN はメインが発行する ID で… |
+| | 　7.13. 保存の項目 (L354) | 0.6KB | §3.3 の表に次を加える。 |
+| | 　7.14. 対応関係 (L366) | 0.7KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
+| | 　7.15. オフライン (L381) | 9.8KB | IVION に接続できないとき、またはそのインスタンスに IVION のログインが無いとき(ログアウ… |
+| | 　7.16. 既知の制約 (L477) | 1.4KB | オフラインの権限: オフラインでは、IVION で外された権限と変わったデータを見分けられない。この… |
 | [functional-design/center-layout.md](functional-design/center-layout.md) | (全体) | 23.5KB | 要件は requirements.md §3.58(REQ-950〜REQ-959)。詳細設計は d… |
 | | 58. 中央パネルの分割レイアウトとペインの選択 (L3) | 0.2KB |  |
 | | 　58.1. 構成 (L7) | 1.5KB | 中央パネルは上の段と下の段からなり、各段は左のペインと右のペインからなる。ペインの位置は top-l… |
@@ -1291,7 +1291,7 @@
 | | 　6.2. 実装の前提 (L367) | 1.6KB | 置き場はリポジトリ直下の site-vantage/、構成は Electron + Angular … |
 | | 　6.3. 既知の制約 (L380) | 1.3KB | IVION が発行した refresh token を持たないセッション(Cognito の ID … |
 | | 　6.4. 本書で補った値 (L388) | 3.7KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
-| [test-functional.md](test-functional.md) | (全体) | 51.2KB | feature: site-vantage |
+| [test-functional.md](test-functional.md) | (全体) | 51.1KB | feature: site-vantage |
 | | 1. テストケース (L11) | 6.1KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
 | | 2. 前提環境 (L57) | 0.0KB |  |
 | | 　2.1. 起動(手順 L) (L59) | 2.1KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
@@ -1330,11 +1330,11 @@
 | | 　2.11. キャッシュの口の境界 (L201) | 1.4KB | ST-S205 の入力と期待。拒否の種別は詳細設計 §8.4.1・§8.4.2・§8.10.4 に従… |
 | | 3. 方針 (L217) | 2.1KB | mandate の承認の流れは、応答を作り分ける必要があるものを環境 F で判定し(ST-10〜ST… |
 | | 4. 最新の実施状況 (L229) | 0.7KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 12.9KB | feature: site-vantage |
+| [test-unit.md](test-unit.md) | (全体) | 13.2KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.9KB | ケースの正は test-unit.yml の meta.parts が指すパーツ(test-unit… |
 | | 2. 前提環境 (L21) | 1.6KB | devcontainer(Linux)の Node 22。site-vantage/ で npm c… |
 | | 3. 方針 (L31) | 9.0KB | 網羅基準: 分岐網羅(C1)。目標は meta.coverage_target。 |
-| | 4. 最新の実施状況 (L71) | 0.9KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
+| | 4. 最新の実施状況 (L71) | 1.2KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
 ## 2. 試験ケース
 
@@ -1381,7 +1381,7 @@
 | [test-functional/top-bar.yml](test-functional/top-bar.yml) | 定義 | 2 | FT-4000 〜 FT-4001 |
 | [test-functional/view-lock.yml](test-functional/view-lock.yml) | 定義 | 5 | FT-4100 〜 FT-4104 |
 | [test-functional/view.yml](test-functional/view.yml) | 定義 | 20 | FT-52 〜 FT-91 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 150 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 156 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義(索引) | 0 | (meta.parts を参照) |
 | [test-system/cache-nonfunctional.yml](test-system/cache-nonfunctional.yml) | 定義 | 16 | ST-250 〜 ST-S205 |
 | [test-system/cache-offline.yml](test-system/cache-offline.yml) | 定義 | 12 | ST-230 〜 ST-240 |
@@ -1497,5 +1497,5 @@
 | [test-unit/volume-reader.yml](test-unit/volume-reader.yml) | 定義 | 15 | UT-931 〜 UT-995 |
 | [test-unit/volume-store.yml](test-unit/volume-store.yml) | 定義 | 17 | UT-950 〜 UT-996 |
 | [test-unit/volume.yml](test-unit/volume.yml) | 定義 | 37 | UT-900 〜 UT-W504 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1327 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1376 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

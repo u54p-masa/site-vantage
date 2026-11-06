@@ -1,11 +1,12 @@
 // Model3dController(詳細設計 §14.6.3・§14.6.4・§14.7、機能設計 §13.11・§13.18.4)。実物の SiteViewController・Model3dLayer・Model3dSceneService を WebGL の無い Scene で組み、
 // 押下は CloudNavigator から持ち手の列を通して送る。計測の持ち手は並びと取り合いだけを見るので、実物の口 PointerClaim の形の記録係を計測の位置(他の持ち手)に置く。
 import { Vector3 } from 'three';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import type { PointerClaim } from '../../../../src/renderer/view/cloud-navigator.ts';
 import type { Model3dCanvas, Model3dWindow } from '../../../../src/renderer/view/model3d/model3d-controller.ts';
 import { FOCUS_FALLBACK_RADIUS_M } from '../../../../src/renderer/view/model3d/model3d-controller.ts';
-import { rowFromRecord } from '../../../../src/renderer/services/model3d-scene.service.ts';
+import { rowFromRecord, transformOf } from '../../../../src/renderer/services/model3d-scene.service.ts';
+import type { ModelPhysicsPort } from '../../../../src/renderer/services/model-physics.service.ts';
 import URDFLoader from 'urdf-loader';
 import { model3dHarness, nodeOf, record } from './input-fakes.ts';
 import { installDomParser } from './model3d-fakes.ts';
@@ -421,5 +422,184 @@ describe('Model3dController の可動モデルと同時変形(詳細設計 §14.
     h.settings.simultaneous = false;
     h.controller.beforeRender();
     expect(h.controller.gizmo.target).toBe(h.layer.get('A')!.outer);
+  });
+});
+
+describe('UT-7045 コントローラは単体のドラッグに簡易物理を挟み、確定の後は settle、数値入力と同時変形は judge、physics が無ければ今までどおり(詳細設計 §65.15)', () => {
+  type Physics = ModelPhysicsPort;
+  const outcome = (position: [number, number, number] | null, kind: 'hit' | 'edge' | 'outside' | null, models: string[] = []) => ({ position, kind, contacts: kind === 'hit' ? new Float32Array([0, 0, 0]) : null, origin: [0, 0, 0] as [number, number, number], models });
+  /** 偽の physics(active 真。dragMove は x を 1 で頭打ちにして hit と相手 B を返す)。実物の口の形 ModelPhysicsPort だけを持つ。 */
+  type PhysicsFake = { readonly [K in keyof Physics]: Mock<Physics[K]> } & { readonly calls: string[] };
+  function fakePhysics(): PhysicsFake {
+    const calls: string[] = [];
+    return {
+      calls,
+      active: vi.fn<Physics['active']>(() => true),
+      dragBegin: vi.fn<Physics['dragBegin']>(() => void calls.push('dragBegin')),
+      dragMove: vi.fn<Physics['dragMove']>((_id, _p0, p1) => outcome([Math.min(p1[0], 1), p1[1], p1[2]], 'hit', ['B'])),
+      dragEnd: vi.fn<Physics['dragEnd']>(() => void calls.push('dragEnd')),
+      settle: vi.fn<Physics['settle']>(() => (calls.push('settle'), outcome([0, 10, 0.5], null))),
+      judge: vi.fn<Physics['judge']>(() => (calls.push('judge'), outcome(null, 'hit', ['B']))),
+      dropAt: vi.fn<Physics['dropAt']>(() => (calls.push('dropAt'), outcome([0, 5, 0.25], null))),
+      queueDrop: vi.fn<Physics['queueDrop']>(),
+      takeQueued: vi.fn<Physics['takeQueued']>(() => null),
+      shapeChanged: vi.fn<Physics['shapeChanged']>(() => void calls.push('shapeChanged')),
+    };
+  }
+  const handleOf = (h: ReturnType<typeof model3dHarness>, axis: [number, number, number]): { x: number; y: number } => {
+    h.controller.beforeRender();
+    const g = h.controller.gizmo.root;
+    return h.site.projectPoint(g.position.clone().add(new Vector3(...axis).multiplyScalar(0.3 * g.scale.x)).toArray())!;
+  };
+  const setup = (physics: PhysicsFake | null = fakePhysics()) => {
+    const cloud = [nodeOf([[0, 5, 0]])];
+    const h = model3dHarness({ drawn: () => cloud, ...(physics === null ? {} : { over: { physics } }) });
+    h.addModel('M', [0, 10, 0]);
+    h.addModel('B', [3, 10, 0]);
+    h.scene.select('M');
+    const tint = vi.spyOn(h.layer, 'setPhysicsTint');
+    const contacts = vi.spyOn(h.layer, 'setPhysicsContacts');
+    return { h, tint, contacts };
+  };
+  const dragX = (h: ReturnType<typeof model3dHarness>, dx = 80): void => {
+    const p = handleOf(h, [1, 0, 0]);
+    h.site.navigator.down(p.x, p.y, 0, {}, 1);
+    h.site.navigator.move(p.x + dx, p.y);
+    h.site.navigator.up(p.x + dx, p.y);
+  };
+  it('a. X の軸のドラッグは dragBegin(id, x) し、返った x 1 を書き戻して M と B に hit・接触点を当てる', () => {
+    const physics = fakePhysics();
+    const { h, tint, contacts } = setup(physics);
+    dragX(h);
+    expect(physics.dragBegin).toHaveBeenCalledWith('M', 'x', 'translate');
+    expect(physics.dragMove.mock.calls.at(-1)![2][0]).toBeGreaterThan(1);
+    expect(h.layer.get('M')!.outer.position.x).toBeCloseTo(1, 9);
+    expect(tint).toHaveBeenCalledWith('M', 'hit');
+    expect(tint).toHaveBeenCalledWith('B', 'hit');
+    expect(contacts.mock.calls.some((c) => c[1] !== null)).toBe(true);
+    expect(h.scene.row('M')!.working.position.x).toBeCloseTo(1, 9);
+  });
+  it('b. Z の軸は位置を変えずに当たりを当て、離すと settle の位置を当ててから commit', () => {
+    const physics = fakePhysics();
+    physics.dragMove.mockImplementation(() => outcome(null, 'hit'));
+    const { h, tint } = setup(physics);
+    const p = handleOf(h, [0, 0, 1]);
+    h.site.navigator.down(p.x, p.y, 0, {}, 1);
+    h.site.navigator.move(p.x, p.y - 20);
+    expect(tint).toHaveBeenCalledWith('M', 'hit');
+    h.site.navigator.up(p.x, p.y - 20);
+    expect(physics.calls.filter((c) => c !== 'dragBegin')).toEqual(['dragEnd', 'settle']);
+    expect(h.scene.row('M')!.working.position.z).toBeCloseTo(0.5, 9);
+  });
+  it('c. 尺度は形を作り直してから settle → commit', () => {
+    const physics = fakePhysics();
+    physics.dragMove.mockImplementation(() => outcome(null, null));
+    const { h } = setup(physics);
+    h.scene.setMode('scale');
+    // スケールのハンドルは軸の 0.8 の位置
+    const p = handleOf(h, [0, 0, 0.8 / 0.3]);
+    h.site.navigator.down(p.x, p.y, 0, {}, 1);
+    h.site.navigator.move(p.x, p.y - 20);
+    h.site.navigator.up(p.x, p.y - 20);
+    expect(physics.calls.slice(-2)).toEqual(['shapeChanged', 'settle']);
+    expect(h.scene.row('M')!.dirty).toBe(true);
+  });
+  it('d. 同時変形では dragBegin を呼ばず、後に judge', () => {
+    const physics = fakePhysics();
+    const { h } = setup(physics);
+    h.settings.simultaneous = true;
+    dragX(h, 20);
+    expect(physics.dragBegin).not.toHaveBeenCalled();
+    expect(physics.judge).toHaveBeenCalled();
+  });
+  it('e. 取り消しは上掛けと接触点を消して押した時の位置へ戻す', () => {
+    const physics = fakePhysics();
+    const { h, tint, contacts } = setup(physics);
+    const t = (() => {
+      const target = new EventTarget();
+      const captured = new Set<number>();
+      return {
+        canvas: { setPointerCapture: (id: number) => void captured.add(id), releasePointerCapture: (id: number) => void captured.delete(id), hasPointerCapture: (id: number) => captured.has(id), addEventListener: target.addEventListener.bind(target), removeEventListener: target.removeEventListener.bind(target) } as unknown as Model3dCanvas,
+        win: { addEventListener: () => undefined, removeEventListener: () => undefined } as unknown as Model3dWindow,
+        fire: () => target.dispatchEvent(new Event('lostpointercapture')),
+      };
+    })();
+    h.controller.attach(t.canvas, t.win);
+    const p = handleOf(h, [1, 0, 0]);
+    h.site.navigator.down(p.x, p.y, 0, {}, 1);
+    h.site.navigator.move(p.x + 80, p.y);
+    t.fire();
+    expect(physics.dragEnd).toHaveBeenCalledWith('M', true);
+    expect(tint).toHaveBeenLastCalledWith('B', null);
+    expect(contacts).toHaveBeenLastCalledWith(null, null);
+    expect(h.layer.get('M')!.outer.position.x).toBeCloseTo(0, 9);
+    h.site.navigator.up(p.x + 80, p.y);
+  });
+  it('f. 数値の入力は judge の結果を当て、位置は替えない', () => {
+    const physics = fakePhysics();
+    const { h, tint } = setup(physics);
+    h.controller.syncLayer();
+    const row = h.scene.row('M')!;
+    h.scene.commit([{ id: 'M', transform: { ...transformOf(row.working), position: { x: 0.5, y: 10, z: 0 } } }]);
+    h.controller.syncLayer();
+    expect(physics.judge).toHaveBeenCalledTimes(1);
+    expect(tint).toHaveBeenCalledWith('M', 'hit');
+    expect(h.layer.get('M')!.outer.position.x).toBeCloseTo(0.5, 9);
+  });
+  it('g. 垂直のみの再配置は dropAt を呼ばず、水平の 1 件の再配置は xy を保つ指定で dropAt を呼び、再配置の xy のまま z を当てて commit', () => {
+    const physics = fakePhysics();
+    const { h } = setup(physics);
+    // 実物と同じく、xy を保つ指定では今の xy(再配置の計画の結果)に z だけを替えた位置を返す。
+    let planned: [number, number] | null = null;
+    physics.dropAt.mockImplementation((id, _hint, keepXY) => {
+      const p = h.layer.get(id)!.outer.position;
+      planned = [p.x, p.y];
+      return outcome(keepXY === true ? [p.x, p.y, 0.25] : [0, 5, 0.25], null);
+    });
+    h.scene.setMode('relocate');
+    h.settings.relocation = { ...h.settings.relocation, limit: 'vertical' };
+    h.site.navigator.down(100, 100, 0, {}, 1);
+    h.site.navigator.up(100, 100);
+    expect(physics.dropAt).not.toHaveBeenCalled();
+    h.settings.relocation = { ...h.settings.relocation, limit: 'horizontal' };
+    h.site.navigator.down(100, 100, 0, {}, 1);
+    h.site.navigator.up(100, 100);
+    expect(physics.dropAt).toHaveBeenCalledTimes(1);
+    expect(physics.dropAt.mock.calls[0]![2]).toBe(true);
+    const w = h.scene.row('M')!.working.position;
+    expect([w.x, w.y]).toEqual(planned);
+    expect(w.z).toBeCloseTo(0.25, 9);
+  });
+  it('h. 待ちのある行は層に載ったら takeQueued → dropAt → commit', () => {
+    const physics = fakePhysics();
+    const hint = { point: [0, 5, 0] as [number, number, number], source: 'cloud' as const, normal: null, view: [0, 1, 0] as [number, number, number] };
+    // 実物と同じく 1 度だけ受ける
+    let queued = true;
+    physics.takeQueued.mockImplementation((id: string) => (id === 'N' && queued ? ((queued = false), hint) : null));
+    const { h } = setup(physics);
+    h.addModel('N', [-3, 10, 0]);
+    h.controller.syncLayer();
+    expect(physics.dropAt).toHaveBeenCalledWith('N', hint);
+    expect(h.scene.row('N')!.dirty).toBe(true);
+    expect(h.scene.row('N')!.working.position.z).toBeCloseTo(0.25, 9);
+  });
+  it('i. dropAt が outside なら位置を変えず outside の上掛け', () => {
+    const physics = fakePhysics();
+    physics.dropAt.mockImplementation(() => outcome(null, 'outside'));
+    const hint = { point: [0, 5, 0] as [number, number, number], source: 'cloud' as const, normal: null, view: [0, 1, 0] as [number, number, number] };
+    // 実物と同じく 1 度だけ受ける
+    let queued = true;
+    physics.takeQueued.mockImplementation((id: string) => (id === 'N' && queued ? ((queued = false), hint) : null));
+    const { h, tint } = setup(physics);
+    h.addModel('N', [-3, 10, 0]);
+    h.controller.syncLayer();
+    expect(tint).toHaveBeenCalledWith('N', 'outside');
+    expect(h.scene.row('N')!.dirty).toBe(false);
+  });
+  it('j. physics を渡さなければ今までどおり x が 1 を超える', () => {
+    const { h, tint } = setup(null);
+    dragX(h);
+    expect(h.layer.get('M')!.outer.position.x).toBeGreaterThan(1);
+    expect(tint).not.toHaveBeenCalled();
   });
 });

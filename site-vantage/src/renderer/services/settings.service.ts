@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { DEFAULT_SETTINGS, SETTINGS_LIMITS, type AppSettings, type Model3dSettings, type Model3dSettingsPatch, type SettingsPatch, type SettingsUpdated, type SiteVantageBridge } from '../../shared/bridge-api.ts';
 import { applyCropPatch, applyPaneCropPatch } from '../../shared/crop.ts';
 import { applyHideVolumePatch } from '../../shared/hide-volume.ts';
+import { applyModelPhysicsPatch, applyPhysicsVoxelPatch } from '../../shared/model-physics.ts';
 import { applyDollhousePatch } from '../../shared/dollhouse.ts';
 import { applyPoiFilterPatch } from '../../shared/poi-filter.ts';
 import { applyPlateSettingsPatch } from '../../shared/plate-api.ts';
@@ -49,6 +50,9 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     },
     // 丸ごと置き換える(詳細設計 §58.4)。
     center: patch.center ?? base.center,
+    // メインの SettingsStore.patch と同じ関数で当てる(詳細設計 §65.12.4)。
+    modelPhysics: applyModelPhysicsPatch(base.modelPhysics, patch.modelPhysics),
+    physicsVoxels: patch.physicsVoxel === undefined ? base.physicsVoxels : applyPhysicsVoxelPatch(base.physicsVoxels, patch.physicsVoxel),
   };
 }
 

@@ -1,4 +1,5 @@
 // settings-store.ts(詳細設計 §2.1、機能設計 §3.3)。
+import { DEFAULT_MODEL_PHYSICS } from '../../src/shared/model-physics.ts';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,7 +30,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'display' }, map: { open: true, height: 320 }, model3d: { dock: 'embed', x: 16, y: 16 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, crops: [], paneCrops: [], hideVolumes: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'display' }, map: { open: true, height: 320 }, model3d: { dock: 'embed', x: 16, y: 16 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, crops: [], paneCrops: [], hideVolumes: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT, modelPhysics: DEFAULT_MODEL_PHYSICS, physicsVoxels: [] });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -62,7 +63,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'crops', 'dollhouses', 'edl', 'hideVolumes', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'paneCrops', 'panels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'crops', 'dollhouses', 'edl', 'hideVolumes', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'modelPhysics', 'paneCrops', 'panels', 'physicsVoxels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -845,5 +846,39 @@ describe('UT-6522 settings:update の paneCrop を paneCrops に保存し、読�
     const left = [{ instanceId: b.id, siteId: 1, pane: 'bottom-right', box: BOX }];
     expect(m.settings.settings.paneCrops).toEqual(left);
     expect(new SettingsStore(m.dir).settings.paneCrops).toEqual(left);
+  });
+});
+
+describe('UT-7041 簡易物理の設定は modelPhysics を部分で合わせ、physicsVoxel で 1 組の行を差し替え、範囲の外は invalidArgument(詳細設計 §65.12.4)', () => {
+  it('a・b. clearance だけが替わり、physicsVoxels に 1 行', () => {
+    const d = withFile({ version: 1, instances: [INST_A] });
+    const s = new SettingsStore(d);
+    s.patch({ modelPhysics: { clearance: 0.03 } });
+    expect(fileOf(d)['modelPhysics']).toEqual({ ...DEFAULT_MODEL_PHYSICS, clearance: 0.03 });
+    s.patch({ physicsVoxel: { instanceId: 'A', siteId: 1, voxel: 0.02 } });
+    expect(fileOf(d)['physicsVoxels']).toEqual([{ instanceId: 'A', siteId: 1, voxel: 0.02 }]);
+  });
+  it('c. 範囲の外は invalidArgument でファイルが変わらない', async () => {
+    const m = makeBackend(tmp());
+    const a = m.b.instancesAdd('https://a.example', 'A');
+    const { call } = ipcOver(m);
+    const before = readFileSync(join(m.dir, SETTINGS_FILE), 'utf8');
+    expect(await call(CHANNELS.settingsUpdate, { modelPhysics: { stepHeight: 0.6 } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.settingsUpdate, { physicsVoxel: { instanceId: a.id, siteId: 1, voxel: 0.25 } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.settingsUpdate, { physicsVoxel: { instanceId: 'nope', siteId: 1, voxel: 0.02 } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(readFileSync(join(m.dir, SETTINGS_FILE), 'utf8')).toBe(before);
+  });
+  it('d. 範囲の外を書いたファイルはその項目を既定で読む', () => {
+    const s = new SettingsStore(withFile({ version: 1, instances: [INST_A], modelPhysics: { clearance: 5, slide: false }, physicsVoxels: [{ instanceId: 'A', siteId: 1, voxel: 9 }] }));
+    expect(s.settings.modelPhysics).toEqual({ ...DEFAULT_MODEL_PHYSICS, slide: false });
+    expect(s.settings.physicsVoxels).toEqual([]);
+  });
+  it('e. インスタンスを消すと physicsVoxels から行が消える', () => {
+    const d = withFile({ version: 1, instances: [INST_A], physicsVoxels: [{ instanceId: 'A', siteId: 1, voxel: 0.02 }] });
+    const s = new SettingsStore(d);
+    expect(s.settings.physicsVoxels).toHaveLength(1);
+    s.setInstances([]);
+    expect(s.settings.physicsVoxels).toEqual([]);
+    expect(fileOf(d)['physicsVoxels']).toEqual([]);
   });
 });

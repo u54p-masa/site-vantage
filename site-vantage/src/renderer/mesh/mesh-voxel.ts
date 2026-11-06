@@ -211,15 +211,17 @@ export class VoxelAccumulator {
 
   /**
    * 代表の点を番号の (x, y, z) の符号付きの辞書順に並べ、chunkPoints ごとの塊で返す。位置は角 − 出力の原点 + 差の和 ÷ 点の数(L の単精度)、
-   * 色は和 ÷ 点の数の四捨五入。表を捨てる。
+   * 色は和 ÷ 点の数の四捨五入。点の数が minPoints に満たないボクセルは出さない(既定 1 は全部。簡易物理の占有とみなす点の数。詳細設計 §65.4.2)。表を捨てる。
    */
-  finish(chunkPoints: number = REPRESENTATIVE_CHUNK_POINTS): RepresentativeChunk[] {
+  finish(chunkPoints: number = REPRESENTATIVE_CHUNK_POINTS, minPoints = 1): RepresentativeChunk[] {
     const t = this.#table;
     if (t === null) return [];
     // 鍵の 63 ビットの数の順(上位 hi・下位 lo の順)は、各軸に 2²⁰ を足した値の辞書順で、符号付きの番号の辞書順と同じ。
-    const order = new Uint32Array(this.#size);
+    const all = new Uint32Array(this.#size);
     let n = 0;
-    for (let s = 0; s < this.#capacity; s++) if (t[s * WORDS + 8] !== 0) order[n++] = s;
+    for (let s = 0; s < this.#capacity; s++) if (t[s * WORDS + 8] !== 0 && t[s * WORDS + 8]! >= minPoints) all[n++] = s;
+    // 下限で落としたボクセルの分は並べない(下限 1 では n は表のボクセルの数と同じ)。
+    const order = all.subarray(0, n);
     order.sort((a, b) => t[a * WORDS]! - t[b * WORDS]! || t[a * WORDS + 1]! - t[b * WORDS + 1]!);
     const out: RepresentativeChunk[] = [];
     for (let start = 0, seq = 0; start < n; start += chunkPoints, seq++) {

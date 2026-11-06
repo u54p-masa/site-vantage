@@ -1,0 +1,106 @@
+# test-functional.yml の分割パーツ(3D モデルの簡易物理。FT-4700〜FT-4709)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。ドールハウス棟・口 measurePick は §2.13、クロップの口 C・手順 C・D は §2.8。cleanup はすべて §2.6。正常系の主なケースだけを置く(異常系・負荷は後の段)。
+# 床と壁のある点群が要るので、偽 IVION の追加のサイトのドールハウス棟(部屋はサイト座標で x 50〜62・y 60〜68・z 0〜3、床 z = 0)を使う。GLB の立方体を置く足場は site-vantage/e2e/model-collision.spec.ts と同じ。
+# 位置は 3D モデルの試験の口 `model3d()` の rows の position、画面の px は口 `project`・`pickAt`(詳細設計 §14.10)、当たりの印は `model-physics-judgement` の data-kind・data-contacts(詳細設計 §65.14)で読む。立方体は辺 1 m で原点が中心なので、底の z は position.z − 0.5。
+
+cases:
+  - id: FT-4700
+    title: "クロップ中に簡易物理を入れると索引が作られ、状態行が「索引: 構築済み(n 点・v 5 cm)」になる"
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1444"
+    design_ref: "機能設計 §65.4、機能設計 §65.5.3、機能設計 §65.9.1"
+    precondition: "接続先: 偽(追加のサイトにドールハウス棟)。手順 L の後、F1 に手順 G。ドールハウス棟を開いて落ち着くのを待ち、手順 C(B0 は部屋の箱)。右ツールバーで 3D モデルの区画を開く。"
+    steps:
+      - "区画の最下部の簡易物理の節で、model-physics-toggle・model-physics-status・model-physics-rebuild・model-physics-settings を読む。"
+      - "model-physics-toggle を入れ、model-physics-status が構築済みになるまで待つ(上限 60 秒)。status と rebuild を読み、画面の見本を撮る。"
+    expected:
+      - "スイッチは切、状態行は「索引: 未構築」、作り直すは押せない、設定は畳んでいる。"
+      - "状態行が「索引: 構築済み(n 点・v 5 cm)」で、n は 1 以上かつ部屋の点の数(dollhouse-room.ts の DOLLHOUSE_POINTS)以下。読めないノードの行は出ない。作り直すが押せる。"
+    cleanup: "§2.6"
+
+  - id: FT-4701
+    title: クロップの無いサイトでは入切を変えずに「クロップなし」と案内し、同じ箱で開き直すと作り直さずに構築済みになる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1454"
+    design_ref: "機能設計 §65.4、機能設計 §65.5.3、機能設計 §65.9.2"
+    precondition: "FT-4700 の後。構築済みの n を n0 と控える。"
+    steps:
+      - "サイトの一覧で Alpha 現場を開いて落ち着くのを待ち、model-physics-toggle・model-physics-status と節の案内を読む。"
+      - "ドールハウス棟を開き直し、開いた時から 100 ms ごとに model-physics-status を読んで構築済みになるまで待つ(上限 30 秒)。口 C の box を読む。"
+    expected:
+      - "スイッチは入のまま、状態行がクロップなしを示し、「簡易物理にはクロップが必要です。」が節に出る。"
+      - "読んだ状態行に「構築中」が一度も出ず、「索引: 構築済み(n0 点・v 5 cm)」になる。box は B0 と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-4702
+    title: 床の点を指して立方体を置くと、真下の床に接地して底の z が床 + クリアランス(0.02 m)になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1446"
+    design_ref: "機能設計 §65.6.1、機能設計 §65.6.3、機能設計 §65.6.4、機能設計 §65.6.5"
+    precondition: "FT-4701 の後。索引が構築済み。"
+    steps:
+      - "口 project で部屋の中央の床 (56, 64, 0) の px を求め、pickAt がその px で kind cloud・point の z 0.05 未満を返すことを確かめ、その point を P と控える。"
+      - "その px を右クリックし、3D 表示のメニュー「3D モデル読込」で辺 1 m の立方体の GLB(box-a.glb)を選び、配置ダイアログで置く。rows の box-a が loaded になるまで待つ。"
+      - "rows の box-a の position と model-physics-judgement を読み、画面の見本を撮る。"
+    expected:
+      - "P の x・y は 56・64 から ±0.5 m 以内。"
+      - "box-a が一覧に 1 行で、選ばれている。"
+      - "position の x・y が P の x・y と ±0.01 m、底の z(position.z − 0.5)が 0.02 ± 0.005 m。判定の data-contacts が 0 で、赤の上掛けが無い。"
+    cleanup: "§2.6"
+
+  - id: FT-4703
+    title: 置いた立方体の上面を指して 2 つ目を置くと、積み重ねが入(既定)なのでその上に接地する
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1448"
+    design_ref: "機能設計 §65.6.3、機能設計 §65.6.4、機能設計 §65.6.5"
+    precondition: "FT-4702 の後。box-a の position の x・y を (xa, ya) と控える。"
+    steps:
+      - "口 project で box-a の上面の中心 (xa, ya, 1.02) の px を求め、そこを右クリックし、「3D モデル読込」で辺 1 m の立方体の GLB(box-b.glb)を置く。rows の box-b が loaded になるまで待つ。"
+      - "rows の box-a・box-b の position を読み、画面の見本を撮る。"
+    expected:
+      - "box-b の x・y が (xa, ya) と ±0.02 m、底の z が 1.04 ± 0.005 m(box-a の上面 1.02 + クリアランス)。床へ落ちていない。"
+      - "box-a の position は FT-4702 から変わらない(±0.001 m)。"
+    cleanup: "§2.6"
+
+  - id: FT-4704
+    title: 箱の取っ手を動かしている間は「箱が変わりました」で、離すと作り直され、立方体を +x へドラッグすると箱の縁で止まる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1453、AC-1452"
+    design_ref: "機能設計 §65.4、機能設計 §65.5.3、機能設計 §65.7.4"
+    precondition: "FT-4703 の後。FT-4701 の n0 と、box-a の position を控えている。"
+    steps:
+      - "口 C の handles の face:x+ を掴み、8 割の所まで 10 回に分けて動かす。離す前に model-physics-status を読む。"
+      - "離して状態行が構築済みになるまで待つ(上限 60 秒)。状態行の n を n1、口 C の box を B1 と控え、B1 の x の上端を Xe とする。"
+      - "一覧で box-a の行を選び、口 `model3d()` の gizmoHandles の X の軸のハンドルを掴み、口 project で求めた (Xe + 2, ya, 0.52) の px まで 20 回に分けて動かして離す。rows の box-a の position を読む。"
+    expected:
+      - "状態行が「索引: 箱が変わりました(古い箱で判定中)」。"
+      - "構築済みに戻り、n1 は n0 より少ない。B1 の x の辺は B0 より短く、他の辺と中心の y・z は B0 と同じ。"
+      - "box-a の x の右端(position.x + 0.5)が Xe + 0.2(索引の範囲の縁)以下で Xe + 0.15 以上。y・z は動かす前と ±0.01 m。"
+    cleanup: "§2.6"
+
+  - id: FT-4705
+    title: 立方体を壁へドラッグすると壁の手前で止まって赤と接触点が出て、斜めにドラッグすると壁ずりで壁に沿って滑る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1449、AC-1450"
+    design_ref: "機能設計 §65.7.1、機能設計 §65.7.2、機能設計 §65.8"
+    precondition: "FT-4704 の後。box-a が選ばれていて、その position を (xa, ya, za) と控える。"
+    steps:
+      - "gizmoHandles の Y の軸のハンドルを掴み、口 project で求めた (xa, 70, za) の px まで 20 回に分けて動かす。離す前に model-physics-judgement を読み、画面の見本を撮る。離して position を読み、y を Yw と控える。"
+      - "gizmoHandles の XY の面のハンドルを掴み、その px から、口 project で求めた (xa − 3, 70, za) の px と (xa, Yw, za) の px の差だけ 20 回に分けて動かして離す。position を読む。"
+    expected:
+      - "離す前は data-kind が当たり・data-contacts が 1 以上で、box-a に赤の上掛けと接触点の橙の点が見える。離した後の box-a の y の奥の端(Yw + 0.5)は 67.98 以下で 67.93 以上(+y の壁 68 − クリアランス)。x・z は ±0.01 m。"
+      - "y は Yw と ±0.01 m のまま、x が xa から 2 m 以上減る(壁に沿って −x へ滑る)。z は ±0.01 m。"
+    cleanup: "§2.6"

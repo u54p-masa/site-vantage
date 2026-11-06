@@ -45,6 +45,8 @@ export interface CacheServiceDeps {
   /** 取得できなかったときの詳細なログの置き場(<userData>/logs/download。無ければ書かない。詳細設計 §49.10)。 */
   readonly logDir?: string;
   readonly logFs?: SkipLogFs;
+  /** 簡易物理の索引のキャッシュ(詳細設計 §65.5.3)。サイト・インスタンス単位の削除で同じ範囲の索引も消す。 */
+  readonly physicsIndex?: { removeSite(instanceId: string, siteId: number): void; removeInstance(instanceId: string): void };
 }
 
 interface QueuedJob {
@@ -483,6 +485,8 @@ export class CacheService {
         bytes += r.bytes;
         count += r.count;
       }
+      if (scope.siteId === null) this.#deps.physicsIndex?.removeInstance(scope.instanceId);
+      else this.#deps.physicsIndex?.removeSite(scope.instanceId, scope.siteId);
       // PIN の所属を外した後に残った所属(書いている間に付いたもの)は台帳に無いので外す。
       if (removed.length > 0) {
         const known = new Set(this.#pins.map((p) => p.id));

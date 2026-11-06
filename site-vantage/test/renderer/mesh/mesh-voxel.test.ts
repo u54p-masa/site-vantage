@@ -364,3 +364,24 @@ describe('UT-2528 R で間引いて o_t を 0.1 mm の整数で引くと、重�
     expect(Math.round(shifted[1]! * 10_000)).toBe(1);
   });
 });
+
+describe('UT-7047 VoxelAccumulator.finish の点の数の下限は既定 1 で結果を変えず、下限 2 で 1 点のボクセルを落とす(詳細設計 §65.4.2)', () => {
+  const fill = (): VoxelAccumulator => {
+    const v = new VoxelAccumulator(0.1, [0, 0, 0]);
+    v.add(0.05, 0.05, 0.05, 1, 2, 3);
+    v.add(0.55, 0.05, 0.05, 1, 2, 3);
+    for (let i = 0; i < 3; i++) v.add(1.05 + i * 0.01, 0.05, 0.05, 1, 2, 3);
+    return v;
+  };
+  it('a・b・c は代表点 3 つで同じ結果、d は 3 点のボクセルだけ', () => {
+    const a = fill().finish();
+    const b = fill().finish(1_000_000);
+    const c = fill().finish(1_000_000, 1);
+    expect(a[0]!.count).toBe(3);
+    expect(b).toEqual(a);
+    expect(c).toEqual(a);
+    const d = fill().finish(1_000_000, 2);
+    expect(d[0]!.count).toBe(1);
+    expect(d[0]!.positions[0]).toBeCloseTo(1.06, 4);
+  });
+});

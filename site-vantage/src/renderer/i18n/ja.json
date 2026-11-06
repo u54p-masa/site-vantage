@@ -2512,5 +2512,58 @@
       "noProjects": "このサイトにはプロジェクトがありません。",
       "relatedName": "{site} / {project}"
     }
+  },
+  "modelPhysics": {
+    "title": "簡易物理",
+    "toggle": "入",
+    "needCrop": "簡易物理にはクロップが必要です。",
+    "status": {
+      "off": "索引: 未構築",
+      "building": "索引: 構築中 {percent}%",
+      "ready": "索引: 構築済み({count} 点・v {v} cm)",
+      "stale": "索引: 箱が変わりました(古い箱で判定中)",
+      "noCrop": "索引: クロップなし"
+    },
+    "stage": {
+      "hierarchy": "階層を読む",
+      "points": "点を読む",
+      "voxel": "間引く"
+    },
+    "unreadable": "読めないノード {n} 件を除いて作りました。",
+    "rebuild": "作り直す",
+    "cancel": "中止",
+    "settings": "設定",
+    "voxel": "ボクセルの大きさ v(cm)",
+    "occupancy": "占有とみなす点の数",
+    "clearance": "クリアランス(cm)",
+    "step": "乗り越えられる段差の高さ(cm)",
+    "grid": "底面の格子の間隔(cm)",
+    "support": "支持に要る格子の割合(%)",
+    "fallback": {
+      "boxBottom": "支持面が無いときの落下先: 箱の底面",
+      "floorZ": "支持面が無いときの落下先: フロアの Z"
+    },
+    "slide": "壁ずり(滑らせる)",
+    "stack": "配置済みモデルへの積み重ね",
+    "targetCloud": "当たり判定の相手: 点群",
+    "targetModels": "当たり判定の相手: 3D モデル",
+    "direction": {
+      "down": "落とす向き: 下"
+    },
+    "outside": {
+      "stop": "箱の外へのドラッグ: 止める",
+      "free": "箱の外へのドラッグ: 判定なしで出す"
+    },
+    "judgement": {
+      "hit": "当たっています(接触点 {count})",
+      "edge": "索引の範囲の縁で止めました",
+      "outside": "判定なし(索引の範囲の外)"
+    },
+    "failed": {
+      "hierarchy": "点群の階層を読めませんでした。",
+      "invalid": "点群のデータが壊れています。",
+      "tooMany": "索引の点が多すぎます(上限 4,194,304 点)。v を大きくするか、箱を小さくしてください。",
+      "memory": "索引を作れませんでした。"
+    }
   }
 }

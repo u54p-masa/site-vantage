@@ -2512,5 +2512,58 @@
       "noProjects": "This site has no projects.",
       "relatedName": "{site} / {project}"
     }
+  },
+  "modelPhysics": {
+    "title": "Simple physics",
+    "toggle": "On",
+    "needCrop": "Simple physics needs a crop.",
+    "status": {
+      "off": "Index: not built",
+      "building": "Index: building {percent}%",
+      "ready": "Index: built ({count} points, v {v} cm)",
+      "stale": "Index: the box changed (judging with the old box)",
+      "noCrop": "Index: no crop"
+    },
+    "stage": {
+      "hierarchy": "reading the hierarchy",
+      "points": "reading points",
+      "voxel": "thinning"
+    },
+    "unreadable": "Built without {n} unreadable nodes.",
+    "rebuild": "Rebuild",
+    "cancel": "Cancel",
+    "settings": "Settings",
+    "voxel": "Voxel size v (cm)",
+    "occupancy": "Points to count as occupied",
+    "clearance": "Clearance (cm)",
+    "step": "Step height to climb (cm)",
+    "grid": "Bottom grid spacing (cm)",
+    "support": "Cells needed for support (%)",
+    "fallback": {
+      "boxBottom": "Fall to when no support: box bottom",
+      "floorZ": "Fall to when no support: floor Z"
+    },
+    "slide": "Slide along walls",
+    "stack": "Stack on placed models",
+    "targetCloud": "Collide with: point cloud",
+    "targetModels": "Collide with: 3D models",
+    "direction": {
+      "down": "Drop direction: down"
+    },
+    "outside": {
+      "stop": "Dragging out of the box: stop",
+      "free": "Dragging out of the box: move without checks"
+    },
+    "judgement": {
+      "hit": "Colliding ({count} contact points)",
+      "edge": "Stopped at the edge of the index range",
+      "outside": "No check (outside the index range)"
+    },
+    "failed": {
+      "hierarchy": "Could not read the point cloud hierarchy.",
+      "invalid": "The point cloud data is broken.",
+      "tooMany": "Too many index points (limit 4,194,304). Increase v or make the box smaller.",
+      "memory": "Could not build the index."
+    }
   }
 }

@@ -1,0 +1,330 @@
+# test-unit.yml の分割パーツ(3D モデルの簡易物理。shared の model-physics.ts の設定・行・キャッシュの鍵、renderer の physics/ の索引・構築・worker の受け渡し・実行・キャッシュの変換・形・高さマップ・面の向き・当たり、main の physics-index-store.ts と IPC とキャッシュの削除)。帯は UT-7000〜UT-7099(model-physics-2.yml と共有。このパーツは UT-7000〜UT-7024)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数は値を直接渡す。height-map・contact は偽の ShapePort(箱・平面・脚つきの机の解析式)と手で並べた代表点の索引、index-run は偽の読み取りの口と偽の worker の口、index-cache は値と偽の bridge、physics-index-store は実際の一時フォルダ、model-shape は WebGL を持たない three の Scene で試す(詳細設計 §65.19)。
+# 共通の場面(断りの無い限り。model-physics-2.yml も同じ): v 0.05・クリアランス 0.02・stepHeight 0.10・bottomSpacing 0.05・supportRatio 0.30・クロップの箱は中心 (0, 0, 1)・3 辺 [10, 10, 4]・yaw 0(索引の範囲は各面を 0.2 広げた x・y [−5.2, 5.2]・z [−1.2, 3.2])。モデル M は x・y が [−0.25, 0.25]・z が [0, 0.5] の箱(原点は底面の中心)、回転なし・尺度 1。床は z = 0 の面に 0.05 間隔で並べた代表点で、床に接した M の z は 0.02(支持 + クリアランス)。
+# 除外: 区画の見た目・数値の欄の打ち込み・配置ダイアログと viewport の手がかりの受け渡しの一連の流れは単体試験で数えず、E2E の見本(e2e/model-physics.spec.ts)で見る。
+cases:
+  - id: UT-7000
+    type: blackbox
+    title: "設定の既定と範囲が §65.2.1 のとおりで、patch は範囲の外と down 以外の direction を invalidArgument、読み込みは範囲の外を既定に・direction を down に寄せ、サイトごとの v の行は 1 組を差し替えて 500 行まで持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/model-physics.ts の既定値・範囲・patch の検証・読み込みの正規化・サイトごとの v の行の読み書き"
+    design_ref: "詳細設計 §65.2.1、§65.12.4"
+    spec_file: site-vantage/test/shared/model-physics.test.ts
+    implemented: true
+    input: "a. 既定値 b. patch に voxel 0.01・0.07・0.2、occupancyMin 100、clearance 0.2、stepHeight 0.5、bottomSpacing 0.2、supportRatio 0.01 と 1、direction 'down' c. patch に voxel 0.015・0.21、occupancyMin 0・101・1.5、clearance 0.21、stepHeight 0.51、bottomSpacing 0.005、supportRatio 0、fallback 'x'、outside 'x'、direction 'up'・'face'、型の違う値・NaN・知らないキー d. 読み込みに clearance −1・stack 'yes'・direction 'up'・direction 'face'・targets { cloud: false }・null e. v の行: 空に {i1, s1, 0.02}、続けて {i1, s2, 0.1}・{i1, s1, 0.03}、500 行ある状態に新しい組、i1 を消す、行の無い {i9, s9} を読む"
+    expected: "a. §65.2.1 の表の既定(enabled 偽・voxel 0.05・occupancyMin 1・clearance 0.02・stepHeight 0.10・bottomSpacing 0.05・supportRatio 0.30・fallback boxBottom・slide 真・stack 真・targets 両方真・direction down・outside stop) b. 受ける c. どれも invalidArgument d. clearance 0.02・stack 真・direction down(2 つとも)・targets は cloud 偽・models 真・null はすべて既定 e. 1 行 → 2 行で末尾が {i1, s1, 0.03}(s1 の行は 1 つ)→ 500 行で最も古い行が無い → i1 の行が無い → 0.05"
+
+  - id: UT-7001
+    type: whitebox
+    title: "キャッシュの鍵の形の検証の、項目ごとの欠け・型違いと、バイト列の上限 128 MiB の境界"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/model-physics.ts の索引のキャッシュの鍵の形と検証・PHYSICS_INDEX_MAX_BYTES"
+    design_ref: "詳細設計 §65.2.2、§65.5.1"
+    spec_file: site-vantage/test/shared/model-physics.test.ts
+    implemented: true
+    input: "a. §65.5.1 の鍵の項目(形式の版・箱・v・occupancyMin・幅・セルの一辺・データセットの ID の列・立体の形の列・補助の指紋)がそろった鍵 b. 項目を 1 つずつ欠かした鍵 c. 各項目の型を違えた鍵(数に文字列・列にオブジェクト) d. 知らないキーを足した鍵 e. バイト列の長さ 128 MiB と 128 MiB + 1 を上限の判定へ"
+    expected: "a. 受ける b・c・d. どれも拒む e. 128 MiB は受け、+1 は拒む。PHYSICS_INDEX_MAX_BYTES が 134217728"
+
+  - id: UT-7002
+    type: blackbox
+    title: "索引のセルの番号は x が最も速く回り、箱の中の点の走査は箱(境を含む)の点だけを受け手に渡し、受け手が偽を返すと止まり、格子の外の箱では呼ばない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/occupancy-index.ts の cellIndex・forEachPointInBox・sortIntoCells"
+    design_ref: "詳細設計 §65.3.1、§65.3.2"
+    spec_file: site-vantage/test/renderer/physics/occupancy-index.test.ts
+    implemented: true
+    input: "格子の原点 [0, 0, 0]・セル 0.25・nx 4・ny 2・nz 2 に、点 A (0.1, 0.1, 0.1)・B (0.3, 0.1, 0.1)・C (0.1, 0.3, 0.1)・D (0.1, 0.1, 0.3)・E (0.9, 0.4, 0.4) を sortIntoCells で並べる。a. 各点のセルの番号 b. 箱 [0, 0.2]³ c. 箱 [0, 1]³ を 2 点目で偽を返す受け手で d. 箱 [5, 6]³ e. x = 0.3 ちょうどで終わる箱 [0, 0.3] × [0, 0.2] × [0, 0.2] f. 格子をまたいで外へ出る箱 [−1, 0.2]³"
+    expected: "a. A 0・B 1・C 4・D 8・E 15、cellStart の長さ 17・末尾 5 b. A だけ c. 受け手は 2 回で、走査は偽を返す d. 呼ばず真 e. A と B(境を含む) f. A だけで例外を出さない"
+
+  - id: UT-7003
+    type: blackbox
+    title: "柱の最も高い点は H より下(z < H)で最も高い代表点の z を返し、無ければ null、隣の柱の点を拾わない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/occupancy-index.ts の columnTop"
+    design_ref: "詳細設計 §65.3.2"
+    spec_file: site-vantage/test/renderer/physics/occupancy-index.test.ts
+    implemented: true
+    input: "xy (0.1, 0.1) の柱に z 0・0.75・2.5 の代表点、隣の柱 (0.6, 0.1) に z 1.0 の点を持つ索引。矩形 [0, 0.2]² で a. H 3 b. H 2.4 c. H 0.75(ちょうど) d. H 0 e. 上の段のセルが空で下の段にだけ点がある柱"
+    expected: "a. 2.5 b. 0.75 c. 0(0.75 は含めない) d. null e. 下の段の点の z"
+
+  - id: UT-7004
+    type: blackbox
+    title: "構築は点をサイトへ移し、範囲(各面 0.2 広げた有向の箱)の外とスペースクリアの立体の中の点を捨て、残りを I へ移して v で間引き、点の数の下限を当ててセルの番号順に並べる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/index-build.ts の IndexBuilder の addNode・finish"
+    design_ref: "詳細設計 §65.3.1、§65.4.2"
+    spec_file: site-vantage/test/renderer/physics/index-build.test.ts
+    implemented: true
+    input: "a. o と箱の中心 [1e6 + 10, 20, 1.5]・3 辺 [4, 4, 3]・yaw 0、行列は単位、nodeMin [1e6 + 10, 20, 0] のノードの l (0.001, 0, 1.5)・(2.15, 0, 1.5)(箱の外 0.15)・(2.25, 0, 1.5)(箱の外 0.25) b. 3 辺 [4, 2, 3]・yaw 90° で I (1.5, 0, 0) と (0, 1.5, 0) の点 c. a に、サイト (1e6 + 10, 20, 1.5) を囲むスペースクリアの立体を入れる d. occupancyMin 2 で、1 つのボクセルに 3 点・別のボクセルに 1 点 e. 離れたセルに散らした点 f. 行列の無いデータセットの番号のノード"
+    expected: "a. 格子が nx = ny = 18・nz = 14(範囲 [−2.2, 2.2]² × [−1.7, 1.7] を 0.25 で切り上げ)、代表点が (0.001, 0, 0) と (2.15, 0, 0)(どちらも ±1e-4)の 2 点 b. 前者を捨て後者を残す c. (0.001, 0, 0) の点が無い d. 代表点 1 点 e. positions がセルの番号の順で、cellStart の差が各セルの点の数・末尾が点の数 f. invalid"
+
+  - id: UT-7005
+    type: blackbox
+    title: "間引きの表があふれたら以後の点を足さず finish が memory、代表点が上限を超えたら tooMany、セルの数が上限を超えるとセルの一辺を倍にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-build.ts の IndexBuilder、occupancy-index.ts の indexRange・indexGrid"
+    design_ref: "詳細設計 §65.2.2、§65.3.3、§65.4.2"
+    spec_file: site-vantage/test/renderer/physics/index-build.test.ts
+    implemented: true
+    input: "a. tableLimitBytes を小さくした IndexBuilder に別々のボクセルの点を足し続けて finish b. 代表点 5 個になる点を足し、finish の上限 4 と 5 c. 3 辺 [200, 200, 20]・yaw 0 の箱で作る d. PHYSICS_POINTS_MAX と PHYSICS_INDEX_MARGIN_M の値"
+    expected: "a. addNode が memory を返した後は memory のまま、finish が memory b. 上限 4 は tooMany、5 は成功 c. セルの一辺 0.5(0.25 では 802 × 802 × 82 が 2²⁴ を超える)、nx 401・nz 41 d. 4194304・0.2"
+
+  - id: UT-7006
+    type: blackbox
+    title: "handlePhysicsMessage は begin・node・finish・cancel を構築へ振り分け、別の世代の begin で前を捨て、cancel の後の通に応じず、finish の通に positions と cellStart のバッファを移す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/physics-protocol.ts の newPhysicsWorkerState・handlePhysicsMessage"
+    design_ref: "詳細設計 §65.1、§65.4.1、§65.4.2"
+    spec_file: site-vantage/test/renderer/physics/physics-protocol.test.ts
+    implemented: true
+    input: "偽の送り口で a. 世代 1 の begin → node 2 通 → finish b. finish が memory・tooMany に終わる列 c. 世代 1 の begin・node の後に世代 2 の begin、続けて世代 1 の node・finish と世代 2 の finish d. begin → cancel → node → finish"
+    expected: "a. 成功の通が 1 つで世代 1、移すバッファの一覧が positions と cellStart のバッファ b. それぞれ memory・tooMany の失敗の通 c. 世代 1 の通に応じず、世代 2 の成功の代表点に世代 1 の点が無い d. 応答の通を返さない"
+
+  - id: UT-7007
+    type: blackbox
+    title: "index-run は範囲と交わるノードだけを読み、位置のバッファを移して worker へ流し、読み取りの進み具合と間引くの段階を返し、索引と統計を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/index-run.ts"
+    design_ref: "詳細設計 §65.4.1"
+    spec_file: site-vantage/test/renderer/physics/index-run.test.ts
+    implemented: true
+    input: "根 r と子 r0〜r7 の木(根の箱 [0, 8]³)、各ノード 4 点。箱は r0 の中だけ(中心 [2, 2, 2]・3 辺 [1, 1, 1]・yaw 45°。0.2 広げても r0 の外へ出ない)。worker の口は届いた node を数え、finish で索引を返す偽。now は 1000 と 1600"
+    expected: "読んだのは r と r0 だけ。worker へ node が 2 通で、各通の位置のバッファが移すバッファに入る。進み具合に階層・点・間引くの段階がこの順に出る。成功で統計が読んだノード 2・点 8・代表点(偽の索引の数)・読めないノード 0・時間 600"
+
+  - id: UT-7008
+    type: blackbox
+    title: "読めないノードは点 0 で流して数を添え、proxy の失敗は hierarchy、形の崩れは invalid、worker の tooMany・memory・異常終了はそのまま、取り消しは cancel を送って aborted"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-run.ts"
+    design_ref: "詳細設計 §65.4.1"
+    spec_file: site-vantage/test/renderer/physics/index-run.test.ts
+    implemented: true
+    input: "UT-7007 の木で a. r0 の読み取りが offline で失敗 b. proxy の読み込みが失敗 c. 形の崩れた hierarchy d. worker の finish が tooMany e. worker の finish が memory f. worker が異常終了する g. 走っている間に signal を切る"
+    expected: "a. 成功で読めないノード 1、r0 は点 0 の node として送る b. { ok: false, reason: 'hierarchy' } c. reason 'invalid' d. reason 'tooMany' e・f. reason 'memory' g. worker へ cancel を送り reason 'aborted'"
+
+  - id: UT-7009
+    type: blackbox
+    title: "索引の本体をバイト列にして戻すと同じ索引になり、短い・崩れたバイト列は読めないとする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/index-cache.ts の本体とバイト列の変換"
+    design_ref: "詳細設計 §65.5.3、§65.5.4"
+    spec_file: site-vantage/test/renderer/physics/index-cache.test.ts
+    implemented: true
+    input: "a. セル 3 個・代表点 5 個・読めないノード 2 の索引をバイト列にして戻す b. 代表点 0 の索引 c. a のバイト列の末尾を 4 バイト切る d. cellStart の末尾を代表点の数と違えたバイト列"
+    expected: "a. 格子の原点・セルの一辺・nx・ny・nz・o・箱・読めないノード・cellStart・positions が一致 b. 同じく一致 c・d. 読めない(null)"
+
+  - id: UT-7010
+    type: blackbox
+    title: "鍵は箱・v・点の数・幅・セル・データセットの ID・立体の形・補助の指紋から組み、どれか 1 つ違えば違う鍵になり、main の口を get・put で呼ぶ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-cache.ts の鍵の組み立てと main の口の呼び出し"
+    design_ref: "詳細設計 §65.5.1、§65.5.2、§65.5.4"
+    spec_file: site-vantage/test/renderer/physics/index-cache.test.ts
+    implemented: true
+    input: "a. 基の条件で鍵 K を組む b. 1 つだけ替えて組む: 箱の中心・3 辺・yaw・v・occupancyMin・データセットの ID の列・立体の形・指紋の points・boundingBox・firstChunkSize・サイトへの行列・可視性の firstChunkSize(null と数) c. 偽の bridge の index-get がバイト列を返す・null を返す d. put にバイト列を渡す"
+    expected: "a. K が shared の鍵の検証を通り、点群の版を含まない b. どれも K と違う c. 前者は索引を返し、後者は null d. bridge の index-put に K とバイト列が渡る"
+
+  - id: UT-7011
+    type: blackbox
+    title: "main の置き場は model-physics/<インスタンス ID>/<サイトの鍵>.bin で、鍵と版がすべて一致するときだけ返し、版が null のデータセットがあれば読まず書かず、書くと前のファイルを置き換える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/physics-index-store.ts の get・put"
+    design_ref: "詳細設計 §65.5.1、§65.5.3"
+    spec_file: site-vantage/test/main/physics-index-store.test.ts
+    implemented: true
+    input: "mkdtemp の userData で a. インスタンス i1・サイト 7 に鍵 K・版 {d1: 'v1'} で書いて同じ鍵と版で読む b. 版 {d1: 'v2'} で読む c. 鍵の v だけ違えて読む d. 版 {d1: null} で読む・書く e. a の後に別の鍵 K2 で書いて K と K2 で読む"
+    expected: "a. 書いたバイト列が返り、ファイルが <userData>/model-physics/i1/<volume-store.ts と同じ作りのサイトの鍵>.bin で、先頭 4 バイトが SVPI、鍵の JSON の後が 4 バイト境界にそろう b・c. null d. 読むと null、書くと偽でファイルを作らない e. ファイルは 1 つで、K は null・K2 はバイト列"
+
+  - id: UT-7012
+    type: blackbox
+    title: "識別の違う・長さの合わないファイルは消して null、読み書きの失敗は事象名だけを safeLog に残して null・偽を返し、全体が上限を超えたら書いた時刻の古いものから消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/physics-index-store.ts"
+    design_ref: "詳細設計 §65.2.2、§65.5.3"
+    spec_file: site-vantage/test/main/physics-index-store.test.ts
+    implemented: true
+    input: "a. 先頭 4 バイトを替えたファイル b. 末尾を切ったファイル c. 置き場を書き込めないフォルダにして put・get d. 生成の引数 limitBytes を小さくした store に、書いた時刻をずらした 3 サイトを書いて上限を超えさせる e. limitBytes を渡さない store の上限と PHYSICS_CACHE_LIMIT_BYTES の値"
+    expected: "a・b. 読むと null で、そのファイルが消えている c. 例外を出さず偽・null、safeLog に事象名だけ(パス・ID を含まない) d. 最も古く書いたファイルから消え、全体が上限以下 e. どちらも 2 GiB"
+
+  - id: UT-7013
+    type: blackbox
+    title: "removeInstance はそのインスタンスの索引をすべて、removeSite はそのサイトの索引だけを消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/physics-index-store.ts の removeInstance・removeSite"
+    design_ref: "詳細設計 §65.5.3"
+    spec_file: site-vantage/test/main/physics-index-store.test.ts
+    implemented: true
+    input: "i1 のサイト 1・2 と i2 のサイト 1 に書いた store で a. removeSite(i1, 1) b. removeInstance(i1) c. 書いていない i9 で removeInstance"
+    expected: "a. i1 のサイト 1 だけが無い b. i1 の索引が無く、i2 のサイト 1 は残る c. 例外を出さない"
+
+  - id: UT-7014
+    type: blackbox
+    title: "IPC の physics:index-get・put・delete は鍵の形の違いとバイト列の 128 MiB 超を invalidArgument にし、インスタンスの削除で removeInstance を呼ぶ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ipc.ts の physics:index-get・physics:index-put・physics:index-delete とインスタンスの削除"
+    design_ref: "詳細設計 §65.1、§65.5.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "偽の store と開いたサイトの handle で a. 正しい鍵で get・put・delete b. 項目の欠けた鍵で get・put c. 128 MiB + 1 バイトの ArrayBuffer で put d. インスタンスを消す"
+    expected: "a. store の get・put・removeSite がその handle のインスタンス ID とサイト ID で呼ばれ、put のバイト列が ArrayBuffer のまま渡る b・c. invalidArgument で store を呼ばない d. store の removeInstance がそのインスタンス ID で呼ばれる"
+
+  - id: UT-7015
+    type: blackbox
+    title: "サイト単位のキャッシュの削除で、そのサイトの索引も消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/cache/cache-service.ts のサイト単位の削除"
+    design_ref: "詳細設計 §65.1、§65.5.3"
+    spec_file: site-vantage/test/main/cache/cache-service.test.ts
+    implemented: true
+    input: "偽の physics-index-store を渡した CacheService で、インスタンス i1 のサイト 7 のキャッシュを消す"
+    expected: "store の removeSite が (i1, 7) で 1 回呼ばれる"
+
+  - id: UT-7016
+    type: blackbox
+    title: "モデルの形は外側の尺度まで当てた頂点で BVH を作り、表面への最短の点を位置とクォータニオンで I の m の距離で返し、上限はクリアランス"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/model-shape.ts の構築と ShapePort の表面への最短の点・I での外接箱"
+    design_ref: "詳細設計 §65.6"
+    spec_file: site-vantage/test/renderer/physics/model-shape.test.ts
+    implemented: true
+    input: "WebGL を持たない Scene の層に、外側の局所の箱 [−0.5, 0.5]³ の Mesh を尺度 [2, 1, 1] で載せて形を作る。a. 位置 [1, 0, 0]・回転なしで点 (2.01, 0, 0)・上限 0.02 b. 同じ姿勢で点 (1, 0.51, 0) c. 点 (2.05, 0, 0) d. Z 90° に回して I での外接箱"
+    expected: "a. 距離 0.01(±1e-6)・最短の点 (2, 0, 0) b. 距離 0.01 c. 無し(上限の外) d. [0.5, 1.5] × [−1, 1] × [−0.5, 0.5]"
+
+  - id: UT-7017
+    type: blackbox
+    title: "真下へのレイ・底面の上向きのレイ・他のモデルとの交差は姿勢つきで I の値を返し、形は尺度か形の版が替わったときだけ作り直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/model-shape.ts の真下へのレイ・上向きのレイ・交差・形の鍵"
+    design_ref: "詳細設計 §65.6"
+    spec_file: site-vantage/test/renderer/physics/model-shape.test.ts
+    implemented: true
+    input: "辺 1 の立方体の形 A(位置 [0, 0, 0.5])と B(位置 [0.8, 0, 0.5])。a. A に (0, 0, 3) から真下 b. A に (0, 0, −1) から上向き c. A と B の交差 d. B を [1.2, 0, 0.5] へ動かして交差 e. A に (3, 3, 3) から真下 f. A の位置・回転だけ替える・尺度を替える・形の版を上げる"
+    expected: "a. z 1.0 b. z 0 c. 交わる d. 交わらない e. 当たり無し f. 位置・回転では作り直さず(同じ BVH)、尺度と形の版で作り直す"
+
+  - id: UT-7018
+    type: blackbox
+    title: "高さマップは今の姿勢と尺度の外接箱の xy を間隔の格子に切り、格子の中心の上向きのレイの高さを位置からの相対で持ち、箱のモデルでは全部が足元の下面になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/height-map.ts"
+    design_ref: "詳細設計 §65.7"
+    spec_file: site-vantage/test/renderer/physics/height-map.test.ts
+    implemented: true
+    input: "偽の ShapePort のモデル M、間隔 0.05"
+    expected: "格子が 10 × 10、高さがどれも 0、足元の格子と足元の下面の格子がどちらも 100"
+
+  - id: UT-7019
+    type: blackbox
+    title: "脚つきの机では脚の格子だけが足元の下面(最も低い高さから stepHeight 以内)になり、当たらない格子は足元に入れない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/height-map.ts の足元の格子と下面"
+    design_ref: "詳細設計 §65.7"
+    spec_file: site-vantage/test/renderer/physics/height-map.test.ts
+    implemented: true
+    input: "偽の ShapePort の机: 天板 [−0.5, 0.5]² の z 0.7〜0.75、4 隅に 0.1 × 0.1 の脚(底 z 0)、間隔 0.05。a. 高さマップ b. 脚の 1 本だけ底を z 0.05 にした机 c. 脚の 1 本だけ底を z 0.15 にした机 d. 天板の中央に穴を開けた机"
+    expected: "a. 脚の下の 16 格子が高さ 0 で下面、天板の下の格子は高さ 0.7 で足元だが下面でない b. 下面 16 c. 下面 12 d. 穴の格子が足元に入らない"
+
+  - id: UT-7020
+    type: blackbox
+    title: "高さマップはモデルごとに 1 つを、形の鍵・クォータニオン・間隔が同じなら使い回し、移動では作り直さず、格子が 4096 を超えると間隔を広げる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/height-map.ts のキャッシュと格子の上限"
+    design_ref: "詳細設計 §65.2.2、§65.7"
+    spec_file: site-vantage/test/renderer/physics/height-map.test.ts
+    implemented: true
+    input: "モデル M で作った後に a. 位置だけ替えて求める b. Z 90° に回す c. 尺度を替えて形の鍵が替わる d. 間隔 0.1 e. 形の版を上げる f. x・y が 10 m × 10 m のモデルで間隔 0.05"
+    expected: "a. 同じ物(上向きのレイを問わない) b〜e. 作り直す(レイを問う) f. 格子の数が 4096 以下で、間隔が 0.05 より広い"
+
+  - id: UT-7021
+    type: blackbox
+    title: "面の向きは受けた法線の z が 0.7 以上で上向き、−0.7 以下で下向き、他は横向きで xy を単位にした向きを持ち、null は上向き"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/surface-normal.ts の面の向きの分類"
+    design_ref: "詳細設計 §65.8"
+    spec_file: site-vantage/test/renderer/physics/surface-normal.test.ts
+    implemented: true
+    input: "法線 a. (0, 0, 1) b. z 0.7 ちょうど c. z 0.69(xy は (0.72, 0)) d. (0, 0, −1) e. z −0.7 ちょうど f. (−0.6, 0.8, 0) g. null"
+    expected: "a・b. 上向き c. 横向き・向き (1, 0) d・e. 下向き f. 横向き・向き (−0.6, 0.8) g. 上向き"
+
+  - id: UT-7022
+    type: blackbox
+    title: "点群の当たりは表面への距離がクリアランス未満の点で、接地した位置の支持の点は当たらず、接触点は近い順に 64 までで、打ち切りでは最初の当たりで止まる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/contact.ts の点群の判定"
+    design_ref: "詳細設計 §65.2.2、§65.9"
+    spec_file: site-vantage/test/renderer/physics/contact.test.ts
+    implemented: true
+    input: "床の上の M(z 0.02)に a. 床の点だけ b. x 0.269・z 0.3 の点 c. 浮かせた M(z 0.5)・clearance 0.03125 で、側面から 0.03125 ちょうど(x 0.28125・z 0.75)の点 d. 側面からの距離が 0.001〜0.0199 の 200 点を、接触点つきと打ち切りで e. targets.cloud 偽で b"
+    expected: "a. 当たり無し b. 種類 cloud・接触点 1 c. 当たり無し(未満で判定する) d. 接触点つきは距離の近い順の 64 点、打ち切りは当たりで接触点を集めない e. 当たり無し"
+
+  - id: UT-7023
+    type: blackbox
+    title: "モデル同士の当たりは、表示中で読み込み済みで範囲と交わり、動かしていない相手のうち外接箱が重なるものにだけ交差を問い、相手の ID と外接箱の重なりの中心を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/contact.ts のモデルの判定"
+    design_ref: "詳細設計 §65.9"
+    spec_file: site-vantage/test/renderer/physics/contact.test.ts
+    implemented: true
+    input: "点の無い索引で M を原点に、相手 a. 外接箱が重なり交差を返す B b. 非表示の C c. 読み込み中の D d. 範囲の外の E e. 外接箱が重ならない F f. 外接箱は重なるが交差を返さない G g. 同時変形でいっしょに動く H(交差を返す) h. targets.models 偽で B"
+    expected: "a. 種類 model・相手の ID B・接触点 1 が 2 つの外接箱の重なりの中心 b〜e・g. 交差を問わない f. 問うが当たり無し h. 当たり無しで交差を問わない"
+
+  - id: UT-7024
+    type: blackbox
+    title: "outside が stop で外接箱の 8 隅のどれかが索引の範囲の外なら edge で接触点を持たず、判定は縁 → 点群 → モデルの順"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/contact.ts の範囲の縁と判定の順"
+    design_ref: "詳細設計 §65.9"
+    spec_file: site-vantage/test/renderer/physics/contact.test.ts
+    implemented: true
+    input: "a. M の外接箱の x の最大が 5.25(範囲 5.2 の外) b. 5.0(箱の外だが範囲の中) c. a を outside free で d. 範囲の外で点群にも当たる姿勢 e. 点群とモデルの両方に当たる姿勢を打ち切りで"
+    expected: "a. 種類 edge・接触点 0 b. edge でない c. edge でない d. edge e. 種類 cloud でモデルの交差を問わない"

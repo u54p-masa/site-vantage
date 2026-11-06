@@ -30,6 +30,7 @@ import { checkObjectConditions } from '../shared/bim-object-api.ts';
 import { readMeshSettings } from '../shared/mesh-api.ts';
 import { checkTiledConditions, readTiledSettings } from '../shared/mesh-tiled-api.ts';
 import { applyPlateSettingsPatch, readPlateSettings } from '../shared/plate-api.ts';
+import { applyModelPhysicsPatch, applyPhysicsVoxelPatch, readModelPhysics, readPhysicsVoxelRows } from '../shared/model-physics.ts';
 import { applyCropPatch, applyPaneCropPatch, readCropRows, readPaneCropRows } from '../shared/crop.ts';
 import { applyHideVolumePatch, readHideVolumeRows } from '../shared/hide-volume.ts';
 import { DEFAULT_CENTER_LAYOUT, readCenterLayout } from '../shared/center-layout.ts';
@@ -170,6 +171,9 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     bim: readBimSettings(o['bim']),
     // 前の版のファイルは持たないので centerDefault になる(詳細設計 §58.4)。
     center: readCenterLayout(o['center'], centerDefault),
+    // 簡易物理(詳細設計 §65.12.4)。前の版のファイルは持たないので既定になる。
+    modelPhysics: readModelPhysics(o['modelPhysics']),
+    physicsVoxels: readPhysicsVoxelRows(o['physicsVoxels'], instanceIds),
   };
 }
 
@@ -317,6 +321,8 @@ export class SettingsStore {
       },
       // 丸ごと置き換える(詳細設計 §58.4)。
       center: patch.center ?? cur.center,
+      modelPhysics: applyModelPhysicsPatch(cur.modelPhysics, patch.modelPhysics),
+      physicsVoxels: patch.physicsVoxel === undefined ? cur.physicsVoxels : applyPhysicsVoxelPatch(cur.physicsVoxels, patch.physicsVoxel),
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };
@@ -326,9 +332,17 @@ export class SettingsStore {
   setInstances(instances: readonly InstanceRecord[]): void {
     this.#instances = [...instances];
     const ids = new Set(instances.map((i) => i.id));
-    const { crops, paneCrops, hideVolumes, dollhouses, poiFilters } = this.#settings;
-    if ([...crops, ...paneCrops, ...hideVolumes, ...dollhouses, ...poiFilters].some((r) => !ids.has(r.instanceId)))
-      this.#settings = { ...this.#settings, crops: filterSiteRows(crops, ids), paneCrops: filterSiteRows(paneCrops, ids), hideVolumes: filterSiteRows(hideVolumes, ids), dollhouses: filterSiteRows(dollhouses, ids), poiFilters: filterSiteRows(poiFilters, ids) };
+    const { crops, paneCrops, hideVolumes, dollhouses, poiFilters, physicsVoxels } = this.#settings;
+    if ([...crops, ...paneCrops, ...hideVolumes, ...dollhouses, ...poiFilters, ...physicsVoxels].some((r) => !ids.has(r.instanceId)))
+      this.#settings = {
+        ...this.#settings,
+        crops: filterSiteRows(crops, ids),
+        paneCrops: filterSiteRows(paneCrops, ids),
+        hideVolumes: filterSiteRows(hideVolumes, ids),
+        dollhouses: filterSiteRows(dollhouses, ids),
+        poiFilters: filterSiteRows(poiFilters, ids),
+        physicsVoxels: filterSiteRows(physicsVoxels, ids),
+      };
     this.#save();
   }
 

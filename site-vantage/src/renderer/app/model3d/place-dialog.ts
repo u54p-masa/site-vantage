@@ -2,6 +2,8 @@
 // 見た目は MM の見出しの行(題・キャンセル・確定)・4 節(基本情報・読込情報・変換・アイコン)・2 列の CSS を写す(機能設計 §13.27.2 #25)。左に入力、右にプレビュー。ローカルのファイルはヘッダ検査を開いた時点で行い、試し読みはプレビューの読み込みで兼ねる。
 // 自動プレビューが OFF のまま読込を押したら、画面に出さない試し読みをしてから置く(REQ-100)。
 // 読込で記録の中身を組み、置く処理(PlacementCatalogService.place)へ渡して閉じる。進みは 3D 表示の処理中の札が出す。
+import { ModelPhysicsService } from '../../services/model-physics.service.ts';
+import type { DropHint } from '../../physics/surface-normal.ts';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { MODEL3D_LIMITS, type PlacementAttribute, type PlacementInput, type Point3 } from '../../../shared/model3d-api.ts';
 import { I18nService } from '../../services/i18n.service.ts';
@@ -23,8 +25,8 @@ import { ModelPreview, type PreviewSource } from './model-preview.ts';
 
 /** 配置ダイアログを開く要求(メニュー・ドロップ・属性編集)。 */
 export type PlaceDialogRequest =
-  | { readonly type: 'local'; readonly file: File; readonly position: Point3 }
-  | { readonly type: 'library'; readonly item: LibraryItemView; readonly position: Point3 }
+  | { readonly type: 'local'; readonly file: File; readonly position: Point3; readonly hint?: DropHint }
+  | { readonly type: 'library'; readonly item: LibraryItemView; readonly position: Point3; readonly hint?: DropHint }
   | { readonly type: 'edit'; readonly row: SceneRow; readonly handle: number };
 
 /** 配置の記録の印(MM `CAD_POI_ATTRIBUTE` と同じ名前と値)。 */
@@ -209,6 +211,8 @@ export class PlaceDialog {
   readonly #busy = inject(Model3dBusyService);
   readonly #loader = inject(ModelLoader);
   readonly #settings = inject(SettingsService);
+  /** 簡易物理(詳細設計 §65.15.1)。無ければ落とさない。 */
+  readonly #physics = inject(ModelPhysicsService, { optional: true });
   private readonly preview = viewChild(ModelPreview);
   readonly request = input.required<PlaceDialogRequest>();
   readonly closed = output();
@@ -468,7 +472,17 @@ export class PlaceDialog {
     // 置いた直後の表示はプレビューで組み立てたオブジェクトを使う(保存先から読み直さない。機能設計 §13.20.1)。
     const object = this.trial().status === 'loaded' ? (this.preview()?.takeContent() ?? undefined) : undefined;
     const source: PlaceRequest['source'] = r.type === 'local' ? { type: 'local', name: r.file.name, bytes: bytes ?? new Uint8Array() } : { type: 'library', itemId: r.item.id, fileName: r.item.content.fileName, ...(r.item.content.files === undefined ? {} : { files: r.item.content.files }) };
-    void this.#catalog.place({ content, source, icon, ...(object === undefined ? {} : { object }) });
+    const placed = this.#catalog.place({ content, source, icon, ...(object === undefined ? {} : { object }) });
+    // 簡易物理: 置いた行の ID が返ったら手がかりを待ちに積む。位置の欄を変えていれば法線を外して上向きとして扱う(詳細設計 §65.15.1)。
+    const hint = r.hint;
+    const physics = this.#physics;
+    if (hint !== undefined && physics !== null) {
+      const p = this.position();
+      const moved = p.x !== r.position.x || p.y !== r.position.y || p.z !== r.position.z;
+      void placed.then((res) => {
+        if (res.ok) physics.queueDrop(res.value, moved ? { ...hint, point: [p.x, p.y, p.z], normal: null } : hint);
+      });
+    }
     this.closed.emit();
   }
 

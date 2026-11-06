@@ -28,6 +28,11 @@ import { Model3dBusyService } from './services/model3d-busy.service.ts';
 import { Model3dSceneService } from './services/model3d-scene.service.ts';
 import { ModelCollisionService } from './services/model-collision.service.ts';
 import { runCollision } from './model-collision/collision-run.ts';
+import { ModelPhysicsService } from './services/model-physics.service.ts';
+import { runPhysicsIndex } from './physics/index-run.ts';
+import { PhysicsIndexCache } from './physics/index-cache.ts';
+import { buildModelShape } from './physics/model-shape.ts';
+import { collectRootLocalMeshes } from './view/model3d/model3d-layer.ts';
 import { Model3dStorageService } from './services/model3d-storage.service.ts';
 import { NodeDecoderService, decoderPoolSize } from './services/node-decoder.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from './services/notice.service.ts';
@@ -760,6 +765,94 @@ export const appConfig: ApplicationConfig = {
         effect(() => {
           site.openHandle();
           untracked(() => service.siteChanged());
+        });
+        return service;
+      },
+    },
+    // 3D モデルの簡易物理(詳細設計 §65.12)。索引は worker で作り、キャッシュは main の口に置く。判定はレンダラで行う。
+    {
+      provide: ModelPhysicsService,
+      useFactory: () => {
+        const scene = inject(Model3dSceneService);
+        const adapter = inject(Model3dLayerAdapter);
+        const site = inject(SiteService);
+        const instances = inject(InstanceService);
+        const crop = inject(CropService);
+        const hide = inject(HideVolumeService);
+        const dollhouse = inject(DollhouseService);
+        const decoder = inject(NodeDecoderService);
+        const bridge = inject(BridgeService).api;
+        const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
+          new Promise((resolve) => {
+            const t = setTimeout(resolve, ms);
+            signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+          });
+        // worker は 1 本を使い回し、世代で通を分ける(異常終了したら次の構築で作り直す)。
+        let worker: Worker | null = null;
+        const workerPort = (): Worker => {
+          if (worker === null) {
+            const w = new Worker(new URL('./physics/physics.worker.ts', import.meta.url), { type: 'module' });
+            w.addEventListener('error', () => {
+              if (worker === w) worker = null;
+              w.terminate();
+            });
+            worker = w;
+          }
+          return worker;
+        };
+        const service = new ModelPhysicsService({
+          settings: inject(SettingsService),
+          crop: { settled: () => crop.settled(), box: () => crop.box() },
+          site: () => {
+            const handle = site.openHandle();
+            const instanceId = instances.selectedId();
+            const opened = site.selectedSite();
+            return handle === null || instanceId === null || opened === null ? null : { handle, instanceId, siteId: opened.id };
+          },
+          sources: () => site.volumeSources(),
+          clouds: () => site.physicsClouds(),
+          ready: () => site.volumeReady(),
+          // 保存した形で作る(立体のドラッグの間は替えない。詳細設計 §65.12.3)。
+          hide: () => hide.volumes().filter((v) => v.enabled).map((v) => ({ vertices: v.vertices, bottom: v.bottom, top: v.top })),
+          layer: () => adapter.layer,
+          rows: () => scene.rows().map((r) => ({ id: r.id, visible: r.visible, ready: r.load === 'ready' })),
+          floors: () => dollhouse.floors() ?? [],
+          run: (input, signal, progress) =>
+            runPhysicsIndex(
+              input,
+              {
+                loadProxy: (d, n, p, sg) => site.nodeLoader.loadProxy(d, n, p, sg),
+                readNodeBytes: (d, n, p, sg) => site.readNodeBytes(d, n, p, sg),
+                decode: (i, sg) => decoder.decode(i, sg),
+                sleep,
+                now: () => performance.now(),
+                worker: workerPort(),
+              },
+              signal,
+              progress,
+            ),
+          cache: new PhysicsIndexCache(bridge),
+          buildShape: (id, scale) => {
+            const entry = adapter.layer?.get(id) ?? null;
+            if (entry === null) return null;
+            entry.outer.updateMatrixWorld(true);
+            return buildModelShape(collectRootLocalMeshes(entry.outer, () => false), scale);
+          },
+        });
+        // 設定・サイト・箱・点群・スペースクリアの変化で索引を合わせる(詳細設計 §65.12.3)。
+        effect(() => {
+          service.settings();
+          site.openHandle();
+          site.volumeReady();
+          site.physicsClouds();
+          crop.settled();
+          crop.box();
+          hide.volumes();
+          untracked(() => service.refresh());
+        });
+        effect(() => {
+          scene.rows();
+          untracked(() => service.rowsChanged());
         });
         return service;
       },

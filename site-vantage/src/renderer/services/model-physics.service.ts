@@ -1,0 +1,494 @@
+// 3D モデルの簡易物理の状態と操作(詳細設計 §65.12、機能設計 §65.4・§65.9・§65.10)。three を直に使わず、IPC は索引のキャッシュの口だけを呼ぶ。
+// 入切・設定・索引の状態・形の持ち主・判定の結果・契機を持ち、Model3dController へは位置と判定を計算して返すだけの口を出す(層と場面への書き込みはコントローラが行う)。
+import { computed, signal } from '@angular/core';
+import type { CropBox } from '../../shared/crop.ts';
+import { DEFAULT_MODEL_PHYSICS, findPhysicsVoxel, type ModelPhysicsPatch, type ModelPhysicsSettings, type PhysicsKeyCloud, type PhysicsIndexKey } from '../../shared/model-physics.ts';
+import type { Vec3 } from '../../shared/node-box.ts';
+import { type ContactModel, type ContactResult, type Quat, type ShapePort, type ShapePose, judgeContact } from '../physics/contact.ts';
+import { type DropStart, drop } from '../physics/drop.ts';
+import { HeightMapCache } from '../physics/height-map.ts';
+import { physicsIndexKey } from '../physics/index-cache.ts';
+import type { IndexRunInput, IndexRunOutcome, IndexRunProgress } from '../physics/index-run.ts';
+import { ShapeCache } from '../physics/model-shape.ts';
+import { type OccupancyIndex, indexPointCount } from '../physics/occupancy-index.ts';
+import { PHYSICS_CELL_M, PHYSICS_INDEX_MARGIN_M } from '../physics/physics-constants.ts';
+import { classifyFace, type DropHint } from '../physics/surface-normal.ts';
+import { type SweepSettings, sweepMove } from '../physics/sweep.ts';
+import type { HideShape } from '../view/hide-volume.ts';
+import type { GizmoAxis } from '../view/model3d/gizmo.ts';
+import type { PhysicsTint } from '../view/model3d/physics-marks.ts';
+import type { FullResSource } from '../volume/full-res-reader.ts';
+import type { SettingsService } from './settings.service.ts';
+
+export type PhysicsIndexState = 'off' | 'noCrop' | 'loading' | 'building' | 'ready' | 'stale' | 'failed';
+export type PhysicsFailure = 'hierarchy' | 'invalid' | 'tooMany' | 'memory';
+export type PhysicsJudgementKind = 'hit' | 'edge' | 'outside';
+
+export interface PhysicsJudgement {
+  readonly id: string;
+  readonly kind: PhysicsJudgementKind | null;
+  readonly contacts: number;
+}
+
+export interface PhysicsStats {
+  readonly points: number;
+  readonly voxel: number;
+  readonly unreadable: number;
+}
+
+/** 全体の設定と開いているサイトの v を合わせた値。 */
+export interface PhysicsEffectiveSettings extends ModelPhysicsSettings {
+  readonly voxel: number;
+}
+
+/** 層のうち簡易物理が使う口(Model3dLayer が満たす。位置・姿勢・尺度はサイト座標の外側の変形)。 */
+export interface PhysicsLayerPort {
+  /** 外側の変形(無ければ null)。 */
+  pose(id: string): { readonly position: Vec3; readonly quaternion: Quat; readonly scale: Vec3 } | null;
+  shapeRevision(id: string): number | null;
+  setPhysicsTint(id: string, tint: PhysicsTint | null): void;
+  setPhysicsContacts(origin: Vec3 | null, positions: Float32Array | null): void;
+}
+
+/** 場面の行のうち簡易物理が読む値。 */
+export interface PhysicsRow {
+  readonly id: string;
+  readonly visible: boolean;
+  readonly ready: boolean;
+}
+
+/** 開いているサイト(簡易物理の索引の持ち主)。 */
+export interface PhysicsSite {
+  readonly handle: number;
+  readonly instanceId: string;
+  readonly siteId: number;
+}
+
+/** 階の床(サイト座標。区画は無ければ null)。 */
+export interface PhysicsFloor {
+  readonly floor: number;
+  readonly region: { readonly xMin: number; readonly yMin: number; readonly xMax: number; readonly yMax: number } | null;
+}
+
+export interface ModelPhysicsDeps {
+  readonly settings: Pick<SettingsService, 'settings' | 'patch'>;
+  readonly crop: { settled(): CropBox | null; box(): CropBox | null };
+  readonly site: () => PhysicsSite | null;
+  readonly sources: () => FullResSource[];
+  readonly clouds: () => PhysicsKeyCloud[];
+  /** 表示しているデータセットの準備がすべて済んでいる。 */
+  readonly ready: () => boolean;
+  /** 入っているスペースクリアの立体(サイト座標)。 */
+  readonly hide: () => HideShape[];
+  readonly layer: () => PhysicsLayerPort | null;
+  readonly rows: () => readonly PhysicsRow[];
+  readonly floors: () => readonly PhysicsFloor[];
+  readonly run: (input: IndexRunInput, signal: AbortSignal, progress: (p: IndexRunProgress) => void) => Promise<IndexRunOutcome>;
+  readonly cache: {
+    read(handle: number, key: PhysicsIndexKey): Promise<OccupancyIndex | null>;
+    write(handle: number, key: PhysicsIndexKey, index: OccupancyIndex): Promise<boolean>;
+    remove(handle: number): Promise<void>;
+  };
+  /** モデルの形を作る(尺度まで当てた形。作れなければ null)。 */
+  readonly buildShape: (id: string, scale: Vec3) => ShapePort | null;
+}
+
+/** コントローラへ返す 1 回の結果(位置はサイト座標)。 */
+export interface PhysicsOutcome {
+  /** 位置を変えるなら新しい位置、変えないなら null。 */
+  readonly position: Vec3 | null;
+  readonly kind: PhysicsJudgementKind | null;
+  /** 接触点(origin からの相対の単精度。無ければ null)。 */
+  readonly contacts: Float32Array | null;
+  readonly origin: Vec3;
+  /** 当たった相手のモデル(上掛けを当てる)。 */
+  readonly models: readonly string[];
+}
+
+/** Model3dController が使う口(§65.12.2)。 */
+export type ModelPhysicsPort = Pick<ModelPhysicsService, 'active' | 'dragBegin' | 'dragMove' | 'dragEnd' | 'settle' | 'judge' | 'dropAt' | 'queueDrop' | 'takeQueued' | 'shapeChanged'>;
+
+const HORIZONTAL: ReadonlySet<GizmoAxis | null> = new Set(['x', 'y', 'xy']);
+const sameBox = (a: CropBox | null, b: CropBox | null): boolean => JSON.stringify(a) === JSON.stringify(b);
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+
+export class ModelPhysicsService {
+  readonly #deps: ModelPhysicsDeps;
+  readonly indexState = signal<PhysicsIndexState>('off');
+  readonly progress = signal<IndexRunProgress | null>(null);
+  readonly failure = signal<PhysicsFailure | null>(null);
+  readonly stats = signal<PhysicsStats | null>(null);
+  readonly judgement = signal<PhysicsJudgement | null>(null);
+  /** クロップが無くて入れられなかった(案内を出す)。 */
+  readonly needCrop = signal(false);
+  readonly settings = computed<PhysicsEffectiveSettings>(() => {
+    const s = this.#deps.settings.settings();
+    const site = this.#deps.site();
+    const voxel = site === null ? findPhysicsVoxel([], '', 0) : findPhysicsVoxel(s.physicsVoxels, site.instanceId, site.siteId);
+    return { ...(s.modelPhysics ?? DEFAULT_MODEL_PHYSICS), voxel };
+  });
+
+  /** 使える索引と、その鍵の文字列。 */
+  #index: OccupancyIndex | null = null;
+  #indexKey = '';
+  /** 走っている用意(キャッシュ → 構築)の鍵と取り消し。 */
+  #pendingKey = '';
+  #abort: AbortController | null = null;
+  #generation = 0;
+  #workerGeneration = 0;
+  #siteKey = '';
+  readonly #shapes = new ShapeCache();
+  readonly #maps = new HeightMapCache();
+  readonly #queued = new Map<string, DropHint>();
+  #drag: { readonly id: string; readonly horizontal: boolean } | null = null;
+
+  constructor(deps: ModelPhysicsDeps) {
+    this.#deps = deps;
+  }
+
+  // ---- 状態 ----
+
+  /** 判定を効かせるか: 入っていて、使える索引を持つ(古い索引でもよい。§65.12.1)。 */
+  active(): boolean {
+    const st = this.indexState();
+    return this.settings().enabled && this.#index !== null && st !== 'off' && st !== 'noCrop';
+  }
+
+  /** 代表点の数(索引が無ければ 0)。 */
+  points(): number {
+    return this.#index === null ? 0 : indexPointCount(this.#index);
+  }
+
+  // ---- 区画の口 ----
+
+  /** 入切(§65.12.2)。確定した箱が無ければ入れずに案内を出す。 */
+  setEnabled(on: boolean): void {
+    if (on) {
+      if (this.#deps.crop.settled() === null) {
+        this.needCrop.set(true);
+        return;
+      }
+      this.needCrop.set(false);
+      if (!this.settings().enabled) void this.#deps.settings.patch({ modelPhysics: { enabled: true } });
+      this.refresh();
+      return;
+    }
+    this.needCrop.set(false);
+    if (this.settings().enabled) void this.#deps.settings.patch({ modelPhysics: { enabled: false } });
+    this.#dropAll();
+    this.indexState.set('off');
+  }
+
+  /** 受けた値だけを保存する。occupancyMin は索引の鍵に入るので refresh が作り直し、bottomSpacing は高さマップを捨てる。 */
+  setSetting(patch: ModelPhysicsPatch): void {
+    void this.#deps.settings.patch({ modelPhysics: patch });
+    if (patch.bottomSpacing !== undefined) this.#maps.clear();
+    this.refresh();
+  }
+
+  /** 開いているサイトの v を保存する(索引を作り直す)。 */
+  setVoxel(voxel: number): void {
+    const site = this.#deps.site();
+    if (site === null) return;
+    void this.#deps.settings.patch({ physicsVoxel: { instanceId: site.instanceId, siteId: site.siteId, voxel } });
+    this.refresh();
+  }
+
+  /** キャッシュを消してから作り直す。 */
+  rebuild(): void {
+    const site = this.#deps.site();
+    const key = this.#desiredKey();
+    if (site === null || key === null || !this.settings().enabled) return;
+    this.#stop();
+    const generation = this.#generation;
+    void this.#deps.cache.remove(site.handle).then(() => {
+      if (generation === this.#generation) void this.#prepare(key, false);
+    });
+  }
+
+  /** 構築を止める。失敗にせず、古い索引があれば stale、無ければ off の表示へ(入のまま)。 */
+  cancel(): void {
+    const st = this.indexState();
+    if (st !== 'loading' && st !== 'building') return;
+    this.#stop();
+    this.progress.set(null);
+    this.indexState.set(this.#index !== null ? 'stale' : 'off');
+  }
+
+  // ---- 契機(§65.12.3) ----
+
+  /** 設定・箱・サイト・点群・スペースクリアの変化で呼ぶ。今の条件の索引が無ければ用意し、状態を合わせる。 */
+  refresh(): void {
+    const site = this.#deps.site();
+    const siteKey = site === null ? '' : `${site.instanceId}\n${site.siteId}`;
+    if (siteKey !== this.#siteKey) {
+      // サイトが替わった: 構築を止め、索引・形・判定を捨てる。
+      this.#siteKey = siteKey;
+      this.#dropAll();
+    }
+    if (!this.settings().enabled || site === null) {
+      if (this.indexState() !== 'off') {
+        this.#dropAll();
+        this.indexState.set('off');
+      }
+      return;
+    }
+    const settled = this.#deps.crop.settled();
+    if (settled === null) {
+      this.#dropAll();
+      this.indexState.set('noCrop');
+      return;
+    }
+    if (!this.#deps.ready()) return;
+    const key = this.#desiredKey();
+    if (key === null) return;
+    const keyText = JSON.stringify(key);
+    if (keyText === this.#indexKey && this.#index !== null) {
+      if (this.#pendingKey !== '') this.#stop();
+      this.indexState.set(sameBox(this.#deps.crop.box(), settled) ? 'ready' : 'stale');
+      return;
+    }
+    if (keyText === this.#pendingKey) return;
+    void this.#prepare(key, true);
+  }
+
+  /** 場面の行が変わった: 消えた行の形・高さマップ・上掛け・待ちを捨て、読み込みの済んだ行の形を作る。 */
+  rowsChanged(): void {
+    const rows = this.#deps.rows();
+    const ids = new Set(rows.map((r) => r.id));
+    for (const id of this.#shapes.ids()) {
+      if (ids.has(id)) continue;
+      this.#shapes.delete(id);
+      this.#maps.delete(id);
+    }
+    for (const id of [...this.#queued.keys()]) if (!ids.has(id)) this.#queued.delete(id);
+    if (!this.settings().enabled) return;
+    for (const r of rows) if (r.ready) this.#shape(r.id);
+  }
+
+  /** 尺度・補正が替わった(形を作り直す。尺度のドラッグを離した時点)。 */
+  shapeChanged(id: string): void {
+    this.#shapes.delete(id);
+    this.#maps.delete(id);
+    if (this.settings().enabled) this.#shape(id);
+  }
+
+  // ---- コントローラの口(§65.12.2) ----
+
+  dragBegin(id: string, axis: GizmoAxis | null, mode: 'translate' | 'rotate' | 'scale' = 'translate'): void {
+    this.#drag = { id, horizontal: mode === 'translate' && HORIZONTAL.has(axis) };
+    this.#clearPaint();
+  }
+
+  /** ドラッグの 1 回の移動(p0・p1 はサイト座標)。水平の移動は拘束した位置、他は位置を変えずに当たりを返す。判定しないなら null。 */
+  dragMove(id: string, p0: Vec3, p1: Vec3): PhysicsOutcome | null {
+    const ctx = this.#context(id);
+    if (ctx === null || this.#drag?.id !== id) return null;
+    const o = ctx.index.origin;
+    const r = sweepMove({ ...ctx.base, settings: ctx.settings }, sub(p0, o), sub(p1, o), this.#drag.horizontal);
+    const position = this.#drag.horizontal ? add(r.position, o) : null;
+    return this.#outcome(id, position, r.kind === 'outside' ? 'outside' : r.contact);
+  }
+
+  dragEnd(id: string, cancelled: boolean): void {
+    if (this.#drag?.id === id) this.#drag = null;
+    if (cancelled) this.#clearPaint();
+  }
+
+  /** 回転・尺度・Z の軸・自由移動を離した後の落とし直し(手がかり無し)。 */
+  settle(id: string): PhysicsOutcome | null {
+    return this.#drop(id, null);
+  }
+
+  /** 数値の入力・± のボタン・同時変形の後: 位置を変えずに当たりだけを求める。 */
+  judge(id: string): PhysicsOutcome | null {
+    const ctx = this.#context(id);
+    if (ctx === null) return null;
+    return this.#outcome(id, null, judgeContact(ctx.index, ctx.shape, ctx.pose, ctx.base.others, ctx.settings, true));
+  }
+
+  /** 再配置と置いた直後に落とす(手がかりはサイト座標)。範囲の外の手がかりは outside で位置を変えない。keepXY(再配置)は今の xy を保ち、横向きの面のずらしだけを足す。 */
+  dropAt(id: string, hint: DropHint | null, keepXY = false): PhysicsOutcome | null {
+    return this.#drop(id, hint, keepXY);
+  }
+
+  /** 置いた直後の待ちに積む(位置の欄を変えていれば呼び手が法線を外して渡す)。 */
+  queueDrop(id: string, hint: DropHint): void {
+    this.#queued.set(id, hint);
+  }
+
+  /** 置いた直後の待ちを 1 度だけ受ける(無ければ null)。 */
+  takeQueued(id: string): DropHint | null {
+    const hint = this.#queued.get(id) ?? null;
+    this.#queued.delete(id);
+    return hint;
+  }
+
+  // ---- 中身 ----
+
+  #desiredKey(): PhysicsIndexKey | null {
+    const box = this.#deps.crop.settled();
+    if (box === null) return null;
+    const s = this.settings();
+    return physicsIndexKey({ box, voxel: s.voxel, occupancyMin: s.occupancyMin, margin: PHYSICS_INDEX_MARGIN_M, cell: PHYSICS_CELL_M, hide: this.#deps.hide(), clouds: this.#deps.clouds() });
+  }
+
+  /** キャッシュ → 構築の順に用意する。作り直しの間も古い索引で判定を続け、作り終えたら一度に入れ替える。 */
+  async #prepare(key: PhysicsIndexKey, useCache: boolean): Promise<void> {
+    const site = this.#deps.site();
+    if (site === null) return;
+    this.#stop();
+    const generation = this.#generation;
+    const abort = new AbortController();
+    this.#abort = abort;
+    const keyText = JSON.stringify(key);
+    this.#pendingKey = keyText;
+    this.failure.set(null);
+    if (useCache) {
+      this.indexState.set('loading');
+      const cached = await this.#deps.cache.read(site.handle, key);
+      if (generation !== this.#generation) return;
+      if (cached !== null) {
+        this.#adopt(cached, keyText, key.voxel);
+        return;
+      }
+    }
+    this.indexState.set('building');
+    this.progress.set({ stage: 'hierarchy', done: 0, total: 0 });
+    const input: IndexRunInput = { sources: this.#deps.sources(), box: key.box, margin: key.margin, cell: key.cell, voxel: key.voxel, occupancyMin: key.occupancyMin, hide: this.#deps.hide(), generation: ++this.#workerGeneration };
+    const outcome = await this.#deps.run(input, abort.signal, (p) => {
+      if (generation === this.#generation) this.progress.set(p);
+    });
+    if (generation !== this.#generation) return;
+    this.#abort = null;
+    this.#pendingKey = '';
+    this.progress.set(null);
+    if (outcome.ok) {
+      this.#adopt(outcome.index, keyText, key.voxel);
+      void this.#deps.cache.write(site.handle, key, outcome.index);
+    } else if (outcome.reason === 'aborted') {
+      this.indexState.set(this.#index !== null ? 'stale' : 'off');
+    } else {
+      this.failure.set(outcome.reason);
+      this.indexState.set('failed');
+    }
+  }
+
+  #adopt(index: OccupancyIndex, keyText: string, voxel: number): void {
+    this.#abort = null;
+    this.#pendingKey = '';
+    this.progress.set(null);
+    this.#index = index;
+    this.#indexKey = keyText;
+    this.stats.set({ points: indexPointCount(index), voxel, unreadable: index.unreadable });
+    this.indexState.set(sameBox(this.#deps.crop.box(), this.#deps.crop.settled()) ? 'ready' : 'stale');
+    for (const r of this.#deps.rows()) if (r.ready) this.#shape(r.id);
+  }
+
+  #stop(): void {
+    this.#generation++;
+    this.#abort?.abort();
+    this.#abort = null;
+    this.#pendingKey = '';
+  }
+
+  /** 索引・形・高さマップ・判定を捨て、上掛けと接触点を消す。 */
+  #dropAll(): void {
+    this.#stop();
+    this.#index = null;
+    this.#indexKey = '';
+    this.progress.set(null);
+    this.stats.set(null);
+    this.failure.set(null);
+    this.#shapes.clear();
+    this.#maps.clear();
+    this.#drag = null;
+    this.#clearPaint();
+  }
+
+  #clearPaint(): void {
+    const layer = this.#deps.layer();
+    if (layer !== null) {
+      for (const r of this.#deps.rows()) layer.setPhysicsTint(r.id, null);
+      layer.setPhysicsContacts(null, null);
+    }
+    this.judgement.set(null);
+  }
+
+  #shape(id: string): ShapePort | null {
+    const layer = this.#deps.layer();
+    const pose = layer?.pose(id) ?? null;
+    const revision = layer?.shapeRevision(id) ?? null;
+    if (pose === null || revision === null) return null;
+    return this.#shapes.get(id, revision, pose.scale, () => this.#deps.buildShape(id, pose.scale));
+  }
+
+  /** そのモデルの判定の材料(判定しないなら null)。 */
+  #context(id: string): {
+    readonly index: OccupancyIndex;
+    readonly shape: ShapePort;
+    readonly pose: ShapePose;
+    readonly settings: SweepSettings;
+    readonly base: Omit<Parameters<typeof sweepMove>[0], 'settings'>;
+  } | null {
+    if (!this.active()) return null;
+    const index = this.#index!;
+    const layer = this.#deps.layer();
+    const outer = layer?.pose(id) ?? null;
+    const shape = this.#shape(id);
+    if (layer === null || outer === null || shape === null) return null;
+    const s = this.settings();
+    const o = index.origin;
+    const pose: ShapePose = { position: sub(outer.position, o), quaternion: outer.quaternion };
+    const shapeKey = this.#shapes.keyOf(id) ?? '';
+    const map = this.#maps.get(id, shapeKey, shape, outer.quaternion, s.bottomSpacing);
+    if (Number.isNaN(map.lowest)) return null;
+    const others: ContactModel[] = this.#deps.rows().flatMap((r) => {
+      if (r.id === id) return [];
+      const p = layer.pose(r.id);
+      if (p === null) return [];
+      return [{ id: r.id, shape: r.ready ? this.#shape(r.id) : null, pose: { position: sub(p.position, o), quaternion: p.quaternion }, visible: r.visible }];
+    });
+    const settings: SweepSettings = { ...s };
+    const floors = this.#deps.floors();
+    const floorBelow = (x: number, y: number, h: number): number | null => {
+      const sx = x + o[0];
+      const sy = y + o[1];
+      const sh = h + o[2];
+      let best: number | null = null;
+      for (const f of floors) {
+        if (f.floor > sh) continue;
+        const r = f.region;
+        if (r !== null && (sx < r.xMin || sx > r.xMax || sy < r.yMin || sy > r.yMax)) continue;
+        if (best === null || f.floor > best) best = f.floor;
+      }
+      return best === null ? null : best - o[2];
+    };
+    return { index, shape, pose, settings, base: { index, shape, quaternion: outer.quaternion, map, others, floorBelow } };
+  }
+
+  #drop(id: string, hint: DropHint | null, keepXY = false): PhysicsOutcome | null {
+    const ctx = this.#context(id);
+    if (ctx === null) return null;
+    const o = ctx.index.origin;
+    const start: DropStart | null = hint === null ? null : { point: sub(hint.point, o), face: classifyFace(hint.normal) };
+    const r = drop({ ...ctx.base, settings: ctx.settings, position: ctx.pose.position, hint: start, keepXY });
+    if (r.kind === 'outside') return this.#outcome(id, null, 'outside');
+    if (r.kind === 'unsupported') return this.#outcome(id, null, null);
+    return this.#outcome(id, add(r.position, o), r.contact);
+  }
+
+  /** 判定を上掛けと接触点の形にし、judgement を当てる。 */
+  #outcome(id: string, position: Vec3 | null, contact: ContactResult | 'outside' | null): PhysicsOutcome {
+    const origin = this.#index?.origin ?? [0, 0, 0];
+    if (contact === 'outside') {
+      this.judgement.set({ id, kind: 'outside', contacts: 0 });
+      return { position, kind: 'outside', contacts: null, origin, models: [] };
+    }
+    const kind: PhysicsJudgementKind | null = contact === null || !contact.hit ? null : contact.kind === 'edge' ? 'edge' : 'hit';
+    const points = contact === null || contact.contacts.length === 0 ? null : new Float32Array(contact.contacts.flat());
+    this.judgement.set(kind === null ? null : { id, kind, contacts: contact?.contacts.length ?? 0 });
+    return { position, kind, contacts: points, origin, models: contact?.models ?? [] };
+  }
+}

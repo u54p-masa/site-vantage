@@ -4,7 +4,7 @@ type: feature-add
 title: SiteVantage — 3D モデルの簡易物理(クロップの箱の中の占有の索引で、落として置く・当たったら止まる)
 feature: site-vantage
 target: site-vantage/(renderer の占有の索引の構築と保存、3D モデルの落下配置とドラッグの当たり判定、設定の区画)
-status: doing
+status: done
 created: 2026-11-06
 issue: "2026-11-06 のユーザー指示「画面上で簡単な物理シミュレーションができるといい。3D モデルを配置するときに、クリックした場所に上から落としたように物体を置く。マウス操作で移動をするときに、点群や配置した 3D モデルに当たると動けなくなるようにする。重たい物理演算は Omniverse に任せ、簡単なことをここで行う」→ 壁打ちで段 A(物理エンジンなしの静的な当たり判定)に決め、「まずは A で」「モデルはメッシュのまま」「voxel は設定で最小 1 cm」「クロップした領域だけに索引を作り、その中でシミュレートする」"
 interactive: false
@@ -85,16 +85,39 @@ flow: design-first
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 要件・機能設計・詳細設計 — `requirements/model-physics.md`(新規。REQ/AC は既存の最大の続き)、機能設計 `functional-design/model-physics.md`(新しい章番号。`functional-design.md` の目次とパーツの一覧に足す)、詳細設計 `detailed-design/model-physics.md`、UI イメージ `ui/model-physics.drawio`/`.png`。model3d(§13)・クロップ(§9)・干渉チェック(§61)の該当の節に関係の行を足す(既存の節番号を変えない)
-- [ ] 2. 単体試験仕様と正常系の機能試験仕様 — `test-unit/model-physics.yml`・`test-functional/model-physics.yml`(新規。`test-unit.yml`・`test-functional.yml` に登録)
-- [ ] 3. 実装 → 単体試験(占有の索引の構築と問い合わせの純関数、底面の高さマップ、落とす、止まる・滑る、法線と支持面の判定、キャッシュ、区画、層の表示)
-- [ ] 4. 正常系の E2E — 新規 `e2e/model-physics.spec.ts`(偽 IVION)
+- [x] 1. 要件・機能設計・詳細設計 — `requirements/model-physics.md`(新規。REQ/AC は既存の最大の続き)、機能設計 `functional-design/model-physics.md`(新しい章番号。`functional-design.md` の目次とパーツの一覧に足す)、詳細設計 `detailed-design/model-physics.md`、UI イメージ `ui/model-physics.drawio`/`.png`。model3d(§13)・クロップ(§9)・干渉チェック(§61)の該当の節に関係の行を足す(既存の節番号を変えない)
+- [x] 2. 単体試験仕様と正常系の機能試験仕様 — `test-unit/model-physics.yml`・`test-functional/model-physics.yml`(新規。`test-unit.yml`・`test-functional.yml` に登録)
+- [x] 3. 実装 → 単体試験(占有の索引の構築と問い合わせの純関数、底面の高さマップ、落とす、止まる・滑る、法線と支持面の判定、キャッシュ、区画、層の表示)
+- [x] 4. 正常系の E2E — 新規 `e2e/model-physics.spec.ts`(偽 IVION)
 
 ## 4. 記録
 
 - 試験仕様の順序(`flow`): design-first。
-- 番号の帯:
-- 文書:
+- 番号の帯: 章 §65(§63 は origin/site-vantage-projexp のプロジェクトエクスプローラーが使い、§64 は操作パネルの切り離し)、REQ-1024〜REQ-1032、AC-1444〜AC-1456、UT-7000〜UT-7099(当初 7049 までだったが main の置き場・IPC のケースで 49 件になり広げた。仕様は model-physics.yml と model-physics-2.yml の 2 パーツ)、FT-4700〜FT-4709(FT-4700〜FT-4705 の 6 件)。着手時の機能フォルダ 23,912 KB。
+- 文書: `requirements/model-physics.md`・`functional-design/model-physics.md`・`detailed-design/model-physics.md`・`ui/model-physics.drawio`/`.png`(フェーズ 1 を 3 人同時に書かせ、REQ の番号と機能設計の節の番号を先に割り当てて渡した)
 - 決定(推奨案で進めた):
+  - 索引のキャッシュは main のユーザーデータの下(サイトごとの箱の保存の隣の組)に置き、IPC の口を足す。詳細設計の初稿は renderer の OPFS だったが、この機能群がレンダラの IndexedDB/OPFS を採らない方針(機能設計 §7.1・§10・§13.1)に合わせた。
+  - 箱の外の幅は 0.2 m(クリアランスの上限 20 cm と同じ)。設定の範囲は機能設計 §65.9.1(v 1〜20 cm、占有の点の数 1〜100、クリアランス 0〜20 cm、段差 0〜50 cm、格子 1〜20 cm、割合 1〜100 %)。
+  - スペースクリア(§62)で入っている立体の中の点は索引に入れず、立体の形をキャッシュの鍵に含める。階の切り取り・ドールハウスで描かない点は入れる。
+  - 回転・尺度・z の持ち上げのドラッグは止めず赤で示すだけ、離したときに落とし直す(settle)。数値入力も止めない。
+  - クロップが無いサイトでは全体の入切を書き換えず、状態「クロップなし」で案内を出して判定を止める。
+  - 天井に当たったモデルは赤で示すだけ(「置かずに戻す」の設定は作らない)。
+  - 色: 当たりは赤の上掛け、接触点は橙 #ff8c00(§61 の赤い点と見分ける。上限 64)、判定なしは灰色。
+  - 「原点を合わせて 3D モデル読込」と移動制限「垂直のみ」の再配置では落とさない。メニュー・ライブラリからの配置は表示の読み込みが済んだ時点で落とし、未保存の変形にする。
+  - three-mesh-bvh は 0.9.18 で固定。
+  - 箱の縁で止まっている間は赤と接触点を出さない(物に当たったのではない。位置だけ止まる)。積み重ねの接地も底 = 支持 + クリアランス(機能設計 §65.6.5・§65.7.4 に 1 文ずつ足した)。
+  - 段差の乗り越え(単体試験仕様の担当の指摘で設計を直した): 当初の規則では箱の形のモデルの前の面が段の縁にクリアランスまで近づいた時点で当たりになり、足元が割合に達する前に止まって段差を乗り越えられない(AC-1451 を満たせない)。移動の 1 回を「今の高さで試す → 当たれば底を段差の高さだけ上げて試し、割合を使わない落とし直しで乗る → それでも当たれば壁ずり・二分探索」に改めた(壁は上げても当たるので登らない)。
+  - `direction` の patch は `down` だけを受ける。`physics-index-store` の上限 2 GiB は生成の引数 `limitBytes` で差し替えられる(試験用)。
+  - 機能試験(FT-4700〜FT-4705、6 件)の舞台は偽 IVION のドールハウス棟(ID 150。5 cm 間隔の床と 4 面の壁)。Alpha 現場は一様にまばらな点で床も壁も無く接地と壁の期待値を決められないため、「クロップの無いサイト」としてだけ使う。回転・尺度・持ち上げの落とし直しは正常系の主なケースの範囲外とし E2E にしない。
 - 結果:
+  - 単体(vitest)UT-7000〜UT-7048 の 49 件 pass(2026-11-06。scoped の 13 パス・25 ファイル・590 件すべて pass。実行者は sonnet)。分岐カバレッジは初回 83.5 %(614/735)で目標に届かないファイルがあり、実装者に既存 ID の下へ `it` を足させて引き上げた。引き上げ後: 純関数 8 本のうち occupancy-index・drop・height-map・index-build・surface-normal・sweep・contact・model-shape が 100 %、physics-protocol 91.3 %(21/23)・shared/model-physics 97.9 %(142/145)。90 % 目標の model-physics.service 97.3 %・index-run 97.1 %・physics-index-store 100 %・index-cache 100 %。届かない分岐は守りの分岐(begin の後にしか呼ばれない fail の世代、取り消しで reader が投げるため catch 側に行く aborted など)と、使われていない `CHECKS.direction`(patch は down 固定の別の検査に差し替えたため。消す)。
+  - 機能試験(E2E)FT-4700〜FT-4705 の 6 件 pass(2026-11-06。偽 IVION のドールハウス棟、`node scripts/build.ts --production --test-hooks` + `bash e2e/run-ft.sh e2e/model-physics.spec.ts`、1 本約 1.2 分、2 回流して同じ値。実行者は opus。実測: 索引 86,801 点、床の上の底 z 0.02、積み重ねの底 z 1.04、縁で右端 59.800(= 上限 Xe + 0.2 ちょうど)、壁で hit・接触点 64・赤の画素 60 %、壁ずりで x が 3.02 m 減り y・z 不変)。
+  - 実施しなかった範囲: 総合試験・Codex レビュー・負荷・異常系(タスク §2.5 の方針)。E2E は回転・尺度・持ち上げの落とし直し、支持なしの落下先、判定なしで出す設定、キャッシュの再利用の点の数の一致を含まない。実機(WSL でない Windows・GPU)での見た目とドラッグの重さ(BVH の構築時間・worker の実時間)は未確認。全体の回帰は実装者の 1 回(6241 pass / 2 fail は pytest 依存の UT-2394・UT-2784 で対象外)だけで、試験実行者の最終ラウンドは流していない。
+  - 主な実装: `site-vantage/src/shared/model-physics.ts`、`src/renderer/physics/`(12 本)、`src/main/physics-index-store.ts`、`src/renderer/services/model-physics.service.ts`、`src/renderer/view/model3d/physics-marks.ts`、`src/renderer/app/model3d/model-physics-panel.ts`、変更 `model3d-layer.ts`・`model3d-controller.ts`・`crop.service.ts`(`settled`)・`site.service.ts`(`physicsClouds`)・`mesh-voxel.ts`(`finish` の下限)・`site-session.ts`(`datasetVersionOf`)・`ipc.ts`/`preload.ts`/`bridge-api.ts`(チャネル 3 本)・`settings-store.ts`・`cache-service.ts`・i18n。`three-mesh-bvh` 0.9.18 を追加。
+  - 実装中に直した不具合: `VoxelAccumulator.finish` に下限を足すと空きの 0 番まで並べて NaN の代表点が出た(使った分だけ並べる)。代表点が単精度なので境は `Math.fround` で比べる。点群の壁は厚みが無いので 1 刻み 0.05 m がクリアランス 0.02 m より長いと抜ける(刻みの中点で近い点があれば刻みを半分に割って確かめ直す `crossed`)。
+  - ドキュメント量: `lint_docs.py` は今回のファイルから error 0(フォルダ全体の 8 件は ai-label・pano-map・plate・test-functional.md の既存のサイズ超過)。機能フォルダは 23,912 → 25,016 KB(+1,104 KB。うち約 950 KB は draw.io の PNG 5 枚と .drawio、Markdown/yml は約 150 KB: 要件 13 + 機能設計 31 + 詳細設計 44 + 単体試験仕様 55 + 機能試験仕様 10)。30 KB の目安を超えるが、方式の選択・索引のデータ・IPC と worker の契約・落とす/滑るの手順・設定の表と、49 件の単体試験ケースで、規約 §5 の「書くもの」に当たる。詳細設計は一度シーケンス図を 1 枚に減らしており、再度の削減は求めなかった。
 - 要確認:
+  - ギズモが、ロックを外す・行を選び直す・モードを替えるだけでは次の描画まで出ず、カメラを動かす(ホイール 1 刻み)と出る。簡易物理を入れていなくても起き、`model3d-scene.service.ts` の `setLocked` が描き直しを頼まないため(作業ツリーで未変更)。前からある振る舞いで本機能とは別。実際の操作でもカメラを動かすまでギズモが出ない可能性があり、bugfix に起票するかの判断を求める(E2E はホイールで描き直させて回避。test-functional-results.yml の `common_causes[2]`)。
+  - 試験の口 `gizmoHandles` は `center` / `x` / `y` / `z` だけで XY の面のハンドルを返さない(E2E は中央と x・y から近似)。面のハンドルを E2E で確実に掴ませるなら口に足す。
+  - 索引のキャッシュを main に置いたので、索引(数十 MB)は IPC で ArrayBuffer を 1 回往復する。実機でこの往復が気になるようなら renderer の OPFS へ戻す案がある(詳細設計 §65.16 に理由を記録)。
+  - 実物レビュー(interactive: false で省いた): 実機でクロップを入れて簡易物理を入れ、床に落として置く・壁で止まる・段差を乗り越える・箸のように細い物を乗り越えてしまう(既知の制約)を確かめてほしい。段差の高さの既定 10 cm と支持に要る割合 30 % は実機で調整の余地がある。

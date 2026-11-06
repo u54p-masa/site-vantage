@@ -209,6 +209,9 @@ describe('preload', () => {
     await bridge.volumeLoad(1, 'r');
     await bridge.volumeSave(1, save);
     await bridge.volumeDelete(1, 'r');
+    await bridge.physicsIndexGet(1, {} as never);
+    await bridge.physicsIndexPut(1, {} as never, new ArrayBuffer(0));
+    await bridge.physicsIndexDelete(1);
     const m = { id: 'm', kind: 'point', name: 'n', visible: true, points: [[0, 0, 0]], createdAt: 0 } as const;
     await bridge.measureList(3);
     await bridge.measurePut(3, m);

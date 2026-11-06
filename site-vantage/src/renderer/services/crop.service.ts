@@ -37,6 +37,9 @@ export class CropService {
   /** 表示中の箱(クロップ中でなければ null)。 */
   readonly box = signal<CropBox | null>(null);
   readonly active = computed(() => this.box() !== null);
+  readonly #settled = signal<CropBox | null>(null);
+  /** 確定した箱(取っ手を離した時・リセット・入切・サイトの切り替えで替わり、ドラッグ中は替わらない。簡易物理が見る。詳細設計 §65.12.3)。 */
+  readonly settled = this.#settled.asReadonly();
   readonly #mapLive = signal(false);
   /** 2D フロアマップのドラッグの途中か(Viewport が箱を 3D へ渡すとき、選び直しを間引く印。詳細設計 §10.12.2)。 */
   readonly mapLive = this.#mapLive.asReadonly();
@@ -74,6 +77,7 @@ export class CropService {
     this.#edit.set(true);
     const settings = this.#deps.settings.settings();
     this.box.set(key === null ? null : findCrop(settings.crops, key.instanceId, key.siteId));
+    this.#settled.set(this.box());
     const panes = new Map<PaneSlot, CropBox>();
     if (key !== null) {
       for (const row of settings.paneCrops) {
@@ -190,6 +194,7 @@ export class CropService {
   #save(box: CropBox | null): void {
     const site = this.#site();
     if (site === null) return;
+    this.#settled.set(box);
     void this.#deps.settings.patch({ crop: { instanceId: site.instanceId, siteId: site.siteId, box } }).then((saved) => {
       if (saved) this.#deps.notices.clear(NOTICE_CROP);
       else this.#deps.notices.report(NOTICE_CROP, NOTICE_CROP_SAVE_FAILED);

@@ -534,6 +534,11 @@ export class SiteSession implements PinSource {
     return new TextEncoder().encode(JSON.stringify(rows));
   }
 
+  /** そのデータセットの点群の版(dataset:open で求めた値。知らない・求まっていなければ null。簡易物理の索引の照合。詳細設計 §65.5.1)。 */
+  datasetVersionOf(datasetId: number): string | null {
+    return this.#datasets.get(datasetId)?.version ?? null;
+  }
+
   #dataset(id: number): DatasetRecord {
     const dataset = this.#datasets.get(id);
     if (dataset === undefined || !dataset.streamable) throw new IvionError('invalidArgument');

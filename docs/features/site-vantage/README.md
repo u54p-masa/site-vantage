@@ -29,4 +29,4 @@ IVION の点群・パノラマ・POI(将来は 3DGS)をデータソースにし�
 
 | タスク | 変更の要点 | レビュー | 実施 |
 |---|---|---|---|
-| [<ID>](../../tasks/done/<ID>.md) | (一言) | upstream / test-system / なし | 単体・機能・総合 |
+| [20261106-site-vantage-model-physics-lite](../../tasks/done/20261106-site-vantage-model-physics-lite.md) | 3D モデルの簡易物理(§65。クロップの箱の中の占有の索引で、落として置く・当たったら止まる) | なし | 単体・機能 |

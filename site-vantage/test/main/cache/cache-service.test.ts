@@ -379,3 +379,16 @@ describe('UT-W205 仕事の状態遷移で受けない操作の組の分岐', ()
     expect(svc.pin('p')).toMatchObject({ state: 'stopped', reason: 'fileMissing' });
   });
 });
+
+describe('UT-7015 サイト単位のキャッシュの削除で、そのサイトの簡易物理の索引も消す(詳細設計 §65.5.3)', () => {
+  it('removeSite が (i1, 7) で 1 回呼ばれる', async () => {
+    const dir = tmp();
+    const physicsIndex = { removeSite: vi.fn(), removeInstance: vi.fn() };
+    const svc = new CacheService({ dir: join(dir, 'cache'), settings: new SettingsStore(dir), send: () => undefined, physicsIndex });
+    await svc.ready;
+    await svc.deleteScope({ instanceId: 'i1', siteId: 7, keepPins: true });
+    expect(physicsIndex.removeSite).toHaveBeenCalledTimes(1);
+    expect(physicsIndex.removeSite).toHaveBeenCalledWith('i1', 7);
+    expect(physicsIndex.removeInstance).not.toHaveBeenCalled();
+  });
+});

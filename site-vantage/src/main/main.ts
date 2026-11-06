@@ -86,6 +86,7 @@ import {
 } from './test-hooks.ts';
 import { TokenStore } from './token-store.ts';
 import { VolumeStore } from './volume-store.ts';
+import { PhysicsIndexStore } from './physics-index-store.ts';
 import { APP_BG, hardenSession, hardenWebContents, windowOptions } from './window.ts';
 
 /** scripts/build.ts の define(詳細設計 §3.4)。 */
@@ -158,7 +159,10 @@ async function start(): Promise<void> {
     tools = { ledger, log: new IpcLog(ledger) };
   }
   const probe = tools;
+  // 簡易物理の索引のキャッシュ(詳細設計 §65.5.3)。キャッシュの削除とインスタンスの削除で消す。
+  const physicsIndex = new PhysicsIndexStore(userData);
   const cache = new CacheService({
+    physicsIndex,
     dir: join(userData, 'cache'),
     // 取得できなかったときの詳細なログ(詳細設計 §49.10)。
     logDir: join(userData, 'logs', 'download'),
@@ -409,6 +413,7 @@ async function start(): Promise<void> {
       appContents()?.send(CHANNELS.authChanged, event);
     },
     volumes: new VolumeStore(userData),
+    physicsIndex,
     ai,
     viewer,
     mesh,

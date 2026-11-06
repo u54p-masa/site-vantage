@@ -298,8 +298,8 @@ updated: 2026-11-04
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-03(FT-1〜FT-91: ローカルの Electron + 偽 IVION・kke。FT-400〜FT-422: 偽 IVION。描画は SwiftShader)
-- 合否: FT-1〜FT-91 は 91 件中 pass 81 / fail 7(FT-50・51・71・74・75・78・86)/ blocked 3(FT-5・62・88)。FT-400〜FT-422 は pass 19 / fail 2(FT-410・FT-421)/ blocked 1(FT-422)
-- タスク: [20261103-site-vantage-ivion-site-view](../../tasks/doing/20261103-site-vantage-ivion-site-view.md)、[20261103-site-vantage-cloud-crop](../../tasks/doing/20261103-site-vantage-cloud-crop.md)
+- 最終実施: 2026-11-06(FT-4700〜FT-4705 の 3D モデルの簡易物理だけ: ローカルの Electron + 偽 IVION のドールハウス棟。描画は SwiftShader。他のケースは test-functional-results.yml の各エントリの日付を参照)
+- 合否: FT-4700〜FT-4705 は 6 件中 pass 6 / fail 0 / blocked 0(e2e/model-physics.spec.ts)
+- タスク: [20261106-site-vantage-model-physics-lite](../../tasks/done/20261106-site-vantage-model-physics-lite.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

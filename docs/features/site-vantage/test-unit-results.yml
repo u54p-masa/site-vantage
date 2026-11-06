@@ -21,14 +21,16 @@ meta:
     residual_scope: "オブジェクト化 bim-residual*.yml 6 パーツ 157 ケース(2026-11-04、HEAD 3272fd6a7)。vitest v8 は対象 26 ファイルだけを回した値、pytest は sv_inference.bim の --cov-branch(bim 全体 160 件)"
     residual_ts_branch: "分岐 100 目標: bim-object-merge 100 / bim-object-progress 100 / bim-object-api 98.1(210/214、未達)/ bim-split-plane 94.9(未達)/ bim-object-geometry 94.7(未達)/ bim-object-mesh 72.5(未達)。90 目標: bim-object-files 87.9(未達)。bim-objects 89.1(100 目標、未達)"
     residual_py: "pytest-cov 行+分岐 sv_inference/bim 全体 99%(分岐 1046/1072)。100 目標: naming・objfiles 100。90 目標: explain 100・clusters 100・contact 100・objview 100・objmesh 98(111、115->118 未達)・objworker 99(150->154)・objects 99(95->exit、265)。いずれも 90 以上。既存の geom 99(126->128)・columns 99・cylinders 98 などは前回のまま未達"
+    physics_scope: "3D モデルの簡易物理 UT-7000〜7048(2026-11-06)。vitest v8 は対象 16 ファイルだけを回した値(全体 % は無関係)"
+    physics_ts_branch: "分岐 100 目標: contact 100 / occupancy-index 97.8(45/46)/ drop 95.0(57/60)/ height-map 93.8(15/16)/ index-build 93.1(27/29)/ surface-normal 90.0(9/10)/ sweep 89.5(51/57)/ physics-protocol 82.6(19/23)/ shared/model-physics 91.7(133/145)は未達(contact 以外)。90 以上目標: index-cache 91.3 達成 / index-run 82.3(28/34)・model-shape 73.1(19/26)・physics-index-store 83.3(30/36)・model-physics.service 62.8(118/188)は未達。対象合計 83.5(614/735)、行 96.1"
   last_run:
-    date: '2026-11-04'
+    date: '2026-11-06'
     by: 単体試験実行者(unit-test-runner)
-    task: ../../tasks/doing/20261103-site-vantage-mesh-tiled-floor.md
-    environment: "ローカル(/workspace/.claude/worktrees/sv-mesh、HEAD 779db779a、site-vantage-mesh)。vitest 5.0.4 / inference/.venv の pytest"
-    command: "cd site-vantage && npx vitest run test/main/mesh-tiled test/main/mesh/mesh-service.test.ts test/main/test-hooks.test.ts test/renderer/mesh-tiled test/renderer/mesh/mesh-voxel.test.ts test/renderer/view/mesh-tiled test/renderer/app/mesh-tiled test/renderer/services/mesh-tiled.service.test.ts test/renderer/i18n.test.ts / cd site-vantage/inference && .venv/bin/pytest -q <16 ファイル。test_mesh_schema・inputs・input_job・childproc・mesh_child・mesh_build・mesh_result・server_mesh・probe_verify・lanes・progress・server・mesh_room_quality・mesh_lod・tile_grid・mesh_score_seam> と tests/test_mesh_room_tiled.py(単独)"
-    summary: {pass: 115, fail: 0, blocked: 0, untested: 0}   # 範囲: 製品の不具合 5 件の修正後の再実施。新設 6 件(UT-2195・2196・2486・2546・2547・2548)+ mesh-infer-io・mesh-room・mesh-tiled-infer・mesh-tiled-service・mesh-tiled-view の全ケース+UT-1952。vitest 21 ファイル 400 件 pass、pytest 91 件 pass + test_mesh_room_tiled.py 8 件 pass(34 分)
-    not_executed: "対象外: 上記以外のケース(結果は前回のまま)。ai-label の test_server_dispatch_and_lifecycle は ID を名乗らず、ai-label の test-unit パーツのどのケースの spec_file/target にも対応しないため、ケースとしては記録していない(テスト自体は pass)。カバレッジは今回計測していない。blocked 0 件 同じ日にこのブランチで部材の残りの点群のオブジェクト化 157 件と再実施 3 件(HEAD 3272fd6a7)も流し、すべて pass。"
+    task: ../../tasks/doing/20261106-site-vantage-model-physics-lite.md
+    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest"
+    command: "cd site-vantage && npx vitest run test/shared/model-physics test/renderer/physics test/main/physics-index-store test/main/ipc test/main/cache/cache-service test/main/settings-store test/renderer/services/model-physics.service test/renderer/services/settings.service test/renderer/services/crop.service test/renderer/view/model3d/model3d-layer test/renderer/view/model3d/model3d-controller test/renderer/app/model3d/model-physics-panel test/renderer/mesh/mesh-voxel"
+    summary: {pass: 49, fail: 0, blocked: 0, untested: 0}   # 範囲: 3D モデルの簡易物理 UT-7000〜7048 のみ。vitest 25 ファイル 590 件すべて pass。分岐カバレッジは目標の一部が未達(coverage_measured.physics_ts_branch)
+    not_executed: "対象外: UT-7000〜7048 以外のケース(結果は前回のまま。全体回帰は未実施)。"
     common_causes: []        # blocked / fail の共通原因(1 件 1 行)
 
 results:
@@ -1359,3 +1361,53 @@ results:
   UT-3222: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。 左パネルの節に project(§63)を足した期待値で流した。"}
   UT-3223: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。 左パネルの節に project(§63)を足した期待値で流した。"}
   UT-4030: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。 左パネルの節に project(§63)を足した期待値で流した。"}
+  UT-7000: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
+  UT-7001: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 22 件すべて pass。"}
+  UT-7002: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 6 件すべて pass。"}
+  UT-7003: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
+  UT-7004: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 6 件すべて pass。"}
+  UT-7005: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7006: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7007: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
+  UT-7008: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 7 件すべて pass。"}
+  UT-7009: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7010: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 15 件すべて pass。"}
+  UT-7011: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7012: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
+  UT-7013: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
+  UT-7014: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
+  UT-7015: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
+  UT-7016: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7017: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 6 件すべて pass。"}
+  UT-7018: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
+  UT-7019: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7020: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 2 件すべて pass。"}
+  UT-7021: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
+  UT-7022: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
+  UT-7023: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
+  UT-7024: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
+  UT-7025: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 2 件すべて pass。"}
+  UT-7026: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
+  UT-7027: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
+  UT-7028: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7029: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 7 件すべて pass。"}
+  UT-7030: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 2 件すべて pass。"}
+  UT-7031: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 6 件すべて pass。"}
+  UT-7032: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 2 件すべて pass。"}
+  UT-7033: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7034: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
+  UT-7035: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7036: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
+  UT-7037: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
+  UT-7038: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 10 件すべて pass。"}
+  UT-7039: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 7 件すべて pass。"}
+  UT-7040: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 6 件すべて pass。"}
+  UT-7041: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7042: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
+  UT-7043: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
+  UT-7044: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7045: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 10 件すべて pass。"}
+  UT-7046: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
+  UT-7047: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
+  UT-7048: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
+

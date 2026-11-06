@@ -6,18 +6,19 @@
 meta:
   feature: site-vantage
   kind: functional
-  updated: '2026-11-03'
+  updated: '2026-11-06'
   last_run:
-    date: '2026-11-03'
+    date: '2026-11-06'
     by: functional-test-runner(Claude Opus 5.5)
-    task: ../../tasks/doing/20261103-site-vantage-ivion-site-view.md   # 実施したタスク(記録欄に詳細)
-    environment: "ローカルの devcontainer。site-vantage を node scripts/build.ts --production --test-hooks でビルドし(コミット 4c49bb346 の作業ツリー)、xvfb-run の下で Playwright の _electron で起動(手順 L、e2e/ft-*.spec.ts、起動は bash e2e/run-ft.sh)。接続先は偽 IVION(e2e/fake-ivion)と kke(dev-site-vantage、umeda_test、読み取りのみ)。環境 K は dbus-run-session + gnome-keyring-daemon(apt で導入、鍵束は temp の一時 XDG_DATA_HOME)で、Playwright の loader が足す --password-store=basic を e2e/support/password-store.cjs(-r)で gnome-libsecret へ戻した(safeStorage は gnome_libsecret)。FT-5 は dev04 の mmview2 を独立スクリプトで読み取りのみ。FT-89 は dist を壊さないよう temp/sv-pkg に写した app で実行。"
-    renderer: "Electron: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(仕様 §2.1 の起動引数による)。ホストの check-gpu.sh は ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 2060), OpenGL ES 3.1) で、FT-5 の mmview2 の読み取りはこちら。"
-    summary: {pass: 81, fail: 7, blocked: 3, untested: 0}
-    not_executed: "対象外にしたケースは無し(FT-1〜FT-91 の 91 件)。blocked 3 件: FT-5(比べる要素の対応が仕様に無い)、FT-62(kke の RVCテスト２ で前提の表示 200 万点超が得られない)、FT-88(Xvfb にウィンドウマネージャが無く最小化できない)。"
+    task: ../../tasks/doing/20261106-site-vantage-model-physics-lite.md   # 実施したタスク(記録欄に詳細)
+    environment: "対象は FT-4700〜FT-4705(3D モデルの簡易物理)だけ。ローカルの devcontainer。site-vantage を node scripts/build.ts --production --test-hooks でビルドし(コミット 97c222a23 の作業ツリー。簡易物理は未コミット)、xvfb-run の下で Playwright の _electron で起動(手順 L、e2e/model-physics.spec.ts、起動は bash e2e/run-ft.sh e2e/model-physics.spec.ts)。接続先は偽 IVION のドールハウス棟(ID 150、extraSites)と Alpha 現場。言語は ja に替えて判定。同じ spec を 2 回流して 2 回とも同じ値で pass。"
+    renderer: "Electron: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(仕様 §2.1 の起動引数による)。ホストの check-gpu.sh は ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 2060), OpenGL ES 3.1)(2026-11-06 実測)。判定は口の数値が主で、赤の上掛け・橙の接触点だけ画素で数えた → common_causes[0]。"
+    summary: {pass: 6, fail: 0, blocked: 0, untested: 0}
+    not_executed: "今回の対象は FT-4700〜FT-4705 の 6 件だけ(オーケストレータの指定)。他のケースの結果は触っていない(前回までの値のまま)。対象の中で対象外・blocked にしたものは無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
+      - "3D モデルの区画でロックを外す・行を選び直す・移動 / 回転のモードを替えるだけでは 3D 表示が描き直されず、ギズモ(口 model3d() の gizmoHandles も描く前の同期で決まる)が次の描画まで出ない(model3d-scene.service.ts の setLocked は描き直しを頼まない。簡易物理とは別の既存の振る舞い。2026-11-06 の FT-4704 で確認)。E2E は canvas の上でホイールを 1 刻み戻して描き直させてから掴む。"
 
 results:
   FT-71: {status: untested}
@@ -458,3 +459,27 @@ results:
   FT-4505: {status: pass, date: '2026-11-06', note: "e2e/project-explorer.spec.ts の 2 本目で pass(worktree sv-hvlink、ブランチ site-vantage-hvlink、偽 IVION の Measure 棟)。プロジェクトを取り込み先にして矩形のスペースクリアを保存すると data-kind hideVolume の行が 1 件(名前は hide-volume-name と同じ)と取り込みの知らせ。表示の区画にしてからダブルクリックで断面の区画が出て、その行が selected、スイッチは入り、下書きは出ない。同じ回で FT-4500〜FT-4504 も pass。"}
   FT-1609: {status: pass, date: '2026-11-06', note: "e2e/dollhouse.spec.ts で pass(worktree sv-hvlink)。最初の回は全体を表示の後の仰角 −35° の判定で落ちた(2026-11-06 の「全体を表示」の改めで今の向きのまま箱を収めるようになり、並行で作られた本ケースの判定が古いままだった)。判定を「仰角が負」に改めて再実行し、通常 z=3.000・ドールハウス z=0.000 で pass。同じ回で dollhouse.spec.ts の他 4 本と hide-volume.spec.ts 2 本も pass。"}
   FT-1803: {status: pass, date: '2026-11-06', note: "e2e/left-toolbar.spec.ts で pass(worktree sv-projexp)。並びが site・dataset・poi・project、題が ja / en の節の名前(プロジェクト / Projects を足した)。同じ回で FT-1804 系の再起動のケース・measure.spec・poi-tree.spec の 5 件も pass。"}
+  FT-4700:
+    status: pass
+    date: '2026-11-06'
+    note: "e2e/model-physics.spec.ts で pass(偽 IVION のドールハウス棟、手順 C で B0 = 中心 (56, 64, 1.5)・辺 12 × 8 × 3)。入れる前はスイッチ切・「索引: 未構築」・作り直すは aria-disabled・設定は畳み。入れて 1〜2 秒で「索引: 構築済み(86,801 点・v 5 cm)」(n0 = 86,801 ≦ DOLLHOUSE_POINTS 87,845)、読めないノードの行なし、作り直すが押せる。辞書の括弧は ASCII の ( ) で、仕様の全角の括弧と同じ扱いとした。"
+  FT-4701:
+    status: pass
+    date: '2026-11-06'
+    note: "e2e/model-physics.spec.ts で pass。Alpha 現場でスイッチは入のまま「索引: クロップなし」と「簡易物理にはクロップが必要です。」。ドールハウス棟を開き直すと 100 ms ごとの読みは「索引: 未構築」→「索引: 構築済み(86,801 点・v 5 cm)」で「構築中」は一度も出ない。box は B0 と同じ。"
+  FT-4702:
+    status: pass
+    date: '2026-11-06'
+    note: "e2e/model-physics.spec.ts で pass。(56, 64, 0) の px で pickAt は cloud・P = (55.95, 63.80, 0)。右クリック →「3D モデル読込」で box-a を置くと一覧に 1 行・選択中、position (55.95, 63.80, 0.52)(底 0.02)。判定の行は出ず(data-contacts なし = 0)、立方体の中央の画素は青 (47, 92, 176) で赤寄りの画素 0 %。"
+  FT-4703:
+    status: pass
+    date: '2026-11-06'
+    note: "e2e/model-physics.spec.ts で pass。box-a の上面 (xa, ya, 1.02) の px は pickAt で mesh・法線 +z。box-b を置くと position (55.95, 63.80, 1.54)(底 1.04)で床へ落ちない。box-a の position は FT-4702 から変わらない(差 0)。"
+  FT-4704:
+    status: pass
+    date: '2026-11-06'
+    note: "e2e/model-physics.spec.ts で pass。face:x+ を 8 割まで動かして離す前は「索引: 箱が変わりました(古い箱で判定中)」、離すと構築済み n1 = 64,616 < n0、B1 は中心 x 54.8・辺 x 9.6(y・z の辺と中心は B0 と同じ)、Xe = 59.6。box-a を X の軸のハンドルで (Xe + 2) へ引くと右端 59.800(Xe + 0.2 以下・Xe + 0.15 以上)で止まり「索引の範囲の縁で止めました」(edge)、y・z は不変。"
+  FT-4705:
+    status: pass
+    date: '2026-11-06'
+    note: "e2e/model-physics.spec.ts で pass。Y の軸は手前の −y の矢印を掴んで (xa, 70) へ(+y の矢印は画面で Z と重なり Z を掴む)。離す前は data-kind hit・data-contacts 64、box-a の中央の赤寄りの画素 60 %・橙の点 182 画素(証跡 ft4705-wall-hit.png)。離すと奥の端 67.980(67.93〜67.98)、x・z 不変。XY の面のハンドルで斜めに引くと y は Yw のまま x が 59.30 → 56.28(3.02 m 減)、z 不変。"
