@@ -21,14 +21,14 @@ describe('settings の点群の表示の設定', () => {
     const s = new SettingsStore(d);
     expect(s.loadFailed).toBe(false);
     expect(s.settings).toMatchObject({ pointColorMode: 'rgb', edl: false, pointTransparency: 0, cloudQuality: DEFAULT_CLOUD_QUALITY, pointBudget: 16_000_000, pointSize: 4, pointSizeMode: 'fixed', background: '#ffffff' });
-    const bad = normalizeSettings({ pointColorMode: 'x', edl: 1, pointTransparency: 7, cloudQuality: { preset: 'outdoor', range: 1000, maxDepth: 99, minNodePixels: 0 } });
+    const bad = normalizeSettings({ pointColorMode: 'x', edl: 1, pointTransparency: 7.5, cloudQuality: { preset: 'outdoor', range: 1000, maxDepth: 99, minNodePixels: 0 } });
     expect(bad).toMatchObject({ pointColorMode: 'rgb', edl: false, pointTransparency: 0, cloudQuality: { preset: 'outdoor', range: 1000, maxDepth: 8, minNodePixels: 0 } });
   });
 
   it('UT-5908 parseSettingsPatch は 4 項目を型と範囲で確かめ、合わなければ変更の全体を拒む', () => {
     const good: SettingsPatch = { pointColorMode: 'dataset', edl: true, pointTransparency: 50, cloudQuality: { preset: 'custom', range: 300 } };
     expect(parseSettingsPatch(good)).toEqual(good);
-    for (const v of [{ edl: 'yes' }, { pointTransparency: 3 }, { pointColorMode: 'gray' }, { cloudQuality: { range: 10 } }, { cloudQuality: { bad: 1 } }, { cloudQuality: 'balanced' }]) expect(parseSettingsPatch(v)).toBeNull();
+    for (const v of [{ edl: 'yes' }, { pointTransparency: 100 }, { pointColorMode: 'gray' }, { cloudQuality: { range: 10 } }, { cloudQuality: { bad: 1 } }, { cloudQuality: 'balanced' }]) expect(parseSettingsPatch(v)).toBeNull();
   });
 
   it('UT-5909 SettingsStore.patch と mergeSettings は cloudQuality を項目ごとに重ね、保存して読み直すと同じ値、stepDownBudget は preset custom を送る', () => {

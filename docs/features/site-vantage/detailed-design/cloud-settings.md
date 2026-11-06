@@ -80,7 +80,7 @@ export function datasetColorRgb(hex: string): [number, number, number];
 ### 47.3. 設定の保存と読み直し
 
 - `AppSettings` に `pointColorMode: PointColorMode`・`edl: boolean`・`pointTransparency: number`・`cloudQuality: CloudQualitySettings` を足す。`SettingsPatch` は `pointColorMode?`・`edl?`・`pointTransparency?`・`cloudQuality?: Partial<CloudQualitySettings>`。
-- `parseSettingsPatch`: `pointColorMode` は 2 つの値、`edl` は真偽、`pointTransparency` は `isPointTransparency`(0〜95 の 5 の倍数)、`cloudQuality` は `parseCloudQualityPatch`(キーは `preset`・`range`・`maxDepth`・`minNodePixels` だけ。`preset` は 4 つの ID か `custom`、値は `isQualityValue`)。合わなければ変更の全体を拒む(今の項目と同じ)。
+- `parseSettingsPatch`: `pointColorMode` は 2 つの値、`edl` は真偽、`pointTransparency` は `isPointTransparency`(0〜99 の 1 刻み)、`cloudQuality` は `parseCloudQualityPatch`(キーは `preset`・`range`・`maxDepth`・`minNodePixels` だけ。`preset` は 4 つの ID か `custom`、値は `isQualityValue`)。合わなければ変更の全体を拒む(今の項目と同じ)。
 - `normalizeSettings`: 4 項目を項目ごとに確かめ、無い・不正は既定(`rgb`・`false`・0・`DEFAULT_CLOUD_QUALITY` の項目ごと)。版は 1 のまま(前の版のファイルは 4 項目を持たないので既定になる)。
 - `SettingsStore.patch`・`mergeSettings`: `cloudQuality` は `{ ...cur.cloudQuality, ...patch.cloudQuality }`、他の 3 つは `patch.x ?? cur.x`。
 - `SettingsService.stepDownBudget`: `{ pointBudget: next, cloudQuality: { preset: 'custom' } }` を送る。

@@ -37,11 +37,11 @@ describe('cloud-display', () => {
   });
 
   it('UT-5901 isQualityValue・isPointTransparency・isPointColorMode・isCloudQualityState は範囲・刻み・型の外を偽にする', () => {
-    expect([0, 95, 100, 7, '5'].map(isPointTransparency)).toEqual([true, true, false, false, false]);
+    expect([0, 99, 100, 7, 7.5, '5'].map(isPointTransparency)).toEqual([true, true, false, true, false, false]);
     expect([12, 13, 1.5].map((v) => isQualityValue(v, CLOUD_DEPTH))).toEqual([true, false, false]);
     expect(['rgb', 'dataset', 'x'].map(isPointColorMode)).toEqual([true, true, false]);
     expect(['balanced', 'custom', 'foo'].map(isCloudQualityState)).toEqual([true, true, false]);
-    expect(POINT_TRANSPARENCY).toEqual({ min: 0, max: 95, step: 5, default: 0 });
+    expect(POINT_TRANSPARENCY).toEqual({ min: 0, max: 99, step: 1, default: 0 });
   });
 
   it('UT-5902 presetPatch は 4 つの preset の範囲・詳細度・上限と preset の ID を返し、最小ノードサイズは含めず、知らない ID と custom は null', () => {
@@ -78,7 +78,7 @@ describe('cloud-display', () => {
   });
 
   it('UT-5906 pointOpacity・datasetColorOf・datasetColorMap・datasetColorRgb', () => {
-    expect([0, 50, 95].map(pointOpacity).map((v) => Number(v.toFixed(6)))).toEqual([1, 0.5, 0.05]);
+    expect([0, 50, 99].map(pointOpacity).map((v) => Number(v.toFixed(6)))).toEqual([1, 0.5, 0.01]);
     expect([0, 9, 10, -1].map(datasetColorOf)).toEqual(['#56b4e9', '#dddddd', '#56b4e9', '#dddddd']);
     expect([...datasetColorMap([7, 3, 9])]).toEqual([
       [7, '#56b4e9'],

@@ -5,8 +5,8 @@
 export const POINT_COLOR_MODES = ['rgb', 'dataset'] as const;
 export type PointColorMode = (typeof POINT_COLOR_MODES)[number];
 export const POINT_COLOR_MODE_DEFAULT: PointColorMode = 'rgb';
-/** 点の透明度(%)の範囲と刻みと既定。0 が不透明。 */
-export const POINT_TRANSPARENCY = { min: 0, max: 95, step: 5, default: 0 } as const;
+/** 点の透明度(%)の範囲と刻みと既定。0 が不透明。上限 99 は 2026-11-06 の実物レビューの指示(それまで 0〜95 の 5 刻み)。 */
+export const POINT_TRANSPARENCY = { min: 0, max: 99, step: 1, default: 0 } as const;
 /** 点群の表示の投影(透視・平行投影。詳細設計 §53.10)と既定。 */
 export const CLOUD_PROJECTIONS = ['perspective', 'ortho'] as const;
 export type CloudProjection = (typeof CLOUD_PROJECTIONS)[number];

@@ -25,8 +25,8 @@ cases:
     design_ref: "detailed-design.md §47.2"
     spec_file: site-vantage/test/shared/cloud-display.test.ts
     implemented: true
-    input: "透明度 0・95・100・7・'5'、詳細度 12・13・1.5、点の色 'rgb'・'dataset'・'x'、preset 'balanced'・'custom'・'foo'"
-    expected: "0・95 と詳細度 12・点の色の 2 つ・preset の 2 つが真、他は偽"
+    input: "透明度 0・99・100・7・7.5・'5'、詳細度 12・13・1.5、点の色 'rgb'・'dataset'・'x'、preset 'balanced'・'custom'・'foo'"
+    expected: "0・99・7 と詳細度 12・点の色の 2 つ・preset の 2 つが真、他は偽"
 
   - id: UT-5902
     type: blackbox
@@ -90,8 +90,8 @@ cases:
     design_ref: "detailed-design.md §47.2"
     spec_file: site-vantage/test/shared/cloud-display.test.ts
     implemented: true
-    input: "透明度 0・50・95、位置 0・9・10・−1、ID [7, 3, 9]、'#ff8000'"
-    expected: "1・0.5・0.05、#56b4e9・#dddddd・#56b4e9・#dddddd、7→#56b4e9・3→#d55e00・9→#009e73、[1, 128/255, 0]"
+    input: "透明度 0・50・99、位置 0・9・10・−1、ID [7, 3, 9]、'#ff8000'"
+    expected: "1・0.5・0.01、#56b4e9・#dddddd・#56b4e9・#dddddd、7→#56b4e9・3→#d55e00・9→#009e73、[1, 128/255, 0]"
 
   - id: UT-5907
     type: blackbox
@@ -116,7 +116,7 @@ cases:
     design_ref: "detailed-design.md §47.3"
     spec_file: site-vantage/test/main/settings-cloud-display.test.ts
     implemented: true
-    input: "{ pointColorMode: 'dataset', edl: true, pointTransparency: 50, cloudQuality: { preset: 'custom', range: 300 } }、{ edl: 'yes' }、{ pointTransparency: 3 }、{ cloudQuality: { range: 10 } }、{ cloudQuality: { bad: 1 } }"
+    input: "{ pointColorMode: 'dataset', edl: true, pointTransparency: 50, cloudQuality: { preset: 'custom', range: 300 } }、{ edl: 'yes' }、{ pointTransparency: 100 }、{ cloudQuality: { range: 10 } }、{ cloudQuality: { bad: 1 } }"
     expected: "1 つ目はそのまま受け、他は null"
 
   - id: UT-5909
