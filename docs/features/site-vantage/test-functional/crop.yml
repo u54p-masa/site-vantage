@@ -403,7 +403,7 @@ cases:
     note: "このブランチ(site-vantage-crop)には POI の表示(§8)がまだ無い。POI の表示と取り込んだ後に実施し、それまでは blocked。偽 IVION の POI の口と POI の testid は POI の機能試験仕様に合わせる。"
 
   - id: FT-423
-    title: 3D 表示の右上の「クロップ」のボタンでクロップを入切でき、右パネルのスイッチと同じ状態を示す
+    title: 3D 表示の上部の「クロップ」のボタンでクロップを入切でき、右パネルのスイッチと同じ状態を示す
     origin: user
     status: active
     priority: high

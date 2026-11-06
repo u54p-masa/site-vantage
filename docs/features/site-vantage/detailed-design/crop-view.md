@@ -88,7 +88,7 @@ export function filterInCrop<T>(items: readonly T[], box: CropBox | null, at: (i
 ### 45.7. 向きのボタンの UI
 
 - `orient-icon.ts`: `@Component({ selector: 'sv-orient-icon' })`、入力 `name: OrientButton`。20 × 20 の viewBox に BE の `BAR_ICONS` の同じ名前の path を描く(線は `currentColor`・1.4、塗りは `currentColor` の不透明度 0.55)。
-- `viewport.ts`: `.tools` の「クロップ」の組の後に `<div class="modes orient" role="group" [attr.aria-label]="i18n.t('view.orientLabel')">` を置き、`ORIENT_BUTTONS` の順に `button.btn.icon-toggle`(`data-testid="view-orient-<名前>"`、title と aria-label は `view.orient<Name>`)を並べる。押すと `controller()?.orient(b)`。無効の条件は `!dollhouse.canToggle() || panoView.kind() === 'pano' || (volume.measuring() && volume.plan())`。
+- `viewport.ts`: `.tools` の点群の表示の道具の組(`view-cloud-tools`)の後に、`@if (panoView.kind() === 'cloud')` で囲んで(2026-11-06)`<div class="modes orient" role="group" [attr.aria-label]="i18n.t('view.orientLabel')">` を置き、`ORIENT_BUTTONS` の順に `button.btn.icon-toggle`(`data-testid="view-orient-<名前>"`、title と aria-label は `view.orient<Name>`)を並べる。押すと `controller()?.orient(b)`。無効の条件は `!dollhouse.canToggle() || (volume.measuring() && volume.plan())`(パノラマの表示の間は出さないので条件に持たない)。
 - オービットのボタン(`view-orbit`): `[class.on]`・`aria-pressed` を `dollhouse.isOrbit() || crop.active()`、`disabled` に `crop.active()` を足す。
 
 辞書:

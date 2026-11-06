@@ -180,7 +180,7 @@
 - スライダーの範囲はサイトの箱の z、刻み 0.1 m、右の端の値を null(切らない)へ対応させる(`sliderToCeiling`・`ceilingToSlider`)。範囲の外の高さは端に置く。スライダーの値は段の番号 0〜N(`sliderSteps`。N = ⌈(上面 − 下面) ÷ 0.1⌉、1 以上)で持ち、段 i は 下面 + 0.1 × i m、N 段目が「切らない」とする(下面が刻みに載らない箱でも右の端を必ず作るため)。
 - 状態行は `isDollhouse`・`isOrbit`・`effectiveCeiling` から添え書き(「ドールハウス」「オービット」「12.3 m より上を除く」)を作る。
 - 階の選択欄とスライダーは `cut` が偽の間は押せない。
-- 中央パネルのドールハウスのボタン(`viewport.ts`): `<button class="btn icon-toggle" data-testid="view-dollhouse-toggle">` 1 つ(状態行の添え書きが `view-dollhouse` を使うので `-toggle` を付ける)。`[class.on]`・`aria-pressed` は `isDollhouse()`、`title`・`aria-label` は `view.dollhouse`、中身はインライン SVG(家の断面の線画)。押すと `setMode(isDollhouse() ? 'normal' : 'dollhouse')`。`disabled` は `!canToggle() || panoView.kind() === 'pano'`(2026-11-06。以前は `view-mode-normal`・`view-mode-dollhouse` の 2 つ)。
+- 中央パネルの点群の表示の道具の組(`viewport.ts`): `@if (panoView.kind() === 'cloud')` の中に `<div class="modes cloud-tools" data-testid="view-cloud-tools" role="group">`(aria-label は `view.cloudToolsLabel`)を置き、`button.btn.icon-toggle` を `view-dollhouse-toggle`・`view-orbit`・`view-projection`(projection 詳細設計 §53.10)・`view-crop` の順に並べる。中身はどれもインライン SVG、`title` と `aria-label` は同じ名前(`view.dollhouse`・`view.orbit`・`view.projectionTitle`・`settings.crop`)。組の 2 つ目からは `margin-left: -1px` で境目を重ね、中のボタンの角を丸めない(向きのボタンの組と同じ)。ドールハウスは `[class.on]`・`aria-pressed` が `isDollhouse()`、押すと `setMode(isDollhouse() ? 'normal' : 'dollhouse')`、`disabled` は `!canToggle()`。オービットは `[class.on]`・`aria-pressed` が `isOrbit() || crop.active() || ortho()`、`disabled` は `!canToggle() || ortho() || crop.active()`(2026-11-06。以前は `view-mode-normal`・`view-mode-dollhouse` の 2 つの文字のボタンで、パノラマの表示の間は `disabled` にしていた。テスト ID の `-toggle` は状態行の添え書き `view-dollhouse` と分けるため)。
 
 保存の書き込みの順と写しの巻き戻しは §10.8 と同じ。
 

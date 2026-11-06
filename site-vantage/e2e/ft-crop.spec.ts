@@ -1002,7 +1002,7 @@ test('FT-421b(参考) 縮退しない視点で axis:z を動かしたときの�
   expect.soft(s).toMatchObject({ red: 0, green: 0, cropping: 1, drawn: 0, failed: 0, notice: 0 });
 });
 
-test('FT-423 3D 表示の右上の「クロップ」のボタンで入切でき、右パネルのスイッチと同じ状態を示す', async () => {
+test('FT-423 3D 表示の上部の「クロップ」のボタンで入切でき、右パネルのスイッチと同じ状態を示す', async () => {
   const app = await fresh('FT-423');
   await opened(app, 'Alpha 現場');
   const btn = app.testId('view-crop');

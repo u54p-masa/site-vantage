@@ -5,7 +5,7 @@
 
 cases:
   - id: FT-3700
-    title: 一人称で平行投影を押すと、押した見た目のオービットになり、画面の中央の物の位置と大きさが変わらず、ホイールで見える高さが変わる
+    title: 一人称で平行投影を押すと、一人称のまま押した見た目になり、画面の中央の物の位置と大きさが変わらず、ホイールで見える高さが変わり、オービットを入切できる
     origin: user
     status: active
     priority: high
@@ -14,12 +14,14 @@ cases:
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
     steps:
       - "口 D の orbit・view・projection を読み、canvas の赤の画素の外接矩形を採る。"
-      - "view-projection を押す。aria-pressed と view-orbit の disabled を読み、口 D を読み、赤の外接矩形を採る。平行投影の canvas を撮って残す。"
-      - "canvas の中央でホイールを奥へ 1 段(deltaY −100)。口 D の orbitHeight と orbit の distance を読む。"
+      - "view-projection を押す。aria-pressed と、view-orbit の有効と aria-pressed を読み、口 D を読み、赤の外接矩形を採る。平行投影の canvas を撮って残す。"
+      - "canvas の中央でホイールを奥へ 1 段(deltaY −100)。口 D の orthoHeight・orbit・view を読む。"
+      - "view-orbit を押して口 D を読み、もう一度押して口 D を読む。"
     expected:
       - "押す前は orbit が null、projection が perspective。"
-      - "押した後は aria-pressed が true、view-orbit が無効、orbit が null でなく、projection が ortho、orthoHeight が 2 × 距離 × tan 30°(±1%)。view の位置・方位・仰角が押す前と同じ(位置 ±0.01 m・角 ±0.01°)。赤の外接矩形の縦の中心が ±3px、高さが ±5% の内に収まる(赤の箱の縦は注視点と同じ奥行きにある。横は透視の遠近で手前の面が広がるので見ない)。"
-      - "ホイールの後は orthoHeight ÷ 距離 が押した後と同じ(±1%)で、orthoHeight が小さくなる。"
+      - "押した後は aria-pressed が true、view-orbit が有効で aria-pressed が false、orbit が null(一人称のまま)、camera が firstPerson、projection が ortho、orthoHeight が 0 より大きい。view の位置・方位・仰角が押す前と同じ(位置 ±0.01 m・角 ±0.01°)。赤の外接矩形の縦の中心が ±3px、高さが ±5% の内に収まる(赤の箱の縦は画面の中央の物と同じ奥行きにある。横は透視の遠近で手前の面が広がるので見ない)。"
+      - "ホイールの後は orthoHeight が押した後の 0.9 倍(±1%)で、orbit が null のまま、view の位置が同じ(±0.01 m)。"
+      - "1 回目の後は orbit が null でなく orthoHeight がホイールの後と同じ(±1%)。2 回目の後は orbit が null で orthoHeight が同じ(±1%)、projection が ortho のまま。"
     cleanup: "§2.6"
 
   - id: FT-3701
@@ -56,7 +58,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-3703
-    title: 平行投影を選んで開き直すと平行投影で始まり、パノラマの表示の間はボタンが押せず、名前が ja / en で切り替わる
+    title: 平行投影を選んで開き直すと平行投影で始まり、パノラマの表示の間はボタンが出ず、名前が ja / en で切り替わる
     origin: user
     status: active
     priority: high
@@ -65,10 +67,10 @@ cases:
     precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。"
     steps:
       - "view-projection を押す。アプリを閉じて同じ user-data で手順 L をやり直し、地図棟を開いて落ち着くのを待つ。口 D の projection と view-projection の aria-pressed を読む。"
-      - "view-kind-pano を押してパノラマの表示へ入り、view-projection の disabled を読む。view-kind-cloud で点群の表示へ戻り、口 D の projection と orthoHeight を読む。"
+      - "view-kind-pano を押してパノラマの表示へ入り、view-projection・view-cloud-tools・view-orient-top・view-fit・view-kind-cloud の数を読む。view-kind-cloud で点群の表示へ戻り、口 D の projection と orthoHeight を読む。"
       - "ja と en で view-projection の title と aria-label を読む。"
     expected:
-      - "開き直した後も projection が ortho で aria-pressed が true。"
-      - "パノラマの表示の間は view-projection が無効。戻った後は projection が ortho で orthoHeight が null でない。"
+      - "開き直した後も projection が ortho で aria-pressed が true。カメラの種類は保存した一人称のままで orbit が null。"
+      - "パノラマの表示の間は view-projection・view-cloud-tools・view-orient-top・view-fit が 0 個で、view-kind-cloud は 1 個(切り替えは残る)。戻った後は projection が ortho で orthoHeight が null でない。"
       - "title と aria-label が一致し、ja「平行投影(オルソ)。押している間は距離で縮尺が変わらない」、en「Orthographic projection. While pressed, the scale does not change with distance」。"
     cleanup: "§2.6"

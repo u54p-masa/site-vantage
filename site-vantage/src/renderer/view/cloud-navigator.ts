@@ -12,6 +12,7 @@ import {
   isMoveKey,
   look,
   moveByKeys,
+  orthoHeightAt,
   pan,
   panMetersPerPx,
   screenRayDir,
@@ -22,7 +23,7 @@ import {
   type CloudCamera,
 } from './cloud-camera.ts';
 import { dragKind, dragStartPx, focusKind, keyAccepted, type DragKind, type DragModifiers, type ViewKind } from './cloud-gesture.ts';
-import { VIEW_TRANSITION_MS, interpolateCamera, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitThrough, orbitToCamera, orbitWheel, type OrbitState } from './orbit-camera.ts';
+import { FIRST_PERSON_ORTHO_DISTANCE, ORBIT_MIN_DISTANCE, VIEW_TRANSITION_MS, interpolateCamera, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitThrough, orbitToCamera, orbitWheel, orthoZoomAt, type OrbitState } from './orbit-camera.ts';
 import { CLICK_MOVE_PX, POI_CLICK_SLOP_PX, POI_FOCUS_MS } from './constants.ts';
 import { focusStep } from './poi-pick.ts';
 import type { ViewEngine } from './view-engine.ts';
@@ -111,8 +112,22 @@ export type NavKeyEvent = Pick<KeyboardEvent, 'code' | 'shiftKey' | 'altKey' | '
 /** カメラの状態: 一人称か、オービットか。 */
 export type NavState = { readonly kind: 'firstPerson'; readonly cam: CloudCamera } | { readonly kind: 'orbit'; readonly orbit: OrbitState };
 
-/** 状態の描く CloudCamera。オービットは ortho なら平行投影にする(一人称は平行投影にしない。詳細設計 §53.4)。 */
-const cameraOf = (state: NavState, ortho: boolean): CloudCamera => (state.kind === 'firstPerson' ? state.cam : orbitToCamera(state.orbit, ortho));
+/** 見える高さを外した CloudCamera(一人称の状態は透視の値で持つ。詳細設計 §53.4)。 */
+const plainCamera = (cam: CloudCamera): CloudCamera => {
+  if (cam.orthoHeight === undefined) return cam;
+  const { orthoHeight: _h, ...rest } = cam;
+  return rest;
+};
+
+/**
+ * 状態の描く CloudCamera(詳細設計 §53.4)。ortho なら、オービットは距離から見える高さを決め、一人称は位置と向きのまま見える高さ fpHeight
+ * (無ければ FIRST_PERSON_ORTHO_DISTANCE の距離の高さ)を持たせる。ortho でなければ透視。
+ */
+const cameraOf = (state: NavState, ortho: boolean, fpHeight: number | null): CloudCamera => {
+  if (state.kind === 'orbit') return orbitToCamera(state.orbit, ortho);
+  const cam = plainCamera(state.cam);
+  return ortho ? { ...cam, orthoHeight: fpHeight ?? orthoHeightAt(cam.fov, FIRST_PERSON_ORTHO_DISTANCE) } : cam;
+};
 
 interface Drag {
   readonly kind: DragKind;
@@ -161,8 +176,10 @@ export class CloudNavigator {
   /** 慣性の印。止めたら null にし、古い印のフレームは偽を返す。 */
   #motion: object | null = null;
   #generation = 0;
-  /** オービットを平行投影で描くか(サイトを閉じても捨てない。詳細設計 §53.4)。 */
+  /** 平行投影で描くか(サイトを閉じても捨てない。詳細設計 §53.4)。 */
   #ortho = false;
+  /** 一人称の平行投影の見える高さ(m。まだ決めていなければ null。詳細設計 §53.4)。 */
+  #fpOrthoHeight: number | null = null;
   readonly #keys = new Set<string>();
   #fast = false;
   #keysRunning = false;
@@ -201,15 +218,25 @@ export class CloudNavigator {
     return this.#keys;
   }
 
-  /** オービットを平行投影で描くか。 */
+  /** 平行投影で描くか。 */
   get ortho(): boolean {
     return this.#ortho;
   }
 
-  /** 平行投影の入切。切り替えの動きを捨て、今の状態を写し直す(利用者の操作として数えない)。 */
-  setOrtho(on: boolean): void {
-    if (on === this.#ortho) return;
+  /** 一人称の平行投影の見える高さ(まだ決めていなければ null)。 */
+  get firstPersonOrthoHeight(): number | null {
+    return this.#fpOrthoHeight;
+  }
+
+  /**
+   * 平行投影の入切(詳細設計 §53.4)。firstPersonHeight を渡せば一人称の平行投影の見える高さも替える。値が替わらなければ何もしない。
+   * 切り替えの動きを捨て、今の状態を写し直す(利用者の操作として数えない)。
+   */
+  setOrtho(on: boolean, firstPersonHeight?: number): void {
+    const height = firstPersonHeight ?? this.#fpOrthoHeight;
+    if (on === this.#ortho && height === this.#fpOrthoHeight) return;
     this.#ortho = on;
+    this.#fpOrthoHeight = height;
     this.#transition = null;
     if (this.#state !== null) this.#applyState(this.#state, false);
   }
@@ -239,7 +266,7 @@ export class CloudNavigator {
     }
     // 種類は動きの始めに替える(動きの間の入力は行き先の種類で受ける)。
     this.#state = state;
-    this.#startTransition(from, cameraOf(state, this.#ortho));
+    this.#startTransition(from, cameraOf(state, this.#ortho, this.#fpOrthoHeight));
   }
 
   #startTransition(from: CloudCamera, to: CloudCamera): void {
@@ -270,8 +297,9 @@ export class CloudNavigator {
   }
 
   #applyState(state: NavState, byUser: boolean): void {
-    this.#state = state;
-    this.#apply(cameraOf(state, this.#ortho), byUser);
+    // 一人称の状態は見える高さを外して持つ(高さは #fpOrthoHeight。描く CloudCamera からの写しでも状態の比べ方を変えない)。
+    this.#state = state.kind === 'firstPerson' && state.cam.orthoHeight !== undefined ? { kind: 'firstPerson', cam: plainCamera(state.cam) } : state;
+    this.#apply(cameraOf(this.#state, this.#ortho, this.#fpOrthoHeight), byUser);
   }
 
   /** 一人称の状態を進める(オービットでは何もしない)。 */
@@ -338,7 +366,8 @@ export class CloudNavigator {
       y,
       threshold: plainLeft && claim !== undefined ? Math.max(dragStartPx(button), claim.lookDelayPx()) : dragStartPx(button),
       strict: plainLeft && claim !== undefined && claim.lookDelayPx() > 0,
-      mPerPx: kind !== 'pan' ? 0 : orbit !== null ? orbitPanMetersPerPx(orbit, this.#deps.size().height) : panMetersPerPx(cam, this.#deps.panDepth(), this.#deps.size().height),
+      // 一人称の平行投影の平行移動は画面の 1 px の長さ(見える高さ ÷ 画面の高さ)で動く(詳細設計 §53.4)。
+      mPerPx: kind !== 'pan' ? 0 : orbit !== null ? orbitPanMetersPerPx(orbit, this.#deps.size().height) : cam.orthoHeight !== undefined ? cam.orthoHeight / Math.max(1, this.#deps.size().height) : panMetersPerPx(cam, this.#deps.panDepth(), this.#deps.size().height),
       started: false,
       lastTime: now,
       lastYaw: cam.yaw,
@@ -492,6 +521,14 @@ export class CloudNavigator {
     }
     const cam = this.#cam;
     const { width, height } = this.#deps.size();
+    if (this.#ortho && state?.kind === 'firstPerson') {
+      // 一人称の平行投影: 前後に動いても絵が変わらないので、見える高さをカーソルの指す所を保って拡大・縮小する(オービットの距離の範囲と同じ高さの範囲。詳細設計 §53.4)。
+      const fov = cam.fov;
+      const next = orthoZoomAt(cam, x, y, width, height, deltaY, orthoHeightAt(fov, ORBIT_MIN_DISTANCE), orthoHeightAt(fov, this.#deps.orbitMaxDistance()));
+      this.#fpOrthoHeight = next.orthoHeight ?? null;
+      this.#applyFirstPerson(next, true);
+      return;
+    }
     this.#applyFirstPerson(wheelMove(cam, screenRayDir(cam, x, y, width, height), deltaY, this.#deps.moveSpeed()), true);
   }
 

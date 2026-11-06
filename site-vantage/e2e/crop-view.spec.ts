@@ -168,7 +168,7 @@ test('FT-2902 クロップ中にトップ・ボトム・サイド・バードを
   log('FT-2902', { center, d0, rows });
 });
 
-test('FT-2903 クロップしていない一人称でも向きのボタンが効き、パノラマの表示の間は押せず、名前が ja/en で替わる', async () => {
+test('FT-2903 クロップしていない一人称でも向きのボタンが効き、パノラマの表示の間は出ず、名前が ja/en で替わる', async () => {
   const a = await launch('FT-2903', true);
   const ids = ['top', 'bottom', 'side', 'bird'].map((b) => `view-orient-${b}`);
   const names = async (): Promise<{ enabled: boolean; title: string | null; aria: string | null }[]> =>
@@ -179,7 +179,7 @@ test('FT-2903 クロップしていない一人称でも向きのボタンが効
   const bird = await doll(a);
   await a.testId('view-kind-pano').click();
   await expect.poll(async () => (await pano(a)).kind).toBe('pano');
-  const inPano = await Promise.all(ids.map((id) => a.testId(id).isEnabled()));
+  const inPano = await Promise.all(ids.map((id) => a.testId(id).count()));
   await a.testId('view-kind-cloud').click();
   await expect.poll(async () => (await pano(a)).kind).toBe('cloud');
   await a.testId('language').click();
@@ -190,7 +190,7 @@ test('FT-2903 クロップしていない一人称でも向きのボタンが効
   expect.soft(ja.map((n) => n.title)).toEqual(['トップビュー', 'ボトムビュー', 'サイドビュー', 'バードビュー(45°)']);
   expect.soft(bird.orbit).toBeNull();
   expect.soft(Math.abs(bird.view!.pitch + 45)).toBeLessThanOrEqual(0.01);
-  expect.soft(inPano).toEqual([false, false, false, false]);
+  expect.soft(inPano).toEqual([0, 0, 0, 0]);
   expect.soft(en.map((n) => n.title)).toEqual(['Top view', 'Bottom view', 'Side view', "Bird's-eye view (45°)"]);
   expect.soft(en.every((n) => n.title === n.aria)).toBe(true);
 });
