@@ -171,3 +171,17 @@ cases:
     implemented: true
     input: "a. navigator.viewLock が top b. side c. 持たない"
     expected: "a. viewLock が top b. side c. none"
+
+  - id: UT-6713
+    type: whitebox
+    title: "透視・平行投影 × 一人称・オービット × クロップの有無でサイド・トップの固定を解いても、視点・見える高さ・サイドの注視点までの距離が変わらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の #unlock"
+    design_ref: "detailed-design.md §60.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "UT-6706 と同じ 2 つのデータセット。投影(透視・平行投影)× カメラの種類(一人称・オービット)× クロップ(無し・中心 [2, 2, 2] の箱)× 固定(side・top)の 16 通りで、固定に入ってから setViewLock('none')"
+    expected: "どれも解く前後でカメラの位置・方位・仰角が同じ(1e−6 以内)、見える高さが同じ(透視は持たない)、side から戻ってオービットならその距離が固定の間と同じ"
+    note: "2026-11-06 の不具合(サイドの固定を解くとクロップのオービットの距離で置き直されて遠く・小さくなる)の再発を防ぐ"

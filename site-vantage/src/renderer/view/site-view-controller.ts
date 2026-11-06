@@ -20,7 +20,7 @@ import { CropController, type CropCursor } from './crop-controller.ts';
 import { CropLayer } from './crop-layer.ts';
 import { type MeasureCamera, MeasureController, type MeasureControllerEvents, type MeasureWriter } from './measure-controller.ts';
 import { PICK_RADIUS_PX, type PickHit, type PickQuery, type Pickable, cloudPickable, multiply, pickDepth, pickNearest } from './pick.ts';
-import { ORBIT_MIN_DISTANCE, type OrbitState, orbitKeeping, orbitMaxDistance, orbitThrough, orbitToCamera, orbitView } from './orbit-camera.ts';
+import { ORBIT_FREE_PITCH_MAX, ORBIT_MIN_DISTANCE, type OrbitState, orbitKeeping, orbitMaxDistance, orbitThrough, orbitToCamera, orbitView } from './orbit-camera.ts';
 import { type OrientButton, type ProjectionEntry, cropOrbitFrom, leaveFreeOrbit, orientAngles, orientCenter, orientDistance, orientFirstPerson, orientOrbit, sameNavState } from './cloud-preset.ts';
 import type { PointSizeMode } from './point-size.ts';
 import { clampPlan, fitPlanRect, initialPlan, type PlanView } from './plan-camera.ts';
@@ -774,8 +774,25 @@ export class SiteViewController {
 
   /** 固定を解いた後、視点を動かさずに操作を固定の前の規則へ戻す: クロップ中はクロップのオービット、そうでなければカメラの種類。 */
   #unlock(): void {
-    if (this.navigator.state === null || this.#panoOn || this.#planOn) return;
-    if (this.crop.box !== null) this.#syncCropCamera(true);
+    const state = this.navigator.state;
+    const cam = this.navigator.camera;
+    if (state === null || cam === null || this.#panoOn || this.#planOn) return;
+    const crop = this.crop.box !== null;
+    // サイドの固定のオービットは注視点と距離(平行投影の見える高さ)をそのまま保つ。クロップ中は下からも見られるオービットにするだけ
+    // (クロップのオービットの距離の決め方で置き直すと、画面の中央の点が奥にあるとき遠く・平行投影では小さくなるため。2026-11-06 の不具合)。
+    if (state.kind === 'orbit' && (crop || this.#cameraKind === 'orbit')) {
+      if (crop) this.navigator.setOrbit({ ...state.orbit, pitchMax: ORBIT_FREE_PITCH_MAX }, false);
+      return;
+    }
+    // トップ・ボトム(一人称)から平行投影のオービットへ: 視点の位置と向きを保ち、見える高さを保つ距離の先を注視点にする。
+    if (state.kind === 'firstPerson' && (crop || this.#cameraKind === 'orbit') && this.#orthoActive() && cam.orthoHeight !== undefined) {
+      const d = cam.orthoHeight / (2 * Math.tan((cam.fov * Math.PI) / 360));
+      const site = this.view.bounds();
+      const pitchMax = crop ? ORBIT_FREE_PITCH_MAX : site === null ? undefined : orbitKeeping(cam, this.#keepingCenter(site)).pitchMax;
+      this.navigator.setOrbit(orbitThrough(cam, d, pitchMax), false);
+      return;
+    }
+    if (crop) this.#syncCropCamera(true);
     else this.#matchCameraKind();
   }
 

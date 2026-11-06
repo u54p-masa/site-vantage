@@ -1675,3 +1675,30 @@ describe('UT-6710 固定の間の全体を表示は固定の向きのまま見�
     expect(s.c.viewLock).toBe('side');
   });
 });
+
+describe('UT-6713 透視・平行投影 × 一人称・オービット × クロップの有無で固定を解いても、視点・見える高さ・サイドの注視点までの距離が変わらない', () => {
+  it('16 通り', () => {
+    for (const proj of ['perspective', 'ortho'] as const)
+      for (const kind of ['firstPerson', 'orbit'] as const)
+        for (const crop of [false, true])
+          for (const lock of ['side', 'top'] as const) {
+            const h = lockHarness();
+            if (kind === 'orbit') h.c.setCamera('orbit', false);
+            if (crop) h.c.setCrop({ ...CROP_BOX, center: [2, 2, 2] });
+            h.c.setProjection(proj);
+            h.c.setViewLock(lock);
+            const a = h.c.navigator.camera!;
+            const d0 = orbitOf(h.c)?.distance;
+            h.c.setViewLock('none');
+            const b = h.c.navigator.camera!;
+            const tag = `${proj} ${kind} ${crop} ${lock}`;
+            a.position.forEach((v, i) => expect(Math.abs(v - b.position[i]!), tag).toBeLessThanOrEqual(1e-6));
+            expect(Math.abs(a.yaw - b.yaw), tag).toBeLessThanOrEqual(1e-6);
+            expect(Math.abs(a.pitch - b.pitch), tag).toBeLessThanOrEqual(1e-6);
+            if (a.orthoHeight === undefined) expect(b.orthoHeight, tag).toBeUndefined();
+            else expect(Math.abs(b.orthoHeight! / a.orthoHeight - 1), tag).toBeLessThanOrEqual(1e-9);
+            const d1 = orbitOf(h.c)?.distance;
+            if (lock === 'side' && d1 !== undefined) expect(Math.abs(d1 - d0!), tag).toBeLessThanOrEqual(1e-9);
+          }
+  });
+});

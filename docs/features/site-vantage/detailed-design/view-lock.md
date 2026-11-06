@@ -57,7 +57,10 @@ export type FlatLock = 'top' | 'bottom';
 - `#placeLock(lock, fit)`:
   - トップ・ボトム: 平行投影の間は見える高さ h を決めて `navigator.setOrtho(true, h)`(fit なら `orthoHeightAt(fov, d)`、そうでなければ今のカメラの `orthoHeight`)。fit なら見せる範囲(`#showBox()`)の中心 c と `fitView(box, aspect).distance` の d から位置 `[c.x, c.y, c.z + d]`(ボトムは `c.z − d`)。そうでなければ焦点 `orientCenter(cam, クロップの箱の中心, 画面の中央の点(クロップ中は拾わない), オービットの注視点)` で `flatLockCamera(cam, lock, focus)`。`navigator.setFirstPerson(…, false)`。
   - サイド: 中心 C = `#lockCenter()`。距離は、fit なら `fitView(box, aspect).distance`(box はクロップ中はクロップの箱を囲む箱、そうでなければ表示しているデータセットの箱)、平行投影の間は今の見える高さ h から `h ÷ (2 tan(fov ÷ 2))`、オービットの間は今の距離、一人称の間は fit と同じ。`[ORBIT_MIN_DISTANCE, orbitMaxDistance]` に挟み、`navigator.setOrbit(sideLockOrbit(C, cam.yaw, d, cam.fov), false)`。
-- `#unlock()`: `navigator.setViewLock('none')` の後、クロップ中なら `#syncCropCamera(true)`(クロップのオービット。視点は動かさない)。そうでなければ `#matchCameraKind()`。
+- `#unlock()`: `navigator.setViewLock('none')` の後に、次の順で戻す(視点・見える高さ・サイドの距離を変えない。2026-11-06 の不具合の修正)。
+  - 状態がオービット(サイド)で、クロップ中かオービットの種類: そのオービットのまま。クロップ中は `pitchMax` を `ORBIT_FREE_PITCH_MAX` にするだけ(`#cropOrbit` は注視点を画面の中央の点より手前にしないので、中央の点が箱の中心より奥にあると距離が延び、平行投影の見える高さが大きくなっていた)。
+  - 状態が一人称(トップ・ボトム)で、クロップ中かオービットの種類で、平行投影: `orbitThrough(cam, h ÷ (2 tan(fov ÷ 2)), pitchMax)`(h は今の見える高さ。pitchMax はクロップ中は `ORBIT_FREE_PITCH_MAX`、そうでなければ `orbitKeeping` の値)。視点の位置を保つ(`#matchCameraKind` の注視点を保つ置き方は位置が視線に沿って動く)。
+  - 他: クロップ中なら `#syncCropCamera(true)`、そうでなければ `#matchCameraKind()`。
 - `#matchCameraKind()`: `setCamera` の視点の付け替えを切り出したもの。種類がオービットで状態が一人称なら `orbitKeeping`(平行投影の間は見える高さを保つ距離)、種類が一人称で状態がオービットなら `orbitToCamera` の一人称(平行投影の間は見える高さを `setOrtho` で渡す)。
 - `#followLockCenter()`: サイドの固定の間だけ、状態のオービットの注視点を `#lockCenter()` に替える(距離・方位・仰角は保つ)。呼ぶ所: `setCrop`(箱の置き換え・入切。live も)、`cropChanged` の `done` が真のとき、`setHidden`、`addPrepared`(当て直さないとき)、`#syncCropCamera`。
 - 守り:
