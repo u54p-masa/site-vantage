@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { nodeBox } from './fake-ivion/cloud.ts';
 import { type AppHandle, type LaunchOptions, AppHandle as Handle } from './support/app.ts';
-import { B, CJK, D, JA_ENV, N, center, dragCanvas, hold, loginExisting, settingsOf, waitStill, wheel } from './support/ft.ts';
+import { B, CJK, D, JA_ENV, N, boxCorners8, center, dragCanvas, fitSpread, hold, loginExisting, settingsOf, waitStill, wheel } from './support/ft.ts';
 import { GREEN, RED, type Image } from './support/pixels.ts';
 
 interface Box3 {
@@ -867,11 +867,10 @@ test('FT-418 範囲の外の箱と一覧に無いインスタンスの箱は知�
   expect.soft(crops.map((r: any) => [r.instanceId === f1, r.siteId])).toEqual([[true, 102]]);
 });
 
-test('FT-419 クロップ中も全体を表示はサイトの箱へ当て、GPU のコンテキストを失って戻っても同じ箱で切る', async () => {
+test('FT-419 クロップ中の全体を表示はクロップの箱を画面にちょうど収め、GPU のコンテキストを失って戻っても同じ箱で切る', async () => {
   const app = await fresh('FT-419');
   await opened(app, 'Alpha 現場');
   await stepC(app);
-  const br0 = await B(app, RED);
   await dragFrac(app, 'x', 0.3);
   await app.waitSettled();
   const shrunk = (await probe(app))!.box!;
@@ -880,7 +879,8 @@ test('FT-419 クロップ中も全体を表示はサイトの箱へ当て、GPU 
   await dragCanvas(app, 100, 0, { from: await toPage(app, await freePoint(app)) });
   await waitStill(app);
   await fit(app);
-  const br1 = await B(app, RED);
+  // 縮めた箱の 8 頂点が画面の中にあり、中央からの最大の広がりが 96 % 以上(ちょうど収めると 98 %。機能設計 §2.5.1)。
+  const fitted = await fitSpread(app, boxCorners8(shrunk.center, shrunk.size, shrunk.yaw));
   await app.shot('fit');
   await app.testId('view-canvas').evaluate(async (el) => {
     const gl = (el as HTMLCanvasElement).getContext('webgl2')!;
@@ -894,8 +894,10 @@ test('FT-419 クロップ中も全体を表示はサイトの箱へ当て、GPU 
   await waitStill(app);
   const s = { box: (await probe(app))?.box, cropping: await app.testId('view-cropping').count(), red: await N(app, RED), green: await N(app, GREEN), lost: await app.testId('view-canvas').evaluate((el) => (el as HTMLCanvasElement).getContext('webgl2')?.isContextLost() ?? null) };
   await app.shot('restored');
-  log('FT-419', { br0, br1, shrunk: r3(shrunk), s: { ...s, box: r3(s.box) } });
-  for (const k of ['x', 'y', 'width', 'height'] as const) expect.soft(Math.abs((br1?.[k] ?? 1e9) - (br0?.[k] ?? -1e9)), k).toBeLessThanOrEqual(2);
+  log('FT-419', { fitted, shrunk: r3(shrunk), s: { ...s, box: r3(s.box) } });
+  expect.soft(fitted.inside).toBe(true);
+  expect.soft(fitted.spread).toBeGreaterThanOrEqual(0.96);
+  expect.soft(fitted.spread).toBeLessThanOrEqual(1);
   expect.soft(same(s.box, shrunk)).toBe(true);
   expect.soft(s.cropping).toBe(1);
   expect.soft(s.red).toBeGreaterThan(0);

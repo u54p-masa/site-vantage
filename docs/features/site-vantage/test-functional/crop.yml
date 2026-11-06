@@ -335,18 +335,18 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-419
-    title: クロップ中も全体を表示はサイトの箱へ当て、GPU のコンテキストを失って戻っても同じ箱で切る
+    title: クロップ中の全体を表示はクロップの箱を画面にちょうど収め、GPU のコンテキストを失って戻っても同じ箱で切る
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design.md §9.6, §2.5.2"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。B(赤)を控える。face:x+ を 3 割の所まで D。"
+    design_ref: "functional-design.md §9.6, §2.5.1, §2.5.2"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。face:x+ を 3 割の所まで D。"
     steps:
-      - "ホイールで前へ 3 段、取っ手の外で左ドラッグで右へ 100px。view-fit を押して落ち着くのを待ち、B(赤)を読む。"
+      - "ホイールで前へ 3 段、取っ手の外で左ドラッグで右へ 100px。view-fit を押して落ち着くのを待ち、縮めた箱(口 C の box)の 8 頂点を口 project で写す。"
       - "canvas の WEBGL_lose_context で loseContext を呼び、1 秒後に restoreContext を呼ぶ。落ち着くのを待つ。"
       - "口 C、view-cropping、N(赤)、N(緑)を読む。"
     expected:
-      - "view-fit の後の B(赤)が、縮める前に控えた B(赤)と ±2px で同じ。"
+      - "view-fit の後、縮めた箱の 8 頂点が全部 canvas の中にあり、canvas の中央からの最大の広がり(半幅・半高に対する割合)が 96 % 以上(機能設計 §9.6・§2.5.1。2026-11-06 に「サイトの箱へ当てる」から改めた)。"
       - "戻った後も box が縮めた箱と同じで、view-cropping が出たまま、N(赤)> 0、N(緑)が 0。"
     cleanup: "§2.6"
     note: "点の上限の段下げと知らせは FT-81 が見る。"

@@ -605,7 +605,7 @@ export class Pane3d implements OnDestroy {
         this.viewChange.emit({ viewLock: v.viewLock === a.lock ? 'none' : a.lock });
         return;
       case 'fit':
-        if (view?.fit()) this.#refresh(true);
+        if (view?.fitBox(this.#effectiveBoxSignal())) this.#refresh(true);
         return;
       case 'close':
         this.close.emit();

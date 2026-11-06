@@ -300,16 +300,16 @@ results:
     note: "point-size は min 1・max 5・step 1・既定 2(「2 px」)、1 と 5 で表示が追随。N(赤) は 1 px 4,838 < 2 px 74,336 < 5 px 301,730、octree.bin は 9 本のまま、settings.json の pointSize 5。 ホイール 2 段の前後で孤立した点の横幅(連なりの最頻値)は 4px→4px。SwiftShader → common_causes[0]。"
   FT-64:
     status: pass
-    date: '2026-11-03'
-    note: "右へ 100px で D=10.9、B(青) の中心が横へ約 126px。下へ 5,000px を 2 回で A と B の D=0、上へ 2 回で C と E の D=0、N(青) は A 0・C 846。SwiftShader → common_causes[0]。"
+    date: '2026-11-06'
+    note: "e2e/ft-view.spec.ts で再 pass(worktree sv-fit、ブランチ site-vantage-fit。全体を表示を戻しに使わない手順へ改めた)。右へ 100px で D=7.4、B(青) の中心が横へ約 104px。下へ 5,000px を 2 回で A と B の D=0、上へ 2 回で C と E の D=0、N(青) は A 0・C 810。SwiftShader → common_causes[0]。"
   FT-65:
     status: pass
-    date: '2026-11-03'
-    note: "Shift + 左ドラッグで B(青) 743×670→744×670、中心が横へ 95px。右ドラッグで大きさ不変、中心が縦へ 60px。SwiftShader → common_causes[0]。"
+    date: '2026-11-06'
+    note: "e2e/ft-view.spec.ts で再 pass(worktree sv-fit、ブランチ site-vantage-fit。全体を表示を挟まない手順へ改めた)。Shift + 左ドラッグで B(青) 503×449→505×449、中心が横へ 95px。続く右ドラッグで大きさ不変、中心が縦へ 59px。SwiftShader → common_causes[0]。"
   FT-66:
     status: pass
-    date: '2026-11-03'
-    note: "中心で前 3 段で B(青) の幅 743→937、後 3 段で 743 に戻る。左上の外にカーソルを置いた前進で中心が右下へ(469,489→526,535)。 Large 敷地は前 3 段で B(赤) の幅 764→923(+21%)。SwiftShader → common_causes[0]。"
+    date: '2026-11-06'
+    note: "e2e/ft-view.spec.ts で再 pass(worktree sv-fit、ブランチ site-vantage-fit。全体を表示を挟まない手順へ改めた)。中心で前 3 段で B(青) の幅 503→644、後 3 段で 503 に戻る。左上の外にカーソルを置いた前進で中心が右下へ(431.5,321.5→495,354)。Large 敷地は前 3 段で B(赤) の幅 518→626(+21%)。SwiftShader → common_causes[0]。"
   FT-67:
     status: pass
     date: '2026-11-03'
@@ -320,8 +320,8 @@ results:
     note: "site-filter・point-budget・point-size にフォーカスして W / A を 1 秒押しても canvas の D=0、site-filter には w が入る、点の上限は 800 万のまま。 ダイアログの間の W も閉じた後の D=0(開いている間は暗幕が canvas に重なるため閉じてから比べた)。"
   FT-69:
     status: pass
-    date: '2026-11-03'
-    note: "view-fit は中央パネルの右上。左ドラッグ・ホイール・W で D=14.6 動かし、view-fit で基準との D=0.03、B(赤)・B(緑) は canvas に収まる。 D2 を消して view-fit しても B(赤) は 320×307 で同じ(準備の済んだ箱で当てる)。SwiftShader → common_causes[0]。"
+    date: '2026-11-06'
+    note: "e2e/ft-view.spec.ts で pass(worktree sv-fit、ブランチ site-vantage-fit。判定を「今の向きのまま箱をちょうど収める」へ改めた)。view-fit は中央パネルの右上。左ドラッグ・ホイール・W で D=10.8 動かし、view-fit の前後で方位 104.84°・仰角 −41.29° が同じ。サイトの箱の 8 頂点は全部 canvas の中で、中央からの最大の広がり 0.980。B(赤)・B(緑) は canvas に収まり、D2 を消して view-fit しても B(赤) は 276×252 で同じ。SwiftShader → common_causes[0]。"
   FT-70:
     status: pass
     date: '2026-11-03'
@@ -388,7 +388,7 @@ results:
     status: pass
     date: '2026-11-03'
     note: "起動して notice-bar 無し。Alpha は toggle 切・cropping 無し・表示 18,000。Beta は toggle 入り・box が書いた箱 (8,8,8)/(8,8,8)。theme で書かせた後の crops は F1・102 の 1 行だけ。"
-  FT-419: {status: pass, date: '2026-11-05', note: "e2e/ft-crop.spec.ts で再 pass(worktree sv-cropview、ブランチ site-vantage-crop-view)。クロップのオービットで全体を表示した後の B(赤) が縮める前と同じ (123,221,216,208)。loseContext の後も箱は縮めたまま、N(緑) 0。"}
+  FT-419: {status: pass, date: '2026-11-06', note: "e2e/ft-crop.spec.ts で pass(worktree sv-fit、ブランチ site-vantage-fit。判定を「クロップの箱をちょうど収める」へ改めた)。縮めた箱(中心 8.4,8,8・辺 16.8,16,16)の 8 頂点が view-fit の後に全部 canvas の中で、中央からの最大の広がり 0.980。loseContext の後も箱は縮めたまま、view-cropping 1、N(赤) 14,100、N(緑) 0。"}
   FT-420: {status: untested}
   FT-421: {status: untested}
   FT-422:

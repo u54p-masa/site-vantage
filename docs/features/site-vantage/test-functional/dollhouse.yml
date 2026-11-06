@@ -39,7 +39,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-1602
-    title: オービットはドールハウスと別に入切し、入れても切っても視点は動かず、全体を表示で斜めに見下ろす
+    title: オービットはドールハウスと別に入切し、入れても切っても視点は動かず、全体を表示は斜めに見下ろす向きのまま収める
     origin: agent
     status: active
     priority: high
@@ -50,7 +50,7 @@ cases:
       - "口 D の camera と、口 V の position を控え、view-orbit を押す。続けて view-fit を押す。"
       - "view-orbit をもう一度押す。"
     expected:
-      - "camera が orbit で、口 V の position は控えた値と同じ(視点が動かない)。view-fit の後は orbit の pitch が −35、mode は normal のまま。view-orbit-mode に「オービット」が出る。"
+      - "camera が orbit で、口 V の position は控えた値と同じ(視点が動かない)。view-fit の後は orbit の方位・仰角が押す前と同じ(仰角は負。機能設計 §11.4・§2.5.1。2026-11-06 に「pitch が −35」から改めた)、mode は normal のまま。view-orbit-mode に「オービット」が出る。"
       - "camera が firstPerson に戻り、口 V の position は切る前と同じ。"
     cleanup: "§2.6"
 

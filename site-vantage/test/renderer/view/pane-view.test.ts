@@ -6,6 +6,8 @@ import type { Box3, Vec3 } from '../../../src/shared/node-box.ts';
 import { PANE_PANO_FOV, PaneView } from '../../../src/renderer/view/pane-view.ts';
 import { FrameScheduler } from '../../../src/renderer/view/view-engine.ts';
 import { fitView } from '../../../src/renderer/view/site-fit.ts';
+import { boxCorners, fitBoxView } from '../../../src/renderer/view/fit-box.ts';
+import { cropCorners } from '../../../src/renderer/view/crop-box.ts';
 
 const SITE: Box3 = { min: [0, 0, 0], max: [20, 10, 4] };
 
@@ -235,5 +237,43 @@ describe('UT-6536 PaneView.lodView', () => {
     pane.closePano();
     pane.dispose();
     expect(pane.lodView(300, null)).toBeNull();
+  });
+});
+
+describe('UT-6541 PaneView.fitBox は今の向きのまま箱(クロップの箱があればその箱)の 8 頂点を収め、種類を変えない(詳細設計 §5.6.1)', () => {
+  const cam = { position: [50, 50, 50] as Vec3, yaw: 25, pitch: -30, fov: 60 };
+  it('a. 一人称でサイトの箱 b. 一人称でクロップの箱 c. 平行投影のオービット d. サイドの固定 e. 視点が無い・パノラマの表示', () => {
+    const a = harness();
+    a.pane.setState(PERSPECTIVE_FREE, 'north');
+    a.pane.navigator.set(cam);
+    expect(a.pane.fitBox(null)).toBe(true);
+    expect(a.pane.navigator.state?.kind).toBe('firstPerson');
+    expect(a.pane.cloudCamera?.position).toEqual(fitBoxView(boxCorners(SITE), cam, 2, false).camera.position);
+
+    const crop = { center: [5, 5, 1] as Vec3, size: [2, 2, 2] as Vec3, yaw: 0.3 };
+    expect(a.pane.fitBox(crop)).toBe(true);
+    expect(a.pane.cloudCamera?.position).toEqual(fitBoxView(cropCorners(crop), cam, 2, false).camera.position);
+
+    const c = harness();
+    c.pane.setState({ ...DEFAULT_PANE_VIEW, viewLock: 'none' }, 'north');
+    c.pane.navigator.setOrbit({ target: [0, 0, 0], distance: 3, yaw: 25, pitch: -30, fov: 60 }, false);
+    expect(c.pane.fitBox(null)).toBe(true);
+    const o = orbitOf(c.pane);
+    expect(o.target).toEqual([10, 5, 2]);
+    expect([o.yaw, o.pitch]).toEqual([25, -30]);
+    expect(c.pane.cloudCamera?.orthoHeight).toBeCloseTo(fitBoxView(boxCorners(SITE), cam, 2, true).orthoHeight!, 9);
+
+    const d = harness();
+    d.pane.setState(DEFAULT_PANE_VIEW, 'north');
+    expect(d.pane.fitBox(null)).toBe(true);
+    const side = orbitOf(d.pane);
+    expect(side.pitch).toBe(0);
+    expect(side.target).toEqual([10, 5, 2]);
+    expect(d.pane.cloudCamera?.orthoHeight).toBeCloseTo(fitBoxView(boxCorners(SITE), { ...cam, yaw: side.yaw, pitch: 0 }, 2, true).orthoHeight!, 9);
+
+    const e = harness();
+    expect(e.pane.fitBox(null)).toBe(false);
+    a.pane.openPano({ imageId: 1, position: [1, 1, 1] });
+    expect(a.pane.fitBox(null)).toBe(false);
   });
 });

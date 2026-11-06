@@ -53,6 +53,7 @@ updated: 2026-11-06
 | 3.61・4.61・5.61・6.61. 3D モデルと点群の干渉チェック | [model-collision.md](requirements/model-collision.md) |
 | 3.62・4.62・5.62・6.62. スペースクリア(立体の中の点群を描かない) | [hide-volume.md](requirements/hide-volume.md) |
 | 3.64・4.64・5.64・6.64. 3D モデルの操作パネルの切り離し | [model3d-floating.md](requirements/model3d-floating.md) |
+| 3.65・4.65・5.65・6.65. 3D モデルの簡易物理 | [model-physics.md](requirements/model-physics.md) |
 | 4. 非機能要件 | 本ファイル |
 | 5. 受入基準 | [s05.md](requirements/s05.md) |
 | 6. 制約・前提 | 本ファイル |

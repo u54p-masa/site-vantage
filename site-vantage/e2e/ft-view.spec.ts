@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 import { DENSE_COLORS, denseSite } from './fake-ivion/catalog.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, type LaunchOptions, AppHandle as Handle } from './support/app.ts';
-import { B, D, JA_ENV, N, canvasCenter, center, dragCanvas, hold, inside, runWidthMode, settingsOf, waitStill, wheel } from './support/ft.ts';
+import { B, D, JA_ENV, N, boxCorners8, canvasCenter, center, dragCanvas, fitSpread, hold, inside, runWidthMode, settingsOf, waitStill, wheel } from './support/ft.ts';
 import { BLUE, CYAN, GREEN, MAGENTA, RED, YELLOW, colorPixels } from './support/pixels.ts';
 
 let fake: FakeIvion | null = null;
@@ -415,8 +415,8 @@ test('FT-64 左ドラッグでその場で見回し、真上・真下を越え�
   await waitStill(app);
   const s1 = await app.canvasShot();
   const b1 = await B(app, BLUE);
+  // 全体を表示は向きを保って寄せる(機能設計 §2.5.1)ので、ここでは押さずに今の位置から回す(5,000px で真上・真下に届く)。
   const twice = async (dy: number) => {
-    await fit(app);
     await dragCanvas(app, 0, dy, { steps: 50 });
     await waitStill(app);
     const x = await app.canvasShot();
@@ -444,8 +444,8 @@ test('FT-65 Shift + 左ドラッグと右ドラッグで平行に動く', async 
   await dragCanvas(app, 100, 0, { shift: true });
   await waitStill(app);
   const b1 = (await B(app, BLUE))!;
-  await fit(app);
-  const b2 = (await B(app, BLUE))!;
+  // 全体を表示は箱を画面の端まで寄せる(機能設計 §2.5.1)ので押さず、横へ動かした所から縦へ動かす。
+  const b2 = b1;
   await dragCanvas(app, 0, 100, { button: 'right' });
   await waitStill(app);
   const b3 = (await B(app, BLUE))!;
@@ -468,9 +468,9 @@ test('FT-66 ホイールがカーソルの方向へ前後に動き、サイト�
   await wheel(app, -3);
   await waitStill(app);
   const b2 = (await B(app, BLUE))!;
-  await fit(app);
+  // 全体を表示は箱を画面の端まで寄せ、左上の外の点が画面の外になる(機能設計 §2.5.1)ので押さず、戻した所から回す。
   const c = await canvasCenter(app);
-  const bf = (await B(app, BLUE))!;
+  const bf = b2;
   await wheel(app, 3, { x: c.box.x + bf.x - 40, y: c.box.y + bf.y - 40 });
   await waitStill(app);
   const b3 = (await B(app, BLUE))!;
@@ -550,7 +550,22 @@ test('FT-68 入力欄・選択欄・スライダのフォーカス中とダイ�
   for (const d of [dFilter, dBudget, dSize, dDialog]) expect.soft(d).toBeLessThanOrEqual(0.5);
 });
 
-test('FT-69 全体を表示でその時点のサイトの箱へ視点を当て直し、箱が収まる', async () => {
+/** 口 D の今の視点(位置・方位・仰角)。 */
+const viewOf = (app: AppHandle): Promise<{ position: number[]; yaw: number; pitch: number }> =>
+  app.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { dollhouse(): { view: { position: number[]; yaw: number; pitch: number } } } }).__siteVantageTestRenderer.dollhouse().view);
+/** サイトの箱(クロップを入れて箱をリセットした箱。入切で視点は動かない。機能設計 §45.2)を読み、クロップを切る。 */
+const siteBoxOf = async (app: AppHandle): Promise<{ center: number[]; size: number[]; yaw: number }> => {
+  await app.openSection('clip');
+  await app.testId('crop-toggle').check();
+  await app.testId('view-cropping').waitFor();
+  await app.testId('crop-reset').click();
+  const box = await app.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { crop(): { box: { center: number[]; size: number[]; yaw: number } } } }).__siteVantageTestRenderer.crop().box);
+  await app.testId('crop-toggle').uncheck();
+  await expect(app.testId('view-cropping')).toHaveCount(0);
+  return box;
+};
+
+test('FT-69 全体を表示は今の向きのままその時点のサイトの箱を画面にちょうど収める', async () => {
   const app = await opened('FT-69', 'Alpha 現場');
   const base = await app.canvasShot();
   const fitBox = (await app.testId('view-fit').boundingBox())!;
@@ -561,11 +576,15 @@ test('FT-69 全体を表示でその時点のサイトの箱へ視点を当て�
   await hold(app, ['w'], 500);
   await waitStill(app);
   const moved = D(base.image, (await app.canvasShot()).image);
+  const v0 = await viewOf(app);
   await fit(app);
   await app.waitSettled();
   await waitStill(app);
   const after = await app.canvasShot();
-  const r = { dMoved: moved, dFit: D(base.image, after.image), red: colorPixels(after.image, RED, after.exclude).bounds, green: colorPixels(after.image, GREEN, after.exclude).bounds };
+  const v1 = await viewOf(app);
+  const site = await siteBoxOf(app);
+  const fitted = await fitSpread(app, boxCorners8(site.center, site.size, site.yaw));
+  const r = { dMoved: moved, v0, v1, fitted, red: colorPixels(after.image, RED, after.exclude).bounds, green: colorPixels(after.image, GREEN, after.exclude).bounds };
   await app.openLeftSection('dataset');
   await app.testId('dataset-row').filter({ hasText: 'green' }).getByTestId('dataset-toggle').uncheck();
   await fit(app);
@@ -574,7 +593,11 @@ test('FT-69 全体を表示でその時点のサイトの箱へ視点を当て�
   expect.soft(fitBox.x + fitBox.width).toBeGreaterThan(cv.x + cv.width - 40);
   expect.soft(fitBox.y).toBeLessThan(cv.y + 40);
   expect.soft(r.dMoved).toBeGreaterThanOrEqual(2);
-  expect.soft(r.dFit).toBeLessThanOrEqual(0.5);
+  // 向きは押す前のまま、サイトの箱の 8 頂点が画面の中で、中央からの最大の広がりが 96 % 以上(機能設計 §2.5.1)。
+  expect.soft(Math.abs(v1.yaw - v0.yaw)).toBeLessThanOrEqual(1e-6);
+  expect.soft(Math.abs(v1.pitch - v0.pitch)).toBeLessThanOrEqual(1e-6);
+  expect.soft(fitted.inside).toBe(true);
+  expect.soft(fitted.spread).toBeGreaterThanOrEqual(0.96);
   expect.soft(inside(r.red, after.image.width, after.image.height)).toBe(true);
   expect.soft(inside(r.green, after.image.width, after.image.height)).toBe(true);
   expect.soft(Math.abs(red2.width - r.red!.width) / r.red!.width).toBeLessThanOrEqual(0.03);

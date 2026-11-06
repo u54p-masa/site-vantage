@@ -137,8 +137,23 @@
 - サイトの箱: 準備の済んだデータセットの metadata の範囲を `siteBox` で移した和。表示の切り替えでは変えない。失敗したデータセットは含めない。
 - 準備の済んだとは、`dataset:open` と階層の根の読み込みの成功である。遅いデータセットや失敗したデータセットを待たない。
 - 初期視点(`site-fit.ts`): 最初に準備できたデータセットの時点で箱の中心を向き、仰角 −45°、外接球が縦横の画角の狭いほうに収まる距離へすぐ移し、LOD の選択を始める。
-- 後からデータセットが準備できたら箱を広げる。利用者が視点を動かしていなければ視点を当て直し、動かしていれば動かさない。「全体を表示」は今の箱へ当てる。
+- 後からデータセットが準備できたら箱を広げる。利用者が視点を動かしていなければ視点を当て直し(最後に視点を置いたのが全体を表示なら §5.6.1 の `#fitBox`、そうでなければ `#fit` の外接球の規則)、動かしていれば動かさない。「全体を表示」は §5.6.1 の求め方で今の箱を収める。
 - 遠平面はカメラから箱の最も遠い点までの距離の 1.01 倍(下限 1.1 m)で、カメラか箱が変わるたびに合わせる。近平面は 0.1 m。
+
+#### 5.6.1. 全体を表示の収め方(2026-11-06)
+
+機能設計 §2.5.1 の「全体を表示」を、外接球ではなく箱の 8 頂点で今の向きのまま収める。計算は純関数の `src/renderer/view/fit-box.ts` に置き、`SiteViewController`・`PaneView` は呼ぶだけにする。
+
+- 頂点: クロップ中は `cropCorners(クロップの箱)`(回った直方体)、そうでなければ `boxCorners(見せる範囲)`(`showBox(サイトの箱, 天井, null)`。サイドの固定は `#lockBox()` の表示しているデータセットの箱)。注視点は頂点の重心 `cornersCenter`(直方体なら箱の中心)。
+- 写す座標: 頂点から重心を引き、カメラの右 `rightAxis(yaw)`・上 `upAxis(yaw, pitch)`・視線 `direction(yaw, pitch)` へ内積で写して (x, y, z) とする。余白 `FIT_MARGIN = 0.02` で k = 1 − 0.02。
+- 透視 `fitBoxDistance(corners, cam, aspect, fovY)`: tanV = tan(fovY ÷ 2) × k、tanH = tanV × aspect として、注視点から視点までの距離 d = max(FIT_NEAR_M, 頂点ごとの |x| ÷ tanH − z、|y| ÷ tanV − z、FIT_NEAR_M − z)。頂点 (x, y, z) の画面の正規化座標は x ÷ ((d + z) tanH ÷ k) なので、最大の頂点がちょうど k に来る最小の d で、最も手前の頂点の奥行き d + z は近平面 FIT_NEAR_M を下回らない。
+- 平行投影 `fitBoxOrthoHeight(corners, cam, aspect)`: 見える高さ h = max(FIT_BOX_MIN_HEIGHT_M(0.1 m), 2 × max(頂点の |y|、|x| ÷ aspect) ÷ k)。
+- `fitBoxView(corners, cam, aspect, ortho)`: 注視点・距離・置く視点(位置 = 注視点 − 視線 × 距離、向きと画角は cam のまま、見える高さは持たない)・見える高さ(透視は null)を返す。平行投影の距離は h ÷ (2 tan(画角 ÷ 2))(オービットの見える高さの式 `orbitToCamera` で同じ h になる)。
+- `fitOrbitState(o, fit, keepFree)`: オービットの注視点と距離だけを替える(方位・仰角・画角・`pitchMax` は保つ)。クロップのオービット(keepFree)でなく、`pitchMax` を持ち仰角が 0° 以下なら `pitchMax` を外して普段のオービットへ戻す(機能設計 §45.3)。
+- `SiteViewController.fitSite` → `#fitBox()`: 平面図の間は `fitPlan(null)` のまま。視点・見せる範囲が無ければ `#fit()`(最初の視点の規則)。固定の間は `#placeLock(lock, true)`(下)。そうでなければ状態の視点(オービットは `orbitToCamera(状態)`、一人称は状態の cam。動きの途中の補間の視点は使わない)の向きで `fitBoxView(#fitCorners(見せる範囲), 視点, 縦横比, #orthoActive())` を求め、オービットなら `setOrbit(fitOrbitState(状態, 結果, クロップ中))`、一人称ならクロップ中も一人称のまま(クロップとカメラの種類は独立。§45.2)、平行投影の間は `setOrtho(真, 見える高さ)` の後に `navigator.set(結果の視点)`。カメラの種類は変えない。`#userMoved` を偽、`#fitKept` を真にしてすぐ選び直す。`addPrepared` は `#userMoved` が偽のとき、`#fitKept` が真なら `#fitBox()`、偽なら `#fit()` で当て直す(全体を表示の後に箱が広がっても外接球へ戻さない。2026-11-06)。`#fitKept` は `setDatasets` で偽に戻す(利用者が動かした後は `#userMoved` が真なので当て直さない)。
+- `#placeLock(lock, fit = 真)`: トップ・ボトムは `flatLockCamera(cam, lock, 箱の中心)` の向きで `fitBoxView` を求め、位置を (中心 x, 中心 y, 中心 z ± 距離) にし、平行投影の間は `setOrtho(真, 見える高さ)`。サイドは `orbitToCamera(sideLockOrbit(中心, 方位, 1, 画角))` の向き(仰角 0°)で求めた距離を、従来どおり 0.5 m〜距離の上限に丸める。fit の真で呼ぶのは `#fit`(箱が広がったときの当て直し)と `#fitBox` なので、固定の間の当て直しも同じ求め方になる。
+- `PaneView.fitBox(crop)`(§58.16): 帯の「全体を表示」から `Pane3d` が効いている箱(`#effectiveBoxSignal`。`off` と、`linked` でプライマリが切っているときは null)を渡す。頂点は箱があれば `cropCorners`、無ければ `boxCorners(サイトの箱)`。視点が無ければ `fit()`、箱が無い・パノラマの表示の間は偽。固定の間は `#placeLock(lock, true, 方位なし, 頂点)` で上と同じ求め方。そうでなければオービットは `setOrbit(fitOrbitState(状態, 結果, 偽))`、一人称は平行投影なら `setOrtho(真, 見える高さ)` の後に `navigator.set(結果の視点)`。`fit()`(視点がまだ無いとき・設定を当てたとき)は外接球の規則のまま。
+- 使わない所: 最初の視点と、全体を表示を押す前の当て直し(`#fit`・`fitView`・`orbitView`)、POI・3D モデル・BIM の部材へ寄せる `fitSphere`、計測の「見る」`fitPoints` は外接球のまま。
 
 ### 5.7. キャンセルと失敗の扱い
 

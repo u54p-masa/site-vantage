@@ -67,7 +67,8 @@ orient(button: OrientButton): boolean;
   - 例外: クロップしていない間に向きのボタンで置いたオービット(カメラの種類がオービット)は残す。このため、クロップを切ったときだけ後半を行う(`setCrop` が箱の有無の変化を見て `#syncCropCamera(true)` を呼ぶ。引数が偽のときは前半だけ)。
 - `setCrop(box)`: `CropController.setCrop` の前後で箱の有無が変わったら `#syncCropCamera(true)`。箱を置き換えた(リセット・別の箱)だけなら視点を動かさない。
 - `setCamera(kind, animate)`: クロップ中も視点を動かさずに種類を替える(2026-11-06。以前はクロップ中は覚えるだけだった)。`#matchCameraKind` はクロップ中にオービットへ替えるとき、平行投影なら `orbitThrough(今のカメラ, 見える高さを保つ距離, ORBIT_FREE_PITCH_MAX)`、透視なら `#cropOrbit(今のカメラ, 箱の中心)` を置く。一人称へ替えるときは今までどおり `orbitToCamera` の一人称。
-- `#fit()`: 置く視点(オービットの視点の `orbitToCamera`、または `fitView` の一人称の視点)を求め、カメラの種類がオービットでクロップ中なら `setOrbit(cropOrbitFrom(その視点, 箱の中心), false)`。一人称ならクロップ中も一人称で置く(2026-11-06)。
+- `#fit()`(最初の視点と、全体を表示を押す前の当て直し): 置く視点(オービットの視点の `orbitToCamera`、または `fitView` の一人称の視点)を求め、カメラの種類がオービットでクロップ中なら `setOrbit(cropOrbitFrom(その視点, 箱の中心), false)`。一人称ならクロップ中も一人称で置く(2026-11-06)。
+- `#fitBox()`(全体を表示。§5.6.1): クロップ中は `cropCorners(箱)` を今の向きで収める。クロップのオービットの間は `fitOrbitState(状態, 結果, 真)`(`pitchMax` を保つ)、一人称ならクロップ中も一人称のまま結果の視点を置く(2026-11-06。クロップとカメラの種類は独立)。
 - `fitPoints`・`fitSphere`: `navigator.set` の後に `#syncCropCamera(false)`。
 - `setPanoMode(false)`・`setPlan(false)`: 戻した後に `#syncCropCamera(false)`。
 

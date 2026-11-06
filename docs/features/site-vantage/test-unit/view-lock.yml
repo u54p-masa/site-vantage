@@ -144,7 +144,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "UT-6706 と同じ 2 つのデータセット。a. top の固定で fitSite、平行投影へ替えて透視へ戻す b. side の固定で fitSite、平行投影へ替えて透視へ戻す"
-    expected: "a. 位置 [15, 15, 15 + d](d は [0, 30]³ が収まる距離)・仰角 −89.9、切り替えの後も top で仰角 −89.9 の一人称 b. 注視点 [15, 15, 15]・距離 d、切り替えの後も side で仰角 0 のオービット"
+    expected: "a. 位置 [15, 15, 15 + d](d は [0, 30]³ の 8 頂点を仰角 −89.9 の向きで収める fitBoxDistance。詳細設計 §5.6.1)・仰角 −89.9、切り替えの後も top で仰角 −89.9 の一人称 b. 注視点 [15, 15, 15]・距離が仰角 0 の向きの fitBoxDistance、切り替えの後も side で仰角 0 のオービット"
 
   - id: UT-6711
     type: blackbox
