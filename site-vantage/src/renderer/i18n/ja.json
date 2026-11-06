@@ -250,7 +250,8 @@
     "panoViewFailed": "パノラマの写真を読めませんでした。",
     "poiJumpNoPano": "パノラマが無いので、POI の近くへ視点を移しました。",
     "poiJumpNotVisible": "POI が見えるパノラマが見つからないので、POI の近くへ視点を移しました。",
-    "poiFilterSaveFailed": "POI の表示の設定を保存できませんでした。"
+    "poiFilterSaveFailed": "POI の表示の設定を保存できませんでした。",
+    "hideVolumeSaveFailed": "スペースクリアを保存できませんでした。表示中の立体のまま続け、次に変えたときにもう一度保存します。"
   },
   "errors": {
     "network": "通信できません。接続を確認してください。",
@@ -2354,5 +2355,36 @@
     "noSite": "サイトを開くと表示します",
     "elevationCanvas": "点群の立面",
     "closePane": "ペインを閉じる"
+  },
+  "hideVolume": {
+    "title": "スペースクリア",
+    "titleTitle": "多角形と底面・上面の高さで決めた立体の中の点群を描かない",
+    "all": "すべて",
+    "allTitle": "すべてのスペースクリアをまとめて入切する",
+    "newPolygon": "多角形を描く",
+    "newPolygonTitle": "平面図で頂点を置いて多角形のスペースクリアを描く",
+    "newRect": "矩形を置く",
+    "newRectTitle": "平面図の中央に正方形のスペースクリアを置く",
+    "empty": "スペースクリアはありません。",
+    "toggleTitle": "この立体の中の点群を描かない",
+    "edit": "編集",
+    "editTitle": "平面図で形を直し、名前と高さを変える",
+    "delete": "削除",
+    "deleteTitle": "このスペースクリアを削除する",
+    "vertices": "{{count}} 頂点",
+    "defaultName": "スペースクリア {{n}}",
+    "guideDraw": "平面図をクリックして頂点を置き、始点のクリックかダブルクリックで閉じます。",
+    "guideEdit": "頂点と辺の中点をドラッグして形を直し、保存します。",
+    "name": "名前",
+    "bottom": "底面",
+    "top": "上面",
+    "save": "保存",
+    "cancel": "やめる",
+    "deleteConfirmTitle": "スペースクリアを削除",
+    "deleteConfirmBody": "「{{name}}」を削除します。",
+    "deleteConfirmOk": "削除",
+    "heightInvalid": "上面は底面より高くしてください。",
+    "tooMany": "頂点は 64 までです。",
+    "unit": "m"
   }
 }

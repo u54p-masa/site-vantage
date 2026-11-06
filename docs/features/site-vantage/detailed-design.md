@@ -54,6 +54,7 @@ updated: 2026-11-06
 | 58. 中央パネルの分割レイアウトとペインの選択 | [detailed-design/center-layout.md](detailed-design/center-layout.md) |
 | 59. トップバーの利用者名とユーザーメニュー | [detailed-design/top-bar.md](detailed-design/top-bar.md) |
 | 60. ビューの固定(トップ・ボトム・サイド) | [detailed-design/view-lock.md](detailed-design/view-lock.md) |
+| 62. スペースクリア(立体の中の点群を描かない) | [detailed-design/hide-volume.md](detailed-design/hide-volume.md) |
 
 ## 1. ファイル構成設計
 

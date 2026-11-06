@@ -1,0 +1,199 @@
+# test-unit.yml の分割パーツ(スペースクリア。shared の hide-volume.ts と設定の受け、renderer の view/hide-volume.ts・cloud-material.ts・cloud-view.ts の立体の判定、map-hide-volume.ts、HideVolumeService、SiteViewController のピックの条件、小区画と配線の原文と辞書)。帯は UT-6850〜UT-6899。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数は値を直接渡す。CloudView は WebGL を持たない three の Scene の上(cloud-view-ceiling.test.ts と同じ形)、HideVolumeService は実物の SettingsService と NoticeService を偽の bridge の上で作る(crop.service.test.ts と同じ形)。部品と配線はテンプレートの原文と辞書を照合する。
+# 除外: シェーダの GLSL の実行(WebGL が無い)は単体試験で数えず、E2E の見本(e2e/hide-volume.spec.ts)で描いた画素の色を見る。式の同じことは原文の照合と JS の判定の関数で見る。
+cases:
+  - id: UT-6850
+    type: blackbox
+    title: "parseHideVolume は形と範囲が合う立体だけを受け、名前の前後の空白を除き、知らないキー・頂点の数・高さの順・名前の長さの違いを拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/hide-volume.ts の parseHideVolume・isHideVolumeName・HIDE_VOLUME_LIMITS"
+    design_ref: "detailed-design.md §62.2"
+    spec_file: site-vantage/test/shared/hide-volume.test.ts
+    implemented: false
+    input: "a. 4 頂点・底面 0・上面 3・名前 '  足場 '・入り b. 頂点 2 個と 65 個 c. 上面 = 底面 d. 名前が空白だけと 101 文字 e. 知らないキー extra f. 頂点に NaN g. isHideVolumeName に ' a '・''・'あ' × 100"
+    expected: "a. 名前 '足場' の立体 b〜f. null g. 真・偽・真"
+
+  - id: UT-6851
+    type: blackbox
+    title: "parseHideVolumePatch は ID の重なりと 65 個を拒み空の列を受け、applyHideVolumePatch は組の行を置き換えて空なら消し、readHideVolumeRows は合わない立体だけを捨てて空の行と登録の無いインスタンスの行を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/hide-volume.ts の parseHideVolumePatch・applyHideVolumePatch・readHideVolumeRows・findHideVolumes"
+    design_ref: "detailed-design.md §62.2"
+    spec_file: site-vantage/test/shared/hide-volume.test.ts
+    implemented: false
+    input: "a. 同じ ID の 2 個・65 個・空の列・siteId −1 b. 行 [A/1・B/2] に A/1 の 1 個、続けて A/1 の空 c. 読み: A/1 に正しい立体と上面 < 底面の立体、A/2 に合わない立体だけ、C/3(未登録) d. findHideVolumes の有る組と無い組"
+    expected: "a. null・null・空の列の操作・null b. A/1 が末尾で 1 個、空で A/1 の行が消える c. A/1 に正しい 1 個だけの行 1 つ d. その列・空の列"
+
+  - id: UT-6852
+    type: blackbox
+    title: "parseSettingsPatch が hideVolume を受けて合わない値で全体を拒み、既定の設定の hideVolumes が空で、SettingsStore が読み・当て・インスタンスの削除で除く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts の parseSettingsPatch・DEFAULT_SETTINGS、src/main/settings-store.ts"
+    design_ref: "detailed-design.md §62.3"
+    spec_file: site-vantage/test/shared/hide-volume.test.ts
+    implemented: false
+    input: "a. { hideVolume: 正しい操作 } と { hideVolume: { … volumes: [上面 < 底面] } } b. DEFAULT_SETTINGS c. 設定のファイルに hideVolumes の行を持つ SettingsStore の読み、update の hideVolume、インスタンスの削除"
+    expected: "a. 操作を持つ値・null b. hideVolumes が [] c. 読んだ行、当てた行、削除したインスタンスの行が消える"
+
+  - id: UT-6853
+    type: blackbox
+    title: "hideOrigin は頂点と底面の最小を 1 m に切り下げ、packHideTable は行ごとに頂点・外接矩形・高さと頂点の数を原点からの相対で詰め、上限を超える立体と頂点を切る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume.ts の hideOrigin・packHideTable・HIDE_TABLE_WIDTH・HIDE_TABLE_HEIGHT"
+    design_ref: "detailed-design.md §62.4"
+    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    implemented: false
+    input: "a. 空・立体 [(1000.5, 2000.2)…] と底面 50.7 の 2 個 b. 2 個の表 c. 70 個の立体と 70 頂点の立体"
+    expected: "a. [0, 0, 0]・[1000, 2000, 50] b. 長さ 66 × 64 × 4、行 0 の列 0 が (0.5, 0.2, 0, 0)、列 64 が外接矩形、列 65 が (底面 − 50, 上面 − 50, n, 0)、行 2 以降は 0 c. 行 64 以降は書かず、70 頂点の立体は n = 64"
+
+  - id: UT-6854
+    type: blackbox
+    title: "shapeContains は高さ → 外接矩形 → 偶奇の順で中を判定し、凹形のへこみ・底面より下・上面より上を外とし、hiddenByShapes はどれかの中で真、hideNodeMatrix はノードの座標を原点からの相対のサイト座標へ移す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume.ts の shapeContains・hiddenByShapes・hideNodeMatrix"
+    design_ref: "detailed-design.md §62.4"
+    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    implemented: false
+    input: "a. コの字の凹形(底面 0・上面 2)の中・へこみ・z −0.1・z 2.1・外接矩形の外 b. 2 個の立体と空の列 c. 回転と平行移動のあるデータセットの行列・ノードの最小の角・原点で、ノードの座標 [1, 2, 3] を移す"
+    expected: "a. 真・偽・偽・偽・偽 b. 2 個目の中で真、空の列は偽 c. 行列で移した点が、データセット → サイトの変換で求めた点 − 原点と 1e-9 で一致"
+
+  - id: UT-6855
+    type: blackbox
+    title: "defaultRect は平面図の中心の正方形(辺 = 高さ ÷ 4、0.1 m 丸め、1 m 以上)、nextHideName は使われていない最小の番号、hideDraftOverlay は頂点の高さを planZ にそろえて選んだ頂点と辺の中点を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume.ts の defaultRect・nextHideName・hideDraftOverlay"
+    design_ref: "detailed-design.md §62.4"
+    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    implemented: false
+    input: "a. 中心 (10, 20)・高さ 41 と高さ 2 b. 名前 ['スペースクリア 1', ' スペースクリア 3 '] c. 閉じた 4 頂点で 1 番を選んだ下書きと、閉じる前の 2 頂点"
+    expected: "a. 辺 10.3 の反時計回りの 4 頂点・辺 1 b. 'スペースクリア 2' c. 位置の z がどれも planZ、状態の 1 番が selected、中点 4 個。閉じる前は中点 null"
+
+  - id: UT-6856
+    type: blackbox
+    title: "材質は共有の uHideCount(既定 0)と寸法を固定した浮動小数のテクスチャ uHideTable、ノードの uHideMatrix を持ち、頂点シェーダは個数が 0 でないときだけ判定の関数を呼んで中の点を切り取りの空間の外へ置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-material.ts の createSharedUniforms・createCloudMaterial・setHideMatrix・CLOUD_VERTEX_SHADER"
+    design_ref: "detailed-design.md §62.5"
+    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    implemented: false
+    input: "a. createSharedUniforms() b. createCloudMaterial と setHideMatrix に 12 項目 c. 頂点シェーダの原文"
+    expected: "a. uHideCount 0、uHideTable の画像が 66 × 64 の Float32Array で FloatType・NearestFilter・ミップマップなし b. 材質の uHideTable が共有と同じ参照、uHideMatrix の要素が書いた値 c. 'uniform highp sampler2D uHideTable'・'bool svHidden(vec3 q)'・'uHideCount > 0 && svHidden((uHideMatrix * vec4(position, 1.0)).xyz)' を含み、定数 64 と表の寸法を埋め、判定がクロップの判定の後にある"
+
+  - id: UT-6857
+    type: blackbox
+    title: "CloudView.setHideShapes は表と個数を書いて載っているノードの行列を書き、後から載るノードにも書き、点の配列を作り直さず、hiddenAt が立体の中で真"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の setHideShapes・hideShapes・hiddenAt"
+    design_ref: "detailed-design.md §62.6"
+    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    implemented: false
+    input: "a. ノード 2 つを載せて立体 1 個 b. 3 つ目のノードを載せる c. 原点の変わる立体へ置き換える d. 空の列 e. hiddenAt の中と外"
+    expected: "a. uHideCount 1、テクスチャの needsUpdate が立ち表が packHideTable と同じ、各ノードの uHideMatrix が hideNodeMatrix、位置の属性は同じ参照 b. 新しいノードにも同じ原点の行列 c. 全ノードの行列が新しい原点で書き直される d. uHideCount 0・hideShapes が空 e. 真・偽"
+
+  - id: UT-6858
+    type: blackbox
+    title: "HideVolumeService は組が変わった時だけ一覧を引き、多角形を描いて閉じて保存すると入りの立体を末尾に足して保存し、平面図を始めて終える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の follow・startPolygon・add・close・setName・save・canStart・canSave"
+    design_ref: "detailed-design.md §62.7"
+    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    implemented: false
+    input: "a. follow(A/1)(保存した立体 1 個)と同じ組の follow b. サイトの箱が無い・体積の計測の間の startPolygon c. startPolygon → 3 頂点を足して close → save d. 名前を空にした・上面を底面以下にしたときの canSave"
+    expected: "a. 一覧が保存した 1 個、同じ組では引き直さない b. 何もしない(beginMeasure を呼ばない) c. 下書きの名前が 'スペースクリア 2'(1 は使用中)・高さがサイトの箱の底と上、保存の hideVolume の列が 2 個で末尾が入り、beginMeasure・endMeasure を 1 回ずつ d. 偽"
+
+  - id: UT-6859
+    type: blackbox
+    title: "startRect は平面図の中心に閉じた正方形を置き、startEdit は直している立体を shapes から外して名前と高さを引き、save は同じ行を置き換えて入切を保ち、cancel は保存せずに戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の startRect・startEdit・shapes・save・cancel・setBottom・setTop"
+    design_ref: "detailed-design.md §62.7"
+    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    implemented: false
+    input: "a. 平面図の中心 (5, 5)・高さ 20 の startRect b. 入りの立体 X の startEdit と shapes c. 底面 1・上面 4 にして save d. 別の立体の startEdit → cancel"
+    expected: "a. 下書きが閉じた 4 頂点(辺 5) b. shapes に X が無い、下書きの名前・高さが X の値 c. 保存の列の X が同じ ID・同じ位置・入りで高さ 1・4、shapes に戻る d. 保存を呼ばず、一覧と shapes が直す前のまま"
+
+  - id: UT-6860
+    type: blackbox
+    title: "toggle・setAll は入切を替えて保存し allEnabled が全部入りで真、remove は確認の答えが真の時だけ除き、保存の失敗で帯を出して成功で消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の toggle・setAll・allEnabled・remove・selectVolume"
+    design_ref: "detailed-design.md §62.7"
+    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    implemented: false
+    input: "a. 2 個のうち 1 個を切る・setAll(true) b. 確認が偽と真の remove(選んでいる立体) c. 保存の結果が偽、続けて真"
+    expected: "a. 保存の列の入切、allEnabled が偽 → 真、shapes が入りだけ b. 偽は何もしない、真は除いて保存し選択を外す c. 帯 app:hideVolume の hideVolumeSaveFailed が出て、次で消える"
+
+  - id: UT-6861
+    type: blackbox
+    title: "mapMove は押した時の立体から頂点を動かして done の時だけ保存し、mapCancel は押した時へ戻し、下書きの間は動かさず、頂点の上限 64 で add が tooMany を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の mapMove・mapCancel・add・dragMove"
+    design_ref: "detailed-design.md §62.7"
+    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    implemented: false
+    input: "a. mapMove(X, (1, 2), false) を 2 回(押した時から (3, 4))と done b. mapCancel c. 下書きの間の mapMove d. 64 頂点の下書きへの add と辺の中点のドラッグ"
+    expected: "a. 頂点が押した時 + (3, 4)、保存は done の 1 回 b. 押した時の頂点、保存しない c. 何もしない d. rejected が tooMany で頂点は 64"
+
+  - id: UT-6862
+    type: blackbox
+    title: "layoutMapHide は直している立体を除いて画面へ写し、pickMapHide は内側の後ろの立体を返し、translateVolume は頂点だけを動かす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-hide-volume.ts の layoutMapHide・pickMapHide・translateVolume"
+    design_ref: "detailed-design.md §62.9"
+    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    implemented: false
+    input: "a. 3 個で 2 個目を skip、toScreen が (x × 2, −y) b. 重なる 2 個の中・片方だけの中・外 c. translateVolume((1, −1))"
+    expected: "a. 2 個の写した点と enabled b. 後ろの ID・その ID・null c. 頂点 + (1, −1)、高さ・名前・入切・ID は同じ"
+
+  - id: UT-6863
+    type: blackbox
+    title: "SiteViewController の拾う点の判定は描かない立体の中の点を落とし、POI の印の判定(#shownAt)は替えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の pickQuery の accept と計測の accept"
+    design_ref: "detailed-design.md §62.6"
+    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    implemented: false
+    input: "site-view-controller.ts の原文"
+    expected: "accept の 2 か所がどちらも '(p) => this.#shownAt(p) && !this.view.hiddenAt(p)'、#shownAt の本文に hiddenAt が無い"
+
+  - id: UT-6864
+    type: blackbox
+    title: "小区画は断面の区画の階の切り取りの後にあり、要素の data-testid と辞書の文言(ja / en)を持ち、Viewport が立体を 3D 表示へ渡して 2 つ目の PlanInput を下書きの間だけ受け、地図が描く・押す・離すを配線する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-section.ts・clip-panel.ts・viewport.ts・floor-map.ts・app.config.ts、src/renderer/i18n/{ja,en}.json の hideVolume"
+    design_ref: "detailed-design.md §62.8、detailed-design.md §62.10、detailed-design.md §62.11"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: false
+    input: "原文と辞書"
+    expected: "clip-panel の floor-cut-height の後に <sv-hide-volume-section />、部品に hide-volume-all・new-polygon・new-rect・row・toggle・edit・delete・draft-name・bottom・top・save・cancel、viewport に setHideShapes と hide.editing() の active、floor-map に drawMapHide と mapMove、app.config に follow と measuring の cancel、辞書の hideVolume の全キーと notice.hideVolumeSaveFailed が ja / en で空でない"
