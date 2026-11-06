@@ -199,7 +199,7 @@ cases:
 
   - id: UT-845
     type: blackbox
-    title: "入れたときの箱を求める口は今の位置(一人称はカメラの位置、オービットは注視点)を中心にした既定の大きさの箱を返し、全体を表示と遠平面はサイトの箱のまま"
+    title: "入れたときの箱を求める口は今の位置(一人称はカメラの位置、オービットは注視点)を中心にした既定の大きさの箱を返し、クロップ中の全体を表示はクロップの箱を収め、遠平面はサイトの箱のまま"
     origin: agent
     status: active
     priority: normal
@@ -208,7 +208,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "サイトの箱がある状態で a. 一人称で口を呼ぶ a2. オービット(注視点がカメラの位置と違う)で口を呼ぶ b. サイトの箱より小さい箱でクロップして全体を表示し、遠平面を読む c. サイトの箱が無い状態で口を呼ぶ"
-    expected: "a はカメラの位置を中心にした cropBoxAt の値(辺 10・10・3、yaw 0)。a2 は注視点を中心にした cropBoxAt の値。b は視点と遠平面がクロップなしと同じ。c は null"
+    expected: "a はカメラの位置を中心にした cropBoxAt の値(辺 10・10・3、yaw 0)。a2 は注視点を中心にした cropBoxAt の値。b は視点がクロップの箱の 8 頂点を今の向きで収める fitBoxView の視点(注視点が箱の中心で、クロップなしと違う)、遠平面はサイトの箱への farPlane のまま(詳細設計 §5.6.1。2026-11-06)。c は null"
 
   - id: UT-846
     type: blackbox

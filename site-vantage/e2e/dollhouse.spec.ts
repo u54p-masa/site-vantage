@@ -219,17 +219,20 @@ test('ドールハウスの見本 外から見ると手前の壁が消えて奥�
   await expect(app.testId('floor-cut-toggle')).not.toBeChecked();
   await expect(app.testId('floor-cut-floor')).toBeDisabled();
 
-  // オービット(FT-1602): 入れても視点は動かず、全体を表示で斜めに見下ろす。表示の種類は通常のまま。
+  // オービット(FT-1602): 入れても視点は動かず、全体を表示は今の向き(斜めに見下ろす)のまま箱を収める。表示の種類は通常のまま。
   const posBefore = await viewPosition(app);
   await app.testId('view-orbit').click();
   await expect.poll(async () => (await probeDollhouse(app!)).camera).toBe('orbit');
   const posAfter = await viewPosition(app);
   posAfter.forEach((v, i) => expect(v).toBeCloseTo(posBefore[i]!, 5));
+  const orbitBefore = (await probeDollhouse(app)).orbit!;
   await app.testId('view-fit').click();
   await app.waitSettled();
   p = await probeDollhouse(app);
   expect(p.mode).toBe('normal');
-  expect(p.orbit!.pitch).toBeCloseTo(-35, 1);
+  expect(p.orbit!.pitch).toBeLessThan(0);
+  expect(p.orbit!.pitch).toBeCloseTo(orbitBefore.pitch, 6);
+  expect(p.orbit!.yaw).toBeCloseTo(orbitBefore.yaw, 6);
   await expect(app.testId('view-orbit-mode')).toBeVisible();
   await expect(app.testId('view-dollhouse')).toHaveCount(0);
 

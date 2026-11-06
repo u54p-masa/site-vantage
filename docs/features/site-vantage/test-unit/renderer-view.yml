@@ -481,7 +481,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "3 データセットのうち a. 1 つ目の準備が届く(他は未完) b. 操作なしで 2 つ目が届く c. 2 つ目の後に視点を動かしてから 3 つ目が届く d. c の後に全体を表示 e. 1 つが失敗する f. 準備済みのデータセットを消す"
-    expected: "a は他を待たずに 1 つ目の箱へ視点を当て、選択を始める。b は 2 つの箱へ当て直す。c は視点を変えない。d は 3 つの箱へ当てる。e は箱に含めず他を止めない。f は箱を変えない"
+    expected: "a は他を待たずに 1 つ目の箱へ視点を当て、選択を始める。b は 2 つの箱へ当て直す。c は視点を変えない。d は今の向きのまま 3 つの箱の 8 頂点を fitBoxView で収める(詳細設計 §5.6.1)。e は箱に含めず他を止めない。f は箱を変えない"
 
   - id: UT-259
     type: blackbox
@@ -728,4 +728,82 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "a. contentBox ありの準備で bounds と全体表示 b. contentBox なしで同じ c. SiteService が contentBox ありの dataset:open を受ける"
-    expected: "a は contentBox に当たる。b は rootBox に当たる。c は bounds が contentBox を行列で写した箱で、ビューへ rootBox(metadata の箱)と contentBox を渡す"
+    expected: "a は contentBox の 8 頂点を今の向きで fitBoxView で収める。b は rootBox を同じく収める。c は bounds が contentBox を行列で写した箱で、ビューへ rootBox(metadata の箱)と contentBox を渡す"
+
+  - id: UT-271
+    type: blackbox
+    title: "fitBoxDistance は 8 頂点の立方体を正面・斜め・真上から、写した頂点の最大が画面の端から 2 % の所に来る距離で収める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/fit-box.ts の fitBoxDistance・fitBoxView"
+    design_ref: "detailed-design.md §5.6.1、functional-design.md §2.5.1"
+    spec_file: site-vantage/test/renderer/view/fit-box.test.ts
+    implemented: true
+    input: "箱 [−1, 1]³ の 8 頂点、縦の画角 60°、向き a. 正面(方位 0・仰角 0) b. 斜め(30・−35) c. 真上(90・−89.9)を、縦横比 1600 ÷ 900 と 0.5 で収め、projectToScreen で写す。加えて外接球の距離と比べる"
+    expected: "どの組も 8 頂点が画面の中(正規化座標の |x|・|y| が 0.98 以下)で、|x| と |y| の大きいほうの最大がちょうど 0.98(±1e−9)、奥行きが正、向きと画角が変わらない。距離は外接球で収める距離 √3 ÷ sin(30°) より短い"
+
+  - id: UT-272
+    type: blackbox
+    title: "fitBoxOrthoHeight は注視点を箱の中心にして、写した頂点の縦の広がりと横の広がり ÷ 縦横比の大きいほうを画面の 98 % に収める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/fit-box.ts の fitBoxOrthoHeight・fitBoxView"
+    design_ref: "detailed-design.md §5.6.1、functional-design.md §53.3"
+    spec_file: site-vantage/test/renderer/view/fit-box.test.ts
+    implemented: true
+    input: "UT-271 と同じ立方体・向き・縦横比で ortho 真の fitBoxView を求め、見える高さを持たせた視点で projectToScreen で写す"
+    expected: "見える高さが fitBoxOrthoHeight と同じで、2 × 距離 × tan(30°) と等しい(オービットの見える高さの式で同じ高さ)。8 頂点の |x|・|y| の最大がちょうど 0.98 で、どれも 0.98 以下"
+
+  - id: UT-273
+    type: whitebox
+    title: "箱が潰れていても近平面より手前にせず、見える高さを 0 にしない。回ったクロップの箱の頂点も収める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/fit-box.ts の fitBoxDistance・fitBoxOrthoHeight・fitBoxView の下限の分岐"
+    design_ref: "detailed-design.md §5.6.1"
+    spec_file: site-vantage/test/renderer/view/fit-box.test.ts
+    implemented: true
+    input: "a. 1 点に潰れた箱の距離 b. 頂点が無い c. 1 点の箱の平行投影の見える高さ d. 中心 (10, 20, 1.5)・辺 8・2・3・yaw 0.7 のクロップの箱を cropCorners で渡す e. 視線の向きに 200 m・横と縦に 0.02 m の箱を正面から"
+    expected: "a. FIT_NEAR_M b. FIT_NEAR_M c. FIT_BOX_MIN_HEIGHT_M(0.1 m) d. 注視点が箱の中心で、写した頂点の最大が 0.98、最も手前の奥行きが FIT_NEAR_M 以上 e. 距離が 100 + FIT_NEAR_M(最も手前の頂点を近平面に置く)"
+
+  - id: UT-274
+    type: whitebox
+    title: "fitOrbitState は注視点と距離だけを替え、普段のオービットへ戻すのは見下ろす下からも見られるオービットだけ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/fit-box.ts の fitOrbitState"
+    design_ref: "detailed-design.md §5.6.1、functional-design.md §45.3"
+    spec_file: site-vantage/test/renderer/view/fit-box.test.ts
+    implemented: true
+    input: "方位 120・仰角 −35 のオービットに立方体の fitBoxView を当てる: a. pitchMax なし b. pitchMax 89.9 で keepFree 偽 c. 仰角 30・pitchMax 89.9 で keepFree 偽 d. pitchMax 89.9 で keepFree 真"
+    expected: "a. 注視点と距離だけが替わり他は同じ b. pitchMax が外れる(他は a と同じ) c. pitchMax 89.9 を保つ d. pitchMax 89.9 を保つ"
+
+  - id: UT-275
+    type: blackbox
+    title: "boxCorners は軸に沿う箱の 8 頂点、cornersCenter は重心、fitBoxView の視点は 注視点 − 視線 × 距離"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/fit-box.ts の boxCorners・cornersCenter・fitBoxView"
+    design_ref: "detailed-design.md §5.6.1"
+    spec_file: site-vantage/test/renderer/view/fit-box.test.ts
+    implemented: true
+    input: "箱 min (0, 1, 2)・max (4, 5, 6)、見える高さ 5 を持つ方位 0・仰角 0 の視点で透視の fitBoxView"
+    expected: "頂点が 8 つで互いに違い、重心が (2, 3, 4)。視点の位置が (2 − 距離, 3, 4) で見える高さを持たず、結果の見える高さは null"
+
+  - id: UT-276
+    type: blackbox
+    title: "全体を表示は今の向きのまま見せる範囲の 8 頂点を収め、カメラの種類を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の fitSite・#fitBox"
+    design_ref: "detailed-design.md §5.6.1、functional-design.md §2.5.1"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "サイトの箱 [0, 8]³・縦横比 2 で、位置 (1, 2, 3)・方位 40・仰角 −10 の視点から a. 一人称 b. オービット c. 平行投影の一人称 d. 平行投影のオービット で fitSite"
+    expected: "a. 一人称のまま fitBoxView(boxCorners(箱), 視点, 2, 偽) の視点 b. オービットのまま注視点 (4, 4, 4)・方位 40・仰角 −10・距離 fitBoxDistance c. 一人称のまま向きを保ち、見える高さが fitBoxView の ortho の高さ d. オービットのまま注視点 (4, 4, 4)、見える高さが c と同じ"

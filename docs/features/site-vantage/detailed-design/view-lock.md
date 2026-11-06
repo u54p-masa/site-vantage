@@ -65,7 +65,7 @@ export type FlatLock = 'top' | 'bottom';
   - `orient`: 固定の間は偽。
   - `setCamera`: 固定の間は種類を覚えるだけ(`#updateFar` の後に戻る)。
   - `#syncProjection`: 透視へ戻すときのオービットから一人称への付け替え(最後の分岐)を固定の間は行わない。
-  - `#fit`: 固定の間は `#placeLock(lock, true)` で置く。
+  - `#fit`・`#fitBox`: 固定の間は `#placeLock(lock, true)` で置く。fit の真の距離と見える高さは、固定の向きで箱の 8 頂点を収める `fitBoxView`(§5.6.1。2026-11-06。以前は `fitView` の外接球の距離)。
   - `fitPoints`・`fitSphere`: 視点を置いた後、固定の間は `#placeLock(lock, false)` で入り直す。
   - `setLook`・`setPanoMode(true)`: 固定を `none` にして `deps.viewLockChanged?.('none')`(パノラマの表示へ入る)。
   - `setDatasets`: `navigator.clear()` で `none` に戻り、`deps.viewLockChanged?.('none')`。

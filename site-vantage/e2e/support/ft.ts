@@ -209,3 +209,42 @@ export function runWidthMode(image: Image, color: Rgb): number {
 }
 
 export const inside = (r: Rect | null, w: number, h: number): boolean => r !== null && r.x > 0 && r.y > 0 && r.x + r.width < w && r.y + r.height < h;
+
+/** 有向の箱(中心・x・y・z の辺・鉛直の軸の周りの角 yaw ラジアン)の 8 頂点。軸に沿う箱は yaw 0。 */
+export function boxCorners8(center: readonly number[], size: readonly number[], yaw = 0): [number, number, number][] {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const out: [number, number, number][] = [];
+  for (let k = 0; k < 8; k++) {
+    const hx = ((k & 4 ? 1 : -1) * size[0]!) / 2;
+    const hy = ((k & 2 ? 1 : -1) * size[1]!) / 2;
+    const hz = ((k & 1 ? 1 : -1) * size[2]!) / 2;
+    out.push([center[0]! + c * hx - s * hy, center[1]! + s * hx + c * hy, center[2]! + hz]);
+  }
+  return out;
+}
+
+/**
+ * 頂点を口 project(サイト座標 → canvas の px)で写し、全部が canvas の中にあるかと、canvas の中央からの最大の広がり
+ * (|x − 幅/2| ÷ (幅/2) と |y − 高さ/2| ÷ (高さ/2) の最大。「全体を表示」でちょうど収めると 0.98。詳細設計 §5.6.1)を返す。写せない頂点があれば inside は偽。
+ */
+export async function fitSpread(app: AppHandle, corners: readonly (readonly number[])[]): Promise<{ inside: boolean; spread: number; points: ({ x: number; y: number } | null)[] }> {
+  const box = (await app.testId('view-canvas').boundingBox())!;
+  const points = await app.page.evaluate(
+    (qs) => qs.map((q) => (globalThis as unknown as { __siteVantageTestRenderer: { project(p: { x: number; y: number; z: number }): { x: number; y: number } | null } }).__siteVantageTestRenderer.project({ x: q[0]!, y: q[1]!, z: q[2]! })),
+    corners.map((c) => [...c]),
+  );
+  const hw = box.width / 2;
+  const hh = box.height / 2;
+  let spread = 0;
+  let inside = true;
+  for (const p of points) {
+    if (p === null) {
+      inside = false;
+      continue;
+    }
+    if (p.x < 0 || p.y < 0 || p.x > box.width || p.y > box.height) inside = false;
+    spread = Math.max(spread, Math.abs(p.x - hw) / hw, Math.abs(p.y - hh) / hh);
+  }
+  return { inside, spread, points: points.map((p) => (p === null ? null : { x: +p.x.toFixed(1), y: +p.y.toFixed(1) })) };
+}

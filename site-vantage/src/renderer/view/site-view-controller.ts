@@ -18,6 +18,7 @@ import { LOAD_RENDER_INTERVAL_MS, RESELECT_INTERVAL_MS } from './constants.ts';
 import { cropBoxAt, cropBoxFromBounds, cropContains, cropCorners, type CropBox } from './crop-box.ts';
 import { CropController, type CropCursor } from './crop-controller.ts';
 import { CropLayer } from './crop-layer.ts';
+import { boxCorners, fitBoxView, fitOrbitState } from './fit-box.ts';
 import { type MeasureCamera, MeasureController, type MeasureControllerEvents, type MeasureWriter } from './measure-controller.ts';
 import { PICK_RADIUS_PX, type PickHit, type PickQuery, type Pickable, cloudPickable, multiply, pickDepth, pickNearest } from './pick.ts';
 import { ORBIT_MIN_DISTANCE, type OrbitState, orbitKeeping, orbitMaxDistance, orbitThrough, orbitToCamera, orbitView } from './orbit-camera.ts';
@@ -820,10 +821,10 @@ export class SiteViewController {
     if (isFlatLock(lock)) {
       const show = this.#showBox();
       if (fit && show !== null) {
-        const c = boxCenter(show);
-        const d = fitView(show, this.#aspect(), cam.fov).distance;
-        if (ortho) this.navigator.setOrtho(true, orthoHeightAt(cam.fov, d));
-        this.navigator.setFirstPerson(flatLockCamera({ ...cam, position: [c[0], c[1], lock === 'top' ? c[2] + d : c[2] - d] }, lock, c), false);
+        // 固定の向きのまま箱の頂点を画面にちょうど収める(詳細設計 §5.6.1)。
+        const f = fitBoxView(this.#fitCorners(show), flatLockCamera(cam, lock, boxCenter(show)), this.#aspect(), ortho);
+        if (f.orthoHeight !== null) this.navigator.setOrtho(true, f.orthoHeight);
+        this.navigator.setFirstPerson(flatLockCamera({ ...cam, position: [f.center[0], f.center[1], lock === 'top' ? f.center[2] + f.distance : f.center[2] - f.distance] }, lock, f.center), false);
         return;
       }
       const box = this.crop.box;
@@ -837,7 +838,7 @@ export class SiteViewController {
     const box = this.#lockBox();
     if (center === null || box === null) return;
     const fitDistance = fitView(box, this.#aspect(), cam.fov).distance;
-    const d = fit ? fitDistance : ortho && cam.orthoHeight !== undefined ? cam.orthoHeight / (2 * tan) : state.kind === 'orbit' ? state.orbit.distance : fitDistance;
+    const d = fit ? fitBoxView(this.#fitCorners(box), orbitToCamera(sideLockOrbit(center, cam.yaw, 1, cam.fov)), this.#aspect(), ortho).distance : ortho && cam.orthoHeight !== undefined ? cam.orthoHeight / (2 * tan) : state.kind === 'orbit' ? state.orbit.distance : fitDistance;
     const site = this.#showBox() ?? box;
     const max = orbitMaxDistance(site, this.#aspect());
     this.navigator.setOrbit(sideLockOrbit(center, cam.yaw, Math.max(ORBIT_MIN_DISTANCE, Math.min(Math.max(ORBIT_MIN_DISTANCE, max), d)), cam.fov), false);
@@ -993,8 +994,39 @@ export class SiteViewController {
       this.fitPlan(null);
       return;
     }
-    if (this.#fit()) this.#userMoved = false;
+    if (this.#fitBox()) this.#userMoved = false;
     this.reselectNow();
+  }
+
+  /** 収める箱の 8 頂点: クロップ中はクロップの箱、そうでなければ box(詳細設計 §5.6.1)。 */
+  #fitCorners(box: Box3): Vec3[] {
+    const crop = this.crop.box;
+    return crop === null ? boxCorners(box) : cropCorners(crop);
+  }
+
+  /**
+   * 全体を表示(詳細設計 §5.6.1): 今の向きのまま、クロップ中はクロップの箱、そうでなければ見せる範囲の箱を画面にちょうど収める。種類は変えない
+   * (オービットは注視点と距離、クロップ中の一人称はクロップのオービット、一人称は箱の中心の後ろの一人称)。固定の間は固定の向きで収める。視点が無ければ #fit。
+   */
+  #fitBox(): boolean {
+    const state = this.navigator.state;
+    const show = this.#showBox();
+    if (state === null || show === null) return this.#fit();
+    const lock = this.navigator.viewLock;
+    if (lock !== 'none') {
+      this.#placeLock(lock, true);
+      return true;
+    }
+    const crop = this.crop.box;
+    const cam = state.kind === 'orbit' ? orbitToCamera(state.orbit) : state.cam;
+    const f = fitBoxView(this.#fitCorners(show), cam, this.#aspect(), this.#orthoActive());
+    if (state.kind === 'orbit') this.navigator.setOrbit(fitOrbitState(state.orbit, f, crop !== null), false);
+    else if (crop !== null) this.navigator.setOrbit(cropOrbitFrom(f.camera, f.center), false);
+    else {
+      if (f.orthoHeight !== null) this.navigator.setOrtho(true, f.orthoHeight);
+      this.navigator.set(f.camera);
+    }
+    return true;
   }
 
   // ---- 平面図(詳細設計 §11.7) ----

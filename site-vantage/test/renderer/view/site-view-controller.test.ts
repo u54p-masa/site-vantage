@@ -11,9 +11,10 @@ import { LOAD_RENDER_INTERVAL_MS, RESELECT_INTERVAL_MS } from '../../../src/rend
 import type { DecodedNode } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 import type { HierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
-import { cropBoxAt, cropBoxFromBounds, cropHandleId } from '../../../src/renderer/view/crop-box.ts';
+import { cropBoxAt, cropBoxFromBounds, cropCorners, cropHandleId } from '../../../src/renderer/view/crop-box.ts';
 import { FIT_YAW_DEG, farPlane, fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
 import { showBox } from '../../../src/renderer/view/ceiling.ts';
+import { boxCorners, fitBoxDistance, fitBoxView } from '../../../src/renderer/view/fit-box.ts';
 import { orbitKeeping, orbitView, orbitToCamera } from '../../../src/renderer/view/orbit-camera.ts';
 import type { CropBox } from '../../../src/shared/crop.ts';
 import { viewDirection } from '../../../src/renderer/view/cloud-camera.ts';
@@ -154,9 +155,9 @@ describe('SiteViewController', () => {
     const moved = h.c.navigator.camera!;
     h.c.addPrepared(2, h.prepared(0, 800));
     expect(h.c.navigator.camera).toEqual(moved);
-    // d. 全体を表示で 3 つの箱へ当てる。
+    // d. 全体を表示で 3 つの箱を今の向きのまま収める(詳細設計 §5.6.1)。
     h.c.fitSite();
-    expect(h.c.navigator.camera).toEqual(fitted(box(0, 8), box(0, 80), box(0, 800)));
+    expect(h.c.navigator.camera).toEqual(fitBoxView(boxCorners(unionBoxes([box(0, 8), box(0, 80), box(0, 800)])!), moved, aspect, false).camera);
     // f. 準備済みのデータセットを消しても箱は変わらない。
     const bounds = h.c.view.bounds();
     h.c.setHidden(new Set([2]));
@@ -369,7 +370,7 @@ describe('UT-270 範囲と全体表示は contentBox を使い、無ければ ro
     h.c.addPrepared(0, { ...prepared, contentBox: content });
     expect(h.c.view.bounds()).toEqual(content);
     h.c.fitSite();
-    expect(h.c.navigator.camera).toEqual(fitView(content, 2).camera);
+    expect(h.c.navigator.camera).toEqual(fitBoxView(boxCorners(content), fitView(content, 2).camera, 2, false).camera);
     expect(prepared.rootBox).toEqual({ min: [0, 0, 0], max: [8, 8, 8] });
   });
 
@@ -379,7 +380,8 @@ describe('UT-270 範囲と全体表示は contentBox を使い、無ければ ro
     h.c.addPrepared(0, h.prepared(0, 8));
     expect(h.c.view.bounds()).toEqual({ min: [0, 0, 0], max: [8, 8, 8] });
     h.c.fitSite();
-    expect(h.c.navigator.camera).toEqual(fitView({ min: [0, 0, 0], max: [8, 8, 8] }, 2).camera);
+    const root = { min: [0, 0, 0], max: [8, 8, 8] } as const;
+    expect(h.c.navigator.camera).toEqual(fitBoxView(boxCorners(root), fitView(root, 2).camera, 2, false).camera);
   });
 
   it('SiteService は opened.contentBox を bounds とビューへ渡し、rootBox は metadata の箱', async () => {
@@ -433,7 +435,7 @@ describe('UT-844 SiteViewController は箱の変化で選び直し、ドラッ�
   });
 });
 
-describe('UT-845 入れたときの箱を求める口は今の位置(一人称はカメラの位置、オービットは注視点)を中心にした既定の大きさの箱を返し、全体を表示と遠平面はサイトの箱のまま', () => {
+describe('UT-845 入れたときの箱を求める口は今の位置(一人称はカメラの位置、オービットは注視点)を中心にした既定の大きさの箱を返し、クロップ中の全体を表示はクロップの箱を収め、遠平面はサイトの箱のまま', () => {
   it('a. 一人称の口の値 a2. オービットの口の値 b. 全体を表示と遠平面 c. サイトの箱が無い', () => {
     const h = controllerHarness();
     expect(h.c.initialCropBox()).toBeNull();
@@ -457,11 +459,14 @@ describe('UT-845 入れたときの箱を求める口は今の位置(一人称�
     const plain = controllerHarness();
     plain.c.setDatasets([0]);
     plain.c.addPrepared(0, plain.prepared(0, 8));
-    h.c.setCrop({ center: [1, 1, 1], size: [1, 1, 1], yaw: 0.4 });
+    const small = { center: [1, 1, 1] as [number, number, number], size: [1, 1, 1] as [number, number, number], yaw: 0.4 };
+    h.c.setCrop(small);
     h.c.fitSite();
     plain.c.fitSite();
-    expect(h.c.navigator.camera).toEqual(plain.c.navigator.camera);
-    expect(h.engine.camera.far).toBe(plain.engine.camera.far);
+    closeCam(h.c.navigator.camera, fitBoxView(cropCorners(small), cam, 2, false).camera);
+    expect(orbitOf(h.c)?.target).toEqual([1, 1, 1].map((v) => expect.closeTo(v, 9)));
+    expect(h.c.navigator.camera!.position).not.toEqual(plain.c.navigator.camera!.position);
+    expect(h.engine.camera.far).toBeCloseTo(farPlane(h.c.navigator.camera!.position, { min: [0, 0, 0], max: [8, 8, 8] }), 9);
   });
 });
 
@@ -594,13 +599,18 @@ describe('UT-1031 ドールハウスの間の全体を表示と当て直しは�
     return h;
   };
   it('a. 全体を表示 b. 天井 6 の間の全体を表示', () => {
+    // 全体を表示は今の方位・仰角のまま見せる範囲の 8 頂点を収める(詳細設計 §5.6.1)。
+    const kept = (box: { readonly min: readonly number[]; readonly max: readonly number[] }) => {
+      const o = orbitView(box as never, 2, 120);
+      return { kind: 'orbit', orbit: { ...o, distance: fitBoxDistance(boxCorners(box as never), o, 2, o.fov) } };
+    };
     const a = inDollhouse();
     a.c.fitSite();
-    expect(a.c.navigator.state).toEqual({ kind: 'orbit', orbit: orbitView(site, 2, 120) });
+    expect(a.c.navigator.state).toEqual(kept(site));
     const b = inDollhouse();
     b.c.setCeiling(6);
     b.c.fitSite();
-    expect(b.c.navigator.state).toEqual({ kind: 'orbit', orbit: orbitView(showBox(site, 6, null), 2, 120) });
+    expect(b.c.navigator.state).toEqual(kept(showBox(site, 6, null)));
   });
   it('c. 操作なしで箱が広がる d. 入る動きの後に箱が広がる', () => {
     const c = inDollhouse();
@@ -1651,7 +1661,9 @@ describe('UT-6710 固定の間の全体を表示は固定の向きのまま見�
     const h = lockHarness();
     h.c.setViewLock('top');
     h.c.fitSite();
-    const d = fitView({ min: [0, 0, 0], max: [30, 30, 30] }, 2, 60).distance;
+    // 固定の向きのまま見せる範囲の 8 頂点を収める距離(詳細設計 §5.6.1)。
+    const corners = boxCorners({ min: [0, 0, 0], max: [30, 30, 30] });
+    const d = fitBoxDistance(corners, { yaw: START.yaw, pitch: -89.9 }, 2, 60);
     const cam = h.c.navigator.camera!;
     close3(cam.position, [15, 15, 15 + d], 1e-9);
     expect(cam.pitch).toBe(-89.9);
@@ -1668,10 +1680,44 @@ describe('UT-6710 固定の間の全体を表示は固定の向きのまま見�
     s.c.fitSite();
     const o = orbitOf(s.c)!;
     expect(o.target).toEqual([15, 15, 15]);
-    expect(o.distance).toBeCloseTo(d, 9);
+    expect(o.distance).toBeCloseTo(fitBoxDistance(corners, { yaw: START.yaw, pitch: 0 }, 2, 60), 9);
     s.c.setProjection('ortho');
     s.c.setProjection('perspective');
     expect(orbitOf(s.c)?.pitch).toBe(0);
     expect(s.c.viewLock).toBe('side');
+  });
+});
+
+describe('UT-276 全体を表示は今の向きのまま見せる範囲の 8 頂点を収め、カメラの種類を変えない(詳細設計 §5.6.1)', () => {
+  const SITE8 = { min: [0, 0, 0], max: [8, 8, 8] } as const;
+  it('a. 一人称 b. オービット c. 平行投影の一人称 d. 平行投影のオービット', () => {
+    const a = cropHarness();
+    a.c.fitSite();
+    expect(a.c.navigator.state?.kind).toBe('firstPerson');
+    closeCam(a.c.navigator.camera, fitBoxView(boxCorners(SITE8), START, 2, false).camera);
+
+    const b = cropHarness();
+    b.c.setCamera('orbit', false);
+    b.c.fitSite();
+    const o = orbitOf(b.c)!;
+    expect(o.target).toEqual([4, 4, 4]);
+    expect([o.yaw, o.pitch]).toEqual([START.yaw, START.pitch].map((v) => expect.closeTo(v, 9)));
+    expect(o.distance).toBeCloseTo(fitBoxDistance(boxCorners(SITE8), START, 2, 60), 9);
+
+    const c = cropHarness();
+    c.c.setProjection('ortho');
+    c.c.fitSite();
+    expect(c.c.navigator.state?.kind).toBe('firstPerson');
+    const oc = c.c.navigator.camera!;
+    expect(oc.orthoHeight).toBeCloseTo(fitBoxView(boxCorners(SITE8), START, 2, true).orthoHeight!, 9);
+    expect([oc.yaw, oc.pitch]).toEqual([START.yaw, START.pitch]);
+
+    const d = cropHarness();
+    d.c.setProjection('ortho');
+    d.c.setCamera('orbit', false);
+    d.c.fitSite();
+    const od = orbitOf(d.c)!;
+    expect(od.target).toEqual([4, 4, 4]);
+    expect(d.c.navigator.camera!.orthoHeight).toBeCloseTo(fitBoxView(boxCorners(SITE8), START, 2, true).orthoHeight!, 9);
   });
 });

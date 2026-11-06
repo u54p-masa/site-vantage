@@ -98,7 +98,8 @@ setProjection(p: CloudProjection): void;
 - 平行投影とカメラの種類は独立:
   - `setCamera(kind)`: クロップ中だけ種類を覚えて視点を変えない(平行投影の間も種類を替える。2026-11-06)。平行投影の間の一人称 → オービットは、`orbitKeeping(cam, #keepingCenter(site))` の注視点で、距離を `firstPersonOrthoHeight ÷ (2 tan(画角 ÷ 2))` にしたオービット。オービット → 一人称は `setOrtho(真, orthoHeightAt(画角, 距離))` の後に `orbitToCamera(今のオービット)` の一人称。
   - `#syncCropCamera`: クロップを切ったとき、カメラの種類が一人称なら(平行投影の間も)一人称へ戻し、平行投影の間は `setOrtho(真, orthoHeightAt(画角, 距離))` で見える高さを保つ。
-  - `#fit`: カメラの種類がオービットならオービットの視点、一人称なら `fitView` の一人称を `#setFirstPerson(cam, サイトの箱の中心)` で置く。
+  - `#fit`(最初の視点と動かす前の当て直し): カメラの種類がオービットならオービットの視点、一人称なら `fitView` の一人称を `#setFirstPerson(cam, サイトの箱の中心)` で置く。
+  - `#fitBox`(全体を表示。§5.6.1): 平行投影の間は見える高さを `fitBoxOrthoHeight`(箱の 8 頂点の画面の広がり)で決め、一人称は `setOrtho(真, 高さ)`、オービットは距離を 高さ ÷ (2 tan(画角 ÷ 2)) にする。`#orthoOrbit` の控えの高さは当てない(2026-11-06)。
   - `#setFirstPerson(cam, center)`: 平行投影の間は `setOrtho(真, orthoHeightAt(画角, orbitKeeping(cam, center).distance))` の後に一人称を置く。透視の間は一人称を置くだけ。
   - `fitSphere`・`fitPoints`(`#placeView`): 平行投影のオービットの間は、求めた一人称の視点を `orbitKeeping(視点, 球の中心・点の重心)` のオービットにして置き、そうでなければ `#setFirstPerson(視点, 中心)`。
   - `setPanoMode(真)` で `navigator.setOrtho(偽)`(パノラマの表示は透視)。`setPanoMode(false)`・`setPlan(false)`: `#syncCropCamera` の後に `#syncProjection(false)`。

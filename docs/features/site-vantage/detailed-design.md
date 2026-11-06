@@ -150,6 +150,7 @@ POI の表示で足す・変えるファイルは §9.1。
 | `constants.ts` | `constants.ts` | レンダラの定数の置き場(§4.4) |
 | `load-budget.ts` | 新規 | 読み込み途中と保持のバイトの予算(§4.1) |
 | `site-fit.ts` | 新規。外接箱は `cloud-view.ts` の `siteBox` | サイトを収める視点の計算 |
+| `fit-box.ts` | 新規(2026-11-06) | 「全体を表示」で箱の 8 頂点を今の向きのまま画面にちょうど収める視点の計算(§5.6.1) |
 | `site-view-controller.ts` | 新規(BE `view-controller.ts` は写さない) | エンジン・ビュー・ナビゲータの配線、選び直しの間引き、遠平面の更新、GPU のメモリ不足の処理(§5.7) |
 
 ### 1.6. ビルド・配布・試験
@@ -402,7 +403,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §2.4.1・§2.8 | `instance-store.ts`・`normalizeInstanceUrl`・`instance-panel.ts`・`instance-add-dialog.ts`・`confirm-dialog.ts` |
 | §2.4.2・§2.9.2・§4.2 | `auth-flow.ts`・`login-section.ts`・`instance.service.ts` |
 | §2.4.3・§2.4.4・§2.9.3 | `site.service.ts`・`site-list.ts`・`dataset-list.ts` |
-| §2.5.1 | `cloud-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts`・`site-fit.ts` |
+| §2.5.1 | `cloud-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts`・`site-fit.ts`・`fit-box.ts` |
 | §2.5・§2.5.2 | `viewport.ts`・`status-line.ts`・`view-engine.ts`・`cloud-material.ts`・`site-view-controller.ts`・`point-size.ts` |
 | §2.6 | `display-panel.ts`・`clip-panel.ts`・`settings-panel.ts`・`right-panel.ts`(区画への振り分けは §22.9)。サイトの情報 `site-info.ts` は左パネルのサブパネル(§57.5) |
 | §2.10 | `shared/result.ts`・`notice.service.ts`・`notice-bar.ts` |

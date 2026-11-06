@@ -9,8 +9,9 @@ import type { Box3, Vec3 } from '../../shared/node-box.ts';
 import { CloudNavigator } from './cloud-navigator.ts';
 import { type CloudCamera, add, look, orthoHeightAt, scale, viewDirection, wrapYaw } from './cloud-camera.ts';
 import { type OrientButton, orientAngles, orientCenter, orientDistance, orientFirstPerson, orientOrbit } from './cloud-preset.ts';
-import type { OrientedBox } from './crop-box.ts';
+import { type CropBox, type OrientedBox, cropCorners } from './crop-box.ts';
 import { FACING_YAW } from './elevation-camera.ts';
+import { boxCorners, fitBoxView, fitOrbitState } from './fit-box.ts';
 import type { LodCamera } from './lod-selector.ts';
 import { ORBIT_MIN_DISTANCE, orbitKeeping, orbitMaxDistance, orbitToCamera, orbitView } from './orbit-camera.ts';
 import { PANO_PITCH_LIMIT, PANO_WHEEL_DEG } from './pano-look.ts';
@@ -192,6 +193,32 @@ export class PaneView {
     return true;
   }
 
+  /**
+   * 帯の「全体を表示」(詳細設計 §5.6.1・§58.16): 今の向きのまま、効いているクロップの箱(crop)か、無ければサイトの箱を画面にちょうど収める。
+   * 種類は変えない。固定の間は固定の向きで収める。視点がまだ無ければ fit。箱が無い・パノラマの表示の間は偽。
+   */
+  fitBox(crop: CropBox | null): boolean {
+    const state = this.navigator.state;
+    if (state === null) return this.fit();
+    const box = this.#deps.bounds();
+    if (box === null || this.#view === null || this.#panoOn || this.#disposed) return false;
+    this.navigator.cancel();
+    const corners = crop === null ? boxCorners(box) : cropCorners(crop);
+    const lock = this.navigator.viewLock;
+    if (lock !== 'none') {
+      this.#placeLock(lock, true, undefined, corners);
+      return true;
+    }
+    const cam = state.kind === 'orbit' ? orbitToCamera(state.orbit) : state.cam;
+    const f = fitBoxView(corners, cam, this.aspect(), this.#orthoActive());
+    if (state.kind === 'orbit') this.navigator.setOrbit(fitOrbitState(state.orbit, f, false), false);
+    else {
+      if (f.orthoHeight !== null) this.navigator.setOrtho(true, f.orthoHeight);
+      this.navigator.set(f.camera);
+    }
+    return true;
+  }
+
   /** 向きのボタン(cloud-preset.ts)。中心はサイドの固定の中心(効いている箱の中心かサイトの箱の中心)。視点が無い・固定の間・パノラマの表示の間は偽。 */
   orient(button: OrientButton): boolean {
     const state = this.navigator.state;
@@ -290,7 +317,7 @@ export class PaneView {
    * 固定の視点を置く(SiteViewController の #placeLock と同じ。fit なら箱を収める)。サイドの方位は yaw(省けば今の方位)。
    * トップ・ボトムは中心の真上(真下)の一人称、サイドは中心の周りの仰角 0 のオービット(距離は平行投影なら見える高さ、オービットなら今の距離、それ以外は収める距離)。
    */
-  #placeLock(lock: Exclude<ViewLock, 'none'>, fit: boolean, yaw?: number): void {
+  #placeLock(lock: Exclude<ViewLock, 'none'>, fit: boolean, yaw?: number, corners?: readonly Vec3[]): void {
     const cam = this.navigator.camera;
     const state = this.navigator.state;
     const box = this.#deps.bounds();
@@ -298,6 +325,13 @@ export class PaneView {
     const ortho = this.#orthoActive();
     const aspect = this.aspect();
     if (isFlatLock(lock)) {
+      if (fit && corners !== undefined) {
+        // 帯の「全体を表示」: 固定の向きのまま頂点を画面にちょうど収める(詳細設計 §5.6.1)。
+        const f = fitBoxView(corners, flatLockCamera(cam, lock, boxCenter(box)), aspect, ortho);
+        if (f.orthoHeight !== null) this.navigator.setOrtho(true, f.orthoHeight);
+        this.navigator.setFirstPerson(flatLockCamera({ ...cam, position: [f.center[0], f.center[1], lock === 'top' ? f.center[2] + f.distance : f.center[2] - f.distance] }, lock, f.center), false);
+        return;
+      }
       if (fit) {
         const c = boxCenter(box);
         const d = fitView(box, aspect, cam.fov).distance;
@@ -314,7 +348,8 @@ export class PaneView {
     if (center === null) return;
     const tan = Math.tan((cam.fov * Math.PI) / 360);
     const fitDistance = fitView(box, aspect, cam.fov).distance;
-    const d = fit ? fitDistance : ortho && cam.orthoHeight !== undefined ? cam.orthoHeight / (2 * tan) : state.kind === 'orbit' ? state.orbit.distance : fitDistance;
+    const tight = fit && corners !== undefined ? fitBoxView(corners, orbitToCamera(sideLockOrbit(center, yaw ?? cam.yaw, 1, cam.fov)), aspect, ortho).distance : fitDistance;
+    const d = fit ? tight : ortho && cam.orthoHeight !== undefined ? cam.orthoHeight / (2 * tan) : state.kind === 'orbit' ? state.orbit.distance : fitDistance;
     const max = Math.max(ORBIT_MIN_DISTANCE, orbitMaxDistance(box, aspect));
     this.navigator.setOrbit(sideLockOrbit(center, yaw ?? cam.yaw, Math.max(ORBIT_MIN_DISTANCE, Math.min(max, d)), cam.fov), false);
   }

@@ -536,3 +536,16 @@ cases:
     input: "split 偽で bottomVisible の無い設定、既定で setBottomVisible(偽)→(真)、既定と旧来の配置の closable、split 偽の変更"
     expected: "読みは split 真・bottomVisible 偽。隠すと出ている位置が top-left だけで bottom は同じ参照、出すと 3 つに戻る。closable は既定で top-left・top-right が偽、bottom-left・bottom-right が真、旧来の bottom-left は偽。split 偽の変更は null"
 
+  - id: UT-6541
+    type: blackbox
+    title: "PaneView.fitBox は今の向きのまま箱(クロップの箱があればその箱)の 8 頂点を収め、種類を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pane-view.ts の fitBox・#placeLock"
+    design_ref: "detailed-design.md §5.6.1、detailed-design.md §58.16"
+    spec_file: site-vantage/test/renderer/view/pane-view.test.ts
+    implemented: true
+    input: "サイトの箱 [0, 20]×[0, 10]×[0, 4]・縦横比 2。a. 透視・一人称で位置 (50, 50, 50)・方位 25・仰角 −30 から fitBox(null) b. 続けて中心 (5, 5, 1)・辺 2・yaw 0.3 の箱で fitBox c. 平行投影のオービット(方位 25・仰角 −30)で fitBox(null) d. 既定(平行投影・サイドの固定)で fitBox(null) e. 視点が無い・パノラマの表示の間"
+    expected: "a. 一人称のまま fitBoxView(サイトの箱の 8 頂点) の位置 b. クロップの箱の 8 頂点の fitBoxView の位置 c. オービットのまま注視点 (10, 5, 2)・向きを保ち、見える高さが fitBoxView の ortho の高さ d. 仰角 0・注視点 (10, 5, 2) で、見える高さが仰角 0 の向きの fitBoxView の高さ e. 偽"
+

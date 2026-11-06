@@ -422,7 +422,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "オービットで方位 120 のとき a. 全体を表示 b. 切り取る高さ 6 の間に全体を表示 c. 視点を操作せずに 2 つ目のデータセットで箱が広がる d. 入る動きの後(利用者の操作なし)に箱が広がる"
-    expected: "a. orbitView(サイトの箱, aspect, 120) b. 見せる範囲が showBox(サイトの箱, 6, null) c・d. 広がった箱の orbitView へ当て直す(切り替えの動きを利用者の操作に数えない)"
+    expected: "a. orbitView(サイトの箱, aspect, 120) の注視点・方位・仰角のまま、距離がサイトの箱の 8 頂点を収める fitBoxDistance(詳細設計 §5.6.1) b. 見せる範囲が showBox(サイトの箱, 6, null) で a と同じ求め方 c・d. 広がった箱の orbitView へ当て直す(切り替えの動きを利用者の操作に数えない)"
 
   - id: UT-1032
     type: blackbox
