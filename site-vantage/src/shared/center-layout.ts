@@ -1,6 +1,6 @@
 // 中央パネルの分割レイアウトとペインの選択の純関数(詳細設計 §58.3)。既定・寛容な読み・厳しい検証・操作・表示の大きさ。
 // main(settings-store.ts)と renderer(viewport.ts)の両方が使う。bridge-api.ts がここの値を import するので、ここは bridge-api.ts から型だけを import する(値を import すると読み込みの順で循環する)。
-import type { CenterLayout, ElevationFacing, PaneCrop, PaneKind, PaneSetting, RowLayout } from './bridge-api.ts';
+import type { CenterLayout, ElevationFacing, PaneCrop, PaneKind, PaneSetting, PaneView3dSetting, RowLayout } from './bridge-api.ts';
 
 /** 比の範囲(上下・左右とも)。 */
 export const CENTER_RATIO = { min: 0.1, max: 0.9 } as const;
@@ -17,26 +17,45 @@ export const LAYOUT_SPLITTER_PX = 5;
 export const PANE_SLOTS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
 export type PaneSlot = (typeof PANE_SLOTS)[number];
 
-// bridge-api.ts の PANE_KINDS・ELEVATION_FACINGS・PANE_CROPS と同じ値(循環を避けて写しを持つ)。
-const KINDS: readonly PaneKind[] = ['view3d', 'map', 'elevation'];
+// bridge-api.ts の PANE_KINDS・ELEVATION_FACINGS・PANE_CROPS・PANE_SOURCES・PANE_NAVS・PANE_VIEW_LOCKS・DEFAULT_PANE_VIEW と cloud-display.ts の CLOUD_PROJECTIONS と同じ値(循環を避けて写しを持つ)。
+const KINDS: readonly PaneKind[] = ['view3d', 'map'];
 const FACINGS: readonly ElevationFacing[] = ['north', 'east', 'south', 'west'];
 const CROPS: readonly PaneCrop[] = ['linked', 'own', 'off'];
-const isCrop = (v: unknown): v is PaneCrop => (CROPS as readonly unknown[]).includes(v);
-const isKind = (v: unknown): v is PaneKind => (KINDS as readonly unknown[]).includes(v);
-const isFacing = (v: unknown): v is ElevationFacing => (FACINGS as readonly unknown[]).includes(v);
+const SOURCES: readonly PaneView3dSetting['source'][] = ['cloud', 'pano'];
+const PROJECTIONS: readonly PaneView3dSetting['projection'][] = ['perspective', 'ortho'];
+const NAVS: readonly PaneView3dSetting['nav'][] = ['firstPerson', 'orbit'];
+const VIEW_LOCKS: readonly PaneView3dSetting['viewLock'][] = ['none', 'top', 'bottom', 'side'];
+/** 既定の 3D 表示(bridge-api.ts の DEFAULT_PANE_VIEW と同じ値。§58.16)。 */
+const DEFAULT_VIEW: PaneView3dSetting = { source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true };
+const VIEW_KEYS = ['source', 'projection', 'nav', 'dollhouse', 'viewLock', 'markers'] as const;
+const among = <T>(list: readonly T[]) => (v: unknown): v is T => (list as readonly unknown[]).includes(v);
+const isCrop = among(CROPS);
+const isKind = among(KINDS);
+const isFacing = among(FACINGS);
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+/** view の項目ごとの検査。 */
+const VIEW_CHECK: { readonly [K in keyof PaneView3dSetting]: (v: unknown) => v is PaneView3dSetting[K] } = {
+  source: among(SOURCES),
+  projection: among(PROJECTIONS),
+  nav: among(NAVS),
+  dollhouse: isBool,
+  viewLock: among(VIEW_LOCKS),
+  markers: isBool,
+};
+const sameView = (a: PaneView3dSetting, b: PaneView3dSetting): boolean => a === b || VIEW_KEYS.every((k) => a[k] === b[k]);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clampRatio = (r: number): number => Math.min(CENTER_RATIO.max, Math.max(CENTER_RATIO.min, r));
 const inRatio = (v: unknown): v is number => finite(v) && v >= CENTER_RATIO.min && v <= CENTER_RATIO.max;
 
-const pane = (kind: PaneKind, facing: ElevationFacing, crop: PaneCrop = 'linked'): PaneSetting => ({ kind, facing, crop });
+const pane = (kind: PaneKind, facing: ElevationFacing, crop: PaneCrop = 'linked', view: PaneView3dSetting = DEFAULT_VIEW): PaneSetting => ({ kind, facing, crop, view: { ...view } });
 
-/** 既定: 上下に分け 0.6。上は分けない(左 view3d・右 elevation 東)、下は分ける(左 map、右 elevation 北)。 */
+/** 既定: 上下に分け 0.6。上は分けない(左 view3d・右 view3d 東)、下は分ける(左 map、右 view3d 北)。プライマリ以外の view3d は DEFAULT_PANE_VIEW(§58.16)。上の段の左の view は使わない。 */
 export const DEFAULT_CENTER_LAYOUT: CenterLayout = {
   split: true,
   ratio: DEFAULT_CENTER_RATIO,
-  top: { split: false, ratio: DEFAULT_ROW_RATIO, left: pane('view3d', 'north'), right: pane('elevation', 'east') },
-  bottom: { split: true, ratio: DEFAULT_ROW_RATIO, left: pane('map', 'north'), right: pane('elevation', 'north') },
+  top: { split: false, ratio: DEFAULT_ROW_RATIO, left: pane('view3d', 'north'), right: pane('view3d', 'east') },
+  bottom: { split: true, ratio: DEFAULT_ROW_RATIO, left: pane('map', 'north'), right: pane('view3d', 'north') },
 };
 
 /** 旧来の並び(上に 3D・下に地図だけ、比 0.66)。E2E の既定の種(詳細設計 §58.12)。 */
@@ -44,7 +63,7 @@ export const LEGACY_CENTER_LAYOUT: CenterLayout = {
   split: true,
   ratio: 0.66,
   top: DEFAULT_CENTER_LAYOUT.top,
-  bottom: { split: false, ratio: DEFAULT_ROW_RATIO, left: pane('map', 'north'), right: pane('elevation', 'north') },
+  bottom: { split: false, ratio: DEFAULT_ROW_RATIO, left: pane('map', 'north'), right: pane('view3d', 'north') },
 };
 
 const ROW_OF: Readonly<Record<PaneSlot, 'top' | 'bottom'>> = { 'top-left': 'top', 'top-right': 'top', 'bottom-left': 'bottom', 'bottom-right': 'bottom' };
@@ -58,12 +77,12 @@ export function paneAt(l: CenterLayout, slot: PaneSlot): PaneSetting {
 /** 1 つの位置のペインを替えた新しいレイアウト(同じ値なら l をそのまま返す)。 */
 function withPane(l: CenterLayout, slot: PaneSlot, p: PaneSetting): CenterLayout {
   const cur = paneAt(l, slot);
-  if (cur.kind === p.kind && cur.facing === p.facing && cur.crop === p.crop) return l;
+  if (cur.kind === p.kind && cur.facing === p.facing && cur.crop === p.crop && sameView(cur.view, p.view)) return l;
   const row = ROW_OF[slot];
   return { ...l, [row]: { ...l[row], [SIDE_OF[slot]]: p } };
 }
 
-/** 上の段の左を view3d にし、他の位置の view3d を elevation に、PANE_SLOTS の順で 2 つ目以降の map を elevation にする。 */
+/** 上の段の左を view3d にし、PANE_SLOTS の順で 2 つ目以降の map を view3d(DEFAULT_PANE_VIEW)にする。プライマリ以外の view3d はそのまま(§58.16)。 */
 export function fixCenterLayout(l: CenterLayout): CenterLayout {
   let out = l;
   let mapSeen = false;
@@ -73,22 +92,33 @@ export function fixCenterLayout(l: CenterLayout): CenterLayout {
       if (p.kind !== 'view3d') out = withPane(out, slot, pane('view3d', p.facing, p.crop));
       continue;
     }
-    if (p.kind === 'view3d') out = withPane(out, slot, pane('elevation', p.facing, p.crop));
-    else if (p.kind === 'map') {
-      if (mapSeen) out = withPane(out, slot, pane('elevation', p.facing, p.crop));
+    if (p.kind === 'map') {
+      if (mapSeen) out = withPane(out, slot, pane('view3d', p.facing, p.crop));
       mapSeen = true;
     }
   }
   return out;
 }
 
+/** view の寛容な読み。欠けた・不正な項目は fb の値(§58.16)。 */
+function readView(v: unknown, fb: PaneView3dSetting): PaneView3dSetting {
+  const o = isRecord(v) ? v : {};
+  const out = { ...fb } as Record<keyof PaneView3dSetting, unknown>;
+  for (const k of VIEW_KEYS) if (VIEW_CHECK[k](o[k])) out[k] = o[k];
+  const view = out as unknown as PaneView3dSetting;
+  return sameView(view, fb) ? fb : view;
+}
+
 function readPane(v: unknown, fb: PaneSetting): PaneSetting {
   const o = isRecord(v) ? v : {};
-  const kind = isKind(o['kind']) ? o['kind'] : fb.kind;
+  // 前の版の立面(elevation)は既定の 3D 表示へ写す(向きとクロップの当て方は保つ。§58.16)
+  const legacyElevation = o['kind'] === 'elevation';
+  const kind = legacyElevation ? 'view3d' : isKind(o['kind']) ? o['kind'] : fb.kind;
   const facing = isFacing(o['facing']) ? o['facing'] : fb.facing;
   // crop が欠けた・知らない値なら fallback の値(既定は linked。§58.15)
   const crop = isCrop(o['crop']) ? o['crop'] : fb.crop;
-  return kind === fb.kind && facing === fb.facing && crop === fb.crop ? fb : { kind, facing, crop };
+  const view = legacyElevation ? DEFAULT_VIEW : readView(o['view'], fb.view ?? DEFAULT_VIEW);
+  return kind === fb.kind && facing === fb.facing && crop === fb.crop && fb.view !== undefined && sameView(view, fb.view) ? fb : { kind, facing, crop, view: view === DEFAULT_VIEW ? { ...DEFAULT_VIEW } : view };
 }
 
 const readSplit = (v: unknown, fb: boolean): boolean => (typeof v === 'boolean' ? v : fb);
@@ -107,10 +137,18 @@ export function readCenterLayout(v: unknown, fallback: CenterLayout): CenterLayo
 
 const hasOnlyKeys = (o: Record<string, unknown>, keys: readonly string[]): boolean => Object.keys(o).length === keys.length && keys.every((k) => k in o);
 
+function parseView(v: unknown): PaneView3dSetting | null {
+  if (!isRecord(v) || !hasOnlyKeys(v, VIEW_KEYS)) return null;
+  if (!VIEW_KEYS.every((k) => VIEW_CHECK[k](v[k]))) return null;
+  return v as unknown as PaneView3dSetting;
+}
+
 function parsePane(v: unknown): PaneSetting | null {
-  if (!isRecord(v) || !hasOnlyKeys(v, ['kind', 'facing', 'crop'])) return null;
+  if (!isRecord(v) || !hasOnlyKeys(v, ['kind', 'facing', 'crop', 'view'])) return null;
   if (!isKind(v['kind']) || !isFacing(v['facing']) || !isCrop(v['crop'])) return null;
-  return { kind: v['kind'], facing: v['facing'], crop: v['crop'] };
+  const view = parseView(v['view']);
+  if (view === null) return null;
+  return { kind: v['kind'], facing: v['facing'], crop: v['crop'], view: { ...view } };
 }
 
 function parseRow(v: unknown): RowLayout | null {
@@ -122,7 +160,7 @@ function parseRow(v: unknown): RowLayout | null {
   return { split: v['split'], ratio: v['ratio'], left, right };
 }
 
-/** 厳しい検証(settings:update の引数)。知らないキー・型の違い・比の範囲外・上の段の左が view3d でない・view3d が他の位置・map が 2 つ以上なら null。 */
+/** 厳しい検証(settings:update の引数)。知らないキー・型の違い・view の欠けや不正(elevation も拒む)・比の範囲外・上の段の左が view3d でない・map が 2 つ以上なら null(§58.16)。 */
 export function parseCenterLayout(v: unknown): CenterLayout | null {
   if (!isRecord(v) || !hasOnlyKeys(v, ['split', 'ratio', 'top', 'bottom'])) return null;
   if (typeof v['split'] !== 'boolean' || !inRatio(v['ratio'])) return null;
@@ -133,7 +171,7 @@ export function parseCenterLayout(v: unknown): CenterLayout | null {
   let maps = 0;
   for (const slot of PANE_SLOTS) {
     const kind = paneAt(l, slot).kind;
-    if ((slot === 'top-left') !== (kind === 'view3d')) return null;
+    if (slot === 'top-left' && kind !== 'view3d') return null;
     if (kind === 'map') maps++;
   }
   return maps > 1 ? null : l;
@@ -156,35 +194,44 @@ export const isPrimary = (slot: PaneSlot): boolean => slot === 'top-left';
 
 /** その位置で選べる種類。 */
 export function paneChoices(slot: PaneSlot): readonly PaneKind[] {
-  return isPrimary(slot) ? ['view3d'] : ['map', 'elevation'];
+  return isPrimary(slot) ? ['view3d'] : ['map', 'view3d'];
 }
 
-/** 種類を替える。選べない種類なら l をそのまま返す。map を選ぶと他の位置の map を elevation にする(向きは保つ)。 */
+/** 種類を替える。選べない種類(プライマリの位置を含む)なら l をそのまま返す。map を選ぶと他の位置の map を view3d(DEFAULT_PANE_VIEW)にする(向きとクロップは保つ)。map から view3d へ替えると view は DEFAULT_PANE_VIEW(§58.16)。 */
 export function setPaneKind(l: CenterLayout, slot: PaneSlot, kind: PaneKind): CenterLayout {
-  if (!paneChoices(slot).includes(kind)) return l;
+  if (isPrimary(slot) || !paneChoices(slot).includes(kind)) return l;
   const cur = paneAt(l, slot);
-  let out = withPane(l, slot, pane(kind, cur.facing, cur.crop));
+  if (cur.kind === kind) return l;
+  let out = withPane(l, slot, pane(kind, cur.facing, cur.crop, kind === 'view3d' ? DEFAULT_VIEW : cur.view));
   if (kind === 'map') {
     for (const other of PANE_SLOTS) {
       if (other === slot) continue;
       const p = paneAt(out, other);
-      if (p.kind === 'map') out = withPane(out, other, pane('elevation', p.facing, p.crop));
+      if (p.kind === 'map') out = withPane(out, other, pane('view3d', p.facing, p.crop));
     }
   }
   return out;
 }
 
+/** プライマリ以外のペインの 3D 表示の項目を替える(§58.16)。プライマリの位置・同じ値なら l をそのまま返す。不正な項目は無視する。 */
+export function setPaneView(l: CenterLayout, slot: PaneSlot, patch: Partial<PaneView3dSetting>): CenterLayout {
+  if (isPrimary(slot) || !isRecord(patch)) return l;
+  const cur = paneAt(l, slot);
+  const view = readView(patch, cur.view);
+  return view === cur.view ? l : withPane(l, slot, { ...cur, view });
+}
+
 /** 向きを替える。 */
 export function setPaneFacing(l: CenterLayout, slot: PaneSlot, facing: ElevationFacing): CenterLayout {
   const cur = paneAt(l, slot);
-  return withPane(l, slot, pane(cur.kind, facing, cur.crop));
+  return isFacing(facing) ? withPane(l, slot, { ...cur, facing }) : l;
 }
 
-/** 立面のペインのクロップを替える(§58.15)。プライマリビューの位置は替えない(l をそのまま返す)。 */
+/** プライマリ以外の 3D 表示のペインのクロップを替える(§58.15)。プライマリビューの位置は替えない(l をそのまま返す)。 */
 export function setPaneCrop(l: CenterLayout, slot: PaneSlot, crop: PaneCrop): CenterLayout {
   if (isPrimary(slot) || !isCrop(crop)) return l;
   const cur = paneAt(l, slot);
-  return withPane(l, slot, pane(cur.kind, cur.facing, crop));
+  return withPane(l, slot, { ...cur, crop });
 }
 
 /** 段を左右に分けるか。 */
@@ -215,9 +262,9 @@ export function mapShown(l: CenterLayout): boolean {
   return visibleSlots(l).some((slot) => paneAt(l, slot).kind === 'map');
 }
 
-/** 出ている立面の位置。 */
-export function elevationSlots(l: CenterLayout): readonly PaneSlot[] {
-  return visibleSlots(l).filter((slot) => paneAt(l, slot).kind === 'elevation');
+/** 出ているプライマリ以外の 3D 表示の位置(§58.16)。 */
+export function view3dSlots(l: CenterLayout): readonly PaneSlot[] {
+  return visibleSlots(l).filter((slot) => !isPrimary(slot) && paneAt(l, slot).kind === 'view3d');
 }
 
 /** 境目を除いた長さを比で分けた前の長さ(整数の px)。足りなければ半分、そうでなければ両側 MIN_PANE_PX を割らないよう挟む。 */

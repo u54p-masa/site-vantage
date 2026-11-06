@@ -1,0 +1,239 @@
+// プライマリ以外の 3D 表示のペインの視点 PaneView(詳細設計 §58.16)。WebGL を使わない。
+import { OrthographicCamera, PerspectiveCamera } from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PANE_VIEW, type PaneView3dSetting } from '../../../src/shared/bridge-api.ts';
+import type { Box3, Vec3 } from '../../../src/shared/node-box.ts';
+import { PANE_PANO_FOV, PaneView } from '../../../src/renderer/view/pane-view.ts';
+import { FrameScheduler } from '../../../src/renderer/view/view-engine.ts';
+import { fitView } from '../../../src/renderer/view/site-fit.ts';
+
+const SITE: Box3 = { min: [0, 0, 0], max: [20, 10, 4] };
+
+function harness(over: { bounds?: Box3 | null } = {}) {
+  const pending: ((t: number) => void)[] = [];
+  const frames = new FrameScheduler({ request: (cb) => pending.push(cb), cancel: () => undefined }, () => undefined);
+  const changed = vi.fn();
+  let bounds: Box3 | null = over.bounds === undefined ? SITE : over.bounds;
+  const pane = new PaneView({
+    frames,
+    size: () => ({ width: 400, height: 200 }),
+    now: () => 1000,
+    bounds: () => bounds,
+    changed,
+  });
+  return {
+    pane,
+    changed,
+    setBounds(b: Box3 | null) {
+      bounds = b;
+    },
+  };
+}
+
+const orbitOf = (pane: PaneView) => {
+  const s = pane.navigator.state;
+  if (s?.kind !== 'orbit') throw new Error('orbit でない');
+  return s.orbit;
+};
+
+const PERSPECTIVE_FREE: PaneView3dSetting = { ...DEFAULT_PANE_VIEW, projection: 'perspective', nav: 'firstPerson', viewLock: 'none' };
+
+describe('UT-6532 PaneView.setState のサイドの固定と setLockCenter', () => {
+  it('既定の設定と北向きで、仰角 0・方位 90・注視点がサイトの箱の中心のオービットになり、平行投影のカメラで描く', () => {
+    const { pane } = harness();
+    pane.setState(DEFAULT_PANE_VIEW, 'north');
+    const o = orbitOf(pane);
+    expect(o.pitch).toBe(0);
+    expect(o.yaw).toBe(90);
+    expect(o.target).toEqual([10, 5, 2]);
+    // 距離はサイトの箱を収める距離(ペインの aspect 2)。
+    expect(o.distance).toBeCloseTo(fitView(SITE, 2, o.fov).distance, 6);
+    expect(pane.navigator.viewLock).toBe('side');
+    expect(pane.activeCamera).toBe(pane.orthoCamera);
+    expect(pane.activeCamera).toBeInstanceOf(OrthographicCamera);
+    expect(pane.cloudCamera?.orthoHeight).toBeGreaterThan(0);
+  });
+
+  it('setLockCenter((5, 5, 1)) は距離と方位と仰角を保って注視点だけを移し、null でサイトの箱の中心へ戻す', () => {
+    const { pane } = harness();
+    pane.setState(DEFAULT_PANE_VIEW, 'north');
+    const before = orbitOf(pane);
+    pane.setLockCenter([5, 5, 1]);
+    const after = orbitOf(pane);
+    expect(after.target).toEqual([5, 5, 1]);
+    expect(after.distance).toBe(before.distance);
+    expect(after.yaw).toBe(before.yaw);
+    expect(after.pitch).toBe(0);
+    pane.setLockCenter(null);
+    expect(orbitOf(pane).target).toEqual([10, 5, 2]);
+  });
+
+  it('向きを替えると方位が向きの方位になり(南 270・東 0・西 180)、距離は保つ', () => {
+    const { pane } = harness();
+    pane.setState(DEFAULT_PANE_VIEW, 'north');
+    const d = orbitOf(pane).distance;
+    pane.setState(DEFAULT_PANE_VIEW, 'south');
+    expect(orbitOf(pane).yaw).toBe(270);
+    expect(orbitOf(pane).distance).toBeCloseTo(d, 9);
+    pane.setState(DEFAULT_PANE_VIEW, 'east');
+    expect(orbitOf(pane).yaw).toBe(0);
+    pane.setState(DEFAULT_PANE_VIEW, 'west');
+    expect(orbitOf(pane).yaw).toBe(180);
+  });
+
+  it('サイトの箱がまだ無ければ視点を置かず、届いた後の syncSize で収める。syncSize は透視の aspect をペインに合わせる', () => {
+    const h = harness({ bounds: null });
+    h.pane.setState(DEFAULT_PANE_VIEW, 'north');
+    expect(h.pane.cloudCamera).toBeNull();
+    expect(h.pane.lodView(300, null)).toBeNull();
+    h.setBounds(SITE);
+    h.pane.syncSize();
+    expect(orbitOf(h.pane).target).toEqual([10, 5, 2]);
+    expect(h.pane.camera.aspect).toBe(2);
+    expect(h.changed).toHaveBeenCalled();
+  });
+
+  it('トップの固定は真下を向く一人称、ボトムは真上を向く一人称', () => {
+    const { pane } = harness();
+    pane.setState({ ...DEFAULT_PANE_VIEW, viewLock: 'top' }, 'north');
+    expect(pane.navigator.state?.kind).toBe('firstPerson');
+    expect(pane.cloudCamera?.pitch).toBe(-89.9);
+    expect(pane.cloudCamera?.position[0]).toBeCloseTo(10, 9);
+    expect(pane.cloudCamera?.position[1]).toBeCloseTo(5, 9);
+    pane.setState({ ...DEFAULT_PANE_VIEW, viewLock: 'bottom' }, 'north');
+    expect(pane.cloudCamera?.pitch).toBe(89.9);
+  });
+});
+
+describe('UT-6533 PaneView.setState の透視・一人称・固定なし', () => {
+  it('UT-6532 の後に透視・一人称・固定なしへ替えると、透視のカメラで一人称・固定なしになり、視点の向きは保つ', () => {
+    const { pane } = harness();
+    pane.setState(DEFAULT_PANE_VIEW, 'north');
+    const yaw = pane.cloudCamera!.yaw;
+    pane.setState(PERSPECTIVE_FREE, 'north');
+    expect(pane.activeCamera).toBe(pane.camera);
+    expect(pane.activeCamera).toBeInstanceOf(PerspectiveCamera);
+    expect(pane.navigator.state?.kind).toBe('firstPerson');
+    expect(pane.navigator.viewLock).toBe('none');
+    expect(pane.cloudCamera?.orthoHeight).toBeUndefined();
+    expect(pane.cloudCamera?.yaw).toBe(yaw);
+    expect(pane.cloudCamera?.pitch).toBe(0);
+  });
+
+  it('固定なしでオービットへ替えると視点を動かさずにオービットになり、平行投影へ戻すと平行投影のカメラになる', () => {
+    const { pane } = harness();
+    pane.setState(PERSPECTIVE_FREE, 'north');
+    const pos = pane.cloudCamera!.position;
+    pane.setState({ ...PERSPECTIVE_FREE, nav: 'orbit' }, 'north');
+    expect(pane.navigator.state?.kind).toBe('orbit');
+    for (let i = 0; i < 3; i++) expect(pane.cloudCamera!.position[i]).toBeCloseTo(pos[i]!, 6);
+    pane.setState({ ...PERSPECTIVE_FREE, nav: 'orbit', projection: 'ortho' }, 'north');
+    expect(pane.activeCamera).toBe(pane.orthoCamera);
+    expect(pane.orthoCamera.top - pane.orthoCamera.bottom).toBeCloseTo(pane.cloudCamera!.orthoHeight!, 6);
+    expect((pane.orthoCamera.right - pane.orthoCamera.left) / (pane.orthoCamera.top - pane.orthoCamera.bottom)).toBeCloseTo(2, 6);
+  });
+});
+
+describe('UT-6534 PaneView.fit と orient', () => {
+  it('固定なし・オービットで orient(top) は仰角 −89.9 にして真', () => {
+    const { pane } = harness();
+    pane.setState({ ...DEFAULT_PANE_VIEW, viewLock: 'none' }, 'north');
+    expect(pane.orient('top')).toBe(true);
+    expect(pane.cloudCamera?.pitch).toBe(-89.9);
+    expect(orbitOf(pane).target).toEqual([10, 5, 2]);
+  });
+
+  it('サイドの固定の間は orient(top) が偽で視点が変わらない', () => {
+    const { pane } = harness();
+    pane.setState(DEFAULT_PANE_VIEW, 'north');
+    const before = pane.cloudCamera;
+    expect(pane.orient('top')).toBe(false);
+    expect(pane.cloudCamera).toBe(before);
+  });
+
+  it('fit はサイトの箱を収め、サイドの固定の間は今の方位と仰角 0 のまま収める距離へ戻す', () => {
+    const { pane } = harness();
+    pane.setState(DEFAULT_PANE_VIEW, 'north');
+    pane.navigator.setOrbit({ ...orbitOf(pane), yaw: 30, distance: 3 }, false);
+    expect(pane.fit()).toBe(true);
+    const o = orbitOf(pane);
+    expect(o.yaw).toBe(30);
+    expect(o.pitch).toBe(0);
+    expect(o.distance).toBeCloseTo(fitView(SITE, 2, o.fov).distance, 6);
+  });
+
+  it('固定なしの一人称の fit はサイトの箱を収める初期の視点、サイトの箱が無ければ偽', () => {
+    const h = harness();
+    h.pane.setState(PERSPECTIVE_FREE, 'north');
+    h.pane.navigator.set({ position: [100, 100, 100], yaw: 0, pitch: 0, fov: 60 });
+    expect(h.pane.fit()).toBe(true);
+    expect(h.pane.cloudCamera?.position).toEqual(fitView(SITE, 2).camera.position);
+    h.setBounds(null);
+    expect(h.pane.fit()).toBe(false);
+  });
+});
+
+describe('UT-6535 PaneView のパノラマの表示', () => {
+  const PANO = { imageId: 7, position: [3, 4, 1.5] as Vec3 };
+
+  it('openPano は撮影位置にカメラを置いてナビゲータを止め、look で方位、zoomFov で画角が変わり(下限 30°。プライマリの PANO_FOV_MIN と同じ)、closePano で点群の一人称へ戻る', () => {
+    const { pane } = harness();
+    pane.setState(PERSPECTIVE_FREE, 'north');
+    pane.openPano(PANO);
+    expect(pane.panoOn).toBe(true);
+    expect(pane.panoId).toBe(7);
+    expect(pane.cloudCamera?.position).toEqual([3, 4, 1.5]);
+    expect(pane.camera.position.toArray()).toEqual([3, 4, 1.5]);
+    expect(pane.activeCamera).toBe(pane.camera);
+    expect(pane.navigator.viewLock).toBe('none');
+    const yaw = pane.cloudCamera!.yaw;
+    pane.look(100, 0, 400);
+    expect(pane.cloudCamera!.yaw).toBeCloseTo((yaw + 25) % 360, 9);
+    expect(pane.cloudCamera?.position).toEqual([3, 4, 1.5]);
+    const fov = pane.cloudCamera!.fov;
+    pane.zoomFov(-300);
+    expect(pane.cloudCamera!.fov).toBeLessThan(fov);
+    pane.zoomFov(-100_000);
+    expect(pane.cloudCamera!.fov).toBe(PANE_PANO_FOV.min);
+    expect(PANE_PANO_FOV.min).toBe(30);
+    pane.closePano();
+    expect(pane.panoOn).toBe(false);
+    expect(pane.panoId).toBeNull();
+    expect(pane.navigator.state?.kind).toBe('firstPerson');
+    expect(pane.cloudCamera?.position).toEqual([3, 4, 1.5]);
+    // 画角は入る前の点群の画角へ戻す。
+    expect(pane.cloudCamera?.fov).toBe(fov);
+  });
+
+  it('パノラマの表示の間は orient を受けず、setState は覚えるだけで閉じたときに当てる(既定の設定ならサイドの固定へ)', () => {
+    const { pane } = harness();
+    pane.setState(PERSPECTIVE_FREE, 'north');
+    pane.openPano(PANO, { yaw: 45, pitch: 10 });
+    expect(pane.cloudCamera?.yaw).toBe(45);
+    expect(pane.cloudCamera?.pitch).toBe(10);
+    expect(pane.orient('top')).toBe(false);
+    pane.setState(DEFAULT_PANE_VIEW, 'east');
+    expect(pane.navigator.viewLock).toBe('none');
+    expect(pane.activeCamera).toBe(pane.camera);
+    pane.closePano();
+    expect(pane.navigator.viewLock).toBe('side');
+    expect(orbitOf(pane).yaw).toBe(0);
+    expect(orbitOf(pane).pitch).toBe(0);
+    expect(pane.activeCamera).toBe(pane.orthoCamera);
+  });
+});
+
+describe('UT-6536 PaneView.lodView', () => {
+  it('点群の表示の間は今のカメラと高さとクロップを返し、パノラマの表示の間は null', () => {
+    const { pane } = harness();
+    pane.setState(DEFAULT_PANE_VIEW, 'north');
+    expect(pane.lodView(300, null)).toEqual({ camera: pane.activeCamera, height: 300, crop: null });
+    expect(pane.lodView(300, null)?.camera).toBe(pane.orthoCamera);
+    expect(pane.lodView(300, undefined)).toEqual({ camera: pane.orthoCamera, height: 300 });
+    pane.openPano({ imageId: 1, position: [1, 1, 1] });
+    expect(pane.lodView(300, null)).toBeNull();
+    pane.closePano();
+    pane.dispose();
+    expect(pane.lodView(300, null)).toBeNull();
+  });
+});

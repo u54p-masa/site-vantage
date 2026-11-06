@@ -389,7 +389,7 @@ cases:
     target: "src/shared/center-layout.ts の readCenterLayout・DEFAULT_PANE_VIEW"
     design_ref: "detailed-design.md §58.16"
     spec_file: site-vantage/test/shared/center-layout.test.ts
-    implemented: false
+    implemented: true
     input: "bottom-right が kind elevation・facing east・crop own の設定、view の projection が other のペイン"
     expected: "bottom-right は kind view3d・view が DEFAULT_PANE_VIEW・facing east・crop own。不正な projection は ortho"
 
@@ -402,7 +402,7 @@ cases:
     target: "src/shared/center-layout.ts の parseCenterLayout・setPaneKind・fixCenterLayout"
     design_ref: "detailed-design.md §58.16"
     spec_file: site-vantage/test/shared/center-layout.test.ts
-    implemented: false
+    implemented: true
     input: "既定、kind elevation のペイン、view の欠けたペイン。既定で bottom-right に map"
     expected: "既定は受け、他は null。bottom-right が map、bottom-left が view3d で view が DEFAULT_PANE_VIEW"
 
@@ -415,7 +415,7 @@ cases:
     target: "src/shared/center-layout.ts の setPaneView・view3dSlots"
     design_ref: "detailed-design.md §58.16"
     spec_file: site-vantage/test/shared/center-layout.test.ts
-    implemented: false
+    implemented: true
     input: "bottom-right に { source: pano }、top-left に { projection: perspective }、bottom-right に今と同じ値"
     expected: "bottom-right の source だけが pano、top-left と同じ値は同じ参照。view3dSlots は既定で [bottom-right]"
 
@@ -428,7 +428,7 @@ cases:
     target: "src/renderer/view/pane-view.ts の setState・setLockCenter・activeCamera"
     design_ref: "detailed-design.md §58.16"
     spec_file: site-vantage/test/renderer/view/pane-view.test.ts
-    implemented: false
+    implemented: true
     input: "サイトの箱 (0,0,0)〜(20,10,4) の PaneView に DEFAULT_PANE_VIEW と facing north、その後 setLockCenter((5, 5, 1))"
     expected: "オービットの仰角 0・方位 90・注視点 (10, 5, 2)、activeCamera が平行投影。中心を移すと注視点が (5, 5, 1) で距離と方位は同じ"
 
@@ -441,7 +441,7 @@ cases:
     target: "src/renderer/view/pane-view.ts の setState"
     design_ref: "detailed-design.md §58.16"
     spec_file: site-vantage/test/renderer/view/pane-view.test.ts
-    implemented: false
+    implemented: true
     input: "UT-6532 の後に { projection: perspective, nav: firstPerson, viewLock: none }"
     expected: "activeCamera が透視、ナビゲータの状態が一人称、viewLock が none"
 
@@ -454,7 +454,7 @@ cases:
     target: "src/renderer/view/pane-view.ts の fit・orient"
     design_ref: "detailed-design.md §58.16"
     spec_file: site-vantage/test/renderer/view/pane-view.test.ts
-    implemented: false
+    implemented: true
     input: "固定なし・オービットで orient(top)、固定サイドで orient(top)"
     expected: "固定なしは仰角 −89.9 で真、サイドの固定の間は偽で視点が変わらない"
 
@@ -467,9 +467,9 @@ cases:
     target: "src/renderer/view/pane-view.ts の openPano・look・zoomFov・closePano"
     design_ref: "detailed-design.md §58.16"
     spec_file: site-vantage/test/renderer/view/pane-view.test.ts
-    implemented: false
-    input: "撮影位置 (3, 4, 1.5) のパノラマを開き、look(100, 0, 400)、zoomFov(−300)、closePano"
-    expected: "開くと camera の位置が撮影位置で panoOn が真、look で方位が変わり、zoomFov で fov が小さくなる(下限 20°)。閉じると panoOn が偽で位置は撮影位置のまま"
+    implemented: true
+    input: "透視・一人称・固定なしの状態で、撮影位置 (3, 4, 1.5) のパノラマを開き、look(100, 0, 400)、zoomFov(−300)、closePano"
+    expected: "開くと camera の位置が撮影位置で panoOn が真、look で方位が変わり、zoomFov で fov が小さくなる(下限 30°。プライマリの PANO_FOV_MIN と同じ)。閉じると panoOn が偽で位置は撮影位置のまま"
 
   - id: UT-6536
     type: blackbox
@@ -480,7 +480,7 @@ cases:
     target: "src/renderer/view/pane-view.ts の lodView"
     design_ref: "detailed-design.md §58.16"
     spec_file: site-vantage/test/renderer/view/pane-view.test.ts
-    implemented: false
+    implemented: true
     input: "点群の表示で lodView(300, null)、パノラマの表示で lodView(300, null)"
     expected: "前者は { camera: activeCamera, height: 300, crop: null }、後者は null"
 

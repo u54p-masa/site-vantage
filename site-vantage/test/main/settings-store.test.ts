@@ -787,7 +787,7 @@ describe('UT-6506 normalizeSettings は center を読み、centerDefault を差�
     const c = normalizeSettings({ center: broken }).center;
     expect(c.ratio).toBe(DEFAULT_CENTER_LAYOUT.ratio);
     expect(c.top.split).toBe(true);
-    expect(c.bottom.right).toEqual({ kind: 'elevation', facing: 'west', crop: 'linked' });
+    expect(c.bottom.right).toEqual({ ...DEFAULT_CENTER_LAYOUT.bottom.right, facing: 'west' });
     expect(c.bottom.left).toEqual(DEFAULT_CENTER_LAYOUT.bottom.left);
   });
   it('UT-6506 c 正しい変更は受けて保存の後に読み直しても同じ、map が 2 つの変更は null', () => {

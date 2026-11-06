@@ -94,7 +94,7 @@ export interface MapPanelSettings {
 }
 
 /** 中央パネルのペインの種類(プライマリビュー・地図・点群の立面。詳細設計 §58.2)。 */
-export const PANE_KINDS = ['view3d', 'map', 'elevation'] as const;
+export const PANE_KINDS = ['view3d', 'map'] as const;
 export type PaneKind = (typeof PANE_KINDS)[number];
 /** 立面の向き(見る向き)。 */
 export const ELEVATION_FACINGS = ['north', 'east', 'south', 'west'] as const;
@@ -103,7 +103,25 @@ export type ElevationFacing = (typeof ELEVATION_FACINGS)[number];
 /** 立面のペインのクロップ(詳細設計 §58.15)。linked はプライマリビューの箱、own はペインだけの箱、off は切り取らない。 */
 export const PANE_CROPS = ['linked', 'own', 'off'] as const;
 export type PaneCrop = (typeof PANE_CROPS)[number];
-export interface PaneSetting { readonly kind: PaneKind; readonly facing: ElevationFacing; readonly crop: PaneCrop }
+/** プライマリ以外の 3D 表示のペインの選択肢(詳細設計 §58.16)。viewLock は view-lock.ts の ViewLock と同じ値。 */
+export const PANE_VIEW_LOCKS = ['none', 'top', 'bottom', 'side'] as const;
+export type PaneViewLock = (typeof PANE_VIEW_LOCKS)[number];
+export const PANE_SOURCES = ['cloud', 'pano'] as const;
+export type PaneSource = (typeof PANE_SOURCES)[number];
+export const PANE_NAVS = ['firstPerson', 'orbit'] as const;
+export type PaneNav = (typeof PANE_NAVS)[number];
+export interface PaneView3dSetting {
+  readonly source: PaneSource;
+  readonly projection: CloudProjection;
+  readonly nav: PaneNav;
+  readonly dollhouse: boolean;
+  readonly viewLock: PaneViewLock;
+  /** ロケーションマーカーを出すか。 */
+  readonly markers: boolean;
+}
+/** 既定の 3D 表示(点群・平行投影・オービット・ドールハウスなし・サイドの固定。今までの立面と同じ見え方)。 */
+export const DEFAULT_PANE_VIEW: PaneView3dSetting = { source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true };
+export interface PaneSetting { readonly kind: PaneKind; readonly facing: ElevationFacing; readonly crop: PaneCrop; readonly view: PaneView3dSetting }
 /** 段(上か下)。split は左右に分けるか、ratio は左の割合。 */
 export interface RowLayout { readonly split: boolean; readonly ratio: number; readonly left: PaneSetting; readonly right: PaneSetting }
 /** 中央パネルの分割レイアウト。split は上下に分けるか、ratio は上の割合。 */

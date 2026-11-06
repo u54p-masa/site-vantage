@@ -156,6 +156,8 @@ describe('parseSettingsPatch', () => {
     }
   });
   it('既定値は機能設計の値', () => {
+    // プライマリ以外の 3D 表示の既定(§58.16)
+    const paneView = { source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true };
     expect(DEFAULT_SETTINGS).toEqual({
       language: null,
       theme: null,
@@ -187,12 +189,12 @@ describe('parseSettingsPatch', () => {
         slabThickness: 0.2,
         objects: { explainWall: 0.03, explainColumn: 0.03, explainPipeRatio: 0.1, explainPipeMin: 0.01, voxel: 0.05, minClusterPoints: 500, contactDistance: 0.05, contactPoints: 50, fillGrid: 0.02, nameRatio: 0.5 },
       },
-      // 中央パネルの分割レイアウト(詳細設計 §58.3)。
+      // 中央パネルの分割レイアウト(詳細設計 §58.3・§58.16)。どのペインも view は既定の 3D 表示。
       center: {
         split: true,
         ratio: 0.6,
-        top: { split: false, ratio: 0.5, left: { kind: 'view3d', facing: 'north', crop: 'linked' }, right: { kind: 'elevation', facing: 'east', crop: 'linked' } },
-        bottom: { split: true, ratio: 0.5, left: { kind: 'map', facing: 'north', crop: 'linked' }, right: { kind: 'elevation', facing: 'north', crop: 'linked' } },
+        top: { split: false, ratio: 0.5, left: { kind: 'view3d', facing: 'north', crop: 'linked', view: paneView }, right: { kind: 'view3d', facing: 'east', crop: 'linked', view: paneView } },
+        bottom: { split: true, ratio: 0.5, left: { kind: 'map', facing: 'north', crop: 'linked', view: paneView }, right: { kind: 'view3d', facing: 'north', crop: 'linked', view: paneView } },
       },
     });
   });

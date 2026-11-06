@@ -1,6 +1,6 @@
 // shared/center-layout.ts(詳細設計 §58.3)。中央パネルの分割レイアウトの既定・読み・検証・操作・表示の大きさ。
 import { describe, expect, it } from 'vitest';
-import type { CenterLayout } from '../../src/shared/bridge-api.ts';
+import { type CenterLayout, DEFAULT_PANE_VIEW } from '../../src/shared/bridge-api.ts';
 import {
   CENTER_RATIO,
   DEFAULT_CENTER_LAYOUT,
@@ -10,7 +10,6 @@ import {
   LEGACY_CENTER_LAYOUT,
   MIN_PANE_PX,
   PANE_SLOTS,
-  elevationSlots,
   fixCenterLayout,
   isPrimary,
   mapShown,
@@ -24,22 +23,26 @@ import {
   setPaneCrop,
   setPaneFacing,
   setPaneKind,
+  setPaneView,
   setRatio,
   setRowSplit,
   splitPx,
+  view3dSlots,
   visibleSlots,
 } from '../../src/shared/center-layout.ts';
 
 const D = DEFAULT_CENTER_LAYOUT;
+const V = DEFAULT_PANE_VIEW;
 const kinds = (l: CenterLayout) => visibleSlots(l).map((s) => [s, paneAt(l, s).kind, paneAt(l, s).facing]);
 
 describe('UT-6500 DEFAULT_CENTER_LAYOUT と LEGACY_CENTER_LAYOUT の並びと比', () => {
-  it('UT-6500 既定は top-left(view3d)・bottom-left(map)・bottom-right(elevation・north)、旧来は top-left・bottom-left だけ。比は 0.6 と 0.66', () => {
-    expect(kinds(D)).toEqual([['top-left', 'view3d', 'north'], ['bottom-left', 'map', 'north'], ['bottom-right', 'elevation', 'north']]);
+  it('UT-6500 既定は top-left(view3d)・bottom-left(map)・bottom-right(view3d・north)、旧来は top-left・bottom-left だけ。比は 0.6 と 0.66', () => {
+    expect(kinds(D)).toEqual([['top-left', 'view3d', 'north'], ['bottom-left', 'map', 'north'], ['bottom-right', 'view3d', 'north']]);
     expect(kinds(LEGACY_CENTER_LAYOUT)).toEqual([['top-left', 'view3d', 'north'], ['bottom-left', 'map', 'north']]);
     expect(D.ratio).toBe(0.6);
     expect(LEGACY_CENTER_LAYOUT.ratio).toBe(0.66);
-    expect(D.top.right).toEqual({ kind: 'elevation', facing: 'east', crop: 'linked' });
+    expect(D.top.right).toEqual({ kind: 'view3d', facing: 'east', crop: 'linked', view: V });
+    expect(PANE_SLOTS.every((s) => JSON.stringify(paneAt(D, s).view) === JSON.stringify(V))).toBe(true);
     expect(LEGACY_CENTER_LAYOUT.top).toEqual(D.top);
     expect([CENTER_RATIO, DEFAULT_CENTER_RATIO, DEFAULT_ROW_RATIO, MIN_PANE_PX, LAYOUT_SPLITTER_PX]).toEqual([{ min: 0.1, max: 0.9 }, 0.6, 0.5, 120, 5]);
     expect(PANE_SLOTS).toEqual(['top-left', 'top-right', 'bottom-left', 'bottom-right']);
@@ -64,32 +67,33 @@ describe('UT-6501 readCenterLayout は壊れた項目だけを fallback の値�
     expect(readCenterLayout({ ...D, bottom: { ...D.bottom, ratio: Number.NaN } }, D).bottom.ratio).toBe(0.5);
     expect(readCenterLayout({ ...D, split: 'yes' }, D).split).toBe(true);
   });
-  it('UT-6501 top.left の map は view3d、知らない種類・向きは fallback の値、2 つ目の map は elevation', () => {
+  it('UT-6501 top.left の map は view3d、知らない種類・向きは fallback の値、2 つ目の map は view3d', () => {
     const l = readCenterLayout({ ...D, top: { ...D.top, left: { kind: 'map', facing: 'south' } } }, D);
-    expect(l.top.left).toEqual({ kind: 'view3d', facing: 'south', crop: 'linked' });
+    expect(l.top.left).toEqual({ kind: 'view3d', facing: 'south', crop: 'linked', view: V });
     expect(l.bottom.left.kind).toBe('map');
     const u = readCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'bogus', facing: 'up' } } }, D);
     expect(u.bottom.right).toEqual(D.bottom.right);
-    // top-right と bottom-left の 2 つの map は、PANE_SLOTS の順で後の bottom-left が elevation になる。
+    // top-right と bottom-left の 2 つの map は、PANE_SLOTS の順で後の bottom-left が view3d(DEFAULT_PANE_VIEW)になる。
     const two = readCenterLayout({ ...D, top: { ...D.top, right: { kind: 'map', facing: 'west' } } }, D);
-    expect(two.top.right).toEqual({ kind: 'map', facing: 'west', crop: 'linked' });
-    expect(two.bottom.left).toEqual({ kind: 'elevation', facing: 'north', crop: 'linked' });
-    // 他の位置の view3d は elevation。
-    expect(fixCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'view3d', facing: 'east', crop: 'linked' } } }).bottom.right).toEqual({ kind: 'elevation', facing: 'east', crop: 'linked' });
+    expect(two.top.right).toEqual({ kind: 'map', facing: 'west', crop: 'linked', view: V });
+    expect(two.bottom.left).toEqual({ kind: 'view3d', facing: 'north', crop: 'linked', view: V });
+    // 他の位置の view3d はそのまま(§58.16)。
+    const other = { ...D, bottom: { ...D.bottom, left: { kind: 'view3d', facing: 'east', crop: 'linked', view: V } } } as const;
+    expect(fixCenterLayout(other)).toBe(other);
     expect(fixCenterLayout(D)).toBe(D);
   });
 });
 
 describe('UT-6502 parseCenterLayout は正しい形だけを受ける', () => {
-  it('UT-6502 既定は同じ値を返し、1 か所ずつ壊した 6 通りはどれも null', () => {
+  it('UT-6502 既定は同じ値を返し、1 か所ずつ壊した 6 通り(view の欠けを含む)はどれも null', () => {
     expect(parseCenterLayout(D)).toEqual(D);
     expect(parseCenterLayout(LEGACY_CENTER_LAYOUT)).toEqual(LEGACY_CENTER_LAYOUT);
     const broken: unknown[] = [
       { ...D, extra: 1 },
       { ...D, ratio: 0.95 },
-      { ...D, top: { ...D.top, left: { kind: 'map', facing: 'north' } } },
-      { ...D, bottom: { ...D.bottom, right: { kind: 'view3d', facing: 'north' } } },
-      { ...D, top: { ...D.top, right: { kind: 'map', facing: 'north' } } },
+      { ...D, top: { ...D.top, left: { kind: 'map', facing: 'north', crop: 'linked', view: V } } },
+      { ...D, bottom: { ...D.bottom, right: { kind: 'view3d', facing: 'north', crop: 'linked' } } },
+      { ...D, top: { ...D.top, right: { kind: 'map', facing: 'north', crop: 'linked', view: V } } },
       { ...D, bottom: { ...D.bottom, split: 1 } },
     ];
     for (const b of broken) expect(parseCenterLayout(b), JSON.stringify(b)).toBeNull();
@@ -97,16 +101,18 @@ describe('UT-6502 parseCenterLayout は正しい形だけを受ける', () => {
   });
 });
 
-describe('UT-6503 setPaneKind は選べない種類を無視し、map を選ぶと他の位置の map を elevation にする', () => {
+describe('UT-6503 setPaneKind は選べない種類を無視し、map を選ぶと他の位置の map を view3d にする', () => {
   it('UT-6503 bottom-right を map・top-left を map・bottom-left を view3d', () => {
     const l = setPaneKind(D, 'bottom-right', 'map');
-    expect(l.bottom.right).toEqual({ kind: 'map', facing: 'north', crop: 'linked' });
-    expect(l.bottom.left).toEqual({ kind: 'elevation', facing: 'north', crop: 'linked' });
+    expect(l.bottom.right).toEqual({ kind: 'map', facing: 'north', crop: 'linked', view: V });
+    expect(l.bottom.left).toEqual({ kind: 'view3d', facing: 'north', crop: 'linked', view: V });
     expect(setPaneKind(D, 'top-left', 'map')).toBe(D);
-    expect(setPaneKind(D, 'bottom-left', 'view3d')).toBe(D);
+    expect(setPaneKind(D, 'top-left', 'view3d')).toBe(D);
+    expect(setPaneKind(D, 'bottom-right', 'view3d')).toBe(D);
     expect(setPaneKind(D, 'bottom-left', 'map')).toBe(D);
+    expect(setPaneKind(D, 'bottom-left', 'view3d').bottom.left).toEqual({ kind: 'view3d', facing: 'north', crop: 'linked', view: V });
     expect(paneChoices('top-left')).toEqual(['view3d']);
-    for (const s of ['top-right', 'bottom-left', 'bottom-right'] as const) expect(paneChoices(s)).toEqual(['map', 'elevation']);
+    for (const s of ['top-right', 'bottom-left', 'bottom-right'] as const) expect(paneChoices(s)).toEqual(['map', 'view3d']);
   });
 });
 
@@ -115,18 +121,18 @@ describe('UT-6504 setRowSplit・setCenterSplit・setPaneFacing・setRatio・rese
     const noBottom = setRowSplit(D, 'bottom', false);
     expect(visibleSlots(noBottom)).not.toContain('bottom-right');
     expect(mapShown(noBottom)).toBe(true);
-    expect(elevationSlots(noBottom)).toEqual([]);
-    expect(elevationSlots(D)).toEqual(['bottom-right']);
+    expect(view3dSlots(noBottom)).toEqual([]);
+    expect(view3dSlots(D)).toEqual(['bottom-right']);
     const single = setCenterSplit(D, false);
     expect(mapShown(single)).toBe(false);
-    expect(elevationSlots(single)).toEqual([]);
+    expect(view3dSlots(single)).toEqual([]);
     expect(visibleSlots(setRowSplit(D, 'top', true))).toContain('top-right');
     expect(setRowSplit(D, 'bottom', true)).toBe(D);
     expect(setCenterSplit(D, true)).toBe(D);
   });
   it('UT-6504 向き・比', () => {
     const f = setPaneFacing(D, 'bottom-right', 'east');
-    expect(f.bottom.right).toEqual({ kind: 'elevation', facing: 'east', crop: 'linked' });
+    expect(f.bottom.right).toEqual({ kind: 'view3d', facing: 'east', crop: 'linked', view: V });
     expect(f.bottom.left).toBe(D.bottom.left);
     expect(setPaneFacing(D, 'bottom-right', 'north')).toBe(D);
     expect(setRatio(D, 'center', 0.95).ratio).toBe(0.9);
@@ -157,20 +163,20 @@ describe('UT-6520 readCenterLayout・parseCenterLayout・setPaneCrop の crop(§
   it('UT-6520 読みは欠けた・知らない crop を fallback の値(既定 linked)、検証は null、setPaneCrop はプライマリビューを替えない', () => {
     expect(PANE_SLOTS.every((s) => paneAt(D, s).crop === 'linked')).toBe(true);
     expect(PANE_SLOTS.every((s) => paneAt(LEGACY_CENTER_LAYOUT, s).crop === 'linked')).toBe(true);
-    const missing = readCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'elevation', facing: 'west' } } }, D);
-    expect(missing.bottom.right).toEqual({ kind: 'elevation', facing: 'west', crop: 'linked' });
-    const unknown = readCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'elevation', facing: 'north', crop: 'other' } } }, D);
+    const missing = readCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'view3d', facing: 'west' } } }, D);
+    expect(missing.bottom.right).toEqual({ kind: 'view3d', facing: 'west', crop: 'linked', view: V });
+    const unknown = readCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'view3d', facing: 'north', crop: 'other' } } }, D);
     expect(unknown.bottom.right).toBe(D.bottom.right);
-    const own = readCenterLayout({ ...D, top: { ...D.top, right: { kind: 'elevation', facing: 'east', crop: 'own' } } }, D);
+    const own = readCenterLayout({ ...D, top: { ...D.top, right: { kind: 'view3d', facing: 'east', crop: 'own' } } }, D);
     expect(own.top.right.crop).toBe('own');
     // fallback の crop が使われる
     const fb = setPaneCrop(D, 'bottom-right', 'off');
-    expect(readCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'elevation', facing: 'north' } } }, fb).bottom.right.crop).toBe('off');
-    expect(parseCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'elevation', facing: 'north' } } })).toBeNull();
-    expect(parseCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'elevation', facing: 'north', crop: 'other' } } })).toBeNull();
+    expect(readCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'view3d', facing: 'north' } } }, fb).bottom.right.crop).toBe('off');
+    expect(parseCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'view3d', facing: 'north', view: V } } })).toBeNull();
+    expect(parseCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'view3d', facing: 'north', crop: 'other', view: V } } })).toBeNull();
     const ownL = setPaneCrop(D, 'bottom-right', 'own');
     expect(parseCenterLayout(ownL)).toEqual(ownL);
-    expect(ownL.bottom.right).toEqual({ kind: 'elevation', facing: 'north', crop: 'own' });
+    expect(ownL.bottom.right).toEqual({ kind: 'view3d', facing: 'north', crop: 'own', view: V });
     expect(ownL.bottom.left).toBe(D.bottom.left);
     expect(ownL.top).toBe(D.top);
     expect(setPaneCrop(D, 'top-left', 'off')).toBe(D);
@@ -178,5 +184,76 @@ describe('UT-6520 readCenterLayout・parseCenterLayout・setPaneCrop の crop(§
     // 種類・向きを替えても crop は保つ
     expect(setPaneFacing(ownL, 'bottom-right', 'east').bottom.right.crop).toBe('own');
     expect(setPaneKind(ownL, 'bottom-right', 'map').bottom.right.crop).toBe('own');
+  });
+});
+
+describe('UT-6529 readCenterLayout は前の版の elevation を既定の 3D 表示へ写し、view の欠けた・不正な項目を既定にする(§58.16)', () => {
+  it('UT-6529 elevation・east・own は view3d・DEFAULT_PANE_VIEW・east・own、不正な projection は ortho', () => {
+    expect(V).toEqual({ source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true });
+    const old = readCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'elevation', facing: 'east', crop: 'own', view: { ...V, source: 'pano' } } } }, D);
+    expect(old.bottom.right).toEqual({ kind: 'view3d', facing: 'east', crop: 'own', view: V });
+    // view を持たない前の版の並び(top-right も elevation)
+    const prev = readCenterLayout({ split: true, ratio: 0.6, top: { split: true, ratio: 0.5, left: { kind: 'view3d', facing: 'north', crop: 'linked' }, right: { kind: 'elevation', facing: 'west', crop: 'off' } }, bottom: { split: true, ratio: 0.5, left: { kind: 'map', facing: 'north', crop: 'linked' }, right: { kind: 'elevation', facing: 'north', crop: 'linked' } } }, D);
+    expect(prev.top.right).toEqual({ kind: 'view3d', facing: 'west', crop: 'off', view: V });
+    expect(prev.bottom.right).toEqual({ kind: 'view3d', facing: 'north', crop: 'linked', view: V });
+    expect(parseCenterLayout(prev)).toEqual(prev);
+    // 不正な項目だけを fallback の値に、正しい項目は保つ
+    const bad = readCenterLayout({ ...D, bottom: { ...D.bottom, right: { ...D.bottom.right, view: { ...V, projection: 'other', nav: 'firstPerson', markers: 'yes' } } } }, D);
+    expect(bad.bottom.right.view).toEqual({ ...V, nav: 'firstPerson' });
+    // fallback の view が使われる
+    const fb = setPaneView(D, 'bottom-right', { source: 'pano', dollhouse: true });
+    expect(readCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'view3d', facing: 'north', crop: 'linked', view: { source: 'x' } } } }, fb).bottom.right.view).toEqual({ ...V, source: 'pano', dollhouse: true });
+    expect(readCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'view3d', facing: 'north', crop: 'linked', view: 'x' } } }, D).bottom.right).toBe(D.bottom.right);
+  });
+});
+
+describe('UT-6530 parseCenterLayout は view を厳しく確かめ elevation を拒む。setPaneKind で map を選ぶと前の map が DEFAULT_PANE_VIEW の view3d になる(§58.16)', () => {
+  it('UT-6530 既定は受け、elevation・view の欠け・view の不正・view の知らないキーは null', () => {
+    expect(parseCenterLayout(D)).toEqual(D);
+    const r = D.bottom.right;
+    const broken: unknown[] = [
+      { ...D, bottom: { ...D.bottom, right: { ...r, kind: 'elevation' } } },
+      { ...D, bottom: { ...D.bottom, right: { kind: r.kind, facing: r.facing, crop: r.crop } } },
+      { ...D, bottom: { ...D.bottom, right: { ...r, view: { ...V, projection: 'other' } } } },
+      { ...D, bottom: { ...D.bottom, right: { ...r, view: { ...V, extra: 1 } } } },
+      { ...D, bottom: { ...D.bottom, right: { ...r, view: { source: 'cloud' } } } },
+      { ...D, bottom: { ...D.bottom, right: { ...r, view: { ...V, dollhouse: 1 } } } },
+    ];
+    for (const b of broken) expect(parseCenterLayout(b), JSON.stringify(b)).toBeNull();
+    // プライマリ以外の view3d は受ける
+    const many = setPaneKind(setRowSplit(D, 'top', true), 'bottom-left', 'view3d');
+    expect(parseCenterLayout(many)).toEqual(many);
+  });
+  it('UT-6530 bottom-right を map にすると bottom-left が DEFAULT_PANE_VIEW の view3d(向きとクロップは保つ)', () => {
+    const pre = setPaneCrop(setPaneFacing(D, 'bottom-left', 'south'), 'bottom-left', 'own');
+    const l = setPaneKind(setPaneView(pre, 'bottom-right', { source: 'pano' }), 'bottom-right', 'map');
+    expect(l.bottom.right.kind).toBe('map');
+    expect(l.bottom.left).toEqual({ kind: 'view3d', facing: 'south', crop: 'own', view: V });
+    // view3d へ戻すと view は DEFAULT_PANE_VIEW
+    expect(setPaneKind(l, 'bottom-right', 'view3d').bottom.right.view).toEqual(V);
+    // fixCenterLayout の 2 つ目以降の map も同じ
+    const two = { ...D, top: { ...D.top, right: { ...D.top.right, kind: 'map' } } } as const;
+    expect(fixCenterLayout(two).bottom.left).toEqual({ kind: 'view3d', facing: 'north', crop: 'linked', view: V });
+  });
+});
+
+describe('UT-6531 setPaneView はプライマリ以外のペインの view の項目だけを替え、プライマリと同じ値では同じ参照を返す(§58.16)', () => {
+  it('UT-6531 bottom-right の source だけが pano、top-left と同じ値は同じ参照、view3dSlots は既定で [bottom-right]', () => {
+    const l = setPaneView(D, 'bottom-right', { source: 'pano' });
+    expect(l.bottom.right).toEqual({ kind: 'view3d', facing: 'north', crop: 'linked', view: { ...V, source: 'pano' } });
+    expect(l.bottom.left).toBe(D.bottom.left);
+    expect(l.top).toBe(D.top);
+    expect(parseCenterLayout(l)).toEqual(l);
+    expect(setPaneView(D, 'top-left', { projection: 'perspective' })).toBe(D);
+    expect(setPaneView(D, 'bottom-right', { ...V })).toBe(D);
+    expect(setPaneView(l, 'bottom-right', { source: 'pano' })).toBe(l);
+    // 不正な値は無視する
+    expect(setPaneView(D, 'bottom-right', { viewLock: 'diagonal' } as never)).toBe(D);
+    // 向き・クロップを替えても view は保つ
+    expect(setPaneFacing(l, 'bottom-right', 'west').bottom.right.view.source).toBe('pano');
+    expect(setPaneCrop(l, 'bottom-right', 'off').bottom.right.view.source).toBe('pano');
+    expect(view3dSlots(D)).toEqual(['bottom-right']);
+    expect(view3dSlots(setRowSplit(D, 'top', true))).toEqual(['top-right', 'bottom-right']);
+    expect(view3dSlots(setPaneKind(D, 'bottom-right', 'map'))).toEqual(['bottom-left']);
   });
 });
