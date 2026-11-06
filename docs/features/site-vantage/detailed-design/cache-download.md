@@ -30,7 +30,7 @@
 | `src/main/cache/pin-ledger.ts` | 変更 | `PinRecord.skippedItems`・`skipLog`(§49.9・§49.10) |
 | `src/main/cache/skip-log.ts` | 新規 | ログの組み立て・マスク・パス・書き込み・間引き(§49.10) |
 | `src/main/cache/cache-service.ts`・`src/main/ipc.ts`・`src/main/main.ts`・`src/shared/bridge-api.ts`・`src/preload/preload.ts` | 変更 | `CacheServiceDeps.logDir`、`CacheService.skipLogPath`、チャネル `cacheOpenLog`(`cache:open-log`)、`Backend.cacheOpenLog`、`BackendDeps.openPath`・`showItemInFolder`(§49.10) |
-| `src/renderer/app/info-rows.ts`・`info-subpanel.ts`・`site-list.ts`、`src/renderer/services/cache.service.ts` | 変更 | `skippedItemText`・`skippedListText`・`skippedFirstText`、`InfoRow.title`、行のツールチップ、`DownloadAction` の `log`・`CacheService.openLog`(§49.9・§49.10) |
+| `src/renderer/app/info-rows.ts`・`info-subpanel.ts`・`site-list.ts`・`cache-panel.ts`、`src/renderer/services/cache.service.ts` | 変更 | `cache-panel.ts` は `pinActions` の `log`(終わった状態で `hasSkipLog`)・`pinStatusTitle`(状態の文言の title)・`act` の `openLog`(§49.13・§49.14)。`skippedItemText`・`skippedListText`・`skippedFirstText`、`InfoRow.title`、行のツールチップ、`DownloadAction` の `log`・`CacheService.openLog`(§49.9・§49.10) |
 | `e2e/fake-ivion/server.ts` | 変更 | `FakeIvion.setPoiIconRefs`(§49.9) |
 
 ### 49.2. 共有の型と純関数(`cache-api.ts`)
@@ -199,7 +199,7 @@ PIN の仕事(`pin-job.ts`):
 |---|---|
 | `collect` の `skip(kind, ref, reason, error?)` | `skipped` を足し、`skippedItems` が 50 件未満なら `{ kind, ref: skipRefText(表示の参照), reason }` を足す。表示の参照は、`pano`・`map` はファイル名だけ(storage の接頭辞を出さない)、他は `ref`。ログの跡(§49.10)も足す |
 | 飛ばす所と理由 | データセット: `openForPin` の `invalid`・`unsupported`・`notFound` はその種別、版が無い・点群の層が無いは `unsupported`、階層の走査の `invalid` は `invalid`(参照はデータセットの ID)。グリッドマップの形の違うパスは `map`・`unsafe`。パノラマ写真: 一覧に無いデータセットは `outside`、形の違うパスは `unsafe`、probe の `notFound` は `notFound`。カラーの地図の probe の `notFound` は `map`・`notFound`。アイコン: `probeIcon` の `forbidden`・`notFound`・`invalid` はその種別、`probeIcon` が返した `outside`・`unsafe` はその理由、`data` は数えない |
-| `fetchAll` | 完了にするときに `pin.skipped` と `pin.skippedItems` を置く |
+| `fetchAll`・`runPinJob` の差分の確認 | 完了にするとき(確認では確認を終えたとき)に `pin.skipped` と `pin.skippedItems` を置く |
 | `PinJobResult` | `{ skipped, skippedItems }` |
 | `PinRecord.skippedItems` | 台帳に書く。古い行と形の違う値は空、項目は `isPinSkippedItem` で検め 50 件までにする |
 
@@ -230,7 +230,7 @@ PIN の仕事とサービス:
 | `PinSource.iconTrace?(ref)` | `{ url, status?, headers? }`。`SiteSession` は `iconTarget` から解いた URL(`instance` は `baseUrl/パス`、`cdn` はその URL、`outside` は解いた URL、他は null)と、`probeIcon` が最後に失敗した応答の状態と見出し |
 | `PinSource.instanceUrl?` | `SiteSession` はインスタンスの URL |
 | `PinJobContext.writeLog?(input)` | `CacheService` が `logDir` を持つときだけ `writeSkipLog(logDir, pin.instanceId, input)` を渡す |
-| `runPinJob` | 始めに `startedAt = now()`。取得(`fetch`)を終えて完了になったら、`skipped` が 1 以上ならログを書いてパスを `pin.skipLog` に置き、0 なら `pin.skipLog` を null にする。取得が中断したら、それまでの跡と `failure`(`{ reason, error: errorText(例外) }`)を書いて `pin.skipLog` に置く。差分の確認(`check`)では書かず `skipLog` を変えない。`writeLog` の失敗は結果を変えない |
+| `runPinJob` | 始めに `startedAt = now()`。取得(`fetch`)を終えて完了になったら、`skipped` が 1 以上ならログを書いてパスを `pin.skipLog` に置き、0 なら `pin.skipLog` を null にする。取得が中断したら、それまでの跡と `failure`(`{ reason, error: errorText(例外) }`)を書いて `pin.skipLog` に置く。差分の確認(`check`)でも同じ規則で書く(状態は `checked`。`pin.skipped`・`pin.skippedItems` も置き直すので、確認だけで「取得できず」の件数と理由が今の値になる。2026-11-06)。`writeLog` の失敗は結果を変えない |
 | `PinRecord.skipLog` | 台帳に書く。空でない 4096 字までの文字列のほかは null |
 | `PinView.hasSkipLog` | `skipLog !== null`。パスはレンダラへ渡さない |
 | `CacheService.skipLogPath(id)` | PIN の `skipLog`。PIN が無い・null なら `notFound` |

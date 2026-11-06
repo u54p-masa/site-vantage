@@ -7,11 +7,13 @@ import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
+import { skippedListText } from './info-rows.ts';
 
-export type PinAction = 'cancel' | 'unpin' | 'resume' | 'check' | 'refetch';
+export type PinAction = 'cancel' | 'unpin' | 'resume' | 'check' | 'refetch' | 'log';
 
-/** 状態ごとの操作(機能設計 §7.10 の表)。容量不足の「<側>の上限を <選択肢> にする」は足りない側ごとに本文の中に置く。 */
-export function pinActions(pin: Pick<PinView, 'state'>): readonly PinAction[] {
+/** 状態ごとの操作(機能設計 §7.10 の表)。容量不足の「<側>の上限を <選択肢> にする」は足りない側ごとに本文の中に置く。終わった状態でログがあれば末尾に「取得できなかった記録を開く」(§49.14)。 */
+export function pinActions(pin: Pick<PinView, 'state'> & { readonly hasSkipLog?: boolean }): readonly PinAction[] {
+  const log: readonly PinAction[] = pin.hasSkipLog === true ? ['log'] : [];
   switch (pin.state) {
     case 'queued':
     case 'estimating':
@@ -20,13 +22,19 @@ export function pinActions(pin: Pick<PinView, 'state'>): readonly PinAction[] {
     case 'checking':
       return ['cancel'];
     case 'done':
-      return ['check', 'unpin'];
+      return ['check', 'unpin', ...log];
     case 'diff':
-      return ['refetch', 'check', 'unpin'];
+      return ['refetch', 'check', 'unpin', ...log];
     case 'stopped':
     case 'shortage':
-      return ['resume', 'unpin'];
+      return ['resume', 'unpin', ...log];
   }
+}
+
+/** 行の状態の文言のツールチップ: 飛ばした件があればその一覧(info-rows.ts の skippedListText)、無ければ null(機能設計 §49.13)。 */
+export function pinStatusTitle(t: Translate, pin: Pick<PinView, 'skipped' | 'skippedItems'>): string | null {
+  const list = pin.skipped > 0 ? skippedListText(t, pin) : '';
+  return list === '' ? null : list;
 }
 
 /** ログインしてオンラインのときだけ押せる操作。 */
@@ -235,7 +243,7 @@ export class PinRequest {
             @if (p.state === 'fetching') {
               <div class="progress" aria-hidden="true"><span [style.width.%]="percent(p)"></span></div>
             }
-            <div class="status" data-testid="pin-status" [class.warn]="p.state === 'diff'" [class.danger]="p.state === 'shortage'">{{ statusText(p) }}</div>
+            <div class="status" data-testid="pin-status" [class.warn]="p.state === 'diff'" [class.danger]="p.state === 'shortage'" [attr.title]="statusTitle(p)">{{ statusText(p) }}</div>
             @for (s of shortages(p); track s.side) {
               <div class="danger shortage-side">{{ shortageBody(s.side, s.shortage) }}</div>
               @if (s.shortage.recommendedGb !== null) {
@@ -437,6 +445,9 @@ export class CachePanel {
         return;
       case 'check':
         void this.cache.check(pin.id);
+        return;
+      case 'log':
+        void this.cache.openLog(pin.id);
     }
   }
 
@@ -446,6 +457,10 @@ export class CachePanel {
 
   protected statusText(pin: PinView): string {
     return pinStatusText(this.#t, pin);
+  }
+
+  protected statusTitle(pin: PinView): string | null {
+    return pinStatusTitle(this.#t, pin);
   }
 
   readonly #t: Translate = (key, params) => this.i18n.t(key, params);

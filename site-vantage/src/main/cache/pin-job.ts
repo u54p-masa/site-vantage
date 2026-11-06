@@ -497,6 +497,10 @@ export async function runPinJob(ctx: PinJobContext): Promise<PinJobResult> {
       pin.checkFrom = null;
       pin.checkedAt = ctx.now();
       pin.reason = null;
+      // 差分の確認でも飛ばした件と理由を置き直し、飛ばしがあればログを書く(取得と同じ規則。詳細設計 §49.10)。
+      pin.skipped = current.skipped;
+      pin.skippedItems = current.skippedItems;
+      pin.skipLog = current.skipped > 0 ? await saveLog(ctx, startedAt, 'checked', current.skipped, traces) : null;
       ctx.changed();
       return { skipped: current.skipped, skippedItems: current.skippedItems };
     }
@@ -521,7 +525,7 @@ export async function runPinJob(ctx: PinJobContext): Promise<PinJobResult> {
 }
 
 /** ログを書く(writeLog が無ければ null。書けなくても仕事の結果は変えない)。 */
-async function saveLog(ctx: PinJobContext, startedAt: number, state: 'done' | 'stopped', skipped: number, traces: readonly SkipTrace[], failure?: SkipLogInput['failure']): Promise<string | null> {
+async function saveLog(ctx: PinJobContext, startedAt: number, state: SkipLogInput['state'], skipped: number, traces: readonly SkipTrace[], failure?: SkipLogInput['failure']): Promise<string | null> {
   if (ctx.writeLog === undefined) return null;
   try {
     return await ctx.writeLog({ startedAt, endedAt: ctx.now(), instanceUrl: ctx.source.instanceUrl ?? '', siteId: ctx.pin.siteId, siteName: ctx.pin.site.name, state, skipped, traces, ...(failure === undefined ? {} : { failure }) });

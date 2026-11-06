@@ -348,7 +348,8 @@
       "unpin": "Remove download",
       "resume": "Resume",
       "check": "Check for changes",
-      "refetch": "Refetch"
+      "refetch": "Refetch",
+      "log": "Open the log of unavailable items"
     },
     "side": {
       "cloud": "Point cloud",

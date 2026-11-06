@@ -856,7 +856,7 @@ describe('UT-6147 飛ばした資源は種類・クエリを除いた参照・�
   });
 });
 
-describe('UT-6153 取得で飛ばしがあれば、終わりに詳細なログを 1 回分書いてパスを PIN に置き、中断でも理由と例外を書き、飛ばしが無ければ前のログを指さない', () => {
+describe('UT-6153 取得で飛ばしがあれば、終わりに詳細なログを 1 回分書いてパスを PIN に置き、中断でも理由と例外を書き、飛ばしが無ければ前のログを指さず、差分の確認でも同じ規則で書く', () => {
   type Written = Parameters<NonNullable<PinJobContext['writeLog']>>[0];
   const withLog = (ctx: PinJobContext, written: Written[], path: string | null = '/logs/a.json'): PinJobContext => ({ ...ctx, writeLog: async (input) => (written.push(input), path) });
   it('a. 飛ばしのある完了: アイコンの出どころ・解いた URL・状態・見出し・例外を件ごとに渡し、パスを skipLog に置く', async () => {
@@ -884,7 +884,7 @@ describe('UT-6153 取得で飛ばしがあれば、終わりに詳細なログ�
       { kind: 'icon', from: ['poiType', 'poi'], ref: 'img/poi_custom/missing.png', url: 'https://x.example/iv/img/poi_custom/missing.png', reason: 'notFound', status: 404, headers, error: 'notFound 404' },
     ]);
   });
-  it('b. 中断: それまでの件と理由・例外を書く。c. 飛ばしの無い完了: 書かず skipLog を null に戻す。d. 確認では書かない', async () => {
+  it('b. 中断: それまでの件と理由・例外を書く。c. 飛ばしの無い完了: 書かず skipLog を null に戻す。d. 確認でも同じ規則で書く', async () => {
     const s = await caches();
     const src = fakeSource([{ id: 1, cloud: singleChunkLayer([4]) }]);
     src.state.apis.poi_types = enc(JSON.stringify([{ icon: 'https://icons.example/a.png' }, { icon: 'poi/image/1/b.png' }]));
@@ -910,8 +910,12 @@ describe('UT-6153 取得で飛ばしがあれば、終わりに詳細なログ�
     pin.skipLog = '/logs/old.json';
     src.state.apis.poi_types = enc(JSON.stringify([{ icon: 'https://icons.example/a.png' }]));
     const checked: Written[] = [];
-    await runPinJob(withLog({ ...context(pin, src.source, jobCaches(s)).ctx, mode: 'check' }, checked));
-    expect(checked).toEqual([]);
-    expect(pin.skipLog).toBe('/logs/old.json');
+    await runPinJob(withLog({ ...context(pin, src.source, jobCaches(s)).ctx, mode: 'check' }, checked, '/logs/c.json'));
+    expect(checked).toHaveLength(1);
+    expect(checked[0]).toMatchObject({ state: 'checked', skipped: 1 });
+    expect(checked[0]!.traces.map((t) => t.ref)).toEqual(['https://icons.example/a.png']);
+    expect(pin.skipLog).toBe('/logs/c.json');
+    expect(pin.skipped).toBe(1);
+    expect(pin.skippedItems).toEqual([{ kind: 'icon', ref: 'https://icons.example/a.png', reason: 'outside' }]);
   });
 });

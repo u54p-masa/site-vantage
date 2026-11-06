@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../../../src/shared/bridge-api.ts';
 import type { CacheKindView, PinState, PinView } from '../../../src/shared/cache-api.ts';
 import { err, ok } from '../../../src/shared/result.ts';
-import { PinRequest, applyRecommendedLimit, pinProgressText, pinSizeLine, canClearKind, canPinSite, isActionEnabled, pinActions, pinNote, pinSizeText, pinStatusText, shortageSides, shortageText, usageText } from '../../../src/renderer/app/cache-panel.ts';
+import { PinRequest, applyRecommendedLimit, pinProgressText, pinSizeLine, canClearKind, canPinSite, isActionEnabled, pinActions, pinNote, pinSizeText, pinStatusText, pinStatusTitle, shortageSides, shortageText, usageText } from '../../../src/renderer/app/cache-panel.ts';
 import type { CacheService } from '../../../src/renderer/services/cache.service.ts';
 import { sortPins } from '../../../src/renderer/services/cache.service.ts';
 import type { SettingsService } from '../../../src/renderer/services/settings.service.ts';
@@ -96,6 +96,11 @@ describe('UT-564 PIN の行の操作は状態とログインと接続で決ま�
       expect(pinActions(p), state).toEqual(actions);
       for (const a of pinActions(p)) expect(isActionEnabled(p, a), `${state} ${a}`).toBe(true);
       expect(pinNote(p)).toBeNull();
+      // 終わった状態でログがあれば末尾に「取得できなかった記録を開く」(§49.14)。進行中には出さない。
+      const ended = ['done', 'diff', 'stopped', 'shortage'].includes(state);
+      const withLog = pin({ state: state as PinState, hasSkipLog: true });
+      expect(pinActions(withLog), `${state} log`).toEqual(ended ? [...actions, 'log'] : actions);
+      if (ended) expect(isActionEnabled(pin({ state: state as PinState, hasSkipLog: true, loggedIn: false, offline: true }), 'log')).toBe(true);
     }
     expect(pinSizeText(t, pin({ estimateBytes: { cloud: 310_000_000, pano: 210_000_000 } }))).toBe('cache.sizes{"cloud":"0.31","pano":"0.21"}');
     expect(SRC).toContain(`i18n.t(p.includePois ? 'cache.poisYes' : 'cache.poisNo')`);
@@ -197,6 +202,16 @@ describe('UT-6145 完了の行の文言は飛ばした件数があれば「n 件
   it('a. 完了で skipped 34 は件数を添える、0 は添えない', () => {
     expect(pinStatusText(t, pin({ state: 'done', checkedAt: null, skipped: 34 }))).toBe('cache.state.donecache.state.skipped{"count":34}');
     expect(pinStatusText(t, pin({ state: 'done', checkedAt: null, skipped: 0 }))).toBe('cache.state.done');
+  });
+  it('c. 文言のツールチップは飛ばした件の一覧、件が無ければ null。テンプレートは状態の title と pin-log のボタンを持つ', () => {
+    const items = [{ kind: 'icon', ref: 'img/poi_navvis/a.png', reason: 'notFound' }] as const;
+    expect(pinStatusTitle(t, pin({ state: 'done', skipped: 1, skippedItems: [...items] }))).toBe('cache.skip.item{"kind":"cache.skip.kind.icon","ref":"img/poi_navvis/a.png","reason":"cache.skip.reason.notFound"}');
+    expect(pinStatusTitle(t, pin({ state: 'done', skipped: 0, skippedItems: [] }))).toBeNull();
+    expect(SRC).toContain('[attr.title]="statusTitle(p)"');
+    expect(SRC).toContain("case 'log':");
+    const read = (lang: string) => JSON.parse(readFileSync(join(process.cwd(), `src/renderer/i18n/${lang}.json`), 'utf8')) as { cache: { action: Record<string, string> } };
+    expect(read('ja').cache.action['log']).toBe('取得できなかった記録を開く');
+    expect(read('en').cache.action['log']).toBe('Open the log of unavailable items');
   });
   it('b. 辞書の cache.state.skipped', () => {
     const read = (lang: string) => JSON.parse(readFileSync(join(process.cwd(), `src/renderer/i18n/${lang}.json`), 'utf8')) as { cache: { state: Record<string, string> } };

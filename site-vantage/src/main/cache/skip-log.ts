@@ -49,7 +49,7 @@ export interface SkipLogInput {
   readonly siteId: number;
   readonly siteName: string;
   /** 終わりの状態(done は飛ばしがあった完了、stopped は中断)。 */
-  readonly state: 'done' | 'stopped';
+  readonly state: 'done' | 'stopped' | 'checked';
   readonly skipped: number;
   readonly traces: readonly SkipTrace[];
   /** 中断の理由と例外(stopped のとき)。 */

@@ -239,7 +239,7 @@ cases:
 
   - id: UT-6145
     type: blackbox
-    title: "完了の行の文言は飛ばした件数があれば「n 件取得できず」を添え、辞書は ja / en の両方に持つ"
+    title: "完了の行の文言は飛ばした件数があれば「n 件取得できず」を添えてツールチップに件の一覧を出し、辞書は ja / en の両方に持つ"
     origin: agent
     status: active
     priority: normal
@@ -247,8 +247,8 @@ cases:
     design_ref: "detailed-design.md §49.6"
     spec_file: site-vantage/test/renderer/app/cache-panel.test.ts
     implemented: true
-    input: "完了の行で skipped が 34 と 0 の pinStatusText(キーと引数を出す偽の翻訳)、ja.json・en.json の cache.state.skipped"
-    expected: "34 は cache.state.done の後に cache.state.skipped(count 34)を添え、0 は添えない。ja は「({count} 件取得できず)」、en は「 ({count} not available)」"
+    input: "完了の行で skipped が 34 と 0 の pinStatusText(キーと引数を出す偽の翻訳)、飛ばした件 1 件と 0 件の pinStatusTitle、cache-panel.ts の原文、ja.json・en.json の cache.state.skipped と cache.action.log"
+    expected: "34 は cache.state.done の後に cache.state.skipped(count 34)を添え、0 は添えない。ツールチップは 1 件なら cache.skip.item(種類・参照・理由)、0 件なら null で、原文は状態の [attr.title] と case 'log' を持つ。ja は「({count} 件取得できず)」、en は「 ({count} not available)」、cache.action.log は ja「取得できなかった記録を開く」/ en「Open the log of unavailable items」"
 
   - id: UT-6146
     type: blackbox
@@ -343,7 +343,7 @@ cases:
 
   - id: UT-6153
     type: blackbox
-    title: "取得で飛ばしがあれば、終わりに詳細なログを 1 回分書いてパスを PIN に置き、中断でも理由と例外を書き、飛ばしが無ければ前のログを指さない"
+    title: "取得で飛ばしがあれば、終わりに詳細なログを 1 回分書いてパスを PIN に置き、中断でも理由と例外を書き、飛ばしが無ければ前のログを指さず、差分の確認でも同じ規則で書く"
     origin: agent
     status: active
     priority: high
@@ -351,8 +351,8 @@ cases:
     design_ref: "detailed-design.md §49.10"
     spec_file: site-vantage/test/main/cache/pin-job.test.ts
     implemented: true
-    input: "偽の PinSource(iconTrace と instanceUrl を持つ)と writeLog。a. 種類と POI の両方が指す 404 のアイコン(状態と見出しの跡あり)と種類の外のアイコン b. 外のアイコンと network を投げるアイコン c. b の後に飛ばしの無い取得 d. 前のログを置いた PIN の差分の確認"
-    expected: "a. 完了で writeLog が 1 回、instanceUrl・siteId・state done・skipped 2・終了が開始以後、件は from・url・status・headers・error を持ち、skipLog が戻りのパス b. 中断で state stopped・skipped 1・failure が network、件は外のアイコンだけ、skipLog が戻りのパス c. 書かず skipLog が null d. 書かず skipLog は前のまま"
+    input: "偽の PinSource(iconTrace と instanceUrl を持つ)と writeLog。a. 種類と POI の両方が指す 404 のアイコン(状態と見出しの跡あり)と種類の外のアイコン b. 外のアイコンと network を投げるアイコン c. b の後に飛ばしの無い取得 d. 前のログを置いた PIN の差分の確認(外のアイコン 1 件)"
+    expected: "a. 完了で writeLog が 1 回、instanceUrl・siteId・state done・skipped 2・終了が開始以後、件は from・url・status・headers・error を持ち、skipLog が戻りのパス b. 中断で state stopped・skipped 1・failure が network、件は外のアイコンだけ、skipLog が戻りのパス c. 書かず skipLog が null d. 確認でも書き、state checked・skipped 1、skipLog が戻りのパス、PIN の skipped が 1 で skippedItems が外のアイコン 1 件"
 
   - id: UT-6154
     type: blackbox
