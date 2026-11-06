@@ -187,7 +187,10 @@ test('ドールハウスの見本 外から見ると手前の壁が消えて奥�
   const canvasBox = (await app.testId('view-canvas').boundingBox())!;
   const kindBox = (await app.testId('view-kind-cloud').boundingBox())!;
   const fitBox = (await app.testId('view-fit').boundingBox())!;
-  expect(Math.abs(kindBox.x - canvasBox.x - 8)).toBeLessThanOrEqual(1);
+  // 2026-11-06 の中央パネルのレイアウト(§58)から、帯の左端にはペインのメニュー(≡)が入るので、点群 / パノラマはその右 8 px。
+  const menuBox = (await app.testId('pane-menu-top-left').boundingBox())!;
+  expect(Math.abs(menuBox.x - canvasBox.x - 8)).toBeLessThanOrEqual(1);
+  expect(Math.abs(kindBox.x - (menuBox.x + menuBox.width) - 8)).toBeLessThanOrEqual(1);
   expect(Math.abs(kindBox.y - fitBox.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(canvasBox.x + canvasBox.width - (fitBox.x + fitBox.width) - 8)).toBeLessThanOrEqual(1);
   const group = app.testId('view-cloud-tools');

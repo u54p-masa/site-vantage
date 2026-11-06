@@ -152,6 +152,6 @@ cases:
       - "view-canvas と view-kind-cloud と view-fit の位置(boundingBox)を読む。"
       - "view-cloud-tools の中のボタンのテスト ID の並びと位置、各ボタンの文字・title・aria-label・aria-pressed と中の svg の数を読む。view-fit の文字・title・aria-label・aria-pressed と svg の数を読む。view-mode-normal・view-mode-dollhouse の数を読む。"
     expected:
-      - "view-kind-cloud の左端が view-canvas の左端から 8 px(±1)、上端が view-fit と同じ高さ。view-fit は右端のまま(view-canvas の右端から 8 px ±1)。"
+      - "ペインのメニュー(pane-menu-top-left)の左端が view-canvas の左端から 8 px(±1)、view-kind-cloud の左端がメニューの右端から 8 px(±1)、上端が view-fit と同じ高さ。view-fit は右端のまま(view-canvas の右端から 8 px ±1)。"
       - "組の並びが view-dollhouse-toggle・view-orbit・view-projection・view-crop で、隣との隙間が 1.5 px 以内。どれも文字が空で svg が 1 つ、title と aria-label が同じで空でなく、aria-pressed が true か false。view-dollhouse-toggle の title は `view.dollhouse` の文言(ja「ドールハウス」・en「Dollhouse」)。view-fit は文字が空で svg が 1 つ、aria-pressed が無く、title と aria-label が同じ。view-mode-normal・view-mode-dollhouse は 0 個。"
     cleanup: "§2.6"
