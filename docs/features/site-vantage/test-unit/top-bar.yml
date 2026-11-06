@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(トップバーの利用者名とユーザーメニュー。main の ivion-client.ts の利用者の情報、shared の bridge-api.ts の検証、renderer の user-name.ts の純関数・theme.service.ts の set・top-bar.ts の原文と辞書)。帯は UT-6600〜UT-6649。
+# test-unit.yml の分割パーツ(トップバーの利用者名とユーザーメニュー。main の ivion-client.ts の利用者の情報、shared の bridge-api.ts の検証、renderer の user-name.ts の純関数・theme.service.ts の set・top-bar.ts の原文と辞書。起動直後のロゴ app-logo.ts の原文)。帯は UT-6600〜UT-6649。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: IvionClient は test/main/ivion-fake.ts の fakeFetch で試す。純関数は値を直接渡す。部品はテンプレートの原文と辞書を照合する(詳細設計 §59.5)。
 # 除外: メニューの DOM の開閉・三点リーダーの見え方・外の押下で閉じることは単体試験で数えず、E2E の見本(e2e/top-bar.spec.ts)で見る。
@@ -119,3 +119,16 @@ cases:
     implemented: true
     input: "辞書と ipc.ts の原文"
     expected: "5 つのキーが ja・en の両方に空でない文字列であり、ipc.ts に loadUser: true がある"
+
+  - id: UT-6609
+    type: blackbox
+    title: "起動直後のロゴの原文: app-logo の SVG が同梱のフォントの @font-face と fallback で文字を描き、荒い縁のノイズの seed が固定で、viewport.ts は案内の view-guide の上にだけ置く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/app-logo.ts のテンプレートと styles、src/renderer/app/viewport.ts の案内、angular.json の assets"
+    design_ref: "detailed-design.md §1.4"
+    spec_file: site-vantage/test/renderer/app/app-logo.test.ts
+    implemented: true
+    input: "app-logo.ts・viewport.ts・angular.json の原文と assets/fonts の中身"
+    expected: "app-logo.ts に data-testid=\"app-logo\"・SiteVantage・3D SITE VIEWER・#d7261e・rotate(-4、@font-face の 'SV Logo Anton' と url('/assets/fonts/Anton-Regular.woff2')、fallback の Impact, 'Arial Black', sans-serif。feTurbulence が 2 本で seed が 7 と 11 の固定。assets/fonts に Anton-Regular.woff2(先頭が wOF2)と OFL.txt(SIL Open Font License)があり、angular.json が assets/fonts へ写す。viewport.ts に <sv-logo が 1 回だけあり、view-guide と同じ .splash の中でその前に置かれ、layout-pane-guide の側には無い"

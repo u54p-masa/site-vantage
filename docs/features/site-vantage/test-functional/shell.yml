@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(3 パネルとトップバー、開閉と幅、ja/en、ライト/ダーク、設定の保存。FT-1〜FT-16)。
+# test-functional.yml の分割パーツ(3 パネルとトップバー、開閉と幅、ja/en、ライト/ダーク、設定の保存。FT-1〜FT-16。起動直後のロゴは FT-4200〜FT-4209)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。cleanup はすべて §2.6。
 
@@ -279,4 +279,19 @@ cases:
     expected:
       - "notice-bar が無い。"
       - "左幅 280px、点の上限 800 万点、大きさ 2 px。範囲内の言語 en は効く。"
+    cleanup: "§2.6"
+
+  - id: FT-4200
+    title: 起動直後の 3D 表示に筆書き風のロゴが案内の上に出て、サイトを開くと消える
+    origin: agent
+    status: active
+    priority: normal
+    design_ref: "functional-design.md §2.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に表示名 inst1 で手順 G。"
+    steps:
+      - "サイトを開く前に、app-logo の数と矩形、view-guide の矩形、プライマリビュー(view-canvas の親)の矩形、同梱のフォント SV Logo Anton の読み込みの状態を読む。app-logo だけを撮る。"
+      - "Alpha 現場を開いて落ち着くのを待ち、app-logo と view-guide の数を読む。"
+    expected:
+      - "app-logo が 1 つで見え、幅がプライマリビューの幅の 40〜60 %(かつ 520px 以下)、下端が view-guide の上端より上にある。フォントは loaded。"
+      - "サイトを開くと app-logo と view-guide が 0。"
     cleanup: "§2.6"

@@ -22,6 +22,7 @@ import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
 import { OrientIcon } from './orient-icon.ts';
 import { ViewLockIcon } from './view-lock-icon.ts';
+import { AppLogo } from './app-logo.ts';
 import type { ViewLock } from '../view/view-lock.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
 import { VolumeService } from '../services/volume.service.ts';
@@ -242,7 +243,7 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap, OrientIcon, ViewLockIcon, PaneMenu, Pane3d, NgTemplateOutlet],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap, OrientIcon, ViewLockIcon, AppLogo, PaneMenu, Pane3d, NgTemplateOutlet],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <!-- 中央パネルの分割レイアウト(詳細設計 §58.5)。プライマリビュー(上の段の左)は @if で包まず、WebGL の canvas を作り直さない。 -->
@@ -380,7 +381,10 @@ interface MenuState {
         }
         <sv-status-line />
       } @else {
-        <div class="guide" data-testid="view-guide">{{ i18n.t('view.guide') }}</div>
+        <div class="guide splash">
+          <sv-logo class="splash-logo" />
+          <div data-testid="view-guide">{{ i18n.t('view.guide') }}</div>
+        </div>
       }
       @if (fatal()) {
         <div class="guide fatal" data-testid="view-fatal">{{ i18n.t('view.noWebgl') }}</div>
@@ -489,6 +493,9 @@ interface MenuState {
     .measure-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
     .mark-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
     .guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 14px; color: var(--muted); text-align: center; pointer-events: none; }
+    /* 起動直後のロゴ(機能設計 §2.5)。ペインの幅の 50 %、最大 520px で案内の文の上に置く。 */
+    .splash { flex-direction: column; gap: 20px; }
+    .splash-logo { width: 50%; max-width: 520px; }
     .fatal { color: var(--state-danger-text); }
     .locate-marker { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #00e5ff; border: 2px solid #ffffff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
     /* IVION Web の名札: 印の右に接した濃い半透明の帯に白い題名(テーマに関わらず同じ。3D 表示の上に重ねるため)。 */
