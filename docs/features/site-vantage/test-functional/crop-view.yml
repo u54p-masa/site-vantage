@@ -84,3 +84,25 @@ cases:
       - "パノラマの表示の間は 4 つとも出ない(数が 0)。"
       - "英語では Top view・Bottom view・Side view・Bird's-eye view (45°) になる。"
     cleanup: "§2.6"
+
+  - id: FT-2904
+    title: クロップ中に 2D マップと 3D 表示のロケーションマーカーで移動しても、クロップの箱と入切が変わらない
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1245"
+    design_ref: "functional-design.md §45.4, §20.5.4, §9.11"
+    precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。view-kind-pano を押してパノラマの表示へ入り、view-kind-cloud で点群の表示へ戻る(視点がパノラマの撮影位置に来る)。crop-toggle を入れて落ち着くのを待ち、口 C の box を B0 として控える。"
+    steps:
+      - "口 F の drawn.panos のパノラマ 3 の印の位置を地図の canvas で押す。口 D の view が動き終わるのを待ち、口 C の box と view-cropping と crop-toggle を読む。"
+      - "view-orient-side を押して落ち着くのを待つ(箱の中心の下のパノラマ 2 の印が画面に入る)。口 V の markers のパノラマ 2 の位置を 3D 表示の canvas で押す。動き終わるのを待ち、同じものを読む。"
+      - "地図の canvas の中央でホイールを奥へ回すのを、口 F の drawn.panos のパノラマ 1 の印から 9 px 以内に drawn.crop の取っ手が来るまで繰り返す(12 回まで)。その印の位置を押す。動き終わるのを待ち、同じものを読む。"
+      - "view-kind-pano を押してパノラマの表示へ入る。地図のパノラマ 3 の印を押す。口 V の currentId と同じものを読む。"
+      - "view-kind-cloud を押して点群の表示へ戻り、落ち着くのを待って同じものを読む。"
+    expected:
+      - "手順 1〜3 で、口 D の view の位置の x・y がそれぞれパノラマ 3・2・1 の撮影位置(±0.05 m)へ動く。"
+      - "手順 3 で、取っ手に 9 px 以内で重なる印が見つかる。"
+      - "手順 4 で、currentId が 3 になる。"
+      - "各手順の後で、口 C の box が B0 と同じ(中心・大きさ ±1e−6 m、向き ±1e−9 rad)で、view-cropping が 1 つあり、crop-toggle が入ったまま。"
+    note: "2026-11-06 ユーザー指示「クロップ中に 2D マップでロケーションマーカー選択で飛ぶと、クロップが外れるのやめて」「クロップ中にもロケーションマーカー選択して移動できるようにして」で足した。見本は site-vantage/e2e/crop-view.spec.ts。"
+    cleanup: "§2.6"

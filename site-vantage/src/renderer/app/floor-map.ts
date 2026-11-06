@@ -624,7 +624,8 @@ export class FloorMap implements OnDestroy {
       return;
     }
     if (!d.moved) {
-      if (d.handle.kind === 'inside' && !(Math.hypot(x - d.px[0], y - d.px[1]) > CLICK_MOVE_PX)) return;
+      // 取っ手も内側も、クリックの判定の距離を超えて動くまでは箱を変えない(取っ手の下の印を押す手ぶれで箱を変えない。2026-11-06)。
+      if (!(Math.hypot(x - d.px[0], y - d.px[1]) > CLICK_MOVE_PX)) return;
       d.moved = true;
       this.#setCropCursor(d.handle);
     }
@@ -703,9 +704,9 @@ export class FloorMap implements OnDestroy {
       this.#cropDrag = null;
       const [x, y] = this.#local(e);
       this.#setCropCursor(this.#cropHit(x, y));
-      // 箱を変えていれば離した時に保存する。内側を動かさずに離したら今までどおりのクリック。
+      // 箱を変えていれば離した時に保存する。内側を動かさずに離したら今までどおりのクリック。取っ手を動かさずに離したときも、印の上ならその印のクリック(2026-11-06)。
       if (d.last !== d.start) this.#crop.mapDrag(d.last, true);
-      else if (d.handle.kind === 'inside' && !d.moved) this.#click(x, y);
+      else if (!d.moved && (d.handle.kind === 'inside' || hitMapPoi(this.drawn.pois, x, y) !== null || this.#hit(x, y) !== null)) this.#click(x, y);
       return;
     }
     const p = this.press;

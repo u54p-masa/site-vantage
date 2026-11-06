@@ -24,7 +24,7 @@ import { PanoSphere } from './pano-sphere.ts';
 import { PANO_WIPE_MS, wipeCircle, wipeProgress } from './pano-wipe.ts';
 import type { SiteViewController } from './site-view-controller.ts';
 import type { CropController } from './crop-controller.ts';
-import { filterInCrop } from './crop-box.ts';
+import { cropHasPano } from './crop-box.ts';
 import type { ViewEngine } from './view-engine.ts';
 
 export interface PanoViewDeps {
@@ -284,8 +284,9 @@ export class PanoViewController {
       if (current !== null) picked = selectGroups(this.#groups, current.position, floors.length === 0 ? null : floorIndexOf(floors, current.position[2]), floors);
       else {
         const cam = this.#deps.site.navigator.camera;
-        // クロップ中は撮影位置が箱の外のグループを出さない(機能設計 §45.4)。
-        const groups = filterInCrop(this.#groups, this.#deps.site.crop?.box ?? null, (g) => g.base.camera);
+        // クロップ中は箱にかからない(床から撮影位置までの縦の線が箱の外の)グループを出さない(機能設計 §45.4。2026-11-06)。
+        const box = this.#deps.site.crop?.box ?? null;
+        const groups = box === null ? this.#groups : this.#groups.filter((g) => cropHasPano(box, g.base.camera, g.base.floorZ));
         if (cam !== null) picked = selectGroups(groups, cam.position, cameraFloor(floors, cam.position, this.#areas), floors);
       }
     }

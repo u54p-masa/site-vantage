@@ -90,6 +90,20 @@ export function filterInCrop<T>(items: readonly T[], box: CropBox | null, at: (i
   return box === null ? items : items.filter((item) => cropContains(box, at(item)));
 }
 
+/**
+ * パノラマが箱にかかるか(機能設計 §45.4。2026-11-06)。撮影位置の水平の位置が箱の水平の断面の中(境界を含む)にあり、
+ * 床(floorZ)から撮影位置までの縦の線が箱の高さの範囲と重なれば真。箱は鉛直の軸の周りだけ回るので、高さは z で比べる。
+ */
+export function cropHasPano(box: CropBox, camera: Vec3, floorZ: number): boolean {
+  const d = sub(camera, box.center);
+  const axes = cropAxes(box);
+  for (let i = 0; i < 2; i++) if (Math.abs((2 * dot(axes[i]!, d)) / box.size[i]!) > 1) return false;
+  const half = box.size[2]! / 2;
+  const lo = Math.min(floorZ, camera[2]);
+  const hi = Math.max(floorZ, camera[2]);
+  return hi >= box.center[2] - half && lo <= box.center[2] + half;
+}
+
 /** 8 頂点(番号のビット 2 が x、1 が y、0 が z の + の側)。 */
 export function cropCorners(box: CropBox): Vec3[] {
   const axes = cropAxes(box);
