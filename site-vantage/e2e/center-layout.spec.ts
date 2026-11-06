@@ -236,9 +236,10 @@ test('FT-3906 立面のクロップは連動・このビューだけ・なしで
   expect(await cropBox(a)).toEqual(primary);
   await a.shot('own');
 
+  const rOwn = (await elevation(a)).renders;
   await menu(a, 'bottom-right', 'pane-menu-crop-off');
   await expect.poll(async () => (await elevation(a)).crop).toBe('off');
-  await waitRenders(a, (await elevation(a)).renders);
+  await waitRenders(a, rOwn);
   e = await elevation(a);
   log('FT-3906 off', { box: e.box, outlines: e.outlines, handles: e.handles.length });
   expect(e.box).toBeNull();

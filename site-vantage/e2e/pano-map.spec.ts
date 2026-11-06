@@ -359,13 +359,6 @@ test('FT-1510〜FT-1512 の見本 地図の区画が中央パネルの下に分�
   await a.launch();
   expect((await read()).center).toEqual(saved);
 });
-  const saved = (await read()).panels.map;
-  expect(saved.open).toBe(false);
-  expect(saved.height).toBeCloseTo(b2.map.height, -1);
-  await a.close();
-  await a.launch();
-  expect((await read()).panels.map).toEqual(saved);
-});
 
 test('フロアマップの見本 カラーの地図のタイルが取れないサイトはグリッドマップ(墨)に戻す', async () => {
   test.setTimeout(4 * 60_000);

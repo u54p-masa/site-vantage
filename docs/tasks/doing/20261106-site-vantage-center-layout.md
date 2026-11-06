@@ -45,11 +45,25 @@ flow: design-first
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 要件・機能設計・詳細設計 — `requirements/center-layout.md`(新規)、機能設計 §58 `functional-design/center-layout.md`(新規)と `functional-design.md` §2.2・§2.5・§2.7・§3.3、`pano-map.md` §20.2・§20.5.7 の改め、詳細設計 `detailed-design/center-layout.md`(新規)と `detailed-design/pano-map.md` §21.4.11、`projection.md` §53.3、`dollhouse.md` §11.6、`pano-fast.md` §43 の改め、UI イメージ `ui/center-layout.drawio` / `.png`
-- [ ] 2. 単体試験仕様と正常系の機能試験仕様 — `test-unit/center-layout.yml`(新規)・`test-functional/center-layout.yml`(新規)、既存の pano-map / map-crop / map-poi の地図の閉じる / 開くの手順の改め
-- [ ] 3. 実装 → 単体試験(①: bridge-api・settings-store・splitter・center-layout・app-shell・viewport・floor-map。②: view-engine のパス・cloud-edl・mark-composite・lod-selector・cloud-view・site-view-controller・elevation-camera・elevation-pane・test-probe)
-- [ ] 4. 正常系の E2E — 新規 `e2e/center-layout.spec.ts`(既定の配置・比のドラッグが再起動後も残る・左右の分割の入切・種類の入れ替え・立面に点が出て向きで視線が変わる・プライマリビューの視点の印が立面と地図に出る・パノラマの間も立面を描く)。既存の `view-canvas` の座標を使う spec が通ること
+- [x] 1. 要件・機能設計・詳細設計 — `requirements/center-layout.md`(新規)、機能設計 §58 `functional-design/center-layout.md`(新規)と `functional-design.md` §2.2・§2.5・§2.7・§3.3、`pano-map.md` §20.2・§20.5.7 の改め、詳細設計 `detailed-design/center-layout.md`(新規)と `detailed-design/pano-map.md` §21.4.11、`projection.md` §53.3、`dollhouse.md` §11.6、`pano-fast.md` §43 の改め、UI イメージ `ui/center-layout.drawio` / `.png`
+- [x] 2. 単体試験仕様と正常系の機能試験仕様 — `test-unit/center-layout.yml`(新規)・`test-functional/center-layout.yml`(新規)、既存の pano-map / map-crop / map-poi の地図の閉じる / 開くの手順の改め
+- [x] 3. 実装 → 単体試験(①: bridge-api・settings-store・splitter・center-layout・app-shell・viewport・floor-map。②: view-engine のパス・cloud-edl・mark-composite・lod-selector・cloud-view・site-view-controller・elevation-camera・elevation-pane・test-probe)
+- [x] 4. 正常系の E2E — 新規 `e2e/center-layout.spec.ts`(既定の配置・比のドラッグが再起動後も残る・左右の分割の入切・種類の入れ替え・立面に点が出て向きで視線が変わる・プライマリビューの視点の印が立面と地図に出る・パノラマの間も立面を描く)。既存の `view-canvas` の座標を使う spec が通ること
 
 ## 4. 記録
 
 - 試験仕様の順序(`flow`): design-first。
+- 番号の帯: 要件 REQ-950〜REQ-957・AC-1370〜AC-1376(§3.58〜§6.58)、機能設計・詳細設計 §58(functional-design/center-layout.md・detailed-design/center-layout.md。§58.13・§58.15 が 2026-11-06 の追加の要望の立面のペインのクロップ)、単体 UT-6500〜UT-6549(使ったのは UT-6500〜UT-6528)、機能 FT-3900〜FT-3909(使ったのは FT-3900〜FT-3906)。UI イメージ ui/center-layout.drawio・.png。
+- 既存の章の改め: functional-design.md §2.2・§2.5・§2.7・§3.3、pano-map §20.2・§20.5.7、projection §53.3、dollhouse §11.6、pano-fast §43.10、detailed-design/pano-map §21.4.11(節番号は変えず文を足した)。test-functional/pano-map.yml の FT-1506・FT-1510 を閉じる・開くのボタンからペインのメニューの手順へ改めた。
+- 決定(推奨案で進めた):
+  - 3D ペインの描き方: 1 枚の canvas を中央パネルの背面に敷く案ではなく、WebGL のコンテキストはプライマリビューの canvas(view-canvas)の 1 つのままとし、立面は同じ renderer でプライマリビューより先に canvas の左下へ setViewport / setScissor で描き、立面のペインの 2D の canvas へ drawImage で写す(ViewEngine.addSubView)。プライマリビューの入力・座標・view-canvas を使う既存の E2E を書き換えずに済み、点群の GPU の写し・点の上限・コンテキストの喪失は 1 つのまま。立面のペインが canvas より大きいときは縮めて描いて広げる(機能設計 §58.5・§58.12)。mark-composite.ts は変えていない。
+  - 立面の own の箱の編集: プライマリビューと同じ 3D の取っ手(CropController をペインのカメラで動かす)は、立面の視線が水平なので角の四角(水平面で動かす)と上下の面の丸が真横から見る形になって動かせなかった(E2E で確かめた)。画面に写した箱の矩形の上下左右の辺の取っ手と中のドラッグで編集する形にした(機能設計 §58.13、詳細設計 §58.15)。箱の角(z まわり)は立面では変えない。
+  - プライマリビューで線だけで描く他のペインの箱の数は、口 C(crop())ではなく口 Y(layout())の paneOutlines に置いた。
+  - サイトを開いていない間も分け方は同じにし、プライマリビュー以外のペインに案内を出す。
+  - 試験の設定の種は環境変数 SITE_VANTAGE_TEST_CENTER_LAYOUT(e2e の既定は legacy = 上下に分け比 0.66・下は地図だけ。新しい spec だけ default)。
+  - panels.map(地図の区画の開閉と高さ)の型・保存・splitter.ts の fitMapHeight は残し、画面は使わない。
+- 実施(2026-11-06): 単体は vitest の test/shared・test/renderer の 233 ファイル 2,980 件と test/main の 144 ファイル(ivion-client UT-18 b が負荷の中で 1 回だけ落ち、単独で流すと 112 件すべて通る)が通過。npm run typecheck は 0 件。E2E は e2e/center-layout.spec.ts の 3 本(FT-3900・FT-3902〜FT-3905 / FT-3901 / FT-3906)が通過。既存の回帰は crop.spec(クロップの見本)・ft-crop FT-403・measure.spec(計測の見本)・pano-map.spec(フロアマップの見本と FT-1510〜FT-1512)の 5 本が通過(旧来の配置の種で)。pano-map.spec と ai-label.spec の閉じる・開くはペインのメニューに改めた(ai-label.spec は流していない)。
+- 要確認:
+  - 立面のペインの大きさがプライマリビューより大きいときは解像度が下がる。推奨: 当面このまま(既定の配置では起きない)。気になれば段階 ③ で背面に敷く方式へ移す。
+  - own の箱の角(z まわりの回転)は立面では変えられない。推奨: プライマリビューの箱を回してから own に替える運用で足りるとし、要るなら立面に回転の取っ手を足す。
+  - 立面の初めの見せる高さはサイトの点群の高さ × 1.2(10 m 以上)。地図棟では 10 m。推奨: このまま。
