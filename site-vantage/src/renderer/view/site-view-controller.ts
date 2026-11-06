@@ -20,7 +20,7 @@ import { CropController, type CropCursor } from './crop-controller.ts';
 import { CropLayer } from './crop-layer.ts';
 import { type MeasureCamera, MeasureController, type MeasureControllerEvents, type MeasureWriter } from './measure-controller.ts';
 import { PICK_RADIUS_PX, type PickHit, type PickQuery, type Pickable, cloudPickable, multiply, pickDepth, pickNearest } from './pick.ts';
-import { ORBIT_MIN_DISTANCE, type OrbitState, orbitKeeping, orbitMaxDistance, orbitThrough, orbitToCamera, orbitView } from './orbit-camera.ts';
+import { ORBIT_FREE_PITCH_MAX, ORBIT_MIN_DISTANCE, type OrbitState, orbitKeeping, orbitMaxDistance, orbitThrough, orbitToCamera, orbitView } from './orbit-camera.ts';
 import { type OrientButton, type ProjectionEntry, cropOrbitFrom, leaveFreeOrbit, orientAngles, orientCenter, orientDistance, orientFirstPerson, orientOrbit, sameNavState } from './cloud-preset.ts';
 import type { PointSizeMode } from './point-size.ts';
 import { clampPlan, fitPlanRect, initialPlan, type PlanView } from './plan-camera.ts';
@@ -643,7 +643,8 @@ export class SiteViewController {
     }
     const box = this.crop.box;
     if (box !== null) {
-      if (changed || state.kind === 'firstPerson' || state.orbit.pitchMax === undefined) this.navigator.setOrbit(this.#cropOrbit(cam, box.center), false);
+      // クロップとカメラの種類は独立: 一人称の種類ならクロップ中も一人称のまま(機能設計 §45.2。2026-11-06)。
+      if (this.#cameraKind === 'orbit' && (changed || state.kind === 'firstPerson' || state.orbit.pitchMax === undefined)) this.navigator.setOrbit(this.#cropOrbit(cam, box.center), false);
       return;
     }
     if (!changed || state.kind !== 'orbit' || state.orbit.pitchMax === undefined) return;
@@ -669,7 +670,8 @@ export class SiteViewController {
     const center = orientCenter(cam, box?.center ?? null, hit?.point ?? null, state.kind === 'orbit' ? state.orbit.target : null);
     const { yaw, pitch } = orientAngles(cam, button);
     const distance = orientDistance(cam, center);
-    if (state.kind === 'orbit') {
+    // クロップ中は一人称の種類でも箱の周りのオービットに置く(種類は viewport がオービットへ替える。機能設計 §45.3。2026-11-06)。
+    if (state.kind === 'orbit' || box !== null) {
       const site = this.view.bounds();
       const max = site === null ? Number.POSITIVE_INFINITY : orbitMaxDistance(this.#showBox() ?? site, this.#aspect());
       this.navigator.setOrbit(orientOrbit(cam, center, yaw, pitch, distance, max), false);
@@ -707,9 +709,9 @@ export class SiteViewController {
     if (kind === this.#cameraKind) return;
     this.#cameraKind = kind;
     this.#updateFar();
-    // クロップ中はオービットのまま、種類だけを覚える(切ったときにこの種類へ戻す。機能設計 §45.2)。平行投影の間も種類を替える(機能設計 §53.2。2026-11-06)。
-    // ビューの固定の間も種類だけを覚える(解いたときにこの種類へ戻す。詳細設計 §60.4)。
-    if ((this.crop.box !== null && !this.#panoOn) || this.navigator.viewLock !== 'none') return;
+    // クロップ中も平行投影の間も種類を替える(機能設計 §45.2・§53.2。2026-11-06)。
+    // ビューの固定の間は種類だけを覚える(解いたときにこの種類へ戻す。詳細設計 §60.4)。
+    if (this.navigator.viewLock !== 'none') return;
     if (this.#matchCameraKind()) this.reselectNow();
   }
 
@@ -724,7 +726,12 @@ export class SiteViewController {
     // 一人称へはオービットの見える高さを一人称の高さにする(詳細設計 §53.6)。
     const ortho = this.#orthoActive();
     if (kind === 'orbit') {
-      if (state.kind === 'firstPerson') {
+      const box = this.crop.box;
+      if (state.kind === 'firstPerson' && box !== null && !this.#panoOn) {
+        // クロップ中はクロップのオービット。平行投影は視点の位置と向きのまま見える高さを保つ距離の先を注視点にする(詳細設計 §45.4)。
+        const h = this.navigator.firstPersonOrthoHeight;
+        this.navigator.setOrbit(ortho && h !== null ? orbitThrough(state.cam, h / (2 * Math.tan((state.cam.fov * Math.PI) / 360)), ORBIT_FREE_PITCH_MAX) : this.#cropOrbit(state.cam, box.center), false);
+      } else if (state.kind === 'firstPerson') {
         const o = orbitKeeping(state.cam, this.#keepingCenter(site));
         const h = this.navigator.firstPersonOrthoHeight;
         this.navigator.setOrbit(ortho && h !== null ? { ...o, distance: h / (2 * Math.tan((o.fov * Math.PI) / 360)) } : o, false);
@@ -774,9 +781,25 @@ export class SiteViewController {
 
   /** 固定を解いた後、視点を動かさずに操作を固定の前の規則へ戻す: クロップ中はクロップのオービット、そうでなければカメラの種類。 */
   #unlock(): void {
-    if (this.navigator.state === null || this.#panoOn || this.#planOn) return;
-    if (this.crop.box !== null) this.#syncCropCamera(true);
-    else this.#matchCameraKind();
+    const state = this.navigator.state;
+    const cam = this.navigator.camera;
+    if (state === null || cam === null || this.#panoOn || this.#planOn) return;
+    const crop = this.crop.box !== null;
+    // サイドの固定のオービットは注視点と距離(平行投影の見える高さ)をそのまま保つ。クロップ中は下からも見られるオービットにするだけ
+    // (クロップのオービットの距離の決め方で置き直すと、画面の中央の点が奥にあるとき遠く・平行投影では小さくなるため。2026-11-06 の不具合)。
+    if (state.kind === 'orbit' && this.#cameraKind === 'orbit') {
+      if (crop) this.navigator.setOrbit({ ...state.orbit, pitchMax: ORBIT_FREE_PITCH_MAX }, false);
+      return;
+    }
+    // トップ・ボトム(一人称)から平行投影のオービットへ: 視点の位置と向きを保ち、見える高さを保つ距離の先を注視点にする。
+    if (state.kind === 'firstPerson' && this.#cameraKind === 'orbit' && this.#orthoActive() && cam.orthoHeight !== undefined) {
+      const d = cam.orthoHeight / (2 * Math.tan((cam.fov * Math.PI) / 360));
+      const site = this.view.bounds();
+      const pitchMax = crop ? ORBIT_FREE_PITCH_MAX : site === null ? undefined : orbitKeeping(cam, this.#keepingCenter(site)).pitchMax;
+      this.navigator.setOrbit(orbitThrough(cam, d, pitchMax), false);
+      return;
+    }
+    this.#matchCameraKind();
   }
 
   /** パノラマの表示へ入る: 視点を置かずに固定の種類だけを none にして知らせる。 */
@@ -928,7 +951,7 @@ export class SiteViewController {
     }
     this.navigator.setOrtho(false);
     // サイドの固定の間はオービットのまま(詳細設計 §60.4)。
-    if (this.#cameraKind === 'firstPerson' && this.crop.box === null && this.navigator.viewLock === 'none') this.navigator.setFirstPerson(orbitToCamera(before.orbit), false);
+    if (this.#cameraKind === 'firstPerson' && this.navigator.viewLock === 'none') this.navigator.setFirstPerson(orbitToCamera(before.orbit), false);
   }
 
   /** ドールハウスの入切(詳細設計 §12.12.2)。視点と LOD の選択は変えず、描き直しだけを頼む。 */
@@ -1102,8 +1125,8 @@ export class SiteViewController {
       const cam = fitView(box, this.#aspect()).camera;
       // 平行投影の一人称は、サイトの箱の中心の奥行きの見かけが透視と同じになる見える高さで置く(詳細設計 §53.6)。
       const center: Vec3 = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
-      if (crop === null) this.#setFirstPerson(cam, center);
-      else this.navigator.setOrbit(cropOrbitFrom(cam, crop.center), false);
+      // 一人称の種類はクロップ中も一人称で置く(機能設計 §45.2。2026-11-06)。
+      this.#setFirstPerson(cam, center);
     }
     return true;
   }

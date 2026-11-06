@@ -72,46 +72,58 @@ async function freePoint(a: AppHandle): Promise<{ x: number; y: number; dist: nu
   return { x: box.x + best.x, y: box.y + best.y, dist: best.dist };
 }
 
-test('FT-2900 クロップを入れても画面は動かずオービットになり、取っ手の外の左ドラッグで回り、切ると一人称へ戻る', async () => {
+test('FT-2900 一人称でクロップを入れても画面は動かず一人称のままで W で動き、オービットのボタンを押すとクロップのオービットになって取っ手の外の左ドラッグで回り、切ってもオービットのまま', async () => {
   const a = await launch('FT-2900', false);
   const before = await doll(a);
   const red0 = await B(a, RED);
   const c0 = await stepC(a);
   const on = await doll(a);
   const red1 = await B(a, RED);
+  const orbitEnabled = await a.testId('view-orbit').isEnabled();
+  const orbitPressed0 = await a.testId('view-orbit').getAttribute('aria-pressed');
   await a.shot('cropped');
   const fp = await freePoint(a);
-  await dragCanvas(a, 100, 0, { from: fp });
+  await a.page.mouse.click(fp.x, fp.y);
+  const fw0 = await doll(a);
+  await hold(a, ['w'], 1_000);
+  await waitStill(a);
+  const fw1 = await doll(a);
+  await a.testId('view-orbit').click();
+  await waitStill(a);
+  const orbitOn = await doll(a);
+  const fp2 = await freePoint(a);
+  await dragCanvas(a, 100, 0, { from: fp2 });
   await waitStill(a);
   const dragged = await doll(a);
   const c1 = await crop(a);
   const w0 = await doll(a);
-  await a.page.mouse.click(fp.x, fp.y);
+  await a.page.mouse.click(fp2.x, fp2.y);
   await hold(a, ['w'], 1_000);
   await waitStill(a);
   const w1 = await doll(a);
   await a.testId('crop-toggle').uncheck();
   await waitStill(a);
   const off = await doll(a);
-  // スイッチにフォーカスがあるとキーを受けないので canvas を押してから。
-  await a.page.mouse.click(fp.x, fp.y);
-  await hold(a, ['w'], 1_000);
-  await waitStill(a);
-  const off1 = await doll(a);
-  log('FT-2900', { before: before.view, beforeOrbit: before.orbit, on: on.view, onOrbit: on.orbit, red0, red1, fp: fp.dist, dragged: dragged.orbit, w0: w0.view?.position, w1: w1.view?.position, off: off.orbit, off1: off1.view?.position });
+  const orbitPressed1 = await a.testId('view-orbit').getAttribute('aria-pressed');
+  log('FT-2900', { before: before.view, beforeOrbit: before.orbit, on: on.view, onOrbit: on.orbit, red0, red1, orbitEnabled, orbitPressed0, fw0: fw0.view?.position, fw1: fw1.view?.position, orbitOn: orbitOn.orbit, dragged: dragged.orbit, w0: w0.view?.position, w1: w1.view?.position, off: off.orbit, orbitPressed1 });
   expect.soft(before.orbit).toBeNull();
-  expect.soft(on.orbit).not.toBeNull();
+  expect.soft(on.orbit).toBeNull();
+  expect.soft(on.camera).toBe('firstPerson');
   expect.soft(near(on.view!.position, before.view!.position, 0.01)).toBe(true);
   expect.soft(Math.abs(on.view!.yaw - before.view!.yaw)).toBeLessThanOrEqual(0.01);
   expect.soft(Math.abs(on.view!.pitch - before.view!.pitch)).toBeLessThanOrEqual(0.01);
   expect.soft(red0 !== null && red1 !== null && Math.abs(center(red0).x - center(red1).x) <= 2 && Math.abs(center(red0).y - center(red1).y) <= 2).toBe(true);
-  expect.soft(near(dragged.orbit!.target, on.orbit!.target, 0.01)).toBe(true);
-  expect.soft(Math.abs(dragged.orbit!.yaw - on.orbit!.yaw)).toBeGreaterThan(1);
-  expect.soft(Math.abs(dist(dragged.view!.position, dragged.orbit!.target) - on.orbit!.distance)).toBeLessThanOrEqual(0.01);
+  expect.soft(orbitEnabled).toBe(true);
+  expect.soft(orbitPressed0).toBe('false');
+  expect.soft(near(fw1.view!.position, fw0.view!.position, 0.01)).toBe(false);
+  expect.soft(orbitOn.orbit).not.toBeNull();
+  expect.soft(near(dragged.orbit!.target, orbitOn.orbit!.target, 0.01)).toBe(true);
+  expect.soft(Math.abs(dragged.orbit!.yaw - orbitOn.orbit!.yaw)).toBeGreaterThan(1);
+  expect.soft(Math.abs(dist(dragged.view!.position, dragged.orbit!.target) - orbitOn.orbit!.distance)).toBeLessThanOrEqual(0.01);
   expect.soft(JSON.stringify(c1.box)).toBe(JSON.stringify(c0.box));
   expect.soft(near(w1.view!.position, w0.view!.position, 0.01)).toBe(true);
-  expect.soft(off.orbit).toBeNull();
-  expect.soft(near(off1.view!.position, off.view!.position, 0.01)).toBe(false);
+  expect.soft(off.orbit).not.toBeNull();
+  expect.soft(orbitPressed1).toBe('true');
 });
 
 test('FT-2901 クロップ中は箱の外のロケーションマーカーを 3D 表示に出さず、箱を広げると出る', async () => {

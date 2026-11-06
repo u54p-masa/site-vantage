@@ -143,7 +143,9 @@ test('FT-3702 平行投影の間もクロップを入れて取っ手で箱が変
   const top = await doll(a);
   log('FT-3702', { projection: d0.projection, orbit: d0.orbit !== null, plus, box0: c0.box, box1: c1.box, top: top.orbit, topProjection: top.projection });
   expect.soft(d0.projection).toBe('ortho');
-  expect.soft(d0.orbit).not.toBeNull();
+  // クロップとカメラの種類は独立(2026-11-06): 一人称のままクロップする。
+  expect.soft(d0.orbit).toBeNull();
+  expect.soft(d0.camera).toBe('firstPerson');
   expect.soft(plus.onScreen).toBe(true);
   expect.soft(Math.abs(c1.box!.size[0]! - c0.box!.size[0]!)).toBeGreaterThan(0.1);
   expect.soft(Math.abs(top.orbit!.pitch + 89.9)).toBeLessThanOrEqual(0.01);

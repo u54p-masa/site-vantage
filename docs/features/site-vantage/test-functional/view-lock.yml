@@ -83,3 +83,20 @@ cases:
       - "点群の表示へ戻っても none で aria-pressed が false。"
       - "title が順に Lock to top view・Lock to bottom view・Lock to side view (orbit around Z) で aria-label と同じ。"
     cleanup: "§2.6"
+
+  - id: FT-4104
+    title: 透視・平行投影 × 一人称・オービット × クロップの有無でサイド・トップの固定を解いても、視点と見える高さ・オービットの距離が変わらない
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1392"
+    design_ref: "functional-design.md §60.6"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "投影(透視・平行投影)× カメラの種類(一人称・オービット)× クロップ(切・入)× 固定(view-lock-side・view-lock-top)の 16 通りそれぞれで、クロップを切って view-orbit・view-projection を合わせ、view-fit を押してからクロップを合わせ、固定のボタンを押す。canvas の左上寄りから右へ 80 px ドラッグしてから口 D を読む。"
+      - "同じ固定のボタンをもう一度押して口 D を読む。"
+    expected:
+      - "固定の種類が押したものになる。"
+      - "どれも viewLock が none で、view の位置(±0.01 m)・方位・仰角(±0.01°)が解く前と同じ。orthoHeight が同じ(比 ±0.001。透視は null のまま)。サイドから戻ってオービットなら orbit の distance が同じ(±0.01)。"
+    cleanup: "§2.6"
+    note: "2026-11-06 の不具合「サイドの固定を解くと小さくなる」(本物の kke で報告)の再現と確かめ"

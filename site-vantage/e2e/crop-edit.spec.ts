@@ -73,6 +73,7 @@ test('FT-427 箱の編集を切ると 3D 表示の取っ手が消えて箱と切
   const c2 = await crop(a);
   await a.testId('crop-edit').uncheck();
   await a.testId('crop-toggle').uncheck();
+  await expect.poll(() => a.testId('crop-edit').isDisabled(), { timeout: 3000 }).toBe(true).catch(() => undefined);
   const disabledOff = await a.testId('crop-edit').isDisabled();
   await a.testId('crop-toggle').check();
   await a.testId('view-cropping').waitFor();

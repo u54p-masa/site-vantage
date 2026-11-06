@@ -303,7 +303,7 @@ interface MenuState {
                   <path d="M8 8.2v5.6M3.4 9.6h4.6" />
                 </svg>
               </button>
-              <button type="button" class="btn icon-toggle" data-testid="view-orbit" [class.on]="dollhouse.isOrbit() || crop.active()" [attr.aria-pressed]="dollhouse.isOrbit() || crop.active()" [disabled]="!dollhouse.canToggle() || viewLock() !== 'none' || crop.active()" [title]="i18n.t('view.orbit')" [attr.aria-label]="i18n.t('view.orbit')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">
+              <button type="button" class="btn icon-toggle" data-testid="view-orbit" [class.on]="dollhouse.isOrbit()" [attr.aria-pressed]="dollhouse.isOrbit()" [disabled]="!dollhouse.canToggle() || viewLock() !== 'none'" [title]="i18n.t('view.orbit')" [attr.aria-label]="i18n.t('view.orbit')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">
                 <!-- 注視点(中の点)の周りの傾いた軌道と、その上のカメラ(塗りの点)。 -->
                 <svg viewBox="0 0 16 16" aria-hidden="true">
                   <ellipse cx="8" cy="8" rx="6.6" ry="2.9" transform="rotate(-20 8 8)" />
@@ -332,7 +332,7 @@ interface MenuState {
           @if (panoView.kind() === 'cloud') {
             <div class="modes orient" role="group" [attr.aria-label]="i18n.t('view.orientLabel')">
               @for (b of orientButtons; track b) {
-                <button type="button" class="btn orient-btn" [attr.data-testid]="'view-orient-' + b" [disabled]="!dollhouse.canToggle() || (volume.measuring() && volume.plan()) || viewLock() !== 'none'" [title]="i18n.t(orientKey[b])" [attr.aria-label]="i18n.t(orientKey[b])" (click)="controller()?.orient(b)"><sv-orient-icon [name]="b" /></button>
+                <button type="button" class="btn orient-btn" [attr.data-testid]="'view-orient-' + b" [disabled]="!dollhouse.canToggle() || (volume.measuring() && volume.plan()) || viewLock() !== 'none'" [title]="i18n.t(orientKey[b])" [attr.aria-label]="i18n.t(orientKey[b])" (click)="orientAt(b)"><sv-orient-icon [name]="b" /></button>
               }
             </div>
             <!-- ビューの固定(機能設計 §60.3)。押している 1 つをもう一度押すと解く。固定の間は向き・ドールハウス・オービットを押せない。 -->
@@ -1503,6 +1503,12 @@ export class Viewport implements OnDestroy {
   // ---- メニュー(機能設計 §13.11.1) ----
 
   /** 投影を切り替えて保存する(機能設計 §53.5)。 */
+  /** 向きのボタン: クロップ中に一人称なら、箱の周りを回れるようカメラの種類もオービットへ替える(機能設計 §45.3。2026-11-06)。 */
+  protected orientAt(b: OrientButton): void {
+    if (this.crop.active() && !this.dollhouse.isOrbit()) this.dollhouse.setCamera('orbit');
+    this.controller()?.orient(b);
+  }
+
   /** 固定のボタン: 押している 1 つなら解き、そうでなければその固定へ入る(機能設計 §60.3)。 */
   protected toggleViewLock(lock: Exclude<ViewLock, 'none'>): void {
     this.controller()?.setViewLock(this.viewLock() === lock ? 'none' : lock);

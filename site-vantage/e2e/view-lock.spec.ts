@@ -209,3 +209,47 @@ test('FT-4103 パノラマの表示へ入ると固定が解け、パノラマの
   expect.soft(en.map((n) => n.title)).toEqual(['Lock to top view', 'Lock to bottom view', 'Lock to side view (orbit around Z)']);
   expect.soft(en.every((n) => n.title === n.aria)).toBe(true);
 });
+
+test('FT-4104 透視・平行投影 × 一人称・オービット × クロップの有無でサイド・トップの固定を解いても、視点と見える高さ・オービットの距離が変わらない', async () => {
+  const a = await launch('FT-4104', false);
+  const rows: { combo: string; before: ProbeDollhouse; after: ProbeDollhouse }[] = [];
+  const setToggle = async (id: string, on: boolean): Promise<void> => {
+    if (((await pressed(a, id)) === 'true') !== on) await a.testId(id).click();
+  };
+  for (const ortho of [false, true]) {
+    for (const orbit of [false, true]) {
+      for (const cropOn of [false, true]) {
+        for (const lock of ['side', 'top'] as const) {
+          await setToggle('view-crop', false);
+          await setToggle('view-orbit', orbit);
+          await setToggle('view-projection', ortho);
+          await a.testId('view-fit').click();
+          await waitStill(a);
+          if (cropOn) await setToggle('view-crop', true);
+          await a.testId(`view-lock-${lock}`).click();
+          await waitStill(a);
+          // 固定の間に少し回す・動かしてから解く(固定の中の値で解いても変わらないこと)。
+          await dragCanvas(a, 80, 0, { from: { x: (await a.testId('view-canvas').boundingBox())!.x + 40, y: (await a.testId('view-canvas').boundingBox())!.y + 40 } });
+          await waitStill(a);
+          const before = await doll(a);
+          await a.testId(`view-lock-${lock}`).click();
+          await waitStill(a);
+          const after = await doll(a);
+          rows.push({ combo: `${ortho ? 'ortho' : 'persp'}/${orbit ? 'orbit' : 'fp'}/${cropOn ? 'crop' : 'nocrop'}/${lock}`, before, after });
+        }
+      }
+    }
+  }
+  for (const r of rows) {
+    const { before: b, after: f } = r;
+    log('FT-4104', { combo: r.combo, before: { view: b.view, h: b.orthoHeight, d: b.orbit?.distance ?? null, lock: b.viewLock }, after: { view: f.view, h: f.orthoHeight, d: f.orbit?.distance ?? null, lock: f.viewLock } });
+    expect.soft(f.viewLock, r.combo).toBe('none');
+    expect.soft(near(f.view!.position, b.view!.position, 0.01), `${r.combo} position`).toBe(true);
+    expect.soft(Math.abs(f.view!.yaw - b.view!.yaw), `${r.combo} yaw`).toBeLessThanOrEqual(0.01);
+    expect.soft(Math.abs(f.view!.pitch - b.view!.pitch), `${r.combo} pitch`).toBeLessThanOrEqual(0.01);
+    if (b.orthoHeight !== null) expect.soft(Math.abs(f.orthoHeight! / b.orthoHeight - 1), `${r.combo} orthoHeight`).toBeLessThanOrEqual(0.001);
+    else expect.soft(f.orthoHeight, `${r.combo} orthoHeight`).toBeNull();
+    // オービットのまま戻るときは、固定の間の注視点までの距離を保つ(サイドの固定の距離)。
+    if (b.orbit !== null && f.orbit !== null && r.combo.includes('/side')) expect.soft(Math.abs(f.orbit.distance - b.orbit.distance), `${r.combo} distance`).toBeLessThanOrEqual(0.01);
+  }
+});
