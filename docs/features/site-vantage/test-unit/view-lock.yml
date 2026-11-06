@@ -117,7 +117,7 @@ cases:
     design_ref: "detailed-design.md §60.4"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "a. 一人称の種類で side から none b. オービットの種類で top から none c. クロップ中に top から none"
+    input: "a. 一人称の種類で side から none b. オービットの種類で top から none c. オービットの種類でクロップ中に top から none(2026-11-06 にクロップとカメラの種類を独立にしたのでオービットの種類にした)"
     expected: "a. 一人称でカメラが同じ、知らせが ['side', 'none'] b. オービットでカメラが同じ c. pitchMax 89.9 のクロップのオービットでカメラが同じ"
 
   - id: UT-6709

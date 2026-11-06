@@ -1181,24 +1181,26 @@ function cropHarness() {
   return h;
 }
 
-describe('UT-5720 SiteViewController はクロップを入れると視点を変えずにクロップのオービットにし、切ると一人称へ、オービットを選んでいればオービットへ戻す', () => {
+describe('UT-5720 クロップとカメラの種類は独立: 一人称はクロップを入れても切っても一人称のまま、オービットは入れると視点を変えずにクロップのオービットにし、切ると普段のオービットへ戻す', () => {
   it('a. 一人称 b. 箱の置き換え c. 切る', () => {
     const h = cropHarness();
     h.c.setCrop(CROP_BOX);
-    const s = h.c.navigator.state;
-    expect(s?.kind).toBe('orbit');
-    expect(s?.kind === 'orbit' ? s.orbit.pitchMax : null).toBe(89.9);
+    expect(h.c.navigator.state?.kind).toBe('firstPerson');
     closeCam(h.c.navigator.camera, START);
     h.c.setCrop({ ...CROP_BOX, yaw: 0.3 });
-    expect(h.c.navigator.state).toBe(s);
+    closeCam(h.c.navigator.camera, START);
     h.c.setCrop(null);
     expect(h.c.navigator.state?.kind).toBe('firstPerson');
     closeCam(h.c.navigator.camera, START);
   });
-  it('d. オービットの種類では普段のオービットへ戻す', () => {
+  it('d. オービットの種類はクロップのオービットにし、切ると普段のオービットへ戻す', () => {
     const h = cropHarness();
     h.c.setCamera('orbit', false);
+    const before = h.c.navigator.camera!;
     h.c.setCrop(CROP_BOX);
+    const c = h.c.navigator.state;
+    expect(c?.kind === 'orbit' ? c.orbit.pitchMax : null).toBe(89.9);
+    closeCam(h.c.navigator.camera, before, 1e-6);
     expect(h.c.orient('bottom')).toBe(true);
     h.c.setCrop(null);
     const s = h.c.navigator.state;
@@ -1207,35 +1209,48 @@ describe('UT-5720 SiteViewController はクロップを入れると視点を変�
   });
 });
 
-describe('UT-5721 クロップ中は setCamera が種類を覚えるだけで視点を動かさず、全体を表示・パノラマの表示から戻る・fitSphere はクロップのオービットで置く', () => {
+describe('UT-5721 クロップ中も setCamera が視点を動かさずに種類を替え、全体を表示・パノラマの表示から戻る・fitSphere は選んでいる種類で置く(オービットはクロップのオービット)', () => {
   it('a. setCamera b. 全体を表示', () => {
     const h = cropHarness();
     h.c.setCrop(CROP_BOX);
-    const s = h.c.navigator.state;
     h.c.setCamera('orbit', false);
-    expect(h.c.navigator.state).toBe(s);
+    const s = h.c.navigator.state;
+    expect(s?.kind === 'orbit' ? s.orbit.pitchMax : null).toBe(89.9);
+    closeCam(h.c.navigator.camera, START, 1e-6);
     expect(h.c.cameraKind).toBe('orbit');
+    h.c.setCamera('firstPerson', false);
+    expect(h.c.navigator.state?.kind).toBe('firstPerson');
+    closeCam(h.c.navigator.camera, START, 1e-6);
 
     const f = cropHarness();
     const plain = cropHarness();
     f.c.setCrop(CROP_BOX);
     f.c.fitSite();
     plain.c.fitSite();
-    expect(f.c.navigator.state?.kind).toBe('orbit');
+    expect(f.c.navigator.state?.kind).toBe('firstPerson');
     closeCam(f.c.navigator.camera, plain.c.navigator.camera!);
+    const o = cropHarness();
+    o.c.setCamera('orbit', false);
+    o.c.setCrop(CROP_BOX);
+    o.c.fitSite();
+    const os = o.c.navigator.state;
+    expect(os?.kind === 'orbit' ? os.orbit.pitchMax : null).toBe(89.9);
   });
   it('c. パノラマの表示から戻る d. fitSphere', () => {
-    const h = cropHarness();
-    h.c.setCrop(CROP_BOX);
-    const look = { position: [2, 2, 1.5] as [number, number, number], yaw: 10, pitch: 5, fov: 60 };
-    h.c.setPanoMode(true);
-    h.c.setLook(look);
-    expect(h.c.navigator.state?.kind).toBe('firstPerson');
-    h.c.setPanoMode(false);
-    expect(h.c.navigator.state?.kind).toBe('orbit');
-    closeCam(h.c.navigator.camera, look);
-    h.c.fitSphere([4, 4, 4], 1);
-    expect(h.c.navigator.state?.kind).toBe('orbit');
+    for (const kind of ['firstPerson', 'orbit'] as const) {
+      const h = cropHarness();
+      h.c.setCamera(kind, false);
+      h.c.setCrop(CROP_BOX);
+      const look = { position: [2, 2, 1.5] as [number, number, number], yaw: 10, pitch: 5, fov: 60 };
+      h.c.setPanoMode(true);
+      h.c.setLook(look);
+      expect(h.c.navigator.state?.kind).toBe('firstPerson');
+      h.c.setPanoMode(false);
+      expect(h.c.navigator.state?.kind).toBe(kind);
+      closeCam(h.c.navigator.camera, look);
+      h.c.fitSphere([4, 4, 4], 1);
+      expect(h.c.navigator.state?.kind).toBe(kind);
+    }
   });
 });
 
@@ -1377,13 +1392,13 @@ describe('UT-6311 平行投影の間も setCamera で一人称とオービット
     expect(h.c.navigator.state?.kind).toBe('firstPerson');
     expect(h.c.cameraKind).toBe('firstPerson');
     expect(orthoOf(h)).toBeCloseTo(h0, 9);
+    // クロップとカメラの種類は独立(2026-11-06): 一人称のまま見える高さも変えない。
     h.c.setCrop(CROP_BOX);
-    expect(h.c.navigator.state?.kind).toBe('orbit');
-    expect(orthoOf(h)).toBeGreaterThan(0);
-    const cropH = orthoOf(h)!;
+    expect(h.c.navigator.state?.kind).toBe('firstPerson');
+    expect(orthoOf(h)).toBeCloseTo(h0, 9);
     h.c.setCrop(null);
     expect(h.c.navigator.state?.kind).toBe('firstPerson');
-    expect(orthoOf(h)).toBeCloseTo(cropH, 9);
+    expect(orthoOf(h)).toBeCloseTo(h0, 9);
     h.c.fitSite();
     expect(h.c.navigator.state?.kind).toBe('firstPerson');
     expect(orthoOf(h)).toBeGreaterThan(0);
@@ -1423,7 +1438,9 @@ describe('UT-6312 パノラマの表示の間は透視で描き、点群の表�
 describe('UT-6317 平行投影でクロップ中にパノラマから点群へ戻ると、箱の中心が視点の近くでも直前の見える高さを保ち、視点は動かない', () => {
   it('パノラマから戻る', () => {
     const h = cropHarness();
+    // クロップのオービットはオービットの種類のとき(2026-11-06 にクロップとカメラの種類を独立にした)。
     h.c.setProjection('ortho');
+    h.c.setCamera('orbit', false);
     h.c.setCrop(CROP_BOX);
     const h0 = h.c.navigator.camera?.orthoHeight;
     expect(h0).toBeGreaterThan(1);
@@ -1440,6 +1457,7 @@ describe('UT-6317 平行投影でクロップ中にパノラマから点群へ�
   });
   it('透視でも注視点は画面の中央の点(無ければ見せる範囲の中心)より手前にしない', () => {
     const h = cropHarness();
+    h.c.setCamera('orbit', false);
     // 箱の中心 = 撮影位置(1, 1, 1)。見せる範囲の中心 (4, 4, 4) はその先にある
     h.c.setCrop({ ...CROP_BOX, center: [1, 1, 1] });
     const look = { position: [1, 1, 1] as [number, number, number], yaw: 45, pitch: -35, fov: 60 };
@@ -1610,6 +1628,7 @@ describe('UT-6708 固定を解くと視点を動かさずに種類を戻す: 一
     closeCam(o.c.navigator.camera, top, 1e-6);
 
     const c = lockHarness();
+    c.c.setCamera('orbit', false);
     c.c.setCrop(CROP_BOX);
     c.c.setViewLock('top');
     const ct = c.c.navigator.camera!;

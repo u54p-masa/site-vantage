@@ -97,7 +97,7 @@ setProjection(p: CloudProjection): void;
   - 透視へ(changed): 控えがあり、`box` が今の箱と同じ参照で、`after` と今の状態が `sameNavState` で同じで、一人称なら `height` も今の高さと同じなら、`setOrtho(偽)` の後に控えの `before` を置く。そうでなく一人称なら、平行投影のまま `t = orbitKeeping(cam, #keepingCenter(site)).distance` を求めてから `setOrtho(偽)` し、位置を `位置 + 視線 × (t − 高さ ÷ (2 tan(画角 ÷ 2)))` へ動かした一人称を置く。オービットなら `setOrtho(偽)` の後、カメラの種類が一人称でクロップ中でなければ `orbitToCamera(今のオービット)` の一人称を置く。控えは捨てる。changed でなければ `setOrtho(偽)` だけ。
 - 平行投影とカメラの種類は独立:
   - `setCamera(kind)`: クロップ中だけ種類を覚えて視点を変えない(平行投影の間も種類を替える。2026-11-06)。平行投影の間の一人称 → オービットは、`orbitKeeping(cam, #keepingCenter(site))` の注視点で、距離を `firstPersonOrthoHeight ÷ (2 tan(画角 ÷ 2))` にしたオービット。オービット → 一人称は `setOrtho(真, orthoHeightAt(画角, 距離))` の後に `orbitToCamera(今のオービット)` の一人称。
-  - `#syncCropCamera`: クロップを切ったとき、カメラの種類が一人称なら(平行投影の間も)一人称へ戻し、平行投影の間は `setOrtho(真, orthoHeightAt(画角, 距離))` で見える高さを保つ。
+  - `#syncCropCamera`: クロップを入れても一人称の種類なら一人称のまま(2026-11-06)。クロップを切ったとき、カメラの種類が一人称なら(平行投影の間も)一人称へ戻し、平行投影の間は `setOrtho(真, orthoHeightAt(画角, 距離))` で見える高さを保つ。
   - `#fit`: カメラの種類がオービットならオービットの視点、一人称なら `fitView` の一人称を `#setFirstPerson(cam, サイトの箱の中心)` で置く。
   - `#setFirstPerson(cam, center)`: 平行投影の間は `setOrtho(真, orthoHeightAt(画角, orbitKeeping(cam, center).distance))` の後に一人称を置く。透視の間は一人称を置くだけ。
   - `fitSphere`・`fitPoints`(`#placeView`): 平行投影のオービットの間は、求めた一人称の視点を `orbitKeeping(視点, 球の中心・点の重心)` のオービットにして置き、そうでなければ `#setFirstPerson(視点, 中心)`。

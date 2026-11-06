@@ -52,7 +52,7 @@ cases:
       - "face:x+ を 6 割の所まで D。口 C の box を読む。"
       - "view-orient-top を押す。口 D の orbit を読む。"
     expected:
-      - "手順 C の後も projection が ortho で orbit が null でなく、face:x+ の取っ手が画面の中にある。"
+      - "手順 C の後も projection が ortho で、一人称のまま orbit が null(2026-11-06 にクロップとカメラの種類を独立にした)。face:x+ の取っ手が画面の中にある。"
       - "D の後は box の x の大きさが変わる。"
       - "トップの後は orbit の仰角が −89.9、注視点が箱の中心(±0.01 m)、projection が ortho のまま。"
     cleanup: "§2.6"

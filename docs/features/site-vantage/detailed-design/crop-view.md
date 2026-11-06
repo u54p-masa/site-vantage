@@ -62,12 +62,12 @@ export function leaveFreeOrbit(o: OrbitState): OrbitState;
 orient(button: OrientButton): boolean;
 ```
 
-- `orient`: 視点が無い・パノラマの表示・平面図・入力を止めている間は偽。`navigator.cancel()`・`navigator.blur()` で押している途中の操作とキーを止める。回転の中心はクロップ中なら箱の中心、そうでなければ `pickAt(幅 / 2, 高さ / 2)` の点(`#shownAt` で箱の外と天井より上を除く)、オービットなら注視点、の順に `orientCenter` で決める。オービットの状態(クロップのオービットを含む)なら `navigator.setOrbit(orientOrbit(…, orbitMaxDistance), false)`、一人称なら `navigator.set(orientFirstPerson(…))`。`#userMoved` を立ててすぐ選び直し、真を返す。
-- `#syncCropCamera()`: 視点が無い・パノラマの表示・平面図の間は何もしない。クロップ中で、ナビゲータの状態が一人称か `pitchMax` の無いオービットなら `setOrbit(#cropOrbit(今のカメラ, 箱の中心), false)`。`#cropOrbit` は `cropOrbitFrom` の距離が `orbitKeeping(今のカメラ, #keepingCenter(サイトの箱))` の距離より短ければ、その距離の `orbitThrough`(位置と向きはそのまま、`pitchMax` は保つ)に置き換え、平行投影の間は `#orthoOrbit`(§53.6)で見える高さを保つ(2026-11-06)。クロップしていない間に `pitchMax` を持つオービットなら、カメラの種類が一人称のときは `setFirstPerson(今のカメラ, false)`、オービットのときは `setOrbit(leaveFreeOrbit(…), false)`。
+- `orient`: 視点が無い・パノラマの表示・平面図・入力を止めている間は偽。`navigator.cancel()`・`navigator.blur()` で押している途中の操作とキーを止める。回転の中心はクロップ中なら箱の中心、そうでなければ `pickAt(幅 / 2, 高さ / 2)` の点(`#shownAt` で箱の外と天井より上を除く)、オービットなら注視点、の順に `orientCenter` で決める。オービットの状態(クロップのオービットを含む)かクロップ中なら `navigator.setOrbit(orientOrbit(…, orbitMaxDistance), false)`、それ以外の一人称なら `navigator.set(orientFirstPerson(…))`。クロップ中に一人称の種類で押したときは、`viewport.ts` が押す前に `dollhouse.setCamera('orbit')` で種類もオービットへ替える(2026-11-06)。`#userMoved` を立ててすぐ選び直し、真を返す。
+- `#syncCropCamera()`: 視点が無い・パノラマの表示・平面図の間は何もしない。クロップ中で、カメラの種類がオービットで(2026-11-06 に足した。一人称の種類ならクロップ中も何もしない)、ナビゲータの状態が一人称か `pitchMax` の無いオービットなら `setOrbit(#cropOrbit(今のカメラ, 箱の中心), false)`。`#cropOrbit` は `cropOrbitFrom` の距離が `orbitKeeping(今のカメラ, #keepingCenter(サイトの箱))` の距離より短ければ、その距離の `orbitThrough`(位置と向きはそのまま、`pitchMax` は保つ)に置き換え、平行投影の間は `#orthoOrbit`(§53.6)で見える高さを保つ(2026-11-06)。クロップしていない間に `pitchMax` を持つオービットなら、カメラの種類が一人称のときは `setFirstPerson(今のカメラ, false)`、オービットのときは `setOrbit(leaveFreeOrbit(…), false)`。
   - 例外: クロップしていない間に向きのボタンで置いたオービット(カメラの種類がオービット)は残す。このため、クロップを切ったときだけ後半を行う(`setCrop` が箱の有無の変化を見て `#syncCropCamera(true)` を呼ぶ。引数が偽のときは前半だけ)。
 - `setCrop(box)`: `CropController.setCrop` の前後で箱の有無が変わったら `#syncCropCamera(true)`。箱を置き換えた(リセット・別の箱)だけなら視点を動かさない。
-- `setCamera(kind, animate)`: クロップ中(パノラマの表示でない)は `#cameraKind` を覚えるだけで視点を動かさない。
-- `#fit()`: 置く視点(オービットの視点の `orbitToCamera`、または `fitView` の一人称の視点)を求め、クロップ中なら `setOrbit(cropOrbitFrom(その視点, 箱の中心), false)`。
+- `setCamera(kind, animate)`: クロップ中も視点を動かさずに種類を替える(2026-11-06。以前はクロップ中は覚えるだけだった)。`#matchCameraKind` はクロップ中にオービットへ替えるとき、平行投影なら `orbitThrough(今のカメラ, 見える高さを保つ距離, ORBIT_FREE_PITCH_MAX)`、透視なら `#cropOrbit(今のカメラ, 箱の中心)` を置く。一人称へ替えるときは今までどおり `orbitToCamera` の一人称。
+- `#fit()`: 置く視点(オービットの視点の `orbitToCamera`、または `fitView` の一人称の視点)を求め、カメラの種類がオービットでクロップ中なら `setOrbit(cropOrbitFrom(その視点, 箱の中心), false)`。一人称ならクロップ中も一人称で置く(2026-11-06)。
 - `fitPoints`・`fitSphere`: `navigator.set` の後に `#syncCropCamera(false)`。
 - `setPanoMode(false)`・`setPlan(false)`: 戻した後に `#syncCropCamera(false)`。
 
@@ -89,7 +89,8 @@ export function filterInCrop<T>(items: readonly T[], box: CropBox | null, at: (i
 
 - `orient-icon.ts`: `@Component({ selector: 'sv-orient-icon' })`、入力 `name: OrientButton`。20 × 20 の viewBox に BE の `BAR_ICONS` の同じ名前の path を描く(線は `currentColor`・1.4、塗りは `currentColor` の不透明度 0.55)。
 - `viewport.ts`: `.tools` の点群の表示の道具の組(`view-cloud-tools`)の後に、`@if (panoView.kind() === 'cloud')` で囲んで(2026-11-06)`<div class="modes orient" role="group" [attr.aria-label]="i18n.t('view.orientLabel')">` を置き、`ORIENT_BUTTONS` の順に `button.btn.icon-toggle`(`data-testid="view-orient-<名前>"`、title と aria-label は `view.orient<Name>`)を並べる。押すと `controller()?.orient(b)`。無効の条件は `!dollhouse.canToggle() || (volume.measuring() && volume.plan())`(パノラマの表示の間は出さないので条件に持たない)。
-- オービットのボタン(`view-orbit`): `[class.on]`・`aria-pressed` を `dollhouse.isOrbit() || crop.active()`、`disabled` に `crop.active()` を足す。
+- オービットのボタン(`view-orbit`): `[class.on]`・`aria-pressed` は `dollhouse.isOrbit()`、クロップ中も押せる(2026-11-06 ユーザー指示。以前は `dollhouse.isOrbit() || crop.active()` で、`disabled` に `crop.active()` を足していた)。
+- 向きのボタン: 押すと、クロップ中で一人称の種類なら `dollhouse.setCamera('orbit')` の後に `controller()?.orient(b)`(`orientAt(b)`)。
 
 辞書:
 

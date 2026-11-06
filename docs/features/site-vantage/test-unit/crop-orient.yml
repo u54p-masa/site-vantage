@@ -148,7 +148,7 @@ cases:
 
   - id: UT-5720
     type: blackbox
-    title: "SiteViewController はクロップを入れると視点を変えずにクロップのオービットにし、切ると一人称へ、オービットを選んでいればオービットへ戻す"
+    title: "クロップとカメラの種類は独立: 一人称はクロップを入れても切っても一人称のまま、オービットは入れると視点を変えずにクロップのオービットにし、切ると普段のオービットへ戻す"
     origin: agent
     status: active
     priority: high
@@ -157,11 +157,12 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "一人称の視点で setCrop(箱) → setCrop(null)。カメラの種類をオービットにして同じ"
-    expected: "入れた後は状態がオービットで pitchMax 89.9、カメラが入れる前と ±1e−9 で同じ。箱の置き換えでは状態が変わらない。切ると一人称で同じカメラ。オービットの種類では pitchMax の無いオービットで仰角 0 以下"
+    expected: "一人称の種類では入れても箱を置き換えても切っても一人称で、カメラが入れる前と ±1e−9 で同じ。オービットの種類では入れると pitchMax 89.9 のオービットでカメラが入れる前と ±1e−6 で同じ、ボトムの後に切ると pitchMax の無いオービットで仰角 0"
+    note: "2026-11-06 ユーザー指示でクロップとカメラの種類を独立にし、判定を改めた(以前は一人称でもクロップのオービットにしていた)"
 
   - id: UT-5721
     type: blackbox
-    title: "クロップ中は setCamera が種類を覚えるだけで視点を動かさず、全体を表示・パノラマの表示から戻る・fitSphere はクロップのオービットで置く"
+    title: "クロップ中も setCamera が視点を動かさずに種類を替え、全体を表示・パノラマの表示から戻る・fitSphere は選んでいる種類で置く(オービットはクロップのオービット)"
     origin: agent
     status: active
     priority: high
@@ -169,12 +170,13 @@ cases:
     design_ref: "detailed-design.md §45.4"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "クロップ中に setCamera('orbit')、fitSite、setPanoMode(true) → setLook → setPanoMode(false)、fitSphere"
-    expected: "setCamera の後も状態が同じで cameraKind が orbit。fitSite のカメラがクロップなしの fitSite のカメラと ±1e−9 で同じで状態はオービット。パノラマの表示の間は一人称、戻るとオービットで setLook の視点のまま。fitSphere の後もオービット"
+    input: "クロップ中に setCamera('orbit')・setCamera('firstPerson')、一人称とオービットの種類で fitSite、各種類で setPanoMode(true) → setLook → setPanoMode(false)、fitSphere"
+    expected: "orbit で pitchMax 89.9 のオービット、firstPerson で一人称、どちらもカメラが ±1e−6 で同じ。一人称の fitSite はクロップなしの fitSite のカメラと ±1e−9 で同じ一人称、オービットの fitSite は pitchMax 89.9 のオービット。パノラマの表示の間は一人称、戻ると選んでいる種類で setLook の視点のまま。fitSphere の後も選んでいる種類"
+    note: "2026-11-06 ユーザー指示でクロップとカメラの種類を独立にし、判定を改めた"
 
   - id: UT-5722
     type: blackbox
-    title: "orient はクロップ中に箱の中心を向いて距離を保つオービットに、一人称の間は一人称のまま置き、パノラマの表示・平面図の間は偽を返す"
+    title: "orient はクロップ中に(一人称の種類でも)箱の中心を向いて距離を保つオービットに、クロップしていない一人称の間は一人称のまま置き、パノラマの表示・平面図の間は偽を返す"
     origin: agent
     status: active
     priority: high
@@ -187,7 +189,7 @@ cases:
 
   - id: UT-5730
     type: whitebox
-    title: "向きのボタンの原文と辞書: viewport が 4 つのボタンを orient へ配線し、オービットのボタンがクロップ中に無効で、辞書に 5 つの鍵がある"
+    title: "向きのボタンの原文と辞書: viewport が 4 つのボタンを orientAt で orient へ配線し、オービットのボタンがクロップ中も押せ、辞書に 5 つの鍵がある"
     origin: agent
     status: active
     priority: high
@@ -196,4 +198,4 @@ cases:
     spec_file: site-vantage/test/renderer/app/crop-orient-sources.test.ts
     implemented: true
     input: "viewport.ts・orient-icon.ts の原文と ja / en の辞書"
-    expected: "viewport に view-orient- の testid・controller()?.orient(・sv-orient-icon・crop.active() を含む view-orbit の無効、orient-icon に 4 つの名前、view.orientLabel・orientTop・orientBottom・orientSide・orientBird が ja / en の双方にある"
+    expected: "viewport に view-orient- の testid・controller()?.orient(・sv-orient-icon・orientAt(b) の配線・クロップ中の一人称で dollhouse.setCamera('orbit')、view-orbit に crop.active() が無い、orient-icon に 4 つの名前、view.orientLabel・orientTop・orientBottom・orientSide・orientBird が ja / en の双方にある"
