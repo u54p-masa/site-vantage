@@ -62,7 +62,7 @@ flow: design-first
   - サイトを開いていない間も分け方は同じにし、プライマリビュー以外のペインに案内を出す。
   - 試験の設定の種は環境変数 SITE_VANTAGE_TEST_CENTER_LAYOUT(e2e の既定は legacy = 上下に分け比 0.66・下は地図だけ。新しい spec だけ default)。
   - panels.map(地図の区画の開閉と高さ)の型・保存・splitter.ts の fitMapHeight は残し、画面は使わない。
-- 実施(2026-11-06): 単体は vitest の test/shared・test/renderer の 233 ファイル 2,980 件と test/main の 144 ファイル(ivion-client UT-18 b が負荷の中で 1 回だけ落ち、単独で流すと 112 件すべて通る)が通過。npm run typecheck は 0 件。E2E は e2e/center-layout.spec.ts の 3 本(FT-3900・FT-3902〜FT-3905 / FT-3901 / FT-3906)が通過。既存の回帰は crop.spec(クロップの見本)・ft-crop FT-403・measure.spec(計測の見本)・pano-map.spec(フロアマップの見本と FT-1510〜FT-1512)の 5 本が通過(旧来の配置の種で)。pano-map.spec と ai-label.spec の閉じる・開くはペインのメニューに改めた(ai-label.spec は流していない)。
+- 実施(2026-11-06。最後に origin/site-vantage(トップバーのユーザーメニュー §59)を取り込み、型検査・関係する単体と FT-3900 を流し直して通過): 単体は vitest の test/shared・test/renderer の 233 ファイル 2,980 件と test/main の 144 ファイル(ivion-client UT-18 b が負荷の中で 1 回だけ落ち、単独で流すと 112 件すべて通る)が通過。npm run typecheck は 0 件。E2E は e2e/center-layout.spec.ts の 3 本(FT-3900・FT-3902〜FT-3905 / FT-3901 / FT-3906)が通過。既存の回帰は crop.spec(クロップの見本)・ft-crop FT-403・measure.spec(計測の見本)・pano-map.spec(フロアマップの見本と FT-1510〜FT-1512)の 5 本が通過(旧来の配置の種で)。pano-map.spec と ai-label.spec の閉じる・開くはペインのメニューに改めた(ai-label.spec は流していない)。
 - 要確認:
   - 立面のペインの大きさがプライマリビューより大きいときは解像度が下がる。推奨: 当面このまま(既定の配置では起きない)。気になれば段階 ③ で背面に敷く方式へ移す。
   - own の箱の角(z まわりの回転)は立面では変えられない。推奨: プライマリビューの箱を回してから own に替える運用で足りるとし、要るなら立面に回転の取っ手を足す。
