@@ -146,7 +146,7 @@ cases:
       - "承認を立てる。login-progress を読む。hold を解く。site-list、user-menu、要求の記録を読む。"
     expected:
       - "未ログインの節に login-start があり、password の input が 0 個。"
-      - "開いた URL が 1 件で F1 の後ろに ?mandate=<authorization_token>&supplicant=SiteVantage。reopen は同じ URL で、mandate/request は 1 回だけ。"
+      - "開いた URL が 1 件で F1 の後ろに /?mandate=<authorization_token>&supplicant=SiteVantage(インスタンスの直下。詳細設計 §5.1)。reopen は同じ URL で、mandate/request は 1 回だけ。"
       - "残り時間が減る。validate の間隔は約 3 秒(±1 秒)。"
       - "承認の後は login-progress だけが出て、hold を解くとサイトの一覧と user01 が出る。"
       - "mandate/request・validate・exchange に X-Authorization が無く、sites にある。"
@@ -382,7 +382,7 @@ cases:
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design.md §2.9.2, §3.3"
+    design_ref: "functional-design.md §2.9.2, §3.3, §7.15.1"
     precondition: "接続先: 偽。環境 K で手順 L。F1 に手順 G。閉じる。tokens.json を控える。"
     steps:
       - "refresh_access_token を 401 にする。手順 L で F1 を選ぶ。左パネルと tokens.json を読む。閉じる。"
@@ -390,7 +390,7 @@ cases:
       - "tokens.json を控えから戻し、refresh を既定へ戻し、暗号文を 1 バイト壊す。手順 L で F1 を選ぶ。左パネルと tokens.json を読む。"
     expected:
       - "401 は login-section と拒否の知らせで、項目が消える。"
-      - "drop はサイトの節と refresh-stalled で、ログイン済みの扱い。"
+      - "drop はサイトの節とトップバーのオフラインの印(offline-badge)で、ログイン済みの扱い(更新待ちで入り同時にオフライン。オフラインの間は refresh-stalled を出さない。機能設計 §7.15.1)。"
       - "壊れた値は login-section で、項目が捨てられる。モーダルもクラッシュも無い。"
     cleanup: "§2.6"
 

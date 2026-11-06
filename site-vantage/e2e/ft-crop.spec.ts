@@ -464,9 +464,8 @@ test('FT-408 取っ手の外の左ドラッグ、Shift + 左・右ドラッグ�
     if (r.onScreen !== undefined) expect.soft(r.onScreen, `${r.op} onScreen`).toBe(true);
     expect.soft(r.same, r.op).toBe(true);
     expect.soft(r.crops, r.op).toBe(true);
-    // クロップ中はクロップのオービットで移動のキーを受けない(機能設計 §45.2)。
-    if (r.op === 'W') expect.soft(r.d, r.op).toBeLessThanOrEqual(0.5);
-    else expect.soft(r.d, r.op).toBeGreaterThanOrEqual(2);
+    // クロップとカメラの種類は独立(機能設計 §45.2)。一人称のままなので移動のキーも視点を動かし、箱は変えない。
+    expect.soft(r.d, r.op).toBeGreaterThanOrEqual(2);
   }
 });
 
@@ -566,6 +565,9 @@ test('FT-411 クロップ中は箱と交わらないデータセットのノー�
   await app.testId('crop-reset').click();
   await app.waitSettled();
   await waitStill(app);
+  // リセットは箱をサイトの箱へ戻すだけで視点は動かさない(機能設計 §45.2。一人称のまま)。縮めた箱に収めた視点では緑が画面の外のままなので、
+  // 全体を表示でサイトの箱を収めてから、箱の外で読まなかったノードが読まれることを見る。
+  await fit(app);
   const t = { drawn: await app.drawnPoints(), nGreen: await N(app, GREEN) };
   await app.shot('reset');
   log('FT-411', { s, t });

@@ -46,7 +46,7 @@ cases:
     design_ref: "functional-design.md §43.5、§43.6"
     precondition: "FT-2801 の後、Escape で点群の表示へ戻る。cacheStats と viewerStats を控える。"
     steps:
-      - "地図棟を開き直し、落ち着いたら view-kind-pano で入って細かい段まで待ち、3 秒待つ。"
+      - "別のサイト(ドールハウスの部屋)を開いてから地図棟を開き直し(開いているサイトの開くボタンでは開き直さないため。機能設計 §57.2)、落ち着いたら view-kind-pano で入って細かい段まで待ち、3 秒待つ。"
       - "開き直してからの偽 IVION の記録の GET と HEAD、cacheStats を読む。"
     expected:
       - "pano/*.nvr・maps/・カラーの地図の .nvr・octree.bin の GET が 0 本で、pano/*.nvr の HEAD はある。"

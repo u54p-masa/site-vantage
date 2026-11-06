@@ -340,9 +340,12 @@ test('FT-3908・FT-3911 3D 表示のペインのパノラマとロケーショ�
   await expect(a.testId('pane-close-bottom-left')).toHaveCount(0);
   await a.testId('toggle-bottom-pane').click();
   await expect.poll(async () => (await layout(a)).panes.map((p) => p.slot)).toEqual(['top-left']);
-  const top = pane(await layout(a), 'top-left')!;
-  const host = (await a.page.locator('sv-viewport').boundingBox())!;
-  expect(Math.abs(top.height - host.height)).toBeLessThanOrEqual(2);
+  // 段を隠した直後は再配置が 1 フレーム遅れることがあるので、上のペインがホストの全高になるまで待つ。
+  await expect.poll(async () => {
+    const top = pane(await layout(a), 'top-left')!;
+    const host = (await a.page.locator('sv-viewport').boundingBox())!;
+    return Math.abs(top.height - host.height);
+  }, { message: '上の段が全高にならない' }).toBeLessThanOrEqual(2);
 });
 
 test('FT-3909・FT-3912 2D マップの入れ替えと、下の段の非表示・3D 表示の選択肢が開き直しても残り、トップバーの左右のパネルの入切', async () => {

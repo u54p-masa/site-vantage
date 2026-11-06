@@ -51,11 +51,11 @@ cases:
     steps:
       - "手順 A で F1 を足して行を押す。user-menu の有無を読む。"
       - "手順 G を続けて完了し、user-menu を読む。押す。中央パネルを押す。もう一度押し、Escape を押す。"
-      - "F2 に手順 T(exchange を経ない)を行い、user-menu を読む。"
+      - "F2 の /api/user の username を user02 にし、F2 に手順 T(exchange を経ない)を行い、user-menu を読む。"
     expected:
       - "未ログインでは user-menu が無い。"
       - "手順 G の後は user01 を含む。押すと logout が出て、外の押下でも Escape でも消える。"
-      - "手順 T の後はユーザー名が不明なので「ログイン中」を含む。"
+      - "手順 T の後は F2 の /api/user から決めた表示名 user02 を含む(機能設計 §59.3)。"
     cleanup: "§2.6"
 
   - id: FT-4

@@ -1,6 +1,7 @@
 // 機能試験 FT-71〜FT-88(test-functional/failure-guard.yml)。FT-80 は環境 K なので ft-envk.spec.ts、FT-89 はパッケージで別に流す。
 import { spawn } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { APP_ROOT, type AppHandle, type LaunchOptions, AppHandle as Handle } from './support/app.ts';
@@ -43,7 +44,19 @@ test('FT-71 サイトの一覧の失敗が種別で見分けられ、再試行�
   await app.injectTokens(fake!.F2, 'inst2', fake!.issueTokens('other'));
   const out: Record<string, { text: string; retry: number; reqs: number }> = {};
   let rule: { remove(): void } | null = null;
-  const cases: [string, Parameters<FakeIvion['inject']>[0]['action']][] = [['drop', { type: 'drop' }], ['403', { type: 'status', status: 403 }], ['404', { type: 'status', status: 404 }], ['500', { type: 'status', status: 500 }], ['429', { type: 'status', status: 429 }], ['json', { type: 'corruptJson' }]];
+  // 接続そのものの失敗(drop)は sites-error でなくオフライン(機能設計 §7.15.1)。先に見て、残りは応答のある失敗として順に見る。
+  rule = fake!.inject({ instance: 'other', path: '/api/sites', action: { type: 'drop' } });
+  await app.selectInstance('inst1');
+  await app.testId('site-row').first().waitFor();
+  await app.selectInstance('inst2');
+  await app.testId('sites-offline').waitFor();
+  const offline = { badge: await app.testId('offline-badge').count(), error: await app.testId('sites-error').count(), rows: await app.testId('site-row').count() };
+  rule.remove();
+  rule = null;
+  // サイトを開いていないので状態行の「再接続を試す」は無い。サイトの再読み込みでも更新を試して戻る(機能設計 §7.15.1)。
+  await app.testId('sites-reload').click();
+  await expect.soft(app.testId('sites-offline')).toHaveCount(0);
+  const cases: [string, Parameters<FakeIvion['inject']>[0]['action']][] = [['403', { type: 'status', status: 403 }], ['404', { type: 'status', status: 404 }], ['500', { type: 'status', status: 500 }], ['429', { type: 'status', status: 429 }], ['json', { type: 'corruptJson' }]];
   for (const [k, action] of cases) {
     rule?.remove();
     rule = fake!.inject({ instance: 'other', path: '/api/sites', action });
@@ -61,9 +74,10 @@ test('FT-71 サイトの一覧の失敗が種別で見分けられ、再試行�
   await expect.soft(app.testId('sites-error')).toHaveCount(0);
   const rows = await app.testId('site-row').count();
   const leaks = await app.findLeaks(fake!.secrets());
-  log('FT-71', { out, rows, leaks });
+  log('FT-71', { offline, out, rows, leaks });
+  expect.soft(offline).toEqual({ badge: 1, error: 0, rows: 0 });
   const t = (k: string): string => out[k]!.text;
-  expect.soft(new Set(['drop', '403', '404', '500', 'json'].map(t)).size).toBe(5);
+  expect.soft(new Set(['403', '404', '500', 'json'].map(t)).size).toBe(4);
   expect.soft(t('429')).toBe(t('500'));
   for (const v of Object.values(out)) {
     expect.soft(v.retry).toBe(1);
@@ -232,7 +246,8 @@ test('FT-76 Range の契約違反は受信を打ち切ってノードの失敗�
 test('FT-77 署名付き URL の 403 と期限切れは見せずに取り直し、それでも 403 なら権限の失敗にする', async () => {
   let app = await fresh('FT-77');
   const signedD1 = () => fake!.records.filter((r) => r.dataset === 'D1' && r.subPath.endsWith('/signed/url'));
-  fake!.inject({ dataset: 'D1', file: 'octree.bin', count: 1, action: { type: 'status', status: 403 } });
+  // キャッシュは本文の GET の前に ETag の HEAD を送る(機能設計 §7.3)。1 回だけの 403 を HEAD に使わせず、本文の GET に当てる。
+  fake!.inject({ dataset: 'D1', file: 'octree.bin', method: 'GET', count: 1, action: { type: 'status', status: 403 } });
   await app.openSite('Alpha 現場');
   await app.waitSettled();
   const oct = fake!.records.filter((r) => r.dataset === 'D1' && r.file === 'octree.bin');
@@ -254,7 +269,7 @@ test('FT-77 署名付き URL の 403 と期限切れは見せずに取り直し�
   const s1 = signedD11();
   const newReads = fake!.records.slice(m0).filter((r) => r.dataset === 'D11' && r.file === 'octree.bin').length;
   const times = s1.slice(s0).map((r) => r.time);
-  const b = { s0, s1: s1.length, newReads, times: times.map((t) => t - (times[0] ?? 0)), failed: await app.testId('view-failed').count(), notice: await app.testId('notice-bar').count(), d403: fake!.records.filter((r) => r.status === 403).length };
+  const b = { s0, s1: s1.length, newReads, times: times.map((t) => t - (times[0] ?? 0)), issued: s1.map((r) => [r.time - s1[0]!.time, r.layer ?? null, r.url.replace(/^https?:\/\/[^/]+/, '').slice(0, 90)]), failed: await app.testId('view-failed').count(), notice: await app.testId('notice-bar').count(), d403: fake!.records.filter((r) => r.status === 403).length };
   app = await fresh('FT-77-c');
   fake!.inject({ dataset: 'D1', file: 'octree.bin', node: 'r0', action: { type: 'status', status: 403 } });
   await app.openSite('Alpha 現場');
@@ -405,6 +420,7 @@ test('FT-82 最小の段でも復帰できないときは再初期化できな�
   await app.toggleTheme();
   const themed = (await app.page.evaluate(() => document.documentElement.classList.contains('dark'))) !== dark0;
   await app.testId('instance-add').click();
+  await app.testId('dialog').waitFor();
   const dialog = await app.testId('dialog').count();
   await app.page.keyboard.press('Escape');
   const budget = await app.testId('point-budget').inputValue();
@@ -499,7 +515,7 @@ test('FT-84 画面からの移動・新しいウィンドウ・webview・権限�
 
 test('FT-85 全応答に CSP が付き、アプリ外のスクリプトが動かず、配信は host とパスを絞る', async () => {
   const app = await fresh('FT-85', false);
-  const want = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'";
+  const want = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob:";
   const csp = await app.page.evaluate(async () => {
     const js = [...document.scripts].map((s) => s.src).find((s) => s.endsWith('.js'))!;
     const json = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.endsWith('.json')) ?? 'app://site-vantage/i18n/ja.json';
@@ -634,8 +650,11 @@ test('FT-87 レンダラに決まった操作だけを公開し、範囲外の�
   const alive = await app.page.evaluate(() => 1);
   log('FT-87', { keys, bad, n0, n1, settingsBefore, settingsAfter, dup, stale, n2, n3, alive });
   expect.soft(keys.ipc).toBe('undefined');
-  // 公開の口は本体・3D モデル・AI・プレートの invoke の 95 本と、M→R の購読の 9 本の計 104 個(UT-175・UT-182)。
-  expect.soft(keys.keys.length).toBe(104);
+  // 公開の口は preload の bridge のキーと完全一致(集合の正は UT-182。数は口を足すたびに変わるので原文から数える)。
+  const preload = readFileSync(join(APP_ROOT, 'src', 'preload', 'preload.ts'), 'utf8');
+  const declared = [...preload.slice(preload.indexOf('const bridge'), preload.indexOf('contextBridge.exposeInMainWorld')).matchAll(/^  (\w+):/gm)].map((m) => m[1]!).sort();
+  expect.soft(declared.length).toBeGreaterThan(100);
+  expect.soft(keys.keys).toEqual(declared);
   expect.soft(keys.keys).not.toContain('ipcRenderer');
   for (const [k, v] of Object.entries(bad)) expect.soft(v, k).toMatch(/"ok":false/);
   expect.soft(n1).toBe(n0);
