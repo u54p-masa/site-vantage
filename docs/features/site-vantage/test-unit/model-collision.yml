@@ -1,0 +1,199 @@
+# test-unit.yml の分割パーツ(3D モデルと点群の干渉チェック。renderer の collision-judge.ts の純関数、collision-run.ts の実行、model-collision.service.ts の状態と契機、model3d-layer.ts の干渉した点と隠し、区画の原文と辞書)。帯は UT-6800〜UT-6849。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数は値を直接渡す。実行は偽の読み取りの口(木・proxy・バイト列・復号)、サービスは偽の行・層・実行、層は WebGL を持たない three の Scene で試す。部品はテンプレートの原文と辞書を照合する(詳細設計 §61.11)。
+# 除外: 区画の見た目と赤い点の見え方は単体試験で数えず、E2E の見本(e2e/model-collision.spec.ts)で見る。
+cases:
+  - id: UT-6800
+    type: blackbox
+    title: "既定の条件が mmview2 の値(地面の余裕 0.05・箱の余裕 0・底面を除かない)で、描く上限 200,000、数値の受け方が mmview2 と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-judge.ts の DEFAULT_COLLISION_CONDITIONS・COLLISION_DRAW_MAX・parseGroundMargin・parseBoxMargin"
+    design_ref: "detailed-design.md §61.2"
+    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    implemented: true
+    input: "a. 定数 b. parseGroundMargin に '0.1'・'0'・'-0'・'-0.1'・'abc'・'' c. parseBoxMargin に '-0.2'・'1e3'・'Infinity'・'x'"
+    expected: "a. { groundMargin: 0.05, boxMargin: 0, excludeBottom: false }、200000 b. 0.1・0・0(負のゼロでない)・null・null・null c. −0.2・1000・null・null"
+
+  - id: UT-6801
+    type: blackbox
+    title: "applyBoxMargin は x・y の両側と z の上に足し、底面を除くときは z の下に足さず、負の余裕で反転した軸を中点へ潰す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-judge.ts の applyBoxMargin"
+    design_ref: "detailed-design.md §61.3"
+    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    implemented: true
+    input: "箱 { min: [0, 0, 0], max: [2, 4, 6] } に a. 余裕 0.5 b. 余裕 0.5・底面を除く c. 余裕 −3 d. 余裕 0 と NaN"
+    expected: "a. { min: [−0.5, −0.5, −0.5], max: [2.5, 4.5, 6.5] } b. min の z が 0 のまま c. x は 1・1、y は 2・2、z は 3・3 に潰れる d. 同じ値の写し(元の箱と別の物)"
+
+  - id: UT-6802
+    type: blackbox
+    title: "judgeBox は尺度を箱へ掛け(負の尺度は最小と最大を入れ替え)、余裕を当て、groundTop を底面 + 地面の余裕にし、空・null の箱では null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-judge.ts の scaledBox・quaternionMatrix・judgeBox・boxSize"
+    design_ref: "detailed-design.md §61.3"
+    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    implemented: true
+    input: "a. 局所の箱 [−0.5, 0.5]³、位置 [10, 20, 30]、向き Z 軸 90°、尺度 [2, 1, −1]、既定の条件 b. 同じ箱で箱の余裕 0.1 c. null と min > max の箱"
+    expected: "a. origin [10, 20, 30]、rotation が Z 90° の行列、box が { min: [−1, −0.5, −0.5], max: [1, 0.5, 0.5] }、groundTop −0.45、boxSize [2, 1, 1] b. box が { min: [−1.1, −0.6, −0.6], max: [1.1, 0.6, 0.6] }、groundTop −0.55 c. null"
+
+  - id: UT-6803
+    type: blackbox
+    title: "boxFilter は回した箱と交わるノードの外接箱に 1、離れた箱と、外接箱どうしは重なるが回した箱の外にある箱に null を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-judge.ts の judgeCorners・boxFilter"
+    design_ref: "detailed-design.md §61.4"
+    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    implemented: true
+    input: "原点に置いた辺 2 の立方体を Z 軸に 45° 回した判定の箱に、a. 中心を含む箱 b. 接するだけの箱 c. 10 m 離れた箱 d. 角 (1.2, 1.2) 付近の小さな箱(回した箱の外接箱の中だが箱の外)"
+    expected: "a. 1 b. 1 c. null d. null"
+
+  - id: UT-6804
+    type: blackbox
+    title: "judgePoints はノードの相対の位置をデータセットの行列と J への変換で移し、箱の中で地面の余裕より上の点だけを数え、t からの相対のサイト座標で保持へ渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-judge.ts の nodeToJudge・judgePoints"
+    design_ref: "detailed-design.md §61.4"
+    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    implemented: true
+    input: "位置 [100, 0, 0]・Z 90° の判定の箱([−1, 1]³、地面の余裕 0.05)、データセットの行列は x へ 100 動かす。nodeMin [0, 0, 0] のノードの点 l: (0,0,0)(サイト 100,0,0 で中)、(0, 0, −0.97)(地面の帯)、(0, 1.5, 0)(外)、(0.5, 0, 0.5)(中)"
+    expected: "数が 2。保持の位置が [0, 0, 0] と [0.5, 0, 0.5](±1e-9)"
+
+  - id: UT-6805
+    type: blackbox
+    title: "HitSampler は上限まで順に持ち、超えると乱数で置き換え(mmview2 reservoirPush と同じ)、count は押した数、sampled は上限を超えたとき"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-judge.ts の HitSampler"
+    design_ref: "detailed-design.md §61.4"
+    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    implemented: true
+    input: "上限 2、乱数は 0.1・0.9 を返す偽で、点 1・2・3・4 を押す"
+    expected: "count 4、sampled 真。3 点目は j = floor(0.1 × 3) = 0 で 0 番を置き換え、4 点目は floor(0.9 × 4) = 3 で置き換えない。positions が [3 の点, 2 の点]。上限以下なら sampled 偽で押した順"
+
+  - id: UT-6806
+    type: blackbox
+    title: "runCollision は箱と交わるノードだけを最も深い段まで読み、干渉した点の数・読んだノードと点・箱の大きさ・処理の時間を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-run.ts の runCollision"
+    design_ref: "detailed-design.md §61.5"
+    spec_file: site-vantage/test/renderer/model-collision/collision-run.test.ts
+    implemented: true
+    input: "根 r と子 r0〜r7 の木(根の箱 [0, 8]³)、各ノード 4 点。判定の箱は r0 の中だけに置く(局所 [−1, 1]³・位置 [2, 2, 2])。now は 1000 と 1500 を返す"
+    expected: "読んだのは r と r0 だけ(他の子の readNodeBytes を呼ばない)。nodes 2・points 8、hits は箱の中の点の数、size [2, 2, 2]、elapsedMs 500、unreadable 0、進み具合に hierarchy と points の段階が出る"
+
+  - id: UT-6807
+    type: blackbox
+    title: "runCollision は読めないノードと復号できないノードを数えて残りで判定し、proxy の失敗は hierarchy、形の崩れは invalid、取り消しは aborted"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-run.ts の runCollision"
+    design_ref: "detailed-design.md §61.5"
+    spec_file: site-vantage/test/renderer/model-collision/collision-run.test.ts
+    implemented: true
+    input: "a. r0 の readNodeBytes が offline で失敗 b. r の decode が失敗 c. proxy の読み込みが失敗 d. planNode が invalid を返す e. 走っている間に signal を切る"
+    expected: "a. 成功で unreadable 1、nodes 1 b. 成功で unreadable 1 c. { ok: false, reason: 'hierarchy' } d. reason 'invalid' e. reason 'aborted'"
+
+  - id: UT-6808
+    type: blackbox
+    title: "干渉が上限を超えると描く点を上限まで間引き、sampled が真で hits は全数"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/model-collision/collision-run.ts の runCollision"
+    design_ref: "detailed-design.md §61.5"
+    spec_file: site-vantage/test/renderer/model-collision/collision-run.test.ts
+    implemented: true
+    input: "全点が箱の中の木(36 点)を drawMax 10 で"
+    expected: "hits 36、shown の長さ 30、sampled 真"
+
+  - id: UT-6809
+    type: blackbox
+    title: "blocked は非表示・読み込み中・形なし・点群の準備中の順に理由を返し、run は塞がれていれば何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model-collision.service.ts の ModelCollisionService の blocked・run"
+    design_ref: "detailed-design.md §61.6.1"
+    spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
+    implemented: true
+    input: "a. 行なし b. 非表示の行 c. 読み込み中の行 d. 層の localBox が null e. ready が偽 f. すべて満たす"
+    expected: "a・b. hidden c. loading d. noShape e. preparing f. null。a〜e で run を呼んでも実行の口を呼ばない"
+
+  - id: UT-6810
+    type: blackbox
+    title: "run は行の変形と層の箱から判定の箱を作って実行し、結果を置いて層へ点と表示と隠しを写し、失敗・取り消しの状態を分ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model-collision.service.ts の run・cancel・setShowPoints・setHideModel"
+    design_ref: "detailed-design.md §61.6.2"
+    spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
+    implemented: true
+    input: "a. 成功を返す偽の実行で run b. その後 setShowPoints(false)・setHideModel(true) c. hierarchy の失敗を返す実行 d. 待たせた実行の間に cancel"
+    expected: "a. 実行の口に渡す判定の箱の origin が行の位置、state が running から done、層の setCollisionPoints に origin と shown、setCollisionPointsVisible(true)、setCheckHidden(null) b. 層へ false と行の ID c. state failed・failure hierarchy d. state idle で、遅れて届いた結果を捨てる"
+
+  - id: UT-6811
+    type: blackbox
+    title: "モデルの変形・非表示・選び直し・条件の変更・サイトの変化・結果を消すで結果と点を捨て、隠しを解き、受けない数値は条件に入れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model-collision.service.ts の sceneChanged・siteChanged・clear・setGroundMargin・setBoxMargin・setExcludeBottom"
+    design_ref: "detailed-design.md §61.6.3"
+    spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
+    implemented: true
+    input: "結果ありの状態から a. 行の位置を変えて sceneChanged b. 変えずに sceneChanged c. 行を非表示 d. 別の行を選ぶ e. setGroundMargin('0.2') f. setBoxMargin('x') g. siteChanged h. clear"
+    expected: "a・c・d・e・g・h. state idle、result null、層へ setCollisionPoints(null, null)・setCheckHidden(null)、hideModel 偽 b. 結果を保つ f. 条件も結果も変わらない"
+
+  - id: UT-6812
+    type: blackbox
+    title: "層の干渉した点の組は根の直下に赤・4 px・深度の判定なしで置かれ、差し替え・表示の切り替え・null で外して解放し、拾う口と遠平面の箱が辿らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/collision-points.ts の createCollisionPoints、src/renderer/view/model3d/model3d-layer.ts の setCollisionPoints・setCollisionPointsVisible・collisionPointCount"
+    design_ref: "detailed-design.md §61.7"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer-collision.test.ts
+    implemented: true
+    input: "WebGL を持たない Scene の層に a. 3 点を origin [5, 6, 7] で置く b. setCollisionPointsVisible(false) の後に 2 点へ差し替える c. null で外す"
+    expected: "a. 根の直下の名前 sv-model3d-collision の Points、位置 [5, 6, 7]、色 #ff0000・大きさ 4・sizeAttenuation 偽・depthTest 偽、collisionPointCount 3、bounds が null のまま b. 新しい組が見えない状態で点 2、前の組のジオメトリが解放される c. 組が無く 0"
+
+  - id: UT-6813
+    type: blackbox
+    title: "setCheckHidden はモデルの表示の要求を保ったまま 3D 表示の上だけ隠し、解くと要求どおりに戻し、setVisible は隠している間も要求を覚える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/model3d-layer.ts の setCheckHidden・setVisible"
+    design_ref: "detailed-design.md §61.7"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer-collision.test.ts
+    implemented: true
+    input: "表示のモデル m に a. setCheckHidden('m') b. 隠したまま setVisible('m', false)・setVisible('m', true) c. setCheckHidden(null) d. remove('m') の後に同じ ID で足す"
+    expected: "a. outer と補助の表示が見えず、pickTargets と bounds に m が無い b. 見えないまま c. 見える d. 隠しが解けていて見える"
+
+  - id: UT-6814
+    type: blackbox
+    title: "区画のテンプレートが設計のテスト ID を持ち、ja / en の辞書に model3d.collision のキーがそろい、要約の行が辞書から組まれる"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/model3d/model-collision-panel.ts の原文と collisionSummaryLines、src/renderer/i18n/{ja,en}.json、src/renderer/app/model3d/model3d-panel.ts の原文"
+    design_ref: "detailed-design.md §61.8"
+    spec_file: site-vantage/test/renderer/app/model-collision-panel.test.ts
+    implemented: true
+    input: "a. 原文 b. 辞書 c. collisionSummaryLines に、読めないノード 2・間引きありの結果と、どちらも無い結果"
+    expected: "a. §61.8 のテスト ID がすべてあり、model3d-panel の .ops に sv-model-collision-panel がある b. §61.8 のキーが ja と en の両方にある c. 前者は 5 行(箱の大きさ・読んだノード・処理の時間・読めないノード・間引き)、後者は 3 行"

@@ -57,5 +57,6 @@ meta:
     - test-functional/center-layout.yml  # 中央パネルの分割レイアウトとペインの選択、正常系の主なケース(FT-3900〜FT-3909)
     - test-functional/top-bar.yml  # トップバーの利用者名とユーザーメニュー、正常系の主なケース(FT-4000〜FT-4009)
     - test-functional/view-lock.yml  # ビューの固定(トップ・ボトム・サイド)、正常系の主なケース(FT-4100〜FT-4109)
+    - test-functional/model-collision.yml  # 3D モデルと点群の干渉チェック、正常系の主なケース(FT-4300〜FT-4309)
 
 cases: []

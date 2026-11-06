@@ -51,6 +51,7 @@ updated: 2026-11-06
 | 58. 中央パネルの分割レイアウトとペインの選択 | [functional-design/center-layout.md](functional-design/center-layout.md) |
 | 59. トップバーの利用者名とユーザーメニュー | [functional-design/top-bar.md](functional-design/top-bar.md) |
 | 60. ビューの固定(トップ・ボトム・サイド) | [functional-design/view-lock.md](functional-design/view-lock.md) |
+| 61. 3D モデルと点群の干渉チェック | [functional-design/model-collision.md](functional-design/model-collision.md) |
 
 ## 1. アーキテクチャ設計
 
