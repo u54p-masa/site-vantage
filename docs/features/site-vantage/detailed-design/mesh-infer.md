@@ -136,6 +136,7 @@ CPU のみの形は導入の記録の版ごとの `variant`(`gpu`・`cpu`)で表
 | `install-check.ts` の `runInstallCheck` | `CheckInput.variant`。`gpu` で `gpu` の行だけが満たされないとき、`CheckResult` に CPU のみの形の申し出を立てる。`cpu` では `gpu` の行を作らない |
 | `install-job.ts` | 申し出を出す段 `askCpu`(`askWsl` と同じ待ち方)と操作 `continueCpu`。`cpu` ではモデルの選択・同意・取得の段を飛ばし、確かめを `verify mesh-sample` にする |
 | `ai-judge.ts` | `cpu` の記録では AI のラベル付けを `unusable`(理由 `cpuOnly`)とし、段・方式を空にする |
+| `renderer/app/inference-dialog.ts` | 段 `askCpu` を待つ間(進みの `stage` が `askCpu` かつ busy)、`askWsl` と同じ型の知らせの枠(data-testid `inference-ask-cpu`)に `aiLabel.install.askCpu`(GPU とドライバの点検を満たさないこと、CPU のみの形ではメッシュ化だけが使え AI のラベル付けは使えないこと)と、主のボタン「CPU のみで導入する」(`inference-continue-cpu`、`ai.install('continueCpu')`)・「やめる」(`inference-stop-cpu`、`ai.cancelInstall()`)を出す。同意は押すこと自体で得て、別の確かめの欄は置かない。待つ間は失敗文を出さない(`askWsl` と同じ)。待ちの判定は単体試験で引ける純な口にする |
 
 - 調べ(`probe.py`): 出力に `open3d`(読み込めた版か null)、作業の置き場(`work/`)の空き `workFreeBytes`、深度推定の重みの有無 `depthWeights`(記録のモデルの表の `depth-any-panoramas`・`depthmaster`・`moge` のどれかの取るファイルがそろうか)を足す。`LocalProvider` は Open3D の版が互換の表にあるとき `meshBuild` を、§17.3.2 の判定を満たすとき `panoDepth`・`meshCompare` を `requestKinds` に入れる。
 - 確かめ(`verify.py`): 下位のコマンド `verify mesh-sample`(段を取らない)。合成の部屋(§17.8)を間隔 2 cm・パノラマ 1 枚・ボクセル 5 cm に縮めた見本を面張りの子で面張りし、面の数が基準の ±1%、膜の割合と距離の中央値が基準以下であることを見る。時間と子の PC のメモリのピークを記録の確かめの結果に残す。

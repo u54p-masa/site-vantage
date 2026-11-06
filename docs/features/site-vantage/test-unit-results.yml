@@ -26,13 +26,14 @@ meta:
     hide_outline_scope: "スペースクリアの 3D 枠線 UT-6869〜6882(2026-11-06)。vitest v8 は hide-volume.ts と hide-volume-layer.ts だけを回した値"
     hide_outline_ts_branch: "合計 分岐 98.68 / 行 99.55。hide-volume-layer.ts 分岐 95.45・行 98.71(116 行目が未到達)。hide-volume.ts は表に出ない(全 100%)"
   last_run:
-    date: '2026-11-06'
+    date: '2026-11-07'
     by: 単体試験実行者(unit-test-runner)
-    task: ../../tasks/doing/20261106-site-vantage-hide-volume-outline.md
+    task: ../../tasks/doing/20261104-site-vantage-mesh-bim-followups.md
     environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest v5.0.4"
-    command: "cd site-vantage && npx vitest run test/renderer/view/hide-volume test/renderer/view/hide-volume-layer test/renderer/app/hide-volume-sources test/shared/test-probe test/main/test-hooks test/renderer/services/hide-volume"
-    summary: {pass: 14, fail: 0, blocked: 0, untested: 0}   # 範囲: スペースクリアの 3D 枠線の層 UT-6869〜UT-6882 のみ。vitest 6 ファイル 129 件すべて pass
-    not_executed: "対象外: UT-6869〜UT-6882 以外のケース(結果は前回のまま。全体回帰は E2E 並行のため未実施)。"
+    command: "cd site-vantage && npx vitest run <15 ファイル> ; bash inference/install/tests/install-sh.test.sh ; bash inference/install/tests/install-ps1.test.sh"
+    command_scoped: "cd site-vantage && npx vitest run <15 ファイル> ; bash inference/install/tests/install-sh.test.sh ; bash inference/install/tests/install-ps1.test.sh"
+    summary: {pass: 49, fail: 0, blocked: 0, untested: 0}   # 範囲: UT-2029・UT-1845・影響範囲 5 件と ai-label-bundle の結果未記録 43 件(重複を除き 49 ケース)。vitest 15 ファイル 197 件、install-sh 91 件、install-ps1 32 件すべて合格
+    not_executed: "対象外: 上記 49 ケース以外(結果は前回のまま。全体回帰・カバレッジは未実施)。UT-2838 は pwsh が無く構文解析と -DryRun を skip(字句の確かめのみ)。"
     common_causes: []        # blocked / fail の共通原因(1 件 1 行)
 
 results:
@@ -370,7 +371,8 @@ results:
   UT-2025: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2026: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-2027: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
-  UT-2028: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
+  UT-2028: {status: pass, date: '2026-11-07', note: "vitest(install-job.test.ts の askCpu)が pass。"}
+  UT-2029: {status: pass, date: '2026-11-07', note: "vitest(inference-dialog.test.ts)で該当 it が pass。"}
   UT-W1100: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-W1101: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
   UT-W1102: {status: pass, date: '2026-11-04', note: "npx vitest run(40 ファイル 613 件)で該当テストが pass。"}
@@ -734,7 +736,7 @@ results:
   UT-1905: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-db-core.test.ts が pass。"}
   UT-1906: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-store.test.ts が pass。"}
   UT-1907: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-store.test.ts が pass。"}
-  UT-1908: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-work.test.ts が pass。"}
+  UT-1908: {status: pass, date: '2026-11-07', note: "vitest(plate-work.test.ts)が pass。"}
   UT-1909: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-csv.test.ts が pass。"}
   UT-1910: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-csv.test.ts が pass。"}
   UT-1911: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-csv.test.ts が pass。"}
@@ -743,7 +745,7 @@ results:
   UT-W1045: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-db-core.test.ts が pass。"}
   UT-W1046: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-query.test.ts が pass。"}
   UT-W1047: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-csv.test.ts が pass。"}
-  UT-W1048: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-store.test.ts が pass。"}
+  UT-W1048: {status: pass, date: '2026-11-07', note: "vitest(plate-work・plate-paths・plate-store の各 test)が pass。"}
   UT-1820: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/renderer/plates/plate-nodes.test.ts が pass。"}
   UT-1821: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/renderer/plates/plate-nodes.test.ts が pass。"}
   UT-1822: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/renderer/plates/plate-fit.test.ts が pass。"}
@@ -886,7 +888,7 @@ results:
   UT-W1031: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-collate.test.ts が pass。"}
   UT-W1032: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/shared/plate-cluster.test.ts が pass。"}
   UT-W1033: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/plates/plate-merge.test.ts が pass。"}
-  UT-1845: {status: blocked, date: '2026-11-04', note: "spec は implemented: false。image-decode.test.ts は符号化の部分だけ pass。plate-work.ts の置く・読む・フォルダ削除の部分が未実装で判定できない。plate-work.test.ts に足せば実施できる。"}
+  UT-1845: {status: pass, date: '2026-11-07', note: "vitest(plate-work.test.ts・image-decode.test.ts)で置く・読む・消す・符号化の it が pass。"}
   UT-2200: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-2201: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-2202: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
@@ -1429,3 +1431,47 @@ results:
   UT-6880: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 4 件すべて pass。"}
   UT-6881: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 4 件すべて pass。"}
   UT-6882: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 1 件すべて pass。"}
+  UT-2815: {status: pass, date: '2026-11-07', note: "vitest(inference-dialog.test.ts)で該当 it が pass。"}
+  UT-1705: {status: pass, date: '2026-11-07', note: "vitest(image-decode.test.ts)が pass。"}
+  UT-2800: {status: pass, date: '2026-11-07', note: "ai-api.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2801: {status: pass, date: '2026-11-07', note: "ai-api.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2802: {status: pass, date: '2026-11-07', note: "ai-ipc.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2803: {status: pass, date: '2026-11-07', note: "bundled-package.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2804: {status: pass, date: '2026-11-07', note: "bundled-package.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2805: {status: pass, date: '2026-11-07', note: "bundled-package.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2806: {status: pass, date: '2026-11-07', note: "install-job.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2807: {status: pass, date: '2026-11-07', note: "install-job.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2808: {status: pass, date: '2026-11-07', note: "install-job.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2809: {status: pass, date: '2026-11-07', note: "install-job.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2810: {status: pass, date: '2026-11-07', note: "install-job.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2811: {status: pass, date: '2026-11-07', note: "install-job.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2812: {status: pass, date: '2026-11-07', note: "install-job.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2813: {status: pass, date: '2026-11-07', note: "install-job.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2814: {status: pass, date: '2026-11-07', note: "ai-service.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2816: {status: pass, date: '2026-11-07', note: "ai-status.service.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2817: {status: pass, date: '2026-11-07', note: "inference-bundle.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2818: {status: pass, date: '2026-11-07', note: "inference-bundle.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2819: {status: pass, date: '2026-11-07', note: "verify.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2820: {status: pass, date: '2026-11-07', note: "builder-config.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2821: {status: pass, date: '2026-11-07', note: "package-inference.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2822: {status: pass, date: '2026-11-07', note: "package-inference.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2830: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2831: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2832: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2833: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2834: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2835: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2836: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2837: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2838: {status: pass, date: '2026-11-07', note: "install-ps1.test.sh 32 件合格(字句の確かめ)。pwsh が無く構文解析と -DryRun は未実施(skip)→ not_executed。"}
+  UT-2839: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2840: {status: pass, date: '2026-11-07', note: "inference-process.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2841: {status: pass, date: '2026-11-07', note: "inference-paths.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2842: {status: pass, date: '2026-11-07', note: "install-job.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2843: {status: pass, date: '2026-11-07', note: "install-job.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2844: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2845: {status: pass, date: '2026-11-07', note: "package-inference.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2846: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2847: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-W1500: {status: pass, date: '2026-11-07', note: "install-job.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-W1501: {status: pass, date: '2026-11-07', note: "bundled-package.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}

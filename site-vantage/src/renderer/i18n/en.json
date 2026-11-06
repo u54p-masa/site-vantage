@@ -1186,6 +1186,7 @@
         "continueOlder": "Continue with this package"
       },
       "askWsl": "The direct Windows form did not pass verification. {reason}",
+      "askCpu": "The GPU and driver checks did not pass. In the CPU-only form only meshing is available; AI labeling is not.",
       "stage": {
         "select": "Selecting the file",
         "askOlder": "Waiting for an answer about the older package",

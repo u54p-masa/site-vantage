@@ -380,6 +380,19 @@ cases:
     input: "偽の spawn と点検で、a. 点検が CPU のみの形を申し出る b. a で askCpu の間に continueCpu c. askCpu でないときに continueCpu"
     expected: "a は askWsl と同じ待ち方で段 askCpu に止まる。b は variant cpu で続け、モデルの選択・同意・取得の段を通らず、確かめの子が verify mesh-sample で、記録の variant が cpu。c は continueWsl と同じく invalidArgument で段を変えない"
 
+  - id: UT-2029
+    type: blackbox
+    title: "導入のダイアログは段 askCpu の待ちで CPU のみの申し出と続ける・やめるを出し、失敗文を出さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/inference-dialog.ts の askCpu の申し出(inference-ask-cpu・inference-continue-cpu・inference-stop-cpu)と errorText"
+    design_ref: "detailed-design.md §17.7.12、functional-design.md §16.2.1"
+    spec_file: site-vantage/test/renderer/app/inference-dialog.test.ts
+    implemented: true
+    input: "導入の状態が a. 段 askCpu で busy b. 段 askCpu で busy でない c. 段 askWsl で busy。d. a で inference-continue-cpu を押す、inference-stop-cpu を押す"
+    expected: "a は inference-ask-cpu が文言 aiLabel.install.askCpu と 2 つのボタンを出し、失敗文は出ない。b は出ない。c は askCpu の箱を出さず askWsl の箱を出す。d は install('continueCpu')、やめるは cancelInstall() を呼ぶ"
+
   - id: UT-W1100
     type: whitebox
     title: "checkMeshConditions の型と欠けの分岐"

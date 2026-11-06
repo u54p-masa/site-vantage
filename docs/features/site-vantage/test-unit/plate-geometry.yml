@@ -334,12 +334,12 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/main/ai/image-decode.ts の符号化と src/main/plates/plate-work.ts"
+    target: "src/main/ai/image-decode.ts の符号化と src/main/plates/plate-work.ts の PlateWork.write・read・remove"
     design_ref: "detailed-design.md §16.5.4、detailed-design.md §16.1.1"
-    spec_file: site-vantage/test/main/ai/image-decode.test.ts
-    implemented: false
-    input: "64 × 32 の模様を符号化して同じ復号器で戻し、plate-work.ts で置いて読み、実行の ID のフォルダを消す"
-    expected: "大きさが戻り、画素の差の平均が 4 以下。ファイル名が <切り出しの ID>-crop.jpg・-context.jpg。消すとフォルダが無い"
+    spec_file: site-vantage/test/main/plates/plate-work.test.ts
+    implemented: true
+    input: "64 × 32 の模様を image-decode.ts の符号化で JPEG にして同じ復号器で戻す。その JPEG を PlateWork.write(runId, cropId, kind, jpeg) で kind crop・context の 2 枚置き、read で読み、remove(runId) で消す"
+    expected: "大きさが戻り、画素の差の平均が 4 以下。実行の ID のフォルダのファイル名が <cropId>-crop.jpg・<cropId>-context.jpg で、read が置いたバイト列を返す。remove の後はフォルダが無い"
 
   - id: UT-1846
     type: blackbox

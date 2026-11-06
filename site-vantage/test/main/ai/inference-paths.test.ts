@@ -28,7 +28,7 @@ describe('inference-paths', () => {
     });
   });
 
-  it('UT-1660 推論の部品の命令と WSL のパス', () => {
+  it('UT-1660 推論の部品の命令と WSL のパス(UT-2841 WSL2 の下位のコマンドは bin/run を通す)', () => {
     const base = { root: '/r', version: '1.2.3', system32: '/sys', testCommand: null } as const;
     expect(sidecarCommand({ ...base, form: 'native', platform: 'win32' })).toEqual({ command: join('/r', 'versions', '1.2.3', '.venv', 'Scripts', 'python.exe'), args: ['-m', 'sv_inference'] });
     expect(sidecarCommand({ ...base, form: 'native', platform: 'linux' })?.command).toBe(join('/r', 'versions', '1.2.3', '.venv', 'bin', 'python'));

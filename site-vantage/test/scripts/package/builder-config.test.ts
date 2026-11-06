@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { builderConfig, builderEnv } from '../../../scripts/package/builder-config.ts';
 
 describe('は win の dir・x64 だけを対象にし、asar・署名と exe の書き換え・依存の作り直しを切り、Electron は照合した zip のフォルダから取り、fuses と後処理の口を設定しない', () => {
-  it('全体', () => {
+  it('UT-2820 electron-builder の設定に推論の部品の置き場を足す(と全体)', () => {
     const work = '/w/.package/work';
     const c = builderConfig({ work, electronVersion: '44.7.2', electronDist: '/w/.package/cache/electron/v44.7.2' });
     // 1. 対象と置き場。

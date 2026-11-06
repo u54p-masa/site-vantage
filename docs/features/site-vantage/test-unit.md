@@ -72,10 +72,6 @@ updated: 2026-11-03
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-04(製品の不具合 5 件の修正後の再実施 115 ケース。vitest 21 ファイル 400 件・pytest 91 件+test_mesh_room_tiled.py 8 件)。同じ日にオブジェクト化 bim-residual*.yml の 157 ケースと再実行 3 ケースも流した
-- 合否集計: 今回 115 ケースは pass 115 / fail 0 / blocked 0(全体では pass 843 / blocked 1。UT-1845 は spec が implemented: false)
-- タスク: [20261103-site-vantage-mesh-tiled-floor](../../tasks/doing/20261103-site-vantage-mesh-tiled-floor.md)、[20261103-site-vantage-bim-residual-objects](../../tasks/doing/20261103-site-vantage-bim-residual-objects.md)
-- 追加実施: 2026-11-06 3D モデルの簡易物理 UT-7000〜7048(49 ケース。vitest 25 ファイル 590 件)は pass 49 / fail 0 / blocked 0。分岐カバレッジは目標の一部が未達([`test-unit-results.yml`](test-unit-results.yml) の `physics_ts_branch`)
-- 追加実施: 2026-11-06 スペースクリアの 3D 枠線 UT-6869〜6882(14 ケース。vitest 6 ファイル 129 件)は pass 14 / fail 0 / blocked 0。分岐カバレッジは 2 ファイル合計 98.68(hide-volume-layer 95.45)
-
-レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
+- 最終実施: 2026-11-07(タスク [20261104-site-vantage-mesh-bim-followups](../../tasks/done/20261104-site-vantage-mesh-bim-followups.md))。UT-2029・UT-1845・影響範囲と ai-label-bundle の結果未記録 43 件
+- 合否集計: pass 49 / fail 0 / blocked 0(vitest 15 ファイル 197 件・install-sh 91 件・install-ps1 32 件)
+- 注記: UT-2838 は pwsh が無く構文解析と -DryRun を skip(字句のみ)。全体回帰・カバレッジは未実施

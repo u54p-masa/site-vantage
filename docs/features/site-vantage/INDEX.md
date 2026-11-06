@@ -6,9 +6,9 @@
 
 | ファイル | § | サイズ | 要約 |
 |---|---|---|---|
-| [README.md](README.md) | (全体) | 2.1KB | feature: site-vantage |
+| [README.md](README.md) | (全体) | 2.4KB | feature: site-vantage |
 | | 1. ドキュメント (L12) | 0.7KB | V字 | ドキュメント | |
-| | 2. 関連タスク (L26) | 1.0KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
+| | 2. 関連タスク (L26) | 1.3KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
 | [detailed-design/ai-label-provider.md](detailed-design/ai-label-provider.md) | (全体) | 11.9KB | 上位は機能設計 §14.16(functional-design/ai-label-provider… |
 | | 　15.17. 推論の口 (L3) | 11.6KB |  |
 | [detailed-design/ai-label-run.md](detailed-design/ai-label-run.md) | (全体) | 48.9KB | 一覧: GET {instance}/api/site/{siteId}/images を認証付きで… |
@@ -23,13 +23,13 @@
 | | 　15.14. 単体試験の対象とカバレッジの除外 (L287) | 3.3KB | 単位 | 対象 | 入力の作り方 | |
 | | 　15.15. 対応関係 (L308) | 1.5KB | 機能設計 § | 実装対象 | 本章 | |
 | | 　15.16. 既知の制約と未決 (L326) | 9.1KB | main の時間の上限(訳 60 秒・切り出し 5 分・プレートの read-text の vlm … |
-| [detailed-design/ai-label.md](detailed-design/ai-label.md) | (全体) | 50.1KB | 上位は機能設計 §14(functional-design/ai-label.md・ai-label… |
+| [detailed-design/ai-label.md](detailed-design/ai-label.md) | (全体) | 50.0KB | 上位は機能設計 §14(functional-design/ai-label.md・ai-label… |
 | | 15. パノラマの物の切り出しと点群のラベル付け (L3) | 1.5KB |  |
-| | 　15.1. ファイル構成 (L17) | 15.9KB | !AI のラベル付けのモジュールと境界 |
+| | 　15.1. ファイル構成 (L17) | 15.7KB | !AI のラベル付けのモジュールと境界 |
 | | 　15.2. 推論の部品との HTTP の口 (L134) | 7.3KB | 本節の口を使うのは推論の口の local の実装(§15.17.4)だけとする。 |
 | | 　15.3. 起動・相手の確かめ・停止 (L214) | 5.4KB | 状態と遷移の正は機能設計 §14.3.7 の図で、ここには状態ごとの時計と受け付けるもの、遷移の決め… |
 | | 　15.4. WSL2 の形の起動 (L274) | 2.6KB | 決まったスクリプトはディストリビューションの中の /home/sv/inference/bin/ に… |
-| | 　15.5. 導入のジョブ (L293) | 16.9KB | 置き場は %LOCALAPPDATA%\SiteVantage\inference(試験では §15… |
+| | 　15.5. 導入のジョブ (L293) | 17.0KB | 置き場は %LOCALAPPDATA%\SiteVantage\inference(試験では §15… |
 | [detailed-design/base-s05.md](detailed-design/base-s05.md) | (全体) | 22.4KB | 状態遷移の正は機能設計 §2.9.2、応答の扱いは §4.2。実装上の決めごとは次のとおり。 |
 | | 5. 主要な処理のプログラムレベル処理フロー (L3) | 0.0KB |  |
 | | 　5.1. ログイン (L5) | 1.3KB |  |
@@ -259,14 +259,14 @@
 | | 　13.11. 定数 (L210) | 0.5KB | 置き場は pick.ts(ピック)・measure-tool.ts(操作)・measure-sect… |
 | | 　13.12. 対応関係 (L223) | 0.9KB | 単体試験のケースは単体試験仕様のパーツ test-unit/measure.yml・test-uni… |
 | | 　13.13. 既知の制約 (L238) | 0.5KB | 丸め: toFixed は倍精度の値を丸めるので、桁のちょうど半分に見える値は切り上げにも切り捨てに… |
-| [detailed-design/mesh-infer.md](detailed-design/mesh-infer.md) | (全体) | 39.3KB | 値の正は機能設計 §16.5(仮置きの値)。ここには段の分け方、関数の入出力と前提、誤りの返し方を書… |
-| | 　17.7. 推論の部品の側 (L3) | 21.1KB |  |
-| | 　17.8. 合成の部屋と数え方 (L145) | 6.3KB | 単体試験(pytest)と E2E が同じ部屋を使う。部屋の正は 1 つの定義のファイルに置き、点を… |
-| | 　17.9. 定数 (L180) | 1.7KB | 条件の既定と範囲は shared/mesh-api.ts、値の正は機能設計 §16.5・§16.6。… |
-| | 　17.10. なぜその構造か (L207) | 3.2KB | 方式の選択(場所・ライブラリ・点の渡し方・パノラマの幾何の場所・判定の単位・結果の形)の理由は機能設… |
-| | 　17.11. 単体試験の分け方とカバレッジの除外 (L227) | 2.2KB | 単位 | 対象 | 入力の作り方 | |
-| | 　17.12. 対応関係 (L246) | 2.8KB | 機能設計 | 実装対象 | 本章 | |
-| | 　17.13. 既知の制約 (L285) | 1.5KB | .nvr の奥行きのタイルの形が確かめられていないので、nvr-depth.ts はいつも「無い」を… |
+| [detailed-design/mesh-infer.md](detailed-design/mesh-infer.md) | (全体) | 40.0KB | 値の正は機能設計 §16.5(仮置きの値)。ここには段の分け方、関数の入出力と前提、誤りの返し方を書… |
+| | 　17.7. 推論の部品の側 (L3) | 21.9KB |  |
+| | 　17.8. 合成の部屋と数え方 (L146) | 6.3KB | 単体試験(pytest)と E2E が同じ部屋を使う。部屋の正は 1 つの定義のファイルに置き、点を… |
+| | 　17.9. 定数 (L181) | 1.7KB | 条件の既定と範囲は shared/mesh-api.ts、値の正は機能設計 §16.5・§16.6。… |
+| | 　17.10. なぜその構造か (L208) | 3.2KB | 方式の選択(場所・ライブラリ・点の渡し方・パノラマの幾何の場所・判定の単位・結果の形)の理由は機能設… |
+| | 　17.11. 単体試験の分け方とカバレッジの除外 (L228) | 2.2KB | 単位 | 対象 | 入力の作り方 | |
+| | 　17.12. 対応関係 (L247) | 2.8KB | 機能設計 | 実装対象 | 本章 | |
+| | 　17.13. 既知の制約 (L286) | 1.5KB | .nvr の奥行きのタイルの形が確かめられていないので、nvr-depth.ts はいつも「無い」を… |
 | [detailed-design/mesh-main.md](detailed-design/mesh-main.md) | (全体) | 23.7KB | 状態は idle・preparing・reading・building・comparing・done… |
 | | 　17.4. main (L3) | 10.0KB |  |
 | | 　17.5. renderer (L56) | 11.5KB | 状態 | 持ち主 | 備考 | |
@@ -548,19 +548,19 @@
 | | 　7.4. 署名付き URL の先の検証 (L443) | 0.4KB | 私設ネットワークの CDN を使う環境では、インスタンスと別のオリジンの署名付き URL が拒まれて… |
 | [functional-design/ai-label-provider.md](functional-design/ai-label-provider.md) | (全体) | 14.8KB | アプリの側(実行の順番、面の切り出しと正距円筒への戻し、点群への写し、ラベルの保存)は、推論を推論の… |
 | | 　14.16. 推論の口 (L3) | 14.5KB |  |
-| [functional-design/ai-label-run.md](functional-design/ai-label-run.md) | (全体) | 40.3KB | §1.3 の表に次を加える。受け口の検証は §1.3 に従う。ラベルの対象は選択中のインスタンスと、… |
+| [functional-design/ai-label-run.md](functional-design/ai-label-run.md) | (全体) | 40.6KB | §1.3 の表に次を加える。受け口の検証は §1.3 に従う。ラベルの対象は選択中のインスタンスと、… |
 | | 　14.4. IPC の口 (L3) | 5.1KB |  |
-| | 　14.5. 画面 (L33) | 11.0KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
-| | 　14.6. 処理の流れ (L135) | 2.1KB | !AI のラベル付けの処理の流れ |
-| | 　14.7. 指示の 2 つの方式 (L179) | 2.5KB | | 語の指示 | 文の指示 | |
-| | 　14.8. パノラマの扱い (L206) | 2.4KB | 位置と向き: 画像の一覧が返す、サイト座標のパノラマの位置と向き(四元数)を使う。 |
-| | 　14.9. 点群への写し (L220) | 4.9KB | 対象: 準備で固めたデータセットの点のうち、パノラマの位置から距離 r(既定 15 m。§14.9.… |
-| | 　14.10. ラベルの保存 (L270) | 1.5KB | 置き場: 3D モデルの配置の保存先の口(§13)の、インスタンスのサイトに属する記録として置く。I… |
-| | 　14.11. 進捗・取り消し・失敗 (L279) | 3.6KB | 段階 | 出す文言の要旨 | |
-| | 　14.12. 保存の項目 (L317) | 0.7KB | §3.3 の表に次を加える。 |
-| | 　14.13. 品質と性能の測り方 (L334) | 1.6KB | 固定の試験データ: kke インスタンスのサイト RVCテスト２ から、次を含むパノラマを 6 枚程… |
-| | 　14.14. 対応関係 (L343) | 1.5KB | 要件 (REQ) | 本書での実現方針 | 機能試験 | 未充足・要確認 | |
-| | 　14.15. 未解決の事項 (L370) | 2.7KB | 実装の判断を左右するものだけを置く。 |
+| | 　14.5. 画面 (L33) | 11.3KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
+| | 　14.6. 処理の流れ (L136) | 2.1KB | !AI のラベル付けの処理の流れ |
+| | 　14.7. 指示の 2 つの方式 (L180) | 2.5KB | | 語の指示 | 文の指示 | |
+| | 　14.8. パノラマの扱い (L207) | 2.4KB | 位置と向き: 画像の一覧が返す、サイト座標のパノラマの位置と向き(四元数)を使う。 |
+| | 　14.9. 点群への写し (L221) | 4.9KB | 対象: 準備で固めたデータセットの点のうち、パノラマの位置から距離 r(既定 15 m。§14.9.… |
+| | 　14.10. ラベルの保存 (L271) | 1.5KB | 置き場: 3D モデルの配置の保存先の口(§13)の、インスタンスのサイトに属する記録として置く。I… |
+| | 　14.11. 進捗・取り消し・失敗 (L280) | 3.6KB | 段階 | 出す文言の要旨 | |
+| | 　14.12. 保存の項目 (L318) | 0.7KB | §3.3 の表に次を加える。 |
+| | 　14.13. 品質と性能の測り方 (L335) | 1.6KB | 固定の試験データ: kke インスタンスのサイト RVCテスト２ から、次を含むパノラマを 6 枚程… |
+| | 　14.14. 対応関係 (L344) | 1.5KB | 要件 (REQ) | 本書での実現方針 | 機能試験 | 未充足・要確認 | |
+| | 　14.15. 未解決の事項 (L371) | 2.7KB | 実装の判断を左右するものだけを置く。 |
 | [functional-design/ai-label.md](functional-design/ai-label.md) | (全体) | 50.1KB | パノラマ写真に写る物を SAM(語の指示)か Qwen3-VL と SAM(文の指示)で切り出し、点… |
 | | 14. パノラマの物の切り出しと点群のラベル付け (L3) | 1.0KB |  |
 | | 　14.1. 構成と方式 (L9) | 6.6KB | !AI のラベル付けの構成 |
@@ -1332,11 +1332,11 @@
 | | 　2.11. キャッシュの口の境界 (L201) | 1.4KB | ST-S205 の入力と期待。拒否の種別は詳細設計 §8.4.1・§8.4.2・§8.10.4 に従… |
 | | 3. 方針 (L217) | 2.1KB | mandate の承認の流れは、応答を作り分ける必要があるものを環境 F で判定し(ST-10〜ST… |
 | | 4. 最新の実施状況 (L229) | 0.7KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 13.4KB | feature: site-vantage |
+| [test-unit.md](test-unit.md) | (全体) | 12.7KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.9KB | ケースの正は test-unit.yml の meta.parts が指すパーツ(test-unit… |
 | | 2. 前提環境 (L21) | 1.6KB | devcontainer(Linux)の Node 22。site-vantage/ で npm c… |
 | | 3. 方針 (L31) | 9.0KB | 網羅基準: 分岐網羅(C1)。目標は meta.coverage_target。 |
-| | 4. 最新の実施状況 (L71) | 1.4KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
+| | 4. 最新の実施状況 (L71) | 0.6KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
 ## 2. 試験ケース
 
@@ -1451,7 +1451,7 @@
 | [test-unit/mesh-pano.yml](test-unit/mesh-pano.yml) | 定義 | 17 | UT-2043 〜 UT-W1113 |
 | [test-unit/mesh-renderer.yml](test-unit/mesh-renderer.yml) | 定義 | 20 | UT-2090 〜 UT-W1132 |
 | [test-unit/mesh-room.yml](test-unit/mesh-room.yml) | 定義 | 8 | UT-2155 〜 UT-2162 |
-| [test-unit/mesh-shared.yml](test-unit/mesh-shared.yml) | 定義 | 34 | UT-2000 〜 UT-W1104 |
+| [test-unit/mesh-shared.yml](test-unit/mesh-shared.yml) | 定義 | 35 | UT-2000 〜 UT-W1104 |
 | [test-unit/mesh-store.yml](test-unit/mesh-store.yml) | 定義 | 18 | UT-2070 〜 UT-W1127 |
 | [test-unit/mesh-tiled-grid.yml](test-unit/mesh-tiled-grid.yml) | 定義 | 39 | UT-2400 〜 UT-W1304 |
 | [test-unit/mesh-tiled-infer.yml](test-unit/mesh-tiled-infer.yml) | 定義 | 24 | UT-2560 〜 UT-W1362 |
@@ -1499,5 +1499,5 @@
 | [test-unit/volume-reader.yml](test-unit/volume-reader.yml) | 定義 | 15 | UT-931 〜 UT-995 |
 | [test-unit/volume-store.yml](test-unit/volume-store.yml) | 定義 | 17 | UT-950 〜 UT-996 |
 | [test-unit/volume.yml](test-unit/volume.yml) | 定義 | 37 | UT-900 〜 UT-W504 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1391 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1436 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

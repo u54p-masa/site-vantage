@@ -4,7 +4,7 @@
 // ライセンスの原文は既定のブラウザで開く口が橋に無いので、URL を文字で出す(設計へのフィードバック)。
 // 同梱の版の操作・古さの問い・ガイドのリンク(機能設計 §14.5.7、詳細設計 §15.5.6)。勧める操作を主のボタンにする。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { AI_LIMITS, type AiConsentModel, type AiInstallOp, type AiInstallSource, type AiStatus, bundledOffer } from '../../shared/ai-api.ts';
+import { AI_LIMITS, type AiConsentModel, type AiInstallOp, type AiInstallProgress, type AiInstallSource, type AiStatus, bundledOffer } from '../../shared/ai-api.ts';
 import { AiStatusService } from '../services/ai-status.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 
@@ -18,6 +18,13 @@ export function installOps(installed: boolean, hasPrevious: boolean): AiInstallO
 }
 
 /** ダイアログの操作のボタン 1 つ。key は文言の鍵(aiLabel.install.op.<key>)と data-testid の末尾。 */
+/** 導入の問いの段のうち、いま答えを待っている箱(詳細設計 §17.7.12)。導入が進行中でなければ出さない。 */
+export function askStage(progress: Pick<AiInstallProgress, 'stage' | 'versions'> | null, busy: boolean): 'askWsl' | 'askCpu' | 'askOlder' | null {
+  if (progress === null || !busy) return null;
+  if (progress.stage === 'askWsl' || progress.stage === 'askCpu') return progress.stage;
+  return progress.stage === 'askOlder' && progress.versions !== undefined ? 'askOlder' : null;
+}
+
 export interface InstallChoice {
   readonly key: string;
   readonly op: AiInstallOp;
@@ -83,6 +90,15 @@ export function installChoices(status: Pick<AiStatus, 'installed' | 'version' | 
               <div class="btn-row left">
                 <button type="button" class="btn btn-primary" data-testid="inference-continue-wsl" (click)="ai.install('continueWsl')">{{ i18n.t('aiLabel.install.op.continueWsl') }}</button>
                 <button type="button" class="btn" data-testid="inference-stop-wsl" (click)="ai.cancelInstall()">{{ i18n.t('aiLabel.install.op.stop') }}</button>
+              </div>
+            </div>
+          }
+          @if (askCpu()) {
+            <div class="notice-box" data-testid="inference-ask-cpu">
+              {{ i18n.t('aiLabel.install.askCpu') }}
+              <div class="btn-row left">
+                <button type="button" class="btn btn-primary" data-testid="inference-continue-cpu" (click)="ai.install('continueCpu')">{{ i18n.t('aiLabel.install.op.continueCpu') }}</button>
+                <button type="button" class="btn" data-testid="inference-stop-cpu" (click)="ai.cancelInstall()">{{ i18n.t('aiLabel.install.op.stop') }}</button>
               </div>
             </div>
           }
@@ -204,11 +220,11 @@ export class InferenceDialog {
     return v === null ? this.i18n.t('aiLabel.install.noBundled') : this.i18n.t('aiLabel.install.bundled', { version: v });
   });
   /** 古さの問い(askOlder)の版。待っていなければ null。 */
-  protected readonly askOlder = computed(() => {
-    const p = this.ai.installProgress();
-    return p?.stage === 'askOlder' && this.busy() && p.versions !== undefined ? p.versions : null;
-  });
-  protected readonly askWsl = computed(() => this.ai.installProgress()?.stage === 'askWsl' && this.busy());
+  private readonly ask = computed(() => askStage(this.ai.installProgress(), this.busy()));
+  protected readonly askOlder = computed(() => (this.ask() === 'askOlder' ? (this.ai.installProgress()?.versions ?? null) : null));
+  protected readonly askWsl = computed(() => this.ask() === 'askWsl');
+  /** CPU のみの形の申し出(askCpu)を待っている(詳細設計 §17.7.12)。 */
+  protected readonly askCpu = computed(() => this.ask() === 'askCpu');
   /** 同意を求めるモデル(同意の段のときだけ)。 */
   protected readonly consentModels = computed<readonly AiConsentModel[] | null>(() => {
     const p = this.ai.installProgress();
@@ -230,7 +246,7 @@ export class InferenceDialog {
     const e = this.ai.actionError();
     const f = this.ai.installProgress()?.failure;
     if (e !== null) return this.i18n.t('aiLabel.install.failed', { reason: e.reason !== undefined && e.kind === 'inference' ? this.i18n.t(`aiLabel.reason.${e.reason}`) : this.i18n.t(`errors.${e.kind}`) });
-    if (f !== undefined && !this.askWsl()) return this.i18n.t('aiLabel.install.failed', { reason: this.i18n.t(`aiLabel.reason.${f}`) });
+    if (f !== undefined && !this.askWsl() && !this.askCpu()) return this.i18n.t('aiLabel.install.failed', { reason: this.i18n.t(`aiLabel.reason.${f}`) });
     return null;
   });
 

@@ -1,7 +1,8 @@
 // plate-work.ts(詳細設計 §16.1.1・§16.5.4、機能設計 §15.8.3)。作業の置き場は一時のフォルダの実際のファイル。
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { createJpegEncoder, ENCODER_WASM_SOURCE, readTileSize, tileFormat } from '../../../src/main/ai/image-decode.ts';
 import { PlateWork, isCropId, type WorkFileSystem } from '../../../src/main/plates/plate-work.ts';
 import { workRoot } from '../../../src/main/plates/plate-paths.ts';
 import { useTmp } from './plate-fixture.ts';
@@ -49,6 +50,33 @@ describe('UT-1908 作業の置き場は実行の ID ごとに置き、保存・�
     const empty = new PlateWork(tmp());
     await empty.sweep();
     expect(await empty.stats()).toEqual({ files: 0, bytes: 0 });
+  });
+});
+
+describe('UT-1845 切り出しと周りの見えを品質 85 の JPEG にして作業の置き場に置く', () => {
+  /** 64 × 32 のなだらかな模様(image-decode.test.ts の UT-1845 と同じ)。 */
+  const pattern = (): Uint8Array => {
+    const rgb = new Uint8Array(64 * 32 * 3);
+    for (let y = 0; y < 32; y++) {
+      for (let x = 0; x < 64; x++) rgb.set([x * 4, y * 8, 128 + Math.round(60 * Math.sin(x / 10))], (y * 64 + x) * 3);
+    }
+    return rgb;
+  };
+
+  it('UT-1845 符号化した JPEG を crop・context で置くと <切り出しの ID>-<種別>.jpg になり、読むと同じバイト列が戻り、実行を消すとフォルダが無くなる', async () => {
+    const encoder = await createJpegEncoder(new WebAssembly.Module(readFileSync(join(process.cwd(), ENCODER_WASM_SOURCE))));
+    const jpeg = await encoder.encode(pattern(), 64, 32);
+    expect(tileFormat(jpeg)).toBe('jpeg');
+    expect(readTileSize(jpeg)).toEqual({ width: 64, height: 32 });
+    const d = tmp();
+    const work = new PlateWork(d);
+    expect(await work.write(RUN_A, 'c1', 'crop', jpeg)).toEqual({ ok: true, value: undefined });
+    expect(await work.write(RUN_A, 'c1', 'context', jpeg)).toEqual({ ok: true, value: undefined });
+    expect(readdirSync(join(workRoot(d), RUN_A)).sort()).toEqual(['c1-context.jpg', 'c1-crop.jpg']);
+    expect(await work.read(RUN_A, 'c1', 'crop')).toEqual({ ok: true, value: jpeg });
+    expect(await work.read(RUN_A, 'c1', 'context')).toEqual({ ok: true, value: jpeg });
+    expect(await work.remove(RUN_A)).toEqual({ ok: true, value: undefined });
+    expect(existsSync(join(workRoot(d), RUN_A))).toBe(false);
   });
 });
 

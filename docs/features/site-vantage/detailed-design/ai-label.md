@@ -95,7 +95,7 @@ site-vantage/inference/
 | `boxes.py` | Qwen3-VL の返答の読みと箱の扱い(機能設計 §14.7 の表)。純関数 |
 | `residency.py` | 段に従うモデルの載せ方(1 つずつ・同時)と載せ替え。SAM は GPU と PC のメモリの間で退かして戻し、Qwen3-VL は llama-server を止めて起動し直すか GPU のメモリを空けさせる(どちらにするかは機能設計 §14.2.3 のとおり実装の段で測って決め、`residency.py` の中だけで切り替える) |
 | `llama_server.py` | llama-server の子プロセスの起動の引数と環境・ポートと待ち受けの持ち主の確かめ・準備の待ち・親への結び付け・止め(下記)。モデルを持たないので偽の実行ファイルで試験する |
-| `models/sam.py`・`models/qwen.py` | 公式の実装の呼び出しの薄い包み。`sam.py` は重みのファイルを明示して読み(`torch.load` した重みの `detector.*` の接頭辞を外して `build_sam3_image_model(checkpoint_path=None, load_from_HF=False)` のモデルへ `strict=False` で読ませ、欠けたキーが `convs.3.*` だけでなければ読み込みの失敗。Hugging Face からの自動の取得を使わない)、FP32 の重みに BF16 の autocast(`half()` を使わない)、`qwen.py` は llama-server の OpenAI 互換の口への問いと生成の設定(決まった手順・出力の長さの上限・2B の繰り返しの抑制)を持つ。Transformers の代わりの実装も `qwen.py` の同じ口の裏に置く |
+| `models/sam.py`・`models/qwen.py` | 公式の実装の呼び出しの薄い包み。`sam.py` は重みのファイルを明示して読み(Hugging Face から自動で取らない。欠けてよいキーは `convs.3.*` だけ)、FP32 の重みに BF16 の autocast(`half()` を使わない)、`qwen.py` は llama-server の OpenAI 互換の口への問いと生成の設定(決まった手順・出力の長さの上限・2B の繰り返しの抑制)を持つ。Transformers の代わりの実装も `qwen.py` の同じ口の裏に置く |
 | `probe.py`・`verify.py`・`fetch.py` | 調べ・確かめ(環境と見本)・モデルの取得。進みは標準出力の JSON の行(§15.5.3) |
 
 llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
@@ -345,11 +345,11 @@ inference/
 
 #### 15.5.3. 段取り
 
-各段は `ai:install-progress` で `{stage, done, total, checks?, models?, versions?, failure?}` を送る。段の名前は `select`・`askOlder`・`extract`・`hash`・`check`・`env`・`verifyEnv`・`askWsl`・`wslImage`・`wslImport`・`wslSetup`・`selectModels`・`consent`・`fetch`・`verifySample`・`record`・`cleanup`。
+各段は `ai:install-progress` で `{stage, done, total, checks?, models?, versions?, failure?}` を送る。段の名前は `select`・`askOlder`・`extract`・`hash`・`check`・`askCpu`・`env`・`verifyEnv`・`askWsl`・`wslImage`・`wslImport`・`wslSetup`・`selectModels`・`consent`・`fetch`・`verifySample`・`record`・`cleanup`。
 
 | 操作 | 段 |
 |---|---|
-| 導入 | `select`(源が `file` なら OS のファイルの選択、`bundled` なら同梱の配布物。§15.5.6)→ 源が `file` で選んだ版が同梱の版より古ければ `askOlder` で答えを待つ → `job.json` → `extract`・`hash` → `check`(§15.1.1 の `install-check.ts`)→ `env`(`uv venv --python 3.12` と `uv pip sync requirements-win.lock`、`llama.native` を `curl.exe` で取って SHA-256 を確かめ `llama/` へ展開)→ `verifyEnv` → 通らなければ `askWsl` で答えを待つ → `selectModels`・`consent` で答えを待つ → `fetch` → `verifySample` → `record` |
+| 導入 | `select`(源が `file` なら OS のファイルの選択、`bundled` なら同梱の配布物。§15.5.6)→ 源が `file` で選んだ版が同梱の版より古ければ `askOlder` で答えを待つ → `job.json` → `extract`・`hash` → `check`(§15.1.1 の `install-check.ts`)→ `cpuOffer` なら `askCpu` で答えを待つ(§17.7.12)→ `env`(`uv venv --python 3.12` と `uv pip sync requirements-win.lock`、`llama.native` を `curl.exe` で取って SHA-256 を確かめ `llama/` へ展開)→ `verifyEnv` → 通らなければ `askWsl` で答えを待つ → `selectModels`・`consent` で答えを待つ → `fetch` → `verifySample` → `record` |
 | WSL2 へ切り替え | `askWsl` の答えが WSL2 なら `wslImage`(`curl.exe` で取り、SHA-256 を確かめる)→ `wslImport`(`wsl.exe --import SiteVantage-Inference <導入先>\wsl <イメージ> --version 2`)→ `wslSetup`(`setup-root.sh` を root で、`setup-user.sh` を `sv` で流す。`setup-user.sh` は `llama.wsl` を取り、SHA-256 を確かめて置く)→ `verifyEnv` → 以下は導入と同じ |
 | 更新 | `select`(導入と同じ)→ 古ければ `askOlder` → `job.json` → `extract`・`hash` → `check` → 今の形で `env` → `verifyEnv` → 足りないモデルだけ `selectModels`・`consent`・`fetch` → `verifySample` → `record`(`current` を新しい版へ、`previous` を旧の版へ) |
 | 戻し | `record`(`current` と `previous` を入れ替える)→ `verifyEnv` → 通らなければ入れ替えを戻す |
