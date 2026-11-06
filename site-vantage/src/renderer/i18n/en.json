@@ -251,7 +251,12 @@
     "poiJumpNoPano": "There are no panoramas, so the view moved near the POI.",
     "poiJumpNotVisible": "No panorama that can see the POI was found, so the view moved near the POI.",
     "poiFilterSaveFailed": "Could not save the POI display settings.",
-    "hideVolumeSaveFailed": "Could not save the space clears. The shown volumes stay in effect and will be saved again on the next change."
+    "hideVolumeSaveFailed": "Could not save the space clears. The shown volumes stay in effect and will be saved again on the next change.",
+    "projectSaveFailed": "Could not save the project records. They will be saved again on the next change.",
+    "projectLoadFailed": "Could not read the project records, so they were started empty.",
+    "projectHideVolumeUnsupported": "Space clear items cannot be opened yet.",
+    "projectSiteUnavailable": "This site cannot be opened.",
+    "projectRelatedMissing": "The related project was not found."
   },
   "errors": {
     "network": "Cannot connect. Check your connection.",
@@ -2238,7 +2243,8 @@
     "section": {
       "site": "Connections and sites",
       "dataset": "Datasets",
-      "poi": "POI types"
+      "poi": "POI types",
+      "project": "Projects"
     }
   },
   "rightToolbar": {
@@ -2422,5 +2428,69 @@
     "heightInvalid": "The top must be higher than the bottom.",
     "tooMany": "Up to 64 vertices.",
     "unit": "m"
+  },
+  "project": {
+    "title": "Projects",
+    "add": "Create project",
+    "menu": "Project actions",
+    "rowMenu": "Row actions",
+    "empty": "No projects. Create one with +.",
+    "treeEmpty": "No folders or items.",
+    "noSite": "Open a site to use projects.",
+    "loading": "Loading…",
+    "intakeNone": "Intake: none",
+    "intakeLabel": "Intake:",
+    "intakeTag": "Intake",
+    "intakeClear": "Clear intake",
+    "pick": "Pick from view",
+    "intaken": "Added \"{name}\"",
+    "undo": "Undo",
+    "broken": "Missing",
+    "already": "\"{name}\" is already in \"{path}\"",
+    "expand": "Expand",
+    "collapse": "Collapse",
+    "defaultProject": "Project",
+    "defaultFolder": "Folder",
+    "defaultView": "Viewpoint",
+    "ok": "OK",
+    "nameLabel": "Name",
+    "nameNewProject": "Create project",
+    "nameNewFolder": "Create folder",
+    "nameRename": "Rename",
+    "removeTitle": "Delete \"{name}\"",
+    "removeBody": "The {folders} folders and {items} items inside are also removed from the tree. The items themselves are not deleted.",
+    "removeConfirm": "Delete",
+    "cmd": {
+      "addFolder": "Create folder",
+      "addItems": "Add items",
+      "addView": "Add current viewpoint",
+      "setIntake": "Set as intake",
+      "rename": "Rename",
+      "up": "Move up",
+      "down": "Move down",
+      "remove": "Delete",
+      "open": "Open",
+      "unlink": "Remove from tree"
+    },
+    "kind": {
+      "poi": "POI",
+      "model3d": "3D model",
+      "hideVolume": "Space clear",
+      "viewpoint": "Viewpoint",
+      "measure": "Measurement",
+      "volume": "Volume record",
+      "related": "Related project"
+    },
+    "dialog": {
+      "addTitle": "Add items — {path}",
+      "pickTitle": "Pick from view — {path}",
+      "filter": "Filter by name",
+      "unassigned": "Unassigned only",
+      "add": "Add ({count})",
+      "none": "No candidates.",
+      "site": "Site",
+      "noProjects": "This site has no projects.",
+      "relatedName": "{site} / {project}"
+    }
   }
 }

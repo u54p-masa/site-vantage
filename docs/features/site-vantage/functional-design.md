@@ -53,6 +53,7 @@ updated: 2026-11-06
 | 60. ビューの固定(トップ・ボトム・サイド) | [functional-design/view-lock.md](functional-design/view-lock.md) |
 | 61. 3D モデルと点群の干渉チェック | [functional-design/model-collision.md](functional-design/model-collision.md) |
 | 62. スペースクリア(立体の中の点群を描かない) | [functional-design/hide-volume.md](functional-design/hide-volume.md) |
+| 63. プロジェクトエクスプローラー | [functional-design/project-explorer.md](functional-design/project-explorer.md) |
 | 64. 3D モデルの操作パネルの切り離し | [functional-design/model3d-floating.md](functional-design/model3d-floating.md) |
 
 ## 1. アーキテクチャ設計

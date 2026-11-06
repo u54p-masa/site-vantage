@@ -155,6 +155,8 @@ export class PlacementCatalogService<T = unknown> {
   readonly saving = signal(false);
   /** 競合の下書きの「コピーとして保存」の元(ID → 元。null は無い。未確認の ID は持たない)。 */
   readonly copySources = signal<ReadonlyMap<string, FileRefDto | null>>(new Map());
+  /** place で置いた配置(プロジェクトエクスプローラーの取り込み。詳細設計 §63.6)。複製・競合のコピーは含めない。 */
+  readonly created = signal<{ readonly id: string; readonly name: string; readonly seq: number } | null>(null);
 
   constructor(deps: PlacementCatalogDeps<T>) {
     this.#deps = deps;
@@ -341,6 +343,7 @@ export class PlacementCatalogService<T = unknown> {
     const row = rowFromRecord({ id: result.value.id, version: result.value.version, writable: true, content: record });
     this.#deps.scene.setRows([...this.#deps.scene.rows().filter((r) => r.id !== row.id), { ...row, visible: true }].sort(compareRows));
     this.#deps.scene.select(row.id);
+    this.created.update((c) => ({ id: row.id, name: content.title, seq: (c?.seq ?? 0) + 1 }));
     const source: FileRefDto = { area: 'placementModel', handle: site.handle, id: row.id, name: fileName };
     if (request.object !== undefined) this.#deps.loader.adopt(row.id, request.object, source);
     else void this.#deps.loader.show(row.id);

@@ -1,0 +1,446 @@
+# test-unit.yml の分割パーツ(プロジェクトエクスプローラー。shared の project-api.ts・project-tree.ts、main の project-store.ts・project-ipc.ts と ipc.ts の足し分、renderer の ProjectService・project-ports.ts・各機能の created・SiteService の lookPort・区画の部品の原文と辞書)。帯は UT-6900〜UT-6949。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数は値を直接渡す。ProjectStore は一時フォルダ、口は fakeIpcMain、ProjectService と project-ports.ts は偽の依存で試す。部品はテンプレートの原文と辞書を照合する(詳細設計 §63.9)。
+# 除外: 区画とダイアログの描画と押下の振る舞いは単体試験で数えず、E2E(e2e/project-explorer.spec.ts)で見る。
+cases:
+  - id: UT-6900
+    type: blackbox
+    title: "parseProjectDoc は 7 種類のアイテムを持つ正しい文書をそのまま返し、空の文書と projectSummaries がプロジェクトだけを列の順に返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/project-api.ts の parseProjectDoc・EMPTY_PROJECT_DOC・projectSummaries"
+    design_ref: "detailed-design.md §63.2"
+    spec_file: site-vantage/test/shared/project-api.test.ts
+    implemented: true
+    input: "プロジェクト 2 件・フォルダ 2 段・7 種類のアイテム各 1 件・取り込み先・展開・選んだプロジェクトを持つ文書と、EMPTY_PROJECT_DOC"
+    expected: "どちらも等しい値が返る。projectSummaries は 2 件の { id, name } を列の順で返す"
+
+  - id: UT-6901
+    type: blackbox
+    title: "parseProjectDoc は形・上限の違反を null にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/project-api.ts の parseProjectDoc・PROJECT_LIMITS"
+    design_ref: "detailed-design.md §63.2"
+    spec_file: site-vantage/test/shared/project-api.test.ts
+    implemented: true
+    input: "a. 配列・null b. ID が 65 字・記号を含む c. 名前が空白だけ・101 字 d. 知らない kind e. 視点の位置が 2 要素・座標が 1e9・orthoHeight が 0・projection が知らない値 f. ref が空・129 字 g. 関連の siteId が負 h. ノードが PROJECT_LIMITS.nodes + 1 件"
+    expected: "どれも null"
+
+  - id: UT-6902
+    type: blackbox
+    title: "parseProjectDoc は ID の重複・無い親・輪・17 段・無いノードのアイテム・同じ鍵の重複・選んだ ID と取り込み先と展開の不整合を null にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/project-api.ts の parseProjectDoc"
+    design_ref: "detailed-design.md §63.2"
+    spec_file: site-vantage/test/shared/project-api.test.ts
+    implemented: true
+    input: "a. ノードの ID の重複 b. ノードとアイテムの ID の重複 c. 無い親 d. 親の輪 e. 17 段 f. 無いノードのアイテム g. 同じ kind と ref の 2 件 h. 選んだ ID がフォルダ i. 取り込み先が無い ID j. 展開が無い ID k. 視点 2 件(鍵を持たない)"
+    expected: "a〜j は null、k は通る"
+
+  - id: UT-6905
+    type: blackbox
+    title: "itemKey は参照の種類と関連プロジェクトに鍵を作り視点に null、findItemByKey が鍵で引く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/project-tree.ts の itemKey・refKey・findItemByKey"
+    design_ref: "detailed-design.md §63.4"
+    spec_file: site-vantage/test/shared/project-tree.test.ts
+    implemented: true
+    input: "POI・計測・関連・視点のアイテムと、その鍵・無い鍵"
+    expected: "poi#12・measure#m1・related#i/7/p1・null。鍵で引けて無い鍵は undefined"
+
+  - id: UT-6906
+    type: blackbox
+    title: "addNode はプロジェクトを足すと選び、フォルダを足すと親を展開し、無い親・17 段目・件数の上限を拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/project-tree.ts の addNode・depthOf・projectOf"
+    design_ref: "detailed-design.md §63.4"
+    spec_file: site-vantage/test/shared/project-tree.test.ts
+    implemented: true
+    input: "a. 空の文書にプロジェクト b. その下にフォルダ、その下にフォルダ c. 無い親 d. 16 段の下 e. 上限の件数の文書"
+    expected: "a. 選んだプロジェクトがその ID b. 親が展開に入り深さ 2・3、projectOf がプロジェクト c・d・e. invalidArgument で元の文書は変わらない"
+
+  - id: UT-6907
+    type: blackbox
+    title: "renameNode と renameItem は前後の空白を除いた名前に替え、空と 101 字は替えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/project-tree.ts の renameNode・renameItem"
+    design_ref: "detailed-design.md §63.4"
+    spec_file: site-vantage/test/shared/project-tree.test.ts
+    implemented: true
+    input: "「 新しい名前 」・「  」・101 字"
+    expected: "新しい名前に替わり、他は元のまま"
+
+  - id: UT-6908
+    type: blackbox
+    title: "removeNode は下のノードと中のアイテムを消し、取り込み先と展開から外し、選んだプロジェクトを消すと残りの先頭を選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/project-tree.ts の removeNode・subtree"
+    design_ref: "detailed-design.md §63.4"
+    spec_file: site-vantage/test/shared/project-tree.test.ts
+    implemented: true
+    input: "a. 取り込み先と展開を下に持つフォルダ b. 選んでいるプロジェクト(他に 1 件) c. 最後のプロジェクト"
+    expected: "a. 下のノード・アイテムが消え、取り込み先が null、展開から外れ、他は残る。subtree の数が消した数と同じ b. 残りのプロジェクトを選ぶ c. 選んだ ID が null"
+
+  - id: UT-6909
+    type: blackbox
+    title: "addItems は既にある鍵と同じ呼び出しの中で重なる鍵を足さずに skipped で返し、視点はいつも足す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/project-tree.ts の addItems・removeItem"
+    design_ref: "detailed-design.md §63.4"
+    spec_file: site-vantage/test/shared/project-tree.test.ts
+    implemented: true
+    input: "a. 計測 m1 が入っている文書に m1・m2・m2 と視点 2 件 b. 件数の上限 c. removeItem"
+    expected: "a. 足すのは m2・視点 2 件で、skipped は m1(existing は入っている行)と 2 つ目の m2 b. 上限を超えた分が existing null で skipped c. 消える"
+
+  - id: UT-6910
+    type: blackbox
+    title: "moveSibling は同じ親のフォルダ同士・同じノードのアイテム同士で入れ替え、プロジェクトと端は動かさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/project-tree.ts の moveSibling・canMoveSibling"
+    design_ref: "detailed-design.md §63.4"
+    spec_file: site-vantage/test/shared/project-tree.test.ts
+    implemented: true
+    input: "フォルダ 3 件とアイテム 3 件を持つノード。中のフォルダを上へ・先頭を上へ・末尾を下へ・アイテムを下へ・プロジェクトを下へ"
+    expected: "中のフォルダは前と入れ替わり、端とプロジェクトは同じ文書(canMoveSibling が偽)。アイテムは後ろと入れ替わり、他の親の並びは変わらない"
+
+  - id: UT-6911
+    type: blackbox
+    title: "treeRows はフォルダを先・アイテムを後に並べ、畳んだフォルダの下を出さず深さを数え、nodePath と defaultName が道筋と既定の名前を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/project-tree.ts の treeRows・nodePath・childNodes・childItems・defaultName"
+    design_ref: "detailed-design.md §63.4"
+    spec_file: site-vantage/test/shared/project-tree.test.ts
+    implemented: true
+    input: "プロジェクト直下にアイテム 1・フォルダ A(展開・中にフォルダ B(畳む)とアイテム 2)、B の中にアイテム 3。defaultName(フォルダ, 2) と 100 字を超える base"
+    expected: "行は A(0)・B(1)・アイテム 2(1)・アイテム 1(0) の順でアイテム 3 は無い。nodePath(B) は [プロジェクト, A, B]。「フォルダ 3」、100 字に切る"
+
+  - id: UT-6912
+    type: blackbox
+    title: "setIntake・selectProject・toggleExpanded は無いノードとプロジェクトでない ID を受けず、expandTo はノードと祖先を展開に足す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/project-tree.ts の setIntake・selectProject・toggleExpanded・expandTo"
+    design_ref: "detailed-design.md §63.4"
+    spec_file: site-vantage/test/shared/project-tree.test.ts
+    implemented: true
+    input: "a. 取り込み先に無い ID・null b. selectProject にフォルダ c. toggleExpanded を 2 回・無い ID d. 展開が [f] の文書で expandTo(g) を 2 回"
+    expected: "a. 元のまま・null に替わる b. 元のまま c. 入って外れる・元のまま d. [f, p, g] で 2 回目も同じ"
+
+  - id: UT-6915
+    type: blackbox
+    title: "ProjectStore は projects/<インスタンス>/<サイト>.json へ版 1 で書いて読み、peek がプロジェクトの要約を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/project-store.ts の ProjectStore.get・put・peek"
+    design_ref: "detailed-design.md §63.3.1"
+    spec_file: site-vantage/test/main/project-store.test.ts
+    implemented: true
+    input: "空の get、put の後に新しいストアで get、peek"
+    expected: "空の文書で loadFailed が偽。ファイルが { version: 1, ...文書 } で、読み直すと同じ文書。peek は要約"
+
+  - id: UT-6916
+    type: blackbox
+    title: "ProjectStore は読めないファイルを .broken へ退避して空で始め、最初の 1 回だけ loadFailed を返し、書けなければ saved を偽にしてメモリは新しくする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/project-store.ts の ProjectStore.get・put"
+    design_ref: "detailed-design.md §63.3.1"
+    spec_file: site-vantage/test/main/project-store.test.ts
+    implemented: true
+    input: "a. JSON でない b. 版 2 c. parseProjectDoc が null の中身 d. 置き場をファイルに替えて put"
+    expected: "a〜c. .broken があり 1 回目 loadFailed 真・2 回目偽 d. saved 偽で get は新しい文書"
+
+  - id: UT-6917
+    type: blackbox
+    title: "ProjectStore.removeInstance はそのインスタンスのフォルダと写しを消し、形の違う ID とサイト ID は投げる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/project-store.ts の ProjectStore.removeInstance"
+    design_ref: "detailed-design.md §63.3.1"
+    spec_file: site-vantage/test/main/project-store.test.ts
+    implemented: true
+    input: "2 つのインスタンスに書いて片方を removeInstance。ID「../x」とサイト ID −1・1.5"
+    expected: "消した方のフォルダが無く get は空、他方は残る。形の違いは例外"
+
+  - id: UT-6918
+    type: blackbox
+    title: "registerProjectIpc は 3 つの口を登録し、取り回し番号・サイト ID・文書を確かめてから渡し、違反は invalidArgument で渡さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/project-ipc.ts の registerProjectIpc"
+    design_ref: "detailed-design.md §63.3.2"
+    spec_file: site-vantage/test/main/project-ipc.test.ts
+    implemented: true
+    input: "正しい引数と、取り回し番号 −1・文字列、サイト ID −1、parseProjectDoc が null の文書、信頼できない送り手"
+    expected: "正しい呼び出しは手渡しの値を ok で返す。違反は invalidArgument でハンドラを呼ばない。信頼できない送り手は拒む"
+
+  - id: UT-6919
+    type: blackbox
+    title: "ProjectBackend は localSite で引いたサイトと選択中のインスタンスへ読み書きし、選択中が無い peek は aborted"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/project-ipc.ts の ProjectBackend"
+    design_ref: "detailed-design.md §63.3.2"
+    spec_file: site-vantage/test/main/project-ipc.test.ts
+    implemented: true
+    input: "偽の site(localSite がインスタンス i・サイト 7、selectedInstanceId が i か null)で get・put・peek"
+    expected: "i/7 へ読み書きし、peek(8) は i/8 の要約。選択中が null なら aborted"
+
+  - id: UT-6920
+    type: blackbox
+    title: "Backend.localSite は開いているサイトの番号をインスタンスとサイトに引き、閉じた番号は aborted、インスタンスの削除でプロジェクトの保存も消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.localSite・selectedInstanceId・instancesRemove"
+    design_ref: "detailed-design.md §63.3.2"
+    spec_file: site-vantage/test/main/project-ipc.test.ts
+    implemented: true
+    input: "ログイン済みでサイト 7 を開いた Backend と、projects の偽"
+    expected: "localSite が { instanceId, siteId: 7 }、別の番号は aborted。selectedInstanceId が選んだ ID。instancesRemove で removeInstance が呼ばれる"
+
+  - id: UT-6925
+    type: blackbox
+    title: "ProjectService.siteChanged は読み込んで ready にし、違う世代の応答を捨て、loadFailed なら知らせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project.service.ts の siteChanged"
+    design_ref: "detailed-design.md §63.5"
+    spec_file: site-vantage/test/renderer/services/project.service.test.ts
+    implemented: true
+    input: "a. 応答を遅らせて別のサイトへ替える b. loadFailed 真 c. null で閉じる"
+    expected: "a. 後のサイトの文書だけが写る b. notice.projectLoadFailed の種別 c. state が closed で doc が null"
+
+  - id: UT-6926
+    type: blackbox
+    title: "ProjectService の保存は送っている間の変更を最新の 1 つにまとめて応答の後に送り、失敗を知らせて成功で消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project.service.ts の #save"
+    design_ref: "detailed-design.md §63.5"
+    spec_file: site-vantage/test/renderer/services/project.service.test.ts
+    implemented: true
+    input: "put の応答を止めて 3 回変え、応答を返す。saved 偽、続けて saved 真。aborted"
+    expected: "put は 2 回(2 回目は最後の文書)。偽で projectSaveFailed を報告し真で消す。aborted は知らせない"
+
+  - id: UT-6927
+    type: blackbox
+    title: "ProjectService の作る・改名・削除・並べ替え・選ぶ・展開は写しを替えて保存し、選んだ行を消すと選びを外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project.service.ts の createProject・createFolder・rename・removeNode・removeItem・move・selectProject・toggle・select"
+    design_ref: "detailed-design.md §63.5"
+    spec_file: site-vantage/test/renderer/services/project.service.test.ts
+    implemented: true
+    input: "作る → フォルダ → 改名 → 上下 → 展開 → 選んだ行の削除"
+    expected: "各操作の後の文書が純関数の結果と同じで put される。選んだ行が消えると selectedRow が null"
+
+  - id: UT-6928
+    type: blackbox
+    title: "notifyCreated は取り込み先があって鍵がどこにも無いときだけ末尾へ足して lastIntake を置き、undoIntake がリンクだけを外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project.service.ts の notifyCreated・undoIntake"
+    design_ref: "detailed-design.md §63.5"
+    spec_file: site-vantage/test/renderer/services/project.service.test.ts
+    implemented: true
+    input: "a. 取り込み先なし b. 取り込み先あり c. 同じ鍵をもう一度 d. undoIntake"
+    expected: "a. 足さない b. 取り込み先の末尾に入り lastIntake がその名前 c. 足さない d. 外れて lastIntake が null"
+
+  - id: UT-6929
+    type: blackbox
+    title: "poisChanged は世代の最初の一覧を基準にするだけで、後の一覧で増えた ID を取り込み先へ入れる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project.service.ts の poisChanged"
+    design_ref: "detailed-design.md §63.5"
+    spec_file: site-vantage/test/renderer/services/project.service.test.ts
+    implemented: true
+    input: "取り込み先ありで [1, 2] → [1, 2, 3] → サイトを替えて [4] → [4, 5]"
+    expected: "3 と 5 だけが入り、4 は入らない"
+
+  - id: UT-6930
+    type: blackbox
+    title: "addRefs は入らなかった最初の 1 件の道筋を返し、addViewpoint は今の視点を「視点 N」で足し、視点が無ければ足さず、addRelated は鍵で重ねない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project.service.ts の addRefs・addViewpoint・addRelated"
+    design_ref: "detailed-design.md §63.5"
+    spec_file: site-vantage/test/renderer/services/project.service.test.ts
+    implemented: true
+    input: "a. 入っている計測を別のフォルダへ b. currentView が値・null c. 同じ関連を 2 回"
+    expected: "a. added 0 と道筋 b. 「視点 1」が view を持って入り、null なら何もしない c. 2 回目は足さない"
+
+  - id: UT-6931
+    type: blackbox
+    title: "open は種類ごとに actions を呼び、領域削除と開けない関連を知らせ、関連から開いたサイトでは読んだ後にそのプロジェクトを選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project.service.ts の open・siteChanged"
+    design_ref: "detailed-design.md §63.5"
+    spec_file: site-vantage/test/renderer/services/project.service.test.ts
+    implemented: true
+    input: "POI・3D モデル・計測・体積・視点・領域削除・関連(openSite が偽 / 真)の行を open。真のあと siteChanged で相手の文書(プロジェクトあり・なし)"
+    expected: "open(kind, ref)・goToView(view)・openSite(link) が呼ばれ、領域削除は projectHideVolumeUnsupported、偽は projectSiteUnavailable。読んだ後にそのプロジェクトを選び、無ければ projectRelatedMissing"
+
+  - id: UT-6932
+    type: blackbox
+    title: "displayName は今の実体の名前を優先し、isBroken は known が集合で ref が無いときだけ真"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project.service.ts の displayName・isBroken"
+    design_ref: "detailed-design.md §63.5"
+    spec_file: site-vantage/test/renderer/services/project.service.test.ts
+    implemented: true
+    input: "nameOf が名前・null、known が null・ref を含む集合・含まない集合"
+    expected: "名前・控えた名前。偽・偽・真"
+
+  - id: UT-6935
+    type: blackbox
+    title: "projectSources は各サービスの一覧から候補・名前・既知の集合を返し、表示中だけの候補と読み終わる前の null を守る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project-ports.ts の projectSources"
+    design_ref: "detailed-design.md §63.6"
+    spec_file: site-vantage/test/renderer/services/project-ports.test.ts
+    implemented: true
+    input: "偽の PoiService・Model3dSceneService・PlacementCatalogService・MeasureService・VolumeService。POI の state loading / ready、listState、loaded、shownOnly 真 / 偽"
+    expected: "candidates が種類ごとの { ref, name } で、shownOnly は出している POI・表示中のモデル・表示中の計測だけ。known は読み終わる前 null、後は ID の集合。体積と領域削除と関連は null"
+
+  - id: UT-6936
+    type: blackbox
+    title: "projectActions.open は POI を開き、3D モデル・計測・体積は右パネルの区画を出して選び、体積が一覧に無ければ読み直してから開く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project-ports.ts の projectActions.open"
+    design_ref: "detailed-design.md §63.6"
+    spec_file: site-vantage/test/renderer/services/project-ports.test.ts
+    implemented: true
+    input: "POI 12・モデル a・計測 m・体積 v(records に無く loadList の後にある)"
+    expected: "PoiService.open(12)、scene.select(a) と右パネル models、measure.select(m)・fit(m) と measure、volume は loadList → openRecord(v) と volume を patch"
+
+  - id: UT-6937
+    type: blackbox
+    title: "currentView は lookPort の視点と投影とカメラの種類を返し、パノラマの表示と視点が無い間は null。goToView はパノラマを抜けて投影と種類を替えてから視点を置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project-ports.ts の projectActions.currentView・goToView"
+    design_ref: "detailed-design.md §63.6"
+    spec_file: site-vantage/test/renderer/services/project-ports.test.ts
+    implemented: true
+    input: "偽の lookPort・設定(ortho)・ドールハウス(orbit)・パノラマ(kind pano / cloud)と、待ちの関数"
+    expected: "currentView が位置・方位・仰角・画角・見える高さ・ortho・orbit。pano と camera null で null。goToView は back・patch(projection)・setCamera の後に setLook(控えた視点)"
+
+  - id: UT-6938
+    type: blackbox
+    title: "projectActions.openSite はインスタンスが違う・一覧に無いと偽、あれば開いた後に選ぶプロジェクトを控えて SiteService.openSite を呼ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project-ports.ts の projectActions.openSite"
+    design_ref: "detailed-design.md §63.6"
+    spec_file: site-vantage/test/renderer/services/project-ports.test.ts
+    implemented: true
+    input: "選択中のインスタンス i、サイトの一覧 [7, 8]。リンク(j/7)・(i/9)・(i/8)"
+    expected: "偽・偽・真で openSite(サイト 8) が呼ばれ、instanceId が i"
+
+  - id: UT-6940
+    type: blackbox
+    title: "左パネルの節に project が末尾に入り、サイトを開いていない間は押せず、題の鍵と異なる絵柄を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/left-sections.ts・src/renderer/app/left-toolbar-layout.ts"
+    design_ref: "detailed-design.md §63.1"
+    spec_file: site-vantage/test/renderer/app/project-explorer-sources.test.ts
+    implemented: true
+    input: "LEFT_SECTIONS・LEFT_SECTION_LABEL_KEYS・LEFT_SECTION_ICONS・disabledLeftSections に siteOpen 真 / 偽"
+    expected: "[site, dataset, poi, project]。鍵は leftToolbar.section.project で絵柄は他と異なる。siteOpen 偽で poi と project を含み、真で含まない"
+
+  - id: UT-6941
+    type: blackbox
+    title: "左パネルは区画 left-section-project に sv-project-explorer を置き、区画の部品は詳細設計のテスト ID と辞書キーを持ち、ja と en の辞書に同じキーがある"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/left-panel.ts・src/renderer/app/project-explorer.ts・src/renderer/app/project-add-dialog.ts・src/renderer/i18n/{ja,en}.json"
+    design_ref: "detailed-design.md §63.7"
+    spec_file: site-vantage/test/renderer/app/project-explorer-sources.test.ts
+    implemented: true
+    input: "部品の原文と ja / en の辞書"
+    expected: "テスト ID(project-add・project-select・project-row・project-intake-undo・project-add-ok など)が原文にあり、原文が引く project.* と notice.project* のキーが ja と en の両方にあって値が異なる"
+
+  - id: UT-6942
+    type: blackbox
+    title: "計測・配置・体積のサービスは作ったことを created に置き、計測は列を読み終えると loaded を真にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/measure.service.ts の add・siteChanged、placement-catalog.service.ts の place、volume.service.ts の save"
+    design_ref: "detailed-design.md §63.6"
+    spec_file: site-vantage/test/renderer/app/project-explorer-sources.test.ts
+    implemented: true
+    input: "MeasureService に偽の bridge で siteChanged と add。配置と体積は原文"
+    expected: "created が { id, name, seq } で add のたびに seq が増え、loaded は読み終えて真・サイトを替えると偽。place と save の原文が created を置く"
+
+  - id: UT-6943
+    type: blackbox
+    title: "SiteService.attachView は setLook と navigator を持つビューを lookPort として持ち、持たないビューと detachView で null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts の attachView・detachView・lookPort"
+    design_ref: "detailed-design.md §63.6"
+    spec_file: site-vantage/test/renderer/app/project-explorer-sources.test.ts
+    implemented: true
+    input: "偽のビュー(視点の口あり・なし)"
+    expected: "あり: lookPort がそのビュー。なし・detachView の後: null"
+
+  - id: UT-6944
+    type: blackbox
+    title: "preload は projectGet・projectPut・projectPeek を project:get・project:put・project:peek へ渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/preload/preload.ts"
+    design_ref: "detailed-design.md §63.1"
+    spec_file: site-vantage/test/main/preload.test.ts
+    implemented: true
+    input: "preload の橋の 3 つの関数を呼ぶ"
+    expected: "ipcRenderer.invoke が 3 つのチャネルと引数で呼ばれる"

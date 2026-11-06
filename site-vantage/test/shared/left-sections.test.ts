@@ -10,8 +10,8 @@ beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => undefi
 afterEach(() => void vi.restoreAllMocks());
 
 describe('左パネルの節', () => {
-  it('UT-3200 isLeftSection は 3 つの節の ID だけを受け、既定の節は site', () => {
-    expect(LEFT_SECTIONS).toEqual(['site', 'dataset', 'poi']);
+  it('UT-3200 isLeftSection は 4 つの節の ID だけを受け、既定の節は site', () => {
+    expect(LEFT_SECTIONS).toEqual(['site', 'dataset', 'poi', 'project']);
     for (const id of LEFT_SECTIONS) expect(isLeftSection(id)).toBe(true);
     for (const v of ['instance', 'pois', 'mesh', '', 'Site', 1, null, undefined, {}]) expect(isLeftSection(v)).toBe(false);
     expect(DEFAULT_LEFT_SECTION).toBe('site');

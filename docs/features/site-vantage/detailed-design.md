@@ -56,6 +56,7 @@ updated: 2026-11-06
 | 60. ビューの固定(トップ・ボトム・サイド) | [detailed-design/view-lock.md](detailed-design/view-lock.md) |
 | 61. 3D モデルと点群の干渉チェック | [detailed-design/model-collision.md](detailed-design/model-collision.md) |
 | 62. スペースクリア(立体の中の点群を描かない) | [detailed-design/hide-volume.md](detailed-design/hide-volume.md) |
+| 63. プロジェクトエクスプローラー | [detailed-design/project-explorer.md](detailed-design/project-explorer.md) |
 | 64. 3D モデルの操作パネルの切り離し | [detailed-design/model3d-floating.md](detailed-design/model3d-floating.md) |
 
 ## 1. ファイル構成設計

@@ -1,0 +1,159 @@
+// プロジェクトエクスプローラーの配線(詳細設計 §63.6)。他の機能のサービスから ProjectSources・ProjectActions を組む。
+// 各サービスは必要な口だけを Pick で受ける(試験で偽にする)。他の機能の画面と保存には手を入れない。
+import type { InstanceView, SiteView } from '../../shared/bridge-api.ts';
+import type { CloudProjection } from '../../shared/cloud-display.ts';
+import type { CameraKind } from '../../shared/dollhouse.ts';
+import type { RelatedLink, RefItemKind, SavedView } from '../../shared/project-api.ts';
+import type { RightSectionId } from '../../shared/right-sections.ts';
+import type { CloudCamera } from '../view/cloud-camera.ts';
+import type { Candidate, CandidateKind, ProjectActions, ProjectSources } from './project.service.ts';
+import type { LookPort } from './site.service.ts';
+
+export interface ProjectPortDeps {
+  readonly poi: {
+    state(): string;
+    rows(): readonly { readonly id: number; readonly title: string }[];
+    shownPois(): readonly { readonly id: number }[];
+    open(id: number): void;
+  };
+  readonly scene: {
+    rows(): readonly { readonly id: string; readonly visible: boolean; readonly working: { readonly title: string } }[];
+    select(id: string | null): void;
+  };
+  readonly catalog: { listState(): string };
+  readonly measure: {
+    measurements(): readonly { readonly id: string; readonly name: string; readonly visible: boolean }[];
+    loaded(): boolean;
+    select(id: string | null): void;
+    fit(id: string): void;
+  };
+  readonly volume: {
+    records(): readonly { readonly id: string; readonly name: string }[];
+    loadList(): Promise<void>;
+    openRecord(item: never): Promise<void>;
+  };
+  readonly settings: {
+    settings(): { readonly projection: CloudProjection };
+    patch(patch: { readonly projection?: CloudProjection; readonly panels?: { readonly right?: { readonly open?: boolean; readonly section?: RightSectionId } } }): Promise<boolean>;
+  };
+  readonly dollhouse: { camera(): { readonly value: CameraKind }; setCamera(kind: CameraKind): void };
+  readonly pano: { kind(): string; back(): void };
+  readonly site: { readonly lookPort: LookPort | null; sites(): readonly SiteView[]; openSite(site: SiteView): Promise<void> };
+  readonly instance: { selected(): Pick<InstanceView, 'id'> | null };
+  /** 投影とカメラの種類の切り替えが当たるのを待つ(既定は 2 フレーム)。 */
+  settle(): Promise<void>;
+}
+
+export function projectSources(d: ProjectPortDeps): ProjectSources {
+  const list = (kind: CandidateKind, shownOnly: boolean): Candidate[] => {
+    switch (kind) {
+      case 'poi': {
+        const shown = shownOnly ? new Set(d.poi.shownPois().map((p) => p.id)) : null;
+        return d.poi.rows().filter((r) => shown === null || shown.has(r.id)).map((r) => ({ ref: String(r.id), name: r.title }));
+      }
+      case 'model3d':
+        return d.scene.rows().filter((r) => !shownOnly || r.visible).map((r) => ({ ref: r.id, name: r.working.title }));
+      case 'measure':
+        return d.measure.measurements().filter((m) => !shownOnly || m.visible).map((m) => ({ ref: m.id, name: m.name }));
+      case 'volume':
+        return shownOnly ? [] : d.volume.records().map((r) => ({ ref: r.id, name: r.name }));
+    }
+  };
+  return {
+    candidates: (kind, shownOnly) => list(kind, shownOnly).sort((a, b) => a.name.localeCompare(b.name)),
+    nameOf: (kind: RefItemKind, ref: string): string | null => {
+      switch (kind) {
+        case 'poi':
+          return d.poi.rows().find((r) => String(r.id) === ref)?.title ?? null;
+        case 'model3d':
+          return d.scene.rows().find((r) => r.id === ref)?.working.title ?? null;
+        case 'measure':
+          return d.measure.measurements().find((m) => m.id === ref)?.name ?? null;
+        case 'volume':
+          return d.volume.records().find((r) => r.id === ref)?.name ?? null;
+        default:
+          return null;
+      }
+    },
+    known: (kind: RefItemKind): ReadonlySet<string> | null => {
+      switch (kind) {
+        case 'poi':
+          return d.poi.state() === 'ready' ? new Set(d.poi.rows().map((r) => String(r.id))) : null;
+        case 'model3d':
+          return d.catalog.listState() === 'ready' ? new Set(d.scene.rows().map((r) => r.id)) : null;
+        case 'measure':
+          return d.measure.loaded() ? new Set(d.measure.measurements().map((m) => m.id)) : null;
+        default:
+          return null;
+      }
+    },
+  };
+}
+
+/** 右パネルを開いて区画を出す。 */
+const showRight = (d: ProjectPortDeps, section: RightSectionId): void => void d.settings.patch({ panels: { right: { open: true, section } } });
+
+export function projectActions(d: ProjectPortDeps): ProjectActions {
+  return {
+    open: async (kind, ref) => {
+      switch (kind) {
+        case 'poi': {
+          const id = Number(ref);
+          if (Number.isSafeInteger(id)) d.poi.open(id);
+          return;
+        }
+        case 'model3d':
+          showRight(d, 'models');
+          d.scene.select(ref);
+          return;
+        case 'measure':
+          showRight(d, 'measure');
+          d.measure.select(ref);
+          d.measure.fit(ref);
+          return;
+        case 'volume': {
+          showRight(d, 'volume');
+          let item = d.volume.records().find((r) => r.id === ref);
+          if (item === undefined) {
+            await d.volume.loadList();
+            item = d.volume.records().find((r) => r.id === ref);
+          }
+          if (item !== undefined) await d.volume.openRecord(item as never);
+          return;
+        }
+      }
+    },
+    currentView: (): SavedView | null => {
+      const cam = d.site.lookPort?.navigator.camera ?? null;
+      if (cam === null || d.pano.kind() === 'pano') return null;
+      const projection = d.settings.settings().projection;
+      return {
+        position: [cam.position[0], cam.position[1], cam.position[2]],
+        yaw: cam.yaw,
+        pitch: cam.pitch,
+        fov: cam.fov,
+        ...(projection === 'ortho' && cam.orthoHeight !== undefined && cam.orthoHeight > 0 ? { orthoHeight: cam.orthoHeight } : {}),
+        projection,
+        nav: d.dollhouse.camera().value,
+      };
+    },
+    goToView: async (view) => {
+      if (d.pano.kind() === 'pano') d.pano.back();
+      if (d.settings.settings().projection !== view.projection) await d.settings.patch({ projection: view.projection });
+      d.dollhouse.setCamera(view.nav);
+      await d.settle();
+      const look = d.site.lookPort;
+      if (look === null) return;
+      const cam: CloudCamera = { position: [view.position[0], view.position[1], view.position[2]], yaw: view.yaw, pitch: view.pitch, fov: view.fov, ...(view.orthoHeight === undefined ? {} : { orthoHeight: view.orthoHeight }) };
+      look.setLook(cam);
+    },
+    openSite: async (link: RelatedLink) => {
+      if (d.instance.selected()?.id !== link.instanceId) return false;
+      const site = d.site.sites().find((s) => s.id === link.siteId);
+      if (site === undefined) return false;
+      void d.site.openSite(site);
+      return true;
+    },
+    instanceId: () => d.instance.selected()?.id ?? null,
+  };
+}

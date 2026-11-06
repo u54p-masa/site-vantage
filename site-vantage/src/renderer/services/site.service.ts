@@ -6,6 +6,7 @@ import type { ConnectivityChanged, DatasetOpened, InstanceView, OfflineReason, S
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
 import { err, ok, type ErrorKind, type Result, type ResultError } from '../../shared/result.ts';
 import type { CloudStats, NodeLoader } from '../view/cloud-view.ts';
+import type { CloudCamera } from '../view/cloud-camera.ts';
 import { MAX_DATASET_OPENS } from '../view/constants.ts';
 import { pointBytes, type DecodedNode, type NodeDecodeInput } from '../view/node-decode.ts';
 import { NodeTree } from '../view/node-tree.ts';
@@ -37,6 +38,12 @@ export interface DatasetRow {
 
 /** サービスが使うビューの口。 */
 export type SiteViewPort = Pick<SiteViewController, 'setDatasets' | 'addPrepared' | 'setHidden' | 'retryFailed' | 'dropDataset'>;
+
+/** 視点の口(プロジェクトエクスプローラーの視点のアイテム。詳細設計 §63.6)。attachView に渡された controller が持つ。 */
+export interface LookPort {
+  readonly navigator: { readonly camera: CloudCamera | null };
+  setLook(cam: CloudCamera): void;
+}
 
 export interface SiteServiceDeps {
   readonly bridge: Pick<BridgeService, 'api' | 'readHierarchy' | 'readNode'>;
@@ -96,6 +103,7 @@ interface OpenDataset {
 export class SiteService {
   readonly #deps: SiteServiceDeps;
   #view: SiteViewPort | null = null;
+  #look: LookPort | null = null;
   #instance: InstanceView | null = null;
   /** 開いているサイトの取り回し番号と世代(世代が変わると応答を捨てる)。 */
   #handle: number | null = null;
@@ -170,8 +178,9 @@ export class SiteService {
   }
 
   /** ビューができた: 開いている分を渡し直す。 */
-  attachView(view: SiteViewPort): void {
+  attachView(view: SiteViewPort & Partial<LookPort>): void {
     this.#view = view;
+    this.#look = view.navigator !== undefined && typeof view.setLook === 'function' ? (view as LookPort) : null;
     view.setDatasets(this.datasets().filter((d) => d.state !== 'unavailable').map((d) => d.id), datasetColorMap(this.datasets().map((d) => d.id)));
     this.#applyHidden();
     for (const [id, p] of this.#prepared()) this.#addToView(view, id, p);
@@ -194,6 +203,12 @@ export class SiteService {
 
   detachView(): void {
     this.#view = null;
+    this.#look = null;
+  }
+
+  /** 視点の口(ビューが無ければ null。詳細設計 §63.6)。 */
+  get lookPort(): LookPort | null {
+    return this.#look;
   }
 
   /** 開いているサイトの取り回し番号(開いていなければ null)。 */

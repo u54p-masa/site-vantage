@@ -369,7 +369,7 @@ function logFiles(dir: string): string[] {
 }
 
 /** 左パネルの節の ID(src/shared/left-sections.ts の LEFT_SECTIONS。機能設計 §23.3)。 */
-export type LeftSectionName = 'site' | 'dataset' | 'poi';
+export type LeftSectionName = 'site' | 'dataset' | 'poi' | 'project';
 
 /** 手順 LT: 左ツールバーで節を開く(機能試験仕様 §2.15、詳細設計 §24.7)。すでに出ていれば何もしない。節の中身が見えるまで待つ。 */
 export async function openLeftSection(page: Page, id: LeftSectionName): Promise<void> {
