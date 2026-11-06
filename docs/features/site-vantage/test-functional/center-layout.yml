@@ -107,20 +107,22 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-3906
-    title: 立面のクロップは連動でプライマリの箱が効き、このビューだけに替えて取っ手で箱を動かすとそのペインだけ変わり、なしではプライマリの箱が線だけで出る
+    title: 立面のクロップは連動でプライマリの箱が効いて回り込みの中心が箱の中心になり、プライマリの箱を動かすと中心が追い、このビューだけに替えて取っ手で箱を動かすとそのペインだけ変わり、なしではプライマリの箱が線だけで出る
     origin: user
     status: active
     priority: high
     req_ref: "AC-1376"
-    design_ref: "functional-design.md §58.13"
-    precondition: "接続先: 偽。FT-3900 と同じ。"
+    design_ref: "functional-design.md §58.6、functional-design.md §58.8、functional-design.md §58.13"
+    precondition: "接続先: 偽。FT-3900 と同じ。地図の部屋の中(印の外)をクリックして視点を床 + 1.6 m へ移しておく。"
     steps:
-      - "手順 C でプライマリビューのクロップを入れ、口 C の box と、口 E の crop・box を読む。"
-      - "pane-menu-bottom-right を押して pane-menu-crop-own を押す。口 E の box と handles を読み、handles の top(箱の矩形の上の辺の取っ手)をペインの中で 40 px 上へドラッグする。口 E の box と口 C の box を読む。"
+      - "手順 C でプライマリビューのクロップを入れ、口 C の box と、口 E の crop・box・center を読む。"
+      - "口 F の drawn.crop の edge:x+ を floor-map-canvas の上で右へ 40 px ドラッグする。口 C の box と、口 E の center・yaw・view.height を読む。"
+      - "pane-menu-bottom-right を押して pane-menu-crop-own を押す。口 E の box・center と handles を読み、handles の top(箱の矩形の上の辺の取っ手)をペインの中で 40 px 上へドラッグする。口 E の box と口 C の box を読む。"
       - "pane-menu-bottom-right を押して pane-menu-crop-off を押す。口 E の box・outlines・handles を読む。"
     expected:
-      - "口 E の crop が linked で、box が口 C の box と同じ。"
-      - "own の直後の box が口 C の box と同じで handles が 1 つ以上。ドラッグの後は口 E の box の z の大きさが増え、口 C の box は変わらない。"
+      - "口 E の crop が linked で、box が口 C の box と同じ、center が口 C の box の中心。"
+      - "口 C の box の中心が動き、離した後に口 E の center がその新しい中心になる。yaw と view.height はドラッグの前と同じ。"
+      - "own の直後の box が口 C の box と同じで center がその中心、handles が 1 つ以上。ドラッグの後は口 E の box の z の大きさが増え、口 C の box は変わらない。"
       - "off では口 E の box が null、outlines が 1(プライマリの箱)、handles が空。"
     cleanup: "§2.6"
 
