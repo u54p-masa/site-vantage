@@ -199,6 +199,7 @@
 | §9.7 | `shared/crop.ts`・`shared/bridge-api.ts`・`settings-store.ts`・`ipc.ts`・`settings.service.ts`・`crop.service.ts` |
 | §9.8 | `crop.service.ts`・`settings-store.ts` |
 | §9.11 | `map-crop.ts`・`floor-map.ts`・`crop.service.ts`(`mapDrag`・`mapLive`)・`crop-controller.ts`(`setCrop` の `live`)・`floor-map.service.ts`(`FloorMapDrawn.crop`)・`test-probe.ts` |
+| §9.12 | `crop.service.ts`(`edit`・`setEdit`)・`crop-controller.ts`(`setEditable`)・`viewport.ts`(配線)・`clip-panel.ts`(`crop-edit`)・`floor-map.ts`(`drawCropHandles`・`#cropHit`)・`test-probe.ts`(`edit`) |
 
 ### 10.11. 既知の制約
 
@@ -282,3 +283,45 @@ mapCancel(start: CropBox): void;              // 地図のドラッグを取り�
 
 `FloorMapDrawn`(`floor-map.service.ts`)と `FloorMapProbe.drawn`(`test-probe.ts`)に `crop: { corners: [x, y][]; handles: { id: string; x: number; y: number }[]; hover: string | null } | null` を足す。`id` は `mapCropHandleId` の形(`corner:+-`・`edge:x+`・`rotate`)。座標は `floor-map-canvas` の左上からの CSS px。E2E はこの位置を押して動かし、結果の箱は口 C(§10.1)の `box` で読む。
 
+### 10.13. 箱の編集の入切
+
+上位は機能設計 §9.12。状態は `CropService` の signal、3D は `CropController` のフラグ、2D は `<sv-floor-map>` の描画と当たりで切る。箱の signal と `CloudView.setCrop` には触らない(点群の切り取りと LOD は続く)。
+
+#### 10.13.1. `CropService`
+
+```ts
+readonly edit: Signal<boolean>;          // 箱の編集が入っているか(既定は真。保存しない)
+readonly canEdit: Signal<boolean>;       // 入切できるか(= active)
+setEdit(on: boolean): void;              // クロップ中でなければ何もしない
+```
+
+- `enable()` は箱を置けた時だけ `edit` を真へ戻す(`reset()` は変えない)。`follow(key)` は組が変わった時(サイトを開いた・替えた・閉じた)に真へ戻す。
+- `disable()` では `edit` を変えない(クロップしていない間は使わず、次に入れた時に真へ戻る)。
+
+#### 10.13.2. `CropController`
+
+```ts
+get editable(): boolean;
+setEditable(on: boolean): void;
+```
+
+- `setEditable(false)`: ドラッグ中なら先に `cancel()`(押した時の箱へ戻し、`changed(押した時の箱, 偽)`。保存しない)。`#hover` を null にし、`layer.update(null)` で辺と取っ手を隠し、カーソルを既定へ戻して描き直しを頼む。同じ値なら何もしない。
+- `setEditable(true)`: フラグを立てて描き直しを頼む(次の `prepareFrame` が層を書く)。
+- 切っている間: `handles()` は空を返す。したがって `down` は候補が無く偽(押下は `CloudNavigator` の視点の操作になる)、`hover` は null、`prepareFrame` は層を書かない。`setCrop` は今までどおり箱を `CloudView` へ当てて選び直す(層は箱が null のときだけ `update(null)`)。
+- `Viewport` の effect が `CropService.edit()` を追い、`controller.crop.setEditable(edit)` を呼ぶ(サイトを開き直して `SiteViewController` を作り直したときも effect が今の値を当てる)。
+
+#### 10.13.3. `<sv-floor-map>`
+
+- 描く: `#draw` は `CropService.edit()` を読み、偽なら箱の線と塗りだけを描いて `drawCropHandles` を呼ばない。`drawn.crop` は `{corners, handles: [], hover: null}`(`corners` は残す)。描く effect は `edit()` も追う。
+- 当たり: `#cropHit` は `edit()` が偽なら null を返す(押す・カーソル・ホバーのどれも地図の既定の扱いになる)。
+- ドラッグの途中で切った: `#moveCrop` と `up` は `edit()` が偽なら `#cancelCropDrag()`(押した時の箱へ戻して保存しない)にして、その押下を終える。
+
+#### 10.13.4. 右パネルと辞書
+
+- `clip-panel.ts`: クロップのスイッチと箱をリセットの間に、同じ形のスイッチ `crop-edit`(`role="switch"`、`[checked]="crop.edit()"`、`[disabled]="!crop.canEdit()"`、`(change)` で `setEdit`)を置く。
+- 辞書(`i18n/{ja,en}.json` の `settings`): `cropEdit`(「箱の編集」/ "Edit box")、`cropEditTitle`(「箱の枠と取っ手を出して箱を変形する」/ "Show the box outline and handles to edit the box")。
+
+#### 10.13.5. 試験の口
+
+- 口 C(`crop()`)に `edit: boolean`(`CropController.editable`)を足す。切っている間の `handles` は空。
+- 口 M(`floorMap().drawn.crop`)は §10.13.3 のとおり、切っている間は `handles` が空で `corners` を持つ。

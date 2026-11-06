@@ -144,3 +144,16 @@ cases:
     implemented: true
     input: "UT-860 の置き方で a. edge:x- からちょうど 9 px と 9.001 px(箱の外の側) b. 4 隅の多角形の辺の上 c. 同じ種類の取っ手 2 つが同じ距離になる小さな箱"
     expected: "a. 9 px は edge:x-、9.001 px は null。b. inside。c. 置いた順の先"
+
+  - id: UT-869
+    type: blackbox
+    title: "2D フロアマップは箱の編集が切れている間、箱の線と塗りだけを描き、取っ手を描かず、取っ手と内側の当たりを取らない"
+    origin: user
+    status: active
+    priority: high
+    target: "src/renderer/app/floor-map.ts の #draw・#cropHit・#moveCrop・up の原文"
+    design_ref: "detailed-design.md §10.13.3、functional-design.md §9.12"
+    spec_file: site-vantage/test/renderer/app/crop-edit-sources.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer/app/floor-map.ts') を読む"
+    expected: "1. 描く effect が CropService の edit() を追う。2. drawCropHandles の呼び出しが編集の真のときだけで、drawn.crop の handles は編集が偽のとき空配列、corners は残す。3. #cropHit が編集が偽のとき null を返す。4. #moveCrop と up が編集が偽のとき #cancelCropDrag を呼ぶ"

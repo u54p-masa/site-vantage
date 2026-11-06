@@ -1,7 +1,7 @@
-# test-functional.yml の分割パーツ(点群のクロップ表示。FT-400〜FT-426。FT-425・FT-426 は 2D フロアマップの箱 §9.11)。
+# test-functional.yml の分割パーツ(点群のクロップ表示。FT-400〜FT-428。FT-425・FT-426 は 2D フロアマップの箱 §9.11、FT-427・FT-428 は箱の編集の入切 §9.12)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。口 C・手順 C・D(ドラッグ)・箱の比較・crops・手順 W は §2.8。cleanup はすべて §2.6。
-# 見本は site-vantage/e2e/crop.spec.ts。FT-424〜FT-426 は site-vantage/e2e/map-crop.spec.ts。幾何の数値・当たりの距離・取っ手を出さない条件の細部は単体試験(test-unit/crop.yml・crop-view.yml)が持つ。
+# 見本は site-vantage/e2e/crop.spec.ts。FT-424〜FT-426 は site-vantage/e2e/map-crop.spec.ts、FT-427・FT-428 は site-vantage/e2e/crop-edit.spec.ts。幾何の数値・当たりの距離・取っ手を出さない条件の細部は単体試験(test-unit/crop.yml・crop-view.yml)が持つ。
 
 cases:
   - id: FT-400
@@ -469,3 +469,39 @@ cases:
       - "Escape の後は box が 1 回目の結果と同じで、crops も同じ。"
     cleanup: "§2.6"
 
+
+  - id: FT-427
+    title: 箱の編集を切ると 3D 表示の取っ手が消えて箱と切り取りはそのまま、入れ直すと取っ手が戻り、クロップを入れ直すと編集が入っている
+    origin: user
+    status: active
+    priority: high
+    design_ref: "functional-design.md §9.12, §45.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "crop-edit が押せるかを見る。crop-toggle を入れ、crop-edit の checked と口 C の edit・handles の数を読み、口 C の box を B0 と控える。"
+      - "crop-edit を切り、口 C の edit・handles・box を読み、view-cropping があるかを見る。"
+      - "crop-edit を入れ、口 C の edit・handles の数を読む。"
+      - "crop-edit を切ってから crop-toggle を切り、crop-edit が押せるかを見る。crop-toggle を入れ、crop-edit の checked と口 C の edit を読む。"
+    expected:
+      - "入れる前の crop-edit は押せない。入れた後は crop-edit が入っていて、口 C の edit が真、handles が 1 個以上。"
+      - "切った後は口 C の edit が偽、handles が 0 個、box が B0 と同じで、view-cropping が出ている。"
+      - "入れ直すと口 C の edit が真、handles が 1 個以上。"
+      - "クロップを切った間の crop-edit は押せない。クロップを入れ直すと crop-edit が入っていて、口 C の edit が真。"
+    cleanup: "§2.6"
+
+  - id: FT-428
+    title: 箱の編集を切ると 2D フロアマップに箱の矩形だけが残って取っ手が消え、箱の内側のドラッグで地図が動いて箱は変わらず、入れ直すと 9 個の取っ手が戻る
+    origin: user
+    status: active
+    priority: high
+    design_ref: "functional-design.md §9.12, §9.11"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。地図棟(§2.12)を開いて落ち着くのを待ち、crop-toggle を入れて crop-reset を押す。"
+    steps:
+      - "口 C の box を B0 と控える。crop-edit を切り、口 M を読む。"
+      - "口 M の corners の平均(地図の箱の中心の px)を押し、x へ +50 px まで 10 回に分けて動かして離す。口 C の box と floorMap().drawn.view を読む。"
+      - "crop-edit を入れ、口 M を読む。"
+    expected:
+      - "切った後の口 M は null でなく、corners が 4 点、handles が 0 個。"
+      - "box が B0 と同じで、view の中心が押す前と違う(地図が動いた)。"
+      - "入れ直すと口 M の handles が corner 4・edge 4・rotate 1 の 9 個。"
+    cleanup: "§2.6"

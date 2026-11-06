@@ -86,6 +86,8 @@ export interface ProbeCropHandle {
 /** クロップの今の箱と画面に写した取っ手(詳細設計 §10.1)。 */
 export interface ProbeCrop {
   readonly box: CropBox | null;
+  /** 箱の編集が入っているか(切っている間の handles は空。詳細設計 §10.13.5)。 */
+  readonly edit: boolean;
   readonly handles: readonly ProbeCropHandle[];
 }
 
@@ -572,7 +574,7 @@ export interface VolumeProbeSource {
 export type RendererBudgetSource = Pick<CloudView, 'inFlightBytes' | 'retainedBytes' | 'evictedNodes' | 'deferredRequests'>;
 
 /** 口が読む CropController の値。 */
-export type RendererCropSource = Pick<CropController, 'box' | 'handles' | 'viewSize'>;
+export type RendererCropSource = Pick<CropController, 'box' | 'editable' | 'handles' | 'viewSize'>;
 
 /** 口が読むドールハウスの値(表示の状態はサービス、オービットはナビゲータ)。 */
 export interface RendererDollhouseSource {
@@ -629,7 +631,7 @@ export function createRendererProbe(view: () => RendererBudgetSource | null, cro
         const p = handleGrabPoint(h);
         if (p !== null) handles.push({ kind: h.handle.kind, id: cropHandleId(h.handle), x: p.x, y: p.y, onScreen: p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height });
       }
-      return { box: c.box, handles };
+      return { box: c.box, edit: c.editable, handles };
     },
     volumeResult: () => volume()?.probe() ?? null,
     planToScreen: (x, y) => volume()?.planToScreen(x, y) ?? null,

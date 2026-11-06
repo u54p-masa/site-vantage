@@ -47,6 +47,7 @@ export class CropController implements PointerClaim {
   #drag: Drag | null = null;
   #hover: CropHandle | null = null;
   #cursor: CropCursor = '';
+  #editable = true;
 
   constructor(deps: CropControllerDeps) {
     this.#deps = deps;
@@ -62,6 +63,27 @@ export class CropController implements PointerClaim {
 
   get hovered(): CropHandle | null {
     return this.#hover;
+  }
+
+  /** 箱の編集(枠と取っ手)が入っているか(詳細設計 §10.13.2)。 */
+  get editable(): boolean {
+    return this.#editable;
+  }
+
+  /**
+   * 箱の編集の入切。切ると枠と取っ手を描かず、取っ手の当たり・ホバーを取らない(箱は CloudView に当てたままで、点群の切り取りは続く)。
+   * ドラッグの途中で切ったら押した時の箱へ戻す(保存しない)。
+   */
+  setEditable(on: boolean): void {
+    if (on === this.#editable) return;
+    if (!on) this.cancel();
+    this.#editable = on;
+    if (!on) {
+      this.#hover = null;
+      this.#deps.layer.update(null);
+    }
+    this.#updateCursor();
+    this.#deps.requestRender();
   }
 
   /**
@@ -89,7 +111,7 @@ export class CropController implements PointerClaim {
   handles(): PlacedCropHandle[] {
     const box = this.#box;
     const cam = this.#deps.camera();
-    if (box === null || cam === null) return [];
+    if (box === null || cam === null || !this.#editable) return [];
     const { width, height } = this.#deps.size();
     return placeCropHandles(box, { cam, width, height, near: this.#deps.near() });
   }
@@ -103,8 +125,8 @@ export class CropController implements PointerClaim {
   prepareFrame(): void {
     const box = this.#box;
     const cam = this.#deps.camera();
-    // 箱が無ければ層は setCrop(null) で消してある。
-    if (box === null || cam === null) return;
+    // 箱が無ければ層は setCrop(null) で、編集を切っていれば setEditable(false) で消してある。
+    if (box === null || cam === null || !this.#editable) return;
     const { height } = this.#deps.size();
     this.#deps.layer.update({ box, handles: this.handles(), hover: this.#drag?.handle ?? this.#hover, metersPerPx: (depth) => cameraMetersPerPx(cam, depth, height) });
   }
