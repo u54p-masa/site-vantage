@@ -254,7 +254,6 @@
     "hideVolumeSaveFailed": "スペースクリアを保存できませんでした。表示中の立体のまま続け、次に変えたときにもう一度保存します。",
     "projectSaveFailed": "プロジェクトの記録を保存できませんでした。次に変えたときにもう一度保存します。",
     "projectLoadFailed": "プロジェクトの記録を読めなかったので、空で始めました。",
-    "projectHideVolumeUnsupported": "領域削除のアイテムはまだ開けません。",
     "projectSiteUnavailable": "このサイトを開けません。",
     "projectRelatedMissing": "関連プロジェクトが見つかりません。"
   },

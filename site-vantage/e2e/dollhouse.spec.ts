@@ -457,7 +457,8 @@ test('FT-1609 ドールハウスの間は上から見て描いていない屋根
   await expect.poll(async () => (await probeDollhouse(app!)).camera).toBe('orbit');
   await app.testId('view-fit').click();
   await app.waitSettled();
-  expect((await probeDollhouse(app)).orbit!.pitch).toBeCloseTo(-35, 1);
+  // 全体を表示は今の向きのまま箱を収める(2026-11-06 の「全体を表示」の改め。FT-1602 と同じ)。屋根を上から斜めに見下ろしていればよい。
+  expect((await probeDollhouse(app)).orbit!.pitch).toBeLessThan(0);
   const R = DOLLHOUSE_ROOM;
   const at = (await project(app, dollhouseSite([R.x / 2, R.y / 2, R.z])))!;
   expect(at).not.toBeNull();

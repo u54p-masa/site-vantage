@@ -1,4 +1,4 @@
-// プロジェクトエクスプローラーの正常系(機能試験 FT-4500〜FT-4504、機能設計 §63)。偽 IVION の計測の棟で、
+// プロジェクトエクスプローラーの正常系(機能試験 FT-4500〜FT-4505、機能設計 §63・§62.13)。偽 IVION の計測の棟で、
 // プロジェクトとフォルダを作り、取り込み先にして計測を置くとツリーに入り、ダブルクリックで計測が選ばれ、再起動後も残ること、視点のアイテムと削除を見る。
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -203,3 +203,41 @@ test('プロジェクトエクスプローラー 作る・取り込み先・開�
   await expect(app.testId('project-intake')).toContainText('取り込み先: なし');
   expect((await measureState(app)).items).toHaveLength(count);
 });
+
+test('プロジェクトエクスプローラー スペースクリアを置くと取り込み先に入り、開くと断面の区画で選ばれる(FT-4505)', async () => {
+  app = await launchApp({ caseId: 'project-explorer-hide' });
+  await app.setLanguage('ja');
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await app.openSite('Measure 棟');
+  await app.waitSettled();
+  await app.openLeftSection('project');
+  await app.testId('project-add').click();
+  await nameDialog(app, '本館 空調改修');
+  await app.testId('project-menu').click();
+  await app.testId('project-cmd-setIntake').click();
+  await expect(app.testId('project-intake-path')).toHaveText('本館 空調改修');
+
+  // 矩形のスペースクリアを置いて保存すると、取り込み先に領域削除のアイテムが入る。
+  await app.openSection('clip');
+  await app.testId('hide-volume-new-rect').click();
+  await expect(app.testId('hide-volume-draft')).toBeVisible();
+  await app.testId('hide-volume-save').click();
+  await expect(app.testId('hide-volume-row')).toHaveCount(1);
+  const name = (await app.testId('hide-volume-name').textContent())!.trim();
+  await expect(row(app, 'hideVolume')).toHaveCount(1);
+  await expect(row(app, 'hideVolume').getByTestId('project-row-name')).toHaveText(name);
+  await expect(app.testId('project-intaken')).toContainText(name);
+  await expect(app.testId('hide-volume-row')).not.toHaveClass(/selected/);
+  await app.shot('hide-intake');
+
+  // 別の区画にしてからダブルクリックで開くと、断面の区画が出てその立体が選ばれ、編集は始まらない。
+  await app.openSection('display');
+  await expect(app.testId('right-section-clip')).toBeHidden();
+  await row(app, 'hideVolume').dblclick();
+  await expect(app.testId('right-section-clip')).toBeVisible();
+  await expect(app.testId('hide-volume-row')).toHaveClass(/selected/);
+  await expect(app.testId('hide-volume-toggle')).toBeChecked();
+  await expect(app.testId('hide-volume-draft')).toHaveCount(0);
+  await app.shot('hide-open');
+});
+

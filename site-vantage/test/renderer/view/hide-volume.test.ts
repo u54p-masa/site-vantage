@@ -1,4 +1,4 @@
-// スペースクリアの純関数・材質・CloudView・2D フロアマップ・ピックの条件(詳細設計 §62.4〜§62.6・§62.9。単体試験仕様 test-unit/hide-volume.yml の UT-6853〜UT-6857・UT-6862・UT-6863)。
+// スペースクリアの純関数・材質・CloudView・2D フロアマップ・ピックの条件(詳細設計 §62.4〜§62.6・§62.9。単体試験仕様 test-unit/hide-volume.yml の UT-6853〜UT-6857・UT-6862・UT-6863・UT-6868)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FloatType, Matrix4, NearestFilter, PerspectiveCamera, Scene, type BufferGeometry, type Points, type ShaderMaterial } from 'three';
@@ -17,6 +17,7 @@ import {
   hideDraftOverlay,
   hideNodeMatrix,
   hideOrigin,
+  hideVolumeSphere,
   nextHideName,
   packHideTable,
   shapeContains,
@@ -229,11 +230,16 @@ describe('UT-6862 layoutMapHide・pickMapHide・translateVolume', () => {
   });
 });
 
-describe('UT-6863 拾う点の判定は描かない立体の中の点を落とし、#shownAt は替えない', () => {
+describe('UT-6863 ピックの accept はクロップと天井だけで、計測の accept だけが断面の走査のために立体の中を落とし、#shownAt と hiddenAt は描かない点の条件の 1 か所を使う', () => {
   it('原文', () => {
     const src = readFileSync(join(process.cwd(), 'src', 'renderer', 'view', 'site-view-controller.ts'), 'utf8');
-    expect(src.match(/accept: \(p\) => this\.#shownAt\(p\) && !this\.view\.hiddenAt\(p\),/g)).toHaveLength(2);
-    expect(src).not.toMatch(/accept: \(p\) => this\.#shownAt\(p\),/);
+    expect(src.match(/accept: \(p\) => this\.#shownAt\(p\) && !this\.view\.hiddenAt\(p\),/g)).toHaveLength(1);
+    expect(src.match(/accept: \(p\) => this\.#shownAt\(p\),/g)).toHaveLength(1);
+    const pickQuery = /pickQuery\(x: number, y: number\)[\s\S]*?\n {2}\}/.exec(src)![0];
+    expect(pickQuery).toContain('accept: (p) => this.#shownAt(p),');
+    const view = readFileSync(join(process.cwd(), 'src', 'renderer', 'view', 'cloud-view.ts'), 'utf8');
+    expect(/hiddenAt\(p: Vec3\): boolean \{\s*return isPointHiddenFixed\(p, this\.#hideShapes\);/.test(view)).toBe(true);
+    expect(view).not.toContain('hiddenByShapes');
     const body = /#shownAt\(p: Vec3\): boolean \{[\s\S]*?\n {2}\}/.exec(src)![0];
     expect(body).not.toContain('hiddenAt');
   });
@@ -293,5 +299,14 @@ describe('UT-6865 MapHideInput', () => {
     expect(h.selected()).toBe('b');
     expect(h.input.click(50, 50)).toBe(false);
     expect(h.selected()).toBeNull();
+  });
+});
+
+describe('UT-6868 hideVolumeSphere は外接箱の中心と対角の半分の球を返し、半径は 0.1 m 以上', () => {
+  it('a・b', () => {
+    const s = hideVolumeSphere({ vertices: [[0, 0], [4, 0], [4, 2], [1, 3]], bottom: -1, top: 5 });
+    expect(s.center).toEqual([2, 1.5, 2]);
+    expect(s.radius).toBeCloseTo(Math.hypot(4, 3, 6) / 2, 9);
+    expect(hideVolumeSphere({ vertices: [[1, 1], [1, 1], [1, 1]], bottom: 2, top: 2.01 }).radius).toBe(0.1);
   });
 });

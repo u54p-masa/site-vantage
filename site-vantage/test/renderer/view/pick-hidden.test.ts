@@ -1,12 +1,13 @@
 // 描画で描かない点を拾わない(詳細設計 §12.12.3、機能設計 §11.6)。pick-hidden.ts の純関数と、それを当てた pickCloudPoint・cloudPickable。
-// UT-W610(分岐の網羅)は UT-1078〜UT-1082 の入力で満たす。
+// UT-W610(分岐の網羅)は UT-1078〜UT-1082 の入力で満たす。スペースクリアの立体の条件(詳細設計 §62.6)は UT-6866(test-unit/hide-volume.yml)。
 // 視点は (0, 0, 10) から真下近く(仰角 −89°)を向く 200 × 200 px の透視と、同じ向きの平行投影。屋根(天井)の法線は本物の kke と同じく部屋の内側(−z)を向く。
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import { type CloudCamera, cameraMetersPerPx, screenRay, screenRayDir } from '../../../src/renderer/view/cloud-camera.ts';
 import { writeCloudCamera } from '../../../src/renderer/view/cloud-navigator.ts';
 import { DOLLHOUSE_BACKFACE_DOT } from '../../../src/renderer/view/dollhouse-cull.ts';
-import { NO_HIDE, hideViewOf, hidesNothing, isPointHidden, siteNormal, type HideView } from '../../../src/renderer/view/pick-hidden.ts';
+import { NO_HIDE, hideViewOf, hidesNothing, isPointHidden, isPointHiddenFixed, siteNormal, type HideView } from '../../../src/renderer/view/pick-hidden.ts';
+import type { HideShape } from '../../../src/renderer/view/hide-volume.ts';
 import { type DrawnNode, type PickQuery, cloudPickable, multiply, pickCloudPoint } from '../../../src/renderer/view/pick.ts';
 import { ViewCameras, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
@@ -16,7 +17,7 @@ const EYE: Vec3 = [0, 0, 10];
 const DOWN: CloudCamera = { position: EYE, yaw: 90, pitch: -89, fov: 90 };
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
-const persp = (over: Partial<HideView> = {}): HideView => ({ dollhouse: true, rangeFar: null, eye: EYE, viewDir: null, ...over });
+const persp = (over: Partial<HideView> = {}): HideView => ({ dollhouse: true, rangeFar: null, volumes: [], eye: EYE, viewDir: null, ...over });
 
 /** 透視で真下近くを向く問い(画面の中心)。 */
 function perspQuery(): PickQuery {
@@ -86,16 +87,16 @@ describe('UT-1079 平行投影のドールハウスは視点の位置でなく�
   it('a〜c', () => {
     const ray = { origin: [5, 5, 100] as Vec3, direction: [0, 0, -1] as Vec3 };
     // a. hideViewOf の写し。
-    expect(hideViewOf({ ray }, { dollhouse: true, rangeFar: 30 })).toEqual({ dollhouse: true, rangeFar: 30, eye: [5, 5, 100], viewDir: null });
+    expect(hideViewOf({ ray }, { dollhouse: true, rangeFar: 30 })).toEqual({ dollhouse: true, rangeFar: 30, volumes: [], eye: [5, 5, 100], viewDir: null });
     const ortho = hideViewOf({ ray, ortho: { metersPerPx: 0.1 } }, { dollhouse: true, rangeFar: 30 });
-    expect(ortho).toEqual({ dollhouse: true, rangeFar: 30, eye: null, viewDir: [0, 0, -1] });
+    expect(ortho).toEqual({ dollhouse: true, rangeFar: 30, volumes: [], eye: null, viewDir: [0, 0, -1] });
     // b. 平行投影の向きは点の位置に依らない: 横に 100 m 離れた点の法線 (1, 0, −0.05) は、平行投影では視線にほぼ直交して残り、透視では視点から点への斜めの向きで裏側になる。
     const far: Vec3 = [105, 5, 3];
     expect(isPointHidden(far, [0, 0, -1], 97, ortho)).toBe(true);
     expect(isPointHidden(far, [1, 0, -0.05], 97, ortho)).toBe(false);
     expect(isPointHidden(far, [1, 0, -0.05], 97, hideViewOf({ ray }, { dollhouse: true, rangeFar: null }))).toBe(true);
     // c. 視点も向きも無い視点は裏側にしない。
-    expect(isPointHidden(far, [0, 0, -1], 97, { dollhouse: true, rangeFar: null, eye: null, viewDir: null })).toBe(false);
+    expect(isPointHidden(far, [0, 0, -1], 97, { dollhouse: true, rangeFar: null, volumes: [], eye: null, viewDir: null })).toBe(false);
   });
 });
 
@@ -106,12 +107,12 @@ describe('UT-1080 範囲(uRangeFar)は透視だけで、奥行きが範囲を超
     expect(isPointHidden(p, null, 30, persp({ dollhouse: false, rangeFar: 30 }))).toBe(false);
     expect(isPointHidden(p, null, 1e6, persp({ dollhouse: false, rangeFar: null }))).toBe(false);
     expect(isPointHidden(p, null, 1e6, persp({ dollhouse: false, rangeFar: 0 }))).toBe(false);
-    expect(isPointHidden(p, null, 1e6, { dollhouse: false, rangeFar: 30, eye: null, viewDir: [0, 0, -1] })).toBe(false);
+    expect(isPointHidden(p, null, 1e6, { dollhouse: false, rangeFar: 30, volumes: [], eye: null, viewDir: [0, 0, -1] })).toBe(false);
     // hidesNothing は判定の要らない視点だけ真。
     expect(hidesNothing(hideViewOf({ ray: { origin: EYE, direction: [0, 0, -1] } }, NO_HIDE))).toBe(true);
     expect(hidesNothing(persp({ dollhouse: false, rangeFar: 30 }))).toBe(false);
     expect(hidesNothing(persp({ dollhouse: false, rangeFar: 0 }))).toBe(true);
-    expect(hidesNothing({ dollhouse: false, rangeFar: 30, eye: null, viewDir: [0, 0, -1] })).toBe(true);
+    expect(hidesNothing({ dollhouse: false, rangeFar: 30, volumes: [], eye: null, viewDir: [0, 0, -1] })).toBe(true);
     expect(hidesNothing(persp())).toBe(false);
   });
 });
@@ -171,5 +172,42 @@ describe('UT-1082 pickCloudPoint はドールハウスの間、上から見て�
     view.rangeFar = 8;
     expect(pickable.pick(q)).toBeNull();
     expect(cloudPickable({ drawnNodes: () => [room] }).pick(q)!.point[2]).toBeCloseTo(roof[2], 4);
+  });
+});
+
+describe('UT-6866 描かない点の条件はスペースクリアの立体の中を最初に見て、pickCloudPoint と cloudPickable が立体の中の点を飛ばして奥の点を拾う', () => {
+  // 画面の中心の光線が通る屋根(手前)を囲む立体。底面・上面は屋根の高さの ±0.5 m で、床は外。
+  const shapeAround = (p: Vec3): HideShape => ({ vertices: [[p[0] - 1, p[1] - 1], [p[0] + 1, p[1] - 1], [p[0] + 1, p[1] + 1], [p[0] - 1, p[1] + 1]], bottom: p[2] - 0.5, top: p[2] + 0.5 });
+  it('a. isPointHiddenFixed と isPointHidden・hidesNothing・hideViewOf', () => {
+    const shape = shapeAround([0, 0, 3]);
+    expect(isPointHiddenFixed([0, 0, 3], [shape])).toBe(true);
+    expect(isPointHiddenFixed([0, 0, 4], [shape])).toBe(false);
+    expect(isPointHiddenFixed([2, 0, 3], [shape])).toBe(false);
+    expect(isPointHiddenFixed([0, 0, 3], [])).toBe(false);
+    // ドールハウスの切・範囲なしでも、立体の中は描かない点。法線・奥行きに依らない。
+    const off = persp({ dollhouse: false, volumes: [shape] });
+    expect(isPointHidden([0, 0, 3], null, 1, off)).toBe(true);
+    expect(isPointHidden([0, 0, 4], null, 1, off)).toBe(false);
+    expect(hidesNothing(off)).toBe(false);
+    expect(hidesNothing(persp({ dollhouse: false }))).toBe(true);
+    expect(hideViewOf({ ray: { origin: EYE, direction: [0, 0, -1] } }, { dollhouse: false, rangeFar: null, volumes: [shape] }).volumes).toEqual([shape]);
+  });
+  it('b. pickCloudPoint と cloudPickable', () => {
+    const q = perspQuery();
+    const roof = onRay(q, 7);
+    const floor = onRay(q, 10);
+    const room = nodeWith([roof, floor], null);
+    const shape = shapeAround(roof);
+    expect(pickCloudPoint([room], q, { dollhouse: false, rangeFar: null })!.point[2]).toBeCloseTo(roof[2], 4);
+    expect(pickCloudPoint([room], q, { dollhouse: false, rangeFar: null, volumes: [shape] })!.point[2]).toBeCloseTo(floor[2], 4);
+    const oq = orthoQuery();
+    const oRoof: Vec3 = [roof[0], roof[1], 3];
+    const oRoom = nodeWith([oRoof, [roof[0], roof[1], 0]], null);
+    expect(pickCloudPoint([oRoom], oq, { dollhouse: false, rangeFar: null, volumes: [shapeAround(oRoof)] })!.point[2]).toBeCloseTo(0, 4);
+    const view = { hideShapes: [] as HideShape[], drawnNodes: () => [room] };
+    const pickable = cloudPickable(view);
+    expect(pickable.pick(q)!.point[2]).toBeCloseTo(roof[2], 4);
+    view.hideShapes = [shape];
+    expect(pickable.pick(q)!.point[2]).toBeCloseTo(floor[2], 4);
   });
 });

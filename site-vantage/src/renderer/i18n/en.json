@@ -254,7 +254,6 @@
     "hideVolumeSaveFailed": "Could not save the space clears. The shown volumes stay in effect and will be saved again on the next change.",
     "projectSaveFailed": "Could not save the project records. They will be saved again on the next change.",
     "projectLoadFailed": "Could not read the project records, so they were started empty.",
-    "projectHideVolumeUnsupported": "Space clear items cannot be opened yet.",
     "projectSiteUnavailable": "This site cannot be opened.",
     "projectRelatedMissing": "The related project was not found."
   },

@@ -1,4 +1,4 @@
-// プロジェクトエクスプローラーの区画・左パネル・各機能の created・SiteService の lookPort(詳細設計 §63.1・§63.6・§63.7)。
+// プロジェクトエクスプローラーの区画・左パネル・各機能の created・SiteService の lookPort(詳細設計 §63.1・§63.6・§63.7、スペースクリアとの結合は §62.13)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -43,7 +43,7 @@ describe('プロジェクトエクスプローラーの区画', () => {
     for (const src of [explorer, dialog, read('services/project.service.ts')]) for (const m of src.matchAll(/'((?:project|notice|leftToolbar)\.[A-Za-z.]+[A-Za-z])'/g)) keys.add(m[1]!);
     for (const kind of ['poi', 'model3d', 'hideVolume', 'viewpoint', 'measure', 'volume', 'related']) keys.add(`project.kind.${kind}`);
     for (const cmd of ['addFolder', 'addItems', 'addView', 'setIntake', 'rename', 'up', 'down', 'remove', 'open', 'unlink']) keys.add(`project.cmd.${cmd}`);
-    for (const k of ['projectSaveFailed', 'projectLoadFailed', 'projectHideVolumeUnsupported', 'projectSiteUnavailable', 'projectRelatedMissing']) keys.add(`notice.${k}`);
+    for (const k of ['projectSaveFailed', 'projectLoadFailed', 'projectSiteUnavailable', 'projectRelatedMissing']) keys.add(`notice.${k}`);
     keys.add('leftToolbar.section.project');
     expect(keys.size).toBeGreaterThan(40);
     const same = new Set(['project.kind.poi', 'project.dialog.relatedName']);
@@ -54,6 +54,17 @@ describe('プロジェクトエクスプローラーの区画', () => {
       expect(typeof b, `en ${k}`).toBe('string');
       if (!same.has(k)) expect(a, k).not.toBe(b);
     }
+  });
+
+  it('UT-6946 app.config はスペースクリアの created を notifyCreated へ渡し、HideVolumeService を配線の口に渡し、領域削除の未対応の文言は辞書に無い', () => {
+    const cfg = read('app.config.ts');
+    const start = cfg.indexOf('provide: ProjectService');
+    const factory = cfg.slice(start, cfg.indexOf('provideAppInitializer(', start));
+    expect(factory).toContain('const hide = inject(HideVolumeService);');
+    expect(factory).toMatch(/\n {10}hide,\n/);
+    expect(factory).toMatch(/const c = hide\.created\(\);\s*if \(c !== null\) untracked\(\(\) => service\.notifyCreated\('hideVolume', c\.id, c\.name\)\);/);
+    for (const lang of ['ja', 'en']) expect(lookup(dict(lang), 'notice.projectHideVolumeUnsupported'), lang).toBeUndefined();
+    expect(read('services/project.service.ts')).not.toContain('projectHideVolumeUnsupported');
   });
 
   it('UT-6942 計測・配置・体積のサービスは created を置き、計測は読み終えると loaded を真にする', async () => {

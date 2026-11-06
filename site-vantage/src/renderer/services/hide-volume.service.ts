@@ -3,9 +3,9 @@
 // ポリゴンの操作は体積の計測と同じ polygon-editor.ts の関数を当てる(VolumeService と同じ流れ)。
 import { computed, signal } from '@angular/core';
 import { HIDE_VOLUME_LIMITS, findHideVolumes, isHideVolumeName, type HideVolume } from '../../shared/hide-volume.ts';
-import type { Box3 } from '../../shared/node-box.ts';
+import type { Box3, Vec3 } from '../../shared/node-box.ts';
 import type { PolygonIssue, Vec2 } from '../volume/polygon.ts';
-import { defaultRect, nextHideName, type HideShape } from '../view/hide-volume.ts';
+import { defaultRect, hideVolumeSphere, nextHideName, type HideShape } from '../view/hide-volume.ts';
 import { translateVolume } from '../view/map-hide-volume.ts';
 import type { PlanView } from '../view/plan-camera.ts';
 import { EMPTY_EDITOR, addVertex, closePolygon, commitDrag, previewInsert, previewMove, removeVertex, selectVertex, undoVertex, type DragPreview, type EditorState } from '../view/polygon-editor.ts';
@@ -15,11 +15,12 @@ import type { SettingsService } from './settings.service.ts';
 export const NOTICE_HIDE_VOLUME = `${APP_TARGET_PREFIX}hideVolume`;
 export const NOTICE_HIDE_VOLUME_SAVE_FAILED = 'hideVolumeSaveFailed';
 
-/** 平面図の口(SiteViewController の部分)。 */
+/** 平面図の口(SiteViewController の部分)。fitSphere は視点を立体へ寄せる(プロジェクトエクスプローラーから開く。§62.7)。 */
 export interface HideVolumeViewPort {
   beginMeasure(): void;
   endMeasure(): void;
   readonly planView: PlanView | null;
+  fitSphere?(center: Vec3, radius: number): void;
 }
 
 export interface HideSiteKey {
@@ -59,6 +60,8 @@ export class HideVolumeService {
   readonly draft = signal<HideDraft | null>(null);
   readonly rejected = signal<PolygonIssue | null>(null);
   readonly dragInvalid = signal(false);
+  /** 新しく保存した立体(プロジェクトエクスプローラーの取り込みへ渡す。seq は保存のたびに増やす)。直しの保存では置かない。 */
+  readonly created = signal<{ readonly id: string; readonly name: string; readonly seq: number } | null>(null);
   #dragBase: EditorState | null = null;
   #dragPreview: DragPreview | null = null;
 
@@ -235,10 +238,11 @@ export class HideVolumeService {
     if (d === null || !this.canSave()) return;
     const base = { name: d.name.trim(), vertices: d.editor.vertices, bottom: d.bottom, top: d.top };
     const list = this.volumes();
-    const next =
-      d.id === null ? [...list, { id: this.#deps.newId?.() ?? crypto.randomUUID(), enabled: true, ...base }] : list.map((v) => (v.id === d.id ? { ...v, ...base } : v));
+    const id = d.id ?? this.#deps.newId?.() ?? crypto.randomUUID();
+    const next = d.id === null ? [...list, { id, enabled: true, ...base }] : list.map((v) => (v.id === d.id ? { ...v, ...base } : v));
     this.#dropDraft();
     this.#put(next);
+    if (d.id === null) this.created.update((c) => ({ id, name: base.name, seq: (c?.seq ?? 0) + 1 }));
   }
 
   /** やめる(保存しない)。keepView は平面図を終えない(体積の計測が平面図を引き継いだとき)。 */
@@ -278,6 +282,17 @@ export class HideVolumeService {
 
   selectVolume(id: string | null): void {
     this.selectedId.set(id);
+  }
+
+  /** プロジェクトエクスプローラーから開く: 選び、切っていれば入りにし、下書きが無ければ視点をその立体へ寄せる(編集は始めない。§62.7)。 */
+  focus(id: string): void {
+    const v = this.volumes().find((x) => x.id === id);
+    if (v === undefined) return;
+    this.selectedId.set(id);
+    if (!v.enabled) this.toggle(id, true);
+    if (this.draft() !== null) return;
+    const s = hideVolumeSphere(v);
+    this.#view?.fitSphere?.(s.center, s.radius);
   }
 
   // ---- 2D フロアマップ ----

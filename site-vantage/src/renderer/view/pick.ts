@@ -2,6 +2,7 @@
 // 行列はノードごとに倍精度で合成してから点を写す(サイト座標が原点から遠くても画面の位置の誤差を px の桁に入れない)。three と DOM を持たない。
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
 import { normalMatrix } from './dollhouse-cull.ts';
+import type { HideShape } from './hide-volume.ts';
 import { type DrawState, NO_HIDE, hideViewOf, hidesNothing, isPointHidden, siteNormal } from './pick-hidden.ts';
 
 /** カーソルの半径(CSS の px)。 */
@@ -219,7 +220,7 @@ function pickCloudPointOrtho(nodes: readonly DrawnNode[], query: PickQuery, mete
   return best === null ? null : { point: best, depth: bestDepth, source: 'cloud' };
 }
 
-/** CloudView の描いているノードから作る点群の Pickable。拾う時点のドールハウス・範囲の状態で描かない点を外す(詳細設計 §12.12.3。持たない view は外さない)。 */
-export function cloudPickable(view: { drawnNodes(): readonly DrawnNode[]; readonly dollhouse?: boolean; readonly rangeFar?: number | null }): Pickable {
-  return { pick: (query) => pickCloudPoint(view.drawnNodes(), query, { dollhouse: view.dollhouse ?? false, rangeFar: view.rangeFar ?? null }) };
+/** CloudView の描いているノードから作る点群の Pickable。拾う時点のスペースクリア・ドールハウス・範囲の状態で描かない点を外す(詳細設計 §12.12.3・§62.6。持たない view は外さない)。 */
+export function cloudPickable(view: { drawnNodes(): readonly DrawnNode[]; readonly dollhouse?: boolean; readonly rangeFar?: number | null; readonly hideShapes?: readonly HideShape[] }): Pickable {
+  return { pick: (query) => pickCloudPoint(view.drawnNodes(), query, { dollhouse: view.dollhouse ?? false, rangeFar: view.rangeFar ?? null, volumes: view.hideShapes ?? [] }) };
 }

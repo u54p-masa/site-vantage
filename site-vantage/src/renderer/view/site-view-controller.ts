@@ -313,7 +313,7 @@ export class SiteViewController {
             },
             nameFor: (kind) => measureDeps.nameFor(kind),
             newId: () => measureDeps.newId(),
-            // クロップの外と天井より上の点はピック・断面に使わない(描いていない点を掴まない。pick.ts の accept)。
+            // クロップの外と天井より上の点はピック・断面に使わない(描いていない点を掴まない。pick.ts の accept)。スペースクリアの立体の中は断面の走査のために当てる(ピックは cloudPickable が当てる)。
             accept: (p) => this.#shownAt(p) && !this.view.hiddenAt(p),
           });
     // 入力の取り合いは、3D モデルのギズモ・再配置 > クロップの取っ手のドラッグ > 計測 > 3D モデルの選択・メニュー > 視点の操作の順(先の持ち手から問う。3D モデルは useModel3d で足す)。
@@ -477,8 +477,8 @@ export class SiteViewController {
       near: ortho ? 0 : camera.near,
       ray: { origin: ray.origin, direction: ray.dir },
       focalPx: Math.max(1, height) / 2 / Math.tan((cam.fov * Math.PI) / 360),
-      // クロップの外と天井より上の点は拾わない(計測と同じ。メッシュの源は accept を見ない)。
-      accept: (p) => this.#shownAt(p) && !this.view.hiddenAt(p),
+      // クロップの外と天井より上の点は拾わない(計測と同じ。メッシュの源は accept を見ない)。描かない点(スペースクリア・ドールハウス・範囲)は cloudPickable が落とす。
+      accept: (p) => this.#shownAt(p),
       ...(ortho ? { ortho: { metersPerPx: cameraMetersPerPx(cam, 1, height) } } : {}),
     };
   }

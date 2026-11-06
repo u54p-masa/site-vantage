@@ -152,7 +152,7 @@ describe('ProjectService', () => {
     expect(s.addRelated('g', link, 'S / X').added).toBe(0);
   });
 
-  it('UT-6931 open は種類ごとに actions を呼び、領域削除と開けない関連を知らせ、関連の先で読んだ後にプロジェクトを選ぶ', async () => {
+  it('UT-6931 open は種類ごとに actions を呼び(領域削除も)、開けない関連を知らせ、関連の先で読んだ後にプロジェクトを選ぶ', async () => {
     const link = { instanceId: 'inst', siteId: 8, projectId: 'q' };
     const items: ProjectItem[] = [
       { id: 'a', nodeId: 'f', kind: 'poi', ref: '12', name: 'p', createdAt: 0 },
@@ -168,7 +168,8 @@ describe('ProjectService', () => {
     expect(actions.open).toHaveBeenNthCalledWith(1, 'poi', '12');
     expect(actions.open).toHaveBeenNthCalledWith(2, 'measure', 'm1');
     await s.open('b');
-    expect(notices.report).toHaveBeenCalledWith(NOTICE_PROJECT_OPEN, 'projectHideVolumeUnsupported');
+    expect(actions.open).toHaveBeenNthCalledWith(3, 'hideVolume', 'h');
+    expect(notices.report).not.toHaveBeenCalled();
     await s.open('c');
     expect(actions.goToView).toHaveBeenCalledWith(view);
     (actions.openSite as ReturnType<typeof vi.fn>).mockResolvedValueOnce(false);

@@ -12,8 +12,8 @@ export const NOTICE_PROJECT_LOAD = `${APP_TARGET_PREFIX}project-load`;
 export const NOTICE_PROJECT_OPEN = `${APP_TARGET_PREFIX}project-open`;
 
 /** アイテムを足すダイアログの候補の種類(関連プロジェクトは別に引く)。 */
-export type CandidateKind = 'poi' | 'model3d' | 'measure' | 'volume';
-export const CANDIDATE_KINDS: readonly CandidateKind[] = ['poi', 'model3d', 'measure', 'volume'];
+export type CandidateKind = 'poi' | 'model3d' | 'hideVolume' | 'measure' | 'volume';
+export const CANDIDATE_KINDS: readonly CandidateKind[] = ['poi', 'model3d', 'hideVolume', 'measure', 'volume'];
 /** 画面から拾うの候補の種類(機能設計 §63.6)。 */
 export const PICK_KINDS: readonly CandidateKind[] = ['poi', 'model3d', 'measure'];
 
@@ -33,7 +33,7 @@ export interface ProjectSources {
 
 /** 他の機能の操作の口(詳細設計 §63.6)。 */
 export interface ProjectActions {
-  open(kind: Exclude<RefItemKind, 'hideVolume'>, ref: string): void | Promise<void>;
+  open(kind: RefItemKind, ref: string): void | Promise<void>;
   currentView(): SavedView | null;
   goToView(view: SavedView): Promise<void>;
   /** そのサイトを開き始める。開けないなら偽。 */
@@ -362,9 +362,6 @@ export class ProjectService {
         return;
       case 'related':
         await this.#openRelated(item.link);
-        return;
-      case 'hideVolume':
-        this.#deps.notices.report(NOTICE_PROJECT_OPEN, 'projectHideVolumeUnsupported');
         return;
       default:
         await this.#deps.actions.open(item.kind, item.ref);

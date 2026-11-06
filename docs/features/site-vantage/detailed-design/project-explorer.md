@@ -113,16 +113,16 @@ export interface ProjectServiceDeps {
 - `siteChanged(handle, siteId)`: 世代を進めて写しと控えを捨て、`projectGet` を読む。違う世代の応答は捨てる。`loadFailed` なら `notice.projectLoadFailed`。関連プロジェクトから開いた先のサイトなら、読んだ後にそのプロジェクトを選ぶ(無ければ `notice.projectRelatedMissing`)。
 - 書き: 文書を替える操作はどれも写しを先に替えてから `#save()`。送っている間は最新の文書だけを控えて応答の後に送る。失敗は `notice.projectSaveFailed`(`app:` の対象)、成功で消す。`aborted` は知らせない。
 - 操作: `createProject(name)`・`createFolder(parentId, name)`・`rename(id, name)`・`removeNode(id)`・`removeItem(id)`・`move(id, dir)`・`setIntake(id)`・`selectProject(id)`・`toggle(id)`・`select(rowId)`・`addRefs(nodeId, kind, refs)`・`addViewpoint(nodeId)`・`addRelated(nodeId, link, name)`・`undoIntake()`・`open(itemId)`。`addRefs` の戻りは足した数と、入らなかった最初の 1 件の道筋(区画が「すでに入っています」を出す)。
-- `notifyCreated(kind, ref, name)`: 取り込み先があり、その鍵がどこにも無ければ取り込み先へ足して `lastIntake` を置く。各機能の `created` とスペースクリアが呼ぶ。
+- `notifyCreated(kind, ref, name)`: 取り込み先があり、その鍵がどこにも無ければ取り込み先へ足して `lastIntake` を置く。各機能の `created`(スペースクリアの `HideVolumeService.created` を含む。§62.7)が呼ぶ。
 - `poisChanged(pois)`: POI の一覧(ID とタイトル)の写し。世代の最初の一覧は基準にするだけ、以後は基準に無い ID を `notifyCreated('poi', …)` に回して基準を替える。
 - 名前の表示 `displayName(item)`: `sources.nameOf(kind, ref)` があればそれ、無ければ控えた名前。参照切れ `isBroken(item)`: `sources.known(kind)` が null でなく、その中に `ref` が無い。
-- `open(itemId)`: 参照の種類は `actions.open(kind, ref)`(領域削除は `notice.projectHideVolumeUnsupported`)、視点は `actions.goToView(view)`、関連プロジェクトは `actions.openSite(link)` が偽なら `notice.projectSiteUnavailable`。
+- `open(itemId)`: 参照の種類(領域削除を含む)は `actions.open(kind, ref)`、視点は `actions.goToView(view)`、関連プロジェクトは `actions.openSite(link)` が偽なら `notice.projectSiteUnavailable`。
 - `currentViewName()` の既定の名前は `project.defaultView`(文書の中の視点の数 + 1)。
 
 ### 63.6. 配線(`project-ports.ts`・`app.config.ts`)
 
-- `ProjectSources` は、POI(`PoiService.rows` と `state`・表示の木で出しているもの `shownPois`)、3D モデル(`Model3dSceneService.rows`・表示中の行・`PlacementCatalogService.listState`)、計測(`MeasureService.measurements`・`visible`・`loaded`)、体積(`VolumeService.records`)から候補・名前・既知の集合を返す。`known` は POI は `state` が `ready`、3D モデルは `listState` が `ready`、計測は `loaded` が真のときだけ集合を返し、他の種類は null。
-- `ProjectActions.open(kind, ref)`: POI は `PoiService.open(id)`。3D モデルは `Model3dSceneService.select(id)` と右パネルの `models`。計測は `MeasureService.select(id)`・`fit(id)` と右パネルの `measure`。体積は右パネルの `volume` を出し、`records` に無ければ `loadList()` の後に探して `openRecord(item)`。右パネルは `SettingsService.patch({ panels: { right: { open: true, section } } })`。
+- `ProjectSources` は、POI(`PoiService.rows` と `state`・表示の木で出しているもの `shownPois`)、3D モデル(`Model3dSceneService.rows`・表示中の行・`PlacementCatalogService.listState`)、計測(`MeasureService.measurements`・`visible`・`loaded`)、体積(`VolumeService.records`)、領域削除(`HideVolumeService.volumes`。画面から拾うは入っている立体だけ。§62.13)から候補・名前・既知の集合を返す。`known` は POI は `state` が `ready`、3D モデルは `listState` が `ready`、計測は `loaded` が真のときだけ集合を返し、他の種類は null。
+- `ProjectActions.open(kind, ref)`: POI は `PoiService.open(id)`。3D モデルは `Model3dSceneService.select(id)` と右パネルの `models`。計測は `MeasureService.select(id)`・`fit(id)` と右パネルの `measure`。体積は右パネルの `volume` を出し、`records` に無ければ `loadList()` の後に探して `openRecord(item)`。領域削除は右パネルの `clip` を出して `HideVolumeService.focus(id)`(§62.7)。右パネルは `SettingsService.patch({ panels: { right: { open: true, section } } })`。
 - `currentView()`: パノラマの表示の間、または `SiteService.lookPort` の `navigator.camera` が無いときは null。位置・方位・仰角・画角・(平行投影なら)見える高さと、設定の `projection`、`DollhouseService.camera().value`。
 - `goToView(view)`: パノラマの表示なら `PanoViewService.back()`、設定の `projection` が違えば `patch`、`DollhouseService.setCamera(view.nav)`、2 フレーム待ってから `lookPort.setLook(cam)`(投影とカメラの種類の切り替えが視点を置き直した後に当てるため)。
 - `openSite(link)`: 選択中のインスタンス ID が違う、またはサイトの一覧に無ければ偽。あれば `ProjectService` に開いた後に選ぶプロジェクトを控え、`SiteService.openSite(site)`。
@@ -136,7 +136,7 @@ export interface ProjectServiceDeps {
 
 ### 63.8. 辞書
 
-`leftToolbar.section.project` と、名前空間 `project` の `title`・`add`・`menu`・`empty`・`treeEmpty`・`noSite`・`loading`・`intakeNone`・`intakeLabel`・`intakeTag`・`intakeClear`・`pick`・`intaken`・`undo`・`broken`・`already`・`defaultProject`・`defaultFolder`・`defaultView`・`ok`・`nameNewProject`・`nameNewFolder`・`nameRename`・`removeTitle`・`removeBody`・`cmd.*`(10 個)・`kind.*`(7 個)・`dialog.*`(`addTitle`・`pickTitle`・`filter`・`unassigned`・`add`・`none`・`site`・`noProjects`・`relatedName`)。知らせは `notice.projectSaveFailed`・`notice.projectLoadFailed`・`notice.projectHideVolumeUnsupported`・`notice.projectSiteUnavailable`・`notice.projectRelatedMissing`。
+`leftToolbar.section.project` と、名前空間 `project` の `title`・`add`・`menu`・`empty`・`treeEmpty`・`noSite`・`loading`・`intakeNone`・`intakeLabel`・`intakeTag`・`intakeClear`・`pick`・`intaken`・`undo`・`broken`・`already`・`defaultProject`・`defaultFolder`・`defaultView`・`ok`・`nameNewProject`・`nameNewFolder`・`nameRename`・`removeTitle`・`removeBody`・`cmd.*`(10 個)・`kind.*`(7 個)・`dialog.*`(`addTitle`・`pickTitle`・`filter`・`unassigned`・`add`・`none`・`site`・`noProjects`・`relatedName`)。知らせは `notice.projectSaveFailed`・`notice.projectLoadFailed`・`notice.projectSiteUnavailable`・`notice.projectRelatedMissing`(領域削除を開けないことの知らせは 2026-11-06 にスペースクリアと結んで除いた)。
 
 ### 63.9. 単体試験の方針
 

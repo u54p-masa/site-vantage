@@ -271,8 +271,9 @@
 点を拾う処理(`pick.ts` の `pickCloudPoint`。詳細設計 §13.5.3・§53.7)は、描画(頂点シェーダ)が描かない点を候補から外す。判定の式はシェーダと二重に書かず、拾う側は `pick-hidden.ts` の純関数にまとめ、閾値の定数は `dollhouse-cull.ts` の `DOLLHOUSE_BACKFACE_DOT`・`MIN_NORMAL_LENGTH` の 1 か所(シェーダは `uBackfaceDot` に同じ定数を入れ、法線の長さの 0.5 はシェーダの文字列に書く。UT-1067 が文字列と定数の一致を見る)を使う。
 
 ```ts
-export interface DrawState { readonly dollhouse: boolean; readonly rangeFar: number | null }
-export interface HideView { readonly dollhouse: boolean; readonly rangeFar: number | null; readonly eye: Vec3 | null; readonly viewDir: Vec3 | null }
+export interface DrawState { readonly dollhouse: boolean; readonly rangeFar: number | null; readonly volumes?: readonly HideShape[] }
+export interface HideView { readonly dollhouse: boolean; readonly rangeFar: number | null; readonly volumes: readonly HideShape[]; readonly eye: Vec3 | null; readonly viewDir: Vec3 | null }
+export function isPointHiddenFixed(p: Vec3, volumes: readonly HideShape[]): boolean;
 export function hideViewOf(query: Pick<PickQuery, 'ray' | 'ortho'>, state: DrawState): HideView;
 export function siteNormal(normals: Int8Array, index: number, rotate: readonly number[]): Vec3 | null;
 export function isPointHidden(p: Vec3, n: Vec3 | null, depth: number, view: HideView): boolean;
@@ -281,6 +282,7 @@ export function isPointHidden(p: Vec3, n: Vec3 | null, depth: number, view: Hide
 | 描画で描かない条件(シェーダ・材質の外) | シェーダの式 | 拾う側 |
 |---|---|---|
 | ドールハウスの裏側 | `uDollhouse && uNormals && length(normal) >= 0.5 && dot(normalize(normalMatrix × normal), normalize(v)) > uBackfaceDot`(`v` は §12.12.2) | `isPointHidden` の裏側: `dollhouse` が真で `n` が null でなく、`isBackfacingDir(n, d)`(`d` は透視で `p − eye`、平行投影で `viewDir`)。`n` は `siteNormal` が `transform` の 3 × 3 の逆転置で回した法線で、Int8 の長さ ÷ 127 が `MIN_NORMAL_LENGTH` 未満なら null(シェーダの `length(normal) >= 0.5` と同じ)。`normals` の無いノード(`uNormals` が偽)は判定しない |
+| スペースクリアの立体の中(§62) | `uHideCount > 0 && svHidden(uHideMatrix × position)` | `isPointHiddenFixed`: `volumes` が空でなく `hiddenByShapes(volumes, p)`(`hide-volume.ts`。シェーダと同じ順と式)。`isPointHidden` が最初に見る。視点に依らないので、断面の走査は `CloudView.hiddenAt`(同じ関数)を計測の `accept` で当てる |
 | 階の切り取り(天井より上) | `uCeiling && dot(uCeilingPlane.xyz, position) + uCeilingPlane.w > 0` | 既存の `accept`(`SiteViewController.#shownAt` の `p.z <= ceiling`) |
 | クロップの箱の外 | `uCrop && any(abs(uCropMatrix × position) > 1)` | 既存の `accept`(`cropContains`) |
 | 範囲より奥 | `uRangeFar > 0 && projectionMatrix[3][3] != 1 && −pv.z > uRangeFar` | `isPointHidden` の範囲: 透視(`eye` が null でない)で `rangeFar` が正のとき `depth > rangeFar`(`depth` は `pickCloudPoint` の透視の `w` = `−pv.z`) |
@@ -288,10 +290,11 @@ export function isPointHidden(p: Vec3, n: Vec3 | null, depth: number, view: Hide
 | IVION の表示フラグ | 復号のマスク | 既存。配列に無い |
 | 点の不透明度 | 描く(混ぜて描く) | 当てない(透けている点も拾う) |
 
-- `hideViewOf`: `state` の `dollhouse`・`rangeFar` を写し、平行投影(`query.ortho` が在る)なら `eye` を null・`viewDir` を `query.ray.direction`、透視なら `eye` を `query.ray.origin`(透視の光線の起点は視点の位置。§53.6 の `pickQuery`・`#measureCamera`)・`viewDir` を null とする。
-- `isPointHidden(p, n, depth, view)`: 範囲 → 裏側の順に見て、どちらかに当たれば真。法線の長さ・向きの長さが 0 なら裏側にしない(`isBackfacingDir` が偽)。
+- `hideViewOf`: `state` の `dollhouse`・`rangeFar`・`volumes`(省けば空)を写し、平行投影(`query.ortho` が在る)なら `eye` を null・`viewDir` を `query.ray.direction`、透視なら `eye` を `query.ray.origin`(透視の光線の起点は視点の位置。§53.6 の `pickQuery`・`#measureCamera`)・`viewDir` を null とする。
+- `hidesNothing(view)`: ドールハウスが切で、範囲が効かず(透視で `rangeFar` が正でない)、`volumes` が空なら真(走査の前に判定を省く)。
+- `isPointHidden(p, n, depth, view)`: 立体の中(`isPointHiddenFixed`)→ 範囲 → 裏側の順に見て、どれかに当たれば真。法線の長さ・向きの長さが 0 なら裏側にしない(`isBackfacingDir` が偽)。
 - `pickCloudPoint(nodes, query, state)`: `state` は省けば `{ dollhouse: false, rangeFar: null }`(判定しない)。`hideViewOf` を 1 回求め、ドールハウスの間で `normals` を持つノードだけ逆転置を 1 回求める。候補の点(画面の半径の内側で、透視は今の最小より手前)ごとに、サイト座標 `p` を求めてから `isPointHidden` と `accept` の両方を通った点だけを最小の候補にする。判定は画面の半径の内側の点だけに当てるので、走査の手間はほぼ変わらない。
-- `cloudPickable(view)`: `view.drawnNodes()` と、拾う時点の `view.dollhouse`・`view.rangeFar`(`CloudView` の getter。シェーダの `uDollhouse`・`uRangeFar` と同じ値)で `pickCloudPoint` を呼ぶ。`SiteViewController`・`MeasureController` の口(`pickQuery`・`pickAt`)は変えない。
+- `cloudPickable(view)`: `view.drawnNodes()` と、拾う時点の `view.dollhouse`・`view.rangeFar` と `hideShapes`(`CloudView` の getter。シェーダの `uDollhouse`・`uRangeFar`・`uHideTable` と同じ値。`hideShapes` を持たない view は空)で `pickCloudPoint` を呼ぶ。`SiteViewController`・`MeasureController` の口(`pickQuery`・`pickAt`)は変えない。
 - 効く操作: `pickNearest` に `cloudPickable` を渡すすべて(計測の点・ドラッグ・候補の輪、POI の置き場所、3D モデルの置き場所とメニュー、オービットの注視点、`#poiHidden` の当たり、試験の口 `pickAt`)。計測の断面(`SectionScan`)・3D モデルの面の当てはめ(`drawnNodes` を直に読む)には当てない(視点に依らない処理のため。機能設計 §11.12)。
 - 点群の立面のペイン(§58)は `uDollhouse` を描く間だけ偽にして裏側の点も描くが、ペインは点を拾わない(箱の取っ手だけを当てる)ので、拾う側の判定はプライマリビューの状態だけを見ればよい。
 

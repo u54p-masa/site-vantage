@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(プロジェクトエクスプローラー。FT-4500〜FT-4509)。
+# test-functional.yml の分割パーツ(プロジェクトエクスプローラー。FT-4500〜FT-4509。FT-4505 はスペースクリアとの結合)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
 # 正常系の基本だけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/project-explorer.spec.ts。
@@ -97,4 +97,20 @@ cases:
     expected:
       - "フォルダに入っている計測の行は、チェックが押せず「2F 機械室」の道筋が出る。入っていない計測の行は押せる。"
       - "本文に「アイテムの実体は消しません」が出る。行が 0 件、取り込み先が「なし」、口 E の列の件数は消す前と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-4505
+    title: 取り込み先があるあいだに矩形のスペースクリアを置くとツリーの取り込み先に領域削除のアイテムが入り、ダブルクリックで右パネルの断面の区画にその立体が選ばれる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1422、AC-1423"
+    design_ref: "functional-design.md §63.4、functional-design.md §63.5、functional-design.md §62.13"
+    precondition: "接続先: 偽(計測の棟)。新しい起動で手順 L の後、F1 に手順 G、Measure 棟を開き、左パネルのプロジェクトの区画で「本館 空調改修」を作る。"
+    steps:
+      - "project-menu を押して project-cmd-setIntake を押し、プロジェクトを取り込み先にする。右パネルの断面の区画を出して hide-volume-new-rect を押し、そのまま hide-volume-save を押す。project-row と project-intaken を読む。"
+      - "右パネルの表示の区画を出し、data-kind が hideVolume の行をダブルクリックする。右パネルの断面の区画・hide-volume-row の選択・hide-volume-toggle・hide-volume-draft を読む。"
+    expected:
+      - "data-kind が hideVolume の行が 1 件で、名前が保存した立体の名前(hide-volume-name と同じ)。project-intaken にその名前が出る。"
+      - "断面の区画が出て、その立体の行が選ばれた見た目(selected)になり、スイッチは入りのまま、hide-volume-draft は出ない(編集を始めない)。"
     cleanup: "§2.6"

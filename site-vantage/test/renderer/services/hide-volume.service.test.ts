@@ -1,4 +1,4 @@
-// hide-volume.service.ts(詳細設計 §62.7。単体試験仕様 test-unit/hide-volume.yml の UT-6858〜UT-6861)。TestBed を使わず、実物の SettingsService と NoticeService を偽の bridge の上で作る。
+// hide-volume.service.ts(詳細設計 §62.7。単体試験仕様 test-unit/hide-volume.yml の UT-6858〜UT-6861・UT-6867)。TestBed を使わず、実物の SettingsService と NoticeService を偽の bridge の上で作る。
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type AppSettings, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
 import type { HideVolume } from '../../../src/shared/hide-volume.ts';
@@ -233,5 +233,52 @@ describe('UT-6861 mapMove・mapCancel・頂点の上限', () => {
     expect(h.hide.rejected()).toBe('tooMany');
     h.hide.dragEnd();
     expect(h.hide.draft()!.editor.vertices).toHaveLength(64);
+  });
+});
+
+describe('UT-6867 created は新規の保存だけで置き、focus は選んで入りにし、下書きが無ければ視点をその立体へ寄せる', () => {
+  it('a. created', async () => {
+    const h = harness();
+    h.hide.follow({ instanceId: 'A', siteId: 1 });
+    expect(h.hide.created()).toBeNull();
+    h.hide.startRect();
+    h.hide.save();
+    expect(h.hide.created()).toEqual({ id: 'new1', name: 'スペースクリア 2', seq: 1 });
+    // 直しの保存では置かない。
+    h.hide.startEdit('x');
+    h.hide.setName('直した');
+    h.hide.save();
+    await flush();
+    expect(h.hide.created()).toEqual({ id: 'new1', name: 'スペースクリア 2', seq: 1 });
+    h.hide.startRect();
+    h.hide.save();
+    expect(h.hide.created()).toEqual({ id: 'new2', name: 'スペースクリア 1', seq: 2 });
+  });
+  it('b. focus', async () => {
+    const h = harness({ volumes: [vol('x', 'X', false), vol('y', 'Y')] });
+    const fit = vi.fn();
+    (h.view as HideVolumeViewPort).fitSphere = fit;
+    h.hide.follow({ instanceId: 'A', siteId: 1 });
+    h.hide.focus('none');
+    expect(h.hide.selectedId()).toBeNull();
+    expect(fit).not.toHaveBeenCalled();
+    h.hide.focus('x');
+    await flush();
+    expect(h.hide.selectedId()).toBe('x');
+    expect(h.hide.volumes()[0]!.enabled).toBe(true);
+    expect(h.lastVolumes()[0]!.enabled).toBe(true);
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(fit.mock.calls[0]![0]).toEqual([1, 1, 1.5]);
+    expect(fit.mock.calls[0]![1]).toBeCloseTo(Math.hypot(2, 2, 3) / 2, 9);
+    expect(h.hide.draft()).toBeNull();
+    // 入っている立体は保存しない。下書きの間は選ぶだけ(寄せない・平面図を崩さない)。
+    const saves = h.settingsUpdate.mock.calls.length;
+    h.hide.startEdit('x');
+    h.hide.focus('y');
+    expect(h.hide.selectedId()).toBe('y');
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(h.settingsUpdate.mock.calls.length).toBe(saves);
+    expect(h.hide.draft()!.id).toBe('x');
+    expect(h.view.end).toBe(0);
   });
 });

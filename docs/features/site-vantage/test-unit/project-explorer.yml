@@ -304,7 +304,7 @@ cases:
 
   - id: UT-6931
     type: blackbox
-    title: "open は種類ごとに actions を呼び、領域削除と開けない関連を知らせ、関連から開いたサイトでは読んだ後にそのプロジェクトを選ぶ"
+    title: "open は種類ごとに actions を呼び(領域削除も)、開けない関連を知らせ、関連から開いたサイトでは読んだ後にそのプロジェクトを選ぶ"
     origin: agent
     status: active
     priority: high
@@ -313,7 +313,7 @@ cases:
     spec_file: site-vantage/test/renderer/services/project.service.test.ts
     implemented: true
     input: "POI・3D モデル・計測・体積・視点・領域削除・関連(openSite が偽 / 真)の行を open。真のあと siteChanged で相手の文書(プロジェクトあり・なし)"
-    expected: "open(kind, ref)・goToView(view)・openSite(link) が呼ばれ、領域削除は projectHideVolumeUnsupported、偽は projectSiteUnavailable。読んだ後にそのプロジェクトを選び、無ければ projectRelatedMissing"
+    expected: "open(kind, ref)(領域削除は open(hideVolume, h) で知らせを出さない)・goToView(view)・openSite(link) が呼ばれ、偽は projectSiteUnavailable。読んだ後にそのプロジェクトを選び、無ければ projectRelatedMissing"
 
   - id: UT-6932
     type: blackbox
@@ -339,7 +339,7 @@ cases:
     spec_file: site-vantage/test/renderer/services/project-ports.test.ts
     implemented: true
     input: "偽の PoiService・Model3dSceneService・PlacementCatalogService・MeasureService・VolumeService。POI の state loading / ready、listState、loaded、shownOnly 真 / 偽"
-    expected: "candidates が種類ごとの { ref, name } で、shownOnly は出している POI・表示中のモデル・表示中の計測だけ。known は読み終わる前 null、後は ID の集合。体積と領域削除と関連は null"
+    expected: "candidates が種類ごとの { ref, name } で、shownOnly は出している POI・表示中のモデル・表示中の計測だけ。nameOf は領域削除も今の立体の名前(無い ID は null)。known は読み終わる前 null、後は ID の集合。体積と領域削除と関連は null"
 
   - id: UT-6936
     type: blackbox
@@ -444,3 +444,31 @@ cases:
     implemented: true
     input: "preload の橋の 3 つの関数を呼ぶ"
     expected: "ipcRenderer.invoke が 3 つのチャネルと引数で呼ばれる"
+
+  # ---- 2026-11-06 のスペースクリアとの結合(詳細設計 §62.13) ----
+
+  - id: UT-6945
+    type: blackbox
+    title: "領域削除の候補はサイトのスペースクリアの立体を名前で並べ(画面から拾うは入っている立体だけ)、開くと右パネルの断面の区画を出して HideVolumeService.focus を呼ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project-ports.ts の projectSources.candidates・known と projectActions.open の hideVolume"
+    design_ref: "detailed-design.md §62.13、detailed-design.md §63.6"
+    spec_file: site-vantage/test/renderer/services/project-ports.test.ts
+    implemented: true
+    input: "偽の HideVolumeService(h2「ろ」切・h1「い」入)。candidates の shownOnly 偽 / 真、known、open(hideVolume, h2)"
+    expected: "[h1 い, h2 ろ]・[h1 い]、known は null、右パネルの clip の patch の後に focus(h2)"
+
+  - id: UT-6946
+    type: blackbox
+    title: "app.config の ProjectService の組み立ては HideVolumeService を配線の口に渡して created を notifyCreated('hideVolume') へ渡し、領域削除の未対応の文言は辞書とサービスに無い"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app.config.ts の ProjectService の factory、src/renderer/services/project.service.ts、src/renderer/i18n/{ja,en}.json"
+    design_ref: "detailed-design.md §62.13、detailed-design.md §63.6"
+    spec_file: site-vantage/test/renderer/app/project-explorer-sources.test.ts
+    implemented: true
+    input: "app.config.ts・project.service.ts の原文と ja / en の辞書"
+    expected: "factory に inject(HideVolumeService) と deps の hide と hide.created() → notifyCreated('hideVolume', c.id, c.name) の effect がある。辞書の notice に未対応の文言のキーが無く、project.service.ts にもそのキーが無い"

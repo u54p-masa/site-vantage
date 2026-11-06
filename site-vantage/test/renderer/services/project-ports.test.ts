@@ -23,6 +23,7 @@ function make() {
       },
       openRecord: async (item: never) => void calls.push(`volume.open:${(item as { id: string }).id}`),
     },
+    hide: { volumes: () => [{ id: 'h2', name: 'ろ', enabled: false }, { id: 'h1', name: 'い', enabled: true }], focus: (id) => void calls.push(`hide.focus:${id}`) },
     settings: {
       settings: () => ({ projection: state.projection }),
       patch: async (p) => {
@@ -54,6 +55,7 @@ describe('project-ports', () => {
     expect(s.nameOf('model3d', 'm2')).toBe('隠す');
     expect(s.nameOf('measure', 'none')).toBeNull();
     expect(s.nameOf('hideVolume', 'h')).toBeNull();
+    expect(s.nameOf('hideVolume', 'h2')).toBe('ろ');
     for (const k of ['poi', 'model3d', 'measure', 'volume', 'hideVolume'] as const) expect(s.known(k)).toBeNull();
     state.poi = 'ready';
     state.list = 'ready';
@@ -73,6 +75,16 @@ describe('project-ports', () => {
     await a.open('volume', 'v2');
     const right = (section: string) => `patch:${JSON.stringify({ panels: { right: { open: true, section } } })}`;
     expect(calls).toEqual(['poi:12', right('models'), 'scene:m1', right('measure'), 'measure.select:x', 'measure.fit:x', right('volume'), 'volume.loadList', 'volume.open:v2']);
+  });
+
+  it('UT-6945 領域削除の候補はサイトの立体(画面から拾うは入っている立体だけ)で、開くと右パネルの断面の区画を出して focus する', async () => {
+    const { d, calls } = make();
+    const s = projectSources(d);
+    expect(s.candidates('hideVolume', false)).toEqual([{ ref: 'h1', name: 'い' }, { ref: 'h2', name: 'ろ' }]);
+    expect(s.candidates('hideVolume', true)).toEqual([{ ref: 'h1', name: 'い' }]);
+    expect(s.known('hideVolume')).toBeNull();
+    await projectActions(d).open('hideVolume', 'h2');
+    expect(calls).toEqual([`patch:${JSON.stringify({ panels: { right: { open: true, section: 'clip' } } })}`, 'hide.focus:h2']);
   });
 
   it('UT-6937 currentView と goToView', async () => {

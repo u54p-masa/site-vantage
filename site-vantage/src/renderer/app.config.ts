@@ -812,6 +812,7 @@ export const appConfig: ApplicationConfig = {
         const measure = inject(MeasureService);
         const volume = inject(VolumeService);
         const catalog = inject(PlacementCatalogService);
+        const hide = inject(HideVolumeService);
         const i18n = inject(I18nService);
         const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
         const deps: ProjectPortDeps = {
@@ -820,6 +821,7 @@ export const appConfig: ApplicationConfig = {
           catalog,
           measure,
           volume: volume as unknown as ProjectPortDeps['volume'],
+          hide,
           settings: inject(SettingsService),
           dollhouse: inject(DollhouseService),
           pano: inject(PanoViewService),
@@ -854,6 +856,10 @@ export const appConfig: ApplicationConfig = {
         effect(() => {
           const c = volume.created();
           if (c !== null) untracked(() => service.notifyCreated('volume', c.id, c.name));
+        });
+        effect(() => {
+          const c = hide.created();
+          if (c !== null) untracked(() => service.notifyCreated('hideVolume', c.id, c.name));
         });
         effect(() => {
           const list = poi.list();

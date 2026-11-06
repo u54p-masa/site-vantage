@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(スペースクリア。shared の hide-volume.ts と設定の受け、renderer の view/hide-volume.ts・cloud-material.ts・cloud-view.ts の立体の判定、map-hide-volume.ts、HideVolumeService、SiteViewController のピックの条件、小区画と配線の原文と辞書)。帯は UT-6850〜UT-6899。
+# test-unit.yml の分割パーツ(スペースクリア。shared の hide-volume.ts と設定の受け、renderer の view/hide-volume.ts・cloud-material.ts・cloud-view.ts の立体の判定、map-hide-volume.ts、HideVolumeService、SiteViewController のピックの条件、小区画と配線の原文と辞書、2026-11-06 の結合の描かない点の条件と取り込み・開く)。帯は UT-6850〜UT-6899。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 純関数は値を直接渡す。CloudView は WebGL を持たない three の Scene の上(cloud-view-ceiling.test.ts と同じ形)、HideVolumeService は実物の SettingsService と NoticeService を偽の bridge の上で作る(crop.service.test.ts と同じ形)。部品と配線はテンプレートの原文と辞書を照合する。
 # 除外: シェーダの GLSL の実行(WebGL が無い)は単体試験で数えず、E2E の見本(e2e/hide-volume.spec.ts)で描いた画素の色を見る。式の同じことは原文の照合と JS の判定の関数で見る。
@@ -174,16 +174,16 @@ cases:
 
   - id: UT-6863
     type: blackbox
-    title: "SiteViewController の拾う点の判定は描かない立体の中の点を落とし、POI の印の判定(#shownAt)は替えない"
+    title: "SiteViewController のピックの accept はクロップと天井だけに戻し、計測の accept だけが断面の走査のために立体の中を落とし、CloudView.hiddenAt は描かない点の条件の純関数を当てる(POI の印の #shownAt は替えない)"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/site-view-controller.ts の pickQuery の accept と計測の accept"
+    target: "src/renderer/view/site-view-controller.ts の pickQuery の accept と計測の accept、src/renderer/view/cloud-view.ts の hiddenAt"
     design_ref: "detailed-design.md §62.6"
     spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
     implemented: true
-    input: "site-view-controller.ts の原文"
-    expected: "accept の 2 か所がどちらも '(p) => this.#shownAt(p) && !this.view.hiddenAt(p)'、#shownAt の本文に hiddenAt が無い"
+    input: "site-view-controller.ts と cloud-view.ts の原文"
+    expected: "'(p) => this.#shownAt(p) && !this.view.hiddenAt(p)' の accept が 1 か所(計測)、'(p) => this.#shownAt(p)' の accept が 1 か所で pickQuery の中、hiddenAt の本文が isPointHiddenFixed(p, this.#hideShapes) で cloud-view.ts に hiddenByShapes が無い、#shownAt の本文に hiddenAt が無い"
 
   - id: UT-6864
     type: blackbox
@@ -210,3 +210,44 @@ cases:
     implemented: true
     input: "偽の口(立体 a・b、a を選択)と置き方。a. b の内側・a の外・直している間の down b. a の内側の down → 3 px の move → 10 px の move → up c. down → up(動かさない) d. down → move → cancel e. b の内側・a の内側・外の click"
     expected: "a. 偽 b. 3 px では mapMove を呼ばず、10 px でサイト座標の差の mapMove(false)、up で mapMove(true) と 'moved' c. 'click' で mapMove を呼ばない d. mapCancel(a) e. b を選んで真、a は偽で選択はそのまま、外は選択を外して偽"
+
+  # ---- 2026-11-06 の結合(描かない点の条件の一本化・プロジェクトエクスプローラー) ----
+
+  - id: UT-6866
+    type: blackbox
+    title: "描かない点の条件(pick-hidden.ts)はスペースクリアの立体の中を最初に見て、pickCloudPoint と cloudPickable が立体の中の点を飛ばして奥の点を拾う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pick-hidden.ts の isPointHiddenFixed・isPointHidden・hidesNothing・hideViewOf、src/renderer/view/pick.ts の pickCloudPoint・cloudPickable"
+    design_ref: "detailed-design.md §62.6、detailed-design.md §12.12.3"
+    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    implemented: true
+    input: "a. 高さ 2.5〜3.5 m・2 m 角の立体と、中・上・横の点、空の列。ドールハウスの切・範囲なしの視点に立体を入れたもの b. 画面の中心の光線の上の屋根(7 m)と床(10 m)の法線なしのノード。屋根を囲む立体の有無、平行投影、hideShapes を後から入れる view"
+    expected: "a. 中だけ真、空は偽。isPointHidden は中で真・外で偽、hidesNothing は立体があれば偽・無ければ真、hideViewOf は volumes を写す b. 立体なしは屋根、立体ありは床(平行投影も床)、cloudPickable は hideShapes が空の間は屋根、入れると床"
+
+  - id: UT-6867
+    type: blackbox
+    title: "HideVolumeService の created は新規の保存だけで置き、focus は選んで切っていれば入りにして保存し、下書きが無ければ視点の口の fitSphere で立体へ寄せ、下書きの間は選ぶだけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の save・created・focus"
+    design_ref: "detailed-design.md §62.7"
+    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    implemented: true
+    input: "a. 矩形の新規の保存 → 既存の立体の直しの保存 → もう一度新規の保存 b. 切っている x(0〜2 m 角・高さ 0〜3 m)と入っている y。無い ID・x を focus、x を直している間に y を focus"
+    expected: "a. { id: new1, seq: 1 } → 変わらない → { id: new2, seq: 2 } b. 無い ID は何もしない。x は選ばれ入りで保存され、fitSphere([1, 1, 1.5], √17 ÷ 2)。直している間は y を選ぶだけで fitSphere・保存・平面図の終了を呼ばず、下書きは x のまま"
+
+  - id: UT-6868
+    type: blackbox
+    title: "hideVolumeSphere は頂点の外接矩形と高さの外接箱の中心と対角の半分の球を返し、半径は 0.1 m 以上"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume.ts の hideVolumeSphere"
+    design_ref: "detailed-design.md §62.4"
+    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    implemented: true
+    input: "a. 頂点 (0, 0)・(4, 0)・(4, 2)・(1, 3)、高さ −1〜5 b. 同じ点 3 個、高さ 2〜2.01"
+    expected: "a. 中心 (2, 1.5, 2)、半径 √61 ÷ 2 b. 半径 0.1"

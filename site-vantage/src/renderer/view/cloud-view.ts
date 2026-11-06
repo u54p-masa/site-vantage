@@ -9,7 +9,8 @@ import { nodeBox, type Box3, type Vec3 } from '../../shared/node-box.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
 import { nodeCeilingPlane } from './ceiling.ts';
 import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, setCeilingPlane, setCropMatrix, setHideMatrix, setMaterialDatasetColor, setMaterialTranslucent, type SharedCloudUniforms } from './cloud-material.ts';
-import { HIDE_MAX_VOLUMES, hiddenByShapes, hideNodeMatrix, hideOrigin, packHideTable, type HideShape } from './hide-volume.ts';
+import { HIDE_MAX_VOLUMES, hideNodeMatrix, hideOrigin, packHideTable, type HideShape } from './hide-volume.ts';
+import { isPointHiddenFixed } from './pick-hidden.ts';
 import { datasetColorOf, datasetColorRgb, type PointColorMode } from '../../shared/cloud-display.ts';
 import type { CullNode } from './dollhouse-cull.ts';
 import { attenuatedWorldSize, type PointSizeMode } from './point-size.ts';
@@ -374,9 +375,9 @@ export class CloudView {
     return this.#hideShapes;
   }
 
-  /** サイト座標の点がスペースクリアの立体の中か(ピックで描かない点を落とす)。 */
+  /** サイト座標の点がスペースクリアの立体の中か(計測の断面の走査で描かない点を落とす。ピックは cloudPickable が hideShapes で同じ判定を当てる)。 */
   hiddenAt(p: Vec3): boolean {
-    return hiddenByShapes(this.#hideShapes, p);
+    return isPointHiddenFixed(p, this.#hideShapes);
   }
 
   /** ノードのスペースクリアの行列を今の原点で書く。 */

@@ -13,10 +13,13 @@
 | `src/main/settings-store.ts` | 変更 | 読み・当て・インスタンスの削除での除き(§62.3) |
 | `src/main/ipc.ts` | 変更 | `hideVolume` のインスタンスが登録済みかの確かめ(§62.3) |
 | `src/renderer/services/settings.service.ts` | 変更 | 写しへの当て(§62.3) |
-| `src/renderer/view/hide-volume.ts` | 新規 | 上限、形の表の原点と詰め方、テクスチャ、ノードの行列、内外の判定、平面図の重ねの配列の純関数(§62.4) |
+| `src/renderer/view/hide-volume.ts` | 新規 | 上限、形の表の原点と詰め方、テクスチャ、ノードの行列、内外の判定、平面図の重ねの配列、寄せる球の純関数(§62.4) |
+| `src/renderer/view/pick-hidden.ts` | 変更 | 描かない点の条件に立体の中を足す(`DrawState.volumes`・`isPointHiddenFixed`。§62.6、§12.12.3) |
+| `src/renderer/view/pick.ts` | 変更 | `cloudPickable` が `CloudView.hideShapes` を描画の状態に入れて渡す(§62.6) |
 | `src/renderer/view/cloud-material.ts` | 変更 | 共有の `uHideCount`・`uHideTable`、ノードの `uHideMatrix`、頂点シェーダの判定(§62.5) |
-| `src/renderer/view/cloud-view.ts` | 変更 | `setHideShapes`・`hideShapes`・`hiddenAt`、ノードの行列の書き込み(§62.6) |
-| `src/renderer/view/site-view-controller.ts` | 変更 | ピックと断面の `accept` に `hiddenAt` を足す 2 行だけ(§62.6) |
+| `src/renderer/view/cloud-view.ts` | 変更 | `setHideShapes`・`hideShapes`・`hiddenAt`(`isPointHiddenFixed` を当てる)、ノードの行列の書き込み(§62.6) |
+| `src/renderer/view/site-view-controller.ts` | 変更 | 計測の `accept` に `hiddenAt` を足す 1 行だけ(断面の走査のため。§62.6) |
+| `src/renderer/services/project-ports.ts` | 変更 | 領域削除の候補・名前・開く(§62.13、§63.6) |
 | `src/renderer/view/map-hide-volume.ts` | 新規 | 2D フロアマップへの写し・当たり・平行移動の純関数と描く関数、押す・動かす・離す・取り消す・クリックを受ける `MapHideInput`(§62.9) |
 | `src/renderer/services/hide-volume.service.ts` | 新規 | 一覧・入切・下書き(描く・直す)・保存・2D フロアマップの移動(§62.7) |
 | `src/renderer/app.config.ts` | 変更 | `HideVolumeService` の提供と、サイトの追従・体積の計測との排他の effect(§62.7) |
@@ -63,6 +66,7 @@
 | `hiddenByShapes(shapes, p)` | 先頭の上限の立体のどれかが `shapeContains` なら真 |
 | `defaultRect(view)` | 平面図の中心を中心に、辺 = 表示の高さ ÷ 4(0.1 m に丸め、1 m 以上)の、反時計回りの 4 頂点 |
 | `nextHideName(names, format)` | 前後の空白を除いた名前のどれとも一致しない `format(N)` の最小の正の整数 N |
+| `hideVolumeSphere(v)` | 視点を寄せる球: 中心は頂点の x・y の外接矩形の中心と (bottom + top) ÷ 2、半径は外接箱(矩形 × 高さ)の対角の半分(0.1 m 以上) |
 | `hideDraftOverlay(editor, origin, planZ)` | 平面図の重ね(`VolumeLayer.setPolygon` の引数)の配列: 頂点の位置(高さはどれも planZ)・頂点の状態(選んだ頂点は selected)・閉じていれば辺の中点 |
 
 ### 62.5. 材質(`cloud-material.ts`)
@@ -76,8 +80,9 @@
 
 - `setHideShapes(shapes)`: 先頭の上限の立体を持ち、`hideOrigin` で原点を求め、`packHideTable` を共有のテクスチャの配列へ書いて `needsUpdate` を立て、`uHideCount` を個数にする。個数が 0 でなく原点が前と変わったら、載っているノードの `uHideMatrix` を全部書き直す(LOD は選び直さない)。
 - ノードを載せるとき(`#writeCropMatrix`・`#writeCeilingPlane` と同じ箇所)に `#writeHideMatrix` で今の原点の行列を書く。個数が 0 の間も書いておく(後で入れたときに書き直しを省くため)。
-- `hideShapes`: 今当てている立体の列。`hiddenAt(p)`: `hiddenByShapes(hideShapes, p)`(サイト座標の倍精度)。
-- `SiteViewController` の計測の `accept` と `pickQuery` の `accept` を `(p) => this.#shownAt(p) && !this.view.hiddenAt(p)` にする(この 2 行だけ。POI の印に使う `#shownAt` は替えない)。
+- `hideShapes`: 今当てている立体の列。`hiddenAt(p)`: `isPointHiddenFixed(p, hideShapes)`(`pick-hidden.ts`。サイト座標の倍精度)。
+- 拾う側: `cloudPickable(view)` が拾う時点の `CloudView` の `hideShapes` を `DrawState.volumes` に入れて `pickCloudPoint` へ渡し、`isPointHidden` が立体の中・範囲・裏側を 1 か所で判定する(§12.12.3)。`SiteViewController.pickQuery` の `accept` はクロップと天井(`#shownAt`)だけに戻す。
+- 計測の `accept`(`MeasureDeps.accept`)は `(p) => this.#shownAt(p) && !this.view.hiddenAt(p)` のまま残す。計測の断面の走査(`SectionScan`)は `drawnNodes` を直に読み `cloudPickable` を通らないので、視点に依らない描かない条件をここで当てる(計測のピックは `cloudPickable` でも同じ判定を当てるが、結果は変わらない)。POI の印に使う `#shownAt` は替えない。
 
 ### 62.7. `HideVolumeService`
 
@@ -111,6 +116,9 @@
 - 保存は `settings.patch({ hideVolume: { instanceId, siteId, volumes } })`。結果が偽なら帯 `app:hideVolume` に `hideVolumeSaveFailed` を出し、真なら消す。
 - 視点の口 `HideVolumeViewPort` は `beginMeasure`・`endMeasure`・`planView` だけ(`SiteViewController` のもの)。
 - `app.config.ts`: クロップと同じ形で、選択中のインスタンスとサイトの組を `follow` へ渡す effect と、`VolumeService.measuring()` が真になったら `cancel(true)` を呼ぶ effect を置く。体積の計測の間かは `busy` の口(`() => volume.measuring()`)で受ける。
+- `created`: 新しく保存した立体の `{ id, name, seq }` か null の signal(計測・体積の `created` と同じ形。`seq` は保存のたびに 1 増やす)。`save()` の新規のときだけ置き、直しの保存では置かない。`app.config.ts` の `ProjectService` の effect が `notifyCreated('hideVolume', id, name)` へ渡す(§62.13)。
+- `focus(id)`: その立体が無ければ何もしない。選び(`selectedId`)、切っていれば入りにして保存し(`toggle`)、下書きが無ければ視点の口の `fitSphere` で `hideVolumeSphere` の球へ寄せる。下書きの間は選ぶだけ(編集を始めない・平面図を崩さない)。
+- 視点の口 `HideVolumeViewPort` に任意の `fitSphere(center, radius)` を足す(`SiteViewController.fitSphere`。`viewport.ts` の `hide.attachView(controller)` はそのまま)。
 
 ### 62.8. 3D 表示の配線(`viewport.ts`)
 
@@ -152,3 +160,13 @@
 | §62.6 | §62.6 |
 | §62.7 | §62.9 |
 | §62.8 | §62.2・§62.3・§62.7 |
+| §62.13 | §62.6・§62.7・§62.13 |
+
+### 62.13. プロジェクトエクスプローラーとの結合
+
+- 機能設計 §62.13・§63.4・§63.5・§63.6。`project-ports.ts` の `ProjectPortDeps.hide` は `HideVolumeService` の `volumes`・`focus` だけを受ける。
+- 候補(`candidates('hideVolume', shownOnly)`): `volumes()` の ID と名前。`shownOnly`(画面から拾う)は入っている立体だけ(ダイアログの画面から拾うのタブには出さない)。
+- 名前(`nameOf('hideVolume', ref)`): `volumes()` の同じ ID の名前か null。既知の集合(`known`)は null のまま(参照切れを示さない)。
+- 開く(`open('hideVolume', ref)`): 右パネルの `clip` を出して `focus(ref)`。
+- `ProjectService.open` の領域削除の分岐(未対応の帯を出していた)を除き、`ProjectActions.open` の種類を `RefItemKind` 全部にする。未対応の帯の文言は辞書から消す。
+- `CANDIDATE_KINDS` を `['poi', 'model3d', 'hideVolume', 'measure', 'volume']` にする(`PICK_KINDS` は替えない)。

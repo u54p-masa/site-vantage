@@ -143,6 +143,22 @@ export function nextHideName(names: readonly string[], format: (n: number) => st
   }
 }
 
+/** 視点を寄せる球(詳細設計 §62.4): 中心は頂点の外接矩形の中心と高さの中、半径は外接箱の対角の半分(0.1 m 以上)。 */
+export function hideVolumeSphere(v: HideShape): { readonly center: Vec3; readonly radius: number } {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of v.vertices) {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  const radius = Math.hypot(maxX - minX, maxY - minY, v.top - v.bottom) / 2;
+  return { center: [(minX + maxX) / 2, (minY + maxY) / 2, (v.bottom + v.top) / 2], radius: Math.max(radius, 0.1) };
+}
+
 /** 平面図の重ねの配列(VolumeLayer.setPolygon の引数)。頂点の高さはどれも planZ、閉じていれば辺の中点。 */
 export function hideDraftOverlay(editor: EditorState, origin: Vec3, planZ: number): { readonly arrays: PolygonArrays; readonly states: MarkerState[]; readonly mids: Float32Array | null } {
   const positions = new Float32Array(editor.vertices.length * 3);

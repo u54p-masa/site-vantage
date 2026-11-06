@@ -32,6 +32,10 @@ export interface ProjectPortDeps {
     loadList(): Promise<void>;
     openRecord(item: never): Promise<void>;
   };
+  readonly hide: {
+    volumes(): readonly { readonly id: string; readonly name: string; readonly enabled: boolean }[];
+    focus(id: string): void;
+  };
   readonly settings: {
     settings(): { readonly projection: CloudProjection };
     patch(patch: { readonly projection?: CloudProjection; readonly panels?: { readonly right?: { readonly open?: boolean; readonly section?: RightSectionId } } }): Promise<boolean>;
@@ -55,6 +59,8 @@ export function projectSources(d: ProjectPortDeps): ProjectSources {
         return d.scene.rows().filter((r) => !shownOnly || r.visible).map((r) => ({ ref: r.id, name: r.working.title }));
       case 'measure':
         return d.measure.measurements().filter((m) => !shownOnly || m.visible).map((m) => ({ ref: m.id, name: m.name }));
+      case 'hideVolume':
+        return d.hide.volumes().filter((v) => !shownOnly || v.enabled).map((v) => ({ ref: v.id, name: v.name }));
       case 'volume':
         return shownOnly ? [] : d.volume.records().map((r) => ({ ref: r.id, name: r.name }));
     }
@@ -71,6 +77,8 @@ export function projectSources(d: ProjectPortDeps): ProjectSources {
           return d.measure.measurements().find((m) => m.id === ref)?.name ?? null;
         case 'volume':
           return d.volume.records().find((r) => r.id === ref)?.name ?? null;
+        case 'hideVolume':
+          return d.hide.volumes().find((v) => v.id === ref)?.name ?? null;
         default:
           return null;
       }
@@ -121,6 +129,10 @@ export function projectActions(d: ProjectPortDeps): ProjectActions {
           if (item !== undefined) await d.volume.openRecord(item as never);
           return;
         }
+        case 'hideVolume':
+          showRight(d, 'clip');
+          d.hide.focus(ref);
+          return;
       }
     },
     currentView: (): SavedView | null => {
