@@ -250,7 +250,12 @@
     "panoViewFailed": "パノラマの写真を読めませんでした。",
     "poiJumpNoPano": "パノラマが無いので、POI の近くへ視点を移しました。",
     "poiJumpNotVisible": "POI が見えるパノラマが見つからないので、POI の近くへ視点を移しました。",
-    "poiFilterSaveFailed": "POI の表示の設定を保存できませんでした。"
+    "poiFilterSaveFailed": "POI の表示の設定を保存できませんでした。",
+    "projectSaveFailed": "プロジェクトの記録を保存できませんでした。次に変えたときにもう一度保存します。",
+    "projectLoadFailed": "プロジェクトの記録を読めなかったので、空で始めました。",
+    "projectHideVolumeUnsupported": "領域削除のアイテムはまだ開けません。",
+    "projectSiteUnavailable": "このサイトを開けません。",
+    "projectRelatedMissing": "関連プロジェクトが見つかりません。"
   },
   "errors": {
     "network": "通信できません。接続を確認してください。",
@@ -2201,7 +2206,8 @@
     "section": {
       "site": "接続先とサイト",
       "dataset": "データセット",
-      "poi": "POIタイプ"
+      "poi": "POIタイプ",
+      "project": "プロジェクト"
     }
   },
   "rightToolbar": {
@@ -2354,5 +2360,68 @@
     "noSite": "サイトを開くと表示します",
     "elevationCanvas": "点群の立面",
     "closePane": "ペインを閉じる"
+  },
+  "project": {
+    "title": "プロジェクト",
+    "add": "プロジェクトを作る",
+    "menu": "プロジェクトの操作",
+    "rowMenu": "行の操作",
+    "empty": "プロジェクトがありません。＋ で作ります。",
+    "treeEmpty": "フォルダもアイテムもありません。",
+    "noSite": "サイトを開くと使えます。",
+    "loading": "読み込み中…",
+    "intakeNone": "取り込み先: なし",
+    "intakeOf": "取り込み先: {path}",
+    "intakeClear": "取り込み先を解除",
+    "pick": "画面から拾う",
+    "intaken": "「{name}」を入れました",
+    "undo": "取り消す",
+    "broken": "参照切れ",
+    "already": "「{name}」はすでに「{path}」に入っています",
+    "expand": "展開",
+    "collapse": "折り畳む",
+    "defaultProject": "プロジェクト",
+    "defaultFolder": "フォルダ",
+    "defaultView": "視点",
+    "ok": "決定",
+    "nameLabel": "名前",
+    "nameNewProject": "プロジェクトを作る",
+    "nameNewFolder": "フォルダを作る",
+    "nameRename": "名前を変える",
+    "removeTitle": "「{name}」を削除",
+    "removeBody": "中のフォルダ {folders} 件とアイテム {items} 件もツリーから外します。アイテムの実体は消しません。",
+    "removeConfirm": "削除",
+    "cmd": {
+      "addFolder": "フォルダを作る",
+      "addItems": "アイテムを足す",
+      "addView": "今の視点を足す",
+      "setIntake": "取り込み先にする",
+      "rename": "名前を変える",
+      "up": "上へ",
+      "down": "下へ",
+      "remove": "削除",
+      "open": "開く",
+      "unlink": "外す"
+    },
+    "kind": {
+      "poi": "POI",
+      "model3d": "3D モデル",
+      "hideVolume": "領域削除",
+      "viewpoint": "視点",
+      "measure": "計測",
+      "volume": "体積の記録",
+      "related": "関連プロジェクト"
+    },
+    "dialog": {
+      "addTitle": "アイテムを足す — {path}",
+      "pickTitle": "画面から拾う — {path}",
+      "filter": "名前で絞る",
+      "unassigned": "未所属だけ",
+      "add": "入れる({count} 件)",
+      "none": "候補がありません。",
+      "site": "サイト",
+      "noProjects": "このサイトにはプロジェクトがありません。",
+      "relatedName": "{site} / {project}"
+    }
   }
 }

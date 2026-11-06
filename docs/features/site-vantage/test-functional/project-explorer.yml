@@ -1,0 +1,100 @@
+# test-functional.yml の分割パーツ(プロジェクトエクスプローラー。FT-4500〜FT-4509)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
+# 正常系の基本だけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/project-explorer.spec.ts。
+# 計測は偽 IVION の計測の棟(FakeIvion.start({ catalog: 'measure' }) の「Measure 棟」)で置く。口 E はレンダラの evaluate の __siteVantageTestRenderer.measure()(計測の列と選んだ ID)と measurePick(x, y)(view-canvas の左上からの px の当たり)。点の位置は見本 e2e/measure.spec.ts と同じく measurePick で画面を走査して決める。
+# 口 D はレンダラの evaluate の __siteVantageTestRenderer.dollhouse() の view(位置・方位・仰角。詳細設計 §45.8)。
+# 木の操作の後の保存は userData/projects/<インスタンス ID>/<サイト ID>.json を読んで確かめる。
+
+cases:
+  - id: FT-4500
+    title: サイトを開くと左ツールバーの「プロジェクト」が押せ、区画でプロジェクトとその下のフォルダを作り、フォルダの名前を変えられる
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1420、AC-1421"
+    design_ref: "functional-design.md §63.3、functional-design.md §63.3.2"
+    precondition: "接続先: 偽(計測の棟)。手順 L の後、F1 に手順 G。サイトはまだ開かない。"
+    steps:
+      - "left-tool-project が押せるかを読む。Measure 棟を開いて落ち着くのを待ち、もう一度読む。"
+      - "left-tool-project を押し、left-section-project と project-explorer の文言を読む。"
+      - "project-add を押し、project-name-input に「本館 空調改修」を入れて project-name-ok を押す。project-select の選んだ項目を読む。"
+      - "project-menu を押して project-cmd-addFolder を押し、project-name-input の既定の値を読んでそのまま project-name-ok を押す。project-row を読む。"
+      - "その行の project-row-menu を押して project-cmd-rename を押し、「2F 機械室」に替えて project-name-ok を押す。project-row を読む。"
+    expected:
+      - "開く前は押せず、開いた後は押せる。"
+      - "区画が出て、「プロジェクトがありません。」の文言が出る。"
+      - "project-select の選んだ項目が「本館 空調改修」。"
+      - "既定の値が「フォルダ 1」で、data-kind が folder の行が 1 件(名前「フォルダ 1」)。"
+      - "その行の名前が「2F 機械室」。"
+    cleanup: "§2.6"
+
+  - id: FT-4501
+    title: フォルダを取り込み先にして計測を 1 つ置くと、そのフォルダの下に計測のアイテムが入り、ダブルクリックで計測が選ばれて右パネルに計測の区画が出る。取り消すとアイテムが外れ計測は残る
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1422、AC-1423"
+    design_ref: "functional-design.md §63.4、functional-design.md §63.5"
+    precondition: "接続先: 偽(計測の棟)。FT-4500 の後(同じ起動のまま)。"
+    steps:
+      - "フォルダ「2F 機械室」の project-row-menu を押して project-cmd-setIntake を押す。project-intake-path を読む。"
+      - "右パネルの計測の区画を出し、measure-kind-point を押して既知の点 A の上を押す。口 E の列を読み、project-row と project-intaken を読む。"
+      - "右パネルの区画を表示(display)へ替え、口 E の selectedId を控える。data-kind が measure の行をダブルクリックし、口 E の selectedId と、右パネルの計測の区画が出ているかを読む。"
+      - "measure-kind-distance を押して点 A・点 B を置き Enter で終える。project-intake-undo を押す。project-row と口 E の列を読む。"
+    expected:
+      - "道筋が「本館 空調改修 / 2F 機械室」。"
+      - "計測が 1 件増え、data-kind が measure の行が「2F 機械室」の下(字下げ 1 段)に 1 件出て、名前が計測の名前と同じ。project-intaken にその名前が出る。"
+      - "selectedId がその計測の ID になり、measure-panel が出ている。"
+      - "data-kind が measure の行は 1 件のまま(取り消した 2 件目は無い)で、口 E の列は 2 件(計測は残る)。"
+    cleanup: "§2.6"
+
+  - id: FT-4502
+    title: アプリを開き直して同じサイトを開くと、プロジェクト・フォルダ・アイテム・取り込み先が残っている
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1424"
+    design_ref: "functional-design.md §63.8"
+    precondition: "接続先: 偽(計測の棟)。FT-4501 の後。"
+    steps:
+      - "userData/projects/<インスタンス ID>/<サイト ID>.json を読む。"
+      - "アプリを閉じて同じ作業フォルダで手順 L をやり直し、Measure 棟を開いて落ち着くのを待つ。left-tool-project を押し、project-select・project-row・project-intake-path を読む。"
+    expected:
+      - "version が 1 で、ノードが 2 件・アイテムが 1 件、intakeId がフォルダの ID。"
+      - "project-select が「本館 空調改修」、行がフォルダ「2F 機械室」と計測の 1 件、道筋が「本館 空調改修 / 2F 機械室」。"
+    cleanup: "§2.6"
+
+  - id: FT-4503
+    title: 今の視点を視点のアイテムとして足し、視点を動かしてから開くと控えた位置と向きへ戻る
+    origin: user
+    status: active
+    priority: normal
+    req_ref: "AC-1426"
+    design_ref: "functional-design.md §63.3.2、functional-design.md §63.4"
+    precondition: "接続先: 偽(計測の棟)。FT-4502 の後(開き直した起動のまま)。"
+    steps:
+      - "口 D の view を控え、フォルダの project-row-menu を押して project-cmd-addView を押す。data-kind が viewpoint の行を読む。"
+      - "canvas の中央から左で (150, 60) px ドラッグして口 D の view を読む。"
+      - "data-kind が viewpoint の行をダブルクリックし、口 D の view を読む。"
+    expected:
+      - "data-kind が viewpoint の行が 1 件で、名前が「視点 1」。"
+      - "方位か仰角が 1° を超えて変わる。"
+      - "位置・方位・仰角が控えた値と同じ(±0.01)。"
+    cleanup: "§2.6"
+
+  - id: FT-4504
+    title: すでに入っている計測はアイテムを足すダイアログでチェックできず、フォルダを消すと中のアイテムがツリーから外れて計測は残る
+    origin: user
+    status: active
+    priority: normal
+    req_ref: "AC-1425、AC-1427"
+    design_ref: "functional-design.md §63.3.2、functional-design.md §63.6"
+    precondition: "接続先: 偽(計測の棟)。FT-4503 の後。"
+    steps:
+      - "project-menu を押して project-cmd-addItems を押し、project-add-tab-measure を押す。project-add-unassigned のチェックを外し、project-add-row を読む。project-add-cancel を押す。"
+      - "フォルダの project-row-menu を押して project-cmd-remove を押し、確認の dialog-body を読んで dialog-confirm を押す。project-row・project-intake と口 E の列を読む。"
+    expected:
+      - "フォルダに入っている計測の行は、チェックが押せず「2F 機械室」の道筋が出る。入っていない計測の行は押せる。"
+      - "本文に「アイテムの実体は消しません」が出る。行が 0 件、取り込み先が「なし」、口 E の列の件数は消す前と同じ。"
+    cleanup: "§2.6"

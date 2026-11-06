@@ -29,7 +29,7 @@
 | `width` | number | 280 | これまでと同じ(220〜480) |
 | `section` | `LeftSectionId` | `'site'` | 新規。最後に開いた節。無い・知らない値は既定として読み、知らせない |
 
-- `LEFT_SECTIONS` は `['site', 'dataset']`。
+- `LEFT_SECTIONS` は `['site', 'dataset', 'poi', 'project']`(`poi` は §33、`project` は §63 で足した)。
 - `parseSettingsPatch` は `panels.left` に `section` を受け、`LEFT_SECTIONS` に無い値・文字列でない値は形の違い(null)とする。右パネルの区画の ID(`'mesh'` など)を左に渡すのも形の違い。
 - 写しへの当て方(`mergeSettings`)と `SettingsStore.patch` は左パネルの項目を広げて重ねるので変えない。
 
