@@ -75,7 +75,8 @@ export class AuthFlow {
     // expiration は UNIX 秒の絶対時刻。読めない値と過去の値は開始から既定の時間とする(詳細設計 §5.1)。
     const expiresAt = typeof expiration === 'number' && Number.isFinite(expiration) ? expiration * 1000 : Number.NaN;
     const deadline = expiresAt > startedAt ? expiresAt : startedAt + DEFAULT_EXPIRATION_MS;
-    const approvalUrl = `${client.baseUrl}?mandate=${encodeURIComponent(authorization)}&supplicant=${SUPPLICANT}`;
+    // IVION の承認画面はインスタンスの直下 `{instance}/?mandate=…`(末尾の / の無い形はサーバの転送に頼る)。
+    const approvalUrl = `${client.baseUrl}/?mandate=${encodeURIComponent(authorization)}&supplicant=${SUPPLICANT}`;
     const waiting: Waiting = { abort: new AbortController(), approvalUrl };
     this.#waiting = waiting;
     this.#publish(deadline, false);
@@ -108,7 +109,7 @@ export class AuthFlow {
 
   /** 開くのはこの 1 か所だけで、URL の先頭が登録済みのインスタンスと一致することを確かめる。 */
   #open(url: string): void {
-    if (!this.#deps.isRegistered() || !url.startsWith(`${this.#deps.client.baseUrl}?`)) return;
+    if (!this.#deps.isRegistered() || !url.startsWith(`${this.#deps.client.baseUrl}/?`)) return;
     void Promise.resolve(this.#deps.openExternal(url)).catch(() => safeLog('authFailed'));
   }
 

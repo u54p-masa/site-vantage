@@ -325,7 +325,7 @@ cases:
     spec_file: site-vantage/test/main/auth-flow.test.ts
     implemented: true
     input: "auth:start の後に validate が 3 項目すべて偽、続いて authorized だけ真を返す。exchange は access_token・refresh_token・principal を返す"
-    expected: "1. auth:changed が awaitingApproval(remainingSeconds あり)、exchanging、loggedIn(username あり)の順。2. 開く URL が https://ivion.example?mandate=<エンコードした値>&supplicant=SiteVantage。3. IvionClient にトークンが渡る。4. loggedIn の後は validate を呼ばない"
+    expected: "1. auth:changed が awaitingApproval(remainingSeconds あり)、exchanging、loggedIn(username あり)の順。2. 開く URL が https://ivion.example/?mandate=<エンコードした値>&supplicant=SiteVantage。3. IvionClient にトークンが渡る。4. loggedIn の後は validate を呼ばない"
 
   - id: UT-31
     type: blackbox

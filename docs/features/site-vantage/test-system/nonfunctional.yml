@@ -262,7 +262,7 @@ cases:
       - "レンダラの `window.open` で `https://evil.example.invalid/` を試す。"
       - "`takeOpenedUrls()` を読む。"
     expected:
-      - "控えた URL が 3 件で、順に A・A・B の承認画面の形(`{instance}?mandate=…&supplicant=SiteVantage`)である。"
+      - "控えた URL が 3 件で、順に A・A・B の承認画面の形(`{instance}/?mandate=…&supplicant=SiteVantage`)である。"
       - "説明の URL も `window.open` の URL も控えに無い。"
       - "`window.siteVantage` に開く先の URL を渡す関数が無い。"
     cleanup: "偽 IVION を止め、作業フォルダを消す。"

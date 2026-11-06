@@ -423,7 +423,7 @@ stateDiagram-v2
 | 口 | 用途 | 認証 |
 |---|---|---|
 | `POST {instance}/api/auth/mandate/request` | mandate を作る。`authorization_token`・`exchange_token`・期限を受ける | なし |
-| `{instance}?mandate=…&supplicant=SiteVantage` | ブラウザの承認画面 | |
+| `{instance}/?mandate=…&supplicant=SiteVantage` | ブラウザの承認画面 | |
 | `GET {instance}/api/auth/mandate/validate` | 承認の確認 | なし |
 | `POST {instance}/api/auth/mandate/exchange` | トークンとユーザーの情報を受ける | なし |
 | `POST {instance}/api/auth/refresh_access_token` | アクセストークンの更新 | なし |

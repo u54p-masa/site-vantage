@@ -6,7 +6,7 @@
 
 状態遷移の正は機能設計 §2.9.2、応答の扱いは §4.2。実装上の決めごとは次のとおり。
 
-- 承認の URL は `{instance}?mandate={encoded}&supplicant=SiteVantage`。`shell.openExternal` へ渡すのは `AuthFlow` の 1 か所だけで、URL の先頭が登録済みのインスタンスと一致することを確かめる。
+- 承認の URL は `{instance}/?mandate={encoded}&supplicant=SiteVantage`(インスタンスの直下。2026-11-06 まで `/` を省いていてサーバの転送に頼っていた)。`shell.openExternal` へ渡すのは `AuthFlow` の 1 か所だけで、URL の先頭が登録済みのインスタンスと一致することを確かめる。
 - `validate` の前に 3 秒待つ。期限は `expiration`(UNIX 秒の絶対時刻)で、数値に読めない・過去の値なら開始から 10 分とする。
 - `validate` の判定は表のとおりで、`reason` への写しは次のとおり。
   - 応答に拒否を表す値がある(`denied` か `rejected` が真): `denied`。ガイドの応答にこの項目は無く、ある場合にだけ効く。

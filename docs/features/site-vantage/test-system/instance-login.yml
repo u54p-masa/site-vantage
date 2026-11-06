@@ -74,7 +74,7 @@ cases:
       - "偽 IVION の制御の口で承認にする。"
       - "各状態で `input[type=password]` の数を数える。"
     expected:
-      - "開いた URL が `{instance}?mandate=…&supplicant=SiteVantage` の形である。"
+      - "開いた URL が `{instance}/?mandate=…&supplicant=SiteVantage` の形である。"
       - "承認の後、操作なしにログイン済みになり、サイトの一覧とトップバーのユーザー名が出る。"
       - "未ログイン・承認待ち・ログイン済みのどの状態でも、パスワードの入力欄が 0 個である。"
     cleanup: "偽 IVION を止め、作業フォルダを消す。"

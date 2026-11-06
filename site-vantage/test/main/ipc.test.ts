@@ -251,7 +251,7 @@ describe('Backend', () => {
     const v = m.b.instancesAdd('https://x.example', undefined);
     m.b.instancesSelect(v.id);
     await m.b.authStart();
-    expect(m.opened).toEqual(['https://x.example?mandate=a&supplicant=SiteVantage']);
+    expect(m.opened).toEqual(['https://x.example/?mandate=a&supplicant=SiteVantage']);
     await expect(m.b.authStart()).rejects.toMatchObject({ kind: 'invalidArgument' });
     m.b.authReopen();
     expect(m.opened).toHaveLength(2);

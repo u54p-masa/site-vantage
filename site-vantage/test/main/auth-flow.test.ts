@@ -58,7 +58,7 @@ describe('開始', () => {
     const req = m.calls[0]!;
     expect(req.init.method).toBe('POST');
     expect(req.init.body).toBeUndefined();
-    expect(m.opened).toEqual(['https://x.example/iv?mandate=a%2Fb&supplicant=SiteVantage']);
+    expect(m.opened).toEqual(['https://x.example/iv/?mandate=a%2Fb&supplicant=SiteVantage']);
     expect(m.client.view).toEqual({ state: 'awaitingApproval', remainingSeconds: 60 });
     m.flow.dispose();
   });
@@ -238,7 +238,7 @@ describe('主経路と待ち', () => {
     expect(m.views[0]).toMatchObject({ state: 'awaitingApproval', remainingSeconds: expect.any(Number) });
     expect(m.views.map((v) => v.state)).toEqual(['awaitingApproval', 'awaitingApproval', 'exchanging', 'loggedIn']);
     expect(m.views.at(-1)).toEqual({ state: 'loggedIn', refresh: 'fresh', username: 'u' });
-    expect(m.opened).toEqual([`${URL_A}?mandate=${encodeURIComponent('a/b c')}&supplicant=SiteVantage`]);
+    expect(m.opened).toEqual([`${URL_A}/?mandate=${encodeURIComponent('a/b c')}&supplicant=SiteVantage`]);
     await m.client.authorizedFetch('/api/sites');
     expect(new Headers(m.calls.at(-1)!.init.headers).get('X-Authorization')).toBe('Bearer A');
     const validated = count(m.calls, 'mandate/validate');
