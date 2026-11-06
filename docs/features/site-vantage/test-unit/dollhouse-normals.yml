@@ -164,7 +164,7 @@ cases:
 
   - id: UT-1073
     type: blackbox
-    title: "材質は減衰の uniform を共有し、平行投影は固定で描き、CloudView が方式と描く面の高さを書く"
+    title: "材質は減衰の uniform を共有し、平行投影の減衰は奥行きで割らず、CloudView が方式と描く面の高さを書く"
     origin: agent
     status: active
     priority: high
@@ -173,7 +173,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
     implemented: true
     input: "a. createSharedUniforms の初期値 b. setPointSizeMode(attenuated, 0.7)・(fixed, 0.7) c. syncViewport(600) d. 頂点シェーダの文字列"
-    expected: "a. uAttenuated 真・uAttenuatedSize 0.7 ÷ 23・uViewportHeight 1 b. uAttenuated が真・偽、uAttenuatedSize 0.7 ÷ 23 c. uViewportHeight 600 d. projectionMatrix[3][3] が 1 のときは固定の式で、減衰は 2〜50 × uPixelRatio で挟む"
+    expected: "a. uAttenuated 真・uAttenuatedSize 0.7 ÷ 23・uViewportHeight 1 b. uAttenuated が真・偽、uAttenuatedSize 0.7 ÷ 23 c. uViewportHeight 600 d. 減衰は projectionMatrix[3][3] が 1 のとき奥行きを 1 にして割り、2〜50 × uPixelRatio で挟む"
 
   # ---- 設定(bridge-api・settings-store・settings.service) ----
   - id: UT-1074

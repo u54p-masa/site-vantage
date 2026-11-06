@@ -3,7 +3,7 @@
 // クロップは、ノード基準の座標から箱の座標への行列 uCropMatrix(ノードごと。倍精度で合成して渡す)を当て、3 軸のどれかで絶対値が 1 を超える点を描かない。
 // ドールハウスの天井(詳細設計 §12.5)は、ノード基準の座標から サイト座標の高さ − 天井の高さ を求める係数 uCeilingPlane(ノードごと)を当て、正の点を描かない。
 // ドールハウス(詳細設計 §12.12.2)は、ノードごとの uNormals が真のとき視点の座標の法線とカメラから点への向きの内積が uBackfaceDot を超える点を描かない(IVION の camera normal filtering と同じ式)。
-// 点の大きさ(詳細設計 §12.13)は固定 px か減衰(IVION の attenuated。幅 uAttenuatedSize m を透視で描き 2〜50 px に挟む)。平行投影は固定で描く。
+// 点の大きさ(詳細設計 §12.13)は固定 px か減衰(IVION の attenuated。幅 uAttenuatedSize m を 2〜50 px に挟む)。平行投影の減衰は奥行きで割らず、画面の 1 px の長さで点の画素数を求める(§53.11)。
 // 点の色と不透明度(詳細設計 §47.4。bundle-editor の cloud-material.ts と同じ): 共有の uColorMode が 1 ならノードの uDatasetColor の単色、0 なら頂点の色。uOpacity が 1 未満なら混ぜて描き深度を書かない。
 import { Color, Matrix4, ShaderMaterial, Vector4, type IUniform } from 'three';
 import { DOLLHOUSE_BACKFACE_DOT } from './dollhouse-cull.ts';
@@ -121,8 +121,10 @@ void main() {
     return;
   }
   gl_Position = projectionMatrix * mvPosition;
-  if (uAttenuated && projectionMatrix[3][3] != 1.0) {
-    float projFactor = 0.5 * uViewportHeight * uPixelRatio * projectionMatrix[1][1] / max(-mvPosition.z, 1e-6);
+  if (uAttenuated) {
+    // 透視は奥行きで割り、平行投影(projectionMatrix[3][3] == 1)は割らない(P[1][1] = 2 ÷ 見える高さ なので、幅 ÷ 1 px の長さ になる)。
+    float depth = projectionMatrix[3][3] != 1.0 ? max(-mvPosition.z, 1e-6) : 1.0;
+    float projFactor = 0.5 * uViewportHeight * uPixelRatio * projectionMatrix[1][1] / depth;
     gl_PointSize = clamp(uAttenuatedSize * projFactor, ${ATTENUATED_MIN_PX.toFixed(1)} * uPixelRatio, ${ATTENUATED_MAX_PX.toFixed(1)} * uPixelRatio);
   } else {
     gl_PointSize = uFixedPx * uPixelRatio;

@@ -235,3 +235,16 @@ cases:
     implemented: true
     input: "平行投影でクロップを入れ(見える高さ h0)、撮影位置を箱の中心にした setLook・setPanoMode(真)・setPanoMode(偽)。透視で同じ手順"
     expected: "平行投影は戻った後もオービットで、視点は撮影位置と向きのまま、見える高さが h0 と同じで距離は 1 m より大きい(0.5 m に縮まない)。透視も視点はそのままで、注視点までの距離は 0.5 m より長い(画面の中央の点・見せる範囲の中心より手前にしない)"
+
+  - id: UT-6318
+    type: blackbox
+    title: "平行投影の減衰は 幅 × 高さ ÷ 見える高さ を 2〜50 px × 画素比に挟む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/point-size.ts の orthoAttenuatedPointPx"
+    design_ref: "detailed-design.md §53.11、functional-design.md §53.3"
+    spec_file: site-vantage/test/renderer/view/point-size.test.ts
+    implemented: true
+    input: "大きさ 0.7・高さ 800 px で見える高さ a. 20 m b. 4 m c. 0.1 m d. 画素比 2 で 4 m e. 0 f. 透視の式で奥行き 1・P11 = 2 ÷ 4 にしたもの"
+    expected: "a. 2(下限) b. 0.7 ÷ 23 × 200 ≒ 6.09 c. 50 d. b の 2 倍 e. 50 f. b と同じ"

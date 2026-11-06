@@ -35,3 +35,12 @@ export function attenuatedPointPx(size: number, heightPx: number, fovYDeg: numbe
   const px = depth > 0 ? (attenuatedWorldSize(size) * 0.5 * heightPx * pixelRatio * p11) / depth : Number.POSITIVE_INFINITY;
   return Math.min(ATTENUATED_MAX_PX * pixelRatio, Math.max(ATTENUATED_MIN_PX * pixelRatio, px));
 }
+
+/**
+ * 平行投影の減衰の点の大きさ(描く面の px): 幅 ÷ 画面の 1 px の長さ(= 幅 × 高さ ÷ 見える高さ)を [2, 50] × 画素比 に挟む(IVION の平行投影の attenuated と同じ)。
+ * シェーダでは P[1][1] = 2 ÷ orthoHeight なので透視の式の奥行きを 1 にしたものと一致する(詳細設計 §53.11)。
+ */
+export function orthoAttenuatedPointPx(size: number, heightPx: number, orthoHeight: number, pixelRatio = 1): number {
+  const px = orthoHeight > 0 ? (attenuatedWorldSize(size) * heightPx * pixelRatio) / orthoHeight : Number.POSITIVE_INFINITY;
+  return Math.min(ATTENUATED_MAX_PX * pixelRatio, Math.max(ATTENUATED_MIN_PX * pixelRatio, px));
+}

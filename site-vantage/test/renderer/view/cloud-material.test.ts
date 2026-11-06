@@ -101,15 +101,16 @@ describe('UT-1067 材質は共有の uDollhouse と uBackfaceDot、ノードご�
   });
 });
 
-describe('UT-1073 材質は減衰の uniform を共有し、平行投影は固定で描く', () => {
+describe('UT-1073 材質は減衰の uniform を共有し、平行投影の減衰は奥行きで割らない', () => {
   it('a・d', () => {
     const shared = createSharedUniforms();
     expect(shared.uAttenuated.value).toBe(true);
     expect(shared.uAttenuatedSize.value).toBeCloseTo(0.7 / 23, 12);
     expect(shared.uViewportHeight.value).toBe(1);
     const vs = createCloudMaterial(shared).vertexShader.replace(/\s+/g, ' ');
-    expect(vs).toContain('if (uAttenuated && projectionMatrix[3][3] != 1.0)');
-    expect(vs).toContain('float projFactor = 0.5 * uViewportHeight * uPixelRatio * projectionMatrix[1][1] / max(-mvPosition.z, 1e-6);');
+    expect(vs).toContain('if (uAttenuated) {');
+    expect(vs).toContain('float depth = projectionMatrix[3][3] != 1.0 ? max(-mvPosition.z, 1e-6) : 1.0;');
+    expect(vs).toContain('float projFactor = 0.5 * uViewportHeight * uPixelRatio * projectionMatrix[1][1] / depth;');
     expect(vs).toContain('gl_PointSize = clamp(uAttenuatedSize * projFactor, 2.0 * uPixelRatio, 50.0 * uPixelRatio);');
     expect(vs).toContain('gl_PointSize = uFixedPx * uPixelRatio;');
   });

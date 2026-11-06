@@ -143,7 +143,13 @@ export function pickDepth(query: Pick<PickQuery, 'viewProjection' | 'ray' | 'ort
 - `Viewport`: 右上の道具の「オービット」の組の右に `<button data-testid="view-projection">` を置く。`[class.on]`・`aria-pressed` は設定が `'ortho'`、`disabled` は向きのボタンと同じ条件(サイトの箱が無い・パノラマの表示・平面図)、押すと `settings.patch({ projection })`。オービットのボタンの押した見た目と無効の条件に「平行投影」を足す。effect が設定の `projection` を `controller.setProjection` へ渡す。
 - 試験の口: `ProbeDollhouse.projection`(ナビゲータの `ortho` から `'ortho'`・`'perspective'`)と `orthoHeight`(今の CloudCamera の `orthoHeight`。無ければ null)。
 
-### 53.11. 定数
+### 53.11. 点の大きさ(`cloud-material.ts`・`point-size.ts`)
+
+- 頂点シェーダの減衰は、透視では今までどおり奥行き `−mv.z` で割り、平行投影(`projectionMatrix[3][3] == 1`)では割らない(`depth = 1`)。`P[1][1] = 2 ÷ orthoHeight` なので `px = 幅 × H ÷ orthoHeight`(幅 ÷ 画面の 1 px の長さ)になり、挟む範囲 `[2, 50] × 画素比` は透視と同じ。固定は方式のとおり `uFixedPx × 画素比`。
+- `orthoAttenuatedPointPx(size, heightPx, orthoHeight, pixelRatio)`: シェーダと同じ式の純関数(試験が参照する)。`orthoHeight` が 0 以下なら上限。
+- 体積の計測の平面図(§10.4)も同じシェーダなので、減衰の方式なら拡大・縮小で点の画素数が変わる(2026-11-06 まで平行投影は方式によらず固定の式だった。§12.13)。
+
+### 53.12. 定数
 
 | 名前 | 値 | 置き場 |
 |---|---|---|
@@ -151,13 +157,13 @@ export function pickDepth(query: Pick<PickQuery, 'viewProjection' | 'ray' | 'ort
 | `ORTHO_NEAR_M` | 1 m | `view-engine.ts` |
 | `GIZMO_ORTHO_SIZE_FACTOR` | 0.26 | `model3d/gizmo.ts` |
 
-### 53.12. なぜその構造か
+### 53.13. なぜその構造か
 
 - 平行投影の状態はナビゲータの旗 1 つにし、`OrbitState` に持たせない: オービットを置く経路(全体を表示・クロップ・向きのボタン・計測の前の視点の戻し)が多く、どの経路も旗を引き継げば平行投影が保たれる。見える高さを距離から決めるので、透視と平行投影の行き来で注視点の物の大きさが変わらず、距離の範囲とホイールをそのまま使える。
 - 平行投影のカメラを視点の 10 km 後ろに置く: 近い面を正にでき、拾う・写す・印の口が今までの「近い面より手前を除く」の判定のまま動く。深度は線形なので 20 km でも 1.2 mm の分解能がある。
 - 透視のカメラ(`engine.camera`)は平行投影の間も視点の位置と向きで書き続ける: パノラマの表示の写真の球の置き方・遠い面の計算・取っ手の向きが透視のカメラを読むため。
 
-### 53.13. 単体試験の対象とカバレッジの除外
+### 53.14. 単体試験の対象とカバレッジの除外
 
 | 単位 | 対象 | 入力の作り方 |
 |---|---|---|
@@ -170,7 +176,7 @@ export function pickDepth(query: Pick<PickQuery, 'viewProjection' | 'ray' | 'ort
 
 - 除外: `Viewport` の effect の配線と押下、シェーダ(`plate-markers.ts`)、`PanoDiscs` の three の描画は単体試験で数えず、E2E(`e2e/projection.spec.ts`)で見る。
 
-### 53.14. 対応関係
+### 53.15. 対応関係
 
 | 機能設計 § | 実装対象 | 本章 |
 |---|---|---|

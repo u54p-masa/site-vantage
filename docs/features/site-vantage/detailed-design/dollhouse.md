@@ -269,7 +269,7 @@
 - 出典: IVION の Web のビューワ 12.1.6 の点群の材質(`pointSizeType` の FIXED・ATTENUATED・ADAPTIVE、透視の既定は ATTENUATED・大きさ 0.7、減衰の選択欄は 0.01〜1 を 0.01 刻み)と、その元の Potree(BSD-2。potree/potree の `PointCloudMaterial.js` と `pointcloud.vs` の `attenuated_point_size`)。式の考え方を写し、コードは写さない。
 - IVION の式: 材質の `size` を「大きさ ÷ 根の spacing ÷ 23」にし、シェーダで `pointSize = size × spacing × projFactor`、`projFactor = −0.5 × screenHeight ÷ (tan(fov ÷ 2) × mvPosition.z)`、`clamp(pointSize, 2, 50)`。spacing は打ち消し合うので、点の幅は「大きさ ÷ 23」m で段に依らない。
 - 本機能の式(`point-size.ts` の `attenuatedPointPx` とシェーダ): `px = (大きさ ÷ 23) × 0.5 × H × P[1][1] ÷ (−mv.z)` を `[2, 50] × 画素比` に挟む。`H` は描く面の高さ(CSS px × 画素比)、`P[1][1]` は投影の行列の (1, 1) 成分(= 1 ÷ tan(fov ÷ 2))。固定は `uFixedPx × 画素比`。
-- 平行投影(`projectionMatrix[3][3] == 1`。体積の計測の平面図)は、方式によらず固定の式で描く(奥行きで割れないため。IVION も平行投影の既定は固定)。
+- 平行投影(`projectionMatrix[3][3] == 1`。点群の平行投影と体積の計測の平面図)の減衰は、奥行きで割らず `px = (大きさ ÷ 23) × 0.5 × H × P[1][1]` を同じ範囲に挟む(`P[1][1] = 2 ÷ 見える高さ` なので 幅 ÷ 画面の 1 px の長さ になる。`point-size.ts` の `orthoAttenuatedPointPx`。IVION の平行投影の減衰と同じ。§53.11)。固定は透視と同じ。2026-11-06 まで方式によらず固定の式で描いていた。
 - 共有の uniform: `uAttenuated`(真偽)・`uAttenuatedSize`(大きさ ÷ 23 の m)・`uViewportHeight`(CSS px)。`CloudView.setPointSizeMode(mode, attenuatedSize)` と `syncViewport(heightPx)` が書く。`Viewport` の effect が設定の変化で `SiteViewController.setPointSize(px, mode, attenuatedSize)` を呼ぶ。
 - 右パネルのスライダーは方式に応じて範囲と値を替え、固定は「N px」、減衰は小数 2 桁で出す。変えた時点で保存する。
 

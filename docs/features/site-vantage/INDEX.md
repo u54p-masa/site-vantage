@@ -141,7 +141,7 @@
 | | 　10.11. 既知の制約 (L204) | 0.3KB | 境界の点: シェーダの判定は 32 ビットなので、箱の面の上にちょうど載る点は、丸めで描かれたり描か… |
 | | 　10.12. 2D フロアマップの箱 (L209) | 8.2KB | 上位は機能設計 §9.11。純関数は view/map-crop.ts、描画とポインタの振り分けは … |
 | | 　10.13. 箱の編集の入切 (L286) | 3.3KB | 上位は機能設計 §9.12。状態は CropService の signal、3D は CropCo… |
-| [detailed-design/dollhouse.md](detailed-design/dollhouse.md) | (全体) | 36.4KB | 上位は機能設計 §11(ドールハウス・オービット・階の切り取り)と §2.5.2・§2.6(点の大き… |
+| [detailed-design/dollhouse.md](detailed-design/dollhouse.md) | (全体) | 36.7KB | 上位は機能設計 §11(ドールハウス・オービット・階の切り取り)と §2.5.2・§2.6(点の大き… |
 | | 12. 点群のドールハウス表示・オービット・階の切り取り・点の描き方 (L3) | 0.8KB |  |
 | | 　12.1. ファイル構成 (L7) | 5.6KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　12.2. データ (L40) | 3.9KB | site:model の値は {floors: FloorView[]}。FloorView は次の… |
@@ -155,7 +155,7 @@
 | | 　12.10. 対応関係 (L225) | 1.7KB | 単体試験のケースは単体試験仕様のパーツ test-unit/dollhouse.yml の desi… |
 | | 　12.11. 既知の制約 (L242) | 0.7KB | 境界の点: シェーダの判定は 32 ビットなので、切り取る高さにちょうど載る点・内積が閾値にちょうど… |
 | | 　12.12. ドールハウスの判定と法線 (L249) | 2.5KB | NodeDecodeInput.normals が真のとき、attributes の名前を小文字で比… |
-| | 　12.13. 点の大きさの方式 (L266) | 2.0KB | 設定 pointSizeMode は 'fixed'・'attenuated'(既定 'attenu… |
+| | 　12.13. 点の大きさの方式 (L266) | 2.3KB | 設定 pointSizeMode は 'fixed'・'attenuated'(既定 'attenu… |
 | | 　12.14. 背景色 (L276) | 1.1KB | 設定 background は #rrggbb(小文字の 16 進 6 桁)で、既定 #000000… |
 | [detailed-design/left-select.md](detailed-design/left-select.md) | (全体) | 15.7KB | 機能設計 §57 を実装の単位へ落とす。要件は §3.57(REQ-940〜REQ-946)。サービ… |
 | | 57. 左パネルの選択と開く・情報のサブパネル (L3) | 0.4KB |  |
@@ -361,7 +361,7 @@
 | | 　9.5. なぜその構造か (L204) | 1.2KB | 判断 | 採らなかった案と理由 | |
 | | 　9.6. 既知の制約 (L215) | 0.6KB | アイコンの取得がインスタンスの外(CDN など)へリダイレクトされる環境では、そのアイコンは出ず、種… |
 | | 　9.7. 対応関係 (L222) | 0.8KB | 機能設計 § | 実装対象 | |
-| [detailed-design/projection.md](detailed-design/projection.md) | (全体) | 18.7KB | 上位は機能設計 §53(functional-design/projection.md)。値と振る舞… |
+| [detailed-design/projection.md](detailed-design/projection.md) | (全体) | 19.6KB | 上位は機能設計 §53(functional-design/projection.md)。値と振る舞… |
 | | 53. 点群の表示の透視と平行投影の切り替え (L3) | 0.6KB |  |
 | | 　53.1. ファイル構成 (L7) | 2.7KB | ファイル | 変更 | 責務 | |
 | | 　53.2. `cloud-camera.ts` の足し分 (L29) | 1.5KB | export interface CloudCamera { / 既存の position・yaw・… |
@@ -373,10 +373,11 @@
 | | 　53.8. 取っ手(`crop-box.ts`・`crop-controller.ts`) (L126) | 0.6KB | frustumCorners(cam, aspect, near, far): 平行投影は、近い面・… |
 | | 　53.9. 印と 3D モデルのギズモ (L133) | 0.9KB | PanoDiscs.update(camera, heightPx): 平行投影は 1 px の長さ… |
 | | 　53.10. 設定と画面 (L140) | 1.0KB | AppSettings.projection: CloudProjection('perspecti… |
-| | 　53.11. 定数 (L146) | 0.3KB | 名前 | 値 | 置き場 | |
-| | 　53.12. なぜその構造か (L154) | 1.0KB | 平行投影の状態はナビゲータの旗 1 つにし、OrbitState に持たせない: オービットを置く経… |
-| | 　53.13. 単体試験の対象とカバレッジの除外 (L160) | 1.1KB | 単位 | 対象 | 入力の作り方 | |
-| | 　53.14. 対応関係 (L173) | 0.5KB | 機能設計 § | 実装対象 | 本章 | |
+| | 　53.11. 点の大きさ(`cloud-material.ts`・`point-size.ts`) (L146) | 0.8KB | 頂点シェーダの減衰は、透視では今までどおり奥行き −mv.z で割り、平行投影(projection… |
+| | 　53.12. 定数 (L152) | 0.3KB | 名前 | 値 | 置き場 | |
+| | 　53.13. なぜその構造か (L160) | 1.0KB | 平行投影の状態はナビゲータの旗 1 つにし、OrbitState に持たせない: オービットを置く経… |
+| | 　53.14. 単体試験の対象とカバレッジの除外 (L166) | 1.1KB | 単位 | 対象 | 入力の作り方 | |
+| | 　53.15. 対応関係 (L179) | 0.5KB | 機能設計 § | 実装対象 | 本章 | |
 | [detailed-design/right-toolbar.md](detailed-design/right-toolbar.md) | (全体) | 14.2KB | 機能設計 §21 を実装の単位へ落とす。要件は §3.21(REQ-330〜REQ-337)。写す元… |
 | | 22. 右パネルの右ツールバー (L3) | 0.3KB |  |
 | | 　22.1. ファイル構成 (L7) | 2.1KB | ファイル | 新規 / 変更 | 中身 | |
@@ -804,9 +805,9 @@
 | | 　8.5. 主要な処理のシーケンス (L155) | 1.5KB | sequenceDiagram |
 | | 　8.6. 対応関係 (L190) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　8.7. 既知の制約 (L203) | 0.9KB | 隠れの指定: POI の visibility_check(IVION で遮られた POI を出さな… |
-| [functional-design/projection.md](functional-design/projection.md) | (全体) | 10.9KB | 点群の表示の投影を、bundle-editor(以下 BE)の視点の欄の「パースペクティブ / オル… |
+| [functional-design/projection.md](functional-design/projection.md) | (全体) | 11.0KB | 点群の表示の投影を、bundle-editor(以下 BE)の視点の欄の「パースペクティブ / オル… |
 | | 53. 点群の表示の透視と平行投影の切り替え (L3) | 0.5KB |  |
-| | 　53.1. BE との対応 (L7) | 3.4KB | BE のコード(cloud-camera.ts の CloudProjection・orthoHei… |
+| | 　53.1. BE との対応 (L7) | 3.5KB | BE のコード(cloud-camera.ts の CloudProjection・orthoHei… |
 | | 　53.2. 切り替え (L27) | 3.2KB | 透視 → 平行投影: 視線の向きは変えない。カメラが一人称なら、注視点を §11.4 のオービットを… |
 | | 　53.3. 平行投影の間の表示と操作 (L39) | 1.8KB | カメラ: 視線の向きの平行投影で、画面の上をカメラの上の向きにする。近い面と遠い面は注視点から十分遠… |
 | | 　53.4. UI イメージ (L49) | 0.6KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
@@ -991,8 +992,8 @@
 | | 　4.33. POI の表示の木の非機能要件 (L72) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
 | | 　5.33. POI の表示の木の受入基準 (L77) | 1.9KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.33. POI の表示の木の制約・前提 (L92) | 2.8KB | グループと種類は、POI の表示(§3.13)が既に読んでいる GET /api/site/{id}… |
-| [requirements/projection.md](requirements/projection.md) | (全体) | 5.1KB | 利用者は、3D 表示の点群の表示を、bundle-editor の視点の欄と同じく透視(パースペクテ… |
-| | 　3.53. 点群の表示の透視と平行投影の切り替え (L3) | 3.1KB |  |
+| [requirements/projection.md](requirements/projection.md) | (全体) | 5.2KB | 利用者は、3D 表示の点群の表示を、bundle-editor の視点の欄と同じく透視(パースペクテ… |
+| | 　3.53. 点群の表示の透視と平行投影の切り替え (L3) | 3.2KB |  |
 | | 　4.53. 点群の表示の透視と平行投影の切り替えの非機能要件 (L40) | 0.2KB | 切り替えは押した次の描画で投影が替わること(1 フレーム以内)。 |
 | | 　5.53. 点群の表示の透視と平行投影の切り替えの受入基準 (L45) | 0.9KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.53. 点群の表示の透視と平行投影の切り替えの制約・前提 (L54) | 0.3KB | 平行投影は点群の表示だけに効く。パノラマの表示は透視のまま。 |
@@ -1214,7 +1215,7 @@
 | [test-unit/poi-tools.yml](test-unit/poi-tools.yml) | 定義 | 37 | UT-3400 〜 UT-3461 |
 | [test-unit/poi-tree.yml](test-unit/poi-tree.yml) | 定義 | 26 | UT-4000 〜 UT-4006 |
 | [test-unit/poi.yml](test-unit/poi.yml) | 定義 | 56 | UT-600 〜 UT-687 |
-| [test-unit/projection.yml](test-unit/projection.yml) | 定義 | 18 | UT-6300 〜 UT-6317 |
+| [test-unit/projection.yml](test-unit/projection.yml) | 定義 | 19 | UT-6300 〜 UT-6318 |
 | [test-unit/renderer-services.yml](test-unit/renderer-services.yml) | 定義 | 33 | UT-280 〜 UT-379 |
 | [test-unit/renderer-tree.yml](test-unit/renderer-tree.yml) | 定義 | 32 | UT-80 〜 UT-W102 |
 | [test-unit/renderer-view.yml](test-unit/renderer-view.yml) | 定義 | 56 | UT-220 〜 UT-270 |
