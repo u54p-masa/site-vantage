@@ -116,7 +116,7 @@ cases:
     precondition: "接続先: 偽。FT-3900 と同じ。"
     steps:
       - "手順 C でプライマリビューのクロップを入れ、口 C の box と、口 E の crop・box を読む。"
-      - "pane-menu-bottom-right を押して pane-menu-crop-own を押す。口 E の box と handles を読み、handles の face:z+ をペインの中で 40 px 上へドラッグする。口 E の box と口 C の box を読む。"
+      - "pane-menu-bottom-right を押して pane-menu-crop-own を押す。口 E の box と handles を読み、handles の top(箱の矩形の上の辺の取っ手)をペインの中で 40 px 上へドラッグする。口 E の box と口 C の box を読む。"
       - "pane-menu-bottom-right を押して pane-menu-crop-off を押す。口 E の box・outlines・handles を読む。"
     expected:
       - "口 E の crop が linked で、box が口 C の box と同じ。"

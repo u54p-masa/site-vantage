@@ -159,11 +159,6 @@ const floorLabel = (floors: readonly FloorView[], f: FloorView): string => {
           </span>
         }
         <span class="spacer"></span>
-        @if (map.open()) {
-          <button type="button" class="icon" data-testid="floor-map-close" [title]="i18n.t('floorMap.close')" [attr.aria-label]="i18n.t('floorMap.close')" (click)="map.setOpen(false)">×</button>
-        } @else {
-          <button type="button" class="btn btn-sm" data-testid="floor-map-open" (click)="map.setOpen(true)">{{ i18n.t('floorMap.open') }} ▲</button>
-        }
       </div>
       @if (map.open()) {
         <div #body class="body">
@@ -193,6 +188,10 @@ const floorLabel = (floors: readonly FloorView[], f: FloorView): string => {
   `,
   styles: `
     :host { display: block; min-height: 0; overflow: hidden; }
+    /* 中央パネルのペインに置くときは、見出しの行の左にペインのメニューの場所を空ける(詳細設計 §58.11)。 */
+    :host(.in-pane) { height: 100%; }
+    :host(.in-pane) .head { padding-left: 38px; }
+    :host(.in-pane) .floor-map { border-top: none; }
     .floor-map { display: flex; flex-direction: column; height: 100%; background: var(--surface); border-top: 1px solid var(--border); }
     .head { flex: none; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 6px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--app-fg); background: var(--panel-bg); }
     .closed .head { border-bottom: none; }

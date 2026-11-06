@@ -3,7 +3,7 @@
 // 3D モデルの配線(詳細設計 §14.1.3・§14.8.2): Model3dLayer・Model3dController を SiteViewController に載せ、ModelLoadService の組み立てとシーンの口をつなぐ。
 // 3D 表示のメニュー・ライブラリからのドロップ(型 application/x-sv-library-item)・処理中の札と読み込みの札・配置ダイアログもここに置く。
 import { pointOpacity } from '../../shared/cloud-display.ts';
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild, viewChildren, type OnDestroy, type Signal } from '@angular/core';
 import type { Object3D } from 'three';
 import type { Point3 } from '../../shared/model3d-api.ts';
 import { type AiWorkFilesProbe, type Model3dProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
@@ -67,7 +67,13 @@ import { Model3dUiState } from './model3d/model3d-ops-panel.ts';
 import { PlaceDialog, type PlaceDialogRequest, rejectPickedModelFile } from './model3d/place-dialog.ts';
 import { ViewMenu, type ViewMenuItem } from './model3d/view-menu.ts';
 import { StatusLine } from './status-line.ts';
-import { dragMapHeight, fitMapHeight, trackSplitDrag } from './splitter.ts';
+import { trackSplitDrag } from './splitter.ts';
+import { NgTemplateOutlet } from '@angular/common';
+import type { CenterLayout, PaneSetting, RowLayout } from '../../shared/bridge-api.ts';
+import { mapShown, paneAt, ratioFromPx, resetRatio, setRatio, splitPx, visibleSlots, type PaneSlot } from '../../shared/center-layout.ts';
+import { CropLayer } from '../view/crop-layer.ts';
+import { ElevationPane, PANE_OUTLINE_COLOR, type ElevationHost } from './elevation-pane.ts';
+import { PaneMenu } from './pane-menu.ts';
 import { MeshCompare } from './mesh/mesh-compare.ts';
 import { MeshService } from '../services/mesh.service.ts';
 import { MeshController } from '../view/mesh/mesh-controller.ts';
@@ -234,9 +240,12 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap, OrientIcon],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap, OrientIcon, PaneMenu, ElevationPane, NgTemplateOutlet],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
+    <!-- 中央パネルの分割レイアウト(詳細設計 §58.5)。プライマリビュー(上の段の左)は @if で包まず、WebGL の canvas を作り直さない。 -->
+    <div class="row top" [class.fill]="!layout().split" [style.height.px]="layout().split ? topPx() : null">
+    <div class="pane primary" data-testid="layout-pane-top-left" data-slot="top-left" data-kind="view3d" [class.fill]="!layout().top.split" [style.width.px]="layout().top.split ? topLeftPx() : null">
     <div class="stage">
       <canvas #canvas data-testid="view-canvas" (contextmenu)="$event.preventDefault()"></canvas>
       <canvas #markCanvas class="mark-layer" data-testid="mark-canvas"></canvas>
@@ -368,6 +377,7 @@ interface MenuState {
       @if (fatal()) {
         <div class="guide fatal" data-testid="view-fatal">{{ i18n.t('view.noWebgl') }}</div>
       }
+      <sv-pane-menu slot="top-left" [layout]="layout()" (changed)="saveLayout($event)" />
       <div class="cards">
         <sv-busy-card />
         <sv-load-badge />
@@ -379,13 +389,37 @@ interface MenuState {
     @if (measure.sectionRequest().measurement !== null) {
       <sv-measure-section-band />
     }
-    @if (site.selectedSite() !== null) {
-      <!-- 地図の区画(詳細設計 §21.4.11): 中央パネルの下に分け、境目のドラッグで高さを変える。閉じると見出しの行だけを残す。 -->
-      @if (floorMapOpen()) {
-        <div class="map-splitter" data-testid="floor-map-splitter" [title]="i18n.t('floorMap.splitter')" (pointerdown)="startMapDrag($event)"></div>
-      }
-      <sv-floor-map class="map-pane" [host]="floorHost" [style.height.px]="floorMapOpen() ? mapHeight() : null" />
+    </div>
+    @if (layout().top.split) {
+      <div class="vsplit" data-testid="layout-splitter-top" [title]="i18n.t('layout.splitter')" (pointerdown)="startSplit($event, 'top')" (dblclick)="resetSplit('top')"></div>
+      <ng-container [ngTemplateOutlet]="paneTpl" [ngTemplateOutletContext]="{ $implicit: 'top-right' }" />
     }
+    </div>
+    @if (layout().split) {
+      <div class="hsplit" data-testid="layout-splitter-center" [title]="i18n.t('layout.splitter')" (pointerdown)="startSplit($event, 'center')" (dblclick)="resetSplit('center')"></div>
+      <div class="row bottom">
+        <ng-container [ngTemplateOutlet]="paneTpl" [ngTemplateOutletContext]="{ $implicit: 'bottom-left' }" />
+        @if (layout().bottom.split) {
+          <div class="vsplit" data-testid="layout-splitter-bottom" [title]="i18n.t('layout.splitter')" (pointerdown)="startSplit($event, 'bottom')" (dblclick)="resetSplit('bottom')"></div>
+          <ng-container [ngTemplateOutlet]="paneTpl" [ngTemplateOutletContext]="{ $implicit: 'bottom-right' }" />
+        }
+      </div>
+    }
+    <ng-template #paneTpl let-slot>
+      @let p = paneOf(slot);
+      <div class="pane" [attr.data-testid]="'layout-pane-' + slot" [attr.data-slot]="slot" [attr.data-kind]="p.kind" [class.fill]="isRight(slot) || !rowOf(slot).split" [style.width.px]="!isRight(slot) && rowOf(slot).split ? leftPx(slot) : null">
+        @if (site.selectedSite() === null) {
+          <div class="pane-guide" data-testid="layout-pane-guide">{{ i18n.t('layout.noSite') }}</div>
+          <sv-pane-menu [slot]="slot" [layout]="layout()" (changed)="saveLayout($event)" />
+        } @else if (p.kind === 'map') {
+          <sv-floor-map class="in-pane" [host]="floorHost" />
+          <sv-pane-menu class="in-head" [slot]="slot" [layout]="layout()" (changed)="saveLayout($event)" />
+        } @else {
+          <sv-elevation-pane [slot]="slot" [facing]="p.facing" [crop]="p.crop" [host]="elevationHost" />
+          <sv-pane-menu [slot]="slot" [layout]="layout()" (changed)="saveLayout($event)" />
+        }
+      </div>
+    </ng-template>
     <input #file type="file" hidden data-testid="view-model-file" [accept]="accept" (change)="filePicked($event)" />
     @if (placeRequest(); as r) {
       <sv-place-dialog [request]="r" (closed)="placeRequest.set(null)" />
@@ -393,13 +427,19 @@ interface MenuState {
   `,
   styles: `
     :host { display: flex; flex-direction: column; overflow: hidden; background: var(--app-bg); }
+    .row { display: flex; flex: none; min-height: 0; min-width: 0; overflow: hidden; }
+    .row.fill, .row.bottom { flex: 1; }
+    .pane { position: relative; display: flex; flex-direction: column; flex: none; min-width: 0; min-height: 0; overflow: hidden; background: var(--app-bg); }
+    .pane.fill { flex: 1; }
+    .pane > sv-floor-map, .pane > sv-elevation-pane { flex: 1; min-height: 0; }
+    .pane-guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 13px; color: var(--muted); text-align: center; }
+    .hsplit { flex: none; height: 5px; cursor: row-resize; touch-action: none; background: var(--border); }
+    .vsplit { flex: none; width: 5px; cursor: col-resize; touch-action: none; background: var(--border); }
+    .hsplit:hover, .vsplit:hover { background: var(--accent); }
     .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-    .map-splitter { flex: none; height: 5px; cursor: row-resize; touch-action: none; background: var(--border); }
-    .map-splitter:hover { background: var(--accent); }
-    .map-pane { flex: none; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
     /* 上部の左右 8 px の間に広げ、.lead を左端に、残りを右寄せにする。隙間のクリックは 3D 表示へ通す(機能設計 §20.2)。 */
-    .tools { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: flex-end; gap: 8px; pointer-events: none; }
+    .tools { position: absolute; top: 8px; left: 40px; right: 8px; display: flex; justify-content: flex-end; gap: 8px; pointer-events: none; }
     .tools > * { pointer-events: auto; }
     .lead { display: flex; gap: 8px; margin-right: auto; pointer-events: none; }
     .lead > * { pointer-events: auto; }
@@ -475,12 +515,24 @@ export class Viewport implements OnDestroy {
   protected readonly panoView = inject(PanoViewService);
   readonly #floorMap = inject(FloorMapService);
   #panoController: PanoViewController | null = null;
-  protected readonly floorMapOpen = computed(() => this.#floorMap.open());
-  /** 中央パネルの高さ(地図の区画の高さを収める。詳細設計 §21.4.11)。 */
+  /** 中央パネルの大きさ(ペインの大きさを決める。詳細設計 §58.5)。 */
   readonly #hostHeight = signal(window.innerHeight);
-  /** 境目のドラッグ中の高さ(離したら保存する)。 */
-  readonly #dragMap = signal<number | null>(null);
-  protected readonly mapHeight = computed(() => fitMapHeight(this.#hostHeight(), this.#dragMap() ?? this.#settings.settings().panels.map.height));
+  readonly #hostWidth = signal(window.innerWidth);
+  /** 境目のドラッグ中のレイアウト(離したら保存する)。 */
+  readonly #dragLayout = signal<CenterLayout | null>(null);
+  protected readonly layout = computed(() => this.#dragLayout() ?? this.#settings.settings().center);
+  protected readonly topPx = computed(() => splitPx(this.#hostHeight(), this.layout().ratio));
+  protected readonly topLeftPx = computed(() => splitPx(this.#hostWidth(), this.layout().top.ratio));
+  /** 点群の立面のペインの口(詳細設計 §58.5)。 */
+  protected readonly elevationHost: ElevationHost = {
+    engine: () => this.#engine,
+    controller: this.controllerSignal(),
+    aspect: () => (this.#engine === null ? 1 : this.#engine.width / Math.max(1, this.#engine.height)),
+  };
+  private readonly elevationPanes = viewChildren(ElevationPane);
+  /** プライマリビューで線だけで描いている他のペインの箱(詳細設計 §58.15)。 */
+  readonly #paneOutlines: CropLayer[] = [];
+  #paneOutlineCount = 0;
   readonly #hostEl = inject(ElementRef<HTMLElement>);
   /** フロアマップの 3D 表示の口。 */
   protected readonly floorHost: FloorMapHost = {
@@ -543,34 +595,102 @@ export class Viewport implements OnDestroy {
     return this.site.selectedSite() !== null && s !== null && s.state === 'ready' && s.placementsWritable;
   });
 
-  /** 地図の区画の境目のドラッグ(詳細設計 §21.4.11)。動かす間は表示の高さ、離したら設定へ保存する。 */
-  protected startMapDrag(e: PointerEvent): void {
-    const startY = e.clientY;
-    const start = this.mapHeight();
-    let height = start;
+  protected paneOf(slot: PaneSlot): PaneSetting {
+    return paneAt(this.layout(), slot);
+  }
+
+  protected rowOf(slot: PaneSlot): RowLayout {
+    return slot.startsWith('top') ? this.layout().top : this.layout().bottom;
+  }
+
+  protected isRight(slot: PaneSlot): boolean {
+    return slot.endsWith('right');
+  }
+
+  protected leftPx(slot: PaneSlot): number {
+    return splitPx(this.#hostWidth(), this.rowOf(slot).ratio);
+  }
+
+  /** レイアウトを保存する(詳細設計 §58.5)。 */
+  protected saveLayout(next: CenterLayout): void {
+    void this.#settings.patch({ center: next });
+  }
+
+  /** 境目のドラッグ(詳細設計 §58.5)。動かす間は表示のレイアウト、離したら保存する。 */
+  protected startSplit(e: PointerEvent, which: 'center' | 'top' | 'bottom'): void {
+    const vertical = which === 'center';
+    const total = vertical ? this.#hostHeight() : this.#hostWidth();
+    const base = this.layout();
+    const start = vertical ? this.topPx() : splitPx(total, which === 'top' ? base.top.ratio : base.bottom.ratio);
+    const from = vertical ? e.clientY : e.clientX;
+    let next = base;
     trackSplitDrag(
       e,
       (ev) => {
-        height = dragMapHeight(start + (startY - ev.clientY), this.#hostHeight());
-        this.#dragMap.set(height);
+        const px = start + ((vertical ? ev.clientY : ev.clientX) - from);
+        next = setRatio(base, which, ratioFromPx(px, total));
+        this.#dragLayout.set(next);
       },
       () => {
-        this.#dragMap.set(null);
-        void this.#settings.patch({ panels: { map: { height } } });
+        this.#dragLayout.set(null);
+        if (next !== base) this.saveLayout(next);
       },
     );
+  }
+
+  /** 境目のダブルクリックで既定の比へ戻す。 */
+  protected resetSplit(which: 'center' | 'top' | 'bottom'): void {
+    const next = resetRatio(this.layout(), which);
+    if (next !== this.layout()) this.saveLayout(next);
+  }
+
+  /** controller の signal(立面の口へ渡す)。 */
+  private controllerSignal(): Signal<SiteViewController | null> {
+    return computed(() => this.controller());
   }
 
   constructor() {
     // 中央パネルの高さを追う(地図の区画の高さを収める)。
     afterNextRender(() => {
       const el = this.#hostEl.nativeElement;
-      const ro = new ResizeObserver(() => this.#hostHeight.set(el.clientHeight));
+      const ro = new ResizeObserver(() => {
+        this.#hostHeight.set(el.clientHeight);
+        this.#hostWidth.set(el.clientWidth);
+      });
       ro.observe(el);
       this.#hostHeight.set(el.clientHeight);
+      this.#hostWidth.set(el.clientWidth);
       this.#off.push(() => ro.disconnect());
     });
     afterNextRender(() => this.#start());
+    // プライマリビューがクロップしていない間、立面のペインの own の箱を線だけで描く(詳細設計 §58.15)。
+    effect(() => {
+      const c = this.controller();
+      const primary = this.#crop.box();
+      const boxes = this.#crop.paneBoxes();
+      const l = this.#settings.settings().center;
+      untracked(() => {
+        const engine = this.#engine;
+        if (c === null || engine === null) return;
+        const shown = primary !== null ? [] : visibleSlots(l).flatMap((slot) => {
+          const pane = paneAt(l, slot);
+          const box = boxes.get(slot);
+          return pane.kind === 'elevation' && pane.crop === 'own' && box !== undefined ? [box] : [];
+        });
+        while (this.#paneOutlines.length < shown.length) this.#paneOutlines.push(new CropLayer(engine.scene, engine.camera));
+        this.#paneOutlines.forEach((layer, i) => {
+          const box = shown[i];
+          layer.update(box === undefined ? null : { box, handles: [], hover: null, metersPerPx: () => 1, edgeColor: PANE_OUTLINE_COLOR });
+        });
+        this.#paneOutlineCount = shown.length;
+        engine.requestRender();
+      });
+    });
+    // 2D マップのペインが出ているかを地図の開閉へ写す(詳細設計 §58.5)。
+    effect(() => {
+      const shown = mapShown(this.layout());
+      untracked(() => this.#floorMap.syncOpen(shown));
+    });
     // 選択はモデルと部材で 1 つ(詳細設計 §18.5.6): 部材を選んだらモデルの選択を外し、モデルを選んだら部材の選択を外す。
     effect(() => {
       const id = this.#bim.selected();
@@ -977,6 +1097,16 @@ export class Viewport implements OnDestroy {
           return { open: map.open(), state: map.state(), reason: map.reason(), floor: map.shownFloor(), auto: map.choice() === 'auto', floors: map.floors().length, drawn };
         },
         cloudDisplay: () => this.controller()?.cloudDisplayProbe() ?? null,
+        layout: () => {
+          const l = this.layout();
+          const panes = visibleSlots(l).map((slot) => {
+            const p = paneAt(l, slot);
+            const r = (this.#hostEl.nativeElement as HTMLElement).querySelector(`[data-testid="layout-pane-${slot}"]`)?.getBoundingClientRect();
+            return { slot, kind: p.kind, facing: p.facing, crop: p.crop, x: r?.x ?? 0, y: r?.y ?? 0, width: r?.width ?? 0, height: r?.height ?? 0 };
+          });
+          return { layout: l, panes, paneOutlines: this.#paneOutlineCount };
+        },
+        elevation: () => this.elevationPanes().map((p) => p.probe()),
         frameTimes: () => (this.controller() === null ? null : [...this.#frameTimes]),
         aiWorkFiles: () => countWorkFiles(),
       });
@@ -1512,5 +1642,6 @@ export class Viewport implements OnDestroy {
     this.#modelLayer?.dispose();
     this.controller()?.dispose();
     this.#overlay?.dispose();
+    for (const l of this.#paneOutlines.splice(0)) l.dispose();
   }
 }

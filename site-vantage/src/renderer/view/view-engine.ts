@@ -156,6 +156,27 @@ export class ViewCameras {
   }
 }
 
+/** 副ペインの 1 回の描画(詳細設計 §58.7)。 */
+export interface SubViewFrame {
+  readonly camera: OrthographicCamera | PerspectiveCamera;
+  /** ペインの CSS px。 */
+  readonly width: number;
+  readonly height: number;
+  /** 描くシーンの直下の子(他の子は描く間だけ隠す。隠れている子も描く間だけ出す)。 */
+  readonly only: readonly Object3D[];
+  /** 描く直前(scale は canvas に収める縮尺 0〜1)と直後に呼ぶ。uniform の差し替えと戻し。 */
+  before?(scale: number): void;
+  after?(): void;
+}
+
+/** プライマリビューより先に canvas の左下へ描き、2D の canvas へ写す副ペイン(点群の立面。詳細設計 §58.7)。 */
+export interface SubView {
+  /** 描かないときは null。 */
+  prepare(): SubViewFrame | null;
+  /** canvas の bitmap の (sx, sy, sw, sh)(device px、上が 0)に描いた。 */
+  present(source: HTMLCanvasElement, sx: number, sy: number, sw: number, sh: number): void;
+}
+
 export class ViewEngine {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
@@ -173,6 +194,10 @@ export class ViewEngine {
   readonly #composite = new MarkComposite();
   #markLayer: MarkLayer | null = null;
   #idPass: MarkIdPass | null = null;
+  /** 副ペインと、そのエッジの強調の描画先(詳細設計 §58.7)。 */
+  readonly #subViews = new Map<SubView, CloudEdlPass>();
+  /** setSize に渡した CSS px。 */
+  #cssSize: [number, number] = [1, 1];
 
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
@@ -200,6 +225,7 @@ export class ViewEngine {
 
   /** 描く: 印の層が無ければ今までどおり画面へ。在れば描画先へ描いてから、色と寄せた深度を写して印を描く。 */
   #draw(): void {
+    if (this.#subViews.size > 0) this.#drawSubViews();
     const camera = this.cameras.activeCamera;
     const layer = this.#markLayer;
     if (layer === null) {
@@ -209,6 +235,51 @@ export class ViewEngine {
     const [w, h] = this.#bufferSize();
     this.#edl.render(this.renderer, this.scene, camera, this.#composite.target(w, h));
     this.#composite.compose(this.renderer, layer, camera);
+  }
+
+  /** 副ペインを描いて写す。描く間だけ viewport と scissor を左下の領域に絞り、描いた後に全面へ戻す。 */
+  #drawSubViews(): void {
+    const renderer = this.renderer;
+    const scene = this.scene;
+    const [cssW, cssH] = this.#cssSize;
+    const ratio = renderer.getPixelRatio();
+    for (const [sub, edl] of this.#subViews) {
+      const f = sub.prepare();
+      if (f === null || f.width <= 0 || f.height <= 0) continue;
+      const scale = Math.min(1, cssW / f.width, cssH / f.height);
+      const vw = Math.floor(f.width * scale);
+      const vh = Math.floor(f.height * scale);
+      if (vw < 1 || vh < 1) continue;
+      const dw = Math.floor(vw * ratio);
+      const dh = Math.floor(vh * ratio);
+      f.before?.(scale);
+      const shown = scene.children.map((c) => c.visible);
+      for (const c of scene.children) c.visible = f.only.includes(c);
+      edl.setEdl(this.#edl.cloud);
+      renderer.setViewport(0, 0, vw, vh);
+      renderer.setScissor(0, 0, vw, vh);
+      renderer.setScissorTest(true);
+      try {
+        edl.render(renderer, scene, f.camera, null, { width: dw, height: dh });
+      } finally {
+        scene.children.forEach((c, i) => (c.visible = shown[i] as boolean));
+        renderer.setScissorTest(false);
+        renderer.setViewport(0, 0, cssW, cssH);
+        f.after?.();
+      }
+      sub.present(this.#canvas, 0, this.#canvas.height - dh, dw, dh);
+    }
+  }
+
+  /** 副ペインを足す(戻り値で外す。詳細設計 §58.7)。 */
+  addSubView(sub: SubView): () => void {
+    this.#subViews.set(sub, new CloudEdlPass());
+    this.requestRender();
+    return () => {
+      this.#subViews.get(sub)?.dispose();
+      this.#subViews.delete(sub);
+      this.requestRender();
+    };
   }
 
   #bufferSize(): [number, number] {
@@ -285,6 +356,7 @@ export class ViewEngine {
     const w = Math.max(1, parent?.clientWidth ?? this.#canvas.clientWidth);
     const h = Math.max(1, parent?.clientHeight ?? this.#canvas.clientHeight);
     this.renderer.setSize(w, h, true);
+    this.#cssSize = [w, h];
     this.cameras.resize(w, h);
     for (const fn of this.#resized) fn();
     this.requestRender();
@@ -348,6 +420,8 @@ export class ViewEngine {
     this.#frames.dispose();
     this.#resize.disconnect();
     this.#edl.dispose();
+    for (const edl of this.#subViews.values()) edl.dispose();
+    this.#subViews.clear();
     this.#composite.dispose();
     this.#idPass?.dispose();
     this.renderer.dispose();

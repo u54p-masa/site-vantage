@@ -233,7 +233,7 @@ cases:
     target: "src/renderer/view/site-view-controller.ts の addLodView・reselectNow"
     design_ref: "detailed-design.md §58.10"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
-    implemented: false
+    implemented: true
     input: "controllerHarness で口を 1 つ足し、点群の表示とパノラマの表示で reselectNow、口を外してパノラマの表示で reselectNow"
     expected: "点群の表示は view が 2 つ、パノラマの表示は足した口の 1 つ、外した後のパノラマの表示は選び直さない"
 
@@ -259,7 +259,7 @@ cases:
     target: "src/renderer/app/pane-menu.ts・elevation-pane.ts・viewport.ts・floor-map.ts と src/renderer/i18n/{ja,en}.json"
     design_ref: "detailed-design.md §58.5"
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
-    implemented: false
+    implemented: true
     input: "原文の文字列と ja / en の辞書"
     expected: "pane-menu-・pane-menu-kind-・pane-menu-split-row・pane-menu-unsplit-center・layout-splitter-center・elevation-canvas が現れ、floor-map-close と floor-map-open が現れない。layout の鍵が ja / en の両方にある"
 
@@ -353,3 +353,29 @@ cases:
     implemented: true
     input: "handles 空で edgeColor #7fd3ff と無し"
     expected: "辺の材質の色がそれぞれ #7fd3ff と CROP_EDGE_COLOR"
+
+  - id: UT-6527
+    type: blackbox
+    title: "elevationBoxRect・elevationBoxHandles・pickElevationBoxHandle は箱を写した矩形と辺の中点の取っ手を求め、辺の半径 8 px の内を辺、中を move、外を null にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/elevation-camera.ts の elevationBoxRect・elevationBoxHandles・pickElevationBoxHandle"
+    design_ref: "detailed-design.md §58.15"
+    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    implemented: true
+    input: "中心 (0, 0, 1)・辺 (4, 2, 2)・角 0 の箱を、中心 (0, 1)・高さ 10 m・200 × 100 px の北の立面へ。(100, 40)・(100, 45)・(100, 50)・(10, 10)"
+    expected: "矩形は x 80〜120・y 40〜60。取っ手は top (100, 40)・bottom (100, 60)・left (80, 50)・right (120, 50)。当たりは top・top・move・null"
+
+  - id: UT-6528
+    type: blackbox
+    title: "dragElevationBox は top で向かいの面を保って高さを、right で右の向きにそろう軸の辺を変え、move で中心を動かし、辺を 0.1 m 以上に挟む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/elevation-camera.ts の dragElevationBox"
+    design_ref: "detailed-design.md §58.15"
+    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    implemented: true
+    input: "UT-6527 の箱と立面(1 px = 0.1 m)で top を dy −20、right を dx 10、move を (10, −10)、bottom を dy −100、東の立面で right を dx 10"
+    expected: "top は z の辺 4・中心 z 2。right は x の辺 5・中心 x 0.5。move は中心 (1, 0, 2)。bottom は z の辺 0.1(下限)。東の立面の right は y の辺 3・中心 y −0.5"

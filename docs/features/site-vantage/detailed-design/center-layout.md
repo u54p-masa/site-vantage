@@ -192,11 +192,12 @@ export interface SubView {
 - LOD: `LodCamera.crop?: OrientedBox | null`(undefined はクロップの箱の引数を使う)。`LodSelector.select` は候補ごとにカメラのクロップの箱で判定し、どのカメラでも「視野に入りかつ箱と交わる」でなければ選ばない(子も探さない)。
 - `CropLayerState.edgeColor?: string`(無ければ黄)。線だけを描くときは `handles: []`。
 - `ElevationPane`:
-  - `crop` が `own` のとき、ペインの `CropController`(deps: `view.setCrop` はペインの写しを替えるだけ、`layer` はペインの `CropLayer`(ペインの three のカメラ)、`camera()` は立面のカメラを `CloudCamera`(位置 = 画面の中央の点、yaw は向き(北 90・東 0・南 −90・西 180)、pitch 0、`orthoHeight` = 見せる高さ)、`size()` はペインの CSS px、`changed` は `CropService.setPaneBox`)を持つ。`setEditable` は `CropService.edit()` を写す(プライマリビューがクロップしていなくても効く)。
+  - `crop` が `own` のとき、箱を `CropLayer`(取っ手なし・黄)の線で描き、`CropService.edit()` が真なら `elevation-camera.ts` の `elevationBoxRect`・`elevationBoxHandles` で求めた辺の中点の四角(`ELEVATION_HANDLE_PX` = 10)を写した後の 2D の canvas に描く(プライマリビューがクロップしていなくても効く)。
+  - 純関数(`elevation-camera.ts`): `elevationBoxRect(box, facing, view, w, h)`(8 隅を写した矩形)、`elevationBoxHandles(rect)`(`top`・`bottom`・`left`・`right` の位置)、`pickElevationBoxHandle(rect, x, y)`(半径 `ELEVATION_HANDLE_HIT_PX` = 8 の内の最も近い辺、無ければ矩形の中は `move`、外は null)、`dragElevationBox(start, handle, facing, view, h, dx, dy)`(1 px = 見せる高さ ÷ 高さ m。`top`・`bottom` は向かいの面を保って z の辺を、`left`・`right` は画面の右の向きとの余弦の絶対値が大きい箱の軸の辺を余弦(下限 0.2)で割った量だけ変えて向かいの面を保ち、`move` は中心を右の向きと z へ動かす。辺は 0.1〜100,000 m に挟む)。
   - `own` に替わったら `ensurePaneBox(slot, …)`(fallback は §58.13 のペインの見ている中心の `cropBoxAt`)。
-  - 押下: 左ボタンで `CropController.down` が真ならドラッグは箱、偽なら平行移動。`pointermove` の間のホバーは `hover`。Escape は `key('Escape')`。
+  - 押下: 修飾キーの無い左ボタンで `pickElevationBoxHandle` が当たればドラッグは箱(動かす間は `setPaneBox(…, false)`、離したら箱が変わっていれば `setPaneBox(…, true)`)、当たらなければ平行移動。ホバーは `grab`、ドラッグ中は `grabbing`。Escape は押した時の箱へ戻す(保存しない)。
   - 描く: 副ペインの `before` で `CloudView.withCrop` 相当で `pushCrop`(`linked` は今の箱のまま、`own` はペインの箱、`off` は null)、`after` で `popCrop`。`only` に点群の根・ペインの取っ手の層・線だけの層を入れる(層は描く間だけ出す)。
   - 線だけの層: `off` のとき、プライマリビューの箱(黄)と、他の `own` のペインの箱(水色 `#7fd3ff`)。
   - LOD の口の `crop`: `linked` は undefined、`own` はペインの箱の `cropOriented`、`off` は null。
 - プライマリビューの線だけの層(`Viewport`): `CropService.box()` が null の間、`own` のペインの箱ごとに `CropLayer` を作って水色の線だけを描く(立面の副ペインの描画では隠れる)。
-- 試験の口: `elevation()` の各要素に `crop`(設定)・`box`(切り取りに当てている箱か null)・`handles`(取っ手の id と画面の位置)・`outlines`(線だけで描いている箱の数)を足す。`crop()`(口 C)に `paneOutlines`(プライマリビューで線だけで描いている箱の数)を足す。
+- 試験の口: `elevation()` の各要素に `crop`(設定)・`box`(切り取りに当てている箱か null)・`handles`(取っ手の id と画面の位置)・`outlines`(線だけで描いている箱の数)を足す。`layout()` に `paneOutlines`(プライマリビューで線だけで描いている箱の数)と各ペインの `crop` を足す。

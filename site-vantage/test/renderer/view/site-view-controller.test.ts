@@ -1472,3 +1472,25 @@ describe('UT-6315 平行投影の間の pickQuery は光線を視線に平行に
     expect(h.c.pickQuery(150, 30)!.ortho).toBeUndefined();
   });
 });
+
+describe('UT-6517 addLodView の口は選び直しに足され、パノラマの表示の間は足した口だけで選び直し、口が無ければ選び直さない', () => {
+  it('点群の表示は 2 つ、パノラマの表示は足した口だけ、外した後のパノラマの表示は選び直さない', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    const extra = { camera: new OrthographicCamera(-1, 1, 1, -1, 1, 100), height: 50 };
+    const off = h.c.addLodView(() => extra);
+    const updateViews = vi.spyOn(h.c.view, 'updateViews');
+    h.c.reselectNow();
+    expect(updateViews).toHaveBeenLastCalledWith([{ camera: h.engine.activeCamera, height: 100 }, extra]);
+    h.c.setPanoMode(true);
+    updateViews.mockClear();
+    h.c.reselectNow();
+    expect(updateViews).toHaveBeenCalledTimes(1);
+    expect(updateViews).toHaveBeenLastCalledWith([extra]);
+    off();
+    updateViews.mockClear();
+    h.c.reselectNow();
+    expect(updateViews).not.toHaveBeenCalled();
+  });
+});

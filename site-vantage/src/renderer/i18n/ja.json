@@ -2315,5 +2315,32 @@
     "expand": "グループを開く",
     "expandAll": "すべて展開",
     "collapseAll": "すべて折り畳む"
+  },
+  "layout": {
+    "menu": "ペインのメニュー({name})",
+    "primary": "プライマリビュー",
+    "kind": {
+      "view3d": "3D ビュー(プライマリビュー)",
+      "map": "2D マップ",
+      "elevation": "立面(点群)"
+    },
+    "facing": {
+      "north": "北を見る",
+      "east": "東を見る",
+      "south": "南を見る",
+      "west": "西を見る"
+    },
+    "crop": {
+      "linked": "クロップ: プライマリに連動",
+      "own": "クロップ: このビューだけ",
+      "off": "クロップ: なし"
+    },
+    "splitRow": "左右に分割",
+    "unsplitRow": "左右の分割を解除",
+    "splitCenter": "上下に分割",
+    "unsplitCenter": "上下の分割を解除",
+    "splitter": "境目(ドラッグで大きさを変える・ダブルクリックで戻す)",
+    "noSite": "サイトを開くと表示します",
+    "elevationCanvas": "点群の立面"
   }
 }

@@ -20,6 +20,10 @@ import {
   writeElevationCamera,
   zoomElevation,
   type ElevationView,
+  dragElevationBox,
+  elevationBoxHandles,
+  elevationBoxRect,
+  pickElevationBoxHandle,
 } from '../../../src/renderer/view/elevation-camera.ts';
 
 const FACINGS: readonly ElevationFacing[] = ['north', 'east', 'south', 'west'];
@@ -162,5 +166,44 @@ describe('UT-6514 writeElevationCamera は中心の 10 km 後ろから視線の�
     expect(up.z).toBeCloseTo(1, 9);
     expect([camera.left, camera.right, camera.top, camera.bottom]).toEqual([-10, 10, 5, -5]);
     expect([camera.near, camera.far]).toEqual([1, 20_000]);
+  });
+});
+
+const BOX = { center: [0, 0, 1] as [number, number, number], size: [4, 2, 2] as [number, number, number], yaw: 0 };
+const VIEW: ElevationView = { cu: 0, cz: 1, height: 10 };
+
+describe('UT-6527 elevationBoxRect・elevationBoxHandles・pickElevationBoxHandle は箱の矩形と辺の取っ手を求めて当てる', () => {
+  it('矩形・取っ手・当たり', () => {
+    const r = elevationBoxRect(BOX, 'north', VIEW, 200, 100);
+    expect(r.x0).toBeCloseTo(80, 9);
+    expect(r.x1).toBeCloseTo(120, 9);
+    expect(r.y0).toBeCloseTo(40, 9);
+    expect(r.y1).toBeCloseTo(60, 9);
+    expect(elevationBoxHandles(r).map((hd) => [hd.handle, Math.round(hd.x), Math.round(hd.y)])).toEqual([
+      ['top', 100, 40],
+      ['bottom', 100, 60],
+      ['left', 80, 50],
+      ['right', 120, 50],
+    ]);
+    expect([pickElevationBoxHandle(r, 100, 40), pickElevationBoxHandle(r, 100, 45), pickElevationBoxHandle(r, 100, 50), pickElevationBoxHandle(r, 10, 10)]).toEqual(['top', 'top', 'move', null]);
+  });
+});
+
+describe('UT-6528 dragElevationBox は辺の取っ手で向かいの面を保って辺を変え、move で動かし、下限に挟む', () => {
+  const near = (a: readonly number[], b: readonly number[]): void => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 9));
+  it('北の立面', () => {
+    const top = dragElevationBox(BOX, 'top', 'north', VIEW, 100, 0, -20);
+    near(top.size, [4, 2, 4]);
+    near(top.center, [0, 0, 2]);
+    const right = dragElevationBox(BOX, 'right', 'north', VIEW, 100, 10, 0);
+    near(right.size, [5, 2, 2]);
+    near(right.center, [0.5, 0, 1]);
+    near(dragElevationBox(BOX, 'move', 'north', VIEW, 100, 10, -10).center, [1, 0, 2]);
+    expect(dragElevationBox(BOX, 'bottom', 'north', VIEW, 100, 0, -100).size[2]).toBeCloseTo(0.1, 9);
+  });
+  it('東の立面の right は y の辺', () => {
+    const r = dragElevationBox(BOX, 'right', 'east', VIEW, 100, 10, 0);
+    near(r.size, [4, 3, 2]);
+    near(r.center, [0, -0.5, 1]);
   });
 });

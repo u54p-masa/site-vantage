@@ -2315,5 +2315,32 @@
     "expand": "Expand group",
     "expandAll": "Expand all",
     "collapseAll": "Collapse all"
+  },
+  "layout": {
+    "menu": "Pane menu ({name})",
+    "primary": "Primary view",
+    "kind": {
+      "view3d": "3D view (primary view)",
+      "map": "2D map",
+      "elevation": "Elevation (point cloud)"
+    },
+    "facing": {
+      "north": "Look north",
+      "east": "Look east",
+      "south": "Look south",
+      "west": "Look west"
+    },
+    "crop": {
+      "linked": "Crop: follow primary",
+      "own": "Crop: this view only",
+      "off": "Crop: none"
+    },
+    "splitRow": "Split left / right",
+    "unsplitRow": "Remove left / right split",
+    "splitCenter": "Split top / bottom",
+    "unsplitCenter": "Remove top / bottom split",
+    "splitter": "Divider (drag to resize, double-click to reset)",
+    "noSite": "Open a site to show this pane",
+    "elevationCanvas": "Point cloud elevation"
   }
 }

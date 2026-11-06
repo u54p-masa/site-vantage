@@ -3,6 +3,7 @@
 // パノラマの印(詳細設計 §15.10.4): AI のラベル付けの対象の印を描き、動かさずに離した押下を POI より先に印の判定へ渡す。
 // ドールハウス(詳細設計 §12.7.2): 表示の種類と天井の高さを受け、覚えた一人称の視点・全体を表示・最初の視点を表示の種類に応じて置く。
 // 投影(詳細設計 §53.6): 平行投影の間はオービットで見て、拾う・写す口を描くカメラ(activeCamera)と screenRay に替える。
+import type { LodCamera } from './lod-selector.ts';
 import type { OrthographicCamera, PerspectiveCamera } from 'three';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
 import type { CameraKind } from '../../shared/dollhouse.ts';
@@ -191,6 +192,8 @@ export class SiteViewController {
   readonly #schedule: (fn: () => void, ms: number) => unknown;
   #lastReselect = -Infinity;
   #reselectQueued = false;
+  /** 選び直しに足すカメラの口(詳細設計 §58.10)。 */
+  readonly #lodViews = new Set<() => LodCamera | null>();
   /** 最後に描いた時刻と、読み込みの進みによる描き直しの待ち(詳細設計 §21.4.14)。 */
   #lastRender = -Infinity;
   #loadRenderQueued = false;
@@ -1080,13 +1083,33 @@ export class SiteViewController {
     }, wait);
   }
 
+  /** 選び直しに足すカメラの口(点群の立面のペイン。null を返す間は足さない。詳細設計 §58.10)。 */
+  addLodView(fn: () => LodCamera | null): () => void {
+    this.#lodViews.add(fn);
+    this.requestReselect();
+    return () => {
+      this.#lodViews.delete(fn);
+      this.requestReselect();
+    };
+  }
+
   reselectNow(): void {
     this.#lastReselect = this.#now();
+    const extra: LodCamera[] = [];
+    for (const fn of this.#lodViews) {
+      const v = fn();
+      if (v !== null) extra.push(v);
+    }
     if (this.#panoOn) {
-      // パノラマの表示の間は点群を選び直さない(読み込みも止める)。印の並べ直しだけを行う。
-    } else if (this.#planOn) this.view.update(this.#engine.activeCamera, this.#engine.height);
-    // 点群の平行投影の間は平行投影のカメラで選ぶ(平面図と同じ LOD の分岐。詳細設計 §53.6)。
-    else if (this.navigator.camera !== null) this.view.update(this.#engine.activeCamera, this.#engine.height);
+      // パノラマの表示の間は点群を選び直さない(読み込みも止める)。印の並べ直しだけを行う。立面のペインがあればそのカメラだけで選ぶ(詳細設計 §58.10)。
+      if (extra.length > 0) this.view.updateViews(extra);
+    }
+    // 点群の平行投影・平面図の間はそのカメラで選ぶ(詳細設計 §53.6)。立面のペインのカメラを足す。
+    else if (this.#planOn || this.navigator.camera !== null) {
+      if (extra.length === 0) this.view.update(this.#engine.activeCamera, this.#engine.height);
+      else this.view.updateViews([{ camera: this.#engine.activeCamera, height: this.#engine.height }, ...extra]);
+    }
+    else if (extra.length > 0) this.view.updateViews(extra);
     // 印の重なりの順も選び直しと同じ間引きで並べ直す。
     this.#drawPois();
   }

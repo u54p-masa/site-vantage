@@ -192,6 +192,11 @@ export class CloudEdlPass {
     return this.#edl !== null;
   }
 
+  /** 掛けている点群の根(副ペインの描き方へ写す。詳細設計 §58.7)。 */
+  get cloud(): Object3D | null {
+    return this.#edl;
+  }
+
   /** 今の描画先(無ければ null)。 */
   get target(): WebGLRenderTarget | null {
     return this.#target;

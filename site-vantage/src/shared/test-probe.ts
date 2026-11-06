@@ -532,7 +532,45 @@ export interface CloudDisplayRendererProbe {
   cloudDisplay(): CloudDisplayProbe | null;
 }
 
-export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe> {
+/** 中央パネルのレイアウトの口(詳細設計 §58.12)。 */
+export interface LayoutProbe {
+  /** 設定 center の形(bridge-api の CenterLayout)。 */
+  readonly layout: unknown;
+  /** 出ているペイン(画面の CSS px)。 */
+  readonly panes: readonly { readonly slot: string; readonly kind: string; readonly facing: string; readonly crop: string; readonly x: number; readonly y: number; readonly width: number; readonly height: number }[];
+  /** プライマリビューで線だけで描いている他のペインの箱の数(詳細設計 §58.15)。 */
+  readonly paneOutlines: number;
+}
+
+/** 点群の立面のペインの口(詳細設計 §58.12・§58.15)。 */
+export interface ElevationProbe {
+  readonly slot: string;
+  readonly facing: string;
+  readonly crop: string;
+  /** ペインの CSS px の [幅, 高さ]。 */
+  readonly size: readonly [number, number];
+  readonly view: { readonly cu: number; readonly cz: number; readonly height: number } | null;
+  /** 描いた回数。 */
+  readonly renders: number;
+  /** カメラの位置の印と線の端(ペインの CSS px)。 */
+  readonly at: { readonly x: number; readonly y: number } | null;
+  readonly rays: readonly { readonly kind: string; readonly x: number; readonly y: number }[];
+  /** 視線の向き。 */
+  readonly dir: readonly number[];
+  /** 切り取りに当てている箱(切り取らなければ null)。 */
+  readonly box: { readonly center: readonly number[]; readonly size: readonly number[]; readonly yaw: number } | null;
+  /** 取っ手の識別と画面の位置(ペインの CSS px)。 */
+  readonly handles: readonly { readonly id: string; readonly x: number; readonly y: number }[];
+  /** 線だけで描いている箱の数。 */
+  readonly outlines: number;
+}
+
+export interface CenterLayoutRendererProbe {
+  layout(): LayoutProbe | null;
+  elevation(): ElevationProbe[];
+}
+
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe>, Partial<CenterLayoutRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */

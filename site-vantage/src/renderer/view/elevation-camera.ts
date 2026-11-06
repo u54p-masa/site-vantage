@@ -181,3 +181,100 @@ export function writeElevationCamera(camera: OrthographicCamera, view: Elevation
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
 }
+
+// ---- 立面のペインの own の箱の編集(詳細設計 §58.15) ----
+// 立面は視線が水平なので、3D の取っ手(角は水平面・面の丸は軸に沿う)は真横から見ると動かせない。画面に写した箱の矩形の辺と中で編集する。
+
+/** 立面の箱の取っ手。top・bottom は高さ、left・right は画面の右の向きに最もそろう箱の軸、move は中心を画面に沿って動かす。 */
+export type ElevationBoxHandle = 'top' | 'bottom' | 'left' | 'right' | 'move';
+
+/** 辺の取っ手の当たりの半径(px)と描く一辺(px)。 */
+export const ELEVATION_HANDLE_HIT_PX = 8;
+export const ELEVATION_HANDLE_PX = 10;
+/** 箱の辺の長さの範囲(m。crop.ts の CROP_MIN_SIZE・CROP_MAX_SIZE と同じ)。 */
+const BOX_MIN = 0.1;
+const BOX_MAX = 100_000;
+
+/** 箱(中心・辺・z まわりの角)を立面へ写した矩形(ペインの CSS px)。 */
+export function elevationBoxRect(box: { readonly center: Vec3; readonly size: Vec3; readonly yaw: number }, facing: ElevationFacing, view: ElevationView, w: number, h: number): { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number } {
+  const c = Math.cos(box.yaw);
+  const s = Math.sin(box.yaw);
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+    const hx = (sx * box.size[0]) / 2;
+    const hy = (sy * box.size[1]) / 2;
+    const p = projectElevation(view, facing, w, h, [box.center[0] + c * hx - s * hy, box.center[1] + s * hx + c * hy, box.center[2] + (sz * box.size[2]) / 2]);
+    x0 = Math.min(x0, p.x);
+    x1 = Math.max(x1, p.x);
+    y0 = Math.min(y0, p.y);
+    y1 = Math.max(y1, p.y);
+  }
+  return { x0, x1, y0, y1 };
+}
+
+/** 辺の取っ手の位置(辺の中点。上・下・左・右の順)。 */
+export function elevationBoxHandles(rect: { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number }): { readonly handle: Exclude<ElevationBoxHandle, 'move'>; readonly x: number; readonly y: number }[] {
+  const cx = (rect.x0 + rect.x1) / 2;
+  const cy = (rect.y0 + rect.y1) / 2;
+  return [
+    { handle: 'top', x: cx, y: rect.y0 },
+    { handle: 'bottom', x: cx, y: rect.y1 },
+    { handle: 'left', x: rect.x0, y: cy },
+    { handle: 'right', x: rect.x1, y: cy },
+  ];
+}
+
+/** (x, y) の取っ手: 辺の取っ手の半径の内で最も近いもの、無ければ矩形の中なら move、外なら null。 */
+export function pickElevationBoxHandle(rect: { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number }, x: number, y: number): ElevationBoxHandle | null {
+  let best: ElevationBoxHandle | null = null;
+  let bestD = ELEVATION_HANDLE_HIT_PX;
+  for (const hd of elevationBoxHandles(rect)) {
+    const d = Math.max(Math.abs(hd.x - x), Math.abs(hd.y - y));
+    if (d <= bestD) {
+      best = hd.handle;
+      bestD = d;
+    }
+  }
+  if (best !== null) return best;
+  return x >= rect.x0 && x <= rect.x1 && y >= rect.y0 && y <= rect.y1 ? 'move' : null;
+}
+
+const clampSize = (n: number): number => Math.min(BOX_MAX, Math.max(BOX_MIN, n));
+
+/**
+ * 押した時の箱 start を、画面のずれ (dx, dy)(px)だけ取っ手で動かした箱。1 px は見せる高さ ÷ 高さ(m)。
+ * top・bottom は向かいの面を保って高さを、left・right は画面の右の向きに最もそろう箱の軸(x か y)の向かいの面を保ってその辺を変える(軸と右の向きの余弦で割る。下限 0.2)。
+ */
+export function dragElevationBox(start: { readonly center: Vec3; readonly size: Vec3; readonly yaw: number }, handle: ElevationBoxHandle, facing: ElevationFacing, view: ElevationView, h: number, dx: number, dy: number): { readonly center: Vec3; readonly size: Vec3; readonly yaw: number } {
+  const m = view.height / Math.max(1, h);
+  const du = dx * m;
+  const dz = -dy * m;
+  const [cx, cy, cz] = start.center;
+  const size: [number, number, number] = [start.size[0], start.size[1], start.size[2]];
+  const r = facingRight(facing);
+  if (handle === 'move') return { center: [cx + r[0] * du, cy + r[1] * du, cz + dz], size, yaw: start.yaw };
+  if (handle === 'top' || handle === 'bottom') {
+    const next = clampSize(start.size[2] + (handle === 'top' ? dz : -dz));
+    const shift = ((next - start.size[2]) / 2) * (handle === 'top' ? 1 : -1);
+    size[2] = next;
+    return { center: [cx, cy, cz + shift], size, yaw: start.yaw };
+  }
+  const axes: Vec3[] = [
+    [Math.cos(start.yaw), Math.sin(start.yaw), 0],
+    [-Math.sin(start.yaw), Math.cos(start.yaw), 0],
+  ];
+  const cos = axes.map((a) => dot(a, r));
+  const i = Math.abs(cos[0]!) >= Math.abs(cos[1]!) ? 0 : 1;
+  const c = cos[i]!;
+  const k = Math.max(0.2, Math.abs(c));
+  // 右の辺は u の大きい側の面(軸の符号 sign(c))、左の辺は小さい側の面。
+  const side = (handle === 'right' ? 1 : -1) * (c >= 0 ? 1 : -1);
+  const next = clampSize(start.size[i]! + ((handle === 'right' ? du : -du) / k));
+  const shift = ((next - start.size[i]!) / 2) * side;
+  size[i] = next;
+  const a = axes[i]!;
+  return { center: [cx + a[0] * shift, cy + a[1] * shift, cz], size, yaw: start.yaw };
+}
