@@ -34,13 +34,15 @@ export const PANE_KINDS = ['view3d', 'map', 'elevation'] as const;
 export type PaneKind = (typeof PANE_KINDS)[number];
 export const ELEVATION_FACINGS = ['north', 'east', 'south', 'west'] as const;
 export type ElevationFacing = (typeof ELEVATION_FACINGS)[number];
-export interface PaneSetting { readonly kind: PaneKind; readonly facing: ElevationFacing }
+export const PANE_CROPS = ['linked', 'own', 'off'] as const;
+export type PaneCrop = (typeof PANE_CROPS)[number];
+export interface PaneSetting { readonly kind: PaneKind; readonly facing: ElevationFacing; readonly crop: PaneCrop }
 export interface RowLayout { readonly split: boolean; readonly ratio: number; readonly left: PaneSetting; readonly right: PaneSetting }
 export interface CenterLayout { readonly split: boolean; readonly ratio: number; readonly top: RowLayout; readonly bottom: RowLayout }
 ```
 
 - `AppSettings.center: CenterLayout`、`SettingsPatch.center?: CenterLayout`(全体を渡す。一部だけの変更は受けない)。
-- `facing` は種類が立面でなくても持つ(立面に替えたときに使う)。
+- `facing` と `crop` は種類が立面でなくても持つ(立面に替えたときに使う)。`crop` の既定は `linked`(読みで欠けていれば `linked`。§58.15)。
 - `panels.map` の型と `SETTINGS_LIMITS.mapPanel` は残す(読み書きはするが画面は使わない)。
 
 ### 58.3. `center-layout.ts`(純関数)
@@ -61,7 +63,7 @@ export interface CenterLayout { readonly split: boolean; readonly ratio: number;
 
 - `readCenterLayout(v: unknown, fallback: CenterLayout): CenterLayout` — 寛容な読み。`split` が真偽でなければ fallback の値、`ratio` が有限の数でなければ fallback の値で、数なら `CENTER_RATIO` に挟む。段・ペインも同じく項目ごとに fallback で埋め、最後に `fixCenterLayout` を通す。
 - `parseCenterLayout(v: unknown): CenterLayout | null` — 厳しい検証(`settings:update` の引数)。知らないキー・型の違い・比の範囲外・上の段の左の種類が `view3d` でない・`view3d` が他の位置にある・`map` が 2 つ以上なら null。
-- `fixCenterLayout(l)`: `top.left.kind` を `view3d` にし、他の位置の `view3d` を `elevation` にし、`PANE_SLOTS` の順で 2 つ目以降の `map` を `elevation` にする。
+- `fixCenterLayout(l)`: 上の段の左の種類を `view3d` にし、他の位置の `view3d` を `elevation` にし、`PANE_SLOTS` の順で 2 つ目以降の `map` を `elevation` にする。
 - `paneAt(l, slot)`: その位置の `PaneSetting`。`visibleSlots(l)`: 出ている位置(上の段の左は常に、上の右は上の段を分けているとき、下の左は上下に分けているとき、下の右は上下に分けて下の段も分けているとき)。`isPrimary(slot)` は `slot === 'top-left'`。
 - `paneChoices(slot)`: `top-left` は `['view3d']`、他は `['map', 'elevation']`。
 - `setPaneKind(l, slot, kind)`: 選べない種類なら l をそのまま返す。`map` を選ぶと他の位置の `map` を `elevation` にする(向きは保つ)。`setPaneFacing(l, slot, facing)`。
@@ -179,3 +181,22 @@ export interface SubView {
 | §58.8 | §58.9・§58.10 |
 | §58.9 | §58.2・§58.4・§58.12 |
 | §58.10 | §58.12 |
+| §58.13 | §58.15 |
+
+### 58.15. 立面のペインのクロップ
+
+- 保存(`src/shared/crop.ts`・`bridge-api.ts`・`settings-store.ts`): `PaneCropRow = { instanceId; siteId; pane: PaneSlot; box: CropBox }`、`AppSettings.paneCrops: readonly PaneCropRow[]`、`SettingsPatch.paneCrop?: { instanceId; siteId; pane; box: CropBox | null }`。`readPaneCropRows(v, instanceIds)`(形・範囲の合わない行と知らない位置・インスタンスの行を捨て、同じ組は後ろを残し、後ろの 500 行)、`parsePaneCropPatch(v)`、`applyPaneCropPatch(rows, patch)`(同じ組を除いて末尾へ。box が null なら消すだけ)、`findPaneCrop(rows, instanceId, siteId, pane)`。インスタンスの削除で行を消すのは `crops` と同じ。
+- レイアウト(`center-layout.ts`): `readCenterLayout` は `crop` が `PANE_CROPS` に無ければ fallback の値(既定は `linked`)、`parseCenterLayout` は欠けた・知らない `crop` を拒む。`setPaneCrop(l, slot, crop)` を足す(プライマリビューの位置は替えない)。
+- `CropService`: `paneBoxes: Signal<ReadonlyMap<PaneSlot, CropBox>>`(開いたサイトの `paneCrops` を `follow` で読む)、`paneBox(slot)`、`setPaneBox(slot, box, done)`(done のときだけ `paneCrop` を保存)、`ensurePaneBox(slot, fallback: () => CropBox | null)`(無ければ primary の箱か fallback の箱を置いて保存)。
+- `CloudView.pushCrop(box: CropBox | null)`・`popCrop()`: 共有の `uCrop` と載っているノードの `uCropMatrix` を box に替え、`popCrop` で元の箱へ戻す(元と同じ参照なら何もしない)。選び直しの箱(`#cropOriented`)は替えない。
+- LOD: `LodCamera.crop?: OrientedBox | null`(undefined はクロップの箱の引数を使う)。`LodSelector.select` は候補ごとにカメラのクロップの箱で判定し、どのカメラでも「視野に入りかつ箱と交わる」でなければ選ばない(子も探さない)。
+- `CropLayerState.edgeColor?: string`(無ければ黄)。線だけを描くときは `handles: []`。
+- `ElevationPane`:
+  - `crop` が `own` のとき、ペインの `CropController`(deps: `view.setCrop` はペインの写しを替えるだけ、`layer` はペインの `CropLayer`(ペインの three のカメラ)、`camera()` は立面のカメラを `CloudCamera`(位置 = 画面の中央の点、yaw は向き(北 90・東 0・南 −90・西 180)、pitch 0、`orthoHeight` = 見せる高さ)、`size()` はペインの CSS px、`changed` は `CropService.setPaneBox`)を持つ。`setEditable` は `CropService.edit()` を写す(プライマリビューがクロップしていなくても効く)。
+  - `own` に替わったら `ensurePaneBox(slot, …)`(fallback は §58.13 のペインの見ている中心の `cropBoxAt`)。
+  - 押下: 左ボタンで `CropController.down` が真ならドラッグは箱、偽なら平行移動。`pointermove` の間のホバーは `hover`。Escape は `key('Escape')`。
+  - 描く: 副ペインの `before` で `CloudView.withCrop` 相当で `pushCrop`(`linked` は今の箱のまま、`own` はペインの箱、`off` は null)、`after` で `popCrop`。`only` に点群の根・ペインの取っ手の層・線だけの層を入れる(層は描く間だけ出す)。
+  - 線だけの層: `off` のとき、プライマリビューの箱(黄)と、他の `own` のペインの箱(水色 `#7fd3ff`)。
+  - LOD の口の `crop`: `linked` は undefined、`own` はペインの箱の `cropOriented`、`off` は null。
+- プライマリビューの線だけの層(`Viewport`): `CropService.box()` が null の間、`own` のペインの箱ごとに `CropLayer` を作って水色の線だけを描く(立面の副ペインの描画では隠れる)。
+- 試験の口: `elevation()` の各要素に `crop`(設定)・`box`(切り取りに当てている箱か null)・`handles`(取っ手の id と画面の位置)・`outlines`(線だけで描いている箱の数)を足す。`crop()`(口 C)に `paneOutlines`(プライマリビューで線だけで描いている箱の数)を足す。

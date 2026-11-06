@@ -262,3 +262,94 @@ cases:
     implemented: false
     input: "原文の文字列と ja / en の辞書"
     expected: "pane-menu-・pane-menu-kind-・pane-menu-split-row・pane-menu-unsplit-center・layout-splitter-center・elevation-canvas が現れ、floor-map-close と floor-map-open が現れない。layout の鍵が ja / en の両方にある"
+
+  - id: UT-6520
+    type: blackbox
+    title: "readCenterLayout は crop が欠けた・知らない値なら fallback の値(既定 linked)、parseCenterLayout は欠けた・知らない crop を拒み、setPaneCrop はプライマリビューの位置を替えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/center-layout.ts の readCenterLayout・parseCenterLayout・setPaneCrop"
+    design_ref: "detailed-design.md §58.15"
+    spec_file: site-vantage/test/shared/center-layout.test.ts
+    implemented: false
+    input: "crop の無いペイン・crop が other のペイン、bottom-right に own・top-left に off"
+    expected: "読みは linked、検証は null。bottom-right が own になり、top-left は元のまま(同じ参照)"
+
+  - id: UT-6521
+    type: blackbox
+    title: "readPaneCropRows・parsePaneCropPatch・applyPaneCropPatch・findPaneCrop は位置ごとの箱を読み・確かめ・置き換え・引く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/crop.ts の readPaneCropRows・parsePaneCropPatch・applyPaneCropPatch・findPaneCrop"
+    design_ref: "detailed-design.md §58.15"
+    spec_file: site-vantage/test/shared/crop.test.ts
+    implemented: false
+    input: "知らない位置・知らないインスタンス・同じ組が 2 行の列、正しい変更と位置の無い変更、2 つの位置への書きと片方の消し"
+    expected: "知らない行を捨てて同じ組は後ろを残す。位置の無い変更は null。書いた 2 つの位置を別々に引け、消した位置は null"
+
+  - id: UT-6522
+    type: blackbox
+    title: "settings:update の paneCrop を受けて paneCrops に保存し、読み直しても同じで、インスタンスの削除で消える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts の normalizeSettings・SettingsStore.patch・forgetInstances 相当"
+    design_ref: "detailed-design.md §58.15"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: false
+    input: "bottom-right の箱の変更を保存して開き直し、インスタンスを消す"
+    expected: "開き直しても同じ箱が引け、インスタンスを消すとその行が無い"
+
+  - id: UT-6523
+    type: blackbox
+    title: "CropService は開いたサイトの paneCrops を読み、setPaneBox は done のときだけ保存し、ensurePaneBox は無ければプライマリの箱か fallback を置いて保存する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/crop.service.ts の follow・paneBox・setPaneBox・ensurePaneBox"
+    design_ref: "detailed-design.md §58.15"
+    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    implemented: false
+    input: "保存済みの行を持つ設定で follow、setPaneBox(done 偽・真)、プライマリの箱あり・なしで ensurePaneBox"
+    expected: "保存済みの箱が引ける。done 偽は保存しない、真は paneCrop を 1 回保存。ensurePaneBox はプライマリの箱か fallback の箱を置き、既にあれば何もしない"
+
+  - id: UT-6524
+    type: blackbox
+    title: "CloudView.pushCrop は共有の uCrop と載っているノードの uCropMatrix を替え、popCrop で元の箱へ戻し、選び直しの箱は替えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-view.ts の pushCrop・popCrop"
+    design_ref: "detailed-design.md §58.15"
+    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    implemented: false
+    input: "箱 A を当てたノードのある CloudView で pushCrop(B)・popCrop、pushCrop(null)・popCrop"
+    expected: "push の間は uCrop が真で行列が B の値、null では uCrop が偽、pop の後は A の値に戻り、crop の getter は A のまま"
+
+  - id: UT-6525
+    type: blackbox
+    title: "LodSelector.select はカメラごとのクロップの箱で判定し、どのカメラでも視野に入り箱と交わるノードだけを選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/lod-selector.ts の select"
+    design_ref: "detailed-design.md §58.15"
+    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    implemented: false
+    input: "根と左右の子の木を両方見る 2 つのカメラに、左の子だけを含む箱(カメラ 1)と null(カメラ 2)、片方を undefined にして引数の箱"
+    expected: "箱 null のカメラがあれば両方の子が選ばれ、両方に左だけの箱なら左だけ。undefined は引数の箱を使う"
+
+  - id: UT-6526
+    type: blackbox
+    title: "CropLayer は edgeColor を渡すとその色で辺を描き、無ければ黄"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-layer.ts の update"
+    design_ref: "detailed-design.md §58.15"
+    spec_file: site-vantage/test/renderer/view/crop-layer.test.ts
+    implemented: false
+    input: "handles 空で edgeColor #7fd3ff と無し"
+    expected: "辺の材質の色がそれぞれ #7fd3ff と CROP_EDGE_COLOR"

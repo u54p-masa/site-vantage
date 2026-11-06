@@ -105,3 +105,21 @@ cases:
       - "パノラマの表示に入り、renders が入る前より増える。"
       - "背景と違う画素が 200 以上あり、view.cu・view.cz が撮影位置の右の向きの座標と高さ(±0.01 m)、at が null でない。"
     cleanup: "§2.6"
+
+  - id: FT-3906
+    title: 立面のクロップは連動でプライマリの箱が効き、このビューだけに替えて取っ手で箱を動かすとそのペインだけ変わり、なしではプライマリの箱が線だけで出る
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1376"
+    design_ref: "functional-design.md §58.13"
+    precondition: "接続先: 偽。FT-3900 と同じ。"
+    steps:
+      - "手順 C でプライマリビューのクロップを入れ、口 C の box と、口 E の crop・box を読む。"
+      - "pane-menu-bottom-right を押して pane-menu-crop-own を押す。口 E の box と handles を読み、handles の face:z+ をペインの中で 40 px 上へドラッグする。口 E の box と口 C の box を読む。"
+      - "pane-menu-bottom-right を押して pane-menu-crop-off を押す。口 E の box・outlines・handles を読む。"
+    expected:
+      - "口 E の crop が linked で、box が口 C の box と同じ。"
+      - "own の直後の box が口 C の box と同じで handles が 1 つ以上。ドラッグの後は口 E の box の z の大きさが増え、口 C の box は変わらない。"
+      - "off では口 E の box が null、outlines が 1(プライマリの箱)、handles が空。"
+    cleanup: "§2.6"
