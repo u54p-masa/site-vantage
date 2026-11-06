@@ -1,7 +1,7 @@
-# test-functional.yml の分割パーツ(中央パネルの分割レイアウトとペインの選択。FT-3900〜FT-3909)。
+# test-functional.yml の分割パーツ(中央パネルの分割レイアウトとペインの選択。FT-3900〜FT-3949)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。地図棟と口 V は §2.12、口 D は §2.13。cleanup はすべて §2.6。新しい既定のレイアウトで見るので、子の環境に SITE_VANTAGE_TEST_CENTER_LAYOUT=default を渡す(他の試験は旧来の配置。詳細設計 §58.12)。
-# 口 Y は試験の口 layout()、口 E は elevation()(詳細設計 §58.12)。正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/center-layout.spec.ts。
+# 口 Y は試験の口 layout()、口 P は panes3d()(2026-11-06 の段階 ③ で elevation() から改めた)(詳細設計 §58.12)。正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/center-layout.spec.ts。
 
 cases:
   - id: FT-3900
@@ -13,10 +13,10 @@ cases:
     design_ref: "functional-design.md §58.1、functional-design.md §58.5、functional-design.md §58.9"
     precondition: "接続先: 偽。新しい既定のレイアウトで手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待つ。"
     steps:
-      - "口 Y を読む。layout-pane-top-left・layout-pane-bottom-left・layout-pane-bottom-right の矩形と、view-canvas・floor-map-canvas・elevation-canvas の有無を読む。"
-      - "口 E の renders が 1 以上になるのを待ち、elevation-canvas を撮って背景と違う画素の数を数える。"
+      - "口 Y を読む。layout-pane-top-left・layout-pane-bottom-left・layout-pane-bottom-right の矩形と、view-canvas・floor-map-canvas・pane-3d-canvas の有無を読む。"
+      - "口 P の renders が 1 以上になるのを待ち、pane-3d-canvas を撮って背景と違う画素の数を数える。"
     expected:
-      - "panes が top-left(view3d)・bottom-left(map)・bottom-right(elevation・north)の 3 つで、上の段の高さ ÷(中央パネルの高さ − 5)が 0.6(±0.02)、下の 2 つの幅が等しい(±2 px)。view-canvas が top-left の中にあり、floor-map-canvas と elevation-canvas がある。"
+      - "panes が top-left(view3d)・bottom-left(map)・bottom-right(view3d・north)の 3 つで、上の段の高さ ÷(中央パネルの高さ − 5)が 0.6(±0.02)、下の 2 つの幅が等しい(±2 px)。view-canvas が top-left の中にあり、floor-map-canvas と pane-3d-canvas がある。"
       - "背景と違う画素が 200 以上ある。"
     cleanup: "§2.6"
 
@@ -52,8 +52,8 @@ cases:
       - "pane-menu-top-left を押し、pane-menu-split-row を押す。口 Y を読む。"
     expected:
       - "panes が top-left と bottom-left(map)の 2 つで、bottom-left の幅が中央パネルの幅と同じ(±2 px)。"
-      - "bottom-right(elevation・north)が戻る。"
-      - "top-right(elevation・east)が出て、top-left の幅が狭くなる。"
+      - "bottom-right(view3d・north)が戻る。"
+      - "top-right(view3d・east)が出て、top-left の幅が狭くなる。"
     cleanup: "§2.6"
 
   - id: FT-3903
@@ -65,11 +65,11 @@ cases:
     design_ref: "functional-design.md §58.4、functional-design.md §58.6"
     precondition: "接続先: 偽。FT-3900 と同じ。"
     steps:
-      - "pane-menu-bottom-right を押し、pane-menu-facing-east を押す。口 E の dir と、elevation-canvas の画像を読む。"
+      - "pane-menu-bottom-right を押し、pane-menu-facing-east を押す。口 P の dir と、pane-3d-canvas の画像を読む。"
       - "pane-menu-bottom-right を押し、pane-menu-kind-map を押す。口 Y を読む。"
     expected:
       - "dir が (1, 0, 0) になり、facing が east。画像が北のときの画像と違う(違う画素が 1% 以上)。"
-      - "bottom-right が map、bottom-left が elevation になり、floor-map-canvas が bottom-right の中にある。"
+      - "bottom-right が map、bottom-left が view3d になり、floor-map-canvas が bottom-right の中にある。"
     cleanup: "§2.6"
 
   - id: FT-3904
@@ -81,9 +81,9 @@ cases:
     design_ref: "functional-design.md §58.6、functional-design.md §58.7、functional-design.md §58.8"
     precondition: "接続先: 偽。FT-3900 と同じ。"
     steps:
-      - "口 E の yaw と center を読む。elevation-canvas の中央から下へ 60 px ドラッグし、yaw を読む。"
-      - "右へ 80 px ドラッグし、口 E の yaw・center を読む。中央でホイールを手前へ 1 段(deltaY +300)回し、view.height を読む。"
-      - "floor-map-canvas の印の外をクリックしてプライマリビューの視点を移し、落ち着くのを待つ。口 F の drawn.camera と、口 E の at・rays・center を読む。"
+      - "口 P の yaw と center を読む。pane-3d-canvas の中央から下へ 60 px ドラッグし、yaw を読む。"
+      - "右へ 80 px ドラッグし、口 P の yaw・center を読む。中央でホイールを手前へ 1 段(deltaY +300)回し、view.height を読む。"
+      - "floor-map-canvas の印の外をクリックしてプライマリビューの視点を移し、落ち着くのを待つ。口 F の drawn.camera と、口 P の at・rays・center を読む。"
     expected:
       - "yaw が 90 で、center が地図棟の点群の箱の中心 (56, 64)(水平 ±0.3 m)。縦のドラッグの後も yaw が 90。"
       - "yaw が 90 でなくなり、center が変わらない。view.height が 1.2 倍より大きくなる。"
@@ -99,8 +99,8 @@ cases:
     design_ref: "functional-design.md §58.7、functional-design.md §58.8"
     precondition: "接続先: 偽。FT-3900 と同じ。"
     steps:
-      - "口 E の renders を読み、view-kind-pano を押してパノラマの表示へ入る。口 V(panoView)の position を読む。"
-      - "口 E の renders が増えるのを待ち、elevation-canvas を撮って背景と違う画素を数え、口 E の at と view を読む。"
+      - "口 P の renders を読み、view-kind-pano を押してパノラマの表示へ入る。口 V(panoView)の position を読む。"
+      - "口 P の renders が増えるのを待ち、pane-3d-canvas を撮って背景と違う画素を数え、口 P の at と view を読む。"
     expected:
       - "パノラマの表示に入り、renders が入る前より増える。"
       - "視点の印(強調色と白)を除いて背景と違う画素が 200 以上あり、center が FT-3904 と同じ、at が null でない。"
@@ -115,15 +115,15 @@ cases:
     design_ref: "functional-design.md §58.6、functional-design.md §58.8、functional-design.md §58.13"
     precondition: "接続先: 偽。FT-3900 と同じ。地図の部屋の中(印の外)をクリックして視点を床 + 1.6 m へ移しておく。"
     steps:
-      - "手順 C でプライマリビューのクロップを入れ、口 C の box と、口 E の crop・box・center を読む。"
-      - "口 F の drawn.crop の edge:x+ を floor-map-canvas の上で右へ 40 px ドラッグする。口 C の box と、口 E の center・yaw・view.height を読む。"
-      - "pane-menu-bottom-right を押して pane-menu-crop-own を押す。口 E の box・center と handles を読み、handles の top(箱の矩形の上の辺の取っ手)をペインの中で 40 px 上へドラッグする。口 E の box と口 C の box を読む。"
-      - "pane-menu-bottom-right を押して pane-menu-crop-off を押す。口 E の box・outlines・handles を読む。"
+      - "手順 C でプライマリビューのクロップを入れ、口 C の box と、口 P の crop・box・center を読む。"
+      - "口 F の drawn.crop の edge:x+ を floor-map-canvas の上で右へ 40 px ドラッグする。口 C の box と、口 P の center・yaw・view.height を読む。"
+      - "pane-menu-bottom-right を押して pane-menu-crop-own を押す。口 P の box・center と handles を読み、handles の top(箱の矩形の上の辺の取っ手)をペインの中で 40 px 上へドラッグする。口 P の box と口 C の box を読む。"
+      - "pane-menu-bottom-right を押して pane-menu-crop-off を押す。口 P の box・outlines・handles を読む。"
     expected:
-      - "口 E の crop が linked で、box が口 C の box と同じ、center が口 C の box の中心。"
-      - "口 C の box の中心が動き、離した後に口 E の center がその新しい中心になる。yaw と view.height はドラッグの前と同じ。"
-      - "own の直後の box が口 C の box と同じで center がその中心、handles が 1 つ以上。ドラッグの後は口 E の box の z の大きさが増え、口 C の box は変わらない。"
-      - "off では口 E の box が null、outlines が 1(プライマリの箱)、handles が空。"
+      - "口 P の crop が linked で、box が口 C の box と同じ、center が口 C の box の中心。"
+      - "口 C の box の中心が動き、離した後に口 P の center がその新しい中心になる。yaw と view.height はドラッグの前と同じ。"
+      - "own の直後の box が口 C の box と同じで center がその中心、handles が 1 つ以上。ドラッグの後は口 P の box の z の大きさが増え、口 C の box は変わらない。"
+      - "off では口 P の box が null、outlines が 1(プライマリの箱)、handles が空。"
     cleanup: "§2.6"
 
   - id: FT-3907
@@ -135,8 +135,55 @@ cases:
     design_ref: "functional-design.md §58.6"
     precondition: "接続先: 偽。地図棟の座標を (50050, 60060, 30) へずらした版(panoMapSite の shift)で FT-3900 と同じ。2026-11-06 に本物の kke(RVCテスト２)で立面が真っ黒になった不具合の再現。"
     steps:
-      - "口 E の renders が 1 以上になるのを待ち、elevation-canvas を撮って視点の印を除いて背景と違う画素を数える。"
+      - "口 P の renders が 1 以上になるのを待ち、pane-3d-canvas を撮って視点の印を除いて背景と違う画素を数える。"
       - "view-kind-pano を押してパノラマの表示へ入り、renders が増えるのを待って同じく数える。"
     expected:
       - "どちらも 200 以上。"
     cleanup: "§2.6"
+
+  - id: FT-3908
+    title: 下の右の 3D 表示のペインでパノラマを選ぶと写真が出て、点群へ戻すとドールハウス・透視・ビューの固定の解除が効く
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1377"
+    design_ref: "functional-design.md §58.14"
+    precondition: "接続先: 偽。FT-3900 と同じ。"
+    steps:
+      - "口 P(panes3d())の bottom-right の view と source を読む。pane-bottom-right-view-kind-pano を押し、source と panoId と描いた回数が増えるのを待ち、ペインの canvas を撮る。"
+      - "pane-bottom-right-view-kind-cloud を押す。pane-bottom-right-view-lock-side を押して固定を解き、pane-bottom-right-view-projection を押して透視にし、pane-bottom-right-view-dollhouse-toggle を押す。口 P の view を読む。"
+    expected:
+      - "最初の view が既定(点群・ortho・orbit・dollhouse 偽・viewLock side)。パノラマを押すと source が pano・panoId が null でなく、写真の画素(灰の地 (31, 31, 31) 以外)が 200 以上ある。"
+      - "view が source cloud・viewLock none・projection perspective・dollhouse 真になる。"
+    cleanup: "§2.6"
+
+  - id: FT-3909
+    title: 下の右のペインで 2D マップを選ぶと前の 2D マップのペインが 3D 表示になり、ペインの種類と 3D 表示の選択肢が開き直しても残る
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1377, AC-1379"
+    design_ref: "functional-design.md §58.14"
+    precondition: "接続先: 偽。FT-3900 と同じ。"
+    steps:
+      - "pane-menu-bottom-right を押して pane-menu-kind-map を押す。口 Y を読む。"
+      - "bottom-left の帯の pane-bottom-left-view-kind-pano を押す。アプリを閉じて同じ user-data で起動し直し、口 Y を読む。"
+    expected:
+      - "bottom-right が map、bottom-left が view3d で view が既定。"
+      - "起動し直しても bottom-right が map、bottom-left が view3d で view の source が pano。"
+    cleanup: "§2.6"
+
+  - id: FT-3910
+    title: 3D 表示のペインのクロップが連動の間は、プライマリのクロップを入れたときだけ同じ箱で切り取られ、切ると切り取られない
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1378"
+    design_ref: "functional-design.md §58.13、functional-design.md §58.14"
+    precondition: "接続先: 偽。FT-3900 と同じ。"
+    steps:
+      - "口 P の bottom-right の crop と box を読む。手順 C でプライマリのクロップを入れ、box を読む。view-crop を押してプライマリのクロップを切り、box を読む。"
+    expected:
+      - "crop が linked。入れる前は box が null、入れると口 C の box と同じ、切ると null。"
+    cleanup: "§2.6"
+

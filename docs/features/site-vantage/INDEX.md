@@ -105,7 +105,7 @@
 | | 　8.8. 単体試験の分け方と対応関係 (L269) | 1.4KB | 純関数(cache-key.ts・eviction.ts・dataset-version.ts・hi… |
 | | 　8.9. 既知の制約 (L286) | 0.6KB | 使用量は記録の大きさの合計で、ファイルシステムの端数と索引のファイルを含まないので、ディスクの実際の… |
 | | 　8.10. オフライン (L292) | 13.9KB | 振る舞いの正は機能設計 §7.15。ここには判定・記録・流れの契約と、変わる関数を書く。キャッシュか… |
-| [detailed-design/center-layout.md](detailed-design/center-layout.md) | (全体) | 24.2KB | 機能設計は functional-design.md §58。移植元は無い(bundle-edito… |
+| [detailed-design/center-layout.md](detailed-design/center-layout.md) | (全体) | 28.1KB | 機能設計は functional-design.md §58。移植元は無い(bundle-edito… |
 | | 58. 中央パネルの分割レイアウトとペインの選択 (L3) | 0.2KB |  |
 | | 　58.1. ファイル構成 (L7) | 2.0KB | ファイル | 区分 | 中身 | |
 | | 　58.2. 設定の型(`bridge-api.ts`) (L30) | 1.2KB | export const PANE_KINDS = ['view3d', 'map', 'eleva… |
@@ -121,7 +121,8 @@
 | | 　58.12. 試験の口と試験の設定の種 (L160) | 0.6KB | TestOptions.centerLayout: 'legacy' | 'default' | n… |
 | | 　58.13. 単体試験の対象とカバレッジの除外 (L167) | 0.5KB | 対象: center-layout.ts の全関数、settings-store.ts の cent… |
 | | 　58.14. 対応関係 (L172) | 0.3KB | 機能設計 | 詳細設計 | |
-| | 　58.15. 立面のペインのクロップ (L187) | 4.7KB | 保存(src/shared/crop.ts・bridge-api.ts・settings-store… |
+| | 　58.15. 立面のペインのクロップ (L188) | 4.7KB | 保存(src/shared/crop.ts・bridge-api.ts・settings-store… |
+| | 　58.16. プライマリ以外の 3D 表示のペイン(段階 ③) (L207) | 3.8KB | 型(bridge-api.ts): PANE_KINDS = ['view3d', 'map']。P… |
 | [detailed-design/cloud-settings.md](detailed-design/cloud-settings.md) | (全体) | 15.3KB | 上位は機能設計 §47(functional-design/cloud-settings.md)。移… |
 | | 47. 点群の表示の設定 (L3) | 0.4KB |  |
 | | 　47.1. ファイル構成 (L7) | 2.2KB | ファイル | 変えること | |
@@ -582,21 +583,22 @@
 | | 　7.14. 対応関係 (L365) | 0.7KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　7.15. オフライン (L380) | 9.8KB | IVION に接続できないとき、またはそのインスタンスに IVION のログインが無いとき(ログアウ… |
 | | 　7.16. 既知の制約 (L476) | 1.4KB | オフラインの権限: オフラインでは、IVION で外された権限と変わったデータを見分けられない。この… |
-| [functional-design/center-layout.md](functional-design/center-layout.md) | (全体) | 15.8KB | 要件は requirements.md §3.58(REQ-950〜REQ-957)。詳細設計は d… |
+| [functional-design/center-layout.md](functional-design/center-layout.md) | (全体) | 20.6KB | 要件は requirements.md §3.58(REQ-950〜REQ-959)。詳細設計は d… |
 | | 58. 中央パネルの分割レイアウトとペインの選択 (L3) | 0.2KB |  |
 | | 　58.1. 構成 (L7) | 1.5KB | 中央パネルは上の段と下の段からなり、各段は左のペインと右のペインからなる。ペインの位置は top-l… |
 | | 　58.2. UI イメージ (L14) | 0.1KB | !中央パネルの分割レイアウトの UI イメージ |
 | | 　58.3. 分割と境目 (L18) | 0.8KB | 上下の境目(layout-splitter-center、高さ 5 px)と、段ごとの左右の境目(l… |
 | | 　58.4. ペインのメニュー (L25) | 1.7KB | 各ペインの左上に小さなメニューのボタン(pane-menu-<位置。三本線のアイコン、題はペインの名… |
 | | 　58.5. 3D の描き方 (L36) | 1.5KB | WebGL のコンテキストはこれまでどおりプライマリビューの canvas(view-canvas)… |
-| | 　58.6. 点群の立面のペイン (L45) | 2.2KB | 立面のペイン(elevation-pane)は点群の平行投影の 2D の canvas(elevat… |
-| | 　58.7. プライマリビューの視点の表示 (L55) | 0.7KB | 2D マップ: これまでの扇(位置・向き・水平の画角。§20.5.3)。 |
-| | 　58.8. 連動 (L62) | 1.6KB | 2D マップの階: これまでどおり(§20.5.2)。プライマリビューのカメラの高さで自動に選ぶ。 |
-| | 　58.9. 保存 (L71) | 0.9KB | 設定 center に、上下の分割の有無と比・段ごとの左右の分割の有無と比・4 つの位置の種類と立面… |
-| | 　58.10. 試験の口 (L79) | 0.3KB | layout(): 今のレイアウト(設定 center の形)と、出ているペインの位置・種類・向き・… |
-| | 　58.11. 対応関係 (L84) | 0.2KB | 要件 | 機能設計 | |
-| | 　58.12. 既知の制約 (L97) | 0.4KB | 立面は点群だけを描き、POI・パノラマ・計測・3D モデルを描かない。 |
-| | 　58.13. 立面のペインのクロップ (L103) | 3.0KB | 立面のペインは設定 crop(linked・own・off。既定 linked)を持ち、レイアウトと… |
+| | 　58.6. 点群の立面のペイン (L45) | 2.5KB | 段階 ③(2026-11-06)で立面の種類は廃止し、3D 表示のペインの一つの状態(点群・平行投影… |
+| | 　58.7. プライマリビューの視点の表示 (L57) | 0.7KB | 2D マップ: これまでの扇(位置・向き・水平の画角。§20.5.3)。 |
+| | 　58.8. 連動 (L64) | 1.6KB | 2D マップの階: これまでどおり(§20.5.2)。プライマリビューのカメラの高さで自動に選ぶ。 |
+| | 　58.9. 保存 (L73) | 0.9KB | 設定 center に、上下の分割の有無と比・段ごとの左右の分割の有無と比・4 つの位置の種類と立面… |
+| | 　58.10. 試験の口 (L81) | 0.3KB | layout(): 今のレイアウト(設定 center の形)と、出ているペインの位置・種類・向き・… |
+| | 　58.11. 対応関係 (L86) | 0.3KB | 要件 | 機能設計 | |
+| | 　58.12. 既知の制約 (L101) | 0.4KB | 立面は点群だけを描き、POI・パノラマ・計測・3D モデルを描かない。 |
+| | 　58.13. 立面のペインのクロップ (L107) | 3.0KB | 立面のペインは設定 crop(linked・own・off。既定 linked)を持ち、レイアウトと… |
+| | 　58.14. プライマリ以外の 3D 表示のペイン(段階 ③) (L120) | 4.4KB | 要件は REQ-958・REQ-959(2026-11-06 ユーザー指示)。§58.1・§58.4… |
 | [functional-design/cloud-settings.md](functional-design/cloud-settings.md) | (全体) | 11.1KB | 要件 §3.47(REQ-840〜REQ-846)・§4.47・§5.47(AC-1280〜AC-1… |
 | | 47. 点群の表示の設定 (L3) | 0.5KB |  |
 | | 　47.1. bundle-editor の項目と点群の属性 (L9) | 3.2KB | bundle-editor の cloud-settings.service.ts と上端の行の歯車… |
@@ -966,11 +968,11 @@
 | | 　4.49. ダウンロードの非機能要件 (L41) | 0.4KB | 取得は今の PIN と同じ順番の列で 1 件ずつ行い、表示の読み込みを先に通す(§4.7 と同じ)。… |
 | | 　5.49. ダウンロードの受入基準 (L47) | 1.3KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.49. ダウンロードの制約・前提 (L58) | 0.3KB | ダウンロードは PIN そのもので、上限・容量の確認・差分の確認・オフラインで開けるかの判定(§3.… |
-| [requirements/center-layout.md](requirements/center-layout.md) | (全体) | 11.1KB | 利用者は、中央パネルを上下に分け、上下それぞれを左右に分け、分けた区画(ペイン)ごとに何を表示するか… |
-| | 　3.58. 中央パネルの分割レイアウトとペインの選択 (L3) | 7.5KB |  |
-| | 　4.58. 中央パネルの分割レイアウトとペインの選択の非機能要件 (L72) | 0.5KB | 境目のドラッグとメニューの操作は、次の描画でペインの大きさと中身が替わること。 |
-| | 　5.58. 中央パネルの分割レイアウトとペインの選択の受入基準 (L78) | 2.0KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.58. 中央パネルの分割レイアウトとペインの選択の制約・前提 (L90) | 0.5KB | 本書の範囲は段階 ① と ②(分割・保存・2D マップと立面のペイン・視点の印と連動)。点群の平面の… |
+| [requirements/center-layout.md](requirements/center-layout.md) | (全体) | 13.8KB | 利用者は、中央パネルを上下に分け、上下それぞれを左右に分け、分けた区画(ペイン)ごとに何を表示するか… |
+| | 　3.58. 中央パネルの分割レイアウトとペインの選択 (L3) | 9.4KB |  |
+| | 　4.58. 中央パネルの分割レイアウトとペインの選択の非機能要件 (L86) | 0.5KB | 境目のドラッグとメニューの操作は、次の描画でペインの大きさと中身が替わること。 |
+| | 　5.58. 中央パネルの分割レイアウトとペインの選択の受入基準 (L92) | 2.8KB | ID | 基準 | 対応する総合試験 | |
+| | 　6.58. 中央パネルの分割レイアウトとペインの選択の制約・前提 (L107) | 0.5KB | 本書の範囲は段階 ① と ②(分割・保存・2D マップと立面のペイン・視点の印と連動)。点群の平面の… |
 | [requirements/cloud-settings.md](requirements/cloud-settings.md) | (全体) | 4.5KB | 利用者は、右パネルの区画「表示」で、bundle-editor の点群表示の表示設定と同じ項目(点の… |
 | | 　3.47. 点群の表示の設定 (L3) | 1.9KB |  |
 | | 　4.47. 点群の表示の設定の非機能要件 (L17) | 0.4KB | 描画: 点の色・点の透明度・エッジの強調の切り替えは点の配列を作り直さず、次の描画で効く。表示クオリ… |
@@ -1178,7 +1180,7 @@
 | [test-functional/cache-download.yml](test-functional/cache-download.yml) | 定義 | 4 | FT-3100 〜 FT-3103 |
 | [test-functional/cache-offline.yml](test-functional/cache-offline.yml) | 定義 | 14 | FT-240 〜 FT-253 |
 | [test-functional/cache.yml](test-functional/cache.yml) | 定義 | 17 | FT-200 〜 FT-216 |
-| [test-functional/center-layout.yml](test-functional/center-layout.yml) | 定義 | 8 | FT-3900 〜 FT-3907 |
+| [test-functional/center-layout.yml](test-functional/center-layout.yml) | 定義 | 11 | FT-3900 〜 FT-3910 |
 | [test-functional/cloud-settings.yml](test-functional/cloud-settings.yml) | 定義 | 5 | FT-3000 〜 FT-3004 |
 | [test-functional/crop-view.yml](test-functional/crop-view.yml) | 定義 | 4 | FT-2900 〜 FT-2903 |
 | [test-functional/crop.yml](test-functional/crop.yml) | 定義 | 29 | FT-400 〜 FT-428 |
@@ -1247,7 +1249,7 @@
 | [test-unit/cache-offline.yml](test-unit/cache-offline.yml) | 定義 | 40 | UT-490 〜 UT-W217 |
 | [test-unit/cache-pin.yml](test-unit/cache-pin.yml) | 定義 | 30 | UT-470 〜 UT-W213 |
 | [test-unit/cache.yml](test-unit/cache.yml) | 定義 | 36 | UT-400 〜 UT-W207 |
-| [test-unit/center-layout.yml](test-unit/center-layout.yml) | 定義 | 29 | UT-6500 〜 UT-6528 |
+| [test-unit/center-layout.yml](test-unit/center-layout.yml) | 定義 | 38 | UT-6500 〜 UT-6537 |
 | [test-unit/cloud-settings.yml](test-unit/cloud-settings.yml) | 定義 | 17 | UT-5900 〜 UT-5916 |
 | [test-unit/crop-orient.yml](test-unit/crop-orient.yml) | 定義 | 15 | UT-5700 〜 UT-5730 |
 | [test-unit/crop-view.yml](test-unit/crop-view.yml) | 定義 | 34 | UT-830 〜 UT-883 |

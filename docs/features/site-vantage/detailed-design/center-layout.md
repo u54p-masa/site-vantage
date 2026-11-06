@@ -183,6 +183,7 @@ export interface SubView {
 | §58.9 | §58.2・§58.4・§58.12 |
 | §58.10 | §58.12 |
 | §58.13 | §58.15 |
+| §58.14 | §58.16 |
 
 ### 58.15. 立面のペインのクロップ
 
@@ -202,3 +203,12 @@ export interface SubView {
   - LOD の口の `crop`: `linked` は undefined、`own` はペインの箱の `cropOriented`、`off` は null。
 - プライマリビューの線だけの層(`Viewport`): `CropService.box()` が null の間、`own` のペインの箱ごとに `CropLayer` を作って水色の線だけを描く(立面の副ペインの描画では隠れる)。
 - 試験の口: `elevation()` の各要素に `crop`(設定)・`box`(切り取りに当てている箱か null)・`handles`(取っ手の id と画面の位置)・`outlines`(線だけで描いている箱の数)を足す。`layout()` に `paneOutlines`(プライマリビューで線だけで描いている箱の数)と各ペインの `crop` を足す。
+
+### 58.16. プライマリ以外の 3D 表示のペイン(段階 ③)
+
+- 型(`bridge-api.ts`): `PANE_KINDS = ['view3d', 'map']`。`PaneView3dSetting = { source: 'cloud' | 'pano'; projection: CloudProjection; nav: 'firstPerson' | 'orbit'; dollhouse: boolean; viewLock: ViewLock }`、`PaneSetting = { kind; facing; crop; view: PaneView3dSetting }`。`DEFAULT_PANE_VIEW = { source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side' }`。
+- `center-layout.ts`: `readCenterLayout` は `kind` が `elevation` なら `view3d` と `DEFAULT_PANE_VIEW` へ、`view` の欠けた・不正な項目は既定へ。`parseCenterLayout` は `view` を厳しく確かめる(`elevation` は拒む)。`fixCenterLayout` は 2 つ目以降の `map` を `view3d`(`DEFAULT_PANE_VIEW`)にする。`setPaneKind(l, slot, 'map')` は他の `map` を `view3d`(`DEFAULT_PANE_VIEW`)に、`setPaneView(l, slot, patch)` を足す(プライマリの位置は替えない)。`elevationSlots` は `view3dSlots`(プライマリ以外の出ている `view3d`)に改める。
+- `PaneView`(`src/renderer/view/pane-view.ts`。WebGL を持たない): 透視のカメラと平行投影のカメラ、`CloudNavigator`(deps はペインの大きさ・`active` は点群の表示の間・平行移動とホイールの量はサイトの箱から・`projected` で平行投影のカメラへ写す)を持つ。口: `setState(view: PaneView3dSetting, facing)`(投影・カメラの種類・ビューの固定を当てる。視点が無ければ `fit()` で置く)、`setLockCenter(center)`(サイドの固定の中心。距離・方位・仰角を保って注視点だけ移す)、`fit()`(サイトの箱を収める。固定の間は固定の向きのまま)、`orient(button)`(`cloud-preset.ts` の純関数。中心は効いている箱の中心かサイトの箱の中心)、`activeCamera`、`lodView(height, crop)`、`cloudCamera`。パノラマの表示: `openPano(pano, image)`(`PanoSphere` を撮影位置に置き、カメラを撮影位置へ。ナビゲータを止める)、`look(dx, dy, width)`(`cloud-camera.ts` の `look`)、`zoomFov(deltaY)`、`closePano()`(撮影位置の一人称から点群へ戻る)。
+- 部品 `Pane3d`(`src/renderer/app/pane-3d.ts`。`elevation-pane.ts` を置き換える): 入力 `slot`・`setting: PaneSetting`・`host`。ナビゲータをペインの canvas に付け、副ペイン(`addSubView`)と LOD の口を足す。`only` は点群の表示なら点群の根、パノラマの表示ならペインの球、とクロップの線と取っ手の層。`before` は `uViewportHeight`・`uPixelRatio`・`uDollhouse`(ペインの入切)・クロップの差し替え(`linked` は何もしない = プライマリの入切と箱のまま、`own` はペインの箱、`off` は null)。サイドの固定の中心は描くたびと選び直しのたびに §58.13 の規則で求めて `setLockCenter`(箱のドラッグの間は前の中心)。帯の操作は `setPaneView` で保存し、`PaneView.setState` へ写す。パノラマは `PanoViewService.panos()` から `nearestPano` で選び、`bridge.viewerPanoImage`(粗い → 細かい)で写真を読む。視点の印は `projectToScreen`(ペインの `cloudCamera`)で写した位置と、視線・水平の画角の両端の向きを 60 px 延ばした線。
+- 帯の部品 `ViewToolbar`(`src/renderer/app/view-toolbar.ts`): プライマリと同じ SVG のアイコン・`OrientIcon`・`ViewLockIcon`・同じクラスを使い、入力に状態、出力に操作を持つ。testid はプライマリと同じ名前の前に `pane-<位置>-` を付ける(例 `pane-bottom-right-view-kind-pano`)。プライマリの帯は今の viewport.ts のまま(既存の原文の試験を保つため。共通化は後の段階)。
+- 試験の口: `elevation()` を `panes3d()` に改め、各要素に `view`(PaneView3dSetting)・`source`・`panoId`(開いているパノラマ)・`camera`(ペインの CloudCamera)を足す。
