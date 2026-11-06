@@ -136,6 +136,7 @@ stateDiagram-v2
 
 - MM の `CadSceneService`(1 つのサービスに状態・three・IPC・ダイアログが同居)を分けるのは、three を知らない純関数と signal を単体試験で試し、描画の部分だけをカバレッジから外せるためである。
 - 3D 表示のモデルの変形は `Model3dLayer` の外側の行列が正で、`Model3dSceneService` は確定(ギズモを離す・数値の入力・再配置)のたびに値を写し、未保存の印を付ける。描き直しは 1 操作 1 回(MM model3d-cad 詳細設計 §5.22 と同じ)。
+- ギズモと選択の表示は描く前の同期(`Model3dController.beforeRender`)で決まるため、それらを変える口(`select`・`setLocked`・`setMode`・`setSpace`・`setReference`・`setVisible`・`setLook`・`commit` など)は状態を変えた後に描き直しを 1 回頼む(カメラを動かさなくても次の描画で出る)。
 - サイトの世代は `SiteService` の `handle` で、`PlacementCatalogService` と `ModelLoadService` は `handle` の違う応答を捨てる。
 
 #### 14.8.2. 画面の部品

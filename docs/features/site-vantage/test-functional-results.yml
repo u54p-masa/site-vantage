@@ -10,15 +10,15 @@ meta:
   last_run:
     date: '2026-11-06'
     by: functional-test-runner(Claude Opus 5.5)
-    task: ../../tasks/doing/20261106-site-vantage-model-physics-lite.md   # 実施したタスク(記録欄に詳細)
-    environment: "対象は FT-4700〜FT-4705(3D モデルの簡易物理)だけ。ローカルの devcontainer。site-vantage を node scripts/build.ts --production --test-hooks でビルドし(コミット 97c222a23 の作業ツリー。簡易物理は未コミット)、xvfb-run の下で Playwright の _electron で起動(手順 L、e2e/model-physics.spec.ts、起動は bash e2e/run-ft.sh e2e/model-physics.spec.ts)。接続先は偽 IVION のドールハウス棟(ID 150、extraSites)と Alpha 現場。言語は ja に替えて判定。同じ spec を 2 回流して 2 回とも同じ値で pass。"
-    renderer: "Electron: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(仕様 §2.1 の起動引数による)。ホストの check-gpu.sh は ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 2060), OpenGL ES 3.1)(2026-11-06 実測)。判定は口の数値が主で、赤の上掛け・橙の接触点だけ画素で数えた → common_causes[0]。"
+    task: ../../tasks/doing/20261106-site-vantage-gizmo-redraw.md   # 実施したタスク(記録欄に詳細)
+    environment: "対象は FT-4700〜FT-4705(3D モデルの簡易物理。e2e/model-physics.spec.ts を 1 本の test で順に流す)だけ。ローカルの devcontainer。コミット e1ce17298 の作業ツリー(model3d-scene.service.ts の select・setLocked・setMode・setSpace・setReference に描き直しを足した未コミットの修正入り)を node scripts/build.ts --production --test-hooks でビルドし、xvfb-run の下で Playwright の _electron で起動(bash e2e/run-ft.sh e2e/model-physics.spec.ts)。spec の readyGizmo からホイールで描き直させる回避を外した。接続先は偽 IVION のドールハウス棟(ID 150)と Alpha 現場。修正前の確認として HEAD を一時の worktree でビルドして同じ spec を流し、FT-4704 の readyGizmo で gizmoHandles 0 のまま落ちることを確かめた(証跡 temp/site-vantage-ft-shots/model-physics-prefix-20261106/gizmo-missing.png)。"
+    renderer: "Electron: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(2026-11-06 の実行ログで実測。仕様 §2.1 の起動引数による)。ギズモの有無は口の gizmoHandles の数で判定し、赤の上掛け・橙の接触点だけ画素で数えた → common_causes[0]。"
     summary: {pass: 6, fail: 0, blocked: 0, untested: 0}
-    not_executed: "今回の対象は FT-4700〜FT-4705 の 6 件だけ(オーケストレータの指定)。他のケースの結果は触っていない(前回までの値のまま)。対象の中で対象外・blocked にしたものは無し。"
+    not_executed: "今回の対象は FT-4700〜FT-4705 の 6 件だけ(タスク 20261106-site-vantage-gizmo-redraw の影響範囲、オーケストレータの指定)。結果を書き直したのは FT-4704・FT-4705(他の 4 件は pass のまま判定が変わらず、前回の値のまま)。他のケースには触っていない。対象の中で blocked にしたものは無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
-      - "3D モデルの区画でロックを外す・行を選び直す・移動 / 回転のモードを替えるだけでは 3D 表示が描き直されず、ギズモ(口 model3d() の gizmoHandles も描く前の同期で決まる)が次の描画まで出ない(model3d-scene.service.ts の setLocked は描き直しを頼まない。簡易物理とは別の既存の振る舞い。2026-11-06 の FT-4704 で確認)。E2E は canvas の上でホイールを 1 刻み戻して描き直させてから掴む。"
+      - "3D モデルの区画でロックを外す・行を選び直す・移動 / 回転のモードを替えるだけでは 3D 表示が描き直されず、ギズモ(口 model3d() の gizmoHandles も描く前の同期で決まる)が次の描画まで出ない(model3d-scene.service.ts の setLocked は描き直しを頼まない。簡易物理とは別の既存の振る舞い。2026-11-06 の FT-4704 で確認)。E2E は canvas の上でホイールを 1 刻み戻して描き直させてから掴む。修正済み(タスク 20261106-site-vantage-gizmo-redraw)。"
 
 results:
   FT-71: {status: untested}
@@ -478,8 +478,8 @@ results:
   FT-4704:
     status: pass
     date: '2026-11-06'
-    note: "e2e/model-physics.spec.ts で pass。face:x+ を 8 割まで動かして離す前は「索引: 箱が変わりました(古い箱で判定中)」、離すと構築済み n1 = 64,616 < n0、B1 は中心 x 54.8・辺 x 9.6(y・z の辺と中心は B0 と同じ)、Xe = 59.6。box-a を X の軸のハンドルで (Xe + 2) へ引くと右端 59.800(Xe + 0.2 以下・Xe + 0.15 以上)で止まり「索引の範囲の縁で止めました」(edge)、y・z は不変。"
+    note: "e2e/model-physics.spec.ts で pass(ホイールで描き直させる回避を外して再実行。修正前の HEAD では readyGizmo で gizmoHandles 0 のまま落ちることを確認済み → common_causes[2])。face:x+ を 8 割まで動かして離す前は「索引: 箱が変わりました(古い箱で判定中)」、離すと n1 = 64,616 < n0、B1 は中心 x 54.8・辺 x 9.6(y・z は B0 と同じ)、Xe = 59.6。ロック解除と移動のモード直後にハンドル 4 個、X の軸で (Xe + 2) へ引くと右端 59.800 で止まり edge、y・z は不変。"
   FT-4705:
     status: pass
     date: '2026-11-06'
-    note: "e2e/model-physics.spec.ts で pass。Y の軸は手前の −y の矢印を掴んで (xa, 70) へ(+y の矢印は画面で Z と重なり Z を掴む)。離す前は data-kind hit・data-contacts 64、box-a の中央の赤寄りの画素 60 %・橙の点 182 画素(証跡 ft4705-wall-hit.png)。離すと奥の端 67.980(67.93〜67.98)、x・z 不変。XY の面のハンドルで斜めに引くと y は Yw のまま x が 59.30 → 56.28(3.02 m 減)、z 不変。"
+    note: "e2e/model-physics.spec.ts で pass(ホイールの回避なしでギズモのハンドル 4 個が出た → common_causes[2])。Y の軸は手前の −y の矢印を掴んで (xa, 70) へ。離す前は data-kind hit・data-contacts 64、box-a の中央の赤寄りの画素 60 %・橙の点 182 画素(証跡 ft4705-wall-hit.png)。離すと奥の端 67.980(67.93〜67.98)、x・z 不変。XY の面のハンドルで斜めに引くと y は Yw のまま x が 59.30 → 56.28(3.02 m 減)、z 不変。"

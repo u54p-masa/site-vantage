@@ -189,7 +189,9 @@ export class Model3dSceneService {
 
   /** 参照アイテムを選び直す(一覧の行の印)。ロックを外した行だけを受け、同じ行を押しても外さない(MM model3d-cad 機能設計 §2.11.4)。 */
   setReference(id: string): void {
-    if (this.#unlockSeq.has(id)) this.simultaneousRef.set(id);
+    if (!this.#unlockSeq.has(id)) return;
+    this.simultaneousRef.set(id);
+    this.#render();
   }
 
   /**
@@ -230,8 +232,10 @@ export class Model3dSceneService {
     if (changed) this.#render();
   }
 
+  /** 選択・ロック・操作モード・座標系・参照アイテムはギズモと選択の表示を変える。それらは描く前の同期で決まるので、変えたら描き直しを 1 回頼む(詳細設計 §14.8.1)。 */
   select(id: string | null): void {
     this.selectedId.set(id);
+    this.#render();
   }
 
   setChecked(ids: Iterable<string>): void {
@@ -253,6 +257,7 @@ export class Model3dSceneService {
 
   setLocked(id: string, locked: boolean): void {
     this.patchRow(id, { locked });
+    this.#render();
   }
 
   setLook(id: string, look: Partial<Pick<SceneRow, 'edges' | 'transparent' | 'boundingBox'>>): void {
@@ -266,10 +271,12 @@ export class Model3dSceneService {
 
   setMode(mode: OperationMode): void {
     this.mode.set(mode);
+    this.#render();
   }
 
   setSpace(space: CoordinateSpace): void {
     this.space.set(space);
+    this.#render();
   }
 
   /** 行を競合の下書きにする(変形と中身を残し、シーンから外した状態にする)。 */

@@ -32,6 +32,36 @@ describe('model3d-scene.service', () => {
     expect(transformBlocked(s.row('a')!, s.busyTargets())).toBe(true);
   });
 
+  it('UT-1405 ロック解除・選び直し・操作モード・座標系の切り替え・参照アイテムの選び直しはそれぞれ描き直しを 1 回頼む', () => {
+    const s = new Model3dSceneService();
+    s.setRows([{ ...rowFromRecord(record('a')), visible: true }, { ...rowFromRecord(record('b')), visible: true }]);
+    s.select('a');
+    const render = vi.fn();
+    s.setRenderListener(render);
+    // ロックを外す(カメラは動かさない)。
+    s.setLocked('a', false);
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(s.row('a')!.locked).toBe(false);
+    // 一覧で別の行を選び直す。
+    s.select('b');
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(s.selectedId()).toBe('b');
+    // 移動 → 回転へ替える。
+    s.setMode('rotate');
+    expect(render).toHaveBeenCalledTimes(3);
+    expect(s.mode()).toBe('rotate');
+    // 座標系を替える。
+    s.setSpace('site');
+    expect(render).toHaveBeenCalledTimes(4);
+    expect(s.space()).toBe('site');
+    // 参照アイテムを選び直す(ロックを外した a・b のうち b)。
+    s.setLocked('b', false);
+    expect(render).toHaveBeenCalledTimes(5);
+    s.setReference('b');
+    expect(render).toHaveBeenCalledTimes(6);
+    expect(s.simultaneousRef()).toBe('b');
+  });
+
   it('競合の下書きは変形を受けず、discardAll で記録の無いものは消え、あるものは記録へ戻る', () => {
     const s = new Model3dSceneService();
     s.setRows([rowFromRecord(record('a')), rowFromRecord(record('b'))]);

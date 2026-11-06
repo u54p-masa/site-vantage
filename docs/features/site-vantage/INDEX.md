@@ -325,16 +325,16 @@
 | | 　65.17. 既知の制約 (L323) | 1.2KB | 置いた直後に落とした位置は、未保存の変形として残る(配置の記録はダイアログの位置で先に保存される)。… |
 | | 　65.18. 対応関係 (L333) | 1.1KB | 機能設計 | 本章 | 単体試験 | |
 | | 　65.19. 単体試験の分け方 (L350) | 1.2KB | shared/model-physics.ts・occupancy-index.ts・index-b… |
-| [detailed-design/model3d-2.md](detailed-design/model3d-2.md) | (全体) | 45.8KB | model-loader.ts の入口は「拡張子とバイト列と取り消しの signal」を受け、{ro… |
+| [detailed-design/model3d-2.md](detailed-design/model3d-2.md) | (全体) | 46.1KB | model-loader.ts の入口は「拡張子とバイト列と取り消しの signal」を受け、{ro… |
 | | 　14.5. ローダの移植の形 (L3) | 4.9KB |  |
 | | 　14.6. 重畳と拾う口 (L37) | 4.7KB | Model3dLayer は ViewEngine.scene に 1 つの Group(名前 sv… |
 | | 　14.7. 入力の調停の状態機械 (L82) | 5.4KB | CloudNavigator の持ち手の口(計測の詳細設計 §13.9.2 の pointerCla… |
-| | 　14.8. サービスと画面の部品 (L122) | 15.4KB | 持ち主 | 持つもの | 持たないもの | |
-| | 　14.9. 失敗時の戻し (L233) | 5.0KB | 書き込みの操作は Model3dStorageService.run(kind, steps) で行… |
-| | 　14.10. 試験の読み取りの口 (L279) | 2.8KB | 本体 §3.4 の 3 つの条件がそろうときだけ置く。 |
-| | 　14.11. 単体試験の対象とカバレッジの除外 (L297) | 4.1KB | 単体試験しやすい分け方: 保存先は fs を実際の一時フォルダで使い、three を使う部品は We… |
-| | 　14.12. 対応関係 (L335) | 1.6KB | 単体試験のケースは単体試験仕様のパーツ test-unit/model3d.yml の design… |
-| | 　14.13. 既知の制約 (L356) | 1.3KB | 計測との共有: pick.ts・CloudView.drawnNodes・持ち手の口は計測と共有する… |
+| | 　14.8. サービスと画面の部品 (L122) | 15.8KB | 持ち主 | 持つもの | 持たないもの | |
+| | 　14.9. 失敗時の戻し (L234) | 5.0KB | 書き込みの操作は Model3dStorageService.run(kind, steps) で行… |
+| | 　14.10. 試験の読み取りの口 (L280) | 2.8KB | 本体 §3.4 の 3 つの条件がそろうときだけ置く。 |
+| | 　14.11. 単体試験の対象とカバレッジの除外 (L298) | 4.1KB | 単体試験しやすい分け方: 保存先は fs を実際の一時フォルダで使い、three を使う部品は We… |
+| | 　14.12. 対応関係 (L336) | 1.6KB | 単体試験のケースは単体試験仕様のパーツ test-unit/model3d.yml の design… |
+| | 　14.13. 既知の制約 (L357) | 1.3KB | 計測との共有: pick.ts・CloudView.drawnNodes・持ち手の口は計測と共有する… |
 | [detailed-design/model3d-3.md](detailed-design/model3d-3.md) | (全体) | 22.8KB | 機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。 |
 | | 　14.14. mmview2 の見た目と振る舞いの写し (L3) | 22.5KB |  |
 | [detailed-design/model3d-floating.md](detailed-design/model3d-floating.md) | (全体) | 6.3KB | 機能設計は functional-design.md §64。移植元は mmview2 の righ… |
@@ -1291,7 +1291,7 @@
 | | 　6.2. 実装の前提 (L367) | 1.6KB | 置き場はリポジトリ直下の site-vantage/、構成は Electron + Angular … |
 | | 　6.3. 既知の制約 (L380) | 1.3KB | IVION が発行した refresh token を持たないセッション(Cognito の ID … |
 | | 　6.4. 本書で補った値 (L388) | 3.7KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
-| [test-functional.md](test-functional.md) | (全体) | 51.1KB | feature: site-vantage |
+| [test-functional.md](test-functional.md) | (全体) | 51.2KB | feature: site-vantage |
 | | 1. テストケース (L11) | 6.1KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
 | | 2. 前提環境 (L57) | 0.0KB |  |
 | | 　2.1. 起動(手順 L) (L59) | 2.1KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
@@ -1467,7 +1467,7 @@
 | [test-unit/model3d-loader.yml](test-unit/model3d-loader.yml) | 定義 | 19 | UT-1430 〜 UT-W861 |
 | [test-unit/model3d-local-2.yml](test-unit/model3d-local-2.yml) | 定義 | 20 | UT-1259 〜 UT-W821 |
 | [test-unit/model3d-local.yml](test-unit/model3d-local.yml) | 定義 | 22 | UT-1240 〜 UT-W812 |
-| [test-unit/model3d-services.yml](test-unit/model3d-services.yml) | 定義 | 47 | UT-1360 〜 UT-W841 |
+| [test-unit/model3d-services.yml](test-unit/model3d-services.yml) | 定義 | 48 | UT-1360 〜 UT-W841 |
 | [test-unit/model3d-ui.yml](test-unit/model3d-ui.yml) | 定義 | 21 | UT-1570 〜 UT-1590 |
 | [test-unit/package-linux.yml](test-unit/package-linux.yml) | 定義 | 15 | UT-3900 〜 UT-W2900 |
 | [test-unit/pano-fast.yml](test-unit/pano-fast.yml) | 定義 | 18 | UT-5500 〜 UT-5551 |
@@ -1497,5 +1497,5 @@
 | [test-unit/volume-reader.yml](test-unit/volume-reader.yml) | 定義 | 15 | UT-931 〜 UT-995 |
 | [test-unit/volume-store.yml](test-unit/volume-store.yml) | 定義 | 17 | UT-950 〜 UT-996 |
 | [test-unit/volume.yml](test-unit/volume.yml) | 定義 | 37 | UT-900 〜 UT-W504 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1376 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1377 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

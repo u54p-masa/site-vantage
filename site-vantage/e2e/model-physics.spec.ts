@@ -226,13 +226,6 @@ async function readyGizmo(a: AppHandle, title: string): Promise<void> {
   if (row(await probe(a), title).locked) await a.testId('model3d-ops-lock').click();
   await expect.poll(async () => row(await probe(a), title).locked).toBe(false);
   if ((await probe(a)).mode !== 'move') await a.testId('model3d-mode-move').click();
-  // ロックの解除・選択・モードの切り替えでは描き直されず、ギズモ(口の gizmoHandles も描く前の同期で決まる)が次の描画まで出ない
-  // (簡易物理とは別の既存の振る舞い。2026-11-06 の実施で確認)。canvas の下寄りでホイールを 1 刻み戻して描き直させる。
-  const c = (await a.testId('view-canvas').boundingBox())!;
-  await a.page.mouse.move(c.x + c.width / 2, c.y + c.height * 0.8);
-  await a.page.mouse.wheel(0, -1);
-  await a.page.waitForTimeout(200);
-  await a.page.mouse.wheel(0, 1);
   const q = await probe(a);
   console.log(`gizmo: mode=${q.mode} selected=${q.selectedId} rows=${JSON.stringify(q.rows.map((r) => [r.title, r.locked, r.visible, r.loadState]))} handles=${q.gizmoHandles.length}`);
   await a.page.waitForTimeout(500);

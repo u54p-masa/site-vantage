@@ -263,6 +263,19 @@ cases:
     input: "ギズモを離す・数値の入力・再配置の確定を 1 回ずつ行い、未保存の件数を読む。discardAll を呼ぶ。処理中の対象の行を作る"
     expected: "1. 確定ごとに行の値が変わり、未保存が 3 件の操作で 1 行に付く。2. 確定 1 回で描き直しの要求が 1 回。3. discardAll で印が消え、変形が記録の値。4. 処理中の行はギズモを出さない印を持つ"
 
+  - id: UT-1405
+    type: blackbox
+    title: "ロック解除・選び直し・操作モード・座標系の切り替え・参照アイテムの選び直しはそれぞれ描き直しを 1 回頼む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model3d-scene.service.ts の setLocked・select・setMode・setSpace・setReference"
+    design_ref: "detailed-design.md §14.8.1"
+    spec_file: site-vantage/test/renderer/services/model3d-scene.service.test.ts
+    implemented: true
+    input: "表示中でロック中の a・b を置いて a を選び、描き直しの聞き手を置いてから、a のロックを外す・b を選び直す・操作モードを移動から回転へ替える・座標系をサイトへ替える・b のロックを外して参照アイテムを b に選び直す、を 1 回ずつ行う(カメラは動かさない)"
+    expected: "1. ロックを外すと描き直しの要求が 1 回で、a がロックを外した状態。2. 選び直しで 2 回目で、選択が b。3. モードの切り替えで 3 回目で、モードが回転。4. 座標系の切り替えで 4 回目で、座標系がサイト。5. b のロック解除で 5 回目、参照アイテムの選び直しで 6 回目で、参照が b"
+
   - id: UT-1380
     type: blackbox
     title: "未保存の確認は件数に開いているサイトの未保存・競合の下書き・全範囲の下書きを数える"

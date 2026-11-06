@@ -299,7 +299,7 @@ updated: 2026-11-04
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
 - 最終実施: 2026-11-06(FT-4700〜FT-4705 の 3D モデルの簡易物理だけ: ローカルの Electron + 偽 IVION のドールハウス棟。描画は SwiftShader。他のケースは test-functional-results.yml の各エントリの日付を参照)
-- 合否: FT-4700〜FT-4705 は 6 件中 pass 6 / fail 0 / blocked 0(e2e/model-physics.spec.ts)
-- タスク: [20261106-site-vantage-model-physics-lite](../../tasks/done/20261106-site-vantage-model-physics-lite.md)
+- 合否: FT-4700〜FT-4705 は 6 件中 pass 6 / fail 0 / blocked 0(e2e/model-physics.spec.ts、ギズモのホイールの回避を外して再実行)
+- タスク: [20261106-site-vantage-gizmo-redraw](../../tasks/done/20261106-site-vantage-gizmo-redraw.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

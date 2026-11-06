@@ -30,3 +30,4 @@ IVION の点群・パノラマ・POI(将来は 3DGS)をデータソースにし�
 | タスク | 変更の要点 | レビュー | 実施 |
 |---|---|---|---|
 | [20261106-site-vantage-model-physics-lite](../../tasks/done/20261106-site-vantage-model-physics-lite.md) | 3D モデルの簡易物理(§65。クロップの箱の中の占有の索引で、落として置く・当たったら止まる) | なし | 単体・機能 |
+| [20261106-site-vantage-gizmo-redraw](../../tasks/done/20261106-site-vantage-gizmo-redraw.md) | 3D モデルのロック解除・選び直し・モード切替・座標系・参照の変更で描き直しを頼む(ギズモが次の描画まで出なかった) | なし | 単体・機能 |
