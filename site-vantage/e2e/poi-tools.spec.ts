@@ -119,10 +119,10 @@ test('POIツール(見本) 区画・一覧の並び・絞り込み・並べ替�
   await a.shot('detail');
   // FT-1910: 言語とテーマ。
   const bgBefore = await a.testId('poi-tools-head').evaluate((e) => getComputedStyle(e).backgroundColor);
-  await a.testId('language').click();
+  await a.toggleLanguage();
   await expect(a.testId('poi-tools-head')).toContainText('POI tools (4)');
   await expect(a.testId('poi-import')).toHaveText('Import');
-  await a.testId('theme').click();
+  await a.toggleTheme();
   await expect.poll(() => a.testId('poi-tools-head').evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(bgBefore);
   await a.shot('en-theme');
 });

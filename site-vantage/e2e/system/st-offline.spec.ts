@@ -24,11 +24,11 @@ test('ST-43 通信できない状態でも起動でき、設定の変更と接�
     const r: Record<string, unknown> = {};
     r['started'] = await app.testId('instance-add').isVisible();
     r['instances'] = await app.page.locator('[data-testid=instance-row] .name').allInnerTexts();
-    await app.testId('language').click();
-    r['language'] = (await app.testId('language').innerText()).trim();
-    await app.testId('language').click();
+    await app.toggleLanguage();
+    r['language'] = (await app.languageLabel()).trim();
+    await app.toggleLanguage();
     const dark = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
-    await app.testId('theme').click();
+    await app.toggleTheme();
     r['themeToggled'] = (await app.page.evaluate(() => document.documentElement.classList.contains('dark'))) !== dark;
     await app.testId('point-budget').selectOption(String(4_000_000));
     r['budget'] = await app.testId('point-budget').inputValue();

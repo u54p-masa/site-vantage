@@ -55,7 +55,7 @@ async function normalize(a: AppHandle, color: string): Promise<string> {
 const isDark = (a: AppHandle): Promise<boolean> => a.page.evaluate(() => document.documentElement.classList.contains('dark'));
 
 async function setTheme(a: AppHandle, dark: boolean): Promise<void> {
-  if ((await isDark(a)) !== dark) await a.testId('theme').click();
+  if ((await isDark(a)) !== dark) await a.toggleTheme();
   expect(await isDark(a)).toBe(dark);
 }
 
@@ -110,8 +110,9 @@ test('ST-35 トップバーと 3 つのパネルが要件の内容で並び、�
   expect(topTitle).toContain('SiteVantage');
   expect(topTitle).toContain('inst');
   expect(topTitle).toContain('S-A');
-  await expect(app.testId('language')).toBeVisible();
-  await expect(app.testId('theme')).toBeVisible();
+  // ログイン済みの間は言語とテーマをユーザーメニューで選ぶ(機能設計 §59.4・§59.5)。
+  await expect(app.testId('language')).toHaveCount(0);
+  await expect(app.testId('theme')).toHaveCount(0);
   expect(logoutInMenu).toBe(true);
   expect(leftHeads.map((h) => h.split('\n')[0]!.trim())).toEqual(['インスタンス', 'サイト', 'データセット(3 / 3)']);
   expect(rightHeads.map((h) => h.trim())).toEqual(['表示の設定', 'サイトの情報']);
@@ -231,8 +232,8 @@ test('ST-38 日本語と英語を再起動なしで切り替えられ、切り�
   const seen: string[] = [];
   const check = async (state: string, langs: readonly ('ja' | 'en')[] = ['ja', 'en']): Promise<void> => {
     for (const lang of langs) {
-      const current = (await app!.testId('language').innerText()).trim() === '日本語' ? 'ja' : 'en';
-      if (current !== lang) await app!.testId('language').click();
+      const current = (await app!.languageLabel()).trim() === '日本語' ? 'ja' : 'en';
+      if (current !== lang) await app!.toggleLanguage();
       await sleep(150);
       const text = await screenText(app!);
       if (KEY_RE.test(text)) problems.push(`${state}/${lang}: key ${KEY_RE.exec(text)![0]}`);
@@ -248,11 +249,11 @@ test('ST-38 日本語と英語を再起動なしで切り替えられ、切り�
       }
     }
     seen.push(state);
-    if ((await app!.testId('language').innerText()).trim() !== '日本語' && langs.length > 1) await app!.testId('language').click();
+    if ((await app!.languageLabel()).trim() !== '日本語' && langs.length > 1) await app!.toggleLanguage();
   };
   const setLang = async (lang: 'ja' | 'en'): Promise<void> => {
-    const current = (await app!.testId('language').innerText()).trim() === '日本語' ? 'ja' : 'en';
-    if (current !== lang) await app!.testId('language').click();
+    const current = (await app!.languageLabel()).trim() === '日本語' ? 'ja' : 'en';
+    if (current !== lang) await app!.toggleLanguage();
   };
   /** モーダルの間は言語を切り替えられないので、言語ごとに開き直して読む。 */
   const checkModal = async (state: string, open: () => Promise<void>, close: () => Promise<void>): Promise<void> => {
@@ -350,7 +351,7 @@ test('ST-39 初回の起動の言語が OS の言語に従う', async () => {
     ['de', { LANGUAGE: 'de_DE:de', LANG: 'de_DE.UTF-8', LC_ALL: 'de_DE.UTF-8' }],
   ] as const) {
     const a = await stLaunch(`ST-39-${lang}`, { extraArgs: [`--lang=${lang}`], extraEnv: env });
-    out[lang] = (await a.testId('language').innerText()).trim();
+    out[lang] = (await a.languageLabel()).trim();
     await a.cleanup();
   }
   observe('ST-39', out);
@@ -394,14 +395,14 @@ test('ST-40 ライトとダークを再起動なしで切り替えられ、初�
   await app.openSite('S-B');
   await expect.poll(async () => (await counts(app!, { y: S_YELLOW })).y, { timeout: 120_000 }).toBeGreaterThan(0);
   const tk = tokens();
-  await app.testId('theme').click();
+  await app.toggleTheme();
   await sleep(800);
   r['buttonDark'] = await isDark(app);
   r['pixelsDark'] = await backgroundPixels(app);
   r['wantDark'] = await normalize(app, tk.dark['--app-bg']!);
   r['wantPanelDark'] = await normalize(app, tk.dark['--panel-bg']!);
   await app.shot('button-dark');
-  await app.testId('theme').click();
+  await app.toggleTheme();
   await sleep(800);
   r['buttonLight'] = await isDark(app);
   r['pixelsLight'] = await backgroundPixels(app);
@@ -428,10 +429,10 @@ test('ST-41 保存するものは再起動後に引き継がれ、選択と表�
   const f = await fake();
   app = await stLaunch('ST-41');
   await prepA(app, f);
-  await app.testId('language').click();
-  await expect(app.testId('language')).toHaveText('English');
+  await app.toggleLanguage();
+  await expect.poll(() => app!.languageLabel()).toBe('English');
   const darkWanted = !(await isDark(app));
-  await app.testId('theme').click();
+  await app.toggleTheme();
   const sp = (await app.testId('left-splitter').boundingBox())!;
   const lw = (await app.testId('left-panel').boundingBox())!.width;
   await app.page.mouse.move(sp.x + sp.width / 2, sp.y + 200);
@@ -455,7 +456,7 @@ test('ST-41 保存するものは再起動後に引き継がれ、選択と表�
   await app.launch();
   const after = {
     instances: await app.page.locator('[data-testid=instance-row] .name').allInnerTexts(),
-    language: (await app.testId('language').innerText()).trim(),
+    language: (await app.languageLabel()).trim(),
     dark: await isDark(app),
     leftWidth: (await app.testId('left-panel').boundingBox())!.width,
     rightPanel: await app.testId('right-panel').count(),
@@ -503,7 +504,7 @@ test('ST-42 保存した設定が読めないときに、既定の設定で起�
   await app.testId('notice-bar').getByRole('button').click();
   await expect(app.testId('notice-bar')).toHaveCount(0);
   const darkWanted = !(await isDark(app));
-  await app.testId('theme').click();
+  await app.toggleTheme();
   await sleep(500);
   await app.close();
   await app.launch();

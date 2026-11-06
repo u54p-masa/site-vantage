@@ -1,0 +1,121 @@
+# test-unit.yml の分割パーツ(トップバーの利用者名とユーザーメニュー。main の ivion-client.ts の利用者の情報、shared の bridge-api.ts の検証、renderer の user-name.ts の純関数・theme.service.ts の set・top-bar.ts の原文と辞書)。帯は UT-6600〜UT-6649。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: IvionClient は test/main/ivion-fake.ts の fakeFetch で試す。純関数は値を直接渡す。部品はテンプレートの原文と辞書を照合する(詳細設計 §59.5)。
+# 除外: メニューの DOM の開閉・三点リーダーの見え方・外の押下で閉じることは単体試験で数えず、E2E の見本(e2e/top-bar.spec.ts)で見る。
+cases:
+  - id: UT-6600
+    type: blackbox
+    title: "parseUserProfile は username・first_name・last_name・email を空白を除いて読み、空・文字列でない値を null にし、オブジェクトでなければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts の parseUserProfile"
+    design_ref: "detailed-design.md §59.3"
+    spec_file: site-vantage/test/main/ivion-user.test.ts
+    implemented: true
+    input: "a. kke の形 { id, username: 'umeda', first_name: ' 正 ', last_name: '梅田', email: 'u@example.jp', site_permissions: {} } b. first_name: null、last_name: '   '、email: 3 c. null・'x'・[]"
+    expected: "a. { username: 'umeda', firstName: '正', lastName: '梅田', email: 'u@example.jp' } b. firstName・lastName・email が null c. どれも null"
+
+  - id: UT-6601
+    type: blackbox
+    title: "loadUser の IvionClient は completeLogin の後に /api/user を 1 回読み、auth:changed に user を載せて username を上書きし、以後の更新の知らせでも user を保つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts の setView・completeLogin・#loadUser"
+    design_ref: "detailed-design.md §59.3"
+    spec_file: site-vantage/test/main/ivion-user.test.ts
+    implemented: true
+    input: "loadUser: true で completeLogin({ username: 'anonymousUser' })。/api/user が { username: 'umeda', first_name: '正', last_name: '梅田', email: null } を返す。続けて ensureFresh"
+    expected: "最初の知らせは username が anonymousUser で user が無い。読めた後の知らせは username が umeda で user が { username: 'umeda', firstName: '正', lastName: '梅田', email: null }。/api/user の要求は X-Authorization 付きで 1 回だけ。ensureFresh の後の知らせ(refreshing・fresh)も user と username を保ち、/api/user を読み直さない"
+
+  - id: UT-6602
+    type: whitebox
+    title: "利用者の情報は復元の更新の後にも読み、失敗ならログインの状態を変えず principal の名前のまま次の fresh で読み直し、ログアウトで消え、loadUser が偽なら読まない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ivion-client.ts の #loadUser・#clearTokens・IvionClientDeps.loadUser"
+    design_ref: "detailed-design.md §59.3"
+    spec_file: site-vantage/test/main/ivion-user.test.ts
+    implemented: true
+    input: "a. 保存の refresh token で restoreIfNeeded(loadUser: true) b. /api/user が 500 を 1 回返してから成功する c. 読めた後に logout d. loadUser を渡さずに completeLogin"
+    expected: "a. 更新の後に /api/user を読み user が載る b. 失敗の後も state が loggedIn・fresh のままで username は principal の値、次の ensureFresh の後に読み直して user が載る c. 以後の知らせに user が無く、もう一度 completeLogin すると読み直す d. /api/user の要求が無い"
+
+  - id: UT-6603
+    type: blackbox
+    title: "isAuthChanged は user が無いか 4 項目が文字列か null の形だけを受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bridge-api.ts の isUserProfile・isAuthChanged"
+    design_ref: "detailed-design.md §59.2"
+    spec_file: site-vantage/test/main/ivion-user.test.ts
+    implemented: true
+    input: "a. user なし b. user: { username: 'u', firstName: null, lastName: null, email: null } c. user: { username: 1, … } d. user: null"
+    expected: "a・b は真、c・d は偽"
+
+  - id: UT-6604
+    type: blackbox
+    title: "displayName は氏名(ja は姓 名、en は名 姓、片方だけならその値)→ email → username の順で決め、どれも無ければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/user-name.ts の displayName"
+    design_ref: "detailed-design.md §59.4"
+    spec_file: site-vantage/test/renderer/app/user-name.test.ts
+    implemented: true
+    input: "a. 名 正・姓 梅田・email・username を ja と en で b. 名だけ c. 姓だけ d. 氏名なしで email あり e. username だけ f. すべて null g. null"
+    expected: "a. ja は「梅田 正」、en は「正 梅田」 b. 正 c. 梅田 d. email e. username f・g. null"
+
+  - id: UT-6605
+    type: blackbox
+    title: "userOf は AuthView の user を返し、無ければ username だけの形にし、userSubline は email か username を表示名と違うときだけ返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/user-name.ts の userOf・userSubline"
+    design_ref: "detailed-design.md §59.4"
+    spec_file: site-vantage/test/renderer/app/user-name.test.ts
+    implemented: true
+    input: "a. userOf(null)・userOf({ state: 'loggedIn', username: 'p' })・userOf({ …, user: U }) b. userSubline で氏名のある U・氏名が無く email が表示名の U・username だけの U・null"
+    expected: "a. null・{ username: 'p', 他は null }・U b. email・null・null・null"
+
+  - id: UT-6606
+    type: blackbox
+    title: "ThemeService.set は指定のテーマを保存して画面へ当て、toggle は今のテーマの他方を set する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/theme.service.ts の set・toggle"
+    design_ref: "detailed-design.md §59.5"
+    spec_file: site-vantage/test/renderer/services/theme.service.test.ts
+    implemented: true
+    input: "OS がダークで保存の値なし。set('light')、続けて set('dark')"
+    expected: "settings:update が { theme: 'light' }・{ theme: 'dark' } の順で出て、:root.dark が外れてから付く。theme() が light・dark"
+
+  - id: UT-6607
+    type: blackbox
+    title: "トップバーの原文: ユーザーメニューが利用者の情報・区切り線・言語・テーマ・区切り線・ログアウトの順で、言語とテーマの一覧の項目とテスト ID を持ち、名前は最大 14em で略して title に全文、language・theme のボタンはログインしていない間だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/top-bar.ts のテンプレートと styles・selectLanguage・selectTheme・closeMenu"
+    design_ref: "detailed-design.md §59.5"
+    spec_file: site-vantage/test/renderer/app/top-bar.test.ts
+    implemented: true
+    input: "top-bar.ts の原文"
+    expected: "user-menu-identity・user-menu-language・user-menu-theme・logout がこの順に現れ、その間に user-menu-divider が 2 本。user-menu-language-<id>・user-menu-theme-<id> の束縛と LANGUAGES の ja・en、themes の light・dark。.user-name に max-width: 14em と text-overflow: ellipsis、名前のボタンに [title]=\"label()\"。language・theme のボタンは @if (!loggedIn()) の中。selectLanguage は settings.patch と i18n.setLanguage と closeMenu、selectTheme は theme.set と closeMenu を呼ぶ"
+
+  - id: UT-6608
+    type: blackbox
+    title: "辞書の ja と en に top.userMenu・top.menuLanguage・top.menuTheme・top.themeLight・top.themeDark があり、ipc.ts は IvionClient に loadUser: true を渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/i18n/ja.json・en.json の top、src/main/ipc.ts の #connect"
+    design_ref: "detailed-design.md §59.1"
+    spec_file: site-vantage/test/renderer/app/top-bar.test.ts
+    implemented: true
+    input: "辞書と ipc.ts の原文"
+    expected: "5 つのキーが ja・en の両方に空でない文字列であり、ipc.ts に loadUser: true がある"

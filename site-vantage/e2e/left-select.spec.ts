@@ -94,11 +94,11 @@ test('FT-3800〜FT-3802 サイトの行のクリックは選択だけ、開く�
   const lightPicked = await look(beta, beta.getByTestId('site-row'));
   expect(await a.drawnPoints()).toBeGreaterThan(0);
   await a.shot('site-open-other-picked');
-  await a.testId('theme').click();
+  await a.toggleTheme();
   const darkOpen = await look(alpha, alpha.getByTestId('site-row'));
   const darkPicked = await look(beta, beta.getByTestId('site-row'));
   await a.shot('site-open-other-picked-dark');
-  await a.testId('theme').click();
+  await a.toggleTheme();
   await beta.getByTestId('site-row').dblclick();
   await expect(beta).toHaveAttribute('data-state', 'open');
   await expect(alpha).not.toHaveAttribute('data-state', 'open');

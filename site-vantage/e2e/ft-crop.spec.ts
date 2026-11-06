@@ -523,7 +523,7 @@ test('FT-410 箱と取っ手の色・ホバーの黄と掴む形のカーソル�
     return { corner: corner.id, base, hover, out };
   };
   const light = (await read()) as any;
-  await app.testId('theme').click();
+  await app.toggleTheme();
   await app.page.waitForTimeout(500);
   await waitStill(app);
   await app.shot('dark-full');
@@ -856,7 +856,7 @@ test('FT-418 範囲の外の箱と一覧に無いインスタンスの箱は知�
   await opened(app, 'Beta 倉庫');
   const b = { checked: await app.testId('crop-toggle').isChecked(), box: (await probe(app))?.box };
   await app.shot('beta');
-  await app.testId('theme').click();
+  await app.toggleTheme();
   await app.page.waitForTimeout(1_000);
   const crops = cropsOf(app);
   log('FT-418', { notice, alpha, b: { ...b, box: r3(b.box) }, crops: crops.map((r: any) => ({ f1: r.instanceId === f1, siteId: r.siteId, box: r3(r.box) })) });
@@ -914,7 +914,7 @@ test('FT-420 クロップの文言が ja/en で切り替わり、切り替えで
   });
   const ja = await read();
   const box0 = (await probe(app))!.box!;
-  await app.testId('language').click();
+  await app.toggleLanguage();
   await app.page.waitForTimeout(500);
   const en = await read();
   const box1 = (await probe(app))!.box!;
@@ -925,7 +925,7 @@ test('FT-420 クロップの文言が ja/en で切り替わり、切り替えで
   const bar = app.testId('notice-bar');
   const noticeEn = (await bar.count()) > 0 ? await bar.allInnerTexts() : [];
   const box2 = (await probe(app))!.box!;
-  await app.testId('language').click();
+  await app.toggleLanguage();
   await app.page.waitForTimeout(500);
   const noticeJa = (await bar.count()) > 0 ? await bar.allInnerTexts() : [];
   const box3 = (await probe(app))!.box!;

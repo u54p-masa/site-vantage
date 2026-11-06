@@ -13,6 +13,7 @@
   - `expired` が真、4xx、または 3 つとも偽のまま期限を過ぎた: `expired`。
   - `exchanged` が真、または交換の失敗: `failed`。
   - 通信の失敗・5xx: `confirmFailing` を真にして続ける。
+- 交換の後(`completeLogin`)と復元の更新の成功の後、`loggedIn` の `fresh` になった時点で利用者の情報(`GET /api/user`)を読む(§59.3)。読めなくてもログインは失敗にしない。
 
 ### 5.2. 認証付きの要求
 

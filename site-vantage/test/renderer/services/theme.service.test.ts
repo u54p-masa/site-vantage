@@ -61,3 +61,23 @@ describe('UT-284 テーマは既定が OS の設定で、切り替えて初め�
     expect(h.s.background()).toBe('#000');
   });
 });
+
+describe('UT-6606 ThemeService.set', () => {
+  it('指定のテーマを保存して当て、toggle は他方を set する', () => {
+    const toggle = vi.fn();
+    const settingsUpdate = vi.fn(async (p: Parameters<typeof mergeSettings>[1]) => ok({ settings: mergeSettings(DEFAULT_SETTINGS, p), saved: true }));
+    const settings = new SettingsService({ settingsGet: async () => err('network'), settingsUpdate });
+    settings.settings.set({ ...DEFAULT_SETTINGS, theme: null });
+    const s = new ThemeService({ settings, classList: { toggle } as never, media: { matches: true, addEventListener: (() => undefined) as never }, readToken: () => '#000' });
+    expect(s.theme()).toBe('dark');
+    s.set('light');
+    expect(s.theme()).toBe('light');
+    expect(toggle).toHaveBeenLastCalledWith('dark', false);
+    s.set('dark');
+    expect(s.theme()).toBe('dark');
+    expect(toggle).toHaveBeenLastCalledWith('dark', true);
+    expect(settingsUpdate.mock.calls).toEqual([[{ theme: 'light' }], [{ theme: 'dark' }]]);
+    s.toggle();
+    expect(settingsUpdate).toHaveBeenLastCalledWith({ theme: 'light' });
+  });
+});
