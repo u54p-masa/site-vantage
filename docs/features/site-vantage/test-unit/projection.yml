@@ -70,7 +70,7 @@ cases:
 
   - id: UT-6305
     type: blackbox
-    title: "CloudNavigator.setOrtho はオービットを平行投影で写し直して projected を呼び、ホイールで見える高さが距離と同じ割合で変わり、一人称は平行投影にしない"
+    title: "CloudNavigator.setOrtho はオービットと一人称を平行投影で写し直して projected を呼び、ホイールはオービットで距離、一人称で見える高さをカーソルを保って替える"
     origin: agent
     status: active
     priority: high
@@ -78,8 +78,8 @@ cases:
     design_ref: "detailed-design.md §53.4"
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
-    input: "距離 10 のオービットで a. setOrtho(真) b. ホイール deltaY 100 c. 一人称を set d. setOrtho(真) をもう一度、clear"
-    expected: "a は orthoHeight が orthoHeightAt(60, 10) で、projected の最後が今のカメラ。b は見える高さの比が距離の比と同じ。c は orthoHeight を持たない。d は projected を呼ばない。clear の後も ortho は真"
+    input: "距離 10 のオービットで a. setOrtho(真) b. ホイール deltaY 100 c. 一人称を set し、setOrtho(真, 4) d. setOrtho(真) をもう一度 e. 一人称で (900, 100) のホイール deltaY −100、clear、透視へ"
+    expected: "a は orthoHeight が orthoHeightAt(60, 10) で、projected の最後が今のカメラ。b は見える高さの比が距離の比と同じ。c は set の後の orthoHeight が orthoHeightAt(60, 5)、setOrtho(真, 4) の後は 4 で firstPersonOrthoHeight も 4、状態の cam は orthoHeight を持たない。d は projected を呼ばない。e は見える高さが 3.6、カーソルの screenRay の起点が同じ、向きが同じ。clear の後も ortho は真、透視へ戻すと orthoHeight を持たない"
 
   - id: UT-6306
     type: blackbox
@@ -122,7 +122,7 @@ cases:
 
   - id: UT-6309
     type: blackbox
-    title: "setProjection(ortho) は一人称から視点を動かさずにオービットへ入り、見える高さを注視点の距離から決め、平行投影のカメラで描く"
+    title: "setProjection(ortho) は一人称のまま視点を動かさず、見える高さを画面の中央の物の奥行きから決め、平行投影のカメラで描く"
     origin: agent
     status: active
     priority: high
@@ -131,11 +131,11 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "controllerHarness でサイトの箱 0〜8 の一人称の視点から a. setProjection('ortho') b. オービットの種類から setProjection('ortho')"
-    expected: "a は状態がオービットで、描く視点の位置と向きが同じ、見える高さが 2 × 距離 × tan 30°、activeCamera と camera が平行投影のカメラ。b は状態をそのまま使い見える高さを持つ"
+    expected: "a は状態が一人称のままで種類も firstPerson、描く視点の位置と向きが同じ、見える高さが 2 × (同じ視点でオービットへ入ったときの距離) × tan 30° で firstPersonOrthoHeight と同じ、activeCamera と camera が平行投影のカメラ。b は状態をそのまま使い見える高さを持つ"
 
   - id: UT-6310
     type: blackbox
-    title: "setProjection(perspective) は動かしていなければ切り替える前の視点へ戻し、動かしていれば今の視点の一人称へ戻す"
+    title: "setProjection(perspective) は動かしていなければ切り替える前の視点へ戻し、動かしていれば画面の中央の物の大きさを保って一人称の透視へ戻す"
     origin: agent
     status: active
     priority: high
@@ -143,12 +143,12 @@ cases:
     design_ref: "detailed-design.md §53.6、functional-design.md §53.2"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "a. 平行投影にしてすぐ戻す b. 平行投影の間にホイールしてから戻す c. オービットの種類で b と同じ"
-    expected: "a は切り替える前の一人称の状態と同じで、透視のカメラで描く。b は一人称で、位置と向きがホイールの後の視点と同じ、見える高さを持たない。c はオービットのまま見える高さを持たない"
+    input: "a. 平行投影にしてすぐ戻す b. 平行投影の一人称で画面の中央 (100, 50) のホイール deltaY 100 の後に戻す c. オービットの種類で平行投影にしてホイールしてから戻す"
+    expected: "a は切り替える前の一人称の状態と同じで、透視のカメラで描く。b はホイールで見える高さが 1 ÷ 0.9 倍になり位置は動かず、戻すと一人称で見える高さを持たず、向きと画角は同じ、位置は視線に沿ってだけ後ろへ動く(横のずれ 1e−6 未満)。c はオービットのまま見える高さを持たない"
 
   - id: UT-6311
     type: blackbox
-    title: "平行投影の間は setCamera が種類を覚えるだけで、クロップを切ってもオービットのまま、全体を表示・fitSphere もオービットで置く"
+    title: "平行投影の間も setCamera で一人称とオービットを見える高さを保って行き来でき、クロップを切ると種類へ戻り、全体を表示・fitSphere は種類のまま置く"
     origin: agent
     status: active
     priority: high
@@ -157,11 +157,11 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "平行投影の間に a. setCamera(orbit)・setCamera(firstPerson) b. クロップを入れて切る c. fitSite d. fitSphere([4, 4, 4], 1)"
-    expected: "a は状態が変わらず種類だけ firstPerson。b は入れても切ってもオービットで見える高さを持つ。c はオービットで見える高さを持つ。d はオービットで注視点が (4, 4, 4)"
+    expected: "a は setCamera(orbit) でオービットになり見える高さと向きが同じ、setCamera(firstPerson) で一人称に戻り見える高さが同じ。b は入れるとオービット、切ると一人称でクロップの見える高さのまま。c は一人称で見える高さを持つ。d は一人称で、見える高さが 2 × (4, 4, 4) までの視線の向きの奥行き × tan 30°"
 
   - id: UT-6312
     type: blackbox
-    title: "パノラマの表示の間は透視で描き、点群の表示へ戻ると平行投影のオービットにする。平面図の間は平面図のカメラ"
+    title: "パノラマの表示の間は透視で描き、点群の表示へ戻ると平行投影の一人称にする。平面図の間は平面図のカメラ"
     origin: agent
     status: active
     priority: high
@@ -170,7 +170,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "平行投影の間に a. setLook(一人称)・setPanoMode(真)・setPanoMode(偽) b. beginMeasure・endMeasure"
-    expected: "a はパノラマの間は透視のカメラで見える高さを持たず、戻ると setLook の視点のままのオービットで平行投影のカメラ。b は平面図の間は平面図のカメラ、終えると平行投影のカメラのオービット"
+    expected: "a はパノラマの間は透視のカメラで見える高さを持たず、戻ると setLook の視点のままの一人称で見える高さを持ち平行投影のカメラ。b は平面図の間は平面図のカメラ、終えると平行投影のカメラで一人称のまま"
 
   - id: UT-6313
     type: blackbox
@@ -187,7 +187,7 @@ cases:
 
   - id: UT-6314
     type: blackbox
-    title: "投影のボタンの原文と辞書: viewport が view-projection を点群の表示の道具の組に置いて設定の保存と setProjection へ配線し、オービットのボタンが平行投影の間に無効で、辞書に名前の鍵がある"
+    title: "投影のボタンの原文と辞書: viewport が view-projection を点群の表示の道具の組に置いて設定の保存と setProjection へ配線し、オービットのボタンが平行投影の間も押せ、辞書に名前の鍵がある"
     origin: agent
     status: active
     priority: normal
@@ -196,7 +196,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
     input: "viewport.ts と ja / en の辞書の原文"
-    expected: "view-projection・切り替えの式・aria-label・settings.patch・setProjection の effect が在り、view-orbit の disabled に ortho()、view-projection の disabled に平面図の条件がある。view-projection は @if (panoView.kind() === 'cloud') の中の view-cloud-tools の組にある。ja / en の view に projectionTitle がある"
+    expected: "view-projection・切り替えの式・aria-label・settings.patch・setProjection の effect が在り、view-orbit の disabled と押した見た目に ortho() が無く、view-projection の disabled に平面図の条件がある。view-projection は @if (panoView.kind() === 'cloud') の中の view-cloud-tools の組にある。ja / en の view に projectionTitle がある"
 
   - id: UT-6315
     type: blackbox
@@ -208,7 +208,7 @@ cases:
     design_ref: "detailed-design.md §53.6"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "平行投影の間に a. pickQuery(150, 30) b. 注視点の projectPoint c. 透視へ戻して pickQuery"
+    input: "平行投影の一人称で a. pickQuery(150, 30) b. 視点から視線に沿って 7 m 先の点の projectPoint c. 透視へ戻して pickQuery"
     expected: "a は ortho の 1 px の長さが見える高さ ÷ 100、near 0、向きが視線、起点が視点から視線に沿って −10000。b は画面の中央 (100, 50)。c は ortho を持たない"
 
   - id: UT-6316

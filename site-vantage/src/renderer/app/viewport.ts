@@ -291,7 +291,7 @@ interface MenuState {
                   <path d="M8 8.2v5.6M3.4 9.6h4.6" />
                 </svg>
               </button>
-              <button type="button" class="btn icon-toggle" data-testid="view-orbit" [class.on]="dollhouse.isOrbit() || crop.active() || ortho()" [attr.aria-pressed]="dollhouse.isOrbit() || crop.active() || ortho()" [disabled]="!dollhouse.canToggle() || ortho() || crop.active()" [title]="i18n.t('view.orbit')" [attr.aria-label]="i18n.t('view.orbit')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">
+              <button type="button" class="btn icon-toggle" data-testid="view-orbit" [class.on]="dollhouse.isOrbit() || crop.active()" [attr.aria-pressed]="dollhouse.isOrbit() || crop.active()" [disabled]="!dollhouse.canToggle() || crop.active()" [title]="i18n.t('view.orbit')" [attr.aria-label]="i18n.t('view.orbit')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">
                 <!-- 注視点(中の点)の周りの傾いた軌道と、その上のカメラ(塗りの点)。 -->
                 <svg viewBox="0 0 16 16" aria-hidden="true">
                   <ellipse cx="8" cy="8" rx="6.6" ry="2.9" transform="rotate(-20 8 8)" />

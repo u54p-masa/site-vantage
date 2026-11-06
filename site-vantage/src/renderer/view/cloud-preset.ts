@@ -68,6 +68,8 @@ export interface ProjectionEntry {
   readonly after: NavState;
   /** 切り替えた時のクロップの箱(無ければ null)。 */
   readonly box: CropBox | null;
+  /** 切り替えた直後の一人称の平行投影の見える高さ(一人称でなければ null。詳細設計 §53.3)。 */
+  readonly height: number | null;
 }
 
 const sameVec = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);

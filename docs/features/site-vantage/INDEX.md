@@ -361,23 +361,23 @@
 | | 　9.5. なぜその構造か (L204) | 1.2KB | 判断 | 採らなかった案と理由 | |
 | | 　9.6. 既知の制約 (L215) | 0.6KB | アイコンの取得がインスタンスの外(CDN など)へリダイレクトされる環境では、そのアイコンは出ず、種… |
 | | 　9.7. 対応関係 (L222) | 0.8KB | 機能設計 § | 実装対象 | |
-| [detailed-design/projection.md](detailed-design/projection.md) | (全体) | 19.8KB | 上位は機能設計 §53(functional-design/projection.md)。値と振る舞… |
+| [detailed-design/projection.md](detailed-design/projection.md) | (全体) | 22.6KB | 上位は機能設計 §53(functional-design/projection.md)。値と振る舞… |
 | | 53. 点群の表示の透視と平行投影の切り替え (L3) | 0.6KB |  |
-| | 　53.1. ファイル構成 (L7) | 2.8KB | ファイル | 変更 | 責務 | |
+| | 　53.1. ファイル構成 (L7) | 2.9KB | ファイル | 変更 | 責務 | |
 | | 　53.2. `cloud-camera.ts` の足し分 (L29) | 1.5KB | export interface CloudCamera { / 既存の position・yaw・… |
-| | 　53.3. `orbit-camera.ts`・`cloud-preset.ts` の足し分 (L45) | 0.9KB | export function orbitToCamera(o: OrbitState, ortho… |
-| | 　53.4. `CloudNavigator` (L57) | 0.7KB | get ortho(): boolean; |
-| | 　53.5. `ViewCameras`・`ViewEngine` (L71) | 0.9KB | readonly orthoCamera: OrthographicCamera;         … |
-| | 　53.6. `SiteViewController` (L84) | 4.5KB | get projection(): CloudProjection;               /… |
-| | 　53.7. 拾う(`pick.ts`) (L115) | 0.9KB | export interface PickQuery { / 既存 / readonly ortho… |
-| | 　53.8. 取っ手(`crop-box.ts`・`crop-controller.ts`) (L126) | 0.6KB | frustumCorners(cam, aspect, near, far): 平行投影は、近い面・… |
-| | 　53.9. 印と 3D モデルのギズモ (L133) | 0.9KB | PanoDiscs.update(camera, heightPx): 平行投影は 1 px の長さ… |
-| | 　53.10. 設定と画面 (L140) | 1.2KB | AppSettings.projection: CloudProjection('perspecti… |
-| | 　53.11. 点の大きさ(`cloud-material.ts`・`point-size.ts`) (L146) | 0.8KB | 頂点シェーダの減衰は、透視では今までどおり奥行き −mv.z で割り、平行投影(projection… |
-| | 　53.12. 定数 (L152) | 0.3KB | 名前 | 値 | 置き場 | |
-| | 　53.13. なぜその構造か (L160) | 1.0KB | 平行投影の状態はナビゲータの旗 1 つにし、OrbitState に持たせない: オービットを置く経… |
-| | 　53.14. 単体試験の対象とカバレッジの除外 (L166) | 1.1KB | 単位 | 対象 | 入力の作り方 | |
-| | 　53.15. 対応関係 (L179) | 0.5KB | 機能設計 § | 実装対象 | 本章 | |
+| | 　53.3. `orbit-camera.ts`・`cloud-preset.ts` の足し分 (L45) | 1.0KB | export function orbitToCamera(o: OrbitState, ortho… |
+| | 　53.4. `CloudNavigator` (L57) | 1.8KB | get ortho(): boolean; |
+| | 　53.5. `ViewCameras`・`ViewEngine` (L72) | 0.9KB | readonly orthoCamera: OrthographicCamera;         … |
+| | 　53.6. `SiteViewController` (L85) | 5.9KB | get projection(): CloudProjection;               /… |
+| | 　53.7. 拾う(`pick.ts`) (L117) | 0.9KB | export interface PickQuery { / 既存 / readonly ortho… |
+| | 　53.8. 取っ手(`crop-box.ts`・`crop-controller.ts`) (L128) | 0.6KB | frustumCorners(cam, aspect, near, far): 平行投影は、近い面・… |
+| | 　53.9. 印と 3D モデルのギズモ (L135) | 0.9KB | PanoDiscs.update(camera, heightPx): 平行投影は 1 px の長さ… |
+| | 　53.10. 設定と画面 (L142) | 1.3KB | AppSettings.projection: CloudProjection('perspecti… |
+| | 　53.11. 点の大きさ(`cloud-material.ts`・`point-size.ts`) (L148) | 0.8KB | 頂点シェーダの減衰は、透視では今までどおり奥行き −mv.z で割り、平行投影(projection… |
+| | 　53.12. 定数 (L154) | 0.3KB | 名前 | 値 | 置き場 | |
+| | 　53.13. なぜその構造か (L162) | 1.0KB | 平行投影の状態はナビゲータの旗 1 つにし、OrbitState に持たせない: オービットを置く経… |
+| | 　53.14. 単体試験の対象とカバレッジの除外 (L168) | 1.1KB | 単位 | 対象 | 入力の作り方 | |
+| | 　53.15. 対応関係 (L181) | 0.5KB | 機能設計 § | 実装対象 | 本章 | |
 | [detailed-design/right-toolbar.md](detailed-design/right-toolbar.md) | (全体) | 14.2KB | 機能設計 §21 を実装の単位へ落とす。要件は §3.21(REQ-330〜REQ-337)。写す元… |
 | | 22. 右パネルの右ツールバー (L3) | 0.3KB |  |
 | | 　22.1. ファイル構成 (L7) | 2.1KB | ファイル | 新規 / 変更 | 中身 | |
@@ -577,12 +577,12 @@
 | | 　9.10. 既知の制約 (L134) | 0.6KB | 表示点数: 箱と交わるノードの点で数えるので、箱の外で描かない点も含む。 |
 | | 　9.11. 2D フロアマップの箱 (L140) | 5.2KB | クロップ中は、2D フロアマップ(§20.5)にも箱の水平の断面を描き、地図の上で変形・回転できるよ… |
 | | 　9.12. 箱の編集の入切 (L172) | 2.4KB | クロップ中に、箱を変形する取っ手と 3D 表示の箱の枠を出すかどうか(箱の編集)を入切できるようにす… |
-| [functional-design/dollhouse.md](functional-design/dollhouse.md) | (全体) | 24.8KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない表示である。壁を外から見ると手前の壁の点… |
+| [functional-design/dollhouse.md](functional-design/dollhouse.md) | (全体) | 24.9KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない表示である。壁を外から見ると手前の壁の点… |
 | | 11. 点群のドールハウス表示・オービット・階の切り取り (L3) | 1.0KB |  |
 | | 　11.1. 方式の選択 (L9) | 2.4KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　11.2. UI イメージ (L24) | 0.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
 | | 　11.3. 表示の切り替え(ドールハウス) (L32) | 2.0KB | 中央パネルの上部の右寄せの道具(§2.5)の先頭に、点群の表示の道具の組(ドールハウス → オービッ… |
-| | 　11.4. オービット (L43) | 3.8KB | 点群の表示の道具の組(§11.3)の、ドールハウスの右に、入切のボタン「オービット」を置く。アイコン… |
+| | 　11.4. オービット (L43) | 3.9KB | 点群の表示の道具の組(§11.3)の、ドールハウスの右に、入切のボタン「オービット」を置く。アイコン… |
 | | 　11.5. 階の切り取り (L71) | 2.8KB | 右パネルの断面の区画(§21.11)のクロップの下に、小見出し「階の切り取り」と次の 3 つを置く。… |
 | | 　11.6. 描き方と LOD (L88) | 2.1KB | 法線: 点群の属性 normal_oct16(§11.10)を復号の worker で 3 成分の法… |
 | | 　11.7. クロップとの併用 (L99) | 0.6KB | クロップ(§9)・ドールハウス・オービット・階の切り取りは互いに独立に入切し、どれかの入切で他の状態… |
@@ -805,14 +805,14 @@
 | | 　8.5. 主要な処理のシーケンス (L155) | 1.5KB | sequenceDiagram |
 | | 　8.6. 対応関係 (L190) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　8.7. 既知の制約 (L203) | 0.9KB | 隠れの指定: POI の visibility_check(IVION で遮られた POI を出さな… |
-| [functional-design/projection.md](functional-design/projection.md) | (全体) | 11.2KB | 点群の表示の投影を、bundle-editor(以下 BE)の視点の欄の「パースペクティブ / オル… |
+| [functional-design/projection.md](functional-design/projection.md) | (全体) | 13.4KB | 点群の表示の投影を、bundle-editor(以下 BE)の視点の欄の「パースペクティブ / オル… |
 | | 53. 点群の表示の透視と平行投影の切り替え (L3) | 0.5KB |  |
-| | 　53.1. BE との対応 (L7) | 3.5KB | BE のコード(cloud-camera.ts の CloudProjection・orthoHei… |
-| | 　53.2. 切り替え (L27) | 3.2KB | 透視 → 平行投影: 視線の向きは変えない。カメラが一人称なら、注視点を §11.4 のオービットを… |
-| | 　53.3. 平行投影の間の表示と操作 (L39) | 1.8KB | カメラ: 視線の向きの平行投影で、画面の上をカメラの上の向きにする。近い面と遠い面は注視点から十分遠… |
-| | 　53.4. UI イメージ (L49) | 0.8KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
-| | 　53.5. 保存 (L58) | 0.7KB | 置き場: 設定のファイル(§3.3)の利用者の表示の設定(点の色やエッジの強調と同じ階層)に、投影(… |
-| | 　53.6. 対応関係 (L65) | 0.3KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
+| | 　53.1. BE との対応 (L7) | 3.8KB | BE のコード(cloud-camera.ts の CloudProjection・orthoHei… |
+| | 　53.2. 切り替え (L27) | 5.1KB | 投影とカメラの種類は独立(2026-11-06 ユーザー指示。以前は平行投影の間はカメラの種類によら… |
+| | 　53.3. 平行投影の間の表示と操作 (L41) | 1.8KB | カメラ: 視線の向きの平行投影で、画面の上をカメラの上の向きにする。近い面と遠い面は注視点から十分遠… |
+| | 　53.4. UI イメージ (L51) | 0.8KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
+| | 　53.5. 保存 (L60) | 0.7KB | 置き場: 設定のファイル(§3.3)の利用者の表示の設定(点の色やエッジの強調と同じ階層)に、投影(… |
+| | 　53.6. 対応関係 (L67) | 0.3KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | [functional-design/right-toolbar.md](functional-design/right-toolbar.md) | (全体) | 13.0KB | 要件 §3.21(REQ-330〜REQ-337)を実現する。写す元は mmview2 の右ツールバ… |
 | | 21. 右パネルの右ツールバー (L3) | 0.4KB |  |
 | | 　21.1. UI イメージ (L7) | 0.2KB | §21.2〜§21.8 の内容。区画を開いている状態・右パネルを閉じた状態・上段を「⋯」へ畳んだ状態… |
@@ -992,11 +992,11 @@
 | | 　4.33. POI の表示の木の非機能要件 (L72) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
 | | 　5.33. POI の表示の木の受入基準 (L77) | 1.9KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.33. POI の表示の木の制約・前提 (L92) | 2.8KB | グループと種類は、POI の表示(§3.13)が既に読んでいる GET /api/site/{id}… |
-| [requirements/projection.md](requirements/projection.md) | (全体) | 5.4KB | 利用者は、3D 表示の点群の表示を、bundle-editor の視点の欄と同じく透視(パースペクテ… |
-| | 　3.53. 点群の表示の透視と平行投影の切り替え (L3) | 3.4KB |  |
-| | 　4.53. 点群の表示の透視と平行投影の切り替えの非機能要件 (L40) | 0.2KB | 切り替えは押した次の描画で投影が替わること(1 フレーム以内)。 |
-| | 　5.53. 点群の表示の透視と平行投影の切り替えの受入基準 (L45) | 0.9KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.53. 点群の表示の透視と平行投影の切り替えの制約・前提 (L54) | 0.3KB | 平行投影は点群の表示だけに効く。パノラマの表示は透視のまま。 |
+| [requirements/projection.md](requirements/projection.md) | (全体) | 6.3KB | 利用者は、3D 表示の点群の表示を、bundle-editor の視点の欄と同じく透視(パースペクテ… |
+| | 　3.53. 点群の表示の透視と平行投影の切り替え (L3) | 4.1KB |  |
+| | 　4.53. 点群の表示の透視と平行投影の切り替えの非機能要件 (L42) | 0.2KB | 切り替えは押した次の描画で投影が替わること(1 フレーム以内)。 |
+| | 　5.53. 点群の表示の透視と平行投影の切り替えの受入基準 (L47) | 0.9KB | ID | 基準 | 対応する総合試験 | |
+| | 　6.53. 点群の表示の透視と平行投影の切り替えの制約・前提 (L56) | 0.4KB | 平行投影は点群の表示だけに効く。パノラマの表示は透視のまま。 |
 | [requirements/right-toolbar.md](requirements/right-toolbar.md) | (全体) | 9.7KB | 利用者は、画面の右端の縦のツールバー(以下、右ツールバー)のアイコンで、右パネルに出す区画を切り替え… |
 | | 　3.21. 右パネルの右ツールバー (L3) | 5.8KB |  |
 | | 　4.21. 右パネルの右ツールバーの非機能要件 (L66) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |

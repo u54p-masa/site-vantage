@@ -9,9 +9,9 @@
 | ファイル | 変更 | 責務 |
 |---|---|---|
 | `src/renderer/view/cloud-camera.ts` | 変更 | `CloudCamera.orthoHeight`(任意。在れば平行投影)・`ORTHO_DEPTH_M`・`orthoHeightAt`・`cameraMetersPerPx`・`screenRay`。`screenRayDir`・`projectToScreen` の平行投影の分岐 |
-| `src/renderer/view/orbit-camera.ts` | 変更 | `orbitToCamera(o, ortho)` が見える高さを持たせる。`interpolateCamera` が見える高さを補間する |
+| `src/renderer/view/orbit-camera.ts` | 変更 | `orbitToCamera(o, ortho)` が見える高さを持たせる。`interpolateCamera` が見える高さを補間する。一人称の平行投影のホイール `orthoZoomAt` と `FIRST_PERSON_ORTHO_DISTANCE` |
 | `src/renderer/view/cloud-preset.ts` | 変更 | `ProjectionEntry`・`sameNavState`(透視へ戻すときに切り替える前の視点へ戻すかの判定) |
-| `src/renderer/view/cloud-navigator.ts` | 変更 | `ortho`・`setOrtho`。オービットの状態を描く CloudCamera へ写すときに平行投影にし、写すたびに `deps.projected` を呼ぶ |
+| `src/renderer/view/cloud-navigator.ts` | 変更 | `ortho`・`setOrtho`・`firstPersonOrthoHeight`。状態を描く CloudCamera へ写すときに平行投影にし(オービットも一人称も)、写すたびに `deps.projected` を呼ぶ |
 | `src/renderer/view/view-engine.ts` | 変更 | `ViewCameras.orthoCamera`・`setCloudOrtho`・`writeOrthoCamera`。`activeCamera` は平面図 > 点群の平行投影 > 透視 |
 | `src/renderer/view/site-view-controller.ts` | 変更 | `projection`・`setProjection`・`#syncProjection`。拾う・写す・選び直す・取っ手・印の口を `activeCamera` と `screenRay` に替える |
 | `src/renderer/view/pick.ts` | 変更 | `PickQuery.ortho`・`pickDepth`・`pickCloudPoint` の平行投影の分岐 |
@@ -46,13 +46,13 @@ export function screenRay(cam: CloudCamera, x: number, y: number, width: number,
 
 ```ts
 export function orbitToCamera(o: OrbitState, ortho = false): CloudCamera; // ortho なら orthoHeight = orthoHeightAt(o.fov, o.distance)
-export interface ProjectionEntry { readonly before: NavState; readonly after: NavState; readonly box: CropBox | null }
+export interface ProjectionEntry { readonly before: NavState; readonly after: NavState; readonly box: CropBox | null; readonly height: number | null }
 export function sameNavState(a: NavState | null, b: NavState | null): boolean;
 ```
 
 - `interpolateCamera(a, b, t)`: b が `orthoHeight` を持てば、a も持つときは線形に補間し、持たなければ b の値とする。b が持たなければ持たせない。
 - `sameNavState`: 種類と、一人称なら CloudCamera の各値、オービットなら OrbitState の各値(`pitchMax` を含む)が `===` で一致するとき真。null どうしは偽。
-- `ProjectionEntry` は透視から平行投影へ切り替えたときの控えで、`before` は切り替える前の状態、`after` は切り替えた直後の状態、`box` はその時のクロップの箱。
+- `ProjectionEntry` は透視から平行投影へ切り替えたときの控えで、`before` は切り替える前の状態、`after` は切り替えた直後の状態、`box` はその時のクロップの箱、`height` は一人称の見える高さ(一人称でなければ null)。
 
 ### 53.4. `CloudNavigator`
 
@@ -63,9 +63,10 @@ setOrtho(on: boolean): void;
 projected?(cam: CloudCamera): void;
 ```
 
-- `#ortho`(既定は偽)は `clear` で捨てない(選んだ投影はサイトをまたぐ)。
-- 状態から描く CloudCamera への写しは、オービットなら `orbitToCamera(orbit, this.#ortho)`、一人称なら CloudCamera のまま(一人称は平行投影にしない)。
-- `setOrtho(on)`: 値が同じなら何もしない。切り替えの動きを捨て(`#endTransition`)、今の状態を写し直す(利用者の操作として数えない)。
+- `#ortho`(既定は偽)と一人称の見える高さ `#fpOrthoHeight`(既定は null)は `clear` で捨てない(選んだ投影はサイトをまたぐ)。`firstPersonOrthoHeight` で読める。
+- 状態から描く CloudCamera への写し(`cameraOf`)は、オービットなら `orbitToCamera(orbit, this.#ortho)`、一人称なら平行投影の間は位置と向きのまま `orthoHeight` に `#fpOrthoHeight`(null なら `orthoHeightAt(画角, FIRST_PERSON_ORTHO_DISTANCE = 5)`)を持たせ、透視の間は持たせない(2026-11-06。以前は一人称を平行投影にしなかった)。一人称の状態は `orthoHeight` を外して持つ(`#applyState` が外す。`sameNavState` の比べ方を変えない)。
+- `setOrtho(on, firstPersonHeight?)`: 渡した高さで `#fpOrthoHeight` を替える。投影も高さも同じなら何もしない。切り替えの動きを捨て、今の状態を写し直す(利用者の操作として数えない)。
+- 一人称の平行投影の操作: 平行移動の 1 px の長さは `orthoHeight ÷ 画面の高さ`。ホイールは `orthoZoomAt(cam, x, y, 幅, 高さ, deltaY, orthoHeightAt(画角, ORBIT_MIN_DISTANCE), orthoHeightAt(画角, orbitMaxDistance()))`(`orbit-camera.ts`)で見える高さを `ORBIT_WHEEL_BASE ** (−deltaY ÷ ORBIT_WHEEL_DIVISOR)` 倍して範囲に挟み、カーソルの指す所を保つよう位置を `右 × nx × (h0 − h1) ÷ 2 × 幅 ÷ 高さ + 上 × ny × (h0 − h1) ÷ 2` だけずらして、`#fpOrthoHeight` も替える。見回し・移動のキー・慣性は透視の一人称と同じ。
 - `#apply` は three の透視のカメラへ写した後、`deps.projected?.(cam)` を呼ぶ。
 
 ### 53.5. `ViewCameras`・`ViewEngine`
@@ -91,15 +92,16 @@ setProjection(p: CloudProjection): void;
 - `#projection`(既定 `'perspective'`)と `#projectionEntry: ProjectionEntry | null`。平行投影が効くのは `#projection === 'ortho'` で、パノラマの表示・平面図の間でないとき(`#orthoActive`)。
 - ナビゲータの `projected(cam)` で `engine.setCloudOrtho(cam.orthoHeight === undefined ? null : cam)` を呼ぶ。
 - `setProjection(p)`: 同じなら何もしない。`#projection` を替え、ナビゲータの押している途中の操作を取り消し、`#syncProjection(true)` の後に `reselectNow`。
-- `#syncProjection(changed)`: 視点が無ければ `navigator.setOrtho(偽)` だけ。
-  - `#orthoActive` のとき: `navigator.setOrtho(真)`。状態が一人称なら、画面の中央の点(`pickAt`。無ければ見せる範囲の中心)を中心に `orbitKeeping(今の CloudCamera, 中心)` のオービットを置く。changed なら控え `{before: 切り替える前の状態, after: 置いた後の状態, box: クロップの箱}` を持つ。
-  - そうでないとき: `navigator.setOrtho(偽)`。changed で、控えがあり、控えの `after` と今の状態が `sameNavState` で同じで、控えの `box` と今のクロップの箱が同じ参照なら、控えの `before` を置く。そうでなく、状態がオービットで、カメラの種類が一人称で、クロップ中でなく、パノラマの表示・平面図の間でなければ、`orbitToCamera(今のオービット)` の一人称を置く。控えは捨てる。
-- 平行投影の間は一人称を置かない:
-  - `setCamera(kind)`: `#orthoActive` の間は種類だけを覚えて視点を変えない(クロップ中と同じ)。
-  - `#syncCropCamera`: クロップを切ったとき、カメラの種類が一人称でも `#orthoActive` の間は `leaveFreeOrbit` のオービットにする。
-  - `#fit`: カメラの種類がオービットか `#orthoActive` ならオービットの視点で置く。
-  - `fitSphere`・`fitPoints`: `#orthoActive` の間は、求めた一人称の視点を `orbitKeeping(視点, 球の中心・点の重心)` のオービットにして置く。
-  - `setPanoMode(false)`・`setPlan(false)`: `#syncCropCamera` の後に `#syncProjection(false)`。
+- `#syncProjection(changed)`: 視点・サイトの箱が無い・パノラマの表示・平面図の間は `navigator.setOrtho(選んだ投影)` だけ。カメラの種類は変えない(2026-11-06)。
+  - 平行投影へ: 状態が一人称なら見える高さを、changed でなく `firstPersonOrthoHeight` があればその値、そうでなければ `orthoHeightAt(画角, orbitKeeping(cam, #keepingCenter(site)).distance)`(透視のカメラで拾う)とし、`navigator.setOrtho(真, 高さ)`。changed なら控え `{before, after, box: クロップの箱, height: 一人称なら firstPersonOrthoHeight、でなければ null}` を持つ。
+  - 透視へ(changed): 控えがあり、`box` が今の箱と同じ参照で、`after` と今の状態が `sameNavState` で同じで、一人称なら `height` も今の高さと同じなら、`setOrtho(偽)` の後に控えの `before` を置く。そうでなく一人称なら、平行投影のまま `t = orbitKeeping(cam, #keepingCenter(site)).distance` を求めてから `setOrtho(偽)` し、位置を `位置 + 視線 × (t − 高さ ÷ (2 tan(画角 ÷ 2)))` へ動かした一人称を置く。オービットなら `setOrtho(偽)` の後、カメラの種類が一人称でクロップ中でなければ `orbitToCamera(今のオービット)` の一人称を置く。控えは捨てる。changed でなければ `setOrtho(偽)` だけ。
+- 平行投影とカメラの種類は独立:
+  - `setCamera(kind)`: クロップ中だけ種類を覚えて視点を変えない(平行投影の間も種類を替える。2026-11-06)。平行投影の間の一人称 → オービットは、`orbitKeeping(cam, #keepingCenter(site))` の注視点で、距離を `firstPersonOrthoHeight ÷ (2 tan(画角 ÷ 2))` にしたオービット。オービット → 一人称は `setOrtho(真, orthoHeightAt(画角, 距離))` の後に `orbitToCamera(今のオービット)` の一人称。
+  - `#syncCropCamera`: クロップを切ったとき、カメラの種類が一人称なら(平行投影の間も)一人称へ戻し、平行投影の間は `setOrtho(真, orthoHeightAt(画角, 距離))` で見える高さを保つ。
+  - `#fit`: カメラの種類がオービットならオービットの視点、一人称なら `fitView` の一人称を `#setFirstPerson(cam, サイトの箱の中心)` で置く。
+  - `#setFirstPerson(cam, center)`: 平行投影の間は `setOrtho(真, orthoHeightAt(画角, orbitKeeping(cam, center).distance))` の後に一人称を置く。透視の間は一人称を置くだけ。
+  - `fitSphere`・`fitPoints`(`#placeView`): 平行投影のオービットの間は、求めた一人称の視点を `orbitKeeping(視点, 球の中心・点の重心)` のオービットにして置き、そうでなければ `#setFirstPerson(視点, 中心)`。
+  - `setPanoMode(真)` で `navigator.setOrtho(偽)`(パノラマの表示は透視)。`setPanoMode(false)`・`setPlan(false)`: `#syncCropCamera` の後に `#syncProjection(false)`。
 - 見える高さを保つ(`#orthoOrbit`): `projected(cam)` で平行投影の見える高さを `#orthoHeightMemo` に覚える。`#syncCropCamera` のクロップのオービットは、`#orthoActive` で控えがあれば、控えの高さになる距離(高さ ÷ (2 tan(画角 ÷ 2)))が求めた距離より長いときその距離の `orbitThrough` に置き換える(位置と向きは変えず注視点だけ視線の先へ)。箱の中心が視点の近く・後ろ(パノラマから戻ったときなど)で距離が 0.5 m に落ち、見える高さが 0.6 m に縮んで極端に寄るのを防ぐ(2026-11-06)。`fitSphere`・`fitPoints` の収める視点には当てない(収める距離が見える高さを決める)。
 - 拾う・写す口:
   - `pickQuery`: 光線は `screenRay`。平行投影の間は `viewProjection` を `activeCamera` から作り、`near` を 0、`ortho` を `{ metersPerPx: cameraMetersPerPx(cam, 1, 高さ) }` にする。
@@ -109,7 +111,7 @@ setProjection(p: CloudProjection): void;
   - `reselectNow`: 平面図とパノラマの表示の間でなければ `activeCamera` で選び直す(平行投影の LOD は平面図と同じ `lod-selector.ts` の分岐)。
   - プレートの印の最小の px: 平行投影の間は `setPxToWorld(cameraMetersPerPx(cam, 1, 高さ))`。
   - クロップの取っ手の近い面: 平行投影の間は `−ORTHO_DEPTH_M`(視点の後ろの取っ手も出す)。
-  - `initialCropBox`: 平行投影の間はいつもオービットなので注視点を中心にした `cropBoxAt`(§10.6。2026-11-06 に視錐台の共通部分を囲む形から改めた)。`frustumCorners` の平行投影の分岐は残す(UT-6308)。
+  - `initialCropBox`: 透視と同じく、オービットなら注視点、一人称ならカメラの位置を中心にした `cropBoxAt`(§10.6。2026-11-06 に視錐台の共通部分を囲む形から改めた)。`frustumCorners` の平行投影の分岐は残す(UT-6308)。
   - `camera`(3D モデルのギズモ・取っ手の向き)は `activeCamera` を返す(型は `PerspectiveCamera | OrthographicCamera`)。
 
 ### 53.7. 拾う(`pick.ts`)
@@ -140,7 +142,7 @@ export function pickDepth(query: Pick<PickQuery, 'viewProjection' | 'ray' | 'ort
 ### 53.10. 設定と画面
 
 - `AppSettings.projection: CloudProjection`(`'perspective' | 'ortho'`)、`SettingsPatch.projection?`。`parseSettingsPatch` は 2 つのどちらかでなければ拒む。`SettingsStore` の読み直しは値が無い・不正なら `'perspective'`。`mergeSettings` は他の表示の設定と同じく上書きする。
-- `Viewport`: 上部の点群の表示の道具の組(`view-cloud-tools`。dollhouse 詳細設計 §12.7.3)の「オービット」の右に `<button class="btn icon-toggle" data-testid="view-projection">`(インライン SVG の平行投影の箱。title と aria-label は `view.projectionTitle`)を置く。組ごと点群の表示の間だけ出す。`[class.on]`・`aria-pressed` は設定が `'ortho'`、`disabled` は向きのボタンと同じ条件(サイトの箱が無い・平面図)、押すと `settings.patch({ projection })`。オービットのボタンの押した見た目と無効の条件に「平行投影」を足す。effect が設定の `projection` を `controller.setProjection` へ渡す。
+- `Viewport`: 上部の点群の表示の道具の組(`view-cloud-tools`。dollhouse 詳細設計 §12.7.3)の「オービット」の右に `<button class="btn icon-toggle" data-testid="view-projection">`(インライン SVG の平行投影の箱。title と aria-label は `view.projectionTitle`)を置く。組ごと点群の表示の間だけ出す。`[class.on]`・`aria-pressed` は設定が `'ortho'`、`disabled` は向きのボタンと同じ条件(サイトの箱が無い・平面図)、押すと `settings.patch({ projection })`。オービットのボタンの押した見た目と無効の条件に平行投影を含めない(平行投影の間もオービットを入切できる。2026-11-06)。effect が設定の `projection` を `controller.setProjection` へ渡す。
 - 試験の口: `ProbeDollhouse.projection`(ナビゲータの `ortho` から `'ortho'`・`'perspective'`)と `orthoHeight`(今の CloudCamera の `orthoHeight`。無ければ null)。
 
 ### 53.11. 点の大きさ(`cloud-material.ts`・`point-size.ts`)

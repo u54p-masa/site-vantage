@@ -82,6 +82,25 @@ export function orbitWheel(o: OrbitState, deltaY: number, maxDistance: number): 
   return { ...o, distance: Math.max(ORBIT_MIN_DISTANCE, Math.min(maxDistance, d)) };
 }
 
+/** 一人称の平行投影の見える高さを替えたときの、位置を決めない既定の距離(m。一人称の向きのボタンの回転の中心と同じ 5 m 先。詳細設計 §53.3)。 */
+export const FIRST_PERSON_ORTHO_DISTANCE = 5;
+
+/**
+ * 一人称の平行投影のホイール(機能設計 §53.3、詳細設計 §53.3)。見える高さにオービットのホイールと同じ倍率(0.9 の (−deltaY ÷ 100) 乗)を掛けて
+ * [minHeight, maxHeight] に挟み、カーソルの指す所を画面の同じ位置に保つように位置を横へずらす(向き・画角は変えない)。cam は orthoHeight を持つこと。
+ */
+export function orthoZoomAt(cam: CloudCamera, x: number, y: number, width: number, height: number, deltaY: number, minHeight: number, maxHeight: number): CloudCamera {
+  const h0 = cam.orthoHeight ?? orthoHeightAt(cam.fov, FIRST_PERSON_ORTHO_DISTANCE);
+  const h1 = Math.max(minHeight, Math.min(maxHeight, h0 * ORBIT_WHEEL_BASE ** (-deltaY / ORBIT_WHEEL_DIVISOR)));
+  const w = Math.max(1, width);
+  const hp = Math.max(1, height);
+  const nx = (x / w) * 2 - 1;
+  const ny = 1 - (y / hp) * 2;
+  const k = (h0 - h1) / 2;
+  const shift = add(scale(rightAxis(cam.yaw), nx * k * (w / hp)), scale(upAxis(cam.yaw, cam.pitch), ny * k));
+  return { ...cam, position: add(cam.position, shift), orthoHeight: h1 };
+}
+
 /** オービットの視点: 箱の中心を注視点に、仰角 −35° で、外接球が縦横の画角の狭いほうに収まる距離(site-fit.ts の fitView と同じ式)。 */
 export function orbitView(box: Box3, aspect: number, yaw: number, fov: number = FIT_FOV_DEG): OrbitState {
   const target: Vec3 = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
