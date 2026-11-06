@@ -27,8 +27,8 @@ const selectAll = (a: AppHandle) => a.testId('poi-tree-select-all');
 const indeterminate = (a: AppHandle, key: string): Promise<boolean> => check(a, key).evaluate((el) => (el as HTMLInputElement).indeterminate);
 
 async function useJapanese(a: AppHandle): Promise<void> {
-  if ((await a.testId('language').innerText()).trim() !== '日本語') await a.testId('language').click();
-  await expect(a.testId('language')).toHaveText('日本語');
+  if ((await a.languageLabel()).trim() !== '日本語') await a.toggleLanguage();
+  await expect.poll(() => a.languageLabel()).toBe('日本語');
 }
 
 test('FT-2000・FT-2001 POI の節は木を名前の順に件数付きで出し、既定は外れ。チェックで印が出入りし、グループは中間の見た目になる', async () => {
@@ -82,7 +82,7 @@ test('FT-2000・FT-2001 POI の節は木を名前の順に件数付きで出し�
   await expect(app.testId('poi-tree-head')).toContainText('表示 4 / 4 件');
   await app.shot('tree-all');
   // ダークでも読める(人が見る)。
-  await app.testId('theme').click();
+  await app.toggleTheme();
   await app.shot('tree-all-dark');
   expect(await app.blocked()).toBe(0);
   expect(await app.findLeaks(fake.secrets())).toEqual([]);

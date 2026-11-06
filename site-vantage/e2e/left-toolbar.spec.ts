@@ -98,8 +98,8 @@ test('左ツールバーの見本 押せない節、節の中身、アイコン�
     return out;
   };
   const ja = await titles();
-  await a.testId('language').click();
-  await expect(a.testId('language')).toHaveText('English');
+  await a.toggleLanguage();
+  await expect.poll(() => a.languageLabel()).toBe('English');
   const en = await titles();
   log('FT-1803', { order, ja, en });
   expect(order).toEqual(['site', 'dataset', 'poi']);

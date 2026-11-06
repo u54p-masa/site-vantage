@@ -196,3 +196,4 @@ meta:
     - test-unit/cache-download.yml      # サイトごとのダウンロード: 口の検証・CacheService の確認からの取り直しと POI を含める改め・Backend の口・renderer の純関数とサービス・部品の原文と辞書(帯は UT-6100〜UT-6149)
     - test-unit/projection.yml          # 点群の表示の透視と平行投影の切り替え: 幾何の純関数・ナビゲータ・カメラ・拾う・取っ手・SiteViewController の配線・設定・ボタンの原文と辞書(帯は UT-6300〜UT-6349)
     - test-unit/left-select.yml         # 左パネルの選択と開く・情報のサブパネル: サービスの選んだ状態・行の純関数・行とサブパネルの原文と辞書(帯は UT-6400〜UT-6449)
+    - test-unit/top-bar.yml             # トップバーの利用者名とユーザーメニュー: 利用者の情報の読みと検証・表示名の純関数・テーマの set・トップバーの原文と辞書(帯は UT-6600〜UT-6649)

@@ -35,8 +35,13 @@ export class ThemeService {
     this.background.set(this.#deps.readToken('--app-bg').trim());
   }
 
-  toggle(): void {
-    void this.#deps.settings.patch({ theme: this.theme() === 'dark' ? 'light' : 'dark' });
+  /** 指定のテーマを保存して当てる(ユーザーメニュー。詳細設計 §59.5)。 */
+  set(theme: Theme): void {
+    void this.#deps.settings.patch({ theme });
     this.apply();
+  }
+
+  toggle(): void {
+    this.set(this.theme() === 'dark' ? 'light' : 'dark');
   }
 }

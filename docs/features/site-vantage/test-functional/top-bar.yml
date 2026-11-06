@@ -1,0 +1,47 @@
+# test-functional.yml の分割パーツ(トップバーの利用者名とユーザーメニュー。FT-4000〜FT-4009)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。読み替えは §2.18。cleanup はすべて §2.6。
+# 正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/top-bar.spec.ts。表示名の順の細部・原文は単体試験(test-unit/top-bar.yml)が持つ。
+
+cases:
+  - id: FT-4000
+    title: 名前のボタンに IVION の利用者の情報から決めた名前が出て、ja は姓 名・en は名 姓、氏名が無ければメール、それも無ければユーザー名になり、長い名前は三点リーダーで略して title に全文が出る
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1380、AC-1381"
+    design_ref: "functional-design.md §59.2、functional-design.md §59.3"
+    precondition: "接続先: 偽。偽 IVION の setUser で iv の利用者を { username: 'umeda', first_name: '正', last_name: '梅田', email: 'umeda@example.jp' } にしてから手順 L の後、F1 に手順 G。"
+    steps:
+      - "user-menu の文字と title を読み、user-menu を押して user-menu-identity の文字を読み、Escape で閉じる。"
+      - "ユーザーメニューで英語を選び、user-menu の文字を読む。日本語へ戻す。"
+      - "setUser で first_name・last_name を null にしてログアウトし、もう一度手順 G。user-menu の文字を読む。"
+      - "setUser で email も null にしてログアウトし、もう一度手順 G。user-menu の文字を読む。"
+      - "setUser で first_name を 60 文字の名前にしてログアウトし、もう一度手順 G。user-menu の中の名前(.user-name)の scrollWidth と clientWidth、計算後の text-overflow、user-menu の title を読む。"
+    expected:
+      - "user-menu が「梅田 正」で始まり、title が「梅田 正」。user-menu-identity に「梅田 正」と umeda@example.jp が出る。"
+      - "英語では「正 梅田」。"
+      - "氏名が無いと umeda@example.jp。"
+      - "email も無いと umeda。"
+      - "名前の scrollWidth が clientWidth より大きく、text-overflow が ellipsis、title が略さない 60 文字の名前。"
+    cleanup: "§2.6"
+
+  - id: FT-4001
+    title: ログイン済みではユーザーメニューが利用者の情報・言語・テーマ・ログアウトの順に並び、言語で英語・テーマでダークを選ぶと画面と設定が替わる。トップバーの言語・テーマのボタンはログインしていない間だけ出る
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1382、AC-1383"
+    design_ref: "functional-design.md §59.4、functional-design.md §59.5"
+    precondition: "接続先: 偽。ライトのテーマ・日本語で手順 L(OS の言語を ja にする)。"
+    steps:
+      - "インスタンスを足して接続し、ログインする前の language・theme・user-menu の数を読む。language を押し、<html lang> を読む。もう一度押して日本語へ戻す。"
+      - "F1 に手順 G。language・theme の数を読む。user-menu を押し、user-menu-panel の中のテスト ID の並びを読む。"
+      - "user-menu-language を押し、user-menu-language-ja の印(aria-checked)を読み、user-menu-language-en を押す。<html lang>・トップバーの名前・メニューが閉じたか・user-data の settings.json の language を読む。"
+      - "user-menu を押し、user-menu-theme を押して user-menu-theme-dark を押す。:root.dark の有無と settings.json の theme を読む。"
+    expected:
+      - "ログイン前は language・theme が 1 つずつで user-menu が無く、language の押下で <html lang> が en になる。"
+      - "ログイン後は language・theme が無い。並びは user-menu-identity・user-menu-language・user-menu-theme・logout の順。"
+      - "日本語の項目の aria-checked が true。英語を押すと <html lang> が en、メニューが閉じ、settings.json の language が en。"
+      - ":root.dark が付き、settings.json の theme が dark。"
+    cleanup: "§2.6"

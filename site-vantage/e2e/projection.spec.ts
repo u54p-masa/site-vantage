@@ -163,7 +163,7 @@ test('FT-3703 平行投影を選んで開き直すと平行投影で始まり、
   await expect.poll(async () => (await pano(a)).kind).toBe('cloud');
   await waitStill(a);
   const backFromPano = await doll(a);
-  await a.testId('language').click();
+  await a.toggleLanguage();
   await expect(a.testId('view-orient-top')).toHaveAttribute('title', 'Top view');
   const en = { title: await a.testId('view-projection').getAttribute('title'), aria: await a.testId('view-projection').getAttribute('aria-label') };
   log('FT-3703', { projection: reopened.projection, orbit: reopened.orbit !== null, pressed, inPano, backFromPano: backFromPano.projection, ja, en });

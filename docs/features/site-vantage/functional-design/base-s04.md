@@ -41,6 +41,9 @@ sequenceDiagram
     M->>M: refresh token を暗号化して保存
     M-->>R: auth:changed(ログイン済み、ユーザー名)
     R->>M: sites:list
+    M->>I: GET /api/user(アクセストークン付き。§59.2)
+    I-->>M: username, first_name, last_name, email
+    M-->>R: auth:changed(ログイン済み、ユーザー名、利用者の情報)
 ```
 
 確認の応答は次のように扱う。
@@ -69,6 +72,11 @@ sequenceDiagram
         I-->>M: access_token, principal
         M->>M: 次の更新の時刻を置く、待っていた要求を流す
         M-->>R: auth:changed(有効)
+        opt このログインの利用者の情報をまだ読めていない(復元の直後など。§59.2)
+            M->>I: GET /api/user
+            I-->>M: username, first_name, last_name, email
+            M-->>R: auth:changed(有効、利用者の情報)
+        end
         opt refresh token の残りが発行時の半分以下で、更新を拒否されていない
             M->>I: POST update_refresh_token
             alt 成功

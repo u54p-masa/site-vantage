@@ -133,11 +133,11 @@ test('ST-11 承認を待つ間も表示と取り消しが出て、他の操作�
   v503.remove();
   await expect(app.testId('login-confirm-failing')).toHaveCount(0, { timeout: 20_000 });
   // 承認待ちのまま他の操作。
-  const langBefore = await app.testId('language').innerText();
-  await app.testId('language').click();
-  await expect(app.testId('language')).not.toHaveText(langBefore);
+  const langBefore = await app.languageLabel();
+  await app.toggleLanguage();
+  await expect.poll(() => app!.languageLabel()).not.toBe(langBefore);
   const darkBefore = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
-  await app.testId('theme').click();
+  await app.toggleTheme();
   expect(await app.page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(!darkBefore);
   await app.addInstance('https://extra.example.invalid', 'X');
   await app.selectInstance('B');

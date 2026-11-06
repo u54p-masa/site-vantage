@@ -82,8 +82,8 @@ test('右ツールバーの見本 アイコンで開き、別のアイコンで�
     return out;
   };
   const ja = await titles();
-  await a.testId('language').click();
-  await expect(a.testId('language')).toHaveText('English');
+  await a.toggleLanguage();
+  await expect.poll(() => a.languageLabel()).toBe('English');
   const en = await titles();
   log('FT-1702', { order, ja, en });
   expect(order).toEqual(['poi', '|', 'display', 'clip', '|', 'measure', 'volume', '|', 'models', 'library', '|', 'aiLabel', 'bim', 'cache']);

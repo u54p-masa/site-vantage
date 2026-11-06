@@ -212,8 +212,8 @@ test('FT-24 通信できない状態でも起動でき、設定の変更と接�
   const app = await start({ caseId: 'FT-24' });
   await app.addInstance('http://127.0.0.1:1/iv', 'dead');
   await app.selectInstance('dead');
-  await app.testId('theme').click();
-  await app.testId('language').click();
+  await app.toggleTheme();
+  await app.toggleLanguage();
   await app.testId('point-size-mode').selectOption('fixed');
   await app.testId('point-size').fill('3');
   await app.page.waitForTimeout(300);
@@ -440,7 +440,7 @@ test('FT-31 承認待ちの間も他の操作ができ、別のインスタン�
   await app.testId('login-start').click();
   const url = await opened1(app);
   const dark0 = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
-  await app.testId('theme').click();
+  await app.toggleTheme();
   await app.testId('point-size-mode').selectOption('fixed');
   // 固定の方式のスライダ(1〜5 px)に描き替わるのを待ってから動かし、値が写しに届くのを待って読む(描き替えは次の変更検知の後)。
   await expect(app.testId('point-size')).toHaveAttribute('max', '5');

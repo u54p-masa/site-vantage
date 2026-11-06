@@ -105,6 +105,62 @@ export class AppHandle {
     return this.page.getByTestId(id);
   }
 
+  /** 今の言語(<html lang>)。 */
+  async language(): Promise<'ja' | 'en'> {
+    return (await this.page.locator('html').getAttribute('lang')) === 'en' ? 'en' : 'ja';
+  }
+
+  /** 今の言語名(これまでの language のボタンの文字と同じ)。 */
+  async languageLabel(): Promise<string> {
+    return (await this.language()) === 'en' ? 'English' : '日本語';
+  }
+
+  /** 言語を選ぶ(詳細設計 §59.6)。ログイン済みはユーザーメニュー、それ以外は language のボタン。替わるまで待つ。 */
+  async setLanguage(lang: 'ja' | 'en'): Promise<void> {
+    if ((await this.language()) === lang) return;
+    if ((await this.testId('user-menu').count()) > 0) {
+      await this.#openUserMenu();
+      await this.testId('user-menu-language').click();
+      await this.testId(`user-menu-language-${lang}`).click();
+    } else {
+      await this.testId('language').click();
+    }
+    await expect(this.page.locator('html')).toHaveAttribute('lang', lang);
+  }
+
+  /** 言語をもう一方へ切り替える。 */
+  async toggleLanguage(): Promise<void> {
+    await this.setLanguage((await this.language()) === 'ja' ? 'en' : 'ja');
+  }
+
+  /** 今のテーマ(:root.dark の有無)。 */
+  async themeName(): Promise<'light' | 'dark'> {
+    return (await this.page.evaluate(() => document.documentElement.classList.contains('dark'))) ? 'dark' : 'light';
+  }
+
+  /** テーマを選ぶ(詳細設計 §59.6)。ログイン済みはユーザーメニュー、それ以外は theme のボタン。替わるまで待つ。 */
+  async setTheme(theme: 'light' | 'dark'): Promise<void> {
+    if ((await this.themeName()) === theme) return;
+    if ((await this.testId('user-menu').count()) > 0) {
+      await this.#openUserMenu();
+      await this.testId('user-menu-theme').click();
+      await this.testId(`user-menu-theme-${theme}`).click();
+    } else {
+      await this.testId('theme').click();
+    }
+    await expect.poll(() => this.themeName()).toBe(theme);
+  }
+
+  /** テーマをもう一方へ切り替える。 */
+  async toggleTheme(): Promise<void> {
+    await this.setTheme((await this.themeName()) === 'dark' ? 'light' : 'dark');
+  }
+
+  async #openUserMenu(): Promise<void> {
+    if ((await this.testId('user-menu-panel').count()) === 0) await this.testId('user-menu').click();
+    await this.testId('user-menu-panel').waitFor();
+  }
+
   /** 手順 RT: 右パネルの区画を開く(機能試験仕様 §2.13)。 */
   openSection(id: RightSectionName): Promise<void> {
     return openSection(this.page, id);

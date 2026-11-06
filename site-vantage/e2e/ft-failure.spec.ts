@@ -333,7 +333,7 @@ test('FT-79 同じ失敗を 1 つにまとめて件数だけ更新し、操作�
     await app.page.waitForTimeout(150);
   }
   const dark0 = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
-  await app.testId('theme').click();
+  await app.toggleTheme();
   await app.testId('point-size-mode').selectOption('fixed');
   await app.testId('point-size').fill('4');
   await app.openLeftSection('dataset');
@@ -402,7 +402,7 @@ test('FT-82 最小の段でも復帰できないときは再初期化できな�
   });
   await app.shot('fatal');
   const dark0 = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
-  await app.testId('theme').click();
+  await app.toggleTheme();
   const themed = (await app.page.evaluate(() => document.documentElement.classList.contains('dark'))) !== dark0;
   await app.testId('instance-add').click();
   const dialog = await app.testId('dialog').count();

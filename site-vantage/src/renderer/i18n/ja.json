@@ -10,7 +10,12 @@
     "loggedInUnknown": "ログイン中",
     "logout": "ログアウト",
     "langJa": "日本語",
-    "langEn": "English"
+    "langEn": "English",
+    "userMenu": "ユーザーメニュー",
+    "menuLanguage": "言語設定",
+    "menuTheme": "テーマ",
+    "themeLight": "ライト",
+    "themeDark": "ダーク"
   },
   "instance": {
     "title": "インスタンス",
