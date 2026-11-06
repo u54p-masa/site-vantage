@@ -3,7 +3,7 @@ feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
 target: site-vantage/(Electron + Angular 22 のデスクトップアプリ)
 status: 計画中
-updated: 2026-11-05
+updated: 2026-11-06
 ---
 
 # 要件定義書 — SiteVantage — IVION のサイトの点群表示
@@ -47,6 +47,7 @@ updated: 2026-11-05
 | 3.49・4.49・5.49・6.49. サイトごとのダウンロード | [cache-download.md](requirements/cache-download.md) |
 | 3.53・4.53・5.53・6.53. 点群の表示の透視と平行投影の切り替え | [projection.md](requirements/projection.md) |
 | 3.57・4.57・5.57・6.57. 左パネルの選択と開く・情報のサブパネル | [left-select.md](requirements/left-select.md) |
+| 3.58・4.58・5.58・6.58. 中央パネルの分割レイアウトとペインの選択 | [center-layout.md](requirements/center-layout.md) |
 | 4. 非機能要件 | 本ファイル |
 | 5. 受入基準 | [s05.md](requirements/s05.md) |
 | 6. 制約・前提 | 本ファイル |

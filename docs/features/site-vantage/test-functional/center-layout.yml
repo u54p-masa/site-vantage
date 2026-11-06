@@ -1,0 +1,107 @@
+# test-functional.yml の分割パーツ(中央パネルの分割レイアウトとペインの選択。FT-3900〜FT-3909)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。地図棟と口 V は §2.12、口 D は §2.13。cleanup はすべて §2.6。新しい既定のレイアウトで見るので、子の環境に SITE_VANTAGE_TEST_CENTER_LAYOUT=default を渡す(他の試験は旧来の配置。詳細設計 §58.12)。
+# 口 Y は試験の口 layout()、口 E は elevation()(詳細設計 §58.12)。正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/center-layout.spec.ts。
+
+cases:
+  - id: FT-3900
+    title: 設定の無い状態で起動して地図棟を開くと、上にプライマリビュー、下の左に 2D マップ、下の右に立面が出て、立面に点が描かれる
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1370"
+    design_ref: "functional-design.md §58.1、functional-design.md §58.5、functional-design.md §58.9"
+    precondition: "接続先: 偽。新しい既定のレイアウトで手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待つ。"
+    steps:
+      - "口 Y を読む。layout-pane-top-left・layout-pane-bottom-left・layout-pane-bottom-right の矩形と、view-canvas・floor-map-canvas・elevation-canvas の有無を読む。"
+      - "口 E の renders が 1 以上になるのを待ち、elevation-canvas を撮って背景と違う画素の数を数える。"
+    expected:
+      - "panes が top-left(view3d)・bottom-left(map)・bottom-right(elevation・north)の 3 つで、上の段の高さ ÷(中央パネルの高さ − 5)が 0.6(±0.02)、下の 2 つの幅が等しい(±2 px)。view-canvas が top-left の中にあり、floor-map-canvas と elevation-canvas がある。"
+      - "背景と違う画素が 200 以上ある。"
+    cleanup: "§2.6"
+
+  - id: FT-3901
+    title: 上下の境目のドラッグでペインの高さが変わり、アプリを開き直しても同じ比で始まり、ダブルクリックで既定の比へ戻る
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1371"
+    design_ref: "functional-design.md §58.3、functional-design.md §58.9"
+    precondition: "接続先: 偽。FT-3900 と同じ。"
+    steps:
+      - "layout-splitter-center を 100 px 上へドラッグし、口 Y の layout.ratio と top-left の高さを読む。"
+      - "アプリを閉じて同じ user-data で起動し直し、地図棟を開く。口 Y を読む。"
+      - "layout-splitter-center をダブルクリックし、口 Y を読む。"
+    expected:
+      - "top-left が 100 px(±3)低くなり、ratio が 0.6 より小さい。"
+      - "起動し直しても ratio がドラッグの後の値(±0.001)。"
+      - "ダブルクリックで ratio が 0.6 に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-3902
+    title: メニューで下の段の左右の分割を解除・分割し直し、上の段を左右に分けると、ペインの出方が替わる
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1372"
+    design_ref: "functional-design.md §58.4"
+    precondition: "接続先: 偽。FT-3900 と同じ。"
+    steps:
+      - "pane-menu-bottom-left を押し、pane-menu-unsplit-row を押す。口 Y を読む。"
+      - "pane-menu-bottom-left を押し、pane-menu-split-row を押す。口 Y を読む。"
+      - "pane-menu-top-left を押し、pane-menu-split-row を押す。口 Y を読む。"
+    expected:
+      - "panes が top-left と bottom-left(map)の 2 つで、bottom-left の幅が中央パネルの幅と同じ(±2 px)。"
+      - "bottom-right(elevation・north)が戻る。"
+      - "top-right(elevation・east)が出て、top-left の幅が狭くなる。"
+    cleanup: "§2.6"
+
+  - id: FT-3903
+    title: 立面のペインで 2D マップを選ぶと前の 2D マップのペインが立面になり、立面の向きを替えると描く向きが替わる
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1373"
+    design_ref: "functional-design.md §58.4、functional-design.md §58.6"
+    precondition: "接続先: 偽。FT-3900 と同じ。"
+    steps:
+      - "pane-menu-bottom-right を押し、pane-menu-facing-east を押す。口 E の dir と、elevation-canvas の画像を読む。"
+      - "pane-menu-bottom-right を押し、pane-menu-kind-map を押す。口 Y を読む。"
+    expected:
+      - "dir が (1, 0, 0) になり、facing が east。画像が北のときの画像と違う(違う画素が 1% 以上)。"
+      - "bottom-right が map、bottom-left が elevation になり、floor-map-canvas が bottom-right の中にある。"
+    cleanup: "§2.6"
+
+  - id: FT-3904
+    title: 2D マップに扇、立面にカメラの位置の印と視線と画角の線が出て、プライマリビューの視点を動かすと立面の中心が追従する
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1374"
+    design_ref: "functional-design.md §58.7、functional-design.md §58.8"
+    precondition: "接続先: 偽。FT-3900 と同じ。"
+    steps:
+      - "口 F の drawn.camera と、口 E の at・rays・view を読む。"
+      - "elevation-canvas を 80 px 右へドラッグし、口 E の view を読む。"
+      - "floor-map-canvas の印の外をクリックしてプライマリビューの視点を移し、落ち着くのを待つ。口 E の view と at を読む。"
+    expected:
+      - "drawn.camera が null でない。at が null でなく elevation-canvas の中にあり、rays が 1 本以上。"
+      - "view.cu が 80 px 分(見せる高さ ÷ 高さ × 80)減る。"
+      - "view.cu が移った視点の位置の右の向きの座標(±0.01 m)になり、at が elevation-canvas の横の中央(±2 px)にある。"
+    cleanup: "§2.6"
+
+  - id: FT-3905
+    title: パノラマの表示へ入っても立面に点が描かれ、印がパノラマの撮影位置に出る
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1375"
+    design_ref: "functional-design.md §58.7、functional-design.md §58.8"
+    precondition: "接続先: 偽。FT-3900 と同じ。"
+    steps:
+      - "口 E の renders を読み、view-kind-pano を押してパノラマの表示へ入る。口 V(panoView)の position を読む。"
+      - "口 E の renders が増えるのを待ち、elevation-canvas を撮って背景と違う画素を数え、口 E の at と view を読む。"
+    expected:
+      - "パノラマの表示に入り、renders が入る前より増える。"
+      - "背景と違う画素が 200 以上あり、view.cu・view.cz が撮影位置の右の向きの座標と高さ(±0.01 m)、at が null でない。"
+    cleanup: "§2.6"

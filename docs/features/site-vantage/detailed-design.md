@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-05
+updated: 2026-11-06
 ---
 
 # 詳細設計書 — SiteVantage — IVION のサイトの点群表示
@@ -51,6 +51,7 @@ updated: 2026-11-05
 | 49. サイトごとのダウンロード | [detailed-design/cache-download.md](detailed-design/cache-download.md) |
 | 53. 点群の表示の透視と平行投影の切り替え | [detailed-design/projection.md](detailed-design/projection.md) |
 | 57. 左パネルの選択と開く・情報のサブパネル | [detailed-design/left-select.md](detailed-design/left-select.md) |
+| 58. 中央パネルの分割レイアウトとペインの選択 | [detailed-design/center-layout.md](detailed-design/center-layout.md) |
 
 ## 1. ファイル構成設計
 

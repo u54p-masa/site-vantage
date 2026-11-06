@@ -396,9 +396,10 @@ export function drawRing(ctx: CanvasRenderingContext2D, x: number, y: number, r:
 
 #### 21.4.11. 中央パネルの分割・設定・カーソル
 
+- 2026-11-06 に中央パネルの分割は §58 へ移した(上下・左右のペインと設定 `center`)。下の 3 項目(設定・`splitter.ts`・並び)はそれまでの形で、`panels.map` の型と `fitMapHeight`・`dragMapHeight` は残すが画面は使わない。
 - 設定: `AppSettings.panels.map: { open: boolean; height: number }`、`SettingsPatch.panels.map?: Partial<…>`、`SETTINGS_LIMITS.mapPanel = { min: 120, max: 2000, default: 320 }`、`DEFAULT_SETTINGS.panels.map = { open: true, height: 320 }`。main の `normalizeSettings` は左右と同じ `readPanel` の形で読み(`width` の代わりに `height`)、`parseSettingsPatch` は `left`・`right`・`map` の 3 つを受ける。
 - `splitter.ts`: `MIN_VIEW_PX = 160`、`fitMapHeight(total, height)` = height を [120, max(120, total − 160 − 5)] に挟んだもの、`dragMapHeight(want, total)` も同じ範囲に挟む(total は中央パネルの高さ)。
-- `viewport.ts` の並び: `.stage`(3D 表示。`flex: 1`)→ 断面の帯(出ているとき)→ サイトを開いている間だけ `floor-map-splitter`(開いているとき。`cursor: row-resize`)と `<sv-floor-map>`(開いていれば `fitMapHeight` の高さ、閉じていれば見出しの行だけ)。境目のドラッグは `trackSplitDrag` で、動かす間は表示の高さ、離したら `settings.patch({ panels: { map: { height } } })`。
+- (2026-11-06 まで)`viewport.ts` の並び: `.stage`(3D 表示。`flex: 1`)→ 断面の帯(出ているとき)→ サイトを開いている間だけ `floor-map-splitter`(開いているとき。`cursor: row-resize`)と `<sv-floor-map>`(開いていれば `fitMapHeight` の高さ、閉じていれば見出しの行だけ)。境目のドラッグは `trackSplitDrag` で、動かす間は表示の高さ、離したら `settings.patch({ panels: { map: { height } } })`。
 - カーソル: `SiteViewController.#applyCursor` はクロップの取っ手と 3D モデルのギズモの形(`grab`・`grabbing`)> 計測の点の掴む形(`grab`・`grabbing`)だけを当て、他は空(矢印)にする。計測の `armed`・`placing` の `crosshair` と POI のホバーの `pointer` は当てない。`<sv-floor-map>` の canvas は `cursor: default`。
 
 #### 21.4.12. 撮影の高さの帯と円盤の式(`height-band.ts`)

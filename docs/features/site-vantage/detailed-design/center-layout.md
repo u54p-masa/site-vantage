@@ -1,0 +1,181 @@
+<!-- detailed-design.md のパーツ(§58 中央パネルの分割レイアウトとペインの選択)。節番号(§)は通し番号。目次: ../detailed-design.md -->
+
+## 58. 中央パネルの分割レイアウトとペインの選択
+
+機能設計は functional-design.md §58。移植元は無い(bundle-editor の中央パネルの上下の分け方 §21.4.11 を一般化したもの)。
+
+### 58.1. ファイル構成
+
+| ファイル | 区分 | 中身 |
+|---|---|---|
+| `src/shared/bridge-api.ts` | 変更 | `CenterLayout` の型・`AppSettings.center`・`SettingsPatch.center`(§58.2) |
+| `src/shared/center-layout.ts` | 新規 | レイアウトの既定・読み・検証・操作・表示の大きさの純関数(§58.3)。main と renderer が使う |
+| `src/main/settings-store.ts` | 変更 | `center` の読み・保存・既定の差し替え(§58.4) |
+| `src/main/test-hooks.ts`・`src/main/main.ts` | 変更 | 試験の設定の種 `SITE_VANTAGE_TEST_CENTER_LAYOUT`(§58.12) |
+| `src/renderer/app/splitter.ts` | 変えない | 境目のドラッグは `trackSplitDrag` を使う。`fitMapHeight`・`dragMapHeight` は使われなくなるが残す(§21.4.11) |
+| `src/renderer/app/viewport.ts` | 変更 | ペインの並び・境目・メニューの配線・地図の開閉の写し・立面の口(§58.5) |
+| `src/renderer/app/pane-menu.ts` | 新規 | ペインのメニューの部品(§58.6) |
+| `src/renderer/app/elevation-pane.ts` | 新規 | 点群の立面のペインの部品(§58.9) |
+| `src/renderer/app/floor-map.ts` | 変更 | 閉じる・開くの除去、見出しの行のメニューの置き場(§58.11) |
+| `src/renderer/view/view-engine.ts` | 変更 | 副ペインのパス `addSubView`(§58.7) |
+| `src/renderer/view/cloud-edl.ts` | 変更 | 描画先の大きさの引数(§58.7) |
+| `src/renderer/view/elevation-camera.ts` | 新規 | 立面のカメラ・範囲・操作・視点の印の純関数(§58.8) |
+| `src/renderer/view/lod-selector.ts`・`cloud-view.ts`・`site-view-controller.ts` | 変更 | 複数のカメラの LOD(§58.10) |
+| `src/shared/test-probe.ts` | 変更 | 試験の口 `layout()`・`elevation()`(§58.12) |
+| `src/renderer/i18n/{ja,en}.json` | 変更 | 名前空間 `layout` |
+| `e2e/support/app.ts` | 変更 | 子の環境に `SITE_VANTAGE_TEST_CENTER_LAYOUT=legacy`(既定) |
+
+`mark-composite.ts` は変えない(合成はプライマリビューの描画だけで行う。立面は印の合成を使わない)。
+
+### 58.2. 設定の型(`bridge-api.ts`)
+
+```ts
+export const PANE_KINDS = ['view3d', 'map', 'elevation'] as const;
+export type PaneKind = (typeof PANE_KINDS)[number];
+export const ELEVATION_FACINGS = ['north', 'east', 'south', 'west'] as const;
+export type ElevationFacing = (typeof ELEVATION_FACINGS)[number];
+export interface PaneSetting { readonly kind: PaneKind; readonly facing: ElevationFacing }
+export interface RowLayout { readonly split: boolean; readonly ratio: number; readonly left: PaneSetting; readonly right: PaneSetting }
+export interface CenterLayout { readonly split: boolean; readonly ratio: number; readonly top: RowLayout; readonly bottom: RowLayout }
+```
+
+- `AppSettings.center: CenterLayout`、`SettingsPatch.center?: CenterLayout`(全体を渡す。一部だけの変更は受けない)。
+- `facing` は種類が立面でなくても持つ(立面に替えたときに使う)。
+- `panels.map` の型と `SETTINGS_LIMITS.mapPanel` は残す(読み書きはするが画面は使わない)。
+
+### 58.3. `center-layout.ts`(純関数)
+
+定数:
+
+| 名前 | 値 |
+|---|---|
+| `CENTER_RATIO` | `{ min: 0.1, max: 0.9 }` |
+| `DEFAULT_CENTER_RATIO` / `DEFAULT_ROW_RATIO` | 0.6 / 0.5 |
+| `MIN_PANE_PX` | 120 |
+| `LAYOUT_SPLITTER_PX` | 5 |
+| `DEFAULT_CENTER_LAYOUT` | 上下に分け 0.6。上: 分けない 0.5、左 view3d・北、右 elevation・東。下: 分ける 0.5、左 map・北、右 elevation・北 |
+| `LEGACY_CENTER_LAYOUT` | 上下に分け 0.66。上は既定と同じ。下: 分けない 0.5、左 map・北、右 elevation・北 |
+| `PANE_SLOTS` | `['top-left', 'top-right', 'bottom-left', 'bottom-right']`(型 `PaneSlot`) |
+
+関数:
+
+- `readCenterLayout(v: unknown, fallback: CenterLayout): CenterLayout` — 寛容な読み。`split` が真偽でなければ fallback の値、`ratio` が有限の数でなければ fallback の値で、数なら `CENTER_RATIO` に挟む。段・ペインも同じく項目ごとに fallback で埋め、最後に `fixCenterLayout` を通す。
+- `parseCenterLayout(v: unknown): CenterLayout | null` — 厳しい検証(`settings:update` の引数)。知らないキー・型の違い・比の範囲外・上の段の左の種類が `view3d` でない・`view3d` が他の位置にある・`map` が 2 つ以上なら null。
+- `fixCenterLayout(l)`: `top.left.kind` を `view3d` にし、他の位置の `view3d` を `elevation` にし、`PANE_SLOTS` の順で 2 つ目以降の `map` を `elevation` にする。
+- `paneAt(l, slot)`: その位置の `PaneSetting`。`visibleSlots(l)`: 出ている位置(上の段の左は常に、上の右は上の段を分けているとき、下の左は上下に分けているとき、下の右は上下に分けて下の段も分けているとき)。`isPrimary(slot)` は `slot === 'top-left'`。
+- `paneChoices(slot)`: `top-left` は `['view3d']`、他は `['map', 'elevation']`。
+- `setPaneKind(l, slot, kind)`: 選べない種類なら l をそのまま返す。`map` を選ぶと他の位置の `map` を `elevation` にする(向きは保つ)。`setPaneFacing(l, slot, facing)`。
+- `setRowSplit(l, row: 'top' | 'bottom', split)`、`setCenterSplit(l, split)`、`setRatio(l, which: 'center' | 'top' | 'bottom', ratio)`(`CENTER_RATIO` に挟む)、`resetRatio(l, which)`(既定の比)。
+- `mapShown(l)`: 出ている位置に `map` があるか。`elevationSlots(l)`: 出ている立面の位置。
+- `splitPx(total, ratio)`: 境目を除いた長さ `avail = max(0, total − LAYOUT_SPLITTER_PX)` を比で分けた前の長さ(丸めて整数)。`avail < 2 × MIN_PANE_PX` なら `avail / 2` の丸め、そうでなければ `[MIN_PANE_PX, avail − MIN_PANE_PX]` に挟む。
+- `ratioFromPx(px, total)`: `px ÷ avail` を `CENTER_RATIO` に挟む(ドラッグの比)。
+
+### 58.4. 設定の保存(`settings-store.ts`)
+
+- `normalizeSettings(o, instanceIds, centerDefault = DEFAULT_CENTER_LAYOUT)` は `center: readCenterLayout(o['center'], centerDefault)` を足す。
+- `SettingsStore` の構築の引数に `centerDefault?: CenterLayout` を足し、読み込み(ファイルが無い・読めない場合を含む)の既定に使う。
+- `parseSettingsPatch` は `center` を `parseCenterLayout` で確かめ、null なら引数全体を拒む。反映は `center` を丸ごと置き換える。
+
+### 58.5. `Viewport` のペインの並び
+
+- 中央パネルの部品(`sv-viewport`)は `.layout`(縦の flex)を持ち、上の段(`.row.top`)・上下の境目・下の段(`.row.bottom`)を置く。段は横の flex で、左のペイン・左右の境目・右のペインを置く。ペインは `data-testid="layout-pane-<位置>"`・`data-kind`・`data-slot` を持つ。
+- 大きさ: `ResizeObserver` で `sv-viewport` の幅と高さを追い、上の段の高さ = `split ? splitPx(高さ, ratio) : 高さ`、左のペインの幅 = `row.split ? splitPx(幅, row.ratio) : 幅` を px で当てる。下の段・右のペインは残りを使う(`flex: 1`)。
+- プライマリビューのペインは常に同じ DOM の位置に置き(`@if` で包まない)、中に今の `.stage`(`view-canvas`・`mark-canvas`・重ねの層・道具・状態行)と断面の帯を置く。WebGL の canvas は作り直さない。道具の帯(`.tools`)は左の余白をメニューのボタンの分(32 px)空ける。
+- 他のペインは種類で `<sv-floor-map>`(`class="in-pane"`)か `<sv-elevation-pane>` を置き、サイトを開いていなければ案内(`layout-pane-guide`)を出す。
+- 境目のドラッグ: `trackSplitDrag` で、動かす間は `#dragLayout`(表示のための仮のレイアウト)を替え、離したら `settings.patch({ center })`。ダブルクリックは `resetRatio` を保存する。
+- 地図の開閉の写し: effect で `FloorMapService.syncOpen(mapShown(layout))`(`setOpen` は呼ばない)。
+- 立面の口(`ElevationHost`): `engine()`(`ViewEngine | null`)・`controller()`(`SiteViewController | null` の signal)・`aspect()`(プライマリビューの縦横比)・`cropBox()`(クロップの箱かnull)・`theme`(強調色)を渡す。
+
+### 58.6. `PaneMenu`(`pane-menu.ts`)
+
+- 入力: `slot: PaneSlot`、`layout: CenterLayout`。出力: `changed: CenterLayout`(新しいレイアウト)。
+- ボタン `pane-menu-<位置>`(三本線の SVG、title と aria-label は `layout.menu` に種類の名前を添える)。押すとメニュー(`role="menu"`)を開き、項目(`role="menuitemradio"` / `menuitem`)は機能設計 §58.4 の順と testid。プライマリビューの種類の項目は `aria-disabled="true"`。
+- 項目を押したら center-layout.ts の操作の結果を `changed` へ出して閉じる。外のクリック(`document:pointerdown` で自分の外)と Escape で閉じる。
+
+### 58.7. 副ペインのパス(`view-engine.ts`・`cloud-edl.ts`)
+
+```ts
+export interface SubViewFrame {
+  readonly camera: OrthographicCamera | PerspectiveCamera;
+  /** ペインの CSS px。 */
+  readonly width: number;
+  readonly height: number;
+  /** 描くシーンの直下の子(他の子は描く間だけ隠す。隠れている子も描く間だけ出す)。 */
+  readonly only: readonly Object3D[];
+  /** 描く直前(scale は canvas に収める縮尺 0〜1)と直後に呼ぶ。uniform の差し替えと戻し。 */
+  before?(scale: number): void;
+  after?(): void;
+}
+export interface SubView {
+  /** 描かないときは null。 */
+  prepare(): SubViewFrame | null;
+  /** canvas の bitmap の (sx, sy, sw, sh)(device px、上が 0)に描いた。 */
+  present(source: HTMLCanvasElement, sx: number, sy: number, sw: number, sh: number): void;
+}
+```
+
+- `ViewEngine.addSubView(sub): () => void` — 登録と解除。`#draw` はプライマリビューを描く前に、登録順に各副ペインを描く。
+- 1 つの副ペイン: `scale = min(1, cssW ÷ width, cssH ÷ height)`(cssW・cssH は `setSize` に渡した大きさ)、`vw = floor(width × scale)`、`vh = floor(height × scale)`。どちらかが 1 未満なら描かない。`before(scale)` → シーンの子の `visible` を控えて `only` だけを出す → `setViewport(0, 0, vw, vh)`・`setScissor(0, 0, vw, vh)`・`setScissorTest(true)` → 副ペインごとの `CloudEdlPass`(`setEdl` は主の描き方と同じ根)で `render(renderer, scene, camera, null, { width: vw × 画素比, height: vh × 画素比 })` → `visible` を戻す → `setScissorTest(false)`・`setViewport(0, 0, cssW, cssH)` → `after()` → `present(canvas, 0, canvas.height − dh, dw, dh)`(dw・dh は `floor(vw × 画素比)`・`floor(vh × 画素比)`)。
+- `CloudEdlPass.render` の第 5 引数 `size?: { width; height }`(device px): 渡せば描画先の大きさと `uSize` に使う(無ければ今までどおり描画バッファの大きさ)。画面へ描くときの `gl_FragCoord` は副ペインの原点が (0, 0) なので式は変えない。
+- 解除した副ペインの `CloudEdlPass` は捨てる。`dispose` で全部を捨てる。
+- 副ペインを登録している間も、`renderMarks`・`pickMarks` はプライマリビューの合成の描画先だけを使う(変えない)。
+
+### 58.8. `elevation-camera.ts`(純関数)
+
+- `ElevationView = { cu: number; cz: number; height: number }`(画面の右の向きの座標・高さの中心、見せる高さ m)。
+- `facingDir(f)`: 北 (0, 1, 0)・東 (1, 0, 0)・南 (0, −1, 0)・西 (−1, 0, 0)。`facingRight(f)` = `facingDir(f) × (0, 0, 1)`(北なら (1, 0, 0))。
+- `ELEVATION_HEIGHT = { min: 0.5, max: 50_000, initialMin: 10 }`、`ELEVATION_WHEEL_RATE = 0.001`(`height × exp(deltaY × rate)`)、`ELEVATION_FIT_MARGIN = 1.1`、`SIGHT_PX = 60`、`SIGHT_MIN_RATIO = 0.02`。
+- `centerOn(p, facing, height): ElevationView` — `cu = p · right`、`cz = p.z`。
+- `initialView(p, facing, bounds | null)`: 見せる高さ = `max(initialMin, (bounds.max.z − bounds.min.z) × 1.2)`(bounds が無ければ 20 m)で `centerOn`。
+- `fitView(box: { min; max } | 有向の箱の 8 隅, facing, aspect)`: 8 隅を右の向きと z へ写した範囲の中心と、`max(z の幅, u の幅 ÷ aspect) × ELEVATION_FIT_MARGIN`(下限 `min`)。
+- `projectElevation(view, facing, w, h, p)`: `k = h ÷ height`、`x = w/2 + (p·right − cu) × k`、`y = h/2 − (p.z − cz) × k`。`unprojectElevation(view, facing, w, h, x, y)`: `{ u, z }`。
+- `panElevation(view, dx, dy, h)`: 中心を `(−dx, +dy) × height ÷ h` 動かす。`zoomElevation(view, x, y, deltaY, w, h)`: 見せる高さを挟んで変え、カーソルの下の (u, z) を動かさない。
+- `sightMarks(cam: { position; yaw; pitch; fov }, aspect, facing, view, w, h)`: `{ at: { x, y }, rays: { kind: 'center' | 'edge'; x; y }[] }`。3 つの向き(`direction(yaw, pitch)` と、水平の半画角 `atan(aspect × tan(fov/2))` だけ yaw を左右へずらした 2 つ)を (右の成分, z の成分) へ写し、長さが `SIGHT_MIN_RATIO` 未満なら除き、他は正規化して `SIGHT_PX` 延ばした端点。
+- `writeElevationCamera(camera: OrthographicCamera, view, facing, aspect)`: 位置 = `right × cu + (0, 0, cz) − dir × ORTHO_DEPTH_M`、注視 = `right × cu + (0, 0, cz)`、上 = +z、範囲 = `±height/2 × aspect` と `±height/2`、近い面 1・遠い面 `2 × ORTHO_DEPTH_M`(サイト座標の原点から視線の向きに ±10 km を描く)。
+
+### 58.9. `ElevationPane`(`elevation-pane.ts`)
+
+- 入力: `slot`・`facing`・`host: ElevationHost`。テンプレートは `<canvas data-testid="elevation-canvas">` と向きの札(`elevation-facing`)。`:host` は `data-testid="elevation-pane"`・`data-facing`。
+- 状態: `#view: ElevationView | null`、`#lastCam: Vec3 | null`、`#facingSeen`、`renders`(描いた回数)、`#marks`(最後に描いた視点の印)。
+- `#sync()`: プライマリビューのカメラ(`controller.navigator.camera`)が無ければ null。向きが替わった・`#view` が null なら `initialView`(向きの替わりは高さを保って `centerOn`)。`#lastCam` から動いていれば(各成分 1e-6 m 超)`centerOn` で高さを保って中心を移す。`#lastCam` を今の位置にする。
+- 副ペイン(`engine.addSubView`): `prepare` は `#sync()` の後に `writeElevationCamera` し、`only = [view.root]`。`before(scale)` は `uViewportHeight = height`・`uPixelRatio = 画素比 × scale`・`uDollhouse = false` を控えて当て、`after` で戻す。`present` は 2D の canvas(大きさ = CSS px × 画素比)へ `drawImage` で広げて写し、`sightMarks` を描き、`renders` を増やす。
+- LOD の口(`controller.addLodView`): `#sync()` の後のカメラと `{ camera, height }` を返す(出ていなければ null)。
+- 操作: `pointerdown`(左)で捕まえ、`pointermove` で `panElevation`、ホイールで `zoomElevation`(`preventDefault`)、ダブルクリックで `fitView`(クロップの箱があれば箱、無ければ `view.bounds()`)。どれも `engine.requestRender()` と `controller.requestReselect()`。
+- 大きさの変化(`ResizeObserver`)で canvas を合わせて描き直しと選び直しを求める。破棄で副ペインと LOD の口を解除する。
+
+### 58.10. 複数のカメラの LOD
+
+- `LodSelector.select(view: LodCamera | readonly LodCamera[], …)`: 配列を受ける。各候補は全部のカメラで今の式を求め、`priority` と `pixels` は最大、`inFrustum` はどれか 1 つで真。範囲(`maxDistance`)は透視のカメラごとに当てる(平行投影は今までどおり当てない)。カメラが 1 つなら今の結果と同じ。
+- `CloudView.updateViews(views: readonly LodCamera[])` を足し、`update(camera, height)` は `updateViews([{ camera, height }])` にする。範囲は `limits` に `maxDistance` を入れて渡し、選ぶ側がカメラごとに判定する。
+- `SiteViewController.addLodView(fn: () => LodCamera | null): () => void` を足す。`reselectNow` は、点群の表示の間(平面図・平行投影を含む)は今のカメラと足した口の和、パノラマの表示の間は足した口だけ(無ければ今までどおり選び直さない)で `updateViews` する。
+
+### 58.11. `FloorMap`
+
+- 見出しの行の閉じる・開くのボタンを除く。`:host(.in-pane) .head` の左の余白を 32 px にする(ペインのメニューの置き場)。
+- `FloorMapService.open` は Viewport の写し(§58.5)だけが替える。`saveOpen`(`panels.map.open` の保存)は呼ばれなくなる。
+
+### 58.12. 試験の口と試験の設定の種
+
+- `TestOptions.centerLayout: 'legacy' | 'default' | null`(環境変数 `SITE_VANTAGE_TEST_CENTER_LAYOUT`)。main は `legacy` のとき `SettingsStore` の `centerDefault` に `LEGACY_CENTER_LAYOUT` を渡す。`e2e/support/app.ts` の `childEnv` は既定で `legacy` を入れ、`extraEnv` で `default` に替えられる。
+- `CenterLayoutRendererProbe`:
+  - `layout(): { layout: CenterLayout; panes: { slot; kind; facing; x; y; width; height }[] }`(画面の CSS px。出ている位置だけ)。
+  - `elevation(): { slot; facing; size: [w, h]; view: ElevationView | null; renders: number; at: { x; y } | null; rays: { kind; x; y }[]; dir: Vec3 }[]`。
+
+### 58.13. 単体試験の対象とカバレッジの除外
+
+- 対象: `center-layout.ts` の全関数、`settings-store.ts` の `center` の読みと検証、`elevation-camera.ts` の全関数、`lod-selector.ts` の複数のカメラ、`cloud-view.ts` の `updateViews`、`SiteViewController` の `addLodView` と `reselectNow`、`cloud-edl.ts` の `size` の引数、部品の原文(testid・辞書の鍵)。
+- 除外: `Viewport`・`PaneMenu`・`ElevationPane` の DOM の配線と描画、`ViewEngine.addSubView` の WebGL の描画は E2E(`e2e/center-layout.spec.ts`)で見る。
+
+### 58.14. 対応関係
+
+| 機能設計 | 詳細設計 |
+|---|---|
+| §58.1 | §58.2・§58.3 |
+| §58.3 | §58.3・§58.5 |
+| §58.4 | §58.6・§58.11 |
+| §58.5 | §58.7 |
+| §58.6 | §58.8・§58.9 |
+| §58.7 | §58.8・§58.9 |
+| §58.8 | §58.9・§58.10 |
+| §58.9 | §58.2・§58.4・§58.12 |
+| §58.10 | §58.12 |

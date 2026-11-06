@@ -1,0 +1,264 @@
+# test-unit.yml の分割パーツ(中央パネルの分割レイアウトとペインの選択。shared の center-layout.ts、settings-store の center、試験の設定の種、renderer の elevation-camera.ts・LOD の複数のカメラ・エッジの強調の大きさ、部品の原文と辞書)。帯は UT-6500〜UT-6549。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数はレイアウトと ElevationView を直接渡す。SiteViewController は既存の site-view-controller.test.ts の controllerHarness で試す。
+# 除外: Viewport・PaneMenu・ElevationPane の DOM の配線と ViewEngine.addSubView の WebGL の描画は単体試験で数えず、E2E の見本(e2e/center-layout.spec.ts)で見る(詳細設計 §58.13)。
+cases:
+  - id: UT-6500
+    type: blackbox
+    title: "DEFAULT_CENTER_LAYOUT は上下に分け 0.6、上はプライマリビューだけ、下は左に地図・右に立面(北)。LEGACY_CENTER_LAYOUT は下を分けず地図だけで比 0.66"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/center-layout.ts の DEFAULT_CENTER_LAYOUT・LEGACY_CENTER_LAYOUT・visibleSlots"
+    design_ref: "detailed-design.md §58.3"
+    spec_file: site-vantage/test/shared/center-layout.test.ts
+    implemented: false
+    input: "2 つの既定の visibleSlots と各位置の種類"
+    expected: "既定は top-left(view3d)・bottom-left(map)・bottom-right(elevation・north)、旧来は top-left(view3d)・bottom-left(map) だけ。比はそれぞれ 0.6 と 0.66"
+
+  - id: UT-6501
+    type: blackbox
+    title: "readCenterLayout は壊れた項目だけを fallback の値で埋め、比を 0.1〜0.9 に挟み、プライマリビューを view3d に直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/center-layout.ts の readCenterLayout・fixCenterLayout"
+    design_ref: "detailed-design.md §58.3"
+    spec_file: site-vantage/test/shared/center-layout.test.ts
+    implemented: false
+    input: "undefined、比 2・-1・文字列、top.left の kind が map、知らない種類と向き、2 つの map"
+    expected: "undefined は fallback と等しい。比は 0.9・0.1・fallback の値。top.left は view3d、知らない種類・向きは fallback の値、2 つ目の map(PANE_SLOTS の順で後)は elevation"
+
+  - id: UT-6502
+    type: blackbox
+    title: "parseCenterLayout は正しい形だけを受け、知らないキー・範囲外の比・プライマリビューが view3d でない・view3d が他の位置・map が 2 つで null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/center-layout.ts の parseCenterLayout"
+    design_ref: "detailed-design.md §58.3"
+    spec_file: site-vantage/test/shared/center-layout.test.ts
+    implemented: false
+    input: "DEFAULT_CENTER_LAYOUT と、それを 1 か所ずつ壊した 6 通り"
+    expected: "既定は同じ値を返し、6 通りはどれも null"
+
+  - id: UT-6503
+    type: blackbox
+    title: "setPaneKind は選べない種類を無視し、map を選ぶと他の位置の map を elevation(向きは保つ)にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/center-layout.ts の setPaneKind・paneChoices"
+    design_ref: "detailed-design.md §58.3"
+    spec_file: site-vantage/test/shared/center-layout.test.ts
+    implemented: false
+    input: "既定で bottom-right を map、top-left を map、bottom-left を view3d"
+    expected: "bottom-right が map・bottom-left が elevation(north)。top-left と view3d の指定は元のまま(同じ参照)。paneChoices は top-left が [view3d]、他は [map, elevation]"
+
+  - id: UT-6504
+    type: blackbox
+    title: "setRowSplit・setCenterSplit・setPaneFacing・setRatio・resetRatio は該当の項目だけを替え、比を挟む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/center-layout.ts の setRowSplit・setCenterSplit・setPaneFacing・setRatio・resetRatio・mapShown・elevationSlots"
+    design_ref: "detailed-design.md §58.3"
+    spec_file: site-vantage/test/shared/center-layout.test.ts
+    implemented: false
+    input: "既定に下の分割の解除・上下の分割の解除・上の分割・bottom-right の向きを east・center の比 0.95・top の比の既定戻し"
+    expected: "解除で bottom-right が出ない(mapShown は真)、上下の解除で mapShown が偽・elevationSlots が空、上の分割で top-right が出る、向きが east、比は 0.9、resetRatio は 0.5(段)と 0.6(上下)"
+
+  - id: UT-6505
+    type: blackbox
+    title: "splitPx は境目を除いた長さを比で分け 120 px を割らないよう挟み、足りなければ半分、ratioFromPx は逆に比を求めて挟む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/center-layout.ts の splitPx・ratioFromPx"
+    design_ref: "detailed-design.md §58.3"
+    spec_file: site-vantage/test/shared/center-layout.test.ts
+    implemented: false
+    input: "(1005, 0.6)・(1005, 0.05)・(1005, 0.95)・(205, 0.6)・ratioFromPx(500, 1005)・ratioFromPx(10, 1005)"
+    expected: "600・120・880・100・0.5・0.1"
+
+  - id: UT-6506
+    type: blackbox
+    title: "normalizeSettings は center を読み、centerDefault を差し替えられ、parseSettingsPatch は center を丸ごと確かめて置き換える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の normalizeSettings・parseSettingsPatch・SettingsStore"
+    design_ref: "detailed-design.md §58.4"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: false
+    input: "center の無い設定(既定と LEGACY を渡す)、壊れた center、{ center: 正しい形 } と { center: map が 2 つ } の変更、SettingsStore に centerDefault を渡してファイルの無い起動"
+    expected: "既定・LEGACY の値になり、壊れた項目だけが既定。正しい変更は受けて保存の後に読み直しても同じ、map が 2 つの変更は null。ファイルが無い起動の center は centerDefault"
+
+  - id: UT-6507
+    type: blackbox
+    title: "readTestOptions は SITE_VANTAGE_TEST_CENTER_LAYOUT が legacy か default のときだけ centerLayout に入れる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/test-hooks.ts の readTestOptions"
+    design_ref: "detailed-design.md §58.12"
+    spec_file: site-vantage/test/main/test-hooks.test.ts
+    implemented: false
+    input: "legacy・default・空・other"
+    expected: "legacy・default・null・null"
+
+  - id: UT-6508
+    type: blackbox
+    title: "facingDir と facingRight は北 = +y・東 = +x・南 = −y・西 = −x の視線と、その画面の右の向き"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/elevation-camera.ts の facingDir・facingRight"
+    design_ref: "detailed-design.md §58.8"
+    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    implemented: false
+    input: "4 つの向き"
+    expected: "視線は (0,1,0)・(1,0,0)・(0,−1,0)・(−1,0,0)、右は (1,0,0)・(0,−1,0)・(−1,0,0)・(0,1,0)"
+
+  - id: UT-6509
+    type: blackbox
+    title: "centerOn・initialView は位置を中心にし、見せる高さを点群の高さ × 1.2(10 m 以上、範囲が無ければ 20 m)にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/elevation-camera.ts の centerOn・initialView"
+    design_ref: "detailed-design.md §58.8"
+    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    implemented: false
+    input: "位置 (3, 4, 5) の北と東、範囲の高さ 30 m と 2 m と null"
+    expected: "北は cu 3・cz 5、東は cu −4・cz 5。高さは 36・10・20"
+
+  - id: UT-6510
+    type: blackbox
+    title: "projectElevation と unprojectElevation は互いに逆で、中心が画面の中央、上が +z"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/elevation-camera.ts の projectElevation・unprojectElevation"
+    design_ref: "detailed-design.md §58.8"
+    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    implemented: false
+    input: "中心 (0, 1)・高さ 10 m・200 × 100 px の北の立面に (1, 9, 2) と (0, 0, 1)"
+    expected: "(1,9,2) は (110, 40)、(0,0,1) は (100, 50)。unproject は u・z を ±1e-9 で戻す"
+
+  - id: UT-6511
+    type: blackbox
+    title: "panElevation はドラッグの px を見せる高さの比で動かし、zoomElevation はカーソルの下の点を動かさず高さを 0.5 m〜50 km に挟む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/elevation-camera.ts の panElevation・zoomElevation"
+    design_ref: "detailed-design.md §58.8"
+    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    implemented: false
+    input: "高さ 10 m・100 px で (10, 20) のドラッグ、(150, 30) でホイール −500 と +1e6"
+    expected: "中心が u −1・z +2 動く。ホイールの前後でカーソルの下の (u, z) が ±1e-9 で同じ、高さは 10 × exp(−0.5) と 50000"
+
+  - id: UT-6512
+    type: blackbox
+    title: "fitView は 8 隅を写した範囲の中心と、z の幅と u の幅 ÷ aspect の大きいほう × 1.1 にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/elevation-camera.ts の fitView"
+    design_ref: "detailed-design.md §58.8"
+    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    implemented: false
+    input: "箱 (0,0,0)〜(20,10,4) の北(aspect 2)と東(aspect 2)"
+    expected: "北は cu 10・cz 2・高さ 11、東は cu −5・cz 2・高さ 5.5"
+
+  - id: UT-6513
+    type: blackbox
+    title: "sightMarks は位置の印と、視線と水平の画角の両端の 3 本の線(60 px)を立面へ写し、ほぼ垂直な向きの線を除く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/elevation-camera.ts の sightMarks"
+    design_ref: "detailed-design.md §58.8"
+    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    implemented: false
+    input: "北の立面に、東を向く(yaw の東)水平のカメラと、北を向く水平のカメラ、北を向き 30° 見下ろすカメラ"
+    expected: "東向き(direction が +x)は 3 本とも右へ 60 px(y は同じ)。北向きの水平は中央の線が無く、両端の線 2 本が左右へ 60 px。見下ろしは中央の線が真下へ 60 px"
+
+  - id: UT-6514
+    type: blackbox
+    title: "writeElevationCamera は中心の 10 km 後ろから視線の向きに見る平行投影にし、範囲を見せる高さ × aspect にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/elevation-camera.ts の writeElevationCamera"
+    design_ref: "detailed-design.md §58.8"
+    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    implemented: false
+    input: "北・中心 (2, 3)・高さ 10・aspect 2"
+    expected: "位置 (2, −10000, 3)、視線 (0, 1, 0)、left −10・right 10・top 5・bottom −5、near 1・far 20000"
+
+  - id: UT-6515
+    type: blackbox
+    title: "LodSelector.select は複数のカメラの和で選び、重みは最大、視野はどれかで真、カメラ 1 つの配列は今の結果と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/lod-selector.ts の select"
+    design_ref: "detailed-design.md §58.10"
+    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    implemented: false
+    input: "根と左右の子 2 つの木に、左の子だけを見る透視と右の子だけを見る平行投影、片方だけの配列"
+    expected: "和では 2 つの子がどちらも選ばれ、priority は各カメラでの値の大きいほう。片方の配列は単体の select と同じ選択"
+
+  - id: UT-6516
+    type: blackbox
+    title: "CloudView.updateViews は複数のカメラで選び直し、update は 1 つのカメラの updateViews と同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-view.ts の updateViews・update"
+    design_ref: "detailed-design.md §58.10"
+    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    implemented: false
+    input: "偽の selector を入れた CloudView に update(camera, h) と updateViews([a, b])"
+    expected: "selector が受けた view はそれぞれ [{ camera, height: h }] と [a, b]。範囲を入れているときは limits に maxDistance を入れて渡す"
+
+  - id: UT-6517
+    type: blackbox
+    title: "SiteViewController.addLodView の口は選び直しに足され、パノラマの表示の間は足した口だけで選び直し、口が無ければ選び直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の addLodView・reselectNow"
+    design_ref: "detailed-design.md §58.10"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: false
+    input: "controllerHarness で口を 1 つ足し、点群の表示とパノラマの表示で reselectNow、口を外してパノラマの表示で reselectNow"
+    expected: "点群の表示は view が 2 つ、パノラマの表示は足した口の 1 つ、外した後のパノラマの表示は選び直さない"
+
+  - id: UT-6518
+    type: blackbox
+    title: "CloudEdlPass.render の size を渡すと描画先とシェーダの uSize にその大きさを使い、無ければ描画バッファの大きさ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-edl.ts の CloudEdlPass.render"
+    design_ref: "detailed-design.md §58.7"
+    spec_file: site-vantage/test/renderer/view/cloud-edl.test.ts
+    implemented: false
+    input: "描画バッファ 400 × 300 の偽の renderer で size { 100, 50 } と無しで描く"
+    expected: "描画先の作り方へ渡した大きさと uSize が 100 × 50、無しでは 400 × 300"
+
+  - id: UT-6519
+    type: whitebox
+    title: "ペインのメニュー・立面のペイン・Viewport の原文が testid と辞書の鍵を持ち、地図の閉じる・開くのボタンを持たない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/pane-menu.ts・elevation-pane.ts・viewport.ts・floor-map.ts と src/renderer/i18n/{ja,en}.json"
+    design_ref: "detailed-design.md §58.5"
+    spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
+    implemented: false
+    input: "原文の文字列と ja / en の辞書"
+    expected: "pane-menu-・pane-menu-kind-・pane-menu-split-row・pane-menu-unsplit-center・layout-splitter-center・elevation-canvas が現れ、floor-map-close と floor-map-open が現れない。layout の鍵が ja / en の両方にある"
