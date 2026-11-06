@@ -532,6 +532,15 @@ export class FakeIvion {
     else state.poiOverride.set(siteId, { ...state.poiOverride.get(siteId), ...bodies });
   }
 
+  /**
+   * 種類のアイコンの参照の並びから、種類のグループ 1 つと種類(ID は firstTypeId から 1 ずつ。icon に参照をそのまま入れる)を作って poi_types・poi_type_groups を置き換える。
+   * POI は置き換えない(種類のアイコンは POI が無くてもダウンロードの対象。詳細設計 §49.9 の飛ばす理由の再現に使う)。
+   */
+  setPoiIconRefs(siteId: number, refs: readonly (string | null)[], firstTypeId = 901, instance: InstanceName = 'iv'): void {
+    const groupId = firstTypeId * 10;
+    this.setPois(siteId, { poi_type_groups: [{ id: groupId, name: { en: 'Icon refs' } }], poi_types: refs.map((icon, i) => ({ id: firstTypeId + i, poi_type_group_id: groupId, name: { en: `Ref ${i + 1}` }, icon })) }, instance);
+  }
+
   /** pois・poi_types・poi_type_groups の今の本文。 */
   poiBodies(siteId: number, instance: InstanceName = 'iv'): Required<PoiBodies> {
     const state = this.#state(instance);

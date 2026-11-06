@@ -8,7 +8,7 @@ import type { FileProbe } from '../../../src/main/cache/dataset-version.ts';
 import { newPin, type PinRecord } from '../../../src/main/cache/pin-ledger.ts';
 import type { PinJobCache, PinJobContext } from '../../../src/main/cache/pin-job.ts';
 import { IvionError } from '../../../src/main/ivion-client.ts';
-import type { ApiKind, ByteSink, DataRef, FetchedRange, ImageRow, PinDatasetInfo, PinSource } from '../../../src/main/site-session.ts';
+import type { ApiKind, ByteSink, DataRef, FetchedRange, IconRefSkip, IconTrace, ImageRow, PinDatasetInfo, PinSource } from '../../../src/main/site-session.ts';
 import { LEAF, NORMAL, PROXY, records, type HierarchyRow } from './hierarchy-fixture.ts';
 
 export const INSTANCE = 'inst-1';
@@ -86,8 +86,10 @@ export function fakeSource(datasets: FakeDataset[]) {
     /** `${datasetId}|${path}` → 大きさと ETag(2D マップは prefixPath、.nvr は storagePath)。サイトの下のファイル(カラーの地図)は `site|${sitePath}`。 */
     files: new Map<string, FakeFile>(),
     apis: { site_model: enc('{"model":1}'), pois: enc('[]'), poi_types: enc('[]'), poi_type_groups: enc('[]') } as Record<ApiKind, Uint8Array | IvionError>,
-    /** 参照 → 大きさと ETag。null は他のオリジン(probeIcon が null)、IvionError は probeIcon がそれを投げる。 */
-    icons: new Map<string, FakeFile | IvionError | null>(),
+    /** 参照 → 大きさと ETag。null は他のオリジン(probeIcon が 'outside')、文字列は probeIcon がその理由を返す、IvionError は probeIcon がそれを投げる。 */
+    icons: new Map<string, FakeFile | IvionError | IconRefSkip | null>(),
+    /** 参照 → iconTrace の値(無ければ { url: null })。 */
+    iconTraces: new Map<string, IconTrace>(),
     datasetsBody: enc('[{"id":1}]'),
     /** 取得の差し替え(全長・ETag・失敗)。 */
     fetchHook: null as ((call: FetchCall, n: number) => Promise<Partial<FetchedRange> | void> | Partial<FetchedRange> | void) | null,
@@ -166,12 +168,14 @@ export function fakeSource(datasets: FakeDataset[]) {
       const f = state.icons.get(ref);
       if (f === undefined) throw new IvionError('notFound', { status: 404 });
       if (f instanceof IvionError) throw f;
-      return f === null ? null : { size: f.size, etag: f.etag };
+      return f === null ? 'outside' : typeof f === 'string' ? f : { size: f.size, etag: f.etag };
     },
+    iconTrace: (ref) => state.iconTraces.get(ref) ?? { url: null },
+    instanceUrl: 'https://x.example/iv',
     readIcon: async (ref) => {
       calls.iconReads.push(ref);
       const f = state.icons.get(ref);
-      if (f == null || f instanceof IvionError) throw new IvionError('notFound');
+      if (f == null || f instanceof IvionError || typeof f === 'string') throw new IvionError('notFound');
       return new Uint8Array(f.size).fill(7);
     },
     close: () => void calls.closed++,

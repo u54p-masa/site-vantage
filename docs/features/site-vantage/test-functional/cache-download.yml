@@ -76,3 +76,21 @@ cases:
       - "口 C のパノラマ写真の側の書き込みが 1 件以上ある。"
       - "blocked の値が 0。判定 X を満たす。"
     cleanup: "§2.6"
+
+  - id: FT-3104
+    title: "取得できなかったアイコンは件数・種類・理由がツールチップに出て、詳細なログが残り、data: と既定のアイコンは数えない"
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1306, AC-1307"
+    design_ref: "functional-design.md §49.4, §49.13, §49.14, §57.8"
+    precondition: "接続先: 偽(FT-3100 と同じ地図棟)。地図棟の種類のアイコンの参照を、null(インスタンスの直下の既定のアイコン img/poi_navvis/generic_poi.png)・data: の PNG・別のオリジン(x_authorization の目印付き)・img/poi_custom/gone.png の 4 つにし(setPoiIconRefs)、gone.png を 404 にする(removeIcon)。手順 L の後、F1 に手順 G。"
+    steps:
+      - "地図棟の行を右クリックし、site-download-download を押す。site-download の data-state が done になるまで待ち、要求の記録を読む。"
+      - "地図棟の行の site-download の title を読む。地図棟を選び、site-info-skipped の文と title を読む。"
+      - "地図棟の行を右クリックしてメニューの項目を読む。ユーザーデータの logs/download の下の .json を読む。判定 X を見る(目印を足す)。"
+    expected:
+      - "既定のアイコンが GET の 200 で取られ、gone.png が 404。別のオリジンへの要求は無い。"
+      - "行の title の末尾に「取得できず 2 件。最初: アイコン …」がある。site-info-skipped は「2 件」で、title は「アイコン img/poi_custom/gone.png: IVION に無い(404)」と「アイコン https://icons.example.invalid/img/external.png: インスタンスの外の参照」の 2 行。data: と既定のアイコンは出ない。"
+      - "メニューは「差分を確認して取り直す」「ダウンロードを解除」「取得できなかった記録を開く」と、区切りの下に「キャッシュを削除」。.json は 1 つで、state done・skipped 2・地図棟のサイト ID と、notFound(ref が gone.png・status 404・from が種類・url が gone.png を含む)と outside(ref が別のオリジンの URL)の件を持ち、目印と data: の参照を含まない。判定 X を満たす。"
+    cleanup: "§2.6"

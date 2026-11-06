@@ -5,7 +5,7 @@ import { CACHE_KINDS, GB_BYTES, type CacheDeleteRequest, type CacheDeleteResult,
 import type { Result } from '../../shared/result.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
 
-export type CacheBridge = Pick<SiteVantageBridge, 'cacheGet' | 'cacheClear' | 'cachePin' | 'cacheResume' | 'cacheCheck' | 'cacheCancelPin' | 'cacheUnpin' | 'cacheUsage' | 'cacheDeleteScope' | 'cacheDownload' | 'cacheRefresh' | 'onCacheChanged'>;
+export type CacheBridge = Pick<SiteVantageBridge, 'cacheGet' | 'cacheClear' | 'cachePin' | 'cacheResume' | 'cacheCheck' | 'cacheCancelPin' | 'cacheUnpin' | 'cacheUsage' | 'cacheDeleteScope' | 'cacheDownload' | 'cacheRefresh' | 'cacheOpenLog' | 'onCacheChanged'>;
 
 /** 進行中の状態(一覧の先に並べる)。 */
 export const ACTIVE_PIN_STATES: readonly PinState[] = ['queued', 'estimating', 'fetching', 'checking'];
@@ -93,11 +93,13 @@ export function downloadBadge(pin: PinView | null | undefined): DownloadBadge | 
 }
 
 /** 行のメニューのダウンロードの操作。 */
-export type DownloadAction = 'download' | 'cancel' | 'refresh' | 'resume' | 'unpin';
+export type DownloadAction = 'download' | 'cancel' | 'refresh' | 'resume' | 'unpin' | 'log';
 
 /** 状態ごとのメニューの操作(機能設計 §49.4)。 */
-export function downloadActions(pin: Pick<PinView, 'state'> | null | undefined): readonly DownloadAction[] {
+export function downloadActions(pin: Pick<PinView, 'state'> & { readonly hasSkipLog?: boolean } | null | undefined): readonly DownloadAction[] {
   if (pin === null || pin === undefined) return ['download'];
+  // 取得できなかったときの詳細なログがあれば、終わった状態のメニューの末尾に「ログを開く」を足す(詳細設計 §49.10)。
+  const log: readonly DownloadAction[] = pin.hasSkipLog === true ? ['log'] : [];
   switch (pin.state) {
     case 'queued':
     case 'estimating':
@@ -106,10 +108,10 @@ export function downloadActions(pin: Pick<PinView, 'state'> | null | undefined):
       return ['cancel'];
     case 'done':
     case 'diff':
-      return ['refresh', 'unpin'];
+      return ['refresh', 'unpin', ...log];
     case 'stopped':
     case 'shortage':
-      return ['resume', 'unpin'];
+      return ['resume', 'unpin', ...log];
   }
 }
 
@@ -260,6 +262,11 @@ export class CacheService {
   /** 差分を確かめ、差分があれば続けて取り直す。 */
   refresh(pinId: string): Promise<Result<void>> {
     return this.#bridge.cacheRefresh(pinId);
+  }
+
+  /** 取得できなかったときの詳細なログを開く(詳細設計 §49.10)。 */
+  openLog(pinId: string): Promise<Result<void>> {
+    return this.#bridge.cacheOpenLog(pinId);
   }
 
   /** そのサイトの PIN の行(無ければ null)。 */

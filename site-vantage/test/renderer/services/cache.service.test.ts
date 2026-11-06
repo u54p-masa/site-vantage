@@ -23,6 +23,8 @@ const pin = (over: Partial<PinView> = {}): PinView => ({
   state: 'done',
   estimateBytes: { cloud: 60, pano: 40 },
   skipped: 0,
+  skippedItems: [],
+  hasSkipLog: false,
   checkedAt: null,
   reason: null,
   shortage: null,
@@ -47,6 +49,7 @@ function harness(initial: CacheView = view()) {
     cacheDeleteScope: vi.fn<SiteVantageBridge['cacheDeleteScope']>(async () => ok({ deletedBytes: 0, deletedCount: 0, removedPins: 0 })),
     cacheDownload: vi.fn<SiteVantageBridge['cacheDownload']>(async () => ok('id')),
     cacheRefresh: vi.fn<SiteVantageBridge['cacheRefresh']>(async () => ok(undefined)),
+    cacheOpenLog: vi.fn<SiteVantageBridge['cacheOpenLog']>(async () => ok(undefined)),
     onCacheChanged: vi.fn<SiteVantageBridge['onCacheChanged']>((l) => {
       fire = l;
       return off;

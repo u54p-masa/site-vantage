@@ -1,4 +1,5 @@
 // 外への要求の遮断(詳細設計 §4.3)。app://site-vantage/・blob:・data:(開発の条件では devtools: も)以外を取り消して数える。
+import { IVION_CDN_ORIGIN } from './address-policy.ts';
 import { APP_BASE_URL } from './app-protocol.ts';
 
 export const RECENT_BLOCKED_LIMIT = 20;
@@ -39,7 +40,8 @@ export class NetworkGuard {
 }
 
 /**
- * 通信専用セッションの通信先の判定(詳細設計 §5.9)。登録済みインスタンスのオリジンと、開いているサイトの署名付き URL のオリジンだけを通す。
+ * 通信専用セッションの通信先の判定(詳細設計 §5.9)。登録済みインスタンスのオリジンと、開いているサイトの署名付き URL のオリジンと、
+ * IVION のフロントエンドの CDN(既定の POI のアイコンの置き場。IVION_CDN_ORIGIN。詳細設計 §49.9)だけを通す。
  * webRequest の受け手はリダイレクトの先にも呼ばれる。インスタンスのオリジン以外へ X-Authorization を渡さない。
  */
 export class OriginAllowlist {
@@ -81,7 +83,7 @@ export class OriginAllowlist {
     } catch {
       return false;
     }
-    return this.#instances.has(origin) || this.#hasSigned(origin);
+    return this.#instances.has(origin) || this.#hasSigned(origin) || origin === IVION_CDN_ORIGIN;
   }
 
   /** webRequest.onBeforeRequest の受け手。取り消した要求(リダイレクトの先を含む)を数える。 */

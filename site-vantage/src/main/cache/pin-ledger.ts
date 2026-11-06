@@ -1,5 +1,5 @@
 // 台帳 pins.json(詳細設計 §8.2.2)。PIN はサイトごとに 1 行。形の検証・読み書き・起動時の状態・状態遷移(機能設計 §7.7.4)。純関数だけを置く。
-import { CANCELLABLE_STATES, CHECKABLE_STATES, PIN_STATES, type PerSide, type PinDiffView, type PinReason, type PinShortage, type PinState, RESUMABLE_STATES } from '../../shared/cache-api.ts';
+import { CANCELLABLE_STATES, CHECKABLE_STATES, MAX_PIN_SKIPPED_ITEMS, PIN_STATES, type PinSkippedItem, isPinSkippedItem, type PerSide, type PinDiffView, type PinReason, type PinShortage, type PinState, RESUMABLE_STATES } from '../../shared/cache-api.ts';
 import { ERROR_KINDS } from '../../shared/result.ts';
 import { isCount, isSha, isText, isTime } from './cache-index.ts';
 
@@ -91,6 +91,10 @@ export interface PinRecord {
   sideCounts: { cloud: number; pano: number };
   /** 最後の取得で飛ばした(取得できなかった)件数。古い台帳の行は 0(詳細設計 §49.3)。 */
   skipped: number;
+  /** 最後の取得で飛ばした資源(先頭の MAX_PIN_SKIPPED_ITEMS 件まで)。古い台帳の行は空(詳細設計 §49.9)。 */
+  skippedItems: PinSkippedItem[];
+  /** 取得できなかったときの詳細なログのパス(最後の取得のもの。無ければ null。詳細設計 §49.10)。PinView には載せない。 */
+  skipLog: string | null;
   checkedAt: number | null;
   reason: PinReason | null;
   shortage: { cloud?: PinShortage; pano?: PinShortage } | null;
@@ -114,6 +118,8 @@ export function newPin(id: string, instanceId: string, siteId: number, siteName:
     itemCount: 0,
     sideCounts: { cloud: 0, pano: 0 },
     skipped: 0,
+    skippedItems: [],
+    skipLog: null,
     checkedAt: null,
     reason: null,
     shortage: null,
@@ -237,6 +243,8 @@ export function readPin(v: unknown): PinRecord | null {
     itemCount: isCount(itemCount) ? itemCount : 0,
     sideCounts: isRecord(v['sideCounts']) && isCount(v['sideCounts']['cloud']) && isCount(v['sideCounts']['pano']) ? { cloud: v['sideCounts']['cloud'], pano: v['sideCounts']['pano'] } : { cloud: 0, pano: 0 },
     skipped: isCount(v['skipped']) ? v['skipped'] : 0,
+    skipLog: typeof v['skipLog'] === 'string' && v['skipLog'] !== '' && v['skipLog'].length <= 4096 ? v['skipLog'] : null,
+    skippedItems: Array.isArray(v['skippedItems']) ? v['skippedItems'].filter(isPinSkippedItem).slice(0, MAX_PIN_SKIPPED_ITEMS).map((i) => ({ kind: i.kind, ref: i.ref, reason: i.reason })) : [],
     checkedAt: (checkedAt ?? null) as number | null,
     reason: (reason ?? null) as PinReason | null,
     shortage,

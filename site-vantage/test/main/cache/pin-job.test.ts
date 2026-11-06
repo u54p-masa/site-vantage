@@ -8,8 +8,9 @@ import { fileRoute, json, type Route } from '../ivion-fake.ts';
 import { siteFixture } from '../site-fixture.ts';
 import { apiKey, cloudKey, mapKey, panoKey } from '../../../src/main/cache/cache-key.ts';
 import { CacheWriteError, type DiskCache } from '../../../src/main/cache/disk-cache.ts';
-import { cancelledState, type PinRecord } from '../../../src/main/cache/pin-ledger.ts';
-import { PIN_JOB_CONCURRENCY, type PinJobCache, iconRefs, runPinJob } from '../../../src/main/cache/pin-job.ts';
+import { cancelledState, parseLedger, serializeLedger, type PinRecord } from '../../../src/main/cache/pin-ledger.ts';
+import { skipRefText } from '../../../src/shared/cache-api.ts';
+import { PIN_JOB_CONCURRENCY, type PinJobCache, type PinJobContext, iconRefs, runPinJob } from '../../../src/main/cache/pin-job.ts';
 import { IvionError } from '../../../src/main/ivion-client.ts';
 import { MAX_CONCURRENT_READS, PIN_CONCURRENT_READS, PIN_INFLIGHT_BYTES, PIN_QUEUED_READS, ReadGate } from '../../../src/main/node-fetcher.ts';
 import { useTmp } from '../helpers.ts';
@@ -785,5 +786,132 @@ describe('UT-6143 アイコンの probe の拒否・欠け・形の違いはそ�
     await runPinJob(context(pin, src.source, jobCaches(s)).ctx);
     expect(pin.state).toBe('done');
     expect(pin.skipped).toBe(0);
+  });
+});
+
+describe('UT-6147 飛ばした資源は種類・クエリを除いた参照・理由を 50 件まで残し、data: のアイコンは数えない', () => {
+  it('a. 別のオリジン・形の読めない参照・404・403 と一覧に無いデータセットのパノラマを残し、data: と取れるアイコンは数えない', async () => {
+    const s = await caches();
+    const src = fakeSource([{ id: 1, cloud: singleChunkLayer([4]) }]);
+    src.state.apis.poi_types = enc(
+      JSON.stringify([
+        { icon: 'data:image/png;base64,AAAA' },
+        { icon: 'https://other.example/x.png?x_authorization=secret' },
+        { icon: 'img/../bad.png' },
+        { icon: 'img/poi_custom/missing.png?v=2' },
+        { icon: 'poi/image/1/a.png' },
+        { icon: 'img/poi_navvis/ok.png' },
+      ]),
+    );
+    src.state.icons.set('data:image/png;base64,AAAA', 'data');
+    src.state.icons.set('https://other.example/x.png?x_authorization=secret', 'outside');
+    src.state.icons.set('img/../bad.png', 'unsafe');
+    src.state.icons.set('img/poi_custom/missing.png?v=2', new IvionError('notFound', { status: 404 }));
+    src.state.icons.set('poi/image/1/a.png', new IvionError('forbidden', { status: 403 }));
+    src.state.icons.set('img/poi_navvis/ok.png', { size: 5, etag: '"ok"' });
+    src.state.images.push({ id: 9, datasetId: 99, storagePath: '7/p/9.nvr' });
+    const pin = makePin(true);
+    s.pins.push(pin);
+    const result = await runPinJob(context(pin, src.source, jobCaches(s)).ctx);
+    expect(pin.state).toBe('done');
+    expect(pin.skipped).toBe(5);
+    const items = [...pin.skippedItems].sort((x, y) => x.ref.localeCompare(y.ref));
+    expect(items).toEqual(
+      [
+        { kind: 'pano', ref: '9.nvr', reason: 'outside' },
+        { kind: 'icon', ref: 'https://other.example/x.png', reason: 'outside' },
+        { kind: 'icon', ref: 'img/../bad.png', reason: 'unsafe' },
+        { kind: 'icon', ref: 'img/poi_custom/missing.png', reason: 'notFound' },
+        { kind: 'icon', ref: 'poi/image/1/a.png', reason: 'forbidden' },
+      ].sort((x, y) => x.ref.localeCompare(y.ref)),
+    );
+    expect(result.skippedItems).toEqual(pin.skippedItems);
+    expect(JSON.stringify(pin.skippedItems)).not.toContain('secret');
+    expect(pin.pois?.icons.map((i) => i.ref)).toEqual(['img/poi_navvis/ok.png']);
+    expect(src.calls.iconReads).toEqual(['img/poi_navvis/ok.png']);
+  });
+  it('b. 60 件を飛ばすと件数は 60、残すのは 50 件。台帳に書いて読み直せ、形の違う項目は捨てる', async () => {
+    const s = await caches();
+    const src = fakeSource([{ id: 1, cloud: singleChunkLayer([4]) }]);
+    const refs = Array.from({ length: 60 }, (_, i) => `https://other.example/${String(i).padStart(2, '0')}.png`);
+    src.state.apis.poi_types = enc(JSON.stringify(refs.map((icon) => ({ icon }))));
+    for (const r of refs) src.state.icons.set(r, 'outside');
+    const pin = makePin(true);
+    s.pins.push(pin);
+    await runPinJob(context(pin, src.source, jobCaches(s)).ctx);
+    expect(pin.skipped).toBe(60);
+    expect(pin.skippedItems).toHaveLength(50);
+    const text = serializeLedger([pin]);
+    expect(parseLedger(text)?.[0]?.skippedItems).toEqual(pin.skippedItems);
+    const broken = JSON.parse(text) as { pins: Record<string, unknown>[] };
+    broken.pins[0]!['skippedItems'] = [{ kind: 'icon', ref: 'a.png', reason: 'notFound' }, { kind: 'x', ref: 'b', reason: 'notFound' }, { kind: 'icon', ref: 1, reason: 'notFound' }, { kind: 'icon', ref: 'c', reason: 'gone' }, 'z'];
+    expect(parseLedger(JSON.stringify(broken))?.[0]?.skippedItems).toEqual([{ kind: 'icon', ref: 'a.png', reason: 'notFound' }]);
+    delete broken.pins[0]!['skippedItems'];
+    expect(parseLedger(JSON.stringify(broken))?.[0]?.skippedItems).toEqual([]);
+  });
+  it('c. skipRefText はクエリとフラグメントを除き、絶対 URL はオリジンとパスにし、256 字に切る', () => {
+    expect(skipRefText('poi/image/1?x_authorization=t#f')).toBe('poi/image/1');
+    expect(skipRefText('https://u:p@cdn.example/a/b.png?q=1')).toBe('https://cdn.example/a/b.png');
+    expect(skipRefText('a'.repeat(300))).toHaveLength(256);
+  });
+});
+
+describe('UT-6153 取得で飛ばしがあれば、終わりに詳細なログを 1 回分書いてパスを PIN に置き、中断でも理由と例外を書き、飛ばしが無ければ前のログを指さない', () => {
+  type Written = Parameters<NonNullable<PinJobContext['writeLog']>>[0];
+  const withLog = (ctx: PinJobContext, written: Written[], path: string | null = '/logs/a.json'): PinJobContext => ({ ...ctx, writeLog: async (input) => (written.push(input), path) });
+  it('a. 飛ばしのある完了: アイコンの出どころ・解いた URL・状態・見出し・例外を件ごとに渡し、パスを skipLog に置く', async () => {
+    const s = await caches();
+    const src = fakeSource([{ id: 1, cloud: singleChunkLayer([4]) }]);
+    src.state.apis.poi_types = enc(JSON.stringify([{ icon: 'img/poi_custom/missing.png' }, { icon: 'https://icons.example/a.png' }]));
+    src.state.apis.pois = enc(JSON.stringify([{ icon: 'img/poi_custom/missing.png' }]));
+    src.state.icons.set('img/poi_custom/missing.png', new IvionError('notFound', { status: 404 }));
+    src.state.icons.set('https://icons.example/a.png', 'outside');
+    const headers = { contentType: 'text/html', contentLength: '12', location: null };
+    src.state.iconTraces.set('img/poi_custom/missing.png', { url: 'https://x.example/iv/img/poi_custom/missing.png', status: 404, headers });
+    src.state.iconTraces.set('https://icons.example/a.png', { url: 'https://icons.example/a.png' });
+    const pin = makePin(true);
+    s.pins.push(pin);
+    const written: Written[] = [];
+    await runPinJob(withLog(context(pin, src.source, jobCaches(s)).ctx, written));
+    expect(pin.state).toBe('done');
+    expect(pin.skipLog).toBe('/logs/a.json');
+    expect(written).toHaveLength(1);
+    const w = written[0]!;
+    expect(w).toMatchObject({ instanceUrl: 'https://x.example/iv', siteId: pin.siteId, state: 'done', skipped: 2 });
+    expect(w.endedAt).toBeGreaterThanOrEqual(w.startedAt);
+    expect([...w.traces].sort((x, y) => x.ref.localeCompare(y.ref))).toEqual([
+      { kind: 'icon', from: ['poiType'], ref: 'https://icons.example/a.png', url: 'https://icons.example/a.png', reason: 'outside' },
+      { kind: 'icon', from: ['poiType', 'poi'], ref: 'img/poi_custom/missing.png', url: 'https://x.example/iv/img/poi_custom/missing.png', reason: 'notFound', status: 404, headers, error: 'notFound 404' },
+    ]);
+  });
+  it('b. 中断: それまでの件と理由・例外を書く。c. 飛ばしの無い完了: 書かず skipLog を null に戻す。d. 確認では書かない', async () => {
+    const s = await caches();
+    const src = fakeSource([{ id: 1, cloud: singleChunkLayer([4]) }]);
+    src.state.apis.poi_types = enc(JSON.stringify([{ icon: 'https://icons.example/a.png' }, { icon: 'poi/image/1/b.png' }]));
+    src.state.icons.set('https://icons.example/a.png', 'outside');
+    src.state.icons.set('poi/image/1/b.png', new IvionError('network'));
+    const pin = makePin(true);
+    s.pins.push(pin);
+    const written: Written[] = [];
+    await runPinJob(withLog(context(pin, src.source, jobCaches(s)).ctx, written, '/logs/b.json'));
+    expect(pin.state).toBe('stopped');
+    expect(pin.skipLog).toBe('/logs/b.json');
+    expect(written[0]).toMatchObject({ state: 'stopped', skipped: 1, failure: { reason: 'network', error: 'network' } });
+    expect(written[0]!.traces.map((t) => t.ref)).toEqual(['https://icons.example/a.png']);
+
+    src.state.apis.poi_types = enc('[]');
+    pin.state = 'stopped';
+    const again: Written[] = [];
+    await runPinJob(withLog(context(pin, src.source, jobCaches(s)).ctx, again));
+    expect(pin.state).toBe('done');
+    expect(again).toEqual([]);
+    expect(pin.skipLog).toBeNull();
+
+    pin.skipLog = '/logs/old.json';
+    src.state.apis.poi_types = enc(JSON.stringify([{ icon: 'https://icons.example/a.png' }]));
+    const checked: Written[] = [];
+    await runPinJob(withLog({ ...context(pin, src.source, jobCaches(s)).ctx, mode: 'check' }, checked));
+    expect(checked).toEqual([]);
+    expect(pin.skipLog).toBe('/logs/old.json');
   });
 });

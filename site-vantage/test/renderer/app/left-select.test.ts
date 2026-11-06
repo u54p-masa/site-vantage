@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { formatDateTime, instanceInfoRows, siteCacheRows, siteCacheValue, siteInfoRows } from '../../../src/renderer/app/info-rows.ts';
+import { formatDateTime, instanceInfoRows, siteCacheRows, siteCacheValue, siteInfoRows, skippedFirstText, skippedItemText, skippedListText } from '../../../src/renderer/app/info-rows.ts';
+import type { PinSkippedItem } from '../../../src/shared/cache-api.ts';
 import { LeftInfoService } from '../../../src/renderer/services/left-info.service.ts';
 import { I1, I2, SITE, flush, instanceHarness, siteHarness } from '../services/service-fakes.ts';
 
@@ -238,11 +239,12 @@ describe('UT-6408 サブパネルの開閉', () => {
 
 /** 大きさの代わり: バイトをそのまま文字にする(0 以下は null)。 */
 const size = (b: number): string | null => (b > 0 ? String(b) : null);
-const pinOf = (o: { state: 'queued' | 'estimating' | 'fetching' | 'checking' | 'done' | 'diff' | 'stopped' | 'shortage'; cloud: number; pano: number; done: number; skipped: number; checkedAt: number | null }) => ({
+const pinOf = (o: { state: 'queued' | 'estimating' | 'fetching' | 'checking' | 'done' | 'diff' | 'stopped' | 'shortage'; cloud: number; pano: number; done: number; skipped: number; checkedAt: number | null; skippedItems?: readonly PinSkippedItem[] }) => ({
   state: o.state,
   estimateBytes: { cloud: o.cloud, pano: o.pano },
   progress: { doneBytes: o.done, doneCount: 0, totalCount: 0, cloud: { doneBytes: 0, estimateBytes: 0, doneCount: 0, totalCount: 0 }, pano: { doneBytes: 0, estimateBytes: 0, doneCount: 0, totalCount: 0 } },
   skipped: o.skipped,
+  skippedItems: o.skippedItems ?? [],
   checkedAt: o.checkedAt,
 });
 
@@ -311,5 +313,41 @@ describe('UT-6411 サイトの情報のキャッシュの配線と辞書', () =>
     for (const k of ['download', 'downloadNone', 'downloadDone', 'downloadSize', 'downloadProgress', 'skipped', 'skippedValue', 'checkedAt', 'cache', 'cacheNone', 'cacheSplit', 'cacheAllPinned']) for (const d of [ja, en]) expect(typeof lookup(d, `siteInfo.${k}`), k).toBe('string');
     expect(lookup(ja, 'siteInfo.cacheSplit')).toBe('{total}(うちダウンロード {pinned}・普段使い {other})');
     expect(lookup(ja, 'siteInfo.downloadNone')).toBe('ダウンロードしていません');
+  });
+});
+
+describe('UT-6412 取得できず の一覧は 1 件 1 行で種類・参照・理由を出し、サイトの行のツールチップは件数と最初の理由を出す', () => {
+  const items: PinSkippedItem[] = [
+    { kind: 'icon', ref: 'https://icons.example/a.png', reason: 'outside' },
+    { kind: 'icon', ref: 'img/poi_custom/missing.png', reason: 'notFound' },
+  ];
+  it('a. skippedItemText・skippedListText・skippedFirstText', () => {
+    expect(skippedItemText(t, items[0]!)).toBe('cache.skip.item{"kind":"cache.skip.kind.icon","ref":"https://icons.example/a.png","reason":"cache.skip.reason.outside"}');
+    expect(skippedListText(t, { skipped: 2, skippedItems: items }).split('\n')).toEqual(items.map((i) => skippedItemText(t, i)));
+    expect(skippedListText(t, { skipped: 60, skippedItems: items }).split('\n').at(-1)).toBe('cache.skip.more{"count":58}');
+    expect(skippedListText(t, { skipped: 3, skippedItems: [] })).toBe('');
+    expect(skippedFirstText(t, { skipped: 2, skippedItems: items })).toBe(`cache.skip.first{"count":2,"item":${JSON.stringify(skippedItemText(t, items[0]!))}}`);
+    expect(skippedFirstText(t, { skipped: 0, skippedItems: [] })).toBeNull();
+    expect(skippedFirstText(t, { skipped: 4, skippedItems: [] })).toBeNull();
+  });
+  it('b. siteCacheRows の取得できずの行は一覧を title に持ち、残した資源が無ければ title を持たない', () => {
+    const rows = siteCacheRows({ pin: pinOf({ state: 'done', cloud: 1, pano: 0, done: 1, skipped: 2, checkedAt: null, skippedItems: items }), percent: 100, usedBytes: 1, pinnedBytes: 1 }, t, size);
+    expect(rows.find((r) => r.key === 'skipped')?.title).toBe(skippedListText(t, { skipped: 2, skippedItems: items }));
+    const old = siteCacheRows({ pin: pinOf({ state: 'done', cloud: 1, pano: 0, done: 1, skipped: 2, checkedAt: null }), percent: 100, usedBytes: 1, pinnedBytes: 1 }, t, size);
+    expect(old.find((r) => r.key === 'skipped')?.title).toBeUndefined();
+  });
+  it('c. 部品の原文と辞書', () => {
+    expect(read('app/info-subpanel.ts')).toContain('[attr.title]="r.title ?? null"');
+    const list = read('app/site-list.ts');
+    expect(list).toContain('skippedFirstText(this.#t, pin)');
+    for (const lang of ['ja', 'en']) {
+      const skip = (JSON.parse(read(`i18n/${lang}.json`)) as { cache: { skip: Record<string, unknown> } }).cache.skip;
+      expect(Object.keys(skip['kind'] as object).sort(), lang).toEqual(['dataset', 'icon', 'map', 'pano']);
+      expect(Object.keys(skip['reason'] as object).sort(), lang).toEqual(['forbidden', 'invalid', 'notFound', 'outside', 'unsafe', 'unsupported']);
+      for (const k of ['item', 'more', 'first']) expect(typeof skip[k], `${lang} ${k}`).toBe('string');
+    }
+    const ja = (JSON.parse(read('i18n/ja.json')) as { cache: { skip: { reason: Record<string, string>; first: string } } }).cache.skip;
+    expect(ja.reason['outside']).toBe('インスタンスの外の参照');
+    expect(ja.first).toBe('取得できず {count} 件。最初: {item}');
   });
 });

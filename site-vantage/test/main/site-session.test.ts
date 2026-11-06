@@ -10,7 +10,10 @@ import { DiskCache } from '../../src/main/cache/disk-cache.ts';
 import { newPin, serializeLedger } from '../../src/main/cache/pin-ledger.ts';
 import { IvionError, IvionClient } from '../../src/main/ivion-client.ts';
 import { ReadGate } from '../../src/main/node-fetcher.ts';
-import { CacheWriteQueue, MAX_WRITE_QUEUE_BYTES, SiteSession, type SiteSessionDeps, parseContentBox, parseSiteTransform, readJsonArray } from '../../src/main/site-session.ts';
+import { CacheWriteQueue, type IconTarget, MAX_WRITE_QUEUE_BYTES, SiteSession, type SiteSessionDeps, iconTarget, parseContentBox, parseSiteTransform, readJsonArray } from '../../src/main/site-session.ts';
+import { isIvionCdnUrl } from '../../src/main/address-policy.ts';
+import { OriginAllowlist } from '../../src/main/network-guard.ts';
+import { resolveIconUrl } from '../../src/main/poi-source.ts';
 import { type CloudReadRequest, DEFAULT_SETTINGS } from '../../src/shared/bridge-api.ts';
 import type { CacheView } from '../../src/shared/cache-api.ts';
 import { useTmp } from './helpers.ts';
@@ -1995,5 +1998,94 @@ describe('UT-6142 probeIcon は HEAD が拒まれたら GET の Content-Length(�
     const m = siteFixture({ 'poi/image/': iconRoute(() => status(404), got(true)) });
     await expect(m.session.probeIcon('poi/image/1/a.png')).rejects.toMatchObject({ kind: 'notFound' });
     expect(callsTo(m.f, 'poi/image/').filter((c) => !isHead(c))).toHaveLength(0);
+  });
+});
+
+describe('UT-6148 アイコンの参照の行き先は、インスタンスの下・IVION の CDN・data:・外・読めない形に分かれ、CDN だけは別のオリジンでも通す', () => {
+  const CDN = 'https://frontend.iv-cdn.navvis.com/12.1.6/img/poi_navvis/generic_poi.png';
+  it.each<[string, string, IconTarget]>([
+    ['a. 相対パス', 'img/poi_navvis/a.png', { kind: 'instance', path: 'img/poi_navvis/a.png' }],
+    ['b. 先頭の / は外す', '/poi/image/1/a.png', { kind: 'instance', path: 'poi/image/1/a.png' }],
+    ['c. クエリは残し x_authorization は外す', 'poi/image/1?v=2&X_Authorization=t#f', { kind: 'instance', path: 'poi/image/1?v=2' }],
+    ['d. インスタンスの URL の下の絶対 URL', 'https://x.example/iv/img/a.png', { kind: 'instance', path: 'img/a.png' }],
+    ['e. CDN', CDN, { kind: 'cdn', url: CDN }],
+    ['f. data:', ' data:image/png;base64,AAAA', { kind: 'data' }],
+    ['g. 別のオリジン', 'https://icons.example/a.png', { kind: 'outside' }],
+    ['h. 同じオリジンでもインスタンスの URL の外', 'https://x.example/other/a.png', { kind: 'outside' }],
+    ['i. // で始まる別のホスト', '//icons.example/a.png', { kind: 'outside' }],
+    ['j. CDN の http', 'http://frontend.iv-cdn.navvis.com/a.png', { kind: 'outside' }],
+    ['k. CDN に似たホスト', 'https://frontend.iv-cdn.navvis.com.evil.example/a.png', { kind: 'outside' }],
+    ['l. 区間に使えない文字', 'img/a%20b.png', { kind: 'unsafe' }],
+    ['m. インスタンスの URL そのもの', 'https://x.example/iv/', { kind: 'unsafe' }],
+  ])('%s', (_n, ref, want) => {
+    expect(iconTarget(ref, 'https://x.example/iv')).toEqual(want);
+  });
+  it('n. resolveIconUrl は CDN の URL を通し、他のオリジンは null。isIvionCdnUrl は利用者情報付きを拒む', () => {
+    expect(resolveIconUrl(CDN, POI_BASE)).toBe(CDN);
+    expect(resolveIconUrl('https://cdn.example/x.png', POI_BASE)).toBeNull();
+    expect(isIvionCdnUrl(new URL(CDN))).toBe(true);
+    expect(isIvionCdnUrl(new URL('https://u:p@frontend.iv-cdn.navvis.com/a.png'))).toBe(false);
+    expect(isIvionCdnUrl(new URL('https://frontend.iv-cdn.navvis.com:8443/a.png'))).toBe(false);
+  });
+  it('o. 通信専用セッションの通信先は CDN を通し、CDN への要求から X-Authorization を外す', () => {
+    const allowlist = new OriginAllowlist();
+    allowlist.setInstances([POI_BASE]);
+    expect(allowlist.isAllowed(CDN)).toBe(true);
+    expect(allowlist.isAllowed('https://cdn.example/x.png')).toBe(false);
+    expect(allowlist.origins).toEqual([POI_BASE]);
+    let headers: Record<string, string> = {};
+    allowlist.handleHeaders({ url: CDN, requestHeaders: { 'X-Authorization': 'Bearer t', Accept: '*/*' } }, (r) => (headers = r.requestHeaders));
+    expect(headers).toEqual({ Accept: '*/*' });
+  });
+});
+
+describe('UT-6149 CDN のアイコンは認証なしで HEAD・GET し、data:・外・読めない形の参照は要求を出さずに理由を返す', () => {
+  const CDN = 'https://frontend.iv-cdn.navvis.com/12.1.6/img/poi_navvis/generic_poi.png';
+  const ICON = new Uint8Array(21).fill(4);
+  const cdnRoute: Route = (c) => withUrl(isHead(c) ? new Response(null, { status: 200, headers: { 'Content-Length': String(ICON.length), ETag: '"c"' } }) : new Response(ICON as BodyInit, { status: 200, headers: { ETag: '"c"' } }), c.url);
+  it('a. probeIcon と readIcon は CDN の URL へ X-Authorization なしで出る', async () => {
+    const m = siteFixture({ 'iv-cdn.navvis.com': cdnRoute });
+    expect(await m.session.probeIcon(CDN)).toEqual({ size: ICON.length, etag: '"c"' });
+    expect(await m.session.readIcon(CDN, 1024)).toEqual(ICON);
+    const calls = callsTo(m.f, 'iv-cdn.navvis.com');
+    expect(calls.map((c) => [c.url, c.init.method ?? 'GET'])).toEqual([[CDN, 'HEAD'], [CDN, 'GET']]);
+    for (const c of calls) expect(bearer(c)).toBeNull();
+  });
+  it.each<[string, string, string]>([
+    ['b. data:', 'data:image/png;base64,AAAA', 'data'],
+    ['c. 別のオリジン', 'https://icons.example/a.png', 'outside'],
+    ['d. 読めない形', 'img/a%20b.png', 'unsafe'],
+  ])('%s は要求を出さない', async (_n, ref, want) => {
+    const m = siteFixture();
+    const before = m.f.calls.length;
+    expect(await m.session.probeIcon(ref)).toBe(want);
+    await expect(m.session.readIcon(ref, 10)).rejects.toMatchObject({ kind: 'invalidArgument' });
+    expect(m.f.calls.length).toBe(before);
+  });
+  it('e. CDN のリダイレクトの最後が CDN の外なら invalid(icon)', async () => {
+    const m = siteFixture({ 'iv-cdn.navvis.com': (c) => withUrl(new Response(ICON as BodyInit, { status: 200 }), 'https://evil.example/a.png') });
+    await expect(m.session.probeIcon(CDN)).rejects.toMatchObject({ kind: 'invalid', reason: 'icon' });
+  });
+  it('f. 表示の poi:icon も CDN の参照を認証なしで取る', async () => {
+    const rows = [{ ...POI_ROWS[0]!, icon: CDN }];
+    const m = poiSessionFixture({ '/api/site/7/pois': () => json(rows), 'iv-cdn.navvis.com': (c) => withUrl(new Response(PNG_BYTES as BodyInit, { status: 200 }), c.url) });
+    const list = await m.session.listPois();
+    const icon = await m.session.readPoiIcon(iconIdOf(list, 1));
+    expect(icon.mime).toBe('image/png');
+    const calls = callsTo(m.f, 'iv-cdn.navvis.com');
+    expect(calls).toHaveLength(1);
+    expect(bearer(calls[0]!)).toBeNull();
+  });
+});
+
+describe('UT-6154 iconTrace はアイコンの解いた URL と、最後に失敗した応答の状態と見出しを返す', () => {
+  it('a. 404 の応答の状態と Content-Type・Content-Length・Location、b. 外の参照は解いた URL だけ、c. data:・読めない形は null', async () => {
+    const m = siteFixture({ 'img/poi_custom/': () => new Response('not found', { status: 404, headers: { 'Content-Type': 'text/plain', 'Content-Length': '9', Location: '/login' } }) });
+    await expect(m.session.probeIcon('img/poi_custom/missing.png')).rejects.toMatchObject({ kind: 'notFound' });
+    expect(m.session.iconTrace('img/poi_custom/missing.png')).toEqual({ url: 'https://x.example/iv/img/poi_custom/missing.png', status: 404, headers: { contentType: 'text/plain', contentLength: '9', location: '/login' } });
+    expect(m.session.iconTrace('https://icons.example/a.png')).toEqual({ url: 'https://icons.example/a.png' });
+    expect(m.session.iconTrace('data:image/png;base64,AA')).toEqual({ url: null });
+    expect(m.session.iconTrace('img/a%20b.png')).toEqual({ url: null });
+    expect(m.session.instanceUrl).toBe('https://x.example/iv');
   });
 });

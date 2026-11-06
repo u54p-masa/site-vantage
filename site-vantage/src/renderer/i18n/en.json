@@ -325,6 +325,25 @@
       "diskFull": "Not enough free storage.",
       "fetching": "Downloading {percent}%"
     },
+    "skip": {
+      "kind": {
+        "icon": "Icon",
+        "dataset": "Dataset",
+        "pano": "Panorama",
+        "map": "2D map"
+      },
+      "reason": {
+        "outside": "outside the instance",
+        "unsafe": "unreadable reference",
+        "forbidden": "access denied (403)",
+        "notFound": "not on IVION (404)",
+        "invalid": "unexpected response",
+        "unsupported": "unsupported format"
+      },
+      "item": "{kind} {ref}: {reason}",
+      "more": "{count} more",
+      "first": "{count} not available. First: {item}"
+    },
     "action": {
       "cancel": "Cancel",
       "unpin": "Remove download",
@@ -375,6 +394,7 @@
       "refresh": "Check for changes and refetch",
       "resume": "Resume",
       "unpin": "Remove download",
+      "log": "Open the log of unavailable items",
       "state": {
         "queued": "Waiting",
         "estimating": "Estimating",

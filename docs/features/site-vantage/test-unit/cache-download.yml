@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(サイトごとのダウンロード。shared/cache-api.ts の足し分、main の cache-service.ts・ipc.ts・site-session.ts・pin-job.ts・pin-ledger.ts の足し分、renderer の cache.service.ts の足し分と site-list.ts・cache-panel.ts の原文と辞書)。帯は UT-6100〜UT-6149。
+# test-unit.yml の分割パーツ(サイトごとのダウンロード。shared/cache-api.ts の足し分、main の cache-service.ts・ipc.ts・site-session.ts・pin-job.ts・pin-ledger.ts・skip-log.ts の足し分、renderer の cache.service.ts の足し分と site-list.ts・cache-panel.ts の原文と辞書)。帯は UT-6100〜UT-6169。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 純関数は値を直接渡す。CacheService は一時フォルダの実物と偽の仕事(runJob)、Backend は ipc.test.ts の偽の IVION で試す(詳細設計 §49.7)。
 # 除外: 部品の DOM と Angular の配線(メニューの開閉・印の描き直し)は単体試験で数えず、E2E(e2e/cache-download.spec.ts)で見る。
@@ -262,3 +262,120 @@ cases:
     implemented: true
     input: "site-list.ts の原文、ja.json・en.json の cache.download.sizeTitle・cacheTitle"
     expected: "site-cache-size に [title]=\"sizeTitle(s.id)\"、sizeTitle が cache.download.cacheTitle に siteCacheValue と usageOf の値を渡す。badgeOf の title は done・diff のとき cache.download.sizeTitle と pinStatusText を改行でつなぐ。ja は「ダウンロード {size}」「キャッシュ全体 {value}」、en は「Download {size}」「Whole cache {value}」"
+
+  - id: UT-6147
+    type: blackbox
+    title: "飛ばした資源は種類・クエリを除いた参照・理由を 50 件まで残し、data: のアイコンは数えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/pin-job.ts の collect・runPinJob、src/shared/cache-api.ts の skipRefText、src/main/cache/pin-ledger.ts"
+    design_ref: "detailed-design.md §49.9"
+    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    implemented: true
+    input: "a. POI を含める PIN で種類のアイコンが data:・別のオリジン(x_authorization 付き)・読めない形・404(クエリ付き)・403・取れる 1 つ、一覧に無いデータセットの .nvr 1 枚 b. 別のオリジンのアイコン 60 個、その行を serializeLedger → parseLedger、形の違う項目・項目の無い行 c. skipRefText にクエリ・フラグメント・利用者情報付きの URL・300 字"
+    expected: "a. 完了で skipped が 5、skippedItems が pano 9.nvr outside・icon の外(オリジンとパス)・unsafe・notFound(クエリなし)・forbidden で、秘密の値を含まない。data: と取れるアイコンは数えず、読むのは取れる 1 つだけ b. skipped 60・残すのは 50 件で読み直せ、形の違う項目は捨て、無い行は空 c. クエリとフラグメントを除き、絶対 URL はオリジンとパス、256 字に切る"
+
+  - id: UT-6148
+    type: blackbox
+    title: "アイコンの参照の行き先は、インスタンスの下・IVION の CDN・data:・外・読めない形に分かれ、CDN だけは別のオリジンでも通す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts の iconTarget、src/main/address-policy.ts の isIvionCdnUrl、src/main/poi-source.ts の resolveIconUrl、src/main/network-guard.ts の OriginAllowlist"
+    design_ref: "detailed-design.md §49.9"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "インスタンス https://x.example/iv で、相対パス・先頭の /・クエリと x_authorization とフラグメント・インスタンスの下の絶対 URL・CDN の URL・前に空白のある data:・別のオリジン・同じオリジンでインスタンスの URL の外・// で始まる別のホスト・CDN の http・CDN に似たホスト・%20 を含むパス・インスタンスの URL そのもの。resolveIconUrl と isIvionCdnUrl(利用者情報・別のポート)、OriginAllowlist の isAllowed・origins・handleHeaders"
+    expected: "instance(パスにクエリを保ち x_authorization を外す)・cdn・data・outside(別のオリジン・外のパス・//・http・似たホスト)・unsafe(%20・URL そのもの)。resolveIconUrl は CDN を通し他のオリジンは null、isIvionCdnUrl は利用者情報と別のポートを拒む。OriginAllowlist は CDN を通し origins に載せず、CDN への要求から X-Authorization を外す"
+
+  - id: UT-6149
+    type: blackbox
+    title: "CDN のアイコンは認証なしで HEAD・GET し、data:・外・読めない形の参照は要求を出さずに理由を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts の probeIcon・readIcon・#fetchIcon"
+    design_ref: "detailed-design.md §49.9"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "a. CDN の URL の probeIcon と readIcon b. data: c. 別のオリジン d. %20 を含むパスの probeIcon と readIcon e. CDN の応答の最終の URL が別のオリジン f. POI の icon が CDN の URL の pois:list の後の readPoiIcon"
+    expected: "a. HEAD と GET が CDN の URL へ出て X-Authorization が無く、大きさ・ETag・本文が返る b〜d. probeIcon は data・outside・unsafe、readIcon は invalidArgument で、要求を出さない e. invalid(icon) f. PNG を返し、CDN への要求は 1 本で X-Authorization が無い"
+
+  - id: UT-6150
+    type: blackbox
+    title: "ログの中身は時刻・ホストまでのインスタンス・サイト・件ごとの種類・参照・解いた URL・理由・状態・見出しを持ち、トークンを伏せる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/skip-log.ts の buildSkipLog・maskSecrets・errorText"
+    design_ref: "detailed-design.md §49.10"
+    spec_file: site-vantage/test/main/cache/skip-log.test.ts
+    implemented: true
+    input: "a. 外のアイコン(x_authorization 付き)と 404 のアイコン(token 付き、見出しの Location に利用者情報と mandate)の 2 件 b. 中断の理由と Bearer を含む例外、1005 件 c. data:・相対の参照のクエリ・AWS の署名・JWT の形・cookie・3000 字の maskSecrets、IvionError と TypeError の errorText"
+    expected: "a. version・開始と終了の ISO・instance はオリジン・siteId・siteName・state・skipped と、件ごとの kind・from・ref・url・reason・status・error・headers。秘密の値と利用者情報を含まない b. failure の Bearer を伏せ、entries は 1000 件で omitted が 5 c. data: は型と長さ、名前の合うクエリの値は ***、JWT は ***、cookie の値は ***、1025 字以下。errorText は notFound 404・invalid icon・TypeError: <伏せたメッセージ>"
+
+  - id: UT-6151
+    type: blackbox
+    title: "ログはサイトのフォルダに開始時刻の名前で書き、サイトごとに新しい 20 回分だけを残し、書けなくても null を返すだけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/skip-log.ts の skipLogPath・logSegment・writeSkipLog・pruneSkipLogs"
+    design_ref: "detailed-design.md §49.10"
+    spec_file: site-vantage/test/main/cache/skip-log.test.ts
+    implemented: true
+    input: "a. 一時フォルダに 1 分ずつずらした 23 回を writeSkipLog、別のサイトのフォルダと .txt を置いて pruneSkipLogs(1)、logSegment に ../x と a|b b. ファイルの下を root にして writeSkipLog"
+    expected: "a. パスは <root>/<インスタンス>/<サイト>/<ISO の : を ->.json。残るのは新しい 20 個で最も古いのは 4 回目、最後のファイルが読める。pruneSkipLogs(1) は 19 個を消し、.txt と別のサイトは残る。logSegment は 16 桁の 16 進 b. null"
+
+  - id: UT-6152
+    type: blackbox
+    title: "cache:open-log は PIN の ID だけを受け、台帳のログのパスを既定のアプリで開き、開けなければフォルダで見せ、ログが無ければ notFound"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の cache:open-log・Backend.cacheOpenLog、src/main/cache/cache-service.ts の skipLogPath"
+    design_ref: "detailed-design.md §49.10"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "受け口に ''・1・null・65 字・パスの形の値。Backend で openPath の戻りが '' と 'no app' のそれぞれで、ログの無い PIN・無い PIN・パスを置いたがファイルの無い PIN・ファイルのある PIN の cacheOpenLog と cacheGet"
+    expected: "受け口は invalidArgument でハンドラを呼ばない。ログ・PIN・ファイルが無ければ notFound。ファイルがあれば openPath を呼び、'no app' なら続けて showItemInFolder も呼ぶ。cacheGet の hasSkipLog はパスを置いた PIN だけ真"
+
+  - id: UT-6153
+    type: blackbox
+    title: "取得で飛ばしがあれば、終わりに詳細なログを 1 回分書いてパスを PIN に置き、中断でも理由と例外を書き、飛ばしが無ければ前のログを指さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cache/pin-job.ts の runPinJob・collect"
+    design_ref: "detailed-design.md §49.10"
+    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    implemented: true
+    input: "偽の PinSource(iconTrace と instanceUrl を持つ)と writeLog。a. 種類と POI の両方が指す 404 のアイコン(状態と見出しの跡あり)と種類の外のアイコン b. 外のアイコンと network を投げるアイコン c. b の後に飛ばしの無い取得 d. 前のログを置いた PIN の差分の確認"
+    expected: "a. 完了で writeLog が 1 回、instanceUrl・siteId・state done・skipped 2・終了が開始以後、件は from・url・status・headers・error を持ち、skipLog が戻りのパス b. 中断で state stopped・skipped 1・failure が network、件は外のアイコンだけ、skipLog が戻りのパス c. 書かず skipLog が null d. 書かず skipLog は前のまま"
+
+  - id: UT-6154
+    type: blackbox
+    title: "iconTrace はアイコンの解いた URL と、最後に失敗した応答の状態と見出しを返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/site-session.ts の iconTrace・instanceUrl"
+    design_ref: "detailed-design.md §49.10"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "インスタンス https://x.example/iv。a. 404(Content-Type・Content-Length・Location あり)を返すアイコンの probeIcon の後 b. 別のオリジン c. data:・%20 を含むパス"
+    expected: "a. url はインスタンスの下の URL、status 404、headers は 3 つの値 b. url は解いた URL だけ c. url が null。instanceUrl はインスタンスの URL"
+
+  - id: UT-6155
+    type: blackbox
+    title: "ログがある PIN の終わった状態のメニューの末尾に「取得できなかった記録を開く」を足し、押すと cache:open-log を呼ぶ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/cache.service.ts の downloadActions・openLog、src/renderer/app/site-list.ts、src/renderer/i18n/ja.json・en.json"
+    design_ref: "detailed-design.md §49.10"
+    spec_file: site-vantage/test/renderer/services/cache-download.test.ts
+    implemented: true
+    input: "a. 8 つの状態で hasSkipLog が真の downloadActions、完了で偽 b. site-list.ts の原文、ja・en の cache.download.log。サービスの openLog('p1')"
+    expected: "a. 完了・差分あり・中断・容量不足の列の末尾に log、取得中などは cancel だけ、偽なら足さない b. site-list.ts に case 'log' と openLog(pin.id) があり、両方の辞書に文字列がある。openLog は cacheOpenLog('p1') を呼ぶ"

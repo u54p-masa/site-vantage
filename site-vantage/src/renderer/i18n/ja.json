@@ -325,6 +325,25 @@
       "diskFull": "ストレージの空きが足りません。",
       "fetching": "ダウンロード中 {percent}%"
     },
+    "skip": {
+      "kind": {
+        "icon": "アイコン",
+        "dataset": "データセット",
+        "pano": "パノラマ写真",
+        "map": "2D マップ"
+      },
+      "reason": {
+        "outside": "インスタンスの外の参照",
+        "unsafe": "読めない形の参照",
+        "forbidden": "アクセスが拒否された(403)",
+        "notFound": "IVION に無い(404)",
+        "invalid": "応答の形が違う",
+        "unsupported": "対応していない形式"
+      },
+      "item": "{kind} {ref}: {reason}",
+      "more": "ほか {count} 件",
+      "first": "取得できず {count} 件。最初: {item}"
+    },
     "action": {
       "cancel": "取り消し",
       "unpin": "ダウンロードを解除",
@@ -375,6 +394,7 @@
       "refresh": "差分を確認して取り直す",
       "resume": "再開",
       "unpin": "ダウンロードを解除",
+      "log": "取得できなかった記録を開く",
       "state": {
         "queued": "待機中",
         "estimating": "見積もり中",

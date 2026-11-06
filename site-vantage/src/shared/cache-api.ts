@@ -1,5 +1,5 @@
 // キャッシュと PIN の DTO・引数の検証・上限の選択肢(詳細設計 §8.4、機能設計 §7.6・§7.12)。main・preload・レンダラが使う。
-// shared は Node も electron も import しない。値にパス・URL・キーを載せない。
+// shared は Node も electron も import しない。値にパス・URL・キーを載せない(例外は PinSkippedItem.ref の、クエリを除いた IVION の参照の文字列。詳細設計 §49.9)。
 import type { ErrorKind } from './result.ts';
 
 export const CACHE_KINDS = ['cloud', 'pano'] as const;
@@ -83,6 +83,50 @@ export type PerSide<T> = { readonly cloud: T; readonly pano: T };
 /** PIN の中断・失敗の理由。fileMissing は記録の欠け(詳細設計 §8.2.2・§8.10.4)、response は API の応答が 64 MiB を超えた(§8.6.2)。 */
 export type PinReason = ErrorKind | 'fileMissing' | 'response';
 
+/** 取得で飛ばした資源の種類(アイコン・データセット・パノラマ写真の .nvr・2D マップ。詳細設計 §49.9)。 */
+export const PIN_SKIP_KINDS = ['icon', 'dataset', 'pano', 'map'] as const;
+export type PinSkipKind = (typeof PIN_SKIP_KINDS)[number];
+
+/**
+ * 飛ばした理由。outside はインスタンスの外(他のオリジン・一覧に無いデータセット)、unsafe は形の読めない参照・パス、
+ * forbidden・notFound は 403・404、invalid は応答の形の違い、unsupported は読めない版・形式(詳細設計 §49.9)。
+ */
+export const PIN_SKIP_REASONS = ['outside', 'unsafe', 'forbidden', 'notFound', 'invalid', 'unsupported'] as const;
+export type PinSkipReason = (typeof PIN_SKIP_REASONS)[number];
+
+/** 台帳と PinView に残す飛ばした資源の上限(件数そのものは PinView.skipped)。 */
+export const MAX_PIN_SKIPPED_ITEMS = 50;
+/** PinSkippedItem.ref の最大の長さ。 */
+export const MAX_PIN_SKIP_REF_LENGTH = 256;
+
+/** 飛ばした資源 1 件。ref はクエリとフラグメントを除いた参照(絶対 URL はオリジンとパス、データセットは ID)。 */
+export interface PinSkippedItem {
+  readonly kind: PinSkipKind;
+  readonly ref: string;
+  readonly reason: PinSkipReason;
+}
+
+/** 参照からクエリ(トークンが入りうる)とフラグメントを除き、長さを MAX_PIN_SKIP_REF_LENGTH に切る。絶対 URL はオリジンとパスにする。 */
+export function skipRefText(ref: string): string {
+  let text: string;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(ref)) {
+    try {
+      const url = new URL(ref);
+      text = `${url.origin}${url.pathname}`;
+    } catch {
+      text = ref.replace(/[?#].*$/s, '');
+    }
+  } else text = ref.replace(/[?#].*$/s, '');
+  return text.length > MAX_PIN_SKIP_REF_LENGTH ? text.slice(0, MAX_PIN_SKIP_REF_LENGTH) : text;
+}
+
+/** 形の正しい飛ばした資源 1 件か(台帳の読み直し)。 */
+export function isPinSkippedItem(v: unknown): v is PinSkippedItem {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const r = v as Record<string, unknown>;
+  return (PIN_SKIP_KINDS as readonly unknown[]).includes(r['kind']) && (PIN_SKIP_REASONS as readonly unknown[]).includes(r['reason']) && typeof r['ref'] === 'string' && r['ref'].length <= MAX_PIN_SKIP_REF_LENGTH;
+}
+
 /** PIN の行(台帳の行から控えを除き、サイトの名前・インスタンスの表示名・ログイン・進捗を足したもの。PIN はサイト単位で 1 つ)。 */
 export interface PinView {
   readonly id: string;
@@ -101,6 +145,10 @@ export interface PinView {
   readonly checkedAt: number | null;
   /** 最後の取得で飛ばした(取得できなかった)件数(詳細設計 §49.3)。 */
   readonly skipped: number;
+  /** 飛ばした資源(先頭の MAX_PIN_SKIPPED_ITEMS 件まで。詳細設計 §49.9)。 */
+  readonly skippedItems: readonly PinSkippedItem[];
+  /** 取得できなかったときの詳細なログがあるか(パスはメインだけが持つ。cache:open-log で開く。詳細設計 §49.10)。 */
+  readonly hasSkipLog: boolean;
   /** 中断・確認の失敗・空きの不足の理由。 */
   readonly reason: PinReason | null;
   /** 足りない側ごと。容量不足でなければ null。 */

@@ -19,7 +19,7 @@ import type { InfoRow } from './info-rows.ts';
         @if (rows(); as list) {
           <dl [attr.data-testid]="testId()">
             @for (r of list; track r.key) {
-              <dt>{{ r.label }}</dt><dd [attr.data-testid]="testId() + '-' + r.key">{{ r.value }}</dd>
+              <dt>{{ r.label }}</dt><dd [attr.data-testid]="testId() + '-' + r.key" [attr.title]="r.title ?? null">{{ r.value }}</dd>
             }
           </dl>
           @if (note(); as n) {

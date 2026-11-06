@@ -48,7 +48,7 @@
 
 | 名前 | 中身 |
 |---|---|
-| `InfoRow` | `{ key, label, value }`。`key` は値の要素の testId の接尾辞 |
+| `InfoRow` | `{ key, label, value, title? }`。`key` は値の要素の testId の接尾辞、`title` は値の要素のツールチップ(`<sv-info-subpanel>` が `[attr.title]` に置く。無ければ出さない) |
 | `siteInfoRows(site, open, t)` | `site` が null なら null。名前(`name`)・説明(`description`)・ID(`id`)の行。`open`(`OpenSiteStats`: `shown`・`total`・`points`・`size`)が null でなければ、データセット(`datasets`。`siteInfo.datasetsValue`)・総点数(`points`。`toLocaleString`)・範囲(`extent`。`size` を小数 1 桁で `siteInfo.extentValue`、`size` が null なら空)を足す |
 | `instanceInfoRows(instance, auth, connected, cacheText, t)` | `instance` が null なら null。表示名(`name`)・URL(`url`)・接続(`connection`。`instanceInfo.connected` / `notConnected`)・ログイン(`auth`。`instanceInfo.authState.<状態>`、`auth` が null なら一覧の `auth`)・ユーザー(`user`。`AuthView` にユーザー名があるときだけ)・通信(`network`。`instanceInfo.online`、オフラインは `instanceInfo.offline` に `offline.reason.<理由>` を `reason` で渡す。理由が無ければ `unreachable`)・キャッシュ(`cache`。`cacheText`、null なら `instanceInfo.cacheNone`)の行 |
 
@@ -102,9 +102,9 @@
 
 | 名前 | 中身 |
 |---|---|
-| `SiteCacheInfo` | `{ pin, percent, usedBytes, pinnedBytes }`。`pin` は接続しているインスタンスのそのサイトの `PinView` の `state`・`estimateBytes`・`progress`・`skipped`・`checkedAt`(無ければ null)、`percent` は `donePercent(pin)`(PIN が無ければ 0)、`usedBytes`・`pinnedBytes` は `CacheService.usageOf` の値 |
+| `SiteCacheInfo` | `{ pin, percent, usedBytes, pinnedBytes }`。`pin` は接続しているインスタンスのそのサイトの `PinView` の `state`・`estimateBytes`・`progress`・`skipped`・`skippedItems`・`checkedAt`(無ければ null)、`percent` は `donePercent(pin)`(PIN が無ければ 0)、`usedBytes`・`pinnedBytes` は `CacheService.usageOf` の値 |
 | `siteCacheValue(usedBytes, pinnedBytes, t, size)` | `usedBytes` が 0 以下なら null。`pinnedBytes` が 0 以下なら `size(used)`、`used − pinned` が 0 以下なら `siteInfo.cacheAllPinned`(`total`)、それ以外は `siteInfo.cacheSplit`(`total`・`pinned`・`other`)。`size` は `formatCacheSize` を渡す(0 の分は `0 MB`) |
-| `siteCacheRows(info, t, size)` | 行 `download`(PIN が無ければ `siteInfo.downloadNone`、完了は `siteInfo.downloadDone`、他は `cache.download.state.<状態>` に `percent`)、`downloadSize`(PIN があり見積もりの和が 0 より大きいときだけ。完了・差分ありは `size(見積もりの和)`、他は `siteInfo.downloadProgress` に `done`(`progress.doneBytes`)・`total`)、`skipped`(PIN の `skipped` が 1 以上のときだけ `siteInfo.skippedValue` に `count`)、`checkedAt`(PIN の `checkedAt` が null でないときだけ `formatDateTime`)、`cache`(`siteCacheValue`、null なら `siteInfo.cacheNone`) |
+| `siteCacheRows(info, t, size)` | 行 `download`(PIN が無ければ `siteInfo.downloadNone`、完了は `siteInfo.downloadDone`、他は `cache.download.state.<状態>` に `percent`)、`downloadSize`(PIN があり見積もりの和が 0 より大きいときだけ。完了・差分ありは `size(見積もりの和)`、他は `siteInfo.downloadProgress` に `done`(`progress.doneBytes`)・`total`)、`skipped`(PIN の `skipped` が 1 以上のときだけ `siteInfo.skippedValue` に `count`。`skippedListText`(§49.10)が空でなければ `title` に持つ)、`checkedAt`(PIN の `checkedAt` が null でないときだけ `formatDateTime`)、`cache`(`siteCacheValue`、null なら `siteInfo.cacheNone`) |
 | `formatDateTime(ms)` | 手元の時刻の `YYYY-MM-DD HH:mm` |
 | `siteInfoRows(site, open, t, cache)` | 引数 `cache`(`InfoRow[]`、既定は空)を足し、名前・説明・ID(と開いているときのデータセット・総点数・範囲)の後に並べる |
 | `CacheService.usageOf(scope)` | `scopeUsage(usage(), scope)`(`usedBytes`・`pinnedBytes`)。`sizeOf` はこれの `usedBytes` |

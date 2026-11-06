@@ -2,7 +2,7 @@
 // 通信は PinSource 越しで、トークンと署名付き URL を見ない。見積もり・差分・検査(手順 1〜3)で止まったら控えと記録を変えない。
 import { createHash } from 'node:crypto';
 import type { Layer } from '../../shared/bridge-api.ts';
-import type { CacheKind, PerSide, PinReason } from '../../shared/cache-api.ts';
+import { type CacheKind, MAX_PIN_SKIPPED_ITEMS, type PerSide, type PinReason, type PinSkipKind, type PinSkipReason, type PinSkippedItem, skipRefText } from '../../shared/cache-api.ts';
 import { IvionError, MAX_API_RESPONSE_BYTES, classifyFetchError } from '../ivion-client.ts';
 import { PIN_INFLIGHT_BYTES } from '../node-fetcher.ts';
 import { typeIconRef } from '../poi-source.ts';
@@ -11,6 +11,7 @@ import { type CacheKey, apiKey, cloudKey, iconKey, mapKey, panoKey, parseKey } f
 import { type DigestChunk, hierarchyDigest } from './dataset-version.ts';
 import { CacheWriteError, type DiskCache } from './disk-cache.ts';
 import { checkPinCapacity, hasFreeSpace } from './eviction.ts';
+import { type SkipLogInput, type SkipTrace, errorText } from './skip-log.ts';
 import { type WalkBudget, walkHierarchy } from './hierarchy-walk.ts';
 import { type ApiDiffItem, type FileDiffItem, type PinDiff, diffApi, diffCloud, diffFiles, diffPano, diffView, hasDiff, sumDiffs } from './pin-diff.ts';
 import type { DatasetSnapshot, FileSnapshot, IconSnapshot, ImageSnapshot, PinRecord, PoiSnapshot, SiteSnapshot, TiledMapSnapshot } from './pin-ledger.ts';
@@ -40,6 +41,8 @@ export interface PinJobContext {
   readonly changed: () => void;
   /** 塊の合計の予算(試験で変える)。 */
   readonly chunkBudget?: number;
+  /** 取得できなかったときの詳細なログを書く(書いたパス、書けなければ null。無ければ書かない。詳細設計 §49.10)。 */
+  readonly writeLog?: (input: SkipLogInput) => Promise<string | null>;
 }
 
 /** 取得する 1 件。 */
@@ -80,6 +83,8 @@ interface Current {
   readonly itemCount: number;
   readonly sideCounts: { cloud: number; pano: number };
   readonly skipped: number;
+  /** 飛ばした資源(先頭の MAX_PIN_SKIPPED_ITEMS 件まで)。 */
+  readonly skippedItems: PinSkippedItem[];
   readonly apiItems: ApiDiffItem[];
   readonly mapItems: FileDiffItem[];
   readonly iconItems: FileDiffItem[];
@@ -124,6 +129,8 @@ export function jobErrorKind(error: unknown): PinReason {
 }
 
 const SKIPPABLE: readonly PinReason[] = ['invalid', 'unsupported', 'notFound'];
+/** 飛ばす失敗の種別を飛ばした理由へ(SKIPPABLE・ICON_SKIPPABLE の中だけを渡す)。 */
+const skipReasonOf = (kind: PinReason): PinSkipReason => (kind === 'forbidden' || kind === 'notFound' || kind === 'unsupported' ? kind : 'invalid');
 /** アイコンの probe で、そのアイコンだけを飛ばす失敗(拒否・欠け・形の違い)。 */
 const ICON_SKIPPABLE: readonly PinReason[] = ['forbidden', 'notFound', 'invalid'];
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -160,7 +167,7 @@ async function readApi(source: PinSource, kind: Parameters<PinSource['readApi']>
   }
 }
 
-async function collect(ctx: PinJobContext): Promise<Current> {
+async function collect(ctx: PinJobContext, traces: SkipTrace[]): Promise<Current> {
   const { pin, source, signal } = ctx;
   const id = { instanceId: pin.instanceId, siteId: pin.siteId };
   const budget: WalkBudget = { remaining: ctx.chunkBudget ?? PIN_INFLIGHT_BYTES };
@@ -172,6 +179,19 @@ async function collect(ctx: PinJobContext): Promise<Current> {
   const iconItems: FileDiffItem[] = [];
   const siteKeys: string[] = [];
   let skipped = 0;
+  const skippedItems: PinSkippedItem[] = [];
+  /** アイコンの出どころ(ログ)。 */
+  const iconFrom = new Map<string, ('poiType' | 'poi')[]>();
+  /** 1 件を飛ばして数え、先頭の MAX_PIN_SKIPPED_ITEMS 件は何を・なぜ飛ばしたかを残す(詳細設計 §49.9)。ログには全件の跡を残す(§49.10)。 */
+  const skip = (kind: PinSkipKind, ref: string, reason: PinSkipReason, error?: unknown): void => {
+    skipped++;
+    // .nvr と 2D マップは storage_prefix を含みうるので、レンダラへ渡す控えはファイル名だけにする(ログには元の参照を残す)。
+    const shown = kind === 'pano' || kind === 'map' ? ref.slice(ref.lastIndexOf('/') + 1) : ref;
+    if (skippedItems.length < MAX_PIN_SKIPPED_ITEMS) skippedItems.push({ kind, ref: skipRefText(shown), reason });
+    const trace = kind === 'icon' ? source.iconTrace?.(ref) : undefined;
+    const from = kind === 'icon' ? iconFrom.get(ref) : undefined;
+    traces.push({ kind, ref, url: trace?.url ?? null, reason, ...(from === undefined ? {} : { from }), ...(trace?.status === undefined ? {} : { status: trace.status }), ...(trace?.headers === undefined ? {} : { headers: trace.headers }), ...(error === undefined ? {} : { error: errorText(error) }) });
+  };
   let itemCount = 0;
   const estimate = { cloud: 0, pano: 0 };
   /** API の応答を記録として持つ。 */
@@ -212,15 +232,16 @@ async function collect(ctx: PinJobContext): Promise<Current> {
     try {
       info = await source.openForPin(ds.id);
     } catch (error) {
-      if (SKIPPABLE.includes(jobErrorKind(error)) && !signal.aborted) {
-        skipped++;
+      const kind = jobErrorKind(error);
+      if (SKIPPABLE.includes(kind) && !signal.aborted) {
+        skip('dataset', String(ds.id), skipReasonOf(kind), error);
         continue;
       }
       throw error;
     }
     const version = info.version;
     if (version === null || info.layers.cloud === undefined) {
-      skipped++;
+      skip('dataset', String(ds.id), 'unsupported');
       continue;
     }
     const key = (layer: Layer, file: 'hierarchy' | 'octree', offset: number, size: number): CacheKey => cloudKey({ ...id, datasetId: ds.id, version, layer, file, offset, size });
@@ -238,7 +259,7 @@ async function collect(ctx: PinJobContext): Promise<Current> {
     } catch (error) {
       if (jobErrorKind(error) === 'invalid' && !signal.aborted) {
         budget.remaining = before;
-        skipped++;
+        skip('dataset', String(ds.id), 'invalid', error);
         continue;
       }
       throw error;
@@ -248,7 +269,7 @@ async function collect(ctx: PinJobContext): Promise<Current> {
     const visibility = info.bodies.visibility === null ? null : api(ds.id, 'visibility-metadata', info.bodies.visibility);
     let gridmap: DatasetSnapshot['gridmap'] = null;
     const keys = [...chunks.map((c) => c.key.text), ...nodes.map((t) => t.key.text), transform.key.text, metadata.key.text, ...(visibility === null ? [] : [visibility.key.text])];
-    if (info.gridmap !== null && !isSafePath(info.gridmap)) skipped++;
+    if (info.gridmap !== null && !isSafePath(info.gridmap)) skip('map', info.gridmap, 'unsafe');
     else if (info.gridmap !== null) {
       const probe = await source.probe(ds.id, { prefixPath: info.gridmap });
       const mk = mapKey({ ...id, datasetId: ds.id, path: info.gridmap, etag: probe.etag, size: probe.size });
@@ -299,6 +320,9 @@ async function collect(ctx: PinJobContext): Promise<Current> {
     const g = api(null, 'poi_type_groups', groupsBody);
     siteKeys.push(p.key.text, t.key.text, g.key.text);
     const icons: IconSnapshot[] = [];
+    const none = new Uint8Array();
+    for (const r of iconRefs(typesBody, none)) iconFrom.set(r, ['poiType']);
+    for (const r of iconRefs(none, poisBody)) iconFrom.set(r, [...(iconFrom.get(r) ?? []), 'poi']);
     for (const ref of iconRefs(typesBody, poisBody)) {
       if (signal.aborted) throw new IvionError('aborted');
       let probe;
@@ -306,14 +330,17 @@ async function collect(ctx: PinJobContext): Promise<Current> {
         probe = await source.probeIcon(ref);
       } catch (error) {
         // アイコン 1 つの拒否・欠け・形の違いは、そのアイコンだけを飛ばして数える(仕事は止めない)。
-        if (ICON_SKIPPABLE.includes(jobErrorKind(error)) && !signal.aborted) {
-          skipped++;
+        const kind = jobErrorKind(error);
+        if (ICON_SKIPPABLE.includes(kind) && !signal.aborted) {
+          skip('icon', ref, skipReasonOf(kind), error);
           continue;
         }
         throw error;
       }
-      if (probe === null) {
-        skipped++;
+      // data: の URL は参照そのものが中身なので取らず、数えない。インスタンスの外・形の読めない参照は飛ばして数える(詳細設計 §49.9)。
+      if (probe === 'data') continue;
+      if (typeof probe === 'string') {
+        skip('icon', ref, probe);
         continue;
       }
       const key = iconKey({ ...id, ref, etag: probe.etag, size: probe.size });
@@ -334,7 +361,7 @@ async function collect(ctx: PinJobContext): Promise<Current> {
   for (const image of await source.listImages()) {
     if (signal.aborted) throw new IvionError('aborted');
     if (!listed.has(image.datasetId) || !isPanoPath(image.storagePath)) {
-      skipped++;
+      skip('pano', image.storagePath, listed.has(image.datasetId) ? 'unsafe' : 'outside');
       continue;
     }
     const ref: DataRef = { storagePath: image.storagePath };
@@ -343,7 +370,7 @@ async function collect(ctx: PinJobContext): Promise<Current> {
       probe = await source.probe(image.datasetId, ref);
     } catch (error) {
       if (jobErrorKind(error) === 'notFound' && !signal.aborted) {
-        skipped++;
+        skip('pano', image.storagePath, 'notFound', error);
         continue;
       }
       throw error;
@@ -378,7 +405,7 @@ async function collect(ctx: PinJobContext): Promise<Current> {
         probe = await source.probe(-1, ref);
       } catch (error) {
         if (jobErrorKind(error) === 'notFound' && !signal.aborted) {
-          skipped++;
+          skip('map', row.storagePath, 'notFound', error);
           continue;
         }
         throw error;
@@ -403,7 +430,7 @@ async function collect(ctx: PinJobContext): Promise<Current> {
   tracked.push({ item: siteItem, keys: siteKeys });
   itemCount += memory.length;
   const sideCounts = { cloud: tasks.filter((t) => t.side === 'cloud' && 'layer' in t.ref).length, pano: images.length };
-  return { site: siteSnapshot, datasets, images, pois, tracked, siteKeys, memory, tasks, estimate, itemCount, sideCounts, skipped, apiItems, mapItems, iconItems };
+  return { site: siteSnapshot, datasets, images, pois, tracked, siteKeys, memory, tasks, estimate, itemCount, sideCounts, skipped, skippedItems, apiItems, mapItems, iconItems };
 }
 
 /** 控えの API の応答・2D マップ・アイコンの比べる項目。 */
@@ -443,21 +470,24 @@ function diffOf(pin: PinRecord, current: Current, cloud: PinJobCache): PerSide<P
   return { cloud: cloudDiff, pano: diffPano(pin.images, current.images) };
 }
 
-/** 仕事の結果。skipped は飛ばした数(壊れたデータセット・形の違う .nvr・他のオリジンのアイコンなど)。 */
+/** 仕事の結果。skipped は飛ばした数(壊れたデータセット・形の違う .nvr・他のオリジンのアイコンなど)、skippedItems はその先頭の MAX_PIN_SKIPPED_ITEMS 件。 */
 export interface PinJobResult {
   readonly skipped: number;
+  readonly skippedItems: readonly PinSkippedItem[];
 }
 
 /** 仕事を行う。取り消されたら行を変えずに aborted を投げる(終わりの状態は呼び手が置く)。 */
 export async function runPinJob(ctx: PinJobContext): Promise<PinJobResult> {
   const { pin, signal } = ctx;
+  const startedAt = ctx.now();
+  const traces: SkipTrace[] = [];
   if (ctx.mode === 'fetch') {
     pin.state = 'estimating';
     pin.reason = null;
     ctx.changed();
   }
   try {
-    const current = await collect(ctx);
+    const current = await collect(ctx, traces);
     if (signal.aborted) throw new IvionError('aborted');
     const diff = diffOf(pin, current, ctx.caches.cloud);
     if (ctx.mode === 'check') {
@@ -468,18 +498,35 @@ export async function runPinJob(ctx: PinJobContext): Promise<PinJobResult> {
       pin.checkedAt = ctx.now();
       pin.reason = null;
       ctx.changed();
-      return { skipped: current.skipped };
+      return { skipped: current.skipped, skippedItems: current.skippedItems };
     }
     await fetchAll(ctx, current, diff);
-    return { skipped: current.skipped };
+    // 取得を終えて飛ばしがあればログを書く。飛ばしが無ければ前のログを指さない(詳細設計 §49.10)。
+    if (pin.state === 'done') {
+      pin.skipLog = current.skipped > 0 ? await saveLog(ctx, startedAt, 'done', current.skipped, traces) : null;
+      if (current.skipped > 0) ctx.changed();
+    }
+    return { skipped: current.skipped, skippedItems: current.skippedItems };
   } catch (error) {
     if (signal.aborted) throw new IvionError('aborted');
     const kind = jobErrorKind(error);
     pin.state = ctx.mode === 'check' ? (pin.checkFrom ?? 'done') : 'stopped';
     pin.checkFrom = null;
     pin.reason = kind;
+    // 取得の中断は、それまでに飛ばした件と中断の理由・例外をログに書く。
+    if (ctx.mode === 'fetch') pin.skipLog = await saveLog(ctx, startedAt, 'stopped', traces.length, traces, { reason: kind, error: errorText(error) });
     ctx.changed();
-    return { skipped: 0 };
+    return { skipped: 0, skippedItems: [] };
+  }
+}
+
+/** ログを書く(writeLog が無ければ null。書けなくても仕事の結果は変えない)。 */
+async function saveLog(ctx: PinJobContext, startedAt: number, state: 'done' | 'stopped', skipped: number, traces: readonly SkipTrace[], failure?: SkipLogInput['failure']): Promise<string | null> {
+  if (ctx.writeLog === undefined) return null;
+  try {
+    return await ctx.writeLog({ startedAt, endedAt: ctx.now(), instanceUrl: ctx.source.instanceUrl ?? '', siteId: ctx.pin.siteId, siteName: ctx.pin.site.name, state, skipped, traces, ...(failure === undefined ? {} : { failure }) });
+  } catch {
+    return null;
   }
 }
 
@@ -572,6 +619,7 @@ async function fetchAll(ctx: PinJobContext, current: Current, diff: PerSide<PinD
   markComplete();
   pin.state = 'done';
   pin.skipped = current.skipped;
+  pin.skippedItems = current.skippedItems;
   pin.diff = null;
   pin.checkedAt = ctx.now();
   pin.reason = null;

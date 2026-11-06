@@ -158,3 +158,16 @@ cases:
     implemented: true
     input: "a. site-info.ts と cache.service.ts の原文 b. ja と en の辞書"
     expected: "a. site-info.ts が siteCacheRows・pinOf・usageOf・donePercent・formatCacheSize を使い、siteInfoRows の 4 つ目の引数に渡す。cache.service.ts の usageOf が scopeUsage を返し、sizeOf がその usedBytes b. siteInfo の download・downloadNone・downloadDone・downloadSize・downloadProgress・skipped・skippedValue・checkedAt・cache・cacheNone・cacheSplit・cacheAllPinned が ja と en の両方に文字列であり、ja の cacheSplit が「{total}(うちダウンロード {pinned}・普段使い {other})」"
+
+  - id: UT-6412
+    type: blackbox
+    title: "取得できずの一覧は 1 件 1 行で種類・参照・理由を出し、サイトの行のツールチップは件数と最初の理由を出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/info-rows.ts の skippedItemText・skippedListText・skippedFirstText・siteCacheRows、src/renderer/app/info-subpanel.ts、src/renderer/app/site-list.ts、src/renderer/i18n/ja.json・en.json"
+    design_ref: "detailed-design.md §57.11、detailed-design.md §49.10"
+    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    implemented: true
+    input: "キーと引数を出す偽の翻訳。a. 外と 404 の 2 件で skipped が 2・60、残した件が無く skipped 3・4、skipped 0 b. 2 件を持つ完了の PIN と、項目の無い完了の PIN(skipped 2)の siteCacheRows c. info-subpanel.ts・site-list.ts の原文、ja・en の cache.skip"
+    expected: "a. 1 件の文言は cache.skip.item に kind・ref・reason の文言、一覧は 1 件 1 行で 60 なら末尾に cache.skip.more(58)、残した件が無ければ空。最初の文言は cache.skip.first に件数と 1 件目、0 件と項目が無いときは null b. 取得できずの行の title が一覧、項目が無ければ title が無い c. info-subpanel に [attr.title]=\"r.title ?? null\"、site-list に skippedFirstText(this.#t, pin)。cache.skip の kind 4 つ・reason 6 つ・item・more・first が両方にあり、ja の outside が「インスタンスの外の参照」"

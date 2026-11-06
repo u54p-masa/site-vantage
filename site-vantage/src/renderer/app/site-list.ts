@@ -11,7 +11,7 @@ import { NoticeService } from '../services/notice.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { NOTICE_SITES, SiteService } from '../services/site.service.ts';
 import { pinStatusText } from './cache-panel.ts';
-import { siteCacheValue } from './info-rows.ts';
+import { siteCacheValue, skippedFirstText } from './info-rows.ts';
 import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
 
 @Component({
@@ -192,7 +192,10 @@ export class SiteList {
     const text = badge.state === 'done' ? (formatCacheSize(totalEstimate(pin)) ?? '') : this.i18n.t(`cache.download.state.${badge.state}`, { percent: badge.percent ?? 0 });
     // 完了・差分ありは、印の大きさがダウンロードの大きさであることを先頭の行に添える(機能設計 §49.12)。
     const status = pinStatusText(this.#t, pin);
-    const title = pin.state === 'done' || pin.state === 'diff' ? `${this.i18n.t('cache.download.sizeTitle', { size: formatCacheSize(totalEstimate(pin)) ?? '0 MB' })}\n${status}` : status;
+    const head = pin.state === 'done' || pin.state === 'diff' ? `${this.i18n.t('cache.download.sizeTitle', { size: formatCacheSize(totalEstimate(pin)) ?? '0 MB' })}\n${status}` : status;
+    // 飛ばした資源があれば件数と最初の理由を末尾の行に添える(機能設計 §49.13)。
+    const first = skippedFirstText(this.#t, pin);
+    const title = first === null ? head : `${head}\n${first}`;
     return { badge, text, title };
   }
 
@@ -226,7 +229,7 @@ export class SiteList {
   }
 
   protected canAct(siteId: number, a: DownloadAction): boolean {
-    if (a === 'cancel' || a === 'unpin') return true;
+    if (a === 'cancel' || a === 'unpin' || a === 'log') return true;
     if (a === 'download') return canStartDownload({ action: a, offline: this.instances.offlineReason() !== null || this.site.offline() !== null, limits: this.#settings.settings().cacheLimits });
     const pin = this.#pinOf(siteId);
     return pin !== null && pin.loggedIn && canStartDownload({ action: a, offline: pin.offline, limits: this.#settings.settings().cacheLimits });
@@ -253,6 +256,9 @@ export class SiteList {
         return;
       case 'cancel':
         if (pin !== null) void this.#cache.cancel(pin.id);
+        return;
+      case 'log':
+        if (pin !== null) void this.#cache.openLog(pin.id).then(report);
         return;
       case 'unpin':
         if (pin !== null) void this.#cache.unpin(pin.id);
