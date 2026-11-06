@@ -74,16 +74,45 @@ describe('は書庫ができなければ止める', () => {
   });
 });
 
-describe('BMP は 24 ビット・無圧縮で 420×200', () => {
-  it('全体', () => {
+describe('UT-340 展開の間の画像 splash.bmp は app-logo のロゴから作った 24 ビット・無圧縮の 420 × 200 の BMP(詳細設計 §1.6)', () => {
+  const bmp = readFileSync(join(process.cwd(), 'scripts/package/splash.bmp'));
+  /** 24 ビット・無圧縮の BMP の画素(行は下から上、各行は 4 バイトに詰める)。 */
+  const pixel = (x: number, y: number): [number, number, number] => {
+    const [w, h, offset] = [bmp.readInt32LE(18), bmp.readInt32LE(22), bmp.readUInt32LE(10)];
+    const stride = Math.ceil((w * 3) / 4) * 4;
+    const at = offset + (h - 1 - y) * stride + x * 3;
+    return [bmp[at + 2]!, bmp[at + 1]!, bmp[at]!];
+  };
+  const near = (p: [number, number, number], q: [number, number, number], tol: number): boolean => p.every((v, i) => Math.abs(v - q[i]!) <= tol);
+
+  it('ヘッダが BM・420 × 200・24 ビット・圧縮 0 で、.onGUIInit が BgImage で出し、makensis に -DSPLASH_IMAGE を渡す', () => {
     // .onGUIInit は silent では呼ばれず、展開が要らないときは .onInit が silent にする。
     expectOrder(fn('.onInit'), ['Call IsReady', '${If} $0 == 1\n    SetSilent silent\n']);
     expectOrder(fn('.onGUIInit'), ['File /oname=$PLUGINSDIR\\splash.bmp "${SPLASH_IMAGE}"', 'BgImage::SetBg', 'BgImage::Redraw', 'StrCpy $SplashShown 1']);
     expect(nsi.match(/BgImage::SetBg/g)?.length).toBe(1);
     expect(makensisArgs(input)).toContain('-DSPLASH_IMAGE=/a/splash.bmp');
-    const bmp = readFileSync(join(process.cwd(), 'scripts/package/splash.bmp'));
     expect(bmp.subarray(0, 2).toString('latin1')).toBe('BM');
     expect([bmp.readInt32LE(18), bmp.readInt32LE(22), bmp.readUInt16LE(28), bmp.readUInt32LE(30)]).toEqual([420, 200, 24, 0]);
+  });
+
+  it('四隅が窓の地 #0d1117 で、ロゴの赤 #d7261e と板の白の画素を持ち、make_splash.py が app-logo.ts とフォントと地の色を名指しする', () => {
+    const bg: [number, number, number] = [0x0d, 0x11, 0x17];
+    for (const [x, y] of [[0, 0], [419, 0], [0, 199], [419, 199]] as const) expect(pixel(x, y), `${x},${y}`).toEqual(bg);
+    let red = 0;
+    let white = 0;
+    for (let y = 0; y < 200; y++)
+      for (let x = 0; x < 420; x++) {
+        const p = pixel(x, y);
+        if (near(p, [0xd7, 0x26, 0x1e], 24)) red++;
+        if (near(p, [0xff, 0xff, 0xff], 8)) white++;
+      }
+    expect(red).toBeGreaterThan(1000);
+    expect(white).toBeGreaterThan(5000);
+    const script = readFileSync(join(process.cwd(), 'scripts/package/make_splash.py'), 'utf8');
+    expect(script).toContain("'app-logo.ts'");
+    expect(script).toContain("'Anton-Regular.woff2'");
+    expect(script).toContain("'#0d1117'");
+    expect(script).toContain('W, H = 420, 200');
   });
 });
 

@@ -1,24 +1,84 @@
 #!/usr/bin/env python3
-"""配布物の exe が自己展開している間に出す画像 scripts/package/splash.bmp を作る。
-NSIS の BgImage は 24 ビットの BMP だけを読む。字は作った環境のフォントで画像へ焼く(NSIS は字を描かない)。
-使い方: python3 site-vantage/scripts/package/make_splash.py <等幅の太字のフォントのパス> <CJK のフォントのパス>
+"""配布物の exe が自己展開している間に出す画像 scripts/package/splash.bmp を、3D 表示のロゴ(src/renderer/app/app-logo.ts の <sv-logo>)から作る(詳細設計 §1.6)。
+NSIS の BgImage は 24 ビットの BMP だけを読み、字も描かない。そこで app-logo.ts のテンプレートの SVG とスタイルを切り出して HTML に組み、
+ヘッドレスの Chrome(Chromium)で 420 × 200 に描いた PNG を PIL で BMP にする(字は作った環境で焼く)。ロゴを変えたらこれを流して splash.bmp を作り直す。
+使い方: python3 site-vantage/scripts/package/make_splash.py [<Chrome の実行ファイル>]
+  省略時は環境変数 SITE_VANTAGE_CHROME、無ければ PATH の google-chrome / chromium / chromium-browser / chrome の順に探す。
 """
+import os
+import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
-OUT = Path(__file__).resolve().parent / 'splash.bmp'
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]  # site-vantage/
+OUT = HERE / 'splash.bmp'
+LOGO = ROOT / 'src' / 'renderer' / 'app' / 'app-logo.ts'
+FONT = ROOT / 'src' / 'renderer' / 'assets' / 'fonts' / 'Anton-Regular.woff2'
 W, H = 420, 200
-GREEN = (57, 255, 106)
+BACKGROUND = '#0d1117'  # アプリのダークテーマの窓の地(src/main/window.ts の APP_BG.dark)
+LOGO_WIDTH = '80%'
+CHROME_CANDIDATES = ('google-chrome', 'chromium', 'chromium-browser', 'chrome')
 
-mono, cjk = sys.argv[1], sys.argv[2]
-im = Image.new('RGB', (W, H), (4, 12, 6))
-d = ImageDraw.Draw(im)
-d.rectangle((0, 0, W - 1, H - 1), outline=(20, 70, 34))
-d.text((34, 80), 'SiteVantage', font=ImageFont.truetype(mono, 30), fill=GREEN, anchor='lm')
-sub = ImageFont.truetype(cjk, 15)
-d.text((34, 125), '> アップデートしています…', font=sub, fill=GREEN, anchor='lm')
-right = d.textbbox((34, 125), '> アップデートしています…', font=sub, anchor='lm')[2]
-d.rectangle((right + 4, 117, right + 13, 133), fill=GREEN)
-im.save(OUT, format='BMP')
+
+def find_chrome(argv: list[str]) -> str:
+    """描画に使う Chrome の実行ファイル。引数 → 環境変数 → PATH の順。"""
+    if len(argv) > 1:
+        return argv[1]
+    env = os.environ.get('SITE_VANTAGE_CHROME')
+    if env:
+        return env
+    for name in CHROME_CANDIDATES:
+        found = shutil.which(name)
+        if found:
+            return found
+    sys.exit('Chrome(Chromium)が見つかりません。実行ファイルのパスを引数か SITE_VANTAGE_CHROME で指定してください')
+
+
+def logo_html(source: str, font_url: str) -> str:
+    """app-logo.ts の原文からテンプレートの SVG とスタイルを切り出し、420 × 200 の地の中央にロゴを置く HTML にする。"""
+    template = re.search(r"template: `\n(.*?)\n  `,\n", source, re.S)
+    styles = re.search(r"styles: `\n(.*?)\n  `,\n", source, re.S)
+    if template is None or styles is None:
+        sys.exit(f'{LOGO} からテンプレートとスタイルを切り出せません')
+    css = styles.group(1).replace("url('/assets/fonts/Anton-Regular.woff2')", f"url('{font_url}')")
+    return (
+        '<!doctype html><html><head><meta charset="utf-8"><style>'
+        f'html, body {{ margin: 0; width: {W}px; height: {H}px; background: {BACKGROUND}; overflow: hidden; }}'
+        f'.logo {{ position: absolute; left: 50%; top: 50%; width: {LOGO_WIDTH}; transform: translate(-50%, -50%); }}'
+        f'{css}</style></head><body><div class="logo">{template.group(1)}</div></body></html>'
+    )
+
+
+def render(chrome: str, html: Path, png: Path) -> None:
+    """ヘッドレスの Chrome で HTML を 420 × 200 に描き、PNG に書く。仮想の時間でフォントの読み込みを待つ。"""
+    args = [
+        chrome, '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars',
+        '--force-device-scale-factor=1', '--virtual-time-budget=5000', f'--window-size={W},{H}', f'--screenshot={png}', html.as_uri(),
+    ]
+    subprocess.run(args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+    if not png.exists():
+        sys.exit('Chrome が PNG を書きませんでした')
+
+
+def main() -> None:
+    chrome = find_chrome(sys.argv)
+    with tempfile.TemporaryDirectory() as tmp:
+        html = Path(tmp) / 'splash.html'
+        png = Path(tmp) / 'splash.png'
+        html.write_text(logo_html(LOGO.read_text(encoding='utf-8'), FONT.as_uri()), encoding='utf-8')
+        render(chrome, html, png)
+        im = Image.open(png).convert('RGB')
+        if im.size != (W, H):
+            sys.exit(f'描いた大きさが {im.size} で {W} × {H} ではありません')
+        im.save(OUT, format='BMP')
+    print(f'{OUT} ({W} × {H}、24 ビット)')
+
+
+if __name__ == '__main__':
+    main()

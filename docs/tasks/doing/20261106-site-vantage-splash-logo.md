@@ -33,11 +33,14 @@ Windows の配布物の exe は初回と更新のときに自己展開し、そ�
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 機能設計 §1.5・§2.5 と詳細設計 §1.6(`make_splash.py` の行)の改め
-- [ ] 2. 単体試験仕様 `test-unit/scripts.yml` の `splash.bmp` のケースの改め
-- [ ] 3. `make_splash.py` の作り替えと `splash.bmp` の作り直し → 単体試験
+- [x] 1. 機能設計 §1.5・§2.5 と詳細設計 §1.6(`make_splash.py` の行)の改め
+- [x] 2. 単体試験仕様 `test-unit/scripts.yml` の `splash.bmp` のケース(UT-340 を新設。これまで ID の無かった BMP の確かめを含めた)
+- [x] 3. `make_splash.py` の作り替えと `splash.bmp` の作り直し → 単体試験
 - [ ] 4. 配布物を作り直して起動を確かめる(Windows の実機の確認はユーザー)
 
 ## 4. 記録
 
 - 試験仕様の順序(`flow`): design-first。
+- 実施(2026-11-06): `make_splash.py` を「`app-logo.ts` の SVG とスタイルを切り出して HTML に組み、ヘッドレスの Chrome で 420 × 200 に描いて PIL で BMP にする」形に作り替えた(Chrome は引数 → `SITE_VANTAGE_CHROME` → PATH の順に探す。フォントの読み込みは `--virtual-time-budget` で待つ)。開発のコンテナでは `/opt/google/chrome/chrome` で描いた。描いた絵は 3D 表示のロゴと同じ(白い板に赤い SiteVantage、地は `#0d1117`)であることを PNG で目視した。
+- 単体: UT-340(BMP のヘッダ・四隅の地の色・赤と白の画素の数・`make_splash.py` の原文・`.onGUIInit` と makensis の引数)を `launcher.test.ts` に置き、合格。
+- Linux の AppImage は展開の間の画像を出さないので変えていない。Windows の exe の起動時の絵は実機で確かめる。

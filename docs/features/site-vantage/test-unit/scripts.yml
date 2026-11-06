@@ -132,6 +132,19 @@ cases:
     input: "join(process.cwd(), 'vitest.config.ts') を読む"
     expected: "1. 対象が test/**/*.test.ts で、除外に main.ts・view-engine.ts・cloud-view.ts・cloud-material.ts・crop-layer.ts・volume-layer.ts・renderer/app の画面の部品(app/*.ts・app/!(mesh-tiled)/**・app/mesh-tiled/!(tile-map-geom).ts。タイル化メッシュの地図の純関数だけを数える)・worker の入口(volume.worker.ts・main/ai/pano-worker.ts・renderer/ai/label.worker.ts を含む)・view/pano-markers.ts がある。2. 除外に view/model3d/occt.worker.ts と view/model3d/preview-engine.ts があり、main/model3d/memory-storage.ts と faulty-storage.ts が無い"
 
+  - id: UT-340
+    type: blackbox
+    title: "展開の間の画像 splash.bmp は app-logo のロゴから作った 24 ビット・無圧縮の 420 × 200 の BMP"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/package/splash.bmp、scripts/package/make_splash.py、scripts/package/launcher.nsi"
+    design_ref: "detailed-design.md §1.6、functional-design.md §1.5"
+    spec_file: site-vantage/test/scripts/package/launcher.test.ts
+    implemented: true
+    input: "コミットした splash.bmp のヘッダと画素、make_splash.py の原文、launcher.nsi の .onGUIInit"
+    expected: "ヘッダが BM・幅 420・高さ 200・24 ビット・圧縮 0。四隅の画素がダークテーマの窓の地 #0d1117 で、ロゴの赤(#d7261e に近い画素)が 1,000 個以上・板の白(#ffffff に近い画素)が 5,000 個以上ある。make_splash.py が app-logo.ts と Anton-Regular.woff2 と #0d1117 を名指しする。.onGUIInit が splash.bmp を BgImage::SetBg で出し、makensis の引数に -DSPLASH_IMAGE がある"
+
   - id: UT-W90
     type: whitebox
     title: "verify の走査で空のフォルダと入れ子を通す"

@@ -58,6 +58,7 @@ updated: 2026-11-06
 | 62. スペースクリア(立体の中の点群を描かない) | [detailed-design/hide-volume.md](detailed-design/hide-volume.md) |
 | 63. プロジェクトエクスプローラー | [detailed-design/project-explorer.md](detailed-design/project-explorer.md) |
 | 64. 3D モデルの操作パネルの切り離し | [detailed-design/model3d-floating.md](detailed-design/model3d-floating.md) |
+| 65. 3D モデルの簡易物理 | [detailed-design/model-physics.md](detailed-design/model-physics.md) |
 
 ## 1. ファイル構成設計
 
@@ -163,7 +164,7 @@ POI の表示で足す・変えるファイルは §9.1。
 |---|---|---|
 | `scripts/build.ts` | BE `scripts/build.ts` | esbuild は main と preload の 2 つ。辞書の合成と CLI の tsc を除く。external は `electron` だけ。`--test-hooks` で定数 `__SV_TEST_HOOKS__` を真にし、レンダラは `angular.json` の構成 `testHooks` の define で同じ定数を受ける |
 | `scripts/package-win.ts` | BE `scripts/package-win.ts` | Node の取得・同梱と依存の `npm ci` を除く。依存は束ねるので置くのは `dist/` と `build-info.json` と、推論の部品の配布物とガイド(`resources/inference/`。§15.5.6)だけ |
-| `scripts/package/{fetch,builder-config,launcher,options,stage,verify}.ts`・`launcher.nsi`・`splash.bmp` | BE の同名 | 名前を `site-vantage` へ替え、Node と依存の検査を除く。上限の環境変数は `SITE_VANTAGE_PACKAGE_MAX_MB`。`verify` に試験の口の文字列が main・preload・renderer の束に無いことの検査を足す。`splash.bmp` は題を「SiteVantage」にして `scripts/package/make_splash.py` で作る |
+| `scripts/package/{fetch,builder-config,launcher,options,stage,verify}.ts`・`launcher.nsi`・`splash.bmp` | BE の同名 | 名前を `site-vantage` へ替え、Node と依存の検査を除く。上限の環境変数は `SITE_VANTAGE_PACKAGE_MAX_MB`。`verify` に試験の口の文字列が main・preload・renderer の束に無いことの検査を足す。`splash.bmp`(NSIS の BgImage が読む 24 ビット・無圧縮の 420 × 200 の BMP)は `scripts/package/make_splash.py` で `app/app-logo.ts` のロゴから作ってコミットする(機能設計 §1.5・§2.5。2026-11-06): `app-logo.ts` の原文からテンプレートの SVG と styles を切り出し(`logo_html`)、同梱のフォントの `url('/assets/fonts/…')` を `assets/fonts/Anton-Regular.woff2` の file URI に替え、地を `window.ts` の `APP_BG.dark`(`#0d1117`)にして幅 80 % の中央にロゴを置いた HTML を、ヘッドレスの Chrome(引数 → 環境変数 `SITE_VANTAGE_CHROME` → PATH の google-chrome / chromium / chromium-browser / chrome の順。`--virtual-time-budget` でフォントの読み込みを待つ)で 420 × 200 の PNG に描き(`render`)、PIL で RGB の BMP にする。NSIS は字を描かないので字は作った環境で焼く。ロゴを変えたら流し直す |
 | `scripts/package-linux.ts`・`scripts/package/{linux-config,linux-launcher}.ts`・`site-vantage-launcher.sh` | 新規 | Ubuntu(x64)向けの AppImage と .deb(§29)。取得・配置・確かめは上の部品を OS の引数で使い回す |
 | `test/{main,renderer,shared,scripts}/` | BE `test/` の分け方と `test/main/fake-electron.ts` | vitest。IVION は偽の `fetch` で差し替える |
 | `e2e/` | 新規 | Playwright の electron。実 IVION への接続は §3.4 の口を使う |
