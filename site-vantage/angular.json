@@ -19,6 +19,7 @@
             "tsConfig": "tsconfig.renderer.json",
             "assets": [
               { "glob": "**/*", "input": "src/renderer/i18n", "output": "i18n" },
+              { "glob": "**/*", "input": "src/renderer/assets/fonts", "output": "assets/fonts" },
               { "glob": "web-ifc.wasm", "input": "node_modules/web-ifc", "output": "wasm/web-ifc" },
               { "glob": "occt-import-js.wasm", "input": "node_modules/occt-import-js/dist", "output": "wasm/occt" }
             ],

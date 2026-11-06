@@ -21,7 +21,7 @@ meta:
   kind: functional
   updated: 2026-11-04
   parts:                            # この順で連結して読む(規約: writing-conventions.md §4)
-    - test-functional/shell.yml     # 3 パネルとトップバー、開閉と幅、ja/en、ライト/ダーク、設定の保存(FT-1〜FT-16)
+    - test-functional/shell.yml     # 3 パネルとトップバー、開閉と幅、ja/en、ライト/ダーク、設定の保存(FT-1〜FT-16)、起動直後のロゴ(FT-4200〜FT-4209)
     - test-functional/instance-login.yml  # インスタンス、ログイン、トークンの更新と復元(FT-17〜FT-41)
     - test-functional/site-dataset.yml    # サイト、データセット、古い結果の破棄(FT-42〜FT-51・FT-90)
     - test-functional/view.yml      # 点群表示、状態行、視点操作、全体表示(FT-52〜FT-70・FT-91)

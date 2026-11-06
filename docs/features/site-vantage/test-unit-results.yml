@@ -1306,3 +1306,4 @@ results:
   UT-868: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
   UT-W420: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
   UT-W421: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
+  UT-6609: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-logo、ブランチ site-vantage-logo)で pass。test/renderer/app・test/main/app-protocol・test/scripts/build の 29 ファイル 186 件がすべて pass。"}
