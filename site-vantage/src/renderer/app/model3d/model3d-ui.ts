@@ -67,6 +67,9 @@ export const M3D_ICONS = {
   edit: [PENCIL],
   info: [p(circlePath(12, 12, 9)), p('M12 11v5'), p(circlePath(12, 7.5, 1.1), { fill: true })],
   close: [p('M5 5l14 14M19 5 5 19')],
+  // 操作パネルの切り離しと戻し(機能設計 §64.4。枠から外へ出る矢印 / 右の帯へ入る矢印)
+  undock: [p(rectPath(3, 7, 14, 14, 2)), p('M11 13 21 3M14 3h7v7')],
+  dock: [p(rectPath(3, 3, 18, 18, 2)), p('M15 3v18'), p('M5 12h7M9 9l3 3-3 3')],
   spinner: [p('M20 11a8 8 0 1 0-2.3 6.3')],
   // 見出し(MM app.html の更新。設定は SiteVantage の歯車)
   refresh: [p('M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6')],

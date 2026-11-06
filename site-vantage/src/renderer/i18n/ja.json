@@ -895,6 +895,42 @@
       "sectionBasicDesc": "CADモデルライブラリのCADファイル、タイトル、カテゴリ、サムネ画像を指定します。",
       "sectionTransformDesc": "ライブラリから配置するときのCADモデル変換の初期値を指定します。",
       "currentFile": "現在: {name}"
+    },
+    "collision": {
+      "title": "干渉チェック",
+      "run": "実行",
+      "cancel": "中止",
+      "clear": "結果を消す",
+      "groundMargin": "地面の余裕(m)",
+      "boxMargin": "箱の余裕(m)",
+      "excludeBottom": "底面を余裕から除く",
+      "showPoints": "干渉した点を表示",
+      "hideModel": "モデルを非表示",
+      "hit": "干渉あり({count}点)",
+      "clearResult": "干渉はありませんでした。",
+      "boxSize": "箱の大きさ {x} × {y} × {z} m",
+      "readStats": "読んだノード {nodes}・判定した点 {points}",
+      "elapsed": "処理の時間 {seconds} 秒",
+      "unreadable": "読めないノード {count} 件を除いて判定しました。",
+      "sampled": "表示は {shown} 点に間引いています。",
+      "stageHierarchy": "点群の階層を読んでいます…",
+      "stagePoints": "点を読んでいます: 判定した点 {points}",
+      "blocked": {
+        "hidden": "表示中のモデルだけ調べられます。",
+        "loading": "モデルを読み込んでから実行してください。",
+        "noShape": "モデルの形が無いので調べられません。",
+        "preparing": "点群の準備が済むと実行できます。"
+      },
+      "failed": {
+        "hierarchy": "点群の階層を読めませんでした。",
+        "invalid": "点群のデータが壊れています。"
+      }
+    },
+    "dock": {
+      "undock": "切り離す",
+      "dock": "パネルに戻す",
+      "title": "3D モデルの操作",
+      "note": "操作パネルを切り離しています。"
     }
   },
   "cadAdd": {

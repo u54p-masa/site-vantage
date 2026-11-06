@@ -37,11 +37,22 @@ flow: design-first
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 要件・機能設計・詳細設計 — `requirements/model-collision.md`(新規。REQ/AC は既存の最大の続き)、機能設計 `functional-design/model-collision.md`(新しい章番号。`functional-design.md` の目次とパーツの一覧に足す)、詳細設計 `detailed-design/model-collision.md`、UI イメージ `ui/model-collision.drawio`/`.png`。model3d(§13)と volume(§10)の該当の節に関係の行を足す(既存の節番号を変えない)
-- [ ] 2. 単体試験仕様と正常系の機能試験仕様 — `test-unit/model-collision.yml`・`test-functional/model-collision.yml`(新規。`test-unit.yml`・`test-functional.yml` に登録)
-- [ ] 3. 実装 → 単体試験(有向の箱の判定の純関数、メインの読み出しと判定、IPC、区画、干渉した点の表示)
-- [ ] 4. 正常系の E2E — 新規 `e2e/model-collision.spec.ts`(偽 IVION。モデルを点群に重ねて置いて実行すると箱の中の点の数が 1 以上で赤い点が描かれ、点群の外へ動かすと 0 になり、結果の切替が効く)
+- [x] 1. 要件・機能設計・詳細設計 — `requirements/model-collision.md`(新規。REQ/AC は既存の最大の続き)、機能設計 `functional-design/model-collision.md`(新しい章番号。`functional-design.md` の目次とパーツの一覧に足す)、詳細設計 `detailed-design/model-collision.md`、UI イメージ `ui/model-collision.drawio`/`.png`。model3d(§13)と volume(§10)の該当の節に関係の行を足す(既存の節番号を変えない)
+- [x] 2. 単体試験仕様と正常系の機能試験仕様 — `test-unit/model-collision.yml`・`test-functional/model-collision.yml`(新規。`test-unit.yml`・`test-functional.yml` に登録)
+- [x] 3. 実装 → 単体試験(有向の箱の判定の純関数、メインの読み出しと判定、IPC、区画、干渉した点の表示)
+- [x] 4. 正常系の E2E — 新規 `e2e/model-collision.spec.ts`(偽 IVION。モデルを点群に重ねて置いて実行すると箱の中の点の数が 1 以上で赤い点が描かれ、点群の外へ動かすと 0 になり、結果の切替が効く)
 
 ## 4. 記録
 
 - 試験仕様の順序(`flow`): design-first。
+- 番号の帯: 章 §61(要件 §3.61〜§6.61・機能設計 §61・詳細設計 §61)、REQ-980〜REQ-985、AC-1400〜AC-1404、UT-6800〜UT-6814(帯は UT-6849 まで)、FT-4300〜FT-4302(帯は FT-4309 まで)。
+- 文書: `requirements/model-collision.md`・`functional-design/model-collision.md`・`detailed-design/model-collision.md`・`ui/model-collision.drawio`/`.png`・`test-unit/model-collision.yml`・`test-functional/model-collision.yml`。model3d §13.10.2・volume §10.1・詳細設計 §11.4 に関係の行を足した(既存の節番号は変えていない)。
+- 決定(推奨案で進めた):
+  - 判定はメインではなくレンダラに置いた。§2 の前提「点の読み出しがメインにある」は実コードと違い、全解像度の読み出し(`FullResReader`)・階層・復号はレンダラにある(メインはノードのバイト列を返すだけ)。体積・メッシュ化・ラベルと同じ形にし、新しい IPC の口は作らなかった(点は既存の `cloud:read-*` でキャッシュから読む)。進捗と中止は `AbortController` で行う。
+  - 判定は worker に出さず主スレッドでノードごとに行う(1 点は 3×4 の行列の積と比較だけ)。
+  - mmview2 から写した値: 地面の余裕 0.05 m(`DEFAULT_GROUND_MARGIN_METERS`)、箱の余裕 0 m・底面を除かない(`DEFAULT_MODEL_COLLISION_SETTINGS`)、地面の余裕を常に当てる(`COLLISION_CHECK_CONFIG.ignoreGroundBandEnabled`)、`applyMarginToLocalBox` の当て方、`reservoirPush` の抽出、結果の文言。写さない値: ノードの上限 256・干渉点の上限 600(§2 の前提で全段を読み、描く上限 200,000)、干渉球・マージンプレビュー・自動実行・モデルごとの条件の記憶。
+  - 尺度は箱へ掛けて余裕を m のまま当てる(mmview2 は参照モデルの局所の単位。尺度 1 なら同じ)。
+  - 選び直し・非表示でも結果を捨てる。「モデルを非表示」は一覧の表示を変えず層の上だけで隠す。
+  - 読めないノードは `FullResReader` の口を包んで点 0 のノードとして流し、件数を結果に添える。proxy(階層)を読めないときは失敗。
+- 結果: 単体(vitest)UT-6800〜UT-6814 の 5 ファイル 合格。E2E `e2e/model-collision.spec.ts` 1 本 合格(46.5 s。干渉あり 41 点・赤い点・切替・動かすと破棄・点群の外で 0 点)。
+- 要確認: (1) 3D モデルの区画の干渉チェックの枠は操作パネルの下(区画の 60% のスクロールの中)に置いた。目立たせたいなら操作モードのショートカットに「干渉チェック」を足す mmview2 の形(推奨は今のままで実物を見てから)。(2) 偽 IVION の Alpha 現場の点が赤いので赤い干渉点が見分けにくい。干渉点の色を変えるなら黄(#ffff00)が推奨。(3) 章番号 §61 と ID の帯は他の担当と並行で衝突しうる(マージで衝突したら本機能を次の空きへ移す)。

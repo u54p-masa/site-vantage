@@ -8,6 +8,8 @@ import {
   DEFAULT_SETTINGS,
   type Model3dSettings,
   type MapPanelSettings,
+  type Model3dPanelSettings,
+  isModel3dPanelCoord,
   type PanelSettings,
   type LeftPanelSettings,
   type RightPanelSettings,
@@ -62,6 +64,17 @@ function readMapPanel(v: unknown): MapPanelSettings {
   return {
     open: typeof o['open'] === 'boolean' ? o['open'] : true,
     height: typeof height === 'number' && Number.isFinite(height) && height >= limit.min && height <= limit.max ? height : limit.default,
+  };
+}
+
+/** 3D モデルの操作パネルの姿と窓の位置(詳細設計 §64.2)。姿は 2 択に厳密に一致するときだけ、位置は範囲の中の数のときだけ採る。 */
+export function readModel3dPanel(v: unknown): Model3dPanelSettings {
+  const d = DEFAULT_SETTINGS.panels.model3d;
+  const o = isRecord(v) ? v : {};
+  return {
+    dock: o['dock'] === 'float' || o['dock'] === 'embed' ? o['dock'] : d.dock,
+    x: isModel3dPanelCoord(o['x']) ? o['x'] : d.x,
+    y: isModel3dPanelCoord(o['y']) ? o['y'] : d.y,
   };
 }
 
@@ -123,7 +136,7 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
   return {
     language: language === 'ja' || language === 'en' ? language : null,
     theme: theme === 'light' || theme === 'dark' ? theme : null,
-    panels: { left: readLeftPanel(panels['left']), right: readRightPanel(panels['right']), map: readMapPanel(panels['map']) },
+    panels: { left: readLeftPanel(panels['left']), right: readRightPanel(panels['right']), map: readMapPanel(panels['map']), model3d: readModel3dPanel(panels['model3d']) },
     pointBudget: (SETTINGS_LIMITS.pointBudget.options as readonly unknown[]).includes(budget) ? (budget as number) : SETTINGS_LIMITS.pointBudget.default,
     pointSize: isPointSize(size) ? size : SETTINGS_LIMITS.pointSize.default,
     pointSizeMode: isPointSizeMode(o['pointSizeMode']) ? o['pointSizeMode'] : DEFAULT_SETTINGS.pointSizeMode,
@@ -264,7 +277,7 @@ export class SettingsStore {
     this.#settings = {
       language: patch.language === undefined ? cur.language : patch.language,
       theme: patch.theme === undefined ? cur.theme : patch.theme,
-      panels: { left: { ...cur.panels.left, ...patch.panels?.left }, right: { ...cur.panels.right, ...patch.panels?.right }, map: { ...cur.panels.map, ...patch.panels?.map } },
+      panels: { left: { ...cur.panels.left, ...patch.panels?.left }, right: { ...cur.panels.right, ...patch.panels?.right }, map: { ...cur.panels.map, ...patch.panels?.map }, model3d: { ...cur.panels.model3d, ...patch.panels?.model3d } },
       pointBudget: patch.pointBudget ?? cur.pointBudget,
       pointSize: patch.pointSize ?? cur.pointSize,
       pointSizeMode: patch.pointSizeMode ?? cur.pointSizeMode,

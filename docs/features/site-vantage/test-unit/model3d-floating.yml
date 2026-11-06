@@ -1,0 +1,56 @@
+# test-unit.yml の分割パーツ(3D モデルの操作パネルの切り離し。renderer の floating-layout.ts の純関数、設定の panels.model3d、宿と窓の部品の原文と辞書)。帯は UT-6950〜UT-6999。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数は値を直接渡す。設定は parseSettingsPatch・normalizeSettings・mergeSettings を直接呼ぶ。部品はテンプレートの原文と辞書を照合する(詳細設計 §64.7)。
+# 除外: 窓の見た目・ドラッグ・中央パネルの大きさの読み取りは単体試験で数えず、E2E の見本(e2e/model3d-floating.spec.ts)で見る。
+cases:
+  - id: UT-6950
+    type: blackbox
+    title: "clampFloat は窓の左上を中央パネルの中へ挟み(横は窓の幅、縦は見出しまで)、dragFloat は動いた量を足して挟む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model3d-dock/floating-layout.ts の FLOAT_WIDTH_PX・FLOAT_HEAD_PX・FLOAT_MARGIN_PX・clampFloat・dragFloat"
+    design_ref: "detailed-design.md §64.3"
+    spec_file: site-vantage/test/renderer/model3d-dock/floating-layout.test.ts
+    implemented: true
+    input: "中央パネル 1000 × 600 に a. (100, 50) b. (−20, −5) c. (900, 900) d. 200 × 20 の中央パネルに (50, 50) e. (NaN, ∞) f. (100, 50) から (30, −10) と (2000, 2000) 動かす"
+    expected: "定数 340・30・16。a. そのまま b. (0, 0) c. (660, 570) d. (0, 0) e. (0, 0) f. (130, 40) と (660, 570)"
+
+  - id: UT-6951
+    type: blackbox
+    title: "floatMaxHeight は中央パネルの高さから余白 16 px を引き、見出しの高さを下回らない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/model3d-dock/floating-layout.ts の floatMaxHeight"
+    design_ref: "detailed-design.md §64.3"
+    spec_file: site-vantage/test/renderer/model3d-dock/floating-layout.test.ts
+    implemented: true
+    input: "高さ 600 と 10"
+    expected: "584 と 30"
+
+  - id: UT-6952
+    type: blackbox
+    title: "設定の panels.model3d は既定が埋め込み・(16, 16)で、読み直しは 2 択と範囲の中の数だけを採り、変更の検証は不正な値を null にし、楽観の重ねは他のパネルを変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts の DEFAULT_SETTINGS・parseSettingsPatch・isModel3dPanelCoord、src/main/settings-store.ts の normalizeSettings・readModel3dPanel、src/renderer/services/settings.service.ts の mergeSettings"
+    design_ref: "detailed-design.md §64.2"
+    spec_file: site-vantage/test/main/model3d-panel-settings.test.ts
+    implemented: true
+    input: "a. 既定と、{ dock: 'float', x: 120, y: 40 }・{ dock: 'Float', x: −1, y: 'a' }・{ x: 20001 } の読み直し b. { dock: 'float' }・{ x: 0, y: 20000 } と、dock 'side'・x −1・y NaN・x 20001・知らないキー・文字列の変更 c. 既定に { x: 50 } を重ねる"
+    expected: "a. { dock: 'embed', x: 16, y: 16 }、そのまま、既定へ、x 16 b. 前の 2 つはそのまま、後ろはすべて null c. { dock: 'embed', x: 50, y: 16 } で map は既定のまま"
+
+  - id: UT-6953
+    type: blackbox
+    title: "操作パネルの見出しの「切り離す」は窓の中では出さず、区画は姿で宿の中身か「切り離し中」と「戻す」を置き、窓は外枠に 1 つで同じ宿の中身と「戻す」を持ち、辞書に model3d.dock の鍵がある"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/model3d-ops-panel.ts・model3d-panel.ts・model3d-floating.ts・model3d-ops-host.ts・src/renderer/app/app-shell.ts の原文、src/renderer/i18n/{ja,en}.json"
+    design_ref: "detailed-design.md §64.4、detailed-design.md §64.5"
+    spec_file: site-vantage/test/renderer/app/model3d-floating-sources.test.ts
+    implemented: true
+    input: "原文と辞書"
+    expected: "model3d-panel-float は floating が偽のときだけ閉じるの前にあり dock 'float' を保存する。区画に model3d-floating-note・model3d-panel-dock-here・宿の中身(floating 偽)。窓に model3d-floating・model3d-floating-head・model3d-panel-dock・宿の中身(floating 真)、選んでいてサイトを開いている条件、離したときの位置の保存があり、閉じるが無い。外枠の右ツールバーの後に窓が 1 つ。辞書に undock・dock・title・note"

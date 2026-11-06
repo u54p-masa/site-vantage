@@ -93,6 +93,16 @@ export interface MapPanelSettings {
   readonly height: number;
 }
 
+/** 3D モデルの操作パネルの姿(詳細設計 §64.2。mmview2 の PanelDock と同じ 2 択)。 */
+export type Model3dPanelDock = 'embed' | 'float';
+
+/** 3D モデルの操作パネルの姿と、浮いた窓の位置(中央パネルの左上からの CSS の px)。 */
+export interface Model3dPanelSettings {
+  readonly dock: Model3dPanelDock;
+  readonly x: number;
+  readonly y: number;
+}
+
 /** 中央パネルのペインの種類(プライマリビュー・地図・点群の立面。詳細設計 §58.2)。 */
 export const PANE_KINDS = ['view3d', 'map'] as const;
 export type PaneKind = (typeof PANE_KINDS)[number];
@@ -148,7 +158,7 @@ export interface AppSettings {
   readonly language: Language | null;
   /** null は OS の設定。切り替えて初めて値を持つ。 */
   readonly theme: Theme | null;
-  readonly panels: { readonly left: LeftPanelSettings; readonly right: RightPanelSettings; readonly map: MapPanelSettings };
+  readonly panels: { readonly left: LeftPanelSettings; readonly right: RightPanelSettings; readonly map: MapPanelSettings; readonly model3d: Model3dPanelSettings };
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
@@ -209,7 +219,7 @@ export interface Model3dSettingsPatch {
 export interface SettingsPatch {
   readonly language?: Language | null;
   readonly theme?: Theme | null;
-  readonly panels?: { readonly left?: Partial<LeftPanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings> };
+  readonly panels?: { readonly left?: Partial<LeftPanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings>; readonly model3d?: Partial<Model3dPanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
   readonly pointSizeMode?: PointSizeModeSetting;
@@ -259,6 +269,8 @@ export const SETTINGS_LIMITS = {
   leftPanel: { min: 220, max: 480, default: 280 },
   rightPanel: { min: 280, max: 560, default: 360 },
   mapPanel: { min: 120, max: 2000, default: 320 },
+  /** 3D モデルの操作パネルの浮いた窓の位置(詳細設計 §64.2)。 */
+  model3dPanel: { min: 0, max: 20000 },
   pointBudget: { options: [2_000_000, 4_000_000, 8_000_000, 16_000_000, 24_000_000, 40_000_000, 60_000_000, 100_000_000], default: 8_000_000 },
   pointSize: { min: 1, max: 5, default: 2 },
   /** 減衰の大きさ(IVION の Attenuated の選択欄と既定にそろえる。詳細設計 §12.13)。 */
@@ -288,6 +300,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     left: { open: true, width: SETTINGS_LIMITS.leftPanel.default, section: DEFAULT_LEFT_SECTION },
     right: { open: true, width: SETTINGS_LIMITS.rightPanel.default, section: DEFAULT_RIGHT_SECTION },
     map: { open: true, height: SETTINGS_LIMITS.mapPanel.default },
+    model3d: { dock: 'embed', x: 16, y: 16 },
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
@@ -880,6 +893,20 @@ function parseMapPanelPatch(v: unknown): Partial<MapPanelSettings> | null {
   return { ...(v['open'] === undefined ? {} : { open: v['open'] }), ...(v['height'] === undefined ? {} : { height: v['height'] }) };
 }
 
+/** 窓の位置の 1 成分か(有限で範囲の中)。 */
+export function isModel3dPanelCoord(v: unknown): v is number {
+  const limit = SETTINGS_LIMITS.model3dPanel;
+  return finite(v) && v >= limit.min && v <= limit.max;
+}
+
+function parseModel3dPanelPatch(v: unknown): Partial<Model3dPanelSettings> | null {
+  if (!isRecord(v)) return null;
+  if (Object.keys(v).some((k) => k !== 'dock' && k !== 'x' && k !== 'y')) return null;
+  if (v['dock'] !== undefined && v['dock'] !== 'embed' && v['dock'] !== 'float') return null;
+  for (const k of ['x', 'y'] as const) if (v[k] !== undefined && !isModel3dPanelCoord(v[k])) return null;
+  return { ...(v['dock'] === undefined ? {} : { dock: v['dock'] as Model3dPanelDock }), ...(v['x'] === undefined ? {} : { x: v['x'] as number }), ...(v['y'] === undefined ? {} : { y: v['y'] as number }) };
+}
+
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
@@ -959,12 +986,13 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   }
   if (v['panels'] !== undefined) {
     const p = v['panels'];
-    if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right' && k !== 'map')) return null;
+    if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right' && k !== 'map' && k !== 'model3d')) return null;
     const left = p['left'] === undefined ? undefined : parseLeftPanelPatch(p['left']);
     const right = p['right'] === undefined ? undefined : parseRightPanelPatch(p['right']);
     const map = p['map'] === undefined ? undefined : parseMapPanelPatch(p['map']);
-    if (left === null || right === null || map === null) return null;
-    out.panels = { ...(left === undefined ? {} : { left }), ...(right === undefined ? {} : { right }), ...(map === undefined ? {} : { map }) };
+    const model3d = p['model3d'] === undefined ? undefined : parseModel3dPanelPatch(p['model3d']);
+    if (left === null || right === null || map === null || model3d === null) return null;
+    out.panels = { ...(left === undefined ? {} : { left }), ...(right === undefined ? {} : { right }), ...(map === undefined ? {} : { map }), ...(model3d === undefined ? {} : { model3d }) };
   }
   if (v['crop'] !== undefined) {
     const crop = parseCropPatch(v['crop']);

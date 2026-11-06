@@ -95,6 +95,10 @@ const attrMap = (row: SceneRow): Record<string, string> => Object.fromEntries(ro
         <button type="button" class="icon-btn ghost" [class.on]="r.visible" data-testid="model3d-ops-visible" [title]="i18n.t(r.visible ? 'model3d.ops.hide' : 'model3d.ops.show')" [attr.aria-label]="i18n.t(r.visible ? 'model3d.ops.hide' : 'model3d.ops.show')" (click)="catalog.setVisible(r.id, !r.visible)">
           <sv-m3d-icon [name]="r.visible ? 'show' : 'hide'" />
         </button>
+        <!-- 切り離す(機能設計 §64.4)。浮いた窓の中では窓の見出しの「戻す」が代わる -->
+        @if (!floating()) {
+          <button type="button" class="icon-btn ghost" data-testid="model3d-panel-float" [title]="i18n.t('model3d.dock.undock')" [attr.aria-label]="i18n.t('model3d.dock.undock')" (click)="undock()"><sv-m3d-icon name="undock" /></button>
+        }
         <button type="button" class="icon-btn ghost" data-testid="model3d-ops-close" [title]="i18n.t('model3d.ops.close')" [attr.aria-label]="i18n.t('model3d.ops.close')" (click)="scene.select(null)"><sv-m3d-icon name="close" /></button>
       </div>
 
@@ -447,6 +451,8 @@ export class Model3dOpsPanel {
   readonly #settings = inject(SettingsService);
   readonly #confirm = inject(ConfirmRequests);
   readonly row = input.required<SceneRow>();
+  /** 浮いた窓の中か(詳細設計 §64.4)。 */
+  readonly floating = input(false);
 
   protected readonly axes = AXES;
   protected readonly movePresets = MOVE_PRESETS;
@@ -766,5 +772,10 @@ export class Model3dOpsPanel {
     const r = this.row();
     const ok = await this.#confirm.ask({ title: this.i18n.t('model3d.confirm.cancelTitle'), body: this.i18n.t('model3d.confirm.cancelBody', { title: r.working.title }), confirmLabel: this.i18n.t('model3d.confirm.cancelConfirm') });
     if (ok) await this.catalog.cancel(r.id);
+  }
+
+  /** 操作パネルを切り離して浮いた窓へ移す(機能設計 §64.4)。 */
+  protected undock(): void {
+    void this.#settings.patch({ panels: { model3d: { dock: 'float' } } });
   }
 }

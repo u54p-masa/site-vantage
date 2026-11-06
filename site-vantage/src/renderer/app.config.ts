@@ -25,6 +25,8 @@ import { LibraryCatalogService } from './services/library-catalog.service.ts';
 import { ModelLoadService } from './services/model-load.service.ts';
 import { Model3dBusyService } from './services/model3d-busy.service.ts';
 import { Model3dSceneService } from './services/model3d-scene.service.ts';
+import { ModelCollisionService } from './services/model-collision.service.ts';
+import { runCollision } from './model-collision/collision-run.ts';
 import { Model3dStorageService } from './services/model3d-storage.service.ts';
 import { NodeDecoderService, decoderPoolSize } from './services/node-decoder.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from './services/notice.service.ts';
@@ -681,6 +683,55 @@ export const appConfig: ApplicationConfig = {
     },
     { provide: Model3dBuilder, useFactory: () => new Model3dBuilder(inject(ModelLoader)) },
     { provide: Model3dLayerAdapter, useFactory: () => new Model3dLayerAdapter(inject(Model3dSceneService)) },
+    // 3D モデルと点群の干渉チェック(詳細設計 §61.6)。点は表示と同じ口で全解像度を読み、判定はレンダラで行う。
+    {
+      provide: ModelCollisionService,
+      useFactory: () => {
+        const scene = inject(Model3dSceneService);
+        const adapter = inject(Model3dLayerAdapter);
+        const site = inject(SiteService);
+        const decoder = inject(NodeDecoderService);
+        const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
+          new Promise((resolve) => {
+            const t = setTimeout(resolve, ms);
+            signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+          });
+        const service = new ModelCollisionService({
+          selected: () => scene.selected(),
+          layer: () => adapter.layer,
+          sources: () => site.volumeSources(),
+          ready: () => site.volumeReady(),
+          run: (input, signal, progress) =>
+            runCollision(
+              input,
+              {
+                loadProxy: (d, n, p, sg) => site.nodeLoader.loadProxy(d, n, p, sg),
+                readNodeBytes: (d, n, p, sg) => site.readNodeBytes(d, n, p, sg),
+                decode: (i, sg) => decoder.decode(i, sg),
+                sleep,
+                now: () => performance.now(),
+                random: Math.random,
+              },
+              signal,
+              progress,
+            ),
+        });
+        // 行・選択の変化で結果を捨てるかを見て、層の箱を読み直す。サイトの開閉で捨てる(§61.6.3)。
+        effect(() => {
+          scene.rows();
+          scene.selectedId();
+          untracked(() => {
+            service.layerChanged();
+            service.sceneChanged();
+          });
+        });
+        effect(() => {
+          site.openHandle();
+          untracked(() => service.siteChanged());
+        });
+        return service;
+      },
+    },
     {
       provide: ModelLoadService,
       useFactory: () =>

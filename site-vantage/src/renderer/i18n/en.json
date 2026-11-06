@@ -895,6 +895,42 @@
       "sectionBasicDesc": "Specify the CAD file, title, category, and thumbnail image of the CAD model library item.",
       "sectionTransformDesc": "Specify the initial CAD model transformation used when placing from the library.",
       "currentFile": "Current: {name}"
+    },
+    "collision": {
+      "title": "Collision check",
+      "run": "Run",
+      "cancel": "Cancel",
+      "clear": "Clear result",
+      "groundMargin": "Ground margin (m)",
+      "boxMargin": "Box margin (m)",
+      "excludeBottom": "Exclude bottom from margin",
+      "showPoints": "Show colliding points",
+      "hideModel": "Hide model",
+      "hit": "Collision ({count} points)",
+      "clearResult": "No collision found.",
+      "boxSize": "Box size {x} × {y} × {z} m",
+      "readStats": "Nodes read {nodes} · points checked {points}",
+      "elapsed": "Time {seconds} s",
+      "unreadable": "Checked without {count} unreadable nodes.",
+      "sampled": "Showing {shown} sampled points.",
+      "stageHierarchy": "Reading the point cloud hierarchy…",
+      "stagePoints": "Reading points: checked {points}",
+      "blocked": {
+        "hidden": "Only a shown model can be checked.",
+        "loading": "Load the model before running.",
+        "noShape": "The model has no shape to check.",
+        "preparing": "Available when the point cloud is ready."
+      },
+      "failed": {
+        "hierarchy": "Could not read the point cloud hierarchy.",
+        "invalid": "The point cloud data is broken."
+      }
+    },
+    "dock": {
+      "undock": "Undock",
+      "dock": "Dock to panel",
+      "title": "3D model operations",
+      "note": "The operation panel is undocked."
     }
   },
   "cadAdd": {
