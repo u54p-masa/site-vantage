@@ -261,7 +261,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文の文字列と ja / en の辞書"
-    expected: "pane-menu-・pane-menu-kind-・pane-menu-split-row・pane-menu-split-center・layout-splitter-center・elevation-canvas が現れ、floor-map-close と floor-map-open が現れない。layout の鍵が ja / en の両方にある"
+    expected: "pane-menu-・pane-menu-kind-・pane-menu-split-row・pane-menu-split-center・layout-splitter-center・elevation-canvas が現れ、floor-map-close・floor-map-open・pane-menu-facing-(向きは帯のボタンで替える)が現れない。layout の鍵が ja / en の両方にある"
 
   - id: UT-6520
     type: blackbox

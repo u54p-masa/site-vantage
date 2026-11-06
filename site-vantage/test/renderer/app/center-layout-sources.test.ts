@@ -9,9 +9,9 @@ const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 describe('UT-6519 ペインのメニュー・3D 表示のペイン・Viewport の原文が testid と辞書の鍵を持ち、地図の閉じる・開くのボタンを持たない', () => {
   it('原文', () => {
     const menu = read('app/pane-menu.ts');
-    for (const s of ["'pane-menu-' + slot()", "'pane-menu-kind-' + k", "'pane-menu-facing-' + f", "'pane-menu-crop-' + c", 'pane-menu-split-row']) expect(menu, s).toContain(s);
-    // 分割の解除は閉じるボタン、下の段の非表示はトップバー(2026-11-06)。
-    for (const s of ['pane-menu-unsplit-row', 'pane-menu-unsplit-center', 'pane-menu-split-center']) expect(menu, s).not.toContain(s);
+    for (const s of ["'pane-menu-' + slot()", "'pane-menu-kind-' + k", "'pane-menu-crop-' + c", 'pane-menu-split-row']) expect(menu, s).toContain(s);
+    // 分割の解除は閉じるボタン、下の段の非表示はトップバー(2026-11-06)。立面の向きは帯の向きのボタン(2026-11-07)。
+    for (const s of ['pane-menu-unsplit-row', 'pane-menu-unsplit-center', 'pane-menu-split-center', 'pane-menu-facing-']) expect(menu, s).not.toContain(s);
     const vp = read('app/viewport.ts');
     for (const s of ['layout-splitter-center', 'layout-splitter-top', 'layout-splitter-bottom', "'layout-pane-' + slot", 'data-testid="layout-pane-top-left"', 'data-testid="view-canvas"', "'pane-close-' + slot", '<sv-pane-3d']) expect(vp, s).toContain(s);
     expect(read('app/pane-3d.ts')).toContain('data-testid="pane-3d-canvas"');

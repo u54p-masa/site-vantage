@@ -1,8 +1,8 @@
 // 中央パネルのペインの左上のメニュー(詳細設計 §58.6・§58.16、機能設計 §58.4・§58.13・§58.14)。種類・向き・クロップの選び方・段の左右の分割・上下の分割を選び(分割の解除は各ペインの閉じるボタン)、
 // 新しいレイアウトを changed で返す(保存は呼び手)。外のクリックと Escape で閉じる。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
-import { ELEVATION_FACINGS, PANE_CROPS, type CenterLayout, type ElevationFacing, type PaneCrop, type PaneKind } from '../../shared/bridge-api.ts';
-import { isPrimary, paneAt, paneChoices, setPaneCrop, setPaneFacing, setPaneKind, setRowSplit, type PaneSlot } from '../../shared/center-layout.ts';
+import { PANE_CROPS, type CenterLayout, type PaneCrop, type PaneKind } from '../../shared/bridge-api.ts';
+import { isPrimary, paneAt, paneChoices, setPaneCrop, setPaneKind, setRowSplit, type PaneSlot } from '../../shared/center-layout.ts';
 import { I18nService } from '../services/i18n.service.ts';
 
 @Component({
@@ -19,10 +19,6 @@ import { I18nService } from '../services/i18n.service.ts';
           <button type="button" role="menuitemradio" [attr.data-testid]="'pane-menu-kind-' + k" [attr.aria-checked]="pane().kind === k" [attr.aria-disabled]="primary() ? 'true' : null" (click)="chooseKind(k)"><span class="mark">{{ pane().kind === k ? '●' : '○' }}</span>{{ i18n.t(primary() ? 'layout.kind.primary' : 'layout.kind.' + k) }}</button>
         }
         @if (!primary() && pane().kind === 'view3d') {
-          <div class="sep"></div>
-          @for (f of facings; track f) {
-            <button type="button" role="menuitemradio" [attr.data-testid]="'pane-menu-facing-' + f" [attr.aria-checked]="pane().facing === f" (click)="chooseFacing(f)"><span class="mark">{{ pane().facing === f ? '●' : '○' }}</span>{{ i18n.t('layout.facing.' + f) }}</button>
-          }
           <div class="sep"></div>
           @for (c of crops; track c) {
             <button type="button" role="menuitemradio" [attr.data-testid]="'pane-menu-crop-' + c" [attr.aria-checked]="pane().crop === c" (click)="chooseCrop(c)"><span class="mark">{{ pane().crop === c ? '●' : '○' }}</span>{{ i18n.t('layout.crop.' + c) }}</button>
@@ -57,7 +53,6 @@ export class PaneMenu {
   readonly layout = input.required<CenterLayout>();
   readonly changed = output<CenterLayout>();
   protected readonly open = signal(false);
-  protected readonly facings = ELEVATION_FACINGS;
   protected readonly crops = PANE_CROPS;
   protected readonly setRowSplit = setRowSplit;
   protected readonly primary = computed(() => isPrimary(this.slot()));
@@ -70,10 +65,6 @@ export class PaneMenu {
   protected chooseKind(kind: PaneKind): void {
     if (this.primary()) return;
     this.emit(setPaneKind(this.layout(), this.slot(), kind));
-  }
-
-  protected chooseFacing(facing: ElevationFacing): void {
-    this.emit(setPaneFacing(this.layout(), this.slot(), facing));
   }
 
   protected chooseCrop(crop: PaneCrop): void {
