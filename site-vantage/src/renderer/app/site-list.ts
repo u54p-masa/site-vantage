@@ -75,7 +75,7 @@ import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
             <span class="size" data-testid="site-cache-size" [title]="sizeTitle(s.id)">{{ size }}</span>
           }
           <button type="button" class="open-btn" data-testid="site-open" [title]="i18n.t('sites.open')" [attr.aria-label]="i18n.t('sites.open')" (click)="open(s)">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5L7 9M11.5 9.5v4h-9v-9h4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 13V3.5h4.5L7.5 5h6v2.5M1.5 13l2-5.5h11.5l-2 5.5z" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
           </button>
           <button type="button" class="more" data-testid="site-menu" [title]="i18n.t('instance.menu')" [attr.aria-label]="i18n.t('instance.menu')" (pointerdown)="$event.stopPropagation()" (click)="toggleMenu($event, s.id)">⋮</button>
           @if (menuFor() === s.id) {

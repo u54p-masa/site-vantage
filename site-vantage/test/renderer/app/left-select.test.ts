@@ -151,6 +151,7 @@ describe('UT-6405 サイトとインスタンスの行の原文', () => {
     expect(t0).not.toContain('(click)="site.openSite(s)"');
     // 開くボタンは「⋮」より前。メニューはこれまでどおり。
     expect(t0.indexOf('data-testid="site-open"')).toBeLessThan(t0.indexOf('data-testid="site-menu"'));
+    expect(t0).toContain('<path d="M1.5 13V3.5h4.5L7.5 5h6v2.5M1.5 13l2-5.5h11.5l-2 5.5z"');
     for (const id of ['site-cache-delete', "'site-download-' + a"]) expect(t0).toContain(id);
     expect(src).toContain('.item.open, .item.open:hover { background: var(--accent-emphasis); }');
     expect(src).toContain('.item.open .row { font-weight: 700; }');
@@ -165,6 +166,7 @@ describe('UT-6405 サイトとインスタンスの行の原文', () => {
     expect(t0).toContain('[class.selected]="i.id === instances.pickedId()" [class.open]="i.id === instances.selectedId()" [attr.data-state]="i.id === instances.selectedId() ? \'open\' : null"');
     expect(t0).not.toContain('(click)="instances.select(i.id)"');
     expect(t0.indexOf('data-testid="instance-open"')).toBeLessThan(t0.indexOf('data-testid="instance-menu"'));
+    expect(t0).toContain('<path d="M5.5 1.5v3M10.5 1.5v3M3.5 4.5h9v2.5a4.5 4.5 0 0 1-9 0zM8 11.5v3"');
     for (const id of ['instance-cache-delete', 'instance-remove']) expect(t0).toContain(id);
     expect(src).toContain('.row.open, .row.open:hover { background: var(--accent-emphasis); }');
     expect(src).toContain('.row.open .name { font-weight: 700; }');

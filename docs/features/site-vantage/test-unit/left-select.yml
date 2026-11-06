@@ -79,7 +79,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/left-select.test.ts
     implemented: true
     input: "site-list.ts と instance-panel.ts の原文"
-    expected: "サイトの行は (click)=\"site.pickSite(s)\" (dblclick)=\"open(s)\"、site-open は title と aria-label が sites.open で open(s)、li に pickedSite の .selected と selectedSite の .open・data-state。site.openSite(s) を行の押下に持たない。開くボタンは site-menu より前で、ダウンロードとキャッシュの削除のメニューは残る。.item.open の地が --accent-emphasis、.row が太字 700。開いているサイトは datasetsState が error でなければ開き直さない。インスタンスの行も同じ形(instances.pick・connect・instance-open・instance.open・pickedId と selectedId、メニューの instance-cache-delete・instance-remove)で、connect は pick の後に select を呼ぶ"
+    expected: "サイトの行は (click)=\"site.pickSite(s)\" (dblclick)=\"open(s)\"、site-open は title と aria-label が sites.open で open(s)、li に pickedSite の .selected と selectedSite の .open・data-state。site.openSite(s) を行の押下に持たない。開くボタンは site-menu より前で、絵柄はフォルダの path(M1.5 13V3.5h4.5…)、ダウンロードとキャッシュの削除のメニューは残る。.item.open の地が --accent-emphasis、.row が太字 700。開いているサイトは datasetsState が error でなければ開き直さない。インスタンスの行も同じ形(instances.pick・connect・instance-open・instance.open・pickedId と selectedId、メニューの instance-cache-delete・instance-remove)で、絵柄はプラグの path(M5.5 1.5v3M10.5 1.5v3…)、connect は pick の後に select を呼ぶ"
 
   - id: UT-6406
     type: blackbox

@@ -63,7 +63,7 @@
 
 - `site-list.ts`: `li.item` に `[class.selected]`(`pickedSite` の ID)・`[class.open]`・`[attr.data-state]`(`selectedSite` の ID なら `'open'`)。名前のボタン `site-row` は `(click)="site.pickSite(s)"`・`(dblclick)="open(s)"`・`aria-current`(開いている行で `'true'`)。「⋮」の前に開くボタン `site-open`(`title`・`aria-label` は `sites.open`、`(click)="open(s)"`)。`open(s)` は `pickSite(s)` の後、`selectedSite` が同じ ID で `datasetsState` が `'error'` でなければ何もせず、そうでなければ `openSite(s)`。
 - `instance-panel.ts`: `li.row` に `[class.selected]`(`pickedId`)・`[class.open]`・`[attr.data-state]`(`selectedId`)。名前のボタン `.pick` は `(click)="instances.pick(i.id)"`・`(dblclick)="connect(i.id)"`・`aria-current`。「⋮」の前に開くボタン `instance-open`(`instance.open`、`(click)="connect(i.id)"`)。`connect(id)` は `pick(id)` の後に `select(id)`(同じ ID なら `select` が何もしない)。
-- CSS: `.item.open, .item.open:hover`(インスタンスは `.row.open`)の地を `var(--accent-emphasis)`、名前を `font-weight: 700`、行の中の文字(名前・大きさ・ダウンロードの印・「⋮」・開くボタン)を `var(--on-emphasis)`。開くボタンは 22 × 22 px、絵柄は `M9.5 2.5h4v4M13.5 2.5L7 9M11.5 9.5v4h-9v-9h4` を 14 px で線画(stroke 1.5)。
+- CSS: `.item.open, .item.open:hover`(インスタンスは `.row.open`)の地を `var(--accent-emphasis)`、名前を `font-weight: 700`、行の中の文字(名前・大きさ・ダウンロードの印・「⋮」・開くボタン)を `var(--on-emphasis)`。開くボタンは 22 × 22 px、絵柄は 14 px の線画(stroke 1.5)で、サイト(`site-open`)は開いたフォルダ `M1.5 13V3.5h4.5L7.5 5h6v2.5M1.5 13l2-5.5h11.5l-2 5.5z`、インスタンス(`instance-open`)はプラグ `M5.5 1.5v3M10.5 1.5v3M3.5 4.5h9v2.5a4.5 4.5 0 0 1-9 0zM8 11.5v3`。
 
 ### 57.7. E2E の支え
 
