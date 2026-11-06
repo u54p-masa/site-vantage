@@ -1,4 +1,4 @@
-// 機能試験 FT-1〜FT-16(test-functional/shell.yml)。FT-5 は mmview2 の比較(手順 M)なので別に扱う。
+// 機能試験 FT-1〜FT-16・FT-4200(test-functional/shell.yml)。FT-5 は mmview2 の比較(手順 M)なので別に扱う。
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -107,6 +107,37 @@ test('FT-2 トップバーの要素の順とタイトル', async () => {
   log('FT-2', { centerDiff: diff });
   expect.soft(diff).toBeLessThanOrEqual(80);
   await app.shot('title');
+});
+
+test('FT-4200 起動直後のロゴが案内の上に出て、サイトを開くと消える', async () => {
+  fake = await FakeIvion.start();
+  const app = await start({ caseId: 'FT-4200' });
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await expect(app.testId('app-logo')).toBeVisible();
+  const r = await app.page.evaluate(async () => {
+    await document.fonts.ready;
+    const q = (s: string): DOMRect => document.querySelector(s)!.getBoundingClientRect();
+    const face = [...document.fonts].find((f) => f.family.replace(/["']/g, '') === 'SV Logo Anton');
+    return {
+      n: document.querySelectorAll('[data-testid=app-logo]').length,
+      logo: q('[data-testid=app-logo]'), guide: q('[data-testid=view-guide]'),
+      pane: document.querySelector('[data-testid=view-canvas]')!.parentElement!.getBoundingClientRect(),
+      font: face?.status ?? null,
+    };
+  });
+  log('FT-4200', { n: r.n, logoW: r.logo.width, paneW: r.pane.width, logoBottom: r.logo.bottom, guideTop: r.guide.top, font: r.font });
+  expect.soft(r.n).toBe(1);
+  expect.soft(r.logo.width / r.pane.width).toBeGreaterThanOrEqual(0.4);
+  expect.soft(r.logo.width / r.pane.width).toBeLessThanOrEqual(0.6);
+  expect.soft(r.logo.width).toBeLessThanOrEqual(520);
+  expect.soft(r.logo.bottom).toBeLessThan(r.guide.top);
+  expect.soft(r.font).toBe('loaded');
+  mkdirSync(app.shotDir, { recursive: true });
+  await app.testId('app-logo').screenshot({ path: join(app.shotDir, 'logo.png') });
+  await app.shot('splash');
+  await app.openSite('Alpha 現場');
+  await expect.soft(app.testId('app-logo')).toHaveCount(0);
+  await expect.soft(app.testId('view-guide')).toHaveCount(0);
 });
 
 test('FT-3 ユーザー名のメニュー', async () => {
