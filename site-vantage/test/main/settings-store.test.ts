@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { registerIpc } from '../../src/main/ipc.ts';
-import { SETTINGS_BROKEN_FILE, SETTINGS_FILE, SETTINGS_VERSION, SettingsStore } from '../../src/main/settings-store.ts';
-import { CHANNELS, DEFAULT_MODEL3D_SETTINGS, DEFAULT_SETTINGS, type SettingsPatch } from '../../src/shared/bridge-api.ts';
+import { SETTINGS_BROKEN_FILE, SETTINGS_FILE, SETTINGS_VERSION, SettingsStore, normalizeSettings } from '../../src/main/settings-store.ts';
+import { DEFAULT_CENTER_LAYOUT, LEGACY_CENTER_LAYOUT } from '../../src/shared/center-layout.ts';
+import { CHANNELS, DEFAULT_MODEL3D_SETTINGS, DEFAULT_SETTINGS, type CenterLayout, type SettingsPatch, parseSettingsPatch } from '../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../src/shared/crop.ts';
 import { readPlateSettings, withExistingGroups } from '../../src/shared/plate-api.ts';
 import { BIM_OBJECTS_DEFAULTS } from '../../src/shared/bim-object-api.ts';
@@ -28,7 +29,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'display' }, map: { open: true, height: 320 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS } });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'display' }, map: { open: true, height: 320 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -61,7 +62,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'cloudQuality', 'crops', 'dollhouses', 'edl', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'panels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'crops', 'dollhouses', 'edl', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'panels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -771,5 +772,46 @@ describe('UT-4337 設定の markerOcclusion は真のときだけ真で読み、
     expect(s.patch({ markerOcclusion: true }).settings.markerOcclusion).toBe(true);
     expect(new SettingsStore(d).settings.markerOcclusion).toBe(true);
     expect(s.patch({ pointSize: 3 }).settings.markerOcclusion).toBe(true);
+  });
+});
+
+describe('UT-6506 normalizeSettings は center を読み、centerDefault を差し替えられ、parseSettingsPatch は center を丸ごと確かめて置き換える', () => {
+  const write = (d: string, v: Record<string, unknown>): void => writeFileSync(join(d, SETTINGS_FILE), JSON.stringify({ version: 1, ...v }));
+  it('UT-6506 a center の無い設定は既定、centerDefault を渡すとその値', () => {
+    expect(normalizeSettings({}).center).toEqual(DEFAULT_CENTER_LAYOUT);
+    expect(normalizeSettings({}, new Set(), LEGACY_CENTER_LAYOUT).center).toEqual(LEGACY_CENTER_LAYOUT);
+    expect(DEFAULT_SETTINGS.center).toBe(DEFAULT_CENTER_LAYOUT);
+  });
+  it('UT-6506 b 壊れた center は壊れた項目だけが既定', () => {
+    const broken = { ...DEFAULT_CENTER_LAYOUT, ratio: 'x', top: { ...DEFAULT_CENTER_LAYOUT.top, split: true }, bottom: { ...DEFAULT_CENTER_LAYOUT.bottom, right: { kind: 'bogus', facing: 'west' } } };
+    const c = normalizeSettings({ center: broken }).center;
+    expect(c.ratio).toBe(DEFAULT_CENTER_LAYOUT.ratio);
+    expect(c.top.split).toBe(true);
+    expect(c.bottom.right).toEqual({ kind: 'elevation', facing: 'west' });
+    expect(c.bottom.left).toEqual(DEFAULT_CENTER_LAYOUT.bottom.left);
+  });
+  it('UT-6506 c 正しい変更は受けて保存の後に読み直しても同じ、map が 2 つの変更は null', () => {
+    const next: CenterLayout = { ...DEFAULT_CENTER_LAYOUT, ratio: 0.4, bottom: { ...DEFAULT_CENTER_LAYOUT.bottom, split: false } };
+    expect(parseSettingsPatch({ center: next })).toEqual({ center: next });
+    const twoMaps = { ...DEFAULT_CENTER_LAYOUT, top: { ...DEFAULT_CENTER_LAYOUT.top, right: { kind: 'map', facing: 'north' } } };
+    expect(parseSettingsPatch({ center: twoMaps })).toBeNull();
+    expect(parseSettingsPatch({ center: next, pointSize: 99 })).toBeNull();
+    const d = tmp();
+    write(d, {});
+    const s = new SettingsStore(d);
+    expect(s.patch({ center: next }).settings.center).toEqual(next);
+    expect(new SettingsStore(d).settings.center).toEqual(next);
+    expect(s.patch({ pointSize: 3 }).settings.center).toEqual(next);
+  });
+  it('UT-6506 d ファイルの無い起動・読めないファイルの center は centerDefault', () => {
+    expect(new SettingsStore(tmp(), { centerDefault: LEGACY_CENTER_LAYOUT }).settings.center).toEqual(LEGACY_CENTER_LAYOUT);
+    expect(new SettingsStore(tmp()).settings.center).toEqual(DEFAULT_CENTER_LAYOUT);
+    const broken = withFile('{not json');
+    const s = new SettingsStore(broken, { centerDefault: LEGACY_CENTER_LAYOUT });
+    expect(s.loadFailed).toBe(true);
+    expect(s.settings.center).toEqual(LEGACY_CENTER_LAYOUT);
+    const d = tmp();
+    write(d, { theme: 'dark' });
+    expect(new SettingsStore(d, { centerDefault: LEGACY_CENTER_LAYOUT }).settings.center).toEqual(LEGACY_CENTER_LAYOUT);
   });
 });

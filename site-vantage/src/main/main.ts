@@ -42,6 +42,7 @@ import { LabelRepository } from './ai/label-repository.ts';
 import { createLocalProvider } from './ai/provider/local-provider.ts';
 import { PROVIDERS, type ProviderContext, type ProviderFactory, createProvider } from './ai/provider/provider-registry.ts';
 import { APP_CLOSE_CHANNELS } from '../shared/model3d-api.ts';
+import { LEGACY_CENTER_LAYOUT } from '../shared/center-layout.ts';
 import { AppCloseState } from './app-close.ts';
 import { APP_BASE_URL, APP_SCHEME, APP_SCHEME_PRIVILEGES, createAppHandler } from './app-protocol.ts';
 import { CacheService } from './cache/cache-service.ts';
@@ -138,7 +139,8 @@ async function start(): Promise<void> {
 
   const userData = app.getPath('userData');
   const allowLoopbackHttp = testOptions?.allowLoopbackHttp === true;
-  const settings = new SettingsStore(userData, { allowLoopbackHttp });
+  // E2E の種が legacy なら中央パネルの既定を旧来の並びにする(詳細設計 §58.12)。
+  const settings = new SettingsStore(userData, { allowLoopbackHttp, ...(testOptions?.centerLayout === 'legacy' ? { centerDefault: LEGACY_CENTER_LAYOUT } : {}) });
   const instances = new InstanceStore(settings, { allowLoopbackHttp });
   const tokens = new TokenStore(userData, safeStorage, { forceNoEncryption: testOptions?.noEncryption === true });
 

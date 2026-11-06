@@ -17,6 +17,7 @@ import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
 import { DEFAULT_LEFT_SECTION, type LeftSectionId, isLeftSection } from './left-sections.ts';
 import { DEFAULT_RIGHT_SECTION, type RightSectionId, isRightSection } from './right-sections.ts';
+import { DEFAULT_CENTER_LAYOUT, parseCenterLayout } from './center-layout.ts';
 import { CLOUD_PROJECTION_DEFAULT, type CloudProjection, type CloudQualitySettings, DEFAULT_CLOUD_QUALITY, EDL_DEFAULT, POINT_COLOR_MODE_DEFAULT, POINT_TRANSPARENCY, type PointColorMode, isCloudProjection, isPointColorMode, isPointTransparency, parseCloudQualityPatch } from './cloud-display.ts';
 
 export const CHANNELS = {
@@ -92,6 +93,19 @@ export interface MapPanelSettings {
   readonly height: number;
 }
 
+/** 中央パネルのペインの種類(プライマリビュー・地図・点群の立面。詳細設計 §58.2)。 */
+export const PANE_KINDS = ['view3d', 'map', 'elevation'] as const;
+export type PaneKind = (typeof PANE_KINDS)[number];
+/** 立面の向き(見る向き)。 */
+export const ELEVATION_FACINGS = ['north', 'east', 'south', 'west'] as const;
+export type ElevationFacing = (typeof ELEVATION_FACINGS)[number];
+/** ペインの設定。facing は種類が立面でなくても持つ(立面に替えたときに使う)。 */
+export interface PaneSetting { readonly kind: PaneKind; readonly facing: ElevationFacing }
+/** 段(上か下)。split は左右に分けるか、ratio は左の割合。 */
+export interface RowLayout { readonly split: boolean; readonly ratio: number; readonly left: PaneSetting; readonly right: PaneSetting }
+/** 中央パネルの分割レイアウト。split は上下に分けるか、ratio は上の割合。 */
+export interface CenterLayout { readonly split: boolean; readonly ratio: number; readonly top: RowLayout; readonly bottom: RowLayout }
+
 /** ライブラリの表示形式(大きいアイコン・小さいアイコン・リスト。機能設計 §13.13)。 */
 export const LIBRARY_VIEWS = ['icon-l', 'icon-s', 'list'] as const;
 export type LibraryView = (typeof LIBRARY_VIEWS)[number];
@@ -155,6 +169,8 @@ export interface AppSettings {
   readonly plates: PlateSettings;
   /** 部材の当てはめの既定の厚み(詳細設計 §18.2.4)。 */
   readonly bim: BimSettings;
+  /** 中央パネルの分割レイアウトとペインの選択(詳細設計 §58.2)。 */
+  readonly center: CenterLayout;
 }
 
 /** settings:update の 3D モデルの項目。どの項目も省いてよい。 */
@@ -202,6 +218,8 @@ export interface SettingsPatch {
   readonly plates?: Partial<PlateSettings>;
   /** 項目ごとに受ける(詳細設計 §18.2.4)。 */
   readonly bim?: BimSettingsPatch;
+  /** 全体を渡す(一部だけの変更は受けない。詳細設計 §58.2)。 */
+  readonly center?: CenterLayout;
 }
 
 /** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */
@@ -267,6 +285,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   meshTiled: DEFAULT_TILED_CONDITIONS,
   plates: DEFAULT_PLATE_SETTINGS,
   bim: DEFAULT_BIM_SETTINGS,
+  center: DEFAULT_CENTER_LAYOUT,
 };
 
 /** settings:get の値。 */
@@ -820,7 +839,7 @@ function parseMapPanelPatch(v: unknown): Partial<MapPanelSettings> | null {
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -883,6 +902,11 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const keys = Object.keys(d);
     if (keys.length !== 3 || !isMeasureDigit('length', d['length']) || !isMeasureDigit('area', d['area']) || !isMeasureDigit('angle', d['angle'])) return null;
     out.measureDigits = { length: d['length'], area: d['area'], angle: d['angle'] };
+  }
+  if (v['center'] !== undefined) {
+    const center = parseCenterLayout(v['center']);
+    if (center === null) return null;
+    out.center = center;
   }
   if (v['poiFilter'] !== undefined) {
     const poiFilter = parsePoiFilterPatch(v['poiFilter']);

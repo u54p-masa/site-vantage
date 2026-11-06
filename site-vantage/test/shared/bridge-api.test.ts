@@ -186,6 +186,13 @@ describe('parseSettingsPatch', () => {
         slabThickness: 0.2,
         objects: { explainWall: 0.03, explainColumn: 0.03, explainPipeRatio: 0.1, explainPipeMin: 0.01, voxel: 0.05, minClusterPoints: 500, contactDistance: 0.05, contactPoints: 50, fillGrid: 0.02, nameRatio: 0.5 },
       },
+      // 中央パネルの分割レイアウト(詳細設計 §58.3)。
+      center: {
+        split: true,
+        ratio: 0.6,
+        top: { split: false, ratio: 0.5, left: { kind: 'view3d', facing: 'north' }, right: { kind: 'elevation', facing: 'east' } },
+        bottom: { split: true, ratio: 0.5, left: { kind: 'map', facing: 'north' }, right: { kind: 'elevation', facing: 'north' } },
+      },
     });
   });
 });

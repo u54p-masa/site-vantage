@@ -15,7 +15,7 @@ import { attenuatedWorldSize, type PointSizeMode } from './point-size.ts';
 import { cropNodeMatrix, cropOriented, type CropBox, type OrientedBox } from './crop-box.ts';
 import { MAX_NODE_LOADS, MAX_NODE_UPLOADS, NODE_RETRY_AFTER_MS } from './constants.ts';
 import { LoadBudget, RETAINED_BUDGET_BYTES, chunkLoadBytes, nodeLoadBytes, retainedNodeBytes, retainedTreeBytes } from './load-budget.ts';
-import { LOD_LIMITS_DEFAULT, LodSelector, type LodLimits, type LodResult, type LodSelection, type LodTree } from './lod-selector.ts';
+import { LOD_LIMITS_DEFAULT, LodSelector, type LodCamera, type LodLimits, type LodResult, type LodSelection, type LodTree } from './lod-selector.ts';
 import { NodeCache } from './node-cache.ts';
 import type { DecodedNode } from './node-decode.ts';
 import type { NodePlan, NodeTree, ProxyPlan } from './node-tree.ts';
@@ -544,10 +544,15 @@ export class CloudView {
     this.#stats();
   }
 
-  /** 選び直す(透視か平面図の平行投影のカメラ)。 */
+  /** 選び直す(透視か平面図の平行投影のカメラ)。1 つのカメラの updateViews と同じ。 */
   update(camera: PerspectiveCamera | OrthographicCamera, height: number): void {
+    this.updateViews([{ camera, height }]);
+  }
+
+  /** 複数のカメラの和で選び直す(詳細設計 §58.10)。範囲は limits の maxDistance で渡し、選ぶ側が透視のカメラごとに当てる。 */
+  updateViews(views: readonly LodCamera[]): void {
     const trees = [...this.#trees.values()].filter((t) => !this.#hidden.has(t.dataset));
-    this.#selection = this.#selector.select({ camera, height }, trees, this.#budget, this.#cropOriented, this.#ceiling, this.#rangeFar === null || camera.type === 'OrthographicCamera' ? this.#limits : { ...this.#limits, maxDistance: this.#rangeFar });
+    this.#selection = this.#selector.select(views, trees, this.#budget, this.#cropOriented, this.#ceiling, this.#rangeFar === null ? this.#limits : { ...this.#limits, maxDistance: this.#rangeFar });
     const selectedKeys = new Set(this.#selection.selected.map((s) => key(s.dataset, s.name)));
     this.#selectedKeys = selectedKeys;
     const proxyKeys = new Set(this.#selection.proxies.map((p) => key(p.dataset, p.name)));

@@ -1,5 +1,5 @@
 // エッジの強調(詳細設計 §47.5)。式は bundle-editor の cloud-depth.ts と同じ値、描く順は偽の renderer で見る。
-import { Group, Object3D, PerspectiveCamera, Scene, Vector2, Color, type WebGLRenderTarget } from 'three';
+import { Group, Object3D, PerspectiveCamera, Scene, Vector2, Color, type Mesh, type ShaderMaterial, type WebGLRenderTarget } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { CLOUD_EDL, CloudEdlPass, EDL_FRAGMENT_SHADER, edlDepth, edlOffsets, edlOrthoRef, edlRadius, edlResponse, edlShade, edlShadeAt, needsTarget, viewDepth, type EdlPassRenderer } from '../../../src/renderer/view/cloud-edl.ts';
 
@@ -92,6 +92,38 @@ describe('cloud-edl', () => {
     pass.setEdl(null);
     expect(targets[1]!.dispose).toHaveBeenCalled();
     expect(pass.target).toBeNull();
+    pass.dispose();
+  });
+  it('UT-6518 CloudEdlPass.render の size を渡すと描画先とシェーダの uSize にその大きさを使い、無ければ描画バッファの大きさ', () => {
+    const scene = new Scene();
+    const root = new Group();
+    scene.add(root);
+    const camera = new PerspectiveCamera();
+    const sizes: Vector2[] = [];
+    const renderer = {
+      autoClear: true,
+      render: vi.fn((s: Scene) => {
+        // 2 段目(陰を掛ける四角)の uSize を控える。
+        if (s !== scene) sizes.push(((s.children[0] as Mesh).material as ShaderMaterial).uniforms['uSize']!.value.clone());
+      }),
+      setRenderTarget: vi.fn(),
+      getDrawingBufferSize: (v: Vector2) => v.set(400, 300),
+      getPixelRatio: () => 1,
+    };
+    const made: { width: number; height: number }[] = [];
+    const factory = (width: number, height: number): WebGLRenderTarget => {
+      made.push({ width, height });
+      return { width, height, dispose: vi.fn(), depthTexture: { dispose: vi.fn() }, texture: {} } as unknown as WebGLRenderTarget;
+    };
+    const pass = new CloudEdlPass(factory);
+    pass.setEdl(root);
+    const r = renderer as unknown as EdlPassRenderer;
+    pass.render(r, scene, camera, null, { width: 100, height: 50 });
+    expect(made).toEqual([{ width: 100, height: 50 }]);
+    expect([sizes[0]!.x, sizes[0]!.y]).toEqual([100, 50]);
+    pass.render(r, scene, camera);
+    expect(made).toEqual([{ width: 100, height: 50 }, { width: 400, height: 300 }]);
+    expect([sizes[1]!.x, sizes[1]!.y]).toEqual([400, 300]);
     pass.dispose();
   });
 });

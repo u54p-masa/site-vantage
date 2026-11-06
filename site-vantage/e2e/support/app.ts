@@ -38,6 +38,8 @@ function childEnv(o: LaunchOptions, userData: string): Record<string, string> {
   env['SITE_VANTAGE_TEST_USER_DATA'] = userData;
   if (o.loopback !== false) env['SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP'] = '1';
   if (o.noEncryption === true) env['SITE_VANTAGE_TEST_NO_ENCRYPTION'] = '1';
+  // 中央パネルの既定は旧来の並び(上に 3D・下に地図だけ)。分割の試験は extraEnv で default に替える(詳細設計 §58.12)。
+  env['SITE_VANTAGE_TEST_CENTER_LAYOUT'] = 'legacy';
   return { ...env, ...o.extraEnv };
 }
 

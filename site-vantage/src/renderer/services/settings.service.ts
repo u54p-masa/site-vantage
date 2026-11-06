@@ -43,6 +43,8 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
       slabThickness: patch.bim?.slabThickness ?? base.bim.slabThickness,
       objects: { ...base.bim.objects, ...patch.bim?.objects },
     },
+    // 丸ごと置き換える(詳細設計 §58.4)。
+    center: patch.center ?? base.center,
   };
 }
 

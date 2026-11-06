@@ -293,3 +293,59 @@ describe('UT-978 LOD は正射影では画面上の半径を外接球の半径 �
     expect(names(select.select(ortho(2), [tree({ r: 1, r0: 1 }, rootFor(4.95))], BIG))).toEqual(['r', 'r0']);
   });
 });
+
+describe('UT-6515 LodSelector.select は複数のカメラの和で選び、重みは最大、視野はどれかで真、カメラ 1 つの配列は今の結果と同じ', () => {
+  // 根 (-20,-10,-10)〜(20,10,10)。r0 は x の低い側、r4 は x の高い側(どちらも y・z の低い側)。
+  const root: PlainBox = { min: [-20, -10, -10], max: [20, 10, 10] };
+  const nodes = { r: 1, r0: 1, r4: 1 };
+  /** r0 の中心の真上から狭い視野で見下ろす透視(r4 は視野の外)。 */
+  const persp = (): LodCamera => view([-10, -5, 30], [-10, -5, -5], 10);
+  /** r4 の中心の真上から見下ろす平行投影(幅 6 m。r0 は視野の外)。 */
+  const ortho = (): LodCamera => {
+    const camera = new OrthographicCamera(-3, 3, 3, -3, 0.1, 1000);
+    camera.up.set(0, 1, 0);
+    camera.position.set(10, -5, 100);
+    camera.lookAt(10, -5, 99);
+    camera.updateProjectionMatrix();
+    return { camera, height: 200 };
+  };
+  const priorityOf = (r: { selected: readonly { name: string; priority: number }[] }, name: string): number => r.selected.find((s) => s.name === name)!.priority;
+
+  it('a. それぞれのカメラでは片方の子だけ、和では両方の子', () => {
+    expect(names(select.select(persp(), [tree(nodes, root)], BIG)).sort()).toEqual(['r', 'r0']);
+    expect(names(select.select(ortho(), [tree(nodes, root)], BIG)).sort()).toEqual(['r', 'r4']);
+    expect(names(select.select([persp(), ortho()], [tree(nodes, root)], BIG)).sort()).toEqual(['r', 'r0', 'r4']);
+  });
+
+  it('b. priority は各カメラでの値の大きいほう', () => {
+    const p = select.select(persp(), [tree(nodes, root)], BIG);
+    const o = select.select(ortho(), [tree(nodes, root)], BIG);
+    const u = select.select([persp(), ortho()], [tree(nodes, root)], BIG);
+    expect(priorityOf(u, 'r')).toBeCloseTo(Math.max(priorityOf(p, 'r'), priorityOf(o, 'r')), 9);
+    // r0 と r4 は同じ大きさなので、平行投影での値はどちらも o の r4 と同じ。
+    expect(priorityOf(u, 'r0')).toBeCloseTo(Math.max(priorityOf(p, 'r0'), priorityOf(o, 'r4')), 9);
+    const radius = Math.hypot(20, 10, 10) / 2;
+    const d4 = Math.hypot(20, 0, 35);
+    const persp4 = (radius / d4) * projScale(1000, 10) + 1 / d4;
+    expect(priorityOf(u, 'r4')).toBeCloseTo(Math.max(persp4, priorityOf(o, 'r4')), 6);
+  });
+
+  it('c. カメラ 1 つの配列は単体の select と同じ(範囲・天井を入れても)', () => {
+    const t = [tree(nodes, root)];
+    expect(select.select([persp()], t, BIG)).toEqual(select.select(persp(), t, BIG));
+    expect(select.select([ortho()], t, BIG)).toEqual(select.select(ortho(), t, BIG));
+    const limits = { maxDepth: 8, minNodePixels: 50, maxDistance: 20 };
+    expect(select.select([persp()], t, BIG, null, 0, limits)).toEqual(select.select(persp(), t, BIG, null, 0, limits));
+  });
+
+  it('d. 範囲は透視のカメラごとに当て、平行投影には当てない', () => {
+    // 透視から r4 は遠く(範囲の外)、r0 は範囲の内。平行投影は範囲を無視して r4 を見る。
+    const limits = { maxDepth: 8, minNodePixels: 50, maxDistance: 25 };
+    expect(names(select.select(persp(), [tree(nodes, root)], BIG, null, null, limits)).sort()).toEqual(['r', 'r0']);
+    expect(names(select.select([persp(), ortho()], [tree(nodes, root)], BIG, null, null, limits)).sort()).toEqual(['r', 'r0', 'r4']);
+    // 範囲を極端に狭くすると透視では何も選ばないが、平行投影の分は残る。
+    const tight = { ...limits, maxDistance: 0.1 };
+    expect(names(select.select(persp(), [tree(nodes, root)], BIG, null, null, tight))).toEqual([]);
+    expect(names(select.select([persp(), ortho()], [tree(nodes, root)], BIG, null, null, tight)).sort()).toEqual(['r', 'r4']);
+  });
+});

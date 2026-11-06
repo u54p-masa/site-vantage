@@ -3,6 +3,7 @@ import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   type AppSettings,
+  type CenterLayout,
   DEFAULT_MODEL3D_SETTINGS,
   DEFAULT_SETTINGS,
   type Model3dSettings,
@@ -28,6 +29,7 @@ import { readMeshSettings } from '../shared/mesh-api.ts';
 import { checkTiledConditions, readTiledSettings } from '../shared/mesh-tiled-api.ts';
 import { applyPlateSettingsPatch, readPlateSettings } from '../shared/plate-api.ts';
 import { applyCropPatch, readCropRows } from '../shared/crop.ts';
+import { DEFAULT_CENTER_LAYOUT, readCenterLayout } from '../shared/center-layout.ts';
 import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
 import { applyPoiFilterPatch, readPoiFilterRows } from '../shared/poi-filter.ts';
 import { filterSiteRows } from '../shared/site-rows.ts';
@@ -111,8 +113,8 @@ function readModel3d(v: unknown): Model3dSettings {
   };
 }
 
-/** 読んだ値を項目ごとに確かめる。不正な項目は既定へ戻す。クロップの箱とドールハウスの状態は instanceIds に在るインスタンスの行だけを残す(詳細設計 §10.2.2・§12.2.3)。 */
-export function normalizeSettings(o: Record<string, unknown>, instanceIds: ReadonlySet<string> = new Set()): AppSettings {
+/** 読んだ値を項目ごとに確かめる。不正な項目は既定へ戻す。クロップの箱とドールハウスの状態は instanceIds に在るインスタンスの行だけを残す(詳細設計 §10.2.2・§12.2.3)。中央パネルのレイアウトの既定は centerDefault(試験の種で差し替える。§58.4)。 */
+export function normalizeSettings(o: Record<string, unknown>, instanceIds: ReadonlySet<string> = new Set(), centerDefault: CenterLayout = DEFAULT_CENTER_LAYOUT): AppSettings {
   const panels = isRecord(o['panels']) ? o['panels'] : {};
   const language = o['language'];
   const theme = o['theme'];
@@ -148,6 +150,8 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     // 無いグループの ID は読むときに外す(PlateService が withExistingGroups でグループの一覧と合わせる。詳細設計 §16.9.3)。
     plates: readPlateSettings(o['plates']),
     bim: readBimSettings(o['bim']),
+    // 前の版のファイルは持たないので centerDefault になる(詳細設計 §58.4)。
+    center: readCenterLayout(o['center'], centerDefault),
   };
 }
 
@@ -182,10 +186,13 @@ export class SettingsStore {
   /** 保存先の項目(詳細設計 §14.8.5)。形を見ずに持ち、書くときにそのまま戻す。レンダラへ出さない。無ければ undefined。 */
   #storage: unknown = undefined;
   readonly #allowLoopbackHttp: boolean;
+  readonly #centerDefault: CenterLayout;
 
-  /** allowLoopbackHttp は試験の口(詳細設計 §3.4)だけが真にする。 */
-  constructor(dir: string, options: { readonly allowLoopbackHttp?: boolean } = {}) {
+  /** allowLoopbackHttp は試験の口(詳細設計 §3.4)だけが真にする。centerDefault は中央パネルのレイアウトの既定(ファイルが無い・読めないときも使う。E2E の種が旧来の並びに替える。§58.4・§58.12)。 */
+  constructor(dir: string, options: { readonly allowLoopbackHttp?: boolean; readonly centerDefault?: CenterLayout } = {}) {
     this.#allowLoopbackHttp = options.allowLoopbackHttp === true;
+    this.#centerDefault = options.centerDefault ?? DEFAULT_CENTER_LAYOUT;
+    this.#settings = normalizeSettings({}, new Set(), this.#centerDefault);
     this.#path = join(dir, SETTINGS_FILE);
     this.#brokenPath = join(dir, SETTINGS_BROKEN_FILE);
     this.#load();
@@ -223,7 +230,7 @@ export class SettingsStore {
       return;
     }
     this.#instances = readInstances(parsed['instances'], this.#allowLoopbackHttp);
-    this.#settings = normalizeSettings(parsed, new Set(this.#instances.map((i) => i.id)));
+    this.#settings = normalizeSettings(parsed, new Set(this.#instances.map((i) => i.id)), this.#centerDefault);
     this.#storage = parsed['storage'];
   }
 
@@ -288,6 +295,8 @@ export class SettingsStore {
         slabThickness: patch.bim?.slabThickness ?? cur.bim.slabThickness,
         objects: { ...cur.bim.objects, ...patch.bim?.objects },
       },
+      // 丸ごと置き換える(詳細設計 §58.4)。
+      center: patch.center ?? cur.center,
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };

@@ -1253,3 +1253,24 @@ describe('描いているノード(詳細設計 §13.5.2)', () => {
     expect(h.view.drawnNodes()).toEqual([]);
   });
 });
+
+describe('UT-6516 CloudView.updateViews は複数のカメラで選び直し、update は 1 つのカメラの updateViews と同じ', () => {
+  it('selector が受ける view は [{ camera, height }] と [a, b]、範囲を入れているときは limits に maxDistance', () => {
+    const select = vi.fn<LodSelector['select']>(() => ({ selected: [], proxies: [] }));
+    const h = harness({ nodes: rows(1), proxies: [] }, { select });
+    h.view.update(h.camera, 120);
+    expect(select.mock.lastCall![0]).toEqual([{ camera: h.camera, height: 120 }]);
+    const a = { camera: new PerspectiveCamera(), height: 100 };
+    const b = { camera: new OrthographicCamera(), height: 50 };
+    h.view.updateViews([a, b]);
+    expect(select.mock.lastCall![0]).toEqual([a, b]);
+    expect(select.mock.lastCall![5]).toEqual(h.view.lodLimits);
+    expect(select.mock.lastCall![5]).not.toHaveProperty('maxDistance');
+    // 範囲は平行投影を含んでも limits に入れて渡す(選ぶ側が透視のカメラごとに当てる)。
+    h.view.setRangeFar(30);
+    h.view.updateViews([a, b]);
+    expect(select.mock.lastCall![5]).toMatchObject({ maxDistance: 30 });
+    h.view.update(b.camera, 50);
+    expect(select.mock.lastCall![5]).toMatchObject({ maxDistance: 30 });
+  });
+});

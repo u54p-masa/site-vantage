@@ -10,7 +10,7 @@ import { ReadGate } from '../../src/main/node-fetcher.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
 import { OriginAllowlist } from '../../src/main/network-guard.ts';
 import { RENDERER_MESH_LAYER_EXPRESSION, RENDERER_MESH_RUN_EXPRESSION, RENDERER_MESH_TILED_LAYER_EXPRESSION, RENDERER_MESH_TILED_RUN_EXPRESSION } from '../../src/shared/test-probe.ts';
-import { InferenceTraffic, IpcLog, SecretLedger, watchInferenceKey, TEST_HOOKS_ENV, TEST_HOOKS_GLOBAL, TEST_STORAGE_ENV, TEST_STORAGE_GRACE_ENV, TestClock, createTestHooks, installTestHooks, readTestOptions, secretMark, testHooksEnabled, type TestHookDeps, type TestHooks } from '../../src/main/test-hooks.ts';
+import { InferenceTraffic, IpcLog, SecretLedger, watchInferenceKey, TEST_CENTER_LAYOUT_ENV, TEST_HOOKS_ENV, TEST_HOOKS_GLOBAL, TEST_STORAGE_ENV, TEST_STORAGE_GRACE_ENV, TestClock, createTestHooks, installTestHooks, readTestOptions, secretMark, testHooksEnabled, type TestHookDeps, type TestHooks } from '../../src/main/test-hooks.ts';
 import { TOKENS_FILE } from '../../src/main/token-store.ts';
 import { health, translate } from '../../src/main/ai/inference-client.ts';
 import { inferenceRoot, sidecarCommand } from '../../src/main/ai/inference-paths.ts';
@@ -65,7 +65,7 @@ describe('testHooksEnabled', () => {
 
 describe('readTestOptions', () => {
   it('環境変数を読む', () => {
-    const none = { cacheGbBytes: null, storage: null, storageGraceMs: null, inferenceCommand: null, inferenceBundle: null };
+    const none = { cacheGbBytes: null, storage: null, storageGraceMs: null, inferenceCommand: null, inferenceBundle: null, centerLayout: null };
     expect(readTestOptions({})).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false, ...none });
     expect(readTestOptions({ [USER_DATA]: '', [NO_ENCRYPTION]: '0', [LOOPBACK]: '0' })).toEqual({ userData: null, noEncryption: false, allowLoopbackHttp: false, ...none });
     expect(readTestOptions({ [USER_DATA]: '/d', [NO_ENCRYPTION]: '1', [LOOPBACK]: '1' })).toEqual({ userData: '/d', noEncryption: true, allowLoopbackHttp: true, ...none });
@@ -77,6 +77,17 @@ describe('readTestOptions', () => {
     // 同梱の配布物の置き場(詳細設計 §15.5.6)。
     expect(readTestOptions({ SITE_VANTAGE_TEST_INFERENCE_BUNDLE: '/b' }).inferenceBundle).toBe('/b');
     expect(readTestOptions({ SITE_VANTAGE_TEST_INFERENCE_BUNDLE: '' }).inferenceBundle).toBeNull();
+  });
+});
+
+describe('UT-6507 readTestOptions は SITE_VANTAGE_TEST_CENTER_LAYOUT が legacy か default のときだけ centerLayout に入れる', () => {
+  it('UT-6507 legacy・default・空・other は legacy・default・null・null', () => {
+    expect(TEST_CENTER_LAYOUT_ENV).toBe('SITE_VANTAGE_TEST_CENTER_LAYOUT');
+    expect(readTestOptions({ [TEST_CENTER_LAYOUT_ENV]: 'legacy' }).centerLayout).toBe('legacy');
+    expect(readTestOptions({ [TEST_CENTER_LAYOUT_ENV]: 'default' }).centerLayout).toBe('default');
+    expect(readTestOptions({ [TEST_CENTER_LAYOUT_ENV]: '' }).centerLayout).toBeNull();
+    expect(readTestOptions({ [TEST_CENTER_LAYOUT_ENV]: 'other' }).centerLayout).toBeNull();
+    expect(readTestOptions({}).centerLayout).toBeNull();
   });
 });
 

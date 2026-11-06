@@ -67,6 +67,16 @@ interface Candidate {
   readonly order: number;
 }
 
+/** カメラごとに 1 回だけ求める量。 */
+interface CameraEye {
+  readonly frustum: Frustum;
+  readonly eye: Vector3;
+  readonly ortho: boolean;
+  readonly scale: number;
+  /** 木ごとのデータセット座標のカメラの位置。 */
+  readonly localEyes: ReadonlyMap<LodTree, Vector3>;
+}
+
 const before = (a: Candidate, b: Candidate): boolean => a.priority > b.priority || (a.priority === b.priority && a.order < b.order);
 
 /** 重みの大きい順(同じ重みは入れた順)に取り出す二分ヒープ。 */
@@ -118,36 +128,51 @@ function affine12(m: Matrix4): AffineMatrix12 {
 }
 
 export class LodSelector {
-  /** 選んだノードと当たった proxy を重みの順に返す。crop はクロップの有向の箱(サイト座標。クロップ中でなければ省く)、ceiling は天井の高さ(除いていなければ省く)、limits は段の上限と最小ノードサイズ。 */
-  select(view: LodCamera, trees: readonly LodTree[], budget: number, crop: OrientedBox | null = null, ceiling: number | null = null, limits: LodLimits = LOD_LIMITS_DEFAULT): LodResult {
-    const { camera, height } = view;
-    camera.updateMatrixWorld();
-    const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const eye = camera.getWorldPosition(new Vector3());
-    const ortho = camera instanceof OrthographicCamera;
-    // 投影の倍率: 透視は H / 2 / tan(θ / 2)(距離で割る)、平行投影は 1 m の px(画面の高さ ÷ 見える高さ)。
-    const scale = ortho ? height / ((camera.top - camera.bottom) / camera.zoom) : height / 2 / Math.tan(((camera as PerspectiveCamera).fov * Math.PI) / 360);
+  /**
+   * 選んだノードと当たった proxy を重みの順に返す。view は 1 つのカメラか複数のカメラの並び(複数なら和で選ぶ。重みと画面上の半径は最大、視野はどれかで真。詳細設計 §58.10)。
+   * crop はクロップの有向の箱(サイト座標。クロップ中でなければ省く)、ceiling は天井の高さ(除いていなければ省く)、limits は段の上限と最小ノードサイズ(範囲は透視のカメラごとに当てる)。
+   */
+  select(view: LodCamera | readonly LodCamera[], trees: readonly LodTree[], budget: number, crop: OrientedBox | null = null, ceiling: number | null = null, limits: LodLimits = LOD_LIMITS_DEFAULT): LodResult {
+    const views: readonly LodCamera[] = Array.isArray(view) ? view : [view as LodCamera];
+    // カメラごとの視野・位置・投影の倍率・データセット座標の位置は 1 回だけ求め、ノードごとには three のオブジェクトを作らない(上限が大きいと候補が多いため)。
+    const eyes: CameraEye[] = views.map(({ camera, height }) => {
+      camera.updateMatrixWorld();
+      const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      const eye = camera.getWorldPosition(new Vector3());
+      const ortho = camera instanceof OrthographicCamera;
+      // 投影の倍率: 透視は H / 2 / tan(θ / 2)(距離で割る)、平行投影は 1 m の px(画面の高さ ÷ 見える高さ)。
+      const scale = ortho ? height / ((camera.top - camera.bottom) / camera.zoom) : height / 2 / Math.tan(((camera as PerspectiveCamera).fov * Math.PI) / 360);
+      const localEyes = new Map<LodTree, Vector3>();
+      for (const tree of trees) localEyes.set(tree, eye.clone().applyMatrix4(tree.matrix.clone().invert()));
+      return { frustum, eye, ortho, scale, localEyes };
+    });
 
     let order = 0;
-    // データセット座標のカメラの位置は木ごとに 1 回だけ求め、ノードごとには three のオブジェクトを作らない(上限が大きいと候補が多いため)。
-    const localEyes = new Map<LodTree, Vector3>();
-    for (const tree of trees) localEyes.set(tree, eye.clone().applyMatrix4(tree.matrix.clone().invert()));
     const matrices = new Map<LodTree, AffineMatrix12>();
     if (crop !== null || ceiling !== null) for (const tree of trees) matrices.set(tree, affine12(tree.matrix));
     const sphere = new Sphere();
     const evaluate = (tree: LodTree, name: string, box: PlainBox): Candidate => {
-      const local = localEyes.get(tree)!;
       const [x0, y0, z0] = box.min;
       const [x1, y1, z1] = box.max;
       const radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2;
       sphere.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).applyMatrix4(tree.matrix);
       sphere.radius = radius;
-      const d = Math.max(sphere.center.distanceTo(eye), 1e-9);
-      const inside = !ortho && local.x >= x0 && local.x <= x1 && local.y >= y0 && local.y <= y1 && local.z >= z0 && local.z <= z1;
-      const pixels = inside ? Infinity : ortho ? radius * scale : (radius / d) * scale;
-      const priority = inside ? Infinity : ortho ? pixels : pixels + 1 / d;
-      const inRange = ortho || limits.maxDistance === undefined || d - radius <= limits.maxDistance;
-      return { tree, name, box, priority, pixels, inFrustum: inside || (inRange && frustum.intersectsSphere(sphere)), order: order++ };
+      // カメラが無ければどれにも見えない(選ばない)。
+      let priority = -Infinity;
+      let pixels = -Infinity;
+      let inFrustum = false;
+      for (const e of eyes) {
+        const local = e.localEyes.get(tree)!;
+        const d = Math.max(sphere.center.distanceTo(e.eye), 1e-9);
+        const inside = !e.ortho && local.x >= x0 && local.x <= x1 && local.y >= y0 && local.y <= y1 && local.z >= z0 && local.z <= z1;
+        const px = inside ? Infinity : e.ortho ? radius * e.scale : (radius / d) * e.scale;
+        const pr = inside ? Infinity : e.ortho ? px : px + 1 / d;
+        const inRange = e.ortho || limits.maxDistance === undefined || d - radius <= limits.maxDistance;
+        if (px > pixels) pixels = px;
+        if (pr > priority) priority = pr;
+        if (!inFrustum) inFrustum = inside || (inRange && e.frustum.intersectsSphere(sphere));
+      }
+      return { tree, name, box, priority, pixels, inFrustum, order: order++ };
     };
 
     const heap = new CandidateHeap();

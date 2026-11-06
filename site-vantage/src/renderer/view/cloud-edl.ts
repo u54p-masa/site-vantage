@@ -197,8 +197,11 @@ export class CloudEdlPass {
     return this.#target;
   }
 
-  /** output は描く先(既定の null は画面。ロケーションマーカーの遮蔽の合成は描画先へ描かせる。詳細設計 §21.4.16)。 */
-  render(renderer: EdlPassRenderer, scene: Scene, camera: PerspectiveCamera | OrthographicCamera, output: WebGLRenderTarget | null = null): void {
+  /**
+   * output は描く先(既定の null は画面。ロケーションマーカーの遮蔽の合成は描画先へ描かせる。詳細設計 §21.4.16)。
+   * size は描く大きさ(device px。副ペインは canvas の左下の一部へ描く。省けば描画バッファの大きさ。詳細設計 §58.7)。
+   */
+  render(renderer: EdlPassRenderer, scene: Scene, camera: PerspectiveCamera | OrthographicCamera, output: WebGLRenderTarget | null = null, size?: { readonly width: number; readonly height: number }): void {
     const edl = this.#edl;
     if (edl === null || !edl.visible || edl.parent !== scene) {
       if (output !== null) renderer.setRenderTarget(output);
@@ -206,9 +209,9 @@ export class CloudEdlPass {
       if (output !== null) renderer.setRenderTarget(null);
       return;
     }
-    const size = renderer.getDrawingBufferSize(this.#size);
-    const width = Math.max(1, Math.floor(size.x));
-    const height = Math.max(1, Math.floor(size.y));
+    const drawn = size === undefined ? renderer.getDrawingBufferSize(this.#size) : this.#size.set(size.width, size.height);
+    const width = Math.max(1, Math.floor(drawn.x));
+    const height = Math.max(1, Math.floor(drawn.y));
     if (needsTarget(this.#target, width, height)) {
       this.#release();
       this.#target = this.#factory(width, height);
