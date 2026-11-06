@@ -42,7 +42,7 @@ import { Viewport } from './viewport.ts';
       }
       <sv-right-toolbar data-testid="right-toolbar" />
     </div>
-    <!-- 3D モデルの操作パネルを切り離した窓(機能設計 §62.5)。右パネルの区画に依らず残す -->
+    <!-- 3D モデルの操作パネルを切り離した窓(機能設計 §64.5)。右パネルの区画に依らず残す -->
     <sv-model3d-floating />
     <sv-instance-add-dialog />
     <sv-confirm-dialog />

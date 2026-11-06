@@ -67,7 +67,7 @@ function readMapPanel(v: unknown): MapPanelSettings {
   };
 }
 
-/** 3D モデルの操作パネルの姿と窓の位置(詳細設計 §62.2)。姿は 2 択に厳密に一致するときだけ、位置は範囲の中の数のときだけ採る。 */
+/** 3D モデルの操作パネルの姿と窓の位置(詳細設計 §64.2)。姿は 2 択に厳密に一致するときだけ、位置は範囲の中の数のときだけ採る。 */
 export function readModel3dPanel(v: unknown): Model3dPanelSettings {
   const d = DEFAULT_SETTINGS.panels.model3d;
   const o = isRecord(v) ? v : {};

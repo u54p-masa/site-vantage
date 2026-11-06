@@ -42,13 +42,13 @@ flow: design-first
 ## 4. 記録
 
 - 試験仕様の順序(`flow`): design-first。
-- 番号の帯: 章 §62(要件 §3.62〜§6.62・機能設計 §62・詳細設計 §62)、REQ-990〜REQ-993、AC-1410〜AC-1413、UT-6850〜UT-6853(帯は UT-6899 まで)、FT-4310(帯は FT-4319 まで)。
-- 文書: `requirements/model3d-floating.md`・`functional-design/model3d-floating.md`・`detailed-design/model3d-floating.md`・`ui/model3d-floating.drawio`/`.png`・`test-unit/model3d-floating.yml`・`test-functional/model3d-floating.yml`。機能設計 §13.10.2 の「2 つの姿は持たない」を「§62 で持つ」へ改め、詳細設計 §14.14.3 のアイコンの表に `undock`・`dock` を足した。
+- 番号の帯: 章 §64(要件 §3.64〜§6.64・機能設計 §64・詳細設計 §64)、REQ-1020〜REQ-1023、AC-1440〜AC-1443、UT-6950〜UT-6953(帯は UT-6999 まで)、FT-4600(帯は FT-4609 まで)。
+- 文書: `requirements/model3d-floating.md`・`functional-design/model3d-floating.md`・`detailed-design/model3d-floating.md`・`ui/model3d-floating.drawio`/`.png`・`test-unit/model3d-floating.yml`・`test-functional/model3d-floating.yml`。機能設計 §13.10.2 の「2 つの姿は持たない」を「§64 で持つ」へ改め、詳細設計 §14.14.3 のアイコンの表に `undock`・`dock` を足した。
 - 決定(推奨案で進めた):
   - 姿と位置は mmview2 の localStorage ではなく表示設定 `panels.model3d: { dock: 'embed' | 'float', x, y }` に持つ(他のパネルの設定と同じ置き場)。既定は `embed`(今の振る舞いのまま。mmview2 の既定 `float` とは違う)。
   - 区画と窓が同じ「宿の中身」部品 `sv-model3d-ops-host`(操作パネル・競合の下書き・干渉チェックの枠)を置く。窓はアプリの外枠(`app-shell.ts`)に 1 つ置き、右パネルの区画の切り替え・開閉に依らず残る。`viewport.ts` は触らず、中央パネルの箱は `sv-viewport` 要素の矩形を読む。
   - 窓を出す条件はモデルを選んでいてサイトを開いていること(操作パネルを出す条件と同じ)。窓の中の操作パネルには「切り離す」を出さず、窓の見出しの「戻す」が代わる。閉じるは置かない。
   - 挟む規則は横は窓の幅、縦は見出し(30 px)までを中央パネルの中に残す。幅は 340 px 固定、高さは中身に合わせ中央パネルの高さ − 16 px まで。mmview2 の埋め込み側の高さの分割ハンドルは写さない。
   - 既存の単体試験の期待値(UT-130 の設定の既定・`parseSettingsPatch` の既定値・UT-1572 のアイコンの名前)に `panels.model3d` とアイコン 2 つを足した。
-- 結果: 単体 UT-6850〜UT-6853 合格(関係する 31 ファイル 331 件 合格)。E2E `e2e/model3d-floating.spec.ts` 1 本 合格(1.0 分)。
+- 結果: 単体 UT-6950〜UT-6953 合格(関係する 31 ファイル 331 件 合格)。E2E `e2e/model3d-floating.spec.ts` 1 本 合格(1.0 分)。
 - 要確認: (1) 既定の姿を mmview2 と同じ `float` にするか(推奨は今の振る舞いを変えない `embed`)。(2) 窓の幅と大きさの変更(推奨は実物を見てから)。

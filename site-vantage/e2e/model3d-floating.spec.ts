@@ -1,4 +1,4 @@
-// 3D モデルの操作パネルの切り離しの正常系(機能試験 FT-4310、機能設計 §62)。偽 IVION の Alpha 現場に立方体を原点に置き、操作パネルを浮かせる。
+// 3D モデルの操作パネルの切り離しの正常系(機能試験 FT-4600、機能設計 §64)。偽 IVION の Alpha 現場に立方体を原点に置き、操作パネルを浮かせる。
 import { type Locator, expect, test } from '@playwright/test';
 import { RENDERER_MODEL3D_EXPRESSION, type Model3dProbe } from '../src/shared/test-probe.ts';
 import { FakeIvion } from './fake-ivion/server.ts';

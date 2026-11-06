@@ -93,7 +93,7 @@ export interface MapPanelSettings {
   readonly height: number;
 }
 
-/** 3D モデルの操作パネルの姿(詳細設計 §62.2。mmview2 の PanelDock と同じ 2 択)。 */
+/** 3D モデルの操作パネルの姿(詳細設計 §64.2。mmview2 の PanelDock と同じ 2 択)。 */
 export type Model3dPanelDock = 'embed' | 'float';
 
 /** 3D モデルの操作パネルの姿と、浮いた窓の位置(中央パネルの左上からの CSS の px)。 */
@@ -250,7 +250,7 @@ export const SETTINGS_LIMITS = {
   leftPanel: { min: 220, max: 480, default: 280 },
   rightPanel: { min: 280, max: 560, default: 360 },
   mapPanel: { min: 120, max: 2000, default: 320 },
-  /** 3D モデルの操作パネルの浮いた窓の位置(詳細設計 §62.2)。 */
+  /** 3D モデルの操作パネルの浮いた窓の位置(詳細設計 §64.2)。 */
   model3dPanel: { min: 0, max: 20000 },
   pointBudget: { options: [2_000_000, 4_000_000, 8_000_000, 16_000_000, 24_000_000, 40_000_000, 60_000_000, 100_000_000], default: 8_000_000 },
   pointSize: { min: 1, max: 5, default: 2 },

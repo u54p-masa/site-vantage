@@ -116,7 +116,7 @@ const SORT_ICONS = { default: 'sortDefault', asc: 'sortAsc', desc: 'sortDesc' } 
     </div>
     @if (scene.selected()) {
       <div class="ops">
-        <!-- 宿の切り替え(機能設計 §62.2): 埋め込みなら宿の中身、切り離しているなら「切り離し中」の行と「戻す」 -->
+        <!-- 宿の切り替え(機能設計 §64.2): 埋め込みなら宿の中身、切り離しているなら「切り離し中」の行と「戻す」 -->
         @if (floating()) {
           <div class="floating-note" data-testid="model3d-floating-note">
             <span>{{ i18n.t('model3d.dock.note') }}</span>
@@ -190,7 +190,7 @@ export class Model3dPanel {
   readonly #settings = inject(SettingsService);
   /** 同時変形の設定(行の参照アイテムの印。詳細設計 §14.8.7)。 */
   protected readonly simultaneous = computed(() => this.#settings.settings().model3d.simultaneous);
-  /** 操作パネルを切り離しているか(機能設計 §62.2)。 */
+  /** 操作パネルを切り離しているか(機能設計 §64.2)。 */
   protected readonly floating = computed(() => this.#settings.settings().panels.model3d.dock === 'float');
   readonly #ui = inject(Model3dUiState);
   readonly #confirm = inject(ConfirmRequests);
@@ -300,7 +300,7 @@ export class Model3dPanel {
     if (ok && targets.length > 0) await this.catalog.remove(targets.map((r) => r.id));
   }
 
-  /** 切り離した操作パネルを区画へ戻す(機能設計 §62.4)。 */
+  /** 切り離した操作パネルを区画へ戻す(機能設計 §64.4)。 */
   protected dock(): void {
     void this.#settings.patch({ panels: { model3d: { dock: 'embed' } } });
   }

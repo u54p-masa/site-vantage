@@ -1,4 +1,4 @@
-// 3D モデルの操作パネルを切り離した浮いた窓(詳細設計 §62.5、機能設計 §62.5)。アプリの外枠に 1 つ置き、右パネルの区画の切り替えに依らず残る。
+// 3D モデルの操作パネルを切り離した浮いた窓(詳細設計 §64.5、機能設計 §64.5)。アプリの外枠に 1 つ置き、右パネルの区画の切り替えに依らず残る。
 // 位置は中央パネル(sv-viewport)の左上からの px で、描くたびに中央パネルの中へ挟む。見出しのドラッグで動かし、離したときに 1 回だけ保存する。
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FLOAT_WIDTH_PX, clampFloat, dragFloat, floatMaxHeight, type FloatPos } from '../../model3d-dock/floating-layout.ts';
@@ -67,7 +67,7 @@ export class Model3dFloating {
   protected readonly area = signal<Area>({ left: 0, top: 0, width: 0, height: 0 });
   readonly #drag = signal<FloatPos | null>(null);
 
-  /** 窓を出す: 切り離していて、モデルを選んでいて、サイトを開いている(機能設計 §62.2)。 */
+  /** 窓を出す: 切り離していて、モデルを選んでいて、サイトを開いている(機能設計 §64.2)。 */
   protected readonly shown = computed(() => this.#settings.settings().panels.model3d.dock === 'float' && this.#scene.selected() !== null && this.#site.openHandle() !== null);
   protected readonly pos = computed<FloatPos>(() => {
     const d = this.#drag();

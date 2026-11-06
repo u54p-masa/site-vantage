@@ -1,4 +1,4 @@
-// 3D モデルの操作パネルの宿の中身(詳細設計 §62.4、機能設計 §62.1)。区画と浮いた窓の両方が置き、同じ部品・同じ状態を描く(mmview2 の「宿が 2 つの姿を持つ」)。
+// 3D モデルの操作パネルの宿の中身(詳細設計 §64.4、機能設計 §64.1)。区画と浮いた窓の両方が置き、同じ部品・同じ状態を描く(mmview2 の「宿が 2 つの姿を持つ」)。
 // 選んでいる行が競合の下書きならその窓、そうでなければ操作パネルと干渉チェックの枠(機能設計 §61.4)。
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { Model3dSceneService } from '../../services/model3d-scene.service.ts';

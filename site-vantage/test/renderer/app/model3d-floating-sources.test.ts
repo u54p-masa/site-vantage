@@ -1,4 +1,4 @@
-// 操作パネルの切り離しの部品の原文と辞書(詳細設計 §62.4・§62.5。単体試験仕様 test-unit/model3d-floating.yml)。
+// 操作パネルの切り離しの部品の原文と辞書(詳細設計 §64.4・§64.5。単体試験仕様 test-unit/model3d-floating.yml)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 const ROOT = join(process.cwd(), 'src', 'renderer');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 
-describe('UT-6853 区画と窓が同じ宿の中身を置き、切り離す・戻すで姿を保存し、窓は外枠に 1 つある', () => {
+describe('UT-6953 区画と窓が同じ宿の中身を置き、切り離す・戻すで姿を保存し、窓は外枠に 1 つある', () => {
   it('原文', () => {
     const ops = read('app/model3d/model3d-ops-panel.ts');
     expect(ops).toMatch(/@if \(!floating\(\)\) \{\s*<button[^>]*data-testid="model3d-panel-float"/);

@@ -17,7 +17,7 @@ describe('UT-6814 干渉チェックの枠の原文・辞書・要約', () => {
       expect(src, id).toContain(`data-testid="${id}"`);
     expect(src).toContain('[attr.data-hits]="r.hits"');
     expect(src).toContain('[attr.data-drawn]="svc.drawn()"');
-    // 枠は宿の中身で操作パネルの後に置く(区画と浮いた窓の両方。詳細設計 §62.4)。
+    // 枠は宿の中身で操作パネルの後に置く(区画と浮いた窓の両方。詳細設計 §64.4)。
     const host = read('app/model3d/model3d-ops-host.ts');
     const ops = host.indexOf('<sv-model3d-ops-panel [row]="s" [floating]="floating()" />');
     expect(ops).toBeGreaterThan(0);

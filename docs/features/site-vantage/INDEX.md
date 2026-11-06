@@ -298,15 +298,15 @@
 | | 　14.13. 既知の制約 (L356) | 1.3KB | 計測との共有: pick.ts・CloudView.drawnNodes・持ち手の口は計測と共有する… |
 | [detailed-design/model3d-3.md](detailed-design/model3d-3.md) | (全体) | 22.8KB | 機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。 |
 | | 　14.14. mmview2 の見た目と振る舞いの写し (L3) | 22.5KB |  |
-| [detailed-design/model3d-floating.md](detailed-design/model3d-floating.md) | (全体) | 6.3KB | 機能設計は functional-design.md §62。移植元は mmview2 の righ… |
-| | 62. 3D モデルの操作パネルの切り離し (L3) | 0.3KB |  |
-| | 　62.1. ファイル構成 (L7) | 1.5KB | ファイル | 区分 | 中身 | |
-| | 　62.2. 設定 (L24) | 1.1KB | export type Model3dPanelDock = 'embed' | 'float'; |
-| | 　62.3. `floating-layout.ts` (L42) | 0.5KB | 名前 | 中身 | |
-| | 　62.4. 宿と区画 (L53) | 0.7KB | Model3dOpsHost(sv-model3d-ops-host、入力 floating: bo… |
-| | 　62.5. 窓(`model3d-floating.ts`) (L59) | 1.1KB | 部品 sv-model3d-floating。出す条件は settings().panels.mod… |
-| | 　62.6. 対応関係 (L68) | 0.2KB | 機能設計 | 詳細設計 | |
-| | 　62.7. 単体試験の分け方 (L77) | 0.4KB | floating-layout.ts: 値を直接渡す(test/renderer/model3d-d… |
+| [detailed-design/model3d-floating.md](detailed-design/model3d-floating.md) | (全体) | 6.3KB | 機能設計は functional-design.md §64。移植元は mmview2 の righ… |
+| | 64. 3D モデルの操作パネルの切り離し (L3) | 0.3KB |  |
+| | 　64.1. ファイル構成 (L7) | 1.5KB | ファイル | 区分 | 中身 | |
+| | 　64.2. 設定 (L24) | 1.1KB | export type Model3dPanelDock = 'embed' | 'float'; |
+| | 　64.3. `floating-layout.ts` (L42) | 0.5KB | 名前 | 中身 | |
+| | 　64.4. 宿と区画 (L53) | 0.7KB | Model3dOpsHost(sv-model3d-ops-host、入力 floating: bo… |
+| | 　64.5. 窓(`model3d-floating.ts`) (L59) | 1.1KB | 部品 sv-model3d-floating。出す条件は settings().panels.mod… |
+| | 　64.6. 対応関係 (L68) | 0.2KB | 機能設計 | 詳細設計 | |
+| | 　64.7. 単体試験の分け方 (L77) | 0.4KB | floating-layout.ts: 値を直接渡す(test/renderer/model3d-d… |
 | [detailed-design/model3d.md](detailed-design/model3d.md) | (全体) | 35.2KB | 上位は機能設計 §13(functional-design/model3d.md〜model3d-3… |
 | | 14. 3D モデルの配置とライブラリ (L3) | 0.3KB |  |
 | | 　14.1. ファイルの構成 (L7) | 8.8KB | ファイル | 責務 | |
@@ -791,16 +791,16 @@
 | | 　13.26. 既知の制約 (L337) | 2.5KB | 強制で閉じるときの未保存: トークンの更新を拒否されて未ログインへ戻るときは確認を出せず、未保存の変… |
 | [functional-design/model3d-4.md](functional-design/model3d-4.md) | (全体) | 19.1KB | REQ-880(2026-11-05 ユーザー指示「3D モデルの機能は mmview2 を忠実にク… |
 | | 　13.27. mmview2 の見た目と振る舞いの写し (L3) | 18.7KB |  |
-| [functional-design/model3d-floating.md](functional-design/model3d-floating.md) | (全体) | 5.3KB | 要件 §3.62(REQ-990〜REQ-993)を実現する。詳細設計は detailed-desi… |
-| | 62. 3D モデルの操作パネルの切り離し (L3) | 0.5KB |  |
-| | 　62.1. 方式の選択 (L7) | 1.3KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
-| | 　62.2. 状態 (L16) | 0.5KB | 姿は embed(既定)と float。窓の位置 x・y は中央パネルの左上からの px(既定 16… |
-| | 　62.3. UI イメージ (L22) | 0.2KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
-| | 　62.4. ボタン (L28) | 0.7KB | ボタン(テスト ID) | 置き場 | 名前(ja / en) | 押すと | |
-| | 　62.5. 窓 (L39) | 1.0KB | 見出し(model3d-floating-head): 題「3D モデルの操作」と「戻す」。見出しの… |
-| | 　62.6. 他の機能との関係 (L46) | 0.3KB | 3D 表示の入力: 窓の上の押下・ホイールは 3D 表示へ渡さない。 |
-| | 　62.7. 対応関係 (L52) | 0.2KB | 要件 | 機能設計 | |
-| | 　62.8. 既知の制約 (L61) | 0.2KB | 窓の大きさは変えられない。 |
+| [functional-design/model3d-floating.md](functional-design/model3d-floating.md) | (全体) | 5.3KB | 要件 §3.64(REQ-1020〜REQ-1023)を実現する。詳細設計は detailed-de… |
+| | 64. 3D モデルの操作パネルの切り離し (L3) | 0.5KB |  |
+| | 　64.1. 方式の選択 (L7) | 1.3KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
+| | 　64.2. 状態 (L16) | 0.5KB | 姿は embed(既定)と float。窓の位置 x・y は中央パネルの左上からの px(既定 16… |
+| | 　64.3. UI イメージ (L22) | 0.2KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
+| | 　64.4. ボタン (L28) | 0.7KB | ボタン(テスト ID) | 置き場 | 名前(ja / en) | 押すと | |
+| | 　64.5. 窓 (L39) | 1.0KB | 見出し(model3d-floating-head): 題「3D モデルの操作」と「戻す」。見出しの… |
+| | 　64.6. 他の機能との関係 (L46) | 0.3KB | 3D 表示の入力: 窓の上の押下・ホイールは 3D 表示へ渡さない。 |
+| | 　64.7. 対応関係 (L52) | 0.2KB | 要件 | 機能設計 | |
+| | 　64.8. 既知の制約 (L61) | 0.2KB | 窓の大きさは変えられない。 |
 | [functional-design/model3d.md](functional-design/model3d.md) | (全体) | 35.7KB | サイトの点群に CAD ファイルの 3D モデルを重ねて置き、変形して保存し、よく使うモデルをライブ… |
 | | 13. 3D モデルの配置とライブラリ (L3) | 0.6KB |  |
 | | 　13.1. 方式の選択 (L7) | 2.9KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
@@ -1073,10 +1073,10 @@
 | | 　7.12. 受入基準 (L138) | 16.1KB | ID | 受入基準 | 対応する総合試験(test-system.yml のケースID) | |
 | | 　7.13. 制約・前提 (L209) | 2.5KB | 形式別の読み込みは mmview2 と同じライブラリ(three.js のローダ、web-ifc、o… |
 | [requirements/model3d-floating.md](requirements/model3d-floating.md) | (全体) | 4.4KB | 利用者は、右パネルの「3D モデル」の区画の下に出している操作パネル(§7・§3.61 の干渉チェッ… |
-| | 　3.62. 3D モデルの操作パネルの切り離し (L3) | 2.3KB |  |
-| | 　4.62. 3D モデルの操作パネルの切り離しの非機能要件 (L29) | 0.3KB | 切り離す・戻すは次の描画で姿が替わること。ドラッグは押している間ずっと窓が追い、位置の保存は離したと… |
-| | 　5.62. 3D モデルの操作パネルの切り離しの受入基準 (L34) | 0.8KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.62. 3D モデルの操作パネルの切り離しの制約・前提 (L43) | 0.5KB | mmview2 の埋め込み側の高さの分割ハンドル(一覧と埋め込みの境のドラッグ)は写さない。Site… |
+| | 　3.64. 3D モデルの操作パネルの切り離し (L3) | 2.3KB |  |
+| | 　4.64. 3D モデルの操作パネルの切り離しの非機能要件 (L29) | 0.3KB | 切り離す・戻すは次の描画で姿が替わること。ドラッグは押している間ずっと窓が追い、位置の保存は離したと… |
+| | 　5.64. 3D モデルの操作パネルの切り離しの受入基準 (L34) | 0.8KB | ID | 基準 | 対応する総合試験 | |
+| | 　6.64. 3D モデルの操作パネルの切り離しの制約・前提 (L43) | 0.5KB | mmview2 の埋め込み側の高さの分割ハンドル(一覧と埋め込みの境のドラッグ)は写さない。Site… |
 | [requirements/model3d.md](requirements/model3d.md) | (全体) | 24.9KB | 利用者は、サイトの点群に搬入予定の機器などの 3D モデル(CAD ファイル)を重ねて置き、位置・向… |
 | | 7. 3D モデルの配置とライブラリ (L3) | 0.0KB |  |
 | | 　7.1. 目的とスコープ (L5) | 1.5KB |  |
@@ -1249,7 +1249,7 @@
 | [test-functional/mesh.yml](test-functional/mesh.yml) | 定義 | 21 | FT-1100 〜 FT-1145 |
 | [test-functional/model-collision.yml](test-functional/model-collision.yml) | 定義 | 3 | FT-4300 〜 FT-4302 |
 | [test-functional/model3d-clone.yml](test-functional/model3d-clone.yml) | 定義 | 5 | FT-3500 〜 FT-3504 |
-| [test-functional/model3d-floating.yml](test-functional/model3d-floating.yml) | 定義 | 1 | FT-4310 〜 FT-4310 |
+| [test-functional/model3d-floating.yml](test-functional/model3d-floating.yml) | 定義 | 1 | FT-4600 〜 FT-4600 |
 | [test-functional/package-linux.yml](test-functional/package-linux.yml) | 定義 | 5 | FT-1980 〜 FT-1984 |
 | [test-functional/pano-fast.yml](test-functional/pano-fast.yml) | 定義 | 4 | FT-2800 〜 FT-2803 |
 | [test-functional/pano-map.yml](test-functional/pano-map.yml) | 定義 | 15 | FT-1500 〜 FT-1514 |
@@ -1342,7 +1342,7 @@
 | [test-unit/mesh-tiled-view.yml](test-unit/mesh-tiled-view.yml) | 定義 | 33 | UT-2520 〜 UT-W1343 |
 | [test-unit/model-collision.yml](test-unit/model-collision.yml) | 定義 | 15 | UT-6800 〜 UT-6814 |
 | [test-unit/model3d-contract.yml](test-unit/model3d-contract.yml) | 定義 | 30 | UT-1200 〜 UT-W802 |
-| [test-unit/model3d-floating.yml](test-unit/model3d-floating.yml) | 定義 | 4 | UT-6850 〜 UT-6853 |
+| [test-unit/model3d-floating.yml](test-unit/model3d-floating.yml) | 定義 | 4 | UT-6950 〜 UT-6953 |
 | [test-unit/model3d-input.yml](test-unit/model3d-input.yml) | 定義 | 31 | UT-1470 〜 UT-1534 |
 | [test-unit/model3d-ipc.yml](test-unit/model3d-ipc.yml) | 定義 | 30 | UT-1300 〜 UT-1530 |
 | [test-unit/model3d-loader.yml](test-unit/model3d-loader.yml) | 定義 | 19 | UT-1430 〜 UT-W861 |
