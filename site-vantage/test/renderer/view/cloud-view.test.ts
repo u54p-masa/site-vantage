@@ -1274,3 +1274,62 @@ describe('UT-6516 CloudView.updateViews は複数のカメラで選び直し、u
     expect(select.mock.lastCall![5]).toMatchObject({ maxDistance: 30 });
   });
 });
+
+describe('UT-6524 CloudView.pushCrop・popCrop は描く間だけ uCrop と uCropMatrix を替え、選び直しの箱は替えない(§58.15)', () => {
+  it('UT-6524 箱 A のノードで pushCrop(B)・popCrop、pushCrop(null)・popCrop、同じ参照は何もしない', async () => {
+    const cloud = rows(2);
+    const select = vi.fn<LodSelector['select']>(() => ({ selected: cloud.map((c) => ({ dataset: 0, name: c.name, points: 10, priority: 1 })), proxies: [] }));
+    const h = harness({ nodes: cloud, proxies: [] }, { select });
+    h.update();
+    for (const n of h.nodes.splice(0)) n.resolve(ok(decoded(10)));
+    await flush();
+    h.view.flushUploads();
+    const pointsOf = (name: string) => h.view.root.getObjectByName(`0/${name}`) as Points<BufferGeometry, ShaderMaterial>;
+    const kOf = (name: string) => [...pointsOf(name).material.uniforms['uCropMatrix']!.value.elements];
+    const expectK = (box: CropBox) => {
+      for (const name of ['r', 'r0']) {
+        const k = cropNodeMatrix(box, IDENTITY, nodeBox(ROOT_BOX, name).min);
+        const want = [k[0], k[4], k[8], 0, k[1], k[5], k[9], 0, k[2], k[6], k[10], 0, k[3], k[7], k[11], 1];
+        const got = kOf(name);
+        want.forEach((v, i) => expect(got[i]).toBeCloseTo(v!, 12));
+      }
+    };
+    const A: CropBox = { center: [3, 4, 5], size: [2, 3, 4], yaw: 0.3 };
+    const B: CropBox = { center: [1, 1, 1], size: [1, 1, 1], yaw: -0.5 };
+    h.view.setCrop(A);
+    expectK(A);
+    h.view.pushCrop(B);
+    expect(h.view.sharedUniforms.uCrop.value).toBe(true);
+    expectK(B);
+    expect(h.view.crop).toBe(A);
+    // 選び直しの箱は A のまま
+    h.update();
+    expect(select.mock.lastCall![3]).toMatchObject({ center: A.center, half: [1, 1.5, 2] });
+    h.view.popCrop();
+    expect(h.view.sharedUniforms.uCrop.value).toBe(true);
+    expectK(A);
+    h.view.pushCrop(null);
+    expect(h.view.sharedUniforms.uCrop.value).toBe(false);
+    expect(h.view.crop).toBe(A);
+    h.view.popCrop();
+    expect(h.view.sharedUniforms.uCrop.value).toBe(true);
+    expectK(A);
+    // 同じ参照は書き直さない(pop も何もしない)
+    const before = pointsOf('r').material.uniforms['uCropMatrix']!.value;
+    const version = [...before.elements];
+    h.view.pushCrop(A);
+    h.view.popCrop();
+    expect(kOf('r')).toEqual(version);
+    // 余分な pop は何もしない
+    h.view.popCrop();
+    expect(h.view.sharedUniforms.uCrop.value).toBe(true);
+    // クロップしていない表示へ箱を当てて戻す
+    h.view.setCrop(null);
+    h.view.pushCrop(B);
+    expect(h.view.sharedUniforms.uCrop.value).toBe(true);
+    expectK(B);
+    h.view.popCrop();
+    expect(h.view.sharedUniforms.uCrop.value).toBe(false);
+    expect(h.view.crop).toBeNull();
+  });
+});

@@ -28,7 +28,7 @@ import { checkObjectConditions } from '../shared/bim-object-api.ts';
 import { readMeshSettings } from '../shared/mesh-api.ts';
 import { checkTiledConditions, readTiledSettings } from '../shared/mesh-tiled-api.ts';
 import { applyPlateSettingsPatch, readPlateSettings } from '../shared/plate-api.ts';
-import { applyCropPatch, readCropRows } from '../shared/crop.ts';
+import { applyCropPatch, applyPaneCropPatch, readCropRows, readPaneCropRows } from '../shared/crop.ts';
 import { DEFAULT_CENTER_LAYOUT, readCenterLayout } from '../shared/center-layout.ts';
 import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
 import { applyPoiFilterPatch, readPoiFilterRows } from '../shared/poi-filter.ts';
@@ -138,6 +138,8 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     cloudQuality: readCloudQuality(o['cloudQuality']),
     markerOcclusion: o['markerOcclusion'] === true,
     crops: readCropRows(o['crops'], instanceIds),
+    // 立面のペインだけの箱(詳細設計 §58.15)。前の版のファイルは持たないので空。
+    paneCrops: readPaneCropRows(o['paneCrops'], instanceIds),
     dollhouses: readDollhouseRows(o['dollhouses'], instanceIds),
     cacheLimits: readCacheLimits(o['cacheLimits']),
     measureDigits: readMeasureDigits(o['measureDigits']),
@@ -275,6 +277,7 @@ export class SettingsStore {
       cloudQuality: { ...cur.cloudQuality, ...patch.cloudQuality },
       markerOcclusion: patch.markerOcclusion ?? cur.markerOcclusion,
       crops: patch.crop === undefined ? cur.crops : applyCropPatch(cur.crops, patch.crop),
+      paneCrops: patch.paneCrop === undefined ? cur.paneCrops : applyPaneCropPatch(cur.paneCrops, patch.paneCrop),
       dollhouses: patch.dollhouse === undefined ? cur.dollhouses : applyDollhousePatch(cur.dollhouses, patch.dollhouse),
       cacheLimits: { ...cur.cacheLimits, ...patch.cacheLimits },
       measureDigits: patch.measureDigits ?? cur.measureDigits,
@@ -306,9 +309,9 @@ export class SettingsStore {
   setInstances(instances: readonly InstanceRecord[]): void {
     this.#instances = [...instances];
     const ids = new Set(instances.map((i) => i.id));
-    const { crops, dollhouses, poiFilters } = this.#settings;
-    if ([...crops, ...dollhouses, ...poiFilters].some((r) => !ids.has(r.instanceId)))
-      this.#settings = { ...this.#settings, crops: filterSiteRows(crops, ids), dollhouses: filterSiteRows(dollhouses, ids), poiFilters: filterSiteRows(poiFilters, ids) };
+    const { crops, paneCrops, dollhouses, poiFilters } = this.#settings;
+    if ([...crops, ...paneCrops, ...dollhouses, ...poiFilters].some((r) => !ids.has(r.instanceId)))
+      this.#settings = { ...this.#settings, crops: filterSiteRows(crops, ids), paneCrops: filterSiteRows(paneCrops, ids), dollhouses: filterSiteRows(dollhouses, ids), poiFilters: filterSiteRows(poiFilters, ids) };
     this.#save();
   }
 

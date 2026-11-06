@@ -11,6 +11,8 @@ export interface CropLayerState {
   readonly box: CropBox;
   readonly handles: readonly PlacedCropHandle[];
   readonly hover: CropHandle | null;
+  /** 辺の色(省けば黄の CROP_EDGE_COLOR。他のペインの箱を線だけで描くときは水色。詳細設計 §58.15)。 */
+  readonly edgeColor?: string;
   /** その奥行き(m)での画面の 1 px の長さ(m。取っ手を画面で一定の大きさにする)。 */
   metersPerPx(depth: number): number;
 }
@@ -50,7 +52,7 @@ export class CropLayer {
     const corners = cropCorners(state.box);
     const edgePoints: Vector3[] = [];
     for (const [a, b] of EDGES) edgePoints.push(rel(corners[a]!), rel(corners[b]!));
-    this.#add(new LineSegments(new BufferGeometry().setFromPoints(edgePoints), this.#lineMaterial(CROP_EDGE_COLOR)), 20);
+    this.#add(new LineSegments(new BufferGeometry().setFromPoints(edgePoints), this.#lineMaterial(state.edgeColor ?? CROP_EDGE_COLOR)), 20);
     for (const h of state.handles) {
       const color = cropHandleColor(h.handle, sameHandle(state.hover, h.handle));
       if (h.point !== undefined) {

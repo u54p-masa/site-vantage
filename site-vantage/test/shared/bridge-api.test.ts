@@ -172,6 +172,7 @@ describe('parseSettingsPatch', () => {
       cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 },
       markerOcclusion: false,
       crops: [],
+      paneCrops: [],
       dollhouses: [],
       cacheLimits: { cloud: 10, pano: 1 },
       measureDigits: { length: 3, area: 2, angle: 1 },
@@ -190,8 +191,8 @@ describe('parseSettingsPatch', () => {
       center: {
         split: true,
         ratio: 0.6,
-        top: { split: false, ratio: 0.5, left: { kind: 'view3d', facing: 'north' }, right: { kind: 'elevation', facing: 'east' } },
-        bottom: { split: true, ratio: 0.5, left: { kind: 'map', facing: 'north' }, right: { kind: 'elevation', facing: 'north' } },
+        top: { split: false, ratio: 0.5, left: { kind: 'view3d', facing: 'north', crop: 'linked' }, right: { kind: 'elevation', facing: 'east', crop: 'linked' } },
+        bottom: { split: true, ratio: 0.5, left: { kind: 'map', facing: 'north', crop: 'linked' }, right: { kind: 'elevation', facing: 'north', crop: 'linked' } },
       },
     });
   });

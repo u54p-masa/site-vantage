@@ -1,6 +1,7 @@
 // 点群のクロップの箱の保存と IPC の形(詳細設計 §10.2・§10.3)。箱・保存の行・書き込みの操作、その検証、行の列へ操作を当てる純関数。
 // main(settings-store.ts)と renderer(settings.service.ts)の両方が同じ関数で当てる。shared は Node も electron も import しない。
 import type { Vec3 } from './node-box.ts';
+import { PANE_SLOTS, type PaneSlot } from './center-layout.ts';
 import { MAX_SITE_ROWS, findSiteRow, putSiteRow, readSiteRows, removeSiteRow } from './site-rows.ts';
 
 /** クロップの箱(詳細設計 §10.2.1)。 */
@@ -79,4 +80,63 @@ export function readCropRows(v: unknown, instanceIds: ReadonlySet<string>): Crop
 /** その組の保存した箱(無ければ null)。 */
 export function findCrop(rows: readonly CropRow[], instanceId: string, siteId: number): CropBox | null {
   return findSiteRow(rows, instanceId, siteId)?.box ?? null;
+}
+
+/** 立面のペインだけの箱の保存の行(詳細設計 §58.15)。組は (instanceId, siteId, pane)。 */
+export interface PaneCropRow {
+  readonly instanceId: string;
+  readonly siteId: number;
+  readonly pane: PaneSlot;
+  readonly box: CropBox;
+}
+
+/** settings:update の paneCrop(box が null なら消す)。 */
+export interface PaneCropPatch {
+  readonly instanceId: string;
+  readonly siteId: number;
+  readonly pane: PaneSlot;
+  readonly box: CropBox | null;
+}
+
+const isPaneSlot = (v: unknown): v is PaneSlot => (PANE_SLOTS as readonly unknown[]).includes(v);
+// site-rows.ts は (instanceId, siteId) の組で見るので、位置まで含めた組の比べは自前で持つ
+const samePaneKey = (r: PaneCropRow, instanceId: string, siteId: number, pane: PaneSlot): boolean => r.instanceId === instanceId && r.siteId === siteId && r.pane === pane;
+const keepLastRows = <R>(rows: R[]): R[] => (rows.length > MAX_CROP_ROWS ? rows.slice(rows.length - MAX_CROP_ROWS) : rows);
+
+/** settings:update の paneCrop の形。位置が無い・知らない位置・形の違いは null。インスタンスが登録済みかは ipc.ts が確かめる。 */
+export function parsePaneCropPatch(v: unknown): PaneCropPatch | null {
+  if (!isRecord(v) || !hasOnly(v, ['instanceId', 'siteId', 'pane', 'box'])) return null;
+  const { instanceId, siteId, pane } = v;
+  if (typeof instanceId !== 'string' || instanceId === '' || !isSiteId(siteId) || !isPaneSlot(pane) || !('box' in v)) return null;
+  if (v['box'] === null) return { instanceId, siteId, pane, box: null };
+  const box = parseCropBox(v['box']);
+  return box === null ? null : { instanceId, siteId, pane, box };
+}
+
+/** 行の列へ 1 組の操作を当てる: 同じ組の行を除き、書くなら末尾へ足す。上限を超えたら先頭から捨てる。 */
+export function applyPaneCropPatch(rows: readonly PaneCropRow[], patch: PaneCropPatch): PaneCropRow[] {
+  const rest = rows.filter((r) => !samePaneKey(r, patch.instanceId, patch.siteId, patch.pane));
+  if (patch.box === null) return rest;
+  return keepLastRows([...rest, { instanceId: patch.instanceId, siteId: patch.siteId, pane: patch.pane, box: patch.box }]);
+}
+
+/** 読んだ値を確かめる: 形・範囲の合わない行・知らない位置・instances に無い行は捨て、同じ組は後ろを残し、後ろの 500 行を残す。配列でなければ空。 */
+export function readPaneCropRows(v: unknown, instanceIds: ReadonlySet<string>): PaneCropRow[] {
+  if (!Array.isArray(v)) return [];
+  let out: PaneCropRow[] = [];
+  for (const row of v) {
+    if (!isRecord(row)) continue;
+    const { instanceId, siteId, pane } = row;
+    if (typeof instanceId !== 'string' || !instanceIds.has(instanceId) || !isSiteId(siteId) || !isPaneSlot(pane)) continue;
+    const box = parseCropBox(row['box']);
+    if (box === null) continue;
+    out = out.filter((r) => !samePaneKey(r, instanceId, siteId, pane));
+    out.push({ instanceId, siteId, pane, box });
+  }
+  return keepLastRows(out);
+}
+
+/** その組の保存した箱(無ければ null)。 */
+export function findPaneCrop(rows: readonly PaneCropRow[], instanceId: string, siteId: number, pane: PaneSlot): CropBox | null {
+  return rows.find((r) => samePaneKey(r, instanceId, siteId, pane))?.box ?? null;
 }

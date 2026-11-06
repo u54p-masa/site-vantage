@@ -137,6 +137,9 @@ export class CloudView {
   /** クロップの箱とその有向の箱(クロップ中でなければ null)。サイトを替えても残す(サイトの箱は CropService が置き換える)。 */
   #crop: CropBox | null = null;
   #cropOriented: OrientedBox | null = null;
+  /** uCrop・uCropMatrix に今当てている箱(pushCrop の間はその箱、それ以外は #crop)と、pushCrop の前の箱の積み(詳細設計 §58.15)。 */
+  #cropApplied: CropBox | null = null;
+  readonly #cropStack: (CropBox | null)[] = [];
   /** 天井の高さ(除いていなければ null。ドールハウスの間だけ値を持つ)。 */
   #ceiling: number | null = null;
   /** 見せているノードの鍵の組と、その組の版(詳細設計 §13.5.2)。 */
@@ -301,6 +304,28 @@ export class CloudView {
   setCrop(box: CropBox | null): void {
     this.#crop = box;
     this.#cropOriented = box === null ? null : cropOriented(box);
+    // 一時の箱の積みは捨てる(後の popCrop は何もしない)
+    this.#cropStack.length = 0;
+    this.#applyCrop(box);
+  }
+
+  /** 描く間だけ切り取りの箱を替える(null は切り取らない。副ペインの描画。詳細設計 §58.15)。選び直しの箱(#cropOriented)と crop の getter は替えない。今と同じ参照なら書き直さない。 */
+  pushCrop(box: CropBox | null): void {
+    const prev = this.#cropApplied;
+    this.#cropStack.push(prev);
+    if (box !== prev) this.#applyCrop(box);
+  }
+
+  /** pushCrop の前の箱へ戻す(積みが空なら何もしない)。 */
+  popCrop(): void {
+    if (this.#cropStack.length === 0) return;
+    const prev = this.#cropStack.pop() ?? null;
+    if (prev !== this.#cropApplied) this.#applyCrop(prev);
+  }
+
+  /** 共有の uCrop と全ノードの行列を box に書き直す。 */
+  #applyCrop(box: CropBox | null): void {
+    this.#cropApplied = box;
     this.#uniforms.uCrop.value = box !== null;
     if (box === null) return;
     for (const n of this.#cache.values()) this.#writeCropMatrix(n.key, n.value);
@@ -332,9 +357,9 @@ export class CloudView {
     setCeilingPlane(points.material as ShaderMaterial, nodeCeilingPlane(tree.source.matrix, nodeBox(tree.rootBox, name).min, height));
   }
 
-  /** ノードの K を書く(クロップ中だけ)。 */
+  /** ノードの K を書く(クロップ中だけ。今当てている箱で書く)。 */
   #writeCropMatrix(k: string, points: Points): void {
-    const box = this.#crop;
+    const box = this.#cropApplied;
     if (box === null) return;
     const tree = this.#trees.get(datasetOf(k));
     if (tree === undefined) return;

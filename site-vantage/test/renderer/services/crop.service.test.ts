@@ -261,3 +261,59 @@ describe('UT-881 CropService の編集の入切はクロップ中だけ効き、
     expect(h.crop.edit()).toBe(true);
   });
 });
+
+describe('UT-6523 ペインだけの箱: follow で読み、setPaneBox は done のときだけ保存し、ensurePaneBox は無ければ置いて保存する(§58.15)', () => {
+  const paneCrops = (h: ReturnType<typeof harness>) => h.settingsUpdate.mock.calls.map((c) => c[0].paneCrop).filter((p) => p !== undefined);
+  it('UT-6523 a 保存済みの行を開いたサイトの分だけ読み、サイトを替える・閉じると替わる', () => {
+    const h = harness();
+    h.settings.settings.update((s) => ({ ...s, paneCrops: [{ instanceId: 'A', siteId: 1, pane: 'bottom-right', box: Y }, { instanceId: 'A', siteId: 2, pane: 'top-right', box: Z }] }));
+    expect(h.crop.paneBox('bottom-right')).toBeNull();
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    expect(h.crop.paneBox('bottom-right')).toEqual(Y);
+    expect(h.crop.paneBox('top-right')).toBeNull();
+    expect([...h.crop.paneBoxes().keys()]).toEqual(['bottom-right']);
+    h.crop.follow({ instanceId: 'A', siteId: 2 });
+    expect(h.crop.paneBox('bottom-right')).toBeNull();
+    expect(h.crop.paneBox('top-right')).toEqual(Z);
+    h.crop.follow(null);
+    expect(h.crop.paneBoxes().size).toBe(0);
+  });
+  it('UT-6523 b setPaneBox は done 偽で保存せず、真で paneCrop を 1 回保存する。サイトが無ければ何もしない', async () => {
+    const none = harness();
+    none.crop.setPaneBox('bottom-right', X, true);
+    expect(none.crop.paneBox('bottom-right')).toBeNull();
+    expect(none.settingsUpdate).not.toHaveBeenCalled();
+    const h = harness();
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    h.crop.setPaneBox('bottom-right', X, false);
+    expect(h.crop.paneBox('bottom-right')).toBe(X);
+    expect(h.settingsUpdate).not.toHaveBeenCalled();
+    h.crop.setPaneBox('bottom-right', Y, true);
+    expect(h.crop.paneBox('bottom-right')).toBe(Y);
+    expect(paneCrops(h)).toEqual([{ instanceId: 'A', siteId: 1, pane: 'bottom-right', box: Y }]);
+    await flush();
+    expect(h.settings.settings().paneCrops).toEqual([{ instanceId: 'A', siteId: 1, pane: 'bottom-right', box: Y }]);
+    // プライマリビューの箱は替えない
+    expect(h.crop.box()).toEqual(BOX_A1);
+  });
+  it('UT-6523 c ensurePaneBox はプライマリの箱か fallback の箱を置いて保存し、既にあれば何もしない', () => {
+    const h = harness();
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    const fallback = vi.fn(() => Z);
+    expect(h.crop.ensurePaneBox('bottom-right', fallback)).toEqual(BOX_A1);
+    expect(fallback).not.toHaveBeenCalled();
+    expect(paneCrops(h)).toEqual([{ instanceId: 'A', siteId: 1, pane: 'bottom-right', box: BOX_A1 }]);
+    expect(h.crop.ensurePaneBox('bottom-right', fallback)).toEqual(BOX_A1);
+    expect(paneCrops(h).length).toBe(1);
+    // プライマリの箱が無いサイトは fallback
+    h.crop.follow({ instanceId: 'A', siteId: 2 });
+    expect(h.crop.ensurePaneBox('top-right', fallback)).toBe(Z);
+    expect(fallback).toHaveBeenCalledOnce();
+    expect(h.crop.paneBox('top-right')).toBe(Z);
+    expect(paneCrops(h).at(-1)).toEqual({ instanceId: 'A', siteId: 2, pane: 'top-right', box: Z });
+    // fallback も null なら置かない
+    expect(h.crop.ensurePaneBox('bottom-left', () => null)).toBeNull();
+    expect(h.crop.paneBox('bottom-left')).toBeNull();
+    expect(paneCrops(h).length).toBe(2);
+  });
+});

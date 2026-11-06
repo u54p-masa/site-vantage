@@ -349,3 +349,48 @@ describe('UT-6515 LodSelector.select は複数のカメラの和で選び、重�
     expect(names(select.select([persp(), ortho()], [tree(nodes, root)], BIG, null, null, tight)).sort()).toEqual(['r', 'r4']);
   });
 });
+
+describe('UT-6525 LodSelector.select はカメラごとのクロップの箱で判定し、どれかのカメラで視野に入り箱と交わるノードだけを選ぶ(§58.15)', () => {
+  // 根 0〜80。r0 は y 0〜40(左)、r2 は y 40〜80(右)。どちらも x・z の低い側。
+  const root: PlainBox = { min: [0, 0, 0], max: [80, 80, 80] };
+  const nodes = { r: 1, r0: 1, r2: 1 };
+  const t = () => [tree(nodes, root)];
+  /** 左の子だけを含む箱(y 1〜37)と右の子だけを含む箱(y 43〜79)。 */
+  const LEFT = cropOf([20, 19, 40], [19, 18, 50]);
+  const RIGHT = cropOf([20, 61, 40], [19, 18, 50]);
+  /** 全体を見る透視。 */
+  const all = (crop?: OrientedBox | null): LodCamera => ({ ...view([40, 40, 300], [40, 40, 0], 90, 3000), ...(crop === undefined ? {} : { crop }) });
+  /** (x, y) の真上から幅 2 m で見下ろす平行投影。 */
+  const above = (x: number, y: number, crop: OrientedBox | null): LodCamera => {
+    const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+    camera.up.set(0, 1, 0);
+    camera.position.set(x, y, 300);
+    camera.lookAt(x, y, 299);
+    camera.updateProjectionMatrix();
+    return { camera, height: 3000, crop };
+  };
+  const pick = (cams: readonly LodCamera[], crop: OrientedBox | null = null) => names(select.select(cams, t(), BIG, crop)).sort();
+
+  it('UT-6525 a 箱 null のカメラがあれば両方の子、両方に左だけの箱なら左だけ', () => {
+    expect(pick([all(LEFT), all(null)])).toEqual(['r', 'r0', 'r2']);
+    expect(pick([all(LEFT), all({ ...LEFT })])).toEqual(['r', 'r0']);
+    expect(pick([all(LEFT), all(RIGHT)])).toEqual(['r', 'r0', 'r2']);
+    expect(pick([all(RIGHT)])).toEqual(['r', 'r2']);
+  });
+  it('UT-6525 b undefined のカメラは引数の箱を使う', () => {
+    expect(pick([all(), all(RIGHT)], LEFT)).toEqual(['r', 'r0', 'r2']);
+    expect(pick([all(), all({ ...LEFT })], LEFT)).toEqual(['r', 'r0']);
+    expect(pick([all(), all(null)], LEFT)).toEqual(['r', 'r0', 'r2']);
+    expect(pick([all()], LEFT)).toEqual(['r', 'r0']);
+    // 1 つのカメラで crop を省くと従来と同じ
+    expect(select.select(all(), t(), BIG, LEFT)).toEqual(select.select(view([40, 40, 300], [40, 40, 0], 90, 3000), t(), BIG, LEFT));
+  });
+  it('UT-6525 c 視野と箱は同じカメラで満たす(右を見る箱なしのカメラと、全体を見る左の箱のカメラ)', () => {
+    expect(pick([above(20, 70, null), all(LEFT)])).toEqual(['r', 'r0', 'r2']);
+    // 左を見る箱なしのカメラでは、右の子は全体を見るカメラの左の箱で外れる
+    expect(pick([above(20, 10, null), all(LEFT)])).toEqual(['r', 'r0']);
+    // 子を探さない: 根が箱と交わらなければ何も選ばない
+    const far = cropOf([500, 500, 500], [1, 1, 1]);
+    expect(pick([all(far), all({ ...far })])).toEqual([]);
+  });
+});

@@ -1,7 +1,7 @@
 // 点群の LOD(詳細設計 §1.5)。IVION(Potree 2.0 系)にそろえ、重み「画面上の半径 + 1 ÷ 距離」の大きい順に取り出し、
 // カメラがノードの箱の中にあれば最優先にする(機能設計 §4.6)。視野の外の箱は選ばず、足すと上限を超えるノードを取り出したらそこで選ぶのをやめる。
 // 根は必ず候補にし、子は画面上の半径が最小ノードサイズ(既定 50 px)に満たなければ候補にしない。段の上限は既定 8(表示クオリティで替わる。詳細設計 §47.4)。上限の判定は段・視野の判定より先に行う。
-// クロップ中は、サイト座標のノードの有向の箱がクロップの箱と交わらないノードを選ばず、proxy でも読まず、子も探さない(詳細設計 §10.6)。
+// クロップ中は、サイト座標のノードの有向の箱がクロップの箱と交わらないノードを選ばず、proxy でも読まず、子も探さない(詳細設計 §10.6)。カメラごとに箱を持てる(§58.15)。
 // 天井を除いている間は、サイト座標のノードの最も低い点が天井の高さより上のノードを同じく扱う(詳細設計 §12.6)。
 import { Frustum, Matrix4, OrthographicCamera, Sphere, Vector3, type PerspectiveCamera } from 'three';
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
@@ -53,6 +53,8 @@ export interface LodCamera {
   readonly camera: PerspectiveCamera | OrthographicCamera;
   /** 画面の高さ(px)。 */
   readonly height: number;
+  /** このカメラのクロップの有向の箱(null は切り取らない、省けば select の crop の引数を使う。詳細設計 §58.15)。 */
+  readonly crop?: OrientedBox | null;
 }
 
 interface Candidate {
@@ -63,6 +65,8 @@ interface Candidate {
   /** 画面上の半径(px。カメラが中にあれば Infinity)。 */
   readonly pixels: number;
   readonly inFrustum: boolean;
+  /** カメラごとの視野に入るか(カメラごとにクロップの箱が違うときだけ持つ。それ以外は null)。 */
+  readonly seen: readonly boolean[] | null;
   /** 候補に入れた順(同じ重みはこの順に取り出す)。 */
   readonly order: number;
 }
@@ -73,6 +77,8 @@ interface CameraEye {
   readonly eye: Vector3;
   readonly ortho: boolean;
   readonly scale: number;
+  /** このカメラのクロップの有向の箱(null は切り取らない)。 */
+  readonly crop: OrientedBox | null;
   /** 木ごとのデータセット座標のカメラの位置。 */
   readonly localEyes: ReadonlyMap<LodTree, Vector3>;
 }
@@ -127,6 +133,19 @@ function affine12(m: Matrix4): AffineMatrix12 {
   return [e[0]!, e[4]!, e[8]!, e[12]!, e[1]!, e[5]!, e[9]!, e[13]!, e[2]!, e[6]!, e[10]!, e[14]!];
 }
 
+/** カメラごとに箱が違うとき: どれかのカメラで視野に入り、かつそのカメラの箱が null か箱と交わるか。ノードの有向の箱は要るときに 1 回だけ求める。 */
+function acceptedByAny(c: Candidate, eyes: readonly CameraEye[], matrix: AffineMatrix12): boolean {
+  let oriented: OrientedBox | null = null;
+  for (let i = 0; i < eyes.length; i++) {
+    if (!c.seen![i]) continue;
+    const box = eyes[i]!.crop;
+    if (box === null) return true;
+    oriented ??= nodeOriented(c.box, matrix);
+    if (boxesIntersect(oriented, box)) return true;
+  }
+  return false;
+}
+
 export class LodSelector {
   /**
    * 選んだノードと当たった proxy を重みの順に返す。view は 1 つのカメラか複数のカメラの並び(複数なら和で選ぶ。重みと画面上の半径は最大、視野はどれかで真。詳細設計 §58.10)。
@@ -135,7 +154,7 @@ export class LodSelector {
   select(view: LodCamera | readonly LodCamera[], trees: readonly LodTree[], budget: number, crop: OrientedBox | null = null, ceiling: number | null = null, limits: LodLimits = LOD_LIMITS_DEFAULT): LodResult {
     const views: readonly LodCamera[] = Array.isArray(view) ? view : [view as LodCamera];
     // カメラごとの視野・位置・投影の倍率・データセット座標の位置は 1 回だけ求め、ノードごとには three のオブジェクトを作らない(上限が大きいと候補が多いため)。
-    const eyes: CameraEye[] = views.map(({ camera, height }) => {
+    const eyes: CameraEye[] = views.map(({ camera, height, crop: own }) => {
       camera.updateMatrixWorld();
       const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const eye = camera.getWorldPosition(new Vector3());
@@ -144,12 +163,15 @@ export class LodSelector {
       const scale = ortho ? height / ((camera.top - camera.bottom) / camera.zoom) : height / 2 / Math.tan(((camera as PerspectiveCamera).fov * Math.PI) / 360);
       const localEyes = new Map<LodTree, Vector3>();
       for (const tree of trees) localEyes.set(tree, eye.clone().applyMatrix4(tree.matrix.clone().invert()));
-      return { frustum, eye, ortho, scale, localEyes };
+      return { frustum, eye, ortho, scale, crop: own === undefined ? crop : own, localEyes };
     });
+    // どのカメラも同じ箱なら 1 つの箱で判定する(1 つのカメラで crop を省いたときは従来どおり)。違えばカメラごとに「視野に入りかつ箱と交わる」を見る(§58.15)。
+    const shared = eyes.every((e) => e.crop === eyes[0]!.crop);
+    const sharedCrop = eyes.length === 0 ? crop : eyes[0]!.crop;
 
     let order = 0;
     const matrices = new Map<LodTree, AffineMatrix12>();
-    if (crop !== null || ceiling !== null) for (const tree of trees) matrices.set(tree, affine12(tree.matrix));
+    if (ceiling !== null || eyes.some((e) => e.crop !== null) || (eyes.length === 0 && crop !== null)) for (const tree of trees) matrices.set(tree, affine12(tree.matrix));
     const sphere = new Sphere();
     const evaluate = (tree: LodTree, name: string, box: PlainBox): Candidate => {
       const [x0, y0, z0] = box.min;
@@ -161,6 +183,7 @@ export class LodSelector {
       let priority = -Infinity;
       let pixels = -Infinity;
       let inFrustum = false;
+      const seen: boolean[] | null = shared ? null : [];
       for (const e of eyes) {
         const local = e.localEyes.get(tree)!;
         const d = Math.max(sphere.center.distanceTo(e.eye), 1e-9);
@@ -170,9 +193,13 @@ export class LodSelector {
         const inRange = e.ortho || limits.maxDistance === undefined || d - radius <= limits.maxDistance;
         if (px > pixels) pixels = px;
         if (pr > priority) priority = pr;
-        if (!inFrustum) inFrustum = inside || (inRange && e.frustum.intersectsSphere(sphere));
+        if (seen !== null) {
+          const v = inside || (inRange && e.frustum.intersectsSphere(sphere));
+          seen.push(v);
+          if (v) inFrustum = true;
+        } else if (!inFrustum) inFrustum = inside || (inRange && e.frustum.intersectsSphere(sphere));
       }
-      return { tree, name, box, priority, pixels, inFrustum, order: order++ };
+      return { tree, name, box, priority, pixels, inFrustum, seen, order: order++ };
     };
 
     const heap = new CandidateHeap();
@@ -188,7 +215,9 @@ export class LodSelector {
       if (total + points > budget) break;
       if (c.name.length - 1 > limits.maxDepth) continue;
       if (!c.inFrustum) continue;
-      if (crop !== null && !boxesIntersect(nodeOriented(c.box, matrices.get(c.tree)!), crop)) continue;
+      if (c.seen === null) {
+        if (sharedCrop !== null && !boxesIntersect(nodeOriented(c.box, matrices.get(c.tree)!), sharedCrop)) continue;
+      } else if (!acceptedByAny(c, eyes, matrices.get(c.tree)!)) continue;
       // 等しいノードは選ぶ(最も低い点が天井より上のときだけ外す)。
       if (ceiling !== null && nodeLowestZ(c.box, matrices.get(c.tree)!) > ceiling) continue;
       if (node.proxy) {

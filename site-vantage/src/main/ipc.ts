@@ -564,6 +564,7 @@ export class Backend implements IpcHandlers, SiteScopes {
   /** クロップの箱とドールハウスの状態はインスタンスが登録済みのときだけ受け、タイル化の条件は今の値と合わせて確かめる(詳細設計 §10.3.1・§12.3.2・§19.2.2)。キャッシュの上限は確かめてから当てる(§8.3)。 */
   async settingsUpdate(patch: SettingsPatch): Promise<SettingsUpdated> {
     if (patch.crop !== undefined && this.#deps.instances.get(patch.crop.instanceId) === undefined) throw badArgument();
+    if (patch.paneCrop !== undefined && this.#deps.instances.get(patch.paneCrop.instanceId) === undefined) throw badArgument();
     if (patch.dollhouse !== undefined && this.#deps.instances.get(patch.dollhouse.instanceId) === undefined) throw badArgument();
     if (patch.poiFilter !== undefined && this.#deps.instances.get(patch.poiFilter.instanceId) === undefined) throw badArgument();
     if (!this.#deps.settings.acceptsTiledPatch(patch)) throw badArgument();

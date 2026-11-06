@@ -29,7 +29,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'display' }, map: { open: true, height: 320 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, crops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'display' }, map: { open: true, height: 320 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, crops: [], paneCrops: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -62,7 +62,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'crops', 'dollhouses', 'edl', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'panels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'crops', 'dollhouses', 'edl', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'paneCrops', 'panels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -787,13 +787,13 @@ describe('UT-6506 normalizeSettings は center を読み、centerDefault を差�
     const c = normalizeSettings({ center: broken }).center;
     expect(c.ratio).toBe(DEFAULT_CENTER_LAYOUT.ratio);
     expect(c.top.split).toBe(true);
-    expect(c.bottom.right).toEqual({ kind: 'elevation', facing: 'west' });
+    expect(c.bottom.right).toEqual({ kind: 'elevation', facing: 'west', crop: 'linked' });
     expect(c.bottom.left).toEqual(DEFAULT_CENTER_LAYOUT.bottom.left);
   });
   it('UT-6506 c 正しい変更は受けて保存の後に読み直しても同じ、map が 2 つの変更は null', () => {
     const next: CenterLayout = { ...DEFAULT_CENTER_LAYOUT, ratio: 0.4, bottom: { ...DEFAULT_CENTER_LAYOUT.bottom, split: false } };
     expect(parseSettingsPatch({ center: next })).toEqual({ center: next });
-    const twoMaps = { ...DEFAULT_CENTER_LAYOUT, top: { ...DEFAULT_CENTER_LAYOUT.top, right: { kind: 'map', facing: 'north' } } };
+    const twoMaps = { ...DEFAULT_CENTER_LAYOUT, top: { ...DEFAULT_CENTER_LAYOUT.top, right: { kind: 'map', facing: 'north', crop: 'linked' } } };
     expect(parseSettingsPatch({ center: twoMaps })).toBeNull();
     expect(parseSettingsPatch({ center: next, pointSize: 99 })).toBeNull();
     const d = tmp();
@@ -813,5 +813,37 @@ describe('UT-6506 normalizeSettings は center を読み、centerDefault を差�
     const d = tmp();
     write(d, { theme: 'dark' });
     expect(new SettingsStore(d, { centerDefault: LEGACY_CENTER_LAYOUT }).settings.center).toEqual(LEGACY_CENTER_LAYOUT);
+  });
+});
+
+describe('UT-6522 settings:update の paneCrop を paneCrops に保存し、読み直しても同じで、インスタンスの削除で消える(§58.15)', () => {
+  it('UT-6522 a bottom-right の箱を保存して開き直すと同じ箱、消すと無い', () => {
+    const d = withFile({ version: 1, instances: [INST_A] });
+    const r = new SettingsStore(d).patch({ paneCrop: { instanceId: 'A', siteId: 1, pane: 'bottom-right', box: BOX } });
+    expect(r.saved).toBe(true);
+    expect(r.settings.paneCrops).toEqual([{ instanceId: 'A', siteId: 1, pane: 'bottom-right', box: BOX }]);
+    const again = new SettingsStore(d);
+    expect(again.settings.paneCrops).toEqual([{ instanceId: 'A', siteId: 1, pane: 'bottom-right', box: BOX }]);
+    expect(again.settings.crops).toEqual([]);
+    again.patch({ paneCrop: { instanceId: 'A', siteId: 1, pane: 'bottom-right', box: null } });
+    expect(new SettingsStore(d).settings.paneCrops).toEqual([]);
+    // 壊れた行と知らないインスタンスの行は読みで捨てる
+    const loaded = new SettingsStore(withFile({ version: 1, instances: [INST_A], paneCrops: [{ instanceId: 'B', siteId: 1, pane: 'top-right', box: BOX }, { instanceId: 'A', siteId: 1, pane: 'x', box: BOX }, 'x'] }));
+    expect(loaded.settings.paneCrops).toEqual([]);
+    expect(normalizeSettings({}).paneCrops).toEqual([]);
+  });
+  it('UT-6522 b 検証は位置の無い paneCrop を拒み、未登録のインスタンスは invalidArgument、インスタンスの削除でその行を消す', async () => {
+    expect(parseSettingsPatch({ paneCrop: { instanceId: 'A', siteId: 1, box: BOX } })).toBeNull();
+    expect(parseSettingsPatch({ paneCrop: { instanceId: 'A', siteId: 1, pane: 'top-right', box: BOX } })).toEqual({ paneCrop: { instanceId: 'A', siteId: 1, pane: 'top-right', box: BOX } });
+    const m = makeBackend(tmp());
+    const a = m.b.instancesAdd('https://a.example', 'A');
+    const b = m.b.instancesAdd('https://b.example', 'B');
+    const { call } = ipcOver(m);
+    expect(await call(CHANNELS.settingsUpdate, { paneCrop: { instanceId: 'nope', siteId: 1, pane: 'top-right', box: BOX } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    for (const instanceId of [a.id, b.id]) expect(await call(CHANNELS.settingsUpdate, { paneCrop: { instanceId, siteId: 1, pane: 'bottom-right', box: BOX } })).toMatchObject({ ok: true });
+    m.b.instancesRemove(a.id);
+    const left = [{ instanceId: b.id, siteId: 1, pane: 'bottom-right', box: BOX }];
+    expect(m.settings.settings.paneCrops).toEqual(left);
+    expect(new SettingsStore(m.dir).settings.paneCrops).toEqual(left);
   });
 });

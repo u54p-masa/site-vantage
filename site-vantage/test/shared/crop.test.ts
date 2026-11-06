@@ -1,6 +1,6 @@
 // shared/crop.ts(詳細設計 §10.2・§10.3)。箱の検証と、行の列へ操作を当てる純関数。
 import { describe, expect, it } from 'vitest';
-import { applyCropPatch, findCrop, parseCropBox, parseCropPatch, readCropRows, type CropBox, type CropRow } from '../../src/shared/crop.ts';
+import { MAX_CROP_ROWS, applyCropPatch, applyPaneCropPatch, findCrop, findPaneCrop, parseCropBox, parseCropPatch, parsePaneCropPatch, readCropRows, readPaneCropRows, type CropBox, type CropRow, type PaneCropRow } from '../../src/shared/crop.ts';
 
 const box = (n = 1): CropBox => ({ center: [n, n, n], size: [1, 2, 3], yaw: 0 });
 const row = (instanceId: string, siteId: number, b: CropBox = box()): CropRow => ({ instanceId, siteId, box: b });
@@ -97,5 +97,65 @@ describe('UT-W400 箱と操作の検証の分岐', () => {
     const rows = [row('A', 1, box(3))];
     expect(findCrop(rows, 'A', 1)).toEqual(box(3));
     expect(findCrop(rows, 'A', 2)).toBeNull();
+  });
+});
+
+describe('UT-6521 readPaneCropRows・parsePaneCropPatch・applyPaneCropPatch・findPaneCrop(§58.15)', () => {
+  const ids = new Set(['A', 'B']);
+  it('UT-6521 a 読みは知らない位置・インスタンス・壊れた箱の行を捨て、同じ組は後ろを残す', () => {
+    const rows = readPaneCropRows([
+      { instanceId: 'A', siteId: 1, pane: 'bottom-right', box: box(1) },
+      { instanceId: 'A', siteId: 1, pane: 'middle', box: box(2) },
+      { instanceId: 'X', siteId: 1, pane: 'bottom-right', box: box(3) },
+      { instanceId: 'A', siteId: 1, pane: 'top-right', box: { ...box(4), size: [0, 1, 1] } },
+      { instanceId: 'A', siteId: 1, pane: 'top-right', box: box(5) },
+      { instanceId: 'A', siteId: 1, pane: 'bottom-right', box: box(6) },
+      null,
+      { instanceId: 'B', siteId: -1, pane: 'top-right', box: box(7) },
+    ], ids);
+    expect(rows).toEqual([
+      { instanceId: 'A', siteId: 1, pane: 'top-right', box: box(5) },
+      { instanceId: 'A', siteId: 1, pane: 'bottom-right', box: box(6) },
+    ]);
+    expect(readPaneCropRows('x', ids)).toEqual([]);
+    const many = Array.from({ length: MAX_CROP_ROWS + 2 }, (_, i) => ({ instanceId: 'A', siteId: i, pane: 'top-right', box: box() }));
+    const kept = readPaneCropRows(many, ids);
+    expect(kept.length).toBe(MAX_CROP_ROWS);
+    expect(kept[0]!.siteId).toBe(2);
+  });
+  it('UT-6521 b 変更の検証は位置の無い・知らない位置・知らないキー・壊れた箱を null', () => {
+    expect(parsePaneCropPatch({ instanceId: 'A', siteId: 1, pane: 'bottom-right', box: box() })).toEqual({ instanceId: 'A', siteId: 1, pane: 'bottom-right', box: box() });
+    expect(parsePaneCropPatch({ instanceId: 'A', siteId: 1, pane: 'top-right', box: null })).toEqual({ instanceId: 'A', siteId: 1, pane: 'top-right', box: null });
+    for (const bad of [
+      { instanceId: 'A', siteId: 1, box: box() },
+      { instanceId: 'A', siteId: 1, pane: 'middle', box: box() },
+      { instanceId: 'A', siteId: 1, pane: 'top-right', box: box(), extra: 1 },
+      { instanceId: 'A', siteId: 1, pane: 'top-right', box: { ...box(), yaw: 4 } },
+      { instanceId: '', siteId: 1, pane: 'top-right', box: box() },
+      { instanceId: 'A', siteId: 1, pane: 'top-right' },
+      null,
+    ]) expect(parsePaneCropPatch(bad), JSON.stringify(bad)).toBeNull();
+  });
+  it('UT-6521 c 2 つの位置へ書いて別々に引け、片方を消すとその位置は null、別のサイトとは混ざらない', () => {
+    let rows: PaneCropRow[] = [];
+    rows = applyPaneCropPatch(rows, { instanceId: 'A', siteId: 1, pane: 'bottom-right', box: box(1) });
+    rows = applyPaneCropPatch(rows, { instanceId: 'A', siteId: 1, pane: 'top-right', box: box(2) });
+    rows = applyPaneCropPatch(rows, { instanceId: 'A', siteId: 2, pane: 'top-right', box: box(3) });
+    expect(findPaneCrop(rows, 'A', 1, 'bottom-right')).toEqual(box(1));
+    expect(findPaneCrop(rows, 'A', 1, 'top-right')).toEqual(box(2));
+    expect(findPaneCrop(rows, 'A', 2, 'top-right')).toEqual(box(3));
+    rows = applyPaneCropPatch(rows, { instanceId: 'A', siteId: 1, pane: 'bottom-right', box: box(4) });
+    expect(rows.length).toBe(3);
+    expect(rows[2]!.box).toEqual(box(4));
+    const before = rows;
+    rows = applyPaneCropPatch(rows, { instanceId: 'A', siteId: 1, pane: 'top-right', box: null });
+    expect(before.length).toBe(3);
+    expect(findPaneCrop(rows, 'A', 1, 'top-right')).toBeNull();
+    expect(findPaneCrop(rows, 'A', 1, 'bottom-right')).toEqual(box(4));
+    expect(findPaneCrop(rows, 'B', 1, 'bottom-right')).toBeNull();
+    const full = Array.from({ length: MAX_CROP_ROWS }, (_, i): PaneCropRow => ({ instanceId: 'A', siteId: i, pane: 'top-right', box: box() }));
+    const next = applyPaneCropPatch(full, { instanceId: 'B', siteId: 0, pane: 'top-right', box: box() });
+    expect(next.length).toBe(MAX_CROP_ROWS);
+    expect(next[0]!.siteId).toBe(1);
   });
 });

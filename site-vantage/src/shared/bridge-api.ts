@@ -1,6 +1,6 @@
 // preload が window.siteVantage に出す口とチャネル名・DTO・引数の検証(詳細設計 §3.2)。型の正はこのファイルで、main と preload の両方が使う。
 // shared は Node も electron も import しない。
-import { parseCropPatch, type CropPatch, type CropRow } from './crop.ts';
+import { parseCropPatch, parsePaneCropPatch, type CropPatch, type CropRow, type PaneCropPatch, type PaneCropRow } from './crop.ts';
 import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './dollhouse.ts';
 import { parsePoiFilterPatch, type PoiFilterPatch, type PoiFilterRow } from './poi-filter.ts';
 import { CACHE_LIMITS, type CacheDeleteRequest, type CacheDeleteResult, type CacheDownloadRequest, type CacheKind, type CacheSiteUsage, type CacheView, isCacheLimit } from './cache-api.ts';
@@ -100,7 +100,10 @@ export type PaneKind = (typeof PANE_KINDS)[number];
 export const ELEVATION_FACINGS = ['north', 'east', 'south', 'west'] as const;
 export type ElevationFacing = (typeof ELEVATION_FACINGS)[number];
 /** ペインの設定。facing は種類が立面でなくても持つ(立面に替えたときに使う)。 */
-export interface PaneSetting { readonly kind: PaneKind; readonly facing: ElevationFacing }
+/** 立面のペインのクロップ(詳細設計 §58.15)。linked はプライマリビューの箱、own はペインだけの箱、off は切り取らない。 */
+export const PANE_CROPS = ['linked', 'own', 'off'] as const;
+export type PaneCrop = (typeof PANE_CROPS)[number];
+export interface PaneSetting { readonly kind: PaneKind; readonly facing: ElevationFacing; readonly crop: PaneCrop }
 /** 段(上か下)。split は左右に分けるか、ratio は左の割合。 */
 export interface RowLayout { readonly split: boolean; readonly ratio: number; readonly left: PaneSetting; readonly right: PaneSetting }
 /** 中央パネルの分割レイアウト。split は上下に分けるか、ratio は上の割合。 */
@@ -150,6 +153,8 @@ export interface AppSettings {
   readonly markerOcclusion: boolean;
   /** クロップ中のサイトの箱(書いた順。詳細設計 §10.2.2)。 */
   readonly crops: readonly CropRow[];
+  /** 立面のペインだけの箱(書いた順。詳細設計 §58.15)。 */
+  readonly paneCrops: readonly PaneCropRow[];
   /** サイトごとのドールハウス・オービット・階の切り取りの状態(書いた順。詳細設計 §12.2.3)。 */
   readonly dollhouses: readonly DollhouseRow[];
   /** キャッシュの上限(GB。0 は無効。詳細設計 §8.3)。 */
@@ -200,6 +205,8 @@ export interface SettingsPatch {
   readonly markerOcclusion?: boolean;
   /** クロップの箱の 1 組の書きか消し(列の全体は運ばない。詳細設計 §10.3.1)。 */
   readonly crop?: CropPatch;
+  /** 立面のペインだけの箱の 1 組の書きか消し(詳細設計 §58.15)。 */
+  readonly paneCrop?: PaneCropPatch;
   /** ドールハウスの表示の状態の 1 組の書き(詳細設計 §12.3.2)。 */
   readonly dollhouse?: DollhousePatch;
   readonly cacheLimits?: { readonly cloud?: number; readonly pano?: number };
@@ -275,6 +282,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cloudQuality: DEFAULT_CLOUD_QUALITY,
   markerOcclusion: false,
   crops: [],
+  paneCrops: [],
   dollhouses: [],
   cacheLimits: { cloud: CACHE_LIMITS.cloud.default, pano: CACHE_LIMITS.pano.default },
   measureDigits: DEFAULT_MEASURE_DIGITS,
@@ -839,7 +847,7 @@ function parseMapPanelPatch(v: unknown): Partial<MapPanelSettings> | null {
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'paneCrop', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -926,6 +934,11 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const crop = parseCropPatch(v['crop']);
     if (crop === null) return null;
     out.crop = crop;
+  }
+  if (v['paneCrop'] !== undefined) {
+    const paneCrop = parsePaneCropPatch(v['paneCrop']);
+    if (paneCrop === null) return null;
+    out.paneCrop = paneCrop;
   }
   if (v['dollhouse'] !== undefined) {
     const dollhouse = parseDollhousePatch(v['dollhouse']);

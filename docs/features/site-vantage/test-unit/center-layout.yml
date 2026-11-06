@@ -272,7 +272,7 @@ cases:
     target: "src/shared/center-layout.ts の readCenterLayout・parseCenterLayout・setPaneCrop"
     design_ref: "detailed-design.md §58.15"
     spec_file: site-vantage/test/shared/center-layout.test.ts
-    implemented: false
+    implemented: true
     input: "crop の無いペイン・crop が other のペイン、bottom-right に own・top-left に off"
     expected: "読みは linked、検証は null。bottom-right が own になり、top-left は元のまま(同じ参照)"
 
@@ -285,7 +285,7 @@ cases:
     target: "src/shared/crop.ts の readPaneCropRows・parsePaneCropPatch・applyPaneCropPatch・findPaneCrop"
     design_ref: "detailed-design.md §58.15"
     spec_file: site-vantage/test/shared/crop.test.ts
-    implemented: false
+    implemented: true
     input: "知らない位置・知らないインスタンス・同じ組が 2 行の列、正しい変更と位置の無い変更、2 つの位置への書きと片方の消し"
     expected: "知らない行を捨てて同じ組は後ろを残す。位置の無い変更は null。書いた 2 つの位置を別々に引け、消した位置は null"
 
@@ -298,7 +298,7 @@ cases:
     target: "src/main/settings-store.ts の normalizeSettings・SettingsStore.patch・forgetInstances 相当"
     design_ref: "detailed-design.md §58.15"
     spec_file: site-vantage/test/main/settings-store.test.ts
-    implemented: false
+    implemented: true
     input: "bottom-right の箱の変更を保存して開き直し、インスタンスを消す"
     expected: "開き直しても同じ箱が引け、インスタンスを消すとその行が無い"
 
@@ -311,7 +311,7 @@ cases:
     target: "src/renderer/services/crop.service.ts の follow・paneBox・setPaneBox・ensurePaneBox"
     design_ref: "detailed-design.md §58.15"
     spec_file: site-vantage/test/renderer/services/crop.service.test.ts
-    implemented: false
+    implemented: true
     input: "保存済みの行を持つ設定で follow、setPaneBox(done 偽・真)、プライマリの箱あり・なしで ensurePaneBox"
     expected: "保存済みの箱が引ける。done 偽は保存しない、真は paneCrop を 1 回保存。ensurePaneBox はプライマリの箱か fallback の箱を置き、既にあれば何もしない"
 
@@ -324,7 +324,7 @@ cases:
     target: "src/renderer/view/cloud-view.ts の pushCrop・popCrop"
     design_ref: "detailed-design.md §58.15"
     spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
-    implemented: false
+    implemented: true
     input: "箱 A を当てたノードのある CloudView で pushCrop(B)・popCrop、pushCrop(null)・popCrop"
     expected: "push の間は uCrop が真で行列が B の値、null では uCrop が偽、pop の後は A の値に戻り、crop の getter は A のまま"
 
@@ -337,7 +337,7 @@ cases:
     target: "src/renderer/view/lod-selector.ts の select"
     design_ref: "detailed-design.md §58.15"
     spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
-    implemented: false
+    implemented: true
     input: "根と左右の子の木を両方見る 2 つのカメラに、左の子だけを含む箱(カメラ 1)と null(カメラ 2)、片方を undefined にして引数の箱"
     expected: "箱 null のカメラがあれば両方の子が選ばれ、両方に左だけの箱なら左だけ。undefined は引数の箱を使う"
 
@@ -350,6 +350,6 @@ cases:
     target: "src/renderer/view/crop-layer.ts の update"
     design_ref: "detailed-design.md §58.15"
     spec_file: site-vantage/test/renderer/view/crop-layer.test.ts
-    implemented: false
+    implemented: true
     input: "handles 空で edgeColor #7fd3ff と無し"
     expected: "辺の材質の色がそれぞれ #7fd3ff と CROP_EDGE_COLOR"
