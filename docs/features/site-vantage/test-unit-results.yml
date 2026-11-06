@@ -23,14 +23,16 @@ meta:
     residual_py: "pytest-cov 行+分岐 sv_inference/bim 全体 99%(分岐 1046/1072)。100 目標: naming・objfiles 100。90 目標: explain 100・clusters 100・contact 100・objview 100・objmesh 98(111、115->118 未達)・objworker 99(150->154)・objects 99(95->exit、265)。いずれも 90 以上。既存の geom 99(126->128)・columns 99・cylinders 98 などは前回のまま未達"
     physics_scope: "3D モデルの簡易物理 UT-7000〜7048(2026-11-06)。vitest v8 は対象 16 ファイルだけを回した値(全体 % は無関係)"
     physics_ts_branch: "分岐 100 目標: contact 100 / occupancy-index 97.8(45/46)/ drop 95.0(57/60)/ height-map 93.8(15/16)/ index-build 93.1(27/29)/ surface-normal 90.0(9/10)/ sweep 89.5(51/57)/ physics-protocol 82.6(19/23)/ shared/model-physics 91.7(133/145)は未達(contact 以外)。90 以上目標: index-cache 91.3 達成 / index-run 82.3(28/34)・model-shape 73.1(19/26)・physics-index-store 83.3(30/36)・model-physics.service 62.8(118/188)は未達。対象合計 83.5(614/735)、行 96.1"
+    hide_outline_scope: "スペースクリアの 3D 枠線 UT-6869〜6882(2026-11-06)。vitest v8 は hide-volume.ts と hide-volume-layer.ts だけを回した値"
+    hide_outline_ts_branch: "合計 分岐 98.68 / 行 99.55。hide-volume-layer.ts 分岐 95.45・行 98.71(116 行目が未到達)。hide-volume.ts は表に出ない(全 100%)"
   last_run:
     date: '2026-11-06'
     by: 単体試験実行者(unit-test-runner)
-    task: ../../tasks/doing/20261106-site-vantage-model-physics-lite.md
-    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest"
-    command: "cd site-vantage && npx vitest run test/shared/model-physics test/renderer/physics test/main/physics-index-store test/main/ipc test/main/cache/cache-service test/main/settings-store test/renderer/services/model-physics.service test/renderer/services/settings.service test/renderer/services/crop.service test/renderer/view/model3d/model3d-layer test/renderer/view/model3d/model3d-controller test/renderer/app/model3d/model-physics-panel test/renderer/mesh/mesh-voxel"
-    summary: {pass: 49, fail: 0, blocked: 0, untested: 0}   # 範囲: 3D モデルの簡易物理 UT-7000〜7048 のみ。vitest 25 ファイル 590 件すべて pass。分岐カバレッジは目標の一部が未達(coverage_measured.physics_ts_branch)
-    not_executed: "対象外: UT-7000〜7048 以外のケース(結果は前回のまま。全体回帰は未実施)。"
+    task: ../../tasks/doing/20261106-site-vantage-hide-volume-outline.md
+    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest v5.0.4"
+    command: "cd site-vantage && npx vitest run test/renderer/view/hide-volume test/renderer/view/hide-volume-layer test/renderer/app/hide-volume-sources test/shared/test-probe test/main/test-hooks test/renderer/services/hide-volume"
+    summary: {pass: 14, fail: 0, blocked: 0, untested: 0}   # 範囲: スペースクリアの 3D 枠線の層 UT-6869〜UT-6882 のみ。vitest 6 ファイル 129 件すべて pass
+    not_executed: "対象外: UT-6869〜UT-6882 以外のケース(結果は前回のまま。全体回帰は E2E 並行のため未実施)。"
     common_causes: []        # blocked / fail の共通原因(1 件 1 行)
 
 results:
@@ -1412,3 +1414,18 @@ results:
   UT-7048: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
 
   UT-1405: {status: pass, date: '2026-11-06', note: "vitest(test/renderer/services/model3d-scene.service と test/renderer/view/model3d、19 ファイル 139 件)で該当 it 1 件 pass(test/renderer 全体 225 ファイル 2394 件も pass)。"}
+
+  UT-6869: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 3 件すべて pass。"}
+  UT-6870: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 3 件すべて pass。"}
+  UT-6871: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 2 件すべて pass。"}
+  UT-6872: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 5 件すべて pass。"}
+  UT-6873: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 4 件すべて pass。"}
+  UT-6874: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 1 件すべて pass。"}
+  UT-6875: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 3 件すべて pass。"}
+  UT-6876: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 1 件すべて pass。"}
+  UT-6877: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 1 件すべて pass。"}
+  UT-6878: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 1 件すべて pass。"}
+  UT-6879: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 4 件すべて pass。"}
+  UT-6880: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 4 件すべて pass。"}
+  UT-6881: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 4 件すべて pass。"}
+  UT-6882: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 1 件すべて pass。"}

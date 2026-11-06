@@ -65,6 +65,7 @@ import {
   RENDERER_FRAME_TIMES_EXPRESSION,
   RENDERER_MESH_LAYER_EXPRESSION,
   RENDERER_BIM_LAYER_EXPRESSION,
+  RENDERER_HIDE_VOLUME_EXPRESSION,
   RENDERER_MESH_TILED_LAYER_EXPRESSION,
   RENDERER_MESH_TILED_RUN_EXPRESSION,
   RENDERER_MESH_RUN_EXPRESSION,
@@ -498,6 +499,7 @@ async function start(): Promise<void> {
     const readRendererMeshTiled = async (name: 'meshTiledRun' | 'meshTiledLayer'): Promise<unknown> =>
       (await appContents()?.executeJavaScript(name === 'meshTiledRun' ? RENDERER_MESH_TILED_RUN_EXPRESSION : RENDERER_MESH_TILED_LAYER_EXPRESSION)) ?? null;
     const readRendererBim = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_BIM_LAYER_EXPRESSION)) ?? null;
+    const readRendererHideVolume = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_HIDE_VOLUME_EXPRESSION)) ?? null;
     installTestHooks(
       globalThis,
       createTestHooks({
@@ -515,6 +517,7 @@ async function start(): Promise<void> {
         readRendererMesh,
         bim,
         readRendererBim,
+        readRendererHideVolume,
         readRendererMeshTiled,
         viewer,
       }),

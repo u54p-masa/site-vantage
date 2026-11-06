@@ -255,7 +255,7 @@ export class FloorMap implements OnDestroy {
     this.#hideInput.cancel();
   };
   /** 描いたもの(試験の口)。 */
-  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHover: null, crop: null };
+  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHover: null, crop: null, hides: [] };
 
   /** データセット → 置く階(パノラマの最も多い階。パノラマの無いデータセットは無い)。 */
   readonly #datasetFloors = computed(() => datasetFloors(this.#pano.panos(), this.map.floors()));
@@ -389,7 +389,7 @@ export class FloorMap implements OnDestroy {
   #draw(canvas: HTMLCanvasElement | null): void {
     const view = this.#view();
     const [w, h] = this.size();
-    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [w, h], hover: null, pois: [], poiHover: null, crop: null });
+    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [w, h], hover: null, pois: [], poiHover: null, crop: null, hides: [] });
     if (canvas === null) {
       this.drawn = empty();
       this.#cropLayout = null;
@@ -483,6 +483,9 @@ export class FloorMap implements OnDestroy {
     const hideLayout = layoutMapHide(this.#hide.volumes(), (x, y) => applyAffine(toScreen, x, y), this.#hide.draft()?.id ?? null);
     this.#hideInput.setLayout(hideLayout);
     drawMapHide(ctx, hideLayout, this.#hide.selectedId());
+    const hideSelected = this.#hide.selectedId();
+    // 試験の口 F の drawn.hides(詳細設計 §62.14.8)。
+    const hides: FloorMapDrawn['hides'] = hideLayout.map((v) => ({ id: v.id, points: v.points.map(([x, y]) => [x, y] as const), enabled: v.enabled, selected: v.id === hideSelected }));
     const accent = css('--accent', '#1a73e8');
     const fg = css('--app-fg', '#1f2328');
     // パノラマの印(機能設計 §20.5.6): 実寸 0.4 m で 8 px を下回らない輪。今のパノラマを先に残して重なりを間引く。
@@ -572,7 +575,7 @@ export class FloorMap implements OnDestroy {
     const cropHover = !cropEdit ? null : this.#cropDrag === null ? this.#cropHover() : mapCropHandleId(this.#cropDrag.handle);
     if (cropLayout !== null && cropEdit) drawCropHandles(ctx, cropLayout, cropHover);
     const crop: FloorMapDrawn['crop'] = cropLayout === null ? null : { corners: cropLayout.corners.map(([x, y]) => [x, y] as const), handles: cropEdit ? cropLayout.handles.map((h) => ({ id: h.id, x: h.x, y: h.y })) : [], hover: cropHover };
-    this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, pending, size: [w, h], hover, pois: drawnPois, poiHover: hovered === undefined ? null : hovered.id, crop };
+    this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, pending, size: [w, h], hover, pois: drawnPois, poiHover: hovered === undefined ? null : hovered.id, crop, hides };
   }
 
   #local(e: { clientX: number; clientY: number; currentTarget: EventTarget | null }): [number, number] {

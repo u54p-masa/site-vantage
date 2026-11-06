@@ -398,6 +398,54 @@ export function parseBimLayerProbe(value: unknown): BimLayerProbe | null {
   return { members: v['members'], groups: v['groups'], objects: v['objects'], triangles: v['triangles'] };
 }
 
+// ---- スペースクリアの枠線の口(詳細設計 §62.14.8)。メインが executeJavaScript で読み、形を確かめてから返す ----
+
+export const RENDERER_HIDE_VOLUME_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.hideVolume?.() ?? null';
+
+/** 3D 表示の枠線の項目 1 つ(描く順)。id は新しい下書きなら null、points は底面の多角形の頂点・続いて上面の多角形の頂点のサイト座標。 */
+export interface HideOutlineProbe {
+  readonly id: string | null;
+  readonly segments: number;
+  readonly points: readonly (readonly [number, number, number])[];
+  readonly color: number;
+  readonly widthPx: number;
+  readonly dashed: boolean;
+  readonly halo: boolean;
+}
+
+export interface HideVolumeProbe {
+  readonly outlines: readonly HideOutlineProbe[];
+}
+
+/** renderer のスペースクリアの口(層が無ければ null)。 */
+export interface HideVolumeRendererProbe {
+  hideVolume(): HideVolumeProbe | null;
+}
+
+const OUTLINE_KEYS = ['id', 'segments', 'points', 'color', 'widthPx', 'dashed', 'halo'] as const;
+
+/** hideVolume の戻りを確かめる。形が合わない・未知のキーは null。 */
+export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  if (Object.keys(v).length !== 1 || !Array.isArray(v['outlines'])) return null;
+  const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+  const outlines: HideOutlineProbe[] = [];
+  for (const o of v['outlines'] as unknown[]) {
+    if (typeof o !== 'object' || o === null || Array.isArray(o)) return null;
+    const r = o as Record<string, unknown>;
+    const keys = Object.keys(r);
+    if (keys.length !== OUTLINE_KEYS.length || !OUTLINE_KEYS.every((k) => keys.includes(k))) return null;
+    const { id, segments, points, color, widthPx, dashed, halo } = r;
+    if (!(id === null || typeof id === 'string')) return null;
+    if (typeof segments !== 'number' || !Number.isSafeInteger(segments) || segments < 0) return null;
+    if (!Array.isArray(points) || !points.every((p) => Array.isArray(p) && p.length === 3 && p.every(finite))) return null;
+    if (typeof color !== 'number' || !Number.isSafeInteger(color) || color < 0 || !finite(widthPx) || widthPx <= 0 || typeof dashed !== 'boolean' || typeof halo !== 'boolean') return null;
+    outlines.push({ id, segments, points: (points as number[][]).map((p) => [p[0]!, p[1]!, p[2]!] as const), color, widthPx, dashed, halo });
+  }
+  return { outlines };
+}
+
 /** メインの plates() の値(§16.13)。パスは返さない。 */
 export interface PlatesProbe {
   /** 実行の状態(none・prepared・committing・committed・failedCommit)と、今の実行の段階の目安。 */
@@ -496,6 +544,8 @@ export interface FloorMapProbe {
     readonly poiHover: number | null;
     /** クロップの箱(クロップ中だけ。corners は 4 隅の px、handles は取っ手の識別と px、hover はホバー・ドラッグ中の取っ手。詳細設計 §10.12.5)。 */
     readonly crop: { readonly corners: readonly (readonly [number, number])[]; readonly handles: readonly { readonly id: string; readonly x: number; readonly y: number }[]; readonly hover: string | null } | null;
+    /** 描いたスペースクリアの立体(描く順。points は多角形の頂点の画面の px、直している立体は含まない。詳細設計 §62.14.8)。 */
+    readonly hides: readonly { readonly id: string; readonly points: readonly (readonly [number, number])[]; readonly enabled: boolean; readonly selected: boolean }[];
   } | null;
 }
 
@@ -578,7 +628,7 @@ export interface CenterLayoutRendererProbe {
   panes3d(): Pane3dProbe[];
 }
 
-export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe>, Partial<CenterLayoutRendererProbe> {
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<HideVolumeRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe>, Partial<CenterLayoutRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */

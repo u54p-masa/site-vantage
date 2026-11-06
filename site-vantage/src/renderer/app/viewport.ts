@@ -19,7 +19,8 @@ import { flyTarget } from '../view/plate-fly.ts';
 import type { PlateMarkerDraw } from '../view/plate-markers.ts';
 import { CropService } from '../services/crop.service.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
-import { hideDraftOverlay } from '../view/hide-volume.ts';
+import { hideClipPlanes, hideDraftOverlay } from '../view/hide-volume.ts';
+import { HideVolumeLayer } from '../view/hide-volume-layer.ts';
 import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
 import { OrientIcon } from './orient-icon.ts';
@@ -533,6 +534,8 @@ export class Viewport implements OnDestroy {
   /** スペースクリア(詳細設計 §62.8)と、下書きの平面図の重ね。 */
   protected readonly hide = inject(HideVolumeService);
   readonly #hideLayer = new VolumeLayer();
+  /** 立体の枠線の層(詳細設計 §62.14)。 */
+  readonly #hideOutline = new HideVolumeLayer();
   protected readonly measure = inject(MeasureService);
   protected readonly poi = inject(PoiService);
   /** 表示の木の入切を印へ効かせる(作るだけで追従の effect が動く。詳細設計 §33.4)。 */
@@ -567,6 +570,7 @@ export class Viewport implements OnDestroy {
     engine: () => this.#engine,
     controller: this.controllerSignal(),
     aspect: () => (this.#engine === null ? 1 : this.#engine.width / Math.max(1, this.#engine.height)),
+    hideOutline: () => (this.#engine === null ? null : this.#hideOutline),
   };
   private readonly panes3d = viewChildren(Pane3d);
   /** プライマリビューで線だけで描いている他のペインの箱(詳細設計 §58.15)。 */
@@ -883,6 +887,17 @@ export class Viewport implements OnDestroy {
         this.#engine?.requestRender();
       });
     });
+    // 立体の枠線を描き直す(足す・消す・入切・選択・地図のドラッグ・下書きの形の変化は全部この signal を通る。詳細設計 §62.14.7)。
+    effect(() => {
+      const c = this.controller();
+      const volumes = this.hide.volumes();
+      const selectedId = this.hide.selectedId();
+      const d = this.hide.draft();
+      untracked(() => {
+        this.#hideOutline.update(c === null ? null : { volumes, selectedId, draft: d === null ? null : { id: d.id, vertices: d.editor.vertices, closed: d.editor.closed, bottom: d.bottom, top: d.top } });
+        this.#engine?.requestRender();
+      });
+    });
     effect(() => {
       const c = this.controller();
       const d = this.hide.draft();
@@ -1148,6 +1163,9 @@ export class Viewport implements OnDestroy {
       offHide();
     };
     engine.scene.add(this.#hideLayer.group);
+    // 枠線の層: 描く直前にプライマリの切り取りと線の解像度を当てる(天井は signal でないので effect でなくここで読む。詳細設計 §62.14.7)。
+    engine.scene.add(this.#hideOutline.group);
+    this.#off.push(engine.beforeEachRender(() => this.#hideOutline.setView(hideClipPlanes(controller.view.crop, controller.view.ceiling), engine.width, engine.height)));
     hide.attachView(controller);
     volume.attachView({
       beginMeasure: () => controller.beginMeasure(),
@@ -1202,6 +1220,7 @@ export class Viewport implements OnDestroy {
         meshTiledRun: () => this.tiled.probe(),
         meshTiledLayer: () => this.#tiledLayer?.probe() ?? null,
         bimLayer: () => this.#bimController?.probe() ?? null,
+        hideVolume: () => (this.#engine === null ? null : { outlines: this.#hideOutline.probe() }),
         plateRun: () => this.#plates.probe(),
         panoView: () => {
           const pc = this.#panoController;
@@ -1795,5 +1814,6 @@ export class Viewport implements OnDestroy {
     this.controller()?.dispose();
     this.#overlay?.dispose();
     for (const l of this.#paneOutlines.splice(0)) l.dispose();
+    this.#hideOutline.dispose();
   }
 }

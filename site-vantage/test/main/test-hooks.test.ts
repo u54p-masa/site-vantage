@@ -22,7 +22,7 @@ import { FakeProvider } from './ai/fake-provider.ts';
 import { probeValue } from './ai/install-fixtures.ts';
 import { healthValue } from './ai/process-fakes.ts';
 import { ok } from '../../src/shared/result.ts';
-import { RENDERER_AI_RUN_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION, RENDERER_BUDGET_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_PLATE_RUN_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
+import { RENDERER_AI_RUN_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION, RENDERER_BUDGET_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_HIDE_VOLUME_EXPRESSION, RENDERER_PLATE_RUN_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, makeBackend, secretRoutes } from './backend-harness.ts';
 import { bootMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -93,7 +93,7 @@ describe('UT-6507 readTestOptions は SITE_VANTAGE_TEST_CENTER_LAYOUT が legacy
 
 const NO_STATS = { mainQueuedBytes: 0, completedRequests: 0, decompressedCount: 0 };
 const HOOK_NAMES = [
-  'ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'bimLayer', 'bimRun', 'blocked', 'cacheStats', 'failNextDbWrite', 'frameTimes', 'ipcLog', 'memoryBudget', 'meshLayer', 'meshRun', 'meshTiledLayer', 'meshTiledRun', 'plateRun',
+  'ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'bimLayer', 'bimRun', 'blocked', 'cacheStats', 'failNextDbWrite', 'frameTimes', 'hideVolume', 'ipcLog', 'memoryBudget', 'meshLayer', 'meshRun', 'meshTiledLayer', 'meshTiledRun', 'plateRun',
   'plates', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'viewerStats', 'volumeResult',
 ];
 const NO_MODEL3D_STATS = { writers: 0, copies: 0, watches: 0, recovered: { runs: 0, removed: 0, completed: 0 } };
@@ -428,12 +428,12 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
 });
 
 describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える', () => {
-  it('27 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、プレートの plates・failNextDbWrite・plateRun と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer と、部材の当てはめの bimRun・bimLayer と、写真と地図の viewerStats)を置き、どの戻りにも秘密の値が無い', async () => {
+  it('28 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、プレートの plates・failNextDbWrite・plateRun と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer と、部材の当てはめの bimRun・bimLayer と、写真と地図の viewerStats と、スペースクリアの枠線の hideVolume)を置き、どの戻りにも秘密の値が無い', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
     const hooks = hooksGlobal()!;
-    expect(HOOK_NAMES).toHaveLength(27);
+    expect(HOOK_NAMES).toHaveLength(28);
     expect(Object.keys(hooks).sort()).toEqual(HOOK_NAMES);
     hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
     const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
@@ -460,6 +460,24 @@ describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し�
 
     const returned = JSON.stringify([hooks.ipcLog(), probe, hooks.allowlist(), hooks.tokenStats('https://x.example'), await hooks.memoryBudget()]);
     expect(returned).not.toMatch(/MARK_/);
+  });
+});
+
+describe('UT-6882 main の試験の口 hideVolume() はレンダラの式を評価して parseHideVolumeProbe を通した値を返し、層が無い・形が合わないときは null', () => {
+  it('UT-6882 a. 形の合う値 b. null c. outlines の無い値', async () => {
+    vi.stubEnv(TEST_HOOKS_ENV, '1');
+    vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
+    const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({}).fetch });
+    const hooks = hooksGlobal()!;
+    const exec = vi.mocked(fake.webContents()!.executeJavaScript);
+    const value = { outlines: [{ id: 'a', segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0]), color: 0xe5534b, widthPx: 2, dashed: false, halo: false }] };
+    exec.mockResolvedValueOnce(value);
+    expect(await hooks.hideVolume()).toEqual(value);
+    expect(exec).toHaveBeenLastCalledWith(RENDERER_HIDE_VOLUME_EXPRESSION);
+    exec.mockResolvedValueOnce(null);
+    expect(await hooks.hideVolume()).toBeNull();
+    exec.mockResolvedValueOnce({ layers: 1 });
+    expect(await hooks.hideVolume()).toBeNull();
   });
 });
 

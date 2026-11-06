@@ -10,11 +10,11 @@ meta:
   last_run:
     date: '2026-11-06'
     by: functional-test-runner(Claude Opus 5.5)
-    task: ../../tasks/doing/20261106-site-vantage-gizmo-redraw.md   # 実施したタスク(記録欄に詳細)
-    environment: "対象は FT-4700〜FT-4705(3D モデルの簡易物理。e2e/model-physics.spec.ts を 1 本の test で順に流す)だけ。ローカルの devcontainer。コミット e1ce17298 の作業ツリー(model3d-scene.service.ts の select・setLocked・setMode・setSpace・setReference に描き直しを足した未コミットの修正入り)を node scripts/build.ts --production --test-hooks でビルドし、xvfb-run の下で Playwright の _electron で起動(bash e2e/run-ft.sh e2e/model-physics.spec.ts)。spec の readyGizmo からホイールで描き直させる回避を外した。接続先は偽 IVION のドールハウス棟(ID 150)と Alpha 現場。修正前の確認として HEAD を一時の worktree でビルドして同じ spec を流し、FT-4704 の readyGizmo で gizmoHandles 0 のまま落ちることを確かめた(証跡 temp/site-vantage-ft-shots/model-physics-prefix-20261106/gizmo-missing.png)。"
-    renderer: "Electron: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(2026-11-06 の実行ログで実測。仕様 §2.1 の起動引数による)。ギズモの有無は口の gizmoHandles の数で判定し、赤の上掛け・橙の接触点だけ画素で数えた → common_causes[0]。"
-    summary: {pass: 6, fail: 0, blocked: 0, untested: 0}
-    not_executed: "今回の対象は FT-4700〜FT-4705 の 6 件だけ(タスク 20261106-site-vantage-gizmo-redraw の影響範囲、オーケストレータの指定)。結果を書き直したのは FT-4704・FT-4705(他の 4 件は pass のまま判定が変わらず、前回の値のまま)。他のケースには触っていない。対象の中で blocked にしたものは無し。"
+    task: ../../tasks/doing/20261106-site-vantage-hide-volume-outline.md   # 実施したタスク(記録欄に詳細)
+    environment: "対象は FT-4404(2D フロアマップのドラッグ。地図棟へ移して E2E 化)と FT-4406(3D 表示の枠線)だけ。ローカルの devcontainer。コミット 806585f0a の作業ツリー(タスク 20261106-site-vantage-hide-volume-outline の未コミットの実装と e2e/hide-volume.spec.ts の 2 件入り)を node scripts/build.ts --production --test-hooks でビルドし、xvfb-run の下で Playwright の _electron で起動(bash e2e/run-ft.sh e2e/hide-volume.spec.ts。同じ spec の見本 2 件も含め 4 テスト pass、3.9 分)。接続先は偽 IVION の地図棟(ID 140)と Alpha 現場。"
+    renderer: "Electron: SwiftShader(e2e/support/app.ts の起動引数 --use-gl=angle --use-angle=swiftshader。仕様 §2.1)。参考に check-gpu.sh の実効レンダラは ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 2060), OpenGL ES 3.1)(MCP の Chromium 用。この試験では使っていない)。緑・赤の画素は数で判定し、枠線は口 HO の値で判定、スクリーンショットは目視の補助 → common_causes[0]。"
+    summary: {pass: 2, fail: 0, blocked: 0, untested: 0}
+    not_executed: "今回の対象は FT-4404・FT-4406 の 2 件だけ(オーケストレータの指定)。結果ファイルに FT-4400〜FT-4403・FT-4405 のエントリは無く(HEAD にも無い)、今回も書いていない(spec の見本 2 件は pass したが、対応付けの指示が無いため記録していない)。他のケースには触っていない。対象の中で blocked にしたものは無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -451,6 +451,14 @@ results:
   FT-425: {status: pass, date: '2026-11-06', note: "e2e/map-crop.spec.ts で pass(worktree sv-mapcrop、ブランチ site-vantage-mapcrop、site-vantage 28333cb19 を取り込んだ後)。地図棟で 9 個の取っ手、rotate は edge:y+ の 30 px 上。corner:++ を (−40, +30) px 動かすと辺 12 × 8 → 10.49 × 6.87、向かいの隅 (50, 60) 固定、離した後に crops と一致。箱の外のドラッグは地図のパンで箱は不変。"}
   FT-426: {status: pass, date: '2026-11-06', note: "e2e/map-crop.spec.ts で pass(worktree sv-mapcrop、ブランチ site-vantage-mapcrop、site-vantage 28333cb19 を取り込んだ後)。回転の取っ手を中心の左まで回すと yaw 0 → π/2、中心と辺は不変、crops と一致。2 回目は Escape で π/2 に戻り保存も変わらない。"}
   FT-4200: {status: pass, date: '2026-11-06', note: "e2e/ft-shell.spec.ts で pass(worktree sv-logo、ブランチ site-vantage-logo、偽 IVION)。ログイン後サイトを開く前に app-logo が 1 つ、幅 411 px / プライマリビュー 870 px(47 %)、下端 408 < view-guide の上端 428、フォント loaded。Alpha 現場を開くと app-logo・view-guide とも 0。FT-1・FT-2 も同じ回で pass。"}
+  FT-4404:
+    status: pass
+    date: '2026-11-06'
+    note: "e2e/hide-volume.spec.ts で pass(E2E 化。偽 IVION の地図棟、1.3 分)。view-fit 後 緑 10,831・赤 10,635 → 手順 HM の後 緑 0・赤 10,635、行が選んだ見た目。押したまま頂点は HM の (47.5, 59)〜(52.5, 69) のまま、離すと x +11 m(58.5〜63.5、y 不変)で 緑 10,831・赤 0。−x へ動かす途中の Escape で頂点は手順 3 のまま、緑 10,831・赤 0。証跡 temp/site-vantage-ft-shots/FT-4404/(描画は SwiftShader → common_causes[0])。"
+  FT-4406:
+    status: pass
+    date: '2026-11-06'
+    note: "e2e/hide-volume.spec.ts で pass(偽 IVION の地図棟、1.0 分)。口 HO: 作る前 0 本 → 1 本 segments 12・HM の 4 点で底 0 / 上 3・color 15029067(0xE5534B)・widthPx 2・dashed 偽・halo 偽。底面の辺の上の点の pickAt は kind cloud。切ると 1 本 segments 12・widthPx 1.5・dashed 真、選ぶと widthPx 3・halo 真・口 F の selected 真。+x 11 m のドラッグで points が x 58.5〜63.5(y・高さ不変)、削除で 0 本。証跡 temp/site-vantage-ft-shots/FT-4406/outline.png ほか(SwiftShader → common_causes[0])。"
   FT-4500: {status: pass, date: '2026-11-06', note: "e2e/project-explorer.spec.ts で pass(worktree sv-projexp、ブランチ site-vantage-projexp、偽 IVION の Measure 棟)。開く前は left-tool-project が押せず、開いた後に押せる。「プロジェクトがありません。」→ 本館 空調改修を作り、既定の名前「フォルダ 1」のフォルダを足して「2F 機械室」へ改名。"}
   FT-4501: {status: pass, date: '2026-11-06', note: "e2e/project-explorer.spec.ts で pass(worktree sv-projexp、ブランチ site-vantage-projexp、偽 IVION の Measure 棟)。取り込み先の道筋が「本館 空調改修 / 2F 機械室」。点 1 を置くとフォルダの下(字下げ 24 px)に入り知らせが出る。距離 1 は入った後に取り消して行が 1 件・計測は 2 件。ダブルクリックで selectedId が点 1 になり measure-panel が出る。"}
   FT-4502: {status: pass, date: '2026-11-06', note: "e2e/project-explorer.spec.ts で pass(worktree sv-projexp、ブランチ site-vantage-projexp、偽 IVION の Measure 棟)。projects/<インスタンス>/109.json が version 1・ノード 2・アイテム 1・intakeId あり。開き直すとプロジェクト・フォルダ・計測の行・取り込み先が戻る。"}

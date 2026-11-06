@@ -1,10 +1,12 @@
 // スペースクリアの描かない判定の純関数(詳細設計 §62.4)。形の表の原点と詰め方、テクスチャ、ノードの行列、内外の判定、矩形の既定、名前の既定、平面図の重ねの配列。
+// 3D 表示の枠線の描く項目・線分・見た目・切り取りの平面と定数(詳細設計 §62.14)。three に触らない。
 // 判定の順と式は頂点シェーダ(cloud-material.ts の svHidden)と同じにする(移植元は mmview2 pointcloud-hide-volume 詳細設計 §3.3・§4.2)。
 import { DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three';
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
-import { HIDE_VOLUME_LIMITS } from '../../shared/hide-volume.ts';
+import { HIDE_VOLUME_LIMITS, type HideVolume } from '../../shared/hide-volume.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { Vec2 } from '../volume/polygon.ts';
+import { cropAxes, type CropBox } from './crop-box.ts';
 import type { PlanView } from './plan-camera.ts';
 import { edgeMidpoints, type EditorState } from './polygon-editor.ts';
 import type { MarkerState } from './volume-layer.ts';
@@ -171,4 +173,130 @@ export function hideDraftOverlay(editor: EditorState, origin: Vec3, planZ: numbe
     m.forEach(([x, y], i) => mids!.set([x - origin[0], y - origin[1], planZ], i * 3));
   }
   return { arrays: { positions, undetermined: new Uint8Array(editor.vertices.length) }, states, mids };
+}
+
+// ---- 3D 表示の枠線(詳細設計 §62.14)----
+
+/** 枠線の色((229, 83, 75)。2D フロアマップの MAP_HIDE_COLOR と同じ色)。 */
+export const HIDE_OUTLINE_COLOR = 0xe5534b;
+/** 選んでいる立体の縁の色。 */
+export const HIDE_OUTLINE_HALO_COLOR = 0xffffff;
+/** 線の太さ(画面の CSS px)。 */
+export const HIDE_OUTLINE_PX = { on: 2, off: 1.5, selected: 3, halo: 5 } as const;
+/** 切っている立体の点線の刻み(現場の m)。 */
+export const HIDE_OUTLINE_DASH_M = { dash: 0.15, gap: 0.1 } as const;
+/** 点群・3D モデル・パノラマより奥の部分の不透明度。 */
+export const HIDE_OUTLINE_OCCLUDED_OPACITY = 0.35;
+
+/** 下書き(HideVolumeService.draft の editor の頂点・閉じたかと高さ)。 */
+export interface HideOutlineDraft {
+  readonly id: string | null;
+  readonly vertices: readonly Vec2[];
+  readonly closed: boolean;
+  readonly bottom: number;
+  readonly top: number;
+}
+
+/** 枠線の層へ渡す状態。 */
+export interface HideVolumeLayerState {
+  readonly volumes: readonly HideVolume[];
+  readonly selectedId: string | null;
+  readonly draft: HideOutlineDraft | null;
+}
+
+/** 描く項目 1 つ(id は新しい下書きなら null)。 */
+export interface HideOutlineItem {
+  readonly id: string | null;
+  readonly vertices: readonly Vec2[];
+  readonly bottom: number;
+  readonly top: number;
+  readonly enabled: boolean;
+  readonly selected: boolean;
+}
+
+/** 線の見た目。 */
+export interface HideOutlineStyle {
+  readonly widthPx: number;
+  readonly dashed: boolean;
+  readonly halo: boolean;
+}
+
+/** three の Plane の形 [nx, ny, nz, constant](n · p + constant ≥ 0 を残す)。 */
+export type HideClipPlane = readonly [number, number, number, number];
+
+/** 下書きが描ける形か(閉じていて頂点が 3 個以上)。 */
+function drawableDraft(d: HideOutlineDraft): boolean {
+  return d.closed && d.vertices.length >= 3;
+}
+
+/** 描く項目: 一覧の順。直している立体はその位置で下書きの形に置き換え、新しい下書きは末尾に足す。閉じていない下書きは描かない。 */
+export function hideOutlineItems(state: HideVolumeLayerState): HideOutlineItem[] {
+  const d = state.draft;
+  const fromDraft = (x: HideOutlineDraft): HideOutlineItem => ({ id: x.id, vertices: x.vertices, bottom: x.bottom, top: x.top, enabled: true, selected: true });
+  const out: HideOutlineItem[] = [];
+  for (const v of state.volumes) {
+    if (d !== null && d.id !== null && d.id === v.id) {
+      if (drawableDraft(d)) out.push(fromDraft(d));
+      continue;
+    }
+    out.push({ id: v.id, vertices: v.vertices, bottom: v.bottom, top: v.top, enabled: v.enabled, selected: v.id === state.selectedId });
+  }
+  if (d !== null && d.id === null && drawableDraft(d)) out.push(fromDraft(d));
+  return out;
+}
+
+/** 上面を描くか(上面が底面より高いときだけ)。 */
+export function hideOutlineHasTop(item: Pick<HideOutlineItem, 'bottom' | 'top'>): boolean {
+  return item.top > item.bottom;
+}
+
+/** 線分の端点(origin からの相対 m)。底面の閉じた多角形・上面の閉じた多角形・頂点ごとの縦の辺。上面が底面より高くなければ底面だけ。 */
+export function hideOutlineSegments(item: Pick<HideOutlineItem, 'vertices' | 'bottom' | 'top'>, origin: Vec3): Float32Array {
+  const verts = item.vertices.slice(0, HIDE_MAX_VERTICES);
+  const n = verts.length;
+  const top = hideOutlineHasTop(item);
+  const out = new Float32Array(n * (top ? 3 : 1) * 6);
+  const zb = item.bottom - origin[2];
+  const zt = item.top - origin[2];
+  let k = 0;
+  const put = (x: number, y: number, z: number): void => {
+    out[k++] = x;
+    out[k++] = y;
+    out[k++] = z;
+  };
+  const rel = verts.map(([x, y]) => [x - origin[0], y - origin[1]] as const);
+  for (const z of top ? [zb, zt] : [zb]) {
+    rel.forEach(([x, y], i) => {
+      const [nx, ny] = rel[(i + 1) % n]!;
+      put(x, y, z);
+      put(nx, ny, z);
+    });
+  }
+  if (top) {
+    for (const [x, y] of rel) {
+      put(x, y, zb);
+      put(x, y, zt);
+    }
+  }
+  return out;
+}
+
+/** 線の見た目: 選んでいれば 3 px で縁あり、でなければ入切で 2 / 1.5 px。切っていれば点線。 */
+export function hideOutlineStyle(item: Pick<HideOutlineItem, 'enabled' | 'selected'>): HideOutlineStyle {
+  return { widthPx: item.selected ? HIDE_OUTLINE_PX.selected : item.enabled ? HIDE_OUTLINE_PX.on : HIDE_OUTLINE_PX.off, dashed: !item.enabled, halo: item.selected };
+}
+
+/** 切り取りの平面: クロップの箱があれば 6 枚、天井があれば 1 枚(POI の印の出し方と同じ範囲を残す)。 */
+export function hideClipPlanes(box: CropBox | null, ceiling: number | null): HideClipPlane[] {
+  const out: HideClipPlane[] = [];
+  if (box !== null) {
+    const axes = cropAxes(box);
+    axes.forEach((u, i) => {
+      const h = box.size[i]! / 2;
+      const uc = u[0] * box.center[0] + u[1] * box.center[1] + u[2] * box.center[2];
+      out.push([u[0], u[1], u[2], h - uc], [-u[0], -u[1], -u[2], h + uc]);
+    });
+  }
+  if (ceiling !== null) out.push([0, 0, -1, ceiling]);
+  return out;
 }

@@ -1,4 +1,4 @@
-// スペースクリアの小区画と配線の原文と辞書(詳細設計 §62.8・§62.10・§62.11。単体試験仕様 test-unit/hide-volume.yml の UT-6864)。
+// スペースクリアの小区画と配線の原文と辞書(詳細設計 §62.8・§62.10・§62.11。単体試験仕様 test-unit/hide-volume.yml の UT-6864)。3D 表示の枠線の層の配線(詳細設計 §62.14.7・§62.14.8。UT-6880)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -72,5 +72,33 @@ describe('UT-6864 小区画・配線の原文と辞書', () => {
       }
       expect(typeof dict.notice['hideVolumeSaveFailed']).toBe('string');
     }
+  });
+});
+
+describe('UT-6880 枠線の層の配線: viewport の effect と描く前の同期・副ペイン・view-engine・2D フロアマップの drawn.hides', () => {
+  it('UT-6880 viewport は 1 つの effect で volumes・selectedId・draft を読み、untracked で update と requestRender を呼ぶ', () => {
+    const vp = read('app/viewport.ts');
+    expect(vp).toMatch(/effect\(\(\) => \{\s*const c = this\.controller\(\);\s*const volumes = this\.hide\.volumes\(\);\s*const selectedId = this\.hide\.selectedId\(\);\s*const d = this\.hide\.draft\(\);\s*untracked\(\(\) => \{\s*this\.#hideOutline\.update\([\s\S]*?\);\s*this\.#engine\?\.requestRender\(\);/);
+    expect(vp).toContain('readonly #hideOutline = new HideVolumeLayer();');
+    expect(vp).toContain('engine.scene.add(this.#hideOutline.group);');
+    expect(vp).toContain('engine.beforeEachRender(() => this.#hideOutline.setView(hideClipPlanes(controller.view.crop, controller.view.ceiling), engine.width, engine.height))');
+    expect(vp).toMatch(/ngOnDestroy\(\): void \{[\s\S]*?this\.#hideOutline\.dispose\(\);/);
+    expect(vp).toMatch(/pane3dHost: Pane3dHost = \{[\s\S]*?hideOutline: \(\) =>/);
+    expect(vp).toMatch(/installRendererProbe\(globalThis, \{[\s\S]*?hideVolume: \(\) =>[^\n]*this\.#hideOutline\.probe\(\)/);
+  });
+  it('UT-6880 pane-3d は only に群を足し、before に pushView、after に popView', () => {
+    const pane = read('app/pane-3d.ts');
+    expect(pane).toMatch(/hideOutline\(\): HideVolumeLayer \| null;/);
+    expect(pane).toMatch(/const hideOutline = this\.host\(\)\.hideOutline\(\);\s*if \(hideOutline !== null\) only\.push\(hideOutline\.group\);/);
+    expect(pane).toMatch(/before: \(scale\) => \{[\s\S]*?hideOutline\?\.pushView\(hideClipPlanes\(c\.view\.crop, c\.view\.ceiling\), w \* scale, h \* scale\);[\s\S]*?after: \(\) => \{\s*hideOutline\?\.popView\(\);/);
+  });
+  it('UT-6880 view-engine は localClippingEnabled を真にする', () => {
+    expect(read('view/view-engine.ts')).toContain('this.renderer.localClippingEnabled = true;');
+  });
+  it('UT-6880 floor-map は layoutMapHide の結果から drawn.hides を作り、FloorMapDrawn が hides を持つ', () => {
+    const map = read('app/floor-map.ts');
+    expect(map).toMatch(/const hideLayout = layoutMapHide\([\s\S]*?const hides: FloorMapDrawn\['hides'\] = hideLayout\.map\(/);
+    expect(map).toMatch(/this\.drawn = \{[^\n]*hides \};/);
+    expect(read('services/floor-map.service.ts')).toMatch(/readonly hides: readonly \{ readonly id: string; readonly points: readonly \(readonly \[number, number\]\)\[\]; readonly enabled: boolean; readonly selected: boolean \}\[\];/);
   });
 });

@@ -202,7 +202,7 @@ meta:
     - test-unit/top-bar.yml             # トップバーの利用者名とユーザーメニュー: 利用者の情報の読みと検証・表示名の純関数・テーマの set・トップバーの原文と辞書・起動直後のロゴの原文(帯は UT-6600〜UT-6649)
     - test-unit/view-lock.yml           # ビューの固定: 固定の量の純関数・ナビゲータの入力の制限・SiteViewController の入る・解く・中心を追う・守り・帯の原文と辞書・試験の口(帯は UT-6700〜UT-6749)
     - test-unit/model-collision.yml     # 3D モデルと点群の干渉チェック: 判定の箱と点の判定の純関数・実行・状態と契機・層の干渉した点と隠し・区画の原文と辞書(帯は UT-6800〜UT-6849)
-    - test-unit/hide-volume.yml         # スペースクリア: 保存の形と検証・形の表と判定の純関数・材質と CloudView・HideVolumeService・2D フロアマップの純関数・ピックの条件・小区画と配線の原文と辞書(帯は UT-6850〜UT-6899)
+    - test-unit/hide-volume.yml         # スペースクリア: 保存の形と検証・形の表と判定の純関数・材質と CloudView・HideVolumeService・2D フロアマップの純関数・ピックの条件・小区画と配線の原文と辞書・3D 表示の枠線の層(hide-volume-layer.ts)と試験の口(帯は UT-6850〜UT-6899)
     - test-unit/project-explorer.yml    # プロジェクトエクスプローラー: 文書の検証とツリーの純関数・main の保存と口・ProjectService と配線・各機能の created・区画の原文と辞書(帯は UT-6900〜UT-6949)
     - test-unit/model3d-floating.yml    # 3D モデルの操作パネルの切り離し: 窓の位置の純関数・設定の panels.model3d・宿と窓の原文と辞書(帯は UT-6950〜UT-6999)
     - test-unit/model-physics.yml      # 3D モデルの簡易物理: 設定と鍵・索引の純関数と worker・実行・キャッシュと main の置き場と IPC・形・高さマップ・面の向き・当たり(帯は UT-7000〜UT-7099 を model-physics*.yml の 2 パーツで分ける。このパーツは UT-7000〜UT-7024)

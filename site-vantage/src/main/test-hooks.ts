@@ -18,10 +18,12 @@ import {
   type PlateRunProbe,
   type PlatesProbe,
   type BimLayerProbe,
+  type HideVolumeProbe,
   type BimRunProbe,
   parseAiWorkFiles,
   parseFrameTimes,
   parseBimLayerProbe,
+  parseHideVolumeProbe,
   parseMeshLayerProbe,
   parseMeshRunProbe,
   parseMeshTiledLayerProbe,
@@ -422,6 +424,8 @@ export interface TestHooks {
   viewerStats(): ViewerStats | null;
   /** レンダラの部材の重ねの口(meshLayer と同じ形。詳細設計 §18.1.5)。読めなければ null。 */
   bimLayer(): Promise<BimLayerProbe | null>;
+  /** レンダラのスペースクリアの枠線の口(bimLayer と同じ形。詳細設計 §62.14.8)。読めなければ null。 */
+  hideVolume(): Promise<HideVolumeProbe | null>;
 }
 
 /** plates() と failNextDbWrite が読む元(PlateService と PlateStore)。 */
@@ -462,6 +466,8 @@ export interface TestHookDeps {
   readonly bim?: { probe(): BimRunProbe };
   /** レンダラの部材の重ねの口を読む(式は test-probe.ts の RENDERER_BIM_LAYER_EXPRESSION)。配線していなければ省く(口は null を返す)。 */
   readonly readRendererBim?: () => Promise<unknown>;
+  /** レンダラのスペースクリアの枠線の口を読む(式は test-probe.ts の RENDERER_HIDE_VOLUME_EXPRESSION)。配線していなければ省く(口は null を返す)。 */
+  readonly readRendererHideVolume?: () => Promise<unknown>;
   /** 写真・地図の通信と引き当ての数(ViewerService.stats)。配線していなければ省く。 */
   readonly viewer?: { stats(): ViewerStats };
 }
@@ -526,6 +532,7 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
     bimRun: () => deps.bim?.probe() ?? null,
     viewerStats: () => deps.viewer?.stats() ?? null,
     bimLayer: () => readParsed(() => deps.readRendererBim?.() ?? Promise.resolve(null), parseBimLayerProbe),
+    hideVolume: () => readParsed(() => deps.readRendererHideVolume?.() ?? Promise.resolve(null), parseHideVolumeProbe),
   };
 }
 

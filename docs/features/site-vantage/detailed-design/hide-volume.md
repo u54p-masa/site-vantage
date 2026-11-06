@@ -13,7 +13,8 @@
 | `src/main/settings-store.ts` | 変更 | 読み・当て・インスタンスの削除での除き(§62.3) |
 | `src/main/ipc.ts` | 変更 | `hideVolume` のインスタンスが登録済みかの確かめ(§62.3) |
 | `src/renderer/services/settings.service.ts` | 変更 | 写しへの当て(§62.3) |
-| `src/renderer/view/hide-volume.ts` | 新規 | 上限、形の表の原点と詰め方、テクスチャ、ノードの行列、内外の判定、平面図の重ねの配列、寄せる球の純関数(§62.4) |
+| `src/renderer/view/hide-volume.ts` | 新規 | 上限、形の表の原点と詰め方、テクスチャ、ノードの行列、内外の判定、平面図の重ねの配列、寄せる球の純関数(§62.4)。3D の枠線の描く項目・線分・見た目の純関数と定数(§62.14) |
+| `src/renderer/view/hide-volume-layer.ts` | 新規 | 3D 表示の枠線の層 `HideVolumeLayer`(three に触るのはこれだけ。§62.14) |
 | `src/renderer/view/pick-hidden.ts` | 変更 | 描かない点の条件に立体の中を足す(`DrawState.volumes`・`isPointHiddenFixed`。§62.6、§12.12.3) |
 | `src/renderer/view/pick.ts` | 変更 | `cloudPickable` が `CloudView.hideShapes` を描画の状態に入れて渡す(§62.6) |
 | `src/renderer/view/cloud-material.ts` | 変更 | 共有の `uHideCount`・`uHideTable`、ノードの `uHideMatrix`、頂点シェーダの判定(§62.5) |
@@ -25,8 +26,13 @@
 | `src/renderer/app.config.ts` | 変更 | `HideVolumeService` の提供と、サイトの追従・体積の計測との排他の effect(§62.7) |
 | `src/renderer/app/hide-volume-section.ts` | 新規 | 小区画の部品(§62.10) |
 | `src/renderer/app/clip-panel.ts` | 変更 | 小区画を階の切り取りの下に置く(§62.10) |
-| `src/renderer/app/viewport.ts` | 変更 | 立体を 3D 表示へ渡す effect、2 つ目の `PlanInput`、平面図の重ね、平面図の間の向きと固定のボタンの無効(§62.8) |
-| `src/renderer/app/floor-map.ts` | 変更 | 描く・押す・動かす・離す・取り消すの配線だけ(§62.9) |
+| `src/renderer/app/viewport.ts` | 変更 | 立体を 3D 表示へ渡す effect、2 つ目の `PlanInput`、平面図の重ね、平面図の間の向きと固定のボタンの無効(§62.8)。枠線の層の作成・シーンへの追加・更新の effect・線の解像度・解放と、`Pane3dHost.hideOutline`(§62.14) |
+| `src/renderer/app/pane-3d.ts` | 変更 | `Pane3dHost.hideOutline` の群を副ペインの `only` に足し、描く間だけそのペインの切り取りと線の解像度を当てる(§62.14) |
+| `src/renderer/app/floor-map.ts` | 変更 | 描く・押す・動かす・離す・取り消すの配線だけ(§62.9)。描いた立体の多角形を `drawn.hides` に入れる(§62.14) |
+| `src/renderer/services/floor-map.service.ts` | 変更 | `FloorMapDrawn.hides`(§62.14) |
+| `src/renderer/view/view-engine.ts` | 変更 | `renderer.localClippingEnabled` を真にする(§62.14) |
+| `src/shared/test-probe.ts` | 変更 | `HideVolumeRendererProbe`・`HideVolumeProbe`・`RENDERER_HIDE_VOLUME_EXPRESSION`・`parseHideVolumeProbe`、`FloorMapProbe` の `drawn.hides`(§62.14) |
+| `src/main/test-hooks.ts` | 変更 | `hideVolume()` の読み取り(部材の重ねの口と同じ形。§62.14) |
 | `src/renderer/i18n/{ja,en}.json` | 変更 | 名前空間 `hideVolume`(§62.11) |
 
 ### 62.2. データ(`src/shared/hide-volume.ts`)
@@ -161,6 +167,8 @@
 | §62.7 | §62.9 |
 | §62.8 | §62.2・§62.3・§62.7 |
 | §62.13 | §62.6・§62.7・§62.13 |
+| §62.9 | §62.14(試験の口) |
+| §62.14 | §62.14(単体試験は test-unit/hide-volume.yml の UT-6869〜) |
 
 ### 62.13. プロジェクトエクスプローラーとの結合
 
@@ -170,3 +178,88 @@
 - 開く(`open('hideVolume', ref)`): 右パネルの `clip` を出して `focus(ref)`。
 - `ProjectService.open` の領域削除の分岐(未対応の帯を出していた)を除き、`ProjectActions.open` の種類を `RefItemKind` 全部にする。未対応の帯の文言は辞書から消す。
 - `CANDIDATE_KINDS` を `['poi', 'model3d', 'hideVolume', 'measure', 'volume']` にする(`PICK_KINDS` は替えない)。
+
+### 62.14. 3D 表示の枠線の層(`hide-volume-layer.ts`)
+
+機能設計 §62.14・§62.9。描き方の元は mmview2 の `pc-hide-volume-scene.ts`(`PcHideOutlineScene`: 底面・上面の多角形と縦の辺を `LineSegments2` で、手前と奥の 2 回描き)。色・太さ・線の種類は 2D フロアマップ(§62.9 の `MAP_HIDE_*`)に揃え、移植元の水色・ホバー・縞の塗りは持たない。
+
+#### 62.14.1. 責務の分割
+
+| 置き場 | 持つもの |
+|---|---|
+| `view/hide-volume.ts`(純関数) | 描く項目の組み立て・線分の頂点配列・見た目・切り取りの平面・定数。three に触らない |
+| `view/hide-volume-layer.ts`(`HideVolumeLayer`) | three のオブジェクトの作り直し・切り取りの平面と線の解像度の当て・試験の口の値・解放。three に触るのはこのファイルだけ |
+| `app/viewport.ts` | 層の作成とシーンへの追加、`HideVolumeService` の signal からの更新の effect、描く前の切り取りと解像度の同期、`Pane3dHost.hideOutline`、試験の口の登録、解放 |
+| `app/pane-3d.ts` | 副ペインの `only` に層の群を足し、描く間だけそのペインの切り取りと解像度を当てる |
+
+層は `HideVolumeService` も `CloudView` も知らない。状態は `HideVolumeLayerState` で受けるだけにして、単体試験で WebGL なしの Scene の上に作れるようにする(test-unit.yml `meta.framework` の 6)。
+
+#### 62.14.2. 状態と描く項目
+
+- `HideVolumeLayerState`: `volumes`(一覧の `HideVolume` の列)・`selectedId`・`draft`(`{ id: string | null, vertices, closed, bottom, top }` か null。`HideVolumeService.draft` の `editor.vertices`・`editor.closed` と高さ)。
+- `hideOutlineItems(state)` → `HideOutlineItem[]`(`id`・`vertices`・`bottom`・`top`・`enabled`・`selected`):
+  - 一覧の順に立体を並べる。`draft.id` と同じ ID の立体は、その位置で下書きの形に置き換える(`enabled` 真・`selected` 真。実線にするため)。
+  - 新しい下書き(`id` が null)は末尾に足す。下書きは `closed` が偽か頂点が 3 個未満なら描かない(既存の立体を直している途中でも、その立体を描かない)。
+  - 下書きでない立体の `selected` は `id === selectedId`。
+- `hideOutlineSegments(item, origin)` → 線分の端点の `Float32Array`(origin からの相対 m)。底面の閉じた多角形・上面の閉じた多角形・頂点ごとの縦の辺。`top > bottom` でなければ底面の多角形だけ。頂点が `HIDE_MAX_VERTICES` を超える分は捨てる(`packHideTable` と同じ)。
+- 原点は描く項目の形に `hideOrigin` を当てた値(1 m に切り下げ)。群をその原点に置き、線分は相対の単精度で作る(`CropLayer`・`VolumeLayer` と同じ桁落ちの避け方。サイト座標を Float32 にそのまま入れない)。
+
+#### 62.14.3. 見た目の定数(`hide-volume.ts`)
+
+| 定数・関数 | 値 |
+|---|---|
+| `HIDE_OUTLINE_COLOR` | `0xe5534b`((229, 83, 75)。`MAP_HIDE_COLOR` と同じ色) |
+| `HIDE_OUTLINE_HALO_COLOR` | `0xffffff` |
+| `HIDE_OUTLINE_PX` | `on` 2・`off` 1.5・`selected` 3・`halo` 5(画面の CSS px) |
+| `HIDE_OUTLINE_DASH_M` | `dash` 0.15・`gap` 0.1(現場の m) |
+| `HIDE_OUTLINE_OCCLUDED_OPACITY` | 0.35 |
+| `hideOutlineStyle(item)` | `widthPx`(選んでいれば 3、でなければ入切で 2 / 1.5)・`dashed`(`!enabled`)・`halo`(`selected`) |
+
+#### 62.14.4. 材質・描く順・深度
+
+- 線は `LineSegmentsGeometry` + `LineMaterial` + `LineSegments2`(画面 px の太さ。`LineBasicMaterial` は WebGL で 1 px に固定されるので使わない)。項目ごとに geometry を 1 つ作り、次の 2 段 × (縁 → 線)のオブジェクトで共有する。
+  - 手前の段: `depthTest` 真・`depthFunc` `LessEqualDepth`・不透明度 1。
+  - 奥の段: `depthTest` 真・`depthFunc` `GreaterDepth`・不透明度 `HIDE_OUTLINE_OCCLUDED_OPACITY`。比較が排他なので 1 画素に出るのはどちらか一方。
+  - どちらも `depthWrite` 偽・`transparent` 真(透過の列で描く)。縁は白の実線、線は赤で `dashed` なら `dashSize`・`gapSize` を `HIDE_OUTLINE_DASH_M`、`computeLineDistances` を呼ぶ。
+- 点群の深度はエッジの強調の段が描画先へ書く(`cloud-edl.ts`)ので、後に重ねる線はそれと比べられる。パノラマの表示では深度の球の深度と比べる。
+- 描く順: 全オブジェクトの `renderOrder` を `FRAME_RENDER_ORDER`(model3d-layer.ts。バウンディングボックス・選択の枠と同じ段)にし、群の `renderOrder` は 0 のままにする。three の透過の列の並べ替えは群の順 → `renderOrder` → 奥行き → 作った順なので、透過のモデル(0 の段)の後に描かれ、群の順を持つ平面図の重ね(`VolumeLayer`)・クロップの箱(群の順 20)と、`OVERLAY_RENDER_ORDER` のギズモ・座標軸、`COLLISION_RENDER_ORDER` の接触点はこの後になる。オブジェクトは全部群の原点に置くので奥行きが等しく、作った順(一覧の順、項目の中は縁 → 線)で後ろの行が上に出る。
+- `applyOverlayDrawOrder` は使わない(深度の判定を切るため。奥の段を描き分けられない)。
+
+#### 62.14.5. 切り取り(クロップの箱と階の切り取り)
+
+- `hideClipPlanes(box, ceiling)` → three の `Plane` の形の `[nx, ny, nz, constant]` の列(n · p + constant ≥ 0 を残す)。箱があれば `cropAxes` の 3 軸 u と半分の寸法 h から (u, h − u · c) と (−u, h + u · c) の 6 枚、`ceiling` があれば ((0, 0, −1), ceiling) の 1 枚。POI の印の `#shownAt`(`SiteViewController`)と同じ範囲を残す。
+- 層は 1 つの `Plane` の配列を全材質の `clippingPlanes` に共有させ、`setView` / `pushView` で中身だけを書き換える(材質を作り直さない。枚数が変わったときのシェーダの作り直しは three が行う)。`view-engine.ts` は `renderer.localClippingEnabled` を真にする(`clippingPlanes` を持たない材質には効かない)。
+- 線分を CPU で切る案は捨てた: 副ペインは own の箱で別の範囲を描くので、ペインごとに geometry を作り直すことになる。
+
+#### 62.14.6. `HideVolumeLayer` の口
+
+| 口 | 中身 |
+|---|---|
+| `group` | 名前 `sv-hide-volume-outline` の `Group`。項目が無ければ `visible` 偽 |
+| `update(state)` | `hideOutlineItems` と原点から作る鍵が前と同じなら何もしない。違えば中身を解放して作り直す。null は空と同じ |
+| `setView(planes, width, height)` | プライマリの切り取りと線の解像度(CSS px)。値が前と同じなら材質に触らない |
+| `pushView(planes, width, height)`・`popView()` | 副ペインを描く間だけ差し替え、戻す(`CloudView.pushCrop` と同じ形) |
+| `probe()` | 試験の口の `outlines`(§62.14.8) |
+| `dispose()` | geometry と材質を解放し、群をシーンから外す |
+
+- ピックに掛けない: 全オブジェクトの `raycast` を空にし、`frustumCulled` を偽にする。点を拾う側(`cloudPickable`)は点群のノードだけを見、印の ID の段(`pickMarks`)は群でない対象を `keep` で落とすので、層を拾う源にも 3D モデルの選択(model3d の当たり)にも登録しない。3D 表示で線を押しても立体は選ばない。
+- 3D モデルの層(`Model3dLayer`)の群の外に置き、簡易物理の占有の索引・遠平面(`farPlane`)・「全体を表示」の範囲(サイトの箱)には入れない。
+
+#### 62.14.7. 更新の契機(`viewport.ts`)
+
+- effect: `controller()`・`hide.volumes()`・`hide.selectedId()`・`hide.draft()` を読み、untracked で `update(c === null ? null : state)` と `requestRender()`。足す・消す・保存・入切・すべての入切・選択・2D フロアマップのドラッグ(途中の `mapMove(…, false)` と取り消しの `mapCancel` も `volumes` を替える)・下書きの形と高さの変化は全部この signal を通る。サイト・インスタンスの切り替えは `follow` が一覧を置き換えて下書きを捨てるので、前のサイトの線は残らない。
+- 描く前の同期: `#start` で `engine.beforeEachRender` に、`setView(hideClipPlanes(c.view.crop, c.view.ceiling), engine.width, engine.height)` を登録する。天井は `CloudView` が持ち signal でないこと、クロップと天井を替える操作は必ず描き直しを頼むことから、effect でなく描く直前に読む。大きさの変化も同じ所で拾う。
+- 層は `#hideLayer` と同じく field で作り、`#start` で `engine.scene.add(group)`。`ngOnDestroy` で同期の登録を外して `dispose()`。
+- 副ペイン(`pane-3d.ts`): `Pane3dHost.hideOutline()`(層か null)を足す。`prepare` は点群・パノラマのどちらの分岐でも群を `only` に足し、`before(scale)` でペインのクロップを当てた後に `pushView(hideClipPlanes(c.view.crop, c.view.ceiling), f.width × scale, f.height × scale)`、`after` で `popView()`。
+
+#### 62.14.8. 試験の口
+
+- `HideVolumeProbe`(`shared/test-probe.ts`): `outlines` の列。項目ごとに `id`(新しい下書きは null)・`segments`(線分の数)・`points`(底面の多角形の頂点、続いて上面の多角形の頂点のサイト座標 `[x, y, z]`。上面を描かないときは底面だけ)・`color`(`HIDE_OUTLINE_COLOR`)・`widthPx`・`dashed`・`halo`。並びは描く順。
+- 口は `HideVolumeRendererProbe.hideVolume()`(層が無ければ null)、式は `RENDERER_HIDE_VOLUME_EXPRESSION`、確かめは `parseHideVolumeProbe`(形が合わない・未知のキーは null)。`viewport.ts` の `installRendererProbe` の並びに足し、main の `test-hooks.ts` は部材の重ねの口(`bimLayer`)と同じ形で読む。
+- 2D フロアマップの口 F: `FloorMapDrawn.hides`(と `FloorMapProbe` の `drawn.hides`)に、描いた立体ごとの `{ id, points(画面の px の [x, y] の列), enabled, selected }` を描く順に入れる。`floor-map.ts` が `setLayout` へ渡す `layoutMapHide` の結果から作る(直している立体は含まない)。描かないときは空の列。
+
+#### 62.14.9. 境界と既知の制約
+
+- 立体が 0 個(項目が無い)なら群を隠し、オブジェクトを持たない。
+- 線の解像度は描く先の CSS px で当てるので、副ペインを縮めて描く(`scale` < 1)ときも太さは画面上で一定になる。
+- 点線の刻みは現場の長さなので、遠くの立体では細かく、近くでは粗く見える(移植元と同じ)。

@@ -76,5 +76,6 @@ updated: 2026-11-03
 - 合否集計: 今回 115 ケースは pass 115 / fail 0 / blocked 0(全体では pass 843 / blocked 1。UT-1845 は spec が implemented: false)
 - タスク: [20261103-site-vantage-mesh-tiled-floor](../../tasks/doing/20261103-site-vantage-mesh-tiled-floor.md)、[20261103-site-vantage-bim-residual-objects](../../tasks/doing/20261103-site-vantage-bim-residual-objects.md)
 - 追加実施: 2026-11-06 3D モデルの簡易物理 UT-7000〜7048(49 ケース。vitest 25 ファイル 590 件)は pass 49 / fail 0 / blocked 0。分岐カバレッジは目標の一部が未達([`test-unit-results.yml`](test-unit-results.yml) の `physics_ts_branch`)
+- 追加実施: 2026-11-06 スペースクリアの 3D 枠線 UT-6869〜6882(14 ケース。vitest 6 ファイル 129 件)は pass 14 / fail 0 / blocked 0。分岐カバレッジは 2 ファイル合計 98.68(hide-volume-layer 95.45)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

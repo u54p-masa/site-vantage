@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FloorView } from '../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../src/shared/crop.ts';
 import type { ViewMode } from '../../src/shared/dollhouse.ts';
-import { type MeasureProbeSource, RENDERER_BUDGET_EXPRESSION, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parsePoiMarkers, parseRendererBudget, type RendererBudgetSource, type RendererCropSource, type RendererDollhouseSource, parseVolumeProbe, type VolumeProbe, type VolumeProbeSource } from '../../src/shared/test-probe.ts';
+import { type FloorMapProbe, type HideVolumeProbe, type MeasureProbeSource, RENDERER_BUDGET_EXPRESSION, RENDERER_HIDE_VOLUME_EXPRESSION, parseHideVolumeProbe, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parsePoiMarkers, parseRendererBudget, type RendererBudgetSource, type RendererCropSource, type RendererDollhouseSource, parseVolumeProbe, type VolumeProbe, type VolumeProbeSource } from '../../src/shared/test-probe.ts';
 import type { PlacedCropHandle } from '../../src/renderer/view/crop-box.ts';
 import type { Measurement } from '../../src/shared/measure.ts';
 import { measureValues } from '../../src/renderer/view/measure-math.ts';
@@ -234,5 +234,36 @@ describe('UT-620 試験の口は描いている印の ID と画面の位置を�
   it('c. 戻りの形を確かめ、正しい形だけを通して余分な項目を落とす', () => {
     expect(parsePoiMarkers([{ id: 1, x: 2, y: 3, extra: true }, { id: 2, x: 2 }, { id: 3, x: '2', y: 3 }, null, 'x'])).toEqual([{ id: 1, x: 2, y: 3 }]);
     for (const bad of [null, undefined, {}, 'x', 1]) expect(parsePoiMarkers(bad)).toBeNull();
+  });
+});
+
+describe('UT-6881 試験の口: parseHideVolumeProbe は outlines の形が合う値だけを受け、FloorMapProbe の drawn.hides は描いた立体の画面の多角形と入切・選択を受ける', () => {
+  const outline = { id: 'a', segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0] as const), color: 0xe5534b, widthPx: 2, dashed: false, halo: false };
+  it('UT-6881 a. 形の合う値と空の列はそのまま受ける', () => {
+    const v: HideVolumeProbe = { outlines: [outline, { ...outline, id: null, segments: 3, points: [[1, 2, 3], [4, 5, 6], [7, 8, 9]], widthPx: 1.5, dashed: true }] };
+    expect(parseHideVolumeProbe(JSON.parse(JSON.stringify(v)))).toEqual(v);
+    expect(parseHideVolumeProbe({ outlines: [] })).toEqual({ outlines: [] });
+  });
+  it('UT-6881 b. 未知のキー・segments が文字列・points の要素が 2 要素・id が数は null', () => {
+    expect(parseHideVolumeProbe({ outlines: [{ ...outline, extra: 1 }] })).toBeNull();
+    expect(parseHideVolumeProbe({ outlines: [], extra: 1 })).toBeNull();
+    expect(parseHideVolumeProbe({ outlines: [{ ...outline, segments: '12' }] })).toBeNull();
+    expect(parseHideVolumeProbe({ outlines: [{ ...outline, points: [[0, 0]] }] })).toBeNull();
+    expect(parseHideVolumeProbe({ outlines: [{ ...outline, id: 1 }] })).toBeNull();
+    expect(parseHideVolumeProbe(null)).toBeNull();
+    expect(parseHideVolumeProbe([])).toBeNull();
+  });
+  it('UT-6881 c. 口 F の drawn.hides は立体の画面の多角形と入切・選択の形を受け、enabled が文字列の値は型で拒む', () => {
+    type Hides = NonNullable<FloorMapProbe['drawn']>['hides'];
+    const one: Hides = [{ id: 'a', points: [[10, 20], [30, 20], [30, 40]], enabled: true, selected: false }];
+    const none: Hides = [];
+    // @ts-expect-error enabled は真偽(文字列は型が合わない)
+    const bad: Hides = [{ id: 'a', points: [[10, 20]], enabled: 'true', selected: false }];
+    expect(one[0]!.points).toHaveLength(3);
+    expect(none).toEqual([]);
+    expect(bad).toHaveLength(1);
+  });
+  it('UT-6881 d. RENDERER_HIDE_VOLUME_EXPRESSION は hideVolume を呼ぶ式', () => {
+    expect(RENDERER_HIDE_VOLUME_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.hideVolume?.() ?? null');
   });
 });

@@ -1,4 +1,4 @@
-// スペースクリアの純関数・材質・CloudView・2D フロアマップ・ピックの条件(詳細設計 §62.4〜§62.6・§62.9。単体試験仕様 test-unit/hide-volume.yml の UT-6853〜UT-6857・UT-6862・UT-6863・UT-6868)。
+// スペースクリアの純関数・材質・CloudView・2D フロアマップ・ピックの条件(詳細設計 §62.4〜§62.6・§62.9。単体試験仕様 test-unit/hide-volume.yml の UT-6853〜UT-6857・UT-6862・UT-6863・UT-6868)。3D 表示の枠線の純関数(詳細設計 §62.14。UT-6869〜UT-6873)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FloatType, Matrix4, NearestFilter, PerspectiveCamera, Scene, type BufferGeometry, type Points, type ShaderMaterial } from 'three';
@@ -10,8 +10,17 @@ import { ok, type Result } from '../../../src/shared/result.ts';
 import { CLOUD_VERTEX_SHADER, createCloudMaterial, createSharedUniforms, setHideMatrix } from '../../../src/renderer/view/cloud-material.ts';
 import { CloudView, type NodeLoader } from '../../../src/renderer/view/cloud-view.ts';
 import {
+  HIDE_OUTLINE_COLOR,
+  HIDE_OUTLINE_DASH_M,
+  HIDE_OUTLINE_HALO_COLOR,
+  HIDE_OUTLINE_OCCLUDED_OPACITY,
+  HIDE_OUTLINE_PX,
   HIDE_TABLE_HEIGHT,
   HIDE_TABLE_WIDTH,
+  hideClipPlanes,
+  hideOutlineItems,
+  hideOutlineSegments,
+  hideOutlineStyle,
   defaultRect,
   hiddenByShapes,
   hideDraftOverlay,
@@ -24,7 +33,7 @@ import {
   type HideShape,
 } from '../../../src/renderer/view/hide-volume.ts';
 import type { LodSelector } from '../../../src/renderer/view/lod-selector.ts';
-import { MapHideInput, layoutMapHide, pickMapHide, translateVolume } from '../../../src/renderer/view/map-hide-volume.ts';
+import { MAP_HIDE_COLOR, MapHideInput, layoutMapHide, pickMapHide, translateVolume } from '../../../src/renderer/view/map-hide-volume.ts';
 import type { DecodedNode } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 
@@ -308,5 +317,138 @@ describe('UT-6868 hideVolumeSphere は外接箱の中心と対角の半分の球
     expect(s.center).toEqual([2, 1.5, 2]);
     expect(s.radius).toBeCloseTo(Math.hypot(4, 3, 6) / 2, 9);
     expect(hideVolumeSphere({ vertices: [[1, 1], [1, 1], [1, 1]], bottom: 2, top: 2.01 }).radius).toBe(0.1);
+  });
+});
+
+// ---- 3D 表示の枠線(詳細設計 §62.14)----
+
+const vol = (id: string, enabled: boolean, x0 = 0, bottom = 0, top = 3): HideVolume => ({ id, name: id, enabled, vertices: [[x0, 0], [x0 + 2, 0], [x0 + 2, 2], [x0, 2]], bottom, top });
+const tri: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [0, 1]];
+
+describe('UT-6869 hideOutlineItems は一覧の順に全立体を並べ、直している立体を下書きの形に置き換え、新しい閉じた下書きを末尾に足す', () => {
+  const list = [vol('a', true), vol('b', false, 5), vol('c', true, 10)];
+  it('UT-6869 a. selectedId b・draft null', () => {
+    const items = hideOutlineItems({ volumes: list, selectedId: 'b', draft: null });
+    expect(items.map((i) => i.id)).toEqual(['a', 'b', 'c']);
+    expect(items.map((i) => i.enabled)).toEqual([true, false, true]);
+    expect(items.map((i) => i.selected)).toEqual([false, true, false]);
+  });
+  it('UT-6869 b. b を直している下書き', () => {
+    const verts = [[5, 5], [6, 5], [6, 6], [5, 6]] as const;
+    const items = hideOutlineItems({ volumes: list, selectedId: null, draft: { id: 'b', vertices: verts, closed: true, bottom: 1, top: 4 } });
+    expect(items.map((i) => i.id)).toEqual(['a', 'b', 'c']);
+    expect(items[1]).toEqual({ id: 'b', vertices: verts, bottom: 1, top: 4, enabled: true, selected: true });
+  });
+  it('UT-6869 c. 新しい閉じた下書きは末尾', () => {
+    const items = hideOutlineItems({ volumes: list, selectedId: 'a', draft: { id: null, vertices: tri, closed: true, bottom: 0, top: 1 } });
+    expect(items.map((i) => i.id)).toEqual(['a', 'b', 'c', null]);
+    expect(items[3]!.enabled).toBe(true);
+    expect(items[3]!.selected).toBe(true);
+    expect(items[0]!.selected).toBe(true);
+  });
+});
+
+describe('UT-6870 hideOutlineSegments は底面・上面の閉じた多角形と縦の辺を原点からの相対で返す', () => {
+  const item = { vertices: [[1000.5, 2000.2], [1002.5, 2000.2], [1002.5, 2003.2], [1000.5, 2003.2]] as const, bottom: 50.7, top: 53.7 };
+  it('UT-6870 a. 12 本で、底面 4・上面 4・縦 4 の順、値はサイト座標の桁を持たない', () => {
+    const origin = hideOrigin([item]);
+    expect(origin).toEqual([1000, 2000, 50]);
+    const a = hideOutlineSegments(item, origin);
+    expect(a).toHaveLength(72);
+    const seg = (k: number): number[] => [...a.slice(k * 6, k * 6 + 6)];
+    const close = (got: number[], want: number[]): void => got.forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 4));
+    close(seg(0).slice(0, 3), [0.5, 0.2, 0.7]);
+    close(seg(3), [0.5, 3.2, 0.7, 0.5, 0.2, 0.7]);
+    for (let k = 4; k < 8; k++) {
+      expect(seg(k)[2]).toBeCloseTo(3.7, 4);
+      expect(seg(k)[5]).toBeCloseTo(3.7, 4);
+    }
+    for (let k = 8; k < 12; k++) {
+      expect(seg(k)[0]).toBeCloseTo(seg(k)[3]!, 6);
+      expect(seg(k)[2]).toBeCloseTo(0.7, 4);
+      expect(seg(k)[5]).toBeCloseTo(3.7, 4);
+    }
+    expect([...a].every((v) => Math.abs(v) < 10)).toBe(true);
+  });
+  it('UT-6870 b. 上面が底面より高くなければ底面の 4 本だけ', () => {
+    const origin = hideOrigin([item]);
+    expect(hideOutlineSegments({ ...item, top: 50.7 }, origin)).toHaveLength(24);
+    expect(hideOutlineSegments({ ...item, top: 49 }, origin)).toHaveLength(24);
+  });
+  it('UT-6870 c. 65 頂点は上限の 64 頂点で切る', () => {
+    const vertices = Array.from({ length: 65 }, (_, i) => [Math.cos((i / 65) * 2 * Math.PI), Math.sin((i / 65) * 2 * Math.PI)] as const);
+    expect(hideOutlineSegments({ vertices, bottom: 0, top: 1 }, [0, 0, 0])).toHaveLength(1152);
+  });
+});
+
+describe('UT-6871 枠線の見た目の定数と hideOutlineStyle', () => {
+  it('UT-6871 a. 定数は 2D フロアマップと同じ赤', () => {
+    expect(HIDE_OUTLINE_COLOR).toBe(0xe5534b);
+    const [r, g, b] = MAP_HIDE_COLOR.match(/\d+/g)!.map(Number);
+    expect(((r! << 16) | (g! << 8) | b!) >>> 0).toBe(HIDE_OUTLINE_COLOR);
+    expect(HIDE_OUTLINE_HALO_COLOR).toBe(0xffffff);
+    expect(HIDE_OUTLINE_PX).toEqual({ on: 2, off: 1.5, selected: 3, halo: 5 });
+    expect(HIDE_OUTLINE_DASH_M).toEqual({ dash: 0.15, gap: 0.1 });
+    expect(HIDE_OUTLINE_OCCLUDED_OPACITY).toBe(0.35);
+  });
+  it('UT-6871 b. 入切と選択の 4 通り', () => {
+    expect(hideOutlineStyle({ enabled: true, selected: false })).toEqual({ widthPx: 2, dashed: false, halo: false });
+    expect(hideOutlineStyle({ enabled: false, selected: false })).toEqual({ widthPx: 1.5, dashed: true, halo: false });
+    expect(hideOutlineStyle({ enabled: true, selected: true })).toEqual({ widthPx: 3, dashed: false, halo: true });
+    expect(hideOutlineStyle({ enabled: false, selected: true })).toEqual({ widthPx: 3, dashed: true, halo: true });
+  });
+});
+
+describe('UT-6872 hideClipPlanes はクロップの箱の 6 枚と天井の 1 枚を返す', () => {
+  const box = { center: [0, 0, 1] as Vec3, size: [2, 4, 2] as Vec3, yaw: 0 };
+  const evalAt = (planes: readonly (readonly number[])[], p: Vec3): number[] => planes.map(([x, y, z, c]) => x! * p[0] + y! * p[1] + z! * p[2] + c!);
+  const negatives = (planes: readonly (readonly number[])[], p: Vec3): number => evalAt(planes, p).filter((v) => v < -1e-9).length;
+  it('UT-6872 a. どちらも無ければ空', () => {
+    expect(hideClipPlanes(null, null)).toEqual([]);
+  });
+  it('UT-6872 b. 箱だけで 6 枚', () => {
+    const planes = hideClipPlanes(box, null);
+    expect(planes).toHaveLength(6);
+    for (const want of [[1, 0, 0, 1], [-1, 0, 0, 1], [0, 1, 0, 2], [0, -1, 0, 2], [0, 0, 1, 0], [0, 0, -1, 2]]) {
+      expect(planes.some((p) => p.every((v, i) => Math.abs(v - want[i]!) < 1e-9))).toBe(true);
+    }
+    expect(negatives(planes, [0, 0, 1])).toBe(0);
+    expect(negatives(planes, [0, 1.5, 1])).toBe(0);
+    expect(negatives(planes, [1.5, 0, 1])).toBe(1);
+  });
+  it('UT-6872 c. 天井だけで 1 枚', () => {
+    const planes = hideClipPlanes(null, 3);
+    expect(planes).toEqual([[0, 0, -1, 3]]);
+    expect(negatives(planes, [0, 0, 3.5])).toBe(1);
+  });
+  it('UT-6872 d. 箱と天井で 7 枚', () => {
+    expect(hideClipPlanes(box, 3)).toHaveLength(7);
+  });
+  it('UT-6872 e. yaw π/2 で軸が入れ替わる', () => {
+    const planes = hideClipPlanes({ ...box, yaw: Math.PI / 2 }, null);
+    expect(negatives(planes, [1.5, 0, 1])).toBe(0);
+    expect(negatives(planes, [0, 1.5, 1])).toBe(1);
+  });
+});
+
+describe('UT-6873 hideOutlineItems と hideOutlineSegments の分岐', () => {
+  const list = [vol('a', true), vol('b', true, 5)];
+  const four = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
+  const ids = (draft: Parameters<typeof hideOutlineItems>[0]['draft'], selectedId: string | null = 'a') => hideOutlineItems({ volumes: list, selectedId, draft }).map((i) => i.id);
+  it('UT-6873 a〜d. 閉じていない・頂点 3 個未満の下書きは描かず、直している立体も消える', () => {
+    expect(ids({ id: null, vertices: four.slice(0, 2), closed: false, bottom: 0, top: 1 })).toEqual(['a', 'b']);
+    expect(ids({ id: null, vertices: four.slice(0, 2), closed: true, bottom: 0, top: 1 })).toEqual(['a', 'b']);
+    expect(ids({ id: 'a', vertices: four, closed: false, bottom: 0, top: 1 })).toEqual(['b']);
+    expect(ids({ id: 'a', vertices: four.slice(0, 2), closed: true, bottom: 0, top: 1 })).toEqual(['b']);
+  });
+  it('UT-6873 e. selectedId null なら selected は全部偽', () => {
+    expect(hideOutlineItems({ volumes: list, selectedId: null, draft: null }).every((i) => !i.selected)).toBe(true);
+  });
+  it('UT-6873 f. 空の一覧は空の列', () => {
+    expect(hideOutlineItems({ volumes: [], selectedId: null, draft: null })).toEqual([]);
+  });
+  it('UT-6873 g. 上面 = 底面 + 1e-9 は 9 本、上面 = 底面は 3 本', () => {
+    expect(hideOutlineSegments({ vertices: tri, bottom: 1, top: 1 + 1e-9 }, [0, 0, 0]).length / 6).toBe(9);
+    expect(hideOutlineSegments({ vertices: tri, bottom: 1, top: 1 }, [0, 0, 0]).length / 6).toBe(3);
   });
 });

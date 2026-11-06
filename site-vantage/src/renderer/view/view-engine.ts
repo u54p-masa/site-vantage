@@ -204,6 +204,8 @@ export class ViewEngine {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
     this.renderer.setPixelRatio(window.devicePixelRatio);
+    // clippingPlanes を持つ材質(スペースクリアの枠線)だけに効く(詳細設計 §62.14.5)。
+    this.renderer.localClippingEnabled = true;
     this.#frames = new FrameScheduler(
       { request: (callback) => requestAnimationFrame(callback), cancel: (handle) => cancelAnimationFrame(handle) },
       () => this.#draw(),

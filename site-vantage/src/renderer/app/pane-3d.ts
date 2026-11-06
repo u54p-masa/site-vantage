@@ -18,6 +18,8 @@ import type { Vec3 } from '../view/cloud-camera.ts';
 import { cropBoxAt, cropOriented, CROP_EDGE_COLOR } from '../view/crop-box.ts';
 import { CropLayer } from '../view/crop-layer.ts';
 import { dragElevationBox, elevationBoxHandles, elevationBoxRect, ELEVATION_HANDLE_PX, pickElevationBoxHandle, type ElevationBoxHandle, type ElevationView } from '../view/elevation-camera.ts';
+import { hideClipPlanes } from '../view/hide-volume.ts';
+import type { HideVolumeLayer } from '../view/hide-volume-layer.ts';
 import { nearestPano } from '../view/pano-look.ts';
 import { PanoSphere } from '../view/pano-sphere.ts';
 import { PaneView } from '../view/pane-view.ts';
@@ -33,6 +35,8 @@ export interface Pane3dHost {
   readonly controller: Signal<SiteViewController | null>;
   /** プライマリビューの縦横比(四角錐の横)。 */
   aspect(): number;
+  /** スペースクリアの立体の枠線の層(3D 表示ができる前は null。詳細設計 §62.14.7)。 */
+  hideOutline(): HideVolumeLayer | null;
 }
 
 /** 他のペインの own の箱を線だけで描く色(機能設計 §58.13)。 */
@@ -343,6 +347,9 @@ export class Pane3d implements OnDestroy {
       this.#sphere.place([p[0], p[1], p[2]], (pc.near + pc.far) / 2);
       only.push(this.#sphere.mesh);
     } else only.push(c.view.root);
+    // 立体の枠線は点群・パノラマのどちらでも描く(詳細設計 §62.14.7)。
+    const hideOutline = this.host().hideOutline();
+    if (hideOutline !== null) only.push(hideOutline.group);
     // own の箱: 辺を線で描き、平行投影のサイドの固定の間だけ矩形の辺の取っ手を 2D で重ねる(詳細設計 §58.15・§58.16)。
     const outlines: { box: CropBox; color: string }[] = [];
     const own = mode === 'own' ? (box ?? null) : null;
@@ -400,9 +407,11 @@ export class Pane3d implements OnDestroy {
           c.view.pushCrop(box);
           pushed = true;
         }
+        hideOutline?.pushView(hideClipPlanes(c.view.crop, c.view.ceiling), w * scale, h * scale);
         this.#appliedBox = box === undefined ? this.#crop.box() : box;
       },
       after: () => {
+        hideOutline?.popView();
         if (pushed) c.view.popCrop();
         if (saved !== null) {
           u.uViewportHeight.value = saved.h;
