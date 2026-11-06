@@ -189,6 +189,7 @@ test('FT-3900・FT-3902〜FT-3905 既定のレイアウト、分割の入切、�
 
   // FT-3905: パノラマの表示へ入っても立面に点が描かれ、中心と印が撮影位置に出る。
   await expect.poll(async () => (await layout(a)).panes.find((p) => p.slot === 'bottom-right')?.kind).toBe('elevation');
+  await expect.poll(async () => (await a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: Probe }).__siteVantageTestRenderer.elevation())).map((x) => x.slot)).toContain('bottom-right');
   const before = (await elevation(a)).renders;
   await a.testId('view-kind-pano').click();
   await expect.poll(async () => (await panoProbe(a)).kind, { message: 'パノラマの表示に入らない' }).toBe('pano');
@@ -227,6 +228,10 @@ test('FT-3901 上下の境目のドラッグで高さが変わり、開き直し
 test('FT-3906 立面のクロップは連動・このビューだけ・なしで、切り取る箱と線だけの箱が替わる', async () => {
   test.setTimeout(6 * 60_000);
   const a = await launch('FT-3906');
+  // 箱が部屋の中に入るよう、先に地図の部屋の中(印の外)をクリックして視点を床 + 1.6 m へ移す。
+  const room = (await a.testId('floor-map-canvas').boundingBox())!;
+  await a.page.mouse.click(room.x + room.width * 0.3, room.y + room.height * 0.6);
+  await waitStill(a);
   // 手順 C: プライマリビューのクロップを入れる。
   await a.testId('view-crop').click();
   await expect.poll(async () => (await cropBox(a)) !== null).toBe(true);
@@ -234,16 +239,31 @@ test('FT-3906 立面のクロップは連動・このビューだけ・なしで
   let e = await elevation(a);
   expect(e.crop).toBe('linked');
   expect(e.box).toEqual(primary);
+  // 回り込みの中心は効いているクロップの箱の中心(§60 のサイドの固定と同じ規則。機能設計 §58.6)。
+  await expect.poll(async () => (await elevation(a)).center, { message: '立面の中心が箱の中心にならない' }).toEqual([...primary.center]);
+  // プライマリの箱を 2D マップの辺の取っ手で動かすと、離した時に立面の中心が新しい箱の中心へ移る(方位と見える高さは保つ)。
+  const before = await elevation(a);
+  await expect.poll(async () => (await mapProbe(a)).drawn?.crop?.handles.length ?? 0, { message: '地図に箱の取っ手が出ない' }).toBeGreaterThan(0);
+  const mh = (await mapProbe(a)).drawn!.crop!.handles.find((h) => h.id === 'edge:x+')!;
+  const mc = (await a.testId('floor-map-canvas').boundingBox())!;
+  await a.page.mouse.move(mc.x + mh.x, mc.y + mh.y);
+  await a.page.mouse.down();
+  for (let i = 1; i <= 8; i++) await a.page.mouse.move(mc.x + mh.x + i * 5, mc.y + mh.y);
+  await a.page.mouse.up();
+  await expect.poll(async () => (await cropBox(a))!.center[0]!, { message: '地図のドラッグで箱が動かない' }).not.toBe(primary.center[0]);
+  const moved = (await cropBox(a))!;
+  await expect.poll(async () => (await elevation(a)).center, { message: '立面の中心が動いた箱の中心へ移らない' }).toEqual([...moved.center]);
+  e = await elevation(a);
+  expect(e.yaw).toBe(before.yaw);
+  expect(e.view!.height).toBe(before.view!.height);
 
   await menu(a, 'bottom-right', 'pane-menu-crop-own');
   await expect.poll(async () => (await elevation(a)).handles.length, { message: 'own の取っ手が出ない' }).toBeGreaterThan(0);
-  // 箱が立面の中に収まるよう、ダブルクリックで箱を収める(中心はサイトの箱の中心のまま。機能設計 §58.6)。
-  const hBefore = (await elevation(a)).view!.height;
-  await a.testId('elevation-canvas').dblclick();
-  await expect.poll(async () => (await elevation(a)).view!.height, { message: 'ダブルクリックで箱が収まらない' }).toBeGreaterThan(hBefore * 1.5);
   await waitStill(a);
   e = await elevation(a);
-  expect(e.box).toEqual(primary);
+  // own に替えた時の箱はその時のプライマリの箱で、中心はその箱の中心。
+  expect(e.box).toEqual(moved);
+  expect(e.center).toEqual([...moved.center]);
   // 立面では箱の矩形の辺の取っ手で編集する(詳細設計 §58.15)。上の辺を 40 px 上へ動かす。
   const face = e.handles.find((h) => h.id === 'top');
   if (face === undefined) throw new Error(`top がありません: ${e.handles.map((h) => h.id).join(',')}`);
@@ -252,8 +272,8 @@ test('FT-3906 立面のクロップは連動・このビューだけ・なしで
   await a.page.mouse.down();
   for (let i = 1; i <= 8; i++) await a.page.mouse.move(cb.x + face.x, cb.y + face.y - i * 5);
   await a.page.mouse.up();
-  await expect.poll(async () => (await elevation(a)).box!.size[2]!, { message: 'own の箱が変わらない' }).toBeGreaterThan(primary.size[2]! + 0.1);
-  expect(await cropBox(a)).toEqual(primary);
+  await expect.poll(async () => (await elevation(a)).box!.size[2]!, { message: 'own の箱が変わらない' }).toBeGreaterThan(moved.size[2]! + 0.1);
+  expect(await cropBox(a)).toEqual(moved);
   await a.shot('own');
 
   const rOwn = (await elevation(a)).renders;

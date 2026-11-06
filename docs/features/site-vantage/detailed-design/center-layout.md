@@ -139,10 +139,10 @@ export interface SubView {
 
 - 入力: `slot`・`facing`・`host: ElevationHost`。テンプレートは `<canvas data-testid="elevation-canvas">` と向きの札(`elevation-facing`)。`:host` は `data-testid="elevation-pane"`・`data-facing`。
 - 状態: `#yaw`(方位)・`#height`(見せる高さ)・`#center`(サイトの箱の中心)・`#view`・`#facingSeen`、`renders`(描いた回数)、`#marks`(最後に描いた視点の印)。
-- `#sync()`: サイトの箱(`view.bounds()`。表示していないデータセットも含む)が無ければ偽。中心 = 箱の中心(`view-lock.ts` の `boxCenter`)。向きが替わった・`#yaw` が null なら `FACING_YAW[facing]`。`#height` が null なら `fitHeightAbout(箱の 8 隅, 中心, yaw, aspect)`。`#view = sideView(中心, yaw, height)`。
+- `#sync()`: サイトの箱(`view.bounds()`。表示していないデータセットも含む)が無ければ偽。中心 = 効いているクロップの箱(`#effectiveBox()`: `linked` は `CropService.box()`、`own` は `paneBox(slot)`、`off` は null)があればその中心、無ければサイトの箱の中心(`view-lock.ts` の `boxCenter`)。ただし箱のドラッグの間(このペインの own の取っ手、`linked` でプライマリの `CropController.dragging` か `CropService.mapLive()`)は前の中心を保ち、離した後の描画で追う。向きが替わった・`#yaw` が null なら `FACING_YAW[facing]`。`#height` が null なら `fitHeightAbout(箱の 8 隅, 中心, yaw, aspect)`。`#view = sideView(中心, yaw, height)`。
 - 副ペイン(`engine.addSubView`): `prepare` は `#sync()` の後に `writeElevationCamera` し、`only = [view.root]`。`before(scale)` は `uViewportHeight = height`・`uPixelRatio = 画素比 × scale`・`uDollhouse = false` を控えて当て、`after` で戻す。`present` は 2D の canvas(大きさ = CSS px × 画素比)へ `drawImage` で広げて写し、`sightMarks` を描き、`renders` を増やす。
 - LOD の口(`controller.addLodView`): `#sync()` の後のカメラと `{ camera, height }` を返す(出ていなければ null)。
-- 操作: `pointerdown`(左)で捕まえ、`pointermove` の横の動きで `rotateElevation`(押した時の方位から。縦の動きは使わない)、ホイールで `zoomHeight`(`preventDefault`)、ダブルクリックで `fitHeightAbout`(連動・独立で効いているクロップの箱があればその 8 隅、無ければサイトの箱。中心はサイトの箱の中心)。どれも `engine.requestRender()` と `controller.requestReselect()`。own の箱の既定(§58.15)はサイトの箱の中心の `cropBoxAt`。
+- 操作: `pointerdown`(左)で捕まえ、`pointermove` の横の動きで `rotateElevation`(押した時の方位から。縦の動きは使わない)、ホイールで `zoomHeight`(`preventDefault`)、ダブルクリックで `fitHeightAbout`(効いているクロップの箱があればその 8 隅とその中心、無ければサイトの箱とその中心)。どれも `engine.requestRender()` と `controller.requestReselect()`。own の箱の既定(§58.15)はサイトの箱の中心の `cropBoxAt`。
 - 試験の口 `elevation()` の各要素に `yaw`(方位)と `center`(サイトの箱の中心)を足す。
 - 大きさの変化(`ResizeObserver`)で canvas を合わせて描き直しと選び直しを求める。破棄で副ペインと LOD の口を解除する。
 

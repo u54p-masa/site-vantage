@@ -1,5 +1,5 @@
 // 点群の立面のペイン(詳細設計 §58.9・§58.15、機能設計 §58.6〜§58.8・§58.13)。プライマリビューの WebGL の canvas の左下へ副ペインとして描いてもらい(ViewEngine.addSubView)、
-// この 2D の canvas へ写して、プライマリビューの視点の印を重ねる。視点はサイトの箱の中心のサイドビュー固定(§60 のサイドの固定と同じ。横ドラッグで回り込み、ホイールで見える高さ)。
+// この 2D の canvas へ写して、プライマリビューの視点の印を重ねる。視点はサイドビュー固定(§60 のサイドの固定と同じ。中心は効いているクロップの箱の中心か、無ければサイトの箱の中心。横ドラッグで回り込み、ホイールで見える高さ)。
 // クロップは linked(プライマリの箱のまま)・own(このペインの箱。取っ手で編集)・off(切り取らず、他の箱を線だけで描く)。
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, effect, inject, input, signal, untracked, viewChild, type OnDestroy, type Signal } from '@angular/core';
 import { OrthographicCamera, type Object3D } from 'three';
@@ -146,7 +146,11 @@ export class ElevationPane implements OnDestroy {
   #sync(c: SiteViewController): boolean {
     const bounds = c.view.bounds();
     if (bounds === null) return false;
-    const center = boxCenter(bounds);
+    // 回り込みの中心は §60 のサイドの固定と同じ規則: 効いているクロップの箱があれば箱の中心、無ければサイト全体の箱の中心。
+    // 箱のドラッグの間(プライマリの取っ手・2D マップ・このペインの own の取っ手)は前の中心を保ち、離したときに追う。
+    const box = this.#effectiveBox();
+    const dragging = this.#drag?.kind === 'crop' || (this.crop() === 'linked' && (c.crop.dragging || this.#crop.mapLive()));
+    const center = dragging && this.#center !== null ? this.#center : box !== null ? ([box.center[0], box.center[1], box.center[2]] as Vec3) : boxCenter(bounds);
     const facing = this.facing();
     if (this.#yaw === null || this.#facingSeen !== facing) this.#yaw = FACING_YAW[facing];
     this.#facingSeen = facing;
@@ -157,6 +161,12 @@ export class ElevationPane implements OnDestroy {
     this.yawLabel.set(this.#yaw === FACING_YAW[facing] ? null : Math.round(this.#yaw));
     writeElevationCamera(this.#camera, this.#view, this.#yaw, aspect);
     return true;
+  }
+
+  /** このペインに効いているクロップの箱(linked はプライマリの箱、own はこのペインの箱、off は無し)。 */
+  #effectiveBox(): CropBox | null {
+    const box = this.#cropBox();
+    return box === undefined ? this.#crop.box() : box;
   }
 
   #defaultOwnBox(): CropBox | null {
@@ -367,14 +377,15 @@ export class ElevationPane implements OnDestroy {
     this.#refresh(true);
   }
 
-  /** 全体(クロップの箱が効いていればその箱)を、中心をサイトの箱の中心のまま収める。 */
+  /** 全体(クロップの箱が効いていればその箱)を、回り込みの中心(箱かサイトの箱の中心)のまま収める。 */
   protected double(): void {
     const c = this.host().controller();
     const bounds = c?.view.bounds() ?? null;
     if (c === null || bounds === null || this.#yaw === null) return;
     const box = this.#cropBox();
     const crop = box === undefined ? this.#crop.box() : box;
-    this.#height = fitHeightAbout(crop !== null ? cropCorners(crop) : boxCorners(bounds), boxCenter(bounds), this.#yaw, this.#size[0] / this.#size[1]);
+    const center: Vec3 = crop !== null ? [crop.center[0], crop.center[1], crop.center[2]] : boxCenter(bounds);
+    this.#height = fitHeightAbout(crop !== null ? cropCorners(crop) : boxCorners(bounds), center, this.#yaw, this.#size[0] / this.#size[1]);
     this.#refresh(true);
   }
 
