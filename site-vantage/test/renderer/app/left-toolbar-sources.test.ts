@@ -54,7 +54,7 @@ describe('左ツールバーの部品', () => {
     const en = dict('en')['leftToolbar'] as { label: string; section: Record<string, string> };
     for (const d of [ja, en]) {
       expect(d.label.length).toBeGreaterThan(0);
-      expect(Object.keys(d.section)).toEqual(['site', 'dataset', 'poi', 'project']);
+      expect(Object.keys(d.section)).toEqual(['site', 'dataset', 'poi', 'project', 'cache']);
       for (const v of Object.values(d.section)) expect(v.length).toBeGreaterThan(0);
     }
     expect(ja.label).not.toBe(en.label);

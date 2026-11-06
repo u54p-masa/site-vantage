@@ -304,9 +304,9 @@ interface MenuState {
               <button type="button" class="btn icon-toggle" data-testid="view-dollhouse-toggle" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || viewLock() !== 'none'" [title]="i18n.t('view.dollhouse')" [attr.aria-label]="i18n.t('view.dollhouse')" (click)="dollhouse.setMode(dollhouse.isDollhouse() ? 'normal' : 'dollhouse')">
                 <!-- 家の断面(屋根・壁・床と、中を仕切る壁)。 -->
                 <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M1.8 7.4 8 2.2l6.2 5.2" />
-                  <path d="M3.4 6.1v7.7h9.2V6.1" />
-                  <path d="M8 8.2v5.6M3.4 9.6h4.6" />
+                  <path d="M2 10l6 3 6-3-6-3z" />
+                  <path d="M2 10V5l6-3v5M8 2l6 3v5" />
+                  <path d="M5 8.5v3" />
                 </svg>
               </button>
               <button type="button" class="btn icon-toggle" data-testid="view-orbit" [class.on]="dollhouse.isOrbit()" [attr.aria-pressed]="dollhouse.isOrbit()" [disabled]="!dollhouse.canToggle() || viewLock() !== 'none'" [title]="i18n.t('view.orbit')" [attr.aria-label]="i18n.t('view.orbit')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">

@@ -261,7 +261,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文の文字列と ja / en の辞書"
-    expected: "pane-menu-・pane-menu-kind-・pane-menu-split-row・pane-menu-split-center・layout-splitter-center・elevation-canvas が現れ、floor-map-close・floor-map-open・pane-menu-facing-(向きは帯のボタンで替える)が現れない。layout の鍵が ja / en の両方にある"
+    expected: "pane-menu-・pane-menu-kind-・pane-menu-split-row・pane-menu-split-center・layout-splitter-center・elevation-canvas が現れ、floor-map-close・floor-map-open・pane-menu-facing-(向きは帯のボタンで替える)・pane-menu-crop-(当て方は帯の 3 つのボタンで選ぶ)が現れない。layout の鍵が ja / en の両方にある"
 
   - id: UT-6520
     type: blackbox
@@ -495,7 +495,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "view-toolbar.ts に view-kind-pano・pano-markers-toggle・view-dollhouse-toggle・view-orbit・view-projection・view-crop・view-orient-・view-lock-・view-fit の名前と sv-orient-icon・sv-view-lock-icon があり、pane-3d.ts が sv-view-toolbar と pane-…- の前置きを持つ。帯の testid の並びが viewport.ts の帯の並びと同じ"
+    expected: "view-toolbar.ts に view-kind-pano・pano-markers-toggle・view-dollhouse-toggle・view-orbit・view-projection・view-crop-(off・own・linked の 3 つ)・view-orient-・view-lock-・view-fit の名前と sv-orient-icon・sv-view-lock-icon があり、pane-3d.ts が sv-view-toolbar と pane-…- の前置きを持つ。帯の testid の並びが viewport.ts の帯の並びと同じ"
 
   - id: UT-6538
     type: blackbox

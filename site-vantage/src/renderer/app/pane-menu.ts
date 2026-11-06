@@ -1,8 +1,8 @@
-// 中央パネルのペインの左上のメニュー(詳細設計 §58.6・§58.16、機能設計 §58.4・§58.13・§58.14)。種類・向き・クロップの選び方・段の左右の分割・上下の分割を選び(分割の解除は各ペインの閉じるボタン)、
+// 中央パネルのペインの左上のメニュー(詳細設計 §58.6・§58.16、機能設計 §58.4・§58.13・§58.14)。種類・段の左右の分割を選び(向きとクロップの選び方は帯のボタンへ移して除いた。2026-11-07)(分割の解除は各ペインの閉じるボタン)、
 // 新しいレイアウトを changed で返す(保存は呼び手)。外のクリックと Escape で閉じる。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
-import { PANE_CROPS, type CenterLayout, type PaneCrop, type PaneKind } from '../../shared/bridge-api.ts';
-import { isPrimary, paneAt, paneChoices, setPaneCrop, setPaneKind, setRowSplit, type PaneSlot } from '../../shared/center-layout.ts';
+import { type CenterLayout, type PaneKind } from '../../shared/bridge-api.ts';
+import { isPrimary, paneAt, paneChoices, setPaneKind, setRowSplit, type PaneSlot } from '../../shared/center-layout.ts';
 import { I18nService } from '../services/i18n.service.ts';
 
 @Component({
@@ -17,12 +17,6 @@ import { I18nService } from '../services/i18n.service.ts';
       <div class="menu" role="menu" [attr.data-testid]="'pane-menu-items-' + slot()">
         @for (k of kinds(); track k) {
           <button type="button" role="menuitemradio" [attr.data-testid]="'pane-menu-kind-' + k" [attr.aria-checked]="pane().kind === k" [attr.aria-disabled]="primary() ? 'true' : null" (click)="chooseKind(k)"><span class="mark">{{ pane().kind === k ? '●' : '○' }}</span>{{ i18n.t(primary() ? 'layout.kind.primary' : 'layout.kind.' + k) }}</button>
-        }
-        @if (!primary() && pane().kind === 'view3d') {
-          <div class="sep"></div>
-          @for (c of crops; track c) {
-            <button type="button" role="menuitemradio" [attr.data-testid]="'pane-menu-crop-' + c" [attr.aria-checked]="pane().crop === c" (click)="chooseCrop(c)"><span class="mark">{{ pane().crop === c ? '●' : '○' }}</span>{{ i18n.t('layout.crop.' + c) }}</button>
-          }
         }
         <!-- 分割の解除は左右に分けた段のペインの閉じるボタン、下の段の非表示はトップバーの入切で行う(機能設計 §58.4。2026-11-06)。 -->
         @if (!rowSplit()) {
@@ -53,7 +47,6 @@ export class PaneMenu {
   readonly layout = input.required<CenterLayout>();
   readonly changed = output<CenterLayout>();
   protected readonly open = signal(false);
-  protected readonly crops = PANE_CROPS;
   protected readonly setRowSplit = setRowSplit;
   protected readonly primary = computed(() => isPrimary(this.slot()));
   protected readonly kinds = computed(() => paneChoices(this.slot()));
@@ -65,10 +58,6 @@ export class PaneMenu {
   protected chooseKind(kind: PaneKind): void {
     if (this.primary()) return;
     this.emit(setPaneKind(this.layout(), this.slot(), kind));
-  }
-
-  protected chooseCrop(crop: PaneCrop): void {
-    this.emit(setPaneCrop(this.layout(), this.slot(), crop));
   }
 
   protected emit(next: CenterLayout): void {

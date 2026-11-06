@@ -120,6 +120,12 @@
     "orbit": "オービット",
     "projectionTitle": "平行投影(オルソ)。押している間は距離で縮尺が変わらない",
     "cloudToolsLabel": "点群の表示の道具",
+    "cropModeLabel": "クロップ",
+    "cropMode": {
+      "off": "クロップなし",
+      "own": "クロップ(独立)",
+      "linked": "クロップ(連動)"
+    },
     "orientLabel": "視点の向き",
     "lockLabel": "ビューの固定",
     "lockTop": "トップビューに固定",

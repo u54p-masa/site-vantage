@@ -120,6 +120,12 @@
     "orbit": "Orbit",
     "projectionTitle": "Orthographic projection. While pressed, the scale does not change with distance",
     "cloudToolsLabel": "Point cloud view tools",
+    "cropModeLabel": "Crop",
+    "cropMode": {
+      "off": "No crop",
+      "own": "Crop (own)",
+      "linked": "Crop (linked)"
+    },
     "orientLabel": "View direction",
     "lockLabel": "View lock",
     "lockTop": "Lock to top view",

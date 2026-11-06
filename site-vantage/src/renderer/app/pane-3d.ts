@@ -58,21 +58,10 @@ type Drag = { kind: 'look'; x: number; y: number } | { kind: 'crop'; x: number; 
   template: `
     <canvas #canvas data-testid="pane-3d-canvas" [attr.aria-label]="i18n.t('layout.kind.view3d')" [style.cursor]="cursor() || null" tabindex="-1" (contextmenu)="$event.preventDefault()" (dblclick)="$event.preventDefault()"></canvas>
     <sv-view-toolbar [prefix]="'pane-' + slot() + '-'" [slot]="slot()" [state]="toolbar()" (action)="act($event)" />
-    @if (cropMenu()) {
-      <div class="crop-menu" role="menu">
-        @for (c of crops; track c) {
-          <button type="button" role="menuitemradio" [attr.data-testid]="'pane-' + slot() + '-crop-' + c" [attr.aria-checked]="setting().crop === c" (click)="chooseCrop(c)"><span class="mark">{{ setting().crop === c ? '●' : '○' }}</span>{{ i18n.t('layout.crop.' + c) }}</button>
-        }
-      </div>
-    }
   `,
   styles: `
     :host { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; background: #000; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
-    .crop-menu { position: absolute; top: 40px; right: 8px; z-index: var(--z-menu); padding: 4px 0; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
-    .crop-menu button { display: block; width: 100%; padding: 4px 12px; font-size: 12px; color: var(--app-fg); text-align: left; white-space: nowrap; background: none; border: none; cursor: pointer; }
-    .crop-menu button:hover { background: var(--hover-bg); }
-    .mark { display: inline-block; width: 16px; }
   `,
 })
 export class Pane3d implements OnDestroy {
@@ -92,8 +81,6 @@ export class Pane3d implements OnDestroy {
   readonly close = output<void>();
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   protected readonly cursor = signal('');
-  protected readonly cropMenu = signal(false);
-  protected readonly crops: readonly PaneCrop[] = ['linked', 'own', 'off'];
   /** 視点がある(帯を押せる)。 */
   readonly #ready = signal(false);
 
@@ -115,7 +102,6 @@ export class Pane3d implements OnDestroy {
 
   protected readonly toolbar = computed((): ViewToolbarState => {
     const v = this.setting().view;
-    const box = this.#effectiveBoxSignal();
     return {
       source: v.source,
       canPano: this.#pano.panos().length > 0,
@@ -125,7 +111,7 @@ export class Pane3d implements OnDestroy {
       orbit: v.nav === 'orbit' || v.viewLock === 'side',
       orbitDisabled: false,
       projection: v.projection,
-      cropActive: box !== null,
+      crop: this.setting().crop,
       viewLock: v.viewLock,
       ready: this.#ready(),
       closable: this.closable(),
@@ -508,7 +494,6 @@ export class Pane3d implements OnDestroy {
 
   #down(e: PointerEvent): void {
     if (e.button !== 0 || this.#view === null) return;
-    this.cropMenu.set(false);
     const [x, y] = this.#local(e);
     const hit = e.ctrlKey || e.shiftKey || e.altKey ? null : this.#ownHandleAt(x, y);
     if (hit !== null) {
@@ -605,7 +590,7 @@ export class Pane3d implements OnDestroy {
         this.viewChange.emit({ projection: v.projection === 'ortho' ? 'perspective' : 'ortho' });
         return;
       case 'crop':
-        this.cropMenu.set(!this.cropMenu());
+        if (a.crop !== this.setting().crop) this.cropChange.emit(a.crop);
         return;
       case 'orient':
         if (view?.orient(a.button)) this.#refresh(true);
@@ -619,11 +604,6 @@ export class Pane3d implements OnDestroy {
       case 'close':
         this.close.emit();
     }
-  }
-
-  protected chooseCrop(c: PaneCrop): void {
-    this.cropMenu.set(false);
-    if (c !== this.setting().crop) this.cropChange.emit(c);
   }
 
   /** 試験の口 panes3d() の 1 要素(詳細設計 §58.16)。 */
