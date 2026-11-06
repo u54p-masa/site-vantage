@@ -182,18 +182,35 @@ test('ドールハウスの見本 外から見ると手前の壁が消えて奥�
   expect(p).toMatchObject({ mode: 'normal', camera: 'firstPerson', cut: false, ceiling: null, orbit: null });
   expect(p.withNormals).toBe(await app.drawnPoints());
   await expect(app.testId('view-dollhouse-toggle')).toHaveAttribute('aria-pressed', 'false');
-  // 上部の道具の並び(FT-1608): 点群 / パノラマは左端、全体を表示は右端。ドールハウスはアイコンだけの入切。
+  // 上部の道具の並び(FT-1608): 点群 / パノラマは左端、全体を表示は右端。点群の表示の道具は
+  // ドールハウス → オービット → オルソ → クロップの順のアイコンの入切の組。全体を表示もアイコンだけ(入切でない)。
   const canvasBox = (await app.testId('view-canvas').boundingBox())!;
   const kindBox = (await app.testId('view-kind-cloud').boundingBox())!;
   const fitBox = (await app.testId('view-fit').boundingBox())!;
   expect(Math.abs(kindBox.x - canvasBox.x - 8)).toBeLessThanOrEqual(1);
   expect(Math.abs(kindBox.y - fitBox.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(canvasBox.x + canvasBox.width - (fitBox.x + fitBox.width) - 8)).toBeLessThanOrEqual(1);
-  const dollhouseButton = app.testId('view-dollhouse-toggle');
-  expect((await dollhouseButton.innerText()).trim()).toBe('');
-  await expect(dollhouseButton.locator('svg')).toHaveCount(1);
-  await expect(dollhouseButton).toHaveAttribute('title', /^(ドールハウス|Dollhouse)$/);
-  await expect(dollhouseButton).toHaveAttribute('aria-label', /^(ドールハウス|Dollhouse)$/);
+  const group = app.testId('view-cloud-tools');
+  const order = await group.locator('button').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
+  expect(order).toEqual(['view-dollhouse-toggle', 'view-orbit', 'view-projection', 'view-crop']);
+  for (const id of order) {
+    const btn = app.testId(id!);
+    expect((await btn.innerText()).trim(), id!).toBe('');
+    await expect(btn.locator('svg')).toHaveCount(1);
+    await expect(btn).toHaveAttribute('aria-pressed', /^(true|false)$/);
+    const title = await btn.getAttribute('title');
+    expect(title, id!).toBeTruthy();
+    expect(await btn.getAttribute('aria-label'), id!).toBe(title);
+  }
+  // 組は隙間なく並ぶ(隣り合うボタンの境目の重なりは 1 px)。
+  const boxes = await Promise.all(order.map(async (id) => (await app!.testId(id!).boundingBox())!));
+  for (let i = 1; i < boxes.length; i++) expect(Math.abs(boxes[i]!.x - (boxes[i - 1]!.x + boxes[i - 1]!.width))).toBeLessThanOrEqual(1.5);
+  await expect(app.testId('view-dollhouse-toggle')).toHaveAttribute('title', /^(ドールハウス|Dollhouse)$/);
+  const fit = app.testId('view-fit');
+  expect((await fit.innerText()).trim()).toBe('');
+  await expect(fit.locator('svg')).toHaveCount(1);
+  expect(await fit.getAttribute('aria-pressed')).toBeNull();
+  expect(await fit.getAttribute('aria-label')).toBe(await fit.getAttribute('title'));
   await expect(app.testId('view-mode-normal')).toHaveCount(0);
   await expect(app.testId('view-mode-dollhouse')).toHaveCount(0);
   await expect(app.testId('floor-cut-toggle')).not.toBeChecked();

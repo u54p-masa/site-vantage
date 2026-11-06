@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ORTHO_DEPTH_M, cameraMetersPerPx, metersPerPx, orthoHeightAt, projectToScreen, screenRay, screenRayDir, type CloudCamera, type Vec3 } from '../../../src/renderer/view/cloud-camera.ts';
-import { interpolateCamera, orbitToCamera, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
+import { FIRST_PERSON_ORTHO_DISTANCE, interpolateCamera, orbitToCamera, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
 import { sameNavState } from '../../../src/renderer/view/cloud-preset.ts';
 import { CloudNavigator } from '../../../src/renderer/view/cloud-navigator.ts';
 import { FrameScheduler, ORTHO_NEAR_M, ViewCameras, createViewCamera, writeOrthoCamera } from '../../../src/renderer/view/view-engine.ts';
@@ -94,9 +94,9 @@ function navHarness() {
   return { nav, projected };
 }
 
-describe('UT-6305 CloudNavigator.setOrtho はオービットを平行投影で写し直して projected を呼び、ホイールで見える高さが距離と同じ割合で変わり、一人称は平行投影にしない', () => {
+describe('UT-6305 CloudNavigator.setOrtho はオービットと一人称を平行投影で写し直して projected を呼び、ホイールはオービットで距離、一人称で見える高さをカーソルを保って替える', () => {
   const o: OrbitState = { target: [10, 0, 0], distance: 10, yaw: 0, pitch: -20, fov: 60 };
-  it('a. 入切 b. ホイール c. 一人称 d. 同じ値', () => {
+  it('a. 入切 b. オービットのホイール c. 一人称 d. 同じ値 e. 一人称のホイール', () => {
     const { nav, projected } = navHarness();
     nav.setOrbit(o, false);
     expect(nav.camera?.orthoHeight).toBeUndefined();
@@ -109,13 +109,31 @@ describe('UT-6305 CloudNavigator.setOrtho はオービットを平行投影で�
     const s = nav.state;
     const d1 = s?.kind === 'orbit' ? s.orbit.distance : NaN;
     expect(nav.camera!.orthoHeight! / h0).toBeCloseTo(d1 / 10, 12);
+    // 一人称も平行投影で描く。高さを決めていなければ 5 m 先の高さ、決めれば その高さ。状態は見える高さを持たない
     nav.set(PERSP);
-    expect(nav.camera?.orthoHeight).toBeUndefined();
+    expect(nav.camera?.orthoHeight).toBeCloseTo(orthoHeightAt(PERSP.fov, FIRST_PERSON_ORTHO_DISTANCE), 12);
+    nav.setOrtho(true, 4);
+    expect(nav.camera?.orthoHeight).toBe(4);
+    expect(nav.firstPersonOrthoHeight).toBe(4);
+    const st = nav.state;
+    expect(st?.kind === 'firstPerson' ? st.cam.orthoHeight : 0).toBeUndefined();
     const n = projected.length;
     nav.setOrtho(true);
     expect(projected.length).toBe(n);
+    // 一人称のホイール: 位置は横へだけずれ、カーソルの指す所(視線の起点の横の位置)は同じ
+    const cam0 = nav.camera!;
+    const r0 = screenRay(cam0, 900, 100, 1000, 500);
+    nav.wheel(900, 100, -100);
+    const cam1 = nav.camera!;
+    expect(cam1.orthoHeight).toBeCloseTo(4 * 0.9, 12);
+    expect(nav.firstPersonOrthoHeight).toBeCloseTo(4 * 0.9, 12);
+    close(screenRay(cam1, 900, 100, 1000, 500).origin, r0.origin, 1e-9);
+    expect([cam1.yaw, cam1.pitch]).toEqual([cam0.yaw, cam0.pitch]);
     nav.clear();
     expect(nav.ortho).toBe(true);
+    nav.set(PERSP);
+    nav.setOrtho(false);
+    expect(nav.camera?.orthoHeight).toBeUndefined();
   });
 });
 
@@ -216,17 +234,21 @@ describe('UT-6313 設定 projection は既定が透視で、2 つの値だけを
 const ROOT = join(process.cwd(), 'src', 'renderer');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 
-describe('UT-6314 投影のボタンの原文と辞書: viewport が view-projection を設定の保存と setProjection へ配線し、オービットのボタンが平行投影の間に無効で、辞書に 2 つの鍵がある', () => {
+describe('UT-6314 投影のボタンの原文と辞書: viewport が view-projection を点群の表示の道具の組に置いて設定の保存と setProjection へ配線し、オービットのボタンが平行投影の間も押せ、辞書に名前の鍵がある', () => {
   it('原文', () => {
     const vp = read('app/viewport.ts');
-    for (const s of ['data-testid="view-projection"', "setProjection(ortho() ? 'perspective' : 'ortho')", "[attr.aria-label]=\"i18n.t('view.projectionTitle')\"", "i18n.t('view.projectionOrtho')", 'void this.#settings.patch({ projection })', 'c?.setProjection(projection)']) expect(vp, s).toContain(s);
-    expect(vp).toMatch(/data-testid="view-orbit"[^>]*\[disabled\]="[^"]*ortho\(\)/);
-    expect(vp).toMatch(/data-testid="view-projection"[^>]*\[disabled\]="[^"]*panoView\.kind\(\) === 'pano'[^"]*volume\.plan\(\)/);
+    for (const s of ['data-testid="view-projection"', "setProjection(ortho() ? 'perspective' : 'ortho')", "[attr.aria-label]=\"i18n.t('view.projectionTitle')\"", 'void this.#settings.patch({ projection })', 'c?.setProjection(projection)']) expect(vp, s).toContain(s);
+    // 平行投影の間もオービットの入切を押せる(機能設計 §53.2。2026-11-06)
+    expect(vp).not.toMatch(/data-testid="view-orbit"[^>]*\[disabled\]="[^"]*ortho\(\)/);
+    expect(vp).not.toMatch(/data-testid="view-orbit"[^>]*\[class\.on\]="[^"]*ortho\(\)/);
+    expect(vp).toMatch(/data-testid="view-projection"[^>]*\[disabled\]="[^"]*volume\.plan\(\)/);
+    // パノラマの表示では無効でなく出さない(点群の表示の道具の組ごと @if。機能設計 §53.4、2026-11-06)。
+    expect(vp).toMatch(/@if \(panoView\.kind\(\) === 'cloud'\) \{\s*<div class="modes cloud-tools" data-testid="view-cloud-tools"[\s\S]*?data-testid="view-projection"[\s\S]*?<\/div>\s*\}/);
   });
   it('辞書', () => {
     for (const lang of ['ja', 'en']) {
       const view = (JSON.parse(read(`i18n/${lang}.json`)) as { view: Record<string, unknown> }).view;
-      for (const k of ['projectionOrtho', 'projectionTitle']) expect(typeof view[k], `${lang} ${k}`).toBe('string');
+      for (const k of ['projectionTitle']) expect(typeof view[k], `${lang} ${k}`).toBe('string');
     }
   });
 });
