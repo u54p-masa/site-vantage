@@ -17,7 +17,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe('プロジェクトエクスプローラーの区画', () => {
   it('UT-6940 左パネルの節に project が末尾に入り、サイトを開いていない間は押せず、題の鍵と異なる絵柄を持つ', () => {
-    expect(LEFT_SECTIONS).toEqual(['site', 'dataset', 'poi', 'project']);
+    expect(LEFT_SECTIONS).toEqual(['site', 'dataset', 'poi', 'project', 'cache']);
     expect(LEFT_SECTION_LABEL_KEYS.project).toBe('leftToolbar.section.project');
     expect(LEFT_SECTION_ICONS.project.length).toBeGreaterThan(0);
     for (const id of ['site', 'dataset', 'poi'] as const) expect(LEFT_SECTION_ICONS.project).not.toBe(LEFT_SECTION_ICONS[id]);

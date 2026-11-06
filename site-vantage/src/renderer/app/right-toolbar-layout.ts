@@ -11,8 +11,8 @@ export const RIGHT_TOOLBAR_GROUPS: readonly (readonly RightSectionId[])[] = [
   ['aiLabel', 'plate', 'mesh', 'bim'],
 ];
 
-/** 下段(下端に固定し、畳まない)。 */
-export const RIGHT_TOOLBAR_BOTTOM: readonly RightSectionId[] = ['cache'];
+/** 下段(下端に固定し、畳まない)。cache は 2026-11-07 に左パネルへ移したので今は空(空なら下段と区切りを描かない)。 */
+export const RIGHT_TOOLBAR_BOTTOM: readonly RightSectionId[] = [];
 
 /** ボタンの高さ(px)。mmview2 の .icon-button.tool と同じ。 */
 export const RIGHT_TOOL_PX = 40;
@@ -34,7 +34,6 @@ export const RIGHT_SECTION_LABEL_KEYS: Readonly<Record<RightSectionId, string>> 
   plate: 'rightToolbar.section.plate',
   mesh: 'rightToolbar.section.mesh',
   bim: 'rightToolbar.section.bim',
-  cache: 'rightToolbar.section.cache',
 };
 
 /** 区画の絵柄(16 × 16 の viewBox の線画の path。計測の種類のアイコンと同じ描き方)。 */
@@ -53,7 +52,6 @@ export const RIGHT_SECTION_ICONS: Readonly<Record<RightSectionId, string>> = {
   plate: 'M1.5 4h13v8h-13zM4 7h8M4 9.5h5',
   mesh: 'M2 13.5L8 2.5l6 11zM5 8h6M8 13.5L5 8M8 13.5L11 8',
   bim: 'M1.5 3h13v10h-13zM1.5 6.33h13M1.5 9.67h13M6 3v3.33M10.5 6.33v3.34M6 9.67V13',
-  cache: 'M3 4c0-1.1 2.2-2 5-2s5 .9 5 2-2.2 2-5 2-5-.9-5-2zM3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2',
 };
 
 /** 「⋯」の絵柄。 */
@@ -93,6 +91,7 @@ export function topItems(hidden: ReadonlySet<RightSectionId>): readonly RightToo
 
 /** 下段の高さ(上段との区切りを含む)。 */
 export function bottomHeight(): number {
+  if (RIGHT_TOOLBAR_BOTTOM.length === 0) return 0;
   return RIGHT_TOOLBAR_GAP_PX + RIGHT_TOOL_PX * RIGHT_TOOLBAR_BOTTOM.length;
 }
 

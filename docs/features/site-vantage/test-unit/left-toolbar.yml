@@ -14,7 +14,7 @@ cases:
     spec_file: site-vantage/test/shared/left-sections.test.ts
     implemented: true
     input: "LEFT_SECTIONS の各値・'instance'・'poi'・'mesh'・''・'Site'・1・null・undefined・{}"
-    expected: "LEFT_SECTIONS は ['site', 'dataset', 'poi', 'project'](poi は §33、project は §63 で足した)で、その 4 つだけ真。DEFAULT_LEFT_SECTION は site"
+    expected: "LEFT_SECTIONS は ['site', 'dataset', 'poi', 'project', 'cache'](poi は §33、project は §63 で足し、cache は 2026-11-07 に右パネルから移した)で、その 5 つだけ真。DEFAULT_LEFT_SECTION は site"
 
   - id: UT-3201
     type: blackbox

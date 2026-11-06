@@ -2265,7 +2265,8 @@
       "site": "接続先とサイト",
       "dataset": "データセット",
       "poi": "POIタイプ",
-      "project": "プロジェクト"
+      "project": "プロジェクト",
+      "cache": "キャッシュ"
     }
   },
   "rightToolbar": {
@@ -2282,8 +2283,7 @@
       "aiLabel": "AI のラベル付け",
       "plate": "プレートの読み取り",
       "mesh": "メッシュ化",
-      "bim": "部材の当てはめ",
-      "cache": "キャッシュ"
+      "bim": "部材の当てはめ"
     }
   },
   "poiTools": {

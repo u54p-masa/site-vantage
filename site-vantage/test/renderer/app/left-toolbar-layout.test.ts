@@ -19,7 +19,7 @@ describe('左ツールバーの純関数', () => {
   });
 
   it('UT-4030 POI の節はサイトを開いていない間だけ押せず、題と絵柄を持つ(詳細設計 §33.1)', () => {
-    expect(LEFT_SECTIONS).toEqual(['site', 'dataset', 'poi', 'project']);
+    expect(LEFT_SECTIONS).toEqual(['site', 'dataset', 'poi', 'project', 'cache']);
     expect([...disabledLeftSections({ login: false, sites: true }, false)]).toEqual(['poi', 'project']);
     expect([...disabledLeftSections({ login: false, sites: false }, false)]).toEqual(['dataset', 'poi', 'project']);
     expect(disabledLeftSections({ login: false, sites: true }, true).has('poi')).toBe(false);

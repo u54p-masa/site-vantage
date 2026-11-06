@@ -391,7 +391,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/project-explorer-sources.test.ts
     implemented: true
     input: "LEFT_SECTIONS・LEFT_SECTION_LABEL_KEYS・LEFT_SECTION_ICONS・disabledLeftSections に siteOpen 真 / 偽"
-    expected: "[site, dataset, poi, project]。鍵は leftToolbar.section.project で絵柄は他と異なる。siteOpen 偽で poi と project を含み、真で含まない"
+    expected: "[site, dataset, poi, project, cache]。鍵は leftToolbar.section.project で絵柄は他と異なる。siteOpen 偽で poi と project を含み、真で含まない"
 
   - id: UT-6941
     type: blackbox

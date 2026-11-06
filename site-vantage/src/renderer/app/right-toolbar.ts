@@ -43,6 +43,7 @@ import { RIGHT_SECTION_ICONS, RIGHT_SECTION_LABEL_KEYS, RIGHT_TOOLBAR_BOTTOM, RI
         </div>
       }
     </div>
+    @if (bottom.length > 0) {
     <div class="bottom" role="toolbar" aria-orientation="vertical" [attr.aria-label]="i18n.t('rightToolbar.label')">
       @for (id of bottom; track id) {
         <button type="button" class="tool" [class.selected]="shown() === id" [attr.data-testid]="'right-tool-' + id" [title]="i18n.t(labels[id])" [attr.aria-label]="i18n.t(labels[id])" [attr.aria-pressed]="shown() === id" (click)="press(id)">
@@ -50,6 +51,7 @@ import { RIGHT_SECTION_ICONS, RIGHT_SECTION_LABEL_KEYS, RIGHT_TOOLBAR_BOTTOM, RI
         </button>
       }
     </div>
+    }
   `,
   styles: `
     :host { position: relative; z-index: var(--z-menu); display: flex; flex-direction: column; justify-content: space-between; width: 40px; min-height: 0; overflow: visible;

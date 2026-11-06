@@ -1,10 +1,11 @@
-// 左パネルの節の中身(詳細設計 §24.5・§57.5・§63.7、機能設計 §23.3・§23.8・§57.4)。出す節は左ツールバー(left-toolbar.ts)と同じ関数で決める。
+// 左パネルの節の中身(詳細設計 §24.5・§57.5・§63.7、機能設計 §23.3・§23.8・§57.4・§7.10)。出す節は左ツールバー(left-toolbar.ts)と同じ関数で決める。
 // 出し分けの条件を満たす部品は左パネルが開いている間すべて置いたままにし、出していない節は隠す(中身の状態を失わないため)。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import type { LeftSectionId } from '../../shared/left-sections.ts';
 import { InstanceService } from '../services/instance.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
+import { CachePanel } from './cache-panel.ts';
 import { DatasetList } from './dataset-list.ts';
 import { InstanceInfo } from './instance-info.ts';
 import { InstancePanel } from './instance-panel.ts';
@@ -18,7 +19,7 @@ import { SiteList } from './site-list.ts';
 @Component({
   selector: 'sv-left-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [InstancePanel, InstanceInfo, LoginSection, SiteList, SiteInfo, DatasetList, PoiTree, ProjectExplorer],
+  imports: [InstancePanel, InstanceInfo, LoginSection, SiteList, SiteInfo, DatasetList, PoiTree, ProjectExplorer, CachePanel],
   template: `
     <div class="section" data-testid="left-section-site" [hidden]="shown() !== 'site'">
       <sv-instance-panel />
@@ -47,6 +48,10 @@ import { SiteList } from './site-list.ts';
     <div class="section" data-testid="left-section-project" [hidden]="shown() !== 'project'">
       <!-- プロジェクトエクスプローラー(機能設計 §63.3) -->
       <sv-project-explorer class="grow" />
+    </div>
+    <div class="section" data-testid="left-section-cache" [hidden]="shown() !== 'cache'">
+      <!-- キャッシュ(機能設計 §7.10。2026-11-07 に右パネルから移した) -->
+      <sv-cache-panel />
     </div>
   `,
   styles: `

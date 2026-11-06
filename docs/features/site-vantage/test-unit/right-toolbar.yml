@@ -39,7 +39,7 @@ cases:
     design_ref: "detailed-design.md §22.2"
     spec_file: site-vantage/test/shared/right-sections.test.ts
     implemented: true
-    input: "a. { panels: { right: { section: 'mesh' } } } b. { panels: { right: { open: false, section: 'cache' } } } c. right.section が 'view'・1・null d. { panels: { left: { section: 'mesh' } } }(左パネルの節は詳細設計 §24.2)"
+    input: "a. { panels: { right: { section: 'mesh' } } } b. { panels: { right: { open: false, section: 'bim' } } } c. right.section が 'view'・1・null d. { panels: { left: { section: 'mesh' } } }(左パネルの節は詳細設計 §24.2)"
     expected: "a・b. 同じ値を写す c・d. null"
 
   - id: UT-3003
@@ -135,7 +135,7 @@ cases:
 
   - id: UT-3016
     type: blackbox
-    title: "上段と下段で 12 の区画を 1 度ずつ持ち、下段は cache で高さは 49 px"
+    title: "上段と下段で 11 の区画を 1 度ずつ持ち、下段は空で高さは 0 px"
     origin: agent
     status: active
     priority: normal
@@ -144,7 +144,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "RIGHT_TOOLBAR_GROUPS・RIGHT_TOOLBAR_BOTTOM・bottomHeight()・RIGHT_TOOL_PX・RIGHT_TOOLBAR_GAP_PX・RIGHT_TOOLBAR_PX"
-    expected: "まとまりを平らにした列と下段をつないだ集合が RIGHT_SECTIONS と一致し重複が無い。下段は cache。49・40・9・40"
+    expected: "まとまりを平らにした列と下段をつないだ集合が RIGHT_SECTIONS と一致し重複が無い。下段は空(cache は 2026-11-07 に左パネルへ移した)。0・40・9・40"
 
   - id: UT-3017
     type: blackbox
@@ -196,7 +196,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-toolbar-sources.test.ts
     implemented: true
     input: "right-panel.ts の原文"
-    expected: "'right-section-' + の testId と [hidden] があり、9 の部品(sv-display-panel・sv-clip-panel・sv-measure-panel・sv-volume-panel・sv-ai-label-section・sv-plate-section・sv-mesh-section・sv-bim-section・sv-cache-panel)を置く。POI の区画に <sv-poi-tools class=\"grow\" />(detailed-design.md §26.6)、設定の区画(right-section-settings)は無い(functional-design.md §21.11)。サイトの情報の区画(right-section-site・sv-site-info)は無い(functional-design.md §57.5)。sv-model3d-panel と sv-library-panel は @if の中。model3d-storage-gate・model3d-no-site を持つ。sv-inference-dialog は区画の外に 1 つだけ置く"
+    expected: "'right-section-' + の testId と [hidden] があり、8 の部品(sv-display-panel・sv-clip-panel・sv-measure-panel・sv-volume-panel・sv-ai-label-section・sv-plate-section・sv-mesh-section・sv-bim-section)を置く。キャッシュの区画(right-section-cache・sv-cache-panel)は無い(2026-11-07 に左パネルへ移した)。POI の区画に <sv-poi-tools class=\"grow\" />(detailed-design.md §26.6)、設定の区画(right-section-settings)は無い(functional-design.md §21.11)。サイトの情報の区画(right-section-site・sv-site-info)は無い(functional-design.md §57.5)。sv-model3d-panel と sv-library-panel は @if の中。model3d-storage-gate・model3d-no-site を持つ。sv-inference-dialog は区画の外に 1 つだけ置く"
 
   - id: UT-3023
     type: whitebox

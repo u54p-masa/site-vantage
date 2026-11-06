@@ -2265,7 +2265,8 @@
       "site": "Connections and sites",
       "dataset": "Datasets",
       "poi": "POI types",
-      "project": "Projects"
+      "project": "Projects",
+      "cache": "Cache"
     }
   },
   "rightToolbar": {
@@ -2282,8 +2283,7 @@
       "aiLabel": "AI labeling",
       "plate": "Plate reading",
       "mesh": "Meshing",
-      "bim": "Element fitting",
-      "cache": "Cache"
+      "bim": "Element fitting"
     }
   },
   "poiTools": {

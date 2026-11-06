@@ -11,7 +11,7 @@ afterEach(() => void vi.restoreAllMocks());
 
 describe('右パネルの区画', () => {
   it('UT-3000 isRightSection は 12 の区画の ID だけを受け、既定の区画は display', () => {
-    expect(RIGHT_SECTIONS).toEqual(['poi', 'display', 'clip', 'measure', 'volume', 'models', 'library', 'aiLabel', 'plate', 'mesh', 'bim', 'cache']);
+    expect(RIGHT_SECTIONS).toEqual(['poi', 'display', 'clip', 'measure', 'volume', 'models', 'library', 'aiLabel', 'plate', 'mesh', 'bim']);
     for (const id of RIGHT_SECTIONS) expect(isRightSection(id)).toBe(true);
     for (const v of ['view', 'tabs', '', 'Settings', 'site', 1, null, undefined, {}]) expect(isRightSection(v)).toBe(false);
     expect(DEFAULT_RIGHT_SECTION).toBe('display');
@@ -33,7 +33,7 @@ describe('右パネルの区画', () => {
 
   it('UT-3002 parseSettingsPatch は右パネルにだけ区画を受け、知らない区画・左パネルの区画は形の違い', () => {
     expect(parseSettingsPatch({ panels: { right: { section: 'mesh' } } })).toEqual({ panels: { right: { section: 'mesh' } } });
-    expect(parseSettingsPatch({ panels: { right: { open: false, section: 'cache' } } })).toEqual({ panels: { right: { open: false, section: 'cache' } } });
+    expect(parseSettingsPatch({ panels: { right: { open: false, section: 'bim' } } })).toEqual({ panels: { right: { open: false, section: 'bim' } } });
     for (const section of ['view', 1, null]) expect(parseSettingsPatch({ panels: { right: { section } } })).toBeNull();
     // 左パネルの節(詳細設計 §24.2)は別の ID の列で、右の区画の ID は受けない。
     expect(parseSettingsPatch({ panels: { left: { section: 'mesh' } } })).toBeNull();

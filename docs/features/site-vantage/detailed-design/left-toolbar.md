@@ -29,7 +29,7 @@
 | `width` | number | 280 | これまでと同じ(220〜480) |
 | `section` | `LeftSectionId` | `'site'` | 新規。最後に開いた節。無い・知らない値は既定として読み、知らせない |
 
-- `LEFT_SECTIONS` は `['site', 'dataset', 'poi', 'project']`(`poi` は §33、`project` は §63 で足した)。
+- `LEFT_SECTIONS` は `['site', 'dataset', 'poi', 'project', 'cache']`(`poi` は §33、`project` は §63 で足し、`cache` は 2026-11-07 に右パネル(§22.2)から移した)。
 - `parseSettingsPatch` は `panels.left` に `section` を受け、`LEFT_SECTIONS` に無い値・文字列でない値は形の違い(null)とする。右パネルの区画の ID(`'mesh'` など)を左に渡すのも形の違い。
 - 写しへの当て方(`mergeSettings`)と `SettingsStore.patch` は左パネルの項目を広げて重ねるので変えない。
 
@@ -37,12 +37,12 @@
 
 | 名前 | 中身 |
 |---|---|
-| `LEFT_TOOLBAR_ITEMS` | 並びの列 `['site', 'dataset']` |
+| `LEFT_TOOLBAR_ITEMS` | 並びの列(`LEFT_SECTIONS` と同じ) |
 | `LEFT_SECTION_LABEL_KEYS` | 節 → 名前の辞書キー `leftToolbar.section.<ID>` |
 | `LEFT_SECTION_ICONS` | 節 → 16 × 16 の viewBox の path |
 | `LEFT_TOOLBAR_PX` = 40 | 左ツールバーの幅 |
 | `leftPanelParts({ selected, loggedIn, offlineSites })` | 「接続先とサイト」の節の中の出し分け `{ login, sites }`。未選択なら両方偽、ログイン済みなら `{ login: false, sites: true }`、それ以外は `{ login: true, sites: offlineSites }`(これまでの `AppShell` のテンプレートの条件と同じ) |
-| `disabledLeftSections(parts)` | 押せない節の集合。`parts.sites` が偽なら `{'dataset'}`、真なら空 |
+| `disabledLeftSections(parts, siteOpen)` | 押せない節の集合。`parts.sites` が偽なら `dataset`、`siteOpen` が偽なら `poi` と `project` を含む。`site` と `cache` は含めない |
 | `shownLeftSection(saved, disabled)` | 出す節。`saved` が `disabled` に在れば `DEFAULT_LEFT_SECTION`、無ければ `saved` |
 | `pressSection`(`right-toolbar-layout.ts`) | §22.3 と同じ。左パネルの開閉と節の組にもそのまま使う |
 

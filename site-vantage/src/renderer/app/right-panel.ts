@@ -12,7 +12,6 @@ import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { AiLabelSection } from './ai-label-section.ts';
 import { BimSection } from './bim/bim-section.ts';
-import { CachePanel } from './cache-panel.ts';
 import { ClipPanel } from './clip-panel.ts';
 import { DisplayPanel } from './display-panel.ts';
 import { InferenceDialog } from './inference-dialog.ts';
@@ -28,7 +27,7 @@ import { VolumePanel } from './volume-panel.ts';
 @Component({
   selector: 'sv-right-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PoiTools, DisplayPanel, ClipPanel, InferenceDialog, VolumePanel, MeasurePanel, AiLabelSection, PlateSection, MeshSection, BimSection, CachePanel, Model3dPanel, LibraryPanel],
+  imports: [PoiTools, DisplayPanel, ClipPanel, InferenceDialog, VolumePanel, MeasurePanel, AiLabelSection, PlateSection, MeshSection, BimSection, Model3dPanel, LibraryPanel],
   template: `
     <div class="section fill" data-testid="right-section-poi" [hidden]="shown() !== 'poi'"><sv-poi-tools class="grow" /></div>
     <div class="section" data-testid="right-section-display" [hidden]="shown() !== 'display'"><sv-display-panel /></div>
@@ -39,7 +38,6 @@ import { VolumePanel } from './volume-panel.ts';
     <div class="section" data-testid="right-section-plate" [hidden]="shown() !== 'plate'"><sv-plate-section /></div>
     <div class="section" data-testid="right-section-mesh" [hidden]="shown() !== 'mesh'"><sv-mesh-section /></div>
     <div class="section" data-testid="right-section-bim" [hidden]="shown() !== 'bim'"><sv-bim-section /></div>
-    <div class="section" data-testid="right-section-cache" [hidden]="shown() !== 'cache'"><sv-cache-panel /></div>
     @if (shown() === 'models' || shown() === 'library') {
       <div class="section fill" [attr.data-testid]="'right-section-' + shown()">
         @if (storageBlocked(); as reason) {

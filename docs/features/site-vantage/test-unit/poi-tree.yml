@@ -144,7 +144,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/left-toolbar-layout.test.ts
     implemented: true
     input: "LEFT_SECTIONS・LEFT_SECTION_LABEL_KEYS・LEFT_SECTION_ICONS・disabledLeftSections に parts と siteOpen 真 / 偽"
-    expected: "LEFT_SECTIONS は [site, dataset, poi, project](project は §63 で足した)。poi の題の鍵は leftToolbar.section.poi で絵柄は他と異なる。siteOpen が偽なら poi と project を含み、真なら含まない(dataset の規則は変えない)"
+    expected: "LEFT_SECTIONS は [site, dataset, poi, project, cache](project は §63 で足し、cache は 2026-11-07 に右パネルから移した)。poi の題の鍵は leftToolbar.section.poi で絵柄は他と異なる。siteOpen が偽なら poi と project を含み、真なら含まない(dataset の規則は変えない)"
 
   - id: UT-4031
     type: blackbox
