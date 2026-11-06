@@ -1,0 +1,173 @@
+# test-unit.yml の分割パーツ(ビューの固定。renderer の view-lock.ts の純関数、cloud-navigator.ts の入力の制限、site-view-controller.ts の入る・解く・中心を追う・守り、viewport.ts の原文と辞書、test-probe.ts の口)。帯は UT-6700〜UT-6749。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数は値を直接渡す。CloudNavigator は cloud-navigator.test.ts の harness、SiteViewController は site-view-controller.test.ts の controllerHarness(WebGL を持たない three の Scene)で試す。部品はテンプレートの原文と辞書を照合する(詳細設計 §60.5)。
+# 除外: アイコンの見た目・ボタンの並びの描画は単体試験で数えず、E2E の見本(e2e/view-lock.spec.ts)で見る。
+cases:
+  - id: UT-6700
+    type: blackbox
+    title: "固定の種類と仰角、flatAxes の右と上、flatLockCamera の焦点の真上・今の高さ・方位"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/view-lock.ts の VIEW_LOCKS・LOCK_PITCH・isFlatLock・flatAxes・flatLockCamera"
+    design_ref: "detailed-design.md §60.2"
+    spec_file: site-vantage/test/renderer/view/view-lock.test.ts
+    implemented: true
+    input: "a. 種類と仰角 b. 方位 30° と 0° のトップ・ボトムの flatAxes c. flatLockCamera(位置 [1, 2, 3]・方位 30°、焦点 [7, 8, 9])と、見える高さと方位 370° を持つカメラのボトム"
+    expected: "a. ['none', 'top', 'bottom', 'side']、{ top: −89.9, bottom: 89.9 }、top・bottom だけが真 b. 上は仰角 ±89.9° の upAxis の水平成分の向きで長さ 1、右は高さ 0。方位 0° でトップの上は [1, 0, 0]、ボトムは [−1, 0, 0] c. { position: [7, 8, 3], yaw: 30, pitch: −89.9, fov: 60 }、ボトムは方位 10°・仰角 89.9° で見える高さを持たない"
+
+  - id: UT-6701
+    type: blackbox
+    title: "flatPan は高さと向きを変えずに水平に動かし、トップでは pan の水平成分と同じ向き、ボトムは画面の上が方位の後ろ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/view-lock.ts の flatPan"
+    design_ref: "detailed-design.md §60.2"
+    spec_file: site-vantage/test/renderer/view/view-lock.test.ts
+    implemented: true
+    input: "a・b. トップのカメラで dx 10・dy −20・mPerPx 0.5 c. 方位 0° のボトムで dx 0・dy 10・mPerPx 1"
+    expected: "a. 高さ 3・方位・仰角・画角が同じ b. 動いた向きが pan の水平成分と同じ(余弦 0.999999 超)で長さ √500 × 0.5 c. 位置が [−10, 0, 3]"
+
+  - id: UT-6702
+    type: blackbox
+    title: "flatWheel は鉛直だけに動き、flatMoveByKeys は W・S・A・D を水平に動かし Q・E を動かさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/view-lock.ts の flatWheel・flatMoveByKeys"
+    design_ref: "detailed-design.md §60.2"
+    spec_file: site-vantage/test/renderer/view/view-lock.test.ts
+    implemented: true
+    input: "a. 高さ 3 のカメラで deltaY −80・speed 2 をトップとボトムで b. 方位 0° のトップで W・D・Q と E・W を Shift と 1000 ms と speed 2 で"
+    expected: "a. トップは [0, 0, 1]、ボトムは [0, 0, 5] b. W は [0.06, 0, 3]、D は [0, −0.06, 3]、Q と E は動かない、Shift の W は経過を 100 ms に留めて 0.06 × 6 × 5 × 2 m 前へ"
+
+  - id: UT-6703
+    type: blackbox
+    title: "sideLockOrbit は仰角 0° で pitchMax を持たず、sideRotate は縦の動きを捨て、lockDragKind が固定ごとにドラッグを絞り、boxCenter が箱の中心"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/view-lock.ts の sideLockOrbit・sideRotate・lockDragKind・boxCenter"
+    design_ref: "detailed-design.md §60.2"
+    spec_file: site-vantage/test/renderer/view/view-lock.test.ts
+    implemented: true
+    input: "a. sideLockOrbit([1, 2, 3], 400, 12, 60) b. sideRotate(その状態, 50, 1000) c. look・pan・orbit・null を none・top・bottom・side で d. boxCenter({ min: [0, 2, −4], max: [10, 4, 4] })"
+    expected: "a. { target: [1, 2, 3], distance: 12, yaw: 40, pitch: 0, fov: 60 } で pitchMax が無い b. orbitRotate(状態, 50, 0, 1000) と同じで仰角 0、方位が変わる c. none はそのまま、top・bottom は null 以外が pan、side は orbit だけが orbit で他は null d. [5, 3, 0]"
+
+  - id: UT-6704
+    type: blackbox
+    title: "トップの固定の間は左・右・Shift + 左のドラッグが水平の平行移動で向きを変えず慣性も無く、ホイールは透視で鉛直・平行投影で見える高さ、移動のキーは水平だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-navigator.ts の setViewLock・down・move・wheel・#runKeys"
+    design_ref: "detailed-design.md §60.3"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "位置 [0, 0, 10]・方位 0°・仰角 −89.9° で setViewLock('top')。a. 左・Shift + 左・右で (500, 250) から (600, 290) までドラッグして離し、フレームを進める b. 透視で deltaY −80、平行投影(見える高さ 20)で deltaY −100 c. W と E を 1/60 秒"
+    expected: "a. どれも方位 0・仰角 −89.9・高さ 10 のまま水平に動き、離した後のフレームで動かない b. 透視は [0, 0, 8]、平行投影は見える高さ 18 で高さ 8 のまま、firstPersonOrthoHeight も 18 c. [0.12, 0, 10](E で高さが変わらない)"
+
+  - id: UT-6705
+    type: blackbox
+    title: "サイドの固定の間は左ドラッグが方位だけを回し、平行移動と縦の動きは受けず、ホイールは距離、移動のキーと flyTo は受けない。トップの flyTo は向きと高さを保って水平だけ。clear で none"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-navigator.ts の down・move・wheel・keydown・flyTo・clear"
+    design_ref: "detailed-design.md §60.3"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "a. 注視点 [1, 2, 3]・距離 10・方位 30°・仰角 0° のオービットで setViewLock('side')、左で斜めにドラッグ、続けて Shift + 左と右でドラッグ b. deltaY −100 c. W の keydown と flyTo d. トップの固定で flyTo(位置 [5, 6, 1]・方位 90°) e. clear"
+    expected: "a. 方位だけが変わり注視点と仰角 0 は同じ。Shift + 左と右では状態が変わらない b. 距離 9 c. keydown が偽、flyTo の後もカメラが同じ d. { position: [5, 6, 10], yaw: 0, pitch: −89.9, fov: 60 } e. viewLock が none"
+
+  - id: UT-6706
+    type: blackbox
+    title: "setViewLock(top・bottom) は今の高さ・方位を保って焦点の真上(真下)へアニメーションなしで置き、平行投影の見える高さを保ち、知らせを呼ぶ。同じ種類は何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の setViewLock・#placeLock"
+    design_ref: "detailed-design.md §60.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "データセット 0([0, 8]³)と 1([20, 30]³)、一人称の位置 [1, 2, 3]・方位 40°・仰角 −10°。a. setViewLock('top') b. オービットの種類で setViewLock('bottom') c. 平行投影で top d. もう一度 top"
+    expected: "a. 位置が視線の 5 m 先の水平の位置で高さ 3、方位 40・仰角 −89.9、一人称、viewLock が top、知らせが ['top']、userMoved が真 b. 位置が注視点の水平の位置で今の高さ、仰角 89.9、一人称 c. 見える高さが入る前と同じ d. 真を返し、カメラも知らせも変わらない"
+
+  - id: UT-6707
+    type: blackbox
+    title: "setViewLock(side) は表示しているデータセットの箱(クロップ中は箱)の中心を注視点に仰角 0° のオービットへ置き、箱が動けば中心を追う。トップの固定はクロップを入れてもクロップのオービットへ替えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の #placeLock・#lockCenter・#followLockCenter・setCrop・setHidden・#syncCropCamera、src/renderer/view/cloud-view.ts の visibleBounds"
+    design_ref: "detailed-design.md §60.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "UT-6706 と同じ 2 つのデータセット。a. データセット 1 を隠して side、隠すのをやめる b. オービットの種類で side c. クロップ([0, 8]³ の箱)中に side、箱の中心を [6, 5, 4] へ live で替え、クロップを切る d. top の固定でクロップを入れる"
+    expected: "a. 注視点 [4, 4, 4]・方位 40・仰角 0・距離は [0, 8]³ が収まる距離。隠すのをやめると注視点 [15, 15, 15] で距離と方位が同じ b. 距離が入る前のオービットの距離 c. 注視点が箱の中心、替えると [6, 5, 4] で仰角 0・pitchMax なし、切ると [15, 15, 15] d. 一人称のままカメラが同じ"
+
+  - id: UT-6708
+    type: blackbox
+    title: "固定を解くと視点を動かさずに種類を戻す: 一人称・オービットの種類・クロップのオービット"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の setViewLock('none')・#unlock・#matchCameraKind"
+    design_ref: "detailed-design.md §60.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "a. 一人称の種類で side から none b. オービットの種類で top から none c. クロップ中に top から none"
+    expected: "a. 一人称でカメラが同じ、知らせが ['side', 'none'] b. オービットでカメラが同じ c. pitchMax 89.9 のクロップのオービットでカメラが同じ"
+
+  - id: UT-6709
+    type: whitebox
+    title: "固定の間は orient が偽で setCamera が種類だけを覚え、パノラマの表示へ入る・サイトを替えると none になって知らせ、パノラマの表示・平面図の間は入れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の orient・setCamera・setLook・setPanoMode・setDatasets・setViewLock"
+    design_ref: "detailed-design.md §60.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "a. top の固定で orient('side')、setCamera('orbit') b. setLook と setPanoMode(true) の後に setViewLock('side') c. 平面図(beginMeasure)の間に setViewLock('side') d. side の固定で setDatasets([0])"
+    expected: "a. orient が偽、cameraKind が orbit でカメラが同じ b. viewLock が none、知らせが ['top', 'none']、setViewLock が偽 c. 偽 d. viewLock が none、知らせが ['side', 'none']"
+
+  - id: UT-6710
+    type: blackbox
+    title: "固定の間の全体を表示は固定の向きのまま見せる範囲を収め、平行投影の切り替えは固定を保つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の #fit・#placeLock・#syncProjection"
+    design_ref: "detailed-design.md §60.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "UT-6706 と同じ 2 つのデータセット。a. top の固定で fitSite、平行投影へ替えて透視へ戻す b. side の固定で fitSite、平行投影へ替えて透視へ戻す"
+    expected: "a. 位置 [15, 15, 15 + d](d は [0, 30]³ が収まる距離)・仰角 −89.9、切り替えの後も top で仰角 −89.9 の一人称 b. 注視点 [15, 15, 15]・距離 d、切り替えの後も side で仰角 0 のオービット"
+
+  - id: UT-6711
+    type: blackbox
+    title: "固定のボタンの原文と辞書: 3 つのボタンを向きのボタンの組の後に点群の表示の間だけ置いて setViewLock へ配線し、向き・ドールハウス・オービットを固定の間に無効にし、辞書に 4 つの鍵がある"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/viewport.ts の固定のボタンの組・toggleViewLock・viewLockChanged、src/renderer/app/view-lock-icon.ts、src/renderer/i18n/{ja,en}.json"
+    design_ref: "detailed-design.md §60.5"
+    spec_file: site-vantage/test/renderer/app/view-lock-sources.test.ts
+    implemented: true
+    input: "viewport.ts・view-lock-icon.ts・ja.json・en.json の原文"
+    expected: "'view-lock-' + b・data-testid=\"view-lock\"・view.lockLabel の aria-label・aria-pressed・toggleViewLock・アイコン・lockButtons・setViewLock の配線・viewLockChanged の写しがあり、組が向きのボタンの組の後で同じ @if の中、view-dollhouse-toggle・view-orbit・view-orient-* の disabled に viewLock() !== 'none' があり view-projection には無い。アイコンが ORIENT_ICONS を使いサイドの弧を持つ。ja・en の view に lockLabel・lockTop・lockBottom・lockSide がある"
+
+  - id: UT-6712
+    type: blackbox
+    title: "dollhouse() の口がナビゲータのビューの固定の種類を返し、持たなければ none"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の createRendererProbe の dollhouse"
+    design_ref: "detailed-design.md §60.6"
+    spec_file: site-vantage/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. navigator.viewLock が top b. side c. 持たない"
+    expected: "a. viewLock が top b. side c. none"

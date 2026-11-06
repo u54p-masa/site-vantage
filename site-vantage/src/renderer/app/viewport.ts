@@ -21,6 +21,8 @@ import { CropService } from '../services/crop.service.ts';
 import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
 import { OrientIcon } from './orient-icon.ts';
+import { ViewLockIcon } from './view-lock-icon.ts';
+import type { ViewLock } from '../view/view-lock.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
 import { VolumeService } from '../services/volume.service.ts';
 import { PlanInput } from '../view/plan-input.ts';
@@ -240,7 +242,7 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap, OrientIcon, PaneMenu, ElevationPane, NgTemplateOutlet],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap, OrientIcon, ViewLockIcon, PaneMenu, ElevationPane, NgTemplateOutlet],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <!-- 中央パネルの分割レイアウト(詳細設計 §58.5)。プライマリビュー(上の段の左)は @if で包まず、WebGL の canvas を作り直さない。 -->
@@ -292,7 +294,7 @@ interface MenuState {
                点群の表示の間だけ出す(パノラマの表示では組ごと出さない。2026-11-06 ユーザー指示)。名前は title と aria-label。 -->
           @if (panoView.kind() === 'cloud') {
             <div class="modes cloud-tools" data-testid="view-cloud-tools" role="group" [attr.aria-label]="i18n.t('view.cloudToolsLabel')">
-              <button type="button" class="btn icon-toggle" data-testid="view-dollhouse-toggle" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle()" [title]="i18n.t('view.dollhouse')" [attr.aria-label]="i18n.t('view.dollhouse')" (click)="dollhouse.setMode(dollhouse.isDollhouse() ? 'normal' : 'dollhouse')">
+              <button type="button" class="btn icon-toggle" data-testid="view-dollhouse-toggle" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || viewLock() !== 'none'" [title]="i18n.t('view.dollhouse')" [attr.aria-label]="i18n.t('view.dollhouse')" (click)="dollhouse.setMode(dollhouse.isDollhouse() ? 'normal' : 'dollhouse')">
                 <!-- 家の断面(屋根・壁・床と、中を仕切る壁)。 -->
                 <svg viewBox="0 0 16 16" aria-hidden="true">
                   <path d="M1.8 7.4 8 2.2l6.2 5.2" />
@@ -300,7 +302,7 @@ interface MenuState {
                   <path d="M8 8.2v5.6M3.4 9.6h4.6" />
                 </svg>
               </button>
-              <button type="button" class="btn icon-toggle" data-testid="view-orbit" [class.on]="dollhouse.isOrbit() || crop.active()" [attr.aria-pressed]="dollhouse.isOrbit() || crop.active()" [disabled]="!dollhouse.canToggle() || crop.active()" [title]="i18n.t('view.orbit')" [attr.aria-label]="i18n.t('view.orbit')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">
+              <button type="button" class="btn icon-toggle" data-testid="view-orbit" [class.on]="dollhouse.isOrbit() || crop.active()" [attr.aria-pressed]="dollhouse.isOrbit() || crop.active()" [disabled]="!dollhouse.canToggle() || viewLock() !== 'none' || crop.active()" [title]="i18n.t('view.orbit')" [attr.aria-label]="i18n.t('view.orbit')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">
                 <!-- 注視点(中の点)の周りの傾いた軌道と、その上のカメラ(塗りの点)。 -->
                 <svg viewBox="0 0 16 16" aria-hidden="true">
                   <ellipse cx="8" cy="8" rx="6.6" ry="2.9" transform="rotate(-20 8 8)" />
@@ -329,7 +331,13 @@ interface MenuState {
           @if (panoView.kind() === 'cloud') {
             <div class="modes orient" role="group" [attr.aria-label]="i18n.t('view.orientLabel')">
               @for (b of orientButtons; track b) {
-                <button type="button" class="btn orient-btn" [attr.data-testid]="'view-orient-' + b" [disabled]="!dollhouse.canToggle() || (volume.measuring() && volume.plan())" [title]="i18n.t(orientKey[b])" [attr.aria-label]="i18n.t(orientKey[b])" (click)="controller()?.orient(b)"><sv-orient-icon [name]="b" /></button>
+                <button type="button" class="btn orient-btn" [attr.data-testid]="'view-orient-' + b" [disabled]="!dollhouse.canToggle() || (volume.measuring() && volume.plan()) || viewLock() !== 'none'" [title]="i18n.t(orientKey[b])" [attr.aria-label]="i18n.t(orientKey[b])" (click)="controller()?.orient(b)"><sv-orient-icon [name]="b" /></button>
+              }
+            </div>
+            <!-- ビューの固定(機能設計 §60.3)。押している 1 つをもう一度押すと解く。固定の間は向き・ドールハウス・オービットを押せない。 -->
+            <div class="modes view-lock" data-testid="view-lock" role="group" [attr.aria-label]="i18n.t('view.lockLabel')">
+              @for (b of lockButtons; track b) {
+                <button type="button" class="btn icon-toggle lock-btn" [attr.data-testid]="'view-lock-' + b" [class.on]="viewLock() === b" [attr.aria-pressed]="viewLock() === b" [disabled]="!dollhouse.canToggle() || (volume.measuring() && volume.plan())" [title]="i18n.t(lockKey[b])" [attr.aria-label]="i18n.t(lockKey[b])" (click)="toggleViewLock(b)"><sv-view-lock-icon [name]="b" /></button>
               }
             </div>
           }
@@ -447,10 +455,11 @@ interface MenuState {
     .modes .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .modes .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .modes .btn.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
-    .orient .btn:not(:first-child), .cloud-tools .btn:not(:first-child) { margin-left: -1px; }
-    .orient .btn:not(:first-child):not(:last-child), .cloud-tools .btn:not(:first-child):not(:last-child) { border-radius: 0; }
+    .orient .btn:not(:first-child), .cloud-tools .btn:not(:first-child), .view-lock .btn:not(:first-child) { margin-left: -1px; }
+    .orient .btn:not(:first-child):not(:last-child), .cloud-tools .btn:not(:first-child):not(:last-child), .view-lock .btn:not(:first-child):not(:last-child) { border-radius: 0; }
     .icon-toggle svg .dot { fill: currentColor; stroke: none; }
     .orient-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
+    .icon-toggle.lock-btn { padding: 0 5px; }
     .icon-toggle, .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
     .icon-toggle svg, .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
     .icon-toggle:not(.on) { opacity: 0.75; }
@@ -490,6 +499,10 @@ export class Viewport implements OnDestroy {
   /** 向きのボタンの並びと名前の鍵(機能設計 §45.3)。 */
   protected readonly orientButtons = ORIENT_BUTTONS;
   protected readonly orientKey: Readonly<Record<OrientButton, string>> = { top: 'view.orientTop', bottom: 'view.orientBottom', side: 'view.orientSide', bird: 'view.orientBird' };
+  /** ビューの固定のボタン(機能設計 §60.3)と、今の固定の種類(SiteViewController の viewLockChanged で写す)。 */
+  protected readonly lockButtons = ['top', 'bottom', 'side'] as const;
+  protected readonly lockKey: Readonly<Record<Exclude<ViewLock, 'none'>, string>> = { top: 'view.lockTop', bottom: 'view.lockBottom', side: 'view.lockSide' };
+  protected readonly viewLock = signal<ViewLock>('none');
   /** 平行投影を選んでいるか(設定 projection。機能設計 §53.5)。 */
   protected readonly ortho = computed(() => this.#settings.settings().projection === 'ortho');
   readonly #crop = this.crop;
@@ -1005,6 +1018,7 @@ export class Viewport implements OnDestroy {
       },
       fatal: (fatal) => this.fatal.set(fatal),
       cropChanged: (box, done) => this.#crop.viewChanged(box, done),
+      viewLockChanged: (lock) => this.viewLock.set(lock),
     });
     controller.attach(this.canvas().nativeElement, window);
     const volume = this.volume;
@@ -1448,6 +1462,11 @@ export class Viewport implements OnDestroy {
   // ---- メニュー(機能設計 §13.11.1) ----
 
   /** 投影を切り替えて保存する(機能設計 §53.5)。 */
+  /** 固定のボタン: 押している 1 つなら解き、そうでなければその固定へ入る(機能設計 §60.3)。 */
+  protected toggleViewLock(lock: Exclude<ViewLock, 'none'>): void {
+    this.controller()?.setViewLock(this.viewLock() === lock ? 'none' : lock);
+  }
+
   protected setProjection(projection: CloudProjection): void {
     void this.#settings.patch({ projection });
   }

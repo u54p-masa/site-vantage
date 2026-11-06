@@ -45,6 +45,7 @@ updated: 2026-11-04
 | [`test-functional/projection.yml`](test-functional/projection.yml) | 点群の表示の透視と平行投影の切り替え(正常系の主なケース) | FT-3700〜FT-3709 |
 | [`test-functional/left-select.yml`](test-functional/left-select.yml) | 左パネルの選択と開く・情報のサブパネル(正常系の主なケース) | FT-3800〜FT-3809 |
 | [`test-functional/top-bar.yml`](test-functional/top-bar.yml) | トップバーの利用者名とユーザーメニュー(正常系の主なケース) | FT-4000〜FT-4009 |
+| [`test-functional/view-lock.yml`](test-functional/view-lock.yml) | ビューの固定(正常系の主なケース) | FT-4100〜FT-4109 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -236,7 +237,7 @@ updated: 2026-11-04
 見本は `site-vantage/e2e/dollhouse.spec.ts`(偽)と `site-vantage/e2e/kke.spec.ts`(本物の kke。読み取りだけ)。
 
 - ドールハウス棟(偽 IVION の追加のサイト。`e2e/fake-ivion/dollhouse-room.ts`、ID 150): 地図棟と同じ 12 m × 8 m × 3 m の部屋(+x 赤・−x 緑・+y 青・−y 黄・床 灰)の点群で、点に本物の kke と同じ形の `normal_oct16`(部屋の内側を向く)を持たせる(データセット 82。サイト座標はデータセット座標に (50, 60, 0) を足した位置)。法線を持たない Alpha 現場(既定のカタログ)と比べる。
-- 口 D: レンダラの evaluate で `__siteVantageTestRenderer.dollhouse()`(表示の種類 `mode`・カメラの種類 `camera`・階の切り取り `cut`・切り取る高さ `ceiling`・オービットの状態 `orbit`・階の数 `floors`・描いている点のうち法線を持つ点 `withNormals` と今の視点で裏側の点 `backfacing`・今の視点 `view`(位置 `position`・方位 `yaw`・仰角 `pitch`。詳細設計 §45.8))を読む。
+- 口 D: レンダラの evaluate で `__siteVantageTestRenderer.dollhouse()`(表示の種類 `mode`・カメラの種類 `camera`・階の切り取り `cut`・切り取る高さ `ceiling`・オービットの状態 `orbit`・階の数 `floors`・描いている点のうち法線を持つ点 `withNormals` と今の視点で裏側の点 `backfacing`・今の視点 `view`(位置 `position`・方位 `yaw`・仰角 `pitch`。詳細設計 §45.8)・ビューの固定の種類 `viewLock`(`none`・`top`・`bottom`・`side`。詳細設計 §60.6))を読む。
 - 壁の画素: 口 `project` でサイト座標の点を画面の位置へ移し、`view-canvas` のスクリーンショットのその位置の 5 × 5 画素の平均の色を読む。
 - 点の大きさ: 体積の見本と同じ口 `project` と画素で、近い点と遠い点の描かれた幅(同じ色の画素の連なり)を比べる。
 

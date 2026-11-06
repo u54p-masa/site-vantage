@@ -1494,3 +1494,184 @@ describe('UT-6517 addLodView の口は選び直しに足され、パノラマの
     expect(updateViews).not.toHaveBeenCalled();
   });
 });
+
+// ---- ビューの固定(詳細設計 §60.4。単体試験仕様 test-unit/view-lock.yml) ----
+
+function lockHarness() {
+  const locks: string[] = [];
+  const h = controllerHarness(undefined, { extra: { viewLockChanged: (l) => locks.push(l) } });
+  h.c.setDatasets([0, 1]);
+  h.c.addPrepared(0, h.prepared(0, 8));
+  h.c.addPrepared(1, h.prepared(20, 30));
+  h.c.navigator.set(START);
+  return { ...h, locks };
+}
+const orbitOf = (c: SiteViewController) => {
+  const s = c.navigator.state;
+  return s?.kind === 'orbit' ? s.orbit : null;
+};
+
+describe('UT-6706 setViewLock(top・bottom) は今の高さ・方位を保って焦点の真上(真下)へアニメーションなしで置き、平行投影の見える高さを保ち、知らせを呼ぶ', () => {
+  it('a. 一人称からトップ b. オービットからボトム', () => {
+    const h = lockHarness();
+    expect(h.c.setViewLock('top')).toBe(true);
+    const cam = h.c.navigator.camera!;
+    // 画面の中央に点が無いので、焦点は視線の 5 m 先(向きのボタンの回転の中心と同じ)。
+    const f = viewDirection(START).map((v, i) => START.position[i]! + v * 5);
+    close3(cam.position, [f[0]!, f[1]!, START.position[2]], 1e-9);
+    expect([cam.yaw, cam.pitch, cam.fov]).toEqual([40, -89.9, 60]);
+    expect(h.c.navigator.state?.kind).toBe('firstPerson');
+    expect(h.c.viewLock).toBe('top');
+    expect(h.locks).toEqual(['top']);
+    expect(h.c.userMoved).toBe(true);
+
+    const o = lockHarness();
+    o.c.setCamera('orbit', false);
+    const target = orbitOf(o.c)!.target;
+    const z = o.c.navigator.camera!.position[2];
+    expect(o.c.setViewLock('bottom')).toBe(true);
+    const b = o.c.navigator.camera!;
+    close3(b.position, [target[0], target[1], z], 1e-9);
+    expect(b.pitch).toBe(89.9);
+    expect(o.c.navigator.state?.kind).toBe('firstPerson');
+  });
+  it('c. 平行投影の見える高さを保つ d. 同じ種類は何もしない', () => {
+    const h = lockHarness();
+    h.c.setProjection('ortho');
+    const h0 = h.c.navigator.camera!.orthoHeight!;
+    h.c.setViewLock('top');
+    expect(h.c.navigator.camera!.orthoHeight).toBeCloseTo(h0, 9);
+    const cam = h.c.navigator.camera;
+    expect(h.c.setViewLock('top')).toBe(true);
+    expect(h.c.navigator.camera).toBe(cam);
+    expect(h.locks).toEqual(['top']);
+  });
+});
+
+describe('UT-6707 setViewLock(side) は表示しているデータセットの箱(クロップ中は箱)の中心を注視点に仰角 0° のオービットへ置き、箱が動けば中心を追う', () => {
+  it('a. 隠したデータセットを除いた中心 b. 一人称は箱が収まる距離・オービットは今の距離', () => {
+    const h = lockHarness();
+    h.c.setHidden(new Set([1]));
+    h.c.setViewLock('side');
+    const o = orbitOf(h.c)!;
+    expect(o.target).toEqual([4, 4, 4]);
+    expect([o.yaw, o.pitch]).toEqual([40, 0]);
+    expect(o.distance).toBeCloseTo(fitView({ min: [0, 0, 0], max: [8, 8, 8] }, 2, 60).distance, 9);
+    // 隠したデータセットを出すと、和の箱の中心を追う(距離・方位は保つ)。
+    h.c.setHidden(new Set());
+    const all = orbitOf(h.c)!;
+    expect(all.target).toEqual([15, 15, 15]);
+    expect([all.distance, all.yaw]).toEqual([o.distance, o.yaw]);
+
+    const k = lockHarness();
+    k.c.setCamera('orbit', false);
+    const d0 = orbitOf(k.c)!.distance;
+    k.c.setViewLock('side');
+    expect(orbitOf(k.c)!.distance).toBeCloseTo(d0, 9);
+  });
+  it('c. クロップの箱の中心と置き換えの追従 d. クロップの入切で替えない種類', () => {
+    const h = lockHarness();
+    h.c.setCrop(CROP_BOX);
+    h.c.setViewLock('side');
+    expect(orbitOf(h.c)!.target).toEqual(CROP_BOX.center);
+    const moved = { ...CROP_BOX, center: [6, 5, 4] as const };
+    h.c.setCrop(moved, true);
+    expect(orbitOf(h.c)!.target).toEqual([6, 5, 4]);
+    expect(orbitOf(h.c)!.pitch).toBe(0);
+    expect('pitchMax' in orbitOf(h.c)!).toBe(false);
+    h.c.setCrop(null);
+    expect(orbitOf(h.c)!.target).toEqual([15, 15, 15]);
+    // トップの固定の間はクロップを入れてもクロップのオービットへ替えない。
+    const t = lockHarness();
+    t.c.setViewLock('top');
+    const cam = t.c.navigator.camera;
+    t.c.setCrop(CROP_BOX);
+    expect(t.c.navigator.state?.kind).toBe('firstPerson');
+    expect(t.c.navigator.camera).toBe(cam);
+  });
+});
+
+describe('UT-6708 固定を解くと視点を動かさずに種類を戻す: 一人称・オービットの種類・クロップのオービット', () => {
+  it('a. 一人称 b. オービットの種類 c. クロップ中', () => {
+    const h = lockHarness();
+    h.c.setViewLock('side');
+    const cam = h.c.navigator.camera!;
+    expect(h.c.setViewLock('none')).toBe(true);
+    expect(h.c.navigator.state?.kind).toBe('firstPerson');
+    closeCam(h.c.navigator.camera, cam);
+    expect(h.locks).toEqual(['side', 'none']);
+
+    const o = lockHarness();
+    o.c.setCamera('orbit', false);
+    o.c.setViewLock('top');
+    const top = o.c.navigator.camera!;
+    o.c.setViewLock('none');
+    expect(o.c.navigator.state?.kind).toBe('orbit');
+    closeCam(o.c.navigator.camera, top, 1e-6);
+
+    const c = lockHarness();
+    c.c.setCrop(CROP_BOX);
+    c.c.setViewLock('top');
+    const ct = c.c.navigator.camera!;
+    c.c.setViewLock('none');
+    expect(orbitOf(c.c)?.pitchMax).toBe(89.9);
+    closeCam(c.c.navigator.camera, ct, 1e-6);
+  });
+});
+
+describe('UT-6709 固定の間は orient が偽で setCamera が種類だけを覚え、パノラマの表示へ入る・サイトを替えると none になって知らせ、パノラマの表示・平面図の間は入れない', () => {
+  it('a. orient・setCamera b. パノラマ c. サイト d. 入れない', () => {
+    const h = lockHarness();
+    h.c.setViewLock('top');
+    const cam = h.c.navigator.camera;
+    expect(h.c.orient('side')).toBe(false);
+    h.c.setCamera('orbit', false);
+    expect(h.c.cameraKind).toBe('orbit');
+    expect(h.c.navigator.camera).toBe(cam);
+    h.c.setLook({ position: [2, 2, 1.5], yaw: 10, pitch: 5, fov: 60 });
+    h.c.setPanoMode(true);
+    expect(h.c.viewLock).toBe('none');
+    expect(h.locks).toEqual(['top', 'none']);
+    expect(h.c.setViewLock('side')).toBe(false);
+    h.c.setPanoMode(false);
+    h.c.beginMeasure();
+    expect(h.c.setViewLock('side')).toBe(false);
+    h.c.endMeasure();
+
+    const s = lockHarness();
+    s.c.setViewLock('side');
+    s.c.setDatasets([0]);
+    expect(s.c.viewLock).toBe('none');
+    expect(s.locks).toEqual(['side', 'none']);
+  });
+});
+
+describe('UT-6710 固定の間の全体を表示は固定の向きのまま見せる範囲を収め、平行投影の切り替えは固定を保つ', () => {
+  it('a. トップの全体を表示 b. サイドの全体を表示 c. 平行投影', () => {
+    const h = lockHarness();
+    h.c.setViewLock('top');
+    h.c.fitSite();
+    const d = fitView({ min: [0, 0, 0], max: [30, 30, 30] }, 2, 60).distance;
+    const cam = h.c.navigator.camera!;
+    close3(cam.position, [15, 15, 15 + d], 1e-9);
+    expect(cam.pitch).toBe(-89.9);
+    expect(h.c.viewLock).toBe('top');
+    h.c.setProjection('ortho');
+    expect(h.c.viewLock).toBe('top');
+    expect(h.c.navigator.camera!.pitch).toBe(-89.9);
+    h.c.setProjection('perspective');
+    expect(h.c.navigator.camera!.pitch).toBe(-89.9);
+    expect(h.c.navigator.state?.kind).toBe('firstPerson');
+
+    const s = lockHarness();
+    s.c.setViewLock('side');
+    s.c.fitSite();
+    const o = orbitOf(s.c)!;
+    expect(o.target).toEqual([15, 15, 15]);
+    expect(o.distance).toBeCloseTo(d, 9);
+    s.c.setProjection('ortho');
+    s.c.setProjection('perspective');
+    expect(orbitOf(s.c)?.pitch).toBe(0);
+    expect(s.c.viewLock).toBe('side');
+  });
+});

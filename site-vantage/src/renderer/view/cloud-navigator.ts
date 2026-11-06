@@ -27,6 +27,7 @@ import { FIRST_PERSON_ORTHO_DISTANCE, ORBIT_MIN_DISTANCE, VIEW_TRANSITION_MS, in
 import { CLICK_MOVE_PX, POI_CLICK_SLOP_PX, POI_FOCUS_MS } from './constants.ts';
 import { focusStep } from './poi-pick.ts';
 import type { ViewEngine } from './view-engine.ts';
+import { flatMoveByKeys, flatPan, flatWheel, isFlatLock, lockDragKind, sideRotate, type ViewLock } from './view-lock.ts';
 
 /**
  * ドラッグでないポインタの知らせ(詳細設計 §9.4.6)。hover はドラッグでない移動、leave は外れた・ドラッグ・ホイールの間、
@@ -188,6 +189,8 @@ export class CloudNavigator {
   #press: { readonly x: number; readonly y: number; readonly info: ClaimPress; moved: number } | null = null;
   /** POI のクリックの判定に使う左の押下(Shift なし。離すまで)。 */
   #poiPress: { readonly x: number; readonly y: number } | null = null;
+  /** ビューの固定の種類(詳細設計 §60.3)。入力の動かし方だけを絞り、視点は呼び手が置く。 */
+  #lock: ViewLock = 'none';
 
   constructor(deps: CloudNavigatorDeps) {
     this.#deps = deps;
@@ -216,6 +219,20 @@ export class CloudNavigator {
   /** 押しているキー(試験で確かめる)。 */
   get pressedKeys(): ReadonlySet<string> {
     return this.#keys;
+  }
+
+  /** ビューの固定の種類(詳細設計 §60.3)。 */
+  get viewLock(): ViewLock {
+    return this.#lock;
+  }
+
+  /** 固定の種類を替える。押している途中のドラッグ・慣性・押しているキーを止めるだけで、視点は置かない(呼び手が置く)。 */
+  setViewLock(lock: ViewLock): void {
+    if (lock === this.#lock) return;
+    this.#lock = lock;
+    this.#motion = null;
+    this.#drag = null;
+    this.#keys.clear();
   }
 
   /** 平行投影で描くか。 */
@@ -328,6 +345,7 @@ export class CloudNavigator {
     this.#claimed = false;
     this.#keys.clear();
     this.#cam = null;
+    this.#lock = 'none';
   }
 
   // ---- ポインタ ----
@@ -354,7 +372,8 @@ export class CloudNavigator {
       this.#claimed = true;
       return;
     }
-    const kind = dragKind(button, mods, orbit === null ? 'firstPerson' : 'orbit');
+    // 固定の間はトップ・ボトムが平行移動だけ、サイドが回すだけ(詳細設計 §60.3)。
+    const kind = lockDragKind(dragKind(button, mods, orbit === null ? 'firstPerson' : 'orbit'), this.#lock);
     if (kind === null) return;
     const now = this.#deps.now();
     this.#drag = {
@@ -397,8 +416,14 @@ export class CloudNavigator {
     }
     // オービットは慣性を持たない。
     if (d.startOrbit !== null) {
-      const orbit = d.kind === 'orbit' ? orbitRotate(d.startOrbit, dx, dy, this.#deps.size().width) : orbitPan(d.startOrbit, dx, dy, d.mPerPx);
+      const width = this.#deps.size().width;
+      const orbit = d.kind === 'orbit' ? (this.#lock === 'side' ? sideRotate(d.startOrbit, dx, width) : orbitRotate(d.startOrbit, dx, dy, width)) : orbitPan(d.startOrbit, dx, dy, d.mPerPx);
       this.#applyState({ kind: 'orbit', orbit }, true);
+      return;
+    }
+    const lock = this.#lock;
+    if (isFlatLock(lock)) {
+      this.#applyFirstPerson(flatPan(d.start, lock, dx, dy, d.mPerPx), true);
       return;
     }
     const next = d.kind === 'look' ? look(d.start, dx, dy, this.#deps.size().width) : pan(d.start, dx, dy, d.mPerPx);
@@ -464,6 +489,9 @@ export class CloudNavigator {
   flyTo(target: CloudCamera): void {
     const from = this.#cam;
     const state = this.#state;
+    // 固定の間(詳細設計 §60.3): サイドは飛ばない。トップ・ボトムは向きと高さを保って行き先の水平の位置へ動く。
+    if (this.#lock === 'side') return;
+    if (isFlatLock(this.#lock) && from !== null) target = { ...from, position: [target.position[0], target.position[1], from.position[2]] };
     // 下からも見られるオービット(クロップのオービット・向きのボタンで置いたもの)は、行き先の視点を通るオービットへ動かす(詳細設計 §45.5)。
     if (from !== null && state?.kind === 'orbit' && state.orbit.pitchMax !== undefined) {
       this.setOrbit(orbitThrough(target, state.orbit.distance, state.orbit.pitchMax), true);
@@ -521,10 +549,17 @@ export class CloudNavigator {
     }
     const cam = this.#cam;
     const { width, height } = this.#deps.size();
+    const lock = this.#lock;
+    if (isFlatLock(lock) && !this.#ortho) {
+      this.#applyFirstPerson(flatWheel(cam, lock, deltaY, this.#deps.moveSpeed()), true);
+      return;
+    }
     if (this.#ortho && state?.kind === 'firstPerson') {
       // 一人称の平行投影: 前後に動いても絵が変わらないので、見える高さをカーソルの指す所を保って拡大・縮小する(オービットの距離の範囲と同じ高さの範囲。詳細設計 §53.4)。
       const fov = cam.fov;
-      const next = orthoZoomAt(cam, x, y, width, height, deltaY, orthoHeightAt(fov, ORBIT_MIN_DISTANCE), orthoHeightAt(fov, this.#deps.orbitMaxDistance()));
+      const zoomed = orthoZoomAt(cam, x, y, width, height, deltaY, orthoHeightAt(fov, ORBIT_MIN_DISTANCE), orthoHeightAt(fov, this.#deps.orbitMaxDistance()));
+      // トップ・ボトムの固定は高さを変えない(上の向きの僅かな鉛直の成分で動かさない。詳細設計 §60.3)。
+      const next: CloudCamera = isFlatLock(lock) ? { ...zoomed, position: [zoomed.position[0], zoomed.position[1], cam.position[2]] } : zoomed;
       this.#fpOrthoHeight = next.orthoHeight ?? null;
       this.#applyFirstPerson(next, true);
       return;
@@ -610,7 +645,8 @@ export class CloudNavigator {
       }
       const dt = Math.min(MOVE_KEY_MAX_DT, now - this.#lastKeyTime);
       this.#lastKeyTime = now;
-      this.#applyFirstPerson(moveByKeys(cam, this.#keys, this.#fast, dt, this.#deps.moveSpeed()), true);
+      const lock = this.#lock;
+      this.#applyFirstPerson(isFlatLock(lock) ? flatMoveByKeys(cam, lock, this.#keys, this.#fast, dt, this.#deps.moveSpeed()) : moveByKeys(cam, this.#keys, this.#fast, dt, this.#deps.moveSpeed()), true);
       return true;
     });
   }

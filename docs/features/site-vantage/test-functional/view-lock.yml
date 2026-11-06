@@ -1,0 +1,85 @@
+# test-functional.yml の分割パーツ(ビューの固定。FT-4100〜FT-4109)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。口 D は §2.13(viewLock を足した。詳細設計 §60.6)、地図棟と口 V は §2.12。cleanup はすべて §2.6。
+# 正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/view-lock.spec.ts。量の式・中心を追う規則・守りの細部は単体試験(test-unit/view-lock.yml)が持つ。
+
+cases:
+  - id: FT-4100
+    title: トップに固定すると真下を向いて方位と高さを保ち、ドラッグで水平に動いて方位・仰角が変わらず、ホイールで高さ(平行投影は見える高さ)が変わり、向き・ドールハウス・オービットが押せない
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1390、AC-1393"
+    design_ref: "functional-design.md §60.3、functional-design.md §60.4、functional-design.md §60.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "口 D の view を読み、view-lock-top を押す。口 D と view-lock-top の aria-pressed を読み、view-orient-top・view-orient-bird・view-dollhouse-toggle・view-orbit・view-projection・view-crop が押せるかを読む。"
+      - "canvas の中央から左で (120, 60) px ドラッグし、口 D を読む。続けて右で (−80, 40) px ドラッグし、口 D を読む。"
+      - "canvas の中央でホイールを奥へ 2 段。口 D を読む。"
+      - "view-projection を押して口 D を読み、ホイールを奥へ 1 段して口 D を読む。"
+    expected:
+      - "viewLock が top、aria-pressed が true、仰角 −89.9°・方位と高さが押す前と同じ(±0.01)で orbit が null。向き・ドールハウス・オービットは押せず、平行投影とクロップは押せる。"
+      - "どちらのドラッグも方位・仰角・高さが変わらず(±0.01)、水平の位置が 0.1 m を超えて動く。"
+      - "水平の位置が変わらず、高さが 0.1 m を超えて下がり、仰角が −89.9°。"
+      - "平行投影でも viewLock が top で仰角 −89.9°。ホイールで見える高さが 0.9 倍(±0.01)になり、高さは変わらない。"
+    cleanup: "§2.6"
+
+  - id: FT-4101
+    title: サイドに固定すると注視点が表示している箱の中心で仰角 0° になり、横・縦のドラッグで方位だけが変わり、ホイールで距離が変わり、クロップ中は箱の中心を注視点にする
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1391"
+    design_ref: "functional-design.md §60.5、functional-design.md §60.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "view-orbit を押して view-fit を押し、口 D の orbit の target を基準の中心として読む(データセットを隠さず階の切り取りも無いので、表示している箱の中心と同じ)。view-orbit を押して一人称へ戻し、口 D の view を読む。"
+      - "view-lock-side を押し、口 D と view-lock-side の aria-pressed を読む。"
+      - "canvas の中央から左で (150, 80) px ドラッグして口 D を読み、続けて (0, 100) px ドラッグして口 D を読む。"
+      - "canvas の中央でホイールを奥へ 1 段して口 D を読む。"
+      - "view-crop を押し、口 D と口 C の箱を読む。"
+    expected:
+      - "基準の中心が読める。"
+      - "viewLock が side、aria-pressed が true、orbit の target が基準の中心(±0.01)、仰角 0°、方位が押す前の一人称の方位と同じ。"
+      - "斜めのドラッグで方位が 1° を超えて変わり、仰角 0°・target・距離が同じ。縦のドラッグでは方位も仰角も変わらない。"
+      - "距離が 0.9 倍(±0.01)。"
+      - "viewLock が side のまま、target が口 C の箱の中心(±0.01)で仰角 0°。"
+    cleanup: "§2.6"
+
+  - id: FT-4102
+    title: 押している固定のボタンをもう一度押すと解け、視点が動かず、ドラッグで向きが変わる元の操作に戻る
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1392"
+    design_ref: "functional-design.md §60.3、functional-design.md §60.6"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "view-lock-top を押し、続けて view-lock-side を押す。口 D と view-lock-top の aria-pressed を読む。"
+      - "view-lock-side をもう一度押す。口 D と view-lock-side の aria-pressed、view-orient-top・view-dollhouse-toggle・view-orbit が押せるかを読む。"
+      - "canvas の中央から左で (100, 60) px ドラッグし、口 D を読む。"
+    expected:
+      - "viewLock が side で、view-lock-top の aria-pressed が false(排他)。"
+      - "viewLock が none、aria-pressed が false、view の位置・方位・仰角が解く前と同じ(±0.01)、orbit が null で camera が firstPerson。3 つのボタンが押せる。"
+      - "位置が変わらず、方位と仰角の変化の和が 1° を超える(一人称の見回し)。"
+    cleanup: "§2.6"
+
+  - id: FT-4103
+    title: パノラマの表示へ入ると固定が解け、パノラマの表示の間は固定のボタンの組が出ず、名前が ja/en で替わる
+    origin: user
+    status: active
+    priority: normal
+    req_ref: "AC-1394"
+    design_ref: "functional-design.md §60.1、functional-design.md §60.3"
+    precondition: "接続先: 偽(地図棟)。手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待つ。"
+    steps:
+      - "view-lock の aria-label と、view-lock-top・view-lock-bottom・view-lock-side の title と aria-label を読む。"
+      - "view-lock-bottom を押して口 D の viewLock を読む。view-kind-pano を押し、口 V の kind が pano になったら 3 つのボタンの数と口 D の viewLock を読む。"
+      - "view-kind-cloud を押し、口 V の kind が cloud になったら口 D の viewLock と view-lock-bottom の aria-pressed を読む。"
+      - "言語を英語へ替え(§2.18)、3 つのボタンの title と aria-label を読む。"
+    expected:
+      - "組の名前が「ビューの固定」、title が順に「トップビューに固定」「ボトムビューに固定」「サイドビューに固定(Z 軸の周りに回る)」で aria-label と同じ。"
+      - "押した後は bottom。パノラマの表示の間はボタンが 0 件で viewLock が none。"
+      - "点群の表示へ戻っても none で aria-pressed が false。"
+      - "title が順に Lock to top view・Lock to bottom view・Lock to side view (orbit around Z) で aria-label と同じ。"
+    cleanup: "§2.6"

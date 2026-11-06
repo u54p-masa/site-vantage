@@ -49,6 +49,7 @@ updated: 2026-11-06
 | 3.57・4.57・5.57・6.57. 左パネルの選択と開く・情報のサブパネル | [left-select.md](requirements/left-select.md) |
 | 3.58・4.58・5.58・6.58. 中央パネルの分割レイアウトとペインの選択 | [center-layout.md](requirements/center-layout.md) |
 | 3.59・4.59・5.59・6.59. トップバーの利用者名とユーザーメニュー | [top-bar.md](requirements/top-bar.md) |
+| 3.60・4.60・5.60・6.60. ビューの固定(トップ・ボトム・サイド) | [view-lock.md](requirements/view-lock.md) |
 | 4. 非機能要件 | 本ファイル |
 | 5. 受入基準 | [s05.md](requirements/s05.md) |
 | 6. 制約・前提 | 本ファイル |
