@@ -44,6 +44,7 @@ updated: 2026-11-04
 | [`test-functional/cache-download.yml`](test-functional/cache-download.yml) | サイトごとのダウンロード(正常系の主なケース) | FT-3100〜FT-3109 |
 | [`test-functional/projection.yml`](test-functional/projection.yml) | 点群の表示の透視と平行投影の切り替え(正常系の主なケース) | FT-3700〜FT-3709 |
 | [`test-functional/left-select.yml`](test-functional/left-select.yml) | 左パネルの選択と開く・情報のサブパネル(正常系の主なケース) | FT-3800〜FT-3809 |
+| [`test-functional/top-bar.yml`](test-functional/top-bar.yml) | トップバーの利用者名とユーザーメニュー(正常系の主なケース) | FT-4000〜FT-4009 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -269,6 +270,13 @@ updated: 2026-11-04
 
 - 2026-11-06 から、インスタンスとサイトの行を押すのは選ぶだけで、接続する・開くのは行の開くボタン(`instance-open`・`site-open`)かダブルクリックになった(機能設計 §57.2)。これより前に書いたケースの「インスタンスの行を押す」「インスタンスを選ぶ」は接続すること、「サイトを押す」「サイトの行を押す」「サイトを開く」は開くことを指し、行の開くボタンを押すと読み替える(`e2e/support/app.ts` の `selectInstance`・`openSite` が開くボタンを押す)。選ぶだけの操作は `pickInstance`・`pickSite`。
 - サイトの情報(`site-info`)は右パネルの区画から左パネルの `site` の節のサブパネルへ移した(機能設計 §57.4)。これより前に書いたケースの「右パネルのサイトの情報を読む」は、手順 LT で `site` を開いて `site-info` を読むと読み替える。
+
+### 2.18. 言語とテーマの切り替えの読み替え(2026-11-06)
+
+見本は `site-vantage/e2e/top-bar.spec.ts`(FT-4000〜FT-4009)。
+
+- 2026-11-06 から、ログイン済みの間はトップバーの言語(`language`)とテーマ(`theme`)のボタンを出さず、名前のボタン(`user-menu`)のユーザーメニューで選ぶ(機能設計 §59.4・§59.5)。これより前に書いたケースの「`language` を押す」「`theme` を押す」は、ログイン済みならユーザーメニューで他方の言語・テーマを選ぶと読み替える(`e2e/support/app.ts` の `toggleLanguage`・`toggleTheme`。ログインしていない間はこれまでどおりボタンを押す)。「`language` の文字を読む」は `languageLabel`(`<html lang>` から「日本語」/「English」)で読む。
+- 名前のボタンの名前は IVION の `/api/user` から決める(機能設計 §59.3)。偽 IVION の既定の利用者は氏名もメールも持たないので、これまでどおり `user01` と出る。
 
 ## 3. 方針
 

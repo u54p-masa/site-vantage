@@ -205,7 +205,7 @@ test('ST-P3 参考値: 読み込みの間の操作の反映(ソフトウェア�
     const was = await box.isChecked();
     await reflect('dataset', () => box.click(), async () => (await box.isChecked()) !== was);
     const dark = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
-    await reflect('theme', () => app!.testId('theme').click(), async () => (await app!.page.evaluate(() => document.documentElement.classList.contains('dark'))) !== dark);
+    await reflect('theme', () => app!.toggleTheme(), async () => (await app!.page.evaluate(() => document.documentElement.classList.contains('dark'))) !== dark);
   }
   while (Date.now() - t0 < 30_000) await drag(app, c.width * 0.05, 0, { steps: 5 });
   s.stop();

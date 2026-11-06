@@ -536,6 +536,7 @@ export class Backend implements IpcHandlers, SiteScopes {
         }
       },
       onConnectivity: () => this.#evaluate(id),
+      loadUser: true,
       ...(this.#deps.onSecret === undefined ? {} : { onSecret: this.#deps.onSecret }),
     });
     const flow = new AuthFlow({ client, openExternal: this.#deps.openExternal, isRegistered: () => this.#deps.instances.get(id) !== undefined });

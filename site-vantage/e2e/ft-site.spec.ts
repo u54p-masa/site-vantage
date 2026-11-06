@@ -290,11 +290,11 @@ test('FT-90 サイトの一覧の再読み込み', async () => {
   const ja = await attrs();
   const sReload = await style('sites-reload');
   const sAdd = await style('instance-add');
-  await app.testId('language').click();
+  await app.toggleLanguage();
   await expect.poll(async () => (await attrs()).aria, { timeout: 5000 }).not.toBe(ja.aria).catch(() => undefined);
   await app.page.waitForTimeout(1000);
   const en = await attrs();
-  await app.testId('language').click();
+  await app.toggleLanguage();
   const sites = (): number => fake!.records.filter((r) => r.subPath === '/api/sites').length;
   const datasets = (): number => fake!.records.filter((r) => r.subPath.endsWith('/datasets')).length;
   const h = fake.inject({ instance: 'iv', path: '/api/sites', action: { type: 'hold' } });

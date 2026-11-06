@@ -182,7 +182,7 @@ test('FT-2903 クロップしていない一人称でも向きのボタンが効
   const inPano = await Promise.all(ids.map((id) => a.testId(id).count()));
   await a.testId('view-kind-cloud').click();
   await expect.poll(async () => (await pano(a)).kind).toBe('cloud');
-  await a.testId('language').click();
+  await a.toggleLanguage();
   await expect(a.testId('view-orient-top')).toHaveAttribute('title', 'Top view');
   const en = await names();
   log('FT-2903', { ja, bird: { orbit: bird.orbit, pitch: bird.view?.pitch }, inPano, en });

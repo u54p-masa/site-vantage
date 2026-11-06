@@ -1,5 +1,5 @@
 // IVION への通信とトークン(詳細設計 §4.2・§5.2、機能設計 §4.3)。1 インスタンス 1 個で、トークンを持つ唯一のクラス。
-import type { AuthView, Connectivity } from '../shared/bridge-api.ts';
+import type { AuthView, Connectivity, UserProfile } from '../shared/bridge-api.ts';
 import type { ErrorKind, InvalidReason, ResultError } from '../shared/result.ts';
 import { safeLog } from './safe-log.ts';
 
@@ -78,6 +78,14 @@ export function principalName(principal: unknown): string | undefined {
   return undefined;
 }
 
+/** GET /api/user の応答から利用者の情報を読む(詳細設計 §59.3)。空・文字列でない値は null。オブジェクトでなければ null。 */
+export function parseUserProfile(body: unknown): UserProfile | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  const o = body as Record<string, unknown>;
+  const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
+  return { username: text(o['username']), firstName: text(o['first_name']), lastName: text(o['last_name']), email: text(o['email']) };
+}
+
 export type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface RefreshTokenStore {
@@ -106,6 +114,8 @@ export interface IvionClientDeps {
   readonly onSecret?: SecretSink;
   /** 接続の状態(online・offline)が変わった(詳細設計 §8.10.1)。 */
   readonly onConnectivity?: () => void;
+  /** 真ならログイン済みになった時点で GET /api/user を読む(詳細設計 §59.3)。 */
+  readonly loadUser?: boolean;
 }
 
 export interface LoginTokens {
@@ -135,6 +145,9 @@ export class IvionClient {
   #connectivity: Connectivity = 'online';
   #lastOnlineAt: number | null = null;
   #onlineTimer: ReturnType<typeof setInterval> | null = null;
+  /** 読めた利用者の情報と、読み込みを始めた認証の世代(詳細設計 §59.3)。 */
+  #user: UserProfile | null = null;
+  #userFor: number | null = null;
 
   constructor(deps: IvionClientDeps) {
     this.#deps = deps;
@@ -165,8 +178,36 @@ export class IvionClient {
 
   /** 状態を置いて知らせる(AuthFlow も使う)。 */
   setView(view: AuthView): void {
-    this.#view = view;
-    this.#deps.onChanged(view);
+    const user = this.#user;
+    const merged: AuthView = view.state === 'loggedIn' && user !== null ? { ...view, user, ...(user.username === null ? {} : { username: user.username }) } : view;
+    this.#view = merged;
+    this.#deps.onChanged(merged);
+    if (merged.state === 'loggedIn' && merged.refresh === 'fresh' && this.#deps.loadUser === true && this.#userFor !== this.#generation) {
+      this.#userFor = this.#generation;
+      void this.#loadUser(this.#generation);
+    }
+  }
+
+  /** 利用者の情報を読み、読めたら知らせ直す。失敗はログインの状態を変えず、次の fresh で読み直す。 */
+  async #loadUser(generation: number): Promise<void> {
+    let user: UserProfile | null = null;
+    try {
+      const response = await this.authorizedFetch('/api/user');
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        throw statusError(response.status);
+      }
+      user = parseUserProfile(await readJson(response));
+      if (user === null) throw new IvionError('invalid', { reason: 'response' });
+    } catch (error) {
+      const classified = classifyFetchError(error);
+      safeLog('userFailed', { kind: classified.kind, ...(classified.status === undefined ? {} : { status: classified.status }) });
+      if (generation === this.#generation) this.#userFor = null;
+      return;
+    }
+    if (generation !== this.#generation) return;
+    this.#user = user;
+    this.setView(this.#view);
   }
 
   /** credentials・cache・時間切れを付けて要求する。例外は分類して投げる。 */
@@ -241,6 +282,8 @@ export class IvionClient {
   /** ログインの完了(AuthFlow と試験の口)。 */
   completeLogin(tokens: LoginTokens): void {
     this.#generation++;
+    this.#user = null;
+    this.#userFor = null;
     this.#access = tokens.accessToken ?? null;
     this.#refresh = tokens.refreshToken ?? null;
     this.#persist = tokens.persist !== false;
@@ -281,6 +324,8 @@ export class IvionClient {
 
   #clearTokens(): void {
     this.#generation++;
+    this.#user = null;
+    this.#userFor = null;
     this.#access = null;
     this.#refresh = null;
     this.#fresh = null;

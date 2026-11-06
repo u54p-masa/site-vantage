@@ -27,8 +27,8 @@ interface Marker {
 
 /** 文言を日本語で確かめる(既定は OS の言語)。 */
 async function useJapanese(a: AppHandle): Promise<void> {
-  if ((await a.testId('language').innerText()).trim() !== '日本語') await a.testId('language').click();
-  await expect(a.testId('language')).toHaveText('日本語');
+  if ((await a.languageLabel()).trim() !== '日本語') await a.toggleLanguage();
+  await expect.poll(() => a.languageLabel()).toBe('日本語');
 }
 
 /** 試験の口(レンダラ)の描いている印。canvas の CSS px。 */

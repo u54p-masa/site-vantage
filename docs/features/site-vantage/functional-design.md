@@ -49,6 +49,7 @@ updated: 2026-11-06
 | 53. 点群の表示の透視と平行投影の切り替え | [functional-design/projection.md](functional-design/projection.md) |
 | 57. 左パネルの選択と開く・情報のサブパネル | [functional-design/left-select.md](functional-design/left-select.md) |
 | 58. 中央パネルの分割レイアウトとペインの選択 | [functional-design/center-layout.md](functional-design/center-layout.md) |
+| 59. トップバーの利用者名とユーザーメニュー | [functional-design/top-bar.md](functional-design/top-bar.md) |
 
 ## 1. アーキテクチャ設計
 
@@ -99,7 +100,7 @@ worker は複数本立て、レンダラの主スレッドとの間はバイト�
 | `cloud:read-hierarchy` | R→M | 取り回し番号、データセット ID、層(点群 / 可視性)、offset、size、要求 ID | `hierarchy.bin` の塊のバイト列 | 開いたデータセット、範囲の形式と上限 |
 | `cloud:read-node` | R→M | 同上と `expectedBytes` | `octree.bin` の範囲を解凍したバイト列 | 同上。解凍後の長さが `expectedBytes` と一致しなければ失敗 |
 | `cloud:cancel` | R→M | 要求 ID の列 | なし | 未完了のものだけ取り消す |
-| `auth:changed` | M→R | インスタンス ID、状態、理由、ユーザー名、承認の残り秒 | | トークンと承認のトークンを載せない |
+| `auth:changed` | M→R | インスタンス ID、状態、理由、ユーザー名、利用者の情報(§59.2)、承認の残り秒 | | トークンと承認のトークンを載せない |
 
 取り回し番号はメインが発行するサイトの世代で、閉じたサイトの番号を受けた要求は「取り消し済み」で返す(§4.7)。失敗の応答は §2.10 の種別だけを返し、URL と本文を載せない。体積の計測の記録の口は §10.3。
 
@@ -176,9 +177,9 @@ Ubuntu(x64)向けの AppImage と .deb は `package:linux` で作る(§28)。`pa
 |---|---|
 | アプリのアイコン | 操作なし |
 | タイトル(中央寄せ) | `SiteVantage — <インスタンス> / <サイト>`。未選択の部分は出さない。IVION から届く名前は翻訳しない |
-| 言語 | 今の言語名を出し、押すと日本語と英語を切り替える |
-| テーマ | 押すとライトとダークを切り替える |
-| ユーザー名のメニュー | 選択中のインスタンスがログイン済みのときだけ出す。中身はログアウト。ユーザー名が不明な間は「ログイン中」と出す。外の押下と Escape で閉じる |
+| 言語 | 選択中のインスタンスがログイン済みでない間だけ出す(§59.5)。今の言語名を出し、押すと日本語と英語を切り替える。ログイン済みの間はユーザーメニューで選ぶ(§59.4) |
+| テーマ | 選択中のインスタンスがログイン済みでない間だけ出す(§59.5)。押すとライトとダークを切り替える。ログイン済みの間はユーザーメニューで選ぶ(§59.4) |
+| ユーザー名のメニュー | 選択中のインスタンスがログイン済みのときだけ出す。名前は利用者の情報から決め(§59.3)、長い名前は略す。中身は利用者の情報・言語・テーマ・ログアウト(§59.4)。名前が決まらない間は「ログイン中」と出す。外の押下と Escape で閉じる |
 
 左右のパネルの開閉のボタンは置かない。右パネルは右ツールバー(§21)で、左パネルは左ツールバー(§23)で開閉する(§21.5・§23.7)。
 
@@ -428,6 +429,7 @@ stateDiagram-v2
 | `POST {instance}/api/auth/refresh_access_token` | アクセストークンの更新 | なし |
 | `POST {instance}/api/auth/update_refresh_token` | refresh token の更新 | なし |
 | `GET {instance}/version.json` | IVION の版(§4.4) | なし |
+| `GET {instance}/api/user` | ログイン中の利用者の情報(§59.2)。POIツールの権限(§26)にも使う | あり |
 | `GET {instance}/api/sites` | サイトの一覧 | あり |
 | `GET {instance}/api/site/{id}/datasets` | データセットの一覧 | あり |
 | `POST {instance}/api/site/{id}/storage/download/prefix/signed/url` | `storage_prefix` ごとの署名付き URL | あり |
@@ -499,6 +501,7 @@ stateDiagram-v2
 | REQ-21 | §2.10、§4.5 | FT-61、FT-74〜FT-78 |
 | REQ-22 | §2.10 | FT-79、FT-80 |
 | REQ-23 以降 | §7(§7.14) | §7.14 |
+| REQ-960〜REQ-962 | §59 | §59.6 |
 | REQ-40〜REQ-47 | §8 | §8.6 |
 | REQ-50〜REQ-56 | §9 | §9.9 |
 | REQ-60〜REQ-69 | §10 | §10.11 |

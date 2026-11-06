@@ -52,6 +52,7 @@ updated: 2026-11-06
 | 53. 点群の表示の透視と平行投影の切り替え | [detailed-design/projection.md](detailed-design/projection.md) |
 | 57. 左パネルの選択と開く・情報のサブパネル | [detailed-design/left-select.md](detailed-design/left-select.md) |
 | 58. 中央パネルの分割レイアウトとペインの選択 | [detailed-design/center-layout.md](detailed-design/center-layout.md) |
+| 59. トップバーの利用者名とユーザーメニュー | [detailed-design/top-bar.md](detailed-design/top-bar.md) |
 
 ## 1. ファイル構成設計
 
@@ -127,7 +128,7 @@ POI の表示で足す・変えるファイルは §9.1。
 | `app/app-shell.ts`・`app/splitter.ts` | BE `app-shell.ts`・`split-ratio.ts` | 3 ペインと左右のツールバーの配置。幅と開閉は設定へ保存する |
 | `app/right-toolbar.ts`・`app/right-toolbar-layout.ts`・`app/right-panel.ts` | mmview2 の右ツールバー | 右ツールバーと右パネルの区画の切り替え(§22) |
 | `app/left-toolbar.ts`・`app/left-toolbar-layout.ts`・`app/left-panel.ts` | 右ツールバー(§22)の鏡写し | 左ツールバーと左パネルの節の切り替え(§24) |
-| `app/top-bar.ts` | `ng-apps/projects/lib/src/lib/app-header/app-header.ts` | 帯 26px・`--surface`・下端の内側の影・文字 12px を写す。部品は取り込まない(機能設計 §1.2) |
+| `app/top-bar.ts` | `ng-apps/projects/lib/src/lib/app-header/app-header.ts` | 帯 26px・`--surface`・下端の内側の影・文字 12px を写す。部品は取り込まない(機能設計 §1.2)。ユーザーメニューは mmview2 の `#userMenuTpl` を写す(§59.5) |
 | `app/instance-panel.ts`・`app/login-section.ts`・`app/site-list.ts`・`app/dataset-list.ts`・`app/settings-panel.ts`・`app/site-info.ts`・`app/viewport.ts`・`app/status-line.ts`・`app/notice-bar.ts`・`app/instance-add-dialog.ts`・`app/confirm-dialog.ts` | 新規。`viewport.ts` と `dataset-list.ts` は BE の同名の形 | 画面の要素は機能設計 §2.2〜§2.8。ダイアログはレンダラで出す |
 
 ### 1.5. 描画 `src/renderer/view/`
@@ -242,6 +243,7 @@ POI の表示で足す・変えるファイルは §9.1。
 | `mandate/validate?authorization_token=` | | `authorized`・`exchanged`・`expired` |
 | `mandate/exchange` | `{exchange_token}` | `access_token`・`refresh_token`・`principal` |
 | `refresh_access_token`・`update_refresh_token` | `{refresh_token}` | `access_token`・`refresh_token` |
+| `user` | | `username`・`first_name`・`last_name`・`email`(§59.3。POIツールは `site_permissions` も読む) |
 | `sites` | | `id`・`name`・`description` |
 | `site/{id}/datasets` | | `id`・`name`・`title`・`storage_prefix`・`point_cloud_type`・`reference_system_id` |
 | `storage/download/prefix/signed/url` | `{prefix_in_site}` | `url`・`expires_at_millis` |
@@ -269,7 +271,7 @@ POI の表示で足す・変えるファイルは §9.1。
 
 POI の口(`pois:list`・`poi:icon`)は §9.3。
 
-キャッシュと PIN の口と `cache:changed` は §8.4。メイン → レンダラのイベントは他に `auth:changed` で、`{instanceId, state, refresh?, reason?, username?, remainingSeconds?, confirmFailing?}` を運ぶ。
+キャッシュと PIN の口と `cache:changed` は §8.4。メイン → レンダラのイベントは他に `auth:changed` で、`{instanceId, state, refresh?, reason?, username?, user?, remainingSeconds?, confirmFailing?}`(`user` は §59.2) を運ぶ。
 
 - `state`: `loggedOut`・`awaitingApproval`・`exchanging`・`restoring`・`loggedIn`。`refresh` は `loggedIn` の中の `fresh`・`refreshing`・`stalled`。
 - `reason`: `cancelled`・`denied`・`expired`・`refreshRejected`・`failed`。

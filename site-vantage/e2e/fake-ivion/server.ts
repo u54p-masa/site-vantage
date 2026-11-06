@@ -16,6 +16,14 @@ import { seededRandom, wrongLengthBrotli } from './potree-encode.ts';
 
 export type InstanceName = 'iv' | 'other' | 'empty';
 
+/** /api/user の利用者の項目(本物の形の名前)。 */
+export interface FakeUser {
+  readonly username?: string;
+  readonly first_name?: string | null;
+  readonly last_name?: string | null;
+  readonly email?: string | null;
+}
+
 /** 振る舞いの差し替え(手順 S)。 */
 export type InjectAction =
   | { readonly type: 'pass' }
@@ -127,6 +135,8 @@ interface InstanceState {
   readonly sites: readonly SiteDef[];
   version: string | null;
   siteList: readonly { readonly id: number; readonly name: string; readonly description?: string }[] | null;
+  /** /api/user の利用者の項目の差し替え(詳細設計 §59.6)。null は既定。 */
+  user: FakeUser | null;
   accessTtlSec: number | null;
   refreshTtlSec: number;
   rejectAllAccess: boolean;
@@ -304,6 +314,7 @@ export class FakeIvion {
         poiOverride: new Map(),
         iconGeneration: new Map(),
         removedIcons: new Set(),
+        user: null,
       });
     }
     const handler = (req: IncomingMessage, res: ServerResponse): void => {
@@ -438,6 +449,11 @@ export class FakeIvion {
   /** サイトの一覧の応答を置き換える(ST-20 の名前の指定や 0 件)。null で表へ戻す。 */
   setSiteList(instance: InstanceName, sites: readonly { id: number; name: string; description?: string }[] | null): void {
     this.#state(instance).siteList = sites;
+  }
+
+  /** /api/user の利用者の項目を差し替える(詳細設計 §59.6)。null で既定(username: user01、他は null)へ戻す。 */
+  setUser(instance: InstanceName, user: FakeUser | null): void {
+    this.#state(instance).user = user;
   }
 
   /** affine_ref_sys の応答(site_transform の中身)を差し替える。 */
@@ -983,7 +999,9 @@ export class FakeIvion {
   /** POIツールの口(詳細設計 §26.3): POI の作成・更新・削除、サイトの利用者グループ、利用者。扱ったら真。 */
   #poiApi(state: InstanceState, method: string, res: ServerResponse, record: RequestRecord, subPath: string, body: string, action: InjectAction): boolean {
     if (subPath === '/api/user' && method === 'GET') {
-      this.#json(res, record, 200, { id: 7, username: 'user01', groups: [0, 900, 901], site_permissions: Object.fromEntries(state.sites.map((s) => [String(s.id), ['CAN_CREATE_POIS', 'CAN_MAKE_PUBLIC']])) }, action);
+      // 項目は本物の IVION 12.1.6 の形(2026-11-06 に kke で確認)。
+      const u = { username: 'user01', first_name: null, last_name: null, email: null, ...state.user };
+      this.#json(res, record, 200, { id: 7, username: u.username, password_expired: false, locked: false, provider: 'local', first_name: u.first_name, last_name: u.last_name, email: u.email, last_active: null, oid: null, groups: [0, 900, 901], primary_groups: [0], site_default_group_read: null, site_default_group_write: null, site_permissions: Object.fromEntries(state.sites.map((s) => [String(s.id), ['CAN_CREATE_POIS', 'CAN_MAKE_PUBLIC']])) }, action);
       return true;
     }
     const m = /^\/api\/site\/(\d+)\/(pois|groups)(?:\/(\d+))?$/.exec(subPath);

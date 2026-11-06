@@ -78,18 +78,17 @@ test('FT-2 トップバーの要素の順とタイトル', async () => {
   fake = await FakeIvion.start();
   const app = await start({ caseId: 'FT-2' });
   await app.loginWithMandate(fake, fake.F1, 'inst1');
-  const order = await app.page.evaluate(() => ['.app-icon', '[data-testid=top-title]', '[data-testid=language]', '[data-testid=theme]', '[data-testid=user-menu]'].map((s) => document.querySelector(s)?.getBoundingClientRect().left ?? null));
+  const order = await app.page.evaluate(() => ['.app-icon', '[data-testid=top-title]', '[data-testid=user-menu]'].map((s) => document.querySelector(s)?.getBoundingClientRect().left ?? null));
   log('FT-2', { order });
   expect.soft(order.every((v) => v !== null)).toBe(true);
   expect.soft([...order].sort((a, b) => a! - b!)).toEqual(order);
   // 左右のパネルの開閉はトップバーに置かない(機能設計 §21.5・§23.7)。
   await expect.soft(app.testId('toggle-right')).toHaveCount(0);
   await expect.soft(app.testId('toggle-left')).toHaveCount(0);
-  for (const id of ['theme']) {
-    expect.soft((await app.testId(id).innerText()).trim(), id).toBe('');
-    expect.soft(((await app.testId(id).getAttribute('title')) ?? '').length, id).toBeGreaterThan(0);
-  }
-  await expect.soft(app.testId('language')).toHaveText('日本語');
+  // ログイン済みの間は言語とテーマをユーザーメニューで選ぶので、トップバーのボタンは出さない(機能設計 §59.5)。
+  await expect.soft(app.testId('language')).toHaveCount(0);
+  await expect.soft(app.testId('theme')).toHaveCount(0);
+  await expect.soft.poll(() => app.languageLabel()).toBe('日本語');
   // ポインタをアイコンに置いてから読む(行のホバーで出る「⋮」が読みの前後で替わらないように)。
   await app.page.locator('.app-icon').hover({ force: true });
   const before = await app.page.evaluate(() => document.body.innerText);
@@ -145,12 +144,12 @@ test('FT-4 メイン画面が ui/main-window.png と一致する(ライト・ダ
   const first = await rootVars(app, names);
   await app.shot(first.dark ? 'dark-1' : 'light-1');
   const layout = async (): Promise<Record<string, number | null>> =>
-    app.page.evaluate(() => Object.fromEntries(['top-title', 'language', 'theme', 'user-menu', 'left-toolbar', 'right-toolbar', 'instance-add', 'instance-row', 'site-filter', 'site-row', 'dataset-row', 'view-canvas', 'view-fit', 'view-drawn', 'point-budget', 'point-size', 'site-info', 'left-splitter', 'right-splitter'].map((id) => {
+    app.page.evaluate(() => Object.fromEntries(['top-title', 'user-menu', 'left-toolbar', 'right-toolbar', 'instance-add', 'instance-row', 'site-filter', 'site-row', 'dataset-row', 'view-canvas', 'view-fit', 'view-drawn', 'point-budget', 'point-size', 'site-info', 'left-splitter', 'right-splitter'].map((id) => {
       const r = document.querySelector(`[data-testid=${id}]`)?.getBoundingClientRect();
       return [id, r === undefined ? null : Math.round(r.left) * 10000 + Math.round(r.top)];
     })));
   const l1 = await layout();
-  await app.testId('theme').click();
+  await app.toggleTheme();
   const second = await rootVars(app, names);
   await app.page.waitForTimeout(500);
   await app.shot(second.dark ? 'dark-2' : 'light-2');
@@ -271,12 +270,12 @@ test('FT-9 言語を再起動なしで切り替え、IVION の名前は翻訳し
   await app.openSite('Alpha 現場');
   await app.waitSettled();
   await app.page.evaluate(() => ((window as unknown as { __ft9: number }).__ft9 = 1));
-  const lang1 = await app.testId('language').innerText();
+  const lang1 = await app.languageLabel();
   await app.openLeftSection('dataset');
   const text1 = await app.page.evaluate(() => document.body.innerText);
-  await app.testId('language').click();
-  await expect(app.testId('language')).not.toHaveText(lang1);
-  const lang2 = await app.testId('language').innerText();
+  await app.toggleLanguage();
+  await expect.poll(() => app.languageLabel()).not.toBe(lang1);
+  const lang2 = await app.languageLabel();
   const text2 = await app.page.evaluate(() => document.body.innerText);
   const attrs = await app.page.evaluate(() => [...document.querySelectorAll('*')].flatMap((e) => ['title', 'placeholder', 'aria-label'].map((a) => e.getAttribute(a)).filter((v): v is string => v !== null)).join('\n'));
   await app.shot('en');
@@ -292,8 +291,8 @@ test('FT-9 言語を再起動なしで切り替え、IVION の名前は翻訳し
   expect.soft(leftover.join('')).toBe('');
   expect.soft(text2).toContain('Alpha 現場');
   expect.soft(text2).toContain('赤の棟');
-  await app.testId('language').click();
-  await expect(app.testId('language')).toHaveText('日本語');
+  await app.toggleLanguage();
+  await expect.poll(() => app.languageLabel()).toBe('日本語');
   const text3 = await app.page.evaluate(() => document.body.innerText);
   const noPts = (s: string): string => s.replace(/[\d,]+ \/ [\d,]+ 点/g, '#');
   expect.soft(noPts(text3)).toBe(noPts(text1));
@@ -314,8 +313,8 @@ const noticeText = (app: AppHandle): Promise<string> =>
 test('FT-10 知らせ・ダイアログ・確認の文言も切り替わる', async () => {
   fake = await FakeIvion.start();
   const app = await start({ caseId: 'FT-10' });
-  await app.testId('language').click();
-  await expect(app.testId('language')).toHaveText('English');
+  await app.toggleLanguage();
+  await expect.poll(() => app.languageLabel()).toBe('English');
   await app.addInstance(fake.F1, 'inst1');
   const texts: Record<string, string> = {};
   await app.testId('instance-add').click();
@@ -342,8 +341,8 @@ test('FT-10 知らせ・ダイアログ・確認の文言も切り替わる', as
   await app.testId('sites-error').waitFor();
   texts['sitesError'] = await noticeText(app);
   const errEn = await app.testId('sites-error').innerText();
-  await app.testId('language').click();
-  await expect(app.testId('language')).toHaveText('日本語');
+  await app.toggleLanguage();
+  await expect.poll(() => app.languageLabel()).toBe('日本語');
   const errJa = await app.testId('sites-error').innerText();
   texts['sitesErrorJa'] = await noticeText(app);
   log('FT-10', texts);
@@ -362,11 +361,11 @@ test('FT-11 初回の言語が OS の言語に従い、切り替えるまで保�
   for (const [lang, LANG] of [['ja', 'ja_JP.UTF-8'], ['en', 'en_US.UTF-8'], ['fr', 'fr_FR.UTF-8']] as const) {
     const app = await start({ caseId: `FT-11-${lang}`, extraEnv: { LANGUAGE: lang, LANG, LC_ALL: LANG } });
     const pref = await app.app.evaluate(({ app: a }) => a.getPreferredSystemLanguages());
-    const shown = await app.testId('language').innerText();
+    const shown = await app.languageLabel();
     seen[lang] = { pref, shown };
     if (lang === 'en') {
       seen['enBefore'] = settingsOf(app)?.['language'] ?? 'absent';
-      await app.testId('language').click();
+      await app.toggleLanguage();
       await app.page.waitForTimeout(500);
       seen['enAfter'] = settingsOf(app)?.['language'];
     }
@@ -398,10 +397,10 @@ test('FT-12 テーマの切り替えが画面全体へ効き、3D の背景は�
     return { dark: root.dark, bg: root.vars['--app-bg']!, corner: pixelAt(image, 0, 0), leftMid: pixelAt(image, 0, Math.floor(image.height / 2)), nBlue: colorPixels(image, BLUE, exclude).count, octree: octree() };
   };
   const s = [await read()];
-  await app.testId('theme').click();
+  await app.toggleTheme();
   s.push(await read());
   await app.shot('toggled');
-  await app.testId('theme').click();
+  await app.toggleTheme();
   s.push(await read());
   log('FT-12', s);
   expect.soft(s[0]!.dark).not.toBe(s[1]!.dark);
@@ -426,7 +425,7 @@ test('FT-13 OS のテーマに追従し、切り替え後は固定、窓の地�
   await setSource('light');
   await expect.soft.poll(isDark).toBe(false);
   const before = settingsOf(app)?.['theme'] ?? 'absent';
-  await app.testId('theme').click();
+  await app.toggleTheme();
   await app.page.waitForTimeout(500);
   const saved = settingsOf(app)?.['theme'];
   const pressed = await isDark();
@@ -452,9 +451,9 @@ test('FT-14 保存する設定が再起動後に引き継がれ、選択は引�
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await app.openSite('Alpha 現場');
   await app.waitSettled();
-  await app.testId('language').click();
-  await expect(app.testId('language')).toHaveText('English');
-  await app.testId('theme').click();
+  await app.toggleLanguage();
+  await expect.poll(() => app.languageLabel()).toBe('English');
+  await app.toggleTheme();
   const dark = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
   await dragSplitter(app, 'left-splitter', 20);
   await app.testId('point-budget').selectOption('4000000');
@@ -469,7 +468,7 @@ test('FT-14 保存する設定が再起動後に引き継がれ、選択は引�
   await app.close();
   await app.launch();
   const r = {
-    lang: await app.testId('language').innerText(), dark: await app.page.evaluate(() => document.documentElement.classList.contains('dark')),
+    lang: await app.languageLabel(), dark: await app.page.evaluate(() => document.documentElement.classList.contains('dark')),
     left: await width(app, 'left-panel'), rp: await app.testId('right-panel').count(),
   };
   await app.openSection('display');
@@ -504,7 +503,7 @@ test('FT-15 読めない設定のファイルは別名で残し、既定で起�
   await app.shot('notice');
   await app.testId('notice-bar').getByRole('button').click();
   await expect.soft(app.testId('notice-bar')).toHaveCount(0);
-  await app.testId('theme').click();
+  await app.toggleTheme();
   await app.page.waitForTimeout(500);
   const after = settingsOf(app);
   log('FT-15', { files, st, dialogOpened, keepMatches: keep.includes(broken), after });
@@ -517,7 +516,7 @@ test('FT-15 読めない設定のファイルは別名で残し、既定で起�
 
 test('FT-16 値だけが範囲の外の項目はその項目を既定にして知らせない', async () => {
   const app = await start({ caseId: 'FT-16', prepare: (dir) => writeFileSync(join(dir, 'settings.json'), JSON.stringify({ version: 1, language: 'en', theme: null, panels: { left: { open: true, width: 9999 }, right: { open: true, width: 360 } }, pointBudget: 123, pointSize: 99, pointSizeMode: 'fixed', instances: [] })) });
-  const r = { notice: await app.testId('notice-bar').count(), left: await width(app, 'left-panel'), budget: await app.testId('point-budget').inputValue(), size: await app.testId('point-size-value').innerText(), lang: await app.testId('language').innerText() };
+  const r = { notice: await app.testId('notice-bar').count(), left: await width(app, 'left-panel'), budget: await app.testId('point-budget').inputValue(), size: await app.testId('point-size-value').innerText(), lang: await app.languageLabel() };
   log('FT-16', r);
   expect.soft(r).toEqual({ notice: 0, left: 280, budget: '8000000', size: '2 px', lang: 'English' });
 });

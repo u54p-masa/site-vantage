@@ -13,6 +13,7 @@ export type LogEvent =
   | 'ipcFailed'
   | 'authFailed'
   | 'refreshFailed'
+  | 'userFailed'
   | 'datasetFailed'
   | 'readFailed'
   | 'cacheUnavailable'

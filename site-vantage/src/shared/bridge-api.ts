@@ -315,6 +315,20 @@ export type RefreshState = (typeof REFRESH_STATES)[number];
 export const AUTH_REASONS = ['cancelled', 'denied', 'expired', 'refreshRejected', 'failed'] as const;
 export type AuthReason = (typeof AUTH_REASONS)[number];
 
+/** ログイン中の利用者の情報(GET /api/user。詳細設計 §59.2)。無い値は null。 */
+export interface UserProfile {
+  readonly username: string | null;
+  readonly firstName: string | null;
+  readonly lastName: string | null;
+  readonly email: string | null;
+}
+
+export function isUserProfile(v: unknown): v is UserProfile {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  return (['username', 'firstName', 'lastName', 'email'] as const).every((k) => o[k] === null || typeof o[k] === 'string');
+}
+
 /** 1 インスタンスのログインの状態。トークンを載せない。 */
 export interface AuthView {
   readonly state: AuthState;
@@ -322,6 +336,8 @@ export interface AuthView {
   readonly refresh?: RefreshState;
   readonly reason?: AuthReason;
   readonly username?: string;
+  /** 利用者の情報(loggedIn の間で、読めたときだけ。詳細設計 §59.2)。 */
+  readonly user?: UserProfile;
   /** 承認の残り秒。 */
   readonly remainingSeconds?: number;
   /** 承認の確認に通信で失敗している間は真。 */
@@ -389,6 +405,7 @@ export function isAuthChanged(v: unknown): v is AuthChanged {
     (o['refresh'] === undefined || (REFRESH_STATES as readonly unknown[]).includes(o['refresh'])) &&
     (o['reason'] === undefined || (AUTH_REASONS as readonly unknown[]).includes(o['reason'])) &&
     (o['username'] === undefined || typeof o['username'] === 'string') &&
+    (o['user'] === undefined || isUserProfile(o['user'])) &&
     (o['remainingSeconds'] === undefined || typeof o['remainingSeconds'] === 'number') &&
     (o['confirmFailing'] === undefined || typeof o['confirmFailing'] === 'boolean')
   );
