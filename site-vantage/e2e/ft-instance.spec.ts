@@ -254,7 +254,7 @@ test('FT-25 ブラウザの承認でログインし、サイトの一覧が出�
   for (const id of ['login-remaining', 'login-reopen', 'login-cancel']) await expect.soft(app.testId(id)).toBeVisible();
   await app.shot('waiting');
   const url = await opened1(app);
-  expect.soft(url).toMatch(new RegExp(`^${fake.F1}\\?mandate=[^&]+&supplicant=SiteVantage$`));
+  expect.soft(url).toMatch(new RegExp(`^${fake.F1}/\\?mandate=[^&]+&supplicant=SiteVantage$`));
   await app.testId('login-reopen').click();
   expect.soft(await opened1(app)).toBe(url);
   expect.soft(count('/api/auth/mandate/request')).toBe(1);

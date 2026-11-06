@@ -8,13 +8,13 @@ cases:
     origin: agent
     status: active
     priority: high
-    design_ref: "functional-design.md §2.10"
+    design_ref: "functional-design.md §2.10, §7.15.1"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 T。"
     steps:
-      - "F2 を手順 T で用意する。F2 の sites を順に drop、403、404、500、429、JSON 破損にし、毎回 F2 を選び直して sites-error を読む。sites の要求数を読む。"
+      - "F2 を手順 T で用意する。F2 の sites を drop にして F2 を選び、sites-offline・offline-badge・sites-error・site-row を読む。drop を外して sites-reload を押す。次に F2 の sites を順に 403、404、500、429、JSON 破損にし、毎回 F2 を選び直して sites-error を読む。sites の要求数を読む。"
       - "手順 S を外して sites-retry を押す。"
     expected:
-      - "通信できない・権限が無い・見つからない・サーバのエラー(500 と 429 は同じ文)・応答が不正が別の文で、再試行がある。"
+      - "通信できない(drop)は sites-error でなくオフラインの印(sites-offline と offline-badge。機能設計 §7.15.1)で、行が無く、再接続で戻る。権限が無い・見つからない・サーバのエラー(500 と 429 は同じ文)・応答が不正が別の文で、再試行がある。"
       - "API は自動で再試行せず、選択ごとの要求が 1 本。"
       - "失敗の文にトークンと URL が無い。"
       - "再試行で sites-error が消え、一覧が出る。判定 X を満たす。"
@@ -113,7 +113,7 @@ cases:
     design_ref: "functional-design.md §2.10, §4.4, §4.5"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
     steps:
-      - "D1 の octree.bin の最初の 1 回だけ 403 にする。Alpha 現場を開いて落ち着くのを待つ。signed/url の要求数、新しい sig での要求、view-failed を読む。"
+      - "D1 の octree.bin の本文の GET の最初の 1 回だけ 403 にする(キャッシュが先に送る ETag の HEAD には当てない。機能設計 §7.3)。Alpha 現場を開いて落ち着くのを待つ。signed/url の要求数、新しい sig での要求、view-failed を読む。"
       - "別の作業フォルダで signed/url の expires_at_millis を 70 秒後にして開き、D1 を残して 20 秒待つ。ホイールで進んで読み足しを起こす。signed/url の要求数を読む。"
       - "別の作業フォルダで D1 の octree.bin の r0 を常に 403 にする。view-failed を読み、r0 の要求数を読む。"
     expected:
@@ -165,7 +165,7 @@ cases:
     design_ref: "functional-design.md §1.3, §1.4, §2.10, §3.3"
     precondition: "接続先: 偽。環境 K で手順 L。トークンと署名は全部 SVSECRET を含む。コンソール・標準出力・標準エラーを起動から控える。"
     steps:
-      - "手順 G。Alpha 現場を開く。D2 の signed/url を 500 にして開き直す。r0 に 503 を当てて開き直す。update_refresh_token を 403 にして更新を起こす。"
+      - "手順 G。Alpha 現場を開く。D2 の signed/url を 500 にして開き直す。D1 の版(ETag)を進めてから r0 に 503 を当てて開き直す(開き直しはキャッシュの版が同じなら IVION へ読みに行かないため。機能設計 §7)。update_refresh_token を 403 にして更新を起こす。"
       - "レンダラの evaluate で window.siteVantage の settingsGet・instancesList・sitesList・siteOpen・datasetOpen の戻りを JSON にして SVSECRET を探す。"
       - "ログアウトして閉じる。"
       - "判定 X の範囲を走査する。user-data をバイト列で走査する。ログの行に Authorization・sig= を探す。"
@@ -289,7 +289,7 @@ cases:
       - "進行中の要求 ID を重ねた cloudReadNode の戻りを読む。別のサイトを開き、古い番号で cloudReadNode の戻りを読む。"
       - "各呼び出しの前後の偽 IVION の要求の記録を比べる。"
     expected:
-      - "キーは R→M の口 95 本(本体・3D モデル・AI・プレート。UT-175)と M→R の購読の受け手 9 本の計 104 個に対応するものだけで、URL やパスを受ける口と ipcRenderer が無い。instancesAdd の URL は例外で §2.4.1 の規則にかかる。"
+      - "キーは preload の bridge に書いた口(集合の正は UT-182)と完全一致し、URL やパスを受ける口と ipcRenderer が無い。instancesAdd の URL は例外で §2.4.1 の規則にかかる。"
       - "全部が失敗の結果で、例外でプロセスが落ちない。settings.json の pointSize が変わらない。"
       - "古い番号の結果は取り消し済みで、画面に出ない。"
       - "拒まれた呼び出しで要求が増えない。"

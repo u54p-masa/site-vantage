@@ -30,7 +30,7 @@ test('FT-25(抜粋) ブラウザの承認でログインし、サイトの一覧
   await expect(app.testId('login-remaining')).toBeVisible();
   let opened: string[] = [];
   await expect.poll(async () => (opened = await app!.takeOpenedUrls()).length).toBe(1);
-  expect(opened[0]).toMatch(new RegExp(`^${fake.F1}\\?mandate=[^&]+&supplicant=SiteVantage$`));
+  expect(opened[0]).toMatch(new RegExp(`^${fake.F1}/\\?mandate=[^&]+&supplicant=SiteVantage$`));
 
   await app.testId('login-reopen').click();
   let reopened: string[] = [];

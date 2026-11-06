@@ -160,8 +160,10 @@ test('FT-3 ユーザー名のメニュー', async () => {
   await expect.soft(app.testId('logout')).toBeVisible();
   await app.page.keyboard.press('Escape');
   await expect.soft(app.testId('logout')).toHaveCount(0);
+  // 表示名は /api/user から決める(機能設計 §59.3)。F2 の利用者を user02 にして、手順 T の後に F2 の名前へ替わることを見る。
+  fake.setUser('other', { username: 'user02', first_name: null, last_name: null, email: null });
   await app.injectTokens(fake.F2, 'inst2', fake.issueTokens('other'));
-  await expect.soft(app.testId('user-menu')).toContainText('ログイン中');
+  await expect.soft(app.testId('user-menu')).toContainText('user02');
   log('FT-3', { menu: await app.testId('user-menu').innerText() });
 });
 

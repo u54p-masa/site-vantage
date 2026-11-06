@@ -101,6 +101,8 @@ for (const status of [401, 400, 403]) {
   test(`FT-36 トークンの更新を拒否されると未ログインへ戻してサイトを閉じる(${status})`, async () => {
     fake = await FakeIvion.start();
     const app = await start({ caseId: `FT-36-${status}` });
+    // 注入したトークンは起動の約 5 秒後(期限の 60 秒前)に更新される。更新後のトークンも 65 秒の期限にして、拒否を仕込んだ後の 120 秒の間に次の更新が来るようにする(FT-37・FT-38 と同じ)。
+    fake.setTokenPolicy('iv', { accessTtlSec: 65 });
     await app.injectTokens(fake.F1, 'inst1', { ...fake.issueTokens('iv', { accessTtlSec: 65 }), persist: true });
     await app.openSite('Alpha 現場');
     await app.waitSettled();
@@ -204,8 +206,9 @@ test('FT-40 復元の拒否と復号の失敗は未ログインへ、通信の�
   const s2 = fake.inject({ path: '/api/auth/refresh_access_token', action: { type: 'drop' } });
   await app.launch();
   await app.selectInstance('inst1');
-  await app.testId('refresh-stalled').waitFor();
-  const b = { stalled: await app.testId('refresh-stalled').count(), siteList: await app.testId('site-list').count(), login: await app.testId('login-section').count(), user: await app.testId('user-menu').count() };
+  // 起動時の復元で接続できないときは「更新待ち」で入り、同時にオフラインにする(機能設計 §7.15.1)。オフラインの間は refresh-stalled の知らせを出さず、トップバーの印で示す。
+  await app.testId('offline-badge').waitFor();
+  const b = { offline: await app.testId('offline-badge').count(), stalled: await app.testId('refresh-stalled').count(), siteList: await app.testId('site-list').count(), login: await app.testId('login-section').count(), user: await app.testId('user-menu').count() };
   await app.shot('drop');
   await app.close();
   s2.remove();
@@ -223,7 +226,7 @@ test('FT-40 復元の拒否と復号の失敗は未ログインへ、通信の�
   log('FT-40', { a, b, c });
   expect.soft(a.reason).toContain('ログインし直してください');
   expect.soft(a.tokens).toBe(false);
-  expect.soft(b).toEqual({ stalled: 1, siteList: 1, login: 0, user: 1 });
+  expect.soft(b).toEqual({ offline: 1, stalled: 0, siteList: 1, login: 0, user: 1 });
   expect.soft(c).toEqual({ login: 1, start: 1, dialog: 0, tokens: false, alive: 1 });
 });
 
@@ -269,6 +272,8 @@ test('FT-80 主要な流れと失敗を通してトークン・署名付き URL�
   await app.openLeftSection('dataset');
   await app.testId('dataset-retry').waitFor();
   s1.remove();
+  // D1 は最初に開いたときにキャッシュへ入り、開き直しでは版が同じなら IVION へ読みに行かない(機能設計 §7)。版を進めて r0 を読み直させる。
+  fake.bumpDataset('D1');
   const s2 = fake.inject({ dataset: 'D1', file: 'octree.bin', node: 'r0', action: { type: 'status', status: 503 } });
   await app.openSite('Beta 倉庫');
   await app.openSite('Alpha 現場');

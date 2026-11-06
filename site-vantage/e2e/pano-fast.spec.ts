@@ -5,6 +5,7 @@
 import { expect, test } from '@playwright/test';
 import type { PanoViewProbe, ViewerStats } from '../src/shared/test-probe.ts';
 import { MAP_PANOS, MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
+import { dollhouseRoomSite } from './fake-ivion/dollhouse-room.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { AppHandle, launchApp } from './support/app.ts';
 import { kkeAccount, kkeSecrets, loginKke } from './support/kke.ts';
@@ -107,7 +108,9 @@ const panoGets = (records: FakeIvion['records'], number: number) => records.filt
 
 test('パノラマの速い移動の見本 段を範囲で読んでプログレッシブに替わり、先読みした隣は待たずに移り、開き直すと本文を IVION から読まない', async () => {
   test.setTimeout(8 * 60_000);
-  const f = await FakeIvion.start({ catalog: 'none', extraSites: [await panoMapSite({ levels: true })] });
+  // 開き直しのために別のサイトを 1 つ足す(開いているサイトの開くボタンでは開き直さない。機能設計 §左パネルの選択 / left-select)。
+  const other = dollhouseRoomSite();
+  const f = await FakeIvion.start({ catalog: 'none', extraSites: [await panoMapSite({ levels: true }), other] });
   fake = f;
   f.setSiteModel(MAP_SITE_ID, mapSiteModel());
   f.inject({ dataset: 'MAP1', file: 'pano/', delayMs: 120, action: { type: 'pass' } });
@@ -188,8 +191,11 @@ test('パノラマの速い移動の見本 段を範囲で読んでプログレ�
   await a.page.keyboard.press('Escape');
   await expect.poll(async () => (await probe(a)).kind).toBe('cloud');
   const hits = await cacheStats(a);
-  const before2 = f.records.length;
   const vs = await viewerStats(a);
+  // 開いているサイトの開くボタンは何もしないので、別のサイトを開いてから戻る。
+  await a.openSite(other.name);
+  await a.waitSettled();
+  const before2 = f.records.length;
   await a.openSite(MAP_SITE_NAME);
   await a.waitSettled();
   await expect.poll(async () => (await probe(a)).panos).toBe(MAP_PANOS.length);

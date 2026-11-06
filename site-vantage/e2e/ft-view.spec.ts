@@ -558,8 +558,12 @@ const siteBoxOf = async (app: AppHandle): Promise<{ center: number[]; size: numb
   await app.openSection('clip');
   await app.testId('crop-toggle').check();
   await app.testId('view-cropping').waitFor();
+  const read = () => app.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { crop(): { box: { center: number[]; size: number[]; yaw: number } } } }).__siteVantageTestRenderer.crop().box);
+  // 入れた直後の箱は今の位置が中心(機能設計 §45.2)。リセットがサイトの箱に替わるまで待ってから読む(押した直後に読むと入れた直後の箱を読む)。
+  const entered = JSON.stringify(await read());
   await app.testId('crop-reset').click();
-  const box = await app.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { crop(): { box: { center: number[]; size: number[]; yaw: number } } } }).__siteVantageTestRenderer.crop().box);
+  await expect.poll(async () => JSON.stringify(await read()), { message: 'リセットで箱が替わらない' }).not.toBe(entered);
+  const box = await read();
   await app.testId('crop-toggle').uncheck();
   await expect(app.testId('view-cropping')).toHaveCount(0);
   return box;
