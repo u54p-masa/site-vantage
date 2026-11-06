@@ -31,7 +31,7 @@
 | `renderer/services/dollhouse.service.ts` | 新規 | 表示の種類・カメラの種類・階の切り取りの入切と高さ・階の列の signal、サイトの切り替えへの追従、`site:model` の呼び出し、保存と知らせ |
 | `renderer/services/site.service.ts` | | 開いているサイトの取り回し番号を signal `openHandle` で出す(`site:open` の応答で置き、閉じると null。`DollhouseService` が `site:model` に使う) |
 | `renderer/services/settings.service.ts` | | `mergeSettings` で `dollhouse` の書きを `shared/dollhouse.ts` の同じ関数で写しへ先に当てる |
-| `renderer/app/viewport.ts`・`settings-panel.ts`・`status-line.ts`・`app.config.ts`・`i18n/*.json` | | 表示の切り替えとオービットのボタン、右パネルの小見出し「階の切り取り」と点の大きさの方式・背景色、状態行の添え書き、配線、`DollhouseService` の提供、文言 |
+| `renderer/app/viewport.ts`・`settings-panel.ts`・`status-line.ts`・`app.config.ts`・`i18n/*.json` | | ドールハウスの入切とオービットのボタン、右パネルの小見出し「階の切り取り」と点の大きさの方式・背景色、状態行の添え書き、配線、`DollhouseService` の提供、文言 |
 | `shared/bridge-api.ts`・`main/settings-store.ts`・`renderer/services/settings.service.ts` | | 設定の `pointSizeMode`・`attenuatedPointSize`・`background`(§12.13・§12.14) |
 | `shared/test-probe.ts` | | レンダラの口に、表示の種類・カメラの種類・階の切り取り・切り取る高さ・オービットの状態・階の数と、描いている点のうち法線を持つ点と裏側の点の数を足す(E2E が結果を数値で読むため) |
 
@@ -180,6 +180,7 @@
 - スライダーの範囲はサイトの箱の z、刻み 0.1 m、右の端の値を null(切らない)へ対応させる(`sliderToCeiling`・`ceilingToSlider`)。範囲の外の高さは端に置く。スライダーの値は段の番号 0〜N(`sliderSteps`。N = ⌈(上面 − 下面) ÷ 0.1⌉、1 以上)で持ち、段 i は 下面 + 0.1 × i m、N 段目が「切らない」とする(下面が刻みに載らない箱でも右の端を必ず作るため)。
 - 状態行は `isDollhouse`・`isOrbit`・`effectiveCeiling` から添え書き(「ドールハウス」「オービット」「12.3 m より上を除く」)を作る。
 - 階の選択欄とスライダーは `cut` が偽の間は押せない。
+- 中央パネルのドールハウスのボタン(`viewport.ts`): `<button class="btn icon-toggle" data-testid="view-dollhouse-toggle">` 1 つ(状態行の添え書きが `view-dollhouse` を使うので `-toggle` を付ける)。`[class.on]`・`aria-pressed` は `isDollhouse()`、`title`・`aria-label` は `view.dollhouse`、中身はインライン SVG(家の断面の線画)。押すと `setMode(isDollhouse() ? 'normal' : 'dollhouse')`。`disabled` は `!canToggle() || panoView.kind() === 'pano'`(2026-11-06。以前は `view-mode-normal`・`view-mode-dollhouse` の 2 つ)。
 
 保存の書き込みの順と写しの巻き戻しは §10.8 と同じ。
 

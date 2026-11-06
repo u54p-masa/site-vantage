@@ -259,27 +259,35 @@ interface MenuState {
       }
       @if (site.selectedSite() !== null) {
         <div class="tools">
-          <div class="modes" role="group" [attr.aria-label]="i18n.t('panoView.kindLabel')">
-            <button type="button" class="btn" data-testid="view-kind-cloud" [class.on]="panoView.kind() === 'cloud'" [attr.aria-pressed]="panoView.kind() === 'cloud'" (click)="panoView.toggle('cloud')">{{ i18n.t('panoView.cloud') }}</button>
-            <button type="button" class="btn" data-testid="view-kind-pano" [class.on]="panoView.kind() === 'pano'" [attr.aria-pressed]="panoView.kind() === 'pano'" [disabled]="panoView.kind() !== 'pano' && !panoView.canEnter()" [title]="panoTitle()" (click)="panoView.toggle('pano')">{{ i18n.t('panoView.pano') }}</button>
+          <!-- 点群 / パノラマの切り替えとロケーションマーカーは上部の左端、残りは右寄せ(機能設計 §20.2。2026-11-06)。 -->
+          <div class="lead">
+            <div class="modes" role="group" [attr.aria-label]="i18n.t('panoView.kindLabel')">
+              <button type="button" class="btn" data-testid="view-kind-cloud" [class.on]="panoView.kind() === 'cloud'" [attr.aria-pressed]="panoView.kind() === 'cloud'" (click)="panoView.toggle('cloud')">{{ i18n.t('panoView.cloud') }}</button>
+              <button type="button" class="btn" data-testid="view-kind-pano" [class.on]="panoView.kind() === 'pano'" [attr.aria-pressed]="panoView.kind() === 'pano'" [disabled]="panoView.kind() !== 'pano' && !panoView.canEnter()" [title]="panoTitle()" (click)="panoView.toggle('pano')">{{ i18n.t('panoView.pano') }}</button>
+            </div>
+            @if (panoView.panos().length > 0) {
+              <button type="button" class="btn icon-toggle" data-testid="pano-markers-toggle" [class.on]="panoView.showMarkers()" [attr.aria-pressed]="panoView.showMarkers()" [title]="i18n.t(panoView.showMarkers() ? 'panoView.markersOnTitle' : 'panoView.markersOffTitle')" [attr.aria-label]="i18n.t('panoView.markers')" (click)="panoView.showMarkers.set(!panoView.showMarkers())">
+                <!-- ロケーションマーカー(斜めから見た床の円盤の上にカメラ)。切っている間は斜線を重ねる(機能設計 §20.1)。 -->
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <ellipse cx="8" cy="12" rx="6.3" ry="2.3" />
+                  <path d="M6.6 4.2h2.8l.6 1h1.5a.8.8 0 0 1 .8.8v3.4a.8.8 0 0 1-.8.8H4.5a.8.8 0 0 1-.8-.8V6a.8.8 0 0 1 .8-.8H6z" />
+                  <circle cx="8" cy="7.6" r="1.3" />
+                  @if (!panoView.showMarkers()) {
+                    <path class="slash" d="M2.5 2.5l11 11" />
+                  }
+                </svg>
+              </button>
+            }
           </div>
-          @if (panoView.panos().length > 0) {
-            <button type="button" class="btn icon-toggle" data-testid="pano-markers-toggle" [class.on]="panoView.showMarkers()" [attr.aria-pressed]="panoView.showMarkers()" [title]="i18n.t(panoView.showMarkers() ? 'panoView.markersOnTitle' : 'panoView.markersOffTitle')" [attr.aria-label]="i18n.t('panoView.markers')" (click)="panoView.showMarkers.set(!panoView.showMarkers())">
-              <!-- ロケーションマーカー(斜めから見た床の円盤の上にカメラ)。切っている間は斜線を重ねる(機能設計 §20.1)。 -->
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <ellipse cx="8" cy="12" rx="6.3" ry="2.3" />
-                <path d="M6.6 4.2h2.8l.6 1h1.5a.8.8 0 0 1 .8.8v3.4a.8.8 0 0 1-.8.8H4.5a.8.8 0 0 1-.8-.8V6a.8.8 0 0 1 .8-.8H6z" />
-                <circle cx="8" cy="7.6" r="1.3" />
-                @if (!panoView.showMarkers()) {
-                  <path class="slash" d="M2.5 2.5l11 11" />
-                }
-              </svg>
-            </button>
-          }
-          <div class="modes" role="group" [attr.aria-label]="i18n.t('view.modeLabel')">
-            <button type="button" class="btn" data-testid="view-mode-normal" [class.on]="!dollhouse.isDollhouse()" [attr.aria-pressed]="!dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" (click)="dollhouse.setMode('normal')">{{ i18n.t('view.modeNormal') }}</button>
-            <button type="button" class="btn" data-testid="view-mode-dollhouse" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" [title]="i18n.t('view.modeDollhouseTitle')" (click)="dollhouse.setMode('dollhouse')">{{ i18n.t('view.modeDollhouse') }}</button>
-          </div>
+          <!-- ドールハウスの入切(機能設計 §11.3)。アイコンだけのボタンで、名前は title と aria-label。 -->
+          <button type="button" class="btn icon-toggle" data-testid="view-dollhouse-toggle" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano'" [title]="i18n.t('view.dollhouse')" [attr.aria-label]="i18n.t('view.dollhouse')" (click)="dollhouse.setMode(dollhouse.isDollhouse() ? 'normal' : 'dollhouse')">
+            <!-- 家の断面(屋根・壁・床と、中を仕切る壁)。 -->
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M1.8 7.4 8 2.2l6.2 5.2" />
+              <path d="M3.4 6.1v7.7h9.2V6.1" />
+              <path d="M8 8.2v5.6M3.4 9.6h4.6" />
+            </svg>
+          </button>
           <div class="modes">
             <button type="button" class="btn" data-testid="view-orbit" [class.on]="dollhouse.isOrbit() || crop.active() || ortho()" [attr.aria-pressed]="dollhouse.isOrbit() || crop.active() || ortho()" [disabled]="!dollhouse.canToggle() || panoView.kind() === 'pano' || ortho() || crop.active()" [title]="i18n.t('view.orbitTitle')" (click)="dollhouse.setCamera(dollhouse.isOrbit() ? 'firstPerson' : 'orbit')">{{ i18n.t('view.orbit') }}</button>
           </div>
@@ -361,7 +369,11 @@ interface MenuState {
     .map-splitter:hover { background: var(--accent); }
     .map-pane { flex: none; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-    .tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 8px; }
+    /* 上部の左右 8 px の間に広げ、.lead を左端に、残りを右寄せにする。隙間のクリックは 3D 表示へ通す(機能設計 §20.2)。 */
+    .tools { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: flex-end; gap: 8px; pointer-events: none; }
+    .tools > * { pointer-events: auto; }
+    .lead { display: flex; gap: 8px; margin-right: auto; pointer-events: none; }
+    .lead > * { pointer-events: auto; }
     .modes { display: flex; }
     .modes .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .modes .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
@@ -373,6 +385,8 @@ interface MenuState {
     .icon-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
     .icon-toggle:not(.on) { opacity: 0.75; }
     .icon-toggle.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
+    /* 押した見た目の入切は、ホバーでも地を替えない(汎用の .btn:hover が地を薄い灰にして白の前景が読めなくなるため。2026-11-06)。 */
+    .stage .tools .btn.on:hover:not([aria-disabled='true']) { background: var(--accent); }
     .seg { display: flex; }
     .seg .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .seg .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
