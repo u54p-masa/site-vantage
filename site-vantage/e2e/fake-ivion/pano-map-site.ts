@@ -299,7 +299,9 @@ export function mapSiteModel(): unknown {
 }
 
 /** 見本のサイト(FakeIvion の extraSites に渡す)。.nvr を作るので非同期。levels が真なら .nvr の写真の段を kke と同じ形にする(panoNvr)。 */
-export async function panoMapSite(opts: { readonly partitionX?: number; readonly levels?: boolean } = {}): Promise<SiteDef> {
+/** shift はサイト座標へのずらし(既定 MAP_SHIFT)。原点から遠いサイト(本物の kke のように数万 m)の再現に使う(機能設計 §58.6)。点群・パノラマ・カラーの地図の中心をずらす(site_model は mapSiteModel のまま)。 */
+export async function panoMapSite(opts: { readonly partitionX?: number; readonly levels?: boolean; readonly shift?: Vec3 } = {}): Promise<SiteDef> {
+  const shift = opts.shift ?? MAP_SHIFT;
   const box = { min: [0, 0, 0] as Vec3, max: [ROOM.x, ROOM.y, ROOM.z] as Vec3 };
   const scene = roomPoints(0.1, opts.partitionX);
   let cloud: MaterializedCloud | null = null;
@@ -309,7 +311,7 @@ export async function panoMapSite(opts: { readonly partitionX?: number; readonly
     id: MAP_DATASET_ID,
     name: 'map-room',
     box,
-    transform: translate(MAP_SHIFT[0], MAP_SHIFT[1], MAP_SHIFT[2]),
+    transform: translate(shift[0], shift[1], shift[2]),
     gridmapImage: { png: gridmapPng(), yaml },
     cloud: () =>
       (cloud ??= new MaterializedCloud({
@@ -323,9 +325,9 @@ export async function panoMapSite(opts: { readonly partitionX?: number; readonly
   const panoramas: PanoDef[] = [];
   for (const p of MAP_PANOS) {
     const q = quatOf(p.yawDeg);
-    const site = mapPanoSite(p.number);
-    panoramas.push({ datasetKey: 'MAP1', number: p.number, bytes: await panoNvr(p.camera, p.yawDeg, opts.partitionX, opts.levels === true), pose: { scs_location: [site[0], site[1], site[2]], scs_orientation: [q[0], q[1], q[2], q[3]], scs_floor_location: [site[0], site[1], MAP_SHIFT[2]] } });
+    const site: Vec3 = [p.camera[0] + shift[0], p.camera[1] + shift[1], p.camera[2] + shift[2]];
+    panoramas.push({ datasetKey: 'MAP1', number: p.number, bytes: await panoNvr(p.camera, p.yawDeg, opts.partitionX, opts.levels === true), pose: { scs_location: [site[0], site[1], site[2]], scs_orientation: [q[0], q[1], q[2], q[3]], scs_floor_location: [site[0], site[1], shift[2]] } });
   }
-  const tiled: TiledMapDef = { ...MAP_TILED, nvr: tiledNvr(), center: [MAP_SHIFT[0] + ROOM.x / 2, MAP_SHIFT[1] + ROOM.y / 2, MAP_SHIFT[2]] };
+  const tiled: TiledMapDef = { ...MAP_TILED, nvr: tiledNvr(), center: [shift[0] + ROOM.x / 2, shift[1] + ROOM.y / 2, shift[2]] };
   return { id: MAP_SITE_ID, name: MAP_SITE_NAME, datasets: [dataset], panoramas, tiledMaps: [tiled] };
 }

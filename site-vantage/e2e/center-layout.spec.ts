@@ -43,7 +43,14 @@ const pane = (l: LayoutProbe, slot: string): LayoutProbe['panes'][number] | unde
 /** 背景(黒)と違う画素の数。 */
 function litPixels(img: Image): number {
   let n = 0;
-  for (let i = 0; i < img.rgb.length; i += 3) if (img.rgb[i]! + img.rgb[i + 1]! + img.rgb[i + 2]! > 40) n++;
+  for (let i = 0; i < img.rgb.length; i += 3) {
+    const r = img.rgb[i]!;
+    const g = img.rgb[i + 1]!;
+    const b = img.rgb[i + 2]!;
+    // 視点の印(強調色の青と白の縁)は数えない(点群の点だけを数える)。
+    if (r + g + b <= 40 || (b > r + 60 && b > g + 20) || (r > 220 && g > 220 && b > 220)) continue;
+    n++;
+  }
   return n;
 }
 
@@ -61,9 +68,9 @@ async function waitRenders(a: AppHandle, after: number, slot = 'bottom-right'): 
   await expect.poll(async () => (await elevation(a, slot)).renders, { message: '立面が描かれない' }).toBeGreaterThan(after);
 }
 
-async function launch(caseId: string, fresh = true, open = true): Promise<AppHandle> {
+async function launch(caseId: string, fresh = true, open = true, shift?: readonly [number, number, number]): Promise<AppHandle> {
   if (fake === null) {
-    fake = await FakeIvion.start({ catalog: 'none', extraSites: [await panoMapSite()] });
+    fake = await FakeIvion.start({ catalog: 'none', extraSites: [await panoMapSite(shift === undefined ? {} : { shift: [shift[0], shift[1], shift[2]] })] });
     fake.setSiteModel(MAP_SITE_ID, mapSiteModel());
   }
   const a = app ?? new AppHandle({ caseId, extraEnv: { ...JA_ENV, SITE_VANTAGE_TEST_CENTER_LAYOUT: 'default' } });
@@ -86,7 +93,7 @@ async function menu(a: AppHandle, slot: string, item: string): Promise<void> {
   await a.testId(item).click();
 }
 
-test('FT-3900・FT-3902〜FT-3905 既定のレイアウト、分割の入切、種類と向きの入れ替え、視点の印と追従、パノラマの間の立面', async () => {
+test('FT-3900・FT-3902〜FT-3905 既定のレイアウト、分割の入切、種類と向きの入れ替え、視点の印とサイドビュー固定の回り込み・ズーム、パノラマの間の立面', async () => {
   test.setTimeout(8 * 60_000);
   const a = await launch('FT-3900');
 
@@ -106,20 +113,34 @@ test('FT-3900・FT-3902〜FT-3905 既定のレイアウト、分割の入切、�
   const north = await shot(a);
   await a.shot('default');
 
-  // FT-3904: 地図の扇、立面の印と線。立面のドラッグで範囲が動き、プライマリの視点を動かすと中心が追従する。
+  // FT-3904: 地図の扇、立面の印と線。立面はサイトの箱の中心のサイドビュー固定: 横ドラッグで方位が回り、縦ドラッグは受けず、ホイールで見える高さが変わる。
+  // プライマリの視点を動かしても中心は動かず、印だけが動く(機能設計 §58.6・§58.8)。
   expect((await mapProbe(a)).drawn?.camera).not.toBeNull();
   let e = await elevation(a);
-  log('FT-3904 before', { at: e.at, rays: e.rays.length, view: e.view });
-  expect(e.at).not.toBeNull();
-  expect(e.rays.length).toBeGreaterThan(0);
+  log('FT-3904 before', { at: e.at, rays: e.rays.length, view: e.view, yaw: e.yaw, center: e.center });
+  // 初めの視点は全体を見下ろす位置で立面の外にあるので、印はペインの外(at が null)でもよい。印は地図で視点を移した後に見る。
+  expect(e.yaw).toBe(90);
+  const c0 = e.center!;
+  // 地図棟の点群の箱の中心(部屋 12 × 8 × 3 m を (50, 60, 0) にずらしたもの)。
+  expect(Math.hypot(c0[0]! - 56, c0[1]! - 64)).toBeLessThan(0.3);
   const box = (await a.testId('elevation-canvas').boundingBox())!;
-  const v0 = e.view!;
-  await a.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await a.page.mouse.down();
-  for (let i = 1; i <= 8; i++) await a.page.mouse.move(box.x + box.width / 2 + i * 10, box.y + box.height / 2);
-  await a.page.mouse.up();
+  const drag = async (dx: number, dy: number): Promise<void> => {
+    await a.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await a.page.mouse.down();
+    for (let i = 1; i <= 8; i++) await a.page.mouse.move(box.x + box.width / 2 + (dx * i) / 8, box.y + box.height / 2 + (dy * i) / 8);
+    await a.page.mouse.up();
+  };
+  await drag(0, 60);
+  expect((await elevation(a)).yaw).toBe(90);
+  await drag(80, 0);
+  await expect.poll(async () => (await elevation(a)).yaw, { message: '横ドラッグで回り込まない' }).not.toBe(90);
   e = await elevation(a);
-  expect(Math.abs(e.view!.cu - (v0.cu - (v0.height / e.size[1]) * 80))).toBeLessThan(0.05);
+  expect(e.center).toEqual(c0);
+  const h0 = e.view!.height;
+  await a.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await a.page.mouse.wheel(0, 300);
+  await expect.poll(async () => (await elevation(a)).view!.height, { message: 'ホイールで見える高さが変わらない' }).toBeGreaterThan(h0 * 1.2);
+  const at0 = (await elevation(a)).at;
   const mc = (await a.testId('floor-map-canvas').boundingBox())!;
   const mp = await mapProbe(a);
   // 印の外(印から離れた所)をクリックして視点を移す。
@@ -128,14 +149,11 @@ test('FT-3900・FT-3902〜FT-3905 既定のレイアウト、分割の入切、�
   if (panos.some((p) => Math.hypot(p.x - target.x, p.y - target.y) < 20)) target = { x: mc.width * 0.7, y: mc.height * 0.3 };
   await a.page.mouse.click(mc.x + target.x, mc.y + target.y);
   await waitStill(a);
-  await expect.poll(async () => {
-    const p = (await panoProbe(a)).position!;
-    const v = (await elevation(a)).view!;
-    return Math.abs(v.cu - p[0]!);
-  }, { message: '立面の中心が視点に追従しない' }).toBeLessThan(0.01);
+  await expect.poll(async () => JSON.stringify((await elevation(a)).at), { message: '視点の印が動かない' }).not.toBe(JSON.stringify(at0));
   e = await elevation(a);
+  expect(e.center).toEqual(c0);
   expect(e.at).not.toBeNull();
-  expect(Math.abs(e.at!.x - e.size[0] / 2)).toBeLessThanOrEqual(2);
+  expect(e.rays.length).toBeGreaterThan(0);
   await a.shot('follow');
 
   // FT-3902: 下の段の左右の分割の解除と分割し直し、上の段の分割。
@@ -166,8 +184,7 @@ test('FT-3900・FT-3902〜FT-3905 既定のレイアウト、分割の入切、�
   l = await layout(a);
   expect(pane(l, 'bottom-right')!.kind).toBe('map');
   expect(pane(l, 'bottom-left')!.kind).toBe('elevation');
-  const mapBox = (await a.testId('floor-map-canvas').boundingBox())!;
-  expect(mapBox.x).toBeGreaterThanOrEqual(pane(l, 'bottom-right')!.x - 1);
+  await expect.poll(async () => (await a.testId('floor-map-canvas').boundingBox())!.x, { message: '地図が右のペインへ移らない' }).toBeGreaterThanOrEqual(pane(l, 'bottom-right')!.x - 1);
   await menu(a, 'bottom-left', 'pane-menu-kind-map');
 
   // FT-3905: パノラマの表示へ入っても立面に点が描かれ、中心と印が撮影位置に出る。
@@ -178,12 +195,10 @@ test('FT-3900・FT-3902〜FT-3905 既定のレイアウト、分割の入切、�
   await waitStill(a);
   await waitRenders(a, before);
   await expect.poll(async () => litPixels(await shot(a)), { message: 'パノラマの間に立面に点が出ない' }).toBeGreaterThan(200);
-  const pos = (await panoProbe(a)).position!;
   e = await elevation(a);
-  log('FT-3905', { pos, view: e.view, at: e.at, facing: e.facing });
-  // 東を見る立面の右は −y。
-  expect(Math.abs(e.view!.cu - -pos[1]!)).toBeLessThan(0.01);
-  expect(Math.abs(e.view!.cz - pos[2]!)).toBeLessThan(0.01);
+  log('FT-3905', { view: e.view, at: e.at, facing: e.facing, center: e.center });
+  // 中心はサイトの箱の中心のまま、印は撮影位置に出る。
+  expect(e.center).toEqual(c0);
   expect(e.at).not.toBeNull();
   await a.shot('pano');
 });
@@ -222,6 +237,11 @@ test('FT-3906 立面のクロップは連動・このビューだけ・なしで
 
   await menu(a, 'bottom-right', 'pane-menu-crop-own');
   await expect.poll(async () => (await elevation(a)).handles.length, { message: 'own の取っ手が出ない' }).toBeGreaterThan(0);
+  // 箱が立面の中に収まるよう、ダブルクリックで箱を収める(中心はサイトの箱の中心のまま。機能設計 §58.6)。
+  const hBefore = (await elevation(a)).view!.height;
+  await a.testId('elevation-canvas').dblclick();
+  await expect.poll(async () => (await elevation(a)).view!.height, { message: 'ダブルクリックで箱が収まらない' }).toBeGreaterThan(hBefore * 1.5);
+  await waitStill(a);
   e = await elevation(a);
   expect(e.box).toEqual(primary);
   // 立面では箱の矩形の辺の取っ手で編集する(詳細設計 §58.15)。上の辺を 40 px 上へ動かす。
@@ -246,4 +266,19 @@ test('FT-3906 立面のクロップは連動・このビューだけ・なしで
   expect(e.outlines).toBe(1);
   expect(e.handles).toEqual([]);
   await a.shot('off');
+});
+
+test('FT-3907 サイト座標が原点から数万 m 離れたサイトでも、立面に点が描かれ、パノラマの表示の間も描かれる', async () => {
+  test.setTimeout(6 * 60_000);
+  const a = await launch('FT-3907', true, true, [50_050, 60_060, 30]);
+  await waitRenders(a, 0);
+  await expect.poll(async () => litPixels(await shot(a)), { message: '原点から遠いサイトで立面に点が出ない' }).toBeGreaterThan(200);
+  await a.shot('far');
+  const before = (await elevation(a)).renders;
+  await a.testId('view-kind-pano').click();
+  await expect.poll(async () => (await panoProbe(a)).kind, { message: 'パノラマの表示に入らない' }).toBe('pano');
+  await waitStill(a);
+  await waitRenders(a, before);
+  await expect.poll(async () => litPixels(await shot(a)), { message: '原点から遠いサイトのパノラマの間に立面に点が出ない' }).toBeGreaterThan(200);
+  await a.shot('far-pano');
 });

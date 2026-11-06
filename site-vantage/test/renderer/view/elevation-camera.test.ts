@@ -3,22 +3,22 @@ import { OrthographicCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { ElevationFacing } from '../../../src/shared/bridge-api.ts';
 import { ORTHO_DEPTH_M } from '../../../src/renderer/view/cloud-camera.ts';
+import { sideLockOrbit, sideRotate } from '../../../src/renderer/view/view-lock.ts';
 import {
   ELEVATION_HEIGHT,
   ELEVATION_WHEEL_RATE,
   SIGHT_PX,
   boxCorners,
-  centerOn,
+  fitHeightAbout,
+  rotateElevation,
+  sideView,
+  zoomHeight,
   facingDir,
   facingRight,
-  fitView,
-  initialView,
-  panElevation,
   projectElevation,
   sightMarks,
   unprojectElevation,
   writeElevationCamera,
-  zoomElevation,
   type ElevationView,
   dragElevationBox,
   elevationBoxHandles,
@@ -45,16 +45,20 @@ describe('UT-6508 facingDir と facingRight は北 = +y・東 = +x・南 = −y�
   });
 });
 
-describe('UT-6509 centerOn・initialView は位置を中心にし、見せる高さを点群の高さ × 1.2(10 m 以上、範囲が無ければ 20 m)にする', () => {
-  it('位置 (3, 4, 5) の北と東、範囲の高さ 30 m と 2 m と null', () => {
-    expect(centerOn([3, 4, 5], 'north', 7)).toEqual({ cu: 3, cz: 5, height: 7 });
-    expect(centerOn([3, 4, 5], 'east', 7)).toEqual({ cu: -4, cz: 5, height: 7 });
-    const tall = initialView([3, 4, 5], 'north', { min: [0, 0, -10], max: [1, 1, 20] });
-    expect(tall.cu).toBe(3);
-    expect(tall.cz).toBe(5);
-    expect(tall.height).toBeCloseTo(36, 9);
-    expect(initialView([3, 4, 5], 'east', { min: [0, 0, 0], max: [1, 1, 2] })).toEqual({ cu: -4, cz: 5, height: ELEVATION_HEIGHT.initialMin });
-    expect(initialView([3, 4, 5], 'north', null)).toEqual({ cu: 3, cz: 5, height: 20 });
+describe('UT-6509 sideView は中心を画面の中央と奥行きの中心にし、facingDir・facingRight は方位(度)も受ける', () => {
+  it('北と東と 45°', () => {
+    const n = sideView([3, 4, 5], 90, 7);
+    expect(n.cu).toBeCloseTo(3, 9);
+    expect(n.cz).toBe(5);
+    expect(n.cd).toBeCloseTo(4, 9);
+    expect(n.height).toBe(7);
+    const e = sideView([3, 4, 5], 0, 7);
+    expect(e.cu).toBeCloseTo(-4, 9);
+    expect(e.cd).toBeCloseTo(3, 9);
+    const d = facingDir(45);
+    expect(d[0]).toBeCloseTo(Math.SQRT1_2, 9);
+    expect(d[1]).toBeCloseTo(Math.SQRT1_2, 9);
+    expect(facingRight(90)[0]).toBeCloseTo(1, 9);
   });
 });
 
@@ -76,45 +80,23 @@ describe('UT-6510 projectElevation と unprojectElevation は互いに逆で、�
   });
 });
 
-describe('UT-6511 panElevation はドラッグの px を見せる高さの比で動かし、zoomElevation はカーソルの下の点を動かさず高さを 0.5 m〜50 km に挟む', () => {
-  it('高さ 10 m・100 px で (10, 20) のドラッグ、(150, 30) でホイール −500 と +1e6', () => {
-    const v: ElevationView = { cu: 3, cz: 4, height: 10 };
-    const p = panElevation(v, 10, 20, 100);
-    expect(p.cu).toBeCloseTo(2, 9);
-    expect(p.cz).toBeCloseTo(6, 9);
-    expect(p.height).toBe(10);
-    const w = 200;
-    const h = 100;
-    const under = unprojectElevation(v, 'north', w, h, 150, 30);
-    const zin = zoomElevation(v, 150, 30, -500, w, h);
-    expect(zin.height).toBeCloseTo(10 * Math.exp(-500 * ELEVATION_WHEEL_RATE), 9);
-    const after = unprojectElevation(zin, 'north', w, h, 150, 30);
-    expect(after.u).toBeCloseTo(under.u, 9);
-    expect(after.z).toBeCloseTo(under.z, 9);
-    const zout = zoomElevation(v, 150, 30, 1e6, w, h);
-    expect(zout.height).toBe(ELEVATION_HEIGHT.max);
-    const after2 = unprojectElevation(zout, 'north', w, h, 150, 30);
-    expect(after2.u).toBeCloseTo(under.u, 9);
-    expect(after2.z).toBeCloseTo(under.z, 9);
-    // 下限側も挟む。
-    expect(zoomElevation(v, 150, 30, -1e6, w, h).height).toBe(ELEVATION_HEIGHT.min);
+describe('UT-6511 rotateElevation は §60 のサイドの固定と同じ量で方位を回し、zoomHeight は中心を動かさず見せる高さを 0.5 m〜50 km に挟む', () => {
+  it('回り込みとズーム', () => {
+    expect(rotateElevation(90, 100, 400)).toBeCloseTo(sideRotate(sideLockOrbit([0, 0, 0], 90, 1, 60), 100, 400).yaw, 9);
+    expect(rotateElevation(90, 100, 400)).toBeCloseTo(0, 9);
+    expect(rotateElevation(90, 0, 400)).toBe(90);
+    expect(zoomHeight(10, -500)).toBeCloseTo(10 * Math.exp(-500 * ELEVATION_WHEEL_RATE), 9);
+    expect(zoomHeight(10, 1e6)).toBe(ELEVATION_HEIGHT.max);
+    expect(zoomHeight(10, -1e6)).toBe(ELEVATION_HEIGHT.min);
   });
 });
 
-describe('UT-6512 fitView は 8 隅を写した範囲の中心と、z の幅と u の幅 ÷ aspect の大きいほう × 1.1 にする', () => {
-  it('箱 (0,0,0)〜(20,10,4) の北(aspect 2)と東(aspect 2)', () => {
-    const box = { min: [0, 0, 0], max: [20, 10, 4] } as const;
-    const n = fitView(box, 'north', 2);
-    expect(n.cu).toBeCloseTo(10, 9);
-    expect(n.cz).toBeCloseTo(2, 9);
-    expect(n.height).toBeCloseTo(11, 9);
-    const e = fitView(box, 'east', 2);
-    expect(e.cu).toBeCloseTo(-5, 9);
-    expect(e.cz).toBeCloseTo(2, 9);
-    expect(e.height).toBeCloseTo(5.5, 9);
-    // 8 隅を渡しても同じ。
-    expect(boxCorners(box)).toHaveLength(8);
-    expect(fitView(boxCorners(box), 'east', 2)).toEqual(e);
+describe('UT-6512 fitHeightAbout は中心を動かさず、2 × max(|z − cz|, |u − cu| ÷ aspect) × 1.1 で点を収める', () => {
+  it('箱の中心と、ずれた中心', () => {
+    const corners = boxCorners({ min: [0, 0, 0], max: [20, 10, 4] });
+    expect(fitHeightAbout(corners, [10, 5, 2], 90, 2)).toBeCloseTo(11, 9);
+    expect(fitHeightAbout(corners, [10, 5, 2], 0, 2)).toBeCloseTo(5.5, 9);
+    expect(fitHeightAbout(corners, [0, 0, 2], 90, 2)).toBeCloseTo(22, 9);
   });
 });
 
@@ -166,6 +148,11 @@ describe('UT-6514 writeElevationCamera は中心の 10 km 後ろから視線の�
     expect(up.z).toBeCloseTo(1, 9);
     expect([camera.left, camera.right, camera.top, camera.bottom]).toEqual([-10, 10, 5, -5]);
     expect([camera.near, camera.far]).toEqual([1, 20_000]);
+  });  it('奥行きの中心 cd が遠くても注視点を cd に置く(原点から遠いサイト)', () => {
+    const camera = new OrthographicCamera();
+    writeElevationCamera(camera, { cu: 2, cz: 3, height: 10, cd: 60_000 }, 'north', 2);
+    expect(camera.position.y).toBeCloseTo(60_000 - ORTHO_DEPTH_M, 6);
+    expect(camera.position.x).toBeCloseTo(2, 9);
   });
 });
 

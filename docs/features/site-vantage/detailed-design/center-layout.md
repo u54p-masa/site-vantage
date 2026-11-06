@@ -124,25 +124,26 @@ export interface SubView {
 
 ### 58.8. `elevation-camera.ts`(純関数)
 
-- `ElevationView = { cu: number; cz: number; height: number }`(画面の右の向きの座標・高さの中心、見せる高さ m)。
-- `facingDir(f)`: 北 (0, 1, 0)・東 (1, 0, 0)・南 (0, −1, 0)・西 (−1, 0, 0)。`facingRight(f)` = `facingDir(f) × (0, 0, 1)`(北なら (1, 0, 0))。
-- `ELEVATION_HEIGHT = { min: 0.5, max: 50_000, initialMin: 10 }`、`ELEVATION_WHEEL_RATE = 0.001`(`height × exp(deltaY × rate)`)、`ELEVATION_FIT_MARGIN = 1.1`、`SIGHT_PX = 60`、`SIGHT_MIN_RATIO = 0.02`。
-- `centerOn(p, facing, height): ElevationView` — `cu = p · right`、`cz = p.z`。
-- `initialView(p, facing, bounds | null)`: 見せる高さ = `max(initialMin, (bounds.max.z − bounds.min.z) × 1.2)`(bounds が無ければ 20 m)で `centerOn`。
-- `fitView(box: { min; max } | 有向の箱の 8 隅, facing, aspect)`: 8 隅を右の向きと z へ写した範囲の中心と、`max(z の幅, u の幅 ÷ aspect) × ELEVATION_FIT_MARGIN`(下限 `min`)。
+- `ElevationView = { cu: number; cz: number; height: number; cd?: number }`(画面の右の向きの座標・高さの中心、見せる高さ m、視線の向きの座標 cd。省けば 0)。
+- `ElevationYaw = ElevationFacing | number`(方位の度。東 0・北 90)。`FACING_YAW = { north: 90, east: 0, south: −90, west: 180 }`。
+- `facingDir(f)`: 北 (0, 1, 0)・東 (1, 0, 0)・南 (0, −1, 0)・西 (−1, 0, 0)、方位なら (cos, sin, 0)。`facingRight(f)` = `facingDir(f) × (0, 0, 1)`(北なら (1, 0, 0))。
+- `ELEVATION_HEIGHT = { min: 0.5, max: 50_000 }`、`ELEVATION_WHEEL_RATE = 0.001`(`height × exp(deltaY × rate)`)、`ELEVATION_FIT_MARGIN = 1.1`、`SIGHT_PX = 60`、`SIGHT_MIN_RATIO = 0.02`。
+- `sideView(center, yaw, height): ElevationView` — `cu = center · right`、`cz = center.z`、`cd = center · dir`、見せる高さを挟む(2026-11-06 にサイドビュー固定へ改め、`centerOn`・`initialView`・`fitView`・`panElevation`・`zoomElevation` を除いた)。
+- `rotateElevation(yaw, dx, widthPx)`: `view-lock.ts` の `sideRotate(sideLockOrbit(…, yaw, …), dx, widthPx).yaw`(§60 のサイドの固定と同じ量)。`zoomHeight(height, deltaY)`: `height × exp(deltaY × rate)` を挟む。
+- `fitHeightAbout(points, center, yaw, aspect)`: `2 × max(|z − cz|, |u − cu| ÷ aspect) × ELEVATION_FIT_MARGIN` を挟む(中心を動かさずに収める)。
 - `projectElevation(view, facing, w, h, p)`: `k = h ÷ height`、`x = w/2 + (p·right − cu) × k`、`y = h/2 − (p.z − cz) × k`。`unprojectElevation(view, facing, w, h, x, y)`: `{ u, z }`。
-- `panElevation(view, dx, dy, h)`: 中心を `(−dx, +dy) × height ÷ h` 動かす。`zoomElevation(view, x, y, deltaY, w, h)`: 見せる高さを挟んで変え、カーソルの下の (u, z) を動かさない。
 - `sightMarks(cam: { position; yaw; pitch; fov }, aspect, facing, view, w, h)`: `{ at: { x, y }, rays: { kind: 'center' | 'edge'; x; y }[] }`。3 つの向き(`direction(yaw, pitch)` と、水平の半画角 `atan(aspect × tan(fov/2))` だけ yaw を左右へずらした 2 つ)を (右の成分, z の成分) へ写し、長さが `SIGHT_MIN_RATIO` 未満なら除き、他は正規化して `SIGHT_PX` 延ばした端点。
-- `writeElevationCamera(camera: OrthographicCamera, view, facing, aspect)`: 位置 = `right × cu + (0, 0, cz) − dir × ORTHO_DEPTH_M`、注視 = `right × cu + (0, 0, cz)`、上 = +z、範囲 = `±height/2 × aspect` と `±height/2`、近い面 1・遠い面 `2 × ORTHO_DEPTH_M`(サイト座標の原点から視線の向きに ±10 km を描く)。
+- `writeElevationCamera(camera: OrthographicCamera, view, facing, aspect)`: 注視 = `right × cu + dir × cd + (0, 0, cz)`、位置 = 注視 − `dir × ORTHO_DEPTH_M`、上 = +z、範囲 = `±height/2 × aspect` と `±height/2`、近い面 1・遠い面 `2 × ORTHO_DEPTH_M`(注視の前後 10 km を描く。cd を持たなかった版は原点の前後 10 km だけを描き、原点から遠いサイトで真っ黒になった)。
 
 ### 58.9. `ElevationPane`(`elevation-pane.ts`)
 
 - 入力: `slot`・`facing`・`host: ElevationHost`。テンプレートは `<canvas data-testid="elevation-canvas">` と向きの札(`elevation-facing`)。`:host` は `data-testid="elevation-pane"`・`data-facing`。
-- 状態: `#view: ElevationView | null`、`#lastCam: Vec3 | null`、`#facingSeen`、`renders`(描いた回数)、`#marks`(最後に描いた視点の印)。
-- `#sync()`: プライマリビューのカメラ(`controller.navigator.camera`)が無ければ null。向きが替わった・`#view` が null なら `initialView`(向きの替わりは高さを保って `centerOn`)。`#lastCam` から動いていれば(各成分 1e-6 m 超)`centerOn` で高さを保って中心を移す。`#lastCam` を今の位置にする。
+- 状態: `#yaw`(方位)・`#height`(見せる高さ)・`#center`(サイトの箱の中心)・`#view`・`#facingSeen`、`renders`(描いた回数)、`#marks`(最後に描いた視点の印)。
+- `#sync()`: サイトの箱(`view.bounds()`。表示していないデータセットも含む)が無ければ偽。中心 = 箱の中心(`view-lock.ts` の `boxCenter`)。向きが替わった・`#yaw` が null なら `FACING_YAW[facing]`。`#height` が null なら `fitHeightAbout(箱の 8 隅, 中心, yaw, aspect)`。`#view = sideView(中心, yaw, height)`。
 - 副ペイン(`engine.addSubView`): `prepare` は `#sync()` の後に `writeElevationCamera` し、`only = [view.root]`。`before(scale)` は `uViewportHeight = height`・`uPixelRatio = 画素比 × scale`・`uDollhouse = false` を控えて当て、`after` で戻す。`present` は 2D の canvas(大きさ = CSS px × 画素比)へ `drawImage` で広げて写し、`sightMarks` を描き、`renders` を増やす。
 - LOD の口(`controller.addLodView`): `#sync()` の後のカメラと `{ camera, height }` を返す(出ていなければ null)。
-- 操作: `pointerdown`(左)で捕まえ、`pointermove` で `panElevation`、ホイールで `zoomElevation`(`preventDefault`)、ダブルクリックで `fitView`(クロップの箱があれば箱、無ければ `view.bounds()`)。どれも `engine.requestRender()` と `controller.requestReselect()`。
+- 操作: `pointerdown`(左)で捕まえ、`pointermove` の横の動きで `rotateElevation`(押した時の方位から。縦の動きは使わない)、ホイールで `zoomHeight`(`preventDefault`)、ダブルクリックで `fitHeightAbout`(連動・独立で効いているクロップの箱があればその 8 隅、無ければサイトの箱。中心はサイトの箱の中心)。どれも `engine.requestRender()` と `controller.requestReselect()`。own の箱の既定(§58.15)はサイトの箱の中心の `cropBoxAt`。
+- 試験の口 `elevation()` の各要素に `yaw`(方位)と `center`(サイトの箱の中心)を足す。
 - 大きさの変化(`ResizeObserver`)で canvas を合わせて描き直しと選び直しを求める。破棄で副ペインと LOD の口を解除する。
 
 ### 58.10. 複数のカメラの LOD

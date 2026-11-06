@@ -1,5 +1,5 @@
 // 点群の立面のペイン(詳細設計 §58.9・§58.15、機能設計 §58.6〜§58.8・§58.13)。プライマリビューの WebGL の canvas の左下へ副ペインとして描いてもらい(ViewEngine.addSubView)、
-// この 2D の canvas へ写して、プライマリビューの視点の印を重ねる。見せる範囲はプライマリビューのカメラが動くとその位置を中心にし直し、動かない間は利用者の平行移動・拡大縮小を保つ。
+// この 2D の canvas へ写して、プライマリビューの視点の印を重ねる。視点はサイトの箱の中心のサイドビュー固定(§60 のサイドの固定と同じ。横ドラッグで回り込み、ホイールで見える高さ)。
 // クロップは linked(プライマリの箱のまま)・own(このペインの箱。取っ手で編集)・off(切り取らず、他の箱を線だけで描く)。
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, effect, inject, input, signal, untracked, viewChild, type OnDestroy, type Signal } from '@angular/core';
 import { OrthographicCamera, type Object3D } from 'three';
@@ -10,10 +10,11 @@ import type { ElevationProbe } from '../../shared/test-probe.ts';
 import { CropService } from '../services/crop.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
-import { dot, type Vec3 } from '../view/cloud-camera.ts';
+import type { Vec3 } from '../view/cloud-camera.ts';
 import { cropBoxAt, cropCorners, cropOriented, CROP_EDGE_COLOR } from '../view/crop-box.ts';
 import { CropLayer } from '../view/crop-layer.ts';
-import { boxCorners, centerOn, dragElevationBox, elevationBoxHandles, elevationBoxRect, ELEVATION_HANDLE_PX, facingDir, facingRight, fitView, initialView, panElevation, pickElevationBoxHandle, sightMarks, writeElevationCamera, zoomElevation, type ElevationBoxHandle, type ElevationView, type SightMarks } from '../view/elevation-camera.ts';
+import { boxCorners, dragElevationBox, elevationBoxHandles, elevationBoxRect, ELEVATION_HANDLE_PX, FACING_YAW, facingDir, fitHeightAbout, pickElevationBoxHandle, rotateElevation, sideView, sightMarks, writeElevationCamera, zoomHeight, type ElevationBoxHandle, type ElevationView, type SightMarks } from '../view/elevation-camera.ts';
+import { boxCenter } from '../view/view-lock.ts';
 import type { LodCamera } from '../view/lod-selector.ts';
 import type { SiteViewController } from '../view/site-view-controller.ts';
 import { ORTHO_NEAR_M, type SubView, type SubViewFrame, type ViewEngine } from '../view/view-engine.ts';
@@ -52,7 +53,7 @@ const MARK_RADIUS = 6;
       (contextmenu)="$event.preventDefault()"
       tabindex="-1"
     ></canvas>
-    <div class="facing" data-testid="elevation-facing">{{ i18n.t('layout.facing.' + facing()) }}</div>
+    <div class="facing" data-testid="elevation-facing">{{ yawLabel() === null ? i18n.t('layout.facing.' + facing()) : yawLabel() + '°' }}</div>
   `,
   styles: `
     :host { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; background: #000; }
@@ -74,8 +75,12 @@ export class ElevationPane implements OnDestroy {
 
   readonly #camera = new OrthographicCamera(-1, 1, 1, -1, ORTHO_NEAR_M, 20_000);
   #view: ElevationView | null = null;
-  #lastCam: Vec3 | null = null;
+  /** 今の方位(度)と見せる高さ(m)。向きのメニューを選ぶと方位をその向きへ置く(回り込んだ角は保存しない)。 */
+  #yaw: number | null = null;
+  #height: number | null = null;
+  #center: Vec3 | null = null;
   #facingSeen: ElevationFacing | null = null;
+  protected readonly yawLabel = signal<number | null>(null);
   #size: [number, number] = [1, 1];
   #renders = 0;
   #marks: SightMarks | null = null;
@@ -83,7 +88,7 @@ export class ElevationPane implements OnDestroy {
   #outlineCount = 0;
   #appliedBox: CropBox | null = null;
   readonly #outlines: CropLayer[] = [];
-  #drag: { kind: 'pan'; x: number; y: number } | { kind: 'crop'; x: number; y: number; handle: ElevationBoxHandle; start: CropBox } | null = null;
+  #drag: { kind: 'rotate'; x: number; yaw: number } | { kind: 'crop'; x: number; y: number; handle: ElevationBoxHandle; start: CropBox } | null = null;
   #off: (() => void)[] = [];
 
   constructor() {
@@ -137,33 +142,25 @@ export class ElevationPane implements OnDestroy {
     if (reselect) c?.requestReselect();
   }
 
-  /** 見せる範囲をプライマリビューのカメラに合わせ、立面のカメラへ書く(カメラが無ければ偽)。 */
+  /** サイトの箱の中心のサイドビューを求め、立面のカメラへ書く(サイトの箱が無ければ偽。詳細設計 §58.9)。 */
   #sync(c: SiteViewController): boolean {
-    const cam = c.navigator.camera;
-    if (cam === null) return false;
+    const bounds = c.view.bounds();
+    if (bounds === null) return false;
+    const center = boxCenter(bounds);
     const facing = this.facing();
-    const p = cam.position;
-    if (this.#view === null) this.#view = initialView(p, facing, c.view.bounds());
-    else if (this.#facingSeen !== facing) this.#view = centerOn(p, facing, this.#view.height);
-    else if (this.#lastCam === null || Math.abs(this.#lastCam[0] - p[0]) > 1e-6 || Math.abs(this.#lastCam[1] - p[1]) > 1e-6 || Math.abs(this.#lastCam[2] - p[2]) > 1e-6) this.#view = centerOn(p, facing, this.#view.height);
+    if (this.#yaw === null || this.#facingSeen !== facing) this.#yaw = FACING_YAW[facing];
     this.#facingSeen = facing;
-    this.#lastCam = [p[0], p[1], p[2]];
-    writeElevationCamera(this.#camera, this.#view, facing, this.#size[0] / this.#size[1]);
+    const aspect = this.#size[0] / this.#size[1];
+    if (this.#height === null) this.#height = fitHeightAbout(boxCorners(bounds), center, this.#yaw, aspect);
+    this.#center = center;
+    this.#view = sideView(center, this.#yaw, this.#height);
+    this.yawLabel.set(this.#yaw === FACING_YAW[facing] ? null : Math.round(this.#yaw));
+    writeElevationCamera(this.#camera, this.#view, this.#yaw, aspect);
     return true;
   }
 
-  #centerPoint(v: ElevationView, p: Vec3): Vec3 {
-    const f = this.facing();
-    const r = facingRight(f);
-    const d = facingDir(f);
-    const k = dot(p, d);
-    return [r[0] * v.cu + d[0] * k, r[1] * v.cu + d[1] * k, v.cz];
-  }
-
   #defaultOwnBox(): CropBox | null {
-    const v = this.#view;
-    const p = this.#lastCam;
-    return v === null || p === null ? null : cropBoxAt(this.#centerPoint(v, p));
+    return this.#center === null ? null : cropBoxAt(this.#center);
   }
 
   /** 切り取りに当てる箱(undefined はプライマリの箱のまま)。 */
@@ -193,7 +190,7 @@ export class ElevationPane implements OnDestroy {
     this.#handles = [];
     if (own !== null) {
       outlines.push({ box: own, color: CROP_EDGE_COLOR });
-      if (editable && this.#view !== null) this.#handles = elevationBoxHandles(elevationBoxRect(own, this.facing(), this.#view, w, h));
+      if (editable && this.#view !== null) this.#handles = elevationBoxHandles(elevationBoxRect(own, this.#yaw ?? 0, this.#view, w, h));
     }
     if (mode === 'off') {
       const primary = this.#crop.box();
@@ -272,7 +269,7 @@ export class ElevationPane implements OnDestroy {
     const v = this.#view;
     this.#marks = null;
     if (cam === null || v === null) return;
-    const marks = sightMarks(cam, this.host().aspect(), this.facing(), v, w, h);
+    const marks = sightMarks(cam, this.host().aspect(), this.#yaw ?? 0, v, w, h);
     if (marks.at.x < 0 || marks.at.y < 0 || marks.at.x > w || marks.at.y > h) return;
     this.#marks = marks;
     const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1a73e8';
@@ -307,7 +304,7 @@ export class ElevationPane implements OnDestroy {
     if (this.crop() !== 'own' || !this.#crop.edit() || this.#view === null) return null;
     const box = this.#crop.paneBox(this.slot());
     if (box === null) return null;
-    const handle = pickElevationBoxHandle(elevationBoxRect(box, this.facing(), this.#view, this.#size[0], this.#size[1]), x, y);
+    const handle = pickElevationBoxHandle(elevationBoxRect(box, this.#yaw ?? 0, this.#view, this.#size[0], this.#size[1]), x, y);
     return handle === null ? null : { handle, box };
   }
 
@@ -315,7 +312,7 @@ export class ElevationPane implements OnDestroy {
     if (e.button !== 0) return;
     const [x, y] = this.#local(e);
     const hit = e.ctrlKey || e.shiftKey || e.altKey ? null : this.#ownHandleAt(x, y);
-    this.#drag = hit === null ? { kind: 'pan', x, y } : { kind: 'crop', x, y, handle: hit.handle, start: hit.box };
+    this.#drag = hit === null ? { kind: 'rotate', x, yaw: this.#yaw ?? FACING_YAW[this.facing()] } : { kind: 'crop', x, y, handle: hit.handle, start: hit.box };
     if (hit !== null) this.cursor.set('grabbing');
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     (e.target as HTMLElement).focus();
@@ -331,11 +328,11 @@ export class ElevationPane implements OnDestroy {
     }
     if (this.#view === null) return;
     if (d.kind === 'crop') {
-      this.#crop.setPaneBox(this.slot(), dragElevationBox(d.start, d.handle, this.facing(), this.#view, this.#size[1], x - d.x, y - d.y), false);
+      this.#crop.setPaneBox(this.slot(), dragElevationBox(d.start, d.handle, this.#yaw ?? 0, this.#view, this.#size[1], x - d.x, y - d.y), false);
       return;
     }
-    this.#view = panElevation(this.#view, x - d.x, y - d.y, this.#size[1]);
-    this.#drag = { kind: 'pan', x, y };
+    // 横の動きだけで中心の周りに回り込む(縦の動きは受けない。§60 のサイドの固定と同じ)。
+    this.#yaw = rotateElevation(d.yaw, x - d.x, this.#size[0]);
     this.#refresh(true);
   }
 
@@ -365,23 +362,19 @@ export class ElevationPane implements OnDestroy {
 
   protected wheel(e: WheelEvent): void {
     e.preventDefault();
-    if (this.#view === null) return;
-    const [x, y] = this.#local(e);
-    this.#view = zoomElevation(this.#view, x, y, e.deltaY, this.#size[0], this.#size[1]);
+    if (this.#height === null) return;
+    this.#height = zoomHeight(this.#height, e.deltaY);
     this.#refresh(true);
   }
 
-  /** 全体(クロップの箱があればその箱)を収める。 */
+  /** 全体(クロップの箱が効いていればその箱)を、中心をサイトの箱の中心のまま収める。 */
   protected double(): void {
     const c = this.host().controller();
-    if (c === null) return;
+    const bounds = c?.view.bounds() ?? null;
+    if (c === null || bounds === null || this.#yaw === null) return;
     const box = this.#cropBox();
     const crop = box === undefined ? this.#crop.box() : box;
-    const corners = crop !== null ? cropCorners(crop) : null;
-    const bounds = c.view.bounds();
-    const aspect = this.#size[0] / this.#size[1];
-    if (corners !== null) this.#view = fitView(corners, this.facing(), aspect);
-    else if (bounds !== null) this.#view = fitView(boxCorners(bounds), this.facing(), aspect);
+    this.#height = fitHeightAbout(crop !== null ? cropCorners(crop) : boxCorners(bounds), boxCenter(bounds), this.#yaw, this.#size[0] / this.#size[1]);
     this.#refresh(true);
   }
 
@@ -398,7 +391,9 @@ export class ElevationPane implements OnDestroy {
       renders: this.#renders,
       at: m === null ? null : { ...m.at },
       rays: m === null ? [] : m.rays.map((r) => ({ ...r })),
-      dir: [...facingDir(this.facing())],
+      dir: [...facingDir(this.#yaw ?? FACING_YAW[this.facing()])],
+      yaw: this.#yaw,
+      center: this.#center === null ? null : [...this.#center],
       box: box === null || box === undefined ? null : { center: [...box.center], size: [...box.size], yaw: box.yaw },
       handles: this.#handles.map((h) => ({ id: h.handle, x: h.x, y: h.y })),
       outlines: this.#outlineCount,

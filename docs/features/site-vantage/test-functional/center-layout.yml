@@ -73,25 +73,25 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-3904
-    title: 2D マップに扇、立面にカメラの位置の印と視線と画角の線が出て、プライマリビューの視点を動かすと立面の中心が追従する
+    title: 2D マップに扇、立面に視点の印が出て、立面は横ドラッグで回り込み(中心はサイトの箱の中心のまま)、縦ドラッグでは変わらず、ホイールで見える高さが変わり、プライマリの視点を動かすと印だけが動く
     origin: user
     status: active
     priority: high
     req_ref: "AC-1374"
-    design_ref: "functional-design.md §58.7、functional-design.md §58.8"
+    design_ref: "functional-design.md §58.6、functional-design.md §58.7、functional-design.md §58.8"
     precondition: "接続先: 偽。FT-3900 と同じ。"
     steps:
-      - "口 F の drawn.camera と、口 E の at・rays・view を読む。"
-      - "elevation-canvas を 80 px 右へドラッグし、口 E の view を読む。"
-      - "floor-map-canvas の印の外をクリックしてプライマリビューの視点を移し、落ち着くのを待つ。口 E の view と at を読む。"
+      - "口 E の yaw と center を読む。elevation-canvas の中央から下へ 60 px ドラッグし、yaw を読む。"
+      - "右へ 80 px ドラッグし、口 E の yaw・center を読む。中央でホイールを手前へ 1 段(deltaY +300)回し、view.height を読む。"
+      - "floor-map-canvas の印の外をクリックしてプライマリビューの視点を移し、落ち着くのを待つ。口 F の drawn.camera と、口 E の at・rays・center を読む。"
     expected:
-      - "drawn.camera が null でない。at が null でなく elevation-canvas の中にあり、rays が 1 本以上。"
-      - "view.cu が 80 px 分(見せる高さ ÷ 高さ × 80)減る。"
-      - "view.cu が移った視点の位置の右の向きの座標(±0.01 m)になり、at が elevation-canvas の横の中央(±2 px)にある。"
+      - "yaw が 90 で、center が地図棟の点群の箱の中心 (56, 64)(水平 ±0.3 m)。縦のドラッグの後も yaw が 90。"
+      - "yaw が 90 でなくなり、center が変わらない。view.height が 1.2 倍より大きくなる。"
+      - "drawn.camera が null でない。at が null でなく前と違う位置で、rays が 1 本以上、center が変わらない。"
     cleanup: "§2.6"
 
   - id: FT-3905
-    title: パノラマの表示へ入っても立面に点が描かれ、印がパノラマの撮影位置に出る
+    title: パノラマの表示へ入っても立面に点が描かれ、中心はサイトの箱の中心のまま、印が出る
     origin: user
     status: active
     priority: high
@@ -103,7 +103,7 @@ cases:
       - "口 E の renders が増えるのを待ち、elevation-canvas を撮って背景と違う画素を数え、口 E の at と view を読む。"
     expected:
       - "パノラマの表示に入り、renders が入る前より増える。"
-      - "背景と違う画素が 200 以上あり、view.cu・view.cz が撮影位置の右の向きの座標と高さ(±0.01 m)、at が null でない。"
+      - "視点の印(強調色と白)を除いて背景と違う画素が 200 以上あり、center が FT-3904 と同じ、at が null でない。"
     cleanup: "§2.6"
 
   - id: FT-3906
@@ -122,4 +122,19 @@ cases:
       - "口 E の crop が linked で、box が口 C の box と同じ。"
       - "own の直後の box が口 C の box と同じで handles が 1 つ以上。ドラッグの後は口 E の box の z の大きさが増え、口 C の box は変わらない。"
       - "off では口 E の box が null、outlines が 1(プライマリの箱)、handles が空。"
+    cleanup: "§2.6"
+
+  - id: FT-3907
+    title: サイト座標が原点から数万 m 離れたサイトでも、立面に点が描かれ、パノラマの表示の間も描かれる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1375"
+    design_ref: "functional-design.md §58.6"
+    precondition: "接続先: 偽。地図棟の座標を (50050, 60060, 30) へずらした版(panoMapSite の shift)で FT-3900 と同じ。2026-11-06 に本物の kke(RVCテスト２)で立面が真っ黒になった不具合の再現。"
+    steps:
+      - "口 E の renders が 1 以上になるのを待ち、elevation-canvas を撮って視点の印を除いて背景と違う画素を数える。"
+      - "view-kind-pano を押してパノラマの表示へ入り、renders が増えるのを待って同じく数える。"
+    expected:
+      - "どちらも 200 以上。"
     cleanup: "§2.6"

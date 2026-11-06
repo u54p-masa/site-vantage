@@ -559,6 +559,9 @@ export interface ElevationProbe {
   readonly rays: readonly { readonly kind: string; readonly x: number; readonly y: number }[];
   /** 視線の向き。 */
   readonly dir: readonly number[];
+  /** 方位(度。東 0・北 90)と、回り込みの中心(サイトの箱の中心)。 */
+  readonly yaw: number | null;
+  readonly center: readonly number[] | null;
   /** 切り取りに当てている箱(切り取らなければ null)。 */
   readonly box: { readonly center: readonly number[]; readonly size: readonly number[]; readonly yaw: number } | null;
   /** 取っ手の識別と画面の位置(ペインの CSS px)。 */

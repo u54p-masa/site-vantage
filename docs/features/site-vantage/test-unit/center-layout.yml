@@ -122,16 +122,16 @@ cases:
 
   - id: UT-6509
     type: blackbox
-    title: "centerOn・initialView は位置を中心にし、見せる高さを点群の高さ × 1.2(10 m 以上、範囲が無ければ 20 m)にする"
+    title: "sideView は中心を画面の中央と奥行きの中心(cd)にし、facingDir・facingRight は方位(度)も受ける"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/elevation-camera.ts の centerOn・initialView"
+    target: "src/renderer/view/elevation-camera.ts の sideView・facingDir・facingRight"
     design_ref: "detailed-design.md §58.8"
     spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
     implemented: true
-    input: "位置 (3, 4, 5) の北と東、範囲の高さ 30 m と 2 m と null"
-    expected: "北は cu 3・cz 5、東は cu −4・cz 5。高さは 36・10・20"
+    input: "中心 (3, 4, 5) を方位 90(北)と 0(東)・高さ 7、facingDir(45)、facingRight(90)"
+    expected: "北は cu 3・cz 5・cd 4・高さ 7、東は cu −4・cd 3。facingDir(45) は (√½, √½, 0)、facingRight(90) の x は 1"
 
   - id: UT-6510
     type: blackbox
@@ -148,29 +148,29 @@ cases:
 
   - id: UT-6511
     type: blackbox
-    title: "panElevation はドラッグの px を見せる高さの比で動かし、zoomElevation はカーソルの下の点を動かさず高さを 0.5 m〜50 km に挟む"
+    title: "rotateElevation は §60 のサイドの固定(sideRotate)と同じ量で方位を回し、zoomHeight は見せる高さを 0.5 m〜50 km に挟む"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/elevation-camera.ts の panElevation・zoomElevation"
+    target: "src/renderer/view/elevation-camera.ts の rotateElevation・zoomHeight"
     design_ref: "detailed-design.md §58.8"
     spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
     implemented: true
-    input: "高さ 10 m・100 px で (10, 20) のドラッグ、(150, 30) でホイール −500 と +1e6"
-    expected: "中心が u −1・z +2 動く。ホイールの前後でカーソルの下の (u, z) が ±1e-9 で同じ、高さは 10 × exp(−0.5) と 50000"
+    input: "方位 90 で幅 400 px の横 100 px と 0 px、高さ 10 でホイール −500・+1e6・−1e6"
+    expected: "100 px は sideRotate と同じ 0、0 px は 90。高さは 10 × exp(−0.5)・50000・0.5"
 
   - id: UT-6512
     type: blackbox
-    title: "fitView は 8 隅を写した範囲の中心と、z の幅と u の幅 ÷ aspect の大きいほう × 1.1 にする"
+    title: "fitHeightAbout は中心を動かさず 2 × max(|z − cz|, |u − cu| ÷ aspect) × 1.1 で点を収める"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/view/elevation-camera.ts の fitView"
+    target: "src/renderer/view/elevation-camera.ts の fitHeightAbout"
     design_ref: "detailed-design.md §58.8"
     spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
     implemented: true
-    input: "箱 (0,0,0)〜(20,10,4) の北(aspect 2)と東(aspect 2)"
-    expected: "北は cu 10・cz 2・高さ 11、東は cu −5・cz 2・高さ 5.5"
+    input: "箱 (0,0,0)〜(20,10,4) の 8 隅を中心 (10, 5, 2) の方位 90 と 0、中心 (0, 0, 2) の方位 90(aspect 2)"
+    expected: "11・5.5・22"
 
   - id: UT-6513
     type: blackbox
@@ -187,7 +187,7 @@ cases:
 
   - id: UT-6514
     type: blackbox
-    title: "writeElevationCamera は中心の 10 km 後ろから視線の向きに見る平行投影にし、範囲を見せる高さ × aspect にする"
+    title: "writeElevationCamera は注視(中心と奥行きの中心 cd)の 10 km 後ろから視線の向きに見る平行投影にし、範囲を見せる高さ × aspect にする"
     origin: agent
     status: active
     priority: normal
@@ -195,8 +195,8 @@ cases:
     design_ref: "detailed-design.md §58.8"
     spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
     implemented: true
-    input: "北・中心 (2, 3)・高さ 10・aspect 2"
-    expected: "位置 (2, −10000, 3)、視線 (0, 1, 0)、left −10・right 10・top 5・bottom −5、near 1・far 20000"
+    input: "北・中心 (2, 3)・高さ 10・aspect 2(cd なし)と、cd 60000"
+    expected: "cd なしは位置 (2, −10000, 3)・視線 (0, 1, 0)・left −10・right 10・top 5・bottom −5・near 1・far 20000。cd 60000 は位置の y が 50000"
 
   - id: UT-6515
     type: blackbox
