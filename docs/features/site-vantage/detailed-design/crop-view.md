@@ -67,7 +67,7 @@ orient(button: OrientButton): boolean;
   - 例外: クロップしていない間に向きのボタンで置いたオービット(カメラの種類がオービット)は残す。このため、クロップを切ったときだけ後半を行う(`setCrop` が箱の有無の変化を見て `#syncCropCamera(true)` を呼ぶ。引数が偽のときは前半だけ)。
 - `setCrop(box)`: `CropController.setCrop` の前後で箱の有無が変わったら `#syncCropCamera(true)`。箱を置き換えた(リセット・別の箱)だけなら視点を動かさない。
 - `setCamera(kind, animate)`: クロップ中(パノラマの表示でない)は `#cameraKind` を覚えるだけで視点を動かさない。
-- `#fit()`(最初の視点と動かす前の当て直し): 置く視点(オービットの視点の `orbitToCamera`、または `fitView` の一人称の視点)を求め、クロップ中なら `setOrbit(cropOrbitFrom(その視点, 箱の中心), false)`。
+- `#fit()`(最初の視点と、全体を表示を押す前の当て直し): 置く視点(オービットの視点の `orbitToCamera`、または `fitView` の一人称の視点)を求め、クロップ中なら `setOrbit(cropOrbitFrom(その視点, 箱の中心), false)`。
 - `#fitBox()`(全体を表示。§5.6.1): クロップ中は `cropCorners(箱)` を今の向きで収める。クロップのオービットの間は `fitOrbitState(状態, 結果, 真)`(`pitchMax` を保つ)、一人称なら `setOrbit(cropOrbitFrom(結果の視点, 結果の注視点 = 箱の中心), false)`(2026-11-06)。
 - `fitPoints`・`fitSphere`: `navigator.set` の後に `#syncCropCamera(false)`。
 - `setPanoMode(false)`・`setPlan(false)`: 戻した後に `#syncCropCamera(false)`。

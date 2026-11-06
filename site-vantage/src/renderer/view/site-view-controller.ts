@@ -203,6 +203,8 @@ export class SiteViewController {
   #loadRenderQueued = false;
   #disposed = false;
   #userMoved = false;
+  /** 最後に視点を置いたのが「全体を表示」か(真なら動かす前の当て直しも今の向きのまま #fitBox で収める。詳細設計 §5.6.1)。 */
+  #fitKept = false;
   #inputEnabled = true;
   #cursorTarget: CursorTarget | null = null;
   /** 平面図を表示しているか(詳細設計 §11.7)と、前の平面図の視点・計測を始める前の透視の視点。 */
@@ -967,15 +969,18 @@ export class SiteViewController {
     this.navigator.clear();
     if (locked) this.#viewLockChanged('none');
     this.#userMoved = false;
+    this.#fitKept = false;
     this.view.setDatasets(ids, colors);
     this.#drawPois();
   }
 
-  /** 準備が届いた: 最初の 1 つで視点を決めて表示を始め、箱が広がれば、利用者が視点を動かしていないときだけ当て直す(詳細設計 §5.6)。 */
+  /** 準備が届いた: 最初の 1 つで視点を決めて表示を始め、箱が広がれば、利用者が視点を動かしていないときだけ当て直す(詳細設計 §5.6。全体を表示の後は今の向きのまま #fitBox。§5.6.1)。 */
   addPrepared(dataset: number, prepared: CloudPreparedTree): void {
     this.view.addPrepared(dataset, prepared);
-    if (!this.#userMoved) this.#fit();
-    else {
+    if (!this.#userMoved) {
+      if (this.#fitKept) this.#fitBox();
+      else this.#fit();
+    } else {
       this.#updateFar();
       this.#followLockCenter();
     }
@@ -994,7 +999,10 @@ export class SiteViewController {
       this.fitPlan(null);
       return;
     }
-    if (this.#fitBox()) this.#userMoved = false;
+    if (this.#fitBox()) {
+      this.#userMoved = false;
+      this.#fitKept = true;
+    }
     this.reselectNow();
   }
 

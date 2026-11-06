@@ -801,9 +801,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/site-view-controller.ts の fitSite・#fitBox"
+    target: "src/renderer/view/site-view-controller.ts の fitSite・#fitBox・addPrepared の当て直し"
     design_ref: "detailed-design.md §5.6.1、functional-design.md §2.5.1"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "サイトの箱 [0, 8]³・縦横比 2 で、位置 (1, 2, 3)・方位 40・仰角 −10 の視点から a. 一人称 b. オービット c. 平行投影の一人称 d. 平行投影のオービット で fitSite"
-    expected: "a. 一人称のまま fitBoxView(boxCorners(箱), 視点, 2, 偽) の視点 b. オービットのまま注視点 (4, 4, 4)・方位 40・仰角 −10・距離 fitBoxDistance c. 一人称のまま向きを保ち、見える高さが fitBoxView の ortho の高さ d. オービットのまま注視点 (4, 4, 4)、見える高さが c と同じ"
+    input: "サイトの箱 [0, 8]³・縦横比 2 で、位置 (1, 2, 3)・方位 40・仰角 −10 の視点から a. 一人称 b. オービット c. 平行投影の一人称 d. 平行投影のオービット で fitSite。e. 一人称で fitSite の後、操作なしで 2 つ目のデータセット [0, 80]³ が届く f. その後 setDatasets で開き直し、2 つの箱が届く"
+    expected: "a. 一人称のまま fitBoxView(boxCorners(箱), 視点, 2, 偽) の視点 b. オービットのまま注視点 (4, 4, 4)・方位 40・仰角 −10・距離 fitBoxDistance c. 一人称のまま向きを保ち、見える高さが fitBoxView の ortho の高さ d. オービットのまま注視点 (4, 4, 4)、見える高さが c と同じ e. userMoved は偽のまま、視点が fitBoxView(boxCorners([0, 80]³), 視点, 2, 偽) の視点(外接球の初期の向きへ戻さない) f. 外接球の初期の視点 fitView([0, 80]³, 2) へ当てる"

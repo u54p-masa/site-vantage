@@ -1720,4 +1720,20 @@ describe('UT-276 全体を表示は今の向きのまま見せる範囲の 8 頂
     expect(od.target).toEqual([4, 4, 4]);
     expect(d.c.navigator.camera!.orthoHeight).toBeCloseTo(fitBoxView(boxCorners(SITE8), START, 2, true).orthoHeight!, 9);
   });
+
+  it('e. 全体を表示の後に箱が広がると今の向きのまま広がった箱を収め直す f. サイトを替えると最初の視点の規則に戻る', () => {
+    const h = controllerHarness();
+    h.c.setDatasets([0, 1]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.c.navigator.set(START);
+    h.c.fitSite();
+    h.c.addPrepared(1, h.prepared(0, 80));
+    expect(h.c.userMoved).toBe(false);
+    closeCam(h.c.navigator.camera, fitBoxView(boxCorners({ min: [0, 0, 0], max: [80, 80, 80] }), START, 2, false).camera);
+
+    h.c.setDatasets([0, 1]);
+    h.c.addPrepared(0, h.prepared(0, 8));
+    h.c.addPrepared(1, h.prepared(0, 80));
+    expect(h.c.navigator.camera).toEqual(fitView({ min: [0, 0, 0], max: [80, 80, 80] }, 2).camera);
+  });
 });
