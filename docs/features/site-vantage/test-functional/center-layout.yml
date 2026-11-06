@@ -142,7 +142,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-3908
-    title: 下の右の 3D 表示のペインでパノラマを選ぶと写真が出て、点群へ戻すとドールハウス・透視・ビューの固定の解除が効く
+    title: 下の右の 3D 表示のペインでパノラマを選ぶと写真が出て、ロケーションマーカーを押すとそのパノラマへ移り、入切で印が消え、点群へ戻すとドールハウス・透視・ビューの固定の解除が効く
     origin: user
     status: active
     priority: high
@@ -151,9 +151,11 @@ cases:
     precondition: "接続先: 偽。FT-3900 と同じ。"
     steps:
       - "口 P(panes3d())の bottom-right の view と source を読む。pane-bottom-right-view-kind-pano を押し、source と panoId と描いた回数が増えるのを待ち、ペインの canvas を撮る。"
+      - "口 P の markers(ペインに描いた印)から今のパノラマでない印を 1 つ選んで押し、panoId がその印の画像 ID に替わるのを待つ。pane-bottom-right-pano-markers-toggle を押し、markers を読む。"
       - "pane-bottom-right-view-kind-cloud を押す。pane-bottom-right-view-lock-side を押して固定を解き、pane-bottom-right-view-projection を押して透視にし、pane-bottom-right-view-dollhouse-toggle を押す。口 P の view を読む。"
     expected:
       - "最初の view が既定(点群・ortho・orbit・dollhouse 偽・viewLock side)。パノラマを押すと source が pano・panoId が null でなく、写真の画素(灰の地 (31, 31, 31) 以外)が 200 以上ある。"
+      - "印を押すと panoId がその画像 ID になる。入切を押すと view の markers が偽になり、口 P の markers が空になる。"
       - "view が source cloud・viewLock none・projection perspective・dollhouse 真になる。"
     cleanup: "§2.6"
 
