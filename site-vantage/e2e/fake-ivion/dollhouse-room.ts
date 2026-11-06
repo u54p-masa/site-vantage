@@ -16,8 +16,15 @@ export const DOLLHOUSE_COLORS = { px: [220, 40, 40], nx: [40, 200, 60], py: [40,
 /** 点の間隔(m)。 */
 const STEP = 0.05;
 
-/** 部屋の点・色・法線(データセット座標)。 */
-function roomScene(): { readonly points: Vec3[]; readonly colors: Rgb[]; readonly normals: Vec3[] } {
+/** 屋根つきの棟(描かない点を拾わない見本。FT-1609)。部屋は同じで、z = 3 m に法線 −z(部屋の内側 = スキャナの側)の屋根を足す。 */
+export const DOLLHOUSE_ROOF_SITE_ID = 151;
+export const DOLLHOUSE_ROOF_SITE_NAME = '屋根つき棟';
+export const DOLLHOUSE_ROOF_DATASET_ID = 83;
+/** 屋根の色(壁と床のどれとも色の向きが違う紫)。 */
+export const DOLLHOUSE_ROOF_COLOR: Rgb = [170, 60, 200];
+
+/** 部屋の点・色・法線(データセット座標)。roof で z = 高さの屋根を足す。 */
+function roomScene(roof = false): { readonly points: Vec3[]; readonly colors: Rgb[]; readonly normals: Vec3[] } {
   const points: Vec3[] = [];
   const colors: Rgb[] = [];
   const normals: Vec3[] = [];
@@ -38,6 +45,11 @@ function roomScene(): { readonly points: Vec3[]; readonly colors: Rgb[]; readonl
     points.push([x, y, 0]);
     colors.push(to16(DOLLHOUSE_COLORS.floor));
     normals.push([0, 0, 1]);
+    if (roof) {
+      points.push([x, y, R.z]);
+      colors.push(to16(DOLLHOUSE_ROOF_COLOR));
+      normals.push([0, 0, -1]);
+    }
   }
   return { points, colors, normals };
 }
@@ -50,24 +62,34 @@ export const dollhouseSite = (p: Vec3): Vec3 => [p[0] + DOLLHOUSE_SHIFT[0], p[1]
 
 /** 見本のサイト(FakeIvion の extraSites に渡す)。 */
 export function dollhouseRoomSite(): SiteDef {
+  return roomSite(false);
+}
+
+/** 屋根つきの見本のサイト(FT-1609。サイト座標は同じく (50, 60, 0) を足した位置)。 */
+export function dollhouseRoofSite(): SiteDef {
+  return roomSite(true);
+}
+
+function roomSite(roof: boolean): SiteDef {
   const box = { min: [0, 0, 0] as Vec3, max: [DOLLHOUSE_ROOM.x, DOLLHOUSE_ROOM.y, DOLLHOUSE_ROOM.z] as Vec3 };
-  const scene = roomScene();
+  const scene = roomScene(roof);
+  const name = roof ? 'dollhouse-roof' : 'dollhouse-room';
   let cloud: MaterializedCloud | null = null;
   const dataset: DatasetDef = {
-    key: 'DH1',
-    id: DOLLHOUSE_DATASET_ID,
-    name: 'dollhouse-room',
+    key: roof ? 'DH2' : 'DH1',
+    id: roof ? DOLLHOUSE_ROOF_DATASET_ID : DOLLHOUSE_DATASET_ID,
+    name,
     box,
     transform: translate(DOLLHOUSE_SHIFT[0], DOLLHOUSE_SHIFT[1], DOLLHOUSE_SHIFT[2]),
     cloud: () =>
       (cloud ??= new MaterializedCloud({
-        name: 'dollhouse-room',
+        name,
         box,
-        seed: 'dollhouse-room',
+        seed: name,
         rgbMax: [65280, 65280, 65280],
         normals: true,
         nodes: [{ name: 'r', count: scene.points.length, color: (i) => scene.colors[i]!, position: (i) => scene.points[i]!, normal: (i) => scene.normals[i]! }],
       })),
   };
-  return { id: DOLLHOUSE_SITE_ID, name: DOLLHOUSE_SITE_NAME, datasets: [dataset], panoramas: [] };
+  return roof ? { id: DOLLHOUSE_ROOF_SITE_ID, name: DOLLHOUSE_ROOF_SITE_NAME, datasets: [dataset], panoramas: [] } : { id: DOLLHOUSE_SITE_ID, name: DOLLHOUSE_SITE_NAME, datasets: [dataset], panoramas: [] };
 }

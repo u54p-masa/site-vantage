@@ -461,7 +461,7 @@ export class CloudView {
     return this.#drawnVersion;
   }
 
-  /** 今見せているノード(詳細設計 §13.5.2)。配列は写さず参照を渡す。 */
+  /** 今見せているノード(詳細設計 §13.5.2)。配列は写さず参照を渡す。法線は拾う側の判定に使う(§12.12.3)。 */
   drawnNodes(): DrawnNode[] {
     const out: DrawnNode[] = [];
     for (const n of this.#cache.values()) {
@@ -474,7 +474,8 @@ export class CloudView {
       const box = nodeBox(tree.rootBox, n.key.slice(n.key.indexOf('/') + 1));
       const position = points.geometry.getAttribute('position');
       const color = points.geometry.getAttribute('color');
-      out.push({ transform: group.matrix.elements, min: box.min, box, count: position.count, positions: position.array as Float32Array, colors: color.array });
+      const normal = points.geometry.getAttribute('normal');
+      out.push({ transform: group.matrix.elements, min: box.min, box, count: position.count, positions: position.array as Float32Array, colors: color.array, normals: normal === undefined ? null : (normal.array as Int8Array) });
     }
     return out;
   }

@@ -237,6 +237,8 @@ updated: 2026-11-04
 見本は `site-vantage/e2e/dollhouse.spec.ts`(偽)と `site-vantage/e2e/kke.spec.ts`(本物の kke。読み取りだけ)。
 
 - ドールハウス棟(偽 IVION の追加のサイト。`e2e/fake-ivion/dollhouse-room.ts`、ID 150): 地図棟と同じ 12 m × 8 m × 3 m の部屋(+x 赤・−x 緑・+y 青・−y 黄・床 灰)の点群で、点に本物の kke と同じ形の `normal_oct16`(部屋の内側を向く)を持たせる(データセット 82。サイト座標はデータセット座標に (50, 60, 0) を足した位置)。法線を持たない Alpha 現場(既定のカタログ)と比べる。
+- 屋根つき棟(同じファイルの `dollhouseRoofSite`、ID 151・データセット 83): ドールハウス棟と同じ部屋に、z = 3 m の屋根(紫、法線は部屋の内側の −z)を足した点群。上から見ると屋根は裏側で、ドールハウスの間は描かれず拾われない(FT-1609)。
+- 口 measurePick: レンダラの evaluate で `__siteVantageTestRenderer.measurePick(x, y)`(計測のクリックと同じ拾い方の当たり。サイト座標の `point`)を読む。
 - 口 D: レンダラの evaluate で `__siteVantageTestRenderer.dollhouse()`(表示の種類 `mode`・カメラの種類 `camera`・階の切り取り `cut`・切り取る高さ `ceiling`・オービットの状態 `orbit`・階の数 `floors`・描いている点のうち法線を持つ点 `withNormals` と今の視点で裏側の点 `backfacing`・今の視点 `view`(位置 `position`・方位 `yaw`・仰角 `pitch`。詳細設計 §45.8)・ビューの固定の種類 `viewLock`(`none`・`top`・`bottom`・`side`。詳細設計 §60.6))を読む。
 - 壁の画素: 口 `project` でサイト座標の点を画面の位置へ移し、`view-canvas` のスクリーンショットのその位置の 5 × 5 画素の平均の色を読む。
 - 点の大きさ: 体積の見本と同じ口 `project` と画素で、近い点と遠い点の描かれた幅(同じ色の画素の連なり)を比べる。

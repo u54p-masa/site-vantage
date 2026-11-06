@@ -1,4 +1,4 @@
-// ドールハウスの裏側の判定(詳細設計 §12.12.2、機能設計 §11.3)。シェーダ(cloud-material.ts)と同じ式の純関数と、試験の口が描いているノードの裏側の点を数える関数。
+// ドールハウスの裏側の判定(詳細設計 §12.12.2、機能設計 §11.3)。シェーダ(cloud-material.ts)と同じ式の純関数と、試験の口が描いているノードの裏側の点を数える関数。閾値の定数はここだけに置く(拾う側の pick-hidden.ts も使う。詳細設計 §12.12.3)。
 // 判定は IVION の Web のビューワの camera normal filtering と同じ dot(normalize(視点の座標の位置), normalize(法線)) > 閾値で、閾値だけを 0.1 にする。
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { DrawnNode } from './pick.ts';
@@ -15,15 +15,19 @@ export interface CullNode extends DrawnNode {
 
 /** 点 p をカメラ eye から見て、法線 n(長さは問わない)の裏側から見ているか。法線の長さが 0 なら偽(法線なし)。 */
 export function isBackfacing(n: Vec3, p: Vec3, eye: Vec3, threshold: number = DOLLHOUSE_BACKFACE_DOT): boolean {
+  return isBackfacingDir(n, [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]], threshold);
+}
+
+/** カメラから点への向き d(長さは問わない。平行投影は視線の向き)で、法線 n の裏側から見ているか。どちらかの長さが 0 なら偽。シェーダの dot(normalize(n), normalize(v)) > 閾値 と同じ式。 */
+export function isBackfacingDir(n: Vec3, d: Vec3, threshold: number = DOLLHOUSE_BACKFACE_DOT): boolean {
   const nl = Math.hypot(n[0], n[1], n[2]);
-  const d: Vec3 = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
   const dl = Math.hypot(d[0], d[1], d[2]);
   if (!(nl > 0) || !(dl > 0)) return false;
   return (n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) / (nl * dl) > threshold;
 }
 
-/** 3 × 3 の逆転置(列優先の 16 項目の左上)。法線をサイトへ回すのに使う。 */
-function normalMatrix(m: ArrayLike<number>): number[] {
+/** 3 × 3 の逆転置(列優先の 16 項目の左上。行優先の 9 項目で返す)。法線をサイトへ回すのに使う。 */
+export function normalMatrix(m: ArrayLike<number>): number[] {
   const a = m[0]!, b = m[4]!, c = m[8]!;
   const d = m[1]!, e = m[5]!, f = m[9]!;
   const g = m[2]!, h = m[6]!, i = m[10]!;

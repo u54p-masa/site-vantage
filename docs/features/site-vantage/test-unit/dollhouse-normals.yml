@@ -93,7 +93,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
     implemented: true
     input: "a. createSharedUniforms の初期値 b. createCloudMaterial(shared, true) と (shared, false) c. 頂点シェーダの文字列"
-    expected: "a. uDollhouse 偽・uBackfaceDot 0.1 b. uNormals が真と偽、共有の uniform は同じ参照 c. normalMatrix と modelViewMatrix の内積で uBackfaceDot と比べ、uNormals が偽なら判定しない"
+    expected: "a. uDollhouse 偽・uBackfaceDot 0.1 b. uNormals が真と偽、共有の uniform は同じ参照 c. normalMatrix の法線と、透視では modelViewMatrix の位置・平行投影(projectionMatrix[3][3] が 1)では視線の向き (0, 0, −1) の内積で uBackfaceDot と比べ、uNormals が偽なら判定しない(拾う側の isPointHidden と同じ式。§12.12.3)"
 
   - id: UT-1068
     type: blackbox
@@ -215,6 +215,72 @@ cases:
     input: "ドールハウス・オービット・切り取り 5 m・法線つきの点 3 つのうち裏側 2 つの偽の表示を読む"
     expected: "mode dollhouse・camera orbit・cut 真・ceiling 5・withNormals 3・backfacing 2"
 
+  # ---- 描画で描かない点を拾わない(pick-hidden.ts・pick.ts。2026-11-06) ----
+  - id: UT-1078
+    type: blackbox
+    title: "透視のドールハウスでは、上から見た屋根(法線 −z)を描かない点とし、視線に直交する壁と法線の無い点とドールハウスの切は描く点とする"
+    origin: user
+    status: active
+    priority: high
+    target: "src/renderer/view/pick-hidden.ts の isPointHidden"
+    design_ref: "detailed-design.md §12.12.3、functional-design.md §11.6"
+    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    implemented: true
+    input: "視点 (0, 0, 10)、ドールハウス入で a. 屋根 (0, 0, 3)・法線 (0, 0, −1) b. 床 (0, 0, 0)・法線 (0, 0, 1) c. 屋根の位置で法線 (1, 0, 0)(視線に直交)と、視点から点への向きとの内積が 0.09・0.11 の法線 d. 法線 null と (0, 0, 0) e. ドールハウス切で a"
+    expected: "a. 真 b. 偽 c. 直交は偽、0.09 は偽、0.11 は真(閾値は DOLLHOUSE_BACKFACE_DOT) d. どちらも偽 e. 偽"
+
+  - id: UT-1079
+    type: blackbox
+    title: "平行投影のドールハウスは視点の位置でなく視線の向きで判定し、hideViewOf は透視で光線の起点・平行投影で光線の向きを使う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pick-hidden.ts の hideViewOf・isPointHidden"
+    design_ref: "detailed-design.md §12.12.3、§53.7"
+    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    implemented: true
+    input: "光線 起点 (5, 5, 100)・向き (0, 0, −1) で a. ortho なし・ありの hideViewOf b. 横に 100 m 離れた点 (105, 5, 3) を、平行投影で法線 (0, 0, −1) と (1, 0, −0.05)、透視で (1, 0, −0.05) c. eye と viewDir がどちらも null の視点"
+    expected: "a. 透視は eye が起点・viewDir が null、平行投影は eye が null・viewDir が (0, 0, −1)。dollhouse と rangeFar は写す b. 平行投影は真・偽、透視は真 c. 偽"
+
+  - id: UT-1080
+    type: blackbox
+    title: "範囲(uRangeFar)は透視だけで、奥行きが範囲を超える点を描かない点とし、範囲なし・0 以下・平行投影では当てない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pick-hidden.ts の isPointHidden・hidesNothing"
+    design_ref: "detailed-design.md §12.12.3"
+    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    implemented: true
+    input: "ドールハウス切で a. 透視・範囲 30 m・奥行き 30.01 と 30 b. 範囲 null と 0・奥行き 10⁶ c. 平行投影・範囲 30 d. hidesNothing を、判定なし・範囲 30・範囲 0・平行投影で範囲 30・ドールハウス入で"
+    expected: "a. 真・偽 b. 偽 c. 偽 d. 真・偽・真・真・偽"
+
+  - id: UT-1081
+    type: blackbox
+    title: "siteNormal は Int8 の法線を変換の逆転置で回し、長さ ÷ 127 が 0.5 未満なら法線なしにする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pick-hidden.ts の siteNormal"
+    design_ref: "detailed-design.md §12.12.3"
+    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    implemented: true
+    input: "z 軸まわり 90° の逆転置で a. (127, 0, 0) b. (0, 0, 63) c. (0, 0, 64)"
+    expected: "a. (0, 127, 0) b. null c. (0, 0, 64)"
+
+  - id: UT-1082
+    type: blackbox
+    title: "pickCloudPoint はドールハウスの間、上から見て描かない屋根の点を飛ばしてその下の床の点を拾い、切・法線の無いノード・平行投影でも描画と同じに選ぶ"
+    origin: user
+    status: active
+    priority: high
+    target: "src/renderer/view/pick.ts の pickCloudPoint・cloudPickable"
+    design_ref: "detailed-design.md §12.12.3、§13.5.3、§53.7、functional-design.md §11.6"
+    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    implemented: true
+    input: "視点 (0, 0, 10) から仰角 −89° の画面の中心の光線の上に、7 m 先の屋根(法線 −z)と 10 m 先の床(法線 +z)を置き、a. ドールハウス入 b. 切と state 省略 c. 法線の無いノードで入 d. 屋根の法線が (1, 0, 0) で入 e. 範囲 8 m で入と切 f. 同じ向きの平行投影で、切・入・範囲 1 m g. cloudPickable の view の dollhouse・rangeFar を拾うたびに替え、持たない view も"
+    expected: "a. 床 b. 屋根 c. 屋根 d. 屋根 e. 入は null・切は屋根 f. 屋根・床・屋根(範囲は当てない) g. 切で屋根、入で床、範囲 8 m で null、持たない view は屋根"
+
   # ---- WhiteBoxテスト ----
   - id: UT-W608
     type: whitebox
@@ -241,3 +307,16 @@ cases:
     implemented: true
     input: "UT-1065・UT-1066・UT-1072 の入力に、奥行き 0・負と、法線の長さ 0.5 未満を足す"
     expected: "分岐の網羅 100%"
+
+  - id: UT-W610
+    type: whitebox
+    title: "pick-hidden.ts の分岐と、pick.ts の描かない点の判定の分岐(判定なし・法線の無いノード・透視と平行投影)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pick-hidden.ts、src/renderer/view/pick.ts の hiddenTest"
+    design_ref: "detailed-design.md §12.12.3"
+    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    implemented: true
+    input: "UT-1078〜UT-1082 の入力"
+    expected: "pick-hidden.ts の分岐の網羅 100%、pick.ts の hiddenTest と呼ぶ側の分岐の網羅 100%"

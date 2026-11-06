@@ -124,6 +124,7 @@ export function pickDepth(query: Pick<PickQuery, 'viewProjection' | 'ray' | 'ort
 - `pickDepth`: 平行投影は `(p − ray.origin)・ray.direction`、透視は `viewProjection` の同次座標の w。
 - `pickCloudPoint` の平行投影: ノードの外接球が、光線の直線から `外接球の半径 + radius × 1.5 × metersPerPx` 以内にあるノードだけを見る。点は画面の位置で半径の内側かを先に見て、内側の点だけサイト座標へ移して `pickDepth` を求め、最も小さいものを選ぶ(w は平行投影では 1 なので奥行きに使わない)。
 - `mesh-pick.ts`・`bim-pick.ts` は交点の奥行きを `pickDepth` で求める(透視では今までの `viewDepth` と同じ値)。
+- 描画で描かない点を拾わない(詳細設計 §12.12.3): 平行投影の間のドールハウスの裏側は `ray.direction`(視線の向き)で判定し、範囲(`uRangeFar`)は透視だけなので当てない。シェーダも平行投影では視線の向きで判定する(§12.12.2)。
 
 ### 53.8. 取っ手(`crop-box.ts`・`crop-controller.ts`)
 
