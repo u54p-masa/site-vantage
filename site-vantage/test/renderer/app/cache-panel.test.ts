@@ -27,6 +27,8 @@ const pin = (over: Partial<PinView> = {}): PinView => ({
   state: 'done',
   estimateBytes: { cloud: 60, pano: 40 },
   skipped: 0,
+  skippedItems: [],
+  hasSkipLog: false,
   checkedAt: null,
   reason: null,
   shortage: null,

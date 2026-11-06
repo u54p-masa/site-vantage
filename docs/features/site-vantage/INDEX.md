@@ -83,16 +83,18 @@
 | | 　35.6. 定数 (L114) | 0.2KB | 名前 | 値 | 置き場 | |
 | | 　35.7. 試験の分け方 (L121) | 1.0KB | 単位 | 対象 | 入力の作り方 | |
 | | 　35.8. 対応関係 (L132) | 0.2KB | 機能設計 | 本章 | |
-| [detailed-design/cache-download.md](detailed-design/cache-download.md) | (全体) | 13.9KB | 機能設計 §49 を実装の単位へ落とす。要件は §3.49(REQ-860〜REQ-865)。PIN… |
+| [detailed-design/cache-download.md](detailed-design/cache-download.md) | (全体) | 27.1KB | 機能設計 §49 を実装の単位へ落とす。要件は §3.49(REQ-860〜REQ-867)。PIN… |
 | | 49. サイトごとのダウンロード (L3) | 0.3KB |  |
-| | 　49.1. ファイル構成 (L7) | 1.9KB | ファイル | 新規 / 変更 | 中身 | |
-| | 　49.2. 共有の型と純関数(`cache-api.ts`) (L25) | 0.6KB | 名前 | 中身 | |
-| | 　49.3. main (L39) | 3.4KB | CacheService: |
-| | 　49.4. renderer のサービス(`cache.service.ts`) (L73) | 1.6KB | 名前 | 中身 | |
-| | 　49.5. renderer の部品 (L87) | 2.4KB | site-list.ts: |
-| | 　49.6. i18n (L102) | 1.5KB | キー | ja | en | |
-| | 　49.7. 試験の分け方 (L122) | 1.2KB | 単位 | 対象 | 入力の作り方 | |
-| | 　49.8. 対応関係 (L133) | 0.4KB | 機能設計 | 本章 | |
+| | 　49.1. ファイル構成 (L7) | 3.7KB | ファイル | 新規 / 変更 | 中身 | |
+| | 　49.2. 共有の型と純関数(`cache-api.ts`) (L36) | 0.6KB | 名前 | 中身 | |
+| | 　49.3. main (L50) | 3.4KB | CacheService: |
+| | 　49.4. renderer のサービス(`cache.service.ts`) (L84) | 1.6KB | 名前 | 中身 | |
+| | 　49.5. renderer の部品 (L98) | 2.4KB | site-list.ts: |
+| | 　49.6. i18n (L113) | 2.2KB | キー | ja | en | |
+| | 　49.7. 試験の分け方 (L139) | 1.7KB | 単位 | 対象 | 入力の作り方 | |
+| | 　49.8. 対応関係 (L152) | 0.5KB | 機能設計 | 本章 | |
+| | 　49.9. 飛ばした資源の記録と IVION の CDN (L167) | 5.2KB | 機能設計 §49.13。どの資源を・なぜ飛ばしたかを PIN の行に残し、IVION のフロントエン… |
+| | 　49.10. 取得できなかったときの詳細なログ (L206) | 4.8KB | 機能設計 §49.14。 |
 | [detailed-design/cache.md](detailed-design/cache.md) | (全体) | 44.7KB | 上位は機能設計 §7。方式・状態遷移・画面・口の一覧はそちらが正で、ここには実装の契約と構造だけを書… |
 | | 8. ディスクキャッシュとサイトの PIN (L3) | 0.3KB |  |
 | | 　8.1. ファイル構成 (L7) | 4.6KB | 新規はメインの src/main/cache/ にまとめる。純関数・ファイルの I/O・仕事の段取り… |
@@ -175,19 +177,19 @@
 | | 　12.12. ドールハウスの判定と法線 (L252) | 7.5KB | NodeDecodeInput.normals が真のとき、attributes の名前を小文字で比… |
 | | 　12.13. 点の大きさの方式 (L298) | 2.3KB | 設定 pointSizeMode は 'fixed'・'attenuated'(既定 'attenu… |
 | | 　12.14. 背景色 (L308) | 1.1KB | 設定 background は #rrggbb(小文字の 16 進 6 桁)で、既定 #000000… |
-| [detailed-design/left-select.md](detailed-design/left-select.md) | (全体) | 15.7KB | 機能設計 §57 を実装の単位へ落とす。要件は §3.57(REQ-940〜REQ-946)。サービ… |
+| [detailed-design/left-select.md](detailed-design/left-select.md) | (全体) | 15.9KB | 機能設計 §57 を実装の単位へ落とす。要件は §3.57(REQ-940〜REQ-946)。サービ… |
 | | 57. 左パネルの選択と開く・情報のサブパネル (L3) | 0.4KB |  |
 | | 　57.1. ファイル構成 (L7) | 2.4KB | ファイル | 新規 / 変更 | 中身 | |
 | | 　57.2. 状態の名前 (L28) | 0.5KB | 意味 | インスタンス | サイト | 保存 | |
 | | 　57.3. サービス (L35) | 1.4KB | SiteService.pickSite(site): pickedSite を替えるだけ。site… |
-| | 　57.4. `info-rows.ts`(純関数) (L47) | 1.1KB | 名前 | 中身 | |
+| | 　57.4. `info-rows.ts`(純関数) (L47) | 1.3KB | 名前 | 中身 | |
 | | 　57.5. 部品 (L55) | 1.3KB | <sv-info-subpanel: 入力は heading・rows(InfoRow[] か nu… |
 | | 　57.6. 行 (L62) | 1.4KB | site-list.ts: li.item に class.selected・[class.open… |
 | | 　57.7. E2E の支え (L68) | 0.8KB | AppHandle.openSite(name): 左パネルの site の節を出し、siteIte… |
 | | 　57.8. 単体試験の方針 (L76) | 1.0KB | サービスは service-fakes.ts の siteHarness・instanceHarne… |
 | | 　57.9. 対応関係 (L83) | 0.4KB | 機能設計 | 本章 | 単体試験 | |
 | | 　57.10. サブパネルの開閉 (L94) | 1.4KB | LeftInfoService(providedIn: 'root'): instanceOpen・… |
-| | 　57.11. サイトの情報のキャッシュの行 (L101) | 2.2KB | 名前 | 中身 | |
+| | 　57.11. サイトの情報のキャッシュの行 (L101) | 2.3KB | 名前 | 中身 | |
 | | 　57.12. i18n(2026-11-06 に足したもの) (L115) | 0.9KB | キー | ja | en | |
 | [detailed-design/left-toolbar.md](detailed-design/left-toolbar.md) | (全体) | 8.1KB | 機能設計 §23 を実装の単位へ落とす。要件は §3.23(REQ-370〜REQ-375)。右パネ… |
 | | 24. 左パネルの左ツールバー (L3) | 0.2KB |  |
@@ -551,20 +553,22 @@
 | | 　35.8. 書き込み中の記録との競合 (L94) | 0.7KB | 消す記録は開始の時点で索引に載っているものだけ。書き込みの途中のファイル(一時ファイルと置き換え先)… |
 | | 　35.9. i18n とテーマ (L101) | 0.2KB | 文言は cache.delete. の名前空間に ja / en で置く。 |
 | | 　35.10. 対応関係 (L106) | 0.2KB | 要件 | 本章 | |
-| [functional-design/cache-download.md](functional-design/cache-download.md) | (全体) | 13.2KB | 要件 §3.49(REQ-860〜REQ-865)を実現する。ダウンロードはサイトの PIN(§7.… |
+| [functional-design/cache-download.md](functional-design/cache-download.md) | (全体) | 19.6KB | 要件 §3.49(REQ-860〜REQ-867)を実現する。ダウンロードはサイトの PIN(§7.… |
 | | 49. サイトごとのダウンロード (L3) | 0.6KB |  |
 | | 　49.1. UI イメージ (L7) | 0.6KB | !サイトごとのダウンロードの UI イメージ |
 | | 　49.2. サイトの行の印 (L15) | 1.7KB | 行の印はそのサイトの PIN の状態(§7.7.4)で決める。PIN が無ければ印を出さない。 |
 | | 　49.3. 進みの行 (L35) | 0.9KB | サイトの節の見出しの下に、取得中・見積もり中・確認中・待機中の PIN があるときだけ 1 行を出す… |
-| | 　49.4. メニューの項目 (L43) | 1.4KB | PIN の状態 | 項目(上から) | 押せる条件 | |
-| | 　49.5. 開いていないサイトのダウンロード (L58) | 0.5KB | PIN の仕事は、もともと開いているサイトの表示のセッションを使わず、インスタンスのログインとサイト… |
-| | 　49.6. POI を必ず含める (L64) | 1.2KB | 新しい PIN は、行からも右パネルからも POI を含める(pois・poi_types・poi_… |
-| | 　49.7. 右パネルの言い方 (L71) | 1.2KB | 右パネルの「キャッシュ」の節(§7.10)の文言の「PIN」を「ダウンロード」に改める(en は "… |
-| | 　49.8. オフラインで全部の表示 (L88) | 1.2KB | ダウンロードを終えた(PIN が完了か差分あり)サイトを、IVION に接続できない状態で開いたとき… |
-| | 　49.9. IPC の口 (L103) | 0.8KB | §7.12 の表に次を加える。受け口の検証は §1.3 と同じ。 |
-| | 　49.10. i18n とテーマ (L114) | 0.4KB | 文言は cache.download. に ja / en で置き、§49.7 の改めは cache… |
-| | 　49.11. 対応関係 (L119) | 0.2KB | 要件 | 本章 | |
-| | 　49.12. 行の 2 つの大きさ (L130) | 2.0KB | 完了したサイトの行には、印の大きさ(ダウンロードの大きさ)と、その右のキャッシュの大きさ(§35.1… |
+| | 　49.4. メニューの項目 (L43) | 1.6KB | PIN の状態 | 項目(上から) | 押せる条件 | |
+| | 　49.5. 開いていないサイトのダウンロード (L60) | 0.5KB | PIN の仕事は、もともと開いているサイトの表示のセッションを使わず、インスタンスのログインとサイト… |
+| | 　49.6. POI を必ず含める (L66) | 1.3KB | 新しい PIN は、行からも右パネルからも POI を含める(pois・poi_types・poi_… |
+| | 　49.7. 右パネルの言い方 (L73) | 1.2KB | 右パネルの「キャッシュ」の節(§7.10)の文言の「PIN」を「ダウンロード」に改める(en は "… |
+| | 　49.8. オフラインで全部の表示 (L90) | 1.2KB | ダウンロードを終えた(PIN が完了か差分あり)サイトを、IVION に接続できない状態で開いたとき… |
+| | 　49.9. IPC の口 (L105) | 1.1KB | §7.12 の表に次を加える。受け口の検証は §1.3 と同じ。 |
+| | 　49.10. i18n とテーマ (L117) | 0.4KB | 文言は cache.download. に ja / en で置き、§49.7 の改めは cache… |
+| | 　49.11. 対応関係 (L122) | 0.3KB | 要件 | 本章 | |
+| | 　49.12. 行の 2 つの大きさ (L135) | 2.0KB | 完了したサイトの行には、印の大きさ(ダウンロードの大きさ)と、その右のキャッシュの大きさ(§35.1… |
+| | 　49.13. 取得できなかったものの理由 (L148) | 3.7KB | 2026-11-06 に本物の kke(IVION 12.1.6)のサイト RVCテスト２のダウンロ… |
+| | 　49.14. 取得できなかったときの詳細なログ (L167) | 1.9KB | ダウンロードの取得(差分の確認ではない)を終えて 1 件でも飛ばしがあったとき、または取得が中断した… |
 | [functional-design/cache.md](functional-design/cache.md) | (全体) | 46.3KB | 点群とパノラマ写真などのサイトのデータを、この PC のストレージに保存して使い回す。普段の表示で読… |
 | | 7. キャッシュ (L3) | 0.7KB |  |
 | | 　7.1. 方式の選択 (L7) | 3.8KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
@@ -643,7 +647,7 @@
 | | 　11.10. IVION との対応 (L156) | 3.2KB | 本物の kke(インスタンス kke.navvis-enterprise.com/iv)のサイト「R… |
 | | 　11.11. 対応関係 (L183) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　11.12. 既知の制約 (L194) | 1.4KB | 法線の無いデータセット: 法線を推定しない。属性 normal_oct16 を持たない点群(古い I… |
-| [functional-design/left-select.md](functional-design/left-select.md) | (全体) | 10.9KB | 要件 §3.57(REQ-940〜REQ-946)を実現する。左パネルの「接続先とサイト」の節(§2… |
+| [functional-design/left-select.md](functional-design/left-select.md) | (全体) | 11.0KB | 要件 §3.57(REQ-940〜REQ-946)を実現する。左パネルの「接続先とサイト」の節(§2… |
 | | 57. 左パネルの選択と開く・情報のサブパネル (L3) | 0.5KB |  |
 | | 　57.1. UI イメージ (L7) | 0.8KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。図は E2E の見本(site-van… |
 | | 　57.2. 選ぶと開く (L23) | 2.0KB | 操作 | インスタンスの行 | サイトの行 | |
@@ -652,7 +656,7 @@
 | | 　57.5. 右パネル (L75) | 0.3KB | 右ツールバーの「サイトの情報」の区画(§21.3 の上段 1 の site)とそのボタンを除く。上段… |
 | | 　57.6. 対応関係 (L80) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　57.7. サブパネルの開閉 (L92) | 1.0KB | インスタンスの情報とサイトの情報の見出し(§57.4)を押せる帯にし、押すたびに本文(項目の表・案内… |
-| | 　57.8. サイトの情報のキャッシュの行 (L99) | 2.0KB | サイトの情報(§57.4)の名前・説明・ID の後(開いているサイトではデータセット・総点数・範囲の… |
+| | 　57.8. サイトの情報のキャッシュの行 (L99) | 2.1KB | サイトの情報(§57.4)の名前・説明・ID の後(開いているサイトではデータセット・総点数・範囲の… |
 | [functional-design/left-toolbar.md](functional-design/left-toolbar.md) | (全体) | 6.4KB | 要件 §3.23(REQ-370〜REQ-375)を実現する。右パネルの右ツールバー(§21)の鏡写… |
 | | 23. 左パネルの左ツールバー (L3) | 0.3KB |  |
 | | 　23.1. UI イメージ (L7) | 0.3KB | UI 図の描き直しは残りの作業とする(タスク 20261105-site-vantage-left-… |
@@ -963,11 +967,11 @@
 | | 　4.35. キャッシュの削除の非機能要件 (L48) | 0.5KB | 消している間も画面は固まらない(ファイルの削除はメインのイベントループを止めずに 1 件ずつ行う)。 |
 | | 　5.35. キャッシュの削除の受入基準 (L54) | 1.3KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.35. キャッシュの削除の制約・前提 (L65) | 0.4KB | 消すのはメインのキャッシュの置き場(<userData/cache)の記録で、レンダラが表示のために… |
-| [requirements/cache-download.md](requirements/cache-download.md) | (全体) | 6.9KB | 利用者は、左パネルの「接続先とサイト」の節のサイトの行から、そのサイトの全部のデータをこの PC へ… |
-| | 　3.49. サイトごとのダウンロード (L3) | 4.4KB |  |
-| | 　4.49. ダウンロードの非機能要件 (L41) | 0.4KB | 取得は今の PIN と同じ順番の列で 1 件ずつ行い、表示の読み込みを先に通す(§4.7 と同じ)。… |
-| | 　5.49. ダウンロードの受入基準 (L47) | 1.3KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.49. ダウンロードの制約・前提 (L58) | 0.3KB | ダウンロードは PIN そのもので、上限・容量の確認・差分の確認・オフラインで開けるかの判定(§3.… |
+| [requirements/cache-download.md](requirements/cache-download.md) | (全体) | 9.6KB | 利用者は、左パネルの「接続先とサイト」の節のサイトの行から、そのサイトの全部のデータをこの PC へ… |
+| | 　3.49. サイトごとのダウンロード (L3) | 6.5KB |  |
+| | 　4.49. ダウンロードの非機能要件 (L53) | 0.4KB | 取得は今の PIN と同じ順番の列で 1 件ずつ行い、表示の読み込みを先に通す(§4.7 と同じ)。… |
+| | 　5.49. ダウンロードの受入基準 (L59) | 2.0KB | ID | 基準 | 対応する総合試験 | |
+| | 　6.49. ダウンロードの制約・前提 (L72) | 0.3KB | ダウンロードは PIN そのもので、上限・容量の確認・差分の確認・オフラインで開けるかの判定(§3.… |
 | [requirements/center-layout.md](requirements/center-layout.md) | (全体) | 15.1KB | 利用者は、中央パネルを上下に分け、上下それぞれを左右に分け、分けた区画(ペイン)ごとに何を表示するか… |
 | | 　3.58. 中央パネルの分割レイアウトとペインの選択 (L3) | 10.4KB |  |
 | | 　4.58. 中央パネルの分割レイアウトとペインの選択の非機能要件 (L86) | 0.5KB | 境目のドラッグとメニューの操作は、次の描画でペインの大きさと中身が替わること。 |
@@ -1177,7 +1181,7 @@
 | [test-functional/bim.yml](test-functional/bim.yml) | 定義 | 18 | FT-1200 〜 FT-1217 |
 | [test-functional/cache-delete.yml](test-functional/cache-delete.yml) | 定義 | 3 | FT-2300 〜 FT-2302 |
 | [test-functional/cache-diff.yml](test-functional/cache-diff.yml) | 定義 | 10 | FT-217 〜 FT-226 |
-| [test-functional/cache-download.yml](test-functional/cache-download.yml) | 定義 | 4 | FT-3100 〜 FT-3103 |
+| [test-functional/cache-download.yml](test-functional/cache-download.yml) | 定義 | 5 | FT-3100 〜 FT-3104 |
 | [test-functional/cache-offline.yml](test-functional/cache-offline.yml) | 定義 | 14 | FT-240 〜 FT-253 |
 | [test-functional/cache.yml](test-functional/cache.yml) | 定義 | 17 | FT-200 〜 FT-216 |
 | [test-functional/center-layout.yml](test-functional/center-layout.yml) | 定義 | 13 | FT-3900 〜 FT-3912 |
@@ -1244,7 +1248,7 @@
 | [test-unit/bim-shared.yml](test-unit/bim-shared.yml) | 定義 | 28 | UT-2200 〜 UT-W1203 |
 | [test-unit/bim-store.yml](test-unit/bim-store.yml) | 定義 | 21 | UT-2260 〜 UT-W1222 |
 | [test-unit/cache-delete.yml](test-unit/cache-delete.yml) | 定義 | 11 | UT-4500 〜 UT-4550 |
-| [test-unit/cache-download.yml](test-unit/cache-download.yml) | 定義 | 20 | UT-6100 〜 UT-6146 |
+| [test-unit/cache-download.yml](test-unit/cache-download.yml) | 定義 | 29 | UT-6100 〜 UT-6155 |
 | [test-unit/cache-ipc.yml](test-unit/cache-ipc.yml) | 定義 | 29 | UT-520 〜 UT-W205 |
 | [test-unit/cache-offline.yml](test-unit/cache-offline.yml) | 定義 | 40 | UT-490 〜 UT-W217 |
 | [test-unit/cache-pin.yml](test-unit/cache-pin.yml) | 定義 | 30 | UT-470 〜 UT-W213 |
@@ -1257,7 +1261,7 @@
 | [test-unit/dollhouse-normals.yml](test-unit/dollhouse-normals.yml) | 定義 | 24 | UT-1061 〜 UT-W610 |
 | [test-unit/dollhouse-store.yml](test-unit/dollhouse-store.yml) | 定義 | 32 | UT-1033 〜 UT-1060 |
 | [test-unit/dollhouse.yml](test-unit/dollhouse.yml) | 定義 | 38 | UT-1000 〜 UT-1077 |
-| [test-unit/left-select.yml](test-unit/left-select.yml) | 定義 | 12 | UT-6400 〜 UT-6411 |
+| [test-unit/left-select.yml](test-unit/left-select.yml) | 定義 | 13 | UT-6400 〜 UT-6412 |
 | [test-unit/left-toolbar.yml](test-unit/left-toolbar.yml) | 定義 | 13 | UT-3200 〜 UT-3223 |
 | [test-unit/main-guard.yml](test-unit/main-guard.yml) | 定義 | 45 | UT-170 〜 UT-377 |
 | [test-unit/main-ivion.yml](test-unit/main-ivion.yml) | 定義 | 43 | UT-1 〜 UT-W6 |

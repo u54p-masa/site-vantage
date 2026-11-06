@@ -1,7 +1,10 @@
 // サイトごとのダウンロードの主なケース(機能試験 test-functional/cache-download.yml の FT-3100〜FT-3102。詳細設計 §49、機能設計 §49)。
 // 見本のサイト(Alpha 現場など)に地図棟(pano-map-site.ts。部屋の x = 7.5 m に仕切り、パノラマ 3 枚、カラーの地図とグリッドマップ、階 2 つ)を足し、地図棟に POI 2 件を置く。
 // (1) Alpha 現場を開いたまま、開いていない地図棟を行のメニューからダウンロードし、取得中の表示(行・節の見出しの下・右パネル)と完了の印を見て、解除する(FT-3100・FT-3102)、
-// (2) ダウンロードした地図棟を IVION と CDN に届かない状態で開き、全部の表示が出て、届く要求が無いことを見る(FT-3101)。
+// (2) ダウンロードした地図棟を IVION と CDN に届かない状態で開き、全部の表示が出て、届く要求が無いことを見る(FT-3101)、
+// (3) 種類のアイコンの参照に インスタンスの直下の既定・data:・別のオリジン・404 を持たせてダウンロードし、取得できず 2 件の理由と詳細なログを見る(FT-3104)。
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { type Locator, expect, test } from '@playwright/test';
 import type { FloorMapProbe, PanoViewProbe } from '../src/shared/test-probe.ts';
 import { MAP_PANOS, MAP_SHIFT, MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
@@ -179,4 +182,53 @@ test('FT-3101 ダウンロードしたサイトは IVION に接続できない�
   // 手順 5: 届いた要求が無い。
   expect(fake.records.slice(before).filter((r) => !r.dropped)).toEqual([]);
   expect(await a.findLeaks(fake.secrets())).toEqual([]);
+});
+
+test('FT-3104 取得できなかったアイコンは件数・種類・理由がツールチップに出て、詳細なログが残り、data: と既定のアイコンは数えない', async () => {
+  test.setTimeout(6 * 60_000);
+  const a = await start('ft-3104');
+  // 種類のアイコン: (1) null = インスタンスの直下の既定のアイコン img/poi_navvis/generic_poi.png(取れる)、(2) data:(取らず数えない)、(3) 別のオリジン、(4) 404。
+  const outside = 'https://icons.example.invalid/img/external.png?x_authorization=MARK_FT3104_TOKEN';
+  const gone = 'img/poi_custom/gone.png';
+  fake.setPoiIconRefs(MAP_SITE_ID, [null, 'data:image/png;base64,iVBORw0KGgo=', outside, gone]);
+  fake.removeIcon(gone);
+  await a.openLeftSection('site');
+  const item = siteItem(a, MAP_SITE_NAME);
+  await item.click({ button: 'right' });
+  await item.getByTestId('site-download-download').click();
+  const badge = item.getByTestId('site-download');
+  await expect(badge).toHaveAttribute('data-state', 'done', { timeout: 180_000 });
+
+  // 手順 1: 既定のアイコンは取れ、別のオリジンへは要求を出さない。
+  expect(fake.records.some((r) => r.subPath === '/img/poi_navvis/generic_poi.png' && r.method === 'GET' && r.status === 200), '既定のアイコン').toBe(true);
+  expect(fake.records.some((r) => r.subPath === `/${gone}` && r.status === 404), '404 のアイコン').toBe(true);
+
+  // 手順 2: 行のツールチップに件数と最初の理由、サイトの情報の「取得できず」に 2 件とその一覧。
+  const title = (await badge.getAttribute('title')) ?? '';
+  expect(title).toMatch(/取得できず 2 件。最初: アイコン /);
+  await a.pickSite(MAP_SITE_NAME);
+  const skipped = a.testId('site-info-skipped');
+  await expect(skipped).toHaveText('2 件');
+  const list = ((await skipped.getAttribute('title')) ?? '').split('\n');
+  expect(list.sort()).toEqual([`アイコン ${gone}: IVION に無い(404)`, 'アイコン https://icons.example.invalid/img/external.png: インスタンスの外の参照'].sort());
+  console.log(`[FT-3104] 行: ${title.replaceAll('\n', ' / ')} / 情報: ${list.join(' / ')}`);
+  await a.shot('ft3104-skipped');
+
+  // 手順 3: メニューに「取得できなかった記録を開く」があり、ログのファイルに 2 件の理由が書かれている。
+  await item.click({ button: 'right' });
+  expect(await menuItems(item)).toEqual(['site-download-refresh', 'site-download-unpin', 'site-download-log', 'sep', 'site-cache-delete']);
+  await a.page.keyboard.press('Escape');
+  const root = join(a.userData, 'logs', 'download');
+  const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.json'));
+  expect(files).toHaveLength(1);
+  const log = JSON.parse(readFileSync(join(root, files[0]!), 'utf8')) as { state: string; skipped: number; siteId: number; entries: { kind: string; ref: string; url: string | null; reason: string; status?: number; from?: string[] }[] };
+  expect(log).toMatchObject({ state: 'done', skipped: 2, siteId: MAP_SITE_ID });
+  const byReason = Object.fromEntries(log.entries.map((e) => [e.reason, e]));
+  expect(byReason['notFound']).toMatchObject({ kind: 'icon', ref: gone, status: 404, from: ['poiType'] });
+  expect(byReason['notFound']!.url).toContain(`/${gone}`);
+  expect(byReason['outside']).toMatchObject({ kind: 'icon', from: ['poiType'] });
+  expect(byReason['outside']!.ref).toContain('https://icons.example.invalid/img/external.png');
+  expect(JSON.stringify(log)).not.toContain('MARK_FT3104_TOKEN');
+  expect(log.entries.some((e) => e.ref.startsWith('data:'))).toBe(false);
+  expect(await a.findLeaks([...fake.secrets(), 'MARK_FT3104_TOKEN'])).toEqual([]);
 });

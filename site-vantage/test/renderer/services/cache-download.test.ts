@@ -1,4 +1,6 @@
 // cache.service.ts のサイトごとのダウンロードの足し分(詳細設計 §49.4、機能設計 §49.2〜§49.4)。
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
 import type { CacheKindView, CacheView, PinState, PinView } from '../../../src/shared/cache-api.ts';
@@ -20,6 +22,8 @@ const pin = (state: PinState, over: Partial<PinView> = {}): PinView => ({
   state,
   estimateBytes: { cloud: 150, pano: 50 },
   skipped: 0,
+  skippedItems: [],
+  hasSkipLog: false,
   checkedAt: null,
   reason: null,
   shortage: null,
@@ -86,6 +90,7 @@ describe('UT-6134 CacheService の download・refresh・pinOf は口を呼び、
       cacheDeleteScope: vi.fn<SiteVantageBridge['cacheDeleteScope']>(async () => ok({ deletedBytes: 0, deletedCount: 0, removedPins: 0 })),
       cacheDownload: vi.fn<SiteVantageBridge['cacheDownload']>(async () => ok('new-pin')),
       cacheRefresh: vi.fn<SiteVantageBridge['cacheRefresh']>(async () => ok(undefined)),
+      cacheOpenLog: vi.fn<SiteVantageBridge['cacheOpenLog']>(async () => ok(undefined)),
       onCacheChanged: vi.fn<SiteVantageBridge['onCacheChanged']>(() => () => undefined),
     } satisfies CacheBridge;
     const s = new CacheService(bridge, new NoticeService());
@@ -94,9 +99,25 @@ describe('UT-6134 CacheService の download・refresh・pinOf は口を呼び、
     expect(bridge.cacheDownload).toHaveBeenCalledWith({ instanceId: 'i1', siteId: 7 });
     expect(await s.refresh('p1')).toEqual(ok(undefined));
     expect(bridge.cacheRefresh).toHaveBeenCalledWith('p1');
+    expect(await s.openLog('p1')).toEqual(ok(undefined));
+    expect(bridge.cacheOpenLog).toHaveBeenCalledWith('p1');
     expect(s.pinOf('i1', 7)?.id).toBe('p-done');
     expect(s.pinOf('i1', 8)).toBeNull();
     expect(s.pinOf('i2', 7)).toBeNull();
     s.dispose();
+  });
+});
+
+describe('UT-6155 ログがある PIN の終わった状態のメニューの末尾に「取得できなかった記録を開く」を足し、押すと cache:open-log を呼ぶ', () => {
+  it('a. downloadActions、b. site-list.ts の原文と辞書', () => {
+    expect(STATES.map((s) => downloadActions(pin(s, { hasSkipLog: true })))).toEqual([['cancel'], ['cancel'], ['cancel'], ['cancel'], ['refresh', 'unpin', 'log'], ['refresh', 'unpin', 'log'], ['resume', 'unpin', 'log'], ['resume', 'unpin', 'log']]);
+    expect(downloadActions(pin('done', { hasSkipLog: false }))).toEqual(['refresh', 'unpin']);
+    const src = readFileSync(join(process.cwd(), 'src/renderer/app/site-list.ts'), 'utf8');
+    expect(src).toContain("case 'log':");
+    expect(src).toContain('this.#cache.openLog(pin.id)');
+    for (const lang of ['ja', 'en']) {
+      const dl = (JSON.parse(readFileSync(join(process.cwd(), `src/renderer/i18n/${lang}.json`), 'utf8')) as { cache: { download: Record<string, unknown> } }).cache.download;
+      expect(typeof dl['log'], lang).toBe('string');
+    }
   });
 });

@@ -85,6 +85,7 @@ const validArgs = (channel: string): unknown[] => {
     [CHANNELS.cacheDeleteScope]: [{ instanceId: 'i', siteId: null, keepPins: true }],
     [CHANNELS.cacheDownload]: [{ instanceId: 'i', siteId: 1 }],
     [CHANNELS.cacheRefresh]: ['p'],
+    [CHANNELS.cacheOpenLog]: ['p'],
     [CHANNELS.measureList]: [1],
     [CHANNELS.measurePut]: [1, { id: 'm', kind: 'point', name: 'n', visible: true, points: [[0, 0, 0]], createdAt: 0 }],
     [CHANNELS.measureRemove]: [1, 'm'],
@@ -127,7 +128,7 @@ describe('registerIpc', () => {
     const e = make();
     const handlers = allHandlers();
     registerIpc(ipcMain, getApp ?? (() => e.sender), handlers as unknown as IpcHandlers);
-    expect(routes.size).toBe(43);
+    expect(routes.size).toBe(44);
     for (const [channel, route] of routes) await expect(route(e, ...validArgs(channel)), channel).rejects.toThrow();
     for (const fn of Object.values(handlers)) expect(fn).not.toHaveBeenCalled();
   });
@@ -943,7 +944,7 @@ interface OflPinDef {
 }
 
 /** オフラインの試験の Backend。down の間はどの要求も届かない。PIN と記録は実物の CacheService に置く。 */
-async function oflBackend(pins: readonly OflPinDef[], options: { routes?: Record<string, Route>; unpinnedSite?: number; runJob?: CacheServiceDeps['runJob'] } = {}) {
+async function oflBackend(pins: readonly OflPinDef[], options: { routes?: Record<string, Route>; unpinnedSite?: number; runJob?: CacheServiceDeps['runJob']; openPathResult?: string } = {}) {
   const dir = tmp();
   const settings = new SettingsStore(dir);
   const instances = new OflInstanceStore(settings);
@@ -983,7 +984,8 @@ async function oflBackend(pins: readonly OflPinDef[], options: { routes?: Record
   const events: OflConnectivityChanged[] = [];
   const jobs: { pinId: string; mode: string }[] = [];
   const cache = new OflCacheService({ dir: cacheDir, settings, send: () => undefined, runJob: options.runJob ?? (async (ctx: PinJobContext) => void jobs.push({ pinId: ctx.pin.id, mode: ctx.mode })) });
-  const backend = new Backend({ cache, sendConnectivity: (e) => void events.push(e), volumes: new VolumeStore(dir), measures: new MeasureStore(dir), settings, instances, tokens: new OflTokenStore(dir, fakeSafeStorage()), allowlist: new OflOriginAllowlist(), fetch, resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: () => undefined });
+  const opened: { how: 'file' | 'folder'; path: string }[] = [];
+  const backend = new Backend({ cache, openPath: async (path) => (opened.push({ how: 'file', path }), options.openPathResult ?? ''), showItemInFolder: (path) => void opened.push({ how: 'folder', path }), sendConnectivity: (e) => void events.push(e), volumes: new VolumeStore(dir), measures: new MeasureStore(dir), settings, instances, tokens: new OflTokenStore(dir, fakeSafeStorage()), allowlist: new OflOriginAllowlist(), fetch, resolveHost: async () => ['8.8.8.8'], openExternal: () => undefined, osLanguage: 'ja', send: () => undefined });
   await cache.ready;
   const disk = cache.cloudCache()!;
   const write = async (key: { text: string; hash: string }, bytes: Uint8Array, pinId: string | null): Promise<void> => {
@@ -1012,7 +1014,7 @@ async function oflBackend(pins: readonly OflPinDef[], options: { routes?: Record
   const login = (which: 'A' | 'B' = 'A', tokens: { accessToken?: string; refreshToken?: string } = {}) => backend.setTokensForTest(which === 'A' ? OFL_URL : OFL_URL_B, { accessToken: 'opaque', refreshToken: 'r', ...tokens });
   const fetchCount = () => f.calls.length;
   const refreshes = () => f.calls.filter((c) => c.url.includes('refresh_access_token')).length;
-  return { b: backend, cache, disk, ids, state, f, events, jobs, login, fetchCount, refreshes };
+  return { b: backend, cache, disk, ids, state, f, events, jobs, login, fetchCount, refreshes, opened, dir };
 }
 
 /** ログインして選び、サイトの一覧を読んでサイトとデータセットをオンラインで開く。 */
@@ -1603,5 +1605,26 @@ describe('サイトごとのダウンロードの口(詳細設計 §49.2・§49.
     await m.b.sitesList();
     await m.b.cacheRefresh('pin-0');
     await vi.waitFor(() => expect(m.jobs).toContainEqual({ pinId: 'pin-0', mode: 'check' }));
+  });
+
+  it('UT-6152 cache:open-log は PIN の ID だけを受け、台帳のログのパスを既定のアプリで開き、開けなければフォルダで見せ、ログが無ければ notFound', async () => {
+    const { ipcMain, routes } = fakeIpcMain();
+    const handlers = allHandlers();
+    registerIpc(ipcMain, () => appContents, handlers as unknown as IpcHandlers);
+    for (const bad of ['', 1, null, 'x'.repeat(65), { path: '/etc/passwd' }]) expect(await routes.get(CHANNELS.cacheOpenLog)!(event(), bad)).toMatchObject({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(handlers['cacheOpenLog']).not.toHaveBeenCalled();
+
+    for (const result of ['', 'no app']) {
+      const m = await oflBackend([{ siteId: 1, state: 'done' }, { siteId: 2, state: 'done' }], { openPathResult: result });
+      await expect(m.b.cacheOpenLog('pin-0')).rejects.toMatchObject({ kind: 'notFound' });
+      await expect(m.b.cacheOpenLog('nope')).rejects.toMatchObject({ kind: 'notFound' });
+      const path = join(m.dir, 'log.json');
+      m.cache.pin('pin-0')!.skipLog = path;
+      await expect(m.b.cacheOpenLog('pin-0')).rejects.toMatchObject({ kind: 'notFound' });
+      writeFileSync(path, '{}');
+      await m.b.cacheOpenLog('pin-0');
+      expect(m.opened).toEqual(result === '' ? [{ how: 'file', path }] : [{ how: 'file', path }, { how: 'folder', path }]);
+      expect((await m.b.cacheGet()).pins.map((p) => p.hasSkipLog)).toEqual([true, false]);
+    }
   });
 });

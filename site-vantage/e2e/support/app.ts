@@ -364,6 +364,8 @@ function logFiles(dir: string): string[] {
     if (stat === undefined) continue;
     if (stat.isDirectory()) out.push(...logFiles(full));
     else if (/\.log$|^LOG(\.old)?$/.test(name)) out.push(full);
+    // ダウンロードで取得できなかったときの詳細なログ(詳細設計 §49.10)も判定 X の対象にする。
+    else if (name.endsWith('.json') && /[\\/]logs[\\/]download[\\/]/.test(full)) out.push(full);
   }
   return out;
 }

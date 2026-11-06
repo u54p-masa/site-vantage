@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { MAX_POI_ICON_BYTES, type AffineMatrix12, type CloudReadNodeRequest, type CloudReadRequest, type DatasetOpened, type DatasetUnavailableReason, type DatasetView, type Layer, type PoiIcon, type PoiList, type SiteModel, type VisibilityMetadata } from '../shared/bridge-api.ts';
 import type { Box3 } from '../shared/node-box.ts';
 import type { ResultError } from '../shared/result.ts';
-import { type ResolveHost, checkSignedUrl } from './address-policy.ts';
+import { type ResolveHost, checkSignedUrl, isIvionCdnUrl } from './address-policy.ts';
 import { type CacheKey, type CloudFileKind, cloudKey } from './cache/cache-key.ts';
 import type { DiskCache } from './cache/disk-cache.ts';
 import { type FileProbe, datasetVersion } from './cache/dataset-version.ts';
@@ -156,8 +156,12 @@ export interface PinSource {
   /** オフライン用の datasets の本文。 */
   datasetsBody(): Uint8Array;
   readApi(kind: ApiKind): Promise<Uint8Array>;
-  /** インスタンスと同じオリジンのアイコンの大きさと ETag(他のオリジン・形の違う参照は null)。 */
-  probeIcon(ref: string): Promise<FileProbe | null>;
+  /** アイコンの大きさと ETag。取りに行かない参照は理由(iconTarget の data・outside・unsafe)を返す(詳細設計 §49.9)。 */
+  probeIcon(ref: string): Promise<FileProbe | IconRefSkip>;
+  /** そのアイコンの解いた URL と、最後に失敗した応答の状態と見出し(取得できなかったときのログ。詳細設計 §49.10)。 */
+  iconTrace?(ref: string): IconTrace;
+  /** インスタンスの URL(ログにホストまでを書く)。 */
+  readonly instanceUrl?: string;
   readIcon(ref: string, maxBytes: number): Promise<Uint8Array>;
   close(): void;
 }
@@ -166,6 +170,44 @@ export interface PinSource {
 export function isSafePath(path: string): boolean {
   const segments = path.split('/');
   return segments.every((s) => /^[A-Za-z0-9._-]+$/.test(s) && s !== '.' && s !== '..');
+}
+
+/** アイコンの要求の跡(取得できなかったときのログ。詳細設計 §49.10)。 */
+export interface IconTrace {
+  readonly url: string | null;
+  readonly status?: number;
+  readonly headers?: { readonly contentType: string | null; readonly contentLength: string | null; readonly location: string | null };
+}
+
+/** 取りに行かないアイコンの参照(data: の URL・インスタンスの外・形の読めない参照)。 */
+export type IconRefSkip = 'data' | 'outside' | 'unsafe';
+
+/** アイコンの参照の行き先(詳細設計 §49.9)。instance はインスタンスの URL の下のパス(クエリを含む。x_authorization は除く)、cdn は IVION のフロントエンドの CDN の URL。 */
+export type IconTarget = { readonly kind: 'instance'; readonly path: string } | { readonly kind: 'cdn'; readonly url: string } | { readonly kind: IconRefSkip };
+
+/**
+ * アイコンの参照を、インスタンスの URL + '/' を基準に解決して行き先を決める(スキームの無い参照の先頭の / を外すほかは poi-source.ts の resolveIconUrl と同じ解決)。
+ * data: は data、解決できない・パスの区間が isSafePath に外れるものは unsafe、インスタンスの URL の下でも CDN の下でもないものは outside。
+ */
+export function iconTarget(ref: string, baseUrl: string): IconTarget {
+  if (/^data:/i.test(ref.trimStart())) return { kind: 'data' };
+  const base = new URL(`${baseUrl.replace(/\/+$/, '')}/`);
+  // スキームの無い参照の先頭の / は外し、インスタンスの URL の下の相対パスとして読む(これまでの #iconPath と同じ。// で始まるものは別のホスト)。
+  const relative = !/^[a-z][a-z0-9+.-]*:/i.test(ref) && !ref.startsWith('//') ? ref.replace(/^\/+/, '') : ref;
+  let url: URL;
+  try {
+    url = new URL(relative, base);
+  } catch {
+    return { kind: 'unsafe' };
+  }
+  url.hash = '';
+  for (const k of [...url.searchParams.keys()].filter((k) => k.toLowerCase() === 'x_authorization')) url.searchParams.delete(k);
+  if (url.origin === base.origin && url.pathname.startsWith(base.pathname)) {
+    const path = url.pathname.slice(base.pathname.length);
+    return path !== '' && isSafePath(path) ? { kind: 'instance', path: `${path}${url.search}` } : { kind: 'unsafe' };
+  }
+  if (isIvionCdnUrl(url)) return isSafePath(url.pathname.replace(/^\//, '')) ? { kind: 'cdn', url: url.toString() } : { kind: 'unsafe' };
+  return { kind: 'outside' };
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -265,6 +307,8 @@ export class SiteSession implements PinSource {
   #headRefused = false;
   /** アイコンの HEAD が拒まれた(probeIcon は GET で大きさを得る)。 */
   #iconHeadRefused = false;
+  /** 参照 → 最後に失敗したアイコンの応答の状態と見出し(iconTrace)。 */
+  readonly #iconFailures = new Map<string, Required<Pick<IconTrace, 'status' | 'headers'>>>();
   #offline: OfflineStore | null;
   /** アイコンの表(解決後の URL ↔ 番号)。番号は振り足すだけで、pois:list を読み直しても同じ URL は同じ番号(詳細設計 §9.2.4)。 */
   readonly #iconIds = new Map<string, number>();
@@ -936,10 +980,12 @@ export class SiteSession implements PinSource {
   async #fetchIcon(url: string): Promise<PoiIcon> {
     const signal = this.#abort.signal;
     try {
-      const response = await this.#deps.client.authorizedFetchUrl(url, { signal });
-      // リダイレクトは追うが、最後の URL がインスタンスと別のオリジンなら本文を読まない。
-      const finalUrl = response.url === '' ? url : response.url;
-      if (new URL(finalUrl).origin !== new URL(this.#deps.client.baseUrl).origin) {
+      // IVION のフロントエンドの CDN(既定のアイコン)は認証なしで取る(詳細設計 §49.9)。他はインスタンスと同じオリジンの認証付き。
+      const cdn = isIvionCdnUrl(new URL(url));
+      const response = cdn ? await this.#deps.client.rawFetch(url, { signal }) : await this.#deps.client.authorizedFetchUrl(url, { signal });
+      // リダイレクトは追うが、最後の URL が要求と同じ側(インスタンスのオリジン・CDN)でなければ本文を読まない。
+      const finalUrl = new URL(response.url === '' ? url : response.url);
+      if (cdn ? !isIvionCdnUrl(finalUrl) : finalUrl.origin !== new URL(this.#deps.client.baseUrl).origin) {
         await response.body?.cancel().catch(() => undefined);
         throw new IvionError('invalid', { reason: 'icon' });
       }
@@ -1122,36 +1168,72 @@ export class SiteSession implements PinSource {
     return readBytesLimited(response, MAX_API_RESPONSE_BYTES, 'response');
   }
 
-  /** アイコンの参照をインスタンスの下のパスへ直す。他のオリジン・形の違う参照は null。 */
-  #iconPath(ref: string): string | null {
-    let path = ref;
-    if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
-      const base = this.#deps.client.baseUrl;
-      if (!ref.startsWith(`${base}/`)) return null;
-      path = ref.slice(base.length + 1);
+  /**
+   * アイコンの行き先への要求。インスタンスの下は認証付き、CDN は認証なし(rawFetch。X-Authorization は通信専用セッションも外す)で、
+   * CDN のリダイレクトの最後の URL が CDN の外なら本文を読まずに invalid(icon)(詳細設計 §49.9)。
+   */
+  async #iconFetch(target: Extract<IconTarget, { kind: 'instance' | 'cdn' }>, init: RequestInit): Promise<Response> {
+    if (target.kind === 'instance') return this.#deps.client.authorizedFetch(`/${target.path}`, { ...init, signal: this.#abort.signal });
+    const response = await this.#deps.client.rawFetch(target.url, { ...init, signal: this.#abort.signal });
+    const finalUrl = response.url === '' ? target.url : response.url;
+    if (!isIvionCdnUrl(new URL(finalUrl))) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new IvionError('invalid', { reason: 'icon' });
     }
-    path = path.replace(/^\/+/, '');
-    return isSafePath(path) ? path : null;
+    return response;
+  }
+
+  /** インスタンスの URL(PinSource.instanceUrl)。 */
+  get instanceUrl(): string {
+    return this.#deps.client.baseUrl;
+  }
+
+  /** そのアイコンの解いた URL(data:・読めない形は null)と、最後に失敗した応答(詳細設計 §49.10)。 */
+  iconTrace(ref: string): IconTrace {
+    const base = this.#deps.client.baseUrl.replace(/\/+$/, '');
+    const target = iconTarget(ref, base);
+    let url: string | null = null;
+    if (target.kind === 'instance') url = `${base}/${target.path}`;
+    else if (target.kind === 'cdn') url = target.url;
+    else if (target.kind === 'outside') {
+      try {
+        url = new URL(ref, `${base}/`).toString();
+      } catch {
+        url = null;
+      }
+    }
+    return { url, ...this.#iconFailures.get(ref) };
+  }
+
+  /** 失敗した応答の状態と見出しを控える。 */
+  #noteIconFailure(ref: string, response: Response): void {
+    const h = response.headers;
+    this.#iconFailures.set(ref, { status: response.status, headers: { contentType: h.get('content-type'), contentLength: h.get('content-length'), location: h.get('location') } });
   }
 
   /**
    * アイコンの大きさと ETag。`HEAD` が 403・405・501 か長さを返さなければ、`GET` の `Content-Length`(無ければ本文の長さ)と `ETag` を使う
    * (kke のアップロードしたアイコン `poi/image/…` は `HEAD` に 403、`GET` に 200 を返す。2026-11-06)。一度落ちたらそのセッションでは `HEAD` を試さない。
+   * 取りに行かない参照(data:・インスタンスの外・形の読めない参照。iconTarget)は要求を出さずにその理由を返す(詳細設計 §49.9)。
    */
-  async probeIcon(ref: string): Promise<FileProbe | null> {
+  async probeIcon(ref: string): Promise<FileProbe | IconRefSkip> {
     this.#checkOpen();
-    const path = this.#iconPath(ref);
-    if (path === null) return null;
+    const target = iconTarget(ref, this.#deps.client.baseUrl);
+    if (target.kind !== 'instance' && target.kind !== 'cdn') return target.kind;
     if (!this.#iconHeadRefused) {
-      const head = await this.#deps.client.authorizedFetch(`/${path}`, { method: 'HEAD', signal: this.#abort.signal });
+      const head = await this.#iconFetch(target, { method: 'HEAD' });
       await head.body?.cancel().catch(() => undefined);
       const length = Number(head.headers.get('content-length') ?? Number.NaN);
       if (head.ok && Number.isSafeInteger(length) && length >= 0) return { size: length, etag: responseEtag(head) };
-      if (!head.ok && !HEAD_REFUSED.includes(head.status)) throw statusError(head.status);
+      if (!head.ok && !HEAD_REFUSED.includes(head.status)) {
+        this.#noteIconFailure(ref, head);
+        throw statusError(head.status);
+      }
       this.#iconHeadRefused = true;
     }
-    const response = await this.#deps.client.authorizedFetch(`/${path}`, { signal: this.#abort.signal });
+    const response = await this.#iconFetch(target, {});
     if (!response.ok) {
+      this.#noteIconFailure(ref, response);
       await response.body?.cancel().catch(() => undefined);
       throw statusError(response.status);
     }
@@ -1167,9 +1249,9 @@ export class SiteSession implements PinSource {
 
   async readIcon(ref: string, maxBytes: number): Promise<Uint8Array> {
     this.#checkOpen();
-    const path = this.#iconPath(ref);
-    if (path === null) throw new IvionError('invalidArgument');
-    const response = await this.#deps.client.authorizedFetch(`/${path}`, { signal: this.#abort.signal });
+    const target = iconTarget(ref, this.#deps.client.baseUrl);
+    if (target.kind !== 'instance' && target.kind !== 'cdn') throw new IvionError('invalidArgument');
+    const response = await this.#iconFetch(target, {});
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
       throw statusError(response.status);

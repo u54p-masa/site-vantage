@@ -36,6 +36,7 @@ import {
 } from '../shared/bridge-api.ts';
 import { type CacheDeleteRequest, type CacheDeleteResult, type CacheDownloadRequest, type CacheKind, type CacheSiteUsage, type CacheView, isCacheKind, isPinHandle, isPinId, parseCacheDeleteRequest, parseCacheDownloadRequest } from '../shared/cache-api.ts';
 import { type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, MEASURE_LIMITS, parseMeasurement } from '../shared/measure.ts';
+import { stat } from 'node:fs/promises';
 import type { CacheService } from './cache/cache-service.ts';
 import { POI_CHANNELS, type PoiCreate, type PoiDeleteResult, type PoiGroupTree, type PoiUpdate, type PoiWriteResult, parsePoiCreates, parsePoiIds, parsePoiUpdates } from '../shared/poi-api.ts';
 import { isUnreachable, opensFromCache } from './offline.ts';
@@ -116,6 +117,7 @@ export interface IpcHandlers {
   cacheDeleteScope(request: CacheDeleteRequest): Promise<CacheDeleteResult>;
   cacheDownload(request: CacheDownloadRequest): Promise<string>;
   cacheRefresh(pinId: string): Promise<void>;
+  cacheOpenLog(pinId: string): Promise<void>;
   volumeList(handle: number): VolumeList;
   volumeLoad(handle: number, id: string): VolumeLoaded;
   volumeSave(handle: number, request: VolumeSaveRequest): VolumeSaved;
@@ -263,6 +265,8 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
     return handlers.cacheDownload(request);
   });
   handle(CHANNELS.cacheRefresh, (id) => handlers.cacheRefresh(pinId(id)));
+  // 取得できなかったときのログ(詳細設計 §49.10)。パスはメインが PIN の台帳から引き、レンダラは PIN の ID だけを渡す。
+  handle(CHANNELS.cacheOpenLog, (id) => handlers.cacheOpenLog(pinId(id)));
   // 体積の記録(詳細設計 §11.10)。ID はメインが発番した記録の ID で、パスはメインが決める。
   const recordId = (v: unknown): string => {
     if (!isNonEmptyString(v) || v.length > 64) throw badArgument();
@@ -380,6 +384,9 @@ export function registerModel3dIpc(
   handle(APP_CLOSE_CHANNELS.close, () => appClose());
 }
 
+/** 普通のファイルとしてあるか(ログを開く前の確かめ)。 */
+const fileExists = async (path: string): Promise<boolean> => (await stat(path).catch(() => null))?.isFile() === true;
+
 export interface BackendDeps {
   readonly settings: SettingsStore;
   readonly instances: InstanceStore;
@@ -390,6 +397,9 @@ export interface BackendDeps {
   readonly fetch: FetchFn;
   readonly resolveHost: ResolveHost;
   readonly openExternal: (url: string) => void | Promise<void>;
+  /** shell.openPath(成功なら空の文字列)と shell.showItemInFolder。無ければログを開けない(詳細設計 §49.10)。 */
+  readonly openPath?: (path: string) => Promise<string>;
+  readonly showItemInFolder?: (path: string) => void;
   readonly osLanguage: 'ja' | 'en';
   readonly send: (event: { readonly instanceId: string } & AuthView) => void;
   /** キャッシュと PIN(詳細設計 §8)。 */
@@ -933,6 +943,17 @@ export class Backend implements IpcHandlers, SiteScopes {
 
   cacheRefresh(pinId: string): Promise<void> {
     return this.#deps.cache.refresh(pinId);
+  }
+
+  /** ログを既定のアプリで開き、開けなければフォルダでファイルを選んで見せる。ファイルが無ければ notFound。 */
+  async cacheOpenLog(pinId: string): Promise<void> {
+    const path = this.#deps.cache.skipLogPath(pinId);
+    if (!(await fileExists(path))) throw new IvionError('notFound');
+    const failed = (await this.#deps.openPath?.(path)) ?? 'unavailable';
+    if (failed !== '') {
+      if (this.#deps.showItemInFolder === undefined) throw new IvionError('unsupported');
+      this.#deps.showItemInFolder(path);
+    }
   }
 
   cacheCancelPin(pinId: string): Promise<void> {

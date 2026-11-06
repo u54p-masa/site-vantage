@@ -158,6 +158,8 @@ async function start(): Promise<void> {
   const probe = tools;
   const cache = new CacheService({
     dir: join(userData, 'cache'),
+    // 取得できなかったときの詳細なログ(詳細設計 §49.10)。
+    logDir: join(userData, 'logs', 'download'),
     settings,
     ...(testOptions?.cacheGbBytes == null ? {} : { gbBytes: testOptions.cacheGbBytes }),
     send: (view) => {
@@ -394,6 +396,9 @@ async function start(): Promise<void> {
     fetch: (url, init) => ivionSession.fetch(url, init),
     resolveHost: async (host) => (await ivionSession.resolveHost(host)).endpoints.map((e) => e.address),
     openExternal: testOptions !== null ? (url) => void opened.push(url) : (url) => shell.openExternal(url),
+    // 試験では OS のアプリを開かず、開こうとしたことだけを記録に残す(詳細設計 §49.10)。
+    openPath: testOptions !== null ? async () => (probe?.log.event('cache:open-log', { opened: 'file' }), '') : (path) => shell.openPath(path),
+    showItemInFolder: testOptions !== null ? () => void probe?.log.event('cache:open-log', { opened: 'folder' }) : (path) => shell.showItemInFolder(path),
     osLanguage: (app.getPreferredSystemLanguages()[0] ?? '').toLowerCase().startsWith('ja') ? 'ja' : 'en',
     send: (event) => {
       probe?.log.event(CHANNELS.authChanged, event);

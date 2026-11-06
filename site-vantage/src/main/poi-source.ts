@@ -2,6 +2,7 @@
 import type { LocalizedText, PoiIconMime } from '../shared/bridge-api.ts';
 import type { PoiCreate, PoiGroupNode, PoiUpdate } from '../shared/poi-api.ts';
 import type { Vec3 } from '../shared/node-box.ts';
+import { isIvionCdnUrl } from './address-policy.ts';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
@@ -14,6 +15,7 @@ export function parseLocalized(v: unknown): LocalizedText {
 
 /**
  * アイコンの参照をインスタンスの URL を基準に解決する。空・文字列でない・インスタンスと別のオリジン(data: を含む)は null。
+ * ただし IVION のフロントエンドの CDN(既定のアイコンの置き場。isIvionCdnUrl)は通す(詳細設計 §49.9)。
  * クエリの x_authorization は大小文字を問わず外す(他人のトークンや期限切れでありうるので送らない)。
  */
 export function resolveIconUrl(ref: unknown, instanceUrl: string): string | null {
@@ -24,7 +26,7 @@ export function resolveIconUrl(ref: unknown, instanceUrl: string): string | null
   } catch {
     return null;
   }
-  if (url.origin !== new URL(instanceUrl).origin) return null;
+  if (url.origin !== new URL(instanceUrl).origin && !isIvionCdnUrl(url)) return null;
   const secrets = [...url.searchParams.keys()].filter((k) => k.toLowerCase() === 'x_authorization');
   for (const k of secrets) url.searchParams.delete(k);
   return url.toString();

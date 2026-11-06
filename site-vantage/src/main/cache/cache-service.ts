@@ -12,6 +12,7 @@ import { type CacheFs, type CacheStats, DiskCache, nodeCacheFs } from './disk-ca
 import { limitCovers, raisedLimit } from './eviction.ts';
 import { LEDGER_BROKEN_FILE, LEDGER_FILE, type PinRecord, acceptsOperation, cancelledState, markFileMissing, newPin, parseLedger, recoverPinStates, serializeLedger } from './pin-ledger.ts';
 import { type PinJobContext, type PinJobMode, runPinJob } from './pin-job.ts';
+import { type SkipLogFs, type SkipLogInput, writeSkipLog } from './skip-log.ts';
 import type { ViewerDiskStore, ViewerPinStore } from '../viewer/viewer-service.ts';
 
 /** 自動の確認を列へ足すまでの待ち(詳細設計 §8.6.3)。 */
@@ -41,6 +42,9 @@ export interface CacheServiceDeps {
   readonly gbBytes?: number;
   /** 試験は偽の仕事を渡す。 */
   readonly runJob?: (ctx: PinJobContext) => Promise<void>;
+  /** 取得できなかったときの詳細なログの置き場(<userData>/logs/download。無ければ書かない。詳細設計 §49.10)。 */
+  readonly logDir?: string;
+  readonly logFs?: SkipLogFs;
 }
 
 interface QueuedJob {
@@ -226,6 +230,8 @@ export class CacheService {
       estimateBytes: { ...p.estimateBytes },
       checkedAt: p.checkedAt,
       skipped: p.skipped,
+      skippedItems: p.skippedItems.map((i) => ({ ...i })),
+      hasSkipLog: p.skipLog !== null,
       reason: p.reason,
       shortage: p.shortage,
       diff: p.diff,
@@ -304,6 +310,13 @@ export class CacheService {
 
   pin(id: string): PinRecord | undefined {
     return this.#pins.find((p) => p.id === id);
+  }
+
+  /** PIN の最後の取得の詳細なログのパス。PIN もログも無ければ notFound(詳細設計 §49.10)。 */
+  skipLogPath(id: string): string {
+    const path = this.pin(id)?.skipLog ?? null;
+    if (path === null) throw new IvionError('notFound');
+    return path;
   }
 
   get pins(): readonly PinRecord[] {
@@ -741,6 +754,7 @@ export class CacheService {
         now: this.#now,
         gbBytes: this.#gbBytes,
         changed: () => this.#pinChanged(),
+        ...(this.#deps.logDir === undefined ? {} : { writeLog: (input: SkipLogInput) => writeSkipLog(this.#deps.logDir as string, pin.instanceId, input, this.#deps.logFs) }),
       });
     } catch (error) {
       // 取り消し: 終わりの状態は取り消した側が置いた。

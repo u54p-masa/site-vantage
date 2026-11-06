@@ -80,3 +80,14 @@ export async function checkSignedUrl(raw: string, instanceUrl: string, resolveHo
   if (addresses.some((a) => isBlockedIp(a) !== false)) throw reject();
   return url;
 }
+
+/**
+ * IVION のフロントエンドの CDN(詳細設計 §49.9)。IVION 12 のフロントエンドは版ごとにここから配られ、POI の種類の既定のアイコンの置き場にもなる
+ * (kke の IVION 12.1.6 は `https://frontend.iv-cdn.navvis.com/12.1.6/…`。2026-11-06)。認証なしの読み取り専用の GET・HEAD だけを通し、X-Authorization を渡さない。
+ */
+export const IVION_CDN_ORIGIN = 'https://frontend.iv-cdn.navvis.com';
+
+/** IVION のフロントエンドの CDN の下の URL か(https・既定のポート・利用者情報なし・ホストの完全一致)。 */
+export function isIvionCdnUrl(url: URL): boolean {
+  return url.origin === IVION_CDN_ORIGIN && url.username === '' && url.password === '';
+}

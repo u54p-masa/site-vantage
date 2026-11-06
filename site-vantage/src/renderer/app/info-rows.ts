@@ -1,6 +1,6 @@
 // 左パネルの情報のサブパネルの行(機能設計 §57.4、詳細設計 §57.4)。Angular に依存しない。
 import type { AuthView, InstanceView, SiteView } from '../../shared/bridge-api.ts';
-import type { PinView } from '../../shared/cache-api.ts';
+import type { PinSkippedItem, PinView } from '../../shared/cache-api.ts';
 
 /** サブパネルの 1 行(項目名と値)。 */
 export interface InfoRow {
@@ -8,6 +8,8 @@ export interface InfoRow {
   readonly key: string;
   readonly label: string;
   readonly value: string;
+  /** 値のツールチップ(無ければ出さない)。 */
+  readonly title?: string;
 }
 
 export type Translate = (key: string, params?: Readonly<Record<string, unknown>>) => string;
@@ -45,7 +47,7 @@ export type SizeFormat = (bytes: number) => string | null;
 
 /** サイトのキャッシュの状況(詳細設計 §57.11)。pin は接続しているインスタンスのそのサイトの PIN(無ければ null)。 */
 export interface SiteCacheInfo {
-  readonly pin: Pick<PinView, 'state' | 'estimateBytes' | 'progress' | 'skipped' | 'checkedAt'> | null;
+  readonly pin: Pick<PinView, 'state' | 'estimateBytes' | 'progress' | 'skipped' | 'skippedItems' | 'checkedAt'> | null;
   /** 取得の割合(donePercent。PIN が無ければ 0)。 */
   readonly percent: number;
   /** そのサイトのキャッシュ全体の大きさ。 */
@@ -71,6 +73,23 @@ export function siteCacheValue(usedBytes: number, pinnedBytes: number, t: Transl
   return t('siteInfo.cacheSplit', { total, pinned: size(pinnedBytes) ?? '0 MB', other: size(other) ?? '0 MB' });
 }
 
+/** 飛ばした資源 1 件の文言「<種類> <参照>: <理由>」(機能設計 §49.13)。 */
+export const skippedItemText = (t: Translate, item: PinSkippedItem): string => t('cache.skip.item', { kind: t(`cache.skip.kind.${item.kind}`), ref: item.ref, reason: t(`cache.skip.reason.${item.reason}`) });
+
+/** 飛ばした資源の一覧(1 件 1 行)。残した件数より多く飛ばしていれば「ほか n 件」を末尾に足す。飛ばしていなければ空(機能設計 §49.13)。 */
+export function skippedListText(t: Translate, pin: Pick<PinView, 'skipped' | 'skippedItems'>): string {
+  const lines = pin.skippedItems.map((i) => skippedItemText(t, i));
+  const rest = pin.skipped - pin.skippedItems.length;
+  if (rest > 0 && lines.length > 0) lines.push(t('cache.skip.more', { count: rest }));
+  return lines.join('\n');
+}
+
+/** サイトの行のツールチップの「取得できず n 件。最初: …」(残した資源が無ければ null。機能設計 §49.13)。 */
+export function skippedFirstText(t: Translate, pin: Pick<PinView, 'skipped' | 'skippedItems'>): string | null {
+  const first = pin.skippedItems[0];
+  return pin.skipped > 0 && first !== undefined ? t('cache.skip.first', { count: pin.skipped, item: skippedItemText(t, first) }) : null;
+}
+
 /** サイトの情報のキャッシュの行(機能設計 §57.8、詳細設計 §57.11)。 */
 export function siteCacheRows(info: SiteCacheInfo, t: Translate, size: SizeFormat): readonly InfoRow[] {
   const { pin } = info;
@@ -83,7 +102,11 @@ export function siteCacheRows(info: SiteCacheInfo, t: Translate, size: SizeForma
       const finished = pin.state === 'done' || pin.state === 'diff';
       rows.push({ key: 'downloadSize', label: t('siteInfo.downloadSize'), value: finished ? sz(estimate) : t('siteInfo.downloadProgress', { done: sz(pin.progress.doneBytes), total: sz(estimate) }) });
     }
-    if (pin.skipped > 0) rows.push({ key: 'skipped', label: t('siteInfo.skipped'), value: t('siteInfo.skippedValue', { count: pin.skipped }) });
+    if (pin.skipped > 0) {
+      // 何を・なぜ飛ばしたかはツールチップに 1 件 1 行で出す(機能設計 §57.8)。
+      const list = skippedListText(t, pin);
+      rows.push({ key: 'skipped', label: t('siteInfo.skipped'), value: t('siteInfo.skippedValue', { count: pin.skipped }), ...(list === '' ? {} : { title: list }) });
+    }
     if (pin.checkedAt !== null) rows.push({ key: 'checkedAt', label: t('siteInfo.checkedAt'), value: formatDateTime(pin.checkedAt) });
   }
   rows.push({ key: 'cache', label: t('siteInfo.cache'), value: siteCacheValue(info.usedBytes, info.pinnedBytes, t, size) ?? t('siteInfo.cacheNone') });

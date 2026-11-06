@@ -61,6 +61,7 @@ export const CHANNELS = {
   cacheDeleteScope: 'cache:delete-scope',
   cacheDownload: 'cache:download',
   cacheRefresh: 'cache:refresh',
+  cacheOpenLog: 'cache:open-log',
   cacheChanged: 'cache:changed',
   connectivityChanged: 'connectivity:changed',
 } as const;
@@ -789,6 +790,8 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   cacheDownload(request: CacheDownloadRequest): Promise<Result<string>>;
   /** 差分を確認し、差分があれば続けて取り直す(詳細設計 §49.3)。 */
   cacheRefresh(pinId: string): Promise<Result<void>>;
+  /** 取得できなかったときの詳細なログを既定のアプリで開く(開けなければフォルダを開く。ログが無ければ notFound。詳細設計 §49.10)。 */
+  cacheOpenLog(pinId: string): Promise<Result<void>>;
   /** 戻りの関数で解除する。 */
   onCacheChanged(listener: (view: CacheView) => void): () => void;
   /** 戻りの関数で解除する。 */
