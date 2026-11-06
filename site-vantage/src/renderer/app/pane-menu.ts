@@ -38,11 +38,11 @@ import { I18nService } from '../services/i18n.service.ts';
   `,
   styles: `
     :host { position: absolute; top: 8px; left: 8px; z-index: 2; }
-    :host(.in-head) { top: 2px; left: 6px; }
-    .menu-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; color: var(--app-fg); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; opacity: 0.85; }
+    /* 3D ビューの上部の道具のアイコンボタン(.btn.icon-btn)と同じ寸法(2026-11-07 ユーザー指示。それまでは 24 px 角・絵柄 16 px)。 */
+    .menu-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 30px; padding: 0; color: var(--app-fg); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; opacity: 0.85; }
     .menu-btn:hover, .menu-btn.on { opacity: 1; border-color: var(--accent); }
-    .menu-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
-    .menu { position: absolute; top: 28px; left: 0; min-width: 190px; padding: 4px 0; z-index: var(--z-menu); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
+    .menu-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+    .menu { position: absolute; top: 34px; left: 0; min-width: 190px; padding: 4px 0; z-index: var(--z-menu); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
     .menu button { display: block; width: 100%; padding: 4px 12px; font-size: 12px; color: var(--app-fg); text-align: left; white-space: nowrap; background: none; border: none; cursor: pointer; }
     .menu button:hover:not([aria-disabled='true']) { background: var(--hover-bg); }
     .menu button[aria-disabled='true'] { opacity: 0.6; cursor: default; }

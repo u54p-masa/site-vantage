@@ -431,10 +431,10 @@ interface MenuState {
           <sv-pane-menu [slot]="slot" [layout]="layout()" (changed)="saveLayout($event)" />
         } @else if (p.kind === 'map') {
           <sv-floor-map class="in-pane" [host]="floorHost" />
-          <sv-pane-menu class="in-head" [slot]="slot" [layout]="layout()" (changed)="saveLayout($event)" />
-          <!-- 閉じるボタン(分割の解除。機能設計 §58.4)。2D マップは見出しの行の右端。 -->
+          <sv-pane-menu [slot]="slot" [layout]="layout()" (changed)="saveLayout($event)" />
+          <!-- 閉じるボタン(分割の解除。機能設計 §58.4)。2D マップは上に重ねる帯の右端(3D と同じ位置・見た目)。 -->
           @if (isClosable(slot)) {
-          <button type="button" class="pane-close" [attr.data-testid]="'pane-close-' + slot" [title]="i18n.t('layout.closePane')" [attr.aria-label]="i18n.t('layout.closePane')" (click)="closePane(slot)">
+          <button type="button" class="btn icon-btn pane-close" [attr.data-testid]="'pane-close-' + slot" [title]="i18n.t('layout.closePane')" [attr.aria-label]="i18n.t('layout.closePane')" (click)="closePane(slot)">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </button>
           }
@@ -456,9 +456,8 @@ interface MenuState {
     .pane { position: relative; display: flex; flex-direction: column; flex: none; min-width: 0; min-height: 0; overflow: hidden; background: var(--app-bg); }
     .pane.fill { flex: 1; }
     .pane > sv-floor-map, .pane > sv-pane-3d { flex: 1; min-height: 0; }
-    .pane-close { position: absolute; top: 3px; right: 6px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; color: var(--app-fg); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; opacity: 0.85; }
-    .pane-close:hover { opacity: 1; border-color: var(--accent); }
-    .pane-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+    .pane-close { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+    .pane-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
     .pane-guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 13px; color: var(--muted); text-align: center; }
     .hsplit { flex: none; height: 5px; cursor: row-resize; touch-action: none; background: var(--border); }
     .vsplit { flex: none; width: 5px; cursor: col-resize; touch-action: none; background: var(--border); }

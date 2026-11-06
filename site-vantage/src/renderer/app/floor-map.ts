@@ -144,7 +144,6 @@ const floorLabel = (floors: readonly FloorView[], f: FloorView): string => {
   template: `
     <div class="floor-map" data-testid="floor-map" [class.closed]="!map.open()" [attr.data-floor]="map.shownFloor()" [attr.data-auto]="map.choice() === 'auto'">
       <div class="head">
-        <span class="title">{{ i18n.t('floorMap.title') }}</span>
         @if (map.open() && map.floors().length > 0) {
           <select class="floor" data-testid="floor-map-floor" [attr.aria-label]="i18n.t('floorMap.floor')" (change)="choose($event)">
             <option value="auto" [selected]="map.choice() === 'auto'">{{ autoLabel() }}</option>
@@ -190,25 +189,22 @@ const floorLabel = (floors: readonly FloorView[], f: FloorView): string => {
   `,
   styles: `
     :host { display: block; min-height: 0; overflow: hidden; }
-    /* 中央パネルのペインに置くときは、見出しの行の左にペインのメニューの場所を空ける(詳細設計 §58.11)。 */
     :host(.in-pane) { height: 100%; }
-    :host(.in-pane) .head { padding-left: 38px; }
-    :host(.in-pane) .floor-map { border-top: none; }
-    .floor-map { display: flex; flex-direction: column; height: 100%; background: var(--surface); border-top: 1px solid var(--border); }
-    .head { flex: none; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 6px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--app-fg); background: var(--panel-bg); }
-    .closed .head { border-bottom: none; }
-    .title { font-weight: 600; color: var(--muted); }
-    .spacer { flex: 1; }
-    .floor { max-width: 180px; font-size: 12px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 3px; }
-    .legend { display: flex; gap: 8px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+    .floor-map { position: relative; height: 100%; background: var(--surface); }
+    /* 上の帯は 3D ビューの上部の道具と同じく地図の上に重ねる(詳細設計 §58.11。2026-11-07 ユーザー指示)。左はペインのメニューの右(40 px)、右端 8 px。隙間のクリックは地図へ通す。 */
+    .head { position: absolute; top: 8px; left: 40px; right: 8px; z-index: 1; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--app-fg); pointer-events: none; }
+    .head > * { pointer-events: auto; }
+    .spacer { flex: 1; pointer-events: none; }
+    .floor { max-width: 180px; height: 30px; padding: 0 8px; font-size: 12px; color: var(--app-fg); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+    .legend { display: flex; align-items: center; gap: 8px; height: 30px; box-sizing: border-box; padding: 0 8px; color: var(--muted); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; white-space: nowrap; overflow: hidden; }
     .chip { display: inline-flex; align-items: center; gap: 3px; }
     .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgb(51, 51, 51); }
     .icon { width: 22px; height: 20px; padding: 0; font-size: 13px; line-height: 1; color: var(--app-fg); background: none; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
     .icon:hover { background: var(--hover-bg); border-color: var(--border); }
-    .body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+    .body { position: absolute; inset: 0; overflow: hidden; }
     canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: default; }
     .poi-label { position: absolute; transform: translateY(-50%); max-width: 320px; height: 32px; box-sizing: border-box; display: flex; align-items: center; padding: 0 8px; font-size: 12px; color: #ffffff; background: rgba(32, 33, 36, 0.82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-    .reason { box-sizing: border-box; padding: 8px 10px; font-size: 12px; color: var(--state-warning-text); }
+    .reason { box-sizing: border-box; padding: 46px 10px 8px; font-size: 12px; color: var(--state-warning-text); }
   `,
 })
 export class FloorMap implements OnDestroy {

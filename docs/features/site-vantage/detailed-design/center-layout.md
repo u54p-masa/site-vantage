@@ -91,7 +91,7 @@ export interface CenterLayout { readonly split: boolean; readonly ratio: number;
 ### 58.6. `PaneMenu`(`pane-menu.ts`)
 
 - 入力: `slot: PaneSlot`、`layout: CenterLayout`。出力: `changed: CenterLayout`(新しいレイアウト)。
-- ボタン `pane-menu-<位置>`(三本線の SVG、title と aria-label は `layout.menu` に種類の名前を添える)。押すとメニュー(`role="menu"`)を開き、項目(`role="menuitemradio"` / `menuitem`)は機能設計 §58.4 の順と testid。プライマリビューの種類の項目は `aria-disabled="true"`。
+- ボタン `pane-menu-<位置>`(三本線の SVG、title と aria-label は `layout.menu` に種類の名前を添える)。`.menu-btn` は 32 × 30 px、SVG 18 px・stroke 1.4(3D の `.btn.icon-btn` と同じ寸法)。ホストは `top: 8px; left: 8px`(2D マップも同じ。見出しの行に置く `in-head` の変種は 2026-11-07 に除いた)。メニューは `top: 34px`。押すとメニュー(`role="menu"`)を開き、項目(`role="menuitemradio"` / `menuitem`)は機能設計 §58.4 の順と testid。プライマリビューの種類の項目は `aria-disabled="true"`。
 - 項目を押したら center-layout.ts の操作の結果を `changed` へ出して閉じる。外のクリック(`document:pointerdown` で自分の外)と Escape で閉じる。
 
 ### 58.7. 副ペインのパス(`view-engine.ts`・`cloud-edl.ts`)
@@ -154,7 +154,7 @@ export interface SubView {
 
 ### 58.11. `FloorMap`
 
-- 見出しの行の閉じる・開くのボタンを除く。`:host(.in-pane) .head` の左の余白を 32 px にする(ペインのメニューの置き場)。
+- 見出しの行の閉じる・開くのボタンを除く。`.head` は canvas の上に重ねる帯(`position: absolute; top: 8px; left: 40px; right: 8px`、`pointer-events: none`、子は `auto`)で、`.floor`(高さ 30 px、`.btn` と同じ地・枠)と `.legend`(`.spacer` の右、高さ 30 px のチップ)を置く。題は出さない。`.body` は `inset: 0`(`.reason` は帯の下から)。2D マップの閉じるボタン `pane-close-<位置>` は `viewport.ts` の `.btn.icon-btn.pane-close`(`top: 8px; right: 8px`、SVG 18 px)。
 - `FloorMapService.open` は Viewport の写し(§58.5)だけが替える。`saveOpen`(`panels.map.open` の保存)は呼ばれなくなる。
 
 ### 58.12. 試験の口と試験の設定の種
