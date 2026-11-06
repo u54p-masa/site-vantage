@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 配布物の exe が展開している間に出す画像(splash.bmp)を、3D 表示に出しているアプリのロゴにする
 feature: site-vantage
 target: site-vantage/(scripts/package/make_splash.py と splash.bmp、launcher の単体試験)
-status: doing
+status: done
 created: 2026-11-06
 issue: "2026-11-06 のユーザー指示「起動時のスプラッシュの絵をいま 3D ビューに出してる SiteVantage のロゴにして」"
 interactive: false
@@ -36,7 +36,7 @@ Windows の配布物の exe は初回と更新のときに自己展開し、そ�
 - [x] 1. 機能設計 §1.5・§2.5 と詳細設計 §1.6(`make_splash.py` の行)の改め
 - [x] 2. 単体試験仕様 `test-unit/scripts.yml` の `splash.bmp` のケース(UT-340 を新設。これまで ID の無かった BMP の確かめを含めた)
 - [x] 3. `make_splash.py` の作り替えと `splash.bmp` の作り直し → 単体試験
-- [ ] 4. 配布物を作り直して起動を確かめる(Windows の実機の確認はユーザー)
+- [x] 4. 配布物を作り直して起動を確かめる(Windows の実機の確認はユーザー)
 
 ## 4. 記録
 
