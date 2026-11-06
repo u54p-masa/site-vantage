@@ -218,3 +218,46 @@ describe('UT-867 CropService の地図の口は動かす間 mapLive を立てて
     expect(n.settingsUpdate).not.toHaveBeenCalled();
   });
 });
+
+describe('UT-881 CropService の編集の入切はクロップ中だけ効き、保存せず、入れた時とサイトの組が変わった時に入りへ戻る', () => {
+  it('a. クロップしていない間は入切できない', () => {
+    const h = harness();
+    h.crop.follow({ instanceId: 'A', siteId: 2 });
+    expect(h.crop.canEdit()).toBe(false);
+    h.crop.setEdit(false);
+    expect(h.crop.edit()).toBe(true);
+  });
+  it('b. クロップ中は切れて箱を変えず保存しない c. リセットでは戻さない d. 切って入れ直すと入り', async () => {
+    const h = harness();
+    h.crop.follow({ instanceId: 'A', siteId: 2 });
+    h.crop.enable();
+    await flush();
+    const box = h.crop.box();
+    h.crop.setEdit(false);
+    await flush();
+    expect(h.crop.edit()).toBe(false);
+    expect(h.crop.canEdit()).toBe(true);
+    expect(h.crop.box()).toBe(box);
+    expect(h.settingsUpdate).toHaveBeenCalledTimes(1);
+    h.crop.reset();
+    expect(h.crop.edit()).toBe(false);
+    h.crop.disable();
+    h.crop.enable();
+    expect(h.crop.edit()).toBe(true);
+  });
+  it('e. サイトの組が変わると入りへ戻る', () => {
+    const h = harness();
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    h.crop.setEdit(false);
+    expect(h.crop.edit()).toBe(false);
+    h.crop.follow({ instanceId: 'A', siteId: 2 });
+    expect(h.crop.edit()).toBe(true);
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    expect(h.crop.active()).toBe(true);
+    h.crop.setEdit(false);
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    expect(h.crop.edit()).toBe(false);
+    h.crop.follow({ instanceId: 'B', siteId: 1 });
+    expect(h.crop.edit()).toBe(true);
+  });
+});

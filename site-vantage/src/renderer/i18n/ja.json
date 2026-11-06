@@ -158,6 +158,8 @@
     "floorsFailed": "階の情報を読めません。",
     "cropTitle": "点群を箱で切り取って表示する",
     "cropResetTitle": "箱をサイトの範囲に戻す",
+    "cropEdit": "箱の編集",
+    "cropEditTitle": "箱の枠と取っ手を出して箱を変形する",
     "pointColor": "点の色",
     "pointColorRgb": "カラー",
     "pointColorDataset": "データセットの色",

@@ -1,0 +1,63 @@
+// 箱の編集の入切の原文と辞書(詳細設計 §10.13。単体試験仕様 test-unit/crop-view.yml の UT-882、test-unit/map-crop.yml の UT-869)。
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = join(process.cwd(), 'src', 'renderer');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+
+describe('UT-882 断面の区画にクロップの編集のスイッチを置き、Viewport が編集の状態を CropController へ渡し、辞書に文言がある', () => {
+  it('1. スイッチはクロップのスイッチとリセットの間にあり、CropService の edit・canEdit を引く', () => {
+    const panel = read('app/clip-panel.ts');
+    const toggle = /<input[^>]*data-testid="crop-toggle"[^>]*\/>/.exec(panel)![0];
+    const edit = /<input[^>]*data-testid="crop-edit"[^>]*\/>/.exec(panel)![0];
+    const reset = /<button[^>]*data-testid="crop-reset"[^>]*>/.exec(panel)![0];
+    expect(panel.indexOf(edit)).toBeGreaterThan(panel.indexOf(toggle));
+    expect(panel.indexOf(reset)).toBeGreaterThan(panel.indexOf(edit));
+    expect(edit).toContain('role="switch"');
+    expect(edit).toContain('[checked]="crop.edit()"');
+    expect(edit).toContain('[disabled]="!crop.canEdit()"');
+    expect(edit).toContain(`[title]="i18n.t('settings.cropEditTitle')"`);
+    expect(edit).toContain(`[attr.aria-label]="i18n.t('settings.cropEditTitle')"`);
+    expect(panel).toContain("{{ i18n.t('settings.cropEdit') }}");
+    expect(panel).toContain('this.crop.setEdit(input.checked);');
+  });
+  it('2. viewport の effect が edit() を読んで setEditable へ渡す', () => {
+    const vp = read('app/viewport.ts');
+    expect(vp).toMatch(/const edit = this\.#crop\.edit\(\);\s*untracked\(\(\) => c\?\.crop\.setEditable\(edit\)\);/);
+  });
+  it('3. 辞書', () => {
+    for (const lang of ['ja', 'en']) {
+      const settings = (JSON.parse(read(`i18n/${lang}.json`)) as { settings: Record<string, unknown> }).settings;
+      for (const k of ['cropEdit', 'cropEditTitle']) {
+        expect(typeof settings[k], `${lang} ${k}`).toBe('string');
+        expect((settings[k] as string).length, `${lang} ${k}`).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+describe('UT-869 2D フロアマップは箱の編集が切れている間、箱の線と塗りだけを描き、取っ手を描かず、取っ手と内側の当たりを取らない', () => {
+  const src = read('app/floor-map.ts');
+  it('1. 描く effect が edit() を追う', () => {
+    expect(src).toMatch(/this\.#crop\.box\(\);\s*this\.#crop\.edit\(\);/);
+  });
+  it('2. 取っ手は編集のときだけ描き、口の handles は切ると空で corners は残す', () => {
+    expect(src).toContain('const cropEdit = this.#crop.edit();');
+    expect(src).toContain('if (cropLayout !== null && cropEdit) drawCropHandles(ctx, cropLayout, cropHover);');
+    expect(src).toContain('corners: cropLayout.corners.map(([x, y]) => [x, y] as const), handles: cropEdit ? cropLayout.handles.map((h) => ({ id: h.id, x: h.x, y: h.y })) : []');
+    // 箱の線と塗りは編集の入切に依らず描く。
+    const fill = src.indexOf('ctx.globalAlpha = MAP_CROP_FILL_OPACITY;');
+    expect(fill).toBeGreaterThan(-1);
+    expect(src.slice(src.lastIndexOf('if (cropLayout !== null) {', fill), fill)).not.toContain('cropEdit');
+  });
+  it('3. 当たりは編集を切ると null', () => {
+    expect(src).toContain("return layout === null || this.#crop.box() === null || !this.#crop.edit() ? null : pickMapCrop(layout, x, y);");
+  });
+  it('4. ドラッグの途中で切ると押した時の箱へ戻す', () => {
+    const move = src.slice(src.indexOf('#moveCrop(d: CropDrag'), src.indexOf('#cancelCropDrag(): void'));
+    expect(move).toMatch(/if \(!this\.#crop\.edit\(\)\) \{\s*this\.#cancelCropDrag\(\);/);
+    const up = src.slice(src.indexOf('protected up(e: PointerEvent)'));
+    expect(up).toMatch(/if \(d !== null && !this\.#crop\.edit\(\)\) \{\s*this\.#cancelCropDrag\(\);/);
+  });
+});

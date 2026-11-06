@@ -1,4 +1,4 @@
-// 右パネルの「断面」の区画(機能設計 §9.3・§11.5・§21.11、詳細設計 §22.9)。クロップの入切と箱のリセット、階の切り取り(階とスライダー)。
+// 右パネルの「断面」の区画(機能設計 §9.3・§9.12・§11.5・§21.11、詳細設計 §22.9)。クロップの入切・箱の編集の入切と箱のリセット、階の切り取り(階とスライダー)。
 // 2026-11-05 に「表示の設定」の区画(settings-panel.ts)から分けた。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { CropService } from '../services/crop.service.ts';
@@ -16,6 +16,14 @@ import { ceilingToSlider, floorOptions, matchFloor, sliderSteps, sliderToCeiling
         <span class="name">{{ i18n.t('settings.crop') }}</span>
         <span class="switch">
           <input type="checkbox" role="switch" data-testid="crop-toggle" [title]="i18n.t('settings.cropTitle')" [attr.aria-label]="i18n.t('settings.cropTitle')" [checked]="crop.active()" [disabled]="!crop.canToggle()" (change)="onCrop($event)" />
+          <span class="track" aria-hidden="true"></span>
+        </span>
+      </label>
+      <!-- 箱の編集の入切(機能設計 §9.12)。クロップ中だけ押せる。 -->
+      <label class="field">
+        <span class="name">{{ i18n.t('settings.cropEdit') }}</span>
+        <span class="switch">
+          <input type="checkbox" role="switch" data-testid="crop-edit" [title]="i18n.t('settings.cropEditTitle')" [attr.aria-label]="i18n.t('settings.cropEditTitle')" [checked]="crop.edit()" [disabled]="!crop.canEdit()" (change)="onCropEdit($event)" />
           <span class="track" aria-hidden="true"></span>
         </span>
       </label>
@@ -127,5 +135,11 @@ export class ClipPanel {
     this.crop.setEnabled(input.checked);
     // 入れられなかったとき(サイトの箱が無い)はスイッチを状態へ戻す。
     input.checked = this.crop.active();
+  }
+
+  protected onCropEdit(e: Event): void {
+    const input = e.target as HTMLInputElement;
+    this.crop.setEdit(input.checked);
+    input.checked = this.crop.edit();
   }
 }

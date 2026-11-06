@@ -267,3 +267,74 @@ describe('UT-868 地図のドラッグの途中で届いた箱は間引いて選
     expect([h.setCrop.mock.calls.length, later.mock.calls.length, now.mock.calls.length]).toEqual([calls, 1, 1]);
   });
 });
+
+describe('UT-880 CropController の編集を切ると取っ手と層を出さず押下とホバーを取らず、箱は CloudView に当てたまま、入れると戻る', () => {
+  /** 画面に出ている角の四角の 1 つの位置。 */
+  const cornerAt = (h: ReturnType<typeof harness>): [number, number] => {
+    const p = h.c.handles().find((x) => x.handle.kind === 'corner' && x.point !== undefined)!;
+    return [p.point!.px[0], p.point!.px[1]];
+  };
+  it('a. 既定は真 b. 切ると取っ手・層・押下・ホバー・カーソルを持たず、箱は当てたまま', () => {
+    const h = harness();
+    expect(h.c.editable).toBe(true);
+    h.c.setCrop(BOX);
+    const [x, y] = cornerAt(h);
+    h.c.setEditable(false);
+    expect(h.c.editable).toBe(false);
+    expect(h.c.handles()).toEqual([]);
+    expect(h.update.mock.lastCall).toEqual([null]);
+    const updates = h.update.mock.calls.length;
+    h.c.prepareFrame();
+    expect(h.update.mock.calls.length).toBe(updates);
+    expect(h.c.down(x, y)).toBe(false);
+    h.c.hover(x, y);
+    expect(h.c.hovered).toBeNull();
+    expect(h.cursors.at(-1) ?? '').toBe('');
+    expect(h.setCrop.mock.lastCall).toEqual([BOX]);
+    expect(h.c.box).toBe(BOX);
+  });
+  it('c. ホバー中に切るとホバーが外れてカーソルが既定へ戻る', () => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    const [x, y] = cornerAt(h);
+    h.c.hover(x, y);
+    expect(h.c.hovered).not.toBeNull();
+    expect(h.cursors.at(-1)).toBe('grab');
+    h.c.setEditable(false);
+    expect(h.c.hovered).toBeNull();
+    expect(h.cursors.at(-1)).toBe('');
+  });
+  it('d. ドラッグの途中で切ると押した時の箱へ戻し、保存させない', () => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    const [x, y] = h.at('face:x+');
+    h.c.down(x, y);
+    h.c.move(x, y - 20);
+    expect(h.c.box).not.toBe(BOX);
+    h.c.setEditable(false);
+    expect(h.c.dragging).toBe(false);
+    expect(h.c.box).toBe(BOX);
+    expect(h.changed.at(-1)).toEqual([BOX, false]);
+    expect(h.changed.some(([, done]) => done)).toBe(false);
+    h.c.up();
+    expect(h.changed.some(([, done]) => done)).toBe(false);
+  });
+  it('e. 入れ直すと取っ手・層・押下が戻る f. 同じ値では何もしない', () => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    h.c.setEditable(false);
+    const renders = (h.deps.requestRender as ReturnType<typeof vi.fn>).mock.calls.length;
+    h.c.setEditable(false);
+    expect((h.deps.requestRender as ReturnType<typeof vi.fn>).mock.calls.length).toBe(renders);
+    h.c.setEditable(true);
+    expect(h.c.handles().length).toBeGreaterThan(0);
+    h.c.prepareFrame();
+    expect(h.update.mock.lastCall?.[0]).toMatchObject({ box: BOX });
+    const [x, y] = cornerAt(h);
+    expect(h.c.down(x, y)).toBe(true);
+    const renders2 = (h.deps.requestRender as ReturnType<typeof vi.fn>).mock.calls.length;
+    h.c.up();
+    h.c.setEditable(true);
+    expect((h.deps.requestRender as ReturnType<typeof vi.fn>).mock.calls.length).toBe(renders2 + 1);
+  });
+});

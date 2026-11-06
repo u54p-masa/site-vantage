@@ -158,6 +158,8 @@
     "floorsFailed": "Cannot read the floor information.",
     "cropTitle": "Show only the points inside a box",
     "cropResetTitle": "Reset the box to the site extent",
+    "cropEdit": "Edit box",
+    "cropEditTitle": "Show the box outline and handles to edit the box",
     "pointColor": "Point color",
     "pointColorRgb": "RGB",
     "pointColorDataset": "Dataset color",

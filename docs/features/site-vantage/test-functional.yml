@@ -29,7 +29,7 @@ meta:
     - test-functional/cache.yml     # キャッシュの上限・普段使い・追い出し・消去・PIN・容量(FT-200〜FT-216)
     - test-functional/cache-diff.yml      # PIN の差分と取り直し、失敗、記録の欠け、索引、インスタンスの削除、実 IVION(FT-217〜FT-226)
     - test-functional/cache-offline.yml   # オフライン、キャッシュの節とオフラインの画面(FT-240〜FT-253)
-    - test-functional/crop.yml      # 点群のクロップ表示と 2D フロアマップの箱(FT-400〜FT-426)
+    - test-functional/crop.yml      # 点群のクロップ表示と 2D フロアマップの箱(FT-400〜FT-428)
     - test-functional/mesh.yml      # 箱の中の点群のメッシュ化とパノラマによる修正、正常系の基本(FT-1100〜FT-1149)
     - test-functional/bim.yml       # 部材の当てはめによるモデル化(FT-1200〜FT-1249)
     - test-functional/mesh-tiled.yml      # 広い範囲のタイル化メッシュ、正常系の基本(FT-1300〜FT-1349)

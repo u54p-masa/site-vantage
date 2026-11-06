@@ -331,6 +331,7 @@ export class FloorMap implements OnDestroy {
       this.size();
       this.#hover();
       this.#crop.box();
+      this.#crop.edit();
       this.#cropHover();
       this.i18n.language();
       untracked(() => this.#draw(canvas));
@@ -554,9 +555,11 @@ export class FloorMap implements OnDestroy {
       drawRing(ctx, x, y, VIEW_MARK_PX, '#ffffff', 1);
     }
     // クロップの箱の取っ手は最も上に描く(当たりも最も先に見る)。
-    const cropHover = this.#cropDrag === null ? this.#cropHover() : mapCropHandleId(this.#cropDrag.handle);
-    if (cropLayout !== null) drawCropHandles(ctx, cropLayout, cropHover);
-    const crop: FloorMapDrawn['crop'] = cropLayout === null ? null : { corners: cropLayout.corners.map(([x, y]) => [x, y] as const), handles: cropLayout.handles.map((h) => ({ id: h.id, x: h.x, y: h.y })), hover: cropHover };
+    // 箱の編集を切っている間は矩形だけを残し、取っ手を描かない(詳細設計 §10.13.3)。
+    const cropEdit = this.#crop.edit();
+    const cropHover = !cropEdit ? null : this.#cropDrag === null ? this.#cropHover() : mapCropHandleId(this.#cropDrag.handle);
+    if (cropLayout !== null && cropEdit) drawCropHandles(ctx, cropLayout, cropHover);
+    const crop: FloorMapDrawn['crop'] = cropLayout === null ? null : { corners: cropLayout.corners.map(([x, y]) => [x, y] as const), handles: cropEdit ? cropLayout.handles.map((h) => ({ id: h.id, x: h.x, y: h.y })) : [], hover: cropHover };
     this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, pending, size: [w, h], hover, pois: drawnPois, poiHover: hovered === undefined ? null : hovered.id, crop };
   }
 
@@ -579,10 +582,10 @@ export class FloorMap implements OnDestroy {
     return screenToPlan(view, x, y, w, h);
   }
 
-  /** クロップの箱の当たり(クロップ中でなければ null)。 */
+  /** クロップの箱の当たり(クロップ中でないか、箱の編集を切っていれば null)。 */
   #cropHit(x: number, y: number): MapCropHandle | null {
     const layout = this.#cropLayout;
-    return layout === null || this.#crop.box() === null ? null : pickMapCrop(layout, x, y);
+    return layout === null || this.#crop.box() === null || !this.#crop.edit() ? null : pickMapCrop(layout, x, y);
   }
 
   #setCropCursor(hit: MapCropHandle | null): void {
@@ -609,6 +612,11 @@ export class FloorMap implements OnDestroy {
 
   /** クロップの箱のドラッグの移動。押した時の箱から求め直す。 */
   #moveCrop(d: CropDrag, x: number, y: number): void {
+    // 箱の編集を切ったら押した時の箱へ戻してやめる(保存しない。詳細設計 §10.13.3)。
+    if (!this.#crop.edit()) {
+      this.#cancelCropDrag();
+      return;
+    }
     const now = this.#crop.box();
     // 切った・サイトが替わった・3D 側から別の箱が置かれたら、地図のドラッグだけをやめる。
     if (now === null || (now !== d.last && now !== d.start)) {
@@ -688,6 +696,10 @@ export class FloorMap implements OnDestroy {
 
   protected up(e: PointerEvent): void {
     const d = this.#cropDrag;
+    if (d !== null && !this.#crop.edit()) {
+      this.#cancelCropDrag();
+      return;
+    }
     if (d !== null) {
       this.#cropDrag = null;
       const [x, y] = this.#local(e);

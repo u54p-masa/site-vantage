@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(点群のクロップ表示: ドラッグの状態・ポインタの振り分け・描画と LOD・サービスと画面)。帯は UT-830〜UT-859・UT-880〜UT-899 / UT-W403〜UT-W419(UT-860〜UT-879・UT-W420〜UT-W429 は map-crop.yml)。保存と幾何は crop.yml。
+# test-unit.yml の分割パーツ(点群のクロップ表示: ドラッグの状態・ポインタの振り分け・描画と LOD・サービスと画面)。帯は UT-830〜UT-859・UT-880〜UT-899(UT-880〜UT-883 は箱の編集の入切 §10.13) / UT-W403〜UT-W419(UT-860〜UT-879・UT-W420〜UT-W429 は map-crop.yml)。保存と幾何は crop.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 箱は {center, size, yaw}(詳細設計 §10.2.1)。CropController と SiteViewController の試験は CloudView・CropLayer・canvas を偽物にする。サービスは TestBed を使わず直接作る。
 cases:
@@ -390,3 +390,55 @@ cases:
     input: "中心 a. (1, 2, 3) b. 原点から遠い (400000, −250000, 35.5) c. サイトの箱の外にあたる (−1000, −1000, −50)"
     expected: "どれも center が渡した点と同じ(同じ数)、size (10, 10, 3)、yaw 0。返す size は CROP_DEFAULT_SIZE と同じ値で、CROP_DEFAULT_SIZE は (10, 10, 3)。渡した配列を返り値に共有しない"
 
+
+  - id: UT-880
+    type: blackbox
+    title: "CropController の編集を切ると取っ手と層を出さず押下とホバーを取らず、箱は CloudView に当てたまま、入れると戻る"
+    origin: user
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-controller.ts の setEditable・editable・handles・prepareFrame・down・hover"
+    design_ref: "detailed-design.md §10.13.2、functional-design.md §9.12"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "箱を置いた CropController で a. 既定の editable を読む b. setEditable(false) の後に handles・prepareFrame・角の四角の位置の down と hover・カーソル・CloudView.setCrop の最後の引数を見る c. 角の四角に載せてホバーしてから切る d. 角の四角のドラッグの途中で切る e. setEditable(true) の後に handles・prepareFrame・down を見る f. 同じ値で 2 回呼ぶ"
+    expected: "a は真。b は handles が空、層へ update(null) を出して prepareFrame は層を書かず、down が偽で hover が取っ手を指さず、カーソルは既定、CloudView に当てた箱はそのまま(null を当てない)。c はホバーが外れてカーソルが既定へ戻る。d は押した時の箱へ戻して changed(押した時の箱, 偽) を出し、changed(…, 真) を出さない。e は handles が戻り、prepareFrame が箱と取っ手で層を書き、down が真。f は 2 回目に何もしない(描き直しを頼まない)"
+
+  - id: UT-881
+    type: blackbox
+    title: "CropService の編集の入切はクロップ中だけ効き、保存せず、入れた時とサイトの組が変わった時に入りへ戻る"
+    origin: user
+    status: active
+    priority: high
+    target: "src/renderer/services/crop.service.ts の edit・canEdit・setEdit・enable・follow"
+    design_ref: "detailed-design.md §10.13.1、functional-design.md §9.12"
+    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    implemented: true
+    input: "a. クロップしていないサイトで canEdit を読み setEdit(false) b. enable の後に setEdit(false) し、box と settings:update の回数を見る c. reset する d. disable してから enable する e. setEdit(false) の後に別のサイトへ follow し、元のサイトへ follow する(保存した箱あり)"
+    expected: "a は canEdit 偽で edit は真のまま。b は edit 偽・canEdit 真、box は変わらず、settings:update は enable の 1 回だけ。c は edit 偽のまま。d は enable の後に edit 真。e はどちらの follow の後も edit 真"
+
+  - id: UT-882
+    type: blackbox
+    title: "断面の区画にクロップの編集のスイッチを置き、Viewport が編集の状態を CropController へ渡し、辞書に文言がある"
+    origin: user
+    status: active
+    priority: normal
+    target: "src/renderer/app/clip-panel.ts・viewport.ts の原文と i18n/ja.json・en.json"
+    design_ref: "detailed-design.md §10.13.2、detailed-design.md §10.13.4、functional-design.md §9.12"
+    spec_file: site-vantage/test/renderer/app/crop-edit-sources.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer') の clip-panel.ts・viewport.ts と i18n/ja.json・en.json を読む"
+    expected: "1. crop-edit のスイッチが crop-toggle と crop-reset の間にあり、role=\"switch\"、checked が crop.edit()、disabled が !crop.canEdit()、title と aria-label が settings.cropEditTitle を引く。2. viewport.ts の effect が crop.edit() を読み、controller の crop.setEditable へ渡す。3. settings.cropEdit・settings.cropEditTitle が ja と en にあり空でない"
+
+  - id: UT-883
+    type: blackbox
+    title: "レンダラの試験の口 crop() は編集の状態 edit を返し、切っている間の handles は空"
+    origin: user
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の createRendererProbe の crop"
+    design_ref: "detailed-design.md §10.13.5"
+    spec_file: site-vantage/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. editable が真で取っ手を 1 つ持つ口 b. editable が偽で取っ手が空の口(箱あり)"
+    expected: "a は edit 真で handles が 1 件。b は edit 偽・box がそのまま・handles が空"

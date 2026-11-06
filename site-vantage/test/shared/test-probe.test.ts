@@ -60,14 +60,15 @@ describe('UT-853 レンダラの試験の口は今の箱と画面に写した取
   const box: CropBox = { center: [1, 2, 3], size: [4, 4, 2], yaw: 0 };
   it('a. 3D 表示が無ければ null、箱が無ければ箱が null で取っ手が空', () => {
     expect(createRendererProbe(() => null).crop()).toBeNull();
-    const source: RendererCropSource = { box: null, handles: () => [], viewSize: () => ({ width: 200, height: 150 }) };
-    expect(createRendererProbe(() => null, () => source).crop()).toEqual({ box: null, handles: [] });
+    const source: RendererCropSource = { box: null, editable: true, handles: () => [], viewSize: () => ({ width: 200, height: 150 }) };
+    expect(createRendererProbe(() => null, () => source).crop()).toEqual({ box: null, edit: true, handles: [] });
   });
   it('b. 種類・識別・px を取り違えずに返す', () => {
     const point = (handle: PlacedCropHandle['handle'], x: number, y: number): PlacedCropHandle => ({ handle, point: { site: [0, 0, 0], px: [x, y], depth: 1 } });
     const seg = (x0: number, y0: number, x1: number, y1: number) => ({ a: [0, 0, 0] as const, b: [0, 0, 0] as const, pa: [x0, y0] as const, pb: [x1, y1] as const });
     const source: RendererCropSource = {
       box,
+      editable: true,
       handles: () => [
         point({ kind: 'corner', corner: 5 }, 10, 20),
         point({ kind: 'face', axis: 1, sign: -1 }, 30, 40),
@@ -82,6 +83,7 @@ describe('UT-853 レンダラの試験の口は今の箱と画面に写した取
     };
     expect(createRendererProbe(() => null, () => source).crop()).toEqual({
       box,
+      edit: true,
       handles: [
         { kind: 'corner', id: 'corner:+-+', x: 10, y: 20, onScreen: true },
         { kind: 'face', id: 'face:y-', x: 30, y: 40, onScreen: true },
@@ -92,6 +94,21 @@ describe('UT-853 レンダラの試験の口は今の箱と画面に写した取
         { kind: 'face', id: 'face:z+', x: 50, y: 150.5, onScreen: false },
       ],
     });
+  });
+});
+
+describe('UT-883 レンダラの試験の口 crop() は編集の状態 edit を返し、切っている間の handles は空', () => {
+  const box: CropBox = { center: [1, 2, 3], size: [4, 4, 2], yaw: 0 };
+  const corner: PlacedCropHandle = { handle: { kind: 'corner', corner: 0 }, point: { site: [0, 0, 0], px: [10, 20], depth: 1 } };
+  it('a. 編集が入っていれば edit 真で取っ手を返す', () => {
+    const source: RendererCropSource = { box, editable: true, handles: () => [corner], viewSize: () => ({ width: 200, height: 150 }) };
+    const got = createRendererProbe(() => null, () => source).crop()!;
+    expect(got.edit).toBe(true);
+    expect(got.handles).toHaveLength(1);
+  });
+  it('b. 編集を切っていれば edit 偽で箱はそのまま、取っ手は空', () => {
+    const source: RendererCropSource = { box, editable: false, handles: () => [], viewSize: () => ({ width: 200, height: 150 }) };
+    expect(createRendererProbe(() => null, () => source).crop()).toEqual({ box, edit: false, handles: [] });
   });
 });
 

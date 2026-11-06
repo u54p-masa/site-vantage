@@ -43,6 +43,11 @@ export class CropService {
   readonly canToggle = computed(() => this.active() || (this.#site() !== null && this.#deps.bounds() !== null));
   /** 箱をリセットできるか(クロップ中でサイトの箱がある)。 */
   readonly canReset = computed(() => this.active() && this.#deps.bounds() !== null);
+  readonly #edit = signal(true);
+  /** 箱の編集(3D の枠と取っ手・2D フロアマップの取っ手)が入っているか。既定は真で保存しない(詳細設計 §10.13.1、機能設計 §9.12)。 */
+  readonly edit = this.#edit.asReadonly();
+  /** 箱の編集を入切できるか(クロップ中)。 */
+  readonly canEdit = this.active;
 
   constructor(deps: CropServiceDeps) {
     this.#deps = deps;
@@ -62,6 +67,7 @@ export class CropService {
     if (cur === key || (cur !== null && key !== null && cur.instanceId === key.instanceId && cur.siteId === key.siteId)) return;
     this.#site.set(key);
     this.#mapLive.set(false);
+    this.#edit.set(true);
     this.box.set(key === null ? null : findCrop(this.#deps.settings.settings().crops, key.instanceId, key.siteId));
   }
 
@@ -75,7 +81,14 @@ export class CropService {
   enable(): void {
     const bounds = this.#deps.bounds();
     if (this.#site() === null || bounds === null || this.active()) return;
+    this.#edit.set(true);
     this.#put(this.#view?.initialCropBox() ?? cropBoxFromBounds(bounds));
+  }
+
+  /** 箱の編集の入切。クロップ中でなければ何もしない。保存しない。 */
+  setEdit(on: boolean): void {
+    if (!this.active()) return;
+    this.#edit.set(on);
   }
 
   /** 切る: 箱を消し、保存した箱を消す。 */
