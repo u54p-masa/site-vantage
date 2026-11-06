@@ -11,6 +11,8 @@ import type { AffineMatrix12, FloorView } from '../../shared/bridge-api.ts';
 import type { CropBox } from '../../shared/crop.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
 import { CropService } from '../services/crop.service.ts';
+import { HideVolumeService } from '../services/hide-volume.service.ts';
+import { MapHideInput, drawMapHide, layoutMapHide } from '../view/map-hide-volume.ts';
 import { type FloorMapDrawn, FloorMapService } from '../services/floor-map.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { PanoViewService } from '../services/pano-view.service.ts';
@@ -217,6 +219,9 @@ export class FloorMap implements OnDestroy {
   readonly #site = inject(SiteService);
   readonly #theme = inject(ThemeService);
   readonly #crop = inject(CropService);
+  /** スペースクリアの断面の選択と移動(機能設計 §62.7)。 */
+  readonly #hide = inject(HideVolumeService);
+  readonly #hideInput = new MapHideInput(this.#hide, CLICK_MOVE_PX);
   readonly host = input<FloorMapHost | null>(null);
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly body = viewChild<ElementRef<HTMLElement>>('body');
@@ -243,10 +248,11 @@ export class FloorMap implements OnDestroy {
   /** canvas のカーソル(空なら既定)。 */
   protected readonly cursor = signal('');
   readonly #onKey = (e: KeyboardEvent): void => {
-    if (e.key !== 'Escape' || this.#cropDrag === null) return;
+    if (e.key !== 'Escape' || (this.#cropDrag === null && !this.#hideInput.dragging)) return;
     e.preventDefault();
     e.stopPropagation();
     this.#cancelCropDrag();
+    this.#hideInput.cancel();
   };
   /** 描いたもの(試験の口)。 */
   drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHover: null, crop: null };
@@ -332,6 +338,9 @@ export class FloorMap implements OnDestroy {
       this.#crop.box();
       this.#crop.edit();
       this.#cropHover();
+      this.#hide.volumes();
+      this.#hide.selectedId();
+      this.#hide.draft();
       this.i18n.language();
       untracked(() => this.#draw(canvas));
     });
@@ -470,6 +479,10 @@ export class FloorMap implements OnDestroy {
       ctx.strokeStyle = CROP_EDGE_COLOR;
       ctx.stroke();
     }
+    // スペースクリアの断面(機能設計 §62.7): クロップの箱の後、印の前。直している立体は描かない。
+    const hideLayout = layoutMapHide(this.#hide.volumes(), (x, y) => applyAffine(toScreen, x, y), this.#hide.draft()?.id ?? null);
+    this.#hideInput.setLayout(hideLayout);
+    drawMapHide(ctx, hideLayout, this.#hide.selectedId());
     const accent = css('--accent', '#1a73e8');
     const fg = css('--app-fg', '#1f2328');
     // パノラマの印(機能設計 §20.5.6): 実寸 0.4 m で 8 px を下回らない輪。今のパノラマを先に残して重なりを間引く。
@@ -606,6 +619,11 @@ export class FloorMap implements OnDestroy {
       if (hit.kind !== 'inside') this.#cropHover.set(mapCropHandleId(hit));
       return;
     }
+    // 選んだスペースクリアの内側はその立体のドラッグ(機能設計 §62.7)。
+    if (this.#hideInput.down(x, y, from)) {
+      this.press = null;
+      return;
+    }
     this.press = { x, y, lastX: x, lastY: y, moved: 0 };
   }
 
@@ -648,6 +666,7 @@ export class FloorMap implements OnDestroy {
   protected cancelPointer(): void {
     this.press = null;
     this.#cancelCropDrag();
+    this.#hideInput.cancel();
   }
 
   protected move(e: PointerEvent): void {
@@ -656,6 +675,10 @@ export class FloorMap implements OnDestroy {
     const d = this.#cropDrag;
     if (d !== null) {
       this.#moveCrop(d, x, y);
+      return;
+    }
+    if (this.#hideInput.dragging) {
+      this.#hideInput.move(x, y, this.#siteAt(x, y));
       return;
     }
     if (p === null) {
@@ -709,6 +732,11 @@ export class FloorMap implements OnDestroy {
       else if (!d.moved && (d.handle.kind === 'inside' || hitMapPoi(this.drawn.pois, x, y) !== null || this.#hit(x, y) !== null)) this.#click(x, y);
       return;
     }
+    if (this.#hideInput.dragging) {
+      const [x, y] = this.#local(e);
+      if (this.#hideInput.up() === 'click') this.#click(x, y, true);
+      return;
+    }
     const p = this.press;
     this.press = null;
     if (p === null || p.moved > CLICK_MOVE_PX) return;
@@ -716,7 +744,9 @@ export class FloorMap implements OnDestroy {
     this.#click(x, y);
   }
 
-  #click(x: number, y: number): void {
+  #click(x: number, y: number, skipHide = false): void {
+    // スペースクリアの内側のクリックは選ぶだけ(選んだ立体の内側は今までどおり。機能設計 §62.7)。
+    if (!skipHide && this.#hideInput.click(x, y)) return;
     // POI の印は選ぶだけ(視点は動かさない。§41.4)。
     const poi = hitMapPoi(this.drawn.pois, x, y);
     if (poi !== null) {

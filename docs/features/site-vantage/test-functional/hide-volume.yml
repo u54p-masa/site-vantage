@@ -1,0 +1,114 @@
+# test-functional.yml の分割パーツ(スペースクリア。FT-4400〜FT-4409)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。Alpha 現場は赤の D1 が [0, 16]^3、緑の D2 が x 40〜56(§2.8 のクロップの試験と同じ)。平面図の位置は体積の計測と同じ planToScreen(レンダラの試験の口)で求める。cleanup はすべて §2.6。
+# 正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/hide-volume.spec.ts。形の表・判定の式・保存の検証の細部は単体試験(test-unit/hide-volume.yml)が持つ。
+# 手順 HV(緑を囲む): 断面の区画(手順 RT の clip)で hide-volume-new-polygon を押し、view-fit を押して canvas の中央でホイールを奥へ 4 段、平面図のサイト座標 (36, −4)・(60, −4)・(60, 20)・(36, 20) を順にクリックし、(36, −4) をもう一度クリックして閉じ、hide-volume-save を押す。
+
+cases:
+  - id: FT-4400
+    title: 平面図で緑のデータセットを囲む多角形を描いて保存すると、緑の点が描かれず赤は残り、描いている点の数は変わらない
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1410"
+    design_ref: "functional-design.md §62.3、functional-design.md §62.4、functional-design.md §62.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "描いている点の数を控え、canvas の緑と赤の画素の数を数える。"
+      - "手順 HV を行う(保存の前に hide-volume-draft-name・hide-volume-bottom・hide-volume-top の値を読む)。"
+      - "落ち着くのを待ち、hide-volume-row の数と名前、描いている点の数、canvas の緑と赤の画素の数を読む。"
+    expected:
+      - "緑・赤とも 0 より多い。"
+      - "名前が「スペースクリア 1」(en では「Space clear 1」)、底面と上面がサイトの箱の底と上(0.00 と 16.00)。"
+      - "行が 1 つで名前が「スペースクリア 1」、点の数が手順 1 と同じ、緑が 0 で赤が 0 より多い。平面図を終えて 3D 表示に戻っている。"
+    cleanup: "§2.6"
+
+  - id: FT-4401
+    title: 行のスイッチを切ると緑の点が戻り、入れ直すと消え、「すべて」のスイッチで全部の行がまとめて切り替わる
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1411"
+    design_ref: "functional-design.md §62.3、functional-design.md §62.5"
+    precondition: "接続先: 偽。FT-4400 の後(行 1 つが入り)。"
+    steps:
+      - "hide-volume-toggle を切り、落ち着いてから canvas の緑の画素の数と hide-volume-all の状態を読む。"
+      - "hide-volume-toggle を入れ、緑の画素の数と hide-volume-all の状態を読む。"
+      - "hide-volume-all を切り、緑の画素の数と hide-volume-toggle の状態を読む。続けて hide-volume-all を入れて同じものを読む。"
+    expected:
+      - "緑が 0 より多く、hide-volume-all は切り。"
+      - "緑が 0、hide-volume-all は入り。"
+      - "切ると緑が 0 より多くトグルが切り、入れると緑が 0 でトグルが入り。"
+    cleanup: "§2.6"
+
+  - id: FT-4402
+    title: アプリを開き直して同じサイトを開くと、同じ立体が同じ入切で戻り、緑の点が描かれない
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1412"
+    design_ref: "functional-design.md §62.8"
+    precondition: "接続先: 偽。FT-4401 の後(行 1 つが入り)。"
+    steps:
+      - "§2.1 の再起動をして F1 を選び、Alpha 現場を開いて落ち着くのを待つ。手順 RT で clip を開く。"
+      - "hide-volume-row の数と名前と頂点の数、hide-volume-toggle の状態、canvas の緑と赤の画素の数を読む。"
+      - "settings.json の hideVolumes を読む。"
+    expected:
+      - "開ける。"
+      - "行が 1 つで名前「スペースクリア 1」・4 頂点・入り。緑が 0 で赤が 0 より多い。"
+      - "F1・Alpha 現場の行が 1 つで、立体の頂点が手順 HV の 4 点(±0.5 m)、enabled が真。"
+    cleanup: "§2.6"
+
+  - id: FT-4403
+    title: 矩形を置くと平面図の中央に閉じた 4 頂点の正方形が出て、上面を底面以下にすると保存できない
+    origin: user
+    status: active
+    priority: medium
+    req_ref: "AC-1413"
+    design_ref: "functional-design.md §62.3、functional-design.md §62.4"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、手順 RT で clip を開く。"
+    steps:
+      - "hide-volume-new-rect を押し、頂点の数の表示と hide-volume-save が押せるかを読む。"
+      - "hide-volume-top に hide-volume-bottom と同じ値を入れ、hide-volume-save が押せるかを読む。"
+      - "hide-volume-top に 3 を入れて hide-volume-save を押し、行の頂点の数を読む。"
+    expected:
+      - "4 頂点で、保存が押せる。"
+      - "押せない。"
+      - "行が 1 つ増えて 4 頂点。"
+    cleanup: "§2.6"
+
+  - id: FT-4404
+    title: 2D フロアマップに立体の断面が描かれ、内側のクリックで選ばれ、ドラッグで動かすと 3D 表示の消える範囲も動く
+    origin: user
+    status: active
+    priority: medium
+    req_ref: "AC-1415"
+    design_ref: "functional-design.md §62.7"
+    precondition: "接続先: 偽。FT-4400 の後(緑を囲む立体が入り)。中央パネルの 2D フロアマップを出す。"
+    steps:
+      - "2D フロアマップで立体の内側をクリックし、hide-volume-row の選んだ見た目を読む。"
+      - "選んだ立体の内側から −x へ 40 m 分ドラッグし、3D 表示の緑と赤の画素の数を読む。"
+      - "§2.1 の再起動をして Alpha 現場を開き、settings.json の hideVolumes の頂点を読む。"
+    expected:
+      - "行が選んだ見た目になる。"
+      - "緑が 0 より多く、赤が減る。"
+      - "頂点が手順 HV の点から x を −40 m(±1 m)動かした位置。"
+    cleanup: "§2.6"
+
+  - id: FT-4405
+    title: 行の編集で直している間は中の点が見え、やめると元に戻り、削除は確認の後に行が消えて点が戻る
+    origin: user
+    status: active
+    priority: medium
+    req_ref: "AC-1416"
+    design_ref: "functional-design.md §62.3、functional-design.md §62.4"
+    precondition: "接続先: 偽。FT-4400 の後(緑を囲む立体が入り)。"
+    steps:
+      - "hide-volume-edit を押し、平面図の canvas の緑の画素の数を読む。"
+      - "hide-volume-cancel を押し、落ち着いてから 3D 表示の緑の画素の数と行のトグルを読む。"
+      - "hide-volume-delete を押し、確認のダイアログで確定する。行の数と緑の画素の数を読む。"
+    expected:
+      - "緑が 0 より多い。"
+      - "緑が 0 でトグルは入り。"
+      - "行が 0 で「スペースクリアはありません」、緑が 0 より多い。"
+    cleanup: "§2.6"

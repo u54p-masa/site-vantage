@@ -18,6 +18,8 @@ import { add as addVec, planeAxes } from '../../shared/plate-frame.ts';
 import { flyTarget } from '../view/plate-fly.ts';
 import type { PlateMarkerDraw } from '../view/plate-markers.ts';
 import { CropService } from '../services/crop.service.ts';
+import { HideVolumeService } from '../services/hide-volume.service.ts';
+import { hideDraftOverlay } from '../view/hide-volume.ts';
 import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
 import { OrientIcon } from './orient-icon.ts';
@@ -28,7 +30,7 @@ import { DollhouseService } from '../services/dollhouse.service.ts';
 import { VolumeService } from '../services/volume.service.ts';
 import { PlanInput } from '../view/plan-input.ts';
 import { planToScreen } from '../view/plan-camera.ts';
-import { edgeMidpoints } from '../view/polygon-editor.ts';
+import { EMPTY_EDITOR, edgeMidpoints } from '../view/polygon-editor.ts';
 import { VolumeLayer, type MarkerState } from '../view/volume-layer.ts';
 import { heightRanges, legend, overlayFor, polygonPositions } from '../view/volume-overlay.ts';
 import { formatNumber } from './volume-panel.ts';
@@ -332,13 +334,13 @@ interface MenuState {
           @if (panoView.kind() === 'cloud') {
             <div class="modes orient" role="group" [attr.aria-label]="i18n.t('view.orientLabel')">
               @for (b of orientButtons; track b) {
-                <button type="button" class="btn orient-btn" [attr.data-testid]="'view-orient-' + b" [disabled]="!dollhouse.canToggle() || (volume.measuring() && volume.plan()) || viewLock() !== 'none'" [title]="i18n.t(orientKey[b])" [attr.aria-label]="i18n.t(orientKey[b])" (click)="orientAt(b)"><sv-orient-icon [name]="b" /></button>
+                <button type="button" class="btn orient-btn" [attr.data-testid]="'view-orient-' + b" [disabled]="!dollhouse.canToggle() || (volume.measuring() && volume.plan()) || hide.editing() || viewLock() !== 'none'" [title]="i18n.t(orientKey[b])" [attr.aria-label]="i18n.t(orientKey[b])" (click)="orientAt(b)"><sv-orient-icon [name]="b" /></button>
               }
             </div>
             <!-- ビューの固定(機能設計 §60.3)。押している 1 つをもう一度押すと解く。固定の間は向き・ドールハウス・オービットを押せない。 -->
             <div class="modes view-lock" data-testid="view-lock" role="group" [attr.aria-label]="i18n.t('view.lockLabel')">
               @for (b of lockButtons; track b) {
-                <button type="button" class="btn icon-toggle lock-btn" [attr.data-testid]="'view-lock-' + b" [class.on]="viewLock() === b" [attr.aria-pressed]="viewLock() === b" [disabled]="!dollhouse.canToggle() || (volume.measuring() && volume.plan())" [title]="i18n.t(lockKey[b])" [attr.aria-label]="i18n.t(lockKey[b])" (click)="toggleViewLock(b)"><sv-view-lock-icon [name]="b" /></button>
+                <button type="button" class="btn icon-toggle lock-btn" [attr.data-testid]="'view-lock-' + b" [class.on]="viewLock() === b" [attr.aria-pressed]="viewLock() === b" [disabled]="!dollhouse.canToggle() || (volume.measuring() && volume.plan()) || hide.editing()" [title]="i18n.t(lockKey[b])" [attr.aria-label]="i18n.t(lockKey[b])" (click)="toggleViewLock(b)"><sv-view-lock-icon [name]="b" /></button>
               }
             </div>
           }
@@ -525,6 +527,9 @@ export class Viewport implements OnDestroy {
   protected readonly dollhouse = inject(DollhouseService);
   protected readonly volume = inject(VolumeService);
   readonly #volumeLayer = new VolumeLayer();
+  /** スペースクリア(詳細設計 §62.8)と、下書きの平面図の重ね。 */
+  protected readonly hide = inject(HideVolumeService);
+  readonly #hideLayer = new VolumeLayer();
   protected readonly measure = inject(MeasureService);
   protected readonly poi = inject(PoiService);
   /** 表示の木の入切を印へ効かせる(作るだけで追従の effect が動く。詳細設計 §33.4)。 */
@@ -862,6 +867,35 @@ export class Viewport implements OnDestroy {
       // 2D フロアマップのドラッグの途中の箱は選び直しを間引く(詳細設計 §10.12.2)。
       untracked(() => c?.setCrop(box, this.#crop.mapLive()));
     });
+    // スペースクリアの立体を 3D 表示へ渡し、下書きを平面図に重ねる(詳細設計 §62.8)。
+    effect(() => {
+      const c = this.controller();
+      const shapes = this.hide.shapes();
+      untracked(() => {
+        c?.view.setHideShapes(shapes);
+        this.#engine?.requestRender();
+      });
+    });
+    effect(() => {
+      const c = this.controller();
+      const d = this.hide.draft();
+      const invalid = this.hide.dragInvalid();
+      untracked(() => {
+        if (c === null) return;
+        const box = this.site.bounds();
+        const first = d?.editor.vertices[0];
+        if (d === null || first === undefined) {
+          this.#hideLayer.setPolygon(null, false, [], false, null);
+        } else {
+          const origin: readonly [number, number, number] = [first[0], first[1], box?.min[2] ?? 0];
+          const o = hideDraftOverlay(d.editor, origin, (box?.max[2] ?? origin[2]) - origin[2]);
+          this.#hideLayer.setOrigin(origin);
+          this.#hideLayer.setPixelRatio(c.view.sharedUniforms.uPixelRatio.value as number);
+          this.#hideLayer.setPolygon(o.arrays, d.editor.closed, o.states, invalid, o.mids);
+        }
+        this.#engine?.requestRender();
+      });
+    });
     // 箱の編集の入切を 3D 表示へ渡す(切ると枠と取っ手を描かず当たりを取らない。詳細設計 §10.13.2)。
     effect(() => {
       const c = this.controller();
@@ -1081,6 +1115,33 @@ export class Viewport implements OnDestroy {
       key: (code) => volume.key(code),
     });
     this.#offPlan = planInput.attach(this.canvas().nativeElement, window);
+    // スペースクリアの下書きの平面図の入力(体積の計測の入力と同時には受けない。詳細設計 §62.8)。
+    const hide = this.hide;
+    const hideInput = new PlanInput({
+      frames: engine,
+      active: () => controller.planOn && controller.inputEnabled && hide.editing(),
+      size: () => ({ width: engine.width, height: engine.height }),
+      view: () => controller.planView,
+      setView: (v) => controller.setPlanView(v),
+      box: () => controller.view.bounds(),
+      editor: () => hide.draft()?.editor ?? EMPTY_EDITOR,
+      editable: () => hide.editing(),
+      add: (p) => hide.add(p),
+      close: () => hide.close(),
+      select: (i) => hide.select(i),
+      dragMove: (kind, i, p) => hide.dragMove(kind, i, p),
+      dragEnd: () => hide.dragEnd(),
+      menu: () => undefined,
+      key: (code) => hide.key(code),
+    });
+    const offHide = hideInput.attach(this.canvas().nativeElement, window);
+    const offPlan = this.#offPlan;
+    this.#offPlan = () => {
+      offPlan();
+      offHide();
+    };
+    engine.scene.add(this.#hideLayer.group);
+    hide.attachView(controller);
     volume.attachView({
       beginMeasure: () => controller.beginMeasure(),
       endMeasure: () => controller.endMeasure(),

@@ -52,7 +52,8 @@ updated: 2026-11-06
 | 59. トップバーの利用者名とユーザーメニュー | [functional-design/top-bar.md](functional-design/top-bar.md) |
 | 60. ビューの固定(トップ・ボトム・サイド) | [functional-design/view-lock.md](functional-design/view-lock.md) |
 | 61. 3D モデルと点群の干渉チェック | [functional-design/model-collision.md](functional-design/model-collision.md) |
-| 62. 3D モデルの操作パネルの切り離し | [functional-design/model3d-floating.md](functional-design/model3d-floating.md) |
+| 62. スペースクリア(立体の中の点群を描かない) | [functional-design/hide-volume.md](functional-design/hide-volume.md) |
+| 64. 3D モデルの操作パネルの切り離し | [functional-design/model3d-floating.md](functional-design/model3d-floating.md) |
 
 ## 1. アーキテクチャ設計
 
@@ -506,6 +507,7 @@ stateDiagram-v2
 | REQ-23 以降 | §7(§7.14) | §7.14 |
 | REQ-960〜REQ-962 | §59 | §59.6 |
 | REQ-970〜REQ-974 | §60 | §60.9 |
+| REQ-990〜REQ-996 | §62 | §62.11 |
 | REQ-40〜REQ-47 | §8 | §8.6 |
 | REQ-50〜REQ-56 | §9 | §9.9 |
 | REQ-60〜REQ-69 | §10 | §10.11 |

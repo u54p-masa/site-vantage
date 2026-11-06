@@ -17,9 +17,9 @@ describe('cloud-material', () => {
     expect(vs).not.toMatch(/\bmodelMatrix\b/);
     expect(vs).not.toMatch(/\bviewMatrix\b/);
     expect(material.vertexColors).toBe(true);
-    // uniform は点の大きさ(固定・減衰)と画素比とクロップ・階の切り取り・ドールハウスと点群の表示の設定(点の色・範囲・不透明度。詳細設計 §47.4)だけで、プレビュー・強調を持たない(詳細設計 §10.5・§12.5・§12.12・§12.13)。
-    expect([...(vs + CLOUD_FRAGMENT_SHADER).matchAll(/uniform\s+\w+\s+(\w+)/g)].map((m) => m[1])).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCropMatrix', 'uCeiling', 'uCeilingPlane', 'uDollhouse', 'uBackfaceDot', 'uNormals', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight', 'uColorMode', 'uDatasetColor', 'uRangeFar', 'uOpacity']);
-    expect(Object.keys(material.uniforms)).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCeiling', 'uDollhouse', 'uBackfaceDot', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight', 'uColorMode', 'uOpacity', 'uRangeFar', 'uCropMatrix', 'uCeilingPlane', 'uNormals', 'uDatasetColor']);
+    // uniform は点の大きさ(固定・減衰)と画素比とクロップ・階の切り取り・ドールハウスと点群の表示の設定(点の色・範囲・不透明度。詳細設計 §47.4)とスペースクリア(詳細設計 §62.5)だけで、プレビュー・強調を持たない(詳細設計 §10.5・§12.5・§12.12・§12.13)。
+    expect([...(vs + CLOUD_FRAGMENT_SHADER).matchAll(/uniform\s+\w+\s+(\w+)/g)].map((m) => m[1])).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCropMatrix', 'uCeiling', 'uCeilingPlane', 'uDollhouse', 'uBackfaceDot', 'uNormals', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight', 'uColorMode', 'uDatasetColor', 'uRangeFar', 'uHideCount', 'uHideTable', 'uHideMatrix', 'uOpacity']);
+    expect(Object.keys(material.uniforms)).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCeiling', 'uDollhouse', 'uBackfaceDot', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight', 'uColorMode', 'uOpacity', 'uRangeFar', 'uHideCount', 'uHideTable', 'uCropMatrix', 'uCeilingPlane', 'uNormals', 'uDatasetColor', 'uHideMatrix']);
     expect(vs + CLOUD_FRAGMENT_SHADER).not.toMatch(/preview|highlight/i);
     // 共有の uniform は全ノードで同じ物で、設定で変えられる。
     for (const name of ['uFixedPx', 'uPixelRatio', 'uCrop']) expect(material.uniforms[name]).toBe(shared[name]);

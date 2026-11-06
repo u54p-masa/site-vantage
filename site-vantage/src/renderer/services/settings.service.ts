@@ -2,6 +2,7 @@
 import { signal } from '@angular/core';
 import { DEFAULT_SETTINGS, SETTINGS_LIMITS, type AppSettings, type Model3dSettings, type Model3dSettingsPatch, type SettingsPatch, type SettingsUpdated, type SiteVantageBridge } from '../../shared/bridge-api.ts';
 import { applyCropPatch, applyPaneCropPatch } from '../../shared/crop.ts';
+import { applyHideVolumePatch } from '../../shared/hide-volume.ts';
 import { applyDollhousePatch } from '../../shared/dollhouse.ts';
 import { applyPoiFilterPatch } from '../../shared/poi-filter.ts';
 import { applyPlateSettingsPatch } from '../../shared/plate-api.ts';
@@ -32,6 +33,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     // メインの SettingsStore.patch と同じ関数で当てる(詳細設計 §10.3.1)。
     crops: patch.crop === undefined ? base.crops : applyCropPatch(base.crops, patch.crop),
     paneCrops: patch.paneCrop === undefined ? base.paneCrops : applyPaneCropPatch(base.paneCrops, patch.paneCrop),
+    hideVolumes: patch.hideVolume === undefined ? base.hideVolumes : applyHideVolumePatch(base.hideVolumes, patch.hideVolume),
     dollhouses: patch.dollhouse === undefined ? base.dollhouses : applyDollhousePatch(base.dollhouses, patch.dollhouse),
     poiFilters: patch.poiFilter === undefined ? base.poiFilters : applyPoiFilterPatch(base.poiFilters, patch.poiFilter),
     cacheLimits: { ...base.cacheLimits, ...patch.cacheLimits },

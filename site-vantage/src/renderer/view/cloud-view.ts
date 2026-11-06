@@ -8,7 +8,8 @@ import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { nodeBox, type Box3, type Vec3 } from '../../shared/node-box.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
 import { nodeCeilingPlane } from './ceiling.ts';
-import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, setCeilingPlane, setCropMatrix, setMaterialDatasetColor, setMaterialTranslucent, type SharedCloudUniforms } from './cloud-material.ts';
+import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, setCeilingPlane, setCropMatrix, setHideMatrix, setMaterialDatasetColor, setMaterialTranslucent, type SharedCloudUniforms } from './cloud-material.ts';
+import { HIDE_MAX_VOLUMES, hiddenByShapes, hideNodeMatrix, hideOrigin, packHideTable, type HideShape } from './hide-volume.ts';
 import { datasetColorOf, datasetColorRgb, type PointColorMode } from '../../shared/cloud-display.ts';
 import type { CullNode } from './dollhouse-cull.ts';
 import { attenuatedWorldSize, type PointSizeMode } from './point-size.ts';
@@ -142,6 +143,9 @@ export class CloudView {
   readonly #cropStack: (CropBox | null)[] = [];
   /** 天井の高さ(除いていなければ null。ドールハウスの間だけ値を持つ)。 */
   #ceiling: number | null = null;
+  /** スペースクリアの立体と形の表の原点(詳細設計 §62.6)。 */
+  #hideShapes: readonly HideShape[] = [];
+  #hideOrigin: Vec3 = [0, 0, 0];
   /** 見せているノードの鍵の組と、その組の版(詳細設計 §13.5.2)。 */
   #drawnKeys: ReadonlySet<string> = new Set();
   #drawnVersion = 0;
@@ -350,6 +354,37 @@ export class CloudView {
 
   get ceiling(): number | null {
     return this.#ceiling;
+  }
+
+  /** スペースクリアの立体を替える: 形の表と個数を書き、原点が変わったら載っているノードの行列を書き直す(選び直さない。詳細設計 §62.6)。 */
+  setHideShapes(shapes: readonly HideShape[]): void {
+    this.#hideShapes = shapes.slice(0, HIDE_MAX_VOLUMES);
+    const table = this.#uniforms.uHideTable.value;
+    const origin = hideOrigin(this.#hideShapes);
+    packHideTable(this.#hideShapes, origin, table.image.data as Float32Array);
+    table.needsUpdate = true;
+    this.#uniforms.uHideCount.value = this.#hideShapes.length;
+    if (this.#hideShapes.length > 0 && origin.some((v, i) => v !== this.#hideOrigin[i])) {
+      this.#hideOrigin = origin;
+      for (const n of this.#cache.values()) this.#writeHideMatrix(n.key, n.value);
+    }
+  }
+
+  get hideShapes(): readonly HideShape[] {
+    return this.#hideShapes;
+  }
+
+  /** サイト座標の点がスペースクリアの立体の中か(ピックで描かない点を落とす)。 */
+  hiddenAt(p: Vec3): boolean {
+    return hiddenByShapes(this.#hideShapes, p);
+  }
+
+  /** ノードのスペースクリアの行列を今の原点で書く。 */
+  #writeHideMatrix(k: string, points: Points): void {
+    const tree = this.#trees.get(datasetOf(k));
+    if (tree === undefined) return;
+    const name = k.slice(k.indexOf('/') + 1);
+    setHideMatrix(points.material as ShaderMaterial, hideNodeMatrix(this.#hideOrigin, tree.source.matrix, nodeBox(tree.rootBox, name).min));
   }
 
   /** ノードの P を書く(天井を除いている間だけ)。 */
@@ -795,6 +830,7 @@ export class CloudView {
     points.visible = false;
     this.#writeCropMatrix(k, points);
     this.#writeCeilingPlane(k, points);
+    this.#writeHideMatrix(k, points);
     group.add(points);
     this.#cache.add(k, data.points, points, this.#time);
     this.#uploads.push({ key: k, generation: load.generation, bytes: load.bytes });
