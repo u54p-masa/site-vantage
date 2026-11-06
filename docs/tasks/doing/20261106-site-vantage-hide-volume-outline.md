@@ -4,7 +4,7 @@ type: feature-add
 title: SiteVantage — スペースクリアの立体の枠線を 3D 表示に常時描き、2D フロアマップのドラッグを E2E にする
 feature: site-vantage
 target: site-vantage/(renderer の 3D 表示の立体の枠線の層、偽 IVION の 2D マップを持つサイト、E2E)
-status: todo
+status: doing
 created: 2026-11-06
 issue: "2026-11-06 のスペースクリアの移植(20261106-site-vantage-hide-volume)と結合(20261106-site-vantage-hide-volume-link)で後回しにしたもの"
 interactive: false
