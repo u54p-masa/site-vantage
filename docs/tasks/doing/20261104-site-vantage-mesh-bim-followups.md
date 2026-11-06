@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — メッシュ化・部材の当てはめの 4 機能の統合で残った、機能をまたぐ残件
 feature: site-vantage
 target: site-vantage/(推論の部品の導入のダイアログ、AI ラベル付けと文字の読み取りの単体試験)
-status: todo
+status: doing
 created: 2026-11-04
 issue: "2026-11-04 のユーザー指示「一旦ここで site-vantage にマージして打ち切り、実物レビューと試験などの残件はタスクとしてのこして」"
 interactive: false
