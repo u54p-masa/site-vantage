@@ -10,6 +10,7 @@
 |---|---|---|
 | `src/renderer/model-collision/collision-judge.ts` | 新規 | 条件の既定値と定数、数値の受け方、箱の余裕、判定の箱、ノードの交わり、点の判定、抽出の保持(§61.2〜§61.4)。three も Angular も知らない |
 | `src/renderer/model-collision/collision-run.ts` | 新規 | 1 回の判定の実行 `runCollision`(§61.5)。`FullResReader` を判定の箱の交わりで走らせ、読めないノードを数える。Angular を知らない |
+| `src/renderer/model-collision/collision-summary.ts` | 新規 | 結果の要約の行 `collisionSummaryLines`(§61.8) |
 | `src/renderer/services/model-collision.service.ts` | 新規 | 干渉チェックの状態と操作、結果を捨てる契機、層への写し(§61.6) |
 | `src/renderer/view/model3d/collision-points.ts` | 新規 | 干渉した点の組の three のオブジェクト(§61.7) |
 | `src/renderer/view/model3d/model3d-layer.ts` | 変更 | 干渉した点の組の差し替えと表示、「モデルを非表示」の隠し(§61.7) |
@@ -160,7 +161,7 @@ signal: `conditions`・`state`・`progress`・`result`・`failure`(`'hierarchy' 
 - `Model3dLayer`:
   - `setCollisionPoints(origin, positions)`: 前の組を外して解放し、positions が null か長さ 0 なら置かない。組は層の根の直下(`models` の外。拾う口と遠平面の箱は辿らない)に置き、表示は `#collisionVisible` に従う。描き直しを頼む。
   - `setCollisionPointsVisible(visible)`: 覚えて、組があれば `visible` を替える。
-  - `collisionPointCount()`: 置いている組の点の数(無ければ 0)。区画の `data-drawn` と単体試験が読む。
+  - `collisionPointCount()`: 置いている組の点の数(無ければ 0)。`collisionPointsShown()`: 組を置いていて見えるか。区画の `data-drawn`(見えていれば点の数、そうでなければ 0)と単体試験が読む。
   - `setCheckHidden(id)`: 隠すモデルを 1 つ覚える(null で解く)。モデルの見え方は `outer.visible = 表示の要求 ∧ id でない` とし、`setVisible` は表示の要求を覚えてから同じ式で当てる。補助の表示も同じ。遠平面の箱を求め直させる。`clear()`・`remove(id)` で覚えた id が消えたら解く。
 
 ### 61.8. 区画(`model-collision-panel.ts`)
@@ -169,7 +170,7 @@ signal: `conditions`・`state`・`progress`・`result`・`failure`(`'hierarchy' 
 - テスト ID: 枠 `model-collision`、`model-collision-run`・`model-collision-cancel`・`model-collision-clear`・`model-collision-ground`・`model-collision-margin`・`model-collision-exclude-bottom`・`model-collision-show-points`・`model-collision-hide-model`・理由 `model-collision-blocked`・進み具合 `model-collision-progress`・結果 `model-collision-result`(`data-hits` に干渉した点の数、`data-drawn` に層が描いている点の数)・要約の行 `model-collision-summary`・失敗 `model-collision-failure`。
 - 数値の欄は `(input)` で打った都度サービスへ渡し、欄の文字は書き換えない(mmview2 と同じ)。初めの表示だけ条件の値を入れる。
 - 辞書 `model3d.collision`: `title`・`run`・`cancel`・`clear`・`groundMargin`・`boxMargin`・`excludeBottom`・`showPoints`・`hideModel`・`hit`(`{count}`)・`clearResult`・`boxSize`(`{x}`・`{y}`・`{z}`)・`readStats`(`{nodes}`・`{points}`)・`elapsed`(`{seconds}`)・`unreadable`(`{count}`)・`sampled`(`{shown}`)・`stageHierarchy`・`stagePoints`(`{points}`)・`blocked.hidden`・`blocked.loading`・`blocked.noShape`・`blocked.preparing`・`failed.hierarchy`・`failed.invalid`。
-- 純関数 `collisionSummaryLines(result, t)`: 機能設計 §61.6 の行(箱の大きさ・読んだノードと点・処理の時間・読めないノード・間引き)を辞書から組む。数の桁区切りは `toLocaleString('en-US')`。
+- 純関数 `collisionSummaryLines(result, t)`(`src/renderer/model-collision/collision-summary.ts`): 機能設計 §61.6 の行(箱の大きさ・読んだノードと点・処理の時間・読めないノード・間引き)を辞書から組む。数の桁区切りは `toLocaleString('en-US')`。
 
 ### 61.9. なぜその構造か
 

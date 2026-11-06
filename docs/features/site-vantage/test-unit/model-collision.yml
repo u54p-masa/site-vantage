@@ -52,7 +52,7 @@ cases:
     design_ref: "detailed-design.md §61.4"
     spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
     implemented: true
-    input: "原点に置いた辺 2 の立方体を Z 軸に 45° 回した判定の箱に、a. 中心を含む箱 b. 接するだけの箱 c. 10 m 離れた箱 d. 角 (1.2, 1.2) 付近の小さな箱(回した箱の外接箱の中だが箱の外)"
+    input: "原点に置いた辺 2 の立方体を Z 軸に 45° 回した判定の箱に、a. 中心を含む箱 b. 回した箱の角(√2, 0)に 1e-9 m だけ重なる箱 c. 10 m 離れた箱 d. 角 (1.2, 1.2) 付近の小さな箱(回した箱の外接箱の中だが箱の外)"
     expected: "a. 1 b. 1 c. null d. null"
 
   - id: UT-6804
@@ -117,8 +117,8 @@ cases:
     design_ref: "detailed-design.md §61.5"
     spec_file: site-vantage/test/renderer/model-collision/collision-run.test.ts
     implemented: true
-    input: "全点が箱の中の木(36 点)を drawMax 10 で"
-    expected: "hits 36、shown の長さ 30、sampled 真"
+    input: "交わるノード r・r0 の全点(8 点)が箱の中の木を、drawMax 10 と 3 で"
+    expected: "どちらも hits 8。drawMax 3 では shown の長さ 9、sampled 真"
 
   - id: UT-6809
     type: blackbox
@@ -191,7 +191,7 @@ cases:
     origin: agent
     status: active
     priority: medium
-    target: "src/renderer/app/model3d/model-collision-panel.ts の原文と collisionSummaryLines、src/renderer/i18n/{ja,en}.json、src/renderer/app/model3d/model3d-panel.ts の原文"
+    target: "src/renderer/app/model3d/model-collision-panel.ts の原文、src/renderer/model-collision/collision-summary.ts の collisionSummaryLines、src/renderer/i18n/{ja,en}.json、src/renderer/app/model3d/model3d-panel.ts の原文"
     design_ref: "detailed-design.md §61.8"
     spec_file: site-vantage/test/renderer/app/model-collision-panel.test.ts
     implemented: true

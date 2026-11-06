@@ -16,6 +16,7 @@ import { ConfirmRequests } from '../confirm-dialog.ts';
 import { ConflictDraftPanel } from './conflict-draft-panel.ts';
 import { LoadErrorDialog } from './load-error-dialog.ts';
 import { Model3dIcon } from './model3d-icon.ts';
+import { ModelCollisionPanel } from './model-collision-panel.ts';
 import { Model3dOpsPanel, Model3dUiState } from './model3d-ops-panel.ts';
 import { Model3dRow } from './model3d-row.ts';
 import { Model3dSettingsPanel } from './model3d-settings.ts';
@@ -30,7 +31,7 @@ const SORT_ICONS = { default: 'sortDefault', asc: 'sortAsc', desc: 'sortDesc' } 
 @Component({
   selector: 'sv-model3d-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Model3dRow, Model3dOpsPanel, ConflictDraftPanel, Model3dSettingsPanel, LoadErrorDialog, PlaceDialog, Model3dIcon],
+  imports: [Model3dRow, Model3dOpsPanel, ModelCollisionPanel, ConflictDraftPanel, Model3dSettingsPanel, LoadErrorDialog, PlaceDialog, Model3dIcon],
   template: `
     <div class="panel-head m3d-head" data-testid="model3d-panel-head">
       <span class="head-title">{{ i18n.t('model3d.panel.title') }}</span>
@@ -120,6 +121,8 @@ const SORT_ICONS = { default: 'sortDefault', asc: 'sortAsc', desc: 'sortDesc' } 
           <sv-conflict-draft-panel [row]="s" />
         } @else {
           <sv-model3d-ops-panel [row]="s" />
+          <!-- 干渉チェックの枠(機能設計 §61.4) -->
+          <sv-model-collision-panel />
         }
       </div>
     }

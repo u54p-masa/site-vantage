@@ -7,6 +7,7 @@ import {
   AmbientLight,
   Box3 as ThreeBox3,
   Box3Helper,
+  type Points,
   Color,
   CylinderGeometry,
   DirectionalLight,
@@ -23,6 +24,7 @@ import {
 import type { BufferAttribute, InterleavedBufferAttribute, Material, Object3D, Scene, Texture } from 'three';
 import type { Box3 as SiteBox } from '../../../shared/node-box.ts';
 import type { ViewEngine } from '../view-engine.ts';
+import { createCollisionPoints } from './collision-points.ts';
 import type { ResolvedLoadCorrections } from './load-corrections.ts';
 import { normalizeOriginCorrection, type OriginCorrection } from './origin-correction.ts';
 
@@ -376,6 +378,8 @@ interface EntryState extends Model3dEntry {
   selectionBox: Box3Helper | null;
   axes: Group | null;
   localBox: ThreeBox3 | null;
+  /** 一覧の表示の要求(干渉チェックの隠しの間も覚える。詳細設計 §61.7)。 */
+  requestedVisible: boolean;
   readonly originalOpacity: Map<Material, number>;
   readonly originalDepthWrite: Map<Material, boolean>;
   readonly originalTransparent: Map<Material, boolean>;
@@ -398,6 +402,11 @@ export class Model3dLayer {
   readonly #boundsChanged = new Set<() => void>();
   readonly #offFrame: () => void;
   #disposed = false;
+  /** 干渉チェックの「モデルを非表示」で隠すモデル(詳細設計 §61.7)。 */
+  #checkHidden: string | null = null;
+  /** 干渉した点の組と、その表示。 */
+  #collision: Points | null = null;
+  #collisionVisible = true;
 
   constructor(engine: Model3dLayerEngine) {
     this.#engine = engine;
@@ -428,7 +437,8 @@ export class Model3dLayer {
     this.models.add(outer);
     applyResolvedLoadCorrections(correction, corrections);
     applyPose(outer, pose);
-    outer.visible = options.visible ?? true;
+    const requestedVisible = options.visible ?? true;
+    outer.visible = requestedVisible && id !== this.#checkHidden;
 
     const helpers = new Group();
     helpers.name = `sv-model3d-helpers:${id}`;
@@ -454,6 +464,7 @@ export class Model3dLayer {
       selectionBox: null,
       axes: null,
       localBox: null,
+      requestedVisible,
       originalOpacity: new Map(),
       originalDepthWrite: new Map(),
       originalTransparent: new Map(),
@@ -510,10 +521,62 @@ export class Model3dLayer {
   /** 表示の切り替え(非表示でも実体を残す)。遠平面の箱を求め直させる。 */
   setVisible(id: string, visible: boolean): void {
     const entry = this.#entries.get(id);
-    if (!entry || entry.outer.visible === visible) return;
+    if (!entry) return;
+    entry.requestedVisible = visible;
+    this.#applyVisible(entry);
+  }
+
+  /** 表示の要求と干渉チェックの隠しから見え方を当てる。変わったら遠平面の箱を求め直させる。 */
+  #applyVisible(entry: EntryState): void {
+    const visible = entry.requestedVisible && entry.id !== this.#checkHidden;
+    if (entry.outer.visible === visible) return;
     entry.outer.visible = visible;
     entry.helpers.visible = visible;
     this.#emitBoundsChanged();
+  }
+
+  /** 干渉チェックの「モデルを非表示」: id のモデルを 3D 表示の上だけ隠す(null で解く。一覧の表示の要求は変えない。詳細設計 §61.7)。 */
+  setCheckHidden(id: string | null): void {
+    if (this.#checkHidden === id) return;
+    const prev = this.#checkHidden;
+    this.#checkHidden = id;
+    for (const target of [prev, id]) {
+      const entry = target === null ? undefined : this.#entries.get(target);
+      if (entry) this.#applyVisible(entry);
+    }
+    this.#engine.requestRender();
+  }
+
+  /** 干渉した点の組を差し替える(null か長さ 0 で外す)。組は根の直下に置き、拾う口と遠平面の箱は辿らない(詳細設計 §61.7)。 */
+  setCollisionPoints(origin: readonly [number, number, number] | null, positions: Float32Array | null): void {
+    if (this.#collision !== null) {
+      this.#collision.removeFromParent();
+      disposeThreeResources(this.#collision);
+      this.#collision = null;
+    }
+    if (origin !== null && positions !== null && positions.length >= 3) {
+      this.#collision = createCollisionPoints(origin, positions);
+      this.#collision.visible = this.#collisionVisible;
+      this.root.add(this.#collision);
+    }
+    this.#engine.requestRender();
+  }
+
+  /** 干渉した点の組の表示。 */
+  setCollisionPointsVisible(visible: boolean): void {
+    this.#collisionVisible = visible;
+    if (this.#collision !== null) this.#collision.visible = visible;
+    this.#engine.requestRender();
+  }
+
+  /** 置いている干渉した点の組の点の数(無ければ 0)。 */
+  collisionPointCount(): number {
+    return this.#collision?.geometry.getAttribute('position').count ?? 0;
+  }
+
+  /** 干渉した点の組を置いていて、見える状態か。 */
+  collisionPointsShown(): boolean {
+    return this.#collision !== null && this.#collision.visible;
   }
 
   /** 補正を当て直す(属性編集の保存で補正が変わったとき)。 */
@@ -686,6 +749,7 @@ export class Model3dLayer {
     this.#disposed = true;
     this.#offFrame();
     for (const id of [...this.#entries.keys()]) this.#detach(id);
+    this.setCollisionPoints(null, null);
     disposeThreeResources(this.overlay);
     this.root.removeFromParent();
     this.#boundsChanged.clear();
@@ -696,6 +760,7 @@ export class Model3dLayer {
     const entry = this.#entries.get(id);
     if (!entry) return;
     this.#entries.delete(id);
+    if (this.#checkHidden === id) this.#checkHidden = null;
     entry.outer.removeFromParent();
     entry.helpers.removeFromParent();
     disposeThreeResources(entry.outer);
