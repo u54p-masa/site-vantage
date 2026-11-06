@@ -544,35 +544,38 @@ export interface LayoutProbe {
   readonly paneOutlines: number;
 }
 
-/** 点群の立面のペインの口(詳細設計 §58.12・§58.15)。 */
-export interface ElevationProbe {
+/** プライマリ以外の 3D 表示のペインの口(詳細設計 §58.16。2026-11-06 の段階 ③ で elevation() の立面の口から改めた)。 */
+export interface Pane3dProbe {
   readonly slot: string;
   readonly facing: string;
   readonly crop: string;
+  /** 3D 表示の選択肢(bridge-api の PaneView3dSetting)。 */
+  readonly view: { readonly source: string; readonly projection: string; readonly nav: string; readonly dollhouse: boolean; readonly viewLock: string; readonly markers: boolean };
   /** ペインの CSS px の [幅, 高さ]。 */
   readonly size: readonly [number, number];
-  readonly view: { readonly cu: number; readonly cz: number; readonly height: number } | null;
   /** 描いた回数。 */
   readonly renders: number;
-  /** カメラの位置の印と線の端(ペインの CSS px)。 */
-  readonly at: { readonly x: number; readonly y: number } | null;
-  readonly rays: readonly { readonly kind: string; readonly x: number; readonly y: number }[];
-  /** 視線の向き。 */
-  readonly dir: readonly number[];
-  /** 方位(度。東 0・北 90)と、回り込みの中心(サイトの箱の中心)。 */
-  readonly yaw: number | null;
+  /** 開いているパノラマ(点群の表示なら null)。 */
+  readonly panoId: number | null;
+  /** ペインの視点。 */
+  readonly camera: { readonly position: readonly number[]; readonly yaw: number; readonly pitch: number; readonly fov: number; readonly orthoHeight: number | null } | null;
+  /** サイドの固定の中心(効いているクロップの箱の中心か、サイトの箱の中心)。 */
   readonly center: readonly number[] | null;
   /** 切り取りに当てている箱(切り取らなければ null)。 */
   readonly box: { readonly center: readonly number[]; readonly size: readonly number[]; readonly yaw: number } | null;
-  /** 取っ手の識別と画面の位置(ペインの CSS px)。 */
+  /** own の箱の取っ手(ペインの CSS px)。 */
   readonly handles: readonly { readonly id: string; readonly x: number; readonly y: number }[];
-  /** 線だけで描いている箱の数。 */
+  /** 線だけで描いている箱の数(off のとき)。 */
   readonly outlines: number;
+  /** 描いたロケーションマーカー(ペインの CSS px)。 */
+  readonly markers: readonly { readonly imageId: number; readonly x: number; readonly y: number }[];
+  /** プライマリの視点の四角錐の頂点と底面の 4 隅(ペインの CSS px。描いていなければ null)。 */
+  readonly frustum: { readonly apex: { readonly x: number; readonly y: number }; readonly base: readonly { readonly x: number; readonly y: number }[] } | null;
 }
 
 export interface CenterLayoutRendererProbe {
   layout(): LayoutProbe | null;
-  elevation(): ElevationProbe[];
+  panes3d(): Pane3dProbe[];
 }
 
 export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe>, Partial<CenterLayoutRendererProbe> {

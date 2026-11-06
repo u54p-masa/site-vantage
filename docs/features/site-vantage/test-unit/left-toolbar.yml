@@ -135,7 +135,7 @@ cases:
 
   - id: UT-3221
     type: blackbox
-    title: "トップバーに左パネルの開閉のボタンが無く、全体は左ツールバーと左パネルの部品を置き、列と幅の計算に左右のツールバーの幅を使う"
+    title: "トップバーの左パネルの入切は左ツールバーと同じ設定を入切し、全体は左ツールバーと左パネルの部品を置き、列と幅の計算に左右のツールバーの幅を使う"
     origin: agent
     status: active
     priority: high
@@ -144,7 +144,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/left-toolbar-sources.test.ts
     implemented: true
     input: "top-bar.ts・app-shell.ts・ja.json・en.json を読み、app/poi-list.ts の有無を見る"
-    expected: "top-bar.ts に toggle-left と top.toggleLeft が無い。app-shell.ts は <sv-left-toolbar と <sv-left-panel を置き、sv-instance-panel・sv-site-list・sv-poi-list を直接置かず、LEFT_TOOLBAR_PX を列と幅の計算に使う。辞書に top.toggleLeft が無い。app/poi-list.ts が無い"
+    expected: "top-bar.ts の toggle-left-panel が panels.left.open を入切する(2026-11-06 にトップバーへ入切を戻した。§58.16)。app-shell.ts は <sv-left-toolbar と <sv-left-panel を置き、sv-instance-panel・sv-site-list・sv-poi-list を直接置かず、LEFT_TOOLBAR_PX を列と幅の計算に使う。辞書に top.toggleLeft が無い。app/poi-list.ts が無い"
 
   - id: UT-3222
     type: blackbox

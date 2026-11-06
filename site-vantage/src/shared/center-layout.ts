@@ -53,6 +53,7 @@ const pane = (kind: PaneKind, facing: ElevationFacing, crop: PaneCrop = 'linked'
 /** 既定: 上下に分け 0.6。上は分けない(左 view3d・右 view3d 東)、下は分ける(左 map、右 view3d 北)。プライマリ以外の view3d は DEFAULT_PANE_VIEW(§58.16)。上の段の左の view は使わない。 */
 export const DEFAULT_CENTER_LAYOUT: CenterLayout = {
   split: true,
+  bottomVisible: true,
   ratio: DEFAULT_CENTER_RATIO,
   top: { split: false, ratio: DEFAULT_ROW_RATIO, left: pane('view3d', 'north'), right: pane('view3d', 'east') },
   bottom: { split: true, ratio: DEFAULT_ROW_RATIO, left: pane('map', 'north'), right: pane('view3d', 'north') },
@@ -61,6 +62,7 @@ export const DEFAULT_CENTER_LAYOUT: CenterLayout = {
 /** 旧来の並び(上に 3D・下に地図だけ、比 0.66)。E2E の既定の種(詳細設計 §58.12)。 */
 export const LEGACY_CENTER_LAYOUT: CenterLayout = {
   split: true,
+  bottomVisible: true,
   ratio: 0.66,
   top: DEFAULT_CENTER_LAYOUT.top,
   bottom: { split: false, ratio: DEFAULT_ROW_RATIO, left: pane('map', 'north'), right: pane('view3d', 'north') },
@@ -84,7 +86,8 @@ function withPane(l: CenterLayout, slot: PaneSlot, p: PaneSetting): CenterLayout
 
 /** 上の段の左を view3d にし、PANE_SLOTS の順で 2 つ目以降の map を view3d(DEFAULT_PANE_VIEW)にする。プライマリ以外の view3d はそのまま(§58.16)。 */
 export function fixCenterLayout(l: CenterLayout): CenterLayout {
-  let out = l;
+  // 上下の分割は常にある(2026-11-06)。前の版の「上下の分割を解除」は下の段の非表示へ写す。
+  let out = l.split ? l : { ...l, split: true, bottomVisible: false };
   let mapSeen = false;
   for (const slot of PANE_SLOTS) {
     const p = paneAt(out, slot);
@@ -132,7 +135,7 @@ function readRow(v: unknown, fb: RowLayout): RowLayout {
 /** 寛容な読み(設定のファイル)。壊れた項目だけを fallback の値で埋め、比は挟み、最後に fixCenterLayout を通す。 */
 export function readCenterLayout(v: unknown, fallback: CenterLayout): CenterLayout {
   if (!isRecord(v)) return fixCenterLayout(fallback);
-  return fixCenterLayout({ split: readSplit(v['split'], fallback.split), ratio: readRatio(v['ratio'], fallback.ratio), top: readRow(v['top'], fallback.top), bottom: readRow(v['bottom'], fallback.bottom) });
+  return fixCenterLayout({ split: readSplit(v['split'], fallback.split), bottomVisible: readSplit(v['bottomVisible'], fallback.bottomVisible ?? true), ratio: readRatio(v['ratio'], fallback.ratio), top: readRow(v['top'], fallback.top), bottom: readRow(v['bottom'], fallback.bottom) });
 }
 
 const hasOnlyKeys = (o: Record<string, unknown>, keys: readonly string[]): boolean => Object.keys(o).length === keys.length && keys.every((k) => k in o);
@@ -162,12 +165,12 @@ function parseRow(v: unknown): RowLayout | null {
 
 /** 厳しい検証(settings:update の引数)。知らないキー・型の違い・view の欠けや不正(elevation も拒む)・比の範囲外・上の段の左が view3d でない・map が 2 つ以上なら null(§58.16)。 */
 export function parseCenterLayout(v: unknown): CenterLayout | null {
-  if (!isRecord(v) || !hasOnlyKeys(v, ['split', 'ratio', 'top', 'bottom'])) return null;
-  if (typeof v['split'] !== 'boolean' || !inRatio(v['ratio'])) return null;
+  if (!isRecord(v) || !hasOnlyKeys(v, ['split', 'bottomVisible', 'ratio', 'top', 'bottom'])) return null;
+  if (v['split'] !== true || typeof v['bottomVisible'] !== 'boolean' || !inRatio(v['ratio'])) return null;
   const top = parseRow(v['top']);
   const bottom = parseRow(v['bottom']);
   if (top === null || bottom === null) return null;
-  const l: CenterLayout = { split: v['split'], ratio: v['ratio'], top, bottom };
+  const l: CenterLayout = { split: true, bottomVisible: v['bottomVisible'], ratio: v['ratio'], top, bottom };
   let maps = 0;
   for (const slot of PANE_SLOTS) {
     const kind = paneAt(l, slot).kind;
@@ -183,8 +186,8 @@ export function visibleSlots(l: CenterLayout): readonly PaneSlot[] {
     switch (slot) {
       case 'top-left': return true;
       case 'top-right': return l.top.split;
-      case 'bottom-left': return l.split;
-      case 'bottom-right': return l.split && l.bottom.split;
+      case 'bottom-left': return l.split && l.bottomVisible;
+      case 'bottom-right': return l.split && l.bottomVisible && l.bottom.split;
     }
   });
 }
@@ -279,4 +282,32 @@ export function ratioFromPx(px: number, total: number): number {
   const avail = Math.max(0, total - LAYOUT_SPLITTER_PX);
   if (avail <= 0 || !Number.isFinite(px)) return CENTER_RATIO.min;
   return clampRatio(px / avail);
+}
+
+/** 下の段を出すか(トップバーの入切。下の段のレイアウトはそのまま残す。§58.16)。 */
+export function setBottomVisible(l: CenterLayout, visible: boolean): CenterLayout {
+  return l.bottomVisible === visible ? l : { ...l, bottomVisible: visible };
+}
+
+/** そのペインに閉じるボタンを出すか: プライマリ以外で、左右に分けた段のペインだけ(§58.16。2026-11-06)。 */
+export function closable(l: CenterLayout, slot: PaneSlot): boolean {
+  return slot !== 'top-left' && l[ROW_OF[slot]].split;
+}
+
+/**
+ * ペインの閉じるボタン(詳細設計 §58.16)。左右に分けた段だけ: 右 → その段の分割を解除(左が全幅)。下の段の左 → 右の設定を左へ移して分割を解除。
+ * 上の段の左(プライマリ)と、分けていない段のペインは閉じない(同じ参照。下の段の非表示はトップバーの入切)。
+ */
+export function closePane(l: CenterLayout, slot: PaneSlot): CenterLayout {
+  if (!closable(l, slot)) return l;
+  switch (slot) {
+    case 'top-left':
+      return l;
+    case 'top-right':
+      return setRowSplit(l, 'top', false);
+    case 'bottom-right':
+      return setRowSplit(l, 'bottom', false);
+    case 'bottom-left':
+      return { ...l, bottom: { ...l.bottom, split: false, left: l.bottom.right } };
+  }
 }

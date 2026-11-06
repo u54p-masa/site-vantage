@@ -506,19 +506,33 @@ cases:
     target: "src/renderer/view/sight-frustum.ts の sightFrustum・frustumDepth"
     design_ref: "detailed-design.md §58.16"
     spec_file: site-vantage/test/renderer/view/sight-frustum.test.ts
-    implemented: false
+    implemented: true
     input: "位置 (1, 2, 3)・方位 0・仰角 0・fov 90 のカメラ、aspect 2、depth 2。frustumDepth(10)・(30)・(100)"
     expected: "頂点 (1, 2, 3)、底面の中心 (3, 2, 3)、底面の 4 隅の z は 3 ± 2、y は 2 ± 4。frustumDepth は 1.5・2.4・4"
 
   - id: UT-6539
     type: blackbox
-    title: "closePane は段の右で段の分割を解除し、下の段の左で右の設定を左へ移し、分けていない下のペインで上下の分割を解除し、プライマリでは同じ参照"
+    title: "closePane は段の右で段の分割を解除し、下の段の左で右の設定を左へ移し、分けていない段のペインとプライマリでは同じ参照"
     origin: agent
     status: active
     priority: high
     target: "src/shared/center-layout.ts の closePane"
     design_ref: "detailed-design.md §58.16"
     spec_file: site-vantage/test/shared/center-layout.test.ts
-    implemented: false
+    implemented: true
     input: "既定で bottom-right、既定で bottom-left、下を分けていない旧来の配置で bottom-left、top-left"
-    expected: "bottom-right を閉じると bottom.split が偽で left は map。bottom-left を閉じると bottom.split が偽で left が元の右(view3d)。旧来の bottom-left は split が偽。top-left は同じ参照"
+    expected: "bottom-right を閉じると bottom.split が偽で left は map。bottom-left を閉じると bottom.split が偽で left が元の右(view3d)。旧来の bottom-left(段を分けていない)と top-left は同じ参照(閉じない)"
+
+  - id: UT-6540
+    type: blackbox
+    title: "前の版の上下の分割の解除を bottomVisible 偽へ写し、setBottomVisible は下の段のレイアウトを残し、closable は左右に分けた段のペインだけ真"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/center-layout.ts の readCenterLayout・parseCenterLayout・setBottomVisible・closable・visibleSlots"
+    design_ref: "detailed-design.md §58.16"
+    spec_file: site-vantage/test/shared/center-layout.test.ts
+    implemented: true
+    input: "split 偽で bottomVisible の無い設定、既定で setBottomVisible(偽)→(真)、既定と旧来の配置の closable、split 偽の変更"
+    expected: "読みは split 真・bottomVisible 偽。隠すと出ている位置が top-left だけで bottom は同じ参照、出すと 3 つに戻る。closable は既定で top-left・top-right が偽、bottom-left・bottom-right が真、旧来の bottom-left は偽。split 偽の変更は null"
+

@@ -97,6 +97,15 @@ export class CropService {
     if (done) this.#savePane(slot, box);
   }
 
+  /** ペインだけの箱を捨てる(ペインを閉じたとき。詳細設計 §58.16)。無ければ何もしない。 */
+  clearPaneBox(slot: PaneSlot): void {
+    if (this.#site() === null || !this.#paneBoxes().has(slot)) return;
+    const next = new Map(this.#paneBoxes());
+    next.delete(slot);
+    this.#paneBoxes.set(next);
+    this.#savePane(slot, null);
+  }
+
   /** ペインだけの箱が無ければ、プライマリビューの箱(クロップ中なら)か fallback の箱を置いて保存する。置いた・あった箱を返す(どちらも無ければ null)。 */
   ensurePaneBox(slot: PaneSlot, fallback: () => CropBox | null): CropBox | null {
     const cur = this.paneBox(slot);
@@ -169,7 +178,7 @@ export class CropService {
     this.#save(box);
   }
 
-  #savePane(pane: PaneSlot, box: CropBox): void {
+  #savePane(pane: PaneSlot, box: CropBox | null): void {
     const site = this.#site();
     if (site === null) return;
     void this.#deps.settings.patch({ paneCrop: { instanceId: site.instanceId, siteId: site.siteId, pane, box } }).then((saved) => {

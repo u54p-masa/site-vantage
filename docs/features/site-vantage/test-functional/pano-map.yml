@@ -108,10 +108,10 @@ cases:
     precondition: "接続先: 偽。地図棟を開き、落ち着くまで待つ。"
     steps:
       - "floor-map の有無と、口 F の reason・floors・auto・floor・drawn を読む。"
-      - "pane-close-bottom-left を押し、floor-map の有無を読む。pane-menu-top-left を押して pane-menu-split-center を押す。"
+      - "toggle-bottom-pane を押し、floor-map の有無を読む。toggle-bottom-pane をもう一度押す。"
     expected:
       - "floor-map が出て、reason が null・floors が 2・auto が真・floor が 0(パノラマのある 1F)、drawn の tiles が 1 以上(1F はカラーの地図)、パノラマの印が 3 つ、視点の位置がある。"
-      - "上下の分割を解除すると floor-map が無く、分割し直すと floor-map-canvas が出る(floor-map-close・floor-map-open は無い。2026-11-06 に §58.4 へ改めた)。"
+      - "下の段を隠すと floor-map が無く、出すと floor-map-canvas が出る(floor-map-close・floor-map-open は無い。2026-11-06 に §58.14.1 へ改めた)。"
     cleanup: "§2.6"
 
   - id: FT-1507
@@ -173,11 +173,11 @@ cases:
     steps:
       - "floor-map と view-canvas の位置と大きさ、口 F の size を読む。"
       - "layout-splitter-center を 100 px 上へドラッグし、floor-map の高さと口 F の size を読む。"
-      - "pane-close-bottom-left を押してアプリを起動し直し、地図棟を開く。pane-menu-top-left から pane-menu-split-center を押す。"
+      - "toggle-bottom-pane を押してアプリを起動し直し、地図棟を開く。toggle-bottom-pane を押す。"
     expected:
       - "floor-map が view-canvas のすぐ下にあり、横幅が同じ。高さは旧来の配置の比 0.66 の残り(試験の設定の種。詳細設計 §58.12)で、size の高さが canvas の高さと同じ。"
       - "floor-map が 100 px 高くなり、view-canvas が 100 px 低くなる。size の高さも 100 px 増える。"
-      - "起動し直すと floor-map が無く(上下の分割の解除が残る)、分割し直すとドラッグの後の高さ(±3 px)で出る。"
+      - "起動し直すと floor-map が無く(下の段の非表示が残る)、出すとドラッグの後の高さ(±3 px)で出る。"
     cleanup: "§2.6"
 
   - id: FT-1511

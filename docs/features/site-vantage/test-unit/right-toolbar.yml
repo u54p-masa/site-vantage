@@ -174,7 +174,7 @@ cases:
 
   - id: UT-3021
     type: whitebox
-    title: "トップバーに右パネルの開閉のボタンが無く、列は右ツールバーの幅を足して幅の計算から引く"
+    title: "トップバーの右パネルの入切は右ツールバーと同じ設定を入切し、列は右ツールバーの幅を足して幅の計算から引く"
     origin: agent
     status: active
     priority: high
@@ -183,7 +183,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-toolbar-sources.test.ts
     implemented: true
     input: "top-bar.ts・app-shell.ts の原文、辞書"
-    expected: "top-bar.ts に toggle-right と top.toggleRight が無い(toggle-left も 2026-11-05 に除いた。UT-3221)。app-shell.ts は <sv-right-toolbar と <sv-right-panel を置き、RIGHT_TOOLBAR_PX を列と幅の計算に使い、sv-right-tabs を使わない。辞書に top.toggleRight・model3d.tabs.view・model3d.tabs.models・model3d.tabs.library が無く model3d.tabs.noSite は残る"
+    expected: "top-bar.ts の toggle-right-panel が panels.right.open を入切する(2026-11-06 にトップバーへ入切を戻した。§58.16)。app-shell.ts は <sv-right-toolbar と <sv-right-panel を置き、RIGHT_TOOLBAR_PX を列と幅の計算に使い、sv-right-tabs を使わない。辞書に top.toggleRight・model3d.tabs.view・model3d.tabs.models・model3d.tabs.library が無く model3d.tabs.noSite は残る"
 
   - id: UT-3022
     type: whitebox

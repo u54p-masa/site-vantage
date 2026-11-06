@@ -1,4 +1,4 @@
-// トップバー(機能設計 §2.3・§59)。左右のパネルの開閉は左右のツールバーで行うので置かない(機能設計 §21.5・§23.7)。意匠は lib-app-header の値を写す(帯 26px・--surface の地・下端は内側の影・文字 12px)。部品は取り込まない(詳細設計 §4.3)。ユーザーメニューは mmview2 の #userMenuTpl の形と見た目を写す(詳細設計 §59.5)。
+// トップバー(機能設計 §2.3・§59)。右寄りにパネルの入切(左パネル・中央の下の段・右パネル。機能設計 §58.16。2026-11-06)を置く。左右は左右のツールバーと同じ設定を入切する。意匠は lib-app-header の値を写す(帯 26px・--surface の地・下端は内側の影・文字 12px)。部品は取り込まない(詳細設計 §4.3)。ユーザーメニューは mmview2 の #userMenuTpl の形と見た目を写す(詳細設計 §59.5)。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal } from '@angular/core';
 import type { Language, OfflineReason, Theme } from '../../shared/bridge-api.ts';
 import { I18nService } from '../services/i18n.service.ts';
@@ -7,6 +7,7 @@ import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { ThemeService } from '../services/theme.service.ts';
 import { displayName, userOf, userSubline } from './user-name.ts';
+import { setBottomVisible } from '../../shared/center-layout.ts';
 
 /** オフラインの印のツールチップ(理由と最後にオンラインだった時刻)。 */
 export function offlineTooltipText(t: (key: string, params?: Readonly<Record<string, unknown>>) => string, reason: OfflineReason | null, lastOnlineAt: number | null): string {
@@ -37,6 +38,18 @@ export const THEMES: readonly { readonly id: Theme; readonly labelKey: string }[
     @if (instances.offlineReason(); as r) {
       <span class="offline-badge" data-testid="offline-badge" [title]="offlineTooltip()">{{ i18n.t(r === 'notLoggedIn' ? 'offline.badgeNotLoggedIn' : 'offline.badge') }}</span>
     }
+    <!-- パネルの入切(左パネル・中央の下の段・右パネル。機能設計 §58.16・§2.3。2026-11-06 ユーザー指示)。押した見た目が表示中。 -->
+    <div class="panel-toggles" data-testid="panel-toggles" role="group" [attr.aria-label]="i18n.t('top.panelToggles')">
+      <button type="button" class="icon-btn panel-btn" data-testid="toggle-left-panel" [class.on]="leftOpen()" [attr.aria-pressed]="leftOpen()" [title]="i18n.t('top.toggleLeftPanel')" [attr.aria-label]="i18n.t('top.toggleLeftPanel')" (click)="toggleLeft()">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><rect class="fill" x="1.5" y="2.5" width="4.5" height="11" rx="1.5" /></svg>
+      </button>
+      <button type="button" class="icon-btn panel-btn" data-testid="toggle-bottom-pane" [class.on]="bottomVisible()" [attr.aria-pressed]="bottomVisible()" [title]="i18n.t('top.toggleBottomPane')" [attr.aria-label]="i18n.t('top.toggleBottomPane')" (click)="toggleBottom()">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><rect class="fill" x="1.5" y="9" width="13" height="4.5" rx="1.5" /></svg>
+      </button>
+      <button type="button" class="icon-btn panel-btn" data-testid="toggle-right-panel" [class.on]="rightOpen()" [attr.aria-pressed]="rightOpen()" [title]="i18n.t('top.toggleRightPanel')" [attr.aria-label]="i18n.t('top.toggleRightPanel')" (click)="toggleRight()">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><rect class="fill" x="10" y="2.5" width="4.5" height="11" rx="1.5" /></svg>
+      </button>
+    </div>
     @if (!loggedIn()) {
       <button type="button" class="text-btn" data-testid="language" [title]="i18n.t('top.language')" (click)="toggleLanguage()">{{ i18n.t(i18n.language() === 'ja' ? 'top.langJa' : 'top.langEn') }}</button>
       <button type="button" class="icon-btn" data-testid="theme" [title]="i18n.t(theme.theme() === 'dark' ? 'top.themeToLight' : 'top.themeToDark')" [attr.aria-label]="i18n.t('top.theme')" (click)="theme.toggle()">
@@ -114,6 +127,11 @@ export const THEMES: readonly { readonly id: Theme; readonly labelKey: string }[
     button:hover { color: var(--accent); }
     .icon-btn { flex: none; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; }
     .icon-btn svg { width: 14px; height: 14px; }
+    .panel-toggles { flex: none; display: flex; gap: 2px; margin-right: 6px; }
+    .panel-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.2; }
+    .panel-btn svg .fill { fill: currentColor; stroke: none; opacity: 0.35; }
+    .panel-btn.on svg .fill { opacity: 1; }
+    .panel-btn:not(.on) { opacity: 0.7; }
     .text-btn { flex: none; }
     .offline-badge { flex: none; padding: 0 8px; font-size: 11px; line-height: 18px; color: var(--state-warning-text); background: var(--state-warning-bg, transparent); border: 1px solid var(--state-warning-text); border-radius: 4px; }
     .user-wrap { position: relative; flex: none; min-width: 0; }
@@ -163,6 +181,25 @@ export class TopBar {
 
   /** 印のツールチップ: 理由と最後にオンラインだった時刻(詳細設計 §8.10.4)。 */
   protected readonly offlineTooltip = computed(() => offlineTooltipText((key, params) => this.i18n.t(key, params), this.instances.offlineReason(), this.instances.selected()?.lastOnlineAt ?? null));
+
+  protected readonly leftOpen = computed(() => this.#settings.settings().panels.left.open);
+  protected readonly rightOpen = computed(() => this.#settings.settings().panels.right.open);
+  protected readonly bottomVisible = computed(() => this.#settings.settings().center.bottomVisible);
+
+  /** 左パネルの入切(左ツールバーの節のアイコンの畳みと同じ設定 panels.left.open。機能設計 §23.4)。 */
+  protected toggleLeft(): void {
+    void this.#settings.patch({ panels: { left: { open: !this.leftOpen() } } });
+  }
+
+  protected toggleRight(): void {
+    void this.#settings.patch({ panels: { right: { open: !this.rightOpen() } } });
+  }
+
+  /** 中央の下の段の入切(下の段のレイアウトは残す。詳細設計 §58.16)。 */
+  protected toggleBottom(): void {
+    const center = this.#settings.settings().center;
+    void this.#settings.patch({ center: setBottomVisible(center, !center.bottomVisible) });
+  }
 
   protected toggleLanguage(): void {
     this.selectLanguage(this.i18n.language() === 'ja' ? 'en' : 'ja');

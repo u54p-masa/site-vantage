@@ -1,0 +1,649 @@
+// プライマリ以外の 3D 表示のペイン(詳細設計 §58.16、機能設計 §58.14。段階 ③ で立面のペイン elevation-pane.ts を置き換えた)。
+// 視点は PaneView(ペインごとのカメラとナビゲータ)が持ち、描画はプライマリの WebGL の canvas の左下へ副ペインとして描いてもらい(ViewEngine.addSubView)、
+// この 2D の canvas へ写して、ロケーションマーカー・own の箱の取っ手を重ねる。プライマリの視点は四角錐(SightFrustumLayer)で描く。
+// 上部の帯(ViewToolbar)はプライマリと同じ選択肢で、操作は設定(center のペインの view)へ保存してから PaneView へ写す。
+// 計測・POI・プレート・3D モデル・体積の計測はプライマリだけ(このペインでは受けない)。
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, computed, effect, inject, input, output, signal, untracked, viewChild, type OnDestroy, type Signal } from '@angular/core';
+import { Vector3, type Object3D } from 'three';
+import type { PaneCrop, PaneSetting, PaneView3dSetting } from '../../shared/bridge-api.ts';
+import { paneAt, type PaneSlot } from '../../shared/center-layout.ts';
+import type { CropBox } from '../../shared/crop.ts';
+import type { ViewPano } from '../../shared/viewer-api.ts';
+import type { Pane3dProbe } from '../../shared/test-probe.ts';
+import { CropService } from '../services/crop.service.ts';
+import { I18nService } from '../services/i18n.service.ts';
+import { PanoViewService } from '../services/pano-view.service.ts';
+import { SettingsService } from '../services/settings.service.ts';
+import type { Vec3 } from '../view/cloud-camera.ts';
+import { cropBoxAt, cropOriented, CROP_EDGE_COLOR } from '../view/crop-box.ts';
+import { CropLayer } from '../view/crop-layer.ts';
+import { dragElevationBox, elevationBoxHandles, elevationBoxRect, ELEVATION_HANDLE_PX, pickElevationBoxHandle, type ElevationBoxHandle, type ElevationView } from '../view/elevation-camera.ts';
+import { nearestPano } from '../view/pano-look.ts';
+import { PanoSphere } from '../view/pano-sphere.ts';
+import { PaneView } from '../view/pane-view.ts';
+import { frustumDepth, sightFrustum, SightFrustumLayer } from '../view/sight-frustum.ts';
+import type { SiteViewController } from '../view/site-view-controller.ts';
+import { boxCenter } from '../view/view-lock.ts';
+import type { SubView, SubViewFrame, ViewEngine } from '../view/view-engine.ts';
+import { ViewToolbar, type ViewToolbarAction, type ViewToolbarState } from './view-toolbar.ts';
+
+/** 3D 表示のペインが Viewport から受ける口(詳細設計 §58.5)。 */
+export interface Pane3dHost {
+  engine(): ViewEngine | null;
+  readonly controller: Signal<SiteViewController | null>;
+  /** プライマリビューの縦横比(四角錐の横)。 */
+  aspect(): number;
+}
+
+/** 他のペインの own の箱を線だけで描く色(機能設計 §58.13)。 */
+export const PANE_OUTLINE_COLOR = '#7fd3ff';
+/** ロケーションマーカーの円盤の画面の半径(px。プライマリの印の下限と同じ)と当たりの半径。 */
+const MARKER_PX = 8;
+const MARKER_HIT_PX = 10;
+const CLICK_PX = 4;
+/** 撮影位置の床が分からないときに撮影位置から下げる高さ(m)。 */
+const FLOOR_DROP_M = 1.5;
+
+type Drag = { kind: 'look'; x: number; y: number } | { kind: 'crop'; x: number; y: number; handle: ElevationBoxHandle; start: CropBox } | { kind: 'click'; x: number; y: number };
+
+@Component({
+  selector: 'sv-pane-3d',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ViewToolbar],
+  host: { 'data-testid': 'pane-3d', '[attr.data-slot]': 'slot()', '[attr.data-source]': 'setting().view.source' },
+  template: `
+    <canvas #canvas data-testid="pane-3d-canvas" [attr.aria-label]="i18n.t('layout.kind.view3d')" [style.cursor]="cursor() || null" tabindex="-1" (contextmenu)="$event.preventDefault()" (dblclick)="$event.preventDefault()"></canvas>
+    <sv-view-toolbar [prefix]="'pane-' + slot() + '-'" [slot]="slot()" [state]="toolbar()" (action)="act($event)" />
+    @if (cropMenu()) {
+      <div class="crop-menu" role="menu">
+        @for (c of crops; track c) {
+          <button type="button" role="menuitemradio" [attr.data-testid]="'pane-' + slot() + '-crop-' + c" [attr.aria-checked]="setting().crop === c" (click)="chooseCrop(c)"><span class="mark">{{ setting().crop === c ? '●' : '○' }}</span>{{ i18n.t('layout.crop.' + c) }}</button>
+        }
+      </div>
+    }
+  `,
+  styles: `
+    :host { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; background: #000; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+    .crop-menu { position: absolute; top: 40px; right: 8px; z-index: var(--z-menu); padding: 4px 0; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
+    .crop-menu button { display: block; width: 100%; padding: 4px 12px; font-size: 12px; color: var(--app-fg); text-align: left; white-space: nowrap; background: none; border: none; cursor: pointer; }
+    .crop-menu button:hover { background: var(--hover-bg); }
+    .mark { display: inline-block; width: 16px; }
+  `,
+})
+export class Pane3d implements OnDestroy {
+  protected readonly i18n = inject(I18nService);
+  readonly #crop = inject(CropService);
+  readonly #settings = inject(SettingsService);
+  readonly #pano = inject(PanoViewService);
+  readonly #injector = inject(Injector);
+  readonly slot = input.required<PaneSlot>();
+  readonly setting = input.required<PaneSetting>();
+  readonly host = input.required<Pane3dHost>();
+  /** 閉じるボタンを出すか(左右に分けた段のペインだけ)。 */
+  readonly closable = input(false);
+  /** 帯の操作で替わった 3D 表示の選択肢(保存は呼び手)。 */
+  readonly viewChange = output<Partial<PaneView3dSetting>>();
+  readonly cropChange = output<PaneCrop>();
+  readonly close = output<void>();
+  private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  protected readonly cursor = signal('');
+  protected readonly cropMenu = signal(false);
+  protected readonly crops: readonly PaneCrop[] = ['linked', 'own', 'off'];
+  /** 視点がある(帯を押せる)。 */
+  readonly #ready = signal(false);
+
+  #view: PaneView | null = null;
+  #sphere: PanoSphere | null = null;
+  #frustum: SightFrustumLayer | null = null;
+  readonly #outlines: CropLayer[] = [];
+  #size: [number, number] = [1, 1];
+  #renders = 0;
+  #center: Vec3 | null = null;
+  #handles: { handle: ElevationBoxHandle; x: number; y: number }[] = [];
+  #markers: { imageId: number; x: number; y: number }[] = [];
+  #frustumPx: { apex: { x: number; y: number }; base: { x: number; y: number }[] } | null = null;
+  #outlineCount = 0;
+  #appliedBox: CropBox | null = null;
+  #panoLoading: number | null = null;
+  #drag: Drag | null = null;
+  #off: (() => void)[] = [];
+
+  protected readonly toolbar = computed((): ViewToolbarState => {
+    const v = this.setting().view;
+    const box = this.#effectiveBoxSignal();
+    return {
+      source: v.source,
+      canPano: this.#pano.panos().length > 0,
+      hasPanos: this.#pano.panos().length > 0,
+      markers: v.markers,
+      dollhouse: v.dollhouse,
+      orbit: v.nav === 'orbit' || v.viewLock === 'side',
+      orbitDisabled: false,
+      projection: v.projection,
+      cropActive: box !== null,
+      viewLock: v.viewLock,
+      ready: this.#ready(),
+      closable: this.closable(),
+    };
+  });
+
+  /** 帯の押した見た目のための、効いているクロップの箱(signal)。 */
+  readonly #effectiveBoxSignal = computed(() => {
+    const mode = this.setting().crop;
+    if (mode === 'off') return null;
+    if (mode === 'own') return this.#crop.paneBoxes().get(this.slot()) ?? null;
+    return this.#crop.box();
+  });
+
+  constructor() {
+    effect((onCleanup) => {
+      const c = this.host().controller();
+      const engine = untracked(() => this.host().engine());
+      if (c === null || engine === null) return;
+      untracked(() => this.#attach(engine, c));
+      onCleanup(() => this.#detach());
+    });
+    // 選択肢・向きを PaneView へ写す。パノラマの入出も選択肢の source で決める。
+    effect(() => {
+      const s = this.setting();
+      untracked(() => this.#apply(s));
+    });
+    // クロップの選び方・箱・編集の入切が変われば描き直して選び直す。own に替えたら箱を用意する。
+    effect(() => {
+      const mode = this.setting().crop;
+      this.#crop.paneBoxes();
+      this.#crop.box();
+      this.#crop.edit();
+      untracked(() => {
+        if (mode === 'own') this.#crop.ensurePaneBox(this.slot(), () => (this.#center === null ? null : cropBoxAt(this.#center)));
+        this.#refresh(true);
+      });
+    });
+    // ロケーションマーカーの一覧が変われば描き直す。
+    effect(() => {
+      this.#pano.panos();
+      untracked(() => this.#refresh(false));
+    });
+    effect(
+      (onCleanup) => {
+        const el = this.canvas().nativeElement;
+        const ro = new ResizeObserver(() => {
+          this.#size = [Math.max(1, el.clientWidth), Math.max(1, el.clientHeight)];
+          this.#refresh(true);
+        });
+        ro.observe(el);
+        this.#size = [Math.max(1, el.clientWidth), Math.max(1, el.clientHeight)];
+        onCleanup(() => ro.disconnect());
+      },
+      { injector: this.#injector },
+    );
+  }
+
+  #attach(engine: ViewEngine, c: SiteViewController): void {
+    this.#detach();
+    const view = new PaneView({
+      frames: engine,
+      size: () => ({ width: this.#size[0], height: this.#size[1] }),
+      now: () => performance.now(),
+      bounds: () => c.view.bounds(),
+      changed: () => {
+        c.requestReselect();
+        engine.requestRender();
+      },
+    });
+    this.#view = view;
+    this.#sphere = new PanoSphere(engine.scene);
+    this.#frustum = new SightFrustumLayer(engine.scene);
+    const canvas = this.canvas().nativeElement;
+    // own の箱の取っ手・パノラマの見回し・印のクリックは、ナビゲータより先に捕まえる(捕捉の段)。
+    const down = (e: PointerEvent): void => this.#down(e);
+    const move = (e: PointerEvent): void => this.#move(e);
+    const up = (e: PointerEvent): void => this.#up(e);
+    const wheel = (e: WheelEvent): void => this.#wheel(e);
+    canvas.addEventListener('pointerdown', down, true);
+    canvas.addEventListener('pointermove', move, true);
+    canvas.addEventListener('pointerup', up, true);
+    canvas.addEventListener('wheel', wheel, { capture: true, passive: false });
+    this.#off.push(view.navigator.attach(canvas, window), () => {
+      canvas.removeEventListener('pointerdown', down, true);
+      canvas.removeEventListener('pointermove', move, true);
+      canvas.removeEventListener('pointerup', up, true);
+      canvas.removeEventListener('wheel', wheel, true);
+    });
+    const sub: SubView = { prepare: () => this.#prepare(c), present: (src, sx, sy, sw, sh) => this.#present(src, sx, sy, sw, sh, c) };
+    this.#off.push(engine.addSubView(sub), c.addLodView(() => this.#lodView(c)));
+    this.#apply(this.setting());
+  }
+
+  #detach(): void {
+    for (const off of this.#off.splice(0)) off();
+    this.#drag = null;
+    for (const l of this.#outlines.splice(0)) l.dispose();
+    this.#sphere?.dispose();
+    this.#sphere = null;
+    this.#frustum?.dispose();
+    this.#frustum = null;
+    this.#view?.dispose();
+    this.#view = null;
+    this.#ready.set(false);
+  }
+
+  #refresh(reselect: boolean): void {
+    this.host().engine()?.requestRender();
+    if (reselect) this.host().controller()?.requestReselect();
+  }
+
+  /** 選択肢を PaneView へ写す。source が pano なら最も近いパノラマを開き、cloud なら閉じる。 */
+  #apply(s: PaneSetting): void {
+    const view = this.#view;
+    if (view === null) return;
+    if (s.view.source === 'pano' && !view.panoOn) {
+      const cam = view.cloudCamera;
+      const bounds = this.host().controller()?.view.bounds() ?? null;
+      const at = cam?.position ?? (bounds === null ? null : boxCenter(bounds));
+      const near = at === null ? null : nearestPano(this.#pano.panos(), at);
+      if (near !== null) void this.#openPano(near);
+      else view.setState(s.view, s.facing);
+    } else if (s.view.source === 'cloud' && view.panoOn) {
+      view.closePano();
+      if (this.#sphere !== null) this.#sphere.visible = false;
+      view.setState(s.view, s.facing);
+    } else if (!view.panoOn) view.setState(s.view, s.facing);
+    this.#refresh(true);
+  }
+
+  /** パノラマを開く: 粗い段を読んで球に貼り、撮影位置へ置く。続けて細かい段に差し替える。 */
+  async #openPano(p: ViewPano): Promise<void> {
+    const view = this.#view;
+    if (view === null) return;
+    this.#panoLoading = p.imageId;
+    const first = await this.#pano.paneImage(p.imageId, 'coarse');
+    if (first === null || this.#view !== view || this.#panoLoading !== p.imageId) {
+      first?.close();
+      return;
+    }
+    const cam = view.cloudCamera;
+    view.openPano({ imageId: p.imageId, position: [p.position[0], p.position[1], p.position[2]] }, cam === null ? undefined : { yaw: cam.yaw, pitch: Math.max(-30, Math.min(30, cam.pitch)) });
+    this.#sphere?.setImage(first);
+    this.#sphere?.setQuaternion(p.quaternion);
+    this.#refresh(true);
+    const fine = await this.#pano.paneImage(p.imageId, 'fine');
+    if (fine === null) return;
+    if (this.#view !== view || view.panoId !== p.imageId) {
+      fine.close();
+      return;
+    }
+    this.#sphere?.setImage(fine);
+    this.#refresh(false);
+  }
+
+  /** 切り取りに当てる箱(undefined はプライマリの入切と箱のまま)。 */
+  #cropBox(): CropBox | null | undefined {
+    const mode = this.setting().crop;
+    if (mode === 'linked') return undefined;
+    if (mode === 'off') return null;
+    return this.#crop.paneBox(this.slot());
+  }
+
+  /** サイドの固定の中心を §58.13 の規則で置き直す(箱のドラッグの間は前の中心)。 */
+  #syncCenter(c: SiteViewController): void {
+    const view = this.#view;
+    const bounds = c.view.bounds();
+    if (view === null || bounds === null) return;
+    const box = this.#cropBox() === undefined ? this.#crop.box() : (this.#cropBox() ?? null);
+    const dragging = this.#drag?.kind === 'crop' || (this.setting().crop === 'linked' && (c.crop.dragging || this.#crop.mapLive()));
+    const center: Vec3 = dragging && this.#center !== null ? this.#center : box !== null ? [box.center[0], box.center[1], box.center[2]] : boxCenter(bounds);
+    if (this.#center === null || center[0] !== this.#center[0] || center[1] !== this.#center[1] || center[2] !== this.#center[2]) {
+      this.#center = center;
+      view.setLockCenter(center);
+    }
+  }
+
+  #lodView(c: SiteViewController): ReturnType<PaneView['lodView']> {
+    const view = this.#view;
+    if (view === null) return null;
+    this.#syncCenter(c);
+    view.syncSize();
+    const box = this.#cropBox();
+    return view.lodView(this.#size[1], box === undefined ? undefined : box === null ? null : cropOriented(box));
+  }
+
+  /** 平行投影でサイドの固定の間の、箱の矩形の取っ手のための立面の見え方(他の状態は null。詳細設計 §58.16)。 */
+  #sideView(): { view: ElevationView; yaw: number } | null {
+    const v = this.#view;
+    const cam = v?.cloudCamera ?? null;
+    const s = this.setting().view;
+    if (v === null || cam === null || v.panoOn || s.projection !== 'ortho' || s.viewLock !== 'side' || cam.orthoHeight === undefined || Math.abs(cam.pitch) > 0.5) return null;
+    const yaw = cam.yaw;
+    // 画面の右の向き = 視線 × +z。平行投影の画面の中央の点を右の向きと高さで表す(位置は視線の上にあるので右の成分は同じ)。
+    const r: Vec3 = [Math.sin((yaw * Math.PI) / 180), -Math.cos((yaw * Math.PI) / 180), 0];
+    const p = cam.position;
+    return { view: { cu: p[0] * r[0] + p[1] * r[1], cz: p[2], height: cam.orthoHeight }, yaw };
+  }
+
+  #prepare(c: SiteViewController): SubViewFrame | null {
+    const view = this.#view;
+    if (view === null) return null;
+    this.#syncCenter(c);
+    view.syncSize();
+    const cam = view.cloudCamera;
+    this.#ready.set(cam !== null);
+    if (cam === null) return null;
+    const [w, h] = this.#size;
+    const s = this.setting();
+    const box = this.#cropBox();
+    const mode = s.crop;
+    const editable = this.#crop.edit();
+    const only: Object3D[] = [];
+    const camera = view.activeCamera;
+    if (view.panoOn && this.#sphere !== null) {
+      const p = cam.position;
+      const pc = view.camera;
+      this.#sphere.place([p[0], p[1], p[2]], (pc.near + pc.far) / 2);
+      only.push(this.#sphere.mesh);
+    } else only.push(c.view.root);
+    // own の箱: 辺を線で描き、平行投影のサイドの固定の間だけ矩形の辺の取っ手を 2D で重ねる(詳細設計 §58.15・§58.16)。
+    const outlines: { box: CropBox; color: string }[] = [];
+    const own = mode === 'own' ? (box ?? null) : null;
+    this.#handles = [];
+    const side = this.#sideView();
+    if (own !== null && !view.panoOn) {
+      outlines.push({ box: own, color: CROP_EDGE_COLOR });
+      if (editable && side !== null) this.#handles = elevationBoxHandles(elevationBoxRect(own, side.yaw, side.view, w, h));
+    }
+    if (mode === 'off' && !view.panoOn) {
+      const primary = this.#crop.box();
+      if (primary !== null) outlines.push({ box: primary, color: CROP_EDGE_COLOR });
+      const layout = this.#settings.settings().center;
+      for (const [slot, b] of this.#crop.paneBoxes()) if (slot !== this.slot() && paneAt(layout, slot).kind === 'view3d' && paneAt(layout, slot).crop === 'own') outlines.push({ box: b, color: PANE_OUTLINE_COLOR });
+    }
+    this.#outlineCount = mode === 'off' ? outlines.length : 0;
+    const scene = this.host().engine()?.scene ?? null;
+    while (scene !== null && this.#outlines.length < outlines.length) this.#outlines.push(new CropLayer(scene, camera));
+    this.#outlines.forEach((l, i) => {
+      const o = outlines[i];
+      l.update(o === undefined ? null : { box: o.box, handles: [], hover: null, metersPerPx: () => 1, edgeColor: o.color });
+      if (o !== undefined) only.push(l.group);
+      l.group.visible = false;
+    });
+    // プライマリの視点の四角錐(機能設計 §58.7)。底面の距離はペインの見える高さから決める。
+    const primary = c.navigator.camera;
+    this.#frustumPx = null;
+    if (primary !== null && this.#frustum !== null && !(view.panoOn && view.panoId !== null && samePos(primary.position, cam.position))) {
+      const viewHeight = cam.orthoHeight ?? 2 * dist(primary.position, cam.position) * Math.tan((cam.fov * Math.PI) / 360);
+      const f = sightFrustum(primary, this.host().aspect(), frustumDepth(viewHeight));
+      this.#frustum.update(f);
+      only.push(this.#frustum.group);
+      camera.updateMatrixWorld();
+      const px = (p: Vec3): { x: number; y: number } => {
+        const v = new Vector3(p[0], p[1], p[2]).project(camera);
+        return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h };
+      };
+      this.#frustumPx = { apex: px(f.apex), base: f.base.map(px) };
+      this.#frustum.group.visible = false;
+    }
+    const u = c.view.sharedUniforms;
+    let saved: { h: number; r: number; d: boolean } | null = null;
+    let pushed = false;
+    return {
+      camera,
+      width: w,
+      height: h,
+      only,
+      before: (scale) => {
+        saved = { h: u.uViewportHeight.value, r: u.uPixelRatio.value, d: u.uDollhouse.value };
+        u.uViewportHeight.value = h;
+        u.uPixelRatio.value = window.devicePixelRatio * scale;
+        u.uDollhouse.value = s.view.dollhouse;
+        if (box !== undefined) {
+          c.view.pushCrop(box);
+          pushed = true;
+        }
+        this.#appliedBox = box === undefined ? this.#crop.box() : box;
+      },
+      after: () => {
+        if (pushed) c.view.popCrop();
+        if (saved !== null) {
+          u.uViewportHeight.value = saved.h;
+          u.uPixelRatio.value = saved.r;
+          u.uDollhouse.value = saved.d;
+        }
+      },
+    };
+  }
+
+  #present(src: HTMLCanvasElement, sx: number, sy: number, sw: number, sh: number, c: SiteViewController): void {
+    const el = this.canvas().nativeElement;
+    const ratio = window.devicePixelRatio;
+    const [w, h] = this.#size;
+    const bw = Math.max(1, Math.round(w * ratio));
+    const bh = Math.max(1, Math.round(h * ratio));
+    if (el.width !== bw || el.height !== bh) {
+      el.width = bw;
+      el.height = bh;
+    }
+    const ctx = el.getContext('2d');
+    if (ctx === null) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, bw, bh);
+    ctx.drawImage(src, sx, sy, sw, sh, 0, 0, bw, bh);
+    this.#renders++;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    // ロケーションマーカー(撮影位置の床の円盤。遮蔽は掛けない。機能設計 §58.14)。
+    this.#markers = [];
+    const view = this.#view;
+    if (view !== null && this.setting().view.markers) {
+      const camera = view.activeCamera;
+      camera.updateMatrixWorld();
+      const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1a73e8';
+      for (const p of this.#pano.panos()) {
+        if (p.hidden || p.imageId === view.panoId) continue;
+        const floor = p.floorZ ?? p.position[2] - FLOOR_DROP_M;
+        const v = new Vector3(p.position[0], p.position[1], floor).project(camera);
+        if (v.z < -1 || v.z > 1) continue;
+        const x = ((v.x + 1) / 2) * w;
+        const y = ((1 - v.y) / 2) * h;
+        if (x < 0 || y < 0 || x > w || y > h) continue;
+        this.#markers.push({ imageId: p.imageId, x, y });
+        ctx.beginPath();
+        ctx.ellipse(x, y, MARKER_PX, MARKER_PX * 0.6, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = accent;
+        ctx.stroke();
+      }
+    }
+    if (this.#handles.length > 0) {
+      const half = ELEVATION_HANDLE_PX / 2;
+      for (const hd of this.#handles) {
+        ctx.fillStyle = this.#drag?.kind === 'crop' && this.#drag.handle === hd.handle ? CROP_EDGE_COLOR : '#ffffff';
+        ctx.strokeStyle = '#333333';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(hd.x - half, hd.y - half, ELEVATION_HANDLE_PX, ELEVATION_HANDLE_PX);
+        ctx.strokeRect(hd.x - half, hd.y - half, ELEVATION_HANDLE_PX, ELEVATION_HANDLE_PX);
+      }
+    }
+    void c;
+  }
+
+  // ---- 入力(own の箱の取っ手・パノラマの見回し・印のクリック。点群の視点の操作はナビゲータ) ----
+
+  #local(e: MouseEvent): [number, number] {
+    const r = this.canvas().nativeElement.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+
+  #ownHandleAt(x: number, y: number): { handle: ElevationBoxHandle; box: CropBox } | null {
+    if (this.setting().crop !== 'own' || !this.#crop.edit()) return null;
+    const side = this.#sideView();
+    const box = this.#crop.paneBox(this.slot());
+    if (side === null || box === null) return null;
+    const handle = pickElevationBoxHandle(elevationBoxRect(box, side.yaw, side.view, this.#size[0], this.#size[1]), x, y);
+    return handle === null || handle === 'move' ? null : { handle, box };
+  }
+
+  #markerAt(x: number, y: number): number | null {
+    let best: number | null = null;
+    let bestD = MARKER_HIT_PX;
+    for (const m of this.#markers) {
+      const d = Math.hypot(m.x - x, m.y - y);
+      if (d <= bestD) {
+        best = m.imageId;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  #down(e: PointerEvent): void {
+    if (e.button !== 0 || this.#view === null) return;
+    this.cropMenu.set(false);
+    const [x, y] = this.#local(e);
+    const hit = e.ctrlKey || e.shiftKey || e.altKey ? null : this.#ownHandleAt(x, y);
+    if (hit !== null) {
+      this.#drag = { kind: 'crop', x, y, handle: hit.handle, start: hit.box };
+      this.cursor.set('grabbing');
+    } else if (this.#view.panoOn) this.#drag = { kind: 'look', x, y };
+    else {
+      // 点群の表示はナビゲータへ通し、離した位置が近ければ印のクリックにする。
+      this.#drag = { kind: 'click', x, y };
+      return;
+    }
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    e.stopImmediatePropagation();
+    e.preventDefault();
+  }
+
+  #move(e: PointerEvent): void {
+    const [x, y] = this.#local(e);
+    const d = this.#drag;
+    if (d === null || d.kind === 'click') {
+      this.cursor.set(this.#ownHandleAt(x, y) !== null ? 'grab' : this.#markerAt(x, y) !== null ? 'pointer' : '');
+      return;
+    }
+    e.stopImmediatePropagation();
+    if (d.kind === 'look') {
+      this.#view?.look(x - d.x, y - d.y, this.#size[0]);
+      this.#drag = { kind: 'look', x, y };
+      this.#refresh(false);
+      return;
+    }
+    const side = this.#sideView();
+    if (side === null) return;
+    this.#crop.setPaneBox(this.slot(), dragElevationBox(d.start, d.handle, side.yaw, side.view, this.#size[1], x - d.x, y - d.y), false);
+  }
+
+  #up(e: PointerEvent): void {
+    const d = this.#drag;
+    this.#drag = null;
+    if (d === null) return;
+    const [x, y] = this.#local(e);
+    if (d.kind === 'crop') {
+      e.stopImmediatePropagation();
+      this.cursor.set('grab');
+      const box = this.#crop.paneBox(this.slot());
+      if (box !== null && box !== d.start) this.#crop.setPaneBox(this.slot(), box, true);
+      return;
+    }
+    if (Math.hypot(x - d.x, y - d.y) > CLICK_PX) return;
+    const id = this.#markerAt(x, y);
+    if (id === null) return;
+    const pano = this.#pano.panos().find((p) => p.imageId === id);
+    const view = this.#view;
+    if (pano === undefined || view === null) return;
+    // パノラマの表示ならそのパノラマへ移り、点群の表示ならその撮影位置の一人称へ視点を置く(プライマリの §20.3.7 と同じ)。
+    if (view.panoOn) void this.#openPano(pano);
+    else {
+      const cam = view.cloudCamera;
+      if (cam !== null) {
+        if (this.setting().view.viewLock !== 'none' || this.setting().view.nav !== 'firstPerson') this.viewChange.emit({ viewLock: 'none', nav: 'firstPerson', projection: 'perspective' });
+        view.navigator.set({ position: [pano.position[0], pano.position[1], pano.position[2]], yaw: cam.yaw, pitch: 0, fov: cam.fov });
+        this.#refresh(true);
+      }
+    }
+  }
+
+  #wheel(e: WheelEvent): void {
+    const view = this.#view;
+    if (view === null || !view.panoOn) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    view.zoomFov(e.deltaY);
+    this.#refresh(false);
+  }
+
+  // ---- 帯 ----
+
+  protected act(a: ViewToolbarAction): void {
+    const v = this.setting().view;
+    const view = this.#view;
+    switch (a.kind) {
+      case 'source':
+        if (a.source !== v.source) this.viewChange.emit({ source: a.source });
+        return;
+      case 'markers':
+        this.viewChange.emit({ markers: !v.markers });
+        return;
+      case 'dollhouse':
+        this.viewChange.emit({ dollhouse: !v.dollhouse });
+        return;
+      case 'orbit':
+        this.viewChange.emit({ nav: v.nav === 'orbit' ? 'firstPerson' : 'orbit' });
+        return;
+      case 'projection':
+        this.viewChange.emit({ projection: v.projection === 'ortho' ? 'perspective' : 'ortho' });
+        return;
+      case 'crop':
+        this.cropMenu.set(!this.cropMenu());
+        return;
+      case 'orient':
+        if (view?.orient(a.button)) this.#refresh(true);
+        return;
+      case 'lock':
+        this.viewChange.emit({ viewLock: v.viewLock === a.lock ? 'none' : a.lock });
+        return;
+      case 'fit':
+        if (view?.fit()) this.#refresh(true);
+        return;
+      case 'close':
+        this.close.emit();
+    }
+  }
+
+  protected chooseCrop(c: PaneCrop): void {
+    this.cropMenu.set(false);
+    if (c !== this.setting().crop) this.cropChange.emit(c);
+  }
+
+  /** 試験の口 panes3d() の 1 要素(詳細設計 §58.16)。 */
+  probe(): Pane3dProbe {
+    const view = this.#view;
+    const cam = view?.cloudCamera ?? null;
+    const box = this.setting().crop === 'linked' ? this.#crop.box() : this.#appliedBox;
+    return {
+      slot: this.slot(),
+      facing: this.setting().facing,
+      crop: this.setting().crop,
+      view: { ...this.setting().view },
+      size: [this.#size[0], this.#size[1]],
+      renders: this.#renders,
+      panoId: view?.panoId ?? null,
+      camera: cam === null ? null : { position: [...cam.position], yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov, orthoHeight: cam.orthoHeight ?? null },
+      center: this.#center === null ? null : [...this.#center],
+      box: box === null || box === undefined ? null : { center: [...box.center], size: [...box.size], yaw: box.yaw },
+      handles: this.#handles.map((h) => ({ id: h.handle, x: h.x, y: h.y })),
+      outlines: this.#outlineCount,
+      markers: this.#markers.map((m) => ({ ...m })),
+      frustum: this.#frustumPx === null ? null : { apex: { ...this.#frustumPx.apex }, base: this.#frustumPx.base.map((b) => ({ ...b })) },
+    };
+  }
+
+  ngOnDestroy(): void {
+    this.#detach();
+  }
+}
+
+const samePos = (a: Vec3, b: Vec3): boolean => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(a[2] - b[2]) < 1e-6;
+const dist = (a: Vec3, b: Vec3): number => Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));

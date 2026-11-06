@@ -29,6 +29,9 @@ import {
   splitPx,
   view3dSlots,
   visibleSlots,
+  closePane,
+  closable,
+  setBottomVisible,
 } from '../../src/shared/center-layout.ts';
 
 const D = DEFAULT_CENTER_LAYOUT;
@@ -255,5 +258,34 @@ describe('UT-6531 setPaneView はプライマリ以外のペインの view の�
     expect(view3dSlots(D)).toEqual(['bottom-right']);
     expect(view3dSlots(setRowSplit(D, 'top', true))).toEqual(['top-right', 'bottom-right']);
     expect(view3dSlots(setPaneKind(D, 'bottom-right', 'map'))).toEqual(['bottom-left']);
+  });
+});
+
+describe('UT-6539 closePane は段の右で段の分割を、下の段の左で右を左へ移して、分けていない下のペインで上下の分割を解除する', () => {
+  it('4 つの場合', () => {
+    const r = closePane(DEFAULT_CENTER_LAYOUT, 'bottom-right');
+    expect(r.bottom.split).toBe(false);
+    expect(r.bottom.left.kind).toBe('map');
+    const l = closePane(DEFAULT_CENTER_LAYOUT, 'bottom-left');
+    expect(l.bottom.split).toBe(false);
+    expect(l.bottom.left).toEqual(DEFAULT_CENTER_LAYOUT.bottom.right);
+    expect(closePane(LEGACY_CENTER_LAYOUT, 'bottom-left')).toBe(LEGACY_CENTER_LAYOUT);
+    expect(closePane(DEFAULT_CENTER_LAYOUT, 'top-left')).toBe(DEFAULT_CENTER_LAYOUT);
+  });
+});
+
+describe('UT-6540 下の段の非表示: 前の版の上下の分割の解除は bottomVisible 偽へ写し、setBottomVisible は下の段のレイアウトを残し、閉じるボタンは左右に分けた段のペインだけ', () => {
+  it('読み・入切・閉じる', () => {
+    const old = readCenterLayout({ ...DEFAULT_CENTER_LAYOUT, split: false, bottomVisible: undefined }, DEFAULT_CENTER_LAYOUT);
+    expect(old.split).toBe(true);
+    expect(old.bottomVisible).toBe(false);
+    const hidden = setBottomVisible(DEFAULT_CENTER_LAYOUT, false);
+    expect(visibleSlots(hidden)).toEqual(['top-left']);
+    expect(hidden.bottom).toBe(DEFAULT_CENTER_LAYOUT.bottom);
+    expect(visibleSlots(setBottomVisible(hidden, true))).toEqual(['top-left', 'bottom-left', 'bottom-right']);
+    expect(setBottomVisible(DEFAULT_CENTER_LAYOUT, true)).toBe(DEFAULT_CENTER_LAYOUT);
+    expect(['top-left', 'top-right', 'bottom-left', 'bottom-right'].map((s) => closable(DEFAULT_CENTER_LAYOUT, s as never))).toEqual([false, false, true, true]);
+    expect(closable(LEGACY_CENTER_LAYOUT, 'bottom-left')).toBe(false);
+    expect(parseCenterLayout({ ...DEFAULT_CENTER_LAYOUT, split: false })).toBeNull();
   });
 });

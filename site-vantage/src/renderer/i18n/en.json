@@ -15,7 +15,11 @@
     "menuLanguage": "Language",
     "menuTheme": "Theme",
     "themeLight": "Light",
-    "themeDark": "Dark"
+    "themeDark": "Dark",
+    "panelToggles": "Panels",
+    "toggleLeftPanel": "Toggle left panel",
+    "toggleBottomPane": "Toggle bottom pane",
+    "toggleRightPanel": "Toggle right panel"
   },
   "instance": {
     "title": "Instances",
@@ -2329,9 +2333,9 @@
     "menu": "Pane menu ({name})",
     "primary": "Primary view",
     "kind": {
-      "view3d": "3D view (primary view)",
+      "view3d": "3D view",
       "map": "2D map",
-      "elevation": "Elevation (point cloud)"
+      "primary": "3D view (primary view)"
     },
     "facing": {
       "north": "Look north",
@@ -2345,11 +2349,10 @@
       "off": "Crop: none"
     },
     "splitRow": "Split left / right",
-    "unsplitRow": "Remove left / right split",
     "splitCenter": "Split top / bottom",
-    "unsplitCenter": "Remove top / bottom split",
     "splitter": "Divider (drag to resize, double-click to reset)",
     "noSite": "Open a site to show this pane",
-    "elevationCanvas": "Point cloud elevation"
+    "elevationCanvas": "Point cloud elevation",
+    "closePane": "Close pane"
   }
 }

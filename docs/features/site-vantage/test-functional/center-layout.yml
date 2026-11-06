@@ -190,7 +190,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-3911
-    title: 3D 表示のペインにプライマリの視点の四角錐が出て、プライマリが向きを替えると四角錐の向きが替わり、下の唯一のペインを閉じると上が全高になる
+    title: 3D 表示のペインにプライマリの視点の四角錐が出て、プライマリが向きを替えると四角錐の向きが替わり、下の段の右を閉じると左だけになり、トップバーで下の段を隠すと上が全高になる
     origin: user
     status: active
     priority: high
@@ -200,10 +200,28 @@ cases:
     steps:
       - "口 P の bottom-right の frustum(頂点と底面の 4 隅の px)を読み、ペインの canvas を撮る。"
       - "view-canvas を横に 100 px ドラッグしてプライマリの向きを替え、口 P の frustum を読む。"
-      - "pane-close-bottom-right を押し、pane-close-bottom-left を押す。口 Y を読む。"
+      - "pane-close-bottom-right を押す。口 Y を読み、pane-close-bottom-left の有無を読む。toggle-bottom-pane を押す。口 Y を読む。"
     expected:
       - "frustum が null でなく、底面の 4 隅が頂点と違う位置にあり、水色(#4dd0e1 に近い)の画素が 20 以上ある。"
       - "底面の 4 隅の重心の頂点からの向きがドラッグの前と変わる。"
-      - "panes が top-left だけで、高さが中央パネルの高さと同じ(±2 px)。"
+      - "右を閉じると bottom-left だけになり、下の段に 1 つだけのペインには pane-close-bottom-left が無い。toggle-bottom-pane の後は panes が top-left だけで、高さが中央パネルの高さと同じ(±2 px)。"
+    cleanup: "§2.6"
+
+  - id: FT-3912
+    title: トップバーで下の段を隠して開き直してから出すと、下の段の分割と各ペインの種類・3D 表示の状態が同じで戻り、左右のパネルの入切で左右のパネルが開閉する
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1380"
+    design_ref: "functional-design.md §58.14"
+    precondition: "接続先: 偽。FT-3900 と同じ。"
+    steps:
+      - "bottom-right の帯の pane-bottom-right-view-projection を押して透視にする。口 Y を読む。toggle-bottom-pane を押し、aria-pressed と口 Y を読む。"
+      - "アプリを閉じて同じ user-data で起動し直し、地図棟を開く。toggle-bottom-pane を押す。口 Y を読む。"
+      - "toggle-left-panel と toggle-right-panel を押し、aria-pressed と left-panel・right-panel の有無を読む。もう一度押す。"
+    expected:
+      - "隠すと aria-pressed が false、panes が top-left だけ、layout の bottom は隠す前と同じ。"
+      - "出すと panes が隠す前と同じ(bottom-left が map、bottom-right が view3d で view の projection が perspective)。"
+      - "押すと aria-pressed が false になり left-panel・right-panel が無くなる。もう一度押すと戻る。"
     cleanup: "§2.6"
 

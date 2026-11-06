@@ -71,10 +71,10 @@ import { ViewMenu, type ViewMenuItem } from './model3d/view-menu.ts';
 import { StatusLine } from './status-line.ts';
 import { trackSplitDrag } from './splitter.ts';
 import { NgTemplateOutlet } from '@angular/common';
-import type { CenterLayout, PaneSetting, RowLayout } from '../../shared/bridge-api.ts';
-import { mapShown, paneAt, ratioFromPx, resetRatio, setRatio, splitPx, visibleSlots, type PaneSlot } from '../../shared/center-layout.ts';
+import type { CenterLayout, PaneCrop, PaneSetting, PaneView3dSetting, RowLayout } from '../../shared/bridge-api.ts';
+import { closable, closePane, mapShown, paneAt, ratioFromPx, resetRatio, setPaneCrop, setPaneView, setRatio, splitPx, visibleSlots, type PaneSlot } from '../../shared/center-layout.ts';
 import { CropLayer } from '../view/crop-layer.ts';
-import { ElevationPane, PANE_OUTLINE_COLOR, type ElevationHost } from './elevation-pane.ts';
+import { Pane3d, PANE_OUTLINE_COLOR, type Pane3dHost } from './pane-3d.ts';
 import { PaneMenu } from './pane-menu.ts';
 import { MeshCompare } from './mesh/mesh-compare.ts';
 import { MeshService } from '../services/mesh.service.ts';
@@ -242,11 +242,11 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap, OrientIcon, ViewLockIcon, PaneMenu, ElevationPane, NgTemplateOutlet],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap, OrientIcon, ViewLockIcon, PaneMenu, Pane3d, NgTemplateOutlet],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <!-- 中央パネルの分割レイアウト(詳細設計 §58.5)。プライマリビュー(上の段の左)は @if で包まず、WebGL の canvas を作り直さない。 -->
-    <div class="row top" [class.fill]="!layout().split" [style.height.px]="layout().split ? topPx() : null">
+    <div class="row top" [class.fill]="!bottomShown()" [style.height.px]="bottomShown() ? topPx() : null">
     <div class="pane primary" data-testid="layout-pane-top-left" data-slot="top-left" data-kind="view3d" [class.fill]="!layout().top.split" [style.width.px]="layout().top.split ? topLeftPx() : null">
     <div class="stage">
       <canvas #canvas data-testid="view-canvas" (contextmenu)="$event.preventDefault()"></canvas>
@@ -403,7 +403,7 @@ interface MenuState {
       <ng-container [ngTemplateOutlet]="paneTpl" [ngTemplateOutletContext]="{ $implicit: 'top-right' }" />
     }
     </div>
-    @if (layout().split) {
+    @if (bottomShown()) {
       <div class="hsplit" data-testid="layout-splitter-center" [title]="i18n.t('layout.splitter')" (pointerdown)="startSplit($event, 'center')" (dblclick)="resetSplit('center')"></div>
       <div class="row bottom">
         <ng-container [ngTemplateOutlet]="paneTpl" [ngTemplateOutletContext]="{ $implicit: 'bottom-left' }" />
@@ -422,8 +422,14 @@ interface MenuState {
         } @else if (p.kind === 'map') {
           <sv-floor-map class="in-pane" [host]="floorHost" />
           <sv-pane-menu class="in-head" [slot]="slot" [layout]="layout()" (changed)="saveLayout($event)" />
+          <!-- 閉じるボタン(分割の解除。機能設計 §58.4)。2D マップは見出しの行の右端。 -->
+          @if (isClosable(slot)) {
+          <button type="button" class="pane-close" [attr.data-testid]="'pane-close-' + slot" [title]="i18n.t('layout.closePane')" [attr.aria-label]="i18n.t('layout.closePane')" (click)="closePane(slot)">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+          </button>
+          }
         } @else {
-          <sv-elevation-pane [slot]="slot" [facing]="p.facing" [crop]="p.crop" [host]="elevationHost" />
+          <sv-pane-3d [slot]="slot" [setting]="p" [closable]="isClosable(slot)" [host]="pane3dHost" (viewChange)="savePaneView(slot, $event)" (cropChange)="savePaneCrop(slot, $event)" (close)="closePane(slot)" />
           <sv-pane-menu [slot]="slot" [layout]="layout()" (changed)="saveLayout($event)" />
         }
       </div>
@@ -439,7 +445,10 @@ interface MenuState {
     .row.fill, .row.bottom { flex: 1; }
     .pane { position: relative; display: flex; flex-direction: column; flex: none; min-width: 0; min-height: 0; overflow: hidden; background: var(--app-bg); }
     .pane.fill { flex: 1; }
-    .pane > sv-floor-map, .pane > sv-elevation-pane { flex: 1; min-height: 0; }
+    .pane > sv-floor-map, .pane > sv-pane-3d { flex: 1; min-height: 0; }
+    .pane-close { position: absolute; top: 3px; right: 6px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; color: var(--app-fg); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; opacity: 0.85; }
+    .pane-close:hover { opacity: 1; border-color: var(--accent); }
+    .pane-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
     .pane-guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 13px; color: var(--muted); text-align: center; }
     .hsplit { flex: none; height: 5px; cursor: row-resize; touch-action: none; background: var(--border); }
     .vsplit { flex: none; width: 5px; cursor: col-resize; touch-action: none; background: var(--border); }
@@ -534,15 +543,17 @@ export class Viewport implements OnDestroy {
   /** 境目のドラッグ中のレイアウト(離したら保存する)。 */
   readonly #dragLayout = signal<CenterLayout | null>(null);
   protected readonly layout = computed(() => this.#dragLayout() ?? this.#settings.settings().center);
+  /** 下の段を出しているか(上下の分割は常にあり、トップバーの入切で隠す。詳細設計 §58.16)。 */
+  protected readonly bottomShown = computed(() => this.layout().split && this.layout().bottomVisible);
   protected readonly topPx = computed(() => splitPx(this.#hostHeight(), this.layout().ratio));
   protected readonly topLeftPx = computed(() => splitPx(this.#hostWidth(), this.layout().top.ratio));
-  /** 点群の立面のペインの口(詳細設計 §58.5)。 */
-  protected readonly elevationHost: ElevationHost = {
+  /** プライマリ以外の 3D 表示のペインの口(詳細設計 §58.16)。 */
+  protected readonly pane3dHost: Pane3dHost = {
     engine: () => this.#engine,
     controller: this.controllerSignal(),
     aspect: () => (this.#engine === null ? 1 : this.#engine.width / Math.max(1, this.#engine.height)),
   };
-  private readonly elevationPanes = viewChildren(ElevationPane);
+  private readonly panes3d = viewChildren(Pane3d);
   /** プライマリビューで線だけで描いている他のペインの箱(詳細設計 §58.15)。 */
   readonly #paneOutlines: CropLayer[] = [];
   #paneOutlineCount = 0;
@@ -624,6 +635,29 @@ export class Viewport implements OnDestroy {
     return splitPx(this.#hostWidth(), this.rowOf(slot).ratio);
   }
 
+  /** 3D 表示のペインの選択肢を保存する(詳細設計 §58.16)。 */
+  protected savePaneView(slot: PaneSlot, patch: Partial<PaneView3dSetting>): void {
+    const next = setPaneView(this.layout(), slot, patch);
+    if (next !== this.layout()) this.saveLayout(next);
+  }
+
+  protected savePaneCrop(slot: PaneSlot, crop: PaneCrop): void {
+    const next = setPaneCrop(this.layout(), slot, crop);
+    if (next !== this.layout()) this.saveLayout(next);
+  }
+
+  protected isClosable(slot: PaneSlot): boolean {
+    return closable(this.layout(), slot);
+  }
+
+  /** ペインの閉じるボタン(分割の解除。閉じた位置の own の箱は捨てる。詳細設計 §58.16)。 */
+  protected closePane(slot: PaneSlot): void {
+    const next = closePane(this.layout(), slot);
+    if (next === this.layout()) return;
+    this.#crop.clearPaneBox(slot);
+    this.saveLayout(next);
+  }
+
   /** レイアウトを保存する(詳細設計 §58.5)。 */
   protected saveLayout(next: CenterLayout): void {
     void this.#settings.patch({ center: next });
@@ -688,7 +722,7 @@ export class Viewport implements OnDestroy {
         const shown = primary !== null ? [] : visibleSlots(l).flatMap((slot) => {
           const pane = paneAt(l, slot);
           const box = boxes.get(slot);
-          return pane.kind === 'elevation' && pane.crop === 'own' && box !== undefined ? [box] : [];
+          return slot !== 'top-left' && pane.kind === 'view3d' && pane.crop === 'own' && box !== undefined ? [box] : [];
         });
         while (this.#paneOutlines.length < shown.length) this.#paneOutlines.push(new CropLayer(engine.scene, engine.camera));
         this.#paneOutlines.forEach((layer, i) => {
@@ -1120,7 +1154,7 @@ export class Viewport implements OnDestroy {
           });
           return { layout: l, panes, paneOutlines: this.#paneOutlineCount };
         },
-        elevation: () => this.elevationPanes().map((p) => p.probe()),
+        panes3d: () => this.panes3d().map((p) => p.probe()),
         frameTimes: () => (this.controller() === null ? null : [...this.#frameTimes]),
         aiWorkFiles: () => countWorkFiles(),
       });

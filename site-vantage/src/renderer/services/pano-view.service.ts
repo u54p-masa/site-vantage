@@ -200,6 +200,13 @@ export class PanoViewService {
     return true;
   }
 
+  /** プライマリ以外の 3D 表示のペインのパノラマの写真(詳細設計 §58.16)。今のサイトの写真の段を読んで返す(読めなければ null)。 */
+  async paneImage(imageId: number, stage: ViewPanoStage): Promise<ImageBitmap | null> {
+    const handle = this.#handle;
+    if (handle === null) return null;
+    return (await this.#image(handle, imageId, stage))?.bitmap ?? null;
+  }
+
   async #image(handle: number, imageId: number, stage: ViewPanoStage): Promise<Shelved | null> {
     const r = await this.#deps.bridge.viewerPanoImage({ handle, imageId, stage });
     if (!r.ok) return null;

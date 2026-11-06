@@ -192,6 +192,7 @@ describe('parseSettingsPatch', () => {
       // 中央パネルの分割レイアウト(詳細設計 §58.3・§58.16)。どのペインも view は既定の 3D 表示。
       center: {
         split: true,
+        bottomVisible: true,
         ratio: 0.6,
         top: { split: false, ratio: 0.5, left: { kind: 'view3d', facing: 'north', crop: 'linked', view: paneView }, right: { kind: 'view3d', facing: 'east', crop: 'linked', view: paneView } },
         bottom: { split: true, ratio: 0.5, left: { kind: 'map', facing: 'north', crop: 'linked', view: paneView }, right: { kind: 'view3d', facing: 'north', crop: 'linked', view: paneView } },

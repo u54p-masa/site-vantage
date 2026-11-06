@@ -125,7 +125,8 @@ export interface PaneSetting { readonly kind: PaneKind; readonly facing: Elevati
 /** 段(上か下)。split は左右に分けるか、ratio は左の割合。 */
 export interface RowLayout { readonly split: boolean; readonly ratio: number; readonly left: PaneSetting; readonly right: PaneSetting }
 /** 中央パネルの分割レイアウト。split は上下に分けるか、ratio は上の割合。 */
-export interface CenterLayout { readonly split: boolean; readonly ratio: number; readonly top: RowLayout; readonly bottom: RowLayout }
+/** split は上下に分けるか(2026-11-06 から常に真。前の版の偽は bottomVisible 偽へ写す)、bottomVisible は下の段を出すか(トップバーの入切。§58.16)。 */
+export interface CenterLayout { readonly split: boolean; readonly bottomVisible: boolean; readonly ratio: number; readonly top: RowLayout; readonly bottom: RowLayout }
 
 /** ライブラリの表示形式(大きいアイコン・小さいアイコン・リスト。機能設計 §13.13)。 */
 export const LIBRARY_VIEWS = ['icon-l', 'icon-s', 'list'] as const;

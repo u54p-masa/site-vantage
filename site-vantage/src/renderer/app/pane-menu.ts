@@ -1,8 +1,8 @@
-// 中央パネルのペインの左上のメニュー(詳細設計 §58.6、機能設計 §58.4・§58.13)。種類・立面の向き・クロップの選び方・段の左右の分割・上下の分割を選び、
+// 中央パネルのペインの左上のメニュー(詳細設計 §58.6・§58.16、機能設計 §58.4・§58.13・§58.14)。種類・向き・クロップの選び方・段の左右の分割・上下の分割を選び(分割の解除は各ペインの閉じるボタン)、
 // 新しいレイアウトを changed で返す(保存は呼び手)。外のクリックと Escape で閉じる。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
 import { ELEVATION_FACINGS, PANE_CROPS, type CenterLayout, type ElevationFacing, type PaneCrop, type PaneKind } from '../../shared/bridge-api.ts';
-import { isPrimary, paneAt, paneChoices, setCenterSplit, setPaneCrop, setPaneFacing, setPaneKind, setRowSplit, type PaneSlot } from '../../shared/center-layout.ts';
+import { isPrimary, paneAt, paneChoices, setPaneCrop, setPaneFacing, setPaneKind, setRowSplit, type PaneSlot } from '../../shared/center-layout.ts';
 import { I18nService } from '../services/i18n.service.ts';
 
 @Component({
@@ -16,9 +16,9 @@ import { I18nService } from '../services/i18n.service.ts';
     @if (open()) {
       <div class="menu" role="menu" [attr.data-testid]="'pane-menu-items-' + slot()">
         @for (k of kinds(); track k) {
-          <button type="button" role="menuitemradio" [attr.data-testid]="'pane-menu-kind-' + k" [attr.aria-checked]="pane().kind === k" [attr.aria-disabled]="primary() ? 'true' : null" (click)="chooseKind(k)"><span class="mark">{{ pane().kind === k ? '●' : '○' }}</span>{{ i18n.t('layout.kind.' + k) }}</button>
+          <button type="button" role="menuitemradio" [attr.data-testid]="'pane-menu-kind-' + k" [attr.aria-checked]="pane().kind === k" [attr.aria-disabled]="primary() ? 'true' : null" (click)="chooseKind(k)"><span class="mark">{{ pane().kind === k ? '●' : '○' }}</span>{{ i18n.t(primary() ? 'layout.kind.primary' : 'layout.kind.' + k) }}</button>
         }
-        @if (pane().kind === 'elevation') {
+        @if (!primary() && pane().kind === 'view3d') {
           <div class="sep"></div>
           @for (f of facings; track f) {
             <button type="button" role="menuitemradio" [attr.data-testid]="'pane-menu-facing-' + f" [attr.aria-checked]="pane().facing === f" (click)="chooseFacing(f)"><span class="mark">{{ pane().facing === f ? '●' : '○' }}</span>{{ i18n.t('layout.facing.' + f) }}</button>
@@ -28,16 +28,10 @@ import { I18nService } from '../services/i18n.service.ts';
             <button type="button" role="menuitemradio" [attr.data-testid]="'pane-menu-crop-' + c" [attr.aria-checked]="pane().crop === c" (click)="chooseCrop(c)"><span class="mark">{{ pane().crop === c ? '●' : '○' }}</span>{{ i18n.t('layout.crop.' + c) }}</button>
           }
         }
-        <div class="sep"></div>
-        @if (rowSplit()) {
-          <button type="button" role="menuitem" data-testid="pane-menu-unsplit-row" (click)="emit(setRowSplit(layout(), row(), false))">{{ i18n.t('layout.unsplitRow') }}</button>
-        } @else {
+        <!-- 分割の解除は左右に分けた段のペインの閉じるボタン、下の段の非表示はトップバーの入切で行う(機能設計 §58.4。2026-11-06)。 -->
+        @if (!rowSplit()) {
+          <div class="sep"></div>
           <button type="button" role="menuitem" data-testid="pane-menu-split-row" (click)="emit(setRowSplit(layout(), row(), true))">{{ i18n.t('layout.splitRow') }}</button>
-        }
-        @if (layout().split) {
-          <button type="button" role="menuitem" data-testid="pane-menu-unsplit-center" (click)="emit(setCenterSplit(layout(), false))">{{ i18n.t('layout.unsplitCenter') }}</button>
-        } @else {
-          <button type="button" role="menuitem" data-testid="pane-menu-split-center" (click)="emit(setCenterSplit(layout(), true))">{{ i18n.t('layout.splitCenter') }}</button>
         }
       </div>
     }
@@ -66,7 +60,6 @@ export class PaneMenu {
   protected readonly facings = ELEVATION_FACINGS;
   protected readonly crops = PANE_CROPS;
   protected readonly setRowSplit = setRowSplit;
-  protected readonly setCenterSplit = setCenterSplit;
   protected readonly primary = computed(() => isPrimary(this.slot()));
   protected readonly kinds = computed(() => paneChoices(this.slot()));
   protected readonly pane = computed(() => paneAt(this.layout(), this.slot()));

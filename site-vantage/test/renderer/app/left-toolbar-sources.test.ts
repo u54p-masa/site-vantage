@@ -21,8 +21,9 @@ describe('左ツールバーの部品', () => {
 
   it('UT-3221 トップバーに左パネルの開閉のボタンが無く、全体は左ツールバーと左パネルの部品を置き、列と幅の計算に左右のツールバーの幅を使う', () => {
     const top = read('app/top-bar.ts');
-    expect(top).not.toContain('toggle-left');
-    expect(top).not.toContain('top.toggleLeft');
+    // 2026-11-06 にトップバーへパネルの入切を戻した(機能設計 §58.16)。左パネルの入切は左ツールバーと同じ設定 panels.left.open を入切する。
+    expect(top).toContain('data-testid="toggle-left-panel"');
+    expect(top).toContain('panels: { left: { open: !this.leftOpen() } }');
     const shell = read('app/app-shell.ts');
     expect(shell).toContain('<sv-left-toolbar data-testid="left-toolbar" />');
     expect(shell).toContain('<sv-left-panel />');
