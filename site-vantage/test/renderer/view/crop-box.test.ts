@@ -203,14 +203,14 @@ describe('UT-854 サイトの箱の辺が 0.1 m 未満なら、リセットの�
   });
 });
 
-describe('UT-820 取っ手は角 8・面 6・軸 3・円弧 1 を置き、円弧はカメラの高さから遠い面の高さに置く', () => {
+describe('UT-820 取っ手は角 8・面 6・軸 3・円弧 1 を置き、円弧は箱の中心の高さに置く', () => {
   const b: CropBox = { center: [0, 0, 0], size: [4, 4, 2], yaw: 0 };
   const look = (p: Vec3): CloudCamera => cam(p, 225, Math.atan2(-p[2], Math.hypot(p[0], p[1])) / RAD);
   const forward = (c: CloudCamera): Vec3 => [Math.cos(c.pitch * RAD) * Math.cos(c.yaw * RAD), Math.cos(c.pitch * RAD) * Math.sin(c.yaw * RAD), Math.sin(c.pitch * RAD)];
 
   it.each([
-    ['a', [10, 10, 5] as Vec3, -1],
-    ['b', [10, 10, -5] as Vec3, 1],
+    ['a', [10, 10, 5] as Vec3, 0],
+    ['b', [10, 10, -5] as Vec3, 0],
   ])('%s', (_n, position, height) => {
     const c = look(position);
     const placed = placeCropHandles(b, { cam: c, ...VIEW });
@@ -261,9 +261,9 @@ describe('UT-821 手前と真横の取っ手は出さず、線は近平面で切
   });
   it('b. 円弧は真横の境のすぐ上で出し、すぐ下で出さない', () => {
     const arcs = (k: number): number => {
-      // 円弧は底面(z = −1)。中心からカメラへの向きと鉛直の余弦が k × EDGE_ON_COS になる高さ。
+      // 円弧は箱の中心の高さ(z = 0)。中心からカメラへの向きと鉛直の余弦が k × EDGE_ON_COS になる高さ。
       const c = k * EDGE_ON_COS;
-      const z = -1 + (20 * c) / Math.sqrt(1 - c * c);
+      const z = (20 * c) / Math.sqrt(1 - c * c);
       return placeCropHandles(b, { cam: cam([20, 0, z], 180, 0), ...VIEW }).filter((h) => h.handle.kind === 'arc').length;
     };
     expect(arcs(1 + 1e-6)).toBe(1);
@@ -359,8 +359,8 @@ describe('UT-825 角の四角のドラッグは対角の鉛直の辺を固定し
 
 describe('UT-826 回転の円弧のドラッグは水平面の交点の方位の差を角に足し、中心を動かさない', () => {
   const b: CropBox = { center: [0, 0, 0], size: [2, 2, 2], yaw: 3 };
-  // カメラが上にあるので円弧は底面 z = −1。
-  const at = (phi: number): Vec3 => [3 * Math.cos(phi), 3 * Math.sin(phi), -1];
+  // 円弧は箱の中心の高さ z = 0。
+  const at = (phi: number): Vec3 => [3 * Math.cos(phi), 3 * Math.sin(phi), 0];
   it.each([
     ['a. 真上に近い', [0.1, 0, 30] as Vec3],
     ['b. 斜め 30°', [20, 5, 20 * Math.tan(30 * RAD)] as Vec3],
@@ -390,9 +390,9 @@ describe('UT-827 動きが定まらない間はドラッグの結果が null', (
   });
   it('d. 円弧の交点が鉛直線から 0.9 mm と 1.1 mm', () => {
     const eye: Vec3 = [5, 1, 10];
-    const start = rayTo(eye, [3, 0, -1]);
-    expect(dragCropBox(b, { kind: 'arc' }, start, rayTo(eye, [0.0009, 0, -1]))).toBeNull();
-    expect(dragCropBox(b, { kind: 'arc' }, start, rayTo(eye, [0.0011, 0, -1]))).not.toBeNull();
+    const start = rayTo(eye, [3, 0, 0]);
+    expect(dragCropBox(b, { kind: 'arc' }, start, rayTo(eye, [0.0009, 0, 0]))).toBeNull();
+    expect(dragCropBox(b, { kind: 'arc' }, start, rayTo(eye, [0.0011, 0, 0]))).not.toBeNull();
     expect(dragCropBox(b, { kind: 'arc' }, { origin: eye, dir: [1, 0, 0] }, start)).toBeNull();
   });
 });
@@ -413,7 +413,7 @@ describe('UT-W402 当たりの空の場合と円弧が出ないとき', () => {
   it('a〜c はどれも null', () => {
     expect(pickCropHandle([], [100, 100])).toBeNull();
     const b: CropBox = { center: [0, 0, 0], size: [4, 4, 2], yaw: 0 };
-    // 真横(箱の中心の高さ)から見ると円弧を出さない。円弧の +y の端が在るはずの所((0, 14, 1) を写した (170, 95))を指しても当たらない。
+    // 真横(箱の中心の高さ)から見ると円弧を出さない。円弧の +y の端が在るはずの所の近く((0, 14, 0) を写した (170, 100) の辺り)を指しても当たらない。
     const placed = placeCropHandles(b, { cam: cam([20, 0, 0], 180, 0), ...VIEW });
     expect(placed.some((h) => h.handle.kind === 'arc')).toBe(false);
     expect(pickCropHandle(placed, [170, 95])).toBeNull();

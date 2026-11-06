@@ -4,7 +4,7 @@
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { CROP_MAX_SIZE, CROP_MIN_SIZE, type CropBox } from '../../shared/crop.ts';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
-import { ORTHO_DEPTH_M, add, cameraMetersPerPx, cross, dot, length, projectToScreen, rightAxis, scale, screenRay, sub, upAxis, viewDirection, type CloudCamera } from './cloud-camera.ts';
+import { add, cameraMetersPerPx, cross, dot, length, projectToScreen, rightAxis, scale, screenRay, sub, upAxis, viewDirection, type CloudCamera } from './cloud-camera.ts';
 
 export type { CropBox };
 
@@ -302,17 +302,10 @@ export interface PlacedCropHandle {
   readonly segments?: readonly PlacedSegment[];
 }
 
-/** 円弧の高さ: 上面と底面のうちカメラの高さから遠い方(同じなら上面)。 */
-export function arcHeight(box: CropBox, eyeZ: number): number {
-  const top = box.center[2] + box.size[2] / 2;
-  const bottom = box.center[2] - box.size[2] / 2;
-  return Math.abs(eyeZ - top) >= Math.abs(eyeZ - bottom) ? top : bottom;
-}
-
 /**
  * 取っ手を置いて画面へ写す。順は角の四角(8)・面の丸(6)・回転の円弧(1)・軸の線(3)で、同じ距離の当たりはこの順の先を指す。
- * 点の取っ手は近平面より手前なら出さない。線の取っ手は近平面で切ってから写し、残りが無ければ出さない。円弧は、円弧の中心からカメラへの向きと鉛直の
- * なす角の余弦の絶対値が EDGE_ON_COS 未満なら出さず、中心が近平面より手前でも出さない(半径を画面の px で決められないため)。
+ * 点の取っ手は近平面より手前なら出さない。線の取っ手は近平面で切ってから写し、残りが無ければ出さない。円弧は箱の中心の高さに置き(BE と同じ)、箱の中心から
+ * カメラへの向きと鉛直のなす角の余弦の絶対値が EDGE_ON_COS 未満なら出さず、中心が近平面より手前でも出さない(半径を画面の px で決められないため)。
  */
 export function placeCropHandles(box: CropBox, v: CropViewport): PlacedCropHandle[] {
   const { cam, width, height, near } = v;
@@ -352,10 +345,9 @@ export function placeCropHandles(box: CropBox, v: CropViewport): PlacedCropHandl
   for (const axis of [0, 1, 2] as const) {
     for (const s of [1, -1] as const) out.push(point({ kind: 'face', axis, sign: s }, add(box.center, scale(axes[axis], (s * box.size[axis]) / 2))));
   }
-  // 平行投影は視点の向きを視線の逆にし、円弧の高さは視線の後ろの遠い所の高さで選ぶ(詳細設計 §53.8)。
-  const ortho = cam.orthoHeight !== undefined;
-  const arcCenter: Vec3 = [box.center[0], box.center[1], arcHeight(box, ortho ? box.center[2] - forward[2] * ORTHO_DEPTH_M : cam.position[2])];
-  const eye = ortho ? scale(forward, -1) : sub(cam.position, arcCenter);
+  // 円弧は箱の中心の高さの水平面に置く。平行投影は視点の向きを視線の逆にする(詳細設計 §53.8)。
+  const arcCenter: Vec3 = box.center;
+  const eye = cam.orthoHeight !== undefined ? scale(forward, -1) : sub(cam.position, arcCenter);
   const eyeLength = length(eye);
   const arcDepth = depthOf(arcCenter);
   if (eyeLength > 0 && Math.abs(eye[2]) / eyeLength >= EDGE_ON_COS && arcDepth >= near) {
@@ -512,7 +504,7 @@ export function dragCropBox(start: CropBox, handle: CropHandle, startRay: Ray, r
       return { ...start, center: [c[0], c[1], start.center[2]], size: [sx, sy, start.size[2]] };
     }
     case 'arc': {
-      const z = arcHeight(start, startRay.origin[2]);
+      const z = start.center[2];
       const p0 = horizontalHit(startRay, z);
       const p1 = horizontalHit(ray, z);
       if (p0 === null || p1 === null) return null;

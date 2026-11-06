@@ -126,7 +126,7 @@ export function pickDepth(query: Pick<PickQuery, 'viewProjection' | 'ray' | 'ort
 ### 53.8. 取っ手(`crop-box.ts`・`crop-controller.ts`)
 
 - `frustumCorners(cam, aspect, near, far)`: 平行投影は、近い面・遠い面の四隅の半高を `orthoHeight ÷ 2`(奥行きによらない)とする。
-- `placeCropHandles`: 円弧の半径は `cameraMetersPerPx(cam, 奥行き, 高さ)`。平行投影では、円弧の面の向きの判定に使う視点の向き(`eye`)を視線の逆向きとし、円弧の高さ(`arcHeight`)は視点の高さの代わりに `箱の中心の高さ − 視線の z × ORTHO_DEPTH_M` で選ぶ。
+- `placeCropHandles`: 円弧の半径は `cameraMetersPerPx(cam, 奥行き, 高さ)`。平行投影では、円弧の面の向きの判定に使う視点の向き(`eye`)を視線の逆向きとする(円弧の高さは透視と同じく箱の中心)。
 - `cursorRay`: `screenRay`。
 - `CropController.prepareFrame`: 層の `metersPerPx(depth)` を `cameraMetersPerPx(cam, depth, 高さ)` にする。
 
