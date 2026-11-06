@@ -49,7 +49,7 @@
 - `name` = `displayName(userOf(instances.auth()), i18n.language())`、`label` = `name ?? i18n.t('top.loggedInUnknown')`、`subline` = `userSubline(userOf(…), name)`(どれも computed)。
 - `loggedIn` = `instances.selected()?.auth === 'loggedIn'`。偽の間だけ `language`(`toggleLanguage`)と `theme`(`theme.toggle()`)のボタンをこれまでの形で出す。
 - 名前のボタン `user-menu`: `<span class="user-name">{{ label() }}</span>` と開閉の印。`[title]="label()"`、`aria-haspopup="menu"`、`aria-expanded`。`.user-name` は `max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap`。
-- メニュー `user-menu-panel`(`role="menu"`)。並びと見た目は mmview2 の `.user-menu`・`.user-menu-item`・`.user-menu-sub`・`.user-menu-subitem`・`.user-menu-divider`(`ng-apps/projects/mmview2/src/app/app.scss`)の値を写す(項目 13px・余白 7px 10px・アイコン 16px・下位の項目の字下げ 22px・選択中は太字で `--accent`)。
+- メニュー `user-menu-panel`(`role="menu"`)。並びと見た目は mmview2 の `.user-menu`・`.user-menu-item`・`.user-menu-sub`・`.user-menu-subitem`・`.user-menu-divider`(mmview2 の `app.scss`)の値を写す(項目 13px・余白 7px 10px・アイコン 16px・下位の項目の字下げ 22px・選択中は太字で `--accent`)。
   - `user-menu-identity`: `.identity-name`(13px・太字・1 行で略す)と、`subline` があれば `.identity-sub`(11px・`--muted`)。
   - `user-menu-language`(`aria-expanded` = `langOpen`)→ `langOpen` が真なら `user-menu-language-ja`・`user-menu-language-en`(`LANGUAGES` = `[{ id: 'ja', label: '日本語' }, { id: 'en', label: 'English' }]`。選択中は `.selected` と印の path、`aria-checked`)。
   - `user-menu-theme`(`aria-expanded` = `themeOpen`)→ `themeOpen` が真なら `user-menu-theme-light`・`user-menu-theme-dark`(題は `top.themeLight`・`top.themeDark`。選択中は `theme.theme()` と比べる)。
