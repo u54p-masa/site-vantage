@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { type CloudCamera, type Vec3, add, length, scale, sub, viewDirection } from '../../../src/renderer/view/cloud-camera.ts';
 import { ORIENT_BUTTONS, cropOrbitFrom, leaveFreeOrbit, orientAngles, orientCenter, orientDistance, orientFirstPerson, orientOrbit } from '../../../src/renderer/view/cloud-preset.ts';
-import { filterInCrop } from '../../../src/renderer/view/crop-box.ts';
+import { cropHasPano, filterInCrop } from '../../../src/renderer/view/crop-box.ts';
 import { ORBIT_FREE_PITCH_MAX, type OrbitState, orbitRotate, orbitThrough, orbitToCamera } from '../../../src/renderer/view/orbit-camera.ts';
 
 const cam = (over: Partial<CloudCamera> = {}): CloudCamera => ({ position: [0, 0, 0], yaw: 40, pitch: -10, fov: 60, ...over });
@@ -126,5 +126,27 @@ describe('UT-5709 filterInCrop は箱が無ければ同じ配列を返し、あ�
     ];
     expect(filterInCrop(items, null, (p) => p)).toBe(items);
     expect(filterInCrop(items, { center: [5, 5, 5], size: [10, 10, 10], yaw: 0 }, (p) => p)).toEqual([items[0], items[1]]);
+  });
+});
+
+describe('UT-5711 cropHasPano は撮影位置の水平の位置が箱の断面の中で、床から撮影位置までの縦の線が箱の高さにかかるときだけ真', () => {
+  // 床 z = 0 に中心を置いた 10 × 10 × 3 m の箱(高さ −1.5〜1.5)。撮影位置の高さ 1.6 m は箱の上にはみ出す。
+  const box = { center: [0, 0, 0] as Vec3, size: [10, 10, 3] as Vec3, yaw: 0 };
+  it('撮影位置が箱の上でも、床からの縦の線が箱にかかれば真(以前の箱の内外の判定では偽)', () => {
+    expect(cropHasPano(box, [2, 2, 1.6], 0)).toBe(true);
+  });
+  it('水平に箱の外なら偽、境界は真', () => {
+    expect(cropHasPano(box, [6, 0, 1.6], 0)).toBe(false);
+    expect(cropHasPano(box, [5, 0, 1.6], 0)).toBe(true);
+  });
+  it('縦の線が箱の上・下に外れれば偽(別の階)、縦の線の端が箱の上の面に触れれば真', () => {
+    expect(cropHasPano(box, [0, 0, 5.1], 3.5)).toBe(false);
+    expect(cropHasPano(box, [0, 0, -2], -3.5)).toBe(false);
+    expect(cropHasPano(box, [0, 0, 3], 1.5)).toBe(true);
+  });
+  it('箱の向き(yaw)で回した断面で判定する', () => {
+    const turned = { ...box, size: [20, 2, 3] as Vec3, yaw: Math.PI / 2 };
+    expect(cropHasPano(turned, [0, 8, 1.6], 0)).toBe(true);
+    expect(cropHasPano(turned, [8, 0, 1.6], 0)).toBe(false);
   });
 });

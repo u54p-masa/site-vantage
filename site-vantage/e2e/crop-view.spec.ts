@@ -1,10 +1,10 @@
-// 機能試験 FT-2900〜FT-2903(test-functional/crop-view.yml。クロップ中の視点と向きのボタン。詳細設計 §45)。
+// 機能試験 FT-2900〜FT-2904(test-functional/crop-view.yml。クロップ中の視点と向きのボタン。詳細設計 §45)。
 // クロップを入れても画面が動かずクロップのオービットになること、箱の外のロケーションマーカーを出さないこと、4 つの向きのボタンの仰角と距離、
 // クロップしていない一人称での向きのボタンとパノラマの表示の間の無効・ja/en の名前を見る。視点は試験の口 dollhouse() の orbit と view で読む。
 import { rmSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import type { PanoViewProbe, ProbeDollhouse } from '../src/shared/test-probe.ts';
-import { MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
+import type { FloorMapProbe, PanoViewProbe, ProbeDollhouse } from '../src/shared/test-probe.ts';
+import { MAP_SITE_ID, MAP_SITE_NAME, mapPanoSite, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { AppHandle } from './support/app.ts';
 import { B, D, JA_ENV, center, dragCanvas, hold, waitStill } from './support/ft.ts';
@@ -193,4 +193,85 @@ test('FT-2903 クロップしていない一人称でも向きのボタンが効
   expect.soft(inPano).toEqual([0, 0, 0, 0]);
   expect.soft(en.map((n) => n.title)).toEqual(['Top view', 'Bottom view', 'Side view', "Bird's-eye view (45°)"]);
   expect.soft(en.every((n) => n.title === n.aria)).toBe(true);
+});
+
+// FT-2904(2026-11-06 ユーザー指示「クロップ中にマーカーで移動してもクロップが外れないように」)。地図の印・3D 表示の印・取っ手に重なる地図の印・パノラマの表示の地図の印で移り、
+// そのたびに口 C の箱が手順の前と同じで、状態行の「クロップ中」と crop-toggle が残ることを見る。印の位置は口 F(drawn.panos・drawn.crop)と口 V(markers)で読む。
+type MapProbe = { floorMap(): FloorMapProbe | null };
+const mapDrawn = async (a: AppHandle): Promise<NonNullable<FloorMapProbe['drawn']>> => (await a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: MapProbe }).__siteVantageTestRenderer.floorMap()?.drawn ?? null))!;
+const sameBox = (p: ProbeCrop['box'], q: ProbeCrop['box']): boolean => p !== null && q !== null && near(p.center, q.center, 1e-6) && near(p.size, q.size, 1e-6) && Math.abs(p.yaw - q.yaw) <= 1e-9;
+
+test('FT-2904 クロップ中に 2D マップと 3D 表示のロケーションマーカーで移動しても、クロップの箱と入切が変わらない', async () => {
+  const a = await launch('FT-2904', true);
+  // パノラマ 2 の撮影位置へ動いてから入れる(入れたときの箱が撮影位置の高さを含む)。
+  await a.testId('view-kind-pano').click();
+  await expect.poll(async () => (await pano(a)).kind).toBe('pano');
+  await a.testId('view-kind-cloud').click();
+  await expect.poll(async () => (await pano(a)).kind).toBe('cloud');
+  await a.testId('crop-toggle').check();
+  await a.testId('view-cropping').waitFor();
+  await waitStill(a);
+  const box0 = (await crop(a)).box;
+  const kept = async (step: string): Promise<void> => {
+    expect.soft(sameBox((await crop(a)).box, box0), `${step}: 箱が同じ`).toBe(true);
+    await expect.soft(a.testId('view-cropping'), `${step}: クロップ中`).toHaveCount(1);
+    await expect.soft(a.testId('crop-toggle'), `${step}: スイッチ`).toBeChecked();
+  };
+  const arrive = async (n: number): Promise<number[]> => {
+    const want = mapPanoSite(n);
+    await expect.poll(async () => { const p = (await doll(a)).view!.position; return Math.hypot(p[0]! - want[0], p[1]! - want[1]) < 0.05; }, { message: `パノラマ ${n} の撮影位置へ動かない` }).toBe(true);
+    await waitStill(a);
+    return [...(await doll(a)).view!.position];
+  };
+  const mapRect = (await a.testId('floor-map-canvas').boundingBox())!;
+  const mapClick = async (imageId: number): Promise<void> => {
+    const m = (await mapDrawn(a)).panos.find((p) => p.imageId === imageId)!;
+    await a.page.mouse.click(mapRect.x + m.x, mapRect.y + m.y);
+  };
+
+  // 1. 点群の表示で 2D マップの印 3 を押す。
+  await mapClick(3);
+  const at3 = await arrive(3);
+  await kept('地図の印 3');
+  await a.shot('map-marker-cloud');
+
+  // 2. 3D 表示の印 2 を押す(サイドビューで箱の中心の下の印 2 を画面に入れる。トップ・バードは視点が 2F の高さへ上がり 1F の印を選ばない)。
+  await a.testId('view-orient-side').click();
+  await waitStill(a);
+  await expect.poll(async () => (await pano(a)).markers.some((m) => m.imageId === 2), { message: '3D 表示に印 2 が出ない' }).toBe(true);
+  const view = (await a.testId('view-canvas').boundingBox())!;
+  const m2 = (await pano(a)).markers.find((m) => m.imageId === 2)!;
+  await a.page.mouse.click(view.x + m2.x, view.y + m2.y);
+  const at2 = await arrive(2);
+  await kept('3D 表示の印 2');
+  await a.shot('view-marker-cloud');
+
+  // 3. 地図を縮めて、取っ手の当たりに重なった印 1 を押す(取っ手を動かさずに離すと印のクリック)。
+  let overlap: { x: number; y: number } | null = null;
+  for (let i = 0; i < 12 && overlap === null; i++) {
+    await a.page.mouse.move(mapRect.x + mapRect.width / 2, mapRect.y + mapRect.height / 2);
+    await a.page.mouse.wheel(0, 200);
+    await waitStill(a);
+    const d = await mapDrawn(a);
+    const m1 = d.panos.find((p) => p.imageId === 1);
+    if (m1 !== undefined && (d.crop?.handles ?? []).some((h) => Math.hypot(h.x - m1.x, h.y - m1.y) <= 9)) overlap = { x: m1.x, y: m1.y };
+  }
+  expect(overlap, '地図の印 1 が取っ手に重ならない').not.toBeNull();
+  await a.page.mouse.click(mapRect.x + overlap!.x, mapRect.y + overlap!.y);
+  const at1 = await arrive(1);
+  await kept('取っ手に重なる地図の印 1');
+
+  // 4. パノラマの表示で地図の印 3 を押し、点群の表示へ戻る。
+  await a.testId('view-kind-pano').click();
+  await expect.poll(async () => (await pano(a)).kind).toBe('pano');
+  await mapClick(3);
+  await expect.poll(async () => (await pano(a)).currentId, { message: 'パノラマ 3 へ移らない' }).toBe(3);
+  await kept('パノラマの表示の地図の印 3');
+  await a.shot('map-marker-pano');
+  await a.testId('view-kind-cloud').click();
+  await expect.poll(async () => (await pano(a)).kind).toBe('cloud');
+  await waitStill(a);
+  await kept('点群の表示へ戻った後');
+  await a.shot('back-to-cloud');
+  log('FT-2904', { box0, at3, at2, at1, overlap });
 });

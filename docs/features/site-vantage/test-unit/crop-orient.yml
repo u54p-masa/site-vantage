@@ -133,6 +133,19 @@ cases:
     input: "箱 [0, 10]³ と、中・境界・外の 3 点"
     expected: "箱なしは入力と同じ参照、箱ありは中と境界の 2 つ"
 
+  - id: UT-5711
+    type: blackbox
+    title: "cropHasPano は撮影位置の水平の位置が箱の断面の中で、床から撮影位置までの縦の線が箱の高さにかかるときだけ真"
+    origin: user
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts"
+    design_ref: "detailed-design.md §45.6"
+    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    implemented: true
+    input: "床 z = 0 に中心を置いた 10 × 10 × 3 m の箱と、撮影位置 (2, 2, 1.6)・(6, 0, 1.6)・(5, 0, 1.6)、床 3.5 の (0, 0, 5.1)、床 −3.5 の (0, 0, −2)、床 1.5 の (0, 0, 3)。yaw π/2 で 20 × 2 m に回した箱と (0, 8, 1.6)・(8, 0, 1.6)"
+    expected: "(2, 2, 1.6) は真(撮影位置は箱の上にはみ出すが縦の線がかかる)、(6, 0, 1.6) は偽、境界の (5, 0, 1.6) は真、上下の階の 2 つは偽、端が上の面に触れる (0, 0, 3) は真。回した箱は (0, 8, 1.6) が真、(8, 0, 1.6) が偽"
+
   - id: UT-5710
     type: blackbox
     title: "CloudNavigator.flyTo は pitchMax を持つオービットの間は行き先の視点を通るオービットへ動かし、持たないオービットでは動かさない"

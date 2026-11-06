@@ -12,8 +12,8 @@
 | `src/renderer/view/orbit-camera.ts` | 変更 | `OrbitState.pitchMax`(任意)・`ORBIT_FREE_PITCH_MAX`・`orbitThrough`。`orbitRotate` が仰角を `pitchMax` で留める |
 | `src/renderer/view/cloud-navigator.ts` | 変更 | `flyTo` が `pitchMax` を持つオービットの間は行き先の視点を通るオービットへ動かす |
 | `src/renderer/view/site-view-controller.ts` | 変更 | `orient`・`#syncCropCamera`。`setCrop`・`setCamera`・`#fit`・`fitPoints`・`fitSphere`・`setPanoMode`・`setPlan` からクロップのオービットを保つ |
-| `src/renderer/view/crop-box.ts` | 変更 | `filterInCrop`(箱の中の物だけを残す) |
-| `src/renderer/view/pano-view-controller.ts` | 変更 | 点群の表示の印のグループを、クロップ中は撮影位置が箱の中のものから選ぶ(`#select`) |
+| `src/renderer/view/crop-box.ts` | 変更 | `filterInCrop`(箱の中の物だけを残す)・`cropHasPano`(パノラマが箱にかかるか。2026-11-06) |
+| `src/renderer/view/pano-view-controller.ts` | 変更 | 点群の表示の印のグループを、クロップ中は箱にかかるものから選ぶ(`#select`) |
 | `src/renderer/app/orient-icon.ts` | 新規 | 向きのボタンのアイコン(`sv-orient-icon`。BE の `BarIcon` の 4 つ) |
 | `src/renderer/app/viewport.ts` | 変更 | 右上の道具に向きのボタンの組を置き、オービットのボタンをクロップ中は押した見た目で無効にする |
 | `src/shared/test-probe.ts` | 変更 | `ProbeDollhouse.view`(今の視点の位置・方位・仰角) |
@@ -77,13 +77,19 @@ orient(button: OrientButton): boolean;
 
 ### 45.6. `PanoViewController#select`
 
-点群の表示の間(今のパノラマが無い)は、`filterInCrop(グループ, site.crop?.box ?? null, (g) => g.base.camera)` を `selectGroups` へ渡す。
+点群の表示の間(今のパノラマが無い)は、箱があれば `cropHasPano(箱, g.base.camera, g.base.floorZ)` が真のグループだけを `selectGroups` へ渡す(箱が無ければ全部。2026-11-06 に `filterInCrop(グループ, 箱, (g) => g.base.camera)` から改めた。機能設計 §45.4)。
+
+```ts
+export function cropHasPano(box: CropBox, camera: Vec3, floorZ: number): boolean;
+```
+
+`cropHasPano`(`crop-box.ts`): `camera − box.center` を `cropAxes(box)` の x・y の軸へ写した値が、それぞれ辺の長さの半分以内(境界を含む)で、区間 [min(floorZ, camera.z), max(floorZ, camera.z)] が [center.z − size.z / 2, center.z + size.z / 2] と重なれば(端が触れるのを含む)真。箱は鉛直の軸の周りだけ回るので、高さは z で比べる。
 
 ```ts
 export function filterInCrop<T>(items: readonly T[], box: CropBox | null, at: (item: T) => Vec3): readonly T[];
 ```
 
-`filterInCrop`(`crop-box.ts`): box が null なら items をそのまま(同じ参照で)返し、そうでなければ `cropContains(box, at(item))` が真のものだけの新しい配列を返す。`#select` は描く前ごとに呼ばれ、組が変わったときだけ印を作り直すので、箱のドラッグにも追従する。deps の `site` に任意の `crop`(`Pick<CropController, 'box'>`)を足す(無ければ絞らない)。
+`filterInCrop`(`crop-box.ts`): box が null なら items をそのまま(同じ参照で)返し、そうでなければ `cropContains(box, at(item))` が真のものだけの新しい配列を返す(2026-11-06 から `#select` は使わない。点で箱の内外を見る汎用の口として残す)。`#select` は描く前ごとに呼ばれ、組が変わったときだけ印を作り直すので、箱のドラッグにも追従する。deps の `site` に任意の `crop`(`Pick<CropController, 'box'>`)を足す(無ければ絞らない)。
 
 ### 45.7. 向きのボタンの UI
 

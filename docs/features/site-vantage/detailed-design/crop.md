@@ -257,9 +257,9 @@ mapCancel(start: CropBox): void;              // 地図のドラッグを取り�
 #### 10.12.3. `<sv-floor-map>` の配線
 
 - 描く: `#draw` は、`CropService.box()` が null でなければ `layoutMapCrop(box, 画面への写し)` を求め、地図の後・パノラマの印の前に線と塗り、視点の印の後に取っ手を描き、`drawn.crop`(試験の口)に `{corners, handles: [{id, x, y}], hover}` を置く。null なら `drawn.crop` は null。描く effect は `CropService.box()` も追う。
-- 押す(`pointerdown`、左ボタン): クロップ中なら `pickMapCrop` を見る。取っ手なら `#cropDrag = {handle, start: box, from: 押した位置のサイト座標, moved: false}` を置いて地図のパンを始めない。`inside` なら同じく置くが、`CLICK_MOVE_PX` を超えて動くまでは箱を変えず、動かずに離したら今までどおりのクリック(`#click`)にする。null なら今までどおり。
+- 押す(`pointerdown`、左ボタン): クロップ中なら `pickMapCrop` を見る。取っ手か `inside` なら `#cropDrag = {handle, start: box, from: 押した位置のサイト座標, moved: false}` を置いて地図のパンを始めない。どちらも `CLICK_MOVE_PX` を超えて動くまでは箱を変えない(`#moveCrop`。2026-11-06 に取っ手にも当てた)。null なら今までどおり。
 - 動かす: `#cropDrag` があれば `dragMapCrop(start, handle, from, 今の位置のサイト座標)` を求め、null でなく今の箱と違えば `mapDrag(box, false)`。地図はパンしない。ドラッグの間に `CropService.box()` が `#cropDrag` で出した箱でも押した時の箱でもなくなった(切った・サイトが替わった・リセット)ら、`#cropDrag` を捨てる(保存も戻しもしない)。
-- 離す: 箱を変えていれば `mapDrag(今の箱, true)`、変えていなければ `mapLive` を偽に戻すだけ(内側を動かさずに離したら `#click`)。
+- 離す: 箱を変えていれば `mapDrag(今の箱, true)`、変えていなければ `mapLive` を偽に戻すだけ。動かさずに離したときは、`inside` なら `#click`、取っ手なら離した位置に POI の印(`hitMapPoi`)かパノラマの印(`#hit`)があるときだけ `#click`(2026-11-06。取っ手に重なった印で移れるようにする。機能設計 §9.11)。
 - 取り消し: `#cropDrag` がある間は window の `keydown`(捕捉の段)で Escape を受けて `mapCancel(start)` を呼び、既定の動作と伝播を止める。`pointercancel` も `mapCancel(start)`。どちらも `#cropDrag` を捨てる。
 - カーソル: 押していない間の移動で `pickMapCrop` を見て、取っ手なら `grab`、`inside` なら `move`、ドラッグの間は `grabbing`、それ以外は既定(canvas の style の `cursor`)。ホバーした取っ手は描き直して白の縁を付ける。
 - POI の印・パノラマの印のホバーは、取っ手か内側の上でも今までどおり求める(内側のクリックは印を選べるため)。
