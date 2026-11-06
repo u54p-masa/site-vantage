@@ -14,12 +14,12 @@ cases:
     precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。オービットを入れ、手前の壁が −y(黄)になる方位へ回す。"
     steps:
       - "口 D と、壁の画素で −y の壁の中央 (56, 60, 1.5) の色を読む。"
-      - "view-mode-dollhouse を押し、落ち着くまで待って同じ位置の色と口 D を読む。"
-      - "view-mode-normal を押して同じ位置の色を読む。"
+      - "view-dollhouse-toggle を押して入れ、落ち着くまで待って同じ位置の色と口 D と view-dollhouse-toggle の aria-pressed を読む。"
+      - "view-dollhouse-toggle をもう一度押して切り、同じ位置の色と aria-pressed を読む。"
     expected:
       - "mode が normal、withNormals が描いている点の数と同じ、色が黄。"
-      - "mode が dollhouse、backfacing が 0 より大きく、色が黄でない(奥の壁か床の色)。orbit が押す前と同じ。view-dollhouse に「ドールハウス」が出る。"
-      - "色が黄に戻る。"
+      - "mode が dollhouse、backfacing が 0 より大きく、色が黄でない(奥の壁か床の色)。orbit が押す前と同じ。view-dollhouse に「ドールハウス」が出る。aria-pressed が true。"
+      - "mode が normal、色が黄に戻る。aria-pressed が false。"
     cleanup: "§2.6"
 
   - id: FT-1601
@@ -32,7 +32,7 @@ cases:
     precondition: "接続先: 偽。Alpha 現場を開き、落ち着くまで待つ。"
     steps:
       - "view-canvas のスクリーンショットと口 D を読む。"
-      - "view-mode-dollhouse を押し、落ち着くまで待って同じものを読む。"
+      - "view-dollhouse-toggle を押し、落ち着くまで待って同じものを読む。"
     expected:
       - "withNormals が 0。"
       - "mode が dollhouse で backfacing が 0、スクリーンショットが押す前と画素ごとに同じ。"
@@ -83,7 +83,7 @@ cases:
     design_ref: "functional-design.md §11.7"
     precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。"
     steps:
-      - "view-mode-dollhouse・view-orbit・floor-cut-toggle を順に入れ、口 D を読む。"
+      - "view-dollhouse-toggle・view-orbit・floor-cut-toggle を順に入れ、口 D を読む。"
       - "view-orbit を切って口 D を読み、floor-cut-toggle を切って口 D を読む。"
     expected:
       - "mode dollhouse・camera orbit・cut 真。"
@@ -138,4 +138,20 @@ cases:
       - "どちらも黒(各成分 10 以下)。"
       - "どちらも白(各成分 245 以上)。状態行の文字が読める見た目のまま。"
       - "黒に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-1608
+    title: 点群 / パノラマの切り替えは 3D 表示の上部の左端にあり、ドールハウスはアイコンだけの入切のボタンで出る
+    origin: user
+    status: active
+    priority: normal
+    req_ref: "AC-140"
+    design_ref: "functional-design.md §11.3, §20.2"
+    precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。"
+    steps:
+      - "view-canvas と view-kind-cloud と view-fit の位置(boundingBox)を読む。"
+      - "view-dollhouse-toggle の文字・title・aria-label・aria-pressed と、中の svg の有無を読む。view-mode-normal・view-mode-dollhouse の数を読む。"
+    expected:
+      - "view-kind-cloud の左端が view-canvas の左端から 8 px(±1)、上端が view-fit と同じ高さ。view-fit は右端のまま(view-canvas の右端から 8 px ±1)。"
+      - "文字が空で svg が 1 つ、title と aria-label が `view.dollhouse` の文言(ja「ドールハウス」・en「Dollhouse」)、aria-pressed が false。view-mode-normal・view-mode-dollhouse は 0 個。"
     cleanup: "§2.6"

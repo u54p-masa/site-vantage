@@ -181,7 +181,21 @@ test('ドールハウスの見本 外から見ると手前の壁が消えて奥�
   let p = await probeDollhouse(app);
   expect(p).toMatchObject({ mode: 'normal', camera: 'firstPerson', cut: false, ceiling: null, orbit: null });
   expect(p.withNormals).toBe(await app.drawnPoints());
-  await expect(app.testId('view-mode-normal')).toHaveAttribute('aria-pressed', 'true');
+  await expect(app.testId('view-dollhouse-toggle')).toHaveAttribute('aria-pressed', 'false');
+  // 上部の道具の並び(FT-1608): 点群 / パノラマは左端、全体を表示は右端。ドールハウスはアイコンだけの入切。
+  const canvasBox = (await app.testId('view-canvas').boundingBox())!;
+  const kindBox = (await app.testId('view-kind-cloud').boundingBox())!;
+  const fitBox = (await app.testId('view-fit').boundingBox())!;
+  expect(Math.abs(kindBox.x - canvasBox.x - 8)).toBeLessThanOrEqual(1);
+  expect(Math.abs(kindBox.y - fitBox.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(canvasBox.x + canvasBox.width - (fitBox.x + fitBox.width) - 8)).toBeLessThanOrEqual(1);
+  const dollhouseButton = app.testId('view-dollhouse-toggle');
+  expect((await dollhouseButton.innerText()).trim()).toBe('');
+  await expect(dollhouseButton.locator('svg')).toHaveCount(1);
+  await expect(dollhouseButton).toHaveAttribute('title', /^(ドールハウス|Dollhouse)$/);
+  await expect(dollhouseButton).toHaveAttribute('aria-label', /^(ドールハウス|Dollhouse)$/);
+  await expect(app.testId('view-mode-normal')).toHaveCount(0);
+  await expect(app.testId('view-mode-dollhouse')).toHaveCount(0);
   await expect(app.testId('floor-cut-toggle')).not.toBeChecked();
   await expect(app.testId('floor-cut-floor')).toBeDisabled();
 
@@ -210,13 +224,14 @@ test('ドールハウスの見本 外から見ると手前の壁が消えて奥�
   await app.shot('orbit-normal');
 
   // ドールハウス: 手前の壁が消え、その位置に奥の壁か床が見える。視点は動かない。
-  await app.testId('view-mode-dollhouse').click();
+  await app.testId('view-dollhouse-toggle').click();
   await expect.poll(async () => (await probeDollhouse(app!)).mode).toBe('dollhouse');
   await app.waitSettled();
   const inDollhouse = await probeDollhouse(app);
   expect(inDollhouse.orbit).toEqual(p.orbit);
   expect(inDollhouse.backfacing).toBeGreaterThan(0);
   await expect(app.testId('view-dollhouse')).toBeVisible();
+  await expect(app.testId('view-dollhouse-toggle')).toHaveAttribute('aria-pressed', 'true');
   shot = await canvasImage(app);
   const after = pointColorAt(shot.img, shot.scale, at.x, at.y);
   console.log(`dollhouse: ドールハウス ${after?.map((v) => v.toFixed(0)).join(',') ?? '背景'}・裏側 ${inDollhouse.backfacing} / ${inDollhouse.withNormals} 点`);
@@ -241,8 +256,9 @@ test('ドールハウスの見本 外から見ると手前の壁が消えて奥�
 
   // 通常へ戻すと手前の壁が戻る(オービットを入れ直すと同じ視点)。
   await app.testId('view-orbit').click();
-  await app.testId('view-mode-normal').click();
+  await app.testId('view-dollhouse-toggle').click();
   await expect.poll(async () => (await probeDollhouse(app!)).mode).toBe('normal');
+  await expect(app.testId('view-dollhouse-toggle')).toHaveAttribute('aria-pressed', 'false');
   await app.waitSettled();
   shot = await canvasImage(app);
   const back = (await project(app, wall.point))!;
@@ -257,7 +273,7 @@ test('ドールハウスの見本 法線の無い Alpha 現場はドールハウ
   await app.waitSettled();
   expect((await probeDollhouse(app)).withNormals).toBe(0);
   const before = await app.testId('view-canvas').screenshot();
-  await app.testId('view-mode-dollhouse').click();
+  await app.testId('view-dollhouse-toggle').click();
   await expect.poll(async () => (await probeDollhouse(app!)).mode).toBe('dollhouse');
   await app.waitSettled();
   expect((await probeDollhouse(app)).backfacing).toBe(0);

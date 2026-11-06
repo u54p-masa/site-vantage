@@ -213,7 +213,7 @@ test('実 IVION のサイト RVCテスト２でドールハウスにすると手
     await a.shot('normal');
     const before = await canvasPng();
 
-    await a.testId('view-mode-dollhouse').click();
+    await a.testId('view-dollhouse-toggle').click();
     await expect.poll(async () => (await probe()).mode).toBe('dollhouse');
     await a.page.waitForTimeout(3_000);
     expect((await probe()).orbit).toEqual(normal.orbit);
@@ -231,7 +231,7 @@ test('実 IVION のサイト RVCテスト２でドールハウスにすると手
     expect(changed / all).toBeGreaterThan(0.02);
 
     // 点の大きさ: 同じ視点で固定と減衰。背景: 白。
-    await a.testId('view-mode-normal').click();
+    await a.testId('view-dollhouse-toggle').click();
     await a.shot('attenuated');
     await a.testId('point-size-mode').selectOption('fixed');
     await a.page.waitForTimeout(2_000);
@@ -243,17 +243,17 @@ test('実 IVION のサイト RVCテスト２でドールハウスにすると手
     if ((await a.testId('pano-markers-toggle').getAttribute('aria-pressed')) !== 'true') await a.testId('pano-markers-toggle').click();
     await a.page.waitForTimeout(2_000);
     await a.shot('black-markers');
-    await a.testId('view-mode-dollhouse').click();
+    await a.testId('view-dollhouse-toggle').click();
     await a.page.waitForTimeout(2_000);
     await a.shot('black-dollhouse-markers');
-    await a.testId('view-mode-normal').click();
+    await a.testId('view-dollhouse-toggle').click();
     await a.testId('background-preset-white').click();
     await a.page.waitForTimeout(2_000);
     await a.shot('white');
-    await a.testId('view-mode-dollhouse').click();
+    await a.testId('view-dollhouse-toggle').click();
     await a.page.waitForTimeout(2_000);
     await a.shot('white-dollhouse');
-    await a.testId('view-mode-normal').click();
+    await a.testId('view-dollhouse-toggle').click();
     await a.testId('background-reset').click();
     expect(await a.blocked()).toBe(0);
     expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
