@@ -170,4 +170,4 @@ cases:
     spec_file: site-vantage/test/renderer/app/left-toolbar-sources.test.ts
     implemented: true
     input: "ja.json と en.json の leftToolbar"
-    expected: "label・section.site・section.dataset・section.poi・section.project が両方にあり、値は空でない文字列で、ja と en で値が異なる"
+    expected: "label・section.site・section.dataset・section.poi・section.project・section.cache が両方にあり、値は空でない文字列で、ja と en で値が異なる"
