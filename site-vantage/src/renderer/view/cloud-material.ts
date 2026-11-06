@@ -2,7 +2,7 @@
 // 同じシェーダの文字列で three のプログラムを共有させる。modelViewMatrix で変換する(three は倍精度で掛けてから渡すので、サイト座標が原点から遠くても桁が落ちない)。
 // クロップは、ノード基準の座標から箱の座標への行列 uCropMatrix(ノードごと。倍精度で合成して渡す)を当て、3 軸のどれかで絶対値が 1 を超える点を描かない。
 // ドールハウスの天井(詳細設計 §12.5)は、ノード基準の座標から サイト座標の高さ − 天井の高さ を求める係数 uCeilingPlane(ノードごと)を当て、正の点を描かない。
-// ドールハウス(詳細設計 §12.12.2)は、ノードごとの uNormals が真のとき視点の座標の法線とカメラから点への向きの内積が uBackfaceDot を超える点を描かない(IVION の camera normal filtering と同じ式)。
+// ドールハウス(詳細設計 §12.12.2)は、ノードごとの uNormals が真のとき視点の座標の法線とカメラから点への向き(平行投影は視線の向き)の内積が uBackfaceDot を超える点を描かない(IVION の camera normal filtering と同じ式)。拾う側も同じ条件を当てる(§12.12.3)。
 // 点の大きさ(詳細設計 §12.13)は固定 px か減衰(IVION の attenuated。幅 uAttenuatedSize m を 2〜50 px に挟む)。平行投影の減衰は奥行きで割らず、画面の 1 px の長さで点の画素数を求める(§53.11)。
 // 点の色と不透明度(詳細設計 §47.4。bundle-editor の cloud-material.ts と同じ): 共有の uColorMode が 1 ならノードの uDatasetColor の単色、0 なら頂点の色。uOpacity が 1 未満なら混ぜて描き深度を書かない。
 import { Color, Matrix4, ShaderMaterial, Vector4, type IUniform } from 'three';
@@ -93,7 +93,9 @@ varying vec3 vColor;
 void main() {
   vColor = uColorMode == 1 ? uDatasetColor : color;
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-  if (uDollhouse && uNormals && length(normal) >= 0.5 && dot(normalize(normalMatrix * normal), normalize(mvPosition.xyz)) > uBackfaceDot) {
+  // ドールハウスの裏側の向き: 透視は視点から点への向き、平行投影(projectionMatrix[3][3] == 1)は視線の向き。拾う側の pick-hidden.ts の isPointHidden と同じ式(詳細設計 §12.12.3)。
+  vec3 viewVec = projectionMatrix[3][3] != 1.0 ? mvPosition.xyz : vec3(0.0, 0.0, -1.0);
+  if (uDollhouse && uNormals && length(normal) >= 0.5 && dot(normalize(normalMatrix * normal), normalize(viewVec)) > uBackfaceDot) {
     // ドールハウスの裏側: クロップの外と同じく切り取りの空間の外へ置いて描かない。
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     gl_PointSize = 0.0;

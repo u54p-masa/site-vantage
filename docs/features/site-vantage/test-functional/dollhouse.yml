@@ -155,3 +155,23 @@ cases:
       - "ペインのメニュー(pane-menu-top-left)の左端が view-canvas の左端から 8 px(±1)、view-kind-cloud の左端がメニューの右端から 8 px(±1)、上端が view-fit と同じ高さ。view-fit は右端のまま(view-canvas の右端から 8 px ±1)。"
       - "組の並びが view-dollhouse-toggle・view-orbit・view-projection・view-crop で、隣との隙間が 1.5 px 以内。どれも文字が空で svg が 1 つ、title と aria-label が同じで空でなく、aria-pressed が true か false。view-dollhouse-toggle の title は `view.dollhouse` の文言(ja「ドールハウス」・en「Dollhouse」)。view-fit は文字が空で svg が 1 つ、aria-pressed が無く、title と aria-label が同じ。view-mode-normal・view-mode-dollhouse は 0 個。"
     cleanup: "§2.6"
+
+  - id: FT-1609
+    title: ドールハウスの間は上から見て描いていない屋根の点を拾わず、屋根の中央のクリックで置いた計測の点がその下の床か壁になる
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-159"
+    design_ref: "functional-design.md §11.6, §12.6"
+    precondition: "接続先: 偽。屋根つき棟を開き、落ち着くまで待つ。手順 RT で区画 measure を開く。オービットを入れ、全体を表示を押して落ち着くまで待つ。"
+    steps:
+      - "口 D の orbit の仰角を読む。屋根の中央 (56, 64, 3) を口 project で画面の位置へ移し、その位置で口 measurePick を読む。"
+      - "view-dollhouse-toggle を押して入れ、落ち着くまで待って同じ位置で口 measurePick を読む。"
+      - "measure-kind-point を押し、同じ位置をクリックして、口 measure() の計測の点を読む。"
+      - "Escape を押し、view-dollhouse-toggle を押して切り、落ち着くまで待って同じ位置で口 measurePick を読む。"
+    expected:
+      - "仰角が −35°(±0.1)。当たりが在り、z が 3(±0.05。屋根)。"
+      - "当たりが在り、z が 2.8 より低い(屋根でなく床か奥の壁)。"
+      - "計測が 1 件で、点の z が 2.8 より低く、手順 2 の当たりと同じ点(1 mm 以内)。"
+      - "当たりの z が 3(±0.05。屋根)に戻る。"
+    cleanup: "§2.6"

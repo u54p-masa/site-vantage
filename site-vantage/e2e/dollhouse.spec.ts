@@ -3,9 +3,10 @@
 //     ドールハウスにするとその位置が奥の壁か床の色に替わり、視点は動かない。法線の無い Alpha 現場はドールハウスでも画面が変わらない。
 // (2) Alpha 現場に階 3 つの site_model を置き、階の切り取りの入切・スライダー・階の選択で上のノードを外す(以前のドールハウスの見本の流れ)。
 // (3) 点の大きさの方式は既定で減衰で、近い点ほど大きく描かれる。背景は既定で黒で、プリセットで替わり、再起動の後も残る。
+// (4) 屋根つきの棟(dollhouse-room.ts の dollhouseRoofSite)で、ドールハウスの間は上から見て描かない屋根の点を拾わない(FT-1609)。
 // ケース全部の実装と結果の記録は試験実行者の担当。表示の状態はレンダラの試験の口(shared/test-probe.ts の dollhouse)で読む。
 import { expect, test } from '@playwright/test';
-import { DOLLHOUSE_COLORS, DOLLHOUSE_ROOM, DOLLHOUSE_SITE_NAME, dollhouseRoomSite, dollhouseSite } from './fake-ivion/dollhouse-room.ts';
+import { DOLLHOUSE_COLORS, DOLLHOUSE_ROOF_SITE_NAME, DOLLHOUSE_ROOM, DOLLHOUSE_SITE_NAME, dollhouseRoofSite, dollhouseRoomSite, dollhouseSite } from './fake-ivion/dollhouse-room.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
 import { decodePng, type Image } from './support/pixels.ts';
@@ -41,7 +42,7 @@ let fake: FakeIvion;
 let app: AppHandle | null = null;
 
 test.beforeEach(async () => {
-  fake = await FakeIvion.start({ extraSites: [dollhouseRoomSite()] });
+  fake = await FakeIvion.start({ extraSites: [dollhouseRoomSite(), dollhouseRoofSite()] });
 });
 
 test.afterEach(async () => {
@@ -430,4 +431,62 @@ test('点の大きさと背景色の見本 既定は減衰と黒で、減衰で�
   await app.page.waitForTimeout(300);
   shot = await canvasImage(app);
   expect(corner().every((v) => v <= 10)).toBe(true);
+});
+
+/** 口の measurePick(計測のクリックと同じ拾い方)。 */
+function measurePick(a: AppHandle, at: { x: number; y: number }): Promise<{ point: number[] } | null> {
+  return a.page.evaluate(([x, y]) => (globalThis as unknown as { __siteVantageTestRenderer: { measurePick(x: number, y: number): { point: number[] } | null } }).__siteVantageTestRenderer.measurePick(x!, y!), [at.x, at.y]);
+}
+
+/** 口の measure() の計測の点。 */
+function measurePoints(a: AppHandle): Promise<number[][][]> {
+  return a.page.evaluate(() => ((globalThis as unknown as { __siteVantageTestRenderer: { measure(): { items: { points: number[][] }[] } } }).__siteVantageTestRenderer.measure().items.map((i) => i.points)));
+}
+
+test('FT-1609 ドールハウスの間は上から見て描いていない屋根の点を拾わず、屋根の中央のクリックで置いた計測の点がその下の床か壁になる', async () => {
+  app = await launchApp({ caseId: 'dollhouse-pick' });
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await app.openSite(DOLLHOUSE_ROOF_SITE_NAME);
+  await app.waitSettled();
+  // 先に計測の区画を開く(右パネルの幅で描く面が変わるので、画面の位置はその後に求める)。
+  await app.openSection('measure');
+  await app.testId('view-orbit').click();
+  await expect.poll(async () => (await probeDollhouse(app!)).camera).toBe('orbit');
+  await app.testId('view-fit').click();
+  await app.waitSettled();
+  expect((await probeDollhouse(app)).orbit!.pitch).toBeCloseTo(-35, 1);
+  const R = DOLLHOUSE_ROOM;
+  const at = (await project(app, dollhouseSite([R.x / 2, R.y / 2, R.z])))!;
+  expect(at).not.toBeNull();
+
+  // 通常: 屋根の中央で屋根の点を拾う。
+  const normal = await measurePick(app, at);
+  expect(normal).not.toBeNull();
+  expect(normal!.point[2]).toBeCloseTo(R.z, 1);
+
+  // ドールハウス: 屋根は描かれず(法線は部屋の内側 −z で、上から見ると裏側)、同じ位置で拾うのはその下の床か奥の壁の点。
+  await app.testId('view-dollhouse-toggle').click();
+  await expect.poll(async () => (await probeDollhouse(app!)).mode).toBe('dollhouse');
+  await app.waitSettled();
+  const hidden = await measurePick(app, at);
+  console.log(`dollhouse-pick: 通常 z=${normal!.point[2]!.toFixed(3)}・ドールハウス z=${hidden?.point[2]?.toFixed(3) ?? 'なし'}`);
+  expect(hidden).not.toBeNull();
+  expect(hidden!.point[2]).toBeLessThan(R.z - 0.2);
+  await app.shot('dollhouse-pick');
+
+  // 計測の点を 1 つ置く道具で同じ位置をクリックすると、置いた点も屋根でない。
+  await app.testId('measure-kind-point').click();
+  const box = (await app.testId('view-canvas').boundingBox())!;
+  await app.page.mouse.click(box.x + at.x, box.y + at.y);
+  await expect.poll(async () => (await measurePoints(app!)).length).toBe(1);
+  const placed = (await measurePoints(app))[0]![0]!;
+  expect(placed[2]).toBeLessThan(R.z - 0.2);
+  for (let k = 0; k < 3; k++) expect(placed[k]).toBeCloseTo(hidden!.point[k]!, 3);
+
+  // ドールハウスを切ると、同じ位置で屋根の点を拾う。
+  await app.page.keyboard.press('Escape');
+  await app.testId('view-dollhouse-toggle').click();
+  await expect.poll(async () => (await probeDollhouse(app!)).mode).toBe('normal');
+  await app.waitSettled();
+  expect((await measurePick(app, at))!.point[2]).toBeCloseTo(R.z, 1);
 });

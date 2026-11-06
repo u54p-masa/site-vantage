@@ -18,12 +18,14 @@
 | `renderer/view/orbit-camera.ts` | 新規。BE `cloud-camera.ts` の `orbit`・`wheelOrbit`・`panMetersPerPx` | オービットの状態と量、オービットの視点(`orbitView`)、動きの補間の純関数(§12.4) |
 | `renderer/view/node-decode.ts`・`node-decoder.worker.ts` | | 入力の `normals` が真で属性 `normal_oct16`(か `normal` の float × 3)があれば、法線を `Int8Array`(× 127)で返す。worker はその配列も転送する(§12.12.1) |
 | `renderer/view/dollhouse-cull.ts` | 新規 | 裏側の判定(シェーダと同じ式)と、試験の口が描いているノードの裏側の点を数える純関数(§12.12.2) |
+| `renderer/view/pick-hidden.ts` | 新規 | 描画で描かない点を拾う側で判定する純関数(シェーダと同じ式。ドールハウスの裏側と範囲の奥行き。§12.12.3) |
+| `renderer/view/pick.ts` | | `DrawnNode` に任意の `normals` を足し、`pickCloudPoint` の候補の点に `pick-hidden.ts` の判定を当てる。`cloudPickable` は `CloudView` の `dollhouse`・`rangeFar` を拾う時点で読む(§12.12.3) |
 | `renderer/view/point-size.ts` | | 減衰の式と定数(IVION の attenuated にそろえる。§12.13) |
 | `renderer/view/ceiling.ts` | 新規 | 階の高さ・既定の高さ・階との一致・スライダーとの対応・見せる範囲・ノードごとの係数・ノードの最も低い点の純関数(§12.5・§12.6) |
 | `renderer/view/cloud-gesture.ts` | | `dragKind` に表示の種類を足し、オービットでは左を `orbit`、右・Shift + 左を `pan` にする。`keyAccepted` はオービットで偽 |
 | `renderer/view/cloud-navigator.ts` | | 一人称とオービットの 2 つの状態、切り替えの動き、オービットのドラッグとホイール(§12.4)。依存に `orbitMaxDistance` を足す。今の `set(cam)` は `setFirstPerson(cam, false)` として残す |
 | `renderer/view/cloud-material.ts` | | 共有の `uCeiling` とノードごとの `uCeilingPlane`(§12.5)。共有の `uDollhouse`・`uBackfaceDot` とノードごとの `uNormals`(§12.12)、共有の `uAttenuated`・`uAttenuatedSize`・`uViewportHeight`(§12.13) |
-| `renderer/view/cloud-view.ts` | | `setCeiling` を足し、ノードを足すときと高さを変えるときにノードの係数を書く。選択へ高さを渡す。ノードを足すときに法線の属性 `normal` を置き、`setDollhouse`・`setPointSizeMode`・`syncViewport` を足す。`drawnNodes` に法線を添える |
+| `renderer/view/cloud-view.ts` | | `setCeiling` を足し、ノードを足すときと高さを変えるときにノードの係数を書く。選択へ高さを渡す。ノードを足すときに法線の属性 `normal` を置き、`setDollhouse`・`setPointSizeMode`・`syncViewport` を足す。`drawnNodes` に法線を添える(拾う側の判定にも使う。§12.12.3) |
 | `renderer/services/site.service.ts`(復号の要求) | | 表示のノードの復号に `normals: true` を渡す(体積・AI の読み取りは渡さない) |
 | `renderer/view/lod-selector.ts` | | `select` に天井の高さを足す(§12.6) |
 | `renderer/view/site-view-controller.ts` | | ドールハウスの入切(`setDollhouse`)、カメラの種類(`setCamera`。以前の `setViewMode`)と切り取る高さを受ける口、覚えた一人称の視点、カメラの種類に応じた全体を表示・初期の視点(§12.7)。描く前に描く面の高さを材質へ写す |
@@ -214,6 +216,7 @@
 | `orbit-camera.ts`・`ceiling.ts`・`main/site-model.ts`・`shared/dollhouse.ts`・`shared/site-rows.ts` | 純関数の入出力。精度は §12.5 |
 | `node-decode.ts` | 八面体の符号化の復号(本物の kke の 2 バイトの例を含む)、`normal_oct16` を持つノードと持たないノード、`normals` の偽、マスク |
 | `dollhouse-cull.ts`・`point-size.ts` | 裏側の判定の境界と法線の無い点、ノードの変換、減衰の px の式と挟み |
+| `pick-hidden.ts`・`pick.ts`(描かない点を拾わない) | 純関数の入出力: 上から見た屋根(法線 +z)と壁(法線が視線に直交)、平行投影の視線の向き、法線の無い点・ノード、ドールハウスの切、範囲の奥行き(透視だけ)。`pickCloudPoint` で屋根の点の下の床の点が拾われること |
 | `cloud-material.ts` | シェーダの文字列が判定・減衰の式と同じ定数を使うこと、uniform の初期値 |
 | `cloud-gesture.ts` | 表示の種類ごとの割り当て |
 | `cloud-navigator.ts` | `frames`・`camera` を偽物にし、時刻を進めて切り替えの動き・動きの間の入力・オービットのドラッグとホイールを見る |
@@ -232,7 +235,7 @@
 | §11.4(オービット) | `viewport.ts`・`site-view-controller.ts`(`setCamera`)・`orbit-camera.ts`(`orbitView`・`interpolateCamera`)・`cloud-navigator.ts`・`ceiling.ts`(`showBox`)・`dollhouse.service.ts` |
 | §11.4 | `orbit-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts` |
 | §11.5 | `clip-panel.ts`・`ceiling.ts`(階の高さ・既定・一致・スライダー)・`dollhouse.service.ts`・`main/site-model.ts` |
-| §11.6 | `node-decode.ts`・`node-decoder.worker.ts`・`site.service.ts`・`cloud-material.ts`・`cloud-view.ts`・`lod-selector.ts`・`ceiling.ts`(係数・最も低い点) |
+| §11.6 | `node-decode.ts`・`node-decoder.worker.ts`・`site.service.ts`・`cloud-material.ts`・`cloud-view.ts`・`lod-selector.ts`・`ceiling.ts`(係数・最も低い点)・`pick-hidden.ts`・`pick.ts`(描かない点を拾わない。§12.12.3) |
 | §11.7 | `cloud-material.ts`・`lod-selector.ts`・`cloud-navigator.ts`(取っ手の先取り) |
 | §11.8 | `shared/dollhouse.ts`・`shared/site-rows.ts`・`shared/bridge-api.ts`・`settings-store.ts`・`ipc.ts`・`settings.service.ts`・`dollhouse.service.ts` |
 | §11.9 | `dollhouse.service.ts`・`settings-store.ts`・`site-session.ts` |
@@ -258,10 +261,39 @@
 
 #### 12.12.2. 判定
 
-- 材質(`cloud-material.ts`)の頂点シェーダは、共有の `uDollhouse` が真で、ノードの `uNormals` が真で、`normal` の長さが 0.5 以上のとき、`nv = normalize(normalMatrix × normal)`・`pv = modelViewMatrix × (position, 1)` から `dot(nv, normalize(pv.xyz)) > uBackfaceDot` の点を、クロップの外の点と同じ形で描かない。`normalMatrix` は three が物ごとに渡す(サイトへの変換とカメラの向きの逆転置)。
+- 材質(`cloud-material.ts`)の頂点シェーダは、共有の `uDollhouse` が真で、ノードの `uNormals` が真で、`normal` の長さが 0.5 以上のとき、`nv = normalize(normalMatrix × normal)`・`pv = modelViewMatrix × (position, 1)` から、`v` を透視(`projectionMatrix[3][3] != 1`)では `pv.xyz`、平行投影では視線の向き `(0, 0, −1)`(視点の座標)として `dot(nv, normalize(v)) > uBackfaceDot` の点を、クロップの外の点と同じ形で描かない(平行投影の `v` は 2026-11-06 に視線の向きへ改めた。以前は `pv.xyz` で、視点の 10 km 後ろの描画のカメラ(§53.5)の位置から求めていた)。`normalMatrix` は three が物ごとに渡す(サイトへの変換とカメラの向きの逆転置)。
 - `uBackfaceDot` は `DOLLHOUSE_BACKFACE_DOT`(0.1)。IVION の Web のビューワ 12.1.6 の `camera_normal_filtering` は同じ式で閾値 0(`> 0.0`)。
 - `geometry` の `normal` は `BufferAttribute(Int8Array, 3, normalized = true)`。法線の無いノードは属性を置かず `uNormals` を偽にする(属性の無い頂点の既定の値に頼らない)。
 - `dollhouse-cull.ts` の `isBackfacing(n, p, eye, dot)` はシェーダと同じ式(n が 0.5 未満の長さなら偽)で、`countBackfacing(nodes, eye)` は `drawnNodes()` の各点を `transform × (min + position)` でサイトへ移し、法線を `transform` の 3 × 3 の逆転置で回して数える(試験の口の `backfacing`・`withNormals`)。数えるのは試験の口が呼んだ時だけ。
+
+#### 12.12.3. 拾う側の判定(描かない点を拾わない)
+
+点を拾う処理(`pick.ts` の `pickCloudPoint`。詳細設計 §13.5.3・§53.7)は、描画(頂点シェーダ)が描かない点を候補から外す。判定の式はシェーダと二重に書かず、拾う側は `pick-hidden.ts` の純関数にまとめ、閾値の定数は `dollhouse-cull.ts` の `DOLLHOUSE_BACKFACE_DOT`・`MIN_NORMAL_LENGTH` の 1 か所(シェーダは `uBackfaceDot` に同じ定数を入れ、法線の長さの 0.5 はシェーダの文字列に書く。UT-1067 が文字列と定数の一致を見る)を使う。
+
+```ts
+export interface DrawState { readonly dollhouse: boolean; readonly rangeFar: number | null }
+export interface HideView { readonly dollhouse: boolean; readonly rangeFar: number | null; readonly eye: Vec3 | null; readonly viewDir: Vec3 | null }
+export function hideViewOf(query: Pick<PickQuery, 'ray' | 'ortho'>, state: DrawState): HideView;
+export function siteNormal(normals: Int8Array, index: number, rotate: readonly number[]): Vec3 | null;
+export function isPointHidden(p: Vec3, n: Vec3 | null, depth: number, view: HideView): boolean;
+```
+
+| 描画で描かない条件(シェーダ・材質の外) | シェーダの式 | 拾う側 |
+|---|---|---|
+| ドールハウスの裏側 | `uDollhouse && uNormals && length(normal) >= 0.5 && dot(normalize(normalMatrix × normal), normalize(v)) > uBackfaceDot`(`v` は §12.12.2) | `isPointHidden` の裏側: `dollhouse` が真で `n` が null でなく、`isBackfacingDir(n, d)`(`d` は透視で `p − eye`、平行投影で `viewDir`)。`n` は `siteNormal` が `transform` の 3 × 3 の逆転置で回した法線で、Int8 の長さ ÷ 127 が `MIN_NORMAL_LENGTH` 未満なら null(シェーダの `length(normal) >= 0.5` と同じ)。`normals` の無いノード(`uNormals` が偽)は判定しない |
+| 階の切り取り(天井より上) | `uCeiling && dot(uCeilingPlane.xyz, position) + uCeilingPlane.w > 0` | 既存の `accept`(`SiteViewController.#shownAt` の `p.z <= ceiling`) |
+| クロップの箱の外 | `uCrop && any(abs(uCropMatrix × position) > 1)` | 既存の `accept`(`cropContains`) |
+| 範囲より奥 | `uRangeFar > 0 && projectionMatrix[3][3] != 1 && −pv.z > uRangeFar` | `isPointHidden` の範囲: 透視(`eye` が null でない)で `rangeFar` が正のとき `depth > rangeFar`(`depth` は `pickCloudPoint` の透視の `w` = `−pv.z`) |
+| データセットの非表示・選ばれていないノード | 物の `visible` が偽 | 既存。`drawnNodes()` が見せているノードだけを返す |
+| IVION の表示フラグ | 復号のマスク | 既存。配列に無い |
+| 点の不透明度 | 描く(混ぜて描く) | 当てない(透けている点も拾う) |
+
+- `hideViewOf`: `state` の `dollhouse`・`rangeFar` を写し、平行投影(`query.ortho` が在る)なら `eye` を null・`viewDir` を `query.ray.direction`、透視なら `eye` を `query.ray.origin`(透視の光線の起点は視点の位置。§53.6 の `pickQuery`・`#measureCamera`)・`viewDir` を null とする。
+- `isPointHidden(p, n, depth, view)`: 範囲 → 裏側の順に見て、どちらかに当たれば真。法線の長さ・向きの長さが 0 なら裏側にしない(`isBackfacingDir` が偽)。
+- `pickCloudPoint(nodes, query, state)`: `state` は省けば `{ dollhouse: false, rangeFar: null }`(判定しない)。`hideViewOf` を 1 回求め、ドールハウスの間で `normals` を持つノードだけ逆転置を 1 回求める。候補の点(画面の半径の内側で、透視は今の最小より手前)ごとに、サイト座標 `p` を求めてから `isPointHidden` と `accept` の両方を通った点だけを最小の候補にする。判定は画面の半径の内側の点だけに当てるので、走査の手間はほぼ変わらない。
+- `cloudPickable(view)`: `view.drawnNodes()` と、拾う時点の `view.dollhouse`・`view.rangeFar`(`CloudView` の getter。シェーダの `uDollhouse`・`uRangeFar` と同じ値)で `pickCloudPoint` を呼ぶ。`SiteViewController`・`MeasureController` の口(`pickQuery`・`pickAt`)は変えない。
+- 効く操作: `pickNearest` に `cloudPickable` を渡すすべて(計測の点・ドラッグ・候補の輪、POI の置き場所、3D モデルの置き場所とメニュー、オービットの注視点、`#poiHidden` の当たり、試験の口 `pickAt`)。計測の断面(`SectionScan`)・3D モデルの面の当てはめ(`drawnNodes` を直に読む)には当てない(視点に依らない処理のため。機能設計 §11.12)。
+- 点群の立面のペイン(§58)は `uDollhouse` を描く間だけ偽にして裏側の点も描くが、ペインは点を拾わない(箱の取っ手だけを当てる)ので、拾う側の判定はプライマリビューの状態だけを見ればよい。
 
 ### 12.13. 点の大きさの方式
 

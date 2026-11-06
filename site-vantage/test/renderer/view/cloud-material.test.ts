@@ -97,7 +97,8 @@ describe('UT-1067 材質は共有の uDollhouse と uBackfaceDot、ノードご�
     expect(a.uniforms.uDollhouse).toBe(shared.uDollhouse);
     expect(a.uniforms.uDollhouse).toBe(b.uniforms.uDollhouse);
     const vs = a.vertexShader.replace(/\s+/g, ' ');
-    expect(vs).toContain('if (uDollhouse && uNormals && length(normal) >= 0.5 && dot(normalize(normalMatrix * normal), normalize(mvPosition.xyz)) > uBackfaceDot)');
+    expect(vs).toContain('vec3 viewVec = projectionMatrix[3][3] != 1.0 ? mvPosition.xyz : vec3(0.0, 0.0, -1.0);');
+    expect(vs).toContain('if (uDollhouse && uNormals && length(normal) >= 0.5 && dot(normalize(normalMatrix * normal), normalize(viewVec)) > uBackfaceDot)');
   });
 });
 

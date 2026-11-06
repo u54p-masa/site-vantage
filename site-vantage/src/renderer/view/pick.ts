@@ -1,6 +1,8 @@
-// 点を拾う(詳細設計 §13.5、3D モデルのメッシュは §14.6.3、平行投影は §53.7)。拾える形状を Pickable の口にまとめ、点群は描いているノードの点を CPU で画面へ写して、カーソルの半径の中で最も手前の点を選ぶ。
+// 点を拾う(詳細設計 §13.5、3D モデルのメッシュは §14.6.3、平行投影は §53.7、描画で描かない点を拾わないのは §12.12.3)。拾える形状を Pickable の口にまとめ、点群は描いているノードの点を CPU で画面へ写して、カーソルの半径の中で最も手前の点を選ぶ。
 // 行列はノードごとに倍精度で合成してから点を写す(サイト座標が原点から遠くても画面の位置の誤差を px の桁に入れない)。three と DOM を持たない。
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
+import { normalMatrix } from './dollhouse-cull.ts';
+import { type DrawState, NO_HIDE, hideViewOf, hidesNothing, isPointHidden, siteNormal } from './pick-hidden.ts';
 
 /** カーソルの半径(CSS の px)。 */
 export const PICK_RADIUS_PX = 6;
@@ -80,6 +82,8 @@ export interface DrawnNode {
   readonly count: number;
   readonly positions: Float32Array;
   readonly colors: ArrayLike<number>;
+  /** 点の法線(Int8 × 127、3 項目ずつ。データセット座標の向き)。無ければ null か省く(ドールハウスの判定を当てない。§12.12.3)。 */
+  readonly normals?: Int8Array | null;
 }
 
 /** 全部の当たりのうち奥行きが最小のもの。同じ奥行きなら列の先。 */
@@ -132,9 +136,18 @@ export function sphereInCone(center: Vec3, radius: number, origin: Vec3, directi
   return Math.acos(cos) <= halfAngle + Math.asin(Math.min(1, radius / len));
 }
 
-/** 点群のピック(詳細設計 §13.5.3。平行投影は §53.7)。 */
-export function pickCloudPoint(nodes: readonly DrawnNode[], query: PickQuery): PickHit | null {
-  if (query.ortho !== undefined) return pickCloudPointOrtho(nodes, query, query.ortho.metersPerPx);
+/** ノードの点 i が描画で描かない点か(判定が要らなければ常に偽を返す関数)。法線の逆転置はノードごとに 1 回だけ求める(詳細設計 §12.12.3)。 */
+function hiddenTest(node: DrawnNode, query: PickQuery, state: DrawState): ((i: number, site: Vec3, depth: number) => boolean) | null {
+  const view = hideViewOf(query, state);
+  if (hidesNothing(view)) return null;
+  const ns = view.dollhouse ? (node.normals ?? null) : null;
+  const rotate = ns === null ? null : normalMatrix(node.transform);
+  return (i, site, depth) => isPointHidden(site, ns === null ? null : siteNormal(ns, i, rotate!), depth, view);
+}
+
+/** 点群のピック(詳細設計 §13.5.3。平行投影は §53.7)。state はシェーダと同じ条件で描かない点を外す描画の状態(§12.12.3。省けば外さない)。 */
+export function pickCloudPoint(nodes: readonly DrawnNode[], query: PickQuery, state: DrawState = NO_HIDE): PickHit | null {
+  if (query.ortho !== undefined) return pickCloudPointOrtho(nodes, query, query.ortho.metersPerPx, state);
   const halfAngle = Math.atan((query.radius * CONE_MARGIN) / Math.max(query.focalPx, 1e-9));
   // 半径ちょうどの点を行列の丸めで落とさないよう、10⁻⁹ の比だけ許す。
   const r2 = query.radius * query.radius * (1 + 1e-9);
@@ -148,6 +161,7 @@ export function pickCloudPoint(nodes: readonly DrawnNode[], query: PickQuery): P
     const st = multiply(node.transform, translation(node.min));
     const m = multiply(query.viewProjection, st);
     const p = node.positions;
+    const hidden = hiddenTest(node, query, state);
     for (let i = 0, o = 0; i < node.count; i++, o += 3) {
       const lx = p[o]!;
       const ly = p[o + 1]!;
@@ -160,6 +174,7 @@ export function pickCloudPoint(nodes: readonly DrawnNode[], query: PickQuery): P
       const dy = sy - query.y;
       if (dx * dx + dy * dy > r2) continue;
       const site = transformPoint(node.transform, [node.min[0] + lx, node.min[1] + ly, node.min[2] + lz]);
+      if (hidden !== null && hidden(i, site, w)) continue;
       if (query.accept !== undefined && !query.accept(site)) continue;
       bestDepth = w;
       best = site;
@@ -169,7 +184,7 @@ export function pickCloudPoint(nodes: readonly DrawnNode[], query: PickQuery): P
 }
 
 /** 平行投影の点群のピック: 光線の直線の近くのノードだけを見て、画面の半径の内側の点のうち pickDepth の最も小さい点(w は 1 なので奥行きに使わない)。 */
-function pickCloudPointOrtho(nodes: readonly DrawnNode[], query: PickQuery, metersPerPx: number): PickHit | null {
+function pickCloudPointOrtho(nodes: readonly DrawnNode[], query: PickQuery, metersPerPx: number, state: DrawState): PickHit | null {
   const within = query.radius * CONE_MARGIN * metersPerPx;
   const r2 = query.radius * query.radius * (1 + 1e-9);
   const hw = query.width / 2;
@@ -182,6 +197,7 @@ function pickCloudPointOrtho(nodes: readonly DrawnNode[], query: PickQuery, mete
     const st = multiply(node.transform, translation(node.min));
     const m = multiply(query.viewProjection, st);
     const p = node.positions;
+    const hidden = hiddenTest(node, query, state);
     for (let i = 0, o = 0; i < node.count; i++, o += 3) {
       const lx = p[o]!;
       const ly = p[o + 1]!;
@@ -195,7 +211,7 @@ function pickCloudPointOrtho(nodes: readonly DrawnNode[], query: PickQuery, mete
       if (dx * dx + dy * dy > r2) continue;
       const site = transformPoint(node.transform, [node.min[0] + lx, node.min[1] + ly, node.min[2] + lz]);
       const depth = pickDepth(query, site);
-      if (depth >= bestDepth || (query.accept !== undefined && !query.accept(site))) continue;
+      if (depth >= bestDepth || (hidden !== null && hidden(i, site, depth)) || (query.accept !== undefined && !query.accept(site))) continue;
       bestDepth = depth;
       best = site;
     }
@@ -203,7 +219,7 @@ function pickCloudPointOrtho(nodes: readonly DrawnNode[], query: PickQuery, mete
   return best === null ? null : { point: best, depth: bestDepth, source: 'cloud' };
 }
 
-/** CloudView の描いているノードから作る点群の Pickable。 */
-export function cloudPickable(view: { drawnNodes(): readonly DrawnNode[] }): Pickable {
-  return { pick: (query) => pickCloudPoint(view.drawnNodes(), query) };
+/** CloudView の描いているノードから作る点群の Pickable。拾う時点のドールハウス・範囲の状態で描かない点を外す(詳細設計 §12.12.3。持たない view は外さない)。 */
+export function cloudPickable(view: { drawnNodes(): readonly DrawnNode[]; readonly dollhouse?: boolean; readonly rangeFar?: number | null }): Pickable {
+  return { pick: (query) => pickCloudPoint(view.drawnNodes(), query, { dollhouse: view.dollhouse ?? false, rangeFar: view.rangeFar ?? null }) };
 }
