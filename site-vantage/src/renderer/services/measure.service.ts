@@ -64,6 +64,10 @@ export class MeasureService {
   readonly open = signal(false);
   /** 止める事象(サイトを替えた・閉じた)の通し番号。Viewport がコントローラの stop へ渡す。 */
   readonly stops = signal(0);
+  /** 置き終えた計測(プロジェクトエクスプローラーの取り込み。詳細設計 §63.6)。seq は add のたびに増える。 */
+  readonly created = signal<{ readonly id: string; readonly name: string; readonly seq: number } | null>(null);
+  /** 今のサイトの列を読み終えた(参照切れの判定。詳細設計 §63.6)。 */
+  readonly loaded = signal(false);
 
   constructor(deps: MeasureServiceDeps) {
     this.#deps = deps;
@@ -80,12 +84,14 @@ export class MeasureService {
     this.confirm.set(null);
     this.tool.set(null);
     this.closeSection();
+    this.loaded.set(false);
     this.open.set(handle !== null);
     if (handle === null) return;
     const result = await this.#deps.bridge.measureList(handle);
     // handle の違う応答は捨てる。
     if (handle !== this.#handle || !result.ok) return;
     this.measurements.set(result.value.measurements);
+    this.loaded.set(true);
     if (result.value.loadFailed) this.#deps.notices.report(NOTICE_MEASURE_LOAD, 'measureLoadFailed');
   }
 
@@ -116,6 +122,7 @@ export class MeasureService {
   add(m: Measurement): void {
     this.measurements.update((list) => [...list.filter((x) => x.id !== m.id), m]);
     this.#write(m);
+    this.created.update((c) => ({ id: m.id, name: m.name, seq: (c?.seq ?? 0) + 1 }));
   }
 
   /** 点を動かした・名前・表示・幅を変えた計測を写しへすぐ当てて保存する。 */

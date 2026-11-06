@@ -14,7 +14,7 @@ cases:
     spec_file: site-vantage/test/shared/left-sections.test.ts
     implemented: true
     input: "LEFT_SECTIONS の各値・'instance'・'poi'・'mesh'・''・'Site'・1・null・undefined・{}"
-    expected: "LEFT_SECTIONS は ['site', 'dataset'] で、その 2 つだけ真。DEFAULT_LEFT_SECTION は site"
+    expected: "LEFT_SECTIONS は ['site', 'dataset', 'poi', 'project'](poi は §33、project は §63 で足した)で、その 4 つだけ真。DEFAULT_LEFT_SECTION は site"
 
   - id: UT-3201
     type: blackbox
@@ -157,7 +157,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/left-toolbar-sources.test.ts
     implemented: true
     input: "app/left-panel.ts を読む"
-    expected: "left-section-site と left-section-dataset を [hidden]=\"shown() !== '<ID>'\" で置く。site の節に sv-instance-panel・sv-login-section・sv-site-list、dataset の節に sv-dataset-list があり、sv-poi-list が無い。.section[hidden] は display: none。leftPanelParts と shownLeftSection を使う"
+    expected: "left-section-site・left-section-dataset・left-section-poi・left-section-project(§63 で足した)を [hidden]=\"shown() !== '<ID>'\" で置く。site の節に sv-instance-panel・sv-login-section・sv-site-list、dataset の節に sv-dataset-list があり、sv-poi-list が無い。.section[hidden] は display: none。leftPanelParts と shownLeftSection を使う"
 
   - id: UT-3223
     type: blackbox
@@ -170,4 +170,4 @@ cases:
     spec_file: site-vantage/test/renderer/app/left-toolbar-sources.test.ts
     implemented: true
     input: "ja.json と en.json の leftToolbar"
-    expected: "label・section.site・section.dataset が両方にあり、値は空でない文字列で、ja と en で値が異なる"
+    expected: "label・section.site・section.dataset・section.poi・section.project が両方にあり、値は空でない文字列で、ja と en で値が異なる"

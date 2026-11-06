@@ -15,6 +15,7 @@
 | `src/main/project-store.ts` | 新規 | `ProjectStore`(§63.3.1) |
 | `src/main/project-ipc.ts` | 新規 | `ProjectBackend` と `registerProjectIpc`(§63.3.2) |
 | `src/main/ipc.ts` | 変更 | `Backend.localSite(handle)`・`Backend.selectedInstanceId()`、`BackendDeps.projects` とインスタンスの削除での `removeInstance` |
+| `src/main/safe-log.ts` | 変更 | ログの事象 `projectReset`・`projectWriteFailed` |
 | `src/main/main.ts` | 変更 | `ProjectStore` を作って `Backend` と `registerProjectIpc` へ渡す |
 | `src/preload/preload.ts` | 変更 | `projectGet`・`projectPut`・`projectPeek` |
 | `src/renderer/services/project.service.ts` | 新規 | `ProjectService`(§63.5) |
@@ -29,6 +30,9 @@
 | `src/renderer/app/project-explorer.ts` | 新規 | 区画の部品(§63.7) |
 | `src/renderer/app/project-add-dialog.ts` | 新規 | アイテムを足すダイアログ(§63.7) |
 | `src/renderer/i18n/{ja,en}.json` | 変更 | `leftToolbar.section.project`・`project.*`・`notice.project*`(§63.8) |
+| `e2e/project-explorer.spec.ts` | 新規 | 正常系の E2E(FT-4500〜FT-4504) |
+| `e2e/support/app.ts` | 変更 | 左パネルの節の名前に `project` |
+| `test/main/backend-harness.ts` | 変更 | `makeBackend` の `projects` の依存 |
 
 ### 63.2. 文書の型と検証(`project-api.ts`)
 
@@ -62,7 +66,7 @@ export interface ProjectDoc { readonly nodes: readonly ProjectNode[]; readonly i
 #### 63.3.2. 口(`project-ipc.ts`)
 
 - `ProjectBackend`: 依存は `store` と `site: { localSite(handle): { instanceId, siteId }; selectedInstanceId(): string | null }`。`get(handle)`・`put(handle, doc)` は `localSite` で引いた先へ、`peek(siteId)` は選択中のインスタンスへ。選択中が無ければ `aborted`。
-- `registerProjectIpc(ipcMain, getApp, handlers, record?)`: `createRegistrar` で登録する。取り回し番号は正の整数、サイト ID は 0 以上の整数、文書は `parseProjectDoc` を通ったものだけを渡し、違反は `invalidArgument`。
+- `registerProjectIpc(ipcMain, getApp, handlers, record?)`: `createRegistrar` で登録する。取り回し番号とサイト ID は 0 以上の整数、文書は `parseProjectDoc` を通ったものだけを渡し、違反は `invalidArgument`。
 - `Backend.localSite(handle)` は計測の口と同じ引き方(開いているサイトの番号でなければ `aborted`)。`instancesRemove` は `deps.projects?.removeInstance(instanceId)` を呼ぶ。
 
 ### 63.4. ツリーの純関数(`project-tree.ts`)
@@ -86,6 +90,7 @@ export interface ProjectDoc { readonly nodes: readonly ProjectNode[]; readonly i
 | `removeItem(doc, id)` | アイテムを消す |
 | `moveSibling(doc, id, dir)` | 同じ親のフォルダ同士・同じノードのアイテム同士で 1 つ前(−1)・後ろ(+1)と入れ替える。プロジェクトと端は動かさない(`canMoveSibling` が偽) |
 | `setIntake(doc, id)`・`selectProject(doc, id)`・`toggleExpanded(doc, id)` | 無いノード・プロジェクトでない ID は替えない |
+| `expandTo(doc, nodeId)` | そのノードと祖先を展開に足す(アイテムを入れた先が見えるように。`ProjectService` が足した後に当てる) |
 | `treeRows(doc, projectId)` | 表示行の列 `{ type: 'node' \| 'item', id, depth, ... }`。ノードの直下はフォルダを先、アイテムを後に並べ、展開していないフォルダの下は出さない。深さは直下を 0 |
 
 文書を替える関数は新しい文書を返し、引数を書き換えない。
@@ -131,7 +136,7 @@ export interface ProjectServiceDeps {
 
 ### 63.8. 辞書
 
-`leftToolbar.section.project` と、名前空間 `project` の `title`・`add`・`menu`・`empty`・`treeEmpty`・`noSite`・`loading`・`intakeNone`・`intakeOf`・`intakeClear`・`pick`・`intaken`・`undo`・`broken`・`already`・`defaultProject`・`defaultFolder`・`defaultView`・`ok`・`nameNewProject`・`nameNewFolder`・`nameRename`・`removeTitle`・`removeBody`・`cmd.*`(10 個)・`kind.*`(7 個)・`dialog.*`(`addTitle`・`pickTitle`・`filter`・`unassigned`・`add`・`none`・`site`・`noProjects`・`relatedName`)。知らせは `notice.projectSaveFailed`・`notice.projectLoadFailed`・`notice.projectHideVolumeUnsupported`・`notice.projectSiteUnavailable`・`notice.projectRelatedMissing`。
+`leftToolbar.section.project` と、名前空間 `project` の `title`・`add`・`menu`・`empty`・`treeEmpty`・`noSite`・`loading`・`intakeNone`・`intakeLabel`・`intakeTag`・`intakeClear`・`pick`・`intaken`・`undo`・`broken`・`already`・`defaultProject`・`defaultFolder`・`defaultView`・`ok`・`nameNewProject`・`nameNewFolder`・`nameRename`・`removeTitle`・`removeBody`・`cmd.*`(10 個)・`kind.*`(7 個)・`dialog.*`(`addTitle`・`pickTitle`・`filter`・`unassigned`・`add`・`none`・`site`・`noProjects`・`relatedName`)。知らせは `notice.projectSaveFailed`・`notice.projectLoadFailed`・`notice.projectHideVolumeUnsupported`・`notice.projectSiteUnavailable`・`notice.projectRelatedMissing`。
 
 ### 63.9. 単体試験の方針
 

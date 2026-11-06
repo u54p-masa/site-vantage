@@ -385,6 +385,8 @@ export interface BackendDeps {
   readonly instances: InstanceStore;
   /** 計測のファイル(詳細設計 §13.3)。 */
   readonly measures: Pick<MeasureStore, 'list' | 'put' | 'remove' | 'removeInstance'>;
+  /** プロジェクトエクスプローラーの保存(詳細設計 §63.3)。インスタンスの削除で消す。 */
+  readonly projects?: { removeInstance(instanceId: string): void };
   readonly tokens: RefreshTokenStore & { readonly encryptionAvailable: boolean };
   readonly allowlist: Pick<OriginAllowlist, 'setInstances' | 'addSigned' | 'clearSigned'>;
   readonly fetch: FetchFn;
@@ -608,6 +610,7 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#offline.delete(instanceId);
     this.#deps.tokens.remove(instanceId);
     this.#deps.measures.removeInstance(instanceId);
+    this.#deps.projects?.removeInstance(instanceId);
     this.#deps.instances.remove(instanceId);
     this.#deps.volumes.removeInstance(instanceId);
     this.#syncAllowlist();
@@ -1002,6 +1005,16 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#open(handle);
     if (this.#selectedId === null) throw new IvionError('aborted');
     return { instanceId: this.#selectedId, siteId: this.#sessionSiteId };
+  }
+
+  /** 開いているサイトの handle を選択中のインスタンスとサイト ID に引く(プロジェクトの口。詳細設計 §63.3.2)。閉じた番号は aborted。 */
+  localSite(handle: number): { readonly instanceId: string; readonly siteId: number } {
+    return this.#measureSite(handle);
+  }
+
+  /** 選択中のインスタンス ID(詳細設計 §63.3.2)。 */
+  selectedInstanceId(): string | null {
+    return this.#selectedId;
   }
 
   measureList(handle: number): MeasureList {

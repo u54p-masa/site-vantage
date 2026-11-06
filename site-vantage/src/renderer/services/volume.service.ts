@@ -194,6 +194,8 @@ export class VolumeService {
   /** 保存の名前の入力(開いているときだけ)。 */
   readonly saving = signal<{ readonly name: string } | null>(null);
   readonly saveError = signal<ErrorKind | null>(null);
+  /** 新しく保存した記録(プロジェクトエクスプローラーの取り込み。詳細設計 §63.6)。上書きの保存も同じ ID で置く。 */
+  readonly created = signal<{ readonly id: string; readonly name: string; readonly seq: number } | null>(null);
   readonly confirm = signal<VolumeConfirm | null>(null);
   /** 頂点の右クリックのメニュー(画面の位置)。 */
   readonly menu = signal<{ readonly index: number; readonly x: number; readonly y: number } | null>(null);
@@ -685,6 +687,10 @@ export class VolumeService {
     if (!result.ok) {
       this.saveError.set(result.error.kind);
       return;
+    }
+    if ('saved' in result.value) {
+      const id = result.value.saved;
+      this.created.update((c) => ({ id, name: record.name, seq: (c?.seq ?? 0) + 1 }));
     }
     if (this.result() !== outcome) return;
     this.saving.set(null);

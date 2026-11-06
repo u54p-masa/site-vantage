@@ -50,6 +50,8 @@ import { InstanceStore } from './instance-store.ts';
 import { Backend, registerIpc, registerModel3dIpc } from './ipc.ts';
 import { IvionError } from './ivion-client.ts';
 import { MeasureStore } from './measure-store.ts';
+import { ProjectStore } from './project-store.ts';
+import { ProjectBackend, registerProjectIpc } from './project-ipc.ts';
 import { Model3dBackend } from './model3d/model3d-backend.ts';
 import { createStorage } from './model3d/storage-registry.ts';
 import type { StorageProvider } from './model3d/storage-provider.ts';
@@ -380,6 +382,7 @@ async function start(): Promise<void> {
   });
   void bimWork.cleanup().catch(() => undefined);
 
+  const projects = new ProjectStore(userData);
   const backend = new Backend({
     cache,
     sendConnectivity: (event) => {
@@ -389,6 +392,7 @@ async function start(): Promise<void> {
     settings,
     instances,
     measures: new MeasureStore(userData),
+    projects,
     tokens,
     allowlist,
     fetch: (url, init) => ivionSession.fetch(url, init),
@@ -416,6 +420,8 @@ async function start(): Promise<void> {
   registerTiledIpc(ipcMain, appContents, tiled, record);
   registerBimIpc(ipcMain, appContents, bim, record);
   registerPlateIpc(ipcMain, appContents, plates, record);
+  // プロジェクトエクスプローラー(詳細設計 §63.3.2)。
+  registerProjectIpc(ipcMain, appContents, new ProjectBackend({ store: projects, site: backend }), record);
   // POIツールの表のファイル(詳細設計 §26.2)。選んだファイルだけを読み書きする。
   registerPoiFileIpc(
     ipcMain,

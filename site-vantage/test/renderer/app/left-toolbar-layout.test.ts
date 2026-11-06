@@ -19,9 +19,9 @@ describe('左ツールバーの純関数', () => {
   });
 
   it('UT-4030 POI の節はサイトを開いていない間だけ押せず、題と絵柄を持つ(詳細設計 §33.1)', () => {
-    expect(LEFT_SECTIONS).toEqual(['site', 'dataset', 'poi']);
-    expect([...disabledLeftSections({ login: false, sites: true }, false)]).toEqual(['poi']);
-    expect([...disabledLeftSections({ login: false, sites: false }, false)]).toEqual(['dataset', 'poi']);
+    expect(LEFT_SECTIONS).toEqual(['site', 'dataset', 'poi', 'project']);
+    expect([...disabledLeftSections({ login: false, sites: true }, false)]).toEqual(['poi', 'project']);
+    expect([...disabledLeftSections({ login: false, sites: false }, false)]).toEqual(['dataset', 'poi', 'project']);
     expect(disabledLeftSections({ login: false, sites: true }, true).has('poi')).toBe(false);
     expect(LEFT_SECTION_LABEL_KEYS.poi).toBe('leftToolbar.section.poi');
     expect(LEFT_SECTION_ICONS.poi).not.toBe(LEFT_SECTION_ICONS.dataset);
@@ -40,7 +40,7 @@ describe('左ツールバーの純関数', () => {
     expect(pressSection<LeftSectionId>(true, 'site', 'dataset')).toEqual({ open: true, section: 'dataset' });
   });
 
-  it('UT-3214 左ツールバーの表は 3 つの節の名前の辞書キーと絵柄を持ち、幅は 40 px', () => {
+  it('UT-3214 左ツールバーの表は 4 つの節の名前の辞書キーと絵柄を持ち、幅は 40 px', () => {
     expect(LEFT_TOOLBAR_ITEMS).toEqual(LEFT_SECTIONS);
     for (const id of LEFT_SECTIONS) {
       expect(LEFT_SECTION_LABEL_KEYS[id]).toBe(`leftToolbar.section.${id}`);

@@ -13,13 +13,15 @@ export const LEFT_SECTION_LABEL_KEYS: Readonly<Record<LeftSectionId, string>> = 
   site: 'leftToolbar.section.site',
   dataset: 'leftToolbar.section.dataset',
   poi: 'leftToolbar.section.poi',
+  project: 'leftToolbar.section.project',
 };
 
-/** 節の絵柄(16 × 16 の viewBox の線画の path。右ツールバーと同じ描き方)。site はサーバーの箱 2 段、dataset は重ねた 3 枚の板、poi は地図のピン。 */
+/** 節の絵柄(16 × 16 の viewBox の線画の path。右ツールバーと同じ描き方)。site はサーバーの箱 2 段、dataset は重ねた 3 枚の板、poi は地図のピン、project はフォルダの中に木の枝(詳細設計 §63)。 */
 export const LEFT_SECTION_ICONS: Readonly<Record<LeftSectionId, string>> = {
   site: 'M2.5 2.5h11v4.5h-11zM2.5 9h11v4.5h-11zM5 4.75h.01M5 11.25h.01M8.5 4.75h2.5M8.5 11.25h2.5',
   dataset: 'M8 2l6 3-6 3-6-3zM2 8l6 3 6-3M2 11l6 3 6-3',
   poi: 'M8 14.5s-4.5-4.6-4.5-8a4.5 4.5 0 0 1 9 0c0 3.4-4.5 8-4.5 8zM8 4.75a1.75 1.75 0 1 0 0 3.5a1.75 1.75 0 1 0 0-3.5z',
+  project: 'M1.5 3.5h4.5l1.5 1.5h7v8.5h-13zM5 7.5v4M5 9h3M5 11.5h3M8 9h1.5M8 11.5h1.5',
 };
 
 /** 「接続先とサイト」の節の中の出し分け(機能設計 §23.3。これまでの AppShell のテンプレートの条件と同じ)。 */
@@ -37,11 +39,14 @@ export function leftPanelParts(s: { readonly selected: boolean; readonly loggedI
   return { login: true, sites: s.offlineSites };
 }
 
-/** 押せない節(機能設計 §23.5・§33.3)。データセットの節はサイトの節を出していない間、POI の節はサイトを開いていない間だけ押せない。 */
+/** 押せない節(機能設計 §23.5・§33.3・§63.3)。データセットの節はサイトの節を出していない間、POI とプロジェクトの節はサイトを開いていない間だけ押せない。 */
 export function disabledLeftSections(parts: LeftPanelParts, siteOpen: boolean): ReadonlySet<LeftSectionId> {
   const out = new Set<LeftSectionId>();
   if (!parts.sites) out.add('dataset');
-  if (!siteOpen) out.add('poi');
+  if (!siteOpen) {
+    out.add('poi');
+    out.add('project');
+  }
   return out;
 }
 

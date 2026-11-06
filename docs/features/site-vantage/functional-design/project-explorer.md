@@ -119,7 +119,7 @@
 |---|---|---|
 | `leftToolbar.section.project` | プロジェクト | Projects |
 | `project.title` | プロジェクト | Projects |
-| `project.intakeOf` | 取り込み先: {path} | Intake: {path} |
+| `project.intakeLabel` | 取り込み先: | Intake: |
 | `project.pick` | 画面から拾う | Pick from view |
 | `project.kind.*` | POI・3D モデル・領域削除・視点・計測・体積の記録・関連プロジェクト | POI, 3D model, Space clear, Viewpoint, Measurement, Volume record, Related project |
 

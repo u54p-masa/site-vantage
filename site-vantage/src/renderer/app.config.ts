@@ -53,6 +53,8 @@ import { FullResReader, type FullResDeps } from './volume/full-res-reader.ts';
 import { Model3dBuilder, Model3dLayerAdapter } from './app/viewport.ts';
 import { ModelLoader } from './view/model3d/model-loader.ts';
 import { PoiToolsService } from './services/poi-tools.service.ts';
+import { ProjectService } from './services/project.service.ts';
+import { projectActions, projectSources, type ProjectPortDeps } from './services/project-ports.ts';
 import type { Object3D } from 'three';
 
 export const appConfig: ApplicationConfig = {
@@ -720,6 +722,65 @@ export const appConfig: ApplicationConfig = {
           bim: inject(BimService),
         }),
     },
+    // プロジェクトエクスプローラー(詳細設計 §63.6)。サイトの切り替えで読み直し、各機能の created と POI の一覧の差を取り込み先へ渡す。
+    {
+      provide: ProjectService,
+      useFactory: () => {
+        const site = inject(SiteService);
+        const poi = inject(PoiService);
+        const measure = inject(MeasureService);
+        const volume = inject(VolumeService);
+        const catalog = inject(PlacementCatalogService);
+        const i18n = inject(I18nService);
+        const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        const deps: ProjectPortDeps = {
+          poi: { state: () => poi.state(), rows: () => poi.rows(), shownPois: () => poi.shownPois(), open: (id) => poi.open(id) },
+          scene: inject(Model3dSceneService),
+          catalog,
+          measure,
+          volume: volume as unknown as ProjectPortDeps['volume'],
+          settings: inject(SettingsService),
+          dollhouse: inject(DollhouseService),
+          pano: inject(PanoViewService),
+          site,
+          instance: inject(InstanceService),
+          settle: async () => {
+            await frame();
+            await frame();
+          },
+        };
+        const service = new ProjectService({
+          bridge: inject(BridgeService).api,
+          notices: inject(NoticeService),
+          sources: projectSources(deps),
+          actions: projectActions(deps),
+          newId: () => crypto.randomUUID(),
+          now: () => Date.now(),
+          t: (key, params) => i18n.t(key, params),
+        });
+        effect(() => {
+          const handle = site.openHandle();
+          untracked(() => void service.siteChanged(handle, handle === null ? null : (site.selectedSite()?.id ?? null)));
+        });
+        effect(() => {
+          const c = measure.created();
+          if (c !== null) untracked(() => service.notifyCreated('measure', c.id, c.name));
+        });
+        effect(() => {
+          const c = catalog.created();
+          if (c !== null) untracked(() => service.notifyCreated('model3d', c.id, c.name));
+        });
+        effect(() => {
+          const c = volume.created();
+          if (c !== null) untracked(() => service.notifyCreated('volume', c.id, c.name));
+        });
+        effect(() => {
+          const list = poi.list();
+          untracked(() => service.poisChanged(list === null ? null : list.pois.map((p) => ({ id: p.id, title: poi.rows().find((r) => r.id === p.id)?.title ?? String(p.id) }))));
+        });
+        return service;
+      },
+    },
     provideAppInitializer(async () => {
       const settings = inject(SettingsService);
       const i18n = inject(I18nService);
@@ -731,6 +792,7 @@ export const appConfig: ApplicationConfig = {
       inject(DollhouseService);
       inject(VolumeService);
       inject(MeasureService);
+      inject(ProjectService);
       inject(AiLabelService);
       inject(MeshService);
       inject(MeshTiledService);

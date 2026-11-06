@@ -66,7 +66,7 @@ cases:
       - "left-toolbar の中の left-tool-* を上から順に読み、各ボタンの title と aria-label を読む。"
       - "language を押して英語にし、同じものを読む。"
     expected:
-      - "上から site・dataset の順。title と aria-label は ja の節の名前(接続先とサイト・データセット)で同じ。"
+      - "上から site・dataset・poi・project の順(poi は §33、project は §63 で足した)。title と aria-label は ja の節の名前(接続先とサイト・データセット・POIタイプ・プロジェクト)で同じ。"
       - "title と aria-label が en の節の名前に替わる。"
     cleanup: "§2.6"
 
