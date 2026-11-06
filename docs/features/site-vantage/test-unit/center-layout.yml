@@ -493,7 +493,7 @@ cases:
     target: "src/renderer/app/view-toolbar.ts・pane-3d.ts"
     design_ref: "detailed-design.md §58.16"
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
-    implemented: false
+    implemented: true
     input: "原文"
     expected: "view-toolbar.ts に view-kind-pano・pano-markers-toggle・view-dollhouse-toggle・view-orbit・view-projection・view-crop・view-orient-・view-lock-・view-fit の名前と sv-orient-icon・sv-view-lock-icon があり、pane-3d.ts が sv-view-toolbar と pane-…- の前置きを持つ。帯の testid の並びが viewport.ts の帯の並びと同じ"
 

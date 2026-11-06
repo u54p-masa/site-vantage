@@ -97,18 +97,20 @@ cases:
     origin: agent
     status: active
     priority: high
-    design_ref: "functional-design.md §2.7, §21.4, §23.4"
+    design_ref: "functional-design.md §2.7, §21.4, §23.4, §58.14"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Beta 倉庫を開いて落ち着くのを待つ。"
     steps:
       - "左パネルの幅を 300px へドラッグする。B(青)の幅 ÷ 高さを読む。"
       - "選択中の左ツールバーのアイコンを押して左パネルを閉じる(closeLeftPanel)。left-panel・left-splitter の有無、canvas の clientWidth・clientHeight・width・height、B(青)を読む。"
       - "選択中の右ツールバーのアイコンを押して右パネルを閉じる(closeRightPanel)。同じものを読む。"
       - "手順 LT(site)と手順 RT(settings)で両方を開く。左パネルの幅、右パネルの幅を読む。"
+      - "トップバーの toggle-left-panel と toggle-right-panel をそれぞれ押し、aria-pressed とパネルの有無を読み、もう一度押してパネルの幅を読む。toggle-bottom-pane の aria-pressed を読む。"
     expected:
       - "閉じるとパネルとスライドグリッドが無くなり、中央パネルの幅がその分だけ増える。"
       - "各時点で canvas の width ÷ height と clientWidth ÷ clientHeight の差が 1% 以内。"
       - "B(青)の幅 ÷ 高さの変化が 5% 以内。"
       - "開くと左は 300px、右は 360px に戻る。"
+      - "トップバーの入切は押す前の aria-pressed が true、押すと false でパネルが無くなり、もう一度押すと左 300px・右 360px で開く。toggle-bottom-pane の aria-pressed は true(2026-11-06。機能設計 §58.14.1)。"
     cleanup: "§2.6"
 
   - id: FT-7

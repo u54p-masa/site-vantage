@@ -1,4 +1,4 @@
-// トップバー(機能設計 §2.3・§59)。右寄りにパネルの入切(左パネル・中央の下の段・右パネル。機能設計 §58.16。2026-11-06)を置く。左右は左右のツールバーと同じ設定を入切する。意匠は lib-app-header の値を写す(帯 26px・--surface の地・下端は内側の影・文字 12px)。部品は取り込まない(詳細設計 §4.3)。ユーザーメニューは mmview2 の #userMenuTpl の形と見た目を写す(詳細設計 §59.5)。
+// トップバー(機能設計 §2.3・§59)。右寄りにパネルの入切(左パネル・中央の下の段・右パネル。機能設計 §58.14.1。2026-11-06)を置く。左右は左右のツールバーと同じ設定を入切する。意匠は lib-app-header の値を写す(帯 26px・--surface の地・下端は内側の影・文字 12px)。部品は取り込まない(詳細設計 §4.3)。ユーザーメニューは mmview2 の #userMenuTpl の形と見た目を写す(詳細設計 §59.5)。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal } from '@angular/core';
 import type { Language, OfflineReason, Theme } from '../../shared/bridge-api.ts';
 import { I18nService } from '../services/i18n.service.ts';
@@ -38,7 +38,7 @@ export const THEMES: readonly { readonly id: Theme; readonly labelKey: string }[
     @if (instances.offlineReason(); as r) {
       <span class="offline-badge" data-testid="offline-badge" [title]="offlineTooltip()">{{ i18n.t(r === 'notLoggedIn' ? 'offline.badgeNotLoggedIn' : 'offline.badge') }}</span>
     }
-    <!-- パネルの入切(左パネル・中央の下の段・右パネル。機能設計 §58.16・§2.3。2026-11-06 ユーザー指示)。押した見た目が表示中。 -->
+    <!-- パネルの入切(左パネル・中央の下の段・右パネル。機能設計 §58.14.1・§2.3。2026-11-06 ユーザー指示)。押した見た目が表示中。 -->
     <div class="panel-toggles" data-testid="panel-toggles" role="group" [attr.aria-label]="i18n.t('top.panelToggles')">
       <button type="button" class="icon-btn panel-btn" data-testid="toggle-left-panel" [class.on]="leftOpen()" [attr.aria-pressed]="leftOpen()" [title]="i18n.t('top.toggleLeftPanel')" [attr.aria-label]="i18n.t('top.toggleLeftPanel')" (click)="toggleLeft()">
         <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><rect class="fill" x="1.5" y="2.5" width="4.5" height="11" rx="1.5" /></svg>

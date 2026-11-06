@@ -22,7 +22,7 @@ describe('右ツールバーの部品', () => {
 
   it('UT-3021 トップバーに右パネルの開閉のボタンが無く、列は右ツールバーの幅を足して幅の計算から引く', () => {
     const top = read('app/top-bar.ts');
-    // 2026-11-06 にトップバーへパネルの入切を戻した(機能設計 §58.16)。右パネルの入切は右ツールバーと同じ設定 panels.right.open を入切する。
+    // 2026-11-06 にトップバーへパネルの入切を戻した(機能設計 §58.14.1)。右パネルの入切は右ツールバーと同じ設定 panels.right.open を入切する。
     expect(top).toContain('data-testid="toggle-right-panel"');
     expect(top).toContain('panels: { right: { open: !this.rightOpen() } }');
     const shell = read('app/app-shell.ts');

@@ -81,9 +81,8 @@ test('AI のラベル付けの見本 パノラマを選んで語の指示で実�
   await launched.loginWithMandate(fake, fake.F1, 'inst1');
   await openAiSite(launched);
   await expect(launched.testId('ai-label-list-empty')).toBeVisible();
-  // 中央パネルの上下の分割を解除して地図を隠し(機能設計 §58.4)、3D 表示を中央パネルの全部の高さにして色の画素を数える(分割の解除は設定に残る)。
-  await launched.testId('pane-menu-top-left').click();
-  await launched.testId('pane-menu-unsplit-center').click();
+  // トップバーで中央の下の段を隠して地図を隠し(機能設計 §58.14.1)、3D 表示を中央パネルの全部の高さにして色の画素を数える(分割の解除は設定に残る)。
+  await launched.testId('toggle-bottom-pane').click();
   await launched.waitSettled();
   await launched.shot('opened');
   // 物の点は元の色(緑)で、ラベルの色はまだ無い。

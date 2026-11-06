@@ -125,7 +125,7 @@ export type ViewToolbarAction =
     </div>
   `,
   styles: `
-    .tools { position: absolute; top: 8px; left: 40px; right: 8px; display: flex; justify-content: flex-end; gap: 8px; pointer-events: none; z-index: 1; }
+    .tools { position: absolute; top: 8px; left: 40px; right: 8px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 8px; pointer-events: none; z-index: 1; }
     .tools > * { pointer-events: auto; }
     .lead { display: flex; gap: 8px; margin-right: auto; pointer-events: none; }
     .lead > * { pointer-events: auto; }

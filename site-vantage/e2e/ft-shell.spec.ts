@@ -211,6 +211,16 @@ test('FT-6 左右のパネルの開閉で畳まれ、開くと前の幅に戻り
   await app.openSection('display');
   await expect.soft.poll(() => width(app, 'left-panel')).toBe(300);
   await expect.soft.poll(() => width(app, 'right-panel')).toBe(360);
+  // トップバーのパネルの入切(機能設計 §58.14.1。2026-11-06): 押した見た目が表示中で、押すと閉じ、もう一度押すと前の幅で開く。
+  for (const [btn, panel, w] of [['toggle-left-panel', 'left-panel', 300], ['toggle-right-panel', 'right-panel', 360]] as const) {
+    await expect.soft(app.testId(btn)).toHaveAttribute('aria-pressed', 'true');
+    await app.testId(btn).click();
+    await expect.soft(app.testId(btn)).toHaveAttribute('aria-pressed', 'false');
+    await expect.soft(app.testId(panel)).toHaveCount(0);
+    await app.testId(btn).click();
+    await expect.soft.poll(() => width(app, panel)).toBe(w);
+  }
+  await expect.soft(app.testId('toggle-bottom-pane')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('FT-7 スライドグリッドのドラッグの下限・上限と保存の時点', async () => {

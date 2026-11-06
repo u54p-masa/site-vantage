@@ -43,11 +43,27 @@ flow: design-first
 
 ## 3. フェーズ(上から順に。完了したら [x])
 
-- [ ] 1. 要件・機能設計・詳細設計 — `requirements/center-layout.md` の REQ/AC の改めと追加、機能設計 §58 と詳細設計 §58 の改め(`elevation` の節を `view3d` のペインへ書き換え、共有の場面とペインごとの視点の分け方、2D マップ 1 つの規則、帯の使い回し)、UI イメージ `ui/center-layout.drawio`/`.png` の更新
-- [ ] 2. 単体試験仕様と正常系の機能試験仕様 — `test-unit/center-layout.yml`・`test-functional/center-layout.yml` の改めと追加(2D マップ 1 つの入れ替え、3D ペインの点群 / パノラマの切替、帯の選択肢、クロップの連動、保存と読み直し、旧い `elevation` の読み替え)
-- [ ] 3. 実装 → 単体試験(`SiteScene` / `PaneView` の分離、サブビューの Layers、ペインごとの帯、設定)
-- [ ] 4. 正常系の E2E — `center-layout.spec.ts` に足す(下の右のペインでパノラマを選んで写真が出る、点群へ戻してドールハウス・オルソ・固定が効く、別のペインで 2D マップを選ぶと前の 2D マップが 3D になる、クロップの連動、再起動後も残る)。既存の主な spec(crop・measure・pano-map・dollhouse・projection の各 1〜2 本)が通ること
+- [x] 1. 要件・機能設計・詳細設計 — `requirements/center-layout.md` の REQ/AC の改めと追加、機能設計 §58 と詳細設計 §58 の改め(`elevation` の節を `view3d` のペインへ書き換え、共有の場面とペインごとの視点の分け方、2D マップ 1 つの規則、帯の使い回し)、UI イメージ `ui/center-layout.drawio`/`.png` の更新
+- [x] 2. 単体試験仕様と正常系の機能試験仕様 — `test-unit/center-layout.yml`・`test-functional/center-layout.yml` の改めと追加(2D マップ 1 つの入れ替え、3D ペインの点群 / パノラマの切替、帯の選択肢、クロップの連動、保存と読み直し、旧い `elevation` の読み替え)
+- [x] 3. 実装 → 単体試験(`SiteScene` / `PaneView` の分離、サブビューの Layers、ペインごとの帯、設定)
+- [x] 4. 正常系の E2E — `center-layout.spec.ts` に足す(下の右のペインでパノラマを選んで写真が出る、点群へ戻してドールハウス・オルソ・固定が効く、別のペインで 2D マップを選ぶと前の 2D マップが 3D になる、クロップの連動、再起動後も残る)。既存の主な spec(crop・measure・pano-map・dollhouse・projection の各 1〜2 本)が通ること
 
 ## 4. 記録
 
 - 試験仕様の順序(`flow`): design-first。
+- 番号: 要件 REQ-958・REQ-959、AC-1377〜AC-1380(§3.58。REQ-951・REQ-954 の文も改めた)。機能設計 §58.14・§58.14.1、詳細設計 §58.16。単体 UT-6529〜UT-6540。機能 FT-3908〜FT-3912(帯を FT-3900〜FT-3949 に広げた)。既存の改め: FT-3900〜FT-3907 の立面 → 3D 表示(口 E → 口 P)、FT-3902・FT-3911 の閉じるボタン、pano-map FT-1506・FT-1510(下の段の入切)、shell FT-6(トップバーのパネルの入切)、left-toolbar UT-3221・right-toolbar UT-3021(トップバーの入切を戻した)。
+- 決定(推奨案。コーディネータの返答で確定したもの):
+  - プライマリの SiteViewController は分けず、プライマリ以外の 3D ペインの視点を新しい PaneView(src/renderer/view/pane-view.ts)に持たせた。共有の場面は SiteViewController.view(CloudView)とシーン。
+  - ペインのパノラマの球の分け方は three の Layers ではなく、副ペインの描く子の選び(only)。
+  - ペインの帯は新しい部品 ViewToolbar。プライマリの帯は viewport.ts のまま。両方を同時に直す(詳細設計 §58.16、原文の試験 UT-6537 が並びをそろえて見る)。
+  - ペインのパノラマはプライマリと同じ操作(入るとペインの視点に最も近いパノラマ、ドラッグで見回し、ホイールで画角、ロケーションマーカーの入切と押して移る、点群の表示で印を押すとその撮影位置の一人称へ)。印は遮蔽を掛けずに描く。画角の下限はプライマリと同じ 30°。
+  - own の箱の取っ手は平行投影でサイドの固定の間だけ(矩形の辺の取っ手)。他の状態は線だけ。
+  - プライマリの視点は四角錐(水色 #4dd0e1 の稜線、不透明度 0.15 の側面、半径 0.15 m の頂点の球。底面の距離はペインの見える高さ × 0.08 を 1.5〜4 m に挟む)。
+  - 閉じるボタン(✕)は左右に分けた段のペインだけ。上下の分割は常にあり、下の段はトップバーのパネルの入切(toggle-bottom-pane。center.bottomVisible)で隠す。前の版の split 偽は bottomVisible 偽として読む。トップバーの左右の入切は左右のツールバーと同じ panels.left/right.open。
+  - 帯はペインが狭いと折り返す(flex-wrap)。
+- 実施(2026-11-06): 単体は test/shared・test/renderer・test/main/settings-store が通過(下の E2E の項を参照)。単体は test/shared・test/renderer・test/main/settings-store の 238 ファイル 3,032 件が通過、npm run typecheck は 0 件。E2E は center-layout.spec の 6 本(FT-3900〜FT-3912)が通過。回帰の ft-shell FT-6(トップバーの入切を足した)・top-bar FT-4000/4001・pano-map(フロアマップの見本と FT-1510〜1512)・measure.spec(計測の見本)・dollhouse.spec(ドールハウスの見本)・projection.spec FT-3700/3703 が通過。crop.spec(クロップの見本)は全部を並べて流した回だけ入れたときの箱の位置の期待で落ち、単独で流し直すと通過(負荷の中で視点が落ち着く前に入れた揺れ)。ai-label.spec は手順を改めたが流していない。
+- 要確認:
+  - プライマリの SiteViewController の分離(共有の場面と視点)は後の段階。推奨: プライマリにもペインと同じ操作の差が出たら PaneView へ寄せる。
+  - ペインのロケーションマーカーは遮蔽を掛けない。推奨: 当面このまま。
+  - own の箱の取っ手はサイドの固定の平行投影だけ。推奨: 他の状態でも要るならプライマリの 3D の取っ手をペインのカメラで置く形を足す。
+

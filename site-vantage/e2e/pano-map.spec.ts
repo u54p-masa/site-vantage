@@ -278,10 +278,11 @@ test('プレートからパノラマの見本 一覧で記録を選ぶと、代�
   await a.shot('plate-pano');
 });
 
-/** プライマリビューのペインのメニューで上下の分割を入切する(機能設計 §58.4)。 */
+/** トップバーのパネルの入切で中央の下の段を出す・隠す(機能設計 §58.14.1)。 */
 async function setCenterSplit(a: AppHandle, on: boolean): Promise<void> {
-  await a.testId('pane-menu-top-left').click();
-  await a.testId(on ? 'pane-menu-split-center' : 'pane-menu-unsplit-center').click();
+  const btn = a.testId('toggle-bottom-pane');
+  if ((await btn.getAttribute('aria-pressed')) !== String(on)) await btn.click();
+  await expect(btn).toHaveAttribute('aria-pressed', String(on));
 }
 
 /** 中央の地図の区画と 3D 表示の大きさ。 */
@@ -348,13 +349,13 @@ test('FT-1510〜FT-1512 の見本 地図の区画が中央パネルの下に分�
   expect(Math.abs((await paneBoxes(a)).map.height - b2.map.height)).toBeLessThanOrEqual(3);
   await setCenterSplit(a, false);
   await expect(a.testId('floor-map')).toHaveCount(0);
-  type Settings = { center: { split: boolean; ratio: number } };
+  type Settings = { center: { split: boolean; bottomVisible: boolean; ratio: number } };
   const read = (): Promise<Settings> => a.page.evaluate(async () => {
     const r = await (globalThis as unknown as { siteVantage: { settingsGet(): Promise<{ ok: boolean; value: { settings: Settings } }> } }).siteVantage.settingsGet();
     return r.value.settings;
   });
   const saved = (await read()).center;
-  expect(saved.split).toBe(false);
+  expect(saved.bottomVisible).toBe(false);
   await a.close();
   await a.launch();
   expect((await read()).center).toEqual(saved);
