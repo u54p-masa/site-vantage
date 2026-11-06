@@ -13,11 +13,10 @@ import { NOTICE_PLACEMENT_LIST, PlacementCatalogService } from '../../services/p
 import { SettingsService } from '../../services/settings.service.ts';
 import { SiteService } from '../../services/site.service.ts';
 import { ConfirmRequests } from '../confirm-dialog.ts';
-import { ConflictDraftPanel } from './conflict-draft-panel.ts';
 import { LoadErrorDialog } from './load-error-dialog.ts';
 import { Model3dIcon } from './model3d-icon.ts';
-import { ModelCollisionPanel } from './model-collision-panel.ts';
-import { Model3dOpsPanel, Model3dUiState } from './model3d-ops-panel.ts';
+import { Model3dOpsHost } from './model3d-ops-host.ts';
+import { Model3dUiState } from './model3d-ops-panel.ts';
 import { Model3dRow } from './model3d-row.ts';
 import { Model3dSettingsPanel } from './model3d-settings.ts';
 import { NEXT_TITLE_SORT, TITLE_SORT_LABEL_KEYS, type TitleSort } from './model3d-ui.ts';
@@ -31,7 +30,7 @@ const SORT_ICONS = { default: 'sortDefault', asc: 'sortAsc', desc: 'sortDesc' } 
 @Component({
   selector: 'sv-model3d-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Model3dRow, Model3dOpsPanel, ModelCollisionPanel, ConflictDraftPanel, Model3dSettingsPanel, LoadErrorDialog, PlaceDialog, Model3dIcon],
+  imports: [Model3dRow, Model3dOpsHost, Model3dSettingsPanel, LoadErrorDialog, PlaceDialog, Model3dIcon],
   template: `
     <div class="panel-head m3d-head" data-testid="model3d-panel-head">
       <span class="head-title">{{ i18n.t('model3d.panel.title') }}</span>
@@ -115,14 +114,16 @@ const SORT_ICONS = { default: 'sortDefault', asc: 'sortAsc', desc: 'sortDesc' } 
         }
       </div>
     </div>
-    @if (scene.selected(); as s) {
+    @if (scene.selected()) {
       <div class="ops">
-        @if (s.conflict !== null) {
-          <sv-conflict-draft-panel [row]="s" />
+        <!-- 宿の切り替え(機能設計 §62.2): 埋め込みなら宿の中身、切り離しているなら「切り離し中」の行と「戻す」 -->
+        @if (floating()) {
+          <div class="floating-note" data-testid="model3d-floating-note">
+            <span>{{ i18n.t('model3d.dock.note') }}</span>
+            <button type="button" class="cmd-btn" data-testid="model3d-panel-dock-here" [title]="i18n.t('model3d.dock.dock')" [attr.aria-label]="i18n.t('model3d.dock.dock')" (click)="dock()"><sv-m3d-icon name="dock" /></button>
+          </div>
         } @else {
-          <sv-model3d-ops-panel [row]="s" />
-          <!-- 干渉チェックの枠(機能設計 §61.4) -->
-          <sv-model-collision-panel />
+          <sv-model3d-ops-host [floating]="false" />
         }
       </div>
     }
@@ -174,6 +175,7 @@ const SORT_ICONS = { default: 'sortDefault', asc: 'sortAsc', desc: 'sortDesc' } 
     /* 一覧(MM .model-list。上端の線は行の下線と同じ) */
     .model-list { flex: 1; min-height: 0; margin: 0; padding: 0; border-top: 1px solid var(--border); overflow-y: auto; overflow-anchor: none; }
     .status { margin: 12px 4px; font-size: 12px; color: var(--faint); }
+    .floating-note { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px; font-size: 12px; color: var(--muted); }
     .ops { flex: none; max-height: 60%; overflow-y: auto; border-top: 1px solid var(--border); }
   `,
 })
@@ -188,6 +190,8 @@ export class Model3dPanel {
   readonly #settings = inject(SettingsService);
   /** 同時変形の設定(行の参照アイテムの印。詳細設計 §14.8.7)。 */
   protected readonly simultaneous = computed(() => this.#settings.settings().model3d.simultaneous);
+  /** 操作パネルを切り離しているか(機能設計 §62.2)。 */
+  protected readonly floating = computed(() => this.#settings.settings().panels.model3d.dock === 'float');
   readonly #ui = inject(Model3dUiState);
   readonly #confirm = inject(ConfirmRequests);
   protected readonly nextSort = NEXT_TITLE_SORT;
@@ -294,5 +298,10 @@ export class Model3dPanel {
     if (skipped > 0) lines.push(this.i18n.t('model3d.confirm.removeSkipped', { count: skipped }));
     const ok = await this.#confirm.ask({ title: this.i18n.t('model3d.confirm.removeTitle'), body: this.i18n.t('model3d.confirm.removeBody', { count: targets.length }), lines, confirmLabel: this.i18n.t('dialog.remove') });
     if (ok && targets.length > 0) await this.catalog.remove(targets.map((r) => r.id));
+  }
+
+  /** 切り離した操作パネルを区画へ戻す(機能設計 §62.4)。 */
+  protected dock(): void {
+    void this.#settings.patch({ panels: { model3d: { dock: 'embed' } } });
   }
 }

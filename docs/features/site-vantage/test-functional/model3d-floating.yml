@@ -1,0 +1,26 @@
+# test-functional.yml の分割パーツ(3D モデルの操作パネルの切り離し。FT-4310〜FT-4319)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。cleanup はすべて §2.6。正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/model3d-floating.spec.ts。
+
+cases:
+  - id: FT-4310
+    title: 操作パネルを切り離すと中央パネルの上に窓が出て、見出しのドラッグで動き、区画を切り替えても残り、開き直しても同じ位置で浮き、戻すと区画へ戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1410、AC-1411、AC-1412、AC-1413"
+    design_ref: "functional-design.md §62.2、functional-design.md §62.4、functional-design.md §62.5"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、右ツールバーで 3D モデルの区画を開く。3D 表示のメニュー「原点を合わせて 3D モデル読込」で立方体の GLB を 1 つ置く(選んだまま)。"
+    steps:
+      - "操作パネルの model3d-panel-float を押す。model3d-floating と区画の model3d-floating-note を読み、窓の中に model3d-move-step があるかを読む。"
+      - "model3d-floating-head を (200, 120) px ドラッグし、窓の data-x・data-y と、窓の箱が sv-viewport の箱の中にあるかを読む。続けて (5000, 5000) px ドラッグして同じく読む。"
+      - "右ツールバーで表示の区画へ切り替え、model3d-floating を読む。3D モデルの区画へ戻す。"
+      - "アプリを閉じて開き直し、Alpha 現場を開いて 3D モデルの区画で同じモデルの行を押して選び、model3d-floating の data-x・data-y を読む。"
+      - "model3d-panel-dock を押し、model3d-floating と区画の操作パネル(model3d-ops-title)を読む。"
+    expected:
+      - "窓が中央パネルの上に出て、中に移動量の欄がある。区画には「操作パネルを切り離しています。」と戻すが出る。"
+      - "1 回目は data-x・data-y が 200・120 増える(挟まれない範囲)。2 回目は窓の箱が中央パネルの箱の中に収まる(右端と下端で挟まれる)。"
+      - "別の区画でも窓が出たまま。"
+      - "窓が出ていて、data-x・data-y が開き直す前の値と同じ。"
+      - "窓が消え、区画に操作パネルの見出しが戻る。"
+    cleanup: "§2.6"

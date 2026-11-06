@@ -60,6 +60,8 @@ describe('UT-1572 M3D_ICONS の名前と形', () => {
       'move', 'rotate', 'scale', 'relocate', 'coordSite', 'coordObject',
       'deform', 'ratioLocked', 'ratioUnlocked', 'shrink', 'enlarge', 'limitVertical', 'limitHorizontal', 'pivotOrigin', 'pivotTop', 'pivotBottom', 'pivotPosX', 'pivotNegX', 'pivotPosY', 'pivotNegY', 'level', 'alignFace', 'baseRestore', 'baseSet', 'edges', 'bbox', 'transparent', 'disp',
       'refresh', 'settings', 'pencil', 'trash',
+      // 操作パネルの切り離しと戻し(詳細設計 §62.4)
+      'undock', 'dock',
     ];
     expect(Object.keys(M3D_ICONS).sort()).toEqual([...names].sort());
     for (const [name, shapes] of Object.entries(M3D_ICONS)) {

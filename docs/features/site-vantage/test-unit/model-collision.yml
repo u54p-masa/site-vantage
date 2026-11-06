@@ -191,9 +191,9 @@ cases:
     origin: agent
     status: active
     priority: medium
-    target: "src/renderer/app/model3d/model-collision-panel.ts の原文、src/renderer/model-collision/collision-summary.ts の collisionSummaryLines、src/renderer/i18n/{ja,en}.json、src/renderer/app/model3d/model3d-panel.ts の原文"
+    target: "src/renderer/app/model3d/model-collision-panel.ts の原文、src/renderer/model-collision/collision-summary.ts の collisionSummaryLines、src/renderer/i18n/{ja,en}.json、src/renderer/app/model3d/model3d-ops-host.ts と model3d-panel.ts の原文"
     design_ref: "detailed-design.md §61.8"
     spec_file: site-vantage/test/renderer/app/model-collision-panel.test.ts
     implemented: true
     input: "a. 原文 b. 辞書 c. collisionSummaryLines に、読めないノード 2・間引きありの結果と、どちらも無い結果"
-    expected: "a. §61.8 のテスト ID がすべてあり、model3d-panel の .ops に sv-model-collision-panel がある b. §61.8 のキーが ja と en の両方にある c. 前者は 5 行(箱の大きさ・読んだノード・処理の時間・読めないノード・間引き)、後者は 3 行"
+    expected: "a. §61.8 のテスト ID がすべてあり、宿の中身(model3d-ops-host)の操作パネルの後に sv-model-collision-panel があり、区画が宿の中身を置く b. §61.8 のキーが ja と en の両方にある c. 前者は 5 行(箱の大きさ・読んだノード・処理の時間・読めないノード・間引き)、後者は 3 行"

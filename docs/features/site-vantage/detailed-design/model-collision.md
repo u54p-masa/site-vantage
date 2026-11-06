@@ -166,7 +166,7 @@ signal: `conditions`・`state`・`progress`・`result`・`failure`(`'hierarchy' 
 
 ### 61.8. 区画(`model-collision-panel.ts`)
 
-- 部品 `sv-model-collision-panel`。入力は無く、`ModelCollisionService` と `I18nService` を読む。`model3d-panel.ts` の `.ops` の中で、競合の下書きでないときに操作パネルの後に置く。
+- 部品 `sv-model-collision-panel`。入力は無く、`ModelCollisionService` と `I18nService` を読む。宿の中身 `model3d-ops-host.ts`(§62.4。区画と浮いた窓の両方が置く)の中で、競合の下書きでないときに操作パネルの後に置く。
 - テスト ID: 枠 `model-collision`、`model-collision-run`・`model-collision-cancel`・`model-collision-clear`・`model-collision-ground`・`model-collision-margin`・`model-collision-exclude-bottom`・`model-collision-show-points`・`model-collision-hide-model`・理由 `model-collision-blocked`・進み具合 `model-collision-progress`・結果 `model-collision-result`(`data-hits` に干渉した点の数、`data-drawn` に層が描いている点の数)・要約の行 `model-collision-summary`・失敗 `model-collision-failure`。
 - 数値の欄は `(input)` で打った都度サービスへ渡し、欄の文字は書き換えない(mmview2 と同じ)。初めの表示だけ条件の値を入れる。
 - 辞書 `model3d.collision`: `title`・`run`・`cancel`・`clear`・`groundMargin`・`boxMargin`・`excludeBottom`・`showPoints`・`hideModel`・`hit`(`{count}`)・`clearResult`・`boxSize`(`{x}`・`{y}`・`{z}`)・`readStats`(`{nodes}`・`{points}`)・`elapsed`(`{seconds}`)・`unreadable`(`{count}`)・`sampled`(`{shown}`)・`stageHierarchy`・`stagePoints`(`{points}`)・`blocked.hidden`・`blocked.loading`・`blocked.noShape`・`blocked.preparing`・`failed.hierarchy`・`failed.invalid`。

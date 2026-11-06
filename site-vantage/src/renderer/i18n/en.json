@@ -921,6 +921,12 @@
         "hierarchy": "Could not read the point cloud hierarchy.",
         "invalid": "The point cloud data is broken."
       }
+    },
+    "dock": {
+      "undock": "Undock",
+      "dock": "Dock to panel",
+      "title": "3D model operations",
+      "note": "The operation panel is undocked."
     }
   },
   "cadAdd": {

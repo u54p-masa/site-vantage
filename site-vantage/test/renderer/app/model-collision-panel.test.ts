@@ -17,10 +17,12 @@ describe('UT-6814 干渉チェックの枠の原文・辞書・要約', () => {
       expect(src, id).toContain(`data-testid="${id}"`);
     expect(src).toContain('[attr.data-hits]="r.hits"');
     expect(src).toContain('[attr.data-drawn]="svc.drawn()"');
-    const panel = read('app/model3d/model3d-panel.ts');
-    const ops = panel.indexOf('<sv-model3d-ops-panel [row]="s" />');
+    // 枠は宿の中身で操作パネルの後に置く(区画と浮いた窓の両方。詳細設計 §62.4)。
+    const host = read('app/model3d/model3d-ops-host.ts');
+    const ops = host.indexOf('<sv-model3d-ops-panel [row]="s" [floating]="floating()" />');
     expect(ops).toBeGreaterThan(0);
-    expect(panel.indexOf('<sv-model-collision-panel />')).toBeGreaterThan(ops);
+    expect(host.indexOf('<sv-model-collision-panel />')).toBeGreaterThan(ops);
+    expect(read('app/model3d/model3d-panel.ts')).toContain('<sv-model3d-ops-host [floating]="false" />');
   });
   it('b 辞書', () => {
     for (const lang of ['ja', 'en']) {

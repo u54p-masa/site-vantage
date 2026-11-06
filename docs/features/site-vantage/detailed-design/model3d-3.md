@@ -49,6 +49,7 @@
 | `move`・`rotate`・`scale`・`relocate`・`coordSite`・`coordObject` | `ribbon/ribbon-icon.ts` の `cadGizmoMove`・`cadGizmoRotate`・`cadGizmoScale`・`cadRelocOff`・`cadCoordSite`・`cadCoordObject` |
 | `deform`・`ratioLocked`・`ratioUnlocked`・`shrink`・`enlarge`・`limitVertical`・`limitHorizontal`・`pivotOrigin`・`pivotTop`・`pivotBottom`・`pivotPosX`・`pivotNegX`・`pivotPosY`・`pivotNegY`・`level`・`alignFace`・`baseRestore`・`baseSet`・`edges`・`bbox`・`transparent`・`disp` | `cad-model-float-menu.ts` |
 | `refresh`・`settings`・`pencil`・`trash` | 更新は MM `app.html` の右パネルの見出しの更新。設定は SiteVantage の歯車(MM はアプリメニューに置くので絵を持たない)。鉛筆とごみ箱は行の属性編集・コマンドバーの削除と同じ絵 |
+| `undock`・`dock` | 操作パネルの切り離しと戻し(§62.4。2026-11-06)。MM の切替ボタンの絵は写さず、枠から外へ出る矢印と右の帯へ入る矢印で描く |
 
 `sv-m3d-icon` は入力 `name` で `M3D_ICONS[name]` の形を描く。`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">`(線幅は `M3D_ICON_STROKE` に無ければ 1.8。MM で 1.6・2 の絵はその値)の中に形ごとの `path` を置き、`fill` なら `fill="currentColor" stroke="none"`、`cls` は class、`dash` は `stroke-dasharray` にする。ホストは `pointer-events: none`(MM の `.icon` の当たりを持たない決め。速い 2 回目の押下を落とさない)。
 
