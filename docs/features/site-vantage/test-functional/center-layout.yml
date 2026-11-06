@@ -39,7 +39,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-3902
-    title: メニューで下の段の左右の分割を解除・分割し直し、上の段を左右に分けると、ペインの出方が替わる
+    title: 閉じるボタンで下の段の右を閉じると左が全幅になり、メニューで分割し直し、上の段を左右に分けると、ペインの出方が替わる
     origin: user
     status: active
     priority: high
@@ -47,7 +47,7 @@ cases:
     design_ref: "functional-design.md §58.4"
     precondition: "接続先: 偽。FT-3900 と同じ。"
     steps:
-      - "pane-menu-bottom-left を押し、pane-menu-unsplit-row を押す。口 Y を読む。"
+      - "pane-close-bottom-right を押す。口 Y を読む。"
       - "pane-menu-bottom-left を押し、pane-menu-split-row を押す。口 Y を読む。"
       - "pane-menu-top-left を押し、pane-menu-split-row を押す。口 Y を読む。"
     expected:
@@ -187,5 +187,23 @@ cases:
       - "口 P の bottom-right の crop と box を読む。手順 C でプライマリのクロップを入れ、box を読む。view-crop を押してプライマリのクロップを切り、box を読む。"
     expected:
       - "crop が linked。入れる前は box が null、入れると口 C の box と同じ、切ると null。"
+    cleanup: "§2.6"
+
+  - id: FT-3911
+    title: 3D 表示のペインにプライマリの視点の四角錐が出て、プライマリが向きを替えると四角錐の向きが替わり、下の唯一のペインを閉じると上が全高になる
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1372, AC-1374"
+    design_ref: "functional-design.md §58.4、functional-design.md §58.7"
+    precondition: "接続先: 偽。FT-3900 と同じ。地図の部屋の中(印の外)をクリックして視点を床 + 1.6 m へ移しておく。"
+    steps:
+      - "口 P の bottom-right の frustum(頂点と底面の 4 隅の px)を読み、ペインの canvas を撮る。"
+      - "view-canvas を横に 100 px ドラッグしてプライマリの向きを替え、口 P の frustum を読む。"
+      - "pane-close-bottom-right を押し、pane-close-bottom-left を押す。口 Y を読む。"
+    expected:
+      - "frustum が null でなく、底面の 4 隅が頂点と違う位置にあり、水色(#4dd0e1 に近い)の画素が 20 以上ある。"
+      - "底面の 4 隅の重心の頂点からの向きがドラッグの前と変わる。"
+      - "panes が top-left だけで、高さが中央パネルの高さと同じ(±2 px)。"
     cleanup: "§2.6"
 
