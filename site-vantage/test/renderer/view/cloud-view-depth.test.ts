@@ -92,3 +92,46 @@ describe('UT-7531 CloudView.setDepth は全ノードの係数を書き、足し�
     expect(pointsOf('r').geometry.getAttribute('position')).toBe(position);
   });
 });
+
+describe('UT-7532 CloudView.pushDepth・popDepth は描く間だけ奥行きのスラブを替え(null は切らない)、depth の getter と setDepth のスラブは替えない', () => {
+  it('a〜d', async () => {
+    const nodes: { resolve: (r: Result<DecodedNode>) => void }[] = [];
+    const loader: NodeLoader = { loadNode: () => new Promise((resolve) => nodes.push({ resolve })), loadProxy: () => new Promise(() => undefined) };
+    const cloud = rows(1);
+    const select = vi.fn<LodSelector['select']>(() => ({ selected: [{ dataset: 0, name: 'r', points: 10, priority: 1 }], proxies: [] }));
+    const view = new CloudView(new Scene(), loader, { stats: () => undefined, changed: () => undefined }, { selector: { select } });
+    view.setDatasets([0]);
+    view.addPrepared(0, { rootBox: ROOT_BOX, matrix: MATRIX, tree: new NodeTree({ nodes: cloud, proxies: [] }, null), pointBytes: 24 });
+    view.update(new PerspectiveCamera(), 100);
+    for (const n of nodes.splice(0)) n.resolve(ok(decoded(10)));
+    await flush();
+    view.flushUploads();
+    const plane = () => (view.root.getObjectByName('0/r') as Points<BufferGeometry, ShaderMaterial>).material.uniforms['uDepthPlane']!.value.toArray() as number[];
+    const primary: DepthSlab = { origin: [1000, 2000, 60], dir: [1, 0, 0], near: 1, far: 5 };
+    const pane: DepthSlab = { origin: [1000, 2000, 60], dir: [0, 1, 0], near: 2, far: 8 };
+    view.setDepth(primary);
+    const before = plane();
+    // a. 副ペインのスラブへ替える。
+    view.pushDepth(pane);
+    expect(view.sharedUniforms.uDepthRange.value.toArray()).toEqual([2, 8]);
+    depthNodePlane(pane, MATRIX, nodeBox(ROOT_BOX, 'r').min).forEach((v, i) => expect(plane()[i]).toBeCloseTo(v, 9));
+    expect(view.depth).toBe(primary);
+    // b. 戻す。
+    view.popDepth();
+    expect(plane()).toEqual(before);
+    expect(view.sharedUniforms.uDepth.value).toBe(true);
+    expect(view.sharedUniforms.uDepthRange.value.toArray()).toEqual([1, 5]);
+    // c. null は描く間だけ切らない。
+    view.pushDepth(null);
+    expect(view.sharedUniforms.uDepth.value).toBe(false);
+    view.popDepth();
+    expect(view.sharedUniforms.uDepth.value).toBe(true);
+    // d. 空の積みの popDepth は何もしない。setDepth は積みを捨てる。
+    view.popDepth();
+    expect(view.sharedUniforms.uDepth.value).toBe(true);
+    view.pushDepth(pane);
+    view.setDepth(null);
+    view.popDepth();
+    expect(view.sharedUniforms.uDepth.value).toBe(false);
+  });
+});

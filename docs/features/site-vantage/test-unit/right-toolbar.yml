@@ -241,8 +241,8 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-split-sources.test.ts
     implemented: true
     input: "clip-panel.ts の有無と right-panel.ts・crop-popover.ts の原文"
-    expected: "clip-panel.ts が無い。right-panel.ts に sv-clip-panel・ClipPanel・right-section-clip が無い。crop-popover.ts のテンプレートに crop-edit・crop-gizmo-toggle・crop-reset・crop-floor・crop-floor-height の testid がある"
-    note: "2026-11-07: 右パネルの断面の区画を廃止し、クロップの入切を帯の独立したボタン、設定を ▾ のポップオーバーへ移した(詳細設計 §10.15.5)"
+    expected: "clip-panel.ts が無い。right-panel.ts に sv-clip-panel・ClipPanel・right-section-clip が無い。crop-popover.ts のテンプレートに crop-edit・crop-gizmo-toggle・crop-floor・crop-floor-height の testid がある"
+    note: "2026-11-07 の追加指示(副ペインの当て方をクロップ(独自) / プライマリ連動にし、クロップ(独自)でプライマリと同じ設定をそのペインだけに効かせる。詳細設計 §10.15.8)に合わせて改めた"
 
   - id: UT-3032
     type: whitebox

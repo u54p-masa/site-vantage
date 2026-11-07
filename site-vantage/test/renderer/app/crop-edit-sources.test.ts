@@ -7,18 +7,18 @@ const ROOT = join(process.cwd(), 'src', 'renderer');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 
 describe('UT-882 クロップの設定のポップオーバーの矩形にクロップ領域表示のスイッチを置き、Viewport が矩形のときだけ編集の状態を CropController へ渡し、辞書に文言がある', () => {
-  it('1. スイッチはギズモ・リセットの前にあり、CropService の edit・canEdit を引く(2026-11-07 に断面の区画から移した)', () => {
+  it('1. スイッチはギズモの前にあり、読み書きの先(プライマリは CropService、副ペインはそのペインの口)の edit・canEdit を引く(2026-11-07 に断面の区画から移した)', () => {
     const panel = read('app/crop-popover.ts');
     const edit = /<input[^>]*'crop-edit'[^>]*\/>/.exec(panel)![0];
-    const reset = /<button[^>]*'crop-reset'[^>]*>/.exec(panel)![0];
-    expect(panel.indexOf(reset)).toBeGreaterThan(panel.indexOf(edit));
+    const gizmo = /<input[^>]*'crop-gizmo-toggle'[^>]*\/>/.exec(panel)![0];
+    expect(panel.indexOf(gizmo)).toBeGreaterThan(panel.indexOf(edit));
     expect(edit).toContain('role="switch"');
-    expect(edit).toContain('[checked]="crop.edit()"');
-    expect(edit).toContain('[disabled]="!crop.canEdit()"');
+    expect(edit).toContain('[checked]="t().edit()"');
+    expect(edit).toContain('[disabled]="!t().canEdit()"');
     expect(edit).toContain(`[title]="i18n.t('cropMode.areaTitle')"`);
     expect(edit).toContain(`[attr.aria-label]="i18n.t('cropMode.areaTitle')"`);
     expect(panel).toContain("{{ i18n.t('cropMode.area') }}");
-    expect(panel).toContain('this.crop.setEdit(input.checked);');
+    expect(panel).toContain('this.t().setEdit(input.checked);');
   });
   it('2. viewport の effect が boxEditable() を読んで setEditable へ渡す', () => {
     const vp = read('app/viewport.ts');

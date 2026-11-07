@@ -1,13 +1,13 @@
 // 帯のクロップの副ボタン(▾)から開く設定のフローティングのパネル(詳細設計 §10.15.5、機能設計 §9.14.2)。表示設定のポップオーバー(display-popover.ts)と同じ作り。
-// プライマリ(slot が null): クロップモード(矩形 / フロア / 奥行き)のタイルと、選んだモードの項目。副ペイン(slot あり): 当て方(自分の箱 / プライマリと同じ箱)のタイルと、
-// 自分の箱のリセット(副ペインの自分の箱は矩形だけ。§9.14.6)。値はアプリ全体の CropService と設定で持つ。
+// プライマリ(slot が null): クロップモード(矩形 / フロア / 奥行き)のタイルと、選んだモードの項目。副ペイン(slot あり): 当て方(クロップ(独自) / プライマリ連動)のタイルと、
+// クロップ(独自)のときはプライマリと同じ設定をそのペインだけに効かせる(§9.14.6。2026-11-07 ユーザー指示)。値は CropService(プライマリは設定、副ペインは paneCrops の行)で持つ。
 // 外のクリック(クロップの副ボタン [data-crop-toggle] を除く)と Escape で closed を出す(閉じるのは呼び手)。
 // 2026-11-07 に廃止した右パネルの「断面」の区画(clip-panel.ts)の箱の編集・ギズモ・リセット・階の切り取りはここへ移した。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output } from '@angular/core';
 import type { PaneCrop } from '../../shared/bridge-api.ts';
 import { CROP_MODES, type CropMode } from '../../shared/crop-mode.ts';
 import type { PaneSlot } from '../../shared/center-layout.ts';
-import { CropService } from '../services/crop.service.ts';
+import { CropService, type CropTarget } from '../services/crop.service.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
@@ -32,89 +32,8 @@ export const CROP_APPLY_KEYS: Readonly<Record<'own' | 'linked', { readonly label
   host: { '(document:pointerdown)': 'outside($event)', '(document:keydown.escape)': 'closed.emit()' },
   template: `
     <div class="popover" role="dialog" [attr.data-testid]="prefix() + 'crop-popover'" [attr.aria-label]="i18n.t('cropMode.panelTitle')">
-      @if (slot() === null) {
-        <!-- モードのタイル(見出しは出さない。2026-11-07 ユーザー指示)。横幅いっぱいに 3 列。 -->
-        <div class="grid" role="group" [attr.aria-label]="i18n.t('cropMode.modeLabel')">
-          @for (m of modes; track m) {
-            <button type="button" class="shortcut" [attr.data-testid]="prefix() + 'crop-mode-' + m" [class.active]="crop.mode() === m" [attr.aria-pressed]="crop.mode() === m" [title]="i18n.t(modeKeys[m].title)" [attr.aria-label]="i18n.t(modeKeys[m].title)" (click)="crop.setMode(m)">
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                @switch (m) {
-                  @case ('box') {
-                    <!-- 矩形: 斜めから見た箱。 -->
-                    <path d="M2.5 5.5h8v8h-8z" /><path d="M2.5 5.5l3-3h8l-3 3M13.5 2.5v8l-3 3" />
-                  }
-                  @case ('floor') {
-                    <!-- フロア: 上下の 2 枚の水平の板と、その間の点。 -->
-                    <path d="M1.5 4l6.5-2.5L14.5 4 8 6.5zM1.5 12l6.5-2.5 6.5 2.5L8 14.5z" /><path class="dot" d="M5 8.2h.01M8 8h.01M11 8.2h.01" stroke-width="2" />
-                  }
-                  @default {
-                    <!-- 奥行き: 目(カメラ)とその先の 2 本の縦の線(ニアとファー)。 -->
-                    <circle cx="3" cy="8" r="1.6" /><path d="M5 8h9.5M7.5 3.5v9M12 3.5v9" />
-                  }
-                }
-              </svg>
-              <span>{{ i18n.t(modeKeys[m].label) }}</span>
-            </button>
-          }
-        </div>
-        <div class="body">
-          @switch (crop.mode()) {
-            @case ('box') {
-              <!-- クロップ領域表示(今までの「箱の編集」。機能設計 §9.12)。 -->
-              <label class="field">
-                <span class="name">{{ i18n.t('cropMode.area') }}</span>
-                <span class="switch">
-                  <input type="checkbox" role="switch" [attr.data-testid]="prefix() + 'crop-edit'" [title]="i18n.t('cropMode.areaTitle')" [attr.aria-label]="i18n.t('cropMode.areaTitle')" [checked]="crop.edit()" [disabled]="!crop.canEdit()" (change)="onEdit($event)" />
-                  <span class="track" aria-hidden="true"></span>
-                </span>
-              </label>
-              <!-- 座標軸の編集ギズモ表示(設定 cropGizmo。機能設計 §9.13.3)。クロップ領域表示が入っている間だけ操作できる。 -->
-              <label class="field">
-                <span class="name">{{ i18n.t('cropMode.gizmo') }}</span>
-                <span class="switch">
-                  <input type="checkbox" role="switch" [attr.data-testid]="prefix() + 'crop-gizmo-toggle'" [title]="i18n.t('cropMode.gizmoTitle')" [attr.aria-label]="i18n.t('cropMode.gizmoTitle')" [checked]="settings.settings().cropGizmo" [disabled]="!crop.edit()" [attr.aria-disabled]="!crop.edit()" (change)="onGizmo($event)" />
-                  <span class="track" aria-hidden="true"></span>
-                </span>
-              </label>
-            }
-            @case ('floor') {
-              <label class="field">
-                <span class="name">{{ i18n.t('cropMode.floorSelect') }}</span>
-                <select [attr.data-testid]="prefix() + 'crop-floor'" [disabled]="options().length === 0" (change)="onFloor($event)">
-                  @if (options().length === 0) {
-                    <option value="" selected>{{ i18n.t('cropMode.noFloors') }}</option>
-                  }
-                  @for (o of options(); track $index) {
-                    <option [value]="$index" [selected]="$index === floorIndex()">{{ o.label }}</option>
-                  }
-                </select>
-              </label>
-              @if (dollhouse.floorsState() === 'failed') {
-                <div class="field"><span class="name"></span><span class="error" [attr.data-testid]="prefix() + 'crop-floor-failed'">{{ i18n.t('cropMode.floorsFailed') }}</span></div>
-              }
-              <label class="field">
-                <span class="name">{{ i18n.t('cropMode.height') }}</span>
-                <input type="range" [attr.data-testid]="prefix() + 'crop-floor-height'" min="0.1" [max]="heightMax()" step="0.1" [value]="crop.floorHeight() ?? heightMax()" [disabled]="crop.floorHeight() === null" (input)="crop.previewFloorHeight(num($event))" (change)="crop.commitFloorHeight()" />
-                <!-- 数値でも入れられる(2026-11-07 ユーザー指示)。確定(change)で保存。 -->
-                <input type="number" class="num" [attr.data-testid]="prefix() + 'crop-floor-height-value'" min="0.1" [max]="heightMax()" step="0.1" [value]="fixed(crop.floorHeight())" [disabled]="crop.floorHeight() === null" (change)="crop.previewFloorHeight(num($event)); crop.commitFloorHeight()" /><span class="unit">{{ i18n.t('cropMode.unit') }}</span>
-              </label>
-            }
-            @default {
-              <label class="field">
-                <span class="name">{{ i18n.t('cropMode.near') }}</span>
-                <input type="range" [attr.data-testid]="prefix() + 'crop-depth-near'" min="0" [max]="depthMax()" step="0.1" [value]="crop.depthSetting().near" (input)="onDepth('near', $event)" (change)="crop.commitDepth()" />
-                <input type="number" class="num" [attr.data-testid]="prefix() + 'crop-depth-near-value'" min="0" [max]="depthMax()" step="0.1" [value]="fixed(crop.depthSetting().near)" (change)="onDepth('near', $event); crop.commitDepth()" /><span class="unit">{{ i18n.t('cropMode.unit') }}</span>
-              </label>
-              <label class="field">
-                <span class="name">{{ i18n.t('cropMode.far') }}</span>
-                <input type="range" [attr.data-testid]="prefix() + 'crop-depth-far'" min="0" [max]="depthMax()" step="0.1" [value]="crop.depthSetting().far" (input)="onDepth('far', $event)" (change)="crop.commitDepth()" />
-                <input type="number" class="num" [attr.data-testid]="prefix() + 'crop-depth-far-value'" min="0" [max]="depthMax()" step="0.1" [value]="fixed(crop.depthSetting().far)" (change)="onDepth('far', $event); crop.commitDepth()" /><span class="unit">{{ i18n.t('cropMode.unit') }}</span>
-              </label>
-            }
-          }
-        </div>
-      } @else {
-        <div class="group-title">{{ i18n.t('cropMode.apply') }}</div>
+      @if (slot() !== null) {
+        <!-- 副ペインの当て方(見出しは出さず aria-label にだけ残す。横幅いっぱいに 2 列。2026-11-07 ユーザー指示「クロップ(独自)、プライマリ連動 の選択肢にして、横幅いっぱいにして」)。 -->
         <div class="grid apply" role="group" [attr.aria-label]="i18n.t('cropMode.apply')">
           @for (a of applies; track a) {
             <button type="button" class="shortcut" [attr.data-testid]="prefix() + 'crop-apply-' + a" [class.active]="paneCrop() === a" [attr.aria-pressed]="paneCrop() === a" [title]="i18n.t(applyKeys[a].title)" [attr.aria-label]="i18n.t(applyKeys[a].title)" (click)="apply.emit(a)">
@@ -130,16 +49,94 @@ export const CROP_APPLY_KEYS: Readonly<Record<'own' | 'linked', { readonly label
             </button>
           }
         </div>
+      }
+      <!-- プライマリと、副ペインの「クロップ(独自)」は同じ設定(モードのタイルと各モードの項目)。読み書きの先だけを t() で切り替える(詳細設計 §10.15.8)。 -->
+      @if (slot() === null || paneCrop() === 'own') {
+        <div class="modes" [class.below]="slot() !== null">
+          <!-- モードのタイル(見出しは出さない。2026-11-07 ユーザー指示)。横幅いっぱいに 3 列。 -->
+          <div class="grid" role="group" [attr.aria-label]="i18n.t('cropMode.modeLabel')">
+            @for (m of modes; track m) {
+              <button type="button" class="shortcut" [attr.data-testid]="prefix() + 'crop-mode-' + m" [class.active]="t().mode() === m" [attr.aria-pressed]="t().mode() === m" [title]="i18n.t(modeKeys[m].title)" [attr.aria-label]="i18n.t(modeKeys[m].title)" (click)="t().setMode(m)">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  @switch (m) {
+                    @case ('box') {
+                      <!-- 矩形: 斜めから見た箱。 -->
+                      <path d="M2.5 5.5h8v8h-8z" /><path d="M2.5 5.5l3-3h8l-3 3M13.5 2.5v8l-3 3" />
+                    }
+                    @case ('floor') {
+                      <!-- フロア: 上下の 2 枚の水平の板と、その間の点。 -->
+                      <path d="M1.5 4l6.5-2.5L14.5 4 8 6.5zM1.5 12l6.5-2.5 6.5 2.5L8 14.5z" /><path class="dot" d="M5 8.2h.01M8 8h.01M11 8.2h.01" stroke-width="2" />
+                    }
+                    @default {
+                      <!-- 奥行き: 目(カメラ)とその先の 2 本の縦の線(ニアとファー)。 -->
+                      <circle cx="3" cy="8" r="1.6" /><path d="M5 8h9.5M7.5 3.5v9M12 3.5v9" />
+                    }
+                  }
+                </svg>
+                <span>{{ i18n.t(modeKeys[m].label) }}</span>
+              </button>
+            }
+          </div>
+          <div class="body">
+            @switch (t().mode()) {
+              @case ('box') {
+                <!-- クロップ領域表示(今までの「箱の編集」。機能設計 §9.12)。 -->
+                <label class="field">
+                  <span class="name">{{ i18n.t('cropMode.area') }}</span>
+                  <span class="switch">
+                    <input type="checkbox" role="switch" [attr.data-testid]="prefix() + 'crop-edit'" [title]="i18n.t('cropMode.areaTitle')" [attr.aria-label]="i18n.t('cropMode.areaTitle')" [checked]="t().edit()" [disabled]="!t().canEdit()" (change)="onEdit($event)" />
+                    <span class="track" aria-hidden="true"></span>
+                  </span>
+                </label>
+                <!-- 座標軸の編集ギズモ表示(設定 cropGizmo。機能設計 §9.13.3)。クロップ領域表示が入っている間だけ操作できる。 -->
+                <label class="field">
+                  <span class="name">{{ i18n.t('cropMode.gizmo') }}</span>
+                  <span class="switch">
+                    <input type="checkbox" role="switch" [attr.data-testid]="prefix() + 'crop-gizmo-toggle'" [title]="i18n.t('cropMode.gizmoTitle')" [attr.aria-label]="i18n.t('cropMode.gizmoTitle')" [checked]="settings.settings().cropGizmo" [disabled]="!t().edit()" [attr.aria-disabled]="!t().edit()" (change)="onGizmo($event)" />
+                    <span class="track" aria-hidden="true"></span>
+                  </span>
+                </label>
+              }
+              @case ('floor') {
+                <label class="field">
+                  <span class="name">{{ i18n.t('cropMode.floorSelect') }}</span>
+                  <select [attr.data-testid]="prefix() + 'crop-floor'" [disabled]="options().length === 0" (change)="onFloor($event)">
+                    @if (options().length === 0) {
+                      <option value="" selected>{{ i18n.t('cropMode.noFloors') }}</option>
+                    }
+                    @for (o of options(); track $index) {
+                      <option [value]="$index" [selected]="$index === floorIndex()">{{ o.label }}</option>
+                    }
+                  </select>
+                </label>
+                @if (dollhouse.floorsState() === 'failed') {
+                  <div class="field"><span class="name"></span><span class="error" [attr.data-testid]="prefix() + 'crop-floor-failed'">{{ i18n.t('cropMode.floorsFailed') }}</span></div>
+                }
+                <label class="field">
+                  <span class="name">{{ i18n.t('cropMode.height') }}</span>
+                  <input type="range" [attr.data-testid]="prefix() + 'crop-floor-height'" min="0.1" [max]="heightMax()" step="0.1" [value]="t().floorHeight() ?? heightMax()" [disabled]="t().floorHeight() === null" (input)="t().previewFloorHeight(num($event))" (change)="t().commitFloorHeight()" />
+                  <!-- 数値でも入れられる(2026-11-07 ユーザー指示)。確定(change)で保存。 -->
+                  <input type="number" class="num" [attr.data-testid]="prefix() + 'crop-floor-height-value'" min="0.1" [max]="heightMax()" step="0.1" [value]="fixed(t().floorHeight())" [disabled]="t().floorHeight() === null" (change)="t().previewFloorHeight(num($event)); t().commitFloorHeight()" /><span class="unit">{{ i18n.t('cropMode.unit') }}</span>
+                </label>
+              }
+              @default {
+                <label class="field">
+                  <span class="name">{{ i18n.t('cropMode.near') }}</span>
+                  <input type="range" [attr.data-testid]="prefix() + 'crop-depth-near'" min="0" [max]="depthMax()" step="0.1" [value]="t().depthSetting().near" (input)="onDepth('near', $event)" (change)="t().commitDepth()" />
+                  <input type="number" class="num" [attr.data-testid]="prefix() + 'crop-depth-near-value'" min="0" [max]="depthMax()" step="0.1" [value]="fixed(t().depthSetting().near)" (change)="onDepth('near', $event); t().commitDepth()" /><span class="unit">{{ i18n.t('cropMode.unit') }}</span>
+                </label>
+                <label class="field">
+                  <span class="name">{{ i18n.t('cropMode.far') }}</span>
+                  <input type="range" [attr.data-testid]="prefix() + 'crop-depth-far'" min="0" [max]="depthMax()" step="0.1" [value]="t().depthSetting().far" (input)="onDepth('far', $event)" (change)="t().commitDepth()" />
+                  <input type="number" class="num" [attr.data-testid]="prefix() + 'crop-depth-far-value'" min="0" [max]="depthMax()" step="0.1" [value]="fixed(t().depthSetting().far)" (change)="onDepth('far', $event); t().commitDepth()" /><span class="unit">{{ i18n.t('cropMode.unit') }}</span>
+                </label>
+              }
+            }
+          </div>
+        </div>
+      } @else {
         <div class="body">
-          @if (paneCrop() === 'own') {
-            <div class="note" [attr.data-testid]="prefix() + 'crop-own-note'">{{ i18n.t('cropMode.ownNote') }}</div>
-            <div class="field">
-              <span class="name"></span>
-              <button type="button" class="btn btn-sm" [attr.data-testid]="prefix() + 'crop-reset'" [title]="i18n.t('cropMode.resetTitle')" [attr.aria-label]="i18n.t('cropMode.resetTitle')" (click)="resetPane()">{{ i18n.t('cropMode.reset') }}</button>
-            </div>
-          } @else {
-            <div class="note" [attr.data-testid]="prefix() + 'crop-linked-note'">{{ i18n.t('cropMode.linkedNote') }}</div>
-          }
+          <div class="note" [attr.data-testid]="prefix() + 'crop-linked-note'">{{ i18n.t('cropMode.linkedNote') }}</div>
         </div>
       }
     </div>
@@ -148,10 +145,10 @@ export const CROP_APPLY_KEYS: Readonly<Record<'own' | 'linked', { readonly label
     :host { position: absolute; top: 34px; right: 0; z-index: var(--z-menu); }
     /* 幅はスライダー + 数値の欄が収まる 320 px(2026-11-07 ユーザー指示「もう少し幅を広くして」)。 */
     .popover { width: 320px; max-height: 70vh; overflow: auto; padding: 8px; font-size: 12px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
-    .group-title { margin: 2px 0 6px; font-weight: 600; color: var(--app-fg); }
     /* 視点の操作のパネル(view-ops-menu.ts)と同じ 44 px の段・4 px の隙間のタイル。 */
     .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; }
     .grid.apply { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .modes.below { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
     .shortcut { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 1px 3px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--app-fg); cursor: pointer; transition: transform 0.05s ease, border-color 0.1s ease; }
     .shortcut:hover:not(.active):not(:disabled) { border-color: var(--accent); }
     .shortcut:active:not(:disabled) { transform: scale(0.96); }
@@ -203,10 +200,15 @@ export class CropPopover {
   /** 副ペインの当て方を選んだ。 */
   readonly apply = output<'own' | 'linked'>();
   readonly closed = output<void>();
+  /** 読み書きの先: プライマリは CropService、副ペインの「クロップ(独自)」はそのペインの口(詳細設計 §10.15.8)。 */
+  protected readonly t = computed<CropTarget>(() => {
+    const slot = this.slot();
+    return slot === null ? this.crop : this.crop.paneTarget(slot);
+  });
   protected readonly options = computed(() => floorOptions(this.dollhouse.floors()));
   /** 選んでいる階の選択欄の番号(無ければ −1)。 */
   protected readonly floorIndex = computed(() => {
-    const f = this.crop.floorChoice();
+    const f = this.t().floorChoice();
     return f === null ? -1 : this.options().findIndex((o) => o.floor === f);
   });
   protected readonly heightMax = computed(() => floorHeightMax(this.dollhouse.siteBox()));
@@ -223,8 +225,8 @@ export class CropPopover {
 
   protected onEdit(e: Event): void {
     const input = e.target as HTMLInputElement;
-    this.crop.setEdit(input.checked);
-    input.checked = this.crop.edit();
+    this.t().setEdit(input.checked);
+    input.checked = this.t().edit();
   }
 
   protected onGizmo(e: Event): void {
@@ -233,21 +235,16 @@ export class CropPopover {
 
   protected onFloor(e: Event): void {
     const o = this.options()[Number((e.target as HTMLSelectElement).value)];
-    if (o !== undefined) this.crop.setFloor(o.floor.floor);
+    if (o !== undefined) this.t().setFloor(o.floor.floor);
   }
 
   protected onDepth(moved: 'near' | 'far', e: Event): void {
     const v = this.num(e);
-    const cur = this.crop.depthSetting();
+    const cur = this.t().depthSetting();
     const next = clampDepth(moved === 'near' ? { near: v, far: cur.far } : { near: cur.near, far: v }, moved);
-    this.crop.previewDepth(next);
+    this.t().previewDepth(next);
     // 押し出しで動かした側のつまみの位置を値へ戻す(range は自分の値しか持たない)。
     (e.target as HTMLInputElement).value = String(next[moved]);
-  }
-
-  protected resetPane(): void {
-    const slot = this.slot();
-    if (slot !== null) this.crop.resetPaneBox(slot);
   }
 
   protected outside(e: PointerEvent): void {

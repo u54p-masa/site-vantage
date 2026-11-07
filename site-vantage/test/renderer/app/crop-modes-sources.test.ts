@@ -60,23 +60,32 @@ describe('UT-7541 副ペインの帯: 同じ塊を置き、主ボタンはその
   });
 });
 
-describe('UT-7542 ポップオーバーはプライマリでクロップモードの 3 つのタイルと選んだモードの項目、副ペインで当て方の 2 つのタイルを出し、外のクリックと Escape で閉じる', () => {
+describe('UT-7542 ポップオーバーはプライマリでクロップモードの 3 つのタイルと選んだモードの項目、副ペインで当て方の 2 つのタイルを出し、クロップ(独自)ではその下にプライマリと同じ項目を出し、外のクリックと Escape で閉じる', () => {
   it('原文', () => {
     const pop = read('app/crop-popover.ts');
     expect(pop).toContain("selector: 'sv-crop-popover'");
     expect(pop).toContain("'(document:pointerdown)': 'outside($event)', '(document:keydown.escape)': 'closed.emit()'");
     expect(pop).toContain("t.closest('[data-crop-toggle]') !== null");
     expect(pop).toContain("[attr.data-testid]=\"prefix() + 'crop-mode-' + m\"");
-    expect(pop).toContain('(click)="crop.setMode(m)"');
+    expect(pop).toContain('(click)="t().setMode(m)"');
+    // 読み書きの先: プライマリは CropService、副ペインはそのペインの口(同じテンプレート)。
+    expect(pop).toContain('return slot === null ? this.crop : this.crop.paneTarget(slot);');
+    expect(pop).toContain("@if (slot() === null || paneCrop() === 'own') {");
+    // 当て方の見出しは出さず aria-label にだけ残し、2 列で横幅いっぱい。
+    expect(pop).not.toContain('group-title');
+    expect(pop).toContain(`<div class="grid apply" role="group" [attr.aria-label]="i18n.t('cropMode.apply')">`);
+    expect(pop).toContain('.grid.apply { grid-template-columns: repeat(2, minmax(0, 1fr)); }');
+    expect(pop).not.toContain('crop-own-note');
+    expect(pop).not.toContain('crop-reset');
     expect(pop).toContain("[attr.data-testid]=\"prefix() + 'crop-apply-' + a\"");
     expect(pop).toContain('(click)="apply.emit(a)"');
     // モードの項目の並び: 矩形(クロップ領域表示・ギズモ・リセット)、フロア(階・高さ)、奥行き(ニア・ファー)。
-    const order = ["'crop-edit'", "'crop-gizmo-toggle'", "'crop-floor'", "'crop-floor-failed'", "'crop-floor-height'", "'crop-depth-near'", "'crop-depth-far'", "'crop-own-note'", "'crop-reset'", "'crop-linked-note'"].map((s) => pop.indexOf(s));
+    const order = ["'crop-apply-'", "'crop-mode-'", "'crop-edit'", "'crop-gizmo-toggle'", "'crop-floor'", "'crop-floor-failed'", "'crop-floor-height'", "'crop-depth-near'", "'crop-depth-far'", "'crop-linked-note'"].map((s) => pop.indexOf(s));
     expect(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1]!))).toBe(true);
-    expect(pop).toContain('(input)="crop.previewFloorHeight(num($event))" (change)="crop.commitFloorHeight()"');
-    expect(pop).toContain('(input)="onDepth(\'near\', $event)" (change)="crop.commitDepth()"');
-    expect(pop).toContain('(input)="onDepth(\'far\', $event)" (change)="crop.commitDepth()"');
-    expect(pop).toContain('if (o !== undefined) this.crop.setFloor(o.floor.floor);');
+    expect(pop).toContain('(input)="t().previewFloorHeight(num($event))" (change)="t().commitFloorHeight()"');
+    expect(pop).toContain('(input)="onDepth(\'near\', $event)" (change)="t().commitDepth()"');
+    expect(pop).toContain('(input)="onDepth(\'far\', $event)" (change)="t().commitDepth()"');
+    expect(pop).toContain('if (o !== undefined) this.t().setFloor(o.floor.floor);');
     expect(pop).toContain("const next = clampDepth(moved === 'near' ? { near: v, far: cur.far } : { near: cur.near, far: v }, moved);");
     // タイルは視点の操作のパネルと同じ 44 px の段。
     expect(pop).toContain('grid-auto-rows: 44px');
@@ -86,7 +95,7 @@ describe('UT-7542 ポップオーバーはプライマリでクロップモー�
 });
 
 describe('UT-7543 辞書: cropMode の鍵が ja と en にそろい、「カット」の名前は「奥行き」、断面の区画と階の切り取りの鍵は無い', () => {
-  const KEYS = ['panelTitle', 'modeLabel', 'box', 'floor', 'depth', 'boxTitle', 'floorTitle', 'depthTitle', 'area', 'areaTitle', 'gizmo', 'gizmoTitle', 'reset', 'resetTitle', 'floorSelect', 'height', 'floorsFailed', 'noFloors', 'near', 'far', 'unit', 'apply', 'applyOwn', 'applyLinked', 'ownNote', 'linkedNote'];
+  const KEYS = ['panelTitle', 'modeLabel', 'box', 'floor', 'depth', 'boxTitle', 'floorTitle', 'depthTitle', 'area', 'areaTitle', 'gizmo', 'gizmoTitle', 'floorSelect', 'height', 'floorsFailed', 'noFloors', 'near', 'far', 'unit', 'apply', 'applyOwn', 'applyLinked', 'linkedNote'];
   it('a. 足した鍵 b. 名前 c. 除いた鍵', () => {
     for (const lang of ['ja', 'en']) {
       const d = dict(lang);
@@ -120,8 +129,30 @@ describe('UT-7544 視点の操作のパネルからクロップを除き、階�
     expect(ctl).toContain('const slab = range === null || cam === null ? null : depthSlab(cam, range);');
     // 副ペインはプライマリの奥行きを当てない。
     const pane = read('app/pane-3d.ts');
-    expect(pane).toMatch(/u\.uDepth\.value = false;/);
-    expect(pane).toContain('u.uDepth.value = saved.depth;');
+    // 副ペインは描く間だけそのペインのカメラのスラブ(無ければ切らない)へ差し替え、描き終えたらプライマリへ戻す。
+    expect(pane).toContain('c.view.pushDepth(slab);');
+    expect(pane).toContain('c.view.popDepth();');
+    expect(pane).toContain('const slab = range === null ? null : depthSlab(cam, range);');
     for (const f of ['services/dollhouse.service.ts', 'app/status-line.ts', 'view/cloud-view.ts', 'view/lod-selector.ts']) expect(read(f), f).not.toMatch(/effectiveCeiling|setCeiling|nodeLowestZ|uCeiling/);
+  });
+});
+
+describe('UT-7545 副ペインの当て方の名前は「クロップ(独自)」「プライマリ連動」で、副ペインの奥行きはそのペインのカメラで測り、プライマリ連動はプライマリのニアとファーを当てる', () => {
+  it('a. 辞書 b. 原文', () => {
+    const ja = dict('ja');
+    const en = dict('en');
+    expect([lookup(ja, 'cropMode.applyOwn'), lookup(ja, 'cropMode.applyLinked')]).toEqual(['クロップ(独自)', 'プライマリ連動']);
+    expect([lookup(en, 'cropMode.applyOwn'), lookup(en, 'cropMode.applyLinked')]).toEqual(['Crop (own)', 'Follow primary']);
+    for (const d of [ja, en]) {
+      expect(lookup(d, 'layout.crop.own')).toContain(lookup(d, 'cropMode.applyOwn') as string);
+      expect(lookup(d, 'layout.crop.linked')).toContain(lookup(d, 'cropMode.applyLinked') as string);
+      expect(lookup(d, 'cropMode.ownNote')).toBeUndefined();
+    }
+    const pane = read('app/pane-3d.ts');
+    expect(pane).toContain("if (mode === 'own') return this.#crop.paneDepth(this.slot());");
+    expect(pane).toContain("if (mode === 'linked') return this.#crop.depth();");
+    expect(pane).toContain('return this.#crop.paneViewBox(this.slot());');
+    expect(pane).toContain('const editable = this.#crop.paneBoxEditable(this.slot());');
+    expect(pane).toContain("if (this.setting().crop !== 'own' || !this.#crop.paneBoxEditable(this.slot())) return null;");
   });
 });

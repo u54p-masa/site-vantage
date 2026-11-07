@@ -2647,8 +2647,8 @@
       "west": "Look west"
     },
     "crop": {
-      "linked": "Crop: follow primary",
-      "own": "Crop: this view only",
+      "linked": "Follow primary: follow the crop settings of the primary view",
+      "own": "Crop (own): crop with settings for this view only",
       "off": "Crop: none"
     },
     "splitRow": "Split left / right",
@@ -2838,8 +2838,6 @@
     "areaTitle": "Show the box frame and handles to reshape the box",
     "gizmo": "Show axis gizmo",
     "gizmoTitle": "Show the XYZ axis lines, rotation arcs and XYZ face dots that move the box in the 3D view (only while the crop area is shown)",
-    "reset": "Reset",
-    "resetTitle": "Reset the box to the site extent",
     "floorSelect": "Floor",
     "height": "Height",
     "floorsFailed": "Cannot read the floors.",
@@ -2848,9 +2846,8 @@
     "far": "Far",
     "unit": "m",
     "apply": "Apply",
-    "applyOwn": "Own box",
-    "applyLinked": "Same as primary",
-    "ownNote": "Crops with a box for this view only (box mode only).",
-    "linkedNote": "Follows the crop settings of the primary view (depth is not applied to this view)."
+    "applyOwn": "Crop (own)",
+    "applyLinked": "Follow primary",
+    "linkedNote": "Follows the crop settings of the primary view (depth is measured from this view's camera)."
   }
 }

@@ -122,3 +122,71 @@ describe('UT-7523 副ペインの自分の箱のリセットはサイトの箱�
     expect(h.settingsUpdate).toHaveBeenCalledTimes(n);
   });
 });
+
+describe('UT-7524 副ペインの「クロップ(独自)」の口は、そのペインだけのモード・フロア・奥行き・領域表示を持ち、箱と並べて行ごと保存し、箱だけの前の版の行は矩形として読む', () => {
+  it('a〜f', async () => {
+    const h = harness({ paneCrops: [{ instanceId: 'A', siteId: 1, pane: 'top-right', box: BOX }, { instanceId: 'A', siteId: 1, pane: 'bottom-left', box: BOX, mode: 'depth', depth: { near: 2, far: 7 } }] });
+    // follow を読み直すため別のサイトへ行って戻る。
+    h.crop.follow(null);
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    const t = h.crop.paneTarget('top-right');
+    expect(h.crop.paneTarget('top-right')).toBe(t);
+    // a. 前の版の行(箱だけ)は矩形・既定の値。
+    expect([t.mode(), t.floorSetting(), t.depthSetting(), t.edit(), t.canEdit()]).toEqual(['box', { floor: null, height: null }, { near: 0, far: 20 }, true, true]);
+    expect([h.crop.paneMode('bottom-left'), h.crop.paneDepthSetting('bottom-left')]).toEqual(['depth', { near: 2, far: 7 }]);
+    // b. モードを替えると箱と並べて保存し、プライマリの設定は変えない。
+    t.setMode('floor');
+    expect(h.patches().at(-1)).toEqual({ paneCrop: { instanceId: 'A', siteId: 1, pane: 'top-right', box: BOX, mode: 'floor' } });
+    expect(h.crop.mode()).toBe('box');
+    const n = h.settingsUpdate.mock.calls.length;
+    t.setMode('floor');
+    expect(h.settingsUpdate).toHaveBeenCalledTimes(n);
+    // c. 階・高さ(動かす間は保存しない)。
+    t.setFloor(4);
+    t.previewFloorHeight(2.26);
+    expect(t.floorSetting()).toEqual({ floor: 4, height: 2.3 });
+    expect(h.settingsUpdate).toHaveBeenCalledTimes(n + 1);
+    t.commitFloorHeight();
+    expect(h.patches().at(-1)).toEqual({ paneCrop: { instanceId: 'A', siteId: 1, pane: 'top-right', box: BOX, mode: 'floor', floor: { floor: 4, height: 2.3 } } });
+    // d. 奥行き。
+    t.previewDepth({ near: 1, far: 3 });
+    t.commitDepth();
+    expect(h.patches().at(-1)!.paneCrop).toMatchObject({ mode: 'floor', floor: { floor: 4, height: 2.3 }, depth: { near: 1, far: 3 } });
+    // e. 矩形へ戻すと mode を書かない。箱をドラッグして保存してもモードの項目を保つ。
+    t.setMode('box');
+    expect(h.patches().at(-1)!.paneCrop).not.toHaveProperty('mode');
+    t.setMode('depth');
+    h.crop.setPaneBox('top-right', { ...BOX, center: [9, 9, 9] }, true);
+    expect(h.patches().at(-1)!.paneCrop).toMatchObject({ mode: 'depth', depth: { near: 1, far: 3 } });
+    // f. 領域表示はペインごとで保存せず、箱が無ければ替えられない。
+    t.setEdit(false);
+    expect([t.edit(), h.crop.paneEdit('bottom-left'), h.crop.edit()]).toEqual([false, true, true]);
+    const none = h.crop.paneTarget('bottom-right');
+    none.setEdit(false);
+    expect([none.edit(), none.canEdit()]).toEqual([true, false]);
+    await flush();
+  });
+});
+
+describe('UT-7525 副ペインに当てる箱と奥行きは、そのペインのモードで、矩形は自分の箱、フロアはフロアの箱、奥行きは null と範囲で、取っ手は矩形で領域表示のときだけ', () => {
+  it('a〜d', () => {
+    const h = harness({ paneCrops: [{ instanceId: 'A', siteId: 1, pane: 'top-right', box: BOX }] });
+    h.crop.follow(null);
+    h.crop.follow({ instanceId: 'A', siteId: 1 });
+    const t = h.crop.paneTarget('top-right');
+    expect([h.crop.paneViewBox('top-right'), h.crop.paneDepth('top-right'), h.crop.paneBoxEditable('top-right')]).toEqual([BOX, null, true]);
+    h.floors.set([F('1F', 0), F('2F', 3)]);
+    t.setMode('floor');
+    expect([h.crop.paneViewBox('top-right'), h.crop.paneDepth('top-right'), h.crop.paneBoxEditable('top-right')]).toEqual([floorCropBox(SITE, 0, 3), null, false]);
+    t.setMode('depth');
+    expect([h.crop.paneViewBox('top-right'), h.crop.paneDepth('top-right')]).toEqual([null, { near: 0, far: 20 }]);
+    // d. 自分の箱が無いペインは何も当てない。プライマリのモードには影響しない。
+    expect([h.crop.paneViewBox('bottom-left'), h.crop.paneDepth('bottom-left'), h.crop.viewBox()]).toEqual([null, null, BOX]);
+    t.setMode('box');
+    t.setEdit(false);
+    expect(h.crop.paneBoxEditable('top-right')).toBe(false);
+    // 箱を捨てるとモードも捨てる。
+    h.crop.clearPaneBox('top-right');
+    expect(h.crop.paneMode('top-right')).toBe('box');
+  });
+});

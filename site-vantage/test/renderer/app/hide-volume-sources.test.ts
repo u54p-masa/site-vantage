@@ -174,7 +174,7 @@ describe('UT-6880 枠線の層の配線: viewport の effect と描く前の同�
     const pane = read('app/pane-3d.ts');
     expect(pane).toMatch(/hideOutline\(\): HideVolumeLayer \| null;/);
     expect(pane).toMatch(/const hideOutline = this\.host\(\)\.hideOutline\(\);\s*if \(hideOutline !== null\) only\.push\(hideOutline\.group\);/);
-    expect(pane).toMatch(/before: \(scale\) => \{[\s\S]*?hideOutline\?\.pushView\(hideClipPlanes\(c\.view\.crop, null\), w \* scale, h \* scale\);[\s\S]*?after: \(\) => \{\s*hideOutline\?\.popView\(\);/);
+    expect(pane).toMatch(/before: \(scale\) => \{[\s\S]*?hideOutline\?\.pushView\(hideClipPlanes\(c\.view\.crop, slab\), w \* scale, h \* scale\);[\s\S]*?after: \(\) => \{\s*hideOutline\?\.popView\(\);/);
   });
   it('UT-6880 view-engine は localClippingEnabled を真にする', () => {
     expect(read('view/view-engine.ts')).toContain('this.renderer.localClippingEnabled = true;');

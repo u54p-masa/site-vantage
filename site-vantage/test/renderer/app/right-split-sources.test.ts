@@ -35,7 +35,7 @@ describe('区画への振り分け', () => {
     const panel = read('app/right-panel.ts');
     for (const gone of ['sv-clip-panel', 'ClipPanel', 'right-section-clip']) expect(panel).not.toContain(gone);
     const tpl = template(read('app/crop-popover.ts'));
-    for (const id of ['crop-edit', 'crop-gizmo-toggle', 'crop-reset', 'crop-floor', 'crop-floor-height']) expect(tpl).toContain(`'${id}'`);
+    for (const id of ['crop-edit', 'crop-gizmo-toggle', 'crop-floor', 'crop-floor-height']) expect(tpl).toContain(`'${id}'`);
   });
 
   it('UT-3032 設定の区画は除き、settings-panel.ts は無い。「POI を表示」は POIツールからも除いた(機能設計 §21.11・§33)', () => {
