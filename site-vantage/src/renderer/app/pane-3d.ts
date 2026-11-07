@@ -30,6 +30,7 @@ import { clampPointSize } from '../view/point-size.ts';
 import { rangeFar } from '../view/site-fit.ts';
 import { frustumDepth, sightFrustum, SightFrustumLayer } from '../view/sight-frustum.ts';
 import type { SiteViewController } from '../view/site-view-controller.ts';
+import type { SubViewMarks } from '../view/pano-view-controller.ts';
 import { boxCenter } from '../view/view-lock.ts';
 import type { SubView, SubViewFrame, ViewEngine } from '../view/view-engine.ts';
 import { ViewToolbar, type ViewToolbarAction, type ViewToolbarState } from './view-toolbar.ts';
@@ -42,16 +43,15 @@ export interface Pane3dHost {
   aspect(): number;
   /** スペースクリアの立体の枠線の層(3D 表示ができる前は null。詳細設計 §62.14.7)。 */
   hideOutline(): HideVolumeLayer | null;
+  /** プライマリと同じロケーションマーカーの印(3D 表示ができる前は null。詳細設計 §58.7)。 */
+  marks(): SubViewMarks | null;
 }
 
 /** 他のペインの own の箱を線だけで描く色(機能設計 §58.13)。 */
 export const PANE_OUTLINE_COLOR = '#7fd3ff';
-/** ロケーションマーカーの円盤の画面の半径(px。プライマリの印の下限と同じ)と当たりの半径。 */
-const MARKER_PX = 8;
+/** ロケーションマーカーの当たりの半径の下限(px)。 */
 const MARKER_HIT_PX = 10;
 const CLICK_PX = 4;
-/** 撮影位置の床が分からないときに撮影位置から下げる高さ(m)。 */
-const FLOOR_DROP_M = 1.5;
 
 type Drag = { kind: 'look'; x: number; y: number } | { kind: 'crop'; x: number; y: number; handle: ElevationBoxHandle; start: CropBox } | { kind: 'click'; x: number; y: number };
 
@@ -97,7 +97,8 @@ export class Pane3d implements OnDestroy {
   #renders = 0;
   #center: Vec3 | null = null;
   #handles: { handle: ElevationBoxHandle; x: number; y: number }[] = [];
-  #markers: { imageId: number; x: number; y: number }[] = [];
+  /** 画面に写したロケーションマーカー(プライマリと同じ印をペインのカメラで写したもの。当たりと試験の口)。 */
+  #markers: { imageId: number; x: number; y: number; r: number }[] = [];
   #frustumPx: { apex: { x: number; y: number }; base: { x: number; y: number }[] } | null = null;
   #outlineCount = 0;
   #appliedBox: CropBox | null = null;
@@ -119,7 +120,7 @@ export class Pane3d implements OnDestroy {
       projection: v.projection,
       crop: this.setting().crop,
       display: v.display,
-      shared: { pointBudget: st.pointBudget, markerOcclusion: st.markerOcclusion },
+      shared: { pointBudget: st.pointBudget },
       viewLock: v.viewLock,
       ready: this.#ready(),
       closable: this.closable(),
@@ -404,6 +405,11 @@ export class Pane3d implements OnDestroy {
     let pushed = false;
     // ペインごとの表示設定(詳細設計 §47.6・§58.16): 描く間だけ共有の uniform・不透明度・背景を差し替え、終わったら戻す。
     const d = s.view.display;
+    // ロケーションマーカー(プライマリと同じ印をペインのカメラで描く。遮蔽はペインの表示設定で、点群の表示の間だけ。詳細設計 §58.7)。
+    const marks = s.view.markers ? this.host().marks() : null;
+    const occlude = d.markerOcclusion && !view.panoOn;
+    camera.updateMatrixWorld();
+    this.#markers = marks === null ? [] : marks.screenGroups(camera, w, h).map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r }));
     const paneOpacity = pointOpacity(d.pointTransparency);
     const paneFar = this.#paneRangeFar(c);
     let savedDisplay: { fixed: number; att: boolean; attSize: number; color: number; opacity: number; far: number; background: Color | null } | null = null;
@@ -413,6 +419,7 @@ export class Pane3d implements OnDestroy {
       height: h,
       only,
       edlCloud: d.edl && paneOpacity === 1 ? c.view.root : null,
+      ...(marks === null ? {} : { marks: { scene: marks.scene, occlude, before: (heightPx: number) => marks.before(camera, heightPx, occlude), after: () => marks.after() } }),
       before: (scale) => {
         saved = { h: u.uViewportHeight.value, r: u.uPixelRatio.value, d: u.uDollhouse.value };
         u.uViewportHeight.value = h;
@@ -470,31 +477,7 @@ export class Pane3d implements OnDestroy {
     ctx.drawImage(src, sx, sy, sw, sh, 0, 0, bw, bh);
     this.#renders++;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    // ロケーションマーカー(撮影位置の床の円盤。遮蔽は掛けない。機能設計 §58.14)。
-    this.#markers = [];
-    const view = this.#view;
-    if (view !== null && this.setting().view.markers) {
-      const camera = view.activeCamera;
-      camera.updateMatrixWorld();
-      const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1a73e8';
-      for (const p of this.#pano.panos()) {
-        if (p.hidden || p.imageId === view.panoId) continue;
-        const floor = p.floorZ ?? p.position[2] - FLOOR_DROP_M;
-        const v = new Vector3(p.position[0], p.position[1], floor).project(camera);
-        if (v.z < -1 || v.z > 1) continue;
-        const x = ((v.x + 1) / 2) * w;
-        const y = ((1 - v.y) / 2) * h;
-        if (x < 0 || y < 0 || x > w || y > h) continue;
-        this.#markers.push({ imageId: p.imageId, x, y });
-        ctx.beginPath();
-        ctx.ellipse(x, y, MARKER_PX, MARKER_PX * 0.6, 0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = accent;
-        ctx.stroke();
-      }
-    }
+    // ロケーションマーカーはプライマリと同じ印を 3D 表示が描く(#prepare の marks。2026-11-07 ユーザー指示。それまでは 2D の円盤をここで描いていた)。
     if (this.#handles.length > 0) {
       const half = ELEVATION_HANDLE_PX / 2;
       for (const hd of this.#handles) {
@@ -526,10 +509,10 @@ export class Pane3d implements OnDestroy {
 
   #markerAt(x: number, y: number): number | null {
     let best: number | null = null;
-    let bestD = MARKER_HIT_PX;
+    let bestD = Number.POSITIVE_INFINITY;
     for (const m of this.#markers) {
       const d = Math.hypot(m.x - x, m.y - y);
-      if (d <= bestD) {
+      if (d <= Math.max(m.r, MARKER_HIT_PX) && d < bestD) {
         best = m.imageId;
         bestD = d;
       }
@@ -678,7 +661,7 @@ export class Pane3d implements OnDestroy {
       box: box === null || box === undefined ? null : { center: [...box.center], size: [...box.size], yaw: box.yaw },
       handles: this.#handles.map((h) => ({ id: h.handle, x: h.x, y: h.y })),
       outlines: this.#outlineCount,
-      markers: this.#markers.map((m) => ({ ...m })),
+      markers: this.#markers.map((m) => ({ imageId: m.imageId, x: m.x, y: m.y })),
       frustum: this.#frustumPx === null ? null : { apex: { ...this.#frustumPx.apex }, base: this.#frustumPx.base.map((b) => ({ ...b })) },
     };
   }

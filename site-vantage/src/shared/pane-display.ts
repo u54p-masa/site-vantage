@@ -1,6 +1,6 @@
 // ペインごとの点群の表示設定(機能設計 §47.2・§58.14、詳細設計 §47.6・§58.16)。main と renderer の両方が読む。
 // bridge-api.ts と center-layout.ts がここの値を import するので、ここは cloud-display.ts 以外を import しない。
-// 上限(pointBudget)とロケーションマーカーの遮蔽(markerOcclusion)は全ペイン共通で AppSettings に持つ(ここには含めない)。
+// 上限(pointBudget)だけは全ペイン共通で AppSettings に持つ(ここには含めない)。ロケーションマーカーの遮蔽(markerOcclusion)は 2026-11-07 にペインごとへ移した。
 import { type CloudQualitySettings, DEFAULT_CLOUD_QUALITY, EDL_DEFAULT, POINT_COLOR_MODE_DEFAULT, POINT_TRANSPARENCY, type PointColorMode, isPointColorMode, isPointTransparency, parseCloudQualityPatch, readCloudQuality } from './cloud-display.ts';
 
 /** 点の大きさの方式(既定は減衰)。 */
@@ -42,8 +42,10 @@ export interface PaneDisplay {
   readonly pointTransparency: number;
   readonly background: string;
   readonly cloudQuality: CloudQualitySettings;
+  /** ロケーションマーカーを点群の深度で隠す(機能設計 §20.5.12。副ペインは詳細設計 §58.7)。 */
+  readonly markerOcclusion: boolean;
 }
-export const PANE_DISPLAY_KEYS = ['pointColorMode', 'edl', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'pointTransparency', 'background', 'cloudQuality'] as const;
+export const PANE_DISPLAY_KEYS = ['pointColorMode', 'edl', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'pointTransparency', 'background', 'cloudQuality', 'markerOcclusion'] as const;
 /** 変更(cloudQuality は項目ごと)。AppSettings の変更(SettingsPatch)と同じ形。 */
 export type PaneDisplayPatch = Partial<Omit<PaneDisplay, 'cloudQuality'>> & { readonly cloudQuality?: Partial<CloudQualitySettings> };
 
@@ -56,6 +58,7 @@ export const DEFAULT_PANE_DISPLAY: PaneDisplay = {
   pointTransparency: POINT_TRANSPARENCY.default,
   background: DEFAULT_BACKGROUND,
   cloudQuality: DEFAULT_CLOUD_QUALITY,
+  markerOcclusion: false,
 };
 
 const CHECK: { readonly [K in keyof PaneDisplay]: (v: unknown) => v is PaneDisplay[K] } = {
@@ -67,9 +70,10 @@ const CHECK: { readonly [K in keyof PaneDisplay]: (v: unknown) => v is PaneDispl
   pointTransparency: isPointTransparency,
   background: isBackground,
   cloudQuality: isCloudQuality,
+  markerOcclusion: (v): v is boolean => typeof v === 'boolean',
 };
 
-/** 厳しい検証(settings:update の center の中)。8 項目がそろって正しく、知らないキーが無い。 */
+/** 厳しい検証(settings:update の center の中)。9 項目がそろって正しく、知らないキーが無い。 */
 export function isPaneDisplay(v: unknown): v is PaneDisplay {
   return isRecord(v) && Object.keys(v).length === PANE_DISPLAY_KEYS.length && PANE_DISPLAY_KEYS.every((k) => k in v && CHECK[k](v[k]));
 }
@@ -96,13 +100,12 @@ export function mergePaneDisplay(d: PaneDisplay, patch: PaneDisplayPatch): PaneD
   return samePaneDisplay(next, d) ? d : next;
 }
 
-/** AppSettings(プライマリの表示設定)から 8 項目を取り出す。 */
+/** AppSettings(プライマリの表示設定)から 9 項目を取り出す。 */
 export function paneDisplayOf(s: PaneDisplay): PaneDisplay {
-  return { pointColorMode: s.pointColorMode, edl: s.edl, pointSize: s.pointSize, pointSizeMode: s.pointSizeMode, attenuatedPointSize: s.attenuatedPointSize, pointTransparency: s.pointTransparency, background: s.background, cloudQuality: s.cloudQuality };
+  return { pointColorMode: s.pointColorMode, edl: s.edl, pointSize: s.pointSize, pointSizeMode: s.pointSizeMode, attenuatedPointSize: s.attenuatedPointSize, pointTransparency: s.pointTransparency, background: s.background, cloudQuality: s.cloudQuality, markerOcclusion: s.markerOcclusion };
 }
 
 /** 全ペイン共通の表示の項目(AppSettings に持つ。表示設定のパネルに「全ペイン共通」と添えて出す)。 */
 export interface SharedDisplay {
   readonly pointBudget: number;
-  readonly markerOcclusion: boolean;
 }

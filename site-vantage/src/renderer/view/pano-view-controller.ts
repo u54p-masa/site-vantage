@@ -11,6 +11,7 @@ import type { ViewPano } from '../../shared/viewer-api.ts';
 import type { CloudCamera, Vec3 } from './cloud-camera.ts';
 import { CLICK_MOVE_PX } from './constants.ts';
 import type { ScreenDisc } from './height-band.ts';
+import type { OrthographicCamera, PerspectiveCamera, Scene } from 'three';
 import type { ViewPanoDepth } from '../../shared/viewer-api.ts';
 import { MarkOverlay } from './mark-overlay.ts';
 import { PanoDepthSphere } from './pano-depth-sphere.ts';
@@ -48,6 +49,18 @@ export interface PanoViewDeps {
   readonly poisChanged?: () => void;
   /** 点群の表示の印を受けない間(計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選び)。 */
   readonly blocked: () => boolean;
+}
+
+/**
+ * 副ペインが描くロケーションマーカー(詳細設計 §58.7)。プライマリと同じ印(PanoDiscs)のシーンを、副ペインのカメラで描かせる。
+ * before で印をそのカメラと高さ(CSS px)に合わせ、深度の比較を depthTest にし、プライマリで隠していても出す。after でプライマリの状態へ戻す。
+ */
+export interface SubViewMarks {
+  readonly scene: Scene;
+  before(camera: PerspectiveCamera | OrthographicCamera, heightPx: number, depthTest: boolean): void;
+  after(): void;
+  /** 画面に写したグループの円盤(当たり)。 */
+  screenGroups(camera: PerspectiveCamera | OrthographicCamera, width: number, height: number): ScreenDisc[];
 }
 
 export class PanoViewController {
@@ -279,8 +292,9 @@ export class PanoViewController {
   #select(): void {
     const current = this.#current;
     const floors = this.#floors;
+    // 印の入切(show)はグループを選ばずに描くかだけに写す(副ペインがプライマリで隠した印を描くため。2026-11-07)。
     let picked: readonly PanoGroup[] = [];
-    if (this.#show) {
+    {
       if (current !== null) picked = selectGroups(this.#groups, current.position, floors.length === 0 ? null : floorIndexOf(floors, current.position[2]), floors);
       else {
         const cam = this.#deps.site.navigator.camera;
@@ -292,11 +306,11 @@ export class PanoViewController {
     }
     // 遮蔽はどちらの表示も画素ごとに隠す(点群の表示は点群の深度の合成、パノラマの表示は奥行きの球)ので、グループを除かない。
     const visible = picked;
-    const key = `${current === null ? (this.#drawCloud ? 'c' : 'h') : 'p'}:${groupsKey(visible)}`;
+    const key = `${current === null ? (this.#drawCloud ? 'c' : 'h') : 'p'}${this.#show ? '' : '-'}:${groupsKey(visible)}`;
     if (key === this.#drawnKey) return;
     this.#drawnKey = key;
-    this.#shown = visible;
-    this.#markers.setGroups(visible, current !== null || this.#drawCloud);
+    this.#shown = this.#show ? visible : [];
+    this.#markers.setGroups(visible, this.#show && (current !== null || this.#drawCloud));
   }
 
   /** 遮蔽の入切(設定 markerOcclusion)。 */
@@ -322,6 +336,32 @@ export class PanoViewController {
     const d = this.#depth;
     if (current === null || d === null || d.imageId !== current.imageId) return false;
     return hiddenByDepth(d.depth, current.quaternion, current.position, point);
+  }
+
+  /** 副ペインが描くロケーションマーカー(詳細設計 §58.7)。 */
+  subViewMarks(): SubViewMarks {
+    let saved: { readonly visible: boolean; readonly sphere: boolean } | null = null;
+    return {
+      scene: this.#overlay.scene,
+      before: (camera, heightPx, depthTest) => {
+        this.#select();
+        saved = { visible: this.#markers.visible, sphere: this.#depthSphere.visible };
+        this.#markers.setVisible(true);
+        this.#markers.setDepthTest(depthTest);
+        this.#markers.update(camera, heightPx);
+        // 奥行きの球はプライマリのパノラマのもの(副ペインでは描かない)。
+        this.#depthSphere.visible = false;
+      },
+      after: () => {
+        if (saved !== null) {
+          this.#markers.setVisible(saved.visible);
+          this.#depthSphere.visible = saved.sphere;
+          saved = null;
+        }
+        this.#markers.setDepthTest(this.#occlusion);
+      },
+      screenGroups: (camera, width, height) => this.#markers.screenGroups(camera, width, height),
+    };
   }
 
   /** 遮蔽で丸ごと隠したグループ(試験の口。画素ごとに隠すので、いつも空)。 */
@@ -367,6 +407,7 @@ export class PanoViewController {
 
   /** 位置 (x, y) の的(サブマーカーを先に、無ければグループの円盤のうち最も手前)。 */
   #targetAt(x: number, y: number): { readonly kind: 'sub' | 'group'; readonly imageId: number } | null {
+    if (!this.#show) return null;
     const t = pickMark(this.screenSubs(), this.screenMarkers(), x, y);
     if (t === null || !this.#occlusion) return t;
     // 遮蔽 ON は、描画と同じ深度を通って見えている画素の円盤だけを当てる(隠れた部分はホバー・クリックしない。詳細設計 §21.4.17)。

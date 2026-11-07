@@ -551,7 +551,7 @@ cases:
 
   - id: UT-6542
     type: blackbox
-    title: "ペインごとの表示設定の読み(readPaneDisplay)は欠けた・不正な項目を既定で埋め、厳しい検証(isPaneDisplay)は 8 項目がそろって正しいときだけ真。mergePaneDisplay・paneDisplayOf とレイアウトの読み書き"
+    title: "ペインごとの表示設定の読み(readPaneDisplay)は欠けた・不正な項目を既定で埋め、厳しい検証(isPaneDisplay)は 9 項目がそろって正しいときだけ真。mergePaneDisplay・paneDisplayOf とレイアウトの読み書き"
     origin: agent
     status: active
     priority: high
@@ -560,7 +560,7 @@ cases:
     spec_file: site-vantage/test/shared/pane-display.test.ts
     implemented: true
     input: "a. undefined、{ pointSize 4・edl 'yes'・background '#FFFFFF'・cloudQuality { maxDepth 5 } }、fallback 付きで不正な pointSize b. そろった値・余分なキー・edl の欠け・range −1・pointSizeMode 'big' c. 空の変更・同じ値・edl と cloudQuality の一部 d. display を消した DEFAULT_CENTER_LAYOUT の写し、display の pointSize 5"
-    expected: "a. 既定の同じ参照、pointSize 4 と maxDepth 5 だけ替わる、fallback の同じ参照 b. 真・偽・偽・偽・偽 c. 同じ参照、edl と preset custom・range 20 だけ替わる、AppSettings の 8 項目を取り出す d. readCenterLayout は既定の display で埋め、parseCenterLayout は null、そろっていれば通り pointSize 5 を保つ"
+    expected: "a. 既定の同じ参照、pointSize 4 と maxDepth 5 だけ替わる、fallback の同じ参照 b. 真・偽・偽・偽・偽 c. 同じ参照、edl と preset custom・range 20 だけ替わる、AppSettings の 8 項目を取り出す d. readCenterLayout は既定の display で埋め、parseCenterLayout は null、そろっていれば通り pointSize 5 を保つ マーカーの遮蔽 markerOcclusion は 9 項目め(既定 false、真偽値だけ。paneDisplayOf は AppSettings の同じ項目を写す)"
 
   - id: UT-6543
     type: blackbox
@@ -587,3 +587,16 @@ cases:
     implemented: true
     input: "原文と ja / en の辞書"
     expected: "cropModes が ['own', 'linked']、click が crop: s().crop === c ? 'off' : c を出し、cropIcons に off が無い。layout.crop.own・linked が ja / en の両方にある"
+
+  - id: UT-6545
+    type: whitebox
+    title: "副ペインのロケーションマーカーはプライマリと同じ印(PanoDiscs)を 3D 表示に描かせ、遮蔽はペインの表示設定で合成する(2D の円盤を描かない)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/pane-3d.ts の #prepare・#present、src/renderer/view/view-engine.ts の #drawSubViews、src/renderer/view/pano-view-controller.ts の subViewMarks・#select・#targetAt、src/renderer/app/display-panel.ts"
+    design_ref: "detailed-design.md §58.7、detailed-design.md §58.16、detailed-design.md §47.6"
+    spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
+    implemented: true
+    input: "原文"
+    expected: "pane-3d.ts が host.marks() を SubViewFrame.marks に渡し(occlude = display.markerOcclusion && 点群の表示)、当たりを screenGroups で取り、ctx.ellipse を持たない。view-engine.ts が marks.occlude で副ペインごとの MarkComposite の描画先へ描いて compose する。pano-view-controller.ts が subViewMarks を持ち、印の入切を setGroups の visible に写し、入切が偽なら当たりを返さない。display-panel.ts は遮蔽を display から読み、共通の項目は pointBudget だけ"

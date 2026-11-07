@@ -71,3 +71,26 @@ describe('UT-6544 帯のクロップの当て方は own・linked の 2 つのト
     }
   });
 });
+
+describe('UT-6545 副ペインのロケーションマーカーはプライマリと同じ印を 3D 表示に描かせ、遮蔽はペインの表示設定で合成する(2D の円盤を描かない)', () => {
+  it('原文', () => {
+    const pane = read('app/pane-3d.ts');
+    expect(pane).toContain("const marks = s.view.markers ? this.host().marks() : null;");
+    expect(pane).toContain('const occlude = d.markerOcclusion && !view.panoOn;');
+    expect(pane).toContain('marks.before(camera, heightPx, occlude)');
+    expect(pane).toContain('marks.screenGroups(camera, w, h)');
+    expect(pane).not.toContain('ctx.ellipse(');
+    const engine = readFileSync(join(ROOT, 'view', 'view-engine.ts'), 'utf8');
+    expect(engine).toContain('readonly marks?: SubViewMarks;');
+    expect(engine).toContain('composite.target(dw, dh)');
+    expect(engine).toContain("composite.compose(renderer, { scene: marks.scene, before: () => marks.before(vh) }, f.camera);");
+    const pvc = readFileSync(join(ROOT, 'view', 'pano-view-controller.ts'), 'utf8');
+    expect(pvc).toContain('subViewMarks(): SubViewMarks');
+    expect(pvc).toContain('this.#markers.setGroups(visible, this.#show && (current !== null || this.#drawCloud));');
+    expect(pvc).toContain("if (!this.#show) return null;");
+    // 遮蔽はペインごとの表示設定(全ペイン共通は上限だけ)。
+    const panel = read('app/display-panel.ts');
+    expect(panel).toContain('this.display().markerOcclusion');
+    expect(panel).toContain('const { pointBudget, ...rest } = p;');
+  });
+});

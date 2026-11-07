@@ -169,6 +169,16 @@ export interface SubViewFrame {
   after?(): void;
   /** エッジの強調を掛ける点群の根(null で掛けない。省けばプライマリと同じ。ペインごとの表示設定。詳細設計 §47.6)。 */
   readonly edlCloud?: Object3D | null;
+  /** 点群の後に描くロケーションマーカー(省けば描かない)。occlude なら点群を描画先へ描き、寄せた深度と比べて印を描く(プライマリの遮蔽の合成と同じ。詳細設計 §21.4.16・§58.7)。 */
+  readonly marks?: SubViewMarks;
+}
+
+/** 副ペインのロケーションマーカーの層。before は描く直前(heightPx は描く高さ。CSS px)。 */
+export interface SubViewMarks {
+  readonly scene: Scene;
+  readonly occlude: boolean;
+  before(heightPx: number): void;
+  after(): void;
 }
 
 /** プライマリビューより先に canvas の左下へ描き、2D の canvas へ写す副ペイン(点群の立面。詳細設計 §58.7)。 */
@@ -196,8 +206,8 @@ export class ViewEngine {
   readonly #composite = new MarkComposite();
   #markLayer: MarkLayer | null = null;
   #idPass: MarkIdPass | null = null;
-  /** 副ペインと、そのエッジの強調の描画先(詳細設計 §58.7)。 */
-  readonly #subViews = new Map<SubView, CloudEdlPass>();
+  /** 副ペインと、そのエッジの強調の描画先・ロケーションマーカーの遮蔽の合成(詳細設計 §58.7)。 */
+  readonly #subViews = new Map<SubView, { readonly edl: CloudEdlPass; readonly composite: MarkComposite }>();
   /** setSize に渡した CSS px。 */
   #cssSize: [number, number] = [1, 1];
 
@@ -247,7 +257,7 @@ export class ViewEngine {
     const scene = this.scene;
     const [cssW, cssH] = this.#cssSize;
     const ratio = renderer.getPixelRatio();
-    for (const [sub, edl] of this.#subViews) {
+    for (const [sub, { edl, composite }] of this.#subViews) {
       const f = sub.prepare();
       if (f === null || f.width <= 0 || f.height <= 0) continue;
       const scale = Math.min(1, cssW / f.width, cssH / f.height);
@@ -263,8 +273,26 @@ export class ViewEngine {
       renderer.setViewport(0, 0, vw, vh);
       renderer.setScissor(0, 0, vw, vh);
       renderer.setScissorTest(true);
+      const marks = f.marks ?? null;
       try {
-        edl.render(renderer, scene, f.camera, null, { width: dw, height: dh });
+        if (marks !== null && marks.occlude) {
+          // プライマリの遮蔽の合成と同じ: 点群を描画先へ描き、色と寄せた深度を写してから印を深度の比較付きで描く。
+          edl.render(renderer, scene, f.camera, composite.target(dw, dh), { width: dw, height: dh });
+          composite.compose(renderer, { scene: marks.scene, before: () => marks.before(vh) }, f.camera);
+        } else {
+          edl.render(renderer, scene, f.camera, null, { width: dw, height: dh });
+          if (marks !== null) {
+            marks.before(vh);
+            const autoClear = renderer.autoClear;
+            const background = marks.scene.background;
+            renderer.autoClear = false;
+            marks.scene.background = null;
+            renderer.render(marks.scene, f.camera);
+            marks.scene.background = background;
+            renderer.autoClear = autoClear;
+          }
+        }
+        marks?.after();
       } finally {
         scene.children.forEach((c, i) => (c.visible = shown[i] as boolean));
         renderer.setScissorTest(false);
@@ -277,10 +305,12 @@ export class ViewEngine {
 
   /** 副ペインを足す(戻り値で外す。詳細設計 §58.7)。 */
   addSubView(sub: SubView): () => void {
-    this.#subViews.set(sub, new CloudEdlPass());
+    this.#subViews.set(sub, { edl: new CloudEdlPass(), composite: new MarkComposite() });
     this.requestRender();
     return () => {
-      this.#subViews.get(sub)?.dispose();
+      const v = this.#subViews.get(sub);
+      v?.edl.dispose();
+      v?.composite.dispose();
       this.#subViews.delete(sub);
       this.requestRender();
     };
@@ -424,7 +454,10 @@ export class ViewEngine {
     this.#frames.dispose();
     this.#resize.disconnect();
     this.#edl.dispose();
-    for (const edl of this.#subViews.values()) edl.dispose();
+    for (const v of this.#subViews.values()) {
+      v.edl.dispose();
+      v.composite.dispose();
+    }
     this.#subViews.clear();
     this.#composite.dispose();
     this.#idPass?.dispose();

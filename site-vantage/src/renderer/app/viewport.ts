@@ -528,7 +528,7 @@ export class Viewport implements OnDestroy {
   protected readonly displayOpen = signal(false);
   /** プライマリビューの表示設定 = AppSettings の同じ名前の項目。 */
   protected readonly primaryDisplay = computed(() => paneDisplayOf(this.#settings.settings()));
-  protected readonly sharedDisplay = computed<SharedDisplay>(() => ({ pointBudget: this.#settings.settings().pointBudget, markerOcclusion: this.#settings.settings().markerOcclusion }));
+  protected readonly sharedDisplay = computed<SharedDisplay>(() => ({ pointBudget: this.#settings.settings().pointBudget }));
   readonly #theme = inject(ThemeService);
   readonly #instances = inject(InstanceService);
   readonly #notices = inject(NoticeService);
@@ -592,6 +592,7 @@ export class Viewport implements OnDestroy {
   readonly #paneOutlines: CropLayer[] = [];
   #paneOutlineCount = 0;
   readonly #hostEl = inject(ElementRef<HTMLElement>);
+    marks: () => this.#panoController?.subViewMarks() ?? null,
   /** フロアマップの 3D 表示の口。 */
   protected readonly floorHost: FloorMapHost = {
     matrix: (id) => this.controller()?.view.datasetMatrix(id) ?? null,

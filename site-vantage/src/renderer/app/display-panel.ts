@@ -109,7 +109,7 @@ type QualityKey = 'range' | 'maxDepth' | 'minNodePixels';
       <!-- ロケーションマーカーの遮蔽(site-vantage-marker-occlusion。区画の末尾の別のブロック) -->
       <label class="field check" [title]="i18n.t('settings.markerOcclusionTitle')">
         <input type="checkbox" data-testid="marker-occlusion" [checked]="occlusion()" (change)="onOcclusion($event)" />
-        <span>{{ i18n.t('settings.markerOcclusion') }}<span class="shared">{{ i18n.t('settings.sharedMark') }}</span></span>
+        <span>{{ i18n.t('settings.markerOcclusion') }}</span>
       </label>
       <div class="note">{{ i18n.t('settings.sharedMark') }} {{ i18n.t('settings.sharedNote') }}</div>
     </div>
@@ -162,7 +162,7 @@ export class DisplayPanel {
   protected readonly attenuatedSize = computed(() => this.display().attenuatedPointSize);
   protected readonly background = computed(() => this.display().background);
   protected readonly defaultBackground = DEFAULT_BACKGROUND;
-  protected readonly occlusion = computed(() => this.shared().markerOcclusion);
+  protected readonly occlusion = computed(() => this.display().markerOcclusion);
   /** 背景色のプリセット(詳細設計 §12.14)。 */
   protected readonly presets = BACKGROUND_PRESETS.map((color, i) => ({ color, key: (['black', 'dark', 'gray', 'white'] as const)[i]!, label: (['settings.backgroundBlack', 'settings.backgroundDark', 'settings.backgroundGray', 'settings.backgroundWhite'] as const)[i]! }));
 
@@ -236,11 +236,8 @@ export class DisplayPanel {
 
   /** 変更を、ペインごとの項目(displayChange)と全ペイン共通の項目(sharedChange)に分けて出す。 */
   #emit(p: PaneDisplayPatch & Partial<SharedDisplay>): void {
-    const { pointBudget, markerOcclusion, ...rest } = p;
+    const { pointBudget, ...rest } = p;
     if (Object.keys(rest).length > 0) this.displayChange.emit(rest);
-    const shared: { -readonly [K in keyof SharedDisplay]?: SharedDisplay[K] } = {};
-    if (pointBudget !== undefined) shared.pointBudget = pointBudget;
-    if (markerOcclusion !== undefined) shared.markerOcclusion = markerOcclusion;
-    if (Object.keys(shared).length > 0) this.sharedChange.emit(shared);
+    if (pointBudget !== undefined) this.sharedChange.emit({ pointBudget });
   }
 }

@@ -14,7 +14,7 @@ import { DisplayPanel } from './display-panel.ts';
 export class PrimaryDisplayPanel {
   readonly #settings = inject(SettingsService);
   protected readonly display = computed(() => paneDisplayOf(this.#settings.settings()));
-  protected readonly shared = computed<SharedDisplay>(() => ({ pointBudget: this.#settings.settings().pointBudget, markerOcclusion: this.#settings.settings().markerOcclusion }));
+  protected readonly shared = computed<SharedDisplay>(() => ({ pointBudget: this.#settings.settings().pointBudget }));
 
   protected patch(p: PaneDisplayPatch | Partial<SharedDisplay>): void {
     void this.#settings.patch(p);

@@ -117,6 +117,18 @@ export class PanoDiscs {
     }
   }
 
+  /** 描いているか(setGroups の visible)。 */
+  get visible(): boolean {
+    return this.#visible;
+  }
+
+  /** グループの円盤を描くかを後から替える(副ペインがプライマリで隠した印を描く間だけ出す。詳細設計 §58.7)。 */
+  setVisible(on: boolean): void {
+    if (on === this.#visible) return;
+    this.#visible = on;
+    for (const e of this.#entries) e.mesh.visible = on;
+  }
+
   /** 全部の材質の深度の比較を入れ切りする(後から作るサブマーカーにも当てる。depthWrite は偽のまま)。 */
   setDepthTest(on: boolean): void {
     if (on === this.#depthTest) return;
