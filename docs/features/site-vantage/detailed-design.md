@@ -396,7 +396,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | データの再試行 | 1・3・9 秒の後の計 3 回 | `node-fetcher.ts` |
 | 読む大きさの上限 | 塊と圧縮のノード 64 MiB・解凍後 256 MiB・metadata 16 MiB・API の応答 64 MiB | `shared/bridge-api.ts`・`node-fetcher.ts`・`ivion-client.ts` |
 | 承認の確認 | 3 秒ごと。期限を読めなければ 10 分 | `auth-flow.ts` |
-| トークン・署名付き URL の更新の時期 | 期限の 60 秒前 | `ivion-client.ts`・`site-session.ts` |
+| トークン・署名付き URL の更新の時期 | 期限の 60 秒前(署名付き URL は、受け取った時点の有効な長さの半分が 60 秒より短ければその半分。§5.3) | `ivion-client.ts`・`site-session.ts` |
 | `update_refresh_token` の再試行 | 10 分 | `ivion-client.ts` |
 
 ## 6. 対応関係

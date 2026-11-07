@@ -331,6 +331,59 @@ describe('UT-50 署名付き URL は期限まで 60 秒以上あれば再利用�
   });
 });
 
+describe('UT-78 有効な長さが 2 分に満たない署名付き URL は、受け取ってから有効な長さの半分の間は使い回し、過ぎたら 1 本だけ発行し直す', () => {
+  const shortLived = (lifetime: number) => {
+    let clock = (): number => 0;
+    const routes: Record<string, Route> = {
+      'cloud/hierarchy.bin': () => partialResponse(new Uint8Array(22), 0),
+      'signed/url': () => json({ url: FIXTURE_SIGNED, expires_at_millis: clock() + lifetime }),
+    };
+    return { routes, bind: (now: () => number) => (clock = now) };
+  };
+  const open = async (lifetime: number) => {
+    const s = shortLived(lifetime);
+    const m = siteFixture(s.routes);
+    s.bind(m.now);
+    await m.session.listDatasets();
+    const opened = await m.session.openDataset(1);
+    // 開いたときに読んだ根の塊を先に受け取り、以後の読みを通信にする(openedFixture と同じ)。
+    await m.session.readHierarchy(readRequest({ size: opened.metadata.firstChunkSize, requestId: 999_999 }));
+    return m;
+  };
+  it.each([
+    ['a. 34 秒', 34_000, 1],
+    ['b. 35 秒ちょうど', 35_000, 1],
+    ['c. 36 秒', 36_000, 2],
+  ])('有効な長さ 70 秒で %s 進めて読む', async (_n, elapsed, issued) => {
+    const m = await open(70_000);
+    expect(callsTo(m.f, 'signed/url')).toHaveLength(1);
+    m.advance(elapsed);
+    await m.session.readHierarchy(readRequest());
+    expect(callsTo(m.f, 'signed/url')).toHaveLength(issued);
+  });
+  it('取り直した URL も受け取ってから 35 秒は使い回し、36 秒で次を 1 本だけ発行する', async () => {
+    const m = await open(70_000);
+    m.advance(36_000);
+    await m.session.readHierarchy(readRequest({ requestId: 1 }));
+    expect(callsTo(m.f, 'signed/url')).toHaveLength(2);
+    m.advance(35_000);
+    await m.session.readHierarchy(readRequest({ requestId: 2 }));
+    await m.session.readHierarchy(readRequest({ requestId: 3 }));
+    expect(callsTo(m.f, 'signed/url')).toHaveLength(2);
+    m.advance(1_000);
+    await m.session.readHierarchy(readRequest({ requestId: 4 }));
+    expect(callsTo(m.f, 'signed/url')).toHaveLength(3);
+  });
+  it('期限が受け取った時刻ちょうどの URL は使い回さず、読むたびに発行し直す', async () => {
+    const m = await open(0);
+    const n0 = callsTo(m.f, 'signed/url').length;
+    await m.session.readHierarchy(readRequest({ requestId: 1 }));
+    expect(callsTo(m.f, 'signed/url')).toHaveLength(n0 + 1);
+    await m.session.readHierarchy(readRequest({ requestId: 2 }));
+    expect(callsTo(m.f, 'signed/url')).toHaveLength(n0 + 2);
+  });
+});
+
 it('UT-51 同じ storage_prefix の発行は 1 本にまとまり、違う prefix は別に発行する', async () => {
   const gateResponse = deferred();
   const m = siteFixture({

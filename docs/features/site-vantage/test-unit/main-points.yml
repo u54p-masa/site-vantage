@@ -41,6 +41,19 @@ cases:
     input: "expires_at_millis までの残りを a. 61 秒 b. 60 秒ちょうど c. 59 秒 にして signedBase を 2 回呼ぶ"
     expected: "発行の要求は a・b が 1 回、c が 2 回"
 
+  - id: UT-78
+    type: blackbox
+    title: "有効な長さが 2 分に満たない署名付き URL は、受け取ってから有効な長さの半分の間は使い回し、過ぎたら 1 本だけ発行し直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-session.ts の signedBase"
+    design_ref: "detailed-design.md §5.3、functional-design.md §4.4"
+    spec_file: site-vantage/test/main/site-session.test.ts
+    implemented: true
+    input: "expires_at_millis を受け取った時刻の 70 秒後にして開き、a. 34 秒 b. 35 秒ちょうど c. 36 秒 進めて階層を読む。c の後さらに 35 秒進めて読み、もう 1 秒進めて読む。別に、expires_at_millis を受け取った時刻ちょうどにして開き、続けて 2 回読む"
+    expected: "発行の要求は a・b が 1 回、c が 2 回。c の後の 35 秒では増えず、36 秒で 3 回。期限ちょうどの URL は読むたびに 1 回ずつ増える"
+
   - id: UT-51
     type: blackbox
     title: "同じ storage_prefix の発行は 1 本にまとまり、違う prefix は別に発行する"

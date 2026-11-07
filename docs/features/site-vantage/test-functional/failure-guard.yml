@@ -110,15 +110,15 @@ cases:
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design.md §2.10, §4.4, §4.5"
+    design_ref: "functional-design.md §2.10, §4.4, §4.5、detailed-design.md §5.3"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。"
     steps:
       - "D1 の octree.bin の本文の GET の最初の 1 回だけ 403 にする(キャッシュが先に送る ETag の HEAD には当てない。機能設計 §7.3)。Alpha 現場を開いて落ち着くのを待つ。signed/url の要求数、新しい sig での要求、view-failed を読む。"
-      - "別の作業フォルダで signed/url の expires_at_millis を 70 秒後にして開き、D1 を残して 20 秒待つ。ホイールで進んで読み足しを起こす。signed/url の要求数を読む。"
+      - "別の作業フォルダで signed/url の expires_at_millis を 70 秒後にして Deep 棟を開き、最後の発行から 40 秒(有効な長さの半分の 35 秒を過ぎるまで)待つ。ホイールで進んで読み足しを起こす。signed/url の要求数を読む。"
       - "別の作業フォルダで D1 の octree.bin の r0 を常に 403 にする。view-failed を読み、r0 の要求数を読む。"
     expected:
       - "403 の後に取り直して同じ範囲を 1 回読み直し、view-failed と知らせが出ない。"
-      - "期限の前に取り直し、画面が変わらない。同じ prefix の同時の発行が 1 本。"
+      - "期限の前に取り直し、画面が変わらない。取り直しは 1 本だけ(取り直した URL も受け取ってから 35 秒は使い回す。詳細設計 §5.3)で、403 が無い。"
       - "常に 403 のときは取り直しと再要求が各 1 回で、view-failed が 1 ノード。"
     cleanup: "§2.6"
 

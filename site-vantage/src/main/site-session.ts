@@ -262,7 +262,15 @@ interface DatasetRecord {
 
 interface SignedEntry {
   readonly url: URL;
-  readonly expiresAt: number;
+  /** これ以前なら使い回す(詳細設計 §5.3)。 */
+  readonly refreshAt: number;
+}
+
+/** 取り直しの時刻: 期限までの残りが 60 秒と受け取った時点の有効な長さの半分の、短いほうを切る時刻。有効な長さが 0 以下なら使い回さない。 */
+export function signedRefreshAt(receivedAt: number, expiresAt: number): number {
+  const lifetime = expiresAt - receivedAt;
+  if (!(lifetime > 0)) return Number.NEGATIVE_INFINITY;
+  return expiresAt - Math.min(SIGNED_URL_MARGIN_MS, lifetime / 2);
 }
 
 export interface SiteSessionDeps {
@@ -683,7 +691,7 @@ export class SiteSession implements PinSource {
   /** 署名付き URL のベース(詳細設計 §5.3)。 */
   #signedBase(prefix: string): Promise<SignedEntry> {
     const cached = this.#signed.get(prefix);
-    if (cached !== undefined && cached.expiresAt - this.#now() >= SIGNED_URL_MARGIN_MS) return Promise.resolve(cached);
+    if (cached !== undefined && this.#now() <= cached.refreshAt) return Promise.resolve(cached);
     const running = this.#issuing.get(prefix);
     if (running !== undefined) return running;
     const issuing = this.#issue(prefix).finally(() => {
@@ -701,7 +709,7 @@ export class SiteSession implements PinSource {
     this.#deps.onSecret?.('signedUrl', body.url);
     const url = await checkSignedUrl(body.url, this.#deps.client.baseUrl, this.#deps.resolveHost);
     this.#checkOpen();
-    const entry = { url, expiresAt: body.expires_at_millis };
+    const entry = { url, refreshAt: signedRefreshAt(this.#now(), body.expires_at_millis) };
     this.#signed.set(prefix, entry);
     this.#deps.allowlist.addSigned(this.handle, url.origin);
     return entry;

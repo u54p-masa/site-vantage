@@ -264,7 +264,8 @@ test('FT-77 署名付き URL の 403 と期限切れは見せずに取り直し�
   await app.waitSettled();
   await waitStill(app);
   const s0 = signedD11().length;
-  await app.page.waitForTimeout(20_000);
+  // 有効な長さ 70 秒の URL は受け取ってから半分の 35 秒を過ぎると取り直す(詳細設計 §5.3)。最初の発行から 40 秒まで待ってから読み足す。
+  await app.page.waitForTimeout(Math.max(0, signedD11()[s0 - 1]!.time + 40_000 - Date.now()));
   const m0 = fake!.records.length;
   for (let i = 0; i < 6; i++) { await wheel(app, 1); await app.waitSettled(); }
   const s1 = signedD11();

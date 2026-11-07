@@ -30,17 +30,17 @@
 | | 　15.3. 起動・相手の確かめ・停止 (L215) | 5.4KB | 状態と遷移の正は機能設計 §14.3.7 の図で、ここには状態ごとの時計と受け付けるもの、遷移の決め… |
 | | 　15.4. WSL2 の形の起動 (L275) | 2.6KB | 決まったスクリプトはディストリビューションの中の /home/sv/inference/bin/ に… |
 | | 　15.5. 導入のジョブ (L294) | 30.8KB | 置き場は %LOCALAPPDATA%\SiteVantage\inference(試験では §15… |
-| [detailed-design/base-s05.md](detailed-design/base-s05.md) | (全体) | 22.4KB | 状態遷移の正は機能設計 §2.9.2、応答の扱いは §4.2。実装上の決めごとは次のとおり。 |
+| [detailed-design/base-s05.md](detailed-design/base-s05.md) | (全体) | 23.0KB | 状態遷移の正は機能設計 §2.9.2、応答の扱いは §4.2。実装上の決めごとは次のとおり。 |
 | | 5. 主要な処理のプログラムレベル処理フロー (L3) | 0.0KB |  |
 | | 　5.1. ログイン (L5) | 1.3KB |  |
 | | 　5.2. 認証付きの要求 (L18) | 2.2KB | authorizedFetch(request) の順序は次のとおり。 |
-| | 　5.3. 署名付き URL (L40) | 1.7KB | signedBase(dataset) の順序は次のとおり。 |
-| | 　5.4. サイトとデータセットの準備 (L60) | 3.4KB | site:open は前のサイトを閉じ、版が未取得なら version.json を読み(下記)、G… |
-| | 　5.5. ノードの読み込み (L89) | 2.3KB | 選択(lod-selector.ts): |
-| | 　5.6. 座標変換と視点 (L113) | 8.0KB | 全体表示と範囲の表示の箱は、一覧の bounding_box_ を parseContentBox … |
-| | 　5.7. キャンセルと失敗の扱い (L158) | 1.3KB | 世代: 照合する段と破棄の範囲は機能設計 §4.7。サイトの世代は handle で使い回さない。デ… |
-| | 　5.8. ログ (L166) | 0.4KB | safe-log.ts の引数は固定の事象名と kind・status・データセット ID だけで、… |
-| | 　5.9. 接続先の検証と通信先の判定 (L172) | 1.1KB | normalizeInstanceUrl(input) の規則は機能設計 §2.4.1。形の誤りは … |
+| | 　5.3. 署名付き URL (L40) | 2.4KB | signedBase(dataset) の順序は次のとおり。 |
+| | 　5.4. サイトとデータセットの準備 (L62) | 3.4KB | site:open は前のサイトを閉じ、版が未取得なら version.json を読み(下記)、G… |
+| | 　5.5. ノードの読み込み (L91) | 2.3KB | 選択(lod-selector.ts): |
+| | 　5.6. 座標変換と視点 (L115) | 8.0KB | 全体表示と範囲の表示の箱は、一覧の bounding_box_ を parseContentBox … |
+| | 　5.7. キャンセルと失敗の扱い (L160) | 1.3KB | 世代: 照合する段と破棄の範囲は機能設計 §4.7。サイトの世代は handle で使い回さない。デ… |
+| | 　5.8. ログ (L168) | 0.4KB | safe-log.ts の引数は固定の事象名と kind・status・データセット ID だけで、… |
+| | 　5.9. 接続先の検証と通信先の判定 (L174) | 1.1KB | normalizeInstanceUrl(input) の規則は機能設計 §2.4.1。形の誤りは … |
 | [detailed-design/bim-infer.md](detailed-design/bim-infer.md) | (全体) | 49.6KB | 当てはめの実行(読み取りから保存まで): |
 | | 　18.6. 処理フロー (L3) | 2.7KB |  |
 | | 　18.7. 推論の部品の側 (L97) | 25.1KB | 値の正は機能設計 §17.5(仮置きの値)。ここには段の分け方、モジュールの入出力と前提、誤りの返し… |
@@ -574,7 +574,7 @@
 | | 　11.14. 対応関係 (L227) | 1.1KB | 機能設計 | 実装対象 | 本章 | |
 | | 　11.15. 既知の制約 (L242) | 0.4KB | 見積もりは外接箱の矩形で柱の中の割合を取るので、データセットが回っていると多めに出る。見積もりで止ま… |
 | | 　11.16. 単体試験の分け方 (L247) | 1.3KB | 単体試験は次の単位で分け、DOM・WebGL・worker の起動を要さずに入力 → 出力で確かめら… |
-| [detailed-design.md](detailed-design.md) | (全体) | 45.0KB | feature: site-vantage |
+| [detailed-design.md](detailed-design.md) | (全体) | 45.1KB | feature: site-vantage |
 | | 1. ファイル構成設計 (L67) | 0.0KB |  |
 | | 　1.1. 全体 (L69) | 1.4KB | site-vantage/ は単独の npm パッケージで、bundle-editor のワークスペ… |
 | | 　1.2. メインプロセス `src/main/` (L88) | 2.5KB | ファイル | 移植元 | 変更点・責務 | |
@@ -597,7 +597,7 @@
 | | 　4.1. 同時実行の上限とメモリの予算 (L343) | 1.3KB | 読み込み 1 本は cloud:read-hierarchy か cloud:read-node の… |
 | | 　4.2. 主な責務と境界 (L361) | 1.4KB | IvionClient はトークンを持つ唯一のクラスで、認証付きの要求はすべて authorized… |
 | | 　4.3. なぜその構造か (L370) | 1.0KB | 方式の選択と理由は機能設計 §4.1。 |
-| | 　4.4. 定数の一覧 (L381) | 1.6KB | 定数 | 値 | 置き場 | |
+| | 　4.4. 定数の一覧 (L381) | 1.7KB | 定数 | 値 | 置き場 | |
 | | 6. 対応関係 (L402) | 2.2KB | 単体試験のケースは単体試験仕様の各パーツの design_ref から引く。 |
 | | 7. 既知の制約 (L435) | 0.0KB |  |
 | | 　7.1. mandate の拒否の検知 (L437) | 0.0KB | 機能設計 §6 のとおり。 |
@@ -624,12 +624,12 @@
 | | 　14.1. 構成と方式 (L9) | 6.6KB | !AI のラベル付けの構成 |
 | | 　14.2. 導入と管理 (L36) | 30.0KB | !推論の部品の導入と検出 |
 | | 　14.3. 推論の部品との口 (L213) | 14.2KB | 本節は、推論の口(§14.16)の local の実装が推論の部品と話す口である。アプリの側はこの口… |
-| [functional-design/base-s04.md](functional-design/base-s04.md) | (全体) | 16.2KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
+| [functional-design/base-s04.md](functional-design/base-s04.md) | (全体) | 16.8KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 4. 主要な処理の処理方式・シーケンス (L3) | 0.0KB |  |
 | | 　4.1. 方式の選択 (L5) | 2.0KB |  |
 | | 　4.2. ログイン (L19) | 1.7KB | sequenceDiagram |
 | | 　4.3. トークンの更新 (L62) | 1.9KB | sequenceDiagram |
-| | 　4.4. サイトを開く (L106) | 2.4KB | sequenceDiagram |
+| | 　4.4. サイトを開く (L106) | 2.9KB | sequenceDiagram |
 | | 　4.5. ノードの取得 (L155) | 4.3KB | !ノードの読み込みの流れ |
 | | 　4.6. LOD と保持 (L211) | 2.3KB | bundle-editor の LodSelector / NodeCache の方式を採る。IVI… |
 | | 　4.7. 古い結果の破棄 (L239) | 1.2KB | サイトの世代(取り回し番号)と、データセットの世代(表示を消すたびに進める番号)を要求に付け、取得か… |
@@ -754,12 +754,12 @@
 | | 　47.3. 描き方 (L77) | 1.4KB | 点の色: 全ノードで共有する値で「カラー / データセットの色」を選び、ノードごとにそのデータセット… |
 | | 　47.4. 表示クオリティの効き方 (L84) | 1.9KB | 詳細度: 段(ノード名の長さ − 1、根が 0)が詳細度を超えるノードを選ばない。今の上限 8 は既… |
 | | 　47.5. 試験の口 (L92) | 1.0KB | 口 H(cloudDisplay())に、点の色・データセットの色の数・不透明度・エッジの強調を掛け… |
-| [functional-design/crop-view.md](functional-design/crop-view.md) | (全体) | 14.4KB | クロップ中の 3D 表示の見え方を bundle-editor(以下 BE)の点群のクロップ(BE … |
+| [functional-design/crop-view.md](functional-design/crop-view.md) | (全体) | 14.5KB | クロップ中の 3D 表示の見え方を bundle-editor(以下 BE)の点群のクロップ(BE … |
 | | 45. クロップ中の視点と向きのボタン (L3) | 0.4KB |  |
 | | 　45.1. BE との対応 (L7) | 3.3KB | BE のコード(cloud-preset.ts・view-controller.ts の toggl… |
 | | 　45.2. クロップのオービット (L28) | 4.3KB | クロップとカメラの種類(一人称・オービット。§11.4)は独立に選ぶ(2026-11-06 ユーザー… |
 | | 　45.3. 向きのボタン (L41) | 2.7KB | ボタン | 仰角 | 名前(title・aria-label) | |
-| | 　45.4. 箱の外のロケーションマーカー (L58) | 1.4KB | クロップ中は、3D 表示のパノラマの印(§20.3.7・§20.5.11 で選んだもの)のうち箱にか… |
+| | 　45.4. 箱の外のロケーションマーカー (L58) | 1.5KB | クロップ中は、3D 表示のパノラマの印(§20.3.7・§20.5.11 で選んだもの)のうち箱にか… |
 | | 　45.5. UI イメージ (L65) | 1.0KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
 | | 　45.6. 対応関係 (L74) | 0.3KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　45.7. 箱の編集を切ったとき (L83) | 0.6KB | 箱の編集(§9.12)を切っている間も、カメラは選んでいる種類(オービットならクロップのオービット。… |
@@ -1411,7 +1411,7 @@
 | | 　6.2. 実装の前提 (L369) | 1.6KB | 置き場はリポジトリ直下の site-vantage/、構成は Electron + Angular … |
 | | 　6.3. 既知の制約 (L382) | 1.3KB | IVION が発行した refresh token を持たないセッション(Cognito の ID … |
 | | 　6.4. 本書で補った値 (L390) | 3.7KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
-| [test-functional.md](test-functional.md) | (全体) | 52.1KB | feature: site-vantage |
+| [test-functional.md](test-functional.md) | (全体) | 55.9KB | feature: site-vantage |
 | | 1. テストケース (L11) | 6.5KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
 | | 2. 前提環境 (L58) | 0.0KB |  |
 | | 　2.1. 起動(手順 L) (L60) | 2.1KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
@@ -1420,20 +1420,20 @@
 | | 　2.4. 実 IVION kke(接続先: kke) (L131) | 1.5KB | 実データでの読み取りの確認に使う。接続先・サイト・アカウントは docs/testing/test-… |
 | | 　2.5. mmview2 の比較(手順 M) (L139) | 0.8KB | 環境 dev-default の mmview2 に docs/testing/README.md … |
 | | 　2.6. 作業フォルダと後片付け (L145) | 0.4KB | 各ケースは temp/site-vantage-ft/<ケース ID/ を作り、user-data … |
-| | 　2.7. キャッシュとオフライン(FT-200〜FT-253) (L151) | 2.8KB | 口 C: メインの evaluate で __siteVantageTest.cacheStats(… |
-| | 　2.8. クロップの試験(FT-400〜FT-428) (L165) | 3.3KB | 見本は site-vantage/e2e/crop.spec.ts。 |
-| | 　2.9. メッシュ化の試験(FT-1100〜FT-1149) (L178) | 3.6KB | 見本は site-vantage/e2e/mesh.spec.ts。正常系の基本だけを置き、異常系・… |
-| | 　2.10. タイル化メッシュの試験(FT-1300〜FT-1349) (L195) | 1.3KB | 見本は site-vantage/e2e/mesh-tiled.spec.ts。偽 IVION のサ… |
-| | 　2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449) (L206) | 4.6KB | 部屋の点: site-vantage/inference で python -m tests.bim… |
-| | 　2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549) (L225) | 4.5KB | 見本は site-vantage/e2e/pano-map.spec.ts。 |
-| | 　2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649) (L238) | 2.0KB | 見本は site-vantage/e2e/dollhouse.spec.ts(偽)と site-va… |
-| | 　2.14. 右パネルの右ツールバーの試験(FT-1700〜FT-1749) (L249) | 1.3KB | 見本は site-vantage/e2e/right-toolbar.spec.ts。 |
-| | 　2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849) (L257) | 1.0KB | 見本は site-vantage/e2e/left-toolbar.spec.ts。 |
-| | 　2.16. POI の表示の木の試験(FT-2000〜FT-2019) (L265) | 0.8KB | 見本は site-vantage/e2e/poi-tree.spec.ts(FT-2003 は e2… |
-| | 　2.17. 左パネルの選択と開くの読み替え(2026-11-06) (L273) | 1.0KB | 見本は site-vantage/e2e/left-select.spec.ts(FT-3800〜F… |
-| | 　2.18. 言語とテーマの切り替えの読み替え(2026-11-06) (L280) | 0.9KB | 見本は site-vantage/e2e/top-bar.spec.ts(FT-4000〜FT-40… |
-| | 3. 方針 (L287) | 2.2KB | 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・user-data のファイルを判… |
-| | 4. 最新の実施状況 (L298) | 1.3KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
+| | 　2.7. キャッシュとオフライン(FT-200〜FT-253) (L151) | 3.5KB | 口 C: メインの evaluate で __siteVantageTest.cacheStats(… |
+| | 　2.8. クロップの試験(FT-400〜FT-428) (L166) | 5.2KB | 見本は site-vantage/e2e/crop.spec.ts。 |
+| | 　2.9. メッシュ化の試験(FT-1100〜FT-1149) (L181) | 3.6KB | 見本は site-vantage/e2e/mesh.spec.ts。正常系の基本だけを置き、異常系・… |
+| | 　2.10. タイル化メッシュの試験(FT-1300〜FT-1349) (L198) | 1.3KB | 見本は site-vantage/e2e/mesh-tiled.spec.ts。偽 IVION のサ… |
+| | 　2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449) (L209) | 4.6KB | 部屋の点: site-vantage/inference で python -m tests.bim… |
+| | 　2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549) (L228) | 4.5KB | 見本は site-vantage/e2e/pano-map.spec.ts。 |
+| | 　2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649) (L241) | 2.0KB | 見本は site-vantage/e2e/dollhouse.spec.ts(偽)と site-va… |
+| | 　2.14. 右パネルの右ツールバーの試験(FT-1700〜FT-1749) (L252) | 2.7KB | 見本は site-vantage/e2e/right-toolbar.spec.ts。 |
+| | 　2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849) (L261) | 1.0KB | 見本は site-vantage/e2e/left-toolbar.spec.ts。 |
+| | 　2.16. POI の表示の木の試験(FT-2000〜FT-2019) (L269) | 0.8KB | 見本は site-vantage/e2e/poi-tree.spec.ts(FT-2003 は e2… |
+| | 　2.17. 左パネルの選択と開くの読み替え(2026-11-06) (L277) | 1.0KB | 見本は site-vantage/e2e/left-select.spec.ts(FT-3800〜F… |
+| | 　2.18. 言語とテーマの切り替えの読み替え(2026-11-06) (L284) | 0.9KB | 見本は site-vantage/e2e/top-bar.spec.ts(FT-4000〜FT-40… |
+| | 3. 方針 (L291) | 2.2KB | 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・user-data のファイルを判… |
+| | 4. 最新の実施状況 (L302) | 1.3KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system.md](test-system.md) | (全体) | 31.4KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.7KB | ケースの正は test-system.yml と、その meta.parts のパーツ(このファイル… |
 | | 2. 前提環境 (L20) | 0.0KB |  |
@@ -1567,7 +1567,7 @@
 | [test-unit/left-toolbar.yml](test-unit/left-toolbar.yml) | 定義 | 13 | UT-3200 〜 UT-3223 |
 | [test-unit/main-guard.yml](test-unit/main-guard.yml) | 定義 | 45 | UT-170 〜 UT-377 |
 | [test-unit/main-ivion.yml](test-unit/main-ivion.yml) | 定義 | 43 | UT-1 〜 UT-W6 |
-| [test-unit/main-points.yml](test-unit/main-points.yml) | 定義 | 52 | UT-16 〜 UT-380 |
+| [test-unit/main-points.yml](test-unit/main-points.yml) | 定義 | 53 | UT-16 〜 UT-380 |
 | [test-unit/main-store.yml](test-unit/main-store.yml) | 定義 | 28 | UT-120 〜 UT-W44 |
 | [test-unit/map-crop.yml](test-unit/map-crop.yml) | 定義 | 12 | UT-860 〜 UT-869 |
 | [test-unit/map-fast.yml](test-unit/map-fast.yml) | 定義 | 9 | UT-4700 〜 UT-4708 |

@@ -41,9 +41,11 @@
 
 `signedBase(dataset)` の順序は次のとおり。
 
-1. キャッシュがあり `expires_at_millis` まで 60 秒以上あれば返す。
+1. キャッシュがあり、今が取り直しの時刻以前なら返す。取り直しの時刻は受け取った時刻(メインの時計)から、有効な長さ `L = expires_at_millis - 受け取った時刻` の `L - min(60 秒, L / 2)` 後とする(`L` が 0 以下なら使い回さず、次の呼び出しで発行し直す)。有効な長さが 2 分以上なら従来どおり期限の 60 秒前になる。
 2. `storage_prefix` ごとに実行中の発行があればそれを待つ(ガイドの「並列に要求しない」)。
 3. 発行し、相対なら `new URL(url, instance)` で解決し、`address-policy.ts` の検証を通してから置き、オリジンを `OriginAllowlist` へ足す。
+
+署名付き URL の発行は `signedBase` の 1 か所だけで行い、データセットを開く・ファイルの本文の GET・キャッシュの ETag の HEAD・HEAD を拒まれたときの Range 0-0 の GET・403 の後の取り直しは、どれもこれを通す(発行の口を別に持たない)。
 
 ファイルの URL は MM の `getSignedUrl` と同じく、`pathname` の末尾へ `{site}/{prefix}/{file}` を足してクエリを保つ。
 
