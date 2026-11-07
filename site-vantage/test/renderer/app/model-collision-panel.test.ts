@@ -70,3 +70,66 @@ describe('UT-6814 「干渉チェック」の中身の原文・辞書・置き�
     }
   });
 });
+
+/**
+ * origin/moha-devel-main の mmview2 `melco-collision/i18n/{ja,en}.json` と `melco-shared/i18n/{ja,en}.json`(melco.msg)の値の写し(移植元はこの作業ツリーに無いので値を持つ)。
+ * キーは melco のキー → SiteVantage の `model3d.collision` のキー。
+ */
+const MELCO: Record<'ja' | 'en', Record<string, [string, string]>> = {
+  ja: {
+    boxMode: ['boxMode', '簡易モード'],
+    meshMode: ['meshMode', '高精度モード'],
+    tooltipBoxMode: ['tooltipBoxMode', 'モデルの外接ボックスで判定します'],
+    tooltipMeshMode: ['tooltipMeshMode', 'モデルのメッシュ形状で判定します(初回のみデータを準備します)'],
+    surfaceMargin: ['surfaceMargin', '表面マージン(m)'],
+    tooltipSurfaceMargin: ['tooltipSurfaceMargin', '各点の周囲に設ける許容半径(球)。メッシュ表面がこの距離内にあれば干渉と判定します(0 のとき既定 0.005m)。'],
+    cluster: ['cluster', 'クラスター{{id}}'],
+    tooltipZoom: ['tooltipZoom', 'このクラスターにカメラを移動'],
+    verdictIncomplete: ['verdictIncomplete', '判定できた範囲では干渉なし'],
+    KAN_005: ['verdictHit', '干渉があり（{{N}} クラスター）'],
+    KAN_006: ['verdictNone', '干渉なし'],
+    KAN_028: ['verdictCapped', '（干渉点が多いため、表示は一部に限っています。全 {{total}} 点のうち {{shown}} 点）'],
+  },
+  en: {
+    boxMode: ['boxMode', 'Simple mode'],
+    meshMode: ['meshMode', 'High-precision mode'],
+    tooltipBoxMode: ['tooltipBoxMode', 'Check against the model bounding box'],
+    tooltipMeshMode: ['tooltipMeshMode', 'Check against the model mesh shape (data is prepared the first time only)'],
+    surfaceMargin: ['surfaceMargin', 'Surface margin (m)'],
+    tooltipSurfaceMargin: ['tooltipSurfaceMargin', 'Tolerance radius (sphere) around each point. A point interferes if the mesh surface is within this distance (0 uses the default 0.005 m).'],
+    cluster: ['cluster', 'Cluster {{id}}'],
+    tooltipZoom: ['tooltipZoom', 'Move the camera to this cluster'],
+    verdictIncomplete: ['verdictIncomplete', 'No interference within the range that could be checked'],
+    KAN_005: ['verdictHit', 'Interference found ({{N}} clusters)'],
+    KAN_006: ['verdictNone', 'No interference'],
+    KAN_028: ['verdictCapped', ' (there are many interference points, so only some are shown: {{shown}} of {{total}} points)'],
+  },
+};
+
+describe('UT-6829 方式の切り替え・表面マージン・判定の帯・クラスターの行の原文と辞書(melco-collision の写し)', () => {
+  it('a 原文: 先頭に方式の 2 つのボタン、高精度で表面マージンの名前、結果の後にクラスターの行と ⌖', () => {
+    const src = read('app/model3d/model-collision-panel.ts');
+    for (const id of ['model-collision-mode-box', 'model-collision-mode-mesh', 'model-collision-clusters', 'model-collision-cluster', 'model-collision-zoom']) expect(src, id).toContain(`data-testid="${id}"`);
+    const order = ['class="seg"', 'model-collision-mode-box', 'model-collision-mode-mesh', 'class="btn run-btn"', 'class="result"', 'class="note"', 'model-collision-clusters', 'model-collision-ground', 'model-collision-margin'];
+    let at = -1;
+    for (const s of order) {
+      const i = src.indexOf(s, at + 1);
+      expect(i, s).toBeGreaterThan(at);
+      at = i;
+    }
+    expect(src).toContain("cond.meshMode ? 'model3d.collision.surfaceMargin' : 'model3d.collision.bboxMargin'");
+    expect(src).toContain("cond.meshMode ? 'model3d.collision.tooltipSurfaceMargin' : 'model3d.collision.tooltipBboxMargin'");
+    expect(src).toContain('(mouseenter)="svc.hoverCluster(c.id)" (mouseleave)="svc.hoverCluster(null)"');
+    expect(src).toContain('(click)="svc.focusCluster(c.id)">⌖</button>');
+    expect(src).toContain('if (r.mesh) return verdictLine(');
+    // CSS は melco の .seg-btn.on・.kind-ok・.row の値
+    for (const css of ['.seg-btn.on { border-color: var(--accent-emphasis); color: var(--accent); background: color-mix(in srgb, var(--accent-emphasis) 12%, var(--app-bg)); }', '.result.kind-ok { color: #1a7f37; background: rgba(26, 127, 55, 0.12); }', 'max-height: 220px; overflow-y: auto;']) expect(src, css).toContain(css);
+  });
+  it('b 辞書は ja / en にそろい、melco の文言と同じ。高精度の失敗の理由を持つ', () => {
+    for (const lang of ['ja', 'en'] as const) {
+      const c = (JSON.parse(read(`i18n/${lang}.json`)) as { model3d: { collision: Record<string, unknown> } }).model3d.collision;
+      for (const [, [svKey, value]] of Object.entries(MELCO[lang])) expect(c[svKey], `${lang} ${svKey}`).toBe(value.replace(/\{\{(\w+)\}\}/g, '{$1}'));
+      expect(typeof pick(c, 'failedReason.mesh'), lang).toBe('string');
+    }
+  });
+});

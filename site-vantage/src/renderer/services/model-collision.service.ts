@@ -1,6 +1,7 @@
 // 3D モデルと点群の干渉チェックの状態と操作(詳細設計 §61.6、機能設計 §61.4・§61.9)。three を知らず、IPC も呼ばない。
 // 移植元は mmview2 `carryin-route/model-collision-session.service.ts`(設定 6 項目・「モデルを非表示」・自動実行・判定中の行)の振る舞い。
 // 条件はセッションの間だけ持ち、設定に保存しない。結果は選んでいるモデル 1 つのもので、変形・表示・選択・判定の条件・サイトが変わると捨てる。
+// 方式の切り替え(簡易 / 高精度)・クラスターの強調・クラスターへの視点の移動は origin/moha-devel-main の mmview2 `melco-collision/melco-collision-session.service.ts` の振る舞い(詳細設計 §61.12・§61.13)。
 import { computed, signal } from '@angular/core';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
 import {
@@ -15,13 +16,15 @@ import {
   type CollisionPreview,
   type JudgeBox,
 } from '../model-collision/collision-judge.ts';
+import { clusterFocusRadius, type CollisionCluster } from '../model-collision/collision-clusters.ts';
+import { meshJudgeBox, type MeshSurfacePort } from '../model-collision/collision-mesh-judge.ts';
 import type { CollisionOutcome, CollisionProgress, CollisionResult, CollisionRunInput } from '../model-collision/collision-run.ts';
 import type { FullResSource } from '../volume/full-res-reader.ts';
 import { type OperationMode, type SceneRow, transformOf } from './model3d-scene.service.ts';
 
 export type CollisionState = 'idle' | 'running' | 'done' | 'failed';
 export type CollisionBlocked = 'hidden' | 'loading' | 'noShape' | 'preparing' | null;
-export type CollisionFailureReason = 'hierarchy' | 'invalid';
+export type CollisionFailureReason = 'hierarchy' | 'invalid' | 'mesh';
 
 /** 自動実行の間引き(ms)。モデルや条件が変わってからこの時間が過ぎたら判定する。 */
 export const AUTO_RUN_DELAY_MS = 300;
@@ -42,6 +45,13 @@ export interface CollisionLayerPort {
   setCheckHidden(id: string | null): void;
   collisionPointCount(): number;
   collisionPointsShown(): boolean;
+  /** 重ねたクラスターの点を黄色で手前に描く(null で外す。詳細設計 §61.13)。 */
+  setCollisionHighlight(origin: Vec3 | null, positions: Float32Array | null, radius: number): void;
+}
+
+/** クラスターへ視点を移す口(3D 表示ができてから付く。SiteViewController.fitSphere が満たす)。 */
+export interface CollisionViewPort {
+  fitSphere(center: Vec3, radius: number): void;
 }
 
 export interface ModelCollisionDeps {
@@ -54,6 +64,8 @@ export interface ModelCollisionDeps {
   /** 表示しているデータセットの準備がすべて済んでいる。 */
   readonly ready: () => boolean;
   readonly run: (input: CollisionRunInput, signal: AbortSignal, progress: (p: CollisionProgress) => void) => Promise<CollisionOutcome>;
+  /** 高精度のメッシュの表面(尺度を当てた形。形の版と尺度で控える。三角形が無ければ null)。無ければ高精度は失敗にする。 */
+  readonly surface?: (id: string, scale: Vec3) => MeshSurfacePort | null;
 }
 
 /** 結果を捨てる署名(選択・表示・読み込み・確定した変形)。 */
@@ -79,6 +91,7 @@ export class ModelCollisionService {
   #signature = '';
   #autoTimer: ReturnType<typeof setTimeout> | null = null;
   #wasActive = false;
+  #view: CollisionViewPort | null = null;
 
   readonly conditions = signal<CollisionConditions>(DEFAULT_COLLISION_CONDITIONS);
   readonly state = signal<CollisionState>('idle');
@@ -94,6 +107,8 @@ export class ModelCollisionService {
   readonly pending = signal(false);
   /** 層が描いている干渉した点の数(見えていなければ 0)。 */
   readonly drawn = signal(0);
+  /** 重ねているクラスターの id(無ければ null)。 */
+  readonly hoveredCluster = signal<number | null>(null);
   /** 層の変化を数える(blocked の読み直し)。 */
   readonly #layerTick = signal(0);
 
@@ -143,9 +158,21 @@ export class ModelCollisionService {
     const layer = this.#deps.layer();
     if (row === null || layer === null) return;
     const local = layer.localBox(row.id);
-    const judge: JudgeBox | null = judgeBox(local === null ? null : toBox(local), poseOf(row), this.conditions());
+    const cond = this.conditions();
+    const pose = poseOf(row);
+    const judge: JudgeBox | null = (cond.meshMode ? meshJudgeBox : judgeBox)(local === null ? null : toBox(local), pose, cond);
     if (judge === null) return;
     this.discard();
+    // 高精度: メッシュの表面を用意する(形の版と尺度で控える。三角形が無ければ失敗。melco E-KAN-007 の止め方)。
+    const surface = cond.meshMode ? (this.#deps.surface?.(row.id, pose.scale) ?? null) : null;
+    if (cond.meshMode && surface === null) {
+      this.#signature = rowSignature(row);
+      this.targetId.set(row.id);
+      this.failure.set('mesh');
+      this.state.set('failed');
+      this.#applyPreview();
+      return;
+    }
     const generation = ++this.#generation;
     const abort = new AbortController();
     this.#abort = abort;
@@ -155,7 +182,7 @@ export class ModelCollisionService {
     this.progress.set({ stage: 'hierarchy', done: 0, total: 0, points: 0 });
     // 実行中はガイドを描かない(mmview2 §4.16.2)。
     layer.setCollisionPreview(null);
-    const outcome = await this.#deps.run({ sources: this.#deps.sources(), judge }, abort.signal, (p) => {
+    const outcome = await this.#deps.run({ sources: this.#deps.sources(), judge, surface }, abort.signal, (p) => {
       if (generation === this.#generation) this.progress.set(p);
     });
     if (generation !== this.#generation) return;
@@ -172,6 +199,38 @@ export class ModelCollisionService {
       this.state.set('failed');
     }
     this.#applyPreview();
+  }
+
+  /** クラスターへ視点を移す口を付ける・外す(viewport が 3D 表示の開始と終了で呼ぶ)。 */
+  attachView(view: CollisionViewPort | null): void {
+    this.#view = view;
+  }
+
+  /** クラスターの行に重ねた・外した(重ねたクラスターの点を黄色で強調する。球半径の 1.5 倍。melco `hoverCluster`)。 */
+  hoverCluster(id: number | null): void {
+    const result = this.result();
+    const cluster = id === null || result === null ? undefined : result.clusters.find((c) => c.id === id);
+    this.hoveredCluster.set(cluster === undefined ? null : cluster.id);
+    this.#deps.layer()?.setCollisionHighlight(cluster === undefined ? null : result!.origin, cluster === undefined ? null : cluster.points, this.conditions().sphereRadius * 1.5);
+  }
+
+  /** クラスターへ視点を移す(⌖。今の向きのまま重心が画面の中央に来て、モデルの大きさから決めた距離へ寄る。melco `zoomToCluster` の点群の表示の形)。 */
+  focusCluster(id: number): boolean {
+    const result = this.result();
+    const cluster: CollisionCluster | undefined = result?.clusters.find((c) => c.id === id);
+    if (result == null || cluster === undefined || this.#view === null) return false;
+    const center: Vec3 = [result.origin[0] + cluster.centroid[0], result.origin[1] + cluster.centroid[1], result.origin[2] + cluster.centroid[2]];
+    this.#view.fitSphere(center, clusterFocusRadius(this.#modelRadius()));
+    return true;
+  }
+
+  /** 選んでいるモデルの外接球の半径(尺度を当てた局所の箱の対角の半分。読めなければ null)。 */
+  #modelRadius(): number | null {
+    const row = this.#deps.selected();
+    const local = row === null ? null : (this.#deps.layer()?.localBox(row.id) ?? null);
+    if (row === null || local === null) return null;
+    const s = poseOf(row).scale;
+    return Math.hypot((local.max.x - local.min.x) * s[0], (local.max.y - local.min.y) * s[1], (local.max.z - local.min.z) * s[2]) / 2;
   }
 
   /** 判定中なら中止して判定していない状態へ。 */
@@ -201,6 +260,13 @@ export class ModelCollisionService {
     const v = parseBoxMargin(raw);
     if (v === null || v === this.conditions().boxMargin) return;
     this.conditions.set({ ...this.conditions(), boxMargin: v });
+    this.#conditionChanged();
+  }
+
+  /** 方式(簡易 / 高精度。melco KS-P01)。判定に効くので結果を捨てる。 */
+  setMeshMode(on: boolean): void {
+    if (on === this.conditions().meshMode) return;
+    this.conditions.set({ ...this.conditions(), meshMode: on });
     this.#conditionChanged();
   }
 
@@ -284,6 +350,10 @@ export class ModelCollisionService {
     this.state.set('idle');
     this.#signature = '';
     if (had) this.#deps.layer()?.setCollisionPoints(null, null);
+    if (this.hoveredCluster() !== null) {
+      this.hoveredCluster.set(null);
+      this.#deps.layer()?.setCollisionHighlight(null, null, this.conditions().sphereRadius * 1.5);
+    }
     this.drawn.set(0);
   }
 
@@ -330,7 +400,9 @@ export class ModelCollisionService {
       return;
     }
     const local = layer.localBox(row.id);
-    layer.setCollisionPreview(previewBoxes(local === null ? null : toBox(local), poseOf(row), this.conditions()));
+    // 高精度ではマージンは表面からの距離なので、マージンの箱は描かない(melco `applyPreview` の bboxMarginMeters 0)。
+    const cond = this.conditions();
+    layer.setCollisionPreview(previewBoxes(local === null ? null : toBox(local), poseOf(row), cond.meshMode ? { ...cond, boxMargin: 0 } : cond));
   }
 
   /** 結果を層へ写す。 */

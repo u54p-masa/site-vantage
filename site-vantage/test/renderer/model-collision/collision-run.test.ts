@@ -4,7 +4,8 @@ import type { AffineMatrix12 } from '../../../src/shared/bridge-api.ts';
 import { err, ok } from '../../../src/shared/result.ts';
 import type { HierarchyChunk, HierarchyNode } from '../../../src/shared/potree-hierarchy.ts';
 import { DEFAULT_COLLISION_CONDITIONS, judgeBox } from '../../../src/renderer/model-collision/collision-judge.ts';
-import { runCollision, type CollisionProgress, type CollisionRunDeps } from '../../../src/renderer/model-collision/collision-run.ts';
+import { MESH_CHUNK_POINTS, MESH_YIELD_MS, runCollision, type CollisionProgress, type CollisionRunDeps } from '../../../src/renderer/model-collision/collision-run.ts';
+import { meshJudgeBox } from '../../../src/renderer/model-collision/collision-mesh-judge.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 import type { FullResSource } from '../../../src/renderer/volume/full-res-reader.ts';
 
@@ -74,6 +75,36 @@ describe('UT-6807 読めないノードを数えて続け、階層の失敗・�
   it('e 取り消し', async () => {
     const ac = new AbortController();
     const out = await runCollision({ sources: [source()], judge }, deps({ readNodeBytes: async () => (ac.abort(), err('aborted')) }), ac.signal, () => undefined);
+    expect(out).toEqual({ ok: false, reason: 'aborted' });
+  });
+});
+
+describe('UT-6827 高精度の実行は表面の口で判定し、2 cm の升目で間引き、区切って譲り、クラスターを返す', () => {
+  const mesh = meshJudgeBox({ min: [-1, -1, -1], max: [1, 1, 1] }, { position: [2, 2, 2], quaternion: [0, 0, 0, 1], scale: [1, 1, 1] }, { ...DEFAULT_COLLISION_CONDITIONS, meshMode: true })!;
+  // J の x が 0.4 より大きい点だけ表面に近いとする偽の口
+  const surface = { near: (x: number) => x > 0.4 };
+  it('a 2 つのノードの同じ位置の当たりは数えて 1 点だけ描き、mesh と clusters を返す', async () => {
+    const out = await runCollision({ sources: [source()], judge: mesh, surface }, deps(), new AbortController().signal, () => undefined);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.result).toMatchObject({ hits: 2, nodes: 2, points: 8, mesh: true, sampled: false, origin: [2, 2, 2] });
+    expect([...out.result.shown]).toEqual([0.5, 0, 0]);
+    expect(out.result.clusters.map((c) => [c.id, c.count])).toEqual([[1, 1]]);
+    // 簡易の結果もクラスターを持ち(0 と 0.5 は 2 升目離れるので 2 つ)、mesh は偽
+    const box = await runCollision({ sources: [source()], judge }, deps(), new AbortController().signal, () => undefined);
+    expect(box.ok && box.result.mesh).toBe(false);
+    expect(box.ok && box.result.clusters.length).toBe(2);
+  });
+  it('b 区切りごとに 12 ms を超えたら譲り、譲る間に取り消されたら aborted', async () => {
+    let t = 0;
+    let sleeps = 0;
+    const now = (): number => (t += 20);
+    await runCollision({ sources: [source()], judge: mesh, surface }, deps({ now, sleep: async () => void sleeps++ }), new AbortController().signal, () => undefined);
+    expect(sleeps).toBeGreaterThanOrEqual(2);
+    expect(MESH_CHUNK_POINTS).toBe(16_384);
+    expect(MESH_YIELD_MS).toBe(12);
+    const ac = new AbortController();
+    const out = await runCollision({ sources: [source()], judge: mesh, surface }, deps({ now, sleep: async () => ac.abort() }), ac.signal, () => undefined);
     expect(out).toEqual({ ok: false, reason: 'aborted' });
   });
 });

@@ -1,7 +1,9 @@
 // 操作モード「干渉チェック」の中身(機能設計 §61.4、詳細設計 §61.8)。mmview2 `carryin-route/model-collision-panel.ts` のテンプレートと CSS の写し。
 // 状態はすべて ModelCollisionService が持ち、この部品は描くだけ。数値の欄の文字は、読んだ値がサービスの値と違うときだけ書く(mmview2 syncFieldText)。
 // ツールチップは mmview2 の libTooltip の文言を title に出す(SiteVantage は吹き出しを持たない)。
+// 方式の切り替え(簡易 / 高精度)・高精度の判定の帯・クラスターの行は origin/moha-devel-main の mmview2 `melco-collision/melco-collision-panel.ts` の KS-S01 P01・KS-S03 の写し(詳細設計 §61.8・§61.13)。
 import { ChangeDetectionStrategy, Component, ElementRef, type Signal, computed, effect, inject, viewChild } from '@angular/core';
+import { verdictKind, verdictLine } from '../../model-collision/collision-clusters.ts';
 import { SPHERE_RADIUS_RANGE } from '../../model-collision/collision-judge.ts';
 import { I18nService } from '../../services/i18n.service.ts';
 import { ModelCollisionService } from '../../services/model-collision.service.ts';
@@ -15,7 +17,11 @@ const n = (v: number): string => v.toLocaleString('en-US');
   imports: [Model3dIcon],
   template: `
     @let cond = svc.conditions();
-    <div class="op-block collision-block" data-testid="model-collision" [attr.data-state]="svc.state()">
+    <div class="op-block collision-block" data-testid="model-collision" [attr.data-state]="svc.state()" [attr.data-mode]="cond.meshMode ? 'mesh' : 'box'">
+      <div class="seg">
+        <button type="button" class="seg-btn" data-testid="model-collision-mode-box" [class.on]="!cond.meshMode" [attr.aria-pressed]="!cond.meshMode" [title]="i18n.t('model3d.collision.tooltipBoxMode')" (click)="svc.setMeshMode(false)">{{ i18n.t('model3d.collision.boxMode') }}</button>
+        <button type="button" class="seg-btn" data-testid="model-collision-mode-mesh" [class.on]="cond.meshMode" [attr.aria-pressed]="cond.meshMode" [title]="i18n.t('model3d.collision.tooltipMeshMode')" (click)="svc.setMeshMode(true)">{{ i18n.t('model3d.collision.meshMode') }}</button>
+      </div>
       <div class="btn-row">
         <button type="button" class="btn run-btn" data-testid="model-collision-run" [attr.aria-disabled]="svc.running() || svc.blocked() !== null || null" [title]="runTitle()" (click)="run()">
           @if (svc.running()) {
@@ -29,12 +35,24 @@ const n = (v: number): string => v.toLocaleString('en-US');
       </div>
 
       @if (resultMessage(); as message) {
-        <p class="result" data-testid="model-collision-result" [class.hit]="hasCollision()" [attr.data-hits]="svc.result()?.hits ?? null" [attr.data-drawn]="svc.drawn()">{{ message }}</p>
+        <p class="result" data-testid="model-collision-result" [class.hit]="hasCollision()" [class.kind-ok]="meshVerdict() === 'ok'" [class.kind-incomplete]="meshVerdict() === 'incomplete'" [attr.data-verdict]="verdict()" [attr.data-hits]="svc.result()?.hits ?? null" [attr.data-drawn]="svc.drawn()">{{ message }}</p>
       }
       @if (noteLine(); as note) {
         <p class="note" data-testid="model-collision-note">{{ note }}</p>
       } @else if (svc.pending()) {
         <p class="pending" data-testid="model-collision-pending">{{ i18n.t('model3d.collision.pending') }}</p>
+      }
+      @if (svc.result()?.clusters; as clusters) {
+        @if (clusters.length > 0) {
+          <ul class="list" data-testid="model-collision-clusters">
+            @for (c of clusters; track c.id) {
+              <li class="row" data-testid="model-collision-cluster" [class.on]="svc.hoveredCluster() === c.id" [attr.data-count]="c.count" (mouseenter)="svc.hoverCluster(c.id)" (mouseleave)="svc.hoverCluster(null)">
+                <span class="row-name">{{ i18n.t('model3d.collision.cluster', { id: pad(c.id) }) }}</span>
+                <button type="button" class="icon-btn" data-testid="model-collision-zoom" [title]="i18n.t('model3d.collision.tooltipZoom')" [attr.aria-label]="i18n.t('model3d.collision.tooltipZoom')" (click)="svc.focusCluster(c.id)">⌖</button>
+              </li>
+            }
+          </ul>
+        }
       }
 
       <label class="num-field" [title]="i18n.t('model3d.collision.tooltipGroundMargin')">
@@ -45,8 +63,8 @@ const n = (v: number): string => v.toLocaleString('en-US');
         <span>{{ i18n.t('model3d.collision.sphereRadius') }}</span>
         <input #sphereRadiusField type="number" [step]="radiusRange.step" [min]="radiusRange.min" [max]="radiusRange.max" data-testid="model-collision-radius" (input)="svc.setSphereRadius($any($event.target).value)" />
       </label>
-      <label class="num-field" [title]="i18n.t('model3d.collision.tooltipBboxMargin')">
-        <span>{{ i18n.t('model3d.collision.bboxMargin') }}</span>
+      <label class="num-field" [title]="i18n.t(cond.meshMode ? 'model3d.collision.tooltipSurfaceMargin' : 'model3d.collision.tooltipBboxMargin')">
+        <span>{{ i18n.t(cond.meshMode ? 'model3d.collision.surfaceMargin' : 'model3d.collision.bboxMargin') }}</span>
         <input #bboxMarginField type="number" step="0.01" data-testid="model-collision-margin" (input)="svc.setBoxMargin($any($event.target).value)" />
       </label>
 
@@ -85,6 +103,21 @@ const n = (v: number): string => v.toLocaleString('en-US');
     .result { margin: 0; padding: 3px 6px; border-radius: 3px; background: var(--hover-bg); }
     .result.hit { color: #d1242f; background: rgba(209, 36, 47, 0.12); }
     .result.interim { color: var(--muted); }
+    /* 高精度の判定の帯(melco の kind-ok は緑、kind-incomplete は赤) */
+    .result.kind-ok { color: #1a7f37; background: rgba(26, 127, 55, 0.12); }
+    .result.kind-incomplete { color: #d1242f; background: rgba(209, 36, 47, 0.12); }
+    /* 方式の切り替え(melco の .seg・.seg-btn) */
+    .seg { display: flex; gap: 2px; }
+    .seg-btn { flex: 1; padding: 3px 4px; font-size: 13px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
+    .seg-btn.on { border-color: var(--accent-emphasis); color: var(--accent); background: color-mix(in srgb, var(--accent-emphasis) 12%, var(--app-bg)); }
+    .seg-btn:focus-visible, .icon-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+    /* クラスターの行(melco の .list・.row・.icon-btn。重ねた行は .on) */
+    .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }
+    .row { display: flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 3px; background: var(--app-bg); color: var(--app-fg); }
+    .row:hover, .row.on { background: var(--hover-bg); }
+    .row-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+    .icon-btn { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; padding: 0; color: var(--app-fg); background: none; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
+    .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
     .num-field { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .num-field input { width: 68px; box-sizing: border-box; padding: 2px 4px; font-size: 13px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--border); border-radius: 3px; }
     .check { display: flex; align-items: center; gap: 5px; cursor: pointer; }
@@ -102,6 +135,15 @@ export class ModelCollisionPanel {
   /** 「干渉あり」の見た目(赤字・薄赤背景)。 */
   protected readonly hasCollision = computed(() => (this.svc.result()?.hits ?? 0) > 0);
 
+  /** 判定の帯の種類(結果があるときだけ。高精度の帯の色に使う。簡易の見た目は hit だけで決める)。 */
+  protected readonly verdict = computed(() => {
+    const r = this.svc.result();
+    return r === null ? null : verdictKind(r.clusters.length, r.unreadable);
+  });
+
+  /** 高精度の結果のときだけの判定の帯の種類(帯の色)。 */
+  protected readonly meshVerdict = computed(() => (this.svc.result()?.mesh ? this.verdict() : null));
+
   /** 結果メッセージ(mmview2 `resultMessage`: 干渉あり({count}点)/ 干渉はありませんでした。/ 失敗: 理由)。 */
   protected readonly resultMessage = computed(() => {
     this.i18n.language();
@@ -109,6 +151,8 @@ export class ModelCollisionPanel {
     if (failure !== null) return this.i18n.t('model3d.collision.failed', { error: this.i18n.t(`model3d.collision.failedReason.${failure}`) });
     const r = this.svc.result();
     if (r === null) return null;
+    // 高精度は melco の判定の帯(干渉があり(N クラスター)/ 判定できた範囲では干渉なし / 干渉なし)。
+    if (r.mesh) return verdictLine(r, (key, params) => this.i18n.t(key, params), n);
     return r.hits > 0 ? this.i18n.t('model3d.collision.hit', { count: n(r.hits) }) : this.i18n.t('model3d.collision.clearResult');
   });
 
@@ -139,6 +183,11 @@ export class ModelCollisionPanel {
     syncFieldText(this.groundMarginField, computed(() => this.svc.conditions().groundMargin));
     syncFieldText(this.sphereRadiusField, computed(() => this.svc.conditions().sphereRadius));
     syncFieldText(this.bboxMarginField, computed(() => this.svc.conditions().boxMargin));
+  }
+
+  /** クラスターの番号の 2 桁(melco `pad`)。 */
+  protected pad(id: number): string {
+    return id < 10 ? `0${id}` : String(id);
   }
 
   protected run(): void {

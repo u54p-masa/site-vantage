@@ -71,6 +71,7 @@ import type { PickHit } from '../view/pick.ts';
 import { fitPlaneAt } from '../view/model3d/plane-fit.ts';
 import type { DropHint } from '../physics/surface-normal.ts';
 import { ModelPhysicsService } from '../services/model-physics.service.ts';
+import { ModelCollisionService } from '../services/model-collision.service.ts';
 import { clampPointSize } from '../view/point-size.ts';
 import { SiteViewController, type PoiPointerEvent } from '../view/site-view-controller.ts';
 import { ViewEngine } from '../view/view-engine.ts';
@@ -641,6 +642,8 @@ export class Viewport implements OnDestroy {
   readonly #scene = inject(Model3dSceneService);
   /** 3D モデルの簡易物理(詳細設計 §65.15)。 */
   readonly #physics = inject(ModelPhysicsService, { optional: true });
+  /** 干渉チェック(クラスターへ視点を移す口を付ける。詳細設計 §61.13)。 */
+  readonly #collision = inject(ModelCollisionService, { optional: true });
   readonly #busy = inject(Model3dBusyService);
   readonly #storage = inject(Model3dStorageService);
   readonly #library = inject(LibraryCatalogService);
@@ -1619,6 +1622,7 @@ export class Viewport implements OnDestroy {
     const layer = new Model3dLayer(engine);
     this.#modelLayer = layer;
     this.#adapter.attach(layer);
+    this.#collision?.attachView({ fitSphere: (center, radius) => controller.fitSphere(center, radius) });
     const settings = (): ReturnType<SettingsService['settings']>['model3d'] => this.#settings.settings().model3d;
     // 部材の重ね(詳細設計 §18.5.5・§18.5.6)。選択はモデルと部材で 1 つにし、ギズモは Model3dController のものを使う。
     const bim = this.#bim;
@@ -1890,6 +1894,7 @@ export class Viewport implements OnDestroy {
     for (const off of this.#off.splice(0)) off();
     this.#model3d?.dispose();
     this.#adapter.attach(null);
+    this.#collision?.attachView(null);
     this.#modelLayer?.dispose();
     this.controller()?.dispose();
     this.#overlay?.dispose();

@@ -2,6 +2,7 @@
 import { signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CollisionPreview } from '../../../src/renderer/model-collision/collision-judge.ts';
+import type { MeshJudgeBox, MeshSurfacePort } from '../../../src/renderer/model-collision/collision-mesh-judge.ts';
 import type { CollisionOutcome, CollisionResult, CollisionRunInput } from '../../../src/renderer/model-collision/collision-run.ts';
 import { AUTO_RUN_DELAY_MS, ModelCollisionService, type CollisionLayerPort } from '../../../src/renderer/services/model-collision.service.ts';
 import type { OperationMode, SceneRow } from '../../../src/renderer/services/model3d-scene.service.ts';
@@ -20,9 +21,13 @@ function makeRow(over: Partial<SceneRow> = {}, pos = { x: 5, y: 6, z: 7 }): Scen
   } as unknown as SceneRow;
 }
 
-const RESULT: CollisionResult = { hits: 3, shown: new Float32Array(9), origin: [5, 6, 7], sampled: false, size: [1, 1, 1], nodes: 1, points: 10, unreadable: 0, elapsedMs: 5 };
+const CLUSTERS = [
+  { id: 1, centroid: [1, 0, 0] as [number, number, number], count: 2, points: new Float32Array([1, 0, 0, 1, 0, 0]) },
+  { id: 2, centroid: [0, 0, 3] as [number, number, number], count: 1, points: new Float32Array([0, 0, 3]) },
+];
+const RESULT: CollisionResult = { hits: 3, shown: new Float32Array(9), origin: [5, 6, 7], sampled: false, mesh: false, clusters: CLUSTERS, size: [1, 1, 1], nodes: 1, points: 10, unreadable: 0, elapsedMs: 5 };
 
-function harness(opts: { box?: boolean; ready?: boolean; mode?: OperationMode; outcome?: () => Promise<CollisionOutcome> } = {}) {
+function harness(opts: { box?: boolean; ready?: boolean; mode?: OperationMode; outcome?: () => Promise<CollisionOutcome>; surface?: (id: string, scale: readonly [number, number, number]) => MeshSurfacePort | null } = {}) {
   const selected = signal<SceneRow | null>(makeRow());
   const mode = signal<OperationMode>(opts.mode ?? 'collision');
   const calls: string[] = [];
@@ -45,6 +50,7 @@ function harness(opts: { box?: boolean; ready?: boolean; mode?: OperationMode; o
     setCheckHidden: (id) => void calls.push(`hidden:${id}`),
     collisionPointCount: () => count,
     collisionPointsShown: () => count > 0,
+    setCollisionHighlight: (o, p, r) => void calls.push(`highlight:${o === null || p === null ? 'null' : `${o.join(',')}|${p.length / 3}|${r}`}`),
   };
   const svc = new ModelCollisionService({
     selected: () => selected(),
@@ -52,6 +58,7 @@ function harness(opts: { box?: boolean; ready?: boolean; mode?: OperationMode; o
     layer: () => layer,
     sources: () => [],
     ready: () => opts.ready ?? true,
+    ...(opts.surface === undefined ? {} : { surface: opts.surface }),
     run: (input, sg) => {
       inputs.push(input);
       signals.push(sg);
@@ -271,5 +278,87 @@ describe('UT-6815 自動実行とマージンプレビュー', () => {
     expect(h.preview()).not.toBeNull();
     h.svc.setPreviewEnabled(false);
     expect(h.preview()).toBeNull();
+  });
+});
+
+describe('UT-6824 方式の切り替え(簡易 / 高精度)と高精度の実行', () => {
+  const surface: MeshSurfacePort = { near: () => true };
+  it('a 既定は簡易で、高精度へ替えると結果を捨て、実行は MeshJudgeBox と表面を渡し、尺度は行の尺度', async () => {
+    const scales: (readonly [number, number, number])[] = [];
+    const h = harness({ surface: (_id, s) => (scales.push(s), surface) });
+    expect(h.svc.conditions().meshMode).toBe(false);
+    await h.svc.run();
+    expect(h.inputs[0]!.surface).toBeNull();
+    expect((h.inputs[0]!.judge as Partial<MeshJudgeBox>).kind).toBeUndefined();
+    expect(h.svc.result()).toBe(RESULT);
+    h.svc.setMeshMode(true);
+    expect(h.svc.result()).toBeNull();
+    expect(h.svc.conditions().meshMode).toBe(true);
+    h.svc.setBoxMargin('0.02');
+    await h.svc.run();
+    const judge = h.inputs[1]!.judge as MeshJudgeBox;
+    expect(judge.kind).toBe('mesh');
+    expect(judge.threshold).toBeCloseTo(0.02);
+    expect(judge.box.max[0]).toBeCloseTo(0.52);
+    expect(h.inputs[1]!.surface).toBe(surface);
+    expect(scales).toEqual([[1, 1, 1]]);
+    // 同じ値は何もしない
+    const before = h.svc.result();
+    h.svc.setMeshMode(true);
+    expect(h.svc.result()).toBe(before);
+  });
+  it('b 表面が無い(口が無い・三角形が無い)と失敗 mesh にして実行を呼ばない', async () => {
+    const h = harness({ surface: () => null });
+    h.svc.setMeshMode(true);
+    await h.svc.run();
+    expect(h.inputs).toHaveLength(0);
+    expect(h.svc.state()).toBe('failed');
+    expect(h.svc.failure()).toBe('mesh');
+    const g = harness();
+    g.svc.setMeshMode(true);
+    await g.svc.run();
+    expect(g.svc.failure()).toBe('mesh');
+  });
+  it('c 高精度のマージンプレビューはマージンの箱を描かず、接地面のガイドだけを描く', () => {
+    const h = harness({ surface: () => surface });
+    h.svc.setBoxMargin('0.1');
+    h.svc.setPreviewEnabled(true);
+    expect(h.preview()!.after).not.toBeNull();
+    h.svc.setMeshMode(true);
+    expect(h.preview()!.before).toBeNull();
+    expect(h.preview()!.after).toBeNull();
+    expect(h.preview()!.ground!.z).toBeCloseTo(-0.45);
+  });
+});
+
+describe('UT-6825 クラスターの強調と視点の移動', () => {
+  it('a 重ねたクラスターの点を origin と球半径の 1.5 倍で層へ渡し、外すと消し、結果を捨てると消す', async () => {
+    const h = harness();
+    await h.svc.run();
+    h.calls.length = 0;
+    h.svc.hoverCluster(1);
+    expect(h.svc.hoveredCluster()).toBe(1);
+    expect(h.calls).toEqual(['highlight:5,6,7|2|0.03']);
+    h.svc.hoverCluster(9);
+    expect(h.svc.hoveredCluster()).toBeNull();
+    h.svc.hoverCluster(2);
+    h.calls.length = 0;
+    h.svc.clear();
+    expect(h.svc.hoveredCluster()).toBeNull();
+    expect(h.calls).toContain('highlight:null');
+  });
+  it('b ⌖ は重心のサイト座標へ、モデルの大きさから決めた半径で fitSphere を呼ぶ。口が無い・結果が無いなら偽', async () => {
+    const h = harness();
+    const fits: [number[], number][] = [];
+    expect(h.svc.focusCluster(1)).toBe(false);
+    await h.svc.run();
+    expect(h.svc.focusCluster(1)).toBe(false);
+    h.svc.attachView({ fitSphere: (c, r) => void fits.push([[...c], r]) });
+    expect(h.svc.focusCluster(2)).toBe(true);
+    expect(h.svc.focusCluster(7)).toBe(false);
+    // 箱 [−0.5, 0.5]³ の外接球の半径 √3/2 → 見る距離 2.5 m → 半径 1.25
+    expect(fits).toEqual([[[5, 6, 10], 1.25]]);
+    h.svc.attachView(null);
+    expect(h.svc.focusCluster(1)).toBe(false);
   });
 });

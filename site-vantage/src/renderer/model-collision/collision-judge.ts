@@ -5,13 +5,15 @@ import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
 import type { NodeFilter } from '../volume/full-res-reader.ts';
 
-/** 判定の条件(mmview2 の設定 6 項目 `ModelCollisionSettings` の写し。セッションの間だけ持つ)。 */
+/** 判定の条件(mmview2 の設定 6 項目 `ModelCollisionSettings` の写しと、melco-collision の KS-P01 の方式。セッションの間だけ持つ)。 */
 export interface CollisionConditions {
+  /** 方式(melco-collision の KS-P01 `meshMode`): false = 簡易(外接ボックス)、true = 高精度(メッシュ形状)。 */
+  readonly meshMode: boolean;
   /** 接地面マージン(m、0 以上)。底面からこの高さ以内の点を数えない。 */
   readonly groundMargin: number;
   /** 球半径(m、0 より大きい)。干渉した点を描く大きさ(判定には効かない)。 */
   readonly sphereRadius: number;
-  /** BBox マージン(m、有限。負で縮める)。 */
+  /** BBox マージン(m、有限。負で縮める)。高精度では表面マージン(0 以下なら 0.005 m。詳細設計 §61.12)。 */
   readonly boxMargin: number;
   /** 底面をマージンから除外。 */
   readonly excludeBottom: boolean;
@@ -21,8 +23,8 @@ export interface CollisionConditions {
   readonly flashing: boolean;
 }
 
-/** 既定の条件(mmview2 `DEFAULT_MODEL_COLLISION_SETTINGS`: groundMargin 0.05・sphereRadius 0.02・bboxMargin 0・excludeBottom false・previewEnabled false・flashing true)。 */
-export const DEFAULT_COLLISION_CONDITIONS: CollisionConditions = Object.freeze({ groundMargin: 0.05, sphereRadius: 0.02, boxMargin: 0, excludeBottom: false, previewEnabled: false, flashing: true });
+/** 既定の条件(mmview2 `DEFAULT_MODEL_COLLISION_SETTINGS`: groundMargin 0.05・sphereRadius 0.02・bboxMargin 0・excludeBottom false・previewEnabled false・flashing true。方式は melco-collision の既定の簡易)。 */
+export const DEFAULT_COLLISION_CONDITIONS: CollisionConditions = Object.freeze({ meshMode: false, groundMargin: 0.05, sphereRadius: 0.02, boxMargin: 0, excludeBottom: false, previewEnabled: false, flashing: true });
 
 /** 球半径の欄の範囲(mmview2 の input の min・max・step)。 */
 export const SPHERE_RADIUS_RANGE = Object.freeze({ min: 0.005, max: 0.1, step: 0.005 });

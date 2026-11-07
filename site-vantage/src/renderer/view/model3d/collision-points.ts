@@ -23,3 +23,20 @@ export function createCollisionPoints(origin: Vec3, positions: Float32Array, rad
   points.raycast = () => undefined;
   return points;
 }
+
+export const COLLISION_HIGHLIGHT_NAME = 'sv-model3d-collision-highlight';
+/** 重ねたクラスターの強調の色(melco `hoverCluster` の 0xfacc15)。 */
+export const COLLISION_HIGHLIGHT_COLOR = 0xfacc15;
+/** 干渉した点の組より後に描く。 */
+export const COLLISION_HIGHLIGHT_RENDER_ORDER = COLLISION_RENDER_ORDER + 1;
+
+/** 重ねたクラスターの点の組(黄・不透明度 0.95・深度の判定なし。大きさは radius の直径。詳細設計 §61.13)。 */
+export function createCollisionHighlight(origin: Vec3, positions: Float32Array, radius: number): Points {
+  const points = createCollisionPoints(origin, positions, radius);
+  const material = points.material as PointsMaterial;
+  material.color.setHex(COLLISION_HIGHLIGHT_COLOR);
+  material.opacity = 0.95;
+  points.name = COLLISION_HIGHLIGHT_NAME;
+  points.renderOrder = COLLISION_HIGHLIGHT_RENDER_ORDER;
+  return points;
+}

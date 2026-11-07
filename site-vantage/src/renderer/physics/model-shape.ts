@@ -1,7 +1,7 @@
 // モデルの形(詳細設計 §65.6)。three-mesh-bvh の MeshBVH を 1 本作り、姿勢つきの問い合わせの口 ShapePort を実装する。physics/ で three を知るのはこのファイルだけ。
 // 形は外側の局所(補正の後)の頂点に外側の尺度までを当てた座標(位置と姿勢は外す)。問い合わせは点やレイを形の座標へ逆に移して BVH に問い、結果を I へ戻す。
 import { Box3 as ThreeBox3, BufferAttribute, BufferGeometry, DoubleSide, Matrix4, Quaternion, Ray, Vector3, type InterleavedBufferAttribute } from 'three';
-import { MeshBVH } from 'three-mesh-bvh';
+import { MeshBVH, type HitPointInfo } from 'three-mesh-bvh';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
 import type { RootLocalMesh } from '../view/model3d/model3d-layer.ts';
 import type { ShapePort, ShapePose } from './contact.ts';
@@ -27,6 +27,18 @@ export class ModelShape implements ShapePort {
     geometry.computeBoundingBox();
     this.localBox = geometry.boundingBox!.clone();
     this.triangles = geometry.attributes['position']!.count / 3;
+  }
+
+  readonly #nearPoint = new Vector3();
+  readonly #nearHit: HitPointInfo = { point: new Vector3(), distance: 0, faceIndex: 0 };
+
+  /**
+   * 形の座標の点から表面までの距離が threshold 以内か(干渉チェックの高精度の口 MeshSurfacePort。詳細設計 §61.12)。
+   * 形の座標は干渉チェックの J(外側の局所 × 尺度)と同じなので、姿勢を当てずに問う。許容距離より近い面が見つかった時点で打ち切る(melco と同じ閾値の渡し方)。
+   */
+  near(x: number, y: number, z: number, threshold: number): boolean {
+    const hit = this.bvh.closestPointToPoint(this.#nearPoint.set(x, y, z), this.#nearHit, threshold, threshold);
+    return hit !== null && hit.distance <= threshold;
   }
 
   #toLocal(pose: ShapePose, p: Vec3): Vector3 {

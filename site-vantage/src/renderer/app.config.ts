@@ -32,7 +32,7 @@ import { runCollision } from './model-collision/collision-run.ts';
 import { ModelPhysicsService } from './services/model-physics.service.ts';
 import { runPhysicsIndex } from './physics/index-run.ts';
 import { PhysicsIndexCache } from './physics/index-cache.ts';
-import { buildModelShape } from './physics/model-shape.ts';
+import { ShapeCache, buildModelShape, type ModelShape } from './physics/model-shape.ts';
 import { collectRootLocalMeshes } from './view/model3d/model3d-layer.ts';
 import { Model3dStorageService } from './services/model3d-storage.service.ts';
 import { NodeDecoderService, decoderPoolSize } from './services/node-decoder.service.ts';
@@ -751,7 +751,19 @@ export const appConfig: ApplicationConfig = {
             const t = setTimeout(resolve, ms);
             signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
           });
+        // 高精度のメッシュの表面(詳細設計 §61.12)。形の版と尺度で控え、サイトの開閉で捨てる。
+        const shapes = new ShapeCache();
         const service = new ModelCollisionService({
+          surface: (id, scale) => {
+            const layer = adapter.layer;
+            const entry = layer?.get(id) ?? null;
+            const revision = layer?.shapeRevision(id) ?? null;
+            if (entry === null || revision === null) return null;
+            return shapes.get(id, revision, scale, () => {
+              entry.outer.updateMatrixWorld(true);
+              return buildModelShape(collectRootLocalMeshes(entry.outer, () => false), scale);
+            }) as ModelShape | null;
+          },
           selected: () => scene.selected(),
           mode: () => scene.mode(),
           layer: () => adapter.layer,
@@ -784,7 +796,10 @@ export const appConfig: ApplicationConfig = {
         });
         effect(() => {
           site.openHandle();
-          untracked(() => service.siteChanged());
+          untracked(() => {
+            shapes.clear();
+            service.siteChanged();
+          });
         });
         return service;
       },

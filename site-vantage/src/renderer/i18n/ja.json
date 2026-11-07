@@ -988,7 +988,8 @@
       "failed": "干渉チェックに失敗しました: {error}",
       "failedReason": {
         "hierarchy": "点群の階層を読めませんでした",
-        "invalid": "点群のデータが壊れています"
+        "invalid": "点群のデータが壊れています",
+        "mesh": "高精度モードのデータを準備できませんでした(モデルに三角形の面がありません)"
       },
       "note": "読んだノード {nodes} · 判定した点 {count}",
       "noteUnreadable": "(読めないノード {count} 件を除く)",
@@ -1004,7 +1005,19 @@
         "loading": "モデルを読み込んでから実行してください。",
         "noShape": "モデルの形が無いので調べられません。",
         "preparing": "点群の準備が済むと実行できます。"
-      }
+      },
+      "boxMode": "簡易モード",
+      "meshMode": "高精度モード",
+      "tooltipBoxMode": "モデルの外接ボックスで判定します",
+      "tooltipMeshMode": "モデルのメッシュ形状で判定します(初回のみデータを準備します)",
+      "surfaceMargin": "表面マージン(m)",
+      "tooltipSurfaceMargin": "各点の周囲に設ける許容半径(球)。メッシュ表面がこの距離内にあれば干渉と判定します(0 のとき既定 0.005m)。",
+      "cluster": "クラスター{id}",
+      "tooltipZoom": "このクラスターにカメラを移動",
+      "verdictHit": "干渉があり（{N} クラスター）",
+      "verdictIncomplete": "判定できた範囲では干渉なし",
+      "verdictNone": "干渉なし",
+      "verdictCapped": "（干渉点が多いため、表示は一部に限っています。全 {total} 点のうち {shown} 点）"
     },
     "dock": {
       "undock": "フローティング表示にする",

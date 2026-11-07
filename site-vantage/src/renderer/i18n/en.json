@@ -988,7 +988,8 @@
       "failed": "The collision check failed: {error}",
       "failedReason": {
         "hierarchy": "could not read the point cloud hierarchy",
-        "invalid": "the point cloud data is broken"
+        "invalid": "the point cloud data is broken",
+        "mesh": "the data for the high-precision mode could not be prepared (the model has no triangle faces)"
       },
       "note": "Nodes read {nodes} · points checked {count}",
       "noteUnreadable": "(excluding {count} unreadable nodes)",
@@ -1004,7 +1005,19 @@
         "loading": "Load the model before running.",
         "noShape": "The model has no shape to check.",
         "preparing": "Available when the point cloud is ready."
-      }
+      },
+      "boxMode": "Simple mode",
+      "meshMode": "High-precision mode",
+      "tooltipBoxMode": "Check against the model bounding box",
+      "tooltipMeshMode": "Check against the model mesh shape (data is prepared the first time only)",
+      "surfaceMargin": "Surface margin (m)",
+      "tooltipSurfaceMargin": "Tolerance radius (sphere) around each point. A point interferes if the mesh surface is within this distance (0 uses the default 0.005 m).",
+      "cluster": "Cluster {id}",
+      "tooltipZoom": "Move the camera to this cluster",
+      "verdictHit": "Interference found ({N} clusters)",
+      "verdictIncomplete": "No interference within the range that could be checked",
+      "verdictNone": "No interference",
+      "verdictCapped": " (there are many interference points, so only some are shown: {shown} of {total} points)"
     },
     "dock": {
       "undock": "Pop out as floating panel",
