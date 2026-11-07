@@ -58,3 +58,16 @@ describe('UT-6537 ViewToolbar とペインの部品の原文が pane-<位置>- �
     expect(mine).toEqual(primary);
   });
 });
+
+describe('UT-6544 帯のクロップの当て方は own・linked の 2 つのトグルで、押している方をもう一度押すと off を出す(off のボタンは置かない)', () => {
+  it('原文', () => {
+    const tb = read('app/view-toolbar.ts');
+    expect(tb).toContain("cropModes: readonly CropOn[] = ['own', 'linked']");
+    expect(tb).toContain("emit({ kind: 'crop', crop: s().crop === c ? 'off' : c })");
+    expect(tb).not.toContain("off: 'M");
+    for (const lang of ['ja', 'en']) {
+      const d = JSON.parse(readFileSync(join(ROOT, 'i18n', `${lang}.json`), 'utf8')) as { layout: { crop: Record<string, unknown> } };
+      for (const k of ['own', 'linked']) expect(typeof d.layout.crop[k], `${lang} layout.crop.${k}`).toBe('string');
+    }
+  });
+});

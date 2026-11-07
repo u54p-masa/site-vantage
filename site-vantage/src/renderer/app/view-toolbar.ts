@@ -36,6 +36,9 @@ export interface ViewToolbarState {
   readonly closable: boolean;
 }
 
+/** 帯のボタンで選べるクロップの当て方(off を除く)。 */
+type CropOn = Exclude<PaneCrop, 'off'>;
+
 export type ViewToolbarAction =
   | { readonly kind: 'source'; readonly source: PaneSource }
   | { readonly kind: 'markers' }
@@ -96,10 +99,10 @@ export type ViewToolbarAction =
               <path d="M2 5.5 5.5 2H14v8.5L10.5 14M10.5 5.5 14 2" />
             </svg>
           </button>
-            <!-- クロップの当て方(機能設計 §58.14・§58.13)。プライマリの入切のボタンの代わりに 3 つから選ぶ(2026-11-07)。 -->
+            <!-- クロップの当て方(機能設計 §58.14・§58.13)。プライマリの入切のボタンの代わりに独立・連動の 2 つのトグルで選び、押している方をもう一度押すとクロップなし(2026-11-07 ユーザー指示。「なし」のボタンは置かない)。 -->
           @for (c of cropModes; track c) {
-            <button type="button" class="btn icon-toggle crop-mode" [attr.data-testid]="id('view-crop-' + c)" [class.on]="s().crop === c" [attr.aria-pressed]="s().crop === c" [disabled]="!s().ready" [title]="i18n.t('layout.crop.' + c)" [attr.aria-label]="i18n.t('layout.crop.' + c)" (click)="emit({ kind: 'crop', crop: c })">
-              <!-- 切り抜きの枠と、なし = 斜線・独立 = 中の小さな箱・連動 = 中の鎖(2026-11-07 ユーザー指示でアイコンにした)。 -->
+            <button type="button" class="btn icon-toggle crop-mode" [attr.data-testid]="id('view-crop-' + c)" [class.on]="s().crop === c" [attr.aria-pressed]="s().crop === c" [disabled]="!s().ready" [title]="i18n.t('layout.crop.' + c)" [attr.aria-label]="i18n.t('layout.crop.' + c)" (click)="emit({ kind: 'crop', crop: s().crop === c ? 'off' : c })">
+              <!-- 切り抜きの枠と、独立 = 中の小さな箱・連動 = 中の鎖(2026-11-07 ユーザー指示でアイコンにした)。 -->
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 1.5v10h10" /><path d="M1.5 4.5h10v10" /><path [attr.d]="cropIcons[c]" /></svg>
             </button>
           }
@@ -165,9 +168,10 @@ export type ViewToolbarAction =
   `,
 })
 export class ViewToolbar {
-  protected readonly cropModes: readonly PaneCrop[] = ['off', 'own', 'linked'];
+  /** 帯に置くクロップの当て方(off は置かず、押している方をもう一度押して off にする)。 */
+  protected readonly cropModes: readonly CropOn[] = ['own', 'linked'];
   /** クロップの当て方の絵柄(枠に重ねる部分)。 */
-  protected readonly cropIcons: Readonly<Record<PaneCrop, string>> = { off: 'M2.5 2.5l11 11', own: 'M6.5 6.5h3v3h-3z', linked: 'M6 9.5h1.5a1.5 1.5 0 0 0 0-3H7M10 6.5H8.5a1.5 1.5 0 0 0 0 3H9M7 8h2' };
+  protected readonly cropIcons: Readonly<Record<CropOn, string>> = { own: 'M6.5 6.5h3v3h-3z', linked: 'M6 9.5h1.5a1.5 1.5 0 0 0 0-3H7M10 6.5H8.5a1.5 1.5 0 0 0 0 3H9M7 8h2' };
   protected readonly displayOpen = signal(false);
   protected readonly i18n = inject(I18nService);
   /** testid の前置き(pane-<位置>-)。 */

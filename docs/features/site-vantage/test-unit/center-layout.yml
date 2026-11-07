@@ -261,7 +261,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文の文字列と ja / en の辞書"
-    expected: "pane-menu-・pane-menu-kind-・pane-menu-split-row・pane-menu-split-center・layout-splitter-center・elevation-canvas が現れ、floor-map-close・floor-map-open・pane-menu-facing-(向きは帯のボタンで替える)・pane-menu-crop-(当て方は帯の 3 つのボタンで選ぶ)が現れない。layout の鍵が ja / en の両方にある"
+    expected: "pane-menu-・pane-menu-kind-・pane-menu-split-row・pane-menu-split-center・layout-splitter-center・elevation-canvas が現れ、floor-map-close・floor-map-open・pane-menu-facing-(向きは帯のボタンで替える)・pane-menu-crop-(当て方は帯の 2 つのトグルで選ぶ)が現れない。layout の鍵が ja / en の両方にある"
 
   - id: UT-6520
     type: blackbox
@@ -495,7 +495,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "view-toolbar.ts に view-kind-pano・pano-markers-toggle・view-dollhouse-toggle・view-orbit・view-projection・view-crop-(off・own・linked の 3 つ)・view-display-menu・view-orient-・view-lock-・view-fit の名前と sv-orient-icon・sv-view-lock-icon があり、pane-3d.ts が sv-view-toolbar と pane-…- の前置きを持つ。帯の testid の並びが viewport.ts の帯の並びと同じ"
+    expected: "view-toolbar.ts に view-kind-pano・pano-markers-toggle・view-dollhouse-toggle・view-orbit・view-projection・view-crop-(own・linked の 2 つのトグル)・view-display-menu・view-orient-・view-lock-・view-fit の名前と sv-orient-icon・sv-view-lock-icon があり、pane-3d.ts が sv-view-toolbar と pane-…- の前置きを持つ。帯の testid の並びが viewport.ts の帯の並びと同じ"
 
   - id: UT-6538
     type: blackbox
@@ -574,3 +574,16 @@ cases:
     implemented: true
     input: "根と子 r0 の木に、a. maxDepth 0 のカメラだけ / 上限の無いカメラを足す b. 半径 49.5 px のカメラと minNodePixels 70 のカメラ / 50 のカメラ c. maxDistance 10 のカメラだけ / 200 のカメラを足す"
     expected: "a. r だけ / r と r0 b. r だけ / r と r0 c. 空 / r と r0"
+
+  - id: UT-6544
+    type: whitebox
+    title: "帯のクロップの当て方は own・linked の 2 つのトグルで、押している方をもう一度押すと off を出し、off のボタンを置かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/view-toolbar.ts の cropModes・cropIcons と帯の click"
+    design_ref: "detailed-design.md §58.16"
+    spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
+    implemented: true
+    input: "原文と ja / en の辞書"
+    expected: "cropModes が ['own', 'linked']、click が crop: s().crop === c ? 'off' : c を出し、cropIcons に off が無い。layout.crop.own・linked が ja / en の両方にある"
