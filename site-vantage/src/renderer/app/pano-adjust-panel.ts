@@ -1,24 +1,22 @@
-// パノラマの画質調整のパネルの中身(詳細設計 §68.9、機能設計 §68.2)。mmview2 の pano-adjust-panel.ts / .html / .scss の写しで、
-// 中身は上から、モードの切替(role="switch")・プリセット 4 つ(2 × 2)・つまみ 8 本(値は小数 2 桁)・「調整前を見る」(押している間だけ)・「リセット」。
-// モードが切りの間はプリセットとつまみと 2 つのボタンは操作できない(何も効かないため)。ボタンの無効は aria-disabled、つまみはネイティブの disabled。
-// 文言(panoAdjust.*)と配色のトークンは移植元と同じ。移植元との差: 枠(FloatingPanel)は持たず、帯の副ボタンから開くポップオーバー(pano-adjust-popover.ts)の中に置く。
-// 説明は libTooltip の代わりに title で出す。状態は PanoAdjustService(設定に覚える)。
-import { ChangeDetectionStrategy, Component, computed, inject, input, type OnDestroy } from '@angular/core';
+// パノラマの画質調整のパネルの中身(詳細設計 §68.9、機能設計 §68.2)。mmview2 の pano-adjust-panel.ts / .html / .scss を元に、2026-11-07 のユーザー指示で作り直した平らな作り(囲いと説明を持たない)。
+// 中身は上から、題「画像の調整」と調整の ON / OFF のスイッチ(role="switch")・知らせ・(ON のときだけ)プリセット 4 つ(横 1 列のアイコン + 文字のタイル)と「詳細設定」の開閉・(開いているときだけ)つまみ 8 本(値は小数 2 桁)と「リセット」。
+// 移植元の「調整前を見る」は持たない(調整を OFF にすれば元の見え方になるため)。詳細設定の開閉は PanoAdjustService の signal に持ち、パネルを閉じても覚える(設定には保存しない)。
+// タイルの意匠は 3D モデルの操作パネルのショートカット(.mode-shortcut-grid)・視点の操作のパネル(view-ops-menu.ts)と同じ。文字は収まらなければ svFitText で小さくする。説明は libTooltip の代わりに title で出す。
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { PRESET_KINDS, SLIDERS, sliderMax, sliderMin, sliderPosition, sliderStep, sliderValue, type PanoAdjustSliderDef, type PresetKind } from '../../shared/pano-adjust.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { PanoAdjustService } from '../services/pano-adjust.service.ts';
+import { FitTextDirective } from './model3d/fit-text.ts';
 
 @Component({
   selector: 'sv-pano-adjust-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FitTextDirective],
   template: `
     <div class="pa-body" data-testid="pano-adjust-body">
-      <!-- モードの切替 -->
-      <div class="pa-mode" [class.is-on]="svc.modeOn()">
-        <div class="pa-mode-text">
-          <div class="pa-mode-label" [attr.id]="prefix() + 'pa-mode-label'">{{ i18n.t('panoAdjust.mode.label') }}</div>
-          <div class="pa-mode-hint">{{ i18n.t(svc.modeOn() ? 'panoAdjust.mode.hintOn' : 'panoAdjust.mode.hintOff') }}</div>
-        </div>
+      <!-- 題と調整の ON / OFF -->
+      <div class="pa-mode">
+        <div class="pa-title" [attr.id]="prefix() + 'pa-mode-label'">{{ i18n.t('panoAdjust.mode.label') }}</div>
         <button
           type="button"
           class="pa-switch"
@@ -38,105 +36,106 @@ import { PanoAdjustService } from '../services/pano-adjust.service.ts';
         <div class="pa-note" role="status" data-testid="pano-adjust-message">{{ i18n.t('panoAdjust.message.' + message) }}</div>
       }
 
-      <!-- プリセット(2 × 2) -->
-      <div class="pa-section" [class.is-dim]="!svc.modeOn()">
-        <div class="pa-heading">{{ i18n.t('panoAdjust.preset.heading') }}</div>
-        <div class="pa-preset-grid">
+      @if (svc.modeOn()) {
+        <!-- プリセット(横 1 列。アイコンの下に文字) -->
+        <div class="pa-preset-grid" role="group" data-testid="pano-adjust-presets" [attr.aria-labelledby]="prefix() + 'pa-mode-label'">
           @for (kind of presets; track kind) {
             <button
               type="button"
-              class="pa-btn pa-preset"
+              class="pa-preset"
               [attr.data-testid]="'pano-adjust-preset-' + kind"
-              [class.is-active]="svc.activePreset() === kind"
+              [class.active]="svc.activePreset() === kind"
               [attr.aria-pressed]="svc.activePreset() === kind"
               [attr.data-preset]="kind"
-              [attr.aria-disabled]="!svc.modeOn() || null"
               (click)="preset(kind)"
             >
-              {{ i18n.t('panoAdjust.preset.' + kind) }}
+              <svg viewBox="0 0 18 18" aria-hidden="true">
+                @switch (kind) {
+                  @case ('brightness') {
+                    <!-- 太陽 -->
+                    <circle cx="9" cy="9" r="3" /><path d="M9 1.8v2M9 14.2v2M1.8 9h2M14.2 9h2M3.9 3.9l1.4 1.4M12.7 12.7l1.4 1.4M3.9 14.1l1.4-1.4M12.7 5.3l1.4-1.4" />
+                  }
+                  @case ('text') {
+                    <!-- 文字 A -->
+                    <path d="M4 15L9 3l5 12M5.8 10.8h6.4" />
+                  }
+                  @case ('overexposed') {
+                    <!-- 太陽 + 影 -->
+                    <circle cx="7" cy="7" r="2.6" /><path d="M7 1.6v1.4M7 11v1.4M1.6 7h1.4M11 7h1.4M3.2 3.2l1 1M9.8 9.8l1 1M3.2 10.8l1-1M9.8 4.2l1-1" /><path d="M10.4 16.4a5.6 5.6 0 0 0 6-6 4.6 4.6 0 0 1-6 6z" />
+                  }
+                  @case ('clean') {
+                    <!-- 点の散り -->
+                    <circle class="dot" cx="3.6" cy="4.4" r="1" /><circle class="dot" cx="9.6" cy="3" r="1" /><circle class="dot" cx="14.4" cy="5.6" r="1" /><circle class="dot" cx="6" cy="9.2" r="1" /><circle class="dot" cx="12" cy="9.6" r="1" /><circle class="dot" cx="3.4" cy="13.6" r="1" /><circle class="dot" cx="8.8" cy="14.4" r="1" /><circle class="dot" cx="14.6" cy="13.4" r="1" />
+                  }
+                }
+              </svg>
+              <span svFitText>{{ i18n.t('panoAdjust.preset.' + kind) }}</span>
             </button>
           }
         </div>
-      </div>
 
-      <!-- つまみ(8 本) -->
-      <div class="pa-section" [class.is-dim]="!svc.modeOn()">
-        <div class="pa-heading">{{ i18n.t('panoAdjust.slidersHeading') }}</div>
-        @for (s of sliders; track s.key) {
-          <div class="pa-slider-row">
-            <div class="pa-slider-head">
-              <label class="pa-slider-label" [attr.for]="prefix() + 'pa-slider-' + s.key" [title]="i18n.t('panoAdjust.slider.' + s.key + '.hint')">{{ i18n.t('panoAdjust.slider.' + s.key + '.label') }}</label>
-              <span class="pa-slider-value" [attr.data-testid]="'pano-adjust-value-' + s.key">{{ value(s).toFixed(2) }}</span>
-            </div>
-            <input
-              type="range"
-              class="pa-slider"
-              [id]="prefix() + 'pa-slider-' + s.key"
-              [attr.data-testid]="'pano-adjust-slider-' + s.key"
-              [attr.data-key]="s.key"
-              [min]="sliderMin(s)"
-              [max]="sliderMax(s)"
-              [step]="sliderStep(s)"
-              [value]="position(s)"
-              [disabled]="!svc.modeOn()"
-              (input)="onInput(s, $event)"
-            />
+        <!-- 詳細設定(つまみ 8 本とリセット)の開閉 -->
+        <button type="button" class="pa-advanced-toggle" data-testid="pano-adjust-advanced" [attr.aria-expanded]="svc.advancedOpen()" [attr.aria-controls]="prefix() + 'pa-advanced'" (click)="toggleAdvanced()">
+          <span class="pa-advanced-mark" aria-hidden="true">{{ svc.advancedOpen() ? '▾' : '▸' }}</span>{{ i18n.t('panoAdjust.advanced') }}
+        </button>
+        @if (svc.advancedOpen()) {
+          <div class="pa-advanced" [attr.id]="prefix() + 'pa-advanced'" data-testid="pano-adjust-advanced-body">
+            @for (s of sliders; track s.key) {
+              <div class="pa-slider-row">
+                <div class="pa-slider-head">
+                  <label class="pa-slider-label" [attr.for]="prefix() + 'pa-slider-' + s.key" [title]="i18n.t('panoAdjust.slider.' + s.key + '.hint')">{{ i18n.t('panoAdjust.slider.' + s.key + '.label') }}</label>
+                  <span class="pa-slider-value" [attr.data-testid]="'pano-adjust-value-' + s.key">{{ value(s).toFixed(2) }}</span>
+                </div>
+                <input
+                  type="range"
+                  class="pa-slider"
+                  [id]="prefix() + 'pa-slider-' + s.key"
+                  [attr.data-testid]="'pano-adjust-slider-' + s.key"
+                  [attr.data-key]="s.key"
+                  [min]="sliderMin(s)"
+                  [max]="sliderMax(s)"
+                  [step]="sliderStep(s)"
+                  [value]="position(s)"
+                  (input)="onInput(s, $event)"
+                />
+              </div>
+            }
+            <button type="button" class="pa-btn pa-reset" data-testid="pano-adjust-reset" [attr.aria-disabled]="resetDisabled() || null" (click)="reset()">
+              {{ i18n.t('panoAdjust.reset') }}
+            </button>
           </div>
         }
-      </div>
-
-      <!-- ボタン -->
-      <div class="pa-actions">
-        <button
-          type="button"
-          class="pa-btn pa-hold"
-          data-testid="pano-adjust-compare"
-          [class.is-active]="svc.previewNeutral()"
-          [attr.aria-pressed]="svc.previewNeutral()"
-          [attr.aria-disabled]="!svc.modeOn() || null"
-          [title]="i18n.t('panoAdjust.compare.tooltip')"
-          (pointerdown)="holdStart($event)"
-          (pointerup)="holdEnd()"
-          (pointercancel)="holdEnd()"
-          (lostpointercapture)="holdEnd()"
-          (pointerleave)="holdEnd()"
-          (keydown)="onHoldKeyDown($event)"
-          (keyup)="onHoldKeyUp($event)"
-          (blur)="holdEnd()"
-          (contextmenu)="$event.preventDefault()"
-        >
-          {{ i18n.t(svc.previewNeutral() ? 'panoAdjust.compare.showing' : 'panoAdjust.compare.hold') }}
-        </button>
-        <button type="button" class="pa-btn pa-reset" data-testid="pano-adjust-reset" [attr.aria-disabled]="resetDisabled() || null" (click)="reset()">
-          {{ i18n.t('panoAdjust.reset') }}
-        </button>
-      </div>
+      }
     </div>
   `,
   styles: `
-    /* 配色はアプリのテーマのトークンだけで組む(移植元の pano-adjust-panel.scss と同じ値)。 */
-    .pa-body { display: flex; flex-direction: column; gap: 10px; padding: 8px 10px 10px; color: var(--app-fg); font-size: 12px; }
-    .pa-mode { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
-    .pa-mode.is-on { border-color: var(--accent); background: var(--active-bg); }
-    .pa-mode-text { flex: 1; min-width: 0; }
-    .pa-mode-label { font-weight: 600; }
-    .pa-mode-hint { margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.35; }
+    /* 配色はアプリのテーマのトークンだけで組む。囲い(枠線のある区画)は持たず、題と行だけの平らな作り(2026-11-07 ユーザー指示)。 */
+    .pa-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; color: var(--app-fg); font-size: 12px; }
+    .pa-mode { display: flex; align-items: center; gap: 8px; }
+    .pa-title { flex: 1; min-width: 0; font-weight: 600; }
     .pa-switch { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: flex-end; width: 56px; height: 26px; padding: 0 8px; border: 1px solid var(--control-border); border-radius: 13px; background: var(--panel-bg); color: var(--muted); font-size: 11px; font-weight: 600; cursor: pointer; }
     .pa-switch-knob { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--control-border); transition: left 0.12s ease; }
     .pa-switch[aria-checked='true'] { justify-content: flex-start; border-color: var(--accent-emphasis); background: var(--accent-emphasis); color: var(--on-emphasis); }
     .pa-switch[aria-checked='true'] .pa-switch-knob { left: calc(100% - 21px); background: var(--on-emphasis); }
     .pa-note { padding: 6px 8px; border: 1px solid var(--state-warning); border-radius: 6px; color: var(--state-warning-text); font-size: 11px; }
-    .pa-section { display: flex; flex-direction: column; gap: 6px; }
-    .pa-section.is-dim { opacity: 0.55; }
-    .pa-heading { color: var(--muted); font-size: 11px; font-weight: 600; }
-    .pa-preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    /* プリセット: 3D モデルの操作パネルの .mode-shortcut-grid・視点の操作のパネルと同じ 44 px の段・4 px の隙間・18 px のアイコン・10 px の文字。 */
+    .pa-preset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; }
+    .pa-preset { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 1px 3px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--app-fg); cursor: pointer; transition: transform 0.05s ease, border-color 0.1s ease; }
+    .pa-preset:hover:not(.active) { border-color: var(--accent); }
+    .pa-preset:active { transform: scale(0.96); }
+    .pa-preset.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+    .pa-preset svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+    .pa-preset svg .dot { fill: currentColor; stroke: none; }
+    .pa-preset span { max-width: 100%; white-space: nowrap; overflow: hidden; font-size: 10px; line-height: 1.15; color: var(--muted); }
+    .pa-preset.active span { color: var(--app-fg); }
+    .pa-advanced-toggle { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; border: 0; background: none; color: var(--app-fg); font-size: 12px; font-weight: 600; cursor: pointer; }
+    .pa-advanced-toggle:hover { color: var(--accent); }
+    .pa-advanced-mark { width: 10px; color: var(--muted); font-size: 10px; }
+    .pa-advanced { display: flex; flex-direction: column; gap: 6px; }
     .pa-btn { min-height: 26px; padding: 3px 8px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--panel-bg); color: var(--app-fg); font-size: 12px; line-height: 1.3; cursor: pointer; }
-    .pa-btn:hover:not([aria-disabled='true']):not(.is-active) { background: var(--hover-bg); }
-    .pa-btn.is-active { border-color: var(--accent); background: var(--active-bg); color: var(--accent); }
+    .pa-btn:hover:not([aria-disabled='true']) { background: var(--hover-bg); }
     .pa-btn[aria-disabled='true'] { cursor: default; color: var(--muted); }
-    .pa-btn:focus-visible, .pa-switch:focus-visible, .pa-slider:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
-    .pa-hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-    .pa-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .pa-preset:focus-visible, .pa-btn:focus-visible, .pa-switch:focus-visible, .pa-slider:focus-visible, .pa-advanced-toggle:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
     .pa-slider-row { display: flex; flex-direction: column; gap: 2px; }
     .pa-slider-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
     .pa-slider-label { min-width: 0; line-height: 1.3; }
@@ -144,7 +143,7 @@ import { PanoAdjustService } from '../services/pano-adjust.service.ts';
     .pa-slider { width: 100%; height: 16px; margin: 0; accent-color: var(--accent); background: transparent; cursor: pointer; }
   `,
 })
-export class PanoAdjustPanel implements OnDestroy {
+export class PanoAdjustPanel {
   protected readonly i18n = inject(I18nService);
   protected readonly svc = inject(PanoAdjustService);
   protected readonly presets = PRESET_KINDS;
@@ -160,6 +159,11 @@ export class PanoAdjustPanel implements OnDestroy {
 
   protected toggleMode(): void {
     this.svc.setMode(!this.svc.modeOn());
+  }
+
+  /** 「詳細設定」を開く / 閉じる(パネルを閉じても覚える)。 */
+  protected toggleAdvanced(): void {
+    this.svc.advancedOpen.set(!this.svc.advancedOpen());
   }
 
   protected preset(kind: PresetKind): void {
@@ -183,43 +187,8 @@ export class PanoAdjustPanel implements OnDestroy {
     if (Number.isFinite(raw)) this.svc.setValue(s.key, sliderValue(s, raw));
   }
 
-  /** 「調整前を見る」: 押している間だけ無調整に戻す(マウス・ペン・タッチ・キーボード)。 */
-  protected holdStart(event?: Event): void {
-    if (!this.svc.modeOn()) return;
-    if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent) {
-      // タッチの長押しで文脈メニュー・選択が出ないよう既定の動作を止め、離したことを確実に受ける
-      event.preventDefault();
-      (event.currentTarget as Element | null)?.setPointerCapture?.(event.pointerId);
-    }
-    this.svc.setPreviewNeutral(true);
-  }
-
-  protected holdEnd(): void {
-    this.svc.setPreviewNeutral(false);
-  }
-
-  /** キーボードで押し続ける(Space / Enter)。キーの自動の繰り返しは無視する。 */
-  protected onHoldKeyDown(event: KeyboardEvent): void {
-    if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
-      event.preventDefault();
-      this.holdStart();
-    }
-  }
-
-  protected onHoldKeyUp(event: KeyboardEvent): void {
-    if (event.key === ' ' || event.key === 'Enter') {
-      event.preventDefault();
-      this.holdEnd();
-    }
-  }
-
   protected reset(): void {
     if (this.resetDisabled()) return;
     this.svc.reset();
-  }
-
-  /** 押している途中でパネルが消えても、調整前の表示のまま残さない。 */
-  ngOnDestroy(): void {
-    this.svc.setPreviewNeutral(false);
   }
 }

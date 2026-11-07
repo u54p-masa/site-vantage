@@ -179,6 +179,12 @@ export class ViewToolbar {
   protected readonly displayOpen = signal(false);
   /** 画質調整のパネルの開閉(機能設計 §68.2)。 */
   protected readonly panoAdjustOpen = signal(false);
+
+  /** 開いているポップオーバー(表示設定・画質調整)を閉じる。ペインが canvas の押下を止めて外クリックの受けへ届かないときに呼ぶ(詳細設計 §68.10)。 */
+  closePopovers(): void {
+    this.displayOpen.set(false);
+    this.panoAdjustOpen.set(false);
+  }
   /** パノラマの主ボタン(と副ボタン)が押せないか。 */
   protected readonly panoDisabled = computed(() => this.s().source !== 'pano' && !this.s().canPano);
   protected readonly i18n = inject(I18nService);

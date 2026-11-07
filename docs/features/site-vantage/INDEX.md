@@ -338,7 +338,7 @@
 | | 　65.12. 状態のサービス(`model-physics.service.ts`) (L226) | 4.6KB | signal | 中身 | |
 | | 　65.13. 層への表示(`model3d-layer.ts`・`physics-marks.ts`) (L261) | 1.5KB | setPhysicsTint(id, tint): hit は PHYSICS_HIT_COLOR、… |
 | | 　65.14. 区画(`model-physics-panel.ts`) (L269) | 2.2KB | 部品 sv-model-physics-panel。入力は無く、ModelPhysicsServic… |
-| | 　65.15. 処理の流れ (L276) | 3.0KB | 置く: 3D 表示のメニューの「3D モデル読込」「ライブラリから追加」と、ライブラリのドロップで配… |
+| | 　65.15. 処理の流れ (L276) | 3.0KB | 置く: 3D 表示のメニューの「3D モデルを追加」「3D モデルライブラリから追加」と、ライブラリ… |
 | | 　65.16. なぜその構造か (L308) | 3.0KB | 判定を three に依らない純関数にし、BVH を ShapePort で包んだ: 落とす・滑るの… |
 | | 　65.17. 既知の制約 (L323) | 1.2KB | 置いた直後に落とした位置は、未保存の変形として残る(配置の記録はダイアログの位置で先に保存される)。… |
 | | 　65.18. 対応関係 (L333) | 1.1KB | 機能設計 | 本章 | 単体試験 | |
@@ -353,8 +353,8 @@
 | | 　14.11. 単体試験の対象とカバレッジの除外 (L298) | 4.1KB | 単体試験しやすい分け方: 保存先は fs を実際の一時フォルダで使い、three を使う部品は We… |
 | | 　14.12. 対応関係 (L336) | 1.6KB | 単体試験のケースは単体試験仕様のパーツ test-unit/model3d.yml の design… |
 | | 　14.13. 既知の制約 (L357) | 1.3KB | 計測との共有: pick.ts・CloudView.drawnNodes・持ち手の口は計測と共有する… |
-| [detailed-design/model3d-3.md](detailed-design/model3d-3.md) | (全体) | 26.3KB | 機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。 |
-| | 　14.14. mmview2 の見た目と振る舞いの写し (L3) | 26.0KB |  |
+| [detailed-design/model3d-3.md](detailed-design/model3d-3.md) | (全体) | 26.7KB | 機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。 |
+| | 　14.14. mmview2 の見た目と振る舞いの写し (L3) | 26.4KB |  |
 | [detailed-design/model3d-floating.md](detailed-design/model3d-floating.md) | (全体) | 9.4KB | 機能設計は functional-design.md §64。移植元は mmview2 の righ… |
 | | 64. 3D モデルの操作パネルの切り離し (L3) | 0.3KB |  |
 | | 　64.1. ファイル構成 (L7) | 1.9KB | ファイル | 区分 | 中身 | |
@@ -370,7 +370,7 @@
 | | 　14.2. 保存先の口の型 (L85) | 7.7KB | storage-provider.ts の契約。保存先の実装はこの形を満たし、メインの他の部品は実装… |
 | | 　14.3. ローカルの保存先 (L199) | 11.3KB | 置き場の並びの正は機能設計 §13.5.1。根は <userData/model3d/。 |
 | | 　14.4. IPC のチャネルと検証 (L281) | 6.7KB | 口の一覧と役割の正は機能設計 §13.7。すべて ipcRenderer.invoke で、戻りは … |
-| [detailed-design/pano-adjust.md](detailed-design/pano-adjust.md) | (全体) | 15.5KB | 機能設計は functional-design.md §68。移植元は origin/moha-de… |
+| [detailed-design/pano-adjust.md](detailed-design/pano-adjust.md) | (全体) | 18.6KB | 機能設計は functional-design.md §68。移植元は origin/moha-de… |
 | | 68. パノラマの画質調整と切り替えの設定の副ボタン (L3) | 0.3KB |  |
 | | 　68.1. ファイル構成 (L7) | 1.6KB | ファイル | 役割 | |
 | | 　68.2. 値の形とつまみ(`shared/pano-adjust.ts`) (L23) | 0.5KB | PanoAdjustValues(13 項目)・NEUTRAL(凍結)・PANO_ADJUST_KE… |
@@ -379,10 +379,10 @@
 | | 　68.5. GLSL(`view/pano-adjust-shader.ts`) (L40) | 0.6KB | PANO_ADJUST_TAG・PANO_ADJUST_SNIPPET・PANO_ADJUST_DE… |
 | | 　68.6. 写真の統計(`view/pano-adjust-sampler.ts`) (L46) | 1.4KB | TileImage { image, sx, sy, sw, sh, width }(移植元の { … |
 | | 　68.7. 写真の球(`PanoSphere`)と `PanoViewController.setPanoAdjust` (L53) | 2.4KB | 断片シェーダ PANO_SPHERE_FRAGMENT(export): 先頭に PANO_ADJU… |
-| | 　68.8. 状態のサービス(`services/pano-adjust.service.ts`) (L63) | 1.0KB | new PanoAdjustService({ settings })(app.config.ts … |
-| | 　68.9. パネルとポップオーバー (L70) | 1.8KB | PanoAdjustPanel(sv-pano-adjust-panel): 入力 prefix(i… |
-| | 　68.10. 帯の副ボタン(`viewport.ts`・`view-toolbar.ts`)と配線 (L76) | 2.4KB | 切り替えの組 .modes.kind(gap: 0。.split + .split は margin… |
-| | 　68.11. 単体試験の分け方 (L84) | 0.7KB | test/shared/pano-adjust.test.ts(UT-7300〜UT-7304)、t… |
+| | 　68.8. 状態のサービス(`services/pano-adjust.service.ts`) (L63) | 1.2KB | new PanoAdjustService({ settings })(app.config.ts … |
+| | 　68.9. パネルとポップオーバー (L70) | 3.3KB | PanoAdjustPanel(sv-pano-adjust-panel): 入力 prefix(i… |
+| | 　68.10. 帯の副ボタン(`viewport.ts`・`view-toolbar.ts`)と配線 (L80) | 3.9KB | 切り替えの組 .modes.kind(gap: 0。.split + .split は margin… |
+| | 　68.11. 単体試験の分け方 (L92) | 0.8KB | test/shared/pano-adjust.test.ts(UT-7300〜UT-7304)、t… |
 | [detailed-design/pano-fast.md](detailed-design/pano-fast.md) | (全体) | 17.9KB | 機能設計 §43 を実装の単位へ落とす。要件は §3.43(REQ-760〜REQ-766)。 |
 | | 43. パノラマの速い移動と、写真と地図のタイルのキャッシュ (L3) | 0.1KB |  |
 | | 　43.1. ファイル構成 (L7) | 1.7KB | src/main/viewer/pano-nvr-index.ts(新規): .nvr の末尾の目次… |
@@ -394,15 +394,15 @@
 | | 　43.7. 単体試験の方針 (L151) | 0.9KB | pano-nvr-index.ts の純関数は値を直接渡して分岐 100%(test/main/vi… |
 | | 　43.8. E2E の見本 (L160) | 1.2KB | e2e/pano-fast.spec.ts(偽 IVION の地図棟を panoMapSite({ … |
 | | 　43.9. 計測の結果 (L168) | 1.2KB | 機能設計 §43.8 の表の「後」。計測の手順は §43.8(2026-11-05)。 |
-| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 82.8KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-… |
+| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 83.5KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-… |
 | | 21. パノラマの表示と 2D フロアマップ (L3) | 0.1KB |  |
 | | 　21.1. ファイル構成 (L7) | 6.2KB | ファイル | 新規 / 変更 | 中身 | |
 | | 　21.2. 共有の型(`src/shared/viewer-api.ts`) (L58) | 3.7KB | export const VIEWER_CHANNELS = { panoramas: 'viewe… |
 | | 　21.3. main (L105) | 10.5KB | export interface ViewerPinStore { |
-| | 　21.4. renderer (L199) | 56.0KB | export const PANO_FOV_MIN = 30; export const PANO_… |
-| | 　21.5. 定数 (L641) | 2.1KB | 名前 | 値 | 場所 | |
-| | 　21.6. 単体試験の方針 (L674) | 1.5KB | 純関数(viewer-api.ts・gridmap.ts の gridmapYamlPath・par… |
-| | 　21.7. E2E の見本 (L683) | 2.3KB | 見本のサイト e2e/fake-ivion/pano-map-site.ts(ID 140、「地図棟… |
+| | 　21.4. renderer (L199) | 56.7KB | export const PANO_FOV_MIN = 30; export const PANO_… |
+| | 　21.5. 定数 (L645) | 2.1KB | 名前 | 値 | 場所 | |
+| | 　21.6. 単体試験の方針 (L678) | 1.5KB | 純関数(viewer-api.ts・gridmap.ts の gridmapYamlPath・par… |
+| | 　21.7. E2E の見本 (L687) | 2.3KB | 見本のサイト e2e/fake-ivion/pano-map-site.ts(ID 140、「地図棟… |
 | [detailed-design/pano-wipe.md](detailed-design/pano-wipe.md) | (全体) | 4.2KB | 機能設計 §31 を実装の単位へ落とす。要件は §3.31(REQ-520〜REQ-524)。 |
 | | 31. パノラマの切り替わりの演出 (L3) | 0.1KB |  |
 | | 　31.1. ファイル構成 (L7) | 0.5KB | src/renderer/view/pano-wipe.ts(新規): 所要・ぼかしの幅の定数と、イ… |
@@ -904,7 +904,7 @@
 | | 　65.3. UI イメージ (L35) | 0.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
 | | 　65.4. 区画の「簡易物理」の節 (L43) | 2.8KB | 「3D モデル」の区画の最下部(一覧・操作パネル・干渉チェックの枠の下)に「簡易物理」の節を置く。サ… |
 | | 　65.5. 占有の索引 (L68) | 3.2KB | 索引の範囲は、クロップの箱(§9.4)の各面を外へ一定の幅(内部の値。クリアランスの上限 20 cm… |
-| | 　65.6. 落として置く (L117) | 5.2KB | 簡易物理を入れて索引があるとき、次の場面でモデルの位置を落とした位置に決める。落とした位置はそのモデ… |
+| | 　65.6. 落として置く (L117) | 5.3KB | 簡易物理を入れて索引があるとき、次の場面でモデルの位置を落とした位置に決める。落とした位置はそのモデ… |
 | | 　65.7. ドラッグで止まる・滑る (L164) | 4.8KB | 置こうとする位置・姿勢のモデルについて、次の 2 段で当たりを見る。 |
 | | 　65.8. 表示 (L199) | 1.2KB | 3D モデルの層(§13.18)に、モデルの補助の表示として足す。拾う源と選択の対象には入れない(§… |
 | | 　65.9. 設定と保存 (L213) | 3.2KB | 設定のファイル(§3.3)に次を足す。ボクセルの大きさ v は、クロップの箱(§9.7)と同じくイン… |
@@ -912,11 +912,11 @@
 | | 　65.11. 他の機能との関係 (L256) | 1.1KB | 3D モデル(§13): 落とした位置・止まった位置は、ふだんの変形と同じく未保存の変形になる。記録… |
 | | 　65.12. 対応関係 (L265) | 0.5KB | 機能試験のケースは試験仕様のパーツ test-functional/model-physics.ym… |
 | | 　65.13. 既知の制約と後の拡張 (L281) | 1.6KB | 飲み込み: 当たりは表面までの距離で見るので、モデルが点群の塊を表面から離れた内側に丸ごと飲み込んだ… |
-| [functional-design/model3d-2.md](functional-design/model3d-2.md) | (全体) | 29.6KB | 図は見え方を示すものであり、要素と条件の正は各節の本文と §13.27 の差分表とする。 |
+| [functional-design/model3d-2.md](functional-design/model3d-2.md) | (全体) | 29.9KB | 図は見え方を示すものであり、要素と条件の正は各節の本文と §13.27 の差分表とする。 |
 | | 　13.8. UI イメージ (L3) | 1.9KB |  |
 | | 　13.9. 右パネルのタブ (L33) | 1.2KB | 右パネルのタブは右ツールバー(§21)に置き換えた(2026-11-04)。 以下は置き換える前の記… |
 | | 　13.10. 「3D モデル」のタブ (L45) | 5.3KB | 上から次を置く。見た目と細目は mmview2 の右パネル「3Dモデル」(model3d-cad 機… |
-| | 　13.11. 3D 表示での操作 (L87) | 5.2KB | 3D 表示を右ボタンで押し、3 px 以内の動きで離すとメニューを開く。3 px を超えた右ドラッグ… |
+| | 　13.11. 3D 表示での操作 (L87) | 5.6KB | 3D 表示を右ボタンで押し、3 px 以内の動きで離すとメニューを開く(「原点を合わせて 3D モデ… |
 | | 　13.12. 配置ダイアログ・属性編集・処理中の表示 (L133) | 4.5KB | モーダルのダイアログで、左に入力、右にプレビューを置く。項目と既定値は mmview2 の配置ダイア… |
 | | 　13.13. 「ライブラリ」のタブ (L170) | 2.2KB | 上から次を置く。見た目と細目は mmview2 のライブラリのパネル(model3d-library… |
 | | 　13.14. アイテムの追加・編集ダイアログとプレビュー (L190) | 2.6KB | アイテム追加はまず OS のファイルの選択を開き、受け付けるファイル(拡張子と大きさの判定は §13… |
@@ -954,15 +954,15 @@
 | | 　13.5. ローカルの保存先 (L171) | 6.0KB | userData の下に次の形で置く。placements/<鍵/ が mmview2 の S3 の… |
 | | 　13.6. 将来の保存先の当てはめ (L246) | 4.8KB | !保存先の口と実装 |
 | | 　13.7. IPC の口 (L300) | 3.7KB | §1.3 の受け口の検証(呼び出し元のウィンドウ・主フレーム・URL・引数の型)に加えて、次の検証を… |
-| [functional-design/pano-adjust.md](functional-design/pano-adjust.md) | (全体) | 10.9KB | 要件 §3.20(REQ-1043〜REQ-1046)を実現する。詳細設計は detailed-de… |
+| [functional-design/pano-adjust.md](functional-design/pano-adjust.md) | (全体) | 13.7KB | 要件 §3.20(REQ-1043〜REQ-1046)を実現する。詳細設計は detailed-de… |
 | | 68. パノラマの画質調整と切り替えの設定の副ボタン (L3) | 0.5KB |  |
 | | 　68.1. 構成 (L7) | 0.9KB | 値と操作: PanoAdjustService(renderer の状態)。モード・つまみの値(意図… |
-| | 　68.2. 画面 (L14) | 4.0KB | 帯の切り替えの組は、「パノラマ」の主ボタン + パノラマの副ボタン(view-kind-pano-s… |
-| | 　68.3. 補正の計算 (L30) | 1.8KB | 移植元と同じ(要件 REQ-1044): GLSL の補正(ノイズ除去・シャープネス・色かぶり・黒白… |
-| | 　68.4. 値の持ち方 (L37) | 1.0KB | 設定(settings.json)の panoAdjust: { enabled, values, … |
-| | 　68.5. 当て方 (L43) | 0.7KB | 写真の球へ渡す状態は { on, values } で、on はモードが入で「調整前を見る」を押して… |
-| | 　68.6. 移植しないもの・移植元との差 (L49) | 1.0KB | kepco 限定のゲート(features/pano-adjust.gate.ts): SiteVa… |
-| | 　68.7. 対応関係 (L59) | 0.4KB | 要件 | 機能設計 | 単体試験 | |
+| | 　68.2. 画面 (L14) | 6.5KB | 帯の切り替えの組は、「パノラマ」の主ボタン + パノラマの副ボタン(view-kind-pano-s… |
+| | 　68.3. 補正の計算 (L32) | 1.8KB | 移植元と同じ(要件 REQ-1044): GLSL の補正(ノイズ除去・シャープネス・色かぶり・黒白… |
+| | 　68.4. 値の持ち方 (L39) | 1.0KB | 設定(settings.json)の panoAdjust: { enabled, values, … |
+| | 　68.5. 当て方 (L45) | 0.7KB | 写真の球へ渡す状態は { on, values } で、on はモードが入で値が無調整でないときだけ… |
+| | 　68.6. 移植しないもの・移植元との差 (L51) | 1.4KB | kepco 限定のゲート(features/pano-adjust.gate.ts): SiteVa… |
+| | 　68.7. 対応関係 (L62) | 0.4KB | 要件 | 機能設計 | 単体試験 | |
 | [functional-design/pano-fast.md](functional-design/pano-fast.md) | (全体) | 12.4KB | 要件 §3.43(REQ-760〜REQ-766)・§4.43・§5.43(AC-1200〜AC-1… |
 | | 43. パノラマの速い移動と、写真と地図のタイルのキャッシュ (L3) | 0.3KB |  |
 | | 　43.1. 本物の IVION の取り方(2026-11-05 に kke で確かめた) (L7) | 1.3KB | IVION Web(12.1.6)でサイト RVCテスト２のパノラマを移ったときの通信(署名・トーク… |
@@ -975,11 +975,11 @@
 | | 　43.8. 計測 (L98) | 1.5KB | 計測は e2e/pano-fast.spec.ts(偽 IVION の地図棟の .nvr を kke… |
 | | 　43.9. 試験の口 (L115) | 0.3KB | 口 V(panoView())の stage に medium を足し、先に読んだ絵の画像 ID の… |
 | | 　43.10. 既知の制約 (L120) | 0.9KB | 押してから最も粗い段が届くまでの間(先に読んでいないとき)は、今までどおり前のパノラマを出したまま待… |
-| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 60.4KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
+| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 60.2KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
 | | 20. パノラマの表示と 2D フロアマップ (L3) | 0.4KB |  |
 | | 　20.1. 構成 (L7) | 2.2KB | 側 | 部品 | 役割 | |
 | | 　20.2. 画面 (L24) | 4.9KB | !パノラマの表示とフロアマップの UI イメージ |
-| | 　20.3. パノラマの表示の処理方式 (L39) | 11.9KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
+| | 　20.3. パノラマの表示の処理方式 (L39) | 11.7KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
 | | 　20.4. 写真の取り寄せ(main) (L103) | 1.5KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
 | | 　20.5. フロアマップの処理方式 (L111) | 34.3KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
 | | 　20.6. キャッシュ(PIN)へ足すもの (L257) | 1.2KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
@@ -1270,7 +1270,7 @@
 | | 　4.64. 3D モデルの操作パネルの切り離しの非機能要件 (L32) | 0.3KB | 切り離す・戻すは次の描画で姿が替わること。ドラッグは押している間ずっと窓が追い、位置の保存は離したと… |
 | | 　5.64. 3D モデルの操作パネルの切り離しの受入基準 (L37) | 0.8KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.64. 3D モデルの操作パネルの切り離しの制約・前提 (L46) | 0.5KB | mmview2 の埋め込み側の高さの分割ハンドル(一覧と埋め込みの境のドラッグ)は写さない。Site… |
-| [requirements/model3d.md](requirements/model3d.md) | (全体) | 24.9KB | 利用者は、サイトの点群に搬入予定の機器などの 3D モデル(CAD ファイル)を重ねて置き、位置・向… |
+| [requirements/model3d.md](requirements/model3d.md) | (全体) | 25.0KB | 利用者は、サイトの点群に搬入予定の機器などの 3D モデル(CAD ファイル)を重ねて置き、位置・向… |
 | | 7. 3D モデルの配置とライブラリ (L3) | 0.0KB |  |
 | | 　7.1. 目的とスコープ (L5) | 1.5KB |  |
 | | 　7.2. 保存先 (L12) | 6.2KB | REQ-90 保存先の口を通して読み書きする |
@@ -1286,11 +1286,11 @@
 | | 　4.43. パノラマの速い移動の非機能要件 (L17) | 0.6KB | 本物の kke で、先に読んでいない隣のパノラマの印を押してから演出が始まるまでを、今の作り(202… |
 | | 　5.43. パノラマの速い移動の受入基準 (L23) | 0.9KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.43. パノラマの速い移動の制約・前提 (L32) | 1.3KB | 本物の kke の .nvr(2026-11-05 に確かめた)は正距円筒の型(160 エントリ)で… |
-| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 33.8KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
-| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 21.8KB |  |
-| | 　4.20. パノラマの表示と 2D フロアマップの非機能要件 (L196) | 1.5KB | パノラマを開く操作から粗い写真が出るまで: PIN したサイトで 1 秒以内、接続中のサイトで写真の… |
-| | 　5.20. パノラマの表示と 2D フロアマップの受入基準 (L218) | 7.5KB | ID | 受入基準 | 対応する総合試験 | |
-| | 　6.20. パノラマの表示と 2D フロアマップの制約・前提 (L254) | 2.5KB | パノラマの一覧・撮影位置と向き・.nvr の取り寄せと復号は、AI のラベル付け(§3.14)の部品… |
+| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 34.7KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
+| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 22.5KB |  |
+| | 　4.20. パノラマの表示と 2D フロアマップの非機能要件 (L198) | 1.5KB | パノラマを開く操作から粗い写真が出るまで: PIN したサイトで 1 秒以内、接続中のサイトで写真の… |
+| | 　5.20. パノラマの表示と 2D フロアマップの受入基準 (L220) | 7.6KB | ID | 受入基準 | 対応する総合試験 | |
+| | 　6.20. パノラマの表示と 2D フロアマップの制約・前提 (L256) | 2.5KB | パノラマの一覧・撮影位置と向き・.nvr の取り寄せと復号は、AI のラベル付け(§3.14)の部品… |
 | [requirements/pano-wipe.md](requirements/pano-wipe.md) | (全体) | 3.3KB | 利用者は、パノラマの表示で別のパノラマへ移るとき、画面の中央から円が広がって次のパノラマが現れる演出… |
 | | 　3.31. パノラマの切り替わりの演出 (L3) | 1.6KB |  |
 | | 　4.31. パノラマの切り替わりの演出の非機能要件 (L15) | 0.3KB | 演出の間も、描く速さが演出の無いパノラマの表示と大きく変わらないこと(前後の 2 枚の写真を 1 回… |
@@ -1564,7 +1564,7 @@
 | [test-unit/model3d-services.yml](test-unit/model3d-services.yml) | 定義 | 48 | UT-1360 〜 UT-W841 |
 | [test-unit/model3d-ui.yml](test-unit/model3d-ui.yml) | 定義 | 22 | UT-1570 〜 UT-1591 |
 | [test-unit/package-linux.yml](test-unit/package-linux.yml) | 定義 | 15 | UT-3900 〜 UT-W2900 |
-| [test-unit/pano-adjust.yml](test-unit/pano-adjust.yml) | 定義 | 32 | UT-7300 〜 UT-7331 |
+| [test-unit/pano-adjust.yml](test-unit/pano-adjust.yml) | 定義 | 33 | UT-7300 〜 UT-7332 |
 | [test-unit/pano-fast.yml](test-unit/pano-fast.yml) | 定義 | 18 | UT-5500 〜 UT-5551 |
 | [test-unit/pano-map.yml](test-unit/pano-map.yml) | 定義 | 94 | UT-2900 〜 UT-2999 |
 | [test-unit/pano-marks.yml](test-unit/pano-marks.yml) | 定義 | 30 | UT-4300 〜 UT-4340 |

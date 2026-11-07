@@ -196,7 +196,7 @@ describe('UT-1589 ダイアログ・プレビュー・メニューの辞書の�
     'item.category': 'cad.category', 'item.newCategory': 'cad.newCategory', 'item.newCategoryName': 'cad.newCategoryName', 'item.currentFile': 'cad.currentFile', 'item.thumbnail': 'cad.thumbnail', 'item.thumbnailCapture': 'cadPreview.useAsThumbnail',
     'preview.edges': 'cadPreview.showEdges', 'preview.axes': 'cadPreview.showAxes', 'preview.background': 'cadPreview.background', 'preview.load': 'cadPreview.showPreview', 'preview.placeholder': 'cadPreview.placeholder', 'preview.failed': 'cad.previewFailed',
     'load.errorTitle': 'cad.errorShowFailed', 'load.formatHint': 'cad.errorInvalidFileFormat', 'load.close': 'cad.close',
-    'menu.load': 'cad.ctxLoadModel', 'menu.loadAtOrigin': 'cad.ctxLoadModelAtOrigin', 'menu.fromLibrary': 'cad.ctxAddFromLibrary', 'library.guide': 'cad.placeHint',
+    'library.guide': 'cad.placeHint',
   };
   it('辞書', () => {
     for (const lang of ['ja', 'en']) {

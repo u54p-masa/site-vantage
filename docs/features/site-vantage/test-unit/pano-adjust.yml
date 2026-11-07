@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(パノラマの画質調整と切り替えの設定の副ボタン)。帯は UT-7300〜UT-7399(UT-7332 以降は予備)。
+# test-unit.yml の分割パーツ(パノラマの画質調整と切り替えの設定の副ボタン)。帯は UT-7300〜UT-7399(UT-7333 以降は予備)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通(vitest): 計算と写真の統計は mmview2(origin/moha-devel-main)の pano-adjust の spec の期待値を写す。キャンバスは決めた画素を返す偽の文脈、写真の球は WebGL を使わず three の uniform を見る。画面の部品は原文と辞書を見る(詳細設計 §68.11)。
 cases:
@@ -303,16 +303,16 @@ cases:
 
   - id: UT-7323
     type: blackbox
-    title: "写真の球へ渡す状態は、モードが入で調整前を見るを押しておらず値が無調整でないときだけ on"
+    title: "写真の球へ渡す状態は、モードが入で値が無調整でないときだけ on。「詳細設定」の開閉は保存しない signal"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/services/pano-adjust.service.ts の state・setPreviewNeutral"
+    target: "src/renderer/services/pano-adjust.service.ts の state・advancedOpen"
     design_ref: "detailed-design.md §68.8"
     spec_file: site-vantage/test/renderer/services/pano-adjust.service.test.ts
     implemented: true
-    input: "切り、入で無調整、入で denoise、調整前を見る(2 回押す)、離す、切る(移植元 UT-53)"
-    expected: "入で無調整でない間だけ on、調整前を見るの間は off"
+    input: "切り、入で無調整、入で denoise、切る(移植元 UT-53 から「調整前を見る」を除いた分)。advancedOpen を入れる"
+    expected: "入で無調整でない間だけ on。previewNeutral・setPreviewNeutral を持たない。advancedOpen は既定 false で、入れても設定へ送らない"
 
   - id: UT-7324
     type: blackbox
@@ -342,7 +342,7 @@ cases:
 
   - id: UT-7326
     type: blackbox
-    title: "パネルの中身は上から、モードの切替・プリセット 4 つ(2 × 2)・つまみ 8 本・「調整前を見る」「リセット」"
+    title: "パネルの中身は上から、題とスイッチ・(ON のとき)プリセット 4 つの横 1 列のタイル・「詳細設定」・(開いているとき)つまみ 8 本と「リセット」"
     origin: agent
     status: active
     priority: normal
@@ -350,12 +350,12 @@ cases:
     design_ref: "detailed-design.md §68.9"
     spec_file: site-vantage/test/renderer/app/pano-adjust-sources.test.ts
     implemented: true
-    input: "パネルの原文(移植元 UT-81)"
-    expected: "testid の順、プリセットとつまみの繰り返し、2 列の格子、値は toFixed(2)"
+    input: "パネルの原文(移植元 UT-81 を 2026-11-07 の作りに改めた)"
+    expected: "題・スイッチ・知らせ・@if (modeOn)・プリセットの格子・詳細設定・@if (advancedOpen)・つまみ・リセットの順、プリセットとつまみの繰り返し、値は toFixed(2)。格子は 4 列・44 px の段・4 px の隙間、18 px のアイコン・10 px の文字・accent の枠と 18% の地、svFitText、4 種のアイコン。説明・見出し・囲い(.pa-section・.pa-mode の枠)を持たない"
 
   - id: UT-7327
     type: blackbox
-    title: "モードの切替は role=\"switch\" で、切りの間はプリセット・ボタンが aria-disabled・つまみが disabled、リセットは既定値でも押せない"
+    title: "調整の切替は role=\"switch\" で aria-checked、OFF の間はプリセットと詳細設定を出さず、リセットは既定値なら押せない"
     origin: agent
     status: active
     priority: normal
@@ -364,24 +364,24 @@ cases:
     spec_file: site-vantage/test/renderer/app/pano-adjust-sources.test.ts
     implemented: true
     input: "パネルの原文(移植元 UT-82・UT-84・UT-86)"
-    expected: "switch と aria-checked、aria-disabled・disabled の条件、resetDisabled の式、プリセットは切りなら何もしない、つまみは sliderValue で setValue"
+    expected: "switch と aria-checked、プリセット・詳細設定・つまみ・リセットは @if (svc.modeOn()) の中、切りの間の disabled を持たない、resetDisabled の式、プリセットは切りなら何もしない、つまみは sliderValue で setValue"
 
   - id: UT-7328
     type: blackbox
-    title: "「調整前を見る」は押している間だけ(ポインタ・キーボード)で、パネルが消えるときは離した状態へ戻す"
+    title: "「詳細設定」は aria-expanded の開閉でつまみとリセットを出し入れし、開閉は PanoAdjustService に覚え、「調整前を見る」は持たない"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/app/pano-adjust-panel.ts"
+    target: "src/renderer/app/pano-adjust-panel.ts の toggleAdvanced と src/renderer/services/pano-adjust.service.ts の advancedOpen"
     design_ref: "detailed-design.md §68.9"
     spec_file: site-vantage/test/renderer/app/pano-adjust-sources.test.ts
     implemented: true
-    input: "パネルの原文(移植元 UT-85・UT-W9)"
-    expected: "pointerdown / up / cancel / leave・lostpointercapture・keydown / keyup(繰り返し無視)・blur の受け、捕捉、ngOnDestroy で離す"
+    input: "パネルとサービスの原文(2026-11-07 に移植元 UT-85・UT-W9 の「調整前を見る」を外して改めた)"
+    expected: "aria-expanded・aria-controls・▸ / ▾・panoAdjust.advanced・toggleAdvanced、リセットは @if (advancedOpen) の中、pano-adjust-compare・holdStart・previewNeutral・ngOnDestroy を持たない、サービスは advancedOpen = signal(false)"
 
   - id: UT-7329
     type: blackbox
-    title: "ポップオーバーは外のクリック(パノラマの副ボタンを除く)と Escape で閉じ、辞書は ja / en に同じ鍵と移植元の文言を持つ"
+    title: "ポップオーバーは外のクリック(パノラマの副ボタンを除く)と Escape で閉じ、辞書は ja / en に同じ鍵を持つ"
     origin: agent
     status: active
     priority: normal
@@ -390,7 +390,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/pano-adjust-sources.test.ts
     implemented: true
     input: "ポップオーバーの原文、辞書、パネルが引く鍵"
-    expected: "外のクリックの除外と Escape・dialog・幅 280px、ja / en に全部の鍵、移植元の文言、パネルの鍵が辞書に在る"
+    expected: "外のクリックの除外と Escape・dialog・幅 280px、ja / en に全部の鍵、外した鍵(mode.hintOn / hintOff・preset.heading・slidersHeading・compare)が無い、題「画像の調整」・プリセットの文字・詳細設定・つまみの移植元の文言、パネルの鍵が ja / en の辞書に在る"
 
   - id: UT-7330
     type: blackbox
@@ -417,3 +417,16 @@ cases:
     implemented: true
     input: "a. enabled、values と preset、values の 1 項目と preset null を順に patch b. gamma 3・on のキー・知らないプリセットを IPC で c. 前の版のファイル・範囲の外の値のファイル・文字列"
     expected: "a. ファイルと読み直しが項目ごとに重なる b. invalidArgument でファイルが変わらない c. 既定、範囲の外の項目だけ既定"
+
+  - id: UT-7332
+    type: whitebox
+    title: "パノラマの表示の canvas の押下と Escape は止められて外クリックの受けへ届かないので、止める前にポップオーバーを閉じる(プライマリと副ペイン)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-view-controller.ts の attach(down・key)、src/renderer/app/viewport.ts の #startPano、src/renderer/app/view-toolbar.ts の closePopovers、src/renderer/app/pane-3d.ts の #down"
+    design_ref: "detailed-design.md §68.10"
+    spec_file: site-vantage/test/renderer/app/pano-adjust-sources.test.ts
+    implemented: true
+    input: "PanoViewController・Viewport・ViewToolbar・Pane3d の原文(2026-11-07 の不具合「設定の外をクリックしても閉じない」)"
+    expected: "events に pressed と escape、down は印の押下とパノラマの表示の押下の stop(e) の直前に pressed、Escape はメニューの次に escape が真なら back しない。Viewport の pressed は panoAdjustOpen と displayOpen を偽、escape は panoAdjustOpen が真なら偽にして真。ViewToolbar の closePopovers は 2 つを偽、Pane3d は stopImmediatePropagation の直前に toolbarRef()?.closePopovers()"

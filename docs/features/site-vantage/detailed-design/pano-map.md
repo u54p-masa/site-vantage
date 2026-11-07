@@ -236,6 +236,10 @@ export interface PanoViewDeps {
     menu?(x: number, y: number, hit: PickHit | null): void;
     /** メニューを閉じる操作(押下・Escape・ホイール)があった。 */
     closeMenu?(): void;
+    /** canvas の上の押下を止める直前(開いているポップオーバーを閉じさせる。§68.10)。 */
+    pressed?(): void;
+    /** パノラマの表示の Escape(メニューは閉じている)。真ならポップオーバーを閉じたので back しない(§68.10)。 */
+    escape?(): boolean;
   };
   /** 印を受けない間(計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置)。 */
   readonly blocked: () => boolean;
@@ -263,7 +267,7 @@ export class PanoViewController {
 - `enter`: `site.viewMode === 'dollhouse'` なら `site.setViewMode('normal', false)`。`site.navigator.cancel()` の後、`site.setLook(panoCamera(pano, look))`・`site.setPanoMode(true)`。球に写真と向きを当てて出す。別のパノラマから入るときの切り替わりの演出は §31.3.3。
 - 描くたび(`beforeEachRender`): 球を視点の位置へ、半径を `(near + far) / 2` に置く。
 - 入力(`attach`。window の捕捉の段で受け、canvas の上のものだけを見る):
-  - パノラマの表示の間: `pointerdown`・`pointermove`・`pointerup`・`wheel`・`dblclick`・`contextmenu` を止める(`stopImmediatePropagation`、wheel と contextmenu は `preventDefault`)。右ボタンの押下は `menuPress` に取り、3 px 以内で離したら `events.menu(x, y, hit)`(hit は `surfaceAt` の面。§21.4.18)。メニューが開いている間(`menuOpen()`)の押下・Escape・ホイールは `events.closeMenu()` を呼ぶだけ(Escape で `back` しない)。canvas の上の `pointermove` は押していない間もドラッグの間もカーソルの円盤を置き直し(`PanoCursor.set(surfaceAt(x, y))`。変われば `MarkOverlay.requestRender()`)、canvas の外では消す。左の押下からのドラッグで `dragLook`、ホイールで `wheelLook` して `site.setLook`。押していない間の `pointermove` は点群の表示と同じくホバーを当てる。3 px 以内で離したら `markerAt` で印を探し、当たって今のパノラマでなければ `events.pick(id)`。`keydown` は対象が入力の欄でなければ止め、Escape なら `events.back()`。
+  - パノラマの表示の間: `pointerdown`・`pointermove`・`pointerup`・`wheel`・`dblclick`・`contextmenu` を止める(`stopImmediatePropagation`、wheel と contextmenu は `preventDefault`)。右ボタンの押下は `menuPress` に取り、3 px 以内で離したら `events.menu(x, y, hit)`(hit は `surfaceAt` の面。§21.4.18)。メニューが開いている間(`menuOpen()`)の押下・Escape・ホイールは `events.closeMenu()` を呼ぶだけ(Escape で `back` しない)。メニューが閉じていれば Escape は `events.escape()` を呼び、真なら `back` しない。canvas の上の押下を止める直前(パノラマの表示の押下と点群の表示の印の押下)に `events.pressed()` を呼ぶ(止めた押下はポップオーバーの外クリックの受けへ届かないため。§68.10)。canvas の上の `pointermove` は押していない間もドラッグの間もカーソルの円盤を置き直し(`PanoCursor.set(surfaceAt(x, y))`。変われば `MarkOverlay.requestRender()`)、canvas の外では消す。左の押下からのドラッグで `dragLook`、ホイールで `wheelLook` して `site.setLook`。押していない間の `pointermove` は点群の表示と同じくホバーを当てる。3 px 以内で離したら `markerAt` で印を探し、当たって今のパノラマでなければ `events.pick(id)`。`keydown` は対象が入力の欄でなければ止め、Escape なら `events.back()`。
   - 点群の表示の間: 左の押下を 3 px 以内で離したとき(`pointerup`)と `dblclick` で `markerAt` が当たれば、その事象を止めて `events.visit(id)` を呼ぶ(押下は止めない。点群の操作のドラッグを妨げない)。`pointermove` は止めずに `pickMark(screenSubs(), screenMarkers(), x, y)` を `PanoDiscs.setHover` へ渡し、変われば `MarkOverlay.requestRender()`(点群は描き直さない)。計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置の間(`deps.blocked()`)は印を受けない。
 - 印: `setMarkers(panos, floors, show, drawCloud)` で `buildPanoGroups(panos)` を持ち、`show`(「ロケーションマーカー」の切り替え)が偽なら空、他は点群の表示でもパノラマの表示でも §21.4.15 で選んだグループを `PanoDiscs.setGroups` へ渡す(§21.4.13)。AI のラベル付けの層(§15.10.4)は表示するパノラマを同じ位置に描くので、その層が印を描いている間は `drawCloud` を偽にして描かず、ダブルクリックとメニューの当たりだけに使う。Viewport は `PanoViewService.marks()`(表示するパノラマ全部の `markOf`)を渡す。
 - AI のラベル付けの層の印は、状態を見せる間(AI のラベル付けで印を選ぶ間・実行の間)だけ出し、他の間は床の円盤(§21.4.12)だけを描く。パノラマの表示の間は出さず、「ロケーションマーカー」で隠した間も出さない(AI のラベル付けで印を選ぶ間は出す)。「ロケーションマーカー」で隠した間は点群の表示とパノラマの表示の印を空にして当たりにも使わない(ボタン `pano-markers-toggle` はパノラマの表示の間も出す)。
@@ -362,7 +366,7 @@ export function inkRgba(ink: Uint8Array): Uint8ClampedArray;
 #### 21.4.8. Viewport とメニューとプレート
 
 - 上部の道具: `.tools` は上部の左右 8 px の間に広げ(`left: 8px; right: 8px`。隙間はクリックを 3D 表示へ通す `pointer-events: none`、子は `auto`)、先頭の `.lead`(`margin-right: auto`)に `view-kind-pano`・`view-kind-cloud`(`[disabled]` は表示するパノラマが無い・入れない間)・`pano-markers-toggle` を置いて左端に寄せ、残りは右寄せにする。点群の表示の道具の組 `view-cloud-tools`(`view-dollhouse-toggle`・`view-orbit`・`view-projection`・`view-crop`。`view-crop` はクロップの入切で `CropService.setEnabled(!active())`、条件は `canToggle()`。crop 機能設計 §9.3)・向きのボタンの組・`view-fit` は、それぞれ `@if (panoView.kind() === 'cloud')` で囲んで点群の表示の間だけ出す(パノラマの表示の条件を `disabled` に持たない。2026-11-06)。`view-fit` の押下は念のため `back()` の後に全体を収めるままにする。パノラマの表示へ入ったとき `DollhouseService` がオービットなら `setCamera('firstPerson')` を呼ぶ。左上の札 `pano-label`(パノラマの表示の間)。`blocked` は `volume.measuring() || mesh.selecting() || scene.mode() === 'relocate'`。
-- メニュー: `ViewMenu` に入力 `pano`(真で「パノラマで見る」を先頭に出す)と `place`(偽で 3D モデルの 3 項目を出さない)を足し、`ViewMenuItem` に `'pano'` を足す。パノラマの表示では `PanoViewController` の `events.menu(x, y, hit)` を受け、`canPlace()` のときだけ `menu.set({ x, y, hit, pano: false, place: true })` で開く(§21.4.18)。`events.closeMenu` は `closeMenu()`、`menuOpen` は `menu() !== null`。Viewport の `openMenu` は `canPlace()` か「表示するパノラマがあり入れる」のときに開く。選ぶと、開いた位置の点群の印(`PanoViewController.markerAt`)か、当たりの点に最も近いパノラマを開く(当たりが無ければ何もしない)。
+- メニュー: `ViewMenu` の「パノラマで見る」(入力 `pano`・`ViewMenuItem` の `'pano'`・`nearestPano` での最寄りのパノラマ)は 2026-11-07 に除いた。`place`(偽で 3D モデルの項目を出さない)は残す。パノラマの表示では `PanoViewController` の `events.menu(x, y, hit)` を受け、`canPlace()` のときだけ `menu.set({ x, y, hit, place: true })` で開く(§21.4.18)。`events.closeMenu` は `closeMenu()`、`menuOpen` は `menu() !== null`。Viewport の `openMenu` は `canPlace()` か「表示するパノラマがあり入れる」のときに開く。選ぶと、開いた位置の点群の印(`PanoViewController.markerAt`)か、当たりの点に最も近いパノラマを開く(当たりが無ければ何もしない)。
 - プレート: `PlateFlyRequest` に `pano: { readonly imageId: number } | null` を足す(代表の読み、無ければ最初の読み)。Viewport の飛ぶの effect は、`pano` があり `PanoViewService.has(id)` で入れるなら `open(id, { target: center })`、開けなければ(`false`)飛ぶ。
 - 試験の口 `panoView()`: `{ kind, currentId, stage, loading, look, position, markers: [{ imageId, x, y }], panos }`。
 
