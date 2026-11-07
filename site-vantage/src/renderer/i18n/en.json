@@ -2376,6 +2376,69 @@
       "blocked": "The panorama view is not available while measuring a volume, selecting faces, or relocating."
     }
   },
+  "panoAdjust": {
+    "panelTitle": "Panorama brightness",
+    "mode": {
+      "label": "Brightness adjustment mode",
+      "hintOn": "On: the settings below apply to every panorama you view (your screen only)",
+      "hintOff": "Off: panoramas look as captured",
+      "tooltipOn": "Turn off to return to the original look",
+      "tooltipOff": "Turn on to apply the adjustment",
+      "on": "ON",
+      "off": "OFF"
+    },
+    "preset": {
+      "heading": "Presets",
+      "brightness": "Brighten",
+      "text": "Sharp text",
+      "overexposed": "Outdoor / too bright",
+      "clean": "Color & noise"
+    },
+    "slidersHeading": "Adjust",
+    "slider": {
+      "denoise": {
+        "label": "Noise reduction (grain and color blotches)",
+        "hint": "Removes grain in dark areas and red/blue blotches. Color is smoothed widely and brightness only lightly, keeping edges, so text stays sharp."
+      },
+      "gamma": {
+        "label": "Brightness (lift dark areas only)",
+        "hint": "Brightens dark areas without blowing out bright ones. Start with this one."
+      },
+      "highlights": {
+        "label": "Darken bright areas only (tame blown-out whites)",
+        "hint": "Darkens only the near-white areas. Dark areas and colours stay as they are. Use it when windows or lights look blown out."
+      },
+      "exposure": {
+        "label": "Exposure (brighten everything equally)",
+        "hint": "Brightens or darkens the whole image evenly. Too much blows out bright areas."
+      },
+      "compress": {
+        "label": "Light balance (lift dark regions, tone down bright ones)",
+        "hint": "Brightens dark regions and darkens bright ones to even out the view. Fine patterns and text are kept."
+      },
+      "contrast": {
+        "label": "Contrast (add punch)",
+        "hint": "Adds punch to flat images. Move left to soften photos with harsh shadows."
+      },
+      "sharpen": {
+        "label": "Sharpness (crisp text and edges)",
+        "hint": "Strengthens edges of text and details for readability. Too much adds white halos and grain."
+      },
+      "saturation": {
+        "label": "Saturation (color strength)",
+        "hint": "Restores color lost when lifting midtones. 0 makes the image black and white."
+      }
+    },
+    "compare": {
+      "hold": "Hold to compare",
+      "showing": "Showing original",
+      "tooltip": "Shows the unadjusted image while pressed"
+    },
+    "reset": "Reset",
+    "message": {
+      "analysisFailed": "Could not analyze the panorama. Please adjust manually."
+    }
+  },
   "floorMap": {
     "title": "Map",
     "floor": "Floor",

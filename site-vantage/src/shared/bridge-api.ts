@@ -5,6 +5,7 @@ import { parseHideVolumePatch, type HideVolumePatch, type HideVolumeRow } from '
 import { DEFAULT_MODEL_PHYSICS, parseModelPhysicsPatch, parsePhysicsVoxelPatch, type ModelPhysicsPatch, type ModelPhysicsSettings, type PhysicsIndexKey, type PhysicsVoxelPatch, type PhysicsVoxelRow } from './model-physics.ts';
 import { parseDollhousePatch, type DollhousePatch, type DollhouseRow } from './dollhouse.ts';
 import { parsePoiFilterPatch, type PoiFilterPatch, type PoiFilterRow } from './poi-filter.ts';
+import { DEFAULT_PANO_ADJUST, PANO_ADJUST_LIMITS, parsePanoAdjustPatch, type PanoAdjustPatch, type PanoAdjustSettings } from './pano-adjust.ts';
 import { CACHE_LIMITS, type CacheDeleteRequest, type CacheDeleteResult, type CacheDownloadRequest, type CacheKind, type CacheSiteUsage, type CacheView, isCacheLimit } from './cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
 import { type AiBridge, type AiLabelSettings, DEFAULT_AI_LABEL_SETTINGS, parseAiLabelPatch } from './ai-api.ts';
@@ -224,6 +225,8 @@ export interface AppSettings {
   readonly modelPhysics: ModelPhysicsSettings;
   /** サイトごとの簡易物理の v(書いた順。詳細設計 §65.12.4)。 */
   readonly physicsVoxels: readonly PhysicsVoxelRow[];
+  /** パノラマの画質調整のモード・値・プリセット(アプリ全体で 1 組。詳細設計 §68.3)。 */
+  readonly panoAdjust: PanoAdjustSettings;
 }
 
 /** settings:update の 3D モデルの項目。どの項目も省いてよい。 */
@@ -281,6 +284,8 @@ export interface SettingsPatch {
   readonly modelPhysics?: ModelPhysicsPatch;
   /** 簡易物理の v の 1 組の書き(詳細設計 §65.12.4)。 */
   readonly physicsVoxel?: PhysicsVoxelPatch;
+  /** パノラマの画質調整の部分の値(values は項目ごと。詳細設計 §68.3)。 */
+  readonly panoAdjust?: PanoAdjustPatch;
 }
 
 /** settings:update の値。saved はファイルへ書けたか(書けなくてもメインのメモリの値は新しい。詳細設計 §10.3.1)。 */
@@ -302,6 +307,8 @@ export const SETTINGS_LIMITS = {
   /** 減衰の大きさ(IVION の Attenuated の選択欄と既定にそろえる。詳細設計 §12.13)。値の正は pane-display.ts。 */
   attenuatedPointSize: ATTENUATED_POINT_SIZE_LIMIT,
   cacheLimits: CACHE_LIMITS,
+  /** パノラマの画質調整の値の範囲(詳細設計 §68.3。値の正は pano-adjust.ts)。 */
+  panoAdjust: PANO_ADJUST_LIMITS,
 } as const;
 
 /** 点の大きさの方式(既定は減衰)は pane-display.ts(PointSizeModeSetting・POINT_SIZE_MODES)。 */
@@ -352,6 +359,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   center: DEFAULT_CENTER_LAYOUT,
   modelPhysics: DEFAULT_MODEL_PHYSICS,
   physicsVoxels: [],
+  panoAdjust: DEFAULT_PANO_ADJUST,
 };
 
 /** settings:get の値。 */
@@ -946,7 +954,7 @@ function parseModel3dPanelPatch(v: unknown): Partial<Model3dPanelSettings> | nul
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center', 'modelPhysics', 'physicsVoxel']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center', 'modelPhysics', 'physicsVoxel', 'panoAdjust']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -1096,6 +1104,11 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const physicsVoxel = parsePhysicsVoxelPatch(v['physicsVoxel']);
     if (physicsVoxel === null) return null;
     out.physicsVoxel = physicsVoxel;
+  }
+  if (v['panoAdjust'] !== undefined) {
+    const panoAdjust = parsePanoAdjustPatch(v['panoAdjust']);
+    if (panoAdjust === null) return null;
+    out.panoAdjust = panoAdjust;
   }
   return out;
 }

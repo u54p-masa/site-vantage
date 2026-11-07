@@ -74,6 +74,7 @@ meta:
     # Python の環境(共通の作り方): npx vitest run test/main/python-env test/scripts/fetch-uv test/scripts/package/uv-bundle test/main/ai/install-job test/main/ai/install-check test/scripts/package/builder-config test/scripts/package/linux-config && npm run test:install-scripts
     # CAD 変換の部品(TS): npx vitest run test/shared/cad-api test/shared/result test/shared/test-probe test/main/cad test/main/preload test/main/ipc test/main/test-hooks test/renderer/view/model3d/occt-convert-switch test/renderer/view/model3d/model-loader test/renderer/view/model3d/occt-result-json test/renderer/services/cad-status.service test/renderer/services/model-load.service test/renderer/app/model3d/cad-convert-dialog test/renderer/app/model3d/cad-convert-badge test/renderer/app/model3d/model3d-clone-sources test/scripts/package/builder-config test/scripts/package/verify
     # CAD 変換の部品(sv_cad。OCP の入った cad の環境): cd /workspace/site-vantage/cad && uv run pytest tests
+    # パノラマの画質調整: npx vitest run test/shared/pano-adjust test/renderer/view/pano-adjust-math test/renderer/view/pano-adjust-sampler test/renderer/view/pano-adjust-shader test/renderer/view/pano-sphere test/renderer/services/pano-adjust.service test/renderer/app/pano-adjust-sources test/renderer/app/center-layout-sources test/shared/bridge-api test/main/settings-store test/renderer/services/settings.service
   command: |-
     cd /workspace/site-vantage
     npm ci
@@ -217,4 +218,5 @@ meta:
     - test-unit/model-physics-2.yml    # 3D モデルの簡易物理の続き: 落とす・滑る・状態のサービス・設定の保存・層の上掛けと接触点・コントローラ・区画の原文と辞書・mesh-voxel・CropService.settled(UT-7025〜UT-7048。残りの UT-7049〜UT-7099 は予備)
     - test-unit/cad-convert.yml        # CAD 変換の部品: 口の型と検証・導入先・記録・点検・導入のジョブと未完の片付け・変換の実行(帯は UT-7120〜UT-7199 / UT-W3025〜UT-W3049 を cad-convert*.yml の 2 パーツで分ける。このパーツは UT-7120〜UT-7143 / UT-W3025〜UT-W3029)
     - test-unit/cad-convert-2.yml      # CAD 変換の部品の続き: GLB → OcctReadResult・窓口と IPC・preload・renderer の切り替え(occt-convert-switch)と記録・状態のサービス・ダイアログ・変換の札と属性編集の節・試験の口・sv_cad(pytest)・組み立て(UT-7144〜UT-7175 / UT-W3030〜UT-W3035。残りは予備)
+    - test-unit/pano-adjust.yml        # パノラマの画質調整と切り替えの設定の副ボタン: 値の形とつまみ・設定・計算(mmview2 の pano-adjust の写し)・写真の統計・GLSL・写真の球・状態のサービス・パネルと帯の原文と辞書(帯は UT-7300〜UT-7399。UT-7332 以降は予備)
     - test-unit/python-env.yml         # Python の環境の共通の作り方: 同梱の uv の置き場と順・環境変数を付けた環境の作り方・uv の点検・uv の取得と同梱・導入のジョブと点検の寄せ・インストールスクリプト(帯は UT-7100〜UT-7119 / UT-W3020〜UT-W3024)

@@ -218,7 +218,7 @@ export function footprint(p: Pick<ViewPano, 'position'>, floors: readonly FloorV
 
 - `SphereGeometry(1, 64, 32)` の `BackSide` の `ShaderMaterial`(`depthTest: false`・`depthWrite: false`・`transparent: false`)、`renderOrder = -10`・`frustumCulled = false`。
 - uniform: `uTex`(写真)・`uQuatInv`(撮影の向きの逆 [x, y, z, w])・`uHasTex`。頂点の位置をそのまま方向 d とし、断片で `rot(uQuatInv, d)` → 経度 λ = atan(d.y, d.x)・緯度 φ = asin(d.z) → `uv = (fract(0.5 − λ / 2π), 0.5 − φ / π)`。色は変換しない(`NoColorSpace`。シェーダは出力の色空間の変換を持たないので JPEG の値のまま描く)。
-- `setImage(bitmap)`(`Texture`、`flipY = false`・`generateMipmaps = false`・`LinearFilter`・`NoColorSpace`。前の写真は dispose)、`setQuaternion(q)`、`place(position, radius)`、`visible`、`dispose()`。
+- `setImage(bitmap)`(`Texture`、`flipY = false`・`generateMipmaps = true`・`minFilter = LinearMipmapLinearFilter`(画質調整の明暗の差が段を引く。色は `textureLod(uTex, uv, 0.0)` で最も細かい段から引く。2026-11-07。§68.7)・`magFilter = LinearFilter`・`NoColorSpace`。前の写真は dispose)、`setQuaternion(q)`、`place(position, radius)`、`visible`、`dispose()`。
 
 #### 21.4.3. `PanoViewController`
 

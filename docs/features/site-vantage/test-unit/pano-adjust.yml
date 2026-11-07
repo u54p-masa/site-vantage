@@ -1,0 +1,419 @@
+# test-unit.yml の分割パーツ(パノラマの画質調整と切り替えの設定の副ボタン)。帯は UT-7300〜UT-7399(UT-7332 以降は予備)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通(vitest): 計算と写真の統計は mmview2(origin/moha-devel-main)の pano-adjust の spec の期待値を写す。キャンバスは決めた画素を返す偽の文脈、写真の球は WebGL を使わず three の uniform を見る。画面の部品は原文と辞書を見る(詳細設計 §68.11)。
+cases:
+  - id: UT-7300
+    type: blackbox
+    title: "既定値は 13 項目すべて「変更なし」で、1 項目でも動かすと無調整でなくなる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/pano-adjust.ts の NEUTRAL・PANO_ADJUST_KEYS・isNeutralValues・PRESET_KINDS"
+    design_ref: "detailed-design.md §68.2"
+    spec_file: site-vantage/test/shared/pano-adjust.test.ts
+    implemented: true
+    input: "既定値、13 項目のそれぞれを 0.01 動かした値、プリセットの並び(移植元 UT-10)"
+    expected: "NEUTRAL が移植元と同じ 13 項目で凍結、既定値だけ isNeutralValues が真、PRESET_KINDS は brightness・text・overexposed・clean"
+
+  - id: UT-7301
+    type: blackbox
+    title: "つまみは 8 本で、移植元と同じ並び・種類・範囲"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/pano-adjust.ts の SLIDERS"
+    design_ref: "detailed-design.md §68.2"
+    spec_file: site-vantage/test/shared/pano-adjust.test.ts
+    implemented: true
+    input: "SLIDERS(移植元 UT-11)"
+    expected: "denoise・gamma(mul 2.5)・highlights(0〜0.3)・exposure(mul 2.2)・compress・contrast(mul 1.9)・sharpen(0〜2・0.05)・saturation(0〜2)の順"
+
+  - id: UT-7302
+    type: blackbox
+    title: "対数目盛のつまみは位置 -1..1 で値 base^p、中央はちょうど 1、足し算のつまみは値そのもの"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/pano-adjust.ts の sliderMin・sliderMax・sliderStep・sliderPosition・sliderValue"
+    design_ref: "detailed-design.md §68.2"
+    spec_file: site-vantage/test/shared/pano-adjust.test.ts
+    implemented: true
+    input: "gamma と sharpen の端・刻み・位置 0 / ±1 / 0.45、定義に範囲や base の無いつまみ(移植元 UT-12)"
+    expected: "mul は -1〜1・0.005、位置 0 は厳密に 1、±1 は 2.5 と 0.4、add は値そのもの、無い定義は 0〜1・0.01・base e"
+
+  - id: UT-7303
+    type: blackbox
+    title: "設定 panoAdjust の値の範囲・patch の検証(知らないキー・型違い・範囲の外は null)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/pano-adjust.ts の PANO_ADJUST_LIMITS・isPanoAdjustValue・parsePanoAdjustPatch"
+    design_ref: "detailed-design.md §68.3"
+    spec_file: site-vantage/test/shared/pano-adjust.test.ts
+    implemented: true
+    input: "a. つまみの両端の値 b. 範囲の外・NaN・文字列 c. 正しい patch・preset null・空 d. 記録でない・enabled が数・知らないプリセット・values が配列・知らない項目・範囲の外・on のキー"
+    expected: "a・c は受ける(patch はそのまま返す)。b は偽、d は null"
+
+  - id: UT-7304
+    type: blackbox
+    title: "設定 panoAdjust の読み込みは型違い・範囲の外の項目を既定にし、部分の値は項目ごとに重ねる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/pano-adjust.ts の readPanoAdjust・applyPanoAdjustPatch・DEFAULT_PANO_ADJUST"
+    design_ref: "detailed-design.md §68.3"
+    spec_file: site-vantage/test/shared/pano-adjust.test.ts
+    implemented: true
+    input: "undefined・一部が壊れた値・全部が壊れた値を読む。values の 1 項目と preset null・enabled だけ・undefined を重ねる"
+    expected: "読み込みは壊れた項目だけ既定、enabled は true のときだけ真。重ねると他の項目が残り、undefined は同じ物を返す"
+
+  - id: UT-7305
+    type: blackbox
+    title: "統計が無いときは意図をそのまま値として使う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-adjust-math.ts の adaptValues"
+    design_ref: "detailed-design.md §68.4"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-math.test.ts
+    implemented: true
+    input: "統計 null(移植元 UT-30)"
+    expected: "同じ物を返す"
+
+  - id: UT-7306
+    type: blackbox
+    title: "暗い写真では、つまみの右端が「中央を 0.45 へ」「上位 5% を 0.80 へ」の量になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-adjust-math.ts の adaptValues"
+    design_ref: "detailed-design.md §68.4"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-math.test.ts
+    implemented: true
+    input: "暗い写真の統計で中間調・露出・コントラストの右端・左端・中央(移植元 UT-31)"
+    expected: "移植元の spec の期待値(右端 log(0.2)/log(0.45) など、左端 1/1.8・1/2.0・1/1.6、中央 1)"
+
+  - id: UT-7307
+    type: blackbox
+    title: "明暗の差・ノイズ除去・シャープネスは写真の暗さと粒の大きさで効きが変わる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-adjust-math.ts の adaptValues"
+    design_ref: "detailed-design.md §68.4"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-math.test.ts
+    implemented: true
+    input: "暗い写真で compress・denoise・sharpen を 1、saturation 1.4、wb 1(移植元 UT-32)"
+    expected: "compress 0.3/0.35、denoise 0.75、sharpen 0.95、彩度と wb はそのまま"
+
+  - id: UT-7308
+    type: blackbox
+    title: "プリセットは移植元と同じ意図の値を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-adjust-math.ts の presetValues"
+    design_ref: "detailed-design.md §68.4"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-math.test.ts
+    implemented: true
+    input: "4 種類のプリセット、屋外・明るすぎは明るい画素の割合と中央の明るさを変えて(移植元 UT-33)"
+    expected: "移植元の spec の期待値と同じ値(屋外・明るすぎの量の下限 0.1)"
+
+  - id: UT-7309
+    type: blackbox
+    title: "ヒストグラムから分位点・明るい画素の割合を求める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-adjust-math.ts の histogramPercentile・statsFromHistogram"
+    design_ref: "detailed-design.md §68.4"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-math.test.ts
+    implemented: true
+    input: "3 つの段だけのヒストグラム(移植元 UT-34)"
+    expected: "5 %・50 %・95 % が各段、明るい画素の割合 0.1"
+
+  - id: UT-7310
+    type: blackbox
+    title: "CLHE の曲線は単調で両端が 0 と 255、何もしない曲線は恒等"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-adjust-math.ts の buildCurve・identityCurve"
+    design_ref: "detailed-design.md §68.4"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-math.test.ts
+    implemented: true
+    input: "偏ったヒストグラム(移植元 UT-35)"
+    expected: "1024 バイトで単調、端は 0 と 255、RGB 同じ・A 255。恒等の曲線は i"
+
+  - id: UT-7311
+    type: blackbox
+    title: "黒の締め直しは暗部を動かしたときだけ、色かぶりの倍率は強さのぶんだけ効く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-adjust-math.ts の blackFloorFor・scaledWbGain"
+    design_ref: "detailed-design.md §68.4"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-math.test.ts
+    implemented: true
+    input: "既定・compress 0.5・compress と autoTone 1、倍率を強さ 0.5・0・null で(移植元 UT-36)"
+    expected: "0・0.025・上限 0.06。倍率は半分、強さ 0 と null は 1"
+
+  - id: UT-7312
+    type: whitebox
+    title: "ノイズ量と色かぶりの倍率の分岐(件数の下限・上下限の丸め)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-adjust-math.ts の noiseFromDiffs・castGain"
+    design_ref: "detailed-design.md §68.4"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-math.test.ts
+    implemented: true
+    input: "差が 199・201 個、0 と 0.5、画素 199・300、赤かぶり(移植元 UT-W3)"
+    expected: "199 個は null、下限 0.004・上限 0.08。画素 199 は補正なし、赤かぶりは 0.75 と 1.35 に丸める"
+
+  - id: UT-7313
+    type: whitebox
+    title: "adaptValues の丸め(中央の明るさの上下限・明るい写真で左側が強くなる)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-adjust-math.ts の adaptValues・clamp01"
+    design_ref: "detailed-design.md §68.4"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-math.test.ts
+    implemented: true
+    input: "明るい写真で左端・右端、clamp01 の端(移植元 UT-W4)"
+    expected: "移植元の spec の期待値(右端は下限 1.15、denoise は 0.4 倍)"
+
+  - id: UT-7314
+    type: blackbox
+    title: "タイルは 256 px 以上だけを、幅の大きい順に重複なく使い、ヒストグラムは大きい順に 8 枚まで"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-adjust-sampler.ts の pickTiles・sampleHistogram"
+    design_ref: "detailed-design.md §68.6"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-sampler.test.ts
+    implemented: true
+    input: "128 px と重複を含む区画、10 区画の一様な灰、透明な画素、描くと投げる画像、空(移植元 UT-37。文脈は偽物)"
+    expected: "256 px 未満と同じ区画は除き幅の降順、同じ画像の別の区画は残す。8 枚だけ描き 51 の段が 96×96×8、透明・投げる・空は null"
+
+  - id: UT-7315
+    type: blackbox
+    title: "ノイズ量は暗い所(0.45 以下)の隣り合う画素の差の中央値で、明るい所しか無ければ測れない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-adjust-sampler.ts の sampleNoise"
+    design_ref: "detailed-design.md §68.6"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-sampler.test.ts
+    implemented: true
+    input: "暗い一様・明るい一様・128 px・投げる画像(移植元 UT-38)"
+    expected: "0.004、null、null、null"
+
+  - id: UT-7316
+    type: blackbox
+    title: "色かぶりの倍率は中間調(0.06〜0.9)の画素の各色の平均から求める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-adjust-sampler.ts の sampleCast"
+    design_ref: "detailed-design.md §68.6"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-sampler.test.ts
+    implemented: true
+    input: "緑かぶり・明るいだけ・文脈が作れない・投げる画像と 128 px(移植元 UT-39)"
+    expected: "緑かぶりは各色の lum/平均、他は補正なし(文脈が無ければヒストグラムとノイズも null)"
+
+  - id: UT-7317
+    type: blackbox
+    title: "写真は 512 px 角の区画に分け、赤道に近い段から市松の順に並べ、1 枚の統計を測る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-adjust-sampler.ts の panoTiles・measurePano・PANO_TILE_PX・DEFAULT_NOISE"
+    design_ref: "detailed-design.md §68.6"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-sampler.test.ts
+    implemented: true
+    input: "a. 4096×2048・1024×512・300×150・0×0・9000×4500 の区画 b. 一様な灰・明るいだけ・文脈なし・200×100 の写真を測る"
+    expected: "a. 32 区画(先頭 8 は赤道を挟む 2 段で 8 列を覆い、後半 16 は上下の段)・2・1・0・32 b. 中央 51/255・ノイズ 0.004、明るいだけはノイズ 0.02、他は null"
+
+  - id: UT-7318
+    type: blackbox
+    title: "補正の本体と宣言は移植元と 1 文字も違わず、本体が前提にする名前を写真の球の側で用意する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-adjust-shader.ts"
+    design_ref: "detailed-design.md §68.5"
+    spec_file: site-vantage/test/renderer/view/pano-adjust-shader.test.ts
+    implemented: true
+    input: "SNIPPET・DECLS の長さと SHA-256(移植元 origin/moha-devel-main の pano-adjust-shader.ts の値)、ADAPTER と uniform の名前"
+    expected: "長さ 9190・877 と SHA-256 が一致、目印で始まる。ADAPTER が blurStrength・rvcDepthAt・rvcSample(2 つ)を持ち、17 個の uniform が DECLS に宣言されている"
+
+  - id: UT-7319
+    type: blackbox
+    title: "写真の球の断片シェーダは補正の宣言・本体・前提の名前を含み、色を引いた直後に入切 rvcOn で補正を当てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-sphere.ts の PANO_SPHERE_FRAGMENT"
+    design_ref: "detailed-design.md §68.7"
+    spec_file: site-vantage/test/renderer/view/pano-sphere.test.ts
+    implemented: true
+    input: "断片シェーダの原文"
+    expected: "DECLS・ADAPTER・SNIPPET を含み、本体の前で texture2D を rvcSample に、後で texture に戻す。rvcAdjust の関数、段 0 の色を引いて rvcOn で補正、前の写真にも補正"
+
+  - id: UT-7320
+    type: blackbox
+    title: "モードが入で値が無調整でないときだけ、写真の統計で意図を量へ直して uniform へ書き、それ以外は素通し"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-sphere.ts の PanoSphere.setAdjust・adjusting・adjustUniform"
+    design_ref: "detailed-design.md §68.7"
+    spec_file: site-vantage/test/renderer/view/pano-sphere.test.ts
+    implemented: true
+    input: "a. 写真の無い間・写真を置いた後に gamma 2.5 b. 切り・無調整・PANO_ADJUST_OFF c. wb・compress・autoTone d. 統計の取れない写真"
+    expected: "a. 写真が無い間は素通し、置くと rvcOn で adaptValues の量・統計のノイズ・1/幅 b. 素通し c. 黒の締め直し 0.06・曲線は 256 幅で autoTone 0 なら恒等へ d. 意図のまま・ノイズ 0.02・analyze は null"
+
+  - id: UT-7321
+    type: blackbox
+    title: "統計は写真ごとに 1 回だけ測り、写真を替えると測り直す。写真が無ければ解析できない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-sphere.ts の PanoSphere.analyze・setImage・beginWipe"
+    design_ref: "detailed-design.md §68.7"
+    spec_file: site-vantage/test/renderer/view/pano-sphere.test.ts
+    implemented: true
+    input: "写真なしで解析、切りのまま写真を置く、解析、値を 2 回替える、写真の差し替え、切り替わりの途中の写真"
+    expected: "写真なしは null、切りの間は測らない、同じ写真は 1 回だけ、差し替えで測り直し、切り替わりの新しい写真で rvcTexel が替わる"
+
+  - id: UT-7322
+    type: blackbox
+    title: "モードと値とプリセットは設定 panoAdjust から読み、操作は設定へ部分の値で覚える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/pano-adjust.service.ts の saved・modeOn・values・setMode・setValue"
+    design_ref: "detailed-design.md §68.8"
+    spec_file: site-vantage/test/renderer/services/pano-adjust.service.test.ts
+    implemented: true
+    input: "既定の設定でモードを入れ、gamma を動かす。panoAdjust の無い設定の写し"
+    expected: "{ enabled: true }、{ values: { gamma }, preset: null } を送り読みが替わる。無い写しは既定"
+
+  - id: UT-7323
+    type: blackbox
+    title: "写真の球へ渡す状態は、モードが入で調整前を見るを押しておらず値が無調整でないときだけ on"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/pano-adjust.service.ts の state・setPreviewNeutral"
+    design_ref: "detailed-design.md §68.8"
+    spec_file: site-vantage/test/renderer/services/pano-adjust.service.test.ts
+    implemented: true
+    input: "切り、入で無調整、入で denoise、調整前を見る(2 回押す)、離す、切る(移植元 UT-53)"
+    expected: "入で無調整でない間だけ on、調整前を見るの間は off"
+
+  - id: UT-7324
+    type: blackbox
+    title: "プリセットはプライマリの今の写真を解析して値を入れ、解析できなければ値を変えずに「解析できませんでした」を出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/pano-adjust.service.ts の applyPreset・setAnalyzer・message"
+    design_ref: "detailed-design.md §68.8"
+    spec_file: site-vantage/test/renderer/services/pano-adjust.service.test.ts
+    implemented: true
+    input: "解析の口なし・null・投げる、統計あり、つまみを動かす、モードを入れ直す、口を置き直して古い口を外す(移植元 UT-55)"
+    expected: "解析できないと偽と analysisFailed で保存しない。取れれば presetValues と種類を送る。つまみで preset null、モードで知らせを消す、新しい口は残る"
+
+  - id: UT-7325
+    type: blackbox
+    title: "リセットはすべての値を既定値に戻し、プリセットの表示を消し、モードはそのまま"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/pano-adjust.service.ts の reset"
+    design_ref: "detailed-design.md §68.8"
+    spec_file: site-vantage/test/renderer/services/pano-adjust.service.test.ts
+    implemented: true
+    input: "プリセットを当てた後にリセット(移植元 UT-60)"
+    expected: "{ values: NEUTRAL, preset: null } を送り、モードは入のまま"
+
+  - id: UT-7326
+    type: blackbox
+    title: "パネルの中身は上から、モードの切替・プリセット 4 つ(2 × 2)・つまみ 8 本・「調整前を見る」「リセット」"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/pano-adjust-panel.ts"
+    design_ref: "detailed-design.md §68.9"
+    spec_file: site-vantage/test/renderer/app/pano-adjust-sources.test.ts
+    implemented: true
+    input: "パネルの原文(移植元 UT-81)"
+    expected: "testid の順、プリセットとつまみの繰り返し、2 列の格子、値は toFixed(2)"
+
+  - id: UT-7327
+    type: blackbox
+    title: "モードの切替は role=\"switch\" で、切りの間はプリセット・ボタンが aria-disabled・つまみが disabled、リセットは既定値でも押せない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/pano-adjust-panel.ts"
+    design_ref: "detailed-design.md §68.9"
+    spec_file: site-vantage/test/renderer/app/pano-adjust-sources.test.ts
+    implemented: true
+    input: "パネルの原文(移植元 UT-82・UT-84・UT-86)"
+    expected: "switch と aria-checked、aria-disabled・disabled の条件、resetDisabled の式、プリセットは切りなら何もしない、つまみは sliderValue で setValue"
+
+  - id: UT-7328
+    type: blackbox
+    title: "「調整前を見る」は押している間だけ(ポインタ・キーボード)で、パネルが消えるときは離した状態へ戻す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/pano-adjust-panel.ts"
+    design_ref: "detailed-design.md §68.9"
+    spec_file: site-vantage/test/renderer/app/pano-adjust-sources.test.ts
+    implemented: true
+    input: "パネルの原文(移植元 UT-85・UT-W9)"
+    expected: "pointerdown / up / cancel / leave・lostpointercapture・keydown / keyup(繰り返し無視)・blur の受け、捕捉、ngOnDestroy で離す"
+
+  - id: UT-7329
+    type: blackbox
+    title: "ポップオーバーは外のクリック(パノラマの副ボタンを除く)と Escape で閉じ、辞書は ja / en に同じ鍵と移植元の文言を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/pano-adjust-popover.ts と i18n/{ja,en}.json の panoAdjust"
+    design_ref: "detailed-design.md §68.9"
+    spec_file: site-vantage/test/renderer/app/pano-adjust-sources.test.ts
+    implemented: true
+    input: "ポップオーバーの原文、辞書、パネルが引く鍵"
+    expected: "外のクリックの除外と Escape・dialog・幅 280px、ja / en に全部の鍵、移植元の文言、パネルの鍵が辞書に在る"
+
+  - id: UT-7330
+    type: blackbox
+    title: "帯の点群・パノラマの主ボタンの右隣に副ボタン(▾)を置き、点群は表示設定、パノラマは画質調整のパネルを開く(プライマリと副ペイン)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/viewport.ts・view-toolbar.ts・pane-3d.ts・app.config.ts"
+    design_ref: "detailed-design.md §68.10"
+    spec_file: site-vantage/test/renderer/app/pano-adjust-sources.test.ts
+    implemented: true
+    input: "プライマリと副ペインの帯・Pane3d・app.config の原文"
+    expected: "副ボタンの testid・data-*-toggle・aria-haspopup・aria-expanded・disabled の条件・.open、ポップオーバーの条件、球へ状態を写す effect と解析の口、副ボタンの寸法の CSS"
+
+  - id: UT-7331
+    type: blackbox
+    title: "パノラマの画質調整の設定は panoAdjust を部分で合わせて保存し、範囲の外は invalidArgument、壊れた値は項目ごとに既定で読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の normalizeSettings・SettingsStore.patch と src/shared/bridge-api.ts の parseSettingsPatch"
+    design_ref: "detailed-design.md §68.3"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "a. enabled、values と preset、values の 1 項目と preset null を順に patch b. gamma 3・on のキー・知らないプリセットを IPC で c. 前の版のファイル・範囲の外の値のファイル・文字列"
+    expected: "a. ファイルと読み直しが項目ごとに重なる b. invalidArgument でファイルが変わらない c. 既定、範囲の外の項目だけ既定"

@@ -5,6 +5,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output, si
 import type { PaneCrop, PaneSource, PaneViewLock } from '../../shared/bridge-api.ts';
 import type { PaneDisplay, PaneDisplayPatch } from '../../shared/pane-display.ts';
 import { DisplayPopover } from './display-popover.ts';
+import { PanoAdjustPopover } from './pano-adjust-popover.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
 import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
 import { I18nService } from '../services/i18n.service.ts';
@@ -25,7 +26,7 @@ export interface ViewToolbarState {
   readonly projection: CloudProjection;
   /** そのペインのクロップの当て方(選んでいる 1 つを押した見た目にする)。 */
   readonly crop: PaneCrop;
-  /** そのペインの表示設定(帯の「⋯」のパネルに出す。ロケーションマーカーの遮蔽は帯のアイコンボタン)。 */
+  /** そのペインの表示設定(帯の点群の副ボタン ▾ のパネルに出す。ロケーションマーカーの遮蔽は帯のアイコンボタン)。 */
   readonly display: PaneDisplay;
   readonly viewLock: PaneViewLock;
   /** 視点がある(サイトを開いている)。 */
@@ -54,14 +55,28 @@ export type ViewToolbarAction =
 @Component({
   selector: 'sv-view-toolbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ViewOpsMenu, DisplayPopover],
+  imports: [ViewOpsMenu, DisplayPopover, PanoAdjustPopover],
   template: `
     <div class="tools">
       <div class="lead">
-        <!-- 点群 / パノラマの切り替え(アイコン)と、ロケーションマーカー・表示設定の「⋯」の 1 つの組(プライマリと同じ並び。機能設計 §58.14。2026-11-07)。 -->
-        <div class="modes" role="group" [attr.aria-label]="i18n.t('panoView.kindLabel')">
+        <!-- 点群 / パノラマの切り替え(アイコン)とそれぞれの設定の副ボタン(▾)、ロケーションマーカーの組(プライマリと同じ並び。機能設計 §58.14・§68.2。2026-11-07)。 -->
+        <div class="modes kind" role="group" [attr.aria-label]="i18n.t('panoView.kindLabel')">
+          <div class="split">
           <button type="button" class="btn icon-toggle" [attr.data-testid]="id('view-kind-cloud')" [class.on]="s().source === 'cloud'" [attr.aria-pressed]="s().source === 'cloud'" [title]="i18n.t('panoView.cloud')" [attr.aria-label]="i18n.t('panoView.cloud')" (click)="emit({ kind: 'source', source: 'cloud' })"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 4.5h.01M8.5 3h.01M12.5 5.5h.01M5.5 8.5h.01M10 8h.01M13 11.5h.01M4 12.5h.01M8 13h.01" stroke-width="2.2" /></svg></button>
+            <!-- 表示設定の副ボタン。ドールハウス表示の入切はこのパネルのエッジの強調の上の行(プライマリと同じ。2026-11-07 ユーザー指示)。点群の表示の間だけ押せる。 -->
+            <button type="button" class="btn caret" [attr.data-testid]="id('view-kind-cloud-settings')" data-display-toggle aria-haspopup="dialog" [class.open]="displayOpen() && s().source === 'cloud'" [attr.aria-expanded]="displayOpen() && s().source === 'cloud'" [disabled]="s().source !== 'cloud'" [title]="i18n.t('view.displayMenu')" [attr.aria-label]="i18n.t('view.displayMenu')" (click)="displayOpen.set(!displayOpen())"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5 2.5-2.5" /></svg></button>
+            @if (displayOpen() && s().source === 'cloud') {
+              <sv-display-popover [prefix]="prefix()" [display]="s().display" [dollhouse]="dollhouseRow()" (displayChange)="emit({ kind: 'display', patch: $event })" (dollhouseChange)="onDollhouse($event)" (closed)="displayOpen.set(false)" />
+            }
+          </div>
+          <div class="split">
           <button type="button" class="btn icon-toggle" [attr.data-testid]="id('view-kind-pano')" [class.on]="s().source === 'pano'" [attr.aria-pressed]="s().source === 'pano'" [disabled]="s().source !== 'pano' && !s().canPano" [title]="i18n.t('panoView.title')" [attr.aria-label]="i18n.t('panoView.pano')" (click)="emit({ kind: 'source', source: 'pano' })"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.8c4.3 1.7 8.5 1.7 12.8 0v8.4c-4.3-1.7-8.5-1.7-12.8 0z" /><path d="M4 10.2l2.4-2.6 1.7 1.6 1.5-1.2 2.4 2.1" /></svg></button>
+            <!-- 画質調整の副ボタン(値はアプリ全体で 1 組。プライマリと同じパネル)。主ボタンが押せないときは押せない。 -->
+            <button type="button" class="btn caret" [attr.data-testid]="id('view-kind-pano-settings')" data-pano-adjust-toggle aria-haspopup="dialog" [class.open]="panoAdjustOpen() && !panoDisabled()" [attr.aria-expanded]="panoAdjustOpen() && !panoDisabled()" [disabled]="panoDisabled()" [title]="i18n.t('panoAdjust.panelTitle')" [attr.aria-label]="i18n.t('panoAdjust.panelTitle')" (click)="panoAdjustOpen.set(!panoAdjustOpen())"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5 2.5-2.5" /></svg></button>
+            @if (panoAdjustOpen() && !panoDisabled()) {
+              <sv-pano-adjust-popover [prefix]="prefix()" (closed)="panoAdjustOpen.set(false)" />
+            }
+          </div>
         </div>
         <div class="modes cloud-tools" [attr.data-testid]="id('view-cloud-tools')" role="group" [attr.aria-label]="i18n.t('view.cloudToolsLabel')">
         @if (s().hasPanos) {
@@ -84,15 +99,6 @@ export type ViewToolbarAction =
             </svg>
           </button>
         }
-          @if (s().source === 'cloud') {
-            <!-- 表示設定の「⋯」。ドールハウス表示の入切はこのパネルのエッジの強調の上の行(プライマリと同じ。2026-11-07 ユーザー指示)。 -->
-            <button type="button" class="btn icon-btn" [attr.data-testid]="id('view-display-menu')" data-display-toggle [class.on]="displayOpen()" [attr.aria-expanded]="displayOpen()" [title]="i18n.t('view.displayMenu')" [attr.aria-label]="i18n.t('view.displayMenu')" (click)="displayOpen.set(!displayOpen())">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" stroke-width="2.2" /></svg>
-            </button>
-          }
-          @if (displayOpen() && s().source === 'cloud') {
-            <sv-display-popover [prefix]="prefix()" [display]="s().display" [dollhouse]="dollhouseRow()" (displayChange)="emit({ kind: 'display', patch: $event })" (dollhouseChange)="onDollhouse($event)" (closed)="displayOpen.set(false)" />
-          }
         </div>
       </div>
       <!-- 視点の操作(プライマリと同じボタンとパネル。機能設計 §58.15)。クロップはプライマリの入切の代わりに当て方の 2 つ(独立・連動。§58.14)。 -->
@@ -124,11 +130,18 @@ export type ViewToolbarAction =
     .modes .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .modes .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .modes .btn.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
+    /* 主ボタンと設定の副ボタン(▾)の組(プライマリと同じ。機能設計 §68.2)。 */
+    .kind { gap: 4px; }
+    .split { position: relative; display: flex; }
+    .split .caret { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .cloud-tools .btn:not(:first-child) { margin-left: -1px; }
     .cloud-tools .btn:not(:first-child):not(:last-child) { border-radius: 0; }
     .icon-toggle, .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
     /* 帯のボタンはペインのメニュー(.menu-btn)と同じ 32 × 30 px。文字のボタンが無くなって組の高さが絵柄の 18 px に縮まないよう固定する(2026-11-07)。 */
     .tools .btn { box-sizing: border-box; height: 30px; min-width: 32px; }
+    .tools .caret { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; width: 16px; padding: 0; }
+    .caret svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+    .caret.open { color: var(--accent); background: var(--active-bg); border-color: var(--accent); }
     .icon-toggle svg, .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
     .icon-toggle:not(.on) { opacity: 0.75; }
     .icon-toggle.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
@@ -140,6 +153,10 @@ export class ViewToolbar {
   /** パネルに置くクロップの当て方(off は置かず、押している方をもう一度押して off にする)。 */
   protected readonly cropModes: readonly CropOn[] = ['own', 'linked'];
   protected readonly displayOpen = signal(false);
+  /** 画質調整のパネルの開閉(機能設計 §68.2)。 */
+  protected readonly panoAdjustOpen = signal(false);
+  /** パノラマの主ボタン(と副ボタン)が押せないか。 */
+  protected readonly panoDisabled = computed(() => this.s().source !== 'pano' && !this.s().canPano);
   protected readonly i18n = inject(I18nService);
   /** testid の前置き(pane-<位置>-)。 */
   readonly prefix = input.required<string>();

@@ -254,6 +254,17 @@ export class PanoViewController {
     this.#deps.engine.requestRender();
   }
 
+  /**
+   * 画質調整の状態を写真の球へ写して描き直し、今の写真の統計を返す(パノラマの表示でない・測れなければ null。プリセットの解析が使う。
+   * 詳細設計 §68.7)。
+   */
+  // 型は import() で書く(このメソッドの追加だけで済ませ、他の作業と重なる import の行を動かさないため)。
+  setPanoAdjust(state: import('./pano-sphere.ts').PanoAdjustState): import('./pano-adjust-math.ts').PanoStats | null {
+    this.#sphere.setAdjust(state);
+    this.#deps.engine.requestRender();
+    return this.#current === null ? null : this.#sphere.analyze();
+  }
+
   /** 点群の表示へ戻る(視点は撮影位置・向き・画角のまま)。 */
   exit(): void {
     if (this.#current === null) return;
