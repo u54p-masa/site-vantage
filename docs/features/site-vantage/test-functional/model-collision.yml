@@ -5,49 +5,59 @@
 
 cases:
   - id: FT-4300
-    title: 点群に重ねて置いたモデルで干渉チェックを実行すると「干渉あり」で箱の中の点の数が 1 以上になり、赤い点が描かれ、要約が出る
+    title: 点群に重ねて置いたモデルで操作モード「干渉チェック」を実行すると「干渉あり」で箱の中の点の数が 1 以上になり、赤い点が描かれ、付記とクラスターの一覧が出る
     origin: agent
     status: active
     priority: high
     req_ref: "AC-1400、AC-1404"
     design_ref: "functional-design.md §61.4、functional-design.md §61.6、functional-design.md §61.7"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、右ツールバーで 3D モデルの区画を開く。点群に当たる点を 3D 表示のメニュー「3D モデル読込」で指し、辺 4 m の立方体の GLB を置く。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、右ツールバーで 3D モデルの区画を開く。点群に当たる点を右クリックしたメニューの「3D モデルを追加」(view-menu-load)で、辺 4 m の立方体の GLB を置く(選んだまま)。"
     steps:
-      - "置いたモデルを選んだまま、model-collision を読み、model-collision-run を押す。"
-      - "model-collision-result が出るまで待ち、その文字と data-hits・data-drawn、model-collision-summary を読む。画面の見本を撮る。"
+      - "操作パネルのショートカットに model3d-mode-collision があるかを読む。model3d-ops-lock を押してロックを外し、model3d-mode-collision を押す(ショートカットが 2 行以上なら model3d-mode-expand で全部の行を見せてから)。"
+      - "model-collision の data-mode・model-collision-mode-box・model-collision-ground・model-collision-margin・model-collision-exclude-bottom・model-collision-flash を読み、model-collision-run を押す。"
+      - "model-collision-result が出るまで待ち、その文字と data-hits・data-drawn、model-collision-note、model-collision-clusters の行を読む。画面の見本を撮る。"
     expected:
-      - "model-collision に実行と地面の余裕 0.05・箱の余裕 0・底面を余裕から除く(切)が出て、実行を押せる。"
-      - "「干渉あり(n点)」で n が 1 以上、data-hits が n、data-drawn が n と同じ(n が 200,000 以下のとき)。要約に箱の大きさ 4.00 × 4.00 × 4.00 m、読んだノードと点、処理の時間が出る。3D 表示に赤い点が見える。"
+      - "ロック中は「干渉チェック」が並ばない。ロックを外すと並び、押すとモードの中身(model-collision)が出る。"
+      - "方式が簡易(data-mode が box、簡易の押した見た目)、接地面マージン 0.05・BBox マージン 0・底面をマージンから除外(切)・干渉球を点滅表示(入)で、実行を押せる。"
+      - "「干渉あり(n点)」で n が 1 以上、data-hits が n、data-drawn が n と同じ(n が 200,000 以下のとき)。付記に読んだノードと判定した点が出て、クラスターの行が 1 つ以上ある。3D 表示に赤い点が見える。"
     cleanup: "§2.6"
+    note: "2026-11-08: 干渉チェックが右パネルの区画から 3D モデルの操作パネルの操作モードへ移り、要約の行と「干渉した点を表示」が無くなってクラスターの一覧が増えた(機能設計 §61.4・§61.6)ので、モードの選び方と読むものを改めた"
 
   - id: FT-4301
-    title: 結果の「干渉した点を表示」を切ると赤い点が消え、「モデルを非表示」で一覧の表示を変えずに 3D 表示のモデルが隠れる
+    title: 「モデルを非表示」で一覧の表示を変えずに 3D 表示のモデルが隠れ、方式を高精度へ替えると結果を捨て、実行すると判定の帯「干渉があり(N クラスター)」が出る
     origin: agent
     status: active
     priority: high
     req_ref: "AC-1402"
-    design_ref: "functional-design.md §61.7"
-    precondition: "FT-4300 の後。結果が出ている。"
+    design_ref: "functional-design.md §61.7、functional-design.md §61.6.2、functional-design.md §61.9"
+    precondition: "FT-4300 の後。簡易の結果が出ている。"
     steps:
-      - "model-collision-show-points を切り、data-drawn と画面を読む。もう一度入れる。"
       - "model-collision-hide-model を入れ、行の表示の印(3D モデルの試験の口 `model3d()` の rows の visible。詳細設計 §14.10)と画面を読む。"
+      - "model-collision-mode-mesh を押し、model-collision の data-mode・model-collision-result・model-collision-hide-model を読む。"
+      - "表面マージン(model-collision-margin)を 0.5 にして model-collision-run を押し、model-collision-result の data-verdict と文字・data-hits、model-collision-clusters を読む。"
     expected:
-      - "切ると赤い点が見えなくなり、入れると戻る。"
       - "一覧の行は表示のまま(visible が真)で、3D 表示の上だけモデルが隠れ、赤い点は見える。"
+      - "data-mode が mesh、結果が消え、「モデルを非表示」は入ったまま。"
+      - "data-verdict が hit で「干渉があり(N クラスター)」、data-hits が 1 以上、クラスターの一覧が出る。"
     cleanup: "§2.6"
+    note: "2026-11-08: 「干渉した点を表示」が無くなり高精度の方式が増えたので、点の表示の入切に替えて方式の切り替えと高精度の判定の帯を見る形へ改めた。高精度は表面から表面マージン(0 以下なら 0.005 m)以内の点だけを数え、偽 IVION の点は表面の 5 mm 以内にほぼ無いので、表面マージンを 0.5 m にして実行する"
 
   - id: FT-4302
-    title: 結果の後にモデルを動かすと結果と赤い点が消えて隠したモデルが戻り、点群の外で実行すると「干渉はありませんでした」で 0 点
+    title: 操作モードを離れると結果と赤い点が消えて隠したモデルが戻り、点群の外へ動かして実行すると「干渉はありませんでした」で 0 点
     origin: agent
     status: active
     priority: high
     req_ref: "AC-1401、AC-1403"
-    design_ref: "functional-design.md §61.9、functional-design.md §61.6"
+    design_ref: "functional-design.md §61.4.1、functional-design.md §61.9、functional-design.md §61.6"
     precondition: "FT-4301 の後。結果が出ていて、モデルを非表示にしている。"
     steps:
-      - "行のロックを外し、移動量を 100000 mm にして +Z を押す。model-collision と 3D 表示を読む。"
-      - "model-collision-run を押し、model-collision-result を読む。"
+      - "model-collision-mode-box を押して簡易へ戻し、model3d-mode-move を押す。model-collision と 3D 表示を読む。"
+      - "移動量を 100000 mm にして +Z を押す。model3d-mode-collision を押して戻り、model-collision-result と model-collision-hide-model を読む。"
+      - "model-collision-run を押し、model-collision-result と model-collision-clusters を読む。"
     expected:
-      - "結果と赤い点が消えて実行の状態に戻り、モデルが 3D 表示に戻る。"
-      - "「干渉はありませんでした。」で data-hits が 0、data-drawn が 0。"
+      - "モードの中身が消え、モデルが 3D 表示に戻り、赤い点が消える。"
+      - "結果が無く、「モデルを非表示」は切。"
+      - "「干渉はありませんでした。」で data-hits が 0、data-drawn が 0。クラスターの一覧は出ない。"
     cleanup: "§2.6"
+    note: "2026-11-08: 干渉チェックのモードの中ではモデルを数値で動かせないので、モードを離れる(結果を捨てる契機)→ 移動 → 戻る形へ改めた"
+

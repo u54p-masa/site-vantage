@@ -2,10 +2,10 @@
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。Alpha 現場は赤の D1 が [0, 16]^3、緑の D2 が x 40〜56(§2.8 のクロップの試験と同じ)。平面図の位置は体積の計測と同じ planToScreen(レンダラの試験の口)で求める。cleanup はすべて §2.6。
 # 正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/hide-volume.spec.ts。形の表・判定の式・保存の検証の細部は単体試験(test-unit/hide-volume.yml)が持つ。
-# 手順 HV(緑を囲む): 断面の区画(手順 RT の clip)で hide-volume-new-polygon を押し、view-fit を押して canvas の中央でホイールを奥へ 4 段、平面図のサイト座標 (36, −4)・(60, −4)・(60, 20)・(36, 20) を順にクリックし、(36, −4) をもう一度クリックして閉じ、hide-volume-save を押す。
+# 手順 HV(緑を囲む): スペースクリアの区画(手順 RT の hideVolume)で hide-volume-new-polygon を押し、view-fit を押して canvas の中央でホイールを奥へ 4 段、平面図のサイト座標 (36, −4)・(60, −4)・(60, 20)・(36, 20) を順にクリックし、(36, −4) をもう一度クリックして閉じ、hide-volume-save を押す。
 # 地図棟(FT-4404・FT-4406): ../test-functional.md §2.12 のサイト(ID 140。部屋はサイト座標 x 50〜62・y 60〜68・z 0〜3、−x の壁が緑 MAP_COLORS.nx、+x の壁が赤 MAP_COLORS.px)。偽 IVION を extraSites に panoMapSite() を足して立て、setSiteModel(140, mapSiteModel()) を呼ぶ(足場は site-vantage/e2e/map-crop.spec.ts の launch)。2D フロアマップは口 F の open が真で maps + tiles が 1 以上になるまで待つ(1F はカラーの地図のタイルで maps は 0)。
 # 地図棟の 3D の緑・赤の画素(§2.2 の色の画素の読み替え): 枠線の赤 (229, 83, 75) を壁の赤に数えないよう、赤は R が G・B の 4 倍を超える画素、緑は G が R・B の 4 倍を超える画素で数える。
-# 手順 HM(地図棟で緑の壁を囲む): 手順 RT で clip を開き、hide-volume-new-polygon、view-fit を押し、手順 HV と同じく canvas の中央でホイールを手前へ回して少し引いてから(4 頂点が画面に入るまで)、平面図のサイト座標 (47.5, 59)・(52.5, 59)・(52.5, 69)・(47.5, 69) を順にクリックし、(47.5, 59) をもう一度クリックして閉じ、hide-volume-save を押して落ち着くのを待つ。
+# 手順 HM(地図棟で緑の壁を囲む): 手順 RT で hideVolume を開き、hide-volume-new-polygon、view-fit を押し、手順 HV と同じく canvas の中央でホイールを手前へ回して少し引いてから(4 頂点が画面に入るまで)、平面図のサイト座標 (47.5, 59)・(52.5, 59)・(52.5, 69)・(47.5, 69) を順にクリックし、(47.5, 59) をもう一度クリックして閉じ、hide-volume-save を押して落ち着くのを待つ。
 # 手順 MW(地図の位置): 口 F の drawn.hides(立体ごとの { id, points, enabled, selected }。points は floor-map-canvas の左上からの px。詳細設計 §62.14)を読む。「立体の中心」はその立体の points の平均、「x へ d m 分」は多角形の x の幅の px ÷ 立体の x の幅(m)を 1 m あたりの px とした移動。地図のドラッグは §2.8 の D と同じく 10 回に分けて動かす。
 # 口 HO(3D の枠線): レンダラの evaluate で __siteVantageTestRenderer.hideVolume() の outlines(立体ごとの id・segments(線分の数)・points(サイト座標)・color・widthPx・dashed・halo。詳細設計 §62.14)を読む。
 
@@ -24,9 +24,10 @@ cases:
       - "落ち着くのを待ち、hide-volume-row の数と名前、描いている点の数、canvas の緑と赤の画素の数を読む。"
     expected:
       - "緑・赤とも 0 より多い。"
-      - "名前が「スペースクリア 1」(en では「Space clear 1」)、底面と上面がサイトの箱の底と上(0.00 と 16.00)。"
+      - "名前が「スペースクリア 1」(en では「Clear Space 1」)、底面と上面がサイトの箱の底と上(0.00 と 16.00)。"
       - "行が 1 つで名前が「スペースクリア 1」、点の数が手順 1 と同じ、緑が 0 で赤が 0 より多い。平面図を終えて 3D 表示に戻っている。"
     cleanup: "§2.6"
+    note: "2026-11-08: en の既定の名前が「Clear Space 1」(辞書 hideVolume.defaultName)に変わり、右パネルの断面の区画が無くなってスペースクリアの区画(hideVolume)から描き始めるので、文言と手順 HV・HM・RT の区画を改めた"
 
   - id: FT-4401
     title: 行のスイッチを切ると緑の点が戻り、入れ直すと消え、「すべて」のスイッチで全部の行がまとめて切り替わる
@@ -55,7 +56,7 @@ cases:
     design_ref: "functional-design.md §62.8"
     precondition: "接続先: 偽。FT-4401 の後(行 1 つが入り)。"
     steps:
-      - "§2.1 の再起動をして F1 を選び、Alpha 現場を開いて落ち着くのを待つ。手順 RT で clip を開く。"
+      - "§2.1 の再起動をして F1 を選び、Alpha 現場を開いて落ち着くのを待つ。手順 RT で hideVolume を開く。"
       - "hide-volume-row の数と名前と頂点の数、hide-volume-toggle の状態、canvas の緑と赤の画素の数を読む。"
       - "settings.json の hideVolumes を読む。"
     expected:
@@ -71,7 +72,7 @@ cases:
     priority: medium
     req_ref: "AC-1413"
     design_ref: "functional-design.md §62.3、functional-design.md §62.4"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、手順 RT で clip を開く。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、手順 RT で hideVolume を開く。"
     steps:
       - "hide-volume-new-rect を押し、頂点の数の表示と hide-volume-save が押せるかを読む。"
       - "hide-volume-top に hide-volume-bottom と同じ値を入れ、hide-volume-save が押せるかを読む。"

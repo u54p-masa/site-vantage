@@ -177,8 +177,10 @@ test('FT-4 メイン画面が ui/main-window.png と一致する(ライト・ダ
   const names = ['--app-bg', '--surface', '--panel-bg', '--app-fg'];
   const first = await rootVars(app, names);
   await app.shot(first.dark ? 'dark-1' : 'light-1');
+  // 2026-11-08: 点の上限・大きさ(point-budget・point-size)は帯の ▾(view-kind-cloud-settings)で開くポップオーバーへ、データセットの一覧は左ツールバーの別の節へ移ったので、
+  // 開いた直後に見える帯の点群のトグルと ▾・左ツールバーのデータセットの節のボタンを見る。
   const layout = async (): Promise<Record<string, number | null>> =>
-    app.page.evaluate(() => Object.fromEntries(['top-title', 'user-menu', 'left-toolbar', 'right-toolbar', 'instance-add', 'instance-row', 'site-filter', 'site-row', 'dataset-row', 'view-canvas', 'view-fit', 'view-drawn', 'point-budget', 'point-size', 'site-info', 'left-splitter', 'right-splitter'].map((id) => {
+    app.page.evaluate(() => Object.fromEntries(['top-title', 'user-menu', 'left-toolbar', 'right-toolbar', 'left-tool-site', 'left-tool-dataset', 'instance-add', 'instance-row', 'site-filter', 'site-row', 'view-canvas', 'view-kind-cloud', 'view-kind-cloud-settings', 'view-fit', 'view-drawn', 'site-info', 'left-splitter', 'right-splitter'].map((id) => {
       const r = document.querySelector(`[data-testid=${id}]`)?.getBoundingClientRect();
       return [id, r === undefined ? null : Math.round(r.left) * 10000 + Math.round(r.top)];
     })));
@@ -324,8 +326,9 @@ test('FT-9 言語を再起動なしで切り替え、IVION の名前は翻訳し
   const text2 = await app.page.evaluate(() => document.body.innerText);
   const attrs = await app.page.evaluate(() => [...document.querySelectorAll('*')].flatMap((e) => ['title', 'placeholder', 'aria-label'].map((a) => e.getAttribute(a)).filter((v): v is string => v !== null)).join('\n'));
   await app.shot('en');
-  // IVION から届く名前(サイト名・データセット名)を除く。仕様は Alpha 現場・赤の棟を挙げるが、一覧の他のサイト名も IVION の名前。
-  const ivionNames = ['Alpha 現場', '赤の棟', 'Beta 倉庫', 'Deep 棟', 'Large 敷地', 'Near 基準', 'Proxy 棟', 'Visibility 棟', '遠方 Far', '試験の現場'];
+  // IVION から届く名前(サイト名・データセット名・POI の説明)を除く。仕様は Alpha 現場・赤の棟と POI の説明を挙げるが、一覧の他のサイト名も IVION の名前。
+  // 「北側の扉」は偽 IVION の POI 502 の説明(ja しか無いので英語でも ja の値を出す。POI の説明は IVION が言語ごとに返す本文で、アプリは訳さない)。
+  const ivionNames = ['Alpha 現場', '赤の棟', 'Beta 倉庫', 'Deep 棟', 'Large 敷地', 'Near 基準', 'Proxy 棟', 'Visibility 棟', '遠方 Far', '試験の現場', '北側の扉'];
   const strip = (s: string): string => ivionNames.reduce((t, n) => t.split(n).join(''), s);
   const stripOnly2 = (s: string): string => ['Alpha 現場', '赤の棟'].reduce((t, n) => t.split(n).join(''), s);
   const leftover = [...strip(text2 + '\n' + attrs)].filter((c) => CJK.test(c));

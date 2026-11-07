@@ -114,6 +114,8 @@ test('FT-4001 ユーザーメニューの並びと、言語・テーマの選択
   await a.shot('menu-language');
   await a.testId('user-menu-language-en').click();
   await expect(a.page.locator('html')).toHaveAttribute('lang', 'en');
+  // 選ぶと閉じる(機能設計 §59.4)。html の lang は setLanguage が DOM へ直に書き、パネルを消すのは次の変更検知なので、数える前に待つ(2026-11-08 の全件で 1 を数えた競り合い)。
+  await expect(a.testId('user-menu-panel')).toHaveCount(0, { timeout: 5_000 });
   const closed = await a.testId('user-menu-panel').count();
   await expect.poll(() => settingsOf(a)?.['language']).toBe('en');
   await a.testId('user-menu').click();

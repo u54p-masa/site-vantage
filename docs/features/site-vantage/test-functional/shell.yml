@@ -66,14 +66,15 @@ cases:
     design_ref: "functional-design.md §2.1.1, §1.2"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Alpha 現場を開いて落ち着くのを待つ。"
     steps:
-      - "全体のスクリーンショットを採り、ui/main-window.png の凡例 1〜13 と見比べる。"
-      - "theme を押し、同じ比較をする。"
+      - "全体のスクリーンショットを採り、ui/main-window.png(ライト)と見比べる。top-title・user-menu・left-toolbar・right-toolbar・left-tool-site・left-tool-dataset・instance-add・instance-row・site-filter・site-row・view-canvas・view-kind-cloud・view-kind-cloud-settings・view-fit・view-drawn・site-info・left-splitter・right-splitter の位置を読む。"
+      - "theme を押し、ui/main-window-dark.png と同じ比較をする。"
       - "ルートの --app-bg・--surface・--panel-bg・--app-fg を読み、ng-apps/projects/lib/styles/_tokens.scss のライト・ダークの値と比べる。"
     expected:
-      - "凡例 1〜13 の要素が全部あり、上下左右の順が図と同じ。"
+      - "読んだ要素が全部あり、上下左右の順が図と同じ。"
       - "ダークでは配置が変わらず、地と文字がダークのトークンへ替わる。"
       - "4 つの変数の実値がトークンのファイルの値と一致する。"
     cleanup: "§2.6"
+    note: "2026-11-08: ui/main-window.png を配線図から実画面(ライト・ダーク)の撮影へ差し替え、点の上限と大きさが帯の ▾ のポップオーバーへ、データセットが左ツールバーの別の節へ移ったので、読む要素を今の画面に見える要素へ改めた"
 
   - id: FT-5
     title: パネルの見出し・一覧の行・ボタンが mmview2 の POI ツールパネルと同じ見た目である
@@ -160,10 +161,11 @@ cases:
       - "もう一度押す。"
     expected:
       - "language の表示が日本語と英語で切り替わる。アプリの再起動が無い。"
-      - "英語のとき、innerText と集めた属性に、Alpha 現場・赤の棟の名前を除いて CJK の文字が無い。"
+      - "英語のとき、innerText と集めた属性に、IVION から届く名前(Alpha 現場・赤の棟などのサイト名・データセット名と、ja の本文しか無い POI の説明「北側の扉」)を除いて CJK の文字が無い。"
       - "英語でも Alpha 現場・赤の棟はそのまま。"
       - "日本語へ戻ると最初の innerText と同じ(点数の表示を除く)。"
     cleanup: "§2.6"
+    note: "2026-11-08: 偽 IVION の POI の説明(ja しか無い)が英語の画面にも出るようになったので、IVION の名前の例示に POI の説明を足した"
 
   - id: FT-10
     title: 知らせ・ダイアログ・確認の文言も切り替わる

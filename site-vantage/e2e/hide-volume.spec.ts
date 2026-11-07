@@ -27,7 +27,7 @@ async function startAlpha(): Promise<FakeIvion> {
 }
 
 /** 既定の名前(試験の起動は OS の言語なので ja / en のどちらか)。 */
-const NAME1 = /^(スペースクリア|Space clear) 1$/;
+const NAME1 = /^(スペースクリア|Clear Space) 1$/;
 
 const GREEN_BOX: readonly (readonly [number, number])[] = [
   [36, -4],
