@@ -33,7 +33,7 @@ export const CROP_APPLY_KEYS: Readonly<Record<'own' | 'linked', { readonly label
   template: `
     <div class="popover" role="dialog" [attr.data-testid]="prefix() + 'crop-popover'" [attr.aria-label]="i18n.t('cropMode.panelTitle')">
       @if (slot() === null) {
-        <div class="group-title">{{ i18n.t('cropMode.modeLabel') }}</div>
+        <!-- モードのタイル(見出しは出さない。2026-11-07 ユーザー指示)。横幅いっぱいに 3 列。 -->
         <div class="grid" role="group" [attr.aria-label]="i18n.t('cropMode.modeLabel')">
           @for (m of modes; track m) {
             <button type="button" class="shortcut" [attr.data-testid]="prefix() + 'crop-mode-' + m" [class.active]="crop.mode() === m" [attr.aria-pressed]="crop.mode() === m" [title]="i18n.t(modeKeys[m].title)" [attr.aria-label]="i18n.t(modeKeys[m].title)" (click)="crop.setMode(m)">
@@ -76,10 +76,6 @@ export const CROP_APPLY_KEYS: Readonly<Record<'own' | 'linked', { readonly label
                   <span class="track" aria-hidden="true"></span>
                 </span>
               </label>
-              <div class="field">
-                <span class="name"></span>
-                <button type="button" class="btn btn-sm" [attr.data-testid]="prefix() + 'crop-reset'" [title]="i18n.t('cropMode.resetTitle')" [attr.aria-label]="i18n.t('cropMode.resetTitle')" [disabled]="!crop.canReset()" (click)="crop.reset()">{{ i18n.t('cropMode.reset') }}</button>
-              </div>
             }
             @case ('floor') {
               <label class="field">
@@ -119,7 +115,7 @@ export const CROP_APPLY_KEYS: Readonly<Record<'own' | 'linked', { readonly label
         </div>
       } @else {
         <div class="group-title">{{ i18n.t('cropMode.apply') }}</div>
-        <div class="grid" role="group" [attr.aria-label]="i18n.t('cropMode.apply')">
+        <div class="grid apply" role="group" [attr.aria-label]="i18n.t('cropMode.apply')">
           @for (a of applies; track a) {
             <button type="button" class="shortcut" [attr.data-testid]="prefix() + 'crop-apply-' + a" [class.active]="paneCrop() === a" [attr.aria-pressed]="paneCrop() === a" [title]="i18n.t(applyKeys[a].title)" [attr.aria-label]="i18n.t(applyKeys[a].title)" (click)="apply.emit(a)">
               <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -154,7 +150,8 @@ export const CROP_APPLY_KEYS: Readonly<Record<'own' | 'linked', { readonly label
     .popover { width: 320px; max-height: 70vh; overflow: auto; padding: 8px; font-size: 12px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
     .group-title { margin: 2px 0 6px; font-weight: 600; color: var(--app-fg); }
     /* 視点の操作のパネル(view-ops-menu.ts)と同じ 44 px の段・4 px の隙間のタイル。 */
-    .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; }
+    .grid.apply { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .shortcut { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 1px 3px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--app-fg); cursor: pointer; transition: transform 0.05s ease, border-color 0.1s ease; }
     .shortcut:hover:not(.active):not(:disabled) { border-color: var(--accent); }
     .shortcut:active:not(:disabled) { transform: scale(0.96); }
@@ -164,7 +161,11 @@ export const CROP_APPLY_KEYS: Readonly<Record<'own' | 'linked', { readonly label
     .shortcut.active span { color: var(--app-fg); }
     .body { margin-top: 10px; }
     .field { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-    .name { flex: none; width: 112px; color: var(--muted); }
+    /* 名前は折り返さず、スイッチ・欄は右へ寄せる(2026-11-07 ユーザー指示「スイッチは右寄せ、ラベル折り返しなし」)。 */
+    .name { flex: none; white-space: nowrap; color: var(--muted); }
+    .field > .switch, .field > select, .field > input[type='range'] { margin-left: auto; }
+    .field > select { flex: 0 1 160px; }
+    .field > input[type='range'] { flex: 0 1 120px; }
     .note { margin-bottom: 8px; color: var(--muted); }
     select { flex: 1; min-width: 0; padding: 3px 6px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
     input[type='range'] { flex: 1; min-width: 0; accent-color: var(--accent); }

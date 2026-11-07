@@ -274,7 +274,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/crop-modes-sources.test.ts
     implemented: true
     input: "ja.json・en.json"
-    expected: "cropMode の鍵が詳細設計 §10.15.6 の 26 個ちょうどで両方に空でない文字列、unit は {value} を含む。settings.crop・settings.cropTitle・view.cropping・layout.crop.own・linked が残る。settings の clipTitle・cropReset・cropEdit・cropGizmo・floorCut・floor・ceiling・noCut・customHeight・ceilingValue・floorsFailed、view の floorCut と ops の crop、rightToolbar の section の clip は無い。ja の box・floor・depth は 矩形・フロア・奥行き、area・near・far は クロップ領域表示・ニア・ファー、en の depth は Depth"
+    expected: "cropMode の鍵が詳細設計 §10.15.6 の 26 個ちょうど(meters を unit に替えた)で両方に空でない文字列。settings.crop・settings.cropTitle・view.cropping・layout.crop.own・linked が残る。settings の clipTitle・cropReset・cropEdit・cropGizmo・floorCut・floor・ceiling・noCut・customHeight・ceilingValue・floorsFailed、view の floorCut と ops の crop、rightToolbar の section の clip は無い。ja の box・floor・depth は 矩形・フロア・奥行き、area・near・far は クロップ領域表示・ニア・ファー、en の depth は Depth"
 
   - id: UT-7544
     type: blackbox

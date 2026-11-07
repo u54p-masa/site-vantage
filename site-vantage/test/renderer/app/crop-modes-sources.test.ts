@@ -71,7 +71,7 @@ describe('UT-7542 ポップオーバーはプライマリでクロップモー�
     expect(pop).toContain("[attr.data-testid]=\"prefix() + 'crop-apply-' + a\"");
     expect(pop).toContain('(click)="apply.emit(a)"');
     // モードの項目の並び: 矩形(クロップ領域表示・ギズモ・リセット)、フロア(階・高さ)、奥行き(ニア・ファー)。
-    const order = ["'crop-edit'", "'crop-gizmo-toggle'", "'crop-reset'", "'crop-floor'", "'crop-floor-failed'", "'crop-floor-height'", "'crop-depth-near'", "'crop-depth-far'", "'crop-own-note'", "'crop-linked-note'"].map((s) => pop.indexOf(s));
+    const order = ["'crop-edit'", "'crop-gizmo-toggle'", "'crop-floor'", "'crop-floor-failed'", "'crop-floor-height'", "'crop-depth-near'", "'crop-depth-far'", "'crop-own-note'", "'crop-reset'", "'crop-linked-note'"].map((s) => pop.indexOf(s));
     expect(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1]!))).toBe(true);
     expect(pop).toContain('(input)="crop.previewFloorHeight(num($event))" (change)="crop.commitFloorHeight()"');
     expect(pop).toContain('(input)="onDepth(\'near\', $event)" (change)="crop.commitDepth()"');
@@ -92,7 +92,6 @@ describe('UT-7543 辞書: cropMode の鍵が ja と en にそろい、「カッ�
       const d = dict(lang);
       expect(Object.keys(d['cropMode'] as object).sort(), lang).toEqual([...KEYS].sort());
       for (const k of KEYS) expect(typeof lookup(d, `cropMode.${k}`) === 'string' && (lookup(d, `cropMode.${k}`) as string).length > 0, `${lang} ${k}`).toBe(true);
-      expect(lookup(d, 'cropMode.meters'), lang).toContain('{value}');
       for (const k of ['settings.crop', 'settings.cropTitle', 'view.cropping', 'layout.crop.own', 'layout.crop.linked']) expect(typeof lookup(d, k), `${lang} ${k}`).toBe('string');
       for (const k of ['settings.clipTitle', 'settings.cropReset', 'settings.cropEdit', 'settings.cropGizmo', 'settings.floorCut', 'settings.floor', 'settings.ceiling', 'settings.noCut', 'settings.customHeight', 'settings.ceilingValue', 'settings.floorsFailed', 'view.floorCut', 'view.ops.crop', 'rightToolbar.section.clip']) expect(lookup(d, k), `${lang} ${k}`).toBeUndefined();
     }
