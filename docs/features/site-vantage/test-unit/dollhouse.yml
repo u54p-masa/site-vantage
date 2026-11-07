@@ -231,12 +231,12 @@ cases:
     type: blackbox
     title: "既定の高さは床の最も高い階の高さで、階が無ければ切らない"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-07: 階の切り取りをクロップのフロアのモードへ置き換えて廃止した(詳細設計 §10.15)。既定の階と高さは UT-7501・UT-7502
     priority: high
     target: "src/renderer/view/ceiling.ts の defaultCeiling"
     design_ref: "detailed-design.md §12.7.1、functional-design.md §11.5"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: true
+    implemented: false
     input: "a. 建物 A の floor 0・3.5(top 6)と建物 B の floor 7(top null)・5 の順の列 b. 最も高い階が top 8.5 の floor 7 c. 空の列 d. null(未着)"
     expected: "a. 9.5(列の順でなく床の高さで選ぶ) b. 8.5 c. null d. null"
 
@@ -244,12 +244,12 @@ cases:
     type: blackbox
     title: "今の高さに合う階は 1 cm 未満の差で選び、無ければ任意の高さ"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-07: 階の切り取りをクロップのフロアのモードへ置き換えて廃止した(詳細設計 §10.15)。階の選び方は UT-7501
     priority: normal
     target: "src/renderer/view/ceiling.ts の matchFloor"
     design_ref: "detailed-design.md §12.7.3、§12.8、functional-design.md §11.5"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: true
+    implemented: false
     input: "階 1F(floor 0、高さ 2.5)・2F(floor 3・top 5、高さ 5)で高さを a. 2.5 b. 2.509 c. 2.511 d. 4.991 e. 5 f. 7"
     expected: "a・b は 1F、c は一致なし、d・e は 2F、f は一致なし"
 
@@ -270,38 +270,39 @@ cases:
     type: blackbox
     title: "スライダーはサイトの箱の z を 0.1 m 刻みで覆い、右の端が切らない"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-07: 階の切り取りをクロップのフロアのモードへ置き換えて廃止した(詳細設計 §10.15)。高さのスライダーの範囲は UT-7507
     priority: normal
     target: "src/renderer/view/ceiling.ts の sliderToCeiling・ceilingToSlider"
     design_ref: "detailed-design.md §12.7.3、§12.8、functional-design.md §11.5"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: true
+    implemented: false
     input: "サイトの箱の z 0〜20 で a. 左の端・12.3 m の位置・右の端を sliderToCeiling b. 高さ null・−5・25・12.3 を ceilingToSlider"
     expected: "a. 0・12.3・null b. 右の端・左の端・右の端・12.3 m の位置。12.3 は往復で 12.3 に戻る"
 
   - id: UT-1021
     type: blackbox
-    title: "見せる範囲はサイトの箱の上面を天井まで下げ、クロップの箱を囲む箱と重ねる"
+    title: "見せる範囲はサイトの箱と、クロップの箱(矩形かフロアの箱)を囲む箱の共通部分"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/view/ceiling.ts の showBox"
-    design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3"
+    design_ref: "detailed-design.md §12.7.2、detailed-design.md §10.15.4、functional-design.md §11.3"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
     implemented: true
-    input: "サイトの箱 (0, 0, 0)〜(20, 10, 10) で 高さ・クロップを a. 6・なし b. −3・なし c. 15・なし d. null・なし e. 6・中心 (5, 5, 5) 辺 4 角 0 f. null・中心 (10, 5, 5) 辺 2 角 45° g. 6・中心 (50, 50, 50) 辺 4"
-    expected: "a. (0, 0, 0)〜(20, 10, 6) b. (0, 0, 0)〜(20, 10, 0) c・d. サイトの箱 e. (3, 3, 3)〜(7, 7, 6) f. (8.586, 3.586, 4)〜(11.414, 6.414, 6) g. サイトの箱"
+    input: "サイトの箱 (0, 0, 0)〜(20, 10, 10) で クロップを d. なし e. 中心 (5, 5, 9) 辺 4 角 0 f. 中心 (10, 5, 5) 辺 2 角 45° g. 中心 (50, 50, 50) 辺 4"
+    expected: "d. サイトの箱 e. (3, 3, 7)〜(7, 7, 10) f. (8.586, 3.586, 4)〜(11.414, 6.414, 6) g. サイトの箱(同じ参照)"
+    note: "2026-11-07: 階の切り取りの廃止(詳細設計 §10.15)に合わせて改めた(高さの引数を除いた。a〜c は廃止)"
 
   - id: UT-1022
     type: blackbox
     title: "ノードの天井の係数はノード基準の座標から サイトの高さ − 天井 を求める"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-07: 階の切り取りをクロップのフロアのモードへ置き換えて廃止した(詳細設計 §10.15)。奥行きの係数は UT-7505
     priority: high
     target: "src/renderer/view/ceiling.ts の nodeCeilingPlane"
     design_ref: "detailed-design.md §12.5、functional-design.md §11.6"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: true
+    implemented: false
     input: "a. S 恒等・最小の角 (0, 0, 0)・高さ 5 b. S の 3 行目 (0, 1, 0, 100)・最小の角 (1, 2, 3)・高さ 105。それぞれ l を当てて dot(P.xyz, l) + P.w を求める"
     expected: "a. P (0, 0, 1, −5)。l (0, 0, 4) は −1、(0, 0, 6) は 1 b. P (0, 1, 0, −3)。l (0, 2.9, 0) は負、(0, 3.1, 0) は正"
 
@@ -309,12 +310,12 @@ cases:
     type: blackbox
     title: "原点から遠い座標でも、32 ビットへ丸めた係数の判定が倍精度と一致する"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-07: 階の切り取りをクロップのフロアのモードへ置き換えて廃止した(詳細設計 §10.15)。同じ精度の試験は UT-7505 c
     priority: high
     target: "src/renderer/view/ceiling.ts の nodeCeilingPlane"
     design_ref: "detailed-design.md §12.5、functional-design.md §11.6"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: true
+    implemented: false
     input: "S の 3 行目を鉛直から 0.05° 傾けた単位ベクトルと tz 120、ノードの最小の角をデータセット座標 (512,000.25, 3,987,000.75, 1,203.5)、天井をノードの中を通る高さ(格子の点の幾つかが天井から 1 mm 以内に来る高さ)にする。l を 0〜40 m の 21³ の格子に置き、P と l を Math.fround で丸めて 32 ビットで当てる"
     expected: "1. 倍精度の サイトの高さ − 天井 の絶対値が 1 mm を超える点は、すべて符号が一致する。2. |P.w| がノードの対角の長さ + 天井までの距離に収まり、最小の角の座標の大きさを含まない。3. 対照として l + 最小の角を 32 ビットで足してサイト座標の高さを求めてから天井と比べた判定は、(境界から 1 mm 以内の点も含めて数えると)一致しない点を持つ"
 
@@ -322,12 +323,12 @@ cases:
     type: blackbox
     title: "ノードの最も低い点は箱の 8 頂点を S の 3 行目で移した高さの最小"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-07: 階の切り取りをクロップのフロアのモードへ置き換えて廃止した(詳細設計 §10.15)
     priority: normal
     target: "src/renderer/view/ceiling.ts の nodeLowestZ"
     design_ref: "detailed-design.md §12.6"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
-    implemented: true
+    implemented: false
     input: "データセット座標の箱 (0, 0, 0)〜(10, 10, 10) で S の 3 行目を a. (0, 0, 1, 100) b. (0.6, 0, 0.8, 0) c. (−0.6, 0, 0.8, 5)"
     expected: "a. 100 b. 0 c. −1(最小の角の高さ 5 ではない)"
 
@@ -336,12 +337,12 @@ cases:
     type: blackbox
     title: "天井より上だけのノードは選ばず、子も探さない"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-07: 階の切り取りをクロップのフロアのモードへ置き換えて廃止した(詳細設計 §10.15)
     priority: high
     target: "src/renderer/view/lod-selector.ts の select"
     design_ref: "detailed-design.md §12.6、functional-design.md §11.6"
     spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
-    implemented: true
+    implemented: false
     input: "S 恒等で、根 z 0〜20・子 A z 0〜10・子 B z 10〜20(B に子あり)の木をすべて視錐台に入れ、天井を a. 9 b. 10 c. null。d. 回った S で、最小の角の高さは天井より上だが nodeLowestZ は天井より下のノード"
     expected: "a. B とその子を選ばず候補にも入れず、根と A を選ぶ b. B を選ぶ(等しいノードは外さない) c. 天井の引数が無いときと同じ選択 d. そのノードを選ぶ"
 
@@ -349,12 +350,12 @@ cases:
     type: blackbox
     title: "クロップと天井の両方が効くときは両方を満たすノードだけを選ぶ"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-07: 階の切り取りをクロップのフロアのモードへ置き換えて廃止した(詳細設計 §10.15)
     priority: normal
     target: "src/renderer/view/lod-selector.ts の select"
     design_ref: "detailed-design.md §12.6、functional-design.md §11.7"
     spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
-    implemented: true
+    implemented: false
     input: "クロップの箱と天井を両方渡し、ノードを a. 箱の中・天井より下 b. 箱の中・天井より上だけ c. 箱の外・天井より下 にする"
     expected: "a だけを選ぶ。b と c は子を候補に入れず、proxy でも読まない"
 
@@ -362,12 +363,12 @@ cases:
     type: blackbox
     title: "材質は共有の uCeiling とノードごとの uCeilingPlane で天井より上の点を捨てる"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-07: 階の切り取りをクロップのフロアのモードへ置き換えて廃止した(詳細設計 §10.15)。奥行きの材質は UT-7530
     priority: normal
     target: "src/renderer/view/cloud-material.ts"
     design_ref: "detailed-design.md §12.5、functional-design.md §11.6"
     spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
-    implemented: true
+    implemented: false
     input: "createSharedUniforms と createCloudMaterial で材質を 2 つ作り、頂点シェーダの原文を読む"
     expected: "1. uCeiling は 2 つの材質で同じ uniform を指し、初期値は偽。2. uCeilingPlane は材質ごとに別の uniform。3. 頂点シェーダが uCeiling が真で dot(uCeilingPlane.xyz, position) + uCeilingPlane.w > 0 の点を、クロップの外の点と同じ形で捨てる"
 
@@ -375,12 +376,12 @@ cases:
     type: blackbox
     title: "setCeiling は全ノードの係数を書き、足したノードにも書き、点の配列を作り直さない"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-07: 階の切り取りをクロップのフロアのモードへ置き換えて廃止した(詳細設計 §10.15)。奥行きの CloudView は UT-7531
     priority: high
     target: "src/renderer/view/cloud-view.ts の setCeiling と #addNode"
     design_ref: "detailed-design.md §12.5、§12.6、functional-design.md §11.6"
     spec_file: site-vantage/test/renderer/view/cloud-view-ceiling.test.ts
-    implemented: true
+    implemented: false
     input: "ノード 2 つを載せた CloudView で a. setCeiling(5) b. その後ノードを 1 つ足す c. カメラを動かして選び直す d. setCeiling(null) e. 選び直しで select に渡る高さを a・d で見る"
     expected: "a. 2 つのノードの uCeilingPlane が nodeCeilingPlane の値で uCeiling が真 b. 足したノードも同じ規則の値 c. 係数が変わらない d. uCeiling が偽 e. a は 5、d は null。どの操作でも position の属性は同じ参照"
 
@@ -426,18 +427,19 @@ cases:
 
   - id: UT-1032
     type: blackbox
-    title: "切り取る高さを変えても視点を動かさず、サイトを切り替えてからオービットを切っても視点を動かさない"
+    title: "クロップの奥行きを当てても視点を動かさず選び直さず、サイトを切り替えてからオービットを切っても視点を動かさない"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/view/site-view-controller.ts の setCeiling・setDatasets"
-    design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3、§11.8"
+    target: "src/renderer/view/site-view-controller.ts の setDepthCrop・setDatasets"
+    design_ref: "detailed-design.md §10.15.4、detailed-design.md §12.7.2、functional-design.md §11.8"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "a. オービットで setCeiling(5) b. 一人称の視点 c からオービットに入り、setDatasets(別のサイト)を呼んで準備の後に setCamera('firstPerson', true)"
-    expected: "a. CloudView.setCeiling(5) が呼ばれてすぐ選び直し、navigator の camera が変わらない b. setFirstPerson が今のオービットのカメラ(orbitToCamera)で呼ばれ、c にも新しいサイトの fitView の視点にも戻らない"
+    input: "a. オービットで setDepthCrop({near: 1, far: 5}) の後に setDepthCrop(null) b. 一人称の視点 c からオービットに入り、setDatasets(別のサイト)を呼んで準備の後に setCamera('firstPerson', true)"
+    expected: "a. CloudView.setDepth が今の視点(navigator の camera の位置)と near 1・far 5 のスラブで 1 回呼ばれ、選び直し(update)を呼ばず、navigator の camera が変わらない。null で view.depth が null b. setFirstPerson が今のオービットのカメラ(orbitToCamera)で呼ばれ、c にも新しいサイトの fitView の視点にも戻らない"
 
   # ---- ホワイトボックス ----
+    note: "2026-11-07: 階の切り取りの廃止(詳細設計 §10.15)に合わせて改めた(天井の高さ setCeiling を奥行きの setDepthCrop に替えた)"
   - id: UT-W600
     type: whitebox
     title: "orbit-camera.ts の挟みと補間の全分岐"
@@ -453,7 +455,7 @@ cases:
 
   - id: UT-W601
     type: whitebox
-    title: "ceiling.ts の全分岐"
+    title: "ceiling.ts の全分岐(階の高さ・選択欄・見せる範囲)"
     origin: agent
     status: active
     priority: normal
@@ -461,8 +463,9 @@ cases:
     design_ref: "detailed-design.md §12.5、§12.6、§12.7"
     spec_file: site-vantage/test/renderer/view/ceiling.test.ts
     implemented: true
-    input: "floorCeiling の top null・低い・高い、defaultCeiling の null・空・1 件、matchFloor の一致あり・なし、showBox の高さ null・下面より下・上面より上・クロップあり・なし・共通部分なし、建物が 1 つ・複数の floorOptions、スライダーの両端と範囲の外"
-    expected: "分岐 100% で、どの戻りも有限の数か null"
+    input: "floorCeiling の top null・低い・高い・負、showBox のクロップあり・なし・共通部分なし、建物が 1 つ・複数・建物の無い階の floorOptions"
+    expected: "分岐 100% で、どの戻りも有限の数"
+    note: "2026-11-07: 階の切り取りの廃止(詳細設計 §10.15)に合わせて改めた"
 
   - id: UT-W602
     type: whitebox

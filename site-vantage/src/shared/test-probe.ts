@@ -97,10 +97,6 @@ export interface ProbeDollhouse {
   readonly mode: string;
   /** カメラの種類(firstPerson・orbit)。 */
   readonly camera: string;
-  /** 階の切り取りを入れているか。 */
-  readonly cut: boolean;
-  /** 効いている切り取る高さ(切らない・階の切り取りの切りでは null)。 */
-  readonly ceiling: number | null;
   /** 描いている点のうち法線を持つ点の数と、今の視点から裏側に見える点の数(ドールハウスの入切によらず数える。詳細設計 §12.12.2)。 */
   readonly withNormals: number;
   readonly backfacing: number;
@@ -715,7 +711,7 @@ export type RendererCropSource = Pick<CropController, 'box' | 'editable' | 'hand
 
 /** 口が読むドールハウスの値(表示の状態はサービス、オービットはナビゲータ)。 */
 export interface RendererDollhouseSource {
-  readonly service: Pick<DollhouseService, 'mode' | 'camera' | 'cut' | 'effectiveCeiling' | 'floors'>;
+  readonly service: Pick<DollhouseService, 'mode' | 'camera' | 'floors'>;
   readonly navigator: Pick<CloudNavigator, 'state' | 'camera'> & Partial<Pick<CloudNavigator, 'ortho' | 'viewLock'>>;
   readonly view: Pick<CloudView, 'cullNodes'>;
 }
@@ -732,7 +728,7 @@ export function createRendererProbe(view: () => RendererBudgetSource | null, cro
       const cam = d.navigator.camera;
       const view = cam === null ? null : { position: cam.position, yaw: cam.yaw, pitch: cam.pitch };
       const counts = eye === null ? { withNormals: 0, backfacing: 0 } : countBackfacing(d.view.cullNodes(), eye);
-      return { mode: d.service.mode(), camera: d.service.camera().value, cut: d.service.cut(), ceiling: d.service.effectiveCeiling(), orbit, floors: d.service.floors()?.length ?? 0, ...counts, view, projection: d.navigator.ortho === true ? 'ortho' : 'perspective', orthoHeight: cam?.orthoHeight ?? null, viewLock: d.navigator.viewLock ?? 'none' };
+      return { mode: d.service.mode(), camera: d.service.camera().value, orbit, floors: d.service.floors()?.length ?? 0, ...counts, view, projection: d.navigator.ortho === true ? 'ortho' : 'perspective', orthoHeight: cam?.orthoHeight ?? null, viewLock: d.navigator.viewLock ?? 'none' };
     },
     measure: () => {
       const m = measure();

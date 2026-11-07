@@ -1,12 +1,12 @@
 // 点の材質(詳細設計 §1.5・§5.6・§10.5)。固定 px と頂点の色、クロップの箱の切り取りを持つ。ノードごとに 1 つの ShaderMaterial を作り、
 // 同じシェーダの文字列で three のプログラムを共有させる。modelViewMatrix で変換する(three は倍精度で掛けてから渡すので、サイト座標が原点から遠くても桁が落ちない)。
 // クロップは、ノード基準の座標から箱の座標への行列 uCropMatrix(ノードごと。倍精度で合成して渡す)を当て、3 軸のどれかで絶対値が 1 を超える点を描かない。
-// ドールハウスの天井(詳細設計 §12.5)は、ノード基準の座標から サイト座標の高さ − 天井の高さ を求める係数 uCeilingPlane(ノードごと)を当て、正の点を描かない。
+// クロップの奥行きのモード(詳細設計 §10.15.4)は、ノード基準の座標から 視線 · (点 − 視点) を求める係数 uDepthPlane(ノードごと)を当て、共有の uDepthRange(near, far)の外の点を描かない(2026-11-07 に階の切り取りの uCeiling・uCeilingPlane を置き換えた)。
 // ドールハウス(詳細設計 §12.12.2)は、ノードごとの uNormals が真のとき視点の座標の法線とカメラから点への向き(平行投影は視線の向き)の内積が uBackfaceDot を超える点を描かない(IVION の camera normal filtering と同じ式)。拾う側も同じ条件を当てる(§12.12.3)。
 // 点の大きさ(詳細設計 §12.13)は固定 px か減衰(IVION の attenuated。幅 uAttenuatedSize m を 2〜50 px に挟む)。平行投影の減衰は奥行きで割らず、画面の 1 px の長さで点の画素数を求める(§53.11)。
 // 点の色と不透明度(詳細設計 §47.4。bundle-editor の cloud-material.ts と同じ): 共有の uColorMode が 1 ならノードの uDatasetColor の単色、2 なら共有の uMonoColor の単色(X-Ray)、0 なら頂点の色。uOpacity が 1 未満なら混ぜて描き深度を書かない。
 // スペースクリア(詳細設計 §62.5): 共有の形の表 uHideTable と個数 uHideCount、ノードの uHideMatrix(ノードの座標 → 表の原点からの相対のサイト座標)で、立体の中の点を描かない。
-import { Color, Matrix4, ShaderMaterial, Vector4, type DataTexture, type IUniform } from 'three';
+import { Color, Matrix4, ShaderMaterial, Vector2, Vector4, type DataTexture, type IUniform } from 'three';
 import { DOLLHOUSE_BACKFACE_DOT } from './dollhouse-cull.ts';
 import { HIDE_MAX_VERTICES, HIDE_MAX_VOLUMES, HIDE_TABLE_HEIGHT, HIDE_TABLE_WIDTH, createHideTexture } from './hide-volume.ts';
 import { ATTENUATED_MAX_PX, ATTENUATED_MIN_PX, attenuatedWorldSize } from './point-size.ts';
@@ -23,8 +23,10 @@ export interface SharedCloudUniforms {
   readonly uPixelRatio: IUniform<number>;
   /** クロップ中か(偽なら uCropMatrix を見ない)。 */
   readonly uCrop: IUniform<boolean>;
-  /** 天井を除いているか(偽なら uCeilingPlane を見ない)。 */
-  readonly uCeiling: IUniform<boolean>;
+  /** 奥行きで切っているか(偽なら uDepthPlane を見ない)。 */
+  readonly uDepth: IUniform<boolean>;
+  /** 奥行きの範囲(x = near、y = far。m)。 */
+  readonly uDepthRange: IUniform<Vector2>;
   /** ドールハウスか(偽なら法線を見ない)。 */
   readonly uDollhouse: IUniform<boolean>;
   /** 裏側とみなす内積の閾値。 */
@@ -56,8 +58,8 @@ export const CLOUD_COLOR_MODE = { rgb: 0, dataset: 1, mono: 2 } as const;
 export interface CloudNodeUniforms extends SharedCloudUniforms {
   /** ノード基準の座標 → クロップの箱の座標(詳細設計 §10.5 の K)。 */
   readonly uCropMatrix: IUniform<Matrix4>;
-  /** ノード基準の座標 l から dot(P.xyz, l) + P.w = サイト座標の高さ − 天井の高さ(詳細設計 §12.5 の P)。 */
-  readonly uCeilingPlane: IUniform<Vector4>;
+  /** ノード基準の座標 l から dot(P.xyz, l) + P.w = 視線 · (サイト座標の点 − 視点)(詳細設計 §10.15.4 の P)。 */
+  readonly uDepthPlane: IUniform<Vector4>;
   /** このノードが法線の属性を持つか。 */
   readonly uNormals: IUniform<boolean>;
   /** このノードのデータセットの色。 */
@@ -71,7 +73,8 @@ export function createSharedUniforms(): SharedCloudUniforms {
     uFixedPx: { value: 2 },
     uPixelRatio: { value: 1 },
     uCrop: { value: false },
-    uCeiling: { value: false },
+    uDepth: { value: false },
+    uDepthRange: { value: new Vector2(0, 0) },
     uDollhouse: { value: false },
     uBackfaceDot: { value: DOLLHOUSE_BACKFACE_DOT },
     uAttenuated: { value: true },
@@ -91,8 +94,9 @@ uniform float uFixedPx;
 uniform float uPixelRatio;
 uniform bool uCrop;
 uniform mat4 uCropMatrix;
-uniform bool uCeiling;
-uniform vec4 uCeilingPlane;
+uniform bool uDepth;
+uniform vec2 uDepthRange;
+uniform vec4 uDepthPlane;
 uniform bool uDollhouse;
 uniform float uBackfaceDot;
 uniform bool uNormals;
@@ -142,8 +146,8 @@ void main() {
     gl_PointSize = 0.0;
     return;
   }
-  if (uCeiling && dot(uCeilingPlane.xyz, position) + uCeilingPlane.w > 0.0) {
-    // 天井より上: クロップの外と同じく切り取りの空間の外へ置いて描かない。
+  if (uDepth && (dot(uDepthPlane.xyz, position) + uDepthPlane.w < uDepthRange.x || dot(uDepthPlane.xyz, position) + uDepthPlane.w > uDepthRange.y)) {
+    // 奥行きの範囲の外: クロップの外と同じく切り取りの空間の外へ置いて描かない。
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     gl_PointSize = 0.0;
     return;
@@ -194,7 +198,7 @@ export function createCloudMaterial(shared: SharedCloudUniforms, hasNormals = fa
   const uniforms: CloudNodeUniforms = {
     ...shared,
     uCropMatrix: { value: new Matrix4() },
-    uCeilingPlane: { value: new Vector4(0, 0, 0, 0) },
+    uDepthPlane: { value: new Vector4(0, 0, 0, 0) },
     uNormals: { value: hasNormals },
     uDatasetColor: { value: new Color(datasetColor[0], datasetColor[1], datasetColor[2]) },
     uHideMatrix: { value: new Matrix4() },
@@ -207,9 +211,9 @@ export function createCloudMaterial(shared: SharedCloudUniforms, hasNormals = fa
   }) as ShaderMaterial & { uniforms: CloudNodeUniforms };
 }
 
-/** 天井の係数(4 項目)を材質へ書く。 */
-export function setCeilingPlane(material: ShaderMaterial, p: readonly number[]): void {
-  (material.uniforms as CloudNodeUniforms).uCeilingPlane.value.set(p[0]!, p[1]!, p[2]!, p[3]!);
+/** 奥行きの係数(4 項目)を材質へ書く。 */
+export function setDepthPlane(material: ShaderMaterial, p: readonly number[]): void {
+  (material.uniforms as CloudNodeUniforms).uDepthPlane.value.set(p[0]!, p[1]!, p[2]!, p[3]!);
 }
 
 /** クロップの行列(行優先の 12 項目)を材質へ書く。 */

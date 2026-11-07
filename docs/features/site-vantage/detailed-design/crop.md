@@ -25,7 +25,11 @@
 | `shared/bridge-api.ts` | | `AppSettings.crops`・`SettingsPatch.crop`・`settings:update` の値の形(§10.3) |
 | `main/settings-store.ts`・`main/ipc.ts` | | 保存の行の読み込み・書き込み・インスタンスの削除との連動(§10.2・§10.3) |
 | `renderer/services/settings.service.ts` | | 写しへ同じ操作を当て、保存できたかを返す |
-| `renderer/app/settings-panel.ts`・`status-line.ts`・`viewport.ts`・`app.config.ts` | | スイッチとリセットのボタン、状態行の「クロップ中」、配線、`CropService` の提供 |
+| `renderer/app/settings-panel.ts`・`status-line.ts`・`viewport.ts`・`app.config.ts` | | スイッチとリセットのボタン、状態行の「クロップ中」、配線、`CropService` の提供(スイッチとリセットのボタンは 2026-11-05 に `clip-panel.ts` へ、2026-11-07 に `crop-popover.ts` へ移した。帯のクロップの塊は `viewport.ts`。§10.15.5) |
+| `renderer/app/clip-panel.ts` | 削除(2026-11-07) | 右パネルの断面の区画(クロップのスイッチ・箱の編集・ギズモ・リセットと階の切り取り)。区画を除き、中身はクロップの設定のポップオーバーへ移した(§10.13.4・§10.15.5) |
+| `shared/crop-mode.ts` | 新規(2026-11-07) | クロップのモードとフロア・奥行きの設定の形・既定・検証(§10.15.1) |
+| `renderer/view/crop-mode.ts` | 新規(2026-11-07) | フロアの箱・階の既定・高さの既定・奥行きのスラブとノードの係数・切り取りの平面・ニアとファーの挟みの純関数(§10.15.2)。DOM・three・WebGL を持たない |
+| `renderer/app/crop-popover.ts` | 新規(2026-11-07) | `<sv-crop-popover>`。帯のクロップの副ボタンで開くポップオーバー(§10.15.5) |
 | `shared/test-probe.ts` | | レンダラの口に、今の箱と画面に写した取っ手の位置と、その位置が描く面の中(0 ≤ x ≤ 幅、0 ≤ y ≤ 高さ)にあるかの印 `onScreen` を足す(E2E が取っ手を掴む位置と結果を数値で読み、画面の外の取っ手を掴もうとしないため)。フロアマップの口 `floorMap().drawn.crop` に地図の箱の 4 隅と取っ手の px を足す(§10.12) |
 
 `crop-layer.ts` はカバレッジの除外(§1.1)へ足す。判定と幾何は `crop-box.ts` に寄せ、`crop-controller.ts` は `CropLayer` と `CloudView` の口を差し替えて試す。
@@ -189,19 +193,20 @@
 
 ### 10.10. 対応関係
 
-単体試験のケースは単体試験仕様のパーツ `test-unit/crop.yml`(保存の形・IPC・箱の幾何・取っ手とドラッグの純関数)と `test-unit/crop-view.yml`(ドラッグの状態・ポインタの振り分け・描画と LOD・サービスと画面)、`test-unit/map-crop.yml`(2D フロアマップの箱の純関数とサービスの口)の `design_ref` から引く。
+単体試験のケースは単体試験仕様のパーツ `test-unit/crop.yml`(保存の形・IPC・箱の幾何・取っ手とドラッグの純関数)と `test-unit/crop-view.yml`(ドラッグの状態・ポインタの振り分け・描画と LOD・サービスと画面)、`test-unit/map-crop.yml`(2D フロアマップの箱の純関数とサービスの口)、`test-unit/crop-modes.yml`(クロップのモード。§10.15)の `design_ref` から引く。
 
 | 機能設計 § | 実装対象 |
 |---|---|
-| §9.3 | `clip-panel.ts`・`status-line.ts`・`crop.service.ts` |
+| §9.3 | `viewport.ts`・`view-toolbar.ts`(帯のクロップの塊。2026-11-07 までは `clip-panel.ts` のスイッチ)・`status-line.ts`・`crop.service.ts` |
 | §9.4 | `crop-box.ts`(`cropBoxAt`・リセットの箱)・`site-view-controller.ts`(`initialCropBox`)・`crop.service.ts` |
 | §9.5 | `crop-box.ts`(置き方・当たり・ドラッグ)・`crop-controller.ts`・`crop-layer.ts`・`cloud-navigator.ts`・`cloud-camera.ts` |
 | §9.6 | `cloud-material.ts`・`cloud-view.ts`・`lod-selector.ts`・`crop-box.ts`(ノードの行列・有向の箱・交わり)・`site-view-controller.ts` |
 | §9.7 | `shared/crop.ts`・`shared/bridge-api.ts`・`settings-store.ts`・`ipc.ts`・`settings.service.ts`・`crop.service.ts` |
 | §9.8 | `crop.service.ts`・`settings-store.ts` |
 | §9.11 | `map-crop.ts`・`floor-map.ts`・`crop.service.ts`(`mapDrag`・`mapLive`)・`crop-controller.ts`(`setCrop` の `live`)・`floor-map.service.ts`(`FloorMapDrawn.crop`)・`test-probe.ts` |
-| §9.12 | `crop.service.ts`(`edit`・`setEdit`)・`crop-controller.ts`(`setEditable`)・`viewport.ts`(配線)・`clip-panel.ts`(`crop-edit`)・`floor-map.ts`(`drawCropHandles`・`#cropHit`)・`test-probe.ts`(`edit`) |
-| §9.13 | `crop-layer.ts`(辺の実線と点線・ホバーの取っ手の描画)・`crop-box.ts`(`placeRotateHandle`・`placeVerticalHandle`・`isCropGizmo`・`isCornerHoverHandle`・当たりの順・`dragCropBox` の `rotate`・`vertical`)・`crop-handle-hover.ts`・`crop-controller.ts`(`setGizmo`・`rotateCorner`)・`map-crop.ts`(回転の取っ手の定数を共有)・`shared/bridge-api.ts`・`settings-store.ts`・`settings.service.ts`(`cropGizmo`)・`clip-panel.ts`(`crop-gizmo-toggle`)・`viewport.ts`(配線) |
+| §9.12 | `crop.service.ts`(`edit`・`setEdit`)・`crop-controller.ts`(`setEditable`)・`viewport.ts`(配線)・`crop-popover.ts`(`crop-edit`。2026-11-07 までは `clip-panel.ts`)・`floor-map.ts`(`drawCropHandles`・`#cropHit`)・`test-probe.ts`(`edit`) |
+| §9.13 | `crop-layer.ts`(辺の実線と点線・ホバーの取っ手の描画)・`crop-box.ts`(`placeRotateHandle`・`placeVerticalHandle`・`isCropGizmo`・`isCornerHoverHandle`・当たりの順・`dragCropBox` の `rotate`・`vertical`)・`crop-handle-hover.ts`・`crop-controller.ts`(`setGizmo`・`rotateCorner`)・`map-crop.ts`(回転の取っ手の定数を共有)・`shared/bridge-api.ts`・`settings-store.ts`・`settings.service.ts`(`cropGizmo`)・`crop-popover.ts`(`crop-gizmo-toggle`。2026-11-07 までは `clip-panel.ts`)・`viewport.ts`(配線) |
+| §9.14 | `shared/crop-mode.ts`・`shared/bridge-api.ts`・`settings-store.ts`・`settings.service.ts`(設定)・`view/crop-mode.ts`(純関数)・`crop.service.ts`(`viewBox`・`mapBox`・`depth` ほか)・`cloud-material.ts`・`cloud-view.ts`(`setDepth`)・`site-view-controller.ts`(`setDepthCrop`)・`crop-popover.ts`・`viewport.ts`・`view-toolbar.ts`・`view-ops-menu.ts`(クロップの選択肢を除く)・`ceiling.ts`(階の切り取りの関数を除く) |
 
 ### 10.11. 既知の制約
 
@@ -318,10 +323,10 @@ setEditable(on: boolean): void;
 - 当たり: `#cropHit` は `edit()` が偽なら null を返す(押す・カーソル・ホバーのどれも地図の既定の扱いになる)。
 - ドラッグの途中で切った: `#moveCrop` と `up` は `edit()` が偽なら `#cancelCropDrag()`(押した時の箱へ戻して保存しない)にして、その押下を終える。
 
-#### 10.13.4. 右パネルと辞書
+#### 10.13.4. ポップオーバーと辞書
 
-- `clip-panel.ts`: クロップのスイッチと箱をリセットの間に、同じ形のスイッチ `crop-edit`(`role="switch"`、`[checked]="crop.edit()"`、`[disabled]="!crop.canEdit()"`、`(change)` で `setEdit`)を置く。
-- 辞書(`i18n/{ja,en}.json` の `settings`): `cropEdit`(「箱の編集」/ "Edit box")、`cropEditTitle`(「箱の枠と取っ手を出して箱を変形する」/ "Show the box outline and handles to edit the box")。
+- (2026-11-07 から)スイッチ `crop-edit` はクロップの設定のポップオーバー `<sv-crop-popover>`(`crop-popover.ts`)の矩形のモードの先頭に置く(`role="switch"`、`[checked]="crop.edit()"`、`(change)` で `setEdit`。§10.15.5)。ポップオーバーはクロップ中だけ開くので `[disabled]` は付けない。名前は「クロップ領域表示」(`cropMode.area`)、題は `cropMode.areaTitle`(「箱の枠と取っ手を出して箱を変形する」の趣旨)。
+- (2026-11-07 より前)`clip-panel.ts` の、クロップのスイッチと箱をリセットの間の同じ形のスイッチ(`[disabled]="!crop.canEdit()"`)。辞書の `settings` の `cropEdit`(「箱の編集」)・`cropEditTitle` は 2026-11-07 に断面の区画とともに除いた。
 
 #### 10.13.5. 試験の口
 
@@ -387,8 +392,8 @@ export function rotateHoverDeadline(s: RotateHoverState): number | null;
 - 設定: `AppSettings.cropGizmo: boolean`(既定 false)と `SettingsPatch.cropGizmo?: boolean`。`parseSettingsPatch` は真偽値だけを受け、`normalizeSettings` は真のときだけ真で読み、`SettingsStore.patch` と `mergeSettings` は与えた時だけ替える。範囲を持たないので `SETTINGS_LIMITS` には足さない。
 - `CropController`: `get gizmo()`・`setGizmo(on)`。既定は偽。`handles()` は偽の間 `isCropGizmo` の取っ手(軸の線・回転の円弧・面の丸)を除く(したがって当たり・ホバー・描画のどれにも出ない)。`setGizmo(false)` はドラッグ中の取っ手がギズモ(か軸の線の候補の未決)なら先に `cancel()`、ホバーがギズモなら外す。同じ値なら何もしない。
 - `Viewport` の effect が `SettingsService.settings().cropGizmo` を追い、`controller.crop.setGizmo(gizmo)` を呼ぶ(`setEditable` の effect と同じ形)。
-- `clip-panel.ts`: 箱の編集のスイッチとリセットのボタンの間に、同じ形のスイッチ `crop-gizmo-toggle`(`role="switch"`、`[checked]="settings.settings().cropGizmo"`、`(change)` で `settings.patch({ cropGizmo })`)を置く。`[disabled]` は付けない。
-- 辞書(`i18n/{ja,en}.json` の `settings`): `cropGizmo`(「ギズモを表示」/ "Show gizmo")、`cropGizmoTitle`(「箱を動かす XYZ 軸の線、回す回転の円弧、面を動かす XYZ の丸を 3D 表示に出す(箱の辺と頂点の取っ手はいつも出す)」/ 英訳)。
+- (2026-11-07 から)スイッチ `crop-gizmo-toggle` はクロップの設定のポップオーバーの矩形のモードで、クロップ領域表示のスイッチの下に置く(`role="switch"`、`[checked]="settings.settings().cropGizmo"`、`[disabled]="!crop.edit()"`、`(change)` で `settings.patch({ cropGizmo })`。§10.15.5)。名前は「座標軸の編集ギズモ表示」(`cropMode.gizmo`)、題は `cropMode.gizmoTitle`(「箱を動かす XYZ 軸の線、回す回転の円弧、面を動かす XYZ の丸を 3D 表示に出す(箱の辺と頂点の取っ手はいつも出す)」の趣旨)。
+- (2026-11-07 より前)`clip-panel.ts` の、箱の編集のスイッチとリセットのボタンの間の同じ形のスイッチ(`[disabled]` なし)。辞書の `settings` の `cropGizmo`(「ギズモを表示」)・`cropGizmoTitle` は 2026-11-07 に除いた。
 - 試験の口 C(`crop()`)の `handles` は `CropController.handles()` をそのまま写すので、ギズモを隠している間は `face`・`arc`・`axis` を含まず、ホバーの取っ手を出している間は `rotate`・`vertical` を含む。E2E が面の丸・軸の線・円弧を掴むケースは、先に設定 `cropGizmo` を真にする。
 
 #### 10.14.5. 描画(`CropLayer`)
@@ -421,3 +426,116 @@ export function rotateHoverDeadline(s: RotateHoverState): number | null;
 
 - 隠れた辺の材質: mmview2 は `LineSegments2` + `LineMaterial`(画面の px の太さ。解像度を canvas の寸法で合わせる)で描く。本機能は辺の線の太さ(1 px)を変えないので、`LineSegments` + `LineBasicMaterial` / `LineDashedMaterial` にした(深度の比べ方・破線の寸法・不透明度・`computeLineDistances` の扱いは同じ)。解像度を合わせる口(副ペインの差し替え)が要らない。
 - SiteVantage のスペースクリアの立体(`hide-volume-layer.ts`)は隠れた分を不透明度 0.35 の実線で描いている(破線は使っていない)。クロップの箱はユーザー指示どおり点線にし、スペースクリアの立体の描き方は変えない。
+
+### 10.15. クロップのモード
+
+上位は機能設計 §9.14。設定の形と検証は `shared/crop-mode.ts`、幾何は `view/crop-mode.ts` の純関数、状態は `CropService`、奥行きの描画は `cloud-material.ts`・`CloudView`・`SiteViewController`、画面は `crop-popover.ts` と帯(`viewport.ts`・`view-toolbar.ts`)。
+
+#### 10.15.1. 設定の形と検証(`shared/crop-mode.ts`)
+
+```ts
+export type CropMode = 'box' | 'floor' | 'depth';
+export interface CropFloorSetting { readonly floor: number | null; readonly height: number | null }
+export interface CropDepthSetting { readonly near: number; readonly far: number }
+```
+
+| 設定の項目(`AppSettings`) | 型 | 既定 | 範囲と意味 |
+|---|---|---|---|
+| `cropMode` | `CropMode` | `'box'` | クロップのモード。アプリ全体で 1 つ |
+| `cropFloor` | `CropFloorSetting` | `{ floor: null, height: null }` | `floor` は選んだ階の床の z(サイト座標 m、有限の数)で、null は既定の階。`height` は 0.1〜1,000 m の有限の数で、null は既定の高さ |
+| `cropDepth` | `CropDepthSetting` | `{ near: 0, far: 20 }` | どちらも 0〜10,000 m の有限の数で、`far − near ≥ 0.1` |
+
+- `SettingsPatch` に同じ名前の任意の項目を足す。`parseSettingsPatch` は、`cropMode` は 3 つのどれか、`cropFloor` は `floor` と `height` の 2 項目、`cropDepth` は `near` と `far` の 2 項目をそろえて上の範囲に入るものだけを受け、欠け・範囲の外・型の違いは拒む(形の違い)。片方の項目だけの書き換えは運ばず、呼び手がいつも全体を渡す。
+- `normalizeSettings`(読み)は形の合わない値を既定に落とし、知らせない(機能設計 §9.14.2)。`SettingsStore.patch` と `mergeSettings` は与えた時だけ置き換える。
+- 範囲の数(0.1 m・1,000 m・10,000 m・差 0.1 m・刻み 0.1 m)はこのファイルの定数に置き、`view/crop-mode.ts` とポップオーバーが同じ値を使う。
+- サイトごとに持たないので `crops` の行(§10.2.2)には足さない。クロップの入切は今までどおり行の有無で、モードを替えても行の箱は変えない。
+
+#### 10.15.2. 純関数(`view/crop-mode.ts`)
+
+| 関数 | 中身 |
+|---|---|
+| `floorCropBox(site, floor, height)` | フロアの箱。サイトの箱 `site`(サイト座標の軸に沿った箱)の水平の中心と幅・奥行き、高さは `floor` から `floor + height` までの箱(中心の z は `floor + height ÷ 2`、角 0)。辺は §10.2.1 の範囲(0.1〜100,000 m)に挟む(平らなサイトでも保存の検証の範囲に入れるため。§10.6 のリセットの箱と同じ) |
+| `pickCropFloor(floors, floor)` | 選ぶ階。`floors`(`DollhouseService.floors`。null か空なら null)のうち床 `floor` との差が 1 cm 未満の階、`floor` が null か合う階が無ければ床の最も低い階 |
+| `defaultFloorHeight(f, floors)` | 高さの既定。同じ建物(`building` が同じ)で床が `f.floor` より高い階のうち最も低い床までの差、無ければ `floorCeiling(f) − f.floor`(`ceiling.ts`。床 + 2.5 m か上端)。0.1 m を下回れば 0.1 m |
+| `depthSlab(cam, depth)` | 奥行きのスラブ `{ origin, dir, near, far }`(`depth` は `CropDepthSetting`)。`origin` は視点のカメラ(`CloudCamera`)の位置、`dir` は視線の単位の向き(サイト座標) |
+| `slabContains(slab, p)` | サイト座標の点 `p` の奥行き `d = dir · (p − origin)` が `near ≤ d ≤ far` なら真(境界を含む。シェーダと同じ) |
+| `depthNodePlane(slab, transform, min)` | ノードごとの係数 `P`(4 項目)。`transform` は `site_transform` の 12 項目(回転 `R` と平行移動 `t`)、`min` はノードの最小の角 `m`。`P.xyz = Rᵀ dir`、`P.w = dir · (R m + t − origin)` を倍精度で求め、ノード基準の座標 `l` で `dot(P.xyz, l) + P.w` がその点の奥行き `d` になる |
+| `depthClipPlanes(slab)` | 切り取りの平面 2 枚(サイト座標の法線と定数で、法線の側を残す)。ニアの面は法線 `dir`・定数 `−(dir · origin + near)`、ファーの面は法線 `−dir`・定数 `dir · origin + far`。スペースクリアの枠線の切り取り(`hideClipPlanes(box, slab)`)が使う |
+| `clampDepth(depth, moved)` | ニアとファーの挟み。両方を 0〜10,000 m の 0.1 m 刻みに丸め、差が 0.1 m を割れば動かした側(`moved` は `near` か `far`)が他方を同じ向きに押し出す。押し出した側が範囲の外へ出るときは、動かした側を差 0.1 m を保つ所で止める(スライダーの右端はサイトの箱の対角線の長さ `depthMax` なので、ふつうは 10,000 m に届かない) |
+| `slabDistance(slab, p)` | 奥行き `d = dir · (p − origin)` |
+| `sameSlab(a, b)` | 視点・視線・ニア・ファーが全部同じか(null 同士は真)。描く前ごとの書き直しを、変わった時だけにする |
+| `clampFloorHeight(h)` | 高さを 0.1〜1,000 m の 0.1 m 刻みへ丸める |
+| `floorHeightMax(site)`・`depthMax(site)` | スライダーの右端。高さはサイトの箱の高さ(箱が無ければ 10 m)、奥行きはサイトの箱の対角線の長さを 0.1 m 刻みで切り上げ 1〜10,000 m に挟んだ値(箱が無ければ 100 m) |
+
+- `P.w` はノードの角のカメラからの奥行きなので、サイト座標の大きさ(原点から数百 km)は `P` に現れず、32 ビットへ丸めても奥行きの誤差は mm より十分小さい(`uCropMatrix` の §10.5、以前の `uCeilingPlane` と同じ考え方)。
+- 単体試験は、原点から遠いサイト座標で、`P` を 32 ビットへ丸めて当てた判定が `slabContains` の倍精度の判定と(境界から 1 mm より遠い点で)一致することを見る。
+
+#### 10.15.3. `CropService` の足し分
+
+```ts
+readonly mode: Signal<CropMode>;                      // settings().cropMode
+readonly floorSetting: Signal<CropFloorSetting>;      // 高さのスライダーを動かす間はその高さ、他は settings().cropFloor
+readonly depthSetting: Signal<CropDepthSetting>;      // スライダーを動かす間はその値、他は settings().cropDepth
+readonly floorChoice: Signal<FloorView | null>;       // pickCropFloor(dollhouse.floors(), floorSetting().floor)
+readonly floorHeight: Signal<number | null>;          // floorSetting().height ?? 既定(サイトの箱も無ければ null)
+readonly viewBox: Signal<CropBox | null>;             // 3D 表示で切る箱
+readonly mapBox: Signal<CropBox | null>;              // 2D フロアマップに描く箱
+readonly depth: Signal<CropDepthSetting | null>;      // 奥行きで切る範囲
+readonly boxEditable: Signal<boolean>;                // mode() === 'box' && edit()
+setMode(mode: CropMode): void;
+setFloor(floor: number | null): void;
+previewFloorHeight(height: number): void;
+commitFloorHeight(): void;
+previewDepth(range: CropDepthSetting): void;
+commitDepth(): void;
+resetPaneBox(slot: PaneSlot): void;
+```
+
+- `floorHeight`: `floorSetting().height`(動かす間はその値)、null なら `floorChoice` があれば `defaultFloorHeight(floorChoice, floors)`、無ければサイトの箱の高さ。
+- `viewBox`: `box()` が null(クロップしていない)なら null。`mode` が `box` なら `box()`、`floor` なら `floorCropBox(サイトの箱, floorChoice の床(無ければサイトの箱の下面), floorHeight())`(サイトの箱がまだ無ければ null)、`depth` なら null。
+- `mapBox`: `mode` が `box` のときだけ `box()`、他は null。`depth`: `box()` があって `mode` が `depth` のときだけ `depthSetting()`、他は null。
+- `box()`(矩形の箱)は今までどおり保存の行の箱で、モードによらない。簡易物理の索引の範囲(§65)・メッシュ化・部材の当てはめ・タイル化のクロップの範囲など `box()` を読む機能は矩形の箱のまま(機能設計 §9.14.2)。
+- `setMode(m)`: 今と同じなら何もしない。`settings.patch({ cropMode: m })`。
+- `setFloor(z)`: `settings.patch({ cropFloor: { floor: z, height: null } })`(階を替えると高さはその階の既定に戻す。階ごとに階の高さが違い、前の階の高さを持ち越すと上の階が混じる・欠けるため)。動かす間の値は捨てる。
+- `previewFloorHeight(h)`: 動かす間の値(`clampFloorHeight(h)`)だけを置く(保存しない)。`commitFloorHeight()`: 動かす間の値があれば `settings.patch({ cropFloor: { floor: 保存した floor, height: 動かす間の値 } })` を 1 回呼んで動かす間の値を捨てる(無ければ何もしない)。
+- `previewDepth(r)`・`commitDepth()`: 同じ形で `cropDepth` を扱う。挟み(`clampDepth`)は呼び手(ポップオーバー)が済ませた値を渡す。
+- `resetPaneBox(slot)`: そのペインの自分の箱をサイトの箱で角 0 の箱(§10.6 のリセットの箱)にして保存する(`setPaneBox` と同じ書き込み)。サイトの箱が無ければ何もしない。
+- モード・フロア・奥行きの保存の失敗は、クロップの箱の保存と同じ上端の帯(§10.3.2 の `app:crop` の `cropSaveFailed`)で知らせ、次に保存できたら消す。
+- 配線(`Viewport` の effect): `SiteViewController.setCrop` へ `box()` の代わりに `viewBox()` を渡す。`controller.crop.setEditable(boxEditable())`。`controller.setDepthCrop(depth())`。`<sv-floor-map>` は `box()` の代わりに `mapBox()` を読む(フロア・奥行きの間は地図に箱を描かず、地図の操作は箱が無いときのまま)。
+- フロアの箱は `CropController.setCrop` に置くが、編集を切っているので取っ手の当たりもドラッグも無く、`changed` は出ない(保存の行は矩形の箱のまま)。
+
+#### 10.15.4. 奥行きの描き方
+
+- `cloud-material.ts`: 階の切り取りの共有の `uCeiling` とノードごとの `uCeilingPlane` を除き、共有の `uDepth`(bool)・`uDepthRange`(vec2: near, far)とノードごとの `uDepthPlane`(vec4)を足す。頂点シェーダは `uDepth` が真のとき `d = dot(uDepthPlane.xyz, position) + uDepthPlane.w` を求め、`d < uDepthRange.x` か `d > uDepthRange.y` の点を、クロップの箱の外の点と同じ形で描かない。
+- `CloudView.setDepth(slab | null)`: null なら `uDepth` を偽にするだけ。そうでなければ `uDepthRange` を書き、全ノードの `uDepthPlane` を `depthNodePlane` で書き直す。`#addNode` で新しいノードの係数を書く。`setCeiling` と、`select` へ渡していた天井の高さは除く(奥行きは LOD の選択に当てない。選択へ渡すのは今までどおりクロップの箱だけ)。
+- `SiteViewController.setDepthCrop(range | null)`: 範囲を覚え、null なら `CloudView.setDepth(null)` を呼ぶ。描く前ごと(`beforeEachRender`)に、範囲があって、カメラの位置か向きか範囲が前に書いた時から変わっていれば、視点のカメラ(`CloudCamera`。平行投影の間も描画のカメラでなく視点)から `depthSlab` を作り直して `CloudView.setDepth(slab)` を呼ぶ。ノードの数 × 4 項目の書き直しで、点の配列と GPU の写しは作り直さない。
+- 拾う側: `#shownAt`(計測・POI の印の出し方)と点を拾う判定(`pickAt` の `accept`)は、今のスラブがあれば `slabContains` の外を拾わない・出さない。スペースクリアの立体の枠線の切り取りは `hideClipPlanes(box, slab)` に今のスラブを渡し、`depthClipPlanes(slab)` の 2 枚を足す。
+- クロップのオービットの注視点・向きのボタンの中心・全体を表示・ビューの固定の中心は箱(`viewBox`)が null のときと同じに求める(機能設計 §9.14.5)。
+- 副ペイン: プライマリが奥行きのとき副ペインは奥行きで切らない(機能設計 §9.14.6)ので、副ペインの描画の間(`Pane3d` の `before` から `after` まで)は `uDepth` を偽にし、描き終えたら戻す(ドールハウスの入切を副ペインの描画の間だけ当てるのと同じ形。§58.16)。
+
+今までの階の切り取り(ドールハウス 詳細設計 §12.5・§12.6)の仕組みは、この奥行きのスラブへ置き換えた。`ceiling.ts` には `floorCeiling`・`floorOptions`・`showBox(site, crop)`(高さの引数を除いた)だけを残し、`defaultCeiling`・`matchFloor`・スライダーの 3 関数(`sliderSteps`・`sliderToCeiling`・`ceilingToSlider`)・`nodeCeilingPlane`・`nodeLowestZ` を除く。`LodSelector.select` の天井の引数も除く。
+
+#### 10.15.5. `<sv-crop-popover>` と帯
+
+- `CropPopover`(`src/renderer/app/crop-popover.ts`、`sv-crop-popover`): 表示設定のポップオーバー(`display-popover.ts`)と同じ作り。入力に id の前置き `prefix`(既定 `''`)と、副ペインのときのペインの位置と今の当て方(プライマリでは渡さない)、出力に `closed` と副ペインの当て方の変更。`:host` は塊の `.split` の中で `top: 34px; right: 0` の絶対位置(右端を塊にそろえる)、`.popover` は `role="dialog"`・testid `prefix + 'crop-popover'`・aria-label `cropMode.panelTitle`。`document:pointerdown` で外(自分の中と `[data-crop-toggle]` を除く)なら `closed`、`document:keydown.escape` で `closed`。
+- 中身(プライマリ):
+  - 見出し `cropMode.modeLabel` と `.grid` に `button.shortcut` を 3 つ(testid `prefix + 'crop-mode-<box | floor | depth>'`、`[class.active]` と `aria-pressed` は `crop.mode() === モード`、題と aria-label は `cropMode.<モード>Title`、中は絵柄(16 × 16 の線画のインラインの SVG。矩形は今のクロップの絵)と `<span>{{ i18n.t('cropMode.<モード>') }}</span>`)。押すと `crop.setMode(モード)`。意匠は視点の操作のパネルの `.shortcut`(center-layout 詳細設計 §58.17)と同じ。
+  - 矩形: `crop-edit`(§10.13.4)・`crop-gizmo-toggle`(§10.14.4)・`crop-reset`(`button`、名前 `cropMode.reset`、題 `cropMode.resetTitle`、押すと `crop.reset()`、サイトの箱が無ければ `disabled`)。
+  - フロア: `select` `crop-floor`(名前 `cropMode.floorSelect`。項目は `floorOptions(dollhouse.floors())` の並びで値は項目の番号、選ばれているのは `crop.floorChoice()` の項目、`(change)` でその項目の床の z を `crop.setFloor(z)`)。階が無い・未着(`floors` が null か空)ときは `select` を `disabled` にして項目 `cropMode.noFloors` の 1 つだけを出し、読めなかった(`floorsState` が `failed`)ときは下に `crop-floor-failed`(`cropMode.floorsFailed`)も出す。高さは `input type=range` `crop-floor-height`(名前 `cropMode.height`、`min` 0.1・`max` サイトの箱の高さ・`step` 0.1、値 `crop.floorHeight()`、`(input)` で `previewFloorHeight`、`(change)` で `commitFloorHeight`、高さが定まらない(サイトの箱が無い)間は `disabled`)と値 `crop-floor-height-value`(`cropMode.meters` に小数 1 桁)。
+  - 奥行き: `crop-depth-near`・`crop-depth-far`(名前 `cropMode.near`・`cropMode.far`、`min` 0・`max` サイトの箱の対角線の長さ(10,000 m で頭打ち)・`step` 0.1、`(input)` で `clampDepth` した値を `previewDepth` してつまみを丸めた値へ戻し、`(change)` で `commitDepth`)と値 `crop-depth-near-value`・`crop-depth-far-value`(`cropMode.meters`)。
+- 中身(副ペイン): 見出し `cropMode.apply` と 2 つのタイル `crop-apply-own`(名前 `cropMode.applyOwn`、題 `layout.crop.own`)・`crop-apply-linked`(名前 `cropMode.applyLinked`、題 `layout.crop.linked`)。押すとその当て方を出力する。自分の箱なら `crop-reset`(押すと `crop.resetPaneBox(slot)`)と `crop-own-note`(`cropMode.ownNote`)、プライマリと同じ箱なら `crop-linked-note`(`cropMode.linkedNote`)。モードのタイルは出さない。
+- プライマリの帯(`viewport.ts`): 右寄せの道具の `<sv-view-ops-menu>` の前に、点群の表示の間で平面図の間でないとき(`panoView.kind() === 'cloud'` かつ平面図でない)だけ `.split`(`position: relative`)を置く。主ボタン `button.btn.icon-toggle`(testid `view-crop`、`[class.on]`・`aria-pressed` は `crop.active()`、`[disabled]` は `!crop.canToggle()`、題 `settings.cropTitle`、aria-label `settings.crop`、押すと `crop.setEnabled(!crop.active())`、絵柄は今までの `view-crop` の SVG)と副ボタン `button.btn.caret`(testid `view-crop-settings`、`data-crop-toggle`、`aria-haspopup="dialog"`、`aria-expanded` と `[class.open]` は `cropOpen() && crop.active()`、`[class.on]` は `crop.active()`、`[disabled]` は `!crop.active()`、題と aria-label は `cropMode.panelTitle`、押すと `cropOpen` を反転)。`@if (cropOpen() && crop.active())` で `<sv-crop-popover (closed)="cropOpen.set(false)" />` を同じ `.split` の中に置く。クロップが切れたら effect で `cropOpen` を偽に戻す。CSS は点群の塊(pano-adjust 詳細設計 §68.10)の `.split`・`.caret`・`.caret.on`・`.caret:not(.on)`・`.caret.on.open` と同じ規則を使う。
+- 視点の操作(center-layout 詳細設計 §58.17): カメラの段から `view-crop`(プライマリ)と `view-crop-<own | linked>`(副ペイン)を除き、`ViewOpsIcon` から `'crop' | 'crop-own' | 'crop-linked'` を除く。プライマリの `viewOp` の `view-crop` の分岐と、副ペインの `cropModes` と、辞書の `view` の `ops` の下の `crop`(`own`・`linked`)の名前を除く。
+- 副ペインの帯(`ViewToolbar`): 同じ並びで testid は `id('view-crop')`・`id('view-crop-settings')`。主ボタンの `[class.on]` は `s().crop !== 'off'`、`[disabled]` は `!s().ready`、押すと `{ kind: 'crop', crop: s().crop !== 'off' ? 'off' : (プライマリがクロップ中なら 'linked' でなければ 'own') }` を出す(`ViewToolbarState` にプライマリがクロップ中かを足す)。副ボタンは `s().crop !== 'off'` の間だけ押せ、ポップオーバーには `[prefix]="prefix()"` と位置と当て方を渡し、当て方の変更を `{ kind: 'crop', crop }` で出す(`Pane3d` は今までどおり違うときだけ `cropChange` を出す)。
+
+#### 10.15.6. 辞書
+
+- 除くキー(2026-11-07。消えたキーを文書が名前空間付きで指すと i18n の検査が落ちるので、名前空間と名前を分けて書く): 名前空間 `settings` の `clipTitle`・`cropReset`・`cropResetTitle`・`cropEdit`・`cropEditTitle`・`cropGizmo`・`cropGizmoTitle`・`floorCut`・`floorCutTitle`・`floor`・`ceiling`・`noCut`・`customHeight`・`ceilingValue`・`floorsFailed`、名前空間 `view` の `floorCut`(状態行の「{height} m より上を除く」)と `ops` の下の `crop`(`own`・`linked`)、名前空間 `rightToolbar` の `section` の下の `clip`。
+- 残すキー: `settings.crop`(主ボタンの aria-label)・`settings.cropTitle`(主ボタンの題。文を「点群を切り取って表示する」の趣旨へ改める)・`layout.crop.*`(副ペインの当て方の題)・`view.cropping`(状態行の「クロップ中」)。
+- 足すキー(名前空間 `cropMode`。ja / en の両方): `panelTitle`(クロップの設定)・`modeLabel`(クロップモード)・`box`(矩形)・`floor`(フロア)・`depth`(奥行き / Depth)・`boxTitle`・`floorTitle`・`depthTitle`・`area`(クロップ領域表示)・`areaTitle`・`gizmo`(座標軸の編集ギズモ表示)・`gizmoTitle`・`reset`(リセット)・`resetTitle`・`floorSelect`(フロア)・`height`(高さ)・`floorsFailed`(階の情報を読めません。)・`noFloors`(階がありません)・`near`(ニア)・`far`(ファー)・`meters`({value} m)・`apply`(当て方)・`applyOwn`(自分の箱)・`applyLinked`(プライマリと同じ箱)・`ownNote`(自分の箱は矩形だけで切る旨)・`linkedNote`(プライマリのクロップの設定に従います)。en は ja の英訳。
+- 「奥行き」の名前は `cropMode.depth` の 1 か所だけで決める(機能設計 §9.14.7)。
+
+#### 10.15.7. 試験の口
+
+- 単体試験は `test-unit/crop-modes.yml`(UT-7500〜UT-7599)に置く: `shared/crop-mode.ts` の検証と読み直し、`view/crop-mode.ts` の純関数(フロアの箱・階と高さの既定・スラブの内外・ノードの係数の精度・切り取りの平面・ニアとファーの挟み)、`CropService` の `viewBox`・`mapBox`・`depth` とモードの保存、`crop-popover.ts` と帯(`viewport.ts`・`view-toolbar.ts`)の原文と辞書の照合、視点の操作のパネルからクロップの選択肢が無いこと、右パネルの区画に `clip` が無いこと。
+- 試験の口 C(`crop()`)の `box` は今までどおり矩形の箱(`CropService.box`)を写す。E2E のクロップの spec(`openSection('clip')` で断面の区画を開いていたもの)は、帯の `view-crop`・`view-crop-settings` を押す形へ後で直す(E2E は後回し)。

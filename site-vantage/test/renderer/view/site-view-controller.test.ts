@@ -16,6 +16,7 @@ import type { HierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
 import { cropBoxAt, cropBoxFromBounds, cropCorners, cropHandleId } from '../../../src/renderer/view/crop-box.ts';
 import { FIT_YAW_DEG, farPlane, fitView, unionBoxes } from '../../../src/renderer/view/site-fit.ts';
 import { showBox } from '../../../src/renderer/view/ceiling.ts';
+import { depthSlab, slabDistance } from '../../../src/renderer/view/crop-mode.ts';
 import { boxCorners, fitBoxDistance, fitBoxView } from '../../../src/renderer/view/fit-box.ts';
 import { orbitKeeping, orbitView, orbitToCamera } from '../../../src/renderer/view/orbit-camera.ts';
 import type { CropBox } from '../../../src/shared/crop.ts';
@@ -607,7 +608,7 @@ describe('UT-1031 ドールハウスの間の全体を表示と当て直しは�
     h.c.navigator.setOrbit({ ...s.orbit, yaw: 120, distance: 3 }, false);
     return h;
   };
-  it('a. 全体を表示 b. 天井 6 の間の全体を表示', () => {
+  it('a. 全体を表示(b. 天井の間の全体を表示は 2026-11-07 に階の切り取りとともに廃止)', () => {
     // 全体を表示は今の方位・仰角のまま見せる範囲の 8 頂点を収める(詳細設計 §5.6.1)。
     const kept = (box: { readonly min: readonly number[]; readonly max: readonly number[] }) => {
       const o = orbitView(box as never, 2, 120);
@@ -615,11 +616,7 @@ describe('UT-1031 ドールハウスの間の全体を表示と当て直しは�
     };
     const a = inDollhouse();
     a.c.fitSite();
-    expect(a.c.navigator.state).toEqual(kept(site));
-    const b = inDollhouse();
-    b.c.setCeiling(6);
-    b.c.fitSite();
-    expect(b.c.navigator.state).toEqual(kept(showBox(site, 6, null)));
+    expect(a.c.navigator.state).toEqual(kept(showBox(site, null)));
   });
   it('c. 操作なしで箱が広がる d. 入る動きの後に箱が広がる', () => {
     const c = inDollhouse();
@@ -638,19 +635,22 @@ describe('UT-1031 ドールハウスの間の全体を表示と当て直しは�
   });
 });
 
-describe('UT-1032 天井の高さを変えても視点を動かさず、サイトを切り替えてからオービットを切っても視点を動かさない', () => {
-  it('a. 天井 5', () => {
+describe('UT-1032 クロップの奥行きを当てても視点を動かさず選び直さず、サイトを切り替えてからオービットを切っても視点を動かさない', () => {
+  it('a. 奥行き 1〜5(天井の高さは 2026-11-07 に奥行きのスラブへ置き換えた)', () => {
     const h = controllerHarness();
     h.c.setDatasets([0]);
     h.c.setCamera('orbit', false);
     h.c.addPrepared(0, h.prepared(0, 8));
-    const setCeiling = vi.spyOn(h.c.view, 'setCeiling');
+    const setDepth = vi.spyOn(h.c.view, 'setDepth');
     const update = vi.spyOn(h.c.view, 'update');
     const before = h.c.navigator.camera;
-    h.c.setCeiling(5);
-    expect(setCeiling).toHaveBeenCalledExactlyOnceWith(5);
-    expect(update).toHaveBeenCalledOnce();
+    h.c.setDepthCrop({ near: 1, far: 5 });
+    expect(setDepth).toHaveBeenCalledOnce();
+    expect(setDepth.mock.lastCall![0]).toMatchObject({ near: 1, far: 5, origin: before!.position });
+    expect(update).not.toHaveBeenCalled();
     expect(h.c.navigator.camera).toBe(before);
+    h.c.setDepthCrop(null);
+    expect(h.c.view.depth).toBeNull();
   });
   it('b. サイトを切り替えてから切っても、今のオービットのカメラのまま', () => {
     const h = controllerHarness();
@@ -1009,15 +1009,21 @@ describe('機能の間の入力の取り合いと表示の範囲(詳細設計 §
     expect(log).toEqual(['crop.down']);
   });
 
-  it('UT-687 POI の印はクロップの箱の外と天井より上では出さない', () => {
+  it('UT-687 POI の印はクロップの箱の外と奥行きのスラブの外では出さない', () => {
     const h = controllerHarness();
     h.c.setDatasets([0]);
     h.c.addPrepared(0, h.prepared(0, 10));
     h.c.setPois([marker(1, [5, 5, 5]), marker(2, [5, 5, 9])]);
     expect(h.c.poiScreenPositions().map((p) => p.id).sort()).toEqual([1, 2]);
-    h.c.setCeiling(7);
-    expect(h.c.poiScreenPositions().map((p) => p.id)).toEqual([1]);
-    h.c.setCeiling(null);
+    // 奥行き: 視点から 2 つの印までの距離の間でファーを切る(天井は 2026-11-07 に奥行きのスラブへ置き換えた)。
+    const cam = h.c.navigator.camera!;
+    const slab = depthSlab(cam, { near: 0, far: 1 });
+    const d1 = slabDistance(slab, [5, 5, 5]);
+    const d2 = slabDistance(slab, [5, 5, 9]);
+    const nearer = d1 < d2 ? 1 : 2;
+    h.c.setDepthCrop({ near: 0, far: (d1 + d2) / 2 });
+    expect(h.c.poiScreenPositions().map((p) => p.id)).toEqual([nearer]);
+    h.c.setDepthCrop(null);
     h.c.setCrop({ center: [5, 5, 9], size: [2, 2, 2], yaw: 0 });
     h.c.reselectNow();
     expect(h.c.poiScreenPositions().map((p) => p.id)).toEqual([2]);

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Scene } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CLOUD_FRAGMENT_SHADER, CLOUD_VERTEX_SHADER, createCloudMaterial, createSharedUniforms, setCeilingPlane, setCropMatrix } from '../../../src/renderer/view/cloud-material.ts';
+import { CLOUD_FRAGMENT_SHADER, CLOUD_VERTEX_SHADER, createCloudMaterial, createSharedUniforms, setCropMatrix } from '../../../src/renderer/view/cloud-material.ts';
 import { CloudView } from '../../../src/renderer/view/cloud-view.ts';
 import { DOLLHOUSE_BACKFACE_DOT } from '../../../src/renderer/view/dollhouse-cull.ts';
 
@@ -17,9 +17,9 @@ describe('cloud-material', () => {
     expect(vs).not.toMatch(/\bmodelMatrix\b/);
     expect(vs).not.toMatch(/\bviewMatrix\b/);
     expect(material.vertexColors).toBe(true);
-    // uniform は点の大きさ(固定・減衰)と画素比とクロップ・階の切り取り・ドールハウスと点群の表示の設定(点の色・単色の色・範囲・不透明度。詳細設計 §47.4)とスペースクリア(詳細設計 §62.5)だけで、プレビュー・強調を持たない(詳細設計 §10.5・§12.5・§12.12・§12.13)。
-    expect([...(vs + CLOUD_FRAGMENT_SHADER).matchAll(/uniform\s+\w+\s+(\w+)/g)].map((m) => m[1])).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCropMatrix', 'uCeiling', 'uCeilingPlane', 'uDollhouse', 'uBackfaceDot', 'uNormals', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight', 'uColorMode', 'uDatasetColor', 'uMonoColor', 'uRangeFar', 'uHideCount', 'uHideTable', 'uHideMatrix', 'uOpacity']);
-    expect(Object.keys(material.uniforms)).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCeiling', 'uDollhouse', 'uBackfaceDot', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight', 'uColorMode', 'uMonoColor', 'uOpacity', 'uRangeFar', 'uHideCount', 'uHideTable', 'uCropMatrix', 'uCeilingPlane', 'uNormals', 'uDatasetColor', 'uHideMatrix']);
+    // uniform は点の大きさ(固定・減衰)と画素比とクロップ・クロップの奥行き・ドールハウスと点群の表示の設定(点の色・単色の色・範囲・不透明度。詳細設計 §47.4)とスペースクリア(詳細設計 §62.5)だけで、プレビュー・強調を持たない(詳細設計 §10.5・§10.15.4・§12.12・§12.13)。
+    expect([...(vs + CLOUD_FRAGMENT_SHADER).matchAll(/uniform\s+\w+\s+(\w+)/g)].map((m) => m[1])).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCropMatrix', 'uDepth', 'uDepthRange', 'uDepthPlane', 'uDollhouse', 'uBackfaceDot', 'uNormals', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight', 'uColorMode', 'uDatasetColor', 'uMonoColor', 'uRangeFar', 'uHideCount', 'uHideTable', 'uHideMatrix', 'uOpacity']);
+    expect(Object.keys(material.uniforms)).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uDepth', 'uDepthRange', 'uDollhouse', 'uBackfaceDot', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight', 'uColorMode', 'uMonoColor', 'uOpacity', 'uRangeFar', 'uHideCount', 'uHideTable', 'uCropMatrix', 'uDepthPlane', 'uNormals', 'uDatasetColor', 'uHideMatrix']);
     expect(vs + CLOUD_FRAGMENT_SHADER).not.toMatch(/preview|highlight/i);
     // 共有の uniform は全ノードで同じ物で、設定で変えられる。
     for (const name of ['uFixedPx', 'uPixelRatio', 'uCrop']) expect(material.uniforms[name]).toBe(shared[name]);
@@ -58,29 +58,6 @@ describe('UT-839 シェーダは共有の uCrop が真のときだけ K × (l, 1
     expect(CLOUD_VERTEX_SHADER).not.toMatch(/\bmodelMatrix\b/);
     // 判定の外では uCropMatrix を使わない。
     expect(CLOUD_VERTEX_SHADER.replace(block, '').match(/uCropMatrix/g)).toHaveLength(1);
-  });
-});
-
-describe('UT-1027 材質は共有の uCeiling とノードごとの uCeilingPlane で天井より上の点を捨てる', () => {
-  it('1〜3', () => {
-    const shared = createSharedUniforms();
-    const a = createCloudMaterial(shared);
-    const b = createCloudMaterial(shared);
-    expect(a.uniforms.uCeiling).toBe(b.uniforms.uCeiling);
-    expect(a.uniforms.uCeiling).toBe(shared.uCeiling);
-    expect(shared.uCeiling.value).toBe(false);
-    expect(a.uniforms.uCeilingPlane).not.toBe(b.uniforms.uCeilingPlane);
-    setCeilingPlane(a, [1, 2, 3, 4]);
-    expect(a.uniforms.uCeilingPlane.value.toArray()).toEqual([1, 2, 3, 4]);
-    expect(b.uniforms.uCeilingPlane.value.toArray()).toEqual([0, 0, 0, 0]);
-    // 天井の判定は uCeiling が真で dot(P.xyz, position) + P.w > 0 の点を、クロップの外と同じ形で捨てる。
-    const vs = a.vertexShader;
-    const ceiling = /if \(uCeiling && dot\(uCeilingPlane\.xyz, position\) \+ uCeilingPlane\.w > 0\.0\) \{([\s\S]*?)\}/.exec(vs);
-    expect(ceiling).not.toBeNull();
-    const discard = (body: string) => body.replace(/\/\/.*\n/g, '').replace(/\s+/g, ' ').trim();
-    const crop = /if \(any\(greaterThan\(abs\(q\), vec3\(1\.0\)\)\)\) \{([\s\S]*?)\}/.exec(vs);
-    expect(discard(ceiling![1]!)).toBe(discard(crop![1]!));
-    expect(discard(ceiling![1]!)).toContain('gl_PointSize = 0.0; return;');
   });
 });
 

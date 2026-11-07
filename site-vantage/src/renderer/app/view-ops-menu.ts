@@ -1,4 +1,4 @@
-// 帯の「視点の操作」のボタンとパネル(詳細設計 §58.17、機能設計 §58.15)。プライマリの帯(viewport.ts)と副ペインの帯(view-toolbar.ts)の両方が使う。
+// 帯の「視点の操作」のボタンとパネル(詳細設計 §58.17、機能設計 §58.15)。クロップは 2026-11-07 に帯の独立したボタン(crop-popover.ts。詳細設計 §10.15.5)へ移した。プライマリの帯(viewport.ts)と副ペインの帯(view-toolbar.ts)の両方が使う。
 // 1 つのアイコンボタン(ビューの固定の間はその固定のアイコン、それ以外は視点の操作の絵)を押すか、ホバーで 100 ms 経つと、
 // 選択肢をアイコン + 下に文字の格子で並べたパネルを開く(開閉の規則は hover-menu.ts)。選択肢の中身と押せる条件は呼び手が組み、押した選択肢の id を chosen で返す。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output } from '@angular/core';
@@ -13,9 +13,6 @@ import { ViewLockIcon } from './view-lock-icon.ts';
 export type ViewOpsIcon =
   | 'orbit'
   | 'projection'
-  | 'crop'
-  | 'crop-own'
-  | 'crop-linked'
   | { readonly orient: OrientButton }
   | { readonly lock: ViewLockOn };
 
@@ -119,23 +116,11 @@ export function parseViewOp(id: string): { readonly kind: 'orient'; readonly ori
                       <circle class="dot" cx="13.6" cy="5.6" r="1.2" />
                     </svg>
                   }
-                  @case ('projection') {
+                  @default {
                     <!-- 平行投影の箱(奥の辺が手前の辺と平行のまま縮まない)。 -->
                     <svg viewBox="0 0 16 16" aria-hidden="true">
                       <path d="M2 5.5h8.5V14H2z" />
                       <path d="M2 5.5 5.5 2H14v8.5L10.5 14M10.5 5.5 14 2" />
-                    </svg>
-                  }
-                  @default {
-                    <!-- 切り抜きの枠(互いに角を欠いた 2 本の L)と、独立 = 中の小さな箱・連動 = 中の鎖。 -->
-                    <svg viewBox="0 0 16 16" aria-hidden="true">
-                      <path d="M4.5 1.5v10h10" />
-                      <path d="M1.5 4.5h10v10" />
-                      @if (it.icon === 'crop-own') {
-                        <path d="M6.5 6.5h3v3h-3z" />
-                      } @else if (it.icon === 'crop-linked') {
-                        <path d="M6 9.5h1.5a1.5 1.5 0 0 0 0-3H7M10 6.5H8.5a1.5 1.5 0 0 0 0 3H9M7 8h2" />
-                      }
                     </svg>
                   }
                 }

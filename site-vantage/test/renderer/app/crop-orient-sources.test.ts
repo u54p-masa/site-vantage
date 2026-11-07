@@ -14,7 +14,7 @@ describe('UT-5730 向きの選択肢の原文と辞書: viewport が視点の操
     for (const s of ["id: 'view-orient-' + b", '<sv-orient-icon [name]="orientOf(it.icon)" />', "orient: 'view.orientLabel'", "title: 'view.orientTop'", "title: 'view.orientBird'", 'on: null']) expect(menu, s).toContain(s);
     // クロップ中もオービットの選択肢は押せ、押した見た目は種類だけを示す(2026-11-06)。向きはクロップ中の一人称で種類をオービットへ替える。
     expect(vp).not.toMatch(/id: 'view-orbit'[^}]*crop\.active\(\)/);
-    expect(vp).toContain("if (this.crop.active() && !this.dollhouse.isOrbit()) this.dollhouse.setCamera('orbit');");
+    expect(vp).toContain("if (this.crop.viewBox() !== null && !this.dollhouse.isOrbit()) this.dollhouse.setCamera('orbit');");
     const icon = read('app/orient-icon.ts');
     for (const n of ['top:', 'bottom:', 'side:', 'bird:']) expect(icon, n).toContain(n);
   });

@@ -115,7 +115,7 @@ describe('UT-883 レンダラの試験の口 crop() は編集の状態 edit を�
 describe('UT-1059 レンダラの試験の口が表示の種類・切り取る高さ・オービットの状態・階の数を返す', () => {
   const floor: FloorView = { name: 'F', building: null, floor: 0, top: null, id: null, region: null };
   const source = (mode: ViewMode, ceiling: number | null, floors: readonly FloorView[] | null, state: RendererDollhouseSource['navigator']['state']): RendererDollhouseSource => ({
-    service: { mode: signal(mode), camera: signal({ value: state?.kind === 'orbit' ? ('orbit' as const) : ('firstPerson' as const), byUser: false }), cut: signal(ceiling !== null), effectiveCeiling: signal(ceiling), floors: signal(floors) },
+    service: { mode: signal(mode), camera: signal({ value: state?.kind === 'orbit' ? ('orbit' as const) : ('firstPerson' as const), byUser: false }), floors: signal(floors) },
     navigator: { state, camera: null },
     view: { cullNodes: () => [] },
   });
@@ -124,17 +124,17 @@ describe('UT-1059 レンダラの試験の口が表示の種類・切り取る�
   });
   it('a. 一人称・天井 null・階 0 件', () => {
     const s = source('normal', null, null, { kind: 'firstPerson', cam: { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60 } });
-    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'normal', camera: 'firstPerson', cut: false, ceiling: null, orbit: null, floors: 0, withNormals: 0, backfacing: 0, view: null, projection: 'perspective', orthoHeight: null, viewLock: 'none' });
+    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'normal', camera: 'firstPerson', orbit: null, floors: 0, withNormals: 0, backfacing: 0, view: null, projection: 'perspective', orthoHeight: null, viewLock: 'none' });
   });
   it('b. ドールハウス・天井 5・オービット・階 3 件', () => {
     const s = source('dollhouse', 5, [floor, floor, floor], { kind: 'orbit', orbit: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -35, fov: 60 } });
-    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'dollhouse', camera: 'orbit', cut: true, ceiling: 5, orbit: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -35 }, floors: 3, withNormals: 0, backfacing: 0, view: null, projection: 'perspective', orthoHeight: null, viewLock: 'none' });
+    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'dollhouse', camera: 'orbit', orbit: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -35 }, floors: 3, withNormals: 0, backfacing: 0, view: null, projection: 'perspective', orthoHeight: null, viewLock: 'none' });
   });
 });
 
 describe('UT-6712 dollhouse() の口がナビゲータのビューの固定の種類を返し、持たなければ none', () => {
   const source = (viewLock?: 'top' | 'side'): RendererDollhouseSource => ({
-    service: { mode: signal('normal' as ViewMode), camera: signal({ value: 'firstPerson' as const, byUser: false }), cut: signal(false), effectiveCeiling: signal(null), floors: signal(null) },
+    service: { mode: signal('normal' as ViewMode), camera: signal({ value: 'firstPerson' as const, byUser: false }), floors: signal(null) },
     navigator: { state: null, camera: null, ...(viewLock === undefined ? {} : { viewLock }) },
     view: { cullNodes: () => [] },
   });
@@ -150,11 +150,11 @@ describe('UT-1076 レンダラの試験の口がカメラの種類・階の切�
     // 単位行列のノードに x = 0 の 3 点。法線 +x が 2 点、−x が 1 点。カメラは x = −10(法線 +x の点を裏側から見る)。
     const node = { transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], min: [0, 0, 0] as const, box: { min: [0, 0, 0], max: [1, 1, 1] } as const, count: 3, positions: new Float32Array([0, 0, 0, 0, 1, 0, 0, 0, 1]), colors: new Uint8Array(9), normals: new Int8Array([127, 0, 0, 127, 0, 0, -127, 0, 0]) };
     const s: RendererDollhouseSource = {
-      service: { mode: signal('dollhouse'), camera: signal({ value: 'orbit', byUser: true }), cut: signal(true), effectiveCeiling: signal(5), floors: signal(null) },
+      service: { mode: signal('dollhouse'), camera: signal({ value: 'orbit', byUser: true }), floors: signal(null) },
       navigator: { state: { kind: 'orbit', orbit: { target: [0, 0, 0], distance: 10, yaw: 0, pitch: 0, fov: 60 } }, camera: { position: [-10, 0.5, 0.5], yaw: 0, pitch: 0, fov: 60 } },
       view: { cullNodes: () => [node] },
     };
-    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toMatchObject({ mode: 'dollhouse', camera: 'orbit', cut: true, ceiling: 5, withNormals: 3, backfacing: 2, view: { position: [-10, 0.5, 0.5], yaw: 0, pitch: 0 } });
+    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toMatchObject({ mode: 'dollhouse', camera: 'orbit', withNormals: 3, backfacing: 2, view: { position: [-10, 0.5, 0.5], yaw: 0, pitch: 0 } });
   });
 });
 

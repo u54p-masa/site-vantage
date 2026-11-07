@@ -192,12 +192,13 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/app/hide-volume-panel.ts・right-panel.ts・clip-panel.ts・viewport.ts・floor-map.ts・app.config.ts、src/renderer/i18n/{ja,en}.json の hideVolume と rightToolbar.section.hideVolume、mmview2 の pc-hide-volume/i18n/{ja,en}.json"
+    target: "src/renderer/app/hide-volume-panel.ts・right-panel.ts・viewport.ts・floor-map.ts・app.config.ts、src/renderer/i18n/{ja,en}.json の hideVolume と rightToolbar.section.hideVolume、mmview2 の pc-hide-volume/i18n/{ja,en}.json"
     design_ref: "detailed-design.md §62.8、detailed-design.md §62.10、detailed-design.md §62.11"
     spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文と辞書(SiteVantage と mmview2)"
-    expected: "1. right-panel に right-section-hideVolume の section fill と <sv-hide-volume-panel class=\"grow\" />、clip-panel に hide-volume の要素が無い 2. 部品に hide-volume-panel-head・search・select-all・clear-selection・sort・hide-selected・unhide-selected・delete-selected・new-polygon・new-rect・empty・no-match・list・row・row-check・name・editing・toggle・edit・draft・draft-title・draft-close・draft-name・bottom・top・draft-vertices・height-invalid・rejected・save・cancel の testId があり、見出し → コマンドバー(全選択・解除・並べ替え・spacer・除去 ON・OFF・削除・多角形・追加)→ 一覧 → 作成・編集の欄の順。mmview2 の class(pc-hide-panel・cmd-btn cmd-*・volume-row・poi-icon poi-icon-fallback・volume-meta・status-icon hide-toggle・embed-header・save-row など)を持ち、hide-volume-all と行の hide-volume-delete を持たない 3. CSS の .command-bar・.cmd-btn・.volume-list・.volume-row・.volume-row.removing・.volume-name・.editing-mark・.volume-meta・.status-icon・.save-row・.save-btn.cancel-btn が mmview2 と同じ値 4. viewport に setHideShapes と hide.editing() の active、floor-map に drawMapHide と mapMove、app.config に follow と measuring の cancel とまとめての削除の確認 5. 辞書の hideVolume の全キーが ja / en で空でなく、mmview2 と同じ文言のキー(panel・command・row・editor・dialog・defaultName)は mmview2 の値({{x}} は {x})と同じ、rightToolbar.section.hideVolume が mmview2 の rightTool.pcHideVolume と同じ、notice.hideVolumeSaveFailed がある"
+    expected: "1. right-panel に right-section-hideVolume の section fill と <sv-hide-volume-panel class=\"grow\" />、clip-panel.ts(断面の区画。2026-11-07 に廃止)が無い 2. 部品に hide-volume-panel-head・search・select-all・clear-selection・sort・hide-selected・unhide-selected・delete-selected・new-polygon・new-rect・empty・no-match・list・row・row-check・name・editing・toggle・edit・draft・draft-title・draft-close・draft-name・bottom・top・draft-vertices・height-invalid・rejected・save・cancel の testId があり、見出し → コマンドバー(全選択・解除・並べ替え・spacer・除去 ON・OFF・削除・多角形・追加)→ 一覧 → 作成・編集の欄の順。mmview2 の class(pc-hide-panel・cmd-btn cmd-*・volume-row・poi-icon poi-icon-fallback・volume-meta・status-icon hide-toggle・embed-header・save-row など)を持ち、hide-volume-all と行の hide-volume-delete を持たない 3. CSS の .command-bar・.cmd-btn・.volume-list・.volume-row・.volume-row.removing・.volume-name・.editing-mark・.volume-meta・.status-icon・.save-row・.save-btn.cancel-btn が mmview2 と同じ値 4. viewport に setHideShapes と hide.editing() の active、floor-map に drawMapHide と mapMove、app.config に follow と measuring の cancel とまとめての削除の確認 5. 辞書の hideVolume の全キーが ja / en で空でなく、mmview2 と同じ文言のキー(panel・command・row・editor・dialog・defaultName)は mmview2 の値({{x}} は {x})と同じ、rightToolbar.section.hideVolume が mmview2 の rightTool.pcHideVolume と同じ、notice.hideVolumeSaveFailed がある"
+    note: "2026-11-07: 右パネルの断面の区画を廃止し、クロップの入切を帯の独立したボタン、設定を ▾ のポップオーバーへ移した(詳細設計 §10.15.5)"
 
   - id: UT-6865
     type: blackbox
@@ -296,16 +297,17 @@ cases:
 
   - id: UT-6872
     type: blackbox
-    title: "hideClipPlanes はクロップの箱の 6 枚と天井の 1 枚を n · p + constant ≥ 0 が中になる [nx, ny, nz, constant] で返し、どちらも無ければ空"
+    title: "hideClipPlanes はクロップの箱の 6 枚と奥行きのスラブの 2 枚を n · p + constant ≥ 0 が中になる [nx, ny, nz, constant] で返し、どちらも無ければ空"
     origin: agent
     status: active
     priority: normal
     target: "src/renderer/view/hide-volume.ts の hideClipPlanes"
-    design_ref: "詳細設計 §62.14.5"
+    design_ref: "詳細設計 §62.14.5、詳細設計 §10.15.4"
     spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
     implemented: true
-    input: "a. (null, null) b. 箱 { center (0, 0, 1), size (2, 4, 2), yaw 0 }・天井 null c. 箱 null・天井 3 d. b の箱と天井 3 e. b の箱を yaw π/2 にしたもの。各結果で点 (0, 0, 1)・(1.5, 0, 1)・(0, 1.5, 1)・(0, 0, 3.5) を評価"
-    expected: "a. [] b. 6 枚で [1, 0, 0, 1]・[−1, 0, 0, 1]・[0, 1, 0, 2]・[0, −1, 0, 2]・[0, 0, 1, 0]・[0, 0, −1, 2] を(順不同・1e-9 で)含む。(0, 0, 1) と (0, 1.5, 1) は全部 ≥ 0、(1.5, 0, 1) は 1 枚で負 c. [[0, 0, −1, 3]] で (0, 0, 3.5) が負 d. 7 枚 e. (1.5, 0, 1) が全部 ≥ 0、(0, 1.5, 1) が 1 枚で負"
+    input: "a. (null, null) b. 箱 { center (0, 0, 1), size (2, 4, 2), yaw 0 }・スラブ null c. 箱 null・スラブ(視点 (0, 0, 0)・視線 +x・near 1・far 3) d. b の箱とスラブ(視線 +z・0〜1) e. b の箱を yaw π/2 にしたもの。b・e は点 (0, 0, 1)・(1.5, 0, 1)・(0, 1.5, 1)、c は (2, 0, 0)・(0.5, 0, 0)・(3.5, 0, 0) を評価"
+    expected: "a. [] b. 6 枚で [1, 0, 0, 1]・[−1, 0, 0, 1]・[0, 1, 0, 2]・[0, −1, 0, 2]・[0, 0, 1, 0]・[0, 0, −1, 2] を(順不同・1e-9 で)含む。(0, 0, 1) と (0, 1.5, 1) は全部 ≥ 0、(1.5, 0, 1) は 1 枚で負 c. [[1, 0, 0, −1], [−1, 0, 0, 3]] で (2, 0, 0) は全部 ≥ 0、(0.5, 0, 0) と (3.5, 0, 0) は 1 枚で負 d. 8 枚 e. (1.5, 0, 1) が全部 ≥ 0、(0, 1.5, 1) が 1 枚で負"
+    note: "2026-11-07: 階の切り取りの廃止(詳細設計 §10.15)に合わせて改めた(天井の 1 枚を奥行きのスラブの 2 枚に替えた)"
 
   - id: UT-6873
     type: whitebox
@@ -409,7 +411,8 @@ cases:
     spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "viewport: 1 つの effect が controller()・hide.volumes()・hide.selectedId()・hide.draft() を読み、untracked の中で HideVolumeLayer の update と requestRender を呼ぶ。#start に scene.add と beforeEachRender の setView(hideClipPlanes(c.view.crop, c.view.ceiling), engine.width, engine.height)、ngOnDestroy に dispose、Pane3dHost の実装に hideOutline、installRendererProbe の並びに hideVolume。pane-3d: only に hideOutline の群、before に pushView、after に popView。view-engine: localClippingEnabled = true。floor-map: layoutMapHide の結果から drawn の hides を作る。FloorMapDrawn に hides"
+    expected: "viewport: 1 つの effect が controller()・hide.volumes()・hide.selectedId()・hide.draft() を読み、untracked の中で HideVolumeLayer の update と requestRender を呼ぶ。#start に scene.add と beforeEachRender の setView(hideClipPlanes(c.view.crop, c.view.depth), engine.width, engine.height)、ngOnDestroy に dispose、Pane3dHost の実装に hideOutline、installRendererProbe の並びに hideVolume。pane-3d: only に hideOutline の群、before に pushView、after に popView。view-engine: localClippingEnabled = true。floor-map: layoutMapHide の結果から drawn の hides を作る。FloorMapDrawn に hides"
+    note: "2026-11-07: 天井の高さをクロップの奥行きのスラブに置き換えた(詳細設計 §10.15.4。副ペインはプライマリの奥行きを当てない)"
 
   - id: UT-6881
     type: blackbox

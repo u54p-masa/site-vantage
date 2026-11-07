@@ -2,10 +2,9 @@
 // 押下は mmview2 の right-toolbar-entry.util.ts の rightToolPress、畳みは right-toolbar-fold.util.ts の foldRightToolbarTopByHeight を写す。
 import { DEFAULT_RIGHT_SECTION, type RightSectionId } from '../../shared/right-sections.ts';
 
-/** 上段のまとまり(この順に並べ、まとまりの間に区切りを引く)。表示(display)は 2026-11-07 にペインの帯の表示設定へ移して除いた。 */
+/** 上段のまとまり(この順に並べ、まとまりの間に区切りを引く)。表示(display)は 2026-11-07 にペインの帯の表示設定へ移して除き、断面(clip)も 2026-11-07 に帯のクロップの設定(詳細設計 §10.15.5)へ移して除いた。 */
 export const RIGHT_TOOLBAR_GROUPS: readonly (readonly RightSectionId[])[] = [
   ['poi'],
-  ['clip'],
   ['measure', 'volume'],
   ['models', 'library', 'hideVolume'],
   ['aiLabel', 'plate', 'mesh', 'bim'],
@@ -24,7 +23,6 @@ export const RIGHT_TOOLBAR_PX = 40;
 /** 区画の名前の辞書キー。 */
 export const RIGHT_SECTION_LABEL_KEYS: Readonly<Record<RightSectionId, string>> = {
   poi: 'rightToolbar.section.poi',
-  clip: 'rightToolbar.section.clip',
   measure: 'rightToolbar.section.measure',
   volume: 'rightToolbar.section.volume',
   models: 'rightToolbar.section.models',
@@ -40,8 +38,6 @@ export const RIGHT_SECTION_LABEL_KEYS: Readonly<Record<RightSectionId, string>> 
 export const RIGHT_SECTION_ICONS: Readonly<Record<RightSectionId, string>> = {
   poi: 'M8 14.5s-4.5-4.6-4.5-8a4.5 4.5 0 0 1 9 0c0 3.4-4.5 8-4.5 8zM8 6.5m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
   // 計測の種類の「距離」の絵柄(measure-panel.ts の KIND_ICONS.distance)と同じ値。部品を import しないので写す(単体試験が一致を見る)。
-  // 箱の上面を切る面(断面)。
-  clip: 'M3.5 8.5v4L8 14.5l4.5-2v-4M1.5 6.5L8 3.5l6.5 3L8 9.5zM8 9.5v5',
   measure: 'M2 12l5-5 7-3M2 12m-1 0h2M7 7m-1 0h2M14 4m-1 0h2',
   volume: 'M1.5 13.5h13M2.5 13.5l3.5-7 2.5 3 2-4.5 3 8.5',
   models: 'M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7zM2.5 4.5L8 7.5l5.5-3M8 7.5v7',
