@@ -13,13 +13,14 @@ cases:
     precondition: "接続先: 偽(見本のサイトに地図棟を足し、地図棟に site_model と POI 2 件を置く)。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。手順 S で method GET の pano/2.nvr を hold にする。"
     steps:
       - "地図棟の行を右クリックし、メニューの項目を読む。site-download-download を押す。"
-      - "hold に 1 本入るまで待ち、地図棟の行の site-download(data-state と文と進捗の帯)、site-download-status の文、右パネルのキャッシュの区画の pin-status を読む。"
-      - "hold を解放し、地図棟の行の site-download の data-state が done になるまで待つ。行の文、site-download-status の有無、要求の記録、pin-row の文を読む。"
+      - "hold に 1 本入るまで待ち、地図棟の行の site-download(data-state と文と進捗の帯)、site-download-status の文を読む。手順 LT で左パネルのキャッシュの節を開いて pin-status を読み、手順 LT で接続先とサイトの節へ戻る。"
+      - "hold を解放し、地図棟の行の site-download の data-state が done になるまで待つ。行の文、site-download-status の有無、要求の記録を読む。手順 LT でキャッシュの節を開いて pin-row の文を読み、接続先とサイトの節へ戻る。"
     expected:
       - "メニューの先頭が「ダウンロード」で、区切りの下に「キャッシュを削除」がある。POI を含めるかの選択は出ない。"
       - "site-download の data-state が fetching で、文が「ダウンロード中 n%」、進捗の帯がある。site-download-status が「ダウンロード中: 地図棟 n%」。pin-status が「ダウンロード中 n%」。開いているのは Alpha 現場のまま。"
       - "site-download に ✓ と大きさが出る。site-download-status は無い。地図棟の pois・poi_types・poi_type_groups が 200 で、POI のアイコンが取られている。pin-row は POI を含む旨と完了。"
     cleanup: "§2.6"
+    note: "2026-11-08: キャッシュの区画が右パネルから左ツールバーの節 cache へ移り、サイトの行と同時に見えなくなったので、pin-row を読む前後に手順 LT で節を替える手順を入れた。"
 
   - id: FT-3101
     title: ダウンロードしたサイトは IVION に接続できない間も、点群・ロケーションマーカー・パノラマと奥行き・2D フロアマップ・POI・階が全部出る
@@ -33,7 +34,7 @@ cases:
       - "アプリを閉じ、偽 IVION の API と CDN を届かなくし(setUnreachable・setCdnUnreachable)、印を付けて同じ user-data で手順 L をやり直し、offline-badge を待つ。"
       - "地図棟を開いて落ち着くのを待つ。描いた点数、口 V のパノラマの数と 3D 表示の印、ドールハウスの階の数、地図のタイルの数、viewer:floor-maps の行を読む。"
       - "POI の表示の木を開いて「すべて」を入れる。木の行、3D 表示の POI の印、地図の POI の印(絵で描いたか)を読む。"
-      - "表示の区画で遮蔽を入れ、パノラマ 1 の印から撮影位置へ動いてパノラマの表示に入る。口 V の stage と depthImageId と depthSphere を読む。"
+      - "パノラマ 1 の印から撮影位置へ動き、3D 表示の帯の pano-markers-occlusion(pano-markers-toggle が ON のときだけ押せる)で遮蔽を入れて、パノラマの表示に入る。口 V の stage と depthImageId と depthSphere を読む。"
       - "印の後の要求の記録を読む。"
     expected:
       - "offline-badge が出て、サイトの一覧が地図棟だけ。"
@@ -42,6 +43,7 @@ cases:
       - "stage が粗い → 細かい(fine)になり、depthImageId が 1、depthSphere が真。"
       - "印の後に、IVION と CDN へ届いた(dropped でない)要求が無い。"
     cleanup: "§2.6"
+    note: "2026-11-08: 遮蔽の操作が右パネルの表示の区画の marker-occlusion から帯の pano-markers-occlusion へ移ったので、手順を改めた。"
 
   - id: FT-3102
     title: 「ダウンロードを解除」で行の印と一覧の行が消え、記録は普段使いの大きさとして残る
@@ -53,11 +55,12 @@ cases:
     precondition: "FT-3100 の終わりの状態(地図棟のダウンロードが完了)。"
     steps:
       - "地図棟の行の「⋮」を押し、メニューの項目を読む。site-download-unpin を押す。"
-      - "地図棟の行の site-download と site-cache-size、pin-row の数、口 V の地図棟の行を読む。"
+      - "地図棟の行の site-download と site-cache-size を読む。手順 LT でキャッシュの節を開いて pin-row の数を読む。口 V の地図棟の行を読む。"
     expected:
       - "メニューに「差分を確認して取り直す」「ダウンロードを解除」と、区切りの下に「キャッシュを削除」がある。"
       - "site-download が無く、site-cache-size は出たまま。pin-row は 0 件で、口 V に地図棟の行が無い。"
     cleanup: "§2.6"
+    note: "2026-11-08: PIN の行が左パネルのキャッシュの節へ移ったので、読む前に手順 LT で節を替える手順を入れた。"
 
   - id: FT-3103
     title: 実 IVION のサイト RVCテスト２を行のメニューからダウンロードすると完了で終わる

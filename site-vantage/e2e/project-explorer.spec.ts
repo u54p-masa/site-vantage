@@ -131,7 +131,8 @@ test('プロジェクトエクスプローラー 作る・取り込み先・開�
   expect((await measureState(app)).items).toHaveLength(2);
   await app.page.keyboard.press('Escape');
   // ダブルクリックで開く: 計測が選ばれ、右パネルに計測の区画が出る。
-  await app.openSection('display');
+  // 別の区画(POIツール。2026-11-07 に表示の区画を除いた)を出しておく。
+  await app.openSection('poi');
   await expect(app.testId('measure-panel')).toBeHidden();
   await row(app, 'measure').dblclick();
   await expect.poll(async () => (await measureState(app!)).selectedId).toBe(first.id);
@@ -204,7 +205,7 @@ test('プロジェクトエクスプローラー 作る・取り込み先・開�
   expect((await measureState(app)).items).toHaveLength(count);
 });
 
-test('プロジェクトエクスプローラー スペースクリアを置くと取り込み先に入り、開くと断面の区画で選ばれる(FT-4505)', async () => {
+test('プロジェクトエクスプローラー スペースクリアを置くと取り込み先に入り、開くとスペースクリアの区画で選ばれる(FT-4505)', async () => {
   app = await launchApp({ caseId: 'project-explorer-hide' });
   await app.setLanguage('ja');
   await app.loginWithMandate(fake, fake.F1, 'inst1');
@@ -231,7 +232,7 @@ test('プロジェクトエクスプローラー スペースクリアを置く�
   await app.shot('hide-intake');
 
   // 別の区画にしてからダブルクリックで開くと、スペースクリアの区画が出てその立体が選ばれ、編集は始まらない。
-  await app.openSection('display');
+  await app.openSection('poi');
   await expect(app.testId('right-section-hideVolume')).toBeHidden();
   await row(app, 'hideVolume').dblclick();
   await expect(app.testId('right-section-hideVolume')).toBeVisible();

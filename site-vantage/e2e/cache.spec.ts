@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
+import { openCache } from './support/display.ts';
 
 let fake: FakeIvion;
 let app: AppHandle | null = null;
@@ -26,7 +27,8 @@ async function pinAlpha(a: AppHandle): Promise<number> {
   await a.loginWithMandate(fake, fake.F1, 'inst1');
   await a.openSite('Alpha 現場');
   await a.waitSettled();
-  await a.openSection('cache');
+  // キャッシュは左ツールバーの節(2026-11-07 に右パネルから移した)。
+  await openCache(a.page);
   const drawn = await a.drawnPoints();
   await a.testId('cache-pin').click();
   await expect(a.testId('pin-row')).toHaveCount(1);

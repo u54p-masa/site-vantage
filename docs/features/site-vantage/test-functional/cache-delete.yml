@@ -34,28 +34,30 @@ cases:
     precondition: "接続先: 偽。手順 L の後、Alpha 現場で手順 P(完了まで)を行い、Beta 倉庫を開いて落ち着くのを待つ。口 C の usedBytes を控える。"
     steps:
       - "instance-menu を押し、instance-cache-delete を押す。cache-delete-pins と cache-delete-keep-pins を読み、cache-delete-confirm を押して cache-delete-done を待ち、cache-delete-close を押す。"
-      - "pin-row とその data-pin-state、Beta 倉庫と Alpha 現場の行の site-cache-size、口 C の usedBytes を読む。"
+      - "手順 LT でキャッシュの節を開いて pin-row とその data-pin-state を読み、手順 LT で接続先とサイトの節へ戻って Beta 倉庫と Alpha 現場の行の site-cache-size、口 C の usedBytes を読む。"
       - "instance-row を右クリックし、instance-cache-delete を押す。cache-delete-keep-pins を外して cache-delete-confirm を押し、cache-delete-done を待って cache-delete-close を押す。"
-      - "pin-row の数・instance-cache-size の数・口 C の usedBytes を読む。"
+      - "instance-cache-size の数を読み、手順 LT でキャッシュの節を開いて pin-row の数を読む。口 C の usedBytes を読む。"
     expected:
       - "instance-cache-delete は節の枠に切られずに見える(その中心の elementFromPoint がそのボタン。2026-11-05 に足した)。cache-delete-pins が出て、cache-delete-keep-pins は入っている。cache-delete-done が出る。"
       - "pin-row は 1 件で done。Beta 倉庫の site-cache-size は無く、Alpha 現場は出ている。cloud.usedBytes は 0 より大きく控え以下。"
       - "cache-delete-done が出る。"
       - "pin-row は 0 件、instance-cache-size は無い。pano.usedBytes は 0。"
     cleanup: "§2.6"
+    note: "2026-11-08: PIN の行(キャッシュの節)とサイト・インスタンスの大きさ(接続先とサイトの節)が左パネルの別の節になったので、読む前に手順 LT で節を替える手順を入れた。"
 
   - id: FT-2302
-    title: 右パネルのキャッシュの区画の「インスタンス・サイトごと」から開いているサイトのキャッシュを消せる
+    title: 左パネルのキャッシュの節の「インスタンス・サイトごと」から開いているサイトのキャッシュを消せる
     origin: user
     status: active
     priority: high
     design_ref: "functional-design.md §35.3"
     precondition: "接続先: 偽。F1 で inst1 にログインし、Alpha 現場を開いて落ち着くのを待つ。"
     steps:
-      - "右パネルのキャッシュの区画を開き、cache-scope のインスタンスの行とサイトの行の大きさを読む。"
+      - "手順 LT で左パネルのキャッシュの節(left-tool-cache → left-section-cache)を開き、cache-scope のインスタンスの行とサイトの行の大きさを読む。"
       - "cache-scope-site-delete を押し、確認のダイアログの対象を読んで消す。"
     expected:
       - "cache-scope にインスタンスの行と Alpha 現場の行が出て、どちらにも大きさが出る。"
       - "確認のダイアログの対象が Alpha 現場で、消すとサイトの行の大きさが「—」になり、cache-scope-site-delete が押せなくなる。"
     cleanup: "§2.6"
+    note: "2026-11-08: キャッシュの区画が右パネルから左ツールバーの節 cache へ移ったので、開く手順を手順 LT に改めた。"
 

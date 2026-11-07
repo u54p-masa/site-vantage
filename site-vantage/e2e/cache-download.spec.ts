@@ -11,6 +11,7 @@ import { MAP_PANOS, MAP_SHIFT, MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMap
 import { ALPHA_POIS } from './fake-ivion/poi.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, WAIT_MS, launchApp } from './support/app.ts';
+import { openCache, openLeft } from './support/display.ts';
 import { JA_ENV } from './support/ft.ts';
 
 let fake: FakeIvion;
@@ -68,7 +69,6 @@ test('FT-3100・FT-3102 開いていないサイトを行のメニューから�
   const a = await start('ft-3100');
   await a.openSite('Alpha 現場');
   await a.waitSettled();
-  await a.openSection('cache');
   const hold = fake.inject({ method: 'GET', file: 'pano/2.nvr', action: { type: 'hold' } });
 
   // FT-3100 手順 1: 右クリックのメニューの先頭が「ダウンロード」、区切りの下に「キャッシュを削除」。
@@ -88,11 +88,16 @@ test('FT-3100・FT-3102 開いていないサイトを行のメニューから�
   const status = a.testId('site-download-status');
   await expect(status).toContainText(new RegExp(`ダウンロード中: ${MAP_SITE_NAME} \\d+%`));
   await expect(status.locator('.dl-icon.spin')).toHaveCount(1);
+  await expect(a.page.locator('li.item.selected')).toContainText('Alpha 現場');
+  const rowText = `行: ${await badge.innerText()} / 見出しの下: ${await status.innerText()}`;
+  await a.shot('ft3100-fetching');
+  // PIN の行は左パネルのキャッシュの節(2026-11-07 に右パネルから移した)。見てから接続先とサイトの節へ戻る。
+  await openCache(a.page);
   const row = a.testId('pin-row');
   await expect(row.getByTestId('pin-status')).toContainText(/ダウンロード中 \d+%/);
-  await expect(a.page.locator('li.item.selected')).toContainText('Alpha 現場');
-  console.log(`[FT-3100] 行: ${await badge.innerText()} / 見出しの下: ${await status.innerText()} / 右パネル: ${await row.getByTestId('pin-status').innerText()}`);
-  await a.shot('ft3100-fetching');
+  console.log(`[FT-3100] ${rowText} / キャッシュの節: ${await row.getByTestId('pin-status').innerText()}`);
+  await a.shot('ft3100-fetching-cache');
+  await openLeft(a.page, 'site');
 
   // 手順 3: 解放して完了まで。
   hold.release();
@@ -102,9 +107,12 @@ test('FT-3100・FT-3102 開いていないサイトを行のメニューから�
   await expect(status).toHaveCount(0);
   for (const kind of ['pois', 'poi_types', 'poi_type_groups']) expect(fake.records.some((r) => r.subPath === `/api/site/${MAP_SITE_ID}/${kind}` && r.status === 200), kind).toBe(true);
   expect(fake.records.some((r) => r.subPath.includes('/img/poi_navvis/') && r.method === 'GET' && r.status === 200), 'POI のアイコン').toBe(true);
+  await a.shot('ft3100-done');
+  await openCache(a.page);
   await expect(row).toContainText('POI あり');
   await expect(row).toHaveAttribute('data-pin-state', 'done');
-  await a.shot('ft3100-done');
+  await a.shot('ft3100-done-cache');
+  await openLeft(a.page, 'site');
 
   // FT-3102: 「⋮」のメニューに取り直しと解除。解除で印と一覧の行が消え、大きさは残る。
   await item.hover();
@@ -114,9 +122,10 @@ test('FT-3100・FT-3102 開いていないサイトを行のメニューから�
   await expect(item.getByTestId('site-download-unpin')).toHaveText('ダウンロードを解除');
   await item.getByTestId('site-download-unpin').click();
   await expect(badge).toHaveCount(0);
-  await expect(a.testId('pin-row')).toHaveCount(0);
   await expect(item.getByTestId('site-cache-size')).toBeVisible();
   await a.shot('ft3102-unpinned');
+  await openCache(a.page);
+  await expect(a.testId('pin-row')).toHaveCount(0);
   expect(await a.findLeaks(fake.secrets())).toEqual([]);
 });
 
@@ -168,10 +177,12 @@ test('FT-3101 ダウンロードしたサイトは IVION に接続できない�
   const first = (await mapProbe(a)).drawn!.panos.reduce((x, y) => (y.imageId < x.imageId ? y : x));
   await a.page.mouse.click(canvas.x + first.x, canvas.y + first.y);
   await expect.poll(async () => (await panoProbe(a)).position![2]!, { message: '撮影位置へ動かない' }).toBeLessThan(2);
-  await a.openSection('display');
-  const occ = a.testId('marker-occlusion');
-  if (!(await occ.isChecked())) await occ.click();
-  await expect(occ).toBeChecked();
+  // 遮蔽は 3D 表示の帯の pano-markers-occlusion(印のトグル pano-markers-toggle が ON のときだけ押せる。2026-11-07 に右パネルの表示の区画から移した)。
+  await expect(a.testId('pano-markers-toggle')).toHaveAttribute('aria-pressed', 'true');
+  const occ = a.testId('pano-markers-occlusion');
+  await expect(occ).toBeEnabled();
+  if ((await occ.getAttribute('aria-pressed')) !== 'true') await occ.click();
+  await expect(occ).toHaveAttribute('aria-pressed', 'true');
   await a.testId('view-kind-pano').click();
   await expect.poll(async () => (await panoProbe(a)).currentId).toBe(first.imageId);
   await expect.poll(async () => (await panoProbe(a)).stage, { message: '細かい写真' }).toBe('fine');

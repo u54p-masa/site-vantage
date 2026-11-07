@@ -5,7 +5,7 @@
 
 cases:
   - id: FT-3000
-    title: 区画「表示」に bundle-editor と同じ項目が同じ並びで、既定の値で出る
+    title: 表示設定のポップオーバーにプリセットを主にした項目が決めた並びで、既定の値で出る
     origin: agent
     status: active
     priority: high
@@ -13,12 +13,13 @@ cases:
     design_ref: "functional-design.md §47.2"
     precondition: "接続先: 偽(ドールハウス棟)。設定ファイルの無い初めての起動。手順 L の後、ドールハウス棟を開く。"
     steps:
-      - "手順 RT で display を開き、区画の部品の data-testid を上から読む。"
-      - "各部品の値を読む。"
+      - "3D 表示の帯の view-kind-cloud-settings で表示設定のポップオーバー(view-display-panel)を開き、cloud-quality-more と display-more を押して 2 つの詳細を開き、ポップオーバーの部品の data-testid を上から読む(背景色のプリセットは除く)。"
+      - "各部品の値と、押した見た目(aria-pressed が true)の cloud-quality-preset-* を読む。"
     expected:
-      - "並びが point-color-mode・cloud-edl・point-size-mode・point-size・point-transparency・background-color・cloud-quality-preset・point-budget・cloud-quality-more の順。"
-      - "点の色 rgb・エッジの強調 切り・点の大きさの方式 attenuated・透明度 0・表示クオリティ balanced・上限 8000000。口の cloudDisplay は詳細度 8・最小ノードサイズ 50・範囲 150。"
+      - "並びが cloud-quality-presets(cloud-quality-preset-highPerformance・-balanced・-highQuality・-outdoor)・cloud-quality-more・cloud-quality-panel(cloud-quality-range・cloud-quality-depth・cloud-quality-min-node・point-budget)・display-presets(display-preset-color・-dataset・-xray)・display-more・display-detail-panel(point-color-mode・point-transparency・point-size-mode・point-size)・view-dollhouse-toggle・cloud-edl・background-color・background-reset の順。marker-occlusion・pano-markers-occlusion はポップオーバーに無い。"
+      - "点の色 rgb・エッジの強調 切り・点の大きさの方式 attenuated・透明度 0・押した見た目の表示クオリティは balanced だけで cloud-quality-custom は無い・上限 8000000。口の cloudDisplay は詳細度 8・最小ノードサイズ 50・範囲 150。"
     cleanup: "§2.6"
+    note: "2026-11-08: 2026-11-07 に右パネルの表示の区画を帯の表示設定のポップオーバーへ移し、プリセットを主にした並び(functional-design.md §47.2)に作り直したので、開く手順と並びの期待を改めた。"
 
   - id: FT-3001
     title: 点の色・エッジの強調・点の透明度を替えると 3D 表示の描画が変わる
@@ -27,16 +28,17 @@ cases:
     priority: high
     req_ref: "AC-1281"
     design_ref: "functional-design.md §47.3"
-    precondition: "FT-3000 の後(ドールハウス棟をオービットで外から見ている)。"
+    precondition: "FT-3000 の後に、ポップオーバーを閉じ、帯の「視点の操作」のパネルの view-orbit でドールハウス棟をオービットで外から見て、3D 表示の画面を控える。"
     steps:
-      - "点の色をデータセットの色にする。"
-      - "点の色をカラーへ戻し、エッジの強調を入れる。"
-      - "点の透明度を 50 にする。"
+      - "表示設定のポップオーバーの display-more を開き、点の色をデータセットの色にする。ポップオーバーを閉じて(3D 表示に重なるので)画面を読む。"
+      - "ポップオーバーを開き直して点の色をカラーへ戻し、エッジの強調を入れる。閉じて画面を読む。"
+      - "ポップオーバーを開き直して点の透明度を 50 にする。閉じて画面を読む。"
     expected:
       - "点の画素がどれもデータセットの色(#56b4e9)に近くなり、左パネルのデータセットの行に色の見本(dataset-color)が出る。"
       - "エッジの強調で、画面の点の画素の 1 % 以上が暗く替わる。口の edl が真。"
       - "透明度 50 で口の edl が偽(透けている間は掛けない)・不透明度 0.5・透けて描くノードが 1 以上になり、画面が替わる。"
     cleanup: "§2.6"
+    note: "2026-11-08: 項目が帯の表示設定のポップオーバー(3D 表示に重なり、外を押すと閉じる)へ移り、オービットが帯の「視点の操作」のパネルへ移ったので、開く・閉じる手順を入れた。"
 
   - id: FT-3002
     title: 表示クオリティを替えると上限と詳細度が preset の値になり、その他の設定で値を変えるとカスタムになる
@@ -47,14 +49,15 @@ cases:
     design_ref: "functional-design.md §47.1, §47.4"
     precondition: "FT-3001 の後。"
     steps:
-      - "表示クオリティを表示速度優先にする。"
-      - "その他の設定を開き、詳細度に 2 を入れて確定する。"
-      - "表示クオリティをバランスに戻す。"
+      - "表示設定のポップオーバーの cloud-quality-more を開き、cloud-quality-preset-highPerformance を押す。"
+      - "詳細の詳細度(cloud-quality-depth-input)に 2 を入れて確定する。ポップオーバーを閉じて落ち着くのを待つ。"
+      - "ポップオーバーを開き直して cloud-quality-preset-balanced を押す。"
     expected:
-      - "上限が 4000000、口の詳細度 6・範囲 75。"
-      - "表示クオリティが custom になり、口の詳細度 2、選んだノードの最も深い段が 2 以下。"
+      - "上限(point-budget)が 4000000、押した見た目が highPerformance、口の詳細度 6・範囲 75。"
+      - "cloud-quality-custom(カスタム)が出て押した見た目のプリセットが無くなり、口の詳細度 2、選んだノードの最も深い段が 2 以下。"
       - "上限 8000000・詳細度 8・範囲 150 に戻る。"
     cleanup: "§2.6"
+    note: "2026-11-08: 表示クオリティが選択欄から帯の表示設定のポップオーバーの格子のボタンになったので、手順と期待を改めた。"
 
   - id: FT-3003
     title: 変えた項目はアプリを開き直しても同じ値で表示に効く
@@ -65,10 +68,11 @@ cases:
     design_ref: "functional-design.md §47.2"
     precondition: "FT-3002 の後に、点の色 データセットの色・エッジの強調 入れ・透明度 0・表示クオリティ 表示品質優先にしておく。"
     steps:
-      - "アプリを閉じて開き直し、ドールハウス棟を開いて display を開く。"
+      - "アプリを閉じて開き直し、ドールハウス棟を開いて表示設定のポップオーバーを開き、cloud-quality-more と display-more を開く。"
     expected:
-      - "点の色 dataset・エッジの強調 入れ・表示クオリティ highQuality・上限 40000000。口の colorMode dataset・edl 真・詳細度 12。"
+      - "点の色 dataset・エッジの強調 入れ・押した見た目の表示クオリティ highQuality・上限 40000000。口の colorMode dataset・edl 真・詳細度 12。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの表示の区画を帯の表示設定のポップオーバーへ移したので、開く手順を改めた。"
 
   - id: FT-3004
     title: kke のサイト「RVCテスト２」で点の色・エッジの強調・点の透明度を替えると描画が変わる

@@ -11,7 +11,7 @@ cases:
     priority: high
     req_ref: "AC-670"
     design_ref: "functional-design.md §21.2, §21.4"
-    precondition: "接続先: 偽。手順 L の後、Alpha 現場を開く。right-tool-display を押して右パネルを閉じ、right-panel が無いことを確かめる。"
+    precondition: "接続先: 偽。手順 L の後、Alpha 現場を開く。既定の区画 POIツールが出ているので right-tool-poi を押して右パネルを閉じ、right-panel が無いことを確かめる。"
     steps:
       - "right-toolbar と right-tool-volume が見えていることを読む。"
       - "right-tool-volume を押す。"
@@ -19,6 +19,7 @@ cases:
       - "right-panel が無くても right-toolbar が出ている。"
       - "right-panel が出て right-section-volume が見え、volume-panel が見える。right-tool-volume の aria-pressed が true で、他のボタンは false。"
     cleanup: "§2.6"
+    note: "2026-11-08: 2026-11-07 に表示の区画を除いて既定の区画が POIツールになったので、前提の閉じる操作を right-tool-poi に改めた。"
 
   - id: FT-1701
     title: 別のアイコンで区画が替わり、同じアイコンで右パネルが閉じて右ツールバーが残る
@@ -37,7 +38,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-1702
-    title: 上段の 5 つのまとまりと下段の並び、題、トップバーに右パネルの開閉が無いこと
+    title: 上段の 4 つのまとまりの並び、題、トップバーに右パネルの開閉が無いこと
     origin: agent
     status: active
     priority: normal
@@ -48,9 +49,10 @@ cases:
       - "right-toolbar の中の right-tool-* と right-toolbar-divider を上から順に読み、各ボタンの title と aria-label を読む。toggle-right の数を読む。"
       - "language を押して英語にし、同じものを読む。"
     expected:
-      - "上段が poi・区切り・display・clip・区切り・measure・volume・区切り・models・library・区切り・aiLabel・bim の順で、下段の cache が下端に寄る(設定の区画は除いた。functional-design.md §21.11)(プレート・メッシュ化は推論の部品が無いので出ない。AI のラベル付けは推論の部品の入口を持つので出る)。title と aria-label は ja の区画の名前で同じ。toggle-right は 0 件。"
-      - "title と aria-label が en の区画の名前に替わる。"
+      - "上段が poi・区切り・measure・volume・区切り・models・library・hideVolume・区切り・aiLabel・bim の順で、下段は無い(設定の区画は除いた。functional-design.md §21.11。表示・断面は中央パネルの帯へ、キャッシュは左ツールバーへ移した)(プレート・メッシュ化は推論の部品が無いので出ない。AI のラベル付けは推論の部品の入口を持つので出る)。title と aria-label は ja の区画の名前で同じ。toggle-right は 0 件。"
+      - "title と aria-label が en の区画の名前に替わる(hideVolume は Clear Space)。display・clip・cache のボタンは無い。"
     cleanup: "§2.6"
+    note: "2026-11-08: 2026-11-07 に表示・断面の区画を除き、キャッシュを左ツールバーへ移したので、並びと題と下段の期待を改めた。"
 
   - id: FT-1703
     title: 開いていた区画と幅が再起動の後も戻り、閉じたままなら閉じて起動する
@@ -99,7 +101,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-1706
-    title: 初めの起動で「表示」の区画が出て、操作が機能ごとの区画に分かれている
+    title: 初めの起動で「POIツール」の区画が出て、操作が機能ごとの区画と帯の設定に分かれている
     origin: agent
     status: active
     priority: high
@@ -107,11 +109,14 @@ cases:
     design_ref: "functional-design.md §21.6, §21.11"
     precondition: "接続先: 偽。手順 L の後(作業フォルダは空の user-data)、Alpha 現場を開く。"
     steps:
-      - "right-section-display が見えていることと、right-tool-display の aria-pressed を読む。"
-      - "right-section-display・right-section-clip・right-section-poi・right-section-bim・right-section-aiLabel の中の testId を数える(隠れた区画も DOM には在る)。"
-      - "手順 RT で clip を開き、crop-toggle と floor-cut-toggle が見えることを読む。手順 RT で bim を開き、bim-wall-thickness が見えることを読む。"
+      - "right-section-poi が見えていることと、right-tool-poi の aria-pressed を読む。"
+      - "right-section-display・right-section-clip・right-section-cache・right-section-settings の数を読み、right-panel・right-section-poi・right-section-bim・right-section-aiLabel の中の testId を数える(隠れた区画も DOM には在る)。"
+      - "3D 表示の帯の view-kind-cloud-settings で表示設定のポップオーバーを開き、cloud-quality-more と display-more を押して point-budget・point-size-mode・point-size・background-color が見えることを読む。ポップオーバーを閉じ、view-crop が見えることを読む。"
+      - "手順 RT で bim を開き、bim-wall-thickness が見えることを読む。"
     expected:
-      - "right-section-display が見え、right-tool-display の aria-pressed が true。"
-      - "display の中に point-budget・point-size-mode・point-size・background-color があり crop-toggle・floor-cut-toggle・show-pois・inference-open・bim-wall-thickness が無い。clip の中に crop-toggle・crop-reset・floor-cut-toggle・floor-cut-floor・floor-cut-height があり point-budget が無い。poi の中にも show-pois が無く(functional-design.md §33)、right-section-settings は無い(functional-design.md §21.11)。bim の中に bim-wall-thickness・bim-slab-thickness・bim-objects-settings がある。aiLabel の中に inference-open がある。"
-      - "crop-toggle・floor-cut-toggle・bim-wall-thickness が見える。"
+      - "right-section-poi が見え、right-tool-poi の aria-pressed が true。"
+      - "right-section-display・right-section-clip・right-section-cache・right-section-settings は 0 件。right-panel の中に point-budget・point-size-mode・point-size・background-color・marker-occlusion・crop-toggle・floor-cut-toggle・show-pois が無い。poi の中にも show-pois が無い(functional-design.md §33)。bim の中に bim-wall-thickness・bim-slab-thickness・bim-objects-settings がある。aiLabel の中に inference-open がある。"
+      - "表示設定のポップオーバーに point-budget・point-size-mode・point-size・background-color が見える。view-crop が見える。"
+      - "bim-wall-thickness が見える。"
     cleanup: "§2.6"
+    note: "2026-11-08: 2026-11-07 に表示の区画を帯の表示設定へ、断面の区画を帯のクロップへ移して既定の区画が POIツールになったので、既定と振り分けの期待を改めた。"

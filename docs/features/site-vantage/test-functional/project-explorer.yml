@@ -41,13 +41,14 @@ cases:
       - "フォルダ「2F 機械室」の project-row-menu を押して project-cmd-setIntake を押す。project-intake-path を読む。"
       - "右パネルの計測の区画を出し、measure-kind-point を押して既知の点 A の上を押す。口 E の列を読み、project-row と project-intaken を読む。"
       - "measure-kind-distance を押して点 A・点 B を置き Enter で終える。project-row を読み、project-intake-undo を押す。project-row と口 E の列を読む。"
-      - "右パネルの区画を表示(display)へ替え、measure-panel が隠れているのを確かめる。data-kind が measure の行をダブルクリックし、口 E の selectedId と、右パネルの計測の区画が出ているかを読む。"
+      - "手順 RT で右パネルの区画を POIツール(poi)へ替え、measure-panel が隠れているのを確かめる。data-kind が measure の行をダブルクリックし、口 E の selectedId と、右パネルの計測の区画が出ているかを読む。"
     expected:
       - "道筋が「本館 空調改修 / 2F 機械室」。"
       - "計測が 1 件増え、data-kind が measure の行が「2F 機械室」の下(字下げ 1 段)に 1 件出て、名前が計測の名前と同じ。project-intaken にその名前が出る。"
       - "取り消す前は measure の行が 2 件。取り消した後は 1 件(取り消した 2 件目は無い)で、口 E の列は 2 件(計測は残る)。"
       - "selectedId が 1 件目の計測の ID になり、measure-panel が出ている。"
     cleanup: "§2.6"
+    note: "2026-11-08: 2026-11-07 に右パネルの表示の区画を除いたので、別の区画を出す手順を POIツールに改めた。"
 
   - id: FT-4502
     title: アプリを開き直して同じサイトを開くと、プロジェクト・フォルダ・アイテム・取り込み先が残っている
@@ -100,7 +101,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-4505
-    title: 取り込み先があるあいだに矩形のスペースクリアを置くとツリーの取り込み先に領域削除のアイテムが入り、ダブルクリックで右パネルの断面の区画にその立体が選ばれる
+    title: 取り込み先があるあいだに矩形のスペースクリアを置くとツリーの取り込み先に領域削除のアイテムが入り、ダブルクリックで右パネルのスペースクリアの区画にその立体が選ばれる
     origin: agent
     status: active
     priority: normal
@@ -108,9 +109,10 @@ cases:
     design_ref: "functional-design.md §63.4、functional-design.md §63.5、functional-design.md §62.13"
     precondition: "接続先: 偽(計測の棟)。新しい起動で手順 L の後、F1 に手順 G、Measure 棟を開き、左パネルのプロジェクトの区画で「本館 空調改修」を作る。"
     steps:
-      - "project-menu を押して project-cmd-setIntake を押し、プロジェクトを取り込み先にする。右パネルの断面の区画を出して hide-volume-new-rect を押し、そのまま hide-volume-save を押す。project-row と project-intaken を読む。"
-      - "右パネルの表示の区画を出し、data-kind が hideVolume の行をダブルクリックする。右パネルの断面の区画・hide-volume-row の選択・hide-volume-toggle・hide-volume-draft を読む。"
+      - "project-menu を押して project-cmd-setIntake を押し、プロジェクトを取り込み先にする。手順 RT で右パネルのスペースクリアの区画(hideVolume)を出して hide-volume-new-rect を押し、そのまま hide-volume-save を押す。project-row と project-intaken を読む。"
+      - "手順 RT で右パネルの POIツールの区画を出し、data-kind が hideVolume の行をダブルクリックする。右パネルのスペースクリアの区画(right-section-hideVolume)・hide-volume-row の選択・hide-volume-toggle・hide-volume-draft を読む。"
     expected:
       - "data-kind が hideVolume の行が 1 件で、名前が保存した立体の名前(hide-volume-name と同じ)。project-intaken にその名前が出る。"
-      - "断面の区画が出て、その立体の行が選ばれた見た目(selected)になり、スイッチは入りのまま、hide-volume-draft は出ない(編集を始めない)。"
+      - "スペースクリアの区画が出て、その立体の行が選ばれた見た目(current)になり、スイッチは入りのまま、hide-volume-draft は出ない(編集を始めない)。"
     cleanup: "§2.6"
+    note: "2026-11-08: 2026-11-07 に表示・断面の区画を除き、スペースクリアは右パネルの独立の区画 hideVolume にあるので、区画の名前を改めた。"

@@ -102,9 +102,10 @@ test('左ツールバーの見本 押せない節、節の中身、アイコン�
   await expect.poll(() => a.languageLabel()).toBe('English');
   const en = await titles();
   log('FT-1803', { order, ja, en });
-  expect(order).toEqual(['site', 'dataset', 'poi', 'project']);
-  expect(ja).toEqual({ site: ['接続先とサイト', '接続先とサイト'], dataset: ['データセット', 'データセット'], poi: ['POIタイプ', 'POIタイプ'], project: ['プロジェクト', 'プロジェクト'] });
-  expect(en).toEqual({ site: ['Connections and sites', 'Connections and sites'], dataset: ['Datasets', 'Datasets'], poi: ['POI types', 'POI types'], project: ['Projects', 'Projects'] });
+  // 2026-11-07 にキャッシュの節を右パネルから移したので 5 つ(src/shared/left-sections.ts の LEFT_SECTIONS)。
+  expect(order).toEqual(['site', 'dataset', 'poi', 'project', 'cache']);
+  expect(ja).toEqual({ site: ['接続先とサイト', '接続先とサイト'], dataset: ['データセット', 'データセット'], poi: ['POIタイプ', 'POIタイプ'], project: ['プロジェクト', 'プロジェクト'], cache: ['キャッシュ', 'キャッシュ'] });
+  expect(en).toEqual({ site: ['Connections and sites', 'Connections and sites'], dataset: ['Datasets', 'Datasets'], poi: ['POI types', 'POI types'], project: ['Projects', 'Projects'], cache: ['Cache', 'Cache'] });
 });
 
 test('左ツールバーの見本 開いていた節と幅が再起動の後も戻り、閉じたままなら閉じて起動する', async () => {

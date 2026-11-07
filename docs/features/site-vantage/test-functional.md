@@ -162,6 +162,7 @@ updated: 2026-11-07
 - 印: その時点の要求の記録の件数を控えることを「印を付ける」、それより後の要求を「印の後」と書く。「octree.bin の GET」は `file` が `octree.bin` で `method` が `GET` の要求、「.nvr の GET」は `file` が `pano/` で始まる `GET`。
 - 断つ・戻す: 偽 IVION の `setUnreachable('iv', true)` と `setCdnUnreachable(true)` を「断つ」、両方を偽にするのを「戻す」。断った後は、ケースが別の契機を示さなければ `sites-reload` を押して `offline-badge` が出るまで待つ。
 - キャッシュのフォルダ: `user-data/cache/` の `pins.json`・`cloud/index.json`・`cloud/objects/`・`pano/index.json`・`pano/objects/`(詳細設計 §8.2.1)。索引はまとめて書かれるので、読む前に 6 秒待つ。索引のキーは `|` で区切り、2 番目の要素がインスタンス ID、3 番目がサイト ID。
+- キャッシュの節の読み替え(2026-11-08): キャッシュは 2026-11-07 に右パネルの区画から左ツールバーの 5 番目の節 `cache`(`left-tool-cache` → `left-section-cache`。機能設計 §23.3)へ移した。ケースの「右パネルのキャッシュの区画」は手順 LT で `cache` を開くと読み替える(`e2e/support/display.ts` の `openCache`)。左パネルは 1 つの節しか出さないので、サイトの行(`site-row`・`site-download`・`site-cache-size`)を読む手順と PIN の行(`pin-row`)を読む手順のあいだでは、手順 LT で `site` と `cache` を行き来する。
 ### 2.8. クロップの試験(FT-400〜FT-428)
 
 見本は `site-vantage/e2e/crop.spec.ts`。
@@ -252,7 +253,8 @@ updated: 2026-11-07
 
 - 手順 RT(区画を開く): `e2e/support/app.ts` の `openSection(page, <区画の ID>)`(`AppHandle.openSection`)。右ツールバーの `right-tool-<ID>` を押し(畳まれていれば `right-toolbar-more` から選び)、`right-section-<ID>` が見えるまで待つ。すでに出ていれば何もしない。右パネルを閉じるのは `closeRightPanel`(選択中のボタンをもう一度押す)。
 - 他の機能のケースで「右パネルの○○の節」を操作する手順は、先に手順 RT でその区画を開いてから行う(区画の ID は機能設計 §21.3)。トップバーの右パネルの開閉(`toggle-right`)は無くなったので、右パネルを開く・閉じる手順は手順 RT と `closeRightPanel` で読み替える。
-- 2026-11-05 に区画を機能ごとに分けた(機能設計 §21.11)。他の機能のケースの「表示の設定」の操作は、点の上限・点の大きさ・背景色なら区画 `display`、クロップと階の切り取りなら `clip`、推論の部品の画面なら `aiLabel`、部材の当てはめの厚みとオブジェクト化の条件なら `bim`、「POI を表示」は 2026-11-05 に除いた(§2.16)。何も開いていない作業フォルダで起動したときの既定の区画は `display`。
+- 2026-11-05 に区画を機能ごとに分けた(機能設計 §21.11)。他の機能のケースの「表示の設定」の操作は、点の上限・点の大きさ・背景色なら区画 `display`、クロップと階の切り取りなら `clip`、推論の部品の画面なら `aiLabel`、部材の当てはめの厚みとオブジェクト化の条件なら `bim`、「POI を表示」は 2026-11-05 に除いた(§2.16)。何も開いていない作業フォルダで起動したときの既定の区画は `poi`(2026-11-07 に表示の区画を除くまでは `display`)。
+- 表示の設定の読み替え(2026-11-08): 右パネルの「表示」の区画(`right-tool-display` → `right-section-display`)は 2026-11-07 に除き、3D 表示の帯の「点群」のトグル `view-kind-cloud` の隣の ▾ `view-kind-cloud-settings`(点群の表示が ON のときだけ押せる)で開くポップオーバー `view-display-panel` へ移した(機能設計 §47.2)。点の上限 `point-budget` は「点群品質の設定」の詳細(`cloud-quality-more` → `cloud-quality-panel`)、点の大きさ `point-size-mode`・`point-size` は「点群表示の設定」の詳細(`display-more` → `display-detail-panel`)、背景色 `background-color`・ドールハウス `view-dollhouse-toggle` はポップオーバーの下の段にある(`e2e/support/display.ts` の `openDisplaySettings`・`openQualityDetail`・`openDisplayDetail`)。ポップオーバーは外を押す・▾ をもう一度押す・Escape で閉じるので、値を変えた後に別の操作へ移る前に閉じる(`closeDisplaySettings`)。ロケーションマーカーの遮蔽 `marker-occlusion` は帯のボタン `pano-markers-occlusion`(印のトグル `pano-markers-toggle` が ON のときだけ押せる。状態は `aria-pressed`)。副ペインの帯は同じ名前に接頭辞 `pane-<位置>-` が付く。キャッシュの区画は §2.7。
 
 ### 2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849)
 
