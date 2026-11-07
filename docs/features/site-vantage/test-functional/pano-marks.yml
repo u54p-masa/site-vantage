@@ -153,14 +153,15 @@ cases:
     design_ref: "functional-design.md §20.5.12、detailed-design.md §21.4.16, §21.4.17"
     precondition: "接続先: 実 IVION kke(dev-site-vantage)。読み取りだけ。"
     steps:
-      - "ログインして RVCテスト２を開き、点群が描かれるまで待つ。右パネルの「表示」の marker-occlusion を入れ、view-kind-pano で入り、口 V の depthImageId が currentId になるまで待って depthSphere・occluded・markers を読み、印の重ねの canvas の、画面の中の円盤の中心の画素の不透明度を数え、画面を残す。"
-      - "marker-occlusion を切り、口 V と同じ画素を数え、画面を残す。"
-      - "marker-occlusion を入れ直し、view-kind-cloud で点群の表示へ戻って落ち着くまで待ち、口 V の cloudDepth と renderTimes の数を読み、画面を残す。画面の中の円盤へカーソルを載せ、ホバーが変わるまで待って hoverTimes と renderTimes の数を読む。"
+      - "ログインして RVCテスト２を開き、点群が描かれるまで待つ。3D 表示の帯の pano-markers-occlusion(pano-markers-toggle が ON のときだけ押せる)を押して遮蔽を入れ(aria-pressed が true)、view-kind-pano で入り、口 V の depthImageId が currentId になるまで待って depthSphere・occluded・markers を読み、印の重ねの canvas の、画面の中の円盤の中心の画素の不透明度を数え、画面を残す。"
+      - "pano-markers-occlusion を押して遮蔽を切り(aria-pressed が false)、口 V と同じ画素を数え、画面を残す。"
+      - "pano-markers-occlusion を押して遮蔽を入れ直し、view-kind-cloud で点群の表示へ戻って落ち着くまで待ち、口 V の cloudDepth と renderTimes の数を読み、画面を残す。画面の中の円盤へカーソルを載せ、ホバーが変わるまで待って hoverTimes と renderTimes の数を読む。"
     expected:
       - "depthImageId が currentId、depthSphere が真、occluded が空。中心の画素が透明の円盤が 1 つ以上ある。"
       - "depthSphere が偽。中心の画素が透明の円盤の数が遮蔽 ON より少ない。"
       - "cloudDepth が真、occluded が空。ホバーで hoverTimes が増え、renderTimes の数は増えない(ホバーで点群を描き直さない)。"
     cleanup: "§2.6"
+    note: "2026-11-08: 2026-11-07 の UI の変更(遮蔽の操作を右パネルの「表示」の区画の marker-occlusion から 3D 表示の帯の pano-markers-occlusion へ移した)に合わせて手順を改めた。"
 
   - id: FT-2209
     title: パノラマの表示で、POI にカーソルを載せると名札、クリックで選んで名札が残り、仕切りの向こうの visibility_check の POI は描かず当たりにも使わない

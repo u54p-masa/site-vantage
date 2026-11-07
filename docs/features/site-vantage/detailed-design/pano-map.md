@@ -608,7 +608,7 @@ export class PanoDepthSphere {
 ```
 
 - `ViewerService.panoDepth(request)`: `panoImage` と同じく一覧・目次を引き、奥行きの段(段 4 の範囲)だけを写真の段と同じ順(メモリ → PIN → ディスクキャッシュ → IVION。§43.4.2)で読んで `depthMmFromTiles` を返す(main の中で解く。worker を使わない。1,024 × 512 で数 ms)。`readNvrDepth`(メッシュ化の奥行きのタイル)は今も null のまま(呼び手の切り替えは別の作業)。
-- 設定: `AppSettings.markerOcclusion: boolean`(既定 false。プライマリ)と `PaneDisplay.markerOcclusion`(副ペイン。§47.6・§58.7)。`parseSettingsPatch` は真偽値だけを受け、`SettingsStore` は真のときだけ真で読む。`DisplayPanel` に `<input type="checkbox" data-testid="marker-occlusion">`(i18n `settings.markerOcclusion`・`settings.markerOcclusionTitle`)。
+- 設定: `AppSettings.markerOcclusion: boolean`(既定 false。プライマリ)と `PaneDisplay.markerOcclusion`(副ペイン。§47.6・§58.7)。`parseSettingsPatch` は真偽値だけを受け、`SettingsStore` は真のときだけ真で読む。入切は 3D 表示の帯の印の入切の隣のボタン `pano-markers-occlusion`(プライマリは `viewport.ts`、副ペインは `view-toolbar.ts` で接頭辞 `pane-<位置>-` 付き。印を出している間だけ押せ、状態は `aria-pressed`。i18n `settings.markerOcclusion`・`settings.markerOcclusionTitle`)。2026-11-07 までは `DisplayPanel` のチェックボックス `marker-occlusion` だった。
 - `PanoViewService.open`: 入った後に `viewerPanoDepth({ handle, imageId })` を細かい写真と並べて求め、世代と今のパノラマが同じなら `PanoViewPort.setDepth(imageId, r.ok ? r.value : null)`。
 - `PanoViewController`:
   - `setOcclusion(on)`(Viewport が設定の effect で呼ぶ)・`setDepth(imageId, depth)`(今のパノラマと違う ID は捨てる)・`panoHidden(point)`(POI 用)。
