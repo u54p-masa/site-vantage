@@ -525,7 +525,7 @@ cases:
 
   - id: UT-2942
     type: blackbox
-    title: "siteToScreenAffine は planToScreen と同じ値で、composeAffine は内側を先に当てる"
+    title: "siteToScreenAffine は(回転を渡さなければ)planToScreen と同じ値で、composeAffine は内側を先に当てる"
     origin: agent
     status: active
     priority: normal
@@ -1132,7 +1132,7 @@ cases:
     spec_file: site-vantage/test/main/settings-map-panel.test.ts
     implemented: true
     input: "a. 項目の無い設定 b. { open: false, height: 500 } c. height 50・'x'・open 'yes' d. 差分 { panels: { map: { height: 400 } } }・{ panels: { map: { width: 1 } } }・{ panels: { top: {} } }"
-    expected: "a. 既定の { open: true, height: 320 } b. そのまま c. 既定へ戻す d. 受ける・null・null"
+    expected: "a. 既定の { open: true, height: 320, rotation: 0 }(rotation は 2026-11-07 に足した。読みと変更の詳細は floor-map-rotate.yml の UT-7811) b. そのまま(rotation は 0) c. 既定へ戻す d. 受ける・null・null"
   - id: UT-2994
     type: blackbox
     title: "FloorMapService はカラーの地図の諸元を持ち、出している階の地図のタイルだけを読んで 2 階まで持ち、開閉を設定へ保存する"

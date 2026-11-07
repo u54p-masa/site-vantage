@@ -557,6 +557,9 @@ export interface FloorMapProbe {
   readonly floor: number | null;
   readonly auto: boolean;
   readonly floors: number;
+  /** 地図の回転(度。画面の中心のまわりに反時計回り。0 でサイト座標の +y が上)と、北を上にする回転(詳細設計 §21.4.7)。 */
+  readonly rotation: number;
+  readonly northUp: number;
   readonly drawn: {
     readonly view: { readonly cx: number; readonly cy: number; readonly height: number } | null;
     /** 描いた(間引いていない)パノラマの印。r は画面の半径 px。 */

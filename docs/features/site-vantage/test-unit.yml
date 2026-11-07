@@ -225,3 +225,4 @@ meta:
     - test-unit/pano-adjust.yml        # パノラマの画質調整と切り替えの設定の副ボタン: 値の形とつまみ・設定・計算(mmview2 の pano-adjust の写し)・写真の統計・GLSL・写真の球・状態のサービス・パネルと帯の原文と辞書(帯は UT-7300〜UT-7399。UT-7332 以降は予備)
     - test-unit/model3d-draw.yml       # 3D 表示で描く多角形・矩形の立体: 描く面と幾何・保存の形(.svdraw)と ModelLoader・状態の遷移と取っ手・コントローラ・層・サービスと saveDrawing・部品と配線の原文と辞書(帯は UT-7600〜UT-7699。UT-7654 以降は予備)
     - test-unit/python-env.yml         # Python の環境の共通の作り方: 同梱の uv の置き場と順・環境変数を付けた環境の作り方・uv の点検・uv の取得と同梱・導入のジョブと点検の寄せ・インストールスクリプト(帯は UT-7100〜UT-7119 / UT-W3020〜UT-W3024)
+    - test-unit/floor-map-rotate.yml   # 2D フロアマップの回転と方位のボタン: 角度の丸め・回した写しと操作の純関数・回した地図のクロップの取っ手・設定 panels.map.rotation・FloorMapService の回転・部品の原文と辞書(帯は UT-7800〜UT-7899。UT-7815 以降は予備)

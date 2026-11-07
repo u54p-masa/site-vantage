@@ -276,3 +276,33 @@ describe('UT-4708 tilesOf は初めての階で根を求め、同じフレーム
     expect(h.service.open()).toBe(false);
   });
 });
+
+describe('UT-7812 FloorMapService の回転は丸めて持ち、save の真の時だけ設定へ残し、設定からの当て直しは残さず、サイトを替えても保つ。北が分からなければ北を上は 0', () => {
+  it('置く・残す・当てる・保つ', () => {
+    const savedRotation: number[] = [];
+    const handle = signal<number | null>(null);
+    const bridge: Pick<ViewerBridge, 'viewerFloorMaps' | 'viewerTiledMaps' | 'viewerTiledMap'> = { viewerFloorMaps: vi.fn(async () => ok({ maps: [], skipped: [] })), viewerTiledMaps: vi.fn(async () => ok([])), viewerTiledMap: vi.fn(async () => ok({ tiles: [] })) };
+    const service = new FloorMapService({ bridge, site: { handle: () => handle() }, floors: () => [], panos: () => [], decode: async () => null, decodeTile: async () => null, saveOpen: () => undefined, saveRotation: (r) => savedRotation.push(r) });
+    expect(service.rotation()).toBe(0);
+    expect(service.north()).toBeNull();
+    expect(service.northUp()).toBe(0);
+    service.setRotation(12.34, false);
+    expect(service.rotation()).toBe(12.3);
+    expect(savedRotation).toEqual([]);
+    service.setRotation(370, true);
+    expect(service.rotation()).toBe(10);
+    expect(savedRotation).toEqual([10]);
+    service.syncRotation(-190);
+    expect(service.rotation()).toBe(170);
+    expect(savedRotation).toEqual([10]);
+    service.handleChanged(5);
+    expect(service.rotation()).toBe(170);
+    service.north.set(60);
+    expect(service.northUp()).toBe(30);
+  });
+  it('saveRotation が無くても置ける', () => {
+    const h = harness();
+    h.service.setRotation(45, true);
+    expect(h.service.rotation()).toBe(45);
+  });
+});

@@ -1,4 +1,4 @@
-// フロアマップの状態(詳細設計 §21.4.7、機能設計 §20.5)。開閉(設定 panels.map.open)・階の選び(自動か手)・データセットごとのグリッドマップの画像と置き方・
+// フロアマップの状態(詳細設計 §21.4.7、機能設計 §20.5)。開閉(設定 panels.map.open)・回転(設定 panels.map.rotation)・階の選び(自動か手)・データセットごとのグリッドマップの画像と置き方・
 // 階ごとのカラーの地図の諸元とタイル(出している階だけを読み、2 階まで持つ)・視点を持つ。
 // 地図はサイトごとに 1 回、開いているときだけ main から読む(閉じていれば次に開いたとき)。描くのは <sv-floor-map>。
 // カラーの地図の一覧はグリッドマップを待たずに読み、タイルは描くときに要るノードだけをまとめて求める。グリッドマップの復号は要るまで遅らせる(詳細設計 §37.4.1)。
@@ -8,7 +8,8 @@ import { type QuadNode, parseQuadtree } from '../../shared/tiled-map.ts';
 import { TILED_NODES_MAX, type FloorMapImage, type FloorMapSkipReason, type TiledMapInfo, type ViewerBridge } from '../../shared/viewer-api.ts';
 import type { CloudCamera } from '../view/cloud-camera.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
-import { floorContaining, floorIndexOf, floorsWithPlans } from '../view/floor-map-geom.ts';
+import { normalizeMapRotation } from '../../shared/map-rotation.ts';
+import { floorContaining, floorIndexOf, floorsWithPlans, northUpRotation } from '../view/floor-map-geom.ts';
 import { nearestPano } from '../view/pano-look.ts';
 
 /** 墨の段 1 つ(段 k は元の 2^k 分の 1。詳細設計 §21.4.7)。 */
@@ -59,6 +60,8 @@ export interface FloorMapDeps {
   readonly decodeTile: (png: Uint8Array) => Promise<ImageBitmap | null>;
   /** 区画の開閉を設定へ残す(panels.map.open。詳細設計 §21.4.11)。 */
   readonly saveOpen: (open: boolean) => void;
+  /** 地図の回転を設定へ残す(panels.map.rotation。詳細設計 §21.4.7)。無ければ残さない。 */
+  readonly saveRotation?: (rotation: number) => void;
   /** 今の時刻(ms。既定 Date.now)。 */
   readonly now?: () => number;
 }
@@ -114,6 +117,15 @@ export interface FloorMapDrawn {
 export class FloorMapService {
   readonly #deps: FloorMapDeps;
   readonly open = signal(true);
+  /** 地図の回転(度。画面の中心のまわりに反時計回り。0 でサイト座標の +y が上。詳細設計 §21.4.7)。サイトを替えても保つ。 */
+  readonly rotation = signal(0);
+  /**
+   * サイト座標での北の向き(+x から反時計回りの度)。分からなければ null(北 = サイト座標の +y とみなす)。
+   * SiteVantage は IVION から北の向きを読んでいない(機能設計 §20.5.13)ので、今はいつも null。読めるようになったらここへ置く。
+   */
+  readonly north = signal<number | null>(null);
+  /** 北を上にする回転(北の向きが分からなければ 0)。 */
+  readonly northUp = computed(() => northUpRotation(this.north()));
   /** 'auto' か、階の番号(deps.floors の並びの番号)。 */
   readonly choice = signal<'auto' | number>('auto');
   /** 今の視点(Viewport が描くたびに比べて置く)。 */
@@ -191,6 +203,18 @@ export class FloorMapService {
   setOpen(open: boolean): void {
     if (open !== this.open()) this.#deps.saveOpen(open);
     this.syncOpen(open);
+  }
+
+  /** 地図の回転を置く(0.1° に丸めて (−180, 180] へ)。save が真なら設定へ残す(ドラッグの途中は偽、離した時と戻す動きの終わりに真)。 */
+  setRotation(deg: number, save: boolean): void {
+    const v = normalizeMapRotation(deg);
+    this.rotation.set(v);
+    if (save) this.#deps.saveRotation?.(v);
+  }
+
+  /** 設定から読んだ回転を当てる(保存しない)。 */
+  syncRotation(deg: number): void {
+    this.rotation.set(normalizeMapRotation(deg));
   }
 
   /** 設定から読んだ開閉を当てる(保存しない)。開いたら地図を読む。 */

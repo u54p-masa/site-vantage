@@ -83,9 +83,10 @@ const EDGES: readonly { readonly axis: 0 | 1; readonly sign: 1 | -1 }[] = [
 
 /**
  * 箱の水平の断面の 4 隅と取っ手を画面へ置く。回転の取っ手は +y の辺の中点から、局所の +y を画面へ写した向きへ MAP_CROP_ROTATE_OFFSET_PX 離す
- * (写した向きが潰れるほど小さく写るときは、北が上で回らない地図の画面での局所の +y の向き (−sin yaw, −cos yaw) で代える)。
+ * (写した向きが潰れるほど小さく写るときは、地図の回転 rotationDeg(度。反時計回り。2D フロアマップの回転、詳細設計 §21.4.6)を足した画面での局所の +y の向き
+ * (−sin(yaw + 回転), −cos(yaw + 回転)) で代える)。箱の yaw は地図の回転と独立で、toScreen が回した写像なら取っ手も一緒に回る。
  */
-export function layoutMapCrop(box: CropBox, toScreen: (x: number, y: number) => readonly [number, number]): MapCropLayout {
+export function layoutMapCrop(box: CropBox, toScreen: (x: number, y: number) => readonly [number, number], rotationDeg = 0): MapCropLayout {
   const at = (u: number, v: number): readonly [number, number] => {
     const [x, y] = localPoint(box, u, v);
     return toScreen(x, y);
@@ -113,8 +114,9 @@ export function layoutMapCrop(box: CropBox, toScreen: (x: number, y: number) => 
   let dy = base[1] - center[1];
   let len = Math.hypot(dx, dy);
   if (!(len >= 1e-9)) {
-    dx = -Math.sin(box.yaw);
-    dy = -Math.cos(box.yaw);
+    const a = box.yaw + (rotationDeg * Math.PI) / 180;
+    dx = -Math.sin(a);
+    dy = -Math.cos(a);
     len = 1;
   }
   const rotate: MapCropHandle = { kind: 'rotate' };

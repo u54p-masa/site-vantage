@@ -1333,7 +1333,7 @@ export class Viewport implements OnDestroy {
         floorMap: () => {
           const map = this.#floorMap;
           const drawn = map.drawnProbe?.() ?? null;
-          return { open: map.open(), state: map.state(), reason: map.reason(), floor: map.shownFloor(), auto: map.choice() === 'auto', floors: map.floors().length, drawn };
+          return { open: map.open(), state: map.state(), reason: map.reason(), floor: map.shownFloor(), auto: map.choice() === 'auto', floors: map.floors().length, rotation: map.rotation(), northUp: map.northUp(), drawn };
         },
         cloudDisplay: () => this.controller()?.cloudDisplayProbe() ?? null,
         layout: () => {

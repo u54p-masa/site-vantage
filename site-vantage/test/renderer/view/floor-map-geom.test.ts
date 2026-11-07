@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { AffineMatrix12, FloorView } from '../../../src/shared/bridge-api.ts';
 import { MAP_HIT_PX, MAP_MAX_HEIGHT_M, MAP_MIN_HEIGHT_M, applyAffine, floorContaining, composeAffine, datasetFloors, fanOf, floorIndexOf, floorsWithPlans, clampMarker, hitPano, mapBounds, mapFitRect, mapPixelToSite, siteToScreenAffine, zoomMap } from '../../../src/renderer/view/floor-map-geom.ts';
 import { planToScreen, screenToPlan } from '../../../src/renderer/view/plan-camera.ts';
+import { MAP_ROTATE_ANIM_MS, MAP_ROTATE_MIN_PX, arrowCssDeg, fanScreenAngles, fitMapRect, northUpRotation, panMap, rotateMapDrag, rotationTween, screenToSite } from '../../../src/renderer/view/floor-map-geom.ts';
+import { fitPlanRect, panPlan } from '../../../src/renderer/view/plan-camera.ts';
 
 const IDENTITY: AffineMatrix12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const floor = (f: number, top: number | null, name = 'F'): FloorView => ({ name, building: null, floor: f, top, id: null, region: null });
@@ -164,5 +166,128 @@ describe('UT-2999 floorsWithPlans はカラーの地図を持つ階と重なら�
     const f = [withId('1', '1F', 0, 4), withId('2', '2F', 4, 8), withId('3', '3F', 8, null)];
     expect(floorsWithPlans(f, new Set(['1'])).map((x) => x.id)).toEqual(['1', '2', '3']);
     expect(floorsWithPlans([withId('1', '1F', 0, 4), withId('x', 'ビル', 2, null)], new Set(['1'])).map((x) => x.id)).toEqual(['1']);
+  });
+});
+
+// 2D フロアマップの回転(詳細設計 §21.4.6。単体試験仕様 test-unit/floor-map-rotate.yml)。見え方は中心 (10, 20)・縦 30 m、画面 400 × 300 px(1 m = 10 px)。
+const RV = { cx: 10, cy: 20, height: 30 } as const;
+
+describe('UT-7801 siteToScreenAffine は回転 0 で planToScreen と同じ値、回すと中心を動かさず画面の中心のまわりに反時計回りに回す', () => {
+  it('0° と 90°', () => {
+    for (const [x, y] of [[0, 0], [10, 20], [13.5, -4]] as const) close(applyAffine(siteToScreenAffine(RV, 400, 300, 0), x, y), planToScreen(RV, x, y, 400, 300));
+    const t = siteToScreenAffine(RV, 400, 300, 90);
+    close(applyAffine(t, 10, 20), [200, 150]);
+    // +x へ 1 m は画面の上へ 10 px、+y へ 1 m は画面の左へ 10 px。
+    close(applyAffine(t, 11, 20), [200, 140]);
+    close(applyAffine(t, 10, 21), [190, 150]);
+    // 回しても縮尺は変わらない(行列式は −k²)。
+    const u = siteToScreenAffine(RV, 400, 300, 33.3);
+    expect(u[0] * u[3] - u[1] * u[2]).toBeCloseTo(-100, 9);
+  });
+});
+
+describe('UT-7802 screenToSite は siteToScreenAffine の逆で、回転 0 で screenToPlan と同じ値', () => {
+  it('往復', () => {
+    for (const rot of [0, 30, -135.5, 180]) {
+      const t = siteToScreenAffine(RV, 400, 300, rot);
+      for (const [x, y] of [[0, 0], [400, 300], [123.4, 56.7]] as const) {
+        const [sx, sy] = screenToSite(RV, x, y, 400, 300, rot);
+        close(applyAffine(t, sx, sy), [x, y]);
+      }
+    }
+    close(screenToSite(RV, 55, 77, 400, 300), screenToPlan(RV, 55, 77, 400, 300));
+  });
+});
+
+describe('UT-7803 panMap は回した地図でも押した点がカーソルに付いてくる。回転 0 で panPlan と同じ値', () => {
+  it('37° と 0°', () => {
+    const p = screenToSite(RV, 120, 80, 400, 300, 37);
+    const v = panMap(RV, 15, -7, 300, 37);
+    close(screenToSite(v, 135, 73, 400, 300, 37), p);
+    expect(v.height).toBe(30);
+    const z = panMap(RV, 15, -7, 300, 0);
+    const q = panPlan(RV, 15, -7, 300);
+    close([z.cx, z.cy, z.height], [q.cx, q.cy, q.height]);
+  });
+});
+
+describe('UT-7804 zoomMap は回した地図でもカーソルの下のサイトの点を保つ', () => {
+  it('37°', () => {
+    const before = screenToSite(RV, 50, 260, 400, 300, 37);
+    const v = zoomMap(RV, 50, 260, 100, 400, 300, 37);
+    expect(v.height).toBeCloseTo(30 * Math.exp(100 * 0.0015), 9);
+    close(screenToSite(v, 50, 260, 400, 300, 37), before);
+  });
+});
+
+describe('UT-7805 rotateMapDrag は画面の中心のまわりの角の差だけ回し(押した点がカーソルに付いて回る)、中心に近い点では null', () => {
+  it('右から上へ 90° 動かすと反時計回り 90°', () => {
+    expect(rotateMapDrag(10, [200, 150], [300, 150], [200, 50])).toBe(100);
+    // 押した点のサイトの点が、回した後に今の点に写る。
+    const p = screenToSite(RV, 300, 150, 400, 300, 10);
+    close(applyAffine(siteToScreenAffine(RV, 400, 300, 100), p[0], p[1]), [200, 50]);
+  });
+  it('丸めと範囲・中心の近く', () => {
+    expect(rotateMapDrag(170, [200, 150], [300, 150], [200, 50])).toBe(-100);
+    expect(rotateMapDrag(0, [200, 150], [300, 150], [200, 250])).toBe(-90);
+    expect(rotateMapDrag(0, [200, 150], [200 + MAP_ROTATE_MIN_PX - 1, 150], [200, 50])).toBeNull();
+    expect(rotateMapDrag(0, [200, 150], [300, 150], [200, 150 + MAP_ROTATE_MIN_PX - 1])).toBeNull();
+  });
+});
+
+describe('UT-7806 northUpRotation は北の向きから北を上にする回転を求め(分からなければ 0)、arrowCssDeg は向きが画面で指す向きを CSS の回しにする', () => {
+  it('北を上', () => {
+    expect(northUpRotation(null)).toBe(0);
+    expect(northUpRotation(90)).toBe(0);
+    expect(northUpRotation(0)).toBe(90);
+    expect(northUpRotation(120)).toBe(-30);
+    expect(northUpRotation(Number.NaN)).toBe(0);
+  });
+  it('矢印', () => {
+    expect(arrowCssDeg(90, 0)).toBe(0);
+    expect(arrowCssDeg(90, 30)).toBe(-30);
+    expect(arrowCssDeg(0, 0)).toBe(90);
+    expect(arrowCssDeg(90, 180)).toBe(180);
+    // 北を上にした回転では北の矢印がいつも上を指す。
+    for (const n of [37, -100, 179.9]) expect(arrowCssDeg(n, northUpRotation(n))).toBe(0);
+  });
+});
+
+describe('UT-7807 rotationTween は近い向きへ ease-out で進め、割合は 0〜1 に丸め、終わりは目当ての角度', () => {
+  it('値', () => {
+    expect(MAP_ROTATE_ANIM_MS).toBe(200);
+    expect(rotationTween(170, -170, 0)).toBe(170);
+    expect(rotationTween(170, -170, 0.5)).toBe(-175);
+    expect(rotationTween(170, -170, 1)).toBe(-170);
+    expect(rotationTween(170, -170, -1)).toBe(170);
+    expect(rotationTween(170, -170, 2)).toBe(-170);
+    expect(rotationTween(10, 0, 0.5)).toBe(2.5);
+  });
+});
+
+describe('UT-7808 fanScreenAngles は扇の向きに地図の回転を足し、画面の y の下向きの分だけ符号を反す', () => {
+  it('0° と 30°', () => {
+    close(fanScreenAngles(90, 60), [(-120 * Math.PI) / 180, (-60 * Math.PI) / 180]);
+    close(fanScreenAngles(90, 60, 30), [(-150 * Math.PI) / 180, (-90 * Math.PI) / 180]);
+  });
+});
+
+describe('UT-7809 fitMapRect は回した矩形の外接で収め、回転 0 で fitPlanRect と同じ値', () => {
+  it('0°・90°・33°', () => {
+    const rect = { x0: 0, y0: 0, x1: 40, y1: 10 };
+    const a = fitMapRect(rect, 2, 0);
+    expect(a).toEqual(fitPlanRect(rect, 2, null));
+    close([a.cx, a.cy, a.height], [20, 5, 22]);
+    const b = fitMapRect(rect, 2, 90);
+    close([b.cx, b.cy, b.height], [20, 5, 44]);
+    const c = fitMapRect(rect, 2, 33);
+    const t = siteToScreenAffine(c, 400, 200, 33);
+    for (const [x, y] of [[0, 0], [40, 0], [0, 10], [40, 10]] as const) {
+      const [sx, sy] = applyAffine(t, x, y);
+      expect(sx).toBeGreaterThanOrEqual(0);
+      expect(sx).toBeLessThanOrEqual(400);
+      expect(sy).toBeGreaterThanOrEqual(0);
+      expect(sy).toBeLessThanOrEqual(200);
+    }
   });
 });

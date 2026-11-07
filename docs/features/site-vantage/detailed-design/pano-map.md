@@ -349,7 +349,37 @@ export function levelForScale(perPx: number, count: number): number;
 export function inkRgba(ink: Uint8Array): Uint8ClampedArray;
 ```
 
-- 収め方は `mapFitRect` の範囲を `fitPlanRect(rect, aspect, null, PLAN_FIT_MARGIN)`、ドラッグは `panPlan`、ホイールは `height × exp(deltaY × MAP_WHEEL_RATE)` を範囲へ丸め、カーソルの点を動かさない。
+- 収め方は `mapFitRect` の範囲を `fitMapRect(rect, aspect, 回転)`(回転 0 で `fitPlanRect(rect, aspect, null, PLAN_FIT_MARGIN)`)、ドラッグは `panMap`、ホイールは `height × exp(deltaY × MAP_WHEEL_RATE)` を範囲へ丸め、カーソルの点を動かさない(どちらも回した写しで)。
+- 地図の回転(機能設計 §20.5.13。2026-11-07)。角度の丸めは main と共有する `src/shared/map-rotation.ts` に置き、`floor-map-geom.ts` に写しと操作の式を足す:
+
+```ts
+// src/shared/map-rotation.ts
+export const MAP_ROTATION_STEP_DEG = 0.1;
+export function normalizeMapRotation(deg: number): number;  // round(deg / 0.1) を 3600 で回して (−1800, 1800] の十分の一。有限でなければ 0、−0 は 0
+export function isMapRotation(v: unknown): v is number;     // 有限で normalizeMapRotation(v) === v
+// src/renderer/view/floor-map-geom.ts
+export function siteToScreenAffine(v: PlanView, width: number, height: number, rotationDeg?: number): Affine2; // 既定 0
+export function screenToSite(v: PlanView, x: number, y: number, width: number, height: number, rotationDeg?: number): [number, number];
+export function panMap(v: PlanView, dx: number, dy: number, heightPx: number, rotationDeg?: number): PlanView;
+export function zoomMap(v: PlanView, x: number, y: number, deltaY: number, width: number, height: number, rotationDeg?: number): PlanView;
+export const MAP_ROTATE_MIN_PX = 12;
+export function rotateMapDrag(start: number, center: readonly [number, number], from: readonly [number, number], to: readonly [number, number]): number | null;
+export function northUpRotation(northDeg: number | null): number;      // null・有限でない → 0、ほかは normalizeMapRotation(90 − northDeg)
+export function arrowCssDeg(dirDeg: number, rotationDeg: number): number; // normalizeMapRotation(90 − dirDeg − rotationDeg)
+export const MAP_ROTATE_ANIM_MS = 200;
+export function rotationTween(from: number, to: number, t: number): number;
+export function fanScreenAngles(heading: number, spread: number, rotationDeg?: number): readonly [number, number];
+export function fitMapRect(rect: { x0: number; y0: number; x1: number; y1: number }, aspect: number, rotationDeg?: number): PlanView;
+```
+
+  - 写しの式: k = 1 ÷ `planMetersPerPx(v, height)`、W = max(1, width) ÷ 2、H = max(1, height) ÷ 2、c = cos φ、s = sin φ(φ は回転のラジアン)。`siteToScreenAffine` は [k c, −k s, −k s, −k c, W − k (c cx − s cy), H + k (s cx + c cy)](x' = a x + c y + e、y' = b x + d y + f の並び)。φ = 0 はこれまでの [k, 0, 0, −k, W − k cx, H + k cy] をそのまま返す。
+  - 逆(`screenToSite`): m = 1 ÷ k、dx = x − W、dy = H − y として (cx + (c dx + s dy) m, cy + (−s dx + c dy) m)。
+  - `panMap`: 画面の動き (dx, dy) から ux = c dx − s dy、uy = −s dx − c dy とし、中心を (cx − ux m, cy − uy m) へ(φ = 0 で `panPlan` と同じ)。`zoomMap`: カーソルの中心からの差 (dx, dy) で同じ ux・uy を作り、中心を (cx + ux (m0 − m1), cy + uy (m0 − m1)) へ(φ = 0 はこれまでの式のまま)。
+  - `rotateMapDrag`: from・to の center からの差の画面の atan2 の差 Δ(度)を start から引いて `normalizeMapRotation`(画面の y は下向きなので、atan2 の増える向きは時計回り)。from か to が center から `MAP_ROTATE_MIN_PX` 未満なら null。
+  - `rotationTween`: d = `normalizeMapRotation(to − from)`、u = t を 0〜1 に丸めたもの、u ≥ 1 なら `normalizeMapRotation(to)`、そうでなければ `normalizeMapRotation(from + d (1 − (1 − u)²))`。
+  - `fanScreenAngles`: a = heading + 回転 として [−(a + spread ÷ 2), −(a − spread ÷ 2)] をラジアンで(canvas の `arc` の始まりと終わり)。
+  - `fitMapRect`: 回転 0 は `fitPlanRect(rect, aspect, null)`。ほかは幅 w・高さ h の矩形の外接 rw = w |c| + h |s|、rh = w |s| + h |c| を矩形の中心に置いた矩形で `fitPlanRect`。
+  - `layoutMapCrop` の回転の取っ手の代わりの向き(写した向きが潰れるとき)に地図の回転を足す(crop 詳細設計 §10.12.1)。
 
 #### 21.4.7. `FloorMapService` と `<sv-floor-map>`
 
@@ -360,6 +390,14 @@ export function inkRgba(ink: Uint8Array): Uint8ClampedArray;
 - `FloorMapService`: `open`(設定 `panels.map.open`。`setOpen` は設定へ保存する)・`choice`(`'auto'` か階の番号)・`maps`(データセット ID → `ImageBitmap` と置き方)・`tiled`(カラーの地図の諸元と四分木のノード)・`tilesOf(mapId)`(その地図のタイルの `ImageBitmap` の列。まだ読んでいなければ読み始めて null を返し、届いたら `tilesVersion` を進める。読むのは出している階の地図だけで、持つのは新しい順に 2 階)・`reason`(`'noMap'`・`'loading'`・`null`)・`camera`(視点。Viewport が描くたびに比べて置く)・`floors`(`DollhouseService.floors()`)・`shownFloor`(自動なら視点の高さ、手なら選んだ階)。サイトの番号が替わると `viewerFloorMaps` を読み直す(開いているときだけ。閉じていれば次に開いたとき)。
 - 地図の画像の読み(`app.config.ts` の `decode`): PNG を `ImageBitmap` にし、`OffscreenCanvas` で画素を読み、`gridmapInk` → `inkLevels` → 段ごとに `inkRgba` を `createImageBitmap(ImageData)` へ。`LoadedFloorMap` は段の列 `levels`(段 k は 2^k 分の 1)を持つ。
 - `<sv-floor-map>`: §20.2 の canvas と、その上に重ねる帯。canvas の大きさは区画の大きさ(`ResizeObserver`)で決め、変わると描き直して収め直す。描くのは §20.5.3 の順。出している階の FLOOR の `id` に当たるカラーの地図があれば、`visibleTargets`・`drawPlan`(§21.4.9)で描くタイルを選び、`composeAffine(siteToScreenAffine(view), tilePlacement(info, node))` を `setTransform` に当てて `drawImage(tile, u × px, v × px, size × px, size × px, 0, 0, px, px)` で描く(グリッドマップは描かない)。無ければ下のグリッドマップを描く。行列は `composeAffine(siteToScreenAffine(view), mapPixelToSite(map, h, datasetMatrix))`(行列は `CloudView.datasetMatrix(id)`。まだ無いデータセットは描かない)から画面の 1 px あたりの画像の画素 perPx = 1 / √|det| を求め、段 k = `levelForScale(perPx, levels.length)` を、行列に 2^k の拡大を足して `setTransform` に当て、滑らかに `drawImage` する。暗いテーマでは `filter = 'invert(1)'` で墨を白にする。視点の扇は `clampMarker(x, y, w, h, 8)` の位置に描き、外なら縁取りを破線にする。パノラマの印は `mapMarkerRadius`・`thinMarkers`(§21.4.10)で半径と描く印を決め、`drawRing` で描く。ホバー(押していない `pointermove` で当たった印)はその印だけ不透明度を 1.0 にする。クリックとドラッグは §20.5.4(印のクリックは点群の表示なら `PanoViewService.visit`、パノラマの表示なら `open`)。POI は `PoiService.selected()` の位置。canvas の `cursor` は `default`。
+- 地図の回転(機能設計 §20.5.13。2026-11-07):
+  - `FloorMapService`: `rotation`(signal。度、既定 0。サイトが替わっても戻さない)・`north`(signal。サイト座標での北の向きの度か null。今はいつも null で、読む元が無い)・`northUp`(computed。`northUpRotation(north())`)・`setRotation(deg, save)`(`normalizeMapRotation` で丸めて置き、save が真なら `deps.saveRotation?.(値)`)・`syncRotation(deg)`(丸めて置くだけ。保存しない)。deps に `saveRotation?: (rotation: number) => void` を足す(無ければ残さない)。
+  - `app.config.ts`: `saveRotation` は `settings.patch({ panels: { map: { rotation } } })`。`computed(() => settings.settings().panels.map.rotation)` を effect で読み、`untracked` で `syncRotation` を呼ぶ(値で比べるので、ほかの設定の変更やドラッグの途中では当て直さない)。
+  - `<sv-floor-map>`: 描く effect は `rotation()` を追う。`#draw`・`#siteAt`・`#click`・`wheel`・`move` のパン・`screenOf`・タイルの見える範囲の 4 隅・`#fit` の収め方・扇の角・`layoutMapCrop` の第 3 引数に、同じ `rotation` を通す。POI・パノラマの印・スペースクリアは `toScreen` と `#siteAt` を通るので、そのまま回る。
+  - 入力: `down` は `button === 2`、または `button === 0` かつ `shiftKey` のとき、ほかの判定より先に `#rotateDrag = { start: rotation(), from: [x, y], moved: false }` を置く(ポインタを捕まえ、戻す動きを止め、`press` を捨てる)。`move` は `#rotateDrag` があれば `CLICK_MOVE_PX` を超えてから `rotateMapDrag(start, [w ÷ 2, h ÷ 2], from, 今)` を `setRotation(値, false)`(null なら置かない)。`up` は角度が start と違えば `setRotation(今, true)`、同じなら何もしない(クリックにしない)。window の `keydown`(捕捉の段)の Escape と `pointercancel` は `setRotation(start, false)` で戻して `#rotateDrag` を捨てる。canvas の `contextmenu` は今までどおり既定の動作を止める。
+  - 方位のボタン: `.body` の後に `@if (!map.reason())` で `.compass`(右下 8 px、縦に 4 px おき)を置き、`button.dir` を 2 つ: `map-north`(`turnTo(map.northUp())`、題と `aria-label` は `floorMap.northUp`)・`map-site-up`(`turnTo(0)`、`floorMap.siteUp`)。`[class.on]` と `[attr.aria-pressed]` は `northOn = rotation() === northUp()`・`siteUpOn = rotation() === 0`。絵は SVG の矢印で、`transform: rotate(arrowCssDeg(north() ?? 90, rotation()))`(北)・`rotate(arrowCssDeg(90, rotation()))`(サイト座標)。`.dir.on` はアクセントの面に白。
+  - `turnTo(target)`: 動いていれば止め、今が target なら何もしない。`requestAnimationFrame` で t = 経過 ÷ `MAP_ROTATE_ANIM_MS` の `rotationTween(from, target, t)` を `setRotation(値, t ≥ 1)` で置き、t ≥ 1 で終える。`#stopTurn`(押す・別のボタン・破棄)は `cancelAnimationFrame` して今の角度を `setRotation(今, true)` で保存する。
+  - 試験の口 `floorMap()` に `rotation`(`FloorMapService.rotation()`)と `northUp`(`northUp()`)を足す(`shared/test-probe.ts` の `FloorMapProbe`、`viewport.ts`)。`floorMapScreen(x, y)` は回した写しで返す。
 - 試験の口 `floorMap()`: `{ open, reason, floor, auto, maps, tiles, size, view, panos: [{ imageId, x, y, r }], hidden, camera: { x, y, outside } | null }`(`tiles` は描いたカラーのタイルの数、`size` は canvas の [幅, 高さ]、`hidden` は間引いた印の数、`r` は描いた半径)(camera は描いた位置。外なら縁に寄せた位置で outside: true)(座標は canvas の CSS px)と、`floorMapScreen(x, y)`(サイト座標 → canvas の px)。
 - クロップの箱(2026-11-06): クロップ中は箱の断面と取っ手を描き、取っ手と箱の内側の押下を地図のパンとクリックより先に受ける。配線と口 `drawn.crop` は §10.12。
 
@@ -413,7 +451,8 @@ export function drawRing(ctx: CanvasRenderingContext2D, x: number, y: number, r:
 #### 21.4.11. 中央パネルの分割・設定・カーソル
 
 - 2026-11-06 に中央パネルの分割は §58 へ移した(上下・左右のペインと設定 `center`)。下の 3 項目(設定・`splitter.ts`・並び)はそれまでの形で、`panels.map` の型と `fitMapHeight`・`dragMapHeight` は残すが画面は使わない。
-- 設定: `AppSettings.panels.map: { open: boolean; height: number }`、`SettingsPatch.panels.map?: Partial<…>`、`SETTINGS_LIMITS.mapPanel = { min: 120, max: 2000, default: 320 }`、`DEFAULT_SETTINGS.panels.map = { open: true, height: 320 }`。main の `normalizeSettings` は左右と同じ `readPanel` の形で読み(`width` の代わりに `height`)、`parseSettingsPatch` は `left`・`right`・`map` の 3 つを受ける。
+- 設定: `AppSettings.panels.map: { open: boolean; height: number; rotation: number }`、`SettingsPatch.panels.map?: Partial<…>`、`SETTINGS_LIMITS.mapPanel = { min: 120, max: 2000, default: 320 }`、`DEFAULT_SETTINGS.panels.map = { open: true, height: 320, rotation: 0 }`。main の `normalizeSettings` は左右と同じ `readPanel` の形で読み(`width` の代わりに `height`)、`parseSettingsPatch` は `left`・`right`・`map` の 3 つを受ける。
+- `rotation`(2026-11-07。§21.4.7 の地図の回転): `normalizeSettings`(`readMapPanel`)は数なら `normalizeMapRotation` で丸めて採り、数でなければ 0。`parseSettingsPatch`(`parseMapPanelPatch`)は `open`・`height`・`rotation` の 3 つのキーだけを受け、`rotation` は `isMapRotation`(有限で 0.1° 刻みの (−180, 180])でなければ形の違い(null)。
 - `splitter.ts`: `MIN_VIEW_PX = 160`、`fitMapHeight(total, height)` = height を [120, max(120, total − 160 − 5)] に挟んだもの、`dragMapHeight(want, total)` も同じ範囲に挟む(total は中央パネルの高さ)。
 - (2026-11-06 まで)`viewport.ts` の並び: `.stage`(3D 表示。`flex: 1`)→ 断面の帯(出ているとき)→ サイトを開いている間だけ `floor-map-splitter`(開いているとき。`cursor: row-resize`)と `<sv-floor-map>`(開いていれば `fitMapHeight` の高さ、閉じていれば見出しの行だけ)。境目のドラッグは `trackSplitDrag` で、動かす間は表示の高さ、離したら `settings.patch({ panels: { map: { height } } })`。
 - カーソル: `SiteViewController.#applyCursor` はクロップの取っ手と 3D モデルのギズモの形(`grab`・`grabbing`)> 計測の点の掴む形(`grab`・`grabbing`)だけを当て、他は空(矢印)にする。計測の `armed`・`placing` の `crosshair` と POI のホバーの `pointer` は当てない。`<sv-floor-map>` の canvas は `cursor: default`。

@@ -18,6 +18,7 @@ import {
   type MapCropHandle,
   type MapCropLayout,
 } from '../../../src/renderer/view/map-crop.ts';
+import { applyAffine, screenToSite, siteToScreenAffine } from '../../../src/renderer/view/floor-map-geom.ts';
 
 const RAD = Math.PI / 180;
 const screen =
@@ -190,5 +191,33 @@ describe('map-crop の定数(詳細設計 §10.12.4)', () => {
   it('値', () => {
     expect([MAP_CROP_DOT_PX, MAP_CROP_HIT_PX, MAP_CROP_ROTATE_PX, MAP_CROP_ROTATE_HIT_PX, MAP_CROP_ROTATE_OFFSET_PX, MAP_CROP_LINE_PX]).toEqual([6, 9, 10, 12, 30, 2]);
     expect([MAP_CROP_ROTATE_COLOR, MAP_CROP_FILL_OPACITY]).toEqual(['#f2994a', 0.12]);
+  });
+});
+
+// 2D フロアマップの回転(単体試験仕様 test-unit/floor-map-rotate.yml)。写しは同じ中心・1 px = 0.1 m・400 × 300 px を、画面の中心のまわりに反時計回り 90° 回したもの。
+describe('UT-7810 地図を回すと箱の 4 隅と取っ手が一緒に回り、回転の取っ手は回した +y の辺の外 30 px、潰れた写しの代わりの向きも地図の回転を足す', () => {
+  const view = { cx: 0, cy: 0, height: 30 };
+  const t = siteToScreenAffine(view, 400, 300, 90);
+  const rotated = (x: number, y: number): readonly [number, number] => applyAffine(t, x, y);
+  it('置き方', () => {
+    const l = layoutMapCrop(BOX, rotated, 90);
+    // (−,−) の隅 (−4, −1) は u = −40・v = −10 を 90° 回して (10, −40) → (210, 190)。
+    close([...l.corners[0]!], [210, 190]);
+    close(at(l, 'edge:y+'), [150, 140]);
+    close([...l.rotateBase], [150, 140]);
+    // 箱の中心 (1, 2) は (180, 140)。+y の辺の中点はその −x 側なので取っ手は (120, 140)。
+    close(at(l, 'rotate'), [120, 140]);
+  });
+  it('当たりとドラッグ: 回した地図の上でも取っ手を拾い、画面で反時計回りに 90° 回すと yaw が +90°', () => {
+    const l = layoutMapCrop(BOX, rotated, 90);
+    expect(idOf(pickMapCrop(l, 120, 140))).toBe('rotate');
+    const from = screenToSite(view, 120, 140, 400, 300, 90);
+    const to = screenToSite(view, 180, 200, 400, 300, 90);
+    expectBox(dragMapCrop(BOX, { kind: 'rotate' }, from, to), [1, 2, 5], [10, 6, 3], 90 * RAD, 1e-9);
+  });
+  it('潰れた写しの代わりの向きは (−sin(yaw + 回転), −cos(yaw + 回転))', () => {
+    const flat = (): readonly [number, number] => [5, 5];
+    close(at(layoutMapCrop(BOX, flat, 90), 'rotate'), [5 - MAP_CROP_ROTATE_OFFSET_PX, 5]);
+    close(at(layoutMapCrop(BOX, flat), 'rotate'), [5, 5 - MAP_CROP_ROTATE_OFFSET_PX]);
   });
 });

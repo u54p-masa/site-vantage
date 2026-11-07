@@ -24,6 +24,7 @@ import type { Result, ResultError } from './result.ts';
 import { DEFAULT_LEFT_SECTION, type LeftSectionId, isLeftSection } from './left-sections.ts';
 import { DEFAULT_RIGHT_SECTION, type RightSectionId, isRightSection } from './right-sections.ts';
 import { DEFAULT_CENTER_LAYOUT, parseCenterLayout } from './center-layout.ts';
+import { isMapRotation } from './map-rotation.ts';
 import { ATTENUATED_POINT_SIZE_LIMIT, DEFAULT_BACKGROUND, DEFAULT_PANE_DISPLAY, POINT_SIZE_LIMIT, type PaneDisplay, type PointSizeModeSetting, isAttenuatedPointSize, isBackground, isPointSize, isPointSizeMode } from './pane-display.ts';
 export { ATTENUATED_POINT_SIZE_LIMIT, DEFAULT_BACKGROUND, DEFAULT_PANE_DISPLAY, POINT_SIZE_LIMIT, POINT_SIZE_MODES, isAttenuatedPointSize, isBackground, isPointSize, isPointSizeMode, mergePaneDisplay, paneDisplayOf, readPaneDisplay, type PaneDisplay, type PaneDisplayPatch, type PointSizeModeSetting } from './pane-display.ts';
 import { CLOUD_PROJECTION_DEFAULT, type CloudProjection, type CloudQualitySettings, DEFAULT_CLOUD_QUALITY, EDL_DEFAULT, POINT_COLOR_MODE_DEFAULT, POINT_TRANSPARENCY, type PointColorMode, isCloudProjection, isPointColorMode, isPointTransparency, parseCloudQualityPatch } from './cloud-display.ts';
@@ -103,6 +104,8 @@ export interface MapPanelSettings {
   readonly open: boolean;
   /** CSS の px。 */
   readonly height: number;
+  /** 2D フロアマップの回転(度。0.1° 刻みの (−180, 180]。詳細設計 §21.4.11)。 */
+  readonly rotation: number;
 }
 
 /** 3D モデルの操作パネルの姿(詳細設計 §64.2。mmview2 の PanelDock と同じ 2 択)。 */
@@ -343,7 +346,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   panels: {
     left: { open: true, width: SETTINGS_LIMITS.leftPanel.default, section: DEFAULT_LEFT_SECTION },
     right: { open: true, width: SETTINGS_LIMITS.rightPanel.default, section: DEFAULT_RIGHT_SECTION },
-    map: { open: true, height: SETTINGS_LIMITS.mapPanel.default },
+    map: { open: true, height: SETTINGS_LIMITS.mapPanel.default, rotation: 0 },
     model3d: { dock: 'embed', x: 16, y: 16, width: 280 },
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
@@ -937,10 +940,11 @@ function parseLeftPanelPatch(v: unknown): Partial<LeftPanelSettings> | null {
 function parseMapPanelPatch(v: unknown): Partial<MapPanelSettings> | null {
   const limit = SETTINGS_LIMITS.mapPanel;
   if (!isRecord(v)) return null;
-  if (Object.keys(v).some((k) => k !== 'open' && k !== 'height')) return null;
+  if (Object.keys(v).some((k) => k !== 'open' && k !== 'height' && k !== 'rotation')) return null;
   if (v['open'] !== undefined && typeof v['open'] !== 'boolean') return null;
   if (v['height'] !== undefined && (!finite(v['height']) || v['height'] < limit.min || v['height'] > limit.max)) return null;
-  return { ...(v['open'] === undefined ? {} : { open: v['open'] }), ...(v['height'] === undefined ? {} : { height: v['height'] }) };
+  if (v['rotation'] !== undefined && !isMapRotation(v['rotation'])) return null;
+  return { ...(v['open'] === undefined ? {} : { open: v['open'] }), ...(v['height'] === undefined ? {} : { height: v['height'] }), ...(v['rotation'] === undefined ? {} : { rotation: v['rotation'] }) };
 }
 
 /** 窓の位置の 1 成分か(有限で範囲の中)。 */

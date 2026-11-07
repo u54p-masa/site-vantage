@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(2D フロアマップのクロップの箱: map-crop.ts の置き方・当たり・ドラッグの純関数、CropService の地図の口、CropController の地図のドラッグの間引き)。帯は UT-860〜UT-879 / UT-W420〜UT-W429。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: 箱は {center, size, yaw}(詳細設計 §10.2.1)。地図の写しは中心 (0, 0)・1 px = 0.1 m・画面 400 × 300 px(北が上。x_px = 200 + x / 0.1、y_px = 150 − y / 0.1)。期待値は手計算の値で持つ。描画と配線の floor-map.ts は単体試験のカバレッジに数えない(E2E の FT-425・FT-426)。
+# 共通: 箱は {center, size, yaw}(詳細設計 §10.2.1)。地図の写しは中心 (0, 0)・1 px = 0.1 m・画面 400 × 300 px(北が上。x_px = 200 + x / 0.1、y_px = 150 − y / 0.1)。期待値は手計算の値で持つ。地図を回したとき(2026-11-07)の置き方・当たり・ドラッグは floor-map-rotate.yml の UT-7810。描画と配線の floor-map.ts は単体試験のカバレッジに数えない(E2E の FT-425・FT-426)。
 cases:
   - id: UT-860
     type: blackbox

@@ -1,5 +1,5 @@
 // レンダラの構成。サービスは Angular に依らないクラスにして、ここで依存を渡して作る(試験でクラスを直接作るため)。
-import { Injector, effect, inject, provideAppInitializer, provideZonelessChangeDetection, untracked, type ApplicationConfig } from '@angular/core';
+import { Injector, computed, effect, inject, provideAppInitializer, provideZonelessChangeDetection, untracked, type ApplicationConfig } from '@angular/core';
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import type { SiteVantageBridge } from '../shared/bridge-api.ts';
 import { formatDate } from './app/volume-panel.ts';
@@ -304,6 +304,13 @@ export const appConfig: ApplicationConfig = {
           },
           decodeTile: (png) => decodeBitmap(png, 'image/png'),
           saveOpen: (open) => void settings.patch({ panels: { map: { open } } }),
+          saveRotation: (rotation) => void settings.patch({ panels: { map: { rotation } } }),
+        });
+        // 地図の回転は設定に残したものを当てる(値で比べ、他の設定の変更では当て直さない。詳細設計 §21.4.7)。
+        const savedRotation = computed(() => settings.settings().panels.map.rotation);
+        effect(() => {
+          const rotation = savedRotation();
+          untracked(() => service.syncRotation(rotation));
         });
         // 区画の開閉は設定に残したものを当てる(詳細設計 §21.4.11)。
         effect(() => {

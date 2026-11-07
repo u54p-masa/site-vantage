@@ -3,7 +3,8 @@
 // 描く順: 地(テーマの面の色)→ その階のカラーの地図のタイル(無ければグリッドマップの墨)→ クロップの箱の線と塗り(クロップ中。§9.11)→ パノラマの印(mmview2 の高さ別表示の輪。間引く)→ その階の POI の印(表示の木で入れたもの。間引かない。§41)
 // → 選んだ POI の印(地図に POI を描いていないときだけ)→ 視点の扇と印 → クロップの箱の取っ手。POI の印の当たりはパノラマの印より先に見る(クリックで選び、ダブルクリックで見えるパノラマへ移る)。
 // クロップ中は箱の取っ手と内側の押下を地図のパンとクリックより先に受け、箱を変形・回転・平行移動する(式は view/map-crop.ts、届け方は CropService。詳細設計 §10.12)。
-// 座標の換算は平面図と同じ PlanView(北 = +y が上)。印のクリックは、点群の表示なら点群のまま撮影位置へ動き、パノラマの表示ならそのパノラマへ移る。
+// 座標の換算は平面図と同じ PlanView に地図の回転(FloorMapService.rotation。画面の中心のまわり)を足したもの(式は view/floor-map-geom.ts。詳細設計 §21.4.6)。
+// 右ドラッグと Shift + 左ドラッグで地図を回し、隅の 2 つのボタンで北を上・サイト座標の +y を上へ短く動かして戻す(機能設計 §20.5.13)。印のクリックは、点群の表示なら点群のまま撮影位置へ動き、パノラマの表示ならそのパノラマへ移る。
 // 印の外は点群の表示なら視点をその位置へ移し、パノラマの表示ならその階の最も近いパノラマへ移る。カーソルは矢印のまま。
 // DOM と canvas の配線なので単体試験のカバレッジに数えない(式は view/floor-map-geom.ts・floor-map-tiles.ts・map-marker.ts)。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
@@ -22,14 +23,14 @@ import { ThemeService } from '../services/theme.service.ts';
 import { CLICK_MOVE_PX } from '../view/constants.ts';
 import { CROP_CORNER_BORDER, CROP_EDGE_COLOR } from '../view/crop-box.ts';
 import { MAP_CROP_DOT_PX, MAP_CROP_FILL_OPACITY, MAP_CROP_LINE_PX, MAP_CROP_ROTATE_COLOR, MAP_CROP_ROTATE_PX, type MapCropHandle, type MapCropLayout, dragMapCrop, layoutMapCrop, mapCropHandleId, pickMapCrop } from '../view/map-crop.ts';
-import { applyAffine, clampMarker, composeAffine, datasetFloors, fanOf, floorIndexOf, hitPano, mapFitRect, mapPixelToSite, siteToScreenAffine, zoomMap } from '../view/floor-map-geom.ts';
+import { MAP_ROTATE_ANIM_MS, applyAffine, arrowCssDeg, clampMarker, composeAffine, datasetFloors, fanOf, fanScreenAngles, fitMapRect, floorIndexOf, hitPano, mapFitRect, mapPixelToSite, panMap, rotateMapDrag, rotationTween, screenToSite, siteToScreenAffine, zoomMap } from '../view/floor-map-geom.ts';
 import { levelForScale } from '../view/floor-map-raster.ts';
 import { chooseTileLevel, tileDrawPlan, tilePlacement, tiledBounds, tiledMapForFloor, visibleTiles } from '../view/floor-map-tiles.ts';
 import { HEIGHT_COLORS, type HeightBand, bandOf } from '../view/height-band.ts';
 import { MAP_POI_PX, type MapPoiPlaced, floorPois, hitMapPoi, layoutMapPois } from '../view/map-poi.ts';
 import { MAP_MARKER_HOVER_OPACITY, MAP_MARKER_MIN_PX, MAP_MARKER_OPACITY, MARKER_THIN_RATIO, drawRing, mapMarkerRadius, thinMarkers } from '../view/map-marker.ts';
 import { nearestPano, PANO_EYE_HEIGHT_M } from '../view/pano-look.ts';
-import { type PlanView, fitPlanRect, panPlan, screenToPlan } from '../view/plan-camera.ts';
+import type { PlanView } from '../view/plan-camera.ts';
 
 /** Viewport が渡す 3D 表示の口。 */
 export interface FloorMapHost {
@@ -113,6 +114,13 @@ function drawCropHandles(ctx: CanvasRenderingContext2D, layout: MapCropLayout, h
   }
 }
 
+/** 地図を回すドラッグ(右ドラッグか Shift + 左ドラッグ。機能設計 §20.5.13)。start は押した時の角度、from は押した canvas の px。 */
+interface RotateDrag {
+  readonly start: number;
+  readonly from: readonly [number, number];
+  moved: boolean;
+}
+
 /** 地図のクロップの箱のドラッグ(詳細設計 §10.12.3)。from はサイト座標、px は押した canvas の px。last は最後に出した箱。 */
 interface CropDrag {
   readonly handle: MapCropHandle;
@@ -184,6 +192,16 @@ const floorLabel = (floors: readonly FloorView[], f: FloorView): string => {
             }
           }
         </div>
+        @if (!map.reason()) {
+          <div class="compass" data-testid="floor-map-compass">
+            <button type="button" class="dir" data-testid="map-north" [class.on]="northOn()" [attr.aria-pressed]="northOn()" [attr.aria-label]="i18n.t('floorMap.northUp')" [title]="i18n.t('floorMap.northUp')" (click)="turnTo(map.northUp())">
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" [style.transform]="'rotate(' + northArrow() + 'deg)'"><path d="M10 2 L14.5 12 L10 10 L5.5 12 Z" fill="#d93025" /><path d="M10 10 L14.5 12 L10 18 L5.5 12 Z" fill="currentColor" opacity="0.45" /></svg>
+            </button>
+            <button type="button" class="dir" data-testid="map-site-up" [class.on]="siteUpOn()" [attr.aria-pressed]="siteUpOn()" [attr.aria-label]="i18n.t('floorMap.siteUp')" [title]="i18n.t('floorMap.siteUp')" (click)="turnTo(0)">
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" [style.transform]="'rotate(' + siteArrow() + 'deg)'"><path d="M8 2 L12 7 L9 7 L9 17 L7 17 L7 7 L4 7 Z" fill="currentColor" /><text x="15" y="17" text-anchor="middle" font-size="7" font-weight="700" fill="currentColor">Y</text></svg>
+            </button>
+          </div>
+        }
       }
     </div>
   `,
@@ -204,6 +222,11 @@ const floorLabel = (floors: readonly FloorView[], f: FloorView): string => {
     .body { position: absolute; inset: 0; overflow: hidden; }
     canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: default; }
     .poi-label { position: absolute; transform: translateY(-50%); max-width: 320px; height: 32px; box-sizing: border-box; display: flex; align-items: center; padding: 0 8px; font-size: 12px; color: #ffffff; background: rgba(32, 33, 36, 0.82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+    /* 方位の 2 つのボタン(機能設計 §20.5.13): 地図の右下に縦に並べる。今の向きが一致している間は押した見た目(アクセントの面)。 */
+    .compass { position: absolute; right: 8px; bottom: 8px; z-index: 1; display: flex; flex-direction: column; gap: 4px; }
+    .dir { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; color: var(--app-fg); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+    .dir:hover { background: var(--hover-bg); }
+    .dir.on { color: #ffffff; background: var(--accent); border-color: var(--accent); }
     .reason { box-sizing: border-box; padding: 46px 10px 8px; font-size: 12px; color: var(--state-warning-text); }
   `,
 })
@@ -243,12 +266,23 @@ export class FloorMap implements OnDestroy {
   readonly #cropHover = signal<string | null>(null);
   /** canvas のカーソル(空なら既定)。 */
   protected readonly cursor = signal('');
+  /** 地図を回すドラッグ。 */
+  #rotateDrag: RotateDrag | null = null;
+  /** 北・サイト座標の +y へ戻す動き(requestAnimationFrame の番号)。 */
+  #turnFrame: number | null = null;
+  /** 方位のボタンの押した見た目(今の角度が一致している間)。 */
+  protected readonly northOn = computed(() => this.map.rotation() === this.map.northUp());
+  protected readonly siteUpOn = computed(() => this.map.rotation() === 0);
+  /** 矢印の CSS の回し(北は FloorMapService.north、分からなければサイト座標の +y。サイト座標の矢印は +y)。 */
+  protected readonly northArrow = computed(() => arrowCssDeg(this.map.north() ?? 90, this.map.rotation()));
+  protected readonly siteArrow = computed(() => arrowCssDeg(90, this.map.rotation()));
   readonly #onKey = (e: KeyboardEvent): void => {
-    if (e.key !== 'Escape' || (this.#cropDrag === null && !this.#hideInput.dragging)) return;
+    if (e.key !== 'Escape' || (this.#cropDrag === null && !this.#hideInput.dragging && this.#rotateDrag === null)) return;
     e.preventDefault();
     e.stopPropagation();
     this.#cancelCropDrag();
     this.#hideInput.cancel();
+    this.#cancelRotate();
   };
   /** 描いたもの(試験の口)。 */
   drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHover: null, crop: null, hides: [] };
@@ -318,6 +352,7 @@ export class FloorMap implements OnDestroy {
     effect(() => {
       const canvas = this.canvas()?.nativeElement ?? null;
       this.#view();
+      this.map.rotation();
       this.map.camera();
       this.map.tilesVersion();
       this.#floorTiled();
@@ -374,12 +409,14 @@ export class FloorMap implements OnDestroy {
     // パノラマがあればその範囲 + 3 m、無ければ地図の範囲(10 m 四方より狭ければ広げる。§20.5.3)。
     const rect = mapFitRect(this.#floorPanos().map((p) => [p.position[0], p.position[1]] as const), corners);
     const [w, h] = this.size();
+    // 回した地図では、回した矩形の外接で収める(回転は収め直しの合図にしない。§20.5.13)。
+    const rotation = this.map.rotation();
     if (rect === null) {
       const b = this.#site.bounds();
-      this.#view.set(b === null ? null : fitPlanRect({ x0: b.min[0], y0: b.min[1], x1: b.max[0], y1: b.max[1] }, w / h, null));
+      this.#view.set(b === null ? null : fitMapRect({ x0: b.min[0], y0: b.min[1], x1: b.max[0], y1: b.max[1] }, w / h, rotation));
       return;
     }
-    this.#view.set(fitPlanRect(rect, w / h, null));
+    this.#view.set(fitMapRect(rect, w / h, rotation));
   }
 
   #draw(canvas: HTMLCanvasElement | null): void {
@@ -409,7 +446,8 @@ export class FloorMap implements OnDestroy {
       this.poiLabels.set([]);
       return;
     }
-    const toScreen = siteToScreenAffine(view, w, h);
+    const rotation = this.map.rotation();
+    const toScreen = siteToScreenAffine(view, w, h, rotation);
     const metersPerPx = view.height / h;
     // カラーの地図のタイル(機能設計 §20.5.5): 画面の 1 px に合う段の、見えているノードを描く。読めていないタイルは祖先の部分で代わりに描く。
     let drawnTiles = 0;
@@ -418,7 +456,7 @@ export class FloorMap implements OnDestroy {
     const access = tiled === null ? null : this.map.tilesOf(tiled.info.id);
     if (tiled !== null && access !== null) {
       const level = chooseTileLevel(tiled.info, metersPerPx);
-      const corners = ([[0, 0], [w, 0], [0, h], [w, h]] as const).map(([x, y]) => screenToPlan(view, x, y, w, h));
+      const corners = ([[0, 0], [w, 0], [0, h], [w, h]] as const).map(([x, y]) => screenToSite(view, x, y, w, h, rotation));
       const targets = visibleTiles(tiled.info, tiled.nodes, level, corners);
       // 選んだ段のタイルの復号を始める(届くと描き直す)。
       for (const k of targets) access.image(k);
@@ -461,7 +499,7 @@ export class FloorMap implements OnDestroy {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // クロップの箱の水平の断面(機能設計 §9.11): 黄の線と薄い塗り。地図の上、印の下。出している階に依らず描く。
     const cropBox = this.#crop.mapBox();
-    const cropLayout = cropBox === null ? null : layoutMapCrop(cropBox, (x, y) => applyAffine(toScreen, x, y));
+    const cropLayout = cropBox === null ? null : layoutMapCrop(cropBox, (x, y) => applyAffine(toScreen, x, y), rotation);
     this.#cropLayout = cropLayout;
     if (cropLayout !== null) {
       ctx.beginPath();
@@ -547,9 +585,8 @@ export class FloorMap implements OnDestroy {
       const { x, y, outside } = clampMarker(cx, cy, w, h);
       const fan = fanOf(cam, host?.aspect() ?? 1);
       camera = { x, y, outside, heading: fan.heading };
-      // 画面は y が下向きなので、サイトの反時計回りの角度は符号を反す。
-      const a0 = (-(fan.heading + fan.spread / 2) * Math.PI) / 180;
-      const a1 = (-(fan.heading - fan.spread / 2) * Math.PI) / 180;
+      // 画面は y が下向きなので、サイトの反時計回りの角度は符号を反す。地図の回転を足す。
+      const [a0, a1] = fanScreenAngles(fan.heading, fan.spread, rotation);
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.arc(x, y, FAN_PX, a0, a1);
@@ -590,7 +627,7 @@ export class FloorMap implements OnDestroy {
     const view = this.#view();
     if (view === null) return null;
     const [w, h] = this.size();
-    return screenToPlan(view, x, y, w, h);
+    return screenToSite(view, x, y, w, h, this.map.rotation());
   }
 
   /** クロップの箱の当たり(クロップ中でないか、箱の編集を切っていれば null)。 */
@@ -604,9 +641,19 @@ export class FloorMap implements OnDestroy {
   }
 
   protected down(e: PointerEvent): void {
+    // 右ドラッグと Shift + 左ドラッグは地図を回す(クロップの箱・スペースクリア・パンより先。§20.5.13)。
+    if (e.button === 2 || (e.button === 0 && e.shiftKey)) {
+      const [x, y] = this.#local(e);
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      this.#stopTurn();
+      this.press = null;
+      this.#rotateDrag = { start: this.map.rotation(), from: [x, y], moved: false };
+      return;
+    }
     if (e.button !== 0) return;
     const [x, y] = this.#local(e);
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    this.#stopTurn();
     // クロップの取っ手か箱の内側なら箱の操作(§10.12.3)。内側は動くまで箱を変えず、動かずに離せばクリック。
     const hit = this.#cropHit(x, y);
     const box = this.#crop.mapBox();
@@ -666,11 +713,59 @@ export class FloorMap implements OnDestroy {
     this.press = null;
     this.#cancelCropDrag();
     this.#hideInput.cancel();
+    this.#cancelRotate();
+  }
+
+  /** 回すドラッグをやめ、押した時の角度へ戻す(保存しない)。 */
+  #cancelRotate(): void {
+    const d = this.#rotateDrag;
+    if (d === null) return;
+    this.#rotateDrag = null;
+    this.map.setRotation(d.start, false);
+  }
+
+  /** 回すドラッグの移動: 画面の中心のまわりの角の差だけ回す(クリックの判定の距離を超えてから)。保存は離した時。 */
+  #moveRotate(d: RotateDrag, x: number, y: number): void {
+    if (!d.moved) {
+      if (!(Math.hypot(x - d.from[0], y - d.from[1]) > CLICK_MOVE_PX)) return;
+      d.moved = true;
+    }
+    const [w, h] = this.size();
+    const next = rotateMapDrag(d.start, [w / 2, h / 2], d.from, [x, y]);
+    if (next !== null) this.map.setRotation(next, false);
+  }
+
+  /** 方位のボタン: target の角度へ近い向きに MAP_ROTATE_ANIM_MS で動かし、終わりに保存する。 */
+  protected turnTo(target: number): void {
+    this.#stopTurn();
+    const from = this.map.rotation();
+    if (from === target) return;
+    const t0 = performance.now();
+    const step = (now: number): void => {
+      const t = (now - t0) / MAP_ROTATE_ANIM_MS;
+      const done = t >= 1;
+      this.map.setRotation(rotationTween(from, target, t), done);
+      this.#turnFrame = done ? null : requestAnimationFrame(step);
+    };
+    this.#turnFrame = requestAnimationFrame(step);
+  }
+
+  /** 戻す動きを止める(途中の角度を保存する)。 */
+  #stopTurn(): void {
+    if (this.#turnFrame === null) return;
+    cancelAnimationFrame(this.#turnFrame);
+    this.#turnFrame = null;
+    this.map.setRotation(this.map.rotation(), true);
   }
 
   protected move(e: PointerEvent): void {
     const p = this.press;
     const [x, y] = this.#local(e);
+    const rd = this.#rotateDrag;
+    if (rd !== null) {
+      this.#moveRotate(rd, x, y);
+      return;
+    }
     const d = this.#cropDrag;
     if (d !== null) {
       this.#moveCrop(d, x, y);
@@ -693,7 +788,7 @@ export class FloorMap implements OnDestroy {
     const view = this.#view();
     if (view === null) return;
     p.moved = Math.max(p.moved, Math.hypot(x - p.x, y - p.y));
-    if (p.moved > CLICK_MOVE_PX) this.#view.set(panPlan(view, x - p.lastX, y - p.lastY, this.size()[1]));
+    if (p.moved > CLICK_MOVE_PX) this.#view.set(panMap(view, x - p.lastX, y - p.lastY, this.size()[1], this.map.rotation()));
     p.lastX = x;
     p.lastY = y;
   }
@@ -717,6 +812,13 @@ export class FloorMap implements OnDestroy {
   }
 
   protected up(e: PointerEvent): void {
+    const rd = this.#rotateDrag;
+    if (rd !== null) {
+      // 回したら離した時に保存する。動かさずに離したら何もしない(右クリックにも Shift + クリックにも働きを持たせない)。
+      this.#rotateDrag = null;
+      if (this.map.rotation() !== rd.start) this.map.setRotation(this.map.rotation(), true);
+      return;
+    }
     const d = this.#cropDrag;
     if (d !== null && !this.#crop.edit()) {
       this.#cancelCropDrag();
@@ -763,7 +865,7 @@ export class FloorMap implements OnDestroy {
     const view = this.#view();
     if (view === null) return;
     const [w, h] = this.size();
-    const [sx, sy] = screenToPlan(view, x, y, w, h);
+    const [sx, sy] = screenToSite(view, x, y, w, h, this.map.rotation());
     if (inPano) {
       const near = nearestPano(this.#floorPanos(), [sx, sy, 0]);
       if (near !== null) void this.#pano.open(near.imageId);
@@ -780,7 +882,7 @@ export class FloorMap implements OnDestroy {
     e.preventDefault();
     const [x, y] = this.#local(e);
     const [w, h] = this.size();
-    this.#view.set(zoomMap(view, x, y, e.deltaY, w, h));
+    this.#view.set(zoomMap(view, x, y, e.deltaY, w, h, this.map.rotation()));
   }
 
   /** 試験の口: サイト座標 → canvas の px(見え方が無ければ null)。 */
@@ -788,11 +890,13 @@ export class FloorMap implements OnDestroy {
     const view = this.#view();
     if (view === null) return null;
     const [w, h] = this.size();
-    return applyAffine(siteToScreenAffine(view, w, h), x, y);
+    return applyAffine(siteToScreenAffine(view, w, h, this.map.rotation()), x, y);
   }
 
   ngOnDestroy(): void {
     window.removeEventListener('keydown', this.#onKey, true);
+    this.#stopTurn();
+    this.#cancelRotate();
     this.#cancelCropDrag();
     this.#resize?.disconnect();
     if (this.map.drawnProbe !== null) this.map.drawnProbe = null;

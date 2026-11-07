@@ -2484,6 +2484,8 @@
   "floorMap": {
     "title": "Map",
     "floor": "Floor",
+    "northUp": "North up",
+    "siteUp": "Site Y up",
     "auto": "Auto",
     "autoFloor": "Auto ({floor})",
     "close": "Close the map",

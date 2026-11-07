@@ -235,12 +235,12 @@ export interface MapCropLayout {
   readonly rotateBase: readonly [number, number];
 }
 export function mapCropHandleId(h: MapCropHandle): string;           // corner:+-・edge:x+・rotate・inside
-export function layoutMapCrop(box: CropBox, toScreen: (x: number, y: number) => readonly [number, number]): MapCropLayout;
+export function layoutMapCrop(box: CropBox, toScreen: (x: number, y: number) => readonly [number, number], rotationDeg?: number): MapCropLayout; // rotationDeg は地図の回転(度。既定 0)
 export function pickMapCrop(layout: MapCropLayout, x: number, y: number): MapCropHandle | null;
 export function dragMapCrop(start: CropBox, handle: MapCropHandle, from: readonly [number, number], to: readonly [number, number]): CropBox | null;
 ```
 
-- `layoutMapCrop`: 4 隅と 4 辺の中点はサイト座標の x・y(`cropAxes` の局所の x・y)を `toScreen` で写す。回転の取っ手は、+y の辺の中点の px から、局所の +y を画面へ写した向き(箱の中心の px から +y の辺の中点の px へ。長さが 1e−9 px 未満なら局所の +y を画面の上向きの回転 (−sin yaw, −cos yaw) で代える)へ `MAP_CROP_ROTATE_OFFSET_PX` 離す。地図の画面は北が上で回らないので、画面へ写した向きは yaw だけで決まる。
+- `layoutMapCrop`: 4 隅と 4 辺の中点はサイト座標の x・y(`cropAxes` の局所の x・y)を `toScreen` で写す。回転の取っ手は、+y の辺の中点の px から、局所の +y を画面へ写した向き(箱の中心の px から +y の辺の中点の px へ。長さが 1e−9 px 未満なら局所の +y を画面へ写した向き (−sin(yaw + φ), −cos(yaw + φ)) で代える。φ は地図の回転 `rotationDeg` のラジアン)へ `MAP_CROP_ROTATE_OFFSET_PX` 離す。地図は 2026-11-07 から画面の中心のまわりに回る(pano-map 詳細設計 §21.4.6)。`toScreen` は呼び手が回した写しを渡すので、4 隅・辺の中点・回転の取っ手はそのまま一緒に回る。箱の yaw は地図の回転と独立。
 - `pickMapCrop`: 回転 → 隅 → 辺の中点の順に、丸の中心から `MAP_CROP_HIT_PX`(回転は `MAP_CROP_ROTATE_HIT_PX`)の内のものを取り、同じ種類なら近い方、同じ距離なら置いた順の先。どれでもなく 4 隅の多角形の内(境界を含む)なら `inside`、外なら null。
 - `dragMapCrop`(`from`・`to` は押した位置・今の位置のサイト座標の x・y。押した時の箱 `start` から求め直す):
   - `inside`: 中心の x・y に `to − from` を足す。
@@ -263,7 +263,7 @@ mapCancel(start: CropBox): void;              // 地図のドラッグを取り�
 
 #### 10.12.3. `<sv-floor-map>` の配線
 
-- 描く: `#draw` は、`CropService.box()` が null でなければ `layoutMapCrop(box, 画面への写し)` を求め、地図の後・パノラマの印の前に線と塗り、視点の印の後に取っ手を描き、`drawn.crop`(試験の口)に `{corners, handles: [{id, x, y}], hover}` を置く。null なら `drawn.crop` は null。描く effect は `CropService.box()` も追う。
+- 描く: `#draw` は、`CropService.box()` が null でなければ `layoutMapCrop(box, 画面への写し, 地図の回転)` を求め(写しと、押した位置・今の位置のサイト座標はどちらも地図の回転を通したもの。pano-map 詳細設計 §21.4.7)、地図の後・パノラマの印の前に線と塗り、視点の印の後に取っ手を描き、`drawn.crop`(試験の口)に `{corners, handles: [{id, x, y}], hover}` を置く。null なら `drawn.crop` は null。描く effect は `CropService.box()` も追う。
 - 押す(`pointerdown`、左ボタン): クロップ中なら `pickMapCrop` を見る。取っ手か `inside` なら `#cropDrag = {handle, start: box, from: 押した位置のサイト座標, moved: false}` を置いて地図のパンを始めない。どちらも `CLICK_MOVE_PX` を超えて動くまでは箱を変えない(`#moveCrop`。2026-11-06 に取っ手にも当てた)。null なら今までどおり。
 - 動かす: `#cropDrag` があれば `dragMapCrop(start, handle, from, 今の位置のサイト座標)` を求め、null でなく今の箱と違えば `mapDrag(box, false)`。地図はパンしない。ドラッグの間に `CropService.box()` が `#cropDrag` で出した箱でも押した時の箱でもなくなった(切った・サイトが替わった・リセット)ら、`#cropDrag` を捨てる(保存も戻しもしない)。
 - 離す: 箱を変えていれば `mapDrag(今の箱, true)`、変えていなければ `mapLive` を偽に戻すだけ。動かさずに離したときは、`inside` なら `#click`、取っ手なら離した位置に POI の印(`hitMapPoi`)かパノラマの印(`#hit`)があるときだけ `#click`(2026-11-06。取っ手に重なった印で移れるようにする。機能設計 §9.11)。

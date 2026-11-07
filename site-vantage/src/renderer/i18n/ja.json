@@ -2484,6 +2484,8 @@
   "floorMap": {
     "title": "地図",
     "floor": "階",
+    "northUp": "北を上",
+    "siteUp": "サイト座標を上",
     "auto": "自動",
     "autoFloor": "自動({floor})",
     "close": "地図を閉じる",

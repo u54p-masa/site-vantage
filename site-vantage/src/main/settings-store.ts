@@ -44,6 +44,7 @@ import { isCacheLimit } from '../shared/cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, isMeasureDigit } from '../shared/measure.ts';
 import { DEFAULT_LEFT_SECTION, isLeftSection } from '../shared/left-sections.ts';
 import { DEFAULT_RIGHT_SECTION, isRightSection } from '../shared/right-sections.ts';
+import { normalizeMapRotation } from '../shared/map-rotation.ts';
 import { CLOUD_PROJECTION_DEFAULT, EDL_DEFAULT, POINT_COLOR_MODE_DEFAULT, POINT_TRANSPARENCY, isCloudProjection, isPointColorMode, isPointTransparency, readCloudQuality } from '../shared/cloud-display.ts';
 import { normalizeInstanceUrl } from './instance-store.ts';
 import { writeJsonAtomic } from './json-file.ts';
@@ -69,6 +70,7 @@ function readMapPanel(v: unknown): MapPanelSettings {
   return {
     open: typeof o['open'] === 'boolean' ? o['open'] : true,
     height: typeof height === 'number' && Number.isFinite(height) && height >= limit.min && height <= limit.max ? height : limit.default,
+    rotation: typeof o['rotation'] === 'number' ? normalizeMapRotation(o['rotation']) : 0,
   };
 }
 
