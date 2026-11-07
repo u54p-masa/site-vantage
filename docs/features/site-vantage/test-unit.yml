@@ -45,7 +45,7 @@ meta:
     # 永続化: npx vitest run test/main/instance-store test/main/settings-store test/main/token-store test/main/json-file
     # 守り: npx vitest run test/main/ipc test/main/preload test/main/window test/main/app-protocol test/main/network-guard test/main/test-hooks test/shared
     # 描画の判定: npx vitest run test/renderer/view
-    # クロップ: npx vitest run test/shared/crop test/shared/bridge-api test/main/settings-store test/main/instance-store test/main/ipc test/renderer/view/crop-box test/renderer/view/map-crop test/renderer/view/crop-controller test/renderer/view/crop-rotate test/renderer/view/crop-handle-hover test/renderer/view/crop-layer test/renderer/app/crop-gizmo-sources test/renderer/view/cloud-navigator test/renderer/view/cloud-camera test/renderer/view/cloud-material test/renderer/view/cloud-view test/renderer/view/lod-selector test/renderer/view/site-view-controller test/renderer/services/crop.service test/renderer/services/settings.service test/renderer/app/app-sources test/shared/test-probe
+    # クロップ: npx vitest run test/shared/crop test/shared/bridge-api test/main/settings-store test/main/instance-store test/main/ipc test/renderer/view/crop-box test/renderer/view/map-crop test/renderer/view/crop-controller test/renderer/view/crop-rotate test/renderer/view/crop-handle-hover test/renderer/view/crop-layer test/renderer/app/crop-gizmo-sources test/renderer/view/crop-mode test/shared/crop-mode test/renderer/services/crop-modes.service test/renderer/view/cloud-view-depth test/renderer/app/crop-modes-sources test/renderer/view/cloud-navigator test/renderer/view/cloud-camera test/renderer/view/cloud-material test/renderer/view/cloud-view test/renderer/view/lod-selector test/renderer/view/site-view-controller test/renderer/services/crop.service test/renderer/services/settings.service test/renderer/app/app-sources test/shared/test-probe
     # サービス: npx vitest run test/renderer/services test/renderer/app
     # 配布物: npx vitest run test/scripts
     # ドールハウス: npx vitest run test/renderer/view/node-decode test/renderer/view/dollhouse-cull test/renderer/view/point-size test/renderer/view/orbit-camera test/renderer/view/ceiling test/renderer/view/cloud-gesture test/renderer/view/cloud-navigator test/renderer/view/lod-selector test/renderer/view/cloud-view test/renderer/view/cloud-material test/renderer/view/site-view-controller test/renderer/services/dollhouse.service test/renderer/services/settings.service test/shared test/main/site-model test/main/site-session test/main/ipc test/main/preload test/main/settings-store
@@ -201,7 +201,8 @@ meta:
     - test-unit/cache-delete.yml        # キャッシュのインスタンス単位・サイト単位の削除: 口の検証とキーの読み・DiskCache と CacheService の削除・Backend・renderer の純関数とサービス・部品の原文と辞書(帯は UT-4500〜UT-4599)
     - test-unit/poi-jump.yml            # POI のダブルクリックで見えるパノラマへ移る: 遮りの判定と選ぶ純関数・移る段取り・受け口の原文と辞書(帯は UT-4900〜UT-4949)
     - test-unit/crop-orient.yml         # クロップ中の視点と向きのボタン: cloud-preset.ts の純関数・オービットの仰角の上限・filterInCrop・flyTo・SiteViewController の配線・ボタンの原文と辞書(帯は UT-5700〜UT-5749)
-    - test-unit/crop-gizmo.yml          # クロップの箱の隠れた辺の点線・頂点の回転と垂直変形の取っ手・ギズモの表示: crop-box.ts の足し分・crop-handle-hover.ts・CropController・CropLayer・設定 cropGizmo・断面の区画の原文と辞書(帯は UT-7400〜UT-7449)
+    - test-unit/crop-gizmo.yml          # クロップの箱の隠れた辺の点線・頂点の回転と垂直変形の取っ手・ギズモの表示: crop-box.ts の足し分・crop-handle-hover.ts・CropController・CropLayer・設定 cropGizmo・スイッチの原文と辞書(2026-11-07 に断面の区画からクロップの設定のポップオーバーへ移した)(帯は UT-7400〜UT-7449)
+    - test-unit/crop-modes.yml          # クロップのモード(矩形 / フロア / 奥行き)と帯のクロップの塊・設定のポップオーバー・断面の区画の廃止: shared/crop-mode.ts・view/crop-mode.ts・CropService の足し分・奥行きの材質と CloudView・ポップオーバーと帯の原文と辞書(帯は UT-7500〜UT-7599)
     - test-unit/map-fast.yml            # 2D フロアマップの速い表示: 口の検証・目次とエントリの範囲の読み・ViewerService の tiledMaps と tiledMap・FloorMapService の読み込みとタイル(帯は UT-4700〜UT-4749)
     - test-unit/pano-fast.yml           # パノラマの速い移動と、写真と地図のタイルのキャッシュ: 目次と段の純関数・ViewerService の段の取り寄せと奥行き・範囲の記録のキーと CacheService.viewerDisk・地図とグリッドマップのディスクキャッシュ・先読みの純関数と棚・PanoViewService の段の順と先読み(帯は UT-5500〜UT-5599)
     - test-unit/map-poi.yml             # 2D フロアマップの POI: 階の絞り込み・置き方と間引き・当たりの純関数・PoiService の shownPois と iconImage(帯は UT-5300〜UT-5349)
@@ -212,7 +213,7 @@ meta:
     - test-unit/center-layout.yml       # 中央パネルの分割レイアウトとペインの選択: レイアウトの純関数・設定の保存・試験の設定の種・立面のカメラの純関数・複数のカメラの LOD・エッジの強調の大きさ・部品の原文と辞書(帯は UT-6500〜UT-6549)
     - test-unit/top-bar.yml             # トップバーの利用者名とユーザーメニュー: 利用者の情報の読みと検証・表示名の純関数・テーマの set・トップバーの原文と辞書・起動直後のロゴの原文(帯は UT-6600〜UT-6649)
     - test-unit/view-lock.yml           # ビューの固定: 固定の量の純関数・ナビゲータの入力の制限・SiteViewController の入る・解く・中心を追う・守り・帯の原文と辞書・試験の口(帯は UT-6700〜UT-6749)
-    - test-unit/model-collision.yml     # 3D モデルと点群の干渉チェック: 判定の箱と点の判定の純関数・実行・状態と契機・層の干渉した点と隠し・区画の原文と辞書(帯は UT-6800〜UT-6849)
+    - test-unit/model-collision.yml     # 3D モデルと点群の干渉チェック: 判定の箱と点の判定の純関数・高精度の判定・クラスター・実行・状態と契機・層の干渉した点と隠しと強調・区画の原文と辞書(帯は UT-6800〜UT-6849)
     - test-unit/hide-volume.yml         # スペースクリア: 保存の形と検証・形の表と判定の純関数・材質と CloudView・HideVolumeService・2D フロアマップの純関数・ピックの条件・小区画と配線の原文と辞書・3D 表示の枠線の層(hide-volume-layer.ts)と試験の口(帯は UT-6850〜UT-6899)
     - test-unit/project-explorer.yml    # プロジェクトエクスプローラー: 文書の検証とツリーの純関数・main の保存と口・ProjectService と配線・各機能の created・区画の原文と辞書(帯は UT-6900〜UT-6949)
     - test-unit/model3d-floating.yml    # 3D モデルの操作パネルの切り離し: 窓の位置の純関数・設定の panels.model3d・宿と窓の原文と辞書(帯は UT-6950〜UT-6999)

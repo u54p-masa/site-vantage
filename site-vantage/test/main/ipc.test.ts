@@ -621,9 +621,10 @@ describe('UT-1054 settings:update の dollhouse は形・範囲と登録済み�
     for (const dollhouse of bad) expect(await call(CHANNELS.settingsUpdate, { dollhouse }), JSON.stringify(dollhouse)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
     expect(readFileSync(path, 'utf8')).toBe(before);
     expect(m.settings.settings.dollhouses).toEqual([]);
+    // 前の版の ceiling は形だけ確かめて捨てる(階の切り取りは 2026-11-07 に廃止)。
     const r = (await call(CHANNELS.settingsUpdate, { dollhouse: { instanceId: a.id, siteId: 1, state: { mode: 'dollhouse', ceiling: 5 } } })) as { ok: true; value: { settings: { dollhouses: unknown[] }; saved: boolean } };
     expect(r).toMatchObject({ ok: true, value: { saved: true } });
-    expect(r.value.settings.dollhouses.at(-1)).toEqual({ instanceId: a.id, siteId: 1, state: { mode: 'dollhouse', ceiling: 5 } });
+    expect(r.value.settings.dollhouses.at(-1)).toEqual({ instanceId: a.id, siteId: 1, state: { mode: 'dollhouse' } });
   });
 });
 

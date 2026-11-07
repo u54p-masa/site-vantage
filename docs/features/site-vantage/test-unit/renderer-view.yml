@@ -403,7 +403,8 @@ cases:
     spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
     implemented: true
     input: "材質を作って頂点シェーダの文字列を読む"
-    expected: "modelViewMatrix × (position, 1) を求めてから projectionMatrix を掛ける形で、modelMatrix と viewMatrix を別に掛けない。uniform は点の大きさ(固定・減衰)とクロップ・階の切り取り・ドールハウスだけで、プレビュー・強調の uniform が無い。点の大きさの uniform を設定で変えられる"
+    expected: "modelViewMatrix × (position, 1) を求めてから projectionMatrix を掛ける形で、modelMatrix と viewMatrix を別に掛けない。uniform は点の大きさ(固定・減衰)とクロップ・クロップの奥行き(uDepth・uDepthRange・uDepthPlane)・ドールハウスと点群の表示の設定とスペースクリアだけで、プレビュー・強調の uniform が無い。点の大きさの uniform を設定で変えられる"
+    note: "2026-11-07: 階の切り取りの廃止(詳細設計 §10.15)に合わせて改めた(天井の uCeiling・uCeilingPlane を奥行きの uniform に替えた)"
 
   - id: UT-253
     type: blackbox

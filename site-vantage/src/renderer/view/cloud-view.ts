@@ -7,8 +7,8 @@ import { BufferAttribute, BufferGeometry, Group, Points, type Matrix4, type Orth
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { nodeBox, type Box3, type Vec3 } from '../../shared/node-box.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
-import { nodeCeilingPlane } from './ceiling.ts';
-import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, setCeilingPlane, setCropMatrix, setHideMatrix, setMaterialDatasetColor, setMaterialTranslucent, type SharedCloudUniforms } from './cloud-material.ts';
+import { depthNodePlane, type DepthSlab } from './crop-mode.ts';
+import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, setCropMatrix, setDepthPlane, setHideMatrix, setMaterialDatasetColor, setMaterialTranslucent, type SharedCloudUniforms } from './cloud-material.ts';
 import { HIDE_MAX_VOLUMES, hideNodeMatrix, hideOrigin, packHideTable, type HideShape } from './hide-volume.ts';
 import { isPointHiddenFixed } from './pick-hidden.ts';
 import { datasetColorOf, datasetColorRgb, type PointColorMode } from '../../shared/cloud-display.ts';
@@ -144,8 +144,8 @@ export class CloudView {
   /** uCrop・uCropMatrix に今当てている箱(pushCrop の間はその箱、それ以外は #crop)と、pushCrop の前の箱の積み(詳細設計 §58.15)。 */
   #cropApplied: CropBox | null = null;
   readonly #cropStack: (CropBox | null)[] = [];
-  /** 天井の高さ(除いていなければ null。ドールハウスの間だけ値を持つ)。 */
-  #ceiling: number | null = null;
+  /** クロップの奥行きのスラブ(奥行きのモードでクロップ中でなければ null。詳細設計 §10.15.4)。 */
+  #depth: DepthSlab | null = null;
   /** スペースクリアの立体と形の表の原点(詳細設計 §62.6)。 */
   #hideShapes: readonly HideShape[] = [];
   #hideOrigin: Vec3 = [0, 0, 0];
@@ -352,16 +352,17 @@ export class CloudView {
     return this.#crop;
   }
 
-  /** 天井の高さを替える(null で切る): 共有の uCeiling と全ノードの係数を書き直す。選び直しは呼び手が行う。 */
-  setCeiling(height: number | null): void {
-    this.#ceiling = height;
-    this.#uniforms.uCeiling.value = height !== null;
-    if (height === null) return;
-    for (const n of this.#cache.values()) this.#writeCeilingPlane(n.key, n.value);
+  /** 奥行きのスラブを替える(null で切る): 共有の uDepth・uDepthRange と全ノードの係数を書き直す。選び直さない(LOD は奥行きで絞らない。詳細設計 §10.15.4)。 */
+  setDepth(slab: DepthSlab | null): void {
+    this.#depth = slab;
+    this.#uniforms.uDepth.value = slab !== null;
+    if (slab === null) return;
+    this.#uniforms.uDepthRange.value.set(slab.near, slab.far);
+    for (const n of this.#cache.values()) this.#writeDepthPlane(n.key, n.value);
   }
 
-  get ceiling(): number | null {
-    return this.#ceiling;
+  get depth(): DepthSlab | null {
+    return this.#depth;
   }
 
   /** スペースクリアの立体を替える: 形の表と個数を書き、原点が変わったら載っているノードの行列を書き直す(選び直さない。詳細設計 §62.6)。 */
@@ -395,14 +396,14 @@ export class CloudView {
     setHideMatrix(points.material as ShaderMaterial, hideNodeMatrix(this.#hideOrigin, tree.source.matrix, nodeBox(tree.rootBox, name).min));
   }
 
-  /** ノードの P を書く(天井を除いている間だけ)。 */
-  #writeCeilingPlane(k: string, points: Points): void {
-    const height = this.#ceiling;
-    if (height === null) return;
+  /** ノードの奥行きの P を書く(奥行きで切っている間だけ)。 */
+  #writeDepthPlane(k: string, points: Points): void {
+    const slab = this.#depth;
+    if (slab === null) return;
     const tree = this.#trees.get(datasetOf(k));
     if (tree === undefined) return;
     const name = k.slice(k.indexOf('/') + 1);
-    setCeilingPlane(points.material as ShaderMaterial, nodeCeilingPlane(tree.source.matrix, nodeBox(tree.rootBox, name).min, height));
+    setDepthPlane(points.material as ShaderMaterial, depthNodePlane(slab, tree.source.matrix, nodeBox(tree.rootBox, name).min));
   }
 
   /** ノードの K を書く(クロップ中だけ。今当てている箱で書く)。 */
@@ -627,7 +628,7 @@ export class CloudView {
   updateViews(views: readonly LodCamera[]): void {
     const trees = [...this.#trees.values()].filter((t) => !this.#hidden.has(t.dataset));
     this.#viewBudget = views.reduce((m, v) => Math.max(m, v.budget ?? 0), 0);
-    this.#selection = this.#selector.select(views, trees, this.#budget, this.#cropOriented, this.#ceiling, this.#rangeFar === null ? this.#limits : { ...this.#limits, maxDistance: this.#rangeFar });
+    this.#selection = this.#selector.select(views, trees, this.#budget, this.#cropOriented, this.#rangeFar === null ? this.#limits : { ...this.#limits, maxDistance: this.#rangeFar });
     const selectedKeys = new Set(this.#selection.selected.map((s) => key(s.dataset, s.name)));
     this.#selectedKeys = selectedKeys;
     const proxyKeys = new Set(this.#selection.proxies.map((p) => key(p.dataset, p.name)));
@@ -838,7 +839,7 @@ export class CloudView {
     points.name = k;
     points.visible = false;
     this.#writeCropMatrix(k, points);
-    this.#writeCeilingPlane(k, points);
+    this.#writeDepthPlane(k, points);
     this.#writeHideMatrix(k, points);
     group.add(points);
     this.#cache.add(k, data.points, points, this.#time);

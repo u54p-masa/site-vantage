@@ -25,7 +25,7 @@ import {
 import type { BufferAttribute, InterleavedBufferAttribute, Material, Object3D, Scene, Texture } from 'three';
 import type { Box3 as SiteBox } from '../../../shared/node-box.ts';
 import type { ViewEngine } from '../view-engine.ts';
-import { COLLISION_SPHERE_RADIUS_DEFAULT, createCollisionPoints } from './collision-points.ts';
+import { COLLISION_SPHERE_RADIUS_DEFAULT, createCollisionHighlight, createCollisionPoints } from './collision-points.ts';
 import { createCollisionPreview } from './collision-preview.ts';
 import type { CollisionPreview } from '../../model-collision/collision-judge.ts';
 import { type PhysicsTint, createPhysicsContacts, createTintMesh } from './physics-marks.ts';
@@ -430,6 +430,8 @@ export class Model3dLayer {
   #flashOff = false;
   /** マージンプレビューの組。 */
   #collisionPreview: Group | null = null;
+  /** 重ねたクラスターの強調の組(詳細設計 §61.13)。 */
+  #collisionHighlight: Points | null = null;
   /** 簡易物理の接触点の組(詳細設計 §65.13)。 */
   #physicsContacts: Points | null = null;
 
@@ -664,6 +666,25 @@ export class Model3dLayer {
       if (this.#collisionPreview !== null) this.root.add(this.#collisionPreview);
     }
     this.#engine.requestRender();
+  }
+
+  /** 重ねたクラスターの点を黄色で手前に描く(null か長さ 0 で外す。点滅しない。詳細設計 §61.13)。 */
+  setCollisionHighlight(origin: readonly [number, number, number] | null, positions: Float32Array | null, radius: number): void {
+    if (this.#collisionHighlight !== null) {
+      this.#collisionHighlight.removeFromParent();
+      disposeThreeResources(this.#collisionHighlight);
+      this.#collisionHighlight = null;
+    }
+    if (origin !== null && positions !== null && positions.length >= 3 && radius > 0 && Number.isFinite(radius)) {
+      this.#collisionHighlight = createCollisionHighlight(origin, positions, radius);
+      this.root.add(this.#collisionHighlight);
+    }
+    this.#engine.requestRender();
+  }
+
+  /** 置いている強調の点の数(無ければ 0)。 */
+  collisionHighlightCount(): number {
+    return this.#collisionHighlight?.geometry.getAttribute('position').count ?? 0;
   }
 
   /** マージンプレビューを置いているか。 */
@@ -912,6 +933,7 @@ export class Model3dLayer {
     for (const id of [...this.#entries.keys()]) this.#detach(id);
     this.setCollisionPoints(null, null);
     this.setCollisionPreview(null);
+    this.setCollisionHighlight(null, null, 0);
     this.setPhysicsContacts(null, null);
     disposeThreeResources(this.overlay);
     this.root.removeFromParent();

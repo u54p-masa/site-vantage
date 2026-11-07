@@ -1,11 +1,13 @@
 // プライマリ以外の 3D 表示のペインの上部の帯(詳細設計 §58.16、機能設計 §58.14)。プライマリの帯(viewport.ts の .tools)と同じアイコン・同じ並び・同じ無効の条件・同じ見た目。
 // **プライマリの帯とこの帯は、どちらかを直すときは両方を同時に直す**(片方だけ直さない。原文の試験 UT-6537 が並びをそろえて見る)。
 // 状態は入力で受け、操作は出力で返す(ペインの部品が PaneView と設定へ写す)。testid はプライマリと同じ名前の前に prefix(pane-<位置>-)を付ける。右端に閉じるボタンを置く。
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import type { PaneCrop, PaneSource, PaneViewLock } from '../../shared/bridge-api.ts';
 import type { PaneDisplay, PaneDisplayPatch } from '../../shared/pane-display.ts';
 import { DisplayPopover } from './display-popover.ts';
 import { PanoAdjustPopover } from './pano-adjust-popover.ts';
+import { CropPopover } from './crop-popover.ts';
+import type { PaneSlot } from '../../shared/center-layout.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
 import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
 import { I18nService } from '../services/i18n.service.ts';
@@ -24,8 +26,10 @@ export interface ViewToolbarState {
   readonly orbit: boolean;
   readonly orbitDisabled: boolean;
   readonly projection: CloudProjection;
-  /** そのペインのクロップの当て方(選んでいる 1 つを押した見た目にする)。 */
+  /** そのペインのクロップの当て方(off 以外で帯のクロップの主ボタンを押した見た目にする)。 */
   readonly crop: PaneCrop;
+  /** プライマリがクロップ中か(主ボタンで入れるときの当て方を決める。機能設計 §9.14.6)。 */
+  readonly primaryCrop: boolean;
   /** そのペインの表示設定(帯の点群の副ボタン ▾ のパネルに出す。ロケーションマーカーの遮蔽は帯のアイコンボタン)。 */
   readonly display: PaneDisplay;
   readonly viewLock: PaneViewLock;
@@ -35,8 +39,11 @@ export interface ViewToolbarState {
   readonly closable: boolean;
 }
 
-/** 帯のボタンで選べるクロップの当て方(off を除く)。 */
-type CropOn = Exclude<PaneCrop, 'off'>;
+/** 帯のクロップの主ボタンを押した後の当て方(切っていれば入れ、入っていれば切る。入れるときはプライマリがクロップ中なら linked、でなければ own)。 */
+export function paneCropToggled(crop: PaneCrop, primaryCrop: boolean): PaneCrop {
+  if (crop !== 'off') return 'off';
+  return primaryCrop ? 'linked' : 'own';
+}
 
 export type ViewToolbarAction =
   | { readonly kind: 'source'; readonly source: PaneSource }
@@ -55,7 +62,7 @@ export type ViewToolbarAction =
 @Component({
   selector: 'sv-view-toolbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ViewOpsMenu, DisplayPopover, PanoAdjustPopover],
+  imports: [ViewOpsMenu, DisplayPopover, PanoAdjustPopover, CropPopover],
   template: `
     <div class="tools">
       <div class="lead">
@@ -101,7 +108,17 @@ export type ViewToolbarAction =
         }
         </div>
       </div>
-      <!-- 視点の操作(プライマリと同じボタンとパネル。機能設計 §58.15)。クロップはプライマリの入切の代わりに当て方の 2 つ(独立・連動。§58.14)。 -->
+      <!-- クロップの入切と設定の副ボタン(プライマリと同じ塊。機能設計 §9.14.1・§9.14.6)。主ボタンはこのペインのクロップの入切で、▾ のパネルで当て方(自分の箱・プライマリと同じ箱)を選ぶ。 -->
+      @if (s().source === 'cloud') {
+        <div class="split crop" role="group" [attr.aria-label]="i18n.t('settings.crop')">
+          <button type="button" class="btn icon-toggle" [attr.data-testid]="id('view-crop')" [class.on]="s().crop !== 'off'" [attr.aria-pressed]="s().crop !== 'off'" [disabled]="!s().ready" [title]="i18n.t('settings.cropTitle')" [attr.aria-label]="i18n.t('settings.crop')" (click)="toggleCrop()"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 1.5v10h10" /><path d="M1.5 4.5h10v10" /></svg></button>
+          <button type="button" class="btn caret" [attr.data-testid]="id('view-crop-settings')" data-crop-toggle aria-haspopup="dialog" [class.on]="s().crop !== 'off'" [class.open]="cropOpen() && s().crop !== 'off'" [attr.aria-expanded]="cropOpen() && s().crop !== 'off'" [disabled]="s().crop === 'off'" [title]="i18n.t('cropMode.panelTitle')" [attr.aria-label]="i18n.t('cropMode.panelTitle')" (click)="cropOpen.set(!cropOpen())"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5 2.5-2.5" /></svg></button>
+          @if (cropOpen() && s().crop !== 'off') {
+            <sv-crop-popover [prefix]="prefix()" [slot]="paneSlot()" [paneCrop]="s().crop" (apply)="emit({ kind: 'crop', crop: $event })" (closed)="cropOpen.set(false)" />
+          }
+        </div>
+      }
+      <!-- 視点の操作(プライマリと同じボタンとパネル。機能設計 §58.15)。 -->
       @if (s().source === 'cloud') {
         <sv-view-ops-menu [prefix]="prefix()" [lock]="s().viewLock" [groups]="viewOps()" (chosen)="viewOp($event)" />
       }
@@ -138,6 +155,7 @@ export type ViewToolbarAction =
     .kind .split:last-child .icon-toggle { border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .split { position: relative; display: flex; }
     .split .caret { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+    .crop .icon-toggle { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .cloud-tools .btn:not(:first-child) { margin-left: -1px; }
     .cloud-tools .btn:not(:first-child):not(:last-child) { border-radius: 0; }
     .icon-toggle, .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
@@ -156,8 +174,8 @@ export type ViewToolbarAction =
   `,
 })
 export class ViewToolbar {
-  /** パネルに置くクロップの当て方(off は置かず、押している方をもう一度押して off にする)。 */
-  protected readonly cropModes: readonly CropOn[] = ['own', 'linked'];
+  /** クロップの設定のパネルの開閉(機能設計 §9.14.1)。 */
+  protected readonly cropOpen = signal(false);
   protected readonly displayOpen = signal(false);
   /** 画質調整のパネルの開閉(機能設計 §68.2)。 */
   protected readonly panoAdjustOpen = signal(false);
@@ -185,7 +203,6 @@ export class ViewToolbar {
         items: [
           { id: 'view-orbit', label: 'view.orbit', title: 'view.orbit', icon: 'orbit', on: s.orbit, disabled: !s.ready || lock !== 'none' || s.orbitDisabled },
           { id: 'view-projection', label: 'view.ops.ortho', title: 'view.projectionTitle', icon: 'projection', on: s.projection === 'ortho', disabled: !s.ready },
-          ...this.cropModes.map((c) => ({ id: 'view-crop-' + c, label: 'view.ops.crop.' + c, title: 'layout.crop.' + c, icon: c === 'own' ? ('crop-own' as const) : ('crop-linked' as const), on: s.crop === c, disabled: !s.ready })),
         ],
       },
       orientOps(ORIENT_BUTTONS, !s.ready || lock !== 'none'),
@@ -194,6 +211,13 @@ export class ViewToolbar {
   });
   /** 表示設定のパネルのドールハウス表示の行(このペインの view.dollhouse。固定の間は押せない)。 */
   protected readonly dollhouseRow = computed(() => ({ on: this.s().dollhouse, disabled: !this.s().ready || this.s().viewLock !== 'none' }));
+
+  constructor() {
+    // このペインのクロップを切ったら設定のパネルも閉じる(詳細設計 §10.15.5)。
+    effect(() => {
+      if (this.s().crop === 'off') untracked(() => this.cropOpen.set(false));
+    });
+  }
 
   protected id(name: string): string {
     return this.prefix() + name;
@@ -206,10 +230,16 @@ export class ViewToolbar {
     else if (op.kind === 'lock') this.emit({ kind: 'lock', lock: op.lock });
     else if (id === 'view-orbit') this.emit({ kind: 'orbit' });
     else if (id === 'view-projection') this.emit({ kind: 'projection' });
-    else {
-      const c = this.cropModes.find((m) => id === 'view-crop-' + m);
-      if (c !== undefined) this.emit({ kind: 'crop', crop: this.s().crop === c ? 'off' : c });
-    }
+  }
+
+  /** ポップオーバーへ渡すペインの位置。 */
+  protected paneSlot(): PaneSlot {
+    return this.slot() as PaneSlot;
+  }
+
+  /** 帯のクロップの主ボタン: 切っていれば入れ(プライマリがクロップ中なら linked、でなければ own)、入っていれば切る(機能設計 §9.14.6)。 */
+  protected toggleCrop(): void {
+    this.emit({ kind: 'crop', crop: paneCropToggled(this.s().crop, this.s().primaryCrop) });
   }
 
   /** 表示設定のパネルのドールハウス表示の行(今と違うときだけ入切の操作を出す)。 */

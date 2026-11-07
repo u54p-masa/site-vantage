@@ -163,16 +163,17 @@ cases:
 
   - id: UT-7440
     type: whitebox
-    title: "断面の区画に「ギズモを表示」のスイッチを箱の編集とリセットの間に置いて設定 cropGizmo を読み書きし、Viewport の effect が setGizmo へ渡し、辞書に文言がある"
+    title: "クロップの設定のポップオーバーの矩形に「座標軸の編集ギズモ表示」のスイッチをクロップ領域表示とリセットの間に置いて設定 cropGizmo を読み書きし、クロップ領域表示が ON のときだけ操作でき、Viewport の effect が setGizmo へ渡し、辞書に文言がある"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/app/clip-panel.ts, src/renderer/app/viewport.ts, src/renderer/i18n/ja.json, src/renderer/i18n/en.json"
-    design_ref: "detailed-design.md §10.14.4"
+    target: "src/renderer/app/crop-popover.ts, src/renderer/app/viewport.ts, src/renderer/i18n/ja.json, src/renderer/i18n/en.json"
+    design_ref: "detailed-design.md §10.14.4、detailed-design.md §10.15.5"
     spec_file: site-vantage/test/renderer/app/crop-gizmo-sources.test.ts
     implemented: true
-    input: "clip-panel.ts・viewport.ts の原文と ja / en の辞書"
-    expected: "crop-gizmo-toggle の input が crop-edit の後・crop-reset の前にあり、type=\"checkbox\"・[checked]=\"settings.settings().cropGizmo\"・title と aria-label が settings.cropGizmoTitle・[disabled] が無い。名前は settings.cropGizmo、変更で settings.patch({ cropGizmo })。viewport に const gizmo = this.#settings.settings().cropGizmo; と c?.crop.setGizmo(gizmo)。settings.cropGizmo・cropGizmoTitle が ja / en の双方にあり、ja の cropGizmo は「ギズモを表示」"
+    input: "crop-popover.ts・viewport.ts の原文と ja / en の辞書"
+    expected: "crop-gizmo-toggle の input が crop-edit の後・crop-reset の前にあり、type=\"checkbox\"・[checked]=\"settings.settings().cropGizmo\"・title と aria-label が cropMode.gizmoTitle・[disabled] と [attr.aria-disabled] が !crop.edit()。名前は cropMode.gizmo、変更で settings.patch({ cropGizmo })。viewport に const gizmo = this.#settings.settings().cropGizmo; と c?.crop.setGizmo(gizmo)。cropMode.gizmo・gizmoTitle が ja / en の双方にあり、ja の gizmo は「座標軸の編集ギズモ表示」で gizmoTitle は XYZ の丸を含み、settings.cropGizmo・cropGizmoTitle は無い"
+    note: "2026-11-07: 右パネルの断面の区画を廃止し、クロップの入切を帯の独立したボタン、設定を ▾ のポップオーバーへ移した(詳細設計 §10.15.5)"
 
   - id: UT-7405
     type: blackbox

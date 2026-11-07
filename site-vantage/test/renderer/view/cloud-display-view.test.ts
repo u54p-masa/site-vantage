@@ -32,14 +32,14 @@ describe('LodSelector の段と最小ノードサイズ', () => {
     const nodes = new Map(['r', 'r0', 'r00', 'r000'].map((n) => [n, { points: 1, proxy: false }]));
     const tree: LodTree = { dataset: 0, matrix: new PerspectiveCamera().matrix.identity(), rootBox: { min: [-10, -10, -10], max: [10, 10, 10] }, nodes };
     const sel = new LodSelector();
-    const names = (limits: { maxDepth: number; minNodePixels: number }): string[] => sel.select(lodView(), [tree], 1e9, null, null, limits).selected.map((s) => s.name);
+    const names = (limits: { maxDepth: number; minNodePixels: number }): string[] => sel.select(lodView(), [tree], 1e9, null, limits).selected.map((s) => s.name);
     expect(names({ maxDepth: 1, minNodePixels: 0 })).toEqual(['r', 'r0']);
     expect(names({ maxDepth: 12, minNodePixels: 0 })).toEqual(['r', 'r0', 'r00', 'r000']);
     expect(names({ maxDepth: 12, minNodePixels: 100_000 })).toEqual(['r']);
     expect(LOD_LIMITS_DEFAULT).toEqual({ maxDepth: 8, minNodePixels: 50 });
     // 範囲: 外接球の最も近い所が maxDistance より遠いノードは選ばない。
-    expect(sel.select(lodView(), [tree], 1e9, null, null, { maxDepth: 12, minNodePixels: 0, maxDistance: 10 }).selected).toEqual([]);
-    expect(sel.select(lodView(), [tree], 1e9, null, null, { maxDepth: 0, minNodePixels: 0, maxDistance: 100 }).selected.map((s) => s.name)).toEqual(['r']);
+    expect(sel.select(lodView(), [tree], 1e9, null, { maxDepth: 12, minNodePixels: 0, maxDistance: 10 }).selected).toEqual([]);
+    expect(sel.select(lodView(), [tree], 1e9, null, { maxDepth: 0, minNodePixels: 0, maxDistance: 100 }).selected.map((s) => s.name)).toEqual(['r']);
   });
 });
 
@@ -136,11 +136,11 @@ describe('CloudView の点の色と不透明度', () => {
     h.view.setLodLimits({ maxDepth: 3, minNodePixels: 10 });
     h.view.setRangeFar(40);
     h.update();
-    expect(h.select.mock.calls.at(-1)!.at(5)).toEqual({ maxDepth: 3, minNodePixels: 10, maxDistance: 40 });
+    expect(h.select.mock.calls.at(-1)!.at(4)).toEqual({ maxDepth: 3, minNodePixels: 10, maxDistance: 40 });
     expect(h.view.sharedUniforms.uRangeFar.value).toBe(40);
     h.view.setRangeFar(null);
     h.update();
-    expect(h.select.mock.calls.at(-1)!.at(5)).toEqual({ maxDepth: 3, minNodePixels: 10 });
+    expect(h.select.mock.calls.at(-1)!.at(4)).toEqual({ maxDepth: 3, minNodePixels: 10 });
     expect(h.view.maxSelectedDepth).toBe(0);
   });
 });

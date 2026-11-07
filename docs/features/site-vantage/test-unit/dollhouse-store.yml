@@ -14,8 +14,9 @@ cases:
     design_ref: "detailed-design.md §12.7.1、functional-design.md §11.8"
     spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
     implemented: true
-    input: "偽の橋で写しの dollhouses に (A, 1, {mode: dollhouse, camera: orbit, cut: true, ceiling: 5}) を置き、a. A のサイト 1 を開く b. サイト 2 へ切り替える c. サイト 2 のまま写しの dollhouses だけを変える d. サイトを閉じる"
-    expected: "a. mode dollhouse・camera orbit・cut 真・ceiling 5、camera の変化は利用者の切り替えでない b. mode normal・camera firstPerson・cut 偽・ceiling 無し c. 状態を変えない d. mode normal・floors null"
+    input: "偽の橋で写しの dollhouses に (A, 1, {mode: dollhouse, camera: orbit}) を置き、a. A のサイト 1 を開く b. サイト 2 へ切り替える c. サイト 2 のまま写しの dollhouses だけを変える d. サイトを閉じる"
+    expected: "a. mode dollhouse・camera orbit、camera の変化は利用者の切り替えでない b. mode normal・camera firstPerson c. 状態を変えない d. mode normal・floors null"
+    note: "2026-11-07: 階の切り取りの廃止(詳細設計 §10.15)に合わせて改めた(cut・ceiling を除いた)"
 
   - id: UT-1034
     type: blackbox
@@ -34,18 +35,18 @@ cases:
     type: blackbox
     title: "未決の高さは階が届くと既定になり、切らないは既定に変わらない"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-07: 階の切り取りをクロップのフロアのモードへ置き換えて廃止した(詳細設計 §10.15)
     priority: high
     target: "src/renderer/services/dollhouse.service.ts の effectiveCeiling"
     design_ref: "detailed-design.md §12.2.2、§12.7.1、functional-design.md §11.5"
     spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
-    implemented: true
+    implemented: false
     input: "階の最も高い高さが 9.5 の応答で、状態を a. 切り・ceiling 無し b. cut・ceiling 無し c. cut・ceiling null d. cut・ceiling 4 e. ドールハウス・切り・ceiling 4 にし、それぞれ応答の前後で読む"
     expected: "a. 前後とも null b. 前 null・後 9.5 で、settings:update を呼ばない c. 前後とも null d. 前後とも 4 e. 前後とも null(ドールハウスは切り取る高さに関わらない)"
 
   - id: UT-1036
     type: blackbox
-    title: "表示の切り替え・オービットと階の切り取りの入切・階の選択・スライダーを離した時だけ保存する"
+    title: "表示の切り替えとオービットの入切の時だけ保存し、階の切り取りの項目を書かない"
     origin: agent
     status: active
     priority: high
@@ -53,8 +54,9 @@ cases:
     design_ref: "detailed-design.md §12.3.2、§12.7.1、functional-design.md §11.8"
     spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
     implemented: true
-    input: "ceiling 無しのサイトで a. ドールハウスへ切り替える b. 階の切り取りを入れ、階 (floor 3, top null) を選ぶ c. 切らないを選ぶ d. スライダーを 3 回動かしてから離す e. オービットを入れる"
-    expected: "a. settings:update の dollhouse が {instanceId, siteId, state: {mode: dollhouse}} で state に camera・cut・ceiling のキーが無い b. 入れた時に {mode: dollhouse, cut: true}、選んだ時に ceiling 5.5 で保存 c. ceiling null で保存 d. 動かす間は ceiling だけが変わって保存しない。離した時に 1 回保存する e. camera orbit を足して保存し、camera の変化は利用者の切り替え"
+    input: "ceiling 無しのサイトで a. ドールハウスへ切り替える e. オービットを入れる"
+    expected: "a. settings:update の dollhouse が {instanceId, siteId, state: {mode: dollhouse}} で state に camera・cut・ceiling のキーが無い e. camera orbit を足して保存し({mode: dollhouse, camera: orbit})、camera の変化は利用者の切り替え"
+    note: "2026-11-07: 階の切り取りの廃止(詳細設計 §10.15)に合わせて改めた(b〜d の階の切り取りの入切・階・スライダーは廃止)"
 
   - id: UT-1037
     type: blackbox
@@ -72,7 +74,7 @@ cases:
   # ---- 保存の形(shared/dollhouse.ts・shared/site-rows.ts) ----
   - id: UT-1038
     type: blackbox
-    title: "表示の状態は mode と任意の camera・cut・ceiling で、未決と切らないを区別する"
+    title: "表示の状態は mode と任意の camera で、前の版の cut・ceiling は形だけ確かめて捨てる"
     origin: agent
     status: active
     priority: high
@@ -80,8 +82,9 @@ cases:
     design_ref: "detailed-design.md §12.2.2"
     spec_file: site-vantage/test/shared/dollhouse.test.ts
     implemented: true
-    input: "a. {mode: normal} b. {mode: dollhouse, ceiling: null} c. {mode: dollhouse, ceiling: 12.3} d. ceiling −5,000 e. mode が other・欠落 f. ceiling が 文字列 12・NaN・Infinity g. a と b を JSON で往復させてから検証する"
-    expected: "a〜d は通り、a は ceiling のキーを持たず b は null を持つ。e・f は拒む。g も a は ceiling 無し、b は null のまま"
+    input: "a. {mode: normal} b. {mode: dollhouse, ceiling: null} c. {mode: dollhouse, cut: true, ceiling: 12.3} d. {mode: dollhouse, camera: orbit, ceiling: −5,000} e. mode が other・欠落 f. ceiling が 文字列 12・NaN・Infinity g. a と cut・ceiling を持つ行を JSON で往復させてから検証する"
+    expected: "a〜d は通り、どれも cut・ceiling のキーを持たない(a・b・c は {mode}、d は {mode, camera: orbit})。e・f は拒む。g も cut・ceiling のキーを持たない"
+    note: "2026-11-07: 階の切り取りの廃止(詳細設計 §10.15)に合わせて改めた"
 
   - id: UT-1039
     type: blackbox
@@ -93,8 +96,9 @@ cases:
     design_ref: "detailed-design.md §12.2.3"
     spec_file: site-vantage/test/shared/dollhouse.test.ts
     implemented: true
-    input: "a. 行の instanceId が文字列以外、siteId が 1.5・文字列 1、state が不正 b. 行 (A, 1)・(A, 2) に (A, 1, {mode: normal}) を書く c. (A, 1, {mode: dollhouse, ceiling: 5}) の列に (A, 1, {mode: normal, ceiling: 5}) を書く"
-    expected: "a. どれも拒む b. 列が (A, 2)・(A, 1) の順で (A, 1) の state が新しい値 c. 行は消えず mode normal・ceiling 5。行の列から組を消す口を持たない"
+    input: "a. 行の instanceId が文字列以外、siteId が 1.5・文字列 1、state が不正 b. 行 (A, 1)・(A, 2) に (A, 1, {mode: normal}) を書く c. (A, 1, {mode: dollhouse, camera: orbit}) の列に (A, 1, {mode: normal, camera: orbit}) を書く"
+    expected: "a. どれも拒む b. 列が (A, 2)・(A, 1) の順で (A, 1) の state が新しい値 c. 行は消えず mode normal・camera orbit。行の列から組を消す口を持たない"
+    note: "2026-11-07: 階の切り取りの廃止(詳細設計 §10.15)に合わせて改めた"
 
   - id: UT-1040
     type: blackbox
@@ -291,11 +295,12 @@ cases:
     spec_file: site-vantage/test/main/ipc.test.ts
     implemented: true
     input: "登録済み A で dollhouse を a. {A, 1, {mode: dollhouse, ceiling: 5}} b. instanceId C c. state の mode が other d. ceiling が文字列・Infinity e. siteId 1.5 f. state が欠落"
-    expected: "a. {settings, saved: 真} で settings.dollhouses の末尾が (A, 1) b〜f. invalidArgument で設定を変えない"
+    expected: "a. {settings, saved: 真} で settings.dollhouses の末尾が (A, 1, {mode: dollhouse})(ceiling は形だけ確かめて捨てる) b〜f. invalidArgument で設定を変えない"
+    note: "2026-11-07: 階の切り取りの廃止(詳細設計 §10.15)に合わせて改めた"
 
   - id: UT-1055
     type: blackbox
-    title: "dollhouses を読み書きし、未決と切らないをファイルで保つ"
+    title: "dollhouses を読み書きし、前の版の階の切り取りの項目(cut・ceiling)は読んで捨てる"
     origin: agent
     status: active
     priority: high
@@ -303,8 +308,9 @@ cases:
     design_ref: "detailed-design.md §12.2.3、§2.1"
     spec_file: site-vantage/test/main/settings-store.test.ts
     implemented: true
-    input: "一時ディレクトリで a. (A, 1, {mode: dollhouse}) と (A, 2, {mode: dollhouse, ceiling: null}) を書いて読み直す b. dollhouses が配列でない・不正な行・未登録のインスタンスの行・重なり・501 行のファイルを読む"
-    expected: "a. 読み直した (A, 1) の state は ceiling のキーを持たず、(A, 2) は null を持つ b. UT-1042 の規則で整えた列で、他の項目と loadFailed は変わらない"
+    input: "一時ディレクトリで a. (A, 1, {mode: dollhouse}) と (A, 2, {mode: dollhouse, camera: orbit}) を書いて読み直す b. dollhouses が配列でない・不正な行・未登録のインスタンスの行・重なり・501 行・ceiling を持つ行のファイルを読む"
+    expected: "a. 読み直した (A, 1) の state は ceiling のキーを持たず、(A, 2) は camera orbit を持つ b. UT-1042 の規則で整えた列で(ceiling は捨てる)、他の項目と loadFailed は変わらない"
+    note: "2026-11-07: 階の切り取りの廃止(詳細設計 §10.15)に合わせて改めた"
 
   - id: UT-1056
     type: blackbox
@@ -370,7 +376,8 @@ cases:
     spec_file: site-vantage/test/shared/dollhouse.test.ts
     implemented: true
     input: "state が null・配列・数値、ceiling が null・欠落・数・真偽値、camera が orbit・firstPerson・他、cut が真・偽・他、patch の dollhouse が null・配列・余分な項目つき"
-    expected: "分岐 100% で、拒む値で例外にならない"
+    expected: "分岐 100% で、拒む値で例外にならない。通る値は cut・ceiling を持たない"
+    note: "2026-11-07: 階の切り取りの廃止(詳細設計 §10.15)に合わせて改めた"
 
   - id: UT-W605
     type: whitebox
@@ -395,19 +402,20 @@ cases:
     design_ref: "detailed-design.md §12.7.1"
     spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
     implemented: true
-    input: "サイトを閉じた後に届く site:model の結果、handle が null の間の組の変化、同じサイト ID で別のインスタンスへ組が変わる場合"
+    input: "サイトを閉じた後に届く site:model の結果、handle が null の間の組の変化、同じサイト ID で別のインスタンスへ組が変わる場合、サイトの無い間の setMode・setCamera、サイトの箱の有無と canToggle"
     expected: "閉じた後の結果を捨て、handle が無ければ site:model を呼ばず、インスタンスだけが変わった組でもその組の行を引き直す"
+    note: "2026-11-07: 階の切り取りの廃止(詳細設計 §10.15)に合わせて改めた"
 
   - id: UT-W607
     type: whitebox
     title: "lod-selector.ts の天井の判定と proxy の分岐"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-07: 階の切り取りをクロップのフロアのモードへ置き換えて廃止した(詳細設計 §10.15)
     priority: normal
     target: "src/renderer/view/lod-selector.ts の select"
     design_ref: "detailed-design.md §12.6"
     spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
-    implemented: true
+    implemented: false
     input: "proxy のノードを天井の上だけ・跨ぐ・下に置き、天井 null と数の両方で選ぶ。視錐台の外で天井の上のノード"
     expected: "天井の上だけの proxy は読む対象にならず、跨ぐ・下の proxy は読む。天井 null では天井の判定を通らない"
   - id: UT-1060

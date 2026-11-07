@@ -1,11 +1,14 @@
-// クロップの状態の signal、入切・リセット・保存、サイトの切り替えへの追従、2D フロアマップのドラッグの口(詳細設計 §10.3.2・§10.4・§10.8・§10.12.2、機能設計 §9.3・§9.4・§9.7・§9.8・§9.11)。
+// クロップの状態の signal、入切・リセット・保存、サイトの切り替えへの追従、2D フロアマップのドラッグの口、クロップのモード(詳細設計 §10.3.2・§10.4・§10.8・§10.12.2・§10.15.3、機能設計 §9.3・§9.4・§9.7・§9.8・§9.11・§9.14)。
 // 箱の正は表示の側で、ドラッグの間は CropController、それ以外はこの signal が持つ。保存は入れた・離した・リセット・切った時だけ settings:update で行う。
 import { computed, signal } from '@angular/core';
+import type { FloorView } from '../../shared/bridge-api.ts';
 import type { CropBox } from '../../shared/crop.ts';
+import type { CropDepthSetting, CropFloorSetting, CropMode } from '../../shared/crop-mode.ts';
 import { findCrop } from '../../shared/crop.ts';
 import { PANE_SLOTS, type PaneSlot } from '../../shared/center-layout.ts';
 import type { Box3 } from '../../shared/node-box.ts';
 import { cropBoxFromBounds } from '../view/crop-box.ts';
+import { clampFloorHeight, defaultFloorHeight, floorCropBox, pickCropFloor } from '../view/crop-mode.ts';
 import type { SiteViewController } from '../view/site-view-controller.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
 import type { SettingsService } from './settings.service.ts';
@@ -28,6 +31,8 @@ export interface CropServiceDeps {
   readonly notices: Pick<NoticeService, 'report' | 'clear'>;
   /** サイトの箱(無ければ null)。 */
   bounds(): Box3 | null;
+  /** 開いたサイトの階の一覧(未着・読めなければ null。DollhouseService.floors。詳細設計 §10.15.3)。 */
+  floors(): readonly FloorView[] | null;
 }
 
 export class CropService {
@@ -56,8 +61,103 @@ export class CropService {
   /** 立面のペインだけの箱(crop が own のペインが使う。開いたサイトの paneCrops を follow で読む。詳細設計 §58.15)。 */
   readonly paneBoxes = this.#paneBoxes.asReadonly();
 
+  // ---- クロップのモード(詳細設計 §10.15.3、機能設計 §9.14) ----
+
+  /** 今のモード(設定 cropMode)。 */
+  readonly mode = computed<CropMode>(() => this.#deps.settings.settings().cropMode);
+  readonly #floorLive = signal<number | null>(null);
+  readonly #depthLive = signal<CropDepthSetting | null>(null);
+  /** フロアの設定(高さのスライダーを動かす間はその高さ)。 */
+  readonly floorSetting = computed<CropFloorSetting>(() => {
+    const saved = this.#deps.settings.settings().cropFloor;
+    const live = this.#floorLive();
+    return live === null ? saved : { floor: saved.floor, height: live };
+  });
+  /** 奥行きの設定(スライダーを動かす間はその値)。 */
+  readonly depthSetting = computed<CropDepthSetting>(() => this.#depthLive() ?? this.#deps.settings.settings().cropDepth);
+  /** 選んでいる階(合う階が無い・未指定なら床の最も低い階。階が無ければ null)。 */
+  readonly floorChoice = computed<FloorView | null>(() => pickCropFloor(this.#deps.floors(), this.floorSetting().floor));
+  /** 効いている高さ(未指定なら既定。階が無ければサイトの箱の高さ。サイトの箱も無ければ null)。 */
+  readonly floorHeight = computed<number | null>(() => {
+    const h = this.floorSetting().height;
+    if (h !== null) return h;
+    const f = this.floorChoice();
+    if (f !== null) return defaultFloorHeight(f, this.#deps.floors() ?? []);
+    const b = this.#deps.bounds();
+    return b === null ? null : clampFloorHeight(b.max[2] - b.min[2]);
+  });
+  /** 3D 表示に当てる箱: 矩形は box、フロアはフロアの箱(サイトの箱がまだ無ければ null)、奥行きは null(クロップしていなければ null)。 */
+  readonly viewBox = computed<CropBox | null>(() => {
+    const box = this.box();
+    if (box === null) return null;
+    const mode = this.mode();
+    if (mode === 'box') return box;
+    if (mode === 'depth') return null;
+    const bounds = this.#deps.bounds();
+    const height = this.floorHeight();
+    return bounds === null || height === null ? null : floorCropBox(bounds, this.floorChoice()?.floor ?? null, height);
+  });
+  /** 2D フロアマップに出す箱(矩形のモードのときだけ)。 */
+  readonly mapBox = computed<CropBox | null>(() => (this.mode() === 'box' ? this.box() : null));
+  /** 奥行きの範囲(奥行きのモードでクロップ中のときだけ)。 */
+  readonly depth = computed<CropDepthSetting | null>(() => (this.active() && this.mode() === 'depth' ? this.depthSetting() : null));
+  /** 3D の枠と取っ手を出すか(矩形のモードで、クロップ領域表示が入っている)。 */
+  readonly boxEditable = computed(() => this.mode() === 'box' && this.#edit());
+
   constructor(deps: CropServiceDeps) {
     this.#deps = deps;
+  }
+
+  /** モードを替えて保存する(クロップの入切と矩形の箱は変えない)。 */
+  setMode(mode: CropMode): void {
+    if (mode === this.mode()) return;
+    this.#patchSettings({ cropMode: mode });
+  }
+
+  /** 階を選ぶ(床の z。null は既定の階)。高さは既定へ戻す(階ごとに高さが違うため)。 */
+  setFloor(floor: number | null): void {
+    this.#floorLive.set(null);
+    this.#patchSettings({ cropFloor: { floor, height: null } });
+  }
+
+  /** 高さのスライダーを動かす間: 高さだけを替え、保存しない。 */
+  previewFloorHeight(height: number): void {
+    this.#floorLive.set(clampFloorHeight(height));
+  }
+
+  /** 高さのスライダーを離した: 今の高さを保存する。 */
+  commitFloorHeight(): void {
+    const live = this.#floorLive();
+    if (live === null) return;
+    this.#patchSettings({ cropFloor: { floor: this.#deps.settings.settings().cropFloor.floor, height: live } });
+    this.#floorLive.set(null);
+  }
+
+  /** 奥行きのスライダーを動かす間(値は呼び手が clampDepth で丸める)。保存しない。 */
+  previewDepth(depth: CropDepthSetting): void {
+    this.#depthLive.set(depth);
+  }
+
+  /** 奥行きのスライダーを離した: 今の値を保存する。 */
+  commitDepth(): void {
+    const live = this.#depthLive();
+    if (live === null) return;
+    this.#patchSettings({ cropDepth: live });
+    this.#depthLive.set(null);
+  }
+
+  /** 副ペインの自分の箱をサイトの箱へ戻す(副ペインのポップオーバーのリセット)。サイトの箱が無ければ何もしない。 */
+  resetPaneBox(slot: PaneSlot): void {
+    const bounds = this.#deps.bounds();
+    if (bounds === null) return;
+    this.setPaneBox(slot, cropBoxFromBounds(bounds), true);
+  }
+
+  #patchSettings(patch: Parameters<SettingsService['patch']>[0]): void {
+    void this.#deps.settings.patch(patch).then((saved) => {
+      if (saved) this.#deps.notices.clear(NOTICE_CROP);
+      else this.#deps.notices.report(NOTICE_CROP, NOTICE_CROP_SAVE_FAILED);
+    });
   }
 
   attachView(view: CropViewPort): void {

@@ -2,14 +2,18 @@
 
 ## 61. 3D モデルと点群の干渉チェック
 
-機能設計は functional-design.md §61。移植元は mmview2 の `carryin-route/point-cloud-collision/point-judge.ts`(`createPointJudge`・`reservoirPush`)・`point-cloud-collision.service.ts`(`applyMarginToLocalBox`・`getTightBoundingBoxLocal`・`buildPreviewBoxes`)・`point-cloud-visualization.service.ts`(破線の枠・点滅)・`collision-check-config.ts`(`COLLISION_CHECK_CONFIG`)・`interfaces/point-cloud-metadata.interface.ts`(`DEFAULT_GROUND_MARGIN_METERS`)・`model-collision-settings-store.service.ts`(`DEFAULT_MODEL_COLLISION_SETTINGS`)と、`carryin-route/model-collision-panel.ts`(テンプレートと CSS)・`model-collision-mode-ops.ts`(モードの可否)・`model-collision-auto-run-button.ts`(自動実行)・`model-collision-session.service.ts`(「モデルを非表示」・自動実行の振る舞い)。単体試験は `test-unit/model-collision.yml`(UT-6800〜UT-6849)の `design_ref` が本章の § を指す。
+機能設計は functional-design.md §61。移植元は mmview2 の `carryin-route/point-cloud-collision/point-judge.ts`(`createPointJudge`・`reservoirPush`)・`point-cloud-collision.service.ts`(`applyMarginToLocalBox`・`getTightBoundingBoxLocal`・`buildPreviewBoxes`)・`point-cloud-visualization.service.ts`(破線の枠・点滅)・`collision-check-config.ts`(`COLLISION_CHECK_CONFIG`)・`interfaces/point-cloud-metadata.interface.ts`(`DEFAULT_GROUND_MARGIN_METERS`)・`model-collision-settings-store.service.ts`(`DEFAULT_MODEL_COLLISION_SETTINGS`)と、`carryin-route/model-collision-panel.ts`(テンプレートと CSS)・`model-collision-mode-ops.ts`(モードの可否)・`model-collision-auto-run-button.ts`(自動実行)・`model-collision-session.service.ts`(「モデルを非表示」・自動実行の振る舞い)。判定の方式の切り替え・高精度の判定・クラスター・判定の帯・視点の移動の移植元は origin/moha-devel-main の mmview2 `melco-shared/collision-math.ts`(`meshSurfaceThreshold`・`MelcoHitThinner`・`clusterPoints`・`verdictKind`・`preferredViewingDistance`)・`melco-shared/collision-engine.service.ts`(`judgeWorldPoint`・判定の箱を表面の許容距離だけ広げる扱い・`colliderOf`)・`melco-collision/melco-collision-panel.ts`(KS-S01 P01・KS-S03 のテンプレートと CSS)・`melco-collision/melco-collision-session.service.ts`(`applyPreview`・`hoverCluster`・`zoomToCluster`・`showVerdict`)。単体試験は `test-unit/model-collision.yml`(UT-6800〜UT-6849)の `design_ref` が本章の § を指す。
 
 ### 61.1. ファイル構成
 
 | ファイル | 区分 | 中身 |
 |---|---|---|
 | `src/renderer/model-collision/collision-judge.ts` | 新規 | 条件(6 項目)の既定値と定数、数値の受け方、箱の余裕、判定の箱、マージンプレビューの箱、ノードの交わり、点の判定、抽出の保持(§61.2〜§61.4)。three も Angular も知らない |
-| `src/renderer/model-collision/collision-run.ts` | 新規 | 1 回の判定の実行 `runCollision`(§61.5)。`FullResReader` を判定の箱の交わりで走らせ、読めないノードを数える。Angular を知らない |
+| `src/renderer/model-collision/collision-run.ts` | 新規 | 1 回の判定の実行 `runCollision`(§61.5)。`FullResReader` を判定の箱の交わりで走らせ、読めないノードを数える。高精度は表面の口で判定して区切って譲る。Angular を知らない |
+| `src/renderer/model-collision/collision-mesh-judge.ts` | 新規 | 高精度の判定の純関数(表面の許容距離・判定の箱・点の判定・2 cm の升目の間引き。§61.12)。three も Angular も知らない |
+| `src/renderer/model-collision/collision-clusters.ts` | 新規 | クラスター分け・判定の帯・視点の距離の純関数(§61.13) |
+| `src/renderer/physics/model-shape.ts` | 変更 | `ModelShape.near`(形の座標の点から表面までの距離の問い合わせ。§61.12) |
+| `src/renderer/app/viewport.ts` | 変更 | 3D 表示の開始と終了で `ModelCollisionService.attachView` を呼ぶ(§61.13) |
 | `src/renderer/services/model-collision.service.ts` | 新規 | 干渉チェックの状態と操作、結果を捨てる契機、操作モードの出入り、自動実行、層への写し(§61.6) |
 | `src/renderer/view/model3d/collision-points.ts` | 新規 | 干渉した点の組の three のオブジェクト(§61.7) |
 | `src/renderer/view/model3d/collision-preview.ts` | 新規 | マージンプレビューの破線の箱とガイドの three のオブジェクト(§61.7) |
@@ -27,6 +31,7 @@
 
 | 名前 | 値 | 出所 |
 |---|---|---|
+| `DEFAULT_COLLISION_CONDITIONS.meshMode` | false | melco `DEFAULT_MELCO_COLLISION_SETTINGS.meshMode` |
 | `DEFAULT_COLLISION_CONDITIONS.groundMargin` | 0.05 | mmview2 `DEFAULT_GROUND_MARGIN_METERS`(`DEFAULT_MODEL_COLLISION_SETTINGS.groundMargin`) |
 | `DEFAULT_COLLISION_CONDITIONS.sphereRadius` | 0.02 | mmview2 `DEFAULT_MODEL_COLLISION_SETTINGS.sphereRadius` |
 | `DEFAULT_COLLISION_CONDITIONS.boxMargin` | 0 | mmview2 `DEFAULT_MODEL_COLLISION_SETTINGS.bboxMargin` |
@@ -44,9 +49,10 @@
 
 ```ts
 export interface CollisionConditions {
+  readonly meshMode: boolean;      // 方式(melco KS-P01)。false = 簡易(既定)、true = 高精度
   readonly groundMargin: number;   // m、0 以上
   readonly sphereRadius: number;   // m、0 より大きい(描く大きさ。判定に効かない)
-  readonly boxMargin: number;      // m、有限
+  readonly boxMargin: number;      // m、有限(高精度では表面マージン。§61.12)
   readonly excludeBottom: boolean;
   readonly previewEnabled: boolean;
   readonly flashing: boolean;
@@ -103,13 +109,16 @@ export interface CollisionPreview {
 ```ts
 export interface CollisionRunInput {
   readonly sources: readonly FullResSource[];
-  readonly judge: JudgeBox;
+  readonly judge: JudgeBox;                  // 高精度は MeshJudgeBox(§61.12)
+  readonly surface?: MeshSurfacePort | null; // 高精度の表面
 }
 export interface CollisionResult {
   readonly hits: number;               // 干渉した点の数
   readonly shown: Float32Array;        // 描く点(t からの相対のサイト座標)
   readonly origin: Vec3;               // = judge.origin
-  readonly sampled: boolean;
+  readonly sampled: boolean;           // 簡易: 一様に抽出した。高精度: 間引きの上限で打ち切った
+  readonly mesh: boolean;              // 高精度で判定した
+  readonly clusters: readonly CollisionCluster[]; // clusterPoints(shown)(§61.13)
   readonly size: Vec3;                 // boxSize(judge)
   readonly nodes: number;              // 読んだノード(読めないノードを含まない)
   readonly points: number;             // 判定した点の数
@@ -133,7 +142,9 @@ export function runCollision(input, deps, signal, progress: (p: CollisionProgres
 
 - `FullResReader` を `boxFilter(judge)`・`budgetBytes: COLLISION_BUDGET_BYTES` で作り、`retained` は常に null(表示の写しを使わない)、共有の予算は持たない(`reserve` は常に真)。
 - 読めないノードの扱い: `readNodeBytes` の結果が失敗で種別が `aborted`・`busy` でなければ、読めないノードに数えて長さ 0 の印のバイト列を成功として返す。`decode` は印のバイト列なら点 0 の復号を返し、失敗(`aborted` を除く)も読めないノードに数えて点 0 を返す。点 0 のノードは受け手で数えない(`nodes` に足さない)。
-- 受け手 `sink(node)`: `nodeToJudge(judge, sources[node.dataset].matrix, node.nodeMin)` を求めて `judgePoints` を呼び、`nodes`・`points` を足す。判定の後に `await` を挟まず真を返す(読み取りの待ち行列が次のノードを進める)。
+- 方式: `isMeshJudge(judge)` で `surface` があれば高精度、そうでなければ簡易。保持は簡易が `HitSampler(drawMax, random)`、高精度が `HitThinner(drawMax)`(§61.12)。
+- 受け手 `sink(node)`: `nodeToJudge(judge, sources[node.dataset].matrix, node.nodeMin)` を求めて、簡易は `judgePoints` を呼び、`nodes`・`points` を足す。判定の後に `await` を挟まず真を返す(読み取りの待ち行列が次のノードを進める)。高精度は `MESH_CHUNK_POINTS`(16,384 点)ずつ `judgeMeshPoints(positions, m, judge, surface, sink, from, to)` を呼び、区切りの後に `now()` が前の譲りから `MESH_YIELD_MS`(12 ms)を超えていれば `sleep(0, signal)` で譲る。区切りの後に `signal.aborted` なら偽を返して読み取りを止める(`aborted`)。
+- 結果: `shown = sampler.positions()`、`clusters = clusterPoints(shown)`、`mesh` は高精度で判定したか。
 - 進み具合: 読み取りの進捗を、階層の段階は塊の数(`chunksDone`・`chunksTotal`)、点の段階は渡した点の数と見積もり(`pointsSent`・`estimate`)で返す。`points` は判定した点の数。
 - 失敗: `plan` と `read` が投げる `ReadFailure` を `failureOf` で読み、`aborted` は `aborted`、`invalid` は `invalid`、`read`(proxy の読み込みの失敗)は `hierarchy` とする。
 - 処理の時間は `now()` の差。
@@ -154,6 +165,10 @@ export interface CollisionLayerPort {
   setCheckHidden(id: string | null): void;
   collisionPointCount(): number;
   collisionPointsShown(): boolean;
+  setCollisionHighlight(origin: Vec3 | null, positions: Float32Array | null, radius: number): void; // §61.13
+}
+export interface CollisionViewPort {
+  fitSphere(center: Vec3, radius: number): void; // SiteViewController.fitSphere
 }
 export interface ModelCollisionDeps {
   readonly selected: () => SceneRow | null;
@@ -162,29 +177,34 @@ export interface ModelCollisionDeps {
   readonly sources: () => FullResSource[];
   readonly ready: () => boolean;
   readonly run: typeof runCollision 相当(input, signal, progress) => Promise<CollisionOutcome>;
+  readonly surface?: (id: string, scale: Vec3) => MeshSurfacePort | null; // 高精度の表面(§61.12)
 }
 ```
 
-signal: `conditions`(6 項目)・`state`・`progress`・`result`・`failure`(`'hierarchy' | 'invalid' | null`)・`targetId`・`hideModel`(既定 偽)・`autoRun`(既定 偽)・`pending`(自動実行の判定を控えている)・`drawn`。`running` は `state === 'running'` の computed。`active`(getter)は `deps.mode() === 'collision'`。`blocked` は computed で、選んだ行が無ければ `hidden`、`!visible` で `hidden`、`load !== 'ready'` で `loading`、層の `localBox` が null で `noShape`、`!ready()` で `preparing`、それ以外 null。
+`CollisionFailureReason` は `'hierarchy' | 'invalid' | 'mesh'`(`mesh` は高精度で表面を作れない)。
+
+signal: `conditions`(6 項目)・`state`・`progress`・`result`・`failure`(`'hierarchy' | 'invalid' | null`)・`targetId`・`hideModel`(既定 偽)・`autoRun`(既定 偽)・`pending`(自動実行の判定を控えている)・`drawn`・`hoveredCluster`(重ねているクラスターの id か null)。`running` は `state === 'running'` の computed。`active`(getter)は `deps.mode() === 'collision'`。`blocked` は computed で、選んだ行が無ければ `hidden`、`!visible` で `hidden`、`load !== 'ready'` で `loading`、層の `localBox` が null で `noShape`、`!ready()` で `preparing`、それ以外 null。
 
 #### 61.6.2. 操作
 
-- `run()`(「実行」): 控えている自動実行を取り下げてから `#start()`。`#start()` は判定中か `blocked` が null でなければ何もしない。前の結果を捨て(§61.6.3 の `discard`)、選んだ行の `transformOf(working)` と層の `localBox` から `judgeBox` を作る(null なら `noShape` として何もしない)。行の署名(§61.6.3)を控え、`AbortController` を作って `state = running` にし、層のプレビューを外して(判定中はガイドを描かない)`deps.run` を待つ。応答の時点で世代が替わっていれば捨てる。成功なら `result` を置き、層へ `setCollisionPointRadius(sphereRadius)`・`setCollisionPoints(origin, shown)`・`setCollisionFlashing(flashing)` を写して `done`。失敗は `failure` を置いて `failed`、`aborted` は `idle`。終わりにプレビューを当て直す。
+- `run()`(「実行」): 控えている自動実行を取り下げてから `#start()`。`#start()` は判定中か `blocked` が null でなければ何もしない。選んだ行の `transformOf(working)` と層の `localBox` から、簡易は `judgeBox`、高精度は `meshJudgeBox`(§61.12)を作る(null なら `noShape` として何もしない)。前の結果を捨て(§61.6.3 の `discard`)、高精度なら `deps.surface(行の ID, 尺度)` で表面を得て、無ければ(口が無いを含む)署名と対象を控えて `failure = 'mesh'`・`state = failed` にし、プレビューを当て直して終える。行の署名(§61.6.3)を控え、`AbortController` を作って `state = running` にし、層のプレビューを外して(判定中はガイドを描かない)`deps.run` を待つ。応答の時点で世代が替わっていれば捨てる。成功なら `result` を置き、層へ `setCollisionPointRadius(sphereRadius)`・`setCollisionPoints(origin, shown)`・`setCollisionFlashing(flashing)` を写して `done`。失敗は `failure` を置いて `failed`、`aborted` は `idle`。終わりにプレビューを当て直す。
 - `cancel()`: 判定中なら世代を進めて中止し、`idle` へ(UI には出さない。「結果クリア」と場面の変化が使う)。
 - `clear()`(「結果クリア」): 控えを取り下げ、`discard()`、プレビューを当て直す。「モデルを非表示」は戻さない。
-- `setGroundMargin(raw)`・`setBoxMargin(raw)`・`setExcludeBottom(b)`: 受けた値だけ条件へ入れ、`discard()`(判定中なら中止)、プレビューを当て直し、自動実行なら判定を控える。
+- `setMeshMode(b)`・`setGroundMargin(raw)`・`setBoxMargin(raw)`・`setExcludeBottom(b)`: 受けた値(同じ値なら何もしない)だけ条件へ入れ、`discard()`(判定中なら中止)、プレビューを当て直し、自動実行なら判定を控える。
 - `setSphereRadius(raw)`: 受けた値だけ条件へ入れ、層へ `setCollisionPointRadius` を写す(結果は捨てない)。
 - `setPreviewEnabled(b)`: 条件へ入れ、プレビューを当て直す。`setFlashing(b)`: 条件へ入れ、層へ `setCollisionFlashing` を写す。
 - `setHideModel(b)`: signal を替え、隠しを当て直す(`setCheckHidden(hideModel ∧ active ∧ 行あり ? 行の ID : null)`)。
 - `setAutoRun(b)`: signal を替え、ON なら判定を控え(判定できて `state === 'idle'` のとき。`pending = true` にして `AUTO_RUN_DELAY_MS` 後に `#start()`)、OFF なら控えを取り下げる(結果は残す)。
 - `layerChanged()`: 層へ球半径と点滅を写し、隠しとプレビューを当て直す。
+- `#applyPreview()`: 高精度のあいだは条件の `boxMargin` を 0 にして `previewBoxes` を求める(マージンの箱を描かない。melco `applyPreview`)。
+- `attachView(view)`・`hoverCluster(id)`・`focusCluster(id)`: §61.13。
 
 #### 61.6.3. 結果を捨てる契機
 
 - 行の署名: `selectedId`・行の `visible`・`load`・`JSON.stringify(transformOf(working))`・層の中身が替わったことを表す読み込みの回数(`load` の遷移で足りる)。
 - `sceneChanged()`: 判定中か結果あり・失敗のとき、今の署名が控えた署名と違えば `discard()`。操作モードが「干渉チェック」から他へ移ったら `hideModel` を偽に戻し、自動実行が OFF なら `discard()`(mmview2 の離脱の後始末)。そのあと隠しとプレビューを当て直し、自動実行なら判定を控える。`app.config.ts` の effect が `Model3dSceneService.rows()`・`selectedId()`・`mode()` の変化で呼ぶ。
 - `siteChanged()`: 控えを取り下げ、`discard()`、`hideModel` を偽に戻し、隠しとプレビューを当て直す。effect が `SiteService.openHandle()` の変化で呼ぶ。
-- `discard()`: 判定中なら中止し、`result`・`failure`・`progress`・`targetId` を null にし、結果があれば層へ `setCollisionPoints(null, null)` を写して `idle`。`hideModel` には触らない(mmview2 `clearResults` と同じ)。
+- `discard()`: 判定中なら中止し、`result`・`failure`・`progress`・`targetId` を null にし、結果があれば層へ `setCollisionPoints(null, null)` を写し、強調していれば `hoveredCluster` を null にして層へ `setCollisionHighlight(null, null, …)` を写して `idle`。`hideModel` には触らない(mmview2 `clearResults` と同じ)。
 - 自動実行の控え(`#scheduleAuto`): `autoRun` が ON で `state === 'idle'` で `blocked` が null のときだけ `pending = true` にして時計を置く。そうでなければ控えを取り下げる。
 
 ### 61.7. 干渉した点の描画
@@ -197,6 +217,7 @@ signal: `conditions`(6 項目)・`state`・`progress`・`result`・`failure`(`'h
   - `setCollisionPointRadius(radius)`: 0 より大きい有限の値だけ覚え、組があれば材質の大きさを `radius × 2` に替える。次に置く組にも効く。
   - `setCollisionFlashing(on)`: 覚えて時計を合わせる(`#syncFlash`: ON で組があるときだけ `setInterval(COLLISION_FLASH_INTERVAL_MS)` で表示を反転し、描き直しを頼む。OFF か組が無ければ時計を止めて表示へ戻す)。`collisionFlashing()`: 時計が動いているか。
   - `setCollisionPreview(preview)`: 前の組を外して解放し、null でなければ `createCollisionPreview` の組を根の直下に置く。`collisionPreviewShown()`。`dispose()` で外す。
+  - `setCollisionHighlight(origin, positions, radius)`: 前の強調の組を外して解放し、origin と positions があり長さが 3 以上で radius が 0 より大きい有限なら `createCollisionHighlight` の組を根の直下に置く。描き直しを頼む。`collisionHighlightCount()` は置いている強調の点の数。`dispose()` で外す(§61.13)。
   - `collisionPointCount()`: 置いている組の点の数(無ければ 0)。`collisionPointsShown()`: 組を置いていて見えるか。結果の行の `data-drawn`(見えていれば点の数、そうでなければ 0)と単体試験が読む。
   - `setCheckHidden(id)`: 隠すモデルを 1 つ覚える(null で解く)。モデルの見え方は `outer.visible = 表示の要求 ∧ id でない` とし、`setVisible` は表示の要求を覚えてから同じ式で当てる。補助の表示も同じ。遠平面の箱を求め直させる。`clear()`・`remove(id)` で覚えた id が消えたら解く。
 
@@ -208,6 +229,11 @@ signal: `conditions`(6 項目)・`state`・`progress`・`result`・`failure`(`'h
 - 「実行」は `svc.running() || svc.blocked() !== null` で `aria-disabled`、title は塞がれていれば `blocked.<理由>`、そうでなければ `tooltipRun`。押下はハンドラの先頭で捨てる。
 - 数値の欄は `(input)` で打った都度サービスへ渡す。欄の文字は、`viewChild` と effect(`syncFieldText`)で、読んだ値(`parseFloat`)がサービスの値と違うときだけ書く(欄ごとに別の effect。mmview2 と同じ)。
 - `resultMessage`(computed): 失敗なら `failed`(`{error}` は `failedReason.<理由>`)、結果があれば `hit`(`{count}` は桁区切り)か `clearResult`、無ければ null。`hasCollision` は `hits > 0`。`noteLine`: 結果があれば `note`(`{nodes}`・`{count}`)、読めないノードがあれば区切り(ja は空、en は空白)+ `noteUnreadable`(`{count}`)。
+- 方式の切り替え(melco KS-P01 の写し): 枠の先頭に `.seg` > `button.seg-btn` × 2(`model-collision-mode-box`・`model-collision-mode-mesh`。`.on` と `aria-pressed` は `meshMode` の偽・真、title は `tooltipBoxMode`・`tooltipMeshMode`、押下で `svc.setMeshMode(偽 / 真)`)。枠の `data-mode` は `box` か `mesh`。CSS の `.seg`・`.seg-btn`・`.seg-btn.on` は melco の値。
+- BBox マージンの欄の名前と title は `meshMode` のとき `surfaceMargin`・`tooltipSurfaceMargin`、そうでなければ `bboxMargin`・`tooltipBboxMargin`。
+- 結果の行: `resultMessage` は、結果が高精度(`result.mesh`)なら `verdictLine(result, t, n)`(§61.13)、そうでなければ今までの `hit` / `clearResult`。`verdict`(computed)は `verdictKind(clusters.length, unreadable)` で `data-verdict` に出し、`meshVerdict`(高精度の結果のときだけ verdict)が `ok` なら `.kind-ok`(緑字 `#1a7f37`・地 `rgba(26, 127, 55, 0.12)`)、`incomplete` なら `.kind-incomplete`(赤字・薄赤の地)を付ける。`hit` の見た目は今までの `.hit`。
+- クラスターの一覧: 付記 / 判定中の行の後に、`result.clusters` が 1 つ以上なら `ul.list`(`model-collision-clusters`)> `li.row`(`model-collision-cluster`。`data-count`、重ねている行は `.on`、`mouseenter` で `svc.hoverCluster(c.id)`、`mouseleave` で `svc.hoverCluster(null)`)> `span.row-name`(`cluster` の `{id}` に 2 桁の番号 `pad(id)`)+ `button.icon-btn`(`model-collision-zoom`。文字は「⌖」、title と `aria-label` は `tooltipZoom`、押下で `svc.focusCluster(c.id)`)。CSS の `.list`・`.row`・`.row-name`・`.icon-btn` は melco の値。
+- 辞書 `model3d.collision` の追加(値は melco の `melcoCollision.*`・`melco.msg.*` の写し。`{{x}}` は `{x}`): `boxMode`・`meshMode`・`tooltipBoxMode`・`tooltipMeshMode`・`surfaceMargin`・`tooltipSurfaceMargin`・`cluster`(`{id}`)・`tooltipZoom`・`verdictHit`(KAN_005。`{N}`)・`verdictIncomplete`・`verdictNone`(KAN_006)・`verdictCapped`(KAN_028。`{total}`・`{shown}`)。`failedReason.mesh` は SiteVantage の文言。
 - 辞書 `model3d.collision`(値は mmview2 `carryinRoute.*` の写し): `mode`・`run`・`clear`・`tooltipRun`・`tooltipClear`・`groundMargin`・`sphereRadius`・`bboxMargin`・`tooltipGroundMargin`・`tooltipSphereRadius`・`tooltipBboxMargin`・`excludeBottom`・`marginPreview`・`hideModel`・`flashSpheres`・`tooltipExcludeBottom`・`tooltipMarginPreview`・`tooltipHideModel`・`tooltipFlashSpheres`・`hit`(`{count}`)・`clearResult`・`failed`(`{error}`)・`failedReason.hierarchy`・`failedReason.invalid`・`note`(`{nodes}`・`{count}`)・`noteUnreadable`(`{count}`)・`pending`・`autoRun`・`tooltipAutoRun`・`modeLockedWhileChecking`・`modeMultiTransformOn`・`modeDisabled`・`opModeMoved`・`blocked.hidden`・`blocked.loading`・`blocked.noShape`・`blocked.preparing`。
 - 操作パネル側(§14.14.7): ショートカット「干渉チェック」(アイコン `collision`)の可否 `collisionSelectable = !running ∧ !simultaneous ∧ canEdit`、理由 `opModeTooltip`、判定中は全ショートカットを `aria-disabled`(顔ぶれは `linkedSignal` で保つ)、同時変形 ON で `collision` → `move` へ移して `movedNotice`、下の段の `model3d-collision-auto`(`.icon-btn.port-btn`、アイコン `collisionAuto`、`.on` は `autoRun`)。
 
@@ -230,6 +256,8 @@ signal: `conditions`(6 項目)・`state`・`progress`・`result`・`failure`(`'h
 | §61.7 | §61.3・§61.7 |
 | §61.8 | §61.5・§61.6 |
 | §61.9 | §61.6.3 |
+| §61.5.4 | §61.12 |
+| §61.6.1・§61.6.2 | §61.13・§61.8 |
 
 ### 61.11. 単体試験の分け方
 
@@ -237,4 +265,59 @@ signal: `conditions`(6 項目)・`state`・`progress`・`result`・`failure`(`'h
 - `collision-run.ts`: 偽の読み取りの口(木・proxy・ノードのバイト列・復号)で走らせる(`test/renderer/model-collision/collision-run.test.ts`)。
 - `model-collision.service.ts`: 偽の行・層・実行で状態と契機を見る(`test/renderer/services/model-collision.service.test.ts`)。
 - `Model3dLayer` の追加分と `collision-points.ts`・`collision-preview.ts`: WebGL を持たない three の `Scene` で見る(`test/renderer/view/model3d/model3d-layer-collision.test.ts`)。
-- 操作モードの中身: テンプレートの原文と辞書を mmview2 の原文・辞書と照合する(`test/renderer/app/model-collision-panel.test.ts`)。見た目は E2E(`e2e/model-collision.spec.ts`)で見る。
+- 操作モードの中身: テンプレートの原文と辞書を mmview2 の原文・辞書と照合する(`test/renderer/app/model-collision-panel.test.ts`)。melco の辞書は作業ツリーに無いので、値をテストの中に持って照合する。見た目は E2E(`e2e/model-collision.spec.ts`)で見る。
+- `collision-mesh-judge.ts` と `ModelShape.near`: 値と偽の表面の口、three の `BoxGeometry` の形で見る(`test/renderer/model-collision/collision-mesh-judge.test.ts`)。
+- `collision-clusters.ts`: 値を直接渡す(`test/renderer/model-collision/collision-clusters.test.ts`)。
+
+### 61.12. 高精度の判定(`collision-mesh-judge.ts`)
+
+| 名前 | 値 | 出所 |
+|---|---|---|
+| `DEFAULT_MESH_SURFACE_TOLERANCE` | 0.005 | melco `DEFAULT_MESH_SURFACE_TOLERANCE` |
+| `HitThinner.VOXEL_M` | 0.02 | melco `MelcoHitThinner.VOXEL_M` |
+| `HitThinner.LIMIT` | 200,000 | melco `MelcoHitThinner.LIMIT`(SiteVantage の `COLLISION_DRAW_MAX` と同じ値) |
+| `MESH_CHUNK_POINTS`(`collision-run.ts`) | 16,384 | melco の `(i & 0x3fff) === 0` の区切り |
+| `MESH_YIELD_MS`(`collision-run.ts`) | 12 | melco の譲りの間隔 |
+
+```ts
+export interface MeshSurfacePort {
+  near(x: number, y: number, z: number, threshold: number): boolean; // J(形の座標)の点から表面までの距離が threshold 以内か
+}
+export interface MeshJudgeBox extends JudgeBox {
+  readonly kind: 'mesh';
+  readonly threshold: number;     // 表面の許容距離(m)
+  readonly bottomZ: number;       // 最下点の高さ(t からの相対のサイトの z)
+  readonly groundMargin: number;
+  readonly excludeBottom: boolean;
+}
+export interface HitSink { push(x: number, y: number, z: number): void; readonly count: number; readonly sampled: boolean; positions(): Float32Array }
+```
+
+- `meshSurfaceThreshold(margin)`: margin が有限で 0 より大きければ margin、そうでなければ `DEFAULT_MESH_SURFACE_TOLERANCE`。
+- `meshJudgeBox(local, pose, cond): MeshJudgeBox | null`: local が null・空・非有限なら null。`b = scaledBox(local, pose.scale)`、`rotation = quaternionMatrix(pose.quaternion)`、`bottomZ` は b の 8 隅 c の `rotation` の 3 行目と c の内積の最小、`box` は b の各軸の両側を `threshold = meshSurfaceThreshold(cond.boxMargin)` だけ広げた箱、`groundTop` は −∞(簡易の地面の余裕を使わない)、`groundMargin`・`excludeBottom` は条件のもの。`isMeshJudge(judge)` は `kind === 'mesh'`。
+- `judgeMeshPoints(positions, m, judge, surface, sink, from = 0, to = positions.length): number`: [from, to) の l を 3 つずつ読み、`j = m · [l, 1]` が `judge.box` の外なら外す。`sz = rotation の 3 行目 · j` について、`excludeBottom` で `sz < bottomZ` なら外す、`groundMargin > 0` で `−groundMargin ≤ sz − bottomZ ≤ groundMargin` なら外す、`surface.near(j, threshold)` が偽なら外す。残った点は数え、`R · j` を `sink.push` に渡す。干渉した点の数を返す。
+- `HitThinner(limit = LIMIT)`: `push(x, y, z)` は `count` を 1 足し、保持が limit 点に達していれば `sampled` を立てて捨てる。そうでなければ `round(x / VOXEL_M), round(y / VOXEL_M), round(z / VOXEL_M)` の升目が初めてなら保持に足す。`positions()` は保持の `Float32Array`。`HitSampler` も `HitSink` を満たす。
+- `ModelShape.near(x, y, z, threshold)`(`physics/model-shape.ts`): `bvh.closestPointToPoint(点, 使い回しの受け, threshold, threshold)` が null でなく距離が threshold 以下なら真(threshold より近い面が見つかった時点で打ち切る。melco と同じ閾値の渡し方)。形の座標は外側の局所 × 尺度で、J と同じ。
+- 表面の口(`app.config.ts`): `ModelCollisionDeps.surface(id, scale)` は層の `get(id)` と `shapeRevision(id)` を読み、`ShapeCache`(§65.6)で形の版と尺度ごとに `buildModelShape(collectRootLocalMeshes(outer, () => false), scale)` を 1 度だけ作る。サイトの開閉(`openHandle` の effect)で控えを捨てる。
+
+### 61.13. クラスター・判定の帯・視点の移動(`collision-clusters.ts` ほか)
+
+```ts
+export interface CollisionCluster {
+  readonly id: number;          // 点の多い順の 1 からの番号
+  readonly centroid: Vec3;      // t からの相対のサイト座標
+  readonly count: number;
+  readonly points: Float32Array; // 所属する点(強調に使う)
+}
+export type CollisionVerdict = 'hit' | 'incomplete' | 'ok';
+```
+
+- `CLUSTER_VOXEL_M` = 0.25(melco `clusterPoints` の既定)。
+- `clusterPoints(positions, voxel = CLUSTER_VOXEL_M): CollisionCluster[]`: 点を `round(座標 / voxel)` の升目へ落とし、占有した升目を 26 近傍(自分を除く 3×3×3)の連結成分にまとめる。所属する点は連結成分の升目の点。点の多い順に並べて id を 1 から振り、重心は所属する点の平均。点が無ければ空。
+- `verdictKind(clusterCount, unreadable)`: クラスターが 1 つ以上なら `hit`、0 で `unreadable > 0` なら `incomplete`、そうでなければ `ok`。
+- `verdictLine(r, t, n)`: `incomplete` は `t('model3d.collision.verdictIncomplete')`、`ok` は `t('model3d.collision.verdictNone')`、`hit` は `t('model3d.collision.verdictHit', { N })` で、`r.sampled` なら `t('model3d.collision.verdictCapped', { total: hits, shown: shown の点の数 })` を続ける(数は n で書式する)。
+- `preferredViewingDistance(radius)`: radius が null・非有限・0 以下なら 2.5、そうでなければ `min(10, max(2.5, radius × 1.6))`。`clusterFocusRadius(modelRadius)` はその半分。
+- `ModelCollisionService.hoverCluster(id)`: 結果のクラスターに id があれば `hoveredCluster = id` にして層へ `setCollisionHighlight(result.origin, cluster.points, sphereRadius × 1.5)`、無い・null なら `hoveredCluster = null` にして `setCollisionHighlight(null, null, …)`。
+- `ModelCollisionService.focusCluster(id): boolean`: 結果と id のクラスターと視点の口があれば、`center = result.origin + centroid` と `clusterFocusRadius(モデルの外接球の半径)` で `view.fitSphere` を呼んで真。モデルの外接球の半径は選んでいる行の層の `localBox` の辺に尺度を掛けた対角の半分(読めなければ null)。どれかが無ければ偽。
+- `ModelCollisionService.attachView(view)`: 視点の口を覚える。`viewport.ts` が 3D モデルの層を付けるとき(`#startModel3d`)に `{ fitSphere: (c, r) => controller.fitSphere(c, r) }` を、層を外すときに null を渡す。
+- `collision-points.ts`: `COLLISION_HIGHLIGHT_NAME = 'sv-model3d-collision-highlight'`、`COLLISION_HIGHLIGHT_COLOR = 0xfacc15`、`COLLISION_HIGHLIGHT_RENDER_ORDER = COLLISION_RENDER_ORDER + 1`。`createCollisionHighlight(origin, positions, radius)` は `createCollisionPoints` の組の色・不透明度(0.95)・名前・描く順を替えたもの。

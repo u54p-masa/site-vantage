@@ -416,13 +416,16 @@ describe('UT-6872 hideClipPlanes はクロップの箱の 6 枚と天井の 1 �
     expect(negatives(planes, [0, 1.5, 1])).toBe(0);
     expect(negatives(planes, [1.5, 0, 1])).toBe(1);
   });
-  it('UT-6872 c. 天井だけで 1 枚', () => {
-    const planes = hideClipPlanes(null, 3);
-    expect(planes).toEqual([[0, 0, -1, 3]]);
-    expect(negatives(planes, [0, 0, 3.5])).toBe(1);
+  it('UT-6872 c. 奥行きのスラブだけで 2 枚(天井は 2026-11-07 に奥行きのスラブへ置き換えた)', () => {
+    const slab = { origin: [0, 0, 0] as const, dir: [1, 0, 0] as const, near: 1, far: 3 };
+    const planes = hideClipPlanes(null, slab);
+    expect(planes.map((q) => q.map((v) => v + 0))).toEqual([[1, 0, 0, -1], [-1, 0, 0, 3]]);
+    expect(negatives(planes, [2, 0, 0])).toBe(0);
+    expect(negatives(planes, [0.5, 0, 0])).toBe(1);
+    expect(negatives(planes, [3.5, 0, 0])).toBe(1);
   });
-  it('UT-6872 d. 箱と天井で 7 枚', () => {
-    expect(hideClipPlanes(box, 3)).toHaveLength(7);
+  it('UT-6872 d. 箱と奥行きのスラブで 8 枚', () => {
+    expect(hideClipPlanes(box, { origin: [0, 0, 0], dir: [0, 0, 1], near: 0, far: 1 })).toHaveLength(8);
   });
   it('UT-6872 e. yaw π/2 で軸が入れ替わる', () => {
     const planes = hideClipPlanes({ ...box, yaw: Math.PI / 2 }, null);

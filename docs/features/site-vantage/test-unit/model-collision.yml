@@ -1,11 +1,11 @@
-# test-unit.yml の分割パーツ(3D モデルと点群の干渉チェック。renderer の collision-judge.ts の純関数、collision-run.ts の実行、model-collision.service.ts の状態と契機と自動実行、model3d-layer.ts の干渉した点・点滅・マージンプレビューと隠し、操作モードの中身の原文と辞書)。帯は UT-6800〜UT-6849。
+# test-unit.yml の分割パーツ(3D モデルと点群の干渉チェック。renderer の collision-judge.ts・collision-mesh-judge.ts・collision-clusters.ts の純関数、collision-run.ts の実行、model-collision.service.ts の状態と契機と自動実行、model3d-layer.ts の干渉した点・点滅・マージンプレビューと隠し、操作モードの中身の原文と辞書)。帯は UT-6800〜UT-6849。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 純関数は値を直接渡す。実行は偽の読み取りの口(木・proxy・バイト列・復号)、サービスは偽の行・層・実行、層は WebGL を持たない three の Scene で試す。部品はテンプレートの原文と辞書を照合する(詳細設計 §61.11)。
 # 除外: 操作モードの中身の見た目と赤い点・破線の見え方は単体試験で数えず、E2E の見本(e2e/model-collision.spec.ts)で見る。
 cases:
   - id: UT-6800
     type: blackbox
-    title: "既定の条件が mmview2 の値(接地面マージン 0.05・球半径 0.02・BBox マージン 0・底面を除かない・プレビュー切・点滅入)で、描く上限 200,000、数値の受け方が mmview2 と同じ"
+    title: "既定の条件が mmview2 の値(方式は簡易・接地面マージン 0.05・球半径 0.02・BBox マージン 0・底面を除かない・プレビュー切・点滅入)で、描く上限 200,000、数値の受け方が mmview2 と同じ"
     origin: agent
     status: active
     priority: high
@@ -14,7 +14,7 @@ cases:
     spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
     implemented: true
     input: "a. 定数 b. parseGroundMargin に '0.1'・'0'・'-0'・'-0.1'・'abc'・'' c. parseBoxMargin に '-0.2'・'1e3'・'Infinity'・'x'"
-    expected: "a. { groundMargin: 0.05, sphereRadius: 0.02, boxMargin: 0, excludeBottom: false, previewEnabled: false, flashing: true }、200000 b. 0.1・0・0(負のゼロでない)・null・null・null c. −0.2・1000・null・null"
+    expected: "a. { meshMode: false, groundMargin: 0.05, sphereRadius: 0.02, boxMargin: 0, excludeBottom: false, previewEnabled: false, flashing: true }、200000 b. 0.1・0・0(負のゼロでない)・null・null・null c. −0.2・1000・null・null"
 
   - id: UT-6801
     type: blackbox
@@ -236,3 +236,159 @@ cases:
     implemented: true
     input: "a. parseSphereRadius に '0.02'・'0.005'・'0'・'-0.01'・'abc'・'' b. 局所の箱 [−0.5, 0.5]³、位置 [10, 20, 30]、Z 90°、尺度 [2, 1, 1] に既定の条件と、BBox マージン 0.1・底面を除く・接地面マージン 0 の条件、null の箱、min > max の箱"
     expected: "a. 範囲は { min: 0.005, max: 0.1, step: 0.005 }。0.02・0.005・null・null・null・null b. 既定: origin と quaternion が pose のもの、before・after が null、ground の箱が尺度を掛けた箱で z −0.45。マージンあり: before が尺度を掛けた箱、after の z が −0.5〜0.6、ground null。null の箱と反転した箱は null"
+
+  - id: UT-6818
+    type: blackbox
+    title: "表面の許容距離は正のマージンならその値、0 以下・非有限なら既定 0.005 m で、条件の方式の既定は簡易"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/model-collision/collision-mesh-judge.ts の DEFAULT_MESH_SURFACE_TOLERANCE・meshSurfaceThreshold、collision-judge.ts の DEFAULT_COLLISION_CONDITIONS.meshMode"
+    design_ref: "detailed-design.md §61.12、detailed-design.md §61.2"
+    spec_file: site-vantage/test/renderer/model-collision/collision-mesh-judge.test.ts
+    implemented: true
+    input: "meshSurfaceThreshold に 0.02・0・−0.1・NaN"
+    expected: "0.02・0.005・0.005・0.005。DEFAULT_MESH_SURFACE_TOLERANCE は 0.005、DEFAULT_COLLISION_CONDITIONS.meshMode は偽"
+
+  - id: UT-6819
+    type: blackbox
+    title: "meshJudgeBox は尺度を当てた箱を表面の許容距離だけ全方向へ広げ、最下点の高さを向きを当てて求め、空・null の箱では null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-mesh-judge.ts の meshJudgeBox・isMeshJudge"
+    design_ref: "detailed-design.md §61.12"
+    spec_file: site-vantage/test/renderer/model-collision/collision-mesh-judge.test.ts
+    implemented: true
+    input: "局所の箱 [−0.5, 0.5]³ に a. 位置 [10, 20, 30]・尺度 [2, 1, 1]・マージン 0 b. X 軸まわり 90°・尺度 [1, 2, 1]・マージン 0.1・底面を除外 c. null・min > max・NaN を含む箱、簡易の判定の箱"
+    expected: "a. kind mesh、threshold 0.005、box は [−1.005, −0.505, −0.505]〜[1.005, 0.505, 0.505]、bottomZ −0.5、groundTop −∞、groundMargin 0.05 b. bottomZ −1、threshold 0.1、box の y の最大 1.1、excludeBottom 真 c. null・null・null、isMeshJudge は偽"
+
+  - id: UT-6820
+    type: whitebox
+    title: "judgeMeshPoints は判定の箱 → 底面より下 → 接地面の水平な帯 → 表面からの距離の順に外し、箱の外の点は表面へ問わず、範囲と行列を当てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-mesh-judge.ts の judgeMeshPoints"
+    design_ref: "detailed-design.md §61.12"
+    spec_file: site-vantage/test/renderer/model-collision/collision-mesh-judge.test.ts
+    implemented: true
+    input: "半径 0.5 の球面を表面とする偽の口で、点 (0.5, 0, 0)・(0.3, 0, 0)・(2, 0, 0)・(0, 0, −0.505)・(0, 0.5, 0.2) を a. マージン 0.01・接地面 0 b. 底面を除外、接地面 0.05、表面に常に近い口で (0, 0.25, −0.44) c. from 3・to 15 と、x を −1 ずらす行列で (1.5, 0, 0)"
+    expected: "a. 2 点((0.5, 0, 0) と (0, 0, −0.505))、表面への問いは 4 回、内側の (0.3, 0, 0) は数えない b. どちらも 1 点、帯の上の点は 1 点 c. 1 点、ずらした点は 1 点"
+
+  - id: UT-6821
+    type: blackbox
+    title: "HitThinner は 2 cm の升目に 1 点だけ残し、数は間引く前に数え、上限で打ち切る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-mesh-judge.ts の HitThinner"
+    design_ref: "detailed-design.md §61.12"
+    spec_file: site-vantage/test/renderer/model-collision/collision-mesh-judge.test.ts
+    implemented: true
+    input: "a. (0, 0, 0)・(0.004, 0.004, 0.004)・(0.009, 0, 0)・(0.05, 0, 0) を押す b. 上限 1 で 2 つの升目の点を押す"
+    expected: "a. count 4、残す点 2(6 値)、sampled 偽 b. count 2、sampled 真、残す点 1。VOXEL_M 0.02・LIMIT 200,000"
+
+  - id: UT-6822
+    type: blackbox
+    title: "clusterPoints は 0.25 m の升目の 26 近傍の連結成分でまとめ、点の多い順に 1 から番号を振り、重心と所属する点を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-clusters.ts の CLUSTER_VOXEL_M・clusterPoints"
+    design_ref: "detailed-design.md §61.13"
+    spec_file: site-vantage/test/renderer/model-collision/collision-clusters.test.ts
+    implemented: true
+    input: "a. (5, 5, 5)・(0, 0, 0)・(0.1, 0, 0)・(0.3, 0.3, 0.3)・(5.05, 5, 5) b. (0, 0, 0)・(0.5, 0, 0) と空"
+    expected: "a. [id 1・3 点(斜めの升目もつながる)、id 2・2 点]、重心 (0.1333, 0.1, 0.1) と (5.025, 5, 5)、id 2 の点は (5, 5, 5)・(5.05, 5, 5) b. 2 つ(2 升目離れる)、空は []"
+
+  - id: UT-6823
+    type: blackbox
+    title: "判定の帯はクラスター → 読めないノードの順で決まり、帯の文に N と打ち切りの全数・描いた数を入れ、見る距離は外接球の半径 × 1.6 を 2.5〜10 m に収める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-clusters.ts の verdictKind・verdictLine・preferredViewingDistance・clusterFocusRadius"
+    design_ref: "detailed-design.md §61.13"
+    spec_file: site-vantage/test/renderer/model-collision/collision-clusters.test.ts
+    implemented: true
+    input: "a. verdictKind に (2, 0)・(1, 5)・(0, 3)・(0, 0) b. verdictLine にクラスター 3・hits 2,500・描く点 2 を、打ち切りなし・あり、クラスター 0 で読めないノード 1・0 c. preferredViewingDistance に null・0・1・3・10、clusterFocusRadius に 3・null"
+    expected: "a. hit・hit・incomplete・ok b. verdictHit(N 3)、verdictHit に verdictCapped(total 2,500・shown 2)を続けた文、verdictIncomplete、verdictNone c. 2.5・2.5・2.5・4.8・10、2.4・1.25"
+
+  - id: UT-6824
+    type: blackbox
+    title: "方式の既定は簡易で、高精度へ替えると結果を捨て、実行に MeshJudgeBox と表面を渡し、表面が無ければ失敗 mesh、高精度のプレビューはマージンの箱を描かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model-collision.service.ts の setMeshMode・run・#applyPreview"
+    design_ref: "detailed-design.md §61.6.2"
+    spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
+    implemented: true
+    input: "偽の行・層・実行・表面の口で a. 簡易で実行 → setMeshMode(true) → 表面マージン 0.02 で実行 → 同じ値で setMeshMode(true) b. 表面の口が null を返す・口が無い c. BBox マージン 0.1 とプレビュー ON から setMeshMode(true)"
+    expected: "a. 簡易の実行は surface null で kind なし。替えると結果が null。高精度の実行は kind mesh・threshold 0.02・箱の x の最大 0.52・表面の口を渡し、尺度 [1, 1, 1] で口を 1 回呼ぶ。同じ値では結果を捨てない b. どちらも実行を呼ばず state failed・failure mesh c. 簡易では after あり、高精度で before・after が null、ground の z −0.45"
+
+  - id: UT-6825
+    type: blackbox
+    title: "クラスターに重ねると点を origin と球半径の 1.5 倍で層へ強調させ、結果を捨てると消し、⌖ は重心のサイト座標とモデルの大きさの半径で視点の口を呼ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model-collision.service.ts の hoverCluster・focusCluster・attachView・discard"
+    design_ref: "detailed-design.md §61.13、detailed-design.md §61.6.3"
+    spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
+    implemented: true
+    input: "結果(origin [5, 6, 7]、クラスター 1 = 2 点・重心 (1, 0, 0)、クラスター 2 = 1 点・重心 (0, 0, 3))で a. hoverCluster(1) → (9) → (2) → clear() b. 結果の前・口の無い間・口を付けて focusCluster(2)・(7)、口を外して (1)"
+    expected: "a. 層へ origin 5,6,7・2 点・半径 0.03 を渡し hoveredCluster 1、無い id で null、clear で null と強調の消去 b. 偽・偽・真([5, 6, 10] と半径 1.25 で 1 回)・偽・偽"
+
+  - id: UT-6826
+    type: blackbox
+    title: "ModelShape.near は形の座標の点から BVH の表面までの距離が許容距離以内かを答え、内側の奥の点は偽"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/model-shape.ts の ModelShape.near"
+    design_ref: "detailed-design.md §61.12"
+    spec_file: site-vantage/test/renderer/model-collision/collision-mesh-judge.test.ts
+    implemented: true
+    input: "辺 1 の立方体の形に (0.5, 0, 0, 0.01)・(0.505, 0.1, 0.1, 0.01)・(0.3, 0, 0, 0.01)・(0, 0, 0, 0.01)・(0.7, 0, 0, 0.1)・(0.55, 0, 0, 0.1)"
+    expected: "真・真・偽・偽・偽・真"
+
+  - id: UT-6827
+    type: whitebox
+    title: "runCollision は高精度の判定の箱と表面で判定し、2 cm の升目で間引き、mesh とクラスターを返し、区切りで 12 ms を超えたら譲り、譲る間の取り消しで aborted"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/model-collision/collision-run.ts の runCollision・MESH_CHUNK_POINTS・MESH_YIELD_MS"
+    design_ref: "detailed-design.md §61.5、detailed-design.md §61.12"
+    spec_file: site-vantage/test/renderer/model-collision/collision-run.test.ts
+    implemented: true
+    input: "偽の木(r と r0 が交わる)の各ノード 4 点で、J の x が 0.4 より大きい点だけ表面に近い口と、位置 [2, 2, 2] の箱 [−1, 1]³ の高精度の判定の箱で a. 実行、同じ木を簡易で実行 b. now が呼ぶたびに 20 ms 進む口で実行、sleep で取り消す口で実行"
+    expected: "a. hits 2・nodes 2・points 8・mesh 真・sampled 偽、描く点は (0.5, 0, 0) の 1 点、クラスターは [id 1・1 点]。簡易は mesh 偽でクラスター 2 つ b. sleep が 2 回以上、16,384・12。取り消しは { ok: false, reason: 'aborted' }"
+
+  - id: UT-6828
+    type: blackbox
+    title: "層は重ねたクラスターの点を黄・不透明度 0.95・球半径の直径・干渉した点の次の描く順で置き、差し替え・外し・半径 0・捨てで消す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/view/model3d/model3d-layer.ts の setCollisionHighlight・collisionHighlightCount・dispose、collision-points.ts の createCollisionHighlight"
+    design_ref: "detailed-design.md §61.13、detailed-design.md §61.7"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer-collision.test.ts
+    implemented: true
+    input: "WebGL を持たない Scene の層で setCollisionHighlight([1, 2, 3], 2 点, 0.03) → 1 点で置き直す → null → 半径 0 → 置いて dispose"
+    expected: "根の直下の sv-model3d-collision-highlight(位置 [1, 2, 3]、描く順 1101、色 #facc15、不透明度 0.95、大きさ 0.06、depthTest 偽)、点 2。置き直しでも 1 組で点 1。null・半径 0・dispose の後は 0"
+
+  - id: UT-6829
+    type: blackbox
+    title: "中身の原文は先頭に方式の 2 つのボタン、高精度で表面マージンの名前、付記の後にクラスターの行と ⌖ を持ち、辞書は ja / en にそろって melco の文言と同じ"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/model3d/model-collision-panel.ts、src/renderer/i18n/{ja,en}.json の model3d.collision"
+    design_ref: "detailed-design.md §61.8"
+    spec_file: site-vantage/test/renderer/app/model-collision-panel.test.ts
+    implemented: true
+    input: "a. 部品の原文 b. ja / en の辞書を、テストが持つ melco の melcoCollision.*・melco.msg.KAN_005・KAN_006・KAN_028 の値と照合"
+    expected: "a. model-collision-mode-box・model-collision-mode-mesh・model-collision-clusters・model-collision-cluster・model-collision-zoom の testid、.seg → 方式 → 実行 → 結果 → 付記 → クラスター → 接地面 → マージンの順、表面マージンの名前と title の切り替え、重ねと ⌖ の呼び出し、高精度の帯は verdictLine、melco の .seg-btn.on・.kind-ok・.list の CSS b. 12 キーが melco の値(`{{x}}` は `{x}`)と同じで、failedReason.mesh がある"

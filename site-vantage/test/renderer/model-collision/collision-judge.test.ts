@@ -30,7 +30,7 @@ const close = (a: readonly number[], b: readonly number[], eps = 1e-9): void => 
 
 describe('UT-6800 既定の条件と数値の受け方', () => {
   it('定数', () => {
-    expect(DEFAULT_COLLISION_CONDITIONS).toEqual({ groundMargin: 0.05, sphereRadius: 0.02, boxMargin: 0, excludeBottom: false, previewEnabled: false, flashing: true });
+    expect(DEFAULT_COLLISION_CONDITIONS).toEqual({ meshMode: false, groundMargin: 0.05, sphereRadius: 0.02, boxMargin: 0, excludeBottom: false, previewEnabled: false, flashing: true });
     expect(COLLISION_DRAW_MAX).toBe(200000);
   });
   it('地面の余裕', () => {

@@ -28,6 +28,9 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     cloudQuality: { ...base.cloudQuality, ...patch.cloudQuality },
     markerOcclusion: patch.markerOcclusion ?? base.markerOcclusion,
     cropGizmo: patch.cropGizmo ?? base.cropGizmo,
+    cropMode: patch.cropMode ?? base.cropMode,
+    cropFloor: patch.cropFloor ?? base.cropFloor,
+    cropDepth: patch.cropDepth ?? base.cropDepth,
     measureDigits: patch.measureDigits ?? base.measureDigits,
     panels: {
       left: { ...base.panels.left, ...patch.panels?.left },

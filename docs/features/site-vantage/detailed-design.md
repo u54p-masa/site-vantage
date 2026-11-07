@@ -196,6 +196,7 @@ POI の表示で足す・変えるファイルは §9.1。
 | `background` | `#rrggbb` | `#000000` | 3D 表示の背景色(§12.14) |
 | `instances` | `{id, url, name}` の配列 | 空 | `id` はメインが発番する UUID。不正な行は読み飛ばす |
 | `crops` | 行の配列 | 空 | サイトごとのクロップの箱(§10.2.2) |
+| `cropMode`・`cropFloor`・`cropDepth` | §10.15.1 | 矩形・`{floor: null, height: null}`・`{near: 0, far: 20}` | クロップのモードとフロア・奥行きの値(アプリ全体で 1 組。2026-11-07) |
 | `dollhouses` | 行の配列 | 空 | §12.2.3 |
 | `cacheLimits` | `{cloud, pano}`(GB) | 10・1 | §8.3。記録と索引の置き場は §8.2 |
 | `measureDigits` | 計測の桁 | §13.3.2 | |
@@ -414,7 +415,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §2.4.3・§2.4.4・§2.9.3 | `site.service.ts`・`site-list.ts`・`dataset-list.ts` |
 | §2.5.1 | `cloud-camera.ts`・`cloud-navigator.ts`・`cloud-gesture.ts`・`site-fit.ts`・`fit-box.ts` |
 | §2.5・§2.5.2 | `viewport.ts`・`status-line.ts`・`view-engine.ts`・`cloud-material.ts`・`site-view-controller.ts`・`point-size.ts` |
-| §2.6 | `display-panel.ts`・`clip-panel.ts`・`settings-panel.ts`・`right-panel.ts`(区画への振り分けは §22.9)。サイトの情報 `site-info.ts` は左パネルのサブパネル(§57.5) |
+| §2.6 | `display-panel.ts`・`clip-panel.ts`(2026-11-07 に削除。§10.15.5)・`settings-panel.ts`・`right-panel.ts`(区画への振り分けは §22.9)。サイトの情報 `site-info.ts` は左パネルのサブパネル(§57.5) |
 | §2.10 | `shared/result.ts`・`notice.service.ts`・`notice-bar.ts` |
 | §2.11 | `i18n.service.ts`・`theme.service.ts` |
 | §3.2・§3.4・§4.3 | `ivion-client.ts` |

@@ -30,12 +30,12 @@ describe('区画への振り分け', () => {
     expect(hasForeign(tpl, ['crop-', 'floor-cut-', 'show-pois', 'inference-open', 'plate', 'settings-plate', 'bim-'])).toEqual([]);
   });
 
-  it('UT-3031 <sv-clip-panel> は見出し「断面」とクロップ・階の切り取りだけを持ち、クロップが先、階の切り取りが後', () => {
-    const tpl = template(read('app/clip-panel.ts'));
-    expect(tpl).toContain(`{{ i18n.t('settings.clipTitle') }}`);
-    for (const id of ['crop-toggle', 'crop-reset', 'floor-cut-toggle', 'floor-cut-floor', 'floor-cut-height', 'floor-cut-height-value']) expect(tpl).toContain(`data-testid="${id}"`);
-    expect(tpl.indexOf('data-testid="crop-toggle"')).toBeLessThan(tpl.indexOf('data-testid="floor-cut-toggle"'));
-    expect(hasForeign(tpl, ['point-budget', 'point-size', 'background-', 'show-pois', 'inference-open', 'bim-', 'hide-volume-'])).toEqual([]);
+  it('UT-3031 断面の区画(<sv-clip-panel>)は 2026-11-07 に廃止し、clip-panel.ts は無く、右パネルに置かない(箱の編集・ギズモ・リセット・階の切り取りは帯のクロップの設定へ移した)', () => {
+    expect(existsSync(join(ROOT, 'app/clip-panel.ts'))).toBe(false);
+    const panel = read('app/right-panel.ts');
+    for (const gone of ['sv-clip-panel', 'ClipPanel', 'right-section-clip']) expect(panel).not.toContain(gone);
+    const tpl = template(read('app/crop-popover.ts'));
+    for (const id of ['crop-edit', 'crop-gizmo-toggle', 'crop-reset', 'crop-floor', 'crop-floor-height']) expect(tpl).toContain(`'${id}'`);
   });
 
   it('UT-3032 設定の区画は除き、settings-panel.ts は無い。「POI を表示」は POIツールからも除いた(機能設計 §21.11・§33)', () => {
@@ -78,13 +78,15 @@ describe('区画への振り分け', () => {
   it('UT-3035 足した区画と見出しの辞書のキーが ja と en にあり、設定の区画の名前と見出しが同じ', () => {
     for (const lang of ['ja', 'en']) {
       const d = dict(lang);
-      for (const key of ['rightToolbar.section.clip', 'settings.displayTitle', 'settings.clipTitle', 'bim.settings.section', 'aiLabel.install.none']) {
+      for (const key of ['settings.displayTitle', 'bim.settings.section', 'aiLabel.install.none']) {
         const v = lookup(d, key);
         expect(typeof v === 'string' && v.length > 0, `${lang} ${key}`).toBe(true);
       }
       // 表示の区画は 2026-11-07 にペインの帯の表示設定へ移して除いた(機能設計 §21.11)。見出し settings.displayTitle は帯の表示設定のパネルが使う。
       expect(lookup(d, 'rightToolbar.section.display')).toBeUndefined();
-      expect(lookup(d, 'settings.clipTitle')).toBe(lookup(d, 'rightToolbar.section.clip'));
+      // 断面の区画は 2026-11-07 に帯のクロップの設定へ移して除いた(機能設計 §21.11)。
+      expect(lookup(d, 'settings.clipTitle')).toBeUndefined();
+      expect(lookup(d, 'rightToolbar.section.clip')).toBeUndefined();
       // 設定の区画は除いた(機能設計 §21.11)。
       expect(lookup(d, 'settings.title')).toBeUndefined();
       expect(lookup(d, 'rightToolbar.section.settings')).toBeUndefined();

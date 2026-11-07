@@ -27,7 +27,7 @@ function harness(options: { bounds?: Box3 | null; saved?: boolean } = {}) {
   current = () => settings.settings();
   settings.settings.set({ ...DEFAULT_SETTINGS, crops: [{ instanceId: 'A', siteId: 1, box: BOX_A1 }] } satisfies AppSettings);
   const notices = new NoticeService();
-  const crop = new CropService({ settings, notices, bounds: () => bounds });
+  const crop = new CropService({ settings, notices, bounds: () => bounds, floors: () => null });
   const initialCropBox = vi.fn<CropViewPort['initialCropBox']>(() => X);
   crop.attachView({ initialCropBox });
   return {

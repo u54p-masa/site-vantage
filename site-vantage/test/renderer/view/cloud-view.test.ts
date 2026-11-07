@@ -1264,14 +1264,14 @@ describe('UT-6516 CloudView.updateViews は複数のカメラで選び直し、u
     const b = { camera: new OrthographicCamera(), height: 50 };
     h.view.updateViews([a, b]);
     expect(select.mock.lastCall![0]).toEqual([a, b]);
-    expect(select.mock.lastCall![5]).toEqual(h.view.lodLimits);
-    expect(select.mock.lastCall![5]).not.toHaveProperty('maxDistance');
+    expect(select.mock.lastCall![4]).toEqual(h.view.lodLimits);
+    expect(select.mock.lastCall![4]).not.toHaveProperty('maxDistance');
     // 範囲は平行投影を含んでも limits に入れて渡す(選ぶ側が透視のカメラごとに当てる)。
     h.view.setRangeFar(30);
     h.view.updateViews([a, b]);
-    expect(select.mock.lastCall![5]).toMatchObject({ maxDistance: 30 });
+    expect(select.mock.lastCall![4]).toMatchObject({ maxDistance: 30 });
     h.view.update(b.camera, 50);
-    expect(select.mock.lastCall![5]).toMatchObject({ maxDistance: 30 });
+    expect(select.mock.lastCall![4]).toMatchObject({ maxDistance: 30 });
   });
 });
 

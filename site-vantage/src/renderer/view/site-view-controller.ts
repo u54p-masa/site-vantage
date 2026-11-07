@@ -1,7 +1,7 @@
 // エンジン・ビュー・ナビゲータ・クロップ・計測の配線と、選び直しの間引き(詳細設計 §1.5・§10.4・§10.8・§13.9)。POI の印を持ち、ホバーとクリックを当たり判定へつなぐ(§9.4.1・§9.4.6)。Angular を知らない。
 // 3D モデルの層は useModel3d で載せる: 持ち手の列・拾う源・遠平面の箱・描く前の追従・カーソル(詳細設計 §14.6.3・§14.6.4・§14.7.1)。
 // パノラマの印(詳細設計 §15.10.4): AI のラベル付けの対象の印を描き、動かさずに離した押下を POI より先に印の判定へ渡す。
-// ドールハウス(詳細設計 §12.7.2): 表示の種類と天井の高さを受け、覚えた一人称の視点・全体を表示・最初の視点を表示の種類に応じて置く。
+// ドールハウス(詳細設計 §12.7.2): 表示の種類を受け、覚えた一人称の視点・全体を表示・最初の視点を表示の種類に応じて置く。
 // 投影(詳細設計 §53.6): 平行投影の間はオービットで見て、拾う・写す口を描くカメラ(activeCamera)と screenRay に替える。
 import type { LodCamera } from './lod-selector.ts';
 import type { OrthographicCamera, PerspectiveCamera } from 'three';
@@ -11,6 +11,8 @@ import type { MeasureKind, MeasurePoint } from '../../shared/measure.ts';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
 import { sortForDrawing } from '../services/poi-text.ts';
 import { showBox } from './ceiling.ts';
+import { depthSlab, sameSlab, slabContains } from './crop-mode.ts';
+import type { CropDepthSetting } from '../../shared/crop-mode.ts';
 import { CloudNavigator, type NavState, type PointerClaim, type PointerNote } from './cloud-navigator.ts';
 import { CloudView, type CloudPreparedTree, type CloudStats, type NodeLoader } from './cloud-view.ts';
 import { type CloudCamera, ORTHO_DEPTH_M, add, cameraMetersPerPx, orthoHeightAt, scale, screenRay, screenRayDir, viewDirection } from './cloud-camera.ts';
@@ -230,8 +232,8 @@ export class SiteViewController {
   /** 遠い面に範囲を当てているか(試験の口)。 */
   #rangeApplied = false;
   /** オービットへ入る前の一人称の視点(サイトを替えると捨てる)。 */
-  /** 天井の高さ(除いていなければ null)。 */
-  #ceiling: number | null = null;
+  /** クロップの奥行きのニアとファー(奥行きのモードでクロップ中でなければ null。詳細設計 §10.15.4)。 */
+  #depthRange: CropDepthSetting | null = null;
   readonly #poiLayer: PoiLayer;
   #pois: readonly PoiMarkerInput[] = [];
   #poiBox: Box3 | null = null;
@@ -300,7 +302,7 @@ export class SiteViewController {
         : new MeasureController({
             frames: this.#engine,
             camera: () => this.#measureCamera(),
-            // 3D モデルを載せていればメッシュも拾う(要件 REQ-118。メッシュはクロップと天井で隠さないので accept を当てない)。
+            // 3D モデルを載せていればメッシュも拾う(要件 REQ-118。メッシュはクロップで隠さないので accept を当てない)。
             pickables: () => this.pickables(),
             drawnNodes: () => this.view.drawnNodes(),
             drawnVersion: () => this.view.drawnVersion,
@@ -317,7 +319,7 @@ export class SiteViewController {
             },
             nameFor: (kind) => measureDeps.nameFor(kind),
             newId: () => measureDeps.newId(),
-            // クロップの外と天井より上の点はピック・断面に使わない(描いていない点を掴まない。pick.ts の accept)。スペースクリアの立体の中は断面の走査のために当てる(ピックは cloudPickable が当てる)。
+            // クロップの外(箱・奥行きのスラブ)の点はピック・断面に使わない(描いていない点を掴まない。pick.ts の accept)。スペースクリアの立体の中は断面の走査のために当てる(ピックは cloudPickable が当てる)。
             accept: (p) => this.#shownAt(p) && !this.view.hiddenAt(p),
           });
     // 入力の取り合いは、3D モデルのギズモ・再配置 > クロップの取っ手のドラッグ > 計測 > 3D モデルの選択・メニュー > 視点の操作の順(先の持ち手から問う。3D モデルは useModel3d で足す)。
@@ -367,6 +369,8 @@ export class SiteViewController {
         this.view.flushUploads();
         // 取っ手の px の大きさがカメラで変わるので、描くたびに置き直す。
         this.crop.prepareFrame();
+        // 奥行きのスラブは視点に付いて動く(詳細設計 §10.15.4)。
+        this.#syncDepth();
         this.measure?.render();
         this.#model3d?.beforeRender();
       }),
@@ -501,7 +505,7 @@ export class SiteViewController {
       near: ortho ? 0 : camera.near,
       ray: { origin: ray.origin, direction: ray.dir },
       focalPx: Math.max(1, height) / 2 / Math.tan((cam.fov * Math.PI) / 360),
-      // クロップの外と天井より上の点は拾わない(計測と同じ。メッシュの源は accept を見ない)。描かない点(スペースクリア・ドールハウス・範囲)は cloudPickable が落とす。
+      // クロップの外(箱・奥行きのスラブ)の点は拾わない(計測と同じ。メッシュの源は accept を見ない)。描かない点(スペースクリア・ドールハウス・範囲)は cloudPickable が落とす。
       accept: (p) => this.#shownAt(p),
       ...(ortho ? { ortho: { metersPerPx: cameraMetersPerPx(cam, 1, height) } } : {}),
     };
@@ -989,17 +993,31 @@ export class SiteViewController {
     this.#engine.requestRender();
   }
 
-  /** 切り取る高さ(除いていなければ null)を当てる。視点は動かさず、すぐ選び直す(詳細設計 §12.6)。 */
-  setCeiling(height: number | null): void {
-    this.#ceiling = height;
-    this.view.setCeiling(height);
-    this.reselectNow();
+  /**
+   * クロップの奥行きのモードのニアとファー(null で切る。詳細設計 §10.15.4)。スラブは視点のカメラに付き、描く前ごとに視点が変わっていれば作り直す。
+   * 視点・クロップのオービット・LOD の選び直しには当てない(箱が無いときと同じ)。
+   */
+  setDepthCrop(range: CropDepthSetting | null): void {
+    this.#depthRange = range;
+    this.#syncDepth();
+    this.#engine.requestRender();
+  }
+
+  /** 今の視点と奥行きの範囲からスラブを作り、変わっていれば点群へ当てる。 */
+  #syncDepth(): void {
+    const range = this.#depthRange;
+    const cam = this.navigator.camera;
+    const slab = range === null || cam === null ? null : depthSlab(cam, range);
+    if (sameSlab(slab, this.view.depth)) return;
+    this.view.setDepth(slab);
+    // POI の印はスラブの外を出さない(機能設計 §9.14.5)。
+    this.#drawPois();
   }
 
   /** 見せる範囲(サイトの箱が無ければ null)。 */
   #showBox(): ReturnType<typeof showBox> | null {
     const site = this.view.bounds();
-    return site === null ? null : showBox(site, this.#ceiling, this.crop.box);
+    return site === null ? null : showBox(site, this.crop.box);
   }
 
   #aspect(): number {
@@ -1563,14 +1581,14 @@ export class SiteViewController {
     return true;
   }
 
-  /** 描いている範囲の点か: クロップの箱の中で、天井より下(機能設計 §9・§11。POI の印と計測のピックが使う)。 */
+  /** 描いている範囲の点か: クロップの箱の中で、奥行きのスラブの中(機能設計 §9・§9.14。POI の印と計測のピックが使う)。 */
   #shownAt(p: Vec3): boolean {
     const box = this.view.crop;
-    const ceiling = this.view.ceiling;
-    return (box === null || cropContains(box, p)) && (ceiling === null || p[2] <= ceiling);
+    const depth = this.view.depth;
+    return (box === null || cropContains(box, p)) && (depth === null || slabContains(depth, p));
   }
 
-  /** 出すのは印があって視点が決まった後だけ。クロップの箱の外と天井より上の印は出さない。重なりの順に頂点を並べる。 */
+  /** 出すのは印があって視点が決まった後だけ。クロップの箱と奥行きのスラブの外の印は出さない。重なりの順に頂点を並べる。 */
   #drawPois(): void {
     const cam = this.navigator.camera;
     const pois = this.#pois.filter((m) => this.#shownAt(m.location) && !(this.#panoOn && m.occlude === true && this.#panoHidden?.(m.location) === true));

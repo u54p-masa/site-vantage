@@ -12,7 +12,6 @@ import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { AiLabelSection } from './ai-label-section.ts';
 import { BimSection } from './bim/bim-section.ts';
-import { ClipPanel } from './clip-panel.ts';
 import { HideVolumePanel } from './hide-volume-panel.ts';
 import { InferenceDialog } from './inference-dialog.ts';
 import { CadConvertDialog } from './model3d/cad-convert-dialog.ts';
@@ -30,10 +29,9 @@ import { VolumePanel } from './volume-panel.ts';
 @Component({
   selector: 'sv-right-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PoiTools, ClipPanel, HideVolumePanel, InferenceDialog, CadConvertDialog, VolumePanel, MeasurePanel, AiLabelSection, PlateSection, MeshSection, BimSection, Model3dPanel, LibraryPanel, Model3dIcon, Model3dSettingsPanel],
+  imports: [PoiTools, HideVolumePanel, InferenceDialog, CadConvertDialog, VolumePanel, MeasurePanel, AiLabelSection, PlateSection, MeshSection, BimSection, Model3dPanel, LibraryPanel, Model3dIcon, Model3dSettingsPanel],
   template: `
     <div class="section fill" data-testid="right-section-poi" [hidden]="shown() !== 'poi'"><sv-poi-tools class="grow" /></div>
-    <div class="section" data-testid="right-section-clip" [hidden]="shown() !== 'clip'"><sv-clip-panel /></div>
     <div class="section" data-testid="right-section-measure" [hidden]="shown() !== 'measure'"><sv-measure-panel /></div>
     <div class="section" data-testid="right-section-volume" [hidden]="shown() !== 'volume'"><sv-volume-panel /></div>
     <div class="section fill" data-testid="right-section-hideVolume" [hidden]="shown() !== 'hideVolume'"><sv-hide-volume-panel class="grow" /></div>

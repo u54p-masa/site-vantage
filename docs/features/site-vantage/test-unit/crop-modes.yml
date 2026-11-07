@@ -1,0 +1,290 @@
+# test-unit.yml の分割パーツ(クロップのモード(矩形 / フロア / 奥行き)と帯のクロップの塊・設定のポップオーバー、右パネルの断面の区画の廃止。shared/crop-mode.ts・view/crop-mode.ts・CropService の足し分・奥行きの材質と CloudView・crop-popover.ts と帯の原文と辞書)。帯は UT-7500〜UT-7599。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 期待値は手計算の値で持つ。CropService は実物の SettingsService を偽の bridge の上で作り、階とサイトの箱は signal で差し替える。原文の照合は join(process.cwd(), 'src/renderer') から読む。
+# 除外: 奥行き・フロアで実際に切れて見えるか(WebGL)と、ポップオーバーの見た目・操作は E2E と実物レビューで見る(後回し)。
+cases:
+  - id: UT-7500
+    type: blackbox
+    title: "フロアの箱は xy がサイトの箱いっぱい、z が床から高さまでで、角は 0"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-mode.ts の floorCropBox"
+    design_ref: "detailed-design.md §10.15.2"
+    spec_file: site-vantage/test/renderer/view/crop-mode.test.ts
+    implemented: true
+    input: "サイトの箱 (0, 0, −1)〜(20, 10, 30) で a. 床 3・高さ 2.5 と、その箱で点 (0.5, 9.5, 3.01)・(10, 5, 2.9)・(10, 5, 5.6) b. 床 null・高さ 4 c. 床 3・高さ 0.01"
+    expected: "a. 中心 (10, 5, 4.25)・辺 (20, 10, 2.5)・角 0、1 つ目の点だけ内側 b. 中心 (10, 5, 1)・辺 (20, 10, 4) c. 高さは 0.1 m に挟み、下面は 3 のまま"
+
+  - id: UT-7501
+    type: blackbox
+    title: "選んだ階は床の z が 1 cm 未満で合う階で、合わない・未指定なら床の最も低い階、階が無ければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-mode.ts の pickCropFloor"
+    design_ref: "detailed-design.md §10.15.2"
+    spec_file: site-vantage/test/renderer/view/crop-mode.test.ts
+    implemented: true
+    input: "階 2F(3.5)・1F(0)・B1(−3)・3F(7)で floor を 3.5・3.509・3.52・null・7。階の列が空・null"
+    expected: "2F・2F・B1・B1・3F。空と null は null"
+
+  - id: UT-7502
+    type: blackbox
+    title: "高さの既定は同じ建物の 1 つ上の階の床までで、無ければ階の高さ − 床、0.1〜1,000 m の 0.1 m 刻み"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-mode.ts の defaultFloorHeight・clampFloorHeight"
+    design_ref: "detailed-design.md §10.15.2"
+    spec_file: site-vantage/test/renderer/view/crop-mode.test.ts
+    implemented: true
+    input: "建物 A の 1F(0)・2F(3.2)・3F(6.5、上端 8)と建物 B の 1F(1)で各階の既定。同じ床の 2 つの階。clampFloorHeight に 0・5,000・2.46"
+    expected: "A の 1F は 3.2、2F は 3.3、3F は 1.5(上端まで)、B の 1F は 2.5(別の建物の階を数えない)、同じ床の階は上の階と見ず 2.5。0.1・1,000・2.5"
+
+  - id: UT-7503
+    type: blackbox
+    title: "奥行きの値は 0〜10,000 m の 0.1 m 刻みで、ファー − ニア ≥ 0.1 を保ち、越えたら動かした側が他方を押し出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-mode.ts の clampDepth"
+    design_ref: "detailed-design.md §10.15.2"
+    spec_file: site-vantage/test/renderer/view/crop-mode.test.ts
+    implemented: true
+    input: "(ニア, ファー, 動かした側)を a. (1, 20, ニア) b. (1.04, 19.96, ファー) c. (30, 20, ニア) d. (5, 2, ファー) e. (0, 0, ファー) f. (10,000, 10,000, ニア) g. (−5, 20,000, ニア)"
+    expected: "a. (1, 20) b. (1, 20) c. (30, 30.1) d. (1.9, 2) e. (0, 0.1) f. (9,999.9, 10,000) g. (0, 10,000)。どれも差が 0.1 m 以上"
+
+  - id: UT-7504
+    type: blackbox
+    title: "奥行きのスラブはカメラの位置と視線で、視線方向の距離がニア〜ファーの点だけを内側とする(境界を含む)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-mode.ts の depthSlab・slabDistance・slabContains"
+    design_ref: "detailed-design.md §10.15.2、functional-design.md §9.14.5"
+    spec_file: site-vantage/test/renderer/view/crop-mode.test.ts
+    implemented: true
+    input: "カメラ (10, 0, 2)・yaw 90・pitch 0 でニア 2・ファー 5。視線上の距離 1.9・2・3・5・5.1 の点、距離 3 の点を視線に直交する向きへ 100 m・上へ 50 m ずらした点。b. pitch −90 でニア 0・ファー 1、点 (10, 0, 1.5)・(10, 0, 2.5) c. 平行投影(orthoHeight 30)"
+    expected: "origin はカメラの位置、距離 3 の点の slabDistance は 3。内側は 2・3・5 だけ(1.9・5.1 は外)、ずらした点は内側。b. 視線の z は −1 で、下の点が内側・上の点が外 c. origin はカメラの位置のまま"
+
+  - id: UT-7505
+    type: blackbox
+    title: "ノードの奥行きの係数はノード基準の座標から 視線 · (点 − 視点) を求め、原点から遠い座標でも 32 ビットへ丸めた判定が倍精度と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-mode.ts の depthNodePlane"
+    design_ref: "detailed-design.md §10.15.2、detailed-design.md §10.15.4"
+    spec_file: site-vantage/test/renderer/view/crop-mode.test.ts
+    implemented: true
+    input: "a. S 恒等・最小の角 (0, 0, 5)・視点 (1, 2, 3)・視線 +z b. z 軸の周りに 0.3 rad 回して (100, 200, 50) 移す S と視線 (0.6, 0.8, 0) で 3 つの l c. S の平行移動 (0, 0, 120)、ノードの最小の角 (512,000.25, 3,987,000.75, 1,203.5)、格子の点の幾つかがニアから 1 mm 以内に来るニアで、l を 0〜40 m の 21³ の格子に置き P と l を Math.fround で丸めて当てる"
+    expected: "a. P (0, 0, 1, 2) で l (7, 7, 1) は 3 b. どの l も dot(P.xyz, l) + P.w がサイト座標の点の slabDistance と 1e-9 で一致 c. ニアとの差の絶対値が 1 mm を超える 9,000 点以上で、符号がすべて倍精度と一致する"
+
+  - id: UT-7506
+    type: blackbox
+    title: "スラブの切り取りの平面はニアの手前とファーの奥を捨てる 2 枚で、sameSlab は視点・視線・範囲の全部を比べる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-mode.ts の depthClipPlanes・sameSlab"
+    design_ref: "detailed-design.md §10.15.2"
+    spec_file: site-vantage/test/renderer/view/crop-mode.test.ts
+    implemented: true
+    input: "視点 (0, 0, 10)・視線 −z・ニア 2・ファー 6 のスラブで点 (5, 5, z) の z を 9・8・6・4・3。sameSlab に null 同士・片方 null・同じ値の別の配列・ニア・ファー・視点・視線を 1 つずつ変えたもの"
+    expected: "2 枚で、残るのは z 8・6・4 だけ。null 同士と同じ値は真、他は偽"
+
+  - id: UT-7507
+    type: blackbox
+    title: "スライダーの右端: 高さはサイトの箱の高さ、奥行きはサイトの箱の対角線の切り上げ(箱が無ければ 10 m・100 m)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-mode.ts の floorHeightMax・depthMax"
+    design_ref: "detailed-design.md §10.15.2、detailed-design.md §10.15.5"
+    spec_file: site-vantage/test/renderer/view/crop-mode.test.ts
+    implemented: true
+    input: "高さ: サイトの箱 z −1〜30・null・平らな箱(z 5〜5)。奥行き: (0, 0, 0)〜(3, 4, 0)・(0, 0, 0)〜(0.1, 0.1, 0.1)・x が 100,000 m の箱・null"
+    expected: "31・10・0.1。5・1・10,000・100"
+
+  - id: UT-7510
+    type: blackbox
+    title: "クロップのモードは box・floor・depth の 3 つで、既定は box・階と高さは null・奥行きは 0〜20 m"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/crop-mode.ts の CROP_MODES・isCropMode・既定、src/shared/bridge-api.ts の DEFAULT_SETTINGS"
+    design_ref: "detailed-design.md §10.15.1"
+    spec_file: site-vantage/test/shared/crop-mode.test.ts
+    implemented: true
+    input: "CROP_MODES・isCropMode に 3 つのモードと 'Box'・'cut'・''・null・1・undefined、既定の 3 つと DEFAULT_SETTINGS の cropMode・cropFloor・cropDepth"
+    expected: "['box', 'floor', 'depth'] で 3 つだけ真。既定は 'box'・{floor: null, height: null}・{near: 0, far: 20} で DEFAULT_SETTINGS も同じ"
+
+  - id: UT-7511
+    type: blackbox
+    title: "フロアと奥行きの設定は 2 項目をそろえ、範囲の外・形の違いを拒み、読むときは既定へ落とす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/crop-mode.ts の parseCropFloor・parseCropDepth・readCropFloor・readCropDepth・readCropMode"
+    design_ref: "detailed-design.md §10.15.1"
+    spec_file: site-vantage/test/shared/crop-mode.test.ts
+    implemented: true
+    input: "a. フロア: 通る {null, null}・{3.5, 0.1}・{−10, 1,000} と、拒む 項目の欠け・余分な項目・文字列の floor・Infinity・高さ 0.09・1,000.1・NaN・null・配列・数 b. 奥行き: 通る {0, 0.1}・{9,999.9, 10,000}・{1.5, 20} と、拒む 欠け・余分・ニア −0.1・ファー 10,000.1・差 0.05・逆順・文字列・Infinity・null c. readCropMode に 'depth' と 'x'・null・undefined・2"
+    expected: "a・b. 通る値はそのまま、拒む値は parse が null で read が既定 c. 'depth' と、他は 'box'"
+
+  - id: UT-7512
+    type: blackbox
+    title: "settings:update は cropMode・cropFloor・cropDepth を検証して通し、main は書いて残し、renderer の写しも同じに当てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts の parseSettingsPatch、src/main/settings-store.ts の normalizeSettings・patch、src/renderer/services/settings.service.ts の mergeSettings"
+    design_ref: "detailed-design.md §10.15.1"
+    spec_file: site-vantage/test/shared/crop-mode.test.ts
+    implemented: true
+    input: "a. parseSettingsPatch に cropMode 'floor'・cropFloor {3, null}・cropDepth {1, 2} と、'cut'・{floor: 3}・{2, 1}・null b. 一時ディレクトリの SettingsStore で depth・{0.5, 30}・{3.5, 2.8} を書いて作り直し、別の項目を書き、形の違う 3 つを normalizeSettings c. mergeSettings で 3 つを当ててから別の項目を当てる"
+    expected: "a. 通る値はそのまま、他は null b. 既定は box、読み直すと書いた値で、別の項目を書いても残る。形の違う値は既定 c. 当てた値になり、別の項目では変わらない"
+
+  - id: UT-7520
+    type: blackbox
+    title: "3D に当てる箱は矩形なら箱、フロアならフロアの箱、奥行きなら null で、地図の箱は矩形のときだけ、奥行きの範囲は奥行きのときだけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/crop.service.ts の mode・viewBox・mapBox・depth・boxEditable"
+    design_ref: "detailed-design.md §10.15.3"
+    spec_file: site-vantage/test/renderer/services/crop-modes.service.test.ts
+    implemented: true
+    input: "サイトの箱 (0, 0, 0)〜(10, 20, 12)・保存した箱のあるサイトで、モードを a. box b. floor(階なし) c. depth d. box へ戻す。e. 箱の無いサイトで 3 つのモード"
+    expected: "a. viewBox と mapBox は箱、depth null、boxEditable 真 b. viewBox はフロアの箱(床 = 下面 0、高さ 12)、mapBox・depth は null、boxEditable 偽、クロップ中のまま c. viewBox・mapBox は null、depth は {0, 20}、boxEditable 偽 d. viewBox は box() と同じ参照 e. どれも null"
+
+  - id: UT-7521
+    type: blackbox
+    title: "フロアの箱は選んだ階(無ければ床の最も低い階)の床から、決めた高さ(無ければ既定)まで"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/crop.service.ts の floorChoice・floorHeight・viewBox"
+    design_ref: "detailed-design.md §10.15.3、functional-design.md §9.14.4"
+    spec_file: site-vantage/test/renderer/services/crop-modes.service.test.ts
+    implemented: true
+    input: "フロアのモードで階 2F(4)・1F(0)・3F(8)を届け、cropFloor を a. {null, null} b. {4, null} c. {8, 2} にする。d. 階を null にして {8, null} e. サイトの箱も null"
+    expected: "a. 1F・高さ 4(2F の床まで)で床 0〜4 の箱 b. 床 4〜8 c. 床 8〜10 d. 階は null、高さ 12(サイトの箱の高さ) e. 高さ null で viewBox null"
+
+  - id: UT-7522
+    type: blackbox
+    title: "モード・階は選んだ時に、高さ・奥行きはスライダーを離した時だけ保存し、動かす間は写しだけを替える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/crop.service.ts の setMode・setFloor・previewFloorHeight・commitFloorHeight・previewDepth・commitDepth"
+    design_ref: "detailed-design.md §10.15.3"
+    spec_file: site-vantage/test/renderer/services/crop-modes.service.test.ts
+    implemented: true
+    input: "a. 今と同じ box・floor へ setMode b. 高さ 3 の設定で setFloor(4) c. 高さ 2.34・2.66 で preview してから commit を 2 回 d. 奥行き {1, 9} で preview してから commit を 2 回 e. その後の矩形の箱と書き込み"
+    expected: "a. 同じモードは保存しない。floor は {cropMode: floor} を書く b. {cropFloor: {4, null}}(高さは既定へ戻す) c. 動かす間は floorSetting が {4, 2.7} で保存しない。commit で {cropFloor: {4, 2.7}} を 1 回だけ書く d. 同じく {cropDepth: {1, 9}} を 1 回だけ書く e. 矩形の箱は変わらず、crop の書き込みは無い"
+
+  - id: UT-7523
+    type: blackbox
+    title: "副ペインの自分の箱のリセットはサイトの箱にして保存し、サイトの箱が無ければ何もしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/crop.service.ts の resetPaneBox"
+    design_ref: "detailed-design.md §10.15.3"
+    spec_file: site-vantage/test/renderer/services/crop-modes.service.test.ts
+    implemented: true
+    input: "a. サイトの箱 (0, 0, 0)〜(10, 20, 12) で top-right をリセット b. サイトの箱を null にして bottom-left をリセット"
+    expected: "a. paneBox が中心 (5, 10, 6)・辺 (10, 20, 12)・角 0 で、paneCrop の書き込みが 1 回 b. 箱は null のままで書き込まない"
+
+  - id: UT-7530
+    type: blackbox
+    title: "材質は共有の uDepth・uDepthRange とノードごとの uDepthPlane で奥行きの範囲の外の点を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-material.ts の uniform・setDepthPlane・頂点シェーダ"
+    design_ref: "detailed-design.md §10.15.4"
+    spec_file: site-vantage/test/renderer/view/cloud-view-depth.test.ts
+    implemented: true
+    input: "createSharedUniforms と createCloudMaterial で材質を 2 つ作り、片方に setDepthPlane(1, 2, 3, 4)、頂点シェーダの原文を読む"
+    expected: "1. uDepth と uDepthRange は 2 つの材質で共有で uDepth の初期値は偽 2. uDepthPlane は材質ごとに別で、書いた方だけ (1, 2, 3, 4) 3. uDepth が真で dot(uDepthPlane.xyz, position) + uDepthPlane.w が uDepthRange.x 未満か uDepthRange.y 超の点を、クロップの外の点と同じ形で捨てる。uCeiling は無い"
+
+  - id: UT-7531
+    type: blackbox
+    title: "CloudView.setDepth は全ノードの係数を書き、足したノードにも書き、選び直さず、点の配列を作り直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の setDepth・depth・#writeDepthPlane"
+    design_ref: "detailed-design.md §10.15.4"
+    spec_file: site-vantage/test/renderer/view/cloud-view-depth.test.ts
+    implemented: true
+    input: "ノード 2 つを載せた CloudView で a. setDepth(視点 (1000, 2000, 60)・視線 (0.6, 0.8, 0)・2〜9) b. ノードを 1 つ足す c. 選び直しの select の引数 d. 視点を 10 m 動かしたスラブで setDepth e. setDepth(null)"
+    expected: "a. select を呼ばず、uDepth 真・uDepthRange (2, 9)・2 つのノードの uDepthPlane が depthNodePlane の値、depth がそのスラブ b. 足したノードも同じ規則の値 c. 引数は 5 つ(奥行きを渡さない) d. 3 つのノードが新しい値 e. uDepth 偽・depth null。position の属性は同じ参照"
+
+  - id: UT-7540
+    type: blackbox
+    title: "プライマリの帯: クロップの主ボタンと副ボタン(▾)の塊を視点の操作のすぐ左に置き、副ボタンは主ボタンが ON のときだけ押せ、色は主ボタンと同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/viewport.ts の帯・cropShown・cropOpen"
+    design_ref: "detailed-design.md §10.15.5、functional-design.md §9.14.1"
+    spec_file: site-vantage/test/renderer/app/crop-modes-sources.test.ts
+    implemented: true
+    input: "viewport.ts の原文"
+    expected: "view-crop は btn icon-toggle で on と disabled が crop.active()・!crop.canToggle()。view-crop-settings は btn caret・data-crop-toggle・aria-haspopup=\"dialog\"・on が crop.active()・disabled が !crop.active()・aria-expanded が cropOpen() && crop.active()。cropOpen() && crop.active() の間だけ sv-crop-popover。塊は split crop で主ボタンの右の角を丸めない。cropShown は点群の表示で平面図でないとき。塊は sv-view-ops-menu より前"
+
+  - id: UT-7541
+    type: blackbox
+    title: "副ペインの帯: 同じ塊を置き、主ボタンはそのペインのクロップの入切で、入れるときはプライマリがクロップ中なら linked、でなければ own"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/view-toolbar.ts の帯・paneCropToggled・toggleCrop、src/renderer/app/pane-3d.ts の primaryCrop"
+    design_ref: "detailed-design.md §10.15.5、functional-design.md §9.14.6"
+    spec_file: site-vantage/test/renderer/app/crop-modes-sources.test.ts
+    implemented: true
+    input: "view-toolbar.ts・pane-3d.ts の原文と、paneCropToggled に (off, 真)・(off, 偽)・(own, 真)・(linked, 偽)"
+    expected: "id('view-crop') の on が s().crop !== 'off' で押すと toggleCrop()、id('view-crop-settings') は s().crop === 'off' の間 disabled で data-crop-toggle、ポップオーバーに prefix・slot・paneCrop を渡す。pane-3d が primaryCrop に crop.active() を渡す。paneCropToggled は linked・own・off・off"
+
+  - id: UT-7542
+    type: blackbox
+    title: "ポップオーバーはプライマリでクロップモードの 3 つのタイルと選んだモードの項目、副ペインで当て方の 2 つのタイルを出し、外のクリックと Escape で閉じる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/crop-popover.ts"
+    design_ref: "detailed-design.md §10.15.5、functional-design.md §9.14.2"
+    spec_file: site-vantage/test/renderer/app/crop-modes-sources.test.ts
+    implemented: true
+    input: "crop-popover.ts の原文と CROP_MODE_KEYS・CROP_APPLY_KEYS"
+    expected: "selector sv-crop-popover、document:pointerdown と keydown.escape、[data-crop-toggle] を外と見ない。タイル crop-mode-<モード>(crop.setMode)と crop-apply-<当て方>(apply.emit)。項目は crop-edit・crop-gizmo-toggle・crop-reset・crop-floor・crop-floor-failed・crop-floor-height・crop-depth-near・crop-depth-far・crop-own-note・crop-linked-note の順。高さと奥行きは input で preview・change で commit、階は setFloor(床の z)、奥行きは clampDepth で丸める。タイルは 44 px の段。モードの鍵は box・floor・depth、当て方は own・linked"
+
+  - id: UT-7543
+    type: blackbox
+    title: "辞書: cropMode の鍵が ja と en にそろい、「カット」の名前は「奥行き」、断面の区画と階の切り取りの鍵は無い"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/i18n/ja.json, src/renderer/i18n/en.json"
+    design_ref: "detailed-design.md §10.15.6、functional-design.md §9.14.7"
+    spec_file: site-vantage/test/renderer/app/crop-modes-sources.test.ts
+    implemented: true
+    input: "ja.json・en.json"
+    expected: "cropMode の鍵が詳細設計 §10.15.6 の 26 個ちょうどで両方に空でない文字列、meters は {value} を含む。settings.crop・settings.cropTitle・view.cropping・layout.crop.own・linked が残る。settings の clipTitle・cropReset・cropEdit・cropGizmo・floorCut・floor・ceiling・noCut・customHeight・ceilingValue・floorsFailed、view の floorCut と ops の crop、rightToolbar の section の clip は無い。ja の box・floor・depth は 矩形・フロア・奥行き、area・near・far は クロップ領域表示・ニア・ファー、en の depth は Depth"
+
+  - id: UT-7544
+    type: blackbox
+    title: "視点の操作のパネルからクロップを除き、階の切り取りの部品と配線を除き、3D へはモードに応じた箱と奥行きを渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/view-ops-menu.ts・viewport.ts・floor-map.ts・pane-3d.ts、src/renderer/view/site-view-controller.ts・cloud-view.ts・lod-selector.ts、src/renderer/services/dollhouse.service.ts、src/renderer/app/status-line.ts"
+    design_ref: "detailed-design.md §10.15.3、detailed-design.md §10.15.4、detailed-design.md §10.15.5"
+    spec_file: site-vantage/test/renderer/app/crop-modes-sources.test.ts
+    implemented: true
+    input: "原文と clip-panel.ts の有無"
+    expected: "ViewOpsIcon に crop の絵柄が無く、clip-panel.ts が無い。viewport に view-crop の選択肢と setCeiling が無く、effect が viewBox() を setCrop へ、depth() を setDepthCrop へ渡す。floor-map は crop.box() を読まない。SiteViewController に setCeiling が無く、prepareFrame の後に #syncDepth を呼び、depthSlab(cam, range) でスラブを作る。pane-3d は描く間 uDepth を偽にして戻す。dollhouse.service・status-line・cloud-view・lod-selector に effectiveCeiling・setCeiling・nodeLowestZ・uCeiling が無い"

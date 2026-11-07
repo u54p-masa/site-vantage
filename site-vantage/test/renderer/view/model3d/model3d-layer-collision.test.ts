@@ -1,7 +1,7 @@
 // 3D モデルの層の干渉チェックの追加分(詳細設計 §61.7。単体試験仕様 test-unit/model-collision.yml)。WebGL の無い Node で three のオブジェクトだけを作る。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoxGeometry, Group, type LineDashedMaterial, type LineSegments, Mesh, MeshStandardMaterial, type Points, type PointsMaterial, Scene } from 'three';
-import { COLLISION_POINTS_NAME, COLLISION_RENDER_ORDER } from '../../../../src/renderer/view/model3d/collision-points.ts';
+import { COLLISION_HIGHLIGHT_NAME, COLLISION_POINTS_NAME, COLLISION_RENDER_ORDER } from '../../../../src/renderer/view/model3d/collision-points.ts';
 import { COLLISION_PREVIEW_NAME, boxEdgeVertices, groundGuideVertices } from '../../../../src/renderer/view/model3d/collision-preview.ts';
 import type { ResolvedLoadCorrections } from '../../../../src/renderer/view/model3d/load-corrections.ts';
 import { COLLISION_FLASH_INTERVAL_MS, Model3dLayer, type Model3dLayerEngine } from '../../../../src/renderer/view/model3d/model3d-layer.ts';
@@ -135,5 +135,32 @@ describe('UT-6816 球半径・点滅・マージンプレビュー', () => {
     expect(l.root.children.some((c) => c.name === COLLISION_PREVIEW_NAME)).toBe(false);
     expect(boxEdgeVertices(before)).toHaveLength(72);
     expect(groundGuideVertices(before, 2).filter((_, i) => i % 3 === 2).every((z) => z === 2)).toBe(true);
+  });
+});
+
+describe('UT-6828 重ねたクラスターの強調の組', () => {
+  it('黄・手前・球半径の直径で置き、差し替え・外し・捨てで消す', () => {
+    const { layer: l, render } = layer();
+    l.setCollisionHighlight([1, 2, 3], new Float32Array(6), 0.03);
+    const pts = l.root.children.find((c) => c.name === COLLISION_HIGHLIGHT_NAME) as Points;
+    expect(pts.position.toArray()).toEqual([1, 2, 3]);
+    expect(pts.renderOrder).toBe(COLLISION_RENDER_ORDER + 1);
+    const m = pts.material as PointsMaterial;
+    expect(m.color.getHex()).toBe(0xfacc15);
+    expect(m.opacity).toBeCloseTo(0.95);
+    expect(m.size).toBeCloseTo(0.06);
+    expect(m.depthTest).toBe(false);
+    expect(l.collisionHighlightCount()).toBe(2);
+    expect(render).toHaveBeenCalled();
+    l.setCollisionHighlight([0, 0, 0], new Float32Array(3), 0.03);
+    expect(l.root.children.filter((c) => c.name === COLLISION_HIGHLIGHT_NAME)).toHaveLength(1);
+    expect(l.collisionHighlightCount()).toBe(1);
+    l.setCollisionHighlight(null, null, 0.03);
+    expect(l.collisionHighlightCount()).toBe(0);
+    l.setCollisionHighlight([0, 0, 0], new Float32Array(3), 0);
+    expect(l.collisionHighlightCount()).toBe(0);
+    l.setCollisionHighlight([0, 0, 0], new Float32Array(3), 0.02);
+    l.dispose();
+    expect(l.collisionHighlightCount()).toBe(0);
   });
 });
