@@ -191,8 +191,11 @@ test('認証・署名・手順 S の差し替えが効き、記録に残る', as
   await expect((await fetch(`${fake.F1}/api/sites`, { headers: fresh })).json()).rejects.toThrow();
   broken.remove();
   const dropped = fake.inject({ path: '/api/sites', action: { type: 'drop' } });
-  await expect(fetch(`${fake.F1}/api/sites`, { headers: fresh })).rejects.toThrow();
-  expect(fake.records.at(-1)!.dropped).toBe(true);
+  // 壊れた JSON の後に閉じられた keep-alive のソケットへ次の要求を送ると、サーバへ届く前にクライアント側で失敗して記録が残らないことがある(負荷で揺れる)。届くまで送り直す。
+  await expect.poll(async () => {
+    await expect(fetch(`${fake.F1}/api/sites`, { headers: fresh })).rejects.toThrow();
+    return fake.records.at(-1)!.dropped;
+  }).toBe(true);
   dropped.remove();
   const moved = fake.inject({ path: '/api/sites', action: { type: 'redirect', location: 'http://127.0.0.1:1/x' } });
   expect((await fetch(`${fake.F1}/api/sites`, { headers: fresh, redirect: 'manual' })).headers.get('location')).toBe('http://127.0.0.1:1/x');
