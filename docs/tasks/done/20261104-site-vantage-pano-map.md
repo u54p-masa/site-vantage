@@ -4,7 +4,7 @@ type: feature-add
 title: SiteVantage — 点群とパノラマの表示の切り替えと、2D フロアマップの表示
 feature: site-vantage
 target: site-vantage/(main のパノラマ画像とグリッドマップの読み出し、renderer のパノラマの表示・切り替え・小さな地図)
-status: doing
+status: done
 created: 2026-11-04
 issue: "2026-11-04 のユーザー指示「bundle-editor のように、パノラマ表示と点群表示を切り替えられるようにして、あと 2D フロアマップを表示して」"
 interactive: false

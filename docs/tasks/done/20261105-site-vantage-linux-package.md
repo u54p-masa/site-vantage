@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — Windows の exe に加えて Ubuntu(x64)で動く実行形式(AppImage と .deb)を作る仕組みを足す
 feature: site-vantage
 target: site-vantage/(scripts の配布物の組み立て、main の推論の部品の置き場の Linux の既定)と、推論の部品の配布物(site-vantage/inference/ のガイドとインストールスクリプト)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「Windows だけでなく Ubuntu 上で動作する実行形式も作れますか？」"
 interactive: false

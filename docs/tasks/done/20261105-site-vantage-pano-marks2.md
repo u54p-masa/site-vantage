@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 3D 表示のパノラマの印を同じ階・100 m 以内・近い 50 個に絞り、2D 地図は階の全部を拡大率に応じて間引く
 feature: site-vantage
 target: site-vantage/(renderer の 3D 表示のパノラマの印の選び方、2D 地図の印の間引き)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「ロケーションはすべてを描画すると重たいので、以下のルールにしたい。パノラマ表示時は同一フロア内かつ１００Ｍ以内かつ近い方から５０個までを表示。点群表示はカメラがフロアのエリア内にいるばあいは、パノラマと同じ。それ以外の場合は１００Ｍ以内かつ近い方から５０個までを表示」「2Dマップはマーカーは常にフロアの分全部描画、ただしIVIONとおなじように間引きして。」「間引きはスケールに応じてね。IVION又はmmview2を真似して」"
 interactive: false

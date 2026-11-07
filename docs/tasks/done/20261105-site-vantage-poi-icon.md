@@ -4,7 +4,7 @@ type: bugfix
 title: SiteVantage — 左パネルの POI の木で、種類のアイコンが出ない行がある
 feature: site-vantage
 target: site-vantage/(左パネルの節 POI の種類の行のアイコン、POI のアイコンの読み込み)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー報告「POIタイプの一覧でアイコンがみえないものがある」"
 interactive: false

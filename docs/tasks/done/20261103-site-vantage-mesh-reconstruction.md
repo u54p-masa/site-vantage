@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 指定した箱の中の点群をメッシュ化し、パノラマと見比べて空間を塞いだ面と穴を自動で直す
 feature: site-vantage
 target: site-vantage/(main の処理の実行と保存、renderer のメッシュの表示と見比べの画面)と、処理の部品(AI ラベル付けの推論の部品に CPU だけの処理を足す)
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「指定した矩形のメッシュ化を行いたいが、まず Poisson で面を張ったあとにそのメッシュとパノラマ写真を見比べておかしいところを自動でなおさせたい」「SiteVantage の機能として追加したい」"
 interactive: false

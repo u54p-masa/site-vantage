@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 部材で説明できた点を除き、残った点群を物ごとに分けてメッシュ化し(床や壁に接して隠れた面は補う)、オブジェクトとしてモデル化する
 feature: site-vantage
 target: site-vantage/(main の実行の管理と保存、renderer のオブジェクトの表示とパネル)と、推論の部品(説明済みの点の除去・塊の分割・接触面の補い・メッシュ化)
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「(2)の部材の当てはめを行い、当てはめができた点群を除去し、当てはめができない残った点群をそれぞれメッシュ化(+床や壁に接していた等で隠れている部分は補間)でモデリングするような機能が足せないか?」「推奨で進めて」"
 interactive: false

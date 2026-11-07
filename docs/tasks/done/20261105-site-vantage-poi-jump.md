@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — POI のダブルクリックで POI が見える最も近いパノラマへ移り、POI の方を向く
 feature: site-vantage
 target: site-vantage/(renderer の POI のダブルクリックの受け口、見えるパノラマを選ぶ純関数、パノラマへの移動の呼び出し)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「POIをダブルクリックしたら、POIが見えるの一番近いパノラマにジャンプして、カメラをPOIのほうに向けて。」"
 interactive: false

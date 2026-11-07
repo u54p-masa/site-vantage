@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 左パネルを左端の縦のツールバーで節を切り替える形へ改め、左パネルの POI の一覧を除く
 feature: site-vantage
 target: site-vantage/(renderer の左パネルの枠・左ツールバー・トップバー・設定の左パネルの項目、E2E の支え)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「左パネルも右パネル同様に一番左にツールバーをもってそこで切り替えるようにしてください。」「左パネルは、インスタンスの選択とサイトの選択で１パネル。いまのPOIの一覧は削除して、mmview2のPOIツール相当を右パネルに足してください。」"
 interactive: false

@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 点群のドールハウス表示
 feature: site-vantage
 target: site-vantage/(renderer の 3D 表示・視点の操作と右パネル)
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「あと点群のドールハウス表示にも対応して」"
 interactive: false

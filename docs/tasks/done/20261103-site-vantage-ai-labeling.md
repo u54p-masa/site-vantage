@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — SAM 3 と Qwen3-VL でパノラマから物を切り出し、点群にラベルを付ける(GPU を積んだ PC だけで動くオプション)
 feature: site-vantage
 target: site-vantage/(main の推論プロセスの管理、renderer のラベルの表示と操作)と、別配布のローカル推論プロセス
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「SAM3を使ってパノラマから指定オブジェクトを検出、それを元にセグメンテーションし、点群にラベルを付ける。あとqwenVLでしたっけ、クエンの同じようなモデルを使ってプロンプトで同じ事をしたい。これは強力なGPUを搭載したPC上だけで実行できるオプション機能として実装したいです。」"
 interactive: false

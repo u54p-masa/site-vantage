@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 点群とパノラマから壁・床・天井・柱・配管を見つけ、パラメトリックな部材として当てはめて IFC に書き出す
 feature: site-vantage
 target: site-vantage/(main の当てはめの実行と保存、renderer の部材の表示・承認・編集のパネル)と、処理の部品(AI ラベル付けの推論の部品に CPU だけの当てはめと IFC の書き出しを足す)
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「CAD・BIM のような部材モデル(壁・床・配管・柱、パラメトリック)を当てはめる形でモデル化したい。セマンティックとセグメンテーションは画像+点群で行い、それに対して当てはめるようなことをしたい」「SiteVantage の機能として追加したい」"
 interactive: false

@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 右パネルに mmview2 の POIツール相当の区画を足す
 feature: site-vantage
 target: site-vantage/(main の IVION の POI の読み書き・ファイルの口、renderer の右パネルの POI の区画とダイアログ、E2E の支え)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「いまのPOIの一覧は削除して、mmview2のPOIツール相当を右パネルに足してください。」"
 interactive: false

@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 3D モデルライブラリ(mmview2 の model3d-library と同じ機能。ローカルに保存し、保存先を切り替えられる設計)
 feature: site-vantage
 target: site-vantage/(main の保存先の口とローカル実装、renderer のライブラリのパネル・プレビュー・形式別ローダ)
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「あと同様に３Dモデルライブラリの機能も入れて」(直前の指示「３Dモデルを配置する機能はmmview2と同じ機能を入れて。但し３Dモデルファイルの保存先はｓ３ではなくローカルストレージにして。保存先はこの先BOXにしたりS3にしたりgdriveにしたり切り替えられるようにしたいので、設計で考慮して」と同様に)"
 interactive: false

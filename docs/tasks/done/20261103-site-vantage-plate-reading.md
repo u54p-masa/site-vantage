@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — パノラマからプレート(型番・部屋名・案内・配管の記号など)を探して文字を読み、位置と組にしてデータベース化する
 feature: site-vantage
 target: site-vantage/(main の読み取りの実行と保存、renderer の一覧と表示)と、推論の部品(AI ラベル付けと共通)
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「全ての写真から主に型番や製品名や部屋名のプレートを見つけて、その文字列を読み取り、その位置と文字列をセットにしてデータベース化する機能が欲しい」「OK、この文字列を読み取ってDB化する機能も実装して」"
 interactive: false

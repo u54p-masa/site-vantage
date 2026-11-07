@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — パノラマから次のパノラマへ移るとき、画面の中央から円が広がって切り替わる
 feature: site-vantage
 target: site-vantage/(renderer のパノラマの表示の写真の球と、パノラマの表示の制御)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「パノラマの切り替わりは　中央から丸が広がるように次のパノラマへ移動できますか？１秒くらいで」"
 interactive: false

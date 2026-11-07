@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — インスタンス全体・サイト全体のキャッシュデータをまとめて削除できるようにする
 feature: site-vantage
 target: site-vantage/(main の CacheService・DiskCache と IPC、renderer の左パネルのインスタンスとサイトの行・削除の確認のダイアログ)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「インスタンス全体でキャッシュデータの削除、サイト毎でサイト全体のキャッシュデータの削除　ができるようにして」「左パネルの一覧からできるといい」"
 interactive: false

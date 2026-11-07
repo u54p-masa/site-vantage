@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — サイトの POI を表示する
 feature: site-vantage
 target: site-vantage/(main の IVION の取得、renderer の 3D 表示と左右のパネル)
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「POIも表示できるようにして」"
 interactive: false

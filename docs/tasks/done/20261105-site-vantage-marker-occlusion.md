@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — ロケーションマーカーの遮蔽の ON/OFF(点群の表示は点群、パノラマの表示はパノラマの奥行きの画像で隠す)
 feature: site-vantage
 target: site-vantage/(renderer の印の遮蔽・POI のパノラマの表示の隠れとホバー・クリック、main のパノラマの奥行きの画像、設定、偽 IVION の奥行きの段)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「ロケーションマーカは「遮蔽のON/OFF」を設定できるようにしたい。遮蔽OFFはいまの形。遮蔽ON時は点群表示時は素直に点群の後ろにあるマーカーは表示しない、パノラマ表示時はデプス画像を使って遮蔽されているマーカーは表示しない。これもmmview2+IVIONで実装されているのと同じにして。」"
 interactive: false

@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 右パネルを機能ごとの区画に分け、右ツールバーのボタンで切り替える
 feature: site-vantage
 target: site-vantage/(renderer の右パネルの区画・設定の区画の中身の振り分け、右ツールバーの区画の表、E2E の支え)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「右パネルは機能毎にパネルをわけてツールバーのボタンで切り替えるようにして」"
 interactive: false
