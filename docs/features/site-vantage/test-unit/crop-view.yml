@@ -442,3 +442,16 @@ cases:
     implemented: true
     input: "a. editable が真で取っ手を 1 つ持つ口 b. editable が偽で取っ手が空の口(箱あり)"
     expected: "a は edit 真で handles が 1 件。b は edit 偽・box がそのまま・handles が空"
+
+  - id: UT-884
+    type: whitebox
+    title: "Viewport はパノラマの表示へ入ったらクロップを切る(effect で panoView.kind() の pano を見て crop.setEnabled(false))"
+    origin: user
+    status: active
+    priority: normal
+    target: "src/renderer/app/viewport.ts の constructor の effect"
+    design_ref: "functional-design.md §45.2"
+    spec_file: site-vantage/test/renderer/app/crop-edit-sources.test.ts
+    implemented: true
+    input: "原文"
+    expected: "panoView.kind() !== 'pano' なら何もせず、pano なら untracked の中で crop.active() のときだけ crop.setEnabled(false) を呼ぶ effect がある"

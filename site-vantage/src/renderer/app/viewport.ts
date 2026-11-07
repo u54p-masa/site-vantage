@@ -761,6 +761,13 @@ export class Viewport implements OnDestroy {
       this.#off.push(() => ro.disconnect());
     });
     afterNextRender(() => this.#start());
+    // パノラマの表示へ入ったらクロップを切る(箱も消す。機能設計 §45.2。2026-11-07 ユーザー指示「パノラマ表示にしたらクロップは OFF にする」)。
+    effect(() => {
+      if (this.panoView.kind() !== 'pano') return;
+      untracked(() => {
+        if (this.crop.active()) this.crop.setEnabled(false);
+      });
+    });
     // パノラマの画質調整の状態を写真の球へ写す。PanoViewController は controller を置く前に作るので、controller の変化で作り直しにも当てる(詳細設計 §68.7)。
     effect(() => {
       const state = this.#panoAdjust.state();

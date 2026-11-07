@@ -15,7 +15,7 @@
 | `src/renderer/view/crop-box.ts` | 変更 | `filterInCrop`(箱の中の物だけを残す)・`cropHasPano`(パノラマが箱にかかるか。2026-11-06) |
 | `src/renderer/view/pano-view-controller.ts` | 変更 | 点群の表示の印のグループを、クロップ中は箱にかかるものから選ぶ(`#select`) |
 | `src/renderer/app/orient-icon.ts` | 新規 | 向きのボタンのアイコン(`sv-orient-icon`。BE の `BarIcon` の 4 つ) |
-| `src/renderer/app/viewport.ts` | 変更 | 右上の道具に向きのボタンの組を置き、オービットのボタンをクロップ中は押した見た目で無効にする |
+| `src/renderer/app/viewport.ts` | 変更 | 右上の道具に向きのボタンの組を置き、オービットのボタンをクロップ中は押した見た目で無効にする。`panoView.kind()` が `pano` になる effect で、`crop.active()` なら `crop.setEnabled(false)`(パノラマの表示へ入るとクロップを切る。2026-11-07) |
 | `src/shared/test-probe.ts` | 変更 | `ProbeDollhouse.view`(今の視点の位置・方位・仰角) |
 | `src/renderer/i18n/{ja,en}.json` | 変更 | `view.orientLabel`・`view.orientTop`・`view.orientBottom`・`view.orientSide`・`view.orientBird` |
 

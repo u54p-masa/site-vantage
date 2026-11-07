@@ -61,3 +61,16 @@ describe('UT-869 2D フロアマップは箱の編集が切れている間、箱
     expect(up).toMatch(/if \(d !== null && !this\.#crop\.edit\(\)\) \{\s*this\.#cancelCropDrag\(\);/);
   });
 });
+
+describe('UT-884 Viewport はパノラマの表示へ入ったらクロップを切る(effect で panoView.kind() の pano を見て crop.setEnabled(false))', () => {
+  it('原文', () => {
+    const src = read('app/viewport.ts');
+    const at = src.indexOf("if (this.panoView.kind() !== 'pano') return;");
+    expect(at).toBeGreaterThan(0);
+    const body = src.slice(at, at + 200);
+    expect(body).toContain('untracked(() => {');
+    expect(body).toContain('if (this.crop.active()) this.crop.setEnabled(false);');
+    // 点群の表示の印の押下(撮影位置へ動く)では切らない: kind が cloud のままなので effect は何もしない。
+    expect(src.slice(at - 300, at)).toContain('effect(() => {');
+  });
+});
