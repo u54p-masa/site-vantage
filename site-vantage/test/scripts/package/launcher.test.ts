@@ -133,16 +133,23 @@ describe('UT-340 展開の間の画像 splash.bmp は app-logo のロゴから�
     for (const [x, y] of [[0, 0], [419, 0], [0, 199], [419, 199]] as const) expect(px(x, y), `${x},${y}`).toEqual([0, 0, 0, 0]);
     let partial = 0;
     let opaque = 0;
+    let overAlpha = 0;
+    let mismatch = 0;
     for (let y = 0; y < 200; y++)
       for (let x = 0; x < 420; x++) {
         const [b, g, r, a] = px(x, y);
         // premultiplied: 色はアルファを超えない。
-        expect(Math.max(b, g, r) <= a, `${x},${y}`).toBe(true);
+        if (Math.max(b, g, r) > a) overAlpha++;
         if (a === 255) opaque++;
         else if (a > 0) partial++;
-        // BMP は黒に合成した絵(premultiplied の色がそのまま)。
-        if (a === 255 || a === 0) expect(pixel(x, y), `${x},${y}`).toEqual([r, g, b]);
+        // BMP は黒に合成した絵(premultiplied の色がそのまま)。画素ごとに expect すると 5 秒の制限に掛かるので数えて 1 回で見る。
+        if (a === 255 || a === 0) {
+          const [pr, pg, pb] = pixel(x, y);
+          if (pr !== r || pg !== g || pb !== b) mismatch++;
+        }
       }
+    expect(overAlpha).toBe(0);
+    expect(mismatch).toBe(0);
     expect(opaque).toBeGreaterThan(20000);
     expect(partial).toBeGreaterThan(1000);
     const script = readFileSync(join(process.cwd(), 'scripts/package/make_splash.py'), 'utf8');
