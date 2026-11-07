@@ -260,7 +260,7 @@ cases:
     spec_file: site-vantage/test/main/ai/install-job.test.ts
     implemented: true
     input: "偽の子が progress の行・4,096 バイトの行・4,097 バイトの行・JSON でない行・パスと目印を含む error の行(kind あり)・標準エラーの目印を書く"
-    expected: "進みは 4,096 バイトまでの JSON の行だけで決まり、4,097 バイトの行と他の行は捨てる。ai:install-progress に kind だけが載り、パス・目印・原文が無い"
+    expected: "進みは 4,096 バイトまでの JSON の行だけで決まり、4,097 バイトの行と他の行は進みに使わない(標準出力の他の行と標準エラーは導入のログにだけ書く。UT-7910)。ai:install-progress に kind だけが載り、パス・目印・原文が無い"
 
   - id: UT-1680
     type: blackbox

@@ -537,6 +537,8 @@ export interface LocalAdmin {
   tokenClear(): Promise<void>;
   /** 未完の片付け(詳細設計 §15.5.4)。設定の画面の初回の ai:status とアプリの起動の後に呼ぶ。 */
   cleanup(): Promise<void>;
+  /** 開くべき導入のログのパス(無ければ null。詳細設計 §15.5.8)。省いた実装ではログを開けない。 */
+  installLogPath?(): string | null;
 }
 
 export type CheckReason = 'requestKind' | 'method' | 'faceSize' | 'faceCount' | 'textLength' | 'reader' | 'imageSize' | 'groupCount' | 'meshInput' | 'depthSize' | 'bimInput' | 'tooLarge';

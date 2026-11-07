@@ -1283,6 +1283,20 @@
       "version": "版 {version}",
       "provider": "推論の口: {provider}",
       "running": "{stage}({done} / {total})",
+      "elapsed": "経過 {time}",
+      "openLog": "ログを開く",
+      "detail": {
+        "python": "Python の本体を取っています({size} MiB)",
+        "venv": "仮想環境を作っています",
+        "resolve": "依存を解いています({total} 個)",
+        "prepare": "パッケージを組み立てています: {name}",
+        "download": "パッケージを取り込んでいます: {name}({size} MiB)… 取得 {done} / {total}",
+        "install": "パッケージを入れています({total} 個)",
+        "installDone": "パッケージを入れ終えました({total} 個)",
+        "fetchFile": "ファイルを取っています: {percent} %",
+        "extract": "展開しています",
+        "script": "スクリプトを流しています: {name}"
+      },
       "op": {
         "install": "導入",
         "update": "更新",

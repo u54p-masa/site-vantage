@@ -1,6 +1,6 @@
 // install-job.ts(詳細設計 §15.5.1・§15.5.3・§15.5.4、機能設計 §14.2.5)。導入先は一時フォルダ、子は偽の spawn。
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AI_INSTALL_REASONS, type AiInstallProgress } from '../../../src/shared/ai-api.ts';
@@ -347,7 +347,7 @@ describe('WSL2 と更新・戻し・取り除き', () => {
     const wslCalls = a.calls.filter((c) => (basename(c.command) === 'wsl.exe' && subOf(c) === null) || (basename(c.command) === 'curl.exe' && !c.args.at(-1)!.includes('llama')));
     expect(wslCalls.map((c) => [basename(c.command), ...c.args])).toEqual([
       ['wsl.exe', '--status'],
-      ['curl.exe', '--fail', '--location', '--silent', '--show-error', '--proto', '=https', '--output', join(a.root, 'downloads', 'wsl-image.tar.gz'), 'https://cloud-images.ubuntu.com/wsl/image.tar.gz'],
+      ['curl.exe', '--fail', '--location', '--progress-bar', '--show-error', '--proto', '=https', '--output', join(a.root, 'downloads', 'wsl-image.tar.gz'), 'https://cloud-images.ubuntu.com/wsl/image.tar.gz'],
       ['wsl.exe', '--import', WSL_DISTRO, join(a.root, 'wsl'), join(a.root, 'downloads', 'wsl-image.tar.gz'), '--version', '2'],
       ['wsl.exe', '-d', WSL_DISTRO, '-u', 'root', '--exec', '/bin/bash', join(dir, 'wsl', 'setup-root.sh'), '1.2.3', dir],
       ['wsl.exe', '-d', WSL_DISTRO, '-u', 'sv', '--cd', '/home/sv', '--exec', '/bin/bash', join(dir, 'wsl', 'setup-user.sh'), '1.2.3', dir, LLAMA_WSL_URL, hex('llama-wsl')],
@@ -1163,6 +1163,110 @@ describe('Python の環境(詳細設計 §66)', () => {
   });
 });
 
+describe('段の中の進みと導入のログ(詳細設計 §15.5.8)', () => {
+  const failEnv = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'env' && basename(c.command) !== 'wsl.exe' ? { code: 1 } : undefined);
+  const logOf = (h: Harness): string => {
+    const dir = join(h.root, 'logs');
+    return readdirSync(dir).map((n) => readFileSync(join(dir, n), 'utf8')).join('');
+  };
+
+  it('UT-7907 uv の標準エラーの行を env の段の細かい進みにし、段と done / total を保ち、原文とパスを載せない', async () => {
+    const h = harness({
+      on: (c) => {
+        if (basename(c.command) !== 'uv') return undefined;
+        if (c.args[0] === 'venv') return { stderr: `Downloading cpython-3.12.16-windows-x86_64-none (download) (20.5MiB)\r\n Downloaded cpython-3.12.16-windows-x86_64-none (download)\r\nUsing CPython 3.12.16\r\nCreating virtual environment at: ${c.args.at(-1)}\r\n` };
+        return { stderr: `Resolved 3 packages in 116ms\nDownloading torch (2.4GiB)\nDownloading numpy (15.8MiB)\n Downloaded numpy\nwarning: C:\\Users\\${MARK}\\cache\n Downloaded torch\nPrepared 2 packages in 3s\nInstalled 3 packages in 29ms\n + numpy==2.2.6\n` };
+      },
+    });
+    await h.jobs.install('install');
+    const details = h.progress.filter((p) => p.detail !== undefined && p.detail.kind !== 'extract' && p.detail.kind !== 'fetchFile');
+    expect(details.every((p) => p.stage === 'env')).toBe(true);
+    expect(details.map((p) => [`${p.done}/${p.total}`, p.detail])).toEqual([
+      ['0/3', { kind: 'python', name: 'cpython-3.12.16-windows-x86_64-none', sizeMiB: 20.5 }],
+      ['0/3', { kind: 'venv' }],
+      ['1/3', { kind: 'resolve', total: 3 }],
+      ['1/3', { kind: 'download', name: 'torch', sizeMiB: 2457.6, done: 0, total: 1 }],
+      ['1/3', { kind: 'download', name: 'numpy', sizeMiB: 15.8, done: 0, total: 2 }],
+      ['1/3', { kind: 'download', name: 'torch', sizeMiB: 2457.6, done: 1, total: 2 }],
+      ['1/3', { kind: 'download', name: 'torch', done: 2, total: 2 }],
+      ['1/3', { kind: 'install', total: 2 }],
+      ['1/3', { kind: 'installDone', done: 3, total: 3 }],
+    ]);
+    const text = JSON.stringify(h.progress);
+    expect(text).not.toContain(MARK);
+    expect(text).not.toContain(h.root);
+    expect(existsSync(join(h.root, 'install.json'))).toBe(true);
+  });
+
+  it('UT-7908 curl.exe は --progress-bar で起こし、\\r 区切りの進みを fetchFile の percent にし、tar は展開、WSL2 のスクリプトは名前を出す', async () => {
+    const h = harness({
+      on: (c) =>
+        basename(c.command) === 'curl.exe'
+          ? { effect: () => writeFileSync(argAfter(c, '--output'), 'llama-bin'), stderr: '\r                                                            0.0%\r###                                                         5.2%\r##############################   50.0%\r############################################################ 100.0%\n' }
+          : undefined,
+    });
+    await h.jobs.install('install');
+    const curl = h.calls.find((c) => basename(c.command) === 'curl.exe')!;
+    expect(curl.args).toContain('--progress-bar');
+    expect(curl.args).toContain('--show-error');
+    expect(curl.args).not.toContain('--silent');
+    const fetches = h.progress.filter((p) => p.detail?.kind === 'fetchFile');
+    expect(fetches.every((p) => p.stage === 'env' && p.done === 2 && p.total === 3)).toBe(true);
+    const percents = fetches.map((p) => p.detail!.percent);
+    expect(percents[0]).toBe(0);
+    expect(percents.at(-1)).toBe(100);
+    expect(percents).toEqual([...percents].sort((a, b) => a! - b!));
+    expect(h.progress.filter((p) => p.detail?.kind === 'extract').map((p) => p.stage)).toEqual(['extract', 'env']);
+
+    const w = harness({ on: failEnv });
+    const done = w.jobs.install('install');
+    await vi.waitFor(() => expect(w.jobs.info().job?.stage).toBe('askWsl'));
+    await w.jobs.install('continueWsl');
+    await done;
+    expect(w.progress.filter((p) => p.detail?.kind === 'script').map((p) => [p.stage, p.detail!.name])).toEqual([
+      ['wslSetup', 'setup-root.sh'],
+      ['wslSetup', 'setup-user.sh'],
+    ]);
+  });
+
+  it('UT-7910 ジョブごとに導入のログを書き(段・子・標準出力の他の行・標準エラー・終了コード・失敗)、token を書かず、ログの場所を返す', async () => {
+    const h = harness({
+      on: (c) => {
+        if (basename(c.command) === 'uv' && c.args[0] === 'pip') return { stdout: [`plain ${MARK}\n`], stderr: 'error: 401 Unauthorized hf_abcdefghijklmnop\n', code: 1 };
+        return undefined;
+      },
+    });
+    await expect(h.jobs.install('install')).rejects.toMatchObject({ reason: 'envFailed' });
+    const text = logOf(h);
+    expect(text).toMatch(/^\S+ job install source=file$/m);
+    expect(text).toMatch(/^\S+ stage select 0\/1$/m);
+    expect(text).toMatch(/^\S+ stage env 1\/3$/m);
+    expect(text).toMatch(/^\S+ spawn uv pip sync /m);
+    expect(text).toMatch(new RegExp(`^\\S+ stdout plain ${MARK}$`, 'm'));
+    expect(text).toMatch(/^\S+ stderr error: 401 Unauthorized hf_\*\*\*$/m);
+    expect(text).toMatch(/^\S+ exit code=1$/m);
+    expect(text).toMatch(/^\S+ fail stage=env reason=envFailed$/m);
+    expect(text).toMatch(/^\S+ end $/m);
+    expect(text).not.toContain('hf_abcdefghijklmnop');
+    const path = h.jobs.installLogPath()!;
+    expect(path.startsWith(join(h.root, 'logs'))).toBe(true);
+    expect(readFileSync(path, 'utf8')).toContain('fail stage=env');
+
+    // fetch の token は標準入力だけで渡し、ログに書かない。
+    const g = harness({ consent: [MODEL_IDS.sam] });
+    await g.jobs.install('install');
+    expect(g.calls.some((c) => c.stdin.includes(TOKEN))).toBe(true);
+    expect(logOf(g)).not.toContain(TOKEN);
+    expect(logOf(g)).toMatch(/ spawn \S*python\S* .*sv_inference fetch /);
+
+    // この起動でまだ書いていなければ logs/ の最も新しい物、無ければ null。
+    const fresh = createLocalAdmin({ root: h.root, tokens: { get: () => null, set: () => undefined, clear: () => undefined, saved: false }, selectPackage: async () => null, stopInference: async () => undefined, platform: 'win32', system32: SYS });
+    expect(fresh.installLogPath()).toBe(path);
+    const empty = createLocalAdmin({ root: join(tmp(), 'none'), tokens: { get: () => null, set: () => undefined, clear: () => undefined, saved: false }, selectPackage: async () => null, stopInference: async () => undefined });
+    expect(empty.installLogPath()).toBeNull();
+  });
+});
+
 // ---- 確かめの理由と CUDA の実行時の部品(詳細設計 §15.5.9) ----
 
 describe('確かめの理由と CUDA の実行時の部品(詳細設計 §15.5.9)', () => {
@@ -1249,9 +1353,9 @@ describe('確かめの理由と CUDA の実行時の部品(詳細設計 §15.5.9
       ['-x', '-f', join(a.root, 'downloads', 'cudart-b12063.zip'), '-C', join(dir, 'llama')],
     ]);
     expect(llamaTars[1]!.command).toBe(sys('tar.exe'));
-    // 展開の後に取った zip を消し、env の段の進みは 0〜3 / 3 のまま。
+    // 展開の後に取った zip を消し、env の段の進みは 0〜3 / 3 のまま(細かい進み detail 付きの送りは段の進みに数えない。§15.5.8)。
     expect(existsSync(join(a.root, 'downloads', 'cudart-b12063.zip'))).toBe(false);
-    expect(a.progress.filter((p) => p.stage === 'env').map((p) => `${p.done}/${p.total}`)).toEqual(['0/3', '1/3', '2/3', '3/3']);
+    expect(a.progress.filter((p) => p.stage === 'env' && p.detail === undefined).map((p) => `${p.done}/${p.total}`)).toEqual(['0/3', '1/3', '2/3', '3/3']);
     // b. ハッシュが合わなければ envFailed で、展開しない。
     const b = harness({ manifest: withCudart, on: (c) => (basename(c.command) === 'curl.exe' && c.args.at(-1)!.includes('cudart') ? { effect: () => writeFileSync(argAfter(c, '--output'), 'tampered') } : undefined) });
     await expect(b.jobs.install('install')).rejects.toMatchObject({ reason: 'envFailed' });

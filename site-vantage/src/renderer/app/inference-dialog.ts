@@ -3,13 +3,31 @@
 // 値の正は main(ai:changed・ai:install-progress)で、ここは写しを出して操作を送るだけ。token の値は出さない。
 // ライセンスの原文は既定のブラウザで開く口が橋に無いので、URL を文字で出す(設計へのフィードバック)。
 // 同梱の版の操作・古さの問い・ガイドのリンク(機能設計 §14.5.7、詳細設計 §15.5.6)。勧める操作を主のボタンにする。
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { AI_LIMITS, type AiConsentModel, type AiInstallOp, type AiInstallProgress, type AiInstallSource, type AiStatus, bundledOffer } from '../../shared/ai-api.ts';
+// 進みの行は段の名前(done / total)・段の経過・ログを開く操作と、その下の段の中の細かい進み(詳細設計 §15.5.8)。
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { AI_LIMITS, type AiConsentModel, type AiInstallDetail, type AiInstallOp, type AiInstallProgress, type AiInstallSource, type AiStatus, bundledOffer } from '../../shared/ai-api.ts';
 import { AiStatusService } from '../services/ai-status.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 
 /** token の形(8〜256 字、英数字・_・- だけ。§15.9.1)。 */
 export const isTokenText = (v: string): boolean => v.length >= AI_LIMITS.tokenMin && v.length <= AI_LIMITS.tokenMax && /^[A-Za-z0-9_-]+$/.test(v);
+
+/** 段の経過(ms)を mm:ss(1 時間からは h:mm:ss)にする。負は 0。 */
+export function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${String(m).padStart(2, '0')}:${sec}`;
+}
+
+/** 段の中の細かい進みの文言の鍵と引数(aiLabel.install.detail.<種別>。詳細設計 §15.5.8)。欠けた引数は ?・0 で埋める。 */
+export function detailMessage(d: AiInstallDetail): { readonly key: string; readonly params: Readonly<Record<string, string | number>> } {
+  return {
+    key: `aiLabel.install.detail.${d.kind}`,
+    params: { name: d.name ?? '?', size: d.sizeMiB === undefined ? '?' : d.sizeMiB.toFixed(1), done: d.done ?? 0, total: d.total ?? 0, percent: Math.floor(d.percent ?? 0) },
+  };
+}
 
 /** 導入済みかで出す操作。 */
 export function installOps(installed: boolean, hasPrevious: boolean): AiInstallOp[] {
@@ -68,7 +86,14 @@ export function installChoices(status: Pick<AiStatus, 'installed' | 'version' | 
           }
           @if (busy()) {
             @if (ai.installProgress(); as p) {
-              <div class="progress" data-testid="inference-progress">{{ i18n.t('aiLabel.install.running', { stage: i18n.t('aiLabel.install.stage.' + p.stage), done: p.done, total: p.total }) }}</div>
+              <div class="progress" data-testid="inference-progress">
+                {{ i18n.t('aiLabel.install.running', { stage: i18n.t('aiLabel.install.stage.' + p.stage), done: p.done, total: p.total }) }}
+                <span class="muted" data-testid="inference-elapsed">{{ i18n.t('aiLabel.install.elapsed', { time: elapsed() }) }}</span>
+                <button type="button" class="btn btn-sm" data-testid="inference-log-open" (click)="ai.openInstallLog()">{{ i18n.t('aiLabel.install.openLog') }}</button>
+              </div>
+              @if (detailText(); as d) {
+                <div class="muted detail" data-testid="inference-progress-detail">{{ d }}</div>
+              }
             }
           }
           @if (ai.installProgress()?.checks; as checks) {
@@ -155,6 +180,9 @@ export function installChoices(status: Pick<AiStatus, 'installed' | 'version' | 
           }
           @if (errorText(); as e) {
             <div class="error" data-testid="inference-error">{{ e }}</div>
+            @if (!busy()) {
+              <button type="button" class="btn btn-sm" data-testid="inference-log-open" (click)="ai.openInstallLog()">{{ i18n.t('aiLabel.install.openLog') }}</button>
+            }
           }
         </div>
         <div class="btn-row">
@@ -197,7 +225,8 @@ export function installChoices(status: Pick<AiStatus, 'installed' | 'version' | 
     .name { flex: none; width: 150px; color: var(--muted); }
     .text { flex: 1; min-width: 0; padding: 3px 6px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
     .error { margin-top: 6px; color: var(--state-danger-text); }
-    .progress { margin: 6px 0; }
+    .progress { margin: 6px 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .detail { margin: -2px 0 6px; overflow-wrap: anywhere; }
     .btn-row.left { justify-content: flex-start; margin-top: 6px; }
     .guide { color: var(--accent, inherit); }
   `,
@@ -211,6 +240,22 @@ export class InferenceDialog {
   protected readonly agreed = signal<ReadonlySet<string>>(new Set());
   /** 進行中の導入がある。 */
   protected readonly busy = computed(() => this.ai.status()?.job != null);
+  /** 経過の表示のための時計(1 秒ごと。詳細設計 §15.5.8)。 */
+  protected readonly clock = signal(Date.now());
+  /** 今の段の経過(mm:ss)。 */
+  protected readonly elapsed = computed(() => formatElapsed(this.clock() - (this.ai.stageSince() ?? this.clock())));
+  /** 段の中の細かい進みの文(無ければ null)。 */
+  protected readonly detailText = computed(() => {
+    const d = this.ai.installProgress()?.detail;
+    if (d === undefined) return null;
+    const m = detailMessage(d);
+    return this.i18n.t(m.key, m.params);
+  });
+
+  constructor() {
+    const timer = setInterval(() => this.clock.set(Date.now()), 1000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+  }
   protected readonly choices = computed(() => {
     const s = this.ai.status();
     return installChoices(s, s?.installed === true && s.version !== null);

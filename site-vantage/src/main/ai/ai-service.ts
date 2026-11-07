@@ -108,6 +108,8 @@ export interface AiServiceDeps {
   readonly lock?: RunLock;
   /** 導入のガイドを開く(bundled-package.ts の openGuide を main.ts が包む。§15.5.6)。無ければ ai:open-guide が unsupported。 */
   readonly openGuide?: () => Promise<Result<AiGuideOpened>>;
+  /** 導入のログを OS のファイルの管理で選んで出す(main.ts が shell.showItemInFolder を渡す。§15.5.8)。無ければ ai:open-install-log が unsupported。 */
+  readonly showInstallLog?: (path: string) => void;
 }
 
 interface SiteState extends AiOpenSite {
@@ -851,6 +853,17 @@ export class AiService implements AiBackendHooks {
   /** 導入のガイドを開く(§15.5.6)。 */
   async openGuide(): Promise<Result<AiGuideOpened>> {
     return this.#deps.openGuide === undefined ? err('unsupported') : this.#deps.openGuide();
+  }
+
+  /** 導入のログを開く(§15.5.8)。ログが無ければ notFound、口が無ければ unsupported。 */
+  async openInstallLog(): Promise<Result<void>> {
+    const admin = this.#deps.admin;
+    const show = this.#deps.showInstallLog;
+    if (admin === null || show === undefined || admin.installLogPath === undefined) return err('unsupported');
+    const path = admin.installLogPath();
+    if (path === null) return err('notFound');
+    show(path);
+    return ok(undefined);
   }
 
   installConsent(modelIds: readonly string[], agreed: boolean): Promise<Result<void>> {

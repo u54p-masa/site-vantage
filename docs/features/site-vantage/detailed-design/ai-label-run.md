@@ -152,6 +152,7 @@
 | `ai:status`・`ai:changed` | なし | `AiStatus`: `provider`(推論の口の種類。§15.17.2)・`installed`・`version`・`judgement`(`usable`・`unusable`・`probing`・`notInstalled`)・`reasons`・`modes`・`tiers`(選べる段)・`autoTier`・`tier`・`tierFallback`・`process`(推論の口の `ProviderState`。local は §15.17.4 の写し)・`form`・`precision`・`gpu`(`{name, totalMiB, freeMiB}`。`freeMiB` は調べのときの実際の空き)・`models`(`{id, licenseName}`)・`tokenSaved`・`job`(進行中の操作か null)・`notices`(知らせの理由のコード。今は `samSlow` だけ)・`running`(推論の錠の持ち主。§16.9.1)・`plates`(§16.9.1)・`bundledVersion`(同梱の版か null。§15.5.6) |
 | `ai:install` | 操作が `install`・`update`・`rollback`・`remove`・`continueWsl`・`continueCpu`・`continueOlder` のどれか。源は省くか `file`・`bundled` | なし。ファイルの選択を取りやめたら `aborted`。源が `bundled` で同梱の配布物が無い・`continueCpu` で CPU のみの形の申し出を待っていない(§17.7.12)・`continueOlder` で古さの問いを待っていないときは `invalidArgument` |
 | `ai:open-guide` | なし | `{opened: 'file' \| 'folder'}`。ガイドのファイルが無ければ `notFound`(§15.5.6) |
+| `ai:open-install-log` | なし | なし。導入のログを OS のファイルの管理で選んで出す。ログが無ければ `notFound`、口が無ければ `unsupported`。パスは renderer へ返さない(ai-label.md §15.5.8) |
 | `ai:install-consent` | モデルの ID が `manifest.json` の `models` にあり重複しない、64 件まで。同意は真偽 | なし |
 | `ai:token-set` | 文字列で 8〜256 字、`[A-Za-z0-9_-]` だけ | なし |
 | `ai:panoramas` | 取り回し番号 | `{imageId, datasetId, position, hidden}` の列(`position` はサイト座標の 3 つの数値) |
@@ -165,7 +166,7 @@
 | `labels:rename` | 取り回し番号、ラベル ID、名前(1〜64 字、前後の空白を除いて空でない) | なし。同じ名前は `duplicate` |
 | `labels:delete` | 取り回し番号、ラベル ID | なし |
 
-- `ai:install-progress` は M→R のイベントで、§15.5.3 の段の名前・進み・点検の結果・同意を求めるモデルの表・古さの問いの版(`versions: {picked, bundled}`)・失敗の理由のコードを運ぶ。スクリプトの出力の原文・パスを載せない。
+- `ai:install-progress` は M→R のイベントで、§15.5.3 の段の名前・進み・点検の結果・同意を求めるモデルの表・古さの問いの版(`versions: {picked, bundled}`)・失敗の理由のコード・段の中の細かい進み(`detail` の種別と引数。ai-label.md §15.5.8)を運ぶ。スクリプトの出力の原文・パスを載せない。
 - `ai:segment-pano` と `ai:prepare` は、取り回し番号がその時点の開いたサイトでなければ `aborted`。
 - 不変条件: どの戻りにも、鍵・ポート・pid・導入先のパス・token・パノラマの画像・署名付き URL を載せない。
 
@@ -193,6 +194,7 @@
 | 状態 | 持ち主 | 備考 |
 |---|---|---|
 | 導入・判定・推論の部品の状態 | main の `AiService`。renderer は `ai-status.service.ts` の写し | `ai:changed` を唯一の入力にする |
+| 導入の進みと段の始まりの時刻 | renderer の `ai-status.service.ts`(`installProgress`・`stageSince`) | `ai:install-progress` の写しと、段の変わった進みを受けた時刻(経過の表示。ai-label.md §15.5.8) |
 | 節の状態(機能設計 §14.5.6) | `ai-label.service.ts` | 導入の状態と実行の状態から算出する `computed` |
 | 条件・方式・段 | `settings.service.ts` の写し | 変えた時点で `settings:update` |
 | 対象の選び | `ai-label.service.ts` | サイトの世代ごと。閉じると捨てる |

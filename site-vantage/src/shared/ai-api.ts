@@ -13,6 +13,7 @@ export const AI_CHANNELS = {
   tokenSet: 'ai:token-set',
   tokenClear: 'ai:token-clear',
   openGuide: 'ai:open-guide',
+  openInstallLog: 'ai:open-install-log',
   panoramas: 'ai:panoramas',
   prepare: 'ai:prepare',
   segmentPano: 'ai:segment-pano',
@@ -155,6 +156,22 @@ export interface AiInstallProgress {
   /** 古さの問い(askOlder)の版。picked は選んだ配布物、bundled は同梱の版(§15.5.3)。 */
   readonly versions?: { readonly picked: string; readonly bundled: string };
   readonly failure?: AiInstallReason;
+  /** 段の中の細かい進み(詳細設計 §15.5.8)。子の出力の原文は載せず、種別と引数だけを運ぶ。 */
+  readonly detail?: AiInstallDetail;
+}
+
+/** 段の中の細かい進みの種別(詳細設計 §15.5.8)。文言は辞書の aiLabel.install.detail.<種別> に置く。 */
+export const AI_INSTALL_DETAIL_KINDS = ['python', 'venv', 'resolve', 'prepare', 'download', 'install', 'installDone', 'fetchFile', 'extract', 'script'] as const;
+export type AiInstallDetailKind = (typeof AI_INSTALL_DETAIL_KINDS)[number];
+
+/** 段の中の細かい進み。name はパッケージ・Python の本体・スクリプトの名前(1〜80 字の英数字・.・_・-・+)、sizeMiB は大きさ、done / total は数、percent は 0〜100。 */
+export interface AiInstallDetail {
+  readonly kind: AiInstallDetailKind;
+  readonly name?: string;
+  readonly sizeMiB?: number;
+  readonly done?: number;
+  readonly total?: number;
+  readonly percent?: number;
 }
 
 export type Vec3Tuple = readonly [number, number, number];
@@ -291,6 +308,8 @@ export interface AiBridge {
   aiTokenClear(): Promise<Result<void>>;
   /** 導入のガイドを OS で開く(§15.5.6)。 */
   aiOpenGuide(): Promise<Result<AiGuideOpened>>;
+  /** 導入のログを OS のファイルの管理で選んで開く(§15.5.8)。ログが無ければ notFound。 */
+  aiOpenInstallLog(): Promise<Result<void>>;
   aiPanoramas(handle: number): Promise<Result<AiPanorama[]>>;
   aiPrepare(request: AiPrepareRequest): Promise<Result<AiPrepared>>;
   aiSegmentPano(request: AiSegmentRequest): Promise<Result<AiSegmented>>;
@@ -508,4 +527,23 @@ export const isAiStatus = (v: unknown): v is AiStatus =>
   isPlainRecord(v) && typeof v['provider'] === 'string' && typeof v['installed'] === 'boolean' && typeof v['judgement'] === 'string' && Array.isArray(v['reasons']) && isPlainRecord(v['process']);
 
 export const isAiInstallProgress = (v: unknown): v is AiInstallProgress =>
-  isPlainRecord(v) && typeof v['stage'] === 'string' && typeof v['done'] === 'number' && typeof v['total'] === 'number';
+  isPlainRecord(v) && typeof v['stage'] === 'string' && typeof v['done'] === 'number' && typeof v['total'] === 'number' && (v['detail'] === undefined || isAiInstallDetail(v['detail']));
+
+/** detail の name の形(§15.5.8)。 */
+export const AI_INSTALL_DETAIL_NAME_RE = /^[A-Za-z0-9._+-]{1,80}$/;
+const DETAIL_KEYS = ['kind', 'name', 'sizeMiB', 'done', 'total', 'percent'];
+
+/** 段の中の細かい進みの形(知らない鍵・形の違う値・done > total を拒む)。 */
+export function isAiInstallDetail(v: unknown): v is AiInstallDetail {
+  if (!isPlainRecord(v) || !Object.keys(v).every((k) => DETAIL_KEYS.includes(k))) return false;
+  if (!(AI_INSTALL_DETAIL_KINDS as readonly unknown[]).includes(v['kind'])) return false;
+  const name = v['name'];
+  if (name !== undefined && (typeof name !== 'string' || !AI_INSTALL_DETAIL_NAME_RE.test(name))) return false;
+  const size = v['sizeMiB'];
+  if (size !== undefined && (typeof size !== 'number' || !Number.isFinite(size) || size < 0 || size > 1_000_000)) return false;
+  const percent = v['percent'];
+  if (percent !== undefined && (typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0 || percent > 100)) return false;
+  const count = (x: unknown): boolean => x === undefined || (typeof x === 'number' && Number.isSafeInteger(x) && x >= 0);
+  if (!count(v['done']) || !count(v['total'])) return false;
+  return v['done'] === undefined || v['total'] === undefined || (v['done'] as number) <= (v['total'] as number);
+}

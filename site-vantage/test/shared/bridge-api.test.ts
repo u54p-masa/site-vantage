@@ -19,7 +19,7 @@ describe('チャネル', () => {
     expect(Object.values(CHANNELS).sort()).toEqual(
       ['settings:get', 'settings:update', 'instances:list', 'instances:add', 'instances:remove', 'instances:select', 'auth:start', 'auth:reopen', 'auth:cancel', 'auth:retry', 'auth:logout', 'sites:list', 'site:open', 'site:close', 'site:model', 'dataset:open', 'cloud:read-hierarchy', 'cloud:read-node', 'cloud:cancel', 'volume:list', 'volume:load', 'volume:save', 'volume:delete', 'physics:index-get', 'physics:index-put', 'physics:index-delete', 'measure:list', 'measure:put', 'measure:remove', 'pois:list', 'poi:icon', 'cache:get', 'cache:clear', 'cache:pin', 'cache:resume', 'cache:check', 'cache:cancel-pin', 'cache:unpin', 'cache:usage', 'cache:delete-scope', 'cache:download', 'cache:refresh', 'cache:open-log', 'auth:changed', 'cache:changed', 'connectivity:changed'].sort(),
     );
-    // 2. invoke は本体の 39 本(cache:open-log・簡易物理の physics:index-* 3 本を含む。詳細設計 §49.10・§65.5.2)と、詳細設計 §14.4.1 の model3d の 23 本と app:close と、UT-1770 の ai と labels の 17 本と、UT-1920 の plates の 19 本の計 103 本。
+    // 2. invoke は本体の 39 本(cache:open-log・簡易物理の physics:index-* 3 本を含む。詳細設計 §49.10・§65.5.2)と、詳細設計 §14.4.1 の model3d の 23 本と app:close と、UT-1770 の ai と labels の 18 本(ai:open-install-log を含む。詳細設計 §15.5.8)と、UT-1920 の plates の 19 本の計 104 本。
     const model3d = [
       'model3d:status', 'model3d:auth-start', 'model3d:placements-list', 'model3d:placement-get', 'model3d:placement-put', 'model3d:placement-remove',
       'model3d:library-list', 'model3d:library-put', 'model3d:library-remove', 'model3d:category-add', 'model3d:category-rename', 'model3d:category-remove',
@@ -28,11 +28,11 @@ describe('チャネル', () => {
     ];
     const events: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
     const invokes = [...Object.values(CHANNELS).filter((c) => !events.includes(c)), ...Object.values(MODEL3D_CHANNELS), APP_CLOSE_CHANNELS.close, ...Object.values(AI_CHANNELS), ...Object.values(PLATE_CHANNELS)];
-    expect(invokes).toHaveLength(103);
+    expect(invokes).toHaveLength(104);
     expect(Object.values(MODEL3D_CHANNELS).sort()).toEqual(model3d.sort());
-    expect(Object.values(AI_CHANNELS)).toHaveLength(17);
+    expect(Object.values(AI_CHANNELS)).toHaveLength(18);
     expect(Object.values(PLATE_CHANNELS)).toHaveLength(19);
-    expect(new Set(invokes).size).toBe(103);
+    expect(new Set(invokes).size).toBe(104);
     // 3. メインからの知らせは 9 本。
     expect([...events, ...Object.values(MODEL3D_EVENTS), APP_CLOSE_CHANNELS.closeRequested, ...Object.values(AI_EVENTS), ...Object.values(PLATE_EVENTS)].sort()).toEqual(
       ['ai:changed', 'ai:install-progress', 'app:close-requested', 'auth:changed', 'cache:changed', 'connectivity:changed', 'model3d:changed', 'model3d:progress', 'plates:changed'],

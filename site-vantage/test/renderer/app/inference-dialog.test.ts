@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { askStage, installChoices } from '../../../src/renderer/app/inference-dialog.ts';
+import { askStage, detailMessage, formatElapsed, installChoices } from '../../../src/renderer/app/inference-dialog.ts';
+import { AI_INSTALL_DETAIL_KINDS } from '../../../src/shared/ai-api.ts';
 
 const s = (installed: boolean, version: string | null, bundledVersion: string | null) => ({ installed, version, bundledVersion });
 const keys = (c: ReturnType<typeof installChoices>) => c.map((x) => `${x.key}${x.primary ? '*' : ''}:${x.op}/${x.source}`);
@@ -44,6 +45,43 @@ describe('UT-2029 導入ダイアログは CPU のみの形の申し出(askCpu)�
       expect(dict.aiLabel.install.askCpu).toBeTruthy();
       expect(dict.aiLabel.install.op.continueCpu).toBeTruthy();
       expect(dict.aiLabel.install.op.stop).toBeTruthy();
+    }
+  });
+});
+
+describe('UT-7913 進みの行の経過・細かい進み・ログを開く(詳細設計 §15.5.8)', () => {
+  const src = readFileSync(join(process.cwd(), 'src/renderer/app/inference-dialog.ts'), 'utf-8');
+  it('a. 経過は mm:ss(1 時間からは h:mm:ss、負は 0)', () => {
+    expect(formatElapsed(0)).toBe('00:00');
+    expect(formatElapsed(-500)).toBe('00:00');
+    expect(formatElapsed(65_999)).toBe('01:05');
+    expect(formatElapsed(59 * 60_000 + 59_000)).toBe('59:59');
+    expect(formatElapsed(3_600_000 + 2 * 60_000 + 3_000)).toBe('1:02:03');
+  });
+
+  it('b. 細かい進みは種別の鍵と引数にし、大きさは小数 1 桁、欠けた引数は ?・0 で埋める', () => {
+    expect(detailMessage({ kind: 'download', name: 'torch', sizeMiB: 2400, done: 3, total: 5 })).toEqual({ key: 'aiLabel.install.detail.download', params: { name: 'torch', size: '2400.0', done: 3, total: 5, percent: 0 } });
+    expect(detailMessage({ kind: 'python', sizeMiB: 32.9 })).toEqual({ key: 'aiLabel.install.detail.python', params: { name: '?', size: '32.9', done: 0, total: 0, percent: 0 } });
+    expect(detailMessage({ kind: 'fetchFile', percent: 37.9 }).params['percent']).toBe(37);
+  });
+
+  it('c. 進みの行に経過とログを開く操作、その下に細かい進みの行を置き、失敗の文の近くにもログを開く操作を置く', () => {
+    expect(src).toContain('data-testid="inference-elapsed"');
+    expect(src).toContain('data-testid="inference-progress-detail"');
+    expect(src.match(/data-testid="inference-log-open" \(click\)="ai.openInstallLog\(\)"/g)).toHaveLength(2);
+    expect(src).toContain('setInterval(() => this.clock.set(Date.now()), 1000)');
+    expect(src).toContain('onDestroy(() => clearInterval(timer))');
+  });
+
+  it('d. 文言は ja / en の両方にあり、細かい進みは全部の種別がある', () => {
+    for (const lang of ['ja', 'en']) {
+      const dict = JSON.parse(readFileSync(join(process.cwd(), `src/renderer/i18n/${lang}.json`), 'utf-8')) as { aiLabel: { install: { elapsed?: string; openLog?: string; detail?: Record<string, string> } } };
+      expect(dict.aiLabel.install.elapsed).toContain('{time}');
+      expect(dict.aiLabel.install.openLog).toBeTruthy();
+      expect(Object.keys(dict.aiLabel.install.detail ?? {}).sort()).toEqual([...AI_INSTALL_DETAIL_KINDS].sort());
+      expect(dict.aiLabel.install.detail!['download']).toContain('{name}');
+      expect(dict.aiLabel.install.detail!['download']).toContain('{done}');
+      expect(dict.aiLabel.install.detail!['fetchFile']).toContain('{percent}');
     }
   });
 });
