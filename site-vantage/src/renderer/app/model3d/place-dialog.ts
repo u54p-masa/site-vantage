@@ -2,11 +2,12 @@
 // 見た目は MM の見出しの行(題・キャンセル・確定)・4 節(基本情報・読込情報・変換・アイコン)・2 列の CSS を写す(機能設計 §13.27.2 #25)。左に入力、右にプレビュー。ローカルのファイルはヘッダ検査を開いた時点で行い、試し読みはプレビューの読み込みで兼ねる。
 // 自動プレビューが OFF のまま読込を押したら、画面に出さない試し読みをしてから置く(REQ-100)。試し読みのモデルは捨てずに置いた後の表示に使う(詳細設計 §67.6)。
 // 読込で記録の中身を組み、置く処理(PlacementCatalogService.place)へ渡して閉じる。進みは 3D 表示の処理中の札が出す。
+// 型 draw は 3D 表示で描いた描画モデル(詳細設計 §69.8): 題「描画モデル作成」・確定「作成」、位置・補正の節とファイルの検証を出さず、描いた位置と向きで置く。
 import { ModelPhysicsService } from '../../services/model-physics.service.ts';
 import type { DropHint } from '../../physics/surface-normal.ts';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import type { Object3D } from 'three';
-import { type FileRefDto, MODEL3D_LIMITS, type PlacementAttribute, type PlacementInput, type Point3 } from '../../../shared/model3d-api.ts';
+import { type FileRefDto, MODEL3D_LIMITS, type PlacementAttribute, type PlacementInput, type Point3, type Quaternion4 } from '../../../shared/model3d-api.ts';
 import type { OcctReadResult } from '../../../shared/occt-result.ts';
 import { I18nService } from '../../services/i18n.service.ts';
 import type { LibraryItemView } from '../../services/library-catalog.service.ts';
@@ -31,7 +32,9 @@ import { ModelPreview, type PreviewSource } from './model-preview.ts';
 export type PlaceDialogRequest =
   | { readonly type: 'local'; readonly file: File; readonly position: Point3; readonly hint?: DropHint }
   | { readonly type: 'library'; readonly item: LibraryItemView; readonly position: Point3; readonly hint?: DropHint }
-  | { readonly type: 'edit'; readonly row: SceneRow; readonly handle: number };
+  | { readonly type: 'edit'; readonly row: SceneRow; readonly handle: number }
+  /** 描画モデル(詳細設計 §69.8)。submitted は作成を押した時に呼ぶ(描画を終える)。 */
+  | { readonly type: 'draw'; readonly file: File; readonly position: Point3; readonly quaternion: Quaternion4; readonly title: string; readonly memo: string; readonly submitted?: () => void };
 
 /** 配置の記録の印(MM `CAD_POI_ATTRIBUTE` と同じ名前と値)。 */
 const CAD_POI_ATTRIBUTE = 'RvcPoiModel';
@@ -178,7 +181,7 @@ type IconChoice = 'default' | 'thumbnail' | 'capture';
               </label>
             </div>
           </section>
-          @if (req.type !== 'edit') {
+          @if (req.type !== 'edit' && req.type !== 'draw') {
             <section class="section">
               <h4 class="section-title">{{ i18n.t('model3d.place.sectionLoad') }}</h4>
               <p class="section-desc">{{ i18n.t('model3d.place.sectionLoadDesc') }}</p>
@@ -194,6 +197,7 @@ type IconChoice = 'default' | 'thumbnail' | 'capture';
               </div>
             </section>
           }
+          @if (req.type !== 'draw') {
           <section class="section">
             <h4 class="section-title">{{ i18n.t('model3d.place.sectionTransform') }}</h4>
             <p class="section-desc">{{ i18n.t('model3d.place.sectionTransformDesc') }}</p>
@@ -212,6 +216,7 @@ type IconChoice = 'default' | 'thumbnail' | 'capture';
               }
             </div>
           </section>
+          }
           <section class="section">
             <h4 class="section-title">{{ i18n.t('model3d.place.sectionIcon') }}</h4>
             <p class="section-desc">{{ i18n.t('model3d.place.sectionIconDesc') }}</p>
@@ -349,6 +354,7 @@ export class PlaceDialog {
   protected readonly dialogTitle = computed(() => {
     const r = this.request();
     if (r.type === 'edit') return this.i18n.t('model3d.place.editTitle');
+    if (r.type === 'draw') return this.i18n.t('model3dDraw.save.dialogTitle');
     if (r.type === 'library') return this.i18n.t('model3d.place.titleFromLibrary', { name: r.item.content.title || r.item.content.fileName });
     return this.i18n.t('model3d.place.title');
   });
@@ -356,18 +362,19 @@ export class PlaceDialog {
     const r = this.request();
     if (this.running()) return this.i18n.t(r.type === 'edit' ? 'model3d.place.saving' : 'model3d.place.loading');
     if (r.type === 'edit') return this.i18n.t('model3d.place.ok');
+    if (r.type === 'draw') return this.i18n.t('model3dDraw.save.submit');
     return this.i18n.t(r.type === 'library' ? 'model3d.place.add' : 'model3d.place.submit');
   });
 
   protected readonly fileName = computed(() => {
     const r = this.request();
-    if (r.type === 'local') return r.file.name;
+    if (r.type === 'local' || r.type === 'draw') return r.file.name;
     if (r.type === 'library') return r.item.content.fileName;
     return attributeOf(r.row.working, FILE_NAME_ATTRIBUTE) ?? '';
   });
   protected readonly fileLabel = computed(() => {
     const r = this.request();
-    if (r.type === 'local') return `${r.file.name}(${formatSize(r.file.size)})`;
+    if (r.type === 'local' || r.type === 'draw') return `${r.file.name}(${formatSize(r.file.size)})`;
     if (r.type === 'library') return r.item.content.title;
     return this.fileName();
   });
@@ -396,7 +403,7 @@ export class PlaceDialog {
   protected readonly validated = computed(() => this.#judgement()?.stage === 'passed');
   protected readonly canSubmit = computed(() => {
     const r = this.request();
-    if (this.running() || this.title().trim() === '' || (r.type === 'local' && this.bytes() === null)) return false;
+    if (this.running() || this.title().trim() === '' || ((r.type === 'local' || r.type === 'draw') && this.bytes() === null)) return false;
     if (r.type === 'edit') return !r.row.dirty && this.#busy.canWrite();
     const j = this.#judgement();
     if (j === null) return true;
@@ -464,6 +471,18 @@ export class PlaceDialog {
       const checked = await checkCadFileHeader(r.file);
       this.header.set(checked.ok ? { status: 'passed' } : { status: 'failed', format: checked.format });
       if (!checked.ok) return;
+      this.bytes.set(new Uint8Array(await r.file.arrayBuffer()));
+      return;
+    }
+    if (r.type === 'draw') {
+      // 描画モデル: ヘッダの検査も補正もかけず、描いた位置と向きのまま置く(詳細設計 §69.8)。
+      this.title.set(r.title);
+      this.memo.set(r.memo);
+      this.position.set(r.position);
+      this.yUp.set(false);
+      this.origin.set('none');
+      this.icon.set('default');
+      this.header.set({ status: 'passed' });
       this.bytes.set(new Uint8Array(await r.file.arrayBuffer()));
       return;
     }
@@ -550,9 +569,9 @@ export class PlaceDialog {
     }
   }
 
-  async #submitPlace(r: Extract<PlaceDialogRequest, { type: 'local' | 'library' }>): Promise<void> {
+  async #submitPlace(r: Extract<PlaceDialogRequest, { type: 'local' | 'library' | 'draw' }>): Promise<void> {
     const bytes = this.bytes();
-    if (r.type === 'local' && bytes === null) return;
+    if ((r.type === 'local' || r.type === 'draw') && bytes === null) return;
     if (r.type === 'local' && bytes !== null && this.trial().status === 'pending' && !(await this.#trialLoad(bytes))) return;
     const c = this.corrections();
     const attributes: Record<string, string> = {};
@@ -566,7 +585,7 @@ export class PlaceDialog {
       mmviewScaleX: '1.0',
       mmviewScaleY: '1.0',
       mmviewScaleZ: '1.0',
-      mmviewSourceType: r.type === 'local' ? 'upload' : 'library',
+      mmviewSourceType: r.type === 'local' ? 'upload' : r.type === 'draw' ? 'draw' : 'library',
       ...(r.type === 'library' ? { [SOURCE_LIBRARY_ATTRIBUTE]: r.item.id } : {}),
       mmviewLeftToRight: c.leftToRight ? 'True' : 'False',
       mmviewUpCorrection: c.upCorrection,
@@ -576,7 +595,7 @@ export class PlaceDialog {
       title: this.title().trim(),
       description: this.memo(),
       position: this.position(),
-      quaternion: { x: 0, y: 0, z: 0, w: 1 },
+      quaternion: r.type === 'draw' ? r.quaternion : { x: 0, y: 0, z: 0, w: 1 },
       attributes: Object.entries(attributes).map(([name, value]): PlacementAttribute => ({ name, value })),
       held: {},
     };
@@ -595,8 +614,14 @@ export class PlaceDialog {
     const chosen = chooseLoadedModel(shown, this.#trialModel);
     const object = chosen?.object;
     const converted = chosen?.converted;
-    const source: PlaceRequest['source'] = r.type === 'local' ? { type: 'local', name: r.file.name, bytes: bytes ?? new Uint8Array() } : { type: 'library', itemId: r.item.id, fileName: r.item.content.fileName, ...(r.item.content.files === undefined ? {} : { files: r.item.content.files }) };
+    const source: PlaceRequest['source'] = r.type === 'local' || r.type === 'draw' ? { type: 'local', name: r.file.name, bytes: bytes ?? new Uint8Array() } : { type: 'library', itemId: r.item.id, fileName: r.item.content.fileName, ...(r.item.content.files === undefined ? {} : { files: r.item.content.files }) };
     const placed = this.#catalog.place({ content, source, icon, ...(object === undefined ? {} : { object }), ...(converted === undefined ? {} : { converted }) });
+    // 描画モデルは作成を押した時点で描画を終える(詳細設計 §69.8)。簡易物理の落としはしない。
+    if (r.type === 'draw') {
+      r.submitted?.();
+      this.closed.emit();
+      return;
+    }
     // 簡易物理: 置いた行の ID が返ったら手がかりを待ちに積む。位置の欄を変えていれば法線を外して上向きとして扱う(詳細設計 §65.15.1)。
     const hint = r.hint;
     const physics = this.#physics;

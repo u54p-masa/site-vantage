@@ -51,6 +51,7 @@ import { VolumeService, type VolumeWorkerPort } from './services/volume.service.
 import { gridmapInk, inkLevels, inkRgba } from './view/floor-map-raster.ts';
 import { decodePoiIcon, releasePoiIcon } from './view/poi-icon-image.ts';
 import { PlacementCatalogService } from './services/placement-catalog.service.ts';
+import { Model3dDrawService } from './services/model3d-draw.service.ts';
 import { UnsavedGuardService } from './services/unsaved-guard.service.ts';
 import { MeshService } from './services/mesh.service.ts';
 import { BimService } from './services/bim.service.ts';
@@ -899,6 +900,29 @@ export const appConfig: ApplicationConfig = {
           notices: inject(NoticeService),
           loader: inject(ModelLoadService) as ModelLoadService<Object3D>,
         }),
+    },
+    // 3D 表示で描く多角形・矩形の立体(詳細設計 §69.9)。コントローラは 3D 表示ができてから viewport が付ける。サイトの開閉で描画を終える。
+    {
+      provide: Model3dDrawService,
+      useFactory: () => {
+        const site = inject(SiteService);
+        const adapter = inject(Model3dLayerAdapter);
+        const i18n = inject(I18nService);
+        const service = new Model3dDrawService({
+          catalog: inject(PlacementCatalogService),
+          scene: inject(Model3dSceneService),
+          storage: inject(Model3dStorageService),
+          notices: inject(NoticeService),
+          handle: () => site.openContext?.handle ?? null,
+          hide: (id) => adapter.layer?.setDrawHidden(id),
+          t: (key, params) => i18n.t(key, params ?? {}),
+        });
+        effect(() => {
+          site.openHandle();
+          untracked(() => service.siteChanged());
+        });
+        return service;
+      },
     },
     {
       provide: LibraryCatalogService,

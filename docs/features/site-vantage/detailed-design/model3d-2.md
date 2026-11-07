@@ -16,6 +16,7 @@
 | URDF の ZIP | `fetch(url)` → `unzipSync` | `unzipSync(bytes)`。メッシュは ZIP の中の名前の末尾で引き、`urdf-loader` の `loadMeshCb` で同じ表の `parse` を呼ぶ |
 
 - ローダに渡す `LoadingManager` は URL の書き換えで `blob:` と `data:` 以外を空の `data:` に替える。FBX・DAE・OBJ が外の画像を相対の名前で指しても `app://` の中のファイルを読まず、画像の無い材質になる(mmview2 でも署名付き URL の隣は読めず同じ見え方になる)。
+- 描画モデル `.svdraw`(§69.3)は 13 の表の外の拡張子として、入口で他の解析より先に読む(ファイルの選択では受けない。タイル化したモデルの `.svtiles` と同じ扱い。§69.8)。
 - `json` と `gltf` は入口で失敗にする(REQ-99)。拡張子は `file-types.ts` の表で引き、表は MM `cad-file-types.ts` から、テナントの形式の設定を除いて 13 を常に受ける形にする。
 - 入口は `fetch` と `URL.createObjectURL` を呼ばない(three の内側で埋め込み画像に使われるものを除く)。単体試験の静的検査で見る。
 - バイト列を transfer するか写すかは呼び手が決める。配置ダイアログは同じバイト列を準備にも送るので、worker へは写しを渡す。表示の読み込みは読み込んだバイト列をそのまま渡す。

@@ -7,6 +7,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { I18nService } from '../../services/i18n.service.ts';
 import { FILE_NAME_ATTRIBUTE } from '../../services/model-load.service.ts';
 import { Model3dBusyService } from '../../services/model3d-busy.service.ts';
+import { Model3dDrawService } from '../../services/model3d-draw.service.ts';
 import { Model3dSceneService, type SceneRow, attributeOf } from '../../services/model3d-scene.service.ts';
 import { Model3dStorageService } from '../../services/model3d-storage.service.ts';
 import { NoticeService } from '../../services/notice.service.ts';
@@ -106,6 +107,7 @@ const SORT_ICONS = { default: 'sortDefault', asc: 'sortAsc', desc: 'sortDesc' } 
             (toggleVisible)="catalog.setVisible(r.id, !r.visible)"
             (toggleLock)="scene.setLocked(r.id, !r.locked)"
             (edit)="openEdit(r)"
+            (drawEdit)="drawEdit(r)"
             (details)="errorRow.set(r)"
           />
         } @empty {
@@ -196,6 +198,7 @@ export class Model3dPanel {
   /** 操作パネルを切り離しているか(機能設計 §64.2)。 */
   protected readonly floating = computed(() => this.#settings.settings().panels.model3d.dock === 'float');
   readonly #ui = inject(Model3dUiState);
+  readonly #draw = inject(Model3dDrawService, { optional: true });
   readonly #confirm = inject(ConfirmRequests);
   protected readonly nextSort = NEXT_TITLE_SORT;
   protected readonly sortIcons = SORT_ICONS;
@@ -283,6 +286,11 @@ export class Model3dPanel {
   protected duplicate(): void {
     if (this.writeDisabled()) return;
     void this.catalog.duplicate(this.checkedRows().map((r) => r.id));
+  }
+
+  /** 描画を編集(詳細設計 §69.9)。描画のサービスが無ければ何もしない。 */
+  protected drawEdit(r: SceneRow): void {
+    void this.#draw?.edit(r.id);
   }
 
   protected openEdit(r: SceneRow): void {

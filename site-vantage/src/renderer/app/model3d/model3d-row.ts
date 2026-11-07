@@ -2,11 +2,14 @@
 // チェック・28 px の丸いアイコン(1 秒指すと元の大きさで拡大)・タイトルと未保存の印・メモ、右端に参照アイテム・ロック・表示・属性編集のアイコンのボタン。
 // 行の中のボタンとチェックは選択を変えない。読み込み中は半透明にして回る印を重ね、読み込みの失敗は赤の覆いと詳細・閉じるを、閉じるまで残す。
 // 同時変形が ON のとき、表示中でロックを外した行に参照アイテムの印と左端の帯を出す(詳細設計 §14.8.7。MM の行のリファレンストグル)。
+// 描画モデル(.svdraw)で書ける行には属性編集の左に「描画を編集」を出す。押せるのは表示中・読み込み済みのとき(詳細設計 §69.9)。
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { I18nService } from '../../services/i18n.service.ts';
+import { FILE_NAME_ATTRIBUTE } from '../../services/model-load.service.ts';
+import { isDrawModelFile } from '../../view/model3d/draw-model.ts';
 import { NO_IMAGE_URL } from '../../services/library-catalog.service.ts';
 import { Model3dStorageService } from '../../services/model3d-storage.service.ts';
-import type { SceneRow } from '../../services/model3d-scene.service.ts';
+import { type SceneRow, attributeOf } from '../../services/model3d-scene.service.ts';
 import { Model3dIcon } from './model3d-icon.ts';
 import { Model3dUiState } from './model3d-ops-panel.ts';
 
@@ -69,6 +72,11 @@ interface IconZoom {
           <button type="button" class="status-icon" [class.on]="r.visible" data-testid="model3d-row-visible" [attr.aria-label]="i18n.t(r.visible ? 'model3d.row.hide' : 'model3d.row.show')" [title]="i18n.t(r.visible ? 'model3d.row.hide' : 'model3d.row.show')" [attr.aria-disabled]="loading || r.conflict !== null || null" (click)="!loading && r.conflict === null && toggleVisible.emit()">
             <sv-m3d-icon [name]="r.visible ? 'show' : 'hide'" />
           </button>
+          @if (writable() && drawable()) {
+            <button type="button" class="status-icon" data-testid="model3d-row-draw-edit" [attr.aria-label]="i18n.t('model3d.row.drawEdit')" [title]="i18n.t('model3d.row.drawEdit')" [attr.aria-disabled]="drawEditDisabled() || null" (click)="!drawEditDisabled() && drawEdit.emit()">
+              <sv-m3d-icon name="drawEdit" />
+            </button>
+          }
           @if (writable()) {
             <button type="button" class="status-icon attr-edit-btn" data-testid="model3d-row-edit" [attr.aria-label]="i18n.t('model3d.row.edit')" [title]="i18n.t('model3d.row.edit')" [attr.aria-disabled]="editDisabled() || null" (click)="!editDisabled() && edit.emit()">
               <sv-m3d-icon name="edit" />
@@ -155,12 +163,16 @@ export class Model3dRow {
   readonly toggleVisible = output();
   readonly toggleLock = output();
   readonly edit = output();
+  readonly drawEdit = output();
   readonly details = output();
   protected readonly iconUrl = signal<string | null>(null);
   protected readonly errorClosed = signal(false);
   protected readonly zoom = signal<IconZoom | null>(null);
   #zoomTimer: ReturnType<typeof setTimeout> | null = null;
   protected readonly editDisabled = computed(() => !this.canWrite() || this.row().conflict !== null || this.row().load === 'loading');
+  /** 描画モデルの行(mmviewCadFilename が .svdraw)。 */
+  protected readonly drawable = computed(() => isDrawModelFile(attributeOf(this.row().working, FILE_NAME_ATTRIBUTE) ?? ''));
+  protected readonly drawEditDisabled = computed(() => this.editDisabled() || !this.row().visible || this.row().load !== 'ready');
   readonly #iconKey = computed(
     () => {
       const r = this.row();

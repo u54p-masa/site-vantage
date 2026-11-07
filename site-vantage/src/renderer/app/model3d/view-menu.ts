@@ -1,11 +1,12 @@
 // 3D 表示のメニュー(機能設計 §13.11.1)。右ボタンを 3 px 以内で離した位置に開き、Escape・外の押下・視点の操作で閉じる。
 // 「3D モデルを追加」は開いた位置で点か面を拾えたときだけ押せる。出す条件(サイト・保存先・配置に書ける)は開く側が見る。
 // 各項目の先頭にアイコン(sv-m3d-icon)を付ける。「パノラマで見る」と「原点を合わせて読込」は 2026-11-07 のユーザー指示で除いた。place が偽なら項目を出さない。
+// 「多角形を追加」「矩形を追加」(詳細設計 §69.9)は place が真で、点群の表示(draw が真)のときだけ出し、いつも押せる。
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { I18nService } from '../../services/i18n.service.ts';
 import { Model3dIcon } from './model3d-icon.ts';
 
-export type ViewMenuItem = 'load' | 'fromLibrary';
+export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect';
 
 @Component({
   selector: 'sv-view-menu',
@@ -17,6 +18,10 @@ export type ViewMenuItem = 'load' | 'fromLibrary';
       @if (place()) {
         <button type="button" role="menuitem" data-testid="view-menu-load" [disabled]="!hit()" (click)="chosen.emit('load')"><sv-m3d-icon name="addModel" /><span>{{ i18n.t('model3d.menu.load') }}</span></button>
         <button type="button" role="menuitem" data-testid="view-menu-library" (click)="chosen.emit('fromLibrary')"><sv-m3d-icon name="library" /><span>{{ i18n.t('model3d.menu.fromLibrary') }}</span></button>
+        @if (draw()) {
+          <button type="button" role="menuitem" data-testid="view-menu-draw-polygon" (click)="chosen.emit('drawPolygon')"><sv-m3d-icon name="drawPolygon" /><span>{{ i18n.t('model3d.menu.drawPolygon') }}</span></button>
+          <button type="button" role="menuitem" data-testid="view-menu-draw-rect" (click)="chosen.emit('drawRect')"><sv-m3d-icon name="drawRect" /><span>{{ i18n.t('model3d.menu.drawRect') }}</span></button>
+        }
       }
     </div>
   `,
@@ -36,6 +41,8 @@ export class ViewMenu {
   readonly hit = input(false);
   /** 3D モデルの項目を出す(3D モデルを置けるとき)。 */
   readonly place = input(true);
+  /** 描画の項目を出す(点群の表示のとき。詳細設計 §69.9)。 */
+  readonly draw = input(false);
   readonly chosen = output<ViewMenuItem>();
   readonly closed = output();
 }

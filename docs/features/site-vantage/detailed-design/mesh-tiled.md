@@ -240,6 +240,7 @@
 |---|---|
 | 結果の置き場の記録(§17.2.4) | 中身は目録(`work` と `src`・`deleted` を除く)。`files` はタイルの `levels` と `marks` の名前の列で、準備の役割は GLB と目録が `model`、印が `marks` |
 | ライブラリのアイテム | `fileName` は `<結果の名前>.svtiles`(中身は目録から `marks`・`pointed`・タイルの `stats` を除いたもの)。タイルの GLB を同じアイテムの置き場に並べ、`LibraryItem` に任意の `files`(並べたファイルの名前の列)を足す |
+| 配置の記録(描画モデル。§69.3) | 属性 `mmviewCadFilename` が `draw.svdraw`、`mmviewSourceType` が `draw`。`files` と `pinned` は持たない(1 つのファイルで足り、移動・回転できる) |
 | 配置の記録(ライブラリから置く) | 属性 `RvcPoiModel` が `.svtiles` を指し、`PlacementInput` に任意の `files`(アイテムから写したファイルの名前の列)と `pinned: true` を足す。位置と姿勢は目録の `center` と `yaw` |
 
 - 結果の名前から `.svtiles` のファイル名を作るときは §14.3.4 の規則で拒まれる文字(区切り `/`・`\`・`:` と制御文字)を `_` に替え、拒まれる文字しか無ければ `tiles` とする。

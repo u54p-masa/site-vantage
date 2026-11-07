@@ -194,6 +194,8 @@ export class SiteViewController {
   /** 持ち手の列(3D モデルの先・クロップの取っ手・計測・3D モデルの後)。navigator が呼ぶたびに読む。 */
   readonly #claims: PointerClaim[];
   #model3d: SiteModel3d | null = null;
+  /** 描画の持ち手(詳細設計 §69.9)。 */
+  #draw: (PointerClaim & { cursor(): string }) | null = null;
   readonly #now: () => number;
   readonly #schedule: (fn: () => void, ms: number) => unknown;
   #lastReselect = -Infinity;
@@ -441,6 +443,26 @@ export class SiteViewController {
     };
   }
 
+  /**
+   * 描画の持ち手を載せる(詳細設計 §69.9): 持ち手の列の先頭に置き(3D モデルのギズモより先)、カーソルを当て直すよう包む。描画のカーソルは最も先に当てる。外す関数を返す。
+   */
+  useDraw(draw: PointerClaim & { cursor(): string }): () => void {
+    this.#draw = draw;
+    const claim = this.#cursorAfter(draw);
+    this.#claims.unshift(claim);
+    return () => {
+      const i = this.#claims.indexOf(claim);
+      if (i >= 0) this.#claims.splice(i, 1);
+      if (this.#draw === draw) this.#draw = null;
+      this.#applyCursor();
+    };
+  }
+
+  /** 描画のカーソルが変わった(描画の持ち手が呼ぶ)。 */
+  applyDrawCursor(): void {
+    this.#applyCursor();
+  }
+
   /** 持ち手の各操作の後にカーソルを当て直す包み。 */
   #cursorAfter(claim: PointerClaim): PointerClaim {
     const after = <T>(value: T): T => {
@@ -534,7 +556,8 @@ export class SiteViewController {
   #applyCursor(): void {
     const style = this.#cursorTarget?.style;
     if (style === undefined) return;
-    const top = this.#cropCursor !== '' ? this.#cropCursor : (this.#model3d?.cursor() ?? '');
+    const draw = this.#draw?.cursor() ?? '';
+    const top = draw !== '' ? draw : this.#cropCursor !== '' ? this.#cropCursor : (this.#model3d?.cursor() ?? '');
     const measure = this.#measureCursor === 'grab' || this.#measureCursor === 'grabbing' ? this.#measureCursor : '';
     style.cursor = top !== '' ? top : measure;
   }

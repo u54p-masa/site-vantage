@@ -747,7 +747,8 @@
       "show": "選択したモデルを表示します",
       "hide": "選択したモデルを非表示にします",
       "lock": "選択したモデルの移動をロックにします",
-      "unlock": "選択したモデルを移動対象にします"
+      "unlock": "選択したモデルを移動対象にします",
+      "drawEdit": "描画を編集"
     },
     "ops": {
       "close": "閉じる",
@@ -827,7 +828,9 @@
     },
     "menu": {
       "load": "3Dモデルを追加",
-      "fromLibrary": "3Dモデルライブラリから追加"
+      "fromLibrary": "3Dモデルライブラリから追加",
+      "drawPolygon": "多角形を追加",
+      "drawRect": "矩形を追加"
     },
     "place": {
       "title": "CADモデル読込",
@@ -1012,6 +1015,60 @@
       "move": "操作パネルを移動",
       "title": "3D モデルの操作",
       "note": "操作パネルを切り離しています。"
+    }
+  },
+  "model3dDraw": {
+    "titlePolygon": "多角形を追加",
+    "titleRect": "矩形を追加",
+    "titleEdit": "描画を編集",
+    "closePanel": "閉じる(キャンセル)",
+    "guide": {
+      "polygon": "3D 表示をクリックして頂点を順に置きます。最初の頂点のクリック・ダブルクリック・Enter で閉じます。左ドラッグで視点を動かせます。",
+      "rect": "3D 表示をドラッグするか、2 回クリックして対角の 2 点を置きます。視点は Alt + 左ドラッグや右ドラッグで動かせます。",
+      "ready": "頂点・辺の中点・角・高さの取っ手をドラッグして形と高さを直し、[保存] を押します。"
+    },
+    "orientation": "向き",
+    "horizontal": "水平",
+    "vertical": "垂直",
+    "orientationTitle": {
+      "horizontal": "床・天井などに平行な面に描き、高さを真上へ伸ばします",
+      "vertical": "壁などの鉛直の面に描き、高さを面から手前へ伸ばします"
+    },
+    "orientationName": {
+      "horizontal": "水平",
+      "vertical": "垂直"
+    },
+    "shape": {
+      "polygon": "多角形",
+      "rect": "矩形"
+    },
+    "height": "高さ (m)",
+    "heightVertical": "高さ (面から, m)",
+    "measure": {
+      "length": "全長: {value} m",
+      "perimeter": "全周: {value} m",
+      "area": "面積: {value} ㎡",
+      "volume": "体積: {value} ㎥"
+    },
+    "vertexDelete": "頂点を削除",
+    "close": "多角形を閉じる",
+    "clear": "描き直す",
+    "cancel": "キャンセル",
+    "reject": {
+      "noPoint": "点も面も無い所では始められません。",
+      "noPlane": "その位置は描く面と交わりません。",
+      "selfIntersect": "辺が交わる形にはできません。",
+      "limit": "頂点は 64 個までです。",
+      "tooSmall": "小さすぎます(辺は 0.05 m 以上)。",
+      "minVertices": "多角形の頂点は 3 個より少なくできません。"
+    },
+    "save": {
+      "button": "保存",
+      "dialogTitle": "描画モデル作成",
+      "submit": "作成",
+      "titlePolygon": "多角形 面積 {area} ㎡",
+      "titleRect": "矩形 {width} × {depth} m",
+      "memo": "{shape}・{orientation}: 面積 {area} ㎡, 全周 {perimeter} m, 高さ {height} m"
     }
   },
   "cadAdd": {

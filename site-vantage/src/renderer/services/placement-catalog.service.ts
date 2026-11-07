@@ -20,6 +20,8 @@ export const NOTICE_SAVE = 'app:model3d-save';
 export const NOTICE_CANCEL = 'app:model3d-cancel';
 export const NOTICE_CONFLICT = 'app:model3d-conflict';
 export const NOTICE_DRAFT = 'app:model3d-draft';
+/** 描画の上書き(詳細設計 §69.8)。 */
+export const NOTICE_DRAW = 'app:model3d-draw';
 
 /** 複製で X と Y にずらす量(m)。 */
 export const DUPLICATE_OFFSET_M = 1;
@@ -568,6 +570,30 @@ export class PlacementCatalogService<T = unknown> {
     const record: PlacementRecord = { ...row.record, ...content, hasIcon: row.record.hasIcon || edit.icon !== undefined };
     this.#deps.scene.patchRow(id, { record, version: result.value.version, working: content, dirty: false });
     if (row.visible && needsReload(before, content)) void this.#deps.loader.reload(id);
+    return ok(undefined);
+  }
+
+  // ---- 描画の上書き(詳細設計 §69.8、機能設計 §69.9) ----
+
+  /**
+   * 保存した描画モデルの形を上書きする: 準備にファイル(役は model、同じ名前)を載せ、行の今の中身(未保存の変形を含む)の位置・向きを差し替えた記録を
+   * 読んだ版を条件に公開する。成立したら記録・版・中身を替えて未保存の印を外し、表示中なら読み直す。競合の下書き・書けない行は拒む。失敗は上端の帯で知らせる。
+   */
+  async saveDrawing(id: string, bytes: Uint8Array, position: PlacementInput['position'], quaternion: PlacementInput['quaternion']): Promise<Result<void>> {
+    const site = this.#site;
+    const row = this.#deps.scene.row(id);
+    if (site === null || row === null) return err('aborted');
+    if (row.conflict !== null) return err('conflict');
+    if (!row.writable) return err('readOnly');
+    const fileName = attributeOf(row.working, FILE_NAME_ATTRIBUTE) ?? '';
+    if (fileName === '') return err('invalid');
+    const content: PlacementInput = applyTransform(row.working, { position, quaternion });
+    const prepare: PrepareStep[] = [{ type: 'file', area: { kind: 'placements', handle: site.handle }, role: 'model', name: fileName, bytes }];
+    const result = await this.#deps.storage.run<PlacementPutResult>('edit', { prepare, publish: (opId) => this.#deps.storage.api.placementPut(site.handle, id, content, row.version, opId) }, { notify: NOTICE_DRAW });
+    if (!result.ok) return result;
+    if (this.#site !== site) return err('aborted');
+    this.#deps.scene.patchRow(id, { record: { ...row.record, ...content }, version: result.value.version, working: content, dirty: false });
+    if (row.visible) void this.#deps.loader.reload(id);
     return ok(undefined);
   }
 

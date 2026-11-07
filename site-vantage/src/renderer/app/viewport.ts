@@ -81,6 +81,11 @@ import { CadConvertBadge } from './model3d/cad-convert-badge.ts';
 import { Model3dUiState } from './model3d/model3d-ops-panel.ts';
 import { PlaceDialog, type PlaceDialogRequest, rejectPickedModelFile } from './model3d/place-dialog.ts';
 import { ViewMenu, type ViewMenuItem } from './model3d/view-menu.ts';
+// 3D 表示で描く多角形・矩形の立体(詳細設計 §69.9)。
+import { DrawPanel } from './model3d/draw-panel.ts';
+import { Model3dDrawService } from '../services/model3d-draw.service.ts';
+import { DrawController } from '../view/model3d/draw-controller.ts';
+import { DrawLayer } from '../view/model3d/draw-layer.ts';
 import { StatusLine } from './status-line.ts';
 import { trackSplitDrag } from './splitter.ts';
 import { NgTemplateOutlet } from '@angular/common';
@@ -252,7 +257,7 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, CadConvertBadge, MeshCompare, BimLegend, FloorMap, ViewOpsMenu, AppLogo, PaneMenu, Pane3d, DisplayPopover, PanoAdjustPopover, NgTemplateOutlet],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, CadConvertBadge, MeshCompare, BimLegend, FloorMap, ViewOpsMenu, AppLogo, PaneMenu, Pane3d, DisplayPopover, PanoAdjustPopover, NgTemplateOutlet, DrawPanel],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <!-- 中央パネルの分割レイアウト(詳細設計 §58.5)。プライマリビュー(上の段の左)は @if で包まず、WebGL の canvas を作り直さない。 -->
@@ -383,8 +388,9 @@ interface MenuState {
         <sv-cad-convert-badge />
       </div>
       @if (menu(); as m) {
-        <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" [place]="m.place" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
+        <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" [place]="m.place" [draw]="panoView.kind() === 'cloud'" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
       }
+      <sv-model3d-draw-panel />
     </div>
     @if (measure.sectionRequest().measurement !== null) {
       <sv-measure-section-band />
@@ -654,6 +660,7 @@ export class Viewport implements OnDestroy {
   protected readonly fatal = signal(false);
   protected readonly menu = signal<MenuState | null>(null);
   protected readonly placeRequest = signal<PlaceDialogRequest | null>(null);
+  readonly #draw = inject(Model3dDrawService);
   protected readonly accept = acceptedModelFileTypes().accept;
   #engine: ViewEngine | null = null;
   #model3d: Model3dController | null = null;
@@ -1235,6 +1242,7 @@ export class Viewport implements OnDestroy {
     this.#startLocate(engine, controller, canvas);
     this.#startPoiLabels(engine, controller);
     this.#startModel3d(engine, controller);
+    this.#startDraw(engine, controller);
     this.#labels.attachView(controller.view);
     this.#aiLabel.attachView(controller.view);
     this.#startMesh(engine, controller, canvas);
@@ -1654,7 +1662,8 @@ export class Viewport implements OnDestroy {
       },
       drawnNodes: () => controller.view.drawnNodes(),
       // 計測の道具を選んでいる間はギズモを隠して当たりを無効にし、選択とメニューも計測へ譲る(機能設計 §13.11.3)。
-      measureTool: () => this.measure.tool() !== null,
+      // 描画の間も計測の道具と同じく退かせる(詳細設計 §69.9)。
+      measureTool: () => this.measure.tool() !== null || this.#draw.active(),
       menuOpen: () => this.menu() !== null,
       relocation: () => this.#ui.relocation(),
       scaleLocked: () => this.#ui.scaleLocked(),
@@ -1669,6 +1678,32 @@ export class Viewport implements OnDestroy {
     this.#off.push(controller.useModel3d(m3d), m3d.attach(this.canvas().nativeElement, window));
     // 3D 表示ができる前に読み込み済みのモデルは無い(ModelLoadService は層が無いあいだ捨てる)。行の状態を層へ写す。
     m3d.syncLayer();
+  }
+
+  /** 描画の層とコントローラを載せる(詳細設計 §69.9)。持ち手は列の先頭、取っ手は描く前に置き直す。保存は配置ダイアログの型 draw で開く。 */
+  #startDraw(engine: ViewEngine, controller: SiteViewController): void {
+    const layer = new DrawLayer(engine.scene, () => controller.camera);
+    const draw = new DrawController({
+      camera: () => controller.navigator.camera,
+      size: () => controller.viewSize(),
+      pickAt: (x, y) => controller.pickAt(x, y),
+      normalAt: (x, y, hit) => {
+        const query = controller.pickQuery(x, y);
+        if (hit.source !== 'cloud') return hit.normal ?? null;
+        return query === null ? null : fitPlaneAt(controller.view.drawnNodes(), query, hit.point).normal;
+      },
+      layer,
+      requestRender: () => controller.requestRender(),
+      changed: (state, reject) => this.#draw.changed(state, reject),
+      cursorChanged: () => controller.applyDrawCursor(),
+    });
+    this.#draw.openSave = (r) => this.placeRequest.set({ type: 'draw', ...r });
+    this.#draw.attach(draw);
+    this.#off.push(controller.useDraw(draw), engine.beforeEachRender(() => draw.prepareFrame()), () => {
+      this.#draw.attach(null);
+      this.#draw.openSave = null;
+      layer.dispose();
+    });
   }
 
   // ---- メニュー(機能設計 §13.11.1) ----
@@ -1712,7 +1747,11 @@ export class Viewport implements OnDestroy {
     const point = m.hit === null ? null : { x: m.hit.point[0], y: m.hit.point[1], z: m.hit.point[2] };
     // 簡易物理の手がかり(当たりの点・源・法線・視線の向き。詳細設計 §65.15.1)。
     const hint = m.hit === null ? undefined : this.#dropHint(m.x, m.y, m.hit);
-    if (item === 'load') {
+    if (item === 'drawPolygon' || item === 'drawRect') {
+      // 描画を始める(詳細設計 §69.9)。計測の道具を選んでいれば外す。
+      if (this.measure.tool() !== null) this.measure.tool.set(null);
+      this.#draw.start(item === 'drawRect' ? 'rect' : 'polygon');
+    } else if (item === 'load') {
       if (point === null) return;
       this.#openFilePicker(point, hint);
     } else {

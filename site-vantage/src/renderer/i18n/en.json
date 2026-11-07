@@ -747,7 +747,8 @@
       "show": "Show the selected model",
       "hide": "Hide the selected model",
       "lock": "Lock the selected model",
-      "unlock": "Unlock the selected model for editing"
+      "unlock": "Unlock the selected model for editing",
+      "drawEdit": "Edit drawing"
     },
     "ops": {
       "close": "Close",
@@ -827,7 +828,9 @@
     },
     "menu": {
       "load": "Add 3D model",
-      "fromLibrary": "Add from 3D model library"
+      "fromLibrary": "Add from 3D model library",
+      "drawPolygon": "Add polygon",
+      "drawRect": "Add rectangle"
     },
     "place": {
       "title": "Load CAD model",
@@ -1012,6 +1015,60 @@
       "move": "Move panel",
       "title": "3D model operations",
       "note": "The operation panel is floating."
+    }
+  },
+  "model3dDraw": {
+    "titlePolygon": "Add polygon",
+    "titleRect": "Add rectangle",
+    "titleEdit": "Edit drawing",
+    "closePanel": "Close (cancel)",
+    "guide": {
+      "polygon": "Click in the 3D view to place vertices in order. Click the first vertex, double-click, or press Enter to close. Drag with the left button to move the view.",
+      "rect": "Drag in the 3D view, or click twice, to place two opposite corners. Move the view with Alt + left drag or right drag.",
+      "ready": "Drag the vertex, edge-midpoint, corner, and height handles to adjust the shape and height, then press [Save]."
+    },
+    "orientation": "Orientation",
+    "horizontal": "Horizontal",
+    "vertical": "Vertical",
+    "orientationTitle": {
+      "horizontal": "Draw on a plane parallel to the floor or ceiling and extend the height upward",
+      "vertical": "Draw on a vertical plane such as a wall and extend the height out from the plane"
+    },
+    "orientationName": {
+      "horizontal": "horizontal",
+      "vertical": "vertical"
+    },
+    "shape": {
+      "polygon": "Polygon",
+      "rect": "Rectangle"
+    },
+    "height": "Height (m)",
+    "heightVertical": "Height (from plane, m)",
+    "measure": {
+      "length": "Length: {value} m",
+      "perimeter": "Perimeter: {value} m",
+      "area": "Area: {value} m²",
+      "volume": "Volume: {value} m³"
+    },
+    "vertexDelete": "Delete vertex",
+    "close": "Close polygon",
+    "clear": "Redraw",
+    "cancel": "Cancel",
+    "reject": {
+      "noPoint": "You cannot start where there is no point or surface.",
+      "noPlane": "That position does not meet the drawing plane.",
+      "selfIntersect": "The edges cannot cross each other.",
+      "limit": "Up to 64 vertices.",
+      "tooSmall": "Too small (each side must be at least 0.05 m).",
+      "minVertices": "A polygon cannot have fewer than 3 vertices."
+    },
+    "save": {
+      "button": "Save",
+      "dialogTitle": "Create drawn model",
+      "submit": "Create",
+      "titlePolygon": "Polygon area {area} m²",
+      "titleRect": "Rectangle {width} × {depth} m",
+      "memo": "{shape}, {orientation}: area {area} m², perimeter {perimeter} m, height {height} m"
     }
   },
   "cadAdd": {

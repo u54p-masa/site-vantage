@@ -62,6 +62,7 @@ updated: 2026-11-07
 | 66. Python の環境(共通の作り方) | [detailed-design/python-env.md](detailed-design/python-env.md) |
 | 67. CAD 変換の部品(STEP・IGES・BREP のネイティブ変換) | [detailed-design/cad-convert.md](detailed-design/cad-convert.md) |
 | 68. パノラマの画質調整と切り替えの設定の副ボタン | [detailed-design/pano-adjust.md](detailed-design/pano-adjust.md) |
+| 69. 3D 表示で描く多角形・矩形の立体 | [detailed-design/model3d-draw.md](detailed-design/model3d-draw.md) |
 
 ## 1. ファイル構成設計
 
@@ -428,6 +429,7 @@ BE `test-hooks.ts` の形を写す。有効になるのは次の 3 つがすべ�
 | §11(ドールハウス表示・オービット・階の切り取り) | §12.10 |
 | §12(計測) | §13.12 |
 | §13(3D モデルの配置とライブラリ) | §14.12 |
+| §69(3D 表示で描く多角形・矩形の立体) | §69.11 |
 
 ## 7. 既知の制約
 

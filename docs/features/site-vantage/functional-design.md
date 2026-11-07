@@ -59,6 +59,7 @@ updated: 2026-11-07
 | 66. Python の環境(共通の作り方) | [functional-design/python-env.md](functional-design/python-env.md) |
 | 67. CAD 変換の部品(STEP・IGES・BREP のネイティブ変換) | [functional-design/cad-convert.md](functional-design/cad-convert.md) |
 | 68. パノラマの画質調整と切り替えの設定の副ボタン | [functional-design/pano-adjust.md](functional-design/pano-adjust.md) |
+| 69. 3D 表示で描く多角形・矩形の立体 | [functional-design/model3d-draw.md](functional-design/model3d-draw.md) |
 
 ## 1. アーキテクチャ設計
 
@@ -517,6 +518,7 @@ stateDiagram-v2
 | REQ-1035〜REQ-1040 | §67 | §67.12 |
 | REQ-1041〜REQ-1042 | §20 | §20.3.8・§20.3.9 |
 | REQ-1043〜REQ-1046 | §68 | §68.7 |
+| REQ-1060〜REQ-1069 | §69 | §69.11 |
 | REQ-40〜REQ-47 | §8 | §8.6 |
 | REQ-50〜REQ-56 | §9 | §9.9 |
 | REQ-60〜REQ-69 | §10 | §10.11 |

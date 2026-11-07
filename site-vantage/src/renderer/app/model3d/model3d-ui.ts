@@ -121,6 +121,10 @@ export const M3D_ICONS = {
   // 3D 表示のメニュー(2026-11-07): 立方体 + 右下の「+」、本棚
   addModel: [p('M10 3.6l6.5 3.7v7.4L10 18.4l-6.5-3.7V7.3z'), p('M10 11l6.5-3.7M10 11v7.4M10 11L3.5 7.3'), p('M16.5 17.5h5.5M19.25 14.75v5.5')],
   library: [p(rectPath(3.5, 4, 3.5, 16, 0.5)), p(rectPath(9, 4, 3.5, 16, 0.5)), p('M14.2 5.2l3.3-.9 4 15-3.3.9z')],
+  // 描画(詳細設計 §69.9): 多角形 + 「+」、矩形 + 「+」、多角形 + 鉛筆。
+  drawPolygon: [p('M3.5 9.5 9 4.5l7.5 2.5-1 8L8 18Z'), p('M16.5 18.5h5.5M19.25 15.75v5.5')],
+  drawRect: [p(rectPath(3.5, 5, 13, 10, 0.5)), p('M16.5 18.5h5.5M19.25 15.75v5.5')],
+  drawEdit: [p('M3.5 9.5 8.5 5l6 2-1 6L7 16Z'), p('M12 21h3l7-7-3-3-7 7v3Z')],
   transparent: [p(rectPath(4, 4, 16, 16, 2)), p('M4 9h16M4 14h16M9 4v16M14 4v16', { opacity: 0.5 })],
   disp: [p(rectPath(8, 8, 12, 12, 1.5)), p('M16 4H5.5A1.5 1.5 0 0 0 4 5.5V16')],
 } as const satisfies Record<string, readonly IconShape[]>;

@@ -1,0 +1,432 @@
+# test-unit.yml の分割パーツ(3D 表示で描く多角形・矩形の立体)。帯は UT-7600〜UT-7699(UT-7654 以降は予備)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通(vitest): 幾何・保存の形・状態は純関数、コントローラは実物の CloudCamera と床を拾う偽の口、サービスは偽のコントローラと実物の目録(偽の保存先の口)。three は WebGL の無い Node で作るだけ。画面の部品は原文と辞書を見る(詳細設計 §69.11)。
+cases:
+  - id: UT-7600
+    type: blackbox
+    title: "描く面は水平が X・Y・+Z、垂直は当たりの法線を水平に倒してカメラの側へ向け、u × v = n の正規直交にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/draw-geometry.ts の horizontalFrame・verticalFrame"
+    design_ref: "detailed-design.md §69.2"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-geometry.test.ts
+    implemented: true
+    input: "水平の原点、斜めの法線・カメラの反対の法線、水平の成分 0.3 未満の法線・法線なし・真下の視線"
+    expected: "水平は X・Y・+Z。垂直は法線を水平に倒し、カメラの反対なら反す。成分が小さい・無いときは視線の逆を水平に倒し、それも無ければ +X。u × v = n"
+
+  - id: UT-7601
+    type: blackbox
+    title: "面の向きの四元数は three の setFromRotationMatrix と同じ値で、frameFromPose で面に戻る(水平は回転なし)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/draw-geometry.ts の frameQuaternion・frameFromPose"
+    design_ref: "detailed-design.md §69.2"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-geometry.test.ts
+    implemented: true
+    input: "水平の面、2 つの垂直の面"
+    expected: "水平は (0, 0, 0, 1)。垂直は three の値と一致し、frameFromPose で u・v・n と原点に戻る"
+
+  - id: UT-7602
+    type: blackbox
+    title: "面の座標とサイト座標の行き来、視線と面の交点(平行・後ろは null)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/draw-geometry.ts の toWorld・toPlane・rayPlane"
+    design_ref: "detailed-design.md §69.2"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-geometry.test.ts
+    implemented: true
+    input: "垂直の面の上の点と高さ、面へ向かう視線・平行な視線・面から離れる視線"
+    expected: "toWorld と toPlane は往復し、高さは n の向き。平行と後ろは null"
+
+  - id: UT-7603
+    type: whitebox
+    title: "自己交差は厳密な交差だけを数え、端点が触れる・同じ直線で重なるは数えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/draw-geometry.ts の segmentsCross・selfIntersects"
+    design_ref: "detailed-design.md §69.2"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-geometry.test.ts
+    implemented: true
+    input: "交わる線分・端点で触れる線分・同じ直線で重なる線分・平行な線分、蝶の形・四角・開いた列・2 点"
+    expected: "厳密に交わるときだけ真。閉じた蝶は真、四角は偽、開いた列は戻る辺を見ない、2 点は偽"
+
+  - id: UT-7604
+    type: blackbox
+    title: "面積・全周・範囲の中心・重心・回りの向き"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/draw-geometry.ts の polygonArea・polygonPerimeter・boundsCenter・centroid・isCcw"
+    design_ref: "detailed-design.md §69.2"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-geometry.test.ts
+    implemented: true
+    input: "2 × 1 の長方形とその逆回り、3 点の列、空の列、一直線の 3 点"
+    expected: "面積 2、全周 6(開いた列は 5)、範囲の中心は最小と最大の中点(空は原点)、重心は面積の重心(面積 0 は平均)、反時計回りを見分ける"
+
+  - id: UT-7605
+    type: blackbox
+    title: "矩形は対角の 2 点から反時計回りの 4 隅を作り、辺 0.05 m 未満を小さすぎるとする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/draw-geometry.ts の rectCorners・rectTooSmall"
+    design_ref: "detailed-design.md §69.2"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-geometry.test.ts
+    implemented: true
+    input: "右上から左下の対角、辺 0.05 m ちょうど・0.049 m・負の向きの 0.04 m"
+    expected: "左下 → 右下 → 右上 → 左上の順。0.05 m は受け、それ未満は小さすぎる"
+
+  - id: UT-7606
+    type: blackbox
+    title: "0.001 m の丸め・高さの範囲(0.01〜100 m)・ドラッグの途中の押し込み・既定の値"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/draw-geometry.ts の roundM・clampHeight・pinHeight・DEFAULT_HEIGHT・DRAW_PX・DRAW_LIMITS"
+    design_ref: "detailed-design.md §69.2"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-geometry.test.ts
+    implemented: true
+    input: "1.23449・-0.0004、高さの両端と外・NaN、押し込みの両側"
+    expected: "丸めは 0.001 m(-0 は 0)、範囲の外と NaN は null、押し込みは端で止める。既定の高さは水平 1・垂直 0.2、閾値は 10・5・12 px、頂点の上限 64"
+
+  - id: UT-7607
+    type: whitebox
+    title: "高さの取っ手は直線と視線の最も近い点の t で、視線と n が 15° 未満でそろうと null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/draw-geometry.ts の heightAlong"
+    design_ref: "detailed-design.md §69.2"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-geometry.test.ts
+    implemented: true
+    input: "水平の視線、45° の視線、鉛直から 11° の視線"
+    expected: "2・-2 を返し、そろう視線は null"
+
+  - id: UT-7610
+    type: blackbox
+    title: "形の値の検証: 印・版・形・向き・3〜64 個の有限の頂点・矩形は 4 個・高さの範囲"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/draw-model.ts の parseDrawSpec"
+    design_ref: "detailed-design.md §69.3"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-model.test.ts
+    implemented: true
+    input: "正しい多角形・矩形・64 頂点、印・版・形・向き・高さ・頂点の数・NaN・欠けた組・矩形の頂点の数の違い"
+    expected: "正しい値だけを返し、他は null"
+
+  - id: UT-7611
+    type: blackbox
+    title: "ファイルは three の toJSON の JSON で userData.svDraw に形の値を持ち、往復で同じ値に戻り、ObjectLoader でも読める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/draw-model.ts の serializeDrawModel・readDrawModel・isDrawModelFile・DRAW_FILE_NAME"
+    design_ref: "detailed-design.md §69.3"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-model.test.ts
+    implemented: true
+    input: "多角形の形の値、JSON でない文字列・userData の無い JSON・欠けた svDraw・配列、名前の大文字小文字"
+    expected: "往復で同じ値、metadata.type は Object、ObjectLoader で Mesh 1 つと LineSegments 1 つ。壊れたものは null。名前は draw.svdraw で大文字小文字を問わない"
+
+  - id: UT-7612
+    type: blackbox
+    title: "保存したモデルの見た目は押し出しの面(黄・0.5・両面)と、底面・上面・縦の辺の 3n 本の線(青)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/draw-model.ts の buildDrawObject・extrudeGeometry・edgePositions"
+    design_ref: "detailed-design.md §69.3"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-model.test.ts
+    implemented: true
+    input: "2 × 1 の長方形・高さ 1.5、その逆回り"
+    expected: "面は 0xffd700・0.5・両面、線は 0x4169e1 で 24 点、面の範囲は (-1, -0.5, 0)〜(1, 0.5, 1.5)。逆回りでも同じ面"
+
+  - id: UT-7613
+    type: blackbox
+    title: "保存の値は形の範囲の中心を位置にし、向きは面の向き、局所の値は中心からの差をスケールで割って 0.001 m に丸める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/draw-model.ts の drawPlacement・drawTitleParams"
+    design_ref: "detailed-design.md §69.3"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-model.test.ts
+    implemented: true
+    input: "水平の面の長方形、垂直の面の矩形とスケール (2, 2, 0.5)"
+    expected: "位置は範囲の中心、水平は回転なし、局所の値は中心からの差 ÷ スケール、高さ ÷ z。題の値は小数 3 桁"
+
+  - id: UT-7614
+    type: blackbox
+    title: "ModelLoader は svdraw を 13 の表の外で先に読み、読めなければ DrawModelFormatError、取り消しは中止の例外"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/model-loader.ts の ModelLoader.load(svdraw)"
+    design_ref: "detailed-design.md §69.8"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-model.test.ts
+    implemented: true
+    input: "大文字とドット付きの拡張子のファイル、空の JSON、取り消した signal"
+    expected: "Group を返し他のローダを呼ばない。壊れたものは DrawModelFormatError、取り消しは中止。svdraw は 13 の拡張子に無い"
+
+  - id: UT-7615
+    type: blackbox
+    title: "描いている間の層: 面は LessEqualDepth で塗り、線は手前を実線・裏を GreaterDepth の点線で 2 回描き、取っ手は深度で隠さず、受け付けない位置の破線は赤"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/draw-layer.ts の DrawLayer.update・materials・dispose"
+    design_ref: "detailed-design.md §69.6"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-model.test.ts
+    implemented: true
+    input: "形が決まった長方形と頂点の取っ手、置いている途中の受け付けない破線"
+    expected: "面は橙・0.3・LessEqualDepth、線は LessEqualDepth と GreaterDepth の点線、取っ手は depthTest 偽、破線は #ff4040。null で消し、dispose で場面から外す"
+
+  - id: UT-7616
+    type: blackbox
+    title: "描画の編集の間は setDrawHidden でそのモデルを 3D 表示の上だけ隠し、干渉チェックの隠しと別に解き、足し直したモデルにも当てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/model3d-layer.ts の Model3dLayer.setDrawHidden・drawHidden"
+    design_ref: "detailed-design.md §69.8"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-model.test.ts
+    implemented: true
+    input: "2 つのモデル、描画の隠しと干渉チェックの隠しの重なり、隠したままの足し直し"
+    expected: "隠したモデルだけ見えなくなり、両方の隠しが解けて見える。足し直しても隠れたまま"
+
+  - id: UT-7620
+    type: blackbox
+    title: "始め方・段階・向き(頂点 0 個のときだけ替わり、高さを既定へ)・高さの範囲"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/draw-session.ts の startDraw・drawPhase・setOrientation・setHeight"
+    design_ref: "detailed-design.md §69.4"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-session.test.ts
+    implemented: true
+    input: "新しい描画、垂直への切り替え、置いている途中の切り替え、高さ 2.0004・0・101"
+    expected: "empty・水平・高さ 1。垂直で 0.2。置いている途中は替わらない。高さは丸め、範囲の外は null"
+
+  - id: UT-7621
+    type: blackbox
+    title: "多角形: 足す・同じ点は足さない・上限 64・交わる位置を拒む・10 px 以内か closePolygon で閉じる・Backspace と Escape"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/draw-session.ts の beginPolygon・addPoint・closePolygon・popPoint・discardPlacing"
+    design_ref: "detailed-design.md §69.4"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-session.test.ts
+    implemented: true
+    input: "四角の 4 点、直前と同じ点、10 px 以内の点、2 点で閉じる、交わる点・閉じると交わる列、64 点の後の点、Backspace の繰り返し"
+    expected: "閉じると ready。同じ点は変えない。交わる位置は selfIntersect、上限は limit。Backspace で 1 個ずつ減り 0 個で empty。形が決まった後の Escape・Backspace は変えない"
+
+  - id: UT-7622
+    type: blackbox
+    title: "矩形: クリック・小さすぎる・面と交わらない離し方は待ち、2 回目で置く(tooSmall・noPlane)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/draw-session.ts の beginRect・moveRect・releaseRect・clickRect"
+    design_ref: "detailed-design.md §69.4"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-session.test.ts
+    implemented: true
+    input: "ドラッグ、クリック・小さすぎる・null の離し方、小さすぎる・null・正しい 2 回目"
+    expected: "ドラッグは置く。待ちの後の 2 回目は tooSmall・noPlane を返し、正しい位置で反時計回りの 4 隅を置く"
+
+  - id: UT-7623
+    type: blackbox
+    title: "形を直す: 頂点・中点(上限)・矩形の角(向かいを固定し辺 0.05 m で止める)・頂点を消す(3 個未満にしない・交われば拒む)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/draw-session.ts の moveVertex・insertVertex・moveCorner・removeVertex・selectVertex"
+    design_ref: "detailed-design.md §69.4"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-session.test.ts
+    implemented: true
+    input: "閉じた四角、64 頂点への中点、矩形の角を外へ・小さすぎる位置へ、三角形・四角・凹の形・U の形の頂点を消す"
+    expected: "頂点を動かして選ぶ、中点は辺の後ろに足して選ぶ(上限は limit)、角は向かいを固定し 0.05 m で止める、三角形は minVertices、U の形の角を消すと selfIntersect"
+
+  - id: UT-7624
+    type: blackbox
+    title: "編集で始めると局所の値にスケールを掛けた形が決まった状態になり、描き直すと編集の ID とスケールを保って頂点 0 個に戻る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/draw-session.ts の startEdit・clearDraw"
+    design_ref: "detailed-design.md §69.4"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-session.test.ts
+    implemented: true
+    input: "矩形の形の値とスケール (2, 3, 4)"
+    expected: "頂点は (x·2, y·3)、高さは ×4、closed。描き直すと empty で editId・形・向き・スケールは保つ"
+
+  - id: UT-7625
+    type: blackbox
+    title: "計測値(決まる前は全長、決まった後は全周・面積・体積)と下書き(実線・破線・閉じられる・赤)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/draw-session.ts の drawMeasures・draftFigure"
+    design_ref: "detailed-design.md §69.4"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-session.test.ts
+    implemented: true
+    input: "3 点の列・閉じた四角・矩形の置いている途中、カーソルの位置(戻る辺あり・交わる・最初の頂点の近く・無し)"
+    expected: "全長 7・全周 8・面積 4・体積 4・矩形の全長 6。破線は仮の辺と戻る辺、交わる位置で赤、閉じられるとき最初の頂点、カーソルが無ければ破線なし"
+
+  - id: UT-7626
+    type: blackbox
+    title: "取っ手: 多角形は頂点・中点・高さ、矩形は角・高さで、写せない点は置かない。当たりは 12 px 以内で高さ → 頂点・角 → 中点の順"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/draw-session.ts の placeDrawHandles・pickDrawHandle"
+    design_ref: "detailed-design.md §69.4"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-session.test.ts
+    implemented: true
+    input: "閉じた四角・矩形・置いている途中、写せない頂点、重なった取っ手と 13 px の取っ手"
+    expected: "頂点 4・中点 4・高さ(上面の重心)、矩形は角 4 と高さ、途中は無し、写せない頂点は無し。重なりは高さを先に、同じ順位は近い方、13 px は外れ"
+
+  - id: UT-7630
+    type: blackbox
+    title: "多角形: 押下は取らずクリックで頂点を置き(最初は拾った点の水平面)、ダブルクリック・最初の頂点・Enter で閉じ、Backspace・Escape で戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/draw-controller.ts の DrawController(down・click・key・lookDelayPx・cursor)"
+    design_ref: "detailed-design.md §69.5"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-controller.test.ts
+    implemented: true
+    input: "床を拾う偽の口と実物のカメラでのクリックの列、点の無い所、交わる位置、描画の外・右・Alt・Shift の押下"
+    expected: "頂点は床の面の座標で置かれ、各閉じ方で ready。noPoint・selfIntersect を返す。Backspace は 1 個、Escape は全部を捨て、次の Escape は受けない。描画の外は何も取らず、見回しの遅れは描画の間 5 px"
+
+  - id: UT-7631
+    type: blackbox
+    title: "矩形: 左の押下を取り、ドラッグか 2 回のクリックで置く。点の無い押下は noPoint を返して取る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/draw-controller.ts の DrawController(down・move・up・key)"
+    design_ref: "detailed-design.md §69.5"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-controller.test.ts
+    implemented: true
+    input: "ドラッグ、1 px のクリックと小さすぎる 2 回目と正しい 2 回目、点の無い押下、待ちの Escape"
+    expected: "ドラッグで置き、クリックで待ち、小さすぎる 2 回目は tooSmall で待ち、正しい 2 回目で置く。点の無い押下は取って noPoint。Escape で 1 つ目の角を捨てる"
+
+  - id: UT-7632
+    type: blackbox
+    title: "取っ手のドラッグ: 頂点は面の上で動き交われば戻して selfIntersect、高さは鉛直の直線、Escape で押した時へ戻す、垂直は当たりの法線で面を決める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/draw-controller.ts の DrawController(取っ手のドラッグ・#beginAt)"
+    design_ref: "detailed-design.md §69.5"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-controller.test.ts
+    implemented: true
+    input: "閉じた四角の頂点のドラッグ(正しい位置・交わる位置)、高さの取っ手を z = 2.5 の位置へ、壁を拾う偽の口と法線"
+    expected: "頂点が動く・交わる位置では戻して selfIntersect。高さは 2.5、Escape で 1 に戻る。垂直は normalAt を 1 回呼び、n は法線、v は真上。頂点を置いた後は向きが替わらない"
+
+  - id: UT-7633
+    type: blackbox
+    title: "描く前の層の中身・止めると層を消す・パネルの操作(高さ・閉じる・描き直す・頂点を消す)・編集で始めた取っ手"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/draw-controller.ts の DrawController(prepareFrame・setHeight・close・clear・removeVertex・stop・startEdit)"
+    design_ref: "detailed-design.md §69.5"
+    spec_file: site-vantage/test/renderer/view/model3d/draw-controller.test.ts
+    implemented: true
+    input: "描画の外の描く前、1 点と仮の辺、高さ 3 と -1、4 点を閉じる、頂点を 2 回消す、描き直す、止める、編集で始めた矩形"
+    expected: "描画の外は null。途中は置いた頂点と破線、閉じた後は頂点の取っ手 4 と高さ 3。2 回目の削除は minVertices、描き直すと 0 個、止めると状態と層が null。編集の角はモデルの面の上"
+
+  - id: UT-7640
+    type: blackbox
+    title: "入口: 始めるとコントローラの状態を写し、編集は行のファイルを読んで行の位置・向き・スケールで始めてそのモデルを隠す。描画モデルでない・読めない・壊れたファイルは始めない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model3d-draw.service.ts の Model3dDrawService(start・edit・changed・vertices・measures・cancel と操作の渡し)"
+    design_ref: "detailed-design.md §69.7"
+    spec_file: site-vantage/test/renderer/services/model3d-draw.service.test.ts
+    implemented: true
+    input: "偽のコントローラ、描画モデルの行(位置 (1, 2, 3)・スケール 2)、GLB の行・無い行・壊れたファイル・読めないファイル"
+    expected: "状態・段階・頂点の一覧(サイト座標)・計測値を写す。編集は配置の置き場を読み、スケール 2 で始め、行を隠し、キャンセルで戻す。GLB は invalid、無い行は aborted、壊れたものは corrupt を帯へ、読めないものは始めない"
+
+  - id: UT-7641
+    type: blackbox
+    title: "保存: 新しい描画は配置ダイアログ(型 draw)を開き作成で終える。編集は saveDrawing で上書きし成立で終える(失敗では続ける)。サイトの切り替え・外すで終える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model3d-draw.service.ts の Model3dDrawService(save・titleAndMemo・siteChanged・attach)"
+    design_ref: "detailed-design.md §69.7"
+    spec_file: site-vantage/test/renderer/services/model3d-draw.service.test.ts
+    implemented: true
+    input: "形が決まる前と後の新しい描画、編集の上書き(失敗の後に成功)、サイトの切り替え、コントローラを外す"
+    expected: "決まる前は開かない。開く要求は draw.svdraw・範囲の中心・回転なし・題とメモの訳で、submitted で終える。編集は局所の値と行の位置で上書きし、成功で終えて隠しを戻す。サイトの切り替え・外すで終え、外した後は始めない"
+
+  - id: UT-7642
+    type: blackbox
+    title: "saveDrawing: 同じ名前のファイルを model の役で準備し、行の今の中身の位置・向きを替えた記録を読んだ版で公開し、行を替え未保存を外して表示中なら読み直す。競合・書けない・無い行は拒み、失敗は帯で知らせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/placement-catalog.service.ts の PlacementCatalogService.saveDrawing"
+    design_ref: "detailed-design.md §69.8"
+    spec_file: site-vantage/test/renderer/services/model3d-draw.service.test.ts
+    implemented: true
+    input: "偽の保存先の口の目録、未保存の題を持つ表示中の行、競合の下書き・書けない行・無い行、公開の失敗"
+    expected: "準備は model・draw.svdraw、公開は ID と読んだ版と未保存の題と新しい位置・向き、行は版 v2・dirty 偽、読み直す。conflict・readOnly・aborted を返し、失敗は app:model3d-draw の帯で読み直さない"
+
+  - id: UT-7650
+    type: blackbox
+    title: "メニューの 2 項目(点群の表示のときだけ・アイコン付き)と、一覧の行の「描画を編集」(描画モデルで書ける行・表示中で読み込み済みのときだけ押せる)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/model3d/view-menu.ts・model3d-row.ts・model3d-panel.ts の原文"
+    design_ref: "detailed-design.md §69.9"
+    spec_file: site-vantage/test/renderer/app/model3d/draw-sources.test.ts
+    implemented: true
+    input: "原文"
+    expected: "ViewMenuItem と draw の入力、place と draw の中の 2 項目とアイコンと文言。行の描画を編集のボタンが属性編集の左にあり、出す・押せる条件が設計どおり、区画が edit を呼ぶ"
+
+  - id: UT-7651
+    type: blackbox
+    title: "操作パネルの部品(data-testid と描画のサービスへの渡し方)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/model3d/draw-panel.ts の原文"
+    design_ref: "detailed-design.md §69.9"
+    spec_file: site-vantage/test/renderer/app/model3d/draw-sources.test.ts
+    implemented: true
+    input: "原文"
+    expected: "data-testid の全部、向きのボタンは empty のときだけ押せる、保存は形が決まったときだけ、キーを 3D 表示へ渡さない"
+
+  - id: UT-7652
+    type: blackbox
+    title: "配線: 配置ダイアログの型 draw・viewport の描画の層とコントローラ・持ち手の列の先頭・提供とサイトの開閉"
+    origin: agent
+    status: active
+    priority: high
+    target: "place-dialog.ts・viewport.ts・site-view-controller.ts・app.config.ts の原文"
+    design_ref: "detailed-design.md §69.8"
+    spec_file: site-vantage/test/renderer/app/model3d/draw-sources.test.ts
+    implemented: true
+    input: "原文"
+    expected: "型 draw の要求と節の出し分け・題と確定・属性と向き・submitted。viewport の draw の入力・パネル・measureTool・start・#startDraw・openSave・useDraw と prepareFrame・法線の式。useDraw が先頭に置き描画のカーソルが先。提供が隠しとサイトの開閉を配線する"
+
+  - id: UT-7653
+    type: blackbox
+    title: "辞書: ja と en に同じキーがあり、メニュー・行・保存の値を持ち、配置ダイアログの題と確定は mmview2 cad-draw と同じ値"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/i18n/{ja,en}.json の model3dDraw・model3d.menu.drawPolygon・model3d.menu.drawRect・model3d.row.drawEdit"
+    design_ref: "detailed-design.md §69.10"
+    spec_file: site-vantage/test/renderer/app/model3d/draw-sources.test.ts
+    implemented: true
+    input: "両方の辞書と mmview2 の cad-draw の辞書"
+    expected: "同じキーの組、必要なキーが文字列、dialogTitle と submit が cadDraw.save と同じ、メニューの文言"

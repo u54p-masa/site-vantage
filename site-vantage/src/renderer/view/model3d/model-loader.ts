@@ -20,6 +20,7 @@ import type { OcctReadResult } from './occt.worker.ts';
 import { UrdfLoader, type UrdfMeshParsers } from './urdf-loader.ts';
 import { parseTiledManifest } from '../../../shared/mesh-tiled-api.ts';
 import { parseTileGlb } from '../mesh-tiled/tile-glb-parse.ts';
+import { DRAW_EXTENSION, DrawModelFormatError, buildDrawObject, readDrawModel } from './draw-model.ts';
 
 export { ModelLoadAbortedError, isModelLoadAborted } from './occt-loader.ts';
 
@@ -90,6 +91,13 @@ export class ModelLoader {
    * (試し読みの判定が例外の名前と文で原因を分ける)。解析の後で取り消されていたら、作ったオブジェクトを捨ててから投げる。
    */
   async load(extension: string, bytes: ArrayBuffer, signal: AbortSignal, options: ModelLoadOptions = {}): Promise<ModelLoadResult> {
+    // 描画モデル(.svdraw。詳細設計 §69.8)は 13 の表の外で、他の解析より先に読む。読めなければ DrawModelFormatError。
+    if (extension.replace(/^\./, '').toLowerCase() === DRAW_EXTENSION) {
+      if (signal.aborted) throw new ModelLoadAbortedError();
+      const spec = readDrawModel(bytes);
+      if (spec === null) throw new DrawModelFormatError();
+      return { root: buildDrawObject(spec), occtResult: null, convert: null };
+    }
     const ext = modelExtensionOf(extension.replace(/^\./, ''));
     if (ext === null) throw new UnsupportedModelFormatError(extension);
     if (signal.aborted) throw new ModelLoadAbortedError();

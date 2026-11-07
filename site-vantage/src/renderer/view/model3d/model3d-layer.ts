@@ -417,6 +417,8 @@ export class Model3dLayer {
   #disposed = false;
   /** 干渉チェックの「モデルを非表示」で隠すモデル(詳細設計 §61.7)。 */
   #checkHidden: string | null = null;
+  /** 描画の編集の間に隠すモデル(詳細設計 §69.8)。 */
+  #drawHidden: string | null = null;
   /** 干渉した点の組と、その表示。 */
   #collision: Points | null = null;
   #collisionVisible = true;
@@ -461,7 +463,7 @@ export class Model3dLayer {
     applyResolvedLoadCorrections(correction, corrections);
     applyPose(outer, pose);
     const requestedVisible = options.visible ?? true;
-    outer.visible = requestedVisible && id !== this.#checkHidden;
+    outer.visible = requestedVisible && id !== this.#checkHidden && id !== this.#drawHidden;
 
     const helpers = new Group();
     helpers.name = `sv-model3d-helpers:${id}`;
@@ -553,7 +555,7 @@ export class Model3dLayer {
 
   /** 表示の要求と干渉チェックの隠しから見え方を当てる。変わったら遠平面の箱を求め直させる。 */
   #applyVisible(entry: EntryState): void {
-    const visible = entry.requestedVisible && entry.id !== this.#checkHidden;
+    const visible = entry.requestedVisible && entry.id !== this.#checkHidden && entry.id !== this.#drawHidden;
     if (entry.outer.visible === visible) return;
     entry.outer.visible = visible;
     entry.helpers.visible = visible;
@@ -570,6 +572,23 @@ export class Model3dLayer {
       if (entry) this.#applyVisible(entry);
     }
     this.#engine.requestRender();
+  }
+
+  /** 描画の編集(詳細設計 §69.8): id のモデルを 3D 表示の上だけ隠す(null で解く。一覧の表示の要求は変えない)。 */
+  setDrawHidden(id: string | null): void {
+    if (this.#drawHidden === id) return;
+    const prev = this.#drawHidden;
+    this.#drawHidden = id;
+    for (const target of [prev, id]) {
+      const entry = target === null ? undefined : this.#entries.get(target);
+      if (entry) this.#applyVisible(entry);
+    }
+    this.#engine.requestRender();
+  }
+
+  /** 描画の編集で隠しているモデル(試験の口)。 */
+  drawHidden(): string | null {
+    return this.#drawHidden;
   }
 
   /** 干渉した点の組を差し替える(null か長さ 0 で外す)。組は根の直下に置き、拾う口と遠平面の箱は辿らない(詳細設計 §61.7)。 */
