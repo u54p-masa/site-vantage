@@ -151,9 +151,9 @@
 | | 　47.6. `SiteViewController` と区画 (L120) | 6.9KB | export interface CloudDisplay { readonly colorMode… |
 | | 　47.7. 単体試験の方針 (L137) | 0.7KB | cloud-display.ts の純関数(丸め・検証・読み直し・preset と値と上限の変更・色… |
 | | 　47.8. 対応関係 (L142) | 0.6KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
-| [detailed-design/crop-view.md](detailed-design/crop-view.md) | (全体) | 13.9KB | 上位は機能設計 §45(functional-design/crop-view.md)。値と振る舞い… |
+| [detailed-design/crop-view.md](detailed-design/crop-view.md) | (全体) | 14.1KB | 上位は機能設計 §45(functional-design/crop-view.md)。値と振る舞い… |
 | | 45. クロップ中の視点と向きのボタン (L3) | 0.6KB |  |
-| | 　45.1. ファイル構成 (L7) | 1.7KB | ファイル | 変更 | 責務 | |
+| | 　45.1. ファイル構成 (L7) | 1.9KB | ファイル | 変更 | 責務 | |
 | | 　45.2. `orbit-camera.ts` の足し分 (L22) | 0.7KB | export interface OrbitState { / 既存の target・distanc… |
 | | 　45.3. `cloud-preset.ts` (L34) | 2.2KB | export type OrientButton = 'top' | 'bottom' | 'sid… |
 | | 　45.4. `SiteViewController` (L59) | 3.7KB | orient(button: OrientButton): boolean; |
@@ -162,7 +162,7 @@
 | | 　45.7. 向きのボタンの UI (L95) | 2.2KB | orient-icon.ts: @Component({ selector: 'sv-orient-… |
 | | 　45.8. 試験の口 (L113) | 0.3KB | ProbeDollhouse に view: { position: [x, y, z]; yaw;… |
 | | 　45.9. E2E の見本 (L117) | 0.2KB | e2e/crop-view.spec.ts。偽 IVION の Alpha 現場でクロップを入れて画… |
-| [detailed-design/crop.md](detailed-design/crop.md) | (全体) | 50.1KB | 上位は機能設計 §9。移植元は BE src/renderer/view/crop-box.ts・c… |
+| [detailed-design/crop.md](detailed-design/crop.md) | (全体) | 52.3KB | 上位は機能設計 §9。移植元は BE src/renderer/view/crop-box.ts・c… |
 | | 10. 点群のクロップ表示 (L3) | 0.5KB |  |
 | | 　10.1. ファイル構成 (L7) | 4.1KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　10.2. データ (L33) | 2.4KB | 項目 | 内容 | |
@@ -177,7 +177,7 @@
 | | 　10.11. 既知の制約 (L206) | 0.3KB | 境界の点: シェーダの判定は 32 ビットなので、箱の面の上にちょうど載る点は、丸めで描かれたり描か… |
 | | 　10.12. 2D フロアマップの箱 (L211) | 8.3KB | 上位は機能設計 §9.11。純関数は view/map-crop.ts、描画とポインタの振り分けは … |
 | | 　10.13. 箱の編集の入切 (L288) | 3.3KB | 上位は機能設計 §9.12。状態は CropService の signal、3D は CropCo… |
-| | 　10.14. 隠れた辺の点線・頂点の回転の取っ手・ギズモの表示 (L331) | 10.6KB | 上位は機能設計 §9.13。幾何と当たりは crop-box.ts、出し入れの状態は crop-ha… |
+| | 　10.14. 隠れた辺の点線・頂点の回転と垂直変形の取っ手・ギズモの表示 (L331) | 12.7KB | 上位は機能設計 §9.13。幾何と当たりは crop-box.ts、出し入れの状態は crop-ha… |
 | [detailed-design/dollhouse.md](detailed-design/dollhouse.md) | (全体) | 44.9KB | 上位は機能設計 §11(ドールハウス・オービット・階の切り取り)と §2.5.2・§2.6(点の大き… |
 | | 12. 点群のドールハウス表示・オービット・階の切り取り・点の描き方 (L3) | 0.8KB |  |
 | | 　12.1. ファイル構成 (L7) | 6.1KB | ファイル | 移植元 | 変更点・責務 | |
@@ -370,7 +370,7 @@
 | | 　14.2. 保存先の口の型 (L85) | 7.7KB | storage-provider.ts の契約。保存先の実装はこの形を満たし、メインの他の部品は実装… |
 | | 　14.3. ローカルの保存先 (L199) | 11.3KB | 置き場の並びの正は機能設計 §13.5.1。根は <userData/model3d/。 |
 | | 　14.4. IPC のチャネルと検証 (L281) | 6.7KB | 口の一覧と役割の正は機能設計 §13.7。すべて ipcRenderer.invoke で、戻りは … |
-| [detailed-design/pano-adjust.md](detailed-design/pano-adjust.md) | (全体) | 15.0KB | 機能設計は functional-design.md §68。移植元は origin/moha-de… |
+| [detailed-design/pano-adjust.md](detailed-design/pano-adjust.md) | (全体) | 15.5KB | 機能設計は functional-design.md §68。移植元は origin/moha-de… |
 | | 68. パノラマの画質調整と切り替えの設定の副ボタン (L3) | 0.3KB |  |
 | | 　68.1. ファイル構成 (L7) | 1.6KB | ファイル | 役割 | |
 | | 　68.2. 値の形とつまみ(`shared/pano-adjust.ts`) (L23) | 0.5KB | PanoAdjustValues(13 項目)・NEUTRAL(凍結)・PANO_ADJUST_KE… |
@@ -381,7 +381,7 @@
 | | 　68.7. 写真の球(`PanoSphere`)と `PanoViewController.setPanoAdjust` (L53) | 2.4KB | 断片シェーダ PANO_SPHERE_FRAGMENT(export): 先頭に PANO_ADJU… |
 | | 　68.8. 状態のサービス(`services/pano-adjust.service.ts`) (L63) | 1.0KB | new PanoAdjustService({ settings })(app.config.ts … |
 | | 　68.9. パネルとポップオーバー (L70) | 1.8KB | PanoAdjustPanel(sv-pano-adjust-panel): 入力 prefix(i… |
-| | 　68.10. 帯の副ボタン(`viewport.ts`・`view-toolbar.ts`)と配線 (L76) | 1.9KB | 切り替えの組 .modes.kind(gap: 4px)の中に .split(position: r… |
+| | 　68.10. 帯の副ボタン(`viewport.ts`・`view-toolbar.ts`)と配線 (L76) | 2.4KB | 切り替えの組 .modes.kind(gap: 0。.split + .split は margin… |
 | | 　68.11. 単体試験の分け方 (L84) | 0.7KB | test/shared/pano-adjust.test.ts(UT-7300〜UT-7304)、t… |
 | [detailed-design/pano-fast.md](detailed-design/pano-fast.md) | (全体) | 17.9KB | 機能設計 §43 を実装の単位へ落とす。要件は §3.43(REQ-760〜REQ-766)。 |
 | | 43. パノラマの速い移動と、写真と地図のタイルのキャッシュ (L3) | 0.1KB |  |
@@ -738,22 +738,22 @@
 | | 　47.3. 描き方 (L77) | 1.4KB | 点の色: 全ノードで共有する値で「カラー / データセットの色」を選び、ノードごとにそのデータセット… |
 | | 　47.4. 表示クオリティの効き方 (L84) | 1.9KB | 詳細度: 段(ノード名の長さ − 1、根が 0)が詳細度を超えるノードを選ばない。今の上限 8 は既… |
 | | 　47.5. 試験の口 (L92) | 1.0KB | 口 H(cloudDisplay())に、点の色・データセットの色の数・不透明度・エッジの強調を掛け… |
-| [functional-design/crop-view.md](functional-design/crop-view.md) | (全体) | 14.1KB | クロップ中の 3D 表示の見え方を bundle-editor(以下 BE)の点群のクロップ(BE … |
+| [functional-design/crop-view.md](functional-design/crop-view.md) | (全体) | 14.4KB | クロップ中の 3D 表示の見え方を bundle-editor(以下 BE)の点群のクロップ(BE … |
 | | 45. クロップ中の視点と向きのボタン (L3) | 0.4KB |  |
 | | 　45.1. BE との対応 (L7) | 3.3KB | BE のコード(cloud-preset.ts・view-controller.ts の toggl… |
-| | 　45.2. クロップのオービット (L28) | 4.0KB | クロップとカメラの種類(一人称・オービット。§11.4)は独立に選ぶ(2026-11-06 ユーザー… |
+| | 　45.2. クロップのオービット (L28) | 4.3KB | クロップとカメラの種類(一人称・オービット。§11.4)は独立に選ぶ(2026-11-06 ユーザー… |
 | | 　45.3. 向きのボタン (L41) | 2.7KB | ボタン | 仰角 | 名前(title・aria-label) | |
 | | 　45.4. 箱の外のロケーションマーカー (L58) | 1.4KB | クロップ中は、3D 表示のパノラマの印(§20.3.7・§20.5.11 で選んだもの)のうち箱にか… |
 | | 　45.5. UI イメージ (L65) | 1.0KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
 | | 　45.6. 対応関係 (L74) | 0.3KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　45.7. 箱の編集を切ったとき (L83) | 0.6KB | 箱の編集(§9.12)を切っている間も、カメラは選んでいる種類(オービットならクロップのオービット。… |
-| [functional-design/crop.md](functional-design/crop.md) | (全体) | 30.5KB | 点群を箱(直方体)で切り取り、箱の中だけを見る表示の機能。要件は REQ-50〜REQ-56。表示だ… |
+| [functional-design/crop.md](functional-design/crop.md) | (全体) | 32.3KB | 点群を箱(直方体)で切り取り、箱の中だけを見る表示の機能。要件は REQ-50〜REQ-56。表示だ… |
 | | 9. 点群のクロップ表示 (L3) | 0.4KB |  |
 | | 　9.1. 方式の選択 (L7) | 2.9KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　9.2. UI イメージ (L20) | 0.3KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
 | | 　9.3. 右パネルと状態行 (L28) | 1.9KB | 右パネルの断面の区画(§21.11。2026-11-05 までは表示の設定の点の大きさの下)の先頭に… |
 | | 　9.4. 箱 (L43) | 0.9KB | 形: 箱は 1 つで、中心(サイト座標)、3 辺の長さ、鉛直の軸の周りの角で表す。高さの辺はサイトの… |
-| | 　9.5. 取っ手と操作 (L52) | 4.9KB | 取っ手は次の 4 種と、頂点のホバーで出す回転の取っ手(§9.13)で、どれも左ドラッグで動かす。ド… |
+| | 　9.5. 取っ手と操作 (L52) | 5.0KB | 取っ手は次の 4 種と、頂点のホバーで出す回転・垂直変形の取っ手(§9.13)で、どれも左ドラッグで… |
 | | 　9.6. 描き方と LOD (L73) | 1.9KB | 切り取り: ノードごとに、ノード基準の座標(§4.5.1 の n)からクロップの箱の座標(箱の中心を… |
 | | 　9.7. 保存と復元 (L85) | 2.2KB | 置き場: 設定のファイル(§3.3)に、インスタンス ID とサイト ID の組ごとに、箱の中心・3… |
 | | 　9.8. 失敗時の振る舞い (L113) | 0.7KB | 失敗 | 振る舞い | |
@@ -761,7 +761,7 @@
 | | 　9.10. 既知の制約 (L135) | 0.6KB | 表示点数: 箱と交わるノードの点で数えるので、箱の外で描かない点も含む。 |
 | | 　9.11. 2D フロアマップの箱 (L141) | 5.6KB | クロップ中は、2D フロアマップ(§20.5)にも箱の水平の断面を描き、地図の上で変形・回転できるよ… |
 | | 　9.12. 箱の編集の入切 (L173) | 2.4KB | クロップ中に、箱を変形する取っ手と 3D 表示の箱の枠を出すかどうか(箱の編集)を入切できるようにす… |
-| | 　9.13. 隠れた辺の点線・頂点の回転の取っ手・ギズモの表示 (L189) | 4.7KB | 3D 表示の箱の見た目と操作を、mmview2 のスペースクリアの立体と 2D フロアマップの箱(§… |
+| | 　9.13. 隠れた辺の点線・頂点の回転の取っ手・ギズモの表示 (L189) | 6.5KB | 3D 表示の箱の見た目と操作を、mmview2 のスペースクリアの立体と 2D フロアマップの箱(§… |
 | [functional-design/dollhouse.md](functional-design/dollhouse.md) | (全体) | 27.4KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない表示である。壁を外から見ると手前の壁の点… |
 | | 11. 点群のドールハウス表示・オービット・階の切り取り (L3) | 1.0KB |  |
 | | 　11.1. 方式の選択 (L9) | 2.4KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
@@ -954,10 +954,10 @@
 | | 　13.5. ローカルの保存先 (L171) | 6.0KB | userData の下に次の形で置く。placements/<鍵/ が mmview2 の S3 の… |
 | | 　13.6. 将来の保存先の当てはめ (L246) | 4.8KB | !保存先の口と実装 |
 | | 　13.7. IPC の口 (L300) | 3.7KB | §1.3 の受け口の検証(呼び出し元のウィンドウ・主フレーム・URL・引数の型)に加えて、次の検証を… |
-| [functional-design/pano-adjust.md](functional-design/pano-adjust.md) | (全体) | 10.5KB | 要件 §3.20(REQ-1043〜REQ-1046)を実現する。詳細設計は detailed-de… |
+| [functional-design/pano-adjust.md](functional-design/pano-adjust.md) | (全体) | 10.9KB | 要件 §3.20(REQ-1043〜REQ-1046)を実現する。詳細設計は detailed-de… |
 | | 68. パノラマの画質調整と切り替えの設定の副ボタン (L3) | 0.5KB |  |
 | | 　68.1. 構成 (L7) | 0.9KB | 値と操作: PanoAdjustService(renderer の状態)。モード・つまみの値(意図… |
-| | 　68.2. 画面 (L14) | 3.7KB | 帯の切り替えの組は、「点群」の主ボタン + 点群の副ボタン(view-kind-cloud-sett… |
+| | 　68.2. 画面 (L14) | 4.0KB | 帯の切り替えの組は、「パノラマ」の主ボタン + パノラマの副ボタン(view-kind-pano-s… |
 | | 　68.3. 補正の計算 (L30) | 1.8KB | 移植元と同じ(要件 REQ-1044): GLSL の補正(ノイズ除去・シャープネス・色かぶり・黒白… |
 | | 　68.4. 値の持ち方 (L37) | 1.0KB | 設定(settings.json)の panoAdjust: { enabled, values, … |
 | | 　68.5. 当て方 (L43) | 0.7KB | 写真の球へ渡す状態は { on, values } で、on はモードが入で「調整前を見る」を押して… |
@@ -975,11 +975,11 @@
 | | 　43.8. 計測 (L98) | 1.5KB | 計測は e2e/pano-fast.spec.ts(偽 IVION の地図棟の .nvr を kke… |
 | | 　43.9. 試験の口 (L115) | 0.3KB | 口 V(panoView())の stage に medium を足し、先に読んだ絵の画像 ID の… |
 | | 　43.10. 既知の制約 (L120) | 0.9KB | 押してから最も粗い段が届くまでの間(先に読んでいないとき)は、今までどおり前のパノラマを出したまま待… |
-| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 60.3KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
+| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 60.4KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
 | | 20. パノラマの表示と 2D フロアマップ (L3) | 0.4KB |  |
 | | 　20.1. 構成 (L7) | 2.2KB | 側 | 部品 | 役割 | |
-| | 　20.2. 画面 (L24) | 4.8KB | !パノラマの表示とフロアマップの UI イメージ |
-| | 　20.3. パノラマの表示の処理方式 (L39) | 11.8KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
+| | 　20.2. 画面 (L24) | 4.9KB | !パノラマの表示とフロアマップの UI イメージ |
+| | 　20.3. パノラマの表示の処理方式 (L39) | 11.9KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
 | | 　20.4. 写真の取り寄せ(main) (L103) | 1.5KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
 | | 　20.5. フロアマップの処理方式 (L111) | 34.3KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
 | | 　20.6. キャッシュ(PIN)へ足すもの (L257) | 1.2KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
@@ -1205,10 +1205,10 @@
 | | 　4.47. 点群の表示の設定の非機能要件 (L17) | 0.4KB | 描画: 点の色・点の透明度・エッジの強調の切り替えは点の配列を作り直さず、次の描画で効く。表示クオリ… |
 | | 　5.47. 点群の表示の設定の受入基準 (L23) | 1.0KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.47. 点群の表示の設定の制約・前提 (L33) | 0.7KB | bundle-editor の項目のうち「重なりの整理」は置かない(SiteVantage は IV… |
-| [requirements/crop-view.md](requirements/crop-view.md) | (全体) | 8.1KB | 利用者は、クロップ表示(§3.9)の間、bundle-editor の点群のクロップと同じく箱の周り… |
-| | 　3.45. クロップ中の視点と向きのボタン (L3) | 5.3KB |  |
+| [requirements/crop-view.md](requirements/crop-view.md) | (全体) | 8.3KB | 利用者は、クロップ表示(§3.9)の間、bundle-editor の点群のクロップと同じく箱の周り… |
+| | 　3.45. クロップ中の視点と向きのボタン (L3) | 5.5KB |  |
 | | 　4.45. クロップ中の視点と向きのボタンの非機能要件 (L42) | 0.3KB | 向きのボタンは押した次の描画で視点が替わること(1 フレーム以内)。 |
-| | 　5.45. クロップ中の視点と向きのボタンの受入基準 (L47) | 1.4KB | ID | 基準 | 対応する総合試験 | |
+| | 　5.45. クロップ中の視点と向きのボタンの受入基準 (L47) | 1.5KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.45. クロップ中の視点と向きのボタンの制約・前提 (L58) | 0.5KB | bundle-editor の視点の欄のうち、サイド・バードの後に出す回り込みの行は持たない(回り込… |
 | [requirements/hide-volume.md](requirements/hide-volume.md) | (全体) | 9.7KB | 利用者は、平面図で多角形か矩形を描き、底面と上面の高さを決めた立体(スペースクリア)を作り、その中の… |
 | | 　3.62. スペースクリア(立体の中の点群を描かない) (L3) | 5.8KB |  |
@@ -1286,10 +1286,10 @@
 | | 　4.43. パノラマの速い移動の非機能要件 (L17) | 0.6KB | 本物の kke で、先に読んでいない隣のパノラマの印を押してから演出が始まるまでを、今の作り(202… |
 | | 　5.43. パノラマの速い移動の受入基準 (L23) | 0.9KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.43. パノラマの速い移動の制約・前提 (L32) | 1.3KB | 本物の kke の .nvr(2026-11-05 に確かめた)は正距円筒の型(160 エントリ)で… |
-| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 33.5KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
-| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 21.6KB |  |
+| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 33.8KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
+| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 21.8KB |  |
 | | 　4.20. パノラマの表示と 2D フロアマップの非機能要件 (L196) | 1.5KB | パノラマを開く操作から粗い写真が出るまで: PIN したサイトで 1 秒以内、接続中のサイトで写真の… |
-| | 　5.20. パノラマの表示と 2D フロアマップの受入基準 (L218) | 7.4KB | ID | 受入基準 | 対応する総合試験 | |
+| | 　5.20. パノラマの表示と 2D フロアマップの受入基準 (L218) | 7.5KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.20. パノラマの表示と 2D フロアマップの制約・前提 (L254) | 2.5KB | パノラマの一覧・撮影位置と向き・.nvr の取り寄せと復号は、AI のラベル付け(§3.14)の部品… |
 | [requirements/pano-wipe.md](requirements/pano-wipe.md) | (全体) | 3.3KB | 利用者は、パノラマの表示で別のパノラマへ移るとき、画面の中央から円が広がって次のパノラマが現れる演出… |
 | | 　3.31. パノラマの切り替わりの演出 (L3) | 1.6KB |  |
@@ -1331,17 +1331,17 @@
 | | 　4.21. 右パネルの右ツールバーの非機能要件 (L66) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
 | | 　5.21. 右パネルの右ツールバーの受入基準 (L71) | 2.3KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.21. 右パネルの右ツールバーの制約・前提 (L86) | 1.1KB | 区画の中身(各節の部品)は変えない。これまで「表示」のタブで縦に並べていた節を 1 つずつ区画に分け… |
-| [requirements/s03-features.md](requirements/s03-features.md) | (全体) | 39.5KB | REQ-23 読んだデータをキャッシュから使う |
+| [requirements/s03-features.md](requirements/s03-features.md) | (全体) | 40.6KB | REQ-23 読んだデータをキャッシュから使う |
 | | 3. 機能要件(続き) (L3) | 0.0KB |  |
 | | 　3.7. キャッシュ (L5) | 4.9KB |  |
 | | 　3.8. オフライン (L53) | 2.6KB | REQ-29 オフラインでキャッシュから開く |
-| | 　3.9. クロップ表示 (L82) | 7.7KB | REQ-50 クロップを入れる・切る |
-| | 　3.10. 体積の計測 (L160) | 8.2KB | REQ-60 体積の計測を始める |
-| | 　3.11. ドールハウス表示・オービット・階の切り取り (L247) | 6.3KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない(透明にする)表示とする。壁を外から見る… |
-| | 　3.12. 計測 (L302) | 4.7KB | REQ-80 計測の種類を選んで測る |
-| | 　3.13. POI (L363) | 4.6KB | REQ-40 POI を読み込む |
-| [requirements/s05.md](requirements/s05.md) | (全体) | 33.9KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
-| | 5. 受入基準 (L3) | 33.7KB |  |
+| | 　3.9. クロップ表示 (L82) | 8.8KB | REQ-50 クロップを入れる・切る |
+| | 　3.10. 体積の計測 (L166) | 8.2KB | REQ-60 体積の計測を始める |
+| | 　3.11. ドールハウス表示・オービット・階の切り取り (L253) | 6.3KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない(透明にする)表示とする。壁を外から見る… |
+| | 　3.12. 計測 (L308) | 4.7KB | REQ-80 計測の種類を選んで測る |
+| | 　3.13. POI (L369) | 4.6KB | REQ-40 POI を読み込む |
+| [requirements/s05.md](requirements/s05.md) | (全体) | 34.1KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
+| | 5. 受入基準 (L3) | 34.0KB |  |
 | [requirements/top-bar.md](requirements/top-bar.md) | (全体) | 5.4KB | 利用者は、トップバーで IVION にログインしている自分の名前を読め、名前を押して開くユーザーメニ… |
 | | 　3.59. トップバーの利用者名とユーザーメニュー (L3) | 2.9KB |  |
 | | 　4.59. トップバーの利用者名とユーザーメニューの非機能要件 (L28) | 0.4KB | 利用者の情報の読み込みは、ログインの完了とサイトの一覧の読み込みを待たせない(名前は読めた時点で替わ… |
@@ -1516,9 +1516,9 @@
 | [test-unit/cad-convert.yml](test-unit/cad-convert.yml) | 定義 | 29 | UT-7120 〜 UT-W3029 |
 | [test-unit/center-layout.yml](test-unit/center-layout.yml) | 定義 | 50 | UT-6500 〜 UT-6549 |
 | [test-unit/cloud-settings.yml](test-unit/cloud-settings.yml) | 定義 | 19 | UT-5900 〜 UT-5918 |
-| [test-unit/crop-gizmo.yml](test-unit/crop-gizmo.yml) | 定義 | 13 | UT-7400 〜 UT-7440 |
+| [test-unit/crop-gizmo.yml](test-unit/crop-gizmo.yml) | 定義 | 18 | UT-7400 〜 UT-7422 |
 | [test-unit/crop-orient.yml](test-unit/crop-orient.yml) | 定義 | 16 | UT-5700 〜 UT-5730 |
-| [test-unit/crop-view.yml](test-unit/crop-view.yml) | 定義 | 34 | UT-830 〜 UT-883 |
+| [test-unit/crop-view.yml](test-unit/crop-view.yml) | 定義 | 35 | UT-830 〜 UT-884 |
 | [test-unit/crop.yml](test-unit/crop.yml) | 定義 | 37 | UT-800 〜 UT-8602 |
 | [test-unit/dollhouse-normals.yml](test-unit/dollhouse-normals.yml) | 定義 | 24 | UT-1061 〜 UT-W610 |
 | [test-unit/dollhouse-store.yml](test-unit/dollhouse-store.yml) | 定義 | 32 | UT-1033 〜 UT-1060 |
