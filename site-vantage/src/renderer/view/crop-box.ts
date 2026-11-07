@@ -24,8 +24,9 @@ export const CORNER_HIT_PX = 8;
 /** 面の丸の直径と当たり(px)。 */
 export const FACE_DOT_PX = 14;
 export const FACE_HIT_PX = 10;
-/** 回転の円弧の半径(px)・折れ線の数・当たり(px)。 */
-export const ARC_RADIUS_PX = 70;
+/** 回転の円弧の半径: 箱の水平の半対角 + 余白(px)、ただし下限(px)より小さくしない(2026-11-07 ユーザー指示。それまでは 70 px で一定で、小さい箱では離れて見えた)。折れ線の数・当たり(px)。 */
+export const ARC_RADIUS_MIN_PX = 40;
+export const ARC_MARGIN_PX = 10;
 export const ARC_SEGMENTS = 16;
 export const ARC_HIT_PX = 6;
 /** 軸の線の当たり(px)。 */
@@ -365,7 +366,8 @@ export function placeCropHandles(box: CropBox, v: CropViewport): PlacedCropHandl
   const eyeLength = length(eye);
   const arcDepth = depthOf(arcCenter);
   if (eyeLength > 0 && Math.abs(eye[2]) / eyeLength >= EDGE_ON_COS && arcDepth >= near) {
-    const radius = ARC_RADIUS_PX * cameraMetersPerPx(cam, arcDepth, height);
+    const mpp = cameraMetersPerPx(cam, arcDepth, height);
+    const radius = Math.max(ARC_RADIUS_MIN_PX * mpp, Math.hypot(box.size[0], box.size[1]) / 2 + ARC_MARGIN_PX * mpp);
     const u = dot(axes[0], eye) < 0 ? scale(axes[0], -1) : axes[0];
     const w = dot(axes[1], eye) < 0 ? scale(axes[1], -1) : axes[1];
     const points: Vec3[] = [];

@@ -273,7 +273,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/crop-box.test.ts
     implemented: true
     input: "中心 (0, 0, 0)・size (4, 4, 2)・yaw 0 の箱を、カメラ a. (10, 10, 5) b. (10, 10, −5) から見る"
-    expected: "1. 角は 8 頂点、面は 6 面の中心、軸の線は両端の面の中心まで。2. 円弧の高さが a・b とも箱の中心の 0。3. 円弧は 17 点で、+x と +y の間の 90° にあり、半径が円弧の中心の奥行きでの 70 px 分の長さ"
+    expected: "1. 角は 8 頂点、面は 6 面の中心、軸の線は両端の面の中心まで。2. 円弧の高さが a・b とも箱の中心の 0。3. 円弧は 17 点で、+x と +y の間の 90° にあり、半径が max(円弧の中心の奥行きでの 40 px 分, 箱の水平の半対角 + 10 px 分)の長さ(2026-11-07。それまでは 70 px で一定)"
 
   - id: UT-821
     type: blackbox
@@ -377,7 +377,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/crop-box.test.ts
     implemented: true
     input: "定数を読む"
-    expected: "辺 0.1〜100,000、行 500、角 10 px と当たり 8 px、面 14 px と当たり 10 px、円弧 70 px・16・当たり 6 px、軸の当たり 6 px、PARALLEL_COS 0.995、EDGE_ON_COS √(1 − 0.995²)、入れたときの箱の大きさ CROP_DEFAULT_SIZE (10, 10, 3)(2026-11-06 に内側の許し 0.001 m と入れ替えた)、AXIS_DECIDE_PX 3 px、AXIS_TIE_COS 0.001"
+    expected: "辺 0.1〜100,000、行 500、角 10 px と当たり 8 px、面 14 px と当たり 10 px、円弧の下限 40 px・余白 10 px・16・当たり 6 px、軸の当たり 6 px、PARALLEL_COS 0.995、EDGE_ON_COS √(1 − 0.995²)、入れたときの箱の大きさ CROP_DEFAULT_SIZE (10, 10, 3)(2026-11-06 に内側の許し 0.001 m と入れ替えた)、AXIS_DECIDE_PX 3 px、AXIS_TIE_COS 0.001"
 
   - id: UT-829
     type: blackbox
