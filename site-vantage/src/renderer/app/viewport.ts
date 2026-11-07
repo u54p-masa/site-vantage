@@ -434,7 +434,8 @@ interface MenuState {
     .pane { position: relative; display: flex; flex-direction: column; flex: none; min-width: 0; min-height: 0; overflow: hidden; background: var(--app-bg); }
     .pane.fill { flex: 1; }
     .pane > sv-floor-map, .pane > sv-pane-3d { flex: 1; min-height: 0; }
-    .pane-close { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+    /* 帯(.tools)の外にあるので、帯のボタンと同じ寸法(高さ 30 px・幅 32 px)をここで与える(2026-11-07 ユーザー指示「サイズ感そろえて」)。 */
+    .pane-close { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 30px; min-width: 32px; padding: 0 6px; }
     .pane-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
     .pane-guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 13px; color: var(--muted); text-align: center; }
     .hsplit { flex: none; height: 5px; cursor: row-resize; touch-action: none; background: var(--border); }
