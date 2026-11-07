@@ -143,7 +143,7 @@ cases:
     spec_file: site-vantage/test/scripts/package/launcher.test.ts
     implemented: true
     input: "コミットした splash.bmp のヘッダと画素、make_splash.py の原文、launcher.nsi の .onGUIInit"
-    expected: "ヘッダが BM・幅 420・高さ 200・24 ビット・圧縮 0。四隅の画素がダークテーマの窓の地 #0d1117 で、ロゴの赤(#d7261e に近い画素)が 1,000 個以上・板の白(#ffffff に近い画素)が 5,000 個以上ある。make_splash.py が app-logo.ts と Anton-Regular.woff2 と #0d1117 を名指しする。.onGUIInit が splash.bmp を BgImage::SetBg で出し、makensis の引数に -DSPLASH_IMAGE がある"
+    expected: "ヘッダが BM・幅 420・高さ 200・24 ビット・圧縮 0。四隅の画素が透過の色キーの黒 #000000(2026-11-07。それまではダークテーマの窓の地 #0d1117)で、ロゴの赤(#d7261e に近い画素)が 1,000 個以上・板の白(#ffffff に近い画素)が 5,000 個以上ある。make_splash.py が app-logo.ts と Anton-Regular.woff2 と #000000 を名指しする。.onGUIInit が splash.bmp を BgImage::SetBg で出し、FindWindow \"NSISBGImage\" → WS_EX_LAYERED(IntOp | 0x80000)→ SetLayeredWindowAttributes(色キー黒・LWA_COLORKEY)の順で透過を当て、makensis の引数に -DSPLASH_IMAGE がある"
 
   - id: UT-W90
     type: whitebox

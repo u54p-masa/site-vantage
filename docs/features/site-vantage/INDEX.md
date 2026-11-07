@@ -516,14 +516,14 @@
 | | 　11.14. 対応関係 (L227) | 1.1KB | 機能設計 | 実装対象 | 本章 | |
 | | 　11.15. 既知の制約 (L242) | 0.4KB | 見積もりは外接箱の矩形で柱の中の割合を取るので、データセットが回っていると多めに出る。見積もりで止ま… |
 | | 　11.16. 単体試験の分け方 (L247) | 1.3KB | 単体試験は次の単位で分け、DOM・WebGL・worker の起動を要さずに入力 → 出力で確かめら… |
-| [detailed-design.md](detailed-design.md) | (全体) | 43.2KB | feature: site-vantage |
+| [detailed-design.md](detailed-design.md) | (全体) | 43.5KB | feature: site-vantage |
 | | 1. ファイル構成設計 (L63) | 0.0KB |  |
 | | 　1.1. 全体 (L65) | 1.4KB | site-vantage/ は単独の npm パッケージで、bundle-editor のワークスペ… |
 | | 　1.2. メインプロセス `src/main/` (L84) | 2.5KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　1.3. プリロードと共有 `src/preload/`・`src/shared/` (L108) | 0.6KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　1.4. レンダラ `src/renderer/` (L119) | 4.0KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　1.5. 描画 `src/renderer/view/` (L141) | 2.8KB | ファイル | 移植元(BE src/renderer/view/) | 変更点 | |
-| | 　1.6. ビルド・配布・試験 (L161) | 2.4KB | ファイル | 移植元 | 変更点 | |
+| | 　1.6. ビルド・配布・試験 (L161) | 2.7KB | ファイル | 移植元 | 変更点 | |
 | | 　1.7. 既存コードとの結合点 (L172) | 0.1KB | 実行時の結合は無い。ng-apps/projects/lib/styles/ はビルド時に Sass… |
 | | 2. データ詳細設計 (L176) | 0.0KB |  |
 | | 　2.1. `settings.json` (L178) | 2.2KB | 置き場は app.getPath('userData')。メインだけが読み書きする。 |
@@ -1056,13 +1056,13 @@
 | | 　10.10. エラー (L224) | 1.6KB | 失敗は体積の計測の節に出し、上端の帯は使わない。文言にトークン・URL を含めない。 |
 | | 　10.11. 対応関係 (L241) | 0.7KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　10.12. 既知の制約 (L258) | 0.9KB | 上面の高さ: 上位 5% の値を使うので、格子の中で高さが変わる斜面と縁では高めに数える(要件 §4… |
-| [functional-design.md](functional-design.md) | (全体) | 49.7KB | feature: site-vantage |
+| [functional-design.md](functional-design.md) | (全体) | 49.9KB | feature: site-vantage |
 | | 1. アーキテクチャ設計 (L60) | 0.0KB |  |
 | | 　1.1. プロセス構成と責務 (L62) | 1.3KB | SiteVantage はリポジトリ直下の site-vantage/ に置く独立した Electr… |
 | | 　1.2. 全体アーキとの関係 (L77) | 1.2KB | ng-apps のワークスペースにも bundle-editor のパッケージにも入れず、依存は s… |
 | | 　1.3. IPC の口 (L84) | 4.1KB | レンダラから呼べる操作はこの表と §8.2 の表と計測の口(§12.10)と 3D モデルの口(§1… |
 | | 　1.4. Electron の守り (L125) | 2.4KB | ウィンドウ: sandbox・contextIsolation を有効にし、nodeIntegrat… |
-| | 　1.5. パッケージ (L136) | 0.7KB | Windows x64 向けに、bundle-editor の package:win と同じ形の手… |
+| | 　1.5. パッケージ (L136) | 0.9KB | Windows x64 向けに、bundle-editor の package:win と同じ形の手… |
 | | 2. フロントエンド・UI 機能設計 (L142) | 0.0KB |  |
 | | 　2.1. UI イメージ (L144) | 0.9KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
 | | 　2.2. 画面の構成 (L172) | 0.5KB | 画面は 1 つで、ルーターを使わない。上からトップバー、その下に左ツールバー(§23)・左パネル・中… |

@@ -88,15 +88,16 @@ describe('UT-340 展開の間の画像 splash.bmp は app-logo のロゴから�
   it('ヘッダが BM・420 × 200・24 ビット・圧縮 0 で、.onGUIInit が BgImage で出し、makensis に -DSPLASH_IMAGE を渡す', () => {
     // .onGUIInit は silent では呼ばれず、展開が要らないときは .onInit が silent にする。
     expectOrder(fn('.onInit'), ['Call IsReady', '${If} $0 == 1\n    SetSilent silent\n']);
-    expectOrder(fn('.onGUIInit'), ['File /oname=$PLUGINSDIR\\splash.bmp "${SPLASH_IMAGE}"', 'BgImage::SetBg', 'BgImage::Redraw', 'StrCpy $SplashShown 1']);
+    // 背景の窓に黒の色キーの透過を当ててロゴの形だけを出す(2026-11-07)。
+    expectOrder(fn('.onGUIInit'), ['File /oname=$PLUGINSDIR\\splash.bmp "${SPLASH_IMAGE}"', 'BgImage::SetBg', 'BgImage::Redraw', 'FindWindow $0 "NSISBGImage"', 'IntOp $1 $1 | 0x80000', 'user32::SetLayeredWindowAttributes(i r0, i 0, i 0, i 1)', 'StrCpy $SplashShown 1']);
     expect(nsi.match(/BgImage::SetBg/g)?.length).toBe(1);
     expect(makensisArgs(input)).toContain('-DSPLASH_IMAGE=/a/splash.bmp');
     expect(bmp.subarray(0, 2).toString('latin1')).toBe('BM');
     expect([bmp.readInt32LE(18), bmp.readInt32LE(22), bmp.readUInt16LE(28), bmp.readUInt32LE(30)]).toEqual([420, 200, 24, 0]);
   });
 
-  it('四隅が窓の地 #0d1117 で、ロゴの赤 #d7261e と板の白の画素を持ち、make_splash.py が app-logo.ts とフォントと地の色を名指しする', () => {
-    const bg: [number, number, number] = [0x0d, 0x11, 0x17];
+  it('四隅が透過の色キーの黒 #000000 で、ロゴの赤 #d7261e と板の白の画素を持ち、make_splash.py が app-logo.ts とフォントと地の色を名指しする', () => {
+    const bg: [number, number, number] = [0, 0, 0];
     for (const [x, y] of [[0, 0], [419, 0], [0, 199], [419, 199]] as const) expect(pixel(x, y), `${x},${y}`).toEqual(bg);
     let red = 0;
     let white = 0;
@@ -111,7 +112,7 @@ describe('UT-340 展開の間の画像 splash.bmp は app-logo のロゴから�
     const script = readFileSync(join(process.cwd(), 'scripts/package/make_splash.py'), 'utf8');
     expect(script).toContain("'app-logo.ts'");
     expect(script).toContain("'Anton-Regular.woff2'");
-    expect(script).toContain("'#0d1117'");
+    expect(script).toContain("'#000000'");
     expect(script).toContain('W, H = 420, 200');
   });
 });

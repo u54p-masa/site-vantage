@@ -21,7 +21,7 @@ OUT = HERE / 'splash.bmp'
 LOGO = ROOT / 'src' / 'renderer' / 'app' / 'app-logo.ts'
 FONT = ROOT / 'src' / 'renderer' / 'assets' / 'fonts' / 'Anton-Regular.woff2'
 W, H = 420, 200
-BACKGROUND = '#0d1117'  # アプリのダークテーマの窓の地(src/main/window.ts の APP_BG.dark)
+BACKGROUND = '#000000'  # 黒。launcher.nsi が BgImage の窓に黒の色キーの透過を当て、ロゴの形だけを画面に出す(2026-11-07 ユーザー指示。それまではダークテーマの窓の地 #0d1117)
 LOGO_WIDTH = '80%'
 CHROME_CANDIDATES = ('google-chrome', 'chromium', 'chromium-browser', 'chrome')
 

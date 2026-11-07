@@ -60,6 +60,16 @@ Function .onGUIInit
   File /oname=$PLUGINSDIR\splash.bmp "${SPLASH_IMAGE}"
   BgImage::SetBg $PLUGINSDIR\splash.bmp
   BgImage::Redraw
+  ; 背景の窓(クラス NSISBGImage。全画面で地は黒、画像の地も黒)に黒の色キーの透過を当て、ロゴの形だけを画面に出す(2026-11-07 ユーザー指示。詳細設計 §1.6)。
+  ; 透過した所はクリックも通す。窓が見つからなければ従来どおり黒の地のまま出す。
+  FindWindow $0 "NSISBGImage"
+  ${If} $0 != 0
+    System::Call 'user32::GetWindowLongW(i r0, i -20)i.r1'
+    IntOp $1 $1 | 0x80000
+    System::Call 'user32::SetWindowLongW(i r0, i -20, i r1)'
+    System::Call 'user32::SetLayeredWindowAttributes(i r0, i 0, i 0, i 1)'
+    BgImage::Redraw
+  ${EndIf}
   StrCpy $SplashShown 1
 FunctionEnd
 
