@@ -495,7 +495,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "view-toolbar.ts に view-kind-cloud・view-kind-pano・pano-markers-toggle・pano-markers-occlusion・view-display-menu・sv-view-ops-menu(prefix と s().viewLock)・view-orbit・view-projection・view-crop-(own・linked)・orientOps・lockOps・view-fit・表示設定のポップオーバーへの dollhouseRow があり、帯のドールハウス・向き・固定のボタン(modes orient・modes view-lock)が無い。pane-3d.ts が sv-view-toolbar と pane-…- の前置きを持つ。プライマリの帯の並びが view-kind-cloud → view-kind-pano → view-cloud-tools → pano-markers-toggle → pano-markers-occlusion → view-display-menu → sv-view-ops-menu → view-fit で、副ペインの帯も同じ。プライマリの帯にドールハウス・向き・固定のボタンが無い"
+    expected: "view-toolbar.ts に view-kind-cloud・view-kind-pano・view-kind-cloud-settings・view-kind-pano-settings・表示設定と画質調整のポップオーバー(prefix)・pano-markers-toggle・pano-markers-occlusion・sv-view-ops-menu(prefix と s().viewLock)・view-orbit・view-projection・view-crop-(own・linked)・orientOps・lockOps・view-fit・表示設定のポップオーバーへの dollhouseRow があり、帯のドールハウス・向き・固定のボタン(modes orient・modes view-lock)が無い。pane-3d.ts が sv-view-toolbar と pane-…- の前置きを持つ。プライマリの帯の並びが view-kind-cloud → view-kind-cloud-settings → view-kind-pano → view-kind-pano-settings → view-cloud-tools → pano-markers-toggle → pano-markers-occlusion → sv-view-ops-menu → view-fit で、副ペインの帯も同じ。どちらの帯にも view-display-menu が無い。プライマリの帯にドールハウス・向き・固定のボタンが無い"
 
   - id: UT-6538
     type: blackbox

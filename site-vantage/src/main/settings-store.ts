@@ -37,6 +37,7 @@ import { applyHideVolumePatch, readHideVolumeRows } from '../shared/hide-volume.
 import { DEFAULT_CENTER_LAYOUT, readCenterLayout } from '../shared/center-layout.ts';
 import { applyDollhousePatch, readDollhouseRows } from '../shared/dollhouse.ts';
 import { applyPoiFilterPatch, readPoiFilterRows } from '../shared/poi-filter.ts';
+import { applyPanoAdjustPatch, readPanoAdjust } from '../shared/pano-adjust.ts';
 import { filterSiteRows } from '../shared/site-rows.ts';
 import { isCacheLimit } from '../shared/cache-api.ts';
 import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, isMeasureDigit } from '../shared/measure.ts';
@@ -178,6 +179,8 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     // 簡易物理(詳細設計 §65.12.4)。前の版のファイルは持たないので既定になる。
     modelPhysics: readModelPhysics(o['modelPhysics']),
     physicsVoxels: readPhysicsVoxelRows(o['physicsVoxels'], instanceIds),
+    // パノラマの画質調整(詳細設計 §68.3)。前の版のファイルは持たないので既定(切り・無調整)になる。
+    panoAdjust: readPanoAdjust(o['panoAdjust']),
   };
 }
 
@@ -328,6 +331,7 @@ export class SettingsStore {
       center: patch.center ?? cur.center,
       modelPhysics: applyModelPhysicsPatch(cur.modelPhysics, patch.modelPhysics),
       physicsVoxels: patch.physicsVoxel === undefined ? cur.physicsVoxels : applyPhysicsVoxelPatch(cur.physicsVoxels, patch.physicsVoxel),
+      panoAdjust: applyPanoAdjustPatch(cur.panoAdjust, patch.panoAdjust),
     };
     const saved = this.#save();
     return { settings: this.#settings, saved };

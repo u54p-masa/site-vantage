@@ -39,6 +39,7 @@ import { NodeDecoderService, decoderPoolSize } from './services/node-decoder.ser
 import { APP_TARGET_PREFIX, NoticeService } from './services/notice.service.ts';
 import { PoiService } from './services/poi.service.ts';
 import { PoiFilterService } from './services/poi-filter.service.ts';
+import { PanoAdjustService } from './services/pano-adjust.service.ts';
 import { PanoViewService } from './services/pano-view.service.ts';
 import type { ViewPanoImage } from '../shared/viewer-api.ts';
 import { tilePlace } from './view/pano-prefetch.ts';
@@ -165,6 +166,8 @@ export const appConfig: ApplicationConfig = {
         return tools;
       },
     },
+    // パノラマの画質調整(詳細設計 §68.8)。値は設定に覚え、写真の球はプライマリ(Viewport)と副ペイン(Pane3d)が state を読んで当てる。
+    { provide: PanoAdjustService, useFactory: () => new PanoAdjustService({ settings: inject(SettingsService) }) },
     // POI の表示の木(詳細設計 §33.4)。サイトの組に追従して覚えた入切を当て、印の判定を PoiService へ渡す。
     {
       provide: PoiFilterService,

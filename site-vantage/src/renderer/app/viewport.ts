@@ -5,7 +5,9 @@
 import { monoPointColor, pointOpacity } from '../../shared/cloud-display.ts';
 import { type PaneDisplayPatch, paneDisplayOf } from '../../shared/pane-display.ts';
 import { DisplayPopover } from './display-popover.ts';
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild, viewChildren, type OnDestroy, type Signal } from '@angular/core';
+import { PanoAdjustPopover } from './pano-adjust-popover.ts';
+import { PanoAdjustService } from '../services/pano-adjust.service.ts';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild, viewChildren, type OnDestroy, type Signal } from '@angular/core';
 import type { Object3D } from 'three';
 import { type CadConvertRecord, cadUsable } from '../../shared/cad-api.ts';
 import { CadStatusService } from '../services/cad-status.service.ts';
@@ -253,7 +255,7 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, CadConvertBadge, MeshCompare, BimLegend, FloorMap, ViewOpsMenu, AppLogo, PaneMenu, Pane3d, DisplayPopover, NgTemplateOutlet],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, CadConvertBadge, MeshCompare, BimLegend, FloorMap, ViewOpsMenu, AppLogo, PaneMenu, Pane3d, DisplayPopover, PanoAdjustPopover, NgTemplateOutlet],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <!-- 中央パネルの分割レイアウト(詳細設計 §58.5)。プライマリビュー(上の段の左)は @if で包まず、WebGL の canvas を作り直さない。 -->
@@ -283,10 +285,24 @@ interface MenuState {
         <div class="tools">
           <!-- 点群 / パノラマの切り替えとロケーションマーカーは上部の左端、残りは右寄せ(機能設計 §20.2。2026-11-06)。 -->
           <div class="lead">
-            <!-- 点群 / パノラマの切り替え(アイコン)と、その右にロケーションマーカー・表示設定の「⋯」を 1 つの組にして置く(機能設計 §20.2・§47.2。2026-11-07 ユーザー指示。オービット・平行投影・クロップは右寄せの「視点の操作」§58.15 へ、ドールハウスは表示設定のパネルへ移した)。パノラマの表示の間は組にマーカーだけを出す。 -->
-            <div class="modes" role="group" [attr.aria-label]="i18n.t('panoView.kindLabel')">
+            <!-- 点群 / パノラマの切り替え(アイコン)と、それぞれの右隣の設定の副ボタン(▾)。点群の ▾ は表示設定のパネル(§47.2)、パノラマの ▾ は画質調整のパネル(§68.2)を開く(2026-11-07 ユーザー指示。帯の「⋯」は点群の ▾ に置き換えた)。その右にロケーションマーカーの組(機能設計 §20.2。オービット・平行投影・クロップは右寄せの「視点の操作」§58.15 へ、ドールハウスは表示設定のパネルへ移した)。 -->
+            <div class="modes kind" role="group" [attr.aria-label]="i18n.t('panoView.kindLabel')">
+              <div class="split">
               <button type="button" class="btn icon-toggle" data-testid="view-kind-cloud" [class.on]="panoView.kind() === 'cloud'" [attr.aria-pressed]="panoView.kind() === 'cloud'" [title]="i18n.t('panoView.cloud')" [attr.aria-label]="i18n.t('panoView.cloud')" (click)="panoView.toggle('cloud')"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 4.5h.01M8.5 3h.01M12.5 5.5h.01M5.5 8.5h.01M10 8h.01M13 11.5h.01M4 12.5h.01M8 13h.01" stroke-width="2.2" /></svg></button>
+                <!-- 表示設定(ペインごと。機能設計 §47.2)。押すと組の下にフローティングのパネルを開く。点群の表示の間だけ押せる。 -->
+                <button type="button" class="btn caret" data-testid="view-kind-cloud-settings" data-display-toggle aria-haspopup="dialog" [class.open]="displayOpen() && panoView.kind() === 'cloud'" [attr.aria-expanded]="displayOpen() && panoView.kind() === 'cloud'" [disabled]="panoView.kind() !== 'cloud'" [title]="i18n.t('view.displayMenu')" [attr.aria-label]="i18n.t('view.displayMenu')" (click)="displayOpen.set(!displayOpen())"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5 2.5-2.5" /></svg></button>
+                @if (displayOpen() && panoView.kind() === 'cloud') {
+                  <sv-display-popover [display]="primaryDisplay()" [dollhouse]="dollhouseRow()" (displayChange)="patchDisplay($event)" (dollhouseChange)="dollhouse.setMode($event ? 'dollhouse' : 'normal')" (closed)="displayOpen.set(false)" />
+                }
+              </div>
+              <div class="split">
               <button type="button" class="btn icon-toggle" data-testid="view-kind-pano" [class.on]="panoView.kind() === 'pano'" [attr.aria-pressed]="panoView.kind() === 'pano'" [disabled]="panoView.kind() !== 'pano' && !panoView.canEnter()" [title]="panoTitle()" [attr.aria-label]="i18n.t('panoView.pano')" (click)="panoView.toggle('pano')"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.8c4.3 1.7 8.5 1.7 12.8 0v8.4c-4.3-1.7-8.5-1.7-12.8 0z" /><path d="M4 10.2l2.4-2.6 1.7 1.6 1.5-1.2 2.4 2.1" /></svg></button>
+                <!-- パノラマの画質調整(機能設計 §68.2)。パノラマの表示に入っていなくても開ける。主ボタンが押せない(表示するパノラマが無い)ときは押せない。 -->
+                <button type="button" class="btn caret" data-testid="view-kind-pano-settings" data-pano-adjust-toggle aria-haspopup="dialog" [class.open]="panoAdjustOpen() && !panoKindDisabled()" [attr.aria-expanded]="panoAdjustOpen() && !panoKindDisabled()" [disabled]="panoKindDisabled()" [title]="i18n.t('panoAdjust.panelTitle')" [attr.aria-label]="i18n.t('panoAdjust.panelTitle')" (click)="panoAdjustOpen.set(!panoAdjustOpen())"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5 2.5-2.5" /></svg></button>
+                @if (panoAdjustOpen() && !panoKindDisabled()) {
+                  <sv-pano-adjust-popover (closed)="panoAdjustOpen.set(false)" />
+                }
+              </div>
             </div>
             <div class="modes cloud-tools" data-testid="view-cloud-tools" role="group" [attr.aria-label]="i18n.t('view.cloudToolsLabel')">
             @if (panoView.panos().length > 0) {
@@ -310,15 +326,6 @@ interface MenuState {
                 </svg>
               </button>
             }
-              @if (panoView.kind() === 'cloud') {
-                <!-- 表示設定(ペインごと。機能設計 §47.2)。押すと組の下にフローティングのパネルを開く。ドールハウスの入切はこのパネルのエッジの強調の上の行(2026-11-07 ユーザー指示で帯のボタンから移した)。 -->
-                <button type="button" class="btn icon-btn" data-testid="view-display-menu" data-display-toggle [class.on]="displayOpen()" [attr.aria-expanded]="displayOpen()" [title]="i18n.t('view.displayMenu')" [attr.aria-label]="i18n.t('view.displayMenu')" (click)="displayOpen.set(!displayOpen())">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" stroke-width="2.2" /></svg>
-                </button>
-              }
-              @if (displayOpen() && panoView.kind() === 'cloud') {
-                <sv-display-popover [display]="primaryDisplay()" [dollhouse]="dollhouseRow()" (displayChange)="patchDisplay($event)" (dollhouseChange)="dollhouse.setMode($event ? 'dollhouse' : 'normal')" (closed)="displayOpen.set(false)" />
-              }
             </div>
           </div>
           <!-- 視点の操作(機能設計 §58.15。2026-11-07 ユーザー指示): オービット・平行投影・クロップ、向き(§45.3)、ビューの固定(§60.3)を 1 つのアイコンボタンのパネルにまとめる。ボタンの絵柄は固定の間はその固定のアイコン。点群の表示の間だけ出す。 -->
@@ -453,11 +460,19 @@ interface MenuState {
     .modes .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .modes .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .modes .btn.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
+    /* 点群 / パノラマの主ボタンと設定の副ボタン(▾)の組(機能設計 §68.2)。主ボタンと隙間なく 1 つの塊にし、組と組の間を 4px あける。 */
+    .kind { gap: 4px; }
+    .split { position: relative; display: flex; }
+    .split .caret { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .cloud-tools .btn:not(:first-child) { margin-left: -1px; }
     .cloud-tools .btn:not(:first-child):not(:last-child) { border-radius: 0; }
     .icon-toggle, .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
     /* 帯のボタンはペインのメニュー(.menu-btn)と同じ 32 × 30 px。文字のボタンが無くなって組の高さが絵柄の 18 px に縮まないよう固定する(2026-11-07)。 */
     .tools .btn { box-sizing: border-box; height: 30px; min-width: 32px; }
+    /* 副ボタンは主ボタンの半分ほどの幅・同じ高さ。開いている間だけ押した見た目にする(主ボタンの .on とは別)。 */
+    .tools .caret { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; width: 16px; padding: 0; }
+    .caret svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+    .caret.open { color: var(--accent); background: var(--active-bg); border-color: var(--accent); }
     .icon-toggle svg, .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
     .icon-toggle:not(.on) { opacity: 0.75; }
     .icon-toggle.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
@@ -492,8 +507,12 @@ export class Viewport implements OnDestroy {
   protected readonly i18n = inject(I18nService);
   protected readonly site = inject(SiteService);
   readonly #settings = inject(SettingsService);
-  /** 帯の「⋯」の表示設定のパネルの開閉(機能設計 §47.2)。 */
+  /** 帯の点群の副ボタン(▾)の表示設定のパネルの開閉(機能設計 §47.2・§68.2)。 */
   protected readonly displayOpen = signal(false);
+  /** 帯のパノラマの副ボタン(▾)の画質調整のパネルの開閉(機能設計 §68.2)。 */
+  protected readonly panoAdjustOpen = signal(false);
+  /** パノラマの画質調整の状態(アプリ全体で 1 組。詳細設計 §68.8)。 */
+  readonly #panoAdjust = inject(PanoAdjustService);
   /** プライマリビューの表示設定 = AppSettings の同じ名前の項目。 */
   protected readonly primaryDisplay = computed(() => paneDisplayOf(this.#settings.settings()));
   readonly #theme = inject(ThemeService);
@@ -555,6 +574,8 @@ export class Viewport implements OnDestroy {
   protected readonly tiled = inject(MeshTiledService);
   /** パノラマの表示とフロアマップ(詳細設計 §21.4.8)。 */
   protected readonly panoView = inject(PanoViewService);
+  /** パノラマの主ボタンが押せないか(副ボタン ▾ も同じ条件で押せない。機能設計 §68.2)。 */
+  protected readonly panoKindDisabled = computed(() => this.panoView.kind() !== 'pano' && !this.panoView.canEnter());
   readonly #floorMap = inject(FloorMapService);
   #panoController: PanoViewController | null = null;
   /** 中央パネルの大きさ(ペインの大きさを決める。詳細設計 §58.5)。 */
@@ -740,6 +761,14 @@ export class Viewport implements OnDestroy {
       this.#off.push(() => ro.disconnect());
     });
     afterNextRender(() => this.#start());
+    // パノラマの画質調整の状態を写真の球へ写す。PanoViewController は controller を置く前に作るので、controller の変化で作り直しにも当てる(詳細設計 §68.7)。
+    effect(() => {
+      const state = this.#panoAdjust.state();
+      this.controller();
+      untracked(() => this.#panoController?.setPanoAdjust(state));
+    });
+    // プリセットの解析はプライマリの今の写真で行う(パノラマの表示でなければ null で「解析できませんでした」。詳細設計 §68.8)。
+    inject(DestroyRef).onDestroy(this.#panoAdjust.setAnalyzer(() => this.#panoController?.setPanoAdjust(this.#panoAdjust.state()) ?? null));
     // プライマリビューがクロップしていない間、立面のペインの own の箱を線だけで描く(詳細設計 §58.15)。
     effect(() => {
       const c = this.controller();
@@ -1438,7 +1467,14 @@ export class Viewport implements OnDestroy {
           const id = controller.poiIdAt(x, y);
           if (id !== null) this.poi.jump(id);
         },
+        // パノラマの表示の右クリックのメニュー(機能設計 §20.3.9)。当たりは奥行きの画像の面。3D モデルを置けるときだけ開き、「パノラマで見る」は出さない。
+        menu: (x, y, hit) => {
+          const place = this.canPlace();
+          if (place) this.menu.set({ x, y, hit, pano: false, place });
+        },
+        closeMenu: () => this.closeMenu(),
       },
+      menuOpen: () => this.menu() !== null,
       // 計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選びの間は、点群の表示の印を受けない(機能設計 §20.3.7)。
       blocked: () => this.panoView.blocked() || this.measure.tool() !== null || (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable),
       // パノラマの奥行きが届いたら POI(visibility_check)の隠れを並べ直す(詳細設計 §21.4.16)。
@@ -1674,13 +1710,13 @@ export class Viewport implements OnDestroy {
     }
   }
 
-  /** 配置のクリックの当たりを落とす手がかりにする。点群の当たりの法線は再配置の選択面に合わせると同じ fitPlaneAt で求める(詳細設計 §65.8)。 */
+  /** 配置のクリックの当たりを落とす手がかりにする。点群の当たりの法線は再配置の選択面に合わせると同じ fitPlaneAt で求め、メッシュとパノラマの面の当たりは持っている法線を使う(詳細設計 §65.8)。 */
   #dropHint(x: number, y: number, hit: PickHit): DropHint | undefined {
     const controller = this.controller();
     const query = controller?.pickQuery(x, y) ?? null;
     if (controller === null || query === null) return undefined;
-    const normal = hit.source === 'mesh' ? (hit.normal ?? null) : fitPlaneAt(controller.view.drawnNodes(), query, hit.point).normal;
-    return { point: hit.point, source: hit.source, normal, view: query.ray.direction };
+    const normal = hit.source === 'cloud' ? fitPlaneAt(controller.view.drawnNodes(), query, hit.point).normal : (hit.normal ?? null);
+    return { point: hit.point, source: hit.source === 'mesh' ? 'mesh' : 'cloud', normal, view: query.ray.direction };
   }
 
   #openFilePicker(position: Point3, hint?: DropHint): void {

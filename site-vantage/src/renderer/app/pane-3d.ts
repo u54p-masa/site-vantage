@@ -15,6 +15,7 @@ import type { Pane3dProbe } from '../../shared/test-probe.ts';
 import { CropService } from '../services/crop.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { PanoViewService } from '../services/pano-view.service.ts';
+import { PanoAdjustService } from '../services/pano-adjust.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import type { Vec3 } from '../view/cloud-camera.ts';
 import { cropBoxAt, cropOriented, CROP_EDGE_COLOR } from '../view/crop-box.ts';
@@ -74,6 +75,8 @@ export class Pane3d implements OnDestroy {
   readonly #crop = inject(CropService);
   readonly #settings = inject(SettingsService);
   readonly #pano = inject(PanoViewService);
+  /** パノラマの画質調整(プライマリと同じ 1 組の値をこのペインの写真の球にも当てる。詳細設計 §68.7)。 */
+  readonly #panoAdjust = inject(PanoAdjustService);
   readonly #injector = inject(Injector);
   readonly slot = input.required<PaneSlot>();
   readonly setting = input.required<PaneSetting>();
@@ -157,6 +160,14 @@ export class Pane3d implements OnDestroy {
         this.#refresh(true);
       });
     });
+    // 画質調整の状態をこのペインの写真の球へ写す(写真ごとの量は球が自分の写真の統計で決める)。
+    effect(() => {
+      const state = this.#panoAdjust.state();
+      untracked(() => {
+        this.#sphere?.setAdjust(state);
+        this.#refresh(false);
+      });
+    });
     // ロケーションマーカーの一覧が変われば描き直す。
     effect(() => {
       this.#pano.panos();
@@ -191,6 +202,7 @@ export class Pane3d implements OnDestroy {
     });
     this.#view = view;
     this.#sphere = new PanoSphere(engine.scene);
+    this.#sphere.setAdjust(this.#panoAdjust.state());
     this.#frustum = new SightFrustumLayer(engine.scene);
     const canvas = this.canvas().nativeElement;
     // own の箱の取っ手・パノラマの見回し・印のクリックは、ナビゲータより先に捕まえる(捕捉の段)。

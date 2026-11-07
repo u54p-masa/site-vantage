@@ -1,20 +1,24 @@
 // 3D 表示の中のパノラマの表示(詳細設計 §21.4.3、機能設計 §20.3)。写真の球・パノラマの位置の印・見回しの入力を持ち、
 // SiteViewController に点群を隠させ、視点(CloudNavigator の一人称の視点)を撮影位置へ置く。
 // 入力は window の捕捉の段で受け、canvas の上のものだけを見る。パノラマの表示の間は 3D 表示のポインタ・ホイール・キーを止め
-// (選択・編集・メニュー・計測の点の追加を起こさない)、点群の表示の間は印の上の押下・クリック・ダブルクリックとホバーだけを見る
+// (選択・編集・計測の点の追加を起こさない。右クリックのメニューだけは奥行きの画像の面を当たりにして開く。機能設計 §20.3.9)、点群の表示の間は印の上の押下・クリック・ダブルクリックとホバーだけを見る
 // (印のクリックは点群の表示のまま撮影位置へ動く。機能設計 §20.3.7)。印は mmview2 の高さ別表示のグループとサブマーカー(pano-discs.ts)で、
 // 点群と別の重ねの canvas(mark-overlay.ts)に描き、ホバーでは印だけを描き直す(機能設計 §20.5.9・§20.5.10)。パノラマの表示でも同じ印を出す。
-// DOM と WebGL の配線なので単体試験のカバレッジに数えない(式は pano-look.ts、グループと当たりは pano-groups.ts)。
+// パノラマの表示ではカーソルの位置の面に法線の向きの円盤(pano-cursor.ts。面は pano-surface.ts)を出す(機能設計 §20.3.8)。
+// DOM と WebGL の配線なので単体試験のカバレッジに数えない(式は pano-look.ts、グループと当たりは pano-groups.ts、面は pano-surface.ts)。
 // パノラマ → パノラマの移動は、画面の中央から円が広がって次のパノラマが現れる(所要 wipeMs。詳細設計 §31.3.3、機能設計 §31.2。式は pano-wipe.ts)。
 import type { Vec3Tuple } from '../../shared/ai-api.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
-import type { CloudCamera, Vec3 } from './cloud-camera.ts';
+import { type CloudCamera, type Vec3, screenRayDir } from './cloud-camera.ts';
 import { CLICK_MOVE_PX } from './constants.ts';
 import type { ScreenDisc } from './height-band.ts';
 import type { OrthographicCamera, PerspectiveCamera, Scene } from 'three';
 import type { ViewPanoDepth } from '../../shared/viewer-api.ts';
 import { MarkOverlay } from './mark-overlay.ts';
 import { PanoDepthSphere } from './pano-depth-sphere.ts';
+import { PanoCursor } from './pano-cursor.ts';
+import { type PanoSurface, panoSurfaceAlong } from './pano-surface.ts';
+import type { PickHit } from './pick.ts';
 import { hiddenByDepth } from './mark-occlusion.ts';
 import { PanoDiscs } from './pano-discs.ts';
 import type { FloorRegion, FloorView } from '../../shared/bridge-api.ts';
@@ -44,7 +48,13 @@ export interface PanoViewDeps {
     poiDouble?(x: number, y: number): void;
     /** パノラマの表示の間の、印の外の POI のホバー・クリック(詳細設計 §21.4.16。隠れた POI は SiteViewController の当たりで外す)。 */
     poiPointer?(note: { readonly kind: 'hover' | 'click'; readonly x: number; readonly y: number } | { readonly kind: 'leave' }): void;
+    /** パノラマの表示で右ボタンを 3 px 以内で離した(メニューを開く。hit は奥行きの画像の面。無ければ null。詳細設計 §21.4.18)。 */
+    menu?(x: number, y: number, hit: PickHit | null): void;
+    /** パノラマの表示でメニューを閉じる操作(押下・Escape・ホイール)があった。 */
+    closeMenu?(): void;
   };
+  /** メニューが開いているか(開いている間の押下・Escape はメニューを閉じるだけにする)。 */
+  readonly menuOpen?: () => boolean;
   /** パノラマの奥行きが届いた・今のパノラマが替わった(POI の隠れを並べ直す。詳細設計 §21.4.16)。 */
   readonly poisChanged?: () => void;
   /** 点群の表示の印を受けない間(計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選び)。 */
@@ -70,6 +80,8 @@ export class PanoViewController {
   readonly #markers: PanoDiscs;
   /** パノラマの表示で遮蔽 ON の間、印の重ねに深度だけを描く奥行きの球(機能設計 §20.5.12)。 */
   readonly #depthSphere: PanoDepthSphere;
+  /** カーソルの位置の面に置く円盤(機能設計 §20.3.8)。 */
+  readonly #cursor: PanoCursor;
   #current: ViewPano | null = null;
   #look: PanoLook | null = null;
   /** 表示するパノラマのグループ(点群の表示は全部、パノラマの表示は今のパノラマから 100 m 以内)。 */
@@ -107,10 +119,12 @@ export class PanoViewController {
     this.#overlay = new MarkOverlay(deps.overlay, deps.engine);
     this.#depthSphere = new PanoDepthSphere(this.#overlay.scene);
     this.#markers = new PanoDiscs(this.#overlay.scene);
+    this.#cursor = new PanoCursor(this.#overlay.scene);
     this.#off.push(
       this.#overlay.beforeRender(() => {
         this.#select();
         this.#markers.update(deps.engine.activeCamera, deps.engine.height);
+        this.#cursor.update(deps.engine.activeCamera, deps.engine.height);
         this.#placeDepthSphere();
       }),
       deps.engine.beforeEachRender(() => {
@@ -254,8 +268,20 @@ export class PanoViewController {
     this.#deps.engine.requestRender();
   }
 
+  /**
+   * 画質調整の状態を写真の球へ写して描き直し、今の写真の統計を返す(パノラマの表示でない・測れなければ null。プリセットの解析が使う。
+   * 詳細設計 §68.7)。
+   */
+  // 型は import() で書く(このメソッドの追加だけで済ませ、他の作業と重なる import の行を動かさないため)。
+  setPanoAdjust(state: import('./pano-sphere.ts').PanoAdjustState): import('./pano-adjust-math.ts').PanoStats | null {
+    this.#sphere.setAdjust(state);
+    this.#deps.engine.requestRender();
+    return this.#current === null ? null : this.#sphere.analyze();
+  }
+
   /** 点群の表示へ戻る(視点は撮影位置・向き・画角のまま)。 */
   exit(): void {
+    this.#cursor.set(null);
     if (this.#current === null) return;
     this.#current = null;
     this.#look = null;
@@ -446,6 +472,32 @@ export class PanoViewController {
     this.#deps.site.setLook(panoCamera(pano, look));
   }
 
+  /** 画面の点の視線の方向にある面(今のパノラマの奥行きの画像から。パノラマの表示でない・奥行きが無い・値なしなら null。機能設計 §20.3.8)。 */
+  surfaceAt(x: number, y: number): PanoSurface | null {
+    const pano = this.#current;
+    const depth = this.#depth;
+    const cam = this.#deps.site.navigator.camera;
+    if (pano === null || depth === null || depth.imageId !== pano.imageId || cam === null) return null;
+    const dir = screenRayDir(cam, x, y, this.#deps.engine.width, this.#deps.engine.height);
+    return panoSurfaceAlong(depth.depth, pano.quaternion, pano.position, dir);
+  }
+
+  /** カーソルの円盤の面(試験の口。出していなければ null)。 */
+  get cursor(): PanoSurface | null {
+    return this.#cursor.surface;
+  }
+
+  /** 右クリックのメニューの当たり(面の位置・距離・法線。source は 'pano')。 */
+  #hitAt(x: number, y: number): PickHit | null {
+    const s = this.surfaceAt(x, y);
+    return s === null ? null : { point: s.point, depth: s.distance, source: 'pano', normal: s.normal };
+  }
+
+  /** カーソルの円盤を置き直す(at が null なら消す)。変われば印の重ねだけを描き直す。 */
+  #updateCursor(at: readonly [number, number] | null): void {
+    if (this.#cursor.set(at === null ? null : this.surfaceAt(at[0], at[1]))) this.#overlay.requestRender();
+  }
+
   attach(canvas: HTMLCanvasElement, win: Window): () => void {
     const onCanvas = (e: Event): boolean => e.target === canvas;
     // キーは 3D 表示が受ける所(canvas・本文・何も選んでいない)だけを止め、パネルの欄とボタンへの入力は止めない。
@@ -456,6 +508,8 @@ export class PanoViewController {
       return [e.clientX - r.left, e.clientY - r.top];
     };
     let press: { x: number; y: number; lastX: number; lastY: number; moved: number; id: number } | null = null;
+    /** パノラマの表示で右ボタンを押した(3 px 以内で離すとメニュー)。 */
+    let menuPress: { x: number; y: number; moved: number } | null = null;
     /** 点群の表示で印の上を押した(印へ動く。点群の操作へ渡さない)。 */
     let visit: { x: number; y: number; id: number; moved: number } | null = null;
     const hoverAt = (e: PointerEvent): void => {
@@ -484,6 +538,16 @@ export class PanoViewController {
       }
       if (this.#current === null || !onCanvas(e)) return;
       stop(e);
+      // メニューが開いている間の押下はメニューを閉じるだけ(点群の表示の調停と同じ。機能設計 §20.3.9)。
+      if (this.#deps.menuOpen?.() === true) {
+        this.#deps.events.closeMenu?.();
+        return;
+      }
+      if (e.button === 2) {
+        const [mx, my] = local(e);
+        menuPress = { x: mx, y: my, moved: 0 };
+        return;
+      }
       if (e.button !== 0) return;
       const [x, y] = local(e);
       press = { x, y, lastX: x, lastY: y, moved: 0, id: e.pointerId };
@@ -502,6 +566,14 @@ export class PanoViewController {
       }
       if (this.#current === null) {
         hoverAt(e);
+        return;
+      }
+      // カーソルの円盤(機能設計 §20.3.8): canvas の上なら視線の方向の面へ置き、外れたら消す(ドラッグの間も追う)。
+      this.#updateCursor(onCanvas(e) ? local(e) : null);
+      if (menuPress !== null) {
+        stop(e);
+        const [mx, my] = local(e);
+        menuPress.moved = Math.max(menuPress.moved, Math.hypot(mx - menuPress.x, my - menuPress.y));
         return;
       }
       if (press === null) {
@@ -531,6 +603,14 @@ export class PanoViewController {
         return;
       }
       if (this.#current === null) return;
+      if (menuPress !== null && e.button === 2) {
+        const m = menuPress;
+        menuPress = null;
+        stop(e);
+        // 3 px 以内で離したら、奥行きの画像の面を当たりにしてメニューを開く(機能設計 §20.3.9)。
+        if (m.moved <= CLICK_MOVE_PX) this.#deps.events.menu?.(m.x, m.y, this.#hitAt(m.x, m.y));
+        return;
+      }
       const p = press;
       press = null;
       if (p === null) {
@@ -547,6 +627,7 @@ export class PanoViewController {
     };
     const cancel = (e: Event): void => {
       visit = null;
+      menuPress = null;
       if (this.#current === null) return;
       press = null;
       if (onCanvas(e)) stop(e);
@@ -555,6 +636,7 @@ export class PanoViewController {
       if (this.#current === null || !onCanvas(e)) return;
       stop(e);
       e.preventDefault();
+      if (this.#deps.menuOpen?.() === true) this.#deps.events.closeMenu?.();
       const look = this.#look;
       if (look !== null) this.#setLook(wheelLook(look, e.deltaY));
     };
@@ -583,7 +665,9 @@ export class PanoViewController {
       stop(e);
       if (e.key === 'Escape') {
         e.preventDefault();
-        this.#deps.events.back();
+        // メニューが開いていれば閉じるだけ(点群の表示へは戻らない)。
+        if (this.#deps.menuOpen?.() === true) this.#deps.events.closeMenu?.();
+        else this.#deps.events.back();
       }
     };
     const opts = { capture: true } as const;
@@ -613,6 +697,7 @@ export class PanoViewController {
     for (const off of this.#off.splice(0)) off();
     this.#sphere.dispose();
     this.#markers.dispose();
+    this.#cursor.dispose();
     this.#depthSphere.dispose();
     this.#overlay.dispose();
   }

@@ -212,6 +212,8 @@ describe('parseSettingsPatch', () => {
       // 簡易物理(詳細設計 §65.2.1)。
       modelPhysics: { enabled: false, occupancyMin: 1, clearance: 0.02, stepHeight: 0.1, bottomSpacing: 0.05, supportRatio: 0.3, fallback: 'boxBottom', slide: true, stack: true, targets: { cloud: true, models: true }, direction: 'down', outside: 'stop' },
       physicsVoxels: [],
+      // パノラマの画質調整(詳細設計 §68.3)。切り・無調整・プリセットなし。
+      panoAdjust: { enabled: false, values: { gamma: 1, exposure: 1, contrast: 1, sharpen: 0, saturation: 1, shadows: 0, highlights: 0, blackPoint: 0, whitePoint: 1, autoTone: 0, denoise: 0, compress: 0, wb: 0 }, preset: null },
     });
   });
 });

@@ -43,22 +43,26 @@ function bandOrder(src: string, pattern: RegExp): string[] {
 describe('UT-6537 ViewToolbar とペインの部品の原文が pane-<位置>- の testid とプライマリと同じアイコンの部品を持ち、帯の並びがプライマリと同じ', () => {
   it('部品と並び', () => {
     const tb = read('app/view-toolbar.ts');
-    for (const s of ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', "id('pano-markers-occlusion')", "id('view-display-menu')", '<sv-view-ops-menu [prefix]="prefix()" [lock]="s().viewLock"', "id: 'view-orbit'", "id: 'view-projection'", "id: 'view-crop-' + c", 'orientOps(ORIENT_BUTTONS', 'lockOps(lock', 'view-fit', '[dollhouse]="dollhouseRow()"']) expect(tb, s).toContain(s);
+    for (const s of ['view-kind-cloud', 'view-kind-pano', "id('view-kind-cloud-settings')", "id('view-kind-pano-settings')", '<sv-display-popover [prefix]="prefix()"', '<sv-pano-adjust-popover [prefix]="prefix()"', 'pano-markers-toggle', "id('pano-markers-occlusion')", '<sv-view-ops-menu [prefix]="prefix()" [lock]="s().viewLock"', "id: 'view-orbit'", "id: 'view-projection'", "id: 'view-crop-' + c", 'orientOps(ORIENT_BUTTONS', 'lockOps(lock', 'view-fit', '[dollhouse]="dollhouseRow()"']) expect(tb, s).toContain(s);
     // 視点の操作・ドールハウスは帯のボタンとして置かない(2026-11-07。パネルと表示設定へ移した)。
     for (const s of ["id('view-dollhouse-toggle')", "'view-orient-' + b", "'view-lock-' + b", 'class="modes orient"', 'class="modes view-lock"']) expect(tb, s).not.toContain(s);
+    // 表示設定の「⋯」は点群の副ボタン(▾)に置き換えた(2026-11-07。機能設計 §68.2)。
+    expect(tb).not.toContain('view-display-menu');
     const pane = read('app/pane-3d.ts');
     expect(pane).toContain('<sv-view-toolbar');
     expect(pane).toContain("'pane-' + slot() + '-'");
     // プライマリの帯(viewport.ts)と同じ並び(両方を同時に直す。詳細設計 §58.16)。
-    const names = ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', 'pano-markers-occlusion', 'view-cloud-tools', 'view-display-menu', 'sv-view-ops-menu', 'view-fit'];
+    // 副ボタンの testid は主ボタンの testid で始まるので、長い方を先に並べて照合する。
+    const names = ['view-kind-cloud-settings', 'view-kind-pano-settings', 'view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', 'pano-markers-occlusion', 'view-cloud-tools', 'sv-view-ops-menu', 'view-fit'];
     const re = new RegExp(`(${names.map((n) => n.replace(/[-]/g, '\\-')).join('|')})`, 'g');
     const vp = read('app/viewport.ts');
     const band = vp.slice(vp.indexOf('<div class="tools">'), vp.indexOf('data-testid="view-fit"') + 40);
     const primary = bandOrder(band, re).filter((n, i, a) => a.indexOf(n) === i);
     const tbBand = tb.slice(tb.indexOf('<div class="tools">'), tb.indexOf("id('view-fit')") + 40);
     const mine = bandOrder(tbBand, re).filter((n, i, a) => a.indexOf(n) === i);
-    expect(primary).toEqual(['view-kind-cloud', 'view-kind-pano', 'view-cloud-tools', 'pano-markers-toggle', 'pano-markers-occlusion', 'view-display-menu', 'sv-view-ops-menu', 'view-fit']);
+    expect(primary).toEqual(['view-kind-cloud', 'view-kind-cloud-settings', 'view-kind-pano', 'view-kind-pano-settings', 'view-cloud-tools', 'pano-markers-toggle', 'pano-markers-occlusion', 'sv-view-ops-menu', 'view-fit']);
     expect(mine).toEqual(primary);
+    expect(vp).not.toContain('view-display-menu');
     for (const s of ['data-testid="view-dollhouse-toggle"', "'view-orient-' + b", "'view-lock-' + b"]) expect(band, s).not.toContain(s);
   });
 });

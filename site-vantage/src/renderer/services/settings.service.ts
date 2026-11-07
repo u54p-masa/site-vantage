@@ -8,6 +8,7 @@ import { applyHideVolumePatch } from '../../shared/hide-volume.ts';
 import { applyModelPhysicsPatch, applyPhysicsVoxelPatch } from '../../shared/model-physics.ts';
 import { applyDollhousePatch } from '../../shared/dollhouse.ts';
 import { applyPoiFilterPatch } from '../../shared/poi-filter.ts';
+import { applyPanoAdjustPatch } from '../../shared/pano-adjust.ts';
 import { applyPlateSettingsPatch } from '../../shared/plate-api.ts';
 import type { Result, ResultError } from '../../shared/result.ts';
 
@@ -56,6 +57,8 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     // メインの SettingsStore.patch と同じ関数で当てる(詳細設計 §65.12.4)。
     modelPhysics: applyModelPhysicsPatch(base.modelPhysics, patch.modelPhysics),
     physicsVoxels: patch.physicsVoxel === undefined ? base.physicsVoxels : applyPhysicsVoxelPatch(base.physicsVoxels, patch.physicsVoxel),
+    // メインの SettingsStore.patch と同じ関数で当てる(詳細設計 §68.3)。
+    panoAdjust: applyPanoAdjustPatch(base.panoAdjust, patch.panoAdjust),
   };
 }
 

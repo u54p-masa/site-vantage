@@ -61,6 +61,7 @@ updated: 2026-11-07
 | 65. 3D モデルの簡易物理 | [detailed-design/model-physics.md](detailed-design/model-physics.md) |
 | 66. Python の環境(共通の作り方) | [detailed-design/python-env.md](detailed-design/python-env.md) |
 | 67. CAD 変換の部品(STEP・IGES・BREP のネイティブ変換) | [detailed-design/cad-convert.md](detailed-design/cad-convert.md) |
+| 68. パノラマの画質調整と切り替えの設定の副ボタン | [detailed-design/pano-adjust.md](detailed-design/pano-adjust.md) |
 
 ## 1. ファイル構成設計
 

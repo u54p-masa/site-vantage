@@ -1,5 +1,6 @@
 // settings-store.ts(詳細設計 §2.1、機能設計 §3.3)。
 import { DEFAULT_MODEL_PHYSICS } from '../../src/shared/model-physics.ts';
+import { DEFAULT_PANO_ADJUST, NEUTRAL } from '../../src/shared/pano-adjust.ts';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +31,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'poi' }, map: { open: true, height: 320 }, model3d: { dock: 'embed', x: 16, y: 16, width: 280 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, cropGizmo: false, crops: [], paneCrops: [], hideVolumes: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT, modelPhysics: DEFAULT_MODEL_PHYSICS, physicsVoxels: [] });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'poi' }, map: { open: true, height: 320 }, model3d: { dock: 'embed', x: 16, y: 16, width: 280 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, cropGizmo: false, crops: [], paneCrops: [], hideVolumes: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT, modelPhysics: DEFAULT_MODEL_PHYSICS, physicsVoxels: [], panoAdjust: DEFAULT_PANO_ADJUST });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -63,7 +64,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'cropGizmo', 'crops', 'dollhouses', 'edl', 'hideVolumes', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'modelPhysics', 'paneCrops', 'panels', 'physicsVoxels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'cropGizmo', 'crops', 'dollhouses', 'edl', 'hideVolumes', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'modelPhysics', 'paneCrops', 'panels', 'panoAdjust', 'physicsVoxels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -904,5 +905,34 @@ describe('UT-7430 設定の cropGizmo は既定が偽で真のときだけ真で
     expect(DEFAULT_SETTINGS.cropGizmo).toBe(false);
     expect(mergeSettings(DEFAULT_SETTINGS, { cropGizmo: true }).cropGizmo).toBe(true);
     expect(mergeSettings({ ...DEFAULT_SETTINGS, cropGizmo: true }, { pointSize: 3 }).cropGizmo).toBe(true);
+  });
+});
+
+describe('UT-7331 パノラマの画質調整の設定は panoAdjust を部分で合わせて保存し、範囲の外は invalidArgument、壊れた値は項目ごとに既定で読む(詳細設計 §68.3)', () => {
+  it('a. 部分の値は項目ごとに重ねて保存する', () => {
+    const d = withFile({ version: 1, instances: [INST_A] });
+    const s = new SettingsStore(d);
+    s.patch({ panoAdjust: { enabled: true } });
+    s.patch({ panoAdjust: { values: { gamma: 1.5, wb: 1 }, preset: 'text' } });
+    expect(fileOf(d)['panoAdjust']).toEqual({ enabled: true, values: { ...NEUTRAL, gamma: 1.5, wb: 1 }, preset: 'text' });
+    s.patch({ panoAdjust: { values: { denoise: 0.3 }, preset: null } });
+    expect(new SettingsStore(d).settings.panoAdjust).toEqual({ enabled: true, values: { ...NEUTRAL, gamma: 1.5, wb: 1, denoise: 0.3 }, preset: null });
+  });
+  it('b. 範囲の外・知らない項目は invalidArgument でファイルが変わらない', async () => {
+    const m = makeBackend(tmp());
+    m.b.instancesAdd('https://a.example', 'A');
+    const { call } = ipcOver(m);
+    const before = readFileSync(join(m.dir, SETTINGS_FILE), 'utf8');
+    expect(await call(CHANNELS.settingsUpdate, { panoAdjust: { values: { gamma: 3 } } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.settingsUpdate, { panoAdjust: { on: true } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.settingsUpdate, { panoAdjust: { preset: 'night' } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(readFileSync(join(m.dir, SETTINGS_FILE), 'utf8')).toBe(before);
+    expect(parseSettingsPatch({ panoAdjust: { enabled: false, values: { sharpen: 2 } } })).toEqual({ panoAdjust: { enabled: false, values: { sharpen: 2 } } });
+  });
+  it('c. 前の版のファイルは既定、範囲の外の項目は既定で読む', () => {
+    expect(new SettingsStore(withFile({ version: 1, instances: [INST_A] })).settings.panoAdjust).toEqual(DEFAULT_PANO_ADJUST);
+    const s = new SettingsStore(withFile({ version: 1, instances: [INST_A], panoAdjust: { enabled: true, values: { gamma: 9, sharpen: 1 }, preset: 'clean' } }));
+    expect(s.settings.panoAdjust).toEqual({ enabled: true, values: { ...NEUTRAL, sharpen: 1 }, preset: 'clean' });
+    expect(normalizeSettings({ panoAdjust: 'x' }).panoAdjust).toEqual(DEFAULT_PANO_ADJUST);
   });
 });
