@@ -2316,6 +2316,7 @@
       "volume": "Volume measurement",
       "models": "3D models",
       "library": "Library",
+      "hideVolume": "Clear Space",
       "aiLabel": "AI labeling",
       "plate": "Plate reading",
       "mesh": "Meshing",
@@ -2456,35 +2457,54 @@
     "closePane": "Close pane"
   },
   "hideVolume": {
-    "title": "Space clear",
-    "titleTitle": "Hide the point cloud inside a volume defined by a polygon and its bottom and top heights",
-    "all": "All",
-    "allTitle": "Turn all space clears on or off",
-    "newPolygon": "Draw polygon",
-    "newPolygonTitle": "Place vertices on the plan view to draw a polygonal space clear",
-    "newRect": "Place rectangle",
-    "newRectTitle": "Place a square space clear at the center of the plan view",
-    "empty": "No space clears.",
-    "toggleTitle": "Hide the point cloud inside this volume",
-    "edit": "Edit",
-    "editTitle": "Reshape on the plan view and change the name and heights",
-    "delete": "Delete",
-    "deleteTitle": "Delete this space clear",
     "vertices": "{count} vertices",
-    "defaultName": "Space clear {n}",
+    "defaultName": "Clear Space {n}",
     "guideDraw": "Click the plan view to place vertices; click the first vertex or double-click to close.",
     "guideEdit": "Drag vertices and edge midpoints to reshape, then save.",
-    "name": "Name",
     "bottom": "Bottom",
     "top": "Top",
-    "save": "Save",
-    "cancel": "Cancel",
-    "deleteConfirmTitle": "Delete space clear",
+    "deleteConfirmTitle": "Delete Clear Space",
     "deleteConfirmBody": "\"{name}\" will be deleted.",
     "deleteConfirmOk": "Delete",
     "heightInvalid": "The top must be higher than the bottom.",
     "tooMany": "Up to 64 vertices.",
-    "unit": "m"
+    "unit": "m",
+    "panel": {
+      "nameFilterPlaceholder": "Filter by name (partial match)",
+      "empty": "There are no Clear Spaces.",
+      "noMatch": "No Clear Spaces match the filters."
+    },
+    "command": {
+      "selectAll": "Select all",
+      "clearSelection": "Clear selection",
+      "sortDefault": "Order: default (click to sort by name, A to Z)",
+      "sortAsc": "Order: name, A to Z (click for Z to A)",
+      "sortDesc": "Order: name, Z to A (click to restore the default order)",
+      "hideSelected": "Hide selected",
+      "unhideSelected": "Unhide selected",
+      "deleteSelected": "Delete selected Clear Spaces",
+      "add": "Add",
+      "addPolygon": "Draw polygon"
+    },
+    "row": {
+      "select": "Select",
+      "hideOn": "Hide points",
+      "hideOff": "Show points",
+      "edit": "Edit",
+      "editing": "Editing"
+    },
+    "editor": {
+      "titleCreate": "Add Clear Space",
+      "titleEdit": "Edit Clear Space",
+      "nameLabel": "Name",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "dialog": {
+      "deleteTitle": "Delete Clear Space",
+      "deleteConfirm": "Delete",
+      "bulkDeleteMessage": "Delete the {count} selected Clear Space(s)?"
+    }
   },
   "project": {
     "title": "Projects",

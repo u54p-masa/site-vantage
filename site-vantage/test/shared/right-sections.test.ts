@@ -11,7 +11,7 @@ afterEach(() => void vi.restoreAllMocks());
 
 describe('右パネルの区画', () => {
   it('UT-3000 isRightSection は 12 の区画の ID だけを受け、既定の区画は display', () => {
-    expect(RIGHT_SECTIONS).toEqual(['poi', 'display', 'clip', 'measure', 'volume', 'models', 'library', 'aiLabel', 'plate', 'mesh', 'bim']);
+    expect(RIGHT_SECTIONS).toEqual(['poi', 'display', 'clip', 'measure', 'volume', 'models', 'library', 'hideVolume', 'aiLabel', 'plate', 'mesh', 'bim']);
     for (const id of RIGHT_SECTIONS) expect(isRightSection(id)).toBe(true);
     for (const v of ['view', 'tabs', '', 'Settings', 'site', 1, null, undefined, {}]) expect(isRightSection(v)).toBe(false);
     expect(DEFAULT_RIGHT_SECTION).toBe('display');

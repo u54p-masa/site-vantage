@@ -32,7 +32,7 @@ describe('区画への振り分け', () => {
     expect(tpl).toContain(`{{ i18n.t('settings.clipTitle') }}`);
     for (const id of ['crop-toggle', 'crop-reset', 'floor-cut-toggle', 'floor-cut-floor', 'floor-cut-height', 'floor-cut-height-value']) expect(tpl).toContain(`data-testid="${id}"`);
     expect(tpl.indexOf('data-testid="crop-toggle"')).toBeLessThan(tpl.indexOf('data-testid="floor-cut-toggle"'));
-    expect(hasForeign(tpl, ['point-budget', 'point-size', 'background-', 'show-pois', 'inference-open', 'bim-'])).toEqual([]);
+    expect(hasForeign(tpl, ['point-budget', 'point-size', 'background-', 'show-pois', 'inference-open', 'bim-', 'hide-volume-'])).toEqual([]);
   });
 
   it('UT-3032 設定の区画は除き、settings-panel.ts は無い。「POI を表示」は POIツールからも除いた(機能設計 §21.11・§33)', () => {

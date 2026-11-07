@@ -449,7 +449,7 @@ cases:
 
   - id: UT-6945
     type: blackbox
-    title: "領域削除の候補はサイトのスペースクリアの立体を名前で並べ(画面から拾うは入っている立体だけ)、開くと右パネルの断面の区画を出して HideVolumeService.focus を呼ぶ"
+    title: "領域削除の候補はサイトのスペースクリアの立体を名前で並べ(画面から拾うは入っている立体だけ)、開くと右パネルのスペースクリアの区画を出して HideVolumeService.focus を呼ぶ"
     origin: agent
     status: active
     priority: high
@@ -458,7 +458,7 @@ cases:
     spec_file: site-vantage/test/renderer/services/project-ports.test.ts
     implemented: true
     input: "偽の HideVolumeService(h2「ろ」切・h1「い」入)。candidates の shownOnly 偽 / 真、known、open(hideVolume, h2)"
-    expected: "[h1 い, h2 ろ]・[h1 い]、known は null、右パネルの clip の patch の後に focus(h2)"
+    expected: "[h1 い, h2 ろ]・[h1 い]、known は null、右パネルの hideVolume の patch の後に focus(h2)"
 
   - id: UT-6946
     type: blackbox

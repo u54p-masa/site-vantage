@@ -30,7 +30,7 @@
 | `width` | number | 360 | これまでと同じ(280〜560) |
 | `section` | `RightSectionId` | `'display'` | 新規。最後に開いた区画。無い・知らない値は既定として読み、知らせない(2026-11-05 に既定を `settings` から `display` へ替えた) |
 
-- `RIGHT_SECTIONS` は `['poi', 'display', 'clip', 'measure', 'volume', 'models', 'library', 'aiLabel', 'plate', 'mesh', 'bim']`(`settings` は 2026-11-05 に、`site` は 2026-11-06 に除いた。§57。`cache` は 2026-11-07 に左パネルへ移した。§24.2)。`DEFAULT_RIGHT_SECTION` は `'display'`。
+- `RIGHT_SECTIONS` は `['poi', 'display', 'clip', 'measure', 'volume', 'models', 'library', 'hideVolume', 'aiLabel', 'plate', 'mesh', 'bim']`(`settings` は 2026-11-05 に、`site` は 2026-11-06 に除いた。§57。`cache` は 2026-11-07 に左パネルへ移した。§24.2。`hideVolume` は 2026-11-07 に断面の区画の小区画から分けて足した。§62.10)。`DEFAULT_RIGHT_SECTION` は `'display'`。
 - 区画の ID を除くときは、覚えた値が `isRightSection` に通らなくなり、`readRightPanel` が既定の区画で読む(前の版の値 `view` などと同じ扱い)。
 - `parseSettingsPatch` は `panels.right` にだけ `section` を受け、`RIGHT_SECTIONS` に無い値・文字列でない値は形の違い(null)とする。`panels.left` の `section` は左パネルの節(§24.2)として受け、右パネルの区画の ID は形の違いとする。
 - 写しへの当て方(`mergeSettings`)と `SettingsStore.patch` は右パネルの項目を広げて重ねるので変えない。
@@ -39,10 +39,10 @@
 
 | 名前 | 中身 |
 |---|---|
-| `RIGHT_TOOLBAR_GROUPS` | 上段のまとまりの列 `[['poi'], ['display', 'clip'], ['measure', 'volume'], ['models', 'library'], ['aiLabel', 'plate', 'mesh', 'bim']]` |
+| `RIGHT_TOOLBAR_GROUPS` | 上段のまとまりの列 `[['poi'], ['display', 'clip'], ['measure', 'volume'], ['models', 'library', 'hideVolume'], ['aiLabel', 'plate', 'mesh', 'bim']]` |
 | `RIGHT_TOOLBAR_BOTTOM` | 下段の列。`cache` を左パネルへ移した 2026-11-07 から空 `[]`(`bottomHeight()` は空なら 0、`RightToolbar` は空なら下段を描かない) |
 | `RIGHT_SECTION_LABEL_KEYS` | 区画 → 名前の辞書キー `rightToolbar.section.<ID>` |
-| `RIGHT_SECTION_ICONS` | 区画 → 16 × 16 の viewBox の path。`measure` は計測の `KIND_ICONS.distance` と同じ値 |
+| `RIGHT_SECTION_ICONS` | 区画 → 16 × 16 の viewBox の path。`measure` は計測の `KIND_ICONS.distance` と同じ値。`hideVolume` は mmview2 の右ツールの絵を 2/3 にした値(§62.10) |
 | `RIGHT_TOOL_PX` = 40・`RIGHT_TOOLBAR_GAP_PX` = 9・`RIGHT_TOOLBAR_PX` = 40 | ボタンの高さ・区切りの高さ(線 1 + 上下の空き 4 + 4)・右ツールバーの幅 |
 | `pressSection(open, section, pressed)` | §21.4 の表。節の型を問わない総称の関数で、左ツールバー(§24.3)も使う。閉なら `{ open: true, section: pressed }`、開で同じなら `{ open: false, section }`、開で別なら `{ open: true, section: pressed }` |
 | `shownSection(saved, hidden)` | 出す区画。`saved` が `hidden`(出さない区画の集合)に在れば `DEFAULT_RIGHT_SECTION`、無ければ `saved` |
@@ -63,7 +63,7 @@
 ### 22.5. `<sv-right-panel>`
 
 - 注入: `SettingsService`・`AiLabelService`・`PlateService`・`MeshService`(`shown` の計算は `<sv-right-toolbar>` と同じ関数で行う)、`Model3dStorageService`・`SiteService`・`PoiService`・`I18nService`。
-- §21.9 の旧「表示」の区画は、区画ごとの `<div class="section" [hidden]="shown() !== ID" [attr.data-testid]="'right-section-' + ID">` に部品を 1 つずつ置く(POI の区画は §26 の POIツール `<sv-poi-tools>` を置く)。
+- §21.9 の旧「表示」の区画は、区画ごとの `<div class="section" [hidden]="shown() !== ID" [attr.data-testid]="'right-section-' + ID">` に部品を 1 つずつ置く(POI の区画は §26 の POIツール `<sv-poi-tools>` を置く。スペースクリアの区画 `hideVolume` は `class="section fill"` に `<sv-hide-volume-panel class="grow" />` を置き、中の一覧がスクロールする。§62.10)。
 - 3D モデルとライブラリは `@if (shown() === 'models')` などで置き、保存先の理由(`model3d-storage-gate`)・サイトの案内(`model3d-no-site`)はこれまでの `RightTabs` のテンプレートを写す。
 - 推論の部品のダイアログ `<sv-inference-dialog />` は区画の外(テンプレートの末尾)に 1 つ置く。隠した区画の中に置くと、`display: none` の祖先の下のモーダルは見えない(機能設計 §21.9)。
 - 区画の外枠は縦にスクロールする(`overflow-y: auto`)。3D モデルとライブラリは中で一覧がスクロールするので、外枠を伸ばして高さを渡す(これまでの `.grow`)。

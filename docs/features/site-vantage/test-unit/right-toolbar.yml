@@ -14,7 +14,7 @@ cases:
     spec_file: site-vantage/test/shared/right-sections.test.ts
     implemented: true
     input: "RIGHT_SECTIONS の各値・'view'・'tabs'・''・'Settings'・'site'・1・null・undefined・{}"
-    expected: "RIGHT_SECTIONS の 12 個だけ真(settings は 2026-11-05 に、site は 2026-11-06 に除いた。detailed-design.md §57.1)。RIGHT_SECTIONS は詳細設計 §22.2 の順で、DEFAULT_RIGHT_SECTION は display"
+    expected: "RIGHT_SECTIONS の 12 個だけ真(settings は 2026-11-05 に、site は 2026-11-06 に除き、hideVolume を 2026-11-07 に足した。detailed-design.md §57.1・§62.10)。RIGHT_SECTIONS は詳細設計 §22.2 の順で、DEFAULT_RIGHT_SECTION は display"
 
   - id: UT-3001
     type: blackbox
@@ -83,7 +83,7 @@ cases:
 
   - id: UT-3012
     type: blackbox
-    title: "topItems は上段の 11 区画を 5 つのまとまりの順に並べ、2 つ目以降のまとまりの先頭に区切りを付ける"
+    title: "topItems は上段の 12 区画を 5 つのまとまりの順に並べ、2 つ目以降のまとまりの先頭に区切りを付ける"
     origin: agent
     status: active
     priority: high
@@ -92,7 +92,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "topItems(空の集合)"
-    expected: "ID の列が poi・display・clip・measure・volume・models・library・aiLabel・plate・mesh・bim で、divider が真なのは display・measure・models・aiLabel だけ"
+    expected: "ID の列が poi・display・clip・measure・volume・models・library・hideVolume・aiLabel・plate・mesh・bim で、divider が真なのは display・measure・models・aiLabel だけ"
 
   - id: UT-3013
     type: blackbox
@@ -105,7 +105,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "a. {plate, mesh} b. {poi} c. {aiLabel, plate, mesh, bim}"
-    expected: "a. 9 件で aiLabel の divider が真、bim は偽 b. 10 件で先頭の display の divider が偽、measure・models・aiLabel が真 c. 7 件で区切りは display・measure・models の 3 本"
+    expected: "a. 10 件で aiLabel の divider が真、bim は偽 b. 11 件で先頭の display の divider が偽、measure・models・aiLabel が真 c. 8 件で区切りは display・measure・models の 3 本"
 
   - id: UT-3014
     type: blackbox
@@ -117,8 +117,8 @@ cases:
     design_ref: "detailed-design.md §22.3、functional-design.md §21.8"
     spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
-    input: "既定の 11 件(高さの和 476 px)で available を 476・475・207・80・79・0・−5・NaN・Infinity"
-    expected: "描く数 / 畳む数が 476: 11 / 0、475: 9 / 2(「⋯」40 + 先頭 9 件 396 = 436 ≤ 475、10 件目で 476 > 475)、207: 3 / 8、80: 1 / 10、79: 0 / 11、0・−5・NaN: 0 / 11、Infinity: 11 / 0"
+    input: "既定の 12 件(高さの和 516 px)で available を 516・515・207・80・79・0・−5・NaN・Infinity"
+    expected: "描く数 / 畳む数が 516: 12 / 0、515: 10 / 2(「⋯」40 + 先頭 10 件 436 = 476 ≤ 515、11 件目で 516 > 515)、207: 3 / 9、80: 1 / 11、79: 0 / 12、0・−5・NaN: 0 / 12、Infinity: 12 / 0"
 
   - id: UT-3015
     type: blackbox
@@ -135,7 +135,7 @@ cases:
 
   - id: UT-3016
     type: blackbox
-    title: "上段と下段で 11 の区画を 1 度ずつ持ち、下段は空で高さは 0 px"
+    title: "上段と下段で 12 の区画を 1 度ずつ持ち、下段は空で高さは 0 px"
     origin: agent
     status: active
     priority: normal
@@ -196,7 +196,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-toolbar-sources.test.ts
     implemented: true
     input: "right-panel.ts の原文"
-    expected: "'right-section-' + の testId と [hidden] があり、8 の部品(sv-display-panel・sv-clip-panel・sv-measure-panel・sv-volume-panel・sv-ai-label-section・sv-plate-section・sv-mesh-section・sv-bim-section)を置く。キャッシュの区画(right-section-cache・sv-cache-panel)は無い(2026-11-07 に左パネルへ移した)。POI の区画に <sv-poi-tools class=\"grow\" />(detailed-design.md §26.6)、設定の区画(right-section-settings)は無い(functional-design.md §21.11)。サイトの情報の区画(right-section-site・sv-site-info)は無い(functional-design.md §57.5)。sv-model3d-panel と sv-library-panel は @if の中。model3d-storage-gate・model3d-no-site を持つ。sv-inference-dialog は区画の外に 1 つだけ置く"
+    expected: "'right-section-' + の testId と [hidden] があり、8 の部品(sv-display-panel・sv-clip-panel・sv-measure-panel・sv-volume-panel・sv-ai-label-section・sv-plate-section・sv-mesh-section・sv-bim-section)を置く。キャッシュの区画(right-section-cache・sv-cache-panel)は無い(2026-11-07 に左パネルへ移した)。POI の区画に <sv-poi-tools class=\"grow\" />(detailed-design.md §26.6)、設定の区画(right-section-settings)は無い(functional-design.md §21.11)。サイトの情報の区画(right-section-site・sv-site-info)は無い(functional-design.md §57.5)。sv-model3d-panel と sv-library-panel は @if の中。model3d-storage-gate・model3d-no-site を持つ。sv-inference-dialog は区画の外に 1 つだけ置く。スペースクリアの区画(right-section-hideVolume)も [hidden] で置いたままにする(本体は UT-6864)"
 
   - id: UT-3023
     type: whitebox
@@ -235,7 +235,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-split-sources.test.ts
     implemented: true
     input: "clip-panel.ts の原文"
-    expected: "settings.clipTitle の見出し、crop-toggle・crop-reset・floor-cut-toggle・floor-cut-floor・floor-cut-height・floor-cut-height-value を持ち、crop-toggle が floor-cut-toggle より前。point-budget・point-size・background-・show-pois・inference-open・bim- の testId を持たない"
+    expected: "settings.clipTitle の見出し、crop-toggle・crop-reset・floor-cut-toggle・floor-cut-floor・floor-cut-height・floor-cut-height-value を持ち、crop-toggle が floor-cut-toggle より前。point-budget・point-size・background-・show-pois・inference-open・bim-・hide-volume- の testId を持たない(スペースクリアは 2026-11-07 に単独の区画へ分けた。detailed-design.md §62.10)"
 
   - id: UT-3032
     type: whitebox

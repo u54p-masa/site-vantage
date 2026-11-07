@@ -2316,6 +2316,7 @@
       "volume": "体積の計測",
       "models": "3D モデル",
       "library": "ライブラリ",
+      "hideVolume": "スペースクリア",
       "aiLabel": "AI のラベル付け",
       "plate": "プレートの読み取り",
       "mesh": "メッシュ化",
@@ -2456,35 +2457,54 @@
     "closePane": "ペインを閉じる"
   },
   "hideVolume": {
-    "title": "スペースクリア",
-    "titleTitle": "多角形と底面・上面の高さで決めた立体の中の点群を描かない",
-    "all": "すべて",
-    "allTitle": "すべてのスペースクリアをまとめて入切する",
-    "newPolygon": "多角形を描く",
-    "newPolygonTitle": "平面図で頂点を置いて多角形のスペースクリアを描く",
-    "newRect": "矩形を置く",
-    "newRectTitle": "平面図の中央に正方形のスペースクリアを置く",
-    "empty": "スペースクリアはありません。",
-    "toggleTitle": "この立体の中の点群を描かない",
-    "edit": "編集",
-    "editTitle": "平面図で形を直し、名前と高さを変える",
-    "delete": "削除",
-    "deleteTitle": "このスペースクリアを削除する",
     "vertices": "{count} 頂点",
     "defaultName": "スペースクリア {n}",
     "guideDraw": "平面図をクリックして頂点を置き、始点のクリックかダブルクリックで閉じます。",
     "guideEdit": "頂点と辺の中点をドラッグして形を直し、保存します。",
-    "name": "名前",
     "bottom": "底面",
     "top": "上面",
-    "save": "保存",
-    "cancel": "やめる",
     "deleteConfirmTitle": "スペースクリアを削除",
     "deleteConfirmBody": "「{name}」を削除します。",
     "deleteConfirmOk": "削除",
     "heightInvalid": "上面は底面より高くしてください。",
     "tooMany": "頂点は 64 までです。",
-    "unit": "m"
+    "unit": "m",
+    "panel": {
+      "nameFilterPlaceholder": "名前の文字列絞込(部分一致)",
+      "empty": "スペースクリアはありません",
+      "noMatch": "条件に合うスペースクリアはありません"
+    },
+    "command": {
+      "selectAll": "すべて選択",
+      "clearSelection": "すべて解除",
+      "sortDefault": "並び順: 元の並び(押すと名前の昇順)",
+      "sortAsc": "並び順: 名前の昇順(押すと名前の降順)",
+      "sortDesc": "並び順: 名前の降順(押すと元の並び)",
+      "hideSelected": "選択した除去を ON",
+      "unhideSelected": "選択した除去を OFF",
+      "deleteSelected": "選択したスペースクリアを削除",
+      "add": "追加",
+      "addPolygon": "多角形を描く"
+    },
+    "row": {
+      "select": "選択",
+      "hideOn": "除去を ON にする",
+      "hideOff": "除去を OFF にする",
+      "edit": "編集",
+      "editing": "編集中"
+    },
+    "editor": {
+      "titleCreate": "スペースクリアを追加",
+      "titleEdit": "スペースクリアを編集",
+      "nameLabel": "名前",
+      "cancel": "キャンセル",
+      "save": "保存"
+    },
+    "dialog": {
+      "deleteTitle": "スペースクリアを削除",
+      "deleteConfirm": "削除",
+      "bulkDeleteMessage": "選んだ {count} 件のスペースクリアを削除します。よろしいですか?"
+    }
   },
   "project": {
     "title": "プロジェクト",

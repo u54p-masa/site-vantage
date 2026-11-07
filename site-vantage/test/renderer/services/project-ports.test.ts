@@ -77,14 +77,14 @@ describe('project-ports', () => {
     expect(calls).toEqual(['poi:12', right('models'), 'scene:m1', right('measure'), 'measure.select:x', 'measure.fit:x', right('volume'), 'volume.loadList', 'volume.open:v2']);
   });
 
-  it('UT-6945 領域削除の候補はサイトの立体(画面から拾うは入っている立体だけ)で、開くと右パネルの断面の区画を出して focus する', async () => {
+  it('UT-6945 領域削除の候補はサイトの立体(画面から拾うは入っている立体だけ)で、開くと右パネルのスペースクリアの区画を出して focus する', async () => {
     const { d, calls } = make();
     const s = projectSources(d);
     expect(s.candidates('hideVolume', false)).toEqual([{ ref: 'h1', name: 'い' }, { ref: 'h2', name: 'ろ' }]);
     expect(s.candidates('hideVolume', true)).toEqual([{ ref: 'h1', name: 'い' }]);
     expect(s.known('hideVolume')).toBeNull();
     await projectActions(d).open('hideVolume', 'h2');
-    expect(calls).toEqual([`patch:${JSON.stringify({ panels: { right: { open: true, section: 'clip' } } })}`, 'hide.focus:h2']);
+    expect(calls).toEqual([`patch:${JSON.stringify({ panels: { right: { open: true, section: 'hideVolume' } } })}`, 'hide.focus:h2']);
   });
 
   it('UT-6937 currentView と goToView', async () => {

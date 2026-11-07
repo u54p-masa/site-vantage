@@ -24,8 +24,9 @@
 | `src/renderer/view/map-hide-volume.ts` | 新規 | 2D フロアマップへの写し・当たり・平行移動の純関数と描く関数、押す・動かす・離す・取り消す・クリックを受ける `MapHideInput`(§62.9) |
 | `src/renderer/services/hide-volume.service.ts` | 新規 | 一覧・入切・下書き(描く・直す)・保存・2D フロアマップの移動(§62.7) |
 | `src/renderer/app.config.ts` | 変更 | `HideVolumeService` の提供と、サイトの追従・体積の計測との排他の effect(§62.7) |
-| `src/renderer/app/hide-volume-section.ts` | 新規 | 小区画の部品(§62.10) |
-| `src/renderer/app/clip-panel.ts` | 変更 | 小区画を階の切り取りの下に置く(§62.10) |
+| `src/renderer/app/hide-volume-panel.ts` | 新規(2026-11-07。それまでの断面の区画の小区画 `hide-volume-section.ts` を置き換えた) | 右パネルの区画「スペースクリア」の部品(§62.10) |
+| `src/renderer/app/hide-volume-ui.ts` | 新規(2026-11-07) | 区画の絵柄・並べ替え・絞り込み・チェックの純関数と表(§62.10) |
+| `src/renderer/app/right-panel.ts`・`right-toolbar-layout.ts`・`src/shared/right-sections.ts` | 変更(2026-11-07) | 区画 `hideVolume` の置き場・絵柄・名前(§62.10、§22.2・§22.3) |
 | `src/renderer/app/viewport.ts` | 変更 | 立体を 3D 表示へ渡す effect、2 つ目の `PlanInput`、平面図の重ね、平面図の間の向きと固定のボタンの無効(§62.8)。枠線の層の作成・シーンへの追加・更新の effect・線の解像度・解放と、`Pane3dHost.hideOutline`(§62.14) |
 | `src/renderer/app/pane-3d.ts` | 変更 | `Pane3dHost.hideOutline` の群を副ペインの `only` に足し、描く間だけそのペインの切り取りと線の解像度を当てる(§62.14) |
 | `src/renderer/app/floor-map.ts` | 変更 | 描く・押す・動かす・離す・取り消すの配線だけ(§62.9)。描いた立体の多角形を `drawn.hides` に入れる(§62.14) |
@@ -114,6 +115,8 @@
 | `save()` | `canSave` でなければ何もしない。新規は `crypto.randomUUID()` の ID・入りで末尾に足し、編集は同じ ID の行を置き換える(入切は前のまま)。保存して下書きを捨て、`endMeasure` |
 | `cancel(keepView = false)` | 下書きを捨て、`endMeasure`(保存しない)。keepView が真なら平面図を終えない(体積の計測が平面図を引き継いだとき) |
 | `toggle(id, on)`・`setAll(on)` | 入切を替えて保存する |
+| `setEnabled(ids, on)` | ids の立体の入切をまとめて on にして保存する。変わる立体が無ければ保存しない(右パネルの「選択した除去を ON / OFF」) |
+| `removeMany(ids)` | ids のうち一覧にある立体が無い・下書きの間は偽で何もしない。確認(`confirmRemoveMany(件数)`)が真なら(確認の間に下書きが始まっていなければ)除いて保存し、選んでいた立体が消えたら選択を外して真 |
 | `remove(id)` | 確認(`ConfirmRequests.ask`)の後に除いて保存する。選んでいればはずす |
 | `selectVolume(id)` | 選ぶ(null で外す) |
 | `mapMove(base, dx, dy, done)` | 押した時の立体 base の頂点を (dx, dy) だけ動かした立体で一覧を置き換え、done のときだけ保存する。下書きの間は何もしない |
@@ -123,7 +126,9 @@
 - 視点の口 `HideVolumeViewPort` は `beginMeasure`・`endMeasure`・`planView` だけ(`SiteViewController` のもの)。
 - `app.config.ts`: クロップと同じ形で、選択中のインスタンスとサイトの組を `follow` へ渡す effect と、`VolumeService.measuring()` が真になったら `cancel(true)` を呼ぶ effect を置く。体積の計測の間かは `busy` の口(`() => volume.measuring()`)で受ける。
 - `created`: 新しく保存した立体の `{ id, name, seq }` か null の signal(計測・体積の `created` と同じ形。`seq` は保存のたびに 1 増やす)。`save()` の新規のときだけ置き、直しの保存では置かない。`app.config.ts` の `ProjectService` の effect が `notifyCreated('hideVolume', id, name)` へ渡す(§62.13)。
-- `focus(id)`: その立体が無ければ何もしない。選び(`selectedId`)、切っていれば入りにして保存し(`toggle`)、下書きが無ければ視点の口の `fitSphere` で `hideVolumeSphere` の球へ寄せる。下書きの間は選ぶだけ(編集を始めない・平面図を崩さない)。
+- `focus(id, enable = true)`: その立体が無ければ何もしない。選び(`selectedId`)、enable が真で切っていれば入りにして保存し(`toggle`)、下書きが無ければ視点の口の `fitSphere` で `hideVolumeSphere` の球へ寄せる。下書きの間は選ぶだけ(編集を始めない・平面図を崩さない)。
+- 右パネルの行のダブルクリックは `focus(id, false)`(入切を変えない。§62.10)。
+- 確認の口: `confirmRemove(name)`(1 件)と `confirmRemoveMany(count)`(まとめて。`app.config.ts` が `ConfirmRequests.ask` に題 `hideVolume.dialog.deleteTitle`・本文 `hideVolume.dialog.bulkDeleteMessage`・確定 `hideVolume.dialog.deleteConfirm` で渡す)。
 - 視点の口 `HideVolumeViewPort` に任意の `fitSphere(center, radius)` を足す(`SiteViewController.fitSphere`。`viewport.ts` の `hide.attachView(controller)` はそのまま)。
 
 ### 62.8. 3D 表示の配線(`viewport.ts`)
@@ -146,15 +151,23 @@
 - `MapHideInput`(口は `HideVolumeService` の `volumes`・`selectedId`・`editing`・`selectVolume`・`mapMove`・`mapCancel`): `setLayout` で最後に描いた置き方を受ける。`down(x, y, from)` は、直している間でなく、選んだ立体の内側なら押した時の立体・サイト座標・px を控えて真。`move(x, y, to)` はクリックの判定の距離を超えてから `mapMove(base, dx, dy, false)`。`up()` は動いていれば `mapMove(…, true)` で `'moved'`、動いていなければ `'click'`。`cancel()` は動いていれば `mapCancel(base)`。`click(x, y)` は、選んでいない立体の内側なら `selectVolume` して真(印の操作をしない)、選んだ立体の内側は偽、外は選択を外して偽。
 - `floor-map.ts`(配線だけ): 描く effect の読みに `hide.volumes()`・`hide.selectedId()`・`hide.draft()` を足し、クロップの線と塗りの後に `layoutMapHide` を `setLayout` へ渡して `drawMapHide` を呼ぶ。押下はクロップの当たりの後に `down`、動きはクロップのドラッグの後に `move`、離すと `up` が `'click'` なら立体の判定を飛ばした今までどおりのクリック、クリックの先頭で `click`、Escape と入力の取り消しで `cancel`。
 
-### 62.10. 小区画(`hide-volume-section.ts`)
+### 62.10. 区画(`hide-volume-panel.ts`・`hide-volume-ui.ts`)
 
-- `sv-hide-volume-section` を `ClipPanel` の階の切り取りの後に置く。中身は機能設計 §62.3 の表の要素と `data-testid`。
-- 下書きの間は編集の欄だけを出す。数値の欄は `type="number"`・`step="0.01"` で、`input` のたびに `setBottom`・`setTop` を呼ぶ。保存は `canSave` が偽なら押せない。
-- 頂点の数は `hideVolume.vertices` の文言で出す。拒否の理由は体積の計測の文言(`volume.reject.intersect`・`volume.reject.tooClose`・`volume.reject.tooSmall`)を使い回し、頂点の上限だけ `hideVolume.tooMany`(64)を使う。
+- `sv-hide-volume-panel` を `RightPanel` の区画 `hideVolume` の `<div class="section fill">` に `class="grow"` で置く(POIツールと同じ置き方。§22.5)。中身と `data-testid` は機能設計 §62.3 の表。構成と class は mmview2 の `pc-hide-volume-panel.html` と同じにし、CSS の値は `pc-hide-volume-panel.scss`・共有の `right-panel/poi-list-panel.scss`・操作パネルの中身の `pc-hide-volume-op-body.scss`(`.menu-root`・`.guide`・`.field`・`.name-field`・`.problem`・`.hint`・`.notice`・`.save-row`・`.save-btn`)と埋め込みの見出し `panel-embed-split.ts` の `.embed-header` の値を部品の `styles` に写す。見出しの絞り込み欄は 3D モデルの区画(§14.14.5)と同じ値(mmview2 の `app.html` の `.right-panel-header`)。
+- 部品が持つ状態は 3 つだけ: 名前の絞り込みの文字列 `query`、並べ替え `sort`(`TitleSort`。3D モデルの区画と同じ `NEXT_TITLE_SORT` で送る)、チェックした ID の集合 `checked`。一覧・入切・下書き・選択は `HideVolumeService` を読む。
+- 見せる行は `visibleHideVolumes(volumes, query, sort)`、チェックの数え方は `checkedHideIds(volumes, checked)`(一覧に無い ID は数えない)。すべて選択は見せている行の ID を `checked` に足し、すべて解除は空にする。
+- まとめての除去の ON / OFF は `setEnabled(checkedIds, on)`、まとめての削除は `removeMany(checkedIds)` で、真が返ったら消えた ID のチェックを外す。行の除去の入切は `toggle(id, !enabled)`、行の編集は `startEdit(id)`、行のダブルクリックは発生元が `button, input, select, textarea` とその内側でなければ `focus(id, false)`(mmview2 の `isPcHideRowDblclickIgnored` と同じ基準)。
+- 押せないボタンは `aria-disabled` で描き、クリックのハンドラの先頭で捨てる(追加・多角形・編集は `canStart`、保存は `canSave`、まとめての操作はチェックが無いとき、削除は加えて `editing` のとき、行の除去の入切は直している行のとき)。
+- 作成・編集の欄の数値の欄は `type="number"`・`step="0.01"` で、`input` のたびに `setBottom`・`setTop` を呼ぶ。頂点の数は `hideVolume.vertices` の文言で出す。拒否の理由は体積の計測の文言(`volume.reject.intersect`・`volume.reject.tooClose`・`volume.reject.tooSmall`)を使い回し、頂点の上限だけ `hideVolume.tooMany`(64)を使う。閉じるとキャンセルは `cancel()`。
+- 絵柄(`HIDE_VOLUME_ICONS`): mmview2 の図形データ(`pc-hide-volume-icons.ts` の除去 ON / OFF と五角形、`right-panel/list-command-icons.ts` の全選択・選択解除・並べ替え・ごみ箱・追加・編集)を 24 × 24 の path の d の列に写し、`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">` に描く(mmview2 のテンプレートと同じ枠と線)。円は `circlePath`、角丸の四角は `rectPath`(§14.14.3)で path にする。
+- 右ツールバーの絵柄 `RIGHT_SECTION_ICONS.hideVolume` は、mmview2 の右ツールの絵(`pointcloud-hide-volume.gate.ts` の `rightTools` の `icon`。点の入った箱に斜線)の座標を 2/3 にして 16 × 16 の 1 本の path にする(§22.3 の描き方)。
 
 ### 62.11. 辞書
 
-名前空間 `hideVolume`(ja / en): `title`・`all`・`allTitle`・`newPolygon`・`newPolygonTitle`・`newRect`・`newRectTitle`・`empty`・`toggleTitle`・`edit`・`editTitle`・`delete`・`deleteTitle`・`vertices`・`defaultName`・`guideDraw`・`guideEdit`・`name`・`bottom`・`top`・`save`・`cancel`・`deleteConfirmTitle`・`deleteConfirmBody`・`deleteConfirmOk`・`heightInvalid`・`tooMany`・`unit`・`titleTitle`(小見出しの title)。帯の `notice.hideVolumeSaveFailed`。
+名前空間 `hideVolume`(ja / en): `vertices`・`defaultName`・`guideDraw`・`guideEdit`・`bottom`・`top`・`deleteConfirmTitle`・`deleteConfirmBody`・`deleteConfirmOk`・`heightInvalid`・`tooMany`・`unit`、`hideVolume.panel.nameFilterPlaceholder`・`hideVolume.panel.empty`・`hideVolume.panel.noMatch`、`hideVolume.command.selectAll`・`hideVolume.command.clearSelection`・`hideVolume.command.sortDefault`・`hideVolume.command.sortAsc`・`hideVolume.command.sortDesc`・`hideVolume.command.hideSelected`・`hideVolume.command.unhideSelected`・`hideVolume.command.deleteSelected`・`hideVolume.command.add`・`hideVolume.command.addPolygon`、`hideVolume.row.select`・`hideVolume.row.hideOn`・`hideVolume.row.hideOff`・`hideVolume.row.edit`・`hideVolume.row.editing`、`hideVolume.editor.titleCreate`・`hideVolume.editor.titleEdit`・`hideVolume.editor.nameLabel`・`hideVolume.editor.cancel`・`hideVolume.editor.save`、`hideVolume.dialog.deleteTitle`・`hideVolume.dialog.deleteConfirm`・`hideVolume.dialog.bulkDeleteMessage`。右ツールバーの区画の名前 `rightToolbar.section.hideVolume`。帯の `notice.hideVolumeSaveFailed`。
+
+- mmview2 の辞書(`pc-hide-volume/i18n/{ja,en}.json`)に同じものがある文言(`panel.*`・`command.*`(`addPolygon` を除く)・`row.*`・`editor.*`・`dialog.*`・`defaultName`、区画の名前は `rightTool.pcHideVolume`)は値をそのまま写す(`{{x}}` は `{x}`)。en の題は mmview2 と同じ「Clear Space」にそろえた。
+- 2026-11-07 に断面の区画の小区画の文言(`title`・`titleTitle`・`all`・`allTitle`・`newPolygon`・`newPolygonTitle`・`newRect`・`newRectTitle`・`empty`・`toggleTitle`・`edit`・`editTitle`・`delete`・`deleteTitle`・`name`・`save`・`cancel`)を除いた。
 
 ### 62.12. 対応関係
 
@@ -175,7 +188,7 @@
 - 機能設計 §62.13・§63.4・§63.5・§63.6。`project-ports.ts` の `ProjectPortDeps.hide` は `HideVolumeService` の `volumes`・`focus` だけを受ける。
 - 候補(`candidates('hideVolume', shownOnly)`): `volumes()` の ID と名前。`shownOnly`(画面から拾う)は入っている立体だけ(ダイアログの画面から拾うのタブには出さない)。
 - 名前(`nameOf('hideVolume', ref)`): `volumes()` の同じ ID の名前か null。既知の集合(`known`)は null のまま(参照切れを示さない)。
-- 開く(`open('hideVolume', ref)`): 右パネルの `clip` を出して `focus(ref)`。
+- 開く(`open('hideVolume', ref)`): 右パネルの `hideVolume` を出して `focus(ref)`(2026-11-07 までは `clip`)。
 - `ProjectService.open` の領域削除の分岐(未対応の帯を出していた)を除き、`ProjectActions.open` の種類を `RefItemKind` 全部にする。未対応の帯の文言は辞書から消す。
 - `CANDIDATE_KINDS` を `['poi', 'model3d', 'hideVolume', 'measure', 'volume']` にする(`PICK_KINDS` は替えない)。
 

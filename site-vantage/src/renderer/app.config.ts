@@ -218,6 +218,8 @@ export const appConfig: ApplicationConfig = {
           nameFor: (n) => i18n.t('hideVolume.defaultName', { n }),
           confirmRemove: (name) =>
             confirm.ask({ title: i18n.t('hideVolume.deleteConfirmTitle'), body: i18n.t('hideVolume.deleteConfirmBody', { name }), confirmLabel: i18n.t('hideVolume.deleteConfirmOk') }),
+          confirmRemoveMany: (count) =>
+            confirm.ask({ title: i18n.t('hideVolume.dialog.deleteTitle'), body: i18n.t('hideVolume.dialog.bulkDeleteMessage', { count }), confirmLabel: i18n.t('hideVolume.dialog.deleteConfirm') }),
         });
         // サイトの切り替えへの追従と、体積の計測を始めたら描いている立体をやめる(詳細設計 §62.7)。
         effect(() => {

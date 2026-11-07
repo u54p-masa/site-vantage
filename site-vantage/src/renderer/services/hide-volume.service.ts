@@ -48,6 +48,8 @@ export interface HideVolumeServiceDeps {
   nameFor(n: number): string;
   /** 削除の確認(確定で真)。 */
   confirmRemove(name: string): Promise<boolean>;
+  /** まとめての削除の確認(count 件。確定で真)。 */
+  confirmRemoveMany(count: number): Promise<boolean>;
   newId?(): string;
 }
 
@@ -272,6 +274,26 @@ export class HideVolumeService {
     this.#put(this.volumes().map((v) => ({ ...v, enabled: on })));
   }
 
+  /** 選んだ立体の入切をまとめて替えて保存する(右パネルの「選択した除去を ON / OFF」)。変わる立体が無ければ保存しない。 */
+  setEnabled(ids: readonly string[], on: boolean): void {
+    const set = new Set(ids);
+    if (!this.volumes().some((v) => set.has(v.id) && v.enabled !== on)) return;
+    this.#put(this.volumes().map((v) => (set.has(v.id) ? { ...v, enabled: on } : v)));
+  }
+
+  /** まとめての削除: 下書きの間と対象が無いときは何もしない。確認(件数)の後に除いて保存し、選んでいた立体が消えたら選択を外す。除いたら真。 */
+  async removeMany(ids: readonly string[]): Promise<boolean> {
+    const set = new Set(ids);
+    const count = this.volumes().filter((v) => set.has(v.id)).length;
+    if (count === 0 || this.draft() !== null) return false;
+    if (!(await this.#deps.confirmRemoveMany(count))) return false;
+    if (this.draft() !== null) return false;
+    const sel = this.selectedId();
+    if (sel !== null && set.has(sel)) this.selectedId.set(null);
+    this.#put(this.volumes().filter((v) => !set.has(v.id)));
+    return true;
+  }
+
   async remove(id: string): Promise<void> {
     const v = this.volumes().find((x) => x.id === id);
     if (v === undefined || this.draft() !== null) return;
@@ -284,12 +306,13 @@ export class HideVolumeService {
     this.selectedId.set(id);
   }
 
-  /** プロジェクトエクスプローラーから開く: 選び、切っていれば入りにし、下書きが無ければ視点をその立体へ寄せる(編集は始めない。§62.7)。 */
-  focus(id: string): void {
+  /** プロジェクトエクスプローラーから開く: 選び、切っていれば入りにし、下書きが無ければ視点をその立体へ寄せる(編集は始めない。§62.7)。
+   * enable が偽(右パネルの行のダブルクリック)なら入切を変えない。 */
+  focus(id: string, enable = true): void {
     const v = this.volumes().find((x) => x.id === id);
     if (v === undefined) return;
     this.selectedId.set(id);
-    if (!v.enabled) this.toggle(id, true);
+    if (enable && !v.enabled) this.toggle(id, true);
     if (this.draft() !== null) return;
     const s = hideVolumeSphere(v);
     this.#view?.fitSphere?.(s.center, s.radius);
