@@ -78,12 +78,11 @@ export async function openLeft(page: Page, id: LeftSection): Promise<Locator> {
 /** キャッシュの節を開く(2026-11-07 に右パネルから左ツールバーの 5 番目へ移した)。 */
 export const openCache = (page: Page): Promise<Locator> => openLeft(page, 'cache');
 
-/** 帯の「視点の操作」のボタン(右クリックのメニューと data-testid が重なっていて名前が替わりうるので、部品の class ops-btn で引く。副ペインは testid が pane- で始まる)。 */
-const viewOpsButton = (page: Page, prefix: PanePrefix): Locator =>
-  prefix === '' ? page.locator('button.ops-btn:not([data-testid^="pane-"])') : page.locator(`button.ops-btn[data-testid^="${prefix}"]`);
+/** 帯の「視点の操作」のボタン view-ops(副ペインは pane-<位置>-view-ops。2026-11-08 に右クリックのメニュー view-menu と重なっていた名前を改めた)。 */
+const viewOpsButton = (page: Page, prefix: PanePrefix): Locator => page.getByTestId(`${prefix}view-ops`);
 
 /**
- * 帯の「視点の操作」のパネル(view-ops-menu.ts)の選択肢(view-orbit・view-projection・view-orient-*・view-lock-*)を押し、パネルを閉じる。
+ * 帯の「視点の操作」のパネル(view-ops-panel。view-ops-menu.ts)の選択肢(view-orbit・view-projection・view-orient-*・view-lock-*)を押し、パネルを閉じる。
  * パネルはクリックで開くと固定され、選んでも閉じないので、ボタンをもう一度押して閉じ、ポインタを離す(ホバーで開き直さないため)。
  */
 export async function chooseViewOp(page: Page, id: string, prefix: PanePrefix = ''): Promise<void> {

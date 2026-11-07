@@ -402,8 +402,10 @@ test('FT-81 GPU のメモリ不足で点の上限を 1 段下げて描き直し�
   const r = { before, budget: await budgetNow(), saved: settingsOf(app)?.['pointBudget'], notice: await app.testId('notice-bar').count(), text: await app.testId('notice-bar').innerText(), nBlue: await N(app, BLUE), drawn: await app.testId('view-drawn').innerText(), dialog: await app.testId('dialog').count() };
   await app.shot('lowered');
   await app.testId('notice-bar').getByRole('button').click();
+  await app.page.waitForTimeout(500);
   const closed = await app.testId('notice-bar').count();
-  log('FT-81', { r, closed });
+  const left = closed === 0 ? '' : await app.testId('notice-bar').allInnerTexts();
+  log('FT-81', { r, closed, left });
   expect.soft(r.before).toBe('8000000');
   expect.soft(r.budget).toBe('4000000');
   expect.soft(r.saved).toBe(4000000);
