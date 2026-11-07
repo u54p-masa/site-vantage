@@ -22,7 +22,7 @@ cases:
     expected:
       - "aria-label が「自由」、title が機能設計書 §2.30.1 の表のツールチップと一致する。"
       - "手順 2 で 2 回目のクリックの後は一覧が 0 項目で、選ばれた道具が tool-volumeFree、N(S1, #ff9a2e) ≥ 20(下書きが見える)。"
-      - "手順 3 で「ボリューム 1」が選ばれ、種類の印の title が「自由の点群マスク」。向きが「自由」、形が「矩形」、「多角形にする」があり、手前・奥の厚みがどちらも 0.1。選ばれた道具が tool-select。"
+      - "手順 3 で「点群マスク 1」が選ばれ、種類の印の title が「自由の点群マスク」。向きが「自由」、形が「矩形」、「多角形にする」があり、手前・奥の厚みがどちらも 0.1。選ばれた道具が tool-select。"
       - "保存した volumes が 1 件で、orientation が free、plane に origin(数 3 つ)・u と w(数 3 つで長さ 1 ± 0.001、内積の絶対値 0.001 以下)があり、shape が rect で rotationDeg が 0、zBottom が −0.1・zTop が 0.1(± 0.001)。pointCloud の method が cut、panorama の method が gaussian。"
       - "手順 4 のパノラマ表示の道具に tool-volumeFree が無い。"
     cleanup: "後片付け。"
