@@ -422,9 +422,12 @@ test('FT-2208 実 IVION のサイト RVCテスト２で、パノラマの奥行�
     await loginKke(a, account!);
     await a.openSite(account!.site);
     await expect.poll(() => a.drawnPoints(), { timeout: 300_000 }).toBeGreaterThan(0);
-    await a.openSection('display');
-    const box = a.testId('marker-occlusion');
-    if (!(await box.isChecked())) await box.click();
+    // 遮蔽は 3D 表示の帯の pano-markers-occlusion(印のトグルが ON のときだけ押せる。状態は aria-pressed。2026-11-07 に右パネルの表示の区画から移した)。
+    await expect(a.testId('pano-markers-toggle')).toHaveAttribute('aria-pressed', 'true');
+    const occlusion = a.testId('pano-markers-occlusion');
+    await expect(occlusion).toBeEnabled();
+    if ((await occlusion.getAttribute('aria-pressed')) !== 'true') await occlusion.click();
+    await expect(occlusion).toHaveAttribute('aria-pressed', 'true');
     await expect(a.testId('view-kind-pano')).toBeEnabled();
     await a.testId('view-kind-pano').click();
     await expect.poll(async () => (await pano()).kind).toBe('pano');

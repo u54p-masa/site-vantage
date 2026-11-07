@@ -2777,7 +2777,7 @@
     "kind": {
       "poi": "POI",
       "model3d": "3D model",
-      "hideVolume": "Space clear",
+      "hideVolume": "Clear Space",
       "viewpoint": "Viewpoint",
       "measure": "Measurement",
       "volume": "Volume record",

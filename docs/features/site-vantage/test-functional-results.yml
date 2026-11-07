@@ -31,7 +31,7 @@ results:
   FT-74: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-75: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-76: {status: pass, date: '2026-11-08', note: "e2e/samples.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-77: {status: fail, date: '2026-11-06', note: "e2e/ft-failure.spec.ts。a(本文の GET の 1 回目の 403)は取り直し 1 回・新しい署名で pass、c(常に 403)も pass。b は期限前の取り直しが最初の発行から 25.3 秒と 35.4 秒の 2 本(設計は 1 本)。画面の失敗・知らせは無し。タスク 20261106-site-vantage-signed-url-double-resign で調べる。"}
+  FT-77: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(a・b・c)。b は取り直しの規則を「残りが 60 秒と有効な長さの半分の短いほうを切ったとき」に直した後(site-vantage d25f3a9c7)、待ちを最後の発行から 40 秒に改めた手順で、取り直しは 40.1 秒に 1 本だけ・403 は 0。偽 IVION、SwiftShader、単独。"}
   FT-78: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-79: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-80: {status: pass, date: '2026-11-08', note: "e2e/ft-envk.spec.ts で pass(環境 K(dbus + gnome-keyring)の下で単独に流した。site-vantage 1ada75417、偽 IVION、SwiftShader、ローカルの devcontainer)。"}
@@ -154,10 +154,10 @@ results:
     status: blocked
     date: '2026-11-03'
     note: "POI の表示が無いブランチのため実施していない → common_causes[1]"
-  FT-1980: {status: pass, date: '2026-11-05', note: "npm run package:linux が終了コード 0・確かめの外れ 0 件。AppImage 116.8 MiB(ELF・e_machine 0x3e)、.deb 99.0 MiB(site-vantage・0.1.0・amd64)。コミット 9471c11ad(dirty なし)。"}
-  FT-1981: {status: pass, date: '2026-11-05', note: "e2e/package-linux.spec.ts で pass。窓とトップバー、isPackaged 真、target linux-x64、同梱の zip と SETUP.md。chromiumSandbox 真の起動で cmdline に --no-sandbox なし。"}
-  FT-1982: {status: pass, date: '2026-11-05', note: "e2e/package-linux.spec.ts で pass。引数なしは FUSE の誤りで止まり、--appimage-extract-and-run は 15 秒後も生きて ~/.config/site-vantage ができた。"}
-  FT-1983: {status: pass, date: '2026-11-05', note: "e2e/package-linux.spec.ts で pass。偽の unshare(CapEff 0)で cmdline に --no-sandbox が付き、包みが site-vantage: … SETUP.md §9 の 1 行を出した。"}
+  FT-1980: {status: pass, date: '2026-11-08', note: "npm run package:linux が終了コード 0・確かめの外れ 0 件。AppImage 131.8 MiB、.deb 111.7 MiB(site-vantage・0.1.0・amd64)。Electron 44.7.2、コミット 2646dbcee(dirty なし)。"}
+  FT-1981: {status: pass, date: '2026-11-08', note: "e2e/package-linux.spec.ts で pass(2026-11-08 の AppImage、xvfb、単独)。SV_E2E_LINUX_APPIMAGE は絶対パスで渡す(相対だと spawn が ENOENT で落ちる)。"}
+  FT-1982: {status: pass, date: '2026-11-08', note: "e2e/package-linux.spec.ts で pass(2026-11-08 の AppImage、xvfb、単独)。"}
+  FT-1983: {status: pass, date: '2026-11-08', note: "e2e/package-linux.spec.ts で pass(2026-11-08 の AppImage、xvfb、単独)。"}
   FT-1984: {status: pass, date: '2026-11-05', note: "package:linux の後に npm run package:win が終了コード 0・確かめの外れ 0 件。exe 108.1 MiB、先頭 MZ。"}
   FT-2300: {status: pass, date: '2026-11-08', note: "e2e/cache-delete.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2301: {status: pass, date: '2026-11-08', note: "e2e/cache-delete.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
