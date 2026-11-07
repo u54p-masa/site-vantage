@@ -38,7 +38,7 @@ import {
   type CropHandle,
   type OrientedBox,
   type PlacedCropHandle,
-  type Ray,,
+  type Ray,
   cropCorners,
 } from '../../../src/renderer/view/crop-box.ts';
 
