@@ -273,7 +273,7 @@ cases:
     spec_file: site-vantage/test/scripts/package-json.test.ts
     implemented: true
     input: "join(process.cwd(), 'angular.json')・'package.json' と join(process.cwd(), '../ng-apps/package-lock.json') を読む"
-    expected: "1. assets に web-ifc.wasm → wasm/web-ifc/ と occt-import-js.wasm → wasm/occt/ がある。2. fflate・urdf-loader・web-ifc の版が mmview2 の解決済みの値と同じ。3. occt-import-js が file:../ng-apps/occt-import-js-0.0.23-4gb.1.tgz"
+    expected: "1. assets に web-ifc.wasm → wasm/web-ifc/ と occt-import-js.wasm → wasm/occt/ がある。2. fflate・urdf-loader・web-ifc の版が mmview2 の解決済みの値と同じ。3. occt-import-js が file:../ng-apps/occt-import-js-0.0.23-4gb.2.tgz"
 
   - id: UT-1321
     type: blackbox

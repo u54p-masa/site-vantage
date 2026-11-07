@@ -9,6 +9,7 @@ import { PLATE_CHANNELS as P, PLATE_EVENTS } from '../../src/shared/plate-api.ts
 import { MESH_CHANNELS as MC, MESH_EVENTS } from '../../src/shared/mesh-api.ts';
 import { MESH_TILED_CHANNELS as MT } from '../../src/shared/mesh-tiled-api.ts';
 import { BIM_CHANNELS as B } from '../../src/shared/bim-api.ts';
+import { CAD_CHANNELS as CD, CAD_EVENTS } from '../../src/shared/cad-api.ts';
 
 /** メッシュ化の口と、それが invoke するチャネルと引数の数(詳細設計 §17.3.1)。 */
 const MESH_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
@@ -109,6 +110,14 @@ const AI_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[
   ['labelsRename', A.labelsRename, 3],
   ['labelsDelete', A.labelsDelete, 2],
 ];
+/** CAD 変換の部品の口と、それが invoke するチャネルと引数の数(詳細設計 §67.1.2)。 */
+const CAD_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[] = [
+  ['cadStatus', CD.status, 0],
+  ['cadInstall', CD.install, 1],
+  ['cadInstallCancel', CD.installCancel, 0],
+  ['cadConvert', CD.convert, 3],
+  ['cadConvertCancel', CD.convertCancel, 1],
+];
 const AI_STATUS = { provider: 'local', installed: false, judgement: 'notInstalled', reasons: ['notInstalled'], process: { state: 'stopped' } };
 
 /** 3D モデルの口と、それが invoke するチャネル(詳細設計 §14.4.1)。 */
@@ -177,7 +186,7 @@ describe('preload', () => {
     expect(exposed.map(([n]) => n)).toEqual(['siteVantage']);
     const keys = Object.keys(bridge);
     const events = ['authChanged', 'cacheChanged', 'connectivityChanged'];
-    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged'], BIM_METHODS.map(([k]) => k), ['onBimProgress', 'onBimChanged'], ['viewerPanoramas', 'viewerPanoImage', 'viewerPanoDepth', 'viewerFloorMaps', 'viewerTiledMaps', 'viewerTiledMap'], ['poisCreate', 'poisUpdate', 'poisDelete', 'poisGroups', 'poiFileOpen', 'poiFileSave'], ['projectGet', 'projectPut', 'projectPeek']);
+    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged'], BIM_METHODS.map(([k]) => k), ['onBimProgress', 'onBimChanged'], ['viewerPanoramas', 'viewerPanoImage', 'viewerPanoDepth', 'viewerFloorMaps', 'viewerTiledMaps', 'viewerTiledMap'], ['poisCreate', 'poisUpdate', 'poisDelete', 'poisGroups', 'poiFileOpen', 'poiFileSave'], ['projectGet', 'projectPut', 'projectPeek'], CAD_METHODS.map(([k]) => k), ['onCadChanged', 'onCadInstallProgress']);
     expect(keys.sort()).toEqual(expectedKeys.sort());
     for (const v of Object.values(bridge)) expect(typeof v).toBe('function');
     expect(Object.values(bridge)).not.toContain(ipcRenderer);
@@ -434,5 +443,45 @@ describe('UT-2058 preload は mesh の口と mesh:progress の聞き手を出し
     off();
     emitter.emit(MESH_EVENTS.progress, { sender: {} }, p);
     expect(seen).toEqual([p, { ...p, ratio: 0.6, detail: 2 }]);
+  });
+});
+
+const CAD_STATUS = { installed: true, version: '0.1.0', pythonVersion: '3.12.8', ocpVersion: '8.0.1.1.0', bundledVersion: '0.1.0', updateOffered: false, diskBytes: 1024, broken: null, job: null, converting: false };
+
+describe('UT-7155 preload の cad の口とイベントの形の検査', () => {
+  it('a 各口が cad:* のチャネルへ同じ引数を invoke する', async () => {
+    const { bridge, invoke } = await load();
+    for (const [name, channel, n] of CAD_METHODS) {
+      invoke.mockClear();
+      const args = Array.from({ length: n }, (_, i) => `arg${i}`);
+      await (bridge[name] as (...a: unknown[]) => Promise<unknown>)(...args, 'extra');
+      expect(invoke).toHaveBeenCalledWith(channel, ...args);
+    }
+    invoke.mockClear();
+    const bytes = new Uint8Array([1, 2, 3]);
+    await bridge.cadConvert('req-1', 'step', bytes);
+    expect(invoke).toHaveBeenCalledWith('cad:convert', 'req-1', 'step', bytes);
+  });
+
+  it('b cad:changed と cad:install-progress は正しい形だけが受け手に届く', async () => {
+    const { bridge, emitter } = await load();
+    const statuses: unknown[] = [];
+    const progresses: unknown[] = [];
+    const offStatus = bridge.onCadChanged((s) => statuses.push(s));
+    const offProgress = bridge.onCadInstallProgress((p) => progresses.push(p));
+    const sender = { sender: {} };
+    emitter.emit(CAD_EVENTS.changed, sender, CAD_STATUS);
+    emitter.emit(CAD_EVENTS.changed, sender, { ...CAD_STATUS, installed: 'yes' });
+    emitter.emit(CAD_EVENTS.changed, sender, { installed: true });
+    const progress = { stage: 'env', done: 1, total: 3 };
+    emitter.emit(CAD_EVENTS.installProgress, sender, progress);
+    emitter.emit(CAD_EVENTS.installProgress, sender, { stage: 'fetch', done: 1, total: 3 });
+    emitter.emit(CAD_EVENTS.installProgress, sender, { ...progress, done: -1 });
+    offStatus();
+    offProgress();
+    emitter.emit(CAD_EVENTS.changed, sender, CAD_STATUS);
+    emitter.emit(CAD_EVENTS.installProgress, sender, progress);
+    expect(statuses).toEqual([CAD_STATUS]);
+    expect(progresses).toEqual([progress]);
   });
 });

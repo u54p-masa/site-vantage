@@ -6,6 +6,7 @@ import { strToU8, zipSync } from 'fflate';
 import { ModelLoader } from '../../../../src/renderer/view/model3d/model-loader.ts';
 import { IfcLoader } from '../../../../src/renderer/view/model3d/ifc-loader.ts';
 import { OcctLoader } from '../../../../src/renderer/view/model3d/occt-loader.ts';
+import { OcctConvertSwitch } from '../../../../src/renderer/view/model3d/occt-convert-switch.ts';
 import { UrdfLoader } from '../../../../src/renderer/view/model3d/urdf-loader.ts';
 import { extractUrdfAttributes } from '../../../../src/renderer/view/model3d/urdf-extract.ts';
 import { fakeIfcApi, fakeOcctWorkers, installDomParser, urdfZipBytes } from './model3d-fakes.ts';
@@ -20,7 +21,7 @@ describe('urdf-loader', () => {
       vi.stubGlobal('fetch', fetchSpy);
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const stlParse = vi.spyOn(STLLoader.prototype, 'parse');
-      const loader = new ModelLoader({ ifc: new IfcLoader(fakeIfcApi()), occt: new OcctLoader({ createWorker: fakeOcctWorkers().create, wasmBaseUrl: () => '' }), urdf: new UrdfLoader() });
+      const loader = new ModelLoader({ ifc: new IfcLoader(fakeIfcApi()), occt: new OcctConvertSwitch({ native: null, wasm: new OcctLoader({ createWorker: fakeOcctWorkers().create, wasmBaseUrl: () => '' }) }), urdf: new UrdfLoader() });
       const { root } = await loader.load('zip', urdfZipBytes().buffer as ArrayBuffer, new AbortController().signal);
       // a.stl は同じ表の parse(STLLoader)で読まれる
       expect(stlParse).toHaveBeenCalledTimes(1);

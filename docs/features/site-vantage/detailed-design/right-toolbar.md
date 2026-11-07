@@ -19,7 +19,8 @@
 | `src/renderer/app/top-bar.ts` | 変更 | 右パネルの開閉のボタンを除く |
 | `src/renderer/i18n/ja.json`・`en.json` | 変更 | 右ツールバーの辞書(rightToolbar の名前空間)を足し、トップバーの右パネルの開閉の題(top の toggleRight)とタブの名前(model3d の tabs の view・models・library)を除く(3D モデルの案内の `model3d.tabs.noSite` は残す) |
 | `e2e/support/app.ts` | 変更 | 区画を開く `openSection` と右パネルを閉じる `closeRightPanel`(§22.7) |
-| `src/renderer/app/display-panel.ts`・`clip-panel.ts`・`bim/bim-settings.ts` | 新規(2026-11-05) | 区画「表示」「断面」と部材の当てはめの設定(§22.9) |
+| `src/renderer/app/display-panel.ts`・`clip-panel.ts`・`bim/bim-settings.ts` | 新規(2026-11-05) | 区画「表示」(2026-11-07 から帯の表示設定のパネル。§58.16)「断面」と部材の当てはめの設定(§22.9) |
+| `src/renderer/app/primary-display-panel.ts` | 削除(2026-11-07) | 右パネルの「表示」の区画の包み。区画を除いたので消した(§22.9) |
 | `src/renderer/app/settings-panel.ts`(2026-11-05 に削除。POIツールへ移した)・`ai-label-section.ts`・`plate-section.ts`・`bim/bim-section.ts`・`bim/bim-objectify-section.ts` | 変更(2026-11-05) | 区画への振り分け(§22.9) |
 
 ### 22.2. 設定(`settings.json` の `panels.right`)
@@ -28,9 +29,9 @@
 |---|---|---|---|
 | `open` | boolean | true | これまでと同じ |
 | `width` | number | 360 | これまでと同じ(280〜560) |
-| `section` | `RightSectionId` | `'display'` | 新規。最後に開いた区画。無い・知らない値は既定として読み、知らせない(2026-11-05 に既定を `settings` から `display` へ替えた) |
+| `section` | `RightSectionId` | `'poi'` | 新規。最後に開いた区画。無い・知らない値は既定として読み、知らせない(2026-11-05 に既定を `settings` から `display` へ、2026-11-07 に `display` から `poi` へ替えた) |
 
-- `RIGHT_SECTIONS` は `['poi', 'display', 'clip', 'measure', 'volume', 'models', 'library', 'hideVolume', 'aiLabel', 'plate', 'mesh', 'bim']`(`settings` は 2026-11-05 に、`site` は 2026-11-06 に除いた。§57。`cache` は 2026-11-07 に左パネルへ移した。§24.2。`hideVolume` は 2026-11-07 に断面の区画の小区画から分けて足した。§62.10)。`DEFAULT_RIGHT_SECTION` は `'display'`。
+- `RIGHT_SECTIONS` は `['poi', 'clip', 'measure', 'volume', 'models', 'library', 'hideVolume', 'aiLabel', 'plate', 'mesh', 'bim']`(`settings` は 2026-11-05 に、`site` は 2026-11-06 に除いた。§57。`cache` は 2026-11-07 に左パネルへ移した。§24.2。`display` は 2026-11-07 にペインの帯の表示設定へ移して除いた。§58.16。`hideVolume` は 2026-11-07 に断面の区画の小区画から分けて足した。§62.10)。`DEFAULT_RIGHT_SECTION` は上段の先頭の `'poi'`(機能設計 §21.6)。
 - 区画の ID を除くときは、覚えた値が `isRightSection` に通らなくなり、`readRightPanel` が既定の区画で読む(前の版の値 `view` などと同じ扱い)。
 - `parseSettingsPatch` は `panels.right` にだけ `section` を受け、`RIGHT_SECTIONS` に無い値・文字列でない値は形の違い(null)とする。`panels.left` の `section` は左パネルの節(§24.2)として受け、右パネルの区画の ID は形の違いとする。
 - 写しへの当て方(`mergeSettings`)と `SettingsStore.patch` は右パネルの項目を広げて重ねるので変えない。
@@ -39,7 +40,7 @@
 
 | 名前 | 中身 |
 |---|---|
-| `RIGHT_TOOLBAR_GROUPS` | 上段のまとまりの列 `[['poi'], ['display', 'clip'], ['measure', 'volume'], ['models', 'library', 'hideVolume'], ['aiLabel', 'plate', 'mesh', 'bim']]` |
+| `RIGHT_TOOLBAR_GROUPS` | 上段のまとまりの列 `[['poi'], ['clip'], ['measure', 'volume'], ['models', 'library', 'hideVolume'], ['aiLabel', 'plate', 'mesh', 'bim']]`(2026-11-07 に 2 つ目のまとまりから `display` を除き、4 つ目に `hideVolume` を足した) |
 | `RIGHT_TOOLBAR_BOTTOM` | 下段の列。`cache` を左パネルへ移した 2026-11-07 から空 `[]`(`bottomHeight()` は空なら 0、`RightToolbar` は空なら下段を描かない) |
 | `RIGHT_SECTION_LABEL_KEYS` | 区画 → 名前の辞書キー `rightToolbar.section.<ID>` |
 | `RIGHT_SECTION_ICONS` | 区画 → 16 × 16 の viewBox の path。`measure` は計測の `KIND_ICONS.distance` と同じ値。`hideVolume` は mmview2 の右ツールの絵を 2/3 にした値(§62.10) |
@@ -89,16 +90,16 @@
 
 | 部品 | 中身 | 注入 | testId |
 |---|---|---|---|
-| `<sv-primary-display-panel>`(`primary-display-panel.ts`。中は `<sv-display-panel>`(`display-panel.ts`)で、2026-11-07 から値を入力 `display`・`shared` で受け、変更を出力 `displayChange`(ペインごとの項目)・`sharedChange`(上限・印の遮蔽)で返す。包みがプライマリの値 `paneDisplayOf(settings)` を渡して `SettingsService.patch` へ写す。副ペインは `display-popover.ts` が同じパネルを包む。§58.16) | 見出し `settings.displayTitle`。点の上限・点の大きさの方式・点の大きさ・背景色(これまでの `SettingsPanel` の該当部分をそのまま移す)。2026-11-05 に bundle-editor と同じ項目と並びにした(§47.6) | `SettingsService`・`I18nService` | `point-budget`・`point-size-mode`・`point-size`・`point-size-value`・`background-color`・`background-preset-<名>`・`background-reset`(これまでと同じ) |
+| `<sv-display-panel>`(`display-panel.ts`。2026-11-07 から値を入力 `display` で受け、変更を出力 `displayChange` で返す。中央パネルの各ペインの帯の「⋯」の `display-popover.ts` が包む。§58.16。右パネルの「表示」の区画の包み `<sv-primary-display-panel>` は 2026-11-07 に区画ごと除いた) | 見出し `settings.displayTitle`。点の上限・点の大きさの方式・点の大きさ・背景色(これまでの `SettingsPanel` の該当部分をそのまま移す)。2026-11-05 に bundle-editor と同じ項目と並びにした(§47.6) | `I18nService` | `point-budget`・`point-size-mode`・`point-size`・`point-size-value`・`background-color`・`background-preset-<名>`・`background-reset`(これまでと同じ) |
 | `<sv-clip-panel>`(`clip-panel.ts`) | 見出し `settings.clipTitle`。クロップのスイッチとリセット、小見出し「階の切り取り」とスイッチ・階・高さ | `CropService`・`DollhouseService`・`I18nService` | `crop-toggle`・`crop-reset`・`floor-cut-*`(これまでと同じ) |
 | `<sv-bim-settings>`(`bim/bim-settings.ts`) | 小見出し `bim.settings.section`。壁・スラブの厚み、小見出し「オブジェクト化」と条件の入力と範囲の誤り | `SettingsService`・`I18nService` | `bim-wall-thickness`・`bim-slab-thickness`・`bim-objects-settings`・`bim-object-<キー>`(これまでと同じ)。誤りは `bim-settings-range`・`bim-settings-pair`(これまでの `bim-object-range` はオブジェクト化の範囲の選択欄と同じ名前だったので改めた) |
 | `<sv-ai-label-section>` | 節の末尾に「推論の部品 [管理]」の行(`aiLabel.install.open`・`aiLabel.install.openButton`)を節の状態によらず出す。状態が `hidden` の間は見出しと案内 `aiLabel.install.none` とこの行だけを出す | (これまでどおり) | `inference-open`(これまでと同じ)・`ai-label-install-none` |
 | `<sv-plate-section>` | 状態が `unusable` の間、状態の行の下に「プレートのグループ [グループを編集]」の行を出す(他の状態では読み取りの欄の `plate-edit-groups` が同じ働き) | (これまでどおり) | `plate-edit-groups`(どの状態でも 1 つ) |
 | `<sv-bim-section>` | 節の末尾に `<sv-bim-settings />` を置く | (これまでどおり) | |
 | `<sv-bim-objectify-section>` | 案内 `bim.object.settingsHint` の文言を「この区画の下の『設定』」を指す形にする | (これまでどおり) | |
-| `<sv-right-panel>` | 区画 `display`・`clip` の `<div class="section">` を足し、`<sv-inference-dialog />` を区画の外に置く | (これまでどおり) | `right-section-display`・`right-section-clip` |
+| `<sv-right-panel>` | 区画 `clip` の `<div class="section">` を足し、`<sv-inference-dialog />` を区画の外に置く(区画 `display` の `<div>` は 2026-11-07 に除いた) | (これまでどおり) | `right-section-clip`(`right-section-display` は 2026-11-07 に除いた) |
 
-- 辞書: `rightToolbar.section.display`(表示 / Display)・`rightToolbar.section.clip`(断面 / Clipping)を足す(設定の区画の名前と見出しの鍵は、区画を除いたときに辞書から除いた。§26.1)。`settings.displayTitle`・`settings.clipTitle`・`bim.settings.section`(設定 / Settings)・`aiLabel.install.none` を足す。これまでの `plates.settingsGroups`(プレートのグループ)は `plate-section.ts` の行の名前に使う。
-- 絵柄: `display` は目、`clip` は箱の上面を切る面(16 × 16 の線画。§22.3 の描き方)。
-- E2E の支え(§22.7): `RightSectionName` に `display`・`clip` を足す。点の上限・点の大きさ・背景色を触る spec は `openSection('display')`、クロップと階の切り取りは `openSection('clip')`、推論の部品の画面は `openSection('aiLabel')`、部材の当てはめの設定は `openSection('bim')`、「POI を表示」は `openSection('settings')` を前に呼ぶ。
+- 辞書: `rightToolbar.section.clip`(断面 / Clipping)を足す(設定の区画の名前と見出しの鍵は、区画を除いたときに辞書から除いた。§26.1。表示の区画の名前の鍵は 2026-11-07 に区画とともに除いた。見出し `settings.displayTitle` は帯の表示設定のパネルが使うので残す)。`settings.displayTitle`・`settings.clipTitle`・`bim.settings.section`(設定 / Settings)・`aiLabel.install.none` を足す。これまでの `plates.settingsGroups`(プレートのグループ)は `plate-section.ts` の行の名前に使う。
+- 絵柄: `clip` は箱の上面を切る面(`display` の目は 2026-11-07 に区画とともに除いた)(16 × 16 の線画。§22.3 の描き方)。
+- E2E の支え(§22.7): `RightSectionName` に `display`・`clip` を足す(2026-11-07 に表示の区画を除いたので、`openSection('display')` を呼ぶ spec は帯の表示設定を開く形へ後で直す)。点の上限・点の大きさ・背景色を触る spec は `openSection('display')`、クロップと階の切り取りは `openSection('clip')`、推論の部品の画面は `openSection('aiLabel')`、部材の当てはめの設定は `openSection('bim')`、「POI を表示」は `openSection('settings')` を前に呼ぶ。
 

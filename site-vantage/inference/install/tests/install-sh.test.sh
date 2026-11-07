@@ -1,5 +1,5 @@
 #!/bin/bash
-# install.sh と wsl/setup-user.sh の試験(test-unit/ai-label-bundle.yml の UT-2830〜UT-2837・UT-2839・UT-2846・UT-2847。詳細設計 §15.5.7)。
+# install.sh と wsl/setup-user.sh・setup-ocr.sh の試験(test-unit/ai-label-bundle.yml の UT-2830〜UT-2837・UT-2839・UT-2846・UT-2847、test-unit/python-env.yml の UT-7112。詳細設計 §15.5.7・§66.6)。
 # 外へ通信しない。偽の配布物(偽の wsl/setup-user.sh・wsl/setup-ocr.sh と、verify・fetch に決まった JSON の行を返す偽の Python)で流し、
 # 作った install.json をアプリの inference-record.ts の readInstallRecord で読む。
 # 使い方: bash inference/install/tests/install-sh.test.sh(site-vantage/ から。npm run test:install-scripts)
@@ -8,6 +8,7 @@ set -uo pipefail
 app="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 real_install="$app/inference/install/install.sh"
 real_setup_user="$app/inference/wsl/setup-user.sh"
+real_setup_ocr="$app/inference/wsl/setup-ocr.sh"
 base_json="$app/inference/manifest-base.json"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -235,12 +236,18 @@ for f in serve run check-listen stop-leftover; do printf '#!/bin/bash\n' >"$d/sr
 printf 'server\n' >"$d/llama/llama-b1/llama-server"
 tar -czf "$d/llama.tar.gz" -C "$d/llama" llama-b1
 sum="$(sha256sum "$d/llama.tar.gz" | cut -d' ' -f1)"
-# 偽の python3(uv-env を作り、偽の pip と uv を置く)と偽の curl(試験で作った tar.gz を写す)。
+# 偽の uv(受けた引数と UV_ の環境変数を uv-log に書き出す)。
+cat >"$d/fake-uv" <<EOF
+#!/bin/bash
+printf 'uv %s\n' "\$*" >>"$d/uv-log"
+env | grep '^UV_' | sort | sed 's/^/env /' >>"$d/uv-log"
+EOF
+# 偽の python3(uv-env を作り、偽の pip と偽の uv を置く)と偽の curl(試験で作った tar.gz を写す)。
 cat >"$d/bin/python3" <<EOF
 #!/bin/bash
 mkdir -p "\$3/bin"
 printf '#!/bin/bash\nexit 0\n' >"\$3/bin/pip"
-printf '#!/bin/bash\nexit 0\n' >"\$3/bin/uv"
+cp "$d/fake-uv" "\$3/bin/uv"
 chmod +x "\$3/bin/pip" "\$3/bin/uv"
 EOF
 cat >"$d/bin/curl" <<EOF
@@ -261,6 +268,34 @@ rm -rf "$d/base/versions"
 PATH="$d/bin:$PATH" SV_INFERENCE_BASE="$d/base" bash "$real_setup_user" 0.4.0 "$d/src" "$url" "$(printf '0%.0s' {1..64})" >/dev/null 2>&1
 code=$?
 check UT-2839 "SHA-256 が合わなければ失敗" test "$code" -ne 0
+
+# ---- UT-7112 setup-user.sh・setup-ocr.sh の uv の環境変数(詳細設計 §66.6) ----
+# uv の呼び出しのどれにも 4 つの環境変数が置き場の下の値で在り、--cache-dir を渡さない。
+uv_env_ok() { # uv_env_ok <ログ> <置き場>
+  local log="$1" b="$2" calls v
+  calls="$(grep -c '^uv ' "$log")"
+  ((calls > 0)) || return 1
+  for v in "UV_PYTHON_INSTALL_DIR=$b/python" "UV_CACHE_DIR=$b/uv-cache" "UV_NO_CONFIG=1" "UV_PYTHON_PREFERENCE=only-managed"; do
+    test "$(grep -cxF "env $v" "$log")" -eq "$calls" || return 1
+  done
+}
+rm -rf "$d/base" "$d/uv-log"
+mkdir -p "$d/base/bin"
+PATH="$d/bin:$PATH" SV_INFERENCE_BASE="$d/base" UV_CACHE_DIR=/elsewhere bash "$real_setup_user" 0.4.0 "$d/src" "$url" "$sum" >/dev/null 2>&1
+code=$?
+check UT-7112 "setup-user.sh の終了コード 0" test "$code" -eq 0
+check UT-7112 "setup-user.sh が uv venv と uv pip sync を流す" test "$(grep '^uv ' "$d/uv-log" | cut -d' ' -f2-3 | tr '\n' '|')" = "venv -q|pip sync|"
+check UT-7112 "setup-user.sh の uv に 4 つの環境変数(置き場の下)" uv_env_ok "$d/uv-log" "$d/base"
+check UT-7112 "setup-user.sh の uv に --cache-dir が無い" bash -c "! grep -q -- '--cache-dir' '$d/uv-log'"
+rm -f "$d/uv-log"
+mkdir -p "$d/base/versions/0.4.0/ocr"
+printf 'p==1\n' >"$d/base/versions/0.4.0/ocr/requirements-linux.lock"
+SV_INFERENCE_BASE="$d/base" bash "$real_setup_ocr" 0.4.0 ocr/requirements-linux.lock >/dev/null 2>&1
+code=$?
+check UT-7112 "setup-ocr.sh の終了コード 0" test "$code" -eq 0
+check UT-7112 "setup-ocr.sh が uv venv と uv pip sync を流す" test "$(grep '^uv ' "$d/uv-log" | cut -d' ' -f2-3 | tr '\n' '|')" = "venv -q|pip sync|"
+check UT-7112 "setup-ocr.sh の uv に 4 つの環境変数(置き場の下)" uv_env_ok "$d/uv-log" "$d/base"
+check UT-7112 "setup-ocr.sh の uv に --cache-dir が無い" bash -c "! grep -q -- '--cache-dir' '$d/uv-log'"
 
 # ---- UT-2846 部材の当てはめの見本(詳細設計 §18.7.11) ----
 new_case bimfail

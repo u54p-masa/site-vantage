@@ -1,0 +1,159 @@
+# test-functional.yml の分割パーツ(CAD 変換の部品。FT-4712〜FT-4719)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は §2.1、偽 IVION・手順 G は §2.3、区画を開く手順 RT は §2.14)。cleanup はすべて §2.6。正常系の主なケースと中止・点検の落ちだけを置く。見本は site-vantage/e2e/cad-convert.spec.ts。
+# 導入先 C: <作業フォルダ>/cad。手順 L の環境変数に、CAD 変換の部品の導入先の試験の差し込み口 SITE_VANTAGE_TEST_CAD_ROOT(詳細設計 §67.1.1)で C を、SITE_VANTAGE_TEST_INFERENCE_ROOT で <作業フォルダ>/inference を足す(PC の導入先に触れない)。
+# 見本 S: 辺 1 m の立方体 1 つの STEP(site-vantage/e2e/ に置く見本)。ケースごとに box-<ケース ID>.step の名前に写して使う(変換結果の再利用 §13.23 が別のケースに効かないように)。
+# 手順 CI(項を開く): 手順 RT で models を開き、区画の末尾の「CAD 変換の部品 [管理]」を押してダイアログ(§67.5)を出す。
+# 手順 CP(STEP を置く): Alpha 現場を開いて落ち着くのを待ち、canvas の中央を右クリックし、view-menu-load で S を選び(view-model-file)、place-dialog で place-submit を押す。口 M の rows のその行が loaded になるまで待つ(上限 120 秒)。
+# 口 CC: 試験の口 cadConvert()(installed・lastEngine(native | wasm)・lastMethod(native | wasm | reused | wasmFallback)・lastMs・fallback・badge(札の phase か null)。詳細設計 §67.9)。口 M: レンダラの口 model3d()(model-physics と同じ)。口 IPC: __siteVantageTest.ipcLog() の channel が cad:convert で direction が toMain の数。札: 変換の札(§67.8)。詳細: 行の属性編集のダイアログの「CADモデル変換」の節(§67.8)。
+# 変換結果: 置いた行の置き場(user-data/model3d/placements/*/models/<サイト ID>/ の下)の <S の名前から拡張子を除いたもの>.json(§13.23)。
+
+cases:
+  - id: FT-4712
+    title: 設定の「CAD 変換の部品」の項から導入すると、点検と段階が出て、終わると状態が版とディスクの使用量の導入済みになり、推論の部品は変わらない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1464、AC-1466、AC-1474"
+    design_ref: "機能設計 §67.3、機能設計 §67.4.1、機能設計 §67.4.2、機能設計 §67.4.4、機能設計 §67.5"
+    precondition: "ネットへ出られる(PyPI と Python の配布元)。C が無い状態で、偽 IVION で手順 L の後、F1 に手順 G。"
+    steps:
+      - "手順 CI を行い、ダイアログの状態と主のボタンと口 CC を読んで閉じる。手順 RT で aiLabel を開いて inference-open を押し、inference-state を読んで閉じる。"
+      - "手順 CI を行って「導入」を押す。点検の結果と段階(i / 5)を読み、導入が終わるまで待つ(上限 1,800 秒)。"
+      - "ダイアログの状態・導入する版の表示・口 CC を読む。C の直下の名前と C/versions/<版>/.venv の有無を読む。"
+      - "inference-open を押して inference-state を読み、<作業フォルダ>/inference の下に導入の記録があるかを読む。"
+    expected:
+      - "状態が「未導入」、主のボタンが「導入」、installed が偽。inference-state は未導入。"
+      - "点検の OS・ディスク・同梱の uv がすべて満たす。段階が点検・環境・確かめ・記録・片付け(i / 5)の順に進み、失敗の文が出ない。"
+      - "状態に版(<数>.<数>.<数>)とディスクの使用量が出て、「取り除く」が出る。installed が真。C に install.json・versions・python・uv-cache があり、.venv がある。"
+      - "inference-state は手順 1 と同じ未導入。導入の記録は無い。"
+    cleanup: "§2.6(C は作業フォルダの下なのでフォルダごと消える)"
+
+  - id: FT-4713
+    title: "導入済みで STEP を置くとネイティブで変換されて表示され、札・詳細・ダイアログの最後の変換に「ネイティブ」と時間が出る"
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1468、REQ-1040"
+    design_ref: "機能設計 §67.5、機能設計 §67.6、機能設計 §67.8、機能設計 §67.9"
+    precondition: "FT-4712 の後(導入済み)。口 IPC の数を n0 と控える。"
+    steps:
+      - "手順 CP を行う(S は box-FT-4713.step)。札が出ている間に札の方式を読む。"
+      - "行が loaded になったら口 CC と口 IPC の数を読み、画面の見本を撮る。"
+      - "その行の属性編集のダイアログを開き、「CADモデル変換」の節を読んで閉じる。"
+      - "手順 CI を行い、最後の変換を読む。"
+    expected:
+      - "札に box-FT-4713 と「ネイティブ」と経過の秒が出る。"
+      - "lastEngine が native。口 IPC の数が n0 + 1。3D 表示にモデルが出る。"
+      - "「変換: ネイティブ」(en では native を示す文言)と時間が出る。"
+      - "box-FT-4713 と「ネイティブ」と時間が出る。"
+    cleanup: "§2.6"
+
+  - id: FT-4714
+    title: "CAD 変換の部品が未導入の PC で STEP を置くと wasm で変換されて表示され、「変換: wasm」と出る"
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1463"
+    design_ref: "機能設計 §67.4.4、機能設計 §67.6、機能設計 §67.8、機能設計 §13.17"
+    precondition: "C が無い状態で、偽 IVION で手順 L の後、F1 に手順 G。"
+    steps:
+      - "口 CC を読む。手順 CP を行う(S は box-FT-4714.step)。札が出ている間に札の方式を読む。"
+      - "口 CC と口 IPC の数を読む。その行の属性編集のダイアログの「CADモデル変換」の節を読む。"
+      - "C の有無を読む。"
+    expected:
+      - "installed が偽。札に「wasm」が出る。行が loaded になり、3D 表示にモデルが出る。"
+      - "lastEngine が wasm。口 IPC の数が 0。「変換: wasm」と時間が出る。"
+      - "C が無い(黙って導入しない)。"
+    cleanup: "§2.6"
+
+  - id: FT-4715
+    title: 取り除くと未導入に戻って導入先が消え、ネイティブで作った変換結果はそのまま読め、新しく置く STEP は wasm で変換される
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1473、AC-1471"
+    design_ref: "機能設計 §67.4.2、機能設計 §67.4.4、機能設計 §67.7、機能設計 §13.23"
+    precondition: "FT-4718 の後(導入済みで、box-FT-4713 の変換結果が在る)。"
+    steps:
+      - "手順 CI を行って「取り除く」を押し、確かめのダイアログの文を読んで確定する。終わるまで待ち、状態・口 CC・C の有無・box-FT-4713.json の有無を読む。"
+      - "§2.1 の再起動をして F1 を選び、Alpha 現場を開く。box-FT-4713 の行が loaded になるまで待ち、口 IPC の数と、その行の「CADモデル変換」の節を読む。"
+      - "手順 CP を行う(S は box-FT-4715.step)。口 CC と口 IPC の数を読み、その行の「CADモデル変換」の節を読む。"
+    expected:
+      - "確かめに変換結果とモデルは消えない旨が出る。状態が「未導入」、installed が偽。C が無い。box-FT-4713.json は残っている。"
+      - "loaded になる。口 IPC の数が 0。「変換: 変換結果」が出る。"
+      - "行が loaded。lastEngine が wasm、口 IPC の数が 0、「変換: wasm」が出る。"
+    cleanup: "§2.6"
+
+  - id: FT-4716
+    title: 導入の途中で中止すると導入が止まり、状態が未導入に戻って途中の版の環境が残らない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1467"
+    design_ref: "機能設計 §67.4.2、機能設計 §67.5、機能設計 §67.10"
+    precondition: "ネットへ出られる。C が無い状態で、偽 IVION で手順 L の後、F1 に手順 G。"
+    steps:
+      - "手順 CI を行って「導入」を押し、段階が「環境」になったら「中止」を押す。"
+      - "段階の表示が消えるまで待ち(上限 60 秒)、状態・口 CC を読む。"
+      - "ダイアログを閉じて手順 CI をやり直し、C/install.json の有無と C/versions の下の名前を読む。C の下のパスを引数に持つ子のプロセス(uv・python)が残っているかを読む。"
+    expected:
+      - "「中止」が押せる。"
+      - "状態が「未導入」、主のボタンが「導入」、installed が偽。失敗の文は出ない。"
+      - "install.json が無く、versions の下に版のフォルダが無い。子のプロセスが残っていない。"
+    cleanup: "§2.6"
+
+  - id: FT-4717
+    title: ネイティブの変換の途中で配置ダイアログを閉じると変換が止まり、モデルも変換結果も一時のファイルも残らない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1472"
+    design_ref: "機能設計 §67.6、機能設計 §67.7、機能設計 §67.10"
+    precondition: "FT-4713 の後(導入済み)。口 IPC の数を n0 と控える。"
+    steps:
+      - "手順 CP の place-dialog が出るところまで行い(S は box-FT-4717.step)、口 IPC の数が n0 + 1 になった後、place-validation が結果を出す前に place-dialog を閉じる。"
+      - "2 秒待ち、ipcLog の cad:convert-cancel の toMain の数、口 M の rows、札の有無、C/work の下の名前を読む。python -m sv_cad convert の子のプロセスが残っているかを読む。"
+      - "user-data/model3d の下に box-FT-4717.json があるかを読む。"
+    expected:
+      - "place-dialog が閉じる。"
+      - "cad:convert-cancel が 1。box-FT-4717 の行が無く、札が出ていない。C/work の下に実行のフォルダが無い。子のプロセスが残っていない。"
+      - "無い。"
+    cleanup: "§2.6"
+    note: "S の変換が速すぎて結果の前に閉じられないときは、cad:convert の送信の直後(子の Python の起動の間)に閉じる。"
+
+  - id: FT-4718
+    title: ネイティブで変換した STEP の変換結果が置かれ、開き直すと変換せずにそれから表示する
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1471"
+    design_ref: "機能設計 §67.6、機能設計 §67.7、機能設計 §67.8、機能設計 §13.23"
+    precondition: "FT-4713 の後(box-FT-4713 をネイティブで変換して置いた)。"
+    steps:
+      - "2 秒待ち、変換結果の box-FT-4713.json を読む。"
+      - "§2.1 の再起動をして F1 を選び、Alpha 現場を開く。box-FT-4713 の行が loaded になるまで待つ。"
+      - "口 IPC の数を読み、その行の「CADモデル変換」の節を読み、3D 表示の見本を撮る。"
+    expected:
+      - "在って、JSON として読め、§13.23 の変換結果の形(元の版の欄を持つ)をしている。"
+      - "loaded になる。"
+      - "口 IPC の数が 0。「変換: 変換結果」が出る。モデルが 3D 表示に出る。"
+    cleanup: "§2.6"
+
+  - id: FT-4719
+    title: 導入の前の点検で同梱の uv の項目を満たさないと、その項目が出て導入が始まらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1465"
+    design_ref: "機能設計 §67.4.1、機能設計 §67.10、機能設計 §66.5"
+    precondition: "C が無い状態で、`tools/uv/` を一時的に退かし、手順 L の環境変数の PATH から uv を持つフォルダを全部外し(その PATH で which uv が何も返さないこと)、偽 IVION で手順 L の後、F1 に手順 G。"
+    steps:
+      - "手順 CI を行って「導入」を押し、点検の結果が出るまで待つ。"
+      - "点検の項目ごとの満たす・満たさないと文、段階の表示、状態、口 CC を読む。"
+      - "C/versions の有無を読む。"
+    expected:
+      - "点検の結果が出る。"
+      - "同梱の uv の項目だけが満たさないで、§66.5 の noUv の文(辞書の文言)が出る。段階は点検(1 / 5)から環境へ進まない。状態は「未導入」、installed が偽。"
+      - "C/versions が無い。"
+    cleanup: "§2.6"

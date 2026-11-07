@@ -1,0 +1,50 @@
+# test-functional.yml の分割パーツ(Python の環境の共通の作り方。FT-4710〜FT-4711)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は §2.1、区画を開く手順 RT は §2.14)。cleanup はすべて §2.6。正常系の主なケースと点検の落ちだけを置く。見本は site-vantage/e2e/python-env.spec.ts。
+# 導入先 R: <作業フォルダ>/inference。手順 L の環境変数に SITE_VANTAGE_TEST_INFERENCE_ROOT=R を足す(PC の %LOCALAPPDATA%・~/.local/share の導入先に触れない)。偽 IVION は使わない。
+# 前提の OS: アプリの中の推論の部品の導入は Windows で直接の形だけ(点検の OS が win32 x64 だけを通し、展開に System32 の tar.exe を使う。機能設計 §14.2.1)。この 2 件は Windows の PC で流す(Linux の devcontainer では blocked)。Linux での §66 の仕組みの確かめは CAD 変換の部品の FT-4712(python/・uv-cache/ が導入先の中にできる)で代える。
+# 配布物 Z: site-vantage で node scripts/package-inference.ts --variant cpu --version <manifest-base.json の版> --base <CPU の形の基(manifest-base.json から models・tiers・ocr を外し llama を null にしたもの。作業フォルダに作る)> --out <作業フォルダ>/pkg で作った CPU のみの形の zip。
+# 使う uv: 機能設計 §66.2 の決め方による(未組み立ての E2E では `tools/uv/linux/uv`(`npm run fetch-uv` が置く)。無ければ PATH の uv)。uv を外すケースでは `tools/uv/` を一時的に退かし、PATH の uv も外す。PATH の uv があればその場所を U と控える。
+# 手順 IF(配布物を選んで導入): 手順 RT で aiLabel を開き、inference-open を押す。メインの evaluate で dialog.showOpenDialog を Z を返す形に差し替え、inference-op-installFile を押す。
+# uv の既定の置き場 P: Windows は %APPDATA%\\uv\\python(Linux なら ~/.local/share/uv/python。XDG_DATA_HOME があれば $XDG_DATA_HOME/uv/python)。「P の一覧」は P の直下の名前の一覧(P が無ければ空)。
+
+cases:
+  - id: FT-4710
+    title: 推論の部品の CPU のみの形を導入すると、Python の本体とキャッシュが導入先の python/・uv-cache/ にでき、uv の既定の置き場に増えない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1461、AC-1462"
+    design_ref: "機能設計 §66.2、機能設計 §66.3、機能設計 §66.4、機能設計 §66.5、機能設計 §14.2.5"
+    precondition: "ネットへ出られる(PyPI と Python の配布元)。Z を作る。P の一覧を L0 と控える。R が無い状態で手順 L(上の環境変数を足す)。"
+    steps:
+      - "手順 IF を行う。inference-checks が出るまで待ち、inference-check-row の uv の行の data-ok を読む。"
+      - "inference-ask-cpu が出たら inference-continue-cpu を押す。inference-progress の段階が環境の作成を過ぎる(inference-models が出る、または inference-state が導入済みになる)まで待つ(上限 1,800 秒)。"
+      - "R の直下の名前、R/python の直下の名前、R/uv-cache の中のファイルの数、R/versions/<版>/.venv/pyvenv.cfg の home の行を読む。"
+      - "PATH から U のフォルダを外した環境で R\\versions\\<版>\\.venv\\Scripts\\python.exe -c(Linux なら R/versions/<版>/.venv/bin/python) 'import sys; print(sys.version_info[:2], sys.base_prefix)' を流す。"
+      - "P の一覧を読む。"
+    expected:
+      - "uv の行が data-ok 真。"
+      - "環境の作成で止まらず先へ進む。inference-error が出ない。"
+      - "R に python・uv-cache・versions がある。R/python に cpython-3.12 で始まる名前が 1 つ以上、R/uv-cache のファイルが 1 以上。home が R/python の下を指す。"
+      - "(3, 12) と、R/python の下のパスが出る。"
+      - "L0 と同じ(増えた名前が無い)。"
+    cleanup: "§2.6(R は作業フォルダの下なのでフォルダごと消える)。手順 2 で inference-models が出ていれば inference-cancel を押してから閉じる。"
+
+  - id: FT-4711
+    title: 使う uv が無いと、導入の前の点検の uv の行が満たさないになり、導入が始まらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1034"
+    design_ref: "機能設計 §66.2、機能設計 §66.5、機能設計 §14.2.2"
+    precondition: "Z を作る。`tools/uv/` を一時的に退かし、手順 L の環境変数の PATH から uv を持つフォルダを全部外す(外した PATH で which uv が何も返さないことを確かめる)。R が無い状態で手順 L。"
+    steps:
+      - "手順 IF を行う。inference-checks が出るまで待つ。"
+      - "inference-check-row の uv の行の data-ok と文、inference-ask-cpu の有無、inference-state を読む。"
+      - "R/versions の有無を読む。"
+    expected:
+      - "inference-checks が出る。"
+      - "uv の行が data-ok 偽で、文に §66.5 の noUv の文が出る。inference-ask-cpu は出ない(GPU の項目だけの落ちではないため)。inference-state は未導入のまま。"
+      - "R/versions が無い(環境を作り始めていない)。"
+    cleanup: "§2.6"

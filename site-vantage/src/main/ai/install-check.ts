@@ -1,8 +1,9 @@
-// 導入の前の点検(機能設計 §14.2.2、詳細設計 §15.1.1)。nvidia-smi・wsl.exe --status・OS の版・メモリ・空きを読み、満たさない項目を理由のコードで返す。
+// 導入の前の点検(機能設計 §14.2.2、詳細設計 §15.1.1)。nvidia-smi・wsl.exe --status・uv --version・OS の版・メモリ・空きを読み、満たさない項目を理由のコードで返す。
 // 命令の失敗と読めない出力は「満たさない」にし、例外を外へ出さない。段の判定は空きの量で行うので、ここでは GPU のメモリを見ない。
 import { join } from 'node:path';
 import type { AiCheckRow, AiInstallReason } from '../../shared/ai-api.ts';
 import { type InferenceForm, WSL_DISTRO } from './inference-paths.ts';
+import { checkUv } from '../python-env/pyenv-check.ts';
 
 /** 計算能力の下限と、CUDA 12.6 に対応するドライバの版の下限(機能設計 §14.2.2)。 */
 export const CHECK_MIN_CAPABILITY = 7.5;
@@ -27,6 +28,8 @@ export interface CheckDeps {
   readonly freeDiskBytes: (path: string) => number | Promise<number>;
   /** 子の環境(wsl.exe に WSL_UTF8 を足して渡す)。 */
   readonly env?: NodeJS.ProcessEnv;
+  /** 環境を作る uv(同梱 → PATH。詳細設計 §66)。native の形で uv --version を流す。 */
+  readonly uv: string;
 }
 
 export interface CheckInput {
@@ -101,6 +104,8 @@ export async function runInstallCheck(deps: CheckDeps, input: CheckInput): Promi
   rows.push(row('memory', mem !== null && Number.isFinite(mem) && mem >= CHECK_MIN_MEMORY_BYTES ? null : 'lowMemory'));
   const free = await safely(() => deps.freeDiskBytes(input.root));
   rows.push(row('disk', free !== null && Number.isFinite(free) && free >= input.requiredDiskBytes ? null : 'noDisk'));
+  // native の形は同梱の uv で環境を作る(CPU のみの形でも要る)。WSL2 の形はディストリビューションの中の uv を使う。
+  if (input.form === 'native') rows.push(row('uv', await checkUv({ uv: deps.uv, run: deps.run })));
   if (input.form === 'wsl') rows.push(row('wsl', await checkWsl(deps)));
   const failed = rows.filter((r) => !r.ok);
   const offer = !cpu && failed.length > 0 && failed.every((r) => r.item === 'gpu');

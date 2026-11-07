@@ -26,16 +26,16 @@
 1. `process.platform === 'linux'` かつ `process.arch === 'x64'` でなければ `PackageError`。`parsePackageOptions`(Windows と同じ)。`readElectronVersion`。`createBuildInfo({ …, target: 'linux-x64' })`。
 2. 作業フォルダ `.package/work-linux/` を作り直し、`scripts/build.ts --production` を流す。
 3. `ensureVerified(electronArtifact(cacheRoot, 版, 'linux'))`。
-4. `stageApp`・`stageResources`・`stageInference`(Windows と同じ)。
+4. `stageApp`・`stageResources`・`stageInference`・`stageUv(…, 'linux')`(Windows と同じ。uv は §66.5)。
 5. `builderEnv` を当て、`build({ targets: Platform.LINUX.createTarget('dir', Arch.x64), config: linuxBuilderConfig(…) })` で `out/linux-unpacked` を作る。
 6. `out/linux-unpacked` を `out/appimage-dir` へ写し(`cpSync`、リンクを保つ)、`installLauncher(out/appimage-dir, 包みのパス)`。
 7. `build({ targets: Platform.LINUX.createTarget('AppImage', Arch.x64), prepackaged: out/appimage-dir, … })`、続けて `build({ targets: …('deb', …), prepackaged: out/linux-unpacked, … })`。
-8. `verifyUnpacked({ platform: 'linux', unpacked: out/linux-unpacked, … })`・`verifyInferenceBundle`・`verifyAppImage`・`verifyDeb` の外れを全部集め、1 件でもあれば `PackageError`(`release/` を変えない)。
+8. `verifyUnpacked({ platform: 'linux', unpacked: out/linux-unpacked, … })`・`verifyInferenceBundle`・`verifyUvBundle`(§66.5)・`verifyAppImage`・`verifyDeb` の外れを全部集め、1 件でもあれば `PackageError`(`release/` を変えない)。
 9. `release/` へ AppImage と .deb を移し、パス・大きさ・Electron の版・コミット・所要時間を出す。`--keep-work` が無ければ作業フォルダを消す(中断でも消す)。
 
 ### 29.3. electron-builder の設定(`linuxBuilderConfig`)
 
-Windows の `builderConfig` と同じ値(`directories`・`asar: false`・`extraResources`・`electronVersion`・`electronDist`・依存の作り直しをしない・`executableName`・`productName`・`publish: null`)に、次を足す。
+Windows の `builderConfig` と同じ値(`directories`・`asar: false`・`extraResources`(`build-info.json`・`inference`・`uv`。uv は §66.5)・`electronVersion`・`electronDist`・依存の作り直しをしない・`executableName`・`productName`・`publish: null`)に、次を足す。
 
 | キー | 値 | 理由 |
 |---|---|---|
@@ -65,6 +65,8 @@ Windows の `builderConfig` と同じ値(`directories`・`asar: false`・`extraR
 1. `env.LOCALAPPDATA` が空でなければ `<LOCALAPPDATA>/SiteVantage/inference`(今までの値。Windows と試験)。
 2. `platform === 'win32'` なら `<home>/AppData/Local/SiteVantage/inference`。
 3. `env.XDG_DATA_HOME` が `/` で始まれば `<XDG_DATA_HOME>/SiteVantage/inference`、それ以外は `<home>/.local/share/SiteVantage/inference`。
+
+Python の本体とキャッシュはこの置き場の下の `python/`・`uv-cache/`(§66.3)で、uv の既定の置き場(`~/.local/share/uv`)を使わない。`install.sh` の native の形は `setup-user.sh` が同じ環境変数を置く(§66.6)。
 
 `inferenceRoot` は差し込み口の置き場が無いときにこれを `process.platform`・`homedir()` で呼ぶ。`main.ts` の既定もこれを呼ぶ(試験の環境変数の名前を持つ `inferenceRoot` は今までどおり試験の分岐の中だけで呼ぶ)。
 

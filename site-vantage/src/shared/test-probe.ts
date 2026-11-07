@@ -398,6 +398,44 @@ export function parseBimLayerProbe(value: unknown): BimLayerProbe | null {
   return { members: v['members'], groups: v['groups'], objects: v['objects'], triangles: v['triangles'] };
 }
 
+// ---- CAD 変換の部品の口(詳細設計 §67.9)。メインが executeJavaScript で読み、形を確かめてから返す ----
+
+export const RENDERER_CAD_CONVERT_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.cadConvert?.() ?? null';
+
+/**
+ * CAD 変換の部品の状態と直前の変換。installed は cadUsable の値、lastEngine(wasmFallback は wasm)・lastMethod・lastMs・fallback は
+ * CadStatusService.lastConvert の値(変換がまだ無ければ null)、badge は札の phase(出ていなければ null)。
+ */
+export interface CadConvertProbe {
+  readonly installed: boolean;
+  readonly lastEngine: 'native' | 'wasm' | null;
+  readonly lastMethod: 'native' | 'wasm' | 'reused' | 'wasmFallback' | null;
+  readonly lastMs: number | null;
+  readonly fallback: string | null;
+  readonly badge: 'running' | 'done' | null;
+}
+
+/** renderer の CAD 変換の部品の口。 */
+export interface CadConvertRendererProbe {
+  cadConvert(): CadConvertProbe;
+}
+
+const CAD_PROBE_KEYS = ['installed', 'lastEngine', 'lastMethod', 'lastMs', 'fallback', 'badge'] as const;
+
+/** cadConvert の戻りを確かめる。形が合わない・未知のキー・欠けたキーは null。 */
+export function parseCadConvertProbe(value: unknown): CadConvertProbe | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  const keys = Object.keys(v);
+  if (keys.length !== CAD_PROBE_KEYS.length || !CAD_PROBE_KEYS.every((k) => keys.includes(k))) return null;
+  const oneOf = (x: unknown, values: readonly unknown[]): boolean => x === null || values.includes(x);
+  if (typeof v['installed'] !== 'boolean') return null;
+  if (!oneOf(v['lastEngine'], ['native', 'wasm']) || !oneOf(v['lastMethod'], ['native', 'wasm', 'reused', 'wasmFallback']) || !oneOf(v['badge'], ['running', 'done'])) return null;
+  if (!(v['lastMs'] === null || (typeof v['lastMs'] === 'number' && Number.isFinite(v['lastMs']) && v['lastMs'] >= 0))) return null;
+  if (!(v['fallback'] === null || typeof v['fallback'] === 'string')) return null;
+  return v as unknown as CadConvertProbe;
+}
+
 // ---- スペースクリアの枠線の口(詳細設計 §62.14.8)。メインが executeJavaScript で読み、形を確かめてから返す ----
 
 export const RENDERER_HIDE_VOLUME_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.hideVolume?.() ?? null';
@@ -628,7 +666,7 @@ export interface CenterLayoutRendererProbe {
   panes3d(): Pane3dProbe[];
 }
 
-export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<HideVolumeRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe>, Partial<CenterLayoutRendererProbe> {
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<HideVolumeRendererProbe>, Partial<CadConvertRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe>, Partial<CenterLayoutRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */

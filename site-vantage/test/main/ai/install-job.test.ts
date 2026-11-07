@@ -237,8 +237,8 @@ describe('導入', () => {
     const dir = join(h.root, 'versions', '1.2.3');
     const uv = h.calls.filter((c) => c.command === 'uv');
     expect(uv.map((c) => c.args)).toEqual([
-      ['venv', '--python', '3.12', '--cache-dir', join(h.root, 'uv-cache'), join(dir, '.venv')],
-      ['pip', 'sync', 'requirements-win.lock', '--python', join(dir, '.venv', 'Scripts', 'python.exe'), '--cache-dir', join(h.root, 'uv-cache')],
+      ['venv', '--python', '3.12', join(dir, '.venv')],
+      ['pip', 'sync', join(dir, 'requirements-win.lock'), '--python', join(dir, '.venv', 'Scripts', 'python.exe')],
     ]);
     expect(uv.every((c) => c.options.cwd === dir && c.options.shell === false)).toBe(true);
     // llama.native を curl.exe で取り、llama/ へ展開する。
@@ -439,6 +439,8 @@ describe('WSL2 と更新・戻し・取り除き', () => {
       `rm ${join(h.root, 'versions')}`,
       `rm ${join(h.root, 'models')}`,
       `rm ${join(h.root, 'downloads')}`,
+      `rm ${join(h.root, 'python')}`,
+      `rm ${join(h.root, 'uv-cache')}`,
       `spawn wsl.exe --unregister ${WSL_DISTRO}`,
       'job.json at unregister: true',
       `rm ${join(h.root, 'wsl')}`,
@@ -763,7 +765,7 @@ describe('CPU のみの形(詳細設計 §17.7.12)', () => {
     await h.jobs.install('install');
     expect(h.stages()).toEqual(['select', 'extract', 'hash', 'check', 'env', 'verifyEnv', 'verifySample', 'record']);
     const sync = h.calls.find((c) => c.args.includes('sync'))!;
-    expect(sync.args).toContain('requirements-cpu-win.lock');
+    expect(sync.args).toContain(join(h.root, 'versions', '1.2.3', 'requirements-cpu-win.lock'));
     expect(recordOf(h).current.variant).toBe('cpu');
   });
 });
@@ -794,10 +796,10 @@ describe('OCR の導入', () => {
     const dir = join(a.root, 'versions', '1.2.3');
     const uv = a.calls.filter((c) => c.command === 'uv');
     expect(uv.map((c) => c.args).slice(2)).toEqual([
-      ['venv', '--python', '3.12', '--cache-dir', join(a.root, 'uv-cache'), join(dir, 'ocr', '.venv')],
-      ['pip', 'sync', 'ocr/requirements-win.lock', '--python', join(dir, 'ocr', '.venv', 'Scripts', 'python.exe'), '--cache-dir', join(a.root, 'uv-cache')],
+      ['venv', '--python', '3.12', join(dir, 'ocr', '.venv')],
+      ['pip', 'sync', join(dir, 'ocr/requirements-win.lock'), '--python', join(dir, 'ocr', '.venv', 'Scripts', 'python.exe')],
     ]);
-    expect(uv.every((c) => c.options.cwd === dir)).toBe(true);
+    expect(uv.slice(2).every((c) => c.options.cwd === join(dir, 'ocr'))).toBe(true);
     const fetches = a.calls.filter(isSidecar('fetch')).map((c) => argAfter(c, '--repo'));
     expect(fetches).toEqual(['facebook/sam3.1', 'Qwen/Qwen3-VL-2B-Instruct-GGUF', ...OCR_REPOS]);
     const subs = a.calls.map(subOf).filter((x) => x !== null).map((x) => x!.slice(0, 2).join(' '));
@@ -1077,5 +1079,83 @@ describe('推論の部品の子の環境(詳細設計 §15.3.1・§15.5.3)', () 
     expect(wsl.some((c) => c.args.includes('--import') && noProxy(c))).toBe(true);
     expect(fetchWsl.every((c) => c.args.includes('/home/sv/inference/bin/run'))).toBe(true);
     for (const c of [...native.calls, ...w.calls]) expect(JSON.stringify(envOf(c)), c.args.join(' ')).not.toContain(MARK);
+  });
+});
+
+describe('Python の環境(詳細設計 §66)', () => {
+  const U = 'C:\\Program Files\\SiteVantage\\resources\\uv\\uv.exe';
+  const PROXY = { HTTPS_PROXY: 'http://proxy.example:8080' };
+  const fourOf = (root: string) => ({ UV_PYTHON_INSTALL_DIR: join(root, 'python'), UV_CACHE_DIR: join(root, 'uv-cache'), UV_NO_CONFIG: '1', UV_PYTHON_PREFERENCE: 'only-managed' });
+  const isUv = (c: SpawnCall) => c.command === U;
+
+  it('UT-7109 導入のジョブの env の段は createVenv で版の環境を作り、4 つの値が付き --cache-dir が無く、venv の後に env の 1/3 を送る', async () => {
+    const h = harness({ deps: { uvCommand: U, env: { PATH: 'C:\\bin', SystemRoot: 'C:\\Windows', ...PROXY } } });
+    await h.jobs.install('install');
+    const dir = join(h.root, 'versions', '1.2.3');
+    const uv = h.calls.filter(isUv);
+    expect(uv.map((c) => c.args)).toEqual([
+      ['venv', '--python', '3.12', join(dir, '.venv')],
+      ['pip', 'sync', join(dir, 'requirements-win.lock'), '--python', join(dir, '.venv', 'Scripts', 'python.exe')],
+    ]);
+    expect(h.calls.some((c) => c.command === 'uv')).toBe(false);
+    for (const c of uv) {
+      expect(c.options.cwd).toBe(dir);
+      expect(c.options.env).toMatchObject({ ...fourOf(h.root), ...PROXY, PATH: 'C:\\bin' });
+      expect(c.args).not.toContain('--cache-dir');
+    }
+    const env = h.progress.filter((p) => p.stage === 'env').map((p) => `${p.done}/${p.total}`);
+    expect(env.slice(0, 3)).toEqual(['0/3', '1/3', '2/3']);
+    expect(existsSync(join(h.root, 'install.json'))).toBe(true);
+  });
+
+  it('UT-7110 OCR の環境も createVenv で ocr/.venv に作り、4 つの値が付き --cache-dir が無い', async () => {
+    const ocrSample = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'ocr' ? { stdout: [jsonLine(OCR_RESULT)] } : undefined);
+    const h = harness({ extracted: PKG_OCR, manifest: ocrManifest, consent: [MODEL_IDS.sam, MODEL_IDS.q2, ...OCR_IDS], on: ocrSample, deps: { uvCommand: U } });
+    await h.jobs.install('install');
+    const dir = join(h.root, 'versions', '1.2.3');
+    const ocr = h.calls.filter(isUv).slice(2);
+    expect(ocr.map((c) => c.args)).toEqual([
+      ['venv', '--python', '3.12', join(dir, 'ocr', '.venv')],
+      ['pip', 'sync', join(dir, 'ocr', 'requirements-win.lock'), '--python', join(dir, 'ocr', '.venv', 'Scripts', 'python.exe')],
+    ]);
+    for (const c of ocr) {
+      expect(c.options.cwd).toBe(join(dir, 'ocr'));
+      expect(c.options.env).toMatchObject(fourOf(h.root));
+    }
+  });
+
+  it('UT-7115 取り除きは python/・uv-cache/ も消し、更新は python/・uv-cache/・models/ を消さない', async () => {
+    const a = harness({ record: recordValue(['sam']) });
+    for (const d of ['versions/1.2.3', 'models/hub', 'downloads', 'python/cpython-3.12', 'uv-cache/wheels']) mkdirSync(join(a.root, d), { recursive: true });
+    await a.jobs.install('remove');
+    for (const d of ['versions', 'models', 'downloads', 'python', 'uv-cache', 'job.json']) expect(existsSync(join(a.root, d)), d).toBe(false);
+
+    // b. 新しい版への更新は共有の python/・uv-cache/・models/ と前の版に触れない(今の実装の更新は古い版を消さない)。
+    const b = harness({ version: '1.3.0', record: recordValue(['sam']) });
+    for (const d of ['versions/1.2.3', 'models/hub', 'python/cpython-3.12', 'uv-cache/wheels']) mkdirSync(join(b.root, d), { recursive: true });
+    await b.jobs.install('update');
+    for (const d of ['versions/1.2.3', 'versions/1.3.0', 'python/cpython-3.12', 'uv-cache/wheels', 'models/hub']) expect(existsSync(join(b.root, d)), d).toBe(true);
+    expect(b.log.filter((l) => l.startsWith('rm ') && /(python|uv-cache|models)$/.test(l))).toEqual([]);
+  });
+
+  it('UT-W3024 createVenv が envFailed を返すと env の段で止まり、llama.cpp の取得と記録へ進まない', async () => {
+    const fails: [string, (c: SpawnCall) => boolean, boolean][] = [
+      ['a', (c) => isUv(c) && c.args[0] === 'venv', false],
+      ['b', (c) => isUv(c) && c.args[0] === 'pip', false],
+      ['c', (c) => isUv(c) && c.args[0] === 'pip' && c.args[2]!.includes('ocr'), true],
+    ];
+    for (const [name, failing, ocr] of fails) {
+      const h = harness({
+        deps: { uvCommand: U },
+        ...(ocr ? { extracted: PKG_OCR, manifest: ocrManifest, consent: [MODEL_IDS.sam, MODEL_IDS.q2, ...OCR_IDS] } : {}),
+        on: (c) => (failing(c) ? { code: 1 } : undefined),
+      });
+      await expect(h.jobs.install('install'), name).rejects.toMatchObject({ reason: 'envFailed' });
+      expect(existsSync(join(h.root, 'install.json')), name).toBe(false);
+      if (!ocr) {
+        expect(h.calls.some((c) => basename(c.command) === 'curl.exe'), name).toBe(false);
+        expect(h.calls.some((c) => basename(c.command) === 'tar.exe' && basename(argAfter(c, '-C')) === 'llama'), name).toBe(false);
+      }
+    }
   });
 });

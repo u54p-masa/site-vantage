@@ -143,7 +143,7 @@ cases:
     spec_file: site-vantage/test/main/ai/install-job.test.ts
     implemented: true
     input: "Windows で直接の形で env の段を流す"
-    expected: "uv venv --python 3.12 と uv pip sync requirements-win.lock を引数の配列で呼び、キャッシュが導入先の uv-cache"
+    expected: "uv venv --python 3.12 と uv pip sync requirements-win.lock を引数の配列で呼び、キャッシュが導入先の uv-cache(環境変数 UV_CACHE_DIR で渡し --cache-dir を使わない。lock は版の環境の下の絶対パス。UT-7109)"
 
   - id: UT-1671
     type: blackbox

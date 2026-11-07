@@ -1,0 +1,36 @@
+# 推論の部品の Python の環境をアプリに閉じることの受入シナリオ(ST-417)。CAD 変換の部品の分は cad-convert.yml。
+# ホーム H・置き場 P・Q・R・uv を外した PATH・パッケージ A0・A1・配布物 Z0・Z1 の定義は test-system.md §2.12。作り方の正は機能設計 §66。
+# 環境 F の部分は PC の本当のホームの下に触れない。環境 W の部分は既にある uv の置き場と導入済みの推論の部品を消さない(条件に合わなければ blocked)。
+
+cases:
+  - id: ST-417
+    category: acceptance
+    title: 同梱の uv で推論の部品を導入すると、PATH の uv と uv の既定の置き場に頼らずに起動して使え、導入先を消すと跡が残らない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1034, AC-1461, AC-1462"
+    precondition: "前半は環境 F(ネットあり)。作業フォルダの下にホーム H1・H2・H3 を作る。A0・A1・Z0・Z1 を作る。後半は環境 W で利用者が手作業で行う(パッケージ `package:win`、GPU あり)。W の PC は `where uv` が何も返さず、`%APPDATA%\\uv\\python` が無く、推論の部品が未導入であること。合わなければ後半を blocked とし、消して合わせない(§2.12)。"
+    steps:
+      - "F-0(H1・uv を外した PATH): A1 を写した別の展開から `resources/uv/uv` を消して起こし、Z1 を選んで導入を押す。点検の uv の行と R/versions の有無を読んで閉じる。"
+      - "F-1(H1・uv を外した PATH):A1 を起こし、設定の推論の部品から Z1 を選んで導入する(CPU のみで続ける)。導入の前の点検の uv の行と、終わった後の状態を読む。"
+      - "F-2: R の直下、R/python の直下、R/uv-cache のファイルの数、版の環境の `pyvenv.cfg` の home を読む。uv を外した PATH で版の環境の python から `import sv_inference` と `sys.base_prefix` を流す。P・Q の一覧を読む。"
+      - "F-3: 設定から推論の部品を取り除き、R と P・Q の一覧を読む。もう一度 Z1 を導入してアプリを閉じ、R のフォルダを消して A1 を起こし直す。状態と P・Q の一覧を読む。"
+      - "F-4(H2): PATH に uv がある状態で A0 から Z0 を導入して閉じる。uv を外した PATH で A1 を起こし、状態を読んで v0 の環境の python から `import sv_inference` を流す。続けて Z1 で更新し、v1 の `pyvenv.cfg` の home を読む。"
+      - "F-5(H3・PATH に uv): Z1 を展開した中の `install.sh` を `--root` を付けずに流し、確認に y で答える。R の直下と P・Q の一覧を読み、A1 を起こして状態を読む。"
+      - "W-1: `%APPDATA%\\uv\\python` の有無と `%LOCALAPPDATA%\\uv\\cache` の下の一覧(L)を控える。パッケージを起こし、設定から同梱の版を導入する。終わったら導入先の `python\\`・`uv-cache\\` と版の環境の `pyvenv.cfg` の home を読む。"
+      - "W-2: アプリを起こし直し、kke が接続先に無ければ足して、§2.5 のアカウントで承認してログインし RVCテスト２を開く。パノラマ 1 枚を選んで語の指示で実行する。できたラベルを削除する。"
+      - "W-3: WSL2 の形で導入された PC でだけ、ディストリビューションの中の `/home/sv/inference/python`・`uv-cache` の有無と、`~/.local/share/uv/python` の有無を読む。"
+      - "W-4: 設定から推論の部品を取り除き、導入先の有無、`%APPDATA%\\uv\\python` の有無、`%LOCALAPPDATA%\\uv\\cache` の下の一覧を読む。"
+    expected:
+      - "F-0: uv の行が満たさないで「同梱の uv が見つからないか動きません」の旨が出て、導入が始まらず R/versions が無い。"
+      - "F-1: uv の行が満たすで、導入済みになる。"
+      - "F-2: R に python・uv-cache・versions があり、R/python に cpython-3.12 の名前、R/uv-cache にファイルがあり、home と `sys.base_prefix` が R/python の下を指す。import が通る。P・Q は無い。"
+      - "F-3: 取り除きの後と消した後のどちらも、R が無く(消した後は状態が未導入)、P・Q が無い。"
+      - "F-4: A1 で状態が v0 の導入済みのまま、import が通る(作り直さない)。v1 の home は R/python の下を指す。"
+      - "F-5: R に python・uv-cache があり、P・Q は無い。A1 で導入済みと出る。"
+      - "W-1: 導入済みになり見本の推論の結果が出る。`python\\`・`uv-cache\\` があり、home が導入先の `python\\` の下を指す。"
+      - "W-2: 推論の部品が起動してモデルの読み込みの後に実行が進み、ラベルができる。"
+      - "W-3: 中の導入先に `python`・`uv-cache` があり、`~/.local/share/uv/python` が無い。WSL2 の形でない PC ではこの項を未判定として note に残す。"
+      - "W-4: 導入先が無く、`%APPDATA%\\uv\\python` が無いまま、uv のキャッシュの一覧が L と同じ。"
+    cleanup: "環境 F は作業フォルダを消す。環境 W は W-4 で取り除いた後、ログアウトし、W-2 で足した場合だけ接続先を削除して、作業フォルダの削除を利用者に依頼する(ラベルは W-2 で削除済み)。"

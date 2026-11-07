@@ -298,9 +298,9 @@ updated: 2026-11-04
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-06(FT-4700〜FT-4705 の 3D モデルの簡易物理だけ: ローカルの Electron + 偽 IVION のドールハウス棟。描画は SwiftShader。他のケースは test-functional-results.yml の各エントリの日付を参照)
-- 合否: FT-4700〜FT-4705 は 6 件中 pass 6 / fail 0 / blocked 0(e2e/model-physics.spec.ts、ギズモのホイールの回避を外して再実行)
-- タスク: [20261106-site-vantage-gizmo-redraw](../../tasks/done/20261106-site-vantage-gizmo-redraw.md)
+- 最終実施: 2026-11-07(FT-4710〜FT-4719 の Python の環境と CAD 変換の部品だけ。不具合の直しの後に FT-4712〜FT-4716・FT-4718 を再実施: ローカルの Electron(Linux)+ 偽 IVION の Alpha 現場。描画は SwiftShader。他のケースは test-functional-results.yml の各エントリの日付を参照)
+- 合否: 10 件中 pass 8 / fail 0 / blocked 2(blocked は Windows の PC が要る FT-4710・FT-4711。e2e/cad-convert.spec.ts・e2e/python-env.spec.ts)
+- タスク: [20261107-site-vantage-python-env-closed](../../tasks/done/20261107-site-vantage-python-env-closed.md)、[20261107-site-vantage-cad-native-convert](../../tasks/done/20261107-site-vantage-cad-native-convert.md)
 - 最終実施(スペースクリア): 2026-11-06(FT-4404・FT-4406 だけ: ローカルの Electron + 偽 IVION の地図棟。描画は SwiftShader)
 - 合否(スペースクリア): FT-4404・FT-4406 は 2 件中 pass 2 / fail 0 / blocked 0(e2e/hide-volume.spec.ts、見本 2 件を含め 4 テスト pass)
 - タスク(スペースクリア): [20261106-site-vantage-hide-volume-outline](../../tasks/done/20261106-site-vantage-hide-volume-outline.md)

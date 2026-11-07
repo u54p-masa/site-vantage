@@ -23,13 +23,14 @@ import {
   rewriteResourceUrl,
 } from '../../../../src/renderer/view/model3d/model-loader.ts';
 import { OcctLoader } from '../../../../src/renderer/view/model3d/occt-loader.ts';
+import { OcctConvertSwitch } from '../../../../src/renderer/view/model3d/occt-convert-switch.ts';
 import { UrdfLoader } from '../../../../src/renderer/view/model3d/urdf-loader.ts';
 import { DAE_TEXT, OBJ_TEXT, PLY_TEXT, bytesOf, fakeIfcApi, fakeOcctWorkers, glbBytes, installDomParser, installImageDocument, occtResult, urdfZipBytes } from './model3d-fakes.ts';
 
 /** 形式別のローダの偽(実物の型の口だけ)。 */
 function fakeDeps() {
   const ifc = { load: vi.fn<ModelLoaderDeps['ifc']['load']>(async () => new Group()) };
-  const occt = { convert: vi.fn<ModelLoaderDeps['occt']['convert']>(async () => occtResult()) };
+  const occt = { convert: vi.fn<ModelLoaderDeps['occt']['convert']>(async () => ({ result: occtResult(), record: { method: 'wasm', ms: 1, fallback: null } })) };
   const urdf = { load: vi.fn<ModelLoaderDeps['urdf']['load']>(async () => new Group() as never) };
   const deps: ModelLoaderDeps = { ifc, occt, urdf };
   return { deps, ifc, occt, urdf };
@@ -96,7 +97,7 @@ describe('model-loader', () => {
     const workers = fakeOcctWorkers();
     const ifcApi = fakeIfcApi();
     const occt = new OcctLoader({ createWorker: workers.create, wasmBaseUrl: () => 'app://site-vantage/wasm/occt/' });
-    const loader = new ModelLoader({ ifc: new IfcLoader(ifcApi), occt, urdf: new UrdfLoader() });
+    const loader = new ModelLoader({ ifc: new IfcLoader(ifcApi), occt: new OcctConvertSwitch({ native: null, wasm: occt }), urdf: new UrdfLoader() });
     const objParse = vi.spyOn(OBJLoader.prototype, 'parse');
     const daeParse = vi.spyOn(ColladaLoader.prototype, 'parse');
     const plyParse = vi.spyOn(PLYLoader.prototype, 'parse');
