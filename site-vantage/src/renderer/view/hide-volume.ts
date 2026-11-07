@@ -1,6 +1,7 @@
 // スペースクリアの描かない判定の純関数(詳細設計 §62.4)。形の表の原点と詰め方、テクスチャ、ノードの行列、内外の判定、矩形の既定、名前の既定、平面図の重ねの配列。
 // 3D 表示の枠線の描く項目・線分・見た目・切り取りの平面と定数(詳細設計 §62.14)。three に触らない。
 // 判定の順と式は頂点シェーダ(cloud-material.ts の svHidden)と同じにする(移植元は mmview2 pointcloud-hide-volume 詳細設計 §3.3・§4.2)。
+import { depthClipPlanes, type DepthSlab } from './crop-mode.ts';
 import { DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three';
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { HIDE_VOLUME_LIMITS, type HideVolume } from '../../shared/hide-volume.ts';
@@ -286,8 +287,8 @@ export function hideOutlineStyle(item: Pick<HideOutlineItem, 'enabled' | 'select
   return { widthPx: item.selected ? HIDE_OUTLINE_PX.selected : item.enabled ? HIDE_OUTLINE_PX.on : HIDE_OUTLINE_PX.off, dashed: !item.enabled, halo: item.selected };
 }
 
-/** 切り取りの平面: クロップの箱があれば 6 枚、天井があれば 1 枚(POI の印の出し方と同じ範囲を残す)。 */
-export function hideClipPlanes(box: CropBox | null, ceiling: number | null): HideClipPlane[] {
+/** 切り取りの平面: クロップの箱があれば 6 枚、奥行きのスラブがあれば 2 枚(POI の印の出し方と同じ範囲を残す。詳細設計 §10.15.4)。 */
+export function hideClipPlanes(box: CropBox | null, depth: DepthSlab | null): HideClipPlane[] {
   const out: HideClipPlane[] = [];
   if (box !== null) {
     const axes = cropAxes(box);
@@ -297,6 +298,6 @@ export function hideClipPlanes(box: CropBox | null, ceiling: number | null): Hid
       out.push([u[0], u[1], u[2], h - uc], [-u[0], -u[1], -u[2], h + uc]);
     });
   }
-  if (ceiling !== null) out.push([0, 0, -1, ceiling]);
+  if (depth !== null) out.push(...depthClipPlanes(depth));
   return out;
 }

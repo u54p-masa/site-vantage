@@ -6,33 +6,33 @@ import { describe, expect, it } from 'vitest';
 const ROOT = join(process.cwd(), 'src', 'renderer');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 
-describe('UT-882 断面の区画にクロップの編集のスイッチを置き、Viewport が編集の状態を CropController へ渡し、辞書に文言がある', () => {
-  it('1. スイッチはクロップのスイッチとリセットの間にあり、CropService の edit・canEdit を引く', () => {
-    const panel = read('app/clip-panel.ts');
-    const toggle = /<input[^>]*data-testid="crop-toggle"[^>]*\/>/.exec(panel)![0];
-    const edit = /<input[^>]*data-testid="crop-edit"[^>]*\/>/.exec(panel)![0];
-    const reset = /<button[^>]*data-testid="crop-reset"[^>]*>/.exec(panel)![0];
-    expect(panel.indexOf(edit)).toBeGreaterThan(panel.indexOf(toggle));
+describe('UT-882 クロップの設定のポップオーバーの矩形にクロップ領域表示のスイッチを置き、Viewport が矩形のときだけ編集の状態を CropController へ渡し、辞書に文言がある', () => {
+  it('1. スイッチはギズモ・リセットの前にあり、CropService の edit・canEdit を引く(2026-11-07 に断面の区画から移した)', () => {
+    const panel = read('app/crop-popover.ts');
+    const edit = /<input[^>]*'crop-edit'[^>]*\/>/.exec(panel)![0];
+    const reset = /<button[^>]*'crop-reset'[^>]*>/.exec(panel)![0];
     expect(panel.indexOf(reset)).toBeGreaterThan(panel.indexOf(edit));
     expect(edit).toContain('role="switch"');
     expect(edit).toContain('[checked]="crop.edit()"');
     expect(edit).toContain('[disabled]="!crop.canEdit()"');
-    expect(edit).toContain(`[title]="i18n.t('settings.cropEditTitle')"`);
-    expect(edit).toContain(`[attr.aria-label]="i18n.t('settings.cropEditTitle')"`);
-    expect(panel).toContain("{{ i18n.t('settings.cropEdit') }}");
+    expect(edit).toContain(`[title]="i18n.t('cropMode.areaTitle')"`);
+    expect(edit).toContain(`[attr.aria-label]="i18n.t('cropMode.areaTitle')"`);
+    expect(panel).toContain("{{ i18n.t('cropMode.area') }}");
     expect(panel).toContain('this.crop.setEdit(input.checked);');
   });
-  it('2. viewport の effect が edit() を読んで setEditable へ渡す', () => {
+  it('2. viewport の effect が boxEditable() を読んで setEditable へ渡す', () => {
     const vp = read('app/viewport.ts');
-    expect(vp).toMatch(/const edit = this\.#crop\.edit\(\);\s*untracked\(\(\) => c\?\.crop\.setEditable\(edit\)\);/);
+    expect(vp).toMatch(/const edit = this\.#crop\.boxEditable\(\);\s*untracked\(\(\) => c\?\.crop\.setEditable\(edit\)\);/);
+    expect(read('services/crop.service.ts')).toContain("readonly boxEditable = computed(() => this.mode() === 'box' && this.#edit());");
   });
   it('3. 辞書', () => {
     for (const lang of ['ja', 'en']) {
-      const settings = (JSON.parse(read(`i18n/${lang}.json`)) as { settings: Record<string, unknown> }).settings;
-      for (const k of ['cropEdit', 'cropEditTitle']) {
-        expect(typeof settings[k], `${lang} ${k}`).toBe('string');
-        expect((settings[k] as string).length, `${lang} ${k}`).toBeGreaterThan(0);
+      const d = (JSON.parse(read(`i18n/${lang}.json`)) as { cropMode: Record<string, unknown>; settings: Record<string, unknown> });
+      for (const k of ['area', 'areaTitle']) {
+        expect(typeof d.cropMode[k], `${lang} ${k}`).toBe('string');
+        expect((d.cropMode[k] as string).length, `${lang} ${k}`).toBeGreaterThan(0);
       }
+      for (const k of ['cropEdit', 'cropEditTitle']) expect(d.settings[k], `${lang} ${k}`).toBeUndefined();
     }
   });
 });
@@ -40,7 +40,7 @@ describe('UT-882 断面の区画にクロップの編集のスイッチを置き
 describe('UT-869 2D フロアマップは箱の編集が切れている間、箱の線と塗りだけを描き、取っ手を描かず、取っ手と内側の当たりを取らない', () => {
   const src = read('app/floor-map.ts');
   it('1. 描く effect が edit() を追う', () => {
-    expect(src).toMatch(/this\.#crop\.box\(\);\s*this\.#crop\.edit\(\);/);
+    expect(src).toMatch(/this\.#crop\.mapBox\(\);\s*this\.#crop\.edit\(\);/);
   });
   it('2. 取っ手は編集のときだけ描き、口の handles は切ると空で corners は残す', () => {
     expect(src).toContain('const cropEdit = this.#crop.edit();');
@@ -52,7 +52,7 @@ describe('UT-869 2D フロアマップは箱の編集が切れている間、箱
     expect(src.slice(src.lastIndexOf('if (cropLayout !== null) {', fill), fill)).not.toContain('cropEdit');
   });
   it('3. 当たりは編集を切ると null', () => {
-    expect(src).toContain("return layout === null || this.#crop.box() === null || !this.#crop.edit() ? null : pickMapCrop(layout, x, y);");
+    expect(src).toContain("return layout === null || this.#crop.mapBox() === null || !this.#crop.edit() ? null : pickMapCrop(layout, x, y);");
   });
   it('4. ドラッグの途中で切ると押した時の箱へ戻す', () => {
     const move = src.slice(src.indexOf('#moveCrop(d: CropDrag'), src.indexOf('#cancelCropDrag(): void'));

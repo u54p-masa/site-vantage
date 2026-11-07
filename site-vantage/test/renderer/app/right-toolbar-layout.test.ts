@@ -42,24 +42,24 @@ describe('右ツールバーの押下と出す区画', () => {
 describe('右ツールバーの並び', () => {
   const dividers = (items: ReturnType<typeof topItems>): RightSectionId[] => items.filter((i) => i.divider).map((i) => i.id);
 
-  it('UT-3012 topItems は上段の 11 区画を 5 つのまとまりの順に並べ、2 つ目以降のまとまりの先頭に区切りを付ける', () => {
+  it('UT-3012 topItems は上段の 10 区画を 4 つのまとまりの順に並べ、2 つ目以降のまとまりの先頭に区切りを付ける', () => {
     const items = topItems(set());
-    expect(items.map((i) => i.id)).toEqual(['poi', 'clip', 'measure', 'volume', 'models', 'library', 'hideVolume', 'aiLabel', 'plate', 'mesh', 'bim']);
-    expect(dividers(items)).toEqual(['clip', 'measure', 'models', 'aiLabel']);
+    expect(items.map((i) => i.id)).toEqual(['poi', 'measure', 'volume', 'models', 'library', 'hideVolume', 'aiLabel', 'plate', 'mesh', 'bim']);
+    expect(dividers(items)).toEqual(['measure', 'models', 'aiLabel']);
   });
 
   it('UT-3013 topItems は出さない区画を除き、まとまりの先頭が除かれたら残りの先頭に区切りを付け、空のまとまりは数えない', () => {
     const a = topItems(set('plate', 'mesh'));
-    expect(a).toHaveLength(9);
-    expect(dividers(a)).toEqual(['clip', 'measure', 'models', 'aiLabel']);
+    expect(a).toHaveLength(8);
+    expect(dividers(a)).toEqual(['measure', 'models', 'aiLabel']);
     expect(a.at(-1)).toEqual({ id: 'bim', divider: false });
     const b = topItems(set('poi'));
-    expect(b).toHaveLength(10);
-    expect(b[0]).toEqual({ id: 'clip', divider: false });
-    expect(dividers(b)).toEqual(['measure', 'models', 'aiLabel']);
+    expect(b).toHaveLength(9);
+    expect(b[0]).toEqual({ id: 'measure', divider: false });
+    expect(dividers(b)).toEqual(['models', 'aiLabel']);
     const c = topItems(set('aiLabel', 'plate', 'mesh', 'bim'));
-    expect(c).toHaveLength(7);
-    expect(dividers(c)).toEqual(['clip', 'measure', 'models']);
+    expect(c).toHaveLength(6);
+    expect(dividers(c)).toEqual(['measure', 'models']);
   });
 
   it('UT-3014 foldTopItems は高さの和が収まれば畳まず、超えれば「⋯」の 40 px を先に数えて入る数だけを描く', () => {
@@ -68,13 +68,12 @@ describe('右ツールバーの並び', () => {
       const f = foldTopItems(items, available);
       return [f.visibleCount, f.overflowCount];
     };
-    expect(fold(476)).toEqual([11, 0]);
-    expect(fold(475)).toEqual([9, 2]);
-    expect(fold(207)).toEqual([3, 8]);
-    expect(fold(80)).toEqual([1, 10]);
-    expect(fold(79)).toEqual([0, 11]);
-    for (const v of [0, -5, Number.NaN]) expect(fold(v)).toEqual([0, 11]);
-    expect(fold(Number.POSITIVE_INFINITY)).toEqual([11, 0]);
+    expect(fold(427)).toEqual([10, 0]);
+    expect(fold(426)).toEqual([8, 2]);
+    expect(fold(80)).toEqual([1, 9]);
+    expect(fold(79)).toEqual([0, 10]);
+    for (const v of [0, -5, Number.NaN]) expect(fold(v)).toEqual([0, 10]);
+    expect(fold(Number.POSITIVE_INFINITY)).toEqual([10, 0]);
   });
 
   it('UT-3015 hiddenSections はプレートとメッシュ化のうち節の状態が hidden の区画だけを集め、AI のラベル付けは集めない', () => {

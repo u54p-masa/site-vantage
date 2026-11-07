@@ -1,4 +1,5 @@
 // settings.json(詳細設計 §2.1、機能設計 §3.3)。メインだけが読み書きする。
+import { readCropDepth, readCropFloor, readCropMode } from '../shared/crop-mode.ts';
 import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -157,6 +158,10 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     markerOcclusion: o['markerOcclusion'] === true,
     // クロップのギズモ(詳細設計 §10.14.4)。真のときだけ真(前の版のファイルは持たないので偽)。
     cropGizmo: o['cropGizmo'] === true,
+    // クロップのモード(詳細設計 §10.15.1)。前の版のファイルは持たないので既定。
+    cropMode: readCropMode(o['cropMode']),
+    cropFloor: readCropFloor(o['cropFloor']),
+    cropDepth: readCropDepth(o['cropDepth']),
     crops: readCropRows(o['crops'], instanceIds),
     // 立面のペインだけの箱(詳細設計 §58.15)。前の版のファイルは持たないので空。
     paneCrops: readPaneCropRows(o['paneCrops'], instanceIds),
@@ -304,6 +309,9 @@ export class SettingsStore {
       cloudQuality: { ...cur.cloudQuality, ...patch.cloudQuality },
       markerOcclusion: patch.markerOcclusion ?? cur.markerOcclusion,
       cropGizmo: patch.cropGizmo ?? cur.cropGizmo,
+      cropMode: patch.cropMode ?? cur.cropMode,
+      cropFloor: patch.cropFloor ?? cur.cropFloor,
+      cropDepth: patch.cropDepth ?? cur.cropDepth,
       crops: patch.crop === undefined ? cur.crops : applyCropPatch(cur.crops, patch.crop),
       paneCrops: patch.paneCrop === undefined ? cur.paneCrops : applyPaneCropPatch(cur.paneCrops, patch.paneCrop),
       hideVolumes: patch.hideVolume === undefined ? cur.hideVolumes : applyHideVolumePatch(cur.hideVolumes, patch.hideVolume),

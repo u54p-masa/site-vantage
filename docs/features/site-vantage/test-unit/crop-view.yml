@@ -290,16 +290,17 @@ cases:
 
   - id: UT-852
     type: blackbox
-    title: "右パネルにクロップのスイッチと箱をリセットを置き、状態行にクロップ中を添える"
+    title: "帯にクロップの主ボタンを置き、設定のポップオーバーに箱をリセットを置き、状態行にクロップ中を添える"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/app/clip-panel.ts・status-line.ts・app.config.ts の原文と辞書"
-    design_ref: "detailed-design.md §10.1、functional-design.md §9.3"
+    target: "src/renderer/app/viewport.ts・crop-popover.ts・status-line.ts・app.config.ts の原文と辞書"
+    design_ref: "detailed-design.md §10.1、detailed-design.md §10.15.5、functional-design.md §9.3"
     spec_file: site-vantage/test/renderer/app/app-sources.test.ts
     implemented: true
-    input: "join(process.cwd(), 'src/renderer') の clip-panel.ts・status-line.ts・app.config.ts と i18n/ja.json・en.json を読む"
-    expected: "1. 断面の区画(2026-11-05 までは表示の設定の点の大きさの後)にスイッチとボタンがこの順にあり、スイッチはサイトの箱が無くクロップ中でない間 disabled、ボタンはクロップ中でサイトの箱があるときだけ押せる。スイッチとボタンの title と aria-label が辞書の説明(settings.cropTitle・settings.cropResetTitle)を引く。2. 状態行は表示点数の後にクロップ中のときだけ文言を出す。3. app.config.ts が CropService を提供する。4. 文言と説明のキーが ja と en にある"
+    input: "join(process.cwd(), 'src/renderer') の viewport.ts・crop-popover.ts・status-line.ts・app.config.ts・services/crop.service.ts と i18n/ja.json・en.json を読む"
+    expected: "1. 帯の主ボタン view-crop は押した見た目と aria-pressed が crop.active()、disabled が !crop.canToggle()、押すと crop.setEnabled(!crop.active())、title が settings.cropTitle・aria-label が settings.crop。ポップオーバーのリセットは disabled が !crop.canReset() で crop.reset() を呼び、title と aria-label が cropMode.resetTitle。canToggle と canReset の式。2. 状態行は表示点数の後にクロップ中のときだけ文言を出す。3. app.config.ts が CropService を提供する。4. settings.crop・cropMode.reset・settings.cropTitle・cropMode.resetTitle・view.cropping・notice.cropSaveFailed が ja と en にある"
+    note: "2026-11-07: 右パネルの断面の区画を廃止し、クロップの入切を帯の独立したボタン、設定を ▾ のポップオーバーへ移した(詳細設計 §10.15.5)"
 
   - id: UT-853
     type: blackbox
@@ -419,16 +420,17 @@ cases:
 
   - id: UT-882
     type: blackbox
-    title: "断面の区画にクロップの編集のスイッチを置き、Viewport が編集の状態を CropController へ渡し、辞書に文言がある"
+    title: "クロップの設定のポップオーバーの矩形にクロップ領域表示のスイッチを置き、Viewport が矩形のときだけ編集の状態を CropController へ渡し、辞書に文言がある"
     origin: user
     status: active
     priority: normal
-    target: "src/renderer/app/clip-panel.ts・viewport.ts の原文と i18n/ja.json・en.json"
-    design_ref: "detailed-design.md §10.13.2、detailed-design.md §10.13.4、functional-design.md §9.12"
+    target: "src/renderer/app/crop-popover.ts・viewport.ts・services/crop.service.ts の原文と i18n/ja.json・en.json"
+    design_ref: "detailed-design.md §10.13.2、detailed-design.md §10.13.4、detailed-design.md §10.15.5、functional-design.md §9.12"
     spec_file: site-vantage/test/renderer/app/crop-edit-sources.test.ts
     implemented: true
-    input: "join(process.cwd(), 'src/renderer') の clip-panel.ts・viewport.ts と i18n/ja.json・en.json を読む"
-    expected: "1. crop-edit のスイッチが crop-toggle と crop-reset の間にあり、role=\"switch\"、checked が crop.edit()、disabled が !crop.canEdit()、title と aria-label が settings.cropEditTitle を引く。2. viewport.ts の effect が crop.edit() を読み、controller の crop.setEditable へ渡す。3. settings.cropEdit・settings.cropEditTitle が ja と en にあり空でない"
+    input: "join(process.cwd(), 'src/renderer') の crop-popover.ts・viewport.ts・crop.service.ts と i18n/ja.json・en.json を読む"
+    expected: "1. crop-edit のスイッチが crop-reset より前にあり、role=\"switch\"、checked が crop.edit()、disabled が !crop.canEdit()、title と aria-label が cropMode.areaTitle を引き、名前が cropMode.area。2. viewport.ts の effect が crop.boxEditable() を読み、controller の crop.setEditable へ渡す。boxEditable は mode が box で edit が真のときだけ真。3. cropMode.area・areaTitle が ja と en にあり空でなく、settings.cropEdit・cropEditTitle は無い"
+    note: "2026-11-07: 右パネルの断面の区画を廃止し、クロップの入切を帯の独立したボタン、設定を ▾ のポップオーバーへ移した(詳細設計 §10.15.5)"
 
   - id: UT-883
     type: blackbox

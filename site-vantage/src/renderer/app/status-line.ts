@@ -1,4 +1,4 @@
-// 状態行(機能設計 §2.5・§9.3・§11.3)。表示点数と点の上限、ドールハウスと除く高さ、クロップ中、読み込み中のノード数、読めていないノード数と再試行。
+// 状態行(機能設計 §2.5・§9.3・§11.3)。表示点数と点の上限、ドールハウス、クロップ中、読み込み中のノード数、読めていないノード数と再試行。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { CropService } from '../services/crop.service.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
@@ -21,9 +21,6 @@ import { SiteService } from '../services/site.service.ts';
     }
     @if (dollhouse.isOrbit()) {
       <span class="mode" data-testid="view-orbit-mode">{{ i18n.t('view.orbitMode') }}</span>
-    }
-    @if (floorCutText(); as text) {
-      <span class="mode" data-testid="view-floor-cut">{{ text }}</span>
     }
     @if (crop.active()) {
       <span class="cropping" data-testid="view-cropping">{{ i18n.t('view.cropping') }}</span>
@@ -56,11 +53,6 @@ export class StatusLine {
   protected readonly dollhouse = inject(DollhouseService);
   protected readonly instances = inject(InstanceService);
   readonly #settings = inject(SettingsService);
-  /** 階の切り取りを効かせている間だけの添え書き(機能設計 §11.3)。 */
-  protected readonly floorCutText = computed(() => {
-    const h = this.dollhouse.effectiveCeiling();
-    return h === null ? null : this.i18n.t('view.floorCut', { height: h.toFixed(1) });
-  });
   protected readonly drawnText = computed(() =>
     this.i18n.t('view.drawn', { drawn: this.site.stats().drawn.toLocaleString(), budget: this.#settings.settings().pointBudget.toLocaleString() }),
   );

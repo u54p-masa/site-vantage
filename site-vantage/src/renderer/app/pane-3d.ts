@@ -121,6 +121,7 @@ export class Pane3d implements OnDestroy {
       orbitDisabled: false,
       projection: v.projection,
       crop: this.setting().crop,
+      primaryCrop: this.#crop.active(),
       display: v.display,
       viewLock: v.viewLock,
       ready: this.#ready(),
@@ -133,7 +134,8 @@ export class Pane3d implements OnDestroy {
     const mode = this.setting().crop;
     if (mode === 'off') return null;
     if (mode === 'own') return this.#crop.paneBoxes().get(this.slot()) ?? null;
-    return this.#crop.box();
+    // プライマリと同じ箱: 矩形は箱、フロアはフロアの箱、奥行きは切らない(詳細設計 §10.15.4)。
+    return this.#crop.viewBox();
   });
 
   constructor() {
@@ -153,7 +155,7 @@ export class Pane3d implements OnDestroy {
     effect(() => {
       const mode = this.setting().crop;
       this.#crop.paneBoxes();
-      this.#crop.box();
+      this.#crop.viewBox();
       this.#crop.edit();
       untracked(() => {
         if (mode === 'own') this.#crop.ensurePaneBox(this.slot(), () => (this.#center === null ? null : cropBoxAt(this.#center)));
@@ -300,7 +302,7 @@ export class Pane3d implements OnDestroy {
     const view = this.#view;
     const bounds = c.view.bounds();
     if (view === null || bounds === null) return;
-    const box = this.#cropBox() === undefined ? this.#crop.box() : (this.#cropBox() ?? null);
+    const box = this.#cropBox() === undefined ? this.#crop.viewBox() : (this.#cropBox() ?? null);
     const dragging = this.#drag?.kind === 'crop' || (this.setting().crop === 'linked' && (c.crop.dragging || this.#crop.mapLive()));
     const center: Vec3 = dragging && this.#center !== null ? this.#center : box !== null ? [box.center[0], box.center[1], box.center[2]] : boxCenter(bounds);
     if (this.#center === null || center[0] !== this.#center[0] || center[1] !== this.#center[1] || center[2] !== this.#center[2]) {
@@ -381,7 +383,8 @@ export class Pane3d implements OnDestroy {
       if (editable && side !== null) this.#handles = elevationBoxHandles(elevationBoxRect(own, side.yaw, side.view, w, h));
     }
     if (mode === 'off' && !view.panoOn) {
-      const primary = this.#crop.box();
+      // プライマリの箱の線は矩形のモードのときだけ(詳細設計 §10.15.3)。
+      const primary = this.#crop.mapBox();
       if (primary !== null) outlines.push({ box: primary, color: CROP_EDGE_COLOR });
       const layout = this.#settings.settings().center;
       for (const [slot, b] of this.#crop.paneBoxes()) if (slot !== this.slot() && paneAt(layout, slot).kind === 'view3d' && paneAt(layout, slot).crop === 'own') outlines.push({ box: b, color: PANE_OUTLINE_COLOR });
@@ -412,7 +415,7 @@ export class Pane3d implements OnDestroy {
       this.#frustum.group.visible = false;
     }
     const u = c.view.sharedUniforms;
-    let saved: { h: number; r: number; d: boolean } | null = null;
+    let saved: { h: number; r: number; d: boolean; depth: boolean } | null = null;
     let pushed = false;
     // ペインごとの表示設定(詳細設計 §47.6・§58.16): 描く間だけ共有の uniform・不透明度・背景を差し替え、終わったら戻す。
     const d = s.view.display;
@@ -432,7 +435,9 @@ export class Pane3d implements OnDestroy {
       edlCloud: d.edl && paneOpacity === 1 ? c.view.root : null,
       ...(marks === null ? {} : { marks: { scene: marks.scene, occlude, before: (heightPx: number) => marks.before(camera, heightPx, occlude), after: () => marks.after() } }),
       before: (scale) => {
-        saved = { h: u.uViewportHeight.value, r: u.uPixelRatio.value, d: u.uDollhouse.value };
+        saved = { h: u.uViewportHeight.value, r: u.uPixelRatio.value, d: u.uDollhouse.value, depth: u.uDepth.value };
+        // プライマリの奥行きのスラブはプライマリのカメラに付くので、副ペインには当てない(機能設計 §9.14.6)。
+        u.uDepth.value = false;
         u.uViewportHeight.value = h;
         u.uPixelRatio.value = window.devicePixelRatio * scale;
         u.uDollhouse.value = s.view.dollhouse;
@@ -448,8 +453,8 @@ export class Pane3d implements OnDestroy {
           c.view.pushCrop(box);
           pushed = true;
         }
-        hideOutline?.pushView(hideClipPlanes(c.view.crop, c.view.ceiling), w * scale, h * scale);
-        this.#appliedBox = box === undefined ? this.#crop.box() : box;
+        hideOutline?.pushView(hideClipPlanes(c.view.crop, null), w * scale, h * scale);
+        this.#appliedBox = box === undefined ? this.#crop.viewBox() : box;
       },
       after: () => {
         hideOutline?.popView();
@@ -458,6 +463,7 @@ export class Pane3d implements OnDestroy {
           u.uViewportHeight.value = saved.h;
           u.uPixelRatio.value = saved.r;
           u.uDollhouse.value = saved.d;
+          u.uDepth.value = saved.depth;
         }
         if (savedDisplay !== null) {
           u.uFixedPx.value = savedDisplay.fixed;
@@ -663,7 +669,7 @@ export class Pane3d implements OnDestroy {
   probe(): Pane3dProbe {
     const view = this.#view;
     const cam = view?.cloudCamera ?? null;
-    const box = this.setting().crop === 'linked' ? this.#crop.box() : this.#appliedBox;
+    const box = this.setting().crop === 'linked' ? this.#crop.viewBox() : this.#appliedBox;
     return {
       slot: this.slot(),
       facing: this.setting().facing,

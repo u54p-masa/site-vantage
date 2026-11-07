@@ -9,7 +9,6 @@ import { childBox, type Box3 as PlainBox } from '../../shared/node-box.ts';
 import { MAX_NODE_DEPTH, MIN_NODE_PIXELS } from './constants.ts';
 import { boxesIntersect, nodeOriented, type OrientedBox } from './crop-box.ts';
 import type { LodNode } from './node-tree.ts';
-import { nodeLowestZ } from './ceiling.ts';
 
 
 /** 段の上限と、子を候補に入れる画面上の半径の下限(詳細設計 §47.4)。 */
@@ -172,12 +171,12 @@ function acceptedByAny(c: Candidate, eyes: readonly CameraEye[], matrix: AffineM
 export class LodSelector {
   /**
    * 選んだノードと当たった proxy を重みの順に返す。view は 1 つのカメラか複数のカメラの並び(複数なら和で選ぶ。重みと画面上の半径は最大、視野はどれかで真。詳細設計 §58.10)。
-   * crop はクロップの有向の箱(サイト座標。クロップ中でなければ省く)、ceiling は天井の高さ(除いていなければ省く)、limits は段の上限と最小ノードサイズ(範囲は透視のカメラごとに当てる)。
+   * crop はクロップの有向の箱(サイト座標。クロップ中でなければ省く。矩形とフロアのモードの箱。奥行きのモードは絞らない。詳細設計 §10.15.4)、limits は段の上限と最小ノードサイズ(範囲は透視のカメラごとに当てる)。
    */
-  select(view: LodCamera | readonly LodCamera[], trees: readonly LodTree[], budget: number, crop: OrientedBox | null = null, ceiling: number | null = null, limits: LodLimits = LOD_LIMITS_DEFAULT): LodResult {
+  select(view: LodCamera | readonly LodCamera[], trees: readonly LodTree[], budget: number, crop: OrientedBox | null = null, limits: LodLimits = LOD_LIMITS_DEFAULT): LodResult {
     const views: readonly LodCamera[] = Array.isArray(view) ? view : [view as LodCamera];
     // カメラごとの上限(ペインごとの表示設定。詳細設計 §47.6): 複数のカメラのどれかが自分の上限を持てば、カメラごとに自分の上限で選んで和を取る。1 つなら自分の上限で選ぶ。
-    if (views.length > 1 && views.some((v) => v.budget !== undefined)) return mergeResults(views.map((v) => this.select([v], trees, v.budget ?? budget, crop, ceiling, limits)));
+    if (views.length > 1 && views.some((v) => v.budget !== undefined)) return mergeResults(views.map((v) => this.select([v], trees, v.budget ?? budget, crop, limits)));
     if (views.length === 1 && views[0]!.budget !== undefined) budget = views[0]!.budget;
     // カメラごとの視野・位置・投影の倍率・データセット座標の位置は 1 回だけ求め、ノードごとには three のオブジェクトを作らない(上限が大きいと候補が多いため)。
     const eyes: CameraEye[] = views.map(({ camera, height, crop: own, limits: ownLimits }) => {
@@ -197,7 +196,7 @@ export class LodSelector {
 
     let order = 0;
     const matrices = new Map<LodTree, AffineMatrix12>();
-    if (ceiling !== null || eyes.some((e) => e.crop !== null) || (eyes.length === 0 && crop !== null)) for (const tree of trees) matrices.set(tree, affine12(tree.matrix));
+    if (eyes.some((e) => e.crop !== null) || (eyes.length === 0 && crop !== null)) for (const tree of trees) matrices.set(tree, affine12(tree.matrix));
     const sphere = new Sphere();
     const evaluate = (tree: LodTree, name: string, box: PlainBox): Candidate => {
       const [x0, y0, z0] = box.min;
@@ -250,8 +249,6 @@ export class LodSelector {
       if (c.seen === null) {
         if (sharedCrop !== null && !boxesIntersect(nodeOriented(c.box, matrices.get(c.tree)!), sharedCrop)) continue;
       } else if (!acceptedByAny(c, eyes, matrices.get(c.tree)!)) continue;
-      // 等しいノードは選ぶ(最も低い点が天井より上のときだけ外す)。
-      if (ceiling !== null && nodeLowestZ(c.box, matrices.get(c.tree)!) > ceiling) continue;
       if (node.proxy) {
         proxies.push({ dataset: c.tree.dataset, name: c.name });
         continue;

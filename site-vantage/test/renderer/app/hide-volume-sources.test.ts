@@ -1,5 +1,5 @@
 // スペースクリアの区画と配線の原文と辞書(詳細設計 §62.8・§62.10・§62.11。単体試験仕様 test-unit/hide-volume.yml の UT-6864)。3D 表示の枠線の層の配線(詳細設計 §62.14.7・§62.14.8。UT-6880)。
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -85,9 +85,8 @@ describe('UT-6864 区画・配線の原文と辞書', () => {
     const panel = read('app/right-panel.ts');
     expect(panel).toContain(`<div class="section fill" data-testid="right-section-hideVolume" [hidden]="shown() !== 'hideVolume'"><sv-hide-volume-panel class="grow" /></div>`);
     expect(panel).toMatch(/imports: \[[^\]]*HideVolumePanel[^\]]*\]/);
-    const clip = read('app/clip-panel.ts');
-    expect(clip).not.toContain('sv-hide-volume');
-    expect(clip).not.toContain('HideVolume');
+    // 断面の区画(clip-panel.ts)は 2026-11-07 に廃止した(機能設計 §21.11)。
+    expect(existsSync(join(process.cwd(), 'src/renderer/app/clip-panel.ts'))).toBe(false);
   });
   it('2. 区画の要素は mmview2 の右パネル「スペースクリア」と同じ構成・順・class', () => {
     const s = read('app/hide-volume-panel.ts');
@@ -166,7 +165,7 @@ describe('UT-6880 枠線の層の配線: viewport の effect と描く前の同�
     expect(vp).toMatch(/effect\(\(\) => \{\s*const c = this\.controller\(\);\s*const volumes = this\.hide\.volumes\(\);\s*const selectedId = this\.hide\.selectedId\(\);\s*const d = this\.hide\.draft\(\);\s*untracked\(\(\) => \{\s*this\.#hideOutline\.update\([\s\S]*?\);\s*this\.#engine\?\.requestRender\(\);/);
     expect(vp).toContain('readonly #hideOutline = new HideVolumeLayer();');
     expect(vp).toContain('engine.scene.add(this.#hideOutline.group);');
-    expect(vp).toContain('engine.beforeEachRender(() => this.#hideOutline.setView(hideClipPlanes(controller.view.crop, controller.view.ceiling), engine.width, engine.height))');
+    expect(vp).toContain('engine.beforeEachRender(() => this.#hideOutline.setView(hideClipPlanes(controller.view.crop, controller.view.depth), engine.width, engine.height))');
     expect(vp).toMatch(/ngOnDestroy\(\): void \{[\s\S]*?this\.#hideOutline\.dispose\(\);/);
     expect(vp).toMatch(/pane3dHost: Pane3dHost = \{[\s\S]*?hideOutline: \(\) =>/);
     expect(vp).toMatch(/installRendererProbe\(globalThis, \{[\s\S]*?hideVolume: \(\) =>[^\n]*this\.#hideOutline\.probe\(\)/);
@@ -175,7 +174,7 @@ describe('UT-6880 枠線の層の配線: viewport の effect と描く前の同�
     const pane = read('app/pane-3d.ts');
     expect(pane).toMatch(/hideOutline\(\): HideVolumeLayer \| null;/);
     expect(pane).toMatch(/const hideOutline = this\.host\(\)\.hideOutline\(\);\s*if \(hideOutline !== null\) only\.push\(hideOutline\.group\);/);
-    expect(pane).toMatch(/before: \(scale\) => \{[\s\S]*?hideOutline\?\.pushView\(hideClipPlanes\(c\.view\.crop, c\.view\.ceiling\), w \* scale, h \* scale\);[\s\S]*?after: \(\) => \{\s*hideOutline\?\.popView\(\);/);
+    expect(pane).toMatch(/before: \(scale\) => \{[\s\S]*?hideOutline\?\.pushView\(hideClipPlanes\(c\.view\.crop, null\), w \* scale, h \* scale\);[\s\S]*?after: \(\) => \{\s*hideOutline\?\.popView\(\);/);
   });
   it('UT-6880 view-engine は localClippingEnabled を真にする', () => {
     expect(read('view/view-engine.ts')).toContain('this.renderer.localClippingEnabled = true;');

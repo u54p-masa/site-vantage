@@ -486,16 +486,17 @@ cases:
 
   - id: UT-6537
     type: whitebox
-    title: "ViewToolbar とペインの部品の原文が pane-<位置>- の testid とプライマリと同じ部品を持ち、帯の並び(testid と部品の順)がプライマリの帯と同じで、視点の操作・ドールハウスを帯のボタンに置かない"
+    title: "ViewToolbar とペインの部品の原文が pane-<位置>- の testid とプライマリと同じ部品を持ち、帯の並び(testid と部品の順)がプライマリの帯と同じで、視点の操作・ドールハウスを帯のボタンに置かず、クロップの塊を視点の操作のすぐ左に置く"
     origin: agent
     status: active
     priority: normal
     target: "src/renderer/app/view-toolbar.ts・pane-3d.ts・viewport.ts の帯"
-    design_ref: "detailed-design.md §58.16、detailed-design.md §58.17"
+    design_ref: "detailed-design.md §58.16、detailed-design.md §58.17、detailed-design.md §10.15.5"
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "view-toolbar.ts に view-kind-pano・view-kind-pano-settings・view-kind-cloud・view-kind-cloud-settings(この順)・表示設定と画質調整のポップオーバー(prefix)・pano-markers-toggle・pano-markers-occlusion・sv-view-ops-menu(prefix と s().viewLock)・view-orbit・view-projection・view-crop-(own・linked)・orientOps・lockOps・view-fit・表示設定のポップオーバーへの dollhouseRow があり、帯のドールハウス・向き・固定のボタン(modes orient・modes view-lock)が無い。pane-3d.ts が sv-view-toolbar と pane-…- の前置きを持つ。プライマリの帯の並びが view-kind-cloud → view-kind-cloud-settings → view-kind-pano → view-kind-pano-settings → view-cloud-tools → pano-markers-toggle → pano-markers-occlusion → sv-view-ops-menu → view-fit で、副ペインの帯も同じ。どちらの帯にも view-display-menu が無い。プライマリの帯にドールハウス・向き・固定のボタンが無い"
+    expected: "view-toolbar.ts に view-kind-pano・view-kind-pano-settings・view-kind-cloud・view-kind-cloud-settings(この順)・表示設定と画質調整のポップオーバー(prefix)・pano-markers-toggle・pano-markers-occlusion・view-crop・view-crop-settings・クロップのポップオーバー(prefix)・sv-view-ops-menu(prefix と s().viewLock)・view-orbit・view-projection・orientOps・lockOps・view-fit・表示設定のポップオーバーへの dollhouseRow があり、帯のドールハウス・向き・固定のボタン(modes orient・modes view-lock)と視点の操作の view-crop-(own・linked)が無い。pane-3d.ts が sv-view-toolbar と 'pane-' + slot() + '-' を持つ。帯の並びはプライマリと副ペインで同じ view-kind-pano・view-kind-pano-settings・view-kind-cloud・view-kind-cloud-settings・view-cloud-tools・pano-markers-toggle・pano-markers-occlusion・view-crop・view-crop-settings・sv-view-ops-menu・view-fit で、view-display-menu・帯のドールハウス・向き・固定のボタンが無い"
+    note: "2026-11-07: 視点の操作のパネルからクロップを除き、帯にクロップの独立した塊(主ボタン + ▾)を置いた(詳細設計 §10.15.5)"
 
   - id: UT-6538
     type: blackbox
@@ -577,16 +578,17 @@ cases:
 
   - id: UT-6544
     type: whitebox
-    title: "視点の操作のパネルの副ペインのクロップの当て方は own・linked の 2 つのトグルで、押している方をもう一度押すと off を出し、off の選択肢を置かない"
+    title: "副ペインのクロップは帯の主ボタンで入切し(入れるときはプライマリがクロップ中なら linked、でなければ own)、▾ のパネルの当て方の 2 つのタイルで own・linked を選び、off のタイルを置かない"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/app/view-toolbar.ts の cropModes・viewOps・viewOp"
-    design_ref: "detailed-design.md §58.16、detailed-design.md §58.17"
+    target: "src/renderer/app/view-toolbar.ts の toggleCrop・クロップのポップオーバーの配線、src/renderer/app/crop-popover.ts の applies・CROP_APPLY_KEYS"
+    design_ref: "detailed-design.md §58.16、detailed-design.md §10.15.5"
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文と ja / en の辞書"
-    expected: "cropModes が ['own', 'linked']、viewOp が crop: this.s().crop === c ? 'off' : c を出し、選択肢の題が layout.crop.<当て方>、view-crop-off が無い。layout.crop.own・linked と view.ops.crop.own・linked が ja / en の両方にある"
+    expected: "view-toolbar.ts の toggleCrop が paneCropToggled(this.s().crop, this.s().primaryCrop) で crop を出し、ポップオーバーの apply が { kind: 'crop', crop: $event } を出す。view-crop-off が無い。crop-popover.ts の applies が ['own', 'linked'] で、タイルの名前が cropMode.applyOwn・applyLinked、題が layout.crop.own・linked、crop-apply-off が無い。layout.crop.own・linked と cropMode.apply・applyOwn・applyLinked が ja / en の両方にあり、view.ops.crop は無い"
+    note: "2026-11-07: 視点の操作のパネルからクロップを除き、帯にクロップの独立した塊(主ボタン + ▾)を置いた(詳細設計 §10.15.5)"
 
   - id: UT-6545
     type: whitebox
@@ -642,7 +644,7 @@ cases:
 
   - id: UT-6549
     type: whitebox
-    title: "視点の操作のボタンとパネルの原文と辞書: プライマリが 3 つの段(カメラ・向き・固定)を今までの帯のボタンと同じ条件で組み、パネルは選択肢をアイコン + 下に文字の格子で並べ、ボタンは固定の間その固定のアイコンで押した見た目"
+    title: "視点の操作のボタンとパネルの原文と辞書: プライマリが 3 つの段(カメラ・向き・固定。カメラはオービット・平行投影の 2 つ)を今までの帯のボタンと同じ条件で組み、パネルは選択肢をアイコン + 下に文字の格子で並べ、ボタンは固定の間その固定のアイコンで押した見た目"
     origin: agent
     status: active
     priority: normal
@@ -651,5 +653,6 @@ cases:
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "viewport.ts・view-ops-menu.ts・ja.json・en.json の原文"
-    expected: "viewport.ts に sv-view-ops-menu の配線(lock・groups・chosen)、view-orbit(disabled: noBox || lock !== 'none')・view-projection(disabled: noBox || plan)・view-crop(disabled: !this.crop.canToggle())の選択肢、orientOps(…hide.editing() || lock !== 'none')・lockOps(…hide.editing())、setCamera・setEnabled の振り分けがあり、sv-view-ops-menu は @if (panoView.kind() === 'cloud') の中。view-ops-menu.ts に prefix + view-menu・view-menu-panel・it.id の testid、lock() !== 'none' の .on、sv-view-lock-icon・sv-orient-icon の絵柄、下の文字 it.label、aria-pressed・disabled、pointerenter・pointerleave・Escape の配線、44 px の段がある。ja / en の view.ops に menu・camera・ortho・top・bottom・side・bird・lockTop・lockBottom・lockSide、view に dollhouseDisplay がある"
+    expected: "viewport.ts に sv-view-ops-menu の配線(lock・groups・chosen)、view-orbit(disabled: noBox || lock !== 'none')・view-projection(disabled: noBox || plan)の 2 つの選択肢(view-crop は無く、view-ops-menu に crop の絵柄が無い)、orientOps(…hide.editing() || lock !== 'none')・lockOps(…hide.editing())、setCamera の振り分けがあり、sv-view-ops-menu は @if (panoView.kind() === 'cloud') の中。view-ops-menu.ts に prefix + view-menu・view-menu-panel・it.id の testid、lock() !== 'none' の .on、sv-view-lock-icon・sv-orient-icon の絵柄、下の文字 it.label、aria-pressed・disabled、pointerenter・pointerleave・Escape の配線、44 px の段がある。ja / en の view.ops に menu・camera・ortho・top・bottom・side・bird・lockTop・lockBottom・lockSide、view に dollhouseDisplay がある"
+    note: "2026-11-07: 視点の操作のパネルからクロップを除き、帯にクロップの独立した塊(主ボタン + ▾)を置いた(詳細設計 §10.15.5)"
 

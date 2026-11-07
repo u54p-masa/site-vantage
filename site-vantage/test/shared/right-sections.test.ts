@@ -10,10 +10,10 @@ beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => undefi
 afterEach(() => void vi.restoreAllMocks());
 
 describe('右パネルの区画', () => {
-  it('UT-3000 isRightSection は 11 の区画の ID だけを受け、既定の区画は poi', () => {
-    expect(RIGHT_SECTIONS).toEqual(['poi', 'clip', 'measure', 'volume', 'models', 'library', 'hideVolume', 'aiLabel', 'plate', 'mesh', 'bim']);
+  it('UT-3000 isRightSection は 10 の区画の ID だけを受け、既定の区画は poi', () => {
+    expect(RIGHT_SECTIONS).toEqual(['poi', 'measure', 'volume', 'models', 'library', 'hideVolume', 'aiLabel', 'plate', 'mesh', 'bim']);
     for (const id of RIGHT_SECTIONS) expect(isRightSection(id)).toBe(true);
-    for (const v of ['view', 'tabs', '', 'Settings', 'site', 'display', 1, null, undefined, {}]) expect(isRightSection(v)).toBe(false);
+    for (const v of ['view', 'tabs', '', 'Settings', 'site', 'display', 'clip', 1, null, undefined, {}]) expect(isRightSection(v)).toBe(false);
     expect(DEFAULT_RIGHT_SECTION).toBe('poi');
   });
 
@@ -31,6 +31,8 @@ describe('右パネルの区画', () => {
     expect(read({ open: true, width: 360, section: 'site' })).toEqual({ open: true, width: 360, section: 'poi' });
     // 表示の区画はペインの帯の表示設定へ移して除いた(2026-11-07。機能設計 §21.11)ので、覚えた display も既定の区画で読む。
     expect(read({ open: true, width: 360, section: 'display' })).toEqual({ open: true, width: 360, section: 'poi' });
+    // 断面の区画は帯のクロップの設定へ移して除いた(2026-11-07。機能設計 §21.11・§9.14)ので、覚えた clip も既定の区画で読む。
+    expect(read({ open: true, width: 360, section: 'clip' })).toEqual({ open: true, width: 360, section: 'poi' });
   });
 
   it('UT-3002 parseSettingsPatch は右パネルにだけ区画を受け、知らない区画・左パネルの区画は形の違い', () => {

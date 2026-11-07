@@ -148,21 +148,15 @@
       "bird": "Bird",
       "lockTop": "Lock top",
       "lockBottom": "Lock bottom",
-      "lockSide": "Lock side",
-      "crop": {
-        "own": "Own crop",
-        "linked": "Linked crop"
-      }
+      "lockSide": "Lock side"
     },
     "orbitMode": "Orbit",
-    "floorCut": "above {height} m hidden",
     "separator": "· "
   },
   "settings": {
     "displayTitle": "Display",
     "sharedMark": "*",
     "sharedNote": "shared by all panes",
-    "clipTitle": "Clipping",
     "budget": "Point budget",
     "pointSize": "Point size",
     "pointSizeFixed": "Fixed",
@@ -181,21 +175,7 @@
     "budgetMillion": "{count} million points",
     "budgetOku": "{count} million points",
     "crop": "Crop",
-    "cropReset": "Reset box",
-    "floorCut": "Floor cut",
-    "floorCutTitle": "Hide points above the chosen height",
-    "floor": "Floor",
-    "ceiling": "Height",
-    "noCut": "No cut",
-    "customHeight": "Custom height",
-    "ceilingValue": "{height} m",
-    "floorsFailed": "Cannot read the floor information.",
-    "cropTitle": "Show only the points inside a box",
-    "cropResetTitle": "Reset the box to the site extent",
-    "cropEdit": "Edit box",
-    "cropEditTitle": "Show the box outline and handles to edit the box",
-    "cropGizmo": "Show gizmo",
-    "cropGizmoTitle": "Show the XYZ axis lines for moving the box, the arc for rotating it and the XYZ face dots for resizing it in the 3D view (the box edges and corner handles are always shown)",
+    "cropTitle": "Show the point cloud cropped",
     "pointColor": "Point color",
     "pointColorRgb": "RGB",
     "pointColorDataset": "Dataset color",
@@ -2474,7 +2454,6 @@
     "more": "More sections",
     "section": {
       "poi": "POI tools",
-      "clip": "Clipping",
       "measure": "Measure",
       "volume": "Volume measurement",
       "models": "3D models",
@@ -2785,5 +2764,33 @@
       "tooMany": "Too many index points (limit 4,194,304). Increase v or make the box smaller.",
       "memory": "Could not build the index."
     }
+  },
+  "cropMode": {
+    "panelTitle": "Crop settings",
+    "modeLabel": "Crop mode",
+    "box": "Box",
+    "floor": "Floor",
+    "depth": "Depth",
+    "boxTitle": "Box: show only the points inside the box",
+    "floorTitle": "Floor: show only the points from the selected floor up to the given height (cuts above and below only)",
+    "depthTitle": "Depth: show only the points whose distance from the camera is between near and far",
+    "area": "Show crop area",
+    "areaTitle": "Show the box frame and handles to reshape the box",
+    "gizmo": "Show axis gizmo",
+    "gizmoTitle": "Show the XYZ axis lines, rotation arcs and XYZ face dots that move the box in the 3D view (only while the crop area is shown)",
+    "reset": "Reset",
+    "resetTitle": "Reset the box to the site extent",
+    "floorSelect": "Floor",
+    "height": "Height",
+    "floorsFailed": "Cannot read the floors.",
+    "noFloors": "No floors",
+    "near": "Near",
+    "far": "Far",
+    "meters": "{value} m",
+    "apply": "Apply",
+    "applyOwn": "Own box",
+    "applyLinked": "Same as primary",
+    "ownNote": "Crops with a box for this view only (box mode only).",
+    "linkedNote": "Follows the crop settings of the primary view (depth is not applied to this view)."
   }
 }

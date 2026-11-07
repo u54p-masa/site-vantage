@@ -43,9 +43,9 @@ function bandOrder(src: string, pattern: RegExp): string[] {
 describe('UT-6537 ViewToolbar とペインの部品の原文が pane-<位置>- の testid とプライマリと同じアイコンの部品を持ち、帯の並びがプライマリと同じ', () => {
   it('部品と並び', () => {
     const tb = read('app/view-toolbar.ts');
-    for (const s of ['view-kind-cloud', 'view-kind-pano', "id('view-kind-cloud-settings')", "id('view-kind-pano-settings')", '<sv-display-popover [prefix]="prefix()"', '<sv-pano-adjust-popover [prefix]="prefix()"', 'pano-markers-toggle', "id('pano-markers-occlusion')", '<sv-view-ops-menu [prefix]="prefix()" [lock]="s().viewLock"', "id: 'view-orbit'", "id: 'view-projection'", "id: 'view-crop-' + c", 'orientOps(ORIENT_BUTTONS', 'lockOps(lock', 'view-fit', '[dollhouse]="dollhouseRow()"']) expect(tb, s).toContain(s);
+    for (const s of ['view-kind-cloud', 'view-kind-pano', "id('view-kind-cloud-settings')", "id('view-kind-pano-settings')", '<sv-display-popover [prefix]="prefix()"', '<sv-pano-adjust-popover [prefix]="prefix()"', 'pano-markers-toggle', "id('pano-markers-occlusion')", '<sv-view-ops-menu [prefix]="prefix()" [lock]="s().viewLock"', "id: 'view-orbit'", "id: 'view-projection'", "id('view-crop')", "id('view-crop-settings')", '<sv-crop-popover [prefix]="prefix()"', 'orientOps(ORIENT_BUTTONS', 'lockOps(lock', 'view-fit', '[dollhouse]="dollhouseRow()"']) expect(tb, s).toContain(s);
     // 視点の操作・ドールハウスは帯のボタンとして置かない(2026-11-07。パネルと表示設定へ移した)。
-    for (const s of ["id('view-dollhouse-toggle')", "'view-orient-' + b", "'view-lock-' + b", 'class="modes orient"', 'class="modes view-lock"']) expect(tb, s).not.toContain(s);
+    for (const s of ["id('view-dollhouse-toggle')", "'view-orient-' + b", "'view-lock-' + b", 'class="modes orient"', 'class="modes view-lock"', "'view-crop-' + c"]) expect(tb, s).not.toContain(s);
     // 表示設定の「⋯」は点群の副ボタン(▾)に置き換えた(2026-11-07。機能設計 §68.2)。
     expect(tb).not.toContain('view-display-menu');
     const pane = read('app/pane-3d.ts');
@@ -53,49 +53,55 @@ describe('UT-6537 ViewToolbar とペインの部品の原文が pane-<位置>- �
     expect(pane).toContain("'pane-' + slot() + '-'");
     // プライマリの帯(viewport.ts)と同じ並び(両方を同時に直す。詳細設計 §58.16)。
     // 副ボタンの testid は主ボタンの testid で始まるので、長い方を先に並べて照合する。
-    const names = ['view-kind-cloud-settings', 'view-kind-pano-settings', 'view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', 'pano-markers-occlusion', 'view-cloud-tools', 'sv-view-ops-menu', 'view-fit'];
+    const names = ['view-kind-cloud-settings', 'view-kind-pano-settings', 'view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', 'pano-markers-occlusion', 'view-cloud-tools', 'view-crop-settings', 'view-crop', 'sv-view-ops-menu', 'view-fit'];
     const re = new RegExp(`(${names.map((n) => n.replace(/[-]/g, '\\-')).join('|')})`, 'g');
     const vp = read('app/viewport.ts');
     const band = vp.slice(vp.indexOf('<div class="tools">'), vp.indexOf('data-testid="view-fit"') + 40);
     const primary = bandOrder(band, re).filter((n, i, a) => a.indexOf(n) === i);
     const tbBand = tb.slice(tb.indexOf('<div class="tools">'), tb.indexOf("id('view-fit')") + 40);
     const mine = bandOrder(tbBand, re).filter((n, i, a) => a.indexOf(n) === i);
-    expect(primary).toEqual(['view-kind-pano', 'view-kind-pano-settings', 'view-kind-cloud', 'view-kind-cloud-settings', 'view-cloud-tools', 'pano-markers-toggle', 'pano-markers-occlusion', 'sv-view-ops-menu', 'view-fit']);
+    // クロップの塊は視点の操作のすぐ左(2026-11-07。機能設計 §9.14.1)。
+    expect(primary).toEqual(['view-kind-pano', 'view-kind-pano-settings', 'view-kind-cloud', 'view-kind-cloud-settings', 'view-cloud-tools', 'pano-markers-toggle', 'pano-markers-occlusion', 'view-crop', 'view-crop-settings', 'sv-view-ops-menu', 'view-fit']);
     expect(mine).toEqual(primary);
     expect(vp).not.toContain('view-display-menu');
     for (const s of ['data-testid="view-dollhouse-toggle"', "'view-orient-' + b", "'view-lock-' + b"]) expect(band, s).not.toContain(s);
   });
 });
 
-describe('UT-6544 パネルのクロップの当て方は own・linked の 2 つのトグルで、押している方をもう一度押すと off を出す(off のボタンは置かない)', () => {
+describe('UT-6544 副ペインのクロップは帯の主ボタンで入切し(入れるときはプライマリがクロップ中なら linked、でなければ own)、▾ のパネルの当て方の 2 つのタイルで own・linked を選ぶ(off のタイルは置かない)', () => {
   it('原文', () => {
     const tb = read('app/view-toolbar.ts');
-    expect(tb).toContain("cropModes: readonly CropOn[] = ['own', 'linked']");
-    expect(tb).toContain("this.emit({ kind: 'crop', crop: this.s().crop === c ? 'off' : c })");
-    expect(tb).toContain("title: 'layout.crop.' + c");
+    expect(tb).toContain("this.emit({ kind: 'crop', crop: paneCropToggled(this.s().crop, this.s().primaryCrop) });");
+    expect(tb).toContain("(apply)=\"emit({ kind: 'crop', crop: $event })\"");
     expect(tb).not.toContain("'view-crop-off'");
+    const pop = read('app/crop-popover.ts');
+    expect(pop).toContain("protected readonly applies = ['own', 'linked'] as const;");
+    expect(pop).toContain("own: { label: 'cropMode.applyOwn', title: 'layout.crop.own' }");
+    expect(pop).toContain("linked: { label: 'cropMode.applyLinked', title: 'layout.crop.linked' }");
+    expect(pop).not.toContain("'crop-apply-off'");
     for (const lang of ['ja', 'en']) {
-      const d = JSON.parse(readFileSync(join(ROOT, 'i18n', `${lang}.json`), 'utf8')) as { layout: { crop: Record<string, unknown> }; view: { ops: { crop: Record<string, unknown> } } };
+      const d = JSON.parse(readFileSync(join(ROOT, 'i18n', `${lang}.json`), 'utf8')) as { layout: { crop: Record<string, unknown> }; view: { ops: Record<string, unknown> }; cropMode: Record<string, unknown> };
       for (const k of ['own', 'linked']) expect(typeof d.layout.crop[k], `${lang} layout.crop.${k}`).toBe('string');
-      for (const k of ['own', 'linked']) expect(typeof d.view.ops.crop[k], `${lang} view.ops.crop.${k}`).toBe('string');
+      for (const k of ['applyOwn', 'applyLinked', 'apply']) expect(typeof d.cropMode[k], `${lang} cropMode.${k}`).toBe('string');
+      expect(d.view.ops['crop'], `${lang} view.ops.crop`).toBeUndefined();
     }
   });
 });
 
-describe('UT-6549 視点の操作のボタンとパネルの原文と辞書: プライマリが 3 つの段(カメラ・向き・固定)を今までのボタンと同じ条件で組み、パネルは選択肢をアイコン + 下に文字で並べ、ボタンは固定の間その固定のアイコン', () => {
+describe('UT-6549 視点の操作のボタンとパネルの原文と辞書: プライマリが 3 つの段(カメラ・向き・固定。カメラはオービット・平行投影の 2 つで、クロップは 2026-11-07 に帯の独立したボタンへ移した)を今までのボタンと同じ条件で組み、パネルは選択肢をアイコン + 下に文字で並べ、ボタンは固定の間その固定のアイコン', () => {
   it('原文', () => {
     const vp = read('app/viewport.ts');
     for (const s of [
       '<sv-view-ops-menu [lock]="viewLock()" [groups]="viewOps()" (chosen)="viewOp($event)" />',
       "{ id: 'view-orbit', label: 'view.orbit', title: 'view.orbit', icon: 'orbit', on: this.dollhouse.isOrbit(), disabled: noBox || lock !== 'none' }",
       "{ id: 'view-projection', label: 'view.ops.ortho', title: 'view.projectionTitle', icon: 'projection', on: this.ortho(), disabled: noBox || plan }",
-      "{ id: 'view-crop', label: 'settings.crop', title: 'settings.crop', icon: 'crop', on: this.crop.active(), disabled: !this.crop.canToggle() }",
       "orientOps(ORIENT_BUTTONS, noBox || plan || this.hide.editing() || lock !== 'none')",
       'lockOps(lock, noBox || plan || this.hide.editing())',
       "this.dollhouse.setCamera(this.dollhouse.isOrbit() ? 'firstPerson' : 'orbit')",
-      'this.crop.setEnabled(!this.crop.active())',
     ])
       expect(vp, s).toContain(s);
+    expect(vp).not.toContain("id: 'view-crop'");
+    expect(read('app/view-ops-menu.ts')).not.toMatch(/'crop(-own|-linked)?'/);
     // 視点の操作は点群の表示の間だけ出す。
     expect(vp).toMatch(/@if \(panoView\.kind\(\) === 'cloud'\) \{\s*<sv-view-ops-menu /);
     const menu = read('app/view-ops-menu.ts');

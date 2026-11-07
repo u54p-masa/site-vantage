@@ -200,7 +200,8 @@ export const appConfig: ApplicationConfig = {
       useFactory: () => {
         const site = inject(SiteService);
         const instances = inject(InstanceService);
-        const crop = new CropService({ settings: inject(SettingsService), notices: inject(NoticeService), bounds: () => site.bounds() });
+        const dollhouse = inject(DollhouseService);
+        const crop = new CropService({ settings: inject(SettingsService), notices: inject(NoticeService), bounds: () => site.bounds(), floors: () => dollhouse.floors() });
         // サイトの切り替えへの追従(詳細設計 §10.8)。選択中のインスタンスとサイトの組だけを見る。
         effect(() => {
           const instanceId = instances.selectedId();

@@ -331,7 +331,7 @@ export class FloorMap implements OnDestroy {
       this.#theme.theme();
       this.size();
       this.#hover();
-      this.#crop.box();
+      this.#crop.mapBox();
       this.#crop.edit();
       this.#cropHover();
       this.#hide.volumes();
@@ -460,7 +460,7 @@ export class FloorMap implements OnDestroy {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // クロップの箱の水平の断面(機能設計 §9.11): 黄の線と薄い塗り。地図の上、印の下。出している階に依らず描く。
-    const cropBox = this.#crop.box();
+    const cropBox = this.#crop.mapBox();
     const cropLayout = cropBox === null ? null : layoutMapCrop(cropBox, (x, y) => applyAffine(toScreen, x, y));
     this.#cropLayout = cropLayout;
     if (cropLayout !== null) {
@@ -596,7 +596,7 @@ export class FloorMap implements OnDestroy {
   /** クロップの箱の当たり(クロップ中でないか、箱の編集を切っていれば null)。 */
   #cropHit(x: number, y: number): MapCropHandle | null {
     const layout = this.#cropLayout;
-    return layout === null || this.#crop.box() === null || !this.#crop.edit() ? null : pickMapCrop(layout, x, y);
+    return layout === null || this.#crop.mapBox() === null || !this.#crop.edit() ? null : pickMapCrop(layout, x, y);
   }
 
   #setCropCursor(hit: MapCropHandle | null): void {
@@ -609,7 +609,7 @@ export class FloorMap implements OnDestroy {
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     // クロップの取っ手か箱の内側なら箱の操作(§10.12.3)。内側は動くまで箱を変えず、動かずに離せばクリック。
     const hit = this.#cropHit(x, y);
-    const box = this.#crop.box();
+    const box = this.#crop.mapBox();
     const from = this.#siteAt(x, y);
     if (hit !== null && box !== null && from !== null) {
       this.#cropDrag = { handle: hit, start: box, from, px: [x, y], moved: false, last: box };
@@ -633,7 +633,7 @@ export class FloorMap implements OnDestroy {
       this.#cancelCropDrag();
       return;
     }
-    const now = this.#crop.box();
+    const now = this.#crop.mapBox();
     // 切った・サイトが替わった・3D 側から別の箱が置かれたら、地図のドラッグだけをやめる。
     if (now === null || (now !== d.last && now !== d.start)) {
       this.#cropDrag = null;

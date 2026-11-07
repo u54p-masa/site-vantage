@@ -1,5 +1,6 @@
 // preload が window.siteVantage に出す口とチャネル名・DTO・引数の検証(詳細設計 §3.2)。型の正はこのファイルで、main と preload の両方が使う。
 // shared は Node も electron も import しない。
+import { DEFAULT_CROP_DEPTH, DEFAULT_CROP_FLOOR, DEFAULT_CROP_MODE, isCropMode, parseCropDepth, parseCropFloor, type CropDepthSetting, type CropFloorSetting, type CropMode } from './crop-mode.ts';
 import { parseCropPatch, parsePaneCropPatch, type CropPatch, type CropRow, type PaneCropPatch, type PaneCropRow } from './crop.ts';
 import { parseHideVolumePatch, type HideVolumePatch, type HideVolumeRow } from './hide-volume.ts';
 import { DEFAULT_MODEL_PHYSICS, parseModelPhysicsPatch, parsePhysicsVoxelPatch, type ModelPhysicsPatch, type ModelPhysicsSettings, type PhysicsIndexKey, type PhysicsVoxelPatch, type PhysicsVoxelRow } from './model-physics.ts';
@@ -196,6 +197,12 @@ export interface AppSettings {
   readonly markerOcclusion: boolean;
   /** クロップの箱の XYZ 軸と回転のギズモ(軸の線・回転の円弧)を出すか(既定は偽。詳細設計 §10.14.4)。 */
   readonly cropGizmo: boolean;
+  /** クロップのモード(矩形 / フロア / 奥行き。アプリ全体で 1 つ。詳細設計 §10.15.1)。 */
+  readonly cropMode: CropMode;
+  /** フロアのモードの階と高さ(詳細設計 §10.15.1)。 */
+  readonly cropFloor: CropFloorSetting;
+  /** 奥行きのモードのニアとファー(詳細設計 §10.15.1)。 */
+  readonly cropDepth: CropDepthSetting;
   /** クロップ中のサイトの箱(書いた順。詳細設計 §10.2.2)。 */
   readonly crops: readonly CropRow[];
   /** 立面のペインだけの箱(書いた順。詳細設計 §58.15)。 */
@@ -257,6 +264,10 @@ export interface SettingsPatch {
   readonly cloudQuality?: Partial<CloudQualitySettings>;
   readonly markerOcclusion?: boolean;
   readonly cropGizmo?: boolean;
+  readonly cropMode?: CropMode;
+  /** 2 項目そろえて渡す(詳細設計 §10.15.1)。 */
+  readonly cropFloor?: CropFloorSetting;
+  readonly cropDepth?: CropDepthSetting;
   /** クロップの箱の 1 組の書きか消し(列の全体は運ばない。詳細設計 §10.3.1)。 */
   readonly crop?: CropPatch;
   /** 立面のペインだけの箱の 1 組の書きか消し(詳細設計 §58.15)。 */
@@ -347,6 +358,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cloudQuality: DEFAULT_CLOUD_QUALITY,
   markerOcclusion: false,
   cropGizmo: false,
+  cropMode: DEFAULT_CROP_MODE,
+  cropFloor: DEFAULT_CROP_FLOOR,
+  cropDepth: DEFAULT_CROP_DEPTH,
   crops: [],
   paneCrops: [],
   hideVolumes: [],
@@ -958,7 +972,7 @@ function parseModel3dPanelPatch(v: unknown): Partial<Model3dPanelSettings> | nul
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'cropGizmo', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center', 'modelPhysics', 'physicsVoxel', 'panoAdjust']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'cropGizmo', 'cropMode', 'cropFloor', 'cropDepth', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center', 'modelPhysics', 'physicsVoxel', 'panoAdjust']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -1018,6 +1032,20 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (v['cropGizmo'] !== undefined) {
     if (typeof v['cropGizmo'] !== 'boolean') return null;
     out.cropGizmo = v['cropGizmo'];
+  }
+  if (v['cropMode'] !== undefined) {
+    if (!isCropMode(v['cropMode'])) return null;
+    out.cropMode = v['cropMode'];
+  }
+  if (v['cropFloor'] !== undefined) {
+    const cropFloor = parseCropFloor(v['cropFloor']);
+    if (cropFloor === null) return null;
+    out.cropFloor = cropFloor;
+  }
+  if (v['cropDepth'] !== undefined) {
+    const cropDepth = parseCropDepth(v['cropDepth']);
+    if (cropDepth === null) return null;
+    out.cropDepth = cropDepth;
   }
   if (v['measureDigits'] !== undefined) {
     const d = v['measureDigits'];

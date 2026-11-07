@@ -31,7 +31,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'poi' }, map: { open: true, height: 320 }, model3d: { dock: 'embed', x: 16, y: 16, width: 280 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, cropGizmo: false, crops: [], paneCrops: [], hideVolumes: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT, modelPhysics: DEFAULT_MODEL_PHYSICS, physicsVoxels: [], panoAdjust: DEFAULT_PANO_ADJUST });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'poi' }, map: { open: true, height: 320 }, model3d: { dock: 'embed', x: 16, y: 16, width: 280 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, cropGizmo: false, cropMode: 'box', cropFloor: { floor: null, height: null }, cropDepth: { near: 0, far: 20 }, crops: [], paneCrops: [], hideVolumes: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT, modelPhysics: DEFAULT_MODEL_PHYSICS, physicsVoxels: [], panoAdjust: DEFAULT_PANO_ADJUST });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -64,7 +64,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'cropGizmo', 'crops', 'dollhouses', 'edl', 'hideVolumes', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'modelPhysics', 'paneCrops', 'panels', 'panoAdjust', 'physicsVoxels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'cropDepth', 'cropFloor', 'cropGizmo', 'cropMode', 'crops', 'dollhouses', 'edl', 'hideVolumes', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'modelPhysics', 'paneCrops', 'panels', 'panoAdjust', 'physicsVoxels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -336,19 +336,18 @@ function ipcOver(m: ReturnType<typeof makeBackend>) {
   return { call: (ch: string, ...a: unknown[]) => routes.get(ch)!({ sender: contents, senderFrame: mainFrame } as unknown as IpcMainInvokeEvent, ...a) };
 }
 
-describe('UT-1055 dollhouses を読み書きし、未決と切らないをファイルで保つ', () => {
+describe('UT-1055 dollhouses を読み書きし、前の版の階の切り取りの項目(cut・ceiling)は読んで捨てる', () => {
   it('a. 書いて読み直す', () => {
     const d = withFile({ version: 1, instances: [INST_A] });
     const s = new SettingsStore(d);
     s.patch({ dollhouse: { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse' } } });
-    s.patch({ dollhouse: { instanceId: 'A', siteId: 2, state: { mode: 'dollhouse', ceiling: null } } });
+    s.patch({ dollhouse: { instanceId: 'A', siteId: 2, state: { mode: 'dollhouse', camera: 'orbit' } } });
     const again = new SettingsStore(d).settings.dollhouses;
     expect(again).toEqual([
       { instanceId: 'A', siteId: 1, state: { mode: 'dollhouse' } },
-      { instanceId: 'A', siteId: 2, state: { mode: 'dollhouse', ceiling: null } },
+      { instanceId: 'A', siteId: 2, state: { mode: 'dollhouse', camera: 'orbit' } },
     ]);
     expect(again[0]!.state).not.toHaveProperty('ceiling');
-    expect(again[1]!.state).toHaveProperty('ceiling', null);
   });
   it('b. 配列でない・不正な行・未登録・重なり・501 行は UT-1042 の規則で整え、他の項目と loadFailed は変わらない', () => {
     const load = (dollhouses: unknown) => new SettingsStore(withFile({ version: 1, pointSize: 4, instances: [INST_A], dollhouses }));
@@ -360,7 +359,7 @@ describe('UT-1055 dollhouses を読み書きし、未決と切らないをファ
       null,
       { instanceId: 'A', siteId: 1, state: { mode: 'normal', ceiling: 3 } },
     ]);
-    expect(s.settings.dollhouses).toEqual([{ instanceId: 'A', siteId: 1, state: { mode: 'normal', ceiling: 3 } }]);
+    expect(s.settings.dollhouses).toEqual([{ instanceId: 'A', siteId: 1, state: { mode: 'normal' } }]);
     expect(s.settings.pointSize).toBe(4);
     expect(s.loadFailed).toBe(false);
     const rows = Array.from({ length: 501 }, (_, i) => ({ instanceId: 'A', siteId: i, state: { mode: 'normal' } }));

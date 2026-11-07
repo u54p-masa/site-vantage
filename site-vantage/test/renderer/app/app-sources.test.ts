@@ -115,26 +115,25 @@ describe('UT-365 サイトの節の見出しに再読み込みのアイコンボ
   });
 });
 
-describe('UT-852 右パネルにクロップのスイッチと箱をリセットを置き、状態行にクロップ中を添える', () => {
-  // 2026-11-05 に表示の設定から断面の区画(clip-panel.ts)へ移した(機能設計 §21.11)。
-  const panel = read('app/clip-panel.ts');
+describe('UT-852 帯にクロップの主ボタンを置き、設定のポップオーバーに箱をリセットを置き、状態行にクロップ中を添える', () => {
+  // 2026-11-07 に右パネルの断面の区画(clip-panel.ts)を廃止し、入切は帯の主ボタン、リセットは ▾ のポップオーバーへ移した(機能設計 §9.3・§9.14)。
+  const vp = read('app/viewport.ts');
+  const panel = read('app/crop-popover.ts');
   const status = read('app/status-line.ts');
 
-  it('断面の区画にスイッチとボタンがこの順にあり、押せる条件を CropService から引く', () => {
-    const toggle = /<input[^>]*data-testid="crop-toggle"[^>]*\/>/.exec(panel)![0];
-    const reset = /<button[^>]*data-testid="crop-reset"[^>]*>/.exec(panel)![0];
-    expect(panel.indexOf(toggle)).toBeGreaterThan(panel.indexOf("i18n.t('settings.clipTitle')"));
-    expect(panel.indexOf(reset)).toBeGreaterThan(panel.indexOf(toggle));
-    expect(toggle).toContain('role="switch"');
-    expect(toggle).toContain('[checked]="crop.active()"');
+  it('帯の主ボタンとポップオーバーのリセットが押せる条件を CropService から引く', () => {
+    const toggle = /<button[^>]*data-testid="view-crop"[^>]*>/.exec(vp)![0];
+    const reset = /<button[^>]*'crop-reset'[^>]*\(click\)="crop\.reset\(\)"[^>]*>/.exec(panel)![0];
+    expect(toggle).toContain('[class.on]="crop.active()"');
+    expect(toggle).toContain('[attr.aria-pressed]="crop.active()"');
     expect(toggle).toContain('[disabled]="!crop.canToggle()"');
+    expect(toggle).toContain('(click)="crop.setEnabled(!crop.active())"');
     expect(reset).toContain('[disabled]="!crop.canReset()"');
-    expect(reset).toContain('(click)="crop.reset()"');
     // 言語に応じた説明を title と aria-label に付ける(機能設計 §9.3)。
     expect(toggle).toContain(`[title]="i18n.t('settings.cropTitle')"`);
-    expect(toggle).toContain(`[attr.aria-label]="i18n.t('settings.cropTitle')"`);
-    expect(reset).toContain(`[title]="i18n.t('settings.cropResetTitle')"`);
-    expect(reset).toContain(`[attr.aria-label]="i18n.t('settings.cropResetTitle')"`);
+    expect(toggle).toContain(`[attr.aria-label]="i18n.t('settings.crop')"`);
+    expect(reset).toContain(`[title]="i18n.t('cropMode.resetTitle')"`);
+    expect(reset).toContain(`[attr.aria-label]="i18n.t('cropMode.resetTitle')"`);
     // 押せる条件: 入っている間はいつでも切れ、入っていなければサイトの箱が要る。リセットはクロップ中でサイトの箱があるとき。
     const service = read('services/crop.service.ts');
     expect(service).toContain('readonly canToggle = computed(() => this.active() || (this.#site() !== null && this.#deps.bounds() !== null));');
@@ -152,7 +151,7 @@ describe('UT-852 右パネルにクロップのスイッチと箱をリセット
     expect(read('app.config.ts')).toContain('provide: CropService');
     for (const lang of ['ja', 'en']) {
       const keys = flat(dict(lang));
-      for (const k of ['settings.crop', 'settings.cropReset', 'settings.cropTitle', 'settings.cropResetTitle', 'view.cropping', 'notice.cropSaveFailed']) expect(keys, `${lang} ${k}`).toContain(k);
+      for (const k of ['settings.crop', 'cropMode.reset', 'settings.cropTitle', 'cropMode.resetTitle', 'view.cropping', 'notice.cropSaveFailed']) expect(keys, `${lang} ${k}`).toContain(k);
     }
   });
 });

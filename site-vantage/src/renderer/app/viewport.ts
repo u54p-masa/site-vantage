@@ -6,6 +6,7 @@ import { monoPointColor, pointOpacity } from '../../shared/cloud-display.ts';
 import { type PaneDisplayPatch, paneDisplayOf } from '../../shared/pane-display.ts';
 import { DisplayPopover } from './display-popover.ts';
 import { PanoAdjustPopover } from './pano-adjust-popover.ts';
+import { CropPopover } from './crop-popover.ts';
 import { PanoAdjustService } from '../services/pano-adjust.service.ts';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild, viewChildren, type OnDestroy, type Signal } from '@angular/core';
 import type { Object3D } from 'three';
@@ -255,7 +256,7 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, CadConvertBadge, MeshCompare, BimLegend, FloorMap, ViewOpsMenu, AppLogo, PaneMenu, Pane3d, DisplayPopover, PanoAdjustPopover, NgTemplateOutlet],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, CadConvertBadge, MeshCompare, BimLegend, FloorMap, ViewOpsMenu, AppLogo, PaneMenu, Pane3d, DisplayPopover, PanoAdjustPopover, CropPopover, NgTemplateOutlet],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <!-- 中央パネルの分割レイアウト(詳細設計 §58.5)。プライマリビュー(上の段の左)は @if で包まず、WebGL の canvas を作り直さない。 -->
@@ -285,7 +286,7 @@ interface MenuState {
         <div class="tools">
           <!-- 点群 / パノラマの切り替えとロケーションマーカーは上部の左端、残りは右寄せ(機能設計 §20.2。2026-11-06)。 -->
           <div class="lead">
-            <!-- パノラマ / 点群の切り替え(アイコン。パノラマが先。2026-11-07 ユーザー指示)と、それぞれの右隣の設定の副ボタン(▾)。点群の ▾ は表示設定のパネル(§47.2)、パノラマの ▾ は画質調整のパネル(§68.2)を開く(2026-11-07 ユーザー指示。帯の「⋯」は点群の ▾ に置き換えた)。その右にロケーションマーカーの組(機能設計 §20.2。オービット・平行投影・クロップは右寄せの「視点の操作」§58.15 へ、ドールハウスは表示設定のパネルへ移した)。 -->
+            <!-- パノラマ / 点群の切り替え(アイコン。パノラマが先。2026-11-07 ユーザー指示)と、それぞれの右隣の設定の副ボタン(▾)。点群の ▾ は表示設定のパネル(§47.2)、パノラマの ▾ は画質調整のパネル(§68.2)を開く(2026-11-07 ユーザー指示。帯の「⋯」は点群の ▾ に置き換えた)。その右にロケーションマーカーの組(機能設計 §20.2。オービット・平行投影は右寄せの「視点の操作」§58.15 へ、クロップは右寄せの独立したボタン §9.14.1 へ、ドールハウスは表示設定のパネルへ移した)。 -->
             <div class="modes kind" role="group" [attr.aria-label]="i18n.t('panoView.kindLabel')">
               <div class="split">
               <button type="button" class="btn icon-toggle" data-testid="view-kind-pano" [class.on]="panoView.kind() === 'pano'" [attr.aria-pressed]="panoView.kind() === 'pano'" [disabled]="panoView.kind() !== 'pano' && !panoView.canEnter()" [title]="panoTitle()" [attr.aria-label]="i18n.t('panoView.pano')" (click)="panoView.toggle('pano')"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.8c4.3 1.7 8.5 1.7 12.8 0v8.4c-4.3-1.7-8.5-1.7-12.8 0z" /><path d="M4 10.2l2.4-2.6 1.7 1.6 1.5-1.2 2.4 2.1" /></svg></button>
@@ -328,7 +329,17 @@ interface MenuState {
             }
             </div>
           </div>
-          <!-- 視点の操作(機能設計 §58.15。2026-11-07 ユーザー指示): オービット・平行投影・クロップ、向き(§45.3)、ビューの固定(§60.3)を 1 つのアイコンボタンのパネルにまとめる。ボタンの絵柄は固定の間はその固定のアイコン。点群の表示の間だけ出す。 -->
+          <!-- 視点の操作(機能設計 §58.15。2026-11-07 ユーザー指示): オービット・平行投影、向き(§45.3)、ビューの固定(§60.3)を 1 つのアイコンボタンのパネルにまとめる。ボタンの絵柄は固定の間はその固定のアイコン。点群の表示の間だけ出す。 -->
+          <!-- クロップの入切と設定の副ボタン(▾)の塊(機能設計 §9.14.1。2026-11-07 ユーザー指示で視点の操作のパネルから独立させた)。点群の塊と同じ作法で、副ボタンは主ボタンが ON のときだけ押せ、色も主ボタンと同じ。点群の表示の間で平面図でないときだけ出す。 -->
+          @if (cropShown()) {
+            <div class="split crop" role="group" [attr.aria-label]="i18n.t('settings.crop')">
+              <button type="button" class="btn icon-toggle" data-testid="view-crop" [class.on]="crop.active()" [attr.aria-pressed]="crop.active()" [disabled]="!crop.canToggle()" [title]="i18n.t('settings.cropTitle')" [attr.aria-label]="i18n.t('settings.crop')" (click)="crop.setEnabled(!crop.active())"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 1.5v10h10" /><path d="M1.5 4.5h10v10" /></svg></button>
+              <button type="button" class="btn caret" data-testid="view-crop-settings" data-crop-toggle aria-haspopup="dialog" [class.on]="crop.active()" [class.open]="cropOpen() && crop.active()" [attr.aria-expanded]="cropOpen() && crop.active()" [disabled]="!crop.active()" [title]="i18n.t('cropMode.panelTitle')" [attr.aria-label]="i18n.t('cropMode.panelTitle')" (click)="cropOpen.set(!cropOpen())"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5 2.5-2.5" /></svg></button>
+              @if (cropOpen() && crop.active()) {
+                <sv-crop-popover (closed)="cropOpen.set(false)" />
+              }
+            </div>
+          }
           @if (panoView.kind() === 'cloud') {
             <sv-view-ops-menu [lock]="viewLock()" [groups]="viewOps()" (chosen)="viewOp($event)" />
           }
@@ -468,6 +479,7 @@ interface MenuState {
     .kind .split:last-child .icon-toggle { border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .split { position: relative; display: flex; }
     .split .caret { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+    .crop .icon-toggle { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .cloud-tools .btn:not(:first-child) { margin-left: -1px; }
     .cloud-tools .btn:not(:first-child):not(:last-child) { border-radius: 0; }
     .icon-toggle, .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
@@ -516,6 +528,8 @@ export class Viewport implements OnDestroy {
   readonly #settings = inject(SettingsService);
   /** 帯の点群の副ボタン(▾)の表示設定のパネルの開閉(機能設計 §47.2・§68.2)。 */
   protected readonly displayOpen = signal(false);
+  /** 帯のクロップの副ボタン(▾)の設定のパネルの開閉(機能設計 §9.14.1)。 */
+  protected readonly cropOpen = signal(false);
   /** 帯のパノラマの副ボタン(▾)の画質調整のパネルの開閉(機能設計 §68.2)。 */
   protected readonly panoAdjustOpen = signal(false);
   /** パノラマの画質調整の状態(アプリ全体で 1 組。詳細設計 §68.8)。 */
@@ -538,7 +552,7 @@ export class Viewport implements OnDestroy {
   protected readonly hide = inject(HideVolumeService);
   /**
    * 帯の「視点の操作」のパネルの段(詳細設計 §58.17)。押せる条件は今までの帯のボタンと同じ:
-   * オービットは固定の間に押せず、平行投影は平面図の間に押せず、クロップは crop.canToggle、向きは固定・スペースクリアの編集の間に押せず、固定はスペースクリアの編集の間に押せない。
+   * オービットは固定の間に押せず、平行投影は平面図の間に押せず、向きは固定・スペースクリアの編集の間に押せず、固定はスペースクリアの編集の間に押せない。
    */
   protected readonly viewOps = computed<readonly ViewOpsGroup[]>(() => {
     const noBox = !this.dollhouse.canToggle();
@@ -550,13 +564,14 @@ export class Viewport implements OnDestroy {
         items: [
           { id: 'view-orbit', label: 'view.orbit', title: 'view.orbit', icon: 'orbit', on: this.dollhouse.isOrbit(), disabled: noBox || lock !== 'none' },
           { id: 'view-projection', label: 'view.ops.ortho', title: 'view.projectionTitle', icon: 'projection', on: this.ortho(), disabled: noBox || plan },
-          { id: 'view-crop', label: 'settings.crop', title: 'settings.crop', icon: 'crop', on: this.crop.active(), disabled: !this.crop.canToggle() },
         ],
       },
       orientOps(ORIENT_BUTTONS, noBox || plan || this.hide.editing() || lock !== 'none'),
       lockOps(lock, noBox || plan || this.hide.editing()),
     ];
   });
+  /** 帯のクロップの塊を出すか(点群の表示の間で、体積の計測の平面図でない。機能設計 §9.14.1)。 */
+  protected readonly cropShown = computed(() => this.panoView.kind() === 'cloud' && !(this.volume.measuring() && this.volume.plan()));
   /** 表示設定のパネルのドールハウスの行(プライマリの DollhouseService の状態。固定の間とサイトの箱が無い間は押せない。機能設計 §11.3)。 */
   protected readonly dollhouseRow = computed(() => ({ on: this.dollhouse.isDollhouse(), disabled: !this.dollhouse.canToggle() || this.viewLock() !== 'none' }));
   readonly #hideLayer = new VolumeLayer();
@@ -768,6 +783,10 @@ export class Viewport implements OnDestroy {
       this.#off.push(() => ro.disconnect());
     });
     afterNextRender(() => this.#start());
+    // クロップを切ったら設定のポップオーバーも閉じる(詳細設計 §10.15.5)。
+    effect(() => {
+      if (!this.crop.active()) untracked(() => this.cropOpen.set(false));
+    });
     // パノラマの表示へ入ったらクロップを切る(箱も消す。機能設計 §45.2。2026-11-07 ユーザー指示「パノラマ表示にしたらクロップは OFF にする」)。
     effect(() => {
       if (this.panoView.kind() !== 'pano') return;
@@ -924,7 +943,8 @@ export class Viewport implements OnDestroy {
     // クロップの箱を 3D 表示へ渡す。自分が出した箱は CropController が同じ参照で捨てる(詳細設計 §10.4)。
     effect(() => {
       const c = this.controller();
-      const box = this.#crop.box();
+      // 矩形は箱、フロアはフロアの箱、奥行きは null(詳細設計 §10.15.3)。
+      const box = this.#crop.viewBox();
       // 2D フロアマップのドラッグの途中の箱は選び直しを間引く(詳細設計 §10.12.2)。
       untracked(() => c?.setCrop(box, this.#crop.mapLive()));
     });
@@ -968,10 +988,10 @@ export class Viewport implements OnDestroy {
         this.#engine?.requestRender();
       });
     });
-    // 箱の編集の入切を 3D 表示へ渡す(切ると枠と取っ手を描かず当たりを取らない。詳細設計 §10.13.2)。
+    // 箱の編集の入切を 3D 表示へ渡す(切ると枠と取っ手を描かず当たりを取らない。詳細設計 §10.13.2)。矩形のモードのときだけ入れる(詳細設計 §10.15.3)。
     effect(() => {
       const c = this.controller();
-      const edit = this.#crop.edit();
+      const edit = this.#crop.boxEditable();
       untracked(() => c?.crop.setEditable(edit));
     });
     // XYZ 軸と回転のギズモの表示(設定 cropGizmo)を 3D 表示へ渡す(詳細設計 §10.14.4)。
@@ -980,12 +1000,13 @@ export class Viewport implements OnDestroy {
       const gizmo = this.#settings.settings().cropGizmo;
       untracked(() => c?.crop.setGizmo(gizmo));
     });
-    // 切り取る高さ・カメラの種類・ドールハウスを 3D 表示へ渡す。高さを先に渡し、オービットへ入るときの視点を見せる範囲で決める。利用者の切り替えだけを動きにする(詳細設計 §12.7.2)。
+    // 奥行きのモードのニアとファーを 3D 表示へ渡す(詳細設計 §10.15.4。2026-11-07 に階の切り取りの高さを置き換えた)。
     effect(() => {
       const c = this.controller();
-      const height = this.dollhouse.effectiveCeiling();
-      untracked(() => c?.setCeiling(height));
+      const depth = this.#crop.depth();
+      untracked(() => c?.setDepthCrop(depth));
     });
+    // カメラの種類・ドールハウスを 3D 表示へ渡す。利用者の切り替えだけを動きにする(詳細設計 §12.7.2)。
     effect(() => {
       const c = this.controller();
       const camera = this.dollhouse.camera();
@@ -1221,7 +1242,7 @@ export class Viewport implements OnDestroy {
     engine.scene.add(this.#hideLayer.group);
     // 枠線の層: 描く直前にプライマリの切り取りと線の解像度を当てる(天井は signal でないので effect でなくここで読む。詳細設計 §62.14.7)。
     engine.scene.add(this.#hideOutline.group);
-    this.#off.push(engine.beforeEachRender(() => this.#hideOutline.setView(hideClipPlanes(controller.view.crop, controller.view.ceiling), engine.width, engine.height)));
+    this.#off.push(engine.beforeEachRender(() => this.#hideOutline.setView(hideClipPlanes(controller.view.crop, controller.view.depth), engine.width, engine.height)));
     hide.attachView(controller);
     volume.attachView({
       beginMeasure: () => controller.beginMeasure(),
@@ -1669,7 +1690,7 @@ export class Viewport implements OnDestroy {
   /** 投影を切り替えて保存する(機能設計 §53.5)。 */
   /** 向きのボタン: クロップ中に一人称なら、箱の周りを回れるようカメラの種類もオービットへ替える(機能設計 §45.3。2026-11-06)。 */
   protected orientAt(b: OrientButton): void {
-    if (this.crop.active() && !this.dollhouse.isOrbit()) this.dollhouse.setCamera('orbit');
+    if (this.crop.viewBox() !== null && !this.dollhouse.isOrbit()) this.dollhouse.setCamera('orbit');
     this.controller()?.orient(b);
   }
 
@@ -1685,7 +1706,6 @@ export class Viewport implements OnDestroy {
     else if (op.kind === 'lock') this.toggleViewLock(op.lock);
     else if (id === 'view-orbit') this.dollhouse.setCamera(this.dollhouse.isOrbit() ? 'firstPerson' : 'orbit');
     else if (id === 'view-projection') this.setProjection(this.ortho() ? 'perspective' : 'ortho');
-    else if (id === 'view-crop') this.crop.setEnabled(!this.crop.active());
   }
 
   protected setProjection(projection: CloudProjection): void {

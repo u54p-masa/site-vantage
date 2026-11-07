@@ -156,4 +156,5 @@ cases:
     spec_file: site-vantage/test/renderer/app/crop-edit-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer/app/floor-map.ts') を読む"
-    expected: "1. 描く effect が CropService の edit() を追う。2. drawCropHandles の呼び出しが編集の真のときだけで、drawn.crop の handles は編集が偽のとき空配列、corners は残す。3. #cropHit が編集が偽のとき null を返す。4. #moveCrop と up が編集が偽のとき #cancelCropDrag を呼ぶ"
+    expected: "1. 描く effect が CropService の mapBox() と edit() を追う(mapBox は矩形のモードのときだけ箱)。2. drawCropHandles の呼び出しが編集の真のときだけで、drawn.crop の handles は編集が偽のとき空配列、corners は残す。3. #cropHit が mapBox が null か編集が偽のとき null を返す。4. #moveCrop と up が編集が偽のとき #cancelCropDrag を呼ぶ"
+    note: "2026-11-07: 地図の箱はクロップのモードが矩形のときだけ出す(詳細設計 §10.15.3)ので box() を mapBox() に改めた"
