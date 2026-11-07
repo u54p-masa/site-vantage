@@ -2379,24 +2379,20 @@
     }
   },
   "panoAdjust": {
-    "panelTitle": "Panorama brightness",
+    "panelTitle": "Panorama image adjustment",
     "mode": {
-      "label": "Brightness adjustment mode",
-      "hintOn": "On: the settings below apply to every panorama you view (your screen only)",
-      "hintOff": "Off: panoramas look as captured",
+      "label": "Image adjustment",
       "tooltipOn": "Turn off to return to the original look",
       "tooltipOff": "Turn on to apply the adjustment",
       "on": "ON",
       "off": "OFF"
     },
     "preset": {
-      "heading": "Presets",
       "brightness": "Brighten",
-      "text": "Sharp text",
-      "overexposed": "Outdoor / too bright",
-      "clean": "Color & noise"
+      "text": "Clear text",
+      "overexposed": "Backlight",
+      "clean": "Denoise"
     },
-    "slidersHeading": "Adjust",
     "slider": {
       "denoise": {
         "label": "Noise reduction (grain and color blotches)",
@@ -2431,11 +2427,7 @@
         "hint": "Restores color lost when lifting midtones. 0 makes the image black and white."
       }
     },
-    "compare": {
-      "hold": "Hold to compare",
-      "showing": "Showing original",
-      "tooltip": "Shows the unadjusted image while pressed"
-    },
+    "advanced": "Advanced settings",
     "reset": "Reset",
     "message": {
       "analysisFailed": "Could not analyze the panorama. Please adjust manually."

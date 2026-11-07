@@ -1,5 +1,6 @@
-// パノラマの画質調整のパネル・ポップオーバー・帯の副ボタンの原文と辞書(詳細設計 §68.9・§68.10。単体試験仕様 test-unit/pano-adjust.yml の UT-7326〜UT-7330)。
-// 画面の部品は TestBed で描かず(test-unit.yml の framework 6)、原文の testid・属性・辞書の鍵を見る。文言は mmview2 の pano-adjust/i18n/{ja,en}.json の値と同じ。
+// パノラマの画質調整のパネル・ポップオーバー・帯の副ボタンの原文と辞書(詳細設計 §68.9・§68.10。単体試験仕様 test-unit/pano-adjust.yml の UT-7326〜UT-7330・UT-7332)。
+// 画面の部品は TestBed で描かず(test-unit.yml の framework 6)、原文の testid・属性・辞書の鍵を見る。つまみの文言は mmview2 の pano-adjust/i18n/{ja,en}.json の値と同じ。
+// 題・プリセットの文字・詳細設定は 2026-11-07 のユーザー指示で改めた(「画像の調整」・アイコン + 文字のタイル・「調整前を見る」の削除)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -10,66 +11,116 @@ const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 type Dict = Record<string, unknown>;
 const dict = (lang: string): Dict => JSON.parse(read(`i18n/${lang}.json`)) as Dict;
 const at = (d: Dict, key: string): unknown => key.split('.').reduce<unknown>((o, k) => (o !== null && typeof o === 'object' ? (o as Dict)[k] : undefined), d);
+/** テンプレート(styles より前)。 */
+const template = (p: string): string => p.slice(p.indexOf('template: `'), p.indexOf('styles: `'));
 
-describe('UT-7326 パネルの中身は上から、モードの切替・プリセット 4 つ(2 × 2)・つまみ 8 本・「調整前を見る」「リセット」', () => {
+describe('UT-7326 パネルの中身は上から、題とスイッチ・(ON のとき)プリセット 4 つの横 1 列のタイル・「詳細設定」・(開いているとき)つまみ 8 本と「リセット」', () => {
   it('並びと testid', () => {
     const p = read('app/pano-adjust-panel.ts');
-    const order = ['data-testid="pano-adjust-mode"', 'data-testid="pano-adjust-message"', "'pano-adjust-preset-' + kind", "'pano-adjust-slider-' + s.key", 'data-testid="pano-adjust-compare"', 'data-testid="pano-adjust-reset"'];
+    const order = ["i18n.t('panoAdjust.mode.label')", 'data-testid="pano-adjust-mode"', 'data-testid="pano-adjust-message"', '@if (svc.modeOn()) {', 'data-testid="pano-adjust-presets"', "'pano-adjust-preset-' + kind", 'data-testid="pano-adjust-advanced"', '@if (svc.advancedOpen()) {', "'pano-adjust-slider-' + s.key", 'data-testid="pano-adjust-reset"'];
     const idx = order.map((s) => p.indexOf(s));
     for (const [i, s] of order.entries()) expect(idx[i], s).toBeGreaterThan(-1);
     expect([...idx].sort((a, b) => a - b)).toEqual(idx);
     expect(p).toContain('@for (kind of presets; track kind)');
     expect(p).toContain('@for (s of sliders; track s.key)');
-    expect(p).toContain('grid-template-columns: 1fr 1fr');
     // 値は小数 2 桁
     expect(p).toContain('{{ value(s).toFixed(2) }}');
     expect(PRESET_KINDS).toHaveLength(4);
     expect(SLIDERS).toHaveLength(8);
   });
+  it('プリセットは横 1 列のアイコン + 文字のタイル(3D モデルの操作パネルのショートカットと同じ意匠)で、「プリセット」の見出しは出さない', () => {
+    const p = read('app/pano-adjust-panel.ts');
+    for (const s of ['.pa-preset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; }', '.pa-preset svg { width: 18px; height: 18px;', 'font-size: 10px', '.pa-preset.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }', '<span svFitText>{{ i18n.t(\'panoAdjust.preset.\' + kind) }}</span>', "@case ('brightness')", "@case ('text')", "@case ('overexposed')", "@case ('clean')"]) expect(p, s).toContain(s);
+    // 囲い・説明・見出しを持たない
+    for (const s of ['preset.heading', 'slidersHeading', 'mode.hintOn', 'mode.hintOff', 'pa-section', 'pa-mode-hint']) expect(p, s).not.toContain(s);
+    expect(p).not.toMatch(/\.pa-mode \{[^}]*border:/);
+  });
 });
 
-describe('UT-7327 モードの切替は role="switch" で aria-checked、切りの間はプリセット・ボタンが aria-disabled・つまみが disabled、リセットは既定値でも押せない', () => {
+describe('UT-7327 調整の切替は role="switch" で aria-checked、OFF の間はプリセットと詳細設定を出さず、リセットは既定値なら押せない', () => {
   it('原文', () => {
     const p = read('app/pano-adjust-panel.ts');
-    for (const s of ['role="switch"', '[attr.aria-checked]="svc.modeOn()"', '(click)="toggleMode()"', '[attr.aria-disabled]="!svc.modeOn() || null"', '[disabled]="!svc.modeOn()"', '[attr.aria-pressed]="svc.activePreset() === kind"', '[attr.aria-disabled]="resetDisabled() || null"']) expect(p, s).toContain(s);
+    for (const s of ['role="switch"', '[attr.aria-checked]="svc.modeOn()"', '(click)="toggleMode()"', '[attr.aria-pressed]="svc.activePreset() === kind"', '[attr.aria-disabled]="resetDisabled() || null"']) expect(p, s).toContain(s);
     expect(p).toContain('resetDisabled = computed(() => !this.svc.modeOn() || this.svc.isNeutral())');
     expect(p).toContain('if (!this.svc.modeOn()) return;\n    this.svc.applyPreset(kind);');
     expect(p).toContain('this.svc.setValue(s.key, sliderValue(s, raw));');
+    // プリセット・詳細設定・つまみ・リセットは @if (svc.modeOn()) の中だけ(OFF の間は描かない)
+    const t = template(p);
+    const on = t.indexOf('@if (svc.modeOn()) {');
+    for (const s of ['pano-adjust-presets', 'pano-adjust-advanced', 'pano-adjust-slider-', 'pano-adjust-reset']) expect(t.indexOf(s), s).toBeGreaterThan(on);
+    // 出さないので切りの間の無効の属性は要らない
+    expect(t).not.toContain('[disabled]="!svc.modeOn()"');
   });
 });
 
-describe('UT-7328 「調整前を見る」は押している間だけ(ポインタ・キーボード)で、パネルが消えるときは離した状態へ戻す', () => {
+describe('UT-7328 「詳細設定」は aria-expanded の開閉でつまみとリセットを出し入れし、開閉は PanoAdjustService に覚え、「調整前を見る」は持たない', () => {
   it('原文', () => {
     const p = read('app/pano-adjust-panel.ts');
-    for (const s of ['(pointerdown)="holdStart($event)"', '(pointerup)="holdEnd()"', '(pointercancel)="holdEnd()"', '(lostpointercapture)="holdEnd()"', '(pointerleave)="holdEnd()"', '(keydown)="onHoldKeyDown($event)"', '(keyup)="onHoldKeyUp($event)"', '(blur)="holdEnd()"', "(event.key === ' ' || event.key === 'Enter') && !event.repeat", 'setPointerCapture', 'ngOnDestroy(): void {\n    this.svc.setPreviewNeutral(false);']) expect(p, s).toContain(s);
+    for (const s of ['[attr.aria-expanded]="svc.advancedOpen()"', "[attr.aria-controls]=\"prefix() + 'pa-advanced'\"", "{{ svc.advancedOpen() ? '▾' : '▸' }}", "i18n.t('panoAdjust.advanced')", '(click)="toggleAdvanced()"', 'this.svc.advancedOpen.set(!this.svc.advancedOpen());']) expect(p, s).toContain(s);
+    // リセットは詳細設定の中(つまみの後)
+    const t = template(p);
+    expect(t.indexOf('data-testid="pano-adjust-reset"')).toBeGreaterThan(t.indexOf('@if (svc.advancedOpen()) {'));
+    for (const s of ['pano-adjust-compare', 'holdStart', 'setPreviewNeutral', 'previewNeutral', 'ngOnDestroy']) expect(p, s).not.toContain(s);
+    const svc = readFileSync(join(process.cwd(), 'src', 'renderer', 'services', 'pano-adjust.service.ts'), 'utf8');
+    expect(svc).toContain('readonly advancedOpen = signal(false);');
+    expect(svc).not.toContain('previewNeutral = signal');
   });
 });
 
-describe('UT-7329 ポップオーバーは外のクリック(パノラマの副ボタンを除く)と Escape で閉じ、辞書は ja / en に同じ鍵と移植元の文言を持つ', () => {
+describe('UT-7329 ポップオーバーは外のクリック(パノラマの副ボタンを除く)と Escape で閉じ、辞書は ja / en に同じ鍵を持つ', () => {
   it('ポップオーバー', () => {
     const p = read('app/pano-adjust-popover.ts');
     for (const s of ["'(document:pointerdown)': 'outside($event)'", "'(document:keydown.escape)': 'closed.emit()'", "t.closest('[data-pano-adjust-toggle]') !== null", "prefix() + 'pano-adjust-panel'", 'role="dialog"', '<sv-pano-adjust-panel [prefix]="prefix()" />', 'width: 280px']) expect(p, s).toContain(s);
   });
   it('辞書', () => {
-    const keys = ['panelTitle', 'mode.label', 'mode.hintOn', 'mode.hintOff', 'mode.tooltipOn', 'mode.tooltipOff', 'mode.on', 'mode.off', 'preset.heading', ...PRESET_KINDS.map((k) => `preset.${k}`), 'slidersHeading', ...SLIDERS.flatMap((s) => [`slider.${s.key}.label`, `slider.${s.key}.hint`]), 'compare.hold', 'compare.showing', 'compare.tooltip', 'reset', 'message.analysisFailed'];
+    const keys = ['panelTitle', 'mode.label', 'mode.tooltipOn', 'mode.tooltipOff', 'mode.on', 'mode.off', ...PRESET_KINDS.map((k) => `preset.${k}`), ...SLIDERS.flatMap((s) => [`slider.${s.key}.label`, `slider.${s.key}.hint`]), 'advanced', 'reset', 'message.analysisFailed'];
     for (const lang of ['ja', 'en']) {
       const d = dict(lang);
       for (const k of keys) expect(typeof at(d, `panoAdjust.${k}`), `${lang} panoAdjust.${k}`).toBe('string');
+      // 外した鍵(説明・見出し・調整前を見る)
+      for (const k of ['mode.hintOn', 'mode.hintOff', 'preset.heading', 'slidersHeading', 'compare']) expect(at(d, `panoAdjust.${k}`), `${lang} panoAdjust.${k}`).toBeUndefined();
     }
     const ja = dict('ja');
     const en = dict('en');
-    expect(at(ja, 'panoAdjust.panelTitle')).toBe('パノラマの明るさ調整');
+    expect(at(ja, 'panoAdjust.mode.label')).toBe('画像の調整');
+    expect(at(en, 'panoAdjust.mode.label')).toBe('Image adjustment');
+    expect(PRESET_KINDS.map((k) => at(ja, `panoAdjust.preset.${k}`))).toEqual(['明るくする', '文字読みやすく', '逆光の補正', 'ノイズの補正']);
+    expect(at(ja, 'panoAdjust.advanced')).toBe('詳細設定');
     expect(at(ja, 'panoAdjust.message.analysisFailed')).toBe('解析できませんでした。手で調整してください。');
-    expect(at(ja, 'panoAdjust.preset.overexposed')).toBe('屋外・明るすぎ');
-    expect(at(en, 'panoAdjust.compare.hold')).toBe('Hold to compare');
     expect(at(en, 'panoAdjust.slider.gamma.label')).toBe('Brightness (lift dark areas only)');
     // パネルが引く鍵は辞書に在る(動的な鍵の接頭辞を含む)
     const p = read('app/pano-adjust-panel.ts');
     for (const m of p.matchAll(/'(panoAdjust\.[\w.]+)'/g)) {
       const k = m[1]!;
-      if (k.endsWith('.')) expect(at(ja, k.slice(0, -1)), k).toBeTypeOf('object');
-      else expect(typeof at(ja, k), k).toBe('string');
+      for (const d of [ja, en]) {
+        if (k.endsWith('.')) expect(at(d, k.slice(0, -1)), k).toBeTypeOf('object');
+        else expect(typeof at(d, k), k).toBe('string');
+      }
     }
+  });
+});
+
+describe('UT-7332 パノラマの表示の canvas の押下と Escape は止められて外クリックの受けへ届かないので、止める前にポップオーバーを閉じる(プライマリと副ペイン)', () => {
+  it('PanoViewController: 押下を止める前に pressed、Escape はメニューの次に escape が真なら戻らない', () => {
+    const c = read('view/pano-view-controller.ts');
+    expect(c).toContain('pressed?(): void;');
+    expect(c).toContain('escape?(): boolean;');
+    // 印の押下・パノラマの表示の押下のどちらも、stop(e) の直前に pressed
+    expect(c).toContain('if (id !== null) {\n          this.#deps.events.pressed?.();\n          stop(e);');
+    expect(c).toMatch(/if \(this\.#current === null \|\| !onCanvas\(e\)\) return;\n(?:\s*\/\/[^\n]*\n)?\s*this\.#deps\.events\.pressed\?\.\(\);\n\s*stop\(e\);/);
+    expect(c).toContain('if (this.#deps.menuOpen?.() === true) this.#deps.events.closeMenu?.();\n        else if (this.#deps.events.escape?.() !== true) this.#deps.events.back();');
+  });
+  it('Viewport: pressed で画質調整と表示設定を閉じ、escape は画質調整が開いていれば閉じて真', () => {
+    const vp = read('app/viewport.ts');
+    expect(vp).toContain('pressed: () => {\n          this.panoAdjustOpen.set(false);\n          this.displayOpen.set(false);\n        },');
+    expect(vp).toContain('escape: () => {\n          if (!this.panoAdjustOpen()) return false;\n          this.panoAdjustOpen.set(false);\n          return true;\n        },');
+  });
+  it('副ペイン: Pane3d は押下を止める前に帯の closePopovers を呼ぶ', () => {
+    const tb = read('app/view-toolbar.ts');
+    expect(tb).toContain('closePopovers(): void {\n    this.displayOpen.set(false);\n    this.panoAdjustOpen.set(false);\n  }');
+    const pane = read('app/pane-3d.ts');
+    expect(pane).toContain('private readonly toolbarRef = viewChild(ViewToolbar);');
+    expect(pane).toMatch(/this\.toolbarRef\(\)\?\.closePopovers\(\);\n\s*e\.stopImmediatePropagation\(\);\n\s*e\.preventDefault\(\);/);
   });
 });
 

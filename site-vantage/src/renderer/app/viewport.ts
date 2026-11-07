@@ -1488,6 +1488,17 @@ export class Viewport implements OnDestroy {
           if (place) this.menu.set({ x, y, hit, pano: false, place });
         },
         closeMenu: () => this.closeMenu(),
+        // canvas の押下はこの部品が window の捕捉の段で止め、ポップオーバーの外クリックの受けへ届かないので、ここで閉じる(詳細設計 §68.10)。
+        pressed: () => {
+          this.panoAdjustOpen.set(false);
+          this.displayOpen.set(false);
+        },
+        // Escape も同じく止められるので、開いているポップオーバーを閉じるだけにする(パノラマの表示のまま)。
+        escape: () => {
+          if (!this.panoAdjustOpen()) return false;
+          this.panoAdjustOpen.set(false);
+          return true;
+        },
       },
       menuOpen: () => this.menu() !== null,
       // 計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選びの間は、点群の表示の印を受けない(機能設計 §20.3.7)。

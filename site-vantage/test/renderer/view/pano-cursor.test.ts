@@ -53,7 +53,7 @@ describe('UT-4349 パノラマの表示は右ボタンを 3 px 以内で離す�
     expect(c).toContain("return s === null ? null : { point: s.point, depth: s.distance, source: 'pano', normal: s.normal };");
     // メニューが開いている間は、押下・Escape・ホイールで閉じるだけ(Escape で点群の表示へ戻らない)。
     expect(c.split('if (this.#deps.menuOpen?.() === true)').length - 1).toBe(3);
-    expect(c).toContain('else this.#deps.events.back();');
+    expect(c).toContain('if (this.#deps.menuOpen?.() === true) this.#deps.events.closeMenu?.();\n        else if (this.#deps.events.escape?.() !== true) this.#deps.events.back();');
     // カーソルの円盤は canvas の上で面へ置き、外れたら消し、パノラマの表示を出るときも消す。描き直しは印の重ねだけ。
     expect(c).toContain('this.#updateCursor(onCanvas(e) ? local(e) : null);');
     expect(c).toContain('if (this.#cursor.set(at === null ? null : this.surfaceAt(at[0], at[1]))) this.#overlay.requestRender();');

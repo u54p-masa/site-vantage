@@ -45,7 +45,7 @@ describe('UT-7322 モードと値とプリセットは設定 panoAdjust から�
   });
 });
 
-describe('UT-7323 写真の球へ渡す状態は、モードが入で調整前を見るを押しておらず値が無調整でないときだけ on', () => {
+describe('UT-7323 写真の球へ渡す状態は、モードが入で値が無調整でないときだけ on。「詳細設定」の開閉は保存しない signal', () => {
   it('state', () => {
     const { svc } = make();
     expect(svc.state().on).toBe(false);
@@ -53,14 +53,19 @@ describe('UT-7323 写真の球へ渡す状態は、モードが入で調整前�
     expect(svc.state().on).toBe(false); // 無調整
     svc.setValue('denoise', 0.5);
     expect(svc.state()).toEqual({ on: true, values: { ...NEUTRAL, denoise: 0.5 } });
-    svc.setPreviewNeutral(true);
-    expect(svc.previewNeutral()).toBe(true);
-    expect(svc.state().on).toBe(false);
-    svc.setPreviewNeutral(true);
-    svc.setPreviewNeutral(false);
-    expect(svc.state().on).toBe(true);
     svc.setMode(false);
     expect(svc.state().on).toBe(false);
+    // 「調整前を見る」は持たない(2026-11-07 ユーザー指示)
+    expect('previewNeutral' in svc).toBe(false);
+    expect('setPreviewNeutral' in svc).toBe(false);
+  });
+  it('詳細設定の開閉', () => {
+    const { svc, patches } = make();
+    expect(svc.advancedOpen()).toBe(false);
+    const n = patches.length;
+    svc.advancedOpen.set(true);
+    expect(svc.advancedOpen()).toBe(true);
+    expect(patches.length).toBe(n);
   });
 });
 

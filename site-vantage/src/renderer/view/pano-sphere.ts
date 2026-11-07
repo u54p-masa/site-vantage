@@ -4,7 +4,7 @@
 // パノラマ → パノラマの切り替わりの間は、前の写真と向きも持ち、画面の円(中心・半径・ぼかし。描画の画素)の内側を今の写真、外側を前の写真で描く
 // (詳細設計 §31.3.2、機能設計 §31.2)。
 // 画質調整(詳細設計 §68.7、機能設計 §68.5): 色を引いた直後に mmview2 の pano-adjust の補正(pano-adjust-shader.ts)を当てる。値は setAdjust で受け、
-// 写真ごとに 1 回測った統計(pano-adjust-sampler.ts)で意図を実際の量へ直して uniform へ書く。モードが切り・調整前を見る・無調整の間は rvcOn = 0 で素通しにする。
+// 写真ごとに 1 回測った統計(pano-adjust-sampler.ts)で意図を実際の量へ直して uniform へ書く。モードが切り・無調整の間は rvcOn = 0 で素通しにする。
 // 補正の明暗の差は写真の縮小の段を引くので、写真は段(mipmap)を作って持つ。色は最も細かい段 0 から引く(段を作る前と同じ見え方)。
 import { BackSide, ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, RGBAFormat, type Scene, ShaderMaterial, SphereGeometry, Texture, UnsignedByteType, Vector2, Vector3, Vector4 } from 'three';
 import type { QuatTuple, Vec3Tuple } from '../../shared/ai-api.ts';
