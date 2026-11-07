@@ -254,4 +254,4 @@ updated: 2026-11-02
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
 - 最終実施: 2026-11-02(最新 HEAD の dist・devcontainer、GPU は RTX 4090): 全 active 148 件のうち pass 121・fail 0・blocked 27(Windows・macOS・IVION が要る 19 と、足場の書き直しが済まない 8: ST-16・38・40・41・65・P14・104・105)。ST-64・103・107 は仕様と足場の直し後に pass
-- 実施したタスク: [20261029-04-bundle-editor-ui-edit](../../tasks/doing/20261029-04-bundle-editor-ui-edit.md)(記録は結果ファイルの meta.last_run)
+- 実施したタスク: [20261029-04-bundle-editor-ui-edit](../../tasks/done/20261029-04-bundle-editor-ui-edit.md)(記録は結果ファイルの meta.last_run)

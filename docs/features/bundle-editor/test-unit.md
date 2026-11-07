@@ -61,6 +61,6 @@ updated: 2026-10-31
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
 - 最終実施: 2026-10-31(結果ファイル 723 件中 合格 723 / 不合格 0 / 実施不能 0 / 未実施 0。マーカーの色とパノラマの番号の対象 24 件新設+UT-757・825・828 再実行が pass。絞った 12 ファイル 80 本合格。dataset-style.ts・number-labels.ts は分岐 100%、dataset-style.service.ts は 96.15%)
-- 実施したタスク: [20261031-bundle-editor-pano-number-labels](../../tasks/doing/20261031-bundle-editor-pano-number-labels.md)
+- 実施したタスク: [20261031-bundle-editor-pano-number-labels](../../tasks/done/20261031-bundle-editor-pano-number-labels.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。
