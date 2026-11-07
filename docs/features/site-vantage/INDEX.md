@@ -122,35 +122,36 @@
 | | 　67.11. 既知の制約と後の拡張 (L315) | 0.9KB | cad:convert のバイト列は IPC の写しで運ぶので、大きなモデルでは renderer … |
 | | 　67.12. 対応関係 (L322) | 0.8KB | 機能設計 | 本章 | 単体試験 | |
 | | 　67.13. 単体試験の分け方 (L333) | 0.6KB | main と shared: 偽の spawn(決めた行と終了コードを返す)・偽の createVe… |
-| [detailed-design/center-layout.md](detailed-design/center-layout.md) | (全体) | 36.2KB | 機能設計は functional-design.md §58。移植元は無い(bundle-edito… |
+| [detailed-design/center-layout.md](detailed-design/center-layout.md) | (全体) | 43.9KB | 機能設計は functional-design.md §58。移植元は無い(bundle-edito… |
 | | 58. 中央パネルの分割レイアウトとペインの選択 (L3) | 0.2KB |  |
-| | 　58.1. ファイル構成 (L7) | 2.0KB | ファイル | 区分 | 中身 | |
-| | 　58.2. 設定の型(`bridge-api.ts`) (L30) | 1.2KB | export const PANE_KINDS = ['view3d', 'map', 'eleva… |
-| | 　58.3. `center-layout.ts`(純関数) (L48) | 2.7KB | 定数: |
-| | 　58.4. 設定の保存(`settings-store.ts`) (L75) | 0.7KB | normalizeSettings(o, instanceIds, centerDefault = … |
-| | 　58.5. `Viewport` のペインの並び (L81) | 1.7KB | 中央パネルの部品(sv-viewport)は .layout(縦の flex)を持ち、上の段(.ro… |
-| | 　58.6. `PaneMenu`(`pane-menu.ts`) (L91) | 0.9KB | 入力: slot: PaneSlot、layout: CenterLayout。出力: change… |
-| | 　58.7. 副ペインのパス(`view-engine.ts`・`cloud-edl.ts`) (L97) | 3.2KB | export interface SubViewFrame { |
-| | 　58.8. `elevation-camera.ts`(純関数) (L137) | 2.4KB | ElevationView = { cu: number; cz: number; height: … |
-| | 　58.9. `ElevationPane`(`elevation-pane.ts`) (L150) | 2.5KB | 入力: slot・facing・host: ElevationHost。テンプレートは <canva… |
-| | 　58.10. 複数のカメラの LOD (L161) | 0.9KB | LodSelector.select(view: LodCamera | readonly LodC… |
-| | 　58.11. `FloorMap` (L167) | 0.8KB | 見出しの行の閉じる・開くのボタンを除く。.head は canvas の上に重ねる帯(positio… |
-| | 　58.12. 試験の口と試験の設定の種 (L172) | 0.6KB | TestOptions.centerLayout: 'legacy' | 'default' | n… |
-| | 　58.13. 単体試験の対象とカバレッジの除外 (L179) | 0.5KB | 対象: center-layout.ts の全関数、settings-store.ts の cent… |
-| | 　58.14. 対応関係 (L184) | 0.3KB | 機能設計 | 詳細設計 | |
-| | 　58.15. 立面のペインのクロップ (L200) | 4.7KB | 保存(src/shared/crop.ts・bridge-api.ts・settings-store… |
-| | 　58.16. プライマリ以外の 3D 表示のペイン(段階 ③) (L219) | 10.0KB | 型(bridge-api.ts): PANE_KINDS = ['view3d', 'map']。P… |
-| [detailed-design/cloud-settings.md](detailed-design/cloud-settings.md) | (全体) | 20.4KB | 上位は機能設計 §47(functional-design/cloud-settings.md)。移… |
+| | 　58.1. ファイル構成 (L7) | 2.3KB | ファイル | 区分 | 中身 | |
+| | 　58.2. 設定の型(`bridge-api.ts`) (L32) | 1.2KB | export const PANE_KINDS = ['view3d', 'map', 'eleva… |
+| | 　58.3. `center-layout.ts`(純関数) (L50) | 2.7KB | 定数: |
+| | 　58.4. 設定の保存(`settings-store.ts`) (L77) | 0.7KB | normalizeSettings(o, instanceIds, centerDefault = … |
+| | 　58.5. `Viewport` のペインの並び (L83) | 1.7KB | 中央パネルの部品(sv-viewport)は .layout(縦の flex)を持ち、上の段(.ro… |
+| | 　58.6. `PaneMenu`(`pane-menu.ts`) (L93) | 0.9KB | 入力: slot: PaneSlot、layout: CenterLayout。出力: change… |
+| | 　58.7. 副ペインのパス(`view-engine.ts`・`cloud-edl.ts`) (L99) | 3.2KB | export interface SubViewFrame { |
+| | 　58.8. `elevation-camera.ts`(純関数) (L139) | 2.4KB | ElevationView = { cu: number; cz: number; height: … |
+| | 　58.9. `ElevationPane`(`elevation-pane.ts`) (L152) | 2.5KB | 入力: slot・facing・host: ElevationHost。テンプレートは <canva… |
+| | 　58.10. 複数のカメラの LOD (L163) | 0.9KB | LodSelector.select(view: LodCamera | readonly LodC… |
+| | 　58.11. `FloorMap` (L169) | 0.8KB | 見出しの行の閉じる・開くのボタンを除く。.head は canvas の上に重ねる帯(positio… |
+| | 　58.12. 試験の口と試験の設定の種 (L174) | 0.6KB | TestOptions.centerLayout: 'legacy' | 'default' | n… |
+| | 　58.13. 単体試験の対象とカバレッジの除外 (L181) | 0.6KB | 対象: hover-menu.ts の HoverMenu、view-ops-menu.ts の o… |
+| | 　58.14. 対応関係 (L186) | 0.4KB | 機能設計 | 詳細設計 | |
+| | 　58.15. 立面のペインのクロップ (L203) | 4.7KB | 保存(src/shared/crop.ts・bridge-api.ts・settings-store… |
+| | 　58.16. プライマリ以外の 3D 表示のペイン(段階 ③) (L222) | 10.8KB | 型(bridge-api.ts): PANE_KINDS = ['view3d', 'map']。P… |
+| | 　58.17. 視点の操作のボタンとパネル(`view-ops-menu.ts`・`hover-menu.ts`) (L233) | 6.4KB | 機能設計 §58.15 を実現する。プライマリの帯(viewport.ts)と副ペインの帯(View… |
+| [detailed-design/cloud-settings.md](detailed-design/cloud-settings.md) | (全体) | 21.0KB | 上位は機能設計 §47(functional-design/cloud-settings.md)。移… |
 | | 47. 点群の表示の設定 (L3) | 0.4KB |  |
 | | 　47.1. ファイル構成 (L7) | 2.2KB | ファイル | 変えること | |
 | | 　47.2. `cloud-display.ts` (L29) | 5.0KB | export const POINT_COLOR_MODES = ['rgb', 'dataset'… |
 | | 　47.3. 設定の保存と読み直し (L84) | 1.6KB | AppSettings に pointColorMode: PointColorMode・edl: … |
 | | 　47.4. 点の材質と描き方 (L92) | 1.4KB | 共有の uniform に uColorMode(0 カラー、1 データセットの色、2 単色)・uM… |
 | | 　47.5. エッジの強調(`cloud-edl.ts`) (L99) | 1.7KB | bundle-editor の cloud-depth.ts のエッジの強調の分(CLOUD_EDL… |
-| | 　47.6. `SiteViewController` と区画 (L120) | 6.3KB | export interface CloudDisplay { readonly colorMode… |
+| | 　47.6. `SiteViewController` と区画 (L120) | 6.9KB | export interface CloudDisplay { readonly colorMode… |
 | | 　47.7. 単体試験の方針 (L137) | 0.7KB | cloud-display.ts の純関数(丸め・検証・読み直し・preset と値と上限の変更・色… |
 | | 　47.8. 対応関係 (L142) | 0.6KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
-| [detailed-design/crop-view.md](detailed-design/crop-view.md) | (全体) | 13.3KB | 上位は機能設計 §45(functional-design/crop-view.md)。値と振る舞い… |
+| [detailed-design/crop-view.md](detailed-design/crop-view.md) | (全体) | 13.9KB | 上位は機能設計 §45(functional-design/crop-view.md)。値と振る舞い… |
 | | 45. クロップ中の視点と向きのボタン (L3) | 0.6KB |  |
 | | 　45.1. ファイル構成 (L7) | 1.7KB | ファイル | 変更 | 責務 | |
 | | 　45.2. `orbit-camera.ts` の足し分 (L22) | 0.7KB | export interface OrbitState { / 既存の target・distanc… |
@@ -158,9 +159,9 @@
 | | 　45.4. `SiteViewController` (L59) | 3.7KB | orient(button: OrientButton): boolean; |
 | | 　45.5. `CloudNavigator.flyTo` (L75) | 0.3KB | ナビゲータの状態が pitchMax を持つオービットなら、setOrbit(orbitThroug… |
 | | 　45.6. `PanoViewController#select` (L79) | 1.5KB | 点群の表示の間(今のパノラマが無い)は、箱があれば cropHasPano(箱, g.base.ca… |
-| | 　45.7. 向きのボタンの UI (L95) | 1.6KB | orient-icon.ts: @Component({ selector: 'sv-orient-… |
-| | 　45.8. 試験の口 (L112) | 0.3KB | ProbeDollhouse に view: { position: [x, y, z]; yaw;… |
-| | 　45.9. E2E の見本 (L116) | 0.2KB | e2e/crop-view.spec.ts。偽 IVION の Alpha 現場でクロップを入れて画… |
+| | 　45.7. 向きのボタンの UI (L95) | 2.2KB | orient-icon.ts: @Component({ selector: 'sv-orient-… |
+| | 　45.8. 試験の口 (L113) | 0.3KB | ProbeDollhouse に view: { position: [x, y, z]; yaw;… |
+| | 　45.9. E2E の見本 (L117) | 0.2KB | e2e/crop-view.spec.ts。偽 IVION の Alpha 現場でクロップを入れて画… |
 | [detailed-design/crop.md](detailed-design/crop.md) | (全体) | 38.7KB | 上位は機能設計 §9。移植元は BE src/renderer/view/crop-box.ts・c… |
 | | 10. 点群のクロップ表示 (L3) | 0.5KB |  |
 | | 　10.1. ファイル構成 (L7) | 3.8KB | ファイル | 移植元 | 変更点・責務 | |
@@ -176,7 +177,7 @@
 | | 　10.11. 既知の制約 (L204) | 0.3KB | 境界の点: シェーダの判定は 32 ビットなので、箱の面の上にちょうど載る点は、丸めで描かれたり描か… |
 | | 　10.12. 2D フロアマップの箱 (L209) | 8.3KB | 上位は機能設計 §9.11。純関数は view/map-crop.ts、描画とポインタの振り分けは … |
 | | 　10.13. 箱の編集の入切 (L286) | 3.3KB | 上位は機能設計 §9.12。状態は CropService の signal、3D は CropCo… |
-| [detailed-design/dollhouse.md](detailed-design/dollhouse.md) | (全体) | 44.2KB | 上位は機能設計 §11(ドールハウス・オービット・階の切り取り)と §2.5.2・§2.6(点の大き… |
+| [detailed-design/dollhouse.md](detailed-design/dollhouse.md) | (全体) | 44.9KB | 上位は機能設計 §11(ドールハウス・オービット・階の切り取り)と §2.5.2・§2.6(点の大き… |
 | | 12. 点群のドールハウス表示・オービット・階の切り取り・点の描き方 (L3) | 0.8KB |  |
 | | 　12.1. ファイル構成 (L7) | 6.1KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　12.2. データ (L42) | 3.9KB | site:model の値は {floors: FloorView[]}。FloorView は次の… |
@@ -184,30 +185,30 @@
 | | 　12.4. カメラ (L108) | 3.6KB | OrbitState は {target, distance, yaw, pitch, fov}。y… |
 | | 　12.5. 階の切り取りの精度 (L133) | 1.8KB | 以下の「天井の高さ」は切り取る高さ(機能設計 §11.5)を指す(コードの名前 ceiling は以… |
 | | 　12.6. LOD (L143) | 1.1KB | LodSelector.select は任意の引数で天井の高さを受ける。判定の順は、上限の打ち切り … |
-| | 　12.7. 流れと状態 (L153) | 7.3KB | signal: mode(ViewMode)、camera({value: 'firstPerson… |
-| | 　12.8. 定数 (L189) | 1.1KB | 置き場は orbit-camera.ts・ceiling.ts(保存の件数は shared/site… |
-| | 　12.9. 単体試験の分け方 (L212) | 1.9KB | 対象 | 試し方 | |
-| | 　12.10. 対応関係 (L228) | 1.7KB | 単体試験のケースは単体試験仕様のパーツ test-unit/dollhouse.yml の desi… |
-| | 　12.11. 既知の制約 (L245) | 0.7KB | 境界の点: シェーダの判定は 32 ビットなので、切り取る高さにちょうど載る点・内積が閾値にちょうど… |
-| | 　12.12. ドールハウスの判定と法線 (L252) | 8.4KB | NodeDecodeInput.normals が真のとき、attributes の名前を小文字で比… |
-| | 　12.13. 点の大きさの方式 (L301) | 2.3KB | 設定 pointSizeMode は 'fixed'・'attenuated'(既定 'attenu… |
-| | 　12.14. 背景色 (L311) | 1.1KB | 設定 background は #rrggbb(小文字の 16 進 6 桁)で、既定 #000000… |
-| [detailed-design/hide-volume.md](detailed-design/hide-volume.md) | (全体) | 32.2KB | 機能設計は functional-design.md §62。移植元は mmview2 の poin… |
+| | 　12.7. 流れと状態 (L153) | 8.1KB | signal: mode(ViewMode)、camera({value: 'firstPerson… |
+| | 　12.8. 定数 (L190) | 1.1KB | 置き場は orbit-camera.ts・ceiling.ts(保存の件数は shared/site… |
+| | 　12.9. 単体試験の分け方 (L213) | 1.9KB | 対象 | 試し方 | |
+| | 　12.10. 対応関係 (L229) | 1.7KB | 単体試験のケースは単体試験仕様のパーツ test-unit/dollhouse.yml の desi… |
+| | 　12.11. 既知の制約 (L246) | 0.7KB | 境界の点: シェーダの判定は 32 ビットなので、切り取る高さにちょうど載る点・内積が閾値にちょうど… |
+| | 　12.12. ドールハウスの判定と法線 (L253) | 8.4KB | NodeDecodeInput.normals が真のとき、attributes の名前を小文字で比… |
+| | 　12.13. 点の大きさの方式 (L302) | 2.3KB | 設定 pointSizeMode は 'fixed'・'attenuated'(既定 'attenu… |
+| | 　12.14. 背景色 (L312) | 1.1KB | 設定 background は #rrggbb(小文字の 16 進 6 桁)で、既定 #000000… |
+| [detailed-design/hide-volume.md](detailed-design/hide-volume.md) | (全体) | 37.5KB | 機能設計は functional-design.md §62。移植元は mmview2 の poin… |
 | | 62. スペースクリア(立体の中の点群を描かない) (L3) | 0.3KB |  |
-| | 　62.1. ファイル構成 (L7) | 3.9KB | ファイル | 区分 | 中身 | |
-| | 　62.2. データ(`src/shared/hide-volume.ts`) (L38) | 1.5KB | 型・関数 | 中身 | |
-| | 　62.3. 設定の保存 (L53) | 0.7KB | Settings.hideVolumes: readonly HideVolumeRow[](既定 … |
-| | 　62.4. 純関数(`src/renderer/view/hide-volume.ts`) (L60) | 2.3KB | 関数・定数 | 中身 | |
-| | 　62.5. 材質(`cloud-material.ts`) (L78) | 1.3KB | 共有の uniform に uHideCount(int、既定 0)と uHideTable(cre… |
-| | 　62.6. `CloudView` と `SiteViewController` (L85) | 1.5KB | setHideShapes(shapes): 先頭の上限の立体を持ち、hideOrigin で原点を… |
-| | 　62.7. `HideVolumeService` (L93) | 4.2KB | 持つもの | 中身 | |
-| | 　62.8. 3D 表示の配線(`viewport.ts`) (L129) | 0.9KB | effect: hide.shapes() を controller.view.setHideSha… |
-| | 　62.9. 2D フロアマップ(`map-hide-volume.ts`・`floor-map.ts`) (L136) | 1.8KB | 関数 | 中身 | |
-| | 　62.10. 小区画(`hide-volume-section.ts`) (L149) | 0.6KB | sv-hide-volume-section を ClipPanel の階の切り取りの後に置く。中身… |
-| | 　62.11. 辞書 (L155) | 0.5KB | 名前空間 hideVolume(ja / en): title・all・allTitle・newPo… |
-| | 　62.12. 対応関係 (L159) | 0.4KB | 機能設計 | 詳細設計 | |
-| | 　62.13. プロジェクトエクスプローラーとの結合 (L173) | 0.9KB | 機能設計 §62.13・§63.4・§63.5・§63.6。project-ports.ts の P… |
-| | 　62.14. 3D 表示の枠線の層(`hide-volume-layer.ts`) (L182) | 10.5KB | 機能設計 §62.14・§62.9。描き方の元は mmview2 の pc-hide-volume-… |
+| | 　62.1. ファイル構成 (L7) | 4.3KB | ファイル | 区分 | 中身 | |
+| | 　62.2. データ(`src/shared/hide-volume.ts`) (L39) | 1.5KB | 型・関数 | 中身 | |
+| | 　62.3. 設定の保存 (L54) | 0.7KB | Settings.hideVolumes: readonly HideVolumeRow[](既定 … |
+| | 　62.4. 純関数(`src/renderer/view/hide-volume.ts`) (L61) | 2.3KB | 関数・定数 | 中身 | |
+| | 　62.5. 材質(`cloud-material.ts`) (L79) | 1.3KB | 共有の uniform に uHideCount(int、既定 0)と uHideTable(cre… |
+| | 　62.6. `CloudView` と `SiteViewController` (L86) | 1.5KB | setHideShapes(shapes): 先頭の上限の立体を持ち、hideOrigin で原点を… |
+| | 　62.7. `HideVolumeService` (L94) | 5.1KB | 持つもの | 中身 | |
+| | 　62.8. 3D 表示の配線(`viewport.ts`) (L134) | 0.9KB | effect: hide.shapes() を controller.view.setHideSha… |
+| | 　62.9. 2D フロアマップ(`map-hide-volume.ts`・`floor-map.ts`) (L141) | 1.8KB | 関数 | 中身 | |
+| | 　62.10. 区画(`hide-volume-panel.ts`・`hide-volume-ui.ts`) (L154) | 3.3KB | sv-hide-volume-panel を RightPanel の区画 hideVolume の… |
+| | 　62.11. 辞書 (L165) | 1.8KB | 名前空間 hideVolume(ja / en): vertices・defaultName・gui… |
+| | 　62.12. 対応関係 (L172) | 0.4KB | 機能設計 | 詳細設計 | |
+| | 　62.13. プロジェクトエクスプローラーとの結合 (L186) | 1.0KB | 機能設計 §62.13・§63.4・§63.5・§63.6。project-ports.ts の P… |
+| | 　62.14. 3D 表示の枠線の層(`hide-volume-layer.ts`) (L195) | 10.5KB | 機能設計 §62.14・§62.9。描き方の元は mmview2 の pc-hide-volume-… |
 | [detailed-design/left-select.md](detailed-design/left-select.md) | (全体) | 16.1KB | 機能設計 §57 を実装の単位へ落とす。要件は §3.57(REQ-940〜REQ-946)。サービ… |
 | | 57. 左パネルの選択と開く・情報のサブパネル (L3) | 0.4KB |  |
 | | 　57.1. ファイル構成 (L7) | 2.4KB | ファイル | 新規 / 変更 | 中身 | |
@@ -467,9 +468,9 @@
 | | 　63.8. 辞書 (L137) | 0.8KB | leftToolbar.section.project と、名前空間 project の title… |
 | | 　63.9. 単体試験の方針 (L141) | 0.5KB | 純関数(project-api.ts・project-tree.ts)は値を直接渡す。Project… |
 | | 　63.10. 対応関係 (L147) | 0.2KB | 機能設計 | 詳細設計 | |
-| [detailed-design/projection.md](detailed-design/projection.md) | (全体) | 23.3KB | 上位は機能設計 §53(functional-design/projection.md)。値と振る舞… |
+| [detailed-design/projection.md](detailed-design/projection.md) | (全体) | 23.5KB | 上位は機能設計 §53(functional-design/projection.md)。値と振る舞… |
 | | 53. 点群の表示の透視と平行投影の切り替え (L3) | 0.6KB |  |
-| | 　53.1. ファイル構成 (L7) | 2.9KB | ファイル | 変更 | 責務 | |
+| | 　53.1. ファイル構成 (L7) | 3.0KB | ファイル | 変更 | 責務 | |
 | | 　53.2. `cloud-camera.ts` の足し分 (L29) | 1.5KB | export interface CloudCamera { / 既存の position・yaw・… |
 | | 　53.3. `orbit-camera.ts`・`cloud-preset.ts` の足し分 (L45) | 1.0KB | export function orbitToCamera(o: OrbitState, ortho… |
 | | 　53.4. `CloudNavigator` (L57) | 1.8KB | get ortho(): boolean; |
@@ -496,17 +497,17 @@
 | | 　66.8. 捨てた案 (L106) | 0.6KB | --cache-dir などの引数で置き場を渡す: uv venv が Python の本体を取る先… |
 | | 　66.9. 対応関係 (L112) | 0.6KB | 機能設計 | 実装 | 単体試験 | |
 | | 　66.10. 既知の制約 (L122) | 0.3KB | fetch-uv の照合は同じ所から取る .sha256 との突き合わせで、取得の壊れは見るが配布物… |
-| [detailed-design/right-toolbar.md](detailed-design/right-toolbar.md) | (全体) | 14.8KB | 機能設計 §21 を実装の単位へ落とす。要件は §3.21(REQ-330〜REQ-337)。写す元… |
+| [detailed-design/right-toolbar.md](detailed-design/right-toolbar.md) | (全体) | 15.8KB | 機能設計 §21 を実装の単位へ落とす。要件は §3.21(REQ-330〜REQ-337)。写す元… |
 | | 22. 右パネルの右ツールバー (L3) | 0.3KB |  |
-| | 　22.1. ファイル構成 (L7) | 2.1KB | ファイル | 新規 / 変更 | 中身 | |
-| | 　22.2. 設定(`settings.json` の `panels.right`) (L25) | 1.3KB | キー | 型 | 既定 | 備考 | |
-| | 　22.3. `right-toolbar-layout.ts`(純関数) (L38) | 2.1KB | 名前 | 中身 | |
-| | 　22.4. `<sv-right-toolbar>` (L54) | 1.6KB | 注入: SettingsService(開閉と区画)、I18nService、AiLabelServ… |
-| | 　22.5. `<sv-right-panel>` (L63) | 1.1KB | 注入: SettingsService・AiLabelService・PlateService・Me… |
-| | 　22.6. `AppShell` と `TopBar` (L71) | 0.6KB | 列: grid-template-columns の末尾に RIGHT_TOOLBAR_PX px … |
-| | 　22.7. E2E の支え (L77) | 0.8KB | openSection(page, id): right-tool-<id の aria-press… |
-| | 　22.8. 単体試験の方針 (L83) | 0.5KB | right-toolbar-layout.ts と right-sections.ts は値を直接渡… |
-| | 　22.9. 区画への振り分け(機能設計 §21.11) (L88) | 3.9KB | 部品 | 中身 | 注入 | testId | |
+| | 　22.1. ファイル構成 (L7) | 2.3KB | ファイル | 新規 / 変更 | 中身 | |
+| | 　22.2. 設定(`settings.json` の `panels.right`) (L26) | 1.5KB | キー | 型 | 既定 | 備考 | |
+| | 　22.3. `right-toolbar-layout.ts`(純関数) (L39) | 2.3KB | 名前 | 中身 | |
+| | 　22.4. `<sv-right-toolbar>` (L55) | 1.6KB | 注入: SettingsService(開閉と区画)、I18nService、AiLabelServ… |
+| | 　22.5. `<sv-right-panel>` (L64) | 1.3KB | 注入: SettingsService・AiLabelService・PlateService・Me… |
+| | 　22.6. `AppShell` と `TopBar` (L72) | 0.6KB | 列: grid-template-columns の末尾に RIGHT_TOOLBAR_PX px … |
+| | 　22.7. E2E の支え (L78) | 0.8KB | openSection(page, id): right-tool-<id の aria-press… |
+| | 　22.8. 単体試験の方針 (L84) | 0.5KB | right-toolbar-layout.ts と right-sections.ts は値を直接渡… |
+| | 　22.9. 区画への振り分け(機能設計 §21.11) (L89) | 4.1KB | 部品 | 中身 | 注入 | testId | |
 | [detailed-design/top-bar.md](detailed-design/top-bar.md) | (全体) | 8.3KB | 機能設計 §59 を実装の単位へ落とす。要件は §3.59(REQ-960〜REQ-962)。利用者… |
 | | 59. トップバーの利用者名とユーザーメニュー (L3) | 0.3KB |  |
 | | 　59.1. ファイル構成 (L7) | 1.3KB | ファイル | 新規 / 変更 | 中身 | |
@@ -516,15 +517,15 @@
 | | 　59.5. トップバー(`top-bar.ts`) (L47) | 2.2KB | name = displayName(userOf(instances.auth()), i18n.… |
 | | 　59.6. 試験の支え (L62) | 0.9KB | 偽 IVION(e2e/fake-ivion/server.ts)の /api/user は { i… |
 | | 　59.7. 対応関係 (L67) | 0.2KB | 機能設計 | 本書 | 単体試験 | |
-| [detailed-design/view-lock.md](detailed-design/view-lock.md) | (全体) | 11.4KB | 機能設計は functional-design.md §60。移植元は無い(BE の視点の欄は向きを… |
+| [detailed-design/view-lock.md](detailed-design/view-lock.md) | (全体) | 12.2KB | 機能設計は functional-design.md §60。移植元は無い(BE の視点の欄は向きを… |
 | | 60. ビューの固定(トップ・ボトム・サイド) (L3) | 0.1KB |  |
 | | 　60.1. ファイル構成 (L7) | 0.9KB | ファイル | 区分 | 中身 | |
 | | 　60.2. `view-lock.ts`(純関数) (L20) | 1.9KB | export const VIEW_LOCKS = ['none', 'top', 'bottom'… |
 | | 　60.3. `CloudNavigator` (L42) | 1.5KB | #lock: ViewLock = 'none'。読みは get viewLock、書きは setV… |
 | | 　60.4. `SiteViewController` (L52) | 4.9KB | visibleBounds()(CloudView): 準備の済んだデータセットのうち隠していないも… |
-| | 　60.5. 上部の帯(`viewport.ts`)とアイコン(`view-lock-icon.ts`) (L78) | 1.3KB | viewLock = signal<ViewLock('none')。SiteViewControl… |
-| | 　60.6. 試験の口 (L86) | 0.2KB | ProbeDollhouse.viewLock: string。RendererDollhouseS… |
-| | 　60.7. 対応関係 (L90) | 0.2KB | 機能設計 | 詳細設計 | |
+| | 　60.5. 上部の帯(`viewport.ts`)とアイコン(`view-lock-icon.ts`) (L78) | 2.1KB | viewLock = signal<ViewLock('none')。SiteViewControl… |
+| | 　60.6. 試験の口 (L87) | 0.2KB | ProbeDollhouse.viewLock: string。RendererDollhouseS… |
+| | 　60.7. 対応関係 (L91) | 0.2KB | 機能設計 | 詳細設計 | |
 | [detailed-design/volume.md](detailed-design/volume.md) | (全体) | 30.8KB | 上位は機能設計 §10(functional-design/volume.md)で、方式の選択と理由… |
 | | 11. 体積の計算 (L3) | 0.5KB |  |
 | | 　11.1. ファイル構成 (L7) | 4.5KB | ファイル | 区分 | 責務(持たないもの) | |
@@ -699,7 +700,7 @@
 | | 　67.10. 異常系 (L174) | 1.5KB | 場面 | 起きること | 画面 | その後 | |
 | | 　67.11. 後の拡張 (L191) | 0.4KB | オフラインの同梱導入: 推論の部品の同梱の版(§14.2.5)と同じ形で、lock の中身の whe… |
 | | 　67.12. 対応関係 (L195) | 0.5KB | 要件 | 設計 | 機能試験 | |
-| [functional-design/center-layout.md](functional-design/center-layout.md) | (全体) | 26.1KB | 要件は requirements.md §3.58(REQ-950〜REQ-959)。詳細設計は d… |
+| [functional-design/center-layout.md](functional-design/center-layout.md) | (全体) | 30.4KB | 要件は requirements.md §3.58(REQ-950〜REQ-959)。詳細設計は d… |
 | | 58. 中央パネルの分割レイアウトとペインの選択 (L3) | 0.2KB |  |
 | | 　58.1. 構成 (L7) | 1.5KB | 中央パネルは上の段と下の段からなり、各段は左のペインと右のペインからなる。ペインの位置は top-l… |
 | | 　58.2. UI イメージ (L14) | 0.1KB | !中央パネルの分割レイアウトの UI イメージ |
@@ -714,28 +715,29 @@
 | | 　58.11. 対応関係 (L91) | 0.3KB | 要件 | 機能設計 | |
 | | 　58.12. 既知の制約 (L106) | 0.4KB | 立面は点群だけを描き、POI・パノラマ・計測・3D モデルを描かない。 |
 | | 　58.13. 立面のペインのクロップ (L112) | 3.1KB | 立面のペインは設定 crop(linked・own・off。既定 linked)を持ち、レイアウトと… |
-| | 　58.14. プライマリ以外の 3D 表示のペイン(段階 ③) (L125) | 7.9KB | 要件は REQ-958・REQ-959(2026-11-06 ユーザー指示)。§58.1・§58.4… |
-| [functional-design/cloud-settings.md](functional-design/cloud-settings.md) | (全体) | 14.8KB | 要件 §3.47(REQ-840〜REQ-846)・§4.47・§5.47(AC-1280〜AC-1… |
-| | 47. 点群の表示の設定 (L3) | 0.5KB |  |
+| | 　58.14. プライマリ以外の 3D 表示のペイン(段階 ③) (L125) | 8.3KB | 要件は REQ-958・REQ-959(2026-11-06 ユーザー指示)。§58.1・§58.4… |
+| | 　58.15. 視点の操作のボタンとパネル(2026-11-07 ユーザー指示) (L148) | 3.7KB | 3D 表示のペイン(プライマリと副ペイン)の上部の帯の、右寄せの「全体を表示」の左に、1 つのアイコ… |
+| [functional-design/cloud-settings.md](functional-design/cloud-settings.md) | (全体) | 15.5KB | 要件 §3.47(REQ-840〜REQ-846)・§4.47・§5.47(AC-1280〜AC-1… |
+| | 47. 点群の表示の設定 (L3) | 0.6KB |  |
 | | 　47.1. bundle-editor の項目と点群の属性 (L9) | 3.2KB | bundle-editor の cloud-settings.service.ts と上端の行の歯車… |
-| | 　47.2. SiteVantage の区画「表示」の項目 (L40) | 6.5KB | 項目は全部ペインごとに持つ(2026-11-07 ユーザー指示)。 1〜9(点の色・エッジの強調・点… |
-| | 　47.3. 描き方 (L76) | 1.4KB | 点の色: 全ノードで共有する値で「カラー / データセットの色」を選び、ノードごとにそのデータセット… |
-| | 　47.4. 表示クオリティの効き方 (L83) | 1.9KB | 詳細度: 段(ノード名の長さ − 1、根が 0)が詳細度を超えるノードを選ばない。今の上限 8 は既… |
-| | 　47.5. 試験の口 (L91) | 1.0KB | 口 H(cloudDisplay())に、点の色・データセットの色の数・不透明度・エッジの強調を掛け… |
-| [functional-design/crop-view.md](functional-design/crop-view.md) | (全体) | 13.8KB | クロップ中の 3D 表示の見え方を bundle-editor(以下 BE)の点群のクロップ(BE … |
+| | 　47.2. SiteVantage の表示設定の項目 (L40) | 7.0KB | 項目は全部ペインごとに持つ(2026-11-07 ユーザー指示)。 1〜9(点の色・エッジの強調・点… |
+| | 　47.3. 描き方 (L77) | 1.4KB | 点の色: 全ノードで共有する値で「カラー / データセットの色」を選び、ノードごとにそのデータセット… |
+| | 　47.4. 表示クオリティの効き方 (L84) | 1.9KB | 詳細度: 段(ノード名の長さ − 1、根が 0)が詳細度を超えるノードを選ばない。今の上限 8 は既… |
+| | 　47.5. 試験の口 (L92) | 1.0KB | 口 H(cloudDisplay())に、点の色・データセットの色の数・不透明度・エッジの強調を掛け… |
+| [functional-design/crop-view.md](functional-design/crop-view.md) | (全体) | 14.1KB | クロップ中の 3D 表示の見え方を bundle-editor(以下 BE)の点群のクロップ(BE … |
 | | 45. クロップ中の視点と向きのボタン (L3) | 0.4KB |  |
 | | 　45.1. BE との対応 (L7) | 3.3KB | BE のコード(cloud-preset.ts・view-controller.ts の toggl… |
 | | 　45.2. クロップのオービット (L28) | 4.0KB | クロップとカメラの種類(一人称・オービット。§11.4)は独立に選ぶ(2026-11-06 ユーザー… |
-| | 　45.3. 向きのボタン (L41) | 2.6KB | ボタン | 仰角 | 名前(title・aria-label) | |
+| | 　45.3. 向きのボタン (L41) | 2.7KB | ボタン | 仰角 | 名前(title・aria-label) | |
 | | 　45.4. 箱の外のロケーションマーカー (L58) | 1.4KB | クロップ中は、3D 表示のパノラマの印(§20.3.7・§20.5.11 で選んだもの)のうち箱にか… |
-| | 　45.5. UI イメージ (L65) | 0.7KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
+| | 　45.5. UI イメージ (L65) | 1.0KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
 | | 　45.6. 対応関係 (L74) | 0.3KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　45.7. 箱の編集を切ったとき (L83) | 0.6KB | 箱の編集(§9.12)を切っている間も、カメラは選んでいる種類(オービットならクロップのオービット。… |
-| [functional-design/crop.md](functional-design/crop.md) | (全体) | 25.1KB | 点群を箱(直方体)で切り取り、箱の中だけを見る表示の機能。要件は REQ-50〜REQ-56。表示だ… |
+| [functional-design/crop.md](functional-design/crop.md) | (全体) | 25.3KB | 点群を箱(直方体)で切り取り、箱の中だけを見る表示の機能。要件は REQ-50〜REQ-56。表示だ… |
 | | 9. 点群のクロップ表示 (L3) | 0.4KB |  |
 | | 　9.1. 方式の選択 (L7) | 2.9KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　9.2. UI イメージ (L20) | 0.3KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
-| | 　9.3. 右パネルと状態行 (L28) | 1.7KB | 右パネルの断面の区画(§21.11。2026-11-05 までは表示の設定の点の大きさの下)の先頭に… |
+| | 　9.3. 右パネルと状態行 (L28) | 1.9KB | 右パネルの断面の区画(§21.11。2026-11-05 までは表示の設定の点の大きさの下)の先頭に… |
 | | 　9.4. 箱 (L43) | 0.9KB | 形: 箱は 1 つで、中心(サイト座標)、3 辺の長さ、鉛直の軸の周りの角で表す。高さの辺はサイトの… |
 | | 　9.5. 取っ手と操作 (L52) | 4.4KB | 取っ手は次の 4 種で、どれも左ドラッグで動かす。ドラッグの間も箱の変化を描画と LOD に効かせ、… |
 | | 　9.6. 描き方と LOD (L73) | 1.9KB | 切り取り: ノードごとに、ノード基準の座標(§4.5.1 の n)からクロップの箱の座標(箱の中心を… |
@@ -745,12 +747,12 @@
 | | 　9.10. 既知の制約 (L135) | 0.6KB | 表示点数: 箱と交わるノードの点で数えるので、箱の外で描かない点も含む。 |
 | | 　9.11. 2D フロアマップの箱 (L141) | 5.6KB | クロップ中は、2D フロアマップ(§20.5)にも箱の水平の断面を描き、地図の上で変形・回転できるよ… |
 | | 　9.12. 箱の編集の入切 (L173) | 2.4KB | クロップ中に、箱を変形する取っ手と 3D 表示の箱の枠を出すかどうか(箱の編集)を入切できるようにす… |
-| [functional-design/dollhouse.md](functional-design/dollhouse.md) | (全体) | 27.1KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない表示である。壁を外から見ると手前の壁の点… |
+| [functional-design/dollhouse.md](functional-design/dollhouse.md) | (全体) | 27.2KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない表示である。壁を外から見ると手前の壁の点… |
 | | 11. 点群のドールハウス表示・オービット・階の切り取り (L3) | 1.0KB |  |
 | | 　11.1. 方式の選択 (L9) | 2.4KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　11.2. UI イメージ (L24) | 0.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
-| | 　11.3. 表示の切り替え(ドールハウス) (L32) | 2.7KB | 中央パネルの上部の左の組(§20.2。2026-11-07 に右寄せの先頭から「点群 / パノラマ」… |
-| | 　11.4. オービット (L43) | 4.3KB | 点群の表示の道具の組(§11.3)の、ドールハウスの右に、入切のボタン「オービット」を置く。アイコン… |
+| | 　11.3. 表示の切り替え(ドールハウス) (L32) | 2.8KB | ドールハウスの入切は、中央パネルの上部の帯の表示設定の「⋯」で開くパネル(§47.2)の、「エッジの… |
+| | 　11.4. オービット (L43) | 4.4KB | 「視点の操作」のパネル(§58.15)のカメラの段の先頭に、入切の選択肢「オービット」を置く(202… |
 | | 　11.5. 階の切り取り (L71) | 2.8KB | 右パネルの断面の区画(§21.11)のクロップの下に、小見出し「階の切り取り」と次の 3 つを置く。… |
 | | 　11.6. 描き方と LOD (L88) | 3.2KB | 法線: 点群の属性 normal_oct16(§11.10)を復号の worker で 3 成分の法… |
 | | 　11.7. クロップとの併用 (L101) | 0.6KB | クロップ(§9)・ドールハウス・オービット・階の切り取りは互いに独立に入切し、どれかの入切で他の状態… |
@@ -759,22 +761,22 @@
 | | 　11.10. IVION との対応 (L156) | 3.2KB | 本物の kke(インスタンス kke.navvis-enterprise.com/iv)のサイト「R… |
 | | 　11.11. 対応関係 (L183) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　11.12. 既知の制約 (L194) | 1.4KB | 法線の無いデータセット: 法線を推定しない。属性 normal_oct16 を持たない点群(古い I… |
-| [functional-design/hide-volume.md](functional-design/hide-volume.md) | (全体) | 23.4KB | 要件 §3.62(REQ-990〜REQ-996・REQ-1033)を実現する。詳細設計は deta… |
+| [functional-design/hide-volume.md](functional-design/hide-volume.md) | (全体) | 27.8KB | 要件 §3.62(REQ-990〜REQ-996・REQ-1033)を実現する。詳細設計は deta… |
 | | 62. スペースクリア(立体の中の点群を描かない) (L3) | 0.5KB |  |
 | | 　62.1. 構成と方式 (L7) | 3.2KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
-| | 　62.2. UI イメージ (L20) | 0.3KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
-| | 　62.3. 右パネルのスペースクリアの小区画 (L26) | 2.0KB | 右パネルの断面の区画(§21.11)の、階の切り取りの下に小見出し「スペースクリア」を置く。見出しと… |
-| | 　62.4. 立体を描く・直す(平面図) (L43) | 2.1KB | 始め方: 「多角形を描く」「矩形を置く」「編集」は、体積の計測を始めるときと同じく今の視点を控えて平… |
-| | 　62.5. 点群を描かない仕組み (L56) | 1.5KB | 対象: 入っている立体のうち、直している最中でないもの(最大 64 個。並びは一覧の順)。 |
-| | 　62.6. 拾わない (L65) | 0.7KB | 点を拾う処理が使う「描かない点の条件」(ドールハウスの裏側と範囲の奥行きを判定する純関数。§11.6… |
-| | 　62.7. 2D フロアマップ (L71) | 1.6KB | 描くもの: 立体ごとに、頂点の水平の位置を地図の画面へ写した多角形を描く。入っている立体は赤 (22… |
-| | 　62.8. 保存と復元 (L80) | 1.1KB | 置き場: 設定の hideVolumes に、インスタンスの ID・サイトの ID・立体の列の組の行… |
-| | 　62.9. 試験の口 (L89) | 0.6KB | 立体の一覧と画面の位置は UI と設定のファイル(hideVolumes)で読み、平面図の位置は体積… |
-| | 　62.10. 移植元との対応 (L95) | 2.6KB | mmview2(pointcloud-hide-volume) | SiteVantage | 揃え… |
-| | 　62.11. 対応関係 (L114) | 0.4KB | 要件 | 機能設計 | |
-| | 　62.12. 既知の制約 (L129) | 0.4KB | 高さは数値でだけ変え、平面図・2D フロアマップの上では変えない。立体の回転は頂点を動かして行う。 |
-| | 　62.13. 他の機能との関係 (L135) | 0.8KB | ドールハウス(§11.6): 点を拾う側の描かない点の条件は 1 つの純関数にまとめ、スペースクリア… |
-| | 　62.14. 3D 表示の枠線 (L140) | 4.9KB | REQ-1033 を実現する。立体を 1 つ以上持つサイトでは、3D 表示の全ペインに、立体ごとの枠… |
+| | 　62.2. UI イメージ (L20) | 0.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
+| | 　62.3. 右パネルの「スペースクリア」の区画 (L28) | 4.4KB | 右パネルの単独の区画「スペースクリア」(hideVolume。右ツールバーの上段 4 のまとまりの「… |
+| | 　62.4. 立体を描く・直す(平面図) (L49) | 2.1KB | 始め方: 「多角形を描く」「追加」(平面図の中央に正方形を置く)「編集」は、体積の計測を始めるときと… |
+| | 　62.5. 点群を描かない仕組み (L62) | 1.5KB | 対象: 入っている立体のうち、直している最中でないもの(最大 64 個。並びは一覧の順)。 |
+| | 　62.6. 拾わない (L71) | 0.7KB | 点を拾う処理が使う「描かない点の条件」(ドールハウスの裏側と範囲の奥行きを判定する純関数。§11.6… |
+| | 　62.7. 2D フロアマップ (L77) | 1.6KB | 描くもの: 立体ごとに、頂点の水平の位置を地図の画面へ写した多角形を描く。入っている立体は赤 (22… |
+| | 　62.8. 保存と復元 (L86) | 1.1KB | 置き場: 設定の hideVolumes に、インスタンスの ID・サイトの ID・立体の列の組の行… |
+| | 　62.9. 試験の口 (L95) | 0.6KB | 立体の一覧と画面の位置は UI と設定のファイル(hideVolumes)で読み、平面図の位置は体積… |
+| | 　62.10. 移植元との対応 (L101) | 4.3KB | mmview2(pointcloud-hide-volume) | SiteVantage | 揃え… |
+| | 　62.11. 対応関係 (L122) | 0.4KB | 要件 | 機能設計 | |
+| | 　62.12. 既知の制約 (L137) | 0.4KB | 高さは数値でだけ変え、平面図・2D フロアマップの上では変えない。立体の回転は頂点を動かして行う。 |
+| | 　62.13. 他の機能との関係 (L143) | 0.8KB | ドールハウス(§11.6): 点を拾う側の描かない点の条件は 1 つの純関数にまとめ、スペースクリア… |
+| | 　62.14. 3D 表示の枠線 (L148) | 4.9KB | REQ-1033 を実現する。立体を 1 つ以上持つサイトでは、3D 表示の全ペインに、立体ごとの枠… |
 | [functional-design/left-select.md](functional-design/left-select.md) | (全体) | 11.3KB | 要件 §3.57(REQ-940〜REQ-946)を実現する。左パネルの「接続先とサイト」の節(§2… |
 | | 57. 左パネルの選択と開く・情報のサブパネル (L3) | 0.5KB |  |
 | | 　57.1. UI イメージ (L7) | 0.8KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。図は E2E の見本(site-van… |
@@ -949,10 +951,10 @@
 | | 　43.8. 計測 (L98) | 1.5KB | 計測は e2e/pano-fast.spec.ts(偽 IVION の地図棟の .nvr を kke… |
 | | 　43.9. 試験の口 (L115) | 0.3KB | 口 V(panoView())の stage に medium を足し、先に読んだ絵の画像 ID の… |
 | | 　43.10. 既知の制約 (L120) | 0.9KB | 押してから最も粗い段が届くまでの間(先に読んでいないとき)は、今までどおり前のパノラマを出したまま待… |
-| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 56.2KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
+| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 56.5KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
 | | 20. パノラマの表示と 2D フロアマップ (L3) | 0.4KB |  |
 | | 　20.1. 構成 (L7) | 2.2KB | 側 | 部品 | 役割 | |
-| | 　20.2. 画面 (L24) | 4.4KB | !パノラマの表示とフロアマップの UI イメージ |
+| | 　20.2. 画面 (L24) | 4.6KB | !パノラマの表示とフロアマップの UI イメージ |
 | | 　20.3. パノラマの表示の処理方式 (L39) | 8.3KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
 | | 　20.4. 写真の取り寄せ(main) (L87) | 1.5KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
 | | 　20.5. フロアマップの処理方式 (L95) | 34.3KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
@@ -1028,7 +1030,7 @@
 | | 　8.5. 主要な処理のシーケンス (L155) | 1.5KB | sequenceDiagram |
 | | 　8.6. 対応関係 (L190) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　8.7. 既知の制約 (L203) | 0.9KB | 隠れの指定: POI の visibility_check(IVION で遮られた POI を出さな… |
-| [functional-design/project-explorer.md](functional-design/project-explorer.md) | (全体) | 16.8KB | 要件 §3.63(REQ-1000〜REQ-1013)を実現する。詳細設計は detailed-de… |
+| [functional-design/project-explorer.md](functional-design/project-explorer.md) | (全体) | 16.9KB | 要件 §3.63(REQ-1000〜REQ-1013)を実現する。詳細設計は detailed-de… |
 | | 63. プロジェクトエクスプローラー (L3) | 0.4KB |  |
 | | 　63.1. 構成 (L7) | 1.2KB | 要素 | 置き場 | 役割 | |
 | | 　63.2. UI イメージ (L20) | 0.2KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
@@ -1042,12 +1044,12 @@
 | | 　63.10. 移植元との対応 (L128) | 3.0KB | 移植元(mmview2) | SiteVantage | 理由 | |
 | | 　63.11. 対応関係 (L148) | 0.4KB | 要件 | 機能設計 | |
 | | 　63.12. 既知の制約 (L167) | 0.5KB | POI の自動の取り込みは一覧の差で見るので、取り込み先があるあいだに他の利用者が IVION で作… |
-| [functional-design/projection.md](functional-design/projection.md) | (全体) | 14.8KB | 点群の表示の投影を、bundle-editor(以下 BE)の視点の欄の「パースペクティブ / オル… |
+| [functional-design/projection.md](functional-design/projection.md) | (全体) | 15.1KB | 点群の表示の投影を、bundle-editor(以下 BE)の視点の欄の「パースペクティブ / オル… |
 | | 53. 点群の表示の透視と平行投影の切り替え (L3) | 0.5KB |  |
 | | 　53.1. BE との対応 (L7) | 3.8KB | BE のコード(cloud-camera.ts の CloudProjection・orthoHei… |
 | | 　53.2. 切り替え (L27) | 5.6KB | 投影とカメラの種類は独立(2026-11-06 ユーザー指示。以前は平行投影の間はカメラの種類によら… |
 | | 　53.3. 平行投影の間の表示と操作 (L41) | 2.7KB | カメラ: 視線の向きの平行投影で、画面の上をカメラの上の向きにする。近い面と遠い面は注視点から十分遠… |
-| | 　53.4. UI イメージ (L54) | 0.8KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
+| | 　53.4. UI イメージ (L54) | 1.1KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
 | | 　53.5. 保存 (L63) | 0.7KB | 置き場: 設定のファイル(§3.3)の利用者の表示の設定(点の色やエッジの強調と同じ階層)に、投影(… |
 | | 　53.6. 対応関係 (L70) | 0.3KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | [functional-design/python-env.md](functional-design/python-env.md) | (全体) | 6.7KB | 要件 REQ-1034 を実現する。詳細設計は detailed-design.md §66。Pyt… |
@@ -1061,19 +1063,19 @@
 | | 　66.7. 今までの導入との共存 (L60) | 0.4KB | 既に入っている版の環境(uv の既定の置き場の Python を参照するもの)はそのまま使い、作り直… |
 | | 　66.8. 取り除き (L65) | 0.5KB | 取り除き(推論の部品は §14.2.5)は導入先の中の物を消すので、python/ と uv-cac… |
 | | 　66.9. 対応関係 (L70) | 0.1KB | 機能試験のケースは FT-4710〜FT-4711(test-functional/python-e… |
-| [functional-design/right-toolbar.md](functional-design/right-toolbar.md) | (全体) | 13.3KB | 要件 §3.21(REQ-330〜REQ-337)を実現する。写す元は mmview2 の右ツールバ… |
+| [functional-design/right-toolbar.md](functional-design/right-toolbar.md) | (全体) | 14.6KB | 要件 §3.21(REQ-330〜REQ-337)を実現する。写す元は mmview2 の右ツールバ… |
 | | 21. 右パネルの右ツールバー (L3) | 0.4KB |  |
 | | 　21.1. UI イメージ (L7) | 0.2KB | §21.2〜§21.8 の内容。区画を開いている状態・右パネルを閉じた状態・上段を「⋯」へ畳んだ状態… |
 | | 　21.2. 画面の構成 (L13) | 0.9KB | 中央パネルの右に、右パネル(開いているときだけ)、その右に幅 40 px の右ツールバーを置く。右ツ… |
-| | 　21.3. 区画とアイコン (L21) | 2.7KB | 上段は 5 つのまとまりをこの順に並べ、まとまりの間に区切り(上下 4 px の空きで挟んだ 1 p… |
-| | 　21.4. 押したときの振る舞い (L44) | 1.0KB | 右パネル | 押したアイコン | 結果 | |
-| | 　21.5. トップバーの置き場 (L57) | 1.1KB | mmview2 にそろえるかを次のとおり決めた(推奨案)。 |
-| | 　21.6. 記憶と既定 (L70) | 0.9KB | 設定の右パネルの項目に、最後に開いた区画 section を足す(§3.3)。開閉 open と幅 … |
-| | 　21.7. 出さないアイコン (L77) | 0.6KB | プレートの読み取り・メッシュ化の区画は、その部品が何も描かない状態(それぞれの節の状態が hidde… |
-| | 　21.8. 狭い画面での折りたたみ (L83) | 0.8KB | 右ツールバーの高さから下段の高さ(下段が空なら 0。あれば区切り 9 px とボタン 40 px ×… |
-| | 　21.9. 中身の差し込み (L90) | 1.1KB | これまで「表示」のタブに並べていた区画(POI の詳細・表示・断面・計測・体積の計測・AI のラベル… |
-| | 　21.10. 対応関係 (L96) | 0.4KB | 要件 | 機能設計 | 機能試験 | |
-| | 　21.11. 機能ごとの区画への振り分け (L110) | 2.6KB | 2026-11-05 に、1 つの区画に複数の機能の操作が同居しないよう「表示の設定」の区画の中身を… |
+| | 　21.3. 区画とアイコン (L21) | 3.5KB | 上段は 5 つのまとまりをこの順に並べ、まとまりの間に区切り(上下 4 px の空きで挟んだ 1 p… |
+| | 　21.4. 押したときの振る舞い (L45) | 1.0KB | 右パネル | 押したアイコン | 結果 | |
+| | 　21.5. トップバーの置き場 (L58) | 1.1KB | mmview2 にそろえるかを次のとおり決めた(推奨案)。 |
+| | 　21.6. 記憶と既定 (L71) | 1.1KB | 設定の右パネルの項目に、最後に開いた区画 section を足す(§3.3)。開閉 open と幅 … |
+| | 　21.7. 出さないアイコン (L78) | 0.6KB | プレートの読み取り・メッシュ化の区画は、その部品が何も描かない状態(それぞれの節の状態が hidde… |
+| | 　21.8. 狭い画面での折りたたみ (L84) | 0.8KB | 右ツールバーの高さから下段の高さ(下段が空なら 0。あれば区切り 9 px とボタン 40 px ×… |
+| | 　21.9. 中身の差し込み (L91) | 1.2KB | これまで「表示」のタブに並べていた区画(POI の詳細・表示・断面・計測・体積の計測・AI のラベル… |
+| | 　21.10. 対応関係 (L97) | 0.4KB | 要件 | 機能設計 | 機能試験 | |
+| | 　21.11. 機能ごとの区画への振り分け (L111) | 2.8KB | 2026-11-05 に、1 つの区画に複数の機能の操作が同居しないよう「表示の設定」の区画の中身を… |
 | [functional-design/top-bar.md](functional-design/top-bar.md) | (全体) | 5.3KB | 要件 §3.59(REQ-960〜REQ-962)を実現する。トップバー(§2.3)の名前のボタンに… |
 | | 59. トップバーの利用者名とユーザーメニュー (L3) | 0.4KB |  |
 | | 　59.1. UI イメージ (L7) | 0.2KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
@@ -1082,11 +1084,11 @@
 | | 　59.4. ユーザーメニュー (L38) | 1.7KB | 名前のボタンを押すと、ボタンの直下に右寄せで開く。並びは mmview2 と同じで、mmview2 … |
 | | 　59.5. ログインしていない間 (L55) | 0.4KB | 選んだインスタンスがログイン済みでない間(未選択・未ログイン・承認待ち・復元中を含む。名前のボタンが… |
 | | 　59.6. 対応関係 (L59) | 0.1KB | 要件 | 本書 | 機能試験 | |
-| [functional-design/view-lock.md](functional-design/view-lock.md) | (全体) | 10.5KB | 要件 §3.60(REQ-970〜REQ-974)を実現する。詳細設計は detailed-desi… |
+| [functional-design/view-lock.md](functional-design/view-lock.md) | (全体) | 10.9KB | 要件 §3.60(REQ-970〜REQ-974)を実現する。詳細設計は detailed-desi… |
 | | 60. ビューの固定(トップ・ボトム・サイド) (L3) | 0.4KB |  |
 | | 　60.1. 構成 (L7) | 0.7KB | 固定の種類は none・top・bottom・side の 4 つで、プライマリビューのナビゲーショ… |
 | | 　60.2. UI イメージ (L14) | 0.2KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
-| | 　60.3. ボタン (L20) | 1.5KB | 上部の右寄せの道具(§2.5)の、向きのボタンの組(§45.3)の右に、固定のボタンの組(題「ビュー… |
+| | 　60.3. ボタン (L20) | 1.9KB | 上部の帯の「視点の操作」のボタンで開くパネル(§58.15)の、向きの段(§45.3)の下に、固定の… |
 | | 　60.4. トップ・ボトムの固定 (L34) | 1.7KB | 視線: トップは仰角 −89.9°(真下を見る)、ボトムは +89.9°(真上を見る)。真下・真上ち… |
 | | 　60.5. サイドの固定 (L46) | 1.7KB | 中心 C: クロップ中はクロップの箱の中心(§9)。そうでなければ表示しているデータセットの箱(準備… |
 | | 　60.6. 解く・替える (L60) | 1.2KB | 解く: 視点は動かさず、操作の種類を固定する前の規則へ戻す。オービットを選んでいてクロップ中ならクロ… |
@@ -1108,7 +1110,7 @@
 | | 　10.10. エラー (L224) | 1.6KB | 失敗は体積の計測の節に出し、上端の帯は使わない。文言にトークン・URL を含めない。 |
 | | 　10.11. 対応関係 (L241) | 0.7KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　10.12. 既知の制約 (L258) | 0.9KB | 上面の高さ: 上位 5% の値を使うので、格子の中で高さが変わる斜面と縁では高めに数える(要件 §4… |
-| [functional-design.md](functional-design.md) | (全体) | 50.0KB | feature: site-vantage |
+| [functional-design.md](functional-design.md) | (全体) | 50.1KB | feature: site-vantage |
 | | 1. アーキテクチャ設計 (L62) | 0.0KB |  |
 | | 　1.1. プロセス構成と責務 (L64) | 1.3KB | SiteVantage はリポジトリ直下の site-vantage/ に置く独立した Electr… |
 | | 　1.2. 全体アーキとの関係 (L79) | 1.2KB | ng-apps のワークスペースにも bundle-editor のパッケージにも入れず、依存は s… |
@@ -1121,7 +1123,7 @@
 | | 　2.3. トップバー (L180) | 1.4KB | 左から順に次を置く。意匠は §1.2 の値に従い、ボタンはアイコンのみで、名前をツールチップに出す。 |
 | | 　2.4. 左パネル (L194) | 4.5KB | 節は左ツールバー(§23)で 1 つずつ切り替える。「接続先とサイト」の節に上からインスタンス、ログ… |
 | | 　2.5. 中央パネル (L235) | 6.9KB | 中央パネルは上下・左右に分けたペインからなり(§58)、上の段の左のペイン(プライマリビュー)が 3… |
-| | 　2.6. 右パネル (L270) | 2.6KB | 節の見出しと操作の部品は §1.2 の比較の対象に合わせる。右ツールバー(§21)のアイコンで区画を… |
+| | 　2.6. 右パネル (L270) | 2.7KB | 節の見出しと操作の部品は §1.2 の比較の対象に合わせる。右ツールバー(§21)のアイコンで区画を… |
 | | 　2.7. パネルの開閉と幅 (L288) | 0.9KB | | 既定の幅 | 下限 | 上限 | |
 | | 　2.8. ダイアログ (L301) | 0.6KB | インスタンスの追加: URL と表示名の入力欄、キャンセル、追加。追加の押下でメインが判定し、拒否の… |
 | | 　2.9. 状態の持ち方 (L308) | 3.1KB | 状態 | 置き場所 | 永続化 | |
@@ -1169,26 +1171,26 @@
 | | 　4.67. CAD 変換の部品の非機能要件 (L49) | 1.4KB | 導入で取得する量は 200 MB 前後、導入にかかる時間は通常のネットで数分以内とする。 |
 | | 　5.67. CAD 変換の部品の受入基準 (L60) | 2.3KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.67. CAD 変換の部品の制約・前提 (L78) | 1.1KB | CAD 変換の部品の中身は、Python 3.12 と OpenCASCADE の Python バ… |
-| [requirements/center-layout.md](requirements/center-layout.md) | (全体) | 15.1KB | 利用者は、中央パネルを上下に分け、上下それぞれを左右に分け、分けた区画(ペイン)ごとに何を表示するか… |
-| | 　3.58. 中央パネルの分割レイアウトとペインの選択 (L3) | 10.4KB |  |
+| [requirements/center-layout.md](requirements/center-layout.md) | (全体) | 15.3KB | 利用者は、中央パネルを上下に分け、上下それぞれを左右に分け、分けた区画(ペイン)ごとに何を表示するか… |
+| | 　3.58. 中央パネルの分割レイアウトとペインの選択 (L3) | 10.5KB |  |
 | | 　4.58. 中央パネルの分割レイアウトとペインの選択の非機能要件 (L86) | 0.5KB | 境目のドラッグとメニューの操作は、次の描画でペインの大きさと中身が替わること。 |
 | | 　5.58. 中央パネルの分割レイアウトとペインの選択の受入基準 (L92) | 3.1KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.58. 中央パネルの分割レイアウトとペインの選択の制約・前提 (L108) | 0.5KB | 本書の範囲は段階 ① と ②(分割・保存・2D マップと立面のペイン・視点の印と連動)。点群の平面の… |
-| [requirements/cloud-settings.md](requirements/cloud-settings.md) | (全体) | 4.8KB | 利用者は、右パネルの区画「表示」で、bundle-editor の点群表示の表示設定と同じ項目(点の… |
-| | 　3.47. 点群の表示の設定 (L3) | 2.2KB |  |
+| [requirements/cloud-settings.md](requirements/cloud-settings.md) | (全体) | 5.0KB | 利用者は、中央パネルの各ペインの上部の帯の「⋯」で開く表示設定(2026-11-07 から。それまで… |
+| | 　3.47. 点群の表示の設定 (L3) | 2.4KB |  |
 | | 　4.47. 点群の表示の設定の非機能要件 (L17) | 0.4KB | 描画: 点の色・点の透明度・エッジの強調の切り替えは点の配列を作り直さず、次の描画で効く。表示クオリ… |
 | | 　5.47. 点群の表示の設定の受入基準 (L23) | 1.0KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.47. 点群の表示の設定の制約・前提 (L33) | 0.7KB | bundle-editor の項目のうち「重なりの整理」は置かない(SiteVantage は IV… |
-| [requirements/crop-view.md](requirements/crop-view.md) | (全体) | 7.9KB | 利用者は、クロップ表示(§3.9)の間、bundle-editor の点群のクロップと同じく箱の周り… |
-| | 　3.45. クロップ中の視点と向きのボタン (L3) | 5.1KB |  |
+| [requirements/crop-view.md](requirements/crop-view.md) | (全体) | 8.1KB | 利用者は、クロップ表示(§3.9)の間、bundle-editor の点群のクロップと同じく箱の周り… |
+| | 　3.45. クロップ中の視点と向きのボタン (L3) | 5.3KB |  |
 | | 　4.45. クロップ中の視点と向きのボタンの非機能要件 (L42) | 0.3KB | 向きのボタンは押した次の描画で視点が替わること(1 フレーム以内)。 |
 | | 　5.45. クロップ中の視点と向きのボタンの受入基準 (L47) | 1.4KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.45. クロップ中の視点と向きのボタンの制約・前提 (L58) | 0.5KB | bundle-editor の視点の欄のうち、サイド・バードの後に出す回り込みの行は持たない(回り込… |
-| [requirements/hide-volume.md](requirements/hide-volume.md) | (全体) | 9.4KB | 利用者は、平面図で多角形か矩形を描き、底面と上面の高さを決めた立体(スペースクリア)を作り、その中の… |
-| | 　3.62. スペースクリア(立体の中の点群を描かない) (L3) | 5.5KB |  |
-| | 　4.62. スペースクリアの非機能要件 (L61) | 0.5KB | 入っている立体が 64 個(各 64 頂点)あっても、3D 表示の視点の操作が目に見えて重くならない… |
-| | 　5.62. スペースクリアの受入基準 (L67) | 2.3KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.62. スペースクリアの制約・前提 (L83) | 0.6KB | 描かないのは見た目とピックだけで、点群のデータは変えない。LOD の点の上限には描かない点も数える(… |
+| [requirements/hide-volume.md](requirements/hide-volume.md) | (全体) | 9.7KB | 利用者は、平面図で多角形か矩形を描き、底面と上面の高さを決めた立体(スペースクリア)を作り、その中の… |
+| | 　3.62. スペースクリア(立体の中の点群を描かない) (L3) | 5.8KB |  |
+| | 　4.62. スペースクリアの非機能要件 (L62) | 0.5KB | 入っている立体が 64 個(各 64 頂点)あっても、3D 表示の視点の操作が目に見えて重くならない… |
+| | 　5.62. スペースクリアの受入基準 (L68) | 2.4KB | ID | 基準 | 対応する総合試験 | |
+| | 　6.62. スペースクリアの制約・前提 (L84) | 0.6KB | 描かないのは見た目とピックだけで、点群のデータは変えない。LOD の点の上限には描かない点も数える(… |
 | [requirements/left-select.md](requirements/left-select.md) | (全体) | 9.4KB | 利用者は、左パネルのインスタンスとサイトの一覧で、行を押して「選ぶ」ことと、接続する・開くことを分け… |
 | | 　3.57. 左パネルの選択と開く・情報のサブパネル (L3) | 6.0KB |  |
 | | 　4.57. 左パネルの選択と開く・情報のサブパネルの非機能要件 (L60) | 0.3KB | 開いている行の文字と地のコントラスト比は、ライト・ダークの両テーマで 4.5 以上とする。 |
@@ -1260,8 +1262,8 @@
 | | 　4.43. パノラマの速い移動の非機能要件 (L17) | 0.6KB | 本物の kke で、先に読んでいない隣のパノラマの印を押してから演出が始まるまでを、今の作り(202… |
 | | 　5.43. パノラマの速い移動の受入基準 (L23) | 0.9KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.43. パノラマの速い移動の制約・前提 (L32) | 1.3KB | 本物の kke の .nvr(2026-11-05 に確かめた)は正距円筒の型(160 エントリ)で… |
-| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 25.2KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
-| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 15.7KB |  |
+| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 25.4KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
+| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 15.8KB |  |
 | | 　4.20. パノラマの表示と 2D フロアマップの非機能要件 (L154) | 1.5KB | パノラマを開く操作から粗い写真が出るまで: PIN したサイトで 1 秒以内、接続中のサイトで写真の… |
 | | 　5.20. パノラマの表示と 2D フロアマップの受入基準 (L176) | 5.4KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.20. パノラマの表示と 2D フロアマップの制約・前提 (L205) | 2.1KB | パノラマの一覧・撮影位置と向き・.nvr の取り寄せと復号は、AI のラベル付け(§3.14)の部品… |
@@ -1300,33 +1302,33 @@
 | | 　4.53. 点群の表示の透視と平行投影の切り替えの非機能要件 (L42) | 0.2KB | 切り替えは押した次の描画で投影が替わること(1 フレーム以内)。 |
 | | 　5.53. 点群の表示の透視と平行投影の切り替えの受入基準 (L47) | 0.9KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.53. 点群の表示の透視と平行投影の切り替えの制約・前提 (L56) | 0.4KB | 平行投影は点群の表示だけに効く。パノラマの表示は透視のまま。 |
-| [requirements/right-toolbar.md](requirements/right-toolbar.md) | (全体) | 9.7KB | 利用者は、画面の右端の縦のツールバー(以下、右ツールバー)のアイコンで、右パネルに出す区画を切り替え… |
-| | 　3.21. 右パネルの右ツールバー (L3) | 5.8KB |  |
+| [requirements/right-toolbar.md](requirements/right-toolbar.md) | (全体) | 10.2KB | 利用者は、画面の右端の縦のツールバー(以下、右ツールバー)のアイコンで、右パネルに出す区画を切り替え… |
+| | 　3.21. 右パネルの右ツールバー (L3) | 6.2KB |  |
 | | 　4.21. 右パネルの右ツールバーの非機能要件 (L66) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
-| | 　5.21. 右パネルの右ツールバーの受入基準 (L71) | 2.1KB | ID | 基準 | 対応する総合試験 | |
+| | 　5.21. 右パネルの右ツールバーの受入基準 (L71) | 2.3KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.21. 右パネルの右ツールバーの制約・前提 (L86) | 1.1KB | 区画の中身(各節の部品)は変えない。これまで「表示」のタブで縦に並べていた節を 1 つずつ区画に分け… |
-| [requirements/s03-features.md](requirements/s03-features.md) | (全体) | 37.4KB | REQ-23 読んだデータをキャッシュから使う |
+| [requirements/s03-features.md](requirements/s03-features.md) | (全体) | 37.6KB | REQ-23 読んだデータをキャッシュから使う |
 | | 3. 機能要件(続き) (L3) | 0.0KB |  |
 | | 　3.7. キャッシュ (L5) | 4.9KB |  |
 | | 　3.8. オフライン (L53) | 2.6KB | REQ-29 オフラインでキャッシュから開く |
 | | 　3.9. クロップ表示 (L82) | 5.9KB | REQ-50 クロップを入れる・切る |
 | | 　3.10. 体積の計測 (L142) | 8.2KB | REQ-60 体積の計測を始める |
-| | 　3.11. ドールハウス表示・オービット・階の切り取り (L229) | 6.1KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない(透明にする)表示とする。壁を外から見る… |
+| | 　3.11. ドールハウス表示・オービット・階の切り取り (L229) | 6.2KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない(透明にする)表示とする。壁を外から見る… |
 | | 　3.12. 計測 (L284) | 4.7KB | REQ-80 計測の種類を選んで測る |
 | | 　3.13. POI (L345) | 4.6KB | REQ-40 POI を読み込む |
 | [requirements/s05.md](requirements/s05.md) | (全体) | 33.0KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
-| | 5. 受入基準 (L3) | 32.8KB |  |
+| | 5. 受入基準 (L3) | 32.9KB |  |
 | [requirements/top-bar.md](requirements/top-bar.md) | (全体) | 5.4KB | 利用者は、トップバーで IVION にログインしている自分の名前を読め、名前を押して開くユーザーメニ… |
 | | 　3.59. トップバーの利用者名とユーザーメニュー (L3) | 2.9KB |  |
 | | 　4.59. トップバーの利用者名とユーザーメニューの非機能要件 (L28) | 0.4KB | 利用者の情報の読み込みは、ログインの完了とサイトの一覧の読み込みを待たせない(名前は読めた時点で替わ… |
 | | 　5.59. トップバーの利用者名とユーザーメニューの受入基準 (L34) | 1.0KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.59. トップバーの利用者名とユーザーメニューの制約・前提 (L43) | 0.5KB | 利用者の情報の正は IVION の GET {instance}/api/user(アクセストークン… |
-| [requirements/view-lock.md](requirements/view-lock.md) | (全体) | 5.4KB | 利用者は、プライマリビュー(§3.58)の 3D 表示を「トップ」「ボトム」「サイド」のビューに固定… |
-| | 　3.60. ビューの固定(トップ・ボトム・サイド) (L3) | 3.3KB |  |
+| [requirements/view-lock.md](requirements/view-lock.md) | (全体) | 5.7KB | 利用者は、プライマリビュー(§3.58)の 3D 表示を「トップ」「ボトム」「サイド」のビューに固定… |
+| | 　3.60. ビューの固定(トップ・ボトム・サイド) (L3) | 3.6KB |  |
 | | 　4.60. ビューの固定の非機能要件 (L40) | 0.2KB | 固定のボタンの操作は、次の描画で視点が替わること。 |
 | | 　5.60. ビューの固定の受入基準 (L45) | 1.0KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.60. ビューの固定の制約・前提 (L55) | 0.4KB | 固定はプライマリビューのカメラだけに効く。立面のペイン(§3.58)は今のまま。 |
-| [requirements.md](requirements.md) | (全体) | 40.2KB | feature: site-vantage |
+| [requirements.md](requirements.md) | (全体) | 40.4KB | feature: site-vantage |
 | | 本文の分割(目次) (L13) | 5.4KB | 本文は下表のファイルへ分けてある(規約: writing-conventions.md §4)。節番… |
 | | 1. 目的・背景 (L68) | 0.7KB | SiteVantage は、IVION の点群・パノラマ・POI をデータソースにして、ローカル P… |
 | | 2. スコープ (L75) | 0.0KB |  |
@@ -1336,7 +1338,7 @@
 | | 　3.1. 接続先のインスタンス (L119) | 1.7KB | REQ-1 インスタンスを追加する |
 | | 　3.2. ログイン (L142) | 2.6KB | REQ-4 ブラウザの承認でログインする |
 | | 　3.3. サイトとデータセット (L177) | 1.6KB | REQ-8 サイトを探して選ぶ |
-| | 　3.4. 点群の表示 (L195) | 4.5KB | REQ-10 点群をストリーミングで表示する |
+| | 　3.4. 点群の表示 (L195) | 4.7KB | REQ-10 点群をストリーミングで表示する |
 | | 　3.5. 画面 (L243) | 3.9KB | REQ-15 トップバーと 3 つのパネルで使う |
 | | 　3.6. 通信の失敗 (L282) | 1.6KB | REQ-20 サイトとデータセットの読み込みの失敗 |
 | | 4. 非機能要件 (L306) | 0.0KB |  |
@@ -1487,7 +1489,7 @@
 | [test-unit/cache.yml](test-unit/cache.yml) | 定義 | 36 | UT-400 〜 UT-W207 |
 | [test-unit/cad-convert-2.yml](test-unit/cad-convert-2.yml) | 定義 | 39 | UT-7144 〜 UT-W3035 |
 | [test-unit/cad-convert.yml](test-unit/cad-convert.yml) | 定義 | 29 | UT-7120 〜 UT-W3029 |
-| [test-unit/center-layout.yml](test-unit/center-layout.yml) | 定義 | 48 | UT-6500 〜 UT-6547 |
+| [test-unit/center-layout.yml](test-unit/center-layout.yml) | 定義 | 50 | UT-6500 〜 UT-6549 |
 | [test-unit/cloud-settings.yml](test-unit/cloud-settings.yml) | 定義 | 19 | UT-5900 〜 UT-5918 |
 | [test-unit/crop-orient.yml](test-unit/crop-orient.yml) | 定義 | 16 | UT-5700 〜 UT-5730 |
 | [test-unit/crop-view.yml](test-unit/crop-view.yml) | 定義 | 34 | UT-830 〜 UT-883 |
@@ -1495,7 +1497,7 @@
 | [test-unit/dollhouse-normals.yml](test-unit/dollhouse-normals.yml) | 定義 | 24 | UT-1061 〜 UT-W610 |
 | [test-unit/dollhouse-store.yml](test-unit/dollhouse-store.yml) | 定義 | 32 | UT-1033 〜 UT-1060 |
 | [test-unit/dollhouse.yml](test-unit/dollhouse.yml) | 定義 | 38 | UT-1000 〜 UT-1077 |
-| [test-unit/hide-volume.yml](test-unit/hide-volume.yml) | 定義 | 33 | UT-6850 〜 UT-6882 |
+| [test-unit/hide-volume.yml](test-unit/hide-volume.yml) | 定義 | 35 | UT-6850 〜 UT-6884 |
 | [test-unit/left-select.yml](test-unit/left-select.yml) | 定義 | 13 | UT-6400 〜 UT-6412 |
 | [test-unit/left-toolbar.yml](test-unit/left-toolbar.yml) | 定義 | 13 | UT-3200 〜 UT-3223 |
 | [test-unit/main-guard.yml](test-unit/main-guard.yml) | 定義 | 45 | UT-170 〜 UT-377 |
