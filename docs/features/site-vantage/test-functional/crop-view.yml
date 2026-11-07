@@ -10,24 +10,24 @@ cases:
     status: active
     priority: high
     req_ref: "AC-1240"
-    design_ref: "functional-design.md §45.2"
+    design_ref: "functional-design.md §45.2, §58.15"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
     steps:
-      - "口 D の orbit と view を読み、canvas を採る。"
-      - "手順 C。口 D の orbit と view と camera を読み、canvas を採る。view-orbit が押せるかと aria-pressed を読む。クロップ中の canvas を撮って残す。"
+      - "口 D の orbit と view を読む。"
+      - "帯の view-crop を押して入れ、view-cropping が出て落ち着くのを待つ(入れたときの箱のまま。手順 C は行わない)。口 C の box と、口 D の orbit・view・camera を読む。帯の「視点の操作」のパネルを開いて view-orbit が押せるかと aria-pressed を読み、パネルを閉じる。クロップ中の canvas を撮って残す。"
       - "どの取っ手からも 40px 以上離れた canvas の点を押してフォーカスし、W を 1 秒押す。口 D の view を読む。"
-      - "view-orbit を押す。口 D を読み、その点から左ドラッグで右へ 100px。口 D と口 C を読む。"
+      - "「視点の操作」のパネルを開いて view-orbit を押し、パネルを閉じる。口 D を読み、その点から左ドラッグで右へ 100px。口 D と口 C を読む。"
       - "canvas を押して W を 1 秒押し、口 D の view を読む。"
-      - "crop-toggle を切る。口 D と view-orbit の aria-pressed を読む。"
+      - "view-crop を押して切る。口 D と、パネルを開いて view-orbit の aria-pressed を読む。"
     expected:
       - "入れる前は orbit が null(一人称)。"
-      - "入れた後も orbit が null で camera が firstPerson、view の位置・方位・仰角が入れる前と同じ(位置 ±0.01 m・角 ±0.01°)。canvas が入れる前と比べて点の描き方以外で動いていない(赤の画素の重心が ±2px)。view-orbit が押せて aria-pressed が false。"
+      - "入れた後も orbit が null で camera が firstPerson、view の位置・方位・仰角が入れる前と同じ(位置 ±0.01 m・角 ±0.01°)で、画面が動いていない。box の辺が (10, 10, 3)(入れたときの箱)。view-orbit が押せて aria-pressed が false。"
       - "クロップ中の一人称の W で view の位置が変わる。"
-      - "押すと orbit が null でなく(pitchMax のあるクロップのオービット)、左ドラッグの後は orbit の注視点が同じ(±0.01 m)で方位が変わり、view の位置が注視点から同じ距離(±0.01 m)にある。口 C の box は手順 C の B0 と同じ。"
+      - "押すと orbit が null でなく(pitchMax のあるクロップのオービット)、左ドラッグの後は orbit の注視点が同じ(±0.01 m)で方位が変わり、view の位置が注視点から同じ距離(±0.01 m)にある。口 C の box は入れたときの箱と同じ。"
       - "クロップのオービットの W では view の位置が変わらない(±0.01 m)。"
       - "切っても orbit が null でなく(オービットのまま)、view-orbit の aria-pressed が true。"
     cleanup: "§2.6"
-    note: "2026-11-06 ユーザー指示「クロップ ON の場合もオービット OFF にできるようにして」で判定を改めた(以前は入れるとオービットになり、切ると一人称へ戻った)"
+    note: "2026-11-06 ユーザー指示「クロップ ON の場合もオービット OFF にできるようにして」で判定を改めた(以前は入れるとオービットになり、切ると一人称へ戻った)。2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・「視点の操作」のパネル・手順 CB の手順へ改めた。入れたときの箱のまま見るので、赤の B の比較をやめ、画面が動かないことは口 D の視点で見る。"
 
   - id: FT-2901
     title: クロップ中は箱の外のロケーションマーカーを 3D 表示に出さず、箱を広げると出る
@@ -39,13 +39,14 @@ cases:
     precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。"
     steps:
       - "口 V の shown を読む。"
-      - "手順 C。face:x+ を 6 割の所まで D。口 C の box と口 V の shown を読む。"
-      - "crop-reset を押す。口 V の shown を読む。"
+      - "手順 C(地図棟。手順 CB で置く箱は地図棟のサイトの箱 中心 (56, 64, 1.5)・辺 (12, 8, 3)・yaw 0)。face:x+ の位置を P と控え、6 割の所まで D。口 C の box と口 V の shown を読む。"
+      - "縮めた face:x+ を P(元の位置)まで D して箱を広げ、落ち着くのを待つ。口 V の shown を読む。"
     expected:
       - "入れる前の shown にパノラマ 1・2・3 の 3 つがある。"
       - "縮めた箱の x の上端が 59 より小さく 56 より大きいとき、shown にパノラマ 3 が無く、パノラマ 1・2 はある。"
-      - "リセットの後の shown に 3 つがそろう。"
+      - "広げた後の shown に 3 つがそろう。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・「視点の操作」のパネル・手順 CB の手順へ改めた。"
 
   - id: FT-2902
     title: クロップ中にトップ・ボトム・サイド・バードを押すと、箱の中心を向いて仰角が替わり距離を保つ
@@ -53,17 +54,18 @@ cases:
     status: active
     priority: high
     req_ref: "AC-1242"
-    design_ref: "functional-design.md §45.3"
+    design_ref: "functional-design.md §45.3, §58.15"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
     steps:
       - "口 D の view を読み、箱の中心との距離 d0 を控える。"
-      - "view-orient-top を押す。口 D の orbit・view を読み、canvas を撮って残す。"
-      - "view-orient-bottom・view-orient-side・view-orient-bird を順に押し、各回で同じものを読んで撮る。"
+      - "帯の「視点の操作」のパネルを開いて view-orient-top を押し、パネルを閉じる。口 D の orbit・view を読み、canvas を撮って残す。"
+      - "同じくパネルで view-orient-bottom・view-orient-side・view-orient-bird を順に押し、各回で同じものを読んで撮る。"
     expected:
       - "トップ・ボトム・サイド・バードの view の仰角がそれぞれ −89.9°・+89.9°・0°・−45°(±0.01°)。"
       - "各回で orbit の注視点が口 C の箱の中心(±0.01 m)で、view の位置と箱の中心の距離が d0(±0.01 m)。"
       - "各回で canvas が直前と変わる(D ≥ 2)。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・「視点の操作」のパネル・手順 CB の手順へ改めた。"
 
   - id: FT-2903
     title: クロップしていない一人称でも向きのボタンが効き、パノラマの表示の間は出ず、名前が ja/en で替わる
@@ -71,19 +73,20 @@ cases:
     status: active
     priority: normal
     req_ref: "AC-1243, AC-1244"
-    design_ref: "functional-design.md §45.3, §45.5"
+    design_ref: "functional-design.md §45.3, §45.5, §58.15"
     precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。"
     steps:
-      - "4 つの view-orient-* の有効と title・aria-label を読む。"
-      - "view-orient-bird を押す。口 D の orbit・view を読む。"
+      - "帯の「視点の操作」のパネルを開き、4 つの view-orient-* の有効と title・aria-label を読んでパネルを閉じる。"
+      - "パネルを開いて view-orient-bird を押し、パネルを閉じる。口 D の orbit・view を読む。"
       - "view-kind-pano を押してパノラマの表示へ入る。4 つの view-orient-* の数を読む。view-kind-cloud を押して点群の表示へ戻る。"
-      - "language を押して英語にする。4 つの title・aria-label を読む。"
+      - "language を押して英語にする。パネルを開いて 4 つの title・aria-label を読み、パネルを閉じる。"
     expected:
       - "サイトを開いた後は 4 つとも有効。日本語の title と aria-label が同じで、トップビュー・ボトムビュー・サイドビュー・バードビュー(45°)。"
       - "バードの後も orbit が null(一人称のまま)で、view の仰角が −45°(±0.01°)。"
       - "パノラマの表示の間は 4 つとも出ない(数が 0)。"
       - "英語では Top view・Bottom view・Side view・Bird's-eye view (45°) になる。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・「視点の操作」のパネル・手順 CB の手順へ改めた。"
 
   - id: FT-2904
     title: クロップ中に 2D マップと 3D 表示のロケーションマーカーで移動しても、クロップの箱と入切が変わらない
@@ -92,17 +95,18 @@ cases:
     priority: high
     req_ref: "AC-1245"
     design_ref: "functional-design.md §45.4, §20.5.4, §9.11"
-    precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。view-kind-pano を押してパノラマの表示へ入り、view-kind-cloud で点群の表示へ戻る(視点がパノラマの撮影位置に来る)。crop-toggle を入れて落ち着くのを待ち、口 C の box を B0 として控える。"
+    precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。view-kind-pano を押してパノラマの表示へ入り、view-kind-cloud で点群の表示へ戻る(視点がパノラマの撮影位置に来る)。帯の view-crop を押して入れて落ち着くのを待ち、口 C の box を B0 として控える。"
     steps:
-      - "口 F の drawn.panos のパノラマ 3 の印の位置を地図の canvas で押す。口 D の view が動き終わるのを待ち、口 C の box と view-cropping と crop-toggle を読む。"
-      - "view-orient-side を押して落ち着くのを待つ(箱の中心の下のパノラマ 2 の印が画面に入る)。口 V の markers のパノラマ 2 の位置を 3D 表示の canvas で押す。動き終わるのを待ち、同じものを読む。"
+      - "口 F の drawn.panos のパノラマ 3 の印の位置を地図の canvas で押す。口 D の view が動き終わるのを待ち、口 C の box と view-cropping と view-crop の aria-pressed を読む。"
+      - "帯の「視点の操作」のパネルで view-orient-side を押して落ち着くのを待つ(箱の中心の下のパノラマ 2 の印が画面に入る)。口 V の markers のパノラマ 2 の位置を 3D 表示の canvas で押す。動き終わるのを待ち、同じものを読む。"
       - "地図の canvas の中央でホイールを奥へ回すのを、口 F の drawn.panos のパノラマ 1 の印から 9 px 以内に drawn.crop の取っ手が来るまで繰り返す(12 回まで)。その印の位置を押す。動き終わるのを待ち、同じものを読む。"
-      - "view-kind-pano を押してパノラマの表示へ入る。地図のパノラマ 3 の印を押す。口 V の currentId と同じものを読む。"
+      - "view-kind-pano を押してパノラマの表示へ入り、view-cropping を読む。地図のパノラマ 3 の印を押す。口 V の currentId を読む。"
       - "view-kind-cloud を押して点群の表示へ戻り、落ち着くのを待って同じものを読む。"
     expected:
       - "手順 1〜3 で、口 D の view の位置の x・y がそれぞれパノラマ 3・2・1 の撮影位置(±0.05 m)へ動く。"
       - "手順 3 で、取っ手に 9 px 以内で重なる印が見つかる。"
-      - "手順 4 で、currentId が 3 になる。"
-      - "各手順の後で、口 C の box が B0 と同じ(中心・大きさ ±1e−6 m、向き ±1e−9 rad)で、view-cropping が 1 つあり、crop-toggle が入ったまま。"
-    note: "2026-11-06 ユーザー指示「クロップ中に 2D マップでロケーションマーカー選択で飛ぶと、クロップが外れるのやめて」「クロップ中にもロケーションマーカー選択して移動できるようにして」で足した。見本は site-vantage/e2e/crop-view.spec.ts。"
+      - "手順 4 で、パノラマの表示へ入るとクロップが切れて view-cropping が無く(2026-11-07)、currentId が 3 になる。"
+      - "手順 1〜3 の後で、口 C の box が B0 と同じ(中心・大きさ ±1e−6 m、向き ±1e−9 rad)で、view-cropping が 1 つあり、view-crop の aria-pressed が true のまま。"
+      - "手順 5 で点群の表示へ戻ってもクロップは切れたままで、view-cropping が無く、view-crop の aria-pressed が false、口 C の box が null。"
+    note: "2026-11-06 ユーザー指示「クロップ中に 2D マップでロケーションマーカー選択で飛ぶと、クロップが外れるのやめて」「クロップ中にもロケーションマーカー選択して移動できるようにして」で足した。見本は site-vantage/e2e/crop-view.spec.ts。2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・「視点の操作」のパネルの手順へ改め、パノラマの表示へ入るとクロップが切れる(2026-11-07)ので手順 4・5 の判定を「切れて戻らない」へ改めた。"
     cleanup: "§2.6"

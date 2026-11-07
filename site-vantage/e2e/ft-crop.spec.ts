@@ -1,4 +1,5 @@
-// 機能試験 FT-400・FT-402〜FT-421・FT-423(test-functional/crop.yml。点群のクロップ表示)。FT-422 は POI の表示が無いので流さない。FT-401 は obsolete(2026-11-06)、FT-424〜FT-426 は map-crop.spec.ts。
+// 機能試験 FT-400・FT-402〜FT-421・FT-423(test-functional/crop.yml。点群のクロップ表示)。2026-11-07 に右パネルの断面の区画を除いたので、入切は帯の主ボタン view-crop、
+// 設定は ▾ view-crop-settings のポップオーバー、箱をサイトの箱にするのは手順 CB(settings.json に置いて開き直す)で行う(support/crop.ts)。FT-422 は POI の表示が無いので流さない。FT-401 は obsolete(2026-11-06)、FT-424〜FT-426 は map-crop.spec.ts。
 // 3D の見た目は SwiftShader(ソフトウェア描画)のスクリーンショットで判定する。共通の手順は test-functional.md §2.7。
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -6,6 +7,7 @@ import { expect, test } from '@playwright/test';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { nodeBox } from './fake-ivion/cloud.ts';
 import { type AppHandle, type LaunchOptions, AppHandle as Handle } from './support/app.ts';
+import { ALPHA_SITE_BOX, type CropBox3, closeCropSettings, cropButton, openCropSettings, placeSiteCrop, toggleCrop } from './support/crop.ts';
 import { B, CJK, D, JA_ENV, N, boxCorners8, center, dragCanvas, fitSpread, hold, loginExisting, settingsOf, waitStill, wheel } from './support/ft.ts';
 import { GREEN, RED, type Image } from './support/pixels.ts';
 
@@ -37,8 +39,6 @@ async function start(o: LaunchOptions): Promise<AppHandle> {
   const h = new Handle({ ...o, extraEnv: { ...JA_ENV, ...o.extraEnv } });
   rmSync(h.workDir, { recursive: true, force: true });
   await h.launch();
-  // クロップのスイッチは断面の区画に在る(機能設計 §21.11)。区画は設定に残るので、起動し直しても断面の区画が出る。
-  await h.openSection('clip');
   apps.push(h);
   return h;
 }
@@ -55,15 +55,23 @@ async function opened(app: AppHandle, site: string): Promise<void> {
   await app.waitSettled();
   await waitStill(app);
 }
-/** 手順 C。入れてから箱をリセットしてサイトの箱にする(2026-11-06 から入れたときの箱は今の位置を中心にした 10 × 10 × 3 m。test-functional.md §2.8)。B0 を返す。 */
-async function stepC(app: AppHandle): Promise<Box3> {
-  await app.testId('crop-toggle').check();
+/**
+ * 手順 C。帯の view-crop で入れてから、手順 CB でサイトの箱を settings.json に置き(ギズモも入れる)開き直して同じサイトを開く(test-functional.md §2.8)。B0 を返す。
+ * 2026-11-06 から入れたときの箱は今の位置を中心にした 10 × 10 × 3 m で、2026-11-07 に箱をサイトの箱へ戻す矩形のリセットを除いた。
+ */
+async function stepC(app: AppHandle, site = 'Alpha 現場', siteId = 101, box: CropBox3 = ALPHA_SITE_BOX): Promise<Box3> {
+  await toggleCrop(app.page, true);
   await app.testId('view-cropping').waitFor();
-  await app.testId('crop-reset').click();
-  await app.waitSettled();
-  await waitStill(app);
+  await placeSiteCrop(app, fake!, fake!.F1, 'inst1', siteId, box, { gizmo: true });
+  await opened(app, site);
+  await app.testId('view-cropping').waitFor();
   return (await probe(app))!.box!;
 }
+const cropOn = async (app: AppHandle): Promise<boolean> => (await cropButton(app.page).getAttribute('aria-pressed')) === 'true';
+/** 主ボタンが無いか押せない(サイトを開く前は帯ごと出ないことがある)。 */
+const cropDisabled = async (app: AppHandle): Promise<boolean> => (await cropButton(app.page).count()) === 0 || (await cropButton(app.page).isDisabled());
+/** 設定の副ボタン ▾ が無いか押せない。 */
+const settingsDisabled = async (app: AppHandle): Promise<boolean> => (await app.testId('view-crop-settings').count()) === 0 || (await app.testId('view-crop-settings').isDisabled());
 /** 再起動の後: インスタンスを選び、要ればログインする。 */
 async function reselect(app: AppHandle, name = 'inst1'): Promise<void> {
   await app.selectInstance(name);
@@ -141,12 +149,10 @@ const greenReads = (since: number): number => fake!.records.slice(since).filter(
 /** 口 C(キャッシュ。test-functional.md §2.7)の cloud の数。 */
 const cloudStats = (app: AppHandle): Promise<{ hits: number; fetches: number; writes: number }> =>
   app.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { cacheStats(): { cloud: { hits: number; fetches: number; writes: number } } } }).__siteVantageTest.cacheStats().cloud);
-/** サイトの情報の文。サイトの情報の区画を開いて読み、断面の区画へ戻す(機能設計 §21.3・§21.11)。 */
+/** サイトの情報の文(左パネルのサイトの節。機能設計 §23.3)。 */
 const siteInfoText = async (app: AppHandle): Promise<string> => {
   await app.openLeftSection('site');
-  const text = await app.testId('site-info').innerText();
-  await app.openSection('clip');
-  return text;
+  return app.testId('site-info').innerText();
 };
 const extent = async (app: AppHandle): Promise<string> => /([\d.]+ × [\d.]+ × [\d.]+)/.exec(await siteInfoText(app))?.[1] ?? '';
 const fit = async (app: AppHandle): Promise<void> => {
@@ -178,8 +184,8 @@ test('FT-400 クロップを入れるとサイトの箱が出て状態行に「�
   const app = await fresh('FT-400');
   await opened(app, 'Alpha 現場');
   const renderer = await app.webglRenderer();
-  const before = { toggleEnabled: await app.testId('crop-toggle').isEnabled(), checked: await app.testId('crop-toggle').isChecked(), resetEnabled: await app.testId('crop-reset').isEnabled(), cropping: await app.testId('view-cropping').count() };
-  await app.testId('crop-toggle').check();
+  const before = { toggleEnabled: !(await cropDisabled(app)), checked: await cropOn(app), settingsEnabled: !(await settingsDisabled(app)), cropping: await app.testId('view-cropping').count() };
+  await toggleCrop(app.page, true);
   await app.testId('view-cropping').waitFor();
   const text = await app.testId('view-cropping').innerText();
   const drawnBox = (await app.testId('view-drawn').boundingBox())!;
@@ -190,28 +196,29 @@ test('FT-400 クロップを入れるとサイトの箱が出て状態行に「�
   const f1 = idOf(app, fake!.F1);
   await app.waitSettled();
   await waitStill(app);
-  const on = { drawn: await app.drawnPoints(), red: await N(app, RED), green: await N(app, GREEN), reset: await app.testId('crop-reset').isEnabled() };
+  const on = { drawn: await app.drawnPoints(), red: await N(app, RED), green: await N(app, GREEN), settings: !(await settingsDisabled(app)) };
   await app.shot('on');
-  await app.testId('crop-toggle').uncheck();
+  await toggleCrop(app.page, false);
   await app.waitSettled();
   await waitStill(app);
-  const off = { cropping: await app.testId('view-cropping').count(), box: (await probe(app))?.box, reset: await app.testId('crop-reset').isEnabled(), crops: cropsOf(app), green: await N(app, GREEN), checked: await app.testId('crop-toggle').isChecked() };
+  const off = { cropping: await app.testId('view-cropping').count(), box: (await probe(app))?.box, settings: !(await settingsDisabled(app)), crops: cropsOf(app), green: await N(app, GREEN), checked: await cropOn(app) };
   await app.shot('off');
   log('FT-400', { renderer, before, text, order: [drawnBox.x, cropBox.x], box: r3(c.box), counts, crops1: crops1.map((r) => ({ ...r, box: r3(r.box), f1: r.instanceId === f1 })), on, off });
-  expect.soft(before).toEqual({ toggleEnabled: true, checked: false, resetEnabled: false, cropping: 0 });
+  expect.soft(before).toEqual({ toggleEnabled: true, checked: false, settingsEnabled: false, cropping: 0 });
   // 2026-11-06 から入れたときの箱は 10 × 10 × 3 m(中心は FT-424)。取っ手の数は視点が箱の中にあると近い面の手前の分が出ないので見ない。
   expect.soft(c.box?.size).toEqual([10, 10, 3]);
   expect.soft(c.box?.yaw).toBe(0);
   expect.soft(text).toBe('クロップ中');
   expect.soft(cropBox.x).toBeGreaterThan(drawnBox.x + drawnBox.width - 1);
-  expect.soft(on.reset).toBe(true);
+  expect.soft(on.settings).toBe(true);
   expect.soft(crops1.length).toBe(1);
   expect.soft(crops1[0]?.instanceId).toBe(f1);
   expect.soft(crops1[0]?.siteId).toBe(101);
   expect.soft(same(crops1[0]?.box, c.box)).toBe(true);
   expect.soft(off.cropping).toBe(0);
   expect.soft(off.box ?? null).toBeNull();
-  expect.soft(off.reset).toBe(false);
+  expect.soft(off.settings).toBe(false);
+  expect.soft(off.checked).toBe(false);
   expect.soft(off.crops.length).toBe(0);
   expect.soft(off.green).toBeGreaterThan(0);
 });
@@ -220,22 +227,22 @@ test('FT-402 サイトを開いていない間とサイトの箱が無い間は�
   const app = await fresh('FT-402');
   const h1 = fake!.inject({ dataset: 'D1', path: '/api/site/101/affine_ref_sys', action: { type: 'hold' } });
   const h2 = fake!.inject({ dataset: 'D2', path: '/api/site/101/affine_ref_sys', action: { type: 'hold' } });
-  const s0 = { toggleDisabled: await app.testId('crop-toggle').isDisabled(), resetDisabled: await app.testId('crop-reset').isDisabled() };
-  await app.testId('crop-toggle').click({ force: true });
+  const s0 = { toggleDisabled: await cropDisabled(app), resetDisabled: await settingsDisabled(app) };
+  if ((await cropButton(app.page).count()) > 0) await cropButton(app.page).click({ force: true });
   await app.page.waitForTimeout(500);
-  const s0b = { checked: await app.testId('crop-toggle').isChecked(), cropping: await app.testId('view-cropping').count() };
+  const s0b = { checked: (await cropButton(app.page).count()) > 0 && (await cropOn(app)), cropping: await app.testId('view-cropping').count() };
   await app.openSite('Alpha 現場');
   await h1.waitHeld(1);
   await h2.waitHeld(1);
   await app.page.waitForTimeout(1_000);
-  const s1 = { extent: await extent(app), info: (await siteInfoText(app)).replace(/\n/g, ' | '), toggleDisabled: await app.testId('crop-toggle').isDisabled(), resetDisabled: await app.testId('crop-reset').isDisabled() };
-  await app.testId('crop-toggle').click({ force: true });
+  const s1 = { extent: await extent(app), info: (await siteInfoText(app)).replace(/\n/g, ' | '), toggleDisabled: await cropDisabled(app), resetDisabled: await settingsDisabled(app) };
+  if ((await cropButton(app.page).count()) > 0) await cropButton(app.page).click({ force: true });
   await app.page.waitForTimeout(500);
-  const s1b = { checked: await app.testId('crop-toggle').isChecked(), cropping: await app.testId('view-cropping').count() };
+  const s1b = { checked: (await cropButton(app.page).count()) > 0 && (await cropOn(app)), cropping: await app.testId('view-cropping').count() };
   await app.shot('held');
   h1.release();
   await expect.poll(() => extent(app)).not.toBe('');
-  const s2 = { extent: await extent(app), toggleEnabled: await app.testId('crop-toggle').isEnabled(), resetDisabled: await app.testId('crop-reset').isDisabled(), crops: cropsOf(app) };
+  const s2 = { extent: await extent(app), toggleEnabled: !(await cropDisabled(app)), resetDisabled: await settingsDisabled(app), crops: cropsOf(app) };
   await app.shot('d1');
   h2.release();
   log('FT-402', { s0, s0b, s1, s1b, s2 });
@@ -516,7 +523,8 @@ test('FT-410 箱と取っ手の色・ホバーの黄と掴む形のカーソル�
     await app.shot(`hover-${(await app.page.evaluate(() => document.documentElement.classList.contains('dark'))) ? 'dark' : 'light'}`);
     p = await toPage(app, fp);
     await app.page.mouse.move(p.x, p.y);
-    await app.page.waitForTimeout(300);
+    // 頂点のホバーの取っ手(回転・垂直変形)は外れてから 1 秒は出し続ける(機能設計 §9.13.2。2026-11-07)ので、消えるのを待ってから読む。
+    await app.page.waitForTimeout(1_500);
     const img3 = (await app.canvasShot()).image;
     const out = { h: avg(img3, corner.x, corner.y, 3), cursor: await cursorOf(app) };
     return { corner: corner.id, base, hover, out };
@@ -562,11 +570,10 @@ test('FT-411 クロップ中は箱と交わらないデータセットのノー�
   await fit(app);
   const s = { green: greenReads(r0), drawn: await app.drawnPoints(), nGreen: await N(app, GREEN) };
   await app.shot('moved');
-  await app.testId('crop-reset').click();
+  // クロップを切る(2026-11-07 に矩形のリセットを除いた)。全体を表示でサイトの箱を収めてから、箱の外で読まなかったノードが読まれることを見る。
+  await toggleCrop(app.page, false);
   await app.waitSettled();
   await waitStill(app);
-  // リセットは箱をサイトの箱へ戻すだけで視点は動かさない(機能設計 §45.2。一人称のまま)。縮めた箱に収めた視点では緑が画面の外のままなので、
-  // 全体を表示でサイトの箱を収めてから、箱の外で読まなかったノードが読まれることを見る。
   await fit(app);
   const t = { drawn: await app.drawnPoints(), nGreen: await N(app, GREEN) };
   await app.shot('reset');
@@ -579,7 +586,7 @@ test('FT-411 クロップ中は箱と交わらないデータセットのノー�
 test('FT-412 深い八分木でも箱の外のノードを読まず、近づくと箱の中だけ読み足す', async () => {
   const app = await fresh('FT-412');
   await opened(app, 'Deep 棟');
-  await stepC(app);
+  await stepC(app, 'Deep 棟', 106, { center: [8, 8, 8], size: [16, 16, 16], yaw: 0 });
   // 入れたときの箱は今の位置が中心なので、クロップのオービットの注視点は 0.5 m 先になる。全体を表示でサイトの箱の中心へ注視点を置き直してから操作する(2026-11-06)。
   await fit(app);
   await dragFrac(app, 'x', 0.3);
@@ -638,7 +645,7 @@ test('FT-413 再起動の後に同じサイトを開くと保存した箱で始�
   await app.openSite('Alpha 現場');
   await h.waitHeld(1);
   await app.page.waitForTimeout(1_500);
-  const held = { checked: await app.testId('crop-toggle').isChecked(), cropping: await app.testId('view-cropping').count(), extent: await extent(app), probe: await probe(app) };
+  const held = { checked: await cropOn(app), cropping: await app.testId('view-cropping').count(), extent: await extent(app), probe: await probe(app) };
   await app.shot('held');
   h.release();
   await expect.poll(() => extent(app)).not.toBe('');
@@ -646,7 +653,8 @@ test('FT-413 再起動の後に同じサイトを開くと保存した箱で始�
   await waitStill(app);
   const s = { green: greenReads(r0), red: fake!.records.slice(r0).filter((r) => r.dataset === 'D1' && r.file === 'octree.bin' && r.method === 'GET').length, hits: (await cloudStats(app)).hits, drawn: await app.drawnPoints(), nGreen: await N(app, GREEN), box: (await probe(app))?.box };
   await app.shot('released');
-  await app.testId('crop-reset').click();
+  // クロップを切ると箱の外も読んで描く(2026-11-07 に矩形のリセットを除いた)。
+  await toggleCrop(app.page, false);
   await app.waitSettled();
   await waitStill(app);
   const t = { green: greenReads(r0), hits: (await cloudStats(app)).hits, drawn: await app.drawnPoints(), nGreen: await N(app, GREEN) };
@@ -673,17 +681,21 @@ test('FT-414 サイトを切り替えると切替先の保存した箱に替わ�
   await app.waitSettled();
   const b1 = (await probe(app))!.box!;
   await opened(app, 'Beta 倉庫');
-  const beta = { checked: await app.testId('crop-toggle').isChecked(), cropping: await app.testId('view-cropping').count(), box: (await probe(app))?.box ?? null, drawn: await app.drawnPoints() };
-  const b2 = await stepC(app);
+  const beta = { checked: await cropOn(app), cropping: await app.testId('view-cropping').count(), box: (await probe(app))?.box ?? null, drawn: await app.drawnPoints() };
+  // Beta は入れたときの箱のまま使う(サイトの箱にしなくてよい)。
+  await toggleCrop(app.page, true);
+  await app.testId('view-cropping').waitFor();
+  await waitStill(app);
+  const b2 = (await probe(app))!.box!;
   const r0 = fake!.records.length;
   await opened(app, 'Alpha 現場');
-  const alpha = { checked: await app.testId('crop-toggle').isChecked(), box: (await probe(app))?.box, drawn: await app.drawnPoints(), green: greenReads(r0) };
+  const alpha = { checked: await cropOn(app), box: (await probe(app))?.box, drawn: await app.drawnPoints(), green: greenReads(r0) };
   await app.shot('alpha');
-  await app.testId('crop-toggle').uncheck();
+  await toggleCrop(app.page, false);
   await opened(app, 'Beta 倉庫');
   const beta2 = (await probe(app))?.box;
   await opened(app, 'Alpha 現場');
-  const alpha2 = await app.testId('crop-toggle').isChecked();
+  const alpha2 = await cropOn(app);
   const crops = cropsOf(app);
   log('FT-414', { b1: r3(b1), beta: { ...beta, box: r3(beta.box) }, b2: r3(b2), alpha: { ...alpha, box: r3(alpha.box) }, beta2: r3(beta2), alpha2, crops: crops.map((r: any) => ({ siteId: r.siteId, box: r3(r.box) })) });
   expect.soft(beta).toEqual({ checked: false, cropping: 0, box: null, drawn: 9_000 });
@@ -696,12 +708,12 @@ test('FT-414 サイトを切り替えると切替先の保存した箱に替わ�
   expect.soft(crops.map((r: any) => r.siteId)).toEqual([102]);
 });
 
-test('FT-415 リセットでその時点のサイトの箱に戻り、サイトの箱が後から広がってもクロップの箱は変わらない', async () => {
+test('FT-415 サイトの箱が後から広がってもクロップの箱は変わらず、再起動の後も同じ箱で始まる', async () => {
   const app = await fresh('FT-415');
   const h = fake!.inject({ dataset: 'D2', path: '/api/site/101/affine_ref_sys', action: { type: 'hold' } });
   await app.openSite('Alpha 現場');
   await expect.poll(() => N(app, RED), { timeout: 120_000 }).toBeGreaterThan(0);
-  await app.testId('crop-toggle').check();
+  await toggleCrop(app.page, true);
   await app.testId('view-cropping').waitFor();
   const b1 = (await probe(app))!.box!;
   const ext1 = await extent(app);
@@ -710,25 +722,19 @@ test('FT-415 リセットでその時点のサイトの箱に戻り、サイト�
   await app.waitSettled();
   const bAfter = (await probe(app))!.box!;
   await app.shot('widened');
-  const r = await rotateArc(app);
-  await dragFrac(app, 'y', 0.5);
-  const bEdited = (await probe(app))!.box!;
-  await app.testId('crop-reset').click();
-  await app.page.waitForTimeout(500);
-  const bReset = (await probe(app))!.box!;
   const crops = cropsOf(app);
   await app.close();
   await app.launch();
   await reselect(app);
   await opened(app, 'Alpha 現場');
   const bRestart = (await probe(app))?.box;
-  log('FT-415', { b1: r3(b1), ext1, bAfter: r3(bAfter), r, bEdited: r3(bEdited), bReset: r3(bReset), crops: crops.map((x: any) => r3(x.box)), bRestart: r3(bRestart) });
-  const site = { center: [28, 8, 8], size: [56, 16, 16], yaw: 0 };
-  expect.soft(hi(b1, 0)).toBeLessThanOrEqual(16);
+  log('FT-415', { b1: r3(b1), ext1, bAfter: r3(bAfter), crops: crops.map((x: any) => r3(x.box)), bRestart: r3(bRestart) });
+  // 矩形の「リセット」(その時点のサイトの箱にする)は 2026-11-07 に除いた(機能設計 §9.12)。入れたときの箱は 10 × 10 × 3 m(§9.4)。
+  expect.soft(b1.size.map((v) => +v.toFixed(3))).toEqual([10, 10, 3]);
+  expect.soft(ext1).not.toBe('56.0 × 16.0 × 16.0');
   expect.soft(same(bAfter, b1)).toBe(true);
-  expect.soft(same(bReset, site)).toBe(true);
-  expect.soft(same(crops[0]?.box, site)).toBe(true);
-  expect.soft(same(bRestart, site)).toBe(true);
+  expect.soft(same(crops[0]?.box, b1)).toBe(true);
+  expect.soft(same(bRestart, b1)).toBe(true);
 });
 
 test('FT-416 インスタンスの切り替えとログアウトでクロップを閉じても箱は残り、インスタンスの削除で消える', async () => {
@@ -797,13 +803,13 @@ test('FT-417 箱の保存に失敗すると閉じられる知らせを出し、�
   const bar = app.testId('notice-bar');
   const s1 = { notices: await bar.count(), text: (await bar.count()) > 0 ? await bar.first().innerText() : '', closeBtn: await bar.locator('button').count(), cropping: await app.testId('view-cropping').count(), drawn: await app.drawnPoints(), box: (await probe(app))!.box!, dialog: await app.testId('dialog').count() };
   await app.shot('notice');
-  // モーダルでない: 3D を見回せて、右パネルの要素に当たる。
+  // モーダルでない: 3D を見回せて、帯のボタン(全体を表示)に当たる(2026-11-07 に右パネルの断面の区画を除いたので、当てる先を帯のボタンにした)。
   const before = (await app.canvasShot()).image;
   await dragCanvas(app, 60, 0, { from: await toPage(app, await freePoint(app)) });
   await waitStill(app);
   const dView = D(before, (await app.canvasShot()).image);
-  const rb = (await app.testId('crop-reset').boundingBox())!;
-  const hit = await app.page.evaluate((p) => document.elementFromPoint(p.x, p.y)?.getAttribute('data-testid') ?? null, { x: rb.x + rb.width / 2, y: rb.y + rb.height / 2 });
+  const rb = (await app.testId('view-fit').boundingBox())!;
+  const hit = await app.page.evaluate((p) => document.elementFromPoint(p.x, p.y)?.closest('[data-testid]')?.getAttribute('data-testid') ?? null, { x: rb.x + rb.width / 2, y: rb.y + rb.height / 2 });
   await bar.first().locator('button').click();
   // 帯が消えると 3D 表示が帯の高さだけ上へ広がる。消えるのと描き直しを待ってから取っ手の位置を読む。
   await expect(bar).toHaveCount(0, { timeout: 5_000 }).catch(() => undefined);
@@ -829,7 +835,7 @@ test('FT-417 箱の保存に失敗すると閉じられる知らせを出し、�
   expect.soft(s1.drawn).toBe(9_000);
   expect.soft(hi(s1.box, 0)).toBeLessThan(hi(b0, 0) - 0.01);
   expect.soft(dView).toBeGreaterThanOrEqual(2);
-  expect.soft(hit).toBe('crop-reset');
+  expect.soft(hit).toBe('view-fit');
   expect.soft(afterClose).toBe(0);
   expect.soft(again).toBe(1);
   expect.soft(crops.length).toBe(1);
@@ -854,9 +860,9 @@ test('FT-418 範囲の外の箱と一覧に無いインスタンスの箱は知�
   const notice = await app.testId('notice-bar').count();
   await reselect(app);
   await opened(app, 'Alpha 現場');
-  const alpha = { checked: await app.testId('crop-toggle').isChecked(), cropping: await app.testId('view-cropping').count(), drawn: await app.drawnPoints() };
+  const alpha = { checked: await cropOn(app), cropping: await app.testId('view-cropping').count(), drawn: await app.drawnPoints() };
   await opened(app, 'Beta 倉庫');
-  const b = { checked: await app.testId('crop-toggle').isChecked(), box: (await probe(app))?.box };
+  const b = { checked: await cropOn(app), box: (await probe(app))?.box };
   await app.shot('beta');
   await app.toggleTheme();
   await app.page.waitForTimeout(1_000);
@@ -910,12 +916,18 @@ test('FT-420 クロップの文言が ja/en で切り替わり、切り替えで
   const app = await fresh('FT-420');
   await opened(app, 'Alpha 現場');
   await stepC(app);
-  const read = async (): Promise<Record<string, unknown>> => ({
-    name: await app.testId('crop-toggle').locator('xpath=ancestor::label[1]').locator('.name').innerText(),
-    reset: await app.testId('crop-reset').innerText(),
-    cropping: await app.testId('view-cropping').innerText(),
-    attrs: [await app.testId('crop-toggle').getAttribute('title'), await app.testId('crop-toggle').getAttribute('aria-label'), await app.testId('crop-reset').getAttribute('title'), await app.testId('crop-reset').getAttribute('aria-label')],
-  });
+  // 主ボタン view-crop の aria-label と、▾ で開くポップオーバーの矩形のタイルの名前(2026-11-07 に右パネルのスイッチ「クロップ」とボタン「箱をリセット」から移した)。
+  const read = async (): Promise<Record<string, unknown>> => {
+    await openCropSettings(app.page);
+    const out = {
+      name: await cropButton(app.page).getAttribute('aria-label'),
+      reset: await app.testId('crop-mode-box').innerText(),
+      cropping: await app.testId('view-cropping').innerText(),
+      attrs: [await cropButton(app.page).getAttribute('title'), await cropButton(app.page).getAttribute('aria-label'), await app.testId('view-crop-settings').getAttribute('title'), await app.testId('view-crop-settings').getAttribute('aria-label')],
+    };
+    await closeCropSettings(app.page);
+    return out;
+  };
   const ja = await read();
   const box0 = (await probe(app))!.box!;
   await app.toggleLanguage();
@@ -936,7 +948,7 @@ test('FT-420 クロップの文言が ja/en で切り替わり、切り替えで
   const cropping = await app.testId('view-cropping').count();
   await app.shot('ja-notice');
   log('FT-420', { ja, en, noticeEn, noticeJa, box0: r3(box0), box1: r3(box1), box2: r3(box2), box3: r3(box3), cropping });
-  expect.soft(ja).toMatchObject({ name: 'クロップ', reset: '箱をリセット', cropping: 'クロップ中' });
+  expect.soft(ja).toMatchObject({ name: 'クロップ', reset: '矩形', cropping: 'クロップ中' });
   for (const k of ['name', 'reset', 'cropping'] as const) {
     expect.soft((en[k] as string).trim().length, k).toBeGreaterThan(0);
     expect.soft(CJK.test(en[k] as string), k).toBe(false);
@@ -945,8 +957,7 @@ test('FT-420 クロップの文言が ja/en で切り替わり、切り替えで
   const enAttrs = en['attrs'] as (string | null)[];
   for (const [lang, attrs] of [['ja', jaAttrs], ['en', enAttrs]] as const) {
     attrs.forEach((a, i) => expect.soft((a ?? '').trim().length, `${lang} attr ${i}`).toBeGreaterThan(0));
-    expect.soft(attrs[0], `${lang} toggle title = aria-label`).toBe(attrs[1]);
-    expect.soft(attrs[2], `${lang} reset title = aria-label`).toBe(attrs[3]);
+    expect.soft(attrs[2], `${lang} settings title = aria-label`).toBe(attrs[3]);
   }
   jaAttrs.forEach((a, i) => expect.soft(CJK.test(a ?? ''), `ja attr ${i} CJK`).toBe(true));
   enAttrs.forEach((a, i) => expect.soft(a, `en attr ${i} differs`).not.toBe(jaAttrs[i]));
@@ -1006,21 +1017,27 @@ test('FT-421b(参考) 縮退しない視点で axis:z を動かしたときの�
   expect.soft(s).toMatchObject({ red: 0, green: 0, cropping: 1, drawn: 0, failed: 0, notice: 0 });
 });
 
-test('FT-423 3D 表示の上部の「クロップ」のボタンで入切でき、右パネルのスイッチと同じ状態を示す', async () => {
+test('FT-423 3D 表示の上部の帯の「クロップ」の主ボタンで入切でき、設定の副ボタン ▾ は入っている間だけ押せる', async () => {
   const app = await fresh('FT-423');
   await opened(app, 'Alpha 現場');
-  const btn = app.testId('view-crop');
-  const read = async () => ({ enabled: await btn.isEnabled(), pressed: await btn.getAttribute('aria-pressed'), cropping: await app.testId('view-cropping').count(), toggle: await app.testId('crop-toggle').isChecked() });
+  const btn = cropButton(app.page);
+  const read = async () => ({ enabled: await btn.isEnabled(), pressed: await btn.getAttribute('aria-pressed'), cropping: await app.testId('view-cropping').count(), settings: await app.testId('view-crop-settings').isEnabled() });
   const before = await read();
   await btn.click();
   await app.testId('view-cropping').waitFor();
   const on = await read();
+  await app.testId('view-crop-settings').click();
+  await expect(app.testId('crop-popover')).toBeVisible();
+  const popover = await app.testId('crop-popover').count();
   await app.shot('on');
   await btn.click();
   await app.waitSettled();
   const off = await read();
-  log('FT-423', { before, on, off });
-  expect.soft(before).toEqual({ enabled: true, pressed: 'false', cropping: 0, toggle: false });
-  expect.soft(on).toEqual({ enabled: true, pressed: 'true', cropping: 1, toggle: true });
-  expect.soft(off).toEqual({ enabled: true, pressed: 'false', cropping: 0, toggle: false });
+  const popoverOff = await app.testId('crop-popover').count();
+  log('FT-423', { before, on, popover, off, popoverOff });
+  expect.soft(before).toEqual({ enabled: true, pressed: 'false', cropping: 0, settings: false });
+  expect.soft(on).toEqual({ enabled: true, pressed: 'true', cropping: 1, settings: true });
+  expect.soft(popover).toBe(1);
+  expect.soft(off).toEqual({ enabled: true, pressed: 'false', cropping: 0, settings: false });
+  expect.soft(popoverOff).toBe(0);
 });

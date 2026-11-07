@@ -1,14 +1,15 @@
 // 機能試験 FT-2900〜FT-2904(test-functional/crop-view.yml。クロップ中の視点と向きのボタン。詳細設計 §45)。
 // クロップを入れても画面が動かずクロップのオービットになること、箱の外のロケーションマーカーを出さないこと、4 つの向きのボタンの仰角と距離、
 // クロップしていない一人称での向きのボタンとパノラマの表示の間の無効・ja/en の名前を見る。視点は試験の口 dollhouse() の orbit と view で読む。
+// 2026-11-07 からクロップは帯の主ボタン view-crop、オービット・向きは帯の「視点の操作」のパネルの選択肢(support/crop.ts)。
 import { rmSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { FloorMapProbe, PanoViewProbe, ProbeDollhouse } from '../src/shared/test-probe.ts';
 import { MAP_SITE_ID, MAP_SITE_NAME, mapPanoSite, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { AppHandle } from './support/app.ts';
-import { B, D, JA_ENV, center, dragCanvas, hold, waitStill } from './support/ft.ts';
-import { RED } from './support/pixels.ts';
+import { ALPHA_SITE_BOX, MAP_SITE_BOX, chooseViewOp, closeViewMenu, cropButton, openViewMenu, placeSiteCrop, toggleCrop, viewOpState } from './support/crop.ts';
+import { D, JA_ENV, dragCanvas, hold, waitStill } from './support/ft.ts';
 
 interface ProbeCrop {
   readonly box: { readonly center: readonly number[]; readonly size: readonly number[]; readonly yaw: number } | null;
@@ -40,7 +41,6 @@ async function launch(caseId: string, extra: boolean): Promise<AppHandle> {
   rmSync(a.workDir, { recursive: true, force: true });
   app = a;
   await a.launch();
-  await a.openSection('clip');
   await a.loginWithMandate(fake, fake.F1, 'inst1');
   await a.openSite(extra ? MAP_SITE_NAME : 'Alpha 現場');
   await a.waitSettled();
@@ -48,11 +48,13 @@ async function launch(caseId: string, extra: boolean): Promise<AppHandle> {
   return a;
 }
 
-/** 手順 C(クロップを入れ、箱をリセットしてサイトの箱にする。test-functional.md §2.8。2026-11-06 から入れたときの箱は今の位置を中心にした 10 × 10 × 3 m)。 */
-async function stepC(a: AppHandle): Promise<ProbeCrop> {
-  await a.testId('crop-toggle').check();
+/** 手順 C(帯の view-crop で入れ、手順 CB でサイトの箱を置いて開き直す。test-functional.md §2.8。2026-11-07 に矩形のリセットを除いた)。 */
+async function stepC(a: AppHandle, extra: boolean): Promise<ProbeCrop> {
+  await toggleCrop(a.page, true);
   await a.testId('view-cropping').waitFor();
-  await a.testId('crop-reset').click();
+  await placeSiteCrop(a, fake!, fake!.F1, 'inst1', extra ? MAP_SITE_ID : 101, extra ? MAP_SITE_BOX : ALPHA_SITE_BOX, { gizmo: true });
+  await a.openSite(extra ? MAP_SITE_NAME : 'Alpha 現場');
+  await a.testId('view-cropping').waitFor();
   await a.waitSettled();
   await waitStill(a);
   return crop(a);
@@ -75,12 +77,15 @@ async function freePoint(a: AppHandle): Promise<{ x: number; y: number; dist: nu
 test('FT-2900 一人称でクロップを入れても画面は動かず一人称のままで W で動き、オービットのボタンを押すとクロップのオービットになって取っ手の外の左ドラッグで回り、切ってもオービットのまま', async () => {
   const a = await launch('FT-2900', false);
   const before = await doll(a);
-  const red0 = await B(a, RED);
-  const c0 = await stepC(a);
+  // 入れたときの箱(今の位置を中心にした 10 × 10 × 3 m)のまま見る(2026-11-07 に矩形のリセットを除いた。画面が動かないことは口 D の視点で見る)。
+  await toggleCrop(a.page, true);
+  await a.testId('view-cropping').waitFor();
+  await waitStill(a);
+  const c0 = await crop(a);
   const on = await doll(a);
-  const red1 = await B(a, RED);
-  const orbitEnabled = await a.testId('view-orbit').isEnabled();
-  const orbitPressed0 = await a.testId('view-orbit').getAttribute('aria-pressed');
+  const orbit0 = await viewOpState(a.page, 'view-orbit');
+  const orbitEnabled = orbit0.enabled;
+  const orbitPressed0 = String(orbit0.pressed);
   await a.shot('cropped');
   const fp = await freePoint(a);
   await a.page.mouse.click(fp.x, fp.y);
@@ -88,7 +93,7 @@ test('FT-2900 一人称でクロップを入れても画面は動かず一人称
   await hold(a, ['w'], 1_000);
   await waitStill(a);
   const fw1 = await doll(a);
-  await a.testId('view-orbit').click();
+  await chooseViewOp(a.page, 'view-orbit');
   await waitStill(a);
   const orbitOn = await doll(a);
   const fp2 = await freePoint(a);
@@ -101,18 +106,18 @@ test('FT-2900 一人称でクロップを入れても画面は動かず一人称
   await hold(a, ['w'], 1_000);
   await waitStill(a);
   const w1 = await doll(a);
-  await a.testId('crop-toggle').uncheck();
+  await toggleCrop(a.page, false);
   await waitStill(a);
   const off = await doll(a);
-  const orbitPressed1 = await a.testId('view-orbit').getAttribute('aria-pressed');
-  log('FT-2900', { before: before.view, beforeOrbit: before.orbit, on: on.view, onOrbit: on.orbit, red0, red1, orbitEnabled, orbitPressed0, fw0: fw0.view?.position, fw1: fw1.view?.position, orbitOn: orbitOn.orbit, dragged: dragged.orbit, w0: w0.view?.position, w1: w1.view?.position, off: off.orbit, orbitPressed1 });
+  const orbitPressed1 = String((await viewOpState(a.page, 'view-orbit')).pressed);
+  log('FT-2900', { before: before.view, beforeOrbit: before.orbit, on: on.view, onOrbit: on.orbit, c0: c0.box, orbitEnabled, orbitPressed0, fw0: fw0.view?.position, fw1: fw1.view?.position, orbitOn: orbitOn.orbit, dragged: dragged.orbit, w0: w0.view?.position, w1: w1.view?.position, off: off.orbit, orbitPressed1 });
   expect.soft(before.orbit).toBeNull();
   expect.soft(on.orbit).toBeNull();
   expect.soft(on.camera).toBe('firstPerson');
   expect.soft(near(on.view!.position, before.view!.position, 0.01)).toBe(true);
   expect.soft(Math.abs(on.view!.yaw - before.view!.yaw)).toBeLessThanOrEqual(0.01);
   expect.soft(Math.abs(on.view!.pitch - before.view!.pitch)).toBeLessThanOrEqual(0.01);
-  expect.soft(red0 !== null && red1 !== null && Math.abs(center(red0).x - center(red1).x) <= 2 && Math.abs(center(red0).y - center(red1).y) <= 2).toBe(true);
+  expect.soft(c0.box?.size).toEqual([10, 10, 3]);
   expect.soft(orbitEnabled).toBe(true);
   expect.soft(orbitPressed0).toBe('false');
   expect.soft(near(fw1.view!.position, fw0.view!.position, 0.01)).toBe(false);
@@ -130,7 +135,7 @@ test('FT-2901 クロップ中は箱の外のロケーションマーカーを 3D
   const a = await launch('FT-2901', true);
   await expect.poll(async () => (await pano(a)).shown.length, { message: '印が出ない' }).toBeGreaterThanOrEqual(3);
   const shown0 = [...(await pano(a)).shown].sort();
-  const c = await stepC(a);
+  const c = await stepC(a, true);
   const plus = c.handles.find((h) => h.id === 'face:x+')!;
   const minus = c.handles.find((h) => h.id === 'face:x-')!;
   const o = (await a.testId('view-canvas').boundingBox())!;
@@ -145,7 +150,13 @@ test('FT-2901 クロップ中は箱の外のロケーションマーカーを 3D
   await expect.poll(async () => (await pano(a)).shown.includes(3)).toBe(false);
   const shown1 = [...(await pano(a)).shown].sort();
   await a.shot('cropped-markers');
-  await a.testId('crop-reset').click();
+  // 箱を広げる: 縮めた face:x+ を元の位置まで引き戻す(2026-11-07 に矩形のリセットを除いた)。
+  const plus1 = (await crop(a)).handles.find((h) => h.id === 'face:x+')!;
+  await a.page.mouse.move(o.x + plus1.x, o.y + plus1.y);
+  await a.page.mouse.down();
+  for (let i = 1; i <= 10; i++) await a.page.mouse.move(o.x + plus1.x + ((plus.x - plus1.x) * i) / 10, o.y + plus1.y + ((plus.y - plus1.y) * i) / 10);
+  await a.page.mouse.up();
+  await waitStill(a);
   await expect.poll(async () => (await pano(a)).shown.length).toBe(shown0.length);
   const shown2 = [...(await pano(a)).shown].sort();
   log('FT-2901', { shown0, maxX: +maxX.toFixed(3), shown1, shown2 });
@@ -158,13 +169,13 @@ test('FT-2901 クロップ中は箱の外のロケーションマーカーを 3D
 
 test('FT-2902 クロップ中にトップ・ボトム・サイド・バードを押すと、箱の中心を向いて仰角が替わり距離を保つ', async () => {
   const a = await launch('FT-2902', false);
-  const c = await stepC(a);
+  const c = await stepC(a, false);
   const center = c.box!.center;
   const d0 = dist((await doll(a)).view!.position, center);
   let prev = (await a.canvasShot()).image;
   const rows: unknown[] = [];
   for (const [b, pitch] of [['top', -89.9], ['bottom', 89.9], ['side', 0], ['bird', -45]] as const) {
-    await a.testId(`view-orient-${b}`).click();
+    await chooseViewOp(a.page, `view-orient-${b}`);
     await waitStill(a);
     const p = await doll(a);
     const img = (await a.canvasShot()).image;
@@ -183,10 +194,15 @@ test('FT-2902 クロップ中にトップ・ボトム・サイド・バードを
 test('FT-2903 クロップしていない一人称でも向きのボタンが効き、パノラマの表示の間は出ず、名前が ja/en で替わる', async () => {
   const a = await launch('FT-2903', true);
   const ids = ['top', 'bottom', 'side', 'bird'].map((b) => `view-orient-${b}`);
-  const names = async (): Promise<{ enabled: boolean; title: string | null; aria: string | null }[]> =>
-    Promise.all(ids.map(async (id) => ({ enabled: await a.testId(id).isEnabled(), title: await a.testId(id).getAttribute('title'), aria: await a.testId(id).getAttribute('aria-label') })));
+  // 向きのボタンは帯の「視点の操作」のパネルの向きの段(2026-11-07。機能設計 §45.3・§58.15)。パネルを開いて読み、閉じる。
+  const names = async (): Promise<{ enabled: boolean; title: string | null; aria: string | null }[]> => {
+    await openViewMenu(a.page);
+    const out = await Promise.all(ids.map(async (id) => ({ enabled: await a.testId(id).isEnabled(), title: await a.testId(id).getAttribute('title'), aria: await a.testId(id).getAttribute('aria-label') })));
+    await closeViewMenu(a.page);
+    return out;
+  };
   const ja = await names();
-  await a.testId('view-orient-bird').click();
+  await chooseViewOp(a.page, 'view-orient-bird');
   await waitStill(a);
   const bird = await doll(a);
   await a.testId('view-kind-pano').click();
@@ -195,7 +211,7 @@ test('FT-2903 クロップしていない一人称でも向きのボタンが効
   await a.testId('view-kind-cloud').click();
   await expect.poll(async () => (await pano(a)).kind).toBe('cloud');
   await a.toggleLanguage();
-  await expect(a.testId('view-orient-top')).toHaveAttribute('title', 'Top view');
+  await expect(a.page.locator('html')).toHaveAttribute('lang', 'en');
   const en = await names();
   log('FT-2903', { ja, bird: { orbit: bird.orbit, pitch: bird.view?.pitch }, inPano, en });
   expect.soft(ja.every((n) => n.enabled && n.title === n.aria)).toBe(true);
@@ -208,7 +224,8 @@ test('FT-2903 クロップしていない一人称でも向きのボタンが効
 });
 
 // FT-2904(2026-11-06 ユーザー指示「クロップ中にマーカーで移動してもクロップが外れないように」)。地図の印・3D 表示の印・取っ手に重なる地図の印・パノラマの表示の地図の印で移り、
-// そのたびに口 C の箱が手順の前と同じで、状態行の「クロップ中」と crop-toggle が残ることを見る。印の位置は口 F(drawn.panos・drawn.crop)と口 V(markers)で読む。
+// そのたびに口 C の箱が手順の前と同じで、状態行の「クロップ中」と帯の view-crop の入りが残ることを見る。印の位置は口 F(drawn.panos・drawn.crop)と口 V(markers)で読む。
+// パノラマの表示へ入るとクロップは切れる(2026-11-07 ユーザー指示「パノラマ表示にしたらクロップは OFF にする」。機能設計 §45.2)ので、4 はクロップが切れて戻らないことを見る。
 type MapProbe = { floorMap(): FloorMapProbe | null };
 const mapDrawn = async (a: AppHandle): Promise<NonNullable<FloorMapProbe['drawn']>> => (await a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: MapProbe }).__siteVantageTestRenderer.floorMap()?.drawn ?? null))!;
 const sameBox = (p: ProbeCrop['box'], q: ProbeCrop['box']): boolean => p !== null && q !== null && near(p.center, q.center, 1e-6) && near(p.size, q.size, 1e-6) && Math.abs(p.yaw - q.yaw) <= 1e-9;
@@ -220,14 +237,14 @@ test('FT-2904 クロップ中に 2D マップと 3D 表示のロケーション�
   await expect.poll(async () => (await pano(a)).kind).toBe('pano');
   await a.testId('view-kind-cloud').click();
   await expect.poll(async () => (await pano(a)).kind).toBe('cloud');
-  await a.testId('crop-toggle').check();
+  await toggleCrop(a.page, true);
   await a.testId('view-cropping').waitFor();
   await waitStill(a);
   const box0 = (await crop(a)).box;
   const kept = async (step: string): Promise<void> => {
     expect.soft(sameBox((await crop(a)).box, box0), `${step}: 箱が同じ`).toBe(true);
     await expect.soft(a.testId('view-cropping'), `${step}: クロップ中`).toHaveCount(1);
-    await expect.soft(a.testId('crop-toggle'), `${step}: スイッチ`).toBeChecked();
+    await expect.soft(cropButton(a.page), `${step}: 主ボタン`).toHaveAttribute('aria-pressed', 'true');
   };
   const arrive = async (n: number): Promise<number[]> => {
     const want = mapPanoSite(n);
@@ -248,7 +265,7 @@ test('FT-2904 クロップ中に 2D マップと 3D 表示のロケーション�
   await a.shot('map-marker-cloud');
 
   // 2. 3D 表示の印 2 を押す(サイドビューで箱の中心の下の印 2 を画面に入れる。トップ・バードは視点が 2F の高さへ上がり 1F の印を選ばない)。
-  await a.testId('view-orient-side').click();
+  await chooseViewOp(a.page, 'view-orient-side');
   await waitStill(a);
   await expect.poll(async () => (await pano(a)).markers.some((m) => m.imageId === 2), { message: '3D 表示に印 2 が出ない' }).toBe(true);
   const view = (await a.testId('view-canvas').boundingBox())!;
@@ -273,17 +290,19 @@ test('FT-2904 クロップ中に 2D マップと 3D 表示のロケーション�
   const at1 = await arrive(1);
   await kept('取っ手に重なる地図の印 1');
 
-  // 4. パノラマの表示で地図の印 3 を押し、点群の表示へ戻る。
+  // 4. パノラマの表示へ入るとクロップが切れる(2026-11-07)。地図の印 3 で移り、点群の表示へ戻ってもクロップは切れたまま。
   await a.testId('view-kind-pano').click();
   await expect.poll(async () => (await pano(a)).kind).toBe('pano');
+  await expect.soft(a.testId('view-cropping'), 'パノラマの表示: クロップが切れる').toHaveCount(0);
   await mapClick(3);
   await expect.poll(async () => (await pano(a)).currentId, { message: 'パノラマ 3 へ移らない' }).toBe(3);
-  await kept('パノラマの表示の地図の印 3');
   await a.shot('map-marker-pano');
   await a.testId('view-kind-cloud').click();
   await expect.poll(async () => (await pano(a)).kind).toBe('cloud');
   await waitStill(a);
-  await kept('点群の表示へ戻った後');
+  await expect.soft(a.testId('view-cropping'), '点群の表示へ戻った後: クロップは切れたまま').toHaveCount(0);
+  await expect.soft(cropButton(a.page), '点群の表示へ戻った後: 主ボタン').toHaveAttribute('aria-pressed', 'false');
+  expect.soft((await crop(a)).box, '点群の表示へ戻った後: 箱が無い').toBeNull();
   await a.shot('back-to-cloud');
   log('FT-2904', { box0, at3, at2, at1, overlap });
 });

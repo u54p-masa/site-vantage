@@ -1,9 +1,10 @@
 // 点群のクロップ表示の見本(機能設計 §9、詳細設計 §10)。偽 IVION の Alpha 現場(赤の D1 が x 0〜16、緑の D2 が x 40〜56)で
-// クロップを入れ、+x の面の丸をドラッグして箱を赤の側だけへ縮め、緑の点が消えて読み込みも減ること、再起動の後に箱が戻ることを見る。
+// クロップを帯の主ボタン(view-crop)で入れ、手順 CB でサイトの箱を置いて開き直し、+x の面の丸をドラッグして箱を赤の側だけへ縮め、緑の点が消えて読み込みも減ること、再起動の後に箱が戻ることを見る。
 // ケース全部の実装と結果の記録は試験実行者の担当。箱と取っ手の位置はレンダラの試験の口(shared/test-probe.ts の crop)で読む。
 import { expect, test } from '@playwright/test';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
+import { ALPHA_SITE_BOX, cropButton, placeSiteCrop, toggleCrop } from './support/crop.ts';
 import { GREEN, RED, colorPixels } from './support/pixels.ts';
 
 interface ProbeCrop {
@@ -43,25 +44,27 @@ const greenNodeReads = (since: number): number => fake.records.slice(since).filt
 test('クロップ(見本) 取っ手で箱を縮めると箱の外の点が消えて読み込みも減り、再起動の後に箱が戻る', async () => {
   app = await launchApp({ caseId: 'crop-sample' });
   await app.loginWithMandate(fake, fake.F1, 'inst1');
-  // クロップのスイッチは断面の区画に在る(機能設計 §21.11)。区画は設定に残るので、再起動の後も同じ区画が出る。
-  await app.openSection('clip');
-  await expect(app.testId('crop-toggle')).toBeDisabled();
+  // クロップの主ボタンはサイトを開くまで出ないか押せない(機能設計 §9.3)。
+  const button = cropButton(app.page);
+  if ((await button.count()) > 0) await expect(button).toBeDisabled();
   await app.openSite('Alpha 現場');
   await app.waitSettled();
   const before = await app.drawnPoints();
   expect(before).toBe(18_000);
   expect(greenNodeReads(0)).toBeGreaterThan(0);
 
-  // 入れる。
-  await expect(app.testId('crop-toggle')).toBeEnabled();
-  await app.testId('crop-toggle').check();
+  // 入れる。入れたときの箱は今の位置を中心にした 10 × 10 × 3 m(2026-11-06)。
+  await toggleCrop(app.page, true);
   await expect(app.testId('view-cropping')).toBeVisible();
-  await expect(app.testId('crop-reset')).toBeEnabled();
-  // 入れたときの箱は今の位置を中心にした 10 × 10 × 3 m(2026-11-06)。サイトの箱にしてから縮める。
-  await app.testId('crop-reset').click();
   let crop = (await probeCrop(app))!;
-  expect(crop.box).not.toBeNull();
-  expect(crop.box!.center[0]! + crop.box!.size[0]! / 2).toBeGreaterThan(55);
+  expect(crop.box!.size.map((v) => +v.toFixed(3))).toEqual([10, 10, 3]);
+  // 手順 CB: 矩形のリセットは 2026-11-07 に除いたので、settings.json にサイトの箱を置いて開き直す(開き直すと保存した箱で入る)。面の丸を出すためギズモも入れておく。
+  await placeSiteCrop(app, fake, fake.F1, 'inst1', 101, ALPHA_SITE_BOX, { gizmo: true });
+  await app.openSite('Alpha 現場');
+  await expect(cropButton(app.page)).toHaveAttribute('aria-pressed', 'true');
+  await app.waitSettled();
+  crop = (await probeCrop(app))!;
+  expect(crop.box).toEqual(ALPHA_SITE_BOX);
 
   // +x の面の丸を −x の面の丸の方へ、3 割の所まで引く(箱の x の上端が緑の手前に来る)。
   const plus = crop.handles.find((h) => h.id === 'face:x+')!;
@@ -95,7 +98,7 @@ test('クロップ(見本) 取っ手で箱を縮めると箱の外の点が消�
     await app.testId('site-list').waitFor();
   }
   await app.openSite('Alpha 現場');
-  await expect(app.testId('crop-toggle')).toBeChecked();
+  await expect(cropButton(app.page)).toHaveAttribute('aria-pressed', 'true');
   await expect(app.testId('view-cropping')).toBeVisible();
   await app.waitSettled();
   expect((await probeCrop(app))!.box).toEqual(saved);
@@ -104,7 +107,7 @@ test('クロップ(見本) 取っ手で箱を縮めると箱の外の点が消�
   expect(fake.records.slice(since).filter((r) => r.dataset === 'D1' && r.file === 'octree.bin').length).toBeGreaterThan(0);
 
   // 切ると箱を消し、緑を読み直して描く。
-  await app.testId('crop-toggle').uncheck();
+  await toggleCrop(app.page, false);
   await expect(app.testId('view-cropping')).toHaveCount(0);
   await app.waitSettled();
   expect(await app.drawnPoints()).toBe(18_000);

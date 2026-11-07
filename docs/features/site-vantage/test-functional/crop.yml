@@ -9,19 +9,20 @@ cases:
     origin: agent
     status: active
     priority: high
-    design_ref: "functional-design.md §9.3, §9.4, §9.7"
+    design_ref: "functional-design.md §9.3, §9.4, §9.7, §9.14.1"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
     steps:
-      - "crop-toggle・crop-reset の有効と、view-cropping の有無を読む。"
-      - "crop-toggle を入れる。view-cropping の文字と view-drawn との左右の順、crop-reset、口 C、crops を読む。"
-      - "crop-toggle を切る。同じものを読む。"
+      - "view-crop の有効と aria-pressed、view-crop-settings の有効、view-cropping の有無を読む。"
+      - "view-crop を押して入れる。view-cropping の文字と view-drawn との左右の順、view-crop-settings の有効、口 C、crops を読む。"
+      - "view-crop をもう一度押して切る。同じものと view-crop の aria-pressed を読む。"
     expected:
-      - "入れる前は crop-toggle が有効で切、crop-reset が無効、view-cropping が無い。"
+      - "入れる前は view-crop が有効で aria-pressed が false、view-crop-settings が無効、view-cropping が無い。"
       - "入れると box の辺が (10, 10, 3)・yaw 0(2026-11-06 から。中心は FT-424。視点が箱の中にあり近い面の手前の取っ手が出ないので、取っ手の数は見ない)。"
-      - "view-cropping が view-drawn の右に「クロップ中」で出て、crop-reset が有効。"
+      - "view-cropping が view-drawn の右に「クロップ中」で出て、view-crop-settings が有効。"
       - "crops に F1・サイト 101 の行が 1 つで、箱が口 C の box と同じ。"
-      - "切ると view-cropping が無く box が null、crop-reset が無効、crops からその行が消える。N(緑)> 0 のまま。"
+      - "切ると view-crop の aria-pressed が false、view-cropping が無く box が null、view-crop-settings が無効、crops からその行が消える。N(緑)> 0 のまま。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
   - id: FT-401
     title: 入れたときの箱は見ている範囲を囲み、サイトが見えない視点ではサイトの箱になる
@@ -44,17 +45,18 @@ cases:
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design.md §9.3"
+    design_ref: "functional-design.md §9.3, §9.14.1"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D1 と D2 の affine_ref_sys を手順 S で hold にする。"
     steps:
-      - "サイトを開く前に crop-toggle・crop-reset の disabled を読む。crop-toggle を押す。view-cropping を読む。"
-      - "Alpha 現場を押す。site-info の範囲、crop-toggle を読む。crop-toggle を押す。view-cropping を読む。"
-      - "D1 の hold を解く。範囲が出るまで待ち、crop-toggle・crop-reset を読む。settings.json の crops を読む。"
+      - "サイトを開く前に、帯の view-crop と view-crop-settings が無いか押せないかを読む。view-crop があれば押す。view-crop の aria-pressed と view-cropping を読む。"
+      - "Alpha 現場を押す。site-info の範囲、view-crop・view-crop-settings を読む。view-crop を押す。view-crop の aria-pressed と view-cropping を読む。"
+      - "D1 の hold を解く。範囲が出るまで待ち、view-crop・view-crop-settings を読む。settings.json の crops を読む。"
     expected:
-      - "サイトを開く前と範囲が出る前は crop-toggle が無効で、押しても切のまま、view-cropping が出ない。crop-reset も無効。"
-      - "範囲が出ると crop-toggle が有効になり、crop-reset は無効のまま。"
+      - "サイトを開く前と範囲が出る前は view-crop が無いか無効で、押しても aria-pressed が true にならず、view-cropping が出ない。view-crop-settings も無いか無効。"
+      - "範囲が出ると view-crop が有効になり、view-crop-settings は無効のまま(クロップが入っていないため)。"
       - "crops に行が無い。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
   - id: FT-403
     title: 面の丸のドラッグでその面だけが動き、箱の外の点はドラッグ中から描かず、離した時に保存する
@@ -186,13 +188,14 @@ cases:
     steps:
       - "全体のスクリーンショットを採り、ui/crop.png の凡例 1〜8 と見比べる。"
       - "face:x+・face:y+・face:z+ の中心 5 × 5 px と、corner の 1 つ h の中心 3 × 3 px の平均色を読む。view-canvas の cursor を読む。"
-      - "カーソルを h に載せ、h の平均色と cursor を読む(凡例 9 と見比べる)。取っ手の無い所へ外して読む。"
+      - "カーソルを h に載せ、h の平均色と cursor を読む(凡例 9 と見比べる)。取っ手の無い所へ外し、1.5 秒待って読む(頂点のホバーの取っ手は外れてから 1 秒は出し続ける。機能設計 §9.13.2)。"
       - "theme を押して、2〜3 番目の手順を繰り返す。"
     expected:
       - "凡例 1〜9 の要素があり、上下左右の順が図と同じ。"
       - "face:x+ は R、face:y+ は G、face:z+ は B が他の 2 チャネルより 80 以上大きい。h は 3 チャネルとも 200 以上。"
       - "載せると h の平均色が黄 (242, 201, 76)(機能設計 §9.5)から各成分 ±16 で、cursor が grab。外すと戻る。"
       - "ライトとダークで各取っ手の平均色が ±16 で同じ。"
+    note: "2026-11-08: 頂点のホバーの取っ手が外れてから 1 秒は残る(2026-11-07)ので、外した後の読みを 1.5 秒待つ手順へ改めた。"
     cleanup: "§2.6"
 
   - id: FT-411
@@ -206,12 +209,12 @@ cases:
       - "要求の記録の数を R0 とする。"
       - "箱の中の赤へホイールで前へ 5 段、取っ手の外で左ドラッグで右へ 200px、view-fit を押す。各回で落ち着くのを待つ。"
       - "R0 以後の D2 の octree.bin の要求の数、view-drawn、N(緑)を読む。"
-      - "crop-reset を押して落ち着くのを待ち、view-fit を押して落ち着くのを待つ(リセットは視点を動かさないので、縮めた箱に収めた一人称の視点では緑が画面の外のまま。機能設計 §45.2)。view-drawn、N(緑)を読む。"
+      - "view-crop を押してクロップを切り、落ち着くのを待つ。view-fit を押して落ち着くのを待つ(切っても視点は動かないので、縮めた箱に収めた視点では緑が画面の外のまま)。view-drawn、N(緑)を読む。"
     expected:
       - "R0 以後、D2 の octree.bin の要求が 0。表示点数は 9,000 のままで、N(緑)が 0。"
-      - "リセットして全体を表示した後、表示点数 18,000、N(緑)> 0。"
+      - "切って全体を表示した後、表示点数 18,000、N(緑)> 0。"
     cleanup: "§2.6"
-    note: "外れたノードは保持の規則で残りうる(§9.6)ので、広げたときの読み足しの要求は FT-413 で見る。"
+    note: "外れたノードは保持の規則で残りうる(§9.6)ので、広げたときの読み足しの要求は FT-413 で見る。2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
   - id: FT-412
     title: 深い八分木でも箱の外のノードを読まず、近づくと箱の中だけ読み足す
@@ -219,7 +222,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §9.6"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Deep 棟で手順 C の後に view-fit を押して落ち着くのを待つ(入れたときの箱が今の位置を中心にするため、クロップのオービットの注視点をサイトの箱の中心へ置き直す。2026-11-06)。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Deep 棟で手順 C(手順 CB で置く箱は Deep 棟のサイトの箱 中心 (8, 8, 8)・辺 (16, 16, 16)・yaw 0)の後に view-fit を押して落ち着くのを待つ(入れたときの箱が今の位置を中心にするため、クロップのオービットの注視点をサイトの箱の中心へ置き直す。2026-11-06)。"
     steps:
       - "face:x+ を 3 割の所まで D。x の上端が 8 以上なら 2 割の所まで D し直す。落ち着くのを待ち、要求の記録の数を R0 とする。"
       - "canvas の中央の点群へホイールで前へ進める(段 3 以上のノードが読まれるまで、最大 20 段)。落ち着くのを待つ。"
@@ -229,6 +232,7 @@ cases:
       - "R0 以後、x の最小が 8 以上のノード(根の子の x の側とその子孫)の要求が 0。"
       - "R0 以後に段 3 以上のノードの要求が 1 以上あり、どれも x の最小が 8 より小さい。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
   - id: FT-413
     title: 再起動の後に同じサイトを開くと保存した箱で始まり、サイトの箱を待たずに箱の外を読まない
@@ -239,14 +243,15 @@ cases:
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。face:x+ を 3 割の所まで D。口 C の box を B1 とする。ここまでの D1 の octree.bin の GET の数を G1 とする(読んだノードはディスクのキャッシュに書かれる)。アプリを閉じる。"
     steps:
       - "D1 の affine_ref_sys を hold にする。要求の記録の数を R0 とする。手順 L。F1 を選び(ログインを求められたら手順 G を続ける)、Alpha 現場を押す。"
-      - "D1 が hold の間に crop-toggle、view-cropping、site-info の範囲、口 C を読む。"
+      - "D1 が hold の間に view-crop の aria-pressed、view-cropping、site-info の範囲、口 C を読む。"
       - "hold を解く。落ち着くのを待つ。view-drawn、N(緑)、R0 以後の D2 の octree.bin の GET の数、口 C(キャッシュ。§2.7)の cloud.hits を読む。"
-      - "crop-reset を押して落ち着くのを待つ。同じものを読む。"
+      - "view-crop を押してクロップを切り、落ち着くのを待つ。同じものを読む。"
     expected:
-      - "hold の間から crop-toggle が入り、view-cropping が出て、box が B1 と同じ。"
+      - "hold の間から view-crop の aria-pressed が true で、view-cropping が出て、box が B1 と同じ。"
       - "解いた後、D2 の octree.bin の GET が 0、cloud.hits が G1 以下(当たりはデータセットを分けないので、D1 の分を超えなければ D2 の当たりは 0)、表示点数 9,000、N(緑)が 0。"
-      - "リセットで D2 の読みが 1 以上になり(D2 の octree.bin の GET の増分と cloud.hits の増分の和。1 回目に読んだノードはキャッシュから返るので GET は 0 のままでよい)、表示点数 18,000、N(緑)> 0。"
+      - "切ると D2 の読みが 1 以上になり(D2 の octree.bin の GET の増分と cloud.hits の増分の和。1 回目に読んだノードはキャッシュから返るので GET は 0 のままでよい)、表示点数 18,000、N(緑)> 0。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
   - id: FT-414
     title: サイトを切り替えると切替先の保存した箱に替わり、箱の無いサイトではクロップが切れる
@@ -256,32 +261,33 @@ cases:
     design_ref: "functional-design.md §9.7"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。face:x+ を 3 割の所まで D。口 C の box を B1 とする。"
     steps:
-      - "Beta 倉庫を開く。crop-toggle、view-cropping、口 C、view-drawn を読む。"
-      - "crop-toggle を入れ、box を B2 とする。要求の記録の数を R0 とし、Alpha 現場を開く。crop-toggle、口 C、view-drawn、R0 以後の D2 の octree.bin の要求の数を読む。"
-      - "crop-toggle を切る。Beta 倉庫を開いて口 C を、Alpha 現場を開いて crop-toggle を読む。crops を読む。"
+      - "Beta 倉庫を開く。view-crop の aria-pressed、view-cropping、口 C、view-drawn を読む。"
+      - "view-crop を押して入れ(入れたときの箱のまま。サイトの箱にしない)、落ち着くのを待って box を B2 とする。要求の記録の数を R0 とし、Alpha 現場を開く。view-crop の aria-pressed、口 C、view-drawn、R0 以後の D2 の octree.bin の要求の数を読む。"
+      - "view-crop を押して切る。Beta 倉庫を開いて口 C を、Alpha 現場を開いて view-crop の aria-pressed を読む。crops を読む。"
     expected:
-      - "Beta では crop-toggle が切、view-cropping が無く、box が null、表示点数 9,000。"
-      - "Alpha へ戻ると crop-toggle が入り box が B1、表示点数 9,000、D2 の要求が 0。"
+      - "Beta では view-crop の aria-pressed が false、view-cropping が無く、box が null、表示点数 9,000。"
+      - "Alpha へ戻ると view-crop の aria-pressed が true で box が B1、表示点数 9,000、D2 の要求が 0。"
       - "Beta へ戻ると box が B2。Alpha は切った後に開き直しても切のまま。"
       - "最後の crops に Beta(102)の行だけがある。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
   - id: FT-415
-    title: リセットでその時点のサイトの箱に戻り、サイトの箱が後から広がってもクロップの箱は変わらない
+    title: サイトの箱が後から広がってもクロップの箱は変わらず、再起動の後も同じ箱で始まる
     origin: agent
     status: active
     priority: normal
     design_ref: "functional-design.md §9.3, §9.4, §9.7"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の affine_ref_sys を hold にする。Alpha 現場を押し、N(赤)> 0 まで待つ。"
     steps:
-      - "crop-toggle を入れ、口 C の box を B1 とする。hold を解き、範囲が 56.0 × 16.0 × 16.0 になるまで待つ。口 C を読む。"
-      - "FT-407 の手順で arc を回し、face:y+ を 5 割の所まで D。crop-reset を押す。口 C と crops を読む。"
+      - "view-crop を押して入れ、口 C の box を B1 とし、site-info の範囲を読む。hold を解き、範囲が 56.0 × 16.0 × 16.0 になるまで待つ。口 C と crops を読む。"
       - "アプリを閉じて手順 L。F1 を選び(ログインを求められたら手順 G を続ける)、Alpha 現場を開いて口 C を読む。"
     expected:
-      - "B1 の x の上端が 16 以下。範囲が広がった後も box が B1 と同じ。"
-      - "リセットで box が中心 (28, 8, 8)・辺 (56, 16, 16)・yaw 0 になり、crops の箱も同じ。"
-      - "再起動の後もその箱で始まる。"
+      - "B1 の辺が (10, 10, 3)(入れたときの箱。機能設計 §9.4)。入れた時の範囲は 56.0 × 16.0 × 16.0 でない(D2 の分がまだ無い)。"
+      - "範囲が広がった後も box が B1 と同じで、crops の箱も B1 と同じ。"
+      - "再起動の後も box が B1 と同じで始まる。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)で矩形の「リセット」(その時点のサイトの箱にする)を除いたので、題と手順・期待からリセットを外し、入れたときの箱が広がりにも再起動にも変わらないことを見る形へ改めた。"
 
   - id: FT-416
     title: インスタンスの切り替えとログアウトでクロップを閉じても箱は残り、インスタンスの削除で消える
@@ -308,14 +314,15 @@ cases:
     design_ref: "functional-design.md §9.8, §2.10"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
     steps:
-      - "手順 W で書けなくする。face:x+ を 3 割の所まで D。落ち着くのを待つ。notice-bar、view-cropping、view-drawn、口 C を読む。"
+      - "手順 W で書けなくする。face:x+ を 3 割の所まで D。落ち着くのを待つ。notice-bar、view-cropping、view-drawn、口 C を読む。取っ手の外で左ドラッグで右へ 60px 見回して画の変化を見て、帯の view-fit の中央の点にある要素(data-testid を持つ最も近い祖先)を読む。"
       - "notice-bar の閉じる操作を押す。notice-bar を読む。帯が消えて 3D 表示が広がった後の描き直しを待ち(取っ手の位置が変わる)、face:z+ を 9 割の所まで D。notice-bar を読む。"
       - "手順 W のフォルダを消す。axis:x を 40px D。settings.json の crops と口 C を読む。"
     expected:
-      - "notice-bar が 1 件出て、閉じる操作があり、モーダルでない(3D と右パネルを操作できる)。view-cropping が出たまま、表示点数 9,000、box は縮んだ箱。"
+      - "notice-bar が 1 件出て、閉じる操作があり、モーダルでない(3D を見回せて画が変わり(D ≥ 2)、view-fit の中央の点の要素が view-fit で帯のボタンに当たる)。view-cropping が出たまま、表示点数 9,000、box は縮んだ箱。"
       - "閉じると消える。書けない間の次のドラッグで再び出る。"
       - "書けるようになった後の書き込みで、crops の箱が口 C の box と同じ。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
   - id: FT-418
     title: 範囲の外の箱と一覧に無いインスタンスの箱は知らせずに捨て、そのサイトはクロップなしで開く
@@ -325,14 +332,15 @@ cases:
     design_ref: "functional-design.md §9.8, §3.3"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。閉じる。settings.json の crops を、(F1, 101, x の辺 0.01)、(F1, 102, 中心 (8, 8, 8)・辺 (8, 8, 8)・yaw 0)、(未登録の ID, 103, 102 と同じ箱)の 3 行にする。"
     steps:
-      - "手順 L。notice-bar を読む。F1 を選び(ログインを求められたら手順 G を続ける)、Alpha 現場を開いて落ち着くのを待つ。crop-toggle、view-cropping、view-drawn を読む。"
-      - "Beta 倉庫を開く。crop-toggle と口 C を読む。"
+      - "手順 L。notice-bar を読む。F1 を選び(ログインを求められたら手順 G を続ける)、Alpha 現場を開いて落ち着くのを待つ。view-crop の aria-pressed、view-cropping、view-drawn を読む。"
+      - "Beta 倉庫を開く。view-crop の aria-pressed と口 C を読む。"
       - "theme を押す(設定を書かせる)。settings.json の crops を読む。"
     expected:
-      - "notice-bar が無い。Alpha は crop-toggle が切、view-cropping が無く、表示点数 18,000。"
-      - "Beta は crop-toggle が入り、box が書いた箱と同じ。"
+      - "notice-bar が無い。Alpha は view-crop の aria-pressed が false、view-cropping が無く、表示点数 18,000。"
+      - "Beta は view-crop の aria-pressed が true で、box が書いた箱と同じ。"
       - "書いた後の crops に Beta の行だけが残る。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
   - id: FT-419
     title: クロップ中の全体を表示はクロップの箱を画面にちょうど収め、GPU のコンテキストを失って戻っても同じ箱で切る
@@ -356,18 +364,19 @@ cases:
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design.md §9.3, §9.8, §2.11"
+    design_ref: "functional-design.md §9.3, §9.8, §9.14.1, §9.14.2, §2.11"
     precondition: "接続先: 偽。LANGUAGE=ja で手順 L の後、F1 に手順 G。Alpha 現場で手順 C。"
     steps:
-      - "右パネルのクロップの行の名前、crop-reset、view-cropping の文字と、crop-toggle・crop-reset の title・aria-label を読む。"
-      - "language を押して英語にする。同じものと、crop-toggle・crop-reset の title・aria-label を読む。口 C を読む。"
+      - "view-crop-settings を押して crop-popover を開く。view-crop の aria-label、矩形のタイル crop-mode-box の文字、view-cropping の文字と、view-crop・view-crop-settings の title・aria-label を読む。ポップオーバーを閉じる。"
+      - "language を押して英語にする。同じ手順で同じものを読む。口 C を読む。"
       - "FT-417 の 1 番目の手順で notice-bar を出して読む。language を押して日本語に戻し、notice-bar を読む。"
     expected:
-      - "日本語で「クロップ」「箱をリセット」「クロップ中」。"
-      - "日本語・英語とも crop-toggle と crop-reset の title・aria-label が空でなく、各要素で title と aria-label が同じ。日本語の 4 つは CJK の文字を含み、英語の 4 つは日本語の値と異なる。"
+      - "日本語で view-crop の aria-label が「クロップ」、矩形のタイルが「矩形」、view-cropping が「クロップ中」。"
+      - "日本語・英語とも view-crop と view-crop-settings の title・aria-label が空でなく、view-crop-settings は title と aria-label が同じ。日本語の 4 つは CJK の文字を含み、英語の 4 つは日本語の値と異なる。"
       - "英語では 3 つとも空でなく、読んだ文字と属性に CJK の文字が無い。知らせも同じ。"
       - "日本語へ戻すと出ている知らせが日本語の文へ替わる。切り替えの前後で box が同じで view-cropping が出たまま。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
   - id: FT-421
     title: 箱の中に点が無いときは何も描かず、「クロップ中」と表示点数で分かる
@@ -394,45 +403,47 @@ cases:
     steps:
       - "POI の印が 2 つとも描かれるのを確かめる。face:x+ を 3 割の所まで D。落ち着くのを待つ。"
       - "(48, 8, 8) と (8, 8, 8) の画面の位置へカーソルを載せ、押す。POI の印、ホバー、選択を読む。"
-      - "crop-toggle を切り、POI の印を読む。"
+      - "view-crop を押してクロップを切り、POI の印を読む。"
     expected:
       - "クロップ中、(48, 8, 8) の印が描かれず、載せても押しても反応しない。(8, 8, 8) は描かれ、反応する。"
       - "クロップは POI の写しを減らさない(左パネルの POI の一覧は除いた。機能設計 §8.4.5)。"
       - "切ると 2 つとも描かれる。"
     cleanup: "§2.6"
-    note: "このブランチ(site-vantage-crop)には POI の表示(§8)がまだ無い。POI の表示と取り込んだ後に実施し、それまでは blocked。偽 IVION の POI の口と POI の testid は POI の機能試験仕様に合わせる。"
+    note: "このブランチ(site-vantage-crop)には POI の表示(§8)がまだ無い。POI の表示と取り込んだ後に実施し、それまでは blocked。偽 IVION の POI の口と POI の testid は POI の機能試験仕様に合わせる。2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
   - id: FT-423
-    title: 3D 表示の上部の「クロップ」のボタンでクロップを入切でき、右パネルのスイッチと同じ状態を示す
+    title: 3D 表示の上部の帯の「クロップ」の主ボタンで入切でき、設定の副ボタン ▾ は入っている間だけ押せる
     origin: user
     status: active
     priority: high
-    design_ref: "functional-design.md §9.3"
+    design_ref: "functional-design.md §9.3, §9.14.1, §9.14.2"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
     steps:
-      - "view-crop の有効と aria-pressed を読む。"
-      - "view-crop を押す。view-cropping の有無、view-crop の aria-pressed、crop-toggle の入切を読む。"
-      - "view-crop をもう一度押す。同じものを読む。"
+      - "view-crop の有効と aria-pressed、view-cropping の有無、view-crop-settings の有効を読む。"
+      - "view-crop を押す。同じものを読む。view-crop-settings を押し、crop-popover の有無を読む。"
+      - "view-crop をもう一度押す。同じものと crop-popover の有無を読む。"
     expected:
-      - "押す前は view-crop が有効で aria-pressed が false。"
-      - "押すと view-cropping が「クロップ中」で出て、view-crop の aria-pressed が true、crop-toggle が入。"
-      - "もう一度押すと view-cropping が無く、view-crop の aria-pressed が false、crop-toggle が切。"
+      - "押す前は view-crop が有効で aria-pressed が false、view-cropping が無く、view-crop-settings が無効。"
+      - "押すと view-cropping が「クロップ中」で出て、view-crop の aria-pressed が true、view-crop-settings が有効。view-crop-settings を押すと crop-popover が 1 つ出る。"
+      - "もう一度押すと view-cropping が無く、view-crop の aria-pressed が false、view-crop-settings が無効で、crop-popover が閉じている。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)で右パネルのスイッチ crop-toggle が無くなったので、題と期待を「主ボタンで入切でき、副ボタン ▾ は入っている間だけ押せる」へ改めた。"
 
   - id: FT-424
     title: 入れたときの箱は今の位置(一人称はカメラの位置、オービットは注視点)を中心に 10 × 10 × 3 m・角 0 で、入れても画面は動かない
     origin: user
     status: active
     priority: high
-    design_ref: "functional-design.md §9.4, §45.2"
+    design_ref: "functional-design.md §9.4, §45.2, §58.15"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
     steps:
-      - "口 D の view(カメラの位置)を P として控え、crop-toggle を入れる。口 C の box と口 D の view を読む。crop-toggle を切る。"
-      - "view-orbit を押してオービットにし、落ち着くのを待つ。口 D の orbit.target を T として控え、crop-toggle を入れる。口 C の box と口 D の view を読む。crop-toggle を切る。"
+      - "口 D の view(カメラの位置)を P として控え、view-crop を押して入れる。口 C の box と口 D の view を読む。view-crop を押して切る。"
+      - "帯の「視点の操作」のボタンでパネルを開いて view-orbit を押し、パネルを閉じてオービットにし、落ち着くのを待つ。口 D の orbit.target を T として控え、view-crop を押して入れる。口 C の box と口 D の view を読む。view-crop を押して切る。"
     expected:
       - "一人称で入れた box の中心が P と ±0.01 m で一致し、辺が (10, 10, 3)・yaw 0。入れた後の view の位置が P と ±0.01 m で一致する(画面が動かない)。"
       - "オービットで入れた box の中心が T と ±0.01 m で一致し、辺が (10, 10, 3)・yaw 0。入れた後の view の位置が入れる前と ±0.01 m で一致する。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
   - id: FT-425
     title: 2D フロアマップにクロップの箱と 9 個の取っ手が描かれ、隅のドラッグで向かいの隅を保ったまま 2 辺が変わり 3D の箱と保存した箱も変わる
@@ -442,17 +453,18 @@ cases:
     design_ref: "functional-design.md §9.11, §9.7"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。地図棟(§2.12)を開いて落ち着くのを待つ。"
     steps:
-      - "口 F の drawn.crop(以下 口 M)を読む。crop-toggle を入れて口 M を読み、crop-reset を押して箱を地図に収まるサイトの箱にし、口 M と口 C の box を読む(B0)。"
+      - "口 F の drawn.crop(以下 口 M)を読む。view-crop を押して入れて口 M を読む。手順 CB で地図棟のサイトの箱(中心 (56, 64, 1.5)・辺 (12, 8, 3)・yaw 0)を置いて開き直し、地図棟を開いて view-cropping が出て落ち着くのを待ち、口 M と口 C の box を読む(B0)。"
       - "口 M の corner:++ の位置を押し、x へ −40 px・y へ +30 px(画面)まで 10 回に分けて動かす(離さない)。口 C の box と crops を読む。"
-      - "離す。口 C の box・口 M・crops を読む。地図の箱の外の点を押して 50 px 動かして離し、口 C の box と floorMap().drawn.view を読む。"
-      - "crop-toggle を切り、口 M を読む。"
+      - "離す。口 C の box・口 M・crops を読む。地図の箱の外の点(地図の左端の高さの中ほど。左上の隅は地図の帯のメニューのボタンに重なる)を押して 50 px 動かして離し、口 C の box と floorMap().drawn.view を読む。"
+      - "view-crop を押して切り、口 M を読む。"
     expected:
-      - "入れる前の口 M が null。入れると口 M の handles が corner 4・edge 4・rotate 1 の 9 個になる。リセットの後(yaw 0)は rotate が edge:y+ の 30 px(±1)上にある。"
+      - "入れる前の口 M が null。入れると口 M の handles が corner 4・edge 4・rotate 1 の 9 個になる。箱を置いた後(yaw 0)は rotate が edge:y+ の 30 px(±1)上にある。"
       - "動かしている間に口 C の box が B0 と違い、crops の箱は B0 のまま。"
       - "離した後の box は yaw と z の中心・高さの辺が B0 と同じで、x・y の辺が B0 より小さく、向かいの隅(局所の (−, −))のサイト座標が B0 と ±0.01 m で一致する。crops の箱が口 C の box と同じ。口 M の corner:++ が押して動かした先の ±2 px にある。"
       - "箱の外のドラッグでは box が変わらず、view の中心が動く。"
       - "切ると口 M が null。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
   - id: FT-426
     title: 2D フロアマップの回転の取っ手で箱が中心の周りに回り、3D の箱の yaw も変わり、Escape で押した時の箱へ戻る
@@ -460,7 +472,7 @@ cases:
     status: active
     priority: high
     design_ref: "functional-design.md §9.11"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。地図棟(§2.12)を開いて落ち着くのを待ち、crop-toggle を入れて crop-reset を押す。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。地図棟(§2.12)を開いて落ち着くのを待ち、手順 CB で地図棟のサイトの箱(中心 (56, 64, 1.5)・辺 (12, 8, 3)・yaw 0)を置いて開き直し、地図棟を開いて view-cropping が出て落ち着くのを待つ。"
     steps:
       - "口 C の box を B0 と控える。口 M の rotate を押し、地図の箱の中心の px の周りに反時計回りに 90° の所(中心から見て左)まで 10 回に分けて動かして離す。口 C の box・crops・口 M を読む。"
       - "もう一度 rotate を押し、少し回したところで Escape を押してから離す。口 C の box と crops を読む。"
@@ -468,6 +480,7 @@ cases:
       - "離した後の box の yaw が B0 の yaw + π/2 と ±0.05 rad で一致し、中心と 3 辺が B0 と同じ。crops の箱が口 C の box と同じ。口 M の rotate が地図の箱の中心の左にある。"
       - "Escape の後は box が 1 回目の結果と同じで、crops も同じ。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
 
   - id: FT-427
@@ -475,33 +488,35 @@ cases:
     origin: user
     status: active
     priority: high
-    design_ref: "functional-design.md §9.12, §45.7"
+    design_ref: "functional-design.md §9.12, §9.14.1, §9.14.3, §45.7"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
     steps:
-      - "crop-edit が押せるかを見る。crop-toggle を入れ、crop-edit の checked と口 C の edit・handles の数を読み、口 C の box を B0 と控える。"
-      - "crop-edit を切り、口 C の edit・handles・box を読み、view-cropping があるかを見る。"
-      - "crop-edit を入れ、口 C の edit・handles の数を読む。"
-      - "crop-edit を切ってから crop-toggle を切り、crop-edit が押せるかを見る。crop-toggle を入れ、crop-edit の checked と口 C の edit を読む。"
+      - "view-crop-settings(クロップ領域表示 crop-edit のあるポップオーバーを開く ▾)が押せるかを見る。view-crop を押して入れ、view-crop-settings でポップオーバーを開いて crop-edit の checked を読んで閉じ、口 C の edit・handles の数を読み、口 C の box を B0 と控える。"
+      - "ポップオーバーを開いて crop-edit を切って閉じ、口 C の edit・handles・box を読み、view-cropping があるかを見る。"
+      - "ポップオーバーを開いて crop-edit を入れて閉じ、口 C の edit・handles の数を読む。"
+      - "ポップオーバーで crop-edit を切ってから view-crop を押して切り、view-crop-settings が押せるかと crop-popover の有無を見る。view-crop を押して入れ、ポップオーバーを開いて crop-edit の checked を読んで閉じ、口 C の edit を読む。"
     expected:
-      - "入れる前の crop-edit は押せない。入れた後は crop-edit が入っていて、口 C の edit が真、handles が 1 個以上。"
+      - "入れる前の view-crop-settings は押せない(crop-edit に届かない)。入れた後は crop-edit が入っていて、口 C の edit が真、handles が 1 個以上。"
       - "切った後は口 C の edit が偽、handles が 0 個、box が B0 と同じで、view-cropping が出ている。"
       - "入れ直すと口 C の edit が真、handles が 1 個以上。"
-      - "クロップを切った間の crop-edit は押せない。クロップを入れ直すと crop-edit が入っていて、口 C の edit が真。"
+      - "クロップを切った間は view-crop-settings が押せず crop-popover が無い。クロップを入れ直すと crop-edit が入っていて、口 C の edit が真。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"
 
   - id: FT-428
     title: 箱の編集を切ると 2D フロアマップに箱の矩形だけが残って取っ手が消え、箱の内側のドラッグで地図が動いて箱は変わらず、入れ直すと 9 個の取っ手が戻る
     origin: user
     status: active
     priority: high
-    design_ref: "functional-design.md §9.12, §9.11"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。地図棟(§2.12)を開いて落ち着くのを待ち、crop-toggle を入れて crop-reset を押す。"
+    design_ref: "functional-design.md §9.12, §9.11, §9.14.3"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。地図棟(§2.12)を開いて落ち着くのを待ち、手順 CB で地図棟のサイトの箱(中心 (56, 64, 1.5)・辺 (12, 8, 3)・yaw 0)を置いて開き直し、地図棟を開いて view-cropping が出て落ち着くのを待つ。"
     steps:
-      - "口 C の box を B0 と控える。crop-edit を切り、口 M を読む。"
+      - "口 M の handles が 9 個になるのを待ち、口 C の box を B0 と控える。ポップオーバーを開いて crop-edit を切って閉じ、口 M を読む。"
       - "口 M の corners の平均(地図の箱の中心の px)を押し、x へ +50 px まで 10 回に分けて動かして離す。口 C の box と floorMap().drawn.view を読む。"
-      - "crop-edit を入れ、口 M を読む。"
+      - "ポップオーバーを開いて crop-edit を入れて閉じ、口 M を読む。"
     expected:
       - "切った後の口 M は null でなく、corners が 4 点、handles が 0 個。"
       - "box が B0 と同じで、view の中心が押す前と違う(地図が動いた)。"
       - "入れ直すと口 M の handles が corner 4・edge 4・rotate 1 の 9 個。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、帯の view-crop・ポップオーバー・手順 CB の手順へ改めた。"

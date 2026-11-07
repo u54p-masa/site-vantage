@@ -10,19 +10,20 @@ cases:
     status: active
     priority: high
     req_ref: "AC-1390、AC-1393"
-    design_ref: "functional-design.md §60.3、functional-design.md §60.4、functional-design.md §60.7"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    design_ref: "functional-design.md §60.3、functional-design.md §60.4、functional-design.md §60.7、functional-design.md §58.15"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。(view-lock-*・view-orient-*・view-orbit・view-projection は帯の「視点の操作」のボタンで開くパネルの選択肢で、押す・読むときはパネルを開き、済んだら閉じる。view-dollhouse-toggle は点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバー view-display-panel の中のスイッチ。view-crop は帯の主ボタン。2026-11-07)"
     steps:
-      - "口 D の view を読み、view-lock-top を押す。口 D と view-lock-top の aria-pressed を読み、view-orient-top・view-orient-bird・view-dollhouse-toggle・view-orbit・view-projection・view-crop が押せるかを読む。"
+      - "口 D の view を読み、パネルで view-lock-top を押す。口 D と view-lock-top の aria-pressed を読み、パネルの view-orient-top・view-orient-bird・view-orbit・view-projection、表示設定のポップオーバーの view-dollhouse-toggle、帯の view-crop が押せるかを読む。"
       - "canvas の中央から左で (120, 60) px ドラッグし、口 D を読む。続けて右で (−80, 40) px ドラッグし、口 D を読む。"
       - "canvas の中央でホイールを奥へ 2 段。口 D を読む。"
-      - "view-projection を押して口 D を読み、ホイールを奥へ 1 段して口 D を読む。"
+      - "パネルで view-projection を押して口 D を読み、ホイールを奥へ 1 段して口 D を読む。"
     expected:
       - "viewLock が top、aria-pressed が true、仰角 −89.9°・方位と高さが押す前と同じ(±0.01)で orbit が null。向き・ドールハウス・オービットは押せず、平行投影とクロップは押せる。"
       - "どちらのドラッグも方位・仰角・高さが変わらず(±0.01)、水平の位置が 0.1 m を超えて動く。"
       - "水平の位置が変わらず、高さが 0.1 m を超えて下がり、仰角が −89.9°。"
       - "平行投影でも viewLock が top で仰角 −89.9°。ホイールで見える高さが 0.9 倍(±0.01)になり、高さは変わらない。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、固定・向き・オービット・平行投影を帯の「視点の操作」のパネルの選択肢、ドールハウスを表示設定のポップオーバーのスイッチ、クロップを帯の view-crop の手順へ改めた。"
 
   - id: FT-4101
     title: サイドに固定すると注視点が表示している箱の中心で仰角 0° になり、横・縦のドラッグで方位だけが変わり、ホイールで距離が変わり、クロップ中は箱の中心を注視点にする
@@ -31,13 +32,13 @@ cases:
     priority: high
     req_ref: "AC-1391"
     design_ref: "functional-design.md §60.5、functional-design.md §60.7"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。(view-lock-*・view-orient-*・view-orbit・view-projection は帯の「視点の操作」のボタンで開くパネルの選択肢で、押す・読むときはパネルを開き、済んだら閉じる。view-dollhouse-toggle は点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバー view-display-panel の中のスイッチ。view-crop は帯の主ボタン。2026-11-07)"
     steps:
-      - "view-orbit を押して view-fit を押し、口 D の orbit の target を基準の中心として読む(データセットを隠さず階の切り取りも無いので、表示している箱の中心と同じ)。view-orbit を押して一人称へ戻し、口 D の view を読む。"
-      - "view-lock-side を押し、口 D と view-lock-side の aria-pressed を読む。"
+      - "パネルで view-orbit を押して view-fit を押し、口 D の orbit の target を基準の中心として読む(データセットを隠さず階の切り取りも無いので、表示している箱の中心と同じ)。パネルで view-orbit を押して一人称へ戻し、口 D の view を読む。"
+      - "パネルで view-lock-side を押し、口 D と view-lock-side の aria-pressed を読む。"
       - "canvas の中央から左で (150, 80) px ドラッグして口 D を読み、続けて (0, 100) px ドラッグして口 D を読む。"
       - "canvas の中央でホイールを奥へ 1 段して口 D を読む。"
-      - "view-crop を押し、口 D と口 C の箱を読む。"
+      - "帯の view-crop を押してクロップを入れ、口 D と口 C の箱を読む。"
     expected:
       - "基準の中心が読める。"
       - "viewLock が side、aria-pressed が true、orbit の target が基準の中心(±0.01)、仰角 0°、方位が押す前の一人称の方位と同じ。"
@@ -45,6 +46,7 @@ cases:
       - "距離が 0.9 倍(±0.01)。"
       - "viewLock が side のまま、target が口 C の箱の中心(±0.01)で仰角 0°。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、固定・向き・オービット・平行投影を帯の「視点の操作」のパネルの選択肢、ドールハウスを表示設定のポップオーバーのスイッチ、クロップを帯の view-crop の手順へ改めた。"
 
   - id: FT-4102
     title: 押している固定のボタンをもう一度押すと解け、視点が動かず、ドラッグで向きが変わる元の操作に戻る
@@ -53,16 +55,17 @@ cases:
     priority: high
     req_ref: "AC-1392"
     design_ref: "functional-design.md §60.3、functional-design.md §60.6"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。(view-lock-*・view-orient-*・view-orbit・view-projection は帯の「視点の操作」のボタンで開くパネルの選択肢で、押す・読むときはパネルを開き、済んだら閉じる。view-dollhouse-toggle は点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバー view-display-panel の中のスイッチ。view-crop は帯の主ボタン。2026-11-07)"
     steps:
-      - "view-lock-top を押し、続けて view-lock-side を押す。口 D と view-lock-top の aria-pressed を読む。"
-      - "view-lock-side をもう一度押す。口 D と view-lock-side の aria-pressed、view-orient-top・view-dollhouse-toggle・view-orbit が押せるかを読む。"
+      - "パネルで view-lock-top を押し、続けて view-lock-side を押す。口 D と view-lock-top の aria-pressed を読む。"
+      - "パネルで view-lock-side をもう一度押す。口 D と view-lock-side の aria-pressed、パネルの view-orient-top・view-orbit と表示設定のポップオーバーの view-dollhouse-toggle が押せるかを読む。"
       - "canvas の中央から左で (100, 60) px ドラッグし、口 D を読む。"
     expected:
       - "viewLock が side で、view-lock-top の aria-pressed が false(排他)。"
       - "viewLock が none、aria-pressed が false、view の位置・方位・仰角が解く前と同じ(±0.01)、orbit が null で camera が firstPerson。3 つのボタンが押せる。"
       - "位置が変わらず、方位と仰角の変化の和が 1° を超える(一人称の見回し)。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、固定・向き・オービット・平行投影を帯の「視点の操作」のパネルの選択肢、ドールハウスを表示設定のポップオーバーのスイッチ、クロップを帯の view-crop の手順へ改めた。"
 
   - id: FT-4103
     title: パノラマの表示へ入ると固定が解け、パノラマの表示の間は固定のボタンの組が出ず、名前が ja/en で替わる
@@ -70,19 +73,20 @@ cases:
     status: active
     priority: normal
     req_ref: "AC-1394"
-    design_ref: "functional-design.md §60.1、functional-design.md §60.3"
-    precondition: "接続先: 偽(地図棟)。手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待つ。"
+    design_ref: "functional-design.md §60.1、functional-design.md §60.3、functional-design.md §58.15"
+    precondition: "接続先: 偽(地図棟)。手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待つ。(view-lock-*・view-orient-*・view-orbit・view-projection は帯の「視点の操作」のボタンで開くパネルの選択肢で、押す・読むときはパネルを開き、済んだら閉じる。view-dollhouse-toggle は点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバー view-display-panel の中のスイッチ。view-crop は帯の主ボタン。2026-11-07)"
     steps:
-      - "view-lock の aria-label と、view-lock-top・view-lock-bottom・view-lock-side の title と aria-label を読む。"
-      - "view-lock-bottom を押して口 D の viewLock を読む。view-kind-pano を押し、口 V の kind が pano になったら 3 つのボタンの数と口 D の viewLock を読む。"
-      - "view-kind-cloud を押し、口 V の kind が cloud になったら口 D の viewLock と view-lock-bottom の aria-pressed を読む。"
-      - "言語を英語へ替え(§2.18)、3 つのボタンの title と aria-label を読む。"
+      - "パネルを開き、固定の段(view-lock-top の親の群)の aria-label と、view-lock-top・view-lock-bottom・view-lock-side の title と aria-label を読む。"
+      - "パネルで view-lock-bottom を押して口 D の viewLock を読む。view-kind-pano を押し、口 V の kind が pano になったら 3 つの選択肢と「視点の操作」のボタン(view-ops)の数と口 D の viewLock を読む。"
+      - "view-kind-cloud を押し、口 V の kind が cloud になったら口 D の viewLock と、パネルを開いて view-lock-bottom の aria-pressed を読む。"
+      - "言語を英語へ替え(§2.18)、パネルを開いて 3 つの選択肢の title と aria-label を読む。"
     expected:
       - "組の名前が「ビューの固定」、title が順に「トップビューに固定」「ボトムビューに固定」「サイドビューに固定(Z 軸の周りに回る)」で aria-label と同じ。"
-      - "押した後は bottom。パノラマの表示の間はボタンが 0 件で viewLock が none。"
+      - "押した後は bottom。パノラマの表示の間は 3 つの選択肢と「視点の操作」のボタンが 0 件で viewLock が none。"
       - "点群の表示へ戻っても none で aria-pressed が false。"
       - "title が順に Lock to top view・Lock to bottom view・Lock to side view (orbit around Z) で aria-label と同じ。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、固定・向き・オービット・平行投影を帯の「視点の操作」のパネルの選択肢、ドールハウスを表示設定のポップオーバーのスイッチ、クロップを帯の view-crop の手順へ改めた。"
 
   - id: FT-4104
     title: 透視・平行投影 × 一人称・オービット × クロップの有無でサイド・トップの固定を解いても、視点と見える高さ・オービットの距離が変わらない
@@ -91,12 +95,12 @@ cases:
     priority: high
     req_ref: "AC-1392"
     design_ref: "functional-design.md §60.6"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。(view-lock-*・view-orient-*・view-orbit・view-projection は帯の「視点の操作」のボタンで開くパネルの選択肢で、押す・読むときはパネルを開き、済んだら閉じる。view-dollhouse-toggle は点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバー view-display-panel の中のスイッチ。view-crop は帯の主ボタン。2026-11-07)"
     steps:
-      - "投影(透視・平行投影)× カメラの種類(一人称・オービット)× クロップ(切・入)× 固定(view-lock-side・view-lock-top)の 16 通りそれぞれで、クロップを切って view-orbit・view-projection を合わせ、view-fit を押してからクロップを合わせ、固定のボタンを押す。canvas の左上寄りから右へ 80 px ドラッグしてから口 D を読む。"
-      - "同じ固定のボタンをもう一度押して口 D を読む。"
+      - "投影(透視・平行投影)× カメラの種類(一人称・オービット)× クロップ(切・入)× 固定(view-lock-side・view-lock-top)の 16 通りそれぞれで、帯の view-crop でクロップを切ってパネルの view-orbit・view-projection を合わせ、view-fit を押してから view-crop でクロップを合わせ、パネルで固定の選択肢を押す。canvas の左上寄りから右へ 80 px ドラッグしてから口 D を読む。"
+      - "パネルで同じ固定の選択肢をもう一度押して口 D を読む。"
     expected:
       - "固定の種類が押したものになる。"
       - "どれも viewLock が none で、view の位置(±0.01 m)・方位・仰角(±0.01°)が解く前と同じ。orthoHeight が同じ(比 ±0.001。透視は null のまま)。サイドから戻ってオービットなら orbit の distance が同じ(±0.01)。"
     cleanup: "§2.6"
-    note: "2026-11-06 の不具合「サイドの固定を解くと小さくなる」(本物の kke で報告)の再現と確かめ"
+    note: "2026-11-06 の不具合「サイドの固定を解くと小さくなる」(本物の kke で報告)の再現と確かめ。2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、固定・向き・オービット・平行投影を帯の「視点の操作」のパネルの選択肢、ドールハウスを表示設定のポップオーバーのスイッチ、クロップを帯の view-crop の手順へ改めた。"

@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test';
 import { DENSE_COLORS, denseSite } from './fake-ivion/catalog.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, type LaunchOptions, AppHandle as Handle } from './support/app.ts';
+import { ALPHA_SITE_BOX } from './support/crop.ts';
 import { B, D, JA_ENV, N, boxCorners8, canvasCenter, center, dragCanvas, fitSpread, hold, inside, runWidthMode, settingsOf, waitStill, wheel } from './support/ft.ts';
 import { BLUE, CYAN, GREEN, MAGENTA, RED, YELLOW, colorPixels } from './support/pixels.ts';
 
@@ -553,21 +554,6 @@ test('FT-68 入力欄・選択欄・スライダのフォーカス中とダイ�
 /** 口 D の今の視点(位置・方位・仰角)。 */
 const viewOf = (app: AppHandle): Promise<{ position: number[]; yaw: number; pitch: number }> =>
   app.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { dollhouse(): { view: { position: number[]; yaw: number; pitch: number } } } }).__siteVantageTestRenderer.dollhouse().view);
-/** サイトの箱(クロップを入れて箱をリセットした箱。入切で視点は動かない。機能設計 §45.2)を読み、クロップを切る。 */
-const siteBoxOf = async (app: AppHandle): Promise<{ center: number[]; size: number[]; yaw: number }> => {
-  await app.openSection('clip');
-  await app.testId('crop-toggle').check();
-  await app.testId('view-cropping').waitFor();
-  const read = () => app.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { crop(): { box: { center: number[]; size: number[]; yaw: number } } } }).__siteVantageTestRenderer.crop().box);
-  // 入れた直後の箱は今の位置が中心(機能設計 §45.2)。リセットがサイトの箱に替わるまで待ってから読む(押した直後に読むと入れた直後の箱を読む)。
-  const entered = JSON.stringify(await read());
-  await app.testId('crop-reset').click();
-  await expect.poll(async () => JSON.stringify(await read()), { message: 'リセットで箱が替わらない' }).not.toBe(entered);
-  const box = await read();
-  await app.testId('crop-toggle').uncheck();
-  await expect(app.testId('view-cropping')).toHaveCount(0);
-  return box;
-};
 
 test('FT-69 全体を表示は今の向きのままその時点のサイトの箱を画面にちょうど収める', async () => {
   const app = await opened('FT-69', 'Alpha 現場');
@@ -586,7 +572,8 @@ test('FT-69 全体を表示は今の向きのままその時点のサイトの�
   await waitStill(app);
   const after = await app.canvasShot();
   const v1 = await viewOf(app);
-  const site = await siteBoxOf(app);
+  // サイトの箱は Alpha 現場の既知の箱(2026-11-07 にクロップの矩形のリセットを除いたので、クロップを入れて読む形をやめた。機能試験仕様 §2.8 の BS)。
+  const site = ALPHA_SITE_BOX;
   const fitted = await fitSpread(app, boxCorners8(site.center, site.size, site.yaw));
   const r = { dMoved: moved, v0, v1, fitted, red: colorPixels(after.image, RED, after.exclude).bounds, green: colorPixels(after.image, GREEN, after.exclude).bounds };
   await app.openLeftSection('dataset');

@@ -10,17 +10,18 @@ cases:
     status: active
     priority: high
     req_ref: "AC-140, AC-141"
-    design_ref: "functional-design.md §11.3, §11.6, §11.10.1"
-    precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。オービットを入れ、手前の壁が −y(黄)になる方位へ回す。"
+    design_ref: "functional-design.md §11.3, §11.6, §11.10.1, §47.2"
+    precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。オービットを入れ(帯の「視点の操作」のパネルの view-orbit)、手前の壁が −y(黄)になる方位へ回す。"
     steps:
       - "口 D と、壁の画素で −y の壁の中央 (56, 60, 1.5) の色を読む。"
-      - "view-dollhouse-toggle を押して入れ、落ち着くまで待って同じ位置の色と口 D と view-dollhouse-toggle の aria-pressed を読む。"
-      - "view-dollhouse-toggle をもう一度押して切り、同じ位置の色と aria-pressed を読む。"
+      - "点群の ▾ view-kind-cloud-settings で表示設定のポップオーバー view-display-panel を開き、スイッチ view-dollhouse-toggle を入れてポップオーバーを閉じ、落ち着くまで待って同じ位置の色と口 D と、ポップオーバーを開いて view-dollhouse-toggle の checked を読む。"
+      - "表示設定のポップオーバーを開いてスイッチ view-dollhouse-toggle を切ってポップオーバーを閉じ、同じ位置の色を読む。"
     expected:
-      - "mode が normal、withNormals が描いている点の数と同じ、色が黄。"
-      - "mode が dollhouse、backfacing が 0 より大きく、色が黄でない(奥の壁か床の色)。orbit が押す前と同じ。view-dollhouse に「ドールハウス」が出る。aria-pressed が true。"
-      - "mode が normal、色が黄に戻る。aria-pressed が false。"
+      - "mode が normal、withNormals が描いている点の数と同じ、色が黄。view-dollhouse-toggle が切(checked が偽)。"
+      - "mode が dollhouse、backfacing が 0 より大きく、色が黄でない(奥の壁か床の色)。orbit が押す前と同じ。view-dollhouse に「ドールハウス」が出る。view-dollhouse-toggle が入(checked が真)。"
+      - "mode が normal、色が黄に戻る。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、ドールハウスを点群の ▾ で開く表示設定のポップオーバーのスイッチ、オービットを帯の「視点の操作」のパネルの選択肢の手順へ改めた。"
 
   - id: FT-1601
     title: 法線を持たないデータセットは、ドールハウスにしても点を消さない
@@ -32,11 +33,12 @@ cases:
     precondition: "接続先: 偽。Alpha 現場を開き、落ち着くまで待つ。"
     steps:
       - "view-canvas のスクリーンショットと口 D を読む。"
-      - "view-dollhouse-toggle を押し、落ち着くまで待って同じものを読む。"
+      - "点群の ▾ view-kind-cloud-settings で表示設定のポップオーバー view-display-panel を開き、スイッチ view-dollhouse-toggle を入れてポップオーバーを閉じ、落ち着くまで待って同じものを読む。"
     expected:
       - "withNormals が 0。"
       - "mode が dollhouse で backfacing が 0、スクリーンショットが押す前と画素ごとに同じ。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、ドールハウスを点群の ▾ で開く表示設定のポップオーバーのスイッチ、オービットを帯の「視点の操作」のパネルの選択肢の手順へ改めた。"
 
   - id: FT-1602
     title: オービットはドールハウスと別に入切し、入れても切っても視点は動かず、全体を表示は斜めに見下ろす向きのまま収める
@@ -44,54 +46,59 @@ cases:
     status: active
     priority: high
     req_ref: "AC-142, AC-143"
-    design_ref: "functional-design.md §11.4"
+    design_ref: "functional-design.md §11.4, §58.15"
     precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。"
     steps:
-      - "口 D の camera と、口 V の position を控え、view-orbit を押す。続けて view-fit を押す。"
-      - "view-orbit をもう一度押す。"
+      - "口 D の camera と、口 V の position を控え、帯の「視点の操作」のパネルを開いて view-orbit を押し、パネルを閉じる。続けて view-fit を押す。"
+      - "パネルで view-orbit をもう一度押す。"
     expected:
       - "camera が orbit で、口 V の position は控えた値と同じ(視点が動かない)。view-fit の後は orbit の方位・仰角が押す前と同じ(仰角は負。機能設計 §11.4・§2.5.1。2026-11-06 に「pitch が −35」から改めた)、mode は normal のまま。view-orbit-mode に「オービット」が出る。"
       - "camera が firstPerson に戻り、口 V の position は切る前と同じ。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、ドールハウスを点群の ▾ で開く表示設定のポップオーバーのスイッチ、オービットを帯の「視点の操作」のパネルの選択肢の手順へ改めた。"
 
   - id: FT-1603
-    title: 階の切り取りは既定で切りで、入れると選んだ階・スライダーの高さより上のノードを外す
+    title: 階の切り取りはクロップのモード「フロア」で、選んだ階の床から高さまでを描き、高さと階の選択で上のノードを外し、切ると戻る
     origin: agent
     status: active
     priority: high
     req_ref: "AC-145, AC-146, AC-148, AC-149"
-    design_ref: "functional-design.md §11.5, §11.6"
+    design_ref: "functional-design.md §9.14.2, §9.14.4, §11.5, §11.6"
     precondition: "接続先: 偽。Alpha 現場に階 3 つ(1F 0〜4 m・2F 4〜8 m・3F 8〜12 m)の site_model を置いて開き、落ち着くまで待つ。"
     steps:
-      - "floor-cut-toggle・floor-cut-floor・floor-cut-height の状態と、表示点数を読む。"
-      - "floor-cut-toggle を入れる。"
-      - "floor-cut-height を段 50 にし、次に右の端にする。"
-      - "floor-cut-floor で 1F を選び、floor-cut-toggle を切る。"
+      - "口 D の floors と、view-crop-settings の有効と、表示点数を読む。"
+      - "帯の view-crop を押してクロップを入れ、view-crop-settings でポップオーバー crop-popover を開いて crop-mode-floor を押す。crop-floor の項目と選んでいる項目、口 C の box の z の範囲(中心 ± 辺 ÷ 2)、crop-floor-height-value の値、表示点数、口 D の mode を読む。"
+      - "crop-floor-height-value に 10 を入れて確定する(Tab)。z の範囲、表示点数、crop-floor-height の max を読む。"
+      - "crop-floor で 3F を選んで z の範囲を読み、1F を選んで z の範囲と表示点数を読む。"
+      - "ポップオーバーを閉じ、view-crop を押して切る。口 C の box、view-cropping、表示点数を読む。view-crop を押して入れ直し、z の範囲と、ポップオーバーを開いて crop-mode-floor の aria-pressed と crop-floor の選んでいる項目を読む。"
     expected:
-      - "切りで、階と高さは押せない。表示点数 18,000。"
-      - "口 D の ceiling が 10.5(3F の床 + 2.5 m)、表示点数 18,000、view-floor-cut に 10.5 が出る。"
-      - "段 50 で ceiling 5・表示点数 10,000。右の端で ceiling null・表示点数 18,000。"
-      - "1F で ceiling 2.5・表示点数 10,000。切ると ceiling null・表示点数 18,000。"
+      - "floors が 3。view-crop-settings は押せない(クロップが切)。表示点数 18,000。"
+      - "crop-floor の項目が 3F・2F・1F の順(床の高い順)で、1F を選んでいる。z の範囲が 0〜4(1F の床から 1 つ上の 2F の床まで)、crop-floor-height-value が 4.0、表示点数 10,000、mode が normal。"
+      - "z の範囲が 0〜10、表示点数 18,000、crop-floor-height の max が 16(サイトの箱の高さ)。"
+      - "3F で z の範囲が 8〜10.5(上の階が無いので床 + 2.5 m)。1F へ戻すと 0〜4(高さはその階の既定に戻る)で表示点数 10,000。"
+      - "切ると box が null、view-cropping が無く、表示点数 18,000。入れ直すと z の範囲が 0〜4 で、crop-mode-floor の aria-pressed が true、crop-floor が 1F(モードと階を覚えている)。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)で階の切り取り(floor-cut-*)をクロップのモード「フロア」(機能設計 §9.14.4)へ置き換えたので、帯の view-crop とクロップの設定のポップオーバーの手順と、口 C の箱の z の範囲で見る判定へ改めた。"
 
   - id: FT-1604
-    title: ドールハウス・オービット・階の切り取りは互いの状態を変えない
+    title: ドールハウス・オービット・クロップのフロアは互いの状態を変えない
     origin: agent
     status: active
     priority: normal
     req_ref: "AC-150"
-    design_ref: "functional-design.md §11.7"
+    design_ref: "functional-design.md §11.7, §9.14.4"
     precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。"
     steps:
-      - "view-dollhouse-toggle・view-orbit・floor-cut-toggle を順に入れ、口 D を読む。"
-      - "view-orbit を切って口 D を読み、floor-cut-toggle を切って口 D を読む。"
+      - "点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバーのスイッチ view-dollhouse-toggle を入れ、帯の「視点の操作」のパネルで view-orbit を押し、帯の view-crop を押してクロップを入れて ▾ view-crop-settings のポップオーバーで crop-mode-floor を押す(ポップオーバーとパネルはそのつど閉じる)。口 D と view-cropping を読む。"
+      - "パネルで view-orbit を押して切り、口 D と view-cropping と口 V の position を読む。view-crop を押してクロップを切り、口 D と view-cropping を読む。"
     expected:
-      - "mode dollhouse・camera orbit・cut 真。"
-      - "それぞれ切ったものだけが替わり、他の 2 つは変わらない。"
+      - "mode dollhouse・camera orbit で、view-cropping が出ている。"
+      - "オービットを切ると camera だけが firstPerson に替わり、mode dollhouse のままで view-cropping が出たまま、視点が動かない。クロップを切ると view-cropping が無くなり、mode dollhouse・camera firstPerson のまま。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)で階の切り取りをクロップのモード「フロア」へ置き換えたので、ドールハウスを表示設定のポップオーバーのスイッチ、オービットを「視点の操作」のパネル、階の切り取りを帯の view-crop とフロアのモードの手順へ改めた。"
 
   - id: FT-1605
-    title: ドールハウス・オービット・階の切り取りの状態はサイトごとに保存され、再起動の後も同じ状態で始まる
+    title: ドールハウス・オービットの状態はサイトごとに保存され、再起動の後も同じ状態で始まる
     origin: agent
     status: active
     priority: normal
@@ -102,8 +109,9 @@ cases:
       - "アプリを閉じて同じ作業フォルダで起動し直し、ドールハウス棟を開いて口 D を読む。"
       - "Alpha 現場へ切り替えて口 D を読む。"
     expected:
-      - "mode dollhouse・camera orbit・cut 真。"
-      - "mode normal・camera firstPerson・cut 偽。"
+      - "mode dollhouse・camera orbit。"
+      - "mode normal・camera firstPerson。"
+    note: "2026-11-08: 階の切り取りをクロップのモード「フロア」へ置き換えた(2026-11-07。フロアの値はアプリ全体で 1 組で、サイトごとに保存しない)ので、cut の判定を外した。"
     cleanup: "§2.6"
 
   - id: FT-1606
@@ -141,20 +149,21 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-1608
-    title: 点群 / パノラマの切り替えは 3D 表示の上部の左端にあり、ドールハウス・オービット・オルソ・クロップはアイコンの入切の組で、全体を表示もアイコンで出る
+    title: 点群 / パノラマの切り替えは 3D 表示の上部の左端にあり、右寄せの道具はクロップの塊(主ボタン・▾)・視点の操作・全体を表示の順で、クロップ・視点の操作・全体を表示はアイコンで出る
     origin: user
     status: active
     priority: normal
     req_ref: "AC-140"
-    design_ref: "functional-design.md §2.5, §11.3, §20.2"
+    design_ref: "functional-design.md §2.5, §20.2, §9.14.1, §58.15"
     precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。"
     steps:
-      - "view-canvas と view-kind-cloud と view-fit の位置(boundingBox)を読む。"
-      - "view-cloud-tools の中のボタンのテスト ID の並びと位置、各ボタンの文字・title・aria-label・aria-pressed と中の svg の数を読む。view-fit の文字・title・aria-label・aria-pressed と svg の数を読む。view-mode-normal・view-mode-dollhouse の数を読む。"
+      - "view-canvas と view-kind-pano(パノラマが先。2026-11-07)と view-fit の位置(boundingBox)を読む。"
+      - "view-crop・view-crop-settings・「視点の操作」のボタン(view-ops)・view-fit の左端の x を読む。view-crop と「視点の操作」のボタンの文字・title・aria-label と中の svg の数、view-crop の aria-pressed を読む。view-fit の文字・title・aria-label・aria-pressed と svg の数を読む。view-mode-normal・view-mode-dollhouse の数を読む。"
     expected:
-      - "ペインのメニュー(pane-menu-top-left)の左端が view-canvas の左端から 8 px(±1)、view-kind-cloud の左端がメニューの右端から 8 px(±1)、上端が view-fit と同じ高さ。view-fit は右端のまま(view-canvas の右端から 8 px ±1)。"
-      - "組の並びが view-dollhouse-toggle・view-orbit・view-projection・view-crop で、隣との隙間が 1.5 px 以内。どれも文字が空で svg が 1 つ、title と aria-label が同じで空でなく、aria-pressed が true か false。view-dollhouse-toggle の title は `view.dollhouse` の文言(ja「ドールハウス」・en「Dollhouse」)。view-fit は文字が空で svg が 1 つ、aria-pressed が無く、title と aria-label が同じ。view-mode-normal・view-mode-dollhouse は 0 個。"
+      - "ペインのメニュー(pane-menu-top-left)の左端が view-canvas の左端から 8 px(±1)、view-kind-pano の左端がメニューの右端から 8 px(±1)、上端が view-fit と同じ高さ。view-fit は右端のまま(view-canvas の右端から 8 px ±1)。"
+      - "左端の x が view-crop・view-crop-settings・「視点の操作」のボタン・view-fit の順に大きくなる。view-crop と「視点の操作」のボタンはどちらも文字が空で svg が 1 つ、title と aria-label が空でない。view-crop の aria-pressed が false。view-fit は文字が空で svg が 1 つ、aria-pressed が無く、title と aria-label が同じ。view-mode-normal・view-mode-dollhouse は 0 個。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)で帯の点群の表示の道具の組(ドールハウス・オービット・オルソ・クロップ)を、クロップの塊・視点の操作のボタン・表示設定のポップオーバーのドールハウスのスイッチへ分けたので、並びと見た目の判定を改めた。"
 
   - id: FT-1609
     title: ドールハウスの間は上から見て描いていない屋根の点を拾わず、屋根の中央のクリックで置いた計測の点がその下の床か壁になる
@@ -163,15 +172,16 @@ cases:
     priority: high
     req_ref: "AC-159"
     design_ref: "functional-design.md §11.6, §12.6"
-    precondition: "接続先: 偽。屋根つき棟を開き、落ち着くまで待つ。手順 RT で区画 measure を開く。オービットを入れ、全体を表示を押して落ち着くまで待つ。"
+    precondition: "接続先: 偽。屋根つき棟を開き、落ち着くまで待つ。手順 RT で区画 measure を開く。オービットを入れ(帯の「視点の操作」のパネルの view-orbit)、全体を表示を押して落ち着くまで待つ。"
     steps:
       - "口 D の orbit の仰角を読む。屋根の中央 (56, 64, 3) を口 project で画面の位置へ移し、その位置で口 measurePick を読む。"
-      - "view-dollhouse-toggle を押して入れ、落ち着くまで待って同じ位置で口 measurePick を読む。"
+      - "点群の ▾ view-kind-cloud-settings で表示設定のポップオーバー view-display-panel を開き、スイッチ view-dollhouse-toggle を入れてポップオーバーを閉じ、落ち着くまで待って同じ位置で口 measurePick を読む。"
       - "measure-kind-point を押し、同じ位置をクリックして、口 measure() の計測の点を読む。"
-      - "Escape を押し、view-dollhouse-toggle を押して切り、落ち着くまで待って同じ位置で口 measurePick を読む。"
+      - "Escape を押し、表示設定のポップオーバーを開いてスイッチ view-dollhouse-toggle を切ってポップオーバーを閉じ、落ち着くまで待って同じ位置で口 measurePick を読む。"
     expected:
       - "仰角が負(全体を表示は今の向きのまま箱を収めるので、斜めに見下ろしたまま。2026-11-06 に −35° の判定から改めた)。当たりが在り、z が 3(±0.05。屋根)。"
       - "当たりが在り、z が 2.8 より低い(屋根でなく床か奥の壁)。"
       - "計測が 1 件で、点の z が 2.8 より低く、手順 2 の当たりと同じ点(1 mm 以内)。"
       - "当たりの z が 3(±0.05。屋根)に戻る。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、ドールハウスを点群の ▾ で開く表示設定のポップオーバーのスイッチ、オービットを帯の「視点の操作」のパネルの選択肢の手順へ改めた。"

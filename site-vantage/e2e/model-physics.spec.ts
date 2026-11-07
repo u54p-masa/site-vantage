@@ -4,9 +4,10 @@
 // 位置は 3D モデルの試験の口 model3d() の rows、画面の px は口 project・pickAt、箱は口 crop()、当たりの印は model-physics-judgement の data-kind・data-contacts で読む。
 import { type Locator, expect, test } from '@playwright/test';
 import { RENDERER_MODEL3D_EXPRESSION, type Model3dProbe, type PickProbe } from '../src/shared/test-probe.ts';
-import { DOLLHOUSE_POINTS, DOLLHOUSE_SITE_NAME, dollhouseRoomSite } from './fake-ivion/dollhouse-room.ts';
+import { DOLLHOUSE_POINTS, DOLLHOUSE_SITE_ID, DOLLHOUSE_SITE_NAME, dollhouseRoomSite } from './fake-ivion/dollhouse-room.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
+import { MAP_SITE_BOX, placeSiteCrop, toggleCrop } from './support/crop.ts';
 import { decodePng, type Image } from './support/pixels.ts';
 
 interface ProbeCrop {
@@ -260,11 +261,12 @@ test('FT-4700〜FT-4705 簡易物理: 索引・クロップなし・床への接
   await app.waitSettled();
   console.log(`renderer: ${await app.webglRenderer()}`);
 
-  // 手順 C: クロップを入れ、サイトの箱にそろえる。
-  await app.openSection('clip');
-  await app.testId('crop-toggle').check();
+  // 手順 C: 帯の view-crop でクロップを入れ、手順 CB でサイトの箱を置いて開き直す(面の丸を出すためギズモも入れる。2026-11-07 に右パネルの断面の区画と矩形のリセットを除いた)。
+  await toggleCrop(app.page, true);
   await expect(app.testId('view-cropping')).toBeVisible();
-  await app.testId('crop-reset').click();
+  await placeSiteCrop(app, fake, fake.F1, 'inst1', DOLLHOUSE_SITE_ID, MAP_SITE_BOX, { gizmo: true });
+  await app.openSite(DOLLHOUSE_SITE_NAME);
+  await expect(app.testId('view-cropping')).toBeVisible();
   await app.waitSettled();
   const B0 = (await probeCrop(app))!.box!;
   console.log(`B0 ${JSON.stringify(B0)}`);

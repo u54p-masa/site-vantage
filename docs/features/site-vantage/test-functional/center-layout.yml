@@ -14,11 +14,13 @@ cases:
     precondition: "接続先: 偽。新しい既定のレイアウトで手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待つ。"
     steps:
       - "口 Y を読む。layout-pane-top-left・layout-pane-bottom-left・layout-pane-bottom-right の矩形と、view-canvas・floor-map-canvas・pane-3d-canvas の有無を読む。"
-      - "口 P の renders が 1 以上になるのを待ち、pane-3d-canvas を撮って背景と違う画素の数を数える。"
+      - "口 P の bottom-right の view を読む。口 P の renders が 1 以上になるのを待ち、pane-3d-canvas を撮って背景と違う画素の数を数える。"
     expected:
       - "panes が top-left(view3d)・bottom-left(map)・bottom-right(view3d・north)の 3 つで、上の段の高さ ÷(中央パネルの高さ − 5)が 0.6(±0.02)、下の 2 つの幅が等しい(±2 px)。view-canvas が top-left の中にあり、floor-map-canvas と pane-3d-canvas がある。"
+      - "口 P の bottom-right の view の選択肢の値が source cloud・projection ortho・nav orbit・dollhouse 偽・viewLock side・markers 真(2026-11-07 から view は表示設定の塊も持つので、選択肢の値だけを比べる)。"
       - "背景と違う画素が 200 以上ある。"
     cleanup: "§2.6"
+    note: "2026-11-08: 口 P の view が表示設定の塊も持つようになった(2026-11-07)のに合わせ、view は選択肢の値だけを比べる形にした。"
 
   - id: FT-3901
     title: 上下の境目のドラッグでペインの高さが変わり、アプリを開き直しても同じ比で始まり、ダブルクリックで既定の比へ戻る
@@ -57,7 +59,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-3903
-    title: 立面のペインで 2D マップを選ぶと前の 2D マップのペインが立面になり、立面の向きを替えると描く向きが替わる
+    title: 立面のペインで 2D マップを選ぶと前の 2D マップのペインが立面になり、ペインの描く向きを替えると画像が替わる
     origin: user
     status: active
     priority: high
@@ -65,11 +67,12 @@ cases:
     design_ref: "functional-design.md §58.4、functional-design.md §58.6"
     precondition: "接続先: 偽。FT-3900 と同じ。"
     steps:
-      - "pane-menu-bottom-right を押し、pane-menu-facing-east を押す。口 P の dir と、pane-3d-canvas の画像を読む。"
+      - "ペインの帯の「視点の操作」のボタン pane-bottom-right-view-ops で開くパネルの pane-bottom-right-view-lock-top を押す。口 P の view.viewLock・camera.pitch と、pane-3d-canvas の画像を読む。pane-bottom-right-view-lock-side でサイドの固定へ戻す。"
       - "pane-menu-bottom-right を押し、pane-menu-kind-map を押す。口 Y を読む。"
     expected:
-      - "dir が (1, 0, 0) になり、facing が east。画像が北のときの画像と違う(違う画素が 1% 以上)。"
+      - "viewLock が top・pitch が −89.9°(±0.01)になり、画像が北のときの画像と違う(違う画素が 1% 以上)。戻すと viewLock が side。"
       - "bottom-right が map、bottom-left が view3d になり、floor-map-canvas が bottom-right の中にある。"
+    note: "2026-11-08: ペインのメニューの立面の向き(pane-menu-facing-*)を 2026-11-07 に除いた(機能設計 §58.4)ので、描く向きの替え方をペインの帯の「視点の操作」のパネルの固定に改めた。"
     cleanup: "§2.6"
 
   - id: FT-3904
@@ -107,24 +110,25 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-3906
-    title: 立面のクロップは連動でプライマリの箱が効いて回り込みの中心が箱の中心になり、プライマリの箱を動かすと中心が追い、このビューだけに替えて取っ手で箱を動かすとそのペインだけ変わり、なしではプライマリの箱が線だけで出る
+    title: 立面のクロップはプライマリ連動でプライマリの箱が効いて回り込みの中心が箱の中心になり、プライマリの箱を動かすと中心が追い、クロップ(独自)に替えて取っ手で箱を動かすとそのペインだけ変わり、切るとプライマリの箱が線だけで出る
     origin: user
     status: active
     priority: high
     req_ref: "AC-1376"
-    design_ref: "functional-design.md §58.6、functional-design.md §58.8、functional-design.md §58.13"
+    design_ref: "functional-design.md §58.6、functional-design.md §58.8、functional-design.md §58.13、functional-design.md §9.14.6"
     precondition: "接続先: 偽。FT-3900 と同じ。地図の部屋の中(印の外)をクリックして視点を床 + 1.6 m へ移しておく。"
     steps:
-      - "手順 C でプライマリビューのクロップを入れ、口 C の box と、口 P の crop・box・center を読む。"
+      - "帯の view-crop を押してプライマリビューのクロップを入れ(入れたときの箱のまま)、口 C の box と、口 P の crop・box・center、pane-bottom-right-view-crop の aria-pressed を読む。"
       - "口 F の drawn.crop の edge:x+ を floor-map-canvas の上で右へ 40 px ドラッグする。口 C の box と、口 P の center・yaw・view.height を読む。"
-      - "pane-menu-bottom-right を押して pane-menu-crop-own を押す。口 P の box・center と handles を読み、handles の top(箱の矩形の上の辺の取っ手)をペインの中で 40 px 上へドラッグする。口 P の box と口 C の box を読む。"
-      - "pane-menu-bottom-right を押して pane-menu-crop-off を押す。口 P の box・outlines・handles を読む。"
+      - "pane-bottom-right-view-crop-settings を押してポップオーバーを開き、pane-bottom-right-crop-apply-linked の aria-pressed を読み、pane-bottom-right-crop-apply-own を押して aria-pressed を読み、ポップオーバーを閉じる。口 P の box・center と handles を読み、handles の top(箱の矩形の上の辺の取っ手)をペインの中で 40 px 上へドラッグする。口 P の box と口 C の box を読む。"
+      - "pane-bottom-right-view-crop を押してペインのクロップを切る。口 P の crop・box・outlines・handles と pane-bottom-right-view-crop-settings の有効を読む。pane-bottom-right-view-crop をもう一度押し、口 P の crop を読む。"
     expected:
-      - "口 P の crop が linked で、box が口 C の box と同じ、center が口 C の box の中心。"
+      - "口 P の crop が linked で、box が口 C の box と同じ、center が口 C の box の中心。pane-bottom-right-view-crop の aria-pressed が true。"
       - "口 C の box の中心が動き、離した後に口 P の center がその新しい中心になる。yaw と view.height はドラッグの前と同じ。"
-      - "own の直後の box が口 C の box と同じで center がその中心、handles が 1 つ以上。ドラッグの後は口 P の box の z の大きさが増え、口 C の box は変わらない。"
-      - "off では口 P の box が null、outlines が 1(プライマリの箱)、handles が空。"
+      - "ポップオーバーを開いたときは crop-apply-linked の aria-pressed が true で、crop-apply-own を押すと口 P の crop が own、crop-apply-own の aria-pressed が true。own の直後の box が口 C の box と同じで center がその中心、handles が 1 つ以上。ドラッグの後は口 P の box の z の大きさが増え、口 C の box は変わらない。"
+      - "切ると口 P の crop が off、box が null、outlines が 1(プライマリの箱)、handles が空で、pane-bottom-right-view-crop-settings が押せない。入れ直すと、プライマリがクロップ中なので crop が linked になる。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、クロップを帯の view-crop・ペインの帯の view-crop とポップオーバーの当て方、向き・固定・平行投影を「視点の操作」のパネル、ドールハウスを表示設定のポップオーバーの手順へ改めた。"
 
   - id: FT-3907
     title: サイト座標が原点から数万 m 離れたサイトでも、立面に点が描かれ、パノラマの表示の間も描かれる
@@ -151,13 +155,14 @@ cases:
     precondition: "接続先: 偽。FT-3900 と同じ。"
     steps:
       - "口 P(panes3d())の bottom-right の view と source を読む。pane-bottom-right-view-kind-pano を押し、source と panoId と描いた回数が増えるのを待ち、ペインの canvas を撮る。"
-      - "口 P の markers(ペインに描いた印)から今のパノラマでない印を 1 つ選んで押し、panoId がその印の画像 ID に替わるのを待つ。pane-bottom-right-pano-markers-toggle を押し、markers を読む。"
-      - "pane-bottom-right-view-kind-cloud を押す。pane-bottom-right-view-lock-side を押して固定を解き、pane-bottom-right-view-projection を押して透視にし、pane-bottom-right-view-dollhouse-toggle を押す。口 P の view を読む。"
+      - "口 P の markers(ペインに描いた印)から今のパノラマでなく、帯の下に隠れていない(その点の要素が pane-3d-canvas の)印を 1 つ選んで押し(無ければドラッグで見回して探す。帯は描く面の上に重なる)、panoId がその印の画像 ID に替わるのを待つ。pane-bottom-right-pano-markers-toggle を押し、markers を読む。"
+      - "pane-bottom-right-view-kind-cloud を押す。ペインの帯の「視点の操作」のパネルで pane-bottom-right-view-lock-side を押して固定を解き、同じパネルで pane-bottom-right-view-projection を押して透視にし、ペインの点群の ▾ pane-bottom-right-view-kind-cloud-settings で開く表示設定のポップオーバーのスイッチ view-dollhouse-toggle を入れる。口 P の view を読む。"
     expected:
-      - "最初の view が既定(点群・ortho・orbit・dollhouse 偽・viewLock side)。パノラマを押すと source が pano・panoId が null でなく、写真の画素(灰の地 (31, 31, 31) 以外)が 200 以上ある。"
+      - "最初の view の選択肢の値が既定(点群・ortho・orbit・dollhouse 偽・viewLock side。表示設定の塊は比べない)。パノラマを押すと source が pano・panoId が null でなく、写真の画素(灰の地 (31, 31, 31) 以外)が 200 以上ある。"
       - "印を押すと panoId がその画像 ID になる。入切を押すと view の markers が偽になり、口 P の markers が空になる。"
       - "view が source cloud・viewLock none・projection perspective・dollhouse 真になる。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、クロップを帯の view-crop・ペインの帯の view-crop とポップオーバーの当て方、向き・固定・平行投影を「視点の操作」のパネル、ドールハウスを表示設定のポップオーバーの手順へ改めた。"
 
   - id: FT-3909
     title: 下の右のペインで 2D マップを選ぶと前の 2D マップのペインが 3D 表示になり、ペインの種類と 3D 表示の選択肢が開き直しても残る
@@ -176,7 +181,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-3910
-    title: 3D 表示のペインのクロップが連動の間は、プライマリのクロップを入れたときだけ同じ箱で切り取られ、切ると切り取られない
+    title: 3D 表示のペインのクロップがプライマリ連動の間は、プライマリのクロップを入れたときだけ同じ箱で切り取られ、切ると切り取られない
     origin: user
     status: active
     priority: high
@@ -184,10 +189,11 @@ cases:
     design_ref: "functional-design.md §58.13、functional-design.md §58.14"
     precondition: "接続先: 偽。FT-3900 と同じ。"
     steps:
-      - "口 P の bottom-right の crop と box を読む。手順 C でプライマリのクロップを入れ、box を読む。view-crop を押してプライマリのクロップを切り、box を読む。"
+      - "口 P の bottom-right の crop と box を読む。帯の view-crop を押してプライマリのクロップを入れ(入れたときの箱のまま)、box と center を読む。view-crop をもう一度押してプライマリのクロップを切り、box を読む。"
     expected:
-      - "crop が linked。入れる前は box が null、入れると口 C の box と同じ、切ると null。"
+      - "crop が linked。入れる前は box が null、入れると口 C の box と同じで center がその中心、切ると null。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、クロップを帯の view-crop・ペインの帯の view-crop とポップオーバーの当て方、向き・固定・平行投影を「視点の操作」のパネル、ドールハウスを表示設定のポップオーバーの手順へ改めた。"
 
   - id: FT-3911
     title: 3D 表示のペインにプライマリの視点の四角錐が出て、プライマリが向きを替えると四角錐の向きが替わり、下の段の右を閉じると左だけになり、トップバーで下の段を隠すと上が全高になる
@@ -199,13 +205,14 @@ cases:
     precondition: "接続先: 偽。FT-3900 と同じ。地図の部屋の中(印の外)をクリックして視点を床 + 1.6 m へ移しておく。"
     steps:
       - "口 P の bottom-right の frustum(頂点と底面の 4 隅の px)を読み、ペインの canvas を撮る。"
-      - "プライマリの view-orient-top を押して向きを替え、口 P の frustum を読む。"
+      - "プライマリの帯の「視点の操作」のパネルで view-orient-top を押して向きを替え、口 P の frustum を読む。"
       - "pane-close-bottom-right を押す。口 Y を読み、pane-close-bottom-left の有無を読む。toggle-bottom-pane を押す。口 Y を読む。"
     expected:
       - "frustum が null でなく、底面の 4 隅が頂点と違う位置にあり、水色(#4dd0e1 に近い)の画素が 20 以上ある。"
       - "底面の 4 隅のどれかの画面の位置が押す前から 2 px より動く。"
       - "右を閉じると bottom-left だけになり、下の段に 1 つだけのペインには pane-close-bottom-left が無い。toggle-bottom-pane の後は panes が top-left だけで、高さが中央パネルの高さと同じ(±2 px)。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、クロップを帯の view-crop・ペインの帯の view-crop とポップオーバーの当て方、向き・固定・平行投影を「視点の操作」のパネル、ドールハウスを表示設定のポップオーバーの手順へ改めた。"
 
   - id: FT-3912
     title: トップバーで下の段を隠して開き直してから出すと、下の段の分割と各ペインの種類・3D 表示の状態が同じで戻り、左右のパネルの入切で左右のパネルが開閉する

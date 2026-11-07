@@ -9,6 +9,7 @@ import { expect, test } from '@playwright/test';
 import { DOLLHOUSE_COLORS, DOLLHOUSE_ROOF_SITE_NAME, DOLLHOUSE_ROOM, DOLLHOUSE_SITE_NAME, dollhouseRoofSite, dollhouseRoomSite, dollhouseSite } from './fake-ivion/dollhouse-room.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
+import { chooseViewOp, closeCropSettings, cropButton, dollhouseSwitch, closeDisplaySettings, openCropSettings, setCropMode, setDollhouse, toggleCrop, viewMenuButton } from './support/crop.ts';
 import { decodePng, type Image } from './support/pixels.ts';
 
 interface ProbeDollhouse {
@@ -172,21 +173,21 @@ async function openRoom(a: AppHandle): Promise<void> {
   await a.waitSettled();
 }
 
-test('ドールハウスの見本 外から見ると手前の壁が消えて奥が見え、視点は動かず、オービット・階の切り取りと互いに独立する', async () => {
+test('ドールハウスの見本 外から見ると手前の壁が消えて奥が見え、視点は動かず、オービット・クロップのフロアと互いに独立する', async () => {
   app = await launchApp({ caseId: 'dollhouse-sample' });
   await openRoom(app);
-  // 階の切り取りは断面の区画に在る(機能設計 §21.11)。
-  await app.openSection('clip');
+  // 2026-11-07 からドールハウスは表示設定のポップオーバー(点群の ▾)のスイッチ、オービットは帯の「視点の操作」のパネル、階の切り取りはクロップのモード「フロア」(support/crop.ts)。
 
-  // 通常・一人称・階の切り取りは切りで始まり、描いている点は全部が法線を持つ。
+  // 通常・一人称で始まり、描いている点は全部が法線を持つ。
   let p = await probeDollhouse(app);
-  expect(p).toMatchObject({ mode: 'normal', camera: 'firstPerson', cut: false, ceiling: null, orbit: null });
+  expect(p).toMatchObject({ mode: 'normal', camera: 'firstPerson', orbit: null });
   expect(p.withNormals).toBe(await app.drawnPoints());
-  await expect(app.testId('view-dollhouse-toggle')).toHaveAttribute('aria-pressed', 'false');
-  // 上部の道具の並び(FT-1608): 点群 / パノラマは左端、全体を表示は右端。点群の表示の道具は
-  // ドールハウス → オービット → オルソ → クロップの順のアイコンの入切の組。全体を表示もアイコンだけ(入切でない)。
+  await expect(await dollhouseSwitch(app.page)).not.toBeChecked();
+  await closeDisplaySettings(app.page);
+  // 上部の道具の並び(FT-1608): 点群 / パノラマは左端、全体を表示は右端。右寄せの道具はクロップの塊(主ボタン・▾)→ 視点の操作 → 全体を表示の順(機能設計 §9.14.1)。
   const canvasBox = (await app.testId('view-canvas').boundingBox())!;
-  const kindBox = (await app.testId('view-kind-cloud').boundingBox())!;
+  // 表示の種類の切り替えはパノラマが先(2026-11-07。機能設計 §20.3.4)。
+  const kindBox = (await app.testId('view-kind-pano').boundingBox())!;
   const fitBox = (await app.testId('view-fit').boundingBox())!;
   // 2026-11-06 の中央パネルのレイアウト(§58)から、帯の左端にはペインのメニュー(≡)が入るので、点群 / パノラマはその右 8 px。
   const menuBox = (await app.testId('pane-menu-top-left').boundingBox())!;
@@ -194,22 +195,17 @@ test('ドールハウスの見本 外から見ると手前の壁が消えて奥�
   expect(Math.abs(kindBox.x - (menuBox.x + menuBox.width) - 8)).toBeLessThanOrEqual(1);
   expect(Math.abs(kindBox.y - fitBox.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(canvasBox.x + canvasBox.width - (fitBox.x + fitBox.width) - 8)).toBeLessThanOrEqual(1);
-  const group = app.testId('view-cloud-tools');
-  const order = await group.locator('button').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
-  expect(order).toEqual(['view-dollhouse-toggle', 'view-orbit', 'view-projection', 'view-crop']);
-  for (const id of order) {
-    const btn = app.testId(id!);
-    expect((await btn.innerText()).trim(), id!).toBe('');
-    await expect(btn.locator('svg')).toHaveCount(1);
-    await expect(btn).toHaveAttribute('aria-pressed', /^(true|false)$/);
-    const title = await btn.getAttribute('title');
-    expect(title, id!).toBeTruthy();
-    expect(await btn.getAttribute('aria-label'), id!).toBe(title);
+  const right = [cropButton(app.page), app.testId('view-crop-settings'), viewMenuButton(app.page), app.testId('view-fit')];
+  const xs: number[] = [];
+  for (const l of right) xs.push((await l.boundingBox())!.x);
+  for (let i = 1; i < xs.length; i++) expect(xs[i]!).toBeGreaterThan(xs[i - 1]!);
+  for (const l of [cropButton(app.page), viewMenuButton(app.page)]) {
+    expect((await l.innerText()).trim()).toBe('');
+    await expect(l.locator('svg')).toHaveCount(1);
+    expect(await l.getAttribute('title')).toBeTruthy();
+    expect(await l.getAttribute('aria-label')).toBeTruthy();
   }
-  // 組は隙間なく並ぶ(隣り合うボタンの境目の重なりは 1 px)。
-  const boxes = await Promise.all(order.map(async (id) => (await app!.testId(id!).boundingBox())!));
-  for (let i = 1; i < boxes.length; i++) expect(Math.abs(boxes[i]!.x - (boxes[i - 1]!.x + boxes[i - 1]!.width))).toBeLessThanOrEqual(1.5);
-  await expect(app.testId('view-dollhouse-toggle')).toHaveAttribute('title', /^(ドールハウス|Dollhouse)$/);
+  await expect(cropButton(app.page)).toHaveAttribute('aria-pressed', 'false');
   const fit = app.testId('view-fit');
   expect((await fit.innerText()).trim()).toBe('');
   await expect(fit.locator('svg')).toHaveCount(1);
@@ -217,12 +213,10 @@ test('ドールハウスの見本 外から見ると手前の壁が消えて奥�
   expect(await fit.getAttribute('aria-label')).toBe(await fit.getAttribute('title'));
   await expect(app.testId('view-mode-normal')).toHaveCount(0);
   await expect(app.testId('view-mode-dollhouse')).toHaveCount(0);
-  await expect(app.testId('floor-cut-toggle')).not.toBeChecked();
-  await expect(app.testId('floor-cut-floor')).toBeDisabled();
 
   // オービット(FT-1602): 入れても視点は動かず、全体を表示は今の向き(斜めに見下ろす)のまま箱を収める。表示の種類は通常のまま。
   const posBefore = await viewPosition(app);
-  await app.testId('view-orbit').click();
+  await chooseViewOp(app.page, 'view-orbit');
   await expect.poll(async () => (await probeDollhouse(app!)).camera).toBe('orbit');
   const posAfter = await viewPosition(app);
   posAfter.forEach((v, i) => expect(v).toBeCloseTo(posBefore[i]!, 5));
@@ -248,14 +242,15 @@ test('ドールハウスの見本 外から見ると手前の壁が消えて奥�
   await app.shot('orbit-normal');
 
   // ドールハウス: 手前の壁が消え、その位置に奥の壁か床が見える。視点は動かない。
-  await app.testId('view-dollhouse-toggle').click();
+  await setDollhouse(app.page, true);
   await expect.poll(async () => (await probeDollhouse(app!)).mode).toBe('dollhouse');
   await app.waitSettled();
   const inDollhouse = await probeDollhouse(app);
   expect(inDollhouse.orbit).toEqual(p.orbit);
   expect(inDollhouse.backfacing).toBeGreaterThan(0);
   await expect(app.testId('view-dollhouse')).toBeVisible();
-  await expect(app.testId('view-dollhouse-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(await dollhouseSwitch(app.page)).toBeChecked();
+  await closeDisplaySettings(app.page);
   shot = await canvasImage(app);
   const after = pointColorAt(shot.img, shot.scale, at.x, at.y);
   console.log(`dollhouse: ドールハウス ${after?.map((v) => v.toFixed(0)).join(',') ?? '背景'}・裏側 ${inDollhouse.backfacing} / ${inDollhouse.withNormals} 点`);
@@ -263,26 +258,27 @@ test('ドールハウスの見本 外から見ると手前の壁が消えて奥�
   expect(surfaceOf(after)).not.toBe(wall.name);
   await app.shot('orbit-dollhouse');
 
-  // 階の切り取りを入れてもドールハウスとオービットは変わらない(FT-1604)。
-  await app.testId('floor-cut-toggle').check();
-  await expect.poll(async () => (await probeDollhouse(app!)).cut).toBe(true);
-  expect(await probeDollhouse(app)).toMatchObject({ mode: 'dollhouse', camera: 'orbit', cut: true });
-  await expect(app.testId('floor-cut-floor')).toBeEnabled();
+  // クロップのフロアのモードを入れてもドールハウスとオービットは変わらない(FT-1604。2026-11-07 に階の切り取りはクロップのモード「フロア」へ移した)。
+  await toggleCrop(app.page, true);
+  await setCropMode(app.page, 'floor');
+  await closeCropSettings(app.page);
+  await expect(app.testId('view-cropping')).toBeVisible();
+  expect(await probeDollhouse(app)).toMatchObject({ mode: 'dollhouse', camera: 'orbit' });
   const posOrbit = await viewPosition(app);
-  await app.testId('view-orbit').click();
+  await chooseViewOp(app.page, 'view-orbit');
   await expect.poll(async () => (await probeDollhouse(app!)).camera).toBe('firstPerson');
-  expect(await probeDollhouse(app)).toMatchObject({ mode: 'dollhouse', cut: true });
+  expect(await probeDollhouse(app)).toMatchObject({ mode: 'dollhouse' });
+  await expect(app.testId('view-cropping')).toBeVisible();
   // 切っても視点は動かない(FT-1602)。
   (await viewPosition(app)).forEach((v, i) => expect(v).toBeCloseTo(posOrbit[i]!, 5));
-  await app.testId('floor-cut-toggle').uncheck();
-  await expect.poll(async () => (await probeDollhouse(app!)).cut).toBe(false);
+  await toggleCrop(app.page, false);
+  await expect(app.testId('view-cropping')).toHaveCount(0);
   expect(await probeDollhouse(app)).toMatchObject({ mode: 'dollhouse', camera: 'firstPerson' });
 
   // 通常へ戻すと手前の壁が戻る(オービットを入れ直すと同じ視点)。
-  await app.testId('view-orbit').click();
-  await app.testId('view-dollhouse-toggle').click();
+  await chooseViewOp(app.page, 'view-orbit');
+  await setDollhouse(app.page, false);
   await expect.poll(async () => (await probeDollhouse(app!)).mode).toBe('normal');
-  await expect(app.testId('view-dollhouse-toggle')).toHaveAttribute('aria-pressed', 'false');
   await app.waitSettled();
   shot = await canvasImage(app);
   const back = (await project(app, wall.point))!;
@@ -297,7 +293,7 @@ test('ドールハウスの見本 法線の無い Alpha 現場はドールハウ
   await app.waitSettled();
   expect((await probeDollhouse(app)).withNormals).toBe(0);
   const before = await app.testId('view-canvas').screenshot();
-  await app.testId('view-dollhouse-toggle').click();
+  await setDollhouse(app.page, true);
   await expect.poll(async () => (await probeDollhouse(app!)).mode).toBe('dollhouse');
   await app.waitSettled();
   expect((await probeDollhouse(app)).backfacing).toBe(0);
@@ -313,61 +309,63 @@ test('ドールハウスの見本 法線の無い Alpha 現場はドールハウ
   expect(diff).toBe(0);
 });
 
-test('階の切り取りの見本 既定で切りで、入れると高さのスライダーと階の選択で上のノードを外し、切ると戻る', async () => {
+test('階の切り取りの見本 クロップのモード「フロア」で、選んだ階の床から高さまでを描き、高さと階の選択で上のノードを外し、切ると戻る', async () => {
+  // 2026-11-07 に階の切り取り(右パネルの断面の区画)をクロップのモード「フロア」へ置き換えた(機能設計 §9.14.4)。帯の view-crop で入れ、▾ のポップオーバーでモードと階・高さを選ぶ。
   app = await launchApp({ caseId: 'floor-cut-sample' });
   fake.setSiteModel(101, SITE_MODEL);
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await app.openSite('Alpha 現場');
   await app.waitSettled();
-  await app.openSection('clip');
-  const ceilingIs = async (h: number | null): Promise<void> => {
-    await expect.poll(async () => (await probeDollhouse(app!)).ceiling).toBe(h);
+  const zRange = async (): Promise<[number, number] | null> => {
+    const b = await app!.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { crop(): { box: { center: number[]; size: number[] } | null } | null } }).__siteVantageTestRenderer.crop()?.box ?? null);
+    return b === null ? null : [+(b.center[2]! - b.size[2]! / 2).toFixed(3), +(b.center[2]! + b.size[2]! / 2).toFixed(3)];
+  };
+  const zIs = async (z: [number, number] | null): Promise<void> => {
+    await expect.poll(zRange).toEqual(z);
     await app!.waitSettled();
   };
 
   await expect.poll(async () => (await probeDollhouse(app!)).floors).toBe(3);
-  await expect(app.testId('floor-cut-toggle')).not.toBeChecked();
-  await expect(app.testId('floor-cut-floor')).toBeDisabled();
-  await expect(app.testId('floor-cut-height')).toBeDisabled();
+  await expect(app.testId('view-crop-settings')).toBeDisabled();
   expect(await app.drawnPoints()).toBe(ALL);
 
-  // 入れる: 既定は床の最も高い 3F の床 + 2.5 m = 10.5 m。8 m より上なので全部描く。
-  await app.testId('floor-cut-toggle').check();
-  await ceilingIs(10.5);
-  await expect(app.testId('view-floor-cut')).toContainText('10.5');
-  await expect(app.testId('floor-cut-height-value')).toContainText('10.5');
-  expect(await app.drawnPoints()).toBe(ALL);
+  // 入れてフロアにする: 既定は床の最も低い 1F で、高さは 1 つ上の 2F の床までの 4 m(z 0〜4)。z 8〜16 の子を外す。
+  await toggleCrop(app.page, true);
+  await setCropMode(app.page, 'floor');
+  const floor = app.testId('crop-floor');
+  await expect(floor.locator('option')).toHaveText(['3F', '2F', '1F']);
+  await expect(floor.locator('option:checked')).toHaveText('1F');
+  await zIs([0, 4]);
+  await expect(app.testId('crop-floor-height-value')).toHaveValue('4.0');
+  expect(await app.drawnPoints()).toBe(LOWER);
   expect((await probeDollhouse(app)).mode).toBe('normal');
+  await app.shot('floor-1f');
 
-  // スライダー: 段 50 = 5.0 m で z 8〜16 の子を外す。右の端は切らない。
-  await app.testId('floor-cut-height').fill('50');
-  await ceilingIs(5);
+  // 高さの数値の欄: 10 m で z 0〜10 になり上の子も描く。スライダーの右の端はサイトの箱の高さ(16 m)。
+  await app.testId('crop-floor-height-value').fill('10');
+  await app.testId('crop-floor-height-value').press('Tab');
+  await zIs([0, 10]);
+  expect(await app.drawnPoints()).toBe(ALL);
+  expect(Number(await app.testId('crop-floor-height').getAttribute('max'))).toBe(16);
+
+  // 階の選択: 3F は上の階が無いので床 8 m + 2.5 m まで(z 8〜10.5)、1F へ戻すと高さは既定の 4 m に戻る。
+  await floor.selectOption({ label: '3F' });
+  await zIs([8, 10.5]);
+  await floor.selectOption({ label: '1F' });
+  await zIs([0, 4]);
   expect(await app.drawnPoints()).toBe(LOWER);
-  await app.shot('slider-5m');
-  const max = Number(await app.testId('floor-cut-height').getAttribute('max'));
-  await app.testId('floor-cut-height').fill(String(max));
-  await ceilingIs(null);
-  await expect(app.testId('floor-cut-floor')).toHaveValue('none');
-  expect(await app.drawnPoints()).toBe(ALL);
 
-  // 階の選択: 1F → 2.5 m、3F → 10.5 m。
-  await app.testId('floor-cut-floor').selectOption({ label: '1F' });
-  await ceilingIs(2.5);
-  await expect(app.testId('floor-cut-height')).toHaveValue('25');
-  expect(await app.drawnPoints()).toBe(LOWER);
-  await app.testId('floor-cut-floor').selectOption({ label: '3F' });
-  await ceilingIs(10.5);
+  // 切ると上を除かず、モードと階は覚えておく(入れ直すとフロアの 1F)。
+  await closeCropSettings(app.page);
+  await toggleCrop(app.page, false);
+  await zIs(null);
+  await expect(app.testId('view-cropping')).toHaveCount(0);
   expect(await app.drawnPoints()).toBe(ALL);
-  await app.testId('floor-cut-floor').selectOption({ label: '1F' });
-  await ceilingIs(2.5);
-
-  // 切ると上を除かず、高さは覚えておく(入れ直すと 2.5 m)。
-  await app.testId('floor-cut-toggle').uncheck();
-  await ceilingIs(null);
-  await expect(app.testId('view-floor-cut')).toHaveCount(0);
-  expect(await app.drawnPoints()).toBe(ALL);
-  await app.testId('floor-cut-toggle').check();
-  await ceilingIs(2.5);
+  await toggleCrop(app.page, true);
+  await zIs([0, 4]);
+  await openCropSettings(app.page);
+  await expect(app.testId('crop-mode-floor')).toHaveAttribute('aria-pressed', 'true');
+  await expect(floor.locator('option:checked')).toHaveText('1F');
 });
 
 test('点の大きさと背景色の見本 既定は減衰と黒で、減衰では近い点が大きく、背景色は再起動の後も残る', async () => {
@@ -453,7 +451,7 @@ test('FT-1609 ドールハウスの間は上から見て描いていない屋根
   await app.waitSettled();
   // 先に計測の区画を開く(右パネルの幅で描く面が変わるので、画面の位置はその後に求める)。
   await app.openSection('measure');
-  await app.testId('view-orbit').click();
+  await chooseViewOp(app.page, 'view-orbit');
   await expect.poll(async () => (await probeDollhouse(app!)).camera).toBe('orbit');
   await app.testId('view-fit').click();
   await app.waitSettled();
@@ -469,7 +467,7 @@ test('FT-1609 ドールハウスの間は上から見て描いていない屋根
   expect(normal!.point[2]).toBeCloseTo(R.z, 1);
 
   // ドールハウス: 屋根は描かれず(法線は部屋の内側 −z で、上から見ると裏側)、同じ位置で拾うのはその下の床か奥の壁の点。
-  await app.testId('view-dollhouse-toggle').click();
+  await setDollhouse(app.page, true);
   await expect.poll(async () => (await probeDollhouse(app!)).mode).toBe('dollhouse');
   await app.waitSettled();
   const hidden = await measurePick(app, at);
@@ -489,7 +487,7 @@ test('FT-1609 ドールハウスの間は上から見て描いていない屋根
 
   // ドールハウスを切ると、同じ位置で屋根の点を拾う。
   await app.page.keyboard.press('Escape');
-  await app.testId('view-dollhouse-toggle').click();
+  await setDollhouse(app.page, false);
   await expect.poll(async () => (await probeDollhouse(app!)).mode).toBe('normal');
   await app.waitSettled();
   expect((await measurePick(app, at))!.point[2]).toBeCloseTo(R.z, 1);

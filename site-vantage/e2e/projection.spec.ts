@@ -1,12 +1,14 @@
 // 機能試験 FT-3700〜FT-3703(test-functional/projection.yml。点群の表示の透視と平行投影の切り替え。詳細設計 §53)。
 // 一人称で平行投影を押すと画面が動かずに一人称のまま平行投影になること、ホイールで見える高さが変わり平行投影の間もオービットを入切できること、動かさずに戻すと元の一人称へ戻ること、
 // 平行投影の間のクロップと向きのボタン、開き直しても平行投影で始まること・パノラマの表示の間に出ないこと・ja/en の名前を見る。視点は試験の口 dollhouse() で読む。
+// 2026-11-07 から平行投影・オービット・向きは帯の「視点の操作」のパネルの選択肢、クロップは帯の主ボタン view-crop(support/crop.ts)。
 import { rmSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { PanoViewProbe, ProbeDollhouse } from '../src/shared/test-probe.ts';
 import { MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { AppHandle } from './support/app.ts';
+import { ALPHA_SITE_BOX, chooseViewOp, closeViewMenu, openViewMenu, placeSiteCrop, toggleCrop, viewOpState } from './support/crop.ts';
 import { B, JA_ENV, center, waitStill, wheel } from './support/ft.ts';
 import { RED } from './support/pixels.ts';
 
@@ -39,7 +41,6 @@ async function launch(caseId: string, extra: boolean): Promise<AppHandle> {
   rmSync(a.workDir, { recursive: true, force: true });
   app = a;
   await a.launch();
-  await a.openSection('clip');
   await a.loginWithMandate(fake, fake.F1, 'inst1');
   await a.openSite(extra ? MAP_SITE_NAME : 'Alpha 現場');
   await a.waitSettled();
@@ -51,22 +52,23 @@ test('FT-3700 一人称で平行投影を押すと、一人称のまま押した
   const a = await launch('FT-3700', false);
   const before = await doll(a);
   const red0 = await B(a, RED);
-  await a.testId('view-projection').click();
+  await chooseViewOp(a.page, 'view-projection');
   await waitStill(a);
   const on = await doll(a);
   const red1 = await B(a, RED);
-  const pressed = await a.testId('view-projection').getAttribute('aria-pressed');
-  const orbitEnabled = await a.testId('view-orbit').isEnabled();
-  const orbitPressed = await a.testId('view-orbit').getAttribute('aria-pressed');
+  const pressed = String((await viewOpState(a.page, 'view-projection')).pressed);
+  const orbit0 = await viewOpState(a.page, 'view-orbit');
+  const orbitEnabled = orbit0.enabled;
+  const orbitPressed = String(orbit0.pressed);
   await a.shot('ortho');
   await wheel(a, 1);
   await waitStill(a);
   const wheeled = await doll(a);
   // 平行投影の間もオービットの入切ができ、見える高さは変わらない(2026-11-06)。
-  await a.testId('view-orbit').click();
+  await chooseViewOp(a.page, 'view-orbit');
   await waitStill(a);
   const orbitOn = await doll(a);
-  await a.testId('view-orbit').click();
+  await chooseViewOp(a.page, 'view-orbit');
   await waitStill(a);
   const orbitOff = await doll(a);
   log('FT-3700', { before: before.view, on: on.view, orbit: on.orbit, h: on.orthoHeight, red0, red1, pressed, orbitEnabled, orbitPressed, wheeled: { h: wheeled.orthoHeight, view: wheeled.view }, orbitOn: { orbit: orbitOn.orbit !== null, h: orbitOn.orthoHeight }, orbitOff: { orbit: orbitOff.orbit !== null, h: orbitOff.orthoHeight } });
@@ -102,12 +104,12 @@ test('FT-3700 一人称で平行投影を押すと、一人称のまま押した
 test('FT-3701 平行投影の間に動かさずにもう一度押すと透視へ戻り、切り替える前の一人称の視点に戻る', async () => {
   const a = await launch('FT-3701', false);
   const before = await doll(a);
-  await a.testId('view-projection').click();
+  await chooseViewOp(a.page, 'view-projection');
   await waitStill(a);
-  await a.testId('view-projection').click();
+  await chooseViewOp(a.page, 'view-projection');
   await waitStill(a);
   const back = await doll(a);
-  const pressed = await a.testId('view-projection').getAttribute('aria-pressed');
+  const pressed = String((await viewOpState(a.page, 'view-projection')).pressed);
   log('FT-3701', { before: before.view, back: back.view, orbit: back.orbit, projection: back.projection, h: back.orthoHeight, pressed });
   expect.soft(pressed).toBe('false');
   expect.soft(back.orbit).toBeNull();
@@ -120,10 +122,15 @@ test('FT-3701 平行投影の間に動かさずにもう一度押すと透視へ
 
 test('FT-3702 平行投影の間もクロップを入れて取っ手で箱が変わり、向きのボタンで仰角が替わる', async () => {
   const a = await launch('FT-3702', false);
-  await a.testId('view-projection').click();
+  await chooseViewOp(a.page, 'view-projection');
   await waitStill(a);
-  await a.testId('crop-toggle').check();
+  await toggleCrop(a.page, true);
   await a.testId('view-cropping').waitFor();
+  // 手順 CB: サイトの箱を置いて開き直す(面の丸を出すためギズモも入れる。2026-11-07 に矩形のリセットを除いた)。平行投影は設定に残るので平行投影で始まる。
+  await placeSiteCrop(a, fake!, fake!.F1, 'inst1', 101, ALPHA_SITE_BOX, { gizmo: true });
+  await a.openSite('Alpha 現場');
+  await a.testId('view-cropping').waitFor();
+  await a.waitSettled();
   await waitStill(a);
   const c0 = await crop(a);
   const d0 = await doll(a);
@@ -138,7 +145,7 @@ test('FT-3702 平行投影の間もクロップを入れて取っ手で箱が変
   await waitStill(a);
   const c1 = await crop(a);
   await a.shot('ortho-cropped');
-  await a.testId('view-orient-top').click();
+  await chooseViewOp(a.page, 'view-orient-top');
   await waitStill(a);
   const top = await doll(a);
   log('FT-3702', { projection: d0.projection, orbit: d0.orbit !== null, plus, box0: c0.box, box1: c1.box, top: top.orbit, topProjection: top.projection });
@@ -155,11 +162,10 @@ test('FT-3702 平行投影の間もクロップを入れて取っ手で箱が変
 
 test('FT-3703 平行投影を選んで開き直すと平行投影で始まり、パノラマの表示の間はボタンが出ず、名前が ja / en で切り替わる', async () => {
   const a = await launch('FT-3703', true);
-  await a.testId('view-projection').click();
+  await chooseViewOp(a.page, 'view-projection');
   await waitStill(a);
   await a.close();
   await a.launch();
-  await a.openSection('clip');
   await a.selectInstance('inst1');
   if ((await a.testId('site-list').count()) === 0) {
     await a.testId('login-start').click();
@@ -172,20 +178,27 @@ test('FT-3703 平行投影を選んで開き直すと平行投影で始まり、
   await a.waitSettled();
   await waitStill(a);
   const reopened = await doll(a);
-  const pressed = await a.testId('view-projection').getAttribute('aria-pressed');
-  const ja = { title: await a.testId('view-projection').getAttribute('title'), aria: await a.testId('view-projection').getAttribute('aria-label') };
+  // 平行投影の選択肢は帯の「視点の操作」のパネルに在る(2026-11-07)。
+  const projTexts = async (): Promise<{ title: string | null; aria: string | null }> => {
+    await openViewMenu(a.page);
+    const t = { title: await a.testId('view-projection').getAttribute('title'), aria: await a.testId('view-projection').getAttribute('aria-label') };
+    await closeViewMenu(a.page);
+    return t;
+  };
+  const pressed = String((await viewOpState(a.page, 'view-projection')).pressed);
+  const ja = await projTexts();
   await a.testId('view-kind-pano').click();
   await expect.poll(async () => (await pano(a)).kind).toBe('pano');
   const inPano = await a.testId('view-projection').count();
-  // パノラマの表示の間は点群の表示の道具の組・向きのボタン・全体を表示を出さない(2026-11-06)。
-  const hiddenInPano = { tools: await a.testId('view-cloud-tools').count(), orient: await a.testId('view-orient-top').count(), fit: await a.testId('view-fit').count(), kind: await a.testId('view-kind-cloud').count() };
+  // パノラマの表示の間は「視点の操作」のボタン・全体を表示を出さない(2026-11-06)。
+  const hiddenInPano = { tools: await a.testId('view-cloud-tools').count(), orient: await a.testId('view-ops').count(), fit: await a.testId('view-fit').count(), kind: await a.testId('view-kind-cloud').count() };
   await a.testId('view-kind-cloud').click();
   await expect.poll(async () => (await pano(a)).kind).toBe('cloud');
   await waitStill(a);
   const backFromPano = await doll(a);
   await a.toggleLanguage();
-  await expect(a.testId('view-orient-top')).toHaveAttribute('title', 'Top view');
-  const en = { title: await a.testId('view-projection').getAttribute('title'), aria: await a.testId('view-projection').getAttribute('aria-label') };
+  await expect(a.page.locator('html')).toHaveAttribute('lang', 'en');
+  const en = await projTexts();
   log('FT-3703', { projection: reopened.projection, orbit: reopened.orbit !== null, camera: reopened.camera, pressed, inPano, hiddenInPano, backFromPano: backFromPano.projection, ja, en });
   expect.soft(reopened.projection).toBe('ortho');
   // カメラの種類は保存した一人称のまま(平行投影でもオービットにしない。2026-11-06)。
@@ -193,7 +206,8 @@ test('FT-3703 平行投影を選んで開き直すと平行投影で始まり、
   expect.soft(reopened.orthoHeight).not.toBeNull();
   expect.soft(pressed).toBe('true');
   expect.soft(inPano).toBe(0);
-  expect.soft(hiddenInPano).toEqual({ tools: 0, orient: 0, fit: 0, kind: 1 });
+  // ロケーションマーカーの組 view-cloud-tools はパノラマの表示の間も出す(2026-11-07。機能設計 §20.3.4)。
+  expect.soft(hiddenInPano).toEqual({ tools: 1, orient: 0, fit: 0, kind: 1 });
   expect.soft(backFromPano.projection).toBe('ortho');
   expect.soft(backFromPano.orthoHeight).not.toBeNull();
   expect.soft(ja.title).toBe('平行投影(オルソ)。押している間は距離で縮尺が変わらない');

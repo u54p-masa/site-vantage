@@ -7,6 +7,7 @@ import type { Pane3dProbe, FloorMapProbe, LayoutProbe, PanoViewProbe } from '../
 import { MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { AppHandle } from './support/app.ts';
+import { chooseViewOp, closeCropSettings, cropButton, openCropSettings, setDollhouse, toggleCrop } from './support/crop.ts';
 import { JA_ENV, waitStill } from './support/ft.ts';
 import { decodePng, type Image } from './support/pixels.ts';
 
@@ -134,7 +135,8 @@ test('FT-3900・FT-3902〜FT-3905 既定のレイアウト、閉じるボタン�
   expect(Math.abs(pane(l, 'top-left')!.height / (total - 5) - 0.6)).toBeLessThan(0.02);
   expect(Math.abs(pane(l, 'bottom-left')!.width - pane(l, 'bottom-right')!.width)).toBeLessThanOrEqual(2);
   let e = await elevation(a);
-  expect(e.view).toEqual({ source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true });
+  // 口 P の view は 2026-11-07 から表示設定の塊(display)も持つので、選択肢の値だけを比べる。
+  expect(e.view).toMatchObject({ source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true });
   await waitRenders(a, 0);
   await expect.poll(async () => litPixels(await shot(a)), { message: '3D 表示のペインに点が出ない' }).toBeGreaterThan(200);
   const north = await shot(a);
@@ -179,10 +181,14 @@ test('FT-3900・FT-3902〜FT-3905 既定のレイアウト、閉じるボタン�
   await a.testId('pane-close-top-right').click();
   await expect.poll(async () => (await layout(a)).panes.map((p) => p.slot)).toEqual(['top-left', 'bottom-left', 'bottom-right']);
 
-  // FT-3903: 向きを東へ替えると方位が 0 になり画像が替わる。2D マップを選ぶと前の地図のペインが 3D 表示になる。
-  await menu(a, 'bottom-right', 'pane-menu-facing-east');
-  await expect.poll(async () => Math.abs((await elevation(a)).camera!.yaw), { message: '東を向かない' }).toBeLessThan(0.01);
+  // FT-3903: ペインの描く向きを替えると画像が替わる。2D マップを選ぶと前の地図のペインが 3D 表示になる。
+  // ペインのメニューの立面の向き(pane-menu-facing-*)は 2026-11-07 に除いた(機能設計 §58.4)。ペインの帯の「視点の操作」のパネルでトップに固定して描く向きを替え、サイドの固定へ戻す。
+  await chooseViewOp(a.page, 'view-lock-top', 'pane-bottom-right-');
+  await expect.poll(async () => (await elevation(a)).view.viewLock).toBe('top');
+  await expect.poll(async () => Math.abs((await elevation(a)).camera!.pitch + 89.9), { message: '真下を向かない' }).toBeLessThan(0.01);
   await expect.poll(async () => diffRatio(north, await shot(a)), { message: '向きを替えても画像が替わらない' }).toBeGreaterThan(0.01);
+  await chooseViewOp(a.page, 'view-lock-side', 'pane-bottom-right-');
+  await expect.poll(async () => (await elevation(a)).view.viewLock).toBe('side');
   await menu(a, 'bottom-right', 'pane-menu-kind-map');
   await expect.poll(async () => pane(await layout(a), 'bottom-right')!.kind).toBe('map');
   expect(pane(await layout(a), 'bottom-left')!.kind).toBe('view3d');
@@ -225,27 +231,34 @@ test('FT-3901 上下の境目のドラッグで高さが変わり、開き直し
   await expect.poll(async () => ((await layout(a)).layout as { ratio: number }).ratio).toBe(0.6);
 });
 
-test('FT-3906・FT-3910 3D 表示のペインのクロップは連動(プライマリの入切と箱)・このビューだけ・なしで、切り取る箱と線だけの箱が替わる', async () => {
+test('FT-3906・FT-3910 3D 表示のペインのクロップはプライマリ連動(プライマリの入切と箱)・クロップ(独自)・切で、切り取る箱と線だけの箱が替わる', async () => {
   test.setTimeout(6 * 60_000);
   const a = await launch('FT-3906');
   await enterRoom(a);
-  // FT-3910: 連動の間は、プライマリが切っていれば切り取らず、入れると同じ箱、切ると切り取らない。
+  const P = 'pane-bottom-right-';
+  // FT-3910: プライマリ連動の間は、プライマリが切っていれば切り取らず、入れると同じ箱、切ると切り取らない。
   let e = await elevation(a);
   expect(e.crop).toBe('linked');
   expect(e.box).toBeNull();
-  await a.testId('view-crop').click();
+  await toggleCrop(a.page, true);
   await expect.poll(async () => (await cropBox(a)) !== null).toBe(true);
   const primary = (await cropBox(a))!;
   await expect.poll(async () => (await elevation(a)).box).toEqual(primary);
   await expect.poll(async () => (await elevation(a)).center, { message: '中心が箱の中心にならない' }).toEqual([...primary.center]);
-  await a.testId('view-crop').click();
+  await toggleCrop(a.page, false);
   await expect.poll(async () => (await elevation(a)).box).toBeNull();
-  await a.testId('view-crop').click();
+  await toggleCrop(a.page, true);
   await expect.poll(async () => (await cropBox(a)) !== null).toBe(true);
   const box = (await cropBox(a))!;
 
-  // FT-3906: このビューだけ: 箱はその時のプライマリの箱、上の辺の取っ手で高さが変わり、プライマリの箱は変わらない。
-  await menu(a, 'bottom-right', 'pane-menu-crop-own');
+  // FT-3906: クロップ(独自)(2026-11-07 からペインの帯の ▾ のポップオーバーの crop-apply-own。機能設計 §9.14.6): 箱はその時のプライマリの箱、上の辺の取っ手で高さが変わり、プライマリの箱は変わらない。
+  await expect(cropButton(a.page, P)).toHaveAttribute('aria-pressed', 'true');
+  await openCropSettings(a.page, P);
+  await expect(a.testId(`${P}crop-apply-linked`)).toHaveAttribute('aria-pressed', 'true');
+  await a.testId(`${P}crop-apply-own`).click();
+  await expect.poll(async () => (await elevation(a)).crop).toBe('own');
+  await expect(a.testId(`${P}crop-apply-own`)).toHaveAttribute('aria-pressed', 'true');
+  await closeCropSettings(a.page, P);
   await expect.poll(async () => (await elevation(a)).handles.length, { message: 'own の取っ手が出ない' }).toBeGreaterThan(0);
   await waitStill(a);
   e = await elevation(a);
@@ -260,9 +273,9 @@ test('FT-3906・FT-3910 3D 表示のペインのクロップは連動(プライ�
   await expect.poll(async () => (await elevation(a)).box!.size[2]!, { message: 'own の箱が変わらない' }).toBeGreaterThan(box.size[2]! + 0.1);
   expect(await cropBox(a)).toEqual(box);
   await a.shot('own');
-  // なし: 切り取らず、プライマリの箱を線だけで描く。
+  // 切(ペインの帯の主ボタン。2026-11-07 にペインのメニューの「なし」を除いた): 切り取らず、プライマリの箱を線だけで描く。
   const rOwn = (await elevation(a)).renders;
-  await menu(a, 'bottom-right', 'pane-menu-crop-off');
+  await toggleCrop(a.page, false, P);
   await expect.poll(async () => (await elevation(a)).crop).toBe('off');
   await waitRenders(a, rOwn);
   e = await elevation(a);
@@ -270,7 +283,11 @@ test('FT-3906・FT-3910 3D 表示のペインのクロップは連動(プライ�
   expect(e.box).toBeNull();
   expect(e.outlines).toBe(1);
   expect(e.handles).toEqual([]);
+  await expect(a.testId(`${P}view-crop-settings`)).toBeDisabled();
   await a.shot('off');
+  // 入れ直すと、プライマリがクロップ中なのでプライマリ連動になる(機能設計 §9.14.6)。
+  await toggleCrop(a.page, true, P);
+  await expect.poll(async () => (await elevation(a)).crop).toBe('linked');
 });
 
 test('FT-3907 サイト座標が原点から数万 m 離れたサイトでも、3D 表示のペインに点が描かれ、パノラマの表示の間も描かれる', async () => {
@@ -298,7 +315,7 @@ test('FT-3908・FT-3911 3D 表示のペインのパノラマとロケーショ�
   const f0 = (await elevation(a)).frustum!;
   log('FT-3911 before', { cam: (await panoProbe(a)).camera });
   // プライマリの向きを替える(向きのボタンのトップで真下を向く)。
-  await a.testId('view-orient-top').click();
+  await chooseViewOp(a.page, 'view-orient-top');
   await waitStill(a);
   log('FT-3911', { cam: (await panoProbe(a)).camera });
   // 北を見る立面では視線の向きの成分は奥行きなので、底面の 4 隅の画面の位置の変わりで見る。
@@ -314,12 +331,22 @@ test('FT-3908・FT-3911 3D 表示のペインのパノラマとロケーショ�
   await a.shot('pane-pano');
   const first = (await elevation(a)).panoId;
   // 撮影位置は x の向きに並ぶので、ドラッグで見回して横の撮影位置を視野に入れる(ペインのパノラマの見回し)。
+  // 帯は描く面の上に重なる(2026-11-07)ので、帯の下に隠れていない(その点の要素が描く面の)印を選ぶ。
+  const pb = (await a.testId('layout-pane-bottom-right').getByTestId('pane-3d-canvas').boundingBox())!;
+  const clickable = async (): Promise<Pane3dProbe['markers'][number] | undefined> => {
+    for (const m of (await elevation(a)).markers) {
+      if (m.imageId === first) continue;
+      const id = await a.page.evaluate((p) => document.elementFromPoint(p.x, p.y)?.getAttribute('data-testid') ?? null, { x: pb.x + m.x, y: pb.y + m.y });
+      if (id === 'pane-3d-canvas') return m;
+    }
+    return undefined;
+  };
   const yawStart = (await elevation(a)).camera!.yaw;
-  for (let i = 0; i < 12 && (await elevation(a)).markers.length === 0; i++) await dragPane(a, 'bottom-right', -80, 0);
+  for (let i = 0; i < 24 && (await clickable()) === undefined; i++) await dragPane(a, 'bottom-right', -80, 0);
   expect((await elevation(a)).camera!.yaw).not.toBeCloseTo(yawStart, 1);
   await expect.poll(async () => (await elevation(a)).markers.length, { message: 'ペインに印が出ない' }).toBeGreaterThan(0);
-  const mk = (await elevation(a)).markers.find((m) => m.imageId !== first)!;
-  const pb = (await a.testId('layout-pane-bottom-right').getByTestId('pane-3d-canvas').boundingBox())!;
+  const mk = (await clickable())!;
+  log('FT-3908 marker', { first, mk, markers: (await elevation(a)).markers });
   await a.page.mouse.click(pb.x + mk.x, pb.y + mk.y);
   await expect.poll(async () => (await elevation(a)).panoId, { message: '印を押してもパノラマが替わらない' }).toBe(mk.imageId);
   await a.testId(`${P}pano-markers-toggle`).click();
@@ -328,9 +355,10 @@ test('FT-3908・FT-3911 3D 表示のペインのパノラマとロケーショ�
   // 点群へ戻し、固定を解いて透視・ドールハウス。
   await a.testId(`${P}view-kind-cloud`).click();
   await expect.poll(async () => (await elevation(a)).panoId).toBeNull();
-  await a.testId(`${P}view-lock-side`).click();
-  await a.testId(`${P}view-projection`).click();
-  await a.testId(`${P}view-dollhouse-toggle`).click();
+  // 固定・平行投影はペインの帯の「視点の操作」のパネル、ドールハウスはペインの表示設定のポップオーバー(2026-11-07)。
+  await chooseViewOp(a.page, 'view-lock-side', P);
+  await chooseViewOp(a.page, 'view-projection', P);
+  await setDollhouse(a.page, true, P);
   await expect.poll(async () => (await elevation(a)).view).toMatchObject({ source: 'cloud', viewLock: 'none', projection: 'perspective', dollhouse: true });
   await expect.poll(async () => (await elevation(a)).camera?.orthoHeight ?? null).toBeNull();
 

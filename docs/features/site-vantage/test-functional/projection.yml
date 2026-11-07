@@ -10,19 +10,20 @@ cases:
     status: active
     priority: high
     req_ref: "AC-1340"
-    design_ref: "functional-design.md §53.2、functional-design.md §53.4"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    design_ref: "functional-design.md §53.2、functional-design.md §53.4、functional-design.md §58.15"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。(view-projection・view-orbit・view-orient-* は帯の「視点の操作」のボタンで開くパネルの選択肢で、押す・読むときはパネルを開き、済んだら閉じる。2026-11-07)"
     steps:
       - "口 D の orbit・view・projection を読み、canvas の赤の画素の外接矩形を採る。"
-      - "view-projection を押す。aria-pressed と、view-orbit の有効と aria-pressed を読み、口 D を読み、赤の外接矩形を採る。平行投影の canvas を撮って残す。"
+      - "パネルで view-projection を押す。パネルを開いて view-projection の aria-pressed と、view-orbit の有効と aria-pressed を読み、口 D を読み、赤の外接矩形を採る。平行投影の canvas を撮って残す。"
       - "canvas の中央でホイールを奥へ 1 段(deltaY −100)。口 D の orthoHeight・orbit・view を読む。"
-      - "view-orbit を押して口 D を読み、もう一度押して口 D を読む。"
+      - "パネルで view-orbit を押して口 D を読み、もう一度押して口 D を読む。"
     expected:
       - "押す前は orbit が null、projection が perspective。"
       - "押した後は aria-pressed が true、view-orbit が有効で aria-pressed が false、orbit が null(一人称のまま)、camera が firstPerson、projection が ortho、orthoHeight が 0 より大きい。view の位置・方位・仰角が押す前と同じ(位置 ±0.01 m・角 ±0.01°)。赤の外接矩形の縦の中心が ±3px、高さが ±5% の内に収まる(赤の箱の縦は画面の中央の物と同じ奥行きにある。横は透視の遠近で手前の面が広がるので見ない)。"
       - "ホイールの後は orthoHeight が押した後の 0.9 倍(±1%)で、orbit が null のまま、view の位置が同じ(±0.01 m)。"
       - "1 回目の後は orbit が null でなく orthoHeight がホイールの後と同じ(±1%)。2 回目の後は orbit が null で orthoHeight が同じ(±1%)、projection が ortho のまま。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、平行投影・オービット・向きを帯の「視点の操作」のパネルの選択肢、クロップを帯の view-crop と手順 CB の手順へ改めた。"
 
   - id: FT-3701
     title: 平行投影の間に動かさずにもう一度押すと透視へ戻り、切り替える前の一人称の視点に戻る
@@ -34,10 +35,11 @@ cases:
     precondition: "接続先: 偽。FT-3700 と同じ。"
     steps:
       - "口 D の view を読む。"
-      - "view-projection を押し、もう一度押す。口 D を読む。"
+      - "帯の「視点の操作」のパネルで view-projection を押し、もう一度押す。口 D と、パネルを開いて view-projection の aria-pressed を読む。"
     expected:
       - "戻した後は aria-pressed が false、orbit が null(一人称)、projection が perspective、orthoHeight が null、view が最初と同じ(位置 ±0.01 m・角 ±0.01°)。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、平行投影・オービット・向きを帯の「視点の操作」のパネルの選択肢、クロップを帯の view-crop と手順 CB の手順へ改めた。"
 
   - id: FT-3702
     title: 平行投影の間もクロップを入れて取っ手で箱が変わり、向きのボタンで仰角が替わる
@@ -48,14 +50,15 @@ cases:
     design_ref: "functional-design.md §53.2、functional-design.md §53.3"
     precondition: "接続先: 偽。FT-3700 と同じ。"
     steps:
-      - "view-projection を押す。手順 C。口 C の box と face:x+ の取っ手を読む。"
+      - "帯の「視点の操作」のパネルで view-projection を押す。手順 C(帯の view-crop で入れ、手順 CB で Alpha 現場のサイトの箱とギズモを置いて開き直す。平行投影は設定に残るので平行投影で始まる)。口 C の box と face:x+ の取っ手を読む。"
       - "face:x+ を 6 割の所まで D。口 C の box を読む。"
-      - "view-orient-top を押す。口 D の orbit を読む。"
+      - "パネルで view-orient-top を押す。口 D の orbit を読む。"
     expected:
       - "手順 C の後も projection が ortho で、一人称のまま orbit が null(2026-11-06 にクロップとカメラの種類を独立にした)。face:x+ の取っ手が画面の中にある。"
       - "D の後は box の x の大きさが変わる。"
       - "トップの後は orbit の仰角が −89.9、注視点が箱の中心(±0.01 m)、projection が ortho のまま。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、平行投影・オービット・向きを帯の「視点の操作」のパネルの選択肢、クロップを帯の view-crop と手順 CB の手順へ改めた。"
 
   - id: FT-3703
     title: 平行投影を選んで開き直すと平行投影で始まり、パノラマの表示の間はボタンが出ず、名前が ja / en で切り替わる
@@ -63,14 +66,15 @@ cases:
     status: active
     priority: high
     req_ref: "AC-1343"
-    design_ref: "functional-design.md §53.4、functional-design.md §53.5"
+    design_ref: "functional-design.md §53.4、functional-design.md §53.5、functional-design.md §58.15"
     precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。"
     steps:
-      - "view-projection を押す。アプリを閉じて同じ user-data で手順 L をやり直し、地図棟を開いて落ち着くのを待つ。口 D の projection と view-projection の aria-pressed を読む。"
-      - "view-kind-pano を押してパノラマの表示へ入り、view-projection・view-cloud-tools・view-orient-top・view-fit・view-kind-cloud の数を読む。view-kind-cloud で点群の表示へ戻り、口 D の projection と orthoHeight を読む。"
-      - "ja と en で view-projection の title と aria-label を読む。"
+      - "帯の「視点の操作」のパネルで view-projection を押す。アプリを閉じて同じ user-data で手順 L をやり直し、地図棟を開いて落ち着くのを待つ。口 D の projection と、パネルを開いて view-projection の aria-pressed を読む。"
+      - "view-kind-pano を押してパノラマの表示へ入り、view-projection・view-cloud-tools・「視点の操作」のボタン(view-ops)・view-fit・view-kind-cloud の数を読む。view-kind-cloud で点群の表示へ戻り、口 D の projection と orthoHeight を読む。"
+      - "ja と en で、パネルを開いて view-projection の title と aria-label を読む。"
     expected:
       - "開き直した後も projection が ortho で aria-pressed が true。カメラの種類は保存した一人称のままで orbit が null。"
-      - "パノラマの表示の間は view-projection・view-cloud-tools・view-orient-top・view-fit が 0 個で、view-kind-cloud は 1 個(切り替えは残る)。戻った後は projection が ortho で orthoHeight が null でない。"
+      - "パノラマの表示の間は view-projection・「視点の操作」のボタン・view-fit が 0 個で、view-cloud-tools(ロケーションマーカーの組。パノラマの表示の間も出す。機能設計 §20.3.4)と view-kind-cloud は 1 個(切り替えは残る)。戻った後は projection が ortho で orthoHeight が null でない。"
       - "title と aria-label が一致し、ja「平行投影(オルソ)。押している間は距離で縮尺が変わらない」、en「Orthographic projection. While pressed, the scale does not change with distance」。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、平行投影・オービット・向きを帯の「視点の操作」のパネルの選択肢、クロップを帯の view-crop と手順 CB の手順へ改めた。"

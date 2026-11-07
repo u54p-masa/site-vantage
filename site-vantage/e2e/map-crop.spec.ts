@@ -9,6 +9,7 @@ import type { FloorMapProbe, ProbeDollhouse } from '../src/shared/test-probe.ts'
 import { MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { AppHandle } from './support/app.ts';
+import { MAP_SITE_BOX, chooseViewOp, placeSiteCrop, toggleCrop } from './support/crop.ts';
 import { JA_ENV, settingsOf, waitStill } from './support/ft.ts';
 
 interface Box {
@@ -61,7 +62,6 @@ async function launch(caseId: string, mapSite: boolean): Promise<AppHandle> {
   rmSync(a.workDir, { recursive: true, force: true });
   app = a;
   await a.launch();
-  await a.openSection('clip');
   await a.loginWithMandate(fake, fake.F1, 'inst1');
   await a.openSite(mapSite ? MAP_SITE_NAME : 'Alpha 現場');
   await a.waitSettled();
@@ -88,19 +88,20 @@ async function waitMapCrop(a: AppHandle, want: boolean): Promise<MapCrop | null>
 test('FT-424 入れたときの箱は今の位置(一人称はカメラの位置、オービットは注視点)を中心に 10 × 10 × 3 m・角 0 で、入れても画面は動かない', async () => {
   const a = await launch('FT-424', false);
   const p = (await doll(a)).view!.position;
-  await a.testId('crop-toggle').check();
+  await toggleCrop(a.page, true);
   await a.testId('view-cropping').waitFor();
   const fp = (await crop(a)).box!;
   const fpView = (await doll(a)).view!.position;
   await a.shot('first-person');
-  await a.testId('crop-toggle').uncheck();
+  await toggleCrop(a.page, false);
   await expect(a.testId('view-cropping')).toHaveCount(0);
 
-  await a.testId('view-orbit').click();
+  // オービットは帯の「視点の操作」のパネルの選択肢(2026-11-07。機能設計 §58.15)。
+  await chooseViewOp(a.page, 'view-orbit');
   await waitStill(a);
   const before = await doll(a);
   const t = before.orbit!.target;
-  await a.testId('crop-toggle').check();
+  await toggleCrop(a.page, true);
   await a.testId('view-cropping').waitFor();
   const ob = (await crop(a)).box!;
   const obView = (await doll(a)).view!.position;
@@ -119,11 +120,16 @@ test('FT-424 入れたときの箱は今の位置(一人称はカメラの位置
 test('FT-425 2D フロアマップにクロップの箱と 9 個の取っ手が描かれ、隅のドラッグで向かいの隅を保ったまま 2 辺が変わり 3D の箱と保存した箱も変わる', async () => {
   const a = await launch('FT-425', true);
   const off0 = await mapCrop(a);
-  await a.testId('crop-toggle').check();
+  await toggleCrop(a.page, true);
   await a.testId('view-cropping').waitFor();
   const m1 = (await waitMapCrop(a, true))!;
-  await a.testId('crop-reset').click();
+  // 手順 CB: サイトの箱を置いて開き直す(2026-11-07 に矩形のリセットを除いた)。
+  await placeSiteCrop(a, fake!, fake!.F1, 'inst1', MAP_SITE_ID, MAP_SITE_BOX);
+  await a.openSite(MAP_SITE_NAME);
+  await a.testId('view-cropping').waitFor();
+  await a.waitSettled();
   await waitStill(a);
+  await waitMapCrop(a, true);
   const b0 = (await crop(a)).box!;
   await expect.poll(async () => hd((await mapCrop(a))!, 'corner:++')).not.toEqual(hd(m1, 'corner:++'));
   const m0 = (await mapCrop(a))!;
@@ -148,13 +154,14 @@ test('FT-425 2D フロアマップにクロップの箱と 9 個の取っ手が�
   await a.shot('map-crop');
   mkdirSync(a.shotDir, { recursive: true });
   await a.testId('floor-map').screenshot({ path: join(a.shotDir, 'floor-map.png') });
-  // 箱の外(地図の左上の隅)のドラッグは地図のパン。
+  // 箱の外(地図の左端の中ほど。左上の隅は地図の帯のメニューのボタンに重なる)のドラッグは地図のパン。
   const view0 = await mapView(a);
-  await mapDrag(a, { x: 15, y: 15 }, { x: 65, y: 15 });
+  const mh = (await a.testId('floor-map-canvas').boundingBox())!.height / 2;
+  await mapDrag(a, { x: 15, y: mh }, { x: 65, y: mh });
   await waitStill(a);
   const b2 = (await crop(a)).box!;
   const view1 = await mapView(a);
-  await a.testId('crop-toggle').uncheck();
+  await toggleCrop(a.page, false);
   const offEnd = await waitMapCrop(a, false);
   log('FT-425', { off0, ids, yPlus, rot, b0, during, b1, from, to, m2corner: hd(m2, 'corner:++'), saved, view0, view1, b2 });
   expect.soft(off0).toBeNull();
@@ -178,13 +185,15 @@ test('FT-425 2D フロアマップにクロップの箱と 9 個の取っ手が�
 
 test('FT-426 2D フロアマップの回転の取っ手で箱が中心の周りに回り、3D の箱の yaw も変わり、Escape で押した時の箱へ戻る', async () => {
   const a = await launch('FT-426', true);
-  await a.testId('crop-toggle').check();
+  // 手順 CB: サイトの箱を置いて開き直す(2026-11-07 に矩形のリセットを除いた)。
+  await placeSiteCrop(a, fake!, fake!.F1, 'inst1', MAP_SITE_ID, MAP_SITE_BOX);
+  await a.openSite(MAP_SITE_NAME);
   await a.testId('view-cropping').waitFor();
-  await a.testId('crop-reset').click();
+  await a.waitSettled();
   await waitStill(a);
   const b0 = (await crop(a)).box!;
   await expect.poll(async () => (await mapCrop(a)) !== null).toBe(true);
-  // リセットの箱が描かれるまで待つ(中心の px は隅の平均)。
+  // 置いた箱が描かれるまで待つ(中心の px は隅の平均)。
   await expect.poll(async () => {
     const m = (await mapCrop(a))!;
     const r = hd(m, 'rotate');
