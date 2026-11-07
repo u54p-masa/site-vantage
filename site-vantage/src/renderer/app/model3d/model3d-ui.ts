@@ -118,6 +118,9 @@ export const M3D_ICONS = {
   baseSet: [p('M6 21V4'), p('M6 5h11l-2.5 4L17 13H6')],
   edges: [p('M12 2.5 20 7v10l-8 4.5L4 17V7l8-4.5Z'), p('M4 7l8 4.5L20 7M12 11.5V21.5')],
   bbox: [p('M4 4h4M10 4h4M16 4h4M4 4v4M4 10v4M4 16v4M20 4v4M20 10v4M20 16v4M4 20h4M10 20h4M16 20h4')],
+  // 3D 表示のメニュー(2026-11-07): 立方体 + 右下の「+」、本棚
+  addModel: [p('M10 3.6l6.5 3.7v7.4L10 18.4l-6.5-3.7V7.3z'), p('M10 11l6.5-3.7M10 11v7.4M10 11L3.5 7.3'), p('M16.5 17.5h5.5M19.25 14.75v5.5')],
+  library: [p(rectPath(3.5, 4, 3.5, 16, 0.5)), p(rectPath(9, 4, 3.5, 16, 0.5)), p('M14.2 5.2l3.3-.9 4 15-3.3.9z')],
   transparent: [p(rectPath(4, 4, 16, 16, 2)), p('M4 9h16M4 14h16M9 4v16M14 4v16', { opacity: 0.5 })],
   disp: [p(rectPath(8, 8, 12, 12, 1.5)), p('M16 4H5.5A1.5 1.5 0 0 0 4 5.5V16')],
 } as const satisfies Record<string, readonly IconShape[]>;

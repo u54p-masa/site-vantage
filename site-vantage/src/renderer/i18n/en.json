@@ -826,8 +826,8 @@
       "simultaneous": "Transform unlocked models together"
     },
     "menu": {
-      "load": "Load CAD model",
-      "fromLibrary": "Add from CAD model library"
+      "load": "Add 3D model",
+      "fromLibrary": "Add from 3D model library"
     },
     "place": {
       "title": "Load CAD model",
@@ -2366,7 +2366,6 @@
     "markers": "Location markers",
     "markersOnTitle": "Location markers: shown (click to hide)",
     "markersOffTitle": "Location markers: hidden (click to show)",
-    "menu": "View as panorama",
     "label": "Panorama: {dataset} #{id}",
     "stageCoarse": "low resolution",
     "stageFine": "high resolution",

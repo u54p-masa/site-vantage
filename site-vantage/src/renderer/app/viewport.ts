@@ -105,7 +105,6 @@ import { isUnregistered } from '../../shared/poi-api.ts';
 import { sightLine } from '../view/poi-sight.ts';
 import { FloorMapService } from '../services/floor-map.service.ts';
 import { PanoViewController } from '../view/pano-view-controller.ts';
-import { nearestPano } from '../view/pano-look.ts';
 import { FloorMap, type FloorMapHost } from './floor-map.ts';
 
 /** scripts/build.ts --test-hooks のときだけ真(angular.json の define。詳細設計 §3.4)。 */
@@ -246,8 +245,6 @@ interface MenuState {
   readonly x: number;
   readonly y: number;
   readonly hit: PickHit | null;
-  /** 「パノラマで見る」を出す(詳細設計 §21.4.8)。 */
-  readonly pano: boolean;
   /** 3D モデルの項目を出す。 */
   readonly place: boolean;
 }
@@ -386,7 +383,7 @@ interface MenuState {
         <sv-cad-convert-badge />
       </div>
       @if (menu(); as m) {
-        <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" [pano]="m.pano" [place]="m.place" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
+        <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" [place]="m.place" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
       }
     </div>
     @if (measure.sectionRequest().measurement !== null) {
@@ -1485,7 +1482,7 @@ export class Viewport implements OnDestroy {
         // パノラマの表示の右クリックのメニュー(機能設計 §20.3.9)。当たりは奥行きの画像の面。3D モデルを置けるときだけ開き、「パノラマで見る」は出さない。
         menu: (x, y, hit) => {
           const place = this.canPlace();
-          if (place) this.menu.set({ x, y, hit, pano: false, place });
+          if (place) this.menu.set({ x, y, hit, place });
         },
         closeMenu: () => this.closeMenu(),
       },
@@ -1639,8 +1636,7 @@ export class Viewport implements OnDestroy {
       events: {
         openMenu: (x, y, hit) => {
           const place = this.canPlace();
-          const pano = this.panoView.canEnter();
-          if (place || pano) this.menu.set({ x, y, hit, pano, place });
+          if (place) this.menu.set({ x, y, hit, place });
         },
         closeMenu: () => this.menu.set(null),
         planeFitFailed: () => this.#notices.report(NOTICE_VIEW, 'planeFitFailed', 1),
@@ -1703,16 +1699,6 @@ export class Viewport implements OnDestroy {
     this.closeMenu();
     if (m === null) return;
     const point = m.hit === null ? null : { x: m.hit.point[0], y: m.hit.point[1], z: m.hit.point[2] };
-    if (item === 'pano') {
-      // 印の上ならその印、印の外なら指した点に最も近いパノラマ(点が無ければ何もしない)。
-      const marker = this.#panoController?.markerAt(m.x, m.y) ?? null;
-      if (marker !== null) void this.panoView.open(marker);
-      else if (m.hit !== null) {
-        const near = nearestPano(this.panoView.panos(), m.hit.point);
-        if (near !== null) void this.panoView.open(near.imageId);
-      }
-      return;
-    }
     // 簡易物理の手がかり(当たりの点・源・法線・視線の向き。詳細設計 §65.15.1)。
     const hint = m.hit === null ? undefined : this.#dropHint(m.x, m.y, m.hit);
     if (item === 'load') {

@@ -56,6 +56,7 @@
 | `dragMove`・`closeBar` | 浮いた窓の移動ハンドルの印と見出しの閉じる(MM `floating-panel.ts` の `drag-icon`・`close-icon`。閉じるは線幅 1.8 で、行の `close`(線幅 2)と分ける) |
 | `shortcutPrev`・`shortcutNext` | ショートカットの行送りの ▲▼(MM `cad-model-float-menu.ts` の `.mode-shortcut-nav`) |
 | `collision`・`collisionAuto`・`play` | 干渉チェックのモード(MM `cad-model-float-menu.ts` の `'port'` の絵。3 本目の線だけ線幅 2.4)、自動実行(MM `carryin-route-icon.ts` の `modelCollisionAuto`)、実行(`play`) |
+| `addModel`・`library` | 3D 表示のメニューの「3D モデルを追加」(立方体 + 右下の「+」)・「3D モデルライブラリから追加」(本棚)。SiteVantage 独自(2026-11-07) |
 
 `IconShape.width` はその線だけの線幅。`M3D_ICON_ROUND`(`move`・`rotate`・`scale`・`relocate`・`coordSite`・`coordObject`・`play`・`collisionAuto`)は MM の `ribbon-icon.ts`・`carryin-route-icon.ts` と同じく `stroke-linecap`・`stroke-linejoin` を round にする。
 
@@ -87,7 +88,7 @@ ja / en の値は MM の辞書の値を写す。`{{x}}` は SiteVantage の `{x}
 | `model3d.row.show` / `hide` / `lock` / `unlock` | `cad.showSelected` / `hideSelected` / `lockSelected` / `unlockSelected`(行のボタンのツールチップ) |
 | `model3d.library.title` / `search` / `clearSearch` | `rightTool.model3dLibrary` / `cad.searchItems` / `cad.clearSearch` |
 | `model3d.library.addCategory` / `renameCategory` / `removeCategory` | `cad.addCategory` / `cad.renameCategory` / `cad.deleteCategory` |
-| `model3d.library.view.*` / `loading` / `failed` / `empty` / `guide` | `cad.viewLargeIcons` / `viewSmallIcons` / `viewList` / `cad.loading` / `cad.loadFailed` / `cad.empty` / `cad.placeHint`(メニュー名を「ライブラリから追加」に読み替え) |
+| `model3d.library.view.*` / `loading` / `failed` / `empty` / `guide` | `cad.viewLargeIcons` / `viewSmallIcons` / `viewList` / `cad.loading` / `cad.loadFailed` / `cad.empty` / `cad.placeHint`(メニュー名を「3D モデルライブラリから追加」に読み替え) |
 | `model3d.library.add` / `addTip` / `edit` / `editTip` / `removeItem` / `removeTip` | `cad.addItem` / `addItemTip` / `editItem` / `editItemTip` / `delete` / `deleteItemTip` |
 
 消すキー(`model3d` の下。使う所が無くなる): panel.saveAll、row.locked・row.unlocked・row.visible・row.loading、ops.displacement・ops.scaleLock・ops.limit・ops.pivot、library.rename・library.remove。
@@ -159,7 +160,7 @@ ja / en の値は MM の辞書の値を写す。`{{x}}` は SiteVantage の `{x}
 | `model3d.item.addTitle` / `editTitle` / `register` / `save` / `sectionBasic` / `sectionBasicDesc` / `sectionTransformDesc` / `category` / `newCategory` / `newCategoryName` / `currentFile` / `thumbnail` / `thumbnailCapture` | `cad.addItemTitle` / `editItemTitle` / `register` / `save` / `itemSectionBasic` / `itemSectionBasicDesc` / `itemSectionTransformDesc` / `category` / `newCategory` / `newCategoryName` / `currentFile` / `thumbnail` / `cadPreview.useAsThumbnail` |
 | `model3d.preview.edges` / `axes` / `background` / `load` / `placeholder` / `failed` | `cadPreview.showEdges` / `showAxes` / `background` / `showPreview` / `placeholder` / `cad.previewFailed` |
 | `model3d.load.errorTitle` / `formatHint` / `close` | `cad.errorShowFailed` / `errorInvalidFileFormat` / `close` |
-| `model3d.menu.load` / `fromLibrary` | `cad.ctxLoadModel` / `ctxAddFromLibrary`(`loadAtOrigin` = `ctxLoadModelAtOrigin` は 2026-11-07 に除いた) |
+| `model3d.menu.load` / `fromLibrary` | (意図的な差。2026-11-07 のユーザー指示で「3D モデルを追加」「3D モデルライブラリから追加」。mmview2 は `cad.ctxLoadModel` / `ctxAddFromLibrary`。`loadAtOrigin` は同日に除いた) |
 
 消すキー(`model3d` の下): place.icon、item.replace・item.thumbnailPick、preview.loading・preview.label。
 

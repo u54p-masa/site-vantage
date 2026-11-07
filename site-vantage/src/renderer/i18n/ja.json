@@ -826,8 +826,8 @@
       "simultaneous": "アンロックを同時変形する"
     },
     "menu": {
-      "load": "CADモデル読込",
-      "fromLibrary": "CADモデルライブラリから追加"
+      "load": "3Dモデルを追加",
+      "fromLibrary": "3Dモデルライブラリから追加"
     },
     "place": {
       "title": "CADモデル読込",
@@ -2366,7 +2366,6 @@
     "markers": "ロケーションマーカー",
     "markersOnTitle": "ロケーションマーカー: 表示中(押すと隠す)",
     "markersOffTitle": "ロケーションマーカー: 非表示(押すと表示)",
-    "menu": "パノラマで見る",
     "label": "パノラマ: {dataset} #{id}",
     "stageCoarse": "粗い写真",
     "stageFine": "細かい写真",

@@ -53,7 +53,7 @@ REQ-880(2026-11-05 ユーザー指示「3D モデルの機能は mmview2 を忠�
 | 31 | アイテムの一覧 | `.item-grid`(96 px / 64 px の格子のタイル、選んだものは 2 px のアクセントの枠)・`.item-list`(40 px のサムネイル + タイトル + 「カテゴリ / ファイル名」) | 固定 80 px のサムネイル | タイルとリストの CSS を写し、リストに 2 行目を足す | 5 |
 | 32 | 案内と操作の行 | `.hint`(10 px)・`.actions`(アイテム追加(塗り)・編集、右端に削除(赤の塗り)) | 3 つ並び | 写す。文言は `cad.placeHint` をそのまま写す(#34 でメニューの名がそろうため) | 5 |
 | 33 | プレビュー | `cad-model-preview.ts`(角丸 6 px の地 `--hover-bg`、読み込み中は回る印、失敗は赤の `cad.previewFailed`)と、ダイアログの `.preview-toolbar`(エッジ表示・座標軸表示のチェックと背景色の色の選択。既定はエッジ OFF・座標軸 ON・#4d4d4d)、ファイルが無いときの `cadPreview.placeholder`、自動プレビュー OFF のときの「プレビュー」のボタン | 文字のボタン 3 つ(背景は 2 色の巡り)、左下に「プレビュー(Z-up)」の札 | 写す。札は除く | 4 |
-| 34 | 3D 表示のメニューの文言 | `cad.ctxLoadModel`「CADモデル読込」・`ctxLoadModelAtOrigin`・`ctxAddFromLibrary`「CADモデルライブラリから追加」 | 「3D モデル読込」など | 写す。ライブラリの案内(#32)も mmview2 の `cad.placeHint` のまま写せるようになる | 4 |
+| 34 | 3D 表示のメニューの文言 | `cad.ctxLoadModel`「CADモデル読込」・`ctxLoadModelAtOrigin`・`ctxAddFromLibrary`「CADモデルライブラリから追加」 | 「3D モデルを追加」など | 写す。ライブラリの案内(#32)も mmview2 の `cad.placeHint` のまま写せるようになる | 4 |
 | 35 | 行のアイコンの拡大を閉じる契機 | `model3d-view.ts` の `.model-list` の `(scroll)="iconZoom.hide()"` | ポインタが離れたときだけ | 一覧のスクロールでも閉じる | 4 |
 
 #### 13.27.3. 読み替えの細目

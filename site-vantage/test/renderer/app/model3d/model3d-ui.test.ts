@@ -63,7 +63,7 @@ describe('UT-1572 M3D_ICONS の名前と形', () => {
       // 操作パネルの切り離しと戻し・浮いた窓の見出し(詳細設計 §64.4・§64.5)
       'undock', 'dock', 'dragMove', 'closeBar', 'shortcutPrev', 'shortcutNext',
       // 干渉チェックのモード・自動実行・実行(詳細設計 §61.8)
-      'collision', 'collisionAuto', 'play',
+      'collision', 'collisionAuto', 'addModel', 'library', 'play',
     ];
     expect(Object.keys(M3D_ICONS).sort()).toEqual([...names].sort());
     for (const [name, shapes] of Object.entries(M3D_ICONS)) {
