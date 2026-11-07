@@ -98,6 +98,129 @@ def test_shipped_samples_are_readable() -> None:
     assert {run["method"] for run in sample["runs"]} == {"word", "sentence"}
 
 
+class _MeshOut:
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+
+    def write(self, text: str) -> None:
+        self.lines.append(text)
+
+    def flush(self) -> None:
+        pass
+
+
+_REFERENCE = {"faces": 100, "facesTolerance": 0.01, "membraneRatioMax": 0.01, "distanceMedianMax": 0.01,
+              "rect": {"axis": 0, "value": 1.0, "ranges": {"1": [0, 1], "2": [0, 1]}, "depth": 0.2}}
+
+
+def _fake_mesh(monkeypatch: pytest.MonkeyPatch, seen: list[dict[str, Any]], faces: int = 100) -> None:
+    """面張りの子・結果の枠・数え方を偽にする。子は作業のフォルダの中身を控える。"""
+    from sv_inference.mesh import child, measure
+    from sv_inference.mesh import result as result_frame
+
+    def run_child(job: Path, threads: int, *_: Any, **__: Any) -> Any:
+        seen.append({"job": job, "threads": threads, "input": (job / "input.bin").read_bytes()})
+        (job / "result.svf").write_bytes(b"svf")
+        return SimpleNamespace(outcome="done")
+
+    monkeypatch.setattr(child, "run_child", run_child)
+    monkeypatch.setattr(result_frame, "parse", lambda data: (
+        {"counts": {"faces": faces}, "libs": {"open3d": "0.19.0"}}, {"vertices": None, "faces": None}))
+    monkeypatch.setattr(measure, "membrane_ratio", lambda *_: 0.0)
+
+    def distance_median(points: np.ndarray, *_: Any) -> float:
+        seen.append({"points": points})
+        return 0.001
+
+    monkeypatch.setattr(measure, "distance_median", distance_median)
+
+
+def _write_job(job: Path, data: bytes = b"in") -> None:
+    job.mkdir(parents=True, exist_ok=True)
+    (job / "header.json").write_text(json.dumps({"conditions": {"threads": 2}}), encoding="utf-8")
+    (job / "input.bin").write_bytes(data)
+
+
+def test_ut_7963_verify_mesh_sample_builds_inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """UT-7963 a〜d verify_mesh_sample は基準だけの見本では入力を作業のフォルダに作って面張りし、確かめの後に消す(§17.7.12)。"""
+    seen: list[dict[str, Any]] = []
+    _fake_mesh(monkeypatch, seen)
+    sample = tmp_path / "samples" / "mesh"
+    sample.mkdir(parents=True)
+    (sample / "reference.json").write_text(json.dumps(_REFERENCE), encoding="utf-8")
+    work = tmp_path / "work"
+    built: list[Path] = []
+    points = np.ones((3, 3), dtype=np.float32)
+
+    def build(job: Path) -> np.ndarray:
+        built.append(job)
+        _write_job(job, b"built")
+        return points
+
+    result = verify.verify_mesh_sample(sample, work, build=build)  # a: 基準だけ → 作る
+    assert result["ok"] and result["faces"] == 100 and result["open3d"] == "0.19.0"
+    assert len(built) == 1 and built[0].parent == work and built[0].name.startswith("verify-")
+    assert seen[0]["input"] == b"built" and seen[0]["threads"] == 2 and seen[1]["points"] is points
+    assert list(work.iterdir()) == [] and sorted(p.name for p in sample.iterdir()) == ["reference.json"]
+    seen.clear()  # b: 入力がそろっていれば作らずに写して使う
+    _write_job(sample / "job", b"stored")
+    np.save(sample / "box-points.npy", np.zeros((2, 3), dtype=np.float32))
+    verify.verify_mesh_sample(sample, work, build=lambda job: (_ for _ in ()).throw(AssertionError("build")))
+    assert seen[0]["input"] == b"stored" and seen[1]["points"].shape == (2, 3) and list(work.iterdir()) == []
+    (sample / "box-points.npy").unlink()  # c: 入力が 1 つでも欠ければ作る
+    built.clear()
+    verify.verify_mesh_sample(sample, work, build=build)
+    assert len(built) == 1
+    (sample / "box-points.npy").write_bytes(b"broken")  # d: そろっていても点が読めなければ sample
+    with pytest.raises(verify.VerifyError) as err:
+        verify.verify_mesh_sample(sample, work, build=build)
+    assert err.value.kind == "sample" and list(work.iterdir()) == []
+
+
+def test_ut_7963_verify_mesh_sample_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """UT-7963 e〜h 基準が無い・読めない・作るのが落ちる・基準に合わない。"""
+    seen: list[dict[str, Any]] = []
+    _fake_mesh(monkeypatch, seen, faces=200)
+    sample = tmp_path / "mesh"
+    sample.mkdir()
+    work = tmp_path / "work"
+    called: list[Path] = []
+    out = _MeshOut()
+    assert verify.run(lambda: verify.verify_mesh_sample(sample, work, build=called.append), out, "verifySample") == 1
+    assert json.loads(out.lines[-1]) == {"event": "error", "kind": "sample"} and called == []  # e: 基準が無い
+    (sample / "reference.json").write_text("{", encoding="utf-8")  # f: 読めない
+    with pytest.raises(verify.VerifyError) as err:
+        verify.verify_mesh_sample(sample, work, build=called.append)
+    assert err.value.kind == "sample" and called == []
+    (sample / "reference.json").write_text(json.dumps(_REFERENCE), encoding="utf-8")
+
+    def broken(job: Path) -> np.ndarray:
+        _write_job(job)
+        raise RuntimeError("no open3d")
+
+    out = _MeshOut()  # g: 作るのが落ちれば種別 failed で、作業のフォルダは残さない
+    assert verify.run(lambda: verify.verify_mesh_sample(sample, work, build=broken), out, "verifySample") == 1
+    assert json.loads(out.lines[-1]) == {"event": "error", "kind": "failed"} and list(work.iterdir()) == []
+
+    def build(job: Path) -> np.ndarray:
+        _write_job(job)
+        return np.zeros((1, 3), dtype=np.float32)
+
+    with pytest.raises(verify.VerifyError) as err:  # h: 面の数が基準の ±1% の外
+        verify.verify_mesh_sample(sample, work, build=build)
+    assert err.value.kind == "sampleMismatch" and list(work.iterdir()) == []
+
+
+def test_ut_7963_shipped_mesh_reference() -> None:
+    """UT-7963 i 同梱の基準は合格線と開口の矩形を持ち、入力は同梱しない。"""
+    mesh = SAMPLES / "mesh"
+    reference = json.loads((mesh / "reference.json").read_text(encoding="utf-8"))
+    assert reference["faces"] > 0 and reference["facesTolerance"] == 0.01
+    assert reference["membraneRatioMax"] == 0.01 and reference["distanceMedianMax"] == 0.01
+    assert set(reference["rect"]) == {"axis", "value", "ranges", "depth"}
+    assert not any((mesh / rel).exists() for rel in verify.MESH_SAMPLE_INPUTS)
+
+
 class _Cuda:
     def __init__(self, available: bool) -> None:
         self._available = available

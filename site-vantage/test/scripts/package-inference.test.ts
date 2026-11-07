@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildManifest, collectFiles } from '../../scripts/package-inference.ts';
+import { MESH_SAMPLE_REFERENCE, buildManifest, collectFiles } from '../../scripts/package-inference.ts';
 import { ocrModels, parseManifest, samModelIds } from '../../src/main/ai/manifest.ts';
 import { put } from './package/fixtures.ts';
 import { manifestJson } from '../main/ai/install-fixtures.ts';
@@ -67,14 +67,14 @@ describe('UT-7959 GPU の形の配布物は CPU のみの形の lock も入れ�
   const tree = (): string => {
     const d = mkdtempSync(join(tmpdir(), 'sv-pkginf-'));
     dirs.push(d);
-    for (const f of ['pyproject.toml', 'requirements-win.lock', 'requirements-linux.lock', 'requirements-cpu-win.lock', 'requirements-cpu-linux.lock', 'src/a.py']) put(join(d, f), 'x');
+    for (const f of ['pyproject.toml', 'requirements-win.lock', 'requirements-linux.lock', 'requirements-cpu-win.lock', 'requirements-cpu-linux.lock', 'samples/mesh/reference.json', 'src/a.py']) put(join(d, f), 'x');
     return d;
   };
   const { files: _f, version: _v, ...base } = manifestJson();
   it('a. gpu は 4 本の lock を全部、cpu は CPU のみの形の 2 本だけを入れる', () => {
-    expect(buildManifest(tree(), base, '1.2.3').files).toEqual(['pyproject.toml', 'requirements-cpu-linux.lock', 'requirements-cpu-win.lock', 'requirements-linux.lock', 'requirements-win.lock', 'src/a.py']);
+    expect(buildManifest(tree(), base, '1.2.3').files).toEqual(['pyproject.toml', 'requirements-cpu-linux.lock', 'requirements-cpu-win.lock', 'requirements-linux.lock', 'requirements-win.lock', 'samples/mesh/reference.json', 'src/a.py']);
     const cpu = buildManifest(tree(), { ...base, models: [], tiers: [], llama: null }, '1.2.3', 'cpu');
-    expect(cpu.files).toEqual(['pyproject.toml', 'requirements-cpu-linux.lock', 'requirements-cpu-win.lock', 'src/a.py']);
+    expect(cpu.files).toEqual(['pyproject.toml', 'requirements-cpu-linux.lock', 'requirements-cpu-win.lock', 'samples/mesh/reference.json', 'src/a.py']);
     expect(cpu.manifest.variant).toBe('cpu');
   });
   it('b. CPU のみの形の lock が欠ければ gpu でも止める', () => {
@@ -88,5 +88,31 @@ describe('UT-7959 GPU の形の配布物は CPU のみの形の lock も入れ�
     expect(linux).toBe('3.8.0');
     expect(pinned('requirements-win.lock', 'triton-windows')).toMatch(new RegExp(`^${linux!.replace(/\./g, '\\.')}\\.post\\d+$`));
     expect(pinned('requirements-win.lock', 'triton')).toBeUndefined();
+  });
+});
+
+describe('UT-7964 配布物は面張りの見本の基準を入れ、無ければ止め、入力は入れない(詳細設計 §17.7.12)', () => {
+  const tree = (): string => {
+    const d = mkdtempSync(join(tmpdir(), 'sv-pkginf-'));
+    dirs.push(d);
+    for (const f of ['pyproject.toml', 'requirements-win.lock', 'requirements-linux.lock', 'requirements-cpu-win.lock', 'requirements-cpu-linux.lock', MESH_SAMPLE_REFERENCE]) put(join(d, f), 'x');
+    return d;
+  };
+  const { files: _f, version: _v, ...base } = manifestJson();
+  it('a. 基準が無ければ gpu でも cpu でも止める', () => {
+    for (const variant of ['gpu', 'cpu'] as const) {
+      const d = tree();
+      rmSync(join(d, MESH_SAMPLE_REFERENCE));
+      expect(() => buildManifest(d, variant === 'cpu' ? { ...base, models: [], tiers: [], llama: null } : base, '1.2.3', variant), variant).toThrow(/samples\/mesh\/reference\.json/);
+    }
+  });
+  it('b. 本物の inference/ の基準は合格線と開口の矩形を持ち、見本の入力(job/・box-points.npy)は置かない', () => {
+    const dir = join(process.cwd(), 'inference', 'samples', 'mesh');
+    const ref = JSON.parse(readFileSync(join(dir, 'reference.json'), 'utf8')) as Record<string, unknown>;
+    expect(ref).toMatchObject({ facesTolerance: 0.01, membraneRatioMax: 0.01, distanceMedianMax: 0.01 });
+    expect(ref['faces']).toBeGreaterThan(0);
+    expect(ref['rect']).toMatchObject({ axis: 0 });
+    expect(collectFiles(join(process.cwd(), 'inference')).filter((f) => f.startsWith('samples/mesh/'))).toEqual([MESH_SAMPLE_REFERENCE]);
+    expect(existsSync(join(dir, 'job'))).toBe(false);
   });
 });

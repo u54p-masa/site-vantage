@@ -245,7 +245,7 @@ describe('UT-1799 ビルドは pano-worker と .wasm を置き、verify と推�
     expect(INFERENCE_FILE_RE.test('locales/pt-BR.pak')).toBe(false);
   });
 
-  it('c 5 ファイル(CPU のみの形の lock 2 本を含む。§17.7.12)の一時フォルダで package-inference を流すと、manifest.json の files が 5 ファイルの SHA-256 で manifest.json 自身を含まない', () => {
+  it('c 6 ファイル(CPU のみの形の lock 2 本と面張りの見本の基準を含む。§17.7.12)の一時フォルダで package-inference を流すと、manifest.json の files が 6 ファイルの SHA-256 で manifest.json 自身を含まない', () => {
     const source = tmp();
     const bodies: Record<string, string> = {
       'pyproject.toml': '[project]\n',
@@ -253,6 +253,7 @@ describe('UT-1799 ビルドは pano-worker と .wasm を置き、verify と推�
       'requirements-win.lock': 'x==1\n',
       'requirements-cpu-win.lock': 'y==1\n',
       'requirements-cpu-linux.lock': 'z==1\n',
+      'samples/mesh/reference.json': '{"faces":1}\n',
     };
     for (const [f, body] of Object.entries(bodies)) put(join(source, f), body);
     const { files: _files, version: _version, ...base } = manifestJson();
@@ -318,5 +319,19 @@ describe('UT-2819 組み立ての確かめで同梱の配布物を確かめる(U
     const missingEntry = staged();
     rezip(missingEntry.zip, (e) => void delete e['pyproject.toml']);
     expect(items(missingEntry.dir).map((p) => p.detail).join()).toContain('manifest の pyproject.toml がありません');
+  });
+});
+
+describe('UT-7965 組み立ての確かめは同梱の配布物に面張りの見本の基準が無ければ外れにする(詳細設計 §15.5.6・§17.7.12)', () => {
+  it('zip から samples/mesh/reference.json を除くと、項目 推論の部品の外れに基準の名前が出る', () => {
+    const work = tmp();
+    const r = stageInference(inferenceSource(tmp()), work);
+    const dir = join(work, 'resources', 'inference');
+    expect(verifyInferenceBundle({ dir, version: '0.4.0' })).toEqual([]);
+    const entries = unzipSync(readFileSync(r.zipPath));
+    delete entries['samples/mesh/reference.json'];
+    writeFileSync(r.zipPath, zipSync(entries));
+    const problems = verifyInferenceBundle({ dir, version: '0.4.0' });
+    expect(problems.filter((p) => p.detail.includes('面張りの見本の基準 samples/mesh/reference.json'))).toEqual([{ item: '推論の部品', detail: 'site-vantage-inference-0.4.0.zip に面張りの見本の基準 samples/mesh/reference.json がありません' }]);
   });
 });

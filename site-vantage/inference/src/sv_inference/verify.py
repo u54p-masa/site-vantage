@@ -239,11 +239,15 @@ def _tree_rss_mib(pid: int) -> int:
 
 
 def verify_mesh_sample(sample_dir: Path, work_dir: Path, *, clock: Callable[[], float] = time.monotonic,
-                       command: list[str] | None = None) -> dict[str, Any]:
-    """同梱の見本(合成の部屋を間隔 2 cm・パノラマ 1 枚に縮めた入力)を面張りの子で面張りし、基準と比べる。
+                       command: list[str] | None = None,
+                       build: Callable[[Path], np.ndarray] | None = None) -> dict[str, Any]:
+    """見本(合成の部屋を間隔 2 cm・パノラマ 1 枚に縮めた入力)を面張りの子で面張りし、同梱の基準と比べる。
 
-    通り道を取らず GPU のモデルを読まない。面の数が基準の ±1%、膜の割合と距離の中央値が基準の上限以下であることを
-    見る。時間と子の PC のメモリのピークを結果に残す。
+    配布物に入るのは基準 `reference.json` だけで、入力(`job/header.json`・`job/input.bin`)と箱の中の点
+    (`box-points.npy`)は sample_dir に無ければ `mesh.sample.build_sample` で work_dir の下の作業のフォルダに作り、
+    確かめの後に消す(在ればそれを使う)。基準が無い・読めないときは `sample`。通り道を取らず GPU のモデルを読まない。
+    面の数が基準の ±1%、膜の割合と距離の中央値が基準の上限以下であることを見る。時間(面張りの子の分)と子の PC の
+    メモリのピークを結果に残す。build は入力を作る関数(試験で差し替える)。
     """
     import shutil
     import tempfile
@@ -255,16 +259,23 @@ def verify_mesh_sample(sample_dir: Path, work_dir: Path, *, clock: Callable[[], 
 
     try:
         reference = json.loads((sample_dir / "reference.json").read_text(encoding="utf-8"))
-        box_points = np.load(sample_dir / "box-points.npy")
     except (OSError, ValueError):
         raise VerifyError("sample") from None
+    stored = all((sample_dir / rel).is_file() for rel in MESH_SAMPLE_INPUTS)
     work_dir.mkdir(parents=True, exist_ok=True)
     job = Path(tempfile.mkdtemp(prefix="verify-", dir=work_dir))
     peak = [0]
     stop = threading.Event()
     try:
-        for name in ("header.json", "input.bin"):
-            shutil.copyfile(sample_dir / "job" / name, job / name)
+        if stored:
+            try:
+                box_points = np.load(sample_dir / "box-points.npy")
+            except (OSError, ValueError):
+                raise VerifyError("sample") from None
+            for name in ("header.json", "input.bin"):
+                shutil.copyfile(sample_dir / "job" / name, job / name)
+        else:
+            box_points = (build or build_mesh_sample)(job)
 
         def watch(proc: Any) -> None:
             def loop() -> None:
@@ -292,6 +303,16 @@ def verify_mesh_sample(sample_dir: Path, work_dir: Path, *, clock: Callable[[], 
             "membraneRatio": round(measured["membraneRatio"], 6),
             "distanceMedian": round(measured["distanceMedian"], 6), "seconds": round(seconds, 3),
             "peakRamMiB": peak[0], "open3d": header["libs"].get("open3d")}
+
+
+MESH_SAMPLE_INPUTS = ("job/header.json", "job/input.bin", "box-points.npy")
+
+
+def build_mesh_sample(job_dir: Path) -> np.ndarray:
+    """見本の入力を job_dir に書き、箱の中の点(L、単精度)を返す(`mesh.sample.build_sample`)。"""
+    from .mesh.sample import build_sample
+
+    return build_sample(job_dir).box_points_l.astype(np.float32)
 
 
 def mesh_sample_ok(reference: dict[str, Any], measured: dict[str, Any]) -> bool:

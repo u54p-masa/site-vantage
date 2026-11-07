@@ -8,6 +8,7 @@
 // プレートの読み取りの OCR の子 ocr/(pyproject.toml・src/sv_ocr・requirements-*.lock)と wsl/setup-ocr.sh・samples/plates/ も
 // 同じ規則で入る(ocr/tests と ocr/.venv は入れない。詳細設計 §16.4.6)。base の ocr の節は manifest.ts が files と突き合わせる。
 // ガイド SETUP.md とインストールスクリプト install/ も入る(install/tests は入れない。詳細設計 §15.5.7)。基の値の正は inference/manifest-base.json。
+// 面張りの見本の基準 samples/mesh/reference.json が無ければ止める(入力は導入先で作る。詳細設計 §17.7.12)。
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -26,6 +27,9 @@ const SKIP_ANY = new Set(['.coverage', '.DS_Store']);
 const WEIGHT_EXT = ['.safetensors', '.gguf', '.pt', '.pth', '.ckpt', '.onnx', '.bin'];
 
 export class PackageInferenceError extends Error {}
+
+/** 面張りの見本の基準(詳細設計 §17.7.12)。入力は導入先の verify mesh-sample が作るので、配布物には基準だけを入れ、無ければ止める。 */
+export const MESH_SAMPLE_REFERENCE = 'samples/mesh/reference.json';
 
 export type PackageVariant = 'gpu' | 'cpu';
 
@@ -59,6 +63,8 @@ export function buildManifest(dir: string, base: Readonly<Record<string, unknown
   const files = collectFiles(dir).filter((f) => !other.includes(f));
   const missingCpu = VARIANT_LOCKS.cpu.filter((f) => !files.includes(f));
   if (missingCpu.length > 0) throw new PackageInferenceError(`CPU のみの形の lock がありません: ${missingCpu.join(', ')}`);
+  // どちらの形の配布物も CPU のみの形で入れうり、そのとき verify mesh-sample が必ず流れる(§17.7.12)。
+  if (!files.includes(MESH_SAMPLE_REFERENCE)) throw new PackageInferenceError(`面張りの見本の基準がありません: ${MESH_SAMPLE_REFERENCE}`);
   if (variant === 'cpu') base = { ...base, variant: 'cpu' };
   if (files.length === 0) throw new PackageInferenceError('入れるファイルがありません');
   const value = { ...base, version, files: Object.fromEntries(files.map((f) => [f, sha256(readFileSync(join(dir, ...f.split('/'))))])) };

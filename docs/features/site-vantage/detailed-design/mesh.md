@@ -73,7 +73,7 @@
 
 #### 17.1.5. 推論の部品 `site-vantage/inference/`
 
-`src/sv_inference/mesh/` に面張りの子プロセスの段取りと段の関数(入口は `mesh/stages.py`、子の起動は `mesh/child.py`)を、`src/sv_inference/input_job.py` に入力を分けて送るジョブを、`tests/` に合成の部屋と数え方を置く。モジュールの責務は §17.7.1。
+`src/sv_inference/mesh/` に面張りの子プロセスの段取りと段の関数(入口は `mesh/stages.py`、子の起動は `mesh/child.py`)と、確かめの見本の入力を作る合成の部屋の模型 `mesh/sample.py`・部屋の定義 `mesh/mesh-room.json`(§17.7.12)を、`samples/mesh/` に見本の基準 `reference.json` を、`src/sv_inference/input_job.py` に入力を分けて送るジョブを、`tests/` に合成の部屋と数え方を置く。モジュールの責務は §17.7.1。
 
 #### 17.1.6. 他の部品に足すもの
 

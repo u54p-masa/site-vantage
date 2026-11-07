@@ -42,6 +42,10 @@ sv-inference = "sv_inference.__main__:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# 面張りの見本の部屋の定義(詳細設計 §17.7.12)。導入先の確かめが見本の入力を作るときに読む
+[tool.setuptools.package-data]
+"sv_inference.mesh" = ["mesh-room.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]

@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { crc32 } from 'node:zlib';
 import { unzipSync } from 'fflate';
 import { MANIFEST_FILE, parseManifest } from '../../src/main/ai/manifest.ts';
+import { MESH_SAMPLE_REFERENCE } from '../package-inference.ts';
 import { parseBuildInfo, type BuildInfo } from '../../src/shared/build-info.ts';
 import { PackageError, sha256File, zipEntrySha256 } from './fetch.ts';
 import { CAD_BUNDLE_FILES, type RunLike } from './stage.ts';
@@ -435,6 +436,8 @@ export function verifyInferenceBundle(input: VerifyInferenceBundleInput): Proble
     else if (sha256Of(entries[f]!) !== expected) add(`${zipName} の ${f} の SHA-256 が manifest と合いません`);
   }
   for (const f of Object.keys(manifest.files)) if (!Object.hasOwn(entries, f)) add(`${zipName} に manifest の ${f} がありません`);
+  // 面張りの見本の基準(導入先の verify mesh-sample が使う。詳細設計 §17.7.12)。
+  if (!Object.hasOwn(entries, MESH_SAMPLE_REFERENCE)) add(`${zipName} に面張りの見本の基準 ${MESH_SAMPLE_REFERENCE} がありません`);
   if (names.includes(BUNDLE_GUIDE)) {
     const inner = entries[BUNDLE_GUIDE];
     if (inner === undefined || sha256Of(readFileSync(join(input.dir, BUNDLE_GUIDE))) !== sha256Of(inner)) add(`resources/inference/${BUNDLE_GUIDE} が ${zipName} の中の ${BUNDLE_GUIDE} と一致しません`);

@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(推論の部品の導入: 形の確かめ verify env の理由を画面まで通すこと・llama.cpp の CUDA の実行時の部品 cudart を導入で取ること・SAM 3.1 の triton の Windows 向けの依存・GPU を使う形の配布物を CPU のみの形で入れること)。帯は UT-7950〜UT-7999。
+# test-unit.yml の分割パーツ(推論の部品の導入: 形の確かめ verify env の理由を画面まで通すこと・llama.cpp の CUDA の実行時の部品 cudart を導入で取ること・SAM 3.1 の triton の Windows 向けの依存・GPU を使う形の配布物を CPU のみの形で入れること・CPU のみの形の面張りの見本の確かめの入力を導入先で作ること)。帯は UT-7950〜UT-7999。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 導入のジョブは install-job.test.ts の harness(導入先は一時フォルダ、子は偽の spawn、偽の curl.exe は URL に cudart があれば決めた中身を書く)。python は inference/tests の pytest(偽の torch・llama の出力)、スクリプトは install/tests の bash(偽の python3・curl・uv)。
 # 除外: Windows の実機での cudart の DLL の読み込み・triton-windows での import sam3・CPU のみの形の導入の通しは E2E と実機の確かめで見る(2026-11-07 のユーザー指示で後回し。タスク 20261107-site-vantage-install-native-verify の §2)。
@@ -158,3 +158,68 @@ cases:
     implemented: true
     input: "偽の python3・curl・uv で a. setup-user.sh に本体(シンボリックリンク libllama.so.0 を含む)と cudart の 2 組 b. variant cpu の manifest.json で組なし c. install.sh の計画と setup-user.sh の引数 d. install.ps1 の字句(install-ps1.test.sh)"
     expected: "a. 終了コード 0、llama/ の直下に libcudart.so.12 と libllama.so.0 のリンク、requirements-linux.lock を入れる b. 終了コード 0、requirements-cpu-linux.lock を入れる c. setup-user.sh へ llama.wsl の後に cudart の URL と SHA-256 を渡す d. cudart を Get-Verified で取り、tar.exe で llama\\ へ展開する"
+
+  - id: UT-7962
+    type: blackbox
+    title: "見本の入力 build_sample は同じ定義から同じバイトを作り、配布物の部屋の定義は試験の定義と同じ中身"
+    origin: agent
+    status: active
+    priority: high
+    target: "site-vantage/inference/src/sv_inference/mesh/sample.py の build_sample・load_spec、mesh-room.json、tests/mesh_room.py の読み込み"
+    design_ref: "detailed-design.md §17.7.12、detailed-design.md §17.8"
+    spec_file: site-vantage/inference/tests/test_mesh_room.py
+    implemented: true
+    input: "a. 配布物の定義で build_sample を 2 つの作業のフォルダへ 2 回 b. 書いた header.json c. sample.load_spec() と tests の mesh_room.load_spec() d. mesh_room の generate_room・build_input"
+    expected: "a. header.json・input.bin がバイト一致し、箱の中の点が同じで 0 個でない b. ボクセル 0.05・スレッド 2・パノラマ 1 枚 c. 同じ中身 d. sample のものと同じ関数"
+
+  - id: UT-7963
+    type: whitebox
+    title: "verify_mesh_sample は基準だけの見本では入力を作業のフォルダに作って面張りし、確かめの後に消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "site-vantage/inference/src/sv_inference/verify.py の verify_mesh_sample・build_mesh_sample・MESH_SAMPLE_INPUTS、inference/samples/mesh/reference.json"
+    design_ref: "detailed-design.md §17.7.12"
+    spec_file: site-vantage/inference/tests/test_verify.py
+    implemented: true
+    input: "偽の面張りの子・結果の枠・数え方で a. samples/mesh/ に reference.json だけ b. job/ と box-points.npy もそろう c. box-points.npy だけ欠ける d. そろっていて box-points.npy が壊れている e. reference.json が無い f. reference.json が壊れている g. 入力を作るのが例外 h. 面の数が基準の ±1% の外 i. 同梱の inference/samples/mesh/"
+    expected: "a. build を work の下の verify- の一時フォルダで 1 回呼び、子はその入力で面張りし、距離の中央値は build の返した点で数え、結果は ok、work は空で samples/mesh/ は reference.json だけ b. build を呼ばず写した入力を使う c. build を呼ぶ d. sample で work は空 e. verify.run が {event: error, kind: sample} で build を呼ばない f. sample g. verify.run が kind failed で work は空 h. sampleMismatch で work は空 i. reference.json は faces > 0・合格線 0.01 の 3 つ・rect を持ち、job/・box-points.npy は無い"
+
+  - id: UT-7964
+    type: blackbox
+    title: "配布物は面張りの見本の基準を入れ、無ければ止め、見本の入力は入れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package-inference.ts の buildManifest・MESH_SAMPLE_REFERENCE、site-vantage/inference/samples/mesh/reference.json"
+    design_ref: "detailed-design.md §17.7.12"
+    spec_file: site-vantage/test/scripts/package-inference.test.ts
+    implemented: true
+    input: "a. samples/mesh/reference.json の無い元から gpu と cpu で作る b. 本物の inference/ の samples/mesh/"
+    expected: "a. どちらも基準の名前で止める b. reference.json は facesTolerance・membraneRatioMax・distanceMedianMax が 0.01 で faces > 0・rect の axis 0、collectFiles の samples/mesh/ は reference.json だけで job/ は無い"
+
+  - id: UT-7965
+    type: blackbox
+    title: "組み立ての確かめは同梱の配布物に面張りの見本の基準が無ければ外れにする"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/verify.ts の verifyInferenceBundle"
+    design_ref: "detailed-design.md §15.5.6、detailed-design.md §17.7.12"
+    spec_file: site-vantage/test/scripts/package/verify.test.ts
+    implemented: true
+    input: "stageInference で作った置き場で、そのままと、zip から samples/mesh/reference.json を除いたもの"
+    expected: "そのままは外れが無く、除いたものは項目 推論の部品に「site-vantage-inference-0.4.0.zip に面張りの見本の基準 samples/mesh/reference.json がありません」が 1 つ出る"
+
+  - id: UT-7966
+    type: blackbox
+    title: "配布物の形(基準だけ)で verify mesh-sample が入力を作り、本物の面張りで同梱の基準に通る"
+    origin: agent
+    status: active
+    priority: high
+    target: "site-vantage/inference/src/sv_inference/verify.py の verify_mesh_sample、mesh/sample.py の build_sample、inference/samples/mesh/reference.json"
+    design_ref: "detailed-design.md §17.7.12"
+    spec_file: site-vantage/inference/tests/test_mesh_probe_verify.py
+    implemented: true
+    input: "一時の samples/mesh/ に同梱の reference.json だけを置き、本物の面張りの子で verify_mesh_sample"
+    expected: "結果が ok で seconds > 0、work は空、samples/mesh/ は reference.json だけのまま"

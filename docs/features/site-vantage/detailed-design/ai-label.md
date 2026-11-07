@@ -387,7 +387,7 @@ inference/
 
 組み立て(`package:win`): `scripts/package/inference-bundle.ts` の `stageInference` が、`pyproject.toml` の版と `manifest-base.json` から `packageInference` で zip を作業フォルダの `resources/inference/` に作り、`inference/SETUP.md` を隣へ写す。`builderConfig` の `extraResources` がこれを exe の `resources/inference/` へ置く。
 
-確かめ(`verify.ts` の `verifyInferenceBundle`、項目 `推論の部品`): 置き場に在るのが `site-vantage-inference-<版>.zip`(版は pyproject の版)と `SETUP.md` だけ。zip の `manifest.json` が `parseManifest` に通って版が一致し、`manifest.json` 以外の項目の集合が `files` と一致して各 SHA-256 が合う。重みの拡張子のファイルが無く、`SETUP.md` が zip の中のものとバイト一致する。
+確かめ(`verify.ts` の `verifyInferenceBundle`、項目 `推論の部品`): 置き場に在るのが `site-vantage-inference-<版>.zip`(版は pyproject の版)と `SETUP.md` だけ。zip の `manifest.json` が `parseManifest` に通って版が一致し、`manifest.json` 以外の項目の集合が `files` と一致して各 SHA-256 が合う。重みの拡張子のファイルが無く、`SETUP.md` が zip の中のものとバイト一致する。面張りの見本の基準 `samples/mesh/reference.json` が zip に在る(導入先の `verify mesh-sample` が使う。入力は導入先で作るので組み立てでは作らない。`mesh-infer` の詳細設計 §17.7.12)。
 
 実行のとき(`bundled-package.ts`):
 

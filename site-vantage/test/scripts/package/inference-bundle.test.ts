@@ -27,7 +27,7 @@ describe('UT-2817 組み立てで同梱の配布物とガイドを置く', () =>
     expect(readdirSync(dir).sort()).toEqual(['SETUP.md', 'site-vantage-inference-0.4.0.zip']);
     expect(r).toEqual({ version: '0.4.0', zipPath: join(dir, 'site-vantage-inference-0.4.0.zip'), guidePath: join(dir, 'SETUP.md') });
     const zip = unzipSync(readFileSync(r.zipPath));
-    expect(Object.keys(zip).sort()).toEqual(['SETUP.md', 'install/install.sh', 'manifest.json', 'pyproject.toml', 'requirements-cpu-linux.lock', 'requirements-cpu-win.lock', 'src/sv_inference/__main__.py']);
+    expect(Object.keys(zip).sort()).toEqual(['SETUP.md', 'install/install.sh', 'manifest.json', 'pyproject.toml', 'requirements-cpu-linux.lock', 'requirements-cpu-win.lock', 'samples/mesh/reference.json', 'src/sv_inference/__main__.py']);
     expect((JSON.parse(new TextDecoder().decode(zip['manifest.json'])) as { version: string }).version).toBe('0.4.0');
     expect(readFileSync(join(dir, 'SETUP.md'), 'utf8')).toBe('# ガイド\n');
   });

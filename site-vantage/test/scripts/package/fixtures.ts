@@ -82,6 +82,8 @@ export function inferenceSource(source: string, version = '0.4.0'): string {
   put(join(source, 'src/sv_inference/__main__.py'), 'print(1)\n');
   // GPU の形の配布物にも CPU のみの形の lock を入れる(§17.7.12)。
   for (const lock of ['requirements-cpu-win.lock', 'requirements-cpu-linux.lock']) put(join(source, lock), 'x==1\n');
+  // 面張りの見本の基準(§17.7.12)。
+  put(join(source, 'samples/mesh/reference.json'), '{"faces":1}\n');
   put(join(source, 'install/install.sh'), '#!/bin/bash\n');
   put(join(source, 'install/tests/install-sh.test.sh'), '#!/bin/bash\n');
   put(join(source, 'tests/test_x.py'), 'def test(): pass\n');

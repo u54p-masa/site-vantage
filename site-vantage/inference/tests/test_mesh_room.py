@@ -41,3 +41,20 @@ def test_voxelize_order_independent() -> None:
     _, k, _ = mesh_room.voxel_index(a.astype(np.float64), 0.02, (0, 0, 0))
     keys = [tuple(x) for x in k.tolist()]
     assert keys == sorted(keys)
+
+
+def test_ut_7962_build_sample_is_deterministic(tmp_path: Path) -> None:
+    """UT-7962 見本の入力 build_sample は同じ定義から同じバイトを作り、部屋の定義は試験の定義と同じ中身(詳細設計 §17.7.12)。"""
+    from sv_inference.mesh import sample
+
+    first = sample.build_sample(tmp_path / "a")  # a: 配布物の定義(mesh-room.json)で 2 回
+    second = sample.build_sample(tmp_path / "b")
+    for name in ("header.json", "input.bin"):
+        assert (tmp_path / "a" / name).read_bytes() == (tmp_path / "b" / name).read_bytes(), name
+    assert np.array_equal(first.box_points_l, second.box_points_l) and len(first.box_points_l) > 0
+    header = json.loads((tmp_path / "a" / "header.json").read_text(encoding="utf-8"))  # b: 縮めた条件
+    assert header["voxel"]["size"] == sample.SAMPLE_VOXEL == 0.05
+    assert header["conditions"]["threads"] == sample.SAMPLE_THREADS == 2
+    assert len(header["panoramas"]) == 1
+    assert sample.load_spec() == mesh_room.load_spec()  # c: 配布物の定義と試験の定義(E2E も読む)は同じ中身
+    assert mesh_room.generate_room is sample.generate_room and mesh_room.build_input is sample.build_input  # d

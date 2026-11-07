@@ -255,6 +255,7 @@ $env:HF_HOME = "<導入先>\models"; $env:HF_HUB_OFFLINE = "1"; $env:PYTHONPATH 
 - `verify env`: モデルを読まずに、PyTorch と SAM のコードの import・CUDA の小さな計算・`llama-server --version` が固定したタグ(b12063)を返し GPU を認めることを確かめます。
 - `verify sample --tier <段>`: 同梱の見本の画像(1,008 × 1,008 px の面 6 枚)を、その段の載せ方と精度で切り出し、基準の結果と比べます(物ごとの切り出しの IoU 0.95 以上、物の数と箱の数の一致)。結果の行に精度・1 面の時間・ピークの GPU のメモリ・PC のメモリが出ます。取ったモデルの段ごとに流します。
 - `verify ocr`: 見本のプレートを OCR で読み、期待の文字列がそろうかを確かめます。
+- `verify mesh-sample`: 合成の部屋の見本の入力をその場で作り(版の環境の `work` に一時に作り、終わったら消します)、面張りして同梱の基準 `samples/mesh/reference.json` と比べます(面の数が基準の ±1%、膜の割合と距離の中央値が上限以下)。CPU のみの形の導入では `verify sample` の代わりにこれが流れます。数十秒かかります。
 - アプリでは、起動のたびに調べ(GPU・ドライバ・PyTorch・llama.cpp・モデルのそろい)が流れ、設定の画面と AI のラベル付けの節に判定と理由が出ます。
 
 ## 7. 更新・戻し・取り除き

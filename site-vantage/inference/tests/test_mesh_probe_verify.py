@@ -121,3 +121,13 @@ def test_ut_2191_cpu_variant(tmp_path: Path) -> None:
         assert {"open3d", "numpy", "scipy"} <= packages
         version = re.search(r"^open3d==(\S+)", (ROOT / name).read_text(encoding="utf-8"), re.M).group(1)  # type: ignore[union-attr]
         assert set(gpu_versions.values()) == {version}
+
+
+def test_ut_7966_verify_mesh_sample_from_shipped_reference(tmp_path: Path) -> None:
+    """UT-7966 配布物の形(samples/mesh/ に基準だけ)で verify mesh-sample が入力を作って面張りし、同梱の基準に通る。"""
+    sample = tmp_path / "samples" / "mesh"
+    sample.mkdir(parents=True)
+    (sample / "reference.json").write_bytes((ROOT / "samples" / "mesh" / "reference.json").read_bytes())
+    result = verify.verify_mesh_sample(sample, tmp_path / "work")
+    assert result["ok"] and result["seconds"] > 0
+    assert list((tmp_path / "work").iterdir()) == [] and [p.name for p in sample.iterdir()] == ["reference.json"]
