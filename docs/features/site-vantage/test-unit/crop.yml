@@ -456,3 +456,29 @@ cases:
     implemented: true
     input: "画面の位置を決めた取っ手の列(x の線は横、y の線は 100 px で 60 px 上がる斜め、z の線は縦で、3 本とも (100, 100) を通る)で、a. 3 本の交わる所・x だけ・z だけ・どれも外を指す b. 面の丸・角の四角・円弧も内にある c. 横・縦・斜めへ正負の両向きに引く d. y と z が画面で同じ縦の線に写る列を上へ引く(列の順を逆にもする)、向きの余弦の差が 0.001 の内と 10° 傾いた列 e. 画面で長さ 0 の線・線分の無い線・動きの無いドラッグ・空の候補"
     expected: "a は [x, y, z]・[x]・[z]・空。b は面・角・円弧の 1 つだけ。c は横が x、縦が z、斜めが y(正負とも)。d は重なる列で置いた順の最後(z、逆の列では y)、差が 0.001 の内でも置いた順の最後、10° 傾けば列の順によらず縦の z。e は長さ 0・線分の無い線がそろい方 0 で他の軸、動きが無ければ置いた順の最後、空は null"
+
+  - id: UT-8601
+    type: blackbox
+    title: "角の四角の右ドラッグ(vertical)は頂点の鉛直線の上の移動量だけその側の水平の面を上下に動かし、水平の 2 辺と角と向かいの面を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts の dragCropBox(vertical)"
+    design_ref: "detailed-design.md §10.7.1、functional-design.md §9.5"
+    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    implemented: true
+    input: "中心 (0, 0, 0)・size (4, 2, 2)・yaw π/6 の箱を (1, −2, 12) から見て、上の頂点 7 を 1.5 上へ、下の頂点 6 を 1 下へ、上の頂点を 5 下へ(裏返り)。vertical 無しで上の頂点を上へ"
+    expected: "size (4, 2, 3.5)・中心 z 0.75、size (4, 2, 3)・中心 z −0.5、size z 0.1・中心 z −0.95(下限で止める)、角はそのまま。vertical 無しは高さ 2 のまま"
+
+  - id: UT-8602
+    type: blackbox
+    title: "CropController は角の四角の上の右ボタンの押下を上下の変形として受け、カーソルを ns-resize にする。角以外の右と修飾キー付きの右は受けない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-controller.ts の down・move・up・#updateCursor"
+    design_ref: "detailed-design.md §10.7.1、detailed-design.md §10.8"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "a. corner:+-+ の上で button 2 の押下 → 上へ 10 px → 離す b. face:x+ の上の右、corner:+-+ の上の Shift + 右、取っ手の外の右"
+    expected: "a. down が真、カーソル ns-resize、changed の箱は z の辺だけ伸び、離すと done が真でカーソルが戻る b. どれも偽で ns-resize を出さない"

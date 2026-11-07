@@ -487,7 +487,10 @@ function horizontalHit(ray: Ray, z: number): Vec3 | null {
  * ドラッグの当て方: いつも押した時の箱と、押した時・今の光線から求め直す。結果の辺は 0.1〜100,000 m へ丸め、角を正規化する。
  * 定まらない間(直線と光線がほぼ平行、水平面を真横から見る、交点がカメラの後ろ、交点が鉛直線から 1 mm 未満)は null。
  */
-export function dragCropBox(start: CropBox, handle: CropHandle, startRay: Ray, ray: Ray): CropBox | null {
+/**
+ * ドラッグの結果の箱。vertical は角の四角の右ドラッグ(2026-11-07 ユーザー指示): 頂点を通る鉛直線の上で光線に最も近い点の移動量 Δ だけ、その頂点の側の水平の面を上下に動かす(向かいの面・水平の 2 辺・角は変えない)。
+ */
+export function dragCropBox(start: CropBox, handle: CropHandle, startRay: Ray, ray: Ray, vertical = false): CropBox | null {
   const axes = cropAxes(start);
   switch (handle.kind) {
     case 'face':
@@ -507,6 +510,14 @@ export function dragCropBox(start: CropBox, handle: CropHandle, startRay: Ray, r
     case 'corner': {
       const signs = cornerSigns(handle.corner);
       const corner = cropCorners(start)[handle.corner]!;
+      if (vertical) {
+        const n = scale(axes[2], signs[2]);
+        const t0 = lineParam(corner, n, startRay);
+        const t1 = lineParam(corner, n, ray);
+        if (t0 === null || t1 === null) return null;
+        const next = clampCropSize(start.size[2] + (t1 - t0));
+        return { ...start, size: [start.size[0], start.size[1], next], center: add(start.center, scale(n, (next - start.size[2]) / 2)) };
+      }
       const p0 = horizontalHit(startRay, corner[2]);
       const p1 = horizontalHit(ray, corner[2]);
       if (p0 === null || p1 === null) return null;

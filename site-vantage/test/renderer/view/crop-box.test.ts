@@ -38,7 +38,8 @@ import {
   type CropHandle,
   type OrientedBox,
   type PlacedCropHandle,
-  type Ray,
+  type Ray,,
+  cropCorners,
 } from '../../../src/renderer/view/crop-box.ts';
 
 const RAD = Math.PI / 180;
@@ -506,3 +507,23 @@ describe('UT-859 cropBoxAt は中心に既定の大きさ 10 × 10 × 3 m・角 
   });
 });
 
+describe('UT-8601 角の四角の右ドラッグ(vertical)は頂点の鉛直線の上の移動量だけその側の水平の面を上下に動かし、水平の 2 辺と角と向かいの面を変えない', () => {
+  const b: CropBox = { center: [0, 0, 0], size: [4, 2, 2], yaw: Math.PI / 6 };
+  const eye: Vec3 = [1, -2, 12];
+  it('上の頂点を 1.5 上げ、下の頂点を 1 下げ、裏返りは下限で止める', () => {
+    const top = cropCorners(b)[7]!;
+    const up = dragCropBox(b, { kind: 'corner', corner: 7 }, rayTo(eye, top), rayTo(eye, add(top, [0, 0, 1.5])), true)!;
+    close(up.size, [4, 2, 3.5], 1e-9);
+    close(up.center, [0, 0, 0.75], 1e-9);
+    expect(up.yaw).toBe(b.yaw);
+    const bottom = cropCorners(b)[6]!;
+    const down = dragCropBox(b, { kind: 'corner', corner: 6 }, rayTo(eye, bottom), rayTo(eye, add(bottom, [0, 0, -1])), true)!;
+    close(down.size, [4, 2, 3], 1e-9);
+    close(down.center, [0, 0, -0.5], 1e-9);
+    const over = dragCropBox(b, { kind: 'corner', corner: 7 }, rayTo(eye, top), rayTo(eye, add(top, [0, 0, -5])), true)!;
+    close(over.size, [4, 2, 0.1], 1e-9);
+    close(over.center, [0, 0, -0.95], 1e-9);
+    // vertical でなければ従来どおり水平面の上の移動(高さは変えない)。
+    expect(dragCropBox(b, { kind: 'corner', corner: 7 }, rayTo(eye, top), rayTo(eye, add(top, [0, 0, 1.5])))!.size[2]).toBe(2);
+  });
+});

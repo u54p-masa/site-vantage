@@ -338,3 +338,31 @@ describe('UT-880 CropController の編集を切ると取っ手と層を出さず
     expect((h.deps.requestRender as ReturnType<typeof vi.fn>).mock.calls.length).toBe(renders2 + 1);
   });
 });
+
+describe('UT-8602 CropController は角の四角の上の右ボタンの押下を上下の変形として受け、カーソルを ns-resize にする。角以外の右と修飾キー付きの右は受けない', () => {
+  const press = (button: number, shift = false): { button: number; shift: boolean; ctrl: boolean; alt: boolean; pointerId: number } => ({ button, shift, ctrl: false, alt: false, pointerId: 0 });
+  it('角の右ドラッグで高さが変わり、カーソルが ns-resize → 離すと戻る', () => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    const [x, y] = h.at('corner:+-+');
+    expect(h.c.down(x, y, 0, press(2))).toBe(true);
+    expect(h.cursors.at(-1)).toBe('ns-resize');
+    h.c.move(x, y - 10);
+    const box = h.changed.at(-1)![0];
+    expect(box.size[2]).toBeGreaterThan(BOX.size[2]);
+    expect([box.size[0], box.size[1], box.yaw]).toEqual([BOX.size[0], BOX.size[1], BOX.yaw]);
+    h.c.up();
+    expect(h.changed.at(-1)![1]).toBe(true);
+    expect(h.cursors.at(-1)).not.toBe('ns-resize');
+  });
+  it('面の丸の右・Shift + 右・取っ手の外の右は受けない', () => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    const [fx, fy] = h.at('face:x+');
+    expect(h.c.down(fx, fy, 0, press(2))).toBe(false);
+    const [cx, cy] = h.at('corner:+-+');
+    expect(h.c.down(cx, cy, 0, press(2, true))).toBe(false);
+    expect(h.c.down(2, 2, 0, press(2))).toBe(false);
+    expect(h.cursors).not.toContain('ns-resize');
+  });
+});
