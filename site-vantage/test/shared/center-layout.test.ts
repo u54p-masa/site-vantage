@@ -4,6 +4,7 @@ import { type CenterLayout, DEFAULT_PANE_DISPLAY, DEFAULT_PANE_VIEW } from '../.
 import {
   CENTER_RATIO,
   DEFAULT_CENTER_LAYOUT,
+  lowerPaneBudgets,
   DEFAULT_CENTER_RATIO,
   DEFAULT_ROW_RATIO,
   LAYOUT_SPLITTER_PX,
@@ -33,6 +34,7 @@ import {
   closable,
   setBottomVisible,
 } from '../../src/shared/center-layout.ts';
+import { lowerPointBudget } from '../../src/shared/pane-display.ts';
 
 const D = DEFAULT_CENTER_LAYOUT;
 const V = DEFAULT_PANE_VIEW;
@@ -287,5 +289,31 @@ describe('UT-6540 下の段の非表示: 前の版の上下の分割の解除は
     expect(['top-left', 'top-right', 'bottom-left', 'bottom-right'].map((s) => closable(DEFAULT_CENTER_LAYOUT, s as never))).toEqual([false, false, true, true]);
     expect(closable(LEGACY_CENTER_LAYOUT, 'bottom-left')).toBe(false);
     expect(parseCenterLayout({ ...DEFAULT_CENTER_LAYOUT, split: false })).toBeNull();
+  });
+});
+
+describe('UT-6547 lowerPaneBudgets は 3D 表示の副ペインの上限をそれぞれ 1 段下げて表示クオリティをカスタムにし、下げられる副ペインが無ければ同じ参照(GPU のメモリ不足の段下げ)', () => {
+  it('段下げ', () => {
+    expect(lowerPointBudget(8_000_000)).toBe(4_000_000);
+    expect(lowerPointBudget(100_000_000)).toBe(60_000_000);
+    expect(lowerPointBudget(2_000_000)).toBeNull();
+    // 既定(top-right・bottom-right が 3D 表示で 800 万、bottom-left は地図): 2 つが 400 万のカスタムになり、プライマリと地図は変わらない。
+    const lowered = lowerPaneBudgets(DEFAULT_CENTER_LAYOUT);
+    expect(lowered).not.toBe(DEFAULT_CENTER_LAYOUT);
+    for (const slot of ['top-right', 'bottom-right'] as const) {
+      const pane = paneAt(lowered, slot);
+      expect(pane.kind).toBe('view3d');
+      expect(pane.kind === 'view3d' && pane.view.display.pointBudget).toBe(4_000_000);
+      expect(pane.kind === 'view3d' && pane.view.display.cloudQuality.preset).toBe('custom');
+    }
+    expect(paneAt(lowered, 'bottom-left')).toBe(paneAt(DEFAULT_CENTER_LAYOUT, 'bottom-left'));
+    expect(paneAt(lowered, 'top-left')).toBe(paneAt(DEFAULT_CENTER_LAYOUT, 'top-left'));
+    // 片方が最小(200 万)なら、もう片方だけ下がる。両方とも最小なら同じ参照。
+    const oneMin = setPaneView(DEFAULT_CENTER_LAYOUT, 'top-right', { display: { ...DEFAULT_PANE_DISPLAY, pointBudget: 2_000_000 } });
+    const again = lowerPaneBudgets(oneMin);
+    expect(paneAt(again, 'top-right').kind === 'view3d' && paneAt(again, 'top-right').view.display.pointBudget).toBe(2_000_000);
+    expect(paneAt(again, 'bottom-right').kind === 'view3d' && paneAt(again, 'bottom-right').view.display.pointBudget).toBe(4_000_000);
+    const bothMin = setPaneView(oneMin, 'bottom-right', { display: { ...DEFAULT_PANE_DISPLAY, pointBudget: 2_000_000 } });
+    expect(lowerPaneBudgets(bothMin)).toBe(bothMin);
   });
 });

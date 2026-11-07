@@ -130,7 +130,7 @@ cases:
     spec_file: site-vantage/test/main/settings-cloud-display.test.ts
     implemented: true
     input: "既定に { cloudQuality: { range: 300 } }、続けて { pointColorMode: 'dataset', edl: true, pointTransparency: 30 }。SettingsService で上限 800 万から stepDownBudget"
-    expected: "cloudQuality は balanced・300・8・50(preset は送った値のまま)、4 項目が保存されて読み直しで同じ。stepDownBudget は { pointBudget: 4000000, cloudQuality: { preset: 'custom' } } を送る"
+    expected: "cloudQuality は balanced・300・8・50(preset は送った値のまま)、4 項目が保存されて読み直しで同じ。stepDownBudget は { pointBudget: 4000000, cloudQuality: { preset: 'custom' } } を送る。stepDownBudget は副ペイン(既定の top-right・bottom-right)の上限も 800 万 → 400 万のカスタムにして center と一緒に 1 回で送る"
 
   - id: UT-5910
     type: blackbox

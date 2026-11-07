@@ -613,3 +613,16 @@ cases:
     implemented: true
     input: "3 つのプリセットの値、既定の表示設定、カラーを重ねたもの、さらに透明度 10 / データセットの色、X-Ray を重ねたもの、さらに減衰 1・背景白・エッジ・上限 200 万 / 固定 2 px"
     expected: "color = rgb・0・減衰 0.3、dataset = dataset・0・減衰 0.3、xray = mono・99・固定 1 px。知らない ID は null。既定は null、カラーを重ねれば color、透明度を変えれば null、データセットの色なら dataset。X-Ray は xray で、減衰・背景・エッジ・上限を変えても xray、固定 2 px なら null"
+
+  - id: UT-6547
+    type: blackbox
+    title: "lowerPaneBudgets は 3D 表示の副ペインの上限をそれぞれ 1 段下げて表示クオリティをカスタムにし、下げられる副ペインが無ければ同じ参照(GPU のメモリ不足の段下げ)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/center-layout.ts の lowerPaneBudgets、src/shared/pane-display.ts の lowerPointBudget"
+    design_ref: "detailed-design.md §47.3"
+    spec_file: site-vantage/test/shared/center-layout.test.ts
+    implemented: true
+    input: "lowerPointBudget(800 万・1 億・200 万)。既定のレイアウト、top-right が 200 万のもの、top-right と bottom-right が 200 万のもの"
+    expected: "400 万・6,000 万・null。既定は top-right・bottom-right が 400 万のカスタムになり、top-left と bottom-left(地図)は同じ参照。top-right が 200 万なら bottom-right だけ 400 万。両方 200 万なら同じ参照"

@@ -1,7 +1,7 @@
 // 中央パネルの分割レイアウトとペインの選択の純関数(詳細設計 §58.3)。既定・寛容な読み・厳しい検証・操作・表示の大きさ。
 // main(settings-store.ts)と renderer(viewport.ts)の両方が使う。bridge-api.ts がここの値を import するので、ここは bridge-api.ts から型だけを import する(値を import すると読み込みの順で循環する)。
 import type { CenterLayout, ElevationFacing, PaneCrop, PaneKind, PaneSetting, PaneView3dSetting, RowLayout } from './bridge-api.ts';
-import { DEFAULT_PANE_DISPLAY, isPaneDisplay, readPaneDisplay, samePaneDisplay } from './pane-display.ts';
+import { DEFAULT_PANE_DISPLAY, isPaneDisplay, lowerPointBudget, mergePaneDisplay, readPaneDisplay, samePaneDisplay } from './pane-display.ts';
 
 /** 比の範囲(上下・左右とも)。 */
 export const CENTER_RATIO = { min: 0.1, max: 0.9 } as const;
@@ -267,6 +267,23 @@ export function resetRatio(l: CenterLayout, which: 'center' | 'top' | 'bottom'):
 /** 出ている位置に map があるか。 */
 export function mapShown(l: CenterLayout): boolean {
   return visibleSlots(l).some((slot) => paneAt(l, slot).kind === 'map');
+}
+
+/**
+ * GPU のメモリ不足の段下げ: 3D 表示の副ペイン(隠れている段のものも)の上限をそれぞれ 1 段下げ、表示クオリティをカスタムにする(詳細設計 §47.3。2026-11-07)。
+ * どれも下げられなければ同じ参照。
+ */
+export function lowerPaneBudgets(l: CenterLayout): CenterLayout {
+  let out = l;
+  for (const slot of PANE_SLOTS) {
+    if (isPrimary(slot)) continue;
+    const pane = paneAt(out, slot);
+    if (pane.kind !== 'view3d') continue;
+    const lower = lowerPointBudget(pane.view.display.pointBudget);
+    if (lower === null) continue;
+    out = setPaneView(out, slot, { display: mergePaneDisplay(pane.view.display, { pointBudget: lower, cloudQuality: { preset: 'custom' } }) });
+  }
+  return out;
 }
 
 /** 出ているプライマリ以外の 3D 表示の位置(§58.16)。 */

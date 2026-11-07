@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
 import { err, ok } from '../../../src/shared/result.ts';
 import { SettingsService, lowerBudget, mergeSettings } from '../../../src/renderer/services/settings.service.ts';
+import { DEFAULT_CENTER_LAYOUT, paneAt, setPaneView } from '../../../src/shared/center-layout.ts';
+import { DEFAULT_PANE_DISPLAY } from '../../../src/shared/pane-display.ts';
 
 describe('settings.service', () => {
   it('すぐ写しへ当て、応答(メインの値)で揃える', async () => {
@@ -42,8 +44,17 @@ describe('settings.service', () => {
     const s = new SettingsService({ settingsGet: async () => err('network'), settingsUpdate: async (p) => ok({ settings: mergeSettings(DEFAULT_SETTINGS, p), saved: true }) });
     expect(s.stepDownBudget()).toBe(true);
     expect(s.settings().pointBudget).toBe(4_000_000);
-    s.settings.set({ ...DEFAULT_SETTINGS, pointBudget: 2_000_000 });
+    // プライマリも副ペイン(既定の top-right・bottom-right)も最小なら偽。
+    const minPanes = setPaneView(setPaneView(DEFAULT_CENTER_LAYOUT, 'top-right', { display: { ...DEFAULT_PANE_DISPLAY, pointBudget: 2_000_000 } }), 'bottom-right', { display: { ...DEFAULT_PANE_DISPLAY, pointBudget: 2_000_000 } });
+    s.settings.set({ ...DEFAULT_SETTINGS, pointBudget: 2_000_000, center: minPanes });
     expect(s.stepDownBudget()).toBe(false);
+    // 副ペインの上限もそれぞれ 1 段下げる(プライマリが最小でも副ペインが下げられれば真。2026-11-07)。
+    const withPane = setPaneView(minPanes, 'top-right', { display: { ...DEFAULT_PANE_DISPLAY, pointBudget: 16_000_000 } });
+    s.settings.set({ ...DEFAULT_SETTINGS, pointBudget: 2_000_000, center: withPane });
+    expect(s.stepDownBudget()).toBe(true);
+    expect(s.settings().pointBudget).toBe(2_000_000);
+    expect(paneAt(s.settings().center, 'top-right').view.display.pointBudget).toBe(8_000_000);
+    expect(paneAt(s.settings().center, 'top-right').view.display.cloudQuality.preset).toBe('custom');
   });
 });
 

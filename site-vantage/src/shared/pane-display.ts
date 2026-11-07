@@ -16,6 +16,11 @@ export const DEFAULT_BACKGROUND = '#000000';
 export const POINT_BUDGET_OPTIONS: readonly number[] = [2_000_000, 4_000_000, 8_000_000, 16_000_000, 24_000_000, 40_000_000, 60_000_000, 100_000_000];
 export const POINT_BUDGET_DEFAULT = 8_000_000;
 export const isPointBudget = (v: unknown): v is number => POINT_BUDGET_OPTIONS.includes(v as number);
+/** 今の上限の 1 段下(無ければ null。GPU のメモリ不足の段下げ。詳細設計 §47.3)。 */
+export function lowerPointBudget(budget: number): number | null {
+  const lower = POINT_BUDGET_OPTIONS.filter((b) => b < budget);
+  return lower.length === 0 ? null : lower[lower.length - 1]!;
+}
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

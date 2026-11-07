@@ -2,6 +2,8 @@
 import { BufferAttribute, OrthographicCamera, PerspectiveCamera, Points, Scene } from 'three';
 import { VolumeLayer } from '../../../src/renderer/view/volume-layer.ts';
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CENTER_LAYOUT, setPaneView } from '../../../src/shared/center-layout.ts';
+import { DEFAULT_PANE_DISPLAY } from '../../../src/shared/pane-display.ts';
 import { DEFAULT_SETTINGS, type AffineMatrix12, type AppSettings, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
 import { ok, type Result } from '../../../src/shared/result.ts';
 import { SettingsService } from '../../../src/renderer/services/settings.service.ts';
@@ -199,7 +201,9 @@ describe('SiteViewController', () => {
     const wire = (pointBudget: number) => {
       const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (patch) => ok({ settings: { ...DEFAULT_SETTINGS, ...patch } as AppSettings, saved: true }));
       const settings = new SettingsService({ settingsGet: vi.fn(), settingsUpdate });
-      settings.settings.set({ ...DEFAULT_SETTINGS, pointBudget });
+      // 副ペインの上限は最小にしておき、プライマリの上限だけで下げられるかが決まるようにする(副ペインの段下げは UT-6547)。
+      const minPanes = setPaneView(setPaneView(DEFAULT_CENTER_LAYOUT, 'top-right', { display: { ...DEFAULT_PANE_DISPLAY, pointBudget: 2_000_000 } }), 'bottom-right', { display: { ...DEFAULT_PANE_DISPLAY, pointBudget: 2_000_000 } });
+      settings.settings.set({ ...DEFAULT_SETTINGS, pointBudget, center: minPanes });
       const notice = vi.fn();
       const h = controllerHarness(undefined, {
         contextLost: () => {
@@ -214,7 +218,8 @@ describe('SiteViewController', () => {
     const a = wire(8_000_000);
     a.h.lost[0]!();
     expect(a.settings.settings().pointBudget).toBe(4_000_000);
-    expect(a.settingsUpdate).toHaveBeenCalledWith({ pointBudget: 4_000_000, cloudQuality: { preset: 'custom' } });
+    // 副ペインの上限も一緒に下げて center を送る(2026-11-07)。
+    expect(a.settingsUpdate).toHaveBeenCalledWith(expect.objectContaining({ pointBudget: 4_000_000, cloudQuality: { preset: 'custom' } }));
     expect(a.notice).toHaveBeenCalledTimes(1);
     expect(a.h.fatal).toEqual([]);
     const renders = vi.mocked(a.h.engine.requestRender).mock.calls.length;

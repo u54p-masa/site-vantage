@@ -87,7 +87,7 @@ export function datasetColorRgb(hex: string): [number, number, number];
 - `parseSettingsPatch`: `pointColorMode` は 2 つの値、`edl` は真偽、`pointTransparency` は `isPointTransparency`(0〜99 の 1 刻み)、`cloudQuality` は `parseCloudQualityPatch`(キーは `preset`・`range`・`maxDepth`・`minNodePixels` だけ。`preset` は 4 つの ID か `custom`、値は `isQualityValue`)。合わなければ変更の全体を拒む(今の項目と同じ)。
 - `normalizeSettings`: 4 項目を項目ごとに確かめ、無い・不正は既定(`rgb`・`false`・0・`DEFAULT_CLOUD_QUALITY` の項目ごと)。版は 1 のまま(前の版のファイルは 4 項目を持たないので既定になる)。
 - `SettingsStore.patch`・`mergeSettings`: `cloudQuality` は `{ ...cur.cloudQuality, ...patch.cloudQuality }`、他の 3 つは `patch.x ?? cur.x`。
-- `SettingsService.stepDownBudget`: `{ pointBudget: next, cloudQuality: { preset: 'custom' } }` を送る。
+- `SettingsService.stepDownBudget`: プライマリの上限の 1 段下 `next`(`lowerBudget` = `pane-display.ts` の `lowerPointBudget`)と、`center-layout.ts` の `lowerPaneBudgets(center)`(3D 表示の副ペインごとに `display.pointBudget` を 1 段下げて `cloudQuality.preset` を `custom` に。どれも下げられなければ同じ参照)を求め、どちらも変わらなければ偽。変わった分だけ `{ pointBudget: next, cloudQuality: { preset: 'custom' }, center }` を 1 回の変更で送る(2026-11-07 に副ペインも対象にした)。
 
 ### 47.4. 点の材質と描き方
 

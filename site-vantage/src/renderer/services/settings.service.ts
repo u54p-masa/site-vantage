@@ -1,7 +1,9 @@
 // 設定の写しの signal と settings:update(詳細設計 §1.4)。メインが正で、応答を受けて揃える。
 import { signal } from '@angular/core';
 import { DEFAULT_SETTINGS, SETTINGS_LIMITS, type AppSettings, type Model3dSettings, type Model3dSettingsPatch, type SettingsPatch, type SettingsUpdated, type SiteVantageBridge } from '../../shared/bridge-api.ts';
+import { lowerPaneBudgets } from '../../shared/center-layout.ts';
 import { applyCropPatch, applyPaneCropPatch } from '../../shared/crop.ts';
+import { lowerPointBudget } from '../../shared/pane-display.ts';
 import { applyHideVolumePatch } from '../../shared/hide-volume.ts';
 import { applyModelPhysicsPatch, applyPhysicsVoxelPatch } from '../../shared/model-physics.ts';
 import { applyDollhousePatch } from '../../shared/dollhouse.ts';
@@ -67,11 +69,8 @@ export function mergeModel3d(base: Model3dSettings, patch: Model3dSettingsPatch 
   };
 }
 
-/** 今の上限の 1 段下(無ければ null)。 */
-export function lowerBudget(budget: number): number | null {
-  const lower = SETTINGS_LIMITS.pointBudget.options.filter((b) => b < budget);
-  return lower.length === 0 ? null : lower[lower.length - 1]!;
-}
+/** 今の上限の 1 段下(無ければ null。値の正は pane-display.ts の lowerPointBudget)。 */
+export const lowerBudget = lowerPointBudget;
 
 export class SettingsService {
   readonly #bridge: Pick<SiteVantageBridge, 'settingsGet' | 'settingsUpdate'>;
@@ -125,11 +124,16 @@ export class SettingsService {
     await this.patch({ model3d: patch });
   }
 
-  /** 点の上限を 1 段下げて保存する(GPU のメモリ不足)。下げられなければ偽。表示クオリティはカスタムにする(詳細設計 §47.3)。 */
+  /**
+   * 点の上限を 1 段下げて保存する(GPU のメモリ不足)。プライマリの上限と、3D 表示の副ペインごとの上限をそれぞれ 1 段下げ(下げられないものはそのまま)、
+   * 表示クオリティをカスタムにする(詳細設計 §47.3。2026-11-07 に副ペインも対象にした)。どれも下げられなければ偽。
+   */
   stepDownBudget(): boolean {
-    const next = lowerBudget(this.settings().pointBudget);
-    if (next === null) return false;
-    void this.patch({ pointBudget: next, cloudQuality: { preset: 'custom' } });
+    const s = this.settings();
+    const next = lowerBudget(s.pointBudget);
+    const center = lowerPaneBudgets(s.center);
+    if (next === null && center === s.center) return false;
+    void this.patch({ ...(next === null ? {} : { pointBudget: next, cloudQuality: { preset: 'custom' } }), ...(center === s.center ? {} : { center }) });
     return true;
   }
 }

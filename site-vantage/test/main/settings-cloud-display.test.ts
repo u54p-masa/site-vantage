@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SETTINGS_FILE, SettingsStore, normalizeSettings } from '../../src/main/settings-store.ts';
 import { DEFAULT_SETTINGS, parseSettingsPatch, type SettingsPatch, type SiteVantageBridge } from '../../src/shared/bridge-api.ts';
 import { DEFAULT_CLOUD_QUALITY } from '../../src/shared/cloud-display.ts';
+import { lowerPaneBudgets } from '../../src/shared/center-layout.ts';
 import { ok } from '../../src/shared/result.ts';
 import { SettingsService, mergeSettings } from '../../src/renderer/services/settings.service.ts';
 import { useTmp } from './helpers.ts';
@@ -49,7 +50,8 @@ describe('settings の点群の表示の設定', () => {
     const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (p) => ok({ settings: mergeSettings(DEFAULT_SETTINGS, p), saved: true }));
     const svc = new SettingsService({ settingsGet: vi.fn(), settingsUpdate });
     expect(svc.stepDownBudget()).toBe(true);
-    expect(settingsUpdate).toHaveBeenCalledWith({ pointBudget: 4_000_000, cloudQuality: { preset: 'custom' } });
+    // 既定のレイアウトの副ペイン(top-right・bottom-right の 3D 表示)の上限も 800 万 → 400 万(カスタム)。
+    expect(settingsUpdate).toHaveBeenCalledWith({ pointBudget: 4_000_000, cloudQuality: { preset: 'custom' }, center: lowerPaneBudgets(DEFAULT_SETTINGS.center) });
     expect(svc.settings().cloudQuality.preset).toBe('custom');
   });
 });
