@@ -79,7 +79,6 @@ export class CropService {
   /** スイッチを入れられるか(サイトを開いていてサイトの箱がある)。入っている間はいつでも切れる。 */
   readonly canToggle = computed(() => this.active() || (this.#site() !== null && this.#deps.bounds() !== null));
   /** 箱をリセットできるか(クロップ中でサイトの箱がある)。 */
-  readonly canReset = computed(() => this.active() && this.#deps.bounds() !== null);
   readonly #edit = signal(true);
   /** 箱の編集(3D の枠と取っ手・2D フロアマップの取っ手)が入っているか。既定は真で保存しない(詳細設計 §10.13.1、機能設計 §9.12)。 */
   readonly edit = this.#edit.asReadonly();
@@ -176,13 +175,6 @@ export class CropService {
     if (live === null) return;
     this.#patchSettings({ cropDepth: live });
     this.#depthLive.set(null);
-  }
-
-  /** 副ペインの自分の箱をサイトの箱へ戻す。サイトの箱が無ければ何もしない(2026-11-07 にポップオーバーのリセットを除いたので、今は画面から呼ばない)。 */
-  resetPaneBox(slot: PaneSlot): void {
-    const bounds = this.#deps.bounds();
-    if (bounds === null) return;
-    this.setPaneBox(slot, cropBoxFromBounds(bounds), true);
   }
 
   // ---- 副ペインの「クロップ(独自)」のモード(詳細設計 §10.15.8、機能設計 §9.14.6) ----
@@ -399,13 +391,6 @@ export class CropService {
     this.#mapLive.set(false);
     this.box.set(null);
     this.#save(null);
-  }
-
-  /** リセット: サイトの箱で角 0 の箱にする。 */
-  reset(): void {
-    const bounds = this.#deps.bounds();
-    if (!this.active() || bounds === null) return;
-    this.#put(cropBoxFromBounds(bounds));
   }
 
   /** 3D 表示の取っ手のドラッグで箱が変わった。離した時だけ保存する。 */

@@ -84,25 +84,17 @@ describe('UT-848 入れると入れたときの箱を置いて保存し、サイ
   });
 });
 
-describe('UT-849 切ると box null で保存し、リセットはサイトの箱で角 0 を置いて保存する', () => {
-  it('a. リセット b. 切る', () => {
+describe('UT-849 切ると box null で保存し、入っている間はサイトの箱が無くても切れる', () => {
+  it('a. 切る', () => {
     const h = harness();
     h.crop.follow({ instanceId: 'A', siteId: 1 });
-    expect(h.crop.canReset()).toBe(true);
-    h.crop.reset();
-    expect(h.crop.box()).toEqual({ center: [5, 10, 2], size: [10, 20, 4], yaw: 0 });
     h.crop.setEnabled(false);
     expect(h.crop.box()).toBeNull();
-    expect(h.crops()).toEqual([
-      { instanceId: 'A', siteId: 1, box: { center: [5, 10, 2], size: [10, 20, 4], yaw: 0 } },
-      { instanceId: 'A', siteId: 1, box: null },
-    ]);
+    expect(h.crops()).toEqual([{ instanceId: 'A', siteId: 1, box: null }]);
   });
-  it('c. サイトの箱が無い状態のリセット', () => {
+  it('b. サイトの箱が無い状態', () => {
     const h = harness({ bounds: null });
     h.crop.follow({ instanceId: 'A', siteId: 1 });
-    expect(h.crop.canReset()).toBe(false);
-    h.crop.reset();
     expect(h.crop.box()).toEqual(BOX_A1);
     expect(h.settingsUpdate).not.toHaveBeenCalled();
     // 入っている間はサイトの箱が無くても切れる。
@@ -227,7 +219,7 @@ describe('UT-881 CropService の編集の入切はクロップ中だけ効き、
     h.crop.setEdit(false);
     expect(h.crop.edit()).toBe(true);
   });
-  it('b. クロップ中は切れて箱を変えず保存しない c. リセットでは戻さない d. 切って入れ直すと入り', async () => {
+  it('b. クロップ中は切れて箱を変えず保存しない c. 切って入れ直すと入り', async () => {
     const h = harness();
     h.crop.follow({ instanceId: 'A', siteId: 2 });
     h.crop.enable();
@@ -239,8 +231,6 @@ describe('UT-881 CropService の編集の入切はクロップ中だけ効き、
     expect(h.crop.canEdit()).toBe(true);
     expect(h.crop.box()).toBe(box);
     expect(h.settingsUpdate).toHaveBeenCalledTimes(1);
-    h.crop.reset();
-    expect(h.crop.edit()).toBe(false);
     h.crop.disable();
     h.crop.enable();
     expect(h.crop.edit()).toBe(true);
@@ -318,8 +308,8 @@ describe('UT-6523 ペインだけの箱: follow で読み、setPaneBox は done 
   });
 });
 
-describe('UT-7048 CropService.settled は離した時・リセット・入切・サイトの切り替えで替わり、ドラッグ中と取り消しでは替わらない(詳細設計 §65.12.3)', () => {
-  it('a〜g', () => {
+describe('UT-7048 CropService.settled は離した時・入切・サイトの切り替えで替わり、ドラッグ中と取り消しでは替わらない(詳細設計 §65.12.3)', () => {
+  it('a〜f', () => {
     const h = harness();
     const B2: CropBox = { center: [2, 2, 3], size: [1, 1, 1], yaw: 0 };
     const B3: CropBox = { center: [3, 2, 3], size: [1, 1, 1], yaw: 0 };
@@ -337,14 +327,10 @@ describe('UT-7048 CropService.settled は離した時・リセット・入切・
     expect(h.crop.box()).toEqual(B3);
     h.crop.mapCancel(B2);
     expect([h.crop.box(), h.crop.settled()]).toEqual([B2, B2]);
-    // e. リセット
-    h.crop.reset();
-    expect(h.crop.settled()).toEqual(h.crop.box());
-    expect(h.crop.settled()).not.toEqual(B2);
-    // f. 切る
+    // e. 切る
     h.crop.disable();
     expect(h.crop.settled()).toBeNull();
-    // g. 箱の無い別のサイトへ follow して enable
+    // f. 箱の無い別のサイトへ follow して enable
     h.crop.follow({ instanceId: 'A', siteId: 2 });
     expect(h.crop.settled()).toBeNull();
     h.crop.enable();

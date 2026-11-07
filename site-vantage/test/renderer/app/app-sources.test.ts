@@ -131,10 +131,9 @@ describe('UT-852 帯にクロップの主ボタンを置き、設定のポップ
     // 言語に応じた説明を title と aria-label に付ける(機能設計 §9.3)。
     expect(toggle).toContain(`[title]="i18n.t('settings.cropTitle')"`);
     expect(toggle).toContain(`[attr.aria-label]="i18n.t('settings.crop')"`);
-    // 押せる条件: 入っている間はいつでも切れ、入っていなければサイトの箱が要る。リセットはクロップ中でサイトの箱があるとき。
+    // 押せる条件: 入っている間はいつでも切れ、入っていなければサイトの箱が要る。
     const service = read('services/crop.service.ts');
     expect(service).toContain('readonly canToggle = computed(() => this.active() || (this.#site() !== null && this.#deps.bounds() !== null));');
-    expect(service).toContain('readonly canReset = computed(() => this.active() && this.#deps.bounds() !== null);');
   });
 
   it('状態行は表示点数の後にクロップ中のときだけ文言を出す', () => {
