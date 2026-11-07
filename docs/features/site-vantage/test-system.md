@@ -223,6 +223,7 @@ ST-417〜ST-420 に共通の定義。Python の環境の作り方の正は機能
 - 「uv を外した PATH」: PATH から `uv` を持つフォルダを全部外したもの。`command -v uv` が何も返さないことを確かめてから使う。
 - パッケージ A1: 試験する版を `package:linux` で作った AppImage を作業フォルダで展開し、Playwright の Electron の起動で起こすもの(FT-1981 と同じ起こし方)。A0: 機能設計 §66 を入れる前のコミットで同じく作ったもの(今までの形の導入を作るためだけに使う)。
 - 配布物 Z0・Z1: 推論の部品の CPU のみの形の zip(`node scripts/package-inference.ts --variant cpu`)で、版を v0 と、それより新しい v1 にしたもの。選ぶときはメインの `dialog.showOpenDialog` を差し替えて返す。
+- 配布物 Z2: 推論の部品の GPU を使う形の zip(`node scripts/package-inference.ts --variant gpu`)で、版を v1 にしたもの。配布物の中の `install.sh`(アプリの外からの導入)に渡すのに使う(`install.sh` が入れるのは GPU を使う形だけで、CPU のみの形はアプリの設定から入れる。詳細設計 mesh-infer.md §17.7.12)。
 - 記録つきのプロキシ X: 試験側の forward proxy(CONNECT を通す)で、宛先のホストと送受信のバイト数を記録する。アプリを `HTTPS_PROXY`・`HTTP_PROXY` を X に向けて起こす。
 - 子プロセスの控え: `/proc` を 100 ms ごとに読み、コマンド行に `sv_cad` を含むプロセスの pid・親・コマンド行・環境変数を控える(環境 F)。
 
@@ -257,7 +258,7 @@ CAD の見本は試験側の Python(製品と別の venv に `cadquery-ocp` を�
 結果の正は [`test-system-results.yml`](test-system-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
 - 2026-11-07 ST-417〜ST-420 だけを環境 F で実施: pass 1(ST-420)/ blocked 3(ST-417・ST-418・ST-419)。他のケースは 2026-11-03 の結果のまま(pass 43 / fail 2 / blocked 15 / untested 5)。
-- ST-418 は CAD 側の項目がすべて通り、推論の部品の側(Linux で導入できない)と移動の保存だけが未判定。ST-417 は AppImage を作らない指示・推論の導入が Windows 専用・install.sh が CPU のみの形を拒む(仕様との食い違い)で blocked。ST-419 は環境 W 待ち(環境 F の参考値は M-M の wasm 中央値 21.6 秒・ネイティブ 8.8〜24.7 秒、導入 17.7 秒・97 MB)。
+- ST-418 は CAD 側の項目を 2026-11-07 夕に再実施してすべて通った(変換は配置 1 回につき 1 回: s5 が 1 回・s6 が 4 回、札の最後の「running 0 秒」が無い、ネイティブの節名が製品名で wasm と同じ)。推論の部品の側(Linux で導入できない)と移動の保存だけが未判定で blocked のまま。ST-417 は AppImage を作らない指示・推論の導入が Windows 専用・install.sh が CPU のみの形を拒むこと(仕様の側で F-5 の配布物を Z2 に改めた)で blocked。ST-419 は環境 W 待ち(環境 F の参考値は M-M の wasm 中央値 21.6 秒・ネイティブ 8.8〜24.7 秒、導入 17.7 秒・97 MB)。
 - 詳細は test-system-results.yml の meta.last_run と各 note。
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

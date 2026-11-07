@@ -332,5 +332,5 @@ export function glbToOcct(bytes: Uint8Array): OcctReadResult {
   const sceneJson = (scene ?? {}) as Json;
   const children = list(sceneJson['nodes']).map((c) => visit(c, identity(), 0));
   if (meshes.every((m) => m.index.array.length === 0)) throw new GlbError('empty');
-  return { success: true, root: { name: nameOf(sceneJson) ?? 'root', meshes: [], children }, meshes };
+  return { success: true, root: { name: nameOf(sceneJson) ?? '', meshes: [], children }, meshes };
 }

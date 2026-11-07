@@ -110,6 +110,15 @@ export class CadService {
     return ok(undefined);
   }
 
+  /**
+   * アプリの終了のときの子の停止(§67.4.1)。導入のジョブと変換の実行の両方の終了の口を呼び、子の停止だけを待つ。
+   * ジョブの片付けは待たず job.json を残す(次の起動の §67.4.2 で片付ける)。
+   */
+  async shutdown(): Promise<void> {
+    // 片方が失敗しても他方を止める。止められなかった失敗は捨てる。
+    await Promise.all([this.#jobs.shutdown().catch(() => undefined), this.#runner.shutdown().catch(() => undefined)]);
+  }
+
   /** 未完了の要求 ID か(IPC の重なりの検査)。 */
   hasRequest(requestId: string): boolean {
     return this.#runner.has(requestId);

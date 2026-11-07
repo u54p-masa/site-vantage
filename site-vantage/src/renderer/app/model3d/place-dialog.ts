@@ -1,14 +1,16 @@
 // 配置ダイアログと属性編集(機能設計 §13.12.1・§13.12.2。移植元 MM `cad/load-cad-model-dialog.ts` からカテゴリ・グループ・cad-draw を除いた)。
 // 見た目は MM の見出しの行(題・キャンセル・確定)・4 節(基本情報・読込情報・変換・アイコン)・2 列の CSS を写す(機能設計 §13.27.2 #25)。左に入力、右にプレビュー。ローカルのファイルはヘッダ検査を開いた時点で行い、試し読みはプレビューの読み込みで兼ねる。
-// 自動プレビューが OFF のまま読込を押したら、画面に出さない試し読みをしてから置く(REQ-100)。
+// 自動プレビューが OFF のまま読込を押したら、画面に出さない試し読みをしてから置く(REQ-100)。試し読みのモデルは捨てずに置いた後の表示に使う(詳細設計 §67.6)。
 // 読込で記録の中身を組み、置く処理(PlacementCatalogService.place)へ渡して閉じる。進みは 3D 表示の処理中の札が出す。
 import { ModelPhysicsService } from '../../services/model-physics.service.ts';
 import type { DropHint } from '../../physics/surface-normal.ts';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
-import { MODEL3D_LIMITS, type PlacementAttribute, type PlacementInput, type Point3 } from '../../../shared/model3d-api.ts';
+import type { Object3D } from 'three';
+import { type FileRefDto, MODEL3D_LIMITS, type PlacementAttribute, type PlacementInput, type Point3 } from '../../../shared/model3d-api.ts';
+import type { OcctReadResult } from '../../../shared/occt-result.ts';
 import { I18nService } from '../../services/i18n.service.ts';
 import type { LibraryItemView } from '../../services/library-catalog.service.ts';
-import { FILE_NAME_ATTRIBUTE, ModelLoadService, SOURCE_LIBRARY_ATTRIBUTE } from '../../services/model-load.service.ts';
+import { type AdoptedConvert, FILE_NAME_ATTRIBUTE, ModelLoadService, SOURCE_LIBRARY_ATTRIBUTE, convertedName, isConvertible, sibling } from '../../services/model-load.service.ts';
 import type { CadConvertRecord } from '../../../shared/cad-api.ts';
 import { Model3dBusyService } from '../../services/model3d-busy.service.ts';
 import { type SceneRow, attributeOf } from '../../services/model3d-scene.service.ts';
@@ -19,7 +21,8 @@ import { SettingsService } from '../../services/settings.service.ts';
 import { type CadHeaderState, type CadTrialLoadState, type CadValidationMessage, cadTrialLoadFailureOf, checkCadFileHeader, judgeCadFileValidation } from '../../view/model3d/file-validation.ts';
 import { fileNameExtension, modelExtensionOf } from '../../view/model3d/file-types.ts';
 import { LEGACY_Y_UP_EXTENSIONS, type ResolvedLoadCorrections, libraryItemYUpToZUp, resolveLoadCorrections } from '../../view/model3d/load-corrections.ts';
-import { ModelLoader, discardModelObject } from '../../view/model3d/model-loader.ts';
+import { ModelLoader, type ModelLoadResult, discardModelObject } from '../../view/model3d/model-loader.ts';
+import { usableOcctResult } from '../../view/model3d/occt-result-json.ts';
 import { ORIGIN_CORRECTIONS, type OriginCorrectionChoice, normalizeOriginCorrectionChoice, toOriginCorrectionAttribute } from '../../view/model3d/origin-correction.ts';
 import { extractUrdfAttributes } from '../../view/model3d/urdf-extract.ts';
 import { ModelPreview, type PreviewSource } from './model-preview.ts';
@@ -49,6 +52,91 @@ export function baseName(fileName: string): string {
 /** 大きさの表示(MB は 1,048,576 バイト・小数 1 桁)。 */
 export function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** 試し読みで組み立てたモデルと、その変換の結果と記録(詳細設計 §67.6)。 */
+export interface TrialModel<T = Object3D> {
+  readonly root: T;
+  readonly occtResult: unknown;
+  readonly convert: CadConvertRecord | null;
+}
+
+/**
+ * 試し読みのモデルの持ち主(詳細設計 §67.6)。「置くときに渡す」(take)か「捨てる」(drop)のどちらかを一度だけ行う。
+ * 持ち直すときは前のモデルを捨てる。
+ */
+export class TrialModelHolder<T = Object3D> {
+  readonly #discard: (root: T) => void;
+  #held: TrialModel<T> | null = null;
+
+  constructor(discard: (root: T) => void) {
+    this.#discard = discard;
+  }
+
+  get held(): boolean {
+    return this.#held !== null;
+  }
+
+  hold(model: TrialModel<T>): void {
+    this.drop();
+    this.#held = model;
+  }
+
+  /** 置くときに渡す(持ち主から外す)。持っていなければ null。 */
+  take(): TrialModel<T> | null {
+    const m = this.#held;
+    this.#held = null;
+    return m;
+  }
+
+  /** 捨てる。持っていなければ何もしない。 */
+  drop(): void {
+    const m = this.take();
+    if (m !== null) this.#discard(m.root);
+  }
+}
+
+/**
+ * 画面に出さない試し読み(詳細設計 §67.6)。ModelLoader で読み、judge(試し読みの状態を写して判定する)が真ならモデルを holder に持たせて
+ * 置くときに渡し、偽なら捨てる。読めなければ ModelLoader の例外をそのまま投げる(呼び手が試し読みの失敗に写す)。
+ */
+export async function trialLoadModel(loader: Pick<ModelLoader, 'load'>, fileName: string, bytes: Uint8Array, signal: AbortSignal, holder: TrialModelHolder<Object3D>, judge: (loaded: ModelLoadResult) => boolean): Promise<boolean> {
+  const loaded = await loader.load(fileNameExtension(fileName), bytes.slice().buffer, signal, { transfer: true, label: fileName });
+  holder.hold({ root: loaded.root, occtResult: loaded.occtResult, convert: loaded.convert });
+  const passed = judge(loaded);
+  if (!passed) holder.drop();
+  return passed;
+}
+
+/**
+ * 置くときに渡すモデルを決める(詳細設計 §67.6)。プレビューの中身があればプレビューを優先して試し読みのモデルを捨て、
+ * 無ければ試し読みのモデルを渡す。どちらも無ければ null(置いた後の表示の読み込みに任せる)。
+ */
+export function chooseLoadedModel<T>(preview: { readonly object: T | null; readonly occtResult: unknown; readonly convert: CadConvertRecord | null } | null, trial: TrialModelHolder<T>): { readonly object: T; readonly converted: AdoptedConvert } | null {
+  if (preview !== null && preview.object !== null) {
+    trial.drop();
+    return { object: preview.object, converted: { occtResult: preview.occtResult, convert: preview.convert } };
+  }
+  const held = trial.take();
+  return held === null ? null : { object: held.root, converted: { occtResult: held.occtResult, convert: held.convert } };
+}
+
+/**
+ * 属性編集のプレビューの元(詳細設計 §67.8.2)。refs の順に最初に読めた置き場のファイルを返し、STEP・IGES・BREP なら同じ置き場の
+ * 兄弟 <名前>.json を読んで、元のファイルの版と合えば変換結果を添える。無い・読めない・形が違う・版が違うなら null。どこも読めなければ null。
+ */
+export async function readEditSource(storage: Pick<Model3dStorageService, 'readFile'>, refs: readonly FileRefDto[], fileName: string): Promise<{ readonly bytes: Uint8Array; readonly converted: OcctReadResult | null } | null> {
+  for (const ref of refs) {
+    const read = await storage.readFile(ref);
+    if (!read.ok) continue;
+    let converted: OcctReadResult | null = null;
+    if (isConvertible(fileName)) {
+      const json = await storage.readFile(sibling(ref, convertedName(fileName)));
+      if (json.ok) converted = usableOcctResult(json.value.bytes, read.value.version);
+    }
+    return { bytes: read.value.bytes, converted };
+  }
+  return null;
 }
 
 const SWITCHES = { headerCheck: true, trialLoadBlock: { glb: true, fbx: true, dae: true, other: true } } as const;
@@ -245,6 +333,10 @@ export class PlaceDialog {
   protected readonly capturedUrl = signal<string | null>(null);
   /** 画面に出さない試し読みで受けた変換の記録。 */
   readonly #trialConvert = signal<CadConvertRecord | null>(null);
+  /** 試し読みで組み立てたモデル(置くときに渡すか捨てる。詳細設計 §67.6)。 */
+  readonly #trialModel = new TrialModelHolder<Object3D>(discardModelObject);
+  /** 属性編集で読めた変換結果(プレビューを変換せずに組み立てる。詳細設計 §67.8.2)。 */
+  readonly #editConverted = signal<OcctReadResult | null>(null);
   /**
    * 「CADモデル変換」の節の変換の行(詳細設計 §67.8.2)。属性編集はこのセッションで表示したときの記録(convertOf)、
    * 配置はこのダイアログの読み込み(プレビューか試し読み)で受けた記録。null なら行を出さない。
@@ -285,7 +377,9 @@ export class PlaceDialog {
   });
   protected readonly previewSource = computed<PreviewSource | null>(() => {
     const b = this.bytes();
-    return b === null ? null : { fileName: this.fileName(), bytes: b };
+    if (b === null) return null;
+    const converted = this.#editConverted();
+    return converted === null ? { fileName: this.fileName(), bytes: b } : { fileName: this.fileName(), bytes: b, converted };
   });
   protected readonly corrections = computed<ResolvedLoadCorrections>(() => {
     const r = this.request();
@@ -319,7 +413,11 @@ export class PlaceDialog {
     effect(() => {
       if (!this.previewLoaded()) untracked(() => this.#setCaptured(null));
     });
-    inject(DestroyRef).onDestroy(() => this.#setCaptured(null));
+    inject(DestroyRef).onDestroy(() => {
+      this.#setCaptured(null);
+      // 置かずに閉じた: 試し読みのモデルを捨てる(置いたときは渡し済みで何もしない)。
+      this.#trialModel.drop();
+    });
   }
 
   #setCaptured(png: Uint8Array | null): void {
@@ -350,6 +448,9 @@ export class PlaceDialog {
     this.submitError.set(null);
     this.sourceError.set(null);
     this.#setCaptured(null);
+    // ファイルを替えて読み直す: 前の試し読みのモデルを捨てる。
+    this.#trialModel.drop();
+    this.#editConverted.set(null);
     this.trial.set({ status: 'pending' });
     if (r.type === 'local') {
       const ext = fileNameExtension(r.file.name);
@@ -390,14 +491,14 @@ export class PlaceDialog {
     this.icon.set('default');
     const refs = [{ area: 'placementModel' as const, handle: r.handle, id: r.row.id, name: this.fileName() }];
     const itemId = attributeOf(w, SOURCE_LIBRARY_ATTRIBUTE);
-    for (const ref of itemId === undefined ? refs : [...refs, { area: 'library' as const, itemId, name: this.fileName() }]) {
-      const read = await this.#storage.readFile(ref);
-      if (read.ok) {
-        this.bytes.set(read.value.bytes);
-        return;
-      }
+    const source = await readEditSource(this.#storage, itemId === undefined ? refs : [...refs, { area: 'library' as const, itemId, name: this.fileName() }], this.fileName());
+    if (source === null) {
+      this.sourceError.set('model3d.place.previewUnavailable');
+      return;
     }
-    this.sourceError.set('model3d.place.previewUnavailable');
+    // 版の合う変換結果があればプレビューは変換せずに組み立てる(詳細設計 §67.8.2)。
+    this.#editConverted.set(source.converted);
+    this.bytes.set(source.bytes);
   }
 
   protected setPosition(axis: 'x' | 'y' | 'z', e: Event): void {
@@ -425,12 +526,12 @@ export class PlaceDialog {
   async #trialLoad(bytes: Uint8Array): Promise<boolean> {
     const abort = new AbortController();
     try {
-      const { root, convert } = await this.#loader.load(fileNameExtension(this.fileName()), bytes.slice().buffer, abort.signal, { transfer: true, label: this.fileName() });
-      this.#trialConvert.set(convert);
-      this.trial.set({ status: 'loaded', model: root });
-      const passed = this.#judgement()?.stage === 'passed';
-      discardModelObject(root);
-      return passed;
+      // 通ったモデルは置くときに渡す(置いた後の表示に使い、変換し直さない。詳細設計 §67.6)。通らなければ捨てる。
+      return await trialLoadModel(this.#loader, this.fileName(), bytes, abort.signal, this.#trialModel, ({ root, convert }) => {
+        this.#trialConvert.set(convert);
+        this.trial.set({ status: 'loaded', model: root });
+        return this.#judgement()?.stage === 'passed';
+      });
     } catch (error) {
       this.trial.set(cadTrialLoadFailureOf(error, 'loader'));
       return false;
@@ -487,11 +588,13 @@ export class PlaceDialog {
     } else if (choice === 'thumbnail' && r.type === 'library' && r.item.content.thumbnailFileName !== null) {
       icon = { type: 'copy', from: { area: 'library', itemId: r.item.id, name: r.item.content.thumbnailFileName } };
     }
-    // 置いた直後の表示はプレビューで組み立てたオブジェクトを使う(保存先から読み直さない。機能設計 §13.20.1)。
-    const object = this.trial().status === 'loaded' ? (this.preview()?.takeContent() ?? undefined) : undefined;
-    // そのオブジェクトを作った変換の結果と記録も渡す(属性編集の変換の行と変換結果の書き。詳細設計 §67.8.2)。
+    // 置いた直後の表示はダイアログが組み立てたオブジェクト(プレビューの中身、無ければ試し読みのモデル)を使う(保存先から読み直さない。
+    // 機能設計 §13.20.1)。そのオブジェクトを作った変換の結果と記録も渡す(属性編集の変換の行と変換結果の書き。詳細設計 §67.6・§67.8.2)。
     const preview = this.preview();
-    const converted = object !== undefined && preview !== undefined ? { occtResult: preview.occtResult, convert: preview.convert() } : undefined;
+    const shown = this.trial().status === 'loaded' && preview !== undefined ? { object: preview.takeContent(), occtResult: preview.occtResult, convert: preview.convert() } : null;
+    const chosen = chooseLoadedModel(shown, this.#trialModel);
+    const object = chosen?.object;
+    const converted = chosen?.converted;
     const source: PlaceRequest['source'] = r.type === 'local' ? { type: 'local', name: r.file.name, bytes: bytes ?? new Uint8Array() } : { type: 'library', itemId: r.item.id, fileName: r.item.content.fileName, ...(r.item.content.files === undefined ? {} : { files: r.item.content.files }) };
     const placed = this.#catalog.place({ content, source, icon, ...(object === undefined ? {} : { object }), ...(converted === undefined ? {} : { converted }) });
     // 簡易物理: 置いた行の ID が返ったら手がかりを待ちに積む。位置の欄を変えていれば法線を外して上向きとして扱う(詳細設計 §65.15.1)。

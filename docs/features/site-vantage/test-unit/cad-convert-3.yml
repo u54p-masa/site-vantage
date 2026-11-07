@@ -1,0 +1,199 @@
+# test-unit.yml の分割パーツ(CAD 変換の部品の続き 2 — 配置 1 回につき変換 1 回の受け渡し・属性編集のプレビューの変換結果・札の層・アプリの終了の子の停止・ノードとメッシュの名前)。帯は UT-7120〜UT-7199 / UT-W3025〜UT-W3049(cad-convert*.yml と共有。このパーツは UT-7177〜UT-7186 /UT-W3036〜UT-W3040。残りは予備)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通(vitest): cad-convert.yml の冒頭と同じ。配置のダイアログは偽の ModelLoader(呼ばれた回数を数える)と偽のカタログ(place の引数を記録する)、属性編集のプレビューは偽の置き場(<名前>.json の有無と版を替える)で試す。終了は終わらない偽の子と killCadChild(killPid)の記録で試す。札の層と main.ts は原文の照合で見る(詳細設計 §67.13)。
+# 共通(pytest): cad-convert-2.yml の冒頭と同じ。
+cases:
+  - id: UT-7177
+    type: blackbox
+    title: "自動プレビュー OFF の試し読みで組み立てたモデルを、置くときに object・converted として渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/model3d/place-dialog.ts の #trialLoad と #submitPlace"
+    design_ref: "detailed-design.md §67.6"
+    spec_file: site-vantage/test/renderer/app/model3d/place-dialog.test.ts
+    implemented: true
+    input: "a. 自動プレビュー OFF でローカルの STEP を選び「読込」を押し、判定 passed の後に置く b. 自動プレビュー ON でローカルの STEP を選び、プレビューが loaded の後に置く"
+    expected: "a は ModelLoader.load が 1 回で、試し読みのモデル・occtResult・convert をダイアログが持ち、place の引数の object がそのモデル、converted が {occtResult, convert}(object が無い形で place を呼ばない)。b は load が 1 回で、place の object が ModelPreview.takeContent() の中身、converted がプレビューの occtResult・convert"
+
+  - id: UT-7178
+    type: blackbox
+    title: "試し読みのモデルは「置くときに渡す」か「捨てる」を一度だけ行う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/model3d/place-dialog.ts の試し読みのモデルの持ち方"
+    design_ref: "detailed-design.md §67.6"
+    spec_file: site-vantage/test/renderer/app/model3d/place-dialog.test.ts
+    implemented: true
+    input: "自動プレビュー OFF で「読込」した後に a. 判定が passed でない b. 置かずに閉じる c. 別のファイルに替えて読み直す d. プレビューの中身がある状態で置く e. 判定 passed で置く"
+    expected: "a・b・c は試し読みのモデルに discardModelObject が 1 回(c は前のモデル)。d は試し読みのモデルに discardModelObject が 1 回で、place の object がプレビューの中身。e は discardModelObject が 0 回で、place の object が試し読みのモデル"
+
+  - id: UT-7179
+    type: blackbox
+    title: "属性編集の読み込みは元のファイルの兄弟の <名前>.json を読み、版が合えば PreviewSource.converted に載せる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/model3d/place-dialog.ts の属性編集(type edit)のプレビューの読み込み"
+    design_ref: "detailed-design.md §67.8.2"
+    spec_file: site-vantage/test/renderer/app/model3d/place-dialog.test.ts
+    implemented: true
+    input: "偽の置き場で STEP の行の属性編集を開く。a. 配置の置き場に元のファイルと版の合う <名前>.json b. 配置の置き場で読めず、元のアイテムに元のファイルと版の合う json c. json が無い d. json の記録の版が元のファイルの版と違う"
+    expected: "a・b は元のファイルを読めた置き場の json を usableOcctResult で照合し、その値を PreviewSource.converted に載せる。c・d は converted を載せない。どれも変換結果を書かない"
+
+  - id: UT-7180
+    type: blackbox
+    title: "プレビューは converted があれば buildOcctGroup で組み立て、変換しない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/model3d/model-preview.ts の load"
+    design_ref: "detailed-design.md §67.8.2、detailed-design.md §67.1.3"
+    spec_file: site-vantage/test/renderer/app/model3d/model-preview.test.ts
+    implemented: true
+    input: "偽の ModelLoader と札の口で a. converted(OcctReadResult)付きの PreviewSource(元のファイルの拡張子 .step)を load b. converted の無い PreviewSource を load"
+    expected: "a は ModelLoader.load が 0 回・badgeStart が 0 回で、buildOcctGroup で組んだモデルで状態が loaded、convert・occtResult は null のまま。b は ModelLoader.load が 1 回で、受けた convert・occtResult を signal に持つ"
+
+  - id: UT-7181
+    type: blackbox
+    title: "札の入れ物 .cards はモーダルの枠より上の層で、押下を受けない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/viewport.ts の styles の .cards の原文"
+    design_ref: "detailed-design.md §67.8.1"
+    spec_file: site-vantage/test/renderer/app/model3d/cad-convert-badge.test.ts
+    implemented: true
+    input: "join(process.cwd(), '<パス>') で viewport.ts と cad-convert-badge.ts の原文を読む"
+    expected: ".cards の規則に z-index: calc(var(--z-modal) + 3) と pointer-events: none がある。cad-convert-badge.ts の中で押下を受ける要素が cad-convert-badge-cancel だけ"
+
+  - id: UT-7182
+    type: blackbox
+    title: "変換の実行の終了の口は閉じた印を立て、待ち行列を cancelled で返し、実行中の子を止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cad/cad-convert-run.ts の CadConvertRunner の終了の口"
+    design_ref: "detailed-design.md §67.4.1"
+    spec_file: site-vantage/test/main/cad/cad-convert-run.test.ts
+    implemented: true
+    input: "終わらない偽の子で変換 1 本を実行中にし、待ち行列に 2 本を積んで終了の口を呼び、その後に convert を 1 本送る"
+    expected: "実行中の子に killCadChild が 1 回届き、終了の口はその完了で返る。待ち行列の 2 本は cancelled で返り子を起こさない。終了の後の 1 本も cancelled で返り、spawn の回数が増えない"
+
+  - id: UT-7183
+    type: blackbox
+    title: "導入のジョブの終了の口は動いている子を止め、片付けを待たず job.json を残し、以後子を起こさない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/cad/cad-install-job.ts の CadInstallJobs の終了の口"
+    design_ref: "detailed-design.md §67.4.1、detailed-design.md §67.4.2"
+    spec_file: site-vantage/test/main/cad/cad-install-job.test.ts
+    implemented: true
+    input: "導入のジョブを verify の段で終わらない偽の子に止めておき、終了の口を呼ぶ"
+    expected: "verify の子に killCadChild が 1 回届き、終了の口は run.done を待たずに返る。返った時点で job.json と版のフォルダが残る。止めた後に record の段へ進まず(install.json を書かない)、新しい導入の要求でも子を起こさない"
+
+  - id: UT-7184
+    type: blackbox
+    title: "CadService.shutdown は導入のジョブと変換の両方の終了の口を呼び、before-quit がそれを待つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/cad/cad-service.ts の shutdown、src/main/main.ts の before-quit"
+    design_ref: "detailed-design.md §67.4.1、detailed-design.md §67.1.1"
+    spec_file: site-vantage/test/main/cad/cad-service.test.ts
+    implemented: true
+    input: "a. 終わらない偽の子で verify(導入のジョブ)を動かして shutdown b. 終わらない偽の子で convert を動かして shutdown c. join(process.cwd(), '<パス>') で main.ts の原文を読む"
+    expected: "a・b は shutdown が CadInstallJobs と CadConvertRunner の両方の終了の口を呼び、動いている子に killCadChild が 1 回届いて返る(a は job.json が残る)。c は before-quit の Promise.all の要素に cad.shutdown() がある"
+
+  - id: UT-7185
+    type: blackbox
+    title: "ノードとメッシュの名前は製品名で、インスタンスの自動名(=>[ の形)にならない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "site-vantage/cad/src/sv_cad/convert.py の RWGltf_CafWriter の名前の付け方"
+    design_ref: "detailed-design.md §67.7"
+    spec_file: site-vantage/cad/tests/test_convert.py
+    implemented: true
+    input: "a. 製品名 BOX_RED の箱 1 つを XCAF の文書から STEP に書いて変換する b. 製品名 ASSY のアセンブリの下に BOX_RED の箱と CYL_BLUE の円柱を置いた STEP を変換する"
+    expected: "a は GLB のノードとメッシュの名前が BOX_RED。b はノードの名前に ASSY・BOX_RED・CYL_BLUE があり、メッシュの名前が BOX_RED・CYL_BLUE。どちらも =>[ で始まる名前のノード・メッシュが無い"
+
+  - id: UT-7186
+    type: blackbox
+    title: "変換を始めた回数 convertCount は badgeStart でだけ増え、試験の口 cadConvert() の count に出る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/cad-status.service.ts の convertCount と試験の口 cadConvert() の count"
+    design_ref: "detailed-design.md §67.9、detailed-design.md §67.8.1"
+    spec_file: site-vantage/test/renderer/services/cad-status.service.test.ts
+    implemented: true
+    input: "a. 作った直後 b. badgeStart を engine native で 1 回・wasm で 1 回 c. b の後に badgeEngine('wasm')・badgeDone・badgeClear d. 変換結果の再利用で読む(切り替えを通らない)"
+    expected: "a は convertCount が 0。b の後は 2。c・d では増えない。cadConvert() の count が convertCount と同じ値"
+
+  - id: UT-W3036
+    type: whitebox
+    title: "終了の口の後と最中に届いた要求の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/cad/cad-convert-run.ts・cad-install-job.ts の閉じた印"
+    design_ref: "detailed-design.md §67.4.1"
+    spec_file: site-vantage/test/main/cad/cad-convert-run.test.ts
+    implemented: true
+    input: "UT-7182・UT-7183 に、killCadChild の完了を待っている間に届いた convert と、終了の後の導入・更新・取り除きの要求を足す"
+    expected: "どれも子を起こさずに返り(convert は cancelled)、閉じた印の真偽両側を通る"
+
+  - id: UT-W3037
+    type: whitebox
+    title: "子が無い状態での終了の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/cad/cad-service.ts の shutdown、cad-convert-run.ts・cad-install-job.ts の終了の口"
+    design_ref: "detailed-design.md §67.4.1"
+    spec_file: site-vantage/test/main/cad/cad-service.test.ts
+    implemented: true
+    input: "a. ジョブも変換も無い状態で shutdown b. 子の無い段(取り除きの削除中・record の後の cleanup)で shutdown c. shutdown を 2 回呼ぶ"
+    expected: "killCadChild を呼ばずに返る(c の 2 回目も同じ)。cad-service.ts・cad-convert-run.ts・cad-install-job.ts の分岐 90% 以上を保つ"
+
+  - id: UT-W3038
+    type: whitebox
+    title: "試し読みのモデルの二重の捨て・渡しの防止の分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/model3d/place-dialog.ts の試し読みのモデルの持ち方"
+    design_ref: "detailed-design.md §67.6"
+    spec_file: site-vantage/test/renderer/app/model3d/place-dialog.test.ts
+    implemented: true
+    input: "UT-7178 に、判定が passed でなくて捨てた後に閉じる、置いた後に閉じる、読み直しの試し読みが取り消し・失敗で終わる、試し読みの前に閉じる場合を足す"
+    expected: "どの経路でも 1 つのモデルに discardModelObject と place の受け渡しが合わせて 1 回以下で、足した分岐の真偽両側を通る"
+
+  - id: UT-W3039
+    type: whitebox
+    title: "属性編集の変換結果の読みの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/model3d/place-dialog.ts の属性編集の <名前>.json の読み"
+    design_ref: "detailed-design.md §67.8.2"
+    spec_file: site-vantage/test/renderer/app/model3d/place-dialog.test.ts
+    implemented: true
+    input: "UT-7179 に、json が読めない(JSON でない)・形が違う・元のファイルが STEP・IGES・BREP でない(GLB)・どの置き場でも元のファイルを読めない場合を足す"
+    expected: "どれも converted を載せずに従来どおり ModelLoader.load で読む(読めないときは従来の失敗)。足した分岐の真偽両側を通る"
+
+  - id: UT-W3040
+    type: whitebox
+    title: "終了で子を止められなかったときの分岐"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/cad/cad-service.ts の shutdown と各終了の口の killCadChild の失敗"
+    design_ref: "detailed-design.md §67.4.1"
+    spec_file: site-vantage/test/main/cad/cad-service.test.ts
+    implemented: true
+    input: "killCadChild(killPid)が reject・throw する偽物で、a. 変換の子 b. 導入のジョブの子 c. 両方を止める"
+    expected: "shutdown は失敗を捨てて resolve で返り、片方が失敗しても他方の終了の口は呼ばれる"

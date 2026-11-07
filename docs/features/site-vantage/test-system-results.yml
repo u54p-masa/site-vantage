@@ -10,11 +10,11 @@ meta:
   last_run:
     date: '2026-11-07'
     by: system-test-runner(エージェント)
-    task: ../../tasks/doing/20261107-site-vantage-cad-native-convert.md   # 対象は ST-417〜ST-420 だけ(ST-417 は ../../tasks/doing/20261107-site-vantage-python-env-closed.md)。他のケースの結果は 2026-11-03 のまま
-    environment: "環境 F のみ(devcontainer。試験の口付きの dist(14:02 のビルド)を作業フォルダへ写して起こす・HOME を作業フォルダの下の H に替え XDG_* / LOCALAPPDATA を外す・記録つきのプロキシ X・偽 IVION(system の S-A)・xvfb-run + Playwright の Electron。spec は site-vantage/e2e/system/st-cad.spec.ts)"
-    renderer: "check-gpu.sh は ANGLE (D3D12 NVIDIA GeForce RTX 2060) のハードウェア描画だが、Electron は足場の起動の引数で ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero))) のソフトウェア描画。ST-419 の値は参考で判定に使わない"
-    summary: {pass: 1, fail: 0, blocked: 3, untested: 0}   # ST-417〜ST-420 の 4 件だけ
-    not_executed: "対象外: ST-417〜ST-420 以外の全ケース(今回のタスクの範囲外)。blocked: ST-417(F-0〜F-5 と W の全項目)・ST-418(4・9 の推論の部品の側と 5 の移動の保存)・ST-419(環境 W・M-L)。未確認の要件: REQ-1034・AC-1461・AC-1462 の推論の部品の側、AC-1475 と requirements.md §4.67 の取得の量と導入の時間・変換の速さ・4 GB の上限・操作を止めない(環境 W の数値)。"
+    task: ../../tasks/doing/20261107-site-vantage-cad-convert-followups.md   # 対象は ST-418 の CAD 側の項目の再実施だけ。ST-417・ST-419・ST-420 は同日の前回(タスク 20261107-site-vantage-cad-native-convert)の結果のまま、他のケースは 2026-11-03 のまま
+    environment: "環境 F のみ(devcontainer。試験の口付きの dist(18:53 のビルド)を作業フォルダ SV_ST_WORK(ワークスペースの外の一時フォルダ)の _app へ写して起こす・HOME を作業フォルダの下の H に替え XDG_* / LOCALAPPDATA を外す・記録つきのプロキシ X・偽 IVION(system の S-A)・xvfb-run + Playwright の Electron(--workers=1)。見本 M-S・M-I・M-B・M-M は試験側の OCP(site-vantage/cad/.venv)で作り直した。spec は site-vantage/e2e/system/st-cad.spec.ts。別セッションの機能試験が同時に走り loadavg は 10〜26)"
+    renderer: "check-gpu.sh は ANGLE (D3D12 NVIDIA GeForce RTX 2060) のハードウェア描画だが、Electron は足場の起動の引数で ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero))) のソフトウェア描画。今回は性能のケースを流していない"
+    summary: {pass: 0, fail: 0, blocked: 1, untested: 0}   # 今回流した ST-418 の 1 件だけ
+    not_executed: "対象外: ST-418 以外の全ケース(今回のタスクの範囲は ST-418 の CAD 側の再実施だけ)。blocked: ST-418(4・9 の推論の部品の側と 5 の移動の保存)→ common_causes[3]。未確認の要件: REQ-1034・AC-1461・AC-1462 の推論の部品の側と、ST-418 の手順 5 の移動の保存(位置の保存と開き直しの一致)。ST-417・ST-419 の未確認(前回の記録)は変わらない。"
     common_causes:
       - "環境 W(GPU のある Windows x64 の実機)で利用者が手作業で行うケース。devcontainer では実施できない(ST-2・4・5・6・P1・P2・P3)"
       - "暗号化ありの環境を devcontainer で用意できない: gnome-keyring と libsecret を入れ dbus のセッションで secret-tool の保存・読出しは通ったが、Electron の safeStorage が basic_text を選び settings:get の暗号化の可否が偽(ST-9・15・19・S3)。環境 W か keyring の効く Linux が要る"
@@ -404,9 +404,9 @@ results:
     status: blocked
     date: '2026-11-07'
     note:
-      - '項目の判定: 1〜8 と 9 の CAD 側は pass、未判定は 4・9 の推論の部品の側と 5 の「動かして保存」(下記)なので blocked。1〜8(環境 F・HOME=H・プロキシ X): C 無しで未導入・en/ダーク追従、s1 は wasm 1.4 秒。uv 無しで点検の uv だけ ✗・versions 無し。環境の段で中止→未導入・版のフォルダ無し。導入 20 秒・847 MB・視点を回し続けて止まらず(16.7 fps・最大 100 ms、SwiftShader)・選ぶ欄 0・CONNECT は pypi.org・files.pythonhosted.org・releases.astral.sh・home は C/python。s2 ネイティブ 5.4 秒、表示のメッシュの名前と色が s1 と同じ。M-I・M-B ネイティブ、続けた 2 つは同時の子 1。M-M の中止で子が消え行・json・work 無し。python を消すと wasm(ネイティブの変換に失敗)・「壊れている」。版 0.0.1 で更新の勧め、更新中の強制終了の後は 0.1.0 の途中と job.json が片付き前の状態、更新後ネイティブ 5.1 秒。'
-      - '9 pass(推論の部分を除く): 取り除きの前に確かめ・未導入・C 無し・P/Q 空、開き直した s2 は変換結果(cad:convert 0)、新しい M-S は wasm。推論の部品の取り除きと入れ直しは Linux で導入できず未判定(推論は未導入のまま、CAD の項は推論の窓の前後で同じ)→ common_causes[3]。'
-      - '補足: 手順 5 の「動かして保存」は矢印キーで動かず位置は未変更のまま開き直しで一致(移動の保存は未判定)。部品の色の画素は小さく(数画素)、比較は変換結果の meshes(名前・色)で行った。root の木の節名はネイティブが =>[0:1:1:2] 形・wasm が BOX_RED 形で異なる(表示は meshes だけを使う)。配置 1 回で cad:convert が 2 回(試し読みと読み込み)。配置ダイアログの間は札の「中止」が幕で押せない。強制終了の後に sv_cad verify の子が残っていた。'
+      - '再実施(タスク 20261107-site-vantage-cad-convert-followups、dist は 18:53 のビルド)。1〜8 と 9 の CAD 側は pass、未判定は 4・9 の推論の部品の側と 5 の「動かして保存」(矢印キーで位置が変わらず、開き直しの位置一致は未移動のまま)なので blocked → common_causes[3]。1: C 無し・未導入・en/ダーク追従、s1 wasm 2.9 秒。2: uv だけ ✗・versions 無し。3: 中止で未導入・版のフォルダ無し。4: 導入 31 秒・847 MB・選ぶ欄 0・CONNECT は pypi.org・files.pythonhosted.org・releases.astral.sh(受信 102 MB)・home は C/python・視点は回り続けた(10.9 fps・最大 400 ms、SwiftShader・loadavg 22)。'
+      - '今回の変更点: cad:convert は s5 で 1 回(前回 2)・s6 で 4 回(前回 8)、cadConvert().count は 1 配置 1 回(s8 の時点で起動後 7 回 = 置いた 7 つ)。札の記録は running 0〜n 秒 → done で終わり、最後の「running 0 秒」が無い(s1・s2・s8・s9)。部品の木の節名はネイティブの s2 も wasm の s1 と同じ ["", SV_ASSY, BOX_RED, CYL_GREEN, SPH_BLUE](根は空・=>[…] 無し)。7: 配置ダイアログが開いたまま札の「中止」を押せ、行・m7 の json・work 無し・子が残らない。8: python 削除で wasm(ネイティブの変換に失敗)・「壊れている」、版 0.0.1 で更新の勧め、更新中の強制終了の後は 0.1.0 の途中と job.json が片付き前の状態・sv_cad の子は残らない(前回は verify が残った)、更新後ネイティブ 6.3 秒。'
+      - '9(推論の部分を除く): 取り除きの前に確かめ・未導入・C 無し・P/Q 空、開き直した s2 は「変換結果」で cad:convert 0・節名が手順 5 と同じ、新しい M-S は wasm。補足: 部品の色の画素は数画素で、比較は変換結果の meshes(名前・色)で行った。7 の「変換中」の子の読み(中止の 2 秒前)は 0 だったが、m7 の convert の子は控えに在り中止後に残っていない。子の控えは別セッションの FT-4712 の sv_cad と ps/grep のシェルも拾った(判定は <C> の下の子だけで行った)。'
     evidence: 'site-vantage/e2e/system/st-cad.spec.ts; temp/site-vantage-st-results/ST-418.json; temp/site-vantage-st-results/ST-418.log; temp/site-vantage-st-shots/ST-418/'
   ST-419:
     status: blocked

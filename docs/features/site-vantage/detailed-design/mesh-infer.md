@@ -142,6 +142,7 @@ CPU のみの形は導入の記録の版ごとの `variant`(`gpu`・`cpu`)で表
 - 確かめ(`verify.py`): 下位のコマンド `verify mesh-sample`(段を取らない)。合成の部屋(§17.8)を間隔 2 cm・パノラマ 1 枚・ボクセル 5 cm に縮めた見本を面張りの子で面張りし、面の数が基準の ±1%、膜の割合と距離の中央値が基準以下であることを見る。時間と子の PC のメモリのピークを記録の確かめの結果に残す。
 - 見本は git に置かず、配布物を作るときに `tests/mesh_room.py` の `dump_sample`(`python tests/mesh_room.py <出力>`)で版の環境の `samples/mesh/` に書く: `job/header.json`・`job/input.bin`、箱の中の点 `box-points.npy`、基準 `reference.json`(`faces`・`facesTolerance` 0.01・`membraneRatioMax`・`distanceMedianMax` は要件 §4.16.7 の合格線、`rect` は開口の矩形)。
 - CPU のみの形(`manifest.json` の `variant` が `cpu`)の `serve` は `--tier` を要さず、モデルを読まずに `idle` になり(PyTorch を import しない)、健康確認の `tier`・`precision`・`gpuMemoryUsedMiB` は null(読み込み中と同じ扱い)、`models` は空。
+- アプリの外からの導入(§15.5.7 の `install.sh`)は GPU を使う形の配布物だけを入れる。`variant` が `cpu` の配布物を渡されたときは、アプリの設定の「推論の部品」から導入するよう案内して何も作らない(CPU のみの形の申し出 `askCpu` はアプリの導入にだけある)。
 
 ### 17.8. 合成の部屋と数え方
 

@@ -212,6 +212,8 @@ export class CadInstallJobs {
   readonly #env: NodeJS.ProcessEnv;
   readonly #system32: string;
   #run: Running | null = null;
+  /** アプリの終了で閉じた(以後は子を起こさない。§67.4.1)。 */
+  #closed = false;
 
   constructor(deps: CadJobDeps) {
     this.#deps = deps;
@@ -230,6 +232,7 @@ export class CadInstallJobs {
   /** ジョブを流す。失敗は CadJobError(理由)で投げる。進行中のジョブがあれば呼び手が busy で断る。 */
   async run(op: CadInstallOp): Promise<void> {
     if (this.#run !== null) throw new Error('job running');
+    if (this.#closed) throw new CadJobError('cancelled');
     let finish: () => void = () => undefined;
     const run: Running = { op, stage: op === 'remove' ? 'cleanup' : 'check', child: null, aborted: false, committed: false, done: new Promise<void>((r) => (finish = r)) };
     this.#run = run;
@@ -250,8 +253,26 @@ export class CadInstallJobs {
     if (run === null || run.committed || run.op === 'remove') return;
     run.aborted = true;
     const child = run.child;
-    if (child !== null) await killCadChild(child, { platform: this.#platform, system32: this.#system32, spawn: this.#spawn, ...(this.#deps.killPid === undefined ? {} : { killPid: this.#deps.killPid }) });
+    if (child !== null) await killCadChild(child, this.#killDeps());
     await run.done;
+  }
+
+  /**
+   * アプリの終了(§67.4.1)。走っている実行を中止の印にして次の段の子を起こさず、動いている子の木を終わらせる。
+   * 中止と違い record の後・取り除きでも子がいれば止める。待つのは子の停止だけで、ジョブの片付けは待たず job.json を残す
+   * (次の起動の §67.4.2 で前の状態へ戻す)。止められなかった子の失敗は捨てる。
+   */
+  async shutdown(): Promise<void> {
+    this.#closed = true;
+    const run = this.#run;
+    if (run === null) return;
+    run.aborted = true;
+    const child = run.child;
+    if (child !== null) await killCadChild(child, this.#killDeps()).catch(() => undefined);
+  }
+
+  #killDeps(): KillDeps {
+    return { platform: this.#platform, system32: this.#system32, spawn: this.#spawn, ...(this.#deps.killPid === undefined ? {} : { killPid: this.#deps.killPid }) };
   }
 
   /** 未完の片付け(§67.4.2)。ジョブの間は呼ばない。 */
@@ -340,6 +361,8 @@ export class CadInstallJobs {
       rmSync(finalDir.mark, { force: true });
     } catch (error) {
       if (run.committed) throw error;
+      // アプリの終了: 片付けは次の起動の §67.4.2 に任せる(job.json と作りかけの版を残す)。
+      if (this.#closed) throw new CadJobError('cancelled');
       // 作った版を消し、記録は変えない。
       this.#tryRm(dir.dir);
       this.#tryRm(join(p.work, 'verify'));
@@ -416,6 +439,7 @@ export class CadInstallJobs {
         }),
       uv: this.#deps.uv,
       run: async (command, args) => {
+        if (this.#closed) throw new Error('closed');
         const r = await runCadChild(this.#spawn, command, args, { env: cadBaseEnv(this.#env, false) });
         if (r.spawnFailed) throw new Error('spawn');
         return { status: r.code };
@@ -439,7 +463,7 @@ export class CadInstallJobs {
   }
 
   #checkAborted(run: Running): void {
-    if (run.aborted) throw new Cancelled();
+    if (run.aborted || this.#closed) throw new Cancelled();
   }
 
   #stage(run: Running, stage: CadInstallStage): void {

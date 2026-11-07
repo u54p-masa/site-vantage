@@ -138,3 +138,20 @@ describe('UT-W3032 renderer の状態のサービスの分岐', () => {
     expect((plain.badge() as { startedAt: number }).startedAt).toBeGreaterThan(0);
   });
 });
+
+describe('UT-7186 試験の口の変換の回数 convertCount は badgeStart(ネイティブ・wasm)で 1 増え、終わり・消し・再利用の記録では増えない', () => {
+  it('ネイティブと wasm で 1 回ずつ → 2', () => {
+    vi.useFakeTimers();
+    const s = new CadStatusService(fakeBridge().bridge, () => 0);
+    expect(s.convertCount()).toBe(0);
+    const a = s.badgeStart('A.step', 'native', vi.fn());
+    expect(s.convertCount()).toBe(1);
+    s.badgeDone('native', 100, a);
+    const b = s.badgeStart('B.iges', 'wasm', vi.fn());
+    expect(s.convertCount()).toBe(2);
+    s.badgeClear(b);
+    s.recordConvert({ method: 'reused', ms: 5, fallback: null }, 'C.step');
+    vi.advanceTimersByTime(CAD_BADGE_DONE_MS + 1);
+    expect(s.convertCount()).toBe(2);
+  });
+});

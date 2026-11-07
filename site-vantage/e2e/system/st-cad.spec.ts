@@ -235,12 +235,12 @@ async function choose(a: AppHandle, sample: string, name: string, at?: { x: numb
   const box = (await a.testId('view-canvas').boundingBox())!;
   let p = at ?? (await cloudPixel(a));
   await a.page.mouse.click(box.x + p.x, box.y + p.y, { button: 'right' });
-  await a.testId('view-menu').waitFor();
+  await a.page.locator('[role="menu"][data-testid="view-menu"]').waitFor();
   if (await a.testId('view-menu-load').isDisabled()) {
     await a.page.keyboard.press('Escape');
     p = await cloudPixel(a);
     await a.page.mouse.click(box.x + p.x, box.y + p.y, { button: 'right' });
-    await a.testId('view-menu').waitFor();
+    await a.page.locator('[role="menu"][data-testid="view-menu"]').waitFor();
   }
   const chooser = a.page.waitForEvent('filechooser', { timeout: 10_000 }).catch(() => null);
   await a.testId('view-menu-load').click();
@@ -690,17 +690,21 @@ test('ST-418 CAD 変換の部品の導入・ネイティブの変換・落ちた
   await a.page.locator('[data-testid="cad-convert-badge"][data-phase="running"]').waitFor({ timeout: 300_000 });
   await sleep(2000);
   const aliveDuring = watch.alive().filter((x) => x.includes('convert'));
-  // 配置ダイアログの間は札の「中止」がダイアログの幕の下になり押せない(1 回目の実施で確かめた)ので、ダイアログの取消で止める。
+  // 札の入れ物はモーダルの幕の上に出る(機能設計 §67 の変換の札)ので、配置ダイアログが開いたまま札の「中止」を押す。押せなければダイアログの取消で止め、how に残す。
   const badgeCovered = (await a.testId('place-dialog').count()) > 0;
-  const how = badgeCovered ? 'dialog' : 'badge';
-  if (how === 'badge') await a.testId('cad-convert-badge-cancel').click();
-  else await a.testId('place-cancel').click();
+  let how = 'badge';
+  try {
+    await a.testId('cad-convert-badge-cancel').click({ timeout: 5_000 });
+  } catch {
+    how = 'dialog';
+    await a.testId('place-cancel').click();
+  }
   await sleep(3000);
   const dialogStill = await a.testId('place-dialog').count();
   const validation = dialogStill > 0 ? (await a.testId('place-validation').innerText().catch(() => '')).trim() : '';
   if (dialogStill > 0) await a.testId('place-cancel').click();
   await sleep(3000);
-  save('s7', { how, aliveDuring: aliveDuring.length, aliveAfter: watch.alive(), dialogStill, validation, cancelIpc: (await ipcCount(a, 'cad:convert-cancel')) - n7, rows: (await m3d(a)).rows.map((r) => r.title), json: findJson(a.userData, 'm7').length, work: list(join(e.C, 'work')), badges: await badgeLog(a) });
+  save('s7', { how, dialogOpenAtCancel: badgeCovered, aliveDuring: aliveDuring.length, aliveAfter: watch.alive(), dialogStill, validation, cancelIpc: (await ipcCount(a, 'cad:convert-cancel')) - n7, rows: (await m3d(a)).rows.map((r) => r.title), json: findJson(a.userData, 'm7').length, work: list(join(e.C, 'work')), badges: await badgeLog(a) });
 
   // 8: 版の環境の python を消し、M-S を置く。
   const pyPath = join(e.C, 'versions', ver, '.venv', 'bin', 'python');

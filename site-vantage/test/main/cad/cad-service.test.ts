@@ -1,9 +1,12 @@
 // cad-service.ts(詳細設計 §67.2.4・§67.3)。状態・使用量・ジョブと変換の排他。偽の spawn と実際の一時フォルダで試す。
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { CadService, type CadServiceDeps, treeBytes } from '../../../src/main/cad/cad-service.ts';
+import { CadConvertRunner } from '../../../src/main/cad/cad-convert-run.ts';
+import { CadInstallJobs } from '../../../src/main/cad/cad-install-job.ts';
 import { cadPaths, cadVersionPaths } from '../../../src/main/cad/cad-paths.ts';
+import { readCadRecord } from '../../../src/main/cad/cad-record.ts';
 import { CAD_EVENTS, type CadCheckRow, type CadStatus } from '../../../src/shared/cad-api.ts';
 import { type ChildScript, type SpawnCall, fakeSpawn, jsonLine } from '../ai/fake-spawn.ts';
 import { useTmp } from '../helpers.ts';
@@ -231,5 +234,132 @@ describe('UT-W3031 窓口の分岐(ジョブの外の失敗・注入の口)', ()
     const r = await sized.service.convert('r', 'step', BYTES);
     expect(r.ok).toBe(true);
     expect(sized.fake.calls.at(-1)!.options.cwd).toBe(join(sized.root, 'work', 'fixed-run'));
+  });
+});
+
+describe('UT-7184 shutdown は導入のジョブと変換の両方の終了の口を呼び、子の停止だけを待つ。main.ts の before-quit が cad.shutdown() を待つ', () => {
+  it('a verify の子が動いている: 子を止め、job.json が残ったまま返る', async () => {
+    // 止めの合図を受けても終わらない子(ジョブの終わりを待たないことを見る)。
+    const killed: number[] = [];
+    const t = setup({ script: (call) => (call.args.includes('verify') ? { hang: true } : undefined), deps: { killPid: (pid) => void killed.push(pid) } });
+    const run = t.service.install('install');
+    await vi.waitFor(() => expect(t.fake.calls.some((c) => c.args.includes('verify'))).toBe(true));
+    await t.service.shutdown();
+    expect(killed).toEqual([t.fake.calls.find((c) => c.args.includes('verify'))!.pid]);
+    expect(existsSync(cadPaths(t.root).job)).toBe(true);
+    t.fake.kill(killed[0]!);
+    expect(await run).toEqual({ ok: false, error: { kind: 'cad', reason: 'cancelled' } });
+    expect(existsSync(cadPaths(t.root).job)).toBe(true);
+  });
+
+  it('b 変換の子が動いている: 子を止め、実行中と待ちの変換は cancelled、以後の変換は子を起こさない', async () => {
+    const killed: number[] = [];
+    const t = setup({ script: (call) => (call.args.includes('convert') ? { hang: true } : undefined), deps: { killPid: (pid) => void killed.push(pid) } });
+    installed(t.root, '0.1.0');
+    const first = t.service.convert('r1', 'step', BYTES);
+    const second = t.service.convert('r2', 'step', BYTES);
+    await vi.waitFor(() => expect(t.fake.running()).toHaveLength(1));
+    await t.service.shutdown();
+    expect(killed).toEqual([t.fake.calls[0]!.pid]);
+    expect(await second).toEqual({ ok: false, error: { kind: 'cad', reason: 'cancelled' } });
+    t.fake.kill(killed[0]!);
+    expect(await first).toEqual({ ok: false, error: { kind: 'cad', reason: 'cancelled' } });
+    expect(await t.service.convert('r3', 'step', BYTES)).toEqual({ ok: false, error: { kind: 'cad', reason: 'cancelled' } });
+    expect(t.fake.calls).toHaveLength(1);
+  });
+
+  it('main.ts の before-quit の Promise.all に cad.shutdown().catch(() => undefined)', () => {
+    const src = readFileSync(join(process.cwd(), 'src', 'main', 'main.ts'), 'utf8');
+    const quit = src.slice(src.indexOf("app.on('before-quit'"), src.indexOf("app.on('second-instance'"));
+    expect(quit).toMatch(/Promise\.all\(\[[^\]]*cad\.shutdown\(\)\.catch\(\(\) => undefined\)[^\]]*\]\)\.finally\(\(\) => app\.quit\(\)\)/);
+  });
+});
+
+describe('UT-W3037 子が無い状態の shutdown は子の木を終わらせる処理を呼ばずに返る', () => {
+  /** 子を終わらせる処理(linux の killPid)と、その他の子の起こし(taskkill を含む)を数える。 */
+  const counting = (o: Parameters<typeof setup>[0] = {}) => {
+    const killed: number[] = [];
+    const t = setup({ ...o, deps: { ...o.deps, killPid: (pid) => void killed.push(pid) } });
+    return { ...t, killed };
+  };
+
+  it('ジョブも変換も無い・2 回目の呼び出し', async () => {
+    const t = counting();
+    installed(t.root, '0.1.0');
+    await t.service.shutdown();
+    await t.service.shutdown();
+    expect(t.killed).toEqual([]);
+    expect(t.fake.calls).toHaveLength(0);
+  });
+
+  it('取り除きの削除中', async () => {
+    let service: CadService | null = null;
+    const downs: Promise<void>[] = [];
+    const t = counting({
+      deps: {
+        rm: (path) => {
+          if (downs.length === 0 && service !== null) downs.push(service.shutdown());
+          rmSync(path, { recursive: true, force: true });
+        },
+      },
+    });
+    service = t.service;
+    installed(t.root, '0.1.0');
+    expect(await t.service.install('remove')).toEqual({ ok: true, value: undefined });
+    await Promise.all(downs);
+    expect(downs).toHaveLength(1);
+    expect(t.killed).toEqual([]);
+    expect(t.fake.calls).toHaveLength(0);
+  });
+
+  it('record の後の cleanup の段', async () => {
+    let service: CadService | null = null;
+    const downs: Promise<void>[] = [];
+    const t = counting({
+      deps: {
+        send: (channel, payload) => {
+          if (channel === CAD_EVENTS.installProgress && (payload as { stage: string }).stage === 'cleanup' && downs.length === 0 && service !== null) downs.push(service.shutdown());
+        },
+      },
+    });
+    service = t.service;
+    expect(await t.service.install('install')).toEqual({ ok: true, value: undefined });
+    await Promise.all(downs);
+    expect(downs).toHaveLength(1);
+    expect(t.killed).toEqual([]);
+    expect(readCadRecord(cadPaths(t.root).install, t.root, 'linux').kind).toBe('ok');
+  });
+});
+
+describe('UT-W3040 子を止める処理が失敗しても shutdown は失敗を捨てて返り、片方が失敗しても他方の終了の口は呼ばれる', () => {
+  it('kill が投げる(変換の子)', async () => {
+    const t = setup({
+      script: (call) => (call.args.includes('convert') ? { hang: true } : undefined),
+      deps: {
+        killPid: () => {
+          throw new Error('EPERM');
+        },
+      },
+    });
+    installed(t.root, '0.1.0');
+    const first = t.service.convert('r1', 'step', BYTES);
+    await vi.waitFor(() => expect(t.fake.running()).toHaveLength(1));
+    await expect(t.service.shutdown()).resolves.toBeUndefined();
+    t.fake.kill(t.fake.calls[0]!.pid);
+    expect(await first).toEqual({ ok: false, error: { kind: 'cad', reason: 'cancelled' } });
+  });
+
+  it('導入のジョブの終了の口が reject しても変換の終了の口を呼ぶ・逆も同じ', async () => {
+    for (const failing of ['jobs', 'runner'] as const) {
+      const jobs = vi.spyOn(CadInstallJobs.prototype, 'shutdown');
+      const runner = vi.spyOn(CadConvertRunner.prototype, 'shutdown');
+      (failing === 'jobs' ? jobs : runner).mockRejectedValueOnce(new Error('kill failed'));
+      const t = setup();
+      await expect(t.service.shutdown(), failing).resolves.toBeUndefined();
+      expect(jobs).toHaveBeenCalledTimes(1);
+      expect(runner).toHaveBeenCalledTimes(1);
+      jobs.mockRestore();
+      runner.mockRestore();
+    }
   });
 });

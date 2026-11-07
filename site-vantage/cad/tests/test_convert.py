@@ -371,3 +371,59 @@ def test_ut7171_ocp_version_falls_back(monkeypatch):
 
     monkeypatch.setattr(verify.importlib.metadata, "version", missing)
     assert verify.ocp_version() == "unknown"
+
+
+# --- UT-7185 --------------------------------------------------------------
+
+FIXTURES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "e2e", "fixtures")
+
+
+def names_of(gltf: dict) -> list[str]:
+    return [n.get("name", "") for n in gltf["nodes"]] + [m.get("name", "") for m in gltf["meshes"]]
+
+
+def assembly_doc():
+    """アセンブリ ASSY の下に製品 BOX_RED(赤)と CYL_BLUE(青)を 1 つずつ置く。"""
+    from OCP.gp import gp_Trsf, gp_Vec
+    from OCP.TopLoc import TopLoc_Location
+
+    doc = conv.new_document()
+    shapes = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+    colours = XCAFDoc_DocumentTool.ColorTool_s(doc.Main())
+    assy = shapes.NewShape()
+    TDataStd_Name.Set_s(assy, TCollection_ExtendedString("ASSY"))
+    parts = [("BOX_RED", BRepPrimAPI_MakeBox(1.0, 1.0, 1.0).Shape(), (1.0, 0.0, 0.0), 0.0), ("CYL_BLUE", BRepPrimAPI_MakeCylinder(0.5, 1.0).Shape(), (0.0, 0.0, 1.0), 3.0)]
+    for name, shape, rgb, x in parts:
+        label = shapes.AddShape(shape, False)
+        TDataStd_Name.Set_s(label, TCollection_ExtendedString(name))
+        colours.SetColor(label, Quantity_Color(rgb[0], rgb[1], rgb[2], Quantity_TypeOfColor.Quantity_TOC_RGB), XCAFDoc_ColorType.XCAFDoc_ColorGen)
+        move = gp_Trsf()
+        move.SetTranslation(gp_Vec(x, 0.0, 0.0))
+        shapes.AddComponent(assy, label, TopLoc_Location(move))
+    shapes.UpdateAssemblies()
+    return doc
+
+
+def test_ut7185_cube_fixture_node_and_mesh_names_are_product_names(tmp_path, capsys):
+    """UT-7185 見本 cube-1m.step を変換した GLB のノードとメッシュの名前は製品名で、=>[ で始まる自動名が無い"""
+    out = str(tmp_path / "out.glb")
+    code, _ = run(convert_args(os.path.join(FIXTURES, "cube-1m.step"), out, "step"), capsys)
+    assert code == 0
+    names = names_of(read_glb(out))
+    assert "Cube" in names
+    assert not [n for n in names if n.startswith("=>[") or "=>[" in n], names
+
+
+def test_ut7185_assembly_parts_keep_product_names(tmp_path, capsys):
+    """UT-7185 アセンブリの下の BOX_RED・CYL_BLUE はノードとメッシュの名前が製品名で、=>[ を含む名前が無い"""
+    src = write_step(assembly_doc(), str(tmp_path / "assy.step"))
+    out = str(tmp_path / "out.glb")
+    code, _ = run(convert_args(src, out, "step"), capsys)
+    assert code == 0
+    gltf = read_glb(out)
+    names = names_of(gltf)
+    assert not [n for n in names if "=>[" in n], names
+    mesh_names = [m.get("name", "") for m in gltf["meshes"]]
+    assert sorted(mesh_names) == ["BOX_RED", "CYL_BLUE"], mesh_names
+    node_names = [n.get("name", "") for n in gltf["nodes"]]
+    assert "BOX_RED" in node_names and "CYL_BLUE" in node_names, node_names

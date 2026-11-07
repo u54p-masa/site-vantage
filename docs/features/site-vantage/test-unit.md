@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-03
+updated: 2026-11-07
 ---
 
 # 単体試験仕様書 — SiteVantage — IVION のサイトの点群表示
@@ -43,6 +43,7 @@ updated: 2026-11-03
 - 部材の当てはめ(パーツ `bim-*.yml`): 分け方は詳細設計 §18.11 に従う。TS と Python に 2 つある判定(`checkParams` と `params.py`、`sameMember` と `same_member`、`bim-shapes.ts` と `shapes.py`)は共有の試験ベクトルを両側で読んでずれを見る。精度(壁の基準線 ±2 cm・配管の外径 ±5 mm)は間隔 5 mm の合成の部屋(§18.8)をラベルありとなしで当てはめ、`score_members` で数える。部屋の H 形鋼の柱は見つけの数に入れず、その点を主に使った壁が無いことと、外接の矩形の角柱か残差かを見る(機能設計 §17.14.2)。子の入口(`fit.run_job`・`objects.run_job`)は試験の中で直に呼び、入力のジョブの送り直し・寿命・子の起動と取り消しはメッシュ化の `input_job.py`・`mesh/child.py` の試験に任せる(詳細設計 §18.11)。
 - タイル化メッシュ(パーツ `mesh-tiled-*.yml`): 分け方は詳細設計 §19.11 に従う。格子の式(`shared/tile-grid.ts` と `tests/tile_grid.py`)は `tests/vectors/tile-grid.json` を両側で読む。待ち行列は IO の無い `TileScheduler` に出来事の列を渡して試す。精度(継ぎ目の隙間と重なり・芯の外の頂点・粗さの段・範囲全体の距離と膜と表裏)は合成の大きな部屋(§19.8)を 4 タイルで面張りし、要件 §4.18.5 の合格線と比べる。
 - 部材の残りの点群のオブジェクト化(パーツ `bim-residual*.yml`): 分け方は詳細設計 §20.11 に従う。TS と Python に 2 つある GLB と印のファイルの読み(`inspectGlb`・`parseMarks` と `objfiles.py`)は `inference/tests/vectors/bim-object-files.json` を、点群の奥行きの格子(メッシュ化の `mesh-depth.ts` と `objview.py`)は `bim-object-depth.json` を両側で読んでずれを見る。精度(外接箱 ±2 cm・接触面 5 mm・体積 ±5%)は箱 A・B・C を足した間隔 5 mm の合成の部屋(§20.8)を、真の要素を部材として渡してラベルありとなしで流し、`score_objects` で数える。孫の時間切れは上限を短くした条件で見る。
+- CAD 変換の部品(パーツ `cad-convert*.yml`。UT-7120〜7176・UT-7177〜7186・UT-W3025〜3040): 分け方は詳細設計 §67.13 に従う。main は偽の spawn と実際の一時フォルダ、アプリの終了(UT-7182〜7184・UT-W3036・W3037・W3040)は終わらない偽の子と `killCadChild` の記録、`main.ts` の `before-quit` は原文の照合で見る。配置 1 回につき変換 1 回と属性編集のプレビュー(UT-7177〜7180・UT-W3038・W3039)は偽の `ModelLoader`・偽のカタログ・偽の置き場で、札の層(UT-7181)は `viewport.ts` の原文で、変換を始めた回数(UT-7186)は `CadStatusService` を直に作って見る。`place-dialog.ts`・`model-preview.ts` は `renderer/app/**` の除外どおり分母に数えない。ノードとメッシュの名前(UT-7185)は pytest で製品名を付けた STEP を変換して見る。
 - 層の分担: 単体試験は画面を持たない判定を持つ。実 IVION との接続、OS の暗号化、実際の描画と操作感、部品の見た目、性能は機能試験と総合試験が持つ。
 
 対象から除くモジュールと理由は次のとおり。
@@ -72,6 +73,6 @@ updated: 2026-11-03
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-07(タスク [20261107-site-vantage-cad-native-convert](../../tasks/done/20261107-site-vantage-cad-native-convert.md))。CAD 変換の部品 cad-convert.yml・cad-convert-2.yml の 67 件(UT-7120〜7175・UT-W3025〜3035)
-- 合否集計: pass 67 / fail 0 / blocked 0(vitest 20 ファイル 194 件・pytest 25 件が全て pass。テスト追加後の再実行で UT-W3028・W3030・W3031・W3033・W3034 の分岐目標を達成)
-- 注記: UT-7113(UT-2838 同様)は pwsh が無く構文解析と -DryRun を skip(字句のみ)。UT-7172 は CAD 担当のため未記録。全体回帰は未実施
+- 最終実施: 2026-11-07(タスク [20261107-site-vantage-cad-convert-followups](../../tasks/done/20261107-site-vantage-cad-convert-followups.md))。CAD 変換の部品 cad-convert-3.yml の新設 15 件(UT-7177〜7186・UT-W3036〜3040)と直した UT-7165・UT-7166
+- 合否集計: pass 17 / fail 0 / blocked 0(回帰の CAD の絞った実行 vitest 28 ファイル 437 件・pytest 27 件も全て pass。CAD 変換の分岐目標は全て達成)
+- 注記: --coverage を付けた回だけ test-hooks.test.ts 由来の EnvironmentTeardownError で vitest が exit 1(テストは全 pass、間欠。結果ファイルの common_causes[0])。全体回帰は未実施

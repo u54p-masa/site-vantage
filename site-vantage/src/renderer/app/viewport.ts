@@ -500,7 +500,7 @@ interface MenuState {
     /* IVION Web の名札: 印の右に接した濃い半透明の帯に白い題名(テーマに関わらず同じ。3D 表示の上に重ねるため)。 */
     .poi-label { position: absolute; transform: translateY(-50%); max-width: 320px; height: 32px; box-sizing: border-box; display: flex; align-items: center; padding: 0 8px; font-size: 12px; color: #ffffff; background: rgba(32, 33, 36, 0.82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
     .mesh-rect { position: absolute; border: 1px dashed var(--accent); background: rgba(51, 204, 255, 0.12); pointer-events: none; }
-    .cards { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+    .cards { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: calc(var(--z-modal) + 3); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
   `,
 })
 export class Viewport implements OnDestroy {
@@ -1272,6 +1272,7 @@ export class Viewport implements OnDestroy {
             lastMs: last?.ms ?? null,
             fallback: last?.fallback ?? null,
             badge: this.#cad.badge()?.phase ?? null,
+            count: this.#cad.convertCount(),
           };
         },
         plateRun: () => this.#plates.probe(),

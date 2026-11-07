@@ -36,6 +36,8 @@ export class CadStatusService implements NativeCadPort, CadBadgePort {
   readonly lastConvert = signal<CadLastConvert | null>(null);
   /** 変換の札。 */
   readonly badge = signal<CadBadge | null>(null);
+  /** 起動してから変換を始めた回数(ネイティブ・wasm とも badgeStart で 1 増える。変換結果の再利用では増えない。試験の口 §67.9)。 */
+  readonly convertCount = signal(0);
   #badgeToken = 0;
   #badgeCancel: (() => void) | null = null;
   #badgeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -94,6 +96,7 @@ export class CadStatusService implements NativeCadPort, CadBadgePort {
   badgeStart(label: string, engine: CadEngine, cancel: () => void): number {
     this.#stopTimer();
     const token = ++this.#badgeToken;
+    this.convertCount.update((n) => n + 1);
     this.#badgeCancel = cancel;
     this.badge.set({ phase: 'running', label, engine, startedAt: this.#now() });
     return token;

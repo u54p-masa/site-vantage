@@ -560,7 +560,8 @@ async function start(): Promise<void> {
     viewer.siteClosed();
     // プレートの実行を捨て、データベースの worker に close を送って最大 2 秒待つ(§16.8.6)。
     const platesDown = plates.shutdown().catch(() => undefined).then(() => plateStore.shutdown().catch(() => undefined));
-    void Promise.all([cache.close().catch(() => safeLog('cacheIndexWriteFailed')), ai.shutdown().catch(() => undefined), platesDown]).finally(() => app.quit());
+    // CAD 変換の部品は導入のジョブと変換の子を木ごと止め、子の停止だけを待つ(§67.4.1)。
+    void Promise.all([cache.close().catch(() => safeLog('cacheIndexWriteFailed')), ai.shutdown().catch(() => undefined), cad.shutdown().catch(() => undefined), platesDown]).finally(() => app.quit());
   });
   app.on('second-instance', () => {
     if (win.isMinimized()) win.restore();

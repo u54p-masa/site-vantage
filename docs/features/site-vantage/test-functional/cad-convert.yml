@@ -1,11 +1,11 @@
-# test-functional.yml の分割パーツ(CAD 変換の部品。FT-4712〜FT-4719)。
+# test-functional.yml の分割パーツ(CAD 変換の部品。FT-4712〜FT-4725)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2(起動は §2.1、偽 IVION・手順 G は §2.3、区画を開く手順 RT は §2.14)。cleanup はすべて §2.6。正常系の主なケースと中止・点検の落ちだけを置く。見本は site-vantage/e2e/cad-convert.spec.ts。
 # 導入先 C: <作業フォルダ>/cad。手順 L の環境変数に、CAD 変換の部品の導入先の試験の差し込み口 SITE_VANTAGE_TEST_CAD_ROOT(詳細設計 §67.1.1)で C を、SITE_VANTAGE_TEST_INFERENCE_ROOT で <作業フォルダ>/inference を足す(PC の導入先に触れない)。
-# 見本 S: 辺 1 m の立方体 1 つの STEP(site-vantage/e2e/ に置く見本)。ケースごとに box-<ケース ID>.step の名前に写して使う(変換結果の再利用 §13.23 が別のケースに効かないように)。
+# 見本 S: 辺 1 m の立方体 1 つの STEP(site-vantage/e2e/ に置く見本)。ケースごとに box-<ケース ID>.step の名前に写して使う(変換結果の再利用 §13.23 が別のケースに効かないように)。1 ケースで 2 つ置くときは box-<ケース ID>-n.step・-w.step とする。
 # 手順 CI(項を開く): 手順 RT で models を開き、区画の末尾の「CAD 変換の部品 [管理]」を押してダイアログ(§67.5)を出す。
 # 手順 CP(STEP を置く): Alpha 現場を開いて落ち着くのを待ち、canvas の中央を右クリックし、view-menu-load で S を選び(view-model-file)、place-dialog で place-submit を押す。口 M の rows のその行が loaded になるまで待つ(上限 120 秒)。
-# 口 CC: 試験の口 cadConvert()(installed・lastEngine(native | wasm)・lastMethod(native | wasm | reused | wasmFallback)・lastMs・fallback・badge(札の phase か null)。詳細設計 §67.9)。口 M: レンダラの口 model3d()(model-physics と同じ)。口 IPC: __siteVantageTest.ipcLog() の channel が cad:convert で direction が toMain の数。札: 変換の札(§67.8)。詳細: 行の属性編集のダイアログの「CADモデル変換」の節(§67.8)。
+# 口 CC: 試験の口 cadConvert()(installed・lastEngine(native | wasm)・lastMethod(native | wasm | reused | wasmFallback)・lastMs・fallback・badge(札の phase か null)。詳細設計 §67.9)。口 M: レンダラの口 model3d()(model-physics と同じ)。口 IPC: __siteVantageTest.ipcLog() の channel が cad:convert で direction が toMain の数。口 CN: 口 CC の count(経路(ネイティブ・wasm)を問わず変換を始めた回数。再利用では増えない。詳細設計 §67.9)。札: 変換の札(§67.8)。札の出た回数: 札が無い状態から出た回数(e2e の札の記録 watchBadge で数える。5 秒の残りの表示は数えない)。詳細: 行の属性編集のダイアログの「CADモデル変換」の節(§67.8)。
 # 変換結果: 置いた行の置き場(user-data/model3d/placements/*/models/<サイト ID>/ の下)の <S の名前から拡張子を除いたもの>.json(§13.23)。
 
 cases:
@@ -157,3 +157,130 @@ cases:
       - "同梱の uv の項目だけが満たさないで、§66.5 の noUv の文(辞書の文言)が出る。段階は点検(1 / 5)から環境へ進まない。状態は「未導入」、installed が偽。"
       - "C/versions が無い。"
     cleanup: "§2.6"
+
+  - id: FT-4720
+    title: "STEP を配置ダイアログで選んで置くと、変換は試し読みの 1 回だけで、置いた後の表示にその結果が使われる(ネイティブ・wasm とも)"
+    origin: agent
+    status: active
+    priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/cad-convert.spec.ts
+    req_ref: "REQ-1039、REQ-1040"
+    design_ref: "機能設計 §67.6、機能設計 §67.8、機能設計 §13.14.2、機能設計 §13.23"
+    precondition: "FT-4713 の後(導入済み)。札の出た回数の記録を始め、口 IPC の数を n0、口 CN を c0 と控える。"
+    steps:
+      - "手順 CP の place-dialog が出るところまで行い(S は box-FT-4720-n.step)、place-validation が結果を出すまで待つ。口 IPC の数・口 CN・札の出た回数と方式を読む。"
+      - "place-submit を押し、口 M の rows のその行が loaded になるまで待つ(上限 120 秒)。さらに 6 秒待ち、口 IPC の数・口 CN・札の出た回数を読み、3D 表示の見本を撮る。その行の属性編集のダイアログの「CADモデル変換」の節を読んで閉じる。"
+      - "§2.1 の再起動を、手順 L の SITE_VANTAGE_TEST_CAD_ROOT を空のフォルダ <作業フォルダ>/cad-none に替えて行い、F1 を選ぶ。口 CC の installed を読み、口 CN を c1、札の出た回数を b1 と控える。"
+      - "手順 1〜2 を S を box-FT-4720-w.step にして行い、各段で口 CN・口 IPC の数・札の出た回数と方式を読み、「CADモデル変換」の節を読む。"
+    expected:
+      - "口 IPC の数が n0 + 1、口 CN が c0 + 1、札の出た回数が 1 で方式が「ネイティブ」。"
+      - "行が loaded で 3D 表示にモデルが出る。口 IPC の数は n0 + 1、口 CN は c0 + 1、札の出た回数は 1 のまま。「変換: ネイティブ」と時間が出る。"
+      - "installed が偽。"
+      - "試し読みの後も loaded の後も、口 CN が c1 + 1、札の出た回数が b1 + 1(方式「wasm」)、口 IPC の数が 0。行が loaded でモデルが出て、「変換: wasm」と時間が出る。"
+    cleanup: "§2.6"
+
+  - id: FT-4721
+    title: "配置ダイアログを開いたままネイティブの変換が走っている間、変換の札と「中止」が幕の上に出て押せ、押すと変換が止まり何も残らない"
+    origin: agent
+    status: active
+    priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/cad-convert.spec.ts
+    req_ref: "AC-1472"
+    design_ref: "機能設計 §67.6、機能設計 §67.8、機能設計 §67.10"
+    precondition: "FT-4713 の後(導入済み)。口 IPC の数を n0、ipcLog の cad:convert-cancel の toMain の数を k0 と控える。"
+    steps:
+      - "手順 CP の place-dialog が出るところまで行い(S は box-FT-4721.step)、口 IPC の数が n0 + 1 になって札が出るまで待つ。place-dialog は開いたままにする。"
+      - "札の文と、place-dialog の中に変換の中止のボタンがあるかを読む。札の「中止」の中心の点で document.elementFromPoint が返す要素を読み、その「中止」を強制なしのクリックで押す。"
+      - "2 秒待ち、cad:convert-cancel の toMain の数、札の有無、place-dialog のプレビューの表示、C/work の下の名前を読む。python -m sv_cad convert の子のプロセスが残っているかを読む。"
+      - "place-cancel で place-dialog を閉じ、口 M の rows と、user-data/model3d の下の box-FT-4721.json の有無を読む。"
+    expected:
+      - "place-dialog が開いたまま札が出る。"
+      - "札に box-FT-4721 と「ネイティブ」と経過の秒と「中止」が出る。place-dialog の中に変換の中止のボタンは無い。elementFromPoint が札の「中止」(かその中の要素)を返し、クリックが幕に遮られずに通る。"
+      - "cad:convert-cancel が k0 + 1。札が消えている。プレビューにモデルが出ない。C/work の下に実行のフォルダが無い。子のプロセスが残っていない。"
+      - "box-FT-4721 の行が無い。box-FT-4721.json が無い。"
+    cleanup: "§2.6"
+    note: "S の変換が速すぎて「中止」を押す前に終わるときは、札が出た直後(子の Python の起動の間)に押す。"
+
+  - id: FT-4722
+    title: 変換結果のある行の属性編集を開くと変換せず札も出ず、変換結果の無い行の属性編集は変換して札が出る
+    origin: agent
+    status: active
+    priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/cad-convert.spec.ts
+    req_ref: "REQ-1039、REQ-1040"
+    design_ref: "機能設計 §67.6、機能設計 §67.8、機能設計 §13.12.2、機能設計 §13.23"
+    precondition: "FT-4713 の後(導入済み)。手順 CP を行い(S は box-FT-4722.step)、2 秒待って box-FT-4722.json が在ることを確かめる。札の出た回数の記録を始め、口 IPC の数を n1、口 CN を c1、口 CC の lastMethod と lastMs を控える。"
+    steps:
+      - "box-FT-4722 の行の属性編集のダイアログを開き、プレビューにモデルが出るまで待つ(上限 60 秒)。6 秒待ち、札の出た回数・口 IPC の数・口 CN・口 CC の lastMethod と lastMs を読み、ダイアログを閉じる。"
+      - "このケースが作った box-FT-4722.json を消す。属性編集のダイアログを開き直し、プレビューにモデルが出るまで待つ(上限 120 秒)。札の出た回数と方式・口 IPC の数・口 CN を読み、ダイアログを閉じる。"
+    expected:
+      - "プレビューにモデルが出る。札の出た回数が 0、口 IPC の数が n1、口 CN が c1。lastMethod と lastMs が控えのまま変わらない(変換結果から組み立てるので lastConvert は更新されない)。"
+      - "プレビューにモデルが出る。札の出た回数が 1 で方式が「ネイティブ」。口 IPC の数が n1 + 1、口 CN が c1 + 1。"
+    cleanup: "§2.6"
+
+  - id: FT-4723
+    title: ネイティブで変換した STEP の部品の木の節名が、wasm で変換したときと同じ製品名になる
+    origin: agent
+    status: active
+    priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/cad-convert.spec.ts
+    req_ref: "AC-1468、REQ-1039"
+    design_ref: "機能設計 §67.7、機能設計 §13.23"
+    precondition: "FT-4713 の後(導入済み)。見本 S の PRODUCT の行を読み、製品名(Cube)を控える。"
+    steps:
+      - "手順 CP を行い(S は box-FT-4723-n.step)、口 CC の lastEngine を読む。2 秒待って box-FT-4723-n.json を読み、部品の木の節の名前を根から深さ優先の順に並べて書き出す。"
+      - "§2.1 の再起動を、手順 L の SITE_VANTAGE_TEST_CAD_ROOT を空のフォルダ <作業フォルダ>/cad-none に替えて行い、F1 を選ぶ。手順 CP を行い(S は box-FT-4723-w.step)、口 CC の lastEngine を読む。2 秒待って box-FT-4723-w.json の節の名前を同じく書き出す。"
+      - "2 つの並びを比べる。"
+    expected:
+      - "lastEngine が native。節の名前に控えの製品名が在る。"
+      - "lastEngine が wasm。節の名前に控えの製品名が在る。"
+      - "2 つの並びが一致する。空でない節の名前はすべて控えの製品名で、インスタンスの自動名などそれ以外の名前が無い。"
+    cleanup: "§2.6"
+    note: "表示中の部品の木を読む口が無いため、表示の元になる変換結果(§13.23)の木で判定する。"
+
+  - id: FT-4724
+    title: 導入の途中でアプリを閉じると導入の子のプロセスが残らず、次の起動で未導入に戻る
+    origin: agent
+    status: active
+    priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/cad-convert.spec.ts
+    req_ref: "AC-1467"
+    design_ref: "機能設計 §67.4.2、機能設計 §67.10"
+    precondition: "ネットへ出られる。C が無い状態で、偽 IVION で手順 L の後、F1 に手順 G。"
+    steps:
+      - "手順 CI を行って「導入」を押し、段階が「環境」になるまで待つ。C の下のパスを引数に持つ子のプロセス(uv・python)を読む。"
+      - "アプリの窓を閉じる(Electron の通常の終了。OS の強制終了はしない)。main のプロセスが終わるまで待ち(上限 30 秒)、さらに 5 秒待つ。"
+      - "プロセスの一覧(Linux は ps -eo pid,args、Windows は Win32_Process の CommandLine)から、C の下のパスを引数に持つプロセスと python -m sv_cad のプロセスを読む。"
+      - "同じ作業フォルダで §2.1 の再起動をして手順 CI を行い、状態・口 CC・C/install.json の有無・C/versions の下の名前を読む。"
+    expected:
+      - "子のプロセスが 1 つ以上在る。"
+      - "アプリが閉じる。"
+      - "どちらも 0 件。"
+      - "状態が「未導入」、主のボタンが「導入」、installed が偽。install.json が無く、versions の下に版のフォルダが無い。"
+    cleanup: "§2.6"
+
+  - id: FT-4725
+    title: ネイティブの変換の途中でアプリを閉じると sv_cad の変換の子のプロセスが残らない
+    origin: agent
+    status: active
+    priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/cad-convert.spec.ts
+    req_ref: "AC-1472"
+    design_ref: "機能設計 §67.6、機能設計 §67.10"
+    precondition: "FT-4713 の後(導入済み)。口 IPC の数を n0 と控える。"
+    steps:
+      - "手順 CP の place-dialog が出るところまで行い(S は box-FT-4725.step)、口 IPC の数が n0 + 1 になった後、python -m sv_cad convert の子のプロセスを読む。"
+      - "子が在るうちにアプリの窓を閉じる(Electron の通常の終了)。main のプロセスが終わるまで待ち(上限 30 秒)、さらに 5 秒待つ。"
+      - "FT-4724 の手順 3 と同じプロセスの一覧から python -m sv_cad のプロセスを読む。"
+    expected:
+      - "子のプロセスが在る。"
+      - "アプリが閉じる。"
+      - "0 件。"
+    cleanup: "§2.6"
+    note: "S の変換が速すぎて子が在るうちに閉じられないときは、cad:convert の送信の直後(子の Python の起動の間)に閉じる。"

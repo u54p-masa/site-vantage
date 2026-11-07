@@ -27,7 +27,7 @@ cases:
     spec_file: site-vantage/test/main/cad/glb-to-occt.test.ts
     implemented: true
     input: "名前の無いシーンに Assy(translation (0, 0, 1))、その子に PartA(translation (1, 0, 0))と PartB(matrix で z 軸 90 度回転・scale 2)と名前の無いノード(メッシュ名 M を指す)。PartA と PartB が同じメッシュを指す"
-    expected: "root.name が root、children の並びと名前が GLB と同じで、名前の無いノードの name が M。同じメッシュが meshes の 2 件になり各ノードの meshes がその添字。PartA の頂点は (1, 0, 1) ずれ、PartB の頂点は親 × 自分の行列を掛けた位置、法線は回転して長さ 1"
+    expected: "root.name が空(シーンに名前が無い。wasm の根と同じ)、children の並びと名前が GLB と同じで、名前の無いノードの name が M。同じメッシュが meshes の 2 件になり各ノードの meshes がその添字。PartA の頂点は (1, 0, 1) ずれ、PartB の頂点は親 × 自分の行列を掛けた位置、法線は回転して長さ 1"
 
   - id: UT-7146
     type: blackbox
@@ -299,7 +299,7 @@ cases:
     design_ref: "detailed-design.md §67.9"
     spec_file: site-vantage/test/main/test-hooks.test.ts
     implemented: true
-    input: "a. 差し込み口が有効で、偽の executeJavaScript が {installed, lastEngine, lastMethod, lastMs, fallback, badge}(badge は null・running・done の 3 通り)を返す b. 6 キーのどれかを欠かす・型を違えた値を返す c. 差し込み口が無効"
+    input: "a. 差し込み口が有効で、偽の executeJavaScript が {installed, lastEngine, lastMethod, lastMs, fallback, badge, count}(badge は null・running・done の 3 通り)を返す b. 7 キーのどれかを欠かす・型を違えた値を返す c. 差し込み口が無効"
     expected: "a はその値を返し、式が RENDERER_CAD_CONVERT_EXPRESSION。b は形違いとして拒む。c は口が無い"
 
   - id: UT-7173

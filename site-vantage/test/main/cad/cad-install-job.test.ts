@@ -587,3 +587,58 @@ describe('UT-W3028 導入のジョブの分岐(子の出力の行・子の error
     expect(existsSync(broken)).toBe(false);
   });
 });
+
+describe('UT-7183 アプリの終了の口は走っている実行を中止の印にして子の木を終わらせ、run の終わりを待たず job.json を残し、以後は子を起こさない', () => {
+  it('verify の段の子の実行中(linux)', async () => {
+    let started: () => void = () => undefined;
+    const running = new Promise<void>((r) => (started = r));
+    // 止めの合図を受けても終わらない子(run は終わらないまま)。
+    const killed: number[] = [];
+    const t = setup({ script: (_c, k) => (k === 'verify' ? { hang: true, effect: () => started() } : undefined), deps: { killPid: (pid) => void killed.push(pid) } });
+    let settled = false;
+    const job = reasonOf(t.jobs.run('install')).finally(() => (settled = true));
+    await running;
+    await t.jobs.shutdown();
+    const verify = t.fake.calls.find((c) => t.kindOf(c) === 'verify')!;
+    expect(killed).toEqual([verify.pid]);
+    expect(settled).toBe(false);
+    expect(existsSync(cadPaths(t.root).job)).toBe(true);
+    // 子が終わってもジョブの片付けをせず(job.json と作りかけの版を残す)、次の段の子を起こさない。
+    const calls = t.fake.calls.length;
+    t.fake.kill(verify.pid);
+    expect(await job).toBe('cancelled');
+    expect(t.fake.calls).toHaveLength(calls);
+    expect(existsSync(cadPaths(t.root).job)).toBe(true);
+    expect(existsSync(join(t.root, 'versions', '0.1.0'))).toBe(true);
+    expect(readCadRecord(cadPaths(t.root).install, t.root, 'linux').kind).toBe('none');
+    // 以後のジョブは子を起こさない。
+    expect(await reasonOf(t.jobs.run('install'))).toBe('cancelled');
+    expect(t.fake.calls).toHaveLength(calls);
+  });
+
+  it('env の段の子の実行中(win32)は taskkill で木を終わらせる', async () => {
+    let started: () => void = () => undefined;
+    const running = new Promise<void>((r) => (started = r));
+    const t = setup({ platform: 'win32', script: (_c, k) => (k === 'sync' ? { hang: true, effect: () => started() } : undefined) });
+    const job = reasonOf(t.jobs.run('install'));
+    await running;
+    await t.jobs.shutdown();
+    const kill = t.fake.calls.find((c) => t.kindOf(c) === 'taskkill')!;
+    const sync = t.fake.calls.find((c) => t.kindOf(c) === 'sync')!;
+    expect(kill.args).toEqual(['/T', '/F', '/PID', String(sync.pid)]);
+    expect(await job).toBe('cancelled');
+    expect(existsSync(cadPaths(t.root).job)).toBe(true);
+  });
+});
+
+describe('UT-W3036 終了の後に届いた導入・更新・取り除きの要求は子を起こさず cancelled で返る(導入のジョブの側)', () => {
+  it('install・update・remove', async () => {
+    const t = setup();
+    installed(t.root, '0.0.9');
+    await t.jobs.shutdown();
+    for (const op of ['install', 'update', 'remove'] as const) expect(await reasonOf(t.jobs.run(op)), op).toBe('cancelled');
+    expect(t.fake.calls).toHaveLength(0);
+    expect(existsSync(cadPaths(t.root).job)).toBe(false);
+    expect(readCadRecord(cadPaths(t.root).install, t.root, 'linux').kind).toBe('ok');
+  });
+});

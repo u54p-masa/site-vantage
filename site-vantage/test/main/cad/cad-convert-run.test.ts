@@ -241,3 +241,62 @@ describe('UT-W3029 変換の実行と待ち行列の分岐', () => {
     expect(win.runner.busy).toBe(false);
   });
 });
+
+describe('UT-7182 アプリの終了の口は待ち行列を cancelled で返し、実行中の子の木を終わらせ、以後の要求は子を起こさず cancelled を返す', () => {
+  it('実行中と待ちがある', async () => {
+    const t = setup(() => ({ hang: true }));
+    const first = t.runner.convert('a', 'step', BYTES);
+    const second = t.runner.convert('b', 'iges', BYTES);
+    await vi.waitFor(() => expect(t.fake.running()).toHaveLength(1));
+    await t.runner.shutdown();
+    expect(t.killed).toEqual([t.fake.calls[0]!.pid]);
+    expect(await second).toEqual({ ok: false, reason: 'cancelled' });
+    expect(await first).toEqual({ ok: false, reason: 'cancelled' });
+    // 待ちの要求の子は起こさない。以後の要求も子を起こさない。
+    expect(await t.runner.convert('c', 'brep', BYTES)).toEqual({ ok: false, reason: 'cancelled' });
+    expect(t.fake.calls).toHaveLength(1);
+    expect(t.runner.has('c')).toBe(false);
+  });
+
+  it('待つのは子の停止だけで、変換の終わり(作業フォルダの片付け)は待たない', async () => {
+    // 止めの合図を受けても終わらない子(kill の完了は返るが子の close が来ない)。
+    const killed: number[] = [];
+    const t = setup(() => ({ hang: true }), { killPid: (pid) => void killed.push(pid) });
+    const first = t.runner.convert('a', 'step', BYTES);
+    await vi.waitFor(() => expect(t.fake.running()).toHaveLength(1));
+    let settled = false;
+    void first.then(() => (settled = true));
+    await t.runner.shutdown();
+    expect(killed).toEqual([t.fake.calls[0]!.pid]);
+    expect(settled).toBe(false);
+    t.fake.kill(t.fake.calls[0]!.pid);
+    expect(await first).toEqual({ ok: false, reason: 'cancelled' });
+  });
+});
+
+describe('UT-W3036 終了の後と最中(子の停止の完了待ち)に届いた変換の要求は子を起こさず cancelled を返す', () => {
+  it('終了の後(実行も待ちも無いときは何もせずに返る)', async () => {
+    const t = setup(success());
+    await t.runner.shutdown();
+    expect(t.killed).toEqual([]);
+    expect(await t.runner.convert('a', 'step', BYTES)).toEqual({ ok: false, reason: 'cancelled' });
+    expect(t.fake.calls).toHaveLength(0);
+    expect(t.runner.busy).toBe(false);
+  });
+
+  it('終了の最中(win32 の taskkill が終わる前)', async () => {
+    const t = setup(() => ({ hang: true }), { platform: 'win32', system32: '/sys32' });
+    const first = t.runner.convert('a', 'step', BYTES);
+    await vi.waitFor(() => expect(t.fake.running()).toHaveLength(1));
+    const down = t.runner.shutdown();
+    await vi.waitFor(() => expect(t.fake.calls.some((c) => c.command.endsWith('taskkill.exe'))).toBe(true));
+    expect(await t.runner.convert('b', 'iges', BYTES)).toEqual({ ok: false, reason: 'cancelled' });
+    const taskkill = t.fake.calls.find((c) => c.command.endsWith('taskkill.exe'))!;
+    expect(taskkill.args).toEqual(['/T', '/F', '/PID', String(t.fake.calls[0]!.pid)]);
+    t.fake.kill(taskkill.pid);
+    await down;
+    t.fake.kill(t.fake.calls[0]!.pid);
+    expect(await first).toEqual({ ok: false, reason: 'cancelled' });
+    expect(t.fake.calls).toHaveLength(2);
+  });
+});

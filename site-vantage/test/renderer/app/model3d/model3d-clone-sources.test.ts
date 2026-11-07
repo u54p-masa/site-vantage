@@ -222,8 +222,9 @@ describe('UT-7165 属性編集の attr-cad-convert の行は convertOf(id) の�
     expect(section).toContain("i18n.t('cadConvert.attr', { method: i18n.t('cadConvert.method.' + c.method), time: (c.ms / 1000).toFixed(1) })");
     expect(src).toMatch(/if \(r\.type === 'edit'\) return this\.#loads\?\.convertOf\(r\.row\.id\) \?\? null;/);
     expect(src).toContain('return this.preview()?.convert() ?? this.#trialConvert();');
-    // 置いたときはプレビューの変換の結果と記録を渡す(属性編集の行と変換結果の書き。FT-4713・FT-4718)。
-    expect(src).toContain('{ occtResult: preview.occtResult, convert: preview.convert() }');
+    // 置いたときはプレビュー(無ければ試し読み)の変換の結果と記録を渡す(属性編集の行と変換結果の書き。FT-4713・FT-4718・詳細設計 §67.6)。
+    expect(src).toContain('{ object: preview.takeContent(), occtResult: preview.occtResult, convert: preview.convert() }');
+    expect(src).toContain('chooseLoadedModel(shown, this.#trialModel)');
     expect(src).toContain('...(converted === undefined ? {} : { converted })');
     expect(read('services/placement-catalog.service.ts')).toContain('this.#deps.loader.adopt(row.id, request.object, source, request.converted)');
     for (const lang of ['ja', 'en']) {

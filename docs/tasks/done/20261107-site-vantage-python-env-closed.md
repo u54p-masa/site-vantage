@@ -92,5 +92,5 @@ flow: impl-first
 - 実施しなかった範囲: 実物レビュー(`interactive: false`)、Codex レビュー、Windows の実機での導入、全体回帰。
 - ドキュメント量: 機能フォルダは着手時 25,064 KB → 完了時は CAD 変換の部品と合わせて測った(§67 のタスクの記録を参照)。増えたのは §66 の 2 パーツ(機能設計 6.6 KB・詳細設計 11.9 KB)と試験仕様 3 パーツで、規約 §5 の「書くもの」(構成・契約・試験)に当たる。lint の error は作業前からの 7 件(pano-map・plate・functional-design/ai-label・test-functional.md)だけ。
 - コミットの分け方: このタスクに固有のファイルだけを 1 コミットにし、CAD 変換の部品(§67)のタスクと共有するファイル(`main.ts`・i18n・`builder-config.ts`・`verify.ts`・`package-*.ts`・結果ファイル・索引)は §67 のコミットに含めた。
-- 残件は [20261107-site-vantage-cad-convert-followups](../todo/20261107-site-vantage-cad-convert-followups.md) に起票した(`install.sh` の CPU のみの形、Windows での FT-4710・4711・ST-417)。
+- 残件は [20261107-site-vantage-cad-convert-followups](../done/20261107-site-vantage-cad-convert-followups.md) に起票した(`install.sh` の CPU のみの形、Windows での FT-4710・4711・ST-417)。
 

@@ -924,7 +924,7 @@ describe('UT-2485 試験の口 meshTiledRun・meshTiledLayer は renderer の口
 });
 
 describe('UT-7166 試験の口 cadConvert', () => {
-  const value = (badge: 'running' | 'done' | null) => ({ installed: true, lastEngine: 'native', lastMethod: 'native', lastMs: 1200, fallback: null, badge });
+  const value = (badge: 'running' | 'done' | null) => ({ installed: true, lastEngine: 'native', lastMethod: 'native', lastMs: 1200, fallback: null, badge, count: 2 });
   it('a 形の合う値を返し、式が RENDERER_CAD_CONVERT_EXPRESSION', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
@@ -937,22 +937,23 @@ describe('UT-7166 試験の口 cadConvert', () => {
       expect(await hooks.cadConvert()).toEqual(value(badge));
       expect(exec).toHaveBeenLastCalledWith(RENDERER_CAD_CONVERT_EXPRESSION);
     }
-    const wasm = { installed: false, lastEngine: 'wasm', lastMethod: 'wasmFallback', lastMs: 3.5, fallback: 'readFailed', badge: null };
+    const wasm = { installed: false, lastEngine: 'wasm', lastMethod: 'wasmFallback', lastMs: 3.5, fallback: 'readFailed', badge: null, count: 0 };
     exec.mockResolvedValueOnce(wasm);
     expect(await hooks.cadConvert()).toEqual(wasm);
     exec.mockResolvedValueOnce(null);
     expect(await hooks.cadConvert()).toBeNull();
   });
 
-  it('b 6 キーのどれかを欠かす・型を違える・知らないキーは形違いとして拒む', async () => {
+  it('b 7 キー(count を含む)のどれかを欠かす・型を違える・知らないキーは形違いとして拒む', async () => {
     const read = (v: unknown) => createTestHooks(hookDeps({ readRendererCad: async () => v })).cadConvert();
     const good = value('done');
     for (const key of Object.keys(good)) {
       const { [key]: _omit, ...missing } = good as Record<string, unknown>;
       expect(await read(missing), `欠け ${key}`).toBeNull();
     }
-    const wrong: Record<string, unknown> = { installed: 'yes', lastEngine: 'gpu', lastMethod: 'x', lastMs: -1, fallback: 3, badge: 'shown' };
+    const wrong: Record<string, unknown> = { installed: 'yes', lastEngine: 'gpu', lastMethod: 'x', lastMs: -1, fallback: 3, badge: 'shown', count: -1 };
     for (const [key, v] of Object.entries(wrong)) expect(await read({ ...good, [key]: v }), key).toBeNull();
+    for (const count of [1.5, '2', null]) expect(await read({ ...good, count }), `count ${String(count)}`).toBeNull();
     expect(await read({ ...good, extra: 1 })).toBeNull();
     expect(await read([])).toBeNull();
     expect(await createTestHooks(hookDeps({ readRendererCad: () => Promise.reject(new Error('x')) })).cadConvert()).toBeNull();

@@ -60,6 +60,8 @@ export class CadConvertRunner {
   readonly #env: NodeJS.ProcessEnv;
   readonly #queue: Job[] = [];
   #running: Job | null = null;
+  /** アプリの終了で閉じた(以後の要求は子を起こさず cancelled。§67.4.1)。 */
+  #closed = false;
 
   constructor(deps: CadConvertDeps) {
     this.#deps = deps;
@@ -83,6 +85,7 @@ export class CadConvertRunner {
   }
 
   convert(requestId: string, format: OcctFormat, bytes: Uint8Array): Promise<CadConvertOutcome> {
+    if (this.#closed) return Promise.resolve({ ok: false, reason: 'cancelled' });
     return new Promise<CadConvertOutcome>((resolve) => {
       let finish: () => void = () => undefined;
       const done = new Promise<void>((r) => (finish = r));
@@ -103,19 +106,37 @@ export class CadConvertRunner {
     const job = this.#running;
     if (job?.requestId !== requestId) return;
     job.cancelled = true;
-    if (job.child !== null) {
-      await killCadChild(job.child, {
-        platform: this.#platform,
-        system32: this.#deps.system32 ?? join(this.#env['SystemRoot'] ?? 'C:\\Windows', 'System32'),
-        spawn: this.#spawn,
-        ...(this.#deps.killPid === undefined ? {} : { killPid: this.#deps.killPid }),
-      });
-    }
+    if (job.child !== null) await this.#kill(job.child);
     await job.done;
   }
 
+  /**
+   * アプリの終了(§67.4.1)。閉じた印を立て、待ち行列を cancelled で返し、実行中の子の木を終わらせる。
+   * 待つのは子の停止だけで、実行の片付け(作業フォルダの削除)は待たない。止められなかった子の失敗は捨てる。
+   */
+  async shutdown(): Promise<void> {
+    this.#closed = true;
+    for (const job of this.#queue.splice(0)) {
+      job.resolve({ ok: false, reason: 'cancelled' });
+      job.finish();
+    }
+    const job = this.#running;
+    if (job === null) return;
+    job.cancelled = true;
+    if (job.child !== null) await this.#kill(job.child).catch(() => undefined);
+  }
+
+  #kill(child: ChildLike): Promise<void> {
+    return killCadChild(child, {
+      platform: this.#platform,
+      system32: this.#deps.system32 ?? join(this.#env['SystemRoot'] ?? 'C:\\Windows', 'System32'),
+      spawn: this.#spawn,
+      ...(this.#deps.killPid === undefined ? {} : { killPid: this.#deps.killPid }),
+    });
+  }
+
   #pump(): void {
-    if (this.#running !== null) return;
+    if (this.#running !== null || this.#closed) return;
     const job = this.#queue.shift();
     if (job === undefined) return;
     this.#running = job;

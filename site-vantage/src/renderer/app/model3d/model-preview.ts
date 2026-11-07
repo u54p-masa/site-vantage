@@ -1,21 +1,45 @@
 // ダイアログの中のプレビュー(機能設計 §13.14.2。移植元 MM `cad/cad-model-preview.ts`、描画は view/model3d/preview-engine.ts)。
 // 配置ダイアログと追加・編集ダイアログで共用する。見た目は MM のダイアログの .preview-toolbar と cad-model-preview.ts の .preview-root を写す(機能設計 §13.27.2 #33)。
-// 読み込みは 3D 表示と同じ ModelLoader を通し、補正の変更は読み直さずに当て直す。
+// 読み込みは 3D 表示と同じ ModelLoader を通し(属性編集で変換結果を受けたときは変換せずに組み立てる)、補正の変更は読み直さずに当て直す。
 // 読み込みの結果は試し読みの状態として呼び手へ渡す(検証の判定は呼び手が file-validation.ts で行う)。
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import type { Object3D } from 'three';
 import { I18nService } from '../../services/i18n.service.ts';
 import { type CadTrialLoadState, cadTrialLoadFailureOf, startCadTrialLoadTimer } from '../../view/model3d/file-validation.ts';
-import { fileNameExtension } from '../../view/model3d/file-types.ts';
+import { fileNameExtension, occtFormatOfExtension } from '../../view/model3d/file-types.ts';
 import type { ResolvedLoadCorrections } from '../../view/model3d/load-corrections.ts';
 import { ModelLoader, discardModelObject, isModelLoadAborted } from '../../view/model3d/model-loader.ts';
 import type { CadConvertRecord } from '../../../shared/cad-api.ts';
+import type { OcctReadResult } from '../../../shared/occt-result.ts';
+import { buildOcctGroup } from '../../view/model3d/occt-result-json.ts';
 import { PREVIEW_BACKGROUNDS, PreviewEngine } from '../../view/model3d/preview-engine.ts';
 
 /** プレビューに読ませるファイル。 */
 export interface PreviewSource {
   readonly fileName: string;
   readonly bytes: Uint8Array;
+  /** 置いてある変換結果(属性編集で版の合う <名前>.json を読めたとき。詳細設計 §67.8.2)。あれば変換せずに組み立てる。 */
+  readonly converted?: OcctReadResult;
+}
+
+/** プレビューの読み込みの結果(組み立てたモデルと、変換したときだけの記録と変換結果)。 */
+export interface PreviewLoaded {
+  readonly root: Object3D;
+  readonly convert: CadConvertRecord | null;
+  readonly occtResult: unknown;
+}
+
+/**
+ * プレビューの中身を読む(詳細設計 §67.8.2)。変換結果があり STEP・IGES・BREP なら ModelLoader を通さず buildOcctGroup で組み立て
+ * (切り替えを通らないので札は出ず、記録と変換結果は null)、無ければ ModelLoader.load で読む。
+ */
+export async function loadPreviewContent(loader: Pick<ModelLoader, 'load'>, src: PreviewSource, signal: AbortSignal): Promise<PreviewLoaded> {
+  const ext = fileNameExtension(src.fileName);
+  const format = occtFormatOfExtension(ext);
+  if (src.converted !== undefined && format !== null) return { root: buildOcctGroup(src.converted, format), convert: null, occtResult: null };
+  // 呼び手は同じバイト列を準備にも送るので、写しを渡す(詳細設計 §14.5.1)。
+  const loaded = await loader.load(ext, src.bytes.slice().buffer, signal, { transfer: true, label: src.fileName });
+  return { root: loaded.root, convert: loaded.convert, occtResult: loaded.occtResult };
 }
 
 @Component({
@@ -139,8 +163,7 @@ export class ModelPreview implements OnDestroy {
     });
     let root: Object3D;
     try {
-      // 呼び手は同じバイト列を準備にも送るので、写しを渡す(詳細設計 §14.5.1)。
-      const loaded = await this.#loader.load(fileNameExtension(src.fileName), src.bytes.slice().buffer, abort.signal, { transfer: true, label: src.fileName });
+      const loaded = await loadPreviewContent(this.#loader, src, abort.signal);
       root = loaded.root;
       this.convert.set(loaded.convert);
       this.occtResult = loaded.occtResult;

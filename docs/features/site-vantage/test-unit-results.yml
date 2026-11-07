@@ -8,7 +8,7 @@ meta:
   kind: unit
   updated: '2026-11-04'
   coverage_measured:         # カバレッジ実測(実行者が記入)
-    cad_convert: "CAD 変換の部品(2026-11-07)。vitest v8 分岐: cad-api 100 / cad-paths 100 / cad-record 100 / cad-check 100 / cad-ipc 100 / cad-convert-run 91.66 / cad-service 96.87 / cad-install-job 96.25 / glb-to-occt 100 / cad-status.service 96.77 / occt-convert-switch 100 / model-load.service 96.77(テスト追加後の再実行)。pytest-cov sv_cad 行+分岐 95%(convert 95・__main__ 97・verify 94)"
+    cad_convert: "CAD 変換の部品(2026-11-07、cad-convert-followups)。vitest v8 分岐(28 ファイルの絞った実行): cad-api 100 / cad-paths 100 / cad-record 100 / cad-check 100 / cad-ipc 100 / glb-to-occt 100 / occt-convert-switch 100 / cad-service 96.87(62/64)/ cad-install-job 95.93(165/172)/ cad-convert-run 91.17(62/68)/ cad-status.service 96.77(30/31)/ model-load.service 97.08(100/103)。目標(100 / 90 以上)を全て満たす。pytest-cov sv_cad 行+分岐 95%(convert 95・__main__ 97・verify 94、分岐 44 中 7 部分)"
     scope: "メッシュ化 mesh-*.yml 9 パーツ(2026-11-04)。vitest v8 は対象 40 ファイルだけを回した値(全体 % は無関係)、pytest は inference 全体"
     ts_branch: "main/mesh: mesh-judge・mesh-ipc・mesh-work 100 / mesh-plan 92.3 / mesh-arrays 91.9 / mesh-ply 88.9 / mesh-repository 82.7 / mesh-output 83.8 / mesh-input 83.3 / mesh-glb 82.5 / mesh-pano 69.0 / mesh-service 65.7。renderer/mesh: mesh-depth・mesh-faces・mesh-marks 100 / mesh-protocol 88.7 / mesh-select 88.2 / mesh-voxel 81.5 / mesh-pointed 75.0 / mesh-run 72.4 / mesh.service 44.8。shared: mesh-grid 90.0 / mesh-api 89.8 / mesh-box 78.3"
     py_total: "行+分岐 96.0%(分岐 619/680)"
@@ -31,14 +31,14 @@ meta:
   last_run:
     date: '2026-11-07'
     by: 単体試験実行者(unit-test-runner)
-    task: ../../tasks/doing/20261107-site-vantage-cad-native-convert.md
-    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest v8 カバレッジ・uv run pytest(cadquery-ocp 実物、python 3.12.3)"
-    command: "cd site-vantage && npx vitest run --coverage test/main/cad test/shared/cad-api test/renderer/view/model3d/occt-convert-switch test/renderer/services/cad-status.service test/renderer/app/model3d/cad-convert-badge test/renderer/app/model3d/cad-convert-dialog test/main/preload test/main/test-hooks test/scripts/package/builder-config test/renderer/app/model3d/model3d-clone-sources test/renderer/services/model-load.service test/shared/result test/shared/bridge-api(20 ファイル 194 件 pass)。cd site-vantage/cad && uv run pytest tests -v --cov=sv_cad --cov-branch(25 件 pass)"
-    command_scoped: "同上(CAD 変換の部品の絞った実行。全体回帰は未実施)"
-    summary: {pass: 67, fail: 0, blocked: 0, untested: 0}   # 範囲: cad-convert.yml・cad-convert-2.yml の 67 件(UT-7120〜7175 の 56 件と UT-W3025〜3035 の 11 件)。実装者のテスト追加後の再実行で全 pass
-    not_executed: "全体回帰・型検査・ビルドは未実施(絞った実行のみ。dist を触らない指示)。既存の受け皿(model-load.service・preload・test-hooks・builder-config・model3d-clone-sources・result・bridge-api)は全て pass で前回の記録を変更せず。"
-    common_causes: []        # blocked / fail の共通原因(1 件 1 行)
-
+    task: ../../tasks/doing/20261107-site-vantage-cad-convert-followups.md
+    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest v5.0.4・v8 カバレッジ、cad/.venv の pytest(cadquery-ocp 実物)"
+    command: "cd site-vantage && npx vitest run test/shared/cad-api test/shared/result test/shared/test-probe test/main/cad test/main/preload test/main/ipc test/main/test-hooks test/renderer/view/model3d/occt-convert-switch test/renderer/view/model3d/model-loader test/renderer/view/model3d/occt-result-json test/renderer/services/cad-status.service test/renderer/services/model-load.service test/renderer/app/model3d/cad-convert-dialog test/renderer/app/model3d/cad-convert-badge test/renderer/app/model3d/model3d-clone-sources test/renderer/app/model3d/place-dialog test/renderer/app/model3d/model-preview test/scripts/package/builder-config test/scripts/package/verify(28 ファイル 437 件 pass。同じ対象に --coverage を付けた回も 437 件 pass)。cd site-vantage/cad && .venv/bin/python -m pytest tests -q --cov=sv_cad --cov-branch(27 件 pass)"
+    command_scoped: "同上(meta.command_scoped の CAD 変換の部品(TS)の行と sv_cad の pytest。全体回帰は未実施)"
+    summary: {pass: 17, fail: 0, blocked: 0, untested: 0}   # 範囲: cad-convert-3.yml の新設 15 件(UT-7177〜7186・UT-W3036〜3040)と直した既存 UT-7165・UT-7166 の 2 件。回帰(CAD の絞った実行 437 件・pytest 27 件)も全 pass
+    not_executed: "全体の meta.command(全体回帰・型検査・ビルド)は機械の負荷のため指示により未実施。回帰として流した既存の CAD 変換のケース(cad-convert.yml・cad-convert-2.yml の他の 65 件)は全て pass だが、今回の対象外として results を書き換えていない。"
+    common_causes:           # blocked / fail の共通原因(1 件 1 行)
+      - "[0] 2026-11-07 CAD の絞った実行に --coverage を付けた回で、テストは 437 件 pass のまま Unhandled Rejection『EnvironmentTeardownError: [vitest-worker]: Closing rpc while \"onUserConsoleLog\" was pending』(test/main/test-hooks.test.ts 由来)が出て vitest が exit 1(--coverage を付けたもう 1 回も 437 件 pass で exit 1。json 出力のため原因の文は未取得)。--coverage なしの同じ対象と、test-hooks 単独(--coverage あり 2 回・なし 1 回)では出ない。負荷の高いときに後片付けと console 出力が競る間欠の事象とみられる(未修正)"
 results:
   UT-170: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-171: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
@@ -1530,7 +1530,7 @@ results:
   UT-W3028: {status: pass, date: '2026-11-07', note: "vitest 再実行(20 ファイル 194 件 pass)で確認。cad-install-job.ts 分岐 96.25%(154/160)で目標 90% 以上。"}
   UT-W3029: {status: pass, date: '2026-11-07', note: "vitest/pytest で pass。cad-convert-run.ts 分岐 91.66%(55/60)で目標 90% 以上。"}
   UT-7144: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
-  UT-7145: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7145: {status: pass, date: '2026-11-07', note: "vitest glb-to-occt.test.ts 9 件 pass(根の名前をシーン名 ?? 空に改めた後の再実施)。"}
   UT-7146: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
   UT-7147: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
   UT-7148: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
@@ -1550,8 +1550,8 @@ results:
   UT-7162: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
   UT-7163: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
   UT-7164: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
-  UT-7165: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
-  UT-7166: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7165: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(model3d-clone-sources.test.ts の 1 件)。"}
+  UT-7166: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(test-hooks.test.ts の 3 件)。--coverage の回で test-hooks.test.ts 由来の EnvironmentTeardownError が出た → common_causes[0]。"}
   UT-7167: {status: pass, date: '2026-11-07', note: "pytest(cad 25 件)で pass。"}
   UT-7168: {status: pass, date: '2026-11-07', note: "pytest(cad 25 件)で pass。"}
   UT-7169: {status: pass, date: '2026-11-07', note: "pytest(cad 25 件)で pass。"}
@@ -1567,6 +1567,21 @@ results:
   UT-7173: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
   UT-7174: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
   UT-7175: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7177: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(place-dialog.test.ts の 3 件)。"}
+  UT-7178: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(place-dialog.test.ts の 3 件)。"}
+  UT-7179: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(place-dialog.test.ts の 2 件)。"}
+  UT-7180: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(model-preview.test.ts の 4 件)。"}
+  UT-7181: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(cad-convert-badge.test.ts の 1 件(原文の照合))。"}
+  UT-7182: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(cad-convert-run.test.ts の 2 件)。"}
+  UT-7183: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(cad-install-job.test.ts の 2 件)。"}
+  UT-7184: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(cad-service.test.ts の 3 件(main.ts の原文の照合を含む))。"}
+  UT-7185: {status: pass, date: '2026-11-07', note: "pytest(cad/.venv、27 件 pass)で pass(test_convert.py の test_ut7185_* 2 件)。"}
+  UT-7186: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(cad-status.service.test.ts の 1 件)。"}
+  UT-W3036: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(cad-convert-run.test.ts と cad-install-job.test.ts の両方の describe(計 3 件))。"}
+  UT-W3037: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(cad-service.test.ts の 3 件。分岐 cad-service 96.87(62/64)・cad-convert-run 91.17(62/68)・cad-install-job 95.93(165/172)で 90% 以上)。"}
+  UT-W3038: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(place-dialog.test.ts の 1 件(place-dialog.ts は app/** の除外でカバレッジの分母外))。"}
+  UT-W3039: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(place-dialog.test.ts の 1 件(place-dialog.ts は app/** の除外でカバレッジの分母外))。"}
+  UT-W3040: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 28 ファイル 437 件 pass)で pass(cad-service.test.ts の 2 件)。"}
   UT-1770: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
   UT-1771: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
   UT-1772: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}

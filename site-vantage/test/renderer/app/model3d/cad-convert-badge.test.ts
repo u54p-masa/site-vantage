@@ -36,3 +36,20 @@ describe('UT-7173 札の部品は phase で出し分け、running のときだ�
     }
   });
 });
+
+describe('UT-7181 札の入れ物 .cards はモーダルの幕と枠より上の層に置き、押下を受けない', () => {
+  it('viewport.ts の styles の原文', () => {
+    const src = read('app/viewport.ts');
+    const styles = src.slice(src.indexOf('styles: `'));
+    const rule = /\n\s*\.cards \{([^}]*)\}/.exec(styles)?.[1] ?? '';
+    expect(rule).toContain('z-index: calc(var(--z-modal) + 3);');
+    expect(rule).toContain('pointer-events: none;');
+    expect(rule).toContain('transform: translateX(-50%);');
+    // 札の中で押下を受けるのは「中止」だけ。
+    const badge = read('app/model3d/cad-convert-badge.ts');
+    expect(badge.match(/pointer-events: auto/g) ?? []).toHaveLength(1);
+    expect(badge).toContain('.btn { pointer-events: auto; }');
+    expect(badge.match(/<button /g) ?? []).toHaveLength(1);
+    expect(badge).toContain('data-testid="cad-convert-badge-cancel"');
+  });
+});

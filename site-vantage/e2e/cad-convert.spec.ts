@@ -1,10 +1,11 @@
-// CAD 変換の部品(機能試験 FT-4712〜FT-4719、機能設計 §67)。導入先 C を作業フォルダの下(SITE_VANTAGE_TEST_CAD_ROOT)に替え、
+// CAD 変換の部品(機能試験 FT-4712〜FT-4725、機能設計 §67)。導入先 C を作業フォルダの下(SITE_VANTAGE_TEST_CAD_ROOT)に替え、
 // 偽 IVION の Alpha 現場に辺 1 m の立方体の STEP(e2e/fixtures/cube-1m.step)を box-<ケース ID>.step の名前で置く。
-// 導入済みの状態を引き継ぐケース(FT-4712 → FT-4713 → FT-4718 → FT-4717 → FT-4715)は 1 本の test に test.step で並べ、
+// 導入済みの状態を引き継ぐケース(FT-4712 → FT-4713 → FT-4718 → FT-4717 → FT-4721 → FT-4722 → FT-4720 ネ → FT-4723 ネ → FT-4725 → FT-4715 → FT-4720 w → FT-4723 w)は
+// 1 本の test に test.step で並べ(FT-4720・FT-4723 の wasm の半分は SITE_VANTAGE_TEST_CAD_ROOT を空の cad-none に替えて起こし直す)、
 // 判定は expect.soft で取って後の段へ進める(どの段の何が外れたかを読めるように、読んだ値を console に出す)。
-// FT-4714・FT-4716 は C の無い新しい作業フォルダで流す。FT-4719 は tools/uv/ を退かした状態で流す(退かしと戻しは呼ぶ側の包み)。
+// FT-4714・FT-4716・FT-4724 は C の無い新しい作業フォルダで流す。FT-4719 は tools/uv/ を退かした状態で流す(退かしと戻しは呼ぶ側の包み)。
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { type Locator, expect, test } from '@playwright/test';
 import { type CadConvertProbe, type Model3dProbe, type PickProbe, RENDERER_MODEL3D_EXPRESSION } from '../src/shared/test-probe.ts';
@@ -14,6 +15,8 @@ import { JA_ENV } from './support/ft.ts';
 
 const STEP = readFileSync(join(APP_ROOT, 'e2e', 'fixtures', 'cube-1m.step'));
 const UV_TOOLS = join(APP_ROOT, 'tools', 'uv');
+/** 見本 S の PRODUCT の製品名(cube-1m.step の #7 = PRODUCT('Cube',…))。 */
+const PRODUCT_NAME = /PRODUCT\('([^']*)'/.exec(STEP.toString('latin1'))?.[1] ?? '';
 
 let fake: FakeIvion;
 let app: AppHandle | null = null;
@@ -111,13 +114,25 @@ async function inferenceState(a: AppHandle): Promise<string> {
 
 /** 札の文を貯める(MutationObserver)。 */
 async function watchBadge(a: AppHandle): Promise<void> {
+  // 前の変換の札(done の 5 秒の残り)が出ているうちに数え始めると、次の running が「無い状態から出た」に数えられないので、消えるまで待つ。
+  await expect(a.testId('cad-convert-badge')).toHaveCount(0, { timeout: 30_000 }).catch(() => console.log('  badge still shown at watch start'));
   await a.page.evaluate(() => {
-    const g = globalThis as unknown as { __ftBadge?: string[]; __ftBadgeObs?: MutationObserver };
+    const g = globalThis as unknown as { __ftBadge?: string[]; __ftBadgeObs?: MutationObserver; __ftBadgeShown?: number; __ftBadgePresent?: boolean };
     g.__ftBadge = [];
+    g.__ftBadgeShown = 0;
     g.__ftBadgeObs?.disconnect();
+    // 札の出た回数: 札が無い状態から出た回数(running → done の 5 秒の残りは同じ札なので数えない)。
+    g.__ftBadgePresent = document.querySelector('[data-testid="cad-convert-badge"]') !== null;
     const take = (): void => {
       const el = document.querySelector('[data-testid="cad-convert-badge"]');
-      if (el === null) return;
+      if (el === null) {
+        g.__ftBadgePresent = false;
+        return;
+      }
+      if (g.__ftBadgePresent !== true) {
+        g.__ftBadgePresent = true;
+        g.__ftBadgeShown = (g.__ftBadgeShown ?? 0) + 1;
+      }
       const t = `${el.getAttribute('data-phase')}|${(el as HTMLElement).innerText.replace(/\s+/g, ' ').trim()}`;
       if (g.__ftBadge!.at(-1) !== t) g.__ftBadge!.push(t);
     };
@@ -129,6 +144,66 @@ async function watchBadge(a: AppHandle): Promise<void> {
 
 async function badgeLog(a: AppHandle): Promise<string[]> {
   return a.page.evaluate(() => (globalThis as unknown as { __ftBadge?: string[] }).__ftBadge ?? []);
+}
+
+/** 札の出た回数(watchBadge の後)。 */
+async function badgeShown(a: AppHandle): Promise<number> {
+  return a.page.evaluate(() => (globalThis as unknown as { __ftBadgeShown?: number }).__ftBadgeShown ?? 0);
+}
+
+/** 札の記録から方式(running の札の文に出る「ネイティブ」/「wasm」)を拾う。 */
+function badgeMethods(log: readonly string[]): string[] {
+  const m = new Set<string>();
+  for (const b of log) {
+    if (b.includes('ネイティブ')) m.add('ネイティブ');
+    if (b.includes('wasm')) m.add('wasm');
+  }
+  return [...m];
+}
+
+/** プレビューにモデルが出たか(試し読みが loaded になると「3D の見た目を撮る」が押せる。機能設計 §13.14.2)。 */
+async function previewLoaded(a: AppHandle): Promise<boolean> {
+  if ((await a.testId('model-preview-loading').count()) > 0 || (await a.testId('model-preview-error').count()) > 0) return false;
+  return a.testId('place-icon-capture').isEnabled();
+}
+
+/** 変換結果の JSON の部品の木の節の名前(根から深さ優先)。 */
+function treeNames(file: string): string[] {
+  const j = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+  const findRoot = (v: unknown, depth: number): { name?: string; children?: unknown[] } | null => {
+    if (depth > 4 || typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+    const o = v as Record<string, unknown>;
+    const r = o['root'];
+    if (typeof r === 'object' && r !== null && Array.isArray((r as { children?: unknown }).children)) return r as { name?: string; children?: unknown[] };
+    for (const x of Object.values(o)) {
+      const f = findRoot(x, depth + 1);
+      if (f !== null) return f;
+    }
+    return null;
+  };
+  const root = findRoot(j, 0);
+  const out: string[] = [];
+  const walk = (n: { name?: string; children?: unknown[] }): void => {
+    out.push(n.name ?? '');
+    for (const c of n.children ?? []) walk(c as { name?: string; children?: unknown[] });
+  };
+  if (root !== null) walk(root);
+  return out;
+}
+
+/** Electron の通常の終了(app.quit)。30 秒で終わらなければ kill して、そのことを返す。 */
+async function closeNormally(a: AppHandle): Promise<{ ms: number; killed: boolean; pid: number | undefined }> {
+  const child = a.app.process();
+  const pid = child.pid;
+  const t0 = Date.now();
+  let killed = false;
+  const timer = setTimeout(() => {
+    killed = true;
+    child.kill('SIGKILL');
+  }, 30_000);
+  await a.app.close().catch(() => undefined);
+  clearTimeout(timer);
+  return { ms: Date.now() - t0, killed, pid };
 }
 
 async function openAlpha(a: AppHandle): Promise<void> {
@@ -155,14 +230,14 @@ async function cloudPixel(a: AppHandle): Promise<{ x: number; y: number }> {
 async function chooseStep(a: AppHandle, name: string): Promise<void> {
   const box = (await a.testId('view-canvas').boundingBox())!;
   await a.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
-  await a.testId('view-menu').waitFor();
+  await a.page.locator('[role="menu"][data-testid="view-menu"]').waitFor(); // 帯の「視点の操作」のボタンも view-menu を名乗るので右クリックのメニュー(role=menu)に絞る
   if (await a.testId('view-menu-load').isDisabled()) {
     // 中央が点群に当たらないと「CADモデル読込」が押せない。点群に当たる位置を探して右クリックし直す(model3d.spec.ts の findCloudPixel と同じ)。
     await a.page.keyboard.press('Escape');
     const at = await cloudPixel(a);
     console.log(`  center missed the cloud; right-click at ${JSON.stringify(at)}`);
     await a.page.mouse.click(box.x + at.x, box.y + at.y, { button: 'right' });
-    await a.testId('view-menu').waitFor();
+    await a.page.locator('[role="menu"][data-testid="view-menu"]').waitFor(); // 帯の「視点の操作」のボタンも view-menu を名乗るので右クリックのメニュー(role=menu)に絞る
   }
   const chooser = a.page.waitForEvent('filechooser', { timeout: 10_000 }).catch(() => null);
   await a.testId('view-menu-load').click();
@@ -250,6 +325,11 @@ function dirSize(d: string): number {
 
 async function relaunchAlpha(a: AppHandle): Promise<void> {
   await a.close();
+  await reopenAlpha(a);
+}
+
+/** 閉じた後の起こし直し: 起動して F1 を選び(要ればログインし直し)、Alpha 現場を開く。 */
+async function reopenAlpha(a: AppHandle): Promise<void> {
   await a.launch();
   await a.testId('instance-row').filter({ hasText: 'inst1' }).waitFor();
   if ((await a.testId('site-list').count()) === 0 && (await a.testId('login-start').count()) === 0) await a.selectInstance('inst1');
@@ -336,8 +416,9 @@ async function runInstall(a: AppHandle, cadRoot: string, timeoutMs: number, stop
   return { stages: r.stages, checks: r.checks, ms: Date.now() - t0, installedMs: r.installedAt, failure, stoppedAt };
 }
 
-test('FT-4712・FT-4713・FT-4718・FT-4717・FT-4715 CAD 変換の部品: 導入・ネイティブの変換・変換結果の再利用・変換の中止・取り除き', async () => {
-  test.setTimeout(60 * 60_000);
+test('FT-4712・FT-4713・FT-4718・FT-4717・FT-4721・FT-4722・FT-4720・FT-4723・FT-4725・FT-4715 CAD 変換の部品: 導入・ネイティブの変換・変換結果の再利用・変換の中止・配置 1 回で変換 1 回・札の中止・属性編集・節名・閉じるときの子・取り除き', async () => {
+  test.setTimeout(90 * 60_000);
+  let namesNative: string[] = [];
   const w = work('FT-4712');
   app = await start('FT-4712', w);
   await app.loginWithMandate(fake, fake.F1, 'inst1');
@@ -492,6 +573,171 @@ test('FT-4712・FT-4713・FT-4718・FT-4717・FT-4715 CAD 変換の部品: 導�
     expect.soft(files).toEqual([]);
   });
 
+  await test.step('FT-4721 配置ダイアログを開いたまま札の「中止」を押す', async () => {
+    const a = app!;
+    const n0 = await ipcCount(a, 'cad:convert');
+    const k0 = await ipcCount(a, 'cad:convert-cancel');
+    await watchBadge(a);
+    await chooseStep(a, 'box-FT-4721.step');
+    // 口 IPC は呼び出しが返った時点で控えるので、送った印には札の running を使う(FT-4717 と同じ。yml の note の「札が出た直後に押す」)。
+    await a.page.locator('[data-testid="cad-convert-badge"][data-phase="running"]').waitFor({ timeout: 30_000 });
+    const dialogOpen = await a.testId('place-dialog').count();
+    const badgeText = (await a.testId('cad-convert-badge').innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+    const cancelInDialog = await a.testId('place-dialog').locator('[data-testid="cad-convert-badge-cancel"], [data-testid*="cancel-convert"]').count();
+    const btn = a.testId('cad-convert-badge-cancel');
+    const bb = await btn.boundingBox();
+    const hit = bb === null ? 'no-box' : await a.page.evaluate(([x, y]) => {
+      const el = document.elementFromPoint(x!, y!);
+      const target = document.querySelector('[data-testid="cad-convert-badge-cancel"]');
+      const desc = el === null ? 'null' : `${el.tagName.toLowerCase()}${el.getAttribute('data-testid') !== null ? `[${el.getAttribute('data-testid')}]` : ''}.${(el as HTMLElement).className}`;
+      return `${target !== null && el !== null && (target === el || target.contains(el)) ? 'badge-cancel' : 'other'}:${desc}`;
+    }, [bb.x + bb.width / 2, bb.y + bb.height / 2]);
+    const zCards = await a.page.evaluate(() => {
+      const c = document.querySelector('.cards');
+      return c === null ? null : getComputedStyle(c).zIndex;
+    });
+    let clicked = 'ok';
+    await btn.click({ timeout: 10_000 }).catch((e: unknown) => (clicked = String(e).split('\n')[0]!.slice(0, 200)));
+    console.log(`FT-4721 dialogOpen=${dialogOpen} badge=${JSON.stringify(badgeText)} cancelInDialog=${cancelInDialog} elementFromPoint=${hit} .cards z=${zCards} click=${clicked}`);
+    await a.shot('ft4721-after-cancel').catch((e) => console.log(`shot failed: ${String(e).slice(0, 80)}`));
+    await a.page.waitForTimeout(2000);
+    const k1 = (await ipcCount(a, 'cad:convert-cancel')) - k0;
+    const badgeNow = await a.testId('cad-convert-badge').count();
+    const pv = await previewLoaded(a).catch(() => false);
+    const validation = (await a.testId('place-validation').innerText({ timeout: 1000 }).catch(() => '')).trim();
+    const workDir = list(join(w.C, 'work'));
+    const procs = childProcs('sv_cad convert');
+    console.log(`FT-4721 step3 cancel=${k1} badgeNow=${badgeNow} previewLoaded=${pv} validation=${JSON.stringify(validation)} work=${JSON.stringify(workDir)} procs=${JSON.stringify(procs)} ipcConvert=${(await ipcCount(a, 'cad:convert')) - n0} badges=${JSON.stringify(await badgeLog(a))}`);
+    expect.soft(dialogOpen).toBe(1);
+    expect.soft(badgeText).toContain('box-FT-4721');
+    expect.soft(badgeText).toContain('ネイティブ');
+    expect.soft(badgeText).toMatch(/\d+ 秒/);
+    expect.soft(badgeText).toContain('中止');
+    expect.soft(cancelInDialog).toBe(0);
+    expect.soft(hit.startsWith('badge-cancel')).toBe(true);
+    expect.soft(clicked).toBe('ok');
+    expect.soft(k1).toBe(1);
+    expect.soft(badgeNow).toBe(0);
+    expect.soft(pv).toBe(false);
+    expect.soft(validation).not.toMatch(/成功|succeeded/);
+    expect.soft(workDir).toEqual([]);
+    expect.soft(procs).toEqual([]);
+    if ((await a.testId('place-dialog').count()) > 0) await a.testId('place-cancel').click();
+    await expect(a.testId('place-dialog')).toHaveCount(0);
+    const rows = (await m3d(a)).rows.map((r) => r.title);
+    const files = findJson(a.userData, 'box-FT-4721');
+    console.log(`FT-4721 step4 rows=${JSON.stringify(rows)} json=${JSON.stringify(files)}`);
+    expect.soft(rows.includes('box-FT-4721')).toBe(false);
+    expect.soft(files).toEqual([]);
+  });
+
+  await test.step('FT-4722 属性編集のプレビューは変換結果から組み立てる', async () => {
+    const a = app!;
+    const row = await placeStep(a, 'box-FT-4722.step');
+    await a.page.waitForTimeout(2000);
+    const json0 = findJson(a.userData, 'box-FT-4722');
+    console.log(`FT-4722 pre json=${JSON.stringify(json0.map((f) => f.slice(a.userData.length)))}`);
+    expect.soft(json0.length).toBe(1);
+    await watchBadge(a);
+    const n1 = await ipcCount(a, 'cad:convert');
+    const c0 = await cc(a);
+    const c1 = c0?.count ?? -1;
+    await rowOf(a, row.id).getByTestId('model3d-row-edit').click();
+    await a.testId('place-dialog').waitFor();
+    await expect.poll(() => previewLoaded(a), { timeout: 60_000 }).toBe(true);
+    await a.page.waitForTimeout(6000);
+    const s1 = { shown: await badgeShown(a), ipc: await ipcCount(a, 'cad:convert'), cc: await cc(a), attr: (await a.testId('attr-cad-convert').count()) > 0 ? (await a.testId('attr-cad-convert').innerText()).trim() : null };
+    console.log(`FT-4722 step1 n1=${n1} c0=${JSON.stringify(c0)} after=${JSON.stringify(s1)} badges=${JSON.stringify(await badgeLog(a))}`);
+    await a.shot('ft4722-edit-from-json').catch((e) => console.log(`shot failed: ${String(e).slice(0, 80)}`));
+    await a.testId('place-cancel').click();
+    await expect(a.testId('place-dialog')).toHaveCount(0);
+    expect.soft(s1.shown).toBe(0);
+    expect.soft(s1.ipc).toBe(n1);
+    expect.soft(s1.cc?.count).toBe(c1);
+    expect.soft(s1.cc?.lastMethod).toBe(c0?.lastMethod);
+    expect.soft(s1.cc?.lastMs).toBe(c0?.lastMs);
+
+    // このケースが作った変換結果を消して開き直す(仕様の手順 2)。
+    for (const f of json0) rmSync(f, { force: true });
+    await watchBadge(a);
+    await rowOf(a, row.id).getByTestId('model3d-row-edit').click();
+    await a.testId('place-dialog').waitFor();
+    await expect.poll(() => previewLoaded(a), { timeout: 120_000 }).toBe(true);
+    const log2 = await badgeLog(a);
+    const s2 = { shown: await badgeShown(a), methods: badgeMethods(log2), ipc: await ipcCount(a, 'cad:convert'), cc: await cc(a) };
+    console.log(`FT-4722 step2 after=${JSON.stringify(s2)} badges=${JSON.stringify(log2)}`);
+    await a.testId('place-cancel').click();
+    await expect(a.testId('place-dialog')).toHaveCount(0);
+    expect.soft(s2.shown).toBe(1);
+    expect.soft(s2.methods).toEqual(['ネイティブ']);
+    expect.soft(s2.ipc).toBe(n1 + 1);
+    expect.soft(s2.cc?.count).toBe(c1 + 1);
+  });
+
+  await test.step('FT-4720 ネイティブ: 配置 1 回で変換 1 回', async () => {
+    const a = app!;
+    await watchBadge(a);
+    const n0 = await ipcCount(a, 'cad:convert');
+    const c0 = (await cc(a))?.count ?? -1;
+    await chooseStep(a, 'box-FT-4720-n.step');
+    await expect(a.testId('place-validation')).toContainText(/成功|succeeded/, { timeout: 120_000 });
+    const s1 = { ipc: (await ipcCount(a, 'cad:convert')) - n0, cn: ((await cc(a))?.count ?? -1) - c0, shown: await badgeShown(a), methods: badgeMethods(await badgeLog(a)) };
+    console.log(`FT-4720n step1 n0=${n0} c0=${c0} delta=${JSON.stringify(s1)}`);
+    await a.testId('place-submit').click();
+    await expect(a.testId('place-dialog')).toHaveCount(0);
+    await expect.poll(async () => (await m3d(a)).rows.find((r) => r.title === 'box-FT-4720-n')?.loadState, { timeout: 120_000 }).toBe('loaded');
+    await a.page.waitForTimeout(6000);
+    const row = (await m3d(a)).rows.find((r) => r.title === 'box-FT-4720-n')!;
+    const s2 = { ipc: (await ipcCount(a, 'cad:convert')) - n0, cn: ((await cc(a))?.count ?? -1) - c0, shown: await badgeShown(a) };
+    const vis = await modelOnScreen(a, row);
+    await a.shot('ft4720-native-placed').catch((e) => console.log(`shot failed: ${String(e).slice(0, 80)}`));
+    const attr = await attrCad(a, row.id);
+    console.log(`FT-4720n step2 delta=${JSON.stringify(s2)} onScreen=${JSON.stringify(vis)} attr=${attr} badges=${JSON.stringify(await badgeLog(a))}`);
+    expect.soft(s1).toEqual({ ipc: 1, cn: 1, shown: 1, methods: ['ネイティブ'] });
+    expect.soft(row.loadState).toBe('loaded');
+    expect.soft(vis.hits.some((h) => h.startsWith('mesh'))).toBe(true);
+    expect.soft(s2).toEqual({ ipc: 1, cn: 1, shown: 1 });
+    expect.soft(attr).toMatch(/^変換: ネイティブ[((]\d+\.\d 秒[))]$/);
+  });
+
+  await test.step('FT-4723 ネイティブ: 節名', async () => {
+    const a = app!;
+    await placeStep(a, 'box-FT-4723-n.step');
+    const c = await cc(a);
+    await a.page.waitForTimeout(2000);
+    const f = findJson(a.userData, 'box-FT-4723-n');
+    namesNative = f.length > 0 ? treeNames(f[0]!) : [];
+    console.log(`FT-4723n lastEngine=${c?.lastEngine} json=${f.length} names=${JSON.stringify(namesNative)}`);
+    expect.soft(c?.lastEngine).toBe('native');
+    expect.soft(namesNative).toContain(PRODUCT_NAME);
+  });
+
+  await test.step('FT-4725 ネイティブの変換の途中でアプリを閉じる', async () => {
+    const a = app!;
+    await watchBadge(a);
+    await chooseStep(a, 'box-FT-4725.step');
+    await a.page.locator('[data-testid="cad-convert-badge"][data-phase="running"]').waitFor({ timeout: 30_000 });
+    let before: string[] = [];
+    const t0 = Date.now();
+    while (Date.now() - t0 < 15_000) {
+      before = childProcs('sv_cad convert');
+      if (before.length > 0) break;
+      await a.page.waitForTimeout(100);
+    }
+    const validation = (await a.testId('place-validation').innerText({ timeout: 500 }).catch(() => '')).trim();
+    const closed = await closeNormally(a);
+    await new Promise((r) => setTimeout(r, 5000));
+    const after = childProcs('sv_cad');
+    const afterC = childProcs(w.C);
+    console.log(`FT-4725 before=${JSON.stringify(before)} validationAtClose=${JSON.stringify(validation)} close=${JSON.stringify(closed)} after(sv_cad)=${JSON.stringify(after)} after(C)=${JSON.stringify(afterC)}`);
+    expect.soft(before.length).toBeGreaterThan(0);
+    expect.soft(validation).not.toMatch(/成功|succeeded/);
+    expect.soft(closed.killed).toBe(false);
+    expect.soft(after.filter((l) => l.includes(w.C))).toEqual([]);
+    expect.soft(afterC).toEqual([]);
+    await reopenAlpha(a);
+  });
+
   await test.step('FT-4715 取り除き', async () => {
     const a = app!;
     await openCad(a);
@@ -532,6 +778,54 @@ test('FT-4712・FT-4713・FT-4718・FT-4717・FT-4715 CAD 変換の部品: 導�
     expect.soft(n2).toBe(0);
     expect.soft(attr2).toMatch(/^変換: wasm[((]\d+\.\d 秒[))]$/);
     await a.shot('ft4715-wasm').catch((e) => console.log(`shot failed: ${String(e).slice(0, 80)}`));
+  });
+
+  await test.step('FT-4720・FT-4723 wasm(SITE_VANTAGE_TEST_CAD_ROOT を空の cad-none に替えて起こし直す)', async () => {
+    await app!.close();
+    const cadNone = join(w.dir, 'cad-none');
+    mkdirSync(cadNone, { recursive: true });
+    app = new AppHandle({ caseId: 'FT-4712', extraEnv: { ...JA_ENV, SITE_VANTAGE_TEST_CAD_ROOT: cadNone, SITE_VANTAGE_TEST_INFERENCE_ROOT: w.inference } });
+    const a = app;
+    await reopenAlpha(a);
+    const cc0 = await cc(a);
+    await watchBadge(a);
+    const c1 = cc0?.count ?? -1;
+    const b1 = await badgeShown(a);
+    const n0 = await ipcCount(a, 'cad:convert');
+    console.log(`FT-4720w step3 cc=${JSON.stringify(cc0)} b1=${b1} n0=${n0}`);
+    expect.soft(cc0?.installed).toBe(false);
+
+    await chooseStep(a, 'box-FT-4720-w.step');
+    await expect(a.testId('place-validation')).toContainText(/成功|succeeded/, { timeout: 120_000 });
+    const s1 = { ipc: (await ipcCount(a, 'cad:convert')) - n0, cn: ((await cc(a))?.count ?? -1) - c1, shown: (await badgeShown(a)) - b1, methods: badgeMethods(await badgeLog(a)) };
+    await a.testId('place-submit').click();
+    await expect(a.testId('place-dialog')).toHaveCount(0);
+    await expect.poll(async () => (await m3d(a)).rows.find((r) => r.title === 'box-FT-4720-w')?.loadState, { timeout: 120_000 }).toBe('loaded');
+    await a.page.waitForTimeout(6000);
+    const row = (await m3d(a)).rows.find((r) => r.title === 'box-FT-4720-w')!;
+    const s2 = { ipc: (await ipcCount(a, 'cad:convert')) - n0, cn: ((await cc(a))?.count ?? -1) - c1, shown: (await badgeShown(a)) - b1, methods: badgeMethods(await badgeLog(a)) };
+    const vis = await modelOnScreen(a, row);
+    await a.shot('ft4720-wasm-placed').catch((e) => console.log(`shot failed: ${String(e).slice(0, 80)}`));
+    const attr = await attrCad(a, row.id);
+    console.log(`FT-4720w step4 trial=${JSON.stringify(s1)} placed=${JSON.stringify(s2)} onScreen=${JSON.stringify(vis)} attr=${attr} badges=${JSON.stringify(await badgeLog(a))}`);
+    expect.soft(s1).toEqual({ ipc: 0, cn: 1, shown: 1, methods: ['wasm'] });
+    expect.soft(s2).toEqual({ ipc: 0, cn: 1, shown: 1, methods: ['wasm'] });
+    expect.soft(row.loadState).toBe('loaded');
+    expect.soft(vis.hits.some((h) => h.startsWith('mesh'))).toBe(true);
+    expect.soft(attr).toMatch(/^変換: wasm[((]\d+\.\d 秒[))]$/);
+
+    await placeStep(a, 'box-FT-4723-w.step');
+    const c = await cc(a);
+    await a.page.waitForTimeout(2000);
+    const f = findJson(a.userData, 'box-FT-4723-w');
+    const namesWasm = f.length > 0 ? treeNames(f[0]!) : [];
+    const nonEmptyN = namesNative.filter((x) => x !== '');
+    console.log(`FT-4723w lastEngine=${c?.lastEngine} json=${f.length} names=${JSON.stringify(namesWasm)} native=${JSON.stringify(namesNative)} cadNone=${JSON.stringify(list(cadNone))}`);
+    expect.soft(c?.lastEngine).toBe('wasm');
+    expect.soft(namesWasm).toContain(PRODUCT_NAME);
+    expect.soft(namesWasm).toEqual(namesNative);
+    expect.soft(nonEmptyN.length).toBeGreaterThan(0);
+    expect.soft(nonEmptyN.every((x) => x === PRODUCT_NAME)).toBe(true);
   });
 });
 
@@ -593,6 +887,57 @@ test('FT-4716 導入の途中で中止すると未導入に戻り、途中の版
   expect.soft(rec).toBe(false);
   expect.soft(vers).toEqual([]);
   expect.soft(procs).toEqual([]);
+  await closeCad(a);
+});
+
+test('FT-4724 導入の途中でアプリを閉じると導入の子が残らず、次の起動で未導入に戻る', async () => {
+  test.setTimeout(30 * 60_000);
+  const w = work('FT-4724');
+  app = await start('FT-4724', w);
+  const a = app;
+  await a.loginWithMandate(fake, fake.F1, 'inst1');
+  await openAlpha(a);
+  await openCad(a);
+  const t0 = Date.now();
+  await a.testId('cad-convert-install').click();
+  let stage = '';
+  await expect
+    .poll(async () => {
+      stage = (await a.testId('cad-convert-progress').innerText().catch(() => '')).trim().split('\n')[0]!.trim();
+      return stage.includes('環境');
+    }, { timeout: 600_000, intervals: [200] })
+    .toBe(true);
+  let before: string[] = [];
+  const t1 = Date.now();
+  while (Date.now() - t1 < 30_000) {
+    before = childProcs(w.C);
+    if (before.length > 0) break;
+    await a.page.waitForTimeout(200);
+  }
+  console.log(`FT-4724 step1 stage=${JSON.stringify(stage)} at=+${Date.now() - t0}ms before=${JSON.stringify(before)} C=${JSON.stringify(list(w.C))}`);
+  expect.soft(before.length).toBeGreaterThan(0);
+  const closed = await closeNormally(a);
+  await new Promise((r) => setTimeout(r, 5000));
+  const afterC = childProcs(w.C);
+  const afterSv = childProcs('sv_cad').filter((l) => l.includes(w.dir));
+  console.log(`FT-4724 step2-3 close=${JSON.stringify(closed)} after(C)=${JSON.stringify(afterC)} after(sv_cad)=${JSON.stringify(afterSv)} C=${JSON.stringify(list(w.C))} versions=${JSON.stringify(list(join(w.C, 'versions')))}`);
+  expect.soft(closed.killed).toBe(false);
+  expect.soft(afterC).toEqual([]);
+  expect.soft(afterSv).toEqual([]);
+  await reopenAlpha(a);
+  await openCad(a);
+  await a.page.waitForTimeout(1500);
+  const d = await dialogRead(a);
+  const c = await cc(a);
+  const rec = existsSync(join(w.C, 'install.json'));
+  const vers = list(join(w.C, 'versions'));
+  console.log(`FT-4724 step4 dialog=${JSON.stringify(d)} cc=${JSON.stringify(c)} install.json=${rec} versions=${JSON.stringify(vers)} C=${JSON.stringify(list(w.C))} procs=${JSON.stringify(childProcs(w.C))}`);
+  await a.shot('ft4724-relaunched').catch((e) => console.log(`shot failed: ${String(e).slice(0, 80)}`));
+  expect.soft(d.status).toBe('状態: 未導入');
+  expect.soft(d.buttons[0]).toBe('導入');
+  expect.soft(c?.installed).toBe(false);
+  expect.soft(rec).toBe(false);
+  expect.soft(vers).toEqual([]);
   await closeCad(a);
 });
 

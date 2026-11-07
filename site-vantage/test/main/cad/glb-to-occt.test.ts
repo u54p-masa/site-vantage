@@ -55,7 +55,7 @@ describe('UT-7145 ノードの木と名前を写し、ワールド行列を頂�
   it('木・展開・焼き込み', () => {
     const r = glbToOcct(treeGlb());
     expect(r.root).toEqual({
-      name: 'root',
+      name: '',
       meshes: [],
       children: [{ name: 'Assy', meshes: [], children: [{ name: 'PartA', meshes: [0], children: [] }, { name: 'PartB', meshes: [1], children: [] }, { name: 'M', meshes: [2], children: [] }] }],
     });

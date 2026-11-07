@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-04
+updated: 2026-11-07
 ---
 
 # 機能試験仕様書(E2E)— SiteVantage — IVION のサイトの点群表示
@@ -48,6 +48,7 @@ updated: 2026-11-04
 | [`test-functional/view-lock.yml`](test-functional/view-lock.yml) | ビューの固定(正常系の主なケース) | FT-4100〜FT-4109 |
 | [`test-functional/hide-volume.yml`](test-functional/hide-volume.yml) | スペースクリア(正常系の主なケース) | FT-4400〜FT-4409 |
 | [`test-functional/project-explorer.yml`](test-functional/project-explorer.yml) | プロジェクトエクスプローラー(正常系の基本) | FT-4500〜FT-4509 |
+| [`test-functional/cad-convert.yml`](test-functional/cad-convert.yml) | CAD 変換の部品: 導入・点検・中止・取り除き、ネイティブと wasm の変換、変換結果の再利用、配置 1 回 1 変換、モーダルの上の札の中止、属性編集のプレビュー、部品の木の節名、閉じるときの子の停止(主なケース) | FT-4712〜FT-4725 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -298,9 +299,9 @@ updated: 2026-11-04
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-07(FT-4710〜FT-4719 の Python の環境と CAD 変換の部品だけ。不具合の直しの後に FT-4712〜FT-4716・FT-4718 を再実施: ローカルの Electron(Linux)+ 偽 IVION の Alpha 現場。描画は SwiftShader。他のケースは test-functional-results.yml の各エントリの日付を参照)
-- 合否: 10 件中 pass 8 / fail 0 / blocked 2(blocked は Windows の PC が要る FT-4710・FT-4711。e2e/cad-convert.spec.ts・e2e/python-env.spec.ts)
-- タスク: [20261107-site-vantage-python-env-closed](../../tasks/done/20261107-site-vantage-python-env-closed.md)、[20261107-site-vantage-cad-native-convert](../../tasks/done/20261107-site-vantage-cad-native-convert.md)
+- 最終実施: 2026-11-07(FT-4712〜FT-4725 の CAD 変換の部品だけ。残件の直しの後の新設 FT-4720〜FT-4725 と回帰 FT-4712〜FT-4719: ローカルの Electron(Linux)+ 偽 IVION の Alpha 現場。描画は SwiftShader。FT-4710・FT-4711 と他のケースは test-functional-results.yml の各エントリの日付を参照)
+- 合否: 14 件中 pass 14 / fail 0 / blocked 0(FT-4723 は根の節名の直しの後の再実施で pass。e2e/cad-convert.spec.ts)
+- タスク: [20261107-site-vantage-cad-convert-followups](../../tasks/done/20261107-site-vantage-cad-convert-followups.md)
 - 最終実施(スペースクリア): 2026-11-06(FT-4404・FT-4406 だけ: ローカルの Electron + 偽 IVION の地図棟。描画は SwiftShader)
 - 合否(スペースクリア): FT-4404・FT-4406 は 2 件中 pass 2 / fail 0 / blocked 0(e2e/hide-volume.spec.ts、見本 2 件を含め 4 テスト pass)
 - タスク(スペースクリア): [20261106-site-vantage-hide-volume-outline](../../tasks/done/20261106-site-vantage-hide-volume-outline.md)

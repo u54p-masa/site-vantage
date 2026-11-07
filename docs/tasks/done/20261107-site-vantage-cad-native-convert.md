@@ -106,7 +106,7 @@ STEP・IGES・BREP の 3D モデルは今、renderer の worker で occt-import-
 ### 5.8. 完了処理
 
 - 実施しなかった範囲: 実物レビュー(`interactive: false`。GPU の無い PC・Windows での導入の通しは実物レビューで見る)、Codex レビュー、全体回帰。
-- 判定外で見つかった点(残件として起票): 配置 1 回で `cad:convert` が 2 回呼ばれる(試し読みと読み込み)、配置ダイアログが開いている間は変換の札の「中止」が幕に隠れる、更新中の強制終了の後に `sv_cad verify` の子が残る、変換結果の部品の木の節名がネイティブ(`=>[0:1:1:2]`)と wasm(BOX_RED)で違う、属性編集を開くとプレビューの読み込みで wasm の札が出る、`install.sh` が CPU のみの形を拒む、mmview2 の 4gb.2 への切り替え。[20261107-site-vantage-cad-convert-followups](../todo/20261107-site-vantage-cad-convert-followups.md)。
+- 判定外で見つかった点(残件として起票): 配置 1 回で `cad:convert` が 2 回呼ばれる(試し読みと読み込み)、配置ダイアログが開いている間は変換の札の「中止」が幕に隠れる、更新中の強制終了の後に `sv_cad verify` の子が残る、変換結果の部品の木の節名がネイティブ(`=>[0:1:1:2]`)と wasm(BOX_RED)で違う、属性編集を開くとプレビューの読み込みで wasm の札が出る、`install.sh` が CPU のみの形を拒む、mmview2 の 4gb.2 への切り替え。[20261107-site-vantage-cad-convert-followups](../done/20261107-site-vantage-cad-convert-followups.md)。
 - ドキュメント量: 機能フォルダは着手時 25,064 KB(§66 と同時着手)。増分は要件 1・機能設計 2(§66・§67)・詳細設計 2・試験仕様 7 パーツと UI 図で、いずれも規約 §5 の「書くもの」。lint の error は作業前からの 7 件だけ。
 - 共有ファイル(`main.ts`・i18n・`builder-config.ts`・`verify.ts`・`package-*.ts`・結果ファイル・索引・README)はこのコミットに含めた。
 

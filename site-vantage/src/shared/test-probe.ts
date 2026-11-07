@@ -404,7 +404,8 @@ export const RENDERER_CAD_CONVERT_EXPRESSION = 'globalThis.__siteVantageTestRend
 
 /**
  * CAD 変換の部品の状態と直前の変換。installed は cadUsable の値、lastEngine(wasmFallback は wasm)・lastMethod・lastMs・fallback は
- * CadStatusService.lastConvert の値(変換がまだ無ければ null)、badge は札の phase(出ていなければ null)。
+ * CadStatusService.lastConvert の値(変換がまだ無ければ null)、badge は札の phase(出ていなければ null)、
+ * count は起動してから変換を始めた回数(CadStatusService.convertCount。変換結果の再利用では増えない)。
  */
 export interface CadConvertProbe {
   readonly installed: boolean;
@@ -413,6 +414,7 @@ export interface CadConvertProbe {
   readonly lastMs: number | null;
   readonly fallback: string | null;
   readonly badge: 'running' | 'done' | null;
+  readonly count: number;
 }
 
 /** renderer の CAD 変換の部品の口。 */
@@ -420,7 +422,7 @@ export interface CadConvertRendererProbe {
   cadConvert(): CadConvertProbe;
 }
 
-const CAD_PROBE_KEYS = ['installed', 'lastEngine', 'lastMethod', 'lastMs', 'fallback', 'badge'] as const;
+const CAD_PROBE_KEYS = ['installed', 'lastEngine', 'lastMethod', 'lastMs', 'fallback', 'badge', 'count'] as const;
 
 /** cadConvert の戻りを確かめる。形が合わない・未知のキー・欠けたキーは null。 */
 export function parseCadConvertProbe(value: unknown): CadConvertProbe | null {
@@ -433,6 +435,7 @@ export function parseCadConvertProbe(value: unknown): CadConvertProbe | null {
   if (!oneOf(v['lastEngine'], ['native', 'wasm']) || !oneOf(v['lastMethod'], ['native', 'wasm', 'reused', 'wasmFallback']) || !oneOf(v['badge'], ['running', 'done'])) return null;
   if (!(v['lastMs'] === null || (typeof v['lastMs'] === 'number' && Number.isFinite(v['lastMs']) && v['lastMs'] >= 0))) return null;
   if (!(v['fallback'] === null || typeof v['fallback'] === 'string')) return null;
+  if (!(typeof v['count'] === 'number' && Number.isSafeInteger(v['count']) && v['count'] >= 0)) return null;
   return v as unknown as CadConvertProbe;
 }
 

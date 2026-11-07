@@ -16,10 +16,10 @@
 | `cad-record.ts` | `install.json` の読み書き(§67.2.2)。書き換えは `json-file.ts` の一時ファイルと rename の 1 回 |
 | `cad-convert-run.ts` | 変換 1 本の実行(§67.5)。作業フォルダの用意 → 子プロセス → GLB の読み → 片付け。待ち行列で 1 本ずつ流す |
 | `glb-to-occt.ts` | GLB のバイト列を `OcctReadResult` に組み直す純関数 `glbToOcct`(§67.5.2)。three も Electron も知らない |
-| `cad-service.ts` | 状態 `CadStatus` の持ち主。ジョブと変換の排他、`cad:changed` の送出、使用量の測り |
+| `cad-service.ts` | 状態 `CadStatus` の持ち主。ジョブと変換の排他、`cad:changed` の送出、使用量の測り、アプリの終了のときの子の停止 `shutdown`(§67.4.1) |
 | `cad-ipc.ts` | `cad:*` の受け口の登録(`ipc.ts` の `createRegistrar` を使う。`ai-ipc.ts` と同じ形) |
 
-- `main.ts` は起動の後に `CadService` を作って未完の片付けを流し、`registerCadIpc` を呼ぶ。`AiService` とは互いに参照しない。
+- `main.ts` は起動の後に `CadService` を作って未完の片付けを流し、`registerCadIpc` を呼ぶ。`before-quit` では `cad.shutdown()` を他の部品の停止と同じ `Promise.all` で待つ。`AiService` とは互いに参照しない。
 - 子プロセスは `cad-install-job.ts` の `runCadChild` で流し、導入のジョブと変換の実行(`cad-convert-run.ts`)が共有する。標準出力を行に切る処理は `ai/install-job.ts` の `LineReader` が export されていないので `runCadChild` が同じ処理を持ち、`parseChildLine`(1 行 `CHILD_LINE_MAX` = 4 KiB までの JSON の `progress`・`result`・`error`)・`PROXY_ENV_NAMES`・`SpawnLike` は `ai/install-job.ts` から import する。他の行と標準エラーは捨てる。
 
 #### 67.1.2. shared・preload
@@ -41,9 +41,9 @@
 | `view/model3d/model-loader.ts` | `ModelLoaderDeps.occt` を `OcctConvertSwitch` の口にし、`ModelLoadOptions` に札に出す名前 `label` を、`ModelLoadResult` に変換の記録 `convert`(`{method, ms, fallback}` か null)を足す。組み立て(`buildOcctGroup`)は変えない |
 | `app/viewport.ts` の `Model3dBuilder`・`services/model-load.service.ts` | `build` の戻りに `convert` を通し、`ModelLoadService` がモデルの ID ごとに覚える(`convertOf(id)`。変換結果を読んだときは `{method: 'reused', ms, fallback: null}`(§67.6 の記録と同じ形。`ms` は読み込みの時間)、変換しない形式・未表示は null)。`release`・`setSite` で消す。再利用の流れは変えない |
 | `app/model3d/cad-convert-dialog.ts`(新) | `<sv-cad-convert-dialog>`(§67.8) |
-| `app/model3d/cad-convert-badge.ts`(新) | `<sv-cad-convert-badge>`。`viewport.ts` の `<sv-load-badge />` の隣に置く(§67.8.1) |
-| `app/model3d/place-dialog.ts` | 「CADモデル変換」の節に方式と時間の行(§67.8.2) |
-| `app/model3d/model-preview.ts` | プレビューの読み込みで受けた変換の記録 `convert` と変換結果 `occtResult` を signal に持つ(配置のダイアログの変換の行が読む。読み直しで null に戻す) |
+| `app/model3d/cad-convert-badge.ts`(新) | `<sv-cad-convert-badge>`。`viewport.ts` の `<sv-load-badge />` の隣に置く。札の入れ物 `.cards` の層は `viewport.ts` の styles に置く(§67.8.1) |
+| `app/model3d/place-dialog.ts` | 「CADモデル変換」の節に方式と時間の行(§67.8.2)。試し読みで組み立てたモデルを置くときに渡す(§67.6)。属性編集のプレビューに変換結果を渡す(§67.8.2) |
+| `app/model3d/model-preview.ts` | プレビューの読み込みで受けた変換の記録 `convert` と変換結果 `occtResult` を signal に持つ(配置のダイアログの変換の行が読む。読み直しで null に戻す)。`PreviewSource.converted`(変換結果)を受けたときは変換せずに組み立てる(§67.8.2) |
 | `services/placement-catalog.service.ts` | `PlaceRequest.converted`(プレビューの変換結果と記録)を `ModelLoadService.adopt(id, object, source, converted)` へ渡す |
 | `services/model-load.service.ts` の `adopt` | 記録を `convertOf(id)` に入れ、STEP・IGES・BREP なら置いた元の版を調べて `<名前>.json` を条件 `absent`(無いときだけ)で書く(§13.23 の表示の読み込みと同じ書き方。ネイティブでも wasm でも同じ) |
 | `app/model3d/model3d-settings.ts` | 末尾に「CAD 変換の部品」の行と「管理」のボタン |
@@ -141,6 +141,8 @@ cad/
 - `env` と `verify` の子は §66 の環境変数で流す。取得する子(uv)にだけ、アプリの環境の `HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY` と小文字の形を写す(`ai/install-job.ts` の `PROXY_ENV_NAMES`)。`verify` と変換には写さない。
 - 導入・更新の版が今の `current` と同じでも入れ直す(壊れた環境を直す手段を兼ねる)。そのときは版のフォルダを `<版>.new` で作り、`record` の直前に rename で入れ替える。
 - 中止: 動いている子の木を終わらせ(Windows は `taskkill /T /F`、Linux は `SIGKILL`)、§67.4.2 の片付けを流してから返す。`record` の後は中止を受けない。待つ段は無いので時間切れも置かない。
+- アプリの終了: `CadService.shutdown()` が、導入のジョブ(`CadInstallJobs`)の動いている子と変換(`CadConvertRunner`)の実行中の子を `killCadChild` で木ごと止める。ジョブは走っている実行を中止の印にして次の段の子を起こさず、変換は閉じた印を立てて待ち行列を `cancelled` で返し、以後の `convert` で子を起こさない。中止と違い `record` の後・取り除きでも子がいれば止め、待つのは `killCadChild` の完了だけで、ジョブの片付けと `work/` の削除は待たない(`job.json` を残し、次の起動の §67.4.2 で前の状態へ戻す)。止められなかった子の失敗は捨てる。閉じた後は走っていた実行の失敗の処理(`#install` の catch)でも片付けをせず、`job.json` と作りかけの版は次の起動の片付け(§67.4.2)に任せる(終了の途中で片付けが走ると `job.json` の有無が定まらないため)。`cad-service.ts` は 2 つの終了の口をそれぞれ `.catch` で包んで `Promise.all` し、片方が失敗しても他方を呼び、失敗は捨てて resolve する。終了の口で止めた実行中の変換は呼び手に `cancelled` を返す(中止と同じ)。
+- 確かめるべき振る舞い(終了): `verify` の子が動いている状態と変換の子が動いている状態(ジョブと変換は排他なので別々に)で `shutdown` を呼ぶとその子に `killCadChild` が届き、`job.json` が残ったまま返ること。待ち行列の変換は `cancelled` で返って子を起こさず、子が無いときは何もせずに返ること。
 
 #### 67.4.2. 未完の片付け
 
@@ -198,7 +200,7 @@ sequenceDiagram
 |---|---|
 | 形(ヘッダ) | 魔法の語 `glTF`・版 2・長さがバイト列と一致・最初のチャンクが JSON、2 つ目が BIN(無くてもよい)。外れは `glbInvalid` |
 | `extensionsRequired` | 空でなければ `glbInvalid`(Draco などの圧縮を読まない)。`uri` を持つ外部の buffer も `glbInvalid` |
-| シーン | `scene`(無ければ 0)の `nodes` を根の子にする。`root` は `{name: シーンの名前 ?? 'root', meshes: [], children}` |
+| シーン | `scene`(無ければ 0)の `nodes` を根の子にする。`root` は `{name: シーンの名前 ?? '', meshes: [], children}`(シーンに名前が無ければ空。wasm の occt-import-js の根の名前と同じにし、部品の木の節名の並びを両経路でそろえる) |
 | ノード | `OcctNodeResult` を 1 つ。`name` はノードの名前 ?? メッシュの名前。ワールド行列は親 × 自分(`matrix` か TRS) |
 | ノードの `mesh` の 1 回の出現 | `meshes` に 1 件足し、そのノードの `meshes` に添字を入れる(同じメッシュを指すノードが複数あれば件数分に展開する。occt-import-js と同じ) |
 | プリミティブ | `mode` が 4(三角形)のものだけを読み、他は飛ばす。1 つのメッシュのプリミティブは 1 件にまとめ、`index` は頂点の数だけずらして足す |
@@ -228,6 +230,15 @@ sequenceDiagram
 - `ms` は切り替えに入ってから結果を返すまで(IPC と組み直しを含む)。
 - 記録は `ModelLoadResult.convert` に載り、`CadStatusService.lastConvert` にも写る。切り替えは変換の始めと終わりを `CadStatusService` の札の口(§67.8.1)へ知らせる。読み取りの失敗も wasm へ落とす(OCCT の版の違いで読めることがあるため)。
 
+配置と属性編集で切り替えを通る回数(機能設計 §67.6 の「配置 1 回につき変換は 1 回」):
+
+- 配置のダイアログが読み込んだモデルは、置いた後の表示にそのまま使う。`PlaceRequest` に `object`(組み立てたモデル)と `converted`(`occtResult` と記録)を載せ、`PlacementCatalogService.place` は `ModelLoadService.adopt` を呼んで `show` を呼ばない。
+- ダイアログの読み込みは 2 つの経路のどちらかで、どちらも `object` と `converted` を渡す。プレビュー(自動プレビューが ON か「プレビュー」を押した)は `ModelPreview.takeContent()` と `occtResult`・`convert` を渡す。試し読み(自動プレビューが OFF のまま「読込」を押した。`PlaceDialog` の `#trialLoad`)は組み立てたモデルを捨てずに `occtResult`・`convert` と一緒にダイアログが持ち、置くときに渡す。
+- 試し読みのモデルは「置くときに渡す」か「`discardModelObject` で捨てる」のどちらかを一度だけ行う。捨てるのは、判定が `passed` でない・置かずに閉じた・ファイルを替えて読み直したとき。プレビューの中身があるときはプレビューを優先し、試し読みのモデルは捨てる。
+- 置いた後に `show`(表示の読み込み)へ落ちるのは、ダイアログが読み込みをしなかったとき(ライブラリのアイテムを自動プレビューが OFF のまま置いた)だけで、そのときの変換は表示の読み込みの 1 回になる。
+- 属性編集のプレビューは、変換結果(`<名前>.json`)がある行では切り替えを通らない(§67.8.2)。
+- 確かめるべき振る舞い(配置): 自動プレビューが OFF のローカルの STEP を置くと `ModelLoader.load` が 1 回だけ呼ばれ、`place` に `object` と `converted` が渡ること。プレビューから置いたときも 1 回で、置かずに閉じたときは試し読みのモデルが捨てられること。
+
 ### 67.7. 面の割り方と単位
 
 wasm(`occt.worker.ts` の `deflectionParamsFor`)と同じ値を、`OcctConvertSwitch` でなく main の `cad-convert-run.ts` が形式から決めて引数に渡す(renderer からは運ばない)。
@@ -243,6 +254,8 @@ wasm(`occt.worker.ts` の `deflectionParamsFor`)と同じ値を、`OcctConvertSw
 - 単位: STEP・IGES は文書の長さの単位をメートルに置いてから読み、座標と面の割りの値をメートルで扱う(occt-import-js の `linearUnit: 'meter'` と同じ)。BREP は単位を持たないので値をそのまま使う。
 - 面の割り: 文書の自由な形ごとに `BRepMesh_IncrementalMesh(形, 線, False, 角, True)`(線は絶対値、並列あり)。角の値は occt-import-js と同じくそのまま渡す。
 - 書き出し: `RWGltf_CafWriter(出力, True)`(GLB)。座標の変換器の入力の座標系を出力と同じにして軸を替えず(Z 上のまま。wasm の結果と同じ向き)、入力の長さの単位を 1(メートル)にする。
+- 名前: 書き出しの前に `SetNodeNameFormat(RWMesh_NameFormat_ProductOrInstance)` と `SetMeshNameFormat(RWMesh_NameFormat_Product)` を置き、ノードとメッシュの名前を製品名にする(製品名が空のノードだけインスタンスの名前)。既定の名前の付け方ではインスタンスの自動名(`=>[0:1:1:2]` の形)がノードの名前になり、製品名を使う occt-import-js と部品の木の節名が分かれる(REQ-1039)。`glbToOcct` の名前の規則(§67.5.2)は変えない。
+- 確かめるべき振る舞い(名前): 製品名が `BOX_RED` の STEP を変換した GLB のノードとメッシュの名前が `BOX_RED` で、`=>[` を含む名前が無いこと。
 - 一致の確かめ: 同じ見本を wasm とネイティブで変換し、バウンディングボックスが線の値の範囲で一致することを E2E で見る(§67.11 の制約の確かめ)。
 
 ### 67.8. 見せ方と設定のダイアログ
@@ -258,6 +271,8 @@ wasm(`occt.worker.ts` の `deflectionParamsFor`)と同じ値を、`OcctConvertSw
 - 経過の秒は部品が `running` のあいだだけ 1 秒ごとの時計で `startedAt` からの差を出す(サービスに秒を持たない)。
 - 「中止」: `running` のときだけ出す。押すと `badgeStart` で預かった `cancel` を呼ぶ。`cancel` はその変換の `AbortController` を切り、ネイティブなら `cad:convert-cancel` を送り、wasm なら `OcctLoader` の取り消し(worker の `terminate`)になる。利用者が変換を止める入口はこのボタンだけで、行を外す・サイトを閉じるときの取り消しは呼び手の `signal` から同じ口を通る。止めた変換は呼び手に取り消しとして返り、結果は表示も保存もしない。
 - 札は「中止」のボタンだけ押下を受ける(他は `pointer-events: none`)。
+- 層: 札はモーダルの幕と枠より上に出す。`viewport.ts` の札の入れ物 `.cards`(`<sv-busy-card>`・`<sv-load-badge>`・`<sv-cad-convert-badge>` を縦に並べる)に `z-index: calc(var(--z-modal) + 3)` を置く(幕は `--z-modal-backdrop`、枠は `--z-modal`、重ねたダイアログは `poi-format-dialog.ts` の `+1`・`+2`)。札の `.card` でなく入れ物に置くのは、`.cards` が `transform` で重なりの文脈を作り、中の `z-index` が外へ効かないため。入れ物と札は `pointer-events: none` のままにし、幕の上に出てもダイアログの押下を妨げない。これで配置のダイアログが開いている間も「中止」が押せ、中止の入口を札だけに保つ(ダイアログに中止を置かない)。
+- 確かめるべき振る舞い(層): `viewport.ts` の styles の `.cards` が `z-index: calc(var(--z-modal) + 3)` と `pointer-events: none` を持ち、札の中で押下を受けるのが「中止」だけであること。
 - `label` は `ModelLoadOptions.label`(表示の読み込みは行のタイトル、配置のダイアログはファイル名)。無ければ形式の名前。
 
 | `data-testid` | 中身 |
@@ -268,6 +283,12 @@ wasm(`occt.worker.ts` の `deflectionParamsFor`)と同じ値を、`OcctConvertSw
 #### 67.8.2. 属性編集のダイアログ
 
 `place-dialog.ts` の「CADモデル変換」の節(§13.12.2)に、`attr-cad-convert` の行で「変換: <方式>(<時間>)」を出す。属性編集(`type: 'edit'`)は `ModelLoadService.convertOf(id)` を、配置(プレビューで変換したとき)はダイアログが自分の読み込みで受けた `ModelLoadResult.convert` を使う。値が null なら行を出さない。方式の文言は §67.6 の 4 つの値で引く。変換結果(§13.23)は置いたとき(`adopt`)と表示の読み込みのどちらでも書くので、配置のプレビューで変換したモデルも次の表示では変換を省ける。
+
+- 属性編集のプレビュー: ダイアログは元のファイルを読めた置き場(配置の置き場 → 元のアイテムの順で最初に読めたもの)の兄弟 `<名前>.json` を読み、`usableOcctResult(json, 元のファイルの版)` が値を返せば `PreviewSource.converted` に載せる。判定は表示の読み込みの再利用(`ModelLoadService` の `#loadConvertible`)と同じく、記録された元の版と読んだ元のファイルの版の一致で見る。
+- `ModelPreview.load` は `converted` があれば `ModelLoader` を通さず `buildOcctGroup`(形式は元のファイルの拡張子)で組み立てる。切り替えを通らないので札は出ず、プレビューの `convert`・`occtResult` は null のまま。
+- `<名前>.json` が無い・読めない・形が違う・版が違うとき、または STEP・IGES・BREP でないときは、従来どおり `ModelLoader.load` で読む(変換するので札が出る)。属性編集は変換結果を書かない。
+- 変換の行(`attr-cad-convert`)は従来どおり `convertOf(id)` を出し、プレビューの組み立て方では変わらない。
+- 確かめるべき振る舞い(属性編集): 版の合う `<名前>.json` がある行で属性編集を開くと `ModelLoader.load` が呼ばれずにプレビューが `loaded` になり、札の口(`badgeStart`)が呼ばれないこと。json が無い・版が違うときは `ModelLoader.load` で読むこと。
 
 #### 67.8.3. 設定のダイアログ
 
@@ -298,7 +319,7 @@ wasm(`occt.worker.ts` の `deflectionParamsFor`)と同じ値を、`OcctConvertSw
 | 口 | 内容 |
 |---|---|
 | 環境変数 `SITE_VANTAGE_TEST_CAD_ROOT` | 導入先を替える(`cadRoot`) |
-| レンダラの `globalThis.__siteVantageTestRenderer.cadConvert()` | `{installed, lastEngine, lastMethod, lastMs, fallback, badge}`。`installed` は `cadUsable` の値、`lastEngine`(`native`・`wasm`。`wasmFallback` は `wasm`)・`lastMethod`・`lastMs`・`fallback` は `lastConvert` の値(変換がまだ無ければ null)、`badge` は札の `phase`(出ていなければ null) |
+| レンダラの `globalThis.__siteVantageTestRenderer.cadConvert()` | `{installed, lastEngine, lastMethod, lastMs, fallback, badge, count}`。`installed` は `cadUsable` の値、`lastEngine`(`native`・`wasm`。`wasmFallback` は `wasm`)・`lastMethod`・`lastMs`・`fallback` は `lastConvert` の値(変換がまだ無ければ null)、`badge` は札の `phase`(出ていなければ null)、`count` は起動してから変換を始めた回数(`CadStatusService.convertCount`。ネイティブ・wasm とも `badgeStart` で 1 増え、変換結果の再利用では増えない) |
 | main の `cadConvert()`(`test-hooks.ts`) | レンダラの口を `executeJavaScript` で読み、形を確かめて返す(`aiRun()` と同じ作り。式は `shared/test-probe.ts` の `RENDERER_CAD_CONVERT_EXPRESSION`) |
 
 - 導入先のフォルダの中身(版のフォルダ・`work/` が空か)は E2E が直接見て確かめ、口を足さない。
@@ -311,11 +332,14 @@ wasm(`occt.worker.ts` の `deflectionParamsFor`)と同じ値を、`OcctConvertSw
 - 組み直しを main に置く: renderer が GLB と組み直した結果の 2 つを同時に持たないため。
 - 推論の部品のジョブ(`install-job.ts`)を広げない: 配布物・WSL2・モデルの取得・同意を持たず、共通なのは環境の作り方(§66)だけである。
 - 時間切れを置かない: 変換の長さはモデルの大きさで桁が変わり、wasm にも無い。止めるのは取り消しだけとする。
+- 試し読みのモデルを置く: 置いた直後に変換結果を書いてから `show` で読み直す案は、書き込みと読み込みの順を待つ処理が要り、書き込みに失敗すると変換し直すので捨てた。補正は表示の層(`Model3dLayer.add`)が掛けるので、試し読みで組み立てた素のモデルをそのまま置ける。
+- 属性編集のプレビューを変換結果から組み立てる: 札を出さないだけにする案は、変換の子と時間を無駄に使い、ネイティブの待ち行列で表示の読み込みを待たせるので捨てた。
+- 札をダイアログの幕の上に出す: ダイアログに中止を置く案は、中止の入口が 2 つになり、配置以外のモーダルの間は押せないままになるので捨てた。
 
 ### 67.11. 既知の制約と後の拡張
 
 - `cad:convert` のバイト列は IPC の写しで運ぶので、大きなモデルでは renderer と main が一時に同じバイト列を持つ。約 2 GiB を超えるバイト列は Electron の IPC が運べないことがあり、そのときは失敗として wasm に落ちる。
-- アプリの終了時に動いている変換の子を止める処理は無い。残った `work/` は次の起動の片付け(§67.4.2)で消す。
+- アプリの終了(`before-quit`)では子を止める(§67.4.1)が、OS による強制終了(SIGKILL・タスクマネージャ)では main が動かないので子が残りうる。残った `work/` と途中の版のフォルダは次の起動の片付け(§67.4.2)で消す。
 - ネイティブと wasm は同じ OCCT でも版が違いうるので、面の割りの結果(三角形の数)は完全には一致しない。形と向きと単位が一致することだけを契約にする。
 - 後の拡張(オフライン導入): 同梱の配布物(wheel の束と Python の本体の束)から入れる形。`cad:install` の操作に源を足し、`env` の段で uv に `--offline` と `--find-links` を渡す。導入先の木と記録の形は変えない。
 
@@ -324,14 +348,16 @@ wasm(`occt.worker.ts` の `deflectionParamsFor`)と同じ値を、`OcctConvertSw
 | 機能設計 | 本章 | 単体試験 |
 |---|---|---|
 | §67 の導入・更新・取り除き・点検 | §67.2・§67.4 | `cad-install-job.ts`・`cad-check.ts`・`cad-record.ts`・`cad-paths.ts` |
+| §67.10 アプリを閉じるときの子の停止 | §67.4.1 | `cad-service.ts` の `shutdown`・`cad-install-job.ts`・`cad-convert-run.ts`(終了の口) |
 | §67 の変換の経路と落ちる規則 | §67.3・§67.5.1・§67.6 | `cad-convert-run.ts`・`cad-ipc.ts`・`occt-convert-switch.ts` |
-| §67 の同じ結果の形 | §67.5.2・§67.7 | `glb-to-occt.ts`、Python の `test_convert.py` |
-| §67.8 見せ方 | §67.6・§67.8.1・§67.8.2 | `cad-status.service.ts`(札の状態と 5 秒)・`cad-convert-badge.ts`・`place-dialog.ts` の追加分 |
+| §67.6 配置 1 回につき変換 1 回・属性編集のプレビュー | §67.6・§67.8.2 | `place-dialog.ts`(試し読みのモデルの受け渡し・変換結果の読み)・`model-preview.ts`(`converted` からの組み立て)・`placement-catalog.service.ts` |
+| §67 の同じ結果の形(§67.7 の名前と色) | §67.5.2・§67.7 | `glb-to-occt.ts`、Python の `test_convert.py`(ノードとメッシュの名前を含む) |
+| §67.8 見せ方 | §67.6・§67.8.1・§67.8.2 | `cad-status.service.ts`(札の状態と 5 秒)・`cad-convert-badge.ts`・`viewport.ts`(札の入れ物の層)・`place-dialog.ts` の追加分 |
 | §67.5 設定の画面 | §67.8.3 | `cad-convert-dialog.ts`(テンプレートの原文と辞書の照合) |
 | §67 の試験の口 | §67.9 | `test-hooks.ts` の追加分 |
 
 ### 67.13. 単体試験の分け方
 
-- main と shared: 偽の spawn(決めた行と終了コードを返す)・偽の `createVenv`・実際の一時フォルダで試す。`glb-to-occt.ts` は試験の中で組んだ小さな GLB を渡す。`cad-ipc.ts` は `ipc.ts` の既存の試験の作りに足す。
-- renderer: `occt-convert-switch.ts` は偽のネイティブと wasm の口で、ダイアログはテンプレートの原文と辞書の照合で試す。
-- Python: pytest で、OCP で作った箱と円柱を各形式で書いて変換する。実際の導入と見本の変換は E2E(Linux の devcontainer)で見る。
+- main と shared: 偽の spawn(決めた行と終了コードを返す)・偽の `createVenv`・実際の一時フォルダで試す。`glb-to-occt.ts` は試験の中で組んだ小さな GLB を渡す。`cad-ipc.ts` は `ipc.ts` の既存の試験の作りに足す。`CadService.shutdown` は終わらない偽の子(`verify` と `convert`)と `killPid` の記録で試す。`main.ts` の `before-quit` に `cad.shutdown()` が入ったことは原文の照合で見る。
+- renderer: `occt-convert-switch.ts` は偽のネイティブと wasm の口で、ダイアログはテンプレートの原文と辞書の照合で試す。配置のダイアログの変換の回数は偽の `ModelLoader`(呼ばれた回数を数える)と偽のカタログ(`place` の引数を記録する)で、属性編集のプレビューは偽の置き場(`<名前>.json` の有無と版を替える)で試す。札の層は `viewport.ts` の styles の原文で見る。
+- Python: pytest で、OCP で作った箱と円柱を各形式で書いて変換する(製品名を付けた形でノードとメッシュの名前も見る)。実際の導入と見本の変換は E2E(Linux の devcontainer)で見る。

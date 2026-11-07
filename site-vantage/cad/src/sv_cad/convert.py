@@ -16,7 +16,7 @@ from OCP.IFSelect import IFSelect_RetDone
 from OCP.IGESCAFControl import IGESCAFControl_Reader
 from OCP.Message import Message, Message_Gravity, Message_ProgressRange
 from OCP.RWGltf import RWGltf_CafWriter
-from OCP.RWMesh import RWMesh_CoordinateSystem
+from OCP.RWMesh import RWMesh_CoordinateSystem, RWMesh_NameFormat
 from OCP.STEPCAFControl import STEPCAFControl_Reader
 from OCP.TCollection import TCollection_AsciiString, TCollection_ExtendedString
 from OCP.OCP.collections import IndexedDataMap_TCollection_AsciiString_TCollection_AsciiString, Sequence_TDF_Label
@@ -125,6 +125,10 @@ def write_glb(doc: TDocStd_Document, out: str) -> None:
     converter.SetInputLengthUnit(1.0)
     converter.SetInputCoordinateSystem(RWMesh_CoordinateSystem.RWMesh_CoordinateSystem_glTF)
     converter.SetOutputCoordinateSystem(RWMesh_CoordinateSystem.RWMesh_CoordinateSystem_glTF)
+    # ノードとメッシュの名前を製品名にする(製品名が空のノードだけインスタンスの名前)。既定ではインスタンスの自動名 =>[0:1:1:2] が
+    # ノードの名前になり、製品名を使う occt-import-js と部品の木の節名が分かれる(詳細設計 §67.7)。
+    writer.SetNodeNameFormat(RWMesh_NameFormat.RWMesh_NameFormat_ProductOrInstance)
+    writer.SetMeshNameFormat(RWMesh_NameFormat.RWMesh_NameFormat_Product)
     writer.SetParallel(True)
     if not writer.Perform(doc, IndexedDataMap_TCollection_AsciiString_TCollection_AsciiString(), Message_ProgressRange()):
         raise ConvertError("write")
