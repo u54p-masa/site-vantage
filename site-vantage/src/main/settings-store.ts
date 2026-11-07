@@ -10,6 +10,7 @@ import {
   type MapPanelSettings,
   type Model3dPanelSettings,
   isModel3dPanelCoord,
+  isModel3dPanelWidth,
   type PanelSettings,
   type LeftPanelSettings,
   type RightPanelSettings,
@@ -77,6 +78,7 @@ export function readModel3dPanel(v: unknown): Model3dPanelSettings {
     dock: o['dock'] === 'float' || o['dock'] === 'embed' ? o['dock'] : d.dock,
     x: isModel3dPanelCoord(o['x']) ? o['x'] : d.x,
     y: isModel3dPanelCoord(o['y']) ? o['y'] : d.y,
+    width: isModel3dPanelWidth(o['width']) ? o['width'] : d.width,
   };
 }
 

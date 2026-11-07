@@ -17,13 +17,14 @@ export const TITLE_SORT_LABEL_KEYS: Readonly<Record<TitleSort, string>> = {
 
 // ---- アイコン ----
 
-/** 1 本の線画。fill は塗り(線なし)、cls は色のクラス(axis-x など)、dash は破線。 */
+/** 1 本の線画。fill は塗り(線なし)、cls は色のクラス(axis-x など)、dash は破線、width はその線だけの線幅。 */
 export interface IconShape {
   readonly d: string;
   readonly fill?: boolean;
   readonly cls?: string;
   readonly dash?: string;
   readonly opacity?: number;
+  readonly width?: number;
 }
 
 const num = (v: number): string => String(Math.round(v * 10000) / 10000);
@@ -67,9 +68,15 @@ export const M3D_ICONS = {
   edit: [PENCIL],
   info: [p(circlePath(12, 12, 9)), p('M12 11v5'), p(circlePath(12, 7.5, 1.1), { fill: true })],
   close: [p('M5 5l14 14M19 5 5 19')],
-  // 操作パネルの切り離しと戻し(機能設計 §64.4。枠から外へ出る矢印 / 右の帯へ入る矢印)
-  undock: [p(rectPath(3, 7, 14, 14, 2)), p('M11 13 21 3M14 3h7v7')],
-  dock: [p(rectPath(3, 3, 18, 18, 2)), p('M15 3v18'), p('M5 12h7M9 9l3 3-3 3')],
+  // 操作パネルの切り離しと戻し(機能設計 §64.4。MM floating-panel/dock-icon.ts の popOut・dockIn)
+  undock: [p('M13 5H5.5A1.5 1.5 0 0 0 4 6.5v12A1.5 1.5 0 0 0 5.5 20h12a1.5 1.5 0 0 0 1.5-1.5V11'), p('M20 4h-6M20 4v6M20 4l-8.5 8.5')],
+  dock: [p('M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5Z'), p('M12 7.5v7M8.5 11l3.5 3.5 3.5-3.5')],
+  // 浮いた窓の移動ハンドルの印(MM floating-panel.ts の drag-icon)と、見出しの閉じる(MM floating-panel.ts の close-icon。線幅 1.8)
+  dragMove: [p('M12 2v20M2 12h20'), p('M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3')],
+  closeBar: [p('M5 5l14 14M19 5L5 19')],
+  // ショートカットの行送り(MM cad-model-float-menu.ts の mode-shortcut-nav)
+  shortcutPrev: [p('M6 15l6-6 6 6')],
+  shortcutNext: [p('M6 9l6 6 6-6')],
   spinner: [p('M20 11a8 8 0 1 0-2.3 6.3')],
   // 見出し(MM app.html の更新。設定は SiteVantage の歯車)
   refresh: [p('M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6')],
@@ -83,6 +90,10 @@ export const M3D_ICONS = {
   scale: [p('M5.6 18.4 18.4 5.6'), p('M13.6 5.6h4.8v4.8M10.4 18.4H5.6v-4.8')],
   relocate: [p(circlePath(12, 12, 8.4)), p('M15.6 8.4 13.2 13.2 8.4 15.6 10.8 10.8Z'), p('M4.6 4.6 19.4 19.4')],
   deform: [p(circlePath(6, 18, 2)), p(circlePath(12, 9, 2)), p('M7.5 16.5 10.8 10.6M13.8 9.6 20 7'), p('M3 21h6')],
+  // 干渉チェックのモード(MM cad-model-float-menu.ts の 'port' の絵: 重なった 2 つの四角)と、自動実行(MM carryin-route-icon.ts の modelCollisionAuto: 同じ四角 + 稲妻)、実行(play)
+  collision: [p(rectPath(3, 7, 10, 10, 1)), p(rectPath(11, 4, 10, 10, 1)), p('M11 7v6h2', { width: 2.4 })],
+  collisionAuto: [p(rectPath(2, 6, 9, 9, 1)), p(rectPath(9, 3, 9, 9, 1)), p('M9 6v5h2'), p('M18.6 13 14.6 18.2h3.6l-1.4 4.8 4.6-6h-3.6Z', { fill: true })],
+  play: [p('M6.3 4.5v15L17.7 12Z', { fill: true })],
   coordSite: [p('M2.6 10.4 8.6 8.2 14.6 10.4 20.6 8.2v10.4l-6 2.2-6-2.2-6 2.2Z'), p('M8.6 8.2v10.4M14.6 10.4v10.4'), p('M12 1.8a3 3 0 0 0-3 3c0 2.2 3 5.4 3 5.4s3-3.2 3-5.4a3 3 0 0 0-3-3Z', { fill: true })],
   coordObject: [p('M12 3.2 20.4 7.6v8.8L12 20.8 3.6 16.4V7.6Z'), p('M3.6 7.6 12 12l8.4-4.4M12 12v8.8')],
   // スケール
@@ -115,6 +126,9 @@ export type M3dIconName = keyof typeof M3D_ICONS;
 
 /** 線幅が 1.8 でないアイコン(MM のテンプレートの stroke-width)。 */
 export const M3D_ICON_STROKE: Partial<Record<M3dIconName, number>> = { shrink: 1.6, enlarge: 1.6, info: 2, close: 2 };
+
+/** 線の端と角を丸めるアイコン(MM `ribbon/ribbon-icon.ts` の写しは stroke-linecap / stroke-linejoin が round)。 */
+export const M3D_ICON_ROUND: ReadonlySet<M3dIconName> = new Set<M3dIconName>(['move', 'rotate', 'scale', 'relocate', 'coordSite', 'coordObject', 'play', 'collisionAuto']);
 
 // ---- 再配置(MM CadSceneService の relocation*) ----
 
@@ -169,11 +183,11 @@ export const DEFAULT_SCALE_FACTOR = 1.1;
 /** 基準設定・基準に戻すの知らせを出す時間(MM と同じ 3 秒)。 */
 export const BASE_NOTICE_MS = 3000;
 
-export const MODE_ICONS: Readonly<Record<OperationMode, M3dIconName>> = { move: 'move', rotate: 'rotate', scale: 'scale', relocate: 'relocate', deform: 'deform' };
+export const MODE_ICONS: Readonly<Record<OperationMode, M3dIconName>> = { move: 'move', rotate: 'rotate', scale: 'scale', relocate: 'relocate', deform: 'deform', collision: 'collision' };
 
-/** 操作モードのショートカットの並び(変形は可動モデルのときだけ末尾に足す。MM `modeShortcuts`)。 */
+/** 操作モードのショートカットの並び(固定の 4 つ → 変形(可動モデルのときだけ)→ 干渉チェック。MM `modeShortcuts`)。 */
 export function modeShortcuts(movable: boolean): readonly OperationMode[] {
-  return movable ? ['move', 'rotate', 'scale', 'relocate', 'deform'] : ['move', 'rotate', 'scale', 'relocate'];
+  return movable ? ['move', 'rotate', 'scale', 'relocate', 'deform', 'collision'] : ['move', 'rotate', 'scale', 'relocate', 'collision'];
 }
 
 /** 座標系が効くのは移動・回転だけで、ほかは OBJECT に固定(MM `effectiveCoordinate`)。 */

@@ -792,7 +792,11 @@
       "dispSite": "基準変位「サイト座標系」",
       "dispObject": "基準変位「OBJECT座標系」",
       "multiCount": "同時変形: {count}件が動きます",
-      "baseNotSet": "基準設定をすると使用できます"
+      "baseNotSet": "基準設定をすると使用できます",
+      "shortcutPrev": "前の行",
+      "shortcutNext": "次の行",
+      "shortcutExpand": "すべて表示",
+      "shortcutCollapse": "1行に戻す"
     },
     "settings": {
       "autoPreview": "3D モデルの自動プレビュー",
@@ -941,38 +945,52 @@
       "currentFile": "現在: {name}"
     },
     "collision": {
-      "title": "干渉チェック",
+      "mode": "干渉チェック",
       "run": "実行",
-      "cancel": "中止",
-      "clear": "結果を消す",
-      "groundMargin": "地面の余裕(m)",
-      "boxMargin": "箱の余裕(m)",
-      "excludeBottom": "底面を余裕から除く",
-      "showPoints": "干渉した点を表示",
+      "clear": "結果クリア",
+      "tooltipRun": "モデル干渉検出を実行します",
+      "tooltipClear": "現在の干渉可視化をクリアします",
+      "groundMargin": "接地面マージン(m)",
+      "sphereRadius": "球半径(m)",
+      "bboxMargin": "BBoxマージン(m)",
+      "tooltipGroundMargin": "床面から上方向にどこまでを判定対象に含めるか",
+      "tooltipSphereRadius": "球状サンプリングの半径。モデル近傍をどの範囲で調べるかを制御します",
+      "tooltipBboxMargin": "モデルのバウンディングボックスを全体的に拡張する距離",
+      "excludeBottom": "底面をマージンから除外",
+      "marginPreview": "マージンプレビュー",
       "hideModel": "モデルを非表示",
+      "flashSpheres": "干渉球を点滅表示",
+      "tooltipExcludeBottom": "底面をマージン拡張の対象から除外します",
+      "tooltipMarginPreview": "マージン変更前後のバウンディングボックスと接地面マージンガイドを表示します",
+      "tooltipHideModel": "チェック中はモデルを非表示にして視認性を上げます",
+      "tooltipFlashSpheres": "干渉球を点滅表示します",
       "hit": "干渉あり({count}点)",
       "clearResult": "干渉はありませんでした。",
-      "boxSize": "箱の大きさ {x} × {y} × {z} m",
-      "readStats": "読んだノード {nodes}・判定した点 {points}",
-      "elapsed": "処理の時間 {seconds} 秒",
-      "unreadable": "読めないノード {count} 件を除いて判定しました。",
-      "sampled": "表示は {shown} 点に間引いています。",
-      "stageHierarchy": "点群の階層を読んでいます…",
-      "stagePoints": "点を読んでいます: 判定した点 {points}",
+      "failed": "干渉チェックに失敗しました: {error}",
+      "failedReason": {
+        "hierarchy": "点群の階層を読めませんでした",
+        "invalid": "点群のデータが壊れています"
+      },
+      "note": "読んだノード {nodes} · 判定した点 {count}",
+      "noteUnreadable": "(読めないノード {count} 件を除く)",
+      "pending": "判定中",
+      "autoRun": "干渉チェックの自動実行",
+      "tooltipAutoRun": "干渉チェックの自動実行: ON のあいだ、モデルや設定を変えるたびに判定し直します",
+      "modeLockedWhileChecking": "干渉チェックの実行中は操作モードを変更できません",
+      "modeMultiTransformOn": "同時変形モードのあいだは干渉チェックを選べません",
+      "modeDisabled": "モデルを選択しロックを解除すると使用できます",
+      "opModeMoved": "同時変形モードを ON にしたため、操作モードを「移動」に切り替えました",
       "blocked": {
         "hidden": "表示中のモデルだけ調べられます。",
         "loading": "モデルを読み込んでから実行してください。",
         "noShape": "モデルの形が無いので調べられません。",
         "preparing": "点群の準備が済むと実行できます。"
-      },
-      "failed": {
-        "hierarchy": "点群の階層を読めませんでした。",
-        "invalid": "点群のデータが壊れています。"
       }
     },
     "dock": {
-      "undock": "切り離す",
-      "dock": "パネルに戻す",
+      "undock": "フローティング表示にする",
+      "dock": "右パネルへ埋め込む",
+      "move": "操作パネルを移動",
       "title": "3D モデルの操作",
       "note": "操作パネルを切り離しています。"
     }

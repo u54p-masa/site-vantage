@@ -5,18 +5,27 @@ import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
 import type { NodeFilter } from '../volume/full-res-reader.ts';
 
-/** 判定の条件(セッションの間だけ持つ)。 */
+/** 判定の条件(mmview2 の設定 6 項目 `ModelCollisionSettings` の写し。セッションの間だけ持つ)。 */
 export interface CollisionConditions {
-  /** 地面の余裕(m、0 以上)。底面からこの高さ以内の点を数えない。 */
+  /** 接地面マージン(m、0 以上)。底面からこの高さ以内の点を数えない。 */
   readonly groundMargin: number;
-  /** 箱の余裕(m、有限。負で縮める)。 */
+  /** 球半径(m、0 より大きい)。干渉した点を描く大きさ(判定には効かない)。 */
+  readonly sphereRadius: number;
+  /** BBox マージン(m、有限。負で縮める)。 */
   readonly boxMargin: number;
-  /** 底面を余裕から除く。 */
+  /** 底面をマージンから除外。 */
   readonly excludeBottom: boolean;
+  /** マージンプレビュー(マージンの前後の箱と接地面のガイドを描く)。 */
+  readonly previewEnabled: boolean;
+  /** 干渉球を点滅表示。 */
+  readonly flashing: boolean;
 }
 
-/** 既定の条件(mmview2 の DEFAULT_GROUND_MARGIN_METERS = 0.05・bboxMargin 0・excludeBottom false)。 */
-export const DEFAULT_COLLISION_CONDITIONS: CollisionConditions = Object.freeze({ groundMargin: 0.05, boxMargin: 0, excludeBottom: false });
+/** 既定の条件(mmview2 `DEFAULT_MODEL_COLLISION_SETTINGS`: groundMargin 0.05・sphereRadius 0.02・bboxMargin 0・excludeBottom false・previewEnabled false・flashing true)。 */
+export const DEFAULT_COLLISION_CONDITIONS: CollisionConditions = Object.freeze({ groundMargin: 0.05, sphereRadius: 0.02, boxMargin: 0, excludeBottom: false, previewEnabled: false, flashing: true });
+
+/** 球半径の欄の範囲(mmview2 の input の min・max・step)。 */
+export const SPHERE_RADIUS_RANGE = Object.freeze({ min: 0.005, max: 0.1, step: 0.005 });
 
 /** 描く干渉した点の上限(2026-11-06 の前提。mmview2 の maxPointsPerRequest 600 は写さない)。 */
 export const COLLISION_DRAW_MAX = 200_000;
@@ -35,6 +44,12 @@ export function parseGroundMargin(raw: string): number | null {
 export function parseBoxMargin(raw: string): number | null {
   const v = Number.parseFloat(raw);
   return Number.isFinite(v) ? v : null;
+}
+
+/** 球半径の受け方(mmview2 setSphereRadius): 有限で 0 より大きい。 */
+export function parseSphereRadius(raw: string): number | null {
+  const v = Number.parseFloat(raw);
+  return Number.isFinite(v) && v > 0 ? v : null;
 }
 
 const copyBox = (b: Box3): { min: [number, number, number]; max: [number, number, number] } => ({ min: [b.min[0], b.min[1], b.min[2]], max: [b.max[0], b.max[1], b.max[2]] });
@@ -111,6 +126,32 @@ export function judgeBox(local: Box3 | null, pose: CollisionPose, cond: Collisio
   if (local === null || !finiteBox(local)) return null;
   const box = applyBoxMargin(scaledBox(local, pose.scale), cond.boxMargin, cond.excludeBottom);
   return { origin: [pose.position[0], pose.position[1], pose.position[2]], rotation: quaternionMatrix(pose.quaternion), box, groundTop: box.min[2] + cond.groundMargin };
+}
+
+/** マージンプレビューの箱(mmview2 `buildPreviewBoxes` の写し。J の座標。詳細設計 §61.3)。 */
+export interface CollisionPreview {
+  readonly origin: Vec3;
+  readonly quaternion: readonly [number, number, number, number];
+  /** マージンを当てる前の箱(尺度を掛けた局所の箱)。マージンが 0 なら描かない。 */
+  readonly before: Box3 | null;
+  /** マージンを当てた後の箱。マージンが 0 なら描かない。 */
+  readonly after: Box3 | null;
+  /** 接地面のガイド(before の底面 + 接地面マージンの高さに描く四角)。接地面マージンが 0 なら描かない。 */
+  readonly ground: { readonly box: Box3; readonly z: number } | null;
+}
+
+/** マージンプレビューの箱を求める。局所の箱が無い・空・非有限なら null。 */
+export function previewBoxes(local: Box3 | null, pose: CollisionPose, cond: CollisionConditions): CollisionPreview | null {
+  if (local === null || !finiteBox(local)) return null;
+  const before = scaledBox(local, pose.scale);
+  const withMargin = Number.isFinite(cond.boxMargin) && cond.boxMargin !== 0;
+  return {
+    origin: [pose.position[0], pose.position[1], pose.position[2]],
+    quaternion: [pose.quaternion[0], pose.quaternion[1], pose.quaternion[2], pose.quaternion[3]],
+    before: withMargin ? before : null,
+    after: withMargin ? applyBoxMargin(before, cond.boxMargin, cond.excludeBottom) : null,
+    ground: cond.groundMargin > 0 ? { box: before, z: before.min[2] + cond.groundMargin } : null,
+  };
 }
 
 /** J の箱の 3 辺の長さ。 */

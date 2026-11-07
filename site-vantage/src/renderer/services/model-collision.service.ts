@@ -1,15 +1,30 @@
 // 3D モデルと点群の干渉チェックの状態と操作(詳細設計 §61.6、機能設計 §61.4・§61.9)。three を知らず、IPC も呼ばない。
-// 条件はセッションの間だけ持ち、設定に保存しない。結果は選んでいるモデル 1 つのもので、変形・表示・選択・条件・サイトが変わると捨てる。
+// 移植元は mmview2 `carryin-route/model-collision-session.service.ts`(設定 6 項目・「モデルを非表示」・自動実行・判定中の行)の振る舞い。
+// 条件はセッションの間だけ持ち、設定に保存しない。結果は選んでいるモデル 1 つのもので、変形・表示・選択・判定の条件・サイトが変わると捨てる。
 import { computed, signal } from '@angular/core';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
-import { DEFAULT_COLLISION_CONDITIONS, judgeBox, parseBoxMargin, parseGroundMargin, type CollisionConditions, type JudgeBox } from '../model-collision/collision-judge.ts';
+import {
+  DEFAULT_COLLISION_CONDITIONS,
+  judgeBox,
+  parseBoxMargin,
+  parseGroundMargin,
+  parseSphereRadius,
+  previewBoxes,
+  type CollisionConditions,
+  type CollisionPose,
+  type CollisionPreview,
+  type JudgeBox,
+} from '../model-collision/collision-judge.ts';
 import type { CollisionOutcome, CollisionProgress, CollisionResult, CollisionRunInput } from '../model-collision/collision-run.ts';
 import type { FullResSource } from '../volume/full-res-reader.ts';
-import { transformOf, type SceneRow } from './model3d-scene.service.ts';
+import { type OperationMode, type SceneRow, transformOf } from './model3d-scene.service.ts';
 
 export type CollisionState = 'idle' | 'running' | 'done' | 'failed';
 export type CollisionBlocked = 'hidden' | 'loading' | 'noShape' | 'preparing' | null;
 export type CollisionFailureReason = 'hierarchy' | 'invalid';
+
+/** 自動実行の間引き(ms)。モデルや条件が変わってからこの時間が過ぎたら判定する。 */
+export const AUTO_RUN_DELAY_MS = 300;
 
 interface XYZ {
   readonly x: number;
@@ -21,7 +36,9 @@ interface XYZ {
 export interface CollisionLayerPort {
   localBox(id: string): { readonly min: XYZ; readonly max: XYZ } | null;
   setCollisionPoints(origin: Vec3 | null, positions: Float32Array | null): void;
-  setCollisionPointsVisible(visible: boolean): void;
+  setCollisionPointRadius(radius: number): void;
+  setCollisionFlashing(on: boolean): void;
+  setCollisionPreview(preview: CollisionPreview | null): void;
   setCheckHidden(id: string | null): void;
   collisionPointCount(): number;
   collisionPointsShown(): boolean;
@@ -30,6 +47,8 @@ export interface CollisionLayerPort {
 export interface ModelCollisionDeps {
   /** 選んでいる行(無ければ null)。 */
   readonly selected: () => SceneRow | null;
+  /** 操作モード(「干渉チェック」のモードにいるあいだだけ、隠しとマージンプレビューを当てる)。 */
+  readonly mode: () => OperationMode;
   readonly layer: () => CollisionLayerPort | null;
   readonly sources: () => FullResSource[];
   /** 表示しているデータセットの準備がすべて済んでいる。 */
@@ -44,11 +63,22 @@ export function rowSignature(row: SceneRow | null): string {
 
 const toBox = (b: { readonly min: XYZ; readonly max: XYZ }): Box3 => ({ min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] });
 
+const poseOf = (row: SceneRow): CollisionPose => {
+  const t = transformOf(row.working);
+  return {
+    position: [t.position.x, t.position.y, t.position.z],
+    quaternion: [t.quaternion.x, t.quaternion.y, t.quaternion.z, t.quaternion.w],
+    scale: [t.scale.x, t.scale.y, t.scale.z],
+  };
+};
+
 export class ModelCollisionService {
   readonly #deps: ModelCollisionDeps;
   #generation = 0;
   #abort: AbortController | null = null;
   #signature = '';
+  #autoTimer: ReturnType<typeof setTimeout> | null = null;
+  #wasActive = false;
 
   readonly conditions = signal<CollisionConditions>(DEFAULT_COLLISION_CONDITIONS);
   readonly state = signal<CollisionState>('idle');
@@ -56,12 +86,18 @@ export class ModelCollisionService {
   readonly result = signal<CollisionResult | null>(null);
   readonly failure = signal<CollisionFailureReason | null>(null);
   readonly targetId = signal<string | null>(null);
-  readonly showPoints = signal(true);
+  /** 「モデルを非表示」(mmview2 と同じく条件の組に入れず、結果を消しても戻さない。モードを離れると戻す)。 */
   readonly hideModel = signal(false);
+  /** 「干渉チェックの自動実行」(ON のあいだ、モデルや条件を変えるたびに判定し直す)。 */
+  readonly autoRun = signal(false);
+  /** 自動実行の判定を控えている(「判定中」の行)。 */
+  readonly pending = signal(false);
   /** 層が描いている干渉した点の数(見えていなければ 0)。 */
   readonly drawn = signal(0);
   /** 層の変化を数える(blocked の読み直し)。 */
   readonly #layerTick = signal(0);
+
+  readonly running = computed(() => this.state() === 'running');
 
   /** 始められない理由(始められるなら null)。 */
   readonly blocked = computed<CollisionBlocked>(() => {
@@ -75,25 +111,39 @@ export class ModelCollisionService {
 
   constructor(deps: ModelCollisionDeps) {
     this.#deps = deps;
+    this.#wasActive = deps.mode() === 'collision';
   }
 
-  /** 層が付いた・中身が替わった(blocked を読み直す)。 */
+  /** 「干渉チェック」のモードにいるか。 */
+  get active(): boolean {
+    return this.#deps.mode() === 'collision';
+  }
+
+  /** 層が付いた・中身が替わった(blocked を読み直し、隠しとプレビューを当て直す)。 */
   layerChanged(): void {
     this.#layerTick.update((n) => n + 1);
+    const layer = this.#deps.layer();
+    if (layer !== null) {
+      layer.setCollisionPointRadius(this.conditions().sphereRadius);
+      layer.setCollisionFlashing(this.conditions().flashing);
+    }
+    this.#applyHide();
+    this.#applyPreview();
   }
 
+  /** 「実行」(mmview2 `beginRun` + `execute`)。 */
   async run(): Promise<void> {
+    this.#cancelAuto();
+    await this.#start();
+  }
+
+  async #start(): Promise<void> {
     if (this.state() === 'running' || this.blocked() !== null) return;
     const row = this.#deps.selected();
     const layer = this.#deps.layer();
     if (row === null || layer === null) return;
     const local = layer.localBox(row.id);
-    const t = transformOf(row.working);
-    const judge: JudgeBox | null = judgeBox(local === null ? null : toBox(local), {
-      position: [t.position.x, t.position.y, t.position.z],
-      quaternion: [t.quaternion.x, t.quaternion.y, t.quaternion.z, t.quaternion.w],
-      scale: [t.scale.x, t.scale.y, t.scale.z],
-    }, this.conditions());
+    const judge: JudgeBox | null = judgeBox(local === null ? null : toBox(local), poseOf(row), this.conditions());
     if (judge === null) return;
     this.discard();
     const generation = ++this.#generation;
@@ -103,6 +153,8 @@ export class ModelCollisionService {
     this.targetId.set(row.id);
     this.state.set('running');
     this.progress.set({ stage: 'hierarchy', done: 0, total: 0, points: 0 });
+    // 実行中はガイドを描かない(mmview2 §4.16.2)。
+    layer.setCollisionPreview(null);
     const outcome = await this.#deps.run({ sources: this.#deps.sources(), judge }, abort.signal, (p) => {
       if (generation === this.#generation) this.progress.set(p);
     });
@@ -119,6 +171,7 @@ export class ModelCollisionService {
       this.failure.set(outcome.reason);
       this.state.set('failed');
     }
+    this.#applyPreview();
   }
 
   /** 判定中なら中止して判定していない状態へ。 */
@@ -127,70 +180,110 @@ export class ModelCollisionService {
     this.#stop();
     this.progress.set(null);
     this.state.set('idle');
+    this.#applyPreview();
   }
 
-  /** 「結果を消す」。 */
+  /** 「結果クリア」(可視化と結果を消す。「モデルを非表示」は戻さない。mmview2 `clearResults`)。 */
   clear(): void {
+    this.#cancelAuto();
     this.discard();
+    this.#applyPreview();
   }
 
   setGroundMargin(raw: string): void {
     const v = parseGroundMargin(raw);
     if (v === null || v === this.conditions().groundMargin) return;
     this.conditions.set({ ...this.conditions(), groundMargin: v });
-    this.discard();
+    this.#conditionChanged();
   }
 
   setBoxMargin(raw: string): void {
     const v = parseBoxMargin(raw);
     if (v === null || v === this.conditions().boxMargin) return;
     this.conditions.set({ ...this.conditions(), boxMargin: v });
-    this.discard();
+    this.#conditionChanged();
   }
 
   setExcludeBottom(on: boolean): void {
     if (on === this.conditions().excludeBottom) return;
     this.conditions.set({ ...this.conditions(), excludeBottom: on });
-    this.discard();
+    this.#conditionChanged();
   }
 
-  setShowPoints(on: boolean): void {
-    this.showPoints.set(on);
-    if (this.result() !== null) this.#paint();
+  /** 球半径: 判定には効かず、描いている点の大きさだけを替える(結果は捨てない)。 */
+  setSphereRadius(raw: string): void {
+    const v = parseSphereRadius(raw);
+    if (v === null || v === this.conditions().sphereRadius) return;
+    this.conditions.set({ ...this.conditions(), sphereRadius: v });
+    this.#deps.layer()?.setCollisionPointRadius(v);
+  }
+
+  setPreviewEnabled(on: boolean): void {
+    if (on === this.conditions().previewEnabled) return;
+    this.conditions.set({ ...this.conditions(), previewEnabled: on });
+    this.#applyPreview();
+  }
+
+  setFlashing(on: boolean): void {
+    if (on === this.conditions().flashing) return;
+    this.conditions.set({ ...this.conditions(), flashing: on });
+    this.#deps.layer()?.setCollisionFlashing(on);
   }
 
   setHideModel(on: boolean): void {
     this.hideModel.set(on);
-    if (this.result() !== null) this.#paint();
+    this.#applyHide();
   }
 
-  /** 場面が変わった: 対象の行の署名が控えと違えば捨てる。 */
+  /** 自動実行の ON / OFF。ON にしたときに判定できる状態で結果が無ければ判定する。OFF は控えた判定を取り下げる(結果は残す)。 */
+  setAutoRun(on: boolean): void {
+    this.autoRun.set(on);
+    if (on) this.#scheduleAuto();
+    else this.#cancelAuto();
+  }
+
+  /** 判定の条件(余裕・底面)が変わった: 結果を捨て、プレビューを描き直し、自動実行なら判定し直す。 */
+  #conditionChanged(): void {
+    this.discard();
+    this.#applyPreview();
+    this.#scheduleAuto();
+  }
+
+  /** 場面が変わった(行・選択・操作モード): 対象の行の署名が控えと違えば捨て、隠しとプレビューを当て直し、自動実行なら判定し直す。 */
   sceneChanged(): void {
-    if (this.state() !== 'running' && this.result() === null) return;
-    if (rowSignature(this.#deps.selected()) !== this.#signature) this.discard();
+    if ((this.state() === 'running' || this.result() !== null || this.failure() !== null) && rowSignature(this.#deps.selected()) !== this.#signature) this.discard();
+    const active = this.active;
+    if (this.#wasActive && !active) {
+      // モードを離れる: 「モデルを非表示」を戻し、自動実行でなければ結果と可視化も消す(mmview2 の離脱の後始末)。
+      this.hideModel.set(false);
+      if (!this.autoRun()) this.discard();
+    }
+    this.#wasActive = active;
+    this.#applyHide();
+    this.#applyPreview();
+    this.#scheduleAuto();
   }
 
   /** サイトが替わった・閉じた。 */
   siteChanged(): void {
+    this.#cancelAuto();
     this.discard();
+    this.hideModel.set(false);
+    this.#applyHide();
+    this.#applyPreview();
   }
 
-  /** 判定中なら中止し、結果と点と隠しを捨てて判定していない状態へ。 */
+  /** 判定中なら中止し、結果と点を捨てて判定していない状態へ(「モデルを非表示」は触らない)。 */
   discard(): void {
     this.#stop();
-    const had = this.result() !== null || this.hideModel();
+    const had = this.result() !== null;
     this.result.set(null);
     this.failure.set(null);
     this.progress.set(null);
     this.targetId.set(null);
-    this.hideModel.set(false);
     this.state.set('idle');
     this.#signature = '';
-    if (had) {
-      const layer = this.#deps.layer();
-      layer?.setCollisionPoints(null, null);
-      layer?.setCheckHidden(null);
-    }
+    if (had) this.#deps.layer()?.setCollisionPoints(null, null);
     this.drawn.set(0);
   }
 
@@ -200,14 +293,54 @@ export class ModelCollisionService {
     this.#abort = null;
   }
 
+  /** 自動実行の判定を控える(ON で、判定できて、結果が無いときだけ)。 */
+  #scheduleAuto(): void {
+    if (!this.autoRun() || this.state() !== 'idle' || this.blocked() !== null) {
+      if (this.state() !== 'idle' || this.blocked() !== null || !this.autoRun()) this.#cancelAuto();
+      return;
+    }
+    if (this.#autoTimer !== null) clearTimeout(this.#autoTimer);
+    this.pending.set(true);
+    this.#autoTimer = setTimeout(() => {
+      this.#autoTimer = null;
+      this.pending.set(false);
+      void this.#start();
+    }, AUTO_RUN_DELAY_MS);
+  }
+
+  #cancelAuto(): void {
+    if (this.#autoTimer !== null) clearTimeout(this.#autoTimer);
+    this.#autoTimer = null;
+    this.pending.set(false);
+  }
+
+  /** 「モデルを非表示」を層へ当てる(モードにいて ON のとき、選んでいる行を 3D 表示の上だけ隠す)。 */
+  #applyHide(): void {
+    const row = this.#deps.selected();
+    this.#deps.layer()?.setCheckHidden(this.hideModel() && this.active && row !== null ? row.id : null);
+  }
+
+  /** マージンプレビューを層へ当てる(モードにいて ON で、判定中でないとき)。 */
+  #applyPreview(): void {
+    const layer = this.#deps.layer();
+    if (layer === null) return;
+    const row = this.#deps.selected();
+    if (!this.active || !this.conditions().previewEnabled || this.state() === 'running' || row === null) {
+      layer.setCollisionPreview(null);
+      return;
+    }
+    const local = layer.localBox(row.id);
+    layer.setCollisionPreview(previewBoxes(local === null ? null : toBox(local), poseOf(row), this.conditions()));
+  }
+
   /** 結果を層へ写す。 */
   #paint(): void {
     const layer = this.#deps.layer();
     const result = this.result();
     if (layer === null || result === null) return;
+    layer.setCollisionPointRadius(this.conditions().sphereRadius);
     layer.setCollisionPoints(result.origin, result.shown);
-    layer.setCollisionPointsVisible(this.showPoints());
-    layer.setCheckHidden(this.hideModel() ? this.targetId() : null);
+    layer.setCollisionFlashing(this.conditions().flashing);
     this.drawn.set(layer.collisionPointsShown() ? layer.collisionPointCount() : 0);
   }
 }

@@ -1,14 +1,17 @@
 // 操作パネル(機能設計 §13.10.2・§13.27、詳細設計 §14.14.7。移植元 MM `floating-panel/cad-model-float-menu.ts` と `cad/cad-model-panel-base.ts`)。モデルを選んでいるあいだ一覧の下に出す。
-// 見出し(題・ロック・表示・閉じる)、操作モードのショートカット、座標系、モードごとの op-block、下の段(基準・エッジ・枠・透過)、基準の知らせ、基準変位、保存の行を MM と同じ class と CSS で並べる。
+// 見出し(題・ロック・表示・フローティング・閉じる。MM の埋め込みの見出し `panel-embed-split.ts` の `.embed-header`)、操作モードのショートカット(1 行に収め、右の ▲▼ と「すべて表示」で行を送る。MM §4.47)、
+// 座標系、モードごとの op-block(「干渉チェック」は model-collision-panel.ts の中身)、下の段(基準・自動実行・エッジ・枠・透過)、基準の知らせ、基準変位、保存の行を MM と同じ class と CSS で並べる。
+// ショートカット・座標系・op-block は変形できる(または同時変形で動かせる)ときだけ描く(MM `@if (canEdit() || canMoveRotate())`)。浮いた窓の中では見出しを窓の移動ハンドルが持つ。
 // 数値の入力は確定ごとに Model3dSceneService.commit へ写し(未保存の印)、3D 表示の外側の行列は Model3dController が場面から当て直す。
 // 再配置の設定とスケールの比の固定は Model3dUiState に置き、3D 表示の Model3dController が読む。無効のボタンは aria-disabled で表し、押下はハンドラの先頭で捨てる。
 // 変形(可動モデルの関節と寸法。詳細設計 §14.8.6)は MM `cad/cad-model-panel-base.ts` の関節の行と `floating-panel/cad-model-float-menu.ts` の変形の区画を写す。
 // 関節の定義は 3D 表示の層のロボットから Model3dUiState.joints で読み、値は記録の属性(JN_・rszeScale*_)へ確定で写す。
-import { ChangeDetectionStrategy, Component, DestroyRef, Injectable, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { Quaternion, Vector3 } from 'three';
 import { I18nService } from '../../services/i18n.service.ts';
+import { ModelCollisionService } from '../../services/model-collision.service.ts';
 import { Model3dBusyService } from '../../services/model3d-busy.service.ts';
-import { type SceneCommit, type SceneRow, Model3dSceneService, attributeOf, transformBlocked, transformOf } from '../../services/model3d-scene.service.ts';
+import { type OperationMode, type SceneCommit, type SceneRow, Model3dSceneService, attributeOf, transformBlocked, transformOf } from '../../services/model3d-scene.service.ts';
 import { Model3dStorageService } from '../../services/model3d-storage.service.ts';
 import { PlacementCatalogService } from '../../services/placement-catalog.service.ts';
 import { SettingsService } from '../../services/settings.service.ts';
@@ -17,6 +20,10 @@ import type { RelocationAxisLimit, RelocationSettings } from '../../view/model3d
 import { isUrdfMovableModel, isUrdfPrismaticInMeters, urdfResizableRows } from '../../view/model3d/urdf-attributes.ts';
 import { type UrdfJointInfo, type UrdfJointNotice, type UrdfJointRow, parseFiniteInput, urdfJointFromInput, urdfJointFromPercent, urdfJointPercent, urdfJointRow, urdfResizePatch } from '../../view/model3d/urdf-joints.ts';
 import { ConfirmRequests } from '../confirm-dialog.ts';
+import { FitTextDirective } from './fit-text.ts';
+import { MODE_SHORTCUT_ROW_STEP, modeShortcutRowFor, modeShortcutVisible, modeShortcutWheel, modeShortcutsPerRow } from './mode-shortcut-layout.ts';
+import { ModelCollisionPanel } from './model-collision-panel.ts';
+import { Model3dHeadActions } from './model3d-head-actions.ts';
 import { Model3dIcon } from './model3d-icon.ts';
 import {
   BASE_NOTICE_MS,
@@ -76,42 +83,61 @@ const LIMITS: readonly RelocationAxisLimit[] = ['vertical', 'horizontal'];
 
 const attrMap = (row: SceneRow): Record<string, string> => Object.fromEntries(row.working.attributes.map((a) => [a.name, a.value]));
 
+/** ショートカットの 1 つ(選べないときは aria-disabled)。 */
+interface ModeShortcut {
+  readonly id: OperationMode;
+  readonly disabled: boolean;
+}
+
 @Component({
   selector: 'sv-model3d-ops-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Model3dIcon],
+  imports: [Model3dIcon, Model3dHeadActions, ModelCollisionPanel, FitTextDirective],
   template: `
     @let r = row();
     @let mode = scene.mode();
     <div class="menu-root">
-      <!-- 見出し(MM の埋め込みの見出し: 題 + ロック(表示中で書けるときだけ)・表示のゴーストのボタン + 閉じる) -->
-      <div class="head-row">
-        <span class="title" data-testid="model3d-ops-title" [title]="r.working.title" (dblclick)="ui.focus(r.id)">{{ r.working.title }}</span>
-        @if (r.visible && writable()) {
-          <button type="button" class="icon-btn ghost" [class.on]="!r.locked" data-testid="model3d-ops-lock" [title]="i18n.t(r.locked ? 'model3d.ops.unlock' : 'model3d.ops.lock')" [attr.aria-label]="i18n.t(r.locked ? 'model3d.ops.unlock' : 'model3d.ops.lock')" (click)="scene.setLocked(r.id, !r.locked)">
-            <sv-m3d-icon [name]="r.locked ? 'lock' : 'unlock'" />
-          </button>
-        }
-        <button type="button" class="icon-btn ghost" [class.on]="r.visible" data-testid="model3d-ops-visible" [title]="i18n.t(r.visible ? 'model3d.ops.hide' : 'model3d.ops.show')" [attr.aria-label]="i18n.t(r.visible ? 'model3d.ops.hide' : 'model3d.ops.show')" (click)="catalog.setVisible(r.id, !r.visible)">
-          <sv-m3d-icon [name]="r.visible ? 'show' : 'hide'" />
-        </button>
-        <!-- 切り離す(機能設計 §64.4)。浮いた窓の中では窓の見出しの「戻す」が代わる -->
-        @if (!floating()) {
-          <button type="button" class="icon-btn ghost" data-testid="model3d-panel-float" [title]="i18n.t('model3d.dock.undock')" [attr.aria-label]="i18n.t('model3d.dock.undock')" (click)="undock()"><sv-m3d-icon name="undock" /></button>
-        }
-        <button type="button" class="icon-btn ghost" data-testid="model3d-ops-close" [title]="i18n.t('model3d.ops.close')" [attr.aria-label]="i18n.t('model3d.ops.close')" (click)="scene.select(null)"><sv-m3d-icon name="close" /></button>
-      </div>
+      <!-- 見出し(MM の埋め込みの見出し .embed-header: 題 + ロック(表示中で書けるときだけ)・表示のゴーストのボタン + フローティング + 閉じる)。
+           浮いた窓の中では窓の移動ハンドルが題・ロック・表示・「埋め込む」・閉じるを持つので描かない(機能設計 §64.4) -->
+      @if (!floating()) {
+        <div class="head-row">
+          <span class="title" data-testid="model3d-ops-title" [title]="r.working.title" (dblclick)="ui.focus(r.id)">{{ r.working.title }}</span>
+          <sv-model3d-head-actions [row]="r" />
+          <button type="button" class="icon-btn ghost pop-btn" data-testid="model3d-panel-float" [title]="i18n.t('model3d.dock.undock')" [attr.aria-label]="i18n.t('model3d.dock.undock')" (click)="undock()"><sv-m3d-icon name="undock" /></button>
+          <button type="button" class="icon-btn ghost close-btn" data-testid="model3d-ops-close" [title]="i18n.t('model3d.ops.close')" [attr.aria-label]="i18n.t('model3d.ops.close')" (click)="scene.select(null)"><sv-m3d-icon class="close-icon" name="closeBar" /></button>
+        </div>
+      }
 
-      <!-- 操作モードのショートカット(MM .mode-shortcuts。4 列の格子、アイコンの下に文字) -->
-      <div class="mode-shortcut-grid">
-        @for (m of shortcuts(); track m) {
-          <button type="button" class="reloc-btn mode-shortcut" [class.active]="mode === m" [attr.aria-pressed]="mode === m" [attr.data-testid]="'model3d-mode-' + m" (click)="scene.setMode(m)">
-            <sv-m3d-icon class="reloc-icon" [name]="modeIcons[m]" />
-            <span class="mode-shortcut-label">{{ i18n.t('model3d.ops.mode.' + m) }}</span>
-          </button>
+      <!-- 操作モードのショートカット・座標系・モードごとの入力(変形できる、または同時変形で動かせるときだけ描く。MM と同じ条件) -->
+      @if (showOps()) {
+      <!-- 操作モードのショートカット(MM .mode-shortcuts)。既定は 1 行(4 つ)だけを見せ、右の ▲▼ で 1 行ずつ送る。下端の切替で全部の行を見せる高さにできる -->
+      <div class="mode-shortcuts" [class.expanded]="shortcutsExpanded()">
+        <!-- 「選べない理由」(干渉チェックの判定中など)はショートカットを包む要素のツールチップに出す -->
+        <div #shortcutViewport class="mode-shortcut-viewport" [title]="opModeTooltip() ?? ''" (wheel)="onShortcutWheel($event)">
+          <div class="mode-shortcut-grid" [style.grid-template-columns]="'repeat(' + shortcutColumns() + ', minmax(0, 1fr))'" [style.transform]="shortcutsExpanded() ? null : 'translateY(' + -shortcutRow() * SHORTCUT_ROW_STEP + 'px)'">
+            @for (m of shortcuts(); track m.id) {
+              <button type="button" class="reloc-btn mode-shortcut" [class.active]="mode === m.id" [attr.aria-pressed]="mode === m.id" [attr.aria-disabled]="m.disabled || null" [attr.tabindex]="shortcutVisible($index) ? null : -1" [attr.data-testid]="'model3d-mode-' + m.id" (click)="pickModeShortcut(m)">
+                <sv-m3d-icon class="reloc-icon" [name]="modeIcons[m.id]" />
+                <span class="mode-shortcut-label" svFitText>{{ i18n.t('model3d.ops.mode.' + m.id) }}</span>
+              </button>
+            }
+          </div>
+        </div>
+        @if (!shortcutsExpanded() && shortcutRowCount() > 1) {
+          <div class="mode-shortcut-nav">
+            <button type="button" class="icon-btn" data-testid="model3d-mode-prev" [attr.aria-label]="i18n.t('model3d.ops.shortcutPrev')" [attr.aria-disabled]="shortcutRow() === 0 || null" (click)="moveShortcutRow(-1)"><sv-m3d-icon name="shortcutPrev" /></button>
+            <button type="button" class="icon-btn" data-testid="model3d-mode-next" [attr.aria-label]="i18n.t('model3d.ops.shortcutNext')" [attr.aria-disabled]="shortcutRow() >= shortcutRowCount() - 1 || null" (click)="moveShortcutRow(1)"><sv-m3d-icon name="shortcutNext" /></button>
+          </div>
         }
       </div>
+      @if (shortcutRowCount() > 1) {
+        <button type="button" class="mode-shortcut-expand" data-testid="model3d-mode-expand" [attr.aria-expanded]="shortcutsExpanded()" (click)="shortcutsExpanded.set(!shortcutsExpanded())">{{ i18n.t(shortcutsExpanded() ? 'model3d.ops.shortcutCollapse' : 'model3d.ops.shortcutExpand') }}</button>
+      }
       <hr class="mode-shortcut-divider" />
+      @if (movedNotice()) {
+        <!-- 操作モードが自動で変わったことの通知(同時変形を ON にして「干渉チェック」から「移動」へ)。閉じるボタンを持たず、状況の通知として読ませる -->
+        <div class="row mode-moved-row" role="status" data-testid="model3d-mode-moved">{{ i18n.t('model3d.collision.opModeMoved') }}</div>
+      }
       @if (multiCount(); as n) {
         <div class="row multi-count-row" data-testid="model3d-multi-count">{{ i18n.t('model3d.ops.multiCount', { count: n }) }}</div>
       }
@@ -281,15 +307,23 @@ const attrMap = (row: SceneRow): Record<string, string> => Object.fromEntries(ro
             }
           </div>
         }
+        @case ('collision') {
+          <!-- 「干渉チェック」の中身(機能設計 §61.4)。状態はサービスが持ち、枝は描くだけ -->
+          <sv-model-collision-panel />
+        }
+      }
       }
 
-      <!-- 下の段(MM .action-row): 基準に戻す・基準設定、右寄せにエッジ・バウンディングボックス・透過 -->
+      <!-- 下の段(MM .action-row): 基準に戻す・基準設定、右寄せに干渉チェックの自動実行・エッジ・バウンディングボックス・透過 -->
       <div class="row action-row">
         @if (writable()) {
           <button type="button" class="icon-btn" data-testid="model3d-baseline-reset" [title]="restoreReason() ?? i18n.t('model3d.ops.baselineReset')" [attr.aria-label]="i18n.t('model3d.ops.baselineReset')" [attr.aria-disabled]="restoreReason() !== null || null" (click)="resetBaseline()"><sv-m3d-icon name="baseRestore" /></button>
           <button type="button" class="icon-btn" data-testid="model3d-baseline-set" [title]="editReason() ?? i18n.t('model3d.ops.baselineSet')" [attr.aria-label]="i18n.t('model3d.ops.baselineSet')" [attr.aria-disabled]="!canEdit() || null" (click)="setBaseline()"><sv-m3d-icon name="baseSet" /></button>
         }
         <span class="spacer"></span>
+        <!-- 干渉チェックの自動実行(MM の口 cadOpMode の下の段のボタン)。表示切替の群の先頭(エッジ表示)の左に間を空けて、同じ寸法・同じ「ON」の見た目で並べる。
+             押せるかは常に真(ロック・編集可否・表示中かで塞がない。モデルを変形しない操作であるため) -->
+        <button type="button" class="icon-btn port-btn" data-testid="model3d-collision-auto" [class.on]="collision.autoRun()" [attr.aria-pressed]="collision.autoRun()" [title]="i18n.t('model3d.collision.tooltipAutoRun')" [attr.aria-label]="i18n.t('model3d.collision.autoRun')" (click)="collision.setAutoRun(!collision.autoRun())"><sv-m3d-icon name="collisionAuto" /></button>
         <button type="button" class="icon-btn" data-testid="model3d-look-edges" [class.on]="r.edges" [title]="hiddenReason() ?? i18n.t('model3d.ops.edges')" [attr.aria-label]="i18n.t('model3d.ops.edges')" [attr.aria-pressed]="r.edges" [attr.aria-disabled]="!r.visible || null" (click)="look({ edges: !r.edges })"><sv-m3d-icon name="edges" /></button>
         <button type="button" class="icon-btn" data-testid="model3d-look-bbox" [class.on]="r.boundingBox" [title]="hiddenReason() ?? i18n.t('model3d.ops.boundingBox')" [attr.aria-label]="i18n.t('model3d.ops.boundingBox')" [attr.aria-pressed]="r.boundingBox" [attr.aria-disabled]="!r.visible || null" (click)="look({ boundingBox: !r.boundingBox })"><sv-m3d-icon name="bbox" /></button>
         <button type="button" class="icon-btn" data-testid="model3d-look-transparent" [class.on]="r.transparent" [title]="hiddenReason() ?? i18n.t('model3d.ops.transparent')" [attr.aria-label]="i18n.t('model3d.ops.transparent')" [attr.aria-pressed]="r.transparent" [attr.aria-disabled]="!r.visible || null" (click)="look({ transparent: !r.transparent })"><sv-m3d-icon name="transparent" /></button>
@@ -325,12 +359,14 @@ const attrMap = (row: SceneRow): Record<string, string> => Object.fromEntries(ro
   `,
   styles: `
     :host { display: flex; flex-direction: column; min-height: 0; background: var(--panel-bg); }
-    .menu-root { display: flex; flex-direction: column; gap: 5px; padding: 0 6px 6px; font-size: 13px; color: var(--app-fg); }
+    .menu-root { display: flex; flex-direction: column; gap: 5px; padding: 0 6px 6px; font-size: 13px; color: var(--app-fg); flex: 1 1 auto; min-height: 0; }
     .menu-root > * { flex: none; }
     .row { display: flex; align-items: center; gap: 4px; }
-    /* 見出し(MM の埋め込みの見出しの行。ボタンはゴースト、ON は塗り) */
-    .head-row { display: flex; align-items: center; gap: 2px; min-height: 28px; margin: 0 -6px; padding: 2px 4px 2px 8px; border-bottom: 1px solid var(--border); background: var(--hover-bg); }
-    .head-row .title { flex: 1; min-width: 0; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+    /* 見出し(MM panel-embed-split.ts の .embed-header: 26 px、地は --surface、題は本文と同じ 13 px で太字にしない。ボタンはゴースト、ON は塗り) */
+    .head-row { display: flex; align-items: center; gap: 2px; height: 26px; box-sizing: border-box; margin: 0 -6px; padding: 0 4px 0 6px; border-bottom: 1px solid var(--border); background: var(--surface); }
+    .head-row .title { flex: 1; min-width: 0; font-size: 13px; font-weight: normal; color: var(--app-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+    .head-row .close-btn { width: 22px; }
+    .head-row .close-icon { width: 13px; height: 13px; }
     .icon-btn { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--muted); cursor: pointer; transition: transform 0.05s ease, background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease; }
     .icon-btn:hover:not([aria-disabled='true']):not(.on) { border-color: var(--accent); color: var(--accent); }
     .icon-btn:active:not([aria-disabled='true']) { transform: scale(0.9); }
@@ -340,10 +376,21 @@ const attrMap = (row: SceneRow): Record<string, string> => Object.fromEntries(ro
     .icon-btn sv-m3d-icon { width: 14px; height: 14px; }
     .icon-btn.ghost { border-color: transparent; background: transparent; }
     .icon-btn.ghost.on { background: var(--accent-emphasis); border-color: var(--accent-emphasis); }
-    /* 操作モードのショートカット(MM .mode-shortcut-grid) */
-    .mode-shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; margin-top: 5px; }
+    /* 操作モードのショートカット(MM .mode-shortcuts)。既定は 1 行ぶんの高さで切り、格子を送って見せる行を替える */
+    .mode-shortcuts { display: flex; gap: 4px; }
+    .mode-shortcut-viewport { flex: 1; min-width: 0; height: 44px; overflow: hidden; }
+    .mode-shortcuts.expanded .mode-shortcut-viewport { height: auto; }
+    .mode-shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; transition: transform 0.15s ease; }
+    .mode-shortcut-nav { flex: none; display: flex; flex-direction: column; justify-content: space-between; height: 44px; }
+    .mode-shortcut-nav .icon-btn { width: 20px; height: 20px; }
+    .mode-shortcut-expand { align-self: stretch; padding: 0; font-size: 12px; color: var(--muted); background: transparent; border: none; cursor: pointer; }
+    .mode-shortcut-expand:hover { color: var(--accent); }
+    /* ショートカットの文字は 1 行に収める(収まらなければ svFitText が小さくする) */
     .reloc-btn .mode-shortcut-label { width: 100%; white-space: nowrap; overflow: hidden; }
     .mode-shortcut-divider { width: 100%; margin: 0; border: none; border-top: 1px solid var(--border); }
+    .mode-shortcut[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+    /* 操作モードが自動で変わったことの通知。色は MM の .list-warn-bar と同じ固定値(ライト・ダークで同じ見え方) */
+    .mode-moved-row { align-items: flex-start; padding: 4px 6px; color: #2b1a00; background: #f0b429; border-radius: 4px; line-height: 1.35; }
     .multi-count-row { justify-content: center; padding: 3px 6px; font-size: 12px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 4px; }
     /* 座標系(MM .coord-row) */
     .coord-row { gap: 8px; }
@@ -417,9 +464,12 @@ const attrMap = (row: SceneRow): Record<string, string> => Object.fromEntries(ro
     .reloc-btn span { max-width: 100%; white-space: pre-line; overflow-wrap: anywhere; text-align: center; line-height: 1.15; font-size: 10px; color: var(--muted); }
     .reloc-btn.active span { color: var(--app-fg); }
     .reloc-hint { font-size: 12px; color: var(--muted); text-align: left; }
-    /* 下の段(MM .action-row) */
+    /* 下の段(MM .action-row)。上に中身が無い(見出しのすぐ後ろ・浮いた窓で最初の行)ときは区切り線を引かない */
     .action-row { gap: 4px; padding-top: 6px; border-top: 1px solid var(--border); margin-top: -3px; }
+    .head-row + .action-row, .action-row:first-child { padding-top: 0; border-top: none; margin-top: 0; }
     .spacer { flex: 1; }
+    /* 干渉チェックの自動実行は、表示切替の群(エッジ表示)とのあいだに間を空ける */
+    .port-btn { margin-right: 8px; }
     .base-notices { display: flex; flex-direction: column; gap: 2px; }
     .base-notice { overflow-wrap: anywhere; font-size: 12px; }
     .base-notice-set { color: #d1242f; }
@@ -436,7 +486,7 @@ const attrMap = (row: SceneRow): Record<string, string> => Object.fromEntries(ro
     .save-btn:hover:not([aria-disabled='true']) { background-image: linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%)); }
     .save-btn:active:not([aria-disabled='true']) { transform: scale(0.98); filter: brightness(0.95); }
     .save-btn[aria-disabled='true'] { opacity: 0.6; cursor: default; }
-    .icon-btn:focus-visible, .axis-btn:focus-visible, .reloc-btn:focus-visible, .amount-presets button:focus-visible, .unit-toggle button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
+    .icon-btn:focus-visible, .axis-btn:focus-visible, .reloc-btn:focus-visible, .amount-presets button:focus-visible, .unit-toggle button:focus-visible, .mode-shortcut-expand:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
     .icon-btn.on:focus-visible, .amount-presets button.active:focus-visible, .unit-toggle button.active:focus-visible, .save-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--surface); outline: none; }
     .save-btn.cancel-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
   `,
@@ -447,7 +497,9 @@ export class Model3dOpsPanel {
   protected readonly catalog = inject(PlacementCatalogService);
   protected readonly busy = inject(Model3dBusyService);
   protected readonly ui = inject(Model3dUiState);
+  protected readonly collision = inject(ModelCollisionService);
   readonly #storage = inject(Model3dStorageService);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #settings = inject(SettingsService);
   readonly #confirm = inject(ConfirmRequests);
   readonly row = input.required<SceneRow>();
@@ -470,7 +522,54 @@ export class Model3dOpsPanel {
 
   protected readonly writable = computed(() => (this.#storage.status()?.placementsWritable ?? false) && this.row().writable);
   protected readonly movable = computed(() => isUrdfMovableModel(attrMap(this.row())));
-  protected readonly shortcuts = computed(() => modeShortcuts(this.movable()));
+  protected readonly simultaneous = computed(() => this.#settings.settings().model3d.simultaneous);
+  /** ショートカット・座標系・モードごとの入力を描くか(MM `canEdit() || canMoveRotate()`: 変形できる、または同時変形で動かせる行がある)。 */
+  protected readonly showOps = computed(() => this.canEdit() || (this.simultaneous() && this.multiCount() > 0));
+  /** 「干渉チェック」を選べるか(MM `ModelCollisionModeOps.canToggle`: 判定の実行中でない ∧ 同時変形が OFF ∧ 選んでいるモデルを変形できる)。 */
+  protected readonly collisionSelectable = computed(() => !this.collision.running() && !this.simultaneous() && this.canEdit());
+  /**
+   * ショートカットの並び(固定の 4 つ → 変形 → 干渉チェック)。選べない「干渉チェック」は今のモードでなければ並べない。
+   * 判定の実行中は顔ぶれを保ったまま全部を押せなくする(MM `blocksAll`)。
+   */
+  protected readonly shortcuts = linkedSignal<{ ids: readonly OperationMode[]; blocked: boolean; selectable: boolean; mode: OperationMode }, readonly ModeShortcut[]>({
+    source: () => ({ ids: modeShortcuts(this.movable()), blocked: this.collision.running(), selectable: this.collisionSelectable(), mode: this.scene.mode() }),
+    computation: ({ ids, blocked, selectable, mode }, previous) => {
+      const kept = blocked && previous ? new Set(previous.value.map((s) => s.id)) : null;
+      return ids
+        .filter((id) => id !== 'collision' || selectable || mode === id || (kept?.has(id) ?? false))
+        .map((id) => ({ id, disabled: blocked || (id === 'collision' && !selectable) }));
+    },
+  });
+  /** 選べない理由(MM `ModelCollisionModeOps.disabledReason` の優先順: 判定中 → 同時変形 → 変形できない)。 */
+  protected readonly opModeTooltip = computed(() => {
+    if (this.collision.running()) return this.i18n.t('model3d.collision.modeLockedWhileChecking');
+    if (this.simultaneous()) return this.i18n.t('model3d.collision.modeMultiTransformOn');
+    if (!this.canEdit()) return this.i18n.t('model3d.collision.modeDisabled');
+    return null;
+  });
+  protected readonly SHORTCUT_ROW_STEP = MODE_SHORTCUT_ROW_STEP;
+  /** 1 行に並ぶ数(並べる箱の幅から求める。測れないあいだは 4)。 */
+  protected readonly shortcutsPerRow = signal(4);
+  private readonly shortcutViewport = viewChild<ElementRef<HTMLElement>>('shortcutViewport');
+  protected readonly shortcutRowCount = computed(() => Math.ceil(this.shortcuts().length / this.shortcutsPerRow()));
+  /** 格子の列の数: 1 行の数とショートカットの数の小さいほう(1 行に全部が入る幅でも空の列を作らない)。 */
+  protected readonly shortcutColumns = computed(() => Math.min(this.shortcutsPerRow(), Math.max(1, this.shortcuts().length)));
+  /** 全部の行を見せるか(既定は 1 行)。 */
+  protected readonly shortcutsExpanded = signal(false);
+  /** 1 行のときに見せている行。選んでいるモードが変わったら、その行が見えるように送る。 */
+  protected readonly shortcutRow = linkedSignal<{ mode: OperationMode; count: number; perRow: number }, number>({
+    source: () => ({ mode: this.scene.mode(), count: this.shortcuts().length, perRow: this.shortcutsPerRow() }),
+    computation: ({ mode, perRow }, previous) =>
+      modeShortcutRowFor(
+        untracked(() => this.shortcuts()).findIndex((s) => s.id === mode),
+        perRow,
+        previous?.value ?? null,
+        untracked(() => this.shortcutRowCount()),
+      ),
+  });
+  #wheelAt = 0;
+  /** 操作モードが自動で変わったことの通知(同時変形を ON にして「干渉チェック」から「移動」へ)。モードが変わる・同時変形が OFF・行が替わると下ろす。 */
+  protected readonly movedNotice = signal(false);
   protected readonly pivots = computed(() => visiblePivots(this.ui.relocation().limit));
   /** 範囲外の知らせ(キー → 上限 / 下限)と消す時計。 */
   readonly #jointNotices = signal<ReadonlyMap<string, UrdfJointNotice>>(new Map());
@@ -495,11 +594,74 @@ export class Model3dOpsPanel {
     effect(() => {
       if (this.scene.mode() === 'deform' && !this.movable()) untracked(() => this.scene.setMode('move'));
     });
+    // 同時変形を ON にしたら「干渉チェック」を「移動」へ移し、通知を出す(MM `opModeAutoMoved`)。判定の実行中は移さない(モードは塞がれている)。
+    effect(() => {
+      const mode = this.scene.mode();
+      const simultaneous = this.simultaneous();
+      this.row().id;
+      untracked(() => {
+        if (mode === 'collision' && simultaneous && !this.collision.running()) {
+          this.scene.setMode('move');
+          this.movedNotice.set(true);
+        } else if (this.movedNotice() && (mode !== 'move' || !simultaneous)) this.movedNotice.set(false);
+      });
+    });
+    effect(() => {
+      this.row().id;
+      untracked(() => this.movedNotice.set(false));
+    });
+    // 並べる箱の幅から 1 行の数を求める(窓の伸縮に追随)。
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.#measureShortcuts());
+    effect(() => {
+      const el = this.shortcutViewport()?.nativeElement ?? null;
+      untracked(() => {
+        observer?.disconnect();
+        if (el !== null) {
+          observer?.observe(el);
+          this.#measureShortcuts();
+        }
+      });
+    });
     inject(DestroyRef).onDestroy(() => {
+      observer?.disconnect();
       for (const t of this.#jointNoticeTimers.values()) clearTimeout(t);
       this.#jointNoticeTimers.clear();
       if (this.#baseNoticeTimer !== null) clearTimeout(this.#baseNoticeTimer);
     });
+  }
+
+  #measureShortcuts(): void {
+    const el = this.shortcutViewport()?.nativeElement;
+    if (el === undefined) return;
+    const navShown = !this.shortcutsExpanded() && this.shortcutRowCount() > 1;
+    const panel = this.#host.nativeElement.getBoundingClientRect().width;
+    const next = modeShortcutsPerRow(el.clientWidth, navShown, panel > 0 ? panel : null);
+    if (next !== this.shortcutsPerRow()) this.shortcutsPerRow.set(next);
+  }
+
+  /** 1 行表示のときのマウスホイール: 送れる向きのときだけ既定のスクロールを止めて 1 行送る。 */
+  protected onShortcutWheel(event: WheelEvent): void {
+    const decision = modeShortcutWheel({ expanded: this.shortcutsExpanded(), deltaY: event.deltaY, row: this.shortcutRow(), rowCount: this.shortcutRowCount(), timeStamp: event.timeStamp, lastAt: this.#wheelAt });
+    if (decision.kind === 'ignore') return;
+    event.preventDefault();
+    if (decision.kind === 'move') {
+      this.#wheelAt = decision.at;
+      this.shortcutRow.set(decision.row);
+    }
+  }
+
+  protected moveShortcutRow(delta: number): void {
+    const next = this.shortcutRow() + delta;
+    if (next >= 0 && next < this.shortcutRowCount()) this.shortcutRow.set(next);
+  }
+
+  protected shortcutVisible(index: number): boolean {
+    return modeShortcutVisible(index, this.shortcutsPerRow(), this.shortcutRow(), this.shortcutsExpanded());
+  }
+
+  protected pickModeShortcut(shortcut: ModeShortcut): void {
+    if (shortcut.disabled) return;
+    this.scene.setMode(shortcut.id);
   }
   /** 変形が効かない(表示中でロックを外したモデルだけ効く。REQ-107)。 */
   protected readonly blocked = computed(() => transformBlocked(this.row(), this.busy.targets()));

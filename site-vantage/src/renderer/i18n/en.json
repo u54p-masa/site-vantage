@@ -792,7 +792,11 @@
       "dispSite": "Displacement from base (site coords)",
       "dispObject": "Displacement from base (object coords)",
       "multiCount": "Transform together: {count} models",
-      "baseNotSet": "Available once a base is set"
+      "baseNotSet": "Available once a base is set",
+      "shortcutPrev": "Previous row",
+      "shortcutNext": "Next row",
+      "shortcutExpand": "Show all",
+      "shortcutCollapse": "Show one row"
     },
     "settings": {
       "autoPreview": "Preview 3D models automatically",
@@ -941,40 +945,54 @@
       "currentFile": "Current: {name}"
     },
     "collision": {
-      "title": "Collision check",
+      "mode": "Collision check",
       "run": "Run",
-      "cancel": "Cancel",
-      "clear": "Clear result",
+      "clear": "Clear results",
+      "tooltipRun": "Runs model collision detection",
+      "tooltipClear": "Clears the current collision visualization",
       "groundMargin": "Ground margin (m)",
-      "boxMargin": "Box margin (m)",
-      "excludeBottom": "Exclude bottom from margin",
-      "showPoints": "Show colliding points",
-      "hideModel": "Hide model",
-      "hit": "Collision ({count} points)",
-      "clearResult": "No collision found.",
-      "boxSize": "Box size {x} × {y} × {z} m",
-      "readStats": "Nodes read {nodes} · points checked {points}",
-      "elapsed": "Time {seconds} s",
-      "unreadable": "Checked without {count} unreadable nodes.",
-      "sampled": "Showing {shown} sampled points.",
-      "stageHierarchy": "Reading the point cloud hierarchy…",
-      "stagePoints": "Reading points: checked {points}",
+      "sphereRadius": "Sphere radius (m)",
+      "bboxMargin": "BBox margin (m)",
+      "tooltipGroundMargin": "How far up from the floor to include in the check",
+      "tooltipSphereRadius": "Radius of the spherical sampling. Controls how far around the model is checked",
+      "tooltipBboxMargin": "Distance by which the model's bounding box is expanded on all sides",
+      "excludeBottom": "Exclude the bottom face from the margin",
+      "marginPreview": "Margin preview",
+      "hideModel": "Hide the model",
+      "flashSpheres": "Flash collision spheres",
+      "tooltipExcludeBottom": "Excludes the bottom face from the margin expansion",
+      "tooltipMarginPreview": "Shows the bounding box before and after the margin change, and the ground margin guide",
+      "tooltipHideModel": "Hides the model during the check to improve visibility",
+      "tooltipFlashSpheres": "Flashes the collision spheres",
+      "hit": "Collision detected ({count} points)",
+      "clearResult": "No collisions were found.",
+      "failed": "The collision check failed: {error}",
+      "failedReason": {
+        "hierarchy": "could not read the point cloud hierarchy",
+        "invalid": "the point cloud data is broken"
+      },
+      "note": "Nodes read {nodes} · points checked {count}",
+      "noteUnreadable": "(excluding {count} unreadable nodes)",
+      "pending": "Checking",
+      "autoRun": "Auto-run collision check",
+      "tooltipAutoRun": "Auto-run collision check: while on, rechecks whenever the model or the settings change",
+      "modeLockedWhileChecking": "The operation mode cannot be changed while a collision check is running",
+      "modeMultiTransformOn": "Collision check cannot be selected while simultaneous transform is on",
+      "modeDisabled": "Select a model and unlock it to use this",
+      "opModeMoved": "The operation mode was switched to Move because simultaneous transform was turned on",
       "blocked": {
         "hidden": "Only a shown model can be checked.",
         "loading": "Load the model before running.",
         "noShape": "The model has no shape to check.",
         "preparing": "Available when the point cloud is ready."
-      },
-      "failed": {
-        "hierarchy": "Could not read the point cloud hierarchy.",
-        "invalid": "The point cloud data is broken."
       }
     },
     "dock": {
-      "undock": "Undock",
-      "dock": "Dock to panel",
+      "undock": "Pop out as floating panel",
+      "dock": "Dock into side panel",
+      "move": "Move panel",
       "title": "3D model operations",
-      "note": "The operation panel is undocked."
+      "note": "The operation panel is floating."
     }
   },
   "cadAdd": {

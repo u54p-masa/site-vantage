@@ -735,6 +735,7 @@ export const appConfig: ApplicationConfig = {
           });
         const service = new ModelCollisionService({
           selected: () => scene.selected(),
+          mode: () => scene.mode(),
           layer: () => adapter.layer,
           sources: () => site.volumeSources(),
           ready: () => site.volumeReady(),
@@ -753,10 +754,11 @@ export const appConfig: ApplicationConfig = {
               progress,
             ),
         });
-        // 行・選択の変化で結果を捨てるかを見て、層の箱を読み直す。サイトの開閉で捨てる(§61.6.3)。
+        // 行・選択・操作モードの変化で結果を捨てるかを見て、層の箱を読み直し、隠しとプレビューを当て直す。サイトの開閉で捨てる(§61.6.3)。
         effect(() => {
           scene.rows();
           scene.selectedId();
+          scene.mode();
           untracked(() => {
             service.layerChanged();
             service.sceneChanged();

@@ -13,6 +13,9 @@
 | `src/renderer/app/model3d/model3d-panel.ts` | 見出し・保存バー・コマンドバー・帯・一覧を MM `right-panel/model3d-view.ts` の構成と CSS に改める(#1〜#5) |
 | `src/renderer/app/model3d/model3d-row.ts` | 行を MM の `.model-row` の構成と CSS に改める(#6〜#12) |
 | `src/renderer/app/model3d/model3d-ops-panel.ts` | 操作パネルを MM `floating-panel/cad-model-float-menu.ts` の構成と CSS に改める(#13〜#24) |
+| `src/renderer/app/model3d/mode-shortcut-layout.ts` | 新規。ショートカットの並べ方の定数と純関数(MM `floating-panel/mode-shortcut-layout.ts` の写し) |
+| `src/renderer/app/model3d/fit-text.ts` | 新規。`svFitText`(文字が 1 行に収まるまで 10 → 7 px へ下げる。MM `floating-panel/fit-text.ts` の写し) |
+| `src/renderer/app/model3d/model3d-head-actions.ts` | 新規。見出しのロック・表示(§64.4) |
 | `src/renderer/app/model3d/library-panel.ts` | ライブラリの区画を MM `right-panel/model3d-library-view.ts` の構成と CSS に改める(#28〜#32) |
 | `src/renderer/i18n/{ja,en}.json` | `model3d.panel`・`model3d.row`・`model3d.ops`・`model3d.library` の値を MM の辞書の値へ改め、足りないキーを足す(§14.14.4) |
 
@@ -49,7 +52,12 @@
 | `move`・`rotate`・`scale`・`relocate`・`coordSite`・`coordObject` | `ribbon/ribbon-icon.ts` の `cadGizmoMove`・`cadGizmoRotate`・`cadGizmoScale`・`cadRelocOff`・`cadCoordSite`・`cadCoordObject` |
 | `deform`・`ratioLocked`・`ratioUnlocked`・`shrink`・`enlarge`・`limitVertical`・`limitHorizontal`・`pivotOrigin`・`pivotTop`・`pivotBottom`・`pivotPosX`・`pivotNegX`・`pivotPosY`・`pivotNegY`・`level`・`alignFace`・`baseRestore`・`baseSet`・`edges`・`bbox`・`transparent`・`disp` | `cad-model-float-menu.ts` |
 | `refresh`・`settings`・`pencil`・`trash` | 更新は MM `app.html` の右パネルの見出しの更新。設定は SiteVantage の歯車(MM はアプリメニューに置くので絵を持たない)。鉛筆とごみ箱は行の属性編集・コマンドバーの削除と同じ絵 |
-| `undock`・`dock` | 操作パネルの切り離しと戻し(§64.4。2026-11-06)。MM の切替ボタンの絵は写さず、枠から外へ出る矢印と右の帯へ入る矢印で描く |
+| `undock`・`dock` | 操作パネルの切り離しと戻し(§64.4)。MM `floating-panel/dock-icon.ts` の `popOut`・`dockIn`(2026-11-07 に MM の絵へ改めた) |
+| `dragMove`・`closeBar` | 浮いた窓の移動ハンドルの印と見出しの閉じる(MM `floating-panel.ts` の `drag-icon`・`close-icon`。閉じるは線幅 1.8 で、行の `close`(線幅 2)と分ける) |
+| `shortcutPrev`・`shortcutNext` | ショートカットの行送りの ▲▼(MM `cad-model-float-menu.ts` の `.mode-shortcut-nav`) |
+| `collision`・`collisionAuto`・`play` | 干渉チェックのモード(MM `cad-model-float-menu.ts` の `'port'` の絵。3 本目の線だけ線幅 2.4)、自動実行(MM `carryin-route-icon.ts` の `modelCollisionAuto`)、実行(`play`) |
+
+`IconShape.width` はその線だけの線幅。`M3D_ICON_ROUND`(`move`・`rotate`・`scale`・`relocate`・`coordSite`・`coordObject`・`play`・`collisionAuto`)は MM の `ribbon-icon.ts`・`carryin-route-icon.ts` と同じく `stroke-linecap`・`stroke-linejoin` を round にする。
 
 `sv-m3d-icon` は入力 `name` で `M3D_ICONS[name]` の形を描く。`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">`(線幅は `M3D_ICON_STROKE` に無ければ 1.8。MM で 1.6・2 の絵はその値)の中に形ごとの `path` を置き、`fill` なら `fill="currentColor" stroke="none"`、`cls` は class、`dash` は `stroke-dasharray` にする。ホストは `pointer-events: none`(MM の `.icon` の当たりを持たない決め。速い 2 回目の押下を落とさない)。
 
@@ -102,8 +110,12 @@ ja / en の値は MM の辞書の値を写す。`{{x}}` は SiteVantage の `{x}
 
 #### 14.14.7. 操作パネル(`model3d-ops-panel.ts`)
 
-- 見出し: 題(ダブルクリックで視点を移す)・ロック(表示中 ∧ 書ける)・表示・閉じる。`.icon-btn`(24 × 22 px)で ON は `--accent-emphasis` の塗り。
-- ショートカット: `modeShortcuts(movable)` を 4 列の格子(行の高さ 44 px)に並べ、`aria-pressed` で選択を示す。5 つ目(変形)は 2 行目に回る。下に区切り線。
+- 見出し(`floating` が偽のときだけ): 題(13 px・太字なし。ダブルクリックで視点を移す)・`<sv-model3d-head-actions>`(ロック(表示中 ∧ 書ける)・表示)・フローティング・閉じる。MM `panel-embed-split.ts` の `.embed-header`(26 px・地 `--surface`・`padding: 0 4px 0 6px`)の写し(§64.4)。
+- ショートカット(MM `.mode-shortcuts` の写し): `.mode-shortcut-viewport`(高さ 44 px で切る)の中の `.mode-shortcut-grid`(列は `shortcutColumns`、`translateY(−行 × 48 px)` で送る)に `shortcuts()` を並べ、`aria-pressed` で選択、`aria-disabled` で選べないことを示す。1 行の数 `shortcutsPerRow` は箱の幅から `modeShortcutsPerRow(箱の幅, ▲▼ を描いているか, ホストの幅)` で求める(`ResizeObserver`)。行が 2 つ以上なら右に `.mode-shortcut-nav`(▲ `model3d-mode-prev`・▼ `model3d-mode-next`、20 px)、下に `.mode-shortcut-expand`(`model3d-mode-expand`。「すべて表示」/「1行に戻す」)。見せる行 `shortcutRow` は選んだモードの行へ追随する(`modeShortcutRowFor`)。ホイールは `modeShortcutWheel` の答えで送る。見えない行のボタンは `tabindex=-1`。文字は `svFitText`。下に区切り線。
+- 並び `shortcuts()`(`linkedSignal`): `modeShortcuts(movable)` のうち「干渉チェック」は `collisionSelectable`(判定の実行中でない ∧ 同時変形 OFF ∧ 変形できる)か今のモードのときだけ並べ、判定の実行中は直前の顔ぶれを保って全部 `disabled`(MM `blocksAll`)。理由 `opModeTooltip` はビューポートの title(§61.8)。
+- 同時変形を ON にしたとき「干渉チェック」なら「移動」へ移して `movedNotice` を立て、`.row.mode-moved-row`(`model3d-mode-moved`。`#f0b429` の地に `#2b1a00`)を出す。モードが変わる・同時変形 OFF・行が替わると下ろす。
+- ショートカット・座標系・モードごとの入力は `showOps = canEdit ∨ (simultaneous ∧ multiCount > 0)` のときだけ描く(MM `canEdit() || canMoveRotate()`)。描かないときは `.head-row + .action-row`・`.action-row:first-child` で下の段の区切り線を引かない。
+- 下の段: 基準(書けるとき)→ 空き → 干渉チェックの自動実行 `model3d-collision-auto`(`.icon-btn.port-btn`、右に 8 px)→ エッジ・バウンディングボックス・透過。
 - 座標系の行・移動・回転・スケール・再配置・変形・下の段・知らせ・基準変位・保存の行は MM の同名の class と CSS を写す。
 - 再配置の既定を `{ limit: 'vertical', pivot: 'origin', levelHorizontal: false, alignToFace: false }` に改め、移動制限を替えたら基準点を `'origin'` へ戻す(MM `setRelocationAxisLimit`)。同じ制限を押したときは何もしない。水平にする・選択面に合わせるは押すたびに切り替える。
 - スケールの倍率は部品の signal(既定 `DEFAULT_SCALE_FACTOR`)。縮小は `1 / 倍率`、拡大は `倍率` を 3 軸に掛ける。倍率の欄の 0 以下・数でない値は直前の値へ戻す。
@@ -113,7 +125,7 @@ ja / en の値は MM の辞書の値を写す。`{{x}}` は SiteVantage の `{x}
 - エッジ・バウンディングボックス・透過は表示中だけ押せ、非表示のあいだは `aria-disabled` で理由(表示中だけ)を出す(MM `hiddenReason`)。
 - 変形が効かないあいだ(`transformBlocked`)は、変形の入力のボタンを `aria-disabled` にし、ツールチップに理由を出す(今の `fieldset` の `disabled` をやめる)。表示の切り替えと保存の行は止めない。
 - 同時変形が ON のとき、ショートカットの下に件数の行(アンロック中で変形を止めていない行の数)を出す。
-- テスト ID: 今の `model3d-ops-title`・`model3d-ops-lock`・`model3d-ops-visible`・`model3d-ops-close`・`model3d-mode-*`・`model3d-move-step`・`model3d-move-{x,y,z}-{plus,minus}`・`model3d-rotate-step`・`model3d-rotate-*`・`model3d-scale-{x,y,z}`・`model3d-joint*`・`model3d-resize*`・`model3d-baseline-set`・`model3d-baseline-reset`・`model3d-look-*`・`model3d-ops-cancel`・`model3d-ops-save` を残し、`model3d-move-preset`・`model3d-rotate-preset`・`model3d-scale-lock`・`model3d-scale-factor`・`model3d-scale-shrink`・`model3d-scale-enlarge`・`model3d-reloc-limit-{vertical,horizontal}`・`model3d-reloc-pivot`・`model3d-reloc-level`・`model3d-reloc-align`・`model3d-space-{site,object}`・`model3d-base-notice`・`model3d-disp`・`model3d-multi-count` を足す。
+- テスト ID: 今の `model3d-ops-title`・`model3d-ops-lock`・`model3d-ops-visible`・`model3d-ops-close`・`model3d-mode-*`(`model3d-mode-prev`・`model3d-mode-next`・`model3d-mode-expand`・`model3d-mode-moved`・`model3d-collision-auto` を含む)・`model3d-move-step`・`model3d-move-{x,y,z}-{plus,minus}`・`model3d-rotate-step`・`model3d-rotate-*`・`model3d-scale-{x,y,z}`・`model3d-joint*`・`model3d-resize*`・`model3d-baseline-set`・`model3d-baseline-reset`・`model3d-look-*`・`model3d-ops-cancel`・`model3d-ops-save` を残し、`model3d-move-preset`・`model3d-rotate-preset`・`model3d-scale-lock`・`model3d-scale-factor`・`model3d-scale-shrink`・`model3d-scale-enlarge`・`model3d-reloc-limit-{vertical,horizontal}`・`model3d-reloc-pivot`・`model3d-reloc-level`・`model3d-reloc-align`・`model3d-space-{site,object}`・`model3d-base-notice`・`model3d-disp`・`model3d-multi-count` を足す。
 
 #### 14.14.8. ライブラリ(`library-panel.ts`)
 
@@ -153,4 +165,4 @@ ja / en の値は MM の辞書の値を写す。`{{x}}` は SiteVantage の `{x}
 
 #### 14.14.9. 単体試験の対象
 
-`model3d-ui.ts` は分岐 100%。部品は TestBed を使わず、原文と辞書の照合(`test/renderer/app/model3d-clone-sources.test.ts`)で構成・テスト ID・辞書のキーと値を確かめる(test-unit の方針 6)。
+`model3d-ui.ts`・`mode-shortcut-layout.ts` は分岐 100%(`test/renderer/app/model3d/model3d-ui.test.ts`・`mode-shortcut-layout.test.ts`)。部品は TestBed を使わず、原文と辞書の照合(`test/renderer/app/model3d/model3d-clone-sources.test.ts`)で構成・テスト ID・辞書のキーと値を確かめる(test-unit の方針 6)。

@@ -13,8 +13,11 @@ import {
   nodeToJudge,
   parseBoxMargin,
   parseGroundMargin,
+  parseSphereRadius,
+  previewBoxes,
   quaternionMatrix,
   scaledBox,
+  SPHERE_RADIUS_RANGE,
 } from '../../../src/renderer/model-collision/collision-judge.ts';
 
 const Z90: [number, number, number, number] = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
@@ -27,7 +30,7 @@ const close = (a: readonly number[], b: readonly number[], eps = 1e-9): void => 
 
 describe('UT-6800 既定の条件と数値の受け方', () => {
   it('定数', () => {
-    expect(DEFAULT_COLLISION_CONDITIONS).toEqual({ groundMargin: 0.05, boxMargin: 0, excludeBottom: false });
+    expect(DEFAULT_COLLISION_CONDITIONS).toEqual({ groundMargin: 0.05, sphereRadius: 0.02, boxMargin: 0, excludeBottom: false, previewEnabled: false, flashing: true });
     expect(COLLISION_DRAW_MAX).toBe(200000);
   });
   it('地面の余裕', () => {
@@ -127,5 +130,30 @@ describe('UT-6805 HitSampler', () => {
     s.push(4, 5, 6);
     expect(s.sampled).toBe(false);
     expect([...s.positions()]).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+});
+
+describe('UT-6817 球半径の受け方とマージンプレビューの箱', () => {
+  it('a parseSphereRadius は有限で 0 より大きい値だけ', () => {
+    expect(SPHERE_RADIUS_RANGE).toEqual({ min: 0.005, max: 0.1, step: 0.005 });
+    expect(['0.02', '0.005', '0', '-0.01', 'abc', ''].map(parseSphereRadius)).toEqual([0.02, 0.005, null, null, null, null]);
+  });
+  it('b previewBoxes はマージンが 0 なら箱を描かず、接地面マージンが 0 ならガイドを描かず、空の箱では null', () => {
+    const pose = { position: [10, 20, 30] as const, quaternion: [0, 0, 0.7071068, 0.7071068] as const, scale: [2, 1, 1] as const };
+    const local = { min: [-0.5, -0.5, -0.5] as [number, number, number], max: [0.5, 0.5, 0.5] as [number, number, number] };
+    const p = previewBoxes(local, pose, DEFAULT_COLLISION_CONDITIONS)!;
+    expect(p.origin).toEqual([10, 20, 30]);
+    expect(p.quaternion).toEqual([0, 0, 0.7071068, 0.7071068]);
+    expect(p.before).toBeNull();
+    expect(p.after).toBeNull();
+    expect(p.ground!.box).toEqual({ min: [-1, -0.5, -0.5], max: [1, 0.5, 0.5] });
+    expect(p.ground!.z).toBeCloseTo(-0.45);
+    const q = previewBoxes(local, pose, { ...DEFAULT_COLLISION_CONDITIONS, boxMargin: 0.1, excludeBottom: true, groundMargin: 0 })!;
+    expect(q.before).toEqual({ min: [-1, -0.5, -0.5], max: [1, 0.5, 0.5] });
+    expect(q.after!.min[2]).toBeCloseTo(-0.5);
+    expect(q.after!.max[2]).toBeCloseTo(0.6);
+    expect(q.ground).toBeNull();
+    expect(previewBoxes(null, pose, DEFAULT_COLLISION_CONDITIONS)).toBeNull();
+    expect(previewBoxes({ min: [1, 0, 0], max: [0, 1, 1] }, pose, DEFAULT_COLLISION_CONDITIONS)).toBeNull();
   });
 });

@@ -105,11 +105,12 @@ export interface MapPanelSettings {
 /** 3D モデルの操作パネルの姿(詳細設計 §64.2。mmview2 の PanelDock と同じ 2 択)。 */
 export type Model3dPanelDock = 'embed' | 'float';
 
-/** 3D モデルの操作パネルの姿と、浮いた窓の位置(中央パネルの左上からの CSS の px)。 */
+/** 3D モデルの操作パネルの姿と、浮いた窓の位置(中央パネルの左上からの CSS の px)と幅(ふちで伸縮した値。mmview2 の `persistSize="width"` の写し)。 */
 export interface Model3dPanelSettings {
   readonly dock: Model3dPanelDock;
   readonly x: number;
   readonly y: number;
+  readonly width: number;
 }
 
 /** 中央パネルのペインの種類(プライマリビュー・地図・点群の立面。詳細設計 §58.2)。 */
@@ -294,6 +295,7 @@ export const SETTINGS_LIMITS = {
   mapPanel: { min: 120, max: 2000, default: 320 },
   /** 3D モデルの操作パネルの浮いた窓の位置(詳細設計 §64.2)。 */
   model3dPanel: { min: 0, max: 20000 },
+  model3dPanelWidth: { min: 280, max: 20000 },
   pointBudget: { options: [2_000_000, 4_000_000, 8_000_000, 16_000_000, 24_000_000, 40_000_000, 60_000_000, 100_000_000], default: 8_000_000 },
   pointSize: POINT_SIZE_LIMIT,
   /** 減衰の大きさ(IVION の Attenuated の選択欄と既定にそろえる。詳細設計 §12.13)。値の正は pane-display.ts。 */
@@ -320,7 +322,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     left: { open: true, width: SETTINGS_LIMITS.leftPanel.default, section: DEFAULT_LEFT_SECTION },
     right: { open: true, width: SETTINGS_LIMITS.rightPanel.default, section: DEFAULT_RIGHT_SECTION },
     map: { open: true, height: SETTINGS_LIMITS.mapPanel.default },
-    model3d: { dock: 'embed', x: 16, y: 16 },
+    model3d: { dock: 'embed', x: 16, y: 16, width: 280 },
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
@@ -920,12 +922,24 @@ export function isModel3dPanelCoord(v: unknown): v is number {
   return finite(v) && v >= limit.min && v <= limit.max;
 }
 
+/** 窓の幅か(有限で範囲の中。最小は既定の幅)。 */
+export function isModel3dPanelWidth(v: unknown): v is number {
+  const limit = SETTINGS_LIMITS.model3dPanelWidth;
+  return finite(v) && v >= limit.min && v <= limit.max;
+}
+
 function parseModel3dPanelPatch(v: unknown): Partial<Model3dPanelSettings> | null {
   if (!isRecord(v)) return null;
-  if (Object.keys(v).some((k) => k !== 'dock' && k !== 'x' && k !== 'y')) return null;
+  if (Object.keys(v).some((k) => k !== 'dock' && k !== 'x' && k !== 'y' && k !== 'width')) return null;
   if (v['dock'] !== undefined && v['dock'] !== 'embed' && v['dock'] !== 'float') return null;
   for (const k of ['x', 'y'] as const) if (v[k] !== undefined && !isModel3dPanelCoord(v[k])) return null;
-  return { ...(v['dock'] === undefined ? {} : { dock: v['dock'] as Model3dPanelDock }), ...(v['x'] === undefined ? {} : { x: v['x'] as number }), ...(v['y'] === undefined ? {} : { y: v['y'] as number }) };
+  if (v['width'] !== undefined && !isModel3dPanelWidth(v['width'])) return null;
+  return {
+    ...(v['dock'] === undefined ? {} : { dock: v['dock'] as Model3dPanelDock }),
+    ...(v['x'] === undefined ? {} : { x: v['x'] as number }),
+    ...(v['y'] === undefined ? {} : { y: v['y'] as number }),
+    ...(v['width'] === undefined ? {} : { width: v['width'] as number }),
+  };
 }
 
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */

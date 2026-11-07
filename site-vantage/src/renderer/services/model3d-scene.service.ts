@@ -5,7 +5,7 @@ import { computed, signal } from '@angular/core';
 import type { PlacementAttribute, PlacementInput, PlacementRecord, Point3, Quaternion4, VersionedDto } from '../../shared/model3d-api.ts';
 import type { ErrorKind } from '../../shared/result.ts';
 
-export type OperationMode = 'move' | 'rotate' | 'scale' | 'relocate' | 'deform';
+export type OperationMode = 'move' | 'rotate' | 'scale' | 'relocate' | 'deform' | 'collision';
 export type CoordinateSpace = 'site' | 'object';
 export type RowLoadState = 'idle' | 'loading' | 'ready' | 'failed';
 

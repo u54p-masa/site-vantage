@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(3D モデル: mmview2 の見た目と振る舞いの写し。詳細設計 §14.14)。帯は UT-1570〜UT-1590。
+# test-unit.yml の分割パーツ(3D モデル: mmview2 の見た目と振る舞いの写し。詳細設計 §14.14)。帯は UT-1570〜UT-1599。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: model3d-ui.ts は純関数として直接呼ぶ。部品は TestBed を使わず、原文と辞書を join(process.cwd(), '<パス>') から読んで照合する(方針 4・6)。mmview2 の辞書は ../ng-apps/projects/mmview2/public/i18n/ を読む。
 cases:
@@ -39,7 +39,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
     implemented: true
     input: "M3D_ICONS"
-    expected: "名前の集合が §14.14.3 の表と同じで、各形の d が M で始まる。コマンドバーの表示のアイコンは MM の model3d-view.ts と同じ d を持つ"
+    expected: "名前の集合が §14.14.3 の表と同じ(undock・dock・dragMove・closeBar・shortcutPrev・shortcutNext・collision・collisionAuto・play を含む)で、各形の d が M で始まる。コマンドバーの表示のアイコンは MM の model3d-view.ts と同じ d を持つ"
 
   - id: UT-1573
     type: blackbox
@@ -95,7 +95,7 @@ cases:
 
   - id: UT-1577
     type: blackbox
-    title: "modeShortcuts は可動モデルのときだけ変形を末尾に足し、effectiveSpace は移動・回転のときだけ選んだ座標系を返す"
+    title: "modeShortcuts は固定の 4 つ → 変形(可動モデルのときだけ)→ 干渉チェックの順で、effectiveSpace は移動・回転のときだけ選んだ座標系を返す"
     origin: agent
     status: active
     priority: high
@@ -104,7 +104,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
     implemented: true
     input: "movable = false / true。mode = move・rotate・scale・relocate・deform と space = 'site'"
-    expected: "4 つ / 5 つ(末尾 deform)。move・rotate は site、ほかは object"
+    expected: "5 つ(末尾 collision)/ 6 つ(deform → collision)。move・rotate は site、ほかは object"
 
   - id: UT-1578
     type: blackbox
@@ -160,7 +160,7 @@ cases:
 
   - id: UT-1582
     type: blackbox
-    title: "操作パネルの原文はショートカットの格子・op-block・reloc-block・action-row・disp-block・save-row を持つ"
+    title: "操作パネルの原文は mmview2 の埋め込みの見出し・ショートカットの行送り(viewport・nav・expand)・自動で移ったことの行・op-block・干渉チェックの枝・action-row(自動実行の port-btn)・disp-block・save-row を同じ class と CSS で持つ"
     origin: agent
     status: active
     priority: high
@@ -169,7 +169,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
     implemented: true
     input: "model3d-ops-panel.ts の原文"
-    expected: "mode-shortcut-grid・coord-row・op-block・axis-grid・amount-presets・scale-block・reloc-block・joint-block・action-row・base-notices・disp-block・save-row が在り、§14.14.7 のテスト ID を持ち、fieldset が無い"
+    expected: "head-row(26px・--surface・13px の太くない題・sv-model3d-head-actions)→ mode-shortcuts → viewport → grid → nav → expand → divider → mode-moved-row → multi-count-row → coord-row → op-block → axis-grid → scale-block → reloc-block → joint-block → sv-model-collision-panel → action-row → port-btn → look-edges → base-notices → disp-block → save-row の順で在り、ショートカットは @if (showOps()) の中、§14.14.7 のテスト ID(mode-prev・next・expand・moved・collision-auto を含む)を持ち、CSS(grid の transition・viewport 44px・nav 20px・mode-moved-row の色・head-row + action-row・port-btn 8px)が MM と同じで、fieldset が無い"
 
   - id: UT-1583
     type: blackbox
@@ -274,3 +274,16 @@ cases:
     implemented: true
     input: "アイコンの bytes 付き / null で place。読み直しは同じ版 v2 の記録を返す"
     expected: "record.hasIcon が付き = true・なし = false で、読み直しの後も変わらない"
+
+  - id: UT-1591
+    type: blackbox
+    title: "ショートカットの並べ方の純関数は mmview2 と同じ定数と答えを返す(1 行の数・見せる行・見えるボタン・ホイール)"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/model3d/mode-shortcut-layout.ts の modeShortcutsPerRow・modeShortcutRowFor・modeShortcutVisible・modeShortcutWheel"
+    design_ref: "detailed-design.md §14.14.7"
+    spec_file: site-vantage/test/renderer/app/model3d/mode-shortcut-layout.test.ts
+    implemented: true
+    input: "a. 定数と、箱の幅 244(nav あり・宿 280)・268(nav なし・宿 280)・524(nav あり・宿 560)・524(宿 null)・10 b. 位置 5 / 1 行 4 / 前の行 0 / 2 行、位置 null / 前の行 3、位置 −1 / 前の行 null。見えるボタン (5, 4, 1, 偽)・(5, 4, 0, 偽)・(5, 4, 0, 真) c. 下へ送れる・間隔未満・端の行・上へ送れない・すべて表示・deltaY 0"
+    expected: "a. [48, 4, 24, 4, 250]。4・4・8・4・4 b. 1・1・0。真・偽・真 c. move(行 1)・block・ignore・ignore・ignore・ignore"

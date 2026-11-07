@@ -1,11 +1,11 @@
-# test-unit.yml の分割パーツ(3D モデルと点群の干渉チェック。renderer の collision-judge.ts の純関数、collision-run.ts の実行、model-collision.service.ts の状態と契機、model3d-layer.ts の干渉した点と隠し、区画の原文と辞書)。帯は UT-6800〜UT-6849。
+# test-unit.yml の分割パーツ(3D モデルと点群の干渉チェック。renderer の collision-judge.ts の純関数、collision-run.ts の実行、model-collision.service.ts の状態と契機と自動実行、model3d-layer.ts の干渉した点・点滅・マージンプレビューと隠し、操作モードの中身の原文と辞書)。帯は UT-6800〜UT-6849。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 純関数は値を直接渡す。実行は偽の読み取りの口(木・proxy・バイト列・復号)、サービスは偽の行・層・実行、層は WebGL を持たない three の Scene で試す。部品はテンプレートの原文と辞書を照合する(詳細設計 §61.11)。
-# 除外: 区画の見た目と赤い点の見え方は単体試験で数えず、E2E の見本(e2e/model-collision.spec.ts)で見る。
+# 除外: 操作モードの中身の見た目と赤い点・破線の見え方は単体試験で数えず、E2E の見本(e2e/model-collision.spec.ts)で見る。
 cases:
   - id: UT-6800
     type: blackbox
-    title: "既定の条件が mmview2 の値(地面の余裕 0.05・箱の余裕 0・底面を除かない)で、描く上限 200,000、数値の受け方が mmview2 と同じ"
+    title: "既定の条件が mmview2 の値(接地面マージン 0.05・球半径 0.02・BBox マージン 0・底面を除かない・プレビュー切・点滅入)で、描く上限 200,000、数値の受け方が mmview2 と同じ"
     origin: agent
     status: active
     priority: high
@@ -14,7 +14,7 @@ cases:
     spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
     implemented: true
     input: "a. 定数 b. parseGroundMargin に '0.1'・'0'・'-0'・'-0.1'・'abc'・'' c. parseBoxMargin に '-0.2'・'1e3'・'Infinity'・'x'"
-    expected: "a. { groundMargin: 0.05, boxMargin: 0, excludeBottom: false }、200000 b. 0.1・0・0(負のゼロでない)・null・null・null c. −0.2・1000・null・null"
+    expected: "a. { groundMargin: 0.05, sphereRadius: 0.02, boxMargin: 0, excludeBottom: false, previewEnabled: false, flashing: true }、200000 b. 0.1・0・0(負のゼロでない)・null・null・null c. −0.2・1000・null・null"
 
   - id: UT-6801
     type: blackbox
@@ -135,20 +135,20 @@ cases:
 
   - id: UT-6810
     type: blackbox
-    title: "run は行の変形と層の箱から判定の箱を作って実行し、結果を置いて層へ点と表示と隠しを写し、失敗・取り消しの状態を分ける"
+    title: "run は行の変形と層の箱から判定の箱を作って実行し、結果を置いて層へ球半径・点・点滅を写し、球半径・点滅・モデルを非表示は結果を捨てずに層へ写し、失敗・取り消しの状態を分ける"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/services/model-collision.service.ts の run・cancel・setShowPoints・setHideModel"
+    target: "src/renderer/services/model-collision.service.ts の run・cancel・setSphereRadius・setFlashing・setHideModel"
     design_ref: "detailed-design.md §61.6.2"
     spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
     implemented: true
-    input: "a. 成功を返す偽の実行で run b. その後 setShowPoints(false)・setHideModel(true) c. hierarchy の失敗を返す実行 d. 待たせた実行の間に cancel"
-    expected: "a. 実行の口に渡す判定の箱の origin が行の位置、state が running から done、層の setCollisionPoints に origin と shown、setCollisionPointsVisible(true)、setCheckHidden(null) b. 層へ false と行の ID c. state failed・failure hierarchy d. state idle で、遅れて届いた結果を捨てる"
+    input: "a. 成功を返す偽の実行で run b. その後 setSphereRadius('0.05')・setSphereRadius('0')・setFlashing(false)・setHideModel(true)・setHideModel(false) c. hierarchy の失敗を返す実行 d. 待たせた実行の間に cancel e. 操作モードが move のときに setHideModel(true)"
+    expected: "a. 実行の口に渡す判定の箱の origin が行の位置、state が running から done、層へ preview:null → radius:0.02 → points(origin と shown)→ flash:true → preview:null の順 b. radius:0.05 だけ(結果は残る)、0 は採らない、flash:false、hidden:m → hidden:null c. state failed・failure hierarchy d. state idle で、遅れて届いた結果を捨てる e. hideModel は真だが層へは hidden:null"
 
   - id: UT-6811
     type: blackbox
-    title: "モデルの変形・非表示・選び直し・条件の変更・サイトの変化・結果を消すで結果と点を捨て、隠しを解き、受けない数値は条件に入れない"
+    title: "モデルの変形・非表示・選び直し・条件の変更・サイトの変化・結果クリア・モードの離脱で結果と点を捨て、モデルを非表示はサイトの変化とモードの離脱でだけ戻し、受けない数値は条件に入れない"
     origin: agent
     status: active
     priority: high
@@ -156,12 +156,12 @@ cases:
     design_ref: "detailed-design.md §61.6.3"
     spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
     implemented: true
-    input: "結果ありの状態から a. 行の位置を変えて sceneChanged b. 変えずに sceneChanged c. 行を非表示 d. 別の行を選ぶ e. setGroundMargin('0.2') f. setBoxMargin('x') g. siteChanged h. clear"
-    expected: "a・c・d・e・g・h. state idle、result null、層へ setCollisionPoints(null, null)・setCheckHidden(null)、hideModel 偽 b. 結果を保つ f. 条件も結果も変わらない"
+    input: "結果あり・モデルを非表示 ON の状態から a. 行の位置を変えて sceneChanged b. 変えずに sceneChanged c. 行を非表示 d. 別の行を選ぶ e. setGroundMargin('0.2') f. setBoxMargin('x') g. siteChanged h. clear i. 操作モードを move にして sceneChanged"
+    expected: "a・c・d・e・g・h・i. state idle、result null、層へ setCollisionPoints(null, null) が先頭。a・c は hidden:m、d は hidden:other を当て直し、hideModel は真のまま。g は hideModel 偽で hidden:null。h は hideModel 真のまま b. 結果を保つ f. 条件も結果も変わらない i. hideModel 偽、層へ hidden:null と preview:null"
 
   - id: UT-6812
     type: blackbox
-    title: "層の干渉した点の組は根の直下に赤・4 px・深度の判定なしで置かれ、差し替え・表示の切り替え・null で外して解放し、拾う口と遠平面の箱が辿らない"
+    title: "層の干渉した点の組は根の直下に赤・球半径の直径(既定 0.04 m)・深度の判定なしで置かれ、差し替え・表示の切り替え・null で外して解放し、拾う口と遠平面の箱が辿らない"
     origin: agent
     status: active
     priority: high
@@ -170,7 +170,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/model3d/model3d-layer-collision.test.ts
     implemented: true
     input: "WebGL を持たない Scene の層に a. 3 点を origin [5, 6, 7] で置く b. setCollisionPointsVisible(false) の後に 2 点へ差し替える c. null で外す"
-    expected: "a. 根の直下の名前 sv-model3d-collision の Points、位置 [5, 6, 7]、色 #ff0000・大きさ 4・sizeAttenuation 偽・depthTest 偽、collisionPointCount 3、bounds が null のまま b. 新しい組が見えない状態で点 2、前の組のジオメトリが解放される c. 組が無く 0"
+    expected: "a. 根の直下の名前 sv-model3d-collision の Points、位置 [5, 6, 7]、色 #ff0000・大きさ 0.04・sizeAttenuation 真・depthTest 偽、collisionPointCount 3、bounds が null のまま b. 新しい組が見えない状態で点 2、前の組のジオメトリが解放される c. 組が無く 0"
 
   - id: UT-6813
     type: blackbox
@@ -187,13 +187,52 @@ cases:
 
   - id: UT-6814
     type: blackbox
-    title: "区画のテンプレートが設計のテスト ID を持ち、ja / en の辞書に model3d.collision のキーがそろい、要約の行が辞書から組まれる"
+    title: "操作モードの中身のテンプレートが mmview2 の model-collision-panel と同じ並び・CSS・テスト ID を持ち、操作パネルの 'collision' の枝に置かれ、ja / en の辞書の model3d.collision が mmview2 の carryinRoute の文言と同じ"
     origin: agent
     status: active
     priority: medium
-    target: "src/renderer/app/model3d/model-collision-panel.ts の原文、src/renderer/model-collision/collision-summary.ts の collisionSummaryLines、src/renderer/i18n/{ja,en}.json、src/renderer/app/model3d/model3d-ops-host.ts と model3d-panel.ts の原文"
+    target: "src/renderer/app/model3d/model-collision-panel.ts の原文、src/renderer/i18n/{ja,en}.json、src/renderer/app/model3d/model3d-ops-panel.ts・model3d-ops-host.ts・model3d-panel.ts の原文"
     design_ref: "detailed-design.md §61.8"
     spec_file: site-vantage/test/renderer/app/model-collision-panel.test.ts
     implemented: true
-    input: "a. 原文 b. 辞書 c. collisionSummaryLines に、読めないノード 2・間引きありの結果と、どちらも無い結果"
-    expected: "a. §61.8 のテスト ID がすべてあり、宿の中身(model3d-ops-host)の操作パネルの後に sv-model-collision-panel があり、区画が宿の中身を置く b. §61.8 のキーが ja と en の両方にある c. 前者は 5 行(箱の大きさ・読んだノード・処理の時間・読めないノード・間引き)、後者は 3 行"
+    input: "a. 原文と mmview2 の carryin-route/model-collision-panel.ts b. 辞書と mmview2 の carryin-route/i18n/{ja,en}.json"
+    expected: "a. §61.8 のテスト ID がすべてあり、中止・進み具合・要約・干渉した点を表示・見出しが無く、実行 → 結果クリア → 結果 → 付記 / 判定中 → 数値 3 項目 → チェック 4 項目の順で、スピナーと再生の印があり、CSS の値(--app-bg・3px・68px・gap 5px・#d1242f・rgba(209, 36, 47, 0.12)・--hover-bg・pre-wrap・spin)が mmview2 の原文にもある。操作パネルの @case ('collision') の枝に置かれ、宿の中身に別枠が無い b. §61.8 のキーが ja と en の両方にあり、mmview2 の対応するキー({{x}} → {x})と値が同じ"
+
+  - id: UT-6815
+    type: blackbox
+    title: "自動実行は ON で結果が無ければ 300 ms 後に判定し、変形・条件の変更のたびに判定し直し、塞がれていれば控えず、OFF で控えを取り下げる。マージンプレビューはモードにいて ON のときだけ層へ当て、判定中は外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model-collision.service.ts の setAutoRun・pending・sceneChanged・setPreviewEnabled"
+    design_ref: "detailed-design.md §61.6.2、detailed-design.md §61.6.3"
+    spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
+    implemented: true
+    input: "偽の時計で a. setAutoRun(true) → 300 ms → 行の位置を変えて sceneChanged → setBoxMargin('0.1') → 299 ms → 1 ms → 無関係の sceneChanged → setExcludeBottom(true) → setAutoRun(false) → 300 ms b. ready が偽で setAutoRun(true)。別の宿で自動実行の結果の後に setHideModel(true) → モード move で sceneChanged c. 待たせる実行で setPreviewEnabled(true) → setBoxMargin('0.1') → run → 完了 → モード move → モード collision → setPreviewEnabled(false)"
+    expected: "a. 控え(pending 真)→ 300 ms で 1 回目の判定・done → 変形で結果を捨てて控え → 条件の変更で控え直し、299 ms では走らず 1 ms 後に 2 回目(箱の max x が 0.6)→ 結果があるあいだの無関係の変化では控えない → 条件の変更で控え → OFF で pending 偽になり 300 ms 後も判定しない b. 控えない(pending 偽)。hideModel 偽になるが結果は残る c. 接地面のガイド(z −0.45)だけ → 前後の箱も(after の max x 0.6)→ 判定中は null → 完了で戻る → モードを離れると null → 戻ると当て直す → OFF で null"
+
+  - id: UT-6816
+    type: blackbox
+    title: "層は球半径で点の大きさを替え、点滅は組があるときだけ 500 ms ごとに表示を反転し、マージンプレビューは前後の箱と接地面のガイドを破線で置いて null で外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/model3d-layer.ts の setCollisionPointRadius・setCollisionFlashing・collisionFlashing・setCollisionPreview・collisionPreviewShown、src/renderer/view/model3d/collision-preview.ts の createCollisionPreview・boxEdgeVertices・groundGuideVertices"
+    design_ref: "detailed-design.md §61.7"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer-collision.test.ts
+    implemented: true
+    input: "WebGL を持たない Scene の層で a. 組を置いて setCollisionPointRadius(0.05)・(0)、組を置き直す b. setCollisionFlashing(true) → 組を置く → 偽の時計で 500 ms ずつ → OFF → 組を外す c. before・after・ground を持つプレビュー → 何も持たないプレビュー → ground だけ → null"
+    expected: "a. 大きさ 0.1(0 は採らない)、置き直した組も 0.1 b. 組が無い間は時計なし、置くと動き、500 ms で見えなくなり描き直しを頼み、次の 500 ms で見える。OFF で見える状態へ戻り時計が止まる。組を外すと時計が止まる c. 根の直下の sv-model3d-collision-preview の Group(位置 [5, 6, 7])に Original-BBox-Preview(#9ca3af、depthTest 偽、dash 0.06、24 点)・Adjusted-BBox-Preview(#6b7280)・Ground-Margin-Preview(8 点)の順。何も無ければ置かない。ground だけでも置く。null で外す。boxEdgeVertices は 72 値、groundGuideVertices の z はすべて指定の高さ"
+
+  - id: UT-6817
+    type: blackbox
+    title: "parseSphereRadius は有限で 0 より大きい値だけを受け、previewBoxes はマージン 0 なら箱を描かず、接地面マージン 0 ならガイドを描かず、空・null の箱では null"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/model-collision/collision-judge.ts の SPHERE_RADIUS_RANGE・parseSphereRadius・previewBoxes"
+    design_ref: "detailed-design.md §61.2、detailed-design.md §61.3"
+    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    implemented: true
+    input: "a. parseSphereRadius に '0.02'・'0.005'・'0'・'-0.01'・'abc'・'' b. 局所の箱 [−0.5, 0.5]³、位置 [10, 20, 30]、Z 90°、尺度 [2, 1, 1] に既定の条件と、BBox マージン 0.1・底面を除く・接地面マージン 0 の条件、null の箱、min > max の箱"
+    expected: "a. 範囲は { min: 0.005, max: 0.1, step: 0.005 }。0.02・0.005・null・null・null・null b. 既定: origin と quaternion が pose のもの、before・after が null、ground の箱が尺度を掛けた箱で z −0.45。マージンあり: before が尺度を掛けた箱、after の z が −0.5〜0.6、ground null。null の箱と反転した箱は null"

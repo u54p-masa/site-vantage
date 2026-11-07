@@ -18,13 +18,16 @@ import {
   Matrix4,
   Mesh,
   MeshStandardMaterial,
+  type PointsMaterial,
   Quaternion,
   Vector3,
 } from 'three';
 import type { BufferAttribute, InterleavedBufferAttribute, Material, Object3D, Scene, Texture } from 'three';
 import type { Box3 as SiteBox } from '../../../shared/node-box.ts';
 import type { ViewEngine } from '../view-engine.ts';
-import { createCollisionPoints } from './collision-points.ts';
+import { COLLISION_SPHERE_RADIUS_DEFAULT, createCollisionPoints } from './collision-points.ts';
+import { createCollisionPreview } from './collision-preview.ts';
+import type { CollisionPreview } from '../../model-collision/collision-judge.ts';
 import { type PhysicsTint, createPhysicsContacts, createTintMesh } from './physics-marks.ts';
 import type { ResolvedLoadCorrections } from './load-corrections.ts';
 import { normalizeOriginCorrection, type OriginCorrection } from './origin-correction.ts';
@@ -331,6 +334,8 @@ export const EDGE_COLOR = 0x222222;
 export const EDGE_THRESHOLD_DEG = 30;
 /** 手動のバウンディングボックスの色(mmview2 と同じ)。 */
 export const BOUNDING_BOX_COLOR = 0xffaa00;
+/** 干渉した点の点滅の間隔(ms。mmview2 と同じ 500)。 */
+export const COLLISION_FLASH_INTERVAL_MS = 500;
 
 /** 記録の位置(サイト座標 m)・姿勢(クォータニオン x, y, z, w)・スケール。 */
 export interface ModelPose {
@@ -415,6 +420,14 @@ export class Model3dLayer {
   /** 干渉した点の組と、その表示。 */
   #collision: Points | null = null;
   #collisionVisible = true;
+  /** 干渉した点を描く球半径(m)。 */
+  #collisionRadius = COLLISION_SPHERE_RADIUS_DEFAULT;
+  /** 点滅(500 ms ごとに表示を反転)。 */
+  #collisionFlashing = false;
+  #flashTimer: ReturnType<typeof setInterval> | null = null;
+  #flashOff = false;
+  /** マージンプレビューの組。 */
+  #collisionPreview: Group | null = null;
   /** 簡易物理の接触点の組(詳細設計 §65.13)。 */
   #physicsContacts: Points | null = null;
 
@@ -567,18 +580,76 @@ export class Model3dLayer {
       this.#collision = null;
     }
     if (origin !== null && positions !== null && positions.length >= 3) {
-      this.#collision = createCollisionPoints(origin, positions);
+      this.#collision = createCollisionPoints(origin, positions, this.#collisionRadius);
       this.#collision.visible = this.#collisionVisible;
       this.root.add(this.#collision);
     }
+    this.#syncFlash();
     this.#engine.requestRender();
   }
 
   /** 干渉した点の組の表示。 */
   setCollisionPointsVisible(visible: boolean): void {
     this.#collisionVisible = visible;
-    if (this.#collision !== null) this.#collision.visible = visible;
+    if (this.#collision !== null) this.#collision.visible = visible && !this.#flashOff;
     this.#engine.requestRender();
+  }
+
+  /** 干渉した点を描く球半径(m。点の大きさはその直径。mmview2 `updateVisualizationRadius`)。 */
+  setCollisionPointRadius(radius: number): void {
+    if (!(radius > 0) || !Number.isFinite(radius)) return;
+    this.#collisionRadius = radius;
+    if (this.#collision !== null) {
+      (this.#collision.material as PointsMaterial).size = radius * 2;
+      this.#engine.requestRender();
+    }
+  }
+
+  /** 干渉した点の点滅(mmview2 `setVisualizationFlashing`。500 ms ごとに表示を反転。組が無ければ時計を持たない)。 */
+  setCollisionFlashing(on: boolean): void {
+    this.#collisionFlashing = on;
+    this.#syncFlash();
+  }
+
+  /** 点滅しているか(時計が動いているか)。 */
+  collisionFlashing(): boolean {
+    return this.#flashTimer !== null;
+  }
+
+  #syncFlash(): void {
+    const want = this.#collisionFlashing && this.#collision !== null && !this.#disposed;
+    if (want && this.#flashTimer === null) {
+      this.#flashTimer = setInterval(() => {
+        this.#flashOff = !this.#flashOff;
+        if (this.#collision !== null) this.#collision.visible = this.#collisionVisible && !this.#flashOff;
+        this.#engine.requestRender();
+      }, COLLISION_FLASH_INTERVAL_MS);
+    } else if (!want && this.#flashTimer !== null) {
+      clearInterval(this.#flashTimer);
+      this.#flashTimer = null;
+      this.#flashOff = false;
+      if (this.#collision !== null) this.#collision.visible = this.#collisionVisible;
+      this.#engine.requestRender();
+    }
+  }
+
+  /** マージンプレビュー(マージンの前後の箱と接地面のガイド)を差し替える(null で外す。詳細設計 §61.7)。 */
+  setCollisionPreview(preview: CollisionPreview | null): void {
+    if (this.#collisionPreview !== null) {
+      this.#collisionPreview.removeFromParent();
+      disposeThreeResources(this.#collisionPreview);
+      this.#collisionPreview = null;
+    }
+    if (preview !== null) {
+      this.#collisionPreview = createCollisionPreview(preview);
+      if (this.#collisionPreview !== null) this.root.add(this.#collisionPreview);
+    }
+    this.#engine.requestRender();
+  }
+
+  /** マージンプレビューを置いているか。 */
+  collisionPreviewShown(): boolean {
+    return this.#collisionPreview !== null;
   }
 
   /** 置いている干渉した点の組の点の数(無ければ 0)。 */
@@ -821,6 +892,7 @@ export class Model3dLayer {
     this.#offFrame();
     for (const id of [...this.#entries.keys()]) this.#detach(id);
     this.setCollisionPoints(null, null);
+    this.setCollisionPreview(null);
     this.setPhysicsContacts(null, null);
     disposeThreeResources(this.overlay);
     this.root.removeFromParent();

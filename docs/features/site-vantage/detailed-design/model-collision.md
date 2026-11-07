@@ -2,21 +2,21 @@
 
 ## 61. 3D モデルと点群の干渉チェック
 
-機能設計は functional-design.md §61。移植元は mmview2 の `carryin-route/point-cloud-collision/point-judge.ts`(`createPointJudge`・`reservoirPush`)・`point-cloud-collision.service.ts`(`applyMarginToLocalBox`・`getTightBoundingBoxLocal`)・`collision-check-config.ts`(`COLLISION_CHECK_CONFIG`)・`interfaces/point-cloud-metadata.interface.ts`(`DEFAULT_GROUND_MARGIN_METERS`)・`model-collision-settings-store.service.ts`(`DEFAULT_MODEL_COLLISION_SETTINGS`)と、`carryin-route/model-collision-panel.ts` の操作と文言。単体試験は `test-unit/model-collision.yml`(UT-6800〜UT-6849)の `design_ref` が本章の § を指す。
+機能設計は functional-design.md §61。移植元は mmview2 の `carryin-route/point-cloud-collision/point-judge.ts`(`createPointJudge`・`reservoirPush`)・`point-cloud-collision.service.ts`(`applyMarginToLocalBox`・`getTightBoundingBoxLocal`・`buildPreviewBoxes`)・`point-cloud-visualization.service.ts`(破線の枠・点滅)・`collision-check-config.ts`(`COLLISION_CHECK_CONFIG`)・`interfaces/point-cloud-metadata.interface.ts`(`DEFAULT_GROUND_MARGIN_METERS`)・`model-collision-settings-store.service.ts`(`DEFAULT_MODEL_COLLISION_SETTINGS`)と、`carryin-route/model-collision-panel.ts`(テンプレートと CSS)・`model-collision-mode-ops.ts`(モードの可否)・`model-collision-auto-run-button.ts`(自動実行)・`model-collision-session.service.ts`(「モデルを非表示」・自動実行の振る舞い)。単体試験は `test-unit/model-collision.yml`(UT-6800〜UT-6849)の `design_ref` が本章の § を指す。
 
 ### 61.1. ファイル構成
 
 | ファイル | 区分 | 中身 |
 |---|---|---|
-| `src/renderer/model-collision/collision-judge.ts` | 新規 | 条件の既定値と定数、数値の受け方、箱の余裕、判定の箱、ノードの交わり、点の判定、抽出の保持(§61.2〜§61.4)。three も Angular も知らない |
+| `src/renderer/model-collision/collision-judge.ts` | 新規 | 条件(6 項目)の既定値と定数、数値の受け方、箱の余裕、判定の箱、マージンプレビューの箱、ノードの交わり、点の判定、抽出の保持(§61.2〜§61.4)。three も Angular も知らない |
 | `src/renderer/model-collision/collision-run.ts` | 新規 | 1 回の判定の実行 `runCollision`(§61.5)。`FullResReader` を判定の箱の交わりで走らせ、読めないノードを数える。Angular を知らない |
-| `src/renderer/model-collision/collision-summary.ts` | 新規 | 結果の要約の行 `collisionSummaryLines`(§61.8) |
-| `src/renderer/services/model-collision.service.ts` | 新規 | 干渉チェックの状態と操作、結果を捨てる契機、層への写し(§61.6) |
+| `src/renderer/services/model-collision.service.ts` | 新規 | 干渉チェックの状態と操作、結果を捨てる契機、操作モードの出入り、自動実行、層への写し(§61.6) |
 | `src/renderer/view/model3d/collision-points.ts` | 新規 | 干渉した点の組の three のオブジェクト(§61.7) |
-| `src/renderer/view/model3d/model3d-layer.ts` | 変更 | 干渉した点の組の差し替えと表示、「モデルを非表示」の隠し(§61.7) |
-| `src/renderer/app/model3d/model-collision-panel.ts` | 新規 | 区画の「干渉チェック」の枠(§61.8) |
-| `src/renderer/app/model3d/model3d-panel.ts` | 変更 | 操作パネルの下に枠を置く |
-| `src/renderer/app.config.ts` | 変更 | `ModelCollisionService` の生成と、場面・サイトの変化を渡す effect(§61.6.3) |
+| `src/renderer/view/model3d/collision-preview.ts` | 新規 | マージンプレビューの破線の箱とガイドの three のオブジェクト(§61.7) |
+| `src/renderer/view/model3d/model3d-layer.ts` | 変更 | 干渉した点の組の差し替え・大きさ・点滅、マージンプレビューの差し替え、「モデルを非表示」の隠し(§61.7) |
+| `src/renderer/app/model3d/model-collision-panel.ts` | 新規 | 操作モード「干渉チェック」の中身(§61.8) |
+| `src/renderer/app/model3d/model3d-ops-panel.ts` | 変更 | ショートカット「干渉チェック」と可否、`@case ('collision')` の枝、下の段の「干渉チェックの自動実行」(§14.14.7) |
+| `src/renderer/app.config.ts` | 変更 | `ModelCollisionService` の生成と、場面(行・選択・操作モード)・サイトの変化を渡す effect(§61.6.3) |
 | `src/renderer/i18n/{ja,en}.json` | 変更 | 名前空間 `model3d.collision`(§61.8) |
 | `src/main/**`・`src/shared/bridge-api.ts`・`src/preload/**` | 変更なし | 点は既存の `cloud:read-hierarchy`・`cloud:read-node` で読む(機能設計 §61.1) |
 | `e2e/model-collision.spec.ts` | 新規 | 正常系の E2E(偽 IVION) |
@@ -28,8 +28,15 @@
 | 名前 | 値 | 出所 |
 |---|---|---|
 | `DEFAULT_COLLISION_CONDITIONS.groundMargin` | 0.05 | mmview2 `DEFAULT_GROUND_MARGIN_METERS`(`DEFAULT_MODEL_COLLISION_SETTINGS.groundMargin`) |
+| `DEFAULT_COLLISION_CONDITIONS.sphereRadius` | 0.02 | mmview2 `DEFAULT_MODEL_COLLISION_SETTINGS.sphereRadius` |
 | `DEFAULT_COLLISION_CONDITIONS.boxMargin` | 0 | mmview2 `DEFAULT_MODEL_COLLISION_SETTINGS.bboxMargin` |
 | `DEFAULT_COLLISION_CONDITIONS.excludeBottom` | false | mmview2 `DEFAULT_MODEL_COLLISION_SETTINGS.excludeBottom` |
+| `DEFAULT_COLLISION_CONDITIONS.previewEnabled` | false | mmview2 `DEFAULT_MODEL_COLLISION_SETTINGS.previewEnabled` |
+| `DEFAULT_COLLISION_CONDITIONS.flashing` | true | mmview2 `DEFAULT_MODEL_COLLISION_SETTINGS.flashing` |
+| `SPHERE_RADIUS_RANGE` | min 0.005・max 0.1・step 0.005 | mmview2 `model-collision-panel.ts` の球半径の input |
+| `COLLISION_SPHERE_RADIUS_DEFAULT`(`collision-points.ts`) | 0.02 | 同上 |
+| `COLLISION_FLASH_INTERVAL_MS`(`model3d-layer.ts`) | 500 | mmview2 `setVisualizationFlashing` の既定 |
+| `AUTO_RUN_DELAY_MS`(`model-collision.service.ts`) | 300 | 自動実行の間引き(2026-11-07 の前提) |
 | 地面の余裕を当てる | 常に当てる(0 でも底面ちょうどの点を除く) | mmview2 `COLLISION_CHECK_CONFIG.ignoreGroundBandEnabled: true` |
 | `COLLISION_DRAW_MAX` | 200,000 | 2026-11-06 の前提(mmview2 の `maxPointsPerRequest: 600` は写さない) |
 | `COLLISION_BUDGET_BYTES` | 256 MiB | 体積の読み取りの既定 `VOLUME_IN_FLIGHT_BYTES` と同じ |
@@ -37,14 +44,18 @@
 
 ```ts
 export interface CollisionConditions {
-  readonly groundMargin: number; // m、0 以上
-  readonly boxMargin: number;    // m、有限
+  readonly groundMargin: number;   // m、0 以上
+  readonly sphereRadius: number;   // m、0 より大きい(描く大きさ。判定に効かない)
+  readonly boxMargin: number;      // m、有限
   readonly excludeBottom: boolean;
+  readonly previewEnabled: boolean;
+  readonly flashing: boolean;
 }
 ```
 
 - `parseGroundMargin(raw: string): number | null`: `Number.parseFloat` が有限で 0 以上なら値(−0 は 0)、他は null(mmview2 `setGroundMargin`)。
 - `parseBoxMargin(raw: string): number | null`: 有限なら値、他は null(mmview2 `setBboxMargin`)。
+- `parseSphereRadius(raw: string): number | null`: 有限で 0 より大きければ値、他は null(mmview2 `setSphereRadius`)。
 
 ### 61.3. 判定の箱
 
@@ -67,6 +78,17 @@ export interface JudgeBox {
 - `quaternionMatrix(q): number[]`: 単位化したクォータニオンの回転行列(行優先 9 項)。長さが 0 なら単位行列。
 - `judgeBox(local, pose, cond): JudgeBox | null`: local が null か空(どれかの軸で最小 > 最大)か非有限なら null。`applyBoxMargin(scaledBox(local, pose.scale), cond.boxMargin, cond.excludeBottom)` を J の箱とし、`groundTop = box.min[2] + cond.groundMargin`。
 - `boxSize(judge): Vec3`: J の箱の 3 辺の長さ。
+- `previewBoxes(local, pose, cond): CollisionPreview | null`(mmview2 `buildPreviewBoxes` の写し): local が null・空・非有限なら null。`before = scaledBox(local, scale)`。`boxMargin` が有限で 0 でなければ `before` と `after = applyBoxMargin(before, boxMargin, excludeBottom)` を持ち、0 なら両方 null。`groundMargin > 0` なら `ground = { box: before, z: before.min[2] + groundMargin }`、0 なら null。`origin` と `quaternion` は pose のもの(層が組の位置と向きに使う)。
+
+```ts
+export interface CollisionPreview {
+  readonly origin: Vec3;
+  readonly quaternion: readonly [number, number, number, number];
+  readonly before: Box3 | null;
+  readonly after: Box3 | null;
+  readonly ground: { readonly box: Box3; readonly z: number } | null;
+}
+```
 
 ### 61.4. 交わりと点の判定
 
@@ -126,11 +148,16 @@ export type CollisionBlocked = 'hidden' | 'loading' | 'noShape' | 'preparing' | 
 export interface CollisionLayerPort {
   localBox(id: string): { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } } | null;
   setCollisionPoints(origin: Vec3 | null, positions: Float32Array | null): void;
-  setCollisionPointsVisible(visible: boolean): void;
+  setCollisionPointRadius(radius: number): void;
+  setCollisionFlashing(on: boolean): void;
+  setCollisionPreview(preview: CollisionPreview | null): void;
   setCheckHidden(id: string | null): void;
+  collisionPointCount(): number;
+  collisionPointsShown(): boolean;
 }
 export interface ModelCollisionDeps {
   readonly selected: () => SceneRow | null;
+  readonly mode: () => OperationMode;   // 'collision' のあいだだけ隠しとプレビューを当てる
   readonly layer: () => CollisionLayerPort | null;
   readonly sources: () => FullResSource[];
   readonly ready: () => boolean;
@@ -138,39 +165,51 @@ export interface ModelCollisionDeps {
 }
 ```
 
-signal: `conditions`・`state`・`progress`・`result`・`failure`(`'hierarchy' | 'invalid' | null`)・`targetId`・`showPoints`(既定 真)・`hideModel`(既定 偽)。`blocked` は computed で、選んだ行が無ければ `hidden`、`!visible` で `hidden`、`load !== 'ready'` で `loading`、層の `localBox` が null で `noShape`、`!ready()` で `preparing`、それ以外 null。
+signal: `conditions`(6 項目)・`state`・`progress`・`result`・`failure`(`'hierarchy' | 'invalid' | null`)・`targetId`・`hideModel`(既定 偽)・`autoRun`(既定 偽)・`pending`(自動実行の判定を控えている)・`drawn`。`running` は `state === 'running'` の computed。`active`(getter)は `deps.mode() === 'collision'`。`blocked` は computed で、選んだ行が無ければ `hidden`、`!visible` で `hidden`、`load !== 'ready'` で `loading`、層の `localBox` が null で `noShape`、`!ready()` で `preparing`、それ以外 null。
 
 #### 61.6.2. 操作
 
-- `run()`: 判定中か `blocked` が null でなければ何もしない。前の結果を捨て(§61.6.3 の `discard`)、選んだ行の `transformOf(working)` と層の `localBox` から `judgeBox` を作る(null なら `noShape` として何もしない)。行の署名(§61.6.3)を控え、`AbortController` を作って `state = running` にし、`deps.run` を待つ。応答の時点で世代が替わっていれば捨てる。成功なら `result` を置き、層へ `setCollisionPoints(origin, shown)`・`setCollisionPointsVisible(showPoints)`・`setCheckHidden(hideModel ? id : null)` を写して `done`。失敗は `failure` を置いて `failed`、`aborted` は `idle`。
-- `cancel()`: 判定中なら世代を進めて中止し、`idle` へ。
-- `clear()`: `discard()`。
-- `setGroundMargin(raw)`・`setBoxMargin(raw)`・`setExcludeBottom(b)`: 受けた値だけ条件へ入れ、`discard()`(判定中なら中止)。
-- `setShowPoints(b)`・`setHideModel(b)`: signal を替え、結果があれば層へ写す。`hideModel` は結果が無い間は層へ写さない。
+- `run()`(「実行」): 控えている自動実行を取り下げてから `#start()`。`#start()` は判定中か `blocked` が null でなければ何もしない。前の結果を捨て(§61.6.3 の `discard`)、選んだ行の `transformOf(working)` と層の `localBox` から `judgeBox` を作る(null なら `noShape` として何もしない)。行の署名(§61.6.3)を控え、`AbortController` を作って `state = running` にし、層のプレビューを外して(判定中はガイドを描かない)`deps.run` を待つ。応答の時点で世代が替わっていれば捨てる。成功なら `result` を置き、層へ `setCollisionPointRadius(sphereRadius)`・`setCollisionPoints(origin, shown)`・`setCollisionFlashing(flashing)` を写して `done`。失敗は `failure` を置いて `failed`、`aborted` は `idle`。終わりにプレビューを当て直す。
+- `cancel()`: 判定中なら世代を進めて中止し、`idle` へ(UI には出さない。「結果クリア」と場面の変化が使う)。
+- `clear()`(「結果クリア」): 控えを取り下げ、`discard()`、プレビューを当て直す。「モデルを非表示」は戻さない。
+- `setGroundMargin(raw)`・`setBoxMargin(raw)`・`setExcludeBottom(b)`: 受けた値だけ条件へ入れ、`discard()`(判定中なら中止)、プレビューを当て直し、自動実行なら判定を控える。
+- `setSphereRadius(raw)`: 受けた値だけ条件へ入れ、層へ `setCollisionPointRadius` を写す(結果は捨てない)。
+- `setPreviewEnabled(b)`: 条件へ入れ、プレビューを当て直す。`setFlashing(b)`: 条件へ入れ、層へ `setCollisionFlashing` を写す。
+- `setHideModel(b)`: signal を替え、隠しを当て直す(`setCheckHidden(hideModel ∧ active ∧ 行あり ? 行の ID : null)`)。
+- `setAutoRun(b)`: signal を替え、ON なら判定を控え(判定できて `state === 'idle'` のとき。`pending = true` にして `AUTO_RUN_DELAY_MS` 後に `#start()`)、OFF なら控えを取り下げる(結果は残す)。
+- `layerChanged()`: 層へ球半径と点滅を写し、隠しとプレビューを当て直す。
 
 #### 61.6.3. 結果を捨てる契機
 
 - 行の署名: `selectedId`・行の `visible`・`load`・`JSON.stringify(transformOf(working))`・層の中身が替わったことを表す読み込みの回数(`load` の遷移で足りる)。
-- `sceneChanged()`: 判定中か結果ありのとき、今の署名が控えた署名と違えば `discard()`。`app.config.ts` の effect が `Model3dSceneService.rows()` と `selectedId()` の変化で呼ぶ。
-- `siteChanged()`: `discard()`。effect が `SiteService.openHandle()` の変化で呼ぶ。
-- `discard()`: 判定中なら中止し、`result`・`failure`・`progress` を null にし、層へ `setCollisionPoints(null, null)`・`setCheckHidden(null)` を写して `idle`。`hideModel` は偽に戻す。`showPoints` は保つ。
+- `sceneChanged()`: 判定中か結果あり・失敗のとき、今の署名が控えた署名と違えば `discard()`。操作モードが「干渉チェック」から他へ移ったら `hideModel` を偽に戻し、自動実行が OFF なら `discard()`(mmview2 の離脱の後始末)。そのあと隠しとプレビューを当て直し、自動実行なら判定を控える。`app.config.ts` の effect が `Model3dSceneService.rows()`・`selectedId()`・`mode()` の変化で呼ぶ。
+- `siteChanged()`: 控えを取り下げ、`discard()`、`hideModel` を偽に戻し、隠しとプレビューを当て直す。effect が `SiteService.openHandle()` の変化で呼ぶ。
+- `discard()`: 判定中なら中止し、`result`・`failure`・`progress`・`targetId` を null にし、結果があれば層へ `setCollisionPoints(null, null)` を写して `idle`。`hideModel` には触らない(mmview2 `clearResults` と同じ)。
+- 自動実行の控え(`#scheduleAuto`): `autoRun` が ON で `state === 'idle'` で `blocked` が null のときだけ `pending = true` にして時計を置く。そうでなければ控えを取り下げる。
 
 ### 61.7. 干渉した点の描画
 
-- `collision-points.ts`: `COLLISION_POINTS_NAME = 'sv-model3d-collision'`、`COLLISION_POINT_COLOR = 0xff0000`、`COLLISION_POINT_SIZE_PX = 4`、`COLLISION_RENDER_ORDER = 1100`(`OVERLAY_RENDER_ORDER` より後)。`createCollisionPoints(origin, positions)`: `BufferGeometry` の位置へ positions を入れた `Points`(`PointsMaterial`: 色・大きさ・`sizeAttenuation` 偽・`transparent` 真・`depthTest` 偽・`depthWrite` 偽)、位置を origin、`raycast` を空、`frustumCulled` 偽。
+- `collision-points.ts`: `COLLISION_POINTS_NAME = 'sv-model3d-collision'`、`COLLISION_POINT_COLOR = 0xff0000`、`COLLISION_SPHERE_RADIUS_DEFAULT = 0.02`、`COLLISION_RENDER_ORDER = 1100`(`OVERLAY_RENDER_ORDER` より後)。`createCollisionPoints(origin, positions, radius)`: `BufferGeometry` の位置へ positions を入れた `Points`(`PointsMaterial`: 色・大きさ `radius × 2`・`sizeAttenuation` 真・`transparent` 真・不透明度 0.5・`depthTest` 偽・`depthWrite` 偽)、位置を origin、`raycast` を空、`frustumCulled` 偽。
+- `collision-preview.ts`: `COLLISION_PREVIEW_NAME = 'sv-model3d-collision-preview'`、色 `PREVIEW_BEFORE_COLOR = 0x9ca3af`・`PREVIEW_AFTER_COLOR = 0x6b7280`・`PREVIEW_GROUND_COLOR = 0x9ca3af`。`boxEdgeVertices(box)` は箱の 12 辺(24 点)、`groundGuideVertices(box, z)` は高さ z の四角(8 点。mmview2 `buildBottomFaceGuidePoints`)。`createCollisionPreview(preview)`: `LineDashedMaterial`(不透明度 0.9・dash 0.06・gap 0.04・`depthTest` 偽・`depthWrite` 偽)の `LineSegments`(`computeLineDistances` 済み、名前は mmview2 と同じ `Original-BBox-Preview`・`Adjusted-BBox-Preview`・`Ground-Margin-Preview`)を `Group` に入れ、位置を origin、向きを quaternion にする。描くものが無ければ null。
 - `Model3dLayer`:
-  - `setCollisionPoints(origin, positions)`: 前の組を外して解放し、positions が null か長さ 0 なら置かない。組は層の根の直下(`models` の外。拾う口と遠平面の箱は辿らない)に置き、表示は `#collisionVisible` に従う。描き直しを頼む。
+  - `setCollisionPoints(origin, positions)`: 前の組を外して解放し、positions が null か長さ 0 なら置かない。組は層の根の直下(`models` の外。拾う口と遠平面の箱は辿らない)に置き、表示は `#collisionVisible` と点滅の位相に従う。点滅の時計を合わせ、描き直しを頼む。
   - `setCollisionPointsVisible(visible)`: 覚えて、組があれば `visible` を替える。
-  - `collisionPointCount()`: 置いている組の点の数(無ければ 0)。`collisionPointsShown()`: 組を置いていて見えるか。区画の `data-drawn`(見えていれば点の数、そうでなければ 0)と単体試験が読む。
+  - `setCollisionPointRadius(radius)`: 0 より大きい有限の値だけ覚え、組があれば材質の大きさを `radius × 2` に替える。次に置く組にも効く。
+  - `setCollisionFlashing(on)`: 覚えて時計を合わせる(`#syncFlash`: ON で組があるときだけ `setInterval(COLLISION_FLASH_INTERVAL_MS)` で表示を反転し、描き直しを頼む。OFF か組が無ければ時計を止めて表示へ戻す)。`collisionFlashing()`: 時計が動いているか。
+  - `setCollisionPreview(preview)`: 前の組を外して解放し、null でなければ `createCollisionPreview` の組を根の直下に置く。`collisionPreviewShown()`。`dispose()` で外す。
+  - `collisionPointCount()`: 置いている組の点の数(無ければ 0)。`collisionPointsShown()`: 組を置いていて見えるか。結果の行の `data-drawn`(見えていれば点の数、そうでなければ 0)と単体試験が読む。
   - `setCheckHidden(id)`: 隠すモデルを 1 つ覚える(null で解く)。モデルの見え方は `outer.visible = 表示の要求 ∧ id でない` とし、`setVisible` は表示の要求を覚えてから同じ式で当てる。補助の表示も同じ。遠平面の箱を求め直させる。`clear()`・`remove(id)` で覚えた id が消えたら解く。
 
-### 61.8. 区画(`model-collision-panel.ts`)
+### 61.8. 操作モードの中身(`model-collision-panel.ts`)
 
-- 部品 `sv-model-collision-panel`。入力は無く、`ModelCollisionService` と `I18nService` を読む。宿の中身 `model3d-ops-host.ts`(§64.4。区画と浮いた窓の両方が置く)の中で、競合の下書きでないときに操作パネルの後に置く。
-- テスト ID: 枠 `model-collision`、`model-collision-run`・`model-collision-cancel`・`model-collision-clear`・`model-collision-ground`・`model-collision-margin`・`model-collision-exclude-bottom`・`model-collision-show-points`・`model-collision-hide-model`・理由 `model-collision-blocked`・進み具合 `model-collision-progress`・結果 `model-collision-result`(`data-hits` に干渉した点の数、`data-drawn` に層が描いている点の数)・要約の行 `model-collision-summary`・失敗 `model-collision-failure`。
-- 数値の欄は `(input)` で打った都度サービスへ渡し、欄の文字は書き換えない(mmview2 と同じ)。初めの表示だけ条件の値を入れる。
-- 辞書 `model3d.collision`: `title`・`run`・`cancel`・`clear`・`groundMargin`・`boxMargin`・`excludeBottom`・`showPoints`・`hideModel`・`hit`(`{count}`)・`clearResult`・`boxSize`(`{x}`・`{y}`・`{z}`)・`readStats`(`{nodes}`・`{points}`)・`elapsed`(`{seconds}`)・`unreadable`(`{count}`)・`sampled`(`{shown}`)・`stageHierarchy`・`stagePoints`(`{points}`)・`blocked.hidden`・`blocked.loading`・`blocked.noShape`・`blocked.preparing`・`failed.hierarchy`・`failed.invalid`。
-- 純関数 `collisionSummaryLines(result, t)`(`src/renderer/model-collision/collision-summary.ts`): 機能設計 §61.6 の行(箱の大きさ・読んだノードと点・処理の時間・読めないノード・間引き)を辞書から組む。数の桁区切りは `toLocaleString('en-US')`。
+- 部品 `sv-model-collision-panel`。入力は無く、`ModelCollisionService` と `I18nService` を読む。操作パネル `model3d-ops-panel.ts` の `@switch (mode)` の `@case ('collision')` の枝に置く(mmview2 の口 `cadOpMode` の枝と同じ位置。座標系の行の後、下の段の前)。
+- テンプレートと CSS は mmview2 `carryin-route/model-collision-panel.ts` の写し: `.op-block.collision-block` > `.btn-row`(`.btn.run-btn`(`.spinner` か `.run-icon` の再生の印 + 「実行」)・`.btn`「結果クリア」)→ `p.result`(`.hit`)→ `p.note` か `p.pending` → `label.num-field` × 3(`span` + `input`)→ `label.check` × 4(`input` + `span`)。CSS の値(`.btn` は地 `--app-bg`・角 3 px・ホバーで枠と文字が accent、`.result` は `--hover-bg` の地で `.hit` は `#d1242f` と `rgba(209, 36, 47, 0.12)`、`.num-field input` は幅 68 px、`.check` は gap 5 px、`.spinner` は 12 px の回る枠線)は mmview2 と同じ。`:host { flex: none }`。
+- テスト ID: 枠 `model-collision`(`data-state`)、`model-collision-run`・`model-collision-clear`・結果 `model-collision-result`(`data-hits` に干渉した点の数、`data-drawn` に層が描いている点の数)・付記 `model-collision-note`・`model-collision-pending`・`model-collision-ground`・`model-collision-radius`・`model-collision-margin`・`model-collision-exclude-bottom`・`model-collision-preview`・`model-collision-hide-model`・`model-collision-flash`。
+- 「実行」は `svc.running() || svc.blocked() !== null` で `aria-disabled`、title は塞がれていれば `blocked.<理由>`、そうでなければ `tooltipRun`。押下はハンドラの先頭で捨てる。
+- 数値の欄は `(input)` で打った都度サービスへ渡す。欄の文字は、`viewChild` と effect(`syncFieldText`)で、読んだ値(`parseFloat`)がサービスの値と違うときだけ書く(欄ごとに別の effect。mmview2 と同じ)。
+- `resultMessage`(computed): 失敗なら `failed`(`{error}` は `failedReason.<理由>`)、結果があれば `hit`(`{count}` は桁区切り)か `clearResult`、無ければ null。`hasCollision` は `hits > 0`。`noteLine`: 結果があれば `note`(`{nodes}`・`{count}`)、読めないノードがあれば区切り(ja は空、en は空白)+ `noteUnreadable`(`{count}`)。
+- 辞書 `model3d.collision`(値は mmview2 `carryinRoute.*` の写し): `mode`・`run`・`clear`・`tooltipRun`・`tooltipClear`・`groundMargin`・`sphereRadius`・`bboxMargin`・`tooltipGroundMargin`・`tooltipSphereRadius`・`tooltipBboxMargin`・`excludeBottom`・`marginPreview`・`hideModel`・`flashSpheres`・`tooltipExcludeBottom`・`tooltipMarginPreview`・`tooltipHideModel`・`tooltipFlashSpheres`・`hit`(`{count}`)・`clearResult`・`failed`(`{error}`)・`failedReason.hierarchy`・`failedReason.invalid`・`note`(`{nodes}`・`{count}`)・`noteUnreadable`(`{count}`)・`pending`・`autoRun`・`tooltipAutoRun`・`modeLockedWhileChecking`・`modeMultiTransformOn`・`modeDisabled`・`opModeMoved`・`blocked.hidden`・`blocked.loading`・`blocked.noShape`・`blocked.preparing`。
+- 操作パネル側(§14.14.7): ショートカット「干渉チェック」(アイコン `collision`)の可否 `collisionSelectable = !running ∧ !simultaneous ∧ canEdit`、理由 `opModeTooltip`、判定中は全ショートカットを `aria-disabled`(顔ぶれは `linkedSignal` で保つ)、同時変形 ON で `collision` → `move` へ移して `movedNotice`、下の段の `model3d-collision-auto`(`.icon-btn.port-btn`、アイコン `collisionAuto`、`.on` は `autoRun`)。
 
 ### 61.9. なぜその構造か
 
@@ -188,7 +227,7 @@ signal: `conditions`・`state`・`progress`・`result`・`failure`(`'hierarchy' 
 | §61.4 | §61.6・§61.8 |
 | §61.5 | §61.2・§61.3・§61.4・§61.5 |
 | §61.6 | §61.5・§61.8 |
-| §61.7 | §61.7 |
+| §61.7 | §61.3・§61.7 |
 | §61.8 | §61.5・§61.6 |
 | §61.9 | §61.6.3 |
 
@@ -197,5 +236,5 @@ signal: `conditions`・`state`・`progress`・`result`・`failure`(`'hierarchy' 
 - `collision-judge.ts`: 値を直接渡す(`test/renderer/model-collision/collision-judge.test.ts`)。
 - `collision-run.ts`: 偽の読み取りの口(木・proxy・ノードのバイト列・復号)で走らせる(`test/renderer/model-collision/collision-run.test.ts`)。
 - `model-collision.service.ts`: 偽の行・層・実行で状態と契機を見る(`test/renderer/services/model-collision.service.test.ts`)。
-- `Model3dLayer` の追加分と `collision-points.ts`: WebGL を持たない three の `Scene` で見る(`test/renderer/view/model3d/model3d-layer-collision.test.ts`)。
-- 区画: テンプレートの原文と辞書の照合(`test/renderer/app/model-collision-panel.test.ts`)。見た目は E2E(`e2e/model-collision.spec.ts`)で見る。
+- `Model3dLayer` の追加分と `collision-points.ts`・`collision-preview.ts`: WebGL を持たない three の `Scene` で見る(`test/renderer/view/model3d/model3d-layer-collision.test.ts`)。
+- 操作モードの中身: テンプレートの原文と辞書を mmview2 の原文・辞書と照合する(`test/renderer/app/model-collision-panel.test.ts`)。見た目は E2E(`e2e/model-collision.spec.ts`)で見る。

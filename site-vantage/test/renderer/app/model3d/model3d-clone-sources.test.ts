@@ -49,14 +49,26 @@ describe('UT-1582 操作パネルの原文は mmview2 の float-menu の区画�
   it('構成とテスト ID', () => {
     const src = read('app/model3d/model3d-ops-panel.ts');
     const tpl = templateOf(src);
-    expectInOrder(tpl, ['class="head-row"', 'class="mode-shortcut-grid"', 'class="mode-shortcut-divider"', 'coord-row', 'class="op-block"', 'class="axis-grid"', 'scale-block', 'reloc-block', 'joint-block', 'action-row', 'class="base-notices"', 'class="disp-block"', 'class="save-row"']);
+    expectInOrder(tpl, ['class="head-row"', 'class="mode-shortcuts"', 'class="mode-shortcut-viewport"', 'class="mode-shortcut-grid"', 'class="mode-shortcut-nav"', 'class="mode-shortcut-expand"', 'class="mode-shortcut-divider"', 'mode-moved-row', 'multi-count-row', 'coord-row', 'class="op-block"', 'class="axis-grid"', 'scale-block', 'reloc-block', 'joint-block', '<sv-model-collision-panel />', 'action-row', 'port-btn', 'model3d-look-edges', 'class="base-notices"', 'class="disp-block"', 'class="save-row"']);
     expect(tpl).toContain('class="amount-presets"');
     expect(tpl).not.toContain('<fieldset');
-    for (const id of ['model3d-ops-title', 'model3d-ops-lock', 'model3d-ops-visible', 'model3d-ops-close', 'model3d-move-step', 'model3d-move-preset', 'model3d-rotate-step', 'model3d-rotate-preset', 'model3d-scale-lock', 'model3d-scale-factor', 'model3d-scale-shrink', 'model3d-scale-enlarge', 'model3d-reloc-pivot', 'model3d-reloc-level', 'model3d-reloc-align', 'model3d-space-site', 'model3d-space-object', 'model3d-base-notice', 'model3d-disp', 'model3d-multi-count', 'model3d-baseline-set', 'model3d-baseline-reset', 'model3d-look-edges', 'model3d-look-bbox', 'model3d-look-transparent', 'model3d-ops-cancel', 'model3d-ops-save', 'model3d-joint', 'model3d-resize']) {
+    // ショートカット・座標系・op-block は変形できる(または同時変形で動かせる)ときだけ描く(MM と同じ条件)
+    expect(tpl).toMatch(/@if \(showOps\(\)\) \{\s*<!--[^>]*-->\s*<div class="mode-shortcuts"/);
+    // 見出しは MM の埋め込みの見出し(26 px・--surface・13 px の太くない題)で、ロック・表示は共有の部品
+    expect(tpl).toContain('<sv-model3d-head-actions [row]="r" />');
+    expect(read('app/model3d/model3d-head-actions.ts')).toContain('data-testid="model3d-ops-lock"');
+    expect(src).toContain('.head-row { display: flex; align-items: center; gap: 2px; height: 26px; box-sizing: border-box; margin: 0 -6px; padding: 0 4px 0 6px; border-bottom: 1px solid var(--border); background: var(--surface); }');
+    expect(src).toContain('.head-row .title { flex: 1; min-width: 0; font-size: 13px; font-weight: normal;');
+    for (const id of ['model3d-ops-title', 'model3d-ops-close', 'model3d-mode-prev', 'model3d-mode-next', 'model3d-mode-expand', 'model3d-mode-moved', 'model3d-collision-auto', 'model3d-move-step', 'model3d-move-preset', 'model3d-rotate-step', 'model3d-rotate-preset', 'model3d-scale-lock', 'model3d-scale-factor', 'model3d-scale-shrink', 'model3d-scale-enlarge', 'model3d-reloc-pivot', 'model3d-reloc-level', 'model3d-reloc-align', 'model3d-space-site', 'model3d-space-object', 'model3d-base-notice', 'model3d-disp', 'model3d-multi-count', 'model3d-baseline-set', 'model3d-baseline-reset', 'model3d-look-edges', 'model3d-look-bbox', 'model3d-look-transparent', 'model3d-ops-cancel', 'model3d-ops-save', 'model3d-joint', 'model3d-resize']) {
       expect(tpl, id).toContain(`data-testid="${id}"`);
     }
-    for (const id of ["'model3d-mode-' + m", "'model3d-move-' + a + '-plus'", "'model3d-rotate-' + a + '-minus'", "'model3d-scale-' + a", "'model3d-reloc-limit-' + l"]) expect(tpl, id).toContain(id);
-    expect(src).toContain('.mode-shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px;');
+    for (const id of ["'model3d-mode-' + m.id", "'model3d-move-' + a + '-plus'", "'model3d-rotate-' + a + '-minus'", "'model3d-scale-' + a", "'model3d-reloc-limit-' + l"]) expect(tpl, id).toContain(id);
+    expect(src).toContain('.mode-shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; transition: transform 0.15s ease; }');
+    expect(src).toContain('.mode-shortcut-viewport { flex: 1; min-width: 0; height: 44px; overflow: hidden; }');
+    expect(src).toContain('.mode-shortcut-nav .icon-btn { width: 20px; height: 20px; }');
+    expect(src).toContain('.mode-moved-row { align-items: flex-start; padding: 4px 6px; color: #2b1a00; background: #f0b429; border-radius: 4px; line-height: 1.35; }');
+    expect(src).toContain('.head-row + .action-row, .action-row:first-child { padding-top: 0; border-top: none; margin-top: 0; }');
+    expect(src).toContain('.port-btn { margin-right: 8px; }');
     expect(src).toContain('.op-input { flex: none; width: 148px;');
     expect(src).toContain('.base-notice-set { color: #d1242f; }');
     expect(src).toContain('.base-notice-restored { color: #1a7f37; }');

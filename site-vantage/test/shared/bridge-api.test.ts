@@ -166,7 +166,7 @@ describe('parseSettingsPatch', () => {
     expect(DEFAULT_SETTINGS).toEqual({
       language: null,
       theme: null,
-      panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'display' }, map: { open: true, height: 320 }, model3d: { dock: 'embed', x: 16, y: 16 } },
+      panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'display' }, map: { open: true, height: 320 }, model3d: { dock: 'embed', x: 16, y: 16, width: 280 } },
       pointBudget: 8_000_000,
       pointSize: 2,
       pointSizeMode: 'attenuated',
