@@ -1,6 +1,7 @@
 // 中央パネルの分割レイアウトとペインの選択の純関数(詳細設計 §58.3)。既定・寛容な読み・厳しい検証・操作・表示の大きさ。
 // main(settings-store.ts)と renderer(viewport.ts)の両方が使う。bridge-api.ts がここの値を import するので、ここは bridge-api.ts から型だけを import する(値を import すると読み込みの順で循環する)。
 import type { CenterLayout, ElevationFacing, PaneCrop, PaneKind, PaneSetting, PaneView3dSetting, RowLayout } from './bridge-api.ts';
+import { DEFAULT_PANE_DISPLAY, isPaneDisplay, readPaneDisplay, samePaneDisplay } from './pane-display.ts';
 
 /** 比の範囲(上下・左右とも)。 */
 export const CENTER_RATIO = { min: 0.1, max: 0.9 } as const;
@@ -26,8 +27,8 @@ const PROJECTIONS: readonly PaneView3dSetting['projection'][] = ['perspective', 
 const NAVS: readonly PaneView3dSetting['nav'][] = ['firstPerson', 'orbit'];
 const VIEW_LOCKS: readonly PaneView3dSetting['viewLock'][] = ['none', 'top', 'bottom', 'side'];
 /** 既定の 3D 表示(bridge-api.ts の DEFAULT_PANE_VIEW と同じ値。§58.16)。 */
-const DEFAULT_VIEW: PaneView3dSetting = { source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true };
-const VIEW_KEYS = ['source', 'projection', 'nav', 'dollhouse', 'viewLock', 'markers'] as const;
+const DEFAULT_VIEW: PaneView3dSetting = { source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true, display: DEFAULT_PANE_DISPLAY };
+const VIEW_KEYS = ['source', 'projection', 'nav', 'dollhouse', 'viewLock', 'markers', 'display'] as const;
 const among = <T>(list: readonly T[]) => (v: unknown): v is T => (list as readonly unknown[]).includes(v);
 const isCrop = among(CROPS);
 const isKind = among(KINDS);
@@ -41,8 +42,9 @@ const VIEW_CHECK: { readonly [K in keyof PaneView3dSetting]: (v: unknown) => v i
   dollhouse: isBool,
   viewLock: among(VIEW_LOCKS),
   markers: isBool,
+  display: isPaneDisplay,
 };
-const sameView = (a: PaneView3dSetting, b: PaneView3dSetting): boolean => a === b || VIEW_KEYS.every((k) => a[k] === b[k]);
+const sameView = (a: PaneView3dSetting, b: PaneView3dSetting): boolean => a === b || VIEW_KEYS.every((k) => (k === 'display' ? samePaneDisplay(a.display, b.display) : a[k] === b[k]));
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clampRatio = (r: number): number => Math.min(CENTER_RATIO.max, Math.max(CENTER_RATIO.min, r));
@@ -107,7 +109,9 @@ export function fixCenterLayout(l: CenterLayout): CenterLayout {
 function readView(v: unknown, fb: PaneView3dSetting): PaneView3dSetting {
   const o = isRecord(v) ? v : {};
   const out = { ...fb } as Record<keyof PaneView3dSetting, unknown>;
-  for (const k of VIEW_KEYS) if (VIEW_CHECK[k](o[k])) out[k] = o[k];
+  for (const k of VIEW_KEYS) if (k !== 'display' && VIEW_CHECK[k](o[k])) out[k] = o[k];
+  // 表示設定は項目ごとに寛容に読む(前の版の view には無いので既定で埋まる。§58.16)
+  out.display = readPaneDisplay(o['display'], fb.display ?? DEFAULT_PANE_DISPLAY);
   const view = out as unknown as PaneView3dSetting;
   return sameView(view, fb) ? fb : view;
 }

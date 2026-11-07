@@ -21,6 +21,8 @@ import type { Result, ResultError } from './result.ts';
 import { DEFAULT_LEFT_SECTION, type LeftSectionId, isLeftSection } from './left-sections.ts';
 import { DEFAULT_RIGHT_SECTION, type RightSectionId, isRightSection } from './right-sections.ts';
 import { DEFAULT_CENTER_LAYOUT, parseCenterLayout } from './center-layout.ts';
+import { ATTENUATED_POINT_SIZE_LIMIT, DEFAULT_BACKGROUND, DEFAULT_PANE_DISPLAY, POINT_SIZE_LIMIT, type PaneDisplay, type PointSizeModeSetting, isAttenuatedPointSize, isBackground, isPointSize, isPointSizeMode } from './pane-display.ts';
+export { ATTENUATED_POINT_SIZE_LIMIT, DEFAULT_BACKGROUND, DEFAULT_PANE_DISPLAY, POINT_SIZE_LIMIT, POINT_SIZE_MODES, isAttenuatedPointSize, isBackground, isPointSize, isPointSizeMode, mergePaneDisplay, paneDisplayOf, readPaneDisplay, type PaneDisplay, type PaneDisplayPatch, type PointSizeModeSetting } from './pane-display.ts';
 import { CLOUD_PROJECTION_DEFAULT, type CloudProjection, type CloudQualitySettings, DEFAULT_CLOUD_QUALITY, EDL_DEFAULT, POINT_COLOR_MODE_DEFAULT, POINT_TRANSPARENCY, type PointColorMode, isCloudProjection, isPointColorMode, isPointTransparency, parseCloudQualityPatch } from './cloud-display.ts';
 
 export const CHANNELS = {
@@ -135,9 +137,11 @@ export interface PaneView3dSetting {
   readonly viewLock: PaneViewLock;
   /** ロケーションマーカーを出すか。 */
   readonly markers: boolean;
+  /** そのペインの点群の表示設定(プライマリ以外。機能設計 §47.2)。 */
+  readonly display: PaneDisplay;
 }
-/** 既定の 3D 表示(点群・平行投影・オービット・ドールハウスなし・サイドの固定。今までの立面と同じ見え方)。 */
-export const DEFAULT_PANE_VIEW: PaneView3dSetting = { source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true };
+/** 既定の 3D 表示(点群・平行投影・オービット・ドールハウスなし・サイドの固定・既定の表示設定。今までの立面と同じ見え方)。 */
+export const DEFAULT_PANE_VIEW: PaneView3dSetting = { source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true, display: DEFAULT_PANE_DISPLAY };
 export interface PaneSetting { readonly kind: PaneKind; readonly facing: ElevationFacing; readonly crop: PaneCrop; readonly view: PaneView3dSetting }
 /** 段(上か下)。split は左右に分けるか、ratio は左の割合。 */
 export interface RowLayout { readonly split: boolean; readonly ratio: number; readonly left: PaneSetting; readonly right: PaneSetting }
@@ -291,17 +295,14 @@ export const SETTINGS_LIMITS = {
   /** 3D モデルの操作パネルの浮いた窓の位置(詳細設計 §64.2)。 */
   model3dPanel: { min: 0, max: 20000 },
   pointBudget: { options: [2_000_000, 4_000_000, 8_000_000, 16_000_000, 24_000_000, 40_000_000, 60_000_000, 100_000_000], default: 8_000_000 },
-  pointSize: { min: 1, max: 5, default: 2 },
-  /** 減衰の大きさ(IVION の Attenuated の選択欄と既定にそろえる。詳細設計 §12.13)。 */
-  attenuatedPointSize: { min: 0.01, max: 1, step: 0.01, default: 0.7 },
+  pointSize: POINT_SIZE_LIMIT,
+  /** 減衰の大きさ(IVION の Attenuated の選択欄と既定にそろえる。詳細設計 §12.13)。値の正は pane-display.ts。 */
+  attenuatedPointSize: ATTENUATED_POINT_SIZE_LIMIT,
   cacheLimits: CACHE_LIMITS,
 } as const;
 
-/** 点の大きさの方式(既定は減衰)。 */
-export type PointSizeModeSetting = 'fixed' | 'attenuated';
-export const POINT_SIZE_MODES: readonly PointSizeModeSetting[] = ['fixed', 'attenuated'];
+/** 点の大きさの方式(既定は減衰)は pane-display.ts(PointSizeModeSetting・POINT_SIZE_MODES)。 */
 /** 3D 表示の背景色の既定とプリセット(黒・濃い灰・灰・白。詳細設計 §12.14)。 */
-export const DEFAULT_BACKGROUND = '#000000';
 export const BACKGROUND_PRESETS: readonly string[] = ['#000000', '#202020', '#808080', '#ffffff'];
 
 /** 3D モデルの設定の既定(機能設計 §13.16.1 と mmview2 の cad-preview-settings.service.ts の値。透明度 50% は不透明度 0.5)。 */
@@ -844,16 +845,7 @@ export const isNonEmptyString = (v: unknown): v is string => typeof v === 'strin
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** 点の大きさは 1〜5 の整数(機能設計 §2.6)。 */
-export const isPointSize = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= SETTINGS_LIMITS.pointSize.min && v <= SETTINGS_LIMITS.pointSize.max;
-/** 減衰の大きさ: 0.01〜1 の 0.01 刻み(浮動小数の誤差は 1e-9 まで許す)。 */
-export const isAttenuatedPointSize = (v: unknown): v is number => {
-  const { min, max, step } = SETTINGS_LIMITS.attenuatedPointSize;
-  return finite(v) && v >= min - 1e-9 && v <= max + 1e-9 && Math.abs(v / step - Math.round(v / step)) < 1e-6;
-};
-export const isPointSizeMode = (v: unknown): v is PointSizeModeSetting => v === 'fixed' || v === 'attenuated';
-/** 背景色: # と 16 進 6 桁の英小文字。 */
-export const isBackground = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v);
+// isPointSize・isAttenuatedPointSize・isPointSizeMode・isBackground は pane-display.ts(上で再 export)。
 /** 選択の枠の色: # と 16 進 6 桁(大小を問わない。持つときは英小文字にそろえる)。 */
 export const isSelectionColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
 /** 選択の枠の不透明度: 0〜1。 */

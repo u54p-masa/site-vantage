@@ -51,7 +51,8 @@ describe('右ツールバーの部品', () => {
     expect(tpl).not.toContain('right-section-settings');
     // サイトの情報の区画は左パネルのサイトの節のサブパネルへ移して除いた(機能設計 §57.4)。
     for (const gone of ['right-section-site', '<sv-site-info']) expect(tpl).not.toContain(gone);
-    for (const tag of ['sv-display-panel', 'sv-clip-panel', 'sv-measure-panel', 'sv-volume-panel', 'sv-ai-label-section', 'sv-plate-section', 'sv-mesh-section', 'sv-bim-section']) expect(tpl).toContain(`<${tag} />`);
+    // 表示の区画は 2026-11-07 からプライマリの包み(primary-display-panel.ts)。
+    for (const tag of ['sv-primary-display-panel', 'sv-clip-panel', 'sv-measure-panel', 'sv-volume-panel', 'sv-ai-label-section', 'sv-plate-section', 'sv-mesh-section', 'sv-bim-section']) expect(tpl).toContain(`<${tag} />`);
     const fill = tpl.slice(tpl.indexOf("@if (shown() === 'models' || shown() === 'library')"));
     expect(fill.length).toBeLessThan(tpl.length);
     expect(fill).toContain('<sv-model3d-panel');

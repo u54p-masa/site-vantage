@@ -167,6 +167,8 @@ export interface SubViewFrame {
   /** 描く直前(scale は canvas に収める縮尺 0〜1)と直後に呼ぶ。uniform の差し替えと戻し。 */
   before?(scale: number): void;
   after?(): void;
+  /** エッジの強調を掛ける点群の根(null で掛けない。省けばプライマリと同じ。ペインごとの表示設定。詳細設計 §47.6)。 */
+  readonly edlCloud?: Object3D | null;
 }
 
 /** プライマリビューより先に canvas の左下へ描き、2D の canvas へ写す副ペイン(点群の立面。詳細設計 §58.7)。 */
@@ -257,7 +259,7 @@ export class ViewEngine {
       f.before?.(scale);
       const shown = scene.children.map((c) => c.visible);
       for (const c of scene.children) c.visible = f.only.includes(c);
-      edl.setEdl(this.#edl.cloud);
+      edl.setEdl(f.edlCloud === undefined ? this.#edl.cloud : f.edlCloud);
       renderer.setViewport(0, 0, vw, vh);
       renderer.setScissor(0, 0, vw, vh);
       renderer.setScissorTest(true);

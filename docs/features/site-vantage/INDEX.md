@@ -107,12 +107,12 @@
 | | 　8.8. 単体試験の分け方と対応関係 (L269) | 1.4KB | 純関数(cache-key.ts・eviction.ts・dataset-version.ts・hi… |
 | | 　8.9. 既知の制約 (L286) | 0.6KB | 使用量は記録の大きさの合計で、ファイルシステムの端数と索引のファイルを含まないので、ディスクの実際の… |
 | | 　8.10. オフライン (L292) | 13.9KB | 振る舞いの正は機能設計 §7.15。ここには判定・記録・流れの契約と、変わる関数を書く。キャッシュか… |
-| [detailed-design/center-layout.md](detailed-design/center-layout.md) | (全体) | 32.0KB | 機能設計は functional-design.md §58。移植元は無い(bundle-edito… |
+| [detailed-design/center-layout.md](detailed-design/center-layout.md) | (全体) | 33.8KB | 機能設計は functional-design.md §58。移植元は無い(bundle-edito… |
 | | 58. 中央パネルの分割レイアウトとペインの選択 (L3) | 0.2KB |  |
 | | 　58.1. ファイル構成 (L7) | 2.0KB | ファイル | 区分 | 中身 | |
 | | 　58.2. 設定の型(`bridge-api.ts`) (L30) | 1.2KB | export const PANE_KINDS = ['view3d', 'map', 'eleva… |
 | | 　58.3. `center-layout.ts`(純関数) (L48) | 2.7KB | 定数: |
-| | 　58.4. 設定の保存(`settings-store.ts`) (L75) | 0.5KB | normalizeSettings(o, instanceIds, centerDefault = … |
+| | 　58.4. 設定の保存(`settings-store.ts`) (L75) | 0.7KB | normalizeSettings(o, instanceIds, centerDefault = … |
 | | 　58.5. `Viewport` のペインの並び (L81) | 1.7KB | 中央パネルの部品(sv-viewport)は .layout(縦の flex)を持ち、上の段(.ro… |
 | | 　58.6. `PaneMenu`(`pane-menu.ts`) (L91) | 0.9KB | 入力: slot: PaneSlot、layout: CenterLayout。出力: change… |
 | | 　58.7. 副ペインのパス(`view-engine.ts`・`cloud-edl.ts`) (L97) | 2.3KB | export interface SubViewFrame { |
@@ -124,17 +124,17 @@
 | | 　58.13. 単体試験の対象とカバレッジの除外 (L167) | 0.5KB | 対象: center-layout.ts の全関数、settings-store.ts の cent… |
 | | 　58.14. 対応関係 (L172) | 0.3KB | 機能設計 | 詳細設計 | |
 | | 　58.15. 立面のペインのクロップ (L188) | 4.7KB | 保存(src/shared/crop.ts・bridge-api.ts・settings-store… |
-| | 　58.16. プライマリ以外の 3D 表示のペイン(段階 ③) (L207) | 7.1KB | 型(bridge-api.ts): PANE_KINDS = ['view3d', 'map']。P… |
-| [detailed-design/cloud-settings.md](detailed-design/cloud-settings.md) | (全体) | 15.3KB | 上位は機能設計 §47(functional-design/cloud-settings.md)。移… |
+| | 　58.16. プライマリ以外の 3D 表示のペイン(段階 ③) (L207) | 8.7KB | 型(bridge-api.ts): PANE_KINDS = ['view3d', 'map']。P… |
+| [detailed-design/cloud-settings.md](detailed-design/cloud-settings.md) | (全体) | 16.6KB | 上位は機能設計 §47(functional-design/cloud-settings.md)。移… |
 | | 47. 点群の表示の設定 (L3) | 0.4KB |  |
 | | 　47.1. ファイル構成 (L7) | 2.2KB | ファイル | 変えること | |
 | | 　47.2. `cloud-display.ts` (L29) | 4.0KB | export const POINT_COLOR_MODES = ['rgb', 'dataset'… |
 | | 　47.3. 設定の保存と読み直し (L80) | 1.1KB | AppSettings に pointColorMode: PointColorMode・edl: … |
 | | 　47.4. 点の材質と描き方 (L88) | 1.3KB | 共有の uniform に uColorMode(0 カラー、1 データセットの色)・uOpacit… |
 | | 　47.5. エッジの強調(`cloud-edl.ts`) (L95) | 1.7KB | bundle-editor の cloud-depth.ts のエッジの強調の分(CLOUD_EDL… |
-| | 　47.6. `SiteViewController` と区画 (L116) | 2.9KB | export interface CloudDisplay { readonly colorMode… |
-| | 　47.7. 単体試験の方針 (L132) | 0.7KB | cloud-display.ts の純関数(丸め・検証・読み直し・preset と値と上限の変更・色… |
-| | 　47.8. 対応関係 (L137) | 0.6KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
+| | 　47.6. `SiteViewController` と区画 (L116) | 4.1KB | export interface CloudDisplay { readonly colorMode… |
+| | 　47.7. 単体試験の方針 (L133) | 0.7KB | cloud-display.ts の純関数(丸め・検証・読み直し・preset と値と上限の変更・色… |
+| | 　47.8. 対応関係 (L138) | 0.6KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
 | [detailed-design/crop-view.md](detailed-design/crop-view.md) | (全体) | 13.3KB | 上位は機能設計 §45(functional-design/crop-view.md)。値と振る舞い… |
 | | 45. クロップ中の視点と向きのボタン (L3) | 0.6KB |  |
 | | 　45.1. ファイル構成 (L7) | 1.7KB | ファイル | 変更 | 責務 | |
@@ -469,7 +469,7 @@
 | | 　53.13. なぜその構造か (L164) | 1.0KB | 平行投影の状態はナビゲータの旗 1 つにし、OrbitState に持たせない: オービットを置く経… |
 | | 　53.14. 単体試験の対象とカバレッジの除外 (L170) | 1.1KB | 単位 | 対象 | 入力の作り方 | |
 | | 　53.15. 対応関係 (L183) | 0.5KB | 機能設計 § | 実装対象 | 本章 | |
-| [detailed-design/right-toolbar.md](detailed-design/right-toolbar.md) | (全体) | 14.4KB | 機能設計 §21 を実装の単位へ落とす。要件は §3.21(REQ-330〜REQ-337)。写す元… |
+| [detailed-design/right-toolbar.md](detailed-design/right-toolbar.md) | (全体) | 14.8KB | 機能設計 §21 を実装の単位へ落とす。要件は §3.21(REQ-330〜REQ-337)。写す元… |
 | | 22. 右パネルの右ツールバー (L3) | 0.3KB |  |
 | | 　22.1. ファイル構成 (L7) | 2.1KB | ファイル | 新規 / 変更 | 中身 | |
 | | 　22.2. 設定(`settings.json` の `panels.right`) (L25) | 1.3KB | キー | 型 | 既定 | 備考 | |
@@ -479,7 +479,7 @@
 | | 　22.6. `AppShell` と `TopBar` (L71) | 0.6KB | 列: grid-template-columns の末尾に RIGHT_TOOLBAR_PX px … |
 | | 　22.7. E2E の支え (L77) | 0.8KB | openSection(page, id): right-tool-<id の aria-press… |
 | | 　22.8. 単体試験の方針 (L83) | 0.5KB | right-toolbar-layout.ts と right-sections.ts は値を直接渡… |
-| | 　22.9. 区画への振り分け(機能設計 §21.11) (L88) | 3.4KB | 部品 | 中身 | 注入 | testId | |
+| | 　22.9. 区画への振り分け(機能設計 §21.11) (L88) | 3.9KB | 部品 | 中身 | 注入 | testId | |
 | [detailed-design/top-bar.md](detailed-design/top-bar.md) | (全体) | 8.3KB | 機能設計 §59 を実装の単位へ落とす。要件は §3.59(REQ-960〜REQ-962)。利用者… |
 | | 59. トップバーの利用者名とユーザーメニュー (L3) | 0.3KB |  |
 | | 　59.1. ファイル構成 (L7) | 1.3KB | ファイル | 新規 / 変更 | 中身 | |
@@ -658,7 +658,7 @@
 | | 　7.14. 対応関係 (L366) | 0.7KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　7.15. オフライン (L381) | 9.8KB | IVION に接続できないとき、またはそのインスタンスに IVION のログインが無いとき(ログアウ… |
 | | 　7.16. 既知の制約 (L477) | 1.4KB | オフラインの権限: オフラインでは、IVION で外された権限と変わったデータを見分けられない。この… |
-| [functional-design/center-layout.md](functional-design/center-layout.md) | (全体) | 24.6KB | 要件は requirements.md §3.58(REQ-950〜REQ-959)。詳細設計は d… |
+| [functional-design/center-layout.md](functional-design/center-layout.md) | (全体) | 25.2KB | 要件は requirements.md §3.58(REQ-950〜REQ-959)。詳細設計は d… |
 | | 58. 中央パネルの分割レイアウトとペインの選択 (L3) | 0.2KB |  |
 | | 　58.1. 構成 (L7) | 1.5KB | 中央パネルは上の段と下の段からなり、各段は左のペインと右のペインからなる。ペインの位置は top-l… |
 | | 　58.2. UI イメージ (L14) | 0.1KB | !中央パネルの分割レイアウトの UI イメージ |
@@ -668,19 +668,19 @@
 | | 　58.6. 点群の立面のペイン (L50) | 2.5KB | 段階 ③(2026-11-06)で立面の種類は廃止し、3D 表示のペインの一つの状態(点群・平行投影… |
 | | 　58.7. プライマリビューの視点の表示 (L62) | 1.0KB | 2D マップ: これまでの扇(位置・向き・水平の画角。§20.5.3)。 |
 | | 　58.8. 連動 (L69) | 1.6KB | 2D マップの階: これまでどおり(§20.5.2)。プライマリビューのカメラの高さで自動に選ぶ。 |
-| | 　58.9. 保存 (L78) | 0.9KB | 設定 center に、上下の分割の有無と比・段ごとの左右の分割の有無と比・4 つの位置の種類と立面… |
+| | 　58.9. 保存 (L78) | 1.1KB | 設定 center に、上下の分割の有無と比・段ごとの左右の分割の有無と比・4 つの位置の種類と立面… |
 | | 　58.10. 試験の口 (L86) | 0.3KB | layout(): 今のレイアウト(設定 center の形)と、出ているペインの位置・種類・向き・… |
 | | 　58.11. 対応関係 (L91) | 0.3KB | 要件 | 機能設計 | |
 | | 　58.12. 既知の制約 (L106) | 0.4KB | 立面は点群だけを描き、POI・パノラマ・計測・3D モデルを描かない。 |
 | | 　58.13. 立面のペインのクロップ (L112) | 3.1KB | 立面のペインは設定 crop(linked・own・off。既定 linked)を持ち、レイアウトと… |
-| | 　58.14. プライマリ以外の 3D 表示のペイン(段階 ③) (L125) | 6.7KB | 要件は REQ-958・REQ-959(2026-11-06 ユーザー指示)。§58.1・§58.4… |
-| [functional-design/cloud-settings.md](functional-design/cloud-settings.md) | (全体) | 11.1KB | 要件 §3.47(REQ-840〜REQ-846)・§4.47・§5.47(AC-1280〜AC-1… |
+| | 　58.14. プライマリ以外の 3D 表示のペイン(段階 ③) (L125) | 7.1KB | 要件は REQ-958・REQ-959(2026-11-06 ユーザー指示)。§58.1・§58.4… |
+| [functional-design/cloud-settings.md](functional-design/cloud-settings.md) | (全体) | 12.0KB | 要件 §3.47(REQ-840〜REQ-846)・§4.47・§5.47(AC-1280〜AC-1… |
 | | 47. 点群の表示の設定 (L3) | 0.5KB |  |
 | | 　47.1. bundle-editor の項目と点群の属性 (L9) | 3.2KB | bundle-editor の cloud-settings.service.ts と上端の行の歯車… |
-| | 　47.2. SiteVantage の区画「表示」の項目 (L40) | 3.3KB | 区画の上から次の順に置く(REQ-845)。bundle-editor の 3(重なりの整理)は置か… |
-| | 　47.3. 描き方 (L61) | 1.4KB | 点の色: 全ノードで共有する値で「カラー / データセットの色」を選び、ノードごとにそのデータセット… |
-| | 　47.4. 表示クオリティの効き方 (L68) | 1.6KB | 詳細度: 段(ノード名の長さ − 1、根が 0)が詳細度を超えるノードを選ばない。今の上限 8 は既… |
-| | 　47.5. 試験の口 (L76) | 0.7KB | 口 H(cloudDisplay())に、点の色・データセットの色の数・不透明度・エッジの強調を掛け… |
+| | 　47.2. SiteVantage の区画「表示」の項目 (L40) | 4.2KB | 項目はペインごとに持つ(2026-11-07 ユーザー指示)。 1〜7・9(点の色・エッジの強調・点… |
+| | 　47.3. 描き方 (L63) | 1.4KB | 点の色: 全ノードで共有する値で「カラー / データセットの色」を選び、ノードごとにそのデータセット… |
+| | 　47.4. 表示クオリティの効き方 (L70) | 1.6KB | 詳細度: 段(ノード名の長さ − 1、根が 0)が詳細度を超えるノードを選ばない。今の上限 8 は既… |
+| | 　47.5. 試験の口 (L78) | 0.7KB | 口 H(cloudDisplay())に、点の色・データセットの色の数・不透明度・エッジの強調を掛け… |
 | [functional-design/crop-view.md](functional-design/crop-view.md) | (全体) | 13.8KB | クロップ中の 3D 表示の見え方を bundle-editor(以下 BE)の点群のクロップ(BE … |
 | | 45. クロップ中の視点と向きのボタン (L3) | 0.4KB |  |
 | | 　45.1. BE との対応 (L7) | 3.3KB | BE のコード(cloud-preset.ts・view-controller.ts の toggl… |
@@ -704,11 +704,11 @@
 | | 　9.10. 既知の制約 (L135) | 0.6KB | 表示点数: 箱と交わるノードの点で数えるので、箱の外で描かない点も含む。 |
 | | 　9.11. 2D フロアマップの箱 (L141) | 5.6KB | クロップ中は、2D フロアマップ(§20.5)にも箱の水平の断面を描き、地図の上で変形・回転できるよ… |
 | | 　9.12. 箱の編集の入切 (L173) | 2.4KB | クロップ中に、箱を変形する取っ手と 3D 表示の箱の枠を出すかどうか(箱の編集)を入切できるようにす… |
-| [functional-design/dollhouse.md](functional-design/dollhouse.md) | (全体) | 26.9KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない表示である。壁を外から見ると手前の壁の点… |
+| [functional-design/dollhouse.md](functional-design/dollhouse.md) | (全体) | 27.1KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない表示である。壁を外から見ると手前の壁の点… |
 | | 11. 点群のドールハウス表示・オービット・階の切り取り (L3) | 1.0KB |  |
 | | 　11.1. 方式の選択 (L9) | 2.4KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　11.2. UI イメージ (L24) | 0.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
-| | 　11.3. 表示の切り替え(ドールハウス) (L32) | 2.6KB | 中央パネルの上部の右寄せの道具(§2.5)の先頭に、点群の表示の道具の組(ドールハウス → オービッ… |
+| | 　11.3. 表示の切り替え(ドールハウス) (L32) | 2.7KB | 中央パネルの上部の左の組(§20.2。2026-11-07 に右寄せの先頭から「点群 / パノラマ」… |
 | | 　11.4. オービット (L43) | 4.3KB | 点群の表示の道具の組(§11.3)の、ドールハウスの右に、入切のボタン「オービット」を置く。アイコン… |
 | | 　11.5. 階の切り取り (L71) | 2.8KB | 右パネルの断面の区画(§21.11)のクロップの下に、小見出し「階の切り取り」と次の 3 つを置く。… |
 | | 　11.6. 描き方と LOD (L88) | 3.2KB | 法線: 点群の属性 normal_oct16(§11.10)を復号の worker で 3 成分の法… |
@@ -908,11 +908,11 @@
 | | 　43.8. 計測 (L98) | 1.5KB | 計測は e2e/pano-fast.spec.ts(偽 IVION の地図棟の .nvr を kke… |
 | | 　43.9. 試験の口 (L115) | 0.3KB | 口 V(panoView())の stage に medium を足し、先に読んだ絵の画像 ID の… |
 | | 　43.10. 既知の制約 (L120) | 0.9KB | 押してから最も粗い段が届くまでの間(先に読んでいないとき)は、今までどおり前のパノラマを出したまま待… |
-| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 55.4KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
+| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 55.8KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
 | | 20. パノラマの表示と 2D フロアマップ (L3) | 0.4KB |  |
 | | 　20.1. 構成 (L7) | 2.2KB | 側 | 部品 | 役割 | |
-| | 　20.2. 画面 (L24) | 4.0KB | !パノラマの表示とフロアマップの UI イメージ |
-| | 　20.3. パノラマの表示の処理方式 (L39) | 8.2KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
+| | 　20.2. 画面 (L24) | 4.4KB | !パノラマの表示とフロアマップの UI イメージ |
+| | 　20.3. パノラマの表示の処理方式 (L39) | 8.3KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択・3D… |
 | | 　20.4. 写真の取り寄せ(main) (L87) | 1.5KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
 | | 　20.5. フロアマップの処理方式 (L95) | 33.9KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
 | | 　20.6. キャッシュ(PIN)へ足すもの (L241) | 1.2KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
@@ -1423,7 +1423,7 @@
 | [test-unit/cache-offline.yml](test-unit/cache-offline.yml) | 定義 | 40 | UT-490 〜 UT-W217 |
 | [test-unit/cache-pin.yml](test-unit/cache-pin.yml) | 定義 | 30 | UT-470 〜 UT-W213 |
 | [test-unit/cache.yml](test-unit/cache.yml) | 定義 | 36 | UT-400 〜 UT-W207 |
-| [test-unit/center-layout.yml](test-unit/center-layout.yml) | 定義 | 42 | UT-6500 〜 UT-6541 |
+| [test-unit/center-layout.yml](test-unit/center-layout.yml) | 定義 | 44 | UT-6500 〜 UT-6543 |
 | [test-unit/cloud-settings.yml](test-unit/cloud-settings.yml) | 定義 | 17 | UT-5900 〜 UT-5916 |
 | [test-unit/crop-orient.yml](test-unit/crop-orient.yml) | 定義 | 16 | UT-5700 〜 UT-5730 |
 | [test-unit/crop-view.yml](test-unit/crop-view.yml) | 定義 | 34 | UT-830 〜 UT-883 |

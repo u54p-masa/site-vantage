@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { registerIpc, type IpcHandlers } from '../../src/main/ipc.ts';
-import { CHANNELS, DEFAULT_SETTINGS, isAuthChanged, isIntId, parseCloudRead, parseCloudReadNode, parseSettingsPatch, parseVolumeSave } from '../../src/shared/bridge-api.ts';
+import { CHANNELS, DEFAULT_SETTINGS, isAuthChanged, isIntId, parseCloudRead, parseCloudReadNode, parseSettingsPatch, parseVolumeSave, DEFAULT_PANE_DISPLAY } from '../../src/shared/bridge-api.ts';
 import { volumeRecordInput } from './volume-fixtures.ts';
 import { fakeIpcMain } from '../main/fake-electron.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
@@ -162,7 +162,7 @@ describe('parseSettingsPatch', () => {
   });
   it('既定値は機能設計の値', () => {
     // プライマリ以外の 3D 表示の既定(§58.16)
-    const paneView = { source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true };
+    const paneView = { source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true, display: DEFAULT_PANE_DISPLAY };
     expect(DEFAULT_SETTINGS).toEqual({
       language: null,
       theme: null,

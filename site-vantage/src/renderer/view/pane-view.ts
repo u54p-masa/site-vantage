@@ -12,7 +12,7 @@ import { type OrientButton, orientAngles, orientCenter, orientDistance, orientFi
 import { type CropBox, type OrientedBox, cropCorners } from './crop-box.ts';
 import { FACING_YAW } from './elevation-camera.ts';
 import { boxCorners, fitBoxView, fitOrbitState } from './fit-box.ts';
-import type { LodCamera } from './lod-selector.ts';
+import type { LodCamera, LodLimits } from './lod-selector.ts';
 import { ORBIT_MIN_DISTANCE, orbitKeeping, orbitMaxDistance, orbitToCamera, orbitView } from './orbit-camera.ts';
 import { PANO_PITCH_LIMIT, PANO_WHEEL_DEG } from './pano-look.ts';
 import { DEFAULT_FAR_M, FIT_FOV_DEG, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitView, moveSpeed, panDepth } from './site-fit.ts';
@@ -287,10 +287,11 @@ export class PaneView {
   }
 
   /** 選び直しの口(点群の表示の間だけ。パノラマの表示・視点が無い間は null)。crop を省けば選び直しのクロップの引数を使う。 */
-  lodView(heightPx: number, crop: OrientedBox | null | undefined): LodCamera | null {
+  lodView(heightPx: number, crop: OrientedBox | null | undefined, limits?: LodLimits): LodCamera | null {
     if (this.#panoOn || this.#disposed || this.navigator.camera === null) return null;
     const camera = this.activeCamera;
-    return crop === undefined ? { camera, height: heightPx } : { camera, height: heightPx, crop };
+    const base: LodCamera = crop === undefined ? { camera, height: heightPx } : { camera, height: heightPx, crop };
+    return limits === undefined ? base : { ...base, limits };
   }
 
   dispose(): void {

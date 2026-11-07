@@ -1,7 +1,7 @@
-// 右パネルの「表示」の区画(機能設計 §2.6・§21.11・§47.2、詳細設計 §22.9・§47.6)。bundle-editor の点群表示の表示設定と同じ項目・並び
+// 表示設定のパネル(機能設計 §2.6・§21.11・§47.2、詳細設計 §22.9・§47.6)。値は入力 display・shared で受け、変更は displayChange・sharedChange で返す(2026-11-07 にペインごとの表示設定にした。右パネルの「表示」の区画は primary-display-panel.ts、帯の「⋯」は display-popover.ts が包む)。bundle-editor の点群表示の表示設定と同じ項目・並び
 // (点の色・エッジの強調・点の大きさ・点の透明度・背景色・表示クオリティ・上限・その他の設定)と、末尾にロケーションマーカーの遮蔽(詳細設計 §21.4.16)。
 // 変えた時点で表示に効かせて保存する。2026-11-05 に「表示の設定」の区画(settings-panel.ts)から分けた。
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { BACKGROUND_PRESETS, DEFAULT_BACKGROUND, SETTINGS_LIMITS } from '../../shared/bridge-api.ts';
 import {
   CLOUD_DEPTH,
@@ -19,7 +19,7 @@ import {
   qualityValuePatch,
 } from '../../shared/cloud-display.ts';
 import { I18nService } from '../services/i18n.service.ts';
-import { SettingsService } from '../services/settings.service.ts';
+import type { PaneDisplay, PaneDisplayPatch, SharedDisplay } from '../../shared/pane-display.ts';
 
 type QualityKey = 'range' | 'maxDepth' | 'minNodePixels';
 
@@ -84,7 +84,7 @@ type QualityKey = 'range' | 'maxDepth' | 'minNodePixels';
         </select>
       </label>
       <label class="field">
-        <span class="name">{{ i18n.t('settings.budget') }}</span>
+        <span class="name" [title]="i18n.t('settings.sharedNote')">{{ i18n.t('settings.budget') }}<span class="shared">{{ i18n.t('settings.sharedMark') }}</span></span>
         <select data-testid="point-budget" (change)="onBudget($event)">
           @for (b of limits.pointBudget.options; track b) {
             <option [value]="b" [selected]="b === budget()">{{ budgetLabel(b) }}</option>
@@ -109,8 +109,9 @@ type QualityKey = 'range' | 'maxDepth' | 'minNodePixels';
       <!-- ロケーションマーカーの遮蔽(site-vantage-marker-occlusion。区画の末尾の別のブロック) -->
       <label class="field check" [title]="i18n.t('settings.markerOcclusionTitle')">
         <input type="checkbox" data-testid="marker-occlusion" [checked]="occlusion()" (change)="onOcclusion($event)" />
-        <span>{{ i18n.t('settings.markerOcclusion') }}</span>
+        <span>{{ i18n.t('settings.markerOcclusion') }}<span class="shared">{{ i18n.t('settings.sharedMark') }}</span></span>
       </label>
+      <div class="note">{{ i18n.t('settings.sharedMark') }} {{ i18n.t('settings.sharedNote') }}</div>
     </div>
   `,
   styles: `
@@ -128,11 +129,18 @@ type QualityKey = 'range' | 'maxDepth' | 'minNodePixels';
     .swatch { flex: none; width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
     .field.check input { flex: none; }
     .swatch.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .shared { margin-left: 2px; color: var(--faint); }
+    .note { margin-top: 4px; font-size: 11px; color: var(--faint); }
   `,
 })
 export class DisplayPanel {
   protected readonly i18n = inject(I18nService);
-  readonly #settings = inject(SettingsService);
+  /** 表示設定(プライマリは AppSettings の値、副ペインはそのペインの display)。 */
+  readonly display = input.required<PaneDisplay>();
+  /** 全ペイン共通の項目(上限・印の遮蔽)。 */
+  readonly shared = input.required<SharedDisplay>();
+  readonly displayChange = output<PaneDisplayPatch>();
+  readonly sharedChange = output<Partial<SharedDisplay>>();
   protected readonly limits = SETTINGS_LIMITS;
   protected readonly colorModes = POINT_COLOR_MODES;
   protected readonly transparency = POINT_TRANSPARENCY;
@@ -144,17 +152,17 @@ export class DisplayPanel {
   ];
   /** その他の設定を開いているか(保存しない)。 */
   protected readonly moreOpen = signal(false);
-  protected readonly colorMode = computed(() => this.#settings.settings().pointColorMode);
-  protected readonly edl = computed(() => this.#settings.settings().edl);
-  protected readonly pointTransparency = computed(() => this.#settings.settings().pointTransparency);
-  protected readonly quality = computed<CloudQualitySettings>(() => this.#settings.settings().cloudQuality);
-  protected readonly budget = computed(() => this.#settings.settings().pointBudget);
-  protected readonly size = computed(() => this.#settings.settings().pointSize);
-  protected readonly sizeMode = computed(() => this.#settings.settings().pointSizeMode);
-  protected readonly attenuatedSize = computed(() => this.#settings.settings().attenuatedPointSize);
-  protected readonly background = computed(() => this.#settings.settings().background);
+  protected readonly colorMode = computed(() => this.display().pointColorMode);
+  protected readonly edl = computed(() => this.display().edl);
+  protected readonly pointTransparency = computed(() => this.display().pointTransparency);
+  protected readonly quality = computed<CloudQualitySettings>(() => this.display().cloudQuality);
+  protected readonly budget = computed(() => this.shared().pointBudget);
+  protected readonly size = computed(() => this.display().pointSize);
+  protected readonly sizeMode = computed(() => this.display().pointSizeMode);
+  protected readonly attenuatedSize = computed(() => this.display().attenuatedPointSize);
+  protected readonly background = computed(() => this.display().background);
   protected readonly defaultBackground = DEFAULT_BACKGROUND;
-  protected readonly occlusion = computed(() => this.#settings.settings().markerOcclusion);
+  protected readonly occlusion = computed(() => this.shared().markerOcclusion);
   /** 背景色のプリセット(詳細設計 §12.14)。 */
   protected readonly presets = BACKGROUND_PRESETS.map((color, i) => ({ color, key: (['black', 'dark', 'gray', 'white'] as const)[i]!, label: (['settings.backgroundBlack', 'settings.backgroundDark', 'settings.backgroundGray', 'settings.backgroundWhite'] as const)[i]! }));
 
@@ -165,11 +173,11 @@ export class DisplayPanel {
 
   protected onColorMode(e: Event): void {
     const v = (e.target as HTMLSelectElement).value;
-    if (isPointColorMode(v)) void this.#settings.patch({ pointColorMode: v });
+    if (isPointColorMode(v)) this.#emit({ pointColorMode: v });
   }
 
   protected onEdl(e: Event): void {
-    void this.#settings.patch({ edl: (e.target as HTMLInputElement).checked });
+    this.#emit({ edl: (e.target as HTMLInputElement).checked });
   }
 
   /** 透明度の確定(範囲の端と刻みへ丸め、数でなければ今の値へ戻す)。 */
@@ -180,16 +188,16 @@ export class DisplayPanel {
       return;
     }
     if (e !== undefined) (e.target as HTMLInputElement).value = String(v);
-    void this.#settings.patch({ pointTransparency: v });
+    this.#emit({ pointTransparency: v });
   }
 
   protected onPreset(e: Event): void {
     const p = presetPatch((e.target as HTMLSelectElement).value);
-    if (p !== null) void this.#settings.patch(p);
+    if (p !== null) this.#emit(p);
   }
 
   protected onBudget(e: Event): void {
-    void this.#settings.patch(budgetPatch(this.budget(), Number((e.target as HTMLSelectElement).value)));
+    this.#emit(budgetPatch(this.budget(), Number((e.target as HTMLSelectElement).value)));
   }
 
   /** 範囲・詳細度・最小ノードサイズの確定(今と同じ・数でなければ送らずに表示を今の値へ戻す)。 */
@@ -198,20 +206,20 @@ export class DisplayPanel {
     const v = parseQualityValue(String(text), range);
     const patch = v === null ? null : qualityValuePatch(this.quality(), key, v);
     (e.target as HTMLInputElement).value = String(v ?? this.quality()[key]);
-    if (patch !== null) void this.#settings.patch(patch);
+    if (patch !== null) this.#emit(patch);
   }
 
   protected onSize(e: Event): void {
-    void this.#settings.patch({ pointSize: Number((e.target as HTMLInputElement).value) });
+    this.#emit({ pointSize: Number((e.target as HTMLInputElement).value) });
   }
 
   protected onSizeMode(e: Event): void {
     const v = (e.target as HTMLSelectElement).value;
-    if (v === 'fixed' || v === 'attenuated') void this.#settings.patch({ pointSizeMode: v });
+    if (v === 'fixed' || v === 'attenuated') this.#emit({ pointSizeMode: v });
   }
 
   protected onAttenuatedSize(e: Event): void {
-    void this.#settings.patch({ attenuatedPointSize: Math.round(Number((e.target as HTMLInputElement).value) * 100) / 100 });
+    this.#emit({ attenuatedPointSize: Math.round(Number((e.target as HTMLInputElement).value) * 100) / 100 });
   }
 
   protected onBackground(e: Event): void {
@@ -219,10 +227,20 @@ export class DisplayPanel {
   }
 
   protected onOcclusion(e: Event): void {
-    void this.#settings.patch({ markerOcclusion: (e.target as HTMLInputElement).checked });
+    this.#emit({ markerOcclusion: (e.target as HTMLInputElement).checked });
   }
 
   protected setBackground(color: string): void {
-    if (color !== this.background()) void this.#settings.patch({ background: color });
+    if (color !== this.background()) this.#emit({ background: color });
+  }
+
+  /** 変更を、ペインごとの項目(displayChange)と全ペイン共通の項目(sharedChange)に分けて出す。 */
+  #emit(p: PaneDisplayPatch & Partial<SharedDisplay>): void {
+    const { pointBudget, markerOcclusion, ...rest } = p;
+    if (Object.keys(rest).length > 0) this.displayChange.emit(rest);
+    const shared: { -readonly [K in keyof SharedDisplay]?: SharedDisplay[K] } = {};
+    if (pointBudget !== undefined) shared.pointBudget = pointBudget;
+    if (markerOcclusion !== undefined) shared.markerOcclusion = markerOcclusion;
+    if (Object.keys(shared).length > 0) this.sharedChange.emit(shared);
   }
 }

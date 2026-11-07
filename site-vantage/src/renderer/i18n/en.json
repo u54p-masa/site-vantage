@@ -121,6 +121,7 @@
     "projectionTitle": "Orthographic projection. While pressed, the scale does not change with distance",
     "cloudToolsLabel": "Point cloud view tools",
     "cropModeLabel": "Crop",
+    "displayMenu": "Display settings",
     "cropMode": {
       "off": "No crop",
       "own": "Crop (own)",
@@ -142,6 +143,8 @@
   },
   "settings": {
     "displayTitle": "Display",
+    "sharedMark": "*",
+    "sharedNote": "shared by all panes",
     "clipTitle": "Clipping",
     "budget": "Point budget",
     "pointSize": "Point size",

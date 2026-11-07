@@ -394,3 +394,29 @@ describe('UT-6525 LodSelector.select はカメラごとのクロップの箱で�
     expect(pick([all(far), all({ ...far })])).toEqual([]);
   });
 });
+
+describe('UT-6543 LodSelector.select はカメラごとの limits(範囲・段の上限・最小ノードサイズ)を見て、どれかのカメラが見れば候補に残す(ペインごとの表示設定)', () => {
+  const root: PlainBox = { min: [-10, -10, -110], max: [10, 10, -90] };
+  const nodes = { r: 1, r0: 1 };
+  const r = Math.hypot(10, 10, 10) / 2;
+  const d = Math.hypot(5, 5, 105);
+  const heightFor = (px: number): number => (2 * px * d) / r;
+  it('a 段の上限はカメラごと: maxDepth 0 のカメラだけなら子を選ばず、上限の無いカメラが加われば選ぶ', () => {
+    const limited: LodCamera = { ...view([0, 0, 0], [0, 0, -1], 90, heightFor(60)), limits: { maxDepth: 0, minNodePixels: 50 } };
+    expect(names(select.select([limited], [tree(nodes, root)], BIG))).toEqual(['r']);
+    expect(names(select.select([limited, view([0, 0, 0], [0, 0, -1], 90, heightFor(60))], [tree(nodes, root)], BIG))).toEqual(['r', 'r0']);
+  });
+  it('b 最小ノードサイズはカメラごと: 半径が足りるカメラが 1 つでもあれば子を候補にする', () => {
+    const small = view([0, 0, 0], [0, 0, -1], 90, heightFor(49.5));
+    const strict: LodCamera = { ...view([0, 0, 0], [0, 0, -1], 90, heightFor(60)), limits: { maxDepth: 8, minNodePixels: 70 } };
+    expect(names(select.select([small, strict], [tree(nodes, root)], BIG))).toEqual(['r']);
+    const loose: LodCamera = { ...strict, limits: { maxDepth: 8, minNodePixels: 50 } };
+    expect(names(select.select([small, loose], [tree(nodes, root)], BIG))).toEqual(['r', 'r0']);
+  });
+  it('c 範囲はカメラごと: 遠いノードは maxDistance の短いカメラには見えないが、長いカメラが加われば選ぶ', () => {
+    const near: LodCamera = { ...view([0, 0, 0], [0, 0, -1], 90, heightFor(60)), limits: { maxDepth: 8, minNodePixels: 50, maxDistance: 10 } };
+    expect(names(select.select([near], [tree(nodes, root)], BIG))).toEqual([]);
+    const far: LodCamera = { ...near, limits: { maxDepth: 8, minNodePixels: 50, maxDistance: 200 } };
+    expect(names(select.select([near, far], [tree(nodes, root)], BIG))).toEqual(['r', 'r0']);
+  });
+});

@@ -3,6 +3,8 @@
 // 3D モデルの配線(詳細設計 §14.1.3・§14.8.2): Model3dLayer・Model3dController を SiteViewController に載せ、ModelLoadService の組み立てとシーンの口をつなぐ。
 // 3D 表示のメニュー・ライブラリからのドロップ(型 application/x-sv-library-item)・処理中の札と読み込みの札・配置ダイアログもここに置く。
 import { pointOpacity } from '../../shared/cloud-display.ts';
+import { type PaneDisplayPatch, type SharedDisplay, paneDisplayOf } from '../../shared/pane-display.ts';
+import { DisplayPopover } from './display-popover.ts';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild, viewChildren, type OnDestroy, type Signal } from '@angular/core';
 import type { Object3D } from 'three';
 import type { Point3 } from '../../shared/model3d-api.ts';
@@ -249,7 +251,7 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap, OrientIcon, ViewLockIcon, AppLogo, PaneMenu, Pane3d, NgTemplateOutlet],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap, OrientIcon, ViewLockIcon, AppLogo, PaneMenu, Pane3d, DisplayPopover, NgTemplateOutlet],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <!-- 中央パネルの分割レイアウト(詳細設計 §58.5)。プライマリビュー(上の段の左)は @if で包まず、WebGL の canvas を作り直さない。 -->
@@ -279,10 +281,12 @@ interface MenuState {
         <div class="tools">
           <!-- 点群 / パノラマの切り替えとロケーションマーカーは上部の左端、残りは右寄せ(機能設計 §20.2。2026-11-06)。 -->
           <div class="lead">
+            <!-- 点群 / パノラマの切り替え(アイコン)と、その右にロケーションマーカー・点群の表示の道具・表示設定の「⋯」を 1 つの組にして置く(機能設計 §20.2・§11.3・§47.2。2026-11-07 ユーザー指示)。パノラマの表示の間は組にマーカーだけを出す。 -->
             <div class="modes" role="group" [attr.aria-label]="i18n.t('panoView.kindLabel')">
-              <button type="button" class="btn" data-testid="view-kind-cloud" [class.on]="panoView.kind() === 'cloud'" [attr.aria-pressed]="panoView.kind() === 'cloud'" (click)="panoView.toggle('cloud')">{{ i18n.t('panoView.cloud') }}</button>
-              <button type="button" class="btn" data-testid="view-kind-pano" [class.on]="panoView.kind() === 'pano'" [attr.aria-pressed]="panoView.kind() === 'pano'" [disabled]="panoView.kind() !== 'pano' && !panoView.canEnter()" [title]="panoTitle()" (click)="panoView.toggle('pano')">{{ i18n.t('panoView.pano') }}</button>
+              <button type="button" class="btn icon-toggle" data-testid="view-kind-cloud" [class.on]="panoView.kind() === 'cloud'" [attr.aria-pressed]="panoView.kind() === 'cloud'" [title]="i18n.t('panoView.cloud')" [attr.aria-label]="i18n.t('panoView.cloud')" (click)="panoView.toggle('cloud')"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 4.5h.01M8.5 3h.01M12.5 5.5h.01M5.5 8.5h.01M10 8h.01M13 11.5h.01M4 12.5h.01M8 13h.01" stroke-width="2.2" /></svg></button>
+              <button type="button" class="btn icon-toggle" data-testid="view-kind-pano" [class.on]="panoView.kind() === 'pano'" [attr.aria-pressed]="panoView.kind() === 'pano'" [disabled]="panoView.kind() !== 'pano' && !panoView.canEnter()" [title]="panoTitle()" [attr.aria-label]="i18n.t('panoView.pano')" (click)="panoView.toggle('pano')"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><ellipse cx="8" cy="8" rx="6" ry="2.5" /><path d="M8 2v12" /></svg></button>
             </div>
+            <div class="modes cloud-tools" data-testid="view-cloud-tools" role="group" [attr.aria-label]="i18n.t('view.cloudToolsLabel')">
             @if (panoView.panos().length > 0) {
               <button type="button" class="btn icon-toggle" data-testid="pano-markers-toggle" [class.on]="panoView.showMarkers()" [attr.aria-pressed]="panoView.showMarkers()" [title]="i18n.t(panoView.showMarkers() ? 'panoView.markersOnTitle' : 'panoView.markersOffTitle')" [attr.aria-label]="i18n.t('panoView.markers')" (click)="panoView.showMarkers.set(!panoView.showMarkers())">
                 <!-- ロケーションマーカー(斜めから見た床の円盤の上にカメラ)。切っている間は斜線を重ねる(機能設計 §20.1)。 -->
@@ -296,11 +300,7 @@ interface MenuState {
                 </svg>
               </button>
             }
-          </div>
-          <!-- 点群の表示の道具の組: ドールハウス → オービット → オルソ → クロップのアイコンの入切(機能設計 §2.5・§11.3・§11.4・§53.4・§9.3)。
-               点群の表示の間だけ出す(パノラマの表示では組ごと出さない。2026-11-06 ユーザー指示)。名前は title と aria-label。 -->
-          @if (panoView.kind() === 'cloud') {
-            <div class="modes cloud-tools" data-testid="view-cloud-tools" role="group" [attr.aria-label]="i18n.t('view.cloudToolsLabel')">
+              @if (panoView.kind() === 'cloud') {
               <button type="button" class="btn icon-toggle" data-testid="view-dollhouse-toggle" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || viewLock() !== 'none'" [title]="i18n.t('view.dollhouse')" [attr.aria-label]="i18n.t('view.dollhouse')" (click)="dollhouse.setMode(dollhouse.isDollhouse() ? 'normal' : 'dollhouse')">
                 <!-- 家の断面(屋根・壁・床と、中を仕切る壁)。 -->
                 <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -332,8 +332,16 @@ interface MenuState {
                   <path d="M1.5 4.5h10v10" />
                 </svg>
               </button>
+                <!-- 表示設定(ペインごと。機能設計 §47.2)。押すと組の下にフローティングのパネルを開く。 -->
+                <button type="button" class="btn icon-btn" data-testid="view-display-menu" data-display-toggle [class.on]="displayOpen()" [attr.aria-expanded]="displayOpen()" [title]="i18n.t('view.displayMenu')" [attr.aria-label]="i18n.t('view.displayMenu')" (click)="displayOpen.set(!displayOpen())">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" stroke-width="2.2" /></svg>
+                </button>
+              }
+              @if (displayOpen() && panoView.kind() === 'cloud') {
+                <sv-display-popover [display]="primaryDisplay()" [shared]="sharedDisplay()" (displayChange)="patchDisplay($event)" (sharedChange)="patchDisplay($event)" (closed)="displayOpen.set(false)" />
+              }
             </div>
-          }
+          </div>
           <!-- 向きのボタン(機能設計 §45.3・§45.5)。BE の視点の欄と同じアイコンで、押すたびに視点を置く(押した状態を持たない)。点群の表示の間だけ出す(2026-11-06)。 -->
           @if (panoView.kind() === 'cloud') {
             <div class="modes orient" role="group" [attr.aria-label]="i18n.t('view.orientLabel')">
@@ -470,6 +478,7 @@ interface MenuState {
     .lead { display: flex; gap: 8px; margin-right: auto; pointer-events: none; }
     .lead > * { pointer-events: auto; }
     .modes { display: flex; }
+    .cloud-tools { position: relative; }
     .modes .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .modes .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .modes .btn.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
@@ -513,6 +522,11 @@ export class Viewport implements OnDestroy {
   protected readonly i18n = inject(I18nService);
   protected readonly site = inject(SiteService);
   readonly #settings = inject(SettingsService);
+  /** 帯の「⋯」の表示設定のパネルの開閉(機能設計 §47.2)。 */
+  protected readonly displayOpen = signal(false);
+  /** プライマリビューの表示設定 = AppSettings の同じ名前の項目。 */
+  protected readonly primaryDisplay = computed(() => paneDisplayOf(this.#settings.settings()));
+  protected readonly sharedDisplay = computed<SharedDisplay>(() => ({ pointBudget: this.#settings.settings().pointBudget, markerOcclusion: this.#settings.settings().markerOcclusion }));
   readonly #theme = inject(ThemeService);
   readonly #instances = inject(InstanceService);
   readonly #notices = inject(NoticeService);
@@ -658,6 +672,10 @@ export class Viewport implements OnDestroy {
   }
 
   /** 3D 表示のペインの選択肢を保存する(詳細設計 §58.16)。 */
+  protected patchDisplay(p: PaneDisplayPatch | Partial<SharedDisplay>): void {
+    void this.#settings.patch(p);
+  }
+
   protected savePaneView(slot: PaneSlot, patch: Partial<PaneView3dSetting>): void {
     const next = setPaneView(this.layout(), slot, patch);
     if (next !== this.layout()) this.saveLayout(next);

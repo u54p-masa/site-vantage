@@ -1,6 +1,6 @@
 // shared/center-layout.ts(詳細設計 §58.3)。中央パネルの分割レイアウトの既定・読み・検証・操作・表示の大きさ。
 import { describe, expect, it } from 'vitest';
-import { type CenterLayout, DEFAULT_PANE_VIEW } from '../../src/shared/bridge-api.ts';
+import { type CenterLayout, DEFAULT_PANE_DISPLAY, DEFAULT_PANE_VIEW } from '../../src/shared/bridge-api.ts';
 import {
   CENTER_RATIO,
   DEFAULT_CENTER_LAYOUT,
@@ -192,7 +192,7 @@ describe('UT-6520 readCenterLayout・parseCenterLayout・setPaneCrop の crop(§
 
 describe('UT-6529 readCenterLayout は前の版の elevation を既定の 3D 表示へ写し、view の欠けた・不正な項目を既定にする(§58.16)', () => {
   it('UT-6529 elevation・east・own は view3d・DEFAULT_PANE_VIEW・east・own、不正な projection は ortho', () => {
-    expect(V).toEqual({ source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true });
+    expect(V).toEqual({ source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true, display: DEFAULT_PANE_DISPLAY });
     const old = readCenterLayout({ ...D, bottom: { ...D.bottom, right: { kind: 'elevation', facing: 'east', crop: 'own', view: { ...V, source: 'pano' } } } }, D);
     expect(old.bottom.right).toEqual({ kind: 'view3d', facing: 'east', crop: 'own', view: V });
     // view を持たない前の版の並び(top-right も elevation)

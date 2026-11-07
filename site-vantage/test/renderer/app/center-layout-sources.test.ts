@@ -43,12 +43,12 @@ function bandOrder(src: string, pattern: RegExp): string[] {
 describe('UT-6537 ViewToolbar とペインの部品の原文が pane-<位置>- の testid とプライマリと同じアイコンの部品を持ち、帯の並びがプライマリと同じ', () => {
   it('部品と並び', () => {
     const tb = read('app/view-toolbar.ts');
-    for (const s of ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', 'view-dollhouse-toggle', 'view-orbit', 'view-projection', "id('view-crop-' + c)", "'view-orient-' + b", "'view-lock-' + b", 'view-fit', '<sv-orient-icon [name]="b" />', '<sv-view-lock-icon [name]="b" />']) expect(tb, s).toContain(s);
+    for (const s of ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', 'view-dollhouse-toggle', 'view-orbit', 'view-projection', "id('view-crop-' + c)", "id('view-display-menu')", "'view-orient-' + b", "'view-lock-' + b", 'view-fit', '<sv-orient-icon [name]="b" />', '<sv-view-lock-icon [name]="b" />']) expect(tb, s).toContain(s);
     const pane = read('app/pane-3d.ts');
     expect(pane).toContain('<sv-view-toolbar');
     expect(pane).toContain("'pane-' + slot() + '-'");
     // プライマリの帯(viewport.ts)と同じ並び(両方を同時に直す。詳細設計 §58.16)。
-    const names = ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', 'view-cloud-tools', 'view-dollhouse-toggle', 'view-orbit', 'view-projection', 'view-crop', 'view-orient-', 'view-lock', 'view-lock-', 'view-fit'];
+    const names = ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', 'view-cloud-tools', 'view-dollhouse-toggle', 'view-orbit', 'view-projection', 'view-crop', 'view-display-menu', 'view-orient-', 'view-lock', 'view-lock-', 'view-fit'];
     const re = new RegExp(`(${names.map((n) => n.replace(/[-]/g, '\\-')).join('|')})`, 'g');
     const vp = read('app/viewport.ts');
     const band = vp.slice(vp.indexOf('<div class="tools">'), vp.indexOf('data-testid="view-fit"') + 40);

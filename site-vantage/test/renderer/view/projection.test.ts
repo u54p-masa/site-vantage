@@ -243,7 +243,8 @@ describe('UT-6314 投影のボタンの原文と辞書: viewport が view-projec
     expect(vp).not.toMatch(/data-testid="view-orbit"[^>]*\[class\.on\]="[^"]*ortho\(\)/);
     expect(vp).toMatch(/data-testid="view-projection"[^>]*\[disabled\]="[^"]*volume\.plan\(\)/);
     // パノラマの表示では無効でなく出さない(点群の表示の道具の組ごと @if。機能設計 §53.4、2026-11-06)。
-    expect(vp).toMatch(/@if \(panoView\.kind\(\) === 'cloud'\) \{\s*<div class="modes cloud-tools" data-testid="view-cloud-tools"[\s\S]*?data-testid="view-projection"[\s\S]*?<\/div>\s*\}/);
+    // 点群の表示の道具の組は切り替えの右の 1 つの組で、点群の表示の間だけ中の道具を出す(2026-11-07)。
+    expect(vp).toMatch(/<div class="modes cloud-tools" data-testid="view-cloud-tools"[\s\S]*?@if \(panoView\.kind\(\) === 'cloud'\) \{[\s\S]*?data-testid="view-projection"[\s\S]*?\}\s*@if \(displayOpen\(\)/);
   });
   it('辞書', () => {
     for (const lang of ['ja', 'en']) {

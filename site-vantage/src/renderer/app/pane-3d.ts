@@ -4,8 +4,10 @@
 // 上部の帯(ViewToolbar)はプライマリと同じ選択肢で、操作は設定(center のペインの view)へ保存してから PaneView へ写す。
 // 計測・POI・プレート・3D モデル・体積の計測はプライマリだけ(このペインでは受けない)。
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, computed, effect, inject, input, output, signal, untracked, viewChild, type OnDestroy, type Signal } from '@angular/core';
-import { Vector3, type Object3D } from 'three';
+import { Color, Vector3, type Object3D } from 'three';
 import type { PaneCrop, PaneSetting, PaneView3dSetting } from '../../shared/bridge-api.ts';
+import { pointOpacity } from '../../shared/cloud-display.ts';
+import { mergePaneDisplay } from '../../shared/pane-display.ts';
 import { paneAt, type PaneSlot } from '../../shared/center-layout.ts';
 import type { CropBox } from '../../shared/crop.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
@@ -22,7 +24,10 @@ import { hideClipPlanes } from '../view/hide-volume.ts';
 import type { HideVolumeLayer } from '../view/hide-volume-layer.ts';
 import { nearestPano } from '../view/pano-look.ts';
 import { PanoSphere } from '../view/pano-sphere.ts';
+import type { LodLimits } from '../view/lod-selector.ts';
 import { PaneView } from '../view/pane-view.ts';
+import { clampPointSize } from '../view/point-size.ts';
+import { rangeFar } from '../view/site-fit.ts';
 import { frustumDepth, sightFrustum, SightFrustumLayer } from '../view/sight-frustum.ts';
 import type { SiteViewController } from '../view/site-view-controller.ts';
 import { boxCenter } from '../view/view-lock.ts';
@@ -102,6 +107,7 @@ export class Pane3d implements OnDestroy {
 
   protected readonly toolbar = computed((): ViewToolbarState => {
     const v = this.setting().view;
+    const st = this.#settings.settings();
     return {
       source: v.source,
       canPano: this.#pano.panos().length > 0,
@@ -112,6 +118,8 @@ export class Pane3d implements OnDestroy {
       orbitDisabled: false,
       projection: v.projection,
       crop: this.setting().crop,
+      display: v.display,
+      shared: { pointBudget: st.pointBudget, markerOcclusion: st.markerOcclusion },
       viewLock: v.viewLock,
       ready: this.#ready(),
       closable: this.closable(),
@@ -296,7 +304,22 @@ export class Pane3d implements OnDestroy {
     this.#syncCenter(c);
     view.syncSize();
     const box = this.#cropBox();
-    return view.lodView(this.#size[1], box === undefined ? undefined : box === null ? null : cropOriented(box));
+    return view.lodView(this.#size[1], box === undefined ? undefined : box === null ? null : cropOriented(box), this.#lodLimits(c));
+  }
+
+  /** そのペインの表示設定の段の上限・最小ノードサイズ・範囲(透視のときだけ。詳細設計 §47.6)。 */
+  #lodLimits(c: SiteViewController): LodLimits {
+    const q = this.setting().view.display.cloudQuality;
+    const far = this.#paneRangeFar(c);
+    return far === null ? { maxDepth: q.maxDepth, minNodePixels: q.minNodePixels } : { maxDepth: q.maxDepth, minNodePixels: q.minNodePixels, maxDistance: far };
+  }
+
+  /** 範囲(m)から求めた遠い面(透視のカメラのときだけ。平行投影・視点が無い・サイトの箱が無ければ null)。 */
+  #paneRangeFar(c: SiteViewController): number | null {
+    const cam = this.#view?.cloudCamera ?? null;
+    const site = c.view.bounds();
+    if (cam === null || cam.orthoHeight !== undefined || site === null) return null;
+    return rangeFar(cam.position, site, this.setting().view.display.cloudQuality.range);
   }
 
   /** 平行投影でサイドの固定の間の、箱の矩形の取っ手のための立面の見え方(他の状態は null。詳細設計 §58.16)。 */
@@ -379,16 +402,29 @@ export class Pane3d implements OnDestroy {
     const u = c.view.sharedUniforms;
     let saved: { h: number; r: number; d: boolean } | null = null;
     let pushed = false;
+    // ペインごとの表示設定(詳細設計 §47.6・§58.16): 描く間だけ共有の uniform・不透明度・背景を差し替え、終わったら戻す。
+    const d = s.view.display;
+    const paneOpacity = pointOpacity(d.pointTransparency);
+    const paneFar = this.#paneRangeFar(c);
+    let savedDisplay: { fixed: number; att: boolean; attSize: number; color: number; opacity: number; far: number; background: Color | null } | null = null;
     return {
       camera,
       width: w,
       height: h,
       only,
+      edlCloud: d.edl && paneOpacity === 1 ? c.view.root : null,
       before: (scale) => {
         saved = { h: u.uViewportHeight.value, r: u.uPixelRatio.value, d: u.uDollhouse.value };
         u.uViewportHeight.value = h;
         u.uPixelRatio.value = window.devicePixelRatio * scale;
         u.uDollhouse.value = s.view.dollhouse;
+        savedDisplay = { fixed: u.uFixedPx.value, att: u.uAttenuated.value, attSize: u.uAttenuatedSize.value, color: u.uColorMode.value, opacity: u.uOpacity.value, far: u.uRangeFar.value, background: scene?.background instanceof Color ? scene.background : null };
+        c.view.setPointSize(clampPointSize(d.pointSize));
+        c.view.setPointSizeMode(d.pointSizeMode, d.attenuatedPointSize);
+        c.view.setColorMode(d.pointColorMode);
+        if (paneOpacity !== savedDisplay.opacity) c.view.setPointOpacity(paneOpacity);
+        u.uRangeFar.value = paneFar ?? 0;
+        if (scene !== null) scene.background = new Color(d.background);
         if (box !== undefined) {
           c.view.pushCrop(box);
           pushed = true;
@@ -403,6 +439,15 @@ export class Pane3d implements OnDestroy {
           u.uViewportHeight.value = saved.h;
           u.uPixelRatio.value = saved.r;
           u.uDollhouse.value = saved.d;
+        }
+        if (savedDisplay !== null) {
+          u.uFixedPx.value = savedDisplay.fixed;
+          u.uAttenuated.value = savedDisplay.att;
+          u.uAttenuatedSize.value = savedDisplay.attSize;
+          u.uColorMode.value = savedDisplay.color;
+          u.uRangeFar.value = savedDisplay.far;
+          if (paneOpacity !== savedDisplay.opacity) c.view.setPointOpacity(savedDisplay.opacity);
+          if (scene !== null) scene.background = savedDisplay.background;
         }
       },
     };
@@ -591,6 +636,15 @@ export class Pane3d implements OnDestroy {
         return;
       case 'crop':
         if (a.crop !== this.setting().crop) this.cropChange.emit(a.crop);
+        return;
+      case 'display': {
+        // ペインごとの表示設定(機能設計 §47.2)。レイアウトと一緒に保存する。
+        const next = mergePaneDisplay(v.display, a.patch);
+        if (next !== v.display) this.viewChange.emit({ display: next });
+        return;
+      }
+      case 'shared':
+        void this.#settings.patch(a.patch);
         return;
       case 'orient':
         if (view?.orient(a.button)) this.#refresh(true);

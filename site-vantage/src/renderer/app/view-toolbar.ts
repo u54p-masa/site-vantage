@@ -1,8 +1,10 @@
 // プライマリ以外の 3D 表示のペインの上部の帯(詳細設計 §58.16、機能設計 §58.14)。プライマリの帯(viewport.ts の .tools)と同じアイコン・同じ並び・同じ無効の条件・同じ見た目。
 // **プライマリの帯とこの帯は、どちらかを直すときは両方を同時に直す**(片方だけ直さない。原文の試験 UT-6537 が並びをそろえて見る)。
 // 状態は入力で受け、操作は出力で返す(ペインの部品が PaneView と設定へ写す)。testid はプライマリと同じ名前の前に prefix(pane-<位置>-)を付ける。右端に閉じるボタンを置く。
-import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
 import type { PaneCrop, PaneSource, PaneViewLock } from '../../shared/bridge-api.ts';
+import type { PaneDisplay, PaneDisplayPatch, SharedDisplay } from '../../shared/pane-display.ts';
+import { DisplayPopover } from './display-popover.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
 import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
 import { I18nService } from '../services/i18n.service.ts';
@@ -24,6 +26,9 @@ export interface ViewToolbarState {
   readonly projection: CloudProjection;
   /** そのペインのクロップの当て方(選んでいる 1 つを押した見た目にする)。 */
   readonly crop: PaneCrop;
+  /** そのペインの表示設定と全ペイン共通の項目(帯の「⋯」のパネルに出す)。 */
+  readonly display: PaneDisplay;
+  readonly shared: SharedDisplay;
   readonly viewLock: PaneViewLock;
   /** 視点がある(サイトを開いている)。 */
   readonly ready: boolean;
@@ -38,6 +43,8 @@ export type ViewToolbarAction =
   | { readonly kind: 'orbit' }
   | { readonly kind: 'projection' }
   | { readonly kind: 'crop'; readonly crop: PaneCrop }
+  | { readonly kind: 'display'; readonly patch: PaneDisplayPatch }
+  | { readonly kind: 'shared'; readonly patch: Partial<SharedDisplay> }
   | { readonly kind: 'orient'; readonly button: OrientButton }
   | { readonly kind: 'lock'; readonly lock: Exclude<PaneViewLock, 'none'> }
   | { readonly kind: 'fit' }
@@ -46,14 +53,16 @@ export type ViewToolbarAction =
 @Component({
   selector: 'sv-view-toolbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [OrientIcon, ViewLockIcon],
+  imports: [OrientIcon, ViewLockIcon, DisplayPopover],
   template: `
     <div class="tools">
       <div class="lead">
+        <!-- 点群 / パノラマの切り替え(アイコン)と、ロケーションマーカー・点群の表示の道具・クロップの当て方・表示設定の「⋯」の 1 つの組(プライマリと同じ並び。機能設計 §58.14。2026-11-07)。 -->
         <div class="modes" role="group" [attr.aria-label]="i18n.t('panoView.kindLabel')">
-          <button type="button" class="btn" [attr.data-testid]="id('view-kind-cloud')" [class.on]="s().source === 'cloud'" [attr.aria-pressed]="s().source === 'cloud'" (click)="emit({ kind: 'source', source: 'cloud' })">{{ i18n.t('panoView.cloud') }}</button>
-          <button type="button" class="btn" [attr.data-testid]="id('view-kind-pano')" [class.on]="s().source === 'pano'" [attr.aria-pressed]="s().source === 'pano'" [disabled]="s().source !== 'pano' && !s().canPano" [title]="i18n.t('panoView.title')" (click)="emit({ kind: 'source', source: 'pano' })">{{ i18n.t('panoView.pano') }}</button>
+          <button type="button" class="btn icon-toggle" [attr.data-testid]="id('view-kind-cloud')" [class.on]="s().source === 'cloud'" [attr.aria-pressed]="s().source === 'cloud'" [title]="i18n.t('panoView.cloud')" [attr.aria-label]="i18n.t('panoView.cloud')" (click)="emit({ kind: 'source', source: 'cloud' })"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 4.5h.01M8.5 3h.01M12.5 5.5h.01M5.5 8.5h.01M10 8h.01M13 11.5h.01M4 12.5h.01M8 13h.01" stroke-width="2.2" /></svg></button>
+          <button type="button" class="btn icon-toggle" [attr.data-testid]="id('view-kind-pano')" [class.on]="s().source === 'pano'" [attr.aria-pressed]="s().source === 'pano'" [disabled]="s().source !== 'pano' && !s().canPano" [title]="i18n.t('panoView.title')" [attr.aria-label]="i18n.t('panoView.pano')" (click)="emit({ kind: 'source', source: 'pano' })"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><ellipse cx="8" cy="8" rx="6" ry="2.5" /><path d="M8 2v12" /></svg></button>
         </div>
+        <div class="modes cloud-tools" [attr.data-testid]="id('view-cloud-tools')" role="group" [attr.aria-label]="i18n.t('view.cloudToolsLabel')">
         @if (s().hasPanos) {
           <button type="button" class="btn icon-toggle" [attr.data-testid]="id('pano-markers-toggle')" [class.on]="s().markers" [attr.aria-pressed]="s().markers" [title]="i18n.t(s().markers ? 'panoView.markersOnTitle' : 'panoView.markersOffTitle')" [attr.aria-label]="i18n.t('panoView.markers')" (click)="emit({ kind: 'markers' })">
             <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -66,9 +75,7 @@ export type ViewToolbarAction =
             </svg>
           </button>
         }
-      </div>
-      @if (s().source === 'cloud') {
-        <div class="modes cloud-tools" [attr.data-testid]="id('view-cloud-tools')" role="group" [attr.aria-label]="i18n.t('view.cloudToolsLabel')">
+          @if (s().source === 'cloud') {
           <button type="button" class="btn icon-toggle" [attr.data-testid]="id('view-dollhouse-toggle')" [class.on]="s().dollhouse" [attr.aria-pressed]="s().dollhouse" [disabled]="!s().ready || s().viewLock !== 'none'" [title]="i18n.t('view.dollhouse')" [attr.aria-label]="i18n.t('view.dollhouse')" (click)="emit({ kind: 'dollhouse' })">
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="M2 10l6 3 6-3-6-3z" />
@@ -89,14 +96,22 @@ export type ViewToolbarAction =
               <path d="M2 5.5 5.5 2H14v8.5L10.5 14M10.5 5.5 14 2" />
             </svg>
           </button>
-        </div>
-        <!-- クロップの当て方(機能設計 §58.14・§58.13)。プライマリの入切のボタンの代わりに 3 つから選ぶ(2026-11-07)。 -->
-        <div class="modes crop-modes" [attr.data-testid]="id('view-crop-modes')" role="group" [attr.aria-label]="i18n.t('view.cropModeLabel')">
+            <!-- クロップの当て方(機能設計 §58.14・§58.13)。プライマリの入切のボタンの代わりに 3 つから選ぶ(2026-11-07)。 -->
           @for (c of cropModes; track c) {
-            <button type="button" class="btn crop-mode" [attr.data-testid]="id('view-crop-' + c)" [class.on]="s().crop === c" [attr.aria-pressed]="s().crop === c" [disabled]="!s().ready" [title]="i18n.t('layout.crop.' + c)" [attr.aria-label]="i18n.t('layout.crop.' + c)" (click)="emit({ kind: 'crop', crop: c })">{{ i18n.t('view.cropMode.' + c) }}</button>
+            <button type="button" class="btn icon-toggle crop-mode" [attr.data-testid]="id('view-crop-' + c)" [class.on]="s().crop === c" [attr.aria-pressed]="s().crop === c" [disabled]="!s().ready" [title]="i18n.t('layout.crop.' + c)" [attr.aria-label]="i18n.t('layout.crop.' + c)" (click)="emit({ kind: 'crop', crop: c })">
+              <!-- 切り抜きの枠と、なし = 斜線・独立 = 中の小さな箱・連動 = 中の鎖(2026-11-07 ユーザー指示でアイコンにした)。 -->
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 1.5v10h10" /><path d="M1.5 4.5h10v10" /><path [attr.d]="cropIcons[c]" /></svg>
+            </button>
+          }
+            <button type="button" class="btn icon-btn" [attr.data-testid]="id('view-display-menu')" data-display-toggle [class.on]="displayOpen()" [attr.aria-expanded]="displayOpen()" [title]="i18n.t('view.displayMenu')" [attr.aria-label]="i18n.t('view.displayMenu')" (click)="displayOpen.set(!displayOpen())">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" stroke-width="2.2" /></svg>
+            </button>
+          }
+          @if (displayOpen() && s().source === 'cloud') {
+            <sv-display-popover [prefix]="prefix()" [display]="s().display" [shared]="s().shared" (displayChange)="emit({ kind: 'display', patch: $event })" (sharedChange)="emit({ kind: 'shared', patch: $event })" (closed)="displayOpen.set(false)" />
           }
         </div>
-      }
+      </div>
       @if (s().source === 'cloud') {
         <div class="modes orient" role="group" [attr.aria-label]="i18n.t('view.orientLabel')">
           @for (b of orientButtons; track b) {
@@ -130,6 +145,7 @@ export type ViewToolbarAction =
     .lead { display: flex; gap: 8px; margin-right: auto; pointer-events: none; }
     .lead > * { pointer-events: auto; }
     .modes { display: flex; }
+    .cloud-tools { position: relative; }
     .modes .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .modes .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .modes .btn.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
@@ -148,6 +164,9 @@ export type ViewToolbarAction =
 })
 export class ViewToolbar {
   protected readonly cropModes: readonly PaneCrop[] = ['off', 'own', 'linked'];
+  /** クロップの当て方の絵柄(枠に重ねる部分)。 */
+  protected readonly cropIcons: Readonly<Record<PaneCrop, string>> = { off: 'M2.5 2.5l11 11', own: 'M6.5 6.5h3v3h-3z', linked: 'M6 9.5h1.5a1.5 1.5 0 0 0 0-3H7M10 6.5H8.5a1.5 1.5 0 0 0 0 3H9M7 8h2' };
+  protected readonly displayOpen = signal(false);
   protected readonly i18n = inject(I18nService);
   /** testid の前置き(pane-<位置>-)。 */
   readonly prefix = input.required<string>();

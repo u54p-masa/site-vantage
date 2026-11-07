@@ -55,6 +55,8 @@ export interface LodCamera {
   readonly height: number;
   /** このカメラのクロップの有向の箱(null は切り取らない、省けば select の crop の引数を使う。詳細設計 §58.15)。 */
   readonly crop?: OrientedBox | null;
+  /** このカメラの段の上限・最小ノードサイズ・範囲(省けば select の limits の引数を使う。ペインごとの表示設定。詳細設計 §47.6)。 */
+  readonly limits?: LodLimits;
 }
 
 interface Candidate {
@@ -65,6 +67,8 @@ interface Candidate {
   /** 画面上の半径(px。カメラが中にあれば Infinity)。 */
   readonly pixels: number;
   readonly inFrustum: boolean;
+  /** 子を候補に入れてよいか(どれかのカメラで画面上の半径が最小ノードサイズ以上)。 */
+  readonly push: boolean;
   /** カメラごとの視野に入るか(カメラごとにクロップの箱が違うときだけ持つ。それ以外は null)。 */
   readonly seen: readonly boolean[] | null;
   /** 候補に入れた順(同じ重みはこの順に取り出す)。 */
@@ -81,6 +85,8 @@ interface CameraEye {
   readonly crop: OrientedBox | null;
   /** 木ごとのデータセット座標のカメラの位置。 */
   readonly localEyes: ReadonlyMap<LodTree, Vector3>;
+  /** このカメラの段の上限・最小ノードサイズ・範囲。 */
+  readonly limits: LodLimits;
 }
 
 const before = (a: Candidate, b: Candidate): boolean => a.priority > b.priority || (a.priority === b.priority && a.order < b.order);
@@ -154,7 +160,7 @@ export class LodSelector {
   select(view: LodCamera | readonly LodCamera[], trees: readonly LodTree[], budget: number, crop: OrientedBox | null = null, ceiling: number | null = null, limits: LodLimits = LOD_LIMITS_DEFAULT): LodResult {
     const views: readonly LodCamera[] = Array.isArray(view) ? view : [view as LodCamera];
     // カメラごとの視野・位置・投影の倍率・データセット座標の位置は 1 回だけ求め、ノードごとには three のオブジェクトを作らない(上限が大きいと候補が多いため)。
-    const eyes: CameraEye[] = views.map(({ camera, height, crop: own }) => {
+    const eyes: CameraEye[] = views.map(({ camera, height, crop: own, limits: ownLimits }) => {
       camera.updateMatrixWorld();
       const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const eye = camera.getWorldPosition(new Vector3());
@@ -163,7 +169,7 @@ export class LodSelector {
       const scale = ortho ? height / ((camera.top - camera.bottom) / camera.zoom) : height / 2 / Math.tan(((camera as PerspectiveCamera).fov * Math.PI) / 360);
       const localEyes = new Map<LodTree, Vector3>();
       for (const tree of trees) localEyes.set(tree, eye.clone().applyMatrix4(tree.matrix.clone().invert()));
-      return { frustum, eye, ortho, scale, crop: own === undefined ? crop : own, localEyes };
+      return { frustum, eye, ortho, scale, crop: own === undefined ? crop : own, localEyes, limits: ownLimits ?? limits };
     });
     // どのカメラも同じ箱なら 1 つの箱で判定する(1 つのカメラで crop を省いたときは従来どおり)。違えばカメラごとに「視野に入りかつ箱と交わる」を見る(§58.15)。
     const shared = eyes.every((e) => e.crop === eyes[0]!.crop);
@@ -183,6 +189,8 @@ export class LodSelector {
       let priority = -Infinity;
       let pixels = -Infinity;
       let inFrustum = false;
+      let push = false;
+      const depth = name.length - 1;
       const seen: boolean[] | null = shared ? null : [];
       for (const e of eyes) {
         const local = e.localEyes.get(tree)!;
@@ -190,16 +198,20 @@ export class LodSelector {
         const inside = !e.ortho && local.x >= x0 && local.x <= x1 && local.y >= y0 && local.y <= y1 && local.z >= z0 && local.z <= z1;
         const px = inside ? Infinity : e.ortho ? radius * e.scale : (radius / d) * e.scale;
         const pr = inside ? Infinity : e.ortho ? px : px + 1 / d;
-        const inRange = e.ortho || limits.maxDistance === undefined || d - radius <= limits.maxDistance;
+        // 範囲・段の上限・最小ノードサイズはカメラごと(ペインごとの表示設定。詳細設計 §47.6)。どれかのカメラが見れば候補に残る。
+        const lim = e.limits;
+        const inRange = e.ortho || lim.maxDistance === undefined || d - radius <= lim.maxDistance;
+        const depthOk = depth <= lim.maxDepth;
         if (px > pixels) pixels = px;
         if (pr > priority) priority = pr;
+        if (px >= lim.minNodePixels) push = true;
+        const v = depthOk && (inside || (inRange && e.frustum.intersectsSphere(sphere)));
         if (seen !== null) {
-          const v = inside || (inRange && e.frustum.intersectsSphere(sphere));
           seen.push(v);
           if (v) inFrustum = true;
-        } else if (!inFrustum) inFrustum = inside || (inRange && e.frustum.intersectsSphere(sphere));
+        } else if (!inFrustum) inFrustum = v;
       }
-      return { tree, name, box, priority, pixels, inFrustum, seen, order: order++ };
+      return { tree, name, box, priority, pixels, inFrustum, push, seen, order: order++ };
     };
 
     const heap = new CandidateHeap();
@@ -213,7 +225,7 @@ export class LodSelector {
       const node = c.tree.nodes.get(c.name) as LodNode;
       const points = node.points;
       if (total + points > budget) break;
-      if (c.name.length - 1 > limits.maxDepth) continue;
+      // 段の上限はカメラごとに evaluate で見た(上限を超えた段はどのカメラにも見えない扱い)。
       if (!c.inFrustum) continue;
       if (c.seen === null) {
         if (sharedCrop !== null && !boxesIntersect(nodeOriented(c.box, matrices.get(c.tree)!), sharedCrop)) continue;
@@ -230,7 +242,7 @@ export class LodSelector {
         const child = c.name + String(i);
         if (!c.tree.nodes.has(child)) continue;
         const next = evaluate(c.tree, child, childBox(c.box, i));
-        if (next.pixels >= limits.minNodePixels) heap.push(next);
+        if (next.push) heap.push(next);
       }
     }
     return { selected, proxies };

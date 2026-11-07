@@ -495,7 +495,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "view-toolbar.ts に view-kind-pano・pano-markers-toggle・view-dollhouse-toggle・view-orbit・view-projection・view-crop-(off・own・linked の 3 つ)・view-orient-・view-lock-・view-fit の名前と sv-orient-icon・sv-view-lock-icon があり、pane-3d.ts が sv-view-toolbar と pane-…- の前置きを持つ。帯の testid の並びが viewport.ts の帯の並びと同じ"
+    expected: "view-toolbar.ts に view-kind-pano・pano-markers-toggle・view-dollhouse-toggle・view-orbit・view-projection・view-crop-(off・own・linked の 3 つ)・view-display-menu・view-orient-・view-lock-・view-fit の名前と sv-orient-icon・sv-view-lock-icon があり、pane-3d.ts が sv-view-toolbar と pane-…- の前置きを持つ。帯の testid の並びが viewport.ts の帯の並びと同じ"
 
   - id: UT-6538
     type: blackbox
@@ -549,3 +549,28 @@ cases:
     input: "サイトの箱 [0, 20]×[0, 10]×[0, 4]・縦横比 2。a. 透視・一人称で位置 (50, 50, 50)・方位 25・仰角 −30 から fitBox(null) b. 続けて中心 (5, 5, 1)・辺 2・yaw 0.3 の箱で fitBox c. 平行投影のオービット(方位 25・仰角 −30)で fitBox(null) d. 既定(平行投影・サイドの固定)で fitBox(null) e. 視点が無い・パノラマの表示の間"
     expected: "a. 一人称のまま fitBoxView(サイトの箱の 8 頂点) の位置 b. クロップの箱の 8 頂点の fitBoxView の位置 c. オービットのまま注視点 (10, 5, 2)・向きを保ち、見える高さが fitBoxView の ortho の高さ d. 仰角 0・注視点 (10, 5, 2) で、見える高さが仰角 0 の向きの fitBoxView の高さ e. 偽"
 
+  - id: UT-6542
+    type: blackbox
+    title: "ペインごとの表示設定の読み(readPaneDisplay)は欠けた・不正な項目を既定で埋め、厳しい検証(isPaneDisplay)は 8 項目がそろって正しいときだけ真。mergePaneDisplay・paneDisplayOf とレイアウトの読み書き"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/pane-display.ts の readPaneDisplay・isPaneDisplay・mergePaneDisplay・paneDisplayOf と src/shared/center-layout.ts の readView・parseView"
+    design_ref: "detailed-design.md §58.4、detailed-design.md §58.16"
+    spec_file: site-vantage/test/shared/pane-display.test.ts
+    implemented: true
+    input: "a. undefined、{ pointSize 4・edl 'yes'・background '#FFFFFF'・cloudQuality { maxDepth 5 } }、fallback 付きで不正な pointSize b. そろった値・余分なキー・edl の欠け・range −1・pointSizeMode 'big' c. 空の変更・同じ値・edl と cloudQuality の一部 d. display を消した DEFAULT_CENTER_LAYOUT の写し、display の pointSize 5"
+    expected: "a. 既定の同じ参照、pointSize 4 と maxDepth 5 だけ替わる、fallback の同じ参照 b. 真・偽・偽・偽・偽 c. 同じ参照、edl と preset custom・range 20 だけ替わる、AppSettings の 8 項目を取り出す d. readCenterLayout は既定の display で埋め、parseCenterLayout は null、そろっていれば通り pointSize 5 を保つ"
+
+  - id: UT-6543
+    type: blackbox
+    title: "LodSelector.select はカメラごとの limits(範囲・段の上限・最小ノードサイズ)を見て、どれかのカメラが見れば候補に残す(ペインごとの表示設定)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/lod-selector.ts の select(LodCamera.limits)"
+    design_ref: "detailed-design.md §58.16、cloud-settings detailed-design.md §47.6"
+    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    implemented: true
+    input: "根と子 r0 の木に、a. maxDepth 0 のカメラだけ / 上限の無いカメラを足す b. 半径 49.5 px のカメラと minNodePixels 70 のカメラ / 50 のカメラ c. maxDistance 10 のカメラだけ / 200 のカメラを足す"
+    expected: "a. r だけ / r と r0 b. r だけ / r と r0 c. 空 / r と r0"

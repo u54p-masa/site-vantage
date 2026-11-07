@@ -121,6 +121,7 @@
     "projectionTitle": "平行投影(オルソ)。押している間は距離で縮尺が変わらない",
     "cloudToolsLabel": "点群の表示の道具",
     "cropModeLabel": "クロップ",
+    "displayMenu": "表示設定",
     "cropMode": {
       "off": "クロップなし",
       "own": "クロップ(独立)",
@@ -142,6 +143,8 @@
   },
   "settings": {
     "displayTitle": "表示",
+    "sharedMark": "※",
+    "sharedNote": "全ペイン共通",
     "clipTitle": "断面",
     "budget": "上限",
     "pointSize": "点の大きさ",
