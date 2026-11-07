@@ -36,6 +36,8 @@
 | `src/renderer/view/view-engine.ts` | 変更 | `afterEachRender`(描いた直後に呼ぶ関数。§21.4.14)、`setMarkLayer`・`renderMarks`(点群の表示の遮蔽の合成。§21.4.16) |
 | `src/renderer/view/mark-composite.ts` | 新規 | `MarkComposite`(点群の表示の遮蔽の描画先・写す段・印の段)と `biasedDepth`(§21.4.16) |
 | `src/renderer/view/mark-pick.ts` | 新規 | `MarkIdPass`(遮蔽 ON の見えている画素の当たり)と ID の色の式(§21.4.17) |
+| `src/renderer/view/pano-surface.ts` | 新規 | 奥行きの画像から視線の方向の面の位置と法線を求める純関数 `panoSurfaceAlong`(§21.4.18) |
+| `src/renderer/view/pano-cursor.ts` | 新規 | カーソルの面に置く円盤 `PanoCursor`(IVION の PickedPoint と同じ作り。§21.4.18) |
 | `src/renderer/view/height-band.ts` | 新規 | 撮影の高さの帯と色・床の高さ・円盤の画面の半径と当たりの純関数(§21.4.12) |
 | `src/main/ai/pano-source.ts`・`src/main/cache/pin-job.ts` | 変更 | images の行の `scs_floor_location` を読み(`PanoImage.floorZ`)、PIN の削った本文にも残す |
 | `src/renderer/view/site-view-controller.ts` | 変更 | POI のホバー(`pointer`)と計測の道具(`crosshair`)でカーソルの形を変えない(計測の制御は `crosshair` を出したままで、当てる側で捨てる。§21.4.11) |
@@ -228,9 +230,17 @@ export interface PanoViewDeps {
   /** 印を描く重ねの canvas(§21.4.14)。 */
   readonly overlay: HTMLCanvasElement;
   readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setViewMode' | 'setLook' | 'viewMode'>;
-  readonly events: { pick(imageId: number): void; back(): void; visit(imageId: number): void };
+  readonly events: {
+    pick(imageId: number): void; back(): void; visit(imageId: number): void;
+    /** 右ボタンを 3 px 以内で離した(メニューを開く。hit は奥行きの画像の面 §21.4.18。無ければ null)。 */
+    menu?(x: number, y: number, hit: PickHit | null): void;
+    /** メニューを閉じる操作(押下・Escape・ホイール)があった。 */
+    closeMenu?(): void;
+  };
   /** 印を受けない間(計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置)。 */
   readonly blocked: () => boolean;
+  /** メニューが開いているか(開いている間の押下・Escape・ホイールはメニューを閉じるだけにする)。 */
+  readonly menuOpen?: () => boolean;
 }
 export class PanoViewController {
   enter(pano: ViewPano, look: PanoLook, image: ImageBitmap): void;  // 点群の表示から、または別のパノラマから
@@ -239,6 +249,8 @@ export class PanoViewController {
   setMarkers(panos: readonly MarkPano[], floors: readonly FloorView[], show?: boolean, drawCloud?: boolean): void; // 表示するパノラマの印(§21.4.13・§21.4.15)
   get look(): PanoLook | null;
   markerAt(x: number, y: number): number | null;                     // 印で移るパノラマ(サブマーカーを先に、グループは 中 > 高 > 低)
+  surfaceAt(x: number, y: number): PanoSurface | null;               // 画面の点の視線の方向の面(今のパノラマの奥行きの画像。§21.4.18)
+  get cursor(): PanoSurface | null;                                  // カーソルの円盤の面(試験の口)
   screenMarkers(): ScreenDisc[];                                     // グループの円盤の画面の位置(試験の口)
   screenSubs(): ScreenDisc[];                                        // 広げたサブマーカーの画面の位置(試験の口)
   get hover(): { id: number | null; sub: number | null; decor: boolean; decors: DecorProbe[] }; // 試験の口
@@ -251,7 +263,7 @@ export class PanoViewController {
 - `enter`: `site.viewMode === 'dollhouse'` なら `site.setViewMode('normal', false)`。`site.navigator.cancel()` の後、`site.setLook(panoCamera(pano, look))`・`site.setPanoMode(true)`。球に写真と向きを当てて出す。別のパノラマから入るときの切り替わりの演出は §31.3.3。
 - 描くたび(`beforeEachRender`): 球を視点の位置へ、半径を `(near + far) / 2` に置く。
 - 入力(`attach`。window の捕捉の段で受け、canvas の上のものだけを見る):
-  - パノラマの表示の間: `pointerdown`・`pointermove`・`pointerup`・`wheel`・`dblclick`・`contextmenu` を止める(`stopImmediatePropagation`、wheel と contextmenu は `preventDefault`)。左の押下からのドラッグで `dragLook`、ホイールで `wheelLook` して `site.setLook`。押していない間の `pointermove` は点群の表示と同じくホバーを当てる。3 px 以内で離したら `markerAt` で印を探し、当たって今のパノラマでなければ `events.pick(id)`。`keydown` は対象が入力の欄でなければ止め、Escape なら `events.back()`。
+  - パノラマの表示の間: `pointerdown`・`pointermove`・`pointerup`・`wheel`・`dblclick`・`contextmenu` を止める(`stopImmediatePropagation`、wheel と contextmenu は `preventDefault`)。右ボタンの押下は `menuPress` に取り、3 px 以内で離したら `events.menu(x, y, hit)`(hit は `surfaceAt` の面。§21.4.18)。メニューが開いている間(`menuOpen()`)の押下・Escape・ホイールは `events.closeMenu()` を呼ぶだけ(Escape で `back` しない)。canvas の上の `pointermove` は押していない間もドラッグの間もカーソルの円盤を置き直し(`PanoCursor.set(surfaceAt(x, y))`。変われば `MarkOverlay.requestRender()`)、canvas の外では消す。左の押下からのドラッグで `dragLook`、ホイールで `wheelLook` して `site.setLook`。押していない間の `pointermove` は点群の表示と同じくホバーを当てる。3 px 以内で離したら `markerAt` で印を探し、当たって今のパノラマでなければ `events.pick(id)`。`keydown` は対象が入力の欄でなければ止め、Escape なら `events.back()`。
   - 点群の表示の間: 左の押下を 3 px 以内で離したとき(`pointerup`)と `dblclick` で `markerAt` が当たれば、その事象を止めて `events.visit(id)` を呼ぶ(押下は止めない。点群の操作のドラッグを妨げない)。`pointermove` は止めずに `pickMark(screenSubs(), screenMarkers(), x, y)` を `PanoDiscs.setHover` へ渡し、変われば `MarkOverlay.requestRender()`(点群は描き直さない)。計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置の間(`deps.blocked()`)は印を受けない。
 - 印: `setMarkers(panos, floors, show, drawCloud)` で `buildPanoGroups(panos)` を持ち、`show`(「ロケーションマーカー」の切り替え)が偽なら空、他は点群の表示でもパノラマの表示でも §21.4.15 で選んだグループを `PanoDiscs.setGroups` へ渡す(§21.4.13)。AI のラベル付けの層(§15.10.4)は表示するパノラマを同じ位置に描くので、その層が印を描いている間は `drawCloud` を偽にして描かず、ダブルクリックとメニューの当たりだけに使う。Viewport は `PanoViewService.marks()`(表示するパノラマ全部の `markOf`)を渡す。
 - AI のラベル付けの層の印は、状態を見せる間(AI のラベル付けで印を選ぶ間・実行の間)だけ出し、他の間は床の円盤(§21.4.12)だけを描く。パノラマの表示の間は出さず、「ロケーションマーカー」で隠した間も出さない(AI のラベル付けで印を選ぶ間は出す)。「ロケーションマーカー」で隠した間は点群の表示とパノラマの表示の印を空にして当たりにも使わない(ボタン `pano-markers-toggle` はパノラマの表示の間も出す)。
@@ -350,7 +362,7 @@ export function inkRgba(ink: Uint8Array): Uint8ClampedArray;
 #### 21.4.8. Viewport とメニューとプレート
 
 - 上部の道具: `.tools` は上部の左右 8 px の間に広げ(`left: 8px; right: 8px`。隙間はクリックを 3D 表示へ通す `pointer-events: none`、子は `auto`)、先頭の `.lead`(`margin-right: auto`)に `view-kind-cloud`・`view-kind-pano`(`[disabled]` は表示するパノラマが無い・入れない間)・`pano-markers-toggle` を置いて左端に寄せ、残りは右寄せにする。点群の表示の道具の組 `view-cloud-tools`(`view-dollhouse-toggle`・`view-orbit`・`view-projection`・`view-crop`。`view-crop` はクロップの入切で `CropService.setEnabled(!active())`、条件は `canToggle()`。crop 機能設計 §9.3)・向きのボタンの組・`view-fit` は、それぞれ `@if (panoView.kind() === 'cloud')` で囲んで点群の表示の間だけ出す(パノラマの表示の条件を `disabled` に持たない。2026-11-06)。`view-fit` の押下は念のため `back()` の後に全体を収めるままにする。パノラマの表示へ入ったとき `DollhouseService` がオービットなら `setCamera('firstPerson')` を呼ぶ。左上の札 `pano-label`(パノラマの表示の間)。`blocked` は `volume.measuring() || mesh.selecting() || scene.mode() === 'relocate'`。
-- メニュー: `ViewMenu` に入力 `pano`(真で「パノラマで見る」を先頭に出す)と `place`(偽で 3D モデルの 3 項目を出さない)を足し、`ViewMenuItem` に `'pano'` を足す。Viewport の `openMenu` は `canPlace()` か「表示するパノラマがあり入れる」のときに開く。選ぶと、開いた位置の点群の印(`PanoViewController.markerAt`)か、当たりの点に最も近いパノラマを開く(当たりが無ければ何もしない)。
+- メニュー: `ViewMenu` に入力 `pano`(真で「パノラマで見る」を先頭に出す)と `place`(偽で 3D モデルの 3 項目を出さない)を足し、`ViewMenuItem` に `'pano'` を足す。パノラマの表示では `PanoViewController` の `events.menu(x, y, hit)` を受け、`canPlace()` のときだけ `menu.set({ x, y, hit, pano: false, place: true })` で開く(§21.4.18)。`events.closeMenu` は `closeMenu()`、`menuOpen` は `menu() !== null`。Viewport の `openMenu` は `canPlace()` か「表示するパノラマがあり入れる」のときに開く。選ぶと、開いた位置の点群の印(`PanoViewController.markerAt`)か、当たりの点に最も近いパノラマを開く(当たりが無ければ何もしない)。
 - プレート: `PlateFlyRequest` に `pano: { readonly imageId: number } | null` を足す(代表の読み、無ければ最初の読み)。Viewport の飛ぶの effect は、`pano` があり `PanoViewService.has(id)` で入れるなら `open(id, { target: center })`、開けなければ(`false`)飛ぶ。
 - 試験の口 `panoView()`: `{ kind, currentId, stage, loading, look, position, markers: [{ imageId, x, y }], panos }`。
 
@@ -597,6 +609,35 @@ export class MarkIdPass {
 - パノラマの表示(重ねの renderer): 奥行きの球が scene にあるので `depth` は無し。点群の表示で合成の間(3D 表示の renderer): `ViewEngine.pickMarks` が `MarkComposite.depthAt(u = (x + 0.5) ÷ W, v = 1 − (y + 0.5) ÷ H)` を `depth` に渡す(写す段の uniform `uPick` でその 1 点の深度を引き、`colorWrite` を切って描く)。
 - 遮蔽 OFF は今までどおり幾何の当たりだけ(描き直さない)。
 
+#### 21.4.18. カーソルの円盤と右クリックの面(`pano-surface.ts`・`pano-cursor.ts`)
+
+```ts
+// src/renderer/view/pano-surface.ts(純関数)
+export const PANO_NORMAL_STEP_PX = 2;        // 法線に使う隣の画素までの距離
+export const PANO_NORMAL_MAX_RATIO = 0.2;    // 隣の画素の距離の差の上限(中心の距離に対する比)
+export const PANO_NORMAL_MIN_DIFF_M = 0.05;  // その下限(m)
+export interface PanoSurface { point: Vec3; normal: Vec3; distance: number; fitted: boolean }
+export function panoSurfaceAlong(depth: Pick<ViewPanoDepth, 'width' | 'height' | 'mm'>, quaternion: QuatW, origin: Vec3, dir: Vec3): PanoSurface | null;
+
+// src/renderer/view/pano-cursor.ts(three の配線。単体試験のカバレッジに数えない。拡大率と側面の模様は純関数・定数として試す)
+export const PANO_CURSOR_RADIUS_M = 0.15; PANO_CURSOR_SEGMENTS = 24; PANO_CURSOR_HEIGHT_M = 0.05; PANO_CURSOR_OPACITY = 0.5; PANO_CURSOR_COLOR = 0xffffff; PANO_CURSOR_MAX_PX = 50;
+export const PANO_CURSOR_SIDE_ROWS: readonly [r, g, b, a][];  // 側面の模様(上から 1 × 8)
+export function panoCursorScale(radiusPx: number, maxPx = PANO_CURSOR_MAX_PX): number;  // min(1, maxPx / 2 / radiusPx)
+export function panoCursorSidePixels(rows = PANO_CURSOR_SIDE_ROWS): Uint8Array;        // 行 0 が下なので逆順に詰める
+export class PanoCursor {
+  constructor(scene: Scene);                   // 印の重ねのシーンに Group 'pano-cursor' を足す
+  get surface(): PanoSurface | null;
+  set(surface: PanoSurface | null): boolean;   // 面に置く(位置と lookAt(位置 + 法線)。up は +z)。null は消す。変われば真
+  update(camera, heightPx: number): void;      // 描く前に、画面の直径が上限を超えるときだけ縮める(透視のみ)
+  dispose(): void;
+}
+```
+
+- `panoSurfaceAlong`(機能設計 §20.3.8): `dir` を四元数の共役で局所へ戻し `equirectPosition` で画素(最近傍)を取り、距離 d(mm ÷ 1000)が 0 なら null。位置は `origin + dir × d`。法線は、左右・上下に `PANO_NORMAL_STEP_PX` 離れた画素(x は周期で回し、y は端で止める)の面の位置(画素の中心の方向 × その距離)の差の外積。隣の画素は値なし・`|dn − d| > max(PANO_NORMAL_MIN_DIFF_M, PANO_NORMAL_MAX_RATIO × d)` なら使わず、その側を中心の画素の位置で代える。左右か上下の両側とも使えない・外積が 0 なら `fitted` 偽で法線は `−dir`。法線は `dir` との内積が正なら反転してカメラの側へ向ける。
+- `PanoCursor`: 円(`CircleGeometry(0.15, 24)`、`MeshBasicMaterial` 白・`DoubleSide`・不透明度 0.5・`transparent`・`depthTest`/`depthWrite` 偽、`renderOrder` 0.1)と側面(`CylinderGeometry(0.15, 0.15, 0.05, 24, 1, 開いた筒)` を `rotateX(π/2)` で軸を z に、`DataTexture` 1 × 8 の模様、同じ材質の設定、`renderOrder` 0)を `Group` に入れる。`update` は `metersPerPxAt(距離, fov, heightPx)` で画面の半径 px を求め `panoCursorScale` で縮める。IVION 12.1 の `CursorLayer`(`CURSOR_RADIUS` 0.15・`CURSOR_SEGMENTS` 24・`CURSOR_HEIGHT` 0.05・`CURSOR_NORMAL_MODE_OPACITY` 0.5・`CURSOR_MAX_PX_SIZE` 50・`cursor_side.png` 1 × 8)と同じ値。
+- `PanoViewController.surfaceAt(x, y)`: 今のパノラマと、その imageId の奥行きの画像と、視点(`site.navigator.camera`)が揃っているときだけ、`screenRayDir(camera, x, y, width, height)` の方向で `panoSurfaceAlong(depth, pano.quaternion, pano.position, dir)`。右クリックの当たりは `{ point, depth: distance, source: 'pano', normal }`(`PickSource` に `'pano'` を足した。§14.6.3)。
+- Viewport の配置の手がかり(`#dropHint`)と再配置の面合わせ(`Model3dController`)は、当たりの `source` が `cloud` のときだけ `fitPlaneAt` で法線を求め、`mesh`・`pano` は当たりの `normal` を使う。`DropHint.source` は `pano` を `cloud` に写す(点群と同じ扱いで落とす)。
+
 ### 21.5. 定数
 
 | 名前 | 値 | 場所 |
@@ -621,6 +662,8 @@ export class MarkIdPass {
 | `MARK_ORDER` | 垂線 0.3・球 0.5・アイコン 0.6・グループ 1・サブ 100 | pano-discs.ts |
 | `LOAD_RENDER_INTERVAL_MS` | 150(ms) | constants.ts |
 | `MARK_OCCLUDE_BIAS_M` | 0.3(m) | mark-occlusion.ts |
+| `PANO_NORMAL_STEP_PX` / `PANO_NORMAL_MAX_RATIO` / `PANO_NORMAL_MIN_DIFF_M` | 2(px)/ 0.2 / 0.05(m) | pano-surface.ts |
+| `PANO_CURSOR_RADIUS_M` / `PANO_CURSOR_HEIGHT_M` / `PANO_CURSOR_SEGMENTS` / `PANO_CURSOR_OPACITY` / `PANO_CURSOR_MAX_PX` | 0.15(m)/ 0.05(m)/ 24 / 0.5 / 50(px) | pano-cursor.ts |
 | `PANO_DEPTH_SPHERE_RENDER_ORDER` | −10 | pano-depth-sphere.ts |
 | `NVR_DEPTH_FIRST` / `NVR_DEPTH_TILES` | 128 / 32 | nvr-depth.ts |
 | `MAP_HIT_PX` | 8 | floor-map-geom.ts |
@@ -635,6 +678,7 @@ export class MarkIdPass {
 - worker の `viewPano` は、`ai-pano.ts` と同じ作り方の小さな `.nvr`(正距円筒の型)を偽の復号器・符号化器で通して、横幅と応答の形を見る。
 - PIN の足した項目は、古い記録を読めること・`images` と置き方の記録を足すこと・`viewerStore` の 4 つの引き方を見る。
 - `PanoViewService` は偽の bridge と偽の `PanoViewPort` で、粗い → 細かいの順・古い世代の捨て方・失敗・向きの決め方・サイトの替わりを見る。`PanoSphere`・`PanoViewController`・`<sv-floor-map>` の DOM と WebGL の配線はカバレッジに数えない(E2E で見る)。
+- カーソルの円盤(§21.4.18)は、面の式 `panoSurfaceAlong` を平面の奥行きの画像で分岐 100%、`PanoCursor` は拡大率と側面の模様の純関数と定数、コントローラと Viewport の配線は原文で見る。
 
 ### 21.7. E2E の見本
 

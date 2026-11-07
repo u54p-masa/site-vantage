@@ -1432,7 +1432,14 @@ export class Viewport implements OnDestroy {
           const id = controller.poiIdAt(x, y);
           if (id !== null) this.poi.jump(id);
         },
+        // パノラマの表示の右クリックのメニュー(機能設計 §20.3.9)。当たりは奥行きの画像の面。3D モデルを置けるときだけ開き、「パノラマで見る」は出さない。
+        menu: (x, y, hit) => {
+          const place = this.canPlace();
+          if (place) this.menu.set({ x, y, hit, pano: false, place });
+        },
+        closeMenu: () => this.closeMenu(),
       },
+      menuOpen: () => this.menu() !== null,
       // 計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選びの間は、点群の表示の印を受けない(機能設計 §20.3.7)。
       blocked: () => this.panoView.blocked() || this.measure.tool() !== null || (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable),
       // パノラマの奥行きが届いたら POI(visibility_check)の隠れを並べ直す(詳細設計 §21.4.16)。
@@ -1668,13 +1675,13 @@ export class Viewport implements OnDestroy {
     }
   }
 
-  /** 配置のクリックの当たりを落とす手がかりにする。点群の当たりの法線は再配置の選択面に合わせると同じ fitPlaneAt で求める(詳細設計 §65.8)。 */
+  /** 配置のクリックの当たりを落とす手がかりにする。点群の当たりの法線は再配置の選択面に合わせると同じ fitPlaneAt で求め、メッシュとパノラマの面の当たりは持っている法線を使う(詳細設計 §65.8)。 */
   #dropHint(x: number, y: number, hit: PickHit): DropHint | undefined {
     const controller = this.controller();
     const query = controller?.pickQuery(x, y) ?? null;
     if (controller === null || query === null) return undefined;
-    const normal = hit.source === 'mesh' ? (hit.normal ?? null) : fitPlaneAt(controller.view.drawnNodes(), query, hit.point).normal;
-    return { point: hit.point, source: hit.source, normal, view: query.ray.direction };
+    const normal = hit.source === 'cloud' ? fitPlaneAt(controller.view.drawnNodes(), query, hit.point).normal : (hit.normal ?? null);
+    return { point: hit.point, source: hit.source === 'mesh' ? 'mesh' : 'cloud', normal, view: query.ray.direction };
   }
 
   #openFilePicker(position: Point3, hint?: DropHint): void {

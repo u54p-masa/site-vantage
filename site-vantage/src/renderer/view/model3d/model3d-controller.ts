@@ -671,7 +671,7 @@ export class Model3dController implements SiteModel3d {
     const settings = this.#deps.relocation();
     let normal: Vec3 | null = null;
     if (settings.limit === 'horizontal' && settings.alignToFace) {
-      if (hit.source === 'mesh') normal = hit.normal ?? null;
+      if (hit.source !== 'cloud') normal = hit.normal ?? null;
       else {
         normal = fitPlaneAt(this.#deps.drawnNodes(), query, hit.point).normal;
         if (normal === null) this.#deps.events.planeFitFailed();
@@ -693,7 +693,7 @@ export class Model3dController implements SiteModel3d {
     // 簡易物理: 移動制限が垂直のみでなく対象が 1 件なら、当たりを手がかりに落とす(詳細設計 §65.15.1)。
     const physics = this.#deps.physics;
     if (physics !== undefined && settings.limit !== 'vertical' && targets.ids.length === 1 && physics.active()) {
-      const faceNormal = hit.source === 'mesh' ? (hit.normal ?? null) : (normal ?? fitPlaneAt(this.#deps.drawnNodes(), query, hit.point).normal);
+      const faceNormal = hit.source !== 'cloud' ? (hit.normal ?? null) : (normal ?? fitPlaneAt(this.#deps.drawnNodes(), query, hit.point).normal);
       // 再配置の計画で決めた xy(基準点の扱いを含む)を保ち、z と横向きの面のずらしだけを受ける。
       const r = physics.dropAt(targets.ids[0]!, { point: hit.point, source: hit.source === 'mesh' ? 'mesh' : 'cloud', normal: faceNormal, view: query.ray.direction }, true);
       this.#physicsPaint(targets.ids[0]!, r);
