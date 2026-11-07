@@ -473,7 +473,7 @@ interface MenuState {
     .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
     /* 上部の左右 8 px の間に広げ、.lead を左端に、残りを右寄せにする。隙間のクリックは 3D 表示へ通す(機能設計 §20.2)。 */
-    .tools { position: absolute; top: 8px; left: 40px; right: 8px; display: flex; justify-content: flex-end; gap: 8px; pointer-events: none; }
+    .tools { position: absolute; top: 8px; left: 48px; right: 8px; display: flex; justify-content: flex-end; gap: 8px; pointer-events: none; }
     .tools > * { pointer-events: auto; }
     .lead { display: flex; gap: 8px; margin-right: auto; pointer-events: none; }
     .lead > * { pointer-events: auto; }

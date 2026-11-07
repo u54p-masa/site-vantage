@@ -192,7 +192,7 @@ const floorLabel = (floors: readonly FloorView[], f: FloorView): string => {
     :host(.in-pane) { height: 100%; }
     .floor-map { position: relative; height: 100%; background: var(--surface); }
     /* 上の帯は 3D ビューの上部の道具と同じく地図の上に重ねる(詳細設計 §58.11。2026-11-07 ユーザー指示)。左はペインのメニューの右(40 px)、右端 8 px。隙間のクリックは地図へ通す。 */
-    .head { position: absolute; top: 8px; left: 40px; right: 8px; z-index: 1; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--app-fg); pointer-events: none; }
+    .head { position: absolute; top: 8px; left: 48px; right: 8px; z-index: 1; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--app-fg); pointer-events: none; }
     .head > * { pointer-events: auto; }
     .spacer { flex: 1; pointer-events: none; }
     .floor { max-width: 180px; height: 30px; padding: 0 8px; font-size: 12px; color: var(--app-fg); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }

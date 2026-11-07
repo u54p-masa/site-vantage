@@ -166,7 +166,7 @@ export interface SubView {
 
 ### 58.11. `FloorMap`
 
-- 見出しの行の閉じる・開くのボタンを除く。`.head` は canvas の上に重ねる帯(`position: absolute; top: 8px; left: 40px; right: 8px`、`pointer-events: none`、子は `auto`)で、`.floor`(高さ 30 px、`.btn` と同じ地・枠)と `.legend`(`.spacer` の右、高さ 30 px のチップ)を置く。題は出さない。`.body` は `inset: 0`(`.reason` は帯の下から)。2D マップの閉じるボタン `pane-close-<位置>` は `viewport.ts` の `.btn.icon-btn.pane-close`(`top: 8px; right: 8px`、SVG 18 px)。
+- 見出しの行の閉じる・開くのボタンを除く。`.head` は canvas の上に重ねる帯(`position: absolute; top: 8px; left: 48px; right: 8px`。左端はペインのメニュー(8 + 32 px)の右に他のボタンと同じ 8 px の隙間。帯の `.tools` も同じ 48 px。2026-11-07、`pointer-events: none`、子は `auto`)で、`.floor`(高さ 30 px、`.btn` と同じ地・枠)と `.legend`(`.spacer` の右、高さ 30 px のチップ)を置く。題は出さない。`.body` は `inset: 0`(`.reason` は帯の下から)。2D マップの閉じるボタン `pane-close-<位置>` は `viewport.ts` の `.btn.icon-btn.pane-close`(`top: 8px; right: 8px`、SVG 18 px)。
 - `FloorMapService.open` は Viewport の写し(§58.5)だけが替える。`saveOpen`(`panels.map.open` の保存)は呼ばれなくなる。
 
 ### 58.12. 試験の口と試験の設定の種
