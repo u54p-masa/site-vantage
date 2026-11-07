@@ -155,6 +155,8 @@ export type ViewToolbarAction =
     .orient-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
     .icon-toggle.lock-btn { padding: 0 5px; }
     .icon-toggle, .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+    /* 帯のボタンはペインのメニュー(.menu-btn)と同じ 32 × 30 px。文字のボタンが無くなって組の高さが絵柄の 18 px に縮まないよう固定する(2026-11-07)。 */
+    .tools .btn { box-sizing: border-box; height: 30px; min-width: 32px; }
     .icon-toggle svg, .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
     .icon-toggle:not(.on) { opacity: 0.75; }
     .icon-toggle.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
