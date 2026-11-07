@@ -586,13 +586,13 @@ export class Viewport implements OnDestroy {
     controller: this.controllerSignal(),
     aspect: () => (this.#engine === null ? 1 : this.#engine.width / Math.max(1, this.#engine.height)),
     hideOutline: () => (this.#engine === null ? null : this.#hideOutline),
+    marks: () => this.#panoController?.subViewMarks() ?? null,
   };
   private readonly panes3d = viewChildren(Pane3d);
   /** プライマリビューで線だけで描いている他のペインの箱(詳細設計 §58.15)。 */
   readonly #paneOutlines: CropLayer[] = [];
   #paneOutlineCount = 0;
   readonly #hostEl = inject(ElementRef<HTMLElement>);
-    marks: () => this.#panoController?.subViewMarks() ?? null,
   /** フロアマップの 3D 表示の口。 */
   protected readonly floorHost: FloorMapHost = {
     matrix: (id) => this.controller()?.view.datasetMatrix(id) ?? null,
