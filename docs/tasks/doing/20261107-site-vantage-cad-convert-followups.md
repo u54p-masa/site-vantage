@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — CAD 変換の部品と Python の環境の残件(配置で 2 回変換する・札の中止が幕に隠れる・verify の子の残り・install.sh の CPU のみの形・Windows での試験・mmview2 の 4gb.2)
 feature: site-vantage
 target: site-vantage/(CAD 変換の経路、変換の札、導入のジョブ、inference/install/install.sh)、ng-apps/package.json
-status: todo
+status: doing
 created: 2026-11-07
 issue: "20261107-site-vantage-cad-native-convert・python-env-closed・occt-wasm-csp-eval の E2E・総合試験で判定外に見つかった点と、Windows の実機が要る試験"
 interactive: false
