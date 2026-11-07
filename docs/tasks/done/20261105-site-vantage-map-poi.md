@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 2D フロアマップに、木で ON の POI のうち選んでいる階のものを描く
 feature: site-vantage
 target: site-vantage/(renderer の 2D フロアマップの POI の描画と当たり)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「POIタイプを選んで表示をONにしたとき、３Dビューには見えるが、２Dビューには見えない。２Dビューでもみえるようにして（ただしそのフロアのPOIのみ）」"
 interactive: false

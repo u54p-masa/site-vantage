@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 点群のクロップ表示
 feature: site-vantage
 target: site-vantage/(renderer の 3D 表示と右パネル)
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「点群のクロップ表示は対応して」"
 interactive: false

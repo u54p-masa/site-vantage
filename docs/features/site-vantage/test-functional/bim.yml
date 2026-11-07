@@ -15,7 +15,7 @@ cases:
     steps:
       - "bim-status・bim-unusable・bim-no-labels・bim-range-no-crop・bim-range-no-floor の有無と文字、bim-range の選択肢と各々の disabled、bim-run の disabled と bim-run-block を読む。"
       - "画を撮る(S0)。bim-range で「1F」の階を選ぶ。落ち着くのを待ち、画を撮る(S1)。bim-run の disabled を読む。"
-      - "bim-range を未選択へ戻す。crop-toggle を入れて view-cropping が出るまで待ち、bim-range の選択肢と bim-range-no-crop を読む。"
+      - "bim-range を未選択へ戻す。3D 表示の帯の view-crop を押してクロップを入れ(aria-pressed が true)、view-cropping が出るまで待ち、bim-range の選択肢と bim-range-no-crop を読む。"
     expected:
       - "bim-status が推論の部品の版の行で、bim-unusable が無い。bim-no-labels に「ラベルなし(形だけで決めます)」。"
       - "クロップを入れる前は、クロップの箱の選択肢が無効で bim-range-no-crop が出る。階の選択肢「1F」は有効で bim-range-no-floor が無い。"
@@ -23,6 +23,7 @@ cases:
       - "S0 と S1 は変わる(範囲の枠)。"
       - "クロップを入れると、クロップの箱の選択肢が有効になり bim-range-no-crop が消える。"
     cleanup: "§2.6"
+    note: "2026-11-08: 2026-11-07 の UI の変更(クロップの入切を右パネルの断面の区画のスイッチ crop-toggle から 3D 表示の帯のクロップの主ボタン view-crop へ移した)に合わせて手順を改めた。"
 
   - id: FT-1201
     title: 階を範囲に当てはめると、段の進捗が出て、部屋の壁・開口・床・天井・柱・配管が候補として記録に残る

@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 右パネルの切り替えを上部のタブから右端の縦のツールバーのアイコンへ改める
 feature: site-vantage
 target: site-vantage/(renderer の右パネルの切り替えの枠・トップバー・設定の右パネルの項目、E2E の支え)
-status: doing
+status: done
 created: 2026-11-04
 issue: "2026-11-04 のユーザー指示「右パネルの切り替えは右のツールバーにして。mmview2 のような感じで」"
 interactive: false

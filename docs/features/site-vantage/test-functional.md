@@ -68,6 +68,7 @@ updated: 2026-11-07
 - 待ち: 画面の状態を待つ上限はケースが別に示さなければ 120 秒。超えたら不合格。
 - WebGL: canvas が現れたら `getContext('webgl2')` が null でなく `isContextLost()` が偽であることを確かめる(FT-81・FT-82 の失わせる操作を除く)。実効のレンダラは結果の `meta.last_run.renderer` に書く。SwiftShader の下でコンテキストが失われたらケースを 2 回までやり直し、3 回とも失われたら blocked にする。
 - 暗号化できる環境(環境 K): `dbus-run-session` の下で `gnome-keyring-daemon --unlock --components=secrets` を起動し、Electron に `--password-store=gnome-libsecret` を渡す。メインの evaluate で `safeStorage.isEncryptionAvailable()` が真、`safeStorage.getSelectedStorageBackend()` が `basic_text` でないことを確かめる。作れないときは、環境 K を要するケースを blocked にする。
+- 窓を管理する環境(環境 W): Xvfb には窓を管理するものが無く、`minimize()` が効かない(`isMinimized` が偽のまま)。`openbox --sm-disable` を Xvfb の中で起こしてから流す(`bash e2e/run-ft.sh --wm <spec>`。devcontainer に openbox を同梱)。作れないときは、環境 W を要するケース(FT-88)を blocked にする。
 
 ### 2.2. 画面の読み方と共通の判定
 
@@ -255,8 +256,9 @@ updated: 2026-11-07
 
 - 手順 RT(区画を開く): `e2e/support/app.ts` の `openSection(page, <区画の ID>)`(`AppHandle.openSection`)。右ツールバーの `right-tool-<ID>` を押し(畳まれていれば `right-toolbar-more` から選び)、`right-section-<ID>` が見えるまで待つ。すでに出ていれば何もしない。右パネルを閉じるのは `closeRightPanel`(選択中のボタンをもう一度押す)。
 - 他の機能のケースで「右パネルの○○の節」を操作する手順は、先に手順 RT でその区画を開いてから行う(区画の ID は機能設計 §21.3)。トップバーの右パネルの開閉(`toggle-right`)は無くなったので、右パネルを開く・閉じる手順は手順 RT と `closeRightPanel` で読み替える。
-- 2026-11-05 に区画を機能ごとに分けた(機能設計 §21.11)。他の機能のケースの「表示の設定」の操作は、点の上限・点の大きさ・背景色なら区画 `display`、クロップと階の切り取りなら `clip`、推論の部品の画面なら `aiLabel`、部材の当てはめの厚みとオブジェクト化の条件なら `bim`、「POI を表示」は 2026-11-05 に除いた(§2.16)。何も開いていない作業フォルダで起動したときの既定の区画は `poi`(2026-11-07 に表示の区画を除くまでは `display`)。
+- 2026-11-05 に区画を機能ごとに分けた(機能設計 §21.11)。他の機能のケースの「表示の設定」の操作は、推論の部品の画面なら区画 `aiLabel`、部材の当てはめの厚みとオブジェクト化の条件なら `bim` で行う。点の上限・点の大きさ・背景色の区画 `display` と、クロップと階の切り取りの区画 `clip` は 2026-11-07 に除いた(読み替えは次の 2 項)。「POI を表示」は 2026-11-05 に除いた(§2.16)。何も開いていない作業フォルダで起動したときの既定の区画は `poi`(2026-11-07 に表示の区画を除くまでは `display`)。
 - 表示の設定の読み替え(2026-11-08): 右パネルの「表示」の区画(`right-tool-display` → `right-section-display`)は 2026-11-07 に除き、3D 表示の帯の「点群」のトグル `view-kind-cloud` の隣の ▾ `view-kind-cloud-settings`(点群の表示が ON のときだけ押せる)で開くポップオーバー `view-display-panel` へ移した(機能設計 §47.2)。点の上限 `point-budget` は「点群品質の設定」の詳細(`cloud-quality-more` → `cloud-quality-panel`)、点の大きさ `point-size-mode`・`point-size` は「点群表示の設定」の詳細(`display-more` → `display-detail-panel`)、背景色 `background-color`・ドールハウス `view-dollhouse-toggle` はポップオーバーの下の段にある(`e2e/support/display.ts` の `openDisplaySettings`・`openQualityDetail`・`openDisplayDetail`)。ポップオーバーは外を押す・▾ をもう一度押す・Escape で閉じるので、値を変えた後に別の操作へ移る前に閉じる(`closeDisplaySettings`)。ロケーションマーカーの遮蔽 `marker-occlusion` は帯のボタン `pano-markers-occlusion`(印のトグル `pano-markers-toggle` が ON のときだけ押せる。状態は `aria-pressed`)。副ペインの帯は同じ名前に接頭辞 `pane-<位置>-` が付く。キャッシュの区画は §2.7。
+- 断面の設定の読み替え(2026-11-08): 右パネルの「断面(クリップ)」の区画(`right-tool-clip` → `right-section-clip`)は 2026-11-07 に除いた。クロップの入切(`crop-toggle`)は 3D 表示の帯のクロップの主ボタン `view-crop`(状態は `aria-pressed`)、クロップの設定は主ボタンが入っている間だけ押せる ▾ `view-crop-settings` で開くポップオーバー `crop-popover`(§2.8。機能設計 §9.3・§9.14)、階の切り取り(`floor-cut-*`)はクロップのモード「フロア」(`crop-mode-floor`・`crop-floor`・`crop-floor-height`)、矩形の「箱をリセット」(`crop-reset`)は除いた。全体を表示 `view-fit` は帯の独立のボタン、オービット `view-orbit`・平行投影 `view-projection`・固定(`view-lock-*`)・向き(`view-orient-*`)は帯の「視点の操作」のボタン `view-ops` で開くパネル `view-ops-panel` の選択肢(機能設計 §58.15)、ドールハウスは表示設定のポップオーバーの `view-dollhouse-toggle`。副ペインのクロップはペインのメニューの `pane-menu-crop-*` から、副ペインの帯の `view-crop` と ▾ の 2 択(独自 / プライマリ連動。`crop-apply-own`・`crop-apply-linked`)へ移した(いずれも接頭辞 `pane-<位置>-` が付く)。
 
 ### 2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849)
 

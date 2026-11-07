@@ -14,8 +14,8 @@ cases:
     precondition: "接続先: 偽。手順 I(gpu)と手順 L の後、F1 に手順 G。Mesh 部屋を開いて落ち着くのを待つ。"
     steps:
       - "mesh-section の有無と data-state、mesh-status、mesh-range・mesh-range-crop、mesh-plan の行、mesh-run の disabled、mesh-run-block を読む。"
-      - "crop-toggle を入れ、view-cropping が出るまで待つ。口 C の box、mesh-range、mesh-run の disabled を読む。"
-      - "crop-toggle を切る。mesh-range-crop と mesh-run の disabled を読む。"
+      - "3D 表示の帯の view-crop を押してクロップを入れ(aria-pressed が true)、view-cropping が出るまで待つ。口 C の box、mesh-range、mesh-run の disabled を読む。"
+      - "view-crop をもう一度押してクロップを切る。mesh-range-crop と mesh-run の disabled を読む。"
     expected:
       - "節が出て、mesh-status が推論の部品の形(GPU を使う・Windows で直接)と使える状態を示す。"
       - "クロップしていない間は mesh-range-crop がクロップの箱で範囲を決める旨を出し、mesh-run が無効で mesh-run-block に理由が出る。"
@@ -23,6 +23,7 @@ cases:
       - "クロップを入れると mesh-range が口 C の box の 3 辺(m)を幅 × 奥行き × 高さで示し、mesh-run が有効になる。"
       - "クロップを切ると mesh-run が無効に戻る。"
     cleanup: "§2.6"
+    note: "2026-11-08: 2026-11-07 の UI の変更(クロップの入切を右パネルの断面の区画のスイッチ crop-toggle から 3D 表示の帯のクロップの主ボタン view-crop へ移した)に合わせて手順を改めた。"
 
   - id: FT-1101
     title: 推論の部品を導入していない PC ではメッシュ化の節と見比べが出ない
@@ -33,12 +34,13 @@ cases:
     design_ref: "functional-design.md §16.2.4, §16.8.7"
     precondition: "接続先: 偽。手順 I を行わずに手順 L の後、F1 に手順 G。Mesh 部屋を開いて落ち着くのを待つ。"
     steps:
-      - "crop-toggle を入れ、view-cropping が出るまで待つ。"
+      - "3D 表示の帯の view-crop を押してクロップを入れ(aria-pressed が true)、view-cropping が出るまで待つ。"
       - "mesh-section・mesh-run・mesh-compare・mesh-compare-canvas の数を読む。"
     expected:
       - "mesh-section・mesh-run・mesh-compare・mesh-compare-canvas がどれも 0 個。"
       - "点群の表示とクロップは変わらず使え、view-cropping が出ている。"
     cleanup: "§2.6"
+    note: "2026-11-08: 2026-11-07 の UI の変更(クロップの入切を右パネルの断面の区画のスイッチ crop-toggle から 3D 表示の帯のクロップの主ボタン view-crop へ移した)に合わせて手順を改めた。"
 
   - id: FT-1102
     title: 実行すると段階の名前と済んだ段階の数が進み、終わると未保存の結果が出る
@@ -191,7 +193,7 @@ cases:
     design_ref: "functional-design.md §16.8.2, §16.10.1"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。口 R の meshLayer の faces を F0 と控える。"
     steps:
-      - "手順 MP で面を 1 つ選んで Delete を押す。crop-toggle を切る。"
+      - "手順 MP で面を 1 つ選んで Delete を押す。3D 表示の帯の view-crop を押してクロップを切る(aria-pressed が false)。"
       - "mesh-density を 5% にする。mesh-rerun を押し、dialog の有無を読んで dialog-confirm を押す。"
       - "mesh-result が出るまで待つ(上限 1,800 秒)。統計の条件・人が削った面の数、meshLayer の faces を読む。"
     expected:
@@ -199,6 +201,7 @@ cases:
       - "クロップを切っていても始まり、mesh-progress を経て mesh-result が出る。"
       - "新しい結果の条件の削る密度の下位の割合が 5%、人が削った面の数が 0、meshLayer の faces が F0 以下。"
     cleanup: "§2.6"
+    note: "2026-11-08: 2026-11-07 の UI の変更(クロップの入切を右パネルの断面の区画のスイッチ crop-toggle から 3D 表示の帯のクロップの主ボタン view-crop へ移した)に合わせて手順を改めた。"
 
   - id: FT-1110
     title: 条件を変えると保存され、再起動しても引き継がれ、穴の補完を切ると段階の予定に飛ばす旨が出る

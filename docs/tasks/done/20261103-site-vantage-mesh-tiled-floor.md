@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 工場の 1 フロアのような広い範囲を、重なりを持つタイルに分けてメッシュ化し、タイル化したモデルとして統合する
 feature: site-vantage
 target: site-vantage/(main の実行の管理と保存、renderer のタイルの読み込みと表示)と、推論の部品(メッシュ化の CPU の処理をタイル単位で流す)
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「(1)のメッシュ化で非常におおきなエリアを一気にメッシュ化できないか?(たとえば工場の1フロア)少しオーバーラップしながら分割してメッシュ化し、あとで統合するとか」「推奨で進めて」"
 interactive: false

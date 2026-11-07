@@ -539,7 +539,7 @@ resetPaneBox(slot: PaneSlot): void;
 #### 10.15.7. 試験の口
 
 - 単体試験は `test-unit/crop-modes.yml`(UT-7500〜UT-7599)に置く: `shared/crop-mode.ts` の検証と読み直し、`view/crop-mode.ts` の純関数(フロアの箱・階と高さの既定・スラブの内外・ノードの係数の精度・切り取りの平面・ニアとファーの挟み)、`CropService` の `viewBox`・`mapBox`・`depth` とモードの保存、`crop-popover.ts` と帯(`viewport.ts`・`view-toolbar.ts`)の原文と辞書の照合、視点の操作のパネルからクロップの選択肢が無いこと、右パネルの区画に `clip` が無いこと。
-- 試験の口 C(`crop()`)の `box` は今までどおり矩形の箱(`CropService.box`)を写す。E2E のクロップの spec(`openSection('clip')` で断面の区画を開いていたもの)は、帯の `view-crop`・`view-crop-settings` を押す形へ後で直す(E2E は後回し)。
+- 試験の口 C(`crop()`)の `box` は今までどおり矩形の箱(`CropService.box`)を写す。E2E のクロップの spec(`openSection('clip')` で断面の区画を開いていたもの)は、2026-11-08 に帯の `view-crop`・`view-crop-settings` を押す形へ直した。
 
 #### 10.15.8. 副ペインのクロップ(独自)
 

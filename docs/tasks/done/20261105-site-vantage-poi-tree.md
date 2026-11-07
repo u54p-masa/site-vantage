@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 左パネルに POI のグループ / タイプの木で表示を入切する節を足し、POI の印を IVION と同じ描き方にする
 feature: site-vantage
 target: site-vantage/(左ツールバーの節 POI、POI の表示の絞り込み、サイトごとの表示の設定の保存)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「POIはデフォルトでは全て非表示にしてください。左パネルにPOIのグループとタイプのツリーをIVIONと同様に表示するパネルを追加してください。そこで表示のON/OFFを設定できるようにしてください。そして設定をローカルに覚えるようにして、次回からは覚えた設定で表示するようにしてください。」"
 interactive: false

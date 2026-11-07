@@ -122,7 +122,7 @@ cases:
     priority: high
     req_ref: "AC-571"
     design_ref: "functional-design.md §18.6.2, §18.6.3"
-    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。crop-toggle を切り、view-fit を押して落ち着くのを待つ。"
+    precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。3D 表示の帯の view-crop を押してクロップを切り(aria-pressed が false)、view-fit を押して落ち着くのを待つ。"
     steps:
       - "view-canvas の中央でホイールを後ろへ 1 段ずつ回し、各段で 1 秒待って口 T の meshTiledLayer を読む。全タイルの level が 2 になったら止める(最大 30 段)。"
       - "口 P の project で A1 の芯の底面の中心の 1.5 m 上の画素 a を求める。a でホイールを前へ 1 段ずつ回し、各段で 1 秒待って meshTiledLayer を読む。A1 の level が 0 になったら止める(最大 60 段)。各タイルの level を読む。"
@@ -133,6 +133,7 @@ cases:
       - "遠ざけ直すと level が 0 のタイルが無くなり、全タイルが 2 に戻る。"
       - "どの読みでも tiles が 4 つで、level が null のタイルが無い。"
     cleanup: "§2.6"
+    note: "2026-11-08: 2026-11-07 の UI の変更(クロップの入切を右パネルの断面の区画のスイッチ crop-toggle から 3D 表示の帯のクロップの主ボタン view-crop へ移した)に合わせて前提を改めた。"
 
   - id: FT-1307
     title: 名前を付けて保存すると途中の結果が消え、再起動して一覧から開き直すと同じタイルと面の数で出る

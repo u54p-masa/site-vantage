@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 3D 表示のパノラマの印を mmview2 の高さ別表示と同じ出し方(グループ + サブマーカー)にし、パノラマの表示でも出す。ホバーの遅れを直す
 feature: site-vantage
 target: site-vantage/(renderer の 3D 表示のパノラマの印・ホバー・描画の時機・点群の GPU への転送)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「パノラマ位置をあらわすボールとカメラアイコンの位置がずれています」「mmview2の出し方と同じにしてもらえますか？」「あと、パノラマひょうじでもでるようにして」「マウスホバーでロケーションマーカーがハイライトされるまでにタイムラグがある（処理がおもたい？）。これなんとかならない？」「しばらくしたら早くなった。はじめだけ遅い？」"
 interactive: false

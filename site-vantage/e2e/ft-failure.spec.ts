@@ -1,4 +1,4 @@
-// 機能試験 FT-71〜FT-88(test-functional/failure-guard.yml)。FT-80 は環境 K なので ft-envk.spec.ts、FT-89 はパッケージで別に流す。
+// 機能試験 FT-71〜FT-88(test-functional/failure-guard.yml)。FT-80 は環境 K なので ft-envk.spec.ts、FT-89 はパッケージで別に流す。FT-88 は窓を管理するものが要るので run-ft.sh --wm で流す(環境 W)。
 import { spawn } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';

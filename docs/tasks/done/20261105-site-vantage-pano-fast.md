@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — パノラマからパノラマへの移動を速くし、パノラマの写真と 2D 地図のタイルを普段の表示でもディスクキャッシュに載せる
 feature: site-vantage
 target: site-vantage/(main のパノラマの写真の取得とキャッシュ・2D 地図のタイルのキャッシュ、renderer のパノラマの表示の段取り)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「パノラマの遷移が遅いので、なんとかならない？　画像がダウンロードされる前に、遷移を始めてあとからプログレッシブにみえてくる？パノラマ画像を先読み？とか」「あとパノラマ画像と点群はキャッシュしてない？キャッシュしてほしい」"
 interactive: false

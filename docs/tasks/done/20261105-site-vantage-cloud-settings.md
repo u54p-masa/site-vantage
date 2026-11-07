@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 点群の表示の設定の項目を bundle-editor と同じにする
 feature: site-vantage
 target: site-vantage/(右パネルの区画「表示」・点の材質・描画・設定の保存)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「点群表示で設定できる項目は bundle-editorと同じにしてもらえる」"
 interactive: false

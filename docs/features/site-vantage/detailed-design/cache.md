@@ -22,7 +22,7 @@
 | `main/cache/cache-service.ts` | `CacheService`。2 つの `DiskCache`、台帳、仕事の列、`cache:changed` の送出を束ね、`Backend` の窓口になる |
 | `shared/cache-api.ts` | キャッシュの DTO・引数の検証・上限の選択肢 |
 | `shared/potree-hierarchy.ts` | `renderer/view/` から移す。メインの走査とレンダラが同じ読み手を使う(機能設計 §7.1) |
-| `renderer/services/cache.service.ts`・`renderer/app/cache-panel.ts` | `CacheView` の写しの signal と操作の呼び出し、右パネルのキャッシュの節。判断はメインが持つ |
+| `renderer/services/cache.service.ts`・`renderer/app/cache-panel.ts` | `CacheView` の写しの signal と操作の呼び出し、左パネルのキャッシュの節(左ツールバーの節 `cache`。`left-panel.ts` が置く。2026-11-07 に右パネルから移した)。判断はメインが持つ |
 
 既存のファイルの変更は次のとおり。
 

@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 推論の部品のプログラムを exe に同梱して画面のボタン 1 つで導入できるようにし、導入のガイドとアプリの外から使うインストールスクリプトを足す
 feature: site-vantage
 target: site-vantage/(scripts の Windows の配布物の組み立て、main の推論の部品の導入、renderer の設定の「推論の部品」の画面)と、推論の部品の配布物(site-vantage/inference/ のガイドとインストールスクリプト)
-status: doing
+status: done
 created: 2026-11-04
 issue: "2026-11-04 のユーザー指示「推論の部品のプログラム(配布物 site-vantage-inference-<版>.zip の中身)を Windows の exe に同梱し、設定の画面から zip を選ばずに同梱の版で導入できるようにする。取得とセットアップのガイドを 1 か所にまとめ、アプリの外から使える別のインストールスクリプトを作る」"
 interactive: false

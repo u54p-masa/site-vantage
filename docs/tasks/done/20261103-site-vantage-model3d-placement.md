@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 3D モデルの配置(mmview2 の model3d-cad と同じ機能。ファイルはローカルに保存し、保存先を切り替えられる設計)
 feature: site-vantage
 target: site-vantage/(main の保存先の口とローカル実装、renderer の 3D モデルの読み込み・表示・操作・パネル)
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「３Dモデルを配置する機能はmmview2と同じ機能を入れて。但し３Dモデルファイルの保存先はｓ３ではなくローカルストレージにして。保存先はこの先BOXにしたりS3にしたりgdriveにしたり切り替えられるようにしたいので、設計で考慮して」"
 interactive: false
