@@ -214,8 +214,9 @@ test('FT-24 通信できない状態でも起動でき、設定の変更と接�
   await app.selectInstance('dead');
   await app.toggleTheme();
   await app.toggleLanguage();
-  await app.testId('point-size-mode').selectOption('fixed');
-  await app.testId('point-size').fill('3');
+  // 点の大きさは 2026-11-07 から 3D 表示の帯の表示設定(サイトを開いて点群を出している間だけ開ける。機能設計 §47.2)なので、
+  // サイトを開けないこの状態では変えられない。サイトによらない設定(テーマ・言語)と右パネルの区画の切り替えで見る。
+  await app.openSection('measure');
   await app.page.waitForTimeout(300);
   const s = settingsOf(app);
   await app.testId('instance-row').getByTestId('instance-menu').click();
@@ -233,8 +234,8 @@ test('FT-24 通信できない状態でも起動でき、設定の変更と接�
   const color = await app.testId('login-action-error').evaluate((e) => getComputedStyle(e).color + '|' + getComputedStyle(e).backgroundColor + '|' + getComputedStyle(e).borderColor);
   await app.shot('network');
   const startEnabled = await app.testId('login-start').isEnabled();
-  log('FT-24', { s: { theme: s?.['theme'], language: s?.['language'], pointSize: s?.['pointSize'] }, rows0, login, color, startEnabled });
-  expect.soft([s?.['theme'] !== null, s?.['language'], s?.['pointSize']]).toEqual([true, 'en', 3]);
+  log('FT-24', { s: { theme: s?.['theme'], language: s?.['language'], section: s?.['panels']?.['right']?.['section'] }, rows0, login, color, startEnabled });
+  expect.soft([s?.['theme'] !== null, s?.['language'], s?.['panels']?.['right']?.['section']]).toEqual([true, 'en', 'measure']);
   expect.soft(rows0).toBe(0);
   expect.soft(login).toMatch(/connect|network|通信/i);
   expect.soft(startEnabled).toBe(true);
@@ -441,12 +442,9 @@ test('FT-31 承認待ちの間も他の操作ができ、別のインスタン�
   const url = await opened1(app);
   const dark0 = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
   await app.toggleTheme();
-  await app.testId('point-size-mode').selectOption('fixed');
-  // 固定の方式のスライダ(1〜5 px)に描き替わるのを待ってから動かし、値が写しに届くのを待って読む(描き替えは次の変更検知の後)。
-  await expect(app.testId('point-size')).toHaveAttribute('max', '5');
-  await app.testId('point-size').fill('4');
-  await expect(app.testId('point-size-value')).toHaveText('4 px', { timeout: 5_000 }).catch(() => undefined);
-  const ops = { darkChanged: (await app.page.evaluate(() => document.documentElement.classList.contains('dark'))) !== dark0, size: await app.testId('point-size-value').innerText() };
+  // 点の大きさは 2026-11-07 から 3D 表示の帯の表示設定(サイトを開いている間だけ開ける。機能設計 §47.2)なので、承認待ちの間の操作は右パネルの区画の切り替えで見る。
+  await app.openSection('measure');
+  const ops = { darkChanged: (await app.page.evaluate(() => document.documentElement.classList.contains('dark'))) !== dark0, section: await app.testId('right-tool-measure').getAttribute('aria-pressed') };
   await app.selectInstance('inst2');
   await app.testId('site-row').first().waitFor();
   const sites2 = await app.testId('site-row').count();
@@ -459,7 +457,7 @@ test('FT-31 承認待ちの間も他の操作ができ、別のインスタン�
   await expect(app.testId('user-menu')).toContainText('user01', { timeout: 5_000 }).catch(() => undefined);
   const r2 = { sites: await app.testId('site-row').count(), user: await app.testId('user-menu').innerText(), start: await app.testId('login-start').count() };
   log('FT-31', { ops, sites2, r, r2 });
-  expect.soft(ops).toEqual({ darkChanged: true, size: '4 px' });
+  expect.soft(ops).toEqual({ darkChanged: true, section: 'true' });
   expect.soft(r).toEqual({ sel: expect.stringContaining('inst2'), title: 'SiteVantage — inst2', sites: sites2, exchange: 1 });
   expect.soft(r2.sites).toBeGreaterThan(0);
   expect.soft(r2.user).toContain('user01');

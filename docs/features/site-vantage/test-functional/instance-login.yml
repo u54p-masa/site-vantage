@@ -125,12 +125,13 @@ cases:
     design_ref: "functional-design.md §2.4.1, §2.10"
     precondition: "接続先: 偽を立てない(ポート 1 は待ち受け無し)。SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP=1 を足して手順 L。"
     steps:
-      - "手順 A で http://127.0.0.1:1/iv を足して選ぶ。theme、language、point-size を変える。行を削除する。"
+      - "手順 A で http://127.0.0.1:1/iv を足して選ぶ。theme、language を変え、手順 RT で右パネルの区画を measure に替える。settings.json の theme・language・panels.right.section を読む。行を削除する。"
       - "手順 A でもう一度足して選び、login-start を押す。login-section を読む。"
     expected:
       - "起動・追加・選択・設定の変更・削除が全部できる。"
       - "login-start の後は通信できない旨の赤の知らせが出て未ログインのまま、login-start をまた押せる。"
     cleanup: "§2.6"
+    note: "2026-11-08: 点の大きさが 2026-11-07 に帯の表示設定のポップオーバー(サイトを開いている間だけ開ける)へ移り、サイトを開けないこのケースでは変えられないので、設定の変更を右パネルの区画の切り替えに替えた。"
 
   - id: FT-25
     title: ブラウザの承認でログインし、サイトの一覧が出る
@@ -242,14 +243,15 @@ cases:
     design_ref: "functional-design.md §2.4.2, §2.9.2"
     precondition: "接続先: 偽。手順 L。F2 に手順 T、手順 A で F1 を足す。"
     steps:
-      - "F1 を選び login-start を押す。theme と point-size を操作する。"
+      - "F1 を選び login-start を押す。theme を押し、手順 RT で右パネルの区画を measure に替える。"
       - "F2 を選ぶ。F2 のサイトの一覧を読む。F1 の承認を立て、6 秒待つ。選択の行、top-title、site-list を読む。"
       - "F1 を選ぶ。site-list と user-menu を読む。"
     expected:
-      - "承認待ちの間も theme・point-size・選択の切り替えが効く。"
+      - "承認待ちの間も theme・右パネルの区画(right-tool-measure の aria-pressed が true)・選択の切り替えが効く。"
       - "承認の後も選択は F2 のままで、F2 の一覧を保つ。exchange が 1 回飛ぶ。"
       - "F1 を選ぶとログイン操作なしでサイトの一覧が出る。"
     cleanup: "§2.6"
+    note: "2026-11-08: 点の大きさが 2026-11-07 に帯の表示設定のポップオーバー(サイトを開いている間だけ開ける)へ移り、承認待ちの間は変えられないので、操作を右パネルの区画の切り替えに替えた。"
 
   - id: FT-32
     title: 未ログインへ戻った理由の知らせは次のログインの開始か別の選択で消える

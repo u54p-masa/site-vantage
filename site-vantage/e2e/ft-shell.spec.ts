@@ -6,6 +6,7 @@ import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, type LaunchOptions, AppHandle as Handle } from './support/app.ts';
 import { B, CJK, JA_ENV, N, dragSplitter, loginExisting, near, parseColor, pixelAt, rootVars, setContentSize, settingsOf, width } from './support/ft.ts';
 import { BLUE } from './support/pixels.ts';
+import { closeDisplaySettings, openDisplayDetail, openQualityDetail } from './support/display.ts';
 import { rmSync } from 'node:fs';
 
 let fake: FakeIvion | null = null;
@@ -241,7 +242,8 @@ test('FT-6 左右のパネルの開閉で畳まれ、開くと前の幅に戻り
     if (s.b !== null && s0.b !== null) expect.soft(Math.abs(s.b.width / s.b.height - s0.b.width / s0.b.height) / (s0.b.width / s0.b.height)).toBeLessThanOrEqual(0.05);
   }
   await app.openLeftSection('site');
-  await app.openSection('display');
+  // 右パネルの既定の区画 POIツールで開く(2026-11-07 に表示の区画を除いた)。
+  await app.openSection('poi');
   await expect.soft.poll(() => width(app, 'left-panel')).toBe(300);
   await expect.soft.poll(() => width(app, 'right-panel')).toBe(360);
   // トップバーのパネルの入切(機能設計 §58.14.1。2026-11-06): 押した見た目が表示中で、押すと閉じ、もう一度押すと前の幅で開く。
@@ -499,9 +501,13 @@ test('FT-14 保存する設定が再起動後に引き継がれ、選択は引�
   await app.toggleTheme();
   const dark = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
   await dragSplitter(app, 'left-splitter', 20);
+  // 点の上限・点の大きさは 3D 表示の帯の表示設定のポップオーバー(2026-11-07 に右パネルの表示の区画から移した。機能設計 §47.2)。
+  await openQualityDetail(app.page);
   await app.testId('point-budget').selectOption('4000000');
+  await openDisplayDetail(app.page);
   await app.testId('point-size-mode').selectOption('fixed');
   await app.testId('point-size').fill('4');
+  await closeDisplaySettings(app.page);
   await app.openLeftSection('dataset');
   await app.testId('dataset-row').filter({ hasText: 'green' }).getByTestId('dataset-toggle').uncheck();
   await app.closeRightPanel();
@@ -514,20 +520,28 @@ test('FT-14 保存する設定が再起動後に引き継がれ、選択は引�
     lang: await app.languageLabel(), dark: await app.page.evaluate(() => document.documentElement.classList.contains('dark')),
     left: await width(app, 'left-panel'), rp: await app.testId('right-panel').count(),
   };
-  await app.openSection('display');
+  await app.openSection('poi');
   const r2 = {
-    budget: await app.testId('point-budget').inputValue(), size: await app.testId('point-size-value').innerText(), right: await width(app, 'right-panel'),
+    right: await width(app, 'right-panel'),
     rows: await app.testId('instance-row').count(), selected: await app.page.locator('[data-testid=instance-row].selected').count(), sites: await app.testId('site-row').count(), title: await app.testId('top-title').innerText(),
   };
   log('FT-14', { saved, dark, r, r2 });
   expect.soft(r).toEqual({ lang: 'English', dark, left: 300, rp: 0 });
-  expect.soft(r2).toEqual({ budget: '4000000', size: '4 px', right: 360, rows: 1, selected: 0, sites: 0, title: 'SiteVantage' });
+  expect.soft(r2).toEqual({ right: 360, rows: 1, selected: 0, sites: 0, title: 'SiteVantage' });
   await expect.soft(app.testId('dataset-list')).toHaveCount(0);
   expect.soft(raw).not.toMatch(/SVSECRET|sig=|selected|token/i);
   await loginExisting(app, fake, 'inst1');
   await app.openSite('Alpha 現場');
+  await app.waitSettled();
   await app.openLeftSection('dataset');
   await expect.soft(app.testId('dataset-row').filter({ hasText: 'green' }).getByTestId('dataset-toggle')).toBeChecked();
+  // 表示設定のポップオーバーは点群の表示の間だけ開けるので、サイトを開いてから上限と点の大きさを読む。
+  await openQualityDetail(app.page);
+  await openDisplayDetail(app.page);
+  const r3 = { budget: await app.testId('point-budget').inputValue(), size: await app.testId('point-size-value').innerText() };
+  await closeDisplaySettings(app.page);
+  log('FT-14', { r3 });
+  expect.soft(r3).toEqual({ budget: '4000000', size: '4 px' });
 });
 
 test('FT-15 読めない設定のファイルは別名で残し、既定で起動して閉じられる知らせを出す', async () => {
@@ -536,7 +550,9 @@ test('FT-15 読めない設定のファイルは別名で残し、既定で起�
   await expect.soft(app.testId('notice-bar')).toHaveCount(1);
   const files = readdirSync(app.userData);
   const keep = files.filter((f) => f.startsWith('settings') && f !== 'settings.json').map((f) => readFileSync(join(app.userData, f), 'utf8'));
-  const st = { left: await width(app, 'left-panel'), right: await width(app, 'right-panel'), rows: await app.testId('instance-row').count(), budget: await app.testId('point-budget').inputValue(), size: await app.testId('point-size').inputValue() };
+  // 点の上限・点の大きさは 2026-11-07 から 3D 表示の帯の表示設定(サイトを開いている間だけ開ける。機能設計 §47.2)なので、画面では読めない。
+  // 既定で起動したことは、テーマを替えて書き直された settings.json の値で見る(下の after)。
+  const st = { left: await width(app, 'left-panel'), right: await width(app, 'right-panel'), rows: await app.testId('instance-row').count() };
   // 非モーダル: 知らせが出ている間に操作できる。
   await app.testId('instance-add').click();
   // 押した後の描き直しを待ってから数える(押した直後に数えると描く前を読みうる)。
@@ -550,8 +566,9 @@ test('FT-15 読めない設定のファイルは別名で残し、既定で起�
   await app.page.waitForTimeout(500);
   const after = settingsOf(app);
   log('FT-15', { files, st, dialogOpened, keepMatches: keep.includes(broken), after });
+  expect.soft(st).toEqual({ left: 280, right: 360, rows: 0 });
   // 点の大きさの既定は減衰の方式で 0.7(既定の方式が減衰になった)。
-  expect.soft(st).toEqual({ left: 280, right: 360, rows: 0, budget: '8000000', size: '0.7' });
+  expect.soft(after).toMatchObject({ pointBudget: 8000000, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7 });
   expect.soft(dialogOpened).toBe(1);
   expect.soft(keep).toContain(broken);
   expect.soft(after).not.toBeNull();
@@ -559,7 +576,13 @@ test('FT-15 読めない設定のファイルは別名で残し、既定で起�
 
 test('FT-16 値だけが範囲の外の項目はその項目を既定にして知らせない', async () => {
   const app = await start({ caseId: 'FT-16', prepare: (dir) => writeFileSync(join(dir, 'settings.json'), JSON.stringify({ version: 1, language: 'en', theme: null, panels: { left: { open: true, width: 9999 }, right: { open: true, width: 360 } }, pointBudget: 123, pointSize: 99, pointSizeMode: 'fixed', instances: [] })) });
-  const r = { notice: await app.testId('notice-bar').count(), left: await width(app, 'left-panel'), budget: await app.testId('point-budget').inputValue(), size: await app.testId('point-size-value').innerText(), lang: await app.languageLabel() };
-  log('FT-16', r);
-  expect.soft(r).toEqual({ notice: 0, left: 280, budget: '8000000', size: '2 px', lang: 'English' });
+  // 点の上限・点の大きさは 2026-11-07 から 3D 表示の帯の表示設定(サイトを開いている間だけ開ける。機能設計 §47.2)なので、
+  // 既定へ戻したことは、テーマを替えて書き直された settings.json の値で見る。
+  const r = { notice: await app.testId('notice-bar').count(), left: await width(app, 'left-panel'), lang: await app.languageLabel() };
+  await app.toggleTheme();
+  await expect.poll(() => settingsOf(app)?.['theme'] ?? null).not.toBeNull();
+  const after = settingsOf(app);
+  log('FT-16', { r, after: { pointBudget: after?.['pointBudget'], pointSize: after?.['pointSize'], pointSizeMode: after?.['pointSizeMode'] } });
+  expect.soft(r).toEqual({ notice: 0, left: 280, lang: 'English' });
+  expect.soft(after).toMatchObject({ pointBudget: 8000000, pointSize: 2, pointSizeMode: 'fixed' });
 });

@@ -103,7 +103,7 @@ cases:
       - "左パネルの幅を 300px へドラッグする。B(青)の幅 ÷ 高さを読む。"
       - "選択中の左ツールバーのアイコンを押して左パネルを閉じる(closeLeftPanel)。left-panel・left-splitter の有無、canvas の clientWidth・clientHeight・width・height、B(青)を読む。"
       - "選択中の右ツールバーのアイコンを押して右パネルを閉じる(closeRightPanel)。同じものを読む。"
-      - "手順 LT(site)と手順 RT(settings)で両方を開く。左パネルの幅、右パネルの幅を読む。"
+      - "手順 LT(site)と手順 RT(poi)で両方を開く。左パネルの幅、右パネルの幅を読む。"
       - "トップバーの toggle-left-panel と toggle-right-panel をそれぞれ押し、aria-pressed とパネルの有無を読み、もう一度押してパネルの幅を読む。toggle-bottom-pane の aria-pressed を読む。"
     expected:
       - "閉じるとパネルとスライドグリッドが無くなり、中央パネルの幅がその分だけ増える。"
@@ -112,6 +112,7 @@ cases:
       - "開くと左は 300px、右は 360px に戻る。"
       - "トップバーの入切は押す前の aria-pressed が true、押すと false でパネルが無くなり、もう一度押すと左 300px・右 360px で開く。toggle-bottom-pane の aria-pressed は true(2026-11-06。機能設計 §58.14.1)。"
     cleanup: "§2.6"
+    note: "2026-11-08: 2026-11-07 に右パネルの表示の区画を除いたので、右パネルを開き直す区画を POIツールにした。"
 
   - id: FT-7
     title: スライドグリッドのドラッグで下限と上限の間で幅が変わり、離した時点で保存する
@@ -240,16 +241,17 @@ cases:
     design_ref: "functional-design.md §2.9.1, §3.3"
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G、Alpha 現場を開く。"
     steps:
-      - "言語を替え、theme を押し、左幅 300px、point-budget を 400 万点、point-size-mode を固定にして point-size を 4 にする。手順 LT(dataset)でデータセットの節を開いて D2 の dataset-toggle を外し、右パネルを閉じる(closeRightPanel)。左パネルはデータセットの節を開いたまま。"
+      - "言語を替え、theme を押し、左幅 300px にし、3D 表示の帯の view-kind-cloud-settings で表示設定のポップオーバーを開いて point-budget(cloud-quality-more の詳細)を 400 万点、point-size-mode(display-more の詳細)を固定にして point-size を 4 にし、ポップオーバーを閉じる。手順 LT(dataset)でデータセットの節を開いて D2 の dataset-toggle を外し、右パネルを閉じる(closeRightPanel)。左パネルはデータセットの節を開いたまま。"
       - "settings.json を読む。閉じて手順 L。"
-      - "language、:root、左幅、right-panel の有無を読む。手順 RT(settings)で右パネルを開いて point-budget、point-size-value、幅を読む。instance-row、selected の行、site-row、top-title、dataset-list の有無を読む。"
-      - "F1 に手順 G(ログインが済むと左パネルは覚えていたデータセットの節へ戻るので、site-list が出来たのを待って手順 LT(site)で接続先とサイトの節を開き直す)。Alpha 現場を開き、手順 LT(dataset)で D2 の dataset-toggle を読む。"
+      - "language、:root、左幅、right-panel の有無を読む。手順 RT(poi)で右パネルを開いて幅を読む。instance-row、selected の行、site-row、top-title、dataset-list の有無を読む。"
+      - "F1 に手順 G(ログインが済むと左パネルは覚えていたデータセットの節へ戻るので、site-list が出来たのを待って手順 LT(site)で接続先とサイトの節を開き直す)。Alpha 現場を開いて落ち着くのを待ち、手順 LT(dataset)で D2 の dataset-toggle を読む。表示設定のポップオーバーを開いて point-budget と point-size-value を読み、閉じる(ポップオーバーはサイトを開いて点群を出している間だけ開ける)。"
     expected:
-      - "再起動の後、言語・テーマ・左幅 300・右は閉・点の上限 400 万・大きさ 4 が引き継がれ、右の幅は 360。"
+      - "再起動の後、言語・テーマ・左幅 300・右は閉が引き継がれ、右の幅は 360。"
       - "インスタンスの行は残り、どの行も選択されず、サイトの行とデータセットの一覧が無く、top-title は SiteVantage だけ(覚えていたデータセットの節は押せないので接続先とサイトの節が出る。機能設計 §23.6)。"
-      - "F1 を選び Alpha 現場を開き直すと D2 は表示に戻る。"
+      - "F1 を選び Alpha 現場を開き直すと D2 は表示に戻る。点の上限 400 万・大きさ 4 px が引き継がれている。"
       - "settings.json にトークン・署名付き URL・選択中のインスタンスが無い。"
     cleanup: "§2.6"
+    note: "2026-11-08: 点の上限と点の大きさが右パネルの表示の区画から帯の表示設定のポップオーバー(サイトを開いている間だけ開ける)へ移ったので、読むのをサイトを開き直した後にした。"
 
   - id: FT-15
     title: 読めない設定のファイルは別名で残し、既定で起動して閉じられる知らせを出す
@@ -259,13 +261,14 @@ cases:
     design_ref: "functional-design.md §2.10, §3.3"
     precondition: "接続先: なし。user-data に壊れた JSON の settings.json を置く。"
     steps:
-      - "手順 L。notice-bar、左右の幅、instance-row を読む。user-data のファイル一覧を読む。"
-      - "notice-bar の閉じる操作を押す。テーマを押し、設定が保存されるか settings.json を読む。"
+      - "手順 L。notice-bar、左右の幅、instance-row を読む。user-data のファイル一覧を読む(点の設定はサイトを開くまで画面に出ないので 2 で settings.json から読む)。"
+      - "notice-bar の閉じる操作を押す。テーマを押し、設定が保存されるか settings.json を読む(pointBudget・pointSizeMode・attenuatedPointSize を含む)。"
     expected:
       - "notice-bar が 1 件出て、モーダルでなく操作できる。"
-      - "幅と点の設定が既定で、インスタンスは空。元の中身が別名のファイルに残る。"
-      - "閉じると消える。新しい settings.json が読める JSON で書かれる。"
+      - "幅が既定で、インスタンスは空。元の中身が別名のファイルに残る。"
+      - "閉じると消える。新しい settings.json が読める JSON で書かれ、点の設定が既定(pointBudget 8000000・pointSizeMode attenuated・attenuatedPointSize 0.7)。"
     cleanup: "§2.6"
+    note: "2026-11-08: 点の上限と点の大きさが帯の表示設定のポップオーバー(サイトを開いている間だけ開ける)へ移り、接続先の無いこのケースでは画面で読めないので、書き直された settings.json で読むようにした。"
 
   - id: FT-16
     title: 値だけが範囲の外の項目はその項目を既定にして知らせない
@@ -275,11 +278,12 @@ cases:
     design_ref: "functional-design.md §3.3"
     precondition: "接続先: なし。user-data の settings.json に、JSON として正しく、左幅 9999・点の上限 123・点の大きさ 99(方式は固定)・言語 en を書く。"
     steps:
-      - "手順 L。notice-bar の有無、左幅、point-budget、point-size-value、language を読む。"
+      - "手順 L。notice-bar の有無、左幅、language を読む。テーマを押して settings.json が書き直されるのを待ち、pointBudget・pointSize・pointSizeMode を読む(点の設定はサイトを開くまで画面に出ない)。"
     expected:
       - "notice-bar が無い。"
-      - "左幅 280px、点の上限 800 万点、大きさ 2 px。範囲内の言語 en は効く。"
+      - "左幅 280px、点の上限 8000000、大きさ 2(方式は固定のまま)。範囲内の言語 en は効く。"
     cleanup: "§2.6"
+    note: "2026-11-08: 点の上限と点の大きさが帯の表示設定のポップオーバー(サイトを開いている間だけ開ける)へ移り、接続先の無いこのケースでは画面で読めないので、書き直された settings.json で読むようにした。"
 
   - id: FT-4200
     title: 起動直後の 3D 表示に筆書き風のロゴが案内の上に出て、サイトを開くと消える

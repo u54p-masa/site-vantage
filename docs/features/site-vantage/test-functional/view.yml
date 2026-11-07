@@ -47,7 +47,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.5.1, §4.4"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の affine_ref_sys を手順 S で hold にする。hold はインスタンスの API の時間切れ(30 秒)より前に解く(過ぎると「接続できない」のオフラインになりサイトが閉じる。機能設計 §7.15.1)。hold の間は準備中の D2 を待たず、読み込み中のノードが無くなるのを待つ。範囲は右パネルの「表示」のタブのサイトの情報で読む。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の affine_ref_sys を手順 S で hold にする。hold はインスタンスの API の時間切れ(30 秒)より前に解く(過ぎると「接続できない」のオフラインになりサイトが閉じる。機能設計 §7.15.1)。hold の間は準備中の D2 を待たず、読み込み中のノードが無くなるのを待つ。範囲は手順 LT で左パネルの site の節を開き、サイトの情報(site-info)で読む(functional-design.md §57.4)。"
     steps:
       - "Alpha 現場を押す。N(赤)> 0 まで待つ。N(緑)、B(赤)、site-info の範囲を読む。B(赤)が canvas の中に収まるか読む。"
       - "hold を解く。落ち着くのを待つ。B(赤)、B(緑)、site-info の範囲を読む。"
@@ -55,6 +55,7 @@ cases:
       - "hold の間に赤が描かれ、N(緑)が 0、範囲が 16.0 × 16.0 × 16.0。"
       - "解くと範囲が 56.0 × 16.0 × 16.0 へ広がり、B(赤)と B(緑)が canvas に収まる。B(赤)の幅が小さくなる(視点が当て直された)。"
     cleanup: "§2.6"
+    note: "2026-11-08: サイトの情報が左パネルの site の節にあり、右パネルの表示の区画は 2026-11-07 に除いたので、範囲の読み場所を改めた。"
 
   - id: FT-55
     title: 視点を動かした後は、データセットの追加でも失敗でも視点を変えない
@@ -62,7 +63,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.5.1, §2.10, §4.4"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の affine_ref_sys を hold にする(FT-54 と同じく 30 秒より前に解き、hold の間は準備中の D2 を待たない)。Alpha 現場を押し N(赤)> 0 まで待つ。範囲は右パネルの「表示」のタブのサイトの情報で読む。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D2 の affine_ref_sys を hold にする(FT-54 と同じく 30 秒より前に解き、hold の間は準備中の D2 を待たない)。Alpha 現場を押し N(赤)> 0 まで待つ。範囲は手順 LT で左パネルの site の節を開き、サイトの情報(site-info)で読む(functional-design.md §57.4)。"
     steps:
       - "左ドラッグで右へ 100px 見回す。落ち着くのを待ち、スクリーンショットの B(赤)を控える。"
       - "hold を解く。落ち着くのを待つ。B(赤)と範囲を読む。"
@@ -71,6 +72,7 @@ cases:
       - "加わった後、範囲は 56.0 へ広がるが、B(赤)の位置と大きさが ±2px で変わらない。"
       - "失敗でも B(赤)が変わらず、D2 の行に失敗が出て範囲が 16.0 のまま。"
     cleanup: "§2.6"
+    note: "2026-11-08: サイトの情報が左パネルの site の節にあり、右パネルの表示の区画は 2026-11-07 に除いたので、範囲の読み場所を改めた。"
 
   - id: FT-56
     title: データセットをサイトへの変換で重ねる
@@ -174,15 +176,16 @@ cases:
     status: active
     priority: high
     design_ref: "functional-design.md §2.6, §4.6.1, §4.6.2"
-    precondition: "接続先: 偽(Dense 群を足す。§2.3)。手順 L の後、F1 に手順 G。point-budget の選択肢を読む。Dense 群を開いて、表示点数が 2,000,000 を超えるまで待つ(最大 300 秒)。実 IVION の RVCテスト２は全体表示で LOD が 2,000,000 点に届かないため、密なデータは偽 IVION で作る。"
+    precondition: "接続先: 偽(Dense 群を足す。§2.3)。手順 L の後、F1 に手順 G。Dense 群を開き、3D 表示の帯の view-kind-cloud-settings で表示設定のポップオーバーを開いて cloud-quality-more で「点群品質の設定」の詳細を開き、point-budget の選択肢を読む。表示点数が 2,000,000 を超えるまで待つ(最大 300 秒)。実 IVION の RVCテスト２は全体表示で LOD が 2,000,000 点に届かないため、密なデータは偽 IVION で作る。"
     steps:
       - "point-budget を 200 万点にする。次のフレームから view-drawn を 100 ms ごとに 5 秒読む。"
-      - "point-budget を 400 万点にする。落ち着くのを待つ。view-drawn を読む。settings.json を読む。"
+      - "point-budget を 400 万点にし、ポップオーバーを閉じる。落ち着くのを待つ。view-drawn を読む。settings.json を読む。"
     expected:
       - "選択肢が 200 万・400 万・800 万・1,600 万・2,400 万・4,000 万・6,000 万・1 億の 8 つで、既定が 800 万。"
       - "200 万の後、表示点数が 2,000,000 を超えない。"
       - "400 万へ上げると表示点数が増え、4,000,000 以下。settings.json の値が 4000000。再読み込みの操作を要さない。"
     cleanup: "§2.6"
+    note: "2026-11-08: 点の上限が右パネルの表示の区画から帯の表示設定のポップオーバー(点群品質の設定の詳細。functional-design.md §47.2)へ移り、点群が出るまで開けないので、選択肢を読むのをサイトを開いた後にした。"
 
   - id: FT-63
     title: 点の大きさがスライダで 1〜5 px に変わり、すぐ効いて保存される
@@ -190,16 +193,17 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.5.2, §2.6, §3.3"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Large 敷地を開いて落ち着くのを待つ。point-size-mode を固定にする(既定は減衰。FT-1606)。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Large 敷地を開いて落ち着くのを待つ。3D 表示の帯の view-kind-cloud-settings で表示設定のポップオーバーを開き、display-more で「点群表示の設定」の詳細を開いて point-size-mode を固定にする(既定は減衰。FT-1606)。"
     steps:
-      - "point-size の min・max・step・value と point-size-value を読む。N(赤)を読む。"
-      - "point-size を 1、5 に替えて毎回 N(赤)と octree.bin の要求数を読む。settings.json を読む。"
+      - "point-size の min・max・step・value と point-size-value を読む。ポップオーバーを閉じて(3D 表示に重なるので)N(赤)を読む。"
+      - "ポップオーバーを開いて point-size を 1、5 に替え、毎回閉じてから N(赤)と octree.bin の要求数を読む。settings.json を読む。"
       - "大きさ 5 のまま、ホイールで 2 段進む前後で、孤立した点の画素の幅を読む。"
     expected:
       - "min 1・max 5・step 1・既定 2。表示の値が追随する。"
       - "N(赤)は 1 < 2 < 5 の順に大きい。要求数が増えない。settings.json が 5。"
       - "距離が変わっても 1 点の幅が変わらない(±1px)。"
     cleanup: "§2.6"
+    note: "2026-11-08: 点の大きさが右パネルの表示の区画から帯の表示設定のポップオーバー(3D 表示に重なる)へ移ったので、開く・閉じる手順を入れた。"
 
   - id: FT-64
     title: 左ドラッグでその場で見回し、真上・真下を越えない
@@ -276,12 +280,13 @@ cases:
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Beta 倉庫を開いて落ち着くのを待つ。"
     steps:
       - "canvas の画を控える。site-filter にフォーカスして W を 1 秒押す。canvas を比べる。site-filter の文字を空に戻す。"
-      - "point-budget、point-size にフォーカスして A を 1 秒押す。比べる。"
+      - "3D 表示の帯の表示設定のポップオーバーを開き、point-budget(cloud-quality-more の詳細)、point-size(display-more の詳細)にフォーカスして A を 1 秒押す。それぞれポップオーバーを閉じてから比べる(3D 表示に重なるため)。"
       - "instance-add で dialog を開き、W を 1 秒押す。比べる。"
     expected:
       - "どの場合も canvas の画が変わらない(D ≤ 0.5)。"
       - "site-filter には W が入力される。"
     cleanup: "§2.6"
+    note: "2026-11-08: 点の上限と点の大きさが右パネルの表示の区画から帯の表示設定のポップオーバーへ移ったので、開く・閉じる手順を入れた。"
 
   - id: FT-69
     title: 全体を表示は今の向きのままその時点のサイトの箱を画面にちょうど収める

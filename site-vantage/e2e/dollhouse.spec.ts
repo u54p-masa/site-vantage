@@ -10,6 +10,7 @@ import { DOLLHOUSE_COLORS, DOLLHOUSE_ROOF_SITE_NAME, DOLLHOUSE_ROOM, DOLLHOUSE_S
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
 import { decodePng, type Image } from './support/pixels.ts';
+import { chooseViewOp, closeDisplaySettings, openDisplayDetail, openDisplaySettings } from './support/display.ts';
 
 interface ProbeDollhouse {
   readonly mode: string;
@@ -373,15 +374,19 @@ test('階の切り取りの見本 既定で切りで、入れると高さのス�
 test('点の大きさと背景色の見本 既定は減衰と黒で、減衰では近い点が大きく、背景色は再起動の後も残る', async () => {
   app = await launchApp({ caseId: 'point-size-background-sample' });
   await openRoom(app);
+  // 点の大きさと背景色は 3D 表示の帯の表示設定のポップオーバー(2026-11-07 に右パネルの表示の区画から移した。機能設計 §47.2)。
+  // ポップオーバーは 3D 表示の左上に重なるので、画素を読む前に閉じる。
+  await openDisplayDetail(app.page);
   await expect(app.testId('point-size-mode')).toHaveValue('attenuated');
   await expect(app.testId('point-size-value')).toHaveText('0.70');
+  await closeDisplaySettings(app.page);
 
   // 背景は既定で黒(左上の隅は部屋の外)。
   let shot = await canvasImage(app);
   expect(modeColor(shot.img).every((v) => v <= 10)).toBe(true);
 
   // 部屋の中へ寄る: オービットのホイールで注視点(部屋の中心)の近くまで寄り、床を近くから見下ろす。
-  await app.testId('view-orbit').click();
+  await chooseViewOp(app.page, 'view-orbit');
   await expect.poll(async () => (await probeDollhouse(app!)).camera).toBe('orbit');
   const box = (await app.testId('view-canvas').boundingBox())!;
   await app.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -395,8 +400,10 @@ test('点の大きさと背景色の見本 既定は減衰と黒で、減衰で�
   };
   const attenuated = await near();
   await app.shot('near-attenuated');
+  await openDisplayDetail(app.page);
   await app.testId('point-size-mode').selectOption('fixed');
   await expect(app.testId('point-size-value')).toHaveText('2 px');
+  await closeDisplaySettings(app.page);
   await app.page.waitForTimeout(500);
   const fixed = await near();
   await app.shot('near-fixed');
@@ -404,7 +411,9 @@ test('点の大きさと背景色の見本 既定は減衰と黒で、減衰で�
   expect(attenuated).toBeGreaterThan(fixed * 2);
 
   // 背景色: 白のプリセット。
+  await openDisplaySettings(app.page);
   await app.testId('background-preset-white').click();
+  await closeDisplaySettings(app.page);
   await app.page.waitForTimeout(300);
   shot = await canvasImage(app);
   const corner = (): [number, number, number] => modeColor(shot.img);
@@ -425,12 +434,17 @@ test('点の大きさと背景色の見本 既定は減衰と黒で、減衰で�
   }
   await app.openSite(DOLLHOUSE_SITE_NAME);
   await app.waitSettled();
+  await openDisplayDetail(app.page);
   await expect(app.testId('point-size-mode')).toHaveValue('fixed');
+  await closeDisplaySettings(app.page);
+  await app.page.waitForTimeout(300);
   shot = await canvasImage(app);
   expect(corner().every((v) => v >= 240)).toBe(true);
 
   // 既定に戻すと黒。
+  await openDisplaySettings(app.page);
   await app.testId('background-reset').click();
+  await closeDisplaySettings(app.page);
   await app.page.waitForTimeout(300);
   shot = await canvasImage(app);
   expect(corner().every((v) => v <= 10)).toBe(true);

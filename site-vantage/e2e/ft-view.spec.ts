@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test';
 import { DENSE_COLORS, denseSite } from './fake-ivion/catalog.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, type LaunchOptions, AppHandle as Handle } from './support/app.ts';
+import { closeDisplaySettings, openDisplayDetail, openQualityDetail } from './support/display.ts';
 import { B, D, JA_ENV, N, boxCorners8, canvasCenter, center, dragCanvas, fitSpread, hold, inside, runWidthMode, settingsOf, waitStill, wheel } from './support/ft.ts';
 import { BLUE, CYAN, GREEN, MAGENTA, RED, YELLOW, colorPixels } from './support/pixels.ts';
 
@@ -41,11 +42,10 @@ test.afterEach(async () => {
 });
 
 const log = (id: string, o: unknown): void => console.log(`[${id}] ${JSON.stringify(o)}`);
-/** サイトの情報の範囲。サイトの情報の区画を開いて読み、表示の区画へ戻す(機能設計 §21.3・§21.11)。 */
+/** サイトの情報の範囲。左パネルのサイトの節のサブパネルを開いて読む(機能設計 §57.4。2026-11-07 に右パネルの表示の区画を除いたので、戻す区画は無い)。 */
 const extent = async (app: AppHandle): Promise<string> => {
   await app.openLeftSection('site');
   const text = await app.testId('site-info').innerText();
-  await app.openSection('display');
   return /([\d.]+ × [\d.]+ × [\d.]+)/.exec(text)?.[1] ?? '';
 };
 /**
@@ -341,8 +341,10 @@ test('FT-62 点の上限が描く点を抑え、下げるとすぐ効く(密な�
   fake = await FakeIvion.start({ extraSites: [denseSite({ id: 109, name: 'Dense 群', datasets: [{ key: 'D15', id: 15, name: 'dense', box: { min: [0, 0, 0], max: [16, 16, 16] } as never, color: DENSE_COLORS.red, points: 3_000_000 }] })] });
   const h = await start({ caseId: 'FT-62' });
   await h.loginWithMandate(fake, fake.F1, 'inst1');
-  const options = await h.testId('point-budget').locator('option').evaluateAll((os) => os.map((o) => [(o as HTMLOptionElement).value, (o as HTMLOptionElement).text, (o as HTMLOptionElement).selected]));
   await h.openSite('Dense 群');
+  // 点の上限は 3D 表示の帯の表示設定の「点群品質の設定」の詳細(2026-11-07 に右パネルの表示の区画から移した。機能設計 §47.2)。点群が出るまでは帯の ▾ が押せないので、サイトを開いてから読む。
+  await openQualityDetail(h.page);
+  const options = await h.testId('point-budget').locator('option').evaluateAll((os) => os.map((o) => [(o as HTMLOptionElement).value, (o as HTMLOptionElement).text, (o as HTMLOptionElement).selected]));
   let reached = true as boolean;
   await expect.poll(() => h.drawnPoints(), { timeout: 300_000, intervals: [1000] }).toBeGreaterThan(2_000_000).catch(() => { reached = false; });
   const peak = await h.drawnPoints();
@@ -358,6 +360,7 @@ test('FT-62 点の上限が描く点を抑え、下げるとすぐ効く(密な�
     await h.page.waitForTimeout(100);
   }
   await h.testId('point-budget').selectOption('4000000');
+  await closeDisplaySettings(h.page);
   await h.waitSettled(300_000);
   const at4 = await h.drawnPoints();
   const saved = settingsOf(h)?.['pointBudget'];
@@ -372,22 +375,30 @@ test('FT-62 点の上限が描く点を抑え、下げるとすぐ効く(密な�
 
 test('FT-63 点の大きさがスライダで 1〜5 px に変わり、すぐ効いて保存される', async () => {
   const app = await opened('FT-63', 'Large 敷地');
-  // 既定の方式は減衰(機能設計 §2.5.2)。固定にしてから固定の px を見る。
+  // 既定の方式は減衰(機能設計 §2.5.2)。固定にしてから固定の px を見る。点の大きさは 3D 表示の帯の表示設定の「点群表示の設定」の詳細(機能設計 §47.2)。
+  // ポップオーバーは 3D 表示に重なるので、画素を数える前に閉じる。
+  await openDisplayDetail(app.page);
   await app.testId('point-size-mode').selectOption('fixed');
   await app.page.waitForTimeout(300);
   const ps = app.testId('point-size');
   const attrs = { min: await ps.getAttribute('min'), max: await ps.getAttribute('max'), step: await ps.getAttribute('step'), value: await ps.inputValue(), label: await app.testId('point-size-value').innerText() };
   const octree = (): number => fake!.records.filter((r) => r.file === 'octree.bin').length;
+  await closeDisplaySettings(app.page);
+  await app.page.waitForTimeout(300);
   const n2 = await N(app, RED);
   const o0 = octree();
-  await ps.fill('1');
-  await app.page.waitForTimeout(800);
+  const setSize = async (v: string): Promise<string> => {
+    await openDisplayDetail(app.page);
+    await app.testId('point-size').fill(v);
+    const label = await app.testId('point-size-value').innerText();
+    await closeDisplaySettings(app.page);
+    await app.page.waitForTimeout(800);
+    return label;
+  };
+  const l1 = await setSize('1');
   const n1 = await N(app, RED);
-  const l1 = await app.testId('point-size-value').innerText();
-  await ps.fill('5');
-  await app.page.waitForTimeout(800);
+  const l5 = await setSize('5');
   const n5 = await N(app, RED);
-  const l5 = await app.testId('point-size-value').innerText();
   const o1 = octree();
   const saved = settingsOf(app)?.['pointSize'];
   const w0 = runWidthMode((await app.canvasShot()).image, RED);
@@ -530,12 +541,17 @@ test('FT-68 入力欄・選択欄・スライダのフォーカス中とダイ�
   const filterValue = await app.testId('site-filter').inputValue();
   const dFilter = await check();
   await app.testId('site-filter').fill('');
+  // 選択欄とスライダは 3D 表示の帯の表示設定のポップオーバーの中(機能設計 §47.2)。ポップオーバーは 3D 表示に重なるので、比べる前に閉じる。
+  await openQualityDetail(app.page);
   await app.testId('point-budget').focus();
   await hold(app, ['a'], 1000);
-  const dBudget = await check();
   const budget = await app.testId('point-budget').inputValue();
+  await closeDisplaySettings(app.page);
+  const dBudget = await check();
+  await openDisplayDetail(app.page);
   await app.testId('point-size').focus();
   await hold(app, ['a'], 1000);
+  await closeDisplaySettings(app.page);
   const dSize = await check();
   await app.testId('instance-add').click();
   await app.testId('dialog').waitFor();
