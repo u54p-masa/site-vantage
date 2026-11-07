@@ -175,3 +175,29 @@ describe('manifest の ocr(詳細設計 §16.4.6)', () => {
     expect(parseManifest({ ...manifestJson(), ocr: null }).ok).toBe(true);
   });
 });
+
+describe('UT-7952 manifest の llama の cudart(詳細設計 §15.5.9)', () => {
+  const U = 'https://github.com/ggml-org/llama.cpp/releases/download/b12063/';
+  const withRuntime = (cudart: unknown): Record<string, unknown> => {
+    const m = manifestJson();
+    const l = m['llama'] as { native: Record<string, unknown> };
+    return { ...m, llama: { native: { ...l.native, cudart }, wsl: null } };
+  };
+  it('a. 無ければ省き、在れば url と sha256 を読む', () => {
+    const a = parseManifest(manifestJson());
+    expect(a.ok && a.manifest.llama!.native.cudart).toBe(undefined);
+    const b = parseManifest(withRuntime({ url: `${U}cudart-llama-bin-win-cuda-12.4-x64.zip`, sha256: 'a'.repeat(64) }));
+    expect(b.ok && b.manifest.llama!.native.cudart).toEqual({ url: `${U}cudart-llama-bin-win-cuda-12.4-x64.zip`, sha256: 'a'.repeat(64) });
+  });
+  it('b. 取得先が llama.cpp の公式のリリースでない・SHA-256 の形が違う・余分なキー・null は manifest', () => {
+    for (const cudart of [
+      { url: 'https://example.com/cudart.zip', sha256: 'a'.repeat(64) },
+      { url: `${U}cudart.zip`, sha256: 'A'.repeat(64) },
+      { url: `${U}cudart.zip`, sha256: 'a'.repeat(64), tag: 'b1' },
+      { url: `${U}cudart.zip` },
+      null,
+    ]) {
+      expect(parseManifest(withRuntime(cudart)), JSON.stringify(cudart)).toEqual({ ok: false, reason: 'manifest' });
+    }
+  });
+});

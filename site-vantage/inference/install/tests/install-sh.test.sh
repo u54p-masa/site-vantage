@@ -121,6 +121,7 @@ new_case basic
 run --yes --models qwen3-vl-4b </dev/null
 check UT-2831 "終了コード 0" test "$code" -eq 0
 check UT-2831 "setup-user.sh に版・配布物・llama.wsl" grep -q "setup-user base=$root args=0.4.0 $pkg https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-ubuntu-cuda-12.8-x64.tar.gz ae079baa6b9707fca197641080d365d6b5022218c8ea84b3edf726dcf89bff57" "$log/calls"
+check UT-7961 "setup-user.sh に llama.wsl の CUDA の実行時の部品を 2 組目で渡す" grep -q "ae079baa6b9707fca197641080d365d6b5022218c8ea84b3edf726dcf89bff57 https://github.com/ggml-org/llama.cpp/releases/download/b12063/cudart-llama-b12063-bin-ubuntu-cuda-12.8-x64.tar.gz 2d6e5c5c2e9f20ebd030e1d1b7dd7deace25a849b4b601d3d5cf5fdfe19d11c1" "$log/calls"
 order="$(grep -E '^py ' "$log/calls" | cut -d' ' -f2-3 | tr '\n' '|')"
 check UT-2831 "verify env → fetch → verify sample → verify bim の順" test "$order" = "verify env|fetch --repo|verify sample|verify bim|"
 check UT-2831 "fetch に repo・revision・include" grep -q "py fetch --repo Qwen/Qwen3-VL-4B-Instruct-GGUF --revision 1cd86afb9a95c410a6038ab3b40d8b578c892266 --include Qwen3VL-4B-Instruct-Q4_K_M.gguf --include mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf" "$log/calls"
@@ -268,6 +269,43 @@ rm -rf "$d/base/versions"
 PATH="$d/bin:$PATH" SV_INFERENCE_BASE="$d/base" bash "$real_setup_user" 0.4.0 "$d/src" "$url" "$(printf '0%.0s' {1..64})" >/dev/null 2>&1
 code=$?
 check UT-2839 "SHA-256 が合わなければ失敗" test "$code" -ne 0
+
+# ---- UT-7961 setup-user.sh の CUDA の実行時の部品・共有ライブラリのリンク・CPU のみの形の lock(詳細設計 §15.5.9・§17.7.12) ----
+e="$work/setup2"
+mkdir -p "$e/bin" "$e/pkg/llama-b1" "$e/pkg/cudart-b1" "$e/base/bin"
+cp -a "$d/src" "$e/src"
+printf 'x==1\n' >"$e/src/requirements-cpu-linux.lock"
+printf 'server\n' >"$e/pkg/llama-b1/llama-server"
+printf 'lib\n' >"$e/pkg/llama-b1/libllama.so.0.8.0"
+ln -s libllama.so.0.8.0 "$e/pkg/llama-b1/libllama.so.0"
+printf 'cudart\n' >"$e/pkg/cudart-b1/libcudart.so.12"
+tar -czf "$e/llama.tar.gz" -C "$e/pkg" llama-b1
+tar -czf "$e/cudart.tar.gz" -C "$e/pkg" cudart-b1
+lsum="$(sha256sum "$e/llama.tar.gz" | cut -d' ' -f1)"
+csum="$(sha256sum "$e/cudart.tar.gz" | cut -d' ' -f1)"
+cp "$d/bin/python3" "$e/bin/python3"
+cat >"$e/bin/curl" <<EOF
+#!/bin/bash
+for a in "\$@"; do url="\$a"; done
+while (( \$# )); do [[ "\$1" == -o ]] && out="\$2"; shift; done
+if [[ "\$url" == *cudart* ]]; then cp "$e/cudart.tar.gz" "\$out"; else cp "$e/llama.tar.gz" "\$out"; fi
+EOF
+chmod +x "$e/bin/curl"
+curl_url="https://github.com/ggml-org/llama.cpp/releases/download/b1/cudart-llama-b1-bin-ubuntu-cuda-12.8-x64.tar.gz"
+: >"$d/uv-log"
+PATH="$e/bin:$PATH" SV_INFERENCE_BASE="$e/base" bash "$real_setup_user" 0.4.0 "$e/src" "$url" "$lsum" "$curl_url" "$csum" >/dev/null 2>&1
+code=$?
+check UT-7961 "本体と CUDA の実行時の部品の 2 組で終了コード 0" test "$code" -eq 0
+check UT-7961 "CUDA の実行時の部品も llama/ の直下に平らに置く" test -f "$e/base/versions/0.4.0/llama/libcudart.so.12"
+check UT-7961 "共有ライブラリの版の名前のリンクも写す" test -L "$e/base/versions/0.4.0/llama/libllama.so.0"
+check UT-7961 "GPU の形は requirements-linux.lock を入れる" grep -q "pip sync -q --python .* $e/base/versions/0.4.0/requirements-linux.lock" "$d/uv-log"
+rm -rf "$e/base/versions"
+printf '{"variant": "cpu", "llama": null}\n' >"$e/src/manifest.json"
+: >"$d/uv-log"
+PATH="$e/bin:$PATH" SV_INFERENCE_BASE="$e/base" bash "$real_setup_user" 0.4.0 "$e/src" >/dev/null 2>&1
+code=$?
+check UT-7961 "CPU のみの形は組なしで終了コード 0" test "$code" -eq 0
+check UT-7961 "CPU のみの形は requirements-cpu-linux.lock を入れる" grep -q "pip sync -q --python .* $e/base/versions/0.4.0/requirements-cpu-linux.lock" "$d/uv-log"
 
 # ---- UT-7112 setup-user.sh・setup-ocr.sh の uv の環境変数(詳細設計 §66.6) ----
 # uv の呼び出しのどれにも 4 つの環境変数が置き場の下の値で在り、--cache-dir を渡さない。

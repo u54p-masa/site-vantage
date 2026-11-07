@@ -94,8 +94,10 @@ elif cmd == "field":
     m = manifest(args[0])
     key = args[1]
     if key == "llama-wsl":
+        # 本体と CUDA の実行時の部品の URL と SHA-256 の組(詳細設計 §15.5.9)。
         l = (m.get("llama") or {}).get("wsl")
-        print("" if l is None else l["url"] + " " + l["sha256"])
+        c = None if l is None else l.get("cudart")
+        print("" if l is None else " ".join([l["url"], l["sha256"]] + ([] if c is None else [c["url"], c["sha256"]])))
     elif key == "ocr-lock-wsl":
         print(((m.get("ocr") or {}).get("requirements") or {}).get("wsl", ""))
     elif key == "variant":
@@ -310,7 +312,10 @@ say "配布物: $pkg(版 $version)"
 say "形: $form / 版の環境とモデルの置き場: $base / 記録: $record"
 if [[ "$op" == update ]]; then say "更新: 今の版 ${state#update } を 1 つ前の版にします"; fi
 llama="$(py field "$pkg" llama-wsl)"
-say "llama.cpp: ${llama%% *}(SHA-256 ${llama##* })"
+read -r -a llama_args <<<"$llama"
+((${#llama_args[@]} == 2 || ${#llama_args[@]} == 4)) || llama_args=()
+if ((${#llama_args[@]} >= 2)); then say "llama.cpp: ${llama_args[0]}(SHA-256 ${llama_args[1]})"; fi
+if ((${#llama_args[@]} == 4)); then say "llama.cpp の CUDA の実行時の部品: ${llama_args[2]}(SHA-256 ${llama_args[3]})"; fi
 say "Python の環境: uv で Python 3.12 と requirements-linux.lock を入れます(PyTorch の CUDA 版を含み、数 GB を取ります)"
 skipped_gated=()
 fetch_ids=()
@@ -351,8 +356,6 @@ fi
 dir="$base/versions/$version"
 mkdir -p "$base/bin" "$base/versions" "$base/models" "$recdir"
 py job-write "$recdir/job.json" "$op" "$version" "$form"
-read -r -a llama_args <<<"$llama"
-((${#llama_args[@]} == 2)) || llama_args=()
 SV_INFERENCE_BASE="$base" bash "$pkg/wsl/setup-user.sh" "$version" "$pkg" "${llama_args[@]}" || die "版の環境を作れません(wsl/setup-user.sh)"
 # 記録を書くまでは作りかけの印を置く(アプリの未完の片付けの対象。詳細設計 §15.5.4)。
 touch "$dir/.incomplete"

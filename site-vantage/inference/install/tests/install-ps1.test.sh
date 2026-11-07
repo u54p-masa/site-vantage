@@ -77,6 +77,12 @@ check "install.ps1 の子の環境は許した変数だけ" grep -q 'Environment
 check "install.ps1 が段ごとの見本の後に verify bim を流す" grep -q "Invoke-Sidecar @('verify', 'bim')" "$dir/install.ps1"
 check "install.ps1 が記録の current に variant gpu を書く" grep -q "variant = 'gpu'" "$dir/install.ps1"
 check "common.ps1 が CPU のみの形の配布物を拒む" grep -q "CPU のみの形の配布物です" "$dir/common.ps1"
+# UT-7961 llama.native の CUDA の実行時の部品を取って SHA-256 を確かめ、本体と同じ llama\ へ展開する(詳細設計 §15.5.9)。
+if grep -qF "Get-Verified \$cudart['url'] \$cudart['sha256'] \$runtime" "$dir/install.ps1" && grep -qF -- "-x -f \$runtime -C \$llamaDir" "$dir/install.ps1"; then
+  ok "UT-7961: install.ps1 が CUDA の実行時の部品を取って llama\\ へ展開する"
+else
+  ng UT-7961 "install.ps1 が CUDA の実行時の部品を取って llama\\ へ展開する"
+fi
 
 # ---- UT-7113 install.ps1 の uv の環境変数(詳細設計 §66.6) ----
 check7113() {

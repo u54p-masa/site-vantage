@@ -332,7 +332,7 @@ inference/
 | `files` | 相対パス → SHA-256。`manifest.json` 自身を除く全ファイル |
 | `compat` | `native`・`wsl` ごとの互換の表の版(機能設計 §14.2.2) |
 | `models` | モデルの表(機能設計 §14.2.3)の行。`id`・`repo`・`revision`・`licenseName`・`licenseUrl`・`gated`・`quant`・`include`・`sizeBytes`。`licenseUrl` は `https://huggingface.co/` か `https://github.com/` で始まるものだけを受ける。`include` は取るファイルの名前の列(GGUF の本体と mmproj。名前に `/`・`\`・`..` を含まない。無ければ全部を取る) |
-| `llama` | `native`・`wsl` ごとの llama.cpp の実行ファイル `{tag, url, sha256}`。`url` は `https://github.com/ggml-org/llama.cpp/releases/download/` で始まるものだけを受ける。`wsl` は null を許す(公式の配布物が無い間。機能設計 §14.15) |
+| `llama` | `native`・`wsl` ごとの llama.cpp の実行ファイル `{tag, url, sha256, cudart?}`。`url` は `https://github.com/ggml-org/llama.cpp/releases/download/` で始まるものだけを受ける。`cudart` は同じリリースの CUDA の実行時の部品 `{url, sha256}`(取得先の規則は `url` と同じ。無ければ取らない。§15.5.9)。`wsl` は null を許す(公式の配布物が無い間。機能設計 §14.15) |
 | `samFastMiB` | SAM の速さの段の閾値(実際の空き VRAM、MiB。機能設計 §14.2.3)。無ければ 7,680(7.5 GB) |
 | `tiers` | 段の表。`tier`・`qwen`(モデルの ID)・`residency`(`swap`・`together`)・`gpuMiB`(実際の空き VRAM の閾値)・`ramMiB`(PC のメモリの閾値) |
 | `disk` | 環境と一時ファイルの見積もりのバイト数 |
@@ -349,13 +349,13 @@ inference/
 
 | 操作 | 段 |
 |---|---|
-| 導入 | `select`(源が `file` なら OS のファイルの選択、`bundled` なら同梱の配布物。§15.5.6)→ 源が `file` で選んだ版が同梱の版より古ければ `askOlder` で答えを待つ → `job.json` → `extract`・`hash` → `check`(§15.1.1 の `install-check.ts`)→ `cpuOffer` なら `askCpu` で答えを待つ(§17.7.12)→ `env`(§66.3 の `createVenv`(`requirements-win.lock`)、`llama.native` を `curl.exe` で取って SHA-256 を確かめ `llama/` へ展開)→ `verifyEnv` → 通らなければ `askWsl` で答えを待つ → `selectModels`・`consent` で答えを待つ → `fetch` → `verifySample` → `record` |
-| WSL2 へ切り替え | `askWsl` の答えが WSL2 なら `wslImage`(`curl.exe` で取り、SHA-256 を確かめる)→ `wslImport`(`wsl.exe --import SiteVantage-Inference <導入先>\wsl <イメージ> --version 2`)→ `wslSetup`(`setup-root.sh` を root で、`setup-user.sh` を `sv` で流す。`setup-user.sh` は `llama.wsl` を取り、SHA-256 を確かめて置く)→ `verifyEnv` → 以下は導入と同じ |
+| 導入 | `select`(源が `file` なら OS のファイルの選択、`bundled` なら同梱の配布物。§15.5.6)→ 源が `file` で選んだ版が同梱の版より古ければ `askOlder` で答えを待つ → `job.json` → `extract`・`hash` → `check`(§15.1.1 の `install-check.ts`)→ `cpuOffer` なら `askCpu` で答えを待ち、`continueCpu` なら版の環境の `manifest.json` の `variant` を `cpu` にする(§17.7.12)→ `env`(§66.3 の `createVenv`(形の lock。GPU を使う形は `requirements-win.lock`、CPU のみの形は `requirements-cpu-win.lock`)、GPU を使う形は `llama.native` と `llama.native.cudart` を `curl.exe` で取って SHA-256 を確かめ `llama/` へ展開。§15.5.9)→ `verifyEnv` → 通らなければ、GPU を使う形は理由を添えて `askWsl` で答えを待ち、CPU のみの形はその理由で止める → `selectModels`・`consent` で答えを待つ → `fetch` → `verifySample` → `record` |
+| WSL2 へ切り替え | `askWsl` の答えが WSL2 なら `wslImage`(`curl.exe` で取り、SHA-256 を確かめる)→ `wslImport`(`wsl.exe --import SiteVantage-Inference <導入先>\wsl <イメージ> --version 2`)→ `wslSetup`(`setup-root.sh` を root で、`setup-user.sh` を `sv` で流す。`setup-user.sh` は `llama.wsl` と `llama.wsl.cudart` を取り、SHA-256 を確かめて置く。§15.5.9)→ `verifyEnv` → 以下は導入と同じ |
 | 更新 | `select`(導入と同じ)→ 古ければ `askOlder` → `job.json` → `extract`・`hash` → `check` → 今の形で `env` → `verifyEnv` → 足りないモデルだけ `selectModels`・`consent`・`fetch` → `verifySample` → `record`(`current` を新しい版へ、`previous` を旧の版へ) |
 | 戻し | `record`(`current` と `previous` を入れ替える)→ `verifyEnv` → 通らなければ入れ替えを戻す |
 | 取り除き | 推論の部品を止める → `job.json` → `install.json` を消す → 版のフォルダ・`models/`・`downloads/`・`python/`・`uv-cache/`・`wsl.exe --unregister SiteVantage-Inference` → `job.json` を消す |
 
-- 確かめは 2 つに分ける。`verifyEnv` はモデルを読まずに、import・CUDA の小さな計算と、`llama-server --version` が固定したタグを返し GPU を認めることまでを見る(モデルを取る前に形の可否を決めるため)。`verifySample` は機能設計 §14.2.4 の 3・4 を、取ったモデルの段ごとに流し、結果を `verification` に書く。
+- 確かめは 2 つに分ける。`verifyEnv` はモデルを読まずに、import・CUDA の小さな計算と、`llama-server --version` が固定したタグを返し GPU を認めることまでを見る(モデルを取る前に形の可否を決めるため。CPU のみの形は manifest.json と NumPy・Open3D の import だけを見る。§17.7.12)。通らなかったときは子の種別を理由へ写し、`askWsl` の進みと失敗に載せる(§15.5.9)。`verifySample` は機能設計 §14.2.4 の 3・4 を、取ったモデルの段ごとに流し、結果を `verification` に書く。
 - 答えを待つ段は `ai:install` の操作 `continueWsl`(WSL2 で続ける)・`continueOlder`(古い配布物で続ける)・`continueCpu`(CPU のみの形で続ける。§17.7.12)と `ai:install-consent`(取るモデルと同意)で進め、`ai:install-cancel` でやめる(§15.9.1)。待つ間に時間切れは置かない。
 - `askOlder`: 送る進みは `{stage: 'askOlder', done: 0, total: 1, versions: {picked, bundled}}`。`job.json` を書く前・展開の前に待つので、やめても作った物は無い(片付けの対象が無い)。版の比べ方は `compareInferenceVersions`(数として左から比べる)。
 - 源と版の決まり: 源が `bundled` で同梱の配布物が無いときは、ジョブを始めずに `invalidArgument` を返す。版は源に関わらずファイル名から取り、今の版・1 つ前の版と同じなら理由 `manifest` で止める。
@@ -423,3 +423,27 @@ inference/
 - 子の環境とプロキシはアプリと同じ(§15.3.1・§15.5.3)。
 - 導入先の既定はアプリと同じ。`setup-user.sh`・`setup-ocr.sh` は `SV_INFERENCE_BASE`(既定 `/home/sv/inference`)を置き場にする。
 - 試験は `install/tests/` の bash(偽の `setup-user.sh` と Python。記録は `readInstallRecord` で読む)。
+
+#### 15.5.9. 確かめの理由と CUDA の実行時の部品
+
+Windows で直接の形の確かめ(`verify env`)に通らないとき、画面にその理由を出す。理由を出さないと、利用者は WSL2 へ切り替えるかを判断できず、開発者も原因を切り分けられない(2026-11-07 のユーザーの報告で、問いの文の理由が空だった)。あわせて、確かめに通らない主な原因だった CUDA の実行時の部品と SAM 3.1 の依存を導入で取る。
+
+| 子の種別(`verify.py` の `verify_env`) | 見るもの | 理由のコード | 文言の例(`aiLabel.reason.*`) |
+|---|---|---|---|
+| `torch` | PyTorch の import | `verifyTorch` | PyTorch を読み込めません。 |
+| `cuda` | `torch.cuda.is_available()` と小さな計算 | `verifyCuda` | CUDA で計算できません(GPU のドライバを確かめてください)。 |
+| `sam` | `import sam3` | `verifySam` | SAM 3.1 のコードを読み込めません。 |
+| `llamaMissing` | `llama/llama-server(.exe)` が在り、`--version` が動いて版を返す | `verifyLlamaMissing` | llama.cpp の llama-server が無いか、動きません。 |
+| `llamaTag` | `manifest.json` の `llama.<形>.tag` が読め、`--version` の版と一致する | `verifyLlamaTag` | llama.cpp の版が配布物の固定した版と合いません。 |
+| `llamaCuda` | `--list-devices` に `CUDA` がある | `verifyLlamaCuda` | llama.cpp が CUDA の GPU を認めません(CUDA の実行時の部品を確かめてください)。 |
+| `manifest`(CPU のみの形) | `manifest.json` が読める | `manifest` | 配布物の目録を読めません。 |
+| `meshDeps`(CPU のみの形) | NumPy と Open3D の import | `verifyOpen3d` | Open3D(メッシュ化の部品)を読み込めません。 |
+
+- 写し方: `install-job.ts` の `VERIFY_ENV_REASONS` が種別を理由へ写し(`verifyEnvReason`)、表に無い種別は、理由のコードそのもの(`manifest`)ならそのまま、他(`failed` など)は `verifyFailed` にする。子の種別は `parseChildLine` の形(英字だけ、32 字まで)に合わせる(`open3d` は数字を含むので `meshDeps` にした)。`#sidecar` は写しの表を任意で受け、`verifyEnv` の子にだけ渡す(他の子の種別の写しは変えない)。
+- `#verify` は通れば null、通らなければ理由を返す。導入で GPU を使う形の native が通らなければ `{stage: 'askWsl', done: 0, total: 1, failure}` を送って答えを待つ。画面(`inference-dialog.ts`)は今までどおり `failure` を `aiLabel.reason.<コード>` で引いて `aiLabel.install.askWsl` の `{reason}` に入れる(理由が無ければ文は句点で終わる)。WSL2 へ切り替えた後・更新・戻し・CPU のみの形の失敗は、`verifyFailed` でなくその理由で止まる(CPU のみの形は WSL2 にしても中身が変わらないので `askWsl` を出さない。§17.7.12)。
+- CUDA の実行時の部品: llama.cpp の CUDA 向けの公式の配布物は、本体と CUDA の実行時の部品(`cudart-…`。cudart・cuBLAS・cuBLASLt)に分かれる。Windows の本体の `ggml-cuda.dll` は実行時に読み込まれる CUDA の部品で、CUDA Toolkit の無い PC では `cudart64_12.dll`・`cublas64_12.dll`・`cublasLt64_12.dll` を見つけられずに読み込めず、`--list-devices` に `CUDA` が出ない(`llamaCuda`)。b12063 の資産で確かめた形: Windows の `cudart-llama-bin-win-cuda-12.4-x64.zip`(391,443,627 バイト。名前にタグが無い)は最上位にフォルダが無く DLL 3 つが並ぶ。Linux の `cudart-llama-b12063-bin-ubuntu-cuda-12.8-x64.tar.gz`(594,370,106 バイト)は最上位に 1 つのフォルダを持ち `libcudart.so.12`・`libcublas.so.12`・`libcublasLt.so.12` が入る。Ubuntu の本体の tar.gz は `libggml-cuda.so` を持つが cudart を含まず、WSL2 のディストリビューション(`setup-root.sh`)も CUDA の実行時を入れないので、WSL2 の形にも渡す。
+- `#envNative`: 本体を展開した後、`cudart` があれば `downloads/cudart-<タグ>.zip` へ同じ `#download`(`curl.exe` と SHA-256)で取り、同じ `tar.exe` の引数で `llama/` へ展開して zip を消す。`env` の段の進みは 0〜3 / 3 のまま(取得と展開は 2 と 3 の間)。ハッシュが合わなければ `envFailed`。
+- `#wslSetupUser`: `setup-user.sh` に `<本体の URL> <SHA-256>` と `<cudart の URL> <SHA-256>` の 2 組を渡す(スクリプトは組をいくつでも受け、どれも最上位のフォルダを外して `llama/` の直下へ平らに置く)。CPU のみの形と `llama.wsl` の無い配布物は組を渡さない(以前は `none none` を渡していて、スクリプトが URL の形で止まっていた)。`setup-user.sh` は共有ライブラリの版の名前のシンボリックリンク(`libllama.so.0` → `libllama.so.0.8.0` など)もファイルと一緒に写す(以前は `-type f` だけを写していて、`llama-server` が SONAME の `libllama.so.0` などを見つけられない恐れがあった。実機では未確認)。
+- アプリの外からの導入: `install.ps1` は本体の後に `cudart` を取って同じ `llama\` へ展開する。`install.sh` は manifest の `llama.wsl` と `cudart` の 2 組を `setup-user.sh` に渡す。
+- SAM 3.1 の依存: 固定したコミットの `sam3` は `import sam3` のときに `model_builder` → `sam3_video_inference` → `sam3_tracker_utils` → `model/edt.py` と辿って `import triton` を行う(`edt.py` の先頭。囲いの無い import)。公式の `triton` は Windows の配布物を持たないので、`requirements-win.lock` に Linux の lock の `triton==3.8.0` と同じ版の `triton-windows==3.8.0.post29`(PyPI。`triton` の名前で import できる)を足す。足さなければ Windows で直接の形は必ず `sam` で落ちる。
+- 試験: 単体試験は `test-unit/ai-install-native.yml`(UT-7950〜)。Windows の実機での確かめ(cudart を足した native の `verify env` が通ること、`triton-windows` で `import sam3` が通ること)は E2E とあわせて後で行う(タスク 20261107-site-vantage-install-native-verify の §2)。

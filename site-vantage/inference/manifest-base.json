@@ -118,12 +118,20 @@
     "native": {
       "tag": "b12063",
       "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-win-cuda-12.4-x64.zip",
-      "sha256": "e259b36002d9f20c8ac4238f0a043e614c43d32f533888c61bf0da34cba4924f"
+      "sha256": "e259b36002d9f20c8ac4238f0a043e614c43d32f533888c61bf0da34cba4924f",
+      "cudart": {
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12063/cudart-llama-bin-win-cuda-12.4-x64.zip",
+        "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"
+      }
     },
     "wsl": {
       "tag": "b12063",
       "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-ubuntu-cuda-12.8-x64.tar.gz",
-      "sha256": "ae079baa6b9707fca197641080d365d6b5022218c8ea84b3edf726dcf89bff57"
+      "sha256": "ae079baa6b9707fca197641080d365d6b5022218c8ea84b3edf726dcf89bff57",
+      "cudart": {
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12063/cudart-llama-b12063-bin-ubuntu-cuda-12.8-x64.tar.gz",
+        "sha256": "2d6e5c5c2e9f20ebd030e1d1b7dd7deace25a849b4b601d3d5cf5fdfe19d11c1"
+      }
     }
   },
   "samFastMiB": 7680,

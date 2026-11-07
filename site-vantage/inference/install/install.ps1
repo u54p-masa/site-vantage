@@ -60,6 +60,9 @@ Write-Say "== SiteVantage の推論の部品の導入($op)"
 Write-Say "配布物: $Pkg(版 $version)"
 Write-Say "形: native(Windows で直接)/ 導入先: $Root"
 Write-Say ("llama.cpp: {0}(SHA-256 {1})" -f $llama['url'], $llama['sha256'])
+# 同じリリースの CUDA の実行時の部品(cudart・cuBLAS の DLL。詳細設計 §15.5.9)。配布物に無ければ取らない。
+$cudart = if ($llama.Contains('cudart')) { $llama['cudart'] } else { $null }
+if ($null -ne $cudart) { Write-Say ("llama.cpp の CUDA の実行時の部品: {0}(SHA-256 {1})" -f $cudart['url'], $cudart['sha256']) }
 Write-Say 'Python の環境: uv で Python 3.12 と requirements-win.lock を入れます(PyTorch の CUDA 版を含み、数 GB を取ります)'
 $fetch = Write-ModelPlan $chosen $have $DryRun.IsPresent $token
 if ($Ocr) { Write-Say ('OCR: OCR の環境({0})を作ります' -f $manifest['ocr']['requirements']['native']) }
@@ -100,6 +103,14 @@ New-Item -ItemType Directory -Force -Path $llamaDir | Out-Null
 & (Join-Path $env:SystemRoot 'System32\tar.exe') -x -f $archive -C $llamaDir
 if ($LASTEXITCODE -ne 0) { Stop-Install 'llama.cpp を展開できません' }
 Remove-Item -LiteralPath $archive -Force
+if ($null -ne $cudart) {
+  # zip は最上位にフォルダを持たないので、DLL は本体と同じ llama\ の直下に並ぶ。
+  $runtime = Join-Path $downloads ('cudart-{0}.zip' -f $llama['tag'])
+  Get-Verified $cudart['url'] $cudart['sha256'] $runtime
+  & (Join-Path $env:SystemRoot 'System32\tar.exe') -x -f $runtime -C $llamaDir
+  if ($LASTEXITCODE -ne 0) { Stop-Install 'llama.cpp の CUDA の実行時の部品を展開できません' }
+  Remove-Item -LiteralPath $runtime -Force
+}
 
 # 推論の部品の下位のコマンド。環境は許した変数だけで作る(詳細設計 §15.3.1)。返すのは最初の error の kind か、最後の result。
 function Invoke-Sidecar([string[]]$Sub, [string]$InputLine, [bool]$Offline) {

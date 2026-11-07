@@ -5,7 +5,7 @@
 // env の段で版の環境の ocr/.venv を作り、fetch で取り、verifySample で見本のプレートを読み、install.json の ocr を書く。
 import { spawn as nodeSpawnRaw } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { arch, release, totalmem } from 'node:os';
 import { basename, join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
@@ -206,9 +206,31 @@ export function parseChildLine(line: string): ChildEvent | null {
   return null;
 }
 
-/** 子の error の kind を画面へ渡す理由のコードにする(知らない kind は段の既定の理由)。 */
-const reasonOf = (kind: string | null, fallback: AiInstallReason): AiInstallReason =>
-  kind !== null && (AI_INSTALL_REASONS as readonly string[]).includes(kind) ? (kind as AiInstallReason) : fallback;
+/** 子の error の kind を画面へ渡す理由のコードにする(知らない kind は段の既定の理由)。kinds は子の種別を理由へ写す表(§15.5.9)。 */
+const reasonOf = (kind: string | null, fallback: AiInstallReason, kinds: Readonly<Record<string, AiInstallReason>> = {}): AiInstallReason =>
+  kind === null ? fallback : Object.hasOwn(kinds, kind) ? kinds[kind]! : (AI_INSTALL_REASONS as readonly string[]).includes(kind) ? (kind as AiInstallReason) : fallback;
+
+/** 形の確かめ(verify env)の失敗の種別 → 画面の理由(詳細設計 §15.5.9)。 */
+export const VERIFY_ENV_REASONS: Readonly<Record<string, AiInstallReason>> = {
+  torch: 'verifyTorch',
+  cuda: 'verifyCuda',
+  sam: 'verifySam',
+  llamaMissing: 'verifyLlamaMissing',
+  llamaTag: 'verifyLlamaTag',
+  llamaCuda: 'verifyLlamaCuda',
+  meshDeps: 'verifyOpen3d',
+};
+
+/** 形の確かめ(verify env)の種別を理由にする。知らない種別は verifyFailed。 */
+export const verifyEnvReason = (kind: string | null): AiInstallReason => reasonOf(kind, 'verifyFailed', VERIFY_ENV_REASONS);
+
+/** 版の環境の manifest.json の variant を cpu に書き換える(GPU の配布物を CPU のみの形で入れるとき。§17.7.12)。files に manifest.json 自身は入らないのでハッシュは変わらない。 */
+export function markCpuVariant(dir: string): void {
+  const path = join(dir, MANIFEST_FILE);
+  const value = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+  if (value['variant'] === 'cpu') return;
+  writeFileSync(path, `${JSON.stringify({ ...value, variant: 'cpu' }, null, 2)}\n`);
+}
 
 async function sha256File(path: string): Promise<string> {
   const hash = createHash('sha256');
@@ -481,20 +503,24 @@ export class InstallJobs implements LocalAdmin {
       variant = 'cpu';
       needed = [];
       ocrRows = [];
+      // 版の環境の manifest.json の variant を cpu にして、推論の部品(verify・serve)の形の判断を記録と揃える(§17.7.12)。
+      markCpuVariant(dir);
     }
 
-    // env → verifyEnv(native で通らなければ WSL2 へ切り替えるかを訊く)
+    // env → verifyEnv(native で通らなければ理由を添えて WSL2 へ切り替えるかを訊く。CPU のみの形は WSL2 にしても変わらないので訊かない。§15.5.9)
     if (form === 'native') await this.#envNative(run, dir, manifest, variant);
-    else await this.#wslSetupUser(run, version, manifest);
-    if (!(await this.#verify(run, 'verifyEnv', form, version, ['verify', 'env']))) {
-      if (op === 'update' || form === 'wsl') throw new StageFail('verifyFailed');
-      this.#emit(run, 'askWsl', 0, 1);
+    else await this.#wslSetupUser(run, version, manifest, variant);
+    const envFailure = await this.#verify(run, 'verifyEnv', form, version, ['verify', 'env']);
+    if (envFailure !== null) {
+      if (op === 'update' || form === 'wsl' || variant === 'cpu') throw new StageFail(envFailure);
+      this.#emit(run, 'askWsl', 0, 1, { failure: envFailure });
       await this.#wait(run, 'askWsl', []);
       form = 'wsl';
       run.job = { ...run.job, form };
       writeJobRecord(this.#deps.root, run.job);
       await this.#wslCreate(run, version, dir, manifest, variant);
-      if (!(await this.#verify(run, 'verifyEnv', form, version, ['verify', 'env']))) throw new StageFail('verifyFailed');
+      const wslFailure = await this.#verify(run, 'verifyEnv', form, version, ['verify', 'env']);
+      if (wslFailure !== null) throw new StageFail(wslFailure);
     }
 
     // selectModels・consent → (OCR の env)→ fetch。OCR のモデルは版ごとの OCR の環境と組なので、manifest に ocr があれば毎回出す。
@@ -577,13 +603,13 @@ export class InstallJobs implements LocalAdmin {
     this.#emit(run, 'record', 0, 1);
     const swapped: InstallRecord = { ...before, current: before.previous!, previous: before.current };
     this.#writeRecord(swapped);
-    let passed = false;
+    let failure: AiInstallReason | null = 'verifyFailed';
     try {
-      passed = await this.#verify(run, 'verifyEnv', swapped.current.form, swapped.current.version, ['verify', 'env']);
+      failure = await this.#verify(run, 'verifyEnv', swapped.current.form, swapped.current.version, ['verify', 'env']);
     } finally {
-      if (!passed) this.#writeRecord(before);
+      if (failure !== null) this.#writeRecord(before);
     }
-    if (!passed) throw new StageFail('verifyFailed');
+    if (failure !== null) throw new StageFail(failure);
   }
 
   async #remove(run: Running): Promise<void> {
@@ -617,8 +643,8 @@ export class InstallJobs implements LocalAdmin {
   async #envNative(run: Running, dir: string, manifest: Manifest, variant: InferenceVariant): Promise<void> {
     this.#emit(run, 'env', 0, 3);
     const win = this.#platform === 'win32';
-    // CPU のみの配布物は PyTorch・SAM 3.1・llama.cpp を含まない lock を使う(§17.7.12)。
-    const lock = manifest.variant === 'cpu' ? (win ? 'requirements-cpu-win.lock' : 'requirements-cpu-linux.lock') : win ? 'requirements-win.lock' : 'requirements-linux.lock';
+    // CPU のみの形は PyTorch・SAM 3.1・llama.cpp を含まない lock を使う。GPU の配布物を CPU のみの形で入れるときも同じ(§17.7.12)。
+    const lock = variant === 'cpu' ? (win ? 'requirements-cpu-win.lock' : 'requirements-cpu-linux.lock') : win ? 'requirements-win.lock' : 'requirements-linux.lock';
     // Python の本体とキャッシュは導入先の中に置く(§66)。
     await this.#createVenv(run, join(dir, '.venv'), join(dir, lock), () => this.#emit(run, 'env', 1, 3));
     this.#emit(run, 'env', 2, 3);
@@ -635,6 +661,13 @@ export class InstallJobs implements LocalAdmin {
     mkdirSync(llamaDir, { recursive: true });
     await this.#runOk(run, join(this.#system32, 'tar.exe'), ['-x', '-f', archive, '-C', llamaDir], 'envFailed');
     this.#tryRm(archive);
+    // CUDA の実行時の部品(cudart・cuBLAS の DLL)を本体と同じ llama/ へ展開する。zip は最上位にフォルダを持たない(§15.5.9)。
+    if (llama.cudart !== undefined) {
+      const runtime = join(this.#paths.downloads, `cudart-${llama.tag}.zip`);
+      await this.#download(run, llama.cudart.url, llama.cudart.sha256, runtime);
+      await this.#runOk(run, join(this.#system32, 'tar.exe'), ['-x', '-f', runtime, '-C', llamaDir], 'envFailed');
+      this.#tryRm(runtime);
+    }
     this.#emit(run, 'env', 3, 3);
   }
 
@@ -707,7 +740,7 @@ export class InstallJobs implements LocalAdmin {
     this.#emit(run, 'wslSetup', 0, 2);
     await this.#runOk(run, wsl, ['-d', WSL_DISTRO, '-u', 'root', '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-root.sh')), version, this.#wslPath(dir)], 'envFailed', { network: true });
     this.#emit(run, 'wslSetup', 1, 2);
-    await this.#wslSetupUser(run, version, manifest, 'wslSetup');
+    await this.#wslSetupUser(run, version, manifest, variant, 'wslSetup');
     // CPU のみの形は GPU の受け渡しを見ない(機能設計 §16.2.2)。
     if (variant !== 'cpu') {
       const gpu = await checkWslGpu({ run: (c, a, o) => this.#collectOrThrow(c, a, o), system32: this.#system32, env: this.#baseEnv() });
@@ -717,28 +750,30 @@ export class InstallJobs implements LocalAdmin {
   }
 
   /** setup-user.sh を sv で流す(版の環境と llama.wsl を中に置く)。WSL2 の形の更新の env の段もこれ。 */
-  async #wslSetupUser(run: Running, version: string, manifest: Manifest, stage: AiInstallStage = 'env'): Promise<void> {
+  async #wslSetupUser(run: Running, version: string, manifest: Manifest, variant: InferenceVariant, stage: AiInstallStage = 'env'): Promise<void> {
     if (stage === 'env') this.#emit(run, 'env', 0, 1);
     const dir = versionDir(this.#deps.root, version)!;
-    const llama = manifest.llama?.wsl ?? null;
+    // 本体と CUDA の実行時の部品の URL と SHA-256 の組(§15.5.9)。CPU のみの形と llama.wsl の無い配布物は組を渡さない(lock は setup-user.sh が manifest.json の variant で選ぶ)。
+    const llama = variant === 'cpu' ? null : (manifest.llama?.wsl ?? null);
+    const pairs = llama === null ? [] : [llama.url, llama.sha256, ...(llama.cudart === undefined ? [] : [llama.cudart.url, llama.cudart.sha256])];
     await this.#runOk(
       run,
       join(this.#system32, 'wsl.exe'),
-      ['-d', WSL_DISTRO, '-u', 'sv', '--cd', WSL_HOME, '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-user.sh')), version, this.#wslPath(dir), llama?.url ?? 'none', llama?.sha256 ?? 'none'],
+      ['-d', WSL_DISTRO, '-u', 'sv', '--cd', WSL_HOME, '--exec', '/bin/bash', this.#wslPath(join(dir, 'wsl', 'setup-user.sh')), version, this.#wslPath(dir), ...pairs],
       'envFailed',
       { network: true },
     );
   }
 
-  /** 確かめの子を流し、通ったか。中止は投げる。 */
-  async #verify(run: Running, stage: AiInstallStage, form: InferenceForm, version: string, sub: readonly string[]): Promise<boolean> {
+  /** 形の確かめの子を流し、通れば null、通らなければ理由(子の種別を VERIFY_ENV_REASONS で写したもの。§15.5.9)。中止は投げる。 */
+  async #verify(run: Running, stage: AiInstallStage, form: InferenceForm, version: string, sub: readonly string[]): Promise<AiInstallReason | null> {
     this.#emit(run, stage, 0, 1);
     try {
-      await this.#sidecar(run, form, version, sub, 'verifyFailed', { offline: true });
-      return true;
+      await this.#sidecar(run, form, version, sub, 'verifyFailed', { offline: true, kinds: VERIFY_ENV_REASONS });
+      return null;
     } catch (error) {
       if (run.aborted) throw error;
-      return false;
+      return error instanceof StageFail ? error.reason : 'verifyFailed';
     }
   }
 
@@ -778,7 +813,7 @@ export class InstallJobs implements LocalAdmin {
     version: string,
     sub: readonly string[],
     fallback: AiInstallReason,
-    options: { readonly stdin?: string; readonly offline?: boolean } = {},
+    options: { readonly stdin?: string; readonly offline?: boolean; readonly kinds?: Readonly<Record<string, AiInstallReason>> } = {},
   ): Promise<{ readonly result: Readonly<Record<string, unknown>> | null }> {
     const cmd = sidecarCommand({ root: this.#deps.root, form, version, platform: this.#platform, system32: this.#system32, testCommand: this.#deps.testCommand ?? null });
     if (cmd === null) throw new StageFail(fallback);
@@ -789,7 +824,7 @@ export class InstallJobs implements LocalAdmin {
     if (pythonPath !== null) env['PYTHONPATH'] = pythonPath;
     if (options.offline === true) Object.assign(env, { HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1' });
     const r = await this.#runChild(run, cmd.command, [...cmd.args, ...sub], { env, ...(options.stdin === undefined ? {} : { stdin: options.stdin }) });
-    if (r.error !== null) throw new StageFail(reasonOf(r.error, fallback));
+    if (r.error !== null) throw new StageFail(reasonOf(r.error, fallback, options.kinds));
     if (r.code !== 0) throw new StageFail(fallback);
     return { result: r.result };
   }
@@ -1037,7 +1072,7 @@ export class InstallJobs implements LocalAdmin {
     this.#notify();
   }
 
-  #emit(run: Running, stage: AiInstallStage, done: number, total: number, extra: Pick<AiInstallProgress, 'models'> = {}): void {
+  #emit(run: Running, stage: AiInstallStage, done: number, total: number, extra: Pick<AiInstallProgress, 'models' | 'failure'> = {}): void {
     this.#setStage(run, stage);
     this.#emitProgress({ stage, done, total, ...extra });
   }

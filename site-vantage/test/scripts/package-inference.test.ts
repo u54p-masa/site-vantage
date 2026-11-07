@@ -3,9 +3,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { collectFiles } from '../../scripts/package-inference.ts';
+import { buildManifest, collectFiles } from '../../scripts/package-inference.ts';
 import { ocrModels, parseManifest, samModelIds } from '../../src/main/ai/manifest.ts';
 import { put } from './package/fixtures.ts';
+import { manifestJson } from '../main/ai/install-fixtures.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -50,5 +51,42 @@ describe('UT-2845 lock に SAM 3.1 のコードを固定したコミットで入
       for (const dep of ['timm', 'ftfy', 'regex', 'iopath', 'portalocker', 'safetensors', 'wcwidth']) expect(lines.some((l) => new RegExp(`^${dep}==\\S+$`).test(l)), `${lock} ${dep}`).toBe(true);
       expect(text, lock).not.toMatch(/git\+/);
     }
+  });
+});
+
+describe('UT-7956 manifest の基の値は llama.cpp の本体と CUDA の実行時の部品を同じリリースで持つ(詳細設計 §15.5.9)', () => {
+  it('native・wsl の cudart が b12063 の公式の資産の URL と実物の SHA-256', () => {
+    const base = JSON.parse(readFileSync(join(process.cwd(), 'inference/manifest-base.json'), 'utf8')) as { llama: Record<'native' | 'wsl', { tag: string; cudart: { url: string; sha256: string } }> };
+    const rel = 'https://github.com/ggml-org/llama.cpp/releases/download/b12063/';
+    expect(base.llama.native.cudart).toEqual({ url: `${rel}cudart-llama-bin-win-cuda-12.4-x64.zip`, sha256: '8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6' });
+    expect(base.llama.wsl.cudart).toEqual({ url: `${rel}cudart-llama-b12063-bin-ubuntu-cuda-12.8-x64.tar.gz`, sha256: '2d6e5c5c2e9f20ebd030e1d1b7dd7deace25a849b4b601d3d5cf5fdfe19d11c1' });
+  });
+});
+
+describe('UT-7959 GPU の形の配布物は CPU のみの形の lock も入れ、Windows の lock は sam3 が import する triton を triton-windows で持つ(詳細設計 §17.7.12・§15.5.9)', () => {
+  const tree = (): string => {
+    const d = mkdtempSync(join(tmpdir(), 'sv-pkginf-'));
+    dirs.push(d);
+    for (const f of ['pyproject.toml', 'requirements-win.lock', 'requirements-linux.lock', 'requirements-cpu-win.lock', 'requirements-cpu-linux.lock', 'src/a.py']) put(join(d, f), 'x');
+    return d;
+  };
+  const { files: _f, version: _v, ...base } = manifestJson();
+  it('a. gpu は 4 本の lock を全部、cpu は CPU のみの形の 2 本だけを入れる', () => {
+    expect(buildManifest(tree(), base, '1.2.3').files).toEqual(['pyproject.toml', 'requirements-cpu-linux.lock', 'requirements-cpu-win.lock', 'requirements-linux.lock', 'requirements-win.lock', 'src/a.py']);
+    const cpu = buildManifest(tree(), { ...base, models: [], tiers: [], llama: null }, '1.2.3', 'cpu');
+    expect(cpu.files).toEqual(['pyproject.toml', 'requirements-cpu-linux.lock', 'requirements-cpu-win.lock', 'src/a.py']);
+    expect(cpu.manifest.variant).toBe('cpu');
+  });
+  it('b. CPU のみの形の lock が欠ければ gpu でも止める', () => {
+    const d = tree();
+    rmSync(join(d, 'requirements-cpu-linux.lock'));
+    expect(() => buildManifest(d, base, '1.2.3')).toThrow(/requirements-cpu-linux.lock/);
+  });
+  it('c. Windows の lock の triton-windows は Linux の lock の triton と同じ版', () => {
+    const pinned = (lock: string, name: string): string | undefined => readFileSync(join(process.cwd(), 'inference', lock), 'utf8').split('\n').find((l) => l.startsWith(`${name}==`))?.slice(name.length + 2);
+    const linux = pinned('requirements-linux.lock', 'triton');
+    expect(linux).toBe('3.8.0');
+    expect(pinned('requirements-win.lock', 'triton-windows')).toMatch(new RegExp(`^${linux!.replace(/\./g, '\\.')}\\.post\\d+$`));
+    expect(pinned('requirements-win.lock', 'triton')).toBeUndefined();
   });
 });

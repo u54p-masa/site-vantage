@@ -245,9 +245,15 @@ describe('UT-1799 ビルドは pano-worker と .wasm を置き、verify と推�
     expect(INFERENCE_FILE_RE.test('locales/pt-BR.pak')).toBe(false);
   });
 
-  it('c 3 ファイルの一時フォルダで package-inference を流すと、manifest.json の files が 3 ファイルの SHA-256 で manifest.json 自身を含まない', () => {
+  it('c 5 ファイル(CPU のみの形の lock 2 本を含む。§17.7.12)の一時フォルダで package-inference を流すと、manifest.json の files が 5 ファイルの SHA-256 で manifest.json 自身を含まない', () => {
     const source = tmp();
-    const bodies: Record<string, string> = { 'pyproject.toml': '[project]\n', 'src/sv_inference/__main__.py': 'print(1)\n', 'requirements-win.lock': 'x==1\n' };
+    const bodies: Record<string, string> = {
+      'pyproject.toml': '[project]\n',
+      'src/sv_inference/__main__.py': 'print(1)\n',
+      'requirements-win.lock': 'x==1\n',
+      'requirements-cpu-win.lock': 'y==1\n',
+      'requirements-cpu-linux.lock': 'z==1\n',
+    };
     for (const [f, body] of Object.entries(bodies)) put(join(source, f), body);
     const { files: _files, version: _version, ...base } = manifestJson();
     const out = tmp();

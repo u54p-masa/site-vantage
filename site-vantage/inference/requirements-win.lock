@@ -168,6 +168,8 @@ tqdm==4.70.1
     # via huggingface-hub
 traitlets==5.16.1
 trimesh==5.2.0
+triton-windows==3.8.0.post29
+    # via sam3(import sam3 が sam3.model.edt で triton を import する。公式の triton は Windows の配布物を持たないので、Linux の lock の triton 3.8.0 と同じ版の triton-windows を手で足した。2026-11-07、詳細設計 §15.5.9)
 truststore==0.10.5
     # via
     #   httpcore2

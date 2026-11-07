@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AiInstallProgress } from '../../../src/shared/ai-api.ts';
+import { AI_INSTALL_REASONS, type AiInstallProgress } from '../../../src/shared/ai-api.ts';
 import type { CheckResult } from '../../../src/main/ai/install-check.ts';
-import { CHILD_LINE_MAX, InstallJobs, type InstallJobDeps, createLocalAdmin, hfRepoCacheDir, parseChildLine, selectPackageWith } from '../../../src/main/ai/install-job.ts';
+import { CHILD_LINE_MAX, InstallJobs, type InstallJobDeps, VERIFY_ENV_REASONS, createLocalAdmin, hfRepoCacheDir, parseChildLine, selectPackageWith, verifyEnvReason } from '../../../src/main/ai/install-job.ts';
 import { type InstallRecord, type JobRecord, ocrInstallState, parseInstallRecord, readJobRecord } from '../../../src/main/ai/inference-record.ts';
 import { WSL_DISTRO } from '../../../src/main/ai/inference-paths.ts';
 import { useTmp } from '../helpers.ts';
@@ -716,6 +716,9 @@ describe('CPU のみの形(詳細設計 §17.7.12)', () => {
     for (const s of ['selectModels', 'consent', 'fetch'] as const) expect(stages).not.toContain(s);
     expect(h.calls.filter(isSidecar('verify')).map((c) => subOf(c)!.slice(0, 2))).toEqual([['verify', 'env'], ['verify', 'mesh-sample'], ['verify', 'bim']]);
     expect(h.calls.filter(isSidecar('fetch'))).toHaveLength(0);
+    // GPU の配布物でも CPU のみの形の lock で版の環境を作り、版の環境の manifest.json の variant を cpu にする(UT-7957)。
+    expect(h.calls.find((c) => c.args.includes('sync'))!.args).toContain(join(h.root, 'versions', '1.2.3', 'requirements-cpu-win.lock'));
+    expect((readJson(join(h.root, 'versions', '1.2.3', 'manifest.json')) as Record<string, unknown>)['variant']).toBe('cpu');
     // llama.cpp を取らない。
     expect(h.calls.filter((c) => basename(c.command) === 'curl.exe')).toHaveLength(0);
     const record = recordOf(h);
@@ -1157,5 +1160,174 @@ describe('Python の環境(詳細設計 §66)', () => {
         expect(h.calls.some((c) => basename(c.command) === 'tar.exe' && basename(argAfter(c, '-C')) === 'llama'), name).toBe(false);
       }
     }
+  });
+});
+
+// ---- 確かめの理由と CUDA の実行時の部品(詳細設計 §15.5.9) ----
+
+describe('確かめの理由と CUDA の実行時の部品(詳細設計 §15.5.9)', () => {
+  const CUDART_NATIVE = 'https://github.com/ggml-org/llama.cpp/releases/download/b12063/cudart-llama-bin-win-cuda-12.4-x64.zip';
+  const CUDART_WSL = 'https://github.com/ggml-org/llama.cpp/releases/download/b12063/cudart-llama-b12063-bin-ubuntu-cuda-12.8-x64.tar.gz';
+  /** 本体と CUDA の実行時の部品を持つ manifest(偽の curl.exe は URL に cudart があれば cudart-bin か cudart-wsl を書く)。 */
+  const withCudart = (version: string): Record<string, unknown> => {
+    const m = pkgManifest(version);
+    const l = m['llama'] as { native: Record<string, unknown>; wsl: Record<string, unknown> };
+    return { ...m, llama: { native: { ...l.native, cudart: { url: CUDART_NATIVE, sha256: hex('cudart-bin') } }, wsl: { ...l.wsl, cudart: { url: CUDART_WSL, sha256: hex('cudart-wsl') } } } };
+  };
+  const curlCudart = (c: SpawnCall): ChildScript | undefined =>
+    basename(c.command) === 'curl.exe' && c.args.at(-1)!.includes('cudart') ? { effect: () => writeFileSync(argAfter(c, '--output'), c.args.at(-1) === CUDART_WSL ? 'cudart-wsl' : 'cudart-bin') } : undefined;
+  /** native の verify env だけを kind で落とす。 */
+  const failEnvKind =
+    (kind: string) =>
+    (c: SpawnCall): ChildScript | undefined =>
+      subOf(c)?.[1] === 'env' && basename(c.command) !== 'wsl.exe' ? { code: 1, stdout: [jsonLine({ event: 'error', kind })] } : undefined;
+
+  it('UT-7950 verify env の種別を理由へ写し、知らない種別と種別なしは verifyFailed', () => {
+    expect(Object.entries(VERIFY_ENV_REASONS)).toEqual([
+      ['torch', 'verifyTorch'],
+      ['cuda', 'verifyCuda'],
+      ['sam', 'verifySam'],
+      ['llamaMissing', 'verifyLlamaMissing'],
+      ['llamaTag', 'verifyLlamaTag'],
+      ['llamaCuda', 'verifyLlamaCuda'],
+      ['meshDeps', 'verifyOpen3d'],
+    ]);
+    for (const reason of Object.values(VERIFY_ENV_REASONS)) expect(AI_INSTALL_REASONS).toContain(reason);
+    expect(verifyEnvReason('llamaCuda')).toBe('verifyLlamaCuda');
+    // 子が理由のコードそのもの(manifest)を返せばそのまま、知らない種別(failed・llama・constructor)と null は verifyFailed。
+    expect(verifyEnvReason('manifest')).toBe('manifest');
+    expect(verifyEnvReason('failed')).toBe('verifyFailed');
+    expect(verifyEnvReason('llama')).toBe('verifyFailed');
+    expect(verifyEnvReason('constructor')).toBe('verifyFailed');
+    expect(verifyEnvReason(null)).toBe('verifyFailed');
+  });
+
+  it('UT-7951 native の verifyEnv が通らなければ askWsl の進みに理由を付け、WSL2・更新・戻しの失敗も具体の理由で止まる', async () => {
+    // a. 導入: askWsl の進みが failure を持ち、待つ。
+    const a = harness({ on: failEnvKind('llamaCuda') });
+    const pa = a.jobs.install('install');
+    await vi.waitFor(() => expect(a.jobs.info().job?.stage).toBe('askWsl'));
+    expect(a.progress.filter((p) => p.stage === 'askWsl')).toEqual([{ stage: 'askWsl', done: 0, total: 1, failure: 'verifyLlamaCuda' }]);
+    await a.jobs.cancelInstall();
+    await expect(pa).rejects.toMatchObject({ reason: 'cancelled' });
+    // b. 種別の無い失敗は verifyFailed を付ける。
+    const b = harness({ on: (c) => (subOf(c)?.[1] === 'env' && basename(c.command) !== 'wsl.exe' ? { code: 1 } : undefined) });
+    const pb = b.jobs.install('install');
+    await vi.waitFor(() => expect(b.jobs.info().job?.stage).toBe('askWsl'));
+    expect(b.progress.find((p) => p.stage === 'askWsl')!.failure).toBe('verifyFailed');
+    await b.jobs.cancelInstall();
+    await expect(pb).rejects.toMatchObject({ reason: 'cancelled' });
+    // c. WSL2 へ切り替えた後の verifyEnv の失敗は、その種別の理由で止まる。
+    const c = harness({ on: (call) => (subOf(call)?.[1] === 'env' ? { code: 1, stdout: [jsonLine({ event: 'error', kind: basename(call.command) === 'wsl.exe' ? 'sam' : 'torch' })] } : undefined) });
+    const pc = c.jobs.install('install');
+    await vi.waitFor(() => expect(c.jobs.info().job?.stage).toBe('askWsl'));
+    expect(c.progress.find((p) => p.stage === 'askWsl')!.failure).toBe('verifyTorch');
+    await c.jobs.install('continueWsl');
+    await expect(pc).rejects.toMatchObject({ kind: 'inference', reason: 'verifySam' });
+    // d. 更新は訊かずにその理由で止まる。e. 戻しもその理由で止まり、入れ替えを戻す。
+    const d = harness({ version: '1.3.0', record: recordValue(['sam']), on: failEnvKind('cuda') });
+    await expect(d.jobs.install('update')).rejects.toMatchObject({ reason: 'verifyCuda' });
+    expect(d.stages()).not.toContain('askWsl');
+    const before = recordValue(['sam'], { current: { version: '1.3.0', form: 'native', apiVersion: 1, variant: 'gpu' }, previous: { version: '1.2.3', form: 'native', apiVersion: 1, variant: 'gpu' } });
+    const e = harness({ record: before, on: failEnvKind('llamaTag') });
+    await expect(e.jobs.install('rollback')).rejects.toMatchObject({ reason: 'verifyLlamaTag' });
+    expect(recordOf(e)).toEqual(before);
+  });
+
+  it('UT-7953 env の段は本体の後に CUDA の実行時の部品を取り、SHA-256 を確かめて同じ llama/ へ展開する', async () => {
+    const a = harness({ manifest: withCudart, on: curlCudart });
+    await a.jobs.install('install');
+    const dir = join(a.root, 'versions', '1.2.3');
+    const curls = a.calls.filter((c) => basename(c.command) === 'curl.exe');
+    expect(curls.map((c) => [argAfter(c, '--output'), c.args.at(-1)])).toEqual([
+      [join(a.root, 'downloads', 'llama-b12063.zip'), 'https://github.com/ggml-org/llama.cpp/releases/download/b12063/llama-b12063-bin-win-cuda-x64.zip'],
+      [join(a.root, 'downloads', 'cudart-b12063.zip'), CUDART_NATIVE],
+    ]);
+    const llamaTars = a.calls.filter((c) => basename(c.command) === 'tar.exe' && argAfter(c, '-C') === join(dir, 'llama'));
+    expect(llamaTars.map((c) => c.args)).toEqual([
+      ['-x', '-f', join(a.root, 'downloads', 'llama-b12063.zip'), '-C', join(dir, 'llama')],
+      ['-x', '-f', join(a.root, 'downloads', 'cudart-b12063.zip'), '-C', join(dir, 'llama')],
+    ]);
+    expect(llamaTars[1]!.command).toBe(sys('tar.exe'));
+    // 展開の後に取った zip を消し、env の段の進みは 0〜3 / 3 のまま。
+    expect(existsSync(join(a.root, 'downloads', 'cudart-b12063.zip'))).toBe(false);
+    expect(a.progress.filter((p) => p.stage === 'env').map((p) => `${p.done}/${p.total}`)).toEqual(['0/3', '1/3', '2/3', '3/3']);
+    // b. ハッシュが合わなければ envFailed で、展開しない。
+    const b = harness({ manifest: withCudart, on: (c) => (basename(c.command) === 'curl.exe' && c.args.at(-1)!.includes('cudart') ? { effect: () => writeFileSync(argAfter(c, '--output'), 'tampered') } : undefined) });
+    await expect(b.jobs.install('install')).rejects.toMatchObject({ reason: 'envFailed' });
+    expect(b.calls.filter((c) => basename(c.command) === 'tar.exe' && basename(argAfter(c, '-C')) === 'llama')).toHaveLength(1);
+    // c. cudart の無い manifest は本体だけを取る。
+    const c = harness();
+    await c.jobs.install('install');
+    expect(c.calls.filter((x) => basename(x.command) === 'curl.exe')).toHaveLength(1);
+  });
+
+  it('UT-7954 setup-user.sh へ本体と CUDA の実行時の部品の 2 組を渡し、llama.wsl の無い配布物は組を渡さない', async () => {
+    const answer = (h: Harness) => vi.waitFor(() => expect(h.jobs.info().job?.stage).toBe('askWsl')).then(() => h.jobs.install('continueWsl'));
+    const setupUser = (h: Harness) => h.calls.find((c) => basename(c.command) === 'wsl.exe' && c.args.some((x) => x.endsWith('setup-user.sh')))!;
+    const a = harness({ manifest: withCudart, on: (c) => curlCudart(c) ?? failEnvKind('llamaCuda')(c) });
+    const pa = a.jobs.install('install');
+    await answer(a);
+    await pa;
+    const dir = join(a.root, 'versions', '1.2.3');
+    expect(setupUser(a).args.slice(-6)).toEqual(['1.2.3', dir, LLAMA_WSL_URL, hex('llama-wsl'), CUDART_WSL, hex('cudart-wsl')]);
+    const noWsl = (v: string): Record<string, unknown> => {
+      const m = pkgManifest(v);
+      return { ...m, llama: { ...(m['llama'] as Record<string, unknown>), wsl: null } };
+    };
+    const b = harness({ manifest: noWsl, on: failEnvKind('llamaCuda') });
+    const pb = b.jobs.install('install');
+    await answer(b);
+    await pb;
+    expect(setupUser(b).args.slice(-2)).toEqual(['1.2.3', join(b.root, 'versions', '1.2.3')]);
+  });
+});
+
+// ---- GPU の配布物を CPU のみの形で入れる(詳細設計 §17.7.12) ----
+
+describe('GPU の配布物の CPU のみの形(詳細設計 §17.7.12)', () => {
+  const offer: CheckResult = { ok: false, rows: [{ item: 'os', ok: true }, { item: 'gpu', ok: false, reason: 'noGpu' }], requiredDiskBytes: 1, cpuOffer: true };
+  const PKG_ALL: Record<string, string> = { ...PKG, 'requirements-cpu-win.lock': 'rc', 'requirements-cpu-linux.lock': 'rcl' };
+  const meshSample = (c: SpawnCall): ChildScript | undefined => (subOf(c)?.[1] === 'mesh-sample' ? { stdout: [jsonLine({ event: 'result', seconds: 3.5, peakRamMiB: 2048 })] } : undefined);
+  const continueCpu = (h: Harness) => vi.waitFor(() => expect(h.jobs.info().job?.stage).toBe('askCpu')).then(() => h.jobs.install('continueCpu'));
+
+  it('UT-7957 continueCpu の後は CPU のみの形の lock で作り、版の環境の manifest.json の variant を cpu にしてから verify env を流す', async () => {
+    let variantAtVerify: unknown = null;
+    const h = harness({
+      check: offer,
+      extracted: PKG_ALL,
+      manifest: (v) => pkgManifest(v, PKG_ALL),
+      on: (c, hh) => {
+        if (subOf(c)?.[1] === 'env') variantAtVerify = (readJson(join(hh.root, 'versions', '1.2.3', 'manifest.json')) as Record<string, unknown>)['variant'];
+        return meshSample(c);
+      },
+    });
+    const done = h.jobs.install('install');
+    await continueCpu(h);
+    await done;
+    const dir = join(h.root, 'versions', '1.2.3');
+    const sync = h.calls.find((c) => c.args.includes('sync'))!;
+    expect(sync.args).toContain(join(dir, 'requirements-cpu-win.lock'));
+    expect(h.calls.some((c) => c.args.includes(join(dir, 'requirements-win.lock')))).toBe(false);
+    expect(variantAtVerify).toBe('cpu');
+    // 書き換えは variant だけで、他のキーと files は元のまま(files に manifest.json 自身は入らない)。
+    const written = readJson(join(dir, 'manifest.json')) as Record<string, unknown>;
+    expect({ ...written, variant: undefined }).toEqual({ ...pkgManifest('1.2.3', PKG_ALL), variant: undefined });
+    expect(recordOf(h).current.variant).toBe('cpu');
+  });
+
+  it('UT-7958 CPU のみの形の verifyEnv が通らなければ askWsl を出さずにその理由で止まる', async () => {
+    const h = harness({
+      check: offer,
+      extracted: PKG_ALL,
+      manifest: (v) => pkgManifest(v, PKG_ALL),
+      on: (c) => (subOf(c)?.[1] === 'env' ? { code: 1, stdout: [jsonLine({ event: 'error', kind: 'meshDeps' })] } : undefined),
+    });
+    const done = h.jobs.install('install');
+    await continueCpu(h);
+    await expect(done).rejects.toMatchObject({ kind: 'inference', reason: 'verifyOpen3d' });
+    expect(h.stages()).not.toContain('askWsl');
+    expect(h.progress.at(-1)).toMatchObject({ stage: 'verifyEnv', failure: 'verifyOpen3d' });
+    expect(existsSync(join(h.root, 'install.json'))).toBe(false);
   });
 });

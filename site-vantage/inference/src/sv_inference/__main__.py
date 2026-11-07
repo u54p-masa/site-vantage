@@ -226,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
         parsed = parser.parse_args(rest)
         root = version_root()
         if parsed.what == "env":
-            return verify.run(lambda: verify.verify_env(root), sys.stdout, "verifyEnv")
+            return verify.run(lambda: verify.verify_env(root, variant=variant_of(root)), sys.stdout, "verifyEnv")
         if parsed.what == "mesh-sample":
             return verify.run(lambda: verify.verify_mesh_sample(root / "samples" / "mesh", root / "work"),
                               sys.stdout, "verifyMeshSample")

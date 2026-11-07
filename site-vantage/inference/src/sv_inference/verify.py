@@ -24,7 +24,7 @@ import numpy as np
 from . import segment
 from .fetch import emit
 from .llama_server import executable
-from .probe import import_torch, llama_tag, llama_version_output
+from .probe import import_open3d, import_torch, llama_tag, llama_version_output
 from .protocol import FACE_SIZE, FaceResult, SegmentRequest
 from .residency import GpuMemoryError, Residency
 from .server import detect_form
@@ -53,7 +53,12 @@ def llama_devices_output(exe: Path) -> str:  # pragma: no cover — llama-server
 
 def verify_env(root: Path, *, loader: Callable[[], Any] = import_torch, sam_import: Callable[[], None] = import_sam,
                llama_output: Callable[[Path], str] = llama_version_output,
-               llama_devices: Callable[[Path], str] = llama_devices_output, form: str | None = None) -> dict[str, Any]:
+               llama_devices: Callable[[Path], str] = llama_devices_output, form: str | None = None,
+               variant: str = "gpu", open3d_import: Callable[[], Any] = import_open3d) -> dict[str, Any]:
+    """形の確かめ。失敗の種別は torch・cuda・sam・llamaMissing・llamaTag・llamaCuda(GPU の形)と
+    manifest・meshDeps(CPU のみの形。NumPy・Open3D)。アプリはこれを画面の理由へ写す(詳細設計 §15.5.9・§17.7.12)。"""
+    if variant == "cpu":
+        return _verify_env_cpu(root, open3d_import)
     try:
         torch = loader()
     except Exception:  # noqa: BLE001
@@ -72,14 +77,41 @@ def verify_env(root: Path, *, loader: Callable[[], Any] = import_torch, sam_impo
     try:
         manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
         expected = manifest["llama"][form or detect_form()]["tag"]
-        exe = executable(root / "llama")
+    except (OSError, ValueError, KeyError, TypeError):
+        raise VerifyError("llamaTag") from None
+    exe = executable(root / "llama")
+    if not exe.is_file():
+        raise VerifyError("llamaMissing")
+    try:
         tag = llama_tag(llama_output(exe))
+    except (OSError, subprocess.SubprocessError):
+        raise VerifyError("llamaMissing") from None
+    if tag is None:
+        raise VerifyError("llamaMissing")
+    if tag != expected:
+        raise VerifyError("llamaTag")
+    # CUDA の実行時の部品(cudart・cuBLAS)が読めないと ggml-cuda が載らず、一覧に CUDA が出ない(§15.5.9)。
+    try:
         devices = llama_devices(exe)
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-        raise VerifyError("llama") from None
-    if tag != expected or "CUDA" not in devices:
-        raise VerifyError("llama")
+    except (OSError, subprocess.SubprocessError):
+        raise VerifyError("llamaCuda") from None
+    if "CUDA" not in devices:
+        raise VerifyError("llamaCuda")
     return {"event": "result", "ok": True, "torch": str(torch.__version__), "llama": tag}
+
+
+def _verify_env_cpu(root: Path, open3d_import: Callable[[], Any]) -> dict[str, Any]:
+    """CPU のみの形: PyTorch・SAM 3.1・llama.cpp を見ず、manifest.json と NumPy・Open3D の import だけを見る。"""
+    try:
+        json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise VerifyError("manifest") from None
+    try:
+        open3d = open3d_import()
+    except Exception:  # noqa: BLE001
+        raise VerifyError("meshDeps") from None
+    return {"event": "result", "ok": True, "variant": "cpu", "numpy": str(np.__version__),
+            "open3d": str(getattr(open3d, "__version__", ""))}
 
 
 # ---- verify sample ----

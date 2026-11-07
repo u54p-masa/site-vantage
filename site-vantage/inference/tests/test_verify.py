@@ -125,6 +125,7 @@ def _env_root(tmp_path: Path) -> Path:
     root = tmp_path / "v"
     (root / "llama").mkdir(parents=True)
     (root / "manifest.json").write_text(json.dumps({"llama": {"wsl": {"tag": "b12063"}, "native": {"tag": "b12063"}}}))
+    verify.executable(root / "llama").write_text("server")
     return root
 
 
@@ -139,15 +140,62 @@ def test_verify_env(tmp_path: Path) -> None:
         (dict(loader=lambda: _torch(total=7.0)), "cuda"),
         (dict(loader=lambda: SimpleNamespace(cuda=None)), "cuda"),
         (dict(sam_import=lambda: (_ for _ in ()).throw(ImportError())), "sam"),
-        (dict(llama_output=lambda exe: "(build 1, commit x)"), "llama"),
-        (dict(llama_devices=lambda exe: "no devices"), "llama"),
-        (dict(form="other"), "llama"),
+        (dict(llama_output=lambda exe: "(build 1, commit x)"), "llamaTag"),
+        (dict(llama_devices=lambda exe: "no devices"), "llamaCuda"),
+        (dict(form="other"), "llamaTag"),
     ]
     for overrides, kind in cases:
         kwargs = {"loader": _torch, **good, **overrides}
         with pytest.raises(verify.VerifyError) as err:
             verify.verify_env(root, **kwargs)
         assert err.value.kind == kind, overrides
+
+
+def test_verify_env_kinds(tmp_path: Path) -> None:
+    """UT-7960 llama.cpp の失敗を実行ファイル無し・版違い・CUDA を認めないに分け、CPU のみの形は torch・SAM・llama を見ない。"""
+    root = _env_root(tmp_path)
+    good: dict[str, Any] = dict(loader=_torch, sam_import=lambda: None, llama_output=lambda exe: "(build 12063, commit x)",
+                                llama_devices=lambda exe: "CUDA0: RTX", form="native")
+
+    def raises(exc: Exception) -> Any:
+        def f(*_: Any) -> Any:
+            raise exc
+        return f
+
+    cases: list[tuple[dict[str, Any], str]] = [
+        (dict(llama_output=lambda exe: ""), "llamaMissing"),
+        (dict(llama_output=raises(OSError())), "llamaMissing"),
+        (dict(llama_devices=raises(OSError())), "llamaCuda"),
+        (dict(llama_devices=lambda exe: "Available devices:\n  (none)"), "llamaCuda"),
+    ]
+    for overrides, kind in cases:
+        with pytest.raises(verify.VerifyError) as err:
+            verify.verify_env(root, **{**good, **overrides})
+        assert err.value.kind == kind, overrides
+    verify.executable(root / "llama").unlink()
+    with pytest.raises(verify.VerifyError) as err:
+        verify.verify_env(root, **good)
+    assert err.value.kind == "llamaMissing"
+    (root / "manifest.json").write_text("{")
+    with pytest.raises(verify.VerifyError) as err:
+        verify.verify_env(root, **good)
+    assert err.value.kind == "llamaTag"
+
+    # CPU のみの形: torch・SAM・llama.cpp を呼ばず、manifest.json と Open3D の import だけを見る。
+    cpu = tmp_path / "cpu"
+    cpu.mkdir()
+    (cpu / "manifest.json").write_text(json.dumps({"variant": "cpu", "llama": None}))
+    boom = raises(AssertionError("呼ばない"))
+    result = verify.verify_env(cpu, variant="cpu", loader=boom, sam_import=boom, llama_output=boom, llama_devices=boom,
+                               open3d_import=lambda: SimpleNamespace(__version__="0.19.0"))
+    assert result["ok"] is True and result["variant"] == "cpu" and result["open3d"] == "0.19.0"
+    with pytest.raises(verify.VerifyError) as err:
+        verify.verify_env(cpu, variant="cpu", open3d_import=raises(ImportError()))
+    assert err.value.kind == "meshDeps"
+    (cpu / "manifest.json").unlink()
+    with pytest.raises(verify.VerifyError) as err:
+        verify.verify_env(cpu, variant="cpu", open3d_import=lambda: SimpleNamespace())
+    assert err.value.kind == "manifest"
 
 
 def test_verify_run_lines() -> None:

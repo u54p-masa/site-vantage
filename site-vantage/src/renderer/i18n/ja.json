@@ -1264,6 +1264,13 @@
       "fetchFailed": "モデルを取得できません。",
       "cancelled": "中止しました。",
       "noUv": "Python の環境を作る uv を使えません。",
+      "verifyTorch": "PyTorch を読み込めません。",
+      "verifyCuda": "CUDA で計算できません(GPU のドライバを確かめてください)。",
+      "verifySam": "SAM 3.1 のコードを読み込めません。",
+      "verifyLlamaMissing": "llama.cpp の llama-server が無いか、動きません。",
+      "verifyLlamaTag": "llama.cpp の版が配布物の固定した版と合いません。",
+      "verifyLlamaCuda": "llama.cpp が CUDA の GPU を認めません(CUDA の実行時の部品を確かめてください)。",
+      "verifyOpen3d": "Open3D(メッシュ化の部品)を読み込めません。",
       "samSlow": "SAM が遅い GPU",
       "cpuOnly": "CPU のみの形の推論の部品では AI のラベル付けを使えません(メッシュ化だけが使えます)。"
     },

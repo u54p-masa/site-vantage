@@ -46,6 +46,14 @@ export interface LlamaAsset {
   readonly tag: string;
   readonly url: string;
   readonly sha256: string;
+  /** 同じリリースの CUDA の実行時の部品(cudart・cuBLAS。本体と同じ llama/ へ平らに展開する。詳細設計 §15.5.9)。配布物に無ければ省く。 */
+  readonly cudart?: LlamaRuntime;
+}
+
+/** llama.cpp の CUDA の実行時の部品の配布物(本体と同じ取得先の規則)。 */
+export interface LlamaRuntime {
+  readonly url: string;
+  readonly sha256: string;
 }
 
 export interface ManifestTier {
@@ -204,8 +212,11 @@ function ocr(v: unknown, models: readonly ManifestModel[], fileMap: Readonly<Rec
 }
 
 function llama(v: unknown): LlamaAsset {
-  const o = obj(v, ['tag', 'url', 'sha256']);
-  return { tag: str(o['tag'], TAG_RE), url: httpsUrl(o['url'], [LLAMA_PREFIX]), sha256: str(o['sha256'], SHA256_RE) };
+  const o = obj(v, ['tag', 'url', 'sha256'], ['cudart']);
+  const asset = { tag: str(o['tag'], TAG_RE), url: httpsUrl(o['url'], [LLAMA_PREFIX]), sha256: str(o['sha256'], SHA256_RE) };
+  if (o['cudart'] === undefined) return asset;
+  const c = obj(o['cudart'], ['url', 'sha256']);
+  return { ...asset, cudart: { url: httpsUrl(c['url'], [LLAMA_PREFIX]), sha256: str(c['sha256'], SHA256_RE) } };
 }
 
 function tier(v: unknown, modelIds: ReadonlySet<string>): ManifestTier {

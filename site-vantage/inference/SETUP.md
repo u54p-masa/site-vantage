@@ -66,7 +66,7 @@ SiteVantage の AI のラベル付け(SAM 3.1 と Qwen3-VL によるパノラマ
 
 1. ダイアログの「同梱の版で導入(<版>)」を押します。ファイルを選ぶ必要はありません。
 2. アプリが同梱の配布物を展開し、中身のハッシュを確かめ、導入の前の点検(OS・GPU とドライバ・PC のメモリ・ディスク・WSL2)を行います。満たさない項目があれば、その項目が出て導入は始まりません。
-3. 実行の環境(Python 3.12・PyTorch・llama.cpp)を作り、確かめます。Windows で直接の形の確かめに通らないときは「WSL2 で導入する」「やめる」を訊かれます。
+3. 実行の環境(Python 3.12・PyTorch・llama.cpp と CUDA の実行時の部品)を作り、確かめます。Windows で直接の形の確かめに通らないときは、通らなかった理由と一緒に「WSL2 で導入する」「やめる」を訊かれます(理由ごとの対処は §8)。点検で GPU とドライバだけを満たさないときは「CPU のみで導入する」が出ます。押すと同じ配布物から PyTorch・SAM 3.1・llama.cpp を含まない環境を作り、Open3D が読み込めるかだけを確かめます(WSL2 へ切り替えるかは訊きません)。
 4. 取るモデルの一覧が出ます。モデルごとに取得先・ライセンスの名前と原文の URL・大きさを確かめ、同意するモデルにチェックを入れて「同意して取得」を押します。同意しないモデルは取りません。
 5. SAM 3.1 を取るときは、先にダイアログの「Hugging Face の token」に token を入れて「保存」を押しておきます(token の作り方は §5.2)。token は OS の仕組みで暗号化して保存され、画面に出ません。
 6. モデルを取った後、見本の画像で推論を試し、結果を記録して終わります。
@@ -161,9 +161,12 @@ uv pip sync requirements-win.lock --python .venv\Scripts\python.exe --cache-dir 
 curl.exe --fail --location --proto =https --output llama.zip <manifest の llama.native.url>
 (Get-FileHash llama.zip -Algorithm SHA256).Hash.ToLower()   # manifest の llama.native.sha256 と比べる
 tar.exe -x -f llama.zip -C <導入先>\versions\<版>\llama
+curl.exe --fail --location --proto =https --output cudart.zip <manifest の llama.native.cudart.url>
+(Get-FileHash cudart.zip -Algorithm SHA256).Hash.ToLower()   # manifest の llama.native.cudart.sha256 と比べる
+tar.exe -x -f cudart.zip -C <導入先>\versions\<版>\llama
 ```
 
-版 0.1.0 では、Windows は `llama-b12063-bin-win-cuda-12.4-x64.zip`(SHA-256 `e259b36002d9f20c8ac4238f0a043e614c43d32f533888c61bf0da34cba4924f`)、WSL2 と Linux は `llama-b12063-bin-ubuntu-cuda-12.8-x64.tar.gz`(SHA-256 `ae079baa6b9707fca197641080d365d6b5022218c8ea84b3edf726dcf89bff57`)です。公式の CUDA の配布物は、本体と CUDA の実行時の部品(`cudart-...`)に分かれています。`manifest.json` は今は本体だけを持ちます(既知の制約)。`llama-server` が CUDA の DLL を見つけられないときは、同じリリースの `cudart-...` を同じフォルダへ展開してください。
+版 0.1.0 では、Windows は `llama-b12063-bin-win-cuda-12.4-x64.zip`(SHA-256 `e259b36002d9f20c8ac4238f0a043e614c43d32f533888c61bf0da34cba4924f`)、WSL2 と Linux は `llama-b12063-bin-ubuntu-cuda-12.8-x64.tar.gz`(SHA-256 `ae079baa6b9707fca197641080d365d6b5022218c8ea84b3edf726dcf89bff57`)です。公式の CUDA の配布物は、本体と CUDA の実行時の部品(`cudart-...`。cudart・cuBLAS)に分かれています。`manifest.json` の `llama.<形>.cudart` が実行時の部品を持ち、アプリの導入とインストールスクリプトは本体と一緒に取って同じ `llama` のフォルダへ展開します(CUDA Toolkit の無い PC でも GPU を使えます)。版 0.1.0 の実行時の部品は、Windows が `cudart-llama-bin-win-cuda-12.4-x64.zip`(SHA-256 `8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6`。最上位にフォルダが無く DLL が並ぶ)、WSL2 と Linux が `cudart-llama-b12063-bin-ubuntu-cuda-12.8-x64.tar.gz`(SHA-256 `2d6e5c5c2e9f20ebd030e1d1b7dd7deace25a849b4b601d3d5cf5fdfe19d11c1`。最上位のフォルダの中身を `llama` の直下へ平らに置く)です。導入の確かめで「llama.cpp が CUDA の GPU を認めません」と出たときは、`llama` のフォルダに `cudart64_12.dll`・`cublas64_12.dll`・`cublasLt64_12.dll`(Linux は `libcudart.so.12` など)があるかを見てください。
 
 ### 4.5. PaddleOCR(プレートの読み取りを使うときだけ)
 
@@ -264,6 +267,7 @@ $env:HF_HOME = "<導入先>\models"; $env:HF_HUB_OFFLINE = "1"; $env:PYTHONPATH 
 ## 8. よくある問題
 
 - WSL2 の中の `nvidia-smi` が「ほとんど使っていない」と出るのに、段が下がる・SAM が遅いと出る: WSL2 の中の `nvidia-smi` は Windows 側の使用を出しません。開発の PC(RTX 2060、6,143 MiB)の実測では、`nvidia-smi` の使用が 14 MiB でも CUDA の空きは 5,105 MiB でした。アプリの段と SAM の速さの判定は CUDA の空きの量で行います。ブラウザや他の GPU を使うアプリを閉じると空きが増えます。
+- 確かめの理由ごとの対処: 「PyTorch を読み込めません」は版の環境の作り直し(導入し直し)、「CUDA で計算できません」は次の項目のドライバの確かめ、「SAM 3.1 のコードを読み込めません」は版の環境の `triton-windows`(Windows)・`triton`(Linux)が入っているかの確かめ、「llama.cpp が CUDA の GPU を認めません」は §4.4 の CUDA の実行時の部品が `llama` のフォルダにあるかの確かめ、「Open3D(メッシュ化の部品)を読み込めません」は CPU のみの形の版の環境の作り直しです。
 - `verify env` が通らない: 多くは CUDA とドライバの組み合わせの問題です(コンテナの中の Codex のサンドボックス `bwrap` の失敗とは別の話です)。Windows の `nvidia-smi` の右上の「CUDA Version」が 12.6 以上で、ドライバが 560 以上かを確かめ、古ければ NVIDIA のドライバを更新します。WSL2 の形では、Windows 側のドライバだけを入れ、WSL2 の中に Linux 用の NVIDIA のドライバや CUDA のドライバを入れないでください(WSL2 の中で `nvidia-smi -L` が GPU を返すことを確かめます)。
 - Qwen3-VL の問いが時間切れになる: 1 回の問いの時間切れは既定 300 秒です。遅い PC では、アプリを起動する前に環境変数 `SV_QWEN_TIMEOUT_SEC` に 30〜1,800 の秒を置くと延ばせます(範囲の外の値は無視されます)。WSL2 の形では中へ渡らず、既定の 300 秒になります。llama-server の初回の読み込みは 1〜2 分かかることがあります。
 - プロキシの内側の PC: アプリを起動するシェル(または Windows のユーザーの環境変数)に `HTTPS_PROXY`(と `HTTP_PROXY`・`NO_PROXY`)を設定します。アプリの画面からの導入とインストールスクリプトは、取得する子(uv・curl.exe・WSL2 の準備のスクリプト・モデルの取得)にだけプロキシの変数を渡します(WSL2 へは `WSLENV` で名前を足して渡します)。推論の部品の実行(推論)には渡しません。

@@ -132,15 +132,16 @@ CPU のみの形は導入の記録の版ごとの `variant`(`gpu`・`cpu`)で表
 |---|---|
 | `inference-record.ts` の `InstalledVersion` | `variant`。無い記録(今までの記録)は `gpu` と読む |
 | `manifest.ts` の `Manifest` | `variant`。`cpu` の配布物は `models`・`tiers` が空で `llama` が null、`compat` は CPU のみの列(機能設計 §16.2.2)。配布物の名前は `site-vantage-inference-cpu-<版>.zip` |
-| `scripts/package-inference.ts` | `--variant cpu` で `requirements-cpu-win.lock`・`requirements-cpu-linux.lock`(PyTorch・SAM 3.1・llama.cpp を含まない)から作る。両方の形の lock に同じ版の Open3D を入れる |
+| `scripts/package-inference.ts` | `--variant cpu` で `requirements-cpu-win.lock`・`requirements-cpu-linux.lock`(PyTorch・SAM 3.1・llama.cpp を含まない)から作る。両方の形の lock に同じ版の Open3D を入れる。GPU を使う形の配布物にも CPU のみの形の lock 2 本を入れ(GPU の点検を満たさない PC で同じ配布物から CPU のみの形で入れるため)、欠ければ止める |
 | `install-check.ts` の `runInstallCheck` | `CheckInput.variant`。`gpu` で `gpu` の行だけが満たされないとき、`CheckResult` に CPU のみの形の申し出を立てる。`cpu` では `gpu` の行を作らない |
-| `install-job.ts` | 申し出を出す段 `askCpu`(`askWsl` と同じ待ち方)と操作 `continueCpu`。`cpu` ではモデルの選択・同意・取得の段を飛ばし、確かめを `verify mesh-sample` にする |
+| `install-job.ts` | 申し出を出す段 `askCpu`(`askWsl` と同じ待ち方)と操作 `continueCpu`。`cpu` ではモデルの選択・同意・取得の段を飛ばし、確かめを `verify mesh-sample` にする。lock は配布物の `variant` でなくジョブの形(`continueCpu` の後は `cpu`)で選ぶ(`requirements-cpu-win.lock`。WSL2 の形は `setup-user.sh` が `manifest.json` の `variant` で `requirements-cpu-linux.lock` を選び、llama.cpp の組を受けない)。`continueCpu` で GPU を使う形の配布物を `cpu` で入れるときは、版の環境の `manifest.json` の `variant` を `cpu` に書き換えて保存する(`markCpuVariant`。`files` に `manifest.json` 自身は入らないのでハッシュの確かめは変わらない。推論の部品の `variant_of` が読む形と記録の `variant` を揃える)。`verify env` は `cpu` の中身(`manifest.json` と NumPy・Open3D の import)を見て、通らなければ `askWsl` を出さずにその理由で止める(WSL2 にしても CPU のみの形は変わらないため。§15.5.9) |
 | `ai-judge.ts` | `cpu` の記録では AI のラベル付けを `unusable`(理由 `cpuOnly`)とし、段・方式を空にする |
 | `renderer/app/inference-dialog.ts` | 段 `askCpu` を待つ間(進みの `stage` が `askCpu` かつ busy)、`askWsl` と同じ型の知らせの枠(data-testid `inference-ask-cpu`)に `aiLabel.install.askCpu`(GPU とドライバの点検を満たさないこと、CPU のみの形ではメッシュ化だけが使え AI のラベル付けは使えないこと)と、主のボタン「CPU のみで導入する」(`inference-continue-cpu`、`ai.install('continueCpu')`)・「やめる」(`inference-stop-cpu`、`ai.cancelInstall()`)を出す。同意は押すこと自体で得て、別の確かめの欄は置かない。待つ間は失敗文を出さない(`askWsl` と同じ)。待ちの判定は単体試験で引ける純な口にする |
 
 - 調べ(`probe.py`): 出力に `open3d`(読み込めた版か null)、作業の置き場(`work/`)の空き `workFreeBytes`、深度推定の重みの有無 `depthWeights`(記録のモデルの表の `depth-any-panoramas`・`depthmaster`・`moge` のどれかの取るファイルがそろうか)を足す。`LocalProvider` は Open3D の版が互換の表にあるとき `meshBuild` を、§17.3.2 の判定を満たすとき `panoDepth`・`meshCompare` を `requestKinds` に入れる。
 - 確かめ(`verify.py`): 下位のコマンド `verify mesh-sample`(段を取らない)。合成の部屋(§17.8)を間隔 2 cm・パノラマ 1 枚・ボクセル 5 cm に縮めた見本を面張りの子で面張りし、面の数が基準の ±1%、膜の割合と距離の中央値が基準以下であることを見る。時間と子の PC のメモリのピークを記録の確かめの結果に残す。
 - 見本は git に置かず、配布物を作るときに `tests/mesh_room.py` の `dump_sample`(`python tests/mesh_room.py <出力>`)で版の環境の `samples/mesh/` に書く: `job/header.json`・`job/input.bin`、箱の中の点 `box-points.npy`、基準 `reference.json`(`faces`・`facesTolerance` 0.01・`membraneRatioMax`・`distanceMedianMax` は要件 §4.16.7 の合格線、`rect` は開口の矩形)。
+- 確かめ(`verify.py` の `verify_env`): `__main__.py` が `variant_of` の形を渡す。`cpu` は PyTorch・SAM 3.1・llama.cpp を見ず、`manifest.json` が読めること(種別 `manifest`)と NumPy・Open3D の import(種別 `meshDeps`)だけを見る。
 - CPU のみの形(`manifest.json` の `variant` が `cpu`)の `serve` は `--tier` を要さず、モデルを読まずに `idle` になり(PyTorch を import しない)、健康確認の `tier`・`precision`・`gpuMemoryUsedMiB` は null(読み込み中と同じ扱い)、`models` は空。
 - アプリの外からの導入(§15.5.7 の `install.sh`)は GPU を使う形の配布物だけを入れる。`variant` が `cpu` の配布物を渡されたときは、アプリの設定の「推論の部品」から導入するよう案内して何も作らない(CPU のみの形の申し出 `askCpu` はアプリの導入にだけある)。
 

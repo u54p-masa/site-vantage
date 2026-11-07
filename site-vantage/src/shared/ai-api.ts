@@ -51,6 +51,8 @@ export const AI_STOP_REASONS = [
 export const AI_NOTICE_REASONS = ['samSlow'] as const;
 export const AI_INSTALL_REASONS = [
   'unsupportedOs', 'noGpu', 'oldDriver', 'lowMemory', 'noDisk', 'noWsl', 'wslNoGpu', 'packageHash', 'manifest', 'envFailed', 'verifyFailed', 'gated', 'fetchFailed', 'cancelled', 'noUv',
+  // 形の確かめ(verify env)の通らなかった理由(詳細設計 §15.5.9)。
+  'verifyTorch', 'verifyCuda', 'verifySam', 'verifyLlamaMissing', 'verifyLlamaTag', 'verifyLlamaCuda', 'verifyOpen3d',
 ] as const;
 
 export type AiJudgeReason = (typeof AI_JUDGE_REASONS)[number];

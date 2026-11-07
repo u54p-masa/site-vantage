@@ -1264,6 +1264,13 @@
       "fetchFailed": "Could not download the models.",
       "cancelled": "Cancelled.",
       "noUv": "uv (used to create the Python environment) is not available.",
+      "verifyTorch": "PyTorch cannot be loaded.",
+      "verifyCuda": "CUDA computation failed (check the GPU driver).",
+      "verifySam": "The SAM 3.1 code cannot be loaded.",
+      "verifyLlamaMissing": "llama.cpp llama-server is missing or does not run.",
+      "verifyLlamaTag": "The llama.cpp version does not match the version fixed by the package.",
+      "verifyLlamaCuda": "llama.cpp does not detect a CUDA GPU (check the CUDA runtime files).",
+      "verifyOpen3d": "Open3D (used for meshing) cannot be loaded.",
       "samSlow": "GPU on which SAM runs slowly",
       "cpuOnly": "AI labeling is not available with the CPU-only inference component (only meshing is available)."
     },

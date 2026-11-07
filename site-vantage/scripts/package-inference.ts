@@ -1,7 +1,8 @@
 // 推論の部品の配布物 site-vantage-inference-<版>.zip を作る(詳細設計 §15.1.4・§15.5.2)。
 // node scripts/package-inference.ts --version <版> --base <manifest の files 以外の JSON> [--source <inference のフォルダ>] [--out <出力のフォルダ>] [--variant gpu|cpu]
 // --variant cpu は CPU のみの形(詳細設計 §17.7.12): requirements-cpu-win.lock・requirements-cpu-linux.lock(PyTorch・SAM 3.1・llama.cpp を含まない)を入れ、
-// GPU の形の lock を入れず、manifest の variant を cpu にして site-vantage-inference-cpu-<版>.zip に書く。gpu(既定)は CPU の形の lock を入れない。
+// GPU の形の lock を入れず、manifest の variant を cpu にして site-vantage-inference-cpu-<版>.zip に書く。gpu(既定)は 4 本の lock を全部入れる
+// (GPU の点検を満たさない PC で CPU のみの形へ切り替えて同じ配布物から入れるため。§17.7.12)。
 // 中身の全ファイルの SHA-256 を manifest.json の files に書き(manifest.json 自身を除く)、manifest.ts の検証に通してから zip にする。
 // 試験・キャッシュ・仮想環境は入れず、モデルの重みが混ざっていれば止める(要件 REQ-159)。終了コード: 0 は出力した、1 はそれ以外。
 // プレートの読み取りの OCR の子 ocr/(pyproject.toml・src/sv_ocr・requirements-*.lock)と wsl/setup-ocr.sh・samples/plates/ も
@@ -28,7 +29,7 @@ export class PackageInferenceError extends Error {}
 
 export type PackageVariant = 'gpu' | 'cpu';
 
-/** 形ごとの lock(最上位)。もう一方の形の lock は配布物に入れない。 */
+/** 形ごとの lock(最上位)。CPU のみの形の配布物は GPU の形の lock を入れない。GPU の形の配布物は CPU のみの形の lock も入れる(§17.7.12)。 */
 export const VARIANT_LOCKS: Readonly<Record<PackageVariant, readonly string[]>> = {
   gpu: ['requirements-win.lock', 'requirements-linux.lock'],
   cpu: ['requirements-cpu-win.lock', 'requirements-cpu-linux.lock'],
@@ -54,13 +55,11 @@ const sha256 = (data: Uint8Array): string => createHash('sha256').update(data).d
 
 /** base(files 以外のキー)と版と中身から manifest を作り、検証する。 */
 export function buildManifest(dir: string, base: Readonly<Record<string, unknown>>, version: string, variant: PackageVariant = 'gpu'): { readonly manifest: Manifest; readonly files: readonly string[] } {
-  const other = VARIANT_LOCKS[variant === 'cpu' ? 'gpu' : 'cpu'];
+  const other = variant === 'cpu' ? VARIANT_LOCKS.gpu : [];
   const files = collectFiles(dir).filter((f) => !other.includes(f));
-  if (variant === 'cpu') {
-    const missing = VARIANT_LOCKS.cpu.filter((f) => !files.includes(f));
-    if (missing.length > 0) throw new PackageInferenceError(`CPU のみの形の lock がありません: ${missing.join(', ')}`);
-    base = { ...base, variant: 'cpu' };
-  }
+  const missingCpu = VARIANT_LOCKS.cpu.filter((f) => !files.includes(f));
+  if (missingCpu.length > 0) throw new PackageInferenceError(`CPU のみの形の lock がありません: ${missingCpu.join(', ')}`);
+  if (variant === 'cpu') base = { ...base, variant: 'cpu' };
   if (files.length === 0) throw new PackageInferenceError('入れるファイルがありません');
   const value = { ...base, version, files: Object.fromEntries(files.map((f) => [f, sha256(readFileSync(join(dir, ...f.split('/'))))])) };
   const r = parseManifest(value);

@@ -378,7 +378,7 @@ cases:
     spec_file: site-vantage/test/main/ai/install-job.test.ts
     implemented: true
     input: "偽の spawn と点検で、a. 点検が CPU のみの形を申し出る b. a で askCpu の間に continueCpu c. askCpu でないときに continueCpu"
-    expected: "a は askWsl と同じ待ち方で段 askCpu に止まる。b は variant cpu で続け、モデルの選択・同意・取得の段を通らず、確かめの子が verify mesh-sample で、記録の variant が cpu。c は continueWsl と同じく invalidArgument で段を変えない"
+    expected: "a は askWsl と同じ待ち方で段 askCpu に止まる。b は variant cpu で続け、GPU を使う形の配布物でも requirements-cpu-win.lock で版の環境を作り、版の環境の manifest.json の variant を cpu にし(UT-7957)、モデルの選択・同意・取得の段を通らず、確かめの子が verify env・verify mesh-sample・verify bim で、記録の variant が cpu。c は continueWsl と同じく invalidArgument で段を変えない"
 
   - id: UT-2029
     type: blackbox

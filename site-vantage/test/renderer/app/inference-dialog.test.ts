@@ -47,3 +47,21 @@ describe('UT-2029 導入ダイアログは CPU のみの形の申し出(askCpu)�
     }
   });
 });
+
+describe('UT-7955 askWsl の箱は確かめの理由を出し、理由の辞書が両言語にそろう(詳細設計 §15.5.9)', () => {
+  const src = readFileSync(join(process.cwd(), 'src/renderer/app/inference-dialog.ts'), 'utf-8');
+  const dicts = ['ja', 'en'].map((lang) => JSON.parse(readFileSync(join(process.cwd(), `src/renderer/i18n/${lang}.json`), 'utf-8')) as { aiLabel: { reason: Record<string, string>; install: { askWsl: string } } });
+  it('a. askWsl の文は進みの failure の理由を {reason} に入れる', () => {
+    expect(src).toContain("i18n.t('aiLabel.install.askWsl', { reason: failureText() })");
+    expect(src).toContain('const f = this.ai.installProgress()?.failure;');
+    for (const d of dicts) expect(d.aiLabel.install.askWsl).toMatch(/\{reason\}$/);
+    // 理由が無いときは句点で終わる(ja)。
+    expect(dicts[0]!.aiLabel.install.askWsl.replace('{reason}', '')).toBe('Windows で直接の形の確かめに通りませんでした。');
+  });
+  it('b. 確かめの理由 7 つの文言が ja・en の aiLabel.reason にある', () => {
+    for (const d of dicts) {
+      for (const k of ['verifyTorch', 'verifyCuda', 'verifySam', 'verifyLlamaMissing', 'verifyLlamaTag', 'verifyLlamaCuda', 'verifyOpen3d']) expect(d.aiLabel.reason[k], k).toBeTruthy();
+    }
+    expect(dicts[0]!.aiLabel.reason['verifyLlamaCuda']).toBe('llama.cpp が CUDA の GPU を認めません(CUDA の実行時の部品を確かめてください)。');
+  });
+});
