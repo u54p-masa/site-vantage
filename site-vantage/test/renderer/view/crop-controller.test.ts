@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CropBox } from '../../../src/shared/crop.ts';
 import { projectToScreen, type CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
 import type { CloudView } from '../../../src/renderer/view/cloud-view.ts';
-import { cropHandleId, pickCropCandidates } from '../../../src/renderer/view/crop-box.ts';
+import { cropHandleId, cursorRay, dragCropBox, pickCropCandidates } from '../../../src/renderer/view/crop-box.ts';
 import { CropController, type CropControllerDeps, type CropCursor } from '../../../src/renderer/view/crop-controller.ts';
 import type { CropLayer, CropLayerState } from '../../../src/renderer/view/crop-layer.ts';
 
@@ -11,7 +11,7 @@ const BOX: CropBox = { center: [0, 0, 0], size: [4, 4, 2], yaw: 0 };
 const OTHER: CropBox = { center: [1, 1, 1], size: [2, 2, 2], yaw: 0.5 };
 const lookAt = (position: readonly [number, number, number]): CloudCamera => ({ position, yaw: (Math.atan2(-position[1], -position[0]) * 180) / Math.PI, pitch: (Math.atan2(-position[2], Math.hypot(position[0], position[1])) * 180) / Math.PI, fov: 90 });
 
-/** gizmo: 軸の線と回転の円弧を出すか(既存のケースはギズモを使うので既定は真。設定の既定の偽は UT-7410)。時計とタイマーは差し替える。 */
+/** gizmo: 軸の線・回転の円弧・面の丸を出すか(既存のケースはギズモを使うので既定は真。設定の既定の偽は UT-7410)。時計とタイマーは差し替える。 */
 function harness(opts: { readonly gizmo?: boolean } = {}) {
   let camera: CloudCamera | null = lookAt([10, 0, 3]);
   let time = 0;
@@ -390,15 +390,15 @@ describe('UT-8602 CropController は角の四角の上の右ボタンの押下�
   });
 });
 
-describe('UT-7410 ギズモ(軸の線・回転の円弧)は既定で出さず当たりも取らない。setGizmo(true) で出し、ギズモのドラッグの途中で隠すと押した時の箱へ戻す', () => {
+describe('UT-7410 ギズモ(軸の線・回転の円弧・面の丸)は既定で出さず当たりも取らない。setGizmo(true) で出し、ギズモのドラッグの途中で隠すと押した時の箱へ戻す', () => {
   const kinds = (h: ReturnType<typeof harness>): string[] => [...new Set(h.c.handles().map((p) => p.handle.kind))];
-  it('a. 既定は偽で、角の四角と面の丸だけ', () => {
+  it('a. 既定は偽で、角の四角だけ', () => {
     const h = harness({ gizmo: false });
     h.c.setCrop(BOX);
     expect(h.c.gizmo).toBe(false);
-    expect(kinds(h)).toEqual(['corner', 'face']);
+    expect(kinds(h)).toEqual(['corner']);
   });
-  it('b. 入れると軸の線と回転の円弧も出し、同じ値は何もしない', () => {
+  it('b. 入れると面の丸・軸の線・回転の円弧も出し、同じ値は何もしない', () => {
     const h = harness({ gizmo: false });
     h.c.setCrop(BOX);
     h.c.setGizmo(true);
@@ -408,7 +408,7 @@ describe('UT-7410 ギズモ(軸の線・回転の円弧)は既定で出さず当
     h.c.setGizmo(true);
     expect((h.deps.requestRender as ReturnType<typeof vi.fn>).mock.calls.length).toBe(renders);
   });
-  it('c. 回転の円弧のドラッグの途中で隠すと押した時の箱へ戻して保存しない。面の丸のドラッグは続く', () => {
+  it('c. 回転の円弧・面の丸のドラッグの途中で隠すと押した時の箱へ戻して保存しない。角の四角のドラッグは続く', () => {
     const h = harness();
     h.c.setCrop(BOX);
     const [x, y] = h.at('arc');
@@ -424,7 +424,55 @@ describe('UT-7410 ギズモ(軸の線・回転の円弧)は既定で出さず当
     const [fx, fy] = h.at('face:x+');
     expect(h.c.down(fx, fy)).toBe(true);
     h.c.setGizmo(false);
+    expect(h.c.dragging).toBe(false);
+    h.c.setGizmo(true);
+    const [cx, cy] = h.at('corner:+++');
+    expect(h.c.down(cx, cy)).toBe(true);
+    h.c.setGizmo(false);
     expect(h.c.dragging).toBe(true);
+  });
+});
+
+describe('UT-7413 頂点に載せると回転の取っ手の外に垂直変形の取っ手も出し、そのドラッグは角の四角の右ドラッグと同じ箱を出し(カーソル ns-resize)、離すと保存し、取っ手の上でも猶予を止め、Escape で戻す', () => {
+  it('a. 出し方と猶予', () => {
+    const h = harness({ gizmo: false });
+    h.c.setCrop(BOX);
+    h.c.hover(...h.at('corner:+++'));
+    const ids = h.c.handles().map((p) => cropHandleId(p.handle));
+    expect(ids.slice(-2)).toEqual(['rotate:+++', 'vertical:+++']);
+    h.c.hover(1, 1);
+    h.advance(999);
+    h.c.hover(...h.at('vertical:+++'));
+    expect(h.c.hovered).toEqual({ kind: 'vertical', corner: 7 });
+    expect(h.timers.length).toBe(0);
+    h.c.hover(null, null);
+    h.advance(1000);
+    expect(h.c.handles().some((p) => p.handle.kind === 'vertical')).toBe(false);
+  });
+  it('b. ドラッグは右ドラッグと同じ、離すと保存、Escape で戻す', () => {
+    const h = harness({ gizmo: false });
+    h.c.setCrop(BOX);
+    const [cx, cy] = h.at('corner:+++');
+    h.c.hover(cx, cy);
+    const [vx, vy] = h.at('vertical:+++');
+    expect(h.c.down(vx, vy)).toBe(true);
+    expect(h.cursors.at(-1)).toBe('ns-resize');
+    h.c.move(vx, vy - 15);
+    const got = h.changed.at(-1)![0];
+    // 角の四角の右ドラッグと同じ式(dragCropBox の vertical)に同じ光線を当てた箱。
+    const ray = (x: number, y: number) => cursorRay(h.camera()!, x, y, 200, 200);
+    const want = dragCropBox(BOX, { kind: 'corner', corner: 7 }, ray(vx, vy), ray(vx, vy - 15), true)!;
+    expect(got).toEqual(want);
+    expect(got.size[2]).toBeGreaterThan(BOX.size[2]);
+    expect(got.size.slice(0, 2)).toEqual([4, 4]);
+    h.c.up();
+    expect(h.changed.at(-1)).toEqual([got, true]);
+    h.c.hover(cx, cy);
+    const [vx2, vy2] = h.at('vertical:+++');
+    h.c.down(vx2, vy2);
+    h.c.move(vx2, vy2 - 15);
+    expect(h.c.key('Escape')).toBe(true);
+    expect(h.c.box).toBe(got);
   });
 });
 
