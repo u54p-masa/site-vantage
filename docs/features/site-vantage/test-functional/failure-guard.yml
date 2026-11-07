@@ -304,7 +304,7 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §1.4"
-    precondition: "接続先: なし。手順 L。"
+    precondition: "接続先: なし。手順 L。環境 W(窓を管理するもの。§2.1。run-ft.sh --wm)。"
     steps:
       - "メインの evaluate で窓を最小化する。isMinimized を読む。"
       - "同じ環境変数と user-data で Electron を child_process で起動する。終了を待つ。"
@@ -313,6 +313,7 @@ cases:
       - "2 つ目のプロセスが 10 秒以内に終わる。"
       - "窓は 1 つのままで、最小化が解かれて見える。"
     cleanup: "§2.6"
+    note: "2026-11-08: 窓を管理するものの無い Xvfb では最小化が効かず blocked だったので、環境 W(openbox)を前提に足した。"
 
   - id: FT-89
     title: Windows x64 の未署名のパッケージを手順で作れて、試験の口を含まない

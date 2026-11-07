@@ -68,6 +68,7 @@ updated: 2026-11-07
 - 待ち: 画面の状態を待つ上限はケースが別に示さなければ 120 秒。超えたら不合格。
 - WebGL: canvas が現れたら `getContext('webgl2')` が null でなく `isContextLost()` が偽であることを確かめる(FT-81・FT-82 の失わせる操作を除く)。実効のレンダラは結果の `meta.last_run.renderer` に書く。SwiftShader の下でコンテキストが失われたらケースを 2 回までやり直し、3 回とも失われたら blocked にする。
 - 暗号化できる環境(環境 K): `dbus-run-session` の下で `gnome-keyring-daemon --unlock --components=secrets` を起動し、Electron に `--password-store=gnome-libsecret` を渡す。メインの evaluate で `safeStorage.isEncryptionAvailable()` が真、`safeStorage.getSelectedStorageBackend()` が `basic_text` でないことを確かめる。作れないときは、環境 K を要するケースを blocked にする。
+- 窓を管理する環境(環境 W): Xvfb には窓を管理するものが無く、`minimize()` が効かない(`isMinimized` が偽のまま)。`openbox --sm-disable` を Xvfb の中で起こしてから流す(`bash e2e/run-ft.sh --wm <spec>`。devcontainer に openbox を同梱)。作れないときは、環境 W を要するケース(FT-88)を blocked にする。
 
 ### 2.2. 画面の読み方と共通の判定
 
