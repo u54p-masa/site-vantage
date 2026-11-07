@@ -13,7 +13,7 @@ cases:
     spec_file: site-vantage/test/scripts/package/linux-config.test.ts
     implemented: true
     input: "作業フォルダ /w・版 44.7.2・Electron の置き場 /c で linuxBuilderConfig を作る"
-    expected: "linux.target が dir の x64、toolsets.appimage が 1.0.3、linux.executableArgs が空、appImage・deb の artifactName が site-vantage-${version}-linux-x86_64.${ext}・site-vantage_${version}_amd64.${ext}、extraMetadata に description・homepage・author、extraResources が build-info.json と inference、electronDist が /c、署名の設定と publish が無い"
+    expected: "linux.target が dir の x64、toolsets.appimage が 1.0.3、linux.executableArgs が空、appImage・deb の artifactName が site-vantage-${version}-linux-x86_64.${ext}・site-vantage_${version}_amd64.${ext}、extraMetadata に description・homepage・author、extraResources が build-info.json・inference・uv、electronDist が /c、署名の設定と publish が無い"
 
   - id: UT-3901
     type: blackbox

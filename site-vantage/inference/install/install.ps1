@@ -73,6 +73,11 @@ Confirm-Continue $Yes.IsPresent
 $dir = Join-Path (Join-Path $Root 'versions') $version
 $models = Join-Path $Root 'models'
 $uvCache = Join-Path $Root 'uv-cache'
+# Python の本体と uv のキャッシュを導入先の中に置き、uv の設定ファイルと PC の Python を使わない(詳細設計 §66.6)。
+$env:UV_PYTHON_INSTALL_DIR = Join-Path $Root 'python'
+$env:UV_CACHE_DIR = $uvCache
+$env:UV_NO_CONFIG = '1'
+$env:UV_PYTHON_PREFERENCE = 'only-managed'
 $downloads = Join-Path $Root 'downloads'
 foreach ($d in @($Root, $models, $downloads)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
 Write-JobRecord $Root $op $version 'native' @([ordered]@{ kind = 'version'; version = $version })
@@ -83,9 +88,9 @@ Copy-Item -Path (Join-Path $Pkg '*') -Destination $dir -Recurse -Force
 $python = Join-Path $dir '.venv\Scripts\python.exe'
 Push-Location $dir
 try {
-  & uv venv --python 3.12 --cache-dir $uvCache (Join-Path $dir '.venv')
+  & uv venv --python 3.12 (Join-Path $dir '.venv')
   if ($LASTEXITCODE -ne 0) { Stop-Install '版の環境を作れません(uv venv)' }
-  & uv pip sync requirements-win.lock --python $python --cache-dir $uvCache
+  & uv pip sync requirements-win.lock --python $python
   if ($LASTEXITCODE -ne 0) { Stop-Install '版の環境を作れません(uv pip sync)' }
 } finally { Pop-Location }
 $archive = Join-Path $downloads ('llama-{0}.zip' -f $llama['tag'])
@@ -152,9 +157,9 @@ if ($Ocr) {
   $ocrVenv = Join-Path $dir 'ocr\.venv'
   Push-Location $dir
   try {
-    & uv venv --python 3.12 --cache-dir $uvCache $ocrVenv
+    & uv venv --python 3.12 $ocrVenv
     if ($LASTEXITCODE -ne 0) { Stop-Install 'OCR の環境を作れません(uv venv)' }
-    & uv pip sync $manifest['ocr']['requirements']['native'] --python (Join-Path $ocrVenv 'Scripts\python.exe') --cache-dir $uvCache
+    & uv pip sync $manifest['ocr']['requirements']['native'] --python (Join-Path $ocrVenv 'Scripts\python.exe')
     if ($LASTEXITCODE -ne 0) { Stop-Install 'OCR の環境を作れません(uv pip sync)' }
   } finally { Pop-Location }
 }

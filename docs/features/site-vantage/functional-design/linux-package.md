@@ -57,8 +57,8 @@ Chromium のサンドボックスは、Linux では利用者の名前空間(user
 
 ### 28.4. 推論の部品
 
-- 同梱は Windows と同じ(機能設計 §14.2.1): `resources/inference/` に配布物 `site-vantage-inference-<版>.zip` とガイド `SETUP.md` を置く。配布物は OS に依らない(Linux の lock と `install.sh` を含む)。
-- Ubuntu でのアプリの画面からの導入は持たない。導入の前の点検(機能設計 §14.2.2)が Windows でない OS を「この OS では導入できません」で止めるのを変えない。導入は `install.sh` の native の形で行う(機能設計 §14.2.8)。入れた後は、アプリが導入済みとして版の環境の Python で推論の部品を起こす(native の形。Linux の起動・待ち受けの確かめ・止め方は既に持つ)。
+- 同梱は Windows と同じ(機能設計 §14.2.1): `resources/inference/` に配布物 `site-vantage-inference-<版>.zip` とガイド `SETUP.md` を置く。環境を作る uv も Windows と同じく `resources/uv/uv` に同梱する(§66.2)。配布物は OS に依らない(Linux の lock と `install.sh` を含む)。
+- Ubuntu でのアプリの画面からの導入は持たない。導入の前の点検(機能設計 §14.2.2)が Windows でない OS を「この OS では導入できません」で止めるのを変えない。導入は `install.sh` の native の形で行う(機能設計 §14.2.8。uv は PATH のものを使い、Python の本体とキャッシュは導入先の中に置く。§66.6)。入れた後は、アプリが導入済みとして版の環境の Python で推論の部品を起こす(native の形。Linux の起動・待ち受けの確かめ・止め方は既に持つ)。
 - 同梱の配布物の取り出し方: AppImage は `--appimage-extract 'resources/inference/*'`、.deb は `/opt/site-vantage/resources/inference/`。ガイドの「設定の画面からガイドを開く」は Ubuntu でも同梱の `SETUP.md` を既定のアプリで開く。
 - 導入先の既定(要件 REQ-486): 環境変数 `LOCALAPPDATA` があればその下(今までどおり)、Windows は `%USERPROFILE%\AppData\Local`、他は `XDG_DATA_HOME`(絶対パスのときだけ)か `~/.local/share` の下の `SiteVantage/inference`。アプリと `install.sh` は同じ順で決める。
 

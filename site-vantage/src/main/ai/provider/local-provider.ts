@@ -913,6 +913,8 @@ export interface LocalContext {
   /** 試験で差し替える導入のジョブの子プロセスの起動(install-job.ts の SpawnLike)。既定は child_process.spawn。 */
   readonly installSpawn?: InstallJobDeps['spawn'];
   readonly system32?: string;
+  /** Python の環境を作る uv(python-env/pyenv-paths.ts の uvCommand。同梱 → PATH。§66)。省くと PATH の uv。 */
+  readonly uvCommand?: string;
 }
 
 export interface LocalBundle {
@@ -957,6 +959,7 @@ export function createLocalProvider(ctx: LocalContext): LocalBundle {
     system32,
     env: ctx.env,
     testCommand: ctx.testCommand,
+    ...(ctx.uvCommand === undefined ? {} : { uvCommand: ctx.uvCommand }),
   });
 
   const current = (): { form: InferenceForm; version: string } | null => {

@@ -33,11 +33,11 @@
 | `listen-check.ts` | 待ち受けの表を読み、ポートの待ち受けが許すものだけかを判定する。Windows は PowerShell の `Get-NetTCPConnection`、Linux(開発と E2E)は `/proc/net/tcp{,6}` |
 | `wsl.ts` | `wsl.exe` の引数の組み立てと出力の読み(§15.4)。引数は決まった文字列と、検証した版と段とポートだけ |
 | `install-job.ts` | 導入・更新・戻し・取り除きのジョブの段取りと中止(§15.5.3)。同時に 1 つ |
-| `install-check.ts` | 導入の前の点検(機能設計 §14.2.2)。`nvidia-smi`・`wsl.exe --status`・OS の版・メモリ・空きを読む |
+| `install-check.ts` | 導入の前の点検(機能設計 §14.2.2)。`nvidia-smi`・`wsl.exe --status`・OS の版・メモリ・空きを読み、uv を問う(§66.4) |
 | `inference-record.ts` | 導入の記録・ジョブの控え・起動の控えの検証と読み書き(§15.5.1)。`json-file.ts` で書く |
 | `inference-paths.ts` | 導入先の置き場と、版の文字列からのパス。版は `^\d{1,4}\.\d{1,4}\.\d{1,4}$` だけを受け、他はパスに使わない |
 | `manifest.ts` | 配布物の `manifest.json` の検証(§15.5.2) |
-| `bundled-package.ts` | 同梱の配布物の置き場と見つけ方・ガイドの置き場と開き方(§15.5.6)。版の比べ方は `shared/ai-api.ts` の `compareInferenceVersions` を使う |
+| `bundled-package.ts` | 同梱の配布物の置き場と見つけ方・ガイドの置き場と開き方(§15.5.6) |
 | `hf-token-store.ts` | Hugging Face の token。`token-store.ts` の `canEncrypt` を使い、`hf-token.json` に置く(§15.5.3) |
 | `pano-source.ts` | 画像の一覧の取得と読み、`.nvr` の取得(§15.6.1)。`SiteSession` の署名付き URL と認証付きの要求を使う |
 | `pano-worker.ts`・`pano-protocol.ts` | パノラマの worker thread の入口と、1 通の処理 `handlePanoMessage`(§15.6)。入口はそれを呼ぶだけ |
@@ -126,7 +126,7 @@ llama-server(Qwen3-VL の既定の実行系。機能設計 §14.1・§14.3.1):
 | `renderer/app/app-shell.ts`・`settings-panel.ts`・`i18n/{ja,en}.json` | | 節・設定の項・文言 |
 | `scripts/build.ts` | | `pano-worker.ts` の入口(`dist/main/pano-worker.mjs`)と、復号器の `.wasm` の写し |
 | `scripts/package/verify.ts` | `verifyUnpacked` | `.wasm` が配布物にあること、推論の部品の Python とモデルの重みが展開されて置かれていないこと(要件 REQ-159)。同梱の配布物の確かめ `verifyInferenceBundle`(§15.5.6) |
-| `scripts/package-win.ts`・`scripts/package/builder-config.ts` | `main`・`builderConfig` | 配置の段で `stageInference`(新規 `scripts/package/inference-bundle.ts`)を呼び、`resources/inference/` を `extraResources` に足す(§15.5.6) |
+| `scripts/package-win.ts`・`scripts/package/builder-config.ts` | `main`・`builderConfig` | 配置の段で `stageInference`(新規 `scripts/package/inference-bundle.ts`)を呼び、`resources/inference/` を `extraResources` に足す(§15.5.6)。uv は §66.5 |
 | `preload/preload.ts`・`shared/ai-api.ts`・`inference-dialog.ts`・`ai-status.service.ts` | `AiBridge` | `aiInstall(op, source?)`・`aiOpenGuide()`(§15.9.1)、同梱の版の操作・古さの問い・ガイドのリンク(機能設計 §14.5.7) |
 | `scripts/package-inference.ts` | 新規 | 推論の部品の配布物(§15.5.2)を作る。`manifest.json` のハッシュの一覧を書く |
 | `vitest.config.ts`・`package.json` | | 数えない対象(§15.14)。`test:inference`(`uv run pytest`) |
@@ -305,7 +305,7 @@ inference/
   models/        Hugging Face のキャッシュ(HF_HOME)。版をまたいで共有
   wsl/           専用のディストリビューションのディスク
   downloads/     WSL のイメージの一時置き
-  uv-cache/      uv のキャッシュ
+  python/ uv-cache/  Python の本体と uv のキャッシュ(§66.3)
 ```
 
 `install.json`(`version: 1`):
@@ -349,16 +349,16 @@ inference/
 
 | 操作 | 段 |
 |---|---|
-| 導入 | `select`(源が `file` なら OS のファイルの選択、`bundled` なら同梱の配布物。§15.5.6)→ 源が `file` で選んだ版が同梱の版より古ければ `askOlder` で答えを待つ → `job.json` → `extract`・`hash` → `check`(§15.1.1 の `install-check.ts`)→ `cpuOffer` なら `askCpu` で答えを待つ(§17.7.12)→ `env`(`uv venv --python 3.12` と `uv pip sync requirements-win.lock`、`llama.native` を `curl.exe` で取って SHA-256 を確かめ `llama/` へ展開)→ `verifyEnv` → 通らなければ `askWsl` で答えを待つ → `selectModels`・`consent` で答えを待つ → `fetch` → `verifySample` → `record` |
+| 導入 | `select`(源が `file` なら OS のファイルの選択、`bundled` なら同梱の配布物。§15.5.6)→ 源が `file` で選んだ版が同梱の版より古ければ `askOlder` で答えを待つ → `job.json` → `extract`・`hash` → `check`(§15.1.1 の `install-check.ts`)→ `cpuOffer` なら `askCpu` で答えを待つ(§17.7.12)→ `env`(§66.3 の `createVenv`(`requirements-win.lock`)、`llama.native` を `curl.exe` で取って SHA-256 を確かめ `llama/` へ展開)→ `verifyEnv` → 通らなければ `askWsl` で答えを待つ → `selectModels`・`consent` で答えを待つ → `fetch` → `verifySample` → `record` |
 | WSL2 へ切り替え | `askWsl` の答えが WSL2 なら `wslImage`(`curl.exe` で取り、SHA-256 を確かめる)→ `wslImport`(`wsl.exe --import SiteVantage-Inference <導入先>\wsl <イメージ> --version 2`)→ `wslSetup`(`setup-root.sh` を root で、`setup-user.sh` を `sv` で流す。`setup-user.sh` は `llama.wsl` を取り、SHA-256 を確かめて置く)→ `verifyEnv` → 以下は導入と同じ |
 | 更新 | `select`(導入と同じ)→ 古ければ `askOlder` → `job.json` → `extract`・`hash` → `check` → 今の形で `env` → `verifyEnv` → 足りないモデルだけ `selectModels`・`consent`・`fetch` → `verifySample` → `record`(`current` を新しい版へ、`previous` を旧の版へ) |
 | 戻し | `record`(`current` と `previous` を入れ替える)→ `verifyEnv` → 通らなければ入れ替えを戻す |
-| 取り除き | 推論の部品を止める → `job.json` → `install.json` を消す → 版のフォルダ・`models/`・`wsl.exe --unregister SiteVantage-Inference` → `job.json` を消す |
+| 取り除き | 推論の部品を止める → `job.json` → `install.json` を消す → 版のフォルダ・`models/`・`downloads/`・`python/`・`uv-cache/`・`wsl.exe --unregister SiteVantage-Inference` → `job.json` を消す |
 
 - 確かめは 2 つに分ける。`verifyEnv` はモデルを読まずに、import・CUDA の小さな計算と、`llama-server --version` が固定したタグを返し GPU を認めることまでを見る(モデルを取る前に形の可否を決めるため)。`verifySample` は機能設計 §14.2.4 の 3・4 を、取ったモデルの段ごとに流し、結果を `verification` に書く。
 - 答えを待つ段は `ai:install` の操作 `continueWsl`(WSL2 で続ける)・`continueOlder`(古い配布物で続ける)・`continueCpu`(CPU のみの形で続ける。§17.7.12)と `ai:install-consent`(取るモデルと同意)で進め、`ai:install-cancel` でやめる(§15.9.1)。待つ間に時間切れは置かない。
 - `askOlder`: 送る進みは `{stage: 'askOlder', done: 0, total: 1, versions: {picked, bundled}}`。`job.json` を書く前・展開の前に待つので、やめても作った物は無い(片付けの対象が無い)。版の比べ方は `compareInferenceVersions`(数として左から比べる)。
-- 源と版の決まり: 源が `bundled` で同梱の配布物が無いときは、ジョブを始めずに `invalidArgument` を返す。版は源に関わらずファイル名から取り、今の版・1 つ前の版と同じなら理由 `manifest` で止める(今までどおり)。
+- 源と版の決まり: 源が `bundled` で同梱の配布物が無いときは、ジョブを始めずに `invalidArgument` を返す。版は源に関わらずファイル名から取り、今の版・1 つ前の版と同じなら理由 `manifest` で止める。
 - 子プロセスの進みは標準出力の 1 行 4 KiB までの JSON(`{"event":"progress","stage","done","total"}`・`{"event":"result",...}`・`{"event":"error","kind"}`)だけを読み、他の行と標準エラーは捨てる。画面へは `kind` だけを渡す。
 - token: `fetch.py` を `--repo <repo> --revision <revision>`(`include` があれば続けて `--include <名前>` を名前ごとに)で起動し、token を標準入力の 1 行目で渡して閉じる。`fetch.py` は `huggingface_hub.snapshot_download` の `token` 引数に渡すだけで(`--include` の名前は `allow_patterns` に渡す)、`HF_TOKEN` に置かず、ファイルに書かない。403 は `{"event":"error","kind":"gated"}` で返り、ジョブは SAM 3.1 の取得を止めて理由 `gated` を出す。
 - `hf-token.json` は `{version: 1, token: <base64>}` で、値は `safeStorage.encryptString` の結果。暗号化できない環境では書かずメモリにだけ持ち、すでにあるファイルは読まずに消す(§2.2 と同じ扱い)。
@@ -407,7 +407,7 @@ inference/
 
 | スクリプト | 段取り |
 |---|---|
-| `install.ps1` | 共通の 1〜4 → `versions\<版>\` へ写して `.incomplete` → `uv venv`・`uv pip sync requirements-win.lock` → `llama.native` を取り SHA-256 を確かめて展開 → 共通の 5〜7 |
+| `install.ps1` | 共通の 1〜4 → `versions\<版>\` へ写して `.incomplete` → `uv venv`・`uv pip sync requirements-win.lock`(§66.6)→ `llama.native` を取り SHA-256 を確かめて展開 → 共通の 5〜7 |
 | `install-wsl.ps1` | 共通の 1〜3 → `job.json`(作るなら `distro` を含む)→ `versions\<版>\` へ写す → 無ければ `wslImage` を取って確かめ、`wsl.exe --import`、`setup-root.sh` を root で → `install.sh --form wsl --record <Windows の install.json> --continue-job` を `sv` で |
 | `install.sh` | 共通の 1〜4 → `wsl/setup-user.sh`(`llama.wsl`)→ 共通の 5〜7 |
 

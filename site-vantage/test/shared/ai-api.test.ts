@@ -73,7 +73,7 @@ describe('UT-1770 ai と labels のチャネルと理由のコードの集合が
       'inferenceDown', 'inferenceResponse', 'startFailed', 'wslNetwork', 'portConflict', 'gpuMemory', 'cloudUnreadable', 'memory', 'disk', 'tooBroad', 'workFile', 'translateFailed',
       'providerAuth', 'providerRateLimit', 'providerQuota', 'providerUnavailable',
     ]);
-    expect([...AI_INSTALL_REASONS]).toEqual(['unsupportedOs', 'noGpu', 'oldDriver', 'lowMemory', 'noDisk', 'noWsl', 'wslNoGpu', 'packageHash', 'manifest', 'envFailed', 'verifyFailed', 'gated', 'fetchFailed', 'cancelled']);
+    expect([...AI_INSTALL_REASONS]).toEqual(['unsupportedOs', 'noGpu', 'oldDriver', 'lowMemory', 'noDisk', 'noWsl', 'wslNoGpu', 'packageHash', 'manifest', 'envFailed', 'verifyFailed', 'gated', 'fetchFailed', 'cancelled', 'noUv']);
     expect([...AI_NOTICE_REASONS]).toEqual(['samSlow']);
     const union = new Set([...AI_JUDGE_REASONS, ...AI_FALLBACK_REASONS, ...AI_SKIP_REASONS, ...AI_STOP_REASONS, ...AI_NOTICE_REASONS, ...AI_INSTALL_REASONS]);
     expect([...AI_REASONS].sort()).toEqual([...union].sort());
