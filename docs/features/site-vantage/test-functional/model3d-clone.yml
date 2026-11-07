@@ -11,7 +11,7 @@ cases:
     priority: high
     req_ref: "AC-1310"
     design_ref: "functional-design.md §13.27.2"
-    precondition: "接続先: 偽。手順 L の後、Alpha 現場を開き、右ツールバーで 3D モデルの区画を開く。3D 表示のメニュー「原点を合わせて 3D モデル読込」で立方体の GLB を 1 つ置く。"
+    precondition: "接続先: 偽。手順 L の後、Alpha 現場を開き、右ツールバーで 3D モデルの区画を開く。点群に当たる点を右クリックしたメニューの「3D モデルを追加」(view-menu-load)で立方体の GLB を選び、配置ダイアログの位置(place-pos-x・-y・-z)を 0 にして 1 つ置く。"
     steps:
       - "model3d-panel-head・model3d-save-all・model3d-select-all・model3d-clear-selection・model3d-sort・model3d-bulk-show・model3d-bulk-hide・model3d-bulk-unlock・model3d-bulk-lock・model3d-bulk-duplicate・model3d-bulk-remove を読む。"
       - "行の model3d-row-lock を押してアンロックし、model3d-row-visible を押して非表示にし、もう一度押して表示に戻す。"
@@ -20,6 +20,7 @@ cases:
       - "見出しに題と検索窓と更新のアイコンが並び、保存バーは「All changes are saved.」で、コマンドバーのボタンは文字を持たないアイコンで左から上の順に並ぶ。"
       - "アンロックすると行のロックのアイコンがアクセント色になる。非表示にするとロックのアイコンが消えてタイトルがアクセント色でなくなり、表示に戻すとロックのアイコンが戻る。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右クリックのメニューの「原点を合わせて読込」が 2026-11-07 に無くなり、項目が「3D モデルを追加」「3D モデルライブラリから追加」「多角形を追加」「矩形を追加」になったので、「3D モデルを追加」+ 配置の位置 0 で原点に置く形と文言を改めた"
 
   - id: FT-3501
     title: 操作パネルがショートカットと移動の op-block で出て、プリセットと ±X で動かし、基準設定の知らせと基準変位が出る
@@ -64,14 +65,15 @@ cases:
     design_ref: "functional-design.md §13.27.2"
     precondition: "接続先: 偽。手順 L の後、Alpha 現場を開き、3D モデルの区画を開く。"
     steps:
-      - "3D 表示を右クリックし、view-menu の文言を読む。「原点を合わせてCADモデル読込」で立方体の GLB を選ぶ。"
+      - "3D 表示を右クリックし、view-menu の文言を読む。「3D モデルを追加」(view-menu-load)で立方体の GLB を選ぶ。"
       - "配置ダイアログの見出し・節の見出し・プレビューのツールバーを読み、画面の見本を撮る。"
       - "「プレビューをアイコンにする」を選び、place-icon-recapture を押してから place-submit を押す。"
     expected:
-      - "メニューに「CADモデル読込」「原点を合わせてCADモデル読込」「CADモデルライブラリから追加」(英語の表示では mmview2 の英語の値)が並ぶ。"
+      - "メニューに「3Dモデルを追加」「3Dモデルライブラリから追加」「多角形を追加」「矩形を追加」(英語の表示では Add 3D model・Add from 3D model library・Add polygon・Add rectangle)が並び、「原点を合わせて読込」は無い。"
       - "見出しの行に題「CADモデル読込」とキャンセル・読込が並び、フォームに 4 つの節の見出しが出る。プレビューの上にエッジ表示・座標軸表示のチェックと背景色が出る。"
       - "撮った見本が出て、読込のあと一覧に行が増え、行のアイコンが既定の灰色の丸でなく画像になる。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右クリックのメニューの「原点を合わせて読込」が 2026-11-07 に無くなり、項目が「3D モデルを追加」「3D モデルライブラリから追加」「多角形を追加」「矩形を追加」になったので、「3D モデルを追加」+ 配置の位置 0 で原点に置く形と文言を改めた"
 
   - id: FT-3504
     title: アイテムの追加ダイアログが mmview2 と同じ見出しの行・2 節・サムネイルの並びで開き、現在の表示をサムネイルにして登録できる

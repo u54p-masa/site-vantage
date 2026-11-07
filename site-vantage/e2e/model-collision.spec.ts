@@ -3,6 +3,7 @@ import { type Locator, expect, test } from '@playwright/test';
 import { RENDERER_MODEL3D_EXPRESSION, type Model3dProbe, type PickProbe } from '../src/shared/test-probe.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
+import { openCollisionMode } from './support/misc.ts';
 
 let fake: FakeIvion;
 let app: AppHandle | null = null;
@@ -87,7 +88,7 @@ async function chooseFile(a: AppHandle, open: () => Promise<void>, input: Locato
   else await input.setInputFiles(payload);
 }
 
-test('干渉チェック: 点群に重ねたモデルで干渉あり・赤い点・切替、動かすと捨てて、点群の外では 0 点', async () => {
+test('干渉チェック: 点群に重ねたモデルで干渉あり・赤い点・クラスター、高精度で帯、モードを離れると捨てて、点群の外では 0 点', async () => {
   app = await launchApp({ caseId: 'model-collision' });
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await app.openSite('Alpha 現場');
@@ -95,7 +96,7 @@ test('干渉チェック: 点群に重ねたモデルで干渉あり・赤い点
   await app.openSection('models');
   await app.testId('model3d-list').waitFor();
 
-  // FT-4300: 点群に当たる点に辺 4 m の立方体を置く。
+  // FT-4300: 点群に当たる点に辺 4 m の立方体を置き、ロックを外して操作モード「干渉チェック」を選ぶ。
   const at = await findCloudPixel(app);
   const canvas = (await app.testId('view-canvas').boundingBox())!;
   await app.page.mouse.click(canvas.x + at.x, canvas.y + at.y, { button: 'right' });
@@ -108,12 +109,18 @@ test('干渉チェック: 点群に重ねたモデルで干渉あり・赤い点
   await expect.poll(async () => (await probe(app!)).rows.map((r) => [r.title, r.loadState, r.visible])).toEqual([['box4', 'loaded', true]]);
   const id = (await probe(app)).rows[0]!.id;
   expect((await probe(app)).selectedId).toBe(id);
+  await expect(app.testId('model3d-mode-collision')).toHaveCount(0); // ロック中は選べないので並べない(機能設計 §61.4.1)
+  await app.testId('model3d-ops-lock').click();
+  await openCollisionMode(app);
 
   const block = app.testId('model-collision');
   await expect(block).toBeVisible();
+  await expect(block).toHaveAttribute('data-mode', 'box');
+  await expect(app.testId('model-collision-mode-box')).toHaveAttribute('aria-pressed', 'true');
   await expect(app.testId('model-collision-ground')).toHaveValue('0.05');
   await expect(app.testId('model-collision-margin')).toHaveValue('0');
   await expect(app.testId('model-collision-exclude-bottom')).not.toBeChecked();
+  await expect(app.testId('model-collision-flash')).toBeChecked();
   await expect(app.testId('model-collision-run')).not.toHaveAttribute('aria-disabled', 'true');
   await app.testId('model-collision-run').click();
   const result = app.testId('model-collision-result');
@@ -122,32 +129,47 @@ test('干渉チェック: 点群に重ねたモデルで干渉あり・赤い点
   const hits = Number(await result.getAttribute('data-hits'));
   expect(hits).toBeGreaterThan(0);
   expect(Number(await result.getAttribute('data-drawn'))).toBe(Math.min(hits, 200_000));
-  await expect(app.testId('model-collision-summary').first()).toContainText('4.00 × 4.00 × 4.00');
-  await expect(app.testId('model-collision-summary')).toHaveCount(3);
+  await expect(app.testId('model-collision-note')).toContainText(/読んだノード|Nodes read/);
+  await expect(app.testId('model-collision-clusters')).toBeVisible();
+  expect(await app.testId('model-collision-cluster').count()).toBeGreaterThan(0);
   await app.shot('collision-hit');
 
-  // FT-4301: 点の表示とモデルの隠し。
-  await app.testId('model-collision-show-points').uncheck();
-  await expect(result).toHaveAttribute('data-drawn', '0');
-  await app.testId('model-collision-show-points').check();
-  await expect(result).toHaveAttribute('data-drawn', String(Math.min(hits, 200_000)));
+  // FT-4301: 「モデルを非表示」は一覧の表示を変えない。方式を高精度へ替えると結果を捨て、実行すると判定の帯が出る。
   await app.testId('model-collision-hide-model').check();
   expect((await probe(app)).rows[0]!.visible).toBe(true);
   await app.shot('collision-hidden-model');
+  await app.testId('model-collision-mode-mesh').click();
+  await expect(block).toHaveAttribute('data-mode', 'mesh');
+  await expect(result).toHaveCount(0);
+  await expect(app.testId('model-collision-hide-model')).toBeChecked();
+  // 高精度は表面から d(表面マージン。0 以下なら 0.005 m)以内の点だけを数える(機能設計 §61.5.4)。偽 IVION の点は箱の中に散っていて表面の 5 mm 以内にほぼ無いので、表面マージンを 0.5 m にする。
+  await app.testId('model-collision-margin').fill('0.5');
+  await expect(app.testId('model-collision-margin')).toHaveValue('0.5');
+  await app.testId('model-collision-run').click();
+  await expect(result).toBeVisible({ timeout: 120_000 });
+  await expect(result).toHaveAttribute('data-verdict', 'hit');
+  await expect(result).toContainText(/クラスター|clusters/);
+  expect(Number(await result.getAttribute('data-hits'))).toBeGreaterThan(0);
+  await expect(app.testId('model-collision-clusters')).toBeVisible();
+  await app.shot('collision-mesh');
 
-  // FT-4302: 動かすと結果を捨て、点群の外で実行すると 0 点。
-  await app.testId('model3d-ops-lock').click();
+  // FT-4302: 操作モードを離れると結果を捨てて隠したモデルが戻る。点群の外へ動かして戻り、実行すると 0 点。
+  await app.testId('model-collision-mode-box').click();
+  await app.testId('model3d-mode-move').click();
+  await expect(block).toHaveCount(0);
   await app.testId('model3d-move-step').fill('100000');
   await app.testId('model3d-move-step').dispatchEvent('change');
   await app.testId('model3d-move-z-plus').click();
   await expect.poll(async () => (await probe(app!)).rows[0]!.position.z).toBeGreaterThan(90);
+  await openCollisionMode(app);
   await expect(result).toHaveCount(0);
-  await expect(app.testId('model-collision-hide-model')).toHaveCount(0);
+  await expect(app.testId('model-collision-hide-model')).not.toBeChecked();
   await app.testId('model-collision-run').click();
   await expect(result).toBeVisible({ timeout: 60_000 });
   await expect(result).toContainText(/干渉はありませんでした|No collision/);
   await expect(result).toHaveAttribute('data-hits', '0');
   await expect(result).toHaveAttribute('data-drawn', '0');
+  await expect(app.testId('model-collision-clusters')).toHaveCount(0);
   await app.shot('collision-clear');
   expect(await app.findLeaks(fake.secrets())).toEqual([]);
 });

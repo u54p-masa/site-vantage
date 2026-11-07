@@ -7,6 +7,7 @@ import { type Locator, expect, test } from '@playwright/test';
 import { RENDERER_MODEL3D_EXPRESSION, type Model3dProbe, type PickProbe } from '../src/shared/test-probe.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
+import { setPlacePosition } from './support/misc.ts';
 
 let fake: FakeIvion;
 let app: AppHandle | null = null;
@@ -184,11 +185,12 @@ test('3D モデルの見本 (a) GLB を置き、数値で動かして保存し�
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await openAlpha(app);
 
-  // 原点に置く(メニュー → ファイルの選択 → 配置ダイアログ)。
+  // 原点に置く(メニュー → ファイルの選択 → 配置ダイアログ)。「原点を合わせて読込」は 2026-11-07 に廃止したので、「3D モデルを追加」で開いて位置を原点にする。
   const at = await findCloudPixel(app);
   await openViewMenu(app, at);
-  await chooseFile(app, () => app!.testId('view-menu-load-origin').click(), app.testId('view-model-file'), { name: 'cube.glb', buffer: cubeGlb() });
+  await chooseFile(app, () => app!.testId('view-menu-load').click(), app.testId('view-model-file'), { name: 'cube.glb', buffer: cubeGlb() });
   await app.testId('place-dialog').waitFor();
+  await setPlacePosition(app, { x: 0, y: 0, z: 0 });
   await expect(app.testId('place-title')).toHaveValue('cube');
   await expect(app.testId('place-validation')).toContainText(/成功|succeeded/);
   await app.testId('place-submit').click();
@@ -289,8 +291,9 @@ async function registerLibraryItem(a: AppHandle, file: { name: string; buffer: B
 async function placeAtOrigin(a: AppHandle, name: string): Promise<Model3dProbe['rows'][number]> {
   const at = await findCloudPixel(a);
   await openViewMenu(a, at);
-  await chooseFile(a, () => a.testId('view-menu-load-origin').click(), a.testId('view-model-file'), { name, buffer: cubeGlb() });
+  await chooseFile(a, () => a.testId('view-menu-load').click(), a.testId('view-model-file'), { name, buffer: cubeGlb() });
   await a.testId('place-dialog').waitFor();
+  await setPlacePosition(a, { x: 0, y: 0, z: 0 });
   await expect(a.testId('place-validation')).toContainText(/成功|succeeded/);
   await a.testId('place-submit').click();
   await expect(a.testId('place-dialog')).toHaveCount(0);
@@ -591,11 +594,13 @@ test('FT-3503 配置ダイアログが mmview2 と同じ見出しの行・4 節�
   await openAlpha(app);
   const at = await findCloudPixel(app);
   await openViewMenu(app, at);
-  await expect(app.testId('view-menu-load')).toHaveText(/^(Load CAD model|CADモデル読込)$/);
-  await expect(app.testId('view-menu-load-origin')).toHaveText(/^(Load CAD model at origin|原点を合わせてCADモデル読込)$/);
-  await expect(app.testId('view-menu-library')).toHaveText(/^(Add from CAD model library|CADモデルライブラリから追加)$/);
+  await expect(app.testId('view-menu-load')).toHaveText(/^(Add 3D model|3Dモデルを追加)$/);
+  await expect(app.testId('view-menu-load-origin')).toHaveCount(0);
+  await expect(app.testId('view-menu-library')).toHaveText(/^(Add from 3D model library|3Dモデルライブラリから追加)$/);
+  await expect(app.testId('view-menu-draw-polygon')).toHaveText(/^(Add polygon|多角形を追加)$/);
+  await expect(app.testId('view-menu-draw-rect')).toHaveText(/^(Add rectangle|矩形を追加)$/);
   await app.shot('view-menu');
-  await chooseFile(app, () => app!.testId('view-menu-load-origin').click(), app.testId('view-model-file'), { name: 'cube.glb', buffer: cubeGlb() });
+  await chooseFile(app, () => app!.testId('view-menu-load').click(), app.testId('view-model-file'), { name: 'cube.glb', buffer: cubeGlb() });
   await app.testId('place-dialog').waitFor();
   await expect(app.testId('place-dialog-title')).toHaveText(/^(Load CAD model|CADモデル読込)$/);
   const header = app.testId('place-dialog').locator('header.dialog-header');

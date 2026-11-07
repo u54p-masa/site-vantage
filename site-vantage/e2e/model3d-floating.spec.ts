@@ -3,6 +3,7 @@ import { type Locator, expect, test } from '@playwright/test';
 import { RENDERER_MODEL3D_EXPRESSION, type Model3dProbe } from '../src/shared/test-probe.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
+import { findCloudPixel, setPlacePosition } from './support/misc.ts';
 
 let fake: FakeIvion;
 let app: AppHandle | null = null;
@@ -112,17 +113,22 @@ test('操作パネルの切り離し: 浮かせて動かし、区画を替えて
   await app.openSection('models');
   await app.testId('model3d-list').waitFor();
 
-  // 原点に立方体を置く(選んだまま)。
+  // 原点に立方体を置く(選んだまま)。「原点を合わせて読込」は廃止したので、「3D モデルを追加」で開いたダイアログの位置を原点にする。
   const canvas = (await app.testId('view-canvas').boundingBox())!;
-  await app.page.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2, { button: 'right' });
+  const at = await findCloudPixel(app);
+  await app.page.mouse.click(canvas.x + at.x, canvas.y + at.y, { button: 'right' });
   await app.testId('view-menu').waitFor();
-  await chooseFile(app, () => app!.testId('view-menu-load-origin').click(), app.testId('view-model-file'), { name: 'box.glb', buffer: cubeGlb(1) });
+  await chooseFile(app, () => app!.testId('view-menu-load').click(), app.testId('view-model-file'), { name: 'box.glb', buffer: cubeGlb(1) });
   await app.testId('place-dialog').waitFor();
+  await setPlacePosition(app, { x: 0, y: 0, z: 0 });
   await expect(app.testId('place-validation')).toContainText(/成功|succeeded/);
   await app.testId('place-submit').click();
   await expect.poll(async () => (await probe(app!)).rows.map((r) => r.loadState)).toEqual(['loaded']);
   const id = (await probe(app)).rows[0]!.id;
   await expect(app.testId('model3d-ops-title')).toBeVisible();
+  // 置いたモデルはロックされていて、ロック中の操作パネルはモードの入力を描かない(mmview2 と同じ)。ロックを外す。
+  await app.testId('model3d-ops-lock').click();
+  await expect.poll(async () => (await probe(app!)).rows[0]!.locked).toBe(false);
 
   // 切り離す。
   await app.testId('model3d-panel-float').click();
@@ -149,7 +155,7 @@ test('操作パネルの切り離し: 浮かせて動かし、区画を替えて
   const saved = await xy(app);
 
   // 区画を替えても残る。
-  await app.openSection('display');
+  await app.openSection('poi');
   await expect(win).toBeVisible();
   await app.openSection('models');
 

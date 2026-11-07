@@ -10,11 +10,11 @@ cases:
     priority: high
     req_ref: "AC-1440、AC-1441、AC-1442、AC-1443"
     design_ref: "functional-design.md §64.2、functional-design.md §64.4、functional-design.md §64.5"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、右ツールバーで 3D モデルの区画を開く。3D 表示のメニュー「原点を合わせて 3D モデル読込」で立方体の GLB を 1 つ置く(選んだまま)。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、右ツールバーで 3D モデルの区画を開く。3D 表示の点群に当たる点を右クリックしたメニューの「3D モデルを追加」(view-menu-load)で立方体の GLB を選び、配置ダイアログの位置(place-pos-x・-y・-z)を 0 にして 1 つ置く(選んだまま)。操作パネルの model3d-ops-lock を押してロックを外す。"
     steps:
       - "操作パネルの model3d-panel-float を押す。model3d-floating と区画の model3d-floating-note を読み、窓の中に model3d-move-step があるかを読む。"
       - "model3d-floating-head を (200, 120) px ドラッグし、窓の data-x・data-y と、窓の箱が sv-viewport の箱の中にあるかを読む。続けて (5000, 5000) px ドラッグして同じく読む。"
-      - "右ツールバーで表示の区画へ切り替え、model3d-floating を読む。3D モデルの区画へ戻す。"
+      - "右ツールバーで POI の区画へ切り替え、model3d-floating を読む。3D モデルの区画へ戻す。"
       - "アプリを閉じて開き直し、Alpha 現場を開いて 3D モデルの区画で同じモデルの行を押して選び、model3d-floating の data-x・data-y を読む。"
       - "model3d-panel-dock を押し、model3d-floating と区画の操作パネル(model3d-ops-title)を読む。"
     expected:
@@ -24,3 +24,4 @@ cases:
       - "窓が出ていて、data-x・data-y が開き直す前の値と同じ。"
       - "窓が消え、区画に操作パネルの見出しが戻る。"
     cleanup: "§2.6"
+    note: "2026-11-08: 右クリックのメニューの「原点を合わせて読込」と右パネルの表示の区画が 2026-11-07 に無くなったので、「3D モデルを追加」+ 配置の位置 0 と POI の区画への切り替えで同じ状態を作る形へ改めた。置いたモデルはロックされていてロック中の操作パネルは移動量の欄を描かないので、先にロックを外す"
