@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — ドールハウスを「法線で裏側から見ている点を描かない表示」に改め、天井の切り取りを「階の切り取り」として分ける
 feature: site-vantage
 target: site-vantage/(renderer の 3D 表示・点の材質・復号の worker・右パネル・中央パネルの切り替え)
-status: doing
+status: done
 created: 2026-11-04
 issue: "2026-11-04 のユーザー指摘「ドールハウスの意味が違う。点の裏側(法線から判断)から見ているときは、その点を描かない(透明にする)のをドールハウスビューと呼んでいた」"
 interactive: false

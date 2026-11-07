@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 2D フロアマップ(カラーの地図)が出るまでの時間を短くする
 feature: site-vantage
 target: site-vantage/(main のカラーの地図のタイルの取り寄せ、renderer のフロアマップの読み込みと描画)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「２Dマップがひょうじされるまでに時間がかかりすぎる。IVIONを参考に早く２Dマップがひょうじされるようにして」"
 interactive: false

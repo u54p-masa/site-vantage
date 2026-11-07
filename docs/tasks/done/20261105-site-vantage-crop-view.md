@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — クロップ中の視点を bundle-editor にそろえ、トップ・サイド・ボトム・バードの向きのボタンを入れる
 feature: site-vantage
 target: site-vantage/(renderer の 3D 表示のクロップ中のカメラ・ロケーションマーカー、向きのボタン)
-status: doing
+status: done
 created: 2026-11-05
 issue: "2026-11-05 のユーザー指示「クロップ中のビューはbundle-editorと同じようにして、トップ・サイド・ボトム・バードビューの機能もいれて」"
 interactive: false

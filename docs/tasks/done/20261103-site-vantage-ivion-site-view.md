@@ -4,7 +4,7 @@ type: feature-add
 title: SiteVantage — Electron + Angular 22 の骨格と、IVION のサイトの点群表示
 feature: site-vantage
 target: site-vantage/(新規)
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「bundle-editorと同様にElectron+Angular22でmmview2と同じように実装します。mmview2と同様のUIデザイン。日本語と英語対応、ダークとライト対応。トップバー、右パネル、中央パネル、左パネル。IVIONに接続してREST API(+IVIONが使っているHTTP通信)+PointStreamingAPIで選択したIVIONインスタンスの選択したサイトを表示できるようにしたい」「フォルダは site-vantageで」"
 interactive: false

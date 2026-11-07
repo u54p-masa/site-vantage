@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 点をピックして測る計測ツール(IVION・Potree の種類)
 feature: site-vantage
 target: site-vantage/(renderer の 3D 表示・ピック・計測の層と左右のパネル)
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「点群および３Dモデルの点をピックして計測を行うツールも入れて。基本的にはIVIONやpotreeで実現されている種類にたいおうして」"
 interactive: false

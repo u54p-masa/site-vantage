@@ -34,7 +34,7 @@ results:
   FT-77: {status: fail, date: '2026-11-06', note: "e2e/ft-failure.spec.ts。a(本文の GET の 1 回目の 403)は取り直し 1 回・新しい署名で pass、c(常に 403)も pass。b は期限前の取り直しが最初の発行から 25.3 秒と 35.4 秒の 2 本(設計は 1 本)。画面の失敗・知らせは無し。タスク 20261106-site-vantage-signed-url-double-resign で調べる。"}
   FT-78: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-79: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-80: {status: pass, date: '2026-11-06', note: "e2e/ft-envk.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
+  FT-80: {status: pass, date: '2026-11-08', note: "e2e/ft-envk.spec.ts で pass(環境 K(dbus + gnome-keyring)の下で単独に流した。site-vantage 1ada75417、偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-81: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-82: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-83: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -42,7 +42,7 @@ results:
   FT-85: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-86: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-87: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-88: {status: blocked, date: '2026-11-06', note: "Xvfb にウィンドウマネージャが無く minimize() が効かない(isMinimized が偽のまま)ので「最小化が解かれる」を判定できない(2026-11-03 と同じ)。同じ user-data の 2 つ目の起動は終了コード 0 で終わり、窓は 1 つのまま。"}
+  FT-88: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(環境 W: Xvfb の中に openbox を起こして単独に流した。最小化が効き(isMinimized 真)、2 つ目の起動は 10 秒以内に終わって窓は 1 つのまま最小化が解けた。site-vantage 1ada75417、偽 IVION、SwiftShader)。"}
   FT-89:
     status: pass
     date: '2026-11-03'
@@ -50,7 +50,7 @@ results:
   FT-17: {status: pass, date: '2026-11-08', note: "e2e/ft-instance.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-18: {status: pass, date: '2026-11-08', note: "e2e/ft-instance.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-19: {status: pass, date: '2026-11-08', note: "e2e/ft-instance.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-20: {status: pass, date: '2026-11-06', note: "e2e/ft-envk.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
+  FT-20: {status: pass, date: '2026-11-08', note: "e2e/ft-envk.spec.ts で pass(環境 K(dbus + gnome-keyring)の下で単独に流した。site-vantage 1ada75417、偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-21: {status: pass, date: '2026-11-08', note: "e2e/ft-instance.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-22: {status: pass, date: '2026-11-08', note: "e2e/ft-instance.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-23: {status: pass, date: '2026-11-08', note: "e2e/ft-instance.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -63,15 +63,15 @@ results:
   FT-30: {status: pass, date: '2026-11-08', note: "e2e/ft-instance.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-31: {status: pass, date: '2026-11-08', note: "e2e/ft-instance.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-32: {status: pass, date: '2026-11-08', note: "e2e/ft-instance.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-33: {status: pass, date: '2026-11-06', note: "e2e/ft-envk.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
+  FT-33: {status: pass, date: '2026-11-08', note: "e2e/ft-envk.spec.ts で pass(環境 K(dbus + gnome-keyring)の下で単独に流した。site-vantage 1ada75417、偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-34: {status: pass, date: '2026-11-08', note: "e2e/ft-instance.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-35: {status: pass, date: '2026-11-08', note: "e2e/ft-instance.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-36: {status: pass, date: '2026-11-06', note: "e2e/ft-envk.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
+  FT-36: {status: pass, date: '2026-11-08', note: "e2e/ft-envk.spec.ts で pass(環境 K(dbus + gnome-keyring)の下で単独に流した。site-vantage 1ada75417、偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-37: {status: pass, date: '2026-11-08', note: "e2e/ft-instance.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-38: {status: pass, date: '2026-11-06', note: "e2e/ft-envk.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
-  FT-39: {status: pass, date: '2026-11-06', note: "e2e/ft-envk.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
-  FT-40: {status: pass, date: '2026-11-06', note: "e2e/ft-envk.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
-  FT-41: {status: pass, date: '2026-11-06', note: "e2e/ft-envk.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
+  FT-38: {status: pass, date: '2026-11-08', note: "e2e/ft-envk.spec.ts で pass(環境 K(dbus + gnome-keyring)の下で単独に流した。site-vantage 1ada75417、偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-39: {status: pass, date: '2026-11-08', note: "e2e/ft-envk.spec.ts で pass(環境 K(dbus + gnome-keyring)の下で単独に流した。site-vantage 1ada75417、偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-40: {status: pass, date: '2026-11-08', note: "e2e/ft-envk.spec.ts で pass(環境 K(dbus + gnome-keyring)の下で単独に流した。site-vantage 1ada75417、偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-41: {status: pass, date: '2026-11-08', note: "e2e/ft-envk.spec.ts で pass(環境 K(dbus + gnome-keyring)の下で単独に流した。site-vantage 1ada75417、偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-1: {status: pass, date: '2026-11-08', note: "e2e/ft-shell.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2: {status: pass, date: '2026-11-08', note: "e2e/ft-shell.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3: {status: pass, date: '2026-11-08', note: "e2e/ft-shell.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}

@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 平面のポリゴンで囲んだ積み物(土・鉄くずなど)の体積を求める
 feature: site-vantage
 target: site-vantage/(renderer の 3D 表示・左右のパネル、点群の全解像度の読み取りと計算)
-status: doing
+status: done
 created: 2026-11-03
 issue: "2026-11-03 のユーザー指示「平面でポリゴンを指定し、そのポリゴンの上にある土や鉄くず等積んであるものの体積を求める機能を付けたい」"
 interactive: false
