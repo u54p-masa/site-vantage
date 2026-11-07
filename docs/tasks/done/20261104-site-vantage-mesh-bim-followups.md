@@ -17,10 +17,10 @@ flow: impl-first
 
 メッシュ化・タイル化メッシュ・部材の当てはめ・残りの点群のオブジェクト化の 4 機能を `site-vantage` へ統合したときに見つけた残件のうち、4 機能のどのタスクにも属さないものを片付ける。4 機能そのものの残件(実物レビュー・総合試験・異常系)は、それぞれの doing のタスクの「中断時の残件」節にある。
 
-- [20261103-site-vantage-mesh-reconstruction](../doing/20261103-site-vantage-mesh-reconstruction.md)
-- [20261103-site-vantage-mesh-tiled-floor](../doing/20261103-site-vantage-mesh-tiled-floor.md)
-- [20261103-site-vantage-bim-elements](../doing/20261103-site-vantage-bim-elements.md)
-- [20261103-site-vantage-bim-residual-objects](../doing/20261103-site-vantage-bim-residual-objects.md)
+- [20261103-site-vantage-mesh-reconstruction](../done/20261103-site-vantage-mesh-reconstruction.md)
+- [20261103-site-vantage-mesh-tiled-floor](../done/20261103-site-vantage-mesh-tiled-floor.md)
+- [20261103-site-vantage-bim-elements](../done/20261103-site-vantage-bim-elements.md)
+- [20261103-site-vantage-bim-residual-objects](../done/20261103-site-vantage-bim-residual-objects.md)
 
 ## 2. 残件
 
