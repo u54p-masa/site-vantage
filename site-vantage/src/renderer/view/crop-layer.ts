@@ -5,6 +5,7 @@
 // (深度は判定して書かない。比較が排他なので 1 つの画素に出るのはどちらか一方。詳細設計 §10.14.5)。
 // 色と大きさは crop-box.ts の定数から読む。辺は黄、角の四角は白に暗い縁、面の丸・軸の線・円弧は箱の軸の色、カーソルを載せた取っ手は黄。
 // 頂点の回転の取っ手は 2D フロアマップ(floor-map.ts の drawCropHandles)と同じ見た目: 頂点と結ぶ黄の線、橙の丸に暗い縁(載せると白く太い縁)、白の 3/4 周の矢印と矢じり。
+// 垂直変形の取っ手も同じ作法で、紫の丸に白の上下の矢印(↕)。
 import { BufferGeometry, CircleGeometry, Color, DoubleSide, Float32BufferAttribute, GreaterDepth, Group, LessEqualDepth, LineBasicMaterial, LineDashedMaterial, LineSegments, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, Vector3, type Camera, type Material, type Scene } from 'three';
 import type { Vec3 } from '../../shared/node-box.ts';
 import { CORNER_SQUARE_PX, CROP_CORNER_BORDER, CROP_EDGE_COLOR, CROP_HIDDEN_DASH_M, CROP_HIDDEN_GAP_M, FACE_DOT_PX, ROTATE_HANDLE_PX, cropCorners, cropHandleColor, sameHandle, type CropBox, type CropHandle, type PlacedCropHandle } from './crop-box.ts';
@@ -44,6 +45,17 @@ const ARROW_A1 = Math.PI * 1.25;
 /** canvas の座標(y が下)の点を、カメラへ向けた面の局所(y が上)へ。 */
 const up = (x: number, y: number): [number, number, number] => [x, -y, 0];
 
+/** 垂直変形の取っ手の絵(上下の矢印 ↕。px、局所の y が上): 太さ 1.5 px の縦の棒(±3 px)と、上下の矢じり(先が ±6.5 px、幅 6 px)。 */
+function verticalIcon(): BufferGeometry {
+  const w = ROTATE_ARROW_PX / 2;
+  const g = new BufferGeometry();
+  g.setAttribute(
+    'position',
+    new Float32BufferAttribute([-w, -3, 0, w, -3, 0, w, 3, 0, -w, -3, 0, w, 3, 0, -w, 3, 0, 0, 6.5, 0, -3, 2.5, 0, 3, 2.5, 0, 0, -6.5, 0, 3, -2.5, 0, -3, -2.5, 0], 3),
+  );
+  return g;
+}
+
 /** 矢じりの三角形(canvas の drawCropHandles と同じ 3 点。px)。 */
 function arrowHead(): BufferGeometry {
   const ar = ROTATE_HANDLE_PX * ROTATE_ARROW_RATIO;
@@ -65,7 +77,8 @@ export class CropLayer {
   readonly #rotBorderHover = new RingGeometry(ROTATE_HANDLE_PX - ROTATE_BORDER_HOVER_PX / 2, ROTATE_HANDLE_PX + ROTATE_BORDER_HOVER_PX / 2, 32);
   readonly #rotArrow = new RingGeometry(ROTATE_HANDLE_PX * ROTATE_ARROW_RATIO - ROTATE_ARROW_PX / 2, ROTATE_HANDLE_PX * ROTATE_ARROW_RATIO + ROTATE_ARROW_PX / 2, 24, 1, -ARROW_A1, Math.PI * 1.5);
   readonly #rotHead = arrowHead();
-  readonly #shared: readonly BufferGeometry[] = [this.#dot, this.#square, this.#rotDisc, this.#rotBorder, this.#rotBorderHover, this.#rotArrow, this.#rotHead];
+  readonly #vertIcon = verticalIcon();
+  readonly #shared: readonly BufferGeometry[] = [this.#dot, this.#square, this.#rotDisc, this.#rotBorder, this.#rotBorderHover, this.#rotArrow, this.#rotHead, this.#vertIcon];
 
   constructor(scene: Scene, camera: Camera) {
     this.#camera = camera;
@@ -97,8 +110,9 @@ export class CropLayer {
       const color = cropHandleColor(h.handle, hovered);
       if (h.point !== undefined) {
         const m = state.metersPerPx(h.point.depth);
-        if (h.handle.kind === 'rotate') {
-          this.#addRotate(rel(h.point.site), h.point.px, h.base ?? h.point.px, m, color, hovered);
+        if (h.handle.kind === 'rotate' || h.handle.kind === 'vertical') {
+          const icons = h.handle.kind === 'rotate' ? [this.#rotArrow, this.#rotHead] : [this.#vertIcon];
+          this.#addHoverHandle(rel(h.point.site), h.point.px, h.base ?? h.point.px, m, color, hovered, icons);
         } else if (h.handle.kind === 'corner') {
           this.#addFacing(this.#square, CROP_CORNER_BORDER, rel(h.point.site), (CORNER_SQUARE_PX + 2 * CORNER_BORDER_PX) * m, 22);
           this.#addFacing(this.#square, color, rel(h.point.site), CORNER_SQUARE_PX * m, 23);
@@ -129,10 +143,10 @@ export class CropLayer {
   }
 
   /**
-   * 回転の取っ手(2D の drawCropHandles と同じ順: 結ぶ線・丸・縁・矢印・矢じり)。形は px で作ってあり、取っ手の奥行きの 1 px の長さ m で縮めてカメラへ向ける。
+   * 頂点のホバーの取っ手(2D の drawCropHandles と同じ順: 結ぶ線・丸・縁・中の絵。絵は回転なら矢印と矢じり、垂直変形なら上下の矢印)。形は px で作ってあり、取っ手の奥行きの 1 px の長さ m で縮めてカメラへ向ける。
    * 結ぶ線は取っ手の面の上で、画面の取っ手から頂点への px の差を局所の (x, −y) にして引く(面が視線に垂直なので頂点の px に重なる)。
    */
-  #addRotate(at: Vector3, px: readonly [number, number], base: readonly [number, number], m: number, color: string, hovered: boolean): void {
+  #addHoverHandle(at: Vector3, px: readonly [number, number], base: readonly [number, number], m: number, color: string, hovered: boolean, icons: readonly BufferGeometry[]): void {
     const bx = base[0] - px[0];
     const by = base[1] - px[1];
     const len = Math.hypot(bx, by);
@@ -145,8 +159,7 @@ export class CropLayer {
     }
     this.#addFacing(this.#rotDisc, color, at, m, 25);
     this.#addFacing(hovered ? this.#rotBorderHover : this.#rotBorder, hovered ? ROTATE_MARK_COLOR : CROP_CORNER_BORDER, at, m, 26);
-    this.#addFacing(this.#rotArrow, ROTATE_MARK_COLOR, at, m, 27);
-    this.#addFacing(this.#rotHead, ROTATE_MARK_COLOR, at, m, 27);
+    for (const icon of icons) this.#addFacing(icon, ROTATE_MARK_COLOR, at, m, 27);
   }
 
   /** カメラへ向けた面(丸か四角)。 */

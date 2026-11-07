@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(クロップの箱の隠れた辺の点線・頂点の回転の取っ手・XYZ 軸と回転のギズモの表示。crop-box.ts の足し分・crop-handle-hover.ts・CropController の足し分・CropLayer の描き方・設定 cropGizmo・断面の区画の原文と辞書)。帯は UT-7400〜UT-7449。
+# test-unit.yml の分割パーツ(クロップの箱の隠れた辺の点線・頂点の回転と垂直変形の取っ手・ギズモ(XYZ 軸・回転の円弧・面の丸)の表示。crop-box.ts の足し分・crop-handle-hover.ts・CropController の足し分・CropLayer の描き方・設定 cropGizmo・断面の区画の原文と辞書)。帯は UT-7400〜UT-7449。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 箱は {center: [0, 0, 0], size: [4, 4, 2], yaw: 0}、画面 200 × 200 px・縦の画角 90°・近平面 0.1 m。期待値は手計算の値で持つ。CropController は crop-controller.test.ts の harness(時計とタイマーを差し替える。既存のケースはギズモを使うので harness の既定はギズモを入れた状態で、設定の既定の偽は UT-7410 が見る)で試す。
 # 除外: 点群の深度と比べた実際の見え方(実線と点線の出方)と、回転の取っ手の画面での見た目は WebGL が要るので E2E と実物レビューで見る(後回し)。
@@ -18,7 +18,7 @@ cases:
 
   - id: UT-7401
     type: blackbox
-    title: "回転の取っ手は当たり 12 px で角の四角を含むどの取っ手より先に指し、識別は rotate:+++、色はいつも橙、ギズモは軸の線と回転の円弧だけ"
+    title: "回転の取っ手は当たり 12 px で角の四角を含むどの取っ手より先に指し、識別は rotate:+++、色はいつも橙、ギズモは軸の線・回転の円弧・面の丸"
     origin: agent
     status: active
     priority: high
@@ -27,7 +27,8 @@ cases:
     spec_file: site-vantage/test/renderer/view/crop-rotate.test.ts
     implemented: true
     input: "a. (100, 100) の角の四角と (105, 100) の回転の取っ手で (102, 100) b. 回転の取っ手から 12 px と 12.01 px c. 頂点 7 と 0 の回転の取っ手、同じ・別の頂点・角の四角との比較、載せる・載せない色、5 種の取っ手"
-    expected: "a. 回転の取っ手を指し、押した時の候補はその 1 つ b. 12 px は指し 12.01 px は null c. rotate:+++・rotate:---、同じ頂点だけ同じ、色はどちらも #f2994a、isCropGizmo は axis と arc だけ真"
+    expected: "a. 回転の取っ手を指し、押した時の候補はその 1 つ b. 12 px は指し 12.01 px は null c. rotate:+++・rotate:---、同じ頂点だけ同じ、色はどちらも #f2994a、isCropGizmo は axis・arc・face だけ真(corner・rotate・vertical は偽)"
+    note: "2026-11-07 の追加指示「クロップのギズモを非表示のときは、XYZ の丸も非表示にして」で face を真へ改めた"
 
   - id: UT-7402
     type: blackbox
@@ -70,7 +71,7 @@ cases:
 
   - id: UT-7410
     type: blackbox
-    title: "CropController はギズモを既定で出さず(角の四角と面の丸だけ)、setGizmo(true) で軸の線と回転の円弧を出し、同じ値は何もせず、回転の円弧のドラッグの途中で隠すと押した時の箱へ戻して保存しない(面の丸のドラッグは続く)"
+    title: "CropController はギズモを既定で出さず(角の四角だけ)、setGizmo(true) で面の丸・軸の線・回転の円弧を出し、同じ値は何もせず、回転の円弧・面の丸のドラッグの途中で隠すと押した時の箱へ戻して保存しない(角の四角のドラッグは続く)"
     origin: agent
     status: active
     priority: high
@@ -78,8 +79,9 @@ cases:
     design_ref: "detailed-design.md §10.14.4"
     spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
     implemented: true
-    input: "a. ギズモを入れない harness で箱を置く b. setGizmo(true) を 2 回 c. 回転の円弧を押して動かしてから setGizmo(false)、面の丸を押してから setGizmo(false)"
-    expected: "a. gizmo は偽、取っ手の種類は corner・face b. corner・face・arc・axis、2 回目は描き直しを頼まない c. ドラッグが終わり箱は押した時の箱、最後の changed は (押した時の箱, 偽)、ホバーは null。面の丸のドラッグは続く"
+    input: "a. ギズモを入れない harness で箱を置く b. setGizmo(true) を 2 回 c. 回転の円弧を押して動かしてから setGizmo(false)、面の丸を押してから setGizmo(false)、角の四角を押してから setGizmo(false)"
+    expected: "a. gizmo は偽、取っ手の種類は corner だけ b. corner・face・arc・axis、2 回目は描き直しを頼まない c. 円弧はドラッグが終わり箱は押した時の箱、最後の changed は (押した時の箱, 偽)、ホバーは null。面の丸もドラッグが終わる。角の四角のドラッグは続く"
+    note: "2026-11-07 の追加指示で面の丸をギズモに含め、判定を改めた"
 
   - id: UT-7411
     type: blackbox
@@ -171,3 +173,68 @@ cases:
     implemented: true
     input: "clip-panel.ts・viewport.ts の原文と ja / en の辞書"
     expected: "crop-gizmo-toggle の input が crop-edit の後・crop-reset の前にあり、type=\"checkbox\"・[checked]=\"settings.settings().cropGizmo\"・title と aria-label が settings.cropGizmoTitle・[disabled] が無い。名前は settings.cropGizmo、変更で settings.patch({ cropGizmo })。viewport に const gizmo = this.#settings.settings().cropGizmo; と c?.crop.setGizmo(gizmo)。settings.cropGizmo・cropGizmoTitle が ja / en の双方にあり、ja の cropGizmo は「ギズモを表示」"
+
+  - id: UT-7405
+    type: blackbox
+    title: "垂直変形の取っ手は回転の取っ手と同じ向きへ 58 px 離して頂点と同じ奥行きに置き(回転の取っ手と 28 px 離れる)、当たり 12 px で回転の取っ手と同じ順位、識別は vertical:+++、色はいつも紫"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts の placeVerticalHandle・pickCropHandle・cropHandleId・sameHandle・cropHandleColor・isCornerHoverHandle"
+    design_ref: "detailed-design.md §10.14.1、detailed-design.md §10.14.2、detailed-design.md §10.14.6"
+    spec_file: site-vantage/test/renderer/view/crop-rotate.test.ts
+    implemented: true
+    input: "a. UT-7400 a のカメラで頂点 +++、(1, 0, 0) から +x を見るカメラで頂点 --- b. (100, 100) の角の四角と (105, 100) の垂直変形の取っ手で (102, 100)、取っ手から 12 px と 12.01 px、識別・比較・色・isCornerHoverHandle"
+    expected: "a. VERTICAL_HANDLE_OFFSET_PX は 58、base は回転の取っ手と同じ、px は base + 58 × (25, −12.5) の単位の向き、奥行き 8、回転の取っ手との距離 28、頂点 --- は null b. 垂直変形の取っ手を指す、12 px は指し 12.01 px は null、vertical:+++、同じ頂点の vertical だけ同じ(rotate とは違う)、色はどちらも #bb6bd9、isCornerHoverHandle は vertical・rotate が真で corner が偽"
+
+  - id: UT-7406
+    type: blackbox
+    title: "垂直変形の取っ手のドラッグは角の四角の右ドラッグ(dragCropBox の vertical)と同じ箱を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-box.ts の dragCropBox(vertical)"
+    design_ref: "detailed-design.md §10.14.2"
+    spec_file: site-vantage/test/renderer/view/crop-rotate.test.ts
+    implemented: true
+    input: "−x 向きの水平の光線を頂点の高さから 0.5 m 上へずらす。頂点 7(上)と 0(下)"
+    expected: "どちらも corner の vertical 真の結果と同じ箱。高さは 2.5 と 1.5、水平の 2 辺は 4・4、角は 0"
+
+  - id: UT-7407
+    type: blackbox
+    title: "垂直変形の取っ手も回転の取っ手と同じく、猶予の間に載せれば出し続け、2 つの取っ手の間を移っても同じ状態で、出していない頂点の分は外れと同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-handle-hover.ts の nextRotateHover"
+    design_ref: "detailed-design.md §10.14.3"
+    spec_file: site-vantage/test/renderer/view/crop-handle-hover.test.ts
+    implemented: true
+    input: "頂点 3 に載せて 100 に外した状態から a. 600 に頂点 3 の垂直変形の取っ手、続けて回転の取っ手・垂直変形の取っ手 b. 載せている状態で 50 に頂点 5 の垂直変形の取っ手、外した状態で 1100 に頂点 3 の垂直変形の取っ手"
+    expected: "a. {3, null}、続く移動は同じ状態 b. {3, 50}、IDLE"
+
+  - id: UT-7413
+    type: blackbox
+    title: "CropController は頂点に載せると回転の取っ手の後に垂直変形の取っ手も出し、その上でも猶予を止め、ドラッグは角の四角の右ドラッグと同じ箱を出し(カーソル ns-resize)、離すと保存し、Escape で戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/crop-controller.ts の handles・hover・down・move・up・cancel"
+    design_ref: "detailed-design.md §10.14.3"
+    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    implemented: true
+    input: "ギズモを隠した harness で a. 頂点 +++ に載せる → 外す → 999 ms → 垂直変形の取っ手に載せる → canvas の外 → 1000 ms b. 垂直変形の取っ手を押して上へ 15 px、離す。もう一度押して動かして Escape"
+    expected: "a. 取っ手の末尾 2 つが rotate:+++・vertical:+++、垂直変形の取っ手に載せるとホバーがそれでタイマー 0 本、外して 1000 ms で垂直変形の取っ手が無い b. 押すとカーソル ns-resize、changed の箱は同じ光線を dragCropBox(corner, vertical 真) に当てた箱と同じで高さが増え水平の辺は 4・4、離すと (同じ箱, 真)、Escape で箱は離した時の箱"
+
+  - id: UT-7422
+    type: blackbox
+    title: "CropLayer は垂直変形の取っ手を回転の取っ手と同じ作法で、結ぶ黄の線・紫の丸・暗い縁(載せると白)・白の上下の矢印の順に描く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/crop-layer.ts の update(垂直変形の取っ手)"
+    design_ref: "detailed-design.md §10.14.5"
+    spec_file: site-vantage/test/renderer/view/crop-layer.test.ts
+    implemented: true
+    input: "px (158, 42)・base (100, 100) の垂直変形の取っ手、1 px = 0.02 m で a. 載せていない b. 載せた"
+    expected: "a. 描画順の色が #f2c94c・#bb6bd9・#333333・#ffffff、絵は 12 点(4 つの三角形)で y の最大 6.5・最小 −6.5 b. 縁が #ffffff"

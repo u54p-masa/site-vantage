@@ -80,3 +80,22 @@ describe('UT-7421 回転の取っ手は 2D と同じく、頂点と結ぶ黄の�
     layer.dispose();
   });
 });
+
+describe('UT-7422 CropLayer は垂直変形の取っ手を回転の取っ手と同じ作法(結ぶ黄の線・紫の丸・暗い縁(載せると白)・白の上下の矢印)で描く', () => {
+  const vertical: PlacedCropHandle = { handle: { kind: 'vertical', corner: 7 }, point: { site: [2, 3, 4], px: [158, 42], depth: 5 }, base: [100, 100] };
+  const meshes = (layer: CropLayer): Mesh[] => layer.group.children.filter((o): o is Mesh => o instanceof Mesh).sort((a, b) => a.renderOrder - b.renderOrder);
+  it('UT-7422 載せていない・載せた', () => {
+    const layer = new CropLayer(new Scene(), new PerspectiveCamera());
+    layer.update({ box: BOX, handles: [vertical], hover: null, metersPerPx: () => 0.02 });
+    const list = meshes(layer);
+    expect(list.map((o) => `#${(o.material as MeshBasicMaterial).color.getHexString()}`)).toEqual([CROP_EDGE_COLOR, '#bb6bd9', CROP_CORNER_BORDER, '#ffffff']);
+    // 絵は縦の棒(2 つの三角形)と上下の矢じりの 4 つの三角形で、上下に対称。
+    const icon = list[3]!.geometry.getAttribute('position');
+    expect(icon.count).toBe(12);
+    const ys = Array.from({ length: icon.count }, (_, i) => icon.getY(i));
+    expect([Math.max(...ys), Math.min(...ys)]).toEqual([6.5, -6.5]);
+    layer.update({ box: BOX, handles: [vertical], hover: { kind: 'vertical', corner: 7 }, metersPerPx: () => 0.02 });
+    expect(`#${(meshes(layer)[2]!.material as MeshBasicMaterial).color.getHexString()}`).toBe('#ffffff');
+    layer.dispose();
+  });
+});

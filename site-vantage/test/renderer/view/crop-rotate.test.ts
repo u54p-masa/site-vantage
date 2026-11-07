@@ -8,7 +8,12 @@ import {
   ROTATE_HANDLE_HIT_PX,
   ROTATE_HANDLE_OFFSET_PX,
   ROTATE_HANDLE_PX,
+  VERTICAL_HANDLE_COLOR,
+  VERTICAL_HANDLE_OFFSET_PX,
+  cropCorners,
   cropHandleColor,
+  isCornerHoverHandle,
+  placeVerticalHandle,
   cropHandleId,
   dragCropBox,
   isCropGizmo,
@@ -83,10 +88,60 @@ describe('UT-7401 回転の取っ手は当たり 12 px で、角の四角を含�
       [{ kind: 'axis', axis: 0 }, true],
       [{ kind: 'arc' }, true],
       [{ kind: 'corner', corner: 1 }, false],
-      [{ kind: 'face', axis: 2, sign: 1 }, false],
+      // 面の丸もギズモ(2026-11-07 ユーザー指示「ギズモを非表示のときは、XYZ の丸も非表示にして」)。
+      [{ kind: 'face', axis: 2, sign: 1 }, true],
       [r, false],
+      [{ kind: 'vertical', corner: 7 }, false],
     ];
     for (const [h, g] of kinds) expect(isCropGizmo(h), cropHandleId(h)).toBe(g);
+  });
+});
+
+describe('UT-7405 垂直変形の取っ手は回転の取っ手と同じ向きへ 58 px 離して頂点と同じ奥行きに置き、当たり 12 px で回転の取っ手と同じ順位、識別は vertical:+++、色は紫', () => {
+  it('a. 置き方(UT-7400 a と同じカメラ)', () => {
+    const cam: CloudCamera = { position: [10, 0, 0], yaw: 180, pitch: 0, fov: 90 };
+    const h = placeVerticalHandle(BOX, 7, view(cam))!;
+    const r = placeRotateHandle(BOX, 7, view(cam))!;
+    expect(VERTICAL_HANDLE_OFFSET_PX).toBe(58);
+    expect(h.handle).toEqual({ kind: 'vertical', corner: 7 });
+    expect(h.base).toEqual(r.base);
+    const u = [25 / Math.hypot(25, 12.5), -12.5 / Math.hypot(25, 12.5)];
+    expect(h.point!.px[0]).toBeCloseTo(125 + 58 * u[0]!, 9);
+    expect(h.point!.px[1]).toBeCloseTo(87.5 + 58 * u[1]!, 9);
+    expect(h.point!.depth).toBeCloseTo(8, 9);
+    expect(h.point!.site[1]).toBeCloseTo(2 + 58 * u[0]! * 0.08, 9);
+    // 回転の取っ手と重ならない(中心の間 28 px > 丸の直径 20 px)。
+    expect(Math.hypot(h.point!.px[0] - r.point!.px[0], h.point!.px[1] - r.point!.px[1])).toBeCloseTo(28, 9);
+    expect(placeVerticalHandle(BOX, 0, view({ position: [1, 0, 0], yaw: 0, pitch: 0, fov: 90 }))).toBeNull();
+  });
+  it('b. 当たり・識別・色', () => {
+    const corner: PlacedCropHandle = { handle: { kind: 'corner', corner: 7 }, point: { site: [0, 0, 0], px: [100, 100], depth: 5 } };
+    const vertical: PlacedCropHandle = { handle: { kind: 'vertical', corner: 7 }, point: { site: [0, 0, 0], px: [105, 100], depth: 5 }, base: [100, 100] };
+    expect(pickCropHandle([corner, vertical], [102, 100])).toEqual({ kind: 'vertical', corner: 7 });
+    expect(pickCropHandle([vertical], [105, 112])).toEqual({ kind: 'vertical', corner: 7 });
+    expect(pickCropHandle([vertical], [105, 112.01])).toBeNull();
+    const v: CropHandle = { kind: 'vertical', corner: 7 };
+    expect(cropHandleId(v)).toBe('vertical:+++');
+    expect(sameHandle(v, { kind: 'vertical', corner: 7 })).toBe(true);
+    expect(sameHandle(v, { kind: 'rotate', corner: 7 })).toBe(false);
+    expect([cropHandleColor(v, false), cropHandleColor(v, true), VERTICAL_HANDLE_COLOR]).toEqual(['#bb6bd9', '#bb6bd9', '#bb6bd9']);
+    expect([isCornerHoverHandle(v), isCornerHoverHandle({ kind: 'rotate', corner: 0 }), isCornerHoverHandle({ kind: 'corner', corner: 0 })]).toEqual([true, true, false]);
+  });
+});
+
+describe('UT-7406 垂直変形の取っ手のドラッグは角の四角の右ドラッグ(vertical)と同じ箱を返す', () => {
+  it('上の頂点・下の頂点', () => {
+    // 横から見る光線を上下にずらす。
+    const at = (z: number): Ray => ({ origin: [10, 2, z], dir: [-1, 0, 0] });
+    for (const corner of [7, 0]) {
+      const got = dragCropBox(BOX, { kind: 'vertical', corner }, at(cropCorners(BOX)[corner]![2]), at(cropCorners(BOX)[corner]![2] + 0.5))!;
+      const want = dragCropBox(BOX, { kind: 'corner', corner }, at(cropCorners(BOX)[corner]![2]), at(cropCorners(BOX)[corner]![2] + 0.5), true)!;
+      expect(got).toEqual(want);
+      // 上の頂点は上の面が 0.5 m 上がり、下の頂点は下の面が 0.5 m 上がる(高さ 2 → 2.5 と 1.5)。
+      expect(got.size[2]).toBeCloseTo(corner === 7 ? 2.5 : 1.5, 9);
+      expect(got.size.slice(0, 2)).toEqual([4, 4]);
+      expect(got.yaw).toBe(0);
+    }
   });
 });
 

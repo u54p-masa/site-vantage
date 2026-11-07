@@ -424,6 +424,8 @@ describe('UT-844 SiteViewController は箱の変化で選び直し、ドラッ�
 
     h.runTo(1000);
     update.mockClear();
+    // 面の丸はギズモ(設定 cropGizmo)を入れている間だけ出す(詳細設計 §10.14.4)。
+    h.c.crop.setGizmo(true);
     const [x, y] = handleAt(h.c, 'face:z+');
     h.c.navigator.down(x, y, 0, {});
     for (let i = 1; i <= 30; i++) {
@@ -483,6 +485,8 @@ describe('UT-846 CropController のカーソルを canvas の style へ当てる
     h.c.setDatasets([0]);
     h.c.addPrepared(0, h.prepared(0, 8));
     h.c.setCrop(cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] }));
+    // 面の丸はギズモ(設定 cropGizmo)を入れている間だけ出す(詳細設計 §10.14.4)。
+    h.c.crop.setGizmo(true);
     const [x, y] = handleAt(h.c, 'face:z+');
     const seen: string[] = [];
     h.c.navigator.move(x, y);
@@ -1037,6 +1041,8 @@ describe('機能の間の入力の取り合いと表示の範囲(詳細設計 §
     h.c.measure!.setTool('distance');
     expect(h.canvas.style.cursor).toBe('');
     h.c.setCrop(cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] }));
+    // 面の丸はギズモ(設定 cropGizmo)を入れている間だけ出す(詳細設計 §10.14.4)。
+    h.c.crop.setGizmo(true);
     const [x, y] = handleAt(h.c, 'face:z+');
     h.c.navigator.move(x, y);
     expect(h.canvas.style.cursor).toBe('grab');

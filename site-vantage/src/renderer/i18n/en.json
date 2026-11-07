@@ -195,7 +195,7 @@
     "cropEdit": "Edit box",
     "cropEditTitle": "Show the box outline and handles to edit the box",
     "cropGizmo": "Show gizmo",
-    "cropGizmoTitle": "Show the XYZ axis lines for moving the box and the arc for rotating it in the 3D view (the box edges and corner handles are always shown)",
+    "cropGizmoTitle": "Show the XYZ axis lines for moving the box, the arc for rotating it and the XYZ face dots for resizing it in the 3D view (the box edges and corner handles are always shown)",
     "pointColor": "Point color",
     "pointColorRgb": "RGB",
     "pointColorDataset": "Dataset color",

@@ -37,5 +37,7 @@ describe('UT-7440 断面の区画に「ギズモを表示」のスイッチを�
     }
     const ja = (JSON.parse(read('i18n/ja.json')) as { settings: Record<string, string> }).settings;
     expect(ja['cropGizmo']).toBe('ギズモを表示');
+    // 面の丸もギズモに含める(2026-11-07)。
+    expect(ja['cropGizmoTitle']).toContain('XYZ の丸');
   });
 });

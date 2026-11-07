@@ -35,6 +35,9 @@ export const ROTATE_HANDLE_PX = 10;
 export const ROTATE_HANDLE_HIT_PX = 12;
 export const ROTATE_HANDLE_OFFSET_PX = 30;
 export const ROTATE_HANDLE_COLOR = '#f2994a';
+/** 頂点のホバーで回転の取っ手の外側に出す垂直変形の取っ手(角の四角の右ドラッグと同じ動き。詳細設計 §10.14): 頂点からの離れ(px。回転の取っ手からさらに 28 px 外)と色(紫)。丸の半径と当たりは回転の取っ手と同じ。 */
+export const VERTICAL_HANDLE_OFFSET_PX = ROTATE_HANDLE_OFFSET_PX + 28;
+export const VERTICAL_HANDLE_COLOR = '#bb6bd9';
 /** 点群に隠れた辺の点線の長さと間隔(m。mmview2 のスペースクリアの立体の PC_HIDE_HIDDEN_DASH_SIZE・PC_HIDE_HIDDEN_GAP_SIZE と同じ。詳細設計 §10.14)。 */
 export const CROP_HIDDEN_DASH_M = 0.07;
 export const CROP_HIDDEN_GAP_M = 0.05;
@@ -253,11 +256,18 @@ export type CropHandle =
   | { readonly kind: 'arc' }
   | { readonly kind: 'axis'; readonly axis: 0 | 1 | 2 }
   /** 頂点のホバーで出す Z 軸まわりの回転の取っ手(corner はその頂点の番号。詳細設計 §10.14)。 */
-  | { readonly kind: 'rotate'; readonly corner: number };
+  | { readonly kind: 'rotate'; readonly corner: number }
+  /** 頂点のホバーで回転の取っ手の外側に出す垂直変形の取っ手(角の四角の右ドラッグと同じ動き。詳細設計 §10.14)。 */
+  | { readonly kind: 'vertical'; readonly corner: number };
 
-/** XYZ 軸と回転のギズモ(軸の線と回転の円弧)か。設定 cropGizmo が偽の間は出さない(詳細設計 §10.14)。 */
+/** 頂点のホバーで出す取っ手(回転・垂直変形)か。 */
+export function isCornerHoverHandle(h: CropHandle): h is { readonly kind: 'rotate' | 'vertical'; readonly corner: number } {
+  return h.kind === 'rotate' || h.kind === 'vertical';
+}
+
+/** ギズモ(XYZ の軸の線・回転の円弧・XYZ の面の丸)か。設定 cropGizmo が偽の間は出さない(詳細設計 §10.14.4。面の丸は 2026-11-07 ユーザー指示で足した)。 */
 export function isCropGizmo(h: CropHandle): boolean {
-  return h.kind === 'axis' || h.kind === 'arc';
+  return h.kind === 'axis' || h.kind === 'arc' || h.kind === 'face';
 }
 
 export function sameHandle(a: CropHandle | null, b: CropHandle | null): boolean {
@@ -265,6 +275,7 @@ export function sameHandle(a: CropHandle | null, b: CropHandle | null): boolean 
   switch (a.kind) {
     case 'corner':
     case 'rotate':
+    case 'vertical':
       return a.corner === (b as typeof a).corner;
     case 'face':
       return a.axis === (b as typeof a).axis && a.sign === (b as typeof a).sign;
@@ -285,6 +296,8 @@ export function cropHandleId(h: CropHandle): string {
       return `corner:${cornerSigns(h.corner).map(sign).join('')}`;
     case 'rotate':
       return `rotate:${cornerSigns(h.corner).map(sign).join('')}`;
+    case 'vertical':
+      return `vertical:${cornerSigns(h.corner).map(sign).join('')}`;
     case 'face':
       return `face:${AXIS_NAMES[h.axis]}${sign(h.sign)}`;
     case 'axis':
@@ -297,6 +310,7 @@ export function cropHandleId(h: CropHandle): string {
 /** 取っ手の色(角の四角は白、面の丸はその面の向きの軸、軸の線はその軸、円弧は Z。カーソルを載せたものは黄。頂点の回転の取っ手は 2D と同じくいつも橙で、載せると縁を白く太くする)。 */
 export function cropHandleColor(h: CropHandle, hover: boolean): string {
   if (h.kind === 'rotate') return ROTATE_HANDLE_COLOR;
+  if (h.kind === 'vertical') return VERTICAL_HANDLE_COLOR;
   if (hover) return CROP_HOVER_COLOR;
   switch (h.kind) {
     case 'corner':
@@ -408,6 +422,16 @@ export function placeCropHandles(box: CropBox, v: CropViewport): PlacedCropHandl
  * 頂点が近平面より手前なら null(角の四角と同じく出さない)。
  */
 export function placeRotateHandle(box: CropBox, corner: number, v: CropViewport): PlacedCropHandle | null {
+  return placeHoverHandle(box, { kind: 'rotate', corner }, ROTATE_HANDLE_OFFSET_PX, v);
+}
+
+/** 頂点 corner の垂直変形の取っ手を置く(回転の取っ手と同じ向きへ VERTICAL_HANDLE_OFFSET_PX。詳細設計 §10.14.1)。 */
+export function placeVerticalHandle(box: CropBox, corner: number, v: CropViewport): PlacedCropHandle | null {
+  return placeHoverHandle(box, { kind: 'vertical', corner }, VERTICAL_HANDLE_OFFSET_PX, v);
+}
+
+function placeHoverHandle(box: CropBox, handle: { readonly kind: 'rotate' | 'vertical'; readonly corner: number }, offset: number, v: CropViewport): PlacedCropHandle | null {
+  const corner = handle.corner;
   const { cam, width, height, near } = v;
   const forward = viewDirection(cam);
   const p = cropCorners(box)[corner];
@@ -426,10 +450,10 @@ export function placeRotateHandle(box: CropBox, corner: number, v: CropViewport)
     }
   }
   const m = cameraMetersPerPx(cam, depth, height);
-  const ox = dx * ROTATE_HANDLE_OFFSET_PX;
-  const oy = dy * ROTATE_HANDLE_OFFSET_PX;
+  const ox = dx * offset;
+  const oy = dy * offset;
   const site = add(p, add(scale(rightAxis(cam.yaw), ox * m), scale(upAxis(cam.yaw, cam.pitch), -oy * m)));
-  return { handle: { kind: 'rotate', corner }, point: { site, px: [base.x + ox, base.y + oy], depth }, base: [base.x, base.y] };
+  return { handle, point: { site, px: [base.x + ox, base.y + oy], depth }, base: [base.x, base.y] };
 }
 
 function segmentDistance(p: Px, a: Px, b: Px): number {
@@ -448,10 +472,10 @@ export function handleDistance(h: PlacedCropHandle, cursor: Px): number {
   return best;
 }
 
-const PICK_ORDER = { rotate: 0, corner: 1, face: 2, arc: 3, axis: 4 } as const;
-const PICK_RADIUS = { rotate: ROTATE_HANDLE_HIT_PX, corner: CORNER_HIT_PX, face: FACE_HIT_PX, arc: ARC_HIT_PX, axis: AXIS_HIT_PX } as const;
+const PICK_ORDER = { rotate: 0, vertical: 0, corner: 1, face: 2, arc: 3, axis: 4 } as const;
+const PICK_RADIUS = { rotate: ROTATE_HANDLE_HIT_PX, vertical: ROTATE_HANDLE_HIT_PX, corner: CORNER_HIT_PX, face: FACE_HIT_PX, arc: ARC_HIT_PX, axis: AXIS_HIT_PX } as const;
 
-/** 当たり: 種類ごとの距離の内で、頂点の回転の取っ手 > 角の四角 > 面の丸 > 円弧 > 軸の線、同じ種類なら画面で近い方、同じ距離なら置いた順の先。 */
+/** 当たり: 種類ごとの距離の内で、頂点の回転・垂直変形の取っ手 > 角の四角 > 面の丸 > 円弧 > 軸の線、同じ種類なら画面で近い方、同じ距離なら置いた順の先。 */
 export function pickCropHandle(handles: readonly PlacedCropHandle[], cursor: Px): CropHandle | null {
   let best: { handle: CropHandle; order: number; distance: number } | null = null;
   for (const h of handles) {
@@ -555,10 +579,12 @@ export function dragCropBox(start: CropBox, handle: CropHandle, startRay: Ray, r
       size[handle.axis] = next;
       return { ...start, size, center: add(start.center, scale(n, (next - start.size[handle.axis]) / 2)) };
     }
-    case 'corner': {
+    case 'corner':
+    case 'vertical': {
       const signs = cornerSigns(handle.corner);
       const corner = cropCorners(start)[handle.corner]!;
-      if (vertical) {
+      // 垂直変形の取っ手は角の四角の右ドラッグと同じ式(詳細設計 §10.14.2)。
+      if (vertical || handle.kind === 'vertical') {
         const n = scale(axes[2], signs[2]);
         const t0 = lineParam(corner, n, startRay);
         const t1 = lineParam(corner, n, ray);

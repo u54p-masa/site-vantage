@@ -48,3 +48,19 @@ describe('UT-7404 猶予の間に取っ手へ載せると出し続け、別の�
     expect(nextRotateHover(off, { kind: 'rotate', corner: 3 }, 1100)).toBe(ROTATE_HOVER_IDLE);
   });
 });
+
+describe('UT-7407 垂直変形の取っ手も回転の取っ手と同じく、猶予の間に載せれば出し続け、出していない頂点の分は外れと同じ', () => {
+  const off = nextRotateHover(nextRotateHover(ROTATE_HOVER_IDLE, { kind: 'corner', corner: 3 }, 0), null, 100);
+  it('a. 出している頂点の垂直変形の取っ手', () => {
+    const held = nextRotateHover(off, { kind: 'vertical', corner: 3 }, 600);
+    expect(held).toEqual({ corner: 3, leftAt: null });
+    // 回転の取っ手と垂直変形の取っ手の間を移っても同じ状態。
+    expect(nextRotateHover(held, { kind: 'rotate', corner: 3 }, 700)).toBe(held);
+    expect(nextRotateHover(held, { kind: 'vertical', corner: 3 }, 800)).toBe(held);
+  });
+  it('b. 出していない頂点の垂直変形の取っ手・猶予が過ぎた後', () => {
+    const on = nextRotateHover(ROTATE_HOVER_IDLE, { kind: 'corner', corner: 3 }, 0);
+    expect(nextRotateHover(on, { kind: 'vertical', corner: 5 }, 50)).toEqual({ corner: 3, leftAt: 50 });
+    expect(nextRotateHover(off, { kind: 'vertical', corner: 3 }, 1100)).toBe(ROTATE_HOVER_IDLE);
+  });
+});
