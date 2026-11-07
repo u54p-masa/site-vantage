@@ -114,15 +114,16 @@ cases:
     precondition: "接続先: 偽。仕切りの地図棟(§2.12)を開き、落ち着くまで待つ。"
     steps:
       - "markers のパノラマ 1 をクリックして撮影位置へ動き、view-kind-pano で入って +x のやや下を向き、Escape で点群の表示へ戻って落ち着くまで待つ。"
-      - "右パネルの「表示」の marker-occlusion を入れ、口 V の cloudDepth・occluded・shown・markers を読み、markers のパノラマ 2 と 3 の円盤の外接の四角の、見えている色(3D 表示の canvas の上に印の重ねの canvas を重ねた色)と重ねの不透明度を読み、画面を残す。"
-      - "marker-occlusion を切り、同じ四角を読み、画面を残す。OFF で重ねに円盤が描かれた画素を円盤の画素とし、その中で、3 は仕切りの点の色(200, 120, 220)のまま見える画素、2 は床の点に白の円盤が重なった色(192, 192, 192)の画素を、ON と OFF で数える(どちらも ±6)。"
-      - "marker-occlusion を入れ直し、3 の円盤の画素のうち ON で仕切りの色の画素(仕切りの点が手前)へカーソルを載せて口 V の hover を読み、押して離し、口 V の position を読む。続けて 2 の円盤の中心へ、次に 3 の円盤の画素のうち ON・OFF とも仕切りの色でない画素(点の隙間)へカーソルを載せて hover を読む。"
+      - "3D 表示の帯の pano-markers-occlusion(pano-markers-toggle が ON のときだけ押せる。状態は aria-pressed)を入れ、口 V の cloudDepth・occluded・shown・markers を読み、markers のパノラマ 2 と 3 の円盤の外接の四角の、見えている色(3D 表示の canvas の上に印の重ねの canvas を重ねた色)と重ねの不透明度を読み、画面を残す。"
+      - "pano-markers-occlusion を切り、同じ四角を読み、画面を残す。OFF で重ねに円盤が描かれた画素を円盤の画素とし、その中で、3 は仕切りの点の色(200, 120, 220)のまま見える画素、2 は床の点に白の円盤が重なった色(192, 192, 192)の画素を、ON と OFF で数える(どちらも ±6)。"
+      - "pano-markers-occlusion を入れ直し、3 の円盤の画素のうち ON で仕切りの色の画素(仕切りの点が手前)へカーソルを載せて口 V の hover を読み、押して離し、口 V の position を読む。続けて 2 の円盤の中心へ、次に 3 の円盤の画素のうち ON・OFF とも仕切りの色でない画素(点の隙間)へカーソルを載せて hover を読む。"
     expected:
       - "kind が cloud。"
       - "cloudDepth が真、occluded が空、shown と markers に 3 がある。重ねの canvas は 2 と 3 の四角で透明(印は 3D 表示の canvas に描く)。"
       - "cloudDepth が偽。3 の仕切りの色の画素は ON で円盤の画素の 3% を超え(仕切りの点が印より手前に出る。点の隙間は印が見える)、OFF で 0。2 の床に円盤が重なった画素は OFF で 1 つ以上、ON で OFF の 0.9 倍以上(床の点で隠れない)。"
       - "hover が null で、押して離しても position が変わらない(隠れた画素は当たらない)。2 の中心の hover が 2。3 の見えている画素の hover が 3(円盤の見えている部分は当たる)。"
     cleanup: "§2.6"
+    note: "2026-11-08: 遮蔽の操作が右パネルの表示の区画の marker-occlusion から 3D 表示の帯の pano-markers-occlusion へ移ったので、手順を改めた。"
 
   - id: FT-2207
     title: パノラマの表示で、今のパノラマの奥行きの画像が届き、遮蔽 ON で仕切りの向こうの印の画素だけが描かれず当たらず、手前の印の画素は描かれて当たり、OFF で両方描かれて当たる
@@ -133,14 +134,15 @@ cases:
     design_ref: "functional-design.md §20.5.12、detailed-design.md §21.4.16, §21.4.17"
     precondition: "接続先: 偽。仕切りの地図棟(§2.12)を開き、落ち着くまで待つ。"
     steps:
-      - "marker-occlusion を入れ、パノラマ 1 の撮影位置へ動いて view-kind-pano で入り、+x のやや下を向き、口 V の depthImageId・depthSphere・occluded・shown・markers を読み、印の重ねの canvas(mark-canvas)の、markers のパノラマ 2 と 3 の円盤の中心の画素の不透明度を読み、画面を残す。"
-      - "marker-occlusion を入れたまま、3 の円盤の中心へカーソルを載せて口 V の hover を読み、押して離し、口 V の currentId を読む。続けて 2 の円盤の中心へカーソルを載せて hover を読む。"
-      - "marker-occlusion を切り、口 V と同じ 2 つの画素を読み、画面を残す。3 の中心へカーソルを載せて hover を読む。"
+      - "3D 表示の帯の pano-markers-occlusion(pano-markers-toggle が ON のときだけ押せる。状態は aria-pressed)を入れ、パノラマ 1 の撮影位置へ動いて view-kind-pano で入り、+x のやや下を向き、口 V の depthImageId・depthSphere・occluded・shown・markers を読み、印の重ねの canvas(mark-canvas)の、markers のパノラマ 2 と 3 の円盤の中心の画素の不透明度を読み、画面を残す。"
+      - "pano-markers-occlusion を入れたまま、3 の円盤の中心へカーソルを載せて口 V の hover を読み、押して離し、口 V の currentId を読む。続けて 2 の円盤の中心へカーソルを載せて hover を読む。"
+      - "pano-markers-occlusion を切り、口 V と同じ 2 つの画素を読み、画面を残す。3 の中心へカーソルを載せて hover を読む。"
     expected:
       - "depthImageId が 1、depthSphere が真、occluded が空、shown に 1・2・3 があり markers に 3 がある。3 の中心の画素は透明(不透明度 0)、2 の中心の画素は不透明度が 0 より大きい。"
       - "3 の中心の hover が null で、押して離しても currentId が 1 のまま(隠れた画素は当たらない)。2 の中心の hover が 2。"
       - "depthSphere が偽、occluded が空。2 と 3 の中心の画素がどちらも不透明度が 0 より大きい。3 の中心の hover が 3(遮蔽 OFF は今までどおり当たる)。"
     cleanup: "§2.6"
+    note: "2026-11-08: 遮蔽の操作が右パネルの表示の区画の marker-occlusion から 3D 表示の帯の pano-markers-occlusion へ移ったので、手順を改めた。"
 
   - id: FT-2208
     title: 実 IVION の RVCテスト２で、パノラマの奥行きの画像が届き、遮蔽 ON で壁の向こうの印の画素が描かれず、点群の表示でも点群の深度で隠してホバーで点群を描き直さない

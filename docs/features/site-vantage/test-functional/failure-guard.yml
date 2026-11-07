@@ -149,13 +149,14 @@ cases:
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。D1 の r0〜r3 の octree.bin の範囲を 503 にする。"
     steps:
       - "Alpha 現場を開く。view-failed が 4 になるまで待つ間、view-failed と知らせの要素の数を読む。dialog の有無を読む。"
-      - "失敗が出ている間に theme、point-size、D2 の切り替え、ホイールの操作をする。"
+      - "失敗が出ている間に theme、point-size(3D 表示の帯の view-kind-cloud-settings で開く表示設定のポップオーバーの display-more の詳細。替えたら閉じる)、D2 の切り替え、ホイールの操作をする。"
       - "別のサイトの Beta 倉庫を開く。view-failed の有無を読む。"
     expected:
       - "状態行の失敗の項は常に 1 つで、数字だけが 1 から 4 へ増える。"
       - "モーダルが出ず、操作がすべて効く。"
       - "対象のサイトを閉じると失敗の項が消える。"
     cleanup: "§2.6"
+    note: "2026-11-08: 点の大きさが右パネルの表示の区画から帯の表示設定のポップオーバーへ移ったので、開く・閉じる手順を入れた。"
 
   - id: FT-80
     title: 主要な流れと失敗を通してトークン・署名付き URL・ヘッダが画面とログに出ない
@@ -181,15 +182,16 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.5.2, §2.10"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。point-budget を 800 万点。Beta 倉庫を開いて落ち着くのを待つ。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Beta 倉庫を開いて落ち着くのを待つ。3D 表示の帯の view-kind-cloud-settings で表示設定のポップオーバーを開き、cloud-quality-more の詳細の point-budget が 800 万点であることを読んで閉じる。"
     steps:
       - "canvas の WEBGL_lose_context で loseContext を呼ぶ。1 秒後に restoreContext を呼ぶ。"
-      - "point-budget、settings.json、notice-bar、N(青)、view-drawn を読む。notice-bar の閉じる操作を押す。"
+      - "表示設定のポップオーバーを開いて point-budget を読んで閉じ、settings.json、notice-bar、N(青)、view-drawn を読む。notice-bar の閉じる操作を押す。"
     expected:
       - "point-budget が 400 万点へ下がり settings.json も 4000000。"
       - "notice-bar が 1 件出て、再描画で N(青)> 0、状態行の上限が 4,000,000。"
       - "閉じると notice-bar が消える。モーダルが無い。"
     cleanup: "§2.6"
+    note: "2026-11-08: 点の上限が右パネルの表示の区画から帯の表示設定のポップオーバー(3D 表示に重なる)へ移ったので、読む手順を改めた。"
 
   - id: FT-82
     title: 最小の段でも復帰できないときは再初期化できない旨を中央に出す
@@ -197,14 +199,15 @@ cases:
     status: active
     priority: normal
     design_ref: "functional-design.md §2.5.2, §2.10"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。point-budget を 200 万点。Beta 倉庫を開いて落ち着くのを待つ。"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Beta 倉庫を開いて落ち着くのを待ち、3D 表示の帯の表示設定のポップオーバーの point-budget を 200 万点にして閉じ、落ち着くのを待つ(ポップオーバーは点群の表示の間だけ開ける)。上限はペインごとで、メモリ不足では副ペイン(レイアウトの設定にある 3D 表示の全部)の上限も 1 段下げるので(detailed-design §47.3)、settings.json の pointBudget と center の副ペインの display.pointBudget が全部 2000000 になるまで、1 秒後に restoreContext を呼ぶ loseContext を繰り返し、知らせを閉じる。"
     steps:
       - "canvas の WEBGL_lose_context で loseContext を呼び、restoreContext を呼ばない。view-fatal を待つ。"
-      - "左パネルと右パネルの操作(theme、instance-add)をする。"
+      - "左パネルと右パネルの操作(theme、instance-add)をする。表示設定のポップオーバーを開いて point-budget を読み、閉じる。"
     expected:
       - "view-fatal が中央パネルの中に出て、空でない文。"
       - "point-budget が 200 万点のまま。アプリは落ちず、3D 以外の操作が効く。"
     cleanup: "§2.6"
+    note: "2026-11-08: 点の上限が右パネルの表示の区画から帯の表示設定のポップオーバー(サイトを開いている間だけ開ける)へ移ったので、200 万点にするのをサイトを開いた後にした。2026-11-07 から副ペインの上限も下げる(下げられるうちは再初期化できない旨を出さない)ので、戻るメモリ不足で副ペインも最小の段にする手順を足した。"
 
   - id: FT-83
     title: レンダラから Node.js に触れず、ウィンドウの守りが有効で、開発者ツールを開かない

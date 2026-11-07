@@ -7,6 +7,7 @@ import { FakeIvion } from './fake-ivion/server.ts';
 import { APP_ROOT, type AppHandle, type LaunchOptions, AppHandle as Handle } from './support/app.ts';
 import { JA_ENV, N, settingsOf, waitStill, wheel } from './support/ft.ts';
 import { BLUE, GREEN, RED } from './support/pixels.ts';
+import { closeDisplaySettings, openDisplayDetail, openQualityDetail } from './support/display.ts';
 
 let fake: FakeIvion | null = null;
 const extra: FakeIvion[] = [];
@@ -349,13 +350,17 @@ test('FT-79 同じ失敗を 1 つにまとめて件数だけ更新し、操作�
   }
   const dark0 = await app.page.evaluate(() => document.documentElement.classList.contains('dark'));
   await app.toggleTheme();
+  // 点の大きさは 3D 表示の帯の表示設定のポップオーバー(2026-11-07 に右パネルの表示の区画から移した。機能設計 §47.2)。替えたら閉じてから次の操作へ移る。
+  await openDisplayDetail(app.page);
   await app.testId('point-size-mode').selectOption('fixed');
   await app.testId('point-size').fill('4');
+  const size = await app.testId('point-size-value').innerText();
+  await closeDisplaySettings(app.page);
   await app.openLeftSection('dataset');
   await app.testId('dataset-row').filter({ hasText: 'green' }).getByTestId('dataset-toggle').uncheck();
   const g0 = await N(app, GREEN);
   await wheel(app, 2);
-  const ops = { dark: (await app.page.evaluate(() => document.documentElement.classList.contains('dark'))) !== dark0, size: await app.testId('point-size-value').innerText(), nGreen: g0, items: await app.testId('view-failed').count() };
+  const ops = { dark: (await app.page.evaluate(() => document.documentElement.classList.contains('dark'))) !== dark0, size, nGreen: g0, items: await app.testId('view-failed').count() };
   await app.openSite('Beta 倉庫');
   await app.waitSettled();
   const after = await app.testId('view-failed').count();
@@ -382,16 +387,25 @@ test('FT-81 GPU のメモリ不足で点の上限を 1 段下げて描き直し�
   const app = await fresh('FT-81');
   await app.openSite('Beta 倉庫');
   await app.waitSettled();
-  const before = await app.testId('point-budget').inputValue();
+  // 点の上限は 3D 表示の帯の表示設定の「点群品質の設定」の詳細(機能設計 §47.2)。読んだら閉じる(3D 表示に重なるため)。
+  const budgetNow = async (): Promise<string> => {
+    await openQualityDetail(app.page);
+    const v = await app.testId('point-budget').inputValue();
+    await closeDisplaySettings(app.page);
+    return v;
+  };
+  const before = await budgetNow();
   await loseContext(app, 1000);
   await app.testId('notice-bar').waitFor();
   await app.waitSettled();
   await app.page.waitForTimeout(1000);
-  const r = { before, budget: await app.testId('point-budget').inputValue(), saved: settingsOf(app)?.['pointBudget'], notice: await app.testId('notice-bar').count(), text: await app.testId('notice-bar').innerText(), nBlue: await N(app, BLUE), drawn: await app.testId('view-drawn').innerText(), dialog: await app.testId('dialog').count() };
+  const r = { before, budget: await budgetNow(), saved: settingsOf(app)?.['pointBudget'], notice: await app.testId('notice-bar').count(), text: await app.testId('notice-bar').innerText(), nBlue: await N(app, BLUE), drawn: await app.testId('view-drawn').innerText(), dialog: await app.testId('dialog').count() };
   await app.shot('lowered');
   await app.testId('notice-bar').getByRole('button').click();
+  await app.page.waitForTimeout(500);
   const closed = await app.testId('notice-bar').count();
-  log('FT-81', { r, closed });
+  const left = closed === 0 ? '' : await app.testId('notice-bar').allInnerTexts();
+  log('FT-81', { r, closed, left });
   expect.soft(r.before).toBe('8000000');
   expect.soft(r.budget).toBe('4000000');
   expect.soft(r.saved).toBe(4000000);
@@ -404,9 +418,30 @@ test('FT-81 GPU のメモリ不足で点の上限を 1 段下げて描き直し�
 
 test('FT-82 最小の段でも復帰できないときは再初期化できない旨を中央に出す', async () => {
   const app = await fresh('FT-82');
-  await app.testId('point-budget').selectOption('2000000');
+  // 点の上限は 3D 表示の帯の表示設定のポップオーバー(点群の表示の間だけ開ける。機能設計 §47.2)なので、サイトを開いてから最小の段にする。
   await app.openSite('Beta 倉庫');
   await app.waitSettled();
+  await openQualityDetail(app.page);
+  await app.testId('point-budget').selectOption('2000000');
+  await closeDisplaySettings(app.page);
+  await app.waitSettled();
+  // 2026-11-07 から上限はペインごとで、メモリ不足ではプライマリと 3D 表示の副ペイン(レイアウトの設定にある全部)の上限をそれぞれ 1 段下げ、
+  // どれも下げられないときだけ再初期化できない旨を出す(詳細設計 §47.3)。戻るメモリ不足を繰り返して副ペインの上限も最小の段にしてから、戻らないメモリ不足にする。
+  const budgets = (): number[] => {
+    const st = settingsOf(app)!;
+    // プライマリ(上の左)の値は settings の pointBudget が正で、レイアウトの上の左は使わない(shared/center-layout.ts の isPrimary)。
+    const c = st['center'];
+    const sides = [c['top']['right'], c['bottom']['left'], c['bottom']['right']].filter((p) => p?.['kind'] === 'view3d').map((p) => p['view']['display']['pointBudget'] as number);
+    return [st['pointBudget'], ...sides];
+  };
+  for (let i = 0; i < 6 && budgets().some((b) => b > 2_000_000); i++) {
+    await loseContext(app, 1000);
+    await app.page.waitForTimeout(1500);
+    await app.waitSettled();
+  }
+  log('FT-82', { budgets: budgets() });
+  await expect.poll(() => budgets().every((b) => b === 2_000_000)).toBe(true);
+  await app.testId('notice-bar').getByRole('button').click().catch(() => undefined);
   await loseContext(app, null);
   await app.testId('view-fatal').waitFor();
   const fatal = await app.testId('view-fatal').innerText();
@@ -423,7 +458,9 @@ test('FT-82 最小の段でも復帰できないときは再初期化できな�
   await app.testId('dialog').waitFor();
   const dialog = await app.testId('dialog').count();
   await app.page.keyboard.press('Escape');
+  await openQualityDetail(app.page);
   const budget = await app.testId('point-budget').inputValue();
+  await closeDisplaySettings(app.page);
   log('FT-82', { fatal, inCenter, themed, dialog, budget });
   expect.soft(fatal.trim()).not.toBe('');
   expect.soft(inCenter).toBe(true);

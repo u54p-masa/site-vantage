@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
+import { openCache, openLeft } from './support/display.ts';
 
 let fake: FakeIvion;
 let app: AppHandle | null = null;
@@ -79,7 +80,8 @@ test('FT-2301 インスタンスの行のメニューから消すと、既定で
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await app.openSite('Alpha 現場');
   await app.waitSettled();
-  await app.openSection('cache');
+  // キャッシュは左ツールバーの節(2026-11-07 に右パネルから移した)。
+  await openCache(app.page);
   await app.testId('cache-pin').click();
   await expect(app.testId('pin-row')).toHaveAttribute('data-pin-state', 'done');
   await app.openSite('Beta 倉庫');
@@ -100,8 +102,11 @@ test('FT-2301 インスタンスの行のメニューから消すと、既定で
   await app.testId('cache-delete-confirm').click();
   await expect(app.testId('cache-delete-done')).toBeVisible();
   await app.testId('cache-delete-close').click();
+  // PIN の行はキャッシュの節、サイトの大きさは接続先とサイトの節にあるので、節を替えて見る。
+  await openCache(app.page);
   await expect(app.testId('pin-row')).toHaveCount(1);
   await expect(app.testId('pin-row')).toHaveAttribute('data-pin-state', 'done');
+  await openLeft(app.page, 'site');
   // Beta 倉庫(PIN していない)の大きさは消え、Alpha 現場(PIN)は残る。
   await expect(siteItem(app, 'Beta 倉庫').getByTestId('site-cache-size')).toHaveCount(0);
   await expect(siteItem(app, 'Alpha 現場').getByTestId('site-cache-size')).toBeVisible();
@@ -116,20 +121,21 @@ test('FT-2301 インスタンスの行のメニューから消すと、既定で
   await app.testId('cache-delete-confirm').click();
   await expect(app.testId('cache-delete-done')).toBeVisible();
   await app.testId('cache-delete-close').click();
-  await expect(app.testId('pin-row')).toHaveCount(0);
   await expect(app.testId('instance-cache-size')).toHaveCount(0);
+  await openCache(app.page);
+  await expect(app.testId('pin-row')).toHaveCount(0);
   const after = await usedBytes(app);
   // 開いている Beta 倉庫の表示はその後も普段どおりキャッシュへ書くので、0 か Beta の分だけ。
   expect(after.pano).toBe(0);
   expect(after.cloud).toBeLessThan(kept.cloud + 1);
 });
 
-test('FT-2302 右パネルのキャッシュの区画の「インスタンス・サイトごと」から開いているサイトのキャッシュを消せる', async () => {
+test('FT-2302 左パネルのキャッシュの節の「インスタンス・サイトごと」から開いているサイトのキャッシュを消せる', async () => {
   app = await launchApp({ caseId: 'FT-2302' });
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await app.openSite('Alpha 現場');
   await app.waitSettled();
-  await app.openSection('cache');
+  await openCache(app.page);
   await expect(app.testId('cache-scope')).toBeVisible();
   await expect(app.testId('cache-scope-instance-size')).not.toHaveText('—');
   await expect(app.testId('cache-scope-site-size')).not.toHaveText('—');

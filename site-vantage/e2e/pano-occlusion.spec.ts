@@ -144,10 +144,13 @@ async function centerAlphas(a: AppHandle): Promise<[number, number]> {
   return [a2!, a3!];
 }
 
+/** 遮蔽は 3D 表示の帯の pano-markers-occlusion(印のトグル pano-markers-toggle が ON のときだけ押せる。状態は aria-pressed。2026-11-07 に右パネルの表示の区画から移した)。 */
 const setOcclusion = async (a: AppHandle, on: boolean): Promise<void> => {
-  const box = a.testId('marker-occlusion');
-  if ((await box.isChecked()) !== on) await box.click();
-  await expect(box).toBeChecked({ checked: on });
+  await expect(a.testId('pano-markers-toggle')).toHaveAttribute('aria-pressed', 'true');
+  const button = a.testId('pano-markers-occlusion');
+  await expect(button).toBeEnabled();
+  if (((await button.getAttribute('aria-pressed')) === 'true') !== on) await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', String(on));
 };
 
 /** 遮蔽 ON で、隠れた印 3 の中心はホバーが null でクリックしても state() が変わらず、手前の印 2 の中心はホバーが 2(詳細設計 §21.4.17)。 */

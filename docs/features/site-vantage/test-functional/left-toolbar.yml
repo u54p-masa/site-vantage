@@ -66,9 +66,10 @@ cases:
       - "left-toolbar の中の left-tool-* を上から順に読み、各ボタンの title と aria-label を読む。"
       - "language を押して英語にし、同じものを読む。"
     expected:
-      - "上から site・dataset・poi・project の順(poi は §33、project は §63 で足した)。title と aria-label は ja の節の名前(接続先とサイト・データセット・POIタイプ・プロジェクト)で同じ。"
+      - "上から site・dataset・poi・project・cache の順(poi は §33、project は §63 で足した。cache は 2026-11-07 に右パネルから移した)。title と aria-label は ja の節の名前(接続先とサイト・データセット・POIタイプ・プロジェクト・キャッシュ)で同じ。"
       - "title と aria-label が en の節の名前に替わる。"
     cleanup: "§2.6"
+    note: "2026-11-08: キャッシュの節が右パネルから左ツールバーの 5 番目へ移ったので、並びと題に cache を足した。"
 
   - id: FT-1804
     title: 開いていた節と幅が再起動の後も戻り、閉じたままなら閉じて起動する
