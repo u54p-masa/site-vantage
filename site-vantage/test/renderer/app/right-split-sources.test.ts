@@ -13,11 +13,17 @@ const testIds = (tpl: string): string[] => [...tpl.matchAll(/data-testid="([^"]+
 const hasForeign = (tpl: string, prefixes: readonly string[]): string[] => testIds(tpl).filter((id) => prefixes.some((p) => id.startsWith(p)));
 
 describe('区画への振り分け', () => {
-  it('UT-3030 <sv-display-panel> は見出し「表示」と点の上限・点の大きさ・背景色だけを持つ', () => {
+  it('UT-3030 <sv-display-panel> は見出し「表示」と、点群品質のプリセットと詳細設定(範囲・詳細度・最小ノードサイズ・上限)、点群表示のプリセットと詳細設定(点の色・透明度・点の大きさ)、エッジの強調・背景色をこの順に持ち、遮蔽の入切を持たない', () => {
     const tpl = template(read('app/display-panel.ts'));
     expect(tpl).toContain(`{{ i18n.t('settings.displayTitle') }}`);
-    for (const id of ['point-budget', 'point-size-mode', 'point-size', 'point-size-value', 'background-color', 'background-reset']) expect(tpl).toContain(`data-testid="${id}"`);
+    for (const id of ['cloud-quality-presets', 'cloud-quality-more', 'cloud-quality-panel', 'point-budget', 'display-presets', 'display-more', 'display-detail-panel', 'point-color-mode', 'point-transparency', 'point-size-mode', 'point-size', 'point-size-value', 'cloud-edl', 'background-color', 'background-reset']) expect(tpl).toContain(`data-testid="${id}"`);
+    expect(tpl).toContain(`[attr.data-testid]="'cloud-quality-preset-' + p"`);
+    expect(tpl).toContain(`[attr.data-testid]="q.testId"`);
+    expect(tpl).toContain(`[attr.data-testid]="'display-preset-' + p"`);
     expect(tpl).toContain(`[attr.data-testid]="'background-preset-' + p.key"`);
+    expect(tpl).not.toContain('marker-occlusion');
+    const order = ['settings.qualityTitle', 'cloud-quality-presets', 'cloud-quality-more', 'settings.displayPresetTitle', 'display-presets', 'display-more', 'cloud-edl', 'background-color'].map((s) => tpl.indexOf(s));
+    expect(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1]!))).toBe(true);
     expect(hasForeign(tpl, ['crop-', 'floor-cut-', 'show-pois', 'inference-open', 'plate', 'settings-plate', 'bim-'])).toEqual([]);
   });
 

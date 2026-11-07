@@ -4,7 +4,7 @@
 // ドールハウスの天井(詳細設計 §12.5)は、ノード基準の座標から サイト座標の高さ − 天井の高さ を求める係数 uCeilingPlane(ノードごと)を当て、正の点を描かない。
 // ドールハウス(詳細設計 §12.12.2)は、ノードごとの uNormals が真のとき視点の座標の法線とカメラから点への向き(平行投影は視線の向き)の内積が uBackfaceDot を超える点を描かない(IVION の camera normal filtering と同じ式)。拾う側も同じ条件を当てる(§12.12.3)。
 // 点の大きさ(詳細設計 §12.13)は固定 px か減衰(IVION の attenuated。幅 uAttenuatedSize m を 2〜50 px に挟む)。平行投影の減衰は奥行きで割らず、画面の 1 px の長さで点の画素数を求める(§53.11)。
-// 点の色と不透明度(詳細設計 §47.4。bundle-editor の cloud-material.ts と同じ): 共有の uColorMode が 1 ならノードの uDatasetColor の単色、0 なら頂点の色。uOpacity が 1 未満なら混ぜて描き深度を書かない。
+// 点の色と不透明度(詳細設計 §47.4。bundle-editor の cloud-material.ts と同じ): 共有の uColorMode が 1 ならノードの uDatasetColor の単色、2 なら共有の uMonoColor の単色(X-Ray)、0 なら頂点の色。uOpacity が 1 未満なら混ぜて描き深度を書かない。
 // スペースクリア(詳細設計 §62.5): 共有の形の表 uHideTable と個数 uHideCount、ノードの uHideMatrix(ノードの座標 → 表の原点からの相対のサイト座標)で、立体の中の点を描かない。
 import { Color, Matrix4, ShaderMaterial, Vector4, type DataTexture, type IUniform } from 'three';
 import { DOLLHOUSE_BACKFACE_DOT } from './dollhouse-cull.ts';
@@ -37,6 +37,8 @@ export interface SharedCloudUniforms {
   readonly uViewportHeight: IUniform<number>;
   /** 点の色の選び方(CLOUD_COLOR_MODE の値)。 */
   readonly uColorMode: IUniform<number>;
+  /** 単色(uColorMode が 2)の色(詳細設計 §47.4。2026-11-07)。 */
+  readonly uMonoColor: IUniform<Color>;
   /** 点の不透明度(1 で不透明)。 */
   readonly uOpacity: IUniform<number>;
   /** 範囲で点を描かない奥行き(m。透視だけ。0 以下は切らない。詳細設計 §47.6)。 */
@@ -48,7 +50,7 @@ export interface SharedCloudUniforms {
 }
 
 /** 点の色の選び方 → uColorMode の値。 */
-export const CLOUD_COLOR_MODE = { rgb: 0, dataset: 1 } as const;
+export const CLOUD_COLOR_MODE = { rgb: 0, dataset: 1, mono: 2 } as const;
 
 /** ノードごとの uniform(共有の uniform は同じ参照のまま持つ)。 */
 export interface CloudNodeUniforms extends SharedCloudUniforms {
@@ -76,6 +78,7 @@ export function createSharedUniforms(): SharedCloudUniforms {
     uAttenuatedSize: { value: attenuatedWorldSize(DEFAULT_ATTENUATED_SIZE) },
     uViewportHeight: { value: 1 },
     uColorMode: { value: CLOUD_COLOR_MODE.rgb },
+    uMonoColor: { value: new Color(1, 1, 1) },
     uOpacity: { value: 1 },
     uRangeFar: { value: 0 },
     uHideCount: { value: 0 },
@@ -98,6 +101,7 @@ uniform float uAttenuatedSize;
 uniform float uViewportHeight;
 uniform int uColorMode;
 uniform vec3 uDatasetColor;
+uniform vec3 uMonoColor;
 uniform float uRangeFar;
 uniform int uHideCount;
 uniform sampler2D uHideTable;
@@ -128,7 +132,7 @@ bool svHidden(vec3 q) {
   return false;
 }
 void main() {
-  vColor = uColorMode == 1 ? uDatasetColor : color;
+  vColor = uColorMode == 1 ? uDatasetColor : uColorMode == 2 ? uMonoColor : color;
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   // ドールハウスの裏側の向き: 透視は視点から点への向き、平行投影(projectionMatrix[3][3] == 1)は視線の向き。拾う側の pick-hidden.ts の isPointHidden と同じ式(詳細設計 §12.12.3)。
   vec3 viewVec = projectionMatrix[3][3] != 1.0 ? mvPosition.xyz : vec3(0.0, 0.0, -1.0);

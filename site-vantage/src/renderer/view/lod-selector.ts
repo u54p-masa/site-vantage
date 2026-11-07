@@ -57,6 +57,8 @@ export interface LodCamera {
   readonly crop?: OrientedBox | null;
   /** このカメラの段の上限・最小ノードサイズ・範囲(省けば select の limits の引数を使う。ペインごとの表示設定。詳細設計 §47.6)。 */
   readonly limits?: LodLimits;
+  /** このカメラの点の数の上限(省けば select の budget の引数。複数のカメラのどれかが持てば、カメラごとに選んで和を取る。詳細設計 §47.6)。 */
+  readonly budget?: number;
 }
 
 interface Candidate {
@@ -140,6 +142,21 @@ function affine12(m: Matrix4): AffineMatrix12 {
 }
 
 /** カメラごとに箱が違うとき: どれかのカメラで視野に入り、かつそのカメラの箱が null か箱と交わるか。ノードの有向の箱は要るときに 1 回だけ求める。 */
+/** カメラごとに選んだ結果の和(同じノードは重みの大きい方。重みの大きい順)。 */
+function mergeResults(results: readonly LodResult[]): LodResult {
+  const selected = new Map<string, LodSelection>();
+  const proxies = new Map<string, { dataset: number; name: string }>();
+  for (const r of results) {
+    for (const s of r.selected) {
+      const k = `${s.dataset}/${s.name}`;
+      const cur = selected.get(k);
+      if (cur === undefined || s.priority > cur.priority) selected.set(k, s);
+    }
+    for (const p of r.proxies) proxies.set(`${p.dataset}/${p.name}`, p);
+  }
+  return { selected: [...selected.values()].sort((a, b) => (a.priority === b.priority ? 0 : a.priority < b.priority ? 1 : -1)), proxies: [...proxies.values()] };
+}
+
 function acceptedByAny(c: Candidate, eyes: readonly CameraEye[], matrix: AffineMatrix12): boolean {
   let oriented: OrientedBox | null = null;
   for (let i = 0; i < eyes.length; i++) {
@@ -159,6 +176,9 @@ export class LodSelector {
    */
   select(view: LodCamera | readonly LodCamera[], trees: readonly LodTree[], budget: number, crop: OrientedBox | null = null, ceiling: number | null = null, limits: LodLimits = LOD_LIMITS_DEFAULT): LodResult {
     const views: readonly LodCamera[] = Array.isArray(view) ? view : [view as LodCamera];
+    // カメラごとの上限(ペインごとの表示設定。詳細設計 §47.6): 複数のカメラのどれかが自分の上限を持てば、カメラごとに自分の上限で選んで和を取る。1 つなら自分の上限で選ぶ。
+    if (views.length > 1 && views.some((v) => v.budget !== undefined)) return mergeResults(views.map((v) => this.select([v], trees, v.budget ?? budget, crop, ceiling, limits)));
+    if (views.length === 1 && views[0]!.budget !== undefined) budget = views[0]!.budget;
     // カメラごとの視野・位置・投影の倍率・データセット座標の位置は 1 回だけ求め、ノードごとには three のオブジェクトを作らない(上限が大きいと候補が多いため)。
     const eyes: CameraEye[] = views.map(({ camera, height, crop: own, limits: ownLimits }) => {
       camera.updateMatrixWorld();

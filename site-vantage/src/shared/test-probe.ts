@@ -560,7 +560,7 @@ export interface PanoMapRendererProbe {
 
 /** 点群の表示の設定の口(詳細設計 §47.6)。 */
 export interface CloudDisplayProbe {
-  readonly colorMode: 'rgb' | 'dataset';
+  readonly colorMode: 'rgb' | 'dataset' | 'mono';
   /** データセットの色(ID と各成分 0〜1)。 */
   readonly datasetColors: readonly { readonly id: number; readonly rgb: readonly number[] }[];
   readonly opacity: number;

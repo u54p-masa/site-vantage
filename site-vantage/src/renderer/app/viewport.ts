@@ -2,8 +2,8 @@
 // 体積の計測では平面図の入力(plan-input.ts)と重ね表示(volume-layer.ts)を配線する。
 // 3D モデルの配線(詳細設計 §14.1.3・§14.8.2): Model3dLayer・Model3dController を SiteViewController に載せ、ModelLoadService の組み立てとシーンの口をつなぐ。
 // 3D 表示のメニュー・ライブラリからのドロップ(型 application/x-sv-library-item)・処理中の札と読み込みの札・配置ダイアログもここに置く。
-import { pointOpacity } from '../../shared/cloud-display.ts';
-import { type PaneDisplayPatch, type SharedDisplay, paneDisplayOf } from '../../shared/pane-display.ts';
+import { monoPointColor, pointOpacity } from '../../shared/cloud-display.ts';
+import { type PaneDisplayPatch, paneDisplayOf } from '../../shared/pane-display.ts';
 import { DisplayPopover } from './display-popover.ts';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild, viewChildren, type OnDestroy, type Signal } from '@angular/core';
 import type { Object3D } from 'three';
@@ -299,6 +299,14 @@ interface MenuState {
                   }
                 </svg>
               </button>
+              <!-- 遮蔽されたロケーションマーカーを非表示(機能設計 §20.5.12。2026-11-07 ユーザー指示で表示設定のパネルから帯のアイコンボタンにした)。壁の後ろに隠れた印。 -->
+              <button type="button" class="btn icon-toggle" data-testid="pano-markers-occlusion" [class.on]="primaryDisplay().markerOcclusion" [attr.aria-pressed]="primaryDisplay().markerOcclusion" [disabled]="!panoView.showMarkers()" [title]="i18n.t('settings.markerOcclusionTitle')" [attr.aria-label]="i18n.t('settings.markerOcclusion')" (click)="patchDisplay({ markerOcclusion: !primaryDisplay().markerOcclusion })">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M1.5 2.5h5.5v11H1.5z" />
+                  <path d="M7 12.2c.6 1.2 2.7 2.1 5.3 2.1 1 0 1.9-.1 2.7-.4" />
+                  <path d="M9.4 5.2h.6l.6 1h1.5a.8.8 0 0 1 .8.8v3.4a.8.8 0 0 1-.8.8H9.4" />
+                </svg>
+              </button>
             }
               @if (panoView.kind() === 'cloud') {
               <button type="button" class="btn icon-toggle" data-testid="view-dollhouse-toggle" [class.on]="dollhouse.isDollhouse()" [attr.aria-pressed]="dollhouse.isDollhouse()" [disabled]="!dollhouse.canToggle() || viewLock() !== 'none'" [title]="i18n.t('view.dollhouse')" [attr.aria-label]="i18n.t('view.dollhouse')" (click)="dollhouse.setMode(dollhouse.isDollhouse() ? 'normal' : 'dollhouse')">
@@ -338,7 +346,7 @@ interface MenuState {
                 </button>
               }
               @if (displayOpen() && panoView.kind() === 'cloud') {
-                <sv-display-popover [display]="primaryDisplay()" [shared]="sharedDisplay()" (displayChange)="patchDisplay($event)" (sharedChange)="patchDisplay($event)" (closed)="displayOpen.set(false)" />
+                <sv-display-popover [display]="primaryDisplay()" (displayChange)="patchDisplay($event)" (closed)="displayOpen.set(false)" />
               }
             </div>
           </div>
@@ -528,7 +536,6 @@ export class Viewport implements OnDestroy {
   protected readonly displayOpen = signal(false);
   /** プライマリビューの表示設定 = AppSettings の同じ名前の項目。 */
   protected readonly primaryDisplay = computed(() => paneDisplayOf(this.#settings.settings()));
-  protected readonly sharedDisplay = computed<SharedDisplay>(() => ({ pointBudget: this.#settings.settings().pointBudget }));
   readonly #theme = inject(ThemeService);
   readonly #instances = inject(InstanceService);
   readonly #notices = inject(NoticeService);
@@ -675,7 +682,7 @@ export class Viewport implements OnDestroy {
   }
 
   /** 3D 表示のペインの選択肢を保存する(詳細設計 §58.16)。 */
-  protected patchDisplay(p: PaneDisplayPatch | Partial<SharedDisplay>): void {
+  protected patchDisplay(p: PaneDisplayPatch): void {
     void this.#settings.patch(p);
   }
 
@@ -796,12 +803,12 @@ export class Viewport implements OnDestroy {
     });
     effect(() => {
       const c = this.controller();
-      const { pointBudget, pointSize, pointSizeMode, attenuatedPointSize, pointColorMode, edl, pointTransparency, cloudQuality } = this.#settings.settings();
+      const { pointBudget, pointSize, pointSizeMode, attenuatedPointSize, pointColorMode, edl, pointTransparency, cloudQuality, background } = this.#settings.settings();
       untracked(() => {
         c?.setBudget(pointBudget);
         c?.setPointSize(clampPointSize(pointSize), pointSizeMode, attenuatedPointSize);
         // 点群の表示の設定(詳細設計 §47.6)。
-        c?.setCloudDisplay({ colorMode: pointColorMode, opacity: pointOpacity(pointTransparency), edl, quality: cloudQuality });
+        c?.setCloudDisplay({ colorMode: pointColorMode, opacity: pointOpacity(pointTransparency), edl, quality: cloudQuality, monoColor: monoPointColor(background) });
       });
     });
     effect(() => {

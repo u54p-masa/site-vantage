@@ -420,3 +420,26 @@ describe('UT-6543 LodSelector.select はカメラごとの limits(範囲・段�
     expect(names(select.select([near, far], [tree(nodes, root)], BIG))).toEqual(['r', 'r0']);
   });
 });
+
+describe('UT-5918 LodSelector.select はカメラごとの budget を持つカメラがあれば、カメラごとに自分の上限で選んで和を取る(ペインごとの上限)', () => {
+  const root: PlainBox = { min: [-10, -10, -110], max: [10, 10, -90] };
+  const nodes = { r: 100, r0: 100 };
+  const r = Math.hypot(10, 10, 10) / 2;
+  const d = Math.hypot(5, 5, 105);
+  const heightFor = (px: number): number => (2 * px * d) / r;
+  const cam = (): LodCamera => view([0, 0, 0], [0, 0, -1], 90, heightFor(60));
+  it('a 1 つのカメラは自分の budget で選び(150 なら根だけ)、無ければ引数の budget', () => {
+    expect(names(select.select([{ ...cam(), budget: 150 }], [tree(nodes, root)], BIG))).toEqual(['r']);
+    expect(names(select.select([{ ...cam(), budget: 1000 }], [tree(nodes, root)], 150))).toEqual(['r', 'r0']);
+    expect(names(select.select([cam()], [tree(nodes, root)], 150))).toEqual(['r']);
+  });
+  it('b 複数のカメラ: budget 150 と 1000 なら和で r・r0、両方 150 なら r だけ。同じノードは 1 つで、引数の budget は budget の無いカメラに使う', () => {
+    const both = select.select([{ ...cam(), budget: 150 }, { ...cam(), budget: 1000 }], [tree(nodes, root)], BIG);
+    expect(names(both)).toEqual(['r', 'r0']);
+    expect(sum(both)).toBe(200);
+    expect(names(select.select([{ ...cam(), budget: 150 }, { ...cam(), budget: 150 }], [tree(nodes, root)], BIG))).toEqual(['r']);
+    expect(names(select.select([{ ...cam(), budget: 150 }, cam()], [tree(nodes, root)], 1000))).toEqual(['r', 'r0']);
+    // どのカメラも budget を持たなければ従来どおり 1 つの上限で和を取る。
+    expect(names(select.select([cam(), cam()], [tree(nodes, root)], 150))).toEqual(['r']);
+  });
+});

@@ -3,7 +3,7 @@
 // 状態は入力で受け、操作は出力で返す(ペインの部品が PaneView と設定へ写す)。testid はプライマリと同じ名前の前に prefix(pane-<位置>-)を付ける。右端に閉じるボタンを置く。
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
 import type { PaneCrop, PaneSource, PaneViewLock } from '../../shared/bridge-api.ts';
-import type { PaneDisplay, PaneDisplayPatch, SharedDisplay } from '../../shared/pane-display.ts';
+import type { PaneDisplay, PaneDisplayPatch } from '../../shared/pane-display.ts';
 import { DisplayPopover } from './display-popover.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
 import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
@@ -26,9 +26,8 @@ export interface ViewToolbarState {
   readonly projection: CloudProjection;
   /** そのペインのクロップの当て方(選んでいる 1 つを押した見た目にする)。 */
   readonly crop: PaneCrop;
-  /** そのペインの表示設定と全ペイン共通の項目(帯の「⋯」のパネルに出す)。 */
+  /** そのペインの表示設定(帯の「⋯」のパネルに出す。ロケーションマーカーの遮蔽は帯のアイコンボタン)。 */
   readonly display: PaneDisplay;
-  readonly shared: SharedDisplay;
   readonly viewLock: PaneViewLock;
   /** 視点がある(サイトを開いている)。 */
   readonly ready: boolean;
@@ -47,7 +46,7 @@ export type ViewToolbarAction =
   | { readonly kind: 'projection' }
   | { readonly kind: 'crop'; readonly crop: PaneCrop }
   | { readonly kind: 'display'; readonly patch: PaneDisplayPatch }
-  | { readonly kind: 'shared'; readonly patch: Partial<SharedDisplay> }
+  | { readonly kind: 'occlusion' }
   | { readonly kind: 'orient'; readonly button: OrientButton }
   | { readonly kind: 'lock'; readonly lock: Exclude<PaneViewLock, 'none'> }
   | { readonly kind: 'fit' }
@@ -75,6 +74,14 @@ export type ViewToolbarAction =
               @if (!s().markers) {
                 <path class="slash" d="M2.5 2.5l11 11" />
               }
+            </svg>
+          </button>
+          <!-- 遮蔽されたロケーションマーカーを非表示(機能設計 §20.5.12。2026-11-07 ユーザー指示で表示設定のパネルから帯のアイコンボタンにした)。壁の後ろに隠れた印。 -->
+          <button type="button" class="btn icon-toggle" [attr.data-testid]="id('pano-markers-occlusion')" [class.on]="s().display.markerOcclusion" [attr.aria-pressed]="s().display.markerOcclusion" [disabled]="!s().markers" [title]="i18n.t('settings.markerOcclusionTitle')" [attr.aria-label]="i18n.t('settings.markerOcclusion')" (click)="emit({ kind: 'occlusion' })">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M1.5 2.5h5.5v11H1.5z" />
+              <path d="M7 12.2c.6 1.2 2.7 2.1 5.3 2.1 1 0 1.9-.1 2.7-.4" />
+              <path d="M9.4 5.2h.6l.6 1h1.5a.8.8 0 0 1 .8.8v3.4a.8.8 0 0 1-.8.8H9.4" />
             </svg>
           </button>
         }
@@ -111,7 +118,7 @@ export type ViewToolbarAction =
             </button>
           }
           @if (displayOpen() && s().source === 'cloud') {
-            <sv-display-popover [prefix]="prefix()" [display]="s().display" [shared]="s().shared" (displayChange)="emit({ kind: 'display', patch: $event })" (sharedChange)="emit({ kind: 'shared', patch: $event })" (closed)="displayOpen.set(false)" />
+            <sv-display-popover [prefix]="prefix()" [display]="s().display" (displayChange)="emit({ kind: 'display', patch: $event })" (closed)="displayOpen.set(false)" />
           }
         </div>
       </div>

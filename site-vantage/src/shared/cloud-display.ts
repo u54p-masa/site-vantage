@@ -1,8 +1,8 @@
 // 点群の表示の設定(詳細設計 §47.2、機能設計 §47)。bundle-editor の cloud-settings.service.ts と dataset-style.ts の値・preset・丸めを移し、
 // 設定ファイルの読み直しと settings:update の検証、区画の操作から送る変更を組む純関数を置く。DOM・WebGL を持たない(main とレンダラが共有する)。
 
-/** 点の色の選び方(カラー = 点群の色、データセットの色 = データセットごとの単色)。 */
-export const POINT_COLOR_MODES = ['rgb', 'dataset'] as const;
+/** 点の色の選び方(カラー = 点群の色、データセットの色 = データセットごとの単色、単色 = 全部を 1 色。単色は X-Ray のプリセットのため 2026-11-07 に足した)。 */
+export const POINT_COLOR_MODES = ['rgb', 'dataset', 'mono'] as const;
 export type PointColorMode = (typeof POINT_COLOR_MODES)[number];
 export const POINT_COLOR_MODE_DEFAULT: PointColorMode = 'rgb';
 /** 点の透明度(%)の範囲と刻みと既定。0 が不透明。上限 99 は 2026-11-06 の実物レビューの指示(それまで 0〜95 の 5 刻み)。 */
@@ -129,6 +129,15 @@ export function budgetPatch(currentBudget: number, budget: number): { readonly p
 /** 不透明度 = 1 − 透明度 ÷ 100。 */
 export function pointOpacity(transparency: number): number {
   return 1 - transparency / 100;
+}
+
+/** 単色(X-Ray)の点の色: 背景が暗ければ白、明るければ黒(2026-11-07 ユーザー指示)。 */
+export const MONO_POINT_COLORS = { onDark: '#ffffff', onLight: '#000000' } as const;
+
+/** 背景色('#rrggbb')の相対輝度が 0.5 を超えれば黒、そうでなければ白。 */
+export function monoPointColor(background: string): string {
+  const [r, g, b] = datasetColorRgb(background);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5 ? MONO_POINT_COLORS.onLight : MONO_POINT_COLORS.onDark;
 }
 
 /** データセットの色(bundle-editor の DEFAULT_DATASET_COLORS と同じ 10 色・同じ順)。 */

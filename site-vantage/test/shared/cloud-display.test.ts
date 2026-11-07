@@ -5,6 +5,8 @@ import {
   CLOUD_MIN_NODE_PIXELS,
   CLOUD_RANGE,
   DEFAULT_CLOUD_QUALITY,
+  MONO_POINT_COLORS,
+  POINT_COLOR_MODES,
   POINT_TRANSPARENCY,
   budgetPatch,
   datasetColorMap,
@@ -14,6 +16,7 @@ import {
   isPointColorMode,
   isPointTransparency,
   isQualityValue,
+  monoPointColor,
   normalizeQualityValue,
   parseCloudQualityPatch,
   parseQualityValue,
@@ -86,5 +89,18 @@ describe('cloud-display', () => {
       [9, '#009e73'],
     ]);
     expect(datasetColorRgb('#ff8000')).toEqual([1, 128 / 255, 0]);
+  });
+});
+
+describe('UT-5917 点の色の選び方に単色(mono)があり、monoPointColor は背景の相対輝度が 0.5 を超えれば黒、そうでなければ白', () => {
+  it('mono と背景ごとの色', () => {
+    expect(POINT_COLOR_MODES).toEqual(['rgb', 'dataset', 'mono']);
+    expect(isPointColorMode('mono')).toBe(true);
+    expect(MONO_POINT_COLORS).toEqual({ onDark: '#ffffff', onLight: '#000000' });
+    // 黒・濃い灰・灰(#808080 = 0.502)は白、白・明るい灰は黒。
+    for (const bg of ['#000000', '#1e1e1e', '#404040', '#7f7f7f']) expect(monoPointColor(bg), bg).toBe('#ffffff');
+    for (const bg of ['#ffffff', '#e0e0e0', '#808080', '#ffff00']) expect(monoPointColor(bg), bg).toBe('#000000');
+    // 彩度の高い色は輝度で決まる(青は暗く、黄は明るい)。
+    expect(monoPointColor('#0000ff')).toBe('#ffffff');
   });
 });

@@ -232,6 +232,8 @@ describe('UT-6536 PaneView.lodView', () => {
     expect(pane.lodView(300, null)).toEqual({ camera: pane.activeCamera, height: 300, crop: null });
     expect(pane.lodView(300, null)?.camera).toBe(pane.orthoCamera);
     expect(pane.lodView(300, undefined)).toEqual({ camera: pane.orthoCamera, height: 300 });
+    // ペインごとの表示設定の limits と上限(budget)はあるときだけ載せる(詳細設計 §47.6)。
+    expect(pane.lodView(300, null, { maxDepth: 8, minNodePixels: 50 }, 4_000_000)).toEqual({ camera: pane.orthoCamera, height: 300, crop: null, limits: { maxDepth: 8, minNodePixels: 50 }, budget: 4_000_000 });
     pane.openPano({ imageId: 1, position: [1, 1, 1] });
     expect(pane.lodView(300, null)).toBeNull();
     pane.closePano();

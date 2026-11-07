@@ -213,7 +213,7 @@ cases:
 
   - id: UT-3030
     type: whitebox
-    title: "<sv-display-panel> は見出し「表示」と点の上限・点の大きさ・背景色だけを持つ(2026-11-07 から値は入力 display・shared、変更は出力)"
+    title: "<sv-display-panel> は見出し「表示」と、点群品質のプリセットと詳細設定、点群表示のプリセットと詳細設定、エッジの強調・背景色をこの順に持ち、遮蔽の入切を持たない(値は入力 display、変更は出力 displayChange)"
     origin: agent
     status: active
     priority: high
@@ -222,7 +222,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-split-sources.test.ts
     implemented: true
     input: "display-panel.ts の原文"
-    expected: "settings.displayTitle の見出し、point-budget・point-size-mode・point-size・point-size-value・background-color・'background-preset-' +・background-reset の testId を持つ。crop-・floor-cut-・show-pois・inference-open・plate・bim- の testId を持たない"
+    expected: "settings.displayTitle の見出し、cloud-quality-presets・'cloud-quality-preset-' + p・cloud-quality-more・cloud-quality-panel・q.testId・point-budget・display-presets・'display-preset-' + p・display-more・display-detail-panel・point-color-mode・point-transparency・point-size-mode・point-size・point-size-value・cloud-edl・background-color・'background-preset-' +・background-reset の testId を持ち、settings.qualityTitle → cloud-quality-presets → cloud-quality-more → settings.displayPresetTitle → display-presets → display-more → cloud-edl → background-color の順。marker-occlusion と crop-・floor-cut-・show-pois・inference-open・plate・bim- の testId を持たない"
 
   - id: UT-3031
     type: whitebox

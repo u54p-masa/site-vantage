@@ -119,6 +119,8 @@ export class CloudView {
   #selection: LodResult = { selected: [], proxies: [] };
   #selectedKeys: ReadonlySet<string> = new Set();
   #budget = 8_000_000;
+  /** 直近の選び直しで渡したカメラの上限の最大(ペインごとの上限。控えを捨てる目安に使う。詳細設計 §47.6)。 */
+  #viewBudget = 0;
   /** 段の上限と最小ノードサイズ(詳細設計 §47.4)。 */
   #limits: LodLimits = LOD_LIMITS_DEFAULT;
   #rangeFar: number | null = null;
@@ -274,6 +276,11 @@ export class CloudView {
   /** 点の色の選び方(共有の uniform を書き換えるだけ。選び直さない)。 */
   setColorMode(mode: PointColorMode): void {
     this.#uniforms.uColorMode.value = CLOUD_COLOR_MODE[mode];
+  }
+
+  /** 単色(X-Ray)の点の色('#rrggbb'。共有の uniform を書き換えるだけ。詳細設計 §47.4)。 */
+  setMonoColor(hex: string): void {
+    this.#uniforms.uMonoColor.value.set(hex);
   }
 
   /** データセットの色(ID → '#rrggbb')を置き換え、載っているノードの材質へ書く。 */
@@ -619,6 +626,7 @@ export class CloudView {
   /** 複数のカメラの和で選び直す(詳細設計 §58.10)。範囲は limits の maxDistance で渡し、選ぶ側が透視のカメラごとに当てる。 */
   updateViews(views: readonly LodCamera[]): void {
     const trees = [...this.#trees.values()].filter((t) => !this.#hidden.has(t.dataset));
+    this.#viewBudget = views.reduce((m, v) => Math.max(m, v.budget ?? 0), 0);
     this.#selection = this.#selector.select(views, trees, this.#budget, this.#cropOriented, this.#ceiling, this.#rangeFar === null ? this.#limits : { ...this.#limits, maxDistance: this.#rangeFar });
     const selectedKeys = new Set(this.#selection.selected.map((s) => key(s.dataset, s.name)));
     this.#selectedKeys = selectedKeys;
@@ -639,7 +647,7 @@ export class CloudView {
   }
 
   #evict(byteLimit: number): void {
-    for (const removed of this.#cache.evict(this.#budget, this.#selectedKeys, byteLimit)) {
+    for (const removed of this.#cache.evict(Math.max(this.#budget, this.#viewBudget), this.#selectedKeys, byteLimit)) {
       this.#evictedNodes++;
       this.#disposeNode(removed.key, removed.value);
     }

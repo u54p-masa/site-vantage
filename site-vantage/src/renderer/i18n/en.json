@@ -180,17 +180,26 @@
     "pointColor": "Point color",
     "pointColorRgb": "RGB",
     "pointColorDataset": "Dataset color",
+    "pointColorMono": "Mono",
     "edl": "Edge enhancement (EDL)",
     "pointTransparency": "Transparency (%)",
     "quality": "Display quality",
     "qualityPreset": {
-      "highPerformance": "High performance",
+      "highPerformance": "Speed",
       "balanced": "Balanced",
-      "highQuality": "High quality",
+      "highQuality": "Quality",
       "outdoor": "Outdoor",
       "custom": "Custom"
     },
     "qualityMore": "More settings",
+    "qualityTitle": "Point cloud quality",
+    "displayPresetTitle": "Point cloud display",
+    "advanced": "Advanced",
+    "displayPreset": {
+      "color": "Color",
+      "dataset": "Dataset",
+      "xray": "X-Ray"
+    },
     "qualityRange": "Range (m)",
     "qualityDepth": "Level of detail (octree)",
     "qualityMinNode": "Min node size (px)"

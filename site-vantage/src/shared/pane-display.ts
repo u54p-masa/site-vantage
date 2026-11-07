@@ -1,6 +1,6 @@
 // ペインごとの点群の表示設定(機能設計 §47.2・§58.14、詳細設計 §47.6・§58.16)。main と renderer の両方が読む。
 // bridge-api.ts と center-layout.ts がここの値を import するので、ここは cloud-display.ts 以外を import しない。
-// 上限(pointBudget)だけは全ペイン共通で AppSettings に持つ(ここには含めない)。ロケーションマーカーの遮蔽(markerOcclusion)は 2026-11-07 にペインごとへ移した。
+// ロケーションマーカーの遮蔽(markerOcclusion)と上限(pointBudget)も 2026-11-07 にペインごとへ移した(全ペイン共通の項目は無い)。点群表示のプリセット(DISPLAY_PRESETS)もここに置く。
 import { type CloudQualitySettings, DEFAULT_CLOUD_QUALITY, EDL_DEFAULT, POINT_COLOR_MODE_DEFAULT, POINT_TRANSPARENCY, type PointColorMode, isPointColorMode, isPointTransparency, parseCloudQualityPatch, readCloudQuality } from './cloud-display.ts';
 
 /** 点の大きさの方式(既定は減衰)。 */
@@ -12,6 +12,10 @@ export const POINT_SIZE_LIMIT = { min: 1, max: 5, default: 2 } as const;
 export const ATTENUATED_POINT_SIZE_LIMIT = { min: 0.01, max: 1, step: 0.01, default: 0.7 } as const;
 /** 3D 表示の背景色の既定(詳細設計 §12.14)。 */
 export const DEFAULT_BACKGROUND = '#000000';
+/** 描く点の数の上限の選択肢と既定(機能設計 §2.6。bridge-api.ts の SETTINGS_LIMITS.pointBudget と同じ値。2026-11-07 にペインごとにした)。 */
+export const POINT_BUDGET_OPTIONS: readonly number[] = [2_000_000, 4_000_000, 8_000_000, 16_000_000, 24_000_000, 40_000_000, 60_000_000, 100_000_000];
+export const POINT_BUDGET_DEFAULT = 8_000_000;
+export const isPointBudget = (v: unknown): v is number => POINT_BUDGET_OPTIONS.includes(v as number);
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -44,8 +48,10 @@ export interface PaneDisplay {
   readonly cloudQuality: CloudQualitySettings;
   /** ロケーションマーカーを点群の深度で隠す(機能設計 §20.5.12。副ペインは詳細設計 §58.7)。 */
   readonly markerOcclusion: boolean;
+  /** 描く点の数の上限(そのペインのカメラの分。詳細設計 §47.6)。 */
+  readonly pointBudget: number;
 }
-export const PANE_DISPLAY_KEYS = ['pointColorMode', 'edl', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'pointTransparency', 'background', 'cloudQuality', 'markerOcclusion'] as const;
+export const PANE_DISPLAY_KEYS = ['pointColorMode', 'edl', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'pointTransparency', 'background', 'cloudQuality', 'markerOcclusion', 'pointBudget'] as const;
 /** 変更(cloudQuality は項目ごと)。AppSettings の変更(SettingsPatch)と同じ形。 */
 export type PaneDisplayPatch = Partial<Omit<PaneDisplay, 'cloudQuality'>> & { readonly cloudQuality?: Partial<CloudQualitySettings> };
 
@@ -59,6 +65,7 @@ export const DEFAULT_PANE_DISPLAY: PaneDisplay = {
   background: DEFAULT_BACKGROUND,
   cloudQuality: DEFAULT_CLOUD_QUALITY,
   markerOcclusion: false,
+  pointBudget: POINT_BUDGET_DEFAULT,
 };
 
 const CHECK: { readonly [K in keyof PaneDisplay]: (v: unknown) => v is PaneDisplay[K] } = {
@@ -71,9 +78,10 @@ const CHECK: { readonly [K in keyof PaneDisplay]: (v: unknown) => v is PaneDispl
   background: isBackground,
   cloudQuality: isCloudQuality,
   markerOcclusion: (v): v is boolean => typeof v === 'boolean',
+  pointBudget: isPointBudget,
 };
 
-/** 厳しい検証(settings:update の center の中)。9 項目がそろって正しく、知らないキーが無い。 */
+/** 厳しい検証(settings:update の center の中)。10 項目がそろって正しく、知らないキーが無い。 */
 export function isPaneDisplay(v: unknown): v is PaneDisplay {
   return isRecord(v) && Object.keys(v).length === PANE_DISPLAY_KEYS.length && PANE_DISPLAY_KEYS.every((k) => k in v && CHECK[k](v[k]));
 }
@@ -100,12 +108,34 @@ export function mergePaneDisplay(d: PaneDisplay, patch: PaneDisplayPatch): PaneD
   return samePaneDisplay(next, d) ? d : next;
 }
 
-/** AppSettings(プライマリの表示設定)から 9 項目を取り出す。 */
+/** AppSettings(プライマリの表示設定)から 10 項目を取り出す。 */
 export function paneDisplayOf(s: PaneDisplay): PaneDisplay {
-  return { pointColorMode: s.pointColorMode, edl: s.edl, pointSize: s.pointSize, pointSizeMode: s.pointSizeMode, attenuatedPointSize: s.attenuatedPointSize, pointTransparency: s.pointTransparency, background: s.background, cloudQuality: s.cloudQuality, markerOcclusion: s.markerOcclusion };
+  return { pointColorMode: s.pointColorMode, edl: s.edl, pointSize: s.pointSize, pointSizeMode: s.pointSizeMode, attenuatedPointSize: s.attenuatedPointSize, pointTransparency: s.pointTransparency, background: s.background, cloudQuality: s.cloudQuality, markerOcclusion: s.markerOcclusion, pointBudget: s.pointBudget };
 }
 
-/** 全ペイン共通の表示の項目(AppSettings に持つ。表示設定のパネルに「全ペイン共通」と添えて出す)。 */
-export interface SharedDisplay {
-  readonly pointBudget: number;
+/**
+ * 点群表示のプリセット(機能設計 §47.2。2026-11-07 ユーザー指示)。点の色・透明度・点の大きさの方式と値をまとめて替える。
+ * X-Ray の点の色は単色(mono)で、実際の色は背景の明るさで白か黒(cloud-display.ts の monoPointColor)。固定の点の大きさは 1〜5 px の整数なので X-Ray は 1 px。
+ */
+export const DISPLAY_PRESETS = {
+  color: { pointColorMode: 'rgb', pointTransparency: 0, pointSizeMode: 'attenuated', attenuatedPointSize: 0.3 },
+  dataset: { pointColorMode: 'dataset', pointTransparency: 0, pointSizeMode: 'attenuated', attenuatedPointSize: 0.3 },
+  xray: { pointColorMode: 'mono', pointTransparency: 99, pointSizeMode: 'fixed', pointSize: 1 },
+} as const satisfies Record<string, PaneDisplayPatch>;
+export type DisplayPresetId = keyof typeof DISPLAY_PRESETS;
+export const DISPLAY_PRESET_IDS = Object.keys(DISPLAY_PRESETS) as readonly DisplayPresetId[];
+
+/** プリセットを選んだときの変更(知らない ID は null)。 */
+export function displayPresetPatch(id: string): PaneDisplayPatch | null {
+  return (DISPLAY_PRESET_IDS as readonly string[]).includes(id) ? DISPLAY_PRESETS[id as DisplayPresetId] : null;
+}
+
+/** 今の表示設定に一致するプリセット(そのプリセットが持つ項目が全部同じ値)。無ければ null(個別に変えた状態)。 */
+export function matchingDisplayPreset(d: PaneDisplay): DisplayPresetId | null {
+  const values = d as unknown as Record<string, unknown>;
+  for (const id of DISPLAY_PRESET_IDS) {
+    const p = DISPLAY_PRESETS[id] as Record<string, unknown>;
+    if (Object.keys(p).every((k) => values[k] === p[k])) return id;
+  }
+  return null;
 }

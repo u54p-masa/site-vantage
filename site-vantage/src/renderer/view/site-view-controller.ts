@@ -34,7 +34,7 @@ import { POI_OCCLUDE_BIAS_M, POI_STATE, PoiLayer } from './poi-layer.ts';
 import { pickPoi, poiBox, poiFocusView, projectPois, type ScreenPoi } from './poi-pick.ts';
 import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitPointsView, fitSphereView, fitView, moveSpeed, panDepth, rangeFar, unionBoxes } from './site-fit.ts';
 import { type ViewLock, boxCenter, flatLockCamera, isFlatLock, sideLockOrbit } from './view-lock.ts';
-import { DEFAULT_CLOUD_QUALITY, POINT_COLOR_MODE_DEFAULT, type CloudQualitySettings, type PointColorMode } from '../../shared/cloud-display.ts';
+import { DEFAULT_CLOUD_QUALITY, MONO_POINT_COLORS, POINT_COLOR_MODE_DEFAULT, type CloudQualitySettings, type PointColorMode } from '../../shared/cloud-display.ts';
 import type { CloudDisplayProbe } from '../../shared/test-probe.ts';
 import type { ViewEngine } from './view-engine.ts';
 import type { VolumeLayer } from './volume-layer.ts';
@@ -89,6 +89,8 @@ export interface CloudDisplay {
   readonly opacity: number;
   readonly edl: boolean;
   readonly quality: CloudQualitySettings;
+  /** 単色(X-Ray)の点の色('#rrggbb'。背景の明るさで決める。詳細設計 §47.4)。 */
+  readonly monoColor: string;
 }
 
 /** 計測の配線に要るもの(詳細設計 §13.10)。無ければ計測を持たない。 */
@@ -221,7 +223,7 @@ export class SiteViewController {
   /** カメラの種類(ナビゲータが視点を持つ前に受けた種類も覚える。詳細設計 §12.7.2)。 */
   #cameraKind: CameraKind = 'firstPerson';
   /** 点群の表示の設定(詳細設計 §47.6)と、ViewEngine へエッジの強調を渡しているか。 */
-  #display: CloudDisplay = { colorMode: POINT_COLOR_MODE_DEFAULT, opacity: 1, edl: false, quality: DEFAULT_CLOUD_QUALITY };
+  #display: CloudDisplay = { colorMode: POINT_COLOR_MODE_DEFAULT, opacity: 1, edl: false, quality: DEFAULT_CLOUD_QUALITY, monoColor: MONO_POINT_COLORS.onDark };
   #edlOn = false;
   /** 遠い面に範囲を当てているか(試験の口)。 */
   #rangeApplied = false;
@@ -1204,6 +1206,7 @@ export class SiteViewController {
     const prev = this.#display;
     this.#display = d;
     this.view.setColorMode(d.colorMode);
+    this.view.setMonoColor(d.monoColor);
     this.view.setPointOpacity(d.opacity);
     const edl = d.edl && d.opacity === 1;
     if (edl !== this.#edlOn) this.#engine.setEdl?.(edl ? this.view.root : null);

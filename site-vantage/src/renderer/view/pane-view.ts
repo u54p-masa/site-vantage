@@ -287,11 +287,11 @@ export class PaneView {
   }
 
   /** 選び直しの口(点群の表示の間だけ。パノラマの表示・視点が無い間は null)。crop を省けば選び直しのクロップの引数を使う。 */
-  lodView(heightPx: number, crop: OrientedBox | null | undefined, limits?: LodLimits): LodCamera | null {
+  lodView(heightPx: number, crop: OrientedBox | null | undefined, limits?: LodLimits, budget?: number): LodCamera | null {
     if (this.#panoOn || this.#disposed || this.navigator.camera === null) return null;
     const camera = this.activeCamera;
     const base: LodCamera = crop === undefined ? { camera, height: heightPx } : { camera, height: heightPx, crop };
-    return limits === undefined ? base : { ...base, limits };
+    return { ...base, ...(limits === undefined ? {} : { limits }), ...(budget === undefined ? {} : { budget }) };
   }
 
   dispose(): void {

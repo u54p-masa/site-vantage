@@ -48,7 +48,10 @@ describe('点の材質', () => {
     const shared = createSharedUniforms();
     expect(shared.uColorMode.value).toBe(CLOUD_COLOR_MODE.rgb);
     expect(shared.uOpacity.value).toBe(1);
-    expect(CLOUD_VERTEX_SHADER).toContain('uColorMode == 1 ? uDatasetColor : color');
+    expect(CLOUD_VERTEX_SHADER).toContain('uColorMode == 1 ? uDatasetColor : uColorMode == 2 ? uMonoColor : color');
+    // 単色(X-Ray)の色は共有の uMonoColor(既定は白)。
+    expect(CLOUD_COLOR_MODE.mono).toBe(2);
+    expect(shared.uMonoColor.value.getHexString()).toBe('ffffff');
     expect(CLOUD_VERTEX_SHADER).toContain('uRangeFar');
     expect(CLOUD_FRAGMENT_SHADER).toContain('vec4(vColor, uOpacity)');
     const m = createCloudMaterial(shared, false, [1, 0, 0]);
@@ -97,6 +100,11 @@ describe('CloudView の点の色と不透明度', () => {
     const h = cloudHarness();
     h.view.setColorMode('dataset');
     expect(h.view.sharedUniforms.uColorMode.value).toBe(1);
+    h.view.setColorMode('mono');
+    expect(h.view.sharedUniforms.uColorMode.value).toBe(2);
+    h.view.setMonoColor('#000000');
+    expect(h.view.sharedUniforms.uMonoColor.value.getHexString()).toBe('000000');
+    h.view.setColorMode('dataset');
     expect([...h.view.datasetColors.get(3)!]).toEqual([1, 0, 0]);
     // 表に無いデータセットは位置(1)の色 #d55e00。
     expect(h.view.datasetColors.get(4)![0]).toBeCloseTo(0xd5 / 255);
@@ -176,7 +184,7 @@ describe('SiteViewController.setCloudDisplay', () => {
     const h = controllerHarness();
     const farBefore = h.engine.camera.far;
     const reselect = vi.spyOn(h.c, 'reselectNow');
-    h.c.setCloudDisplay({ colorMode: 'rgb', opacity: 1, edl: false, quality: DEFAULT_CLOUD_QUALITY });
+    h.c.setCloudDisplay({ colorMode: 'rgb', monoColor: '#ffffff', opacity: 1, edl: false, quality: DEFAULT_CLOUD_QUALITY });
     const p = h.c.cloudDisplayProbe();
     expect(h.engine.camera.far).toBe(farBefore);
     const eye = h.c.navigator.camera!.position;
@@ -184,12 +192,12 @@ describe('SiteViewController.setCloudDisplay', () => {
     expect(p.rangeApplied).toBe(expected < farBefore);
     if (p.rangeApplied) expect(p.far).toBeCloseTo(expected);
     // 範囲を 1000 m にすると遠い面より遠く、当てない。
-    h.c.setCloudDisplay({ colorMode: 'rgb', opacity: 1, edl: false, quality: { ...DEFAULT_CLOUD_QUALITY, range: 1000 } });
+    h.c.setCloudDisplay({ colorMode: 'rgb', monoColor: '#ffffff', opacity: 1, edl: false, quality: { ...DEFAULT_CLOUD_QUALITY, range: 1000 } });
     expect(reselect).toHaveBeenCalled();
     expect(h.c.cloudDisplayProbe().rangeApplied).toBe(rangeFar(eye, h.c.view.bounds()!, 1000) < h.engine.camera.far);
     // 箱の中に入った一人称: 視点から 150 m。
     h.c.navigator.set({ position: [200, 200, 5], yaw: 0, pitch: 0, fov: 60 });
-    h.c.setCloudDisplay({ colorMode: 'rgb', opacity: 1, edl: false, quality: { ...DEFAULT_CLOUD_QUALITY, range: 150 } });
+    h.c.setCloudDisplay({ colorMode: 'rgb', monoColor: '#ffffff', opacity: 1, edl: false, quality: { ...DEFAULT_CLOUD_QUALITY, range: 150 } });
     expect(h.c.cloudDisplayProbe()).toMatchObject({ rangeApplied: true, far: 150 });
     expect(h.c.view.rangeFar).toBe(150);
     // オービットには当てない。
@@ -197,24 +205,24 @@ describe('SiteViewController.setCloudDisplay', () => {
     expect(h.c.cloudDisplayProbe().rangeApplied).toBe(false);
     expect(h.c.view.rangeFar).toBeNull();
     reselect.mockClear();
-    h.c.setCloudDisplay({ colorMode: 'rgb', opacity: 1, edl: false, quality: { ...DEFAULT_CLOUD_QUALITY, maxDepth: 3 } });
+    h.c.setCloudDisplay({ colorMode: 'rgb', monoColor: '#ffffff', opacity: 1, edl: false, quality: { ...DEFAULT_CLOUD_QUALITY, maxDepth: 3 } });
     expect(reselect).toHaveBeenCalled();
     expect(h.c.cloudDisplayProbe().maxDepth).toBe(3);
   });
 
   it('UT-5916 不透明のときだけエッジの強調を ViewEngine へ渡し、点の色・不透明度を CloudView へ渡して試験の口に出す', () => {
     const h = controllerHarness();
-    h.c.setCloudDisplay({ colorMode: 'dataset', opacity: 1, edl: true, quality: DEFAULT_CLOUD_QUALITY });
+    h.c.setCloudDisplay({ colorMode: 'dataset', monoColor: '#ffffff', opacity: 1, edl: true, quality: DEFAULT_CLOUD_QUALITY });
     expect(h.setEdl).toHaveBeenLastCalledWith(h.c.view.root);
     expect(h.c.cloudDisplayProbe()).toMatchObject({ colorMode: 'dataset', edl: true, opacity: 1 });
     expect(h.c.view.sharedUniforms.uColorMode.value).toBe(1);
-    h.c.setCloudDisplay({ colorMode: 'dataset', opacity: 0.5, edl: true, quality: DEFAULT_CLOUD_QUALITY });
+    h.c.setCloudDisplay({ colorMode: 'dataset', monoColor: '#ffffff', opacity: 0.5, edl: true, quality: DEFAULT_CLOUD_QUALITY });
     expect(h.setEdl).toHaveBeenLastCalledWith(null);
     expect(h.c.cloudDisplayProbe()).toMatchObject({ edl: false, opacity: 0.5 });
     expect(h.c.view.sharedUniforms.uOpacity.value).toBe(0.5);
-    h.c.setCloudDisplay({ colorMode: 'rgb', opacity: 1, edl: true, quality: DEFAULT_CLOUD_QUALITY });
+    h.c.setCloudDisplay({ colorMode: 'rgb', monoColor: '#ffffff', opacity: 1, edl: true, quality: DEFAULT_CLOUD_QUALITY });
     expect(h.setEdl).toHaveBeenLastCalledWith(h.c.view.root);
-    h.c.setCloudDisplay({ colorMode: 'rgb', opacity: 1, edl: false, quality: DEFAULT_CLOUD_QUALITY });
+    h.c.setCloudDisplay({ colorMode: 'rgb', monoColor: '#ffffff', opacity: 1, edl: false, quality: DEFAULT_CLOUD_QUALITY });
     expect(h.setEdl).toHaveBeenLastCalledWith(null);
     expect(h.c.cloudDisplayProbe().datasetColors.map((d) => d.id)).toEqual([1]);
   });

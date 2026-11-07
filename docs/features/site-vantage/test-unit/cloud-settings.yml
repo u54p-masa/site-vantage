@@ -147,7 +147,7 @@ cases:
 
   - id: UT-5911
     type: whitebox
-    title: "点の材質は共有の uColorMode・uOpacity とノードの uDatasetColor を持ち、setMaterialTranslucent は透明と深度の書き込みを切り替え、同じ値では needsUpdate を進めない"
+    title: "点の材質は共有の uColorMode・uMonoColor・uOpacity とノードの uDatasetColor を持ち、setMaterialTranslucent は透明と深度の書き込みを切り替え、同じ値では needsUpdate を進めない"
     origin: agent
     status: active
     priority: high
@@ -156,7 +156,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/cloud-display-view.test.ts
     implemented: true
     input: "createCloudMaterial(shared, false, [1, 0, 0])、setMaterialDatasetColor、setMaterialTranslucent を真・真・偽"
-    expected: "シェーダに uColorMode・uDatasetColor・uOpacity、色は (1, 0, 0) から書き換わる、真で transparent 真・depthWrite 偽、2 回目は版が進まない、偽で戻る"
+    expected: "シェーダに uColorMode・uDatasetColor・uMonoColor(uColorMode 2 で単色。既定 白)・uOpacity、色は (1, 0, 0) から書き換わる、真で transparent 真・depthWrite 偽、2 回目は版が進まない、偽で戻る"
 
   - id: UT-5912
     type: whitebox
@@ -169,7 +169,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/cloud-display-view.test.ts
     implemented: true
     input: "データセット 2 つ(色の表あり・なし)、ノードを 1 つ載せてから setPointOpacity(0.5)、その後にもう 1 つ載せる、setColorMode('dataset')"
-    expected: "uColorMode 1、ノードの uDatasetColor は表の色(無ければ位置の色)、2 つのノードとも transparent 真、setPointOpacity(1) で戻る"
+    expected: "uColorMode 1(mono で 2、setMonoColor('#000000') で uMonoColor が黒)、ノードの uDatasetColor は表の色(無ければ位置の色)、2 つのノードとも transparent 真、setPointOpacity(1) で戻る"
 
   - id: UT-5913
     type: blackbox
@@ -222,3 +222,29 @@ cases:
     implemented: true
     input: "{ colorMode: 'dataset', opacity: 1, edl: true }、{ opacity: 0.5, edl: true }、{ edl: false }"
     expected: "1 つ目は setEdl(根)・probe の edl 真・colorMode dataset、2 つ目は setEdl(null)・translucent、3 つ目は setEdl(null)"
+
+  - id: UT-5917
+    type: blackbox
+    title: "点の色の選び方に単色(mono)があり、monoPointColor は背景の相対輝度が 0.5 を超えれば黒、そうでなければ白"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/cloud-display.ts の POINT_COLOR_MODES・MONO_POINT_COLORS・monoPointColor"
+    design_ref: "detailed-design.md §47.2"
+    spec_file: site-vantage/test/shared/cloud-display.test.ts
+    implemented: true
+    input: "背景 #000000・#1e1e1e・#404040・#7f7f7f・#0000ff、#ffffff・#e0e0e0・#808080・#ffff00"
+    expected: "POINT_COLOR_MODES は rgb・dataset・mono。前者は白 #ffffff、後者は黒 #000000(#808080 は輝度 0.502 で黒)"
+
+  - id: UT-5918
+    type: blackbox
+    title: "LodSelector.select はカメラごとの budget を持つカメラがあれば、カメラごとに自分の上限で選んで和を取る(ペインごとの上限)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/lod-selector.ts の select・mergeResults"
+    design_ref: "detailed-design.md §47.6"
+    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    implemented: true
+    input: "r 100 点・r0 100 点の木。a. 1 つのカメラ(budget 150 / budget 1000 と引数 150 / budget 無しと引数 150) b. 2 つのカメラ(150 と 1000、150 と 150、150 と無し + 引数 1000、どちらも無し + 引数 150)"
+    expected: "a. r だけ / r・r0 / r だけ b. r・r0(合計 200。同じノードは 1 つ)/ r だけ / r・r0 / r だけ"

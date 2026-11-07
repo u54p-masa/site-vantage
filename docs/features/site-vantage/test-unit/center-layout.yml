@@ -482,7 +482,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/pane-view.test.ts
     implemented: true
     input: "点群の表示で lodView(300, null)、パノラマの表示で lodView(300, null)"
-    expected: "前者は { camera: activeCamera, height: 300, crop: null }、後者は null"
+    expected: "前者は { camera: activeCamera, height: 300, crop: null }、後者は null。limits と budget(4,000,000)を渡せばその 2 つも載る"
 
   - id: UT-6537
     type: whitebox
@@ -495,7 +495,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "view-toolbar.ts に view-kind-pano・pano-markers-toggle・view-dollhouse-toggle・view-orbit・view-projection・view-crop-(own・linked の 2 つのトグル)・view-display-menu・view-orient-・view-lock-・view-fit の名前と sv-orient-icon・sv-view-lock-icon があり、pane-3d.ts が sv-view-toolbar と pane-…- の前置きを持つ。帯の testid の並びが viewport.ts の帯の並びと同じ"
+    expected: "view-toolbar.ts に view-kind-pano・pano-markers-toggle・pano-markers-occlusion(遮蔽の入切)・view-dollhouse-toggle・view-orbit・view-projection・view-crop-(own・linked の 2 つのトグル)・view-display-menu・view-orient-・view-lock-・view-fit の名前と sv-orient-icon・sv-view-lock-icon があり、pane-3d.ts が sv-view-toolbar と pane-…- の前置きを持つ。帯の testid の並びが viewport.ts の帯の並びと同じ"
 
   - id: UT-6538
     type: blackbox
@@ -551,7 +551,7 @@ cases:
 
   - id: UT-6542
     type: blackbox
-    title: "ペインごとの表示設定の読み(readPaneDisplay)は欠けた・不正な項目を既定で埋め、厳しい検証(isPaneDisplay)は 9 項目がそろって正しいときだけ真。mergePaneDisplay・paneDisplayOf とレイアウトの読み書き"
+    title: "ペインごとの表示設定の読み(readPaneDisplay)は欠けた・不正な項目を既定で埋め、厳しい検証(isPaneDisplay)は 10 項目がそろって正しいときだけ真。mergePaneDisplay・paneDisplayOf とレイアウトの読み書き"
     origin: agent
     status: active
     priority: high
@@ -560,7 +560,7 @@ cases:
     spec_file: site-vantage/test/shared/pane-display.test.ts
     implemented: true
     input: "a. undefined、{ pointSize 4・edl 'yes'・background '#FFFFFF'・cloudQuality { maxDepth 5 } }、fallback 付きで不正な pointSize b. そろった値・余分なキー・edl の欠け・range −1・pointSizeMode 'big' c. 空の変更・同じ値・edl と cloudQuality の一部 d. display を消した DEFAULT_CENTER_LAYOUT の写し、display の pointSize 5"
-    expected: "a. 既定の同じ参照、pointSize 4 と maxDepth 5 だけ替わる、fallback の同じ参照 b. 真・偽・偽・偽・偽 c. 同じ参照、edl と preset custom・range 20 だけ替わる、AppSettings の 8 項目を取り出す d. readCenterLayout は既定の display で埋め、parseCenterLayout は null、そろっていれば通り pointSize 5 を保つ マーカーの遮蔽 markerOcclusion は 9 項目め(既定 false、真偽値だけ。paneDisplayOf は AppSettings の同じ項目を写す)"
+    expected: "a. 既定の同じ参照、pointSize 4 と maxDepth 5 だけ替わる、fallback の同じ参照 b. 真・偽・偽・偽・偽 c. 同じ参照、edl と preset custom・range 20 だけ替わる、AppSettings の 8 項目を取り出す d. readCenterLayout は既定の display で埋め、parseCenterLayout は null、そろっていれば通り pointSize 5 を保つ マーカーの遮蔽 markerOcclusion は 9 項目め(既定 false、真偽値だけ)、上限 pointBudget は 10 項目め(既定 800 万、POINT_BUDGET_OPTIONS = SETTINGS_LIMITS.pointBudget.options の 8 つだけ。paneDisplayOf は AppSettings の同じ項目を写す)"
 
   - id: UT-6543
     type: blackbox
@@ -599,4 +599,17 @@ cases:
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "pane-3d.ts が host.marks() を SubViewFrame.marks に渡し(occlude = display.markerOcclusion && 点群の表示)、当たりを screenGroups で取り、ctx.ellipse を持たない。view-engine.ts が marks.occlude で副ペインごとの MarkComposite の描画先へ描いて compose する。pano-view-controller.ts が subViewMarks を持ち、印の入切を setGroups の visible に写し、入切が偽なら当たりを返さない。display-panel.ts は遮蔽を display から読み、共通の項目は pointBudget だけ"
+    expected: "pane-3d.ts が host.marks() を SubViewFrame.marks に渡し(occlude = display.markerOcclusion && 点群の表示)、当たりを screenGroups で取り、ctx.ellipse を持たない。view-engine.ts が marks.occlude で副ペインごとの MarkComposite の描画先へ描いて compose する。pano-view-controller.ts が subViewMarks を持ち、印の入切を setGroups の visible に写し、入切が偽なら当たりを返さない。display-panel.ts は marker-occlusion と SharedDisplay を持たず、view-toolbar.ts が emit({ kind: 'occlusion' })、pane-3d.ts が case 'occlusion'、viewport.ts が pano-markers-occlusion を持つ"
+
+  - id: UT-6546
+    type: blackbox
+    title: "点群表示のプリセット(カラー・データセット・X-Ray)は点の色・透明度・点の大きさの方式と値を持ち、matchingDisplayPreset は持つ項目が全部同じときだけそのプリセット"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/pane-display.ts の DISPLAY_PRESETS・displayPresetPatch・matchingDisplayPreset"
+    design_ref: "detailed-design.md §47.2"
+    spec_file: site-vantage/test/shared/pane-display.test.ts
+    implemented: true
+    input: "3 つのプリセットの値、既定の表示設定、カラーを重ねたもの、さらに透明度 10 / データセットの色、X-Ray を重ねたもの、さらに減衰 1・背景白・エッジ・上限 200 万 / 固定 2 px"
+    expected: "color = rgb・0・減衰 0.3、dataset = dataset・0・減衰 0.3、xray = mono・99・固定 1 px。知らない ID は null。既定は null、カラーを重ねれば color、透明度を変えれば null、データセットの色なら dataset。X-Ray は xray で、減衰・背景・エッジ・上限を変えても xray、固定 2 px なら null"

@@ -180,17 +180,26 @@
     "pointColor": "点の色",
     "pointColorRgb": "カラー",
     "pointColorDataset": "データセットの色",
+    "pointColorMono": "単色",
     "edl": "エッジの強調",
     "pointTransparency": "点の透明度 (%)",
     "quality": "表示クオリティ",
     "qualityPreset": {
-      "highPerformance": "表示速度優先",
+      "highPerformance": "速度優先",
       "balanced": "バランス",
-      "highQuality": "表示品質優先",
+      "highQuality": "品質優先",
       "outdoor": "アウトドア",
       "custom": "カスタム"
     },
     "qualityMore": "その他の設定",
+    "qualityTitle": "点群品質の設定",
+    "displayPresetTitle": "点群表示の設定",
+    "advanced": "詳細設定",
+    "displayPreset": {
+      "color": "カラー",
+      "dataset": "データセット",
+      "xray": "X-Ray"
+    },
     "qualityRange": "範囲 (m)",
     "qualityDepth": "詳細度(八分木)",
     "qualityMinNode": "最小ノードサイズ (px)"

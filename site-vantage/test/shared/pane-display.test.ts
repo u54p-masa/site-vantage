@@ -1,10 +1,10 @@
 // ペインごとの表示設定(詳細設計 §58.16・§47.6。単体試験仕様 test-unit/center-layout.yml)。
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PANE_DISPLAY, isPaneDisplay, mergePaneDisplay, paneDisplayOf, readPaneDisplay, samePaneDisplay } from '../../src/shared/pane-display.ts';
-import { DEFAULT_SETTINGS } from '../../src/shared/bridge-api.ts';
+import { DEFAULT_PANE_DISPLAY, DISPLAY_PRESETS, POINT_BUDGET_OPTIONS, displayPresetPatch, isPaneDisplay, matchingDisplayPreset, mergePaneDisplay, paneDisplayOf, readPaneDisplay, samePaneDisplay } from '../../src/shared/pane-display.ts';
+import { DEFAULT_SETTINGS, SETTINGS_LIMITS } from '../../src/shared/bridge-api.ts';
 import { parseCenterLayout, readCenterLayout, DEFAULT_CENTER_LAYOUT, paneAt } from '../../src/shared/center-layout.ts';
 
-describe('UT-6542 ペインごとの表示設定の読み(readPaneDisplay)は欠けた・不正な項目を既定で埋め、厳しい検証(isPaneDisplay)は 9 項目がそろって正しいときだけ真', () => {
+describe('UT-6542 ペインごとの表示設定の読み(readPaneDisplay)は欠けた・不正な項目を既定で埋め、厳しい検証(isPaneDisplay)は 10 項目がそろって正しいときだけ真', () => {
   it('a 読み: 欠け・不正・cloudQuality の一部', () => {
     expect(readPaneDisplay(undefined)).toBe(DEFAULT_PANE_DISPLAY);
     expect(readPaneDisplay({ pointSize: 4, edl: 'yes', background: '#FFFFFF', cloudQuality: { maxDepth: 5 } })).toEqual({ ...DEFAULT_PANE_DISPLAY, pointSize: 4, cloudQuality: { ...DEFAULT_PANE_DISPLAY.cloudQuality, maxDepth: 5 } });
@@ -24,6 +24,13 @@ describe('UT-6542 ペインごとの表示設定の読み(readPaneDisplay)は欠
     expect(isPaneDisplay({ ...DEFAULT_PANE_DISPLAY, markerOcclusion: 'yes' })).toBe(false);
     expect(readPaneDisplay({ markerOcclusion: true })).toEqual({ ...DEFAULT_PANE_DISPLAY, markerOcclusion: true });
     expect(readPaneDisplay({ markerOcclusion: 1 })).toBe(DEFAULT_PANE_DISPLAY);
+    // 上限もペインごと(10 項目め。bridge-api の選択肢と同じ 8 つだけ)。
+    expect(DEFAULT_PANE_DISPLAY.pointBudget).toBe(8_000_000);
+    expect(POINT_BUDGET_OPTIONS).toEqual(SETTINGS_LIMITS.pointBudget.options);
+    expect(isPaneDisplay({ ...DEFAULT_PANE_DISPLAY, pointBudget: 40_000_000 })).toBe(true);
+    expect(isPaneDisplay({ ...DEFAULT_PANE_DISPLAY, pointBudget: 3_000_000 })).toBe(false);
+    expect(readPaneDisplay({ pointBudget: 3_000_000 })).toBe(DEFAULT_PANE_DISPLAY);
+    expect(readPaneDisplay({ pointBudget: 2_000_000 }).pointBudget).toBe(2_000_000);
   });
   it('c 変更の重ね(mergePaneDisplay)と AppSettings からの取り出し(paneDisplayOf)', () => {
     expect(mergePaneDisplay(DEFAULT_PANE_DISPLAY, {})).toBe(DEFAULT_PANE_DISPLAY);
@@ -45,5 +52,26 @@ describe('UT-6542 ペインごとの表示設定の読み(readPaneDisplay)は欠
     const changed = JSON.parse(JSON.stringify(DEFAULT_CENTER_LAYOUT)) as { top: { right: { view: { display: { pointSize: number } } } } };
     changed.top.right.view.display.pointSize = 5;
     expect(paneAt(parseCenterLayout(changed)!, 'top-right').view.display.pointSize).toBe(5);
+  });
+});
+
+describe('UT-6546 点群表示のプリセット(カラー・データセット・X-Ray)は点の色・透明度・点の大きさの方式と値を持ち、matchingDisplayPreset は持つ項目が全部同じときだけそのプリセット', () => {
+  it('値と一致', () => {
+    expect(DISPLAY_PRESETS.color).toEqual({ pointColorMode: 'rgb', pointTransparency: 0, pointSizeMode: 'attenuated', attenuatedPointSize: 0.3 });
+    expect(DISPLAY_PRESETS.dataset).toEqual({ pointColorMode: 'dataset', pointTransparency: 0, pointSizeMode: 'attenuated', attenuatedPointSize: 0.3 });
+    expect(DISPLAY_PRESETS.xray).toEqual({ pointColorMode: 'mono', pointTransparency: 99, pointSizeMode: 'fixed', pointSize: 1 });
+    expect(displayPresetPatch('xray')).toBe(DISPLAY_PRESETS.xray);
+    expect(displayPresetPatch('x')).toBeNull();
+    // 既定(減衰 0.7)はどれにも一致しない。カラーのプリセットを重ねればカラー、透明度だけ変えれば一致しない。
+    expect(matchingDisplayPreset(DEFAULT_PANE_DISPLAY)).toBeNull();
+    const color = mergePaneDisplay(DEFAULT_PANE_DISPLAY, DISPLAY_PRESETS.color);
+    expect(matchingDisplayPreset(color)).toBe('color');
+    expect(matchingDisplayPreset(mergePaneDisplay(color, { pointTransparency: 10 }))).toBeNull();
+    expect(matchingDisplayPreset(mergePaneDisplay(color, { pointColorMode: 'dataset' }))).toBe('dataset');
+    // X-Ray は固定の大きさだけを見る(減衰の値は何でもよい)。背景色・エッジの強調・上限はプリセットの外。
+    const xray = mergePaneDisplay(DEFAULT_PANE_DISPLAY, DISPLAY_PRESETS.xray);
+    expect(matchingDisplayPreset(xray)).toBe('xray');
+    expect(matchingDisplayPreset(mergePaneDisplay(xray, { attenuatedPointSize: 1, background: '#ffffff', edl: true, pointBudget: 2_000_000 }))).toBe('xray');
+    expect(matchingDisplayPreset(mergePaneDisplay(xray, { pointSize: 2 }))).toBeNull();
   });
 });

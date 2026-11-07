@@ -43,12 +43,12 @@ function bandOrder(src: string, pattern: RegExp): string[] {
 describe('UT-6537 ViewToolbar とペインの部品の原文が pane-<位置>- の testid とプライマリと同じアイコンの部品を持ち、帯の並びがプライマリと同じ', () => {
   it('部品と並び', () => {
     const tb = read('app/view-toolbar.ts');
-    for (const s of ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', 'view-dollhouse-toggle', 'view-orbit', 'view-projection', "id('view-crop-' + c)", "id('view-display-menu')", "'view-orient-' + b", "'view-lock-' + b", 'view-fit', '<sv-orient-icon [name]="b" />', '<sv-view-lock-icon [name]="b" />']) expect(tb, s).toContain(s);
+    for (const s of ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', "id('pano-markers-occlusion')", 'view-dollhouse-toggle', 'view-orbit', 'view-projection', "id('view-crop-' + c)", "id('view-display-menu')", "'view-orient-' + b", "'view-lock-' + b", 'view-fit', '<sv-orient-icon [name]="b" />', '<sv-view-lock-icon [name]="b" />']) expect(tb, s).toContain(s);
     const pane = read('app/pane-3d.ts');
     expect(pane).toContain('<sv-view-toolbar');
     expect(pane).toContain("'pane-' + slot() + '-'");
     // プライマリの帯(viewport.ts)と同じ並び(両方を同時に直す。詳細設計 §58.16)。
-    const names = ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', 'view-cloud-tools', 'view-dollhouse-toggle', 'view-orbit', 'view-projection', 'view-crop', 'view-display-menu', 'view-orient-', 'view-lock', 'view-lock-', 'view-fit'];
+    const names = ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', 'pano-markers-occlusion', 'view-cloud-tools', 'view-dollhouse-toggle', 'view-orbit', 'view-projection', 'view-crop', 'view-display-menu', 'view-orient-', 'view-lock', 'view-lock-', 'view-fit'];
     const re = new RegExp(`(${names.map((n) => n.replace(/[-]/g, '\\-')).join('|')})`, 'g');
     const vp = read('app/viewport.ts');
     const band = vp.slice(vp.indexOf('<div class="tools">'), vp.indexOf('data-testid="view-fit"') + 40);
@@ -88,9 +88,12 @@ describe('UT-6545 副ペインのロケーションマーカーはプライマ�
     expect(pvc).toContain('subViewMarks(): SubViewMarks');
     expect(pvc).toContain('this.#markers.setGroups(visible, this.#show && (current !== null || this.#drawCloud));');
     expect(pvc).toContain("if (!this.#show) return null;");
-    // 遮蔽はペインごとの表示設定(全ペイン共通は上限だけ)。
+    // 遮蔽はペインごとの表示設定で、入切は帯のアイコンボタン(表示設定のパネルには置かない。全ペイン共通の項目は無い)。
     const panel = read('app/display-panel.ts');
-    expect(panel).toContain('this.display().markerOcclusion');
-    expect(panel).toContain('const { pointBudget, ...rest } = p;');
+    expect(panel).not.toContain('marker-occlusion');
+    expect(panel).not.toContain('SharedDisplay');
+    expect(read('app/view-toolbar.ts')).toContain("emit({ kind: 'occlusion' })");
+    expect(pane).toContain("case 'occlusion':");
+    expect(read('app/viewport.ts')).toContain('data-testid="pano-markers-occlusion"');
   });
 });

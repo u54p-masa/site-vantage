@@ -6,7 +6,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, computed, effect, inject, input, output, signal, untracked, viewChild, type OnDestroy, type Signal } from '@angular/core';
 import { Color, Vector3, type Object3D } from 'three';
 import type { PaneCrop, PaneSetting, PaneView3dSetting } from '../../shared/bridge-api.ts';
-import { pointOpacity } from '../../shared/cloud-display.ts';
+import { monoPointColor, pointOpacity } from '../../shared/cloud-display.ts';
 import { mergePaneDisplay } from '../../shared/pane-display.ts';
 import { paneAt, type PaneSlot } from '../../shared/center-layout.ts';
 import type { CropBox } from '../../shared/crop.ts';
@@ -108,7 +108,6 @@ export class Pane3d implements OnDestroy {
 
   protected readonly toolbar = computed((): ViewToolbarState => {
     const v = this.setting().view;
-    const st = this.#settings.settings();
     return {
       source: v.source,
       canPano: this.#pano.panos().length > 0,
@@ -120,7 +119,6 @@ export class Pane3d implements OnDestroy {
       projection: v.projection,
       crop: this.setting().crop,
       display: v.display,
-      shared: { pointBudget: st.pointBudget },
       viewLock: v.viewLock,
       ready: this.#ready(),
       closable: this.closable(),
@@ -305,7 +303,8 @@ export class Pane3d implements OnDestroy {
     this.#syncCenter(c);
     view.syncSize();
     const box = this.#cropBox();
-    return view.lodView(this.#size[1], box === undefined ? undefined : box === null ? null : cropOriented(box), this.#lodLimits(c));
+    // ペインごとの上限(display.pointBudget)はカメラごとの budget で渡す(詳細設計 §47.6)。
+    return view.lodView(this.#size[1], box === undefined ? undefined : box === null ? null : cropOriented(box), this.#lodLimits(c), this.setting().view.display.pointBudget);
   }
 
   /** そのペインの表示設定の段の上限・最小ノードサイズ・範囲(透視のときだけ。詳細設計 §47.6)。 */
@@ -412,7 +411,7 @@ export class Pane3d implements OnDestroy {
     this.#markers = marks === null ? [] : marks.screenGroups(camera, w, h).map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r }));
     const paneOpacity = pointOpacity(d.pointTransparency);
     const paneFar = this.#paneRangeFar(c);
-    let savedDisplay: { fixed: number; att: boolean; attSize: number; color: number; opacity: number; far: number; background: Color | null } | null = null;
+    let savedDisplay: { fixed: number; att: boolean; attSize: number; color: number; mono: string; opacity: number; far: number; background: Color | null } | null = null;
     return {
       camera,
       width: w,
@@ -425,10 +424,11 @@ export class Pane3d implements OnDestroy {
         u.uViewportHeight.value = h;
         u.uPixelRatio.value = window.devicePixelRatio * scale;
         u.uDollhouse.value = s.view.dollhouse;
-        savedDisplay = { fixed: u.uFixedPx.value, att: u.uAttenuated.value, attSize: u.uAttenuatedSize.value, color: u.uColorMode.value, opacity: u.uOpacity.value, far: u.uRangeFar.value, background: scene?.background instanceof Color ? scene.background : null };
+        savedDisplay = { fixed: u.uFixedPx.value, att: u.uAttenuated.value, attSize: u.uAttenuatedSize.value, color: u.uColorMode.value, mono: `#${u.uMonoColor.value.getHexString()}`, opacity: u.uOpacity.value, far: u.uRangeFar.value, background: scene?.background instanceof Color ? scene.background : null };
         c.view.setPointSize(clampPointSize(d.pointSize));
         c.view.setPointSizeMode(d.pointSizeMode, d.attenuatedPointSize);
         c.view.setColorMode(d.pointColorMode);
+        c.view.setMonoColor(monoPointColor(d.background));
         if (paneOpacity !== savedDisplay.opacity) c.view.setPointOpacity(paneOpacity);
         u.uRangeFar.value = paneFar ?? 0;
         if (scene !== null) scene.background = new Color(d.background);
@@ -452,6 +452,7 @@ export class Pane3d implements OnDestroy {
           u.uAttenuated.value = savedDisplay.att;
           u.uAttenuatedSize.value = savedDisplay.attSize;
           u.uColorMode.value = savedDisplay.color;
+          u.uMonoColor.value.set(savedDisplay.mono);
           u.uRangeFar.value = savedDisplay.far;
           if (paneOpacity !== savedDisplay.opacity) c.view.setPointOpacity(savedDisplay.opacity);
           if (scene !== null) scene.background = savedDisplay.background;
@@ -626,9 +627,12 @@ export class Pane3d implements OnDestroy {
         if (next !== v.display) this.viewChange.emit({ display: next });
         return;
       }
-      case 'shared':
-        void this.#settings.patch(a.patch);
+      case 'occlusion': {
+        // ロケーションマーカーの遮蔽の入切(帯のアイコンボタン。機能設計 §20.5.12・§58.14)。
+        const next = mergePaneDisplay(v.display, { markerOcclusion: !v.display.markerOcclusion });
+        this.viewChange.emit({ display: next });
         return;
+      }
       case 'orient':
         if (view?.orient(a.button)) this.#refresh(true);
         return;

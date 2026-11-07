@@ -2,7 +2,7 @@
 // 中身は表示設定のパネル(display-panel.ts)で、値は入力で受け、変更は出力で返す(プライマリは AppSettings、副ペインはそのペインの display へ呼び手が写す)。
 // 外のクリック(「⋯」のボタン [data-display-toggle] を除く)と Escape で closed を出す(閉じるのは呼び手)。
 import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output } from '@angular/core';
-import type { PaneDisplay, PaneDisplayPatch, SharedDisplay } from '../../shared/pane-display.ts';
+import type { PaneDisplay, PaneDisplayPatch } from '../../shared/pane-display.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { DisplayPanel } from './display-panel.ts';
 
@@ -13,7 +13,7 @@ import { DisplayPanel } from './display-panel.ts';
   host: { '(document:pointerdown)': 'outside($event)', '(document:keydown.escape)': 'closed.emit()' },
   template: `
     <div class="popover" role="dialog" [attr.data-testid]="prefix() + 'view-display-panel'" [attr.aria-label]="i18n.t('view.displayMenu')">
-      <sv-display-panel [display]="display()" [shared]="shared()" (displayChange)="displayChange.emit($event)" (sharedChange)="sharedChange.emit($event)" />
+      <sv-display-panel [display]="display()" (displayChange)="displayChange.emit($event)" />
     </div>
   `,
   styles: `
@@ -27,9 +27,7 @@ export class DisplayPopover {
   /** testid の前置き(副ペインは pane-<位置>-)。 */
   readonly prefix = input('');
   readonly display = input.required<PaneDisplay>();
-  readonly shared = input.required<SharedDisplay>();
   readonly displayChange = output<PaneDisplayPatch>();
-  readonly sharedChange = output<Partial<SharedDisplay>>();
   readonly closed = output<void>();
 
   protected outside(e: PointerEvent): void {
