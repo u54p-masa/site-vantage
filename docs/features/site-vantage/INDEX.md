@@ -23,13 +23,13 @@
 | | 　15.14. 単体試験の対象とカバレッジの除外 (L289) | 3.3KB | 単位 | 対象 | 入力の作り方 | |
 | | 　15.15. 対応関係 (L310) | 1.5KB | 機能設計 § | 実装対象 | 本章 | |
 | | 　15.16. 既知の制約と未決 (L328) | 9.1KB | main の時間の上限(訳 60 秒・切り出し 5 分・プレートの read-text の vlm … |
-| [detailed-design/ai-label.md](detailed-design/ai-label.md) | (全体) | 63.8KB | 上位は機能設計 §14(functional-design/ai-label.md・ai-label… |
+| [detailed-design/ai-label.md](detailed-design/ai-label.md) | (全体) | 64.0KB | 上位は機能設計 §14(functional-design/ai-label.md・ai-label… |
 | | 15. パノラマの物の切り出しと点群のラベル付け (L3) | 1.5KB |  |
 | | 　15.1. ファイル構成 (L17) | 15.9KB | !AI のラベル付けのモジュールと境界 |
 | | 　15.2. 推論の部品との HTTP の口 (L135) | 7.3KB | 本節の口を使うのは推論の口の local の実装(§15.17.4)だけとする。 |
 | | 　15.3. 起動・相手の確かめ・停止 (L215) | 5.4KB | 状態と遷移の正は機能設計 §14.3.7 の図で、ここには状態ごとの時計と受け付けるもの、遷移の決め… |
 | | 　15.4. WSL2 の形の起動 (L275) | 2.6KB | 決まったスクリプトはディストリビューションの中の /home/sv/inference/bin/ に… |
-| | 　15.5. 導入のジョブ (L294) | 30.6KB | 置き場は %LOCALAPPDATA%\SiteVantage\inference(試験では §15… |
+| | 　15.5. 導入のジョブ (L294) | 30.8KB | 置き場は %LOCALAPPDATA%\SiteVantage\inference(試験では §15… |
 | [detailed-design/base-s05.md](detailed-design/base-s05.md) | (全体) | 22.4KB | 状態遷移の正は機能設計 §2.9.2、応答の扱いは §4.2。実装上の決めごとは次のとおり。 |
 | | 5. 主要な処理のプログラムレベル処理フロー (L3) | 0.0KB |  |
 | | 　5.1. ログイン (L5) | 1.3KB |  |
@@ -277,14 +277,14 @@
 | | 　13.11. 定数 (L210) | 0.5KB | 置き場は pick.ts(ピック)・measure-tool.ts(操作)・measure-sect… |
 | | 　13.12. 対応関係 (L223) | 0.9KB | 単体試験のケースは単体試験仕様のパーツ test-unit/measure.yml・test-uni… |
 | | 　13.13. 既知の制約 (L238) | 0.5KB | 丸め: toFixed は倍精度の値を丸めるので、桁のちょうど半分に見える値は切り上げにも切り捨てに… |
-| [detailed-design/mesh-infer.md](detailed-design/mesh-infer.md) | (全体) | 41.7KB | 値の正は機能設計 §16.5(仮置きの値)。ここには段の分け方、関数の入出力と前提、誤りの返し方を書… |
-| | 　17.7. 推論の部品の側 (L3) | 23.5KB |  |
-| | 　17.8. 合成の部屋と数え方 (L148) | 6.3KB | 単体試験(pytest)と E2E が同じ部屋を使う。部屋の正は 1 つの定義のファイルに置き、点を… |
-| | 　17.9. 定数 (L183) | 1.7KB | 条件の既定と範囲は shared/mesh-api.ts、値の正は機能設計 §16.5・§16.6。… |
-| | 　17.10. なぜその構造か (L210) | 3.2KB | 方式の選択(場所・ライブラリ・点の渡し方・パノラマの幾何の場所・判定の単位・結果の形)の理由は機能設… |
-| | 　17.11. 単体試験の分け方とカバレッジの除外 (L230) | 2.2KB | 単位 | 対象 | 入力の作り方 | |
-| | 　17.12. 対応関係 (L249) | 2.8KB | 機能設計 | 実装対象 | 本章 | |
-| | 　17.13. 既知の制約 (L288) | 1.5KB | .nvr の奥行きのタイルの形が確かめられていないので、nvr-depth.ts はいつも「無い」を… |
+| [detailed-design/mesh-infer.md](detailed-design/mesh-infer.md) | (全体) | 44.4KB | 値の正は機能設計 §16.5(仮置きの値)。ここには段の分け方、関数の入出力と前提、誤りの返し方を書… |
+| | 　17.7. 推論の部品の側 (L3) | 25.8KB |  |
+| | 　17.8. 合成の部屋と数え方 (L152) | 6.7KB | 単体試験(pytest)と E2E が同じ部屋を使う。部屋の正は 1 つの定義のファイルに置き、点を… |
+| | 　17.9. 定数 (L188) | 1.7KB | 条件の既定と範囲は shared/mesh-api.ts、値の正は機能設計 §16.5・§16.6。… |
+| | 　17.10. なぜその構造か (L215) | 3.2KB | 方式の選択(場所・ライブラリ・点の渡し方・パノラマの幾何の場所・判定の単位・結果の形)の理由は機能設… |
+| | 　17.11. 単体試験の分け方とカバレッジの除外 (L235) | 2.2KB | 単位 | 対象 | 入力の作り方 | |
+| | 　17.12. 対応関係 (L254) | 2.8KB | 機能設計 | 実装対象 | 本章 | |
+| | 　17.13. 既知の制約 (L293) | 1.5KB | .nvr の奥行きのタイルの形が確かめられていないので、nvr-depth.ts はいつも「無い」を… |
 | [detailed-design/mesh-main.md](detailed-design/mesh-main.md) | (全体) | 23.7KB | 状態は idle・preparing・reading・building・comparing・done… |
 | | 　17.4. main (L3) | 10.0KB |  |
 | | 　17.5. renderer (L56) | 11.5KB | 状態 | 持ち主 | 備考 | |
@@ -305,9 +305,9 @@
 | | 　19.2. データ (L82) | 9.8KB | 範囲の局所の座標 R: サイト座標から、鉛直の軸の周りに −yaw 回して範囲の底面の中心 c を引… |
 | | 　19.3. I/F (L175) | 12.1KB | 口の一覧と役割の正は機能設計 §18.7。送り手の検査・Result・取り回し番号と UUID の扱… |
 | | 　19.4. main (L253) | 15.7KB | 実行の状態は idle・planning・running・cancelling・paused・don… |
-| [detailed-design/mesh.md](detailed-design/mesh.md) | (全体) | 39.3KB | 上位は機能設計 §16(functional-design/mesh.md・mesh-run.md)… |
+| [detailed-design/mesh.md](detailed-design/mesh.md) | (全体) | 39.5KB | 上位は機能設計 §16(functional-design/mesh.md・mesh-run.md)… |
 | | 17. 箱の中の点群のメッシュ化とパノラマによる修正 (L3) | 3.5KB |  |
-| | 　17.1. ファイル構成 (L19) | 13.6KB | ファイル | 責務(持たないもの) | |
+| | 　17.1. ファイル構成 (L19) | 13.8KB | ファイル | 責務(持たないもの) | |
 | | 　17.2. データ (L105) | 7.3KB | フレーム L: 1 回の面張りの座標。サイト座標から、鉛直の軸の周りに −yaw 回して原点 o を… |
 | | 　17.3. I/F (L169) | 14.3KB | 口の一覧と役割の正は機能設計 §16.7。送り手の検査と Result は §3.2・§3.3 のと… |
 | [detailed-design/model-collision.md](detailed-design/model-collision.md) | (全体) | 39.4KB | 機能設計は functional-design.md §61。移植元は mmview2 の carr… |
@@ -1275,11 +1275,11 @@
 | | 　4.18. タイル化メッシュの非機能要件 (L165) | 3.3KB | §4.16.1 に従う。 |
 | | 　5.18. タイル化メッシュの受入基準 (L215) | 7.2KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.18. タイル化メッシュの制約・前提 (L257) | 4.3KB | タイルごとの処理・推論の部品・使うパノラマ・保存先の口は、メッシュ化(§3.16・§4.16・§6.… |
-| [requirements/mesh.md](requirements/mesh.md) | (全体) | 33.5KB | 利用者は、クロップ表示の箱の中の点群から面(メッシュ)を張り、同じ座標系にあるパノラマ写真と突き合わ… |
-| | 　3.16. 箱の中の点群のメッシュ化とパノラマによる修正 (L3) | 16.1KB |  |
-| | 　4.16. メッシュ化の非機能要件 (L194) | 3.9KB | OS: Windows x64(アプリと同じ)。推論の部品の形(Windows で直接・WSL2)は… |
-| | 　5.16. メッシュ化の受入基準 (L253) | 8.6KB | ID | 受入基準 | 対応する総合試験 | |
-| | 　6.16. メッシュ化の制約・前提 (L307) | 4.3KB | IVION のパノラマと点群は同じ座標系にあり、撮影位置と向きが分かる。膜の判定・穴の判定・見比べの… |
+| [requirements/mesh.md](requirements/mesh.md) | (全体) | 34.4KB | 利用者は、クロップ表示の箱の中の点群から面(メッシュ)を張り、同じ座標系にあるパノラマ写真と突き合わ… |
+| | 　3.16. 箱の中の点群のメッシュ化とパノラマによる修正 (L3) | 16.8KB |  |
+| | 　4.16. メッシュ化の非機能要件 (L201) | 3.9KB | OS: Windows x64(アプリと同じ)。推論の部品の形(Windows で直接・WSL2)は… |
+| | 　5.16. メッシュ化の受入基準 (L260) | 8.9KB | ID | 受入基準 | 対応する総合試験 | |
+| | 　6.16. メッシュ化の制約・前提 (L315) | 4.3KB | IVION のパノラマと点群は同じ座標系にあり、撮影位置と向きが分かる。膜の判定・穴の判定・見比べの… |
 | [requirements/model-collision.md](requirements/model-collision.md) | (全体) | 15.8KB | 利用者は、配置した 3D モデル(§7)が現場の点群と干渉しているかを、モデルのバウンディングボック… |
 | | 　3.61. 3D モデルと点群の干渉チェック (L3) | 11.2KB |  |
 | | 　4.61. 3D モデルと点群の干渉チェックの非機能要件 (L90) | 0.5KB | 判定の読み込みは、表示の読み込みと同じ口と予算の規則(§4)に従い、判定の間も 3D 表示の操作を止… |
@@ -1521,7 +1521,7 @@
 | [test-system/ui.yml](test-system/ui.yml) | 定義 | 9 | ST-35 〜 ST-43 |
 | [test-system-results.yml](test-system-results.yml) | 結果 | 69 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 6 | ST-1 〜 ST-6 |
-| [test-unit/ai-install-native.yml](test-unit/ai-install-native.yml) | 定義 | 12 | UT-7950 〜 UT-7961 |
+| [test-unit/ai-install-native.yml](test-unit/ai-install-native.yml) | 定義 | 17 | UT-7950 〜 UT-7966 |
 | [test-unit/ai-install-progress.yml](test-unit/ai-install-progress.yml) | 定義 | 14 | UT-7900 〜 UT-7913 |
 | [test-unit/ai-label-bundle.yml](test-unit/ai-label-bundle.yml) | 定義 | 43 | UT-2800 〜 UT-W1501 |
 | [test-unit/ai-label-install.yml](test-unit/ai-label-install.yml) | 定義 | 46 | UT-1660 〜 UT-W906 |
