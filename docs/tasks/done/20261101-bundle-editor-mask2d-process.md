@@ -4,7 +4,7 @@ type: feature-modify
 title: NavVis bundle 編集ツール — 2D マスクごとにパノラマへの処理を持たせ、書き出しでは処理を訊かない
 feature: bundle-editor
 target: bundle-editor/packages/core(project・mask)・packages/cli(export)・packages/app(renderer)
-status: doing
+status: done
 created: 2026-11-01
 flow: impl-first
 ---
@@ -37,8 +37,8 @@ flow: impl-first
 - [x] 1. 設計・試験仕様の更新
 - [x] 2. 実装
 - [x] 3. 単体試験
-- [ ] 4. 実物レビューと機能・総合試験(実機。untested の FT・ST)
-- [ ] 5. 実機で UI の図を撮り直す(`ui/export-dialog.png`・`ui/pano-blur-settings.png`。今は処理の入力があった時点の画面)
+- [x] 4. 実物レビューと機能・総合試験(実機。untested の FT・ST)
+- [x] 5. 実機で UI の図を撮り直す(`ui/export-dialog.png`・`ui/pano-blur-settings.png`。今は処理の入力があった時点の画面)
 
 ## 5. 記録
 
@@ -48,3 +48,5 @@ flow: impl-first
 
 - 2026-11-01 ユーザー指示: パノラマのぼかしのプレビューの既定を ON にした。bundle を閉じても ON に戻す。Node が使えず押せないときは OFF へ落とす。
 - 2026-11-02 ユーザー指示: パノラマのべた塗りに白地に赤の㊙を格子状に並べる模様を足した(fillColor の値 `secret`。1 マス視角 5°)。点群のべた塗りには足していない。kke の実画面でプレビューを確認した。書き出しは同じ処理を通るが、実データでの書き出しは未確認。
+- 2026-11-08 に 20d6406bb の画面で撮り直した(`ui/export-dialog.png`・`ui/pano-blur-settings.png`。VLX のサンプルに Pano マスクを 1 つ置き、Electron の要素の矩形で切り出した実画面。書き出しの図はダイアログだけにし、図の題も合わせた)。
+- 完了時点の記録(2026-11-08 の棚卸しで閉じる): b3ce31867・77c04977f・df7ee1fa8。UT-1650〜1664、FT-190〜192・204 と改定した FT-37・38・92〜94・145・146・150・155・158、ST-100・111 と改定した ST-16・47・48・67・68・71 pass(2026-11-02)。実物レビューは利用者 OK。UI 図 2 枚は実画面の撮影に置き換えたので、作図ソース export-dialog.drawio・pano-blur-settings.drawio は削除した。
