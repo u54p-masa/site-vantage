@@ -30,7 +30,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'poi' }, map: { open: true, height: 320 }, model3d: { dock: 'embed', x: 16, y: 16, width: 280 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, crops: [], paneCrops: [], hideVolumes: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT, modelPhysics: DEFAULT_MODEL_PHYSICS, physicsVoxels: [] });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'poi' }, map: { open: true, height: 320 }, model3d: { dock: 'embed', x: 16, y: 16, width: 280 } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, cropGizmo: false, crops: [], paneCrops: [], hideVolumes: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT, modelPhysics: DEFAULT_MODEL_PHYSICS, physicsVoxels: [] });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -63,7 +63,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'crops', 'dollhouses', 'edl', 'hideVolumes', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'modelPhysics', 'paneCrops', 'panels', 'physicsVoxels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'cropGizmo', 'crops', 'dollhouses', 'edl', 'hideVolumes', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'modelPhysics', 'paneCrops', 'panels', 'physicsVoxels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -880,5 +880,29 @@ describe('UT-7041 簡易物理の設定は modelPhysics を部分で合わせ、
     s.setInstances([]);
     expect(s.settings.physicsVoxels).toEqual([]);
     expect(fileOf(d)['physicsVoxels']).toEqual([]);
+  });
+});
+
+describe('UT-7430 設定の cropGizmo は既定が偽で真のときだけ真で読み、settings:update で書いて残し、レンダラの写しも同じに当てる', () => {
+  const write = (d: string, v: Record<string, unknown>): void => writeFileSync(join(d, SETTINGS_FILE), JSON.stringify({ version: 1, ...v }));
+  it('a 無い・真・真偽値でない b patch と保存 c mergeSettings', async () => {
+    const d = tmp();
+    write(d, {});
+    expect(new SettingsStore(d).settings.cropGizmo).toBe(false);
+    write(d, { cropGizmo: true });
+    expect(new SettingsStore(d).settings.cropGizmo).toBe(true);
+    write(d, { cropGizmo: 'yes' });
+    expect(new SettingsStore(d).settings.cropGizmo).toBe(false);
+    write(d, {});
+    const s = new SettingsStore(d);
+    expect(s.patch({ cropGizmo: true }).settings.cropGizmo).toBe(true);
+    expect(new SettingsStore(d).settings.cropGizmo).toBe(true);
+    expect(s.patch({ pointSize: 3 }).settings.cropGizmo).toBe(true);
+    expect(s.patch({ cropGizmo: false }).settings.cropGizmo).toBe(false);
+    const { mergeSettings } = await import('../../src/renderer/services/settings.service.ts');
+    const { DEFAULT_SETTINGS } = await import('../../src/shared/bridge-api.ts');
+    expect(DEFAULT_SETTINGS.cropGizmo).toBe(false);
+    expect(mergeSettings(DEFAULT_SETTINGS, { cropGizmo: true }).cropGizmo).toBe(true);
+    expect(mergeSettings({ ...DEFAULT_SETTINGS, cropGizmo: true }, { pointSize: 3 }).cropGizmo).toBe(true);
   });
 });

@@ -11,7 +11,8 @@
 | `shared/crop.ts` | 新規 | 保存と IPC の形(箱・保存の行・書き込みの操作)、その検証、行の列へ操作を当てる純関数。main と renderer の両方が同じ関数で当てる(§10.3)。行の列への操作(書く・消す・読んで整える・インスタンスで絞る)は `shared/site-rows.ts`(§12.1)に箱の検証を渡して当てる |
 | `renderer/view/crop-box.ts` | BE `crop-box.ts` | 四元数を角へ替え、角の四角と水平の円弧を足し、3 軸の円弧を除く。入れたときの箱(`cropBoxAt`)・ノードの行列の合成・ノードの有向の箱を足す。DOM・three・WebGL を持たない純関数だけ |
 | `renderer/view/crop-layer.ts` | BE `crop-layer.ts` | 箱の辺と取っ手を three で描く。群を箱の中心に置き、形は中心からの相対で作る(§10.5)。角の四角を足す |
-| `renderer/view/crop-controller.ts` | 新規。BE `view-controller.ts` の `#cropDown`・`#cropMove`・`#hoverCrop` | 表示中の箱とドラッグの状態を持ち、`CloudView`・`CropLayer` へ当て、変化を呼び手へ返す。Angular を知らない |
+| `renderer/view/crop-controller.ts` | 新規。BE `view-controller.ts` の `#cropDown`・`#cropMove`・`#hoverCrop` | 表示中の箱とドラッグの状態を持ち、`CloudView`・`CropLayer` へ当て、変化を呼び手へ返す。Angular を知らない。ギズモの入切と頂点の回転の取っ手の出し入れ(§10.14) |
+| `renderer/view/crop-handle-hover.ts` | 新規(2026-11-07) | 頂点の回転の取っ手の出し入れと 1 秒の猶予の純関数(§10.14.3)。時刻は呼び手が渡す |
 | `renderer/services/crop.service.ts` | 新規 | クロップの状態の signal、入切・リセット・保存、サイトの切り替えへの追従。2D フロアマップのドラッグの口(§10.12) |
 | `renderer/view/map-crop.ts` | 新規(2026-11-06) | 2D フロアマップの箱の置き方・当たり・ドラッグの純関数(§10.12)。canvas を知らない |
 | `renderer/app/floor-map.ts` | | 箱と取っ手の描画とポインタの振り分け(§10.12) |
@@ -200,6 +201,7 @@
 | §9.8 | `crop.service.ts`・`settings-store.ts` |
 | §9.11 | `map-crop.ts`・`floor-map.ts`・`crop.service.ts`(`mapDrag`・`mapLive`)・`crop-controller.ts`(`setCrop` の `live`)・`floor-map.service.ts`(`FloorMapDrawn.crop`)・`test-probe.ts` |
 | §9.12 | `crop.service.ts`(`edit`・`setEdit`)・`crop-controller.ts`(`setEditable`)・`viewport.ts`(配線)・`clip-panel.ts`(`crop-edit`)・`floor-map.ts`(`drawCropHandles`・`#cropHit`)・`test-probe.ts`(`edit`) |
+| §9.13 | `crop-layer.ts`(辺の実線と点線・回転の取っ手の描画)・`crop-box.ts`(`placeRotateHandle`・`isCropGizmo`・当たりの順・`dragCropBox` の `rotate`)・`crop-handle-hover.ts`・`crop-controller.ts`(`setGizmo`・`rotateCorner`)・`map-crop.ts`(回転の取っ手の定数を共有)・`shared/bridge-api.ts`・`settings-store.ts`・`settings.service.ts`(`cropGizmo`)・`clip-panel.ts`(`crop-gizmo-toggle`)・`viewport.ts`(配線) |
 
 ### 10.11. 既知の制約
 
@@ -325,3 +327,88 @@ setEditable(on: boolean): void;
 
 - 口 C(`crop()`)に `edit: boolean`(`CropController.editable`)を足す。切っている間の `handles` は空。
 - 口 M(`floorMap().drawn.crop`)は §10.13.3 のとおり、切っている間は `handles` が空で `corners` を持つ。
+
+### 10.14. 隠れた辺の点線・頂点の回転の取っ手・ギズモの表示
+
+上位は機能設計 §9.13。幾何と当たりは `crop-box.ts`、出し入れの状態は `crop-handle-hover.ts`(純関数)、時刻とタイマーと配線は `CropController`、描画は `CropLayer`。
+
+#### 10.14.1. 回転の取っ手の置き方(`placeRotateHandle`)
+
+```ts
+export type CropHandle = ... | { readonly kind: 'rotate'; readonly corner: number };
+export interface PlacedCropHandle { ...; readonly base?: Px }   // 回転の取っ手と結ぶ線の根(頂点の px)
+export function placeRotateHandle(box: CropBox, corner: number, v: CropViewport): PlacedCropHandle | null;
+export function isCropGizmo(h: CropHandle): boolean;            // axis・arc なら真
+```
+
+- 頂点 `p = cropCorners(box)[corner]` の奥行き `depth`(視線の向きへの成分)が `near` 未満か、`corner` が 0〜7 の外なら null。
+- `base` = `p` の画面の px。向き `(dx, dy)` は、箱の中心の奥行きが `near` 以上で、中心の px から `base` への長さが 1e−9 px 以上ならその単位の向き、そうでなければ画面の上 `(0, −1)`。
+- 取っ手の px = `base + ROTATE_HANDLE_OFFSET_PX × (dx, dy)`。サイト座標 = `p + right × (ox × m) + up × (−oy × m)`(`m = cameraMetersPerPx(cam, depth, height)`、`right`・`up` はカメラの右と上の軸、`(ox, oy)` は px のずれ)。視線に垂直な面の上でずらすので、透視・平行投影のどちらでも写すと取っ手の px に重なり、奥行きは頂点と同じ `depth`。
+- 識別は `rotate:<頂点の 3 つの符号>`(`cropHandleId`)。`sameHandle` は頂点の番号で比べる。色は `cropHandleColor` がいつも `ROTATE_HANDLE_COLOR`(載せた時の強調は縁で示す)。
+
+#### 10.14.2. 当たりとドラッグ
+
+- `pickCropHandle` の種類の順を `rotate` > `corner` > `face` > `arc` > `axis` にする(`PICK_ORDER`)。`rotate` の当たりは `ROTATE_HANDLE_HIT_PX`。`pickCropCandidates` は `rotate` もその 1 つを返す。
+- `dragCropBox(start, {kind: 'rotate', corner}, startRay, ray)`: `arc` と同じ式で、水平面の高さだけを `cropCorners(start)[corner]` の z にする(箱の中心の高さではない。頂点の上でカーソルとつまみの向きがそろう)。光線と水平面の交点を押した時と今とで求め、箱の中心を通る鉛直線の周りの方位の差を角に足して `normalizeYaw`。中心と辺は `start` のまま。定まらない間(水平面を真横から見る・交点がカメラの後ろ・交点が鉛直線から 1 mm 未満)は null。
+
+#### 10.14.3. 出し入れ(`crop-handle-hover.ts`)
+
+```ts
+export const ROTATE_GRACE_MS = 1000;
+export interface RotateHoverState { readonly corner: number | null; readonly leftAt: number | null }
+export const ROTATE_HOVER_IDLE: RotateHoverState;
+export type RotateHoverTarget = { kind: 'corner'; corner: number } | { kind: 'rotate'; corner: number } | null;
+export function nextRotateHover(s: RotateHoverState, target: RotateHoverTarget, time: number): RotateHoverState;
+export function rotateHoverCorner(s: RotateHoverState, time: number): number | null;
+export function rotateHoverDeadline(s: RotateHoverState): number | null;
+```
+
+- `rotateHoverCorner`: `corner` が null なら null。`leftAt` が null か `time − leftAt < ROTATE_GRACE_MS` なら `corner`、そうでなければ null。
+- `nextRotateHover`: 頂点を指せば `{corner: その頂点, leftAt: null}`(今出している頂点で外れていなければ同じ状態を返す)。今出していなければ(猶予が過ぎたものを含む)`ROTATE_HOVER_IDLE`。出している頂点の回転の取っ手を指せば `{corner, leftAt: null}`。それ以外(他の取っ手・何も無い・canvas の外)は、`leftAt` が null ならその時刻を `leftAt` に、数えている間は同じ状態を返す(始まりを延ばさない)。
+- `rotateHoverDeadline`: `corner` と `leftAt` があれば `leftAt + ROTATE_GRACE_MS`、なければ null。
+
+`CropController` の扱い:
+
+- 依存に任意の `now()`(既定 `performance.now`)と `schedule(fn, ms)`・`unschedule(handle)`(既定 `setTimeout`・`clearTimeout`)を足す(試験で時計を差し替える)。
+- `hover(x, y)`: 今の取っ手(回転の取っ手を含む)で `pickCropHandle` を求め、それが `corner`・`rotate` ならその取っ手、それ以外は null を `nextRotateHover` に渡して状態を替える。状態が替わったら描き直しを頼み、`rotateHoverDeadline` があればその時刻に、状態がそのままなら `ROTATE_HOVER_IDLE` にして描き直すタイマーを掛け直す(載せているカーソルの強調が回転の取っ手なら外してカーソルを戻す)。
+- `down`: 候補が `rotate` なら状態を `{corner, leftAt: null}` にしてドラッグを始める(`Drag.handle` が `rotate`)。`up`・`cancel`: ドラッグが `rotate` なら `{corner, leftAt: 今}` にする(離した後 1 秒は出し、次の移動で載せ直せば出し続ける)。
+- `rotateCorner()`: ドラッグが `rotate` ならその頂点、そうでなければ `rotateHoverCorner(状態, 今)`。`handles()` は `rotateCorner()` が null でなければ今の箱で `placeRotateHandle` を求めて末尾に足す(回している間はつまみが箱と一緒に回る)。
+- `setCrop(null)`・`setEditable(false)` は状態を `ROTATE_HOVER_IDLE` にする。
+- 回している間はポインタを `CropController` が持つ(`down` が真)ので、`CloudNavigator` は視点を動かさない(§10.4)。
+
+#### 10.14.4. ギズモの表示
+
+- 設定: `AppSettings.cropGizmo: boolean`(既定 false)と `SettingsPatch.cropGizmo?: boolean`。`parseSettingsPatch` は真偽値だけを受け、`normalizeSettings` は真のときだけ真で読み、`SettingsStore.patch` と `mergeSettings` は与えた時だけ替える。範囲を持たないので `SETTINGS_LIMITS` には足さない。
+- `CropController`: `get gizmo()`・`setGizmo(on)`。既定は偽。`handles()` は偽の間 `isCropGizmo` の取っ手(軸の線・回転の円弧)を除く(したがって当たり・ホバー・描画のどれにも出ない)。`setGizmo(false)` はドラッグ中の取っ手がギズモ(か軸の線の候補の未決)なら先に `cancel()`、ホバーがギズモなら外す。同じ値なら何もしない。
+- `Viewport` の effect が `SettingsService.settings().cropGizmo` を追い、`controller.crop.setGizmo(gizmo)` を呼ぶ(`setEditable` の effect と同じ形)。
+- `clip-panel.ts`: 箱の編集のスイッチとリセットのボタンの間に、同じ形のスイッチ `crop-gizmo-toggle`(`role="switch"`、`[checked]="settings.settings().cropGizmo"`、`(change)` で `settings.patch({ cropGizmo })`)を置く。`[disabled]` は付けない。
+- 辞書(`i18n/{ja,en}.json` の `settings`): `cropGizmo`(「ギズモを表示」/ "Show gizmo")、`cropGizmoTitle`(「箱を動かす XYZ 軸の線と、回す回転の円弧を 3D 表示に出す(箱の辺と頂点の取っ手はいつも出す)」/ 英訳)。
+- 試験の口 C(`crop()`)の `handles` は `CropController.handles()` をそのまま写すので、ギズモを隠している間は `arc`・`axis` を含まず、回転の取っ手を出している間は `rotate` を含む。E2E が軸の線・円弧を掴むケースは、先に設定 `cropGizmo` を真にする。
+
+#### 10.14.5. 描画(`CropLayer`)
+
+- 辺: 同じ 24 点の `LineSegments` を 2 つ作る。実線は `LineBasicMaterial({ transparent: true, depthTest: true, depthWrite: false, depthFunc: LessEqualDepth })`、点線は `LineDashedMaterial({ transparent: true, depthTest: true, depthWrite: false, depthFunc: GreaterDepth, dashSize: CROP_HIDDEN_DASH_M, gapSize: CROP_HIDDEN_GAP_M, scale: 1 })` で `computeLineDistances()` を呼ぶ。どちらも描画順 20。点群は不透明の組で深度を書く(エッジの強調の間も、点群を除いたシーンを点群の深度の上に重ねる。§47)ので、同じシーンの透明の組として後に描けば点群の深度と比べられる。
+- 取っ手は今までどおり `depthTest: false`。面は `side: DoubleSide`(回転の取っ手の三角形の巻きの向きによらず描く)。
+- 回転の取っ手: 取っ手のサイト座標に、カメラの向き(`camera.quaternion`)へ向けて `m`(取っ手の奥行きの 1 px の長さ)倍した面を重ねる。形は px の単位で作り、局所の y は上(canvas の y を反す)。描画順は結ぶ線 24・丸 25・縁 26・矢印と矢じり 27。
+  - 結ぶ線: 取っ手から頂点への px の差 `(bx, by)` を局所の `(bx, −by)` にした線分を、太さ 1.5 px の 2 つの三角形で描く(`CROP_EDGE_COLOR`)。
+  - 丸: `CircleGeometry(ROTATE_HANDLE_PX)`、色 `ROTATE_HANDLE_COLOR`。縁: 半径 10 px を中心に太さ 1 px(`CROP_CORNER_BORDER`)か、載せた時は 2 px(白)の `RingGeometry`。
+  - 矢印: 半径 5 px・太さ 1.5 px の `RingGeometry` の、canvas の角で −π/4 から 5π/4(局所の角で −5π/4 から 3π/2 の長さ)。矢じり: canvas の終わりの点 `e` からの 3 点 `(e.x + 3, e.y)`・`(e.x, e.y − 3)`・`(e.x − 1.5, e.y + 2)`。どちらも白。
+  - 丸・縁・矢印・矢じりの形は層が 1 組持って使い回し、`dispose` で捨てる。結ぶ線は描くたびに作って捨てる。
+
+`crop-layer.ts` はカバレッジの除外のままとし、材質と形は three の群(WebGL なし)で単体試験する。
+
+#### 10.14.6. 定数(`crop-box.ts`)
+
+| 定数 | 値 |
+|---|---|
+| `ROTATE_HANDLE_PX` | 10 px(丸の半径。`map-crop.ts` の `MAP_CROP_ROTATE_PX` はこれを指す) |
+| `ROTATE_HANDLE_HIT_PX` | 12 px(当たり。`MAP_CROP_ROTATE_HIT_PX`) |
+| `ROTATE_HANDLE_OFFSET_PX` | 30 px(頂点からの離れ。`MAP_CROP_ROTATE_OFFSET_PX`) |
+| `ROTATE_HANDLE_COLOR` | `#f2994a`(`MAP_CROP_ROTATE_COLOR`) |
+| `CROP_HIDDEN_DASH_M`・`CROP_HIDDEN_GAP_M` | 0.07 m・0.05 m(mmview2 の `PC_HIDE_HIDDEN_DASH_SIZE`・`PC_HIDE_HIDDEN_GAP_SIZE` と同じ) |
+| `ROTATE_GRACE_MS`(`crop-handle-hover.ts`) | 1000 ms |
+
+#### 10.14.7. mmview2 との差
+
+- 隠れた辺の材質: mmview2 は `LineSegments2` + `LineMaterial`(画面の px の太さ。解像度を canvas の寸法で合わせる)で描く。本機能は辺の線の太さ(1 px)を変えないので、`LineSegments` + `LineBasicMaterial` / `LineDashedMaterial` にした(深度の比べ方・破線の寸法・不透明度・`computeLineDistances` の扱いは同じ)。解像度を合わせる口(副ペインの差し替え)が要らない。
+- SiteVantage のスペースクリアの立体(`hide-volume-layer.ts`)は隠れた分を不透明度 0.35 の実線で描いている(破線は使っていない)。クロップの箱はユーザー指示どおり点線にし、スペースクリアの立体の描き方は変えない。

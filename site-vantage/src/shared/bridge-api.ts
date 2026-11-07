@@ -193,6 +193,8 @@ export interface AppSettings {
   readonly cloudQuality: CloudQualitySettings;
   /** パノラマの場所の印の遮蔽(真は隠れた印を描かず当たりにも使わない。既定は偽 = mmview2 の「遮蔽されたマーカーを非表示」の既定。詳細設計 §21.4.16)。 */
   readonly markerOcclusion: boolean;
+  /** クロップの箱の XYZ 軸と回転のギズモ(軸の線・回転の円弧)を出すか(既定は偽。詳細設計 §10.14.4)。 */
+  readonly cropGizmo: boolean;
   /** クロップ中のサイトの箱(書いた順。詳細設計 §10.2.2)。 */
   readonly crops: readonly CropRow[];
   /** 立面のペインだけの箱(書いた順。詳細設計 §58.15)。 */
@@ -251,6 +253,7 @@ export interface SettingsPatch {
   /** 項目ごとに受ける(詳細設計 §47.3)。 */
   readonly cloudQuality?: Partial<CloudQualitySettings>;
   readonly markerOcclusion?: boolean;
+  readonly cropGizmo?: boolean;
   /** クロップの箱の 1 組の書きか消し(列の全体は運ばない。詳細設計 §10.3.1)。 */
   readonly crop?: CropPatch;
   /** 立面のペインだけの箱の 1 組の書きか消し(詳細設計 §58.15)。 */
@@ -336,6 +339,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pointTransparency: POINT_TRANSPARENCY.default,
   cloudQuality: DEFAULT_CLOUD_QUALITY,
   markerOcclusion: false,
+  cropGizmo: false,
   crops: [],
   paneCrops: [],
   hideVolumes: [],
@@ -946,7 +950,7 @@ function parseModel3dPanelPatch(v: unknown): Partial<Model3dPanelSettings> | nul
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center', 'modelPhysics', 'physicsVoxel']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'cropGizmo', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center', 'modelPhysics', 'physicsVoxel']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -1002,6 +1006,10 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (v['markerOcclusion'] !== undefined) {
     if (typeof v['markerOcclusion'] !== 'boolean') return null;
     out.markerOcclusion = v['markerOcclusion'];
+  }
+  if (v['cropGizmo'] !== undefined) {
+    if (typeof v['cropGizmo'] !== 'boolean') return null;
+    out.cropGizmo = v['cropGizmo'];
   }
   if (v['measureDigits'] !== undefined) {
     const d = v['measureDigits'];

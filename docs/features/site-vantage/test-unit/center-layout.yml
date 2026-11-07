@@ -352,7 +352,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/crop-layer.test.ts
     implemented: true
     input: "handles 空で edgeColor #7fd3ff と無し"
-    expected: "辺の材質の色がそれぞれ #7fd3ff と CROP_EDGE_COLOR"
+    expected: "辺の材質(実線と隠れた分の点線の 2 つ。2026-11-07 に点線を足した)の色がどちらもそれぞれ #7fd3ff と CROP_EDGE_COLOR"
 
   - id: UT-6527
     type: blackbox

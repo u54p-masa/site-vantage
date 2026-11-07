@@ -73,9 +73,9 @@ export interface ProbePixel {
 
 /** 画面に写した取っ手の 1 つ(E2E が掴む位置。canvas の左上からの px)。 */
 export interface ProbeCropHandle {
-  /** 種類(corner・face・arc・axis)。 */
+  /** 種類(corner・face・arc・axis・rotate。arc・axis は設定 cropGizmo が真の間だけ、rotate は頂点のホバーの後だけ。詳細設計 §10.14)。 */
   readonly kind: string;
-  /** corner:+-+・face:x+・arc・axis:z(crop-box.ts の cropHandleId)。 */
+  /** corner:+-+・face:x+・arc・axis:z・rotate:+-+(crop-box.ts の cropHandleId)。 */
   readonly id: string;
   readonly x: number;
   readonly y: number;

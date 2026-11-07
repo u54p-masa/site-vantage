@@ -30,6 +30,14 @@ export const ARC_SEGMENTS = 16;
 export const ARC_HIT_PX = 6;
 /** 軸の線の当たり(px)。 */
 export const AXIS_HIT_PX = 6;
+/** 頂点のホバーで出す回転の取っ手(2D フロアマップの回転の取っ手と同じ見た目。詳細設計 §10.14): 丸の半径・当たり・頂点からの離れ(px)と色(橙)。map-crop.ts の MAP_CROP_ROTATE_* はこれを指す。 */
+export const ROTATE_HANDLE_PX = 10;
+export const ROTATE_HANDLE_HIT_PX = 12;
+export const ROTATE_HANDLE_OFFSET_PX = 30;
+export const ROTATE_HANDLE_COLOR = '#f2994a';
+/** 点群に隠れた辺の点線の長さと間隔(m。mmview2 のスペースクリアの立体の PC_HIDE_HIDDEN_DASH_SIZE・PC_HIDE_HIDDEN_GAP_SIZE と同じ。詳細設計 §10.14)。 */
+export const CROP_HIDDEN_DASH_M = 0.07;
+export const CROP_HIDDEN_GAP_M = 0.05;
 /** 軸の線の候補が 2 本以上のとき、押した位置からこれを超えて動いた時点で軸を選ぶ(px)。 */
 export const AXIS_DECIDE_PX = 3;
 /** 軸の選び直しで、そろい方(余弦の絶対値)の差がこの内なら同じとみなす。 */
@@ -243,12 +251,20 @@ export type CropHandle =
   | { readonly kind: 'corner'; readonly corner: number }
   | { readonly kind: 'face'; readonly axis: 0 | 1 | 2; readonly sign: 1 | -1 }
   | { readonly kind: 'arc' }
-  | { readonly kind: 'axis'; readonly axis: 0 | 1 | 2 };
+  | { readonly kind: 'axis'; readonly axis: 0 | 1 | 2 }
+  /** 頂点のホバーで出す Z 軸まわりの回転の取っ手(corner はその頂点の番号。詳細設計 §10.14)。 */
+  | { readonly kind: 'rotate'; readonly corner: number };
+
+/** XYZ 軸と回転のギズモ(軸の線と回転の円弧)か。設定 cropGizmo が偽の間は出さない(詳細設計 §10.14)。 */
+export function isCropGizmo(h: CropHandle): boolean {
+  return h.kind === 'axis' || h.kind === 'arc';
+}
 
 export function sameHandle(a: CropHandle | null, b: CropHandle | null): boolean {
   if (a === null || b === null || a.kind !== b.kind) return false;
   switch (a.kind) {
     case 'corner':
+    case 'rotate':
       return a.corner === (b as typeof a).corner;
     case 'face':
       return a.axis === (b as typeof a).axis && a.sign === (b as typeof a).sign;
@@ -262,11 +278,13 @@ export function sameHandle(a: CropHandle | null, b: CropHandle | null): boolean 
 const AXIS_NAMES = ['x', 'y', 'z'] as const;
 const sign = (s: number): string => (s > 0 ? '+' : '-');
 
-/** 取っ手の名前(試験の口が返す。corner:+-+・face:x+・arc・axis:z)。 */
+/** 取っ手の名前(試験の口が返す。corner:+-+・face:x+・arc・axis:z・rotate:+-+)。 */
 export function cropHandleId(h: CropHandle): string {
   switch (h.kind) {
     case 'corner':
       return `corner:${cornerSigns(h.corner).map(sign).join('')}`;
+    case 'rotate':
+      return `rotate:${cornerSigns(h.corner).map(sign).join('')}`;
     case 'face':
       return `face:${AXIS_NAMES[h.axis]}${sign(h.sign)}`;
     case 'axis':
@@ -276,8 +294,9 @@ export function cropHandleId(h: CropHandle): string {
   }
 }
 
-/** 取っ手の色(角の四角は白、面の丸はその面の向きの軸、軸の線はその軸、円弧は Z。カーソルを載せたものは黄)。 */
+/** 取っ手の色(角の四角は白、面の丸はその面の向きの軸、軸の線はその軸、円弧は Z。カーソルを載せたものは黄。頂点の回転の取っ手は 2D と同じくいつも橙で、載せると縁を白く太くする)。 */
 export function cropHandleColor(h: CropHandle, hover: boolean): string {
+  if (h.kind === 'rotate') return ROTATE_HANDLE_COLOR;
   if (hover) return CROP_HOVER_COLOR;
   switch (h.kind) {
     case 'corner':
@@ -309,11 +328,12 @@ export interface PlacedSegment {
   readonly pb: Px;
 }
 
-/** 置いた取っ手。点の取っ手(角の四角・面の丸)は point、線の取っ手(円弧・軸の線)は segments を持つ。 */
+/** 置いた取っ手。点の取っ手(角の四角・面の丸・頂点の回転の取っ手)は point、線の取っ手(円弧・軸の線)は segments を持つ。回転の取っ手は結ぶ線の根(頂点の px)を base に持つ。 */
 export interface PlacedCropHandle {
   readonly handle: CropHandle;
   readonly point?: { readonly site: Vec3; readonly px: Px; readonly depth: number };
   readonly segments?: readonly PlacedSegment[];
+  readonly base?: Px;
 }
 
 /**
@@ -382,6 +402,36 @@ export function placeCropHandles(box: CropBox, v: CropViewport): PlacedCropHandl
   return out.filter((h): h is PlacedCropHandle => h !== null);
 }
 
+/**
+ * 頂点 corner の回転の取っ手を置く(詳細設計 §10.14.1)。画面で箱の中心の px から頂点の px へ向かう向き(箱の外側)へ ROTATE_HANDLE_OFFSET_PX 離した所に、
+ * 頂点と同じ奥行きで置く(その奥行きの 1 px の長さでカメラの右・上の軸へずらす)。向きの長さが 1e−9 px 未満か、箱の中心が近平面より手前なら画面の上向き。
+ * 頂点が近平面より手前なら null(角の四角と同じく出さない)。
+ */
+export function placeRotateHandle(box: CropBox, corner: number, v: CropViewport): PlacedCropHandle | null {
+  const { cam, width, height, near } = v;
+  const forward = viewDirection(cam);
+  const p = cropCorners(box)[corner];
+  if (p === undefined) return null;
+  const depth = dot(sub(p, cam.position), forward);
+  if (depth < near) return null;
+  const base = projectToScreen(cam, p, width, height);
+  let dx = 0;
+  let dy = -1;
+  if (dot(sub(box.center, cam.position), forward) >= near) {
+    const c = projectToScreen(cam, box.center, width, height);
+    const len = Math.hypot(base.x - c.x, base.y - c.y);
+    if (len >= 1e-9) {
+      dx = (base.x - c.x) / len;
+      dy = (base.y - c.y) / len;
+    }
+  }
+  const m = cameraMetersPerPx(cam, depth, height);
+  const ox = dx * ROTATE_HANDLE_OFFSET_PX;
+  const oy = dy * ROTATE_HANDLE_OFFSET_PX;
+  const site = add(p, add(scale(rightAxis(cam.yaw), ox * m), scale(upAxis(cam.yaw, cam.pitch), -oy * m)));
+  return { handle: { kind: 'rotate', corner }, point: { site, px: [base.x + ox, base.y + oy], depth }, base: [base.x, base.y] };
+}
+
 function segmentDistance(p: Px, a: Px, b: Px): number {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
@@ -398,10 +448,10 @@ export function handleDistance(h: PlacedCropHandle, cursor: Px): number {
   return best;
 }
 
-const PICK_ORDER = { corner: 0, face: 1, arc: 2, axis: 3 } as const;
-const PICK_RADIUS = { corner: CORNER_HIT_PX, face: FACE_HIT_PX, arc: ARC_HIT_PX, axis: AXIS_HIT_PX } as const;
+const PICK_ORDER = { rotate: 0, corner: 1, face: 2, arc: 3, axis: 4 } as const;
+const PICK_RADIUS = { rotate: ROTATE_HANDLE_HIT_PX, corner: CORNER_HIT_PX, face: FACE_HIT_PX, arc: ARC_HIT_PX, axis: AXIS_HIT_PX } as const;
 
-/** 当たり: 種類ごとの距離の内で、角の四角 > 面の丸 > 円弧 > 軸の線、同じ種類なら画面で近い方、同じ距離なら置いた順の先。 */
+/** 当たり: 種類ごとの距離の内で、頂点の回転の取っ手 > 角の四角 > 面の丸 > 円弧 > 軸の線、同じ種類なら画面で近い方、同じ距離なら置いた順の先。 */
 export function pickCropHandle(handles: readonly PlacedCropHandle[], cursor: Px): CropHandle | null {
   let best: { handle: CropHandle; order: number; distance: number } | null = null;
   for (const h of handles) {
@@ -414,7 +464,7 @@ export function pickCropHandle(handles: readonly PlacedCropHandle[], cursor: Px)
 }
 
 /**
- * 押した時の候補(詳細設計 §10.7.1): 当たりが角の四角・面の丸・円弧ならその 1 つ。当たりが軸の線なら、距離の内にある軸の線をすべて置いた順で返す
+ * 押した時の候補(詳細設計 §10.7.1): 当たりが回転の取っ手・角の四角・面の丸・円弧ならその 1 つ。当たりが軸の線なら、距離の内にある軸の線をすべて置いた順で返す
  * (2 本以上なら押した時点では決めず、chooseAxisByDrag で選ぶ)。当たりが無ければ空。
  */
 export function pickCropCandidates(handles: readonly PlacedCropHandle[], cursor: Px): PlacedCropHandle[] {
@@ -528,8 +578,10 @@ export function dragCropBox(start: CropBox, handle: CropHandle, startRay: Ray, r
       const c = add(opposite, add(scale(axes[0], (signs[0] * sx) / 2), scale(axes[1], (signs[1] * sy) / 2)));
       return { ...start, center: [c[0], c[1], start.center[2]], size: [sx, sy, start.size[2]] };
     }
-    case 'arc': {
-      const z = start.center[2];
+    case 'arc':
+    case 'rotate': {
+      // 円弧は箱の中心の高さ、頂点の回転の取っ手はその頂点の高さの水平面で交点を取る(回す軸はどちらも箱の中心を通る鉛直線。詳細設計 §10.14.2)。
+      const z = handle.kind === 'rotate' ? cropCorners(start)[handle.corner]![2] : start.center[2];
       const p0 = horizontalHit(startRay, z);
       const p1 = horizontalHit(ray, z);
       if (p0 === null || p1 === null) return null;

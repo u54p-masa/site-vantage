@@ -194,6 +194,8 @@
     "cropResetTitle": "箱をサイトの範囲に戻す",
     "cropEdit": "箱の編集",
     "cropEditTitle": "箱の枠と取っ手を出して箱を変形する",
+    "cropGizmo": "ギズモを表示",
+    "cropGizmoTitle": "箱を動かす XYZ 軸の線と、回す回転の円弧を 3D 表示に出す(箱の辺と頂点の取っ手はいつも出す)",
     "pointColor": "点の色",
     "pointColorRgb": "カラー",
     "pointColorDataset": "データセットの色",

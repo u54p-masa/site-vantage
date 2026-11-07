@@ -931,6 +931,12 @@ export class Viewport implements OnDestroy {
       const edit = this.#crop.edit();
       untracked(() => c?.crop.setEditable(edit));
     });
+    // XYZ 軸と回転のギズモの表示(設定 cropGizmo)を 3D 表示へ渡す(詳細設計 §10.14.4)。
+    effect(() => {
+      const c = this.controller();
+      const gizmo = this.#settings.settings().cropGizmo;
+      untracked(() => c?.crop.setGizmo(gizmo));
+    });
     // 切り取る高さ・カメラの種類・ドールハウスを 3D 表示へ渡す。高さを先に渡し、オービットへ入るときの視点を見せる範囲で決める。利用者の切り替えだけを動きにする(詳細設計 §12.7.2)。
     effect(() => {
       const c = this.controller();

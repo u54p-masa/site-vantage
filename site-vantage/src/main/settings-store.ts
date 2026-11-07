@@ -154,6 +154,8 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     pointTransparency: isPointTransparency(o['pointTransparency']) ? o['pointTransparency'] : POINT_TRANSPARENCY.default,
     cloudQuality: readCloudQuality(o['cloudQuality']),
     markerOcclusion: o['markerOcclusion'] === true,
+    // クロップのギズモ(詳細設計 §10.14.4)。真のときだけ真(前の版のファイルは持たないので偽)。
+    cropGizmo: o['cropGizmo'] === true,
     crops: readCropRows(o['crops'], instanceIds),
     // 立面のペインだけの箱(詳細設計 §58.15)。前の版のファイルは持たないので空。
     paneCrops: readPaneCropRows(o['paneCrops'], instanceIds),
@@ -298,6 +300,7 @@ export class SettingsStore {
       pointTransparency: patch.pointTransparency ?? cur.pointTransparency,
       cloudQuality: { ...cur.cloudQuality, ...patch.cloudQuality },
       markerOcclusion: patch.markerOcclusion ?? cur.markerOcclusion,
+      cropGizmo: patch.cropGizmo ?? cur.cropGizmo,
       crops: patch.crop === undefined ? cur.crops : applyCropPatch(cur.crops, patch.crop),
       paneCrops: patch.paneCrop === undefined ? cur.paneCrops : applyPaneCropPatch(cur.paneCrops, patch.paneCrop),
       hideVolumes: patch.hideVolume === undefined ? cur.hideVolumes : applyHideVolumePatch(cur.hideVolumes, patch.hideVolume),

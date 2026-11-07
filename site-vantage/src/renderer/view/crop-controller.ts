@@ -1,10 +1,12 @@
 // クロップの表示中の箱とドラッグの状態(詳細設計 §10.4・§10.7・§10.8)。移植元は BE の view-controller.ts の #cropDown・#cropMove・#hoverCrop。
 // 箱を CloudView と CropLayer へ当て、ドラッグで変わった箱を changed(box, done) で呼び手へ返す(done は離した時だけ真)。Angular を知らない。
 // ポインタは CloudNavigator が先に渡す(pointerClaim)。取っ手を指して押した左ドラッグと、角の四角を指して押した右ドラッグ(上下の変形。2026-11-07)だけを受け、他は視点の操作に残す。
+// 頂点のホバーで出す回転の取っ手(出し入れは crop-handle-hover.ts)と、XYZ 軸と回転のギズモ(軸の線・回転の円弧)の出し入れ(setGizmo)も持つ(詳細設計 §10.14)。
 import type { CloudCamera } from './cloud-camera.ts';
 import { cameraMetersPerPx } from './cloud-camera.ts';
 import type { CloudView } from './cloud-view.ts';
-import { AXIS_DECIDE_PX, chooseAxisByDrag, cursorRay, dragCropBox, pickCropCandidates, pickCropHandle, placeCropHandles, sameHandle, type CropBox, type CropHandle, type PlacedCropHandle, type Px, type Ray } from './crop-box.ts';
+import { AXIS_DECIDE_PX, chooseAxisByDrag, cursorRay, dragCropBox, isCropGizmo, pickCropCandidates, pickCropHandle, placeCropHandles, placeRotateHandle, sameHandle, type CropBox, type CropHandle, type PlacedCropHandle, type Px, type Ray } from './crop-box.ts';
+import { ROTATE_HOVER_IDLE, nextRotateHover, rotateHoverCorner, rotateHoverDeadline, type RotateHoverState } from './crop-handle-hover.ts';
 import { type ClaimPress, type PointerClaim, isPlainLeft } from './cloud-navigator.ts';
 import type { CropLayer } from './crop-layer.ts';
 
@@ -29,6 +31,11 @@ export interface CropControllerDeps {
   requestRender(): void;
   /** カーソルの形が変わった。 */
   cursor(cursor: CropCursor): void;
+  /** 今の時刻(ms。省けば performance.now。回転の取っ手の猶予を数える。試験で差し替える)。 */
+  now?(): number;
+  /** ms 後に fn を呼ぶ(省けば setTimeout)。返した値を unschedule に渡すと取り消す。 */
+  schedule?(fn: () => void, ms: number): unknown;
+  unschedule?(handle: unknown): void;
 }
 
 interface Drag {
@@ -51,9 +58,72 @@ export class CropController implements PointerClaim {
   #hover: CropHandle | null = null;
   #cursor: CropCursor = '';
   #editable = true;
+  /** XYZ 軸と回転のギズモを出すか(設定 cropGizmo。既定は偽)。 */
+  #gizmo = false;
+  /** 頂点の回転の取っ手の出し入れ。 */
+  #rotate: RotateHoverState = ROTATE_HOVER_IDLE;
+  /** 回転の取っ手の猶予が切れる時に描き直すタイマー。 */
+  #timer: unknown = null;
 
   constructor(deps: CropControllerDeps) {
     this.#deps = deps;
+  }
+
+  /** XYZ 軸と回転のギズモ(軸の線・回転の円弧)を出しているか(詳細設計 §10.14.4)。 */
+  get gizmo(): boolean {
+    return this.#gizmo;
+  }
+
+  /**
+   * ギズモの出し入れ。隠すと軸の線と回転の円弧を置かず、当たりも取らない。箱の辺・角の四角・面の丸・頂点の回転の取っ手は変えない。
+   * ギズモのドラッグの途中で隠したら押した時の箱へ戻す(保存しない)。
+   */
+  setGizmo(on: boolean): void {
+    if (on === this.#gizmo) return;
+    const d = this.#drag;
+    if (!on && d !== null && (d.handle === null || isCropGizmo(d.handle))) this.cancel();
+    this.#gizmo = on;
+    if (!on && this.#hover !== null && isCropGizmo(this.#hover)) this.#hover = null;
+    this.#updateCursor();
+    this.#deps.requestRender();
+  }
+
+  /** 回転の取っ手を出している頂点(試験の口)。ドラッグの間はその頂点。 */
+  rotateCorner(): number | null {
+    const h = this.#drag?.handle;
+    if (h?.kind === 'rotate') return h.corner;
+    return rotateHoverCorner(this.#rotate, this.#now());
+  }
+
+  #now(): number {
+    return this.#deps.now?.() ?? performance.now();
+  }
+
+  /** 回転の取っ手の状態を替え、猶予が切れる時に描き直すタイマーを掛け直す。 */
+  #setRotate(next: RotateHoverState): void {
+    if (next === this.#rotate) return;
+    this.#rotate = next;
+    if (this.#timer !== null) {
+      if (this.#deps.unschedule !== undefined) this.#deps.unschedule(this.#timer);
+      else clearTimeout(this.#timer as ReturnType<typeof setTimeout>);
+      this.#timer = null;
+    }
+    const deadline = rotateHoverDeadline(next);
+    if (deadline !== null) {
+      const fire = (): void => {
+        this.#timer = null;
+        if (this.#rotate !== next) return;
+        this.#rotate = ROTATE_HOVER_IDLE;
+        if (this.#hover?.kind === 'rotate' && this.#drag === null) {
+          this.#hover = null;
+          this.#updateCursor();
+        }
+        this.#deps.requestRender();
+      };
+      const ms = Math.max(0, deadline - this.#now());
+      this.#timer = this.#deps.schedule !== undefined ? this.#deps.schedule(fire, ms) : setTimeout(fire, ms);
+    }
+    this.#deps.requestRender();
   }
 
   get box(): CropBox | null {
@@ -83,6 +153,7 @@ export class CropController implements PointerClaim {
     this.#editable = on;
     if (!on) {
       this.#hover = null;
+      this.#setRotate(ROTATE_HOVER_IDLE);
       this.#deps.layer.update(null);
     }
     this.#updateCursor();
@@ -96,7 +167,10 @@ export class CropController implements PointerClaim {
   setCrop(box: CropBox | null, live = false): void {
     if (box === this.#box) return;
     this.#drag = null;
-    if (box === null) this.#hover = null;
+    if (box === null) {
+      this.#hover = null;
+      this.#setRotate(ROTATE_HOVER_IDLE);
+    }
     this.#apply(box);
     this.#updateCursor();
     if (live) this.#deps.requestReselect();
@@ -110,13 +184,19 @@ export class CropController implements PointerClaim {
     this.#deps.requestRender();
   }
 
-  /** 今のカメラで置いた取っ手(箱が無いかカメラが無ければ空)。 */
+  /** 今のカメラで置いた取っ手(箱が無いかカメラが無ければ空)。ギズモを隠している間は軸の線と回転の円弧を除き、回転の取っ手を出している間は末尾に足す。 */
   handles(): PlacedCropHandle[] {
     const box = this.#box;
     const cam = this.#deps.camera();
     if (box === null || cam === null || !this.#editable) return [];
     const { width, height } = this.#deps.size();
-    return placeCropHandles(box, { cam, width, height, near: this.#deps.near() });
+    const v = { cam, width, height, near: this.#deps.near() };
+    const out = placeCropHandles(box, v).filter((h) => this.#gizmo || !isCropGizmo(h.handle));
+    const corner = this.rotateCorner();
+    // ドラッグの間は押した時の箱の頂点ではなく、回している今の箱の頂点に置く(つまみが箱と一緒に回る)。
+    const rotate = corner === null ? null : placeRotateHandle(box, corner, v);
+    if (rotate !== null) out.push(rotate);
+    return out;
   }
 
   /** 描く面の大きさ(px。試験の口が取っ手が画面の中にあるかを求める)。 */
@@ -163,6 +243,7 @@ export class CropController implements PointerClaim {
     if (candidates.length === 0) return false;
     // 軸の線の候補が 2 本以上なら押した時点では決めない(動いた向きで選ぶ)。ホバーの表示は当たりの 1 つ。
     const handle = candidates.length === 1 ? candidates[0]!.handle : null;
+    if (handle?.kind === 'rotate') this.#setRotate({ corner: handle.corner, leftAt: null });
     this.#drag = { handle, candidates, from: [x, y], start: box, startRay, vertical: false };
     this.#hover = handle ?? pickCropHandle(handles, [x, y]);
     this.#updateCursor();
@@ -195,9 +276,15 @@ export class CropController implements PointerClaim {
     const d = this.#drag;
     if (d === null) return;
     this.#drag = null;
+    this.#leaveRotate(d);
     this.#updateCursor();
     this.#deps.requestRender();
     if (this.#box !== null && this.#box !== d.start) this.#deps.changed(this.#box, true);
+  }
+
+  /** 回転の取っ手のドラッグを終えたら、離した時刻から猶予を数える(次のカーソルの移動で載せ直せば出し続ける)。 */
+  #leaveRotate(d: Drag): void {
+    if (d.handle?.kind === 'rotate') this.#setRotate({ corner: d.handle.corner, leftAt: this.#now() });
   }
 
   /** 押した時の箱へ戻してドラッグをやめる。押した時の箱は保存済みなので保存しない。 */
@@ -205,6 +292,7 @@ export class CropController implements PointerClaim {
     const d = this.#drag;
     if (d === null) return;
     this.#drag = null;
+    this.#leaveRotate(d);
     this.#apply(d.start);
     this.#updateCursor();
     this.#deps.changed(d.start, false);
@@ -215,6 +303,8 @@ export class CropController implements PointerClaim {
   hover(x: number | null, y: number | null): void {
     if (this.#drag !== null) return;
     const next = this.#box === null || x === null || y === null ? null : pickCropHandle(this.handles(), [x, y]);
+    // 頂点か回転の取っ手に載せている間は出し続け、外れたら猶予を数える(詳細設計 §10.14.3)。
+    this.#setRotate(nextRotateHover(this.#rotate, next !== null && (next.kind === 'corner' || next.kind === 'rotate') ? next : null, this.#now()));
     if (sameHandle(next, this.#hover) || (next === null && this.#hover === null)) return;
     this.#hover = next;
     this.#updateCursor();

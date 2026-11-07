@@ -11,8 +11,12 @@ const BOX: CropBox = { center: [0, 0, 0], size: [4, 4, 2], yaw: 0 };
 const OTHER: CropBox = { center: [1, 1, 1], size: [2, 2, 2], yaw: 0.5 };
 const lookAt = (position: readonly [number, number, number]): CloudCamera => ({ position, yaw: (Math.atan2(-position[1], -position[0]) * 180) / Math.PI, pitch: (Math.atan2(-position[2], Math.hypot(position[0], position[1])) * 180) / Math.PI, fov: 90 });
 
-function harness() {
+/** gizmo: 軸の線と回転の円弧を出すか(既存のケースはギズモを使うので既定は真。設定の既定の偽は UT-7410)。時計とタイマーは差し替える。 */
+function harness(opts: { readonly gizmo?: boolean } = {}) {
   let camera: CloudCamera | null = lookAt([10, 0, 3]);
+  let time = 0;
+  const timers: { fn: () => void; at: number; id: number }[] = [];
+  let nextId = 1;
   const setCrop = vi.fn<CloudView['setCrop']>();
   const update = vi.fn<CropLayer['update']>();
   const view: Pick<CloudView, 'setCrop'> = { setCrop };
@@ -30,8 +34,27 @@ function harness() {
     requestReselect: vi.fn(),
     requestRender: vi.fn(),
     cursor: (c) => void cursors.push(c),
+    now: () => time,
+    schedule: (fn, ms) => {
+      const id = nextId++;
+      timers.push({ fn, at: time + ms, id });
+      return id;
+    },
+    unschedule: (id) => {
+      const i = timers.findIndex((t) => t.id === id);
+      if (i >= 0) timers.splice(i, 1);
+    },
   };
   const c = new CropController(deps);
+  if (opts.gizmo ?? true) c.setGizmo(true);
+  /** 時計を進め、期限の来たタイマーを呼ぶ。 */
+  const advance = (ms: number): void => {
+    time += ms;
+    for (const t of timers.filter((x) => x.at <= time)) {
+      timers.splice(timers.indexOf(t), 1);
+      t.fn();
+    }
+  };
   /** 取っ手の画面の位置(識別で引く)。 */
   const at = (id: string): [number, number] => {
     const h = c.handles().find((p) => cropHandleId(p.handle) === id)!;
@@ -39,7 +62,7 @@ function harness() {
     const s = h.segments![Math.floor(h.segments!.length / 2)]!;
     return [(s.pa[0] + s.pb[0]) / 2, (s.pa[1] + s.pb[1]) / 2];
   };
-  return { c, setCrop, update, changed, cursors, deps, at, setCamera: (cam: CloudCamera | null) => (camera = cam), camera: () => camera };
+  return { c, setCrop, update, changed, cursors, deps, at, advance, timers, setCamera: (cam: CloudCamera | null) => (camera = cam), camera: () => camera };
 }
 
 describe('UT-830 CropController は箱を CloudView と CropLayer へ当て、自分が出した箱と同じ参照なら何もしない', () => {
@@ -364,5 +387,119 @@ describe('UT-8602 CropController は角の四角の上の右ボタンの押下�
     expect(h.c.down(cx, cy, 0, press(2, true))).toBe(false);
     expect(h.c.down(2, 2, 0, press(2))).toBe(false);
     expect(h.cursors).not.toContain('ns-resize');
+  });
+});
+
+describe('UT-7410 ギズモ(軸の線・回転の円弧)は既定で出さず当たりも取らない。setGizmo(true) で出し、ギズモのドラッグの途中で隠すと押した時の箱へ戻す', () => {
+  const kinds = (h: ReturnType<typeof harness>): string[] => [...new Set(h.c.handles().map((p) => p.handle.kind))];
+  it('a. 既定は偽で、角の四角と面の丸だけ', () => {
+    const h = harness({ gizmo: false });
+    h.c.setCrop(BOX);
+    expect(h.c.gizmo).toBe(false);
+    expect(kinds(h)).toEqual(['corner', 'face']);
+  });
+  it('b. 入れると軸の線と回転の円弧も出し、同じ値は何もしない', () => {
+    const h = harness({ gizmo: false });
+    h.c.setCrop(BOX);
+    h.c.setGizmo(true);
+    expect(h.c.gizmo).toBe(true);
+    expect(kinds(h)).toEqual(['corner', 'face', 'arc', 'axis']);
+    const renders = (h.deps.requestRender as ReturnType<typeof vi.fn>).mock.calls.length;
+    h.c.setGizmo(true);
+    expect((h.deps.requestRender as ReturnType<typeof vi.fn>).mock.calls.length).toBe(renders);
+  });
+  it('c. 回転の円弧のドラッグの途中で隠すと押した時の箱へ戻して保存しない。面の丸のドラッグは続く', () => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    const [x, y] = h.at('arc');
+    expect(h.c.down(x, y)).toBe(true);
+    expect(h.c.hovered).toEqual({ kind: 'arc' });
+    h.c.move(x + 30, y);
+    h.c.setGizmo(false);
+    expect(h.c.dragging).toBe(false);
+    expect(h.c.box).toBe(BOX);
+    expect(h.changed.at(-1)).toEqual([BOX, false]);
+    expect(h.c.hovered).toBeNull();
+    h.c.setGizmo(true);
+    const [fx, fy] = h.at('face:x+');
+    expect(h.c.down(fx, fy)).toBe(true);
+    h.c.setGizmo(false);
+    expect(h.c.dragging).toBe(true);
+  });
+});
+
+describe('UT-7411 頂点に載せると回転の取っ手を出し、外れても 1 秒は出し続けてつかめ、載せている間は消さず、過ぎると消して描き直す', () => {
+  const has = (h: ReturnType<typeof harness>): boolean => h.c.handles().some((p) => cropHandleId(p.handle) === 'rotate:+++');
+  it('a. 載せる → 外す → 999 ms は出す → 取っ手に載せると消えない → 外して 1000 ms で消える', () => {
+    const h = harness({ gizmo: false });
+    h.c.setCrop(BOX);
+    expect(has(h)).toBe(false);
+    const [cx, cy] = h.at('corner:+++');
+    h.c.hover(cx, cy);
+    expect(h.c.rotateCorner()).toBe(7);
+    expect(has(h)).toBe(true);
+    h.c.hover(1, 1);
+    expect(h.timers.length).toBe(1);
+    h.advance(999);
+    expect(h.c.rotateCorner()).toBe(7);
+    const [rx, ry] = h.at('rotate:+++');
+    h.c.hover(rx, ry);
+    expect(h.c.hovered).toEqual({ kind: 'rotate', corner: 7 });
+    expect(h.cursors.at(-1)).toBe('grab');
+    expect(h.timers.length).toBe(0);
+    h.advance(5000);
+    expect(h.c.rotateCorner()).toBe(7);
+    h.c.hover(null, null);
+    const renders = (h.deps.requestRender as ReturnType<typeof vi.fn>).mock.calls.length;
+    h.advance(1000);
+    expect(h.c.rotateCorner()).toBeNull();
+    expect(has(h)).toBe(false);
+    expect((h.deps.requestRender as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(renders);
+  });
+  it('b. 箱を切る・編集を切ると消す', () => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    h.c.hover(...h.at('corner:+++'));
+    h.c.setEditable(false);
+    expect(h.c.rotateCorner()).toBeNull();
+    h.c.setEditable(true);
+    h.c.hover(...h.at('corner:+++'));
+    h.c.setCrop(null);
+    expect(h.c.rotateCorner()).toBeNull();
+  });
+});
+
+describe('UT-7412 回転の取っ手のドラッグは箱を Z 軸の周りに回し(中心と辺は変えない)、離すと保存し、その時刻から猶予を数える。Escape は押した時の箱へ戻す', () => {
+  it('a. ドラッグと離す', () => {
+    const h = harness({ gizmo: false });
+    h.c.setCrop(BOX);
+    h.c.hover(...h.at('corner:+++'));
+    const [rx, ry] = h.at('rotate:+++');
+    expect(h.c.down(rx, ry)).toBe(true);
+    expect(h.cursors.at(-1)).toBe('grabbing');
+    h.c.move(rx - 20, ry + 10);
+    const moved = h.changed.at(-1)!;
+    expect(moved[1]).toBe(false);
+    expect(moved[0].yaw).not.toBe(0);
+    expect(moved[0].center).toEqual(BOX.center);
+    expect(moved[0].size).toEqual(BOX.size);
+    // 回している間も取っ手を出し続ける。
+    expect(h.c.rotateCorner()).toBe(7);
+    h.c.up();
+    expect(h.changed.at(-1)).toEqual([moved[0], true]);
+    expect(h.timers.length).toBe(1);
+    h.advance(1000);
+    expect(h.c.rotateCorner()).toBeNull();
+  });
+  it('b. Escape', () => {
+    const h = harness();
+    h.c.setCrop(BOX);
+    h.c.hover(...h.at('corner:+++'));
+    const [rx, ry] = h.at('rotate:+++');
+    h.c.down(rx, ry);
+    h.c.move(rx - 20, ry + 10);
+    expect(h.c.key('Escape')).toBe(true);
+    expect(h.c.box).toBe(BOX);
+    expect(h.changed.at(-1)).toEqual([BOX, false]);
   });
 });

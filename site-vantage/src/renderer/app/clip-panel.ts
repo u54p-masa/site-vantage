@@ -1,9 +1,10 @@
-// 右パネルの「断面」の区画(機能設計 §9.3・§9.12・§11.5・§21.11、詳細設計 §22.9)。クロップの入切・箱の編集の入切と箱のリセット、階の切り取り(階とスライダー)。
+// 右パネルの「断面」の区画(機能設計 §9.3・§9.12・§9.13・§11.5・§21.11、詳細設計 §22.9)。クロップの入切・箱の編集の入切・ギズモの表示と箱のリセット、階の切り取り(階とスライダー)。
 // 2026-11-05 に「表示の設定」の区画(settings-panel.ts)から分けた。スペースクリアは 2026-11-07 に単独の区画(hide-volume-panel.ts)へ分けた。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { CropService } from '../services/crop.service.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
+import { SettingsService } from '../services/settings.service.ts';
 import { ceilingToSlider, floorOptions, matchFloor, sliderSteps, sliderToCeiling } from '../view/ceiling.ts';
 
 @Component({
@@ -24,6 +25,14 @@ import { ceilingToSlider, floorOptions, matchFloor, sliderSteps, sliderToCeiling
         <span class="name">{{ i18n.t('settings.cropEdit') }}</span>
         <span class="switch">
           <input type="checkbox" role="switch" data-testid="crop-edit" [title]="i18n.t('settings.cropEditTitle')" [attr.aria-label]="i18n.t('settings.cropEditTitle')" [checked]="crop.edit()" [disabled]="!crop.canEdit()" (change)="onCropEdit($event)" />
+          <span class="track" aria-hidden="true"></span>
+        </span>
+      </label>
+      <!-- XYZ 軸と回転のギズモの表示(機能設計 §9.13)。設定 cropGizmo で、既定は切。クロップしていない間も変えられる。 -->
+      <label class="field">
+        <span class="name">{{ i18n.t('settings.cropGizmo') }}</span>
+        <span class="switch">
+          <input type="checkbox" role="switch" data-testid="crop-gizmo-toggle" [title]="i18n.t('settings.cropGizmoTitle')" [attr.aria-label]="i18n.t('settings.cropGizmoTitle')" [checked]="settings.settings().cropGizmo" (change)="onCropGizmo($event)" />
           <span class="track" aria-hidden="true"></span>
         </span>
       </label>
@@ -86,6 +95,7 @@ export class ClipPanel {
   protected readonly i18n = inject(I18nService);
   protected readonly crop = inject(CropService);
   protected readonly dollhouse = inject(DollhouseService);
+  protected readonly settings = inject(SettingsService);
   /** サイトの箱(スライダーの範囲)。 */
   protected readonly box = computed(() => this.dollhouse.siteBox());
   protected readonly options = computed(() => floorOptions(this.dollhouse.floors()));
@@ -141,5 +151,9 @@ export class ClipPanel {
     const input = e.target as HTMLInputElement;
     this.crop.setEdit(input.checked);
     input.checked = this.crop.edit();
+  }
+
+  protected onCropGizmo(e: Event): void {
+    void this.settings.patch({ cropGizmo: (e.target as HTMLInputElement).checked });
   }
 }

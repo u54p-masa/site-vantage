@@ -183,6 +183,7 @@ describe('parseSettingsPatch', () => {
       pointTransparency: 0,
       cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 },
       markerOcclusion: false,
+      cropGizmo: false,
       crops: [],
       paneCrops: [],
       hideVolumes: [],
@@ -329,5 +330,15 @@ describe('体積の記録の検証(詳細設計 §11.10)', () => {
     expect(parseVolumeSave(req(base(), { overwrite: 'yes' }))).toBeNull();
     expect(parseVolumeSave(req(at(base(), ['vertices'], [[0, 0], [1, 0], [0, 1]])))).toBeNull();
     expect((await call(req(base(), { overwrite: 'yes' }))).result).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+  });
+});
+
+describe('UT-7431 settings:update の cropGizmo は真偽値だけを通す', () => {
+  it('真・偽・真偽値でない', () => {
+    expect(parseSettingsPatch({ cropGizmo: true })).toEqual({ cropGizmo: true });
+    expect(parseSettingsPatch({ cropGizmo: false })).toEqual({ cropGizmo: false });
+    expect(parseSettingsPatch({ cropGizmo: 1 })).toBeNull();
+    expect(parseSettingsPatch({ cropGizmo: 'true' })).toBeNull();
+    expect(parseSettingsPatch({ cropGizmo: null })).toBeNull();
   });
 });

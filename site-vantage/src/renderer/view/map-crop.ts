@@ -2,20 +2,20 @@
 // 見た目と操作は IVION の 2D の表示の Crop view にそろえる(4 隅・4 辺の中点の黄の丸と、+y の辺の外の橙の回転の取っ手)。canvas を知らない。
 // 画面への写し(サイト座標の x・y → px)は呼び手が渡す。ドラッグの式はサイト座標の x・y で持ち、px を知らない。高さ(中心の z と高さの辺)は変えない。
 import type { CropBox } from '../../shared/crop.ts';
-import { clampCropSize, cropAxes, normalizeYaw } from './crop-box.ts';
+import { ROTATE_HANDLE_COLOR, ROTATE_HANDLE_HIT_PX, ROTATE_HANDLE_OFFSET_PX, ROTATE_HANDLE_PX, clampCropSize, cropAxes, normalizeYaw } from './crop-box.ts';
 
 // ---- 定数(詳細設計 §10.12.4。値は実物レビューで決め直す) ----
 
 /** 隅と辺の中点の丸の半径と当たり(px)。 */
 export const MAP_CROP_DOT_PX = 6;
 export const MAP_CROP_HIT_PX = 9;
-/** 回転の取っ手の丸の半径と当たり(px)。 */
-export const MAP_CROP_ROTATE_PX = 10;
-export const MAP_CROP_ROTATE_HIT_PX = 12;
+/** 回転の取っ手の丸の半径と当たり(px)。3D の頂点の回転の取っ手と同じ値(crop-box.ts の 1 か所に置く。詳細設計 §10.14)。 */
+export const MAP_CROP_ROTATE_PX = ROTATE_HANDLE_PX;
+export const MAP_CROP_ROTATE_HIT_PX = ROTATE_HANDLE_HIT_PX;
 /** +y の辺の中点から回転の取っ手の中心までの離れ(px)。 */
-export const MAP_CROP_ROTATE_OFFSET_PX = 30;
+export const MAP_CROP_ROTATE_OFFSET_PX = ROTATE_HANDLE_OFFSET_PX;
 /** 回転の取っ手の色(橙)。 */
-export const MAP_CROP_ROTATE_COLOR = '#f2994a';
+export const MAP_CROP_ROTATE_COLOR = ROTATE_HANDLE_COLOR;
 /** 箱の内側の塗りの不透明度と線の太さ(px)。 */
 export const MAP_CROP_FILL_OPACITY = 0.12;
 export const MAP_CROP_LINE_PX = 2;
