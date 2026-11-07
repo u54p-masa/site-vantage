@@ -310,19 +310,21 @@
 | | 　17.1. ファイル構成 (L19) | 13.6KB | ファイル | 責務(持たないもの) | |
 | | 　17.2. データ (L105) | 7.3KB | フレーム L: 1 回の面張りの座標。サイト座標から、鉛直の軸の周りに −yaw 回して原点 o を… |
 | | 　17.3. I/F (L169) | 14.3KB | 口の一覧と役割の正は機能設計 §16.7。送り手の検査と Result は §3.2・§3.3 のと… |
-| [detailed-design/model-collision.md](detailed-design/model-collision.md) | (全体) | 26.5KB | 機能設計は functional-design.md §61。移植元は mmview2 の carr… |
-| | 61. 3D モデルと点群の干渉チェック (L3) | 0.9KB |  |
-| | 　61.1. ファイル構成 (L7) | 2.1KB | ファイル | 区分 | 中身 | |
-| | 　61.2. 定数と条件(`collision-judge.ts`) (L24) | 2.4KB | 値の出所は mmview2 の次の定数で、写した値を変えない。 |
-| | 　61.3. 判定の箱 (L60) | 2.3KB | export interface CollisionPose { |
-| | 　61.4. 交わりと点の判定 (L93) | 1.6KB | judgeCorners(judge): Vec3[]: J の箱の 8 隅のサイト座標(t + R… |
-| | 　61.5. 実行(`collision-run.ts`) (L101) | 2.8KB | export interface CollisionRunInput { |
-| | 　61.6. 状態(`model-collision.service.ts`) (L141) | 5.1KB | export type CollisionState = 'idle' | 'running' | … |
-| | 　61.7. 干渉した点の描画 (L190) | 3.0KB | collision-points.ts: COLLISION_POINTS_NAME = 'sv-m… |
-| | 　61.8. 操作モードの中身(`model-collision-panel.ts`) (L203) | 3.5KB | 部品 sv-model-collision-panel。入力は無く、ModelCollisionSe… |
-| | 　61.9. なぜその構造か (L214) | 1.1KB | 判定をレンダラに置いた: 全解像度の読み取り(FullResReader)・階層の木・復号の wor… |
-| | 　61.10. 対応関係 (L222) | 0.3KB | 機能設計 | 詳細設計 | |
-| | 　61.11. 単体試験の分け方 (L234) | 0.8KB | collision-judge.ts: 値を直接渡す(test/renderer/model-col… |
+| [detailed-design/model-collision.md](detailed-design/model-collision.md) | (全体) | 39.4KB | 機能設計は functional-design.md §61。移植元は mmview2 の carr… |
+| | 61. 3D モデルと点群の干渉チェック (L3) | 1.6KB |  |
+| | 　61.1. ファイル構成 (L7) | 2.8KB | ファイル | 区分 | 中身 | |
+| | 　61.2. 定数と条件(`collision-judge.ts`) (L28) | 2.7KB | 値の出所は mmview2 の次の定数で、写した値を変えない。 |
+| | 　61.3. 判定の箱 (L66) | 2.3KB | export interface CollisionPose { |
+| | 　61.4. 交わりと点の判定 (L99) | 1.6KB | judgeCorners(judge): Vec3[]: J の箱の 8 隅のサイト座標(t + R… |
+| | 　61.5. 実行(`collision-run.ts`) (L107) | 3.8KB | export interface CollisionRunInput { |
+| | 　61.6. 状態(`model-collision.service.ts`) (L152) | 6.3KB | export type CollisionState = 'idle' | 'running' | … |
+| | 　61.7. 干渉した点の描画 (L210) | 3.4KB | collision-points.ts: COLLISION_POINTS_NAME = 'sv-m… |
+| | 　61.8. 操作モードの中身(`model-collision-panel.ts`) (L224) | 5.6KB | 部品 sv-model-collision-panel。入力は無く、ModelCollisionSe… |
+| | 　61.9. なぜその構造か (L240) | 1.1KB | 判定をレンダラに置いた: 全解像度の読み取り(FullResReader)・階層の木・復号の wor… |
+| | 　61.10. 対応関係 (L248) | 0.3KB | 機能設計 | 詳細設計 | |
+| | 　61.11. 単体試験の分け方 (L262) | 1.2KB | collision-judge.ts: 値を直接渡す(test/renderer/model-col… |
+| | 　61.12. 高精度の判定(`collision-mesh-judge.ts`) (L272) | 3.3KB | 名前 | 値 | 出所 | |
+| | 　61.13. クラスター・判定の帯・視点の移動(`collision-clusters.ts` ほか) (L303) | 2.7KB | export interface CollisionCluster { |
 | [detailed-design/model-physics.md](detailed-design/model-physics.md) | (全体) | 47.5KB | 機能設計は functional-design.md §65(functional-design/m… |
 | | 65. 3D モデルの簡易物理 (L3) | 0.4KB |  |
 | | 　65.1. ファイル構成 (L7) | 5.6KB | 置き場 src/renderer/physics/ を新しく起こす。three を知るのは mode… |
@@ -885,20 +887,20 @@
 | | 　16.4. 処理の流れ (L148) | 5.3KB | !メッシュ化の処理の流れ |
 | | 　16.5. 各段階の方式 (L234) | 13.0KB | 箱: 押した時点の範囲を固める。範囲はクロップの箱(中心・3 辺の長さ・鉛直の軸の周りの角。§9.4… |
 | | 　16.6. 条件と保存の項目 (L312) | 1.0KB | §3.3 の表に次を加える。条件は変えた時点で保存し、次回の起動でも引き継ぐ。実行の間は変えられない… |
-| [functional-design/model-collision.md](functional-design/model-collision.md) | (全体) | 19.3KB | 要件 §3.61(REQ-980〜REQ-985)を実現する。詳細設計は detailed-desi… |
-| | 61. 3D モデルと点群の干渉チェック (L3) | 1.0KB |  |
-| | 　61.1. 方式の選択 (L7) | 2.7KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
-| | 　61.2. 構成 (L18) | 1.2KB | 部品 | 持つもの | |
-| | 　61.3. UI イメージ (L29) | 0.3KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
-| | 　61.4. 操作モード「干渉チェック」 (L37) | 5.7KB | mmview2 と同じく、干渉チェックは操作パネル(§13.10.2)の操作モードの 1 つである。… |
-| | 　61.5. 判定 (L80) | 2.3KB | 外側の局所の密な箱 B(§13.18.1。原点補正・軸の向きの補正の後の、外側の局所の座標)を、外側… |
-| | 　61.6. 結果の要約 (L100) | 1.1KB | mmview2 と同じく結果の行と付記の行の 2 行だけを出す。 |
-| | 　61.7. 干渉した点の表示・点滅・マージンプレビュー・「モデルを非表示」 (L113) | 1.8KB | 赤(#ff0000)の点を、「球半径」の直径の大きさ(距離で変わる。mmview2 の干渉球の半径の… |
-| | 　61.8. 失敗と中止 (L120) | 0.5KB | 理由 | 文言 | 振る舞い | |
-| | 　61.9. 結果を捨てる契機 (L129) | 0.9KB | 次のどれかで、判定中なら中止し、結果と点を捨てて判定していない状態へ戻す(「モデルを非表示」は戻さな… |
-| | 　61.10. 他の機能との関係 (L140) | 0.6KB | 3D モデル(§13): 判定はモデルの記録も保存先も変えない。操作モード「干渉チェック」はロックを… |
-| | 　61.11. 対応関係 (L147) | 0.2KB | 要件 | 機能設計 | |
-| | 　61.12. 既知の制約 (L158) | 0.4KB | 箱の判定なので、モデルの形が箱を満たさない所の点も干渉として数える(§6.61)。 |
+| [functional-design/model-collision.md](functional-design/model-collision.md) | (全体) | 28.3KB | 要件 §3.61(REQ-980〜REQ-985・REQ-1070〜REQ-1074)を実現する。詳… |
+| | 61. 3D モデルと点群の干渉チェック (L3) | 1.4KB |  |
+| | 　61.1. 方式の選択 (L7) | 3.4KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
+| | 　61.2. 構成 (L19) | 1.2KB | 部品 | 持つもの | |
+| | 　61.3. UI イメージ (L30) | 0.3KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
+| | 　61.4. 操作モード「干渉チェック」 (L38) | 6.5KB | mmview2 と同じく、干渉チェックは操作パネル(§13.10.2)の操作モードの 1 つである。… |
+| | 　61.5. 判定 (L83) | 4.1KB | 外側の局所の密な箱 B(§13.18.1。原点補正・軸の向きの補正の後の、外側の局所の座標)を、外側… |
+| | 　61.6. 結果の要約 (L115) | 3.8KB | mmview2 と同じく結果の行と付記の行の 2 行だけを出す。 |
+| | 　61.7. 干渉した点の表示・点滅・マージンプレビュー・「モデルを非表示」 (L146) | 2.0KB | 赤(#ff0000)の点を、「球半径」の直径の大きさ(距離で変わる。mmview2 の干渉球の半径の… |
+| | 　61.8. 失敗と中止 (L155) | 0.8KB | 理由 | 文言 | 振る舞い | |
+| | 　61.9. 結果を捨てる契機 (L165) | 0.9KB | 次のどれかで、判定中なら中止し、結果と点を捨てて判定していない状態へ戻す(「モデルを非表示」は戻さな… |
+| | 　61.10. 他の機能との関係 (L176) | 0.6KB | 3D モデル(§13): 判定はモデルの記録も保存先も変えない。操作モード「干渉チェック」はロックを… |
+| | 　61.11. 対応関係 (L183) | 1.9KB | 要件 | 機能設計 | |
+| | 　61.12. 既知の制約 (L215) | 0.9KB | 簡易は箱の判定なので、モデルの形が箱を満たさない所の点も干渉として数える(§6.61)。高精度は表面… |
 | [functional-design/model-physics.md](functional-design/model-physics.md) | (全体) | 31.7KB | 要件 §3.65(REQ-1024〜REQ-1032)を実現する。詳細設計は detailed-de… |
 | | 65. 3D モデルの簡易物理 (L3) | 0.6KB |  |
 | | 　65.1. 方式の選択 (L7) | 3.4KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
@@ -1252,11 +1254,11 @@
 | | 　4.16. メッシュ化の非機能要件 (L188) | 3.9KB | OS: Windows x64(アプリと同じ)。推論の部品の形(Windows で直接・WSL2)は… |
 | | 　5.16. メッシュ化の受入基準 (L247) | 8.3KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.16. メッシュ化の制約・前提 (L300) | 4.3KB | IVION のパノラマと点群は同じ座標系にあり、撮影位置と向きが分かる。膜の判定・穴の判定・見比べの… |
-| [requirements/model-collision.md](requirements/model-collision.md) | (全体) | 9.1KB | 利用者は、配置した 3D モデル(§7)が現場の点群と干渉しているかを、モデルのバウンディングボック… |
-| | 　3.61. 3D モデルと点群の干渉チェック (L3) | 6.3KB |  |
-| | 　4.61. 3D モデルと点群の干渉チェックの非機能要件 (L52) | 0.3KB | 判定の読み込みは、表示の読み込みと同じ口と予算の規則(§4)に従い、判定の間も 3D 表示の操作を止… |
-| | 　5.61. 3D モデルと点群の干渉チェックの受入基準 (L58) | 1.1KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.61. 3D モデルと点群の干渉チェックの制約・前提 (L68) | 0.9KB | 判定は箱で行うので、モデルの形が箱を満たさない所(L 字の内側・斜めの面の外など)にある点も干渉とし… |
+| [requirements/model-collision.md](requirements/model-collision.md) | (全体) | 15.8KB | 利用者は、配置した 3D モデル(§7)が現場の点群と干渉しているかを、モデルのバウンディングボック… |
+| | 　3.61. 3D モデルと点群の干渉チェック (L3) | 11.2KB |  |
+| | 　4.61. 3D モデルと点群の干渉チェックの非機能要件 (L90) | 0.5KB | 判定の読み込みは、表示の読み込みと同じ口と予算の規則(§4)に従い、判定の間も 3D 表示の操作を止… |
+| | 　5.61. 3D モデルと点群の干渉チェックの受入基準 (L97) | 2.0KB | ID | 基準 | 対応する総合試験 | |
+| | 　6.61. 3D モデルと点群の干渉チェックの制約・前提 (L111) | 1.5KB | 「簡易モード」は箱で判定するので、モデルの形が箱を満たさない所(L 字の内側・斜めの面の外など)にあ… |
 | [requirements/model-physics.md](requirements/model-physics.md) | (全体) | 12.4KB | 利用者は、配置した 3D モデル(§7)を、クロップの箱(§3.9)の中で現場の点群と他の配置済みモ… |
 | | 　3.65. 3D モデルの簡易物理 (L3) | 7.8KB |  |
 | | 　4.65. 3D モデルの簡易物理の非機能要件 (L72) | 0.8KB | 索引の構築は表示とは別のスレッド(worker)で行い、構築の間も 3D 表示の操作を止めない。 |
@@ -1554,7 +1556,7 @@
 | [test-unit/mesh-tiled-service.yml](test-unit/mesh-tiled-service.yml) | 定義 | 24 | UT-2465 〜 UT-W1321 |
 | [test-unit/mesh-tiled-store.yml](test-unit/mesh-tiled-store.yml) | 定義 | 24 | UT-2490 〜 UT-W1331 |
 | [test-unit/mesh-tiled-view.yml](test-unit/mesh-tiled-view.yml) | 定義 | 33 | UT-2520 〜 UT-W1343 |
-| [test-unit/model-collision.yml](test-unit/model-collision.yml) | 定義 | 18 | UT-6800 〜 UT-6817 |
+| [test-unit/model-collision.yml](test-unit/model-collision.yml) | 定義 | 30 | UT-6800 〜 UT-6829 |
 | [test-unit/model-physics-2.yml](test-unit/model-physics-2.yml) | 定義 | 24 | UT-7025 〜 UT-7048 |
 | [test-unit/model-physics.yml](test-unit/model-physics.yml) | 定義 | 25 | UT-7000 〜 UT-7024 |
 | [test-unit/model3d-contract.yml](test-unit/model3d-contract.yml) | 定義 | 30 | UT-1200 〜 UT-W802 |
