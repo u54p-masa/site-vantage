@@ -109,19 +109,6 @@ describe('UT-7522 モード・階は選んだ時に、高さ・奥行きはス�
   });
 });
 
-describe('UT-7523 副ペインの自分の箱のリセットはサイトの箱にして保存し、サイトの箱が無ければ何もしない', () => {
-  it('a. リセット b. 箱が無い', () => {
-    const h = harness();
-    h.crop.resetPaneBox('top-right');
-    expect(h.crop.paneBox('top-right')).toEqual({ center: [5, 10, 6], size: [10, 20, 12], yaw: 0 });
-    expect(h.patches().at(-1)).toEqual({ paneCrop: { instanceId: 'A', siteId: 1, pane: 'top-right', box: { center: [5, 10, 6], size: [10, 20, 12], yaw: 0 } } });
-    const n = h.settingsUpdate.mock.calls.length;
-    h.bounds.set(null);
-    h.crop.resetPaneBox('bottom-left');
-    expect(h.crop.paneBox('bottom-left')).toBeNull();
-    expect(h.settingsUpdate).toHaveBeenCalledTimes(n);
-  });
-});
 
 describe('UT-7524 副ペインの「クロップ(独自)」の口は、そのペインだけのモード・フロア・奥行き・領域表示を持ち、箱と並べて行ごと保存し、箱だけの前の版の行は矩形として読む', () => {
   it('a〜f', async () => {

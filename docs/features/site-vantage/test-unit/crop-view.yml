@@ -251,16 +251,17 @@ cases:
 
   - id: UT-849
     type: blackbox
-    title: "切ると box null で保存し、リセットはサイトの箱で角 0 を置いて保存する"
+    title: "切ると box null で保存し、入っている間はサイトの箱が無くても切れる"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/services/crop.service.ts の切る・リセット"
+    target: "src/renderer/services/crop.service.ts の切る"
     design_ref: "detailed-design.md §10.8、functional-design.md §9.4、requirements.md §3.9"
     spec_file: site-vantage/test/renderer/services/crop.service.test.ts
     implemented: true
-    input: "(A, 1) でクロップ中に a. リセット b. 切る。c. サイトの箱が無い状態でリセット"
-    expected: "a は signal がサイトの箱の center・size で yaw 0 になり、その箱で patch。b は signal が null で crop (A, 1, null) の patch。c は何もしない"
+    input: "(A, 1) でクロップ中に a. 切る。b. サイトの箱が無い状態で (A, 1) を開く"
+    expected: "a は signal が null で crop (A, 1, null) の patch を 1 回だけ出す。b は保存した箱のままで patch を出さず、canToggle は真"
+    note: "2026-11-08: 呼び手の無くなった CropService.reset() を除いたので、リセットの手順(旧 a・c)を外した"
 
   - id: UT-850
     type: blackbox
@@ -299,7 +300,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/app-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の viewport.ts・crop-popover.ts・status-line.ts・app.config.ts・services/crop.service.ts と i18n/ja.json・en.json を読む"
-    expected: "1. 帯の主ボタン view-crop は押した見た目と aria-pressed が crop.active()、disabled が !crop.canToggle()、押すと crop.setEnabled(!crop.active())、title が settings.cropTitle・aria-label が settings.crop。ポップオーバーにリセット(crop-reset)は無い。canToggle と canReset の式。2. 状態行は表示点数の後にクロップ中のときだけ文言を出す。3. app.config.ts が CropService を提供する。4. settings.crop・settings.cropTitle・view.cropping・notice.cropSaveFailed が ja と en にある"
+    expected: "1. 帯の主ボタン view-crop は押した見た目と aria-pressed が crop.active()、disabled が !crop.canToggle()、押すと crop.setEnabled(!crop.active())、title が settings.cropTitle・aria-label が settings.crop。ポップオーバーにリセット(crop-reset)は無い。canToggle の式(canReset は 2026-11-08 に reset() とともに除いた)。2. 状態行は表示点数の後にクロップ中のときだけ文言を出す。3. app.config.ts が CropService を提供する。4. settings.crop・settings.cropTitle・view.cropping・notice.cropSaveFailed が ja と en にある"
     note: "2026-11-07 の追加指示(副ペインの当て方をクロップ(独自) / プライマリ連動にし、クロップ(独自)でプライマリと同じ設定をそのペインだけに効かせる。詳細設計 §10.15.8)に合わせて改めた(リセットのボタンを除いた)"
 
   - id: UT-853
@@ -415,8 +416,9 @@ cases:
     design_ref: "detailed-design.md §10.13.1、functional-design.md §9.12"
     spec_file: site-vantage/test/renderer/services/crop.service.test.ts
     implemented: true
-    input: "a. クロップしていないサイトで canEdit を読み setEdit(false) b. enable の後に setEdit(false) し、box と settings:update の回数を見る c. reset する d. disable してから enable する e. setEdit(false) の後に別のサイトへ follow し、元のサイトへ follow する(保存した箱あり)"
-    expected: "a は canEdit 偽で edit は真のまま。b は edit 偽・canEdit 真、box は変わらず、settings:update は enable の 1 回だけ。c は edit 偽のまま。d は enable の後に edit 真。e はどちらの follow の後も edit 真"
+    input: "a. クロップしていないサイトで canEdit を読み setEdit(false) b. enable の後に setEdit(false) し、box と settings:update の回数を見る c. disable してから enable する d. setEdit(false) の後に別のサイトへ follow し、元のサイトへ follow する(保存した箱あり)"
+    note: "2026-11-08: CropService.reset() を除いたので、旧 c(reset しても edit を戻さない)を外して以降を繰り上げた"
+    expected: "a は canEdit 偽で edit は真のまま。b は edit 偽・canEdit 真、box は変わらず、settings:update は enable の 1 回だけ。c は enable の後に edit 真。d はどちらの follow の後も edit 真"
 
   - id: UT-882
     type: blackbox

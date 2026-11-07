@@ -151,34 +151,34 @@
 | | 　47.6. `SiteViewController` と区画 (L120) | 6.9KB | export interface CloudDisplay { readonly colorMode… |
 | | 　47.7. 単体試験の方針 (L137) | 0.7KB | cloud-display.ts の純関数(丸め・検証・読み直し・preset と値と上限の変更・色… |
 | | 　47.8. 対応関係 (L142) | 0.6KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
-| [detailed-design/crop-view.md](detailed-design/crop-view.md) | (全体) | 14.2KB | 上位は機能設計 §45(functional-design/crop-view.md)。値と振る舞い… |
+| [detailed-design/crop-view.md](detailed-design/crop-view.md) | (全体) | 14.1KB | 上位は機能設計 §45(functional-design/crop-view.md)。値と振る舞い… |
 | | 45. クロップ中の視点と向きのボタン (L3) | 0.6KB |  |
 | | 　45.1. ファイル構成 (L7) | 1.9KB | ファイル | 変更 | 責務 | |
 | | 　45.2. `orbit-camera.ts` の足し分 (L22) | 0.7KB | export interface OrbitState { / 既存の target・distanc… |
 | | 　45.3. `cloud-preset.ts` (L34) | 2.2KB | export type OrientButton = 'top' | 'bottom' | 'sid… |
-| | 　45.4. `SiteViewController` (L59) | 3.9KB | orient(button: OrientButton): boolean; |
+| | 　45.4. `SiteViewController` (L59) | 3.8KB | orient(button: OrientButton): boolean; |
 | | 　45.5. `CloudNavigator.flyTo` (L75) | 0.3KB | ナビゲータの状態が pitchMax を持つオービットなら、setOrbit(orbitThroug… |
 | | 　45.6. `PanoViewController#select` (L79) | 1.5KB | 点群の表示の間(今のパノラマが無い)は、箱があれば cropHasPano(箱, g.base.ca… |
 | | 　45.7. 向きのボタンの UI (L95) | 2.2KB | orient-icon.ts: @Component({ selector: 'sv-orient-… |
 | | 　45.8. 試験の口 (L113) | 0.3KB | ProbeDollhouse に view: { position: [x, y, z]; yaw;… |
 | | 　45.9. E2E の見本 (L117) | 0.2KB | e2e/crop-view.spec.ts。偽 IVION の Alpha 現場でクロップを入れて画… |
-| [detailed-design/crop.md](detailed-design/crop.md) | (全体) | 81.5KB | 上位は機能設計 §9。移植元は BE src/renderer/view/crop-box.ts・c… |
+| [detailed-design/crop.md](detailed-design/crop.md) | (全体) | 81.1KB | 上位は機能設計 §9。移植元は BE src/renderer/view/crop-box.ts・c… |
 | | 10. 点群のクロップ表示 (L3) | 0.5KB |  |
 | | 　10.1. ファイル構成 (L7) | 5.2KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　10.2. データ (L37) | 2.4KB | 項目 | 内容 | |
 | | 　10.3. I/F (L65) | 1.5KB | 引数 SettingsPatch に crop?: {instanceId, siteId, box… |
-| | 　10.4. 責務と構造 (L80) | 3.5KB | 箱の正は表示の側で 2 段に分ける。ドラッグの間は CropController が持ち、動くたびに… |
+| | 　10.4. 責務と構造 (L80) | 3.4KB | 箱の正は表示の側で 2 段に分ける。ドラッグの間は CropController が持ち、動くたびに… |
 | | 　10.5. 切り取りの精度 (L98) | 2.0KB | ノードごとに、ノード基準の座標 l(§5.6 の段 3)からクロップの箱の座標への行列 K = C … |
 | | 　10.6. LOD と入れたときの箱 (L112) | 2.3KB | LodSelector.select は任意の引数でクロップの有向の箱を受ける。判定の順は、上限の打… |
 | | 　10.7. 取っ手 (L126) | 6.1KB | 取っ手の位置はすべてサイト座標で求め、cloud-camera.ts の写像で画面の px と奥行き… |
 | | 　10.8. 流れと状態 (L163) | 1.8KB | サイトの切り替え: CropService は、選択中のインスタンスの ID とサイトの ID の組… |
 | | 　10.9. 定数 (L176) | 1.0KB | 置き場は crop-box.ts(保存の範囲は shared/crop.ts、件数は shared/… |
 | | 　10.10. 対応関係 (L194) | 2.7KB | 単体試験のケースは単体試験仕様のパーツ test-unit/crop.yml(保存の形・IPC・箱の… |
-| | 　10.11. 既知の制約 (L211) | 0.3KB | 境界の点: シェーダの判定は 32 ビットなので、箱の面の上にちょうど載る点は、丸めで描かれたり描か… |
+| | 　10.11. 既知の制約 (L211) | 0.4KB | 境界の点: シェーダの判定は 32 ビットなので、箱の面の上にちょうど載る点は、丸めで描かれたり描か… |
 | | 　10.12. 2D フロアマップの箱 (L216) | 8.8KB | 上位は機能設計 §9.11。純関数は view/map-crop.ts、描画とポインタの振り分けは … |
 | | 　10.13. 箱の編集の入切 (L293) | 3.6KB | 上位は機能設計 §9.12。状態は CropService の signal、3D は CropCo… |
 | | 　10.14. 隠れた辺の点線・頂点の回転と垂直変形の取っ手・ギズモの表示 (L336) | 13.0KB | 上位は機能設計 §9.13。幾何と当たりは crop-box.ts、出し入れの状態は crop-ha… |
-| | 　10.15. クロップのモード (L430) | 26.0KB | 上位は機能設計 §9.14。設定の形と検証は shared/crop-mode.ts、幾何は vie… |
+| | 　10.15. クロップのモード (L430) | 25.8KB | 上位は機能設計 §9.14。設定の形と検証は shared/crop-mode.ts、幾何は vie… |
 | [detailed-design/dollhouse.md](detailed-design/dollhouse.md) | (全体) | 45.6KB | 上位は機能設計 §11(ドールハウス・オービット・階の切り取り)と §2.5.2・§2.6(点の大き… |
 | | 12. 点群のドールハウス表示・オービット・階の切り取り・点の描き方 (L3) | 1.3KB |  |
 | | 　12.1. ファイル構成 (L7) | 6.7KB | ファイル | 移植元 | 変更点・責務 | |

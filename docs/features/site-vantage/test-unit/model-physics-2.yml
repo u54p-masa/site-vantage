@@ -305,7 +305,7 @@ cases:
 
   - id: UT-7048
     type: blackbox
-    title: "CropService.settled は取っ手を離した時・リセット・入切・サイトの切り替えで替わり、ドラッグ中と取り消しでは替わらない"
+    title: "CropService.settled は取っ手を離した時・入切・サイトの切り替えで替わり、ドラッグ中と取り消しでは替わらない"
     origin: agent
     status: active
     priority: normal
@@ -313,5 +313,6 @@ cases:
     design_ref: "詳細設計 §65.12.3"
     spec_file: site-vantage/test/renderer/services/crop.service.test.ts
     implemented: true
-    input: "保存した箱 b1 のあるサイトで a. follow b. viewChanged(b2, false) c. viewChanged(b2, true) d. mapDrag(b3, false) → mapCancel(b2) e. reset() f. disable() g. 箱の無い別のサイトへ follow して enable()"
-    expected: "a. b1 b. box b2・settled b1 c. b2 d. box は b3 から b2 へ、settled b2 のまま e. リセットの箱 f. null g. follow で null、enable で置いた箱"
+    input: "保存した箱 b1 のあるサイトで a. follow b. viewChanged(b2, false) c. viewChanged(b2, true) d. mapDrag(b3, false) → mapCancel(b2) e. disable() f. 箱の無い別のサイトへ follow して enable()"
+    expected: "a. b1 b. box b2・settled b1 c. b2 d. box は b3 から b2 へ、settled b2 のまま e. null f. follow で null、enable で置いた箱"
+    note: "2026-11-08: 呼び手の無くなった CropService.reset() を除いたので、旧 e(リセット)を外して以降を繰り上げた"
