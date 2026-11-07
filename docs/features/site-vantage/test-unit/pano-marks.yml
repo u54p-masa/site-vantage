@@ -302,6 +302,58 @@ cases:
     input: "偽の renderer。円盤 A・隠れた円盤 B・アイコン・奥行きの球。a. 的が無い b. 読んだ画素が ID 1 c. 透明 d. 深度の関数を渡す"
     expected: "a. null で描かない b. 1。描く間は A・B・球が見えアイコンが隠れ、A は ID 0 の色、視野は (800, 600, 10, 20, 1, 1)、背景 null・autoClear 偽・描画先へ。後で見た目・材質・投影・背景・autoClear・描く先・消す色が元どおり c. null d. 消す → 深度の関数 → 描くの順"
 
+  - id: UT-4346
+    type: blackbox
+    title: "panoSurfaceAlong は視線の方向の画素の距離で面の位置を、隣の画素の差の外積でカメラの側を向く法線を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-surface.ts の panoSurfaceAlong"
+    design_ref: "detailed-design.md §21.4.18"
+    spec_file: site-vantage/test/renderer/view/pano-surface.test.ts
+    implemented: true
+    input: "64 × 32 の平面の奥行きの画像(画素の中心の方向と平面の交点の距離)。a. 真下 2 m の床を真下に見る b. +x に 3 m の壁を +x に見る c. z まわり 90° 回したパノラマの +y の壁 d. 壁を 30° 上向きに見る"
+    expected: "a. 位置 (10, 20, −0.5)・法線 +z・距離 2・fitted 真 b. (13, 20, 1.5)・法線 −x c. (10, 23, 1.5)・法線 −y d. x ≈ 13・z ≈ 1.5 + 3 tan 30°・法線 ≈ −x(誤差 1 cm・0.05 以内)"
+
+  - id: UT-4347
+    type: whitebox
+    title: "panoSurfaceAlong は値なしなら null、隣が値なし・縁のときは視線の逆向きの法線にし、片側だけ使えれば中心で代える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-surface.ts の panoSurfaceAlong"
+    design_ref: "detailed-design.md §21.4.18"
+    spec_file: site-vantage/test/renderer/view/pano-surface.test.ts
+    implemented: true
+    input: "a. 全部 0 b. 中心の画素だけ 2 m c. 2 m の壁の中心の画素だけ 1 m d. 2 m の壁の右(x + 2)と上(y − 2)の画素だけ 0 e. 定数"
+    expected: "a. null b. 位置 (2, 0, 0)・法線 −x(視線の逆)・fitted 偽 c. 距離 1・法線 −x・fitted 偽 d. 法線 ≈ −x・fitted 真 e. 2 / 0.2 / 0.05"
+
+  - id: UT-4348
+    type: blackbox
+    title: "円盤は IVION の PickedPoint と同じ寸法・色・側面の模様で、画面の直径が 50 px を超えるときだけ縮める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-cursor.ts の定数・panoCursorScale・panoCursorSidePixels・PanoCursor の原文"
+    design_ref: "detailed-design.md §21.4.18"
+    spec_file: site-vantage/test/renderer/view/pano-cursor.test.ts
+    implemented: true
+    input: "a. 定数 b. 半径 10・25・50 px、上限 20 で 100 px、0・−1・NaN・Infinity c. 側面の 8 行 d. 原文"
+    expected: "a. 0.15 / 24 / 0.05 / 0.5 / 0xffffff / 50 b. 1・1・0.5・0.1、無効な値は 1 c. 上から 灰(155, 230)・透明・透明・白・透明・灰(156, 231)・透明・透明で、画素は逆順(先頭が最下の行) d. CircleGeometry(0.15, 24)・開いた CylinderGeometry を rotateX(π/2)・depthTest/depthWrite 偽が 2 つ・up +z・lookAt・名前 pano-cursor"
+
+  - id: UT-4349
+    type: whitebox
+    title: "パノラマの表示は右ボタンを 3 px 以内で離すと奥行きの面を当たりにメニューを開き、押下・Escape・ホイールはメニューを閉じるだけにし、Viewport は 3D モデルを置けるときだけ開く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-view-controller.ts の attach・surfaceAt、src/renderer/app/viewport.ts の #startPano・#dropHint の原文"
+    design_ref: "detailed-design.md §21.4.18"
+    spec_file: site-vantage/test/renderer/view/pano-cursor.test.ts
+    implemented: true
+    input: "原文"
+    expected: "右ボタンの押下を menuPress に取り、CLICK_MOVE_PX 以内で離したら events.menu(x, y, #hitAt) で当たりは source 'pano' と法線。menuOpen が真の分岐が 3 つ(押下・ホイール・Escape)で Escape は else で back。カーソルは canvas の上で surfaceAt の面に置き外れたら消し、exit で消し、変われば印の重ねだけ描き直す。面は今のパノラマの imageId の奥行きと視点が揃うときだけ。Viewport は canPlace のときだけ pano: false で開き、closeMenu と menuOpen を渡し、手がかりの法線は cloud だけ fitPlaneAt"
+
   - id: UT-4337
     type: blackbox
     title: "設定の markerOcclusion は真のときだけ真で読み、settings:update は真偽値だけを受けて残す"

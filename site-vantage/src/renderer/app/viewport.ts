@@ -441,7 +441,8 @@ interface MenuState {
     .pane { position: relative; display: flex; flex-direction: column; flex: none; min-width: 0; min-height: 0; overflow: hidden; background: var(--app-bg); }
     .pane.fill { flex: 1; }
     .pane > sv-floor-map, .pane > sv-pane-3d { flex: 1; min-height: 0; }
-    .pane-close { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+    /* 帯(.tools)の外にあるので、帯のボタンと同じ寸法(高さ 30 px・幅 32 px)をここで与える(2026-11-07 ユーザー指示「サイズ感そろえて」)。 */
+    .pane-close { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 30px; min-width: 32px; padding: 0 6px; }
     .pane-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
     .pane-guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 13px; color: var(--muted); text-align: center; }
     .hsplit { flex: none; height: 5px; cursor: row-resize; touch-action: none; background: var(--border); }
@@ -1460,7 +1461,14 @@ export class Viewport implements OnDestroy {
           const id = controller.poiIdAt(x, y);
           if (id !== null) this.poi.jump(id);
         },
+        // パノラマの表示の右クリックのメニュー(機能設計 §20.3.9)。当たりは奥行きの画像の面。3D モデルを置けるときだけ開き、「パノラマで見る」は出さない。
+        menu: (x, y, hit) => {
+          const place = this.canPlace();
+          if (place) this.menu.set({ x, y, hit, pano: false, place });
+        },
+        closeMenu: () => this.closeMenu(),
       },
+      menuOpen: () => this.menu() !== null,
       // 計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選びの間は、点群の表示の印を受けない(機能設計 §20.3.7)。
       blocked: () => this.panoView.blocked() || this.measure.tool() !== null || (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable),
       // パノラマの奥行きが届いたら POI(visibility_check)の隠れを並べ直す(詳細設計 §21.4.16)。
@@ -1696,13 +1704,13 @@ export class Viewport implements OnDestroy {
     }
   }
 
-  /** 配置のクリックの当たりを落とす手がかりにする。点群の当たりの法線は再配置の選択面に合わせると同じ fitPlaneAt で求める(詳細設計 §65.8)。 */
+  /** 配置のクリックの当たりを落とす手がかりにする。点群の当たりの法線は再配置の選択面に合わせると同じ fitPlaneAt で求め、メッシュとパノラマの面の当たりは持っている法線を使う(詳細設計 §65.8)。 */
   #dropHint(x: number, y: number, hit: PickHit): DropHint | undefined {
     const controller = this.controller();
     const query = controller?.pickQuery(x, y) ?? null;
     if (controller === null || query === null) return undefined;
-    const normal = hit.source === 'mesh' ? (hit.normal ?? null) : fitPlaneAt(controller.view.drawnNodes(), query, hit.point).normal;
-    return { point: hit.point, source: hit.source, normal, view: query.ray.direction };
+    const normal = hit.source === 'cloud' ? fitPlaneAt(controller.view.drawnNodes(), query, hit.point).normal : (hit.normal ?? null);
+    return { point: hit.point, source: hit.source === 'mesh' ? 'mesh' : 'cloud', normal, view: query.ray.direction };
   }
 
   #openFilePicker(position: Point3, hint?: DropHint): void {

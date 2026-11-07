@@ -10,7 +10,8 @@ export const PICK_RADIUS_PX = 6;
 /** 円錐の判定で半径に掛ける余裕(BE と同じ)。 */
 const CONE_MARGIN = 1.5;
 
-export type PickSource = 'cloud' | 'mesh';
+/** 当たりの出所: 点群・メッシュ(3D モデル・部材)・パノラマの奥行きの画像(パノラマの表示の右クリック。詳細設計 §21.4.18)。 */
+export type PickSource = 'cloud' | 'mesh' | 'pano';
 
 /** 4×4 の行列(three と同じ列優先の 16 項目、倍精度)。 */
 export type Matrix16 = ArrayLike<number>;

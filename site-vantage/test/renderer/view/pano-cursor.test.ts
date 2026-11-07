@@ -1,0 +1,72 @@
+// pano-cursor.ts の純関数と定数、PanoViewController・Viewport の配線の原文(詳細設計 §21.4.18、機能設計 §20.3.8・§20.3.9。単体試験仕様 test-unit/pano-marks.yml)。
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { PANO_CURSOR_COLOR, PANO_CURSOR_HEIGHT_M, PANO_CURSOR_MAX_PX, PANO_CURSOR_OPACITY, PANO_CURSOR_RADIUS_M, PANO_CURSOR_SEGMENTS, PANO_CURSOR_SIDE_ROWS, panoCursorScale, panoCursorSidePixels } from '../../../src/renderer/view/pano-cursor.ts';
+
+const read = (p: string): string => readFileSync(join(process.cwd(), 'src/renderer', p), 'utf8');
+
+describe('UT-4348 円盤は IVION の PickedPoint と同じ寸法・色・側面の模様で、画面の直径が 50 px を超えるときだけ縮める', () => {
+  it('a 定数 b 拡大率 c 側面の画素の並び d 作りの原文', () => {
+    expect([PANO_CURSOR_RADIUS_M, PANO_CURSOR_SEGMENTS, PANO_CURSOR_HEIGHT_M, PANO_CURSOR_OPACITY, PANO_CURSOR_COLOR, PANO_CURSOR_MAX_PX]).toEqual([0.15, 24, 0.05, 0.5, 0xffffff, 50]);
+    // b. 半径 25 px までは 1、超えたら直径 50 px に縮める。無効な値は 1。
+    expect(panoCursorScale(10)).toBe(1);
+    expect(panoCursorScale(25)).toBe(1);
+    expect(panoCursorScale(50)).toBe(0.5);
+    expect(panoCursorScale(100, 20)).toBe(0.1);
+    for (const v of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) expect(panoCursorScale(v)).toBe(1);
+    // c. 上から: 灰・透明・透明・白・透明・灰・透明・透明。テクスチャは行 0 が下なので逆順に詰める。
+    expect(PANO_CURSOR_SIDE_ROWS).toEqual([
+      [155, 155, 155, 230],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+      [255, 255, 255, 255],
+      [0, 0, 0, 0],
+      [156, 156, 156, 231],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+    ]);
+    const px = panoCursorSidePixels();
+    expect(px.length).toBe(32);
+    expect([...px.slice(28, 32)]).toEqual([155, 155, 155, 230]);
+    expect([...px.slice(16, 20)]).toEqual([255, 255, 255, 255]);
+    expect([...px.slice(8, 12)]).toEqual([156, 156, 156, 231]);
+    expect([...px.slice(0, 4)]).toEqual([0, 0, 0, 0]);
+    // d. 円は深度を比べず常に手前、側面は開いた筒を z 軸へ回し、円の法線を面の法線へ向ける(lookAt。up は +z)。
+    const src = read('view/pano-cursor.ts');
+    expect(src).toContain('new CircleGeometry(PANO_CURSOR_RADIUS_M, PANO_CURSOR_SEGMENTS)');
+    expect(src).toContain('new CylinderGeometry(PANO_CURSOR_RADIUS_M, PANO_CURSOR_RADIUS_M, PANO_CURSOR_HEIGHT_M, PANO_CURSOR_SEGMENTS, 1, true)');
+    expect(src).toContain('sideGeometry.rotateX(Math.PI / 2)');
+    expect(src.split('depthTest: false, depthWrite: false').length - 1).toBe(2);
+    expect(src).toContain('this.group.up.set(0, 0, 1)');
+    expect(src).toContain('this.group.lookAt(this.#target)');
+    expect(src).toContain("this.group.name = 'pano-cursor'");
+  });
+});
+
+describe('UT-4349 パノラマの表示は右ボタンを 3 px 以内で離すと奥行きの面を当たりにメニューを開き、押下・Escape・ホイールはメニューを閉じるだけにし、Viewport は 3D モデルを置けるときだけ開く', () => {
+  it('PanoViewController と Viewport の原文', () => {
+    const c = read('view/pano-view-controller.ts');
+    // 右ボタンの押下は menuPress に取り、離したときに 3 px 以内なら events.menu(奥行きの面の当たり)。
+    expect(c).toContain('if (e.button === 2) {');
+    expect(c).toContain('if (m.moved <= CLICK_MOVE_PX) this.#deps.events.menu?.(m.x, m.y, this.#hitAt(m.x, m.y));');
+    expect(c).toContain("return s === null ? null : { point: s.point, depth: s.distance, source: 'pano', normal: s.normal };");
+    // メニューが開いている間は、押下・Escape・ホイールで閉じるだけ(Escape で点群の表示へ戻らない)。
+    expect(c.split('if (this.#deps.menuOpen?.() === true)').length - 1).toBe(3);
+    expect(c).toContain('else this.#deps.events.back();');
+    // カーソルの円盤は canvas の上で面へ置き、外れたら消し、パノラマの表示を出るときも消す。描き直しは印の重ねだけ。
+    expect(c).toContain('this.#updateCursor(onCanvas(e) ? local(e) : null);');
+    expect(c).toContain('if (this.#cursor.set(at === null ? null : this.surfaceAt(at[0], at[1]))) this.#overlay.requestRender();');
+    expect(c).toContain('exit(): void {\n    this.#cursor.set(null);');
+    expect(c).toContain('this.#cursor.update(deps.engine.activeCamera, deps.engine.height);');
+    // 面は今のパノラマの奥行きの画像と視点の光線から(別のパノラマの奥行きは使わない)。
+    expect(c).toContain('if (pano === null || depth === null || depth.imageId !== pano.imageId || cam === null) return null;');
+    expect(c).toContain('return panoSurfaceAlong(depth.depth, pano.quaternion, pano.position, dir);');
+    const v = read('app/viewport.ts');
+    expect(v).toContain('if (place) this.menu.set({ x, y, hit, pano: false, place });');
+    expect(v).toContain('closeMenu: () => this.closeMenu(),');
+    expect(v).toContain('menuOpen: () => this.menu() !== null,');
+    // 配置の手がかりの法線は、点群の当たりだけ fitPlaneAt で、メッシュとパノラマの面は持っている法線。
+    expect(v).toContain("const normal = hit.source === 'cloud' ? fitPlaneAt(controller.view.drawnNodes(), query, hit.point).normal : (hit.normal ?? null);");
+  });
+});
