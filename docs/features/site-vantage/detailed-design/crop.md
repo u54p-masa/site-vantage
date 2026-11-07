@@ -13,7 +13,7 @@
 | `renderer/view/crop-layer.ts` | BE `crop-layer.ts` | 箱の辺と取っ手を three で描く。群を箱の中心に置き、形は中心からの相対で作る(§10.5)。角の四角を足す |
 | `renderer/view/crop-controller.ts` | 新規。BE `view-controller.ts` の `#cropDown`・`#cropMove`・`#hoverCrop` | 表示中の箱とドラッグの状態を持ち、`CloudView`・`CropLayer` へ当て、変化を呼び手へ返す。Angular を知らない。ギズモの入切と頂点の回転の取っ手の出し入れ(§10.14) |
 | `renderer/view/crop-handle-hover.ts` | 新規(2026-11-07) | 頂点の回転の取っ手の出し入れと 1 秒の猶予の純関数(§10.14.3)。時刻は呼び手が渡す |
-| `renderer/services/crop.service.ts` | 新規 | クロップの状態の signal、入切・リセット・保存、サイトの切り替えへの追従。2D フロアマップのドラッグの口(§10.12) |
+| `renderer/services/crop.service.ts` | 新規 | クロップの状態の signal、入切・リセット(`CropService.reset()` は 2026-11-07 に UI から外れ、呼び手が無い(除去は別タスク))・保存、サイトの切り替えへの追従。2D フロアマップのドラッグの口(§10.12) |
 | `renderer/view/map-crop.ts` | 新規(2026-11-06) | 2D フロアマップの箱の置き方・当たり・ドラッグの純関数(§10.12)。canvas を知らない |
 | `renderer/app/floor-map.ts` | | 箱と取っ手の描画とポインタの振り分け(§10.12) |
 | `renderer/view/cloud-material.ts` | BE `cloud-material.ts` の `uCrop` | 共有の `uCrop` とノードごとの `uCropMatrix` を足す(§10.5) |
@@ -80,7 +80,7 @@
 ### 10.4. 責務と構造
 
 - 箱の正は表示の側で 2 段に分ける。ドラッグの間は `CropController` が持ち、動くたびに `changed(box, done)` で `CropService` の signal へ写す。`done` は離した時だけ真で、`CropService` はこのときだけ保存する。`Viewport` の effect が signal を `SiteViewController.setCrop` へ渡すが、`CropController` は自分が出した箱と同じ参照なら何もしない(往復で選び直しが二重にならない)。
-- `setCrop(box)` に別の箱が来たら、ドラッグ中でもドラッグを捨てて置き換える(サイトの切り替え・リセット・切ったとき)。捨てたドラッグは保存しない。
+- `setCrop(box)` に別の箱が来たら、ドラッグ中でもドラッグを捨てて置き換える(サイトの切り替え・切ったとき。リセットのときも同じだが、`CropService.reset()` は 2026-11-07 に UI から外れ、呼び手が無い(除去は別タスク))。捨てたドラッグは保存しない。
 - ポインタの振り分け: `CloudNavigator` は依存に任意の `pointerClaim` を受ける。どのボタンの押下も先に `pointerClaim.down(x, y, time, press)` を呼び(右のメニューも持ち手が判断する)、真なら以後の移動・離す・取り消しをそちらへ渡して自分のドラッグを始めない。`CropController.down` が真を返すのは、左ボタンで修飾キーが無い押下が取っ手の当たりにあるときと、右ボタンで修飾キーが無い押下が角の四角の当たりにあるとき(上下の変形。2026-11-07)。`down` は当たりの候補があれば真を返す(軸の線の候補が 2 本以上で軸が決まっていなくても真。§10.7.1)。押していない間の移動は `hover(x, y)` へ渡す。Shift + 左は取っ手の上でも平行移動とする(修飾キーを視点の操作の印とする BE と同じ)。
 - Escape: `CloudNavigator` の `keydown` は、`pointerClaim` がドラッグ中なら入力欄のフォーカスによらず `cancel()` を呼んで既定の動作を止める。`cancel` は押した時の箱へ戻し、`changed(押した時の箱, false)` を出して保存しない(押した時の箱は保存済みのため)。
 - `pointercancel` は Escape と同じく取り消し、押した時の箱へ戻して保存しない(OS やブラウザが入力を奪ったときに途中の箱で保存しないため。§10.7.2)。ダイアログが開いて入力を止めたとき(`setInputEnabled(false)`)も取り消す。
@@ -115,7 +115,7 @@
 
 - ノードの有向の箱: データセット座標の箱を `site_transform` で移す。中心は行列を当てた点、軸は 3 列を正規化したもの、半分の辺は箱の半分の辺 × 列の長さ(BE の `nodeOriented` と同じ)。
 - 交わり: 両方の 3 軸とその外積の 9 軸での分離軸の判定(BE の `boxesIntersect`)。外積が 0 に近い軸は使わない。境界で接する箱は交わるとする。
-- 選び直し: 入れた・切った・リセット・サイトの切り替えではすぐ、ドラッグの間(3D の取っ手と 2D フロアマップのどちらも)は `requestReselect` の間引き(§4.4)で行う。
+- 選び直し: 入れた・切った・リセット(呼び手は無い。§10.8)・サイトの切り替えではすぐ、ドラッグの間(3D の取っ手と 2D フロアマップのどちらも)は `requestReselect` の間引き(§4.4)で行う。
 
 入れたときの箱(`cropBoxAt(center)`): 中心を `center`、3 辺を `CROP_DEFAULT_SIZE`(10 × 10 × 3 m)、角を 0 にした箱(2026-11-06。それまでの視錐台とサイトの箱の共通部分を囲む `visibleCropBox` は除いた)。`SiteViewController.initialCropBox()` は、ナビゲータの状態がオービットなら注視点、一人称ならカメラの位置を `center` にする(機能設計 §9.4)。サイトの箱と交わるかは見ない。
 
@@ -165,7 +165,7 @@
 - サイトの切り替え: `CropService` は、選択中のインスタンスの ID とサイトの ID の組が変わった時だけ(設定の写しの変化では動かない)、写しの `crops` からその組の箱を引いて signal に置く。無ければ null。サイトを閉じたら null。
 - 入れる: サイトの箱が無ければ何もしない(スイッチは押せない)。`SiteViewController` の入れたときの箱を求める口(§10.6)で今の位置を中心にした既定の大きさの箱を作り、signal に置いて保存する。
 - 切る: signal を null にし、`box: null` で保存する(行を消す)。
-- リセット: サイトの箱で角 0 の箱を signal に置いて保存する。
+- リセット: サイトの箱で角 0 の箱を signal に置いて保存する。`CropService.reset()` は 2026-11-07 に UI から外れ、呼び手が無い(除去は別タスク)。
 - 箱を当てる: `SiteViewController.setCrop(box)` → `CropController` が持ち、`CloudView.setCrop` で材質と選択の箱を書き、`CropLayer` を出し入れし、選び直す。サイトの準備を待たず、最初の選択から箱が効く。
 - 描く前: `beforeEachRender` で、箱があれば今のカメラで取っ手を置き直して `CropLayer` を書き換える(取っ手の px の大きさがカメラで変わるため)。
 - 「全体を表示」と遠平面・移動の倍率はクロップの箱でなくサイトの箱を使う(機能設計 §9.6)。
@@ -520,7 +520,7 @@ resetPaneBox(slot: PaneSlot): void;
 - `CropPopover`(`src/renderer/app/crop-popover.ts`、`sv-crop-popover`): 表示設定のポップオーバー(`display-popover.ts`)と同じ作り。入力に id の前置き `prefix`(既定 `''`)と、副ペインのときのペインの位置と今の当て方(プライマリでは渡さない)、出力に `closed` と副ペインの当て方の変更。`:host` は塊の `.split` の中で `top: 34px; right: 0` の絶対位置(右端を塊にそろえる)、`.popover` は `role="dialog"`・testid `prefix + 'crop-popover'`・aria-label `cropMode.panelTitle`。`document:pointerdown` で外(自分の中と `[data-crop-toggle]` を除く)なら `closed`、`document:keydown.escape` で `closed`。
 - 中身(プライマリ):
   - `.grid`(3 列で横幅いっぱい。見出しは出さず `aria-label` に `cropMode.modeLabel`。2026-11-07 ユーザー指示)に `button.shortcut` を 3 つ(testid `prefix + 'crop-mode-<box | floor | depth>'`、`[class.active]` と `aria-pressed` は `crop.mode() === モード`、題と aria-label は `cropMode.<モード>Title`、中は絵柄(16 × 16 の線画のインラインの SVG。矩形は今のクロップの絵)と `<span>{{ i18n.t('cropMode.<モード>') }}</span>`)。押すと `crop.setMode(モード)`。意匠は視点の操作のパネルの `.shortcut`(center-layout 詳細設計 §58.17)と同じ。
-  - 矩形: `crop-edit`(§10.13.4)・`crop-gizmo-toggle`(§10.14.4)。スイッチは行の右端に寄せ、名前は折り返さない。リセットのボタンは 2026-11-07 のユーザー指示で除いた(副ペインの自分の箱の `crop-reset` は残す)。
+  - 矩形: `crop-edit`(§10.13.4)・`crop-gizmo-toggle`(§10.14.4)。スイッチは行の右端に寄せ、名前は折り返さない。リセットのボタンは 2026-11-07 のユーザー指示で除いた(副ペインの自分の箱の `crop-reset` も同日の追加指示で除いた。`CropService.reset()`・`resetPaneBox` は呼び手が無い。除去は別タスク)。
   - フロア: `select` `crop-floor`(名前 `cropMode.floorSelect`。項目は `floorOptions(dollhouse.floors())` の並びで値は項目の番号、選ばれているのは `crop.floorChoice()` の項目、`(change)` でその項目の床の z を `crop.setFloor(z)`)。階が無い・未着(`floors` が null か空)ときは `select` を `disabled` にして項目 `cropMode.noFloors` の 1 つだけを出し、読めなかった(`floorsState` が `failed`)ときは下に `crop-floor-failed`(`cropMode.floorsFailed`)も出す。高さは `input type=range` `crop-floor-height`(名前 `cropMode.height`、`min` 0.1・`max` サイトの箱の高さ・`step` 0.1、値 `crop.floorHeight()`、`(input)` で `previewFloorHeight`、`(change)` で `commitFloorHeight`、高さが定まらない(サイトの箱が無い)間は `disabled`)と数値の欄 `crop-floor-height-value`(`input type="number"`、小数 1 桁、右に `cropMode.unit`。`(change)` で `previewFloorHeight` → `commitFloorHeight`)。
   - 奥行き: `crop-depth-near`・`crop-depth-far`(名前 `cropMode.near`・`cropMode.far`、`min` 0・`max` サイトの箱の対角線の長さ(10,000 m で頭打ち)・`step` 0.1、`(input)` で `clampDepth` した値を `previewDepth` してつまみを丸めた値へ戻し、`(change)` で `commitDepth`)と数値の欄 `crop-depth-near-value`・`crop-depth-far-value`(`input type="number"`、同じ `min`・`max`・`step`、値は小数 1 桁、右に `cropMode.unit`。`(change)` で `onDepth` → `commitDepth`。2026-11-07)。フロアの高さも同じく `crop-floor-height-value` を数値の欄にし、`(change)` で `previewFloorHeight` → `commitFloorHeight`。ポップオーバーの幅は 320 px。
 - 中身(副ペイン): 2 つのタイル `crop-apply-own`(名前 `cropMode.applyOwn`、題 `layout.crop.own`)・`crop-apply-linked`(名前 `cropMode.applyLinked`、題 `layout.crop.linked`)を `.grid.apply`(2 列で横幅いっぱい、群の aria-label は `cropMode.apply`。見出しは出さない)に置く。押すとその当て方を出力する。`own` ならその下に、プライマリと同じモードのタイルと各モードの項目(上の「中身(プライマリ)」と同じテンプレート)を、境界線で区切って出す。読み書きの先は `CropService.paneTarget(slot)`(§10.15.8)。`linked` なら `crop-linked-note`(`cropMode.linkedNote`)。リセットは置かない。

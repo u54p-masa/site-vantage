@@ -151,34 +151,34 @@
 | | 　47.6. `SiteViewController` と区画 (L120) | 6.9KB | export interface CloudDisplay { readonly colorMode… |
 | | 　47.7. 単体試験の方針 (L137) | 0.7KB | cloud-display.ts の純関数(丸め・検証・読み直し・preset と値と上限の変更・色… |
 | | 　47.8. 対応関係 (L142) | 0.6KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
-| [detailed-design/crop-view.md](detailed-design/crop-view.md) | (全体) | 14.1KB | 上位は機能設計 §45(functional-design/crop-view.md)。値と振る舞い… |
+| [detailed-design/crop-view.md](detailed-design/crop-view.md) | (全体) | 14.2KB | 上位は機能設計 §45(functional-design/crop-view.md)。値と振る舞い… |
 | | 45. クロップ中の視点と向きのボタン (L3) | 0.6KB |  |
 | | 　45.1. ファイル構成 (L7) | 1.9KB | ファイル | 変更 | 責務 | |
 | | 　45.2. `orbit-camera.ts` の足し分 (L22) | 0.7KB | export interface OrbitState { / 既存の target・distanc… |
 | | 　45.3. `cloud-preset.ts` (L34) | 2.2KB | export type OrientButton = 'top' | 'bottom' | 'sid… |
-| | 　45.4. `SiteViewController` (L59) | 3.7KB | orient(button: OrientButton): boolean; |
+| | 　45.4. `SiteViewController` (L59) | 3.9KB | orient(button: OrientButton): boolean; |
 | | 　45.5. `CloudNavigator.flyTo` (L75) | 0.3KB | ナビゲータの状態が pitchMax を持つオービットなら、setOrbit(orbitThroug… |
 | | 　45.6. `PanoViewController#select` (L79) | 1.5KB | 点群の表示の間(今のパノラマが無い)は、箱があれば cropHasPano(箱, g.base.ca… |
 | | 　45.7. 向きのボタンの UI (L95) | 2.2KB | orient-icon.ts: @Component({ selector: 'sv-orient-… |
 | | 　45.8. 試験の口 (L113) | 0.3KB | ProbeDollhouse に view: { position: [x, y, z]; yaw;… |
 | | 　45.9. E2E の見本 (L117) | 0.2KB | e2e/crop-view.spec.ts。偽 IVION の Alpha 現場でクロップを入れて画… |
-| [detailed-design/crop.md](detailed-design/crop.md) | (全体) | 81.0KB | 上位は機能設計 §9。移植元は BE src/renderer/view/crop-box.ts・c… |
+| [detailed-design/crop.md](detailed-design/crop.md) | (全体) | 81.5KB | 上位は機能設計 §9。移植元は BE src/renderer/view/crop-box.ts・c… |
 | | 10. 点群のクロップ表示 (L3) | 0.5KB |  |
-| | 　10.1. ファイル構成 (L7) | 5.1KB | ファイル | 移植元 | 変更点・責務 | |
+| | 　10.1. ファイル構成 (L7) | 5.2KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　10.2. データ (L37) | 2.4KB | 項目 | 内容 | |
 | | 　10.3. I/F (L65) | 1.5KB | 引数 SettingsPatch に crop?: {instanceId, siteId, box… |
-| | 　10.4. 責務と構造 (L80) | 3.4KB | 箱の正は表示の側で 2 段に分ける。ドラッグの間は CropController が持ち、動くたびに… |
+| | 　10.4. 責務と構造 (L80) | 3.5KB | 箱の正は表示の側で 2 段に分ける。ドラッグの間は CropController が持ち、動くたびに… |
 | | 　10.5. 切り取りの精度 (L98) | 2.0KB | ノードごとに、ノード基準の座標 l(§5.6 の段 3)からクロップの箱の座標への行列 K = C … |
 | | 　10.6. LOD と入れたときの箱 (L112) | 2.3KB | LodSelector.select は任意の引数でクロップの有向の箱を受ける。判定の順は、上限の打… |
 | | 　10.7. 取っ手 (L126) | 6.1KB | 取っ手の位置はすべてサイト座標で求め、cloud-camera.ts の写像で画面の px と奥行き… |
-| | 　10.8. 流れと状態 (L163) | 1.7KB | サイトの切り替え: CropService は、選択中のインスタンスの ID とサイトの ID の組… |
+| | 　10.8. 流れと状態 (L163) | 1.8KB | サイトの切り替え: CropService は、選択中のインスタンスの ID とサイトの ID の組… |
 | | 　10.9. 定数 (L176) | 1.0KB | 置き場は crop-box.ts(保存の範囲は shared/crop.ts、件数は shared/… |
 | | 　10.10. 対応関係 (L194) | 2.7KB | 単体試験のケースは単体試験仕様のパーツ test-unit/crop.yml(保存の形・IPC・箱の… |
 | | 　10.11. 既知の制約 (L211) | 0.3KB | 境界の点: シェーダの判定は 32 ビットなので、箱の面の上にちょうど載る点は、丸めで描かれたり描か… |
 | | 　10.12. 2D フロアマップの箱 (L216) | 8.8KB | 上位は機能設計 §9.11。純関数は view/map-crop.ts、描画とポインタの振り分けは … |
 | | 　10.13. 箱の編集の入切 (L293) | 3.6KB | 上位は機能設計 §9.12。状態は CropService の signal、3D は CropCo… |
 | | 　10.14. 隠れた辺の点線・頂点の回転と垂直変形の取っ手・ギズモの表示 (L336) | 13.0KB | 上位は機能設計 §9.13。幾何と当たりは crop-box.ts、出し入れの状態は crop-ha… |
-| | 　10.15. クロップのモード (L430) | 25.9KB | 上位は機能設計 §9.14。設定の形と検証は shared/crop-mode.ts、幾何は vie… |
+| | 　10.15. クロップのモード (L430) | 26.0KB | 上位は機能設計 §9.14。設定の形と検証は shared/crop-mode.ts、幾何は vie… |
 | [detailed-design/dollhouse.md](detailed-design/dollhouse.md) | (全体) | 45.6KB | 上位は機能設計 §11(ドールハウス・オービット・階の切り取り)と §2.5.2・§2.6(点の大き… |
 | | 12. 点群のドールハウス表示・オービット・階の切り取り・点の描き方 (L3) | 1.3KB |  |
 | | 　12.1. ファイル構成 (L7) | 6.7KB | ファイル | 移植元 | 変更点・責務 | |
@@ -325,12 +325,12 @@
 | | 　61.11. 単体試験の分け方 (L262) | 1.2KB | collision-judge.ts: 値を直接渡す(test/renderer/model-col… |
 | | 　61.12. 高精度の判定(`collision-mesh-judge.ts`) (L272) | 3.3KB | 名前 | 値 | 出所 | |
 | | 　61.13. クラスター・判定の帯・視点の移動(`collision-clusters.ts` ほか) (L303) | 2.7KB | export interface CollisionCluster { |
-| [detailed-design/model-physics.md](detailed-design/model-physics.md) | (全体) | 47.5KB | 機能設計は functional-design.md §65(functional-design/m… |
+| [detailed-design/model-physics.md](detailed-design/model-physics.md) | (全体) | 47.8KB | 機能設計は functional-design.md §65(functional-design/m… |
 | | 65. 3D モデルの簡易物理 (L3) | 0.4KB |  |
 | | 　65.1. ファイル構成 (L7) | 5.6KB | 置き場 src/renderer/physics/ を新しく起こす。three を知るのは mode… |
 | | 　65.2. 定数と設定の既定値 (L51) | 3.6KB | 既定・範囲・意味の正は機能設計 §65.9.1。読み込みでは範囲の外の値をその項目の既定にし、pat… |
 | | 　65.3. データ(占有の索引) (L100) | 2.5KB | 索引の座標 I: 原点 o = クロップの箱の中心(サイト座標)、軸はサイトの軸のまま(重力がサイト… |
-| | 　65.4. 索引の構築 (L119) | 2.5KB | FullResReader を、ノードの箱が範囲(有向の箱)と交わるかの NodeFilter(§6… |
+| | 　65.4. 索引の構築 (L119) | 2.7KB | FullResReader を、ノードの箱が範囲(有向の箱)と交わるかの NodeFilter(§6… |
 | | 　65.5. キャッシュ(`index-cache.ts`・`physics-index-store.ts`) (L137) | 3.7KB | renderer が組む鍵: 形式の版・箱(中心・3 辺・yaw)・v・occupancyMin・P… |
 | | 　65.6. モデルの形(`model-shape.ts`) (L166) | 1.6KB | 構築: 層の collectRootLocalMeshes(outer, 補助の表示) で外側の局所… |
 | | 　65.7. 底面の高さマップ(`height-map.ts`) (L174) | 0.8KB | 形: 今の姿勢と尺度でのモデルの外接箱の xy を bottomSpacing の格子に切り、格子の… |
@@ -338,7 +338,7 @@
 | | 　65.9. 当たりの判定(`contact.ts`) (L186) | 1.4KB | 1 つの姿勢について、当たりの有無・種類(cloud・model・edge)・接触点(近い順に PH… |
 | | 　65.10. 落とす(`drop.ts`) (L195) | 3.0KB | 入力は手がかり(無ければ今の位置)・面の向き・高さマップ・索引・相手の形・設定・落下先の高さ、出力は… |
 | | 　65.11. 止まる・滑る(`sweep.ts`) (L208) | 3.0KB | ドラッグの 1 回の移動は、最後に通れた位置 p0 と、ギズモが求めた位置 p1 と、ギズモの軸を受… |
-| | 　65.12. 状態のサービス(`model-physics.service.ts`) (L226) | 4.6KB | signal | 中身 | |
+| | 　65.12. 状態のサービス(`model-physics.service.ts`) (L226) | 4.7KB | signal | 中身 | |
 | | 　65.13. 層への表示(`model3d-layer.ts`・`physics-marks.ts`) (L261) | 1.5KB | setPhysicsTint(id, tint): hit は PHYSICS_HIT_COLOR、… |
 | | 　65.14. 区画(`model-physics-panel.ts`) (L269) | 2.2KB | 部品 sv-model-physics-panel。入力は無く、ModelPhysicsServic… |
 | | 　65.15. 処理の流れ (L276) | 3.0KB | 置く: 3D 表示のメニューの「3D モデルを追加」「3D モデルライブラリから追加」と、ライブラリ… |
@@ -763,7 +763,7 @@
 | | 　45.5. UI イメージ (L65) | 1.0KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
 | | 　45.6. 対応関係 (L74) | 0.3KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　45.7. 箱の編集を切ったとき (L83) | 0.6KB | 箱の編集(§9.12)を切っている間も、カメラは選んでいる種類(オービットならクロップのオービット。… |
-| [functional-design/crop.md](functional-design/crop.md) | (全体) | 51.0KB | 点群を箱(直方体)で切り取り、箱の中だけを見る表示の機能。要件は REQ-50〜REQ-56(箱の見… |
+| [functional-design/crop.md](functional-design/crop.md) | (全体) | 51.2KB | 点群を箱(直方体)で切り取り、箱の中だけを見る表示の機能。要件は REQ-50〜REQ-56(箱の見… |
 | | 9. 点群のクロップ表示 (L3) | 1.0KB |  |
 | | 　9.1. 方式の選択 (L7) | 3.9KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　9.2. UI イメージ (L22) | 0.6KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
@@ -773,7 +773,7 @@
 | | 　9.6. 描き方と LOD (L76) | 1.9KB | 切り取り: ノードごとに、ノード基準の座標(§4.5.1 の n)からクロップの箱の座標(箱の中心を… |
 | | 　9.7. 保存と復元 (L88) | 2.2KB | 置き場: 設定のファイル(§3.3)に、インスタンス ID とサイト ID の組ごとに、箱の中心・3… |
 | | 　9.8. 失敗時の振る舞い (L116) | 0.7KB | 失敗 | 振る舞い | |
-| | 　9.9. 対応関係 (L126) | 0.8KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
+| | 　9.9. 対応関係 (L126) | 1.0KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　9.10. 既知の制約 (L143) | 0.6KB | 表示点数: 箱と交わるノードの点で数えるので、箱の外で描かない点も含む。 |
 | | 　9.11. 2D フロアマップの箱 (L149) | 6.1KB | クロップ中は、2D フロアマップ(§20.5)にも箱の水平の断面を描き、地図の上で変形・回転できるよ… |
 | | 　9.12. 箱の編集の入切 (L182) | 3.0KB | クロップ中に、箱を変形する取っ手と 3D 表示の箱の枠を出すかどうか(箱の編集)を入切できるようにす… |
@@ -914,13 +914,13 @@
 | | 　61.10. 他の機能との関係 (L176) | 0.6KB | 3D モデル(§13): 判定はモデルの記録も保存先も変えない。操作モード「干渉チェック」はロックを… |
 | | 　61.11. 対応関係 (L183) | 1.9KB | 要件 | 機能設計 | |
 | | 　61.12. 既知の制約 (L215) | 0.9KB | 簡易は箱の判定なので、モデルの形が箱を満たさない所の点も干渉として数える(§6.61)。高精度は表面… |
-| [functional-design/model-physics.md](functional-design/model-physics.md) | (全体) | 31.7KB | 要件 §3.65(REQ-1024〜REQ-1032)を実現する。詳細設計は detailed-de… |
+| [functional-design/model-physics.md](functional-design/model-physics.md) | (全体) | 31.9KB | 要件 §3.65(REQ-1024〜REQ-1032)を実現する。詳細設計は detailed-de… |
 | | 65. 3D モデルの簡易物理 (L3) | 0.6KB |  |
 | | 　65.1. 方式の選択 (L7) | 3.4KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　65.2. 構成 (L19) | 1.8KB | !簡易物理の構成要素と、3D モデル・クロップ・点群の読み出しとの関係 |
 | | 　65.3. UI イメージ (L35) | 0.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
 | | 　65.4. 区画の「簡易物理」の節 (L43) | 2.8KB | 「3D モデル」の区画の最下部(一覧・操作パネル・干渉チェックの枠の下)に「簡易物理」の節を置く。サ… |
-| | 　65.5. 占有の索引 (L68) | 3.2KB | 索引の範囲は、クロップの箱(§9.4)の各面を外へ一定の幅(内部の値。クリアランスの上限 20 cm… |
+| | 　65.5. 占有の索引 (L68) | 3.5KB | 索引の範囲は、クロップの箱(§9.4)の各面を外へ一定の幅(内部の値。クリアランスの上限 20 cm… |
 | | 　65.6. 落として置く (L117) | 5.3KB | 簡易物理を入れて索引があるとき、次の場面でモデルの位置を落とした位置に決める。落とした位置はそのモデ… |
 | | 　65.7. ドラッグで止まる・滑る (L164) | 4.8KB | 置こうとする位置・姿勢のモデルについて、次の 2 段で当たりを見る。 |
 | | 　65.8. 表示 (L199) | 1.2KB | 3D モデルの層(§13.18)に、モデルの補助の表示として足す。拾う源と選択の対象には入れない(§… |
@@ -929,12 +929,12 @@
 | | 　65.11. 他の機能との関係 (L256) | 1.1KB | 3D モデル(§13): 落とした位置・止まった位置は、ふだんの変形と同じく未保存の変形になる。記録… |
 | | 　65.12. 対応関係 (L265) | 0.5KB | 機能試験のケースは試験仕様のパーツ test-functional/model-physics.ym… |
 | | 　65.13. 既知の制約と後の拡張 (L281) | 1.6KB | 飲み込み: 当たりは表面までの距離で見るので、モデルが点群の塊を表面から離れた内側に丸ごと飲み込んだ… |
-| [functional-design/model3d-2.md](functional-design/model3d-2.md) | (全体) | 30.3KB | 図は見え方を示すものであり、要素と条件の正は各節の本文と §13.27 の差分表とする。 |
+| [functional-design/model3d-2.md](functional-design/model3d-2.md) | (全体) | 30.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文と §13.27 の差分表とする。 |
 | | 　13.8. UI イメージ (L3) | 1.9KB |  |
 | | 　13.9. 右パネルのタブ (L33) | 1.2KB | 右パネルのタブは右ツールバー(§21)に置き換えた(2026-11-04)。 以下は置き換える前の記… |
 | | 　13.10. 「3D モデル」のタブ (L45) | 5.3KB | 上から次を置く。見た目と細目は mmview2 の右パネル「3Dモデル」(model3d-cad 機… |
 | | 　13.11. 3D 表示での操作 (L87) | 5.9KB | 3D 表示を右ボタンで押し、3 px 以内の動きで離すとメニューを開く(「原点を合わせて 3D モデ… |
-| | 　13.12. 配置ダイアログ・属性編集・処理中の表示 (L135) | 4.5KB | モーダルのダイアログで、左に入力、右にプレビューを置く。項目と既定値は mmview2 の配置ダイア… |
+| | 　13.12. 配置ダイアログ・属性編集・処理中の表示 (L135) | 4.6KB | モーダルのダイアログで、左に入力、右にプレビューを置く。項目と既定値は mmview2 の配置ダイア… |
 | | 　13.13. 「ライブラリ」のタブ (L172) | 2.2KB | 上から次を置く。見た目と細目は mmview2 のライブラリのパネル(model3d-library… |
 | | 　13.14. アイテムの追加・編集ダイアログとプレビュー (L192) | 2.6KB | アイテム追加はまず OS のファイルの選択を開き、受け付けるファイル(拡張子と大きさの判定は §13… |
 | | 　13.15. 確認のダイアログ (L224) | 3.7KB | どれも §2.8 と同じ意匠のモーダルで、Escape と枠の外の押下でキャンセルする。 |
