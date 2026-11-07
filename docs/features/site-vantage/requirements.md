@@ -3,7 +3,7 @@ feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
 target: site-vantage/(Electron + Angular 22 のデスクトップアプリ)
 status: 計画中
-updated: 2026-11-06
+updated: 2026-11-07
 ---
 
 # 要件定義書 — SiteVantage — IVION のサイトの点群表示
@@ -55,6 +55,7 @@ updated: 2026-11-06
 | 3.63・4.63・5.63・6.63. プロジェクトエクスプローラー | [project-explorer.md](requirements/project-explorer.md) |
 | 3.64・4.64・5.64・6.64. 3D モデルの操作パネルの切り離し | [model3d-floating.md](requirements/model3d-floating.md) |
 | 3.65・4.65・5.65・6.65. 3D モデルの簡易物理 | [model-physics.md](requirements/model-physics.md) |
+| 3.67・4.67・5.67・6.67. CAD 変換の部品(STEP・IGES・BREP のネイティブ変換) | [cad-convert.md](requirements/cad-convert.md) |
 | 4. 非機能要件 | 本ファイル |
 | 5. 受入基準 | [s05.md](requirements/s05.md) |
 | 6. 制約・前提 | 本ファイル |
@@ -216,7 +217,7 @@ updated: 2026-11-06
 **REQ-33 3D 表示の背景色を決める**
 利用者は、3D 表示の背景の色を、点群が見やすい色に選べる。
 - 既定は黒とし、画面のテーマ(REQ-18)には連動させない。
-- 右パネルの表示の設定で、色の選択と、黒・濃い灰・灰・白の 4 つのプリセットと、既定に戻す操作で決める。
+- 表示の設定(2026-11-07 から中央パネルの各ペインの帯の「⋯」で開く表示設定。右パネルの「表示」の区画は同じ日に除いた。§3.47)で、色の選択と、黒・濃い灰・灰・白の 4 つのプリセットと、既定に戻す操作で決める。
 - 色は点群・パノラマの表示(写真の外側)・計測と体積の 3D 表示の背景に効き、変更はすぐ表示に効く。
 - 3D 表示に重ねる文字と印(状態行・計測のラベル・POI・パノラマの印・クロップの取っ手)は、どの背景色でも読める見た目にする。
 - 対応する総合試験: 未定

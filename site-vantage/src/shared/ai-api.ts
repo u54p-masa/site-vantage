@@ -50,7 +50,7 @@ export const AI_STOP_REASONS = [
 /** 知らせ(使えるが注意の要るもの。判定は変えない。§15.5.5)。 */
 export const AI_NOTICE_REASONS = ['samSlow'] as const;
 export const AI_INSTALL_REASONS = [
-  'unsupportedOs', 'noGpu', 'oldDriver', 'lowMemory', 'noDisk', 'noWsl', 'wslNoGpu', 'packageHash', 'manifest', 'envFailed', 'verifyFailed', 'gated', 'fetchFailed', 'cancelled',
+  'unsupportedOs', 'noGpu', 'oldDriver', 'lowMemory', 'noDisk', 'noWsl', 'wslNoGpu', 'packageHash', 'manifest', 'envFailed', 'verifyFailed', 'gated', 'fetchFailed', 'cancelled', 'noUv',
 ] as const;
 
 export type AiJudgeReason = (typeof AI_JUDGE_REASONS)[number];

@@ -9,6 +9,7 @@ import { type CadTrialLoadState, cadTrialLoadFailureOf, startCadTrialLoadTimer }
 import { fileNameExtension } from '../../view/model3d/file-types.ts';
 import type { ResolvedLoadCorrections } from '../../view/model3d/load-corrections.ts';
 import { ModelLoader, discardModelObject, isModelLoadAborted } from '../../view/model3d/model-loader.ts';
+import type { CadConvertRecord } from '../../../shared/cad-api.ts';
 import { PREVIEW_BACKGROUNDS, PreviewEngine } from '../../view/model3d/preview-engine.ts';
 
 /** プレビューに読ませるファイル。 */
@@ -84,6 +85,10 @@ export class ModelPreview implements OnDestroy {
   /** 座標軸の既定は ON、背景色の既定は #4d4d4d(MM `previewShowAxes`・`previewBackgroundColor`)。 */
   protected readonly axes = signal(true);
   protected readonly background = signal<string>(PREVIEW_BACKGROUNDS[0]);
+  /** 直前の読み込みの変換の記録(STEP・IGES・BREP だけ。配置ダイアログの変換の行に出す。詳細設計 §67.8.2)。 */
+  readonly convert = signal<CadConvertRecord | null>(null);
+  /** 直前の読み込みの変換結果(STEP・IGES・BREP だけ。置いたときに変換結果として置く。機能設計 §13.23)。 */
+  occtResult: unknown = null;
   /** 読み込み済み(呼び手のアイコンの選択の可否に使う)。 */
   readonly loaded = computed(() => this.state().status === 'loaded');
   #engine: PreviewEngine | null = null;
@@ -126,6 +131,8 @@ export class ModelPreview implements OnDestroy {
     const abort = new AbortController();
     this.#abort = abort;
     this.#setState({ status: 'loading' });
+    this.convert.set(null);
+    this.occtResult = null;
     this.#stopTimer = startCadTrialLoadTimer(src.fileName, () => {
       abort.abort();
       this.#setState({ status: 'timeout' });
@@ -133,7 +140,10 @@ export class ModelPreview implements OnDestroy {
     let root: Object3D;
     try {
       // 呼び手は同じバイト列を準備にも送るので、写しを渡す(詳細設計 §14.5.1)。
-      root = (await this.#loader.load(fileNameExtension(src.fileName), src.bytes.slice().buffer, abort.signal, { transfer: true })).root;
+      const loaded = await this.#loader.load(fileNameExtension(src.fileName), src.bytes.slice().buffer, abort.signal, { transfer: true, label: src.fileName });
+      root = loaded.root;
+      this.convert.set(loaded.convert);
+      this.occtResult = loaded.occtResult;
     } catch (error) {
       this.#stopTimer();
       if (abort.signal.aborted || isModelLoadAborted(error)) return;

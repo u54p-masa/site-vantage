@@ -1,0 +1,31 @@
+# SiteVantage の CAD 変換の部品(詳細設計 §67.1.4)。STEP・IGES・BREP を OpenCASCADE(cadquery-ocp)で
+# 読み、面を割って GLB に書く変換スクリプト sv_cad。アプリの resources/cad/ に置き、導入のときに
+# 導入先の版の環境へ写す(wheel にはしない。詳細設計 §67.2.1)。version が CAD 変換の部品の版の正。
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sv-cad"
+version = "0.1.0"
+description = "SiteVantage の CAD 変換の部品(STEP・IGES・BREP の表示用のメッシュをネイティブの OpenCASCADE で作る)"
+requires-python = "==3.12.*"
+# 依存は cadquery-ocp だけ。8.0.1.1.0 の cadquery-ocp は vtk を必須の依存に引くため、
+# VTK を持たない同じ版の cadquery-ocp-novtk を選ぶ(詳細設計 §67.1.4)。
+dependencies = [
+  "cadquery-ocp-novtk==8.0.1.1.0",
+]
+
+[dependency-groups]
+# 試験用(uv run pytest が既定で入れる。導入する環境の lock には入れない)。
+dev = [
+  "pytest>=8.0",
+  "pytest-cov>=6.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

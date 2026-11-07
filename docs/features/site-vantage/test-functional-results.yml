@@ -6,21 +6,23 @@
 meta:
   feature: site-vantage
   kind: functional
-  updated: '2026-11-06'
+  updated: '2026-11-07'
   last_run:
-    date: '2026-11-06'
-    by: メインセッション(Claude Fable 5.1)
-    task: ../../tasks/done/20261106-site-vantage-full-e2e-regression.md   # 実施したタスク(記録欄に詳細)
-    environment: "全 E2E の一括実行(回帰)。ローカルの devcontainer。site-vantage 050599293 を detached の worktree(sv-e2e)で node scripts/build.ts --production --test-hooks でビルドし、xvfb-run の下で Playwright の _electron で起動(bash e2e/run-ft.sh)。e2e/*.spec.ts の 61 本のうち、実 IVION を使う ft-kke・kke と pano-fast の kke の 1 本を外し、ft-envk は --env-k(dbus + gnome-keyring)で流した。接続先は偽 IVION。落ちた本は原因を切り分けて試験側を直し、単独で再実施した(後の結果が先の結果を上書き)。"
-    renderer: "Electron: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(仕様 §2.1 の起動引数による)。"
-    summary: {pass: 223, fail: 1, blocked: 3, untested: 2}
-    not_executed: "ID 無しの見本(bim・bim-residual・mesh・mesh-tiled)は環境 I が無く実行できず、台帳の対象外。ft-kke・kke・pano-fast の kke の本は実 IVION のパスワードが合わず外した(FT-44 を blocked に)。FT-5・FT-50 は手動のケースで untested のまま。FT-422 は blocked のまま(前回と同じ)。同日に別セッションが FT-4404・FT-4406 を実施した(タスク 20261106-site-vantage-hide-volume-outline。そのエントリを残す)。"
+    date: '2026-11-07'
+    by: 機能試験実行者(サブエージェント、Claude Opus 5.5)
+    task: "../../tasks/doing/20261107-site-vantage-python-env-closed.md(FT-4710〜FT-4711)、../../tasks/doing/20261107-site-vantage-cad-native-convert.md(FT-4712〜FT-4719)"
+    environment: "不具合の直し(サイト無しでも設定の項、置いた直後の convertOf と変換結果の書き、中止の失敗文を出さない、occt-import-js 4gb.2 による wasm の CSP の解消)の後の再実施。対象は FT-4712〜FT-4716・FT-4718 の 6 件(FT-4717・FT-4719 は 2026-11-07 の前回の結果のまま、FT-4710・FT-4711 は note だけ直した)。ローカルの devcontainer(Linux x64)。デバッグ者が作り直した試験の口付きの dist(14:02)をそのまま使い、xvfb-run -n 147 npx playwright test e2e/cad-convert.spec.ts で流した。偽 IVION の Alpha 現場、導入先は SITE_VANTAGE_TEST_CAD_ROOT・SITE_VANTAGE_TEST_INFERENCE_ROOT で temp/site-vantage-ft/FT-47xx の下。同梱の uv は tools/uv/linux/uv。導入はネット(PyPI・python-build-standalone)へ出た。途中の 2 回はホストの負荷(load average 1,000〜4,800)で操作が 120 秒の上限に掛かり不成立、負荷が下がってからの回で判定した。"
+    renderer: "Electron: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の起動引数による実測)。見え方には依存させず、モデルの有無は口 project・pickAt で判定した。"
+    summary: {pass: 8, fail: 0, blocked: 2}   # FT-4710〜FT-4719 の 10 件の現状(今回流したのは 6 件)
+    not_executed: "対象外: FT-4710〜FT-4719 以外の全ケース。FT-4717・FT-4719 は再実施していない(前回 pass のまま)。FT-4710・FT-4711 は Windows の PC が要り blocked のまま → common_causes[5]。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
       - "3D モデルの区画でロックを外す・行を選び直す・移動 / 回転のモードを替えるだけでは 3D 表示が描き直されず、ギズモ(口 model3d() の gizmoHandles も描く前の同期で決まる)が次の描画まで出ない(model3d-scene.service.ts の setLocked は描き直しを頼まない。簡易物理とは別の既存の振る舞い。2026-11-06 の FT-4704 で確認)。E2E は canvas の上でホイールを 1 刻み戻して描き直させてから掴む。修正済み(タスク 20261106-site-vantage-gizmo-redraw)。"
       - "キャッシュ(機能設計 §7)・オフライン(§7.15.1)・左パネルの選択(§57.2)・表示名(§59.3)・CSP(§1.4)・承認の URL(詳細設計 §5.1)・クロップとカメラの独立(§45.2)の設計の改めに機能試験の spec と yml が追いついていなかった(FT-3・FT-25・FT-36・FT-40・FT-71・FT-77 a・FT-80・FT-85・FT-87・FT-408・FT-411・pano-fast の開き直し)。FT-69・FT-82・FT-3911 は判定の直後読みの race。2026-11-06 に試験側を直して再実施し、全部 pass。"
       - "環境 I(inference/.venv)がこのコンテナに無く、mesh・mesh-tiled・BIM の見本 4 本(ID 無し)は実行できない。実 IVION(kke)はパスワードが合わず、ロックアウトを避けて ft-kke・kke・pano-fast の kke の本を外した(FT-44 は blocked)。"
+      - "アプリの中の推論の部品の導入は Windows 専用(展開は %SystemRoot%\\System32\\tar.exe 固定・詳細設計 ai-label §15.5.3、点検の OS は win32 x64 だけ)。Linux の devcontainer では「配布物を選んで導入」が展開で「配布物が壊れています」になり、tar.exe を unzip の代わりに差し替えても点検で「この OS では導入できません」で止まる(Ubuntu の導入経路は install.sh。§14.2.8・§28.4)。FT-4710・FT-4711 は Linux のパス(.venv/bin/python・~/.local/share/uv)で書かれているが、実施には Windows の PC か install.sh へ書き直した仕様が要る。"
+      - "wasm の STEP 変換が本番ビルドの CSP で落ちる: 配置ダイアログの試し読みが「STEPファイルの解析に失敗しました … EvalError: Evaluating a string as JavaScript violates … 'unsafe-eval' is not an allowed source of script: script-src 'self' 'wasm-unsafe-eval'」になる(CAD 変換の部品が未導入・取り除いた後の両方。2026-11-07 の FT-4714・FT-4715)。"
 
 results:
   FT-71: {status: pass, date: '2026-11-06', note: "e2e/ft-failure.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
@@ -197,6 +199,16 @@ results:
   FT-4703: {status: pass, date: '2026-11-06', note: "e2e/model-physics.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
   FT-4704: {status: pass, date: '2026-11-06', note: "e2e/model-physics.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
   FT-4705: {status: pass, date: '2026-11-06', note: "e2e/model-physics.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
+  FT-4710: {status: blocked, date: '2026-11-07', note: "Windows の PC で流す。仕様 python-env.yml の前提を参照(アプリの中の推論の部品の導入は Windows 専用で、Linux の devcontainer では展開・点検で止まる → common_causes[5])。", evidence: "temp/site-vantage-ft-shots/FT-4710/ft4710-error.png"}
+  FT-4711: {status: blocked, date: '2026-11-07', note: "Windows の PC で流す。仕様 python-env.yml の前提を参照(Linux の devcontainer では点検の前の展開で止まり uv の行を読めない → common_causes[5])。", evidence: "temp/site-vantage-ft-shots/FT-4711/ft4711-error.png"}
+  FT-4712: {status: pass, date: '2026-11-07', note: "e2e/cad-convert.spec.ts(直しの入った dist で再実施)。サイト未選択でも区画から設定の項へ届く。開始は 未導入・主「導入」・installed 偽・推論の部品 未導入。点検 3 項目とも ✓、段階は 1/5 点検→2/5 環境→3/5 確かめ→4/5 記録→5/5 片付け、失敗の文なし。終了後「状態: 導入済み 0.1.0・ディスクの使用量 847 MB」・「取り除く」・installed 真、C に install.json・python・uv-cache・versions、versions/0.1.0/.venv 在り。推論の部品は未導入のままで記録なし。導入 14.2 秒(環境 9.5 秒・確かめ 4.3 秒。Python 3.12.16・cadquery-ocp 8.0.1.1.0)。", evidence: "temp/site-vantage-ft-shots/FT-4712/ft4712-installed.png"}
+  FT-4713: {status: pass, date: '2026-11-07', note: "e2e/cad-convert.spec.ts。札「CAD モデル変換中(ネイティブ) box-FT-4713.step n 秒」→「変換: ネイティブ 4.5 秒」、lastEngine native、口 IPC の cad:convert 0→1、行の位置を口 project で写した点の pickAt が mesh。属性編集「変換: ネイティブ(4.5 秒)」、ダイアログの最後の変換「box-FT-4713.step 変換: ネイティブ 4.5 秒」。", evidence: "temp/site-vantage-ft-shots/FT-4712/ft4713-placed.png"}
+  FT-4714: {status: pass, date: '2026-11-07', note: "e2e/cad-convert.spec.ts。installed 偽、札「CAD モデル変換中(wasm)」→「変換: wasm 0.7 秒」、行 loaded・pickAt が mesh、lastEngine wasm(lastMs 746)、口 IPC 0、属性編集「変換: wasm(0.7 秒)」、C 無し。", evidence: "e2e/cad-convert.spec.ts の FT-4714"}
+  FT-4715: {status: pass, date: '2026-11-07', note: "e2e/cad-convert.spec.ts(FT-4718 の後)。確かめに「変換結果と 3D モデルは消えません」、取り除き後 未導入・installed 偽・C 無し・box-FT-4713.json 残る。再起動で box-FT-4713 loaded・口 IPC 0・「変換: 変換結果(0.0 秒)」。box-FT-4715.step は loaded・lastEngine wasm(1.3 秒)・口 IPC 0・「変換: wasm(1.3 秒)」。参考: 属性編集を開くと札に wasm の変換が出る(ダイアログのプレビューの読み込みと見る。判定外)。", evidence: "e2e/cad-convert.spec.ts の FT-4715"}
+  FT-4716: {status: pass, date: '2026-11-07', note: "e2e/cad-convert.spec.ts。段階 2/5(環境)に入った 0.5 秒後に「中止」を押せ、段階の表示が消え、状態 未導入・主「導入」・installed 偽・失敗の文なし。C/install.json 無し、C/versions の下は空、C の下のパスを持つ子のプロセス無し。", evidence: "e2e/cad-convert.spec.ts の FT-4716"}
+  FT-4717: {status: pass, date: '2026-11-07', note: "e2e/cad-convert.spec.ts(FT-4718 の後、導入済み)。札が running(ネイティブ)になった時点で place-dialog を閉じた(口 IPC は呼び出しが返った時点で控えるので、送った直後の印に札を使った。yml の note のとおり)。2 秒後 cad:convert-cancel 1、box-FT-4717 の行無し・札無し、C/work 空、sv_cad convert の子のプロセス無し、box-FT-4717.json 無し。", evidence: "e2e/cad-convert.spec.ts の FT-4717"}
+  FT-4718: {status: pass, date: '2026-11-07', note: "e2e/cad-convert.spec.ts(FT-4713 の後)。置いて 2 秒後に box-FT-4713.json が在り JSON として読め、元の版の欄 mmviewSourceVersion を持つ。再起動して開くと(非表示で始まるので表示を入れて)loaded、口 IPC 0、「変換: 変換結果(0.0 秒)」、pickAt が mesh。", evidence: "temp/site-vantage-ft-shots/FT-4712/ft4718-reused.png"}
+  FT-4719: {status: pass, date: '2026-11-07', note: "e2e/cad-convert.spec.ts(tools/uv/ を退かし、PATH に uv 無しを確かめて流した。終わって戻した)。点検は OS ✓・ディスク ✓・同梱の uv ✗「導入の道具(同梱の uv)がありません」の 1 項目だけ、段階は 1/5 点検だけ、状態 未導入・installed 偽、C/versions 無し。文言は機能設計 §67.4.1 の「導入の道具が無い(§66 の noUv)」に合うが、§66.5 が引く 1 文(uv が見つからないか動きません…)とは違う(文書側の書き分けの確かめが要る)。", evidence: "temp/site-vantage-ft-shots/FT-4719/ft4719-checks.png"}
   FT-427: {status: pass, date: '2026-11-06', note: "e2e/crop-edit.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
   FT-428: {status: pass, date: '2026-11-06', note: "e2e/crop-edit.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}
   FT-1510: {status: pass, date: '2026-11-06', note: "e2e/pano-map.spec.ts で pass(全 E2E の一括実行(site-vantage 050599293、偽 IVION、SwiftShader、ローカルの devcontainer))。"}

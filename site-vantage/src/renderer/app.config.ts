@@ -13,6 +13,7 @@ import { PlateService } from './services/plate.service.ts';
 import { PlateRecordsService } from './services/plate-records.service.ts';
 import { PlateGroupsService } from './services/plate-groups.service.ts';
 import { AiStatusService } from './services/ai-status.service.ts';
+import { CadStatusService } from './services/cad-status.service.ts';
 import { LabelService } from './services/label.service.ts';
 import { BridgeService, getBridge } from './services/bridge.service.ts';
 import { CropService } from './services/crop.service.ts';
@@ -60,6 +61,10 @@ import { DEFAULT_LABEL_LIMITS } from './ai/label-protocol.ts';
 import { FullResReader, type FullResDeps } from './volume/full-res-reader.ts';
 import { Model3dBuilder, Model3dLayerAdapter } from './app/viewport.ts';
 import { ModelLoader } from './view/model3d/model-loader.ts';
+import { IfcLoader } from './view/model3d/ifc-loader.ts';
+import { OcctConvertSwitch } from './view/model3d/occt-convert-switch.ts';
+import { OcctLoader } from './view/model3d/occt-loader.ts';
+import { UrdfLoader } from './view/model3d/urdf-loader.ts';
 import { PoiToolsService } from './services/poi-tools.service.ts';
 import { ProjectService } from './services/project.service.ts';
 import { projectActions, projectSources, type ProjectPortDeps } from './services/project-ports.ts';
@@ -218,6 +223,8 @@ export const appConfig: ApplicationConfig = {
           nameFor: (n) => i18n.t('hideVolume.defaultName', { n }),
           confirmRemove: (name) =>
             confirm.ask({ title: i18n.t('hideVolume.deleteConfirmTitle'), body: i18n.t('hideVolume.deleteConfirmBody', { name }), confirmLabel: i18n.t('hideVolume.deleteConfirmOk') }),
+          confirmRemoveMany: (count) =>
+            confirm.ask({ title: i18n.t('hideVolume.dialog.deleteTitle'), body: i18n.t('hideVolume.dialog.bulkDeleteMessage', { count }), confirmLabel: i18n.t('hideVolume.dialog.deleteConfirm') }),
         });
         // サイトの切り替えへの追従と、体積の計測を始めたら描いている立体をやめる(詳細設計 §62.7)。
         effect(() => {
@@ -713,7 +720,15 @@ export const appConfig: ApplicationConfig = {
     // 3D モデル(詳細設計 §14.8.1)。層は 3D 表示ができてから Model3dLayerAdapter へ付く。
     { provide: Model3dBusyService, useFactory: () => new Model3dBusyService() },
     { provide: Model3dSceneService, useFactory: () => new Model3dSceneService() },
-    { provide: ModelLoader, useFactory: () => new ModelLoader() },
+    // CAD 変換の部品(詳細設計 §67.1.3)。STEP・IGES・BREP は OcctConvertSwitch(ネイティブの口と札の口 = CadStatusService、wasm = OcctLoader)を通る。
+    { provide: CadStatusService, useFactory: () => new CadStatusService(inject(BridgeService).api) },
+    {
+      provide: ModelLoader,
+      useFactory: () => {
+        const cad = inject(CadStatusService);
+        return new ModelLoader({ ifc: new IfcLoader(), occt: new OcctConvertSwitch({ native: cad, wasm: new OcctLoader(), badge: cad }), urdf: new UrdfLoader() });
+      },
+    },
     {
       provide: Model3dStorageService,
       useFactory: () => new Model3dStorageService({ bridge: inject(BridgeService).api, busy: inject(Model3dBusyService), notices: inject(NoticeService) }),
@@ -983,6 +998,7 @@ export const appConfig: ApplicationConfig = {
       inject(PlateService);
       const plateGroups = inject(PlateGroupsService);
       const aiStatus = inject(AiStatusService);
+      const cadStatus = inject(CadStatusService);
       // 前の起動で残った AI のラベル付けの作業の置き場を消す(アプリは同時に 1 つしか起動しない。詳細設計 §15.7.3)。待たない。
       void clearWorkFiles(() => navigator.storage.getDirectory());
       const site = inject(SiteService);
@@ -997,6 +1013,7 @@ export const appConfig: ApplicationConfig = {
       await cache.load();
       void storage.refreshStatus();
       void aiStatus.load();
+      void cadStatus.load();
       void plateGroups.load();
     }),
   ],

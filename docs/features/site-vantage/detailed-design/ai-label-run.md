@@ -180,7 +180,7 @@
 | 飛ばす | `panoNetwork`・`panoNotFound`・`panoCorrupt`・`faceFormat`・`faceTimeout`・`faceModel`・`responseShape` |
 | 止める | `inferenceDown`・`inferenceResponse`・`startFailed`・`wslNetwork`・`portConflict`・`gpuMemory`・`cloudUnreadable`・`memory`・`disk`・`tooBroad`・`workFile`・`translateFailed`・`providerAuth`・`providerRateLimit`・`providerQuota`・`providerUnavailable`(最後の 4 つは推論の口の remote の種別。§15.17.3) |
 | 知らせ | `samSlow`(使えるが SAM が遅い GPU。§15.5.5) |
-| 導入 | `unsupportedOs`・`noGpu`・`oldDriver`・`lowMemory`・`noDisk`・`noWsl`・`wslNoGpu`・`packageHash`・`manifest`・`envFailed`・`verifyFailed`・`gated`・`fetchFailed`・`cancelled` |
+| 導入 | `unsupportedOs`・`noGpu`・`oldDriver`・`lowMemory`・`noDisk`・`noWsl`・`wslNoGpu`・`noUv`(使う uv が無い・動かない。§66.4)・`packageHash`・`manifest`・`envFailed`・`verifyFailed`・`gated`・`fetchFailed`・`cancelled` |
 
 #### 15.9.3. 設定
 

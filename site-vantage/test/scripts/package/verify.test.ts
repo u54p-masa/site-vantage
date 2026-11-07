@@ -234,6 +234,10 @@ describe('UT-1799 ビルドは pano-worker と .wasm を置き、verify と推�
       expect(problems.map((p) => p.item), file).toEqual(['推論の部品']);
       expect(problems[0]!.detail).toContain(file);
     }
+    // CAD 変換の部品の置き場の .py は推論の部品の項目で咎めない(verifyCadBundle が見る。詳細設計 §67.1.5)。
+    const cad = goodTree();
+    put(join(cad.unpacked, 'resources/cad/src/sv_cad/convert.py'), 'x');
+    expect(await verifyUnpacked(cad.input)).toEqual([]);
     // 名前に .py を含むだけのファイルは咎めない。
     const near = goodTree();
     put(join(near.unpacked, 'resources/app/dist/renderer/browser/copy.pyramid.js'), 'x');

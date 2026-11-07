@@ -44,6 +44,20 @@ export function stageApp(appRoot: string, work: string): void {
   for (const dir of APP_DIST_DIRS) copyTree(join(appRoot, dir), join(dest, dir));
 }
 
+/** CAD 変換の部品の同梱の置き場に置くファイル(詳細設計 §67.1.5)。sv_cad は src/sv_cad/ の .py だけを写す(tests/ と __pycache__ は写さない)。 */
+export const CAD_BUNDLE_FILES = ['pyproject.toml', 'requirements-win.lock', 'requirements-linux.lock'] as const;
+
+/** resources/cad に CAD 変換の部品の pyproject.toml・2 つの lock・src/sv_cad/ を写す。 */
+export function stageCad(appRoot: string, work: string): void {
+  const from = join(appRoot, 'cad');
+  const to = join(workPaths(work).resources, 'cad');
+  mkdirSync(join(to, 'src', 'sv_cad'), { recursive: true });
+  for (const f of CAD_BUNDLE_FILES) copyFileSync(join(from, f), join(to, f));
+  for (const entry of readdirSync(join(from, 'src', 'sv_cad'), { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.py')) copyFileSync(join(from, 'src', 'sv_cad', entry.name), join(to, 'src', 'sv_cad', entry.name));
+  }
+}
+
 /** resources に出自の記録を置く。 */
 export function stageResources(work: string, buildInfo: BuildInfo): void {
   const { resources } = workPaths(work);

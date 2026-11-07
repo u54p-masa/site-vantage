@@ -2,6 +2,7 @@
 // 版は ^\d{1,4}\.\d{1,4}\.\d{1,4}$ だけを受け、他の文字列をパスに使わない。
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { pythonEnvDirs } from '../python-env/pyenv-paths.ts';
 
 /** 試験で導入先の置き場を替える環境変数(詳細設計 §15.11)。差し込み口が有効なときだけ効く。 */
 export const TEST_INFERENCE_ROOT_ENV = 'SITE_VANTAGE_TEST_INFERENCE_ROOT';
@@ -50,6 +51,8 @@ export interface InferencePaths {
   readonly wsl: string;
   readonly downloads: string;
   readonly uvCache: string;
+  /** uv が取る Python の本体の置き場(詳細設計 §66.2)。 */
+  readonly python: string;
 }
 
 export function inferencePaths(root: string): InferencePaths {
@@ -62,7 +65,7 @@ export function inferencePaths(root: string): InferencePaths {
     models: join(root, 'models'),
     wsl: join(root, 'wsl'),
     downloads: join(root, 'downloads'),
-    uvCache: join(root, 'uv-cache'),
+    ...pythonEnvDirs(root),
   };
 }
 

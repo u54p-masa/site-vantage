@@ -218,7 +218,7 @@ test('プロジェクトエクスプローラー スペースクリアを置く�
   await expect(app.testId('project-intake-path')).toHaveText('本館 空調改修');
 
   // 矩形のスペースクリアを置いて保存すると、取り込み先に領域削除のアイテムが入る。
-  await app.openSection('clip');
+  await app.openSection('hideVolume');
   await app.testId('hide-volume-new-rect').click();
   await expect(app.testId('hide-volume-draft')).toBeVisible();
   await app.testId('hide-volume-save').click();
@@ -227,16 +227,16 @@ test('プロジェクトエクスプローラー スペースクリアを置く�
   await expect(row(app, 'hideVolume')).toHaveCount(1);
   await expect(row(app, 'hideVolume').getByTestId('project-row-name')).toHaveText(name);
   await expect(app.testId('project-intaken')).toContainText(name);
-  await expect(app.testId('hide-volume-row')).not.toHaveClass(/selected/);
+  await expect(app.testId('hide-volume-row')).not.toHaveClass(/current/);
   await app.shot('hide-intake');
 
-  // 別の区画にしてからダブルクリックで開くと、断面の区画が出てその立体が選ばれ、編集は始まらない。
+  // 別の区画にしてからダブルクリックで開くと、スペースクリアの区画が出てその立体が選ばれ、編集は始まらない。
   await app.openSection('display');
-  await expect(app.testId('right-section-clip')).toBeHidden();
+  await expect(app.testId('right-section-hideVolume')).toBeHidden();
   await row(app, 'hideVolume').dblclick();
-  await expect(app.testId('right-section-clip')).toBeVisible();
-  await expect(app.testId('hide-volume-row')).toHaveClass(/selected/);
-  await expect(app.testId('hide-volume-toggle')).toBeChecked();
+  await expect(app.testId('right-section-hideVolume')).toBeVisible();
+  await expect(app.testId('hide-volume-row')).toHaveClass(/current/);
+  await expect(app.testId('hide-volume-toggle')).toHaveAttribute('aria-pressed', 'true');
   await expect(app.testId('hide-volume-draft')).toHaveCount(0);
   await app.shot('hide-open');
 });

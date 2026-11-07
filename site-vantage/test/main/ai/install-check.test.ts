@@ -9,9 +9,10 @@ import { useTmp } from '../helpers.ts';
 import { manifestJson, recordValue } from './install-fixtures.ts';
 
 const GiB = 1024 ** 3;
+const UV = 'C:\\Program Files\\SiteVantage\\resources\\uv\\uv.exe';
 const MiB = 1024 ** 2;
 
-function deps(over: { cap?: string; mem?: number; free?: number; arch?: string; wsl?: boolean } = {}): CheckDeps & { calls: { command: string; args: readonly string[]; env: NodeJS.ProcessEnv | undefined }[] } {
+function deps(over: { cap?: string; mem?: number; free?: number; arch?: string; wsl?: boolean; uv?: boolean } = {}): CheckDeps & { calls: { command: string; args: readonly string[]; env: NodeJS.ProcessEnv | undefined }[] } {
   const calls: { command: string; args: readonly string[]; env: NodeJS.ProcessEnv | undefined }[] = [];
   return {
     calls,
@@ -22,9 +23,11 @@ function deps(over: { cap?: string; mem?: number; free?: number; arch?: string; 
         if (over.wsl === false) throw Object.assign(new Error('spawn wsl.exe ENOENT'), { code: 'ENOENT' });
         return { status: 0, stdout: '' };
       }
+      if (command === UV) return { status: over.uv === false ? 1 : 0, stdout: 'uv 0.13.7\n' };
       return { status: 1, stdout: '' };
     },
     system32: 'C:\\Windows\\System32',
+    uv: UV,
     platform: 'win32',
     arch: over.arch ?? 'x64',
     release: '10.0.19045',
@@ -84,7 +87,7 @@ describe('CPU のみの形(詳細設計 §17.7.12、機能設計 §16.2.2)', () 
     expect(d).not.toHaveProperty('cpuOffer');
     // e. variant cpu で GPU が無い: gpu の行を作らずに通る。
     const e = await runInstallCheck(noGpu(), { ...native, variant: 'cpu' });
-    expect(e).toEqual({ ok: true, rows: ['os', 'memory', 'disk'].map((item) => ({ item, ok: true })), requiredDiskBytes: REQUIRED });
+    expect(e).toEqual({ ok: true, rows: ['os', 'memory', 'disk', 'uv'].map((item) => ({ item, ok: true })), requiredDiskBytes: REQUIRED });
     // f. variant cpu の InstalledVersion を書いて読む。
     const root = tmp();
     const cpu = recordValue([], { current: { version: '1.2.3', form: 'native', apiVersion: 1, variant: 'cpu' } });
@@ -105,5 +108,26 @@ describe('CPU のみの形(詳細設計 §17.7.12、機能設計 §16.2.2)', () 
     expect(parseManifest(manifestJson({ variant: 'cpu', tiers: [], llama: null })).ok).toBe(false);
     expect(parseManifest(manifestJson({ variant: 'cpu', models: [], tiers: [] })).ok).toBe(false);
     expect(parseManifest(manifestJson({ variant: 'tpu' })).ok).toBe(false);
+  });
+});
+
+describe('UT-7106 導入の前の点検は native の形だけ行 disk の後に行 uv を足し、uv が動かなければ理由 noUv で通らない', () => {
+  const native = { form: 'native' as const, root: 'C:\\inf', requiredDiskBytes: REQUIRED };
+  it('a. native・成功 b. native・失敗 c. wsl の形', async () => {
+    const a = deps();
+    const ra = await runInstallCheck(a, native);
+    expect(ra.ok).toBe(true);
+    expect(ra.rows.map((r) => r.item)).toEqual(['os', 'gpu', 'memory', 'disk', 'uv']);
+    expect(ra.rows.at(-1)).toEqual({ item: 'uv', ok: true });
+    expect(a.calls.find((c) => c.command === UV)?.args).toEqual(['--version']);
+    const rb = await runInstallCheck(deps({ uv: false }), native);
+    expect(rb.ok).toBe(false);
+    expect(rb.rows.filter((r) => !r.ok)).toEqual([{ item: 'uv', ok: false, reason: 'noUv' }]);
+    expect(rb).not.toHaveProperty('cpuOffer');
+    const c = deps({ uv: false });
+    const rc = await runInstallCheck(c, input);
+    expect(rc.ok).toBe(true);
+    expect(rc.rows.some((r) => r.item === 'uv')).toBe(false);
+    expect(c.calls.some((x) => x.command === UV)).toBe(false);
   });
 });

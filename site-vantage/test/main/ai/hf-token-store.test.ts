@@ -93,6 +93,7 @@ describe('hf-token-store と install-check の分岐', () => {
     const ok: CheckDeps = {
       run: async () => ({ status: 0, stdout: 'GPU, 8.6, 12288, 566.03\n' }),
       system32: '/sys',
+      uv: '/res/uv/uv.exe',
       platform: 'win32',
       arch: 'x64',
       release: '10.0.22631',
@@ -113,7 +114,7 @@ describe('hf-token-store と install-check の分岐', () => {
     expect(await reasonOf({ release: '10.0.19044' }, 'os')).toBe('unsupportedOs');
     expect(await reasonOf({ platform: 'linux' }, 'os')).toBe('unsupportedOs');
     expect(await reasonOf({ run: async (c) => (c.endsWith('wsl.exe') ? { status: 1, stdout: '' } : { status: 0, stdout: 'GPU, 8.6, 1, 566\n' }) }, 'wsl')).toBe('noWsl');
-    expect((await runInstallCheck(ok, { ...input, form: 'native' })).rows.map((r) => r.item)).toEqual(['os', 'gpu', 'memory', 'disk']);
+    expect((await runInstallCheck(ok, { ...input, form: 'native' })).rows.map((r) => r.item)).toEqual(['os', 'gpu', 'memory', 'disk', 'uv']);
     expect(parseNvidiaSmi('A, 7.5, 6144, 560\r\nB, 12.0, 1, 580.1.2\n')).toEqual([{ capability: 7.5, driver: 560 }, { capability: 12, driver: 580 }]);
     expect(await checkWslGpu({ run: async () => ({ status: 0, stdout: 'GPU 0: RTX (UUID: x)\n' }), system32: '/sys' })).toEqual({ item: 'wslGpu', ok: true });
     expect(await checkWslGpu({ run: async () => ({ status: 0, stdout: 'No devices were found\n' }), system32: '/sys' })).toEqual({ item: 'wslGpu', ok: false, reason: 'wslNoGpu' });

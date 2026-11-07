@@ -1,4 +1,4 @@
-// hide-volume.service.ts(詳細設計 §62.7。単体試験仕様 test-unit/hide-volume.yml の UT-6858〜UT-6861・UT-6867)。TestBed を使わず、実物の SettingsService と NoticeService を偽の bridge の上で作る。
+// hide-volume.service.ts(詳細設計 §62.7。単体試験仕様 test-unit/hide-volume.yml の UT-6858〜UT-6861・UT-6867・UT-6883)。TestBed を使わず、実物の SettingsService と NoticeService を偽の bridge の上で作る。
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type AppSettings, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
 import type { HideVolume } from '../../../src/shared/hide-volume.ts';
@@ -40,7 +40,8 @@ function harness(options: { volumes?: HideVolume[]; bounds?: Box3 | null } = {})
   const notices = new NoticeService();
   let n = 0;
   const confirmRemove = vi.fn(async () => answer);
-  const hide = new HideVolumeService({ settings, notices, bounds: () => bounds, busy: () => busy, nameFor: (k) => `スペースクリア ${k}`, confirmRemove, newId: () => `new${++n}` });
+  const confirmRemoveMany = vi.fn(async (_count: number) => answer);
+  const hide = new HideVolumeService({ settings, notices, bounds: () => bounds, busy: () => busy, nameFor: (k) => `スペースクリア ${k}`, confirmRemove, confirmRemoveMany, newId: () => `new${++n}` });
   let plan: PlanView | null = { cx: 5, cy: 5, height: 20 };
   const view: HideVolumeViewPort & { begin: number; end: number } = {
     begin: 0,
@@ -62,6 +63,7 @@ function harness(options: { volumes?: HideVolume[]; bounds?: Box3 | null } = {})
     notices,
     settingsUpdate,
     confirmRemove,
+    confirmRemoveMany,
     setBounds: (b: Box3 | null) => (bounds = b),
     setBusy: (v: boolean) => (busy = v),
     setSaved: (v: boolean) => (saved = v),
@@ -280,5 +282,56 @@ describe('UT-6867 created は新規の保存だけで置き、focus は選んで
     expect(h.settingsUpdate.mock.calls.length).toBe(saves);
     expect(h.hide.draft()!.id).toBe('x');
     expect(h.view.end).toBe(0);
+  });
+});
+
+describe('UT-6883 setEnabled はまとめて入切を替えて変わるときだけ保存し、removeMany は確認(件数)の後に除き、focus(id, false) は入切を変えない', () => {
+  it('a. setEnabled', async () => {
+    const h = harness({ volumes: [vol('x', 'X'), vol('y', 'Y'), vol('z', 'Z', false)] });
+    h.hide.follow({ instanceId: 'A', siteId: 1 });
+    h.hide.setEnabled(['x', 'z', 'none'], false);
+    await flush();
+    expect(h.lastVolumes().map((v) => v.enabled)).toEqual([false, true, false]);
+    const saves = h.settingsUpdate.mock.calls.length;
+    h.hide.setEnabled(['x', 'z'], false);
+    h.hide.setEnabled([], true);
+    expect(h.settingsUpdate.mock.calls.length).toBe(saves);
+    h.hide.setEnabled(['x', 'y', 'z'], true);
+    await flush();
+    expect(h.lastVolumes().map((v) => v.enabled)).toEqual([true, true, true]);
+  });
+  it('b. removeMany', async () => {
+    const h = harness({ volumes: [vol('x', 'X'), vol('y', 'Y'), vol('z', 'Z')] });
+    h.hide.follow({ instanceId: 'A', siteId: 1 });
+    h.hide.selectVolume('y');
+    expect(await h.hide.removeMany(['none'])).toBe(false);
+    expect(h.confirmRemoveMany).not.toHaveBeenCalled();
+    h.setAnswer(false);
+    expect(await h.hide.removeMany(['x', 'y', 'none'])).toBe(false);
+    expect(h.confirmRemoveMany).toHaveBeenLastCalledWith(2);
+    expect(h.hide.volumes()).toHaveLength(3);
+    h.setAnswer(true);
+    expect(await h.hide.removeMany(['x', 'y'])).toBe(true);
+    await flush();
+    expect(h.lastVolumes().map((v) => v.id)).toEqual(['z']);
+    expect(h.hide.selectedId()).toBeNull();
+    // 下書きの間は確認を開かずに何もしない。
+    h.hide.startEdit('z');
+    const asked = h.confirmRemoveMany.mock.calls.length;
+    expect(await h.hide.removeMany(['z'])).toBe(false);
+    expect(h.confirmRemoveMany.mock.calls.length).toBe(asked);
+    expect(h.hide.volumes()).toHaveLength(1);
+  });
+  it('c. focus(id, false)', () => {
+    const h = harness({ volumes: [vol('x', 'X', false)] });
+    const fit = vi.fn();
+    (h.view as HideVolumeViewPort).fitSphere = fit;
+    h.hide.follow({ instanceId: 'A', siteId: 1 });
+    const saves = h.settingsUpdate.mock.calls.length;
+    h.hide.focus('x', false);
+    expect(h.hide.selectedId()).toBe('x');
+    expect(h.hide.volumes()[0]!.enabled).toBe(false);
+    expect(h.settingsUpdate.mock.calls.length).toBe(saves);
+    expect(fit).toHaveBeenCalledTimes(1);
   });
 });

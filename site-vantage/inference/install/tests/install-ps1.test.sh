@@ -1,5 +1,5 @@
 #!/bin/bash
-# install.ps1・install-wsl.ps1・common.ps1 の試験(test-unit/ai-label-bundle.yml の UT-2838。詳細設計 §15.5.7)。
+# install.ps1・install-wsl.ps1・common.ps1 の試験(test-unit/ai-label-bundle.yml の UT-2838、test-unit/python-env.yml の UT-7113。詳細設計 §15.5.7・§66.6)。
 # pwsh があれば構文を解析し、偽の配布物で install.ps1 -DryRun を流して計画を照合する。無ければ字句の確かめだけを行う
 # (括弧の対応・引数の名前・token を環境変数やファイルへ書く式が無いこと・install-wsl.ps1 が install.sh を呼ぶこと)。外へ通信しない。
 # 使い方: bash inference/install/tests/install-ps1.test.sh(site-vantage/ から。npm run test:install-scripts)
@@ -77,6 +77,24 @@ check "install.ps1 の子の環境は許した変数だけ" grep -q 'Environment
 check "install.ps1 が段ごとの見本の後に verify bim を流す" grep -q "Invoke-Sidecar @('verify', 'bim')" "$dir/install.ps1"
 check "install.ps1 が記録の current に variant gpu を書く" grep -q "variant = 'gpu'" "$dir/install.ps1"
 check "common.ps1 が CPU のみの形の配布物を拒む" grep -q "CPU のみの形の配布物です" "$dir/common.ps1"
+
+# ---- UT-7113 install.ps1 の uv の環境変数(詳細設計 §66.6) ----
+check7113() {
+  local what="$1"
+  shift
+  if "$@"; then ok "UT-7113: $what"; else ng UT-7113 "$what"; fi
+}
+ps1="$dir/install.ps1"
+first_uv="$(grep -n '& uv venv' "$ps1" | head -1 | cut -d: -f1)"
+for e in "UV_PYTHON_INSTALL_DIR = Join-Path \$Root 'python'" "UV_CACHE_DIR = \$uvCache" "UV_NO_CONFIG = '1'" "UV_PYTHON_PREFERENCE = 'only-managed'"; do
+  at="$(grep -nF "\$env:$e" "$ps1" | head -1 | cut -d: -f1)"
+  check7113 "uv venv の前に \$env:$e" test -n "$at" -a -n "$first_uv" -a "${at:-0}" -lt "${first_uv:-0}"
+done
+check7113 "uv-cache は導入先の下" grep -qF "\$uvCache = Join-Path \$Root 'uv-cache'" "$ps1"
+check7113 "uv venv が版の環境と OCR の環境の 2 つ" test "$(grep -cE '^\s*& uv venv --python 3\.12 ' "$ps1")" -eq 2
+check7113 "uv pip sync が版の環境と OCR の環境の 2 つ" test "$(grep -cE '^\s*& uv pip sync ' "$ps1")" -eq 2
+check7113 "uv の行に --cache-dir が無い" bash -c "! grep -E '& uv ' '$ps1' | grep -q -- '--cache-dir'"
+check7113 "uv はパスを付けず PATH の uv を呼ぶ" bash -c "! grep -E '&.*[\\\\/]uv(\\.exe)?' '$ps1' | grep -q ."
 
 if command -v pwsh >/dev/null 2>&1; then
   for f in install.ps1 install-wsl.ps1 common.ps1; do

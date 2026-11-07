@@ -8,7 +8,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { MODEL3D_LIMITS, type PlacementAttribute, type PlacementInput, type Point3 } from '../../../shared/model3d-api.ts';
 import { I18nService } from '../../services/i18n.service.ts';
 import type { LibraryItemView } from '../../services/library-catalog.service.ts';
-import { FILE_NAME_ATTRIBUTE, SOURCE_LIBRARY_ATTRIBUTE } from '../../services/model-load.service.ts';
+import { FILE_NAME_ATTRIBUTE, ModelLoadService, SOURCE_LIBRARY_ATTRIBUTE } from '../../services/model-load.service.ts';
+import type { CadConvertRecord } from '../../../shared/cad-api.ts';
 import { Model3dBusyService } from '../../services/model3d-busy.service.ts';
 import { type SceneRow, attributeOf } from '../../services/model3d-scene.service.ts';
 import { Model3dStorageService } from '../../services/model3d-storage.service.ts';
@@ -118,6 +119,9 @@ type IconChoice = 'default' | 'thumbnail' | 'capture';
                   }
                 </select>
               </label>
+              @if (cadConvert(); as c) {
+                <div class="field" data-testid="attr-cad-convert">{{ i18n.t('cadConvert.attr', { method: i18n.t('cadConvert.method.' + c.method), time: (c.ms / 1000).toFixed(1) }) }}</div>
+              }
             </div>
           </section>
           <section class="section">
@@ -211,6 +215,8 @@ export class PlaceDialog {
   readonly #busy = inject(Model3dBusyService);
   readonly #loader = inject(ModelLoader);
   readonly #settings = inject(SettingsService);
+  /** 属性編集の変換の記録の元(詳細設計 §67.8.2)。無ければ行を出さない。 */
+  readonly #loads = inject(ModelLoadService, { optional: true });
   /** 簡易物理(詳細設計 §65.15.1)。無ければ落とさない。 */
   readonly #physics = inject(ModelPhysicsService, { optional: true });
   private readonly preview = viewChild(ModelPreview);
@@ -237,6 +243,17 @@ export class PlaceDialog {
   /** 「プレビューをアイコンにする」で撮った絵(MM `capturedIcon`)。 */
   protected readonly captured = signal<Uint8Array | null>(null);
   protected readonly capturedUrl = signal<string | null>(null);
+  /** 画面に出さない試し読みで受けた変換の記録。 */
+  readonly #trialConvert = signal<CadConvertRecord | null>(null);
+  /**
+   * 「CADモデル変換」の節の変換の行(詳細設計 §67.8.2)。属性編集はこのセッションで表示したときの記録(convertOf)、
+   * 配置はこのダイアログの読み込み(プレビューか試し読み)で受けた記録。null なら行を出さない。
+   */
+  protected readonly cadConvert = computed<CadConvertRecord | null>(() => {
+    const r = this.request();
+    if (r.type === 'edit') return this.#loads?.convertOf(r.row.id) ?? null;
+    return this.preview()?.convert() ?? this.#trialConvert();
+  });
   protected readonly dialogTitle = computed(() => {
     const r = this.request();
     if (r.type === 'edit') return this.i18n.t('model3d.place.editTitle');
@@ -408,7 +425,8 @@ export class PlaceDialog {
   async #trialLoad(bytes: Uint8Array): Promise<boolean> {
     const abort = new AbortController();
     try {
-      const { root } = await this.#loader.load(fileNameExtension(this.fileName()), bytes.slice().buffer, abort.signal, { transfer: true });
+      const { root, convert } = await this.#loader.load(fileNameExtension(this.fileName()), bytes.slice().buffer, abort.signal, { transfer: true, label: this.fileName() });
+      this.#trialConvert.set(convert);
       this.trial.set({ status: 'loaded', model: root });
       const passed = this.#judgement()?.stage === 'passed';
       discardModelObject(root);
@@ -471,8 +489,11 @@ export class PlaceDialog {
     }
     // 置いた直後の表示はプレビューで組み立てたオブジェクトを使う(保存先から読み直さない。機能設計 §13.20.1)。
     const object = this.trial().status === 'loaded' ? (this.preview()?.takeContent() ?? undefined) : undefined;
+    // そのオブジェクトを作った変換の結果と記録も渡す(属性編集の変換の行と変換結果の書き。詳細設計 §67.8.2)。
+    const preview = this.preview();
+    const converted = object !== undefined && preview !== undefined ? { occtResult: preview.occtResult, convert: preview.convert() } : undefined;
     const source: PlaceRequest['source'] = r.type === 'local' ? { type: 'local', name: r.file.name, bytes: bytes ?? new Uint8Array() } : { type: 'library', itemId: r.item.id, fileName: r.item.content.fileName, ...(r.item.content.files === undefined ? {} : { files: r.item.content.files }) };
-    const placed = this.#catalog.place({ content, source, icon, ...(object === undefined ? {} : { object }) });
+    const placed = this.#catalog.place({ content, source, icon, ...(object === undefined ? {} : { object }), ...(converted === undefined ? {} : { converted }) });
     // 簡易物理: 置いた行の ID が返ったら手がかりを待ちに積む。位置の欄を変えていれば法線を外して上向きとして扱う(詳細設計 §65.15.1)。
     const hint = r.hint;
     const physics = this.#physics;

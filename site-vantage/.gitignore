@@ -6,3 +6,10 @@ coverage/
 .angular/
 release/
 .package/
+# 同梱する uv(scripts/fetch-uv.ts が取得して置く)
+/tools/uv/
+# CAD 変換の部品の開発の環境(uv run が作る)
+/cad/.venv/
+/cad/uv.lock
+/cad/.coverage
+/cad/src/*.egg-info/

@@ -25,6 +25,7 @@ describe('inference-paths', () => {
       wsl: join('/r', 'wsl'),
       downloads: join('/r', 'downloads'),
       uvCache: join('/r', 'uv-cache'),
+      python: join('/r', 'python'),
     });
   });
 

@@ -12,8 +12,10 @@ import { LINUX_ARTIFACT_EXTRAS, LINUX_TARGET, appImageName, debName, linuxBuilde
 import { installLauncher } from './package/linux-launcher.ts';
 import { parsePackageOptions } from './package/options.ts';
 import { stageInference } from './package/inference-bundle.ts';
-import { createBuildInfo, stageApp, stageResources, workPaths, type RunLike } from './package/stage.ts';
-import { verifyAppImage, verifyDeb, verifyInferenceBundle, verifyUnpacked, type Problem } from './package/verify.ts';
+import { ensureUv } from './fetch-uv.ts';
+import { stageUv, verifyUvBundle } from './package/uv-bundle.ts';
+import { createBuildInfo, stageApp, stageCad, stageResources, workPaths, type RunLike } from './package/stage.ts';
+import { verifyAppImage, verifyDeb, verifyInferenceBundle, verifyCadBundle, verifyUnpacked, type Problem } from './package/verify.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const repoRoot = join(root, '..');
@@ -77,11 +79,16 @@ async function main(): Promise<void> {
   const fetchFn = globalThis.fetch as unknown as FetchLike;
   const electronA = electronArtifact(cacheRoot, electronVersion, 'linux');
   const electron = await ensureVerified(electronA, fetchFn, (line) => console.log(line));
+  step('取得と照合(同梱の uv)');
+  await ensureUv({ appRoot: root, platform: 'linux', fetchFn, run, log: (line) => console.log(line) });
 
   // 4. 作業フォルダに置く。
-  step('配置(アプリ・出自の記録・推論の部品の配布物とガイド)');
+  step('配置(アプリ・出自の記録・推論の部品の配布物とガイド・同梱の uv)');
   stageApp(root, work);
   stageResources(work, buildInfo);
+  stageUv(root, work, 'linux');
+  // CAD 変換の部品の変換スクリプトと lock(詳細設計 §67.1.5)。
+  stageCad(root, work);
   const inference = stageInference(join(root, 'inference'), work);
   console.log(`推論の部品の配布物: ${inference.zipPath}(版 ${inference.version})`);
 
@@ -112,6 +119,8 @@ async function main(): Promise<void> {
   const problems: Problem[] = [
     ...(await verifyUnpacked({ unpacked, electronZip: electron.file, buildInfo, platform: 'linux' })),
     ...verifyInferenceBundle({ dir: join(unpacked, 'resources', 'inference'), version: inference.version }),
+    ...(await verifyUvBundle({ dir: join(unpacked, 'resources', 'uv'), platform: 'linux', appRoot: root })),
+    ...verifyCadBundle(join(unpacked, 'resources', 'cad')),
     ...(await verifyAppImage({ appImage, maxBytes: options.maxBytes, appDir, checkDir: paths.check, launcher: launcherScript, extras: LINUX_ARTIFACT_EXTRAS, run })),
     ...(await verifyDeb({ deb, maxBytes: options.maxBytes, unpacked, version, run, cwd: work })),
   ];

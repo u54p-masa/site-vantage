@@ -323,7 +323,8 @@
     "inference": "推論の部品で処理を続けられません。",
     "skipped": "パノラマを飛ばしました。",
     "mesh": "メッシュ化を続けられません。",
-    "bim": "部材の当てはめを続けられません。"
+    "bim": "部材の当てはめを続けられません。",
+    "cad": "CAD 変換の部品で処理を続けられません。"
   },
   "cache": {
     "title": "キャッシュ",
@@ -1211,6 +1212,7 @@
       "gated": "モデルの利用の申請が承認されていません。Hugging Face で申請してください。",
       "fetchFailed": "モデルを取得できません。",
       "cancelled": "中止しました。",
+      "noUv": "Python の環境を作る uv を使えません。",
       "samSlow": "SAM が遅い GPU",
       "cpuOnly": "CPU のみの形の推論の部品では AI のラベル付けを使えません(メッシュ化だけが使えます)。"
     },
@@ -1267,7 +1269,8 @@
         "memory": "PC のメモリ",
         "disk": "ディスク",
         "wsl": "WSL2",
-        "wslGpu": "WSL2 の GPU"
+        "wslGpu": "WSL2 の GPU",
+        "uv": "uv(Python の環境)"
       },
       "models": "モデルとライセンス",
       "modelId": "モデル",
@@ -1956,6 +1959,85 @@
     "defaultName": "タイル化メッシュ {date}",
     "listTiles": "タイル化 {count} タイル"
   },
+  "cadConvert": {
+    "title": "CAD 変換の部品",
+    "description": "STEP・IGES・BREP の表示用のメッシュを PC のネイティブの変換(OpenCASCADE)で作ります。入れていないときはアプリの中の wasm で変換します。導入にはネットへの接続が要ります。",
+    "close": "閉じる",
+    "settingsItem": "CAD 変換の部品",
+    "manage": "管理",
+    "state": {
+      "notInstalled": "状態: 未導入",
+      "installed": "状態: 導入済み {version}・ディスクの使用量 {size} MB",
+      "broken": "状態: 壊れている({reason})。入れ直してください。",
+      "update": "このアプリが使う版は {version} です。更新するまで wasm で変換します。"
+    },
+    "running": "状態: 処理中({index} / {count} {stage})",
+    "stage": {
+      "check": "導入の前の点検",
+      "env": "Python と OpenCASCADE の環境を作っています",
+      "verify": "変換を確かめています",
+      "record": "記録を書いています",
+      "cleanup": "片付けています"
+    },
+    "checks": "導入の前の点検",
+    "check": {
+      "os": "OS(Windows・Ubuntu の x64)",
+      "disk": "ディスクの空き(1 GB)",
+      "uv": "同梱の uv"
+    },
+    "versionHeading": "導入する版",
+    "versionInfo": "部品 {version}(Python 3.12・cadquery-ocp)。アプリの版で決まります。",
+    "lastHeading": "最後の変換",
+    "lastNone": "このセッションではまだ変換していません。",
+    "lastLine": "{label} 変換: {method} {time} 秒",
+    "lastFallback": "(ネイティブの変換に失敗: {reason})",
+    "failed": "失敗しました: {reason}",
+    "op": {
+      "install": "導入",
+      "reinstall": "入れ直す",
+      "update": "更新({version})",
+      "remove": "取り除く",
+      "cancel": "中止"
+    },
+    "removeConfirm": "CAD 変換の部品を取り除きます。変換結果と 3D モデルは消えません。",
+    "removeYes": "取り除く",
+    "removeNo": "やめる",
+    "reason": {
+      "unsupportedOs": "対応しない OS です",
+      "noDisk": "ディスクの空きが足りません(1 GB 以上要ります)",
+      "noUv": "導入の道具(同梱の uv)がありません",
+      "envFailed": "環境を作れませんでした。ネットへの接続を確認してください",
+      "verifyFailed": "確かめに通りませんでした",
+      "recordBroken": "導入の記録が壊れています",
+      "cancelled": "中止しました",
+      "notInstalled": "使える状態ではありません",
+      "envBroken": "環境が壊れています",
+      "readFailed": "ファイルを読めませんでした",
+      "empty": "形がありません",
+      "meshFailed": "面を割れませんでした",
+      "writeFailed": "結果を書けませんでした",
+      "convertFailed": "変換に失敗しました",
+      "glbInvalid": "変換の結果を読めませんでした",
+      "spawnFailed": "変換の部品を起動できませんでした"
+    },
+    "engine": {
+      "native": "ネイティブ",
+      "wasm": "wasm"
+    },
+    "method": {
+      "native": "ネイティブ",
+      "wasm": "wasm",
+      "reused": "変換結果",
+      "wasmFallback": "wasm(ネイティブの変換に失敗)"
+    },
+    "badge": {
+      "running": "CAD モデル変換中({engine})",
+      "elapsed": "{seconds} 秒",
+      "cancel": "中止",
+      "done": "変換: {method} {time} 秒"
+    },
+    "attr": "変換: {method}({time} 秒)"
+  },
   "bim": {
     "title": "部材の当てはめ",
     "noSite": "サイトを開いてください",
@@ -2327,12 +2409,12 @@
     "more": "その他の区画",
     "section": {
       "poi": "POIツール",
-      "display": "表示",
       "clip": "断面",
       "measure": "計測",
       "volume": "体積の計測",
       "models": "3D モデル",
       "library": "ライブラリ",
+      "hideVolume": "スペースクリア",
       "aiLabel": "AI のラベル付け",
       "plate": "プレートの読み取り",
       "mesh": "メッシュ化",
@@ -2473,35 +2555,54 @@
     "closePane": "ペインを閉じる"
   },
   "hideVolume": {
-    "title": "スペースクリア",
-    "titleTitle": "多角形と底面・上面の高さで決めた立体の中の点群を描かない",
-    "all": "すべて",
-    "allTitle": "すべてのスペースクリアをまとめて入切する",
-    "newPolygon": "多角形を描く",
-    "newPolygonTitle": "平面図で頂点を置いて多角形のスペースクリアを描く",
-    "newRect": "矩形を置く",
-    "newRectTitle": "平面図の中央に正方形のスペースクリアを置く",
-    "empty": "スペースクリアはありません。",
-    "toggleTitle": "この立体の中の点群を描かない",
-    "edit": "編集",
-    "editTitle": "平面図で形を直し、名前と高さを変える",
-    "delete": "削除",
-    "deleteTitle": "このスペースクリアを削除する",
     "vertices": "{count} 頂点",
     "defaultName": "スペースクリア {n}",
     "guideDraw": "平面図をクリックして頂点を置き、始点のクリックかダブルクリックで閉じます。",
     "guideEdit": "頂点と辺の中点をドラッグして形を直し、保存します。",
-    "name": "名前",
     "bottom": "底面",
     "top": "上面",
-    "save": "保存",
-    "cancel": "やめる",
     "deleteConfirmTitle": "スペースクリアを削除",
     "deleteConfirmBody": "「{name}」を削除します。",
     "deleteConfirmOk": "削除",
     "heightInvalid": "上面は底面より高くしてください。",
     "tooMany": "頂点は 64 までです。",
-    "unit": "m"
+    "unit": "m",
+    "panel": {
+      "nameFilterPlaceholder": "名前の文字列絞込(部分一致)",
+      "empty": "スペースクリアはありません",
+      "noMatch": "条件に合うスペースクリアはありません"
+    },
+    "command": {
+      "selectAll": "すべて選択",
+      "clearSelection": "すべて解除",
+      "sortDefault": "並び順: 元の並び(押すと名前の昇順)",
+      "sortAsc": "並び順: 名前の昇順(押すと名前の降順)",
+      "sortDesc": "並び順: 名前の降順(押すと元の並び)",
+      "hideSelected": "選択した除去を ON",
+      "unhideSelected": "選択した除去を OFF",
+      "deleteSelected": "選択したスペースクリアを削除",
+      "add": "追加",
+      "addPolygon": "多角形を描く"
+    },
+    "row": {
+      "select": "選択",
+      "hideOn": "除去を ON にする",
+      "hideOff": "除去を OFF にする",
+      "edit": "編集",
+      "editing": "編集中"
+    },
+    "editor": {
+      "titleCreate": "スペースクリアを追加",
+      "titleEdit": "スペースクリアを編集",
+      "nameLabel": "名前",
+      "cancel": "キャンセル",
+      "save": "保存"
+    },
+    "dialog": {
+      "deleteTitle": "スペースクリアを削除",
+      "deleteConfirm": "削除",
+      "bulkDeleteMessage": "選んだ {count} 件のスペースクリアを削除します。よろしいですか?"
+    }
   },
   "project": {
     "title": "プロジェクト",

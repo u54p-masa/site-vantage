@@ -6,18 +6,22 @@
 meta:
   feature: site-vantage
   kind: system
-  updated: '2026-11-03'
+  updated: '2026-11-07'
   last_run:
-    date: '2026-11-03'
+    date: '2026-11-07'
     by: system-test-runner(エージェント)
-    task: ../../tasks/doing/20261103-site-vantage-ivion-site-view.md   # 実施したタスク(記録欄に詳細)
-    environment: "環境 F のみ(devcontainer・偽 IVION を 127.0.0.1 に立てる・node scripts/build.ts --production --test-hooks・xvfb-run + Playwright の Electron。spec は site-vantage/e2e/system/)"
-    renderer: "Electron は ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero))) のソフトウェア描画(check-gpu.sh ではブラウザ側に RTX 2060 が見えるが、足場の起動の引数で SwiftShader に固定)。性能の判定には使わない"
-    summary: {pass: 43, fail: 2, blocked: 15, untested: 5}
-    not_executed: "環境 K の 5 件(ST-1・ST-3・ST-36・ST-S2・ST-S11)は別担当の実 IVION の承認と衝突するため流さず untested。未確認の要件: REQ-8〜10・12・13・15 と AC-12〜14・16・18・20・22・33・35・37 の実 IVION・実データ側。環境 W の 7 件と暗号化の 4 件と P4・P5・ST-28・ST-44 は blocked(各 note)"
+    task: ../../tasks/doing/20261107-site-vantage-cad-native-convert.md   # 対象は ST-417〜ST-420 だけ(ST-417 は ../../tasks/doing/20261107-site-vantage-python-env-closed.md)。他のケースの結果は 2026-11-03 のまま
+    environment: "環境 F のみ(devcontainer。試験の口付きの dist(14:02 のビルド)を作業フォルダへ写して起こす・HOME を作業フォルダの下の H に替え XDG_* / LOCALAPPDATA を外す・記録つきのプロキシ X・偽 IVION(system の S-A)・xvfb-run + Playwright の Electron。spec は site-vantage/e2e/system/st-cad.spec.ts)"
+    renderer: "check-gpu.sh は ANGLE (D3D12 NVIDIA GeForce RTX 2060) のハードウェア描画だが、Electron は足場の起動の引数で ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero))) のソフトウェア描画。ST-419 の値は参考で判定に使わない"
+    summary: {pass: 1, fail: 0, blocked: 3, untested: 0}   # ST-417〜ST-420 の 4 件だけ
+    not_executed: "対象外: ST-417〜ST-420 以外の全ケース(今回のタスクの範囲外)。blocked: ST-417(F-0〜F-5 と W の全項目)・ST-418(4・9 の推論の部品の側と 5 の移動の保存)・ST-419(環境 W・M-L)。未確認の要件: REQ-1034・AC-1461・AC-1462 の推論の部品の側、AC-1475 と requirements.md §4.67 の取得の量と導入の時間・変換の速さ・4 GB の上限・操作を止めない(環境 W の数値)。"
     common_causes:
       - "環境 W(GPU のある Windows x64 の実機)で利用者が手作業で行うケース。devcontainer では実施できない(ST-2・4・5・6・P1・P2・P3)"
       - "暗号化ありの環境を devcontainer で用意できない: gnome-keyring と libsecret を入れ dbus のセッションで secret-tool の保存・読出しは通ったが、Electron の safeStorage が basic_text を選び settings:get の暗号化の可否が偽(ST-9・15・19・S3)。環境 W か keyring の効く Linux が要る"
+      - "パッケージ A0・A1(AppImage)を作らない: package:linux は site-vantage/dist を試験の口なしで作り直すため、共有の dist を使う指示と両立せず、組み立ても行わない指示(ST-417 F-0〜F-4)"
+      - "アプリの中の推論の部品の導入は Windows 専用(導入の前の点検の OS が win32 だけ・展開が tar.exe)で Linux では進まない。推論の部品を導入済みにする前提を環境 F で作れない(ST-417 F-1〜F-4、ST-418 の 4・9 の推論の部品の側)"
+      - "仕様の手順と実装の食い違い: §2.12 の Z1 は CPU のみの形だが、install.sh は CPU のみの形を「アプリの設定から導入してください」で拒む(ST-417 F-5)。仕様側の見直しが要る"
+      - "M-L(wasm で 4 GB を超える STEP)を作れていない。数百 MB 以上の STEP を作って wasm の失敗を確かめる時間と、作業フォルダをワークスペースの外に置く条件で作り直す手間が要る(ST-419)"
 results:
   ST-1: {status: untested}
   ST-2:
@@ -388,3 +392,49 @@ results:
       - '環境 F。unshare -rn(ループバックだけ)の中で同じ userData で起動し pre が一覧に残る。言語・テーマ・上限・大きさ・幅の変更と追加・削除が効く。'
       - 'ログインの開始は「通信できません」の知らせで未ログインへ戻り、操作を続けられる。'
     evidence: 'site-vantage/e2e/system/st-offline.spec.ts; temp/site-vantage-st-results/ST-43.json; temp/site-vantage-st-shots/ST-43/'
+  ST-417:
+    status: blocked
+    date: '2026-11-07'
+    note:
+      - 'F-0〜F-4 blocked: A0・A1(AppImage)を作らない指示(package:linux は site-vantage/dist を作り直す)と、アプリの中の推論の部品の導入が Windows 専用(点検の OS が win32 だけ・展開が tar.exe)→ common_causes[2]・[3]。F-5 blocked: Z1(CPU のみの形)の install.sh は「CPU のみの形の配布物です。アプリの設定から導入してください」で止まり H3 に何も書かない(仕様の手順と実装の食い違い)→ common_causes[4]。W-1〜W-4 blocked → common_causes[0]。'
+      - '§66 の仕組みは ST-418 の CAD 変換の部品の導入(同じ pyenv-builder)で確かめた: 同梱の uv(PATH に uv 無し)で導入でき、C/python に cpython-3.12、C/uv-cache 376 MB、pyvenv.cfg の home が C/python の下、P・Q は空のまま、取り除くと C ごと消えて P・Q も空。'
+      - '未確認: REQ-1034・AC-1461・AC-1462 の推論の部品の側(import sv_inference・旧形からの更新・install.sh の既定の置き場・Windows の %APPDATA%\uv の不変・推論の実行)。'
+    evidence: 'site-vantage/e2e/system/st-cad.spec.ts; temp/site-vantage-st-results/ST-418.json; temp/site-vantage-st-results/ST-417-install-sh.txt'
+  ST-418:
+    status: blocked
+    date: '2026-11-07'
+    note:
+      - '項目の判定: 1〜8 と 9 の CAD 側は pass、未判定は 4・9 の推論の部品の側と 5 の「動かして保存」(下記)なので blocked。1〜8(環境 F・HOME=H・プロキシ X): C 無しで未導入・en/ダーク追従、s1 は wasm 1.4 秒。uv 無しで点検の uv だけ ✗・versions 無し。環境の段で中止→未導入・版のフォルダ無し。導入 20 秒・847 MB・視点を回し続けて止まらず(16.7 fps・最大 100 ms、SwiftShader)・選ぶ欄 0・CONNECT は pypi.org・files.pythonhosted.org・releases.astral.sh・home は C/python。s2 ネイティブ 5.4 秒、表示のメッシュの名前と色が s1 と同じ。M-I・M-B ネイティブ、続けた 2 つは同時の子 1。M-M の中止で子が消え行・json・work 無し。python を消すと wasm(ネイティブの変換に失敗)・「壊れている」。版 0.0.1 で更新の勧め、更新中の強制終了の後は 0.1.0 の途中と job.json が片付き前の状態、更新後ネイティブ 5.1 秒。'
+      - '9 pass(推論の部分を除く): 取り除きの前に確かめ・未導入・C 無し・P/Q 空、開き直した s2 は変換結果(cad:convert 0)、新しい M-S は wasm。推論の部品の取り除きと入れ直しは Linux で導入できず未判定(推論は未導入のまま、CAD の項は推論の窓の前後で同じ)→ common_causes[3]。'
+      - '補足: 手順 5 の「動かして保存」は矢印キーで動かず位置は未変更のまま開き直しで一致(移動の保存は未判定)。部品の色の画素は小さく(数画素)、比較は変換結果の meshes(名前・色)で行った。root の木の節名はネイティブが =>[0:1:1:2] 形・wasm が BOX_RED 形で異なる(表示は meshes だけを使う)。配置 1 回で cad:convert が 2 回(試し読みと読み込み)。配置ダイアログの間は札の「中止」が幕で押せない。強制終了の後に sv_cad verify の子が残っていた。'
+    evidence: 'site-vantage/e2e/system/st-cad.spec.ts; temp/site-vantage-st-results/ST-418.json; temp/site-vantage-st-results/ST-418.log; temp/site-vantage-st-shots/ST-418/'
+  ST-419:
+    status: blocked
+    date: '2026-11-07'
+    note:
+      - '判定は環境 W だけ(§3)→ common_causes[0]。M-L は作れず(wasm で 4 GB を超える STEP は数百 MB 以上の見本が要り、作業フォルダをワークスペースの外に置き直す指示の後は作り直していない)→ common_causes[5]。以下は環境 F(SwiftShader・12 コア)の参考値で、load average(1 分)は開始 4.36・wasm の後 9.14・導入の後 8.32。'
+      - 'M-M(STEP 600 部品・2.2 MB): wasm 21.0・20.7・21.6・23.6・23.7 秒(中央値 21.6)、ネイティブ 10.0・8.8・10.3・24.7 秒(4 回目は中央値を超えた。5 回目は配置の読込ボタンの待ちで試験の手順が止まり未計測)。M-S はネイティブ 5.1〜6.1 秒(ST-418・ST-420 の 6 回)・wasm 1.5〜2.6 秒で、小さなモデルは子の起動と OCP の import の分ネイティブが遅い。'
+      - '導入 17.7 秒・受信 97 MB(releases.astral.sh 33 MB・files.pythonhosted.org 64 MB・pypi.org 33 KB)・導入先 847 MB。視点 10 秒の平均 fps: 導入中 53.6(最大 233 ms)、wasm の M-M 変換中 8.6(最大 383 ms)、ネイティブの M-M 変換中 9.8(最大 300 ms)。'
+    measured:
+      env: '環境 F(参考。判定には使わない)SwiftShader・12 コア・31 GB・loadavg 4.4〜9.1'
+      mm_wasm_s: [21.0, 20.7, 21.6, 23.6, 23.7]
+      mm_wasm_median_s: 21.6
+      mm_native_s: [10.0, 8.8, 10.3, 24.7]
+      ms_native_s: [5.4, 5.1, 5.7, 5.5, 5.6, 6.1]
+      ms_wasm_s: [1.5, 1.5, 1.6, 1.8, 2.6]
+      install_s: 17.7
+      install_received_mb: 97
+      install_disk_mb: 847
+      fps_install: {mean: 53.6, max_gap_ms: 233}
+      fps_wasm_mm: {mean: 8.6, max_gap_ms: 383}
+      fps_native_mm: {mean: 9.8, max_gap_ms: 300}
+      ml: '未計測(M-L 無し)'
+    evidence: 'site-vantage/e2e/system/st-cad.spec.ts; temp/site-vantage-st-results/ST-419.json'
+  ST-420:
+    status: pass
+    date: '2026-11-07'
+    note:
+      - '1 pass: TMPDIR=T・SV_ST_MARK・PYTHONPATH=evil で導入・M-S ネイティブ・M-M 中止・python を消して wasm・入れ直し・M-S ネイティブ。V と T に増えたのは C の親の .local/share・.local/share/SiteVantage だけ、各回の後 C/work は空、evil の sitecustomize は走らず。子 7 本のコマンド行は C/work の下、環境は PATH・PYTHON*(PYTHONPATH=C/versions/0.1.0/app)・導入の子だけ UV_*(目印・偽 IVION の URL・SITE_VANTAGE_TEST なし)。'
+      - '2 pass: 導入の前後とも sandbox・contextIsolation が真、nodeIntegration 偽。CSP は app-protocol.ts のまま(unsafe-eval 無し。wasm-unsafe-eval・connect-src blob: は 11-03 の 3D モデルのコミットから在り、今回の差分で変わらない)。CAD の関数は cadStatus()・cadInstall(op)・cadInstallCancel()・cadConvert(要求 ID, 形式, バイト列)・cadConvertCancel(要求 ID) でパス・命令・版・URL を取らない。'
+      - '3・4 pass: 形式・要求 ID(../../x.step・絶対パス・空)・本文・項目付きの値 16 通りは invalidArgument で子が起きず C/work・C の外も増えない。導入の口の項目付き・型違いは invalidArgument、版・取得先は変わらない。別窓は「信頼できない送り手」で拒否、iframe には siteVantage が無い。補足: 余分な位置の引数は preload が捨てて main に届かず、ふつうの頼みとして処理される(版 0.1.0 のまま・取得なし)。'
+    evidence: 'site-vantage/e2e/system/st-cad.spec.ts; temp/site-vantage-st-results/ST-420.json; temp/site-vantage-st-results/ST-420.log'

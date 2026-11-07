@@ -44,6 +44,7 @@ import {
 import { INCOMPLETE_MARK, type InferenceForm, WSL_DISTRO, WSL_HOME, inferencePaths, isInferenceVersion, sidecarCommand, sidecarPythonPath, toWslPath, versionDir } from './inference-paths.ts';
 import { INFERENCE_API_VERSION, MANIFEST_FILE, type Manifest, type ManifestModel, ocrModels, readManifest } from './manifest.ts';
 import type { AdminInfo, LocalAdmin } from './provider/inference-provider.ts';
+import { type PyenvRun, createVenv } from '../python-env/pyenv-builder.ts';
 
 /** 取得する子へ写すプロキシの変数(§15.5.3)。 */
 export const PROXY_ENV_NAMES = ['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy'] as const;
@@ -125,6 +126,7 @@ export interface InstallJobDeps {
   readonly env?: NodeJS.ProcessEnv;
   /** SITE_VANTAGE_TEST_INFERENCE_COMMAND を確かめた配列(§15.11)。 */
   readonly testCommand?: readonly string[] | null;
+  /** 流す uv。main.ts が python-env/pyenv-paths.ts の uvCommand(同梱 → PATH)で決めて渡す。省くと PATH の uv。 */
   readonly uvCommand?: string;
   readonly now?: () => Date;
   /** ファイル・フォルダを消す(既定は rmSync の recursive・force)。投げたら消せなかったものとして次に回す。 */
@@ -281,6 +283,7 @@ export class InstallJobs implements LocalAdmin {
   readonly #now: () => Date;
   readonly #rm: (path: string) => void;
   readonly #spawn: SpawnLike;
+  readonly #uv: string;
   readonly #changed = new Set<() => void>();
   readonly #progress = new Set<(p: AiInstallProgress) => void>();
   #record: RecordRead;
@@ -295,6 +298,7 @@ export class InstallJobs implements LocalAdmin {
     this.#now = deps.now ?? (() => new Date());
     this.#spawn = deps.spawn ?? nodeSpawn;
     this.#rm = deps.rm ?? ((path) => rmSync(path, { recursive: true, force: true }));
+    this.#uv = deps.uvCommand ?? 'uv';
     this.#record = readInstallRecord(deps.root);
   }
 
@@ -598,7 +602,8 @@ export class InstallJobs implements LocalAdmin {
     // 記録を消した後は未導入として扱い、消し残しは次の片付けに回す。
     run.committed = true;
     let left = false;
-    for (const p of [this.#paths.versions, this.#paths.models, this.#paths.downloads]) left = !this.#tryRm(p) || left;
+    // Python の本体と uv のキャッシュも導入先の中の物として消す(§66.7)。
+    for (const p of [this.#paths.versions, this.#paths.models, this.#paths.downloads, this.#paths.python, this.#paths.uvCache]) left = !this.#tryRm(p) || left;
     if (hasDistro) {
       const done = await this.#unregister();
       left = !done || left;
@@ -611,15 +616,11 @@ export class InstallJobs implements LocalAdmin {
 
   async #envNative(run: Running, dir: string, manifest: Manifest, variant: InferenceVariant): Promise<void> {
     this.#emit(run, 'env', 0, 3);
-    const uv = this.#deps.uvCommand ?? 'uv';
-    const venv = join(dir, '.venv');
     const win = this.#platform === 'win32';
-    const python = win ? join(venv, 'Scripts', 'python.exe') : join(venv, 'bin', 'python');
-    await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir, network: true });
-    this.#emit(run, 'env', 1, 3);
     // CPU のみの配布物は PyTorch・SAM 3.1・llama.cpp を含まない lock を使う(§17.7.12)。
     const lock = manifest.variant === 'cpu' ? (win ? 'requirements-cpu-win.lock' : 'requirements-cpu-linux.lock') : win ? 'requirements-win.lock' : 'requirements-linux.lock';
-    await this.#runOk(run, uv, ['pip', 'sync', lock, '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir, network: true });
+    // Python の本体とキャッシュは導入先の中に置く(§66)。
+    await this.#createVenv(run, join(dir, '.venv'), join(dir, lock), () => this.#emit(run, 'env', 1, 3));
     this.#emit(run, 'env', 2, 3);
     // CPU のみの形は llama.cpp を取らない。
     if (variant === 'cpu' || manifest.llama === null) {
@@ -653,13 +654,8 @@ export class InstallJobs implements LocalAdmin {
       this.#emit(run, 'env', 2, 2);
       return;
     }
-    const uv = this.#deps.uvCommand ?? 'uv';
-    const win = this.#platform === 'win32';
-    const venv = join(dir, 'ocr', '.venv');
-    const python = win ? join(venv, 'Scripts', 'python.exe') : join(venv, 'bin', 'python');
-    await this.#runOk(run, uv, ['venv', '--python', '3.12', '--cache-dir', this.#paths.uvCache, venv], 'envFailed', { cwd: dir, network: true });
-    this.#emit(run, 'env', 1, 2);
-    await this.#runOk(run, uv, ['pip', 'sync', win ? req.native : req.wsl, '--python', python, '--cache-dir', this.#paths.uvCache], 'envFailed', { cwd: dir, network: true });
+    const lock = this.#platform === 'win32' ? req.native : req.wsl;
+    await this.#createVenv(run, join(dir, 'ocr', '.venv'), join(dir, lock), () => this.#emit(run, 'env', 1, 2));
     this.#emit(run, 'env', 2, 2);
   }
 
@@ -805,6 +801,17 @@ export class InstallJobs implements LocalAdmin {
     if (r.code !== 0) throw new StageFail(fallback);
   }
 
+  /** python-env の createVenv へ渡す口(§66.3)。許した変数とプロキシに uv の変数を重ね、終了コードを返す。中止はそのまま投げる。 */
+  #pyenvRun(run: Running): PyenvRun {
+    return async (command, args, options) => (await this.#runChild(run, command, args, { env: { ...this.#baseEnv(command, true), ...options.env }, cwd: options.cwd })).code;
+  }
+
+  /** 版の環境・OCR の環境を作る(§66.3)。失敗は envFailed。 */
+  async #createVenv(run: Running, venv: string, lock: string, afterVenv: () => void): Promise<void> {
+    const r = await createVenv({ uv: this.#uv, root: this.#deps.root, venv, lock, run: this.#pyenvRun(run), platform: this.#platform, afterVenv });
+    if (!r.ok) throw new StageFail(r.reason);
+  }
+
   /** 子を起こして終わりを待つ。進みの行は今の段の進みとして送る。中止されたら投げる。 */
   async #runChild(
     run: Running,
@@ -903,6 +910,7 @@ export class InstallJobs implements LocalAdmin {
       {
         run: this.#collectOrThrow,
         system32: this.#system32,
+        uv: this.#uv,
         platform: this.#platform,
         arch: arch(),
         release: release(),

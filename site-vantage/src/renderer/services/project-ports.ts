@@ -130,7 +130,7 @@ export function projectActions(d: ProjectPortDeps): ProjectActions {
           return;
         }
         case 'hideVolume':
-          showRight(d, 'clip');
+          showRight(d, 'hideVolume');
           d.hide.focus(ref);
           return;
       }

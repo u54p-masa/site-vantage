@@ -35,7 +35,7 @@ describe('区画への振り分け', () => {
     expect(tpl).toContain(`{{ i18n.t('settings.clipTitle') }}`);
     for (const id of ['crop-toggle', 'crop-reset', 'floor-cut-toggle', 'floor-cut-floor', 'floor-cut-height', 'floor-cut-height-value']) expect(tpl).toContain(`data-testid="${id}"`);
     expect(tpl.indexOf('data-testid="crop-toggle"')).toBeLessThan(tpl.indexOf('data-testid="floor-cut-toggle"'));
-    expect(hasForeign(tpl, ['point-budget', 'point-size', 'background-', 'show-pois', 'inference-open', 'bim-'])).toEqual([]);
+    expect(hasForeign(tpl, ['point-budget', 'point-size', 'background-', 'show-pois', 'inference-open', 'bim-', 'hide-volume-'])).toEqual([]);
   });
 
   it('UT-3032 設定の区画は除き、settings-panel.ts は無い。「POI を表示」は POIツールからも除いた(機能設計 §21.11・§33)', () => {
@@ -78,11 +78,12 @@ describe('区画への振り分け', () => {
   it('UT-3035 足した区画と見出しの辞書のキーが ja と en にあり、設定の区画の名前と見出しが同じ', () => {
     for (const lang of ['ja', 'en']) {
       const d = dict(lang);
-      for (const key of ['rightToolbar.section.display', 'rightToolbar.section.clip', 'settings.displayTitle', 'settings.clipTitle', 'bim.settings.section', 'aiLabel.install.none']) {
+      for (const key of ['rightToolbar.section.clip', 'settings.displayTitle', 'settings.clipTitle', 'bim.settings.section', 'aiLabel.install.none']) {
         const v = lookup(d, key);
         expect(typeof v === 'string' && v.length > 0, `${lang} ${key}`).toBe(true);
       }
-      expect(lookup(d, 'settings.displayTitle')).toBe(lookup(d, 'rightToolbar.section.display'));
+      // 表示の区画は 2026-11-07 にペインの帯の表示設定へ移して除いた(機能設計 §21.11)。見出し settings.displayTitle は帯の表示設定のパネルが使う。
+      expect(lookup(d, 'rightToolbar.section.display')).toBeUndefined();
       expect(lookup(d, 'settings.clipTitle')).toBe(lookup(d, 'rightToolbar.section.clip'));
       // 設定の区画は除いた(機能設計 §21.11)。
       expect(lookup(d, 'settings.title')).toBeUndefined();

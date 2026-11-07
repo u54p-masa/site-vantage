@@ -72,14 +72,14 @@ async function reopen(a: AppHandle): Promise<void> {
   }
   await a.openSite('Alpha 現場');
   await a.waitSettled();
-  await a.openSection('clip');
+  await a.openSection('hideVolume');
 }
 
 test('スペースクリア(見本) 緑を囲む立体で緑が描かれず、入切で戻り、再起動の後も残る', async () => {
   await startAlpha();
   app = await launchApp({ caseId: 'hide-volume' });
   await app.loginWithMandate(fake!, fake!.F1, 'inst1');
-  await app.openSection('clip');
+  await app.openSection('hideVolume');
   await expect(app.testId('hide-volume-new-polygon')).toBeDisabled();
   await app.openSite('Alpha 現場');
   await app.waitSettled();
@@ -112,25 +112,26 @@ test('スペースクリア(見本) 緑を囲む立体で緑が描かれず、�
   expect(await app.drawnPoints()).toBe(points);
   await app.shot('hidden');
 
-  // FT-4401: 行のスイッチと「すべて」。
-  await app.testId('hide-volume-toggle').uncheck();
+  // FT-4401: 行の除去のボタンと、すべて選択の後の「選択した除去を OFF / ON」。
+  await app.testId('hide-volume-toggle').click();
+  await expect(app.testId('hide-volume-toggle')).toHaveAttribute('aria-pressed', 'false');
   expect((await colors(app)).green).toBeGreaterThan(0);
-  await expect(app.testId('hide-volume-all')).not.toBeChecked();
-  await app.testId('hide-volume-toggle').check();
+  await app.testId('hide-volume-toggle').click();
+  await expect(app.testId('hide-volume-toggle')).toHaveAttribute('aria-pressed', 'true');
   expect((await colors(app)).green).toBe(0);
-  await expect(app.testId('hide-volume-all')).toBeChecked();
-  await app.testId('hide-volume-all').click();
-  await expect(app.testId('hide-volume-toggle')).not.toBeChecked();
+  await app.testId('hide-volume-select-all').click();
+  await app.testId('hide-volume-unhide-selected').click();
+  await expect(app.testId('hide-volume-toggle')).toHaveAttribute('aria-pressed', 'false');
   expect((await colors(app)).green).toBeGreaterThan(0);
-  await app.testId('hide-volume-all').click();
-  await expect(app.testId('hide-volume-toggle')).toBeChecked();
+  await app.testId('hide-volume-hide-selected').click();
+  await expect(app.testId('hide-volume-toggle')).toHaveAttribute('aria-pressed', 'true');
   expect((await colors(app)).green).toBe(0);
 
   // FT-4402: 再起動の後も同じ立体が入りで戻る。
   await reopen(app);
   await expect(app.testId('hide-volume-row')).toHaveCount(1);
   await expect(app.testId('hide-volume-name')).toHaveText(NAME1);
-  await expect(app.testId('hide-volume-toggle')).toBeChecked();
+  await expect(app.testId('hide-volume-toggle')).toHaveAttribute('aria-pressed', 'true');
   const restored = await colors(app);
   expect(restored.green).toBe(0);
   expect(restored.red).toBeGreaterThan(0);
@@ -156,7 +157,8 @@ test('スペースクリア(見本) 緑を囲む立体で緑が描かれず、�
   await app.testId('hide-volume-cancel').click();
   await expect(app.testId('hide-volume-row')).toHaveCount(1);
   expect((await colors(app)).green).toBe(0);
-  await app.testId('hide-volume-delete').click();
+  await app.testId('hide-volume-row-check').check();
+  await app.testId('hide-volume-delete-selected').click();
   await app.testId('dialog-confirm').click();
   await expect(app.testId('hide-volume-row')).toHaveCount(0);
   await expect(app.testId('hide-volume-empty')).toBeVisible();
@@ -170,7 +172,7 @@ test('スペースクリア(見本) 矩形を置くと 4 頂点の閉じた形�
   await app.loginWithMandate(fake!, fake!.F1, 'inst1');
   await app.openSite('Alpha 現場');
   await app.waitSettled();
-  await app.openSection('clip');
+  await app.openSection('hideVolume');
   await app.testId('hide-volume-new-rect').click();
   await expect(app.testId('hide-volume-draft-vertices')).toContainText('4');
   await expect(app.testId('hide-volume-save')).toBeEnabled();
@@ -248,7 +250,7 @@ async function launchMapSite(caseId: string): Promise<AppHandle> {
 
 /** 手順 HM: 平面図で緑の壁を囲んで保存する。戻りは保存前の底面・上面。 */
 async function drawHm(a: AppHandle): Promise<{ bottom: number; top: number }> {
-  await a.openSection('clip');
+  await a.openSection('hideVolume');
   await a.testId('hide-volume-new-polygon').click();
   await expect(a.testId('hide-volume-draft')).toBeVisible();
   // FT-4400 の手順 HV と同じく、全体を収めてから少し引いて置く。
@@ -308,7 +310,7 @@ test('FT-4404 2D フロアマップに立体の断面が描かれ、内側のク
   const c1 = await wallColors(a);
   const s0 = await mapShape(a, 5);
   await mapClick(a, s0.cx, s0.cy);
-  await expect(a.testId('hide-volume-row')).toHaveClass(/selected/);
+  await expect(a.testId('hide-volume-row')).toHaveClass(/current/);
   await a.shot('selected');
 
   // 2〜3. 中心を押して +x へ 11 m 分動かし、離す前と離した後の保存を読む。
@@ -352,7 +354,7 @@ test('FT-4406 3D 表示に立体の枠線が点群の上に常時描かれ、入
   // 地図の立体の外でパノラマの印から離れた所(サイト座標 (63, 59) 付近。立体の右下)をクリックして選択を外す。
   const s0 = await mapShape(a, 5);
   await mapClick(a, s0.cx + 13 * s0.pxPerM, s0.cy + 5 * s0.pxPerM);
-  await expect(a.testId('hide-volume-row')).not.toHaveClass(/selected/);
+  await expect(a.testId('hide-volume-row')).not.toHaveClass(/current/);
   await expect.poll(async () => (await outlines(a))[0]?.halo ?? null).toBe(false);
   const o1 = await outlines(a);
   // 3D 表示でサイトの全体を収め、枠線と奥の点群が画面に入るようにする。
@@ -366,14 +368,14 @@ test('FT-4406 3D 表示に立体の枠線が点群の上に常時描かれ、入
   const hit = px === null ? null : ((await a.page.evaluate(`${R}.pickAt(${px.x}, ${px.y})`)) as PickProbe | null);
 
   // 3. 切る。
-  await a.testId('hide-volume-toggle').uncheck();
+  await a.testId('hide-volume-toggle').click();
   await expect.poll(async () => (await outlines(a))[0]?.dashed ?? null).toBe(true);
   const o3 = await outlines(a);
   await a.shot('off');
 
-  // 4. 入れて名前で選ぶ。
-  await a.testId('hide-volume-toggle').check();
-  await a.testId('hide-volume-name').click();
+  // 4. 入れて行のダブルクリックで選ぶ。
+  await a.testId('hide-volume-toggle').click();
+  await a.testId('hide-volume-name').dblclick();
   await expect.poll(async () => (await outlines(a))[0]?.halo ?? null).toBe(true);
   const o4 = await outlines(a);
   await expect.poll(async () => (await mapHides(a))[0]?.selected ?? null).toBe(true);
@@ -388,7 +390,8 @@ test('FT-4406 3D 表示に立体の枠線が点群の上に常時描かれ、入
   await a.shot('moved');
 
   // 6. 削除する。
-  await a.testId('hide-volume-delete').click();
+  await a.testId('hide-volume-row-check').check();
+  await a.testId('hide-volume-delete-selected').click();
   await a.testId('dialog-confirm').click();
   await expect(a.testId('hide-volume-row')).toHaveCount(0);
   await expect.poll(async () => (await outlines(a)).length).toBe(0);

@@ -19,7 +19,7 @@
 meta:
   feature: site-vantage
   kind: functional
-  updated: 2026-11-06
+  updated: 2026-11-07
   parts:                            # この順で連結して読む(規約: writing-conventions.md §4)
     - test-functional/shell.yml     # 3 パネルとトップバー、開閉と幅、ja/en、ライト/ダーク、設定の保存(FT-1〜FT-16)、起動直後のロゴ(FT-4200〜FT-4209)
     - test-functional/instance-login.yml  # インスタンス、ログイン、トークンの更新と復元(FT-17〜FT-41)
@@ -62,5 +62,7 @@ meta:
     - test-functional/project-explorer.yml  # プロジェクトエクスプローラー、正常系の基本(FT-4500〜FT-4509)
     - test-functional/model3d-floating.yml  # 3D モデルの操作パネルの切り離し、正常系の主なケース(FT-4600〜FT-4609)
     - test-functional/model-physics.yml  # 3D モデルの簡易物理、正常系の主なケース(FT-4700〜FT-4709)
+    - test-functional/python-env.yml  # Python の環境の共通の作り方(同梱の uv・導入先の中の Python とキャッシュ)、主なケース(FT-4710〜FT-4711)
+    - test-functional/cad-convert.yml  # CAD 変換の部品(STEP・IGES・BREP のネイティブ変換)、主なケースと中止・点検(FT-4712〜FT-4719)
 
 cases: []

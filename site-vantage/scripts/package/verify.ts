@@ -10,7 +10,8 @@ import { unzipSync } from 'fflate';
 import { MANIFEST_FILE, parseManifest } from '../../src/main/ai/manifest.ts';
 import { parseBuildInfo, type BuildInfo } from '../../src/shared/build-info.ts';
 import { PackageError, sha256File, zipEntrySha256 } from './fetch.ts';
-import type { RunLike } from './stage.ts';
+import { CAD_BUNDLE_FILES, type RunLike } from './stage.ts';
+import { readBundledCadVersion } from '../../src/main/cad/cad-paths.ts';
 
 // ---- 実行形式の見分け ----
 
@@ -126,7 +127,11 @@ export type VerifyItem =
   | 'site-vantage'
   | 'PE・Mach-O・リンク'
   | 'AppImage'
-  | 'deb';
+  | 'deb'
+  // 同梱の uv(詳細設計 §66.5)。
+  | 'uv'
+  // CAD 変換の部品の同梱の置き場(詳細設計 §67.1.5)。
+  | 'CAD 変換の部品';
 
 export interface Problem {
   readonly item: VerifyItem;
@@ -193,6 +198,8 @@ export const TEST_HOOK_STRINGS = [
   'storageFault',
   'SITE_VANTAGE_TEST_STORAGE',
   'memory-storage',
+  // CAD 変換の部品の導入先(詳細設計 §67.9)。
+  'SITE_VANTAGE_TEST_CAD_ROOT',
 ] as const;
 
 /** 推論の部品の Python とモデルの重み(展開して置かない。要件 REQ-159・詳細設計 §15.1.3。同梱の zip は §15.5.6 の verifyInferenceBundle が見る)。 */
@@ -252,8 +259,8 @@ export async function verifyUnpacked(input: VerifyUnpackedInput): Promise<Proble
     }
   }
 
-  // 推論の部品: Python のパッケージとモデルの重みが無い。
-  for (const e of entries) if (e.kind !== 'dir' && INFERENCE_FILE_RE.test(e.rel)) add('推論の部品', `${e.rel} は配布物に入れません`);
+  // 推論の部品: Python のパッケージとモデルの重みが無い(CAD 変換の部品の置き場の .py は下の項目で見る)。
+  for (const e of entries) if (e.kind !== 'dir' && !e.rel.startsWith('resources/cad/') && INFERENCE_FILE_RE.test(e.rel)) add('推論の部品', `${e.rel} は配布物に入れません`);
 
   // map・d.ts: resources/ の下に無い。
   for (const e of entries) {
@@ -284,6 +291,28 @@ export async function verifyUnpacked(input: VerifyUnpackedInput): Promise<Proble
       if (info[k] !== input.buildInfo[k]) add('出自の記録', `build-info.json の ${k} が ${info[k]} です(期待 ${input.buildInfo[k]})`);
     }
   }
+  return problems;
+}
+
+/**
+ * CAD 変換の部品の同梱の置き場の確かめ(詳細設計 §67.1.5)。pyproject.toml・2 つの lock・src/sv_cad/ の .py だけがあり、
+ * pyproject.toml の version が readBundledCadVersion で読める。外れは項目「CAD 変換の部品」で集める。
+ * 入口(package-win.ts・package-linux.ts)が展開済みフォルダの resources/cad に当てる(verifyUvBundle と同じ置き方)。
+ */
+export function verifyCadBundle(dir: string): Problem[] {
+  const problems: Problem[] = [];
+  const add = (detail: string): void => void problems.push({ item: 'CAD 変換の部品', detail });
+  if (!existsSync(dir)) return [{ item: 'CAD 変換の部品', detail: `${dir} がありません` }];
+  const allowed = new Set<string>([...CAD_BUNDLE_FILES, 'src', 'src/sv_cad']);
+  for (const e of walk(dir)) {
+    if (e.kind === 'link' || e.kind === 'other') add(`cad/${e.rel} はファイルでもフォルダでもありません`);
+    else if (allowed.has(e.rel)) continue;
+    else if (e.kind === 'file' && /^src\/sv_cad\/[^/]+\.py$/.test(e.rel)) continue;
+    else add(`cad/${e.rel} は置きません`);
+  }
+  for (const f of CAD_BUNDLE_FILES) if (!existsSync(join(dir, f))) add(`cad/${f} がありません`);
+  if (!existsSync(join(dir, 'src', 'sv_cad', '__main__.py'))) add('cad/src/sv_cad/__main__.py がありません');
+  if (readBundledCadVersion(dir) === null) add('cad/pyproject.toml の version を読めません');
   return problems;
 }
 

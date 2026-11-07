@@ -17,7 +17,7 @@
 meta:
   feature: site-vantage
   kind: system
-  updated: 2026-11-03
+  updated: 2026-11-07
   parts:                              # このファイルの cases に続けて連結して読む(規約: writing-conventions.md §4)
     - test-system/instance-login.yml  # 接続先とログイン(ST-7〜ST-19)
     - test-system/site-view.yml       # サイト・データセット・点群の表示(ST-20〜ST-34)
@@ -30,6 +30,8 @@ meta:
     - test-system/cache-nonfunctional.yml  # キャッシュの耐久・容量(ST-250〜ST-255)・性能(ST-P200〜ST-P203)・セキュリティ(ST-S200〜ST-S205)
     - test-system/crop.yml            # 点群のクロップ表示の環境 F の受入(ST-400〜ST-413・ST-416)
     - test-system/crop-real-nonfunctional.yml  # 同じく環境 K・W の受入(ST-414・ST-415)と性能(ST-P400〜ST-P403)・セキュリティ(ST-S400・ST-S401)
+    - test-system/python-env.yml      # 推論の部品の Python の環境をアプリに閉じる(ST-417)
+    - test-system/cad-convert.yml     # CAD 変換の部品の受入(ST-418)・性能(ST-419)・セキュリティ(ST-420)
 
 cases:
   - id: ST-1

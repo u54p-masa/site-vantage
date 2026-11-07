@@ -1,6 +1,7 @@
 // 表示の読み込みの入口(詳細設計 §14.8.1、機能設計 §13.18.3・§13.23。移植元 MM `cad-cached-model-loader.service.ts`)。
 // 同じモデルの読み込みを重ねない。読む元は配置の置き場 → ライブラリのアイテムの順。STEP・IGES・BREP は変換結果を先に見る。
 // サイトの世代(取り回し番号)の違う結果は捨てる。three を知らず、組み立ては ModelBuilder、シーンへの出し入れは ModelLayerPort に任せる。
+import type { CadConvertRecord } from '../../shared/cad-api.ts';
 import type { FileRefDto, WriteConditionDto } from '../../shared/model3d-api.ts';
 import { err, ok, type ErrorKind, type Result } from '../../shared/result.ts';
 import { attributeOf, type Model3dSceneService } from './model3d-scene.service.ts';
@@ -31,8 +32,11 @@ export function sibling(ref: FileRefDto, name: string): FileRefDto {
 
 /** 組み立ての口(実物は view/model3d/model-loader.ts と occt-result-json.ts。T は three のオブジェクト)。 */
 export interface ModelBuilder<T> {
-  /** ファイル名(拡張子)とバイト列から組み立てる。occtResult は STEP・IGES・BREP のときだけ。 */
-  build(fileName: string, bytes: Uint8Array, signal: AbortSignal): Promise<{ readonly root: T; readonly occtResult: unknown }>;
+  /**
+   * ファイル名(拡張子)とバイト列から組み立てる。occtResult と convert(変換の記録。詳細設計 §67.6)は STEP・IGES・BREP のときだけ。
+   * label は変換の札に出す名前(§67.8.1)。
+   */
+  build(fileName: string, bytes: Uint8Array, signal: AbortSignal, label?: string): Promise<{ readonly root: T; readonly occtResult: unknown; readonly convert?: CadConvertRecord | null }>;
   /** 変換結果の JSON を解く。形が違えば null。sourceVersion は記録された元の版。 */
   parseConverted(bytes: Uint8Array): { readonly sourceVersion: string; build(): T } | null;
   /** 変換結果の JSON を作る。 */
@@ -55,6 +59,21 @@ export interface ModelLoadDeps<T> {
   readonly layer: ModelLayerPort<T>;
   /** 変換結果の書き込みの失敗をログに残す(知らせない)。 */
   readonly log?: (message: string) => void;
+  /** 時計(ミリ秒。既定は performance.now)。 */
+  readonly now?: () => number;
+}
+
+/** 配置ダイアログの読み込みで変換したもの(adopt に渡す)。 */
+export interface AdoptedConvert {
+  readonly occtResult: unknown;
+  readonly convert: CadConvertRecord | null;
+}
+
+/** 読み込んだもの(変換の記録は変換しない形式で null)。 */
+interface Loaded<T> {
+  readonly root: T;
+  readonly source: FileRefDto;
+  readonly convert: CadConvertRecord | null;
 }
 
 interface Loading {
@@ -69,12 +88,18 @@ export class ModelLoadService<T> {
   readonly #loading = new Map<string, Loading>();
   /** シーンにある ID → 読んだ元。 */
   readonly #loaded = new Map<string, FileRefDto | null>();
+  /** シーンにある ID → 変換の記録(詳細設計 §67.1.3。変換しない形式は持たない)。 */
+  readonly #converts = new Map<string, CadConvertRecord>();
   /** 変換と再利用の回数(試験の口)。 */
   converted = 0;
   reused = 0;
 
   constructor(deps: ModelLoadDeps<T>) {
     this.#deps = deps;
+  }
+
+  #now(): number {
+    return this.#deps.now?.() ?? performance.now();
   }
 
   /** サイトが替わった: 世代を進め、読み込み中のものを切り、シーンの分を全部外す。 */
@@ -86,6 +111,14 @@ export class ModelLoadService<T> {
 
   isLoaded(id: string): boolean {
     return this.#loaded.has(id);
+  }
+
+  /**
+   * このセッションで表示したときの変換の記録(詳細設計 §67.1.3・§67.8.2)。変換結果を読んだときは method が reused で ms は読み込みの時間。
+   * 変換しない形式・未表示は null。
+   */
+  convertOf(id: string): CadConvertRecord | null {
+    return this.#converts.get(id) ?? null;
   }
 
   /** 今読んでいる元(配置の置き場かライブラリ)。シーンに無ければ null。 */
@@ -104,12 +137,25 @@ export class ModelLoadService<T> {
     return promise;
   }
 
-  /** 置いた直後のオブジェクトをそのまま使う(保存先から読み直さない。機能設計 §13.20.1)。 */
-  adopt(id: string, root: T, source: FileRefDto | null): void {
+  /**
+   * 置いた直後のオブジェクトをそのまま使う(保存先から読み直さない。機能設計 §13.20.1)。
+   * converted は配置ダイアログの読み込みで変換した結果と記録(STEP・IGES・BREP)。記録は convertOf に入れ(詳細設計 §67.8.2)、
+   * 変換結果は表示の読み込みと同じく、置いた元の版を添えて無いときだけ置く(機能設計 §13.23)。
+   */
+  adopt(id: string, root: T, source: FileRefDto | null, converted?: AdoptedConvert): void {
     this.release(id);
     this.#deps.layer.add(id, root);
     this.#loaded.set(id, source);
+    if (converted?.convert != null) this.#converts.set(id, converted.convert);
     this.#deps.scene.setLoad(id, 'ready');
+    if (source !== null && source.area !== 'placementIcon' && converted?.occtResult != null && isConvertible(source.name)) void this.#putAdopted(source, converted.occtResult);
+  }
+
+  /** 置いた元の版を調べ、変換結果が無いときだけ置く(失敗は知らせない)。 */
+  async #putAdopted(source: Exclude<FileRefDto, { area: 'placementIcon' }>, occtResult: unknown): Promise<void> {
+    const stat = await this.#deps.storage.stat(source);
+    if (!stat.ok) return;
+    await this.#putConverted(sibling(source, convertedName(source.name)), occtResult, stat.value.version, { kind: 'absent' });
   }
 
   /** シーンから外して解放する。読み込み中なら切る。 */
@@ -119,6 +165,7 @@ export class ModelLoadService<T> {
       running.abort.abort();
       this.#loading.delete(id);
     }
+    this.#converts.delete(id);
     if (this.#loaded.delete(id)) this.#deps.layer.remove(id);
   }
 
@@ -151,10 +198,11 @@ export class ModelLoadService<T> {
     }
     this.#deps.scene.setLoad(id, 'loading');
     this.#deps.busy.beginLoad(id, this.#deps.scene.row(id)?.working.title ?? sources.fileName);
-    let result: Result<{ root: T; source: FileRefDto }> = err('notFound');
+    let result: Result<Loaded<T>> = err('notFound');
+    const label = this.#deps.scene.row(id)?.working.title || sources.fileName;
     try {
       for (const ref of sources.refs) {
-        result = await this.#loadFrom(ref, sources.fileName, signal);
+        result = await this.#loadFrom(ref, sources.fileName, signal, label);
         // 見つからなければ次の元へ。それ以外の失敗はそこで閉じる。
         if (result.ok || result.error.kind !== 'notFound') break;
       }
@@ -172,23 +220,24 @@ export class ModelLoadService<T> {
     }
     this.#deps.layer.add(id, result.value.root);
     this.#loaded.set(id, result.value.source);
+    if (result.value.convert !== null) this.#converts.set(id, result.value.convert);
     this.#deps.scene.setLoad(id, 'ready');
     return ok(undefined);
   }
 
-  async #loadFrom(ref: FileRefDto, fileName: string, signal: AbortSignal): Promise<Result<{ root: T; source: FileRefDto }>> {
+  async #loadFrom(ref: FileRefDto, fileName: string, signal: AbortSignal, label: string): Promise<Result<Loaded<T>>> {
     if (isTiledModelFile(fileName)) return this.#loadTiled(ref, signal);
     if (!isConvertible(fileName)) {
       const file = await this.#deps.storage.readFile(ref, { signal });
       if (!file.ok) return file;
-      const built = await this.#deps.builder.build(fileName, file.value.bytes, signal);
-      return ok({ root: built.root, source: ref });
+      const built = await this.#deps.builder.build(fileName, file.value.bytes, signal, label);
+      return ok({ root: built.root, source: ref, convert: null });
     }
-    return this.#loadConvertible(ref, fileName, signal);
+    return this.#loadConvertible(ref, fileName, signal, label);
   }
 
   /** タイル化したモデル: 目録を読み、タイルのファイルを同じ置き場の兄弟として読む。1 つでも読めなければ失敗にする。 */
-  async #loadTiled(ref: FileRefDto, signal: AbortSignal): Promise<Result<{ root: T; source: FileRefDto }>> {
+  async #loadTiled(ref: FileRefDto, signal: AbortSignal): Promise<Result<Loaded<T>>> {
     const manifest = await this.#deps.storage.readFile(ref, { signal });
     if (!manifest.ok) return manifest;
     const readFile = async (name: string, s: AbortSignal): Promise<Uint8Array> => {
@@ -197,14 +246,15 @@ export class ModelLoadService<T> {
       return file.value.bytes;
     };
     try {
-      return ok({ root: await this.#deps.builder.buildTiled(manifest.value.bytes, readFile, signal), source: ref });
+      return ok({ root: await this.#deps.builder.buildTiled(manifest.value.bytes, readFile, signal), source: ref, convert: null });
     } catch {
       return err(signal.aborted ? 'aborted' : 'corrupt');
     }
   }
 
   /** 変換結果の再利用(機能設計 §13.23)。元の版を調べられないときは変換結果を読みも書きもしない。 */
-  async #loadConvertible(ref: FileRefDto, fileName: string, signal: AbortSignal): Promise<Result<{ root: T; source: FileRefDto }>> {
+  async #loadConvertible(ref: FileRefDto, fileName: string, signal: AbortSignal, label: string): Promise<Result<Loaded<T>>> {
+    const started = this.#now();
     const stat = await this.#deps.storage.stat(ref);
     if (!stat.ok && stat.error.kind === 'notFound') return stat;
     let condition: WriteConditionDto | null = null;
@@ -215,7 +265,9 @@ export class ModelLoadService<T> {
         const parsed = json.value.bytes.length === 0 ? null : this.#safeParse(json.value.bytes);
         if (parsed !== null && parsed.sourceVersion === stat.value.version) {
           this.reused++;
-          return ok({ root: parsed.build(), source: ref });
+          const root = parsed.build();
+          // 変換を省いた(札は出さない)。時間は読み込みの時間(詳細設計 §67.6)。
+          return ok({ root, source: ref, convert: { method: 'reused', ms: this.#now() - started, fallback: null } });
         }
         // 版が違う・壊れている: 読んだ版を条件にして置き直す(他の書き手が置いたものを上書きしない)。
         condition = { kind: 'match', version: json.value.version };
@@ -225,13 +277,13 @@ export class ModelLoadService<T> {
     }
     const file = await this.#deps.storage.readFile(ref, { signal });
     if (!file.ok) return file;
-    const built = await this.#deps.builder.build(fileName, file.value.bytes, signal);
+    const built = await this.#deps.builder.build(fileName, file.value.bytes, signal, label);
     this.converted++;
     // 置く処理は表示を待たせず、失敗しても知らせない。元の版は読んだ元のファイルの版。
     if (condition !== null && built.occtResult !== null && built.occtResult !== undefined) {
       void this.#putConverted(jsonRef, built.occtResult, file.value.version, condition);
     }
-    return ok({ root: built.root, source: ref });
+    return ok({ root: built.root, source: ref, convert: built.convert ?? null });
   }
 
   #safeParse(bytes: Uint8Array): { readonly sourceVersion: string; build(): T } | null {

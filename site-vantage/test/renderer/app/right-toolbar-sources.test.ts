@@ -43,7 +43,7 @@ describe('右ツールバーの部品', () => {
   it('UT-3022 <sv-right-panel> は旧「表示」の区画を隠して置いたままにし、3D モデルとライブラリは出している間だけ置く', () => {
     const src = read('app/right-panel.ts');
     const tpl = src.slice(src.indexOf('template:'), src.indexOf('styles:'));
-    for (const id of ['poi', 'display', 'clip', 'measure', 'volume', 'aiLabel', 'plate', 'mesh', 'bim']) expect(tpl).toContain(`data-testid="right-section-${id}" [hidden]="shown() !== '${id}'"`);
+    for (const id of ['poi', 'clip', 'measure', 'volume', 'hideVolume', 'aiLabel', 'plate', 'mesh', 'bim']) expect(tpl).toContain(`data-testid="right-section-${id}" [hidden]="shown() !== '${id}'"`);
     // キャッシュの区画は左パネルへ移した(2026-11-07。機能設計 §7.10)。
     for (const gone of ['right-section-cache', '<sv-cache-panel']) expect(tpl).not.toContain(gone);
     // POI の区画は POIツール(詳細設計 §26.6)。設定の区画は「POI を表示」を POIツールへ移して除いた(機能設計 §21.11)。
@@ -51,8 +51,9 @@ describe('右ツールバーの部品', () => {
     expect(tpl).not.toContain('right-section-settings');
     // サイトの情報の区画は左パネルのサイトの節のサブパネルへ移して除いた(機能設計 §57.4)。
     for (const gone of ['right-section-site', '<sv-site-info']) expect(tpl).not.toContain(gone);
-    // 表示の区画は 2026-11-07 からプライマリの包み(primary-display-panel.ts)。
-    for (const tag of ['sv-primary-display-panel', 'sv-clip-panel', 'sv-measure-panel', 'sv-volume-panel', 'sv-ai-label-section', 'sv-plate-section', 'sv-mesh-section', 'sv-bim-section']) expect(tpl).toContain(`<${tag} />`);
+    // 表示の区画は 2026-11-07 にペインの帯の表示設定(display-popover.ts)へ移して除いた(機能設計 §21.11)。
+    for (const gone of ['right-section-display', '<sv-primary-display-panel', '<sv-display-panel']) expect(tpl).not.toContain(gone);
+    for (const tag of ['sv-clip-panel', 'sv-measure-panel', 'sv-volume-panel', 'sv-ai-label-section', 'sv-plate-section', 'sv-mesh-section', 'sv-bim-section']) expect(tpl).toContain(`<${tag} />`);
     const fill = tpl.slice(tpl.indexOf("@if (shown() === 'models' || shown() === 'library')"));
     expect(fill.length).toBeLessThan(tpl.length);
     expect(fill).toContain('<sv-model3d-panel');

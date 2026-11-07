@@ -86,7 +86,7 @@ test('右ツールバーの見本 アイコンで開き、別のアイコンで�
   await expect.poll(() => a.languageLabel()).toBe('English');
   const en = await titles();
   log('FT-1702', { order, ja, en });
-  expect(order).toEqual(['poi', '|', 'display', 'clip', '|', 'measure', 'volume', '|', 'models', 'library', '|', 'aiLabel', 'bim', 'cache']);
+  expect(order).toEqual(['poi', '|', 'display', 'clip', '|', 'measure', 'volume', '|', 'models', 'library', 'hideVolume', '|', 'aiLabel', 'bim', 'cache']);
   expect(ja).toEqual({
     poi: ['POIツール', 'POIツール'], display: ['表示', '表示'], clip: ['断面', '断面'], measure: ['計測', '計測'], volume: ['体積の計測', '体積の計測'],
     models: ['3D モデル', '3D モデル'], library: ['ライブラリ', 'ライブラリ'], aiLabel: ['AI のラベル付け', 'AI のラベル付け'], bim: ['部材の当てはめ', '部材の当てはめ'], cache: ['キャッシュ', 'キャッシュ'],

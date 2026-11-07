@@ -72,6 +72,6 @@ updated: 2026-11-03
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-07(タスク [20261104-site-vantage-mesh-bim-followups](../../tasks/done/20261104-site-vantage-mesh-bim-followups.md))。UT-2029・UT-1845・影響範囲と ai-label-bundle の結果未記録 43 件
-- 合否集計: pass 49 / fail 0 / blocked 0(vitest 15 ファイル 197 件・install-sh 91 件・install-ps1 32 件)
-- 注記: UT-2838 は pwsh が無く構文解析と -DryRun を skip(字句のみ)。全体回帰・カバレッジは未実施
+- 最終実施: 2026-11-07(タスク [20261107-site-vantage-cad-native-convert](../../tasks/done/20261107-site-vantage-cad-native-convert.md))。CAD 変換の部品 cad-convert.yml・cad-convert-2.yml の 67 件(UT-7120〜7175・UT-W3025〜3035)
+- 合否集計: pass 67 / fail 0 / blocked 0(vitest 20 ファイル 194 件・pytest 25 件が全て pass。テスト追加後の再実行で UT-W3028・W3030・W3031・W3033・W3034 の分岐目標を達成)
+- 注記: UT-7113(UT-2838 同様)は pwsh が無く構文解析と -DryRun を skip(字句のみ)。UT-7172 は CAD 担当のため未記録。全体回帰は未実施

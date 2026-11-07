@@ -73,7 +73,7 @@ describe('UT-1320 angular.json は 2 つの wasm を決めた場所へ写し、p
       expect(resolved, name).toBeDefined();
       expect(sv.dependencies?.[name], name).toBe(resolved);
     }
-    expect(sv.dependencies?.['occt-import-js']).toBe('file:../ng-apps/occt-import-js-0.0.23-4gb.1.tgz');
+    expect(sv.dependencies?.['occt-import-js']).toBe('file:../ng-apps/occt-import-js-0.0.23-4gb.2.tgz');
   });
 });
 

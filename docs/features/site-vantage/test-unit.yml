@@ -32,6 +32,7 @@ meta:
     12. プレートの読み取り(test-unit/plate-*.yml)の TS 側も同じ vitest で、データベースは os.tmpdir() の下の実際の SQLite(node:sqlite)を使う。OCR の子は pytest の tests/fake_ocr_child.py、sv_ocr の pytest は cwd を site-vantage/inference/ocr/ にする(詳細設計 §16.13)。
     13. 推論の部品の部材の当てはめとオブジェクト化(sv_inference/bim/ と tests/bim_room.py・bim_score.py・bim_object_score.py)は pytest + pytest-cov。cwd は site-vantage/inference/。torch と GPU に依らない試験用の依存で回し、Open3D・SciPy・IfcOpenShell・trimesh は実物を使う。vitest と pytest は tests/vectors/bim-match.json・bim-shapes.json・bim-params.json・bim-object-files.json・bim-object-depth.json を共有する(詳細設計 §18.11・§20.11)。メッシュ化と同じく npm run test:inference が作る inference/.venv の pytest で回す(試験用の依存は extra test)。
     14. pytest を vitest より先に流す。pytest(UT-2393・UT-2783)が tests/out/bim-room.ifc・bim-room-objects.ifc と、その回の期待の数 tests/out/bim-room-expect.json({columns, pipeSegments, hBeamPrism})を書き、vitest(UT-2394・UT-2784)がそれを web-ifc で読んで期待の数と比べる。無ければ skip せずに失敗にする。
+    15. CAD 変換の部品(test-unit/cad-convert.yml)の TS 側も同じ vitest で、uv・版の環境の python は偽の spawn、GLB は試験の中で組んだバイト列にする。変換スクリプト sv_cad は pytest + pytest-cov で、cwd は site-vantage/cad/、cadquery-ocp の実物を入れた cad の環境(uv run)で回し、入力の STEP・IGES・BREP は試験の中で OCP で作る(詳細設計 §67)。
 
   command_scoped: |-
     cd /workspace/site-vantage
@@ -70,6 +71,9 @@ meta:
     # オブジェクト化(推論の部品): cd /workspace/site-vantage/inference && .venv/bin/pytest tests/test_bim_explain.py tests/test_bim_clusters.py tests/test_bim_contact.py tests/test_bim_objview.py tests/test_bim_objmesh.py tests/test_bim_objworker.py tests/test_bim_naming.py tests/test_bim_objfiles.py tests/test_bim_objects.py tests/test_bim_schema.py tests/test_bim_inputs.py tests/test_bim_ifc.py tests/test_bim_glb.py tests/test_bim_server.py tests/test_bim_verify.py tests/test_bim_room_objects.py
     # パノラマの表示と 2D フロアマップ: npx vitest run test/shared/viewer-api test/main/viewer test/main/ai/pano-view-protocol test/main/cache/pin-viewer test/main/cache/pin-job test/main/preload test/shared/bridge-api test/renderer/view/pano-look test/renderer/view/floor-map-geom test/renderer/view/site-view-controller test/renderer/services/pano-view.service test/renderer/services/floor-map.service test/renderer/services/plate-records.service
     # 3D モデルの簡易物理: npx vitest run test/shared/model-physics test/renderer/physics test/main/physics-index-store test/main/ipc test/main/cache/cache-service test/main/settings-store test/renderer/services/model-physics.service test/renderer/services/settings.service test/renderer/services/crop.service test/renderer/view/model3d/model3d-layer test/renderer/view/model3d/model3d-controller test/renderer/app/model3d/model-physics-panel test/renderer/mesh/mesh-voxel
+    # Python の環境(共通の作り方): npx vitest run test/main/python-env test/scripts/fetch-uv test/scripts/package/uv-bundle test/main/ai/install-job test/main/ai/install-check test/scripts/package/builder-config test/scripts/package/linux-config && npm run test:install-scripts
+    # CAD 変換の部品(TS): npx vitest run test/shared/cad-api test/shared/result test/shared/test-probe test/main/cad test/main/preload test/main/ipc test/main/test-hooks test/renderer/view/model3d/occt-convert-switch test/renderer/view/model3d/model-loader test/renderer/view/model3d/occt-result-json test/renderer/services/cad-status.service test/renderer/services/model-load.service test/renderer/app/model3d/cad-convert-dialog test/renderer/app/model3d/cad-convert-badge test/renderer/app/model3d/model3d-clone-sources test/scripts/package/builder-config test/scripts/package/verify
+    # CAD 変換の部品(sv_cad。OCP の入った cad の環境): cd /workspace/site-vantage/cad && uv run pytest tests
   command: |-
     cd /workspace/site-vantage
     npm ci
@@ -84,6 +88,8 @@ meta:
     npm run build
     cd /workspace/site-vantage/inference/ocr        # OCR の子(プレートの読み取り。sv_ocr は別の環境)
     uv run pytest --cov=sv_ocr --cov-branch
+    cd /workspace/site-vantage/cad                  # CAD 変換の部品の変換スクリプト(sv_cad は別の環境。cadquery-ocp の実物で回す)
+    uv run pytest --cov=sv_cad --cov-branch tests
     cd /workspace
     python3 tests/check_docs_yaml.py --feature site-vantage
     python3 tests/check_unit_test_ids.py --feature site-vantage
@@ -103,6 +109,8 @@ meta:
     部材の当てはめ: shared/bim-api.ts・bim-match.ts・bim-geometry.ts、main/bim/bim-judge.ts・bim-range.ts・bim-merge.ts、renderer/bim/bim-shapes.ts・bim-pick.ts・bim-residual.ts・bim-list.ts・bim-fields.ts・bim-pack.ts は分岐 100%。main/bim/bim-service.ts・bim-repository.ts・bim-export.ts、renderer/bim/bim-run.ts・bim-protocol.ts、services/bim.service.ts は分岐 90% 以上。除外は bim.worker.ts(入口)・view/bim/bim-layer.ts・bim-controller.ts・app/bim/*.ts(詳細設計 §18.11)。推論の部品の sv_inference/bim/ は pytest-cov の分岐 90% 以上(classify.py・geom.py・params.py は 100%)。
     オブジェクト化: shared/bim-object-api.ts・bim-object-geometry.ts、main/bim/bim-objects.ts・bim-object-merge.ts、renderer/bim/bim-object-mesh.ts・bim-split-plane.ts・bim-object-progress.ts は分岐 100%。main/bim/bim-object-files.ts は分岐 90% 以上。除外は view/bim/bim-object-layer.ts・bim-split-view.ts・app/bim/*.ts(詳細設計 §20.11)。推論の部品の explain.py・clusters.py・contact.py・objview.py・objmesh.py・objworker.py・objects.py は sv_inference/bim/ の 90% 以上に含め、naming.py・objfiles.py は 100%。
     3D モデルの簡易物理: shared/model-physics.ts、renderer/physics/ の occupancy-index.ts・index-build.ts・physics-protocol.ts・surface-normal.ts・height-map.ts・contact.ts・drop.ts・sweep.ts は分岐 100%。index-run.ts・index-cache.ts・model-shape.ts、main/physics-index-store.ts、services/model-physics.service.ts は分岐 90% 以上。除外は physics.worker.ts(入口)・view/model3d/physics-marks.ts・app/model3d/model-physics-panel.ts(詳細設計 §65.1)。
+    Python の環境(共通の作り方): main/python-env/ の pyenv-paths.ts・pyenv-builder.ts・pyenv-check.ts は分岐 100%。scripts/fetch-uv.ts・scripts/package/uv-bundle.ts は分岐 90% 以上(詳細設計 §66)。
+    CAD 変換の部品: shared/cad-api.ts、main/cad/cad-paths.ts・cad-record.ts・cad-check.ts・glb-to-occt.ts は分岐 100%。main/cad/cad-install-job.ts・cad-convert-run.ts・cad-service.ts・cad-ipc.ts、services/cad-status.service.ts は分岐 90% 以上。view/model3d/occt-convert-switch.ts は分岐 100%。除外は app/model3d/cad-convert-dialog.ts と変換の札(app/** の除外どおり。原文と辞書の照合で見る)。sv_cad は pytest-cov の分岐 90% 以上(詳細設計 §67)。
     パノラマの表示と 2D フロアマップ: shared/viewer-api.ts、main/viewer/gridmap.ts、view/pano-look.ts・floor-map-geom.ts は分岐 100%。main/viewer/viewer-service.ts・viewer-ipc.ts、services/pano-view.service.ts・floor-map.service.ts は分岐 90% 以上。除外は view/pano-sphere.ts・pano-view-controller.ts・app/floor-map.ts(詳細設計 §21.6)。
   parts:                                # ケース本体(この順で連結して読む)
     - test-unit/main-ivion.yml          # IvionClient・AuthFlow(帯は UT-1〜UT-49 / UT-W1〜UT-W19)
@@ -207,3 +215,6 @@ meta:
     - test-unit/model3d-floating.yml    # 3D モデルの操作パネルの切り離し: 窓の位置の純関数・設定の panels.model3d・宿と窓の原文と辞書(帯は UT-6950〜UT-6999)
     - test-unit/model-physics.yml      # 3D モデルの簡易物理: 設定と鍵・索引の純関数と worker・実行・キャッシュと main の置き場と IPC・形・高さマップ・面の向き・当たり(帯は UT-7000〜UT-7099 を model-physics*.yml の 2 パーツで分ける。このパーツは UT-7000〜UT-7024)
     - test-unit/model-physics-2.yml    # 3D モデルの簡易物理の続き: 落とす・滑る・状態のサービス・設定の保存・層の上掛けと接触点・コントローラ・区画の原文と辞書・mesh-voxel・CropService.settled(UT-7025〜UT-7048。残りの UT-7049〜UT-7099 は予備)
+    - test-unit/cad-convert.yml        # CAD 変換の部品: 口の型と検証・導入先・記録・点検・導入のジョブと未完の片付け・変換の実行(帯は UT-7120〜UT-7199 / UT-W3025〜UT-W3049 を cad-convert*.yml の 2 パーツで分ける。このパーツは UT-7120〜UT-7143 / UT-W3025〜UT-W3029)
+    - test-unit/cad-convert-2.yml      # CAD 変換の部品の続き: GLB → OcctReadResult・窓口と IPC・preload・renderer の切り替え(occt-convert-switch)と記録・状態のサービス・ダイアログ・変換の札と属性編集の節・試験の口・sv_cad(pytest)・組み立て(UT-7144〜UT-7175 / UT-W3030〜UT-W3035。残りは予備)
+    - test-unit/python-env.yml         # Python の環境の共通の作り方: 同梱の uv の置き場と順・環境変数を付けた環境の作り方・uv の点検・uv の取得と同梱・導入のジョブと点検の寄せ・インストールスクリプト(帯は UT-7100〜UT-7119 / UT-W3020〜UT-W3024)

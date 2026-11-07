@@ -33,3 +33,6 @@ IVION の点群・パノラマ・POI(将来は 3DGS)をデータソースにし�
 | [20261106-site-vantage-gizmo-redraw](../../tasks/done/20261106-site-vantage-gizmo-redraw.md) | 3D モデルのロック解除・選び直し・モード切替・座標系・参照の変更で描き直しを頼む(ギズモが次の描画まで出なかった) | なし | 単体・機能 |
 | [20261106-site-vantage-hide-volume-outline](../../tasks/done/20261106-site-vantage-hide-volume-outline.md) | スペースクリアの立体の枠線を 3D 表示に常時描く(§62.14)。2D フロアマップのドラッグを地図棟で E2E に | なし | 単体・機能 |
 | [20261104-site-vantage-mesh-bim-followups](../../tasks/done/20261104-site-vantage-mesh-bim-followups.md) | 導入のダイアログに CPU のみの形の申し出(§17.7.12)。UT-1845 の blocked の解消、同梱の 43 件の結果の記録、ID の名乗り | なし | 単体 |
+| [20261107-site-vantage-python-env-closed](../../tasks/done/20261107-site-vantage-python-env-closed.md) | Python の環境をアプリに閉じる(§66。同梱の uv、導入先の中の Python 本体とキャッシュ)。推論の部品に適用 | なし(interactive false) | 単体・機能(Windows 分は blocked)・総合(blocked) |
+| [20261107-site-vantage-cad-native-convert](../../tasks/done/20261107-site-vantage-cad-native-convert.md) | CAD 変換の部品(§67。STEP・IGES・BREP を cadquery-ocp でネイティブ変換。明示の導入、wasm への退避、変換の札) | なし(interactive false) | 単体・機能・総合(一部 blocked) |
+| [20261107-site-vantage-occt-wasm-csp-eval](../../tasks/done/20261107-site-vantage-occt-wasm-csp-eval.md) | wasm の CAD 変換が CSP の EvalError で動かなかった不具合。occt-import-js を -sDYNAMIC_EXECUTION=0 で作り直し(4gb.2) | なし | 単体・機能 |

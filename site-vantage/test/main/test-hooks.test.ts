@@ -22,7 +22,7 @@ import { FakeProvider } from './ai/fake-provider.ts';
 import { probeValue } from './ai/install-fixtures.ts';
 import { healthValue } from './ai/process-fakes.ts';
 import { ok } from '../../src/shared/result.ts';
-import { RENDERER_AI_RUN_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION, RENDERER_BUDGET_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_HIDE_VOLUME_EXPRESSION, RENDERER_PLATE_RUN_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
+import { RENDERER_AI_RUN_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION, RENDERER_BUDGET_EXPRESSION, RENDERER_CAD_CONVERT_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_HIDE_VOLUME_EXPRESSION, RENDERER_PLATE_RUN_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, makeBackend, secretRoutes } from './backend-harness.ts';
 import { bootMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -93,7 +93,7 @@ describe('UT-6507 readTestOptions は SITE_VANTAGE_TEST_CENTER_LAYOUT が legacy
 
 const NO_STATS = { mainQueuedBytes: 0, completedRequests: 0, decompressedCount: 0 };
 const HOOK_NAMES = [
-  'ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'bimLayer', 'bimRun', 'blocked', 'cacheStats', 'failNextDbWrite', 'frameTimes', 'hideVolume', 'ipcLog', 'memoryBudget', 'meshLayer', 'meshRun', 'meshTiledLayer', 'meshTiledRun', 'plateRun',
+  'ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'bimLayer', 'bimRun', 'blocked', 'cacheStats', 'cadConvert', 'failNextDbWrite', 'frameTimes', 'hideVolume', 'ipcLog', 'memoryBudget', 'meshLayer', 'meshRun', 'meshTiledLayer', 'meshTiledRun', 'plateRun',
   'plates', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'viewerStats', 'volumeResult',
 ];
 const NO_MODEL3D_STATS = { writers: 0, copies: 0, watches: 0, recovered: { runs: 0, removed: 0, completed: 0 } };
@@ -428,12 +428,12 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
 });
 
 describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える', () => {
-  it('28 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、プレートの plates・failNextDbWrite・plateRun と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer と、部材の当てはめの bimRun・bimLayer と、写真と地図の viewerStats と、スペースクリアの枠線の hideVolume)を置き、どの戻りにも秘密の値が無い', async () => {
+  it('29 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、プレートの plates・failNextDbWrite・plateRun と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer と、部材の当てはめの bimRun・bimLayer と、写真と地図の viewerStats と、スペースクリアの枠線の hideVolume と、CAD 変換の部品の cadConvert)を置き、どの戻りにも秘密の値が無い', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
     const hooks = hooksGlobal()!;
-    expect(HOOK_NAMES).toHaveLength(28);
+    expect(HOOK_NAMES).toHaveLength(29);
     expect(Object.keys(hooks).sort()).toEqual(HOOK_NAMES);
     hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
     const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
@@ -918,6 +918,48 @@ describe('UT-2485 試験の口 meshTiledRun・meshTiledLayer は renderer の口
     expect(RENDERER_MESH_TILED_RUN_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.meshTiledRun?.() ?? null');
     expect(RENDERER_MESH_TILED_LAYER_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.meshTiledLayer?.() ?? null');
     delete (globalThis as Record<string, unknown>)[TEST_HOOKS_GLOBAL];
+    await bootMain({ buildFlag: false, userData: tmp(), fetch: fakeFetch({}).fetch });
+    expect(hooksGlobal()).toBeUndefined();
+  });
+});
+
+describe('UT-7166 試験の口 cadConvert', () => {
+  const value = (badge: 'running' | 'done' | null) => ({ installed: true, lastEngine: 'native', lastMethod: 'native', lastMs: 1200, fallback: null, badge });
+  it('a 形の合う値を返し、式が RENDERER_CAD_CONVERT_EXPRESSION', async () => {
+    vi.stubEnv(TEST_HOOKS_ENV, '1');
+    vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
+    vi.stubEnv('SITE_VANTAGE_TEST_CAD_ROOT', tmp());
+    const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({}).fetch });
+    const hooks = hooksGlobal()!;
+    const exec = vi.mocked(fake.webContents()!.executeJavaScript);
+    for (const badge of [null, 'running', 'done'] as const) {
+      exec.mockResolvedValueOnce(value(badge));
+      expect(await hooks.cadConvert()).toEqual(value(badge));
+      expect(exec).toHaveBeenLastCalledWith(RENDERER_CAD_CONVERT_EXPRESSION);
+    }
+    const wasm = { installed: false, lastEngine: 'wasm', lastMethod: 'wasmFallback', lastMs: 3.5, fallback: 'readFailed', badge: null };
+    exec.mockResolvedValueOnce(wasm);
+    expect(await hooks.cadConvert()).toEqual(wasm);
+    exec.mockResolvedValueOnce(null);
+    expect(await hooks.cadConvert()).toBeNull();
+  });
+
+  it('b 6 キーのどれかを欠かす・型を違える・知らないキーは形違いとして拒む', async () => {
+    const read = (v: unknown) => createTestHooks(hookDeps({ readRendererCad: async () => v })).cadConvert();
+    const good = value('done');
+    for (const key of Object.keys(good)) {
+      const { [key]: _omit, ...missing } = good as Record<string, unknown>;
+      expect(await read(missing), `欠け ${key}`).toBeNull();
+    }
+    const wrong: Record<string, unknown> = { installed: 'yes', lastEngine: 'gpu', lastMethod: 'x', lastMs: -1, fallback: 3, badge: 'shown' };
+    for (const [key, v] of Object.entries(wrong)) expect(await read({ ...good, [key]: v }), key).toBeNull();
+    expect(await read({ ...good, extra: 1 })).toBeNull();
+    expect(await read([])).toBeNull();
+    expect(await createTestHooks(hookDeps({ readRendererCad: () => Promise.reject(new Error('x')) })).cadConvert()).toBeNull();
+    expect(await createTestHooks(hookDeps({})).cadConvert()).toBeNull();
+  });
+
+  it('c 差し込み口が無効なら口が無い', async () => {
     await bootMain({ buildFlag: false, userData: tmp(), fetch: fakeFetch({}).fetch });
     expect(hooksGlobal()).toBeUndefined();
   });
