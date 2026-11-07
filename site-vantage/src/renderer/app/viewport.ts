@@ -1713,13 +1713,11 @@ export class Viewport implements OnDestroy {
       }
       return;
     }
-    // 簡易物理の手がかり(当たりの点・源・法線・視線の向き)。「原点を合わせて読込」には添えない(詳細設計 §65.15.1)。
+    // 簡易物理の手がかり(当たりの点・源・法線・視線の向き。詳細設計 §65.15.1)。
     const hint = m.hit === null ? undefined : this.#dropHint(m.x, m.y, m.hit);
     if (item === 'load') {
       if (point === null) return;
       this.#openFilePicker(point, hint);
-    } else if (item === 'loadAtOrigin') {
-      this.#openFilePicker({ x: 0, y: 0, z: 0 });
     } else {
       this.#placeFromLibrary(this.#library.selectedId(), point, hint);
     }

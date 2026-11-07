@@ -827,7 +827,6 @@
     },
     "menu": {
       "load": "CADモデル読込",
-      "loadAtOrigin": "原点を合わせてCADモデル読込",
       "fromLibrary": "CADモデルライブラリから追加"
     },
     "place": {

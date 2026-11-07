@@ -4,7 +4,7 @@
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { I18nService } from '../../services/i18n.service.ts';
 
-export type ViewMenuItem = 'pano' | 'load' | 'loadAtOrigin' | 'fromLibrary';
+export type ViewMenuItem = 'pano' | 'load' | 'fromLibrary';
 
 @Component({
   selector: 'sv-view-menu',
@@ -17,7 +17,6 @@ export type ViewMenuItem = 'pano' | 'load' | 'loadAtOrigin' | 'fromLibrary';
       }
       @if (place()) {
         <button type="button" role="menuitem" data-testid="view-menu-load" [disabled]="!hit()" (click)="chosen.emit('load')">{{ i18n.t('model3d.menu.load') }}</button>
-        <button type="button" role="menuitem" data-testid="view-menu-load-origin" (click)="chosen.emit('loadAtOrigin')">{{ i18n.t('model3d.menu.loadAtOrigin') }}</button>
         <button type="button" role="menuitem" data-testid="view-menu-library" (click)="chosen.emit('fromLibrary')">{{ i18n.t('model3d.menu.fromLibrary') }}</button>
       }
     </div>

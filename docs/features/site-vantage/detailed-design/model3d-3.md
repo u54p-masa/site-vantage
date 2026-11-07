@@ -159,7 +159,7 @@ ja / en の値は MM の辞書の値を写す。`{{x}}` は SiteVantage の `{x}
 | `model3d.item.addTitle` / `editTitle` / `register` / `save` / `sectionBasic` / `sectionBasicDesc` / `sectionTransformDesc` / `category` / `newCategory` / `newCategoryName` / `currentFile` / `thumbnail` / `thumbnailCapture` | `cad.addItemTitle` / `editItemTitle` / `register` / `save` / `itemSectionBasic` / `itemSectionBasicDesc` / `itemSectionTransformDesc` / `category` / `newCategory` / `newCategoryName` / `currentFile` / `thumbnail` / `cadPreview.useAsThumbnail` |
 | `model3d.preview.edges` / `axes` / `background` / `load` / `placeholder` / `failed` | `cadPreview.showEdges` / `showAxes` / `background` / `showPreview` / `placeholder` / `cad.previewFailed` |
 | `model3d.load.errorTitle` / `formatHint` / `close` | `cad.errorShowFailed` / `errorInvalidFileFormat` / `close` |
-| `model3d.menu.load` / `loadAtOrigin` / `fromLibrary` | `cad.ctxLoadModel` / `ctxLoadModelAtOrigin` / `ctxAddFromLibrary` |
+| `model3d.menu.load` / `fromLibrary` | `cad.ctxLoadModel` / `ctxAddFromLibrary`(`loadAtOrigin` = `ctxLoadModelAtOrigin` は 2026-11-07 に除いた) |
 
 消すキー(`model3d` の下): place.icon、item.replace・item.thumbnailPick、preview.loading・preview.label。
 

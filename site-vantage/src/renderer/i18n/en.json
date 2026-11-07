@@ -827,7 +827,6 @@
     },
     "menu": {
       "load": "Load CAD model",
-      "loadAtOrigin": "Load CAD model at origin",
       "fromLibrary": "Add from CAD model library"
     },
     "place": {
