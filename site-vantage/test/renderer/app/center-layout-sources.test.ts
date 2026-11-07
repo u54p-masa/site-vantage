@@ -106,8 +106,8 @@ describe('UT-6549 視点の操作のボタンとパネルの原文と辞書: プ
     expect(vp).toMatch(/@if \(panoView\.kind\(\) === 'cloud'\) \{\s*<sv-view-ops-menu /);
     const menu = read('app/view-ops-menu.ts');
     for (const s of [
-      "[attr.data-testid]=\"prefix() + 'view-menu'\"",
-      "[attr.data-testid]=\"prefix() + 'view-menu-panel'\"",
+      "[attr.data-testid]=\"prefix() + 'view-ops'\"",
+      "[attr.data-testid]=\"prefix() + 'view-ops-panel'\"",
       '[attr.data-testid]="prefix() + it.id"',
       "[class.on]=\"lock() !== 'none'\"",
       '<sv-view-lock-icon [name]="l" />',

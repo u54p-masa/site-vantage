@@ -82,7 +82,7 @@ export function parseViewOp(id: string): { readonly kind: 'orient'; readonly ori
   imports: [OrientIcon, ViewLockIcon],
   host: { '(pointerenter)': 'menu.enter()', '(pointerleave)': 'menu.leave()', '(document:pointerdown)': 'outside($event)', '(document:keydown.escape)': 'menu.close()' },
   template: `
-    <button type="button" class="btn icon-btn ops-btn" [attr.data-testid]="prefix() + 'view-menu'" [class.on]="lock() !== 'none'" [attr.aria-expanded]="menu.open()" aria-haspopup="true" [title]="i18n.t('view.ops.menu')" [attr.aria-label]="i18n.t('view.ops.menu')" (click)="menu.click()">
+    <button type="button" class="btn icon-btn ops-btn" [attr.data-testid]="prefix() + 'view-ops'" [class.on]="lock() !== 'none'" [attr.aria-expanded]="menu.open()" aria-haspopup="true" [title]="i18n.t('view.ops.menu')" [attr.aria-label]="i18n.t('view.ops.menu')" (click)="menu.click()">
       @if (lockIcon(); as l) {
         <sv-view-lock-icon [name]="l" />
       } @else {
@@ -95,7 +95,7 @@ export function parseViewOp(id: string): { readonly kind: 'orient'; readonly ori
       }
     </button>
     @if (menu.open()) {
-      <div class="panel" role="dialog" [attr.data-testid]="prefix() + 'view-menu-panel'" [attr.aria-label]="i18n.t('view.ops.menu')">
+      <div class="panel" role="dialog" [attr.data-testid]="prefix() + 'view-ops-panel'" [attr.aria-label]="i18n.t('view.ops.menu')">
         @for (g of groups(); track g.title) {
           <div class="group-title">{{ i18n.t(g.title) }}</div>
           <div class="grid" role="group" [attr.aria-label]="i18n.t(g.title)">
