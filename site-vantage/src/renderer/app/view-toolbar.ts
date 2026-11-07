@@ -59,22 +59,22 @@ export type ViewToolbarAction =
   template: `
     <div class="tools">
       <div class="lead">
-        <!-- 点群 / パノラマの切り替え(アイコン)とそれぞれの設定の副ボタン(▾)、ロケーションマーカーの組(プライマリと同じ並び。機能設計 §58.14・§68.2。2026-11-07)。 -->
+        <!-- パノラマ / 点群の切り替え(アイコン。パノラマが先。2026-11-07 ユーザー指示)とそれぞれの設定の副ボタン(▾)、ロケーションマーカーの組(プライマリと同じ並び。機能設計 §58.14・§68.2。2026-11-07)。 -->
         <div class="modes kind" role="group" [attr.aria-label]="i18n.t('panoView.kindLabel')">
           <div class="split">
-          <button type="button" class="btn icon-toggle" [attr.data-testid]="id('view-kind-cloud')" [class.on]="s().source === 'cloud'" [attr.aria-pressed]="s().source === 'cloud'" [title]="i18n.t('panoView.cloud')" [attr.aria-label]="i18n.t('panoView.cloud')" (click)="emit({ kind: 'source', source: 'cloud' })"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 4.5h.01M8.5 3h.01M12.5 5.5h.01M5.5 8.5h.01M10 8h.01M13 11.5h.01M4 12.5h.01M8 13h.01" stroke-width="2.2" /></svg></button>
-            <!-- 表示設定の副ボタン。ドールハウス表示の入切はこのパネルのエッジの強調の上の行(プライマリと同じ。2026-11-07 ユーザー指示)。点群の表示の間だけ押せる。 -->
-            <button type="button" class="btn caret" [attr.data-testid]="id('view-kind-cloud-settings')" data-display-toggle aria-haspopup="dialog" [class.open]="displayOpen() && s().source === 'cloud'" [attr.aria-expanded]="displayOpen() && s().source === 'cloud'" [disabled]="s().source !== 'cloud'" [title]="i18n.t('view.displayMenu')" [attr.aria-label]="i18n.t('view.displayMenu')" (click)="displayOpen.set(!displayOpen())"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5 2.5-2.5" /></svg></button>
-            @if (displayOpen() && s().source === 'cloud') {
-              <sv-display-popover [prefix]="prefix()" [display]="s().display" [dollhouse]="dollhouseRow()" (displayChange)="emit({ kind: 'display', patch: $event })" (dollhouseChange)="onDollhouse($event)" (closed)="displayOpen.set(false)" />
+          <button type="button" class="btn icon-toggle" [attr.data-testid]="id('view-kind-pano')" [class.on]="s().source === 'pano'" [attr.aria-pressed]="s().source === 'pano'" [disabled]="s().source !== 'pano' && !s().canPano" [title]="i18n.t('panoView.title')" [attr.aria-label]="i18n.t('panoView.pano')" (click)="emit({ kind: 'source', source: 'pano' })"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.8c4.3 1.7 8.5 1.7 12.8 0v8.4c-4.3-1.7-8.5-1.7-12.8 0z" /><path d="M4 10.2l2.4-2.6 1.7 1.6 1.5-1.2 2.4 2.1" /></svg></button>
+            <!-- 画質調整の副ボタン(値はアプリ全体で 1 組。プライマリと同じパネル)。主ボタンが ON(パノラマの表示)のときだけ押せ、色も主ボタンと同じ(2026-11-07 ユーザー指示)。 -->
+            <button type="button" class="btn caret" [attr.data-testid]="id('view-kind-pano-settings')" data-pano-adjust-toggle aria-haspopup="dialog" [class.on]="s().source === 'pano'" [class.open]="panoAdjustOpen() && s().source === 'pano'" [attr.aria-expanded]="panoAdjustOpen() && s().source === 'pano'" [disabled]="s().source !== 'pano'" [title]="i18n.t('panoAdjust.panelTitle')" [attr.aria-label]="i18n.t('panoAdjust.panelTitle')" (click)="panoAdjustOpen.set(!panoAdjustOpen())"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5 2.5-2.5" /></svg></button>
+            @if (panoAdjustOpen() && s().source === 'pano') {
+              <sv-pano-adjust-popover [prefix]="prefix()" (closed)="panoAdjustOpen.set(false)" />
             }
           </div>
           <div class="split">
-          <button type="button" class="btn icon-toggle" [attr.data-testid]="id('view-kind-pano')" [class.on]="s().source === 'pano'" [attr.aria-pressed]="s().source === 'pano'" [disabled]="s().source !== 'pano' && !s().canPano" [title]="i18n.t('panoView.title')" [attr.aria-label]="i18n.t('panoView.pano')" (click)="emit({ kind: 'source', source: 'pano' })"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.8c4.3 1.7 8.5 1.7 12.8 0v8.4c-4.3-1.7-8.5-1.7-12.8 0z" /><path d="M4 10.2l2.4-2.6 1.7 1.6 1.5-1.2 2.4 2.1" /></svg></button>
-            <!-- 画質調整の副ボタン(値はアプリ全体で 1 組。プライマリと同じパネル)。主ボタンが押せないときは押せない。 -->
-            <button type="button" class="btn caret" [attr.data-testid]="id('view-kind-pano-settings')" data-pano-adjust-toggle aria-haspopup="dialog" [class.open]="panoAdjustOpen() && !panoDisabled()" [attr.aria-expanded]="panoAdjustOpen() && !panoDisabled()" [disabled]="panoDisabled()" [title]="i18n.t('panoAdjust.panelTitle')" [attr.aria-label]="i18n.t('panoAdjust.panelTitle')" (click)="panoAdjustOpen.set(!panoAdjustOpen())"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5 2.5-2.5" /></svg></button>
-            @if (panoAdjustOpen() && !panoDisabled()) {
-              <sv-pano-adjust-popover [prefix]="prefix()" (closed)="panoAdjustOpen.set(false)" />
+          <button type="button" class="btn icon-toggle" [attr.data-testid]="id('view-kind-cloud')" [class.on]="s().source === 'cloud'" [attr.aria-pressed]="s().source === 'cloud'" [title]="i18n.t('panoView.cloud')" [attr.aria-label]="i18n.t('panoView.cloud')" (click)="emit({ kind: 'source', source: 'cloud' })"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 4.5h.01M8.5 3h.01M12.5 5.5h.01M5.5 8.5h.01M10 8h.01M13 11.5h.01M4 12.5h.01M8 13h.01" stroke-width="2.2" /></svg></button>
+            <!-- 表示設定の副ボタン。ドールハウス表示の入切はこのパネルのエッジの強調の上の行(プライマリと同じ。2026-11-07 ユーザー指示)。点群の表示の間だけ押せる。 -->
+            <button type="button" class="btn caret" [attr.data-testid]="id('view-kind-cloud-settings')" data-display-toggle aria-haspopup="dialog" [class.on]="s().source === 'cloud'" [class.open]="displayOpen() && s().source === 'cloud'" [attr.aria-expanded]="displayOpen() && s().source === 'cloud'" [disabled]="s().source !== 'cloud'" [title]="i18n.t('view.displayMenu')" [attr.aria-label]="i18n.t('view.displayMenu')" (click)="displayOpen.set(!displayOpen())"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5 2.5-2.5" /></svg></button>
+            @if (displayOpen() && s().source === 'cloud') {
+              <sv-display-popover [prefix]="prefix()" [display]="s().display" [dollhouse]="dollhouseRow()" (displayChange)="emit({ kind: 'display', patch: $event })" (dollhouseChange)="onDollhouse($event)" (closed)="displayOpen.set(false)" />
             }
           </div>
         </div>
@@ -131,7 +131,11 @@ export type ViewToolbarAction =
     .modes .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .modes .btn.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
     /* 主ボタンと設定の副ボタン(▾)の組(プライマリと同じ。機能設計 §68.2)。 */
-    .kind { gap: 4px; }
+    /* パノラマと点群の 2 つの塊を 1 つのグループボタンにつなぐ(隙間なし・枠を 1 px 重ね・外側の角だけ丸める。2026-11-07 ユーザー指示)。 */
+    .kind { gap: 0; }
+    .kind .split + .split { margin-left: -1px; }
+    .kind .split:first-child .caret { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .kind .split:last-child .icon-toggle { border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .split { position: relative; display: flex; }
     .split .caret { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
     .cloud-tools .btn:not(:first-child) { margin-left: -1px; }
@@ -141,7 +145,9 @@ export type ViewToolbarAction =
     .tools .btn { box-sizing: border-box; height: 30px; min-width: 32px; }
     .tools .caret { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; width: 16px; padding: 0; }
     .caret svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-    .caret.open { color: var(--accent); background: var(--active-bg); border-color: var(--accent); }
+    .caret:not(.on) { opacity: 0.75; }
+    .caret.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
+    .caret.on.open { filter: brightness(0.88); }
     .icon-toggle svg, .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
     .icon-toggle:not(.on) { opacity: 0.75; }
     .icon-toggle.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }

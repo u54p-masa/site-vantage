@@ -76,15 +76,23 @@ describe('UT-7329 ポップオーバーは外のクリック(パノラマの副�
 describe('UT-7330 帯の点群・パノラマの主ボタンの右隣に副ボタン(▾)を置き、点群は表示設定、パノラマは画質調整のパネルを開く(プライマリと副ペイン)', () => {
   it('プライマリ', () => {
     const vp = read('app/viewport.ts');
-    for (const s of ['data-testid="view-kind-cloud-settings" data-display-toggle aria-haspopup="dialog"', '[attr.aria-expanded]="displayOpen() && panoView.kind() === \'cloud\'"', '[disabled]="panoView.kind() !== \'cloud\'"', 'data-testid="view-kind-pano-settings" data-pano-adjust-toggle aria-haspopup="dialog"', '[attr.aria-expanded]="panoAdjustOpen() && !panoKindDisabled()"', '[disabled]="panoKindDisabled()"', '@if (panoAdjustOpen() && !panoKindDisabled()) {', '<sv-pano-adjust-popover (closed)="panoAdjustOpen.set(false)" />', "panoKindDisabled = computed(() => this.panoView.kind() !== 'pano' && !this.panoView.canEnter())", 'this.#panoController?.setPanoAdjust(state)', 'this.#panoAdjust.setAnalyzer(']) expect(vp, s).toContain(s);
+    for (const s of ['data-testid="view-kind-cloud-settings" data-display-toggle aria-haspopup="dialog"', '[attr.aria-expanded]="displayOpen() && panoView.kind() === \'cloud\'"', '[disabled]="panoView.kind() !== \'cloud\'"', 'data-testid="view-kind-pano-settings" data-pano-adjust-toggle aria-haspopup="dialog"', '[attr.aria-expanded]="panoAdjustOpen() && panoView.kind() === \'pano\'"', '[disabled]="panoView.kind() !== \'pano\'"', '@if (panoAdjustOpen() && panoView.kind() === \'pano\') {', '<sv-pano-adjust-popover (closed)="panoAdjustOpen.set(false)" />', "panoKindDisabled = computed(() => this.panoView.kind() !== 'pano' && !this.panoView.canEnter())", 'this.#panoController?.setPanoAdjust(state)', 'this.#panoAdjust.setAnalyzer(']) expect(vp, s).toContain(s);
     // 主ボタンの押した見た目(.on)は主ボタンだけ。副ボタンは開いている間だけ .open
-    expect(vp).toContain('[class.open]="panoAdjustOpen() && !panoKindDisabled()"');
+    expect(vp).toContain('[class.open]="panoAdjustOpen() && panoView.kind() === \'pano\'"');
+    // 副ボタンの色は主ボタンと同じ(.on)。ON のときだけ開ける(2026-11-07 ユーザー指示)。
+    for (const s of ['[class.on]="panoView.kind() === \'cloud\'" [class.open]=', '[class.on]="panoView.kind() === \'pano\'" [class.open]=', '.caret.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }', '.caret:not(.on) { opacity: 0.75; }']) expect(vp).toContain(s);
     expect(vp).toContain('.tools .caret { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; width: 16px; padding: 0; }');
     expect(vp).toContain('.split .caret { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }');
+    // パノラマが先で、2 つの塊は 1 つのグループボタン(隙間なし。2026-11-07 ユーザー指示)。
+    expect(vp.indexOf('data-testid="view-kind-pano"')).toBeLessThan(vp.indexOf('data-testid="view-kind-cloud"'));
+    for (const s of ['.kind { gap: 0; }', '.kind .split + .split { margin-left: -1px; }', '.kind .split:first-child .caret { border-top-right-radius: 0; border-bottom-right-radius: 0; }', '.kind .split:last-child .icon-toggle { border-top-left-radius: 0; border-bottom-left-radius: 0; }']) expect(vp).toContain(s);
+    const tb0 = read('app/view-toolbar.ts');
+    expect(tb0.indexOf("id('view-kind-pano')")).toBeLessThan(tb0.indexOf("id('view-kind-cloud')"));
+    expect(tb0).toContain('.kind { gap: 0; }');
   });
   it('副ペイン', () => {
     const tb = read('app/view-toolbar.ts');
-    for (const s of ["[attr.data-testid]=\"id('view-kind-cloud-settings')\" data-display-toggle aria-haspopup=\"dialog\"", "[disabled]=\"s().source !== 'cloud'\"", "[attr.data-testid]=\"id('view-kind-pano-settings')\" data-pano-adjust-toggle aria-haspopup=\"dialog\"", '[disabled]="panoDisabled()"', "panoDisabled = computed(() => this.s().source !== 'pano' && !this.s().canPano)", '<sv-pano-adjust-popover [prefix]="prefix()" (closed)="panoAdjustOpen.set(false)" />']) expect(tb, s).toContain(s);
+    for (const s of ["[attr.data-testid]=\"id('view-kind-cloud-settings')\" data-display-toggle aria-haspopup=\"dialog\"", "[disabled]=\"s().source !== 'cloud'\"", "[attr.data-testid]=\"id('view-kind-pano-settings')\" data-pano-adjust-toggle aria-haspopup=\"dialog\"", '[disabled]="s().source !== \'pano\'"', '[class.on]="s().source === \'pano\'" [class.open]=', '[class.on]="s().source === \'cloud\'" [class.open]=', '.caret.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }', "panoDisabled = computed(() => this.s().source !== 'pano' && !this.s().canPano)", '<sv-pano-adjust-popover [prefix]="prefix()" (closed)="panoAdjustOpen.set(false)" />']) expect(tb, s).toContain(s);
     const pane = read('app/pane-3d.ts');
     expect(pane).toContain('this.#sphere?.setAdjust(state);');
     expect(pane).toContain('this.#sphere.setAdjust(this.#panoAdjust.state());');

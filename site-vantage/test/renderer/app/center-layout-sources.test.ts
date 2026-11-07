@@ -60,7 +60,7 @@ describe('UT-6537 ViewToolbar とペインの部品の原文が pane-<位置>- �
     const primary = bandOrder(band, re).filter((n, i, a) => a.indexOf(n) === i);
     const tbBand = tb.slice(tb.indexOf('<div class="tools">'), tb.indexOf("id('view-fit')") + 40);
     const mine = bandOrder(tbBand, re).filter((n, i, a) => a.indexOf(n) === i);
-    expect(primary).toEqual(['view-kind-cloud', 'view-kind-cloud-settings', 'view-kind-pano', 'view-kind-pano-settings', 'view-cloud-tools', 'pano-markers-toggle', 'pano-markers-occlusion', 'sv-view-ops-menu', 'view-fit']);
+    expect(primary).toEqual(['view-kind-pano', 'view-kind-pano-settings', 'view-kind-cloud', 'view-kind-cloud-settings', 'view-cloud-tools', 'pano-markers-toggle', 'pano-markers-occlusion', 'sv-view-ops-menu', 'view-fit']);
     expect(mine).toEqual(primary);
     expect(vp).not.toContain('view-display-menu');
     for (const s of ['data-testid="view-dollhouse-toggle"', "'view-orient-' + b", "'view-lock-' + b"]) expect(band, s).not.toContain(s);

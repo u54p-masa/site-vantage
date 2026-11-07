@@ -403,7 +403,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/pano-adjust-sources.test.ts
     implemented: true
     input: "プライマリと副ペインの帯・Pane3d・app.config の原文"
-    expected: "副ボタンの testid・data-*-toggle・aria-haspopup・aria-expanded・disabled の条件・.open、ポップオーバーの条件、球へ状態を写す effect と解析の口、副ボタンの寸法の CSS"
+    expected: "副ボタンの testid・data-*-toggle・aria-haspopup・aria-expanded・disabled の条件(主ボタンが ON のときだけ)・.on(主ボタンと同じ条件)・.open、ポップオーバーの条件、パノラマが点群より先の並び、グループボタンの CSS(.kind の gap 0 と角)、球へ状態を写す effect と解析の口、副ボタンの寸法と色の CSS(.caret.on は主ボタンと同じ塗り、.caret:not(.on) は不透明度 0.75)"
 
   - id: UT-7331
     type: blackbox
