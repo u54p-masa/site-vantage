@@ -20,8 +20,10 @@ describe('result', () => {
     const ai = ['inference', 'skipped'];
     // メッシュ化(詳細設計 §17.3.2)。
     const mesh = ['mesh', 'bim'];
-    expect(ERROR_KINDS).toHaveLength(31);
-    expect([...ERROR_KINDS].sort()).toEqual([...kinds, ...cache, ...storage, ...ai, ...mesh].sort());
+    // CAD 変換の部品(詳細設計 §67.3)。
+    const cad = ['cad'];
+    expect(ERROR_KINDS).toHaveLength(32);
+    expect([...ERROR_KINDS].sort()).toEqual([...kinds, ...cache, ...storage, ...ai, ...mesh, ...cad].sort());
     // 4. rateLimited は待つ時間を持つ。
     expect(err('rateLimited', { retryAfterMs: 1500 })).toEqual({ ok: false, error: { kind: 'rateLimited', retryAfterMs: 1500 } });
   });

@@ -3,7 +3,7 @@ feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
 target: site-vantage/(Electron + Angular 22 のデスクトップアプリ)
 status: 計画中
-updated: 2026-11-06
+updated: 2026-11-07
 ---
 
 # 要件定義書 — SiteVantage — IVION のサイトの点群表示
@@ -55,6 +55,7 @@ updated: 2026-11-06
 | 3.63・4.63・5.63・6.63. プロジェクトエクスプローラー | [project-explorer.md](requirements/project-explorer.md) |
 | 3.64・4.64・5.64・6.64. 3D モデルの操作パネルの切り離し | [model3d-floating.md](requirements/model3d-floating.md) |
 | 3.65・4.65・5.65・6.65. 3D モデルの簡易物理 | [model-physics.md](requirements/model-physics.md) |
+| 3.67・4.67・5.67・6.67. CAD 変換の部品(STEP・IGES・BREP のネイティブ変換) | [cad-convert.md](requirements/cad-convert.md) |
 | 4. 非機能要件 | 本ファイル |
 | 5. 受入基準 | [s05.md](requirements/s05.md) |
 | 6. 制約・前提 | 本ファイル |

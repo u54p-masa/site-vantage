@@ -8,6 +8,7 @@ meta:
   kind: unit
   updated: '2026-11-04'
   coverage_measured:         # カバレッジ実測(実行者が記入)
+    cad_convert: "CAD 変換の部品(2026-11-07)。vitest v8 分岐: cad-api 100 / cad-paths 100 / cad-record 100 / cad-check 100 / cad-ipc 100 / cad-convert-run 91.66 / cad-service 96.87 / cad-install-job 96.25 / glb-to-occt 100 / cad-status.service 96.77 / occt-convert-switch 100 / model-load.service 96.77(テスト追加後の再実行)。pytest-cov sv_cad 行+分岐 95%(convert 95・__main__ 97・verify 94)"
     scope: "メッシュ化 mesh-*.yml 9 パーツ(2026-11-04)。vitest v8 は対象 40 ファイルだけを回した値(全体 % は無関係)、pytest は inference 全体"
     ts_branch: "main/mesh: mesh-judge・mesh-ipc・mesh-work 100 / mesh-plan 92.3 / mesh-arrays 91.9 / mesh-ply 88.9 / mesh-repository 82.7 / mesh-output 83.8 / mesh-input 83.3 / mesh-glb 82.5 / mesh-pano 69.0 / mesh-service 65.7。renderer/mesh: mesh-depth・mesh-faces・mesh-marks 100 / mesh-protocol 88.7 / mesh-select 88.2 / mesh-voxel 81.5 / mesh-pointed 75.0 / mesh-run 72.4 / mesh.service 44.8。shared: mesh-grid 90.0 / mesh-api 89.8 / mesh-box 78.3"
     py_total: "行+分岐 96.0%(分岐 619/680)"
@@ -25,15 +26,17 @@ meta:
     physics_ts_branch: "分岐 100 目標: contact 100 / occupancy-index 97.8(45/46)/ drop 95.0(57/60)/ height-map 93.8(15/16)/ index-build 93.1(27/29)/ surface-normal 90.0(9/10)/ sweep 89.5(51/57)/ physics-protocol 82.6(19/23)/ shared/model-physics 91.7(133/145)は未達(contact 以外)。90 以上目標: index-cache 91.3 達成 / index-run 82.3(28/34)・model-shape 73.1(19/26)・physics-index-store 83.3(30/36)・model-physics.service 62.8(118/188)は未達。対象合計 83.5(614/735)、行 96.1"
     hide_outline_scope: "スペースクリアの 3D 枠線 UT-6869〜6882(2026-11-06)。vitest v8 は hide-volume.ts と hide-volume-layer.ts だけを回した値"
     hide_outline_ts_branch: "合計 分岐 98.68 / 行 99.55。hide-volume-layer.ts 分岐 95.45・行 98.71(116 行目が未到達)。hide-volume.ts は表に出ない(全 100%)"
+    pyenv_scope: "Python の環境をアプリに閉じる UT-7100〜7115・W3020〜3024(2026-11-07)。vitest v8 は対象 3 ディレクトリだけを回した値"
+    pyenv_ts_branch: "分岐 100 目標: pyenv-paths 100(12/12)/ pyenv-builder 100(6/6)/ pyenv-check 100(6/6)達成。90 以上目標: fetch-uv.ts 93.33(42/45)/ uv-bundle.ts 92(23/25)達成"
   last_run:
     date: '2026-11-07'
     by: 単体試験実行者(unit-test-runner)
-    task: ../../tasks/doing/20261104-site-vantage-mesh-bim-followups.md
-    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest v5.0.4"
-    command: "cd site-vantage && npx vitest run <15 ファイル> ; bash inference/install/tests/install-sh.test.sh ; bash inference/install/tests/install-ps1.test.sh"
-    command_scoped: "cd site-vantage && npx vitest run <15 ファイル> ; bash inference/install/tests/install-sh.test.sh ; bash inference/install/tests/install-ps1.test.sh"
-    summary: {pass: 49, fail: 0, blocked: 0, untested: 0}   # 範囲: UT-2029・UT-1845・影響範囲 5 件と ai-label-bundle の結果未記録 43 件(重複を除き 49 ケース)。vitest 15 ファイル 197 件、install-sh 91 件、install-ps1 32 件すべて合格
-    not_executed: "対象外: 上記 49 ケース以外(結果は前回のまま。全体回帰・カバレッジは未実施)。UT-2838 は pwsh が無く構文解析と -DryRun を skip(字句の確かめのみ)。"
+    task: ../../tasks/doing/20261107-site-vantage-cad-native-convert.md
+    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest v8 カバレッジ・uv run pytest(cadquery-ocp 実物、python 3.12.3)"
+    command: "cd site-vantage && npx vitest run --coverage test/main/cad test/shared/cad-api test/renderer/view/model3d/occt-convert-switch test/renderer/services/cad-status.service test/renderer/app/model3d/cad-convert-badge test/renderer/app/model3d/cad-convert-dialog test/main/preload test/main/test-hooks test/scripts/package/builder-config test/renderer/app/model3d/model3d-clone-sources test/renderer/services/model-load.service test/shared/result test/shared/bridge-api(20 ファイル 194 件 pass)。cd site-vantage/cad && uv run pytest tests -v --cov=sv_cad --cov-branch(25 件 pass)"
+    command_scoped: "同上(CAD 変換の部品の絞った実行。全体回帰は未実施)"
+    summary: {pass: 67, fail: 0, blocked: 0, untested: 0}   # 範囲: cad-convert.yml・cad-convert-2.yml の 67 件(UT-7120〜7175 の 56 件と UT-W3025〜3035 の 11 件)。実装者のテスト追加後の再実行で全 pass
+    not_executed: "全体回帰・型検査・ビルドは未実施(絞った実行のみ。dist を触らない指示)。既存の受け皿(model-load.service・preload・test-hooks・builder-config・model3d-clone-sources・result・bridge-api)は全て pass で前回の記録を変更せず。"
     common_causes: []        # blocked / fail の共通原因(1 件 1 行)
 
 results:
@@ -817,7 +820,7 @@ results:
   UT-1977: {status: pass, date: '2026-11-04', note: "pytest で inference/ocr/tests/test_worker.py が pass(inference 31 件 + ocr 6 件)。"}
   UT-1978: {status: pass, date: '2026-11-04', note: "pytest で inference/tests/test_server_plate.py が pass(inference 31 件 + ocr 6 件)。"}
   UT-1979: {status: pass, date: '2026-11-04', note: "pytest で inference/tests/test_probe.py が pass(inference 31 件 + ocr 6 件)。"}
-  UT-1980: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/ai/install-job.test.ts が pass。"}
+  UT-1980: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
   UT-1981: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/ai/manifest.test.ts が pass。"}
   UT-1982: {status: pass, date: '2026-11-04', note: "npx vitest run 全体(4407 件)で test/main/ai/provider/local-provider.test.ts が pass。"}
   UT-W1080: {status: pass, date: '2026-11-04', note: "pytest で inference/tests/test_plate_boxes.py が pass(inference 31 件 + ocr 6 件)。"}
@@ -1216,7 +1219,7 @@ results:
   UT-W1460: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
   UT-W1461: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
   UT-W1462: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
-  UT-3900: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
+  UT-3900: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
   UT-3901: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
   UT-3902: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
   UT-3903: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-linuxpkg、コミット 9471c11ad)で pass。全体 336 ファイル 5,283 件のうち落ちたのは既知の UT-477(単独で再実行して pass)と worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
@@ -1452,7 +1455,7 @@ results:
   UT-2817: {status: pass, date: '2026-11-07', note: "inference-bundle.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
   UT-2818: {status: pass, date: '2026-11-07', note: "inference-bundle.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
   UT-2819: {status: pass, date: '2026-11-07', note: "verify.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
-  UT-2820: {status: pass, date: '2026-11-07', note: "builder-config.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-2820: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
   UT-2821: {status: pass, date: '2026-11-07', note: "package-inference.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
   UT-2822: {status: pass, date: '2026-11-07', note: "package-inference.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
   UT-2830: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
@@ -1475,3 +1478,119 @@ results:
   UT-2847: {status: pass, date: '2026-11-07', note: "install-sh.test.sh が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
   UT-W1500: {status: pass, date: '2026-11-07', note: "install-job.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
   UT-W1501: {status: pass, date: '2026-11-07', note: "bundled-package.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
+  UT-7100: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7101: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7102: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7103: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7104: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7105: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7106: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7107: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7108: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7109: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7110: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7111: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7112: {status: pass, date: '2026-11-07', note: "install-sh.test.sh(npm run test:install-scripts)で pass。"}
+  UT-7113: {status: pass, date: '2026-11-07', note: "vitest 以外の test:install-scripts(install-ps1.test.sh)で pass。pwsh が無く構文解析と -DryRun は skip(字句の確かめのみ)。"}
+  UT-W3020: {status: pass, date: '2026-11-07', note: "vitest と v8 分岐カバレッジで確認。pyenv-paths/builder/check 100%、fetch-uv.ts 93.33%(42/45)、uv-bundle.ts 92%(23/25)で目標(pyenv は 100、fetch-uv・uv-bundle は 90 以上)を達成。"}
+  UT-W3021: {status: pass, date: '2026-11-07', note: "vitest と v8 分岐カバレッジで確認。pyenv-paths/builder/check 100%、fetch-uv.ts 93.33%(42/45)、uv-bundle.ts 92%(23/25)で目標(pyenv は 100、fetch-uv・uv-bundle は 90 以上)を達成。"}
+  UT-W3022: {status: pass, date: '2026-11-07', note: "vitest と v8 分岐カバレッジで確認。pyenv-paths/builder/check 100%、fetch-uv.ts 93.33%(42/45)、uv-bundle.ts 92%(23/25)で目標(pyenv は 100、fetch-uv・uv-bundle は 90 以上)を達成。"}
+  UT-W3023: {status: pass, date: '2026-11-07', note: "vitest と v8 分岐カバレッジで確認。pyenv-paths/builder/check 100%、fetch-uv.ts 93.33%(42/45)、uv-bundle.ts 92%(23/25)で目標(pyenv は 100、fetch-uv・uv-bundle は 90 以上)を達成。"}
+  UT-W3024: {status: pass, date: '2026-11-07', note: "vitest と v8 分岐カバレッジで確認。pyenv-paths/builder/check 100%、fetch-uv.ts 93.33%(42/45)、uv-bundle.ts 92%(23/25)で目標(pyenv は 100、fetch-uv・uv-bundle は 90 以上)を達成。"}
+  UT-1670: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7114: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7115: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。"}
+  UT-7120: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7121: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7122: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7123: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7124: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7125: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7126: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7127: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7128: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7129: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7130: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7131: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7132: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7133: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7134: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7135: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7136: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7137: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7138: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7139: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7140: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7141: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7142: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7143: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-W3025: {status: pass, date: '2026-11-07', note: "vitest/pytest で pass。cad-api.ts 分岐 100%(65/65)。"}
+  UT-W3026: {status: pass, date: '2026-11-07', note: "vitest/pytest で pass。cad-paths.ts 100%(30/30)・cad-record.ts 100%(57/57)。"}
+  UT-W3027: {status: pass, date: '2026-11-07', note: "vitest/pytest で pass。cad-check.ts 分岐 100%(18/18)。"}
+  UT-W3028: {status: pass, date: '2026-11-07', note: "vitest 再実行(20 ファイル 194 件 pass)で確認。cad-install-job.ts 分岐 96.25%(154/160)で目標 90% 以上。"}
+  UT-W3029: {status: pass, date: '2026-11-07', note: "vitest/pytest で pass。cad-convert-run.ts 分岐 91.66%(55/60)で目標 90% 以上。"}
+  UT-7144: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7145: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7146: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7147: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7148: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7149: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7150: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7151: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7152: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7153: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7154: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7155: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7156: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7157: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7158: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7159: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7160: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7161: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7162: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7163: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7164: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7165: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7166: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7167: {status: pass, date: '2026-11-07', note: "pytest(cad 25 件)で pass。"}
+  UT-7168: {status: pass, date: '2026-11-07', note: "pytest(cad 25 件)で pass。"}
+  UT-7169: {status: pass, date: '2026-11-07', note: "pytest(cad 25 件)で pass。"}
+  UT-7170: {status: pass, date: '2026-11-07', note: "pytest(cad 25 件)で pass。"}
+  UT-7171: {status: pass, date: '2026-11-07', note: "pytest(cad 25 件)で pass。"}
+  UT-7172: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-W3030: {status: pass, date: '2026-11-07', note: "vitest 再実行(20 ファイル 194 件 pass)で確認。glb-to-occt.ts 分岐 100%(218/218)。"}
+  UT-W3031: {status: pass, date: '2026-11-07', note: "vitest 再実行(20 ファイル 194 件 pass)で確認。cad-service.ts 96.87%(62/64)・cad-ipc.ts 100%(10/10)で目標 90% 以上。"}
+  UT-W3032: {status: pass, date: '2026-11-07', note: "vitest/pytest で pass。cad-status.service.ts 分岐 96.77%(30/31)で目標 90% 以上。"}
+  UT-W3033: {status: pass, date: '2026-11-07', note: "vitest 再実行(20 ファイル 194 件 pass)で確認。occt-convert-switch.ts 分岐 100%(42/42)。"}
+  UT-W3034: {status: pass, date: '2026-11-07', note: "vitest 再実行(20 ファイル 194 件 pass)で確認。model-load.service.ts 分岐 96.77%(90/93)で目標 85% 以上。"}
+  UT-W3035: {status: pass, date: '2026-11-07', note: "vitest/pytest で pass。pytest-cov(--cov-branch)分岐 44 中 7 部分、全体 95%(sv_cad)で目標 90% 以上。"}
+  UT-7173: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7174: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-7175: {status: pass, date: '2026-11-07', note: "vitest(CAD 絞った実行 20 ファイル 185 件)で pass。"}
+  UT-1770: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1771: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1772: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-W965: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1660: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1664: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1667: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1668: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1669: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1671: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1672: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1673: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1674: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1675: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1676: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1677: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1678: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1679: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1680: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1681: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1682: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1683: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1685: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-1686: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-W922: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-W924: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
+  UT-7176: {status: pass, date: '2026-11-07', note: "npx vitest run test/renderer/view/model3d/occt-glue-csp.test.ts。4gb.2(-sDYNAMIC_EXECUTION=0)の glue を --disallow-code-generation-from-strings の子の Node で初期化し cube-1m.step の ReadStepFile が通る。4gb.1 では EvalError(20261107-site-vantage-occt-wasm-csp-eval)。"}

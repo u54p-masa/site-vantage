@@ -6,34 +6,9 @@
 // @ts-expect-error occt-import-js は型定義を同梱しない(下の OcctFactory の形で扱う)。
 import occtimportjs from 'occt-import-js';
 
-/** occt-import-js が対応する解析対象の形式。 */
-export type OcctFormat = 'step' | 'iges' | 'brep';
-
-/** occt-import-js の Read*File が返すメッシュ 1 件分の生データ。 */
-export interface OcctMeshResult {
-  name?: string;
-  attributes: {
-    position: { array: number[] | Float32Array };
-    normal?: { array: number[] | Float32Array };
-  };
-  index: { array: number[] | Uint32Array };
-  color?: [number, number, number];
-  brep_faces?: { first: number; last: number; color?: [number, number, number] }[];
-}
-
-/** occt-import-js の `root`(ノードの木。`meshes` は結果の `meshes` の添字)。 */
-export interface OcctNodeResult {
-  name?: string;
-  meshes: number[];
-  children: OcctNodeResult[];
-}
-
-export interface OcctReadResult {
-  success: boolean;
-  /** ノードの木。組み立ては読まないが、変換結果の JSON に書き出すときに落とさない。 */
-  root?: OcctNodeResult;
-  meshes: OcctMeshResult[];
-}
+// 結果の型は shared に移した(詳細設計 §67.1.2)。既存の import を変えないよう同じ名前で再び export する。
+import type { OcctFormat, OcctReadResult } from '../../../shared/occt-result.ts';
+export type { OcctFormat, OcctMeshResult, OcctNodeResult, OcctReadResult } from '../../../shared/occt-result.ts';
 
 export interface OcctWorkerRequest {
   format: OcctFormat;

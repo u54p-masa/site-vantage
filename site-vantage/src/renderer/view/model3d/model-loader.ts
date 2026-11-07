@@ -13,6 +13,8 @@ import { modelExtensionOf, occtFormatOfExtension } from './file-types.ts';
 import { IfcLoader } from './ifc-loader.ts';
 import { disposeThreeResources } from './model3d-layer.ts';
 import { ModelLoadAbortedError, OcctLoader } from './occt-loader.ts';
+import { OcctConvertSwitch } from './occt-convert-switch.ts';
+import type { CadConvertRecord } from '../../../shared/cad-api.ts';
 import { buildOcctGroup } from './occt-result-json.ts';
 import type { OcctReadResult } from './occt.worker.ts';
 import { UrdfLoader, type UrdfMeshParsers } from './urdf-loader.ts';
@@ -48,17 +50,22 @@ export interface ModelLoadResult {
   readonly root: Object3D;
   /** STEP・IGES・BREP の変換結果(変換結果の保存に使う)。他の形式は null。 */
   readonly occtResult: OcctReadResult | null;
+  /** STEP・IGES・BREP の変換の記録(方式・時間・落ちた理由。詳細設計 §67.6)。他の形式は null。 */
+  readonly convert: CadConvertRecord | null;
 }
 
 export interface ModelLoadOptions {
   /** STEP・IGES・BREP で、真なら渡したバイト列を worker へ transfer する(呼び出しの後は使えない)。既定は偽で写しを渡す。 */
   readonly transfer?: boolean;
+  /** 変換の札に出す名前(表示の読み込みは行のタイトル、配置のダイアログはファイル名。詳細設計 §67.8.1)。無ければ形式の名前。 */
+  readonly label?: string;
 }
 
 /** 形式別のローダ(試験は偽で差し替える)。 */
 export interface ModelLoaderDeps {
   readonly ifc: Pick<IfcLoader, 'load'>;
-  readonly occt: Pick<OcctLoader, 'convert'>;
+  /** STEP・IGES・BREP の変換の口(ネイティブ → wasm の切り替え。詳細設計 §67.6)。 */
+  readonly occt: Pick<OcctConvertSwitch, 'convert'>;
   readonly urdf: Pick<UrdfLoader, 'load'>;
 }
 
@@ -73,7 +80,7 @@ export function createPlyMaterial(vertexColors: boolean): MeshPhongMaterial {
 export class ModelLoader {
   readonly #deps: ModelLoaderDeps;
 
-  constructor(deps: ModelLoaderDeps = { ifc: new IfcLoader(), occt: new OcctLoader(), urdf: new UrdfLoader() }) {
+  constructor(deps: ModelLoaderDeps = { ifc: new IfcLoader(), occt: new OcctConvertSwitch({ native: null, wasm: new OcctLoader() }), urdf: new UrdfLoader() }) {
     this.#deps = deps;
   }
 
@@ -99,34 +106,34 @@ export class ModelLoader {
     const manager = createModelLoadingManager();
     const occtFormat = occtFormatOfExtension(ext);
     if (occtFormat !== null) {
-      const result = await this.#deps.occt.convert(bytes, occtFormat, signal, { transfer: options.transfer === true });
-      return { root: buildOcctGroup(result, occtFormat), occtResult: result };
+      const { result, record } = await this.#deps.occt.convert(bytes, occtFormat, signal, { transfer: options.transfer === true, ...(options.label === undefined ? {} : { label: options.label }) });
+      return { root: buildOcctGroup(result, occtFormat), occtResult: result, convert: record };
     }
     switch (ext) {
       case 'obj':
         // 材質は差し替えない(OBJLoader の材質のまま。.mtl は読まない。mmview2 と同じ)
-        return { root: new OBJLoader(manager).parse(decodeText(bytes)), occtResult: null };
+        return { root: new OBJLoader(manager).parse(decodeText(bytes)), occtResult: null, convert: null };
       case 'ply': {
         const geometry = new PLYLoader(manager).parse(bytes);
         if (!geometry.hasAttribute('normal')) geometry.computeVertexNormals();
-        return { root: new Mesh(geometry, createPlyMaterial(geometry.hasAttribute('color'))), occtResult: null };
+        return { root: new Mesh(geometry, createPlyMaterial(geometry.hasAttribute('color'))), occtResult: null, convert: null };
       }
       case 'glb':
-        return { root: (await new GLTFLoader(manager).parseAsync(bytes, '')).scene, occtResult: null };
+        return { root: (await new GLTFLoader(manager).parseAsync(bytes, '')).scene, occtResult: null, convert: null };
       case 'fbx': {
         // 遅延 import: FBX を開かない大半の利用者に FBXLoader のコードを払わせない。回転は掛けない(mmview2 と同じ)。
         const { FBXLoader } = await import('three/examples/jsm/loaders/FBXLoader.js');
         const object = new FBXLoader(manager).parse(bytes, '');
         if (object.animations.length > 0) object.userData['animations'] = object.animations;
-        return { root: wrapInGroup(object), occtResult: null };
+        return { root: wrapInGroup(object), occtResult: null, convert: null };
       }
       case 'dae':
-        return { root: wrapInGroup(parseCollada(manager, decodeText(bytes))), occtResult: null };
+        return { root: wrapInGroup(parseCollada(manager, decodeText(bytes))), occtResult: null, convert: null };
       case 'ifc':
-        return { root: await this.#deps.ifc.load(new Uint8Array(bytes), signal), occtResult: null };
+        return { root: await this.#deps.ifc.load(new Uint8Array(bytes), signal), occtResult: null, convert: null };
       default:
         // 13 の残りは zip(URDF の ZIP)だけ
-        return { root: await this.#deps.urdf.load(new Uint8Array(bytes), meshParsers(manager)), occtResult: null };
+        return { root: await this.#deps.urdf.load(new Uint8Array(bytes), meshParsers(manager)), occtResult: null, convert: null };
     }
   }
 }

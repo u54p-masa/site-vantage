@@ -7,6 +7,8 @@ import { type PaneDisplayPatch, paneDisplayOf } from '../../shared/pane-display.
 import { DisplayPopover } from './display-popover.ts';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild, viewChildren, type OnDestroy, type Signal } from '@angular/core';
 import type { Object3D } from 'three';
+import { type CadConvertRecord, cadUsable } from '../../shared/cad-api.ts';
+import { CadStatusService } from '../services/cad-status.service.ts';
 import type { Point3 } from '../../shared/model3d-api.ts';
 import { type AiWorkFilesProbe, type Model3dProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
 import { WORK_DIR } from '../ai/work-files.ts';
@@ -74,6 +76,7 @@ import { ViewEngine } from '../view/view-engine.ts';
 import { BusyCard } from './model3d/busy-card.ts';
 import { LIBRARY_ITEM_DRAG_TYPE } from './model3d/library-panel.ts';
 import { LoadBadge } from './model3d/load-badge.ts';
+import { CadConvertBadge } from './model3d/cad-convert-badge.ts';
 import { Model3dUiState } from './model3d/model3d-ops-panel.ts';
 import { PlaceDialog, type PlaceDialogRequest, rejectPickedModelFile } from './model3d/place-dialog.ts';
 import { ViewMenu, type ViewMenuItem } from './model3d/view-menu.ts';
@@ -170,11 +173,11 @@ export class Model3dBuilder implements ModelBuilder<Object3D> {
     this.#loader = loader;
   }
 
-  async build(fileName: string, bytes: Uint8Array, signal: AbortSignal): Promise<{ readonly root: Object3D; readonly occtResult: unknown }> {
+  async build(fileName: string, bytes: Uint8Array, signal: AbortSignal, label?: string): Promise<{ readonly root: Object3D; readonly occtResult: unknown; readonly convert: CadConvertRecord | null }> {
     const started = performance.now();
     // 表示の読み込みは読み込んだバイト列をそのまま渡す(詳細設計 §14.5.1)。
     const buffer = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? (bytes.buffer as ArrayBuffer) : bytes.slice().buffer;
-    const result = await this.#loader.load(fileNameExtension(fileName), buffer, signal, { transfer: true });
+    const result = await this.#loader.load(fileNameExtension(fileName), buffer, signal, { transfer: true, ...(label === undefined ? {} : { label }) });
     this.lastLoadMs = performance.now() - started;
     return result;
   }
@@ -251,7 +254,7 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, MeshCompare, BimLegend, FloorMap, OrientIcon, ViewLockIcon, AppLogo, PaneMenu, Pane3d, DisplayPopover, NgTemplateOutlet],
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, CadConvertBadge, MeshCompare, BimLegend, FloorMap, OrientIcon, ViewLockIcon, AppLogo, PaneMenu, Pane3d, DisplayPopover, NgTemplateOutlet],
   host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <!-- 中央パネルの分割レイアウト(詳細設計 §58.5)。プライマリビュー(上の段の左)は @if で包まず、WebGL の canvas を作り直さない。 -->
@@ -415,6 +418,7 @@ interface MenuState {
       <div class="cards">
         <sv-busy-card />
         <sv-load-badge />
+        <sv-cad-convert-badge />
       </div>
       @if (menu(); as m) {
         <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" [pano]="m.pano" [place]="m.place" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
@@ -567,6 +571,8 @@ export class Viewport implements OnDestroy {
   /** 位置登録モードで拾った点の画面の位置(機能設計 §26.6)。 */
   protected readonly locateMarker = signal<{ readonly x: number; readonly y: number } | null>(null);
   readonly #aiLabel = inject(AiLabelService);
+  /** CAD 変換の部品の状態と札(試験の口。詳細設計 §67.9)。 */
+  readonly #cad = inject(CadStatusService);
   protected readonly mesh = inject(MeshService);
   readonly #bim = inject(BimService);
   #bimController: BimController | null = null;
@@ -1248,6 +1254,17 @@ export class Viewport implements OnDestroy {
         meshTiledLayer: () => this.#tiledLayer?.probe() ?? null,
         bimLayer: () => this.#bimController?.probe() ?? null,
         hideVolume: () => (this.#engine === null ? null : { outlines: this.#hideOutline.probe() }),
+        cadConvert: () => {
+          const last = this.#cad.lastConvert();
+          return {
+            installed: cadUsable(this.#cad.status()),
+            lastEngine: last === null ? null : last.method === 'native' ? 'native' : last.method === 'reused' ? null : 'wasm',
+            lastMethod: last?.method ?? null,
+            lastMs: last?.ms ?? null,
+            fallback: last?.fallback ?? null,
+            badge: this.#cad.badge()?.phase ?? null,
+          };
+        },
         plateRun: () => this.#plates.probe(),
         panoView: () => {
           const pc = this.#panoController;

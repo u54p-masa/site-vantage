@@ -23,7 +23,7 @@
 #### 14.5.2. worker
 
 - `occt.worker.ts` は MM `cad-occt.worker.ts` を写し、`wasmBaseUrl` に `new URL('wasm/occt/', document.baseURI)`(`app://site-vantage/wasm/occt/`)を渡す。worker は `new Worker(new URL('./occt.worker.ts', import.meta.url), {type: 'module'})` で作り、既存の復号の worker と同じくビルドに含まれる。
-- 変換は `occt-loader.ts` の待ち行列で 1 本ずつ行い、終わるたびに `terminate` する(4 GB 版の wasm のメモリを持ち越さない)。取り消しは、待ちなら列から外し、変換中なら `terminate` して `aborted` で返す。
+- 変換は `occt-loader.ts` の待ち行列で 1 本ずつ行い、終わるたびに `terminate` する(4 GB 版の wasm のメモリを持ち越さない)。CAD 変換の部品が導入済みなら、`ModelLoader` は先にネイティブの変換を試し、失敗したときだけこの worker を使う(§67.6)。取り消しは、待ちなら列から外し、変換中なら `terminate` して `aborted` で返す。
 - 結果の組み立て(`OcctReadResult` → `Group`)と変換結果の JSON の読み書きは主スレッドの `occt-result-json.ts` で行う。形と名前は MM と同じで、元の版の欄に保存先の版を入れる。
 
 #### 14.5.3. wasm と CSP

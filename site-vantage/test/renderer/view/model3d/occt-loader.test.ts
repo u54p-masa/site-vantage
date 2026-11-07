@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Group } from 'three';
 import { ModelLoader } from '../../../../src/renderer/view/model3d/model-loader.ts';
 import { OcctLoader, isModelLoadAborted } from '../../../../src/renderer/view/model3d/occt-loader.ts';
+import { OcctConvertSwitch } from '../../../../src/renderer/view/model3d/occt-convert-switch.ts';
 import { IfcLoader } from '../../../../src/renderer/view/model3d/ifc-loader.ts';
 import { UrdfLoader } from '../../../../src/renderer/view/model3d/urdf-loader.ts';
 import { bytesOf, fakeIfcApi, fakeOcctWorkers, occtResult } from './model3d-fakes.ts';
@@ -120,7 +121,7 @@ describe('occt-loader', () => {
     await b;
     // model-loader の入口から: 既定は写し、transfer: true で元のバイト列
     const fakes = fakeOcctWorkers();
-    const model = new ModelLoader({ ifc: new IfcLoader(fakeIfcApi()), occt: new OcctLoader({ createWorker: fakes.create, wasmBaseUrl: () => WASM }), urdf: new UrdfLoader() });
+    const model = new ModelLoader({ ifc: new IfcLoader(fakeIfcApi()), occt: new OcctConvertSwitch({ native: null, wasm: new OcctLoader({ createWorker: fakes.create, wasmBaseUrl: () => WASM }) }), urdf: new UrdfLoader() });
     const viaCopy = bytesOf('s');
     const l1 = model.load('stp', viaCopy, live());
     await flush();

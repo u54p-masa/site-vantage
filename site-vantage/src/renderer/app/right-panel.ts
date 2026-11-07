@@ -2,7 +2,7 @@
 // これまで「表示」のタブに並べていた区画の部品は、右パネルが開いている間はすべて置いたままにし、出していない区画は隠す(中身の状態を失わないため)。
 // 3D モデルとライブラリはこれまでのタブ(機能設計 §13.9)と同じく出している間だけ置き、保存先が使えない・認証が要るときは理由を出す(§13.3.7)。
 // 区画への操作の振り分けは機能設計 §21.11(詳細設計 §22.9)。
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import type { RightSectionId } from '../../shared/right-sections.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { MeshService } from '../services/mesh.service.ts';
@@ -14,10 +14,13 @@ import { AiLabelSection } from './ai-label-section.ts';
 import { BimSection } from './bim/bim-section.ts';
 import { ClipPanel } from './clip-panel.ts';
 import { InferenceDialog } from './inference-dialog.ts';
+import { CadConvertDialog } from './model3d/cad-convert-dialog.ts';
 import { MeasurePanel } from './measure-panel.ts';
 import { MeshSection } from './mesh/mesh-section.ts';
 import { LibraryPanel } from './model3d/library-panel.ts';
 import { Model3dPanel } from './model3d/model3d-panel.ts';
+import { Model3dIcon } from './model3d/model3d-icon.ts';
+import { Model3dSettingsPanel } from './model3d/model3d-settings.ts';
 import { PlateSection } from './plate-section.ts';
 import { PoiTools } from './poi-tools.ts';
 import { hiddenSections, shownSection } from './right-toolbar-layout.ts';
@@ -26,7 +29,7 @@ import { VolumePanel } from './volume-panel.ts';
 @Component({
   selector: 'sv-right-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PoiTools, ClipPanel, InferenceDialog, VolumePanel, MeasurePanel, AiLabelSection, PlateSection, MeshSection, BimSection, Model3dPanel, LibraryPanel],
+  imports: [PoiTools, ClipPanel, InferenceDialog, CadConvertDialog, VolumePanel, MeasurePanel, AiLabelSection, PlateSection, MeshSection, BimSection, Model3dPanel, LibraryPanel, Model3dIcon, Model3dSettingsPanel],
   template: `
     <div class="section fill" data-testid="right-section-poi" [hidden]="shown() !== 'poi'"><sv-poi-tools class="grow" /></div>
     <div class="section" data-testid="right-section-clip" [hidden]="shown() !== 'clip'"><sv-clip-panel /></div>
@@ -49,6 +52,13 @@ import { VolumePanel } from './volume-panel.ts';
           </div>
         } @else if (shown() === 'models') {
           @if (site.selectedSite() === null) {
+            <!-- サイトを開いていないときも 3D モデルの設定(末尾の「CAD 変換の部品 [管理]」)へ届く(機能設計 §67.5) -->
+            <div class="no-site-head">
+              <button type="button" class="head-btn" data-testid="model3d-settings-open" [class.on]="noSiteSettings()" [title]="i18n.t('model3d.panel.settings')" [attr.aria-label]="i18n.t('model3d.panel.settings')" [attr.aria-expanded]="noSiteSettings()" (pointerdown)="$event.stopPropagation()" (click)="noSiteSettings.set(!noSiteSettings())"><sv-m3d-icon name="settings" /></button>
+              @if (noSiteSettings()) {
+                <sv-model3d-settings (closed)="noSiteSettings.set(false)" />
+              }
+            </div>
             <p class="gate" data-testid="model3d-no-site">{{ i18n.t('model3d.tabs.noSite') }}</p>
           } @else {
             <sv-model3d-panel class="grow" />
@@ -60,6 +70,7 @@ import { VolumePanel } from './volume-panel.ts';
     }
     <!-- 推論の部品の画面は区画の外に 1 つ置く(隠した区画の中のモーダルは見えないため。機能設計 §21.9) -->
     <sv-inference-dialog />
+    <sv-cad-convert-dialog />
   `,
   styles: `
     :host { display: flex; flex-direction: column; min-height: 0; flex: 1; }
@@ -69,12 +80,17 @@ import { VolumePanel } from './volume-panel.ts';
     .section.fill { overflow: hidden; }
     .section.fill > .grow { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
     .gate { padding: 12px; font-size: 12px; color: var(--muted); }
+    .no-site-head { position: relative; display: flex; justify-content: flex-end; padding: 4px 8px 0; }
+    .head-btn { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; color: var(--app-fg); background: none; border: none; border-radius: 4px; cursor: pointer; }
+    .head-btn:hover, .head-btn.on { background: var(--hover-bg); }
   `,
 })
 export class RightPanel {
   protected readonly i18n = inject(I18nService);
   protected readonly storage = inject(Model3dStorageService);
   protected readonly site = inject(SiteService);
+  /** サイトを開いていないときの 3D モデルの設定の小さな窓(機能設計 §67.5)。 */
+  protected readonly noSiteSettings = signal(false);
   readonly #settings = inject(SettingsService);
   readonly #plate = inject(PlateService);
   readonly #mesh = inject(MeshService);

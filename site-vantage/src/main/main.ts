@@ -40,6 +40,10 @@ import { type InferenceProcess, cleanupLeftover, createRunCommand, defaultProces
 import { selectPackageWith } from './ai/install-job.ts';
 import { LabelRepository } from './ai/label-repository.ts';
 import { createLocalProvider } from './ai/provider/local-provider.ts';
+import { uvCommand } from './python-env/pyenv-paths.ts';
+import { bundledCadDir, cadRoot, platformCadRoot } from './cad/cad-paths.ts';
+import { CadService } from './cad/cad-service.ts';
+import { registerCadIpc } from './cad/cad-ipc.ts';
 import { PROVIDERS, type ProviderContext, type ProviderFactory, createProvider } from './ai/provider/provider-registry.ts';
 import { APP_CLOSE_CHANNELS } from '../shared/model3d-api.ts';
 import { LEGACY_CENTER_LAYOUT } from '../shared/center-layout.ts';
@@ -62,6 +66,7 @@ import {
   RENDERER_AI_RUN_EXPRESSION,
   RENDERER_AI_WORK_FILES_EXPRESSION,
   RENDERER_BUDGET_EXPRESSION,
+  RENDERER_CAD_CONVERT_EXPRESSION,
   RENDERER_FRAME_TIMES_EXPRESSION,
   RENDERER_MESH_LAYER_EXPRESSION,
   RENDERER_BIM_LAYER_EXPRESSION,
@@ -218,6 +223,8 @@ async function start(): Promise<void> {
     selectPackage: selectPackageWith(dialog),
     bundledDir: bundled.dir,
     system32,
+    // 同梱の uv(組み立て済みは resources/uv、開発は tools/uv/<OS>)。無ければ PATH の uv(詳細設計 §66)。
+    uvCommand: uvCommand({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appRoot: APP_ROOT, platform: platform === 'win32' ? 'win32' : 'linux' }),
   };
   let openGuidePath = (path: string): Promise<string> => shell.openPath(path);
   let showGuideInFolder = (path: string): void => shell.showItemInFolder(path);
@@ -426,6 +433,19 @@ async function start(): Promise<void> {
   const record = probe === null ? undefined : (entry: Parameters<IpcLog['invoke']>[0]) => probe.log.invoke(entry);
   registerIpc(ipcMain, appContents, backend, record);
   registerAiIpc(ipcMain, appContents, ai, record);
+  // CAD 変換の部品(詳細設計 §67.1.1)。推論の部品とは導入先・記録・ジョブ・IPC のどれも共有しない。導入先は差し込み口が有効なときだけ替えられる。
+  let cadRootDir = platformCadRoot({ platform, env: process.env, home: homedir() });
+  if (__SV_TEST_HOOKS__ && probe !== null && testOptions !== null) cadRootDir = cadRoot({ hooksEnabled: true, env: process.env });
+  const cad = new CadService({
+    root: cadRootDir,
+    bundledDir: bundledCadDir({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appRoot: APP_ROOT }),
+    uv: providerCtx.uvCommand ?? 'uv',
+    platform,
+    system32,
+    send: (channel, payload) => send(channel, payload),
+  });
+  registerCadIpc(ipcMain, appContents, cad, record);
+  cad.start();
   registerMeshIpc(ipcMain, appContents, mesh, record);
   registerViewerIpc(ipcMain, appContents, viewer, record);
   registerTiledIpc(ipcMain, appContents, tiled, record);
@@ -500,6 +520,7 @@ async function start(): Promise<void> {
       (await appContents()?.executeJavaScript(name === 'meshTiledRun' ? RENDERER_MESH_TILED_RUN_EXPRESSION : RENDERER_MESH_TILED_LAYER_EXPRESSION)) ?? null;
     const readRendererBim = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_BIM_LAYER_EXPRESSION)) ?? null;
     const readRendererHideVolume = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_HIDE_VOLUME_EXPRESSION)) ?? null;
+    const readRendererCad = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_CAD_CONVERT_EXPRESSION)) ?? null;
     installTestHooks(
       globalThis,
       createTestHooks({
@@ -518,6 +539,7 @@ async function start(): Promise<void> {
         bim,
         readRendererBim,
         readRendererHideVolume,
+        readRendererCad,
         readRendererMeshTiled,
         viewer,
       }),

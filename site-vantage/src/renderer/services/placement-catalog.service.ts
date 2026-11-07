@@ -4,7 +4,7 @@ import { signal } from '@angular/core';
 import { type FileRefDto, type PlacementInput, type PlacementListing, type PlacementPutResult, type PlacementRecord, type VersionedDto } from '../../shared/model3d-api.ts';
 import { err, ok, type ErrorKind, type Result } from '../../shared/result.ts';
 import type { DraftSet } from '../view/model3d/drafts.ts';
-import { FILE_NAME_ATTRIBUTE, SOURCE_LIBRARY_ATTRIBUTE, type ModelLoadService } from './model-load.service.ts';
+import { FILE_NAME_ATTRIBUTE, SOURCE_LIBRARY_ATTRIBUTE, type AdoptedConvert, type ModelLoadService } from './model-load.service.ts';
 import type { BusyLease, Model3dBusyService } from './model3d-busy.service.ts';
 import { applyTransform, attributeOf, inputOf, rowFromRecord, transformOf, withAttributes, type Model3dSceneService, type SceneRow } from './model3d-scene.service.ts';
 import type { Model3dStorageService, PrepareStep } from './model3d-storage.service.ts';
@@ -46,6 +46,8 @@ export interface PlaceRequest<T = unknown> {
   readonly icon: { readonly type: 'bytes'; readonly bytes: Uint8Array } | { readonly type: 'copy'; readonly from: FileRefDto } | null;
   /** ダイアログで組み立てたオブジェクト(置いた直後の表示に使う)。 */
   readonly object?: T;
+  /** object を作った変換の結果と記録(STEP・IGES・BREP。詳細設計 §67.8.2、機能設計 §13.23)。 */
+  readonly converted?: AdoptedConvert;
 }
 
 /** 属性編集の変更(機能設計 §13.21.4)。 */
@@ -345,7 +347,7 @@ export class PlacementCatalogService<T = unknown> {
     this.#deps.scene.select(row.id);
     this.created.update((c) => ({ id: row.id, name: content.title, seq: (c?.seq ?? 0) + 1 }));
     const source: FileRefDto = { area: 'placementModel', handle: site.handle, id: row.id, name: fileName };
-    if (request.object !== undefined) this.#deps.loader.adopt(row.id, request.object, source);
+    if (request.object !== undefined) this.#deps.loader.adopt(row.id, request.object, source, request.converted);
     else void this.#deps.loader.show(row.id);
     // 記録の時刻・アイコンの有無はメインが決めるので読み直して揃える。
     void this.refresh();

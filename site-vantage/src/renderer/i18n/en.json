@@ -306,7 +306,8 @@
     "inference": "The inference component cannot continue.",
     "skipped": "The panorama was skipped.",
     "mesh": "Meshing cannot continue.",
-    "bim": "Element fitting cannot continue."
+    "bim": "Element fitting cannot continue.",
+    "cad": "The CAD converter cannot continue."
   },
   "cache": {
     "title": "Cache",
@@ -1194,6 +1195,7 @@
       "gated": "Access to the model has not been approved. Request it on Hugging Face.",
       "fetchFailed": "Could not download the models.",
       "cancelled": "Cancelled.",
+      "noUv": "uv (used to create the Python environment) is not available.",
       "samSlow": "GPU on which SAM runs slowly",
       "cpuOnly": "AI labeling is not available with the CPU-only inference component (only meshing is available)."
     },
@@ -1250,7 +1252,8 @@
         "memory": "PC memory",
         "disk": "Disk",
         "wsl": "WSL2",
-        "wslGpu": "GPU in WSL2"
+        "wslGpu": "GPU in WSL2",
+        "uv": "uv (Python environment)"
       },
       "models": "Models and licenses",
       "modelId": "Model",
@@ -1938,6 +1941,85 @@
     },
     "defaultName": "Tiled mesh {date}",
     "listTiles": "tiled, {count} tiles"
+  },
+  "cadConvert": {
+    "title": "CAD converter",
+    "description": "Builds display meshes for STEP, IGES and BREP with the native converter (OpenCASCADE) on this PC. Without it, the app converts with its built-in wasm. Installing needs an internet connection.",
+    "close": "Close",
+    "settingsItem": "CAD converter",
+    "manage": "Manage",
+    "state": {
+      "notInstalled": "Status: not installed",
+      "installed": "Status: installed {version}, disk usage {size} MB",
+      "broken": "Status: broken ({reason}). Please reinstall.",
+      "update": "This app uses version {version}. Models are converted with wasm until you update."
+    },
+    "running": "Status: working ({index} / {count} {stage})",
+    "stage": {
+      "check": "Checking before installation",
+      "env": "Creating the Python and OpenCASCADE environment",
+      "verify": "Verifying the conversion",
+      "record": "Writing the record",
+      "cleanup": "Cleaning up"
+    },
+    "checks": "Checks before installation",
+    "check": {
+      "os": "OS (Windows or Ubuntu, x64)",
+      "disk": "Free disk space (1 GB)",
+      "uv": "Bundled uv"
+    },
+    "versionHeading": "Version to install",
+    "versionInfo": "Component {version} (Python 3.12, cadquery-ocp). Determined by the app version.",
+    "lastHeading": "Last conversion",
+    "lastNone": "No conversion in this session yet.",
+    "lastLine": "{label} conversion: {method} {time} s",
+    "lastFallback": "(native conversion failed: {reason})",
+    "failed": "Failed: {reason}",
+    "op": {
+      "install": "Install",
+      "reinstall": "Reinstall",
+      "update": "Update ({version})",
+      "remove": "Remove",
+      "cancel": "Cancel"
+    },
+    "removeConfirm": "Remove the CAD converter? Converted results and 3D models are kept.",
+    "removeYes": "Remove",
+    "removeNo": "Keep",
+    "reason": {
+      "unsupportedOs": "This OS is not supported",
+      "noDisk": "Not enough free disk space (1 GB or more is needed)",
+      "noUv": "The installer tool (bundled uv) is missing",
+      "envFailed": "Could not create the environment. Check the internet connection",
+      "verifyFailed": "Verification failed",
+      "recordBroken": "The installation record is broken",
+      "cancelled": "Cancelled",
+      "notInstalled": "Not available",
+      "envBroken": "The environment is broken",
+      "readFailed": "Could not read the file",
+      "empty": "The file has no shape",
+      "meshFailed": "Could not tessellate the faces",
+      "writeFailed": "Could not write the result",
+      "convertFailed": "Conversion failed",
+      "glbInvalid": "Could not read the conversion result",
+      "spawnFailed": "Could not start the converter"
+    },
+    "engine": {
+      "native": "native",
+      "wasm": "wasm"
+    },
+    "method": {
+      "native": "native",
+      "wasm": "wasm",
+      "reused": "converted result",
+      "wasmFallback": "wasm (native conversion failed)"
+    },
+    "badge": {
+      "running": "Converting CAD model ({engine})",
+      "elapsed": "{seconds} s",
+      "cancel": "Cancel",
+      "done": "Conversion: {method} {time} s"
+    },
+    "attr": "Conversion: {method} ({time} s)"
   },
   "bim": {
     "title": "Element fitting",

@@ -212,3 +212,27 @@ describe('UT-1589 ダイアログ・プレビュー・メニューの辞書の�
     expect(read('app/model3d/model3d-row.ts')).toMatch(/ui\.listScrolled\(\);\s*untracked\(\(\) => this\.zoomHide\(\)\);/);
   });
 });
+
+describe('UT-7165 属性編集の attr-cad-convert の行は convertOf(id) の方式と時間を出し、null なら行を出さない', () => {
+  it('原文と辞書', () => {
+    const src = read('app/model3d/place-dialog.ts');
+    const section = src.slice(src.indexOf("i18n.t('model3d.place.sectionTransform')"), src.indexOf("i18n.t('model3d.place.sectionIcon')"));
+    expect(section).toContain('@if (cadConvert(); as c) {');
+    expect(section).toContain('data-testid="attr-cad-convert"');
+    expect(section).toContain("i18n.t('cadConvert.attr', { method: i18n.t('cadConvert.method.' + c.method), time: (c.ms / 1000).toFixed(1) })");
+    expect(src).toMatch(/if \(r\.type === 'edit'\) return this\.#loads\?\.convertOf\(r\.row\.id\) \?\? null;/);
+    expect(src).toContain('return this.preview()?.convert() ?? this.#trialConvert();');
+    // 置いたときはプレビューの変換の結果と記録を渡す(属性編集の行と変換結果の書き。FT-4713・FT-4718)。
+    expect(src).toContain('{ occtResult: preview.occtResult, convert: preview.convert() }');
+    expect(src).toContain('...(converted === undefined ? {} : { converted })');
+    expect(read('services/placement-catalog.service.ts')).toContain('this.#deps.loader.adopt(row.id, request.object, source, request.converted)');
+    for (const lang of ['ja', 'en']) {
+      const d = JSON.parse(read(`i18n/${lang}.json`)) as { cadConvert: { attr: string; method: Record<string, string> } };
+      expect(d.cadConvert.attr).toContain('{method}');
+      expect(d.cadConvert.attr).toContain('{time}');
+      for (const m of ['native', 'wasm', 'reused', 'wasmFallback']) expect(d.cadConvert.method[m], `${lang} ${m}`).toBeTypeOf('string');
+    }
+    const ja = JSON.parse(read('i18n/ja.json')) as { cadConvert: { attr: string } };
+    expect(ja.cadConvert.attr.startsWith('変換: ')).toBe(true);
+  });
+});

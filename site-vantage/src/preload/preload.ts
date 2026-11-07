@@ -3,6 +3,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { CHANNELS, type SiteVantageBridge, isAuthChanged, isConnectivityChanged } from '../shared/bridge-api.ts';
 import { AI_CHANNELS as A, AI_EVENTS, isAiInstallProgress, isAiStatus } from '../shared/ai-api.ts';
+import { CAD_CHANNELS as CD, CAD_EVENTS, isCadInstallProgress, isCadStatus } from '../shared/cad-api.ts';
 import { BIM_CHANNELS as B, BIM_EVENTS, isBimChanged, isBimProgress } from '../shared/bim-api.ts';
 import { isCacheView } from '../shared/cache-api.ts';
 import { MESH_CHANNELS as MC, MESH_EVENTS, isMeshProgress } from '../shared/mesh-api.ts';
@@ -128,6 +129,15 @@ const bridge: SiteVantageBridge = {
   labelsDelete: (handle, id) => ipcRenderer.invoke(A.labelsDelete, handle, id),
   onAiChanged: (listener) => subscribe(AI_EVENTS.changed, isAiStatus, listener),
   onAiInstallProgress: (listener) => subscribe(AI_EVENTS.installProgress, isAiInstallProgress, listener),
+
+  // CAD 変換の部品(詳細設計 §67.1.2)。ファイル名は運ばない。
+  cadStatus: () => ipcRenderer.invoke(CD.status),
+  cadInstall: (op) => ipcRenderer.invoke(CD.install, op),
+  cadInstallCancel: () => ipcRenderer.invoke(CD.installCancel),
+  cadConvert: (requestId, format, bytes) => ipcRenderer.invoke(CD.convert, requestId, format, bytes),
+  cadConvertCancel: (requestId) => ipcRenderer.invoke(CD.convertCancel, requestId),
+  onCadChanged: (listener) => subscribe(CAD_EVENTS.changed, isCadStatus, listener),
+  onCadInstallProgress: (listener) => subscribe(CAD_EVENTS.installProgress, isCadInstallProgress, listener),
 
   viewerPanoramas: (handle) => ipcRenderer.invoke(V.panoramas, handle),
   viewerPanoImage: (request) => ipcRenderer.invoke(V.panoImage, request),
