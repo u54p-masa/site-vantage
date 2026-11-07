@@ -148,16 +148,16 @@ cases:
 
   - id: UT-6711
     type: blackbox
-    title: "固定のボタンの原文と辞書: 3 つのボタンを向きのボタンの組の後に点群の表示の間だけ置いて setViewLock へ配線し、向き・ドールハウス・オービットを固定の間に無効にし、辞書に 4 つの鍵がある"
+    title: "固定の選択肢の原文と辞書: 3 つの選択肢を視点の操作のパネルの向きの段の後に置いて setViewLock へ配線し、向き・ドールハウス・オービットを固定の間に無効にし、辞書に 4 つの鍵がある"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/app/viewport.ts の固定のボタンの組・toggleViewLock・viewLockChanged、src/renderer/app/view-lock-icon.ts、src/renderer/i18n/{ja,en}.json"
-    design_ref: "detailed-design.md §60.5"
+    target: "src/renderer/app/viewport.ts の viewOps・viewOp・dollhouseRow・toggleViewLock・viewLockChanged、src/renderer/app/view-ops-menu.ts の lockOps、src/renderer/app/view-lock-icon.ts、src/renderer/i18n/{ja,en}.json"
+    design_ref: "detailed-design.md §60.5、detailed-design.md §58.17"
     spec_file: site-vantage/test/renderer/app/view-lock-sources.test.ts
     implemented: true
-    input: "viewport.ts・view-lock-icon.ts・ja.json・en.json の原文"
-    expected: "'view-lock-' + b・data-testid=\"view-lock\"・view.lockLabel の aria-label・aria-pressed・toggleViewLock・アイコン・lockButtons・setViewLock の配線・viewLockChanged の写しがあり、組が向きのボタンの組の後で同じ @if の中、view-dollhouse-toggle・view-orbit・view-orient-* の disabled に viewLock() !== 'none' があり view-projection には無い。アイコンが ORIENT_ICONS を使いサイドの弧を持つ。ja・en の view に lockLabel・lockTop・lockBottom・lockSide がある"
+    input: "viewport.ts・view-ops-menu.ts・view-lock-icon.ts・ja.json・en.json の原文"
+    expected: "viewport.ts に sv-view-ops-menu の lock、lockOps(lock, noBox || plan || this.hide.editing())、toggleViewLock(op.lock) の振り分け、setViewLock の配線・viewLockChanged の写しがあり、lockOps が orientOps の後。view-orbit の選択肢・orientOps・dollhouseRow の disabled に固定の条件があり、view-projection には無い。view-ops-menu.ts に VIEW_LOCK_OPS = ['top', 'bottom', 'side']・view-lock- の id・on: lock === b・3 つの題・段の題 view.lockLabel がある。アイコンが ORIENT_ICONS を使いサイドの弧を持つ。ja・en の view に lockLabel・lockTop・lockBottom・lockSide がある"
 
   - id: UT-6712
     type: blackbox

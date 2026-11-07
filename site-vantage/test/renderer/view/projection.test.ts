@@ -234,17 +234,16 @@ describe('UT-6313 設定 projection は既定が透視で、2 つの値だけを
 const ROOT = join(process.cwd(), 'src', 'renderer');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 
-describe('UT-6314 投影のボタンの原文と辞書: viewport が view-projection を点群の表示の道具の組に置いて設定の保存と setProjection へ配線し、オービットのボタンが平行投影の間も押せ、辞書に名前の鍵がある', () => {
+describe('UT-6314 投影の選択肢の原文と辞書: viewport が view-projection を視点の操作のパネルのカメラの段に置いて設定の保存と setProjection へ配線し、オービットの選択肢が平行投影の間も押せ、辞書に名前の鍵がある', () => {
   it('原文', () => {
     const vp = read('app/viewport.ts');
-    for (const s of ['data-testid="view-projection"', "setProjection(ortho() ? 'perspective' : 'ortho')", "[attr.aria-label]=\"i18n.t('view.projectionTitle')\"", 'void this.#settings.patch({ projection })', 'c?.setProjection(projection)']) expect(vp, s).toContain(s);
+    for (const s of ["id: 'view-projection'", "title: 'view.projectionTitle'", "this.setProjection(this.ortho() ? 'perspective' : 'ortho')", 'void this.#settings.patch({ projection })', 'c?.setProjection(projection)']) expect(vp, s).toContain(s);
     // 平行投影の間もオービットの入切を押せる(機能設計 §53.2。2026-11-06)
-    expect(vp).not.toMatch(/data-testid="view-orbit"[^>]*\[disabled\]="[^"]*ortho\(\)/);
-    expect(vp).not.toMatch(/data-testid="view-orbit"[^>]*\[class\.on\]="[^"]*ortho\(\)/);
-    expect(vp).toMatch(/data-testid="view-projection"[^>]*\[disabled\]="[^"]*volume\.plan\(\)/);
-    // パノラマの表示では無効でなく出さない(点群の表示の道具の組ごと @if。機能設計 §53.4、2026-11-06)。
-    // 点群の表示の道具の組は切り替えの右の 1 つの組で、点群の表示の間だけ中の道具を出す(2026-11-07)。
-    expect(vp).toMatch(/<div class="modes cloud-tools" data-testid="view-cloud-tools"[\s\S]*?@if \(panoView\.kind\(\) === 'cloud'\) \{[\s\S]*?data-testid="view-projection"[\s\S]*?\}\s*@if \(displayOpen\(\)/);
+    expect(vp).not.toMatch(/id: 'view-orbit'[^}]*ortho\(\)/);
+    expect(vp).toMatch(/id: 'view-projection'[^}]*disabled: noBox \|\| plan \}/);
+    expect(vp).toContain('const plan = this.volume.measuring() && this.volume.plan();');
+    // パノラマの表示では無効でなく出さない(視点の操作のボタンごと @if。機能設計 §53.4・§58.15、2026-11-07)。
+    expect(vp).toMatch(/@if \(panoView\.kind\(\) === 'cloud'\) \{\s*<sv-view-ops-menu /);
   });
   it('辞書', () => {
     for (const lang of ['ja', 'en']) {

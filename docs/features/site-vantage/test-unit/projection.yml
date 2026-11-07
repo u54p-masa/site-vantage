@@ -187,16 +187,16 @@ cases:
 
   - id: UT-6314
     type: blackbox
-    title: "投影のボタンの原文と辞書: viewport が view-projection を点群の表示の道具の組に置いて設定の保存と setProjection へ配線し、オービットのボタンが平行投影の間も押せ、辞書に名前の鍵がある"
+    title: "投影の選択肢の原文と辞書: viewport が view-projection を視点の操作のパネルのカメラの段に置いて設定の保存と setProjection へ配線し、オービットの選択肢が平行投影の間も押せ、辞書に名前の鍵がある"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/app/viewport.ts、src/renderer/i18n/{ja,en}.json"
+    target: "src/renderer/app/viewport.ts の viewOps・viewOp、src/renderer/i18n/{ja,en}.json"
     design_ref: "detailed-design.md §53.10、functional-design.md §53.4"
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
     input: "viewport.ts と ja / en の辞書の原文"
-    expected: "view-projection・切り替えの式・aria-label・settings.patch・setProjection の effect が在り、view-orbit の disabled と押した見た目に ortho() が無く、view-projection の disabled に平面図の条件がある。view-projection は @if (panoView.kind() === 'cloud') の中の view-cloud-tools の組にある。ja / en の view に projectionTitle がある"
+    expected: "view-projection の選択肢・題 view.projectionTitle・切り替えの式・settings.patch・setProjection の effect が在り、view-orbit の選択肢に ortho() が無く、view-projection の disabled が noBox || plan(平面図の条件)。sv-view-ops-menu は @if (panoView.kind() === 'cloud') の中にある。ja / en の view に projectionTitle がある"
 
   - id: UT-6315
     type: blackbox

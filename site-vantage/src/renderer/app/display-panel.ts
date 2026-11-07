@@ -1,7 +1,7 @@
 // 表示設定のパネル(機能設計 §2.6・§21.11・§47.2、詳細設計 §22.9・§47.6)。値は入力 display で受け、変更は displayChange で返す(2026-11-07 にペインごとの表示設定にした。右パネルの「表示」の区画は primary-display-panel.ts、帯の「⋯」は display-popover.ts が包む)。
 // 並び(2026-11-07 ユーザー指示): 「点群品質の設定」→ 表示クオリティのプリセット 4 つ(3D モデルの操作パネルのショートカット model3d-ops-panel.ts の .mode-shortcut-grid と同じ格子のボタン。アイコンの下に文字)→
 // 「詳細設定」で開閉する範囲・詳細度・最小ノードサイズ・上限 → 「点群表示の設定」→ 点群表示のプリセット 3 つ(カラー・データセット・X-Ray。pane-display.ts の DISPLAY_PRESETS)→ 「詳細設定」で開閉する点の色・透明度・点の大きさの方式・点の大きさ →
-// プリセットと別の項目(エッジの強調・背景色)。上限もペインごと(全ペイン共通の項目は無い)。ロケーションマーカーの遮蔽はこのパネルでなく帯のアイコンボタン(§20.5.12)。2026-11-05 に「表示の設定」の区画(settings-panel.ts)から分けた。
+// プリセットと別の項目(ドールハウス表示・エッジの強調・背景色。ドールハウスは入力 dollhouse を渡したときだけ出す)。上限もペインごと(全ペイン共通の項目は無い)。ロケーションマーカーの遮蔽はこのパネルでなく帯のアイコンボタン(§20.5.12)。2026-11-05 に「表示の設定」の区画(settings-panel.ts)から分けた。
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { BACKGROUND_PRESETS, DEFAULT_BACKGROUND, SETTINGS_LIMITS } from '../../shared/bridge-api.ts';
 import {
@@ -25,6 +25,12 @@ import { I18nService } from '../services/i18n.service.ts';
 import { DISPLAY_PRESET_IDS, type DisplayPresetId, type PaneDisplay, type PaneDisplayPatch, POINT_BUDGET_OPTIONS, displayPresetPatch, matchingDisplayPreset } from '../../shared/pane-display.ts';
 
 type QualityKey = 'range' | 'maxDepth' | 'minNodePixels';
+
+/** 表示設定のパネルのドールハウス表示の行(機能設計 §11.3)。 */
+export interface DollhouseRow {
+  readonly on: boolean;
+  readonly disabled: boolean;
+}
 
 @Component({
   selector: 'sv-display-panel',
@@ -116,7 +122,13 @@ type QualityKey = 'range' | 'maxDepth' | 'minNodePixels';
         </div>
       }
       <hr class="divider" />
-      <!-- プリセットと別の項目: エッジの強調・背景色。 -->
+      <!-- プリセットと別の項目: ドールハウス表示・エッジの強調・背景色。ドールハウスはペインの表示設定(PaneDisplay)でなく視点の状態なので、値は入力 dollhouse で受け、変更は dollhouseChange で返す(機能設計 §11.3・§47.2。2026-11-07 ユーザー指示で帯のボタンから移した)。 -->
+      @if (dollhouse(); as d) {
+        <label class="field check">
+          <input type="checkbox" data-testid="view-dollhouse-toggle" [checked]="d.on" [disabled]="d.disabled" (change)="onDollhouse($event)" />
+          <span>{{ i18n.t('view.dollhouseDisplay') }}</span>
+        </label>
+      }
       <label class="field check">
         <input type="checkbox" data-testid="cloud-edl" [checked]="edl()" (change)="onEdl($event)" />
         <span>{{ i18n.t('settings.edl') }}</span>
@@ -170,6 +182,10 @@ export class DisplayPanel {
   /** 表示設定(プライマリは AppSettings の値、副ペインはそのペインの display)。 */
   readonly display = input.required<PaneDisplay>();
   readonly displayChange = output<PaneDisplayPatch>();
+  /** ドールハウス表示の行(押した見た目と押せないか)。null なら行を出さない(右パネルの「表示」の区画)。 */
+  readonly dollhouse = input<DollhouseRow | null>(null);
+  /** ドールハウス表示の入切(真 = ドールハウス)。 */
+  readonly dollhouseChange = output<boolean>();
   protected readonly limits = SETTINGS_LIMITS;
   protected readonly colorModes = POINT_COLOR_MODES;
   protected readonly colorModeLabels: Readonly<Record<PointColorMode, string>> = { rgb: 'settings.pointColorRgb', dataset: 'settings.pointColorDataset', mono: 'settings.pointColorMono' };
@@ -225,6 +241,10 @@ export class DisplayPanel {
 
   protected onEdl(e: Event): void {
     this.#emit({ edl: (e.target as HTMLInputElement).checked });
+  }
+
+  protected onDollhouse(e: Event): void {
+    this.dollhouseChange.emit((e.target as HTMLInputElement).checked);
   }
 
   /** 透明度の確定(範囲の端と刻みへ丸め、数でなければ今の値へ戻す)。 */

@@ -213,16 +213,16 @@ cases:
 
   - id: UT-3030
     type: whitebox
-    title: "<sv-display-panel> は見出し「表示」と、点群品質のプリセットと詳細設定、点群表示のプリセットと詳細設定、エッジの強調・背景色をこの順に持ち、遮蔽の入切を持たない(値は入力 display、変更は出力 displayChange)"
+    title: "<sv-display-panel> は見出し「表示」と、点群品質のプリセットと詳細設定、点群表示のプリセットと詳細設定、ドールハウス表示(入力 dollhouse を渡したときだけ)・エッジの強調・背景色をこの順に持ち、遮蔽の入切を持たない(値は入力 display、変更は出力 displayChange)"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/app/display-panel.ts"
-    design_ref: "detailed-design.md §22.9、functional-design.md §21.11"
+    design_ref: "detailed-design.md §22.9、functional-design.md §21.11、detailed-design.md §47.6"
     spec_file: site-vantage/test/renderer/app/right-split-sources.test.ts
     implemented: true
     input: "display-panel.ts の原文"
-    expected: "settings.displayTitle の見出し、cloud-quality-presets・'cloud-quality-preset-' + p・cloud-quality-more・cloud-quality-panel・q.testId・point-budget・display-presets・'display-preset-' + p・display-more・display-detail-panel・point-color-mode・point-transparency・point-size-mode・point-size・point-size-value・cloud-edl・background-color・'background-preset-' +・background-reset の testId を持ち、settings.qualityTitle → cloud-quality-presets → cloud-quality-more → settings.displayPresetTitle → display-presets → display-more → cloud-edl → background-color の順。marker-occlusion と crop-・floor-cut-・show-pois・inference-open・plate・bim- の testId を持たない"
+    expected: "settings.displayTitle の見出し、cloud-quality-presets・'cloud-quality-preset-' + p・cloud-quality-more・cloud-quality-panel・q.testId・point-budget・display-presets・'display-preset-' + p・display-more・display-detail-panel・point-color-mode・point-transparency・point-size-mode・point-size・point-size-value・cloud-edl・background-color・'background-preset-' +・background-reset の testId を持ち、settings.qualityTitle → cloud-quality-presets → cloud-quality-more → settings.displayPresetTitle → display-presets → display-more → view-dollhouse-toggle → cloud-edl → background-color の順。view-dollhouse-toggle は @if (dollhouse(); as d) の中のチェックボックス(checked は d.on、disabled は d.disabled)で名前は view.dollhouseDisplay。marker-occlusion と crop-・floor-cut-・show-pois・inference-open・plate・bim- の testId を持たない"
 
   - id: UT-3031
     type: whitebox

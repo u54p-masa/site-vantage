@@ -137,6 +137,23 @@
     "orientSide": "サイドビュー",
     "orientBird": "バードビュー(45°)",
     "dollhouse": "ドールハウス",
+    "dollhouseDisplay": "ドールハウス表示",
+    "ops": {
+      "menu": "視点の操作",
+      "camera": "カメラ",
+      "ortho": "平行投影",
+      "top": "トップ",
+      "bottom": "ボトム",
+      "side": "サイド",
+      "bird": "バード",
+      "lockTop": "トップ固定",
+      "lockBottom": "ボトム固定",
+      "lockSide": "サイド固定",
+      "crop": {
+        "own": "個別クロップ",
+        "linked": "連動クロップ"
+      }
+    },
     "orbitMode": "オービット",
     "floorCut": "{height} m より上を除く",
     "separator": "・"

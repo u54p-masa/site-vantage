@@ -202,13 +202,14 @@ cases:
 
   - id: UT-5730
     type: whitebox
-    title: "向きのボタンの原文と辞書: viewport が 4 つのボタンを orientAt で orient へ配線し、オービットのボタンがクロップ中も押せ、辞書に 5 つの鍵がある"
+    title: "向きの選択肢の原文と辞書: viewport が視点の操作のパネルの 4 つの選択肢を orientAt で orient へ配線し、オービットの選択肢がクロップ中も押せ、辞書に 5 つの鍵がある"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/app/viewport.ts, src/renderer/app/orient-icon.ts, src/renderer/i18n/ja.json, src/renderer/i18n/en.json"
+    target: "src/renderer/app/viewport.ts, src/renderer/app/view-ops-menu.ts, src/renderer/app/orient-icon.ts, src/renderer/i18n/ja.json, src/renderer/i18n/en.json"
     design_ref: "detailed-design.md §45.7"
     spec_file: site-vantage/test/renderer/app/crop-orient-sources.test.ts
     implemented: true
-    input: "viewport.ts・orient-icon.ts の原文と ja / en の辞書"
-    expected: "viewport に view-orient- の testid・controller()?.orient(・sv-orient-icon・orientAt(b) の配線・クロップ中の一人称で dollhouse.setCamera('orbit')、view-orbit に crop.active() が無い、orient-icon に 4 つの名前、view.orientLabel・orientTop・orientBottom・orientSide・orientBird が ja / en の双方にある"
+    input: "viewport.ts・view-ops-menu.ts・orient-icon.ts の原文と ja / en の辞書"
+    expected: "viewport に controller()?.orient(・orientOps(ORIENT_BUTTONS・orientAt(op.orient) の振り分け・クロップ中の一人称で dollhouse.setCamera('orbit')、view-orbit の選択肢に crop.active() が無い。view-ops-menu に view-orient- の id・sv-orient-icon・段の題 view.orientLabel・題 view.orientTop / view.orientBird・on: null。orient-icon に 4 つの名前、view.orientLabel・orientTop・orientBottom・orientSide・orientBird が ja / en の双方にある"
+

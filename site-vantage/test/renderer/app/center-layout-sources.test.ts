@@ -43,31 +43,80 @@ function bandOrder(src: string, pattern: RegExp): string[] {
 describe('UT-6537 ViewToolbar とペインの部品の原文が pane-<位置>- の testid とプライマリと同じアイコンの部品を持ち、帯の並びがプライマリと同じ', () => {
   it('部品と並び', () => {
     const tb = read('app/view-toolbar.ts');
-    for (const s of ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', "id('pano-markers-occlusion')", 'view-dollhouse-toggle', 'view-orbit', 'view-projection', "id('view-crop-' + c)", "id('view-display-menu')", "'view-orient-' + b", "'view-lock-' + b", 'view-fit', '<sv-orient-icon [name]="b" />', '<sv-view-lock-icon [name]="b" />']) expect(tb, s).toContain(s);
+    for (const s of ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', "id('pano-markers-occlusion')", "id('view-display-menu')", '<sv-view-ops-menu [prefix]="prefix()" [lock]="s().viewLock"', "id: 'view-orbit'", "id: 'view-projection'", "id: 'view-crop-' + c", 'orientOps(ORIENT_BUTTONS', 'lockOps(lock', 'view-fit', '[dollhouse]="dollhouseRow()"']) expect(tb, s).toContain(s);
+    // 視点の操作・ドールハウスは帯のボタンとして置かない(2026-11-07。パネルと表示設定へ移した)。
+    for (const s of ["id('view-dollhouse-toggle')", "'view-orient-' + b", "'view-lock-' + b", 'class="modes orient"', 'class="modes view-lock"']) expect(tb, s).not.toContain(s);
     const pane = read('app/pane-3d.ts');
     expect(pane).toContain('<sv-view-toolbar');
     expect(pane).toContain("'pane-' + slot() + '-'");
     // プライマリの帯(viewport.ts)と同じ並び(両方を同時に直す。詳細設計 §58.16)。
-    const names = ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', 'pano-markers-occlusion', 'view-cloud-tools', 'view-dollhouse-toggle', 'view-orbit', 'view-projection', 'view-crop', 'view-display-menu', 'view-orient-', 'view-lock', 'view-lock-', 'view-fit'];
+    const names = ['view-kind-cloud', 'view-kind-pano', 'pano-markers-toggle', 'pano-markers-occlusion', 'view-cloud-tools', 'view-display-menu', 'sv-view-ops-menu', 'view-fit'];
     const re = new RegExp(`(${names.map((n) => n.replace(/[-]/g, '\\-')).join('|')})`, 'g');
     const vp = read('app/viewport.ts');
     const band = vp.slice(vp.indexOf('<div class="tools">'), vp.indexOf('data-testid="view-fit"') + 40);
     const primary = bandOrder(band, re).filter((n, i, a) => a.indexOf(n) === i);
     const tbBand = tb.slice(tb.indexOf('<div class="tools">'), tb.indexOf("id('view-fit')") + 40);
     const mine = bandOrder(tbBand, re).filter((n, i, a) => a.indexOf(n) === i);
+    expect(primary).toEqual(['view-kind-cloud', 'view-kind-pano', 'view-cloud-tools', 'pano-markers-toggle', 'pano-markers-occlusion', 'view-display-menu', 'sv-view-ops-menu', 'view-fit']);
     expect(mine).toEqual(primary);
+    for (const s of ['data-testid="view-dollhouse-toggle"', "'view-orient-' + b", "'view-lock-' + b"]) expect(band, s).not.toContain(s);
   });
 });
 
-describe('UT-6544 帯のクロップの当て方は own・linked の 2 つのトグルで、押している方をもう一度押すと off を出す(off のボタンは置かない)', () => {
+describe('UT-6544 パネルのクロップの当て方は own・linked の 2 つのトグルで、押している方をもう一度押すと off を出す(off のボタンは置かない)', () => {
   it('原文', () => {
     const tb = read('app/view-toolbar.ts');
     expect(tb).toContain("cropModes: readonly CropOn[] = ['own', 'linked']");
-    expect(tb).toContain("emit({ kind: 'crop', crop: s().crop === c ? 'off' : c })");
-    expect(tb).not.toContain("off: 'M");
+    expect(tb).toContain("this.emit({ kind: 'crop', crop: this.s().crop === c ? 'off' : c })");
+    expect(tb).toContain("title: 'layout.crop.' + c");
+    expect(tb).not.toContain("'view-crop-off'");
     for (const lang of ['ja', 'en']) {
-      const d = JSON.parse(readFileSync(join(ROOT, 'i18n', `${lang}.json`), 'utf8')) as { layout: { crop: Record<string, unknown> } };
+      const d = JSON.parse(readFileSync(join(ROOT, 'i18n', `${lang}.json`), 'utf8')) as { layout: { crop: Record<string, unknown> }; view: { ops: { crop: Record<string, unknown> } } };
       for (const k of ['own', 'linked']) expect(typeof d.layout.crop[k], `${lang} layout.crop.${k}`).toBe('string');
+      for (const k of ['own', 'linked']) expect(typeof d.view.ops.crop[k], `${lang} view.ops.crop.${k}`).toBe('string');
+    }
+  });
+});
+
+describe('UT-6549 視点の操作のボタンとパネルの原文と辞書: プライマリが 3 つの段(カメラ・向き・固定)を今までのボタンと同じ条件で組み、パネルは選択肢をアイコン + 下に文字で並べ、ボタンは固定の間その固定のアイコン', () => {
+  it('原文', () => {
+    const vp = read('app/viewport.ts');
+    for (const s of [
+      '<sv-view-ops-menu [lock]="viewLock()" [groups]="viewOps()" (chosen)="viewOp($event)" />',
+      "{ id: 'view-orbit', label: 'view.orbit', title: 'view.orbit', icon: 'orbit', on: this.dollhouse.isOrbit(), disabled: noBox || lock !== 'none' }",
+      "{ id: 'view-projection', label: 'view.ops.ortho', title: 'view.projectionTitle', icon: 'projection', on: this.ortho(), disabled: noBox || plan }",
+      "{ id: 'view-crop', label: 'settings.crop', title: 'settings.crop', icon: 'crop', on: this.crop.active(), disabled: !this.crop.canToggle() }",
+      "orientOps(ORIENT_BUTTONS, noBox || plan || this.hide.editing() || lock !== 'none')",
+      'lockOps(lock, noBox || plan || this.hide.editing())',
+      "this.dollhouse.setCamera(this.dollhouse.isOrbit() ? 'firstPerson' : 'orbit')",
+      'this.crop.setEnabled(!this.crop.active())',
+    ])
+      expect(vp, s).toContain(s);
+    // 視点の操作は点群の表示の間だけ出す。
+    expect(vp).toMatch(/@if \(panoView\.kind\(\) === 'cloud'\) \{\s*<sv-view-ops-menu /);
+    const menu = read('app/view-ops-menu.ts');
+    for (const s of [
+      "[attr.data-testid]=\"prefix() + 'view-menu'\"",
+      "[attr.data-testid]=\"prefix() + 'view-menu-panel'\"",
+      '[attr.data-testid]="prefix() + it.id"',
+      "[class.on]=\"lock() !== 'none'\"",
+      '<sv-view-lock-icon [name]="l" />',
+      '<sv-orient-icon [name]="orientOf(it.icon)" />',
+      '<span>{{ i18n.t(it.label) }}</span>',
+      '[attr.aria-pressed]="it.on"',
+      '[disabled]="it.disabled"',
+      "'(pointerenter)': 'menu.enter()'",
+      "'(pointerleave)': 'menu.leave()'",
+      "'(document:keydown.escape)': 'menu.close()'",
+      'grid-auto-rows: 44px',
+    ])
+      expect(menu, s).toContain(s);
+  });
+  it('辞書', () => {
+    for (const lang of ['ja', 'en']) {
+      const view = (JSON.parse(read(`i18n/${lang}.json`)) as { view: Record<string, unknown> & { ops: Record<string, unknown> } }).view;
+      for (const k of ['menu', 'camera', 'ortho', 'top', 'bottom', 'side', 'bird', 'lockTop', 'lockBottom', 'lockSide']) expect(typeof view.ops[k], `${lang} view.ops.${k}`).toBe('string');
+      expect(typeof view['dollhouseDisplay'], `${lang} view.dollhouseDisplay`).toBe('string');
     }
   });
 });

@@ -137,6 +137,23 @@
     "orientSide": "Side view",
     "orientBird": "Bird's-eye view (45°)",
     "dollhouse": "Dollhouse",
+    "dollhouseDisplay": "Dollhouse view",
+    "ops": {
+      "menu": "View controls",
+      "camera": "Camera",
+      "ortho": "Ortho",
+      "top": "Top",
+      "bottom": "Bottom",
+      "side": "Side",
+      "bird": "Bird",
+      "lockTop": "Lock top",
+      "lockBottom": "Lock bottom",
+      "lockSide": "Lock side",
+      "crop": {
+        "own": "Own crop",
+        "linked": "Linked crop"
+      }
+    },
     "orbitMode": "Orbit",
     "floorCut": "above {height} m hidden",
     "separator": "· "
