@@ -36,6 +36,7 @@ const input: LauncherInput = {
   archive: '/w/check/a.7z',
   stats: { files: 12, bytes: 3456 },
   splashImage: '/a/splash.bmp',
+  splashAlpha: '/a/splash.bgra',
   outFile: '/w/out/x.exe',
   stdUtilsNsh: '/n/StdUtils.nsh',
   pluginsDir: '/p/plugins',
@@ -74,8 +75,9 @@ describe('は書庫ができなければ止める', () => {
   });
 });
 
-describe('UT-340 展開の間の画像 splash.bmp は app-logo のロゴから作った 24 ビット・無圧縮の 420 × 200 の BMP(詳細設計 §1.6)', () => {
+describe('UT-340 展開の間の画像 splash.bmp は app-logo のロゴから作った 24 ビット・無圧縮の 420 × 200 の BMP で、splash.bgra はそのピクセルごとのアルファ(詳細設計 §1.6)', () => {
   const bmp = readFileSync(join(process.cwd(), 'scripts/package/splash.bmp'));
+  const bgra = readFileSync(join(process.cwd(), 'scripts/package/splash.bgra'));
   /** 24 ビット・無圧縮の BMP の画素(行は下から上、各行は 4 バイトに詰める)。 */
   const pixel = (x: number, y: number): [number, number, number] => {
     const [w, h, offset] = [bmp.readInt32LE(18), bmp.readInt32LE(22), bmp.readUInt32LE(10)];
@@ -85,13 +87,19 @@ describe('UT-340 展開の間の画像 splash.bmp は app-logo のロゴから�
   };
   const near = (p: [number, number, number], q: [number, number, number], tol: number): boolean => p.every((v, i) => Math.abs(v - q[i]!) <= tol);
 
-  it('ヘッダが BM・420 × 200・24 ビット・圧縮 0 で、.onGUIInit が BgImage で出し、makensis に -DSPLASH_IMAGE を渡す', () => {
+  it('ヘッダが BM・420 × 200・24 ビット・圧縮 0 で、.onGUIInit が BgImage で出してアルファで描き直し、makensis に -DSPLASH_IMAGE と -DSPLASH_ALPHA を渡す', () => {
     // .onGUIInit は silent では呼ばれず、展開が要らないときは .onInit が silent にする。
     expectOrder(fn('.onInit'), ['Call IsReady', '${If} $0 == 1\n    SetSilent silent\n']);
-    // 背景の窓に黒の色キーの透過を当ててロゴの形だけを出す(2026-11-07)。
-    expectOrder(fn('.onGUIInit'), ['File /oname=$PLUGINSDIR\\splash.bmp "${SPLASH_IMAGE}"', 'BgImage::SetBg', 'BgImage::Redraw', 'FindWindow $0 "NSISBGImage"', 'IntOp $1 $1 | 0x80000', 'user32::SetLayeredWindowAttributes(i r0, i 0, i 0, i 1)', 'StrCpy $SplashShown 1']);
+    // 背景の窓を WS_EX_LAYERED にし、ピクセルごとのアルファ(ShowAlphaSplash)で出す。出せなければ黒の色キーの透過(2026-11-07)。
+    expectOrder(fn('.onGUIInit'), ['File /oname=$PLUGINSDIR\\splash.bmp "${SPLASH_IMAGE}"', 'File /oname=$PLUGINSDIR\\splash.bgra "${SPLASH_ALPHA}"', 'BgImage::SetBg', 'BgImage::Redraw', 'FindWindow $0 "NSISBGImage"', 'IntOp $1 $1 | 0x80000', 'Call ShowAlphaSplash', 'Pop $1', '${If} $1 != 1', 'user32::SetLayeredWindowAttributes(i r0, i 0, i 0, i 1)', 'StrCpy $SplashShown 1']);
+    // ShowAlphaSplash: 中央へ → 上の行からの 32 ビットの DIB → splash.bgra を読む → UpdateLayeredWindow(ULW_ALPHA) → 片付け。
+    expectOrder(fn('ShowAlphaSplash'), ['GetSystemMetrics(i 0)', 'GetSystemMetrics(i 1)', 'SetWindowPos(p r0, p 0, i R0, i R1, i ${SPLASH_W}, i ${SPLASH_H}, i 0x14)', '*(i 40, i ${SPLASH_W}, i -${SPLASH_H}, &i2 1, &i2 32, i 0, i ${SPLASH_BYTES}', 'CreateDIBSection', 'CreateFileW(w "$PLUGINSDIR\\splash.bgra"', 'ReadFile(p R6, p R4, i ${SPLASH_BYTES}', '${AndIf} $R7 = ${SPLASH_BYTES}', '*(&i1 0, &i1 0, &i1 255, &i1 1)', 'UpdateLayeredWindow(p r0, p 0, p 0, p R8, p R6, p R0, i 0, p R1, i 2)i.R9', 'DeleteDC', 'DeleteObject', 'ReleaseDC', 'Exch $R9']);
+    expect(nsi).toContain('!define SPLASH_W 420');
+    expect(nsi).toContain('!define SPLASH_H 200');
+    expect(nsi).toContain('!define SPLASH_BYTES 336000');
     expect(nsi.match(/BgImage::SetBg/g)?.length).toBe(1);
     expect(makensisArgs(input)).toContain('-DSPLASH_IMAGE=/a/splash.bmp');
+    expect(makensisArgs(input)).toContain('-DSPLASH_ALPHA=/a/splash.bgra');
     expect(bmp.subarray(0, 2).toString('latin1')).toBe('BM');
     expect([bmp.readInt32LE(18), bmp.readInt32LE(22), bmp.readUInt16LE(28), bmp.readUInt32LE(30)]).toEqual([420, 200, 24, 0]);
   });
@@ -114,6 +122,33 @@ describe('UT-340 展開の間の画像 splash.bmp は app-logo のロゴから�
     expect(script).toContain("'Anton-Regular.woff2'");
     expect(script).toContain("'#000000'");
     expect(script).toContain('W, H = 420, 200');
+  });
+
+  it('splash.bgra は 420 × 200 × 4 バイトの premultiplied BGRA で、四隅が透明、縁に半透明の画素があり、BMP は同じ絵を黒に合成したもの', () => {
+    expect(bgra.length).toBe(420 * 200 * 4);
+    const px = (x: number, y: number): [number, number, number, number] => {
+      const at = (y * 420 + x) * 4;
+      return [bgra[at]!, bgra[at + 1]!, bgra[at + 2]!, bgra[at + 3]!];
+    };
+    for (const [x, y] of [[0, 0], [419, 0], [0, 199], [419, 199]] as const) expect(px(x, y), `${x},${y}`).toEqual([0, 0, 0, 0]);
+    let partial = 0;
+    let opaque = 0;
+    for (let y = 0; y < 200; y++)
+      for (let x = 0; x < 420; x++) {
+        const [b, g, r, a] = px(x, y);
+        // premultiplied: 色はアルファを超えない。
+        expect(Math.max(b, g, r) <= a, `${x},${y}`).toBe(true);
+        if (a === 255) opaque++;
+        else if (a > 0) partial++;
+        // BMP は黒に合成した絵(premultiplied の色がそのまま)。
+        if (a === 255 || a === 0) expect(pixel(x, y), `${x},${y}`).toEqual([r, g, b]);
+      }
+    expect(opaque).toBeGreaterThan(20000);
+    expect(partial).toBeGreaterThan(1000);
+    const script = readFileSync(join(process.cwd(), 'scripts/package/make_splash.py'), 'utf8');
+    expect(script).toContain('--default-background-color=00000000');
+    expect(script).toContain("'splash.bgra'");
+    expect(script).toContain("convert('RGBa')");
   });
 });
 
@@ -147,6 +182,7 @@ describe('は launcher.nsi が使う定義をちょうど渡し、警告を誤�
       '-DAPP_FILE_COUNT=12',
       '-DAPP_BYTES=3456',
       '-DSPLASH_IMAGE=/a/splash.bmp',
+      '-DSPLASH_ALPHA=/a/splash.bgra',
       '-DOUT_FILE=/w/out/x.exe',
       '-DSTDUTILS_NSH=/n/StdUtils.nsh',
       '-X!addplugindir /x86-unicode "/p/plugins/x86-unicode"',
@@ -155,7 +191,7 @@ describe('は launcher.nsi が使う定義をちょうど渡し、警告を誤�
     // launcher.nsi が参照する、自分で定義していない ${名前} と渡す定義の集合が一致する。
     const passed = new Set(args.filter((a) => a.startsWith('-D')).map((a) => a.slice(2, a.indexOf('='))));
     const used = new Set([...nsi.matchAll(/\$\{([A-Z][A-Z0-9_]+)\}/g)].map((m) => m[1] as string));
-    for (const own of ['APP_EXE', 'READY_MARK']) used.delete(own);
+    for (const own of ['APP_EXE', 'READY_MARK', 'SPLASH_W', 'SPLASH_H', 'SPLASH_BYTES']) used.delete(own);
     expect(used).toEqual(passed);
   });
 });
@@ -257,7 +293,7 @@ describe('.lock が開けないとき閉じず、失敗の終わり方は tmp �
 describe('UT-337 launcher の版の 4 桁と makensis の引数', () => {
   it.each(['1.2.3', '1.2.3-rc.1'])('%s', (version) => {
     expect(version4(version)).toBe('1.2.3.0');
-    const args = makensisArgs({ script: '/a/launcher.nsi', id: '0123456789abcdef', version, archive: `/w/${archiveName(version)}`, stats: { files: 1, bytes: 2 }, splashImage: '/a/splash.bmp', outFile: `/w/${exeName(version)}`, stdUtilsNsh: '/n/StdUtils.nsh', pluginsDir: '/p' });
+    const args = makensisArgs({ script: '/a/launcher.nsi', id: '0123456789abcdef', version, archive: `/w/${archiveName(version)}`, stats: { files: 1, bytes: 2 }, splashImage: '/a/splash.bmp', splashAlpha: '/a/splash.bgra', outFile: `/w/${exeName(version)}`, stdUtilsNsh: '/n/StdUtils.nsh', pluginsDir: '/p' });
     expect(args).toContain('-DAPP_VERSION4=1.2.3.0');
     expect(args.at(-1)).toBe('/a/launcher.nsi');
     expect(args.some((a) => a.includes('site-vantage'))).toBe(true);

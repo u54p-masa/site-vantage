@@ -75,7 +75,9 @@ export interface LauncherInput {
   readonly version: string;
   readonly archive: string;
   readonly stats: PayloadStats;
+  /** 展開の間の画像(BgImage の 24 ビットの BMP)と、そのピクセルごとのアルファ(premultiplied BGRA。詳細設計 §1.6)。 */
   readonly splashImage: string;
+  readonly splashAlpha: string;
   readonly outFile: string;
   /** electron-builder が同梱する StdUtils.nsh と、NSIS の追加のプラグインのフォルダ(x86-unicode の親)。 */
   readonly stdUtilsNsh: string;
@@ -92,6 +94,7 @@ export function makensisArgs(input: LauncherInput): string[] {
     APP_FILE_COUNT: String(input.stats.files),
     APP_BYTES: String(input.stats.bytes),
     SPLASH_IMAGE: input.splashImage,
+    SPLASH_ALPHA: input.splashAlpha,
     OUT_FILE: input.outFile,
     STDUTILS_NSH: input.stdUtilsNsh,
   };

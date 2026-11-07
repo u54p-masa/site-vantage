@@ -1,5 +1,5 @@
 ; 配布物の外側の exe(詳細設計 §1.6)。初回だけ %LOCALAPPDATA%\site-vantage\app-<APP_ID> へ展開して残し、2 回目からは展開せずに中の exe を起こす。
-; makensis へ -D で渡すもの: APP_ID・APP_VERSION・APP_VERSION4・APP_ARCHIVE・APP_FILE_COUNT・APP_BYTES・SPLASH_IMAGE・OUT_FILE・STDUTILS_NSH。
+; makensis へ -D で渡すもの: APP_ID・APP_VERSION・APP_VERSION4・APP_ARCHIVE・APP_FILE_COUNT・APP_BYTES・SPLASH_IMAGE・SPLASH_ALPHA・OUT_FILE・STDUTILS_NSH。
 ; 展開は tmp-<pid> で行って最後に改名する(途中で落ちても app-<APP_ID> は現れない)。展開の間は .lock を開いたままにして、別の exe の掃除の改名を失敗させる。
 Unicode true
 SetCompressor zlib
@@ -55,22 +55,97 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+!define SPLASH_W 420
+!define SPLASH_H 200
+!define SPLASH_BYTES 336000 ; 420 × 200 × 4
+
 Function .onGUIInit
   InitPluginsDir
   File /oname=$PLUGINSDIR\splash.bmp "${SPLASH_IMAGE}"
+  File /oname=$PLUGINSDIR\splash.bgra "${SPLASH_ALPHA}"
   BgImage::SetBg $PLUGINSDIR\splash.bmp
   BgImage::Redraw
-  ; 背景の窓(クラス NSISBGImage。全画面で地は黒、画像の地も黒)に黒の色キーの透過を当て、ロゴの形だけを画面に出す(2026-11-07 ユーザー指示。詳細設計 §1.6)。
-  ; 透過した所はクリックも通す。窓が見つからなければ従来どおり黒の地のまま出す。
+  ; 背景の窓(クラス NSISBGImage。全画面で地は黒、画像の地も黒)をロゴの大きさに縮めて画面の中央に置き、ピクセルごとのアルファ(splash.bgra)で
+  ; UpdateLayeredWindow に描かせて、ロゴの形と影だけを画面に出す(2026-11-07 ユーザー指示。詳細設計 §1.6)。透過した所はクリックも通す。
+  ; アルファで出せなければ黒の色キーの透過(縁が黒ににじむ)、窓が見つからなければ黒の地のまま出す。
   FindWindow $0 "NSISBGImage"
   ${If} $0 != 0
     System::Call 'user32::GetWindowLongW(i r0, i -20)i.r1'
     IntOp $1 $1 | 0x80000
     System::Call 'user32::SetWindowLongW(i r0, i -20, i r1)'
-    System::Call 'user32::SetLayeredWindowAttributes(i r0, i 0, i 0, i 1)'
-    BgImage::Redraw
+    Call ShowAlphaSplash
+    Pop $1
+    ${If} $1 != 1
+      System::Call 'user32::SetLayeredWindowAttributes(i r0, i 0, i 0, i 1)'
+      BgImage::Redraw
+    ${EndIf}
   ${EndIf}
   StrCpy $SplashShown 1
+FunctionEnd
+
+; $0 の背景の窓を ${SPLASH_W} × ${SPLASH_H} で画面の中央に置き、$PLUGINSDIR\splash.bgra(premultiplied BGRA、上の行から)を 32 ビットの DIB に読んで
+; UpdateLayeredWindow(ULW_ALPHA、AC_SRC_ALPHA)で出す。出せたら 1、途中で失敗したら 0 を積む(呼び手が色キーの透過に落とす)。
+Function ShowAlphaSplash
+  Push $R0
+  Push $R1
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R5
+  Push $R6
+  Push $R7
+  Push $R8
+  Push $R9
+  StrCpy $R9 0
+  ; 画面の中央へ(SWP_NOZORDER | SWP_NOACTIVATE)。
+  System::Call 'user32::GetSystemMetrics(i 0)i.R0'
+  System::Call 'user32::GetSystemMetrics(i 1)i.R1'
+  IntOp $R0 $R0 - ${SPLASH_W}
+  IntOp $R0 $R0 / 2
+  IntOp $R1 $R1 - ${SPLASH_H}
+  IntOp $R1 $R1 / 2
+  System::Call 'user32::SetWindowPos(p r0, p 0, i R0, i R1, i ${SPLASH_W}, i ${SPLASH_H}, i 0x14)'
+  ; BITMAPINFOHEADER(高さを負にして上の行から)と 32 ビットの DIB。
+  System::Call '*(i 40, i ${SPLASH_W}, i -${SPLASH_H}, &i2 1, &i2 32, i 0, i ${SPLASH_BYTES}, i 0, i 0, i 0, i 0)p.R2'
+  System::Call 'user32::GetDC(p 0)p.R3'
+  System::Call 'gdi32::CreateDIBSection(p R3, p R2, i 0, *p .R4, p 0, i 0)p.R5'
+  ${If} $R5 P<> 0
+    ; 画素を DIB へ読む(GENERIC_READ・FILE_SHARE_READ・OPEN_EXISTING・FILE_ATTRIBUTE_NORMAL)。
+    System::Call 'kernel32::CreateFileW(w "$PLUGINSDIR\splash.bgra", i 0x80000000, i 1, p 0, i 3, i 0x80, p 0)p.R6'
+    System::Call 'kernel32::ReadFile(p R6, p R4, i ${SPLASH_BYTES}, *i .R7, p 0)i.R8'
+    System::Call 'kernel32::CloseHandle(p R6)'
+    ${If} $R8 <> 0
+    ${AndIf} $R7 = ${SPLASH_BYTES}
+      System::Call 'gdi32::CreateCompatibleDC(p R3)p.R6'
+      System::Call 'gdi32::SelectObject(p R6, p R5)p.R7'
+      ; SIZE・POINT・BLENDFUNCTION(AC_SRC_OVER, 0, 255, AC_SRC_ALPHA)。
+      System::Call '*(i ${SPLASH_W}, i ${SPLASH_H})p.R8'
+      System::Call '*(i 0, i 0)p.R0'
+      System::Call '*(&i1 0, &i1 0, &i1 255, &i1 1)p.R1'
+      System::Call 'user32::UpdateLayeredWindow(p r0, p 0, p 0, p R8, p R6, p R0, i 0, p R1, i 2)i.R9'
+      System::Free $R8
+      System::Free $R0
+      System::Free $R1
+      System::Call 'gdi32::SelectObject(p R6, p R7)'
+      System::Call 'gdi32::DeleteDC(p R6)'
+    ${EndIf}
+    System::Call 'gdi32::DeleteObject(p R5)'
+  ${EndIf}
+  System::Call 'user32::ReleaseDC(p 0, p R3)'
+  System::Free $R2
+  ${If} $R9 <> 0
+    StrCpy $R9 1
+  ${EndIf}
+  Pop $R8
+  Pop $R7
+  Pop $R6
+  Pop $R5
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Pop $R0
+  Exch $R9
 FunctionEnd
 
 ; $INSTDIR が展開を終えたフォルダなら 1、そうでなければ 0 を積む。
