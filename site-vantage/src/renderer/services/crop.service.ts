@@ -1,9 +1,9 @@
 // クロップの状態の signal、入切・リセット・保存、サイトの切り替えへの追従、2D フロアマップのドラッグの口、クロップのモード(詳細設計 §10.3.2・§10.4・§10.8・§10.12.2・§10.15.3、機能設計 §9.3・§9.4・§9.7・§9.8・§9.11・§9.14)。
 // 箱の正は表示の側で、ドラッグの間は CropController、それ以外はこの signal が持つ。保存は入れた・離した・リセット・切った時だけ settings:update で行う。
-import { computed, signal } from '@angular/core';
+import { computed, signal, type Signal } from '@angular/core';
 import type { FloorView } from '../../shared/bridge-api.ts';
-import type { CropBox } from '../../shared/crop.ts';
-import type { CropDepthSetting, CropFloorSetting, CropMode } from '../../shared/crop-mode.ts';
+import type { CropBox, PaneCropModeFields } from '../../shared/crop.ts';
+import { DEFAULT_CROP_DEPTH, DEFAULT_CROP_FLOOR, type CropDepthSetting, type CropFloorSetting, type CropMode } from '../../shared/crop-mode.ts';
 import { findCrop } from '../../shared/crop.ts';
 import { PANE_SLOTS, type PaneSlot } from '../../shared/center-layout.ts';
 import type { Box3 } from '../../shared/node-box.ts';
@@ -35,6 +35,34 @@ export interface CropServiceDeps {
   floors(): readonly FloorView[] | null;
 }
 
+/**
+ * クロップの設定のポップオーバーが読み書きする口(詳細設計 §10.15.8)。プライマリは CropService そのもの、副ペインの「クロップ(独自)」は paneTarget(slot)。
+ * 同じテンプレートで、状態の読み書きだけをペインの有無で切り替える。
+ */
+export interface CropTarget {
+  readonly mode: Signal<CropMode>;
+  readonly floorSetting: Signal<CropFloorSetting>;
+  readonly depthSetting: Signal<CropDepthSetting>;
+  readonly floorChoice: Signal<FloorView | null>;
+  readonly floorHeight: Signal<number | null>;
+  /** クロップ領域表示(箱の取っ手の編集)。 */
+  readonly edit: Signal<boolean>;
+  readonly canEdit: Signal<boolean>;
+  setMode(mode: CropMode): void;
+  setFloor(floor: number | null): void;
+  previewFloorHeight(height: number): void;
+  commitFloorHeight(): void;
+  previewDepth(depth: CropDepthSetting): void;
+  commitDepth(): void;
+  setEdit(on: boolean): void;
+}
+
+/** 副ペインの高さ・奥行きのスライダーを動かす間の値。 */
+interface PaneLive {
+  readonly height?: number;
+  readonly depth?: CropDepthSetting;
+}
+
 export class CropService {
   readonly #deps: CropServiceDeps;
   #view: CropViewPort | null = null;
@@ -60,6 +88,12 @@ export class CropService {
   readonly #paneBoxes = signal<ReadonlyMap<PaneSlot, CropBox>>(new Map());
   /** 立面のペインだけの箱(crop が own のペインが使う。開いたサイトの paneCrops を follow で読む。詳細設計 §58.15)。 */
   readonly paneBoxes = this.#paneBoxes.asReadonly();
+  /** 副ペインの自分の箱のモードとフロア・奥行きの設定(paneCrops の行に箱と並べて保存する。詳細設計 §10.15.8)。 */
+  readonly #paneModes = signal<ReadonlyMap<PaneSlot, PaneCropModeFields>>(new Map());
+  readonly #paneLive = signal<ReadonlyMap<PaneSlot, PaneLive>>(new Map());
+  /** 副ペインのクロップ領域表示(保存しない。既定は真。サイトを替えると真に戻す)。 */
+  readonly #paneEdit = signal<ReadonlyMap<PaneSlot, boolean>>(new Map());
+  readonly #paneTargets = new Map<PaneSlot, CropTarget>();
 
   // ---- クロップのモード(詳細設計 §10.15.3、機能設計 §9.14) ----
 
@@ -77,26 +111,24 @@ export class CropService {
   readonly depthSetting = computed<CropDepthSetting>(() => this.#depthLive() ?? this.#deps.settings.settings().cropDepth);
   /** 選んでいる階(合う階が無い・未指定なら床の最も低い階。階が無ければ null)。 */
   readonly floorChoice = computed<FloorView | null>(() => pickCropFloor(this.#deps.floors(), this.floorSetting().floor));
-  /** 効いている高さ(未指定なら既定。階が無ければサイトの箱の高さ。サイトの箱も無ければ null)。 */
-  readonly floorHeight = computed<number | null>(() => {
-    const h = this.floorSetting().height;
-    if (h !== null) return h;
-    const f = this.floorChoice();
-    if (f !== null) return defaultFloorHeight(f, this.#deps.floors() ?? []);
+  /** 開いたサイトの今の階の一覧と箱から、設定の階と高さを解く(プライマリと副ペインで同じ規則)。 */
+  #heightOf(setting: CropFloorSetting, choice: FloorView | null): number | null {
+    if (setting.height !== null) return setting.height;
+    if (choice !== null) return defaultFloorHeight(choice, this.#deps.floors() ?? []);
     const b = this.#deps.bounds();
     return b === null ? null : clampFloorHeight(b.max[2] - b.min[2]);
-  });
-  /** 3D 表示に当てる箱: 矩形は box、フロアはフロアの箱(サイトの箱がまだ無ければ null)、奥行きは null(クロップしていなければ null)。 */
-  readonly viewBox = computed<CropBox | null>(() => {
-    const box = this.box();
+  }
+  #modeBox(box: CropBox | null, mode: CropMode, choice: FloorView | null, height: number | null): CropBox | null {
     if (box === null) return null;
-    const mode = this.mode();
     if (mode === 'box') return box;
     if (mode === 'depth') return null;
     const bounds = this.#deps.bounds();
-    const height = this.floorHeight();
-    return bounds === null || height === null ? null : floorCropBox(bounds, this.floorChoice()?.floor ?? null, height);
-  });
+    return bounds === null || height === null ? null : floorCropBox(bounds, choice?.floor ?? null, height);
+  }
+  /** 効いている高さ(未指定なら既定。階が無ければサイトの箱の高さ。サイトの箱も無ければ null)。 */
+  readonly floorHeight = computed<number | null>(() => this.#heightOf(this.floorSetting(), this.floorChoice()));
+  /** 3D 表示に当てる箱: 矩形は box、フロアはフロアの箱(サイトの箱がまだ無ければ null)、奥行きは null(クロップしていなければ null)。 */
+  readonly viewBox = computed<CropBox | null>(() => this.#modeBox(this.box(), this.mode(), this.floorChoice(), this.floorHeight()));
   /** 2D フロアマップに出す箱(矩形のモードのときだけ)。 */
   readonly mapBox = computed<CropBox | null>(() => (this.mode() === 'box' ? this.box() : null));
   /** 奥行きの範囲(奥行きのモードでクロップ中のときだけ)。 */
@@ -146,11 +178,121 @@ export class CropService {
     this.#depthLive.set(null);
   }
 
-  /** 副ペインの自分の箱をサイトの箱へ戻す(副ペインのポップオーバーのリセット)。サイトの箱が無ければ何もしない。 */
+  /** 副ペインの自分の箱をサイトの箱へ戻す。サイトの箱が無ければ何もしない(2026-11-07 にポップオーバーのリセットを除いたので、今は画面から呼ばない)。 */
   resetPaneBox(slot: PaneSlot): void {
     const bounds = this.#deps.bounds();
     if (bounds === null) return;
     this.setPaneBox(slot, cropBoxFromBounds(bounds), true);
+  }
+
+  // ---- 副ペインの「クロップ(独自)」のモード(詳細設計 §10.15.8、機能設計 §9.14.6) ----
+
+  /** その副ペインのモード(保存した値が無ければ矩形)。 */
+  paneMode(slot: PaneSlot): CropMode {
+    return this.#paneModes().get(slot)?.mode ?? 'box';
+  }
+
+  paneFloorSetting(slot: PaneSlot): CropFloorSetting {
+    const saved = this.#paneModes().get(slot)?.floor ?? DEFAULT_CROP_FLOOR;
+    const live = this.#paneLive().get(slot)?.height;
+    return live === undefined ? saved : { floor: saved.floor, height: live };
+  }
+
+  paneDepthSetting(slot: PaneSlot): CropDepthSetting {
+    return this.#paneLive().get(slot)?.depth ?? this.#paneModes().get(slot)?.depth ?? DEFAULT_CROP_DEPTH;
+  }
+
+  paneFloorChoice(slot: PaneSlot): FloorView | null {
+    return pickCropFloor(this.#deps.floors(), this.paneFloorSetting(slot).floor);
+  }
+
+  paneFloorHeight(slot: PaneSlot): number | null {
+    return this.#heightOf(this.paneFloorSetting(slot), this.paneFloorChoice(slot));
+  }
+
+  /** その副ペインの自分の箱で 3D に当てる箱(矩形は箱、フロアはフロアの箱、奥行きは null。自分の箱が無ければ null)。 */
+  paneViewBox(slot: PaneSlot): CropBox | null {
+    return this.#modeBox(this.paneBox(slot), this.paneMode(slot), this.paneFloorChoice(slot), this.paneFloorHeight(slot));
+  }
+
+  /** その副ペインの自分の奥行きの範囲(奥行きのモードで自分の箱があるときだけ)。 */
+  paneDepth(slot: PaneSlot): CropDepthSetting | null {
+    return this.paneBox(slot) !== null && this.paneMode(slot) === 'depth' ? this.paneDepthSetting(slot) : null;
+  }
+
+  /** その副ペインのクロップ領域表示(既定は真)。 */
+  paneEdit(slot: PaneSlot): boolean {
+    return this.#paneEdit().get(slot) ?? true;
+  }
+
+  /** その副ペインの箱の取っ手を出すか(矩形のモードでクロップ領域表示が入っている)。 */
+  paneBoxEditable(slot: PaneSlot): boolean {
+    return this.paneMode(slot) === 'box' && this.paneEdit(slot);
+  }
+
+  /** ポップオーバーの口(位置ごとに 1 つを作って使い回す)。 */
+  paneTarget(slot: PaneSlot): CropTarget {
+    const cached = this.#paneTargets.get(slot);
+    if (cached !== undefined) return cached;
+    const t: CropTarget = {
+      mode: computed(() => this.paneMode(slot)),
+      floorSetting: computed(() => this.paneFloorSetting(slot)),
+      depthSetting: computed(() => this.paneDepthSetting(slot)),
+      floorChoice: computed(() => this.paneFloorChoice(slot)),
+      floorHeight: computed(() => this.paneFloorHeight(slot)),
+      edit: computed(() => this.paneEdit(slot)),
+      canEdit: computed(() => this.paneBox(slot) !== null),
+      setMode: (mode) => this.#setPaneFields(slot, { mode: mode === 'box' ? undefined : mode }),
+      setFloor: (floor) => {
+        this.#setPaneLive(slot, { height: undefined });
+        this.#setPaneFields(slot, { floor: { floor, height: null } });
+      },
+      previewFloorHeight: (height) => this.#setPaneLive(slot, { height: clampFloorHeight(height) }),
+      commitFloorHeight: () => {
+        const height = this.#paneLive().get(slot)?.height;
+        if (height === undefined) return;
+        this.#setPaneLive(slot, { height: undefined });
+        this.#setPaneFields(slot, { floor: { floor: (this.#paneModes().get(slot)?.floor ?? DEFAULT_CROP_FLOOR).floor, height } });
+      },
+      previewDepth: (depth) => this.#setPaneLive(slot, { depth }),
+      commitDepth: () => {
+        const depth = this.#paneLive().get(slot)?.depth;
+        if (depth === undefined) return;
+        this.#setPaneLive(slot, { depth: undefined });
+        this.#setPaneFields(slot, { depth });
+      },
+      setEdit: (on) => {
+        if (this.paneBox(slot) === null) return;
+        const next = new Map(this.#paneEdit());
+        next.set(slot, on);
+        this.#paneEdit.set(next);
+      },
+    };
+    this.#paneTargets.set(slot, t);
+    return t;
+  }
+
+  /** 副ペインのモードの項目を替え、自分の箱があれば行ごと保存する(undefined の項目は除く)。今と同じなら何もしない。 */
+  #setPaneFields(slot: PaneSlot, change: { mode?: CropMode | undefined; floor?: CropFloorSetting; depth?: CropDepthSetting }): void {
+    if (this.#site() === null) return;
+    const cur = this.#paneModes().get(slot) ?? {};
+    const merged: Record<string, unknown> = { ...cur, ...change };
+    for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k];
+    const fields = merged as PaneCropModeFields;
+    if (JSON.stringify(fields) === JSON.stringify(cur)) return;
+    const next = new Map(this.#paneModes());
+    next.set(slot, fields);
+    this.#paneModes.set(next);
+    const box = this.paneBox(slot);
+    if (box !== null) this.#savePane(slot, box);
+  }
+
+  #setPaneLive(slot: PaneSlot, change: PaneLive): void {
+    const merged: Record<string, unknown> = { ...this.#paneLive().get(slot), ...change };
+    for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k];
+    const next = new Map(this.#paneLive());
+    next.set(slot, merged as PaneLive);
+    this.#paneLive.set(next);
   }
 
   #patchSettings(patch: Parameters<SettingsService['patch']>[0]): void {
@@ -179,12 +321,20 @@ export class CropService {
     this.box.set(key === null ? null : findCrop(settings.crops, key.instanceId, key.siteId));
     this.#settled.set(this.box());
     const panes = new Map<PaneSlot, CropBox>();
+    const modes = new Map<PaneSlot, PaneCropModeFields>();
     if (key !== null) {
       for (const row of settings.paneCrops) {
-        if (row.instanceId === key.instanceId && row.siteId === key.siteId && PANE_SLOTS.includes(row.pane)) panes.set(row.pane, row.box);
+        if (row.instanceId === key.instanceId && row.siteId === key.siteId && PANE_SLOTS.includes(row.pane)) {
+          panes.set(row.pane, row.box);
+          // 2026-11-07 より前の行は箱だけで、矩形として読む(詳細設計 §10.15.8)。
+          modes.set(row.pane, { ...(row.mode === undefined ? {} : { mode: row.mode }), ...(row.floor === undefined ? {} : { floor: row.floor }), ...(row.depth === undefined ? {} : { depth: row.depth }) });
+        }
       }
     }
     this.#paneBoxes.set(panes);
+    this.#paneModes.set(modes);
+    this.#paneLive.set(new Map());
+    this.#paneEdit.set(new Map());
   }
 
   /** その位置のペインだけの箱(無ければ null)。 */
@@ -207,6 +357,9 @@ export class CropService {
     const next = new Map(this.#paneBoxes());
     next.delete(slot);
     this.#paneBoxes.set(next);
+    const modes = new Map(this.#paneModes());
+    modes.delete(slot);
+    this.#paneModes.set(modes);
     this.#savePane(slot, null);
   }
 
@@ -285,7 +438,9 @@ export class CropService {
   #savePane(pane: PaneSlot, box: CropBox | null): void {
     const site = this.#site();
     if (site === null) return;
-    void this.#deps.settings.patch({ paneCrop: { instanceId: site.instanceId, siteId: site.siteId, pane, box } }).then((saved) => {
+    // 箱と並べてモードの項目も書く(書きは行の全体を置き換えるため。詳細設計 §10.15.8)。
+    const fields = box === null ? {} : (this.#paneModes().get(pane) ?? {});
+    void this.#deps.settings.patch({ paneCrop: { instanceId: site.instanceId, siteId: site.siteId, pane, box, ...fields } }).then((saved) => {
       if (saved) this.#deps.notices.clear(NOTICE_CROP);
       else this.#deps.notices.report(NOTICE_CROP, NOTICE_CROP_SAVE_FAILED);
     });

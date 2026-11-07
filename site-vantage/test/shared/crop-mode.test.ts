@@ -4,6 +4,7 @@ import { SettingsStore, normalizeSettings } from '../../src/main/settings-store.
 import { DEFAULT_SETTINGS, parseSettingsPatch } from '../../src/shared/bridge-api.ts';
 import { CROP_MODES, DEFAULT_CROP_DEPTH, DEFAULT_CROP_FLOOR, DEFAULT_CROP_MODE, isCropMode, parseCropDepth, parseCropFloor, readCropDepth, readCropFloor, readCropMode } from '../../src/shared/crop-mode.ts';
 import { mergeSettings } from '../../src/renderer/services/settings.service.ts';
+import { applyPaneCropPatch, parsePaneCropPatch, readPaneCropRows } from '../../src/shared/crop.ts';
 import { useTmp } from '../main/helpers.ts';
 
 const tmp = useTmp();
@@ -62,5 +63,22 @@ describe('UT-7512 settings:update は cropMode・cropFloor・cropDepth を検証
     const m = mergeSettings(DEFAULT_SETTINGS, { cropMode: 'floor', cropFloor: { floor: 1, height: 2 }, cropDepth: { near: 3, far: 4 } });
     expect([m.cropMode, m.cropFloor, m.cropDepth]).toEqual(['floor', { floor: 1, height: 2 }, { near: 3, far: 4 }]);
     expect(mergeSettings(m, { pointSize: 3 }).cropFloor).toEqual({ floor: 1, height: 2 });
+  });
+});
+
+describe('UT-7513 副ペインの行(paneCrops)は箱に並べてモード・フロア・奥行きを持て、箱だけの前の版の行は矩形として読み、読むときは形の違う項目だけを捨てる', () => {
+  const box = { center: [1, 2, 3] as const, size: [1, 1, 1] as const, yaw: 0 };
+  const key = { instanceId: 'A', siteId: 1, pane: 'top-right' as const };
+  it('a. 書き b. 読み c. 列への当て方', () => {
+    expect(parsePaneCropPatch({ ...key, box, mode: 'floor', floor: { floor: 3, height: null }, depth: { near: 1, far: 5 } })).toEqual({ ...key, box, mode: 'floor', floor: { floor: 3, height: null }, depth: { near: 1, far: 5 } });
+    // 矩形は mode を持たない(書きで box を渡しても省く)。
+    expect(parsePaneCropPatch({ ...key, box, mode: 'box' })).toEqual({ ...key, box });
+    for (const v of [{ ...key, box, mode: 'cut' }, { ...key, box, floor: { floor: 3 } }, { ...key, box, depth: { near: 5, far: 1 } }, { ...key, box: null, mode: 'depth' }]) expect(parsePaneCropPatch(v), JSON.stringify(v)).toBeNull();
+    expect(parsePaneCropPatch({ ...key, box: null })).toEqual({ ...key, box: null });
+    const rows = readPaneCropRows([{ ...key, box }, { ...key, pane: 'bottom-left', box, mode: 'depth', depth: { near: 2, far: 9 } }, { ...key, pane: 'bottom-right', box, mode: 'x', floor: { floor: 1, height: 0 }, depth: { near: 1, far: 3 } }], new Set(['A']));
+    expect(rows).toEqual([{ ...key, box }, { ...key, pane: 'bottom-left', box, mode: 'depth', depth: { near: 2, far: 9 } }, { ...key, pane: 'bottom-right', box, depth: { near: 1, far: 3 } }]);
+    const next = applyPaneCropPatch(rows, { ...key, box, mode: 'floor', floor: { floor: 0, height: 2 } });
+    expect(next.at(-1)).toEqual({ ...key, box, mode: 'floor', floor: { floor: 0, height: 2 } });
+    expect(applyPaneCropPatch(next, { ...key, box: null }).some((r) => r.pane === 'top-right')).toBe(false);
   });
 });

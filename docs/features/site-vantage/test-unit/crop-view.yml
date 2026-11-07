@@ -290,7 +290,7 @@ cases:
 
   - id: UT-852
     type: blackbox
-    title: "帯にクロップの主ボタンを置き、設定のポップオーバーに箱をリセットを置き、状態行にクロップ中を添える"
+    title: "帯にクロップの主ボタンを置き、設定のポップオーバーにリセットを置かず、状態行にクロップ中を添える"
     origin: agent
     status: active
     priority: normal
@@ -299,8 +299,8 @@ cases:
     spec_file: site-vantage/test/renderer/app/app-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の viewport.ts・crop-popover.ts・status-line.ts・app.config.ts・services/crop.service.ts と i18n/ja.json・en.json を読む"
-    expected: "1. 帯の主ボタン view-crop は押した見た目と aria-pressed が crop.active()、disabled が !crop.canToggle()、押すと crop.setEnabled(!crop.active())、title が settings.cropTitle・aria-label が settings.crop。ポップオーバーのリセットは disabled が !crop.canReset() で crop.reset() を呼び、title と aria-label が cropMode.resetTitle。canToggle と canReset の式。2. 状態行は表示点数の後にクロップ中のときだけ文言を出す。3. app.config.ts が CropService を提供する。4. settings.crop・cropMode.reset・settings.cropTitle・cropMode.resetTitle・view.cropping・notice.cropSaveFailed が ja と en にある"
-    note: "2026-11-07: 右パネルの断面の区画を廃止し、クロップの入切を帯の独立したボタン、設定を ▾ のポップオーバーへ移した(詳細設計 §10.15.5)"
+    expected: "1. 帯の主ボタン view-crop は押した見た目と aria-pressed が crop.active()、disabled が !crop.canToggle()、押すと crop.setEnabled(!crop.active())、title が settings.cropTitle・aria-label が settings.crop。ポップオーバーにリセット(crop-reset)は無い。canToggle と canReset の式。2. 状態行は表示点数の後にクロップ中のときだけ文言を出す。3. app.config.ts が CropService を提供する。4. settings.crop・settings.cropTitle・view.cropping・notice.cropSaveFailed が ja と en にある"
+    note: "2026-11-07 の追加指示(副ペインの当て方をクロップ(独自) / プライマリ連動にし、クロップ(独自)でプライマリと同じ設定をそのペインだけに効かせる。詳細設計 §10.15.8)に合わせて改めた(リセットのボタンを除いた)"
 
   - id: UT-853
     type: blackbox
@@ -429,8 +429,8 @@ cases:
     spec_file: site-vantage/test/renderer/app/crop-edit-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の crop-popover.ts・viewport.ts・crop.service.ts と i18n/ja.json・en.json を読む"
-    expected: "1. crop-edit のスイッチが crop-reset より前にあり、role=\"switch\"、checked が crop.edit()、disabled が !crop.canEdit()、title と aria-label が cropMode.areaTitle を引き、名前が cropMode.area。2. viewport.ts の effect が crop.boxEditable() を読み、controller の crop.setEditable へ渡す。boxEditable は mode が box で edit が真のときだけ真。3. cropMode.area・areaTitle が ja と en にあり空でなく、settings.cropEdit・cropEditTitle は無い"
-    note: "2026-11-07: 右パネルの断面の区画を廃止し、クロップの入切を帯の独立したボタン、設定を ▾ のポップオーバーへ移した(詳細設計 §10.15.5)"
+    expected: "1. crop-edit のスイッチが crop-gizmo-toggle より前にあり、role=\"switch\"、checked が t().edit()、disabled が !t().canEdit()(t() はプライマリなら CropService、副ペインならそのペインの口)、title と aria-label が cropMode.areaTitle を引き、名前が cropMode.area。2. viewport.ts の effect が crop.boxEditable() を読み、controller の crop.setEditable へ渡す。boxEditable は mode が box で edit が真のときだけ真。3. cropMode.area・areaTitle が ja と en にあり空でなく、settings.cropEdit・cropEditTitle は無い"
+    note: "2026-11-07 の追加指示(副ペインの当て方をクロップ(独自) / プライマリ連動にし、クロップ(独自)でプライマリと同じ設定をそのペインだけに効かせる。詳細設計 §10.15.8)に合わせて改めた"
 
   - id: UT-883
     type: blackbox

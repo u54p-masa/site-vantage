@@ -6,20 +6,19 @@ import { describe, expect, it } from 'vitest';
 const ROOT = join(process.cwd(), 'src', 'renderer');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 
-describe('UT-7440 クロップの設定のポップオーバーの矩形に「座標軸の編集ギズモ表示」のスイッチをクロップ領域表示とリセットの間に置き、設定 cropGizmo を読み書きし、Viewport が CropController へ渡し、辞書に文言がある', () => {
+describe('UT-7440 クロップの設定のポップオーバーの矩形に「座標軸の編集ギズモ表示」のスイッチをクロップ領域表示の後に置き、設定 cropGizmo を読み書きし、Viewport が CropController へ渡し、辞書に文言がある', () => {
   it('1. スイッチの位置と属性(2026-11-07 に断面の区画から移し、クロップ領域表示が ON のときだけ操作できる)', () => {
     const panel = read('app/crop-popover.ts');
     const edit = /<input[^>]*'crop-edit'[^>]*\/>/.exec(panel)![0];
     const gizmo = /<input[^>]*'crop-gizmo-toggle'[^>]*\/>/.exec(panel)![0];
-    const reset = /<button[^>]*'crop-reset'[^>]*>/.exec(panel)![0];
     expect(panel.indexOf(gizmo)).toBeGreaterThan(panel.indexOf(edit));
-    expect(panel.indexOf(reset)).toBeGreaterThan(panel.indexOf(gizmo));
+    expect(panel).not.toContain('crop-reset');
     expect(gizmo).toContain('type="checkbox"');
     expect(gizmo).toContain('[checked]="settings.settings().cropGizmo"');
     expect(gizmo).toContain(`[title]="i18n.t('cropMode.gizmoTitle')"`);
     expect(gizmo).toContain(`[attr.aria-label]="i18n.t('cropMode.gizmoTitle')"`);
-    expect(gizmo).toContain('[disabled]="!crop.edit()"');
-    expect(gizmo).toContain('[attr.aria-disabled]="!crop.edit()"');
+    expect(gizmo).toContain('[disabled]="!t().edit()"');
+    expect(gizmo).toContain('[attr.aria-disabled]="!t().edit()"');
     expect(panel).toContain("{{ i18n.t('cropMode.gizmo') }}");
     expect(panel).toContain('void this.settings.patch({ cropGizmo: (e.target as HTMLInputElement).checked });');
   });

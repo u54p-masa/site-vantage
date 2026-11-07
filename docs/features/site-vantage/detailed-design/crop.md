@@ -499,7 +499,7 @@ resetPaneBox(slot: PaneSlot): void;
 - `setFloor(z)`: `settings.patch({ cropFloor: { floor: z, height: null } })`(階を替えると高さはその階の既定に戻す。階ごとに階の高さが違い、前の階の高さを持ち越すと上の階が混じる・欠けるため)。動かす間の値は捨てる。
 - `previewFloorHeight(h)`: 動かす間の値(`clampFloorHeight(h)`)だけを置く(保存しない)。`commitFloorHeight()`: 動かす間の値があれば `settings.patch({ cropFloor: { floor: 保存した floor, height: 動かす間の値 } })` を 1 回呼んで動かす間の値を捨てる(無ければ何もしない)。
 - `previewDepth(r)`・`commitDepth()`: 同じ形で `cropDepth` を扱う。挟み(`clampDepth`)は呼び手(ポップオーバー)が済ませた値を渡す。
-- `resetPaneBox(slot)`: そのペインの自分の箱をサイトの箱で角 0 の箱(§10.6 のリセットの箱)にして保存する(`setPaneBox` と同じ書き込み)。サイトの箱が無ければ何もしない。
+- `resetPaneBox(slot)`: そのペインの自分の箱をサイトの箱で角 0 の箱(§10.6 のリセットの箱)にして保存する(`setPaneBox` と同じ書き込み)。サイトの箱が無ければ何もしない。 2026-11-07 の追加指示で副ペインのポップオーバーのリセットを除いたので、今は画面から呼ばない(口は残す)。
 - モード・フロア・奥行きの保存の失敗は、クロップの箱の保存と同じ上端の帯(§10.3.2 の `app:crop` の `cropSaveFailed`)で知らせ、次に保存できたら消す。
 - 配線(`Viewport` の effect): `SiteViewController.setCrop` へ `box()` の代わりに `viewBox()` を渡す。`controller.crop.setEditable(boxEditable())`。`controller.setDepthCrop(depth())`。`<sv-floor-map>` は `box()` の代わりに `mapBox()` を読む(フロア・奥行きの間は地図に箱を描かず、地図の操作は箱が無いときのまま)。
 - フロアの箱は `CropController.setCrop` に置くが、編集を切っているので取っ手の当たりもドラッグも無く、`changed` は出ない(保存の行は矩形の箱のまま)。
@@ -511,7 +511,7 @@ resetPaneBox(slot: PaneSlot): void;
 - `SiteViewController.setDepthCrop(range | null)`: 範囲を覚え、null なら `CloudView.setDepth(null)` を呼ぶ。描く前ごと(`beforeEachRender`)に、範囲があって、カメラの位置か向きか範囲が前に書いた時から変わっていれば、視点のカメラ(`CloudCamera`。平行投影の間も描画のカメラでなく視点)から `depthSlab` を作り直して `CloudView.setDepth(slab)` を呼ぶ。ノードの数 × 4 項目の書き直しで、点の配列と GPU の写しは作り直さない。
 - 拾う側: `#shownAt`(計測・POI の印の出し方)と点を拾う判定(`pickAt` の `accept`)は、今のスラブがあれば `slabContains` の外を拾わない・出さない。スペースクリアの立体の枠線の切り取りは `hideClipPlanes(box, slab)` に今のスラブを渡し、`depthClipPlanes(slab)` の 2 枚を足す。
 - クロップのオービットの注視点・向きのボタンの中心・全体を表示・ビューの固定の中心は箱(`viewBox`)が null のときと同じに求める(機能設計 §9.14.5)。
-- 副ペイン: プライマリが奥行きのとき副ペインは奥行きで切らない(機能設計 §9.14.6)ので、副ペインの描画の間(`Pane3d` の `before` から `after` まで)は `uDepth` を偽にし、描き終えたら戻す(ドールハウスの入切を副ペインの描画の間だけ当てるのと同じ形。§58.16)。
+- 副ペイン: 副ペインの描画の間(`Pane3d` の `before` から `after` まで)は `CloudView.pushDepth(そのペインのスラブ | null)` でそのペインのスラブへ差し替え、`popDepth()` でプライマリのスラブへ戻す(§10.15.8。`pushCrop`・`popCrop`(§58.15)と同じ形)。
 
 今までの階の切り取り(ドールハウス 詳細設計 §12.5・§12.6)の仕組みは、この奥行きのスラブへ置き換えた。`ceiling.ts` には `floorCeiling`・`floorOptions`・`showBox(site, crop)`(高さの引数を除いた)だけを残し、`defaultCeiling`・`matchFloor`・スライダーの 3 関数(`sliderSteps`・`sliderToCeiling`・`ceilingToSlider`)・`nodeCeilingPlane`・`nodeLowestZ` を除く。`LodSelector.select` の天井の引数も除く。
 
@@ -523,7 +523,7 @@ resetPaneBox(slot: PaneSlot): void;
   - 矩形: `crop-edit`(§10.13.4)・`crop-gizmo-toggle`(§10.14.4)。スイッチは行の右端に寄せ、名前は折り返さない。リセットのボタンは 2026-11-07 のユーザー指示で除いた(副ペインの自分の箱の `crop-reset` は残す)。
   - フロア: `select` `crop-floor`(名前 `cropMode.floorSelect`。項目は `floorOptions(dollhouse.floors())` の並びで値は項目の番号、選ばれているのは `crop.floorChoice()` の項目、`(change)` でその項目の床の z を `crop.setFloor(z)`)。階が無い・未着(`floors` が null か空)ときは `select` を `disabled` にして項目 `cropMode.noFloors` の 1 つだけを出し、読めなかった(`floorsState` が `failed`)ときは下に `crop-floor-failed`(`cropMode.floorsFailed`)も出す。高さは `input type=range` `crop-floor-height`(名前 `cropMode.height`、`min` 0.1・`max` サイトの箱の高さ・`step` 0.1、値 `crop.floorHeight()`、`(input)` で `previewFloorHeight`、`(change)` で `commitFloorHeight`、高さが定まらない(サイトの箱が無い)間は `disabled`)と数値の欄 `crop-floor-height-value`(`input type="number"`、小数 1 桁、右に `cropMode.unit`。`(change)` で `previewFloorHeight` → `commitFloorHeight`)。
   - 奥行き: `crop-depth-near`・`crop-depth-far`(名前 `cropMode.near`・`cropMode.far`、`min` 0・`max` サイトの箱の対角線の長さ(10,000 m で頭打ち)・`step` 0.1、`(input)` で `clampDepth` した値を `previewDepth` してつまみを丸めた値へ戻し、`(change)` で `commitDepth`)と数値の欄 `crop-depth-near-value`・`crop-depth-far-value`(`input type="number"`、同じ `min`・`max`・`step`、値は小数 1 桁、右に `cropMode.unit`。`(change)` で `onDepth` → `commitDepth`。2026-11-07)。フロアの高さも同じく `crop-floor-height-value` を数値の欄にし、`(change)` で `previewFloorHeight` → `commitFloorHeight`。ポップオーバーの幅は 320 px。
-- 中身(副ペイン): 見出し `cropMode.apply` と 2 つのタイル `crop-apply-own`(名前 `cropMode.applyOwn`、題 `layout.crop.own`)・`crop-apply-linked`(名前 `cropMode.applyLinked`、題 `layout.crop.linked`)。押すとその当て方を出力する。自分の箱なら `crop-reset`(押すと `crop.resetPaneBox(slot)`)と `crop-own-note`(`cropMode.ownNote`)、プライマリと同じ箱なら `crop-linked-note`(`cropMode.linkedNote`)。モードのタイルは出さない。
+- 中身(副ペイン): 2 つのタイル `crop-apply-own`(名前 `cropMode.applyOwn`、題 `layout.crop.own`)・`crop-apply-linked`(名前 `cropMode.applyLinked`、題 `layout.crop.linked`)を `.grid.apply`(2 列で横幅いっぱい、群の aria-label は `cropMode.apply`。見出しは出さない)に置く。押すとその当て方を出力する。`own` ならその下に、プライマリと同じモードのタイルと各モードの項目(上の「中身(プライマリ)」と同じテンプレート)を、境界線で区切って出す。読み書きの先は `CropService.paneTarget(slot)`(§10.15.8)。`linked` なら `crop-linked-note`(`cropMode.linkedNote`)。リセットは置かない。
 - プライマリの帯(`viewport.ts`): 右寄せの道具の `<sv-view-ops-menu>` の前に、点群の表示の間で平面図の間でないとき(`panoView.kind() === 'cloud'` かつ平面図でない)だけ `.split`(`position: relative`)を置く。主ボタン `button.btn.icon-toggle`(testid `view-crop`、`[class.on]`・`aria-pressed` は `crop.active()`、`[disabled]` は `!crop.canToggle()`、題 `settings.cropTitle`、aria-label `settings.crop`、押すと `crop.setEnabled(!crop.active())`、絵柄は今までの `view-crop` の SVG)と副ボタン `button.btn.caret`(testid `view-crop-settings`、`data-crop-toggle`、`aria-haspopup="dialog"`、`aria-expanded` と `[class.open]` は `cropOpen() && crop.active()`、`[class.on]` は `crop.active()`、`[disabled]` は `!crop.active()`、題と aria-label は `cropMode.panelTitle`、押すと `cropOpen` を反転)。`@if (cropOpen() && crop.active())` で `<sv-crop-popover (closed)="cropOpen.set(false)" />` を同じ `.split` の中に置く。クロップが切れたら effect で `cropOpen` を偽に戻す。CSS は点群の塊(pano-adjust 詳細設計 §68.10)の `.split`・`.caret`・`.caret.on`・`.caret:not(.on)`・`.caret.on.open` と同じ規則を使う。
 - 視点の操作(center-layout 詳細設計 §58.17): カメラの段から `view-crop`(プライマリ)と `view-crop-<own | linked>`(副ペイン)を除き、`ViewOpsIcon` から `'crop' | 'crop-own' | 'crop-linked'` を除く。プライマリの `viewOp` の `view-crop` の分岐と、副ペインの `cropModes` と、辞書の `view` の `ops` の下の `crop`(`own`・`linked`)の名前を除く。
 - 副ペインの帯(`ViewToolbar`): 同じ並びで testid は `id('view-crop')`・`id('view-crop-settings')`。主ボタンの `[class.on]` は `s().crop !== 'off'`、`[disabled]` は `!s().ready`、押すと `{ kind: 'crop', crop: s().crop !== 'off' ? 'off' : (プライマリがクロップ中なら 'linked' でなければ 'own') }` を出す(`ViewToolbarState` にプライマリがクロップ中かを足す)。副ボタンは `s().crop !== 'off'` の間だけ押せ、ポップオーバーには `[prefix]="prefix()"` と位置と当て方を渡し、当て方の変更を `{ kind: 'crop', crop }` で出す(`Pane3d` は今までどおり違うときだけ `cropChange` を出す)。
@@ -532,10 +532,31 @@ resetPaneBox(slot: PaneSlot): void;
 
 - 除くキー(2026-11-07。消えたキーを文書が名前空間付きで指すと i18n の検査が落ちるので、名前空間と名前を分けて書く): 名前空間 `settings` の `clipTitle`・`cropReset`・`cropResetTitle`・`cropEdit`・`cropEditTitle`・`cropGizmo`・`cropGizmoTitle`・`floorCut`・`floorCutTitle`・`floor`・`ceiling`・`noCut`・`customHeight`・`ceilingValue`・`floorsFailed`、名前空間 `view` の `floorCut`(状態行の「{height} m より上を除く」)と `ops` の下の `crop`(`own`・`linked`)、名前空間 `rightToolbar` の `section` の下の `clip`。
 - 残すキー: `settings.crop`(主ボタンの aria-label)・`settings.cropTitle`(主ボタンの題。文を「点群を切り取って表示する」の趣旨へ改める)・`layout.crop.*`(副ペインの当て方の題)・`view.cropping`(状態行の「クロップ中」)。
-- 足すキー(名前空間 `cropMode`。ja / en の両方): `panelTitle`(クロップの設定)・`modeLabel`(クロップモード)・`box`(矩形)・`floor`(フロア)・`depth`(奥行き / Depth)・`boxTitle`・`floorTitle`・`depthTitle`・`area`(クロップ領域表示)・`areaTitle`・`gizmo`(座標軸の編集ギズモ表示)・`gizmoTitle`・`reset`(リセット)・`resetTitle`・`floorSelect`(フロア)・`height`(高さ)・`floorsFailed`(階の情報を読めません。)・`noFloors`(階がありません)・`near`(ニア)・`far`(ファー)・`meters`({value} m)・`apply`(当て方)・`applyOwn`(自分の箱)・`applyLinked`(プライマリと同じ箱)・`ownNote`(自分の箱は矩形だけで切る旨)・`linkedNote`(プライマリのクロップの設定に従います)。en は ja の英訳。
+- 足すキー(名前空間 `cropMode`。ja / en の両方): `panelTitle`(クロップの設定)・`modeLabel`(クロップモード)・`box`(矩形)・`floor`(フロア)・`depth`(奥行き / Depth)・`boxTitle`・`floorTitle`・`depthTitle`・`area`(クロップ領域表示)・`areaTitle`・`gizmo`(座標軸の編集ギズモ表示)・`gizmoTitle`・`floorSelect`(フロア)・`height`(高さ)・`floorsFailed`(階の情報を読めません。)・`noFloors`(階がありません)・`near`(ニア)・`far`(ファー)・`meters`({value} m)・`apply`(当て方)・`applyOwn`(クロップ(独自) / Crop (own))・`applyLinked`(プライマリ連動 / Follow primary)・`linkedNote`(プライマリのクロップの設定に従います)。en は ja の英訳。
+- 2026-11-07 の追加指示で、名前空間 `cropMode` の `ownNote`・`reset`・`resetTitle` を除き(リセットのボタンと「矩形だけ」の注記を除いたため)、`layout.crop.own`・`layout.crop.linked` の題を「クロップ(独自): このビューだけの設定で切る」「プライマリ連動: プライマリのクロップの設定に従う」に改めた。
 - 「奥行き」の名前は `cropMode.depth` の 1 か所だけで決める(機能設計 §9.14.7)。
 
 #### 10.15.7. 試験の口
 
 - 単体試験は `test-unit/crop-modes.yml`(UT-7500〜UT-7599)に置く: `shared/crop-mode.ts` の検証と読み直し、`view/crop-mode.ts` の純関数(フロアの箱・階と高さの既定・スラブの内外・ノードの係数の精度・切り取りの平面・ニアとファーの挟み)、`CropService` の `viewBox`・`mapBox`・`depth` とモードの保存、`crop-popover.ts` と帯(`viewport.ts`・`view-toolbar.ts`)の原文と辞書の照合、視点の操作のパネルからクロップの選択肢が無いこと、右パネルの区画に `clip` が無いこと。
 - 試験の口 C(`crop()`)の `box` は今までどおり矩形の箱(`CropService.box`)を写す。E2E のクロップの spec(`openSection('clip')` で断面の区画を開いていたもの)は、帯の `view-crop`・`view-crop-settings` を押す形へ後で直す(E2E は後回し)。
+
+#### 10.15.8. 副ペインのクロップ(独自)
+
+上位は機能設計 §9.14.6。
+
+- 保存の形(`shared/crop.ts`): `PaneCropRow` と `PaneCropPatch` に任意の項目 `mode?: 'floor' | 'depth'`・`floor?: CropFloorSetting`・`depth?: CropDepthSetting`(`PaneCropModeFields`)を足す。`mode` が無ければ矩形(`box` は書かない)、`floor`・`depth` が無ければ既定(`DEFAULT_CROP_FLOOR`・`DEFAULT_CROP_DEPTH`)。2026-11-07 より前の行は箱だけなので矩形・既定として読む。
+  - `parsePaneCropPatch`(書き)は形の違う項目があれば null(形の違い)で拒み、`box: null`(消す)にモードの項目を添えたものも拒む。`readPaneCropRows`(読み)は形の違う項目だけを捨て、箱は残す(`parsePaneCropModeFields(v, strict)`)。`applyPaneCropPatch` は与えた項目を行に写す(行の全体を置き換える)。
+- `CropService`:
+  - `#paneModes`(位置 → `PaneCropModeFields`)を `follow` で開いたサイトの行から読み、`clearPaneBox` で捨てる。高さ・奥行きのスライダーを動かす間の値は `#paneLive`、クロップ領域表示は `#paneEdit`(保存しない。既定は真。サイトを替えると真に戻す)に持つ。
+  - 読み: `paneMode(slot)`・`paneFloorSetting(slot)`・`paneDepthSetting(slot)`・`paneFloorChoice(slot)`・`paneFloorHeight(slot)`(プライマリと同じ規則。§10.15.3)・`paneViewBox(slot)`(自分の箱が無ければ null。矩形は自分の箱、フロアは `floorCropBox`、奥行きは null)・`paneDepth(slot)`(自分の箱があって奥行きのときだけ範囲)・`paneEdit(slot)`・`paneBoxEditable(slot)`(矩形で領域表示が入っている)。
+  - 書き: `#setPaneFields(slot, change)` が項目を替え、自分の箱があれば `#savePane` で箱と並べて行ごと保存する(今と同じなら何もしない)。`#savePane` はいつも今のモードの項目を添えて書く(箱のドラッグの保存でモードを落とさない)。
+  - `CropTarget`(ポップオーバーが読み書きする口): `mode`・`floorSetting`・`depthSetting`・`floorChoice`・`floorHeight`・`edit`・`canEdit` の signal と、`setMode`・`setFloor`・`previewFloorHeight`・`commitFloorHeight`・`previewDepth`・`commitDepth`・`setEdit`。プライマリは `CropService` そのもの、副ペインは `paneTarget(slot)`(位置ごとに 1 つを作って使い回す。`canEdit` は自分の箱があること)。
+- `CropPopover`: `t = computed(() => slot() === null ? crop : crop.paneTarget(slot()))` で読み書きの先を決め、モードのタイルと項目は同じテンプレートで `t()` を読む。ギズモのスイッチの押せる条件は `t().edit()`。
+- `Pane3d`:
+  - `#cropBox()`(切り取りの箱): `own` は `paneViewBox(slot)`、`linked` は `undefined`(プライマリの箱のまま)、`off` は null。LOD の選び直しとサイドの固定の中心も同じ箱を使う。
+  - `#depthRange()`: `own` は `paneDepth(slot)`、`linked` はプライマリの `CropService.depth()`、`off` は null。描く前にこのペインの視点のカメラ(`PaneView.cloudCamera`)から `depthSlab` を作り、`before` で `CloudView.pushDepth(slab)`、`after` で `popDepth()`。スペースクリアの枠線の切り取りも `hideClipPlanes(c.view.crop, slab)`。
+  - 線と取っ手は、`own` でモードが矩形のときの自分の箱だけ。取っ手の出し入れと当たりは `paneBoxEditable(slot)`。
+  - 描き直しの effect は `paneViewBox`・`paneDepth`・`paneBoxEditable` とプライマリの `depth()` も追う。
+- `CloudView.pushDepth(slab | null)`・`popDepth()`: 今当てているスラブ(`#depthApplied`)を積んで描く間だけ替え、`popDepth` で戻す(同じ値なら書き直さない)。`setDepth` は積みを捨てる。`depth` の getter(プライマリの拾う側が使う)は替えない。シェーダの係数は `#depthApplied` で書く。
+- 単体試験: `test-unit/crop-modes.yml` の UT-7513・UT-7524・UT-7525・UT-7532・UT-7545。

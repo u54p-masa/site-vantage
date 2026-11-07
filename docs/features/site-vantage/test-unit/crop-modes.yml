@@ -197,6 +197,7 @@ cases:
     implemented: true
     input: "a. サイトの箱 (0, 0, 0)〜(10, 20, 12) で top-right をリセット b. サイトの箱を null にして bottom-left をリセット"
     expected: "a. paneBox が中心 (5, 10, 6)・辺 (10, 20, 12)・角 0 で、paneCrop の書き込みが 1 回 b. 箱は null のままで書き込まない"
+    note: "2026-11-07 の追加指示でポップオーバーのリセットを除いたので、resetPaneBox は今は画面から呼ばない(口は残す)"
 
   - id: UT-7530
     type: blackbox
@@ -252,7 +253,7 @@ cases:
 
   - id: UT-7542
     type: blackbox
-    title: "ポップオーバーはプライマリでクロップモードの 3 つのタイルと選んだモードの項目、副ペインで当て方の 2 つのタイルを出し、外のクリックと Escape で閉じる"
+    title: "ポップオーバーはプライマリでクロップモードの 3 つのタイルと選んだモードの項目、副ペインで当て方の 2 つのタイル(見出しなし・2 列)を出し、クロップ(独自)ではその下にプライマリと同じ項目を出し、外のクリックと Escape で閉じる"
     origin: agent
     status: active
     priority: high
@@ -261,7 +262,8 @@ cases:
     spec_file: site-vantage/test/renderer/app/crop-modes-sources.test.ts
     implemented: true
     input: "crop-popover.ts の原文と CROP_MODE_KEYS・CROP_APPLY_KEYS"
-    expected: "selector sv-crop-popover、document:pointerdown と keydown.escape、[data-crop-toggle] を外と見ない。タイル crop-mode-<モード>(crop.setMode)と crop-apply-<当て方>(apply.emit)。項目は crop-edit・crop-gizmo-toggle・crop-reset・crop-floor・crop-floor-failed・crop-floor-height・crop-depth-near・crop-depth-far・crop-own-note・crop-linked-note の順。高さと奥行きは input で preview・change で commit、階は setFloor(床の z)、奥行きは clampDepth で丸める。タイルは 44 px の段。モードの鍵は box・floor・depth、当て方は own・linked"
+    expected: "selector sv-crop-popover、document:pointerdown と keydown.escape、[data-crop-toggle] を外と見ない。タイル crop-mode-<モード>(t().setMode)と crop-apply-<当て方>(apply.emit)。読み書きの先 t() はプライマリなら CropService、副ペインなら crop.paneTarget(slot) で、モードの項目は slot() === null か paneCrop() === 'own' のときだけ出す。当て方の見出し(group-title)は無く、群は grid apply で aria-label が cropMode.apply、2 列。crop-own-note と crop-reset は無い。並びは crop-apply-・crop-mode-・crop-edit・crop-gizmo-toggle・crop-floor・crop-floor-failed・crop-floor-height・crop-depth-near・crop-depth-far・crop-linked-note。高さと奥行きは input で preview・change で commit(t() に)、階は t().setFloor(床の z)、奥行きは clampDepth で丸める。タイルは 44 px の段。モードの鍵は box・floor・depth、当て方は own・linked"
+    note: "2026-11-07 の追加指示(副ペインの当て方をクロップ(独自) / プライマリ連動にし、クロップ(独自)でプライマリと同じ設定をそのペインだけに効かせる。詳細設計 §10.15.8)に合わせて改めた"
 
   - id: UT-7543
     type: blackbox
@@ -275,6 +277,7 @@ cases:
     implemented: true
     input: "ja.json・en.json"
     expected: "cropMode の鍵が詳細設計 §10.15.6 の 26 個ちょうど(meters を unit に替えた)で両方に空でない文字列。settings.crop・settings.cropTitle・view.cropping・layout.crop.own・linked が残る。settings の clipTitle・cropReset・cropEdit・cropGizmo・floorCut・floor・ceiling・noCut・customHeight・ceilingValue・floorsFailed、view の floorCut と ops の crop、rightToolbar の section の clip は無い。ja の box・floor・depth は 矩形・フロア・奥行き、area・near・far は クロップ領域表示・ニア・ファー、en の depth は Depth"
+    note: "2026-11-07 の追加指示(副ペインの当て方をクロップ(独自) / プライマリ連動にし、クロップ(独自)でプライマリと同じ設定をそのペインだけに効かせる。詳細設計 §10.15.8)に合わせて改めた"
 
   - id: UT-7544
     type: blackbox
@@ -287,4 +290,70 @@ cases:
     spec_file: site-vantage/test/renderer/app/crop-modes-sources.test.ts
     implemented: true
     input: "原文と clip-panel.ts の有無"
-    expected: "ViewOpsIcon に crop の絵柄が無く、clip-panel.ts が無い。viewport に view-crop の選択肢と setCeiling が無く、effect が viewBox() を setCrop へ、depth() を setDepthCrop へ渡す。floor-map は crop.box() を読まない。SiteViewController に setCeiling が無く、prepareFrame の後に #syncDepth を呼び、depthSlab(cam, range) でスラブを作る。pane-3d は描く間 uDepth を偽にして戻す。dollhouse.service・status-line・cloud-view・lod-selector に effectiveCeiling・setCeiling・nodeLowestZ・uCeiling が無い"
+    expected: "ViewOpsIcon に crop の絵柄が無く、clip-panel.ts が無い。viewport に view-crop の選択肢と setCeiling が無く、effect が viewBox() を setCrop へ、depth() を setDepthCrop へ渡す。floor-map は crop.box() を読まない。SiteViewController に setCeiling が無く、prepareFrame の後に #syncDepth を呼び、depthSlab(cam, range) でスラブを作る。pane-3d は描く間 pushDepth(そのペインのスラブ)で差し替えて popDepth で戻す。dollhouse.service・status-line・cloud-view・lod-selector に effectiveCeiling・setCeiling・nodeLowestZ・uCeiling が無い"
+    note: "2026-11-07 の追加指示(副ペインの当て方をクロップ(独自) / プライマリ連動にし、クロップ(独自)でプライマリと同じ設定をそのペインだけに効かせる。詳細設計 §10.15.8)に合わせて改めた"
+
+  - id: UT-7513
+    type: blackbox
+    title: "副ペインの行(paneCrops)は箱に並べてモード・フロア・奥行きを持て、箱だけの前の版の行は矩形として読み、読むときは形の違う項目だけを捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/crop.ts の PaneCropModeFields・parsePaneCropPatch・parsePaneCropModeFields・readPaneCropRows・applyPaneCropPatch"
+    design_ref: "detailed-design.md §10.15.8"
+    spec_file: site-vantage/test/shared/crop-mode.test.ts
+    implemented: true
+    input: "a. 書き: 3 つの項目つき・mode box・形の違う mode / floor / depth・box null に mode・box null だけ b. 読み: 箱だけの行・depth の行・mode x と高さ 0 の floor と正しい depth を持つ行 c. 列へ floor の書きを当て、続けて box null を当てる"
+    expected: "a. 3 つの項目はそのまま、mode box は省く、形の違いと box null に mode は null、box null だけは消す書き b. 箱だけの行は項目なし(矩形)、depth の行はそのまま、3 つ目は形の違う mode と floor を捨てて depth だけ残す c. 末尾の行が floor の項目を持ち、消すとその位置の行が無い"
+
+  - id: UT-7524
+    type: blackbox
+    title: "副ペインの「クロップ(独自)」の口は、そのペインだけのモード・フロア・奥行き・領域表示を持ち、箱と並べて行ごと保存し、箱だけの前の版の行は矩形として読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/crop.service.ts の paneTarget・paneMode・paneFloorSetting・paneDepthSetting・paneEdit・#setPaneFields・#savePane・follow"
+    design_ref: "detailed-design.md §10.15.8"
+    spec_file: site-vantage/test/renderer/services/crop-modes.service.test.ts
+    implemented: true
+    input: "paneCrops に top-right(箱だけ)と bottom-left(depth・2〜7)の行を持つサイトを開き、top-right の口で a. 読む b. setMode(floor) を 2 回 c. setFloor(4)・previewFloorHeight(2.26)・commitFloorHeight d. previewDepth(1, 3)・commitDepth e. setMode(box)・setMode(depth)・箱のドラッグの保存 f. setEdit(false)、箱の無い bottom-right の口で setEdit(false)"
+    expected: "a. 同じ位置の口は同じ物で、矩形・既定の階と高さ・0〜20 m・領域表示 真・canEdit 真。bottom-left は depth・2〜7 b. 1 回目だけ paneCrop {箱, mode: floor} を書き、プライマリの mode は box のまま c. 動かす間は保存せず floorSetting {4, 2.3}、commit で floor {4, 2.3} を添えて書く d. depth {1, 3} を添えて書く e. box では mode を書かず、ドラッグの保存でも mode depth・depth を保つ f. そのペインだけ偽(他のペインとプライマリは真)、箱の無いペインは替わらず canEdit 偽"
+
+  - id: UT-7525
+    type: blackbox
+    title: "副ペインに当てる箱と奥行きは、そのペインのモードで、矩形は自分の箱、フロアはフロアの箱、奥行きは null と範囲で、取っ手は矩形で領域表示のときだけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/crop.service.ts の paneViewBox・paneDepth・paneBoxEditable・clearPaneBox"
+    design_ref: "detailed-design.md §10.15.8"
+    spec_file: site-vantage/test/renderer/services/crop-modes.service.test.ts
+    implemented: true
+    input: "top-right に自分の箱があるサイトで a. 矩形 b. 階 1F(0)・2F(3)でフロア c. 奥行き d. 自分の箱の無い bottom-left とプライマリの viewBox、矩形で setEdit(false)、clearPaneBox"
+    expected: "a. 自分の箱・null・取っ手 真 b. 床 0〜3 のフロアの箱・null・取っ手 偽 c. null・{0, 20} d. bottom-left は null・null、プライマリは今までの箱のまま。領域表示を切ると取っ手 偽、箱を捨てるとモードも矩形へ戻る"
+
+  - id: UT-7532
+    type: blackbox
+    title: "CloudView.pushDepth・popDepth は描く間だけ奥行きのスラブを替え(null は切らない)、depth の getter と setDepth のスラブは替えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の pushDepth・popDepth・#applyDepth"
+    design_ref: "detailed-design.md §10.15.8、detailed-design.md §10.15.4"
+    spec_file: site-vantage/test/renderer/view/cloud-view-depth.test.ts
+    implemented: true
+    input: "ノード 1 つを載せた CloudView で setDepth(プライマリ 1〜5)の後に a. pushDepth(ペイン 2〜8) b. popDepth c. pushDepth(null)・popDepth d. 空の積みの popDepth、pushDepth の後の setDepth(null) と popDepth"
+    expected: "a. uDepthRange (2, 8)・係数がペインのスラブの値、depth の getter はプライマリのまま b. 係数・範囲・uDepth がプライマリへ戻る c. 描く間だけ uDepth 偽で、戻すと真 d. 何もしない。setDepth は積みを捨て、後の popDepth は何もしない(uDepth 偽のまま)"
+
+  - id: UT-7545
+    type: blackbox
+    title: "副ペインの当て方の名前は「クロップ(独自)」「プライマリ連動」で、副ペインの奥行きはそのペインのカメラで測り、プライマリ連動はプライマリのニアとファーを当てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/i18n/ja.json, src/renderer/i18n/en.json, src/renderer/app/pane-3d.ts の #cropBox・#depthRange・#prepare・#ownHandleAt"
+    design_ref: "detailed-design.md §10.15.8、functional-design.md §9.14.6"
+    spec_file: site-vantage/test/renderer/app/crop-modes-sources.test.ts
+    implemented: true
+    input: "ja.json・en.json と pane-3d.ts の原文"
+    expected: "cropMode.applyOwn・applyLinked が ja でクロップ(独自)・プライマリ連動、en で Crop (own)・Follow primary。layout.crop.own・linked はそれぞれの名前を含み、cropMode.ownNote は無い。pane-3d の奥行きの範囲は own が crop.paneDepth(slot)、linked が crop.depth()、切り取りの箱は own が crop.paneViewBox(slot)、取っ手の出し入れと当たりは crop.paneBoxEditable(slot)"

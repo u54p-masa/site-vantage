@@ -19,6 +19,8 @@ import { PanoAdjustService } from '../services/pano-adjust.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import type { Vec3 } from '../view/cloud-camera.ts';
 import { cropBoxAt, cropOriented, CROP_EDGE_COLOR } from '../view/crop-box.ts';
+import { depthSlab } from '../view/crop-mode.ts';
+import type { CropDepthSetting } from '../../shared/crop-mode.ts';
 import { CropLayer } from '../view/crop-layer.ts';
 import { dragElevationBox, elevationBoxHandles, elevationBoxRect, ELEVATION_HANDLE_PX, pickElevationBoxHandle, type ElevationBoxHandle, type ElevationView } from '../view/elevation-camera.ts';
 import { hideClipPlanes } from '../view/hide-volume.ts';
@@ -135,7 +137,7 @@ export class Pane3d implements OnDestroy {
   readonly #effectiveBoxSignal = computed(() => {
     const mode = this.setting().crop;
     if (mode === 'off') return null;
-    if (mode === 'own') return this.#crop.paneBoxes().get(this.slot()) ?? null;
+    if (mode === 'own') return this.#crop.paneViewBox(this.slot());
     // プライマリと同じ箱: 矩形は箱、フロアはフロアの箱、奥行きは切らない(詳細設計 §10.15.4)。
     return this.#crop.viewBox();
   });
@@ -159,6 +161,11 @@ export class Pane3d implements OnDestroy {
       this.#crop.paneBoxes();
       this.#crop.viewBox();
       this.#crop.edit();
+      this.#crop.depth();
+      // 「クロップ(独自)」のモード・フロア・奥行き・領域表示(詳細設計 §10.15.8)。
+      this.#crop.paneViewBox(this.slot());
+      this.#crop.paneDepth(this.slot());
+      this.#crop.paneBoxEditable(this.slot());
       untracked(() => {
         if (mode === 'own') this.#crop.ensurePaneBox(this.slot(), () => (this.#center === null ? null : cropBoxAt(this.#center)));
         this.#refresh(true);
@@ -291,12 +298,22 @@ export class Pane3d implements OnDestroy {
     this.#refresh(false);
   }
 
-  /** 切り取りに当てる箱(undefined はプライマリの入切と箱のまま)。 */
+  /** 切り取りに当てる箱(undefined はプライマリの入切と箱のまま)。own はそのペインのモードの箱(矩形は自分の箱、フロアはフロアの箱、奥行きは null)。 */
   #cropBox(): CropBox | null | undefined {
     const mode = this.setting().crop;
     if (mode === 'linked') return undefined;
     if (mode === 'off') return null;
-    return this.#crop.paneBox(this.slot());
+    return this.#crop.paneViewBox(this.slot());
+  }
+
+  /**
+   * このペインの奥行きの範囲(詳細設計 §10.15.8): own はそのペインの設定、linked はプライマリのニアとファー(どちらもこのペインのカメラで測る)、off は切らない。
+   */
+  #depthRange(): CropDepthSetting | null {
+    const mode = this.setting().crop;
+    if (mode === 'own') return this.#crop.paneDepth(this.slot());
+    if (mode === 'linked') return this.#crop.depth();
+    return null;
   }
 
   /** サイドの固定の中心を §58.13 の規則で置き直す(箱のドラッグの間は前の中心)。 */
@@ -363,7 +380,10 @@ export class Pane3d implements OnDestroy {
     const s = this.setting();
     const box = this.#cropBox();
     const mode = s.crop;
-    const editable = this.#crop.edit();
+    const editable = this.#crop.paneBoxEditable(this.slot());
+    // 奥行きのスラブはこのペインのカメラから作る(視点のカメラ。平行投影でも視点から測る)。
+    const range = this.#depthRange();
+    const slab = range === null ? null : depthSlab(cam, range);
     const only: Object3D[] = [];
     const camera = view.activeCamera;
     if (view.panoOn && this.#sphere !== null) {
@@ -377,7 +397,8 @@ export class Pane3d implements OnDestroy {
     if (hideOutline !== null) only.push(hideOutline.group);
     // own の箱: 辺を線で描き、平行投影のサイドの固定の間だけ矩形の辺の取っ手を 2D で重ねる(詳細設計 §58.15・§58.16)。
     const outlines: { box: CropBox; color: string }[] = [];
-    const own = mode === 'own' ? (box ?? null) : null;
+    // 線と取っ手は矩形のモードの自分の箱だけ(フロア・奥行きは出さない。プライマリと同じ)。
+    const own = mode === 'own' && this.#crop.paneMode(this.slot()) === 'box' ? this.#crop.paneBox(this.slot()) : null;
     this.#handles = [];
     const side = this.#sideView();
     if (own !== null && !view.panoOn) {
@@ -417,7 +438,7 @@ export class Pane3d implements OnDestroy {
       this.#frustum.group.visible = false;
     }
     const u = c.view.sharedUniforms;
-    let saved: { h: number; r: number; d: boolean; depth: boolean } | null = null;
+    let saved: { h: number; r: number; d: boolean } | null = null;
     let pushed = false;
     // ペインごとの表示設定(詳細設計 §47.6・§58.16): 描く間だけ共有の uniform・不透明度・背景を差し替え、終わったら戻す。
     const d = s.view.display;
@@ -437,9 +458,9 @@ export class Pane3d implements OnDestroy {
       edlCloud: d.edl && paneOpacity === 1 ? c.view.root : null,
       ...(marks === null ? {} : { marks: { scene: marks.scene, occlude, before: (heightPx: number) => marks.before(camera, heightPx, occlude), after: () => marks.after() } }),
       before: (scale) => {
-        saved = { h: u.uViewportHeight.value, r: u.uPixelRatio.value, d: u.uDollhouse.value, depth: u.uDepth.value };
-        // プライマリの奥行きのスラブはプライマリのカメラに付くので、副ペインには当てない(機能設計 §9.14.6)。
-        u.uDepth.value = false;
+        saved = { h: u.uViewportHeight.value, r: u.uPixelRatio.value, d: u.uDollhouse.value };
+        // プライマリの奥行きのスラブはプライマリのカメラに付くので、描く間はこのペインのスラブ(無ければ切らない)へ差し替える(機能設計 §9.14.6)。
+        c.view.pushDepth(slab);
         u.uViewportHeight.value = h;
         u.uPixelRatio.value = window.devicePixelRatio * scale;
         u.uDollhouse.value = s.view.dollhouse;
@@ -455,17 +476,17 @@ export class Pane3d implements OnDestroy {
           c.view.pushCrop(box);
           pushed = true;
         }
-        hideOutline?.pushView(hideClipPlanes(c.view.crop, null), w * scale, h * scale);
+        hideOutline?.pushView(hideClipPlanes(c.view.crop, slab), w * scale, h * scale);
         this.#appliedBox = box === undefined ? this.#crop.viewBox() : box;
       },
       after: () => {
         hideOutline?.popView();
         if (pushed) c.view.popCrop();
+        c.view.popDepth();
         if (saved !== null) {
           u.uViewportHeight.value = saved.h;
           u.uPixelRatio.value = saved.r;
           u.uDollhouse.value = saved.d;
-          u.uDepth.value = saved.depth;
         }
         if (savedDisplay !== null) {
           u.uFixedPx.value = savedDisplay.fixed;
@@ -520,7 +541,7 @@ export class Pane3d implements OnDestroy {
   }
 
   #ownHandleAt(x: number, y: number): { handle: ElevationBoxHandle; box: CropBox } | null {
-    if (this.setting().crop !== 'own' || !this.#crop.edit()) return null;
+    if (this.setting().crop !== 'own' || !this.#crop.paneBoxEditable(this.slot())) return null;
     const side = this.#sideView();
     const box = this.#crop.paneBox(this.slot());
     if (side === null || box === null) return null;

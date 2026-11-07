@@ -7,7 +7,7 @@ import { BufferAttribute, BufferGeometry, Group, Points, type Matrix4, type Orth
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { nodeBox, type Box3, type Vec3 } from '../../shared/node-box.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
-import { depthNodePlane, type DepthSlab } from './crop-mode.ts';
+import { depthNodePlane, sameSlab, type DepthSlab } from './crop-mode.ts';
 import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, setCropMatrix, setDepthPlane, setHideMatrix, setMaterialDatasetColor, setMaterialTranslucent, type SharedCloudUniforms } from './cloud-material.ts';
 import { HIDE_MAX_VOLUMES, hideNodeMatrix, hideOrigin, packHideTable, type HideShape } from './hide-volume.ts';
 import { isPointHiddenFixed } from './pick-hidden.ts';
@@ -146,6 +146,9 @@ export class CloudView {
   readonly #cropStack: (CropBox | null)[] = [];
   /** クロップの奥行きのスラブ(奥行きのモードでクロップ中でなければ null。詳細設計 §10.15.4)。 */
   #depth: DepthSlab | null = null;
+  /** uDepth・uDepthPlane に今当てているスラブ(pushDepth の間はその値、それ以外は #depth)と、pushDepth の前の値の積み(副ペインの描画。詳細設計 §10.15.8)。 */
+  #depthApplied: DepthSlab | null = null;
+  readonly #depthStack: (DepthSlab | null)[] = [];
   /** スペースクリアの立体と形の表の原点(詳細設計 §62.6)。 */
   #hideShapes: readonly HideShape[] = [];
   #hideOrigin: Vec3 = [0, 0, 0];
@@ -355,6 +358,27 @@ export class CloudView {
   /** 奥行きのスラブを替える(null で切る): 共有の uDepth・uDepthRange と全ノードの係数を書き直す。選び直さない(LOD は奥行きで絞らない。詳細設計 §10.15.4)。 */
   setDepth(slab: DepthSlab | null): void {
     this.#depth = slab;
+    // 一時のスラブの積みは捨てる(後の popDepth は何もしない)
+    this.#depthStack.length = 0;
+    this.#applyDepth(slab);
+  }
+
+  /** 描く間だけ奥行きのスラブを替える(null は切らない。副ペインの描画。詳細設計 §10.15.8)。depth の getter は替えない。同じ値なら書き直さない。 */
+  pushDepth(slab: DepthSlab | null): void {
+    const prev = this.#depthApplied;
+    this.#depthStack.push(prev);
+    if (!sameSlab(slab, prev)) this.#applyDepth(slab);
+  }
+
+  /** pushDepth の前のスラブへ戻す(積みが空なら何もしない)。 */
+  popDepth(): void {
+    if (this.#depthStack.length === 0) return;
+    const prev = this.#depthStack.pop() ?? null;
+    if (!sameSlab(prev, this.#depthApplied)) this.#applyDepth(prev);
+  }
+
+  #applyDepth(slab: DepthSlab | null): void {
+    this.#depthApplied = slab;
     this.#uniforms.uDepth.value = slab !== null;
     if (slab === null) return;
     this.#uniforms.uDepthRange.value.set(slab.near, slab.far);
@@ -398,7 +422,7 @@ export class CloudView {
 
   /** ノードの奥行きの P を書く(奥行きで切っている間だけ)。 */
   #writeDepthPlane(k: string, points: Points): void {
-    const slab = this.#depth;
+    const slab = this.#depthApplied;
     if (slab === null) return;
     const tree = this.#trees.get(datasetOf(k));
     if (tree === undefined) return;
