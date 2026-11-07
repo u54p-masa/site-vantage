@@ -2846,7 +2846,7 @@
     "noFloors": "階がありません",
     "near": "ニア",
     "far": "ファー",
-    "meters": "{value} m",
+    "unit": "m",
     "apply": "当て方",
     "applyOwn": "自分の箱",
     "applyLinked": "プライマリと同じ箱",

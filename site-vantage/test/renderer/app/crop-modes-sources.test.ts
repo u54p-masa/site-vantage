@@ -86,7 +86,7 @@ describe('UT-7542 ポップオーバーはプライマリでクロップモー�
 });
 
 describe('UT-7543 辞書: cropMode の鍵が ja と en にそろい、「カット」の名前は「奥行き」、断面の区画と階の切り取りの鍵は無い', () => {
-  const KEYS = ['panelTitle', 'modeLabel', 'box', 'floor', 'depth', 'boxTitle', 'floorTitle', 'depthTitle', 'area', 'areaTitle', 'gizmo', 'gizmoTitle', 'reset', 'resetTitle', 'floorSelect', 'height', 'floorsFailed', 'noFloors', 'near', 'far', 'meters', 'apply', 'applyOwn', 'applyLinked', 'ownNote', 'linkedNote'];
+  const KEYS = ['panelTitle', 'modeLabel', 'box', 'floor', 'depth', 'boxTitle', 'floorTitle', 'depthTitle', 'area', 'areaTitle', 'gizmo', 'gizmoTitle', 'reset', 'resetTitle', 'floorSelect', 'height', 'floorsFailed', 'noFloors', 'near', 'far', 'unit', 'apply', 'applyOwn', 'applyLinked', 'ownNote', 'linkedNote'];
   it('a. 足した鍵 b. 名前 c. 除いた鍵', () => {
     for (const lang of ['ja', 'en']) {
       const d = dict(lang);

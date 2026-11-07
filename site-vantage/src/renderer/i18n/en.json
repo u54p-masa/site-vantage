@@ -2846,7 +2846,7 @@
     "noFloors": "No floors",
     "near": "Near",
     "far": "Far",
-    "meters": "{value} m",
+    "unit": "m",
     "apply": "Apply",
     "applyOwn": "Own box",
     "applyLinked": "Same as primary",

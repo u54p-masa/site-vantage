@@ -99,19 +99,20 @@ export const CROP_APPLY_KEYS: Readonly<Record<'own' | 'linked', { readonly label
               <label class="field">
                 <span class="name">{{ i18n.t('cropMode.height') }}</span>
                 <input type="range" [attr.data-testid]="prefix() + 'crop-floor-height'" min="0.1" [max]="heightMax()" step="0.1" [value]="crop.floorHeight() ?? heightMax()" [disabled]="crop.floorHeight() === null" (input)="crop.previewFloorHeight(num($event))" (change)="crop.commitFloorHeight()" />
-                <span class="value" [attr.data-testid]="prefix() + 'crop-floor-height-value'">{{ meters(crop.floorHeight()) }}</span>
+                <!-- 数値でも入れられる(2026-11-07 ユーザー指示)。確定(change)で保存。 -->
+                <input type="number" class="num" [attr.data-testid]="prefix() + 'crop-floor-height-value'" min="0.1" [max]="heightMax()" step="0.1" [value]="fixed(crop.floorHeight())" [disabled]="crop.floorHeight() === null" (change)="crop.previewFloorHeight(num($event)); crop.commitFloorHeight()" /><span class="unit">{{ i18n.t('cropMode.unit') }}</span>
               </label>
             }
             @default {
               <label class="field">
                 <span class="name">{{ i18n.t('cropMode.near') }}</span>
                 <input type="range" [attr.data-testid]="prefix() + 'crop-depth-near'" min="0" [max]="depthMax()" step="0.1" [value]="crop.depthSetting().near" (input)="onDepth('near', $event)" (change)="crop.commitDepth()" />
-                <span class="value" [attr.data-testid]="prefix() + 'crop-depth-near-value'">{{ meters(crop.depthSetting().near) }}</span>
+                <input type="number" class="num" [attr.data-testid]="prefix() + 'crop-depth-near-value'" min="0" [max]="depthMax()" step="0.1" [value]="fixed(crop.depthSetting().near)" (change)="onDepth('near', $event); crop.commitDepth()" /><span class="unit">{{ i18n.t('cropMode.unit') }}</span>
               </label>
               <label class="field">
                 <span class="name">{{ i18n.t('cropMode.far') }}</span>
                 <input type="range" [attr.data-testid]="prefix() + 'crop-depth-far'" min="0" [max]="depthMax()" step="0.1" [value]="crop.depthSetting().far" (input)="onDepth('far', $event)" (change)="crop.commitDepth()" />
-                <span class="value" [attr.data-testid]="prefix() + 'crop-depth-far-value'">{{ meters(crop.depthSetting().far) }}</span>
+                <input type="number" class="num" [attr.data-testid]="prefix() + 'crop-depth-far-value'" min="0" [max]="depthMax()" step="0.1" [value]="fixed(crop.depthSetting().far)" (change)="onDepth('far', $event); crop.commitDepth()" /><span class="unit">{{ i18n.t('cropMode.unit') }}</span>
               </label>
             }
           }
@@ -149,7 +150,8 @@ export const CROP_APPLY_KEYS: Readonly<Record<'own' | 'linked', { readonly label
   `,
   styles: `
     :host { position: absolute; top: 34px; right: 0; z-index: var(--z-menu); }
-    .popover { width: 260px; max-height: 70vh; overflow: auto; padding: 8px; font-size: 12px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
+    /* 幅はスライダー + 数値の欄が収まる 320 px(2026-11-07 ユーザー指示「もう少し幅を広くして」)。 */
+    .popover { width: 320px; max-height: 70vh; overflow: auto; padding: 8px; font-size: 12px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
     .group-title { margin: 2px 0 6px; font-weight: 600; color: var(--app-fg); }
     /* 視点の操作のパネル(view-ops-menu.ts)と同じ 44 px の段・4 px の隙間のタイル。 */
     .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; }
@@ -166,7 +168,9 @@ export const CROP_APPLY_KEYS: Readonly<Record<'own' | 'linked', { readonly label
     .note { margin-bottom: 8px; color: var(--muted); }
     select { flex: 1; min-width: 0; padding: 3px 6px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
     input[type='range'] { flex: 1; min-width: 0; accent-color: var(--accent); }
-    .value { flex: none; width: 52px; text-align: right; }
+    .num { flex: none; width: 64px; box-sizing: border-box; padding: 3px 6px; font: inherit; text-align: right; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
+    .num:disabled { color: var(--muted); }
+    .unit { flex: none; width: 14px; color: var(--muted); }
     .error { flex: 1; color: var(--state-danger-text); }
     .switch { position: relative; flex: none; width: 34px; height: 18px; }
     .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -211,8 +215,9 @@ export class CropPopover {
     return Number((e.target as HTMLInputElement).value);
   }
 
-  protected meters(v: number | null): string {
-    return v === null ? '' : this.i18n.t('cropMode.meters', { value: v.toFixed(1) });
+  /** 数値の欄の表示(小数 1 桁。無ければ空)。 */
+  protected fixed(v: number | null): string {
+    return v === null ? '' : v.toFixed(1);
   }
 
   protected onEdit(e: Event): void {
