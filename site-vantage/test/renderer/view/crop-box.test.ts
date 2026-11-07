@@ -6,8 +6,7 @@ import type { Box3, Vec3 } from '../../../src/shared/node-box.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
 import {
   ARC_HIT_PX,
-  ARC_MARGIN_PX,
-  ARC_RADIUS_MIN_PX,
+  ARC_RADIUS_PX,
   ARC_SEGMENTS,
   AXIS_DECIDE_PX,
   AXIS_HIT_PX,
@@ -235,9 +234,7 @@ describe('UT-820 取っ手は角 8・面 6・軸 3・円弧 1 を置き、円弧
     const points = [segs[0]!.a, ...segs.map((s) => s.b)];
     expect(points).toHaveLength(17);
     const center: Vec3 = [0, 0, height];
-    // 半径は max(下限 40 px, 水平の半対角 + 余白 10 px)。この視野では 1 px = 奥行き ÷ 100 m。
-    const depth = dotv(sub(center, position), forward(c));
-    const radius = Math.max(0.4 * depth, Math.hypot(4, 4) / 2 + 0.1 * depth);
+    const radius = 0.7 * dotv(sub(center, position), forward(c));
     for (const p of points) {
       expect(p[2]).toBeCloseTo(height, 12);
       expect(p[0]).toBeGreaterThanOrEqual(-1e-12);
@@ -405,7 +402,7 @@ describe('UT-828 クロップの定数の値', () => {
   it('詳細設計 §10.9 の値', () => {
     expect([CROP_MIN_SIZE, CROP_MAX_SIZE, MAX_CROP_ROWS]).toEqual([0.1, 100_000, 500]);
     expect([CORNER_SQUARE_PX, CORNER_HIT_PX, FACE_DOT_PX, FACE_HIT_PX]).toEqual([10, 8, 14, 10]);
-    expect([ARC_RADIUS_MIN_PX, ARC_MARGIN_PX, ARC_SEGMENTS, ARC_HIT_PX, AXIS_HIT_PX]).toEqual([40, 10, 16, 6, 6]);
+    expect([ARC_RADIUS_PX, ARC_SEGMENTS, ARC_HIT_PX, AXIS_HIT_PX]).toEqual([70, 16, 6, 6]);
     expect(PARALLEL_COS).toBe(0.995);
     expect(EDGE_ON_COS).toBe(Math.sqrt(1 - 0.995 * 0.995));
     expect(CROP_DEFAULT_SIZE).toEqual([10, 10, 3]);
