@@ -1276,6 +1276,20 @@
       "version": "Version {version}",
       "provider": "Provider: {provider}",
       "running": "{stage} ({done} / {total})",
+      "elapsed": "elapsed {time}",
+      "openLog": "Open log",
+      "detail": {
+        "python": "Downloading the Python runtime ({size} MiB)",
+        "venv": "Creating the virtual environment",
+        "resolve": "Resolving dependencies ({total} packages)",
+        "prepare": "Building package: {name}",
+        "download": "Downloading packages: {name} ({size} MiB)… {done} / {total} fetched",
+        "install": "Installing packages ({total} packages)",
+        "installDone": "Installed packages ({total} packages)",
+        "fetchFile": "Downloading file: {percent} %",
+        "extract": "Extracting",
+        "script": "Running script: {name}"
+      },
       "op": {
         "install": "Install",
         "update": "Update",

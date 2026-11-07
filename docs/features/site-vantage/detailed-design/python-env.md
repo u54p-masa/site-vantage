@@ -56,7 +56,7 @@
 - `lock` は絶対パス。`--cache-dir` と `--python-preference` の引数は使わない(置き場は環境変数だけで決める。機能設計 §66.1)。
 - 既に `venv` が在っても消さない(`uv venv` が作り直す)。作りかけの片付けは呼び手(§15.5.4 の `.incomplete`)が持つ。
 
-`install-job.ts` は `run` を `#runChild` の終了コードに当て(環境は `#baseEnv(uv, true)` に `env` を重ねる)、`{ok: false}` を `StageFail('envFailed')` にする。進みは `afterVenv` で `env` の 1/3 を送る。
+`install-job.ts` は `run` を `#runChild` の終了コードに当て(環境は `#baseEnv(uv, true)` に `env` を重ねる)、`{ok: false}` を `StageFail('envFailed')` にする。進みは `afterVenv` で `env` の 1/3 を送る。`uv venv`・`uv pip sync` の標準エラーの行は `#runChild` が導入のログに書き、段の中の細かい進み(Python の本体の取得・依存の解決・取っているパッケージと取得の数・入れている数)にして送る(§15.5.8)。
 
 ### 66.4. uv の点検(`pyenv-check.ts`)
 

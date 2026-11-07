@@ -92,6 +92,7 @@ describe('UT-1796 label.service の一覧は新しい順で、表示の入切を
       aiTokenSet: vi.fn(),
       aiTokenClear: vi.fn(),
       aiOpenGuide: vi.fn(),
+      aiOpenInstallLog: vi.fn(),
       onAiChanged: (l) => {
         fire = l;
         return () => undefined;
@@ -191,6 +192,7 @@ describe('UT-W968 label.service・ai-status.service の分岐', () => {
       aiTokenSet: vi.fn<AiBridge['aiTokenSet']>().mockResolvedValueOnce(err('invalidArgument')),
       aiTokenClear: vi.fn(() => Promise.resolve(ok(undefined))),
       aiOpenGuide: vi.fn(() => Promise.resolve(ok({ opened: 'file' as const }))),
+      aiOpenInstallLog: vi.fn(() => Promise.resolve(ok(undefined))),
       onAiChanged: () => () => undefined,
       onAiInstallProgress: (l) => {
         l({ stage: 'fetch', done: 1, total: 2 });

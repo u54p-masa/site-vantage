@@ -115,6 +115,7 @@ const bridge: SiteVantageBridge = {
   aiInstallConsent: (modelIds, agreed) => ipcRenderer.invoke(A.installConsent, modelIds, agreed),
   aiInstallCancel: () => ipcRenderer.invoke(A.installCancel),
   aiOpenGuide: () => ipcRenderer.invoke(A.openGuide),
+  aiOpenInstallLog: () => ipcRenderer.invoke(A.openInstallLog),
   aiTokenSet: (token) => ipcRenderer.invoke(A.tokenSet, token),
   aiTokenClear: () => ipcRenderer.invoke(A.tokenClear),
   aiPanoramas: (handle) => ipcRenderer.invoke(A.panoramas, handle),

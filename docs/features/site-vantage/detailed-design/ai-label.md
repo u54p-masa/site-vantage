@@ -33,6 +33,7 @@
 | `listen-check.ts` | 待ち受けの表を読み、ポートの待ち受けが許すものだけかを判定する。Windows は PowerShell の `Get-NetTCPConnection`、Linux(開発と E2E)は `/proc/net/tcp{,6}` |
 | `wsl.ts` | `wsl.exe` の引数の組み立てと出力の読み(§15.4)。引数は決まった文字列と、検証した版と段とポートだけ |
 | `install-job.ts` | 導入・更新・戻し・取り除きのジョブの段取りと中止(§15.5.3)。同時に 1 つ |
+| `install-detail.ts`・`install-log.ts` | 導入の子の標準エラーの行を段の中の細かい進みへ直す解釈と送りすぎの抑え、導入のジョブごとのログのファイル(§15.5.8) |
 | `install-check.ts` | 導入の前の点検(機能設計 §14.2.2)。`nvidia-smi`・`wsl.exe --status`・OS の版・メモリ・空きを読み、uv を問う(§66.4) |
 | `inference-record.ts` | 導入の記録・ジョブの控え・起動の控えの検証と読み書き(§15.5.1)。`json-file.ts` で書く |
 | `inference-paths.ts` | 導入先の置き場と、版の文字列からのパス。版は `^\d{1,4}\.\d{1,4}\.\d{1,4}$` だけを受け、他はパスに使わない |
@@ -359,7 +360,7 @@ inference/
 - 答えを待つ段は `ai:install` の操作 `continueWsl`(WSL2 で続ける)・`continueOlder`(古い配布物で続ける)・`continueCpu`(CPU のみの形で続ける。§17.7.12)と `ai:install-consent`(取るモデルと同意)で進め、`ai:install-cancel` でやめる(§15.9.1)。待つ間に時間切れは置かない。
 - `askOlder`: 送る進みは `{stage: 'askOlder', done: 0, total: 1, versions: {picked, bundled}}`。`job.json` を書く前・展開の前に待つので、やめても作った物は無い(片付けの対象が無い)。版の比べ方は `compareInferenceVersions`(数として左から比べる)。
 - 源と版の決まり: 源が `bundled` で同梱の配布物が無いときは、ジョブを始めずに `invalidArgument` を返す。版は源に関わらずファイル名から取り、今の版・1 つ前の版と同じなら理由 `manifest` で止める。
-- 子プロセスの進みは標準出力の 1 行 4 KiB までの JSON(`{"event":"progress","stage","done","total"}`・`{"event":"result",...}`・`{"event":"error","kind"}`)だけを読み、他の行と標準エラーは捨てる。画面へは `kind` だけを渡す。
+- 子プロセスの進みは標準出力の 1 行 4 KiB までの JSON(`{"event":"progress","stage","done","total"}`・`{"event":"result",...}`・`{"event":"error","kind"}`)を読む。標準出力の他の行と標準エラーの行は画面へ渡さず、導入のログにだけ書き、標準エラーの行は段の中の細かい進み(`detail`)の解釈にも通す(§15.5.8)。画面へは `kind` と `detail` の種別と引数だけを渡す。
 - token: `fetch.py` を `--repo <repo> --revision <revision>`(`include` があれば続けて `--include <名前>` を名前ごとに)で起動し、token を標準入力の 1 行目で渡して閉じる。`fetch.py` は `huggingface_hub.snapshot_download` の `token` 引数に渡すだけで(`--include` の名前は `allow_patterns` に渡す)、`HF_TOKEN` に置かず、ファイルに書かない。403 は `{"event":"error","kind":"gated"}` で返り、ジョブは SAM 3.1 の取得を止めて理由 `gated` を出す。
 - `hf-token.json` は `{version: 1, token: <base64>}` で、値は `safeStorage.encryptString` の結果。暗号化できない環境では書かずメモリにだけ持ち、すでにあるファイルは読まずに消す(§2.2 と同じ扱い)。
 - プロキシ: 取得する子(`uv`・`curl.exe`、`wsl.exe` の `setup-*.sh`・`fetch`)にだけ、アプリの環境の `HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY` と小文字の形を写す。`wsl.exe` へは `WSLENV` にその名前(`/u`)だけを足して中へ渡す。`serve`・`probe`・`verify` には渡さない。
@@ -423,3 +424,36 @@ inference/
 - 子の環境とプロキシはアプリと同じ(§15.3.1・§15.5.3)。
 - 導入先の既定はアプリと同じ。`setup-user.sh`・`setup-ocr.sh` は `SV_INFERENCE_BASE`(既定 `/home/sv/inference`)を置き場にする。
 - 試験は `install/tests/` の bash(偽の `setup-user.sh` と Python。記録は `readInstallRecord` で読む)。
+
+#### 15.5.8. 段の中の進み・経過・導入のログ
+
+要件 REQ-1090、機能設計 §14.2.5 の進みの見せ方とログ。部品は `main/ai/install-detail.ts`(標準エラーの行の解釈と送りすぎの抑え)・`main/ai/install-log.ts`(ログのファイル)と、`install-job.ts` の `#runChild`・`#emit`・`installLogPath`。
+
+- 進みの形: `AiInstallProgress` に任意の `detail?: {kind, name?, sizeMiB?, done?, total?, percent?}` を足す。`kind` は `AI_INSTALL_DETAIL_KINDS`(下表)。`name` は 1〜80 字の英数字・`.`・`_`・`-`・`+`、`sizeMiB` は 0 以上の有限の数(小数 1 桁)、`done`・`total` は 0 以上の整数で `done ≤ total`、`percent` は 0〜100。preload の `isAiInstallProgress` は `detail` があれば `isAiInstallDetail` で形を確かめ、知らない鍵・形の違う値の知らせを渡さない。
+- 送り方: `detail` 付きの進みは、今の段(`run.stage`)と最後に送った `done` / `total` に添えて送る(段は変えない)。段の進み(`#emit`)は `detail` を持たない(画面は細かい進みの行を消す)。
+- 子の種類(`installToolOf(command, args)`): コマンドの名前が `uv`・`uv.exe` なら uv、`curl.exe` なら curl、`tar.exe` なら tar、`wsl.exe` で引数に `setup-<英小文字>.sh` があれば script、他は other(推論の部品の下位のコマンドなど。細かい進みを作らない)。
+- 起こした直後(`startDetail`): tar は `{kind: 'extract'}`、curl は `{kind: 'fetchFile', percent: 0}`、script は `{kind: 'script', name: <スクリプトの名前>}`(パスは載せない)。
+- 標準エラーの読み: 標準出力と同じく 1 行 4 KiB までで、`\n` に加えて `\r` でも区切る(curl の進みのため)。空の行は捨てる。子ごとに `InstallDetailReader` と `DetailThrottle` を 1 つ作る。
+- curl.exe の引数: `--silent` を外して `--progress-bar` にし、`--show-error` は残す(`--fail --location --progress-bar --show-error --proto =https --output <先> <URL>`)。
+
+| 子 | 読む行(uv 0.13 の端末の無いときの形) | `detail` |
+|---|---|---|
+| uv(`uv venv`) | `Downloading cpython-<…> (download) (<数><単位>)` | `python`(`name` は cpython の名前、`sizeMiB`) |
+| uv | `Using CPython <版>`・`Creating virtual environment at: <パス>` | `venv`(パスは載せない) |
+| uv(`uv pip sync`) | `Resolved <n> package(s) in …` | `resolve`(`total: n`) |
+| uv | `Downloading <名前> (<数><単位>)` | `download`(`name`・`sizeMiB`・`done` = 取り終えた数・`total` = 取り始めた数) |
+| uv | ` Downloaded <名前>` | `download`(取っている物が残ればいちばん新しく始めた物の名前と大きさ、無ければ取り終えた物の名前。始めていない物は数えない) |
+| uv | `Building <名前> …` | `prepare`(`name`) |
+| uv | `Prepared <n> package(s) in …` | `install`(`total: n`。これから入れる) |
+| uv | `Installed <n> package(s) in …` | `installDone`(`done`・`total` = n) |
+| curl | `\r` で区切った 1 区切りの末尾の `<数>%`(`,` の小数も読む) | `fetchFile`(`percent` は切り下げた整数) |
+| script | uv の行(スクリプトの中の uv が出せば) | uv と同じ |
+
+- 単位は `B`・`KiB`・`MiB`・`GiB`(と `KB`・`MB`・`GB`)を MiB へ直す。色の印(ESC `[` …)は外して読む。表に無い行(`Uninstalled …`・` + <名前>==<版>`・`error: …`・curl の `curl: (n) …` など)は細かい進みにしない。
+- 送りすぎの抑え(`DetailThrottle`): 直前に送った物と同じ `detail` は送らない。`fetchFile` は、直前に送った `percent` より 1 以上大きく、かつ 250 ms 以上たったときだけ送る。100 は必ず送る。
+- 経過: renderer の `AiStatusService` が、段の変わった進みを受けた時刻を `stageSince` に覚え(同じ段の進み・細かい進みでは変えない。導入・更新を始めると消す)、`InferenceDialog` が 1 秒ごとの時計との差を `formatElapsed`(mm:ss、1 時間からは h:mm:ss)で出す。main は時刻を送らない。
+- 画面: 進みの行は `aiLabel.install.running`(段・done・total)・`aiLabel.install.elapsed`(`inference-elapsed`)・「ログを開く」(`inference-log-open`)。その下に `detail` があれば `aiLabel.install.detail.<kind>`(`inference-progress-detail`。引数は `detailMessage` が作る `name`・`size`(小数 1 桁)・`done`・`total`・`percent`、欠けた引数は `?`・0)。導入の進行中でなく失敗の文があるときは、その下に「ログを開く」を出す。
+- ログのファイル(`InstallLog`): 導入のジョブ(導入・更新・戻し・取り除き)を始めるときに、導入先の `logs/install-<yyyyMMdd-HHmmss>.log`(その PC の時刻)を追記で開く。開く前に `logs/` の `install-*.log` を名前の順で古い物から消し、新しい 1 本を含めて 10 本までにする。開けなければログ無しで続ける(書けなくなったら以後は書かない)。
+- ログの行: `<ISO 8601 の時刻> <見出し> <本文>`。見出しは `job`(操作と源)・`stage`(段と `done/total`。段が変わったとき・0 と終わりのとき・`total` が 100 以下のとき。`hash` のファイルごとの進みは書かない)・`spawn`(コマンドと引数を空白でつないだもの。標準入力に渡す token は書かない)・`stdout`(JSON の事象でない行)・`stderr`(標準エラーの行。curl の進みの区切りは書かない)・`exit`(`code=<終了コード>` と `error=<kind>`、起こせなければ `spawn failed`)・`fail`(失敗の段と理由のコード)・`end`。本文の改行は空白にし、4 KiB を超えれば切り、`hf_[A-Za-z0-9]{10,}` の形は `hf_***` に伏せる。合計が 8 MiB に届くと打ち切りの 1 行を書いて以後は書かない。
+- 開く口: `ai:open-install-log`(引数なし。`AiBridge.aiOpenInstallLog(): Promise<Result<void>>`、preload は `ipcRenderer.invoke` するだけ)。`AiService.openInstallLog` は `LocalAdmin.installLogPath()`(この起動で最後に開いたログが在ればそれ、無ければ `logs/` の最も新しい `install-*.log`、無ければ null)を問い、null なら `notFound`、在れば `AiServiceDeps.showInstallLog(path)`(main.ts が `shell.showItemInFolder` を渡す。試験の差し込み口では開かずに `ai:open-install-log` の事象を記録する)。LocalAdmin が場所を返せない・`showInstallLog` が無ければ `unsupported`。
+- 範囲の外: アプリの外のインストールスクリプト(§15.5.7)の進みとログは変えない。

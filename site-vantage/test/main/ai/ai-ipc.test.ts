@@ -258,3 +258,23 @@ describe('UT-2802 ai:install の源と continueOlder の検証、ai:open-guide',
     expect(openGuide).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('UT-7911 ai:open-install-log(詳細設計 §15.5.8)', () => {
+  it('ログの場所を LocalAdmin に問い、在れば showInstallLog に渡す。無ければ notFound、口が無ければ unsupported', async () => {
+    const shown: string[] = [];
+    const admin = new FakeAdmin();
+    let path: string | null = '/root/logs/install-20261107-000000.log';
+    Object.assign(admin, { installLogPath: () => path });
+    const made = makeService({ admin, deps: { showInstallLog: (p) => void shown.push(p) } });
+    const call = ipcFor(made.service);
+    expect(await call(C.openInstallLog)).toEqual({ ok: true, value: undefined });
+    expect(shown).toEqual(['/root/logs/install-20261107-000000.log']);
+    path = null;
+    expect(await call(C.openInstallLog)).toEqual({ ok: false, error: { kind: 'notFound' } });
+    expect(shown).toHaveLength(1);
+    // 口が無い(main.ts が渡さない・LocalAdmin が場所を返せない・remote)。
+    expect(await ipcFor(makeService({ admin }).service)(C.openInstallLog)).toEqual({ ok: false, error: { kind: 'unsupported' } });
+    expect(await ipcFor(makeService({ deps: { showInstallLog: () => undefined } }).service)(C.openInstallLog)).toEqual({ ok: false, error: { kind: 'unsupported' } });
+    expect(await ipcFor(makeService({ admin: null, deps: { showInstallLog: () => undefined } }).service)(C.openInstallLog)).toEqual({ ok: false, error: { kind: 'unsupported' } });
+  });
+});

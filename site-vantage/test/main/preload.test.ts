@@ -99,6 +99,7 @@ const AI_METHODS: readonly (readonly [keyof SiteVantageBridge, string, number])[
   ['aiTokenSet', A.tokenSet, 1],
   ['aiTokenClear', A.tokenClear, 0],
   ['aiOpenGuide', A.openGuide, 0],
+  ['aiOpenInstallLog', A.openInstallLog, 0],
   ['aiPanoramas', A.panoramas, 1],
   ['aiPrepare', A.prepare, 1],
   ['aiSegmentPano', A.segmentPano, 1],

@@ -1,5 +1,6 @@
 // shared/ai-api.ts(詳細設計 §15.9)。チャネル・理由のコード・引数の検証関数。
 import { describe, expect, it } from 'vitest';
+import { isAiInstallDetail, isAiInstallProgress } from '../../src/shared/ai-api.ts';
 import {
   AI_CHANNELS,
   AI_EVENTS,
@@ -58,7 +59,7 @@ describe('UT-1770 ai と labels のチャネルと理由のコードの集合が
   it('1. R→M の 17 本と M→R の 2 本', () => {
     expect(Object.values(AI_CHANNELS).sort()).toEqual(
       [
-        'ai:status', 'ai:install', 'ai:install-consent', 'ai:install-cancel', 'ai:token-set', 'ai:token-clear', 'ai:open-guide', 'ai:panoramas', 'ai:prepare', 'ai:segment-pano', 'ai:cancel', 'ai:cloud-version',
+        'ai:status', 'ai:install', 'ai:install-consent', 'ai:install-cancel', 'ai:token-set', 'ai:token-clear', 'ai:open-guide', 'ai:open-install-log', 'ai:panoramas', 'ai:prepare', 'ai:segment-pano', 'ai:cancel', 'ai:cloud-version',
         'labels:list', 'labels:load', 'labels:save', 'labels:rename', 'labels:delete',
       ].sort(),
     );
@@ -224,5 +225,38 @@ describe('UT-2801 同梱の版で勧める操作', () => {
 
   it('ai:install の源の検証は bundled と file だけを通す', () => {
     expect(['bundled', 'file', 'zip', 1, undefined].map(isAiInstallSource)).toEqual([true, true, false, false, false]);
+  });
+});
+
+describe('UT-7905 段の中の細かい進みの形の確かめ(詳細設計 §15.5.8)', () => {
+  it('種別・名前・大きさ・数・percent の形が合うものだけを通し、進みは detail が無いか形の合うときだけ通す', () => {
+    const good = [
+      { kind: 'python', name: 'cpython-3.12.16-linux-x86_64-gnu', sizeMiB: 32.9 },
+      { kind: 'download', name: 'torch', sizeMiB: 2400, done: 1, total: 3 },
+      { kind: 'fetchFile', percent: 100 },
+      { kind: 'extract' },
+      { kind: 'script', name: 'setup-root.sh' },
+      { kind: 'installDone', done: 5, total: 5 },
+    ];
+    for (const d of good) expect(isAiInstallDetail(d), JSON.stringify(d)).toBe(true);
+    const bad: unknown[] = [
+      null,
+      [],
+      { kind: 'unknown' },
+      { kind: 'download', name: 'C:\\Users\\x' },
+      { kind: 'download', name: '' },
+      { kind: 'download', name: 'a'.repeat(81) },
+      { kind: 'download', name: 'hf token' },
+      { kind: 'download', sizeMiB: -1 },
+      { kind: 'download', sizeMiB: Number.NaN },
+      { kind: 'fetchFile', percent: 101 },
+      { kind: 'download', done: 3, total: 2 },
+      { kind: 'download', done: 1.5 },
+      { kind: 'venv', text: 'raw line' },
+    ];
+    for (const d of bad) expect(isAiInstallDetail(d), JSON.stringify(d)).toBe(false);
+    expect(isAiInstallProgress({ stage: 'env', done: 1, total: 3 })).toBe(true);
+    expect(isAiInstallProgress({ stage: 'env', done: 1, total: 3, detail: { kind: 'venv' } })).toBe(true);
+    expect(isAiInstallProgress({ stage: 'env', done: 1, total: 3, detail: { kind: 'venv', text: 'x' } })).toBe(false);
   });
 });

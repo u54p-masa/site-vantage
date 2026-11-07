@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import type { AiBridge, AiInstallOp, AiInstallProgress, AiInstallSource, AiStatus } from '../../shared/ai-api.ts';
 import type { ErrorKind, ResultError } from '../../shared/result.ts';
 
-export type AiStatusBridge = Pick<AiBridge, 'aiStatus' | 'aiInstall' | 'aiInstallConsent' | 'aiInstallCancel' | 'aiTokenSet' | 'aiTokenClear' | 'aiOpenGuide' | 'onAiChanged' | 'onAiInstallProgress'>;
+export type AiStatusBridge = Pick<AiBridge, 'aiStatus' | 'aiInstall' | 'aiInstallConsent' | 'aiInstallCancel' | 'aiTokenSet' | 'aiTokenClear' | 'aiOpenGuide' | 'aiOpenInstallLog' | 'onAiChanged' | 'onAiInstallProgress'>;
 
 export class AiStatusService {
   readonly #bridge: AiStatusBridge;
@@ -15,11 +15,18 @@ export class AiStatusService {
   readonly actionError = signal<ResultError | null>(null);
   /** 設定の推論の部品のダイアログを出しているか。 */
   readonly dialogOpen = signal(false);
+  /** 今の段を始めた時刻(ms。段の変わった進みを受けた時刻。経過の表示に使う。詳細設計 §15.5.8)。 */
+  readonly stageSince = signal<number | null>(null);
+  readonly #now: () => number;
 
-  constructor(bridge: AiStatusBridge) {
+  constructor(bridge: AiStatusBridge, now: () => number = Date.now) {
     this.#bridge = bridge;
+    this.#now = now;
     bridge.onAiChanged((status) => this.status.set(status));
-    bridge.onAiInstallProgress((progress) => this.installProgress.set(progress));
+    bridge.onAiInstallProgress((progress) => {
+      if (this.installProgress()?.stage !== progress.stage || this.stageSince() === null) this.stageSince.set(this.#now());
+      this.installProgress.set(progress);
+    });
   }
 
   /** 起動のとき今の状態を読む(読めなければ ai:changed を待つ)。 */
@@ -39,7 +46,10 @@ export class AiStatusService {
   /** 導入・更新・戻し・取り除き・WSL2 で続ける・古い配布物で続ける。source は導入・更新の源(既定は file)。ファイルの選択を取りやめた aborted は失敗に出さない。 */
   async install(op: AiInstallOp, source: AiInstallSource = 'file'): Promise<void> {
     this.actionError.set(null);
-    if (op === 'install' || op === 'update') this.installProgress.set(null);
+    if (op === 'install' || op === 'update') {
+      this.installProgress.set(null);
+      this.stageSince.set(null);
+    }
     const result = await this.#bridge.aiInstall(op, source);
     if (!result.ok && result.error.kind !== 'aborted') this.actionError.set(result.error);
   }
@@ -64,6 +74,11 @@ export class AiStatusService {
   /** 導入のガイドを開く(詳細設計 §15.5.6)。開けなければ actionError に種別を置く。 */
   async openGuide(): Promise<void> {
     await this.#call(() => this.#bridge.aiOpenGuide());
+  }
+
+  /** 導入のログを開く(詳細設計 §15.5.8)。開けなければ actionError に種別を置く。 */
+  async openInstallLog(): Promise<void> {
+    await this.#call(() => this.#bridge.aiOpenInstallLog());
   }
 
   async #call(f: () => Promise<{ readonly ok: true } | { readonly ok: false; readonly error: ResultError }>): Promise<ErrorKind | null> {

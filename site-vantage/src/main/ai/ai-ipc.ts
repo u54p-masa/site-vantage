@@ -31,6 +31,7 @@ export type AiHandlers = Pick<
   | 'tokenSet'
   | 'tokenClear'
   | 'openGuide'
+  | 'openInstallLog'
   | 'panoramas'
   | 'prepare'
   | 'segmentPano'
@@ -88,6 +89,7 @@ export function registerAiIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => We
   handle(C.tokenSet, (token) => unwrap(handlers.tokenSet(is(isAiToken)(token))));
   handle(C.tokenClear, () => unwrap(handlers.tokenClear()));
   handle(C.openGuide, () => unwrap(handlers.openGuide()));
+  handle(C.openInstallLog, () => unwrap(handlers.openInstallLog()));
   handle(C.panoramas, (v) => unwrap(handlers.panoramas(h(v))));
   handle(C.prepare, (v) => unwrap(handlers.prepare(need(parseAiPrepare(v)))));
   handle(C.segmentPano, (v) => unwrap(handlers.segmentPano(need(parseAiSegment(v)))));

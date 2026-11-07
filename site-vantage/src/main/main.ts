@@ -228,6 +228,7 @@ async function start(): Promise<void> {
   };
   let openGuidePath = (path: string): Promise<string> => shell.openPath(path);
   let showGuideInFolder = (path: string): void => shell.showItemInFolder(path);
+  let showInstallLog = (path: string): void => shell.showItemInFolder(path);
   if (__SV_TEST_HOOKS__ && probe !== null && testOptions !== null) {
     root = inferenceRoot({ hooksEnabled: true, env: process.env });
     providerCtx.root = root;
@@ -241,6 +242,8 @@ async function start(): Promise<void> {
       return '';
     };
     showGuideInFolder = () => undefined;
+    // 導入のログも同じく、開こうとしたことだけを記録に残す(§15.5.8)。
+    showInstallLog = () => void log.event('ai:open-install-log', {});
     // 鍵を secretProbe の照合の対象に加え(標準入力の 1 行目を控える)、ai() のために推論の部品の状態の写しを持つ。
     const ledger = probe.ledger;
     providerCtx.spawn = watchInferenceKey(defaultSpawn, (key) => ledger.addInferenceKey(key));
@@ -274,6 +277,7 @@ async function start(): Promise<void> {
     createWorker: () => new Worker(PANO_WORKER),
     freeDiskBytes,
     openGuide: () => openGuide({ guide: bundled.guide, openPath: openGuidePath, showItemInFolder: showGuideInFolder }),
+    showInstallLog: (path) => showInstallLog(path),
   });
 
   // プレートの読み取り(詳細設計 §16.1.4)。データベースは専用の worker thread、切り出しの画像は作業の置き場に置く。

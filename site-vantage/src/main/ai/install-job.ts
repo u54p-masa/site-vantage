@@ -13,6 +13,7 @@ import type { Dialog } from 'electron';
 import {
   AI_INSTALL_REASONS,
   type AiConsentModel,
+  type AiInstallDetail,
   type AiInstallOp,
   type AiInstallProgress,
   type AiInstallReason,
@@ -45,6 +46,8 @@ import { INCOMPLETE_MARK, type InferenceForm, WSL_DISTRO, WSL_HOME, inferencePat
 import { INFERENCE_API_VERSION, MANIFEST_FILE, type Manifest, type ManifestModel, ocrModels, readManifest } from './manifest.ts';
 import type { AdminInfo, LocalAdmin } from './provider/inference-provider.ts';
 import { type PyenvRun, createVenv } from '../python-env/pyenv-builder.ts';
+import { DetailThrottle, InstallDetailReader, installToolOf, startDetail } from './install-detail.ts';
+import { InstallLog, listInstallLogs } from './install-log.ts';
 
 /** 取得する子へ写すプロキシの変数(§15.5.3)。 */
 export const PROXY_ENV_NAMES = ['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy'] as const;
@@ -143,19 +146,21 @@ export function selectPackageWith(dialog: Pick<Dialog, 'showOpenDialog'>): () =>
   };
 }
 
-/** 標準出力の行の読み。4 KiB を超えた行は終わりまで捨てる。 */
+/** 標準出力・標準エラーの行の読み。4 KiB を超えた行は終わりまで捨てる。splitCr なら \r でも区切る(curl の進み。§15.5.8)。 */
 class LineReader {
   readonly #onLine: (line: string) => void;
+  readonly #splitCr: boolean;
   #parts: Buffer[] = [];
   #length = 0;
   #over = false;
-  constructor(onLine: (line: string) => void) {
+  constructor(onLine: (line: string) => void, splitCr = false) {
     this.#onLine = onLine;
+    this.#splitCr = splitCr;
   }
   push(chunk: Buffer): void {
     let start = 0;
     for (let i = 0; i < chunk.length; i++) {
-      if (chunk[i] !== 0x0a) continue;
+      if (chunk[i] !== 0x0a && !(this.#splitCr && chunk[i] === 0x0d)) continue;
       this.#append(chunk.subarray(start, i));
       this.#flush();
       start = i + 1;
@@ -271,6 +276,12 @@ interface Running {
   child: ChildLike | null;
   waiting: { readonly kind: Answer['kind']; readonly offered: readonly string[]; readonly resolve: (a: Answer) => void; readonly reject: (e: Error) => void } | null;
   job: JobRecord | null;
+  /** 最後に送った段の進み(細かい進みに添える。§15.5.8)。 */
+  done: number;
+  total: number;
+  /** 導入のログ(開けなければ null)と、最後に書いた段の行。 */
+  log: InstallLog | null;
+  loggedStage: string | null;
 }
 
 /** 導入の管理(LocalAdmin)の local の実装。 */
@@ -288,6 +299,8 @@ export class InstallJobs implements LocalAdmin {
   readonly #progress = new Set<(p: AiInstallProgress) => void>();
   #record: RecordRead;
   #running: Running | null = null;
+  /** このアプリの起動の中で最後に書いた導入のログ(§15.5.8)。 */
+  #lastLog: string | null = null;
 
   constructor(deps: InstallJobDeps) {
     this.#deps = deps;
@@ -354,7 +367,21 @@ export class InstallJobs implements LocalAdmin {
     if (op === 'install' && record.state !== 'missing') throw new InstallJobError('invalidArgument');
     if ((op === 'update' || op === 'rollback') && record.state !== 'ok') throw new InstallJobError('invalidArgument');
     if (op === 'rollback' && record.state === 'ok' && record.record.previous === null) throw new InstallJobError('invalidArgument');
-    const run: Running = { op, stage: op === 'install' || op === 'update' ? 'select' : op === 'rollback' ? 'record' : 'cleanup', aborted: false, committed: false, child: null, waiting: null, job: null };
+    const run: Running = {
+      op,
+      stage: op === 'install' || op === 'update' ? 'select' : op === 'rollback' ? 'record' : 'cleanup',
+      aborted: false,
+      committed: false,
+      child: null,
+      waiting: null,
+      job: null,
+      done: 0,
+      total: 1,
+      log: InstallLog.open(join(this.#deps.root, 'logs'), { now: this.#now }),
+      loggedStage: null,
+    };
+    if (run.log !== null) this.#lastLog = run.log.path;
+    run.log?.write('job', `${op} source=${source}`);
     this.#running = run;
     this.#notify();
     let failure: AiInstallReason | null = null;
@@ -377,6 +404,7 @@ export class InstallJobs implements LocalAdmin {
       return;
     }
     const failedStage = run.stage;
+    run.log?.write('fail', `stage=${failedStage} reason=${failure}`);
     run.child = null;
     this.#emit(run, 'cleanup', 0, 1);
     await this.#cleanupNow();
@@ -415,6 +443,14 @@ export class InstallJobs implements LocalAdmin {
   async cleanup(): Promise<void> {
     if (this.#running !== null) return;
     await this.#cleanupNow();
+  }
+
+  /** 開くべき導入のログ(この起動で最後に書いた物、無ければ logs/ の最も新しい物。無ければ null。§15.5.8)。 */
+  installLogPath(): string | null {
+    if (this.#lastLog !== null && existsSync(this.#lastLog)) return this.#lastLog;
+    const dir = join(this.#deps.root, 'logs');
+    const newest = listInstallLogs(dir).at(-1);
+    return newest === undefined ? null : join(dir, newest);
   }
 
   // ---- 段取り ----
@@ -668,10 +704,10 @@ export class InstallJobs implements LocalAdmin {
     this.#emit(run, 'verifySample', 1, 1);
   }
 
-  /** curl.exe で取り、SHA-256 を確かめる。合わなければ消して envFailed。 */
+  /** curl.exe で取り、SHA-256 を確かめる。合わなければ消して envFailed。進みは --progress-bar の標準エラーから読む(§15.5.8)。 */
   async #download(run: Running, url: string, sha256: string, dest: string): Promise<void> {
     this.#rm(dest);
-    await this.#runOk(run, join(this.#system32, 'curl.exe'), ['--fail', '--location', '--silent', '--show-error', '--proto', '=https', '--output', dest, url], 'envFailed', { network: true });
+    await this.#runOk(run, join(this.#system32, 'curl.exe'), ['--fail', '--location', '--progress-bar', '--show-error', '--proto', '=https', '--output', dest, url], 'envFailed', { network: true });
     let actual = '';
     try {
       actual = await sha256File(dest);
@@ -823,15 +859,35 @@ export class InstallJobs implements LocalAdmin {
     let error: string | null = null;
     let result: Readonly<Record<string, unknown>> | null = null;
     let child: ChildLike;
+    // 起こした子はログにだけ書く(標準入力の token は書かない。§15.5.8)。
+    run.log?.write('spawn', [command, ...args].join(' '));
     try {
       child = this.#spawn(command, args, { ...(options.cwd === undefined ? {} : { cwd: options.cwd }), env: options.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: false });
     } catch {
+      run.log?.write('exit', 'spawn failed');
       throw new StageFail('envFailed');
     }
     run.child = child;
+    const tool = installToolOf(command, args);
+    const details = new InstallDetailReader(tool);
+    const throttle = new DetailThrottle();
+    const sendDetail = (d: AiInstallDetail | null): void => {
+      if (d !== null && throttle.accept(d)) this.#emitDetail(run, d);
+    };
+    sendDetail(startDetail(tool, args));
+    // 標準エラーは画面へ原文を出さず、ログに書き、細かい進みにだけ読む(§15.5.8)。curl の進みは \r で区切る。
+    const errReader = new LineReader((line) => {
+      if (line.trim() === '') return;
+      const d = details.line(line);
+      if (tool !== 'curl' || d === null) run.log?.write('stderr', line);
+      sendDetail(d);
+    }, true);
     const reader = new LineReader((line) => {
       const e = parseChildLine(line);
-      if (e === null) return;
+      if (e === null) {
+        if (line.trim() !== '') run.log?.write('stdout', line);
+        return;
+      }
       if (e.event === 'progress') this.#emit(run, run.stage, e.done, e.total);
       else if (e.event === 'result') result = e.value;
       else error ??= e.kind;
@@ -846,16 +902,17 @@ export class InstallJobs implements LocalAdmin {
       child.once('error', () => settle(null));
       child.once('close', (c) => {
         reader.end();
+        errReader.end();
         settle(c);
       });
       child.stdout?.on('data', (chunk: Buffer) => reader.push(chunk));
-      // 標準エラーは読み捨てる。
-      child.stderr?.on('data', () => undefined);
+      child.stderr?.on('data', (chunk: Buffer) => errReader.push(chunk));
       child.stdin?.on('error', () => undefined);
       if (options.stdin !== undefined) child.stdin?.write(options.stdin);
       child.stdin?.end();
     });
     run.child = null;
+    run.log?.write('exit', `code=${code === null ? 'null' : code}${error === null ? '' : ` error=${error}`}`);
     this.#checkAborted(run);
     return { code, error, result };
   }
@@ -1039,7 +1096,21 @@ export class InstallJobs implements LocalAdmin {
 
   #emit(run: Running, stage: AiInstallStage, done: number, total: number, extra: Pick<AiInstallProgress, 'models'> = {}): void {
     this.#setStage(run, stage);
+    run.done = done;
+    run.total = total;
+    // 段の遷移をログに書く(段が変わったとき・段の終わり。hash のファイルごとの進みは書かない)。
+    const line = `${stage} ${done}/${total}`;
+    const prevStage = run.loggedStage?.split(' ')[0];
+    if (run.loggedStage !== line && (prevStage !== stage || done === 0 || done === total || total <= 100)) {
+      run.loggedStage = line;
+      run.log?.write('stage', line);
+    }
     this.#emitProgress({ stage, done, total, ...extra });
+  }
+
+  /** 段の中の細かい進みを、今の段と最後の done / total に添えて送る(§15.5.8)。 */
+  #emitDetail(run: Running, detail: AiInstallDetail): void {
+    this.#emitProgress({ stage: run.stage, done: run.done, total: run.total, detail });
   }
 
   #emitProgress(progress: AiInstallProgress): void {
@@ -1051,6 +1122,9 @@ export class InstallJobs implements LocalAdmin {
   }
 
   #finish(): void {
+    const log = this.#running?.log ?? null;
+    log?.write('end', '');
+    log?.close();
     this.#running = null;
     this.#notify();
   }
