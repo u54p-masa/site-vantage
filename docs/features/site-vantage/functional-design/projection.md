@@ -53,7 +53,7 @@ BE のコード(`cloud-camera.ts` の `CloudProjection`・`orthoHeight`・`scree
 
 ### 53.4. UI イメージ
 
-図は見え方を示すものであり、要素と条件の正は各節の本文とする。
+図は見え方を示すものであり、要素と条件の正は各節の本文とする。図は E2E の見本(`site-vantage/e2e/projection.spec.ts` の FT-3700 の `ortho-menu.png`)のスクリーンショットで、平行投影にした 3D 表示の上で帯の「視点の操作」のパネルを開き、カメラの段の「平行投影」が押した見た目になっている。
 
 ![平行投影の 3D 表示と切り替えのボタン](../ui/projection.png)
 

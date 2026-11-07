@@ -737,7 +737,8 @@
         "rotate": "Rotate",
         "scale": "Scale",
         "relocate": "Reposition",
-        "deform": "Deform"
+        "deform": "Deform",
+        "collision": "Collision check"
       },
       "spaceObject": "Object",
       "spaceSite": "Site",

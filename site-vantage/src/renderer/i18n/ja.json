@@ -737,7 +737,8 @@
         "rotate": "回転",
         "scale": "スケール",
         "relocate": "再配置",
-        "deform": "変形"
+        "deform": "変形",
+        "collision": "干渉チェック"
       },
       "spaceObject": "OBJECT座標",
       "spaceSite": "サイト座標",

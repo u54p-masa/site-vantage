@@ -78,7 +78,7 @@ ja / en の値は MM の辞書の値を写す。`{{x}}` は SiteVantage の `{x}
 | `model3d.panel.loading` / `listFailed` / `empty` / `noReference` | `cad.loading` / `cad.errorRefreshListFailed` / `cad.noSiteModels` / `cad.warnNoReferenceItem` |
 | `model3d.row.dirty` / `failed` / `details` / `close` / `edit` | `cad.unsaved` / `cad.errorShowFailed` / `cad.showErrorDetail` / `cad.close` / `cadFloat.editAttributes` |
 | `model3d.ops.lock` / `unlock` / `show` / `hide` / `close` | `cad.lock` / `cad.unlock` / `cad.show` / `cad.hide` / `cad.close` |
-| `model3d.ops.mode.*` | `cadRibbon.move` / `rotate` / `scale` / `relocation` / `cadFloat.deform` |
+| `model3d.ops.mode.*` | `cadRibbon.move` / `rotate` / `scale` / `relocation` / `cadFloat.deform`。`collision`(干渉チェック)は `model3d.collision.mode` と同じ値 |
 | `model3d.ops.coordAxis` / `coordAxisRotate` / `spaceSite` / `spaceObject` | `cadFloat.coordAxis` / `coordAxisRotate` / `cadRibbon.coordSite` / `coordObject` |
 | `model3d.ops.moveStep` / `rotateStep` / `scaleFactor` / `shrink` / `enlarge` / `lockRatioOn` / `lockRatioOff` | `cadRibbon.moveAmount` / `rotateAmount` / `scaleFactor` / `shrink` / `enlarge` / `cadFloat.lockRatioOn` / `lockRatioOff` |
 | `model3d.ops.limitValue.*` / `pivotValue.*` / `level` / `alignToFace` / `relocateGuide` | `cadFloat.limitVertical` / `limitHorizontal` / `pivot*` / `relocLevel` / `relocAlignFace` / `relocHint` |

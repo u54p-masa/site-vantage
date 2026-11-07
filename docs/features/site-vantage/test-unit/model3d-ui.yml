@@ -106,6 +106,19 @@ cases:
     input: "movable = false / true。mode = move・rotate・scale・relocate・deform と space = 'site'"
     expected: "5 つ(末尾 collision)/ 6 つ(deform → collision)。move・rotate は site、ほかは object"
 
+  - id: UT-1592
+    type: blackbox
+    title: "操作モードのショートカットのどのモード(干渉チェックを含む)も ja・en の辞書に表示名 model3d.ops.mode.<id> を持つ"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/model3d/model3d-ui.ts の modeShortcuts と src/renderer/i18n/{ja,en}.json の model3d.ops.mode"
+    design_ref: "detailed-design.md §14.14.2"
+    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    implemented: true
+    input: "modeShortcuts(true) の 6 つ × ja・en"
+    expected: "どれも文字列の値を持つ(2026-11-08 に collision が欠けていて画面に辞書のキーがそのまま出ていた)"
+
   - id: UT-1578
     type: blackbox
     title: "プリセットと倍率の既定は mmview2 と同じ値を持つ"
