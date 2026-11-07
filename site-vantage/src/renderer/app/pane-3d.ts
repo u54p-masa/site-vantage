@@ -88,6 +88,8 @@ export class Pane3d implements OnDestroy {
   readonly cropChange = output<PaneCrop>();
   readonly close = output<void>();
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  /** 帯(canvas の押下を止めるときにポップオーバーを閉じさせる。詳細設計 §68.10)。 */
+  private readonly toolbarRef = viewChild(ViewToolbar);
   protected readonly cursor = signal('');
   /** 視点がある(帯を押せる)。 */
   readonly #ready = signal(false);
@@ -547,6 +549,8 @@ export class Pane3d implements OnDestroy {
       return;
     }
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    // 止めると document の外クリックの受けへ届かないので、帯のポップオーバーを先に閉じる(詳細設計 §68.10)。
+    this.toolbarRef()?.closePopovers();
     e.stopImmediatePropagation();
     e.preventDefault();
   }

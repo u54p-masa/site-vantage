@@ -2377,24 +2377,20 @@
     }
   },
   "panoAdjust": {
-    "panelTitle": "パノラマの明るさ調整",
+    "panelTitle": "パノラマの画像の調整",
     "mode": {
-      "label": "明るさ調整モード",
-      "hintOn": "オン:下の設定が、表示するすべてのパノラマに効きます(自分の画面だけ)",
-      "hintOff": "オフ:元の見え方のまま",
+      "label": "画像の調整",
       "tooltipOn": "オフにすると元の見え方に戻ります",
       "tooltipOff": "オンにすると調整が効きます",
       "on": "ON",
       "off": "OFF"
     },
     "preset": {
-      "heading": "プリセット",
-      "brightness": "明るさ優先",
-      "text": "文字くっきり",
-      "overexposed": "屋外・明るすぎ",
-      "clean": "色・ノイズ補正"
+      "brightness": "明るくする",
+      "text": "文字読みやすく",
+      "overexposed": "逆光の補正",
+      "clean": "ノイズの補正"
     },
-    "slidersHeading": "調整",
     "slider": {
       "denoise": {
         "label": "ノイズ除去(ざらつきと色のむらを消す)",
@@ -2429,11 +2425,7 @@
         "hint": "中間調を持ち上げると色があせるため、その分を戻します。0 で白黒になります。"
       }
     },
-    "compare": {
-      "hold": "調整前を見る",
-      "showing": "調整前を表示中",
-      "tooltip": "押している間だけ調整前を表示します"
-    },
+    "advanced": "詳細設定",
     "reset": "リセット",
     "message": {
       "analysisFailed": "解析できませんでした。手で調整してください。"

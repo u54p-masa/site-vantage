@@ -1,5 +1,6 @@
 // パノラマの画質調整の状態(詳細設計 §68.8、機能設計 §68.4)。mmview2 の PanoAdjustService の「操作」と「状態」の部分の写しで、
-// モード・つまみの値(意図)・当たっているプリセットは設定(settings.json の panoAdjust。アプリ全体で 1 組)に覚え、「調整前を見る」と知らせはこの中だけに持つ。
+// モード・つまみの値(意図)・当たっているプリセットは設定(settings.json の panoAdjust。アプリ全体で 1 組)に覚え、知らせと「詳細設定」の開閉はこの中だけに持つ。
+// 移植元の「調整前を見る」(previewNeutral)は 2026-11-07 のユーザー指示で外した(調整を OFF にすれば元の見え方になるため)。
 // 写真の球(プライマリの PanoViewController と副ペインの Pane3d の PanoSphere)は state を読んで当てる。プリセットの解析はプライマリの今の写真で行う(setAnalyzer)。
 // IVION の素材への差し込み・自己点検・再試行と見張り・利用者ごとのブラウザへの保存は移さない(機能設計 §68.6)。
 import { computed, signal } from '@angular/core';
@@ -28,12 +29,12 @@ export class PanoAdjustService {
   readonly activePreset = computed(() => this.saved().preset);
   /** すべての値が既定値か。 */
   readonly isNeutral = computed(() => isNeutralValues(this.values()));
-  /** 「調整前を見る」を押している間だけ真。無調整で描く。 */
-  readonly previewNeutral = signal(false);
+  /** パネルの「詳細設定」(つまみとリセット)が開いているか。パネルを閉じても覚え、設定には保存しない。 */
+  readonly advancedOpen = signal(false);
   /** 直近の操作の結果の知らせ(プリセットの解析に失敗した等)。 */
   readonly message = signal<PanoAdjustMessage | null>(null);
-  /** 写真の球へ渡す状態(モードが入で、調整前を見るを押しておらず、値が無調整でないときだけ on)。 */
-  readonly state = computed<PanoAdjustState>(() => ({ on: this.modeOn() && !this.previewNeutral() && !this.isNeutral(), values: this.values() }));
+  /** 写真の球へ渡す状態(モードが入で、値が無調整でないときだけ on)。 */
+  readonly state = computed<PanoAdjustState>(() => ({ on: this.modeOn() && !this.isNeutral(), values: this.values() }));
 
   constructor(deps: PanoAdjustServiceDeps) {
     this.#deps = deps;
@@ -78,11 +79,6 @@ export class PanoAdjustService {
     this.message.set(null);
     this.#patch({ values: presetValues(kind, stats), preset: kind });
     return true;
-  }
-
-  /** 「調整前を見る」を押し始めた / 離した。 */
-  setPreviewNeutral(on: boolean): void {
-    if (this.previewNeutral() !== on) this.previewNeutral.set(on);
   }
 
   #patch(patch: PanoAdjustPatch): void {

@@ -52,6 +52,13 @@ export interface PanoViewDeps {
     menu?(x: number, y: number, hit: PickHit | null): void;
     /** パノラマの表示でメニューを閉じる操作(押下・Escape・ホイール)があった。 */
     closeMenu?(): void;
+    /**
+     * canvas の上の押下をこの部品が受けて止める(パノラマの表示の押下と、点群の表示の印の押下)。止める前に呼ぶ。
+     * 止めた押下は document の外クリックの受け(ポップオーバー)へ届かないので、呼び手が開いているポップオーバーを閉じる(詳細設計 §68.10)。
+     */
+    pressed?(): void;
+    /** パノラマの表示で Escape を押した(メニューは閉じていない)。呼び手が開いているポップオーバーを閉じたら真を返し、そのときは点群の表示へ戻らない(詳細設計 §68.10)。 */
+    escape?(): boolean;
   };
   /** メニューが開いているか(開いている間の押下・Escape はメニューを閉じるだけにする)。 */
   readonly menuOpen?: () => boolean;
@@ -531,12 +538,15 @@ export class PanoViewController {
         const [x, y] = local(e);
         const id = this.markerAt(x, y);
         if (id !== null) {
+          this.#deps.events.pressed?.();
           stop(e);
           visit = { x, y, id, moved: 0 };
           return;
         }
       }
       if (this.#current === null || !onCanvas(e)) return;
+      // 止めると document の外クリックの受けへ届かないので、先に呼び手へ知らせる(開いているポップオーバーを閉じる。詳細設計 §68.10)。
+      this.#deps.events.pressed?.();
       stop(e);
       // メニューが開いている間の押下はメニューを閉じるだけ(点群の表示の調停と同じ。機能設計 §20.3.9)。
       if (this.#deps.menuOpen?.() === true) {
@@ -665,9 +675,9 @@ export class PanoViewController {
       stop(e);
       if (e.key === 'Escape') {
         e.preventDefault();
-        // メニューが開いていれば閉じるだけ(点群の表示へは戻らない)。
+        // メニューが開いていれば閉じるだけ(点群の表示へは戻らない)。ポップオーバーが開いていても閉じるだけ(詳細設計 §68.10)。
         if (this.#deps.menuOpen?.() === true) this.#deps.events.closeMenu?.();
-        else this.#deps.events.back();
+        else if (this.#deps.events.escape?.() !== true) this.#deps.events.back();
       }
     };
     const opts = { capture: true } as const;

@@ -1,6 +1,7 @@
 // 上部の帯のパノラマの副ボタン(▾)から開く画質調整のフローティングのパネル(詳細設計 §68.9、機能設計 §68.2)。表示設定のポップオーバー(display-popover.ts)と同じ作りで、
 // 中身は画質調整のパネル(pano-adjust-panel.ts)。値はアプリ全体で 1 組(PanoAdjustService)なので、プライマリと副ペインのどちらから開いても同じ値を出す。
-// 外のクリック(パノラマの副ボタン [data-pano-adjust-toggle] を除く)と Escape で closed を出す(閉じるのは呼び手)。
+// 外のクリック(パノラマの副ボタン [data-pano-adjust-toggle] を除く)と Escape で closed を出す(閉じるのは呼び手)。パノラマの表示の canvas の押下(プライマリは Escape も)は
+// PanoViewController(プライマリ)・Pane3d(副ペイン)が止めてここへ届かないので、それぞれが呼び手のパネルの開閉を直に閉じる(詳細設計 §68.10)。
 import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output } from '@angular/core';
 import { I18nService } from '../services/i18n.service.ts';
 import { PanoAdjustPanel } from './pano-adjust-panel.ts';

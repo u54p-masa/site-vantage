@@ -352,7 +352,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/pano-cursor.test.ts
     implemented: true
     input: "原文"
-    expected: "右ボタンの押下を menuPress に取り、CLICK_MOVE_PX 以内で離したら events.menu(x, y, #hitAt) で当たりは source 'pano' と法線。menuOpen が真の分岐が 3 つ(押下・ホイール・Escape)で Escape は else で back。カーソルは canvas の上で surfaceAt の面に置き外れたら消し、exit で消し、変われば印の重ねだけ描き直す。面は今のパノラマの imageId の奥行きと視点が揃うときだけ。Viewport は canPlace のときだけ pano: false で開き、closeMenu と menuOpen を渡し、手がかりの法線は cloud だけ fitPlaneAt"
+    expected: "右ボタンの押下を menuPress に取り、CLICK_MOVE_PX 以内で離したら events.menu(x, y, #hitAt) で当たりは source 'pano' と法線。menuOpen が真の分岐が 3 つ(押下・ホイール・Escape)で Escape は else で events.escape が真でなければ back(画質調整の UT-7332)。カーソルは canvas の上で surfaceAt の面に置き外れたら消し、exit で消し、変われば印の重ねだけ描き直す。面は今のパノラマの imageId の奥行きと視点が揃うときだけ。Viewport は canPlace のときだけ pano: false で開き、closeMenu と menuOpen を渡し、手がかりの法線は cloud だけ fitPlaneAt"
 
   - id: UT-4337
     type: blackbox
