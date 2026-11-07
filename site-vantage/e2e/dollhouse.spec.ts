@@ -11,7 +11,7 @@ import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
 import { chooseViewOp, closeCropSettings, cropButton, dollhouseSwitch, closeDisplaySettings, openCropSettings, setCropMode, setDollhouse, toggleCrop, viewMenuButton } from './support/crop.ts';
 import { decodePng, type Image } from './support/pixels.ts';
-import { chooseViewOp, closeDisplaySettings, openDisplayDetail, openDisplaySettings } from './support/display.ts';
+import { openDisplayDetail, openDisplaySettings } from './support/display.ts';
 
 interface ProbeDollhouse {
   readonly mode: string;
