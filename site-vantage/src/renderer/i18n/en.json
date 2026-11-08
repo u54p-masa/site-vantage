@@ -1914,6 +1914,7 @@
       "range": "Range",
       "rangeBox": "Crop box · {x} × {y} × {z} m",
       "rangeFloor": "Whole floor {name} · {x} × {y} × {z} m",
+      "rangeDatasets": " · datasets {names}",
       "tiles": "Tiles",
       "tilesValue": "{cols} × {rows} = {count} ({size} m, overlap {overlap} m)",
       "run": "Tiles to run",
