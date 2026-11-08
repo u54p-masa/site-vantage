@@ -225,6 +225,9 @@ export interface MeshPanoramaRef {
   readonly position: Vec3Tuple;
 }
 
+/** 箱の出どころ(無ければクロップの箱)。floor は閾値以下の階の全体(機能設計 §18.2.1)、result は出している結果のやり直し(機能設計 §16.8.2)。 */
+export type MeshPrepareRange = { readonly kind: 'floor'; readonly floorId: string } | { readonly kind: 'result'; readonly workId: string };
+
 export interface MeshPrepareRequest {
   readonly handle: number;
   readonly box: CropBox;
@@ -232,6 +235,8 @@ export interface MeshPrepareRequest {
   readonly conditions: MeshConditions;
   /** 広げた範囲の点の数の見積もり。 */
   readonly estimate: number;
+  /** 箱の出どころ。無ければクロップの箱(§17.4.1 の箱の検証)。 */
+  readonly range?: MeshPrepareRange;
 }
 
 export interface MeshPrepared {
@@ -536,8 +541,25 @@ const parseMeshBox = (v: unknown): CropBox | null => {
   return box !== null && box.size.every((s) => s >= CROP_MIN_SIZE && s <= CROP_MAX_SIZE) ? box : null;
 };
 
+/** 階の ID の上限(タイル化の floorIdMax と同じ)。 */
+const FLOOR_ID_MAX = 200;
+
+/** mesh:prepare の箱の出どころ。合わなければ null。 */
+function parseMeshPrepareRange(v: unknown): MeshPrepareRange | null {
+  if (!isRecord(v)) return null;
+  if (v['kind'] === 'floor' && hasExactKeys(v, ['kind', 'floorId'])) {
+    const id = v['floorId'];
+    return typeof id === 'string' && id.length >= 1 && id.length <= FLOOR_ID_MAX ? { kind: 'floor', floorId: id } : null;
+  }
+  if (v['kind'] === 'result' && hasExactKeys(v, ['kind', 'workId']) && isMeshUuid(v['workId'])) return { kind: 'result', workId: v['workId'] };
+  return null;
+}
+
 export function parseMeshPrepare(v: unknown): MeshPrepareRequest | null {
-  if (!isRecord(v) || !hasExactKeys(v, ['handle', 'box', 'datasets', 'conditions', 'estimate'])) return null;
+  const keys = ['handle', 'box', 'datasets', 'conditions', 'estimate'];
+  if (!isRecord(v) || !hasExactKeys(v, Object.hasOwn(v, 'range') ? [...keys, 'range'] : keys)) return null;
+  const range = Object.hasOwn(v, 'range') ? parseMeshPrepareRange(v['range']) : undefined;
+  if (range === null) return null;
   const { handle, datasets, estimate } = v;
   const box = parseMeshBox(v['box']);
   const conditions = checkMeshConditions(v['conditions']);
@@ -545,7 +567,7 @@ export function parseMeshPrepare(v: unknown): MeshPrepareRequest | null {
   if (!Array.isArray(datasets) || datasets.length < 1 || datasets.length > 64 || !datasets.every(isSafeCount) || new Set(datasets).size !== datasets.length) return null;
   // 2^53 は安全な整数でないので拒む。
   if (!isSafeCount(estimate)) return null;
-  return { handle, box, datasets: [...(datasets as number[])], conditions, estimate };
+  return { handle, box, datasets: [...(datasets as number[])], conditions, estimate, ...(range === undefined ? {} : { range }) };
 }
 
 export function parseMeshPano(v: unknown): MeshPanoRequest | null {

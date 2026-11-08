@@ -15,6 +15,7 @@ import type { MeshRepository } from '../../../src/main/mesh/mesh-repository.ts';
 import { MESH_BUILD_TIMEOUT_MS, MeshService, type MeshOpenSite, type MeshPanoPort, type MeshServiceDeps } from '../../../src/main/mesh/mesh-service.ts';
 import { MeshWork } from '../../../src/main/mesh/mesh-work.ts';
 import type { AiStatus } from '../../../src/shared/ai-api.ts';
+import type { FloorView } from '../../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../../src/shared/crop.ts';
 import { DEFAULT_MESH_CONDITIONS, MESH_EVENTS, type MeshPanoPrepared, type MeshPrepareRequest, type MeshProgress, type MeshRecord } from '../../../src/shared/mesh-api.ts';
 import { type Result, err, ok } from '../../../src/shared/result.ts';
@@ -24,6 +25,10 @@ import { fakeCapabilities } from '../ai/fake-provider.ts';
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const BOX: CropBox = { center: [1000.25, 2000.5, 50], size: [4, 3, 3], yaw: 0.3 };
 export const HANDLE = 7;
+/** BOX の中心と辺で角 0 の階(区画 998.25〜1002.25 × 1999〜2002、床 48.5、上端 51.5)。 */
+export const FLOOR: FloorView = { name: '1F', building: 'B', floor: 48.5, top: 51.5, id: 'f-1', region: { xMin: 998.25, yMin: 1999, xMax: 1002.25, yMax: 2002 } };
+/** FLOOR の範囲を角 0 の箱にしたもの。 */
+export const FLOOR_BOX: CropBox = { center: [1000.25, 2000.5, 50], size: [4, 3, 3], yaw: 0 };
 
 // ---- 結果のメッシュ(面 12・頂点 8 の箱。頂点は箱の L の内) ----
 
@@ -234,6 +239,8 @@ export interface HarnessOptions {
   status?: AiStatus;
   images?: PanoImage[];
   crop?: CropBox | null;
+  /** サイトのモデルの階の列(既定は BOX と同じ区画・床・上端の階 1 つ)。Result の失敗を渡すと読めない。 */
+  floors?: Result<readonly FloorView[]>;
   freeDisk?: number;
   freeMemory?: number;
   views?: { id: number; label: string; streamable: boolean }[];
@@ -302,7 +309,8 @@ export function harness(tmp: () => string, opts: HarnessOptions = {}) {
     },
   };
   const service = new MeshService(deps);
-  service.siteOpened({ handle: HANDLE, scope: { instanceUrl: 'https://kke.example', siteId: 9 }, source, crop: () => crop });
+  const readFloors = vi.fn(async (): Promise<Result<readonly FloorView[]>> => opts.floors ?? ok([FLOOR]));
+  service.siteOpened({ handle: HANDLE, scope: { instanceUrl: 'https://kke.example', siteId: 9 }, source, crop: () => crop, readFloors });
   return {
     service,
     provider,

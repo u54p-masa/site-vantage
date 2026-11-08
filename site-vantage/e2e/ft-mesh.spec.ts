@@ -239,9 +239,11 @@ test('FT-1102 実行すると段階の名前と済んだ段階の数が進み、
   expect(Number(depth![1])).toBeGreaterThanOrEqual(9);
   expect(Number(depth![1])).toBeLessThanOrEqual(12);
   if (gpuMissing) expect(stats).toContain('飛ばした段階');
-  // 統計の「条件」(データセットの名前・推論の部品の形)と「飛ばしたパノラマ」は機能設計 §16.8.2 の表にあるが、今の画面の統計(statsLines)に無い。
-  expect.soft(stats, '統計にデータセットの名前 mesh-room(機能設計 §16.8.2 の条件)').toContain('mesh-room');
-  expect.soft(stats, '統計に推論の部品の形(機能設計 §16.8.2 の条件)').toContain('GPU を使う');
+  // 統計の「飛ばしたパノラマ」と「条件」(データセットの名前・推論の部品の形・実行した日時。機能設計 §16.8.2)。
+  expect(stats).toContain('飛ばしたパノラマ: 膜の判定 ');
+  expect(stats).toMatch(/条件: ボクセル \d+ cm・Poisson 法の深さ 自動\(\d+\)・/);
+  expect(stats).toContain('データセット: mesh-room');
+  expect(stats).toMatch(/実行: \d{4}-\d{2}-\d{2} \d{2}:\d{2}・GPU を使う/);
   await a.waitSettled();
   await waitStill(a);
   const s1 = (await shotOf(a)).image;

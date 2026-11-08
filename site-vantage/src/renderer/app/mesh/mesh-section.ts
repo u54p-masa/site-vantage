@@ -1,7 +1,7 @@
 // 右パネルの「メッシュ化」の節(機能設計 §16.8.2・§16.8.4・§16.8.7・§16.10、詳細設計 §17.5)。出すかどうかと操作の可否は MeshService の状態に従う。
 // 文言の組み立て(統計・進捗・段階の予定)はこのファイルの純関数に置く。一覧は mesh-results.ts、見比べの画面は mesh-compare.ts。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { MESH_MARK_KINDS, MESH_STAGES, type MeshMarkKind, type MeshPlanItem, type MeshStage, type MeshStats } from '../../../shared/mesh-api.ts';
+import { MESH_MARK_KINDS, MESH_STAGES, type MeshMarkKind, type MeshPlanItem, type MeshRecordConditions, type MeshStage, type MeshStats, type MeshVariant } from '../../../shared/mesh-api.ts';
 import type { ResultError } from '../../../shared/result.ts';
 import type { MeshRunProgress } from '../../mesh/mesh-run.ts';
 import { AiStatusService } from '../../services/ai-status.service.ts';
@@ -11,6 +11,7 @@ import { MeshService, type MeshDisplay, type MeshResultView } from '../../servic
 import { MESH_MARK_COLORS } from '../../view/mesh/mesh-layer.ts';
 import { ItemDialog, type ItemDialogRequest } from '../model3d/item-dialog.ts';
 import { MeshResults } from './mesh-results.ts';
+import { formatDate } from '../volume-panel.ts';
 import { MeshTiledService } from '../../services/mesh-tiled.service.ts';
 import { TiledConfirm } from '../mesh-tiled/tiled-confirm.ts';
 import { TiledProgress } from '../mesh-tiled/tiled-progress.ts';
@@ -36,8 +37,19 @@ export function stageCounts(plan: readonly MeshPlanItem[], stage: MeshStage): { 
 
 const pct = (n: number, d: number): string => (d > 0 ? ((n / d) * 100).toFixed(1) : '0.0');
 
+/** 統計の条件の欄に出す、結果の控え(機能設計 §16.8.2 の「条件」)。 */
+export interface MeshStatsInfo {
+  readonly conditions: MeshRecordConditions;
+  readonly datasetNames: readonly string[];
+  readonly ranAt: string;
+  readonly variant: MeshVariant;
+  readonly form: 'native' | 'wsl' | null;
+}
+
+const PANO_USES = ['membrane', 'holes', 'pointing'] as const;
+
 /** 統計の行(機能設計 §16.8.2 の表)。manual は今の削った面を足した数。 */
-export function statsLines(s: MeshStats, current: number, manual: number, t: Translate): string[] {
+export function statsLines(s: MeshStats, current: number, manual: number, t: Translate, info: MeshStatsInfo): string[] {
   const lines = [
     t('mesh.stats.points', { range: s.points.range.toLocaleString('en-US'), reps: s.points.representatives.toLocaleString('en-US') }),
     t('mesh.stats.faces', { faces: current.toLocaleString('en-US') }),
@@ -46,7 +58,24 @@ export function statsLines(s: MeshStats, current: number, manual: number, t: Tra
   ];
   if (s.skippedStages.length > 0) lines.push(t('mesh.stats.skipped', { stages: s.skippedStages.map((x) => `${t(`mesh.stage.${x.stage}`)}(${t(`mesh.reason.${x.reason}`)})`).join('・') }));
   if (!s.mask.applied) lines.push(t('mesh.stats.noMask'));
-  lines.push(s.depth.auto ? t('mesh.stats.depthAuto', { depth: s.depth.value }) : t('mesh.stats.depth', { depth: s.depth.value }));
+  const panos = (use: (typeof PANO_USES)[number]): string => {
+    const items = Object.entries(s.skippedPanoramas[use]).filter(([, n]) => (n ?? 0) > 0);
+    return items.length === 0 ? t('mesh.stats.none') : items.map(([reason, count]) => t('mesh.stats.panoCount', { reason: t(`mesh.reason.${reason}`), count })).join('、');
+  };
+  lines.push(t('mesh.stats.panoSkipped', { membrane: panos('membrane'), holes: panos('holes'), pointing: panos('pointing') }));
+  const c = info.conditions;
+  lines.push(
+    t('mesh.stats.conditions', {
+      voxel: Math.round(c.voxelSize * 100),
+      depth: c.depthAuto ? t('mesh.stats.depthAuto', { depth: c.depthUsed }) : c.depthUsed,
+      density: c.densityPercent,
+      distance: Math.round(c.distanceThreshold * 100),
+      holeFill: t(c.holeFill ? 'mesh.stats.on' : 'mesh.stats.off'),
+    }),
+  );
+  lines.push(t('mesh.stats.datasets', { names: info.datasetNames.join('、') }));
+  const form = [t(`mesh.variant.${info.variant}`), ...(info.form === null ? [] : [t(`mesh.form.${info.form}`)])].join('・');
+  lines.push(t('mesh.stats.run', { at: formatDate(info.ranAt), form }));
   lines.push(t('mesh.stats.duration', { seconds: Math.round(s.durationMs / 1000) }));
   return lines;
 }
@@ -84,7 +113,7 @@ const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9;
         }
         <sv-mesh-tiled-progress />
         @if (controls()) {
-          @if (!useTiled()) {
+          @if (!useTiled() && tiled.rangeKind() === 'box') {
             <div class="field">
               <span class="name">{{ i18n.t('mesh.rangeLabel') }}</span>
               @if (crop.box(); as b) {
@@ -320,8 +349,8 @@ export class MeshSection {
   protected readonly svc = inject(MeshService);
   protected readonly aiStatus = inject(AiStatusService);
   protected readonly tiled = inject(MeshTiledService);
-  /** タイル化で流す範囲か(階の全体か、閾値を超える箱。詳細設計 §19.5.1)。その間は 1 つの箱のメッシュ化の範囲と実行の欄を出さない。 */
-  protected readonly useTiled = computed(() => this.tiled.rangeKind() === 'floor' || this.tiled.exceeds());
+  /** タイル化で流す範囲か(閾値を超える範囲か、階を選んでいない階の全体。詳細設計 §19.5.1)。その間は 1 つの箱のメッシュ化の範囲と実行の欄を出さない。 */
+  protected readonly useTiled = computed(() => this.tiled.useTiled());
   protected readonly crop = inject(CropService);
   protected readonly voxels = VOXELS;
   protected readonly depths = DEPTHS;
@@ -359,7 +388,7 @@ export class MeshSection {
   protected cm = (m: number): number => Math.round(m * 100);
   protected color = (k: MeshMarkKind): string => `#${MESH_MARK_COLORS[k].toString(16).padStart(6, '0')}`;
   protected errorText = (e: ResultError): string => meshErrorText(e, this.#t);
-  protected stats = (r: MeshResultView): string[] => statsLines(r.stats, this.svc.faceCount() - this.svc.deletedCount(), r.stats.faces.manual + this.svc.deletedCount(), this.#t);
+  protected stats = (r: MeshResultView): string[] => statsLines(r.stats, this.svc.faceCount() - this.svc.deletedCount(), r.stats.faces.manual + this.svc.deletedCount(), this.#t, r);
   protected panoIndex = (r: MeshResultView, imageId: number): number => r.panoramas.findIndex((p) => p.imageId === imageId) + 1;
   protected progressText = (p: MeshRunProgress): string => {
     const stage = progressStage(p);

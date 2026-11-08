@@ -148,7 +148,7 @@ test('FT-1300 範囲にクロップの箱と階の全体を選べ、閾値を超
   console.log(`confirm (planning seen ${sawPlanning}, cores ${cores}): ${text}`);
   if (!sawPlanning) test.info().annotations.push({ type: 'note', description: 'FT-1302 の mesh-tiled-planning は計画が速く 1 度も読めなかった' });
   expect(text).toContain(`クロップの箱・19.0 × 15.0 × ${h} m`);
-  expect.soft(text, '範囲にデータセット mesh-room-tiled').toContain('mesh-room-tiled');
+  expect(text).toContain('データセット mesh-room-tiled');
   await expect(a.testId('mesh-tiled-confirm-tiles')).toHaveText('2 × 2 = 4(10 m・重なり 1 m)');
   await expect(a.testId('mesh-tiled-confirm-run')).toHaveText('4');
   expect(text).toMatch(/飛ばす\s+0\(使うパノラマが無い\)/);
@@ -163,8 +163,7 @@ test('FT-1300 範囲にクロップの箱と階の全体を選べ、閾値を超
   await expect(a.testId('mesh-tiled-confirm-start')).toBeEnabled();
   await a.testId('mesh-tiled-confirm').getByRole('button', { name: 'キャンセル' }).click();
   await expect(a.testId('mesh-tiled-confirm')).toHaveCount(0);
-  // 口 T の meshTiledRun は実行(途中の結果)が無いと null を返す(test-probe.ts の説明は state idle と書く)。null を idle と読む。
-  expect((await meshTiledRun(a))?.state ?? 'idle').toBe('idle');
+  expect((await meshTiledRun(a))!.state).toBe('idle');
   expect(await a.testId('mesh-tiled-work').count()).toBe(0);
 });
 
@@ -186,8 +185,7 @@ test('FT-1301 底面が閾値に収まる階の全体は 1 つの箱として流
   expect(await a.testId('mesh-tiled-confirm').count()).toBe(0);
   await waitMeshResult(a);
   expect((await meshRun(a))!.state).toBe('done');
-  // 口 T の meshTiledRun は実行(途中の結果)が無いと null を返す(test-probe.ts の説明は state idle と書く)。null を idle と読む。
-  expect((await meshTiledRun(a))?.state ?? 'idle').toBe('idle');
+  expect((await meshTiledRun(a))!.state).toBe('idle');
   await expect(a.testId('mesh-result-name')).toHaveText('未保存');
 });
 
@@ -374,10 +372,7 @@ test('FT-1305 実行の途中でアプリを閉じても、開き直したサイ
   expect(m, w).not.toBeNull();
   expect(Number(m![1])).toBeGreaterThanOrEqual(d0.length);
   await expect(a.testId('mesh-tiled-resume')).toBeEnabled();
-  // 開き直した直後は途中の結果を帯(workSummary)にだけ読み、層を開いていないので口 T の meshTiledRun が null を返す。その間は帯の「中断した実行」で paused と読む。
-  const st = (await meshTiledRun(a))?.state ?? null;
-  if (st === null) test.info().annotations.push({ type: 'note', description: 'FT-1305: 開き直した直後の口 T は null(帯の文字で中断と読んだ)' });
-  else expect(st).toBe('paused');
+  expect((await meshTiledRun(a))!.state).toBe('paused');
   await a.testId('mesh-tiled-resume').click();
   await expect.poll(async () => (await meshTiledRun(a))?.state, { timeout: WAIT_MS }).not.toBe('paused');
   const seen = new Set<string>();

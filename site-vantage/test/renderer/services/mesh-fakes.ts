@@ -7,7 +7,7 @@ import type { CropBox } from '../../../src/shared/crop.ts';
 import type { AiMeshStatus, MeshBuilt, MeshListItem, MeshLoaded, MeshProgress, MeshRecord, MeshSaved } from '../../../src/shared/mesh-api.ts';
 import { ok, type Result } from '../../../src/shared/result.ts';
 import type { MeshRunOutcome } from '../../../src/renderer/mesh/mesh-run.ts';
-import { MeshService, type MeshRunHooks, type MeshRunPort, type MeshServiceBridge, type MeshViewPort } from '../../../src/renderer/services/mesh.service.ts';
+import { MeshService, type MeshRunHooks, type MeshRunPort, type MeshServiceBridge, type MeshServiceDeps, type MeshViewPort } from '../../../src/renderer/services/mesh.service.ts';
 import { mergeSettings } from '../../../src/renderer/services/settings.service.ts';
 import type { PlannedNode } from '../../../src/renderer/volume/full-res-reader.ts';
 import { recordBase, savedRecord } from '../../main/mesh/mesh-fixture.ts';
@@ -112,7 +112,7 @@ export class FakeRun implements MeshRunPort {
   }
 }
 
-export function meshHarness(over: { status?: AiStatus | null; estimate?: number; holdRun?: boolean; tiledActive?: () => boolean } = {}) {
+export function meshHarness(over: { status?: AiStatus | null; estimate?: number; holdRun?: boolean; tiledActive?: () => boolean; range?: MeshServiceDeps['range'] } = {}) {
   const status = signal<AiStatus | null>(over.status === undefined ? aiStatus() : over.status);
   const settings = signal<AppSettings>(DEFAULT_SETTINGS);
   const patch = vi.fn(async (p: SettingsPatch) => {
@@ -146,7 +146,7 @@ export function meshHarness(over: { status?: AiStatus | null; estimate?: number;
     bridge,
     status: () => status(),
     settings: { settings, patch },
-    site: { handle: () => handle(), datasets: () => [{ id: 5, visible: false }, { id: 7, visible: true }], volumeSources: () => [{ id: 5 } as never, { id: 7 } as never] },
+    site: { handle: () => handle(), datasets: () => [{ id: 5, label: 'DS5', visible: false }, { id: 7, label: 'mesh-room', visible: true }], volumeSources: () => [{ id: 5 } as never, { id: 7 } as never] },
     crop: () => crop(),
     planNodes,
     createRun: (hooks) => {
@@ -162,6 +162,7 @@ export function meshHarness(over: { status?: AiStatus | null; estimate?: number;
     defaultName: () => 'メッシュ 2026-11-03 10:00',
     now: () => new Date('2026-11-03T10:00:00Z'),
     ...(over.tiledActive === undefined ? {} : { tiledActive: over.tiledActive }),
+    ...(over.range === undefined ? {} : { range: over.range }),
   });
   const view: MeshViewPort = {
     show: vi.fn(async () => undefined),

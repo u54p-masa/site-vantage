@@ -69,7 +69,7 @@
 | `view/mesh/mesh-compare-view.ts` | 見比べの画面の描画(写真の球・描画・重ね・指摘の枠)とカメラ(§17.5.6) |
 | `view/mesh/mesh-controller.ts` | 層・拾う口・面の選択のモード・調停の配線。Angular を知らない |
 | `services/mesh.service.ts` | 節の状態・条件・結果・削った面と元に戻す履歴・印の入切・指摘の列・`MeshRun` の生成と取り消し。状態は signal(§17.5.1) |
-| `app/mesh/mesh-section.ts`・`mesh-results.ts`・`mesh-compare.ts` | 右パネルの節・保存した結果の一覧・見比べの画面の部品。辞書の名前空間は `mesh` |
+| `app/mesh/mesh-section.ts`・`mesh-results.ts`・`mesh-compare.ts` | 右パネルの節・保存した結果の一覧・見比べの画面の部品。辞書の名前空間は `mesh`。統計の行は `statsLines`(機能設計 §16.8.2 の統計の表。条件の欄は結果の §16.6 の値・使った深さ・データセットの名前・実行した日時・推論の部品の形) |
 
 #### 17.1.5. 推論の部品 `site-vantage/inference/`
 
@@ -174,7 +174,7 @@ AI のラベル付けと 3D モデルの部品に、次の名前で足す。既�
 
 | チャネル | 引数の検証 | 成功の値 |
 |---|---|---|
-| `mesh:prepare` | 取り回し番号、`box`(`CropBox`。辺は `CROP_MIN_SIZE`〜`CROP_MAX_SIZE`)、`datasets`(ID の列、1 件以上)、`conditions`(`checkMeshConditions`)、`estimate`(広げた範囲の点の数の見積もり。0 以上の安全な整数) | `{runId, panoramas: {imageId, datasetId, position}[], plan: {stage, state: 'run' \| 'skip', reason?}[], mask: {state, reason?}}` か、`mesh` の拒否の理由 |
+| `mesh:prepare` | 取り回し番号、`box`(`CropBox`。辺は `CROP_MIN_SIZE`〜`CROP_MAX_SIZE`)、`datasets`(ID の列、1 件以上)、`conditions`(`checkMeshConditions`)、`estimate`(広げた範囲の点の数の見積もり。0 以上の安全な整数)、任意の `range`(箱の出どころ。`{kind: 'floor', floorId}`(閾値以下の階の全体。`floorId` は 1〜200 字)か `{kind: 'result', workId}`(出している結果のやり直し)。無ければクロップの箱) | `{runId, panoramas: {imageId, datasetId, position}[], plan: {stage, state: 'run' \| 'skip', reason?}[], mask: {state, reason?}}` か、`mesh` の拒否の理由 |
 | `mesh:pano` | `runId`、`imageId`(使うパノラマの列にあるもの)、`requestId`(UUID) | `{index, depthSource: 'tile' \| null, mask, depthEstimate}`(`mask`・`depthEstimate` は `{state: 'ok' \| 'skipped' \| 'notPlanned', reason?}`)。読めないパノラマは `{index, skipped: reason}` |
 | `mesh:pano-depth` | `runId`、`index`、`depth`(float32 × 2,048 × 1,024、有限で 0 以上)、`count`(u8 × 2,048 × 1,024) | なし |
 | `mesh:points` | `runId`、`seq`(0 から順)、`count`(1〜1,000,000)、`positions`(長さ `count` × 12)、`colors`(長さ `count` × 3) | なし |

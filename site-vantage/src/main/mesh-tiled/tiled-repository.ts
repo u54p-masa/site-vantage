@@ -188,21 +188,22 @@ export class TiledRepository {
     }
   }
 
-  /** 開き直し: getResult → parseTiledManifest → base を指す途中の結果を書く(ファイルは写さない)。読めない記録は corrupt。 */
+  /** 開き直し: getResult → parseTiledManifest → base を指す途中の結果を書く(ファイルは写さない)。読めない記録は corrupt。
+   *  置き場に書く目録は name・savedAt を持たず、戻りの目録は記録の name・savedAt を持つ(名前の行と保存の名前の初期値に使う)。 */
   async open(scope: PlacementScope, resultId: string, files: Pick<TiledWorkFiles, 'writeManifest'>): Promise<Result<TiledManifest>> {
     if (!this.#storage.isRecordId(resultId)) return err('invalidArgument');
     try {
       const entry = await this.#storage.getResult(scope, resultId);
       const parsed = parseTiledManifest(entry.content.content);
       if (!parsed.ok) return err('corrupt');
-      const { name: _n, savedAt: _s, ...rest } = parsed.manifest;
+      const { name, savedAt, ...rest } = parsed.manifest;
       const work: TiledManifest = {
         ...rest,
         tiles: rest.tiles.map(({ src: _src, deleted: _del, ...t }) => (t.levels === undefined ? t : { ...t, src: 'base' as const })),
         work: { state: 'done', base: { resultId, version: entry.version }, dirty: false },
       };
       await files.writeManifest(work);
-      return ok(work);
+      return ok({ ...work, ...(name === undefined ? {} : { name }), ...(savedAt === undefined ? {} : { savedAt }) });
     } catch (e) {
       return failure(e);
     }

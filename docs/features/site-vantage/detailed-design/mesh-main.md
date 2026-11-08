@@ -6,7 +6,7 @@
 
 状態は `idle`・`preparing`・`reading`・`building`・`comparing`・`done` とし、遷移は機能設計 §16.10.1 の図に従う。`done` は作業を持ち、実行の錠は持たない。
 
-- `mesh:prepare` の順: 可否(`mesh-judge.ts`)→ 錠を取る(`mesh`)→ 箱の検証(クロップの保存の行 `findCrop` と各値の差 1e-9 以内で一致。§18 の階の範囲はその章の検証を足す)→ データセット(`SiteSession.datasetViews()` の `streamable` のものに限る。他は `datasetNotReady`。`listDatasets` は呼ばない)→ 使うパノラマ(`AiService.siteImages` の画像の一覧の控えから、控えたデータセットに属し `hidden` でなく、撮影位置が広げた範囲の中にあるもの。箱の中心からの距離で近い順。1 枚も無ければ `noPanoramas`。200 枚を超えたら近い 200 枚)→ 段階の予定 → 一時ディスク → PC のメモリ → 実行 ID・作業 ID を発番し作業の置き場を作る。どこかで拒めば錠を返す。推論の部品が止まっていれば `ensureReady` を待たずに起動を始める。
+- `mesh:prepare` の順: 可否(`mesh-judge.ts`)→ 錠を取る(`mesh`)→ 箱の検証(`range` が無ければクロップの保存の行 `findCrop`、`floor` なら `SiteSession.readSiteModel` の階を `resolveFloorRange`(§19.4.2)で解いた区画・床・上端の角 0 の箱、`result` なら出している作業の箱と、各値の差 1e-9 以内で一致。合わない・階が無い・使えない階は `rangeMismatch`、階を読めなければその失敗)→ データセット(`SiteSession.datasetViews()` の `streamable` のものに限る。他は `datasetNotReady`。`listDatasets` は呼ばない)→ 使うパノラマ(`AiService.siteImages` の画像の一覧の控えから、控えたデータセットに属し `hidden` でなく、撮影位置が広げた範囲の中にあるもの。箱の中心からの距離で近い順。1 枚も無ければ `noPanoramas`。200 枚を超えたら近い 200 枚)→ 段階の予定 → 一時ディスク → PC のメモリ → 実行 ID・作業 ID を発番し作業の置き場を作る。どこかで拒めば錠を返す。推論の部品が止まっていれば `ensureReady` を待たずに起動を始める。
 - 見積もり(`mesh-plan.ts`): 機能設計 §16.5.1 の式に、代表の点の数の見積もり(§17.9)を入れる。PC のメモリは係数 × 代表の点 + 係数 × 4^深さ(深さが自動なら `autoDepth` の値)とする。
 - 世代: 実行ごとに世代を持ち、取り消し・サイトの切り替えで進める。遅れて届いた worker thread の通知・`onJob`・HTTP の応答は世代で捨てる。
 - `mesh:points`: 今の実行で `seq` が前の番号 + 1 のときだけ `points.f32`・`colors.u8` へ足す。同じ番号の送り直しは捨てて成功を返し、他の番号は `badRange` で実行を止める。点の数の合計が `pointsMax` を超えれば `tooManyPoints` で実行を止める。
@@ -62,14 +62,14 @@
 | 可否・推論の部品の形と状態・錠の持ち主 | `ai-status.service.ts`(`AiStatus.mesh`・`running`) | |
 | 節の状態・条件・段階の予定・進捗 | `mesh.service.ts` | 条件は設定の写し |
 | 実行 | `MeshRun` の 1 個 | 世代・`AbortController`・進捗。終われば捨てる |
-| 出している結果(作業 ID・記録の写し・印・距離・指摘の列) | `mesh.service.ts` | サイトの世代ごと |
+| 出している結果(作業 ID・記録の写し・使ったデータセットの名前と推論の部品の形・印・距離・指摘の列) | `mesh.service.ts` | サイトの世代ごと。名前と形は、実行の結果では実行の時点のデータセットの行の名前と状態の形、開き直した結果と保存の後は記録の値 |
 | 削った面(面ごとの真偽)・元に戻す履歴(削った面の番号の列の積み)・選んだ面・印の入切・表示の切り替えと不透明度 | `mesh.service.ts` | 保存しない。保存で削った面と履歴を空にする |
 | 保存した結果の一覧 | `mesh.service.ts` | `mesh:list` の写し |
 | three のオブジェクト | `mesh-layer.ts`・`mesh-compare-view.ts` | 記録・版を持たない |
 
 #### 17.5.2. 実行の段取り(`MeshRun`)
 
-呼び手(`mesh.service.ts`)が箱を固め、`FullResReader`(`renderer/volume/full-res-reader.ts`)の階層の段階で、広げた範囲の `NodeFilter` と交わるノードを選んで見積もり(ノードの点数 × `boxFraction` の和)を求め、`mesh:prepare` を呼んでから、`MeshRun` に実行の目標(実行 ID・フレーム・箱・範囲・ボクセルの原点・使うパノラマ・段階の予定)を渡す。ボクセルの表の上限は `MeshRun` の構築の引数で差し替えられる(既定 2 GiB)。`MeshRun` は次を行う。
+呼び手(`mesh.service.ts`)が箱を固め(「この範囲をメッシュ化」は依存の `range` の箱。クロップの箱か、閾値以下の階の全体を角 0 の箱にしたものと階の ID で、`mesh:prepare` の `range` に `floor` を添える。「やり直す」は出している結果の箱で、`range` に `result` と作業 ID を添えるので、クロップを切っていても作り直せる)、`FullResReader`(`renderer/volume/full-res-reader.ts`)の階層の段階で、広げた範囲の `NodeFilter` と交わるノードを選んで見積もり(ノードの点数 × `boxFraction` の和)を求め、`mesh:prepare` を呼んでから、`MeshRun` に実行の目標(実行 ID・フレーム・箱・範囲・ボクセルの原点・使うパノラマ・段階の予定)を渡す。ボクセルの表の上限は `MeshRun` の構築の引数で差し替えられる(既定 2 GiB)。`MeshRun` は次を行う。
 
 1. メッシュの worker に `begin`(世代・フレームの o と yaw・箱と範囲・ボクセルの大きさと原点・データセットごとの行列 12 項・ボクセルの表の上限)を送る。
 2. 点の段階: 選んだノードを読み、色を作って復号し(`FullResReader` の復号の口を包んで色ありで復号する)、`node`(行き先 `voxel`)で worker へ渡す。表示が保持しているノードは位置の写しと `CloudView.retainedColors` の色の写しを使い、色が無ければ読み直す。読み込みの経路・可視性・proxy・同時数・`busy` の待ちは §11.4 のとおりで、予算はメッシュ化だけの 256 MiB を使う。表示が保持しているノードは写しを使う。

@@ -13,7 +13,7 @@ import type { CropBox } from '../../../src/shared/crop.ts';
 import { DEFAULT_MESH_CONDITIONS, type MeshRecord } from '../../../src/shared/mesh-api.ts';
 import { type Result, err, ok } from '../../../src/shared/result.ts';
 import { useTmp } from '../helpers.ts';
-import { UUID, BOX, HANDLE, cube, resultBody, image, aiStatus, meshCaps, NO_POINTING, prepareReq, pointsOf, toReading, buildReq, toBuilt, reasonOf, harness as makeHarness } from './mesh-service-harness.ts';
+import { UUID, BOX, FLOOR, FLOOR_BOX, HANDLE, cube, resultBody, image, aiStatus, meshCaps, NO_POINTING, prepareReq, pointsOf, toReading, buildReq, toBuilt, reasonOf, harness as makeHarness } from './mesh-service-harness.ts';
 
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -98,6 +98,30 @@ describe('UT-2031 箱は保存の行 findCrop と各値の差 1e-9 以内で一�
       if (!accepted) expect(reasonOf(r)).toBe('rangeMismatch');
     });
   }
+  it('g 出どころが階(range floor)なら保存の行を見ず、サイトのモデルの階の区画・床・上端の角 0 の箱と一致するときだけ受ける', async () => {
+    const h = harness();
+    h.setCrop(null);
+    expect((await h.service.prepare(prepareReq({ box: FLOOR_BOX, range: { kind: 'floor', floorId: 'f-1' } }))).ok).toBe(true);
+    const k = harness();
+    expect(reasonOf(await k.service.prepare(prepareReq({ box: { ...FLOOR_BOX, yaw: 0.1 }, range: { kind: 'floor', floorId: 'f-1' } })))).toBe('rangeMismatch');
+    expect(reasonOf(await k.service.prepare(prepareReq({ box: FLOOR_BOX, range: { kind: 'floor', floorId: 'f-9' } })))).toBe('rangeMismatch');
+    const u = harness({ floors: ok([{ ...FLOOR, top: null }]) });
+    expect(reasonOf(await u.service.prepare(prepareReq({ box: FLOOR_BOX, range: { kind: 'floor', floorId: 'f-1' } })))).toBe('rangeMismatch');
+    const n = harness({ floors: err('network') });
+    expect(await n.service.prepare(prepareReq({ box: FLOOR_BOX, range: { kind: 'floor', floorId: 'f-1' } }))).toEqual({ ok: false, error: { kind: 'network' } });
+    expect(n.lock.owner()).toBeNull();
+  });
+  it('h 出どころが結果(range result)なら保存の行を見ず、出している作業の箱と一致するときだけ受ける(クロップを切った後のやり直し)', async () => {
+    const h = harness({ caps: NO_POINTING });
+    const a = await toBuilt(h);
+    h.setCrop(null);
+    expect(reasonOf(await h.service.prepare(prepareReq()))).toBe('rangeMismatch');
+    expect(reasonOf(await h.service.prepare(prepareReq({ box: { ...BOX, yaw: 0.31 }, range: { kind: 'result', workId: a.runId } })))).toBe('rangeMismatch');
+    expect(reasonOf(await h.service.prepare(prepareReq({ range: { kind: 'result', workId: '99999999-9999-4999-8999-999999999999' } })))).toBe('rangeMismatch');
+    const b = await h.service.prepare(prepareReq({ range: { kind: 'result', workId: a.runId } }));
+    expect(b.ok).toBe(true);
+    if (b.ok) await h.service.cancel(b.value.runId);
+  });
 });
 
 describe('UT-2032 準備で控えた条件で実行し、実行の間に設定が変わっても見出しの条件は変わらない', () => {
@@ -298,7 +322,7 @@ describe('UT-2038 取り消しは世代を進め、.nvr の取得とジョブと
 
 describe('UT-2039 サイトの切り替え・site:close・インスタンスの選択の変更・ログイン状態の喪失で実行を取り消し、出している作業も捨てる', () => {
   const events: [string, (s: MeshService) => void][] = [
-    ['a siteOpen の成功', (s) => s.siteOpened({ handle: 8, scope: { instanceUrl: 'x', siteId: 1 }, source: {} as MeshOpenSite['source'], crop: () => null })],
+    ['a siteOpen の成功', (s) => s.siteOpened({ handle: 8, scope: { instanceUrl: 'x', siteId: 1 }, source: {} as MeshOpenSite['source'], crop: () => null, readFloors: async () => ok([]) })],
     ['b site:close', (s) => s.siteClosed()],
     ['c インスタンスの選択の変更(site:close と同じ口)', (s) => s.siteClosed()],
     ['d ログイン状態の喪失', (s) => s.sessionLost()],
