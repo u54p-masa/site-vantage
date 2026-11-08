@@ -91,3 +91,22 @@ cases:
       - "見出しの行に題とキャンセル・登録が並び、フォームに 2 つの節の見出しが出る。"
       - "サムネイルの見本(96 px)が出て、登録のあとライブラリの一覧のアイテムにサムネイルの画像が出る。"
     cleanup: "§2.6"
+
+  - id: FT-3505
+    title: 橙の GLB を 3D 表示へ置くと、面が黒でなく橙に見える(光を受ける材質の出力の符号化)
+    origin: agent
+    status: active
+    priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/model3d.spec.ts
+    req_ref: "AC-217"
+    design_ref: "functional-design.md §13.18.2"
+    precondition: "接続先: 偽。手順 L の後、Alpha 現場を開き、3D モデルの区画を開く。"
+    steps:
+      - "3D 表示を右クリックし、「3D モデルを追加」(view-menu-load)で辺 2 m・baseColorFactor (1, 0.4, 0.05)・metallicFactor 0・roughnessFactor 1 の立方体の GLB を選び、位置 0 で置く。"
+      - "一覧の行をダブルクリックしてモデルへ視点を移し、落ち着いたら 3D 表示の画を撮る(S0)。試験の口のモデルの原点の画素(originPx)を読む。"
+      - "行の表示のアイコンでモデルを隠し、落ち着いたら画を撮る(S1)。originPx を中心とする一辺 201 px の窓で、S0 と S1 の差の和が 24 を超え、S0 で青が赤を超えない画素(モデルの面)を集め、S0 の RGB のチャネルごとの 90 パーセンタイル(光の当たる面の色)を求める。"
+    expected:
+      - "モデルの面の画素が 1,000 を超える。"
+      - "その 90 パーセンタイルの最大が 0x40 より大きく、R > G > B(橙)。線形のままの出力の黒っぽい茶(R が 0x2b 前後)にならない。"
+    cleanup: "§2.6"

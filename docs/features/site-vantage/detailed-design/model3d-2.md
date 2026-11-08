@@ -49,6 +49,14 @@
 
 - 補助の表示(枠・エッジ・バウンディングボックス・基準面・座標軸・ギズモ)はモデルの外側の子にせず、層の中の別の `Group` に置いて毎フレーム外側の行列を写す。拾う源と選択の走査が補助の表示を辿らないためである。
 - 位置はサイト座標のまま持つ。three は `modelViewMatrix` を倍精度で掛けてから Float32 にするので、点群(本体 §5.6)と同じく原点から遠くても桁を落とさない。
+- 光を受ける材質の出力の符号化(機能設計 §13.18.2): 3D 表示のレンダラは出力を線形のまま(本体 §5)なので、光を受ける材質(`MeshStandardMaterial`・`MeshLambertMaterial`・`MeshPhongMaterial`・`MeshToonMaterial` と、その派生の `MeshPhysicalMaterial`)だけ `model3d-layer.ts` の `applyLitOutputEncoding(material, { decodeVertexColors })` で `onBeforeCompile` を足し、断片シェーダの `#include <colorspace_fragment>` の直後に `gl_FragColor = sRGBTransferOETF( gl_FragColor );` を入れる。`decodeVertexColors` が真なら `#include <color_fragment>` を、頂点色を `sRGBTransferEOTF` で線形へ戻してから掛ける形に置き換える。文字列の置き換えは純関数 `encodeLitOutputShader` が持ち、印のコメントがあれば何もしない。`customProgramCacheKey` は `sv-lit-srgb-output`(頂点色を戻すなら `sv-lit-srgb-output+vertex-srgb`)を返してプログラムを分ける。同じ材質へ 2 回当てても 1 回と同じで、材質がもとから持つ `onBeforeCompile` は先に呼ぶ。
+
+| 当てる場所 | 頂点色 |
+|---|---|
+| `Model3dLayer.add`(足す・読み直す)の中身と、`setAxes` で作る座標軸(`applyLitOutputEncodingTo` で木を辿る) | 戻さない(glTF の頂点色は線形。プレビューと同じ見え方にする) |
+| メッシュの層 `mesh-layer.ts`(§17.5.4)、タイル化メッシュの層 `tiled-layer.ts`、部材の層 `bim-object-layer.ts` の `MeshLambertMaterial` を作るとき | 戻す(データの sRGB の値) |
+
+- 当てない場所: プレビュー `preview-engine.ts`、メッシュの比較 `mesh-compare-view.ts`、メッシュの描き出し `mesh-render.ts`。自前のレンダラで three の既定の出力(sRGB)なので、当てると二重に符号化する。ローダと `applyResolvedLoadCorrections` はプレビューと共有なので、そこでも当てない。ギズモの材質(§14.6.2)にも当てない。
 - 解放は MM `cad-dispose.ts` の手順で、ジオメトリ・材質・テクスチャと補助の表示を捨てる。IFC のモデルは読み込みの直後に `CloseModel` してある(§14.5.1)ので、層は `CloseModel` を呼ばない。試験の口は `renderer.info.memory` で残りを読む。
 
 #### 14.6.2. 描く順

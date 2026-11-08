@@ -8,6 +8,7 @@ import { RENDERER_MODEL3D_EXPRESSION, type Model3dProbe, type PickProbe } from '
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
 import { setPlacePosition } from './support/misc.ts';
+import type { Image } from './support/pixels.ts';
 
 let fake: FakeIvion;
 let app: AppHandle | null = null;
@@ -58,8 +59,8 @@ export function solidPng(rgb: readonly [number, number, number]): Buffer {
 
 const pad4 = (b: Buffer, fill = 0): Buffer => (b.length % 4 === 0 ? b : Buffer.concat([b, Buffer.alloc(4 - (b.length % 4), fill)]));
 
-/** 辺 size m の立方体の GLB(面ごとの 24 頂点・UV つき)。texture を渡せば baseColorTexture に埋め込む。 */
-function cubeGlb(size = 1, texture?: Buffer): Buffer {
+/** 辺 size m の立方体の GLB(面ごとの 24 頂点・UV つき)。texture を渡せば baseColorTexture に埋め込む。pbr を渡せば pbrMetallicRoughness をその値にする(texture より先)。 */
+function cubeGlb(size = 1, texture?: Buffer, pbr?: { readonly baseColorFactor: readonly number[]; readonly metallicFactor: number; readonly roughnessFactor: number }): Buffer {
   const h = size / 2;
   const faces: [number[], number[], number[]][] = [
     [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
@@ -96,7 +97,7 @@ function cubeGlb(size = 1, texture?: Buffer): Buffer {
     scenes: [{ nodes: [0] }],
     nodes: [{ mesh: 0 }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, material: 0 }] }],
-    materials: [{ pbrMetallicRoughness: texture === undefined ? { baseColorFactor: [0.2, 0.4, 1, 1] } : { baseColorTexture: { index: 0 } } }],
+    materials: [{ pbrMetallicRoughness: pbr ?? (texture === undefined ? { baseColorFactor: [0.2, 0.4, 1, 1] } : { baseColorTexture: { index: 0 } }) }],
     ...(texture === undefined ? {} : { textures: [{ source: 0 }], images: [{ bufferView: 3, mimeType: 'image/png' }] }),
     accessors: [
       { bufferView: 0, componentType: 5126, count: pos.length / 3, type: 'VEC3', min: [-h, -h, -h], max: [h, h, h] },
@@ -288,10 +289,10 @@ async function registerLibraryItem(a: AppHandle, file: { name: string; buffer: B
 }
 
 /** 原点に GLB を置き、読み込みが終わるまで待つ。置いた行を返す。 */
-async function placeAtOrigin(a: AppHandle, name: string): Promise<Model3dProbe['rows'][number]> {
+async function placeAtOrigin(a: AppHandle, name: string, buffer: Buffer = cubeGlb()): Promise<Model3dProbe['rows'][number]> {
   const at = await findCloudPixel(a);
   await openViewMenu(a, at);
-  await chooseFile(a, () => a.testId('view-menu-load').click(), a.testId('view-model-file'), { name, buffer: cubeGlb() });
+  await chooseFile(a, () => a.testId('view-menu-load').click(), a.testId('view-model-file'), { name, buffer });
   await a.testId('place-dialog').waitFor();
   await setPlacePosition(a, { x: 0, y: 0, z: 0 });
   await expect(a.testId('place-validation')).toContainText(/成功|succeeded/);
@@ -303,6 +304,51 @@ async function placeAtOrigin(a: AppHandle, name: string): Promise<Model3dProbe['
 }
 
 const rowOf = (a: AppHandle, id: string): Locator => a.page.locator(`[data-testid="model3d-row"][data-id="${id}"]`);
+
+/** 隠す前後で変わった画素(差の和が 24 を超え、選択の枠の青でないもの)の数と、隠す前の RGB のチャネルごとの 90 パーセンタイル(光の当たる明るい面の色)。窓は (cx, cy) を中心とする一辺 2r+1 px。 */
+function modelPixels(shown: Image, hidden: Image, cx: number, cy: number, r: number): { count: number; p90: [number, number, number] } {
+  const ch: [number[], number[], number[]] = [[], [], []];
+  for (let y = Math.max(0, cy - r); y <= Math.min(shown.height - 1, cy + r); y++) {
+    for (let x = Math.max(0, cx - r); x <= Math.min(shown.width - 1, cx + r); x++) {
+      const i = (y * shown.width + x) * 3;
+      const [sr, sg, sb] = [shown.rgb[i]!, shown.rgb[i + 1]!, shown.rgb[i + 2]!];
+      const diff = Math.abs(sr - hidden.rgb[i]!) + Math.abs(sg - hidden.rgb[i + 1]!) + Math.abs(sb - hidden.rgb[i + 2]!);
+      if (diff <= 24 || sb > sr) continue;
+      ch[0].push(sr);
+      ch[1].push(sg);
+      ch[2].push(sb);
+    }
+  }
+  const p90 = (v: number[]): number => v.sort((p, q) => p - q)[Math.floor(v.length * 0.9)] ?? 0;
+  return { count: ch[0].length, p90: [p90(ch[0]), p90(ch[1]), p90(ch[2])] };
+}
+
+test('FT-3505 橙の GLB を 3D 表示へ置くと、面が黒でなく橙に見える(光を受ける材質の出力の符号化)', async () => {
+  app = await launchApp({ caseId: 'FT-3505' });
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await openAlpha(app);
+  const placed = await placeAtOrigin(app, 'orange.glb', cubeGlb(2, undefined, { baseColorFactor: [1, 0.4, 0.05, 1], metallicFactor: 0, roughnessFactor: 1 }));
+
+  // 行をダブルクリックしてモデルへ視点を移し、隠す前後の画を撮って、モデルの原点のまわりで変わった画素(モデルの面)の明るい側の色を読む。
+  await rowOf(app, placed.id).dblclick();
+  await app.waitSettled();
+  const origin = (await probe(app)).rows.find((r) => r.id === placed.id)!.originPx;
+  expect(origin).not.toBeNull();
+  const shown = (await app.canvasShot()).image;
+  await app.shot('orange-shown');
+  await rowOf(app, placed.id).getByTestId('model3d-row-visible').click();
+  await expect.poll(async () => (await probe(app!)).rows.find((r) => r.id === placed.id)!.visible).toBe(false);
+  await app.waitSettled();
+  const hidden = (await app.canvasShot()).image;
+  const face = modelPixels(shown, hidden, Math.round(origin!.x), Math.round(origin!.y), 100);
+  console.log(`FT-3505 model pixels: ${JSON.stringify(face)}`);
+
+  expect(face.count).toBeGreaterThan(1000);
+  // 線形のままの出力では光の当たる面でも R が 0x2b 前後(ほぼ黒)。sRGB へ符号化すると 0x70 前後の橙になる。
+  expect(Math.max(...face.p90)).toBeGreaterThan(0x40);
+  expect(face.p90[0]).toBeGreaterThan(face.p90[1]);
+  expect(face.p90[1]).toBeGreaterThan(face.p90[2]);
+});
 
 /** userData の下の .json のうち text を含むものの数(保存先のファイルで確かめる)。 */
 function jsonFilesContaining(dir: string, text: string): number {

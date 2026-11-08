@@ -223,6 +223,58 @@ cases:
     input: "a. 読み込み済みのモデル b. 読み込む前のモデル c. 非表示のモデルへ視点を移す"
     expected: "a は箱の外接球、b・c は記録の位置を中心に半径 2 m の球を、向きを保つ関数に渡す"
 
+  - id: UT-1447
+    type: blackbox
+    title: "光を受ける材質の断片シェーダは出力の後で sRGB へ符号化し、頂点色の復号は指定したときだけ、2 回通しても 1 回と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/model3d-layer.ts の encodeLitOutputShader"
+    design_ref: "detailed-design.md §14.6.1、functional-design.md §13.18.2"
+    spec_file: site-vantage/test/renderer/view/model3d/lit-output-encoding.test.ts
+    implemented: true
+    input: "three の MeshStandardMaterial・MeshLambertMaterial の断片シェーダ(ShaderLib)を、a. 既定 b. decodeVertexColors 真 で通し、それぞれの結果をもう一度通す。c. colorspace_fragment を持たない文字列を通す"
+    expected: "1. a・b とも colorspace_fragment の行の直後に gl_FragColor = sRGBTransferOETF( gl_FragColor ); が 1 回だけ入る。2. a は color_fragment の行を残し、b は color_fragment の行が無く、頂点色に sRGBTransferEOTF を掛ける行(USE_COLOR_ALPHA と USE_COLOR の分岐)がある。3. 2 回目の結果は 1 回目と同じ。4. c は入力のまま"
+
+  - id: UT-1448
+    type: blackbox
+    title: "符号化は光を受ける材質にだけ当たり、customProgramCacheKey で頂点色の扱いごとにプログラムを分け、2 回当てても 1 回と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/model3d-layer.ts の applyLitOutputEncoding・applyLitOutputEncodingTo"
+    design_ref: "detailed-design.md §14.6.1"
+    spec_file: site-vantage/test/renderer/view/model3d/lit-output-encoding.test.ts
+    implemented: true
+    input: "MeshStandardMaterial・MeshLambertMaterial・MeshPhongMaterial・MeshBasicMaterial・LineBasicMaterial に当てる。同じ材質へ 2 回当てる。もとから onBeforeCompile と customProgramCacheKey を持つ材質に当てる。当てた材質の onBeforeCompile に ShaderLib の断片シェーダを渡す"
+    expected: "1. 光を受ける 3 つは真を返し、customProgramCacheKey が sv-lit-srgb-output(decodeVertexColors 真なら sv-lit-srgb-output+vertex-srgb)。光を受けない 2 つは偽で onBeforeCompile を持たない。2. 2 回目は偽で、onBeforeCompile を通した断片シェーダの符号化の行は 1 回だけ。3. もとの onBeforeCompile も呼ばれ、鍵はもとの鍵の後ろに足される。4. applyLitOutputEncodingTo は木の下の光を受ける材質の数を返す"
+
+  - id: UT-1449
+    type: blackbox
+    title: "層は足したモデルの中身と座標軸の材質に符号化を当て、ローダの結果や補正の経路(プレビューと共有)には当てない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/model3d-layer.ts の add・setAxes と applyResolvedLoadCorrections"
+    design_ref: "detailed-design.md §14.6.1、functional-design.md §13.18.2"
+    spec_file: site-vantage/test/renderer/view/model3d/lit-output-encoding.test.ts
+    implemented: true
+    input: "MeshStandardMaterial の箱と MeshBasicMaterial の箱を持つ中身を層へ足し、座標軸を出す。別の中身に applyResolvedLoadCorrections だけを当てる"
+    expected: "1. 足した中身の MeshStandardMaterial と座標軸の 6 本の材質の customProgramCacheKey が sv-lit-srgb-output(頂点色を復号しない)。2. MeshBasicMaterial は onBeforeCompile を持たない。3. applyResolvedLoadCorrections だけを当てた中身の材質は onBeforeCompile を持たない"
+
+  - id: UT-W862
+    type: whitebox
+    title: "符号化を当てるのは 3D 表示の層(3D モデル・メッシュ・タイル・部材)だけで、自前のレンダラ(プレビュー・メッシュの比較・メッシュの描き出し)には当てない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/mesh/mesh-layer.ts・mesh-tiled/tiled-layer.ts・bim/bim-object-layer.ts・model3d/preview-engine.ts・mesh/mesh-compare-view.ts・mesh/mesh-render.ts の原文"
+    design_ref: "detailed-design.md §14.6.1"
+    spec_file: site-vantage/test/renderer/view/model3d/lit-output-encoding.test.ts
+    implemented: true
+    input: "6 つのファイルの原文を読む"
+    expected: "1. mesh-layer.ts・tiled-layer.ts・bim-object-layer.ts は applyLitOutputEncoding を decodeVertexColors 真で呼ぶ。2. preview-engine.ts・mesh-compare-view.ts・mesh-render.ts は applyLitOutputEncoding を呼ばない"
+
   - id: UT-W860
     type: whitebox
     title: "model-loader の形式の分岐と失敗の分岐"

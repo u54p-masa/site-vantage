@@ -132,7 +132,7 @@
 - `S` を頂点へ焼き込まない。BE の `modelMatrix` と `viewMatrix` を別に掛ける形は、サイト座標が原点から遠いと Float32 の行列どうしで桁が落ちるので使わない。
 - ノードの箱はデータセット座標で、子の分け方は `shared/node-box.ts`。LOD はカメラの位置を `S` の逆で移して判定する。
 
-上は +z(`ViewCameras` と同じ)。色の管理は切る(`ColorManagement.enabled = false`)。
+上は +z(`ViewCameras` と同じ)。色の管理は切る(`ColorManagement.enabled = false`)。出力は線形のままで、光を受ける材質だけが出力で sRGB へ符号化する(model3d 詳細設計 §14.6.1)。
 
 視点は次のとおり。
 
