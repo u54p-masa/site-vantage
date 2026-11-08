@@ -4,6 +4,7 @@
 占有のボクセルの番号の整列済みの配列と二分探索で持つ(答えは同じ)。`blocked_many` は線分ごとに通るボクセルを
 3 次元の DDA で辿り(線分の束をまとめて 1 歩ずつ進める)、両端から `margin` 以内に入り口か出口があるボクセルを除いて、
 占有のボクセルに当たれば真。
+`first_hit_many` は同じ辿りで、最初に当たったボクセルの入りと出の中点までの始点からの距離(当たらなければ inf)を返す。
 """
 
 from __future__ import annotations
@@ -71,10 +72,14 @@ class Occupancy:
 
     def blocked_many(self, p: np.ndarray, q: np.ndarray, margin: float = MARGIN) -> np.ndarray:
         """線分 p→q の束(各 (m, 3))が遮られるか。"""
+        return np.isfinite(self.first_hit_many(p, q, margin))
+
+    def first_hit_many(self, p: np.ndarray, q: np.ndarray, margin: float = MARGIN) -> np.ndarray:
+        """線分 p→q の束の、最初に当たった占有のボクセルの入りと出の中点までの p からの距離(当たらなければ inf)。"""
         p = np.asarray(p, dtype=np.float64).reshape(-1, 3)
         q = np.asarray(q, dtype=np.float64).reshape(-1, 3)
         m = len(p)
-        out = np.zeros(m, dtype=bool)
+        out = np.full(m, np.inf)
         if m == 0:
             return out
         d = q - p
@@ -98,13 +103,14 @@ class Occupancy:
             e = enter[active]
             count = (e >= margin) & (exit_ <= length[active] - margin)
             if count.any():
-                sel = active[count]
-                out[sel[self.occupied_index(idx[sel])]] = True
+                sel = np.nonzero(count)[0]
+                hit = self.occupied_index(idx[active[sel]])
+                out[active[sel[hit]]] = (e[sel[hit]] + exit_[sel[hit]]) / 2
             # 1 歩進める
             rows = active
             idx[rows, axis] += step[rows, axis]
             t_max[rows, axis] += t_delta[rows, axis]
             enter[rows] = exit_
-            keep = (~out[rows]) & (exit_ < length[rows] - margin)
+            keep = np.isinf(out[rows]) & (exit_ < length[rows] - margin)
             active = rows[keep]
         return out

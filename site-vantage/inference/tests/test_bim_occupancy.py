@@ -49,3 +49,18 @@ def test_ut_2333_edges(dense_max: int) -> None:
     full = Occupancy(np.array([[0.5, 0.5, 0.5]]), 0.05, (0, 0, 0), (1, 1, 1), dense_max=dense_max)
     assert full.occupied(np.array([[0.51, 0.51, 0.51], [-1.0, 0, 0]])).tolist() == [True, False]
     assert not full.blocked((0.45, 0.5, 0.5), (0.6, 0.5, 0.5))  # 0.2 m 以下は辿らない
+
+
+@pytest.mark.parametrize("dense_max", [200_000_000, 100])
+def test_ut_8606_first_hit(dense_max: int) -> None:
+    """UT-8606 first_hit_many は当たった占有のボクセルまでの始点からの距離(入りと出の中点)、当たらなければ inf を返し、blocked と同じ判定になる。"""
+    lo, hi = (-0.5, -1.5, -1.0), (3.0, 3.0, 1.0)
+    occ = Occupancy(_wall(False), 0.05, lo, hi, dense_max=dense_max)
+    p = np.array([v[0] for v in SEGMENTS.values()], float)
+    q = np.array([v[1] for v in SEGMENTS.values()], float)
+    t = occ.first_hit_many(p, q)
+    assert np.isfinite(t).tolist() == [EXPECT[k] for k in SEGMENTS]
+    assert t[0] == pytest.approx(1.025, abs=1e-9)  # a: x 1.0〜1.05 のボクセルの中点
+    assert t[3] == pytest.approx(1.025 * np.sqrt(2), abs=0.05 * np.sqrt(2))  # d: 斜め
+    assert np.array_equal(np.isfinite(t), occ.blocked_many(p, q))
+    assert occ.first_hit_many(np.zeros((0, 3)), np.zeros((0, 3))).shape == (0,)

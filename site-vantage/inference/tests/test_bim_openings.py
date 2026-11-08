@@ -107,3 +107,62 @@ def test_ut_2345_no_panorama() -> None:
     assert openings.opening_id(0, 0) == openings.opening_id(0, 0) != openings.opening_id(1, 0)
     assert openings._kind(WALL, {"u": np.array([1.0, 0]), "n": np.array([0, 1.0])}, (0, 0, 1, 1), p,
                           np.zeros(len(p), np.uint8), None, CONDITIONS) == "opening"
+
+
+def _row(gap: int, filled_at: int | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """1 行の格子: 抜け 5 セル・隙間 gap セル・抜け 5 セル。filled_at は隙間の中の埋まったセルの位置。"""
+    hole = np.zeros((1, 10 + gap), bool)
+    hole[0, :5] = hole[0, 5 + gap:] = True
+    filled = np.zeros_like(hole)
+    if filled_at is not None:
+        filled[0, 5 + filled_at] = True
+    return hole, filled
+
+
+def test_ut_8604_bridge_width() -> None:
+    """UT-8604 抜けの間の隙間は、遮りの広がりの 2 倍 + 格子 2 つ分(下限は開口の最小の大きさ、上限はその 2 倍)に満たなければつなぐ。"""
+    g, m = 0.05, CONDITIONS["openingMinSize"]
+    for spread, closed in ((0.0, {5}), (0.125, {5, 6}), (1.0, {5, 6, 7, 11})):
+        for gap in (5, 6, 7, 11, 12):  # 0.25・0.30・0.35・0.55・0.60 m
+            hole, filled = _row(gap)
+            got = openings.bridge_gaps(hole, filled, np.full(hole.shape, spread), g, m)
+            seg = got[0, 5:5 + gap]
+            assert bool(seg.all()) == (gap in closed) and (seg.all() or not seg.any()), (spread, gap)
+    hole, filled = _row(6, filled_at=2)  # 隙間に壁の点があれば広がりを使わない(下限の規則だけ)
+    got = openings.bridge_gaps(hole, filled, np.full(hole.shape, 0.125), g, m)
+    assert not got[0, 5:11].any()
+    hole, filled = _row(5, filled_at=2)  # 下限の規則では埋まっていないセルだけをつなぐ
+    got = openings.bridge_gaps(hole, filled, np.zeros(hole.shape), g, m)
+    assert got[0, 5:10].tolist() == [True, True, False, True, True]
+    col, cf = _row(6)  # 列の向きも同じ
+    got = openings.bridge_gaps(col.T, cf.T, np.full(col.T.shape, 0.125), g, m)
+    assert got[5:11, 0].all()
+
+
+def _box_points(lo: tuple[float, float], hi: tuple[float, float]) -> np.ndarray:
+    """z 0〜2.8 の軸にそろえた箱の 4 つの側面の点(1 cm)。"""
+    out = []
+    zs = np.arange(0, 2.8, 0.01) + 0.005
+    for x in (lo[0], hi[0]):
+        y, z = np.meshgrid(np.arange(lo[1], hi[1] + 1e-9, 0.01), zs)
+        out.append(np.column_stack([np.full(y.size, x), y.ravel(), z.ravel()]))
+    for y in (lo[1], hi[1]):
+        x, z = np.meshgrid(np.arange(lo[0], hi[0] + 1e-9, 0.01), zs)
+        out.append(np.column_stack([x.ravel(), np.full(x.size, y), z.ravel()]))
+    return np.vstack(out)
+
+
+def test_ut_8605_two_shadows() -> None:
+    """UT-8605 2 つのパノラマからのドアの影が格子の粗さで重なって縦の帯になっても、遮りが格子の境に乗る・ずらした入力のどちらでもドアを 1 つの開口にする。"""
+    panos = np.array([[2.5, 3.0, 1.5], [5.5, 3.0, 1.5]])
+    door = _wall_points([(1.2, 0.0, 0.9, 2.1)])
+    for shift in (0.0, 0.013, 0.025):  # 0 は遮りの面が 5 cm の格子の境に乗る
+        column = _box_points((1.8 + shift, 1.8), (2.2 + shift, 2.2))  # 合成の部屋の角柱
+        beam = _box_points((3.85 + shift, 1.35), (4.15 + shift, 1.65))  # H 形鋼の柱の外接の矩形
+        p = np.vstack([door, column, beam])
+        occ = Occupancy(p, 0.05, (-1.0, -1.0, -1.0), (7.0, 4.0, 3.5))
+        cand = Candidate("wall", WALL, True, np.arange(len(door)), np.arange(len(door)), None)
+        got = openings.fit([cand], p, np.zeros(len(p), np.uint8), occ, panos, CONDITIONS)[0].params.openings
+        assert len(got) == 1, shift
+        o = got[0]
+        assert abs(o.u - 1.2) <= 0.05 and abs(o.width - 0.9) <= 0.05 and abs(o.height - 2.1) <= 0.05, (shift, o)

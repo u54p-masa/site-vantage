@@ -4,11 +4,14 @@
 除く)で埋め、埋まっていないセルのうち、`openingPanoramaRange` 以内のパノラマ(近い順に `OPENING_PANORAMAS` まで)の
 どれかへの線分(始点はセルの中心の、そのパノラマの側の面の上)が占有の格子で遮られないものを抜けのセルとする。
 遮りの近くを通る線分は占有の格子の粗さで遮られたことになりやすいので、行と列のそれぞれで抜けのセルの間の
-`openingMinSize` 未満の隙間を閉じ(埋まっていないセルに限る)てから SciPy の `ndimage.label`(4 近傍)でつなぎ、外接の矩形の幅と高さが `openingMinSize` 以上・矩形の中の抜けのセルが
+隙間を閉じ(`bridge_gaps`。埋まっていないセルに限る)てから SciPy の `ndimage.label`(4 近傍)でつなぎ、外接の矩形の幅と高さが `openingMinSize` 以上・矩形の中の抜けのセルが
 `openingFillRatio` 以上のものを、壁の面([0, 長さ] × [0, 上端 − 下端])の内側に切り詰めて開口とする。重なりは
 面積の大きいほうを残す。種類は、矩形を `openingBand` 広げた中で、壁の中心の面から ±(厚み/2 + `openingBand`)の点の
 ラベルのうちドアと窓の多いほうが、ラベルの付いた点の `openingLabelRatio` 以上ならその種類、他は opening。
 開口の ID は壁の順番と開口の順番から決めた UUIDv5(同じ入力で同じ値)。
+閉じる幅は、隙間がすべて埋まっていないセルなら、隙間のセルの遮りの広がり(占有の格子の一辺 × パノラマから
+始点までの距離 ÷ パノラマから遮りまでの距離。遮ったパノラマのうち最も大きい値)の最大の 2 倍 + 格子 2 つ分を、
+`openingMinSize` 以上・その 2 倍以下に収めたもの。埋まったセルを含む隙間は `openingMinSize`。その幅に満たない隙間を閉じる。
 """
 
 from __future__ import annotations
@@ -66,6 +69,33 @@ def _kind(wall: Wall, frame: dict, rect: tuple[float, float, float, float], poin
     return kind if best >= cond["openingLabelRatio"] - TOL else "opening"
 
 
+def _bridge_rows(hole: np.ndarray, filled: np.ndarray, spread: np.ndarray, grid: float, min_size: float) -> np.ndarray:
+    out = np.zeros_like(hole)
+    for r in range(hole.shape[0]):
+        cols = np.nonzero(hole[r])[0]
+        for a, b in zip(cols[:-1].tolist(), cols[1:].tolist()):
+            if b - a < 2:
+                continue
+            gap = slice(a + 1, b)
+            limit = min_size
+            if not filled[r, gap].any():
+                limit = min(2 * min_size, max(min_size, 2 * float(spread[r, gap].max()) + 2 * grid))
+            if (b - a - 1) < limit / grid - 1e-9:
+                out[r, gap] = ~filled[r, gap]
+    return out
+
+
+def bridge_gaps(hole: np.ndarray, filled: np.ndarray, spread: np.ndarray, grid: float, min_size: float) -> np.ndarray:
+    """行と列のそれぞれで、抜けのセルの間の隙間を閉じた抜けの格子(閉じるのは埋まっていないセルだけ)。
+
+    spread はセルごとの遮りの広がり(m)。隙間がすべて埋まっていないセルなら、閉じる幅は
+    min(2 × min_size, max(min_size, 2 × 隙間の spread の最大 + 2 × grid))、埋まったセルを含めば min_size。幅に満たない隙間を閉じる。
+    """
+    rows = _bridge_rows(hole, filled, spread, grid, min_size)
+    cols = _bridge_rows(hole.T, filled.T, spread.T, grid, min_size).T
+    return hole | rows | cols
+
+
 def fit_wall(candidate: Candidate, wall_index: int, points: np.ndarray, labels: np.ndarray, occupancy: Occupancy,
              panoramas: np.ndarray, tree: cKDTree | None, cond: dict[str, float]) -> Candidate:
     wall = candidate.params
@@ -96,6 +126,7 @@ def fit_wall(candidate: Candidate, wall_index: int, points: np.ndarray, labels: 
     d = np.linalg.norm(mid[:, None, :] - panoramas[None, :, :], axis=2)
     order = np.argsort(d, axis=1)[:, :OPENING_PANORAMAS]
     free = np.zeros(len(ev), dtype=bool)
+    spread = np.zeros(len(ev))
     for rank in range(order.shape[1]):
         k = order[:, rank]
         test = np.nonzero(~free & (d[np.arange(len(d)), k] <= cond["openingPanoramaRange"] + TOL))[0]
@@ -106,14 +137,17 @@ def fit_wall(candidate: Candidate, wall_index: int, points: np.ndarray, labels: 
         side[side == 0] = 1
         face = base[test] + (side * wall.thickness / 2)[:, None] * n[None, :]
         start = np.column_stack([face, wall.bottom + cv[test]])
-        free[test] = ~occupancy.blocked_many(start, pano)
+        hit = occupancy.first_hit_many(start, pano)
+        blocked = np.isfinite(hit)
+        free[test] = ~blocked
+        reach = np.linalg.norm(pano - start, axis=1)
+        widen = occupancy.voxel * reach / np.maximum(reach - hit, 1e-9)
+        spread[test[blocked]] = np.maximum(spread[test[blocked]], widen[blocked])
     hole = np.zeros((nv, nu), dtype=bool)
     hole[ev[free], eu[free]] = True
-    k = max(1, int(math.ceil(cond["openingMinSize"] / g - 1e-9)))
-    closed = hole.copy()
-    for structure in (np.ones((1, k), dtype=bool), np.ones((k, 1), dtype=bool)):
-        closed |= ndimage.binary_closing(hole, structure=structure, border_value=0) & ~filled
-    hole = closed
+    spread_grid = np.zeros((nv, nu))
+    spread_grid[ev, eu] = np.where(free, 0.0, spread)
+    hole = bridge_gaps(hole, filled, spread_grid, g, cond["openingMinSize"])
     groups, count = ndimage.label(hole)
     found: list[tuple[float, float, float, float]] = []
     for k, sl in enumerate(ndimage.find_objects(groups), start=1):

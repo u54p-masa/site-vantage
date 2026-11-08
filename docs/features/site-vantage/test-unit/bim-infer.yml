@@ -55,6 +55,19 @@ cases:
     input: "UT-2332 の格子と線分を、格子の数のしきい値を 2 億と 100 に差し替えて 2 回作る"
     expected: "100 のときは整列済みの番号の持ち方になり、UT-2332 の a〜e の答えが 2 億のときと全部同じ"
 
+  - id: UT-8606
+    type: blackbox
+    title: "first_hit_many は当たった占有のボクセルまでの始点からの距離(入りと出の中点)、当たらなければ inf を返し、blocked と同じ判定になる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/bim/occupancy.py の first_hit_many"
+    design_ref: "detailed-design.md §18.7.4"
+    spec_file: site-vantage/inference/tests/test_bim_occupancy.py
+    implemented: true
+    input: "UT-2332 の格子と線分 a〜d を、3 次元の配列と整列済みの番号の 2 つの持ち方で"
+    expected: "a は 1.025(x 1.0〜1.05 のボクセルの中点)、d は約 1.025√2、b・c は inf。有限かどうかが blocked_many と同じ。空の束は空を返す"
+
   - id: UT-2334
     type: blackbox
     title: "平面の取り出しは当たった点が下限に満たなくなるまで繰り返し、小さな塊と法線の外れた点を残りへ戻す"
@@ -171,6 +184,32 @@ cases:
     implemented: true
     input: "下端 0 の長さ 6・高さ 2.8 の壁(点の間隔 1 cm)で、パノラマが壁の前 3 m。a. u 1.2・v 0 の 0.9 × 2.1 の穴 b. 0.25 × 0.5 の穴 c. 0.6 × 0.6 の穴の中の 35% に点がある d. 壁の前の柱で点が抜けた 0.5 × 2.0 の影 e. 壁の端を越えて u 5.6〜6.3 の穴(壁の中の部分は 0.4 m)"
     expected: "a は開口 1 つで u・v・幅・高さの誤差が 5 cm 以内、v は壁の下端からの相対。b・c・d は開口にしない。e は u + 幅 ≤ 6 に切り詰める"
+
+  - id: UT-8604
+    type: blackbox
+    title: "抜けの間の隙間は、遮りの広がりの 2 倍 + 格子 2 つ分(下限は開口の最小の大きさ、上限はその 2 倍)に満たなければつなぐ"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/openings.py の bridge_gaps"
+    design_ref: "detailed-design.md §18.7.7、functional-design.md §17.5.5"
+    spec_file: site-vantage/inference/tests/test_bim_openings.py
+    implemented: true
+    input: "格子 5 cm・開口の最小の大きさ 0.3 m で、抜け 5 セルの間に 5・6・7・11・12 セル(0.25・0.30・0.35・0.55・0.60 m)の隙間の行を、遮りの広がり a. 0 b. 0.125 m c. 1.0 m で。d. 6 セルの隙間に埋まったセルが 1 つ(広がり 0.125) e. 5 セルの隙間に埋まったセルが 1 つ(広がり 0) f. b の 6 セルを列の向きで"
+    expected: "a は 0.25 だけ、b は 0.25・0.30、c は 0.55 までをつなぎ(上限 0.6 m)、つながない隙間は 1 セルも変えない。d はつながない。e は埋まったセルを除いてつなぐ。f は列でもつなぐ"
+
+  - id: UT-8605
+    type: blackbox
+    title: "2 つのパノラマからのドアの影が格子の粗さで重なって縦の帯になっても、遮りが格子の境に乗る・ずらした入力のどちらでもドアを 1 つの開口にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/bim/openings.py の fit"
+    design_ref: "detailed-design.md §18.7.7、functional-design.md §17.5.5、functional-design.md §17.14.1"
+    spec_file: site-vantage/inference/tests/test_bim_openings.py
+    implemented: true
+    input: "UT-2343 の a のドアの壁(u 1.2〜2.1)の前に、合成の部屋の角柱(x 1.8〜2.2・y 1.8〜2.2)と H 形鋼の柱の外接の矩形(x 3.85〜4.15・y 1.35〜1.65)の側面の点を置き、パノラマ (2.5, 3.0, 1.5)・(5.5, 3.0, 1.5)。遮りを x に 0(面が 5 cm の格子の境に乗る)・0.013・0.025 m ずらした 3 通り"
+    expected: "どれも開口 1 つで、u・幅・高さの誤差が 5 cm 以内"
 
   - id: UT-2344
     type: blackbox
