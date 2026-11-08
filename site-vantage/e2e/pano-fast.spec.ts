@@ -251,6 +251,7 @@ test('パノラマの速い移動 実 IVION の kke で押してから演出が�
   }
   const first = await viewerStats(a);
   console.log(`kke viewerStats ${JSON.stringify(first)}`);
+  console.log(`kke cacheStats ${JSON.stringify(await cacheStats(a))}`);
   const cold = starts.filter((s) => !s.prefetched);
   const warm = starts.filter((s) => s.prefetched);
   console.log(`kke 押して → 演出: 先読みなし ${cold.map((s) => s.start.toFixed(0)).join('・')} ms、先読みあり ${warm.map((s) => s.start.toFixed(0)).join('・')} ms、→ 細かい ${starts.map((s) => s.fine.toFixed(0)).join('・')} ms`);
@@ -262,6 +263,9 @@ test('パノラマの速い移動 実 IVION の kke で押してから演出が�
   await a.page.keyboard.press('Escape');
   await expect.poll(async () => (await probe(a)).kind).toBe('cloud');
   const before = await viewerStats(a);
+  // 開いているサイトの開く操作は何もしないので、別のサイト(RVCテストサイト。FT-1514 と同じ)を開いてから戻る(偽 IVION の FT-2802 と同じ手順)。
+  await a.openSite('RVCテストサイト');
+  await a.waitSettled();
   await a.openSite(account!.site);
   await expect.poll(() => a.drawnPoints(), { timeout: 300_000 }).toBeGreaterThan(0);
   await expect.poll(async () => (await probe(a)).panos, { timeout: 120_000 }).toBeGreaterThan(0);
@@ -270,6 +274,8 @@ test('パノラマの速い移動 実 IVION の kke で押してから演出が�
   await a.page.waitForTimeout(5000);
   const after = await viewerStats(a);
   console.log(`kke 開き直し: pano 要求 ${after.pano.requests - before.pano.requests} 本・本文 ${after.pano.bytes - before.pano.bytes} B・ディスク ${after.pano.disk - before.pano.disk}、map 要求 ${after.map.requests - before.map.requests} 本・本文 ${after.map.bytes - before.map.bytes} B・ディスク ${after.map.disk - before.map.disk}`);
+  console.log(`kke 開き直しの cacheStats ${JSON.stringify(await cacheStats(a))}`);
+  console.log(`kke main の cache のログ: ${a.processOutput.join('').split('\n').filter((l) => /cache/i.test(l)).join(' | ') || 'なし'}`);
   expect(after.pano.disk).toBeGreaterThan(before.pano.disk);
   expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
 });

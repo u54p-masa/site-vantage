@@ -4,7 +4,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { type AppHandle, AppHandle as Handle } from './support/app.ts';
 import { type KkeAccount, approveInBrowser, kkeAccount, kkeSecrets } from './support/kke.ts';
-import { D, JA_ENV, dragCanvas, hold, parseColor, rootVars, settingsOf, waitStill, wheel } from './support/ft.ts';
+import { D, JA_ENV, dragCanvas, hold, waitStill, wheel } from './support/ft.ts';
 import { type Image, type Rect } from './support/pixels.ts';
 
 let app: AppHandle | null = null;
@@ -62,6 +62,18 @@ function stdev(img: Image): number {
   return Math.sqrt(s2 / n - m * m);
 }
 
+/** 画の中で最も多い色(背景の色として使う)。 */
+function dominantColor(img: Image): number[] {
+  const counts = new Map<number, number>();
+  for (let i = 0; i < img.width * img.height * 3; i += 3) {
+    const key = (img.rgb[i]! << 16) | (img.rgb[i + 1]! << 8) | img.rgb[i + 2]!;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  let best = 0, n = -1;
+  for (const [k, c] of counts) if (c > n) [best, n] = [k, c];
+  return [(best >> 16) & 255, (best >> 8) & 255, best & 255];
+}
+
 /** 背景の色(±16)でない画素の外接矩形(状態行と「全体を表示」を除く)。 */
 function nonBackground(img: Image, bg: readonly number[], exclude: readonly Rect[]): Rect | null {
   let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
@@ -91,7 +103,9 @@ test('FT-44 実 IVION でサイトの一覧に RVCテスト２が出て絞り込
   const filtered = await h.testId('site-row').allInnerTexts();
   log('FT-44', { count: rows.length, hasSite: rows.includes(account!.site), filtered });
   expect.soft(rows).toContain(account!.site);
-  expect.soft(rows).toEqual([...rows].sort((a, b) => a.localeCompare(b)));
+  // 並びはアプリの照合(JA_ENV で起こすので ja。漢字は JIS の順)で比べる。試験の側は C.utf8 なので localeCompare の既定ではコードポイントの順になり合わない。
+  const collator = new Intl.Collator('ja');
+  expect.soft(rows).toEqual([...rows].sort((a, b) => collator.compare(a, b)));
   expect.soft(filtered.length).toBeGreaterThan(0);
   expect.soft(filtered.every((r) => r.toLowerCase().includes('rvc'))).toBe(true);
   expect.soft(filtered).toContain(account!.site);
@@ -129,8 +143,10 @@ test('FT-50 実 IVION でデータセットの一覧と切り替えが効く', a
   await waitStill(h);
   const headOf = () => h.testId('dataset-list').locator('xpath=preceding-sibling::div[contains(@class,"panel-head")][1]').innerText();
   await h.openLeftSection('site');
+  // site-info はサイトの節を開いているあいだに読む(左の節は 1 つしか開かず、閉じた節の innerText は改行の無い連結になる)。
+  const info = await h.testId('site-info').innerText();
   await h.openLeftSection('dataset');
-  const before = { rows: await h.testId('dataset-row').allInnerTexts(), head: await headOf(), info: await h.testId('site-info').innerText(), drawn: await h.drawnPoints() };
+  const before = { rows: await h.testId('dataset-row').allInnerTexts(), head: await headOf(), info, drawn: await h.drawnPoints() };
   const shot0 = (await h.canvasShot()).image;
   const toggle = h.testId('dataset-toggle').first();
   const toggledLabel = await toggle.locator('xpath=..').innerText();
@@ -180,8 +196,15 @@ test('FT-70 実データで視点の操作が効き、読み足しで点数が�
   await waitStill(h);
   const s3 = await h.canvasShot();
   await h.shot('fit');
-  const bg = parseColor((await rootVars(h, ['--app-bg'])).vars['--app-bg']!);
-  const box = nonBackground(s3.image, bg, s3.exclude);
+  // 3D の背景は表示の設定の背景(既定は黒)でテーマの --app-bg ではないので、全体を表示した画の最も多い色を背景とする。帯は canvas に重なるので、帯のボタン(view-kind-cloud・view-crop)の高さの帯状の範囲を幅いっぱいで除く。
+  const bg = dominantColor(s3.image);
+  const origin = (await h.testId('view-canvas').boundingBox())!;
+  const exclude = [...s3.exclude];
+  for (const id of ['view-kind-cloud', 'view-crop']) {
+    const b = await h.testId(id).boundingBox();
+    if (b !== null) exclude.push({ x: 0, y: Math.floor(b.y - origin.y) - 4, width: s3.image.width, height: Math.ceil(b.height) + 9 });
+  }
+  const box = nonBackground(s3.image, bg, exclude);
   const r = { d01: D(s0, s1), d12: D(s1, s2), d23: D(s2, s3.image), drawn1, drawn2, drawn3: await h.drawnPoints(), box, w: s3.image.width, h: s3.image.height };
   log('FT-70', r);
   expect.soft(r.d01).toBeGreaterThanOrEqual(2);
