@@ -4,7 +4,7 @@ type: bugfix
 title: SiteVantage — メッシュ化・タイル化メッシュ・部材の当てはめ・オブジェクト化の機能試験(FT-1100〜FT-1411)で見つかった実装と設計の食い違い 11 件の是正
 feature: site-vantage
 target: site-vantage/src/renderer/app/mesh/(mesh-section.ts・tiled-confirm.ts・tiled-progress.ts・保存した .svtiles の名前の行)、site-vantage/src/renderer/app/bim/(bim-objectify-section.ts・再実行の置き換えの範囲判定)、site-vantage/src/renderer/app/app.config.ts(confirmReplace)、site-vantage/inference/(壁の上端・開口・残りの点のオブジェクト化・捨てる塊の閾値)、site-vantage/src/shared/test-probe.ts(口 P・口 T)、docs/features/site-vantage/test-functional/{mesh,mesh-tiled,bim,bim-residual}.yml
-status: todo
+status: doing
 created: 2026-11-08
 issue: "2026-11-08 にメッシュ化・BIM の機能試験のケース ID を名乗る E2E(タスク 20261108-site-vantage-ft-mesh-bim-specs)を環境 I で流し、active 55 件のうち 11 件が fail(実装と機能設計・機能試験仕様の食い違い)、4 件が blocked(CUDA の GPU が無い)。結果は test-functional-results.yml に記録済み。コードは直していない"
 interactive: false
