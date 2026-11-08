@@ -165,13 +165,13 @@ const RUNNING: readonly TiledPhase[] = ['planning', 'confirm', 'starting', 'runn
 const EMPTY_COUNTS: TileCounts = { wait: 0, done: 0, failed: 0, skipped: 0 };
 
 /** 進捗に出す状態ごとの数(機能設計 §18.9.3)。目録では実行中のタイルも wait なので、running の名前の wait のタイルを待ちから実行中へ移す(和はタイルの数)。 */
-export interface TileProgressCounts {
+export type TileProgressCounts = {
   readonly done: number;
   readonly failed: number;
   readonly skipped: number;
   readonly running: number;
   readonly wait: number;
-}
+};
 
 export function progressCounts(tiles: readonly Pick<TiledTileView, 'name' | 'state'>[], running: readonly string[]): TileProgressCounts {
   const c = countTileStates(tiles);
