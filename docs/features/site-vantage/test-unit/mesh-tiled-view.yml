@@ -386,6 +386,45 @@ cases:
     implemented: true
     input: "ja・en の辞書の全部の文字列の値を a. {名前} を除いて括弧が残るか b. 同じキーの差し込みの名前の集合を ja と en で比べる"
     expected: "a. {{名前}}・{ 名前 } のような受けない形が無い b. 食い違うキーが無い"
+
+  - id: UT-2555
+    type: blackbox
+    title: "見積もりの確認の範囲には、計画を作ったときに送った表示中のデータセットの名前を出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/mesh-tiled.service.ts の plan と planDatasets、src/renderer/app/mesh-tiled/tiled-confirm.ts"
+    design_ref: "detailed-design.md §19.5.1、functional-design.md §18.8.3"
+    spec_file: site-vantage/test/renderer/services/mesh-tiled.service.test.ts
+    implemented: true
+    input: "サイトのデータセットが mesh-room-tiled(表示)と隠したもの(非表示)のとき、計画を作る前と、計画を作って見積もりの確認を開いた後に planDatasets を読む"
+    expected: "前は空、後は [mesh-room-tiled] だけ"
+
+  - id: UT-2556
+    type: blackbox
+    title: "進捗の状態ごとの数は、実行中のタイルを待ちから除いて数え、和がタイルの数になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mesh-tiled.service.ts の progressCounts と progress、src/renderer/app/mesh-tiled/tiled-progress.ts の mesh-tiled-counts"
+    design_ref: "detailed-design.md §19.5.1、functional-design.md §18.9.3"
+    spec_file: site-vantage/test/renderer/services/mesh-tiled.service.test.ts
+    implemented: true
+    input: "a. A1 done・B1 wait・B2 wait・A2 skipped で running [B1] b. 同じで running 空 c. 同じで running [A1, B1, B2] d. 3 タイルの実行を始めて、changed で running [A1] を受けた後の progress"
+    expected: "a. 済み 1・失敗 0・飛ばした 1・実行中 1・待ち 1 b. 実行中 0・待ち 2 c. 実行中 2・待ち 0(done の A1 は実行中に数えない) d. 実行中 1・待ち 2 で和が 3"
+
+  - id: UT-2557
+    type: blackbox
+    title: "試験の口の renderer の側は、作業を開いていなければ途中の結果の要約の状態と数を、要約も無ければ idle と 0 を返す(null を返さない)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/mesh-tiled.service.ts の probe"
+    design_ref: "detailed-design.md §19.1.5"
+    spec_file: site-vantage/test/renderer/services/mesh-tiled.service.test.ts
+    implemented: true
+    input: "a. 途中の結果の無いサイトを開いた直後 b. 途中の結果の要約(paused、wait 2・done 1)のあるサイトを開いた直後 c. b の途中の結果を開いた後"
+    expected: "a. {state: idle, counts: 全部 0, n: null, running: []} b. {state: paused, counts: {wait: 2, done: 1, failed: 0, skipped: 0}, n: null, running: []} c. 目録の状態と数(paused、done 2・failed 1)"
   - id: UT-W1340
     type: whitebox
     title: "tile-lod.ts の分岐(初めての選び・ヒステリシスの両向き・視野・2 つの予算・固定・同じ r)"

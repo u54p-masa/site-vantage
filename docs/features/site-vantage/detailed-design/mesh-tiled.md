@@ -74,7 +74,7 @@
 | `renderer/view/model3d/model-loader.ts`・`file-types.ts`、`renderer/services/model-load.service.ts`・`model3d-scene.service.ts`・`placement-catalog.service.ts`、`app/viewport.ts` の `Model3dBuilder`、`app/model3d/place-dialog.ts` | `loadTiledModel`・`TILED_MODEL_EXTENSION`・`ModelBuilder.buildTiled`・`transformBlocked`・`inputOf`・`place` | `.svtiles` の読み込み、`pinned` の配置を動かす対象から外す、ライブラリから置くときの `files` の写し(§19.3.4) |
 | `renderer/mesh/mesh-run.ts`・`mesh-protocol.ts`・`mesh-voxel.ts` | 実行の目標・`begin`・`buildPort` | 目標と `begin` の `voxel.outputOrigin`(出力の原点 o_t。§19.2.1)。目標の使うパノラマの `depthReady`(`mesh-tiled:next` の値)が真なら点群の奥行きを作らない。`buildPort` が値 null を返したら結果を待たずに worker を閉じ、終わり方 `submitted` で終える |
 | `renderer/view/site-view-controller.ts`・`app/viewport.ts`・`app/app-shell.ts`・`i18n/{ja,en}.json` | | 層・地図・節・文言 |
-| `main/test-hooks.ts`・`shared/test-probe.ts` | | `meshTiledRun()`(`{state, counts, n, running}`。状態・目録のタイルの状態ごとの数・N・実行中のタイルの名前)と `meshTiledLayer()`(`{tiles: {name, level, faces}[], faces, gpuBytes}`)。`meshRun()` と同じく renderer の `__siteVantageTestRenderer` を読む |
+| `main/test-hooks.ts`・`shared/test-probe.ts` | | `meshTiledRun()`(`{state, counts, n, running}`。状態・目録のタイルの状態ごとの数・N・実行中のタイルの名前。作業を開いていないときは途中の結果の要約の状態と数か、`idle` と 0。null にしない)と `meshTiledLayer()`(`{tiles: {name, level, faces}[], faces, gpuBytes}`)。`meshRun()` と同じく renderer の `__siteVantageTestRenderer` を読む |
 | `scripts/build.ts`・`angular.json`・`vitest.config.ts` | | `tile-glb.worker.ts` の入口と数えない対象(§19.11) |
 
 `mesh:pano` の戻りに足す `depthReady` は、格子が奥行きのタイルか点群の奥行きを既に持つときに真で、2 つ目以降のタイルが同じパノラマの点群の奥行きを作り直さないためのものである(§17.4.2 の使い回し)。
@@ -340,6 +340,6 @@
 
 - 作り直し(`tiled-rebuild.ts`): 削った面のあるタイルごとに、細かい段の GLB と印を `readMeshGlb` で読み、`compactMesh` で除き、`meshLod` を投入して粗さの段を受け、新しい世代で 4 つのファイルを書き、削った面の列を消す。`meshLod` が使えないときは保存・登録・PLY(全体)を `inferenceUnavailable` で拒む(機能設計 §18.8.7)。
 - 保存: 作り直し → 上限の確かめ → 名前の照合(`nameTaken`)→ 操作 ID で、`src` が `work` のファイルを `prepare` で書き、`base` のファイルは上書きなら何もせず(記録が同じ名前を参照し続ける)、別の名前なら `prepareCopy` で写す → 目録を記録の中身にして `putResult`(`files` はタイルのファイルの名前の列)。成立したら、途中の結果を「`base` = 今の結果・`dirty` 偽・全ファイルが `base`」に置き換えて `work` のファイルを消す。
-- 開き直し: `getResult` → `parseTiledManifest` → 新しい途中の結果を `base` 付きで作る(ファイルは写さない)。`tile-glb` は `src` が `base` のファイルを保存先の口から 16 MiB ずつ読む。
+- 開き直し: `getResult` → `parseTiledManifest` → 新しい途中の結果を `base` 付きで作る(ファイルは写さない)。記録の `name`・`savedAt` は置き場の目録に書かず、`mesh-tiled:load` の戻りにだけ載せる(名前の行に使う)。`tile-glb` は `src` が `base` のファイルを保存先の口から 16 MiB ずつ読む。
 - 登録の準備: 作り直し → `.svtiles` の目録を作り、操作 ID で `library` の区画へ目録と全タイルの GLB(印を除く)を `prepare`・`prepareCopy` し、進みを `model3d:progress` で送る。上限を超えるファイルがあればそのタイルの名前を添えて `tooLarge`。
 - PLY(`tiled-ply.ts`): 細かい段の削った面を除いた頂点と面を、R → サイト座標(c と yaw、倍精度)で書く。全体は、削った面の無いタイルの数を目録から、あるタイルの数を 1 回読んで数えてから見出しを書き、タイルを 1 つずつ読んで書く。全体の面の数が 2,000 万を超え `warned` が偽なら書かずに `{warn}` を返す。

@@ -7,7 +7,7 @@ import type { CropBox } from '../../../src/shared/crop.ts';
 import type { MeshTiledChanged, MeshTiledPlanned, MeshTiledWorkSummary, TiledManifest, TiledStats, TiledTile } from '../../../src/shared/mesh-tiled-api.ts';
 import { err, ok } from '../../../src/shared/result.ts';
 import type { TiledPlanOutcome, TiledRunOutcome } from '../../../src/renderer/mesh-tiled/tiled-run.ts';
-import { boxGeometry, floorGeometry, MeshTiledService, TILED_CAPACITY_WARN_BYTES, type MeshTiledServiceBridge, type MeshTiledServiceDeps, type TiledRunPort, type TiledViewPort } from '../../../src/renderer/services/mesh-tiled.service.ts';
+import { boxGeometry, floorGeometry, MeshTiledService, progressCounts, TILED_CAPACITY_WARN_BYTES, type MeshTiledServiceBridge, type MeshTiledServiceDeps, type TiledRunPort, type TiledViewPort } from '../../../src/renderer/services/mesh-tiled.service.ts';
 import { mergeSettings } from '../../../src/renderer/services/settings.service.ts';
 import { doneFiles, TILE_STATS, tiledManifest } from '../../shared/tiled-fixture.ts';
 import { aiStatus, meshHarness, meshStatus } from './mesh-fakes.ts';
@@ -108,7 +108,7 @@ function harness(over: { status?: AiStatus; meshBusy?: () => boolean; work?: Mes
     bridge,
     status: () => over.status ?? aiStatus(),
     settings: { settings, patch },
-    site: { handle: over.handle ?? (() => 1), datasets: () => [{ id: 5, visible: true }], volumeSources: () => [{ id: 5 } as never] },
+    site: { handle: over.handle ?? (() => 1), datasets: () => [{ id: 5, visible: true, label: 'mesh-room-tiled' }, { id: 6, visible: false, label: '隠したもの' }], volumeSources: () => [{ id: 5 } as never] },
     crop: () => crop(),
     floors: () => null,
     meshBusy: over.meshBusy ?? (() => false),
@@ -252,6 +252,40 @@ describe('mesh-tiled.service', () => {
     refuse.bridge.meshTiledSave.mockResolvedValueOnce(err('noSpace'));
     expect(await refuse.service.save('部屋 B')).toBe(false);
     expect(refuse.putSaved).not.toHaveBeenCalled();
+  });
+
+  it('UT-2555 見積もりの確認の範囲には、計画を作ったときに送った表示中のデータセットの名前を出す', async () => {
+    const h = harness();
+    expect(h.service.planDatasets()).toEqual([]);
+    await h.service.plan();
+    expect(h.service.phase()).toBe('confirm');
+    expect(h.service.planDatasets()).toEqual(['mesh-room-tiled']);
+  });
+
+  it('UT-2556 進捗の状態ごとの数は、実行中のタイルを待ちから除いて数え、和がタイルの数になる', async () => {
+    const tiles = [{ name: 'A1', state: 'done' }, { name: 'B1', state: 'wait' }, { name: 'B2', state: 'wait' }, { name: 'A2', state: 'skipped' }] as const;
+    expect(progressCounts(tiles, ['B1'])).toEqual({ done: 1, failed: 0, skipped: 1, running: 1, wait: 1 });
+    expect(progressCounts(tiles, [])).toEqual({ done: 1, failed: 0, skipped: 1, running: 0, wait: 2 });
+    // 実行中の名前が待ちのタイルでない(済んだ知らせが先に届いた)ときは数えない。
+    expect(progressCounts(tiles, ['A1', 'B1', 'B2'])).toEqual({ done: 1, failed: 0, skipped: 1, running: 2, wait: 0 });
+    const h = harness();
+    await startRun(h);
+    h.send({ ...changedOf(RUN, []), running: [{ name: 'A1', step: 'prepare', stage: null, ratio: 0 }] });
+    const p = h.service.progress();
+    expect(p).toEqual({ done: 0, failed: 0, skipped: 0, running: 1, wait: 2 });
+    expect(p.done + p.failed + p.skipped + p.running + p.wait).toBe(3);
+  });
+
+  it('UT-2557 試験の口の renderer の側は、作業を開いていなければ途中の結果の要約の状態と数を、要約も無ければ idle と 0 を返す(null を返さない)', async () => {
+    const none = harness();
+    await none.service.siteChanged(1);
+    expect(none.service.probe()).toEqual({ state: 'idle', counts: { wait: 0, done: 0, failed: 0, skipped: 0 }, n: null, running: [] });
+    const paused = harness({ work: { state: 'paused', counts: { wait: 2, done: 1, failed: 0, skipped: 0 }, bytes: 10, resumable: true } });
+    await paused.service.siteChanged(1);
+    expect(paused.service.probe()).toEqual({ state: 'paused', counts: { wait: 2, done: 1, failed: 0, skipped: 0 }, n: null, running: [] });
+    // 開いた後は作業の状態と目録の数。
+    await paused.service.openWork();
+    expect(paused.service.probe()).toMatchObject({ state: 'paused', counts: { wait: 0, done: 2, failed: 1, skipped: 0 } });
   });
 
   it('UT-W1343 mesh-tiled.service の分岐(計画の拒否・取りやめ・取り消し・再開・失敗・保存・PLY・やり直し・範囲)', async () => {

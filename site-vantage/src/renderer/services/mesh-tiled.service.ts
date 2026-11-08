@@ -110,7 +110,7 @@ export interface TiledViewPort {
 
 export interface MeshTiledSitePort {
   handle(): number | null;
-  datasets(): readonly { readonly id: number; readonly visible: boolean }[];
+  datasets(): readonly { readonly id: number; readonly visible: boolean; readonly label: string }[];
   volumeSources(): FullResSource[];
 }
 
@@ -163,6 +163,22 @@ export interface TiledHistoryEntry {
 const MARKS_ON: Readonly<Record<MeshMarkKind, boolean>> = { far: true, filled: true, suspect: true, pointed: true };
 const RUNNING: readonly TiledPhase[] = ['planning', 'confirm', 'starting', 'running', 'cancelling'];
 const EMPTY_COUNTS: TileCounts = { wait: 0, done: 0, failed: 0, skipped: 0 };
+
+/** 進捗に出す状態ごとの数(機能設計 §18.9.3)。目録では実行中のタイルも wait なので、running の名前の wait のタイルを待ちから実行中へ移す(和はタイルの数)。 */
+export interface TileProgressCounts {
+  readonly done: number;
+  readonly failed: number;
+  readonly skipped: number;
+  readonly running: number;
+  readonly wait: number;
+}
+
+export function progressCounts(tiles: readonly Pick<TiledTileView, 'name' | 'state'>[], running: readonly string[]): TileProgressCounts {
+  const c = countTileStates(tiles);
+  const names = new Set(running);
+  const r = tiles.filter((t) => t.state === 'wait' && names.has(t.name)).length;
+  return { done: c.done, failed: c.failed, skipped: c.skipped, running: r, wait: c.wait - r };
+}
 
 /** 階の範囲の幾何(区画を囲む矩形、床から上端まで、yaw 0、c は底面の中心)。選べない階は null。 */
 export function floorGeometry(f: FloorView): TiledRangeGeometry | null {
@@ -221,6 +237,8 @@ export class MeshTiledService {
   readonly floorId = signal<string | null>(null);
   /** 見積もりの確認の中身(確かめを閉じたら捨てる)。 */
   readonly planned = signal<MeshTiledPlanned | null>(null);
+  /** 計画を作ったときに送った表示中のデータセットの名前(見積もりの確認の範囲に出す。機能設計 §18.8.3)。 */
+  readonly planDatasets = signal<readonly string[]>([]);
   readonly work = signal<TiledWorkView | null>(null);
   /** main の実行の状態(mesh-tiled:changed の写し)。 */
   readonly runState = signal<TiledRunState>('idle');
@@ -289,6 +307,8 @@ export class MeshTiledService {
     const w = this.work();
     return w === null ? EMPTY_COUNTS : countTileStates(w.tiles);
   });
+  /** 進捗の状態ごとの数(実行中のタイルを待ちから除く)。 */
+  readonly progress = computed<TileProgressCounts>(() => progressCounts(this.work()?.tiles ?? [], this.runningTiles().map((r) => r.name)));
   readonly capacityWarning = computed(() => (this.workSummary()?.bytes ?? 0) > TILED_CAPACITY_WARN_BYTES);
   readonly ops = computed(() => {
     const has = this.work() !== null;
@@ -481,8 +501,10 @@ export class MeshTiledService {
     const handle = this.#deps.site.handle();
     if (!this.canStart() || g === null || handle === null) return;
     const generation = ++this.#generation;
-    const ids = this.#deps.site.datasets().filter((d) => d.visible).map((d) => d.id);
+    const shown = this.#deps.site.datasets().filter((d) => d.visible);
+    const ids = shown.map((d) => d.id);
     const set = new Set(ids);
+    this.planDatasets.set(shown.map((d) => d.label));
     const run = this.#deps.createRun(this.#reader);
     this.#run = run;
     this.failure.set(null);
@@ -875,10 +897,13 @@ export class MeshTiledService {
 
   // ---- 試験の口 ----
 
-  /** meshTiledRun() の renderer の側(作業が無ければ null)。 */
-  probe(): MeshTiledRunProbe | null {
+  /** meshTiledRun() の renderer の側。作業を開いていなければ途中の結果の要約の状態と数、要約も無ければ今の状態(idle)と 0 を返す。 */
+  probe(): MeshTiledRunProbe {
     const w = this.work();
-    if (w === null) return null;
+    if (w === null) {
+      const s = this.workSummary();
+      return { state: s?.state ?? this.runState(), counts: s?.counts ?? EMPTY_COUNTS, n: null, running: [] };
+    }
     const order = new Map(w.tiles.map((t) => [t.name, (t.row % 2 === 0 ? t.col : w.grid.cols - 1 - t.col) + t.row * w.grid.cols]));
     const running = this.runningTiles().map((r) => r.name).sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     return { state: this.runState(), counts: this.counts(), n: this.concurrency()?.n ?? null, running };

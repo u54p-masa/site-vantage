@@ -181,6 +181,23 @@ describe('tiled-repository', () => {
     }
   });
 
+  it('UT-2512 開き直しの戻りの目録は記録の name・savedAt を持ち、置き場に書く目録は持たない', async () => {
+    const { repo } = setup();
+    const first = new MemoryWorkFiles();
+    const w0 = buildWork({ A1: {}, B1: {} }, first).manifest;
+    const saved = await repo.save({ scope: SCOPE, manifest: w0, files: first, name: 'タイル 保存', overwrite: false, lod: null });
+    if (!saved.ok || saved.value.state !== 'saved') throw new Error('save');
+    const files = new MemoryWorkFiles();
+    const opened = await repo.open(SCOPE, saved.value.resultId, files);
+    if (!opened.ok) throw new Error('open');
+    expect(opened.value.name).toBe('タイル 保存');
+    expect(opened.value.savedAt).toBe(saved.value.record.savedAt);
+    expect(files.manifest?.name).toBeUndefined();
+    expect(files.manifest?.savedAt).toBeUndefined();
+    const { name: _n, savedAt: _s, ...rest } = opened.value;
+    expect(files.manifest).toEqual(rest);
+  });
+
   it('UT-2501 開き直しはファイルを写さず base を指す途中の結果を作り、tile-glb は保存先から 16 MiB ずつ読む', async () => {
     const { storage, repo } = setup();
     // 40 MiB の A1 の l0(頂点 160 万・面 160 万。40 MiB を超え 48 MiB 以下)。
@@ -205,7 +222,8 @@ describe('tiled-repository', () => {
     expect(files.files.size).toBe(0);
     expect(opened.value.tiles.filter((t) => t.levels !== undefined).every((t) => t.src === 'base')).toBe(true);
     expect(opened.value.work).toEqual({ state: 'done', base: { resultId: saved.value.resultId, version: saved.value.version }, dirty: false });
-    expect(files.manifest).toEqual(opened.value);
+    const { name: _n, savedAt: _s, ...written } = opened.value;
+    expect(files.manifest).toEqual(written);
     // b. tile-glb(段 0)は 16 MiB 以下の区切りで 3 回読み、印・距離・削った面を返す。
     const read = vi.spyOn(storage, 'readFile');
     const glb = await repo.readTileGlb(SCOPE, opened.value, files, 'A1', 0);

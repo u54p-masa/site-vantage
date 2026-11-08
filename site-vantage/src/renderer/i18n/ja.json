@@ -1906,6 +1906,7 @@
       "range": "範囲",
       "rangeBox": "クロップの箱・{x} × {y} × {z} m",
       "rangeFloor": "階の全体 {name}・{x} × {y} × {z} m",
+      "rangeDatasets": "・データセット {names}",
       "tiles": "タイル",
       "tilesValue": "{cols} × {rows} = {count}({size} m・重なり {overlap} m)",
       "run": "流すタイル",
