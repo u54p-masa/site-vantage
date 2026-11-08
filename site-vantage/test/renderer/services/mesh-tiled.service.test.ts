@@ -2,7 +2,7 @@
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { AiStatus } from '../../../src/shared/ai-api.ts';
-import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
+import { DEFAULT_SETTINGS, type AppSettings, type FloorView, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../../src/shared/crop.ts';
 import type { MeshTiledChanged, MeshTiledPlanned, MeshTiledWorkSummary, TiledManifest, TiledStats, TiledTile } from '../../../src/shared/mesh-tiled-api.ts';
 import { err, ok } from '../../../src/shared/result.ts';
@@ -73,7 +73,7 @@ function plannedValue(): MeshTiledPlanned {
   };
 }
 
-function harness(over: { status?: AiStatus; meshBusy?: () => boolean; work?: MeshTiledWorkSummary | null; plan?: TiledPlanOutcome; handle?: () => number | null } = {}) {
+function harness(over: { status?: AiStatus; meshBusy?: () => boolean; work?: MeshTiledWorkSummary | null; plan?: TiledPlanOutcome; handle?: () => number | null; floors?: readonly FloorView[] } = {}) {
   const settings = signal<AppSettings>(DEFAULT_SETTINGS);
   const patch = vi.fn(async (p: SettingsPatch) => {
     settings.set(mergeSettings(settings(), p));
@@ -110,7 +110,7 @@ function harness(over: { status?: AiStatus; meshBusy?: () => boolean; work?: Mes
     settings: { settings, patch },
     site: { handle: over.handle ?? (() => 1), datasets: () => [{ id: 5, visible: true }], volumeSources: () => [{ id: 5 } as never] },
     crop: () => crop(),
-    floors: () => null,
+    floors: () => over.floors ?? null,
     meshBusy: over.meshBusy ?? (() => false),
     putSaved,
     createRun: () => {
@@ -179,6 +179,32 @@ describe('mesh-tiled.service', () => {
     await startRun(c);
     expect(mesh.service.runBlock()).toBe('tiled');
     expect(mesh.service.canRun()).toBe(false);
+  });
+
+  it('UT-2558 閾値以下の階の全体とクロップの箱は §16 の 1 つの箱で流し(角 0 の箱と階の ID)、閾値を超える範囲と階を選んでいない階の全体はタイル化で流す', () => {
+    const small: FloorView = { name: '1F', building: null, floor: 0, top: 3, id: 'f-1', region: { xMin: -3.45, yMin: -2.8, xMax: 3.45, yMax: 2.8 } };
+    const large: FloorView = { name: '2F', building: null, floor: 3, top: 6, id: 'f-2', region: { xMin: 0, yMin: 0, xMax: 18, yMax: 14 } };
+    const h = harness({ floors: [small, large] });
+    // a. 閾値(15 m)を超えるクロップの箱(30 × 10)はタイル化。
+    expect(h.service.useTiled()).toBe(true);
+    expect(h.service.singleRange()).toBeNull();
+    // b. 閾値以下のクロップの箱は §16 で、箱のまま。
+    const box: CropBox = { center: [1, 2, 1.5], size: [4, 3, 3], yaw: 0.3 };
+    h.crop.set(box);
+    expect(h.service.useTiled()).toBe(false);
+    expect(h.service.singleRange()).toEqual({ box });
+    // c. 階の全体で階を選んでいない: タイル化の欄(範囲が無い)。
+    h.service.setRangeKind('floor');
+    expect(h.service.useTiled()).toBe(true);
+    expect(h.service.singleRange()).toBeNull();
+    // d. 閾値以下の階(6.9 × 5.6): §16 で、区画を囲む角 0 の箱(床から上端)と階の ID。
+    h.service.setFloor('f-1');
+    expect(h.service.useTiled()).toBe(false);
+    expect(h.service.singleRange()).toEqual({ box: { center: [0, 0, 1.5], size: [6.9, 5.6, 3], yaw: 0 }, floorId: 'f-1' });
+    // e. 閾値を超える階(18 × 14): タイル化。
+    h.service.setFloor('f-2');
+    expect(h.service.useTiled()).toBe(true);
+    expect(h.service.singleRange()).toBeNull();
   });
 
   it('UT-2543 面を削る・元に戻すたびに、そのタイルの今の全体を mesh-tiled:delete-faces で送る', async () => {

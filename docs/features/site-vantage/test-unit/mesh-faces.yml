@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(メッシュ化 — renderer の面と印の純関数 mesh-marks・mesh-select・mesh-pointed・mesh-faces と、mesh.service・未保存の確認)。帯は UT-2107〜UT-2119 / UT-W1133〜UT-W1134(mesh-renderer.yml の帯 UT-2090〜UT-2129 / UT-W1130〜UT-W1149 の一部)。
+# test-unit.yml の分割パーツ(メッシュ化 — renderer の面と印の純関数 mesh-marks・mesh-select・mesh-pointed・mesh-faces と、mesh.service・未保存の確認)。帯は UT-2107〜UT-2122 / UT-W1133〜UT-W1134(mesh-renderer.yml の帯 UT-2090〜UT-2129 / UT-W1130〜UT-W1149 の一部)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 面と印の純関数は面の配列を直接渡す(詳細設計 §17.11 の「面と印」)。WebGL と three の描画を使わない。期待値は手で決めた値。
 # 共通: mesh.service は TestBed を使わずクラスを直接作り、偽の bridge(mesh:* の口)と偽の ai-status.service・unsaved-guard.service を渡す。
@@ -145,6 +145,45 @@ cases:
     implemented: true
     input: "a. 保存済みで削った面なし b. 削った面あり c. 保存していない d. b で確かめを取りやめる"
     expected: "a は確かめずに mesh:prepare。b・c は確かめの後に mesh:prepare で、新しい結果の削った面が空。d は mesh:prepare を呼ばず結果が変わらない"
+
+  - id: UT-2120
+    type: blackbox
+    title: "統計の行に飛ばしたパノラマと条件(§16.6 の値・深さ・データセットの名前・実行した日時・推論の部品の形・所要時間)を出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/mesh/mesh-section.ts の statsLines"
+    design_ref: "detailed-design.md §17.1.4、functional-design.md §16.8.2"
+    spec_file: site-vantage/test/renderer/app/mesh/mesh-section.test.ts
+    implemented: true
+    input: "本物の ja.json の辞書で、飛ばしたパノラマ 膜の判定 0・穴の補完 noGpu 3・指摘 panoNetwork 1 と faceTimeout 2、条件 ボクセル 0.05・深さ自動で 10・密度 1%・距離 0.05・穴の補完 入、データセット mesh-room と DS2、形 gpu・wsl、所要時間 61,400 ms。a. 飛ばしたパノラマの行 b. 条件・データセット・実行・所要時間の行 c. 深さ 11 の指定・穴の補完 切・形が分からない(null)・cpu"
+    expected: "a. 「飛ばしたパノラマ: 膜の判定 なし・穴の補完 <理由> 3 枚・指摘 <理由> 1 枚、<理由> 2 枚」 b. 「条件: ボクセル 5 cm・Poisson 法の深さ 自動(10)・削る密度の下位の割合 1%・印の距離の閾値 5 cm・穴の補完 する」「データセット: mesh-room、DS2」「実行: <日時>・GPU を使う・WSL2」「所要時間 61 秒」 c. 深さが 11、穴の補完が しない、実行の行が「CPU のみ」で終わる"
+
+  - id: UT-2121
+    type: blackbox
+    title: "範囲の出どころ: やり直しは結果の箱と作業 ID を、閾値以下の階の全体は角 0 の箱と階の ID を mesh:prepare に添え、範囲が無ければ noCrop"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mesh.service.ts の run・rerun と依存 range"
+    design_ref: "detailed-design.md §17.5.2、detailed-design.md §17.4.1"
+    spec_file: site-vantage/test/renderer/services/mesh.service.test.ts
+    implemented: true
+    input: "a. 保存した結果を開いてクロップを切ってからやり直す b. 依存 range が階の箱(6.9 × 5.6 × 3、角 0)と f-1 を返し、クロップを切って実行 c. クロップの箱で実行 d. 依存 range が null"
+    expected: "a. mesh:prepare の box が開いた結果の箱で range が {kind: result, workId: 開いた作業 ID} b. runBlock が null で、mesh:prepare の box が階の箱、range が {kind: floor, floorId: f-1} c. range を持たない d. runBlock が noCrop"
+
+  - id: UT-2122
+    type: blackbox
+    title: "結果に使ったデータセットの名前と推論の部品の形を持つ(実行は表示の行の名前と今の形、開き直しは記録の値)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/mesh.service.ts の結果の写し"
+    design_ref: "detailed-design.md §17.5.1"
+    spec_file: site-vantage/test/renderer/services/mesh.service.test.ts
+    implemented: true
+    input: "a. データセット 7(名前 mesh-room、表示)で実行(状態の形 native・gpu) b. 記録(データセット DS、native・cpu)を開く"
+    expected: "a. datasetNames [mesh-room]・form native・variant gpu b. datasetNames [DS]・form native・variant cpu"
 
   - id: UT-2118
     type: blackbox

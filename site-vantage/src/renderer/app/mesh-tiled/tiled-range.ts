@@ -1,6 +1,6 @@
 // メッシュ化の節の範囲の選択とタイル化の条件・途中の結果の帯(機能設計 §18.8.2、詳細設計 §19.5.1)。範囲の種類(クロップの箱・階の全体)と階の選択、
-// 範囲の大きさと「タイルに分けます」、タイル化の条件 4 つ、閾値を超える範囲・階の全体の「この範囲をメッシュ化」(計画を作り見積もりの確認を開く)を出す。
-// 閾値を超えないクロップの箱は §16 の節の実行のまま(mesh-section.ts)。辞書の名前空間は meshTiled。
+// 範囲の大きさと「タイルに分けます」、タイル化の条件 4 つ、閾値を超える範囲の「この範囲をメッシュ化」(計画を作り見積もりの確認を開く)を出す。
+// 閾値を超えない範囲(クロップの箱・階の全体)は §16 の節の実行のまま(mesh-section.ts)。辞書の名前空間は meshTiled。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { isMeshTiledReason, type MeshTiledConditions } from '../../../shared/mesh-tiled-api.ts';
 import type { ResultError } from '../../../shared/result.ts';
@@ -163,8 +163,8 @@ export class TiledRange {
   protected readonly concurrency = CONCURRENCY;
   protected readonly c = computed(() => this.svc.tiled());
   protected readonly invalid = signal<keyof MeshTiledConditions | null>(null);
-  /** タイル化で流すか(階の全体か、閾値を超える箱)。 */
-  readonly useTiled = computed(() => this.svc.rangeKind() === 'floor' || this.svc.exceeds());
+  /** タイル化で流すか(閾値を超える範囲か、階を選んでいない階の全体。閾値以下は §16 の節の実行。詳細設計 §19.5.1)。 */
+  readonly useTiled = computed(() => this.svc.useTiled());
 
   readonly #t: Translate = (key, params) => this.i18n.t(key, params ?? {});
   protected errorText = (e: ResultError): string => tiledErrorText(e, this.#t);

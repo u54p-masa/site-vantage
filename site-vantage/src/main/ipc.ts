@@ -857,7 +857,6 @@ export class Backend implements IpcHandlers, SiteScopes {
       const instanceId = this.#volumeTarget?.instanceId ?? null;
       const siteId = site.scope.siteId;
       const crop = (): CropBox | null => (instanceId === null ? null : findCrop(this.#deps.settings.settings.crops, instanceId, siteId));
-      this.#deps.mesh?.siteOpened({ ...site, source: this.#session, crop });
       const session = this.#session;
       // 階は main がサイトのモデルを読み直して決める(オフラインでは PIN の記録から読む。§19.3.1)。
       const readFloors = async (): Promise<Result<readonly FloorView[]>> => {
@@ -867,6 +866,7 @@ export class Backend implements IpcHandlers, SiteScopes {
           return { ok: false, error: e instanceof IvionError ? e.toResultError() : { kind: 'network' } };
         }
       };
+      this.#deps.mesh?.siteOpened({ ...site, source: session, crop, readFloors });
       this.#deps.tiled?.siteOpened({ ...site, source: session, crop, readFloors });
       const selected = this.#selectedId;
       const siteName = (): string => (selected === null ? undefined : this.#siteRows.get(`${selected}|${siteId}`)?.name) ?? String(siteId);

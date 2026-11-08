@@ -480,6 +480,8 @@ export const appConfig: ApplicationConfig = {
           now: () => new Date(),
           // タイル化メッシュに結果か実行がある間は始められない(詳細設計 §19.5.1)。互いに参照するので遅れて引く。
           tiledActive: () => injector.get(MeshTiledService).active(),
+          // 範囲の種類と階の選択はタイル化の節の部品が持つ。閾値以下の範囲だけを §16 で流す(機能設計 §18.2.1)。
+          range: () => injector.get(MeshTiledService).singleRange(),
         });
         // サイトの開閉で結果を捨てて一覧を読み直す。ログイン状態を失えば取り消して捨てる(§17.4.1 の破棄)。
         effect(() => {

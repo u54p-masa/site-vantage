@@ -7,6 +7,7 @@ import { appendFile } from 'node:fs/promises';
 import { cpus, freemem } from 'node:os';
 import { join } from 'node:path';
 import type { AiStatus, CloudVersion } from '../../shared/ai-api.ts';
+import type { FloorView } from '../../shared/bridge-api.ts';
 import type { CropBox } from '../../shared/crop.ts';
 import {
   MESH_BUILD_STAGES,
@@ -75,6 +76,7 @@ import {
 import { exportMeshPly } from './mesh-ply.ts';
 import type { MeshRecordBase, MeshRepository } from './mesh-repository.ts';
 import type { MeshWork } from './mesh-work.ts';
+import { resolveFloorRange } from '../mesh-tiled/tiled-plan.ts';
 
 /** mesh:build の処理の時間の上限(仮置き。機能設計 §16.3.4・§16.11 で決め直す)。 */
 export const MESH_BUILD_TIMEOUT_MS = 60 * 60 * 1000;
@@ -144,6 +146,8 @@ export interface MeshOpenSite {
   readonly source: PanoSourcePort & CloudVersionSource;
   /** そのサイトの保存したクロップの箱(無ければ null。§17.4.1)。 */
   readonly crop: () => CropBox | null;
+  /** 階の列を読む(箱の出どころが階のときだけ。§17.4.1)。 */
+  readonly readFloors: () => Promise<Result<readonly FloorView[]>>;
 }
 
 /** Backend(ipc.ts)が呼ぶ口。 */
@@ -399,6 +403,21 @@ export class MeshService implements MeshBackendHooks {
 
   // ---- mesh:prepare ----
 
+  /** 箱の検証(§17.4.1)。出どころが無ければクロップの保存の行、階ならサイトのモデルの階の範囲を角 0 の箱にしたもの、結果なら出している作業の箱と各値 1e-9 以内で一致すること。 */
+  async #checkBox(site: SiteState, req: MeshPrepareRequest): Promise<Result<void>> {
+    const range = req.range;
+    let expected: CropBox | null;
+    if (range === undefined) expected = site.crop();
+    else if (range.kind === 'result') expected = this.#shown?.id === range.workId ? this.#shown.box : null;
+    else {
+      const floors = await site.readFloors();
+      if (!floors.ok) return floors;
+      const r = resolveFloorRange(floors.value, range.floorId);
+      expected = r.ok ? { center: [r.value.center[0], r.value.center[1], r.value.center[2] + r.value.size[2] / 2], size: [r.value.size[0], r.value.size[1], r.value.size[2]], yaw: 0 } : null;
+    }
+    return expected !== null && sameBox(expected, req.box) ? ok(undefined) : meshErr('rangeMismatch');
+  }
+
   async prepare(req: MeshPrepareRequest): Promise<Result<MeshPrepared>> {
     const site = this.#siteFor(req.handle);
     if (site === null) return err('aborted');
@@ -419,9 +438,10 @@ export class MeshService implements MeshBackendHooks {
       if (this.#generation === generation) this.#state = this.#shown !== null ? 'done' : prevState === 'preparing' ? 'idle' : prevState;
       return r;
     };
-    // 箱(クロップの保存の行と一致)。
-    const saved = site.crop();
-    if (saved === null || !sameBox(saved, req.box)) return refuse(meshErr('rangeMismatch'));
+    // 箱(出どころごとに: クロップの保存の行・階の範囲・出している作業の箱と一致)。
+    const boxOk = await this.#checkBox(site, req);
+    if (this.#generation !== generation || this.#site !== site) return refuse(err('aborted'));
+    if (!boxOk.ok) return refuse(boxOk);
     // データセット(datasetViews の streamable に限る)。
     let views: ReturnType<PanoSourcePort['datasetViews']>;
     try {

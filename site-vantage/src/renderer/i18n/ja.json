@@ -1739,7 +1739,15 @@
       "noMask": "写り込みを外していません",
       "depth": "深さ {depth}",
       "depthAuto": "自動({depth})",
-      "duration": "所要時間 {seconds} 秒"
+      "duration": "所要時間 {seconds} 秒",
+      "panoSkipped": "飛ばしたパノラマ: 膜の判定 {membrane}・穴の補完 {holes}・指摘 {pointing}",
+      "panoCount": "{reason} {count} 枚",
+      "none": "なし",
+      "conditions": "条件: ボクセル {voxel} cm・Poisson 法の深さ {depth}・削る密度の下位の割合 {density}%・印の距離の閾値 {distance} cm・穴の補完 {holeFill}",
+      "on": "する",
+      "off": "しない",
+      "datasets": "データセット: {names}",
+      "run": "実行: {at}・{form}"
     },
     "display": {
       "label": "表示",

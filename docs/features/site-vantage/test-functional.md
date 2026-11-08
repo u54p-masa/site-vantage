@@ -191,7 +191,7 @@ updated: 2026-11-07
 - 口 R: レンダラの evaluate で `__siteVantageTestRenderer.meshRun()`(state・stage・読んだ点の数・段階の予定)と `meshLayer()`(描いている面の数 `faces`・印の種類ごとの数 `marks` の far・filled・suspect・pointed)を読む。
 - 口 P: 同じく `pickAt(x, y)`(`view-canvas` の左上からの px。当たりの `kind` が `cloud` か `mesh`)と `project(point)`(サイト座標の点の画面の px)。手順 MP(メッシュの画素を探す): `view-canvas` を 32 px の格子で `pickAt` し、`kind` が `mesh` の画素を中央に近い順に選ぶ。
 - 手順 MR(実行して結果まで): `mesh-run` を押し、`mesh-result` が出るまで待つ(上限 1,800 秒)。
-- 節の読み方: 節の状態は `mesh-section` の `data-state`、統計は `mesh-result` の中の行の `innerText`、印は `mesh-mark-<種類>` の行と `mesh-mark-count-<種類>`。確認のダイアログは `dialog`・`dialog-body`・`dialog-confirm`(削除は `dialog-remove`)・`dialog-cancel`。節の「見比べ」は `mesh-result` の中の `mesh-compare` のボタン、見比べの画面は `mesh-compare-canvas` で引く。
+- 節の読み方: 節の状態は `mesh-section` の `data-state`、統計は `mesh-result` の中の行の `innerText`、印は `mesh-mark-<種類>` の行と `mesh-mark-count-<種類>`。確認のダイアログは `dialog`・`dialog-body`・`dialog-confirm`(一覧の削除も同じ)・`dialog-cancel`。節の「見比べ」は `mesh-result` の中の `mesh-compare` のボタン、見比べの画面は `mesh-compare-canvas` で引く。
 - 保存のダイアログ(手順 SD): PLY の書き出しの前に、メインの evaluate で Electron の `dialog` の `showSaveDialog` を、作業フォルダの下の決めたパスを返し、渡された既定のファイル名を控える形に差し替える。
 - PLY の読み: `inference/.venv` の Python で、頭書きの `format` と `element`・`property` を読み、Open3D の `read_triangle_mesh` で頂点・面・色の数と座標を読む。
 - 画の比較は §2.2 の D。印の色は機能設計 §16.8.4 の 4 色で、§2.2 の色の画素の判定には使わない。

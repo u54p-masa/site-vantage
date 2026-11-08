@@ -307,6 +307,19 @@ cases:
     input: "a. mesh-tiled:changed で A1 done・B1 failed b. mesh.service に結果がある状態 c. mesh-tiled.service に実行がある状態 d. 古い作業 ID の changed"
     expected: "a. タイルの状態の signal が A1 done・B1 failed b. タイル化の開始を押せない c. §16 の「この範囲をメッシュ化」を押せない d. 状態を変えない"
 
+  - id: UT-2558
+    type: blackbox
+    title: "閾値以下の階の全体とクロップの箱は §16 の 1 つの箱で流し(角 0 の箱と階の ID)、閾値を超える範囲と階を選んでいない階の全体はタイル化で流す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mesh-tiled.service.ts の useTiled・singleRange"
+    design_ref: "detailed-design.md §19.5.1、functional-design.md §18.2.1"
+    spec_file: site-vantage/test/renderer/services/mesh-tiled.service.test.ts
+    implemented: true
+    input: "閾値 15 m、階 f-1(区画 6.9 × 5.6、床 0・上端 3)と f-2(18 × 14)。a. クロップの箱 30 × 10 b. クロップの箱 4 × 3 × 3・yaw 0.3 c. 階の全体で階を選ばない d. f-1 を選ぶ e. f-2 を選ぶ"
+    expected: "a・c・e は useTiled が真で singleRange が null。b は useTiled が偽で singleRange が {box: その箱}。d は useTiled が偽で singleRange が {box: 中心 (0, 0, 1.5)・辺 (6.9, 5.6, 3)・yaw 0, floorId: f-1}"
+
   - id: UT-2543
     type: blackbox
     title: "面を削る・元に戻すたびに、そのタイルの今の全体を mesh-tiled:delete-faces で送る"

@@ -34,7 +34,7 @@ import type { ResultError } from '../../shared/result.ts';
 import type { MeshTiledRunProbe } from '../../shared/test-probe.ts';
 import { siteToTile, tileAt, tileCore, tileCount, tileName, type TileBox, type TileFrame } from '../../shared/tile-grid.ts';
 import type { TiledRun } from '../mesh-tiled/tiled-run.ts';
-import type { MeshReaderView } from './mesh.service.ts';
+import type { MeshRange, MeshReaderView } from './mesh.service.ts';
 import type { FullResSource } from '../volume/full-res-reader.ts';
 
 /** 途中の結果の置き場の容量の警告(§19.9)。 */
@@ -263,6 +263,16 @@ export class MeshTiledService {
     const g = this.geometry();
     const t = this.tiled().threshold;
     return g !== null && (g.size[0] > t || g.size[1] > t);
+  });
+  /** タイル化で流すか: 範囲が閾値を超えるか、階の全体で選べる階を選んでいない(詳細設計 §19.5.1)。閾値以下の範囲は §16 の 1 つの箱で流す。 */
+  readonly useTiled = computed(() => this.exceeds() || (this.rangeKind() === 'floor' && this.geometry() === null));
+  /** §16 の 1 つの箱で流す範囲(機能設計 §18.2.1)。クロップの箱はそのまま、階は区画を囲む角 0 の箱(床から上端)と階の ID。タイル化で流すとき・範囲が無いときは null。 */
+  readonly singleRange = computed<MeshRange | null>(() => {
+    const g = this.geometry();
+    if (g === null || this.exceeds()) return null;
+    if (g.request.kind === 'box') return { box: g.request.box };
+    const c = g.frame.center;
+    return { box: { center: [c[0], c[1], c[2] + g.size[2] / 2], size: [g.size[0], g.size[1], g.size[2]], yaw: 0 }, floorId: g.request.floorId };
   });
   readonly gridPreview = computed(() => {
     const g = this.geometry();

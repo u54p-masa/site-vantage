@@ -109,6 +109,16 @@ describe('UT-2003 mesh:prepare の引数の検証(箱の辺・データセット
     for (const e of [-1, 1.5, 2 ** 53]) expect(parseMeshPrepare(prepare({ estimate: e }))).toBeNull();
   });
   it('f conditions の depth 13', () => expect(parseMeshPrepare(prepare({ conditions: { ...DEFAULT, depth: 13 } }))).toBeNull());
+  it('g range が階 {kind: floor, floorId} と結果 {kind: result, workId} なら通り、そのまま返す', () => {
+    expect(parseMeshPrepare(prepare({ range: { kind: 'floor', floorId: 'f-1' } }))?.range).toEqual({ kind: 'floor', floorId: 'f-1' });
+    expect(parseMeshPrepare(prepare({ range: { kind: 'result', workId: UUID } }))?.range).toEqual({ kind: 'result', workId: UUID });
+    expect(parseMeshPrepare(prepare())).not.toHaveProperty('range');
+  });
+  it('h range の種類が違う・floorId が空・workId が UUID の形でない・余分なキーは拒む', () => {
+    for (const range of [{ kind: 'crop' }, { kind: 'floor', floorId: '' }, { kind: 'result', workId: 'x' }, { kind: 'floor', floorId: 'f', extra: 1 }, null]) {
+      expect(parseMeshPrepare(prepare({ range }))).toBeNull();
+    }
+  });
 });
 
 describe('UT-2004 mesh:pano-depth と mesh:points の配列の長さと値を検証する', () => {
