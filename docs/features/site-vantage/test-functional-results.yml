@@ -244,6 +244,7 @@ results:
   FT-2700: {status: pass, date: '2026-11-08', note: "e2e/map-poi.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2701: {status: pass, date: '2026-11-08', note: "e2e/map-poi.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2702: {status: pass, date: '2026-11-08', note: "e2e/map-poi.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
+  FT-2803: {status: pass, date: '2026-11-08', note: "e2e/pano-fast.spec.ts の kke の本で pass(site-vantage e5bf73944、実 IVION kke(umeda_test を 2026-11-08 に再作成)、SwiftShader、単独)。先に読んでいないパノラマは押してから演出まで 172〜311 ms(しきい値 335)、先に読んだものは 9〜10 ms。別のサイトを開いてから戻る開き直しで pano の要求は HEAD 7 本・本文 0 B、ディスクの当たり 17(cacheStats の pano の hits 0 → 17)。手順を「別のサイトを開いてから戻る」に改めた(同じサイトの openSite では開き直らない)。"}
   FT-2904: {status: pass, date: '2026-11-08', note: "e2e/crop-view.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3100: {status: pass, date: '2026-11-08', note: "e2e/cache-download.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3101: {status: pass, date: '2026-11-08', note: "e2e/cache-download.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
