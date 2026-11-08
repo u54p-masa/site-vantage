@@ -121,3 +121,36 @@ def test_ut_2348_absorb() -> None:
 def test_ut_2348_snap() -> None:
     """UT-2348 そろえは snapDistance 以内の最も近い高さだけ。"""
     assert columns.snap(0.05, [0.0, 0.3], 0.1) == 0.0 and columns.snap(0.5, [0.0], 0.1) == 0.5
+
+
+def _box_faces(center: tuple[float, float], w: float, d: float, z0: float, z1: float) -> list[tuple[np.ndarray, np.ndarray]]:
+    """軸にそろえた箱(x の幅 w・y の奥行き d・高さ z0〜z1)の 4 つの側面の点(1 cm)と外向きの法線。"""
+    out = []
+    zs = np.arange(z0, z1, 0.01) + 0.005
+    cx, cy = center
+    for sx in (1.0, -1.0):
+        y, z = np.meshgrid(np.arange(cy - d / 2, cy + d / 2, 0.01) + 0.005, zs)
+        pts = np.column_stack([np.full(y.size, cx + sx * w / 2), y.ravel(), z.ravel()])
+        out.append((pts, np.tile([sx, 0.0, 0.0], (len(pts), 1))))
+    for sy in (1.0, -1.0):
+        x, z = np.meshgrid(np.arange(cx - w / 2, cx + w / 2, 0.01) + 0.005, zs)
+        pts = np.column_stack([x.ravel(), np.full(x.size, cy + sy * d / 2), z.ravel()])
+        out.append((pts, np.tile([0.0, sy, 0.0], (len(pts), 1))))
+    return out
+
+
+def test_ut_8607_height_overlap() -> None:
+    """UT-8607 高さの範囲が長いほうの 50% 以上重ならない面どうしは 1 つの角柱に組まない(床に置いた低い箱と、隣の全高の柱)。"""
+    column = _box_faces((4.0, 1.5), 0.3, 0.3, 0.0, 2.8)  # 合成の部屋の H 形鋼の柱の外接の矩形
+    box = _box_faces((4.0, 0.9), 1.0, 0.6, 0.0, 0.8)  # 箱つきの部屋の箱 A(箱の -y と柱の +y が平行で 1.05 m)
+    out, returned, _ = _fit(column + box)
+    assert returned == []
+    got = sorted(((round(c.params.position[0], 2), round(c.params.position[1], 2), round(c.params.top, 2)) for c in out))
+    assert got == [(4.0, 0.9, 0.8), (4.0, 1.5, 2.8)]
+    for c in out:
+        s = c.params.section
+        dims = sorted([round(s.width, 2), round(s.depth, 2)])
+        assert dims == ([0.6, 1.0] if c.params.top < 1 else [0.3, 0.3])
+    tall = _box_faces((4.0, 0.9), 1.0, 0.6, 0.0, 1.6)  # 高さの重なりが長いほうの 50% 以上(1.6 / 2.8)なら従来どおり組む
+    out, _, _ = _fit(column + tall)
+    assert len(out) == 1

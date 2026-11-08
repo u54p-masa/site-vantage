@@ -4,7 +4,8 @@
   以内ならそろえる)。
 - 角柱: 角柱の面の候補を、直交(`prismAngleDeg` 以内)で線分の間が `prismAbsorbMargin` の 2 倍以内のもの、または
   平行で外向きの法線が互いに外を向き(間に中身がある向き)、面の距離が `prismFaceWidth` 以内で水平の広がりが重なるもの
-  でつなぎ、つながりごとに最も幅の広い面の法線を軸 a、それに直交する向きを軸 b とする。4 つの向き(±a・±b)ごとに
+  でつなぎ(どちらも高さの範囲が長いほうの `PRISM_HEIGHT_OVERLAP` 以上重なる面に限る。床に置いた低い箱の面と隣の
+  全高の柱の面を 1 つの角柱にしない)、つながりごとに最も幅の広い面の法線を軸 a、それに直交する向きを軸 b とする。4 つの向き(±a・±b)ごとに
   最も外の面を選んで組(2〜4 面)とし、a と b の両方の向きの面が無い組(平行な 2 面・1 面)は角柱にしない。断面は組の
   点の a・b の外接の矩形、向きは最も幅の広い面の法線の水平の角(−π/2 より大きく π/2 以下)。
 - 吸い: 組めた角柱を組の面の多い順に当て、外接の矩形を `prismAbsorbMargin` 広げた中に点の `prismAbsorbRatio` 以上が
@@ -25,6 +26,8 @@ from .params import Candidate, CircleSection, Column, RectSection
 from .planes import PlaneCluster
 
 TOL = 1e-9
+# 角柱の面をつなぐ高さの範囲の重なり(長いほうの面の高さに対する割合。機能設計 §17.5.7)
+PRISM_HEIGHT_OVERLAP = 0.5
 
 
 def snap(value: float, heights: list[float], distance: float) -> float:
@@ -53,6 +56,7 @@ class Face:
         self.u = np.array([-self.n[1], self.n[0]])
         self.xy = p[:, :2]
         self.z = p[:, 2]
+        self.z0, self.z1 = float(self.z.min()), float(self.z.max())
         self.s = float((self.xy @ self.n).mean())
         tu = self.xy @ self.u
         self.u0, self.u1 = float(tu.min()), float(tu.max())
@@ -79,6 +83,9 @@ def _segment_distance(a: Face, b: Face) -> float:
 
 
 def _linked(a: Face, b: Face, cond: dict[str, float]) -> bool:
+    longer = max(a.z1 - a.z0, b.z1 - b.z0)
+    if min(a.z1, b.z1) - max(a.z0, b.z0) < PRISM_HEIGHT_OVERLAP * longer - TOL:
+        return False
     cos = abs(float(a.n @ b.n))
     tol = math.radians(cond["prismAngleDeg"])
     if cos <= math.sin(tol) + TOL:  # 直交
