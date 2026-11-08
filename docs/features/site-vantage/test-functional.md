@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-07
+updated: 2026-11-08
 ---
 
 # 機能試験仕様書(E2E)— SiteVantage — IVION のサイトの点群表示
@@ -49,6 +49,7 @@ updated: 2026-11-07
 | [`test-functional/hide-volume.yml`](test-functional/hide-volume.yml) | スペースクリア(正常系の主なケース) | FT-4400〜FT-4409 |
 | [`test-functional/project-explorer.yml`](test-functional/project-explorer.yml) | プロジェクトエクスプローラー(正常系の基本) | FT-4500〜FT-4509 |
 | [`test-functional/cad-convert.yml`](test-functional/cad-convert.yml) | CAD 変換の部品: 導入・点検・中止・取り除き、ネイティブと wasm の変換、変換結果の再利用、配置 1 回 1 変換、モーダルの上の札の中止、属性編集のプレビュー、部品の木の節名、閉じるときの子の停止(主なケース) | FT-4712〜FT-4725 |
+| [`test-functional/model-physics-mode.yml`](test-functional/model-physics-mode.yml) | 簡易物理の索引の方式(代表点・ビットマップ)の切替、ビットマップでの止まる・置く・滑る・乗り越える(正常系の主なケース) | FT-4781〜FT-4799 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -300,7 +301,8 @@ updated: 2026-11-07
 - 形(GLB は `e2e/model-physics.spec.ts` の `cubeGlb` と同じ作り): c1 = 辺 1 m の立方体(原点が中心)、c2 = 辺 2 m の立方体、s2 = 1 m × 1 m × 0.02 m の板(原点が中心)、s5 = 1 m × 1 m × 0.05 m の板、k1 = 辺 1 m の立方体で原点が底面の −x −y の角(頂点の局所の座標が 0〜1)。
 - 手順 PC(名前, 形, x, y): 上からの向きで口 `project` が返す床 (x, y, 0) の px を `pickAt` し(kind cloud・z 0.05 未満)、右クリックの「3D モデルを追加」で形の GLB を名前.glb として置き、rows の loaded を待つ。続けてその行を選んでロックを外し、移動のモード・座標系サイト(`model3d-space-site`)・`model3d-move-step` 10(1 cm)にして、`model3d-move-x-plus`・`-minus`・`model3d-move-y-plus`・`-minus` で position の x・y を (x, y) ± 0.01 m に合わせる(± のボタンは止めず落とし直さない。機能設計 §65.7.2)。k1 の (x, y) は原点の位置。
 - 手順 PD(ハンドル, 目標[, 回数]): ハンドルの px から、口 `project` で求めた目標の中心の px と今の中心の px の差だけ、回数(既定 20)に分けて動かす。離すかはケースが書く。ハンドルは `gizmoHandles` の `x`・`y`・`z`(軸)、`xy`(XY の面。`model-physics.spec.ts` の `xyHandle` の近似)、`center`(自由移動)、回転の輪の `rx`・`ry`・`rz`(口に足す。要追加)と、尺度のモードの `x`・`y`・`z`。回転の輪は、目標の代わりに「中心のまわりに角 θ 分の弧に沿って」と書く。
-- 手順 PS(項目 = 値): `model-physics-settings` を開き、機能設計 §65.9.1 の欄(`model-physics-slide`・`-stack`・`-target-cloud`・`-target-models`・`-outside`・`-fallback`・`-clearance`・`-step`・`-voxel`)を変える。v を変えたら構築済みまで待つ。
+- 手順 PS(項目 = 値): `model-physics-settings` を開き、機能設計 §65.9.1 の欄(`model-physics-slide`・`-stack`・`-target-cloud`・`-target-models`・`-outside`・`-fallback`・`-clearance`・`-step`・`-voxel`・`-mode`)を変える。v・方式を変えたら構築済みまで待つ(上限 60 秒)。
+- 方式(`test-functional/model-physics-mode.yml`): 手順 PS(方式 = ビットマップ / 代表点)は v の隣の選択欄 `model-physics-mode` の値を `bitmap` / `points` に選ぶ。状態行の構築済みは、代表点が「索引: 構築済み({count} 点・v {v} cm)」、ビットマップが「索引: 構築済み({count} ボクセル・v {v} cm・ビットマップ)」(機能設計 §65.4)で、count は `model-physics-status` の `data-points` でも読める。口 PHY の `index`(`{ kind, count }`。索引が無ければ null。詳細設計 §65.14)で方式と数を確かめる。
 - 手順 PR(制限, 基準点[, 合わせる], 点): 操作のモードを再配置(`model3d-mode-relocate`)にし、`model3d-reloc-limit-horizontal` か `-vertical` を押し、`model3d-reloc-pivot` の `data-pivot`(`origin`・`top`・`bottom`・`pos-x`・`neg-x`・`pos-y`・`neg-y`)を選び、合わせるなら `model3d-reloc-align` を入れ、点の px(口 `project` か `pickAt` で決める)を Ctrl + 左クリックする。移動制限は水平と垂直の 2 つだけで、「なし」は無い。
 - 判定 J: `model-physics-judgement` の `data-kind`(`hit`・`edge`・`outside`、出ていなければ空)と `data-contacts`。
 - 口 PHY(要追加): レンダラの evaluate で `__siteVantageTestRenderer.physics()` を読み、`overlays`(上掛けのあるモデルの `{id, kind}`。kind は `hit` = 赤、`outside` = 灰)と `contacts`(描いている橙の点の数)を見る。
@@ -327,6 +329,7 @@ updated: 2026-11-07
 - 最終実施: 2026-11-08(メッシュ化・タイル化メッシュ・部材の当てはめ・オブジェクト化 FT-1100〜FT-1411 の active 55 件。不合格 11 件の是正の後の流し直し: ローカルの Electron(Linux)+ 偽 IVION + 環境 I(本物の推論の部品、CUDA 無し)。描画は SwiftShader。最終は site-vantage 4306bde0f)
 - 合否: 55 件中 pass 51 / fail 0 / blocked 4(FT-1100・FT-1104・FT-1110・FT-1402 の GPU に依る期待だけ判定できず。e2e/ft-mesh.spec.ts・ft-mesh-tiled.spec.ts・ft-bim.spec.ts・ft-bim-residual.spec.ts)
 - タスク: [20261108-site-vantage-ft-mesh-bim-fixes](../../tasks/done/20261108-site-vantage-ft-mesh-bim-fixes.md)
+- 最終実施(簡易物理の索引の方式): 2026-11-08(新規 FT-4781〜FT-4790 と回帰 FT-4700〜FT-4709 の 20 件。ローカルの Electron + 偽 IVION のドールハウス棟・斜め仕切り棟。描画は SwiftShader)。合否は 20 件中 pass 20 / fail 0 / blocked 0(e2e/model-physics-mode.spec.ts・model-physics.spec.ts。FT-4788 の底の下限を 0.366 v へ補正)。タスク: [20261108-site-vantage-physics-index-bitmap](../../tasks/done/20261108-site-vantage-physics-index-bitmap.md)
 - 最終実施(スペースクリア): 2026-11-06(FT-4404・FT-4406 だけ: ローカルの Electron + 偽 IVION の地図棟。描画は SwiftShader)
 - 合否(スペースクリア): FT-4404・FT-4406 は 2 件中 pass 2 / fail 0 / blocked 0(e2e/hide-volume.spec.ts、見本 2 件を含め 4 テスト pass)
 - タスク(スペースクリア): [20261106-site-vantage-hide-volume-outline](../../tasks/done/20261106-site-vantage-hide-volume-outline.md)

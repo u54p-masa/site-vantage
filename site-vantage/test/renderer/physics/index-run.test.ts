@@ -17,7 +17,7 @@ function source(cloud: HierarchyChunk = { nodes: NAMES.map((n) => row(n)), proxi
   return { id: 1, name: 'd1', tree: new NodeTree(cloud, null), rootBox: { min: [0, 0, 0], max: [8, 8, 8] }, matrix: I12, attributes: [{ name: 'position', size: 12 }] as never, scale: [0.001, 0.001, 0.001], offset: [0, 0, 0], colorDivisor: 256, pointBytes: 12 };
 }
 
-type Finish = 'done' | 'tooMany' | 'memory' | 'crash' | 'hang';
+type Finish = 'done' | 'bitmap' | 'tooMany' | 'tooLarge' | 'memory' | 'crash' | 'hang';
 
 /** 届いた通を控え、finish で決めた答えを返す偽の worker(実物の Worker の口の一部だけを持つ)。 */
 class FakeWorker implements PhysicsWorkerPort {
@@ -44,10 +44,13 @@ class FakeWorker implements PhysicsWorkerPort {
         this.#emit('error', new Event('error'));
         return;
       }
+      const grid = { min: [0, 0, 0] as [number, number, number], cell: 0.25, nx: 1, ny: 1, nz: 1 };
       const reply: PhysicsResponse =
         this.finish === 'done'
-          ? { type: 'done', generation: message.generation, grid: { min: [0, 0, 0], cell: 0.25, nx: 1, ny: 1, nz: 1 }, cellStart: new Uint32Array([0, 3]), positions: new Float32Array(9), points: 8 }
-          : { type: 'failure', generation: message.generation, reason: this.finish as 'tooMany' | 'memory' };
+          ? { type: 'done', generation: message.generation, kind: 'points', grid, cellStart: new Uint32Array([0, 3]), positions: new Float32Array(9), count: 3, points: 8 }
+          : this.finish === 'bitmap'
+            ? { type: 'done', generation: message.generation, kind: 'bitmap', grid, cellBlock: new Int32Array([0]), bits: new Uint32Array([0x7f, 0, 0, 0]), count: 7, points: 8 }
+            : { type: 'failure', generation: message.generation, reason: this.finish as 'tooMany' | 'tooLarge' | 'memory' };
       this.#emit('message', Object.assign(new Event('message'), { data: reply }));
     });
   }
@@ -68,6 +71,7 @@ class FakeWorker implements PhysicsWorkerPort {
 }
 
 const input = (cloud?: HierarchyChunk): IndexRunInput => ({
+  mode: 'points',
   sources: [source(cloud)],
   box: { center: [2, 2, 2], size: [1, 1, 1], yaw: Math.PI / 4 },
   margin: 0.2,
@@ -196,5 +200,28 @@ describe('UT-7008 の分岐: 復号できないノードと、最後のノード
     };
     expect(await runPhysicsIndex(input(), deps(worker), ac.signal, () => undefined)).toEqual({ ok: false, reason: 'aborted' });
     expect(worker.posted.at(-1)?.message.type).toBe('cancel');
+  });
+});
+
+describe('UT-7068 index-run は入力の方式を begin へそのまま渡し、worker の tooLarge を reason tooLarge で返し、統計のボクセルの数を索引の count から取る', () => {
+  it.each([['bitmap'], ['points']] as const)('a. mode %s は begin の mode が同じ', async (mode) => {
+    const worker = new FakeWorker();
+    await runPhysicsIndex({ ...input(), mode }, deps(worker), new AbortController().signal, () => undefined);
+    const begin = worker.posted.find((p) => p.message.type === 'begin')!.message;
+    expect(begin.type === 'begin' && begin.mode).toBe(mode);
+  });
+  it('b. worker の finish が tooLarge なら { ok: false, reason: tooLarge }', async () => {
+    const worker = new FakeWorker();
+    worker.finish = 'tooLarge';
+    expect(await runPhysicsIndex({ ...input(), mode: 'bitmap' }, deps(worker), new AbortController().signal, () => undefined)).toEqual({ ok: false, reason: 'tooLarge' });
+  });
+  it('c. count 7 の bitmap の索引は成功で統計のボクセルの数 7、索引は kind bitmap で v を持つ', async () => {
+    const worker = new FakeWorker();
+    worker.finish = 'bitmap';
+    const out = await runPhysicsIndex({ ...input(), mode: 'bitmap' }, deps(worker, { indexBytesLimit: 1024 }), new AbortController().signal, () => undefined);
+    expect(out.ok && out.stats.representatives).toBe(7);
+    expect(out.ok && out.index).toMatchObject({ kind: 'bitmap', count: 7, voxel: 0.05 });
+    const begin = worker.posted.find((p) => p.message.type === 'begin')!.message;
+    expect(begin.type === 'begin' && begin.indexBytesLimit).toBe(1024);
   });
 });

@@ -96,6 +96,18 @@ function cloudNormal(found: readonly { readonly point: Vec3; readonly surface: V
   return len > CONTACT_EPS_M ? [x / len, y / len, 0] : null;
 }
 
+/**
+ * 走査で渡された位置の当たりの距離(詳細設計 §65.9)。h = 0(points)は位置から表面への最短の距離。
+ * h > 0(bitmap)はボクセルを包む球(半径 h√3)と表面の距離: 中心から表面への最短の距離を上限 clr + h√3 で問い、h√3 を引く(負は 0)。
+ * 最近点はそのまま返す(法線は中心 − 最近点で取る)。上限より遠ければ null。
+ */
+export function hitDistance(shape: ShapePort, pose: ShapePose, p: Vec3, clr: number, h: number): { readonly point: Vec3; readonly distance: number } | null {
+  if (h === 0) return shape.closestPoint(pose, p, clr);
+  const r = h * Math.sqrt(3);
+  const c = shape.closestPoint(pose, p, clr + r);
+  return c === null ? null : { point: c.point, distance: Math.max(0, c.distance - r) };
+}
+
 /** 1 つの姿勢の当たり(詳細設計 §65.9)。 */
 export function judgeContact(index: OccupancyIndex, shape: ShapePort, pose: ShapePose, others: readonly ContactModel[], settings: ContactSettings, collect: boolean, contactsMax: number = PHYSICS_CONTACTS_MAX): ContactResult {
   const bounds = shape.bounds(pose);
@@ -106,8 +118,8 @@ export function judgeContact(index: OccupancyIndex, shape: ShapePort, pose: Shap
   let nearest: number | null = null;
   if (settings.targets.cloud && clr > 0) {
     const wide: Box3 = { min: [bounds.min[0] - clr, bounds.min[1] - clr, bounds.min[2] - clr], max: [bounds.max[0] + clr, bounds.max[1] + clr, bounds.max[2] + clr] };
-    forEachPointInBox(index, wide, (x, y, z) => {
-      const c = shape.closestPoint(pose, [x, y, z], clr);
+    forEachPointInBox(index, wide, (x, y, z, h) => {
+      const c = hitDistance(shape, pose, [x, y, z], clr, h);
       // 接地の高さ(支持 + クリアランス)で単精度の丸めが当たりにしないよう、未満を 1 nm の幅で見る。
       if (c === null || !(c.distance < clr - CONTACT_EPS_M)) return true;
       kind = 'cloud';

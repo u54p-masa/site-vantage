@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(3D モデルの簡易物理の続き。renderer の drop.ts・sweep.ts、ModelPhysicsService、設定の保存、層の上掛けと接触点、コントローラの挟み込み、区画の原文と辞書、mesh-voxel.ts の下限と CropService.settled)。帯は UT-7000〜UT-7099(model-physics.yml と共有。このパーツは UT-7025〜UT-7060)。
+# test-unit.yml の分割パーツ(3D モデルの簡易物理の続き。renderer の drop.ts・sweep.ts、ModelPhysicsService、設定の保存、層の上掛けと接触点、コントローラの挟み込み、区画の原文と辞書、mesh-voxel.ts の下限と CropService.settled)。帯は UT-7000〜UT-7099(model-physics.yml・model-physics-3.yml と共有。このパーツは UT-7025〜UT-7060)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: drop・sweep は偽の ShapePort(箱・平面・脚つきの机の解析式)と手で並べた代表点の索引、層は WebGL を持たない three の Scene、サービスは偽の箱・場面・層・構築・キャッシュの口で試す(詳細設計 §65.19)。
 # 共通の場面: model-physics.yml の冒頭と同じ(v 0.05・クリアランス 0.02・stepHeight 0.10・bottomSpacing 0.05・supportRatio 0.30・索引の範囲 x・y [−5.2, 5.2]・z [−1.2, 3.2]、モデル M は x・y [−0.25, 0.25]・z [0, 0.5] の箱、床は z = 0 の面の点で、床に接した M の z は 0.02)。
@@ -171,7 +171,7 @@ cases:
     spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "偽の箱・場面(読み込み済みの行 2 つ)・層・キャッシュの口・構築で a. settled null で setEnabled(true) b. settled ありでキャッシュに無い c. キャッシュに一致する索引がある d. 各状態で active(): ready、索引の無い loading・building・failed、古い索引のある building・stale・failed e. ready で setEnabled(false)"
-    expected: "a. noCrop の案内、設定の patch を呼ばず enabled 偽のまま b. patch { modelPhysics: { enabled: true } }、loading → building(progress の段階が出る)→ ready、stats に代表点・v・読めないノード、形が 2 つ c. loading → ready で構築を呼ばない d. 真、偽・偽・偽、真・真・真 e. off、judgement null、層の上掛けを外し接触点 null"
+    expected: "a. noCrop の案内、設定の patch を呼ばず enabled 偽のまま b. patch { modelPhysics: { enabled: true } }、loading → building(progress の段階が出る)→ ready、stats に方式 points・indexCount(代表点の数)・v・読めないノード、形が 2 つ c. loading → ready で構築を呼ばない d. 真、偽・偽・偽、真・真・真 e. off、judgement null、層の上掛けを外し接触点 null"
 
   - id: UT-7038
     type: blackbox

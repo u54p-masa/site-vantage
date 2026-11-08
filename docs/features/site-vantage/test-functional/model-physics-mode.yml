@@ -1,0 +1,171 @@
+# test-functional.yml の分割パーツ(簡易物理の索引の方式。FT-4781〜FT-4799)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順(手順 PH・PC・PD・PS、判定 J、口 PHY、形 c1・s2・s5、止まった位置の許容、状態行と方式の読み方)は ../test-functional.md §2.19。ドールハウス棟・斜め仕切り棟は §2.13。cleanup はすべて §2.6。
+# 各ケースは手順 PH から始めて自己完結させる。正常系の主なケースだけを置く(上限 128 MiB の失敗・構築中の方式の変更は後の段)。
+# ビットマップの偏り(機能設計 §65.7.1・§65.13): 点群の面へ止まる位置・置く高さは、代表点の方式の位置より手前・上にずれる(突き抜ける側・食い込む側には出ない)。許容の幅はケースに書く。
+
+cases:
+  - id: FT-4781
+    title: "索引の方式をビットマップに変えると索引が作り直され、状態行が「索引: 構築済み(n ボクセル・v 1 cm・ビットマップ)」になる"
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1584"
+    design_ref: "機能設計 §65.4、機能設計 §65.5.2、機能設計 §65.5.3、機能設計 §65.9.1"
+    precondition: "手順 PH(ドールハウス棟)。状態行の n を n0 と控える。"
+    steps:
+      - "model-physics-settings を開き、model-physics-mode の値と選択肢、model-physics-status、口 PHY の index を読む。"
+      - "手順 PS(方式 = ビットマップ)。model-physics-status の文字・data-points と口 PHY の index を読み、画面の見本を撮る。"
+    expected:
+      - "model-physics-mode は model-physics-voxel の隣にあり、値が points、選択肢が代表点(平均)とビットマップの 2 つ。状態行は「索引: 構築済み(n0 点・v 1 cm)」、index の kind が points・count が n0。"
+      - "状態行が「索引: 構築済み(nb ボクセル・v 1 cm・ビットマップ)」で、nb は 1 以上かつ部屋の点の数(dollhouse-room.ts の DOLLHOUSE_POINTS)以下。data-points と index の count が nb、index の kind が bitmap。読めないノードの行は出ない。"
+    cleanup: "§2.6"
+
+  - id: FT-4782
+    title: 索引の方式はサイトごとに持ち、ドールハウス棟をビットマップにしても斜め仕切り棟は代表点のまま
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1455、AC-1584"
+    design_ref: "機能設計 §65.9.1、機能設計 §65.4"
+    precondition: "手順 PH(ドールハウス棟)。手順 CB で斜め仕切り棟にも同じ箱を置いておく。"
+    steps:
+      - "手順 PS(方式 = ビットマップ)。"
+      - "斜め仕切り棟を開き、構築済みまで待つ(上限 60 秒)。model-physics-mode の値、model-physics-status、口 PHY の index を読む。"
+      - "ドールハウス棟を開き直し、構築済みまで待つ。model-physics-mode の値、model-physics-status、口 PHY の index を読む。"
+    expected:
+      - "状態行がビットマップの形(「… ボクセル・v 1 cm・ビットマップ)」)になる。"
+      - "斜め仕切り棟は model-physics-mode が points、状態行が「索引: 構築済み(n 点・v 1 cm)」の形、index の kind が points。"
+      - "ドールハウス棟は model-physics-mode が bitmap、状態行がビットマップの形、index の kind が bitmap。"
+    cleanup: "§2.6"
+
+  - id: FT-4783
+    title: ビットマップの索引を作ったサイトを再起動して同じ箱・同じ方式で開き直すと、作り直さずに構築済みになる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1454、AC-1584"
+    design_ref: "機能設計 §65.5.3、機能設計 §65.9.1、機能設計 §65.9.2"
+    precondition: "手順 PH(ドールハウス棟)の後、手順 PS(方式 = ビットマップ)。状態行の数を nb、口 C の box を B0 と控える。"
+    steps:
+      - "§2.1 の再起動(同じ user-data で手順 L)。F1 に接続し、ドールハウス棟を開いた時から 100 ms ごとに model-physics-status を読んで構築済みになるまで待つ(上限 30 秒)。"
+      - "model-physics-settings を開き、model-physics-mode の値、口 PHY の index、口 C の box を読む。"
+    expected:
+      - "読んだ状態行に「構築中」が一度も出ず、「索引: 構築済み(nb ボクセル・v 1 cm・ビットマップ)」になる。"
+      - "model-physics-mode が bitmap、index の kind が bitmap・count が nb、box が B0 と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-4784
+    title: ビットマップで立方体を壁へドラッグすると、壁の手前で止まって赤と接触点が出て、壁を越えない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1584、AC-1449"
+    design_ref: "機能設計 §65.7.1、機能設計 §65.7.2、機能設計 §65.8、機能設計 §65.13"
+    precondition: "手順 PH(ドールハウス棟)の後、手順 PS(方式 = ビットマップ)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 66)。position を (xa, ya, za) と控える。"
+      - "手順 PD(y, (56, 69, za))で、離す前に判定 J と口 PHY を読み、画面の見本を撮る。離して position を読む。"
+    expected:
+      - "xa・ya が (56, 66) ± 0.01。"
+      - "離す前は data-kind が hit・data-contacts が 1 以上、overlays に box-a の hit、口 PHY の contacts が 1 以上。離した後の +y の面(y + 0.5)が 67.91 以上 67.98 以下(+y の壁 68 − クリアランスを越えない)。x・z は (xa, za) ± 0.01。"
+    cleanup: "§2.6"
+
+  - id: FT-4785
+    title: ビットマップで床の点を指して立方体を置くと、床の上に浮いて置かれ、食い込まず当たりにならない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1584、AC-1446"
+    design_ref: "機能設計 §65.6.4、機能設計 §65.6.5、機能設計 §65.7.1、機能設計 §65.13"
+    precondition: "手順 PH(ドールハウス棟)の後、手順 PS(方式 = ビットマップ)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 64)。拾った点を P と控え、position・判定 J・口 PHY を読み、画面の見本を撮る。"
+    expected:
+      - "P の z が 0.05 未満。position の x・y が (56, 64) ± 0.01。底(z − 0.5)が 0.023 以上 0.035 以下(床 0 + クリアランス 0.02 + 0.37〜1.37 v)。data-contacts が 0 で、overlays が空。"
+    cleanup: "§2.6"
+
+  - id: FT-4786
+    title: ビットマップでも、45° 斜めの仕切りへ立方体を Y の軸だけでドラッグすると仕切りに沿って滑る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1450、AC-1584"
+    design_ref: "機能設計 §65.7.1、機能設計 §65.7.2"
+    precondition: "手順 PH(斜め仕切り棟)の後、手順 PS(方式 = ビットマップ)。仕切りはサイト座標の線 x + y = 122。"
+    steps:
+      - "手順 PC(box-c, c1, 57.5, 61.5)。position を (xc, yc, zc) と控える。"
+      - "手順 PD(y, (xc, 67.5, zc))で、離す前に判定 J を読み、画面の見本を撮る。離して position (x, y, z) を読む。"
+    expected:
+      - "xc・yc が (57.5, 61.5) ± 0.01。底(zc − 0.5)が 0.023 以上 0.035 以下。"
+      - "離す前は data-kind が hit・data-contacts が 1 以上。"
+      - "x + y が 120.87 以上 120.99 以下(+x+y の角が仕切りを越えない)。x − y が xc − 67.5 ± 0.25 で、x が xc から 1.5 m 以上減る。z は zc ± 0.01。"
+    cleanup: "§2.6"
+
+  - id: FT-4787
+    title: ビットマップでも、段差の既定 3 cm で 2 cm の板は乗り越えて上に乗り、5 cm の板の手前では止まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1451、AC-1584"
+    design_ref: "機能設計 §65.7.2、機能設計 §65.6.5、機能設計 §65.13"
+    precondition: "手順 PH(ドールハウス棟)の後、手順 PS(方式 = ビットマップ)。手順 PC(slab-a, s2, 56, 64)・手順 PC(slab-b, s5, 53, 64)・手順 PC(box-a, c1, 56, 62)。slab-a の底(z − 0.01)を za0 と控える。"
+    steps:
+      - "box-a を選び、手順 PD(y, (56, 64, z))で離して position を読む。"
+      - "手順 PD(x, (52, 64, z))で、離す前に判定 J と口 PHY を読み、離して position を読む。"
+    expected:
+      - "za0 が 0.023 以上 0.035 以下。y が 64 ± 0.05、底(z − 0.5)が za0 + 0.04 ± 0.005(slab-a の上面 + クリアランス)。"
+      - "離す前は data-kind が hit、overlays に slab-b の hit。−x の面(x − 0.5)が 53.5 以上 53.55 以下、底が 0.023 以上 0.035 以下(slab-a から降りて床)。"
+    cleanup: "§2.6"
+
+  - id: FT-4788
+    title: v 5 cm のビットマップでも、置いた立方体は床の上に、壁へのドラッグは壁の手前に止まり、ずれは v に応じた幅に収まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1584、AC-1449"
+    design_ref: "機能設計 §65.5.2、機能設計 §65.7.1、機能設計 §65.13"
+    precondition: "手順 PH(ドールハウス棟)の後、手順 PS(v = 5、方式 = ビットマップ)。"
+    steps:
+      - "model-physics-status を読む。"
+      - "手順 PC(box-a, c1, 56, 66)。position を (xa, ya, za) と控える。"
+      - "手順 PD(y, (56, 69, za))で、離す前に判定 J を読む。離して position を読む。"
+    expected:
+      - "「索引: 構築済み(n5 ボクセル・v 5 cm・ビットマップ)」の形で、n5 は 1 以上。"
+      - "底(za − 0.5)が 0.038 以上 0.091 以下(床 0 + クリアランス 0.02 + 0.37〜1.37 v)。"
+      - "離す前は data-kind が hit。離した後の +y の面(y + 0.5)が 67.86 以上 67.98 以下(壁 68 − クリアランスを越えない)。"
+    cleanup: "§2.6"
+
+  - id: FT-4789
+    title: 索引の方式を代表点へ戻すと作り直され、状態行が「n 点・v 1 cm」の形と元の点の数に戻る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1584"
+    design_ref: "機能設計 §65.4、機能設計 §65.5.2、機能設計 §65.5.3"
+    precondition: "手順 PH(ドールハウス棟)。状態行の n を n0 と控える。"
+    steps:
+      - "手順 PS(方式 = ビットマップ)。状態行と口 PHY の index を読む。"
+      - "手順 PS(方式 = 代表点)。model-physics-mode の値、状態行、口 PHY の index を読む。"
+    expected:
+      - "状態行がビットマップの形、index の kind が bitmap。"
+      - "model-physics-mode が points、状態行が「索引: 構築済み(n0 点・v 1 cm)」、index の kind が points・count が n0。"
+    cleanup: "§2.6"
+
+  - id: FT-4790
+    title: 索引の方式の選択欄とビットマップの状態行の文言が ja / en で替わる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1456"
+    design_ref: "機能設計 §65.4、機能設計 §65.9.1"
+    precondition: "手順 PH(ドールハウス棟)の後、手順 PS(方式 = ビットマップ)。言語は ja。状態行の数を nb と控える。"
+    steps:
+      - "model-physics-mode の選択肢の文字と model-physics-status を読む。"
+      - "§2.18 の toggleLanguage で en にし、model-physics-mode の選択肢の文字・値と model-physics-status を読む。"
+      - "toggleLanguage で ja に戻し、同じものを読む。"
+    expected:
+      - "選択肢が ja.json の `modelPhysics.mode.points`・`modelPhysics.mode.bitmap`(「代表点(平均)」「ビットマップ」を含む)、状態行が「索引: 構築済み(nb ボクセル・v 1 cm・ビットマップ)」。"
+      - "選択肢が en.json の `modelPhysics.mode.points`・`modelPhysics.mode.bitmap`、状態行が en.json の `modelPhysics.status.readyBitmap` に nb と 1 を入れた文字。値は bitmap のまま、日本語の文字が残らない。"
+      - "1 段目と同じ文字に戻る。"
+    cleanup: "§2.6"

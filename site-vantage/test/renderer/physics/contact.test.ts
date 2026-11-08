@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import { judgeContact, type ContactSettings } from '../../../src/renderer/physics/contact.ts';
-import { rangeOutwardNormal } from '../../../src/renderer/physics/occupancy-index.ts';
+import { type BitmapIndex, columnTop, rangeOutwardNormal } from '../../../src/renderer/physics/occupancy-index.ts';
 import { FLOOR, ID, SETTINGS, makeIndex, modelM, other, plane, toI, wallX } from './physics-fakes.ts';
 
 const S: ContactSettings = { clearance: SETTINGS.clearance, targets: SETTINGS.targets, outside: SETTINGS.outside };
@@ -181,5 +181,101 @@ describe('UT-7055 当たりの nearest は当たった代表点・相手の中�
       expect(r.kind).toBe('model');
       expect(r.nearest).toBe(0);
     }
+  });
+});
+
+// ---- 索引の方式 bitmap の当たりの球化(単体試験仕様 test-unit/model-physics-3.yml) ----
+
+/** 共通の場面の箱で、I の点を含むボクセルを 1 つずつ立てた bitmap の索引(本体の構築を通さず手で組む)。返すのはボクセルの中心(I)も。 */
+function bitmapOf(pointsI: readonly Vec3[], voxel = 0.05): { readonly index: BitmapIndex; readonly centers: Vec3[] } {
+  const base = makeIndex([]);
+  const cell = 0.25;
+  const grid = { ...base.grid, cell };
+  const m = 5;
+  const cells = grid.nx * grid.ny * grid.nz;
+  const cellBlock = new Int32Array(cells).fill(-1);
+  const blocks = new Map<number, number[]>();
+  const centers: Vec3[] = [];
+  for (const p of pointsI) {
+    const g = [0, 1, 2].map((a) => Math.floor((p[a]! - grid.min[a]!) / voxel));
+    const c = Math.floor(g[0]! / m) + grid.nx * (Math.floor(g[1]! / m) + grid.ny * Math.floor(g[2]! / m));
+    const q = (g[0]! % m) + m * ((g[1]! % m) + m * (g[2]! % m));
+    blocks.set(c, [...(blocks.get(c) ?? []), q]);
+    centers.push([0, 1, 2].map((a) => grid.min[a]! + (g[a]! + 0.5) * voxel) as unknown as Vec3);
+  }
+  const order = [...blocks.keys()].sort((a, b) => a - b);
+  const bits = new Uint32Array(order.length * 4);
+  order.forEach((c, b) => {
+    cellBlock[c] = b;
+    for (const q of blocks.get(c)!) bits[b * 4 + (q >>> 5)]! |= 1 << (q & 31);
+  });
+  const index: BitmapIndex = { kind: 'bitmap', origin: base.origin, box: base.box, margin: base.margin, grid, count: pointsI.length, unreadable: 0, voxel, cellBlock, bits };
+  return { index, centers };
+}
+/** 受けた問いの上限を控える M。 */
+function spyM(): { readonly shape: ReturnType<typeof modelM>; readonly limits: number[] } {
+  const shape = modelM();
+  const limits: number[] = [];
+  const real = shape.closestPoint.bind(shape);
+  shape.closestPoint = (pose, p, max) => {
+    limits.push(max);
+    return real(pose, p, max);
+  };
+  return { shape, limits };
+}
+
+describe('UT-7074 h > 0 の当たりの距離は中心から表面への最短の距離 − h√3(負は 0)で、問いの上限はクリアランス + h√3、接触点は中心。h = 0 は今のまま', () => {
+  const { index, centers } = bitmapOf([[1.0, 1.0, 0.3]]);
+  const c = centers[0]!;
+  const LIFT = 0.025 * Math.sqrt(3);
+  /** 中心から M の表面への位置のずれ (dx, dy)(M の +x の面・縦の辺から)。M の高さの中ほど。 */
+  const poseFor = (dx: number, dy: number | null) => ({ position: [c[0] - 0.25 - dx, dy === null ? c[1] : c[1] - 0.25 - dy, c[2] - 0.25] as Vec3, quaternion: ID });
+  it('a. +x の面から 0.04 は cloud・nearest 0', () => {
+    const r = judgeContact(index, modelM(), poseFor(0.04, null), [], S, false);
+    expect(r).toMatchObject({ hit: true, kind: 'cloud', nearest: 0 });
+  });
+  it('b. 縦の辺から (0.04, 0.04) は cloud・nearest ≈ 0.0132672、問いの上限 ≈ 0.0633013', () => {
+    const { shape, limits } = spyM();
+    const r = judgeContact(index, shape, poseFor(0.04, 0.04), [], S, false);
+    expect(r.kind).toBe('cloud');
+    expect(Math.abs(r.nearest! - (Math.hypot(0.04, 0.04) - LIFT))).toBeLessThanOrEqual(1e-6);
+    expect(Math.abs(r.nearest! - 0.0132672)).toBeLessThanOrEqual(1e-6);
+    expect(limits.length).toBeGreaterThan(0);
+    for (const l of limits) expect(Math.abs(l - 0.0633013)).toBeLessThanOrEqual(1e-7);
+    for (const l of limits) expect(Math.abs(l - (0.02 + LIFT))).toBeLessThanOrEqual(1e-12);
+  });
+  it('c. 縦の辺から (0.045, 0.045) は当たり無しで nearest null', () => {
+    const r = judgeContact(index, modelM(), poseFor(0.045, 0.045), [], S, false);
+    expect(r.hit).toBe(false);
+    expect(r.nearest).toBeNull();
+  });
+  it('d. b を collect 真で: 接触点はボクセルの中心、normal は中心 − 最近点の水平の向き', () => {
+    const r = judgeContact(index, modelM(), poseFor(0.04, 0.04), [], S, true);
+    expect(r.contacts).toHaveLength(1);
+    r.contacts[0]!.forEach((v, a) => expect(v).toBeCloseTo(c[a]!, 12));
+    expect(r.normal![0]).toBeCloseTo(Math.SQRT1_2, 9);
+    expect(r.normal![1]).toBeCloseTo(Math.SQRT1_2, 9);
+    expect(r.normal![2]).toBe(0);
+  });
+  it('e. 同じ位置の代表点の points は、面から 0.015 で cloud・nearest 0.015、b の位置は当たり無し、上限はどちらも 0.02', () => {
+    const pts = makeIndex([[c[0], c[1], c[2] + 1]]);
+    const near = spyM();
+    const r1 = judgeContact(pts, near.shape, poseFor(0.015, null), [], S, false);
+    expect(r1.kind).toBe('cloud');
+    expect(r1.nearest!).toBeCloseTo(0.015, 6);
+    const far = spyM();
+    expect(judgeContact(pts, far.shape, poseFor(0.04, 0.04), [], S, false).hit).toBe(false);
+    for (const l of [...near.limits, ...far.limits]) expect(l).toBe(0.02);
+  });
+  it('f. 接地した位置(底 = columnTop の球の頂 + クリアランス)では床のボクセルに当たらない', () => {
+    const floor: Vec3[] = [];
+    for (let x = 0.6; x <= 1.4 + 1e-9; x += 0.05) for (let y = 0.6; y <= 1.4 + 1e-9; y += 0.05) floor.push([x, y, -1.0]);
+    const f = bitmapOf(floor);
+    const top = columnTop(f.index, 0.75, 0.75, 1.25, 1.25, 0.5)!;
+    expect(Math.abs(top - (f.centers[0]![2] + LIFT))).toBeLessThanOrEqual(1e-12);
+    const pose = { position: [1, 1, top + S.clearance] as Vec3, quaternion: ID };
+    expect(judgeContact(f.index, modelM(), pose, [], S, true).hit).toBe(false);
+    // 走査は包む球の外接箱で拾うので、接地の位置から 1 mm 沈めた瞬間に当たる
+    expect(judgeContact(f.index, modelM(), { ...pose, position: [1, 1, top + S.clearance - 0.001] }, [], S, true).kind).toBe('cloud');
   });
 });

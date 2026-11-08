@@ -10,6 +10,7 @@ import { useTmp } from './helpers.ts';
 const tmp = useTmp();
 const KEY: PhysicsIndexKey = {
   format: PHYSICS_INDEX_FORMAT,
+  mode: 'points',
   box: { center: [0, 0, 1], size: [10, 10, 4], yaw: 0 },
   voxel: 0.05,
   occupancyMin: 1,

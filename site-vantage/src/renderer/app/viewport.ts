@@ -1866,7 +1866,7 @@ export class Viewport implements OnDestroy {
       const kind = layer.physicsTint(r.id);
       if (kind !== null) overlays.push({ id: r.id, title: r.working.title, kind });
     }
-    return { overlays, contacts: layer.physicsContactCount() };
+    return { overlays, contacts: layer.physicsContactCount(), index: this.#physics?.index() ?? null };
   }
 
   #probeModel3d(): Model3dProbe | null {

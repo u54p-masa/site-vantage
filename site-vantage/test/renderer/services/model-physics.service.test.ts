@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../../src/shared/crop.ts';
-import { DEFAULT_PHYSICS_VOXEL, type PhysicsKeyCloud } from '../../../src/shared/model-physics.ts';
+import { DEFAULT_PHYSICS_VOXEL, type PhysicsIndexKey, type PhysicsKeyCloud } from '../../../src/shared/model-physics.ts';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import type { IndexRunInput, IndexRunOutcome, IndexRunProgress } from '../../../src/renderer/physics/index-run.ts';
 import type { OccupancyIndex } from '../../../src/renderer/physics/occupancy-index.ts';
@@ -132,7 +132,7 @@ describe('UT-7037 setEnabled・active・切ったときの後始末', () => {
     expect(h.service.progress()?.stage).toBe('points');
     await h.finish();
     expect(h.service.indexState()).toBe('ready');
-    expect(h.service.stats()).toEqual({ points: FLOOR.length, voxel: DEFAULT_PHYSICS_VOXEL, unreadable: 1 });
+    expect(h.service.stats()).toEqual({ kind: 'points', indexCount: FLOOR.length, voxel: DEFAULT_PHYSICS_VOXEL, unreadable: 1 });
     expect(h.buildShape).toHaveBeenCalledTimes(2);
     expect(h.cache.write).toHaveBeenCalledTimes(1);
   });
@@ -204,7 +204,7 @@ describe('UT-7038 setSetting・setVoxel・rebuild・cancel と構築の失敗', 
     await h.ready();
     h.service.setVoxel(0.02);
     await flush();
-    expect(h.patches.at(-1)).toEqual({ physicsVoxel: { instanceId: 'i1', siteId: 7, voxel: 0.02 } });
+    expect(h.patches.at(-1)).toEqual({ physicsVoxel: { instanceId: 'i1', siteId: 7, voxel: 0.02, mode: 'points' } });
     expect(h.run).toHaveBeenCalledTimes(2);
     expect(h.pending.at(-1)!.input.voxel).toBe(0.02);
   });
@@ -426,11 +426,11 @@ describe('UT-7040 コントローラへの口は姿勢と判定を返すだけ�
 });
 
 describe('UT-7037 の分岐: 入切と active の前提', () => {
-  it('サイトが無い間の settings は既定の v、points は索引が無ければ 0', () => {
+  it('サイトが無い間の settings は既定の v、indexCount は索引が無ければ 0', () => {
     const h = harness();
     h.site.set(null);
     expect(h.service.settings().voxel).toBe(DEFAULT_PHYSICS_VOXEL);
-    expect(h.service.points()).toBe(0);
+    expect(h.service.indexCount()).toBe(0);
   });
   it('入っているときの入・切っているときの切は patch を呼ばない', async () => {
     const h = harness();
@@ -440,7 +440,7 @@ describe('UT-7037 の分岐: 入切と active の前提', () => {
     h.settingsPort.patch.mockClear();
     h.service.setEnabled(true);
     expect(h.settingsPort.patch).not.toHaveBeenCalled();
-    expect(h.service.points()).toBe(FLOOR.length);
+    expect(h.service.indexCount()).toBe(FLOOR.length);
   });
   it('層が無い間に切っても投げず、層・形・姿勢が無ければ判定しない', async () => {
     const h = harness();
@@ -658,5 +658,67 @@ describe('UT-7040 の分岐: 縁の判定・区画の外の階・残る待ち', 
     h.service.queueDrop('A', hint);
     h.service.rowsChanged();
     expect(h.service.takeQueued('A')).toBe(hint);
+  });
+});
+
+describe('UT-7075 setMode は方式を今の v といっしょに 1 つの行で保存して作り直し、同じ値では作り直さず、鍵と構築の入力に方式が入り、統計は方式と indexCount を持ち、tooLarge で failed', () => {
+  const keysRead = (h: ReturnType<typeof harness>): PhysicsIndexKey[] => (h.cache.read.mock.calls as unknown as [number, PhysicsIndexKey][]).map((c) => c[1]);
+  const bitmapIndex = (count: number): OccupancyIndex => {
+    const base = makeIndex([]);
+    return { kind: 'bitmap', origin: base.origin, box: base.box, margin: base.margin, grid: base.grid, count, unreadable: 0, voxel: 0.02, cellBlock: new Int32Array(base.grid.nx * base.grid.ny * base.grid.nz).fill(-1), bits: new Uint32Array(0) };
+  };
+  it('a〜d. setMode(bitmap) は v 0.01 と一緒に保存し、鍵と入力の mode が bitmap、同じ値では作り直さず、setVoxel は mode bitmap を保ち、bitmap の索引で ready', async () => {
+    const h = harness();
+    await h.ready();
+    expect(h.service.settings().mode).toBe('points');
+    h.service.setMode('bitmap');
+    await flush();
+    expect(h.patches.at(-1)).toEqual({ physicsVoxel: { instanceId: 'i1', siteId: 7, voxel: 0.01, mode: 'bitmap' } });
+    expect(h.service.settings().mode).toBe('bitmap');
+    expect(keysRead(h).at(-1)).toMatchObject({ mode: 'bitmap', cell: 0.25, voxel: 0.01 });
+    expect(h.pending.at(-1)!.input).toMatchObject({ mode: 'bitmap', cell: 0.25 });
+    expect(h.run).toHaveBeenCalledTimes(2);
+    // b. 同じ値では作り直さない
+    h.service.setMode('bitmap');
+    await flush();
+    expect(h.run).toHaveBeenCalledTimes(2);
+    // c. setVoxel は今の方式と一緒の行(v 0.02 の bitmap のセルの一辺は 0.26)
+    h.service.setVoxel(0.02);
+    await flush();
+    expect(h.patches.at(-1)).toEqual({ physicsVoxel: { instanceId: 'i1', siteId: 7, voxel: 0.02, mode: 'bitmap' } });
+    expect(h.pending.at(-1)!.input).toMatchObject({ mode: 'bitmap', voxel: 0.02 });
+    expect(h.pending.at(-1)!.input.cell).toBeCloseTo(0.26, 12);
+    // d. bitmap の索引で ready
+    await h.finish({ ok: true, index: bitmapIndex(9), stats: { nodes: 1, points: 1, representatives: 9, unreadable: 0, elapsedMs: 1 } });
+    expect(h.service.indexState()).toBe('ready');
+    expect(h.service.stats()).toEqual({ kind: 'bitmap', indexCount: 9, voxel: 0.02, unreadable: 0 });
+    expect(h.service.indexCount()).toBe(9);
+    expect(h.service.index()).toEqual({ kind: 'bitmap', count: 9 });
+  });
+  it('e. 構築が tooLarge に終わると failed・failure tooLarge', async () => {
+    const h = harness();
+    h.service.setEnabled(true);
+    await flush();
+    await h.finish({ ok: false, reason: 'tooLarge' });
+    expect([h.service.indexState(), h.service.failure()]).toEqual(['failed', 'tooLarge']);
+    expect(h.service.index()).toBeNull();
+  });
+  it('f. 行の mode が bitmap のサイトへ替えると、キャッシュを読む鍵の mode が bitmap', async () => {
+    const h = harness();
+    await h.ready();
+    h.settings.update((s) => ({ ...s, physicsVoxels: [{ instanceId: 'i1', siteId: 8, voxel: 0.03, mode: 'bitmap' }] }));
+    h.site.set({ handle: 4, instanceId: 'i1', siteId: 8 });
+    h.service.refresh();
+    await flush();
+    const key = keysRead(h).at(-1)!;
+    expect(key).toMatchObject({ mode: 'bitmap', voxel: 0.03 });
+    expect(key.cell).toBeCloseTo(0.27, 12);
+  });
+  it('setMode はサイトが無ければ何もしない', () => {
+    const h = harness();
+    h.site.set(null);
+    h.service.setMode('bitmap');
+    expect(h.patches).toEqual([]);
+    expect(h.service.settings().mode).toBe('points');
   });
 });

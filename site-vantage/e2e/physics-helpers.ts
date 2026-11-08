@@ -476,9 +476,37 @@ export interface PhysicsSettingsPatch {
   readonly clearanceCm?: number;
   readonly stepCm?: number;
   readonly voxelCm?: number;
+  /** 索引の方式(model-physics-mode。機能設計 §65.9.1)。 */
+  readonly mode?: IndexMode;
 }
 
-/** 手順 PS: model-physics-settings を開いて欄を変える。v を変えたら構築済み(v <v> cm)まで待つ(上限 60 秒)。 */
+/** 索引の方式(代表点 / ビットマップ)。 */
+export type IndexMode = 'points' | 'bitmap';
+
+/** 状態行の「索引: 構築済み(n ボクセル・v <v> cm・ビットマップ)」の n(機能設計 §65.4)。 */
+export function readyBitmapCount(text: string, v = 1): number | null {
+  const m = new RegExp(`^索引: 構築済み[((]([\\d,]+) ボクセル・v ${v} cm・ビットマップ[))]$`).exec(text);
+  return m === null ? null : Number(m[1]!.replaceAll(',', ''));
+}
+
+/** 方式 mode・v <v> cm の構築済みまで待って数を返す(points は waitReady と同じ)。 */
+export async function waitReadyMode(a: AppHandle, timeout: number, v: number, mode: IndexMode): Promise<number> {
+  if (mode === 'points') return waitReady(a, timeout, v);
+  await expect.poll(async () => { const st = await statusOf(a); return st.state === 'ready' && readyBitmapCount(st.text, v) !== null; }, { timeout }).toBe(true);
+  const st = await statusOf(a);
+  const n = readyBitmapCount(st.text, v);
+  expect(n, st.text).not.toBeNull();
+  return n!;
+}
+
+/** model-physics-settings を開く(開いていれば何もしない)。 */
+export async function openPhysicsSettings(a: AppHandle): Promise<void> {
+  const toggle = a.testId('model-physics-settings');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
+
+/** 手順 PS: model-physics-settings を開いて欄を変える。v・方式を変えたら構築済み(v <v> cm・その方式の形)まで待つ(上限 60 秒)。v と方式を両方変えるときは v を先に変えて待ってから方式を変える。 */
 export async function setPhysics(a: AppHandle, s: PhysicsSettingsPatch): Promise<void> {
   const toggle = a.testId('model-physics-settings');
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
@@ -496,7 +524,13 @@ export async function setPhysics(a: AppHandle, s: PhysicsSettingsPatch): Promise
   if (s.stepCm !== undefined) await a.testId('model-physics-step').fill(String(s.stepCm));
   if (s.voxelCm !== undefined) {
     await a.testId('model-physics-voxel').fill(String(s.voxelCm));
-    await waitReady(a, 60_000, s.voxelCm);
+    // 方式は今の選択欄の値(既定は代表点)。
+    await waitReadyMode(a, 60_000, s.voxelCm, (await a.testId('model-physics-mode').inputValue()) as IndexMode);
+  }
+  if (s.mode !== undefined) {
+    await a.testId('model-physics-mode').selectOption(s.mode);
+    await expect(a.testId('model-physics-mode')).toHaveValue(s.mode);
+    await waitReadyMode(a, 60_000, Number(await a.testId('model-physics-voxel').inputValue()), s.mode);
   }
   await a.page.waitForTimeout(300);
 }

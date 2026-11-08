@@ -2,6 +2,7 @@
 // 全解像度の読み取り(FullResReader)を索引の範囲(箱を広げた有向の箱)の交わりで走らせ、ノードを worker へ流す。表示の写しと共有の予算は使わない(§61.5 と同じ)。
 // 読めない・復号できないノードは失敗にせず数え、口の包みで点 0 のノードにして流す(collision-run.ts と同じ作り)。
 import type { CropBox } from '../../shared/crop.ts';
+import { PHYSICS_INDEX_MAX_BYTES, type PhysicsIndexMode } from '../../shared/model-physics.ts';
 import type { Result } from '../../shared/result.ts';
 import { COLLISION_BUDGET_BYTES, boxFilter, quaternionMatrix, type JudgeBox } from '../model-collision/collision-judge.ts';
 import type { HideShape } from '../view/hide-volume.ts';
@@ -15,6 +16,8 @@ import type { PhysicsRequest, PhysicsResponse } from './physics-protocol.ts';
 export type PhysicsWorkerPort = Pick<Worker, 'postMessage' | 'addEventListener' | 'removeEventListener'>;
 
 export interface IndexRunInput {
+  /** 索引の方式(begin へそのまま渡す)。 */
+  readonly mode: PhysicsIndexMode;
   readonly sources: readonly FullResSource[];
   readonly box: CropBox;
   readonly margin: number;
@@ -31,13 +34,13 @@ export interface IndexRunStats {
   readonly nodes: number;
   /** 読んだ点の数。 */
   readonly points: number;
-  /** 代表点の数。 */
+  /** ボクセルの数(points は代表点の数、bitmap は立っているビットの数)。 */
   readonly representatives: number;
   readonly unreadable: number;
   readonly elapsedMs: number;
 }
 
-export type IndexRunFailure = 'hierarchy' | 'invalid' | 'tooMany' | 'memory' | 'aborted';
+export type IndexRunFailure = 'hierarchy' | 'invalid' | 'tooMany' | 'tooLarge' | 'memory' | 'aborted';
 export type IndexRunOutcome = { readonly ok: true; readonly index: OccupancyIndex; readonly stats: IndexRunStats } | { readonly ok: false; readonly reason: IndexRunFailure };
 
 export interface IndexRunProgress {
@@ -53,9 +56,10 @@ export interface IndexRunDeps {
   readonly sleep: FullResDeps['sleep'];
   readonly now: () => number;
   readonly worker: PhysicsWorkerPort;
-  /** 間引きの表の上限と代表点の上限(試験で差し替える)。 */
+  /** 途中の表の上限・代表点の上限・索引のバイト数の上限(試験で差し替える)。 */
   readonly tableLimitBytes?: number;
   readonly pointsMax?: number;
+  readonly indexBytesLimit?: number;
 }
 
 /** 読めないノードの印(長さ 0 のバイト列。同じ実体で見分ける)。 */
@@ -114,6 +118,7 @@ export async function runPhysicsIndex(input: IndexRunInput, deps: IndexRunDeps, 
   post({
     type: 'begin',
     generation,
+    mode: input.mode,
     origin: box.center,
     box,
     margin: input.margin,
@@ -124,6 +129,7 @@ export async function runPhysicsIndex(input: IndexRunInput, deps: IndexRunDeps, 
     hide: input.hide,
     tableLimitBytes: deps.tableLimitBytes ?? PHYSICS_VOXEL_TABLE_LIMIT_BYTES,
     pointsMax: deps.pointsMax ?? PHYSICS_POINTS_MAX,
+    indexBytesLimit: deps.indexBytesLimit ?? PHYSICS_INDEX_MAX_BYTES,
   });
   let early: PhysicsResponse | 'crashed' | 'aborted' | null = null;
   void answer.promise.then((r) => {
@@ -193,6 +199,7 @@ export async function runPhysicsIndex(input: IndexRunInput, deps: IndexRunDeps, 
   if (r === 'crashed') return { ok: false, reason: 'memory' };
   if (r.type === 'failure') return { ok: false, reason: r.reason };
   progress({ stage: 'voxel', done: 1, total: 1 });
-  const index: OccupancyIndex = { origin: box.center, box, margin: input.margin, grid: r.grid, cellStart: r.cellStart, positions: r.positions, unreadable };
-  return { ok: true, index, stats: { nodes, points, representatives: r.positions.length / 3, unreadable, elapsedMs: deps.now() - started } };
+  const common = { origin: box.center, box, margin: input.margin, grid: r.grid, count: r.count, unreadable };
+  const index: OccupancyIndex = r.kind === 'points' ? { ...common, kind: 'points', cellStart: r.cellStart, positions: r.positions } : { ...common, kind: 'bitmap', voxel: input.voxel, cellBlock: r.cellBlock, bits: r.bits };
+  return { ok: true, index, stats: { nodes, points, representatives: r.count, unreadable, elapsedMs: deps.now() - started } };
 }

@@ -2,7 +2,7 @@
 // 入切・設定・索引の状態・形の持ち主・判定の結果・契機を持ち、Model3dController へは位置と判定を計算して返すだけの口を出す(層と場面への書き込みはコントローラが行う)。
 import { computed, signal } from '@angular/core';
 import type { CropBox } from '../../shared/crop.ts';
-import { DEFAULT_MODEL_PHYSICS, findPhysicsVoxel, type ModelPhysicsPatch, type ModelPhysicsSettings, type PhysicsKeyCloud, type PhysicsIndexKey } from '../../shared/model-physics.ts';
+import { DEFAULT_MODEL_PHYSICS, findPhysicsMode, findPhysicsVoxel, type ModelPhysicsPatch, type ModelPhysicsSettings, type PhysicsIndexMode, type PhysicsKeyCloud, type PhysicsIndexKey } from '../../shared/model-physics.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import { type ContactModel, type ContactResult, type Quat, type ShapePort, type ShapePose, insideRange, judgeContact } from '../physics/contact.ts';
 import { type DropInput, type DropStart, drop } from '../physics/drop.ts';
@@ -10,7 +10,7 @@ import { HeightMapCache } from '../physics/height-map.ts';
 import { physicsIndexKey } from '../physics/index-cache.ts';
 import type { IndexRunInput, IndexRunOutcome, IndexRunProgress } from '../physics/index-run.ts';
 import { ShapeCache } from '../physics/model-shape.ts';
-import { type OccupancyIndex, indexPointCount } from '../physics/occupancy-index.ts';
+import { type OccupancyIndex, indexCellSize, indexCount } from '../physics/occupancy-index.ts';
 import { PHYSICS_CELL_M, PHYSICS_INDEX_MARGIN_M } from '../physics/physics-constants.ts';
 import { classifyFace, type DropHint } from '../physics/surface-normal.ts';
 import { type SweepSettings, sweepMove } from '../physics/sweep.ts';
@@ -21,7 +21,7 @@ import type { FullResSource } from '../volume/full-res-reader.ts';
 import type { SettingsService } from './settings.service.ts';
 
 export type PhysicsIndexState = 'off' | 'noCrop' | 'loading' | 'building' | 'ready' | 'stale' | 'failed';
-export type PhysicsFailure = 'hierarchy' | 'invalid' | 'tooMany' | 'memory';
+export type PhysicsFailure = 'hierarchy' | 'invalid' | 'tooMany' | 'tooLarge' | 'memory';
 export type PhysicsJudgementKind = 'hit' | 'edge' | 'outside';
 
 export interface PhysicsJudgement {
@@ -31,14 +31,18 @@ export interface PhysicsJudgement {
 }
 
 export interface PhysicsStats {
-  readonly points: number;
+  /** 出来ている索引の方式(状態行の文言を選ぶ)。 */
+  readonly kind: PhysicsIndexMode;
+  /** ボクセルの数。 */
+  readonly indexCount: number;
   readonly voxel: number;
   readonly unreadable: number;
 }
 
-/** 全体の設定と開いているサイトの v を合わせた値。 */
+/** 全体の設定と開いているサイトの v・索引の方式を合わせた値。 */
 export interface PhysicsEffectiveSettings extends ModelPhysicsSettings {
   readonly voxel: number;
+  readonly mode: PhysicsIndexMode;
 }
 
 /** 層のうち簡易物理が使う口(Model3dLayer が満たす。位置・姿勢・尺度はサイト座標の外側の変形)。 */
@@ -127,8 +131,10 @@ export class ModelPhysicsService {
   readonly settings = computed<PhysicsEffectiveSettings>(() => {
     const s = this.#deps.settings.settings();
     const site = this.#deps.site();
-    const voxel = site === null ? findPhysicsVoxel([], '', 0) : findPhysicsVoxel(s.physicsVoxels, site.instanceId, site.siteId);
-    return { ...(s.modelPhysics ?? DEFAULT_MODEL_PHYSICS), voxel };
+    const rows = site === null ? [] : s.physicsVoxels;
+    const voxel = findPhysicsVoxel(rows, site?.instanceId ?? '', site?.siteId ?? 0);
+    const mode = findPhysicsMode(rows, site?.instanceId ?? '', site?.siteId ?? 0);
+    return { ...(s.modelPhysics ?? DEFAULT_MODEL_PHYSICS), voxel, mode };
   });
 
   /** 使える索引と、その鍵の文字列。 */
@@ -157,9 +163,14 @@ export class ModelPhysicsService {
     return this.settings().enabled && this.#index !== null && st !== 'off' && st !== 'noCrop';
   }
 
-  /** 代表点の数(索引が無ければ 0)。 */
-  points(): number {
-    return this.#index === null ? 0 : indexPointCount(this.#index);
+  /** 索引のボクセルの数(索引が無ければ 0)。 */
+  indexCount(): number {
+    return this.#index === null ? 0 : indexCount(this.#index);
+  }
+
+  /** 試験の口が読む索引の方式と数(索引が無ければ null。§65.14)。 */
+  index(): { readonly kind: PhysicsIndexMode; readonly count: number } | null {
+    return this.#index === null ? null : { kind: this.#index.kind, count: indexCount(this.#index) };
   }
 
   // ---- 区画の口 ----
@@ -189,11 +200,20 @@ export class ModelPhysicsService {
     this.refresh();
   }
 
-  /** 開いているサイトの v を保存する(索引を作り直す)。 */
+  /** 開いているサイトの v を保存する(今の方式といっしょに 1 つの行で。索引を作り直す)。 */
   setVoxel(voxel: number): void {
+    this.#saveVoxelRow(voxel, this.settings().mode);
+  }
+
+  /** 開いているサイトの索引の方式を保存する(今の v といっしょに 1 つの行で。索引を作り直す)。 */
+  setMode(mode: PhysicsIndexMode): void {
+    this.#saveVoxelRow(this.settings().voxel, mode);
+  }
+
+  #saveVoxelRow(voxel: number, mode: PhysicsIndexMode): void {
     const site = this.#deps.site();
     if (site === null) return;
-    void this.#deps.settings.patch({ physicsVoxel: { instanceId: site.instanceId, siteId: site.siteId, voxel } });
+    void this.#deps.settings.patch({ physicsVoxel: { instanceId: site.instanceId, siteId: site.siteId, voxel, mode } });
     this.refresh();
   }
 
@@ -338,7 +358,7 @@ export class ModelPhysicsService {
     const box = this.#deps.crop.settled();
     if (box === null) return null;
     const s = this.settings();
-    return physicsIndexKey({ box, voxel: s.voxel, occupancyMin: s.occupancyMin, margin: PHYSICS_INDEX_MARGIN_M, cell: PHYSICS_CELL_M, hide: this.#deps.hide(), clouds: this.#deps.clouds() });
+    return physicsIndexKey({ mode: s.mode, box, voxel: s.voxel, occupancyMin: s.occupancyMin, margin: PHYSICS_INDEX_MARGIN_M, cell: indexCellSize(s.mode, s.voxel, PHYSICS_CELL_M), hide: this.#deps.hide(), clouds: this.#deps.clouds() });
   }
 
   /** キャッシュ → 構築の順に用意する。作り直しの間も古い索引で判定を続け、作り終えたら一度に入れ替える。 */
@@ -363,7 +383,7 @@ export class ModelPhysicsService {
     }
     this.indexState.set('building');
     this.progress.set({ stage: 'hierarchy', done: 0, total: 0 });
-    const input: IndexRunInput = { sources: this.#deps.sources(), box: key.box, margin: key.margin, cell: key.cell, voxel: key.voxel, occupancyMin: key.occupancyMin, hide: this.#deps.hide(), generation: ++this.#workerGeneration };
+    const input: IndexRunInput = { mode: key.mode, sources: this.#deps.sources(), box: key.box, margin: key.margin, cell: key.cell, voxel: key.voxel, occupancyMin: key.occupancyMin, hide: this.#deps.hide(), generation: ++this.#workerGeneration };
     const outcome = await this.#deps.run(input, abort.signal, (p) => {
       if (generation === this.#generation) this.progress.set(p);
     });
@@ -388,7 +408,7 @@ export class ModelPhysicsService {
     this.progress.set(null);
     this.#index = index;
     this.#indexKey = keyText;
-    this.stats.set({ points: indexPointCount(index), voxel, unreadable: index.unreadable });
+    this.stats.set({ kind: index.kind, indexCount: indexCount(index), voxel, unreadable: index.unreadable });
     this.indexState.set(sameBox(this.#deps.crop.box(), this.#deps.crop.settled()) ? 'ready' : 'stale');
     for (const r of this.#deps.rows()) if (r.ready) this.#shape(r.id);
   }

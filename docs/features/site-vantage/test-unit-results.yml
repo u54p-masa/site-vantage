@@ -25,6 +25,7 @@ meta:
     physics_scope: "3D モデルの簡易物理 UT-7000〜7048(2026-11-06)。vitest v8 は対象 16 ファイルだけを回した値(全体 % は無関係)"
     physics_slide_scope: "壁ずりの接線投影(20261108-site-vantage-physics-slide-tangent、2026-11-08)。vitest v8 は test/renderer/physics・shared/model-physics・model-physics.service・model3d-controller の 4 対象で src/renderer/physics/** だけを計測した値"
     physics_slide_ts_branch: "分岐 100 目標: contact 100(52/52)・sweep 100(104/104)・drop 100(68/68)・occupancy-index 100(60/60)・height-map 100(18/18)の 5 ファイルとも達成(2026-11-08、角の取りこぼし edgeDrop・垂直の再配置と同時変形の judge・Escape の取り消しの後、4 対象 14 ファイル 306 件 pass で計測)。参考 index-build・surface-normal・index-cache 100、index-run 97.05(33/34)、model-shape 94.11(32/34)、physics-protocol 91.3(21/23)(今回の対象外)。"
+    physics_bitmap_ts_branch: "索引の方式(代表点 / 疎ビットマップ、20261108-site-vantage-physics-index-bitmap、2026-11-08)。簡易物理 scoped 25 ファイル 790 件で簡易物理の 16 ファイルだけを計測。分岐 100 目標: occupancy-index 100(101/101)・index-build 100(57/57)・contact 100(56/56)・shared/model-physics 100(156/156)達成、physics-protocol 92.00(23/25、未達。100・130 行目)。90 以上目標: index-run 97.37(37/38)・index-cache 100(42/42)・model-physics.service 97.51(196/201)・physics-index-store 100(36/36)・settings-store 98.94(187/189)達成。参考 sweep・drop・height-map・surface-normal 100、model-shape 94.12"
     physics_ts_branch: "分岐 100 目標: contact 100 / occupancy-index 97.8(45/46)/ drop 95.0(57/60)/ height-map 93.8(15/16)/ index-build 93.1(27/29)/ surface-normal 90.0(9/10)/ sweep 89.5(51/57)/ physics-protocol 82.6(19/23)/ shared/model-physics 91.7(133/145)は未達(contact 以外)。90 以上目標: index-cache 91.3 達成 / index-run 82.3(28/34)・model-shape 73.1(19/26)・physics-index-store 83.3(30/36)・model-physics.service 62.8(118/188)は未達。対象合計 83.5(614/735)、行 96.1"
     hide_outline_scope: "スペースクリアの 3D 枠線 UT-6869〜6882(2026-11-06)。vitest v8 は hide-volume.ts と hide-volume-layer.ts だけを回した値"
     hide_outline_ts_branch: "合計 分岐 98.68 / 行 99.55。hide-volume-layer.ts 分岐 95.45・行 98.71(116 行目が未到達)。hide-volume.ts は表に出ない(全 100%)"
@@ -33,14 +34,15 @@ meta:
   last_run:
     date: '2026-11-08'
     by: 単体試験実行者(unit-test-runner)
-    task: ../../tasks/done/20261108-site-vantage-physics-slide-tangent.md
-    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest・v8 カバレッジ(devcontainer の Node 22)。作業ツリーは未コミットの簡易物理の改修を含む"
-    command: "cd site-vantage && npx vitest run test/shared/model-physics test/renderer/physics test/main/physics-index-store test/main/ipc test/main/cache/cache-service test/main/settings-store test/renderer/services/model-physics.service test/renderer/services/settings.service test/renderer/services/crop.service test/renderer/view test/renderer/app/model3d/model-physics-panel test/renderer/mesh/mesh-voxel test/shared/bridge-api(126 ファイル 1,779 件 pass・fail 0・exit 0)。カバレッジは test/renderer/physics test/shared/model-physics test/renderer/services/model-physics.service test/renderer/view/model3d/model3d-controller に --coverage --coverage.include='src/renderer/physics/**'(14 ファイル 306 件 pass)"
-    command_scoped: "同上(meta.command_scoped の簡易物理の行 + Escape の取り消しの経路の test/renderer/view 全体 + test/shared/bridge-api。全体回帰は未実施)"
-    summary: {pass: 23, fail: 0, blocked: 0, untested: 0}   # 範囲: 20261108-site-vantage-physics-slide-tangent の UT-7000・7016・7018・7026・7028・7030・7031・7033・7035・7040・7045・7049〜7060(角の取りこぼし edgeDrop・垂直の再配置と同時変形の judge・オービットでの Escape の取り消しの後の再実施。追加の項 UT-7018 a/b・7028 e・7045 d/g/e′・7059 b を含む)。UT-7040 は h(judge の範囲の外)の追加後に model-physics.service を単独で再実行し 16 件 pass。回帰(簡易物理 scoped + view の 1,779 件)も全 pass
-    not_executed: "全体の meta.command(全体回帰・型検査・ビルド)はオーケストレータの指示の範囲外で未実施。回帰として流した簡易物理・view の他のケースは全て pass だが、今回の対象外として results を書き換えていない。分岐 100% 目標(contact・sweep・drop・occupancy-index・height-map)は全て達成。"
+    task: ../../tasks/doing/20261108-site-vantage-physics-index-bitmap.md
+    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest・v8 カバレッジ(devcontainer の Node 22)、inference の .venv の pytest、cad の .venv の pytest。作業ツリーは未コミットの索引の方式(代表点 / 疎ビットマップ)の改修を含む。E2E の実行者が並行して動いている"
+    command: "npm run typecheck(exit 0)→ 対象 10 ファイル(test/shared/model-physics・renderer/physics の occupancy-index・index-build・physics-protocol・index-run・index-cache・contact、main/settings-store、services/model-physics.service、app/model3d/model-physics-panel)383 件 pass → 簡易物理 scoped 25 ファイル 790 件 pass → meta.command の全手順(npm ci を除く): inference pytest 386 passed(行+分岐 98%)、tests/out の 3 ファイルあり、npx vitest run --coverage 全件 490 ファイル 6,983 件中 6 件 fail(→ common_causes[1]、3 ファイルの単独の再実行で 148 件 pass)、npm run build exit 0、cad pytest 27 passed(.venv/bin/pytest で直接。行+分岐 95%)、check_docs_yaml・check_unit_test_ids・check_design_refs・check_spec_source_paths すべて exit 0。カバレッジは scoped 25 ファイルに --coverage.include で簡易物理の 16 ファイルを絞って計測"
+    command_scoped: "npx vitest run test/shared/model-physics test/renderer/physics test/main/physics-index-store test/main/ipc test/main/cache/cache-service test/main/settings-store test/renderer/services/model-physics.service test/renderer/services/settings.service test/renderer/services/crop.service test/renderer/view/model3d/model3d-layer test/renderer/view/model3d/model3d-controller test/renderer/app/model3d/model-physics-panel test/renderer/mesh/mesh-voxel(25 ファイル 790 件 pass・exit 0)"
+    summary: {pass: 23, fail: 0, blocked: 0, untested: 0}   # 範囲: 20261108-site-vantage-physics-index-bitmap の新規 UT-7061〜7077 と期待を見直した UT-7001・7002・7009・7010・7037・7038。全件の回帰で落ちた 6 件(UT-18・UT-2046・UT-1745 ×2・UT-1747・UT-W951)は対象外で、results は書き換えていない
+    not_executed: "(1) meta.command の npm ci は E2E の実行者が並行して node_modules を使っているため流していない。(2) inference/ocr の pytest は uv が PATH に無く ocr の .venv も無いため未実施(cad は .venv/bin/pytest で直接流した)。(3) 全件の --coverage は 6 件 fail のためカバレッジの報告が出ず、カバレッジは scoped の対象で取り直した。(4) 分岐の目標未達: physics-protocol.ts 92.00(23/25。100 目標。fail() の generation ?? −1 の右側(100 行目)と finish の builder === null の早期 return(130 行目)が未到達。前回 91.3(21/23)から残る 2 分岐)。他の目標(occupancy-index・index-build・contact・shared/model-physics 100、index-run 97.37・index-cache 100・model-physics.service 97.51・physics-index-store 100・settings-store 98.94)は達成"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "[0] 2026-11-07 CAD の絞った実行に --coverage を付けた回で、テストは 437 件 pass のまま Unhandled Rejection『EnvironmentTeardownError: [vitest-worker]: Closing rpc while \"onUserConsoleLog\" was pending』(test/main/test-hooks.test.ts 由来)が出て vitest が exit 1(--coverage を付けたもう 1 回も 437 件 pass で exit 1。json 出力のため原因の文は未取得)。--coverage なしの同じ対象と、test-hooks 単独(--coverage あり 2 回・なし 1 回)では出ない。負荷の高いときに後片付けと console 出力が競る間欠の事象とみられる(未修正)"
+      - "[1] 2026-11-08 全件の npx vitest run --coverage(inference の pytest 46 分の直後・E2E の並行実行の下)で、今回の変更と無関係の 6 件が落ちた: test/main/ivion-client の UT-18 c は一時フォルダの片付けで ENOTEMPTY(/tmp/sv-main-*)、test/main/mesh/mesh-pano の UT-2046 b と test/renderer/ai/label-candidates の UT-1745 ×2・UT-1747・UT-W951 は 5 秒のタイムアウト。3 ファイルの単独の再実行では 148 件すべて pass。負荷による間欠と見ているが、根拠は再実行の 1 回だけ"
 results:
   UT-170: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-171: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
@@ -1371,16 +1373,16 @@ results:
   UT-3223: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。 左パネルの節に project(§63)を足した期待値で流した。"}
   UT-4030: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。 左パネルの節に project(§63)を足した期待値で流した。"}
   UT-7000: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 7 件すべて pass。"}
-  UT-7001: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 22 件すべて pass。"}
-  UT-7002: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 6 件すべて pass。"}
+  UT-7001: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 26 件すべて pass。"}
+  UT-7002: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 6 件すべて pass。"}
   UT-7003: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
   UT-7004: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 6 件すべて pass。"}
   UT-7005: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
   UT-7006: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
   UT-7007: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
   UT-7008: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 7 件すべて pass。"}
-  UT-7009: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
-  UT-7010: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 15 件すべて pass。"}
+  UT-7009: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 6 件すべて pass。"}
+  UT-7010: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 16 件すべて pass。"}
   UT-7011: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
   UT-7012: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
   UT-7013: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
@@ -1407,8 +1409,8 @@ results:
   UT-7034: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
   UT-7035: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 7 件すべて pass。"}
   UT-7036: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
-  UT-7037: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
-  UT-7038: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 10 件すべて pass。"}
+  UT-7037: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 10 件すべて pass。"}
+  UT-7038: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 15 件すべて pass。"}
   UT-7039: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 7 件すべて pass。"}
   UT-7040: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)と、UT-7040 h の追加後の test/renderer/services/model-physics.service 単独の再実行(50 件 pass)で該当 it 16 件すべて pass。"}
   UT-7041: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
@@ -1431,6 +1433,23 @@ results:
   UT-7058: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 2 件すべて pass。"}
   UT-7059: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 2 件すべて pass。"}
   UT-7060: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 1 件すべて pass。"}
+  UT-7061: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 9 件すべて pass。"}
+  UT-7062: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 11 件すべて pass。"}
+  UT-7063: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 8 件すべて pass。"}
+  UT-7064: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 4 件すべて pass。"}
+  UT-7065: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 4 件すべて pass。"}
+  UT-7066: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 5 件すべて pass。"}
+  UT-7067: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 3 件すべて pass。"}
+  UT-7068: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 4 件すべて pass。"}
+  UT-7069: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 4 件すべて pass。"}
+  UT-7070: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 10 件すべて pass。"}
+  UT-7071: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 7 件すべて pass。"}
+  UT-7072: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 4 件すべて pass。"}
+  UT-7073: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 3 件すべて pass。"}
+  UT-7074: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 6 件すべて pass。"}
+  UT-7075: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 4 件すべて pass。"}
+  UT-7076: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 2 件すべて pass。"}
+  UT-7077: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 2 件すべて pass。"}
 
   UT-1405: {status: pass, date: '2026-11-06', note: "vitest(test/renderer/services/model3d-scene.service と test/renderer/view/model3d、19 ファイル 139 件)で該当 it 1 件 pass(test/renderer 全体 225 ファイル 2394 件も pass)。"}
 

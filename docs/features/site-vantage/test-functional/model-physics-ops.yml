@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(簡易物理と 3D モデルの操作の組み合わせ。FT-4730〜FT-4799)。
+# test-functional.yml の分割パーツ(簡易物理と 3D モデルの操作の組み合わせ。FT-4730〜FT-4755)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順(手順 PH・PC・PD・PS・PR、判定 J、口 PHY、形 c1・c2・s2・s5・k1、角と半幅、止まった位置の許容)は ../test-functional.md §2.19。cleanup はすべて §2.6。
 # 各ケースは手順 PH から始めて自己完結させる(前のケースのモデルを使わない)。状態と設定の軸は XY のドラッグと再配置に、対象の軸(Z まわりに回した・傾けた・原点が中心に無い)は移動・回転・再配置に当てる。

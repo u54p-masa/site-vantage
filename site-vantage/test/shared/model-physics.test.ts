@@ -9,9 +9,11 @@ import {
   type PhysicsVoxelRow,
   acceptsPhysicsIndexBytes,
   applyPhysicsVoxelPatch,
+  findPhysicsMode,
   findPhysicsVoxel,
   parseModelPhysicsPatch,
   parsePhysicsIndexKey,
+  parsePhysicsVoxelPatch,
   readModelPhysics,
   readPhysicsVoxelRows,
 } from '../../src/shared/model-physics.ts';
@@ -58,6 +60,7 @@ describe('UT-7000 設定の既定と範囲、patch の拒み、読み込みの�
 
 const KEY = {
   format: PHYSICS_INDEX_FORMAT,
+  mode: 'points',
   box: { center: [0, 0, 1], size: [10, 10, 4], yaw: 0 },
   voxel: 0.05,
   occupancyMin: 1,
@@ -130,5 +133,58 @@ describe('UT-7001 の分岐: 立体と指紋の中の形', () => {
     bad({ clouds: [{ ...c, matrix: [1, 2, 3] }] });
     bad({ clouds: [{ ...c, matrix: 'x' }] });
     bad({ clouds: [{ ...c, matrix: [Number.NaN, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] }] });
+  });
+});
+
+describe('UT-7071 鍵の検証は mode が points・bitmap の鍵だけを受け、mode の欠け・不正な値と版 1 の形の鍵を拒む(詳細設計 §65.2.2・§65.5.1)', () => {
+  it("a. mode 'points' と 'bitmap' を受ける", () => {
+    expect(parsePhysicsIndexKey(KEY)).toEqual(KEY);
+    expect(parsePhysicsIndexKey({ ...KEY, mode: 'bitmap' })).toEqual({ ...KEY, mode: 'bitmap' });
+  });
+  it('b. mode を欠かした鍵は null', () => {
+    const { mode: _mode, ...rest } = KEY;
+    expect(parsePhysicsIndexKey(rest)).toBeNull();
+  });
+  it.each([['x'], [1], [null]])('c. mode %j は null', (mode) => {
+    expect(parsePhysicsIndexKey({ ...KEY, mode })).toBeNull();
+  });
+  it('d. 版 1 の形の鍵(版 1・mode 無し)は null', () => {
+    const { mode: _mode, ...rest } = KEY;
+    expect(parsePhysicsIndexKey({ ...rest, format: 1 })).toBeNull();
+    expect(parsePhysicsIndexKey({ ...KEY, format: 1 })).toBeNull();
+  });
+  it('e. PHYSICS_INDEX_FORMAT は 2', () => {
+    expect(PHYSICS_INDEX_FORMAT).toBe(2);
+  });
+});
+
+describe('UT-7072 サイトごとの行の mode は無い・不正なら points として読み、physicsVoxel の patch は不正な方式を拒み、findPhysicsMode は行の無いサイトで points(詳細設計 §65.2.1・§65.12.4)', () => {
+  const raw = [
+    { instanceId: 'i1', siteId: 1, voxel: 0.02 },
+    { instanceId: 'i1', siteId: 2, voxel: 0.03, mode: 'bitmap' },
+    { instanceId: 'i1', siteId: 3, voxel: 0.04, mode: 'x' },
+  ];
+  const rows = readPhysicsVoxelRows(raw, new Set(['i1']));
+  it('a. 3 行とも残る', () => {
+    expect(rows.map((r) => r.siteId)).toEqual([1, 2, 3]);
+  });
+  it('b. 方式は points・bitmap・points・points、v は 0.02・0.03・0.04・0.01', () => {
+    expect([1, 2, 3, 9].map((s) => findPhysicsMode(rows, 'i1', s))).toEqual(['points', 'bitmap', 'points', 'points']);
+    expect([1, 2, 3, 9].map((s) => findPhysicsVoxel(rows, 'i1', s))).toEqual([0.02, 0.03, 0.04, 0.01]);
+  });
+  it('c. patch の mode bitmap は受け、無ければ points として受け、x・1 は null', () => {
+    const p = { instanceId: 'i1', siteId: 1, voxel: 0.02 };
+    expect(parsePhysicsVoxelPatch({ ...p, mode: 'bitmap' })).toEqual({ ...p, mode: 'bitmap' });
+    const none = parsePhysicsVoxelPatch(p);
+    expect(none).toEqual(p);
+    expect(findPhysicsMode(applyPhysicsVoxelPatch([], none!), 'i1', 1)).toBe('points');
+    expect(parsePhysicsVoxelPatch({ ...p, mode: 'x' })).toBeNull();
+    expect(parsePhysicsVoxelPatch({ ...p, mode: 1 })).toBeNull();
+    expect(parseSettingsPatch({ physicsVoxel: { ...p, mode: 'x' } })).toBeNull();
+  });
+  it('d. a の行に mode bitmap の patch を当てると s1 の行が 1 つで mode bitmap・v 0.02', () => {
+    const next = applyPhysicsVoxelPatch(rows, { instanceId: 'i1', siteId: 1, voxel: 0.02, mode: 'bitmap' });
+    expect(next.filter((r) => r.siteId === 1)).toEqual([{ instanceId: 'i1', siteId: 1, voxel: 0.02, mode: 'bitmap' }]);
+    expect(findPhysicsMode(next, 'i1', 1)).toBe('bitmap');
   });
 });

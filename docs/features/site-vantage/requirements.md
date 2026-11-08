@@ -3,7 +3,7 @@ feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
 target: site-vantage/(Electron + Angular 22 のデスクトップアプリ)
 status: 計画中
-updated: 2026-11-07
+updated: 2026-11-08
 ---
 
 # 要件定義書 — SiteVantage — IVION のサイトの点群表示

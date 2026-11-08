@@ -15,7 +15,7 @@
 meta:
   feature: site-vantage
   kind: unit
-  updated: 2026-11-07
+  updated: 2026-11-08
   framework: |-
     vitest + @vitest/coverage-v8(版は bundle-editor と同じ。詳細設計 §1.1)。実行環境は devcontainer の Node 22。cwd は site-vantage/。対象は test/**/*.test.ts。
     1. Electron は起こさない。main と preload は test/main/fake-electron.ts と vi.mock('electron') で差し替える。safeStorage・session・shell・ipcMain も偽物にする。
@@ -218,8 +218,9 @@ meta:
     - test-unit/hide-volume.yml         # スペースクリア: 保存の形と検証・形の表と判定の純関数・材質と CloudView・HideVolumeService・2D フロアマップの純関数・ピックの条件・小区画と配線の原文と辞書・3D 表示の枠線の層(hide-volume-layer.ts)と試験の口(帯は UT-6850〜UT-6899)
     - test-unit/project-explorer.yml    # プロジェクトエクスプローラー: 文書の検証とツリーの純関数・main の保存と口・ProjectService と配線・各機能の created・区画の原文と辞書(帯は UT-6900〜UT-6949)
     - test-unit/model3d-floating.yml    # 3D モデルの操作パネルの切り離し: 窓の位置の純関数・設定の panels.model3d・宿と窓の原文と辞書(帯は UT-6950〜UT-6999)
-    - test-unit/model-physics.yml      # 3D モデルの簡易物理: 設定と鍵・索引の純関数と worker・実行・キャッシュと main の置き場と IPC・形・高さマップ・面の向き・当たり(帯は UT-7000〜UT-7099 を model-physics*.yml の 2 パーツで分ける。このパーツは UT-7000〜UT-7024)
-    - test-unit/model-physics-2.yml    # 3D モデルの簡易物理の続き: 落とす・滑る・状態のサービス・設定の保存・層の上掛けと接触点・コントローラ・区画の原文と辞書・mesh-voxel・CropService.settled(UT-7025〜UT-7060。残りの UT-7061〜UT-7099 は予備)
+    - test-unit/model-physics.yml      # 3D モデルの簡易物理: 設定と鍵・索引の純関数と worker・実行・キャッシュと main の置き場と IPC・形・高さマップ・面の向き・当たり(帯は UT-7000〜UT-7099 を model-physics*.yml の 3 パーツで分ける。このパーツは UT-7000〜UT-7024)
+    - test-unit/model-physics-2.yml    # 3D モデルの簡易物理の続き: 落とす・滑る・状態のサービス・設定の保存・層の上掛けと接触点・コントローラ・区画の原文と辞書・mesh-voxel・CropService.settled(UT-7025〜UT-7060)
+    - test-unit/model-physics-3.yml    # 3D モデルの簡易物理の索引の方式 bitmap: 問い合わせ・構築・worker と実行・両方式のキャッシュ・鍵と設定の行の方式・当たりの球化・setMode・区画と試験の口(UT-7061〜UT-7099。UT-7078〜UT-7099 は予備)
     - test-unit/cad-convert.yml        # CAD 変換の部品: 口の型と検証・導入先・記録・点検・導入のジョブと未完の片付け・変換の実行(帯 UT-7120〜UT-7199 / UT-W3025〜UT-W3049 を 3 パーツで分ける。ここは UT-7120〜UT-7143 / UT-W3025〜UT-W3029)
     - test-unit/cad-convert-2.yml      # CAD 変換の部品の続き: GLB → OcctReadResult・窓口と IPC・preload・renderer の切り替え(occt-convert-switch)と記録・状態のサービス・ダイアログ・変換の札と属性編集の節・試験の口・sv_cad(pytest)・組み立て(UT-7144〜UT-7176 / UT-W3030〜UT-W3035)
     - test-unit/cad-convert-3.yml      # CAD 変換の続き 2: 配置の変換 1 回(place-dialog)・属性編集のプレビュー(model-preview)・札の層・終了時の子の停止・製品名・変換の回数(UT-7177〜UT-7186 / UT-W3036〜UT-W3040)

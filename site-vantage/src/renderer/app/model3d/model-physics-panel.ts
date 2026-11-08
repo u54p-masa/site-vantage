@@ -2,7 +2,7 @@
 // 状態はすべて ModelPhysicsService が持ち、この部品は描くだけ。数値の欄は打った都度、受けられる値だけをサービスへ渡し、受けない値では欄の文字を残す(§61.8 と同じ)。
 // v・クリアランス・段差・格子は cm、割合は % で見せ、保存は m と 0〜1。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { MODEL_PHYSICS_LIMITS, isPhysicsVoxel, type ModelPhysicsPatch, type PhysicsFallback, type PhysicsOutside } from '../../../shared/model-physics.ts';
+import { MODEL_PHYSICS_LIMITS, isPhysicsIndexMode, isPhysicsVoxel, type ModelPhysicsPatch, type PhysicsFallback, type PhysicsIndexMode, type PhysicsOutside } from '../../../shared/model-physics.ts';
 import { I18nService } from '../../services/i18n.service.ts';
 import { ModelPhysicsService } from '../../services/model-physics.service.ts';
 
@@ -32,7 +32,7 @@ function parseScaled(raw: string, scale: number, range: { readonly min: number; 
       @if (svc.needCrop() || st === 'noCrop') {
         <p class="note warn" data-testid="model-physics-need-crop">{{ i18n.t('modelPhysics.needCrop') }}</p>
       }
-      <div class="status" data-testid="model-physics-status" [attr.data-state]="st" [attr.data-points]="svc.points()">
+      <div class="status" data-testid="model-physics-status" [attr.data-state]="st" [attr.data-points]="svc.indexCount()">
         <p class="line" [class.ok]="st === 'ready'" [class.warn]="st === 'stale'" [class.fail]="st === 'failed'">{{ statusText() }}</p>
         @if ((st === 'loading' || st === 'building') && svc.progress(); as p) {
           <div class="bar"><div class="fill" [style.width.%]="percent()"></div></div>
@@ -63,6 +63,12 @@ function parseScaled(raw: string, scale: number, range: { readonly min: number; 
             <span>{{ i18n.t('modelPhysics.voxel') }}</span>
             <input type="number" step="1" min="1" max="20" data-testid="model-physics-voxel" [value]="cm(s.voxel)" (input)="voxel($any($event.target).value)" />
           </label>
+          <!-- 索引の方式は v と同じく開いているサイトの値(v の隣。機能設計 §65.9.1) -->
+          <select data-testid="model-physics-mode" (change)="mode($any($event.target).value)">
+            @for (m of modes; track m) {
+              <option [value]="m" [selected]="s.mode === m">{{ i18n.t('modelPhysics.mode.' + m) }}</option>
+            }
+          </select>
           <label class="num-field">
             <span>{{ i18n.t('modelPhysics.occupancy') }}</span>
             <input type="number" step="1" min="1" max="100" data-testid="model-physics-occupancy" [value]="s.occupancyMin" (input)="occupancy($any($event.target).value)" />
@@ -138,6 +144,7 @@ export class ModelPhysicsPanel {
   protected readonly open = signal(false);
   protected readonly fallbacks: readonly PhysicsFallback[] = ['boxBottom', 'floorZ'];
   protected readonly outsides: readonly PhysicsOutside[] = ['stop', 'free'];
+  protected readonly modes: readonly PhysicsIndexMode[] = ['points', 'bitmap'];
 
   protected readonly percent = computed(() => {
     const p = this.svc.progress();
@@ -156,8 +163,11 @@ export class ModelPhysicsPanel {
         const stage = p === null ? '' : `(${this.i18n.t('modelPhysics.stage.' + p.stage)})`;
         return `${this.i18n.t('modelPhysics.status.building', { percent: this.percent() })}${stage}`;
       }
-      case 'ready':
-        return this.i18n.t('modelPhysics.status.ready', { count: this.svc.points().toLocaleString('en-US'), v: this.cm(this.svc.settings().voxel) });
+      case 'ready': {
+        // 設定の値でなく、出来ている索引の方式で文言を選ぶ(作り直しの間に古い索引の文言が設定と食い違わないため。§65.14)。
+        const key = this.svc.stats()?.kind === 'bitmap' ? 'modelPhysics.status.readyBitmap' : 'modelPhysics.status.ready';
+        return this.i18n.t(key, { count: this.svc.indexCount().toLocaleString('en-US'), v: this.cm(this.svc.settings().voxel) });
+      }
       case 'stale':
         return this.i18n.t('modelPhysics.status.stale');
       case 'noCrop':
@@ -191,6 +201,10 @@ export class ModelPhysicsPanel {
   protected voxel(raw: string): void {
     const v = parseScaled(raw, 100, MODEL_PHYSICS_LIMITS.voxel, true);
     if (v !== null && isPhysicsVoxel(v)) this.svc.setVoxel(v);
+  }
+
+  protected mode(raw: string): void {
+    if (isPhysicsIndexMode(raw)) this.svc.setMode(raw);
   }
 
   protected occupancy(raw: string): void {

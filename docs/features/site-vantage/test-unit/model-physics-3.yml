@@ -1,0 +1,226 @@
+# test-unit.yml の分割パーツ(3D モデルの簡易物理の索引の方式 bitmap の追加分。occupancy-index.ts の bitmap の問い合わせ、index-build.ts・physics-protocol.ts・index-run.ts の bitmap の構築、index-cache.ts の両方式のバイト列、shared の鍵と設定の行の方式、contact.ts の当たりの球化、サービスの setMode、区画と試験の口)。帯は UT-7000〜UT-7099(model-physics.yml・model-physics-2.yml と共有。このパーツは UT-7061〜UT-7099)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 区分と試し方は詳細設計 §65.19 の「索引の方式の追加分」。期待のボクセルの中心・上面は格子の原点とボクセルの番号から手計算し、本体の式を通さない。既存の points のケースは期待を変えない。共通の場面は model-physics.yml の冒頭と同じ。
+# 共通の索引 B1(手で組んだ bitmap): 格子の原点 [0, 0, 0]・v 0.05(h 0.025)・cell 0.25(m 5・w 4)・nx 3・ny 1・nz 1・cellBlock [0, −1, 1]・count 4。ボクセルを (セル, a, b', c') で A (0, 0, 0, 0)・E (0, 4, 0, 0)・B (0, 1, 2, 3)(q 86 = 語 2 の位 22)・C (2, 0, 0, 0)、中心は A (0.025, 0.025, 0.025)・E (0.225, 0.025, 0.025)・B (0.075, 0.125, 0.175)・C (0.525, 0.025, 0.025)。
+# 共通の索引 B2(手で組んだ bitmap): 格子の原点 [0, 0, 0]・v 0.05・cell 0.25・nx 1・ny 1・nz 2・cellBlock [0, 1]・count 4。P1 (0, 0, 0, 0) 上面 0.05・P2 (0, 0, 0, 4) 上面 0.25・P3 (1, 0, 0, 2) 上面 0.4・P4 (1, 3, 0, 3)(xy [0.15, 0.2] × [0, 0.05])上面 0.45。
+cases:
+  - id: UT-7061
+    type: blackbox
+    title: "bitmap の箱の中の走査は、包む球の外接箱(中心 ± h√3)が問いの箱と重なる(境を含む)ボクセルの中心と h = v/2 を渡し、x が最も速く回る番号で中心を求め、−1 のセルを飛ばし、隣のセルのボクセルも拾い、受け手が偽を返すと止まる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/occupancy-index.ts の forEachPointInBox(bitmap)"
+    design_ref: "詳細設計 §65.3.1、§65.3.2"
+    spec_file: site-vantage/test/renderer/physics/occupancy-index.test.ts
+    implemented: true
+    input: "索引 B1・s = 0.025√3 ≈ 0.0433013 で a. 箱 [0, 0.25]³ b. 箱 [0.225 + s, 0.3] × [0, 0.05]²(最小の面が E の外接箱の最大の面・セル 1 の中)と、最小の面を 1e-6 外へずらした箱 c. 箱 [0.27, 0.48] × [0, 0.25]²(E の 0.2683・C の 0.4817 の間) d. 箱 [0.1, 0.15]³(B の中心は外) e. 箱 [0.45, 0.525 − s] × [0, 0.05]²(最大の面が C の外接箱の最小の面) f. 箱 [0, 1]³ を 1 回目で偽を返す受け手で g. 箱 [5, 6]³"
+    expected: "a. A・E・B の中心(±1e-12)で、h はどれも 0.025 b. E だけ、ずらした箱は呼ばない c. 呼ばず真 d. B だけ e. C だけ f. 受け手は 1 回で、走査は偽を返す g. 呼ばず真"
+
+  - id: UT-7062
+    type: blackbox
+    title: "bitmap の柱の最も高い点は、xy の箱が矩形と重なり包む球の頂(中心の z + h√3)< H のボクセルの最も高い頂を返し、H ちょうどの頂を含めず、無ければ null、隣の柱と −1 のセルを拾わない。indexCount は両方式で count を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/occupancy-index.ts の columnTop(bitmap)・indexCount"
+    design_ref: "詳細設計 §65.3.1、§65.3.2"
+    spec_file: site-vantage/test/renderer/physics/occupancy-index.test.ts
+    implemented: true
+    input: "索引 B2(球の頂は P1 0.025 + s・P2 0.225 + s・P3 0.375 + s・P4 0.425 + s、s = 0.025√3 ≈ 0.0433013)で矩形 [0.01, 0.04]² に a. H 1 b. H 0.375 + s(ちょうど) c. H 0.27(P2 の頂がセル 1 の段に出る) d. H 0.25 e. H 0.06 f. 矩形 [0.16, 0.19] × [0.01, 0.04]・H 1 f′. 矩形 [0.16, 0.19]²・H 1 g. B2 の cellBlock を [0, −1] にして矩形 [0.01, 0.04]²・H 1 h. B2 と、代表点 5 個の points の索引の indexCount"
+    expected: "a. 0.375 + s b. 0.225 + s c. 0.225 + s d. 0.025 + s e. null f. 0.425 + s f′. null g. 0.225 + s(いずれも ±1e-12) h. 4 と 5"
+
+  - id: UT-7063
+    type: blackbox
+    title: "bitmap のセルの一辺は v × ceil(PHYSICS_CELL_M / v − 1e-9) で、割り切れる v では 1 つ増えず、セルの数が上限を超えて倍にしても v の整数倍のまま。points は PHYSICS_CELL_M のまま"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-build.ts の格子(occupancy-index.ts の indexGrid)"
+    design_ref: "詳細設計 §65.2.2、§65.3.1、§65.4.2"
+    spec_file: site-vantage/test/renderer/physics/index-build.test.ts
+    implemented: true
+    input: "共通の場面の箱で、点を 1 つ足して finish した索引の cell・m(cell / v)・w(bits の長さ ÷ ブロックの数)を a. 方式 bitmap で v 0.01・0.03・0.05・0.07・0.1・0.2 b. 方式 points で v 0.03 c. 3 辺 [200, 200, 20]・bitmap・v 0.05"
+    expected: "a. cell 0.25・0.27・0.25・0.28・0.3・0.4(±1e-12)、m 25・9・5・4・3・2、w 489・23・4・2・1・1 b. cell 0.25 c. cell 0.5・m 10・nx 401・nz 41"
+
+  - id: UT-7064
+    type: blackbox
+    title: "bitmap の構築はボクセルごとに点を数えて occupancyMin 以上のビットだけを立て、ブロックをセルの番号の昇順に 0, 1, 2, … と振り、ビットの立たないセルを −1 にし、count が立ったビットの数になる。範囲の外と立体の中の点は points と同じく捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/index-build.ts の IndexBuilder の bitmap の溜め先と finish"
+    design_ref: "詳細設計 §65.3.1、§65.4.2"
+    spec_file: site-vantage/test/renderer/physics/index-build.test.ts
+    implemented: true
+    input: "共通の場面の箱・v 0.05・方式 bitmap で、ボクセル X に 3 点・Y に 1 点・Z に 2 点(セルの番号は Y < X < Z で互いに違う)を足して a. occupancyMin 2 b. occupancyMin 1 c. UT-7004 の a・c の入力を方式 bitmap で d. a と同じ点を方式 points で"
+    expected: "a. count 2、cellBlock は X のセル 0・Z のセル 1・他(Y のセルを含む)−1、bits の長さ 8 で X・Z の q の位だけ立つ b. count 3、Y 0・X 1・Z 2、bits の長さ 12 c. a は count 2、c は count 1 d. kind points で、代表点が X の 3 点の平均と Z の 2 点の平均の 2 個(今の points の経路のまま)"
+
+  - id: UT-7065
+    type: whitebox
+    title: "bitmap の数えは 255 で止まり、occupancyMin の下限ちょうどで立ち、格子の外・セルの外に出た番号は端へ寄せる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-build.ts の bitmap の溜め先の数えと番号の寄せ"
+    design_ref: "詳細設計 §65.4.2"
+    spec_file: site-vantage/test/renderer/physics/index-build.test.ts
+    implemented: true
+    input: "方式 bitmap・v 0.05 で a. occupancyMin 100、1 つのボクセルに 300 点 b. occupancyMin 100、99 点のボクセルと 100 点のボクセル c. 3 辺 [1.6, 1.6, 1.6](範囲 [−1, 1]³ がセル 8 個ちょうど)の箱で I (1, 1, 1) の点 d. v 0.03 で、セルの中の番号の割り算が丸めで m 以上になる点(試験の中でセルの境の手前から探す)"
+    expected: "a. count 1(数えが 8 ビットで回って 44 にならない) b. 100 点のほうだけ立つ c. 最後のセル(番号 511)の q 124 の位が立つ d. そのセルの a・b'・c' が m − 1 の位が立ち、例外を出さない"
+
+  - id: UT-7066
+    type: blackbox
+    title: "bitmap は数えの配列の合計が上限を超える確保で memory、出来上がりの bits + cellBlock が上限を超えれば tooLarge になり、代表点の数の上限(tooMany)を当てない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-build.ts の IndexBuilder の bitmap の上限"
+    design_ref: "詳細設計 §65.2.2、§65.3.3、§65.4.2"
+    spec_file: site-vantage/test/renderer/physics/index-build.test.ts
+    implemented: true
+    input: "方式 bitmap・v 0.05(1 セルの数えの配列 125 バイト・w 4)で a. tableLimitBytes 250 で、2 つのセルに点を足し続け、続けて 3 つ目のセルに点 b. IndexBuildParams.indexBytesLimit を L = 4 × セルの数 + 32 にして、ビットの立つセル 2 つ(と立たないセル 1 つ)・ビットの立つセル 3 つ c. ボクセル 5 個になる点を足し、finish の点の数の上限 4"
+    expected: "a. 2 つのセルの間は memory を返さず、3 つ目の点で memory、以後の addNode も memory、finish が memory b. 前者は成功(立たないセルは数えない)、後者は tooLarge c. 成功で count 5"
+
+  - id: UT-7067
+    type: blackbox
+    title: "handlePhysicsMessage は begin の方式を構築へ渡し、bitmap の finish の通に cellBlock と bits のバッファを移し、tooLarge を失敗の通の理由にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/physics-protocol.ts の handlePhysicsMessage(方式)"
+    design_ref: "詳細設計 §65.4.2"
+    spec_file: site-vantage/test/renderer/physics/physics-protocol.test.ts
+    implemented: true
+    input: "偽の送り口で a. 方式 bitmap の begin → node → finish b. finish が tooLarge に終わる bitmap の列 c. 方式 points の begin → node → finish"
+    expected: "a. 成功の通の索引が kind bitmap で、移すバッファの一覧が cellBlock と bits のバッファ b. 理由 tooLarge の失敗の通 c. kind points で、移すバッファが positions と cellStart(UT-7006 と同じ)"
+
+  - id: UT-7068
+    type: blackbox
+    title: "index-run は入力の方式を begin へそのまま渡し、worker の tooLarge を reason 'tooLarge' で返し、統計のボクセルの数を索引の count から取る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-run.ts の IndexRunInput.mode・結果"
+    design_ref: "詳細設計 §65.4.1"
+    spec_file: site-vantage/test/renderer/physics/index-run.test.ts
+    implemented: true
+    input: "UT-7007 の木と偽の worker の口で a. mode bitmap と mode points で走らせる b. worker の finish が tooLarge c. worker が count 7 の bitmap の索引を返す"
+    expected: "a. worker へ送った begin の mode がそれぞれ bitmap・points b. { ok: false, reason: 'tooLarge' } c. 成功で統計のボクセルの数 7"
+
+  - id: UT-7069
+    type: blackbox
+    title: "encodeIndex と decodeIndex は bitmap と points のどちらの索引も往復で同じ索引に戻し、本体の版の欄は 2・方式の欄は points 0・bitmap 1"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/index-cache.ts の encodeIndex・decodeIndex"
+    design_ref: "詳細設計 §65.5.5"
+    spec_file: site-vantage/test/renderer/physics/index-cache.test.ts
+    implemented: true
+    input: "a. 索引 B1(読めないノード 1)を encodeIndex して、mode bitmap の鍵で decodeIndex b. cellBlock がすべて −1・bits が空・count 0 の bitmap の索引 c. UT-7009 の a の points の索引を mode points の鍵で d. a と c のバイト列の版と方式の欄"
+    expected: "a. kind bitmap で、格子の原点・cell・nx・ny・nz・読めないノード・count・cellBlock・bits が一致し、o・箱・広げた幅が鍵の値 b. 同じく一致 c. kind points で UT-7009 の a と同じく一致 d. 版 2、方式 1 と 0"
+
+  - id: UT-7070
+    type: whitebox
+    title: "decodeIndex は識別・版の違い、方式と鍵の mode の食い違い、長さの不一致、bitmap の cellBlock の並び・bits の長さ・cell / v・count の不一致で null を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-cache.ts の decodeIndex の検査"
+    design_ref: "詳細設計 §65.5.1、§65.5.5"
+    spec_file: site-vantage/test/renderer/physics/index-cache.test.ts
+    implemented: true
+    input: "UT-7069 の a のバイト列を元に a. 版の欄を 1(版 1 の控え) b. 識別を替える c. mode points の鍵で復号する、UT-7069 の c のバイト列を mode bitmap の鍵で復号する d. 末尾を 4 バイト切る・4 バイト足す e. cellBlock を [1, −1, 0]・[0, −1, 2] にする f. count を 5 にする(立つビット 4) g. bits の要素の数の欄と本体を 1 語減らす h. v 0.03 の鍵で復号する(0.25 / 0.03 が整数でない)"
+    expected: "a〜h. どれも null で例外を出さない"
+
+  - id: UT-7071
+    type: blackbox
+    title: "鍵の検証は mode が points・bitmap の鍵だけを受け、mode の欠け・不正な値と版 1 の形の鍵を拒む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/model-physics.ts の parsePhysicsIndexKey・PHYSICS_INDEX_FORMAT"
+    design_ref: "詳細設計 §65.2.2、§65.5.1"
+    spec_file: site-vantage/test/shared/model-physics.test.ts
+    implemented: true
+    input: "UT-7001 の a の鍵(版 2)で a. mode 'points' と 'bitmap' b. mode を欠かす c. mode 'x'・1・null d. 版 1 の形の鍵(版 1・mode 無し) e. PHYSICS_INDEX_FORMAT の値"
+    expected: "a. 受ける b・c・d. どれも null e. 2"
+
+  - id: UT-7072
+    type: blackbox
+    title: "サイトごとの行の mode は無い・不正なら points として読み(行は v で採る)、physicsVoxel の patch は不正な方式を拒み、無ければ points、findPhysicsMode は行の無いサイトで points を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/model-physics.ts の PhysicsVoxelRow.mode・readPhysicsVoxelRows・parsePhysicsVoxelPatch・applyPhysicsVoxelPatch・findPhysicsMode"
+    design_ref: "詳細設計 §65.2.1、§65.12.4"
+    spec_file: site-vantage/test/shared/model-physics.test.ts
+    implemented: true
+    input: "a. 行 {i1, s1, 0.02}(mode 無し)・{i1, s2, 0.03, 'bitmap'}・{i1, s3, 0.04, 'x'} を読む b. a の行で findPhysicsMode と findPhysicsVoxel を s1・s2・s3・行の無い s9 で c. patch {i1, s1, 0.02, mode 'bitmap'}・mode 無し・mode 'x'・mode 1 d. a の行に c の 1 つ目を当てる"
+    expected: "a. 3 行とも残る b. mode は points・bitmap・points・points、v は 0.02・0.03・0.04・0.01 c. 受ける・受けて mode points・null・null d. s1 の行が 1 つで mode bitmap・v 0.02"
+
+  - id: UT-7073
+    type: blackbox
+    title: "SettingsStore.patch の physicsVoxel は方式を行に書き、不正な方式は invalidArgument で書かず、ファイルの行の不正な方式は points として読む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts の physicsVoxels の mode"
+    design_ref: "詳細設計 §65.2.1、§65.12.4"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "一時のフォルダの settings.json で a. patch { physicsVoxel: { instanceId: 'i', siteId: 1, voxel: 0.02, mode: 'bitmap' } } b. mode 'x' の同じ patch c. 行の mode が 'x' のファイルを読む"
+    expected: "a. physicsVoxels の行の mode が bitmap b. invalidArgument でファイルが変わらない c. その行の方式が points で v は書いた値"
+
+  - id: UT-7074
+    type: blackbox
+    title: "h > 0 の当たりの距離は中心から表面への最短の距離 − h√3(負は 0)、問いの上限はクリアランス + h√3、接触点は中心で、接地した位置では当たらない。h = 0 は今のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/contact.ts の点群の当たり(受け手の h)"
+    design_ref: "詳細設計 §65.9"
+    spec_file: site-vantage/test/renderer/physics/contact.test.ts
+    implemented: true
+    input: "偽の ShapePort(M の箱。closestPoint の上限を控える)とボクセル 1 つの bitmap の索引(v 0.05、h√3 ≈ 0.0433013)で、中心が a. M の +x の面から 0.04 b. M の縦の辺から水平に (0.04, 0.04)(距離 0.0565685) c. 縦の辺から (0.045, 0.045)(距離 0.0636396) d. b を collect 真で e. 同じ位置に代表点を置いた points の索引で、面から 0.015 と b f. 足元に中心 z c のボクセルの層を敷き、M の底を c + h√3 + 0.02(接地)と 0.001 下に"
+    expected: "a. cloud・nearest 0 b. cloud・nearest ≈ 0.0132672(±1e-6)、closestPoint の上限 ≈ 0.0633013(±1e-9) c. 当たり無し・nearest null d. 接触点がボクセルの中心で、normal が中心 − 最近点の水平成分の向き e. 面から 0.015 は cloud・nearest 0.015、b は当たり無し、上限はどちらも 0.02 f. 接地した位置は当たり無し、0.001 下は cloud"
+
+  - id: UT-7075
+    type: blackbox
+    title: "setMode は方式を今の v といっしょに 1 つの行で保存して索引を作り直し、同じ値では作り直さず、鍵と構築の入力に方式が入り、統計は方式と indexCount を持ち、tooLarge で failed"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model-physics.service.ts の setMode・settings・stats・failure"
+    design_ref: "詳細設計 §65.12.1、§65.12.2、§65.12.4"
+    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    implemented: true
+    input: "偽の箱・場面・層・キャッシュの口・構築で、points・v 0.01 の ready から a. setMode('bitmap') b. 続けて setMode('bitmap') c. setVoxel(0.02) d. 構築が count 9 の bitmap の索引で終わる e. 構築が tooLarge に終わる f. 行の mode が bitmap のサイトへ替える"
+    expected: "a. patch { physicsVoxel: { instanceId, siteId, voxel: 0.01, mode: 'bitmap' } }、キャッシュの鍵と構築の入力の mode が bitmap b. 構築を呼ばない c. patch の行が voxel 0.02・mode bitmap d. ready、stats の方式 bitmap・indexCount 9、settings の mode bitmap e. failed・failure tooLarge f. キャッシュを読む鍵の mode が bitmap"
+
+  - id: UT-7076
+    type: blackbox
+    title: "区画は v の隣に選択欄 model-physics-mode(points・bitmap)を持って変更で setMode を呼び、状態行の構築済みの文言を出来ている索引の方式で選び、ja / en の辞書に方式のキーがそろう"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/model3d/model-physics-panel.ts の原文、src/renderer/i18n/{ja,en}.json"
+    design_ref: "詳細設計 §65.14"
+    spec_file: site-vantage/test/renderer/app/model3d/model-physics-panel.test.ts
+    implemented: true
+    input: "a. model-physics-panel.ts の原文 b. ja.json と en.json"
+    expected: "a. data-testid model-physics-mode の選択欄に値 points・bitmap の選択肢があり、変更で setMode を呼ぶ。状態行が status.ready と status.readyBitmap の両方を引き、選び分けは stats の方式で設定の mode を見ない。data-points は indexCount b. modelPhysics の mode.points・mode.bitmap・status.readyBitmap・failed.tooLarge が ja と en の両方にあり、status.readyBitmap が {count} と {v} を持ち、ja の failed.tooLarge が 128 MiB を含む"
+
+  - id: UT-7077
+    type: blackbox
+    title: "試験の口 physics() は index に出来ている索引の方式と数を返し、索引が無ければ null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の PhysicsProbe.index、src/renderer/app/viewport.ts の physics() の原文"
+    design_ref: "詳細設計 §65.14"
+    spec_file: site-vantage/test/renderer/app/model3d/model-physics-panel.test.ts
+    implemented: true
+    input: "a. test-probe.ts の原文 b. viewport.ts の原文"
+    expected: "a. PhysicsProbe が index(kind と count を持つ形か null)を持つ b. physics() の口がサービスの索引から index の kind と count を埋め、索引が無いとき null"

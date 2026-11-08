@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-07
+updated: 2026-11-08
 ---
 
 # 機能設計書 — SiteVantage — IVION のサイトの点群表示

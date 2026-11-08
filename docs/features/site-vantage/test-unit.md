@@ -44,6 +44,7 @@ updated: 2026-11-07
 - タイル化メッシュ(パーツ `mesh-tiled-*.yml`): 分け方は詳細設計 §19.11 に従う。格子の式(`shared/tile-grid.ts` と `tests/tile_grid.py`)は `tests/vectors/tile-grid.json` を両側で読む。待ち行列は IO の無い `TileScheduler` に出来事の列を渡して試す。精度(継ぎ目の隙間と重なり・芯の外の頂点・粗さの段・範囲全体の距離と膜と表裏)は合成の大きな部屋(§19.8)を 4 タイルで面張りし、要件 §4.18.5 の合格線と比べる。
 - 部材の残りの点群のオブジェクト化(パーツ `bim-residual*.yml`): 分け方は詳細設計 §20.11 に従う。TS と Python に 2 つある GLB と印のファイルの読み(`inspectGlb`・`parseMarks` と `objfiles.py`)は `inference/tests/vectors/bim-object-files.json` を、点群の奥行きの格子(メッシュ化の `mesh-depth.ts` と `objview.py`)は `bim-object-depth.json` を両側で読んでずれを見る。精度(外接箱 ±2 cm・接触面 5 mm・体積 ±5%)は箱 A・B・C を足した間隔 5 mm の合成の部屋(§20.8)を、真の要素を部材として渡してラベルありとなしで流し、`score_objects` で数える。孫の時間切れは上限を短くした条件で見る。
 - CAD 変換の部品(パーツ `cad-convert*.yml`。UT-7120〜7176・UT-7177〜7186・UT-W3025〜3040): 分け方は詳細設計 §67.13 に従う。main は偽の spawn と実際の一時フォルダ、アプリの終了(UT-7182〜7184・UT-W3036・W3037・W3040)は終わらない偽の子と `killCadChild` の記録、`main.ts` の `before-quit` は原文の照合で見る。配置 1 回につき変換 1 回と属性編集のプレビュー(UT-7177〜7180・UT-W3038・W3039)は偽の `ModelLoader`・偽のカタログ・偽の置き場で、札の層(UT-7181)は `viewport.ts` の原文で、変換を始めた回数(UT-7186)は `CadStatusService` を直に作って見る。`place-dialog.ts`・`model-preview.ts` は `renderer/app/**` の除外どおり分母に数えない。ノードとメッシュの名前(UT-7185)は pytest で製品名を付けた STEP を変換して見る。
+- 3D モデルの簡易物理(パーツ `model-physics*.yml`。UT-7000〜UT-7099): 分け方は詳細設計 §65.19 に従う。索引の方式 `bitmap` の追加分(パーツ `model-physics-3.yml`。UT-7061〜)は、`cellBlock`・`bits` を手で組んだ索引(パーツ冒頭の B1・B2)で問い合わせを見て、期待のボクセルの中心と上面は格子の原点とボクセルの番号から手計算し本体の式を通さない。`points` の振る舞いは既存のケース(UT-7000〜UT-7060)が固定する。
 - 層の分担: 単体試験は画面を持たない判定を持つ。実 IVION との接続、OS の暗号化、実際の描画と操作感、部品の見た目、性能は機能試験と総合試験が持つ。
 
 対象から除くモジュールと理由は次のとおり。
@@ -73,6 +74,6 @@ updated: 2026-11-07
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-08(タスク [20261108-site-vantage-physics-slide-tangent](../../tasks/done/20261108-site-vantage-physics-slide-tangent.md))。角の取りこぼし(edgeDrop)・垂直の再配置と同時変形の judge・オービットでの Escape の取り消しの後に UT-7000・7016・7018・7026・7028・7030・7031・7033・7035・7040・7045・7049〜7060 を再実施(追加の項 UT-7018 a/b・7028 e・7045 d/g/e′・7059 b を含む)
-- 合否集計: pass 23 / fail 0 / blocked 0(回帰の簡易物理 scoped + view・bridge-api の vitest 126 ファイル 1,779 件も全て pass。分岐 contact・sweep・drop・occupancy-index・height-map とも 100%)
-- 注記: renderer/physics の分岐 100% 目標は contact・sweep・drop・occupancy-index・height-map の 5 ファイルとも達成(結果ファイルの coverage_measured.physics_slide_ts_branch)。全体回帰は未実施
+- 最終実施: 2026-11-08(タスク [20261108-site-vantage-physics-index-bitmap](../../tasks/done/20261108-site-vantage-physics-index-bitmap.md))。索引の方式(代表点 / 疎ビットマップ)の新規 UT-7061〜7077 と期待を見直した UT-7001・7002・7009・7010・7037・7038 を実施
+- 合否集計: pass 23 / fail 0 / blocked 0(簡易物理 scoped の vitest 25 ファイル 790 件も全て pass。全件の vitest 6,983 件では対象外の 6 件が負荷のタイムアウト等で落ち、単独の再実行で pass → results の common_causes[1])
+- 注記: 分岐 occupancy-index・index-build・contact・shared/model-physics 100%、index-run 97.37・index-cache 100・model-physics.service 97.51。physics-protocol は 92.00(23/25)で 100% 目標に未達(結果ファイルの coverage_measured.physics_bitmap_ts_branch)。npm ci と OCR の pytest は未実施

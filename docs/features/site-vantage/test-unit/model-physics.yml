@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(3D モデルの簡易物理。shared の model-physics.ts の設定・行・キャッシュの鍵、renderer の physics/ の索引・構築・worker の受け渡し・実行・キャッシュの変換・形・高さマップ・面の向き・当たり、main の physics-index-store.ts と IPC とキャッシュの削除)。帯は UT-7000〜UT-7099(model-physics-2.yml と共有。このパーツは UT-7000〜UT-7024)。
+# test-unit.yml の分割パーツ(3D モデルの簡易物理。shared の model-physics.ts の設定・行・キャッシュの鍵、renderer の physics/ の索引・構築・worker の受け渡し・実行・キャッシュの変換・形・高さマップ・面の向き・当たり、main の physics-index-store.ts と IPC とキャッシュの削除)。帯は UT-7000〜UT-7099(model-physics-2.yml・model-physics-3.yml と共有。このパーツは UT-7000〜UT-7024)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 純関数は値を直接渡す。height-map・contact は偽の ShapePort(箱・平面・脚つきの机の解析式)と手で並べた代表点の索引、index-run は偽の読み取りの口と偽の worker の口、index-cache は値と偽の bridge、physics-index-store は実際の一時フォルダ、model-shape は WebGL を持たない three の Scene で試す(詳細設計 §65.19)。
 # 共通の場面(断りの無い限り。model-physics-2.yml も同じ): v 0.05・クリアランス 0.02・stepHeight 0.10・bottomSpacing 0.05・supportRatio 0.30・クロップの箱は中心 (0, 0, 1)・3 辺 [10, 10, 4]・yaw 0(索引の範囲は各面を 0.2 広げた x・y [−5.2, 5.2]・z [−1.2, 3.2])。モデル M は x・y が [−0.25, 0.25]・z が [0, 0.5] の箱(原点は底面の中心)、回転なし・尺度 1。床は z = 0 の面に 0.05 間隔で並べた代表点で、床に接した M の z は 0.02(支持 + クリアランス)。
@@ -27,7 +27,7 @@ cases:
     design_ref: "詳細設計 §65.2.2、§65.5.1"
     spec_file: site-vantage/test/shared/model-physics.test.ts
     implemented: true
-    input: "a. §65.5.1 の鍵の項目(形式の版・箱・v・occupancyMin・幅・セルの一辺・データセットの ID の列・立体の形の列・補助の指紋)がそろった鍵 b. 項目を 1 つずつ欠かした鍵 c. 各項目の型を違えた鍵(数に文字列・列にオブジェクト) d. 知らないキーを足した鍵 e. バイト列の長さ 128 MiB と 128 MiB + 1 を上限の判定へ"
+    input: "a. §65.5.1 の鍵の項目(形式の版 2・方式 points・箱・v・occupancyMin・幅・セルの一辺・データセットの ID の列・立体の形の列・補助の指紋)がそろった鍵 b. 項目を 1 つずつ欠かした鍵 c. 各項目の型を違えた鍵(数に文字列・列にオブジェクト) d. 知らないキーを足した鍵 e. バイト列の長さ 128 MiB と 128 MiB + 1 を上限の判定へ"
     expected: "a. 受ける b・c・d. どれも拒む e. 128 MiB は受け、+1 は拒む。PHYSICS_INDEX_MAX_BYTES が 134217728"
 
   - id: UT-7002
@@ -41,7 +41,7 @@ cases:
     spec_file: site-vantage/test/renderer/physics/occupancy-index.test.ts
     implemented: true
     input: "格子の原点 [0, 0, 0]・セル 0.25・nx 4・ny 2・nz 2 に、点 A (0.1, 0.1, 0.1)・B (0.3, 0.1, 0.1)・C (0.1, 0.3, 0.1)・D (0.1, 0.1, 0.3)・E (0.9, 0.4, 0.4) を sortIntoCells で並べる。a. 各点のセルの番号 b. 箱 [0, 0.2]³ c. 箱 [0, 1]³ を 2 点目で偽を返す受け手で d. 箱 [5, 6]³ e. x = 0.3 ちょうどで終わる箱 [0, 0.3] × [0, 0.2] × [0, 0.2] f. 格子をまたいで外へ出る箱 [−1, 0.2]³"
-    expected: "a. A 0・B 1・C 4・D 8・E 15、cellStart の長さ 17・末尾 5 b. A だけ c. 受け手は 2 回で、走査は偽を返す d. 呼ばず真 e. A と B(境を含む) f. A だけで例外を出さない"
+    expected: "a. A 0・B 1・C 4・D 8・E 15、cellStart の長さ 17・末尾 5 b. A だけ c. 受け手は 2 回で、走査は偽を返す d. 呼ばず真 e. A と B(境を含む) f. A だけで例外を出さない。受け手に渡る h はどれも 0"
 
   - id: UT-7003
     type: blackbox
@@ -128,15 +128,15 @@ cases:
     status: active
     priority: high
     target: "src/renderer/physics/index-cache.ts の本体とバイト列の変換"
-    design_ref: "詳細設計 §65.5.3、§65.5.4"
+    design_ref: "詳細設計 §65.5.5"
     spec_file: site-vantage/test/renderer/physics/index-cache.test.ts
     implemented: true
-    input: "a. セル 3 個・代表点 5 個・読めないノード 2 の索引をバイト列にして戻す b. 代表点 0 の索引 c. a のバイト列の末尾を 4 バイト切る d. cellStart の末尾を代表点の数と違えたバイト列"
+    input: "mode points の鍵で a. セル 3 個・代表点 5 個・読めないノード 2 の points の索引をバイト列にして戻す b. 代表点 0 の索引 c. a のバイト列の末尾を 4 バイト切る d. cellStart の末尾を代表点の数と違えたバイト列"
     expected: "a. 格子の原点・セルの一辺・nx・ny・nz・o・箱・読めないノード・cellStart・positions が一致 b. 同じく一致 c・d. 読めない(null)"
 
   - id: UT-7010
     type: blackbox
-    title: "鍵は箱・v・点の数・幅・セル・データセットの ID・立体の形・補助の指紋から組み、どれか 1 つ違えば違う鍵になり、main の口を get・put で呼ぶ"
+    title: "鍵は形式の版・方式・箱・v・点の数・幅・セル・データセットの ID・立体の形・補助の指紋から組み、どれか 1 つ違えば違う鍵になり、main の口を get・put で呼ぶ"
     origin: agent
     status: active
     priority: normal
@@ -144,8 +144,8 @@ cases:
     design_ref: "詳細設計 §65.5.1、§65.5.2、§65.5.4"
     spec_file: site-vantage/test/renderer/physics/index-cache.test.ts
     implemented: true
-    input: "a. 基の条件で鍵 K を組む b. 1 つだけ替えて組む: 箱の中心・3 辺・yaw・v・occupancyMin・データセットの ID の列・立体の形・指紋の points・boundingBox・firstChunkSize・サイトへの行列・可視性の firstChunkSize(null と数) c. 偽の bridge の index-get がバイト列を返す・null を返す d. put にバイト列を渡す"
-    expected: "a. K が shared の鍵の検証を通り、点群の版を含まない b. どれも K と違う c. 前者は索引を返し、後者は null d. bridge の index-put に K とバイト列が渡る"
+    input: "a. 基の条件(方式 points)で鍵 K を組む b. 1 つだけ替えて組む: 方式 bitmap・箱の中心・3 辺・yaw・v・occupancyMin・データセットの ID の列・立体の形・指紋の points・boundingBox・firstChunkSize・サイトへの行列・可視性の firstChunkSize(null と数) c. 偽の bridge の index-get がバイト列を返す・null を返す d. put にバイト列を渡す"
+    expected: "a. K が shared の鍵の検証を通り、形式の版 2・mode points で点群の版を含まない b. どれも K と違う c. 前者は索引を返し、後者は null d. bridge の index-put に K とバイト列が渡る"
 
   - id: UT-7011
     type: blackbox

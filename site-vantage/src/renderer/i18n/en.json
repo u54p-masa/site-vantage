@@ -2813,6 +2813,7 @@
       "off": "Index: not built",
       "building": "Index: building {percent}%",
       "ready": "Index: built ({count} points, v {v} cm)",
+      "readyBitmap": "Index: built ({count} voxels, v {v} cm, bitmap)",
       "stale": "Index: the box changed (judging with the old box)",
       "noCrop": "Index: no crop"
     },
@@ -2826,6 +2827,10 @@
     "cancel": "Cancel",
     "settings": "Settings",
     "voxel": "Voxel size v (cm)",
+    "mode": {
+      "points": "Index method: representative points (mean)",
+      "bitmap": "Index method: bitmap"
+    },
     "occupancy": "Points to count as occupied",
     "clearance": "Clearance (cm)",
     "step": "Step height to climb (cm)",
@@ -2855,6 +2860,7 @@
       "hierarchy": "Could not read the point cloud hierarchy.",
       "invalid": "The point cloud data is broken.",
       "tooMany": "Too many index points (limit 4,194,304). Increase v or make the box smaller.",
+      "tooLarge": "The index is too large (limit 128 MiB). Increase v or make the box smaller.",
       "memory": "Could not build the index."
     }
   },

@@ -1,9 +1,12 @@
 // 占有の索引の形と問い合わせ(詳細設計 §65.3)。three も Angular も知らない。
 // 座標 I は原点 o = クロップの箱の中心(サイト座標)、軸はサイトの軸のまま(箱の yaw で回さない)。代表点は o からの相対の単精度で持つ。
-// 中身はセルの番号順に並べた代表点 positions と、セルごとの始まり cellStart(セルの数 + 1)。セルの番号は x が最も速く回る。
+// 方式 kind で中身が分かれる。points はセルの番号順に並べた代表点 positions とセルごとの始まり cellStart(セルの数 + 1)、
+// bitmap は占有のあるセルだけが持つ (cell / v)³ ビットのブロック bits と、セルからブロックを引く cellBlock(無いセルは −1)。セルの番号はどちらも x が最も速く回る。
+// 読む側(contact・sweep・drop)は forEachPointInBox・columnTop・rangeOutwardNormal だけを使い、方式を知らない(§65.3.2)。
 import type { CropBox } from '../../shared/crop.ts';
+import type { PhysicsIndexMode } from '../../shared/model-physics.ts';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
-import { PHYSICS_CELLS_MAX } from './physics-constants.ts';
+import { PHYSICS_CELLS_MAX, PHYSICS_CELL_M } from './physics-constants.ts';
 
 /** 粗いセルの格子(I)。 */
 export interface IndexGrid {
@@ -16,8 +19,8 @@ export interface IndexGrid {
   readonly nz: number;
 }
 
-/** 占有の索引(詳細設計 §65.3.1)。 */
-export interface OccupancyIndex {
+/** 両方式に共通の項目(詳細設計 §65.3.1)。 */
+interface OccupancyIndexBase {
   /** 原点 o(サイト座標)= 箱の中心。 */
   readonly origin: Vec3;
   /** 索引を作った箱(広げない)。 */
@@ -25,16 +28,55 @@ export interface OccupancyIndex {
   /** 箱の外へ広げた幅(m)。 */
   readonly margin: number;
   readonly grid: IndexGrid;
-  /** セル c の点は cellStart[c] から cellStart[c+1] の手前まで。 */
-  readonly cellStart: Uint32Array;
-  /** 3 × 点の数(I)。 */
-  readonly positions: Float32Array;
+  /** ボクセルの数(points は代表点の数、bitmap は立っているビットの数)。 */
+  readonly count: number;
   /** 構築で読めなかったノードの数。 */
   readonly unreadable: number;
 }
 
-/** 代表点の数。 */
-export const indexPointCount = (index: OccupancyIndex): number => index.positions.length / 3;
+/** 代表点の索引。 */
+export interface PointsIndex extends OccupancyIndexBase {
+  readonly kind: 'points';
+  /** セル c の点は cellStart[c] から cellStart[c+1] の手前まで。 */
+  readonly cellStart: Uint32Array;
+  /** 3 × 点の数(I)。 */
+  readonly positions: Float32Array;
+}
+
+/** ビットマップの索引。セルの一辺は v の整数倍(m = cell / v)。 */
+export interface BitmapIndex extends OccupancyIndexBase {
+  readonly kind: 'bitmap';
+  /** ボクセルの大きさ v(m)。 */
+  readonly voxel: number;
+  /** セル c のブロックの番号(占有の無いセルは −1)。 */
+  readonly cellBlock: Int32Array;
+  /** ブロックの数 × w 語。ブロック b は語 b × w から。セルの中のボクセル q = a + m × (b' + m × c') のビットは語 q >>> 5 の位 q & 31。 */
+  readonly bits: Uint32Array;
+}
+
+/** 占有の索引(詳細設計 §65.3.1)。 */
+export type OccupancyIndex = PointsIndex | BitmapIndex;
+
+/** ボクセルの数(区画・統計が読む唯一の方式の口)。 */
+export const indexCount = (index: OccupancyIndex): number => index.count;
+
+/** 浮動小数の割り算が整数を越える分を落とす幅(0.25 / 0.01 = 25.000000000000004)。 */
+const DIVIDE_EPS = 1e-9;
+
+/** 方式ごとのセルの一辺(§65.3.1)。points は PHYSICS_CELL_M、bitmap は PHYSICS_CELL_M 以上の最小の v の整数倍。 */
+export function indexCellSize(mode: PhysicsIndexMode, voxel: number, base: number = PHYSICS_CELL_M): number {
+  return mode === 'points' ? base : voxel * Math.ceil(base / voxel - DIVIDE_EPS);
+}
+
+/** セルの一辺の中のボクセルの数 m(cell / v が整数でなければ null)。 */
+export function voxelsPerCell(cell: number, voxel: number): number | null {
+  const r = cell / voxel;
+  const m = Math.round(r);
+  return m >= 1 && Math.abs(r - m) <= DIVIDE_EPS ? m : null;
+}
+
+/** 1 ブロックの語数 w = ceil(m³ / 32)。 */
+export const blockWords = (m: number): number => Math.ceil((m * m * m) / 32);
 
 /** 箱を margin だけ広げた有向の箱の、I での外接箱(詳細設計 §65.3.1 の範囲)。 */
 export function indexRange(box: CropBox, margin: number): Box3 {
@@ -125,10 +167,18 @@ function cellRange(grid: IndexGrid, box: Box3): { readonly lo: Vec3; readonly hi
   return { lo: [cellOf(grid, 0, box.min[0]), cellOf(grid, 1, box.min[1]), cellOf(grid, 2, box.min[2])], hi: [cellOf(grid, 0, box.max[0]), cellOf(grid, 1, box.max[1]), cellOf(grid, 2, box.max[2])] };
 }
 
+/** 走査の受け手。h はボクセルの半幅(points は 0、bitmap は v/2)。偽を返したら止める。 */
+export type IndexVisit = (x: number, y: number, z: number, h: number) => boolean;
+
 /**
- * 箱の中の点の走査(詳細設計 §65.3.2)。I の軸に沿った箱(境を含む)に入る代表点ごとに visit を呼ぶ。visit が偽を返したら止め、偽を返す(最後まで回れば真)。
+ * 箱の中の点の走査(詳細設計 §65.3.2)。I の軸に沿った箱(境を含む)について、points は箱に入る代表点ごとに、bitmap は包む球の外接箱(中心 ± h√3)が重なるボクセルの中心ごとに visit を呼ぶ。
+ * visit が偽を返したら止め、偽を返す(最後まで回れば真)。
  */
-export function forEachPointInBox(index: OccupancyIndex, box: Box3, visit: (x: number, y: number, z: number) => boolean): boolean {
+export function forEachPointInBox(index: OccupancyIndex, box: Box3, visit: IndexVisit): boolean {
+  return index.kind === 'points' ? pointsInBox(index, box, visit) : bitmapInBox(index, box, visit);
+}
+
+function pointsInBox(index: PointsIndex, box: Box3, visit: IndexVisit): boolean {
   const r = cellRange(index.grid, box);
   if (r === null) return true;
   const { nx, ny } = index.grid;
@@ -146,7 +196,7 @@ export function forEachPointInBox(index: OccupancyIndex, box: Box3, visit: (x: n
           const y = p[q * 3 + 1]!;
           const z = p[q * 3 + 2]!;
           if (x < x0 || x > x1 || y < y0 || y > y1 || z < z0 || z > z1) continue;
-          if (!visit(x, y, z)) return false;
+          if (!visit(x, y, z, 0)) return false;
         }
       }
     }
@@ -155,10 +205,15 @@ export function forEachPointInBox(index: OccupancyIndex, box: Box3, visit: (x: n
 }
 
 /**
- * 柱の最も高い点(詳細設計 §65.3.2)。xy の矩形(境を含む)の柱の中で z < zTop の最も高い代表点の z。無ければ null。
+ * 柱の最も高い点(詳細設計 §65.3.2)。xy の矩形(境を含む)の柱の中で zTop より下の最も高い支持の z。無ければ null。
+ * points は z < zTop の最も高い代表点の z、bitmap は xy の箱が矩形と重なり球の頂(中心 + h√3)< zTop のボクセルの最も高い球の頂。
  * z の上から順にセルの段を辿り、見つかった段で止める(上の段の点は下の段のどの点より高い)。
  */
 export function columnTop(index: OccupancyIndex, minX: number, minY: number, maxX: number, maxY: number, zTop: number): number | null {
+  return index.kind === 'points' ? pointsColumnTop(index, minX, minY, maxX, maxY, zTop) : bitmapColumnTop(index, minX, minY, maxX, maxY, zTop);
+}
+
+function pointsColumnTop(index: PointsIndex, minX: number, minY: number, maxX: number, maxY: number, zTop: number): number | null {
   const g = index.grid;
   if (zTop <= g.min[2]) return null;
   const r = cellRange(g, { min: [minX, minY, g.min[2]], max: [maxX, maxY, zTop] });
@@ -182,6 +237,105 @@ export function columnTop(index: OccupancyIndex, minX: number, minY: number, max
           best = z;
         }
       }
+    }
+    if (best > -Infinity) return best;
+  }
+  return null;
+}
+
+/** bitmap の重なりの境の許し(m)。中心は倍精度の積和なので、境ちょうどに接するボクセルが丸めで外れないよう、重なる側へだけ広げる(拾いすぎは手前に止まる側)。 */
+const BITMAP_BOUND_EPS = 1e-9;
+
+/** ビットマップのセルの中を辿る値(m・w・半幅)。 */
+interface BitmapShape {
+  readonly m: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+function bitmapShape(index: BitmapIndex): BitmapShape {
+  // 構築と復号が cell / v の整数を確かめているので、ここでは丸めるだけ。
+  const m = Math.round(index.grid.cell / index.voxel);
+  return { m, w: blockWords(m), h: index.voxel / 2 };
+}
+
+/**
+ * セル (i, j, k) の立っているビットのボクセルの中心ごとに each を呼ぶ(語は 0 でないものだけ読む)。each が偽を返したら止め、偽を返す。
+ * 中心は格子の原点・セルの番号・ボクセルの番号から倍精度で出す。
+ */
+function forEachVoxelInCell(index: BitmapIndex, sh: BitmapShape, i: number, j: number, k: number, each: (x: number, y: number, z: number) => boolean): boolean {
+  const g = index.grid;
+  const block = index.cellBlock[i + g.nx * (j + g.ny * k)]!;
+  if (block < 0) return true;
+  const { m, w } = sh;
+  const v = index.voxel;
+  const bits = index.bits;
+  const base = block * w;
+  for (let t = 0; t < w; t++) {
+    let word = bits[base + t]!;
+    while (word !== 0) {
+      const bit = 31 - Math.clz32(word & -word);
+      word = (word & (word - 1)) >>> 0;
+      const q = t * 32 + bit;
+      const a = q % m;
+      const rest = (q - a) / m;
+      const b = rest % m;
+      const c = (rest - b) / m;
+      const x = g.min[0] + (i * m + a + 0.5) * v;
+      const y = g.min[1] + (j * m + b + 0.5) * v;
+      const z = g.min[2] + (k * m + c + 0.5) * v;
+      if (!each(x, y, z)) return false;
+    }
+  }
+  return true;
+}
+
+function bitmapInBox(index: BitmapIndex, box: Box3, visit: IndexVisit): boolean {
+  const sh = bitmapShape(index);
+  const h = sh.h;
+  // 当たりの距離(contact.ts)はボクセルを包む球(半径 h√3)で見るので、球の外接箱(中心 ± h√3)が問いの箱と重なるものを拾う。
+  // 箱(中心 ± h)で絞ると、球はクリアランスの中なのに箱は重ならないボクセルを落とし、接地の位置から h(√3 − 1) 沈めるまで当たりにならない。セルの範囲も h√3 だけ広げて求める。
+  const reach = h * Math.sqrt(3);
+  const r = cellRange(index.grid, { min: [box.min[0] - reach, box.min[1] - reach, box.min[2] - reach], max: [box.max[0] + reach, box.max[1] + reach, box.max[2] + reach] });
+  if (r === null) return true;
+  const e = reach + BITMAP_BOUND_EPS;
+  const [x0, y0, z0] = box.min;
+  const [x1, y1, z1] = box.max;
+  const each = (x: number, y: number, z: number): boolean => {
+    if (x + e < x0 || x - e > x1 || y + e < y0 || y - e > y1 || z + e < z0 || z - e > z1) return true;
+    return visit(x, y, z, h);
+  };
+  for (let k = r.lo[2]; k <= r.hi[2]; k++) {
+    for (let j = r.lo[1]; j <= r.hi[1]; j++) {
+      for (let i = r.lo[0]; i <= r.hi[0]; i++) {
+        if (!forEachVoxelInCell(index, sh, i, j, k, each)) return false;
+      }
+    }
+  }
+  return true;
+}
+
+function bitmapColumnTop(index: BitmapIndex, minX: number, minY: number, maxX: number, maxY: number, zTop: number): number | null {
+  const g = index.grid;
+  if (zTop <= g.min[2]) return null;
+  const sh = bitmapShape(index);
+  const h = sh.h;
+  // 当たりの距離(contact.ts)がボクセルを包む球(半径 h√3)で見るので、支持も球の頂に置く。頂に底を置けば接地した位置の距離がちょうどクリアランスになり当たりにならない(§65.3.2)。
+  const lift = h * Math.sqrt(3);
+  const e = h + BITMAP_BOUND_EPS;
+  const r = cellRange(g, { min: [minX - h, minY - h, g.min[2]], max: [maxX + h, maxY + h, zTop] });
+  if (r === null) return null;
+  for (let k = r.hi[2]; k >= r.lo[2]; k--) {
+    let best = -Infinity;
+    const each = (x: number, y: number, z: number): boolean => {
+      const top = z + lift;
+      // 床はボクセルの中のどこかにあるので、球の頂に置けば沈まない。
+      if (top >= zTop || top <= best || x + e < minX || x - e > maxX || y + e < minY || y - e > maxY) return true;
+      best = top;
+      return true;
+    };
+    for (let j = r.lo[1]; j <= r.hi[1]; j++) {
+      for (let i = r.lo[0]; i <= r.hi[0]; i++) forEachVoxelInCell(index, sh, i, j, k, each);
     }
     if (best > -Infinity) return best;
   }

@@ -7,6 +7,8 @@ import { findSiteRow, putSiteRow, readSiteRows } from './site-rows.ts';
 export type PhysicsFallback = 'boxBottom' | 'floorZ';
 export type PhysicsDirection = 'down' | 'up' | 'face';
 export type PhysicsOutside = 'stop' | 'free';
+/** 索引の方式(詳細設計 §65.2.1・§65.3.1)。points は代表点(平均)、bitmap はボクセルの占有を 1 ビットで持つ。 */
+export type PhysicsIndexMode = 'points' | 'bitmap';
 
 /** 全体の設定(v 以外。settings.json のキー modelPhysics)。 */
 export interface ModelPhysicsSettings {
@@ -27,14 +29,16 @@ export interface ModelPhysicsSettings {
 /** settings:update の modelPhysics(部分の値。targets も項目ごと)。 */
 export type ModelPhysicsPatch = Partial<Omit<ModelPhysicsSettings, 'targets'>> & { readonly targets?: Partial<ModelPhysicsSettings['targets']> };
 
-/** サイトごとの v の行(キー physicsVoxels)。 */
+/** サイトごとの v と索引の方式の行(キー physicsVoxels)。 */
 export interface PhysicsVoxelRow {
   readonly instanceId: string;
   readonly siteId: number;
   readonly voxel: number;
+  /** 索引の方式(無ければ points)。 */
+  readonly mode?: PhysicsIndexMode;
 }
 
-/** settings:update の physicsVoxel(1 組だけを運ぶ)。 */
+/** settings:update の physicsVoxel(1 組の v と方式を運ぶ。方式が無ければ points)。 */
 export type PhysicsVoxelPatch = PhysicsVoxelRow;
 
 export const DEFAULT_MODEL_PHYSICS: ModelPhysicsSettings = Object.freeze({
@@ -54,6 +58,11 @@ export const DEFAULT_MODEL_PHYSICS: ModelPhysicsSettings = Object.freeze({
 
 /** 行の無いサイトの v(m)。 */
 export const DEFAULT_PHYSICS_VOXEL = 0.01;
+/** 行の無い・行に方式の無いサイトの索引の方式。 */
+export const DEFAULT_PHYSICS_MODE: PhysicsIndexMode = 'points';
+
+/** 索引の方式の値か。 */
+export const isPhysicsIndexMode = (v: unknown): v is PhysicsIndexMode => v === 'points' || v === 'bitmap';
 
 /** 範囲(詳細設計 §65.2.1。正は機能設計 §65.9.1)。 */
 export const MODEL_PHYSICS_LIMITS = {
@@ -153,20 +162,27 @@ export function applyModelPhysicsPatch(base: ModelPhysicsSettings, patch: ModelP
 
 /** settings:update の physicsVoxel。形・範囲の違いは null。インスタンスが登録済みかは ipc.ts が確かめる。 */
 export function parsePhysicsVoxelPatch(v: unknown): PhysicsVoxelPatch | null {
-  if (!isRecord(v) || Object.keys(v).some((k) => k !== 'instanceId' && k !== 'siteId' && k !== 'voxel')) return null;
-  const { instanceId, siteId, voxel } = v;
+  if (!isRecord(v) || Object.keys(v).some((k) => k !== 'instanceId' && k !== 'siteId' && k !== 'voxel' && k !== 'mode')) return null;
+  const { instanceId, siteId, voxel, mode } = v;
   if (typeof instanceId !== 'string' || instanceId === '' || typeof siteId !== 'number' || !Number.isSafeInteger(siteId) || siteId < 0 || !isPhysicsVoxel(voxel)) return null;
-  return { instanceId, siteId, voxel };
+  if (mode === undefined) return { instanceId, siteId, voxel };
+  // 不正な方式は invalidArgument で拒む(§65.2.1)。
+  return isPhysicsIndexMode(mode) ? { instanceId, siteId, voxel, mode } : null;
 }
 
-/** 行の列へ 1 組を当てる(同じ組を除いて末尾へ。500 行を超えたら先頭から捨てる)。 */
+/** 行の列へ 1 組を当てる(同じ組を除いて末尾へ。500 行を超えたら先頭から捨てる)。v と方式を 1 つの行で置き換える。 */
 export function applyPhysicsVoxelPatch(rows: readonly PhysicsVoxelRow[], patch: PhysicsVoxelPatch): PhysicsVoxelRow[] {
-  return putSiteRow(rows, { instanceId: patch.instanceId, siteId: patch.siteId, voxel: patch.voxel });
+  const row: PhysicsVoxelRow = { instanceId: patch.instanceId, siteId: patch.siteId, voxel: patch.voxel };
+  return putSiteRow(rows, patch.mode === undefined ? row : { ...row, mode: patch.mode });
 }
 
-/** 読んだ値を確かめる(site-rows.ts の規則。範囲の外の v の行は捨てる)。 */
+/** 読んだ値を確かめる(site-rows.ts の規則。範囲の外の v の行は捨て、方式が無い・不正な行は方式を持たない行(points)として採る)。 */
 export function readPhysicsVoxelRows(v: unknown, instanceIds: ReadonlySet<string>): PhysicsVoxelRow[] {
-  return readSiteRows(v, instanceIds, (key, row) => (isPhysicsVoxel(row['voxel']) ? { ...key, voxel: row['voxel'] } : null));
+  return readSiteRows(v, instanceIds, (key, row) => {
+    if (!isPhysicsVoxel(row['voxel'])) return null;
+    const mode = row['mode'];
+    return isPhysicsIndexMode(mode) ? { ...key, voxel: row['voxel'], mode } : { ...key, voxel: row['voxel'] };
+  });
 }
 
 /** その組の v(行が無ければ 1 cm)。 */
@@ -174,10 +190,15 @@ export function findPhysicsVoxel(rows: readonly PhysicsVoxelRow[], instanceId: s
   return findSiteRow(rows, instanceId, siteId)?.voxel ?? DEFAULT_PHYSICS_VOXEL;
 }
 
+/** その組の索引の方式(行が無い・行に方式が無ければ points)。 */
+export function findPhysicsMode(rows: readonly PhysicsVoxelRow[], instanceId: string, siteId: number): PhysicsIndexMode {
+  return findSiteRow(rows, instanceId, siteId)?.mode ?? DEFAULT_PHYSICS_MODE;
+}
+
 // ---- 索引のキャッシュの鍵(詳細設計 §65.5.1) ----
 
 /** 索引の形式の版。本体の並びや鍵の項目を変えたら上げる。 */
-export const PHYSICS_INDEX_FORMAT = 1;
+export const PHYSICS_INDEX_FORMAT = 2;
 
 /** 鍵のスペースクリアの立体の形(サイト座標)。 */
 export interface PhysicsKeyHide {
@@ -199,6 +220,8 @@ export interface PhysicsKeyCloud {
 /** renderer が組む鍵。main は版を足して照合する。 */
 export interface PhysicsIndexKey {
   readonly format: number;
+  /** 索引の方式。 */
+  readonly mode: PhysicsIndexMode;
   readonly box: CropBox;
   readonly voxel: number;
   readonly occupancyMin: number;
@@ -240,14 +263,14 @@ function parseKeyCloud(v: unknown): PhysicsKeyCloud | null {
 
 /** 鍵の形と大きさ(main の口が確かめる)。合わなければ null。 */
 export function parsePhysicsIndexKey(v: unknown): PhysicsIndexKey | null {
-  if (!isRecord(v) || !hasOnly(v, ['format', 'box', 'voxel', 'occupancyMin', 'margin', 'cell', 'datasets', 'hide', 'clouds'])) return null;
-  const { format, voxel, occupancyMin, margin, cell, datasets, hide, clouds } = v;
+  if (!isRecord(v) || !hasOnly(v, ['format', 'mode', 'box', 'voxel', 'occupancyMin', 'margin', 'cell', 'datasets', 'hide', 'clouds'])) return null;
+  const { format, mode, voxel, occupancyMin, margin, cell, datasets, hide, clouds } = v;
   const box = parseCropBox(v['box']);
-  if (format !== PHYSICS_INDEX_FORMAT || box === null || !isPhysicsVoxel(voxel) || !isOccupancy(occupancyMin) || !finite(margin) || margin < 0 || !finite(cell) || !(cell > 0)) return null;
+  if (format !== PHYSICS_INDEX_FORMAT || !isPhysicsIndexMode(mode) || box === null || !isPhysicsVoxel(voxel) || !isOccupancy(occupancyMin) || !finite(margin) || margin < 0 || !finite(cell) || !(cell > 0)) return null;
   if (!Array.isArray(datasets) || datasets.length > PHYSICS_KEY_LIMITS.datasets || !datasets.every(isId)) return null;
   if (!Array.isArray(hide) || hide.length > PHYSICS_KEY_LIMITS.hide || !Array.isArray(clouds) || clouds.length > PHYSICS_KEY_LIMITS.datasets) return null;
   const hs = hide.map(parseKeyHide);
   const cs = clouds.map(parseKeyCloud);
   if (hs.some((h) => h === null) || cs.some((c) => c === null)) return null;
-  return { format, box, voxel, occupancyMin, margin, cell, datasets: [...datasets] as number[], hide: hs as PhysicsKeyHide[], clouds: cs as PhysicsKeyCloud[] };
+  return { format, mode, box, voxel, occupancyMin, margin, cell, datasets: [...datasets] as number[], hide: hs as PhysicsKeyHide[], clouds: cs as PhysicsKeyCloud[] };
 }

@@ -2,6 +2,7 @@
 // どの通も世代を持ち、今の世代(最後の begin)と違う通は捨てる。cancel はその世代を捨てる。途中の進み具合は返さない(§65.4.1)。
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import type { CropBox } from '../../shared/crop.ts';
+import type { PhysicsIndexMode } from '../../shared/model-physics.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { HideShape } from '../view/hide-volume.ts';
 import { IndexBuilder } from './index-build.ts';
@@ -10,6 +11,8 @@ import type { IndexGrid } from './occupancy-index.ts';
 export interface PhysicsBegin {
   readonly type: 'begin';
   readonly generation: number;
+  /** 索引の方式。 */
+  readonly mode: PhysicsIndexMode;
   /** 原点 o(サイト座標)= 箱の中心。 */
   readonly origin: Vec3;
   readonly box: CropBox;
@@ -22,8 +25,10 @@ export interface PhysicsBegin {
   /** 入っているスペースクリアの立体の形(サイト座標)。 */
   readonly hide: readonly HideShape[];
   readonly tableLimitBytes: number;
-  /** 代表点の数の上限。 */
+  /** 代表点の数の上限(points)。 */
   readonly pointsMax: number;
+  /** 索引のバイト数の上限(bitmap。bits + cellBlock)。 */
+  readonly indexBytesLimit: number;
 }
 
 export interface PhysicsNode {
@@ -49,22 +54,25 @@ export interface PhysicsCancel {
 
 export type PhysicsRequest = PhysicsBegin | PhysicsNode | PhysicsFinish | PhysicsCancel;
 
-export interface PhysicsDone {
+interface PhysicsDoneBase {
   readonly type: 'done';
   readonly generation: number;
   readonly grid: IndexGrid;
-  /** transfer。 */
-  readonly cellStart: Uint32Array;
-  /** transfer。 */
-  readonly positions: Float32Array;
+  /** ボクセルの数。 */
+  readonly count: number;
   /** 範囲の中で足した点の数。 */
   readonly points: number;
 }
 
+/** 索引の配列はどれも transfer。 */
+export type PhysicsDone =
+  | (PhysicsDoneBase & { readonly kind: 'points'; readonly cellStart: Uint32Array; readonly positions: Float32Array })
+  | (PhysicsDoneBase & { readonly kind: 'bitmap'; readonly cellBlock: Int32Array; readonly bits: Uint32Array });
+
 export interface PhysicsFailure {
   readonly type: 'failure';
   readonly generation: number;
-  readonly reason: 'invalid' | 'memory' | 'tooMany';
+  readonly reason: 'invalid' | 'memory' | 'tooMany' | 'tooLarge';
 }
 
 export type PhysicsResponse = PhysicsDone | PhysicsFailure;
@@ -126,9 +134,12 @@ export function handlePhysicsMessage(state: PhysicsWorkerState, message: Physics
         fail(state, post, r.reason);
         return;
       }
-      const { grid, cellStart, positions, points } = r.index;
+      const ix = r.index;
+      const { grid, count, points } = ix;
+      const generation = message.generation;
       state.generation = null;
-      post({ type: 'done', generation: message.generation, grid, cellStart, positions, points }, [cellStart.buffer as ArrayBuffer, positions.buffer as ArrayBuffer]);
+      if (ix.kind === 'points') post({ type: 'done', generation, kind: 'points', grid, cellStart: ix.cellStart, positions: ix.positions, count, points }, [ix.cellStart.buffer as ArrayBuffer, ix.positions.buffer as ArrayBuffer]);
+      else post({ type: 'done', generation, kind: 'bitmap', grid, cellBlock: ix.cellBlock, bits: ix.bits, count, points }, [ix.cellBlock.buffer as ArrayBuffer, ix.bits.buffer as ArrayBuffer]);
       return;
     }
   }

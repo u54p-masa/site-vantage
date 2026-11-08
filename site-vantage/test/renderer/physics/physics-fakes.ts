@@ -37,7 +37,7 @@ export function makeIndex(points: readonly Vec3[], box: CropBox = BOX): Occupanc
   const flat = new Float32Array(points.length * 3);
   points.forEach((p, i) => flat.set([p[0] - box.center[0], p[1] - box.center[1], p[2] - box.center[2]], i * 3));
   const sorted = sortIntoCells(grid, flat);
-  return { origin: box.center, box, margin: PHYSICS_INDEX_MARGIN_M, grid, cellStart: sorted.cellStart, positions: sorted.positions, unreadable: 0 };
+  return { kind: 'points', origin: box.center, box, margin: PHYSICS_INDEX_MARGIN_M, grid, count: points.length, cellStart: sorted.cellStart, positions: sorted.positions, unreadable: 0 };
 }
 
 /** 矩形 [x0, x1] × [y0, y1] の高さ z に間隔 step で並べた点(サイト座標)。 */

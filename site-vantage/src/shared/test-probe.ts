@@ -190,6 +190,8 @@ export interface PickProbe {
 export interface PhysicsProbe {
   readonly overlays: readonly { readonly id: string; readonly title: string; readonly kind: 'hit' | 'outside' }[];
   readonly contacts: number;
+  /** 使っている索引の方式とボクセルの数(索引が無ければ null。詳細設計 §65.14)。 */
+  readonly index: { readonly kind: 'points' | 'bitmap'; readonly count: number } | null;
 }
 
 /** 3D モデルの口(詳細設計 §14.10)。3D 表示ができる前はどれも null を返す。 */

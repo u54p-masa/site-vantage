@@ -2,12 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import type { AffineMatrix12 } from '../../../src/shared/bridge-api.ts';
 import { type PhysicsBegin, type PhysicsResponse, handlePhysicsMessage, newPhysicsWorkerState } from '../../../src/renderer/physics/physics-protocol.ts';
+import { PHYSICS_INDEX_MAX_BYTES } from '../../../src/shared/model-physics.ts';
 import { PHYSICS_CELL_M, PHYSICS_INDEX_MARGIN_M, PHYSICS_POINTS_MAX, PHYSICS_VOXEL_TABLE_LIMIT_BYTES } from '../../../src/renderer/physics/physics-constants.ts';
 
 const I12: AffineMatrix12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const begin = (generation: number, over: Partial<PhysicsBegin> = {}): PhysicsBegin => ({
   type: 'begin',
   generation,
+  mode: 'points',
   origin: [0, 0, 0],
   box: { center: [0, 0, 0], size: [4, 4, 4], yaw: 0 },
   margin: PHYSICS_INDEX_MARGIN_M,
@@ -18,6 +20,7 @@ const begin = (generation: number, over: Partial<PhysicsBegin> = {}): PhysicsBeg
   hide: [],
   tableLimitBytes: PHYSICS_VOXEL_TABLE_LIMIT_BYTES,
   pointsMax: PHYSICS_POINTS_MAX,
+  indexBytesLimit: PHYSICS_INDEX_MAX_BYTES,
   ...over,
 });
 const node = (generation: number, xs: readonly number[]) => ({ type: 'node' as const, generation, dataset: 0, nodeMin: [0, 0, 0] as const, points: xs.length, positions: new Float32Array(xs.flatMap((x) => [x, 0, 0])) });
@@ -39,7 +42,7 @@ describe('UT-7006 handlePhysicsMessage は begin・node・finish・cancel を振
     expect(sent).toHaveLength(1);
     const m = sent[0]!.message;
     expect(m.type === 'done' && m.generation).toBe(1);
-    if (m.type !== 'done') return;
+    if (m.type !== 'done' || m.kind !== 'points') throw new Error('points の done でない');
     expect(m.positions.length / 3).toBe(3);
     expect(sent[0]!.transfer).toEqual([m.cellStart.buffer, m.positions.buffer]);
   });
@@ -67,7 +70,7 @@ describe('UT-7006 handlePhysicsMessage は begin・node・finish・cancel を振
     expect(sent).toHaveLength(1);
     const m = sent[0]!.message;
     expect(m.generation).toBe(2);
-    if (m.type !== 'done') throw new Error('done でない');
+    if (m.type !== 'done' || m.kind !== 'points') throw new Error('points の done でない');
     expect(Array.from(m.positions.filter((_, i) => i % 3 === 0)).map((x) => Math.round(x * 100) / 100)).toEqual([1.5]);
   });
   it('d. cancel の後の通に応じない', () => {
@@ -99,5 +102,48 @@ describe('UT-7006 の分岐: 作れない begin・形の崩れた node・あふ�
     send(node(1, [0.1]));
     send({ type: 'finish', generation: 1 });
     expect(sent.map((s) => s.message)).toEqual([{ type: 'failure', generation: 1, reason: 'memory' }]);
+  });
+});
+
+describe('UT-7067 handlePhysicsMessage は begin の方式を構築へ渡し、bitmap の finish の通に cellBlock と bits のバッファを移し、tooLarge を失敗の理由にする', () => {
+  it('a. 方式 bitmap の begin → node → finish は kind bitmap で、cellBlock と bits のバッファを移す', () => {
+    const { send, sent } = harness();
+    send(begin(1, { mode: 'bitmap' }));
+    send(node(1, [0.1, 0.12, 1.0]));
+    send({ type: 'finish', generation: 1 });
+    expect(sent).toHaveLength(1);
+    const m = sent[0]!.message;
+    if (m.type !== 'done' || m.kind !== 'bitmap') throw new Error('bitmap の done でない');
+    expect(m.count).toBe(2);
+    expect(sent[0]!.transfer).toEqual([m.cellBlock.buffer, m.bits.buffer]);
+  });
+  it('b. 索引のバイト数の上限を超える bitmap の列は tooLarge の失敗', () => {
+    const { send, sent } = harness();
+    send(begin(1, { mode: 'bitmap', indexBytesLimit: 16 }));
+    send(node(1, [0.1]));
+    send({ type: 'finish', generation: 1 });
+    expect(sent.map((s) => s.message)).toEqual([{ type: 'failure', generation: 1, reason: 'tooLarge' }]);
+  });
+  it('c. 方式 points は kind points で、positions と cellStart のバッファを移す', () => {
+    const { send, sent } = harness();
+    send(begin(1, { mode: 'points' }));
+    send(node(1, [0.1]));
+    send({ type: 'finish', generation: 1 });
+    const m = sent[0]!.message;
+    if (m.type !== 'done' || m.kind !== 'points') throw new Error('points の done でない');
+    expect(sent[0]!.transfer).toEqual([m.cellStart.buffer, m.positions.buffer]);
+  });
+});
+
+describe('UT-7067 の分岐: 世代の無い失敗と、構築の無い finish', () => {
+  it('補 1. 世代を持たない(形の崩れた)begin が作れないとき、失敗の通の世代は −1', () => {
+    const { send, sent } = harness();
+    send({ ...begin(1, { voxel: 0 }), generation: undefined as unknown as number });
+    expect(sent.map((s) => s.message)).toEqual([{ type: 'failure', generation: -1, reason: 'invalid' }]);
+  });
+  it('補 2. begin の前の状態(世代 null・構築なし)に同じ世代 null の finish が来ても何も返さない', () => {
+    const { send, sent } = harness();
+    send({ type: 'finish', generation: null as unknown as number });
+    expect(sent).toEqual([]);
   });
 });

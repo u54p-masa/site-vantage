@@ -1,5 +1,5 @@
 // settings-store.ts(詳細設計 §2.1、機能設計 §3.3)。
-import { DEFAULT_MODEL_PHYSICS } from '../../src/shared/model-physics.ts';
+import { DEFAULT_MODEL_PHYSICS, findPhysicsMode, findPhysicsVoxel } from '../../src/shared/model-physics.ts';
 import { DEFAULT_PANO_ADJUST, NEUTRAL } from '../../src/shared/pano-adjust.ts';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -933,5 +933,30 @@ describe('UT-7331 パノラマの画質調整の設定は panoAdjust を部分�
     const s = new SettingsStore(withFile({ version: 1, instances: [INST_A], panoAdjust: { enabled: true, values: { gamma: 9, sharpen: 1 }, preset: 'clean' } }));
     expect(s.settings.panoAdjust).toEqual({ enabled: true, values: { ...NEUTRAL, sharpen: 1 }, preset: 'clean' });
     expect(normalizeSettings({ panoAdjust: 'x' }).panoAdjust).toEqual(DEFAULT_PANO_ADJUST);
+  });
+});
+
+describe('UT-7073 SettingsStore.patch の physicsVoxel は方式を行に書き、不正な方式は invalidArgument で書かず、ファイルの行の不正な方式は points として読む(詳細設計 §65.2.1・§65.12.4)', () => {
+  it('a. mode bitmap の patch で行の mode が bitmap', async () => {
+    const m = makeBackend(tmp());
+    const a = m.b.instancesAdd('https://a.example', 'A');
+    const { call } = ipcOver(m);
+    const r = (await call(CHANNELS.settingsUpdate, { physicsVoxel: { instanceId: a.id, siteId: 1, voxel: 0.02, mode: 'bitmap' } })) as { ok: boolean };
+    expect(r.ok).toBe(true);
+    expect(fileOf(m.dir)['physicsVoxels']).toEqual([{ instanceId: a.id, siteId: 1, voxel: 0.02, mode: 'bitmap' }]);
+  });
+  it('b. mode x の patch は invalidArgument でファイルが変わらない', async () => {
+    const m = makeBackend(tmp());
+    const a = m.b.instancesAdd('https://a.example', 'A');
+    const { call } = ipcOver(m);
+    const before = readFileSync(join(m.dir, SETTINGS_FILE), 'utf8');
+    expect(await call(CHANNELS.settingsUpdate, { physicsVoxel: { instanceId: a.id, siteId: 1, voxel: 0.02, mode: 'x' } })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(readFileSync(join(m.dir, SETTINGS_FILE), 'utf8')).toBe(before);
+  });
+  it('c. 行の mode が x のファイルは方式 points・v は書いた値で読む', () => {
+    const s = new SettingsStore(withFile({ version: 1, instances: [INST_A], physicsVoxels: [{ instanceId: 'A', siteId: 1, voxel: 0.03, mode: 'x' }] }));
+    expect(s.settings.physicsVoxels).toEqual([{ instanceId: 'A', siteId: 1, voxel: 0.03 }]);
+    expect(findPhysicsMode(s.settings.physicsVoxels, 'A', 1)).toBe('points');
+    expect(findPhysicsVoxel(s.settings.physicsVoxels, 'A', 1)).toBe(0.03);
   });
 });
