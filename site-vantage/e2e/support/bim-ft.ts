@@ -105,34 +105,68 @@ export function boxContains(c: BimCase, m: Member, name: BoxName): boolean {
   return [0, 1, 2].every((i) => Math.abs(local[i]!) <= m.box!.size[i]! / 2 + 1e-6);
 }
 
-/** 箱を柱・床と見た当てはめの部材か(手順 VO。柱は位置と下端・上端の中央、床・天井は輪郭の頂点の平均と高さの 1 cm 下が、箱を各辺 0.05 m 広げた中)。 */
-export function boxMember(c: BimCase, m: Member): boolean {
-  const rel = relOf(c);
-  let p: number[];
-  if (m.kind === 'column') p = [rel(m.params.position, 0), rel(m.params.position, 1), (m.params.bottom + m.params.top) / 2 - c.room.dump.meta.origin[2]!];
-  else if (m.kind === 'floor' || m.kind === 'ceiling') {
-    const o = m.params.outline as number[][];
-    p = [o.reduce((a, v) => a + rel(v, 0), 0) / o.length, o.reduce((a, v) => a + rel(v, 1), 0) / o.length, m.params.height - 0.01 - c.room.dump.meta.origin[2]!];
-  } else return false;
-  return (Object.keys(BOXES) as BoxName[]).some((n) => [0, 1, 2].every((i) => Math.abs(p[i]! - BOXES[n].center[i]!) <= BOXES[n].size[i]! / 2 + 0.05));
+/** 箱の軸にそろえた外接箱(部屋の座標。箱 B は向き 30° を外接する)。 */
+const BOX_YAW: Record<BoxName, number> = { A: 0, B: Math.PI / 6, C: 0 };
+function boxAabb(n: BoxName): { lo: number[]; hi: number[] } {
+  const b = BOXES[n];
+  const t = BOX_YAW[n];
+  const hx = (b.size[0] / 2) * Math.abs(Math.cos(t)) + (b.size[1] / 2) * Math.abs(Math.sin(t));
+  const hy = (b.size[0] / 2) * Math.abs(Math.sin(t)) + (b.size[1] / 2) * Math.abs(Math.cos(t));
+  const h = [hx, hy, b.size[2] / 2];
+  return { lo: b.center.map((v, i) => v - h[i]!), hi: b.center.map((v, i) => v + h[i]!) };
 }
 
-/** 手順 VO: 箱の部材を一覧のまとめての操作で却下し、残りを承認して、チェックを外す。 */
+/** 箱を柱・床・天井と見た当てはめの部材か(手順 VO。部材の軸にそろえた外接箱(床・天井は部屋の側の帯 3 cm を含む)が、どれかの箱の外接箱と各軸 2 cm より深く重なる。床・天井は輪郭の外接矩形が箱の外接箱に収まるものだけ)。 */
+export function boxMember(c: BimCase, m: Member): boolean {
+  const rel = relOf(c);
+  const z0 = c.room.dump.meta.origin[2]!;
+  let lo: number[];
+  let hi: number[];
+  if (m.kind === 'column') {
+    const s = m.params.section;
+    const r = s.shape === 'circle' ? s.diameter / 2 : Math.hypot(s.width, s.depth) / 2;
+    const x = rel(m.params.position, 0);
+    const y = rel(m.params.position, 1);
+    lo = [x - r, y - r, m.params.bottom - z0];
+    hi = [x + r, y + r, m.params.top - z0];
+  } else if (m.kind === 'floor' || m.kind === 'ceiling') {
+    const o = m.params.outline as number[][];
+    const xs = o.map((v) => rel(v, 0));
+    const ys = o.map((v) => rel(v, 1));
+    const h = m.params.height - z0;
+    const t = m.params.thickness;
+    // 説明の域(機能設計 §19.4.3)の部屋の側の帯 3 cm を含める。
+    lo = [Math.min(...xs), Math.min(...ys), m.kind === 'floor' ? h - t : h - 0.03];
+    hi = [Math.max(...xs), Math.max(...ys), m.kind === 'floor' ? h + 0.03 : h + t];
+  } else return false;
+  const slab = m.kind !== 'column';
+  return (Object.keys(BOXES) as BoxName[]).some((n) => {
+    const b = boxAabb(n);
+    // 床・天井は輪郭の外接矩形が箱の外接箱(各辺 5 cm 広げた)に収まるものだけ(部屋の床・天井は箱の底と帯で重なるが、箱より広い)。
+    if (slab && ![0, 1].every((i) => lo[i]! >= b.lo[i]! - 0.05 && hi[i]! <= b.hi[i]! + 0.05)) return false;
+    return [0, 1, 2].every((i) => Math.min(hi[i]!, b.hi[i]!) - Math.max(lo[i]!, b.lo[i]!) > 0.02);
+  });
+}
+
+/** 手順 VO: 残りを一覧のまとめての操作で承認してから、箱の部材を却下する。却下した行は一覧の既定の絞り込み(却下を除く。機能設計 §17.9.3)で消えるので、却下の小札を入れてチェックを外し、小札を戻す。 */
 export async function rejectBoxesApproveRest(c: BimCase): Promise<void> {
   const members = (await record(c)).members;
   const boxed = members.filter((m) => boxMember(c, m)).map((m) => m.id);
   const rest = members.filter((m) => !boxed.includes(m.id)).map((m) => m.id);
   console.log(`手順 VO: 却下 ${boxed.length} 件・承認 ${rest.length} 件`);
-  if (boxed.length > 0) {
-    for (const id of boxed) await check(c, id);
-    await c.app.testId('bim-bulk').locator('button').nth(1).click();
-    await expect.poll(async () => (await record(c)).members.filter((m) => boxed.includes(m.id)).every((m) => m.state === 'rejected'), { timeout: WAIT_MS }).toBe(true);
-    for (const id of boxed) await check(c, id, false);
-  }
+  for (const m of members) if (boxed.includes(m.id)) console.log(`手順 VO: 却下 ${m.kind} ${JSON.stringify(m.params, (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v)).slice(0, 200)}`);
   for (const id of rest) await check(c, id);
   await c.app.testId('bim-bulk').locator('button').first().click();
   await expect.poll(async () => (await record(c)).members.filter((m) => rest.includes(m.id)).every((m) => m.state === 'approved'), { timeout: WAIT_MS }).toBe(true);
   for (const id of rest) await check(c, id, false);
+  if (boxed.length === 0) return;
+  for (const id of boxed) await check(c, id);
+  await c.app.testId('bim-bulk').locator('button').nth(1).click();
+  await expect.poll(async () => (await record(c)).members.filter((m) => boxed.includes(m.id)).every((m) => m.state === 'rejected'), { timeout: WAIT_MS }).toBe(true);
+  const rejected = stateChip(c, '却下');
+  await setChip(rejected, true);
+  for (const id of boxed) await check(c, id, false);
+  await setChip(rejected, false);
 }
 
 export const row = (c: BimCase, id: string): Locator => c.app.page.locator(`[data-testid="bim-member-row"][data-id="${id}"]`);
