@@ -556,7 +556,7 @@ test('FT-1209 部材の記録は再起動後も同じ ID・状態・値で戻り
   await a.openSite(c.siteName);
   await a.waitSettled();
   await a.openSection('bim');
-  await expect(a.testId('bim-unusable')).toContainText('推論の部品を導入していない', { timeout: WAIT_MS });
+  await expect(a.testId('bim-unusable')).toContainText('推論の部品を導入していません', { timeout: WAIT_MS });
   await expect(a.testId('bim-open-setup')).toBeVisible();
   await expect(a.testId('bim-run')).toBeDisabled();
   await openMenu(c);

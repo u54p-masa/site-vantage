@@ -340,7 +340,7 @@ cases:
       - "bim-unusable の文字、bim-open-setup の有無、bim-run と bim-export-ifc・bim-export-glb の disabled を読む。"
       - "bim-count を読む。南の壁の行を押し、厚みを 200 に直す。bim-op-approve の有無を読み、bim-back。北の壁を承認する。丸柱の行のチェックを入れ bim-delete-selected で消す。記録を読む。"
     expected:
-      - "bim-unusable に満たさない条件「推論の部品を導入していない」が出て、bim-open-setup がある。bim-run・bim-export-ifc・bim-export-glb が無効。"
+      - "bim-unusable に満たさない条件「推論の部品を導入していません」(辞書 `bim.reason.notInstalled`)が出て、bim-open-setup がある。bim-run・bim-export-ifc・bim-export-glb が無効。"
       - "bim-count が再起動の前と同じ件数。直した南の壁には bim-op-approve が出ない。"
       - "直し・承認・削除が記録に効く(南の壁 edited で厚み 0.2、北の壁 approved、丸柱が無い)。"
     cleanup: "§2.6"
