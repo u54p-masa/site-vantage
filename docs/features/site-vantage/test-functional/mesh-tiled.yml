@@ -9,6 +9,8 @@ cases:
     origin: agent
     status: active
     priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-560, AC-561, AC-563"
     design_ref: "functional-design.md §18.2.1, §18.2.2, §18.8.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"
@@ -27,6 +29,8 @@ cases:
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-561, AC-560"
     design_ref: "functional-design.md §18.2.1, §18.8.2, §16.8.2"
     precondition: "接続先: 偽。手順 I(gpu)と手順 L の後、F1 に手順 G。Mesh 部屋を開いて落ち着くのを待つ(クロップは切のまま)。"
@@ -34,15 +38,18 @@ cases:
       - "mesh-tiled-range-floor を押し、mesh-tiled-floor で階 1 を選ぶ。mesh-tiled-size・mesh-tiled-split の有無、mesh-run・mesh-tiled-run の有無と disabled を読む。"
       - "mesh-run を押す。mesh-tiled-confirm の有無を読み、mesh-result が出るまで待つ(上限 1,800 秒)。口 R の meshRun の state、口 T の meshTiledRun の state、mesh-result-name を読む。"
     expected:
-      - "mesh-tiled-size が 6.0 × 4.0 × 3.0 で、mesh-tiled-split が出ない。mesh-run が有効で、mesh-tiled-run が無い。"
+      - "mesh-tiled-size が 6.9 × 5.6 × 3.0(床の 6 m × 4 m を角 0.3 rad 回した区画を、サイトの X・Y の軸にそろえて囲む矩形)で、mesh-tiled-split が出ない。mesh-run が有効で、mesh-tiled-run が無い。"
       - "押しても mesh-tiled-confirm が出ずに mesh-progress を経て mesh-result が出る。meshRun の state が done、meshTiledRun の state が idle、mesh-result-name が「未保存」。"
     cleanup: "§2.6"
+    note: "2026-11-08: 階の全体の範囲はサイトの X・Y の軸にそろえた矩形(機能設計 §18.2.1)で、Mesh 部屋の床は角 0.3 rad なので、期待の大きさを 6.0 × 4.0 から 6.9 × 5.6 に改めた。"
 
   - id: FT-1302
     title: 押すと計画を作り、見積もりの確認にタイルの数・段階の予定・並行の数・時間とディスクが出て、キャンセルで実行の前に戻る
     origin: agent
     status: active
     priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-562, AC-584"
     design_ref: "functional-design.md §18.8.3, §18.2.4, §18.9.1"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。論理コアの数 C を読む。"
@@ -57,12 +64,15 @@ cases:
       - "時間の見積もりが「約 H 時間 M 分」の形で仮の係数で求めた旨を添え、ディスクに見積もりと空きが出て、mesh-tiled-confirm-start が有効。"
       - "キャンセルすると mesh-tiled-confirm が閉じ、state が idle、mesh-tiled-work が出ない。"
     cleanup: "§2.6"
+    note: "2026-11-08: 口 T の meshTiledRun は途中の結果が無いと null を返す(test-probe.ts の説明は state idle と書く)ので、spec は null を idle と読む。"
 
   - id: FT-1303
     title: 実行の間にタイルの状態ごとの数と実行中のタイルの段階が出て、済んだタイルから 3D 表示に出て、全部が済むと結果になる
     origin: agent
     status: active
     priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-572, AC-578, AC-577"
     design_ref: "functional-design.md §18.9.1, §18.9.3, §18.8.4, §18.6.1, §18.2.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"
@@ -82,6 +92,8 @@ cases:
     origin: agent
     status: active
     priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-579, AC-580"
     design_ref: "functional-design.md §18.9.4, §18.9.5, §18.8.2, §18.9.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"
@@ -102,6 +114,8 @@ cases:
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-580"
     design_ref: "functional-design.md §18.9.1, §18.9.5, §18.8.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"
@@ -120,6 +134,8 @@ cases:
     origin: agent
     status: active
     priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-571"
     design_ref: "functional-design.md §18.6.2, §18.6.3"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。3D 表示の帯の view-crop を押してクロップを切り(aria-pressed が false)、view-fit を押して落ち着くのを待つ。"
@@ -140,6 +156,8 @@ cases:
     origin: agent
     status: active
     priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-587"
     design_ref: "functional-design.md §18.10.1, §18.9.5, §18.7"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。"
@@ -159,6 +177,8 @@ cases:
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-576"
     design_ref: "functional-design.md §18.8.4, §18.8.6"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。視点を動かさずに口 T の meshTiledLayer の各タイルの level と faces を控える。"
@@ -177,6 +197,8 @@ cases:
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-590, AC-565"
     design_ref: "functional-design.md §18.10.3, §18.2.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。FT-1307 の手順 1 で「タイル PLY」として保存する。mesh-list-row の面の数を F と控える。手順 SD。"
@@ -197,6 +219,8 @@ cases:
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-593"
     design_ref: "functional-design.md §18.8.5, §18.8.2, §18.9.5"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。"
@@ -217,6 +241,8 @@ cases:
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-577, AC-561"
     design_ref: "functional-design.md §18.2.4, §18.8.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"

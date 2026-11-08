@@ -9,6 +9,8 @@ cases:
     origin: agent
     status: active
     priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-424"
     design_ref: "functional-design.md §16.4.1, §16.8.2, §16.8.7"
     precondition: "接続先: 偽。手順 I(gpu)と手順 L の後、F1 に手順 G。Mesh 部屋を開いて落ち着くのを待つ。"
@@ -30,6 +32,8 @@ cases:
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-420"
     design_ref: "functional-design.md §16.2.4, §16.8.7"
     precondition: "接続先: 偽。手順 I を行わずに手順 L の後、F1 に手順 G。Mesh 部屋を開いて落ち着くのを待つ。"
@@ -47,6 +51,8 @@ cases:
     origin: agent
     status: active
     priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-453, AC-448"
     design_ref: "functional-design.md §16.8.2, §16.8.7, §16.10.1, §16.10.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)。"
@@ -56,16 +62,19 @@ cases:
       - "mesh-progress の有無、mesh-section の data-state、mesh-result-name、口 R の meshRun の state と meshLayer の faces を読む。"
     expected:
       - "実行の間は mesh-run が無く、mesh-progress と mesh-cancel が出て、条件の 5 つの欄が無効。"
-      - "mesh-stage が今の段階の名前と「済んだ段階 / 8」を出し、済んだ段階の数が減らずに増えていく。読み取りの間に読んだ点の数が 0 より大きくなる。"
+      - "mesh-stage が今の段階の名前と「済んだ段階 / 行う段階の数」(行う段階の数は口 R の meshRun の段階の予定で run の数。飛ばす段階は数に入れない)を出し、済んだ段階の数が減らずに増えていく。読み取りの間に読んだ点の数が 0 より大きくなる。"
       - "終わると mesh-progress が消え、mesh-result が出て mesh-result-name が「未保存」。meshRun の state が done で、meshLayer の faces が 0 より大きい。"
       - "条件の 5 つの欄が有効に戻る。"
     cleanup: "§2.6"
+    note: "2026-11-08: 進捗の分母を「8」から「行う段階の数」に改めた(機能設計 §16.10.2 は飛ばす段階を数に入れない。GPU の無いホストでは穴の補完と指摘を飛ばして 6)。"
 
   - id: FT-1103
     title: 結果の統計が出て、点群・メッシュ・重ねるを切り替えられ、重ねるの不透明度が効く
     origin: agent
     status: active
     priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-441, AC-431"
     design_ref: "functional-design.md §16.8.2, §16.8.3, §16.6"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。"
@@ -86,6 +95,8 @@ cases:
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-443, AC-437, AC-445"
     design_ref: "functional-design.md §16.8.4, §16.5.7"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。mesh-display-mesh を押し、落ち着くのを待つ。"
@@ -105,6 +116,8 @@ cases:
     origin: agent
     status: active
     priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-442"
     design_ref: "functional-design.md §16.8.5"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。view-canvas の画 V0 を撮る。"
@@ -127,6 +140,8 @@ cases:
     origin: agent
     status: active
     priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-446"
     design_ref: "functional-design.md §16.8.6, §16.8.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。mesh-display-mesh を押して落ち着くのを待ち、口 R の meshLayer の faces を F0 と控える。"
@@ -141,12 +156,15 @@ cases:
       - "Delete の後は meshLayer の faces が F0 − N、統計の面の数が同じ値、人が削った面の数が N。"
       - "mesh-undo の後は faces が F0、人が削った面の数が 0。Ctrl + Z でも faces が F0 に戻る。"
     cleanup: "§2.6"
+    note: "2026-11-08: 口 P の pickAt はメッシュ化の層の面を mesh と返さない(3D モデルだけを mesh と返す)ので、spec は手順 MP の代わりに面を削るモードで 64 px の格子の画素を押し、mesh-selected が出る画素を中央に近い順に使う(試験の口の不足)。"
 
   - id: FT-1107
     title: 名前を付けて保存すると一覧に出て、再起動して開き直すと削った面・統計・印が同じで出る
     origin: agent
     status: active
     priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-449, AC-446"
     design_ref: "functional-design.md §16.8.2, §16.9.1, §16.9.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。FT-1106 の手順で面を N 個選んで削る。"
@@ -167,6 +185,8 @@ cases:
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-450"
     design_ref: "functional-design.md §16.8.2, §16.9.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。FT-1107 の手順 1 で「試験 上書き」として保存する。"
@@ -175,7 +195,7 @@ cases:
       - "同じく保存し、dialog-confirm を押す。mesh-op が消えるまで待ち、mesh-list-row の数と日時を読む。"
       - "手順 MP で面を 1 つ選んで Delete を押す。mesh-close を押し、dialog の有無を読んで dialog-cancel を押す。mesh-result の有無を読む。"
       - "mesh-close を押して dialog-confirm を押す。mesh-result・mesh-run の有無と口 R の meshLayer を読む。"
-      - "行の mesh-list-menu を押し、mesh-list-delete を押す。dialog の有無を読んで dialog-remove を押す。mesh-list-row の数を読む。"
+      - "行の mesh-list-menu を押し、mesh-list-delete を押す。dialog の有無を読んで dialog-confirm を押す。mesh-list-row の数を読む。"
     expected:
       - "同じ名前で保存すると上書きを確かめる dialog が出る。取りやめると行は 1 つのままで日時が変わらない。"
       - "上書きを確かめると行は 1 つのままで、保存した日時が新しくなる。"
@@ -183,12 +203,15 @@ cases:
       - "確かめて閉じると mesh-result が消えて mesh-run が出て、meshLayer が null。"
       - "削除は dialog で確かめた後に行い、mesh-list-row が 0 行になる。"
     cleanup: "§2.6"
+    note: "2026-11-08: 口 P の pickAt はメッシュ化の層の面を mesh と返さない(3D モデルだけを mesh と返す)ので、spec は手順 MP の代わりに面を削るモードで 64 px の格子の画素を押し、mesh-selected が出る画素を中央に近い順に使う(試験の口の不足)。 一覧の削除の確かめは共通の確認のダイアログ(dialog-confirm)で、dialog-remove はインスタンスの削除のダイアログのものなので手順を改めた。"
 
   - id: FT-1109
     title: 条件を変えてやり直すと、確かめの後に結果の箱で作り直され、密度の割合を上げると面が減るか変わらない
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-447, AC-432"
     design_ref: "functional-design.md §16.8.2, §16.10.1"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。口 R の meshLayer の faces を F0 と控える。"
@@ -201,13 +224,15 @@ cases:
       - "クロップを切っていても始まり、mesh-progress を経て mesh-result が出る。"
       - "新しい結果の条件の削る密度の下位の割合が 5%、人が削った面の数が 0、meshLayer の faces が F0 以下。"
     cleanup: "§2.6"
-    note: "2026-11-08: 2026-11-07 の UI の変更(クロップの入切を右パネルの断面の区画のスイッチ crop-toggle から 3D 表示の帯のクロップの主ボタン view-crop へ移した)に合わせて手順を改めた。"
+    note: "2026-11-08: 2026-11-07 の UI の変更(クロップの入切を右パネルの断面の区画のスイッチ crop-toggle から 3D 表示の帯のクロップの主ボタン view-crop へ移した)に合わせて手順を改めた。 2026-11-08: 口 P の pickAt はメッシュ化の層の面を mesh と返さない(3D モデルだけを mesh と返す)ので、spec は手順 MP の代わりに面を削るモードで 64 px の格子の画素を押し、mesh-selected が出る画素を中央に近い順に使う(試験の口の不足)。"
 
   - id: FT-1110
     title: 条件を変えると保存され、再起動しても引き継がれ、穴の補完を切ると段階の予定に飛ばす旨が出る
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-448"
     design_ref: "functional-design.md §16.6, §16.8.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)。"
@@ -226,6 +251,8 @@ cases:
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-452, AC-438"
     design_ref: "functional-design.md §16.9.4, §16.5.8"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。FT-1106 の手順で面を N 個削り、口 R の meshLayer の faces を F1 と控える。FT-1107 の手順 1 で「試験 PLY」として保存する。手順 SD。"
@@ -246,26 +273,31 @@ cases:
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-451"
     design_ref: "functional-design.md §16.9.3"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。FT-1107 の手順 1 で「試験 登録」として保存する。"
     steps:
-      - "mesh-register を押し、item-dialog が出るまで待つ。item-file の名前と item-title の値を読む。item-submit を押し、item-dialog が消えるまで待つ。"
+      - "mesh-register を押し、item-dialog が出るまで待つ。item-file の名前と item-title の値を読む。カテゴリが 1 つも無ければ item-new-category に「試験」を入れ、item-submit を押し、item-dialog が消えるまで待つ。"
       - "手順 RT で library の区画を開き、library-item の題を読む。"
       - "Alpha 現場を開いて落ち着くのを待つ。library-item を view-canvas の点の画素へドラッグして放し、place-dialog の place-submit を押す。手順 RT で models の区画を開き、3D モデルの口の行の題と読み込みの状態を読む。"
-      - "Mesh 部屋を開き、保存した結果を一覧から削除する(FT-1108 の手順 5)。手順 RT で library の区画を開き、library-item を読む。"
+      - "Mesh 部屋を開き、保存した結果を一覧から削除する(FT-1108 の手順 5。確かめは dialog-confirm)。手順 RT で library の区画を開き、library-item を読む。"
     expected:
       - "item-file が「試験 登録.glb」、item-title が「試験 登録」で、ファイルの選択を経ずに開く。"
       - "登録の後、library-item に「試験 登録」が 1 つ出る。"
       - "Alpha 現場で配置すると、行の題が「試験 登録」で読み込みの状態が loaded。"
       - "結果を削除した後も library-item に「試験 登録」が残る。"
     cleanup: "§2.6"
+    note: "2026-11-08: カテゴリの無いライブラリでは新しいカテゴリの名前が無いと登録を押せない(item-dialog の canSubmit)ので、手順に足した。"
 
   - id: FT-1113
     title: CPU のみの形では GPU の要る段階を飛ばす旨が実行の前に出て、実行でき、飛ばした段階が統計に残る
     origin: agent
     status: active
     priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-421, AC-423, AC-436"
     design_ref: "functional-design.md §16.2.4, §16.4.1, §16.8.2"
     precondition: "接続先: 偽。手順 I(cpu)の後、Mesh 部屋に手順 MB(箱は BM)。"
@@ -284,6 +316,8 @@ cases:
     origin: agent
     status: active
     priority: normal
+    implemented: true
+    spec_file: site-vantage/e2e/ft-mesh.spec.ts
     req_ref: "AC-454"
     design_ref: "functional-design.md §16.10.1, §16.10.3"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)。"
