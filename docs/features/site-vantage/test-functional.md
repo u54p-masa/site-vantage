@@ -324,9 +324,9 @@ updated: 2026-11-07
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-08(FT-4700〜FT-4709 の簡易物理だけ。配置・再配置のずらしを OBB で計算する変更と FT-4709 の許容の改めの後の流し直し: ローカルの Electron(Linux)+ 偽 IVION のドールハウス棟・斜め仕切り棟。描画は SwiftShader。他のケースは test-functional-results.yml の各エントリの日付を参照)
-- 合否: 10 件中 pass 10 / fail 0 / blocked 0(e2e/model-physics.spec.ts)
-- タスク: [20261108-site-vantage-physics-slide-tangent](../../tasks/done/20261108-site-vantage-physics-slide-tangent.md)
+- 最終実施: 2026-11-08(メッシュ化・タイル化メッシュ・部材の当てはめ・オブジェクト化 FT-1100〜FT-1411 の active 55 件。不合格 11 件の是正の後の流し直し: ローカルの Electron(Linux)+ 偽 IVION + 環境 I(本物の推論の部品、CUDA 無し)。描画は SwiftShader。最終は site-vantage 4306bde0f)
+- 合否: 55 件中 pass 51 / fail 0 / blocked 4(FT-1100・FT-1104・FT-1110・FT-1402 の GPU に依る期待だけ判定できず。e2e/ft-mesh.spec.ts・ft-mesh-tiled.spec.ts・ft-bim.spec.ts・ft-bim-residual.spec.ts)
+- タスク: [20261108-site-vantage-ft-mesh-bim-fixes](../../tasks/done/20261108-site-vantage-ft-mesh-bim-fixes.md)
 - 最終実施(スペースクリア): 2026-11-06(FT-4404・FT-4406 だけ: ローカルの Electron + 偽 IVION の地図棟。描画は SwiftShader)
 - 合否(スペースクリア): FT-4404・FT-4406 は 2 件中 pass 2 / fail 0 / blocked 0(e2e/hide-volume.spec.ts、見本 2 件を含め 4 テスト pass)
 - タスク(スペースクリア): [20261106-site-vantage-hide-volume-outline](../../tasks/done/20261106-site-vantage-hide-volume-outline.md)

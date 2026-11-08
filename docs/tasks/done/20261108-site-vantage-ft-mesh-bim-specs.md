@@ -72,4 +72,4 @@ flow: test-only
 - `test-functional.md` §2.9 の「削除は `dialog-remove`」は、メッシュ化の一覧の削除では `dialog-confirm` だった(FT-1108 の手順は直したが §2.9 の文は残した)。
 - GPU のある環境(環境 I に CUDA の機器)で FT-1100・FT-1104・FT-1110 を、補完を行う形で FT-1402 を流し直す。
 - FT-1303 の「和が 4」の判定を 1 回だけ記録する形に直した後は流し直していない(tsc は通る)。
-- `test-functional-results.yml` は調整役が書いた(2026-11-08。55 件を pass 40・fail 11・blocked 4 で記録し、是正は `../doing/20261108-site-vantage-ft-mesh-bim-fixes.md` に起票)。
+- `test-functional-results.yml` は調整役が書いた(2026-11-08。55 件を pass 40・fail 11・blocked 4 で記録し、是正は `20261108-site-vantage-ft-mesh-bim-fixes.md` に起票)。
