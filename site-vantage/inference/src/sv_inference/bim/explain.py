@@ -139,14 +139,16 @@ def _wall_mask(p: Wall, pts: np.ndarray, tau: float, side: float | None) -> np.n
     half = p.thickness / 2
     lo_w = -half - (tau if side is None or side < 0 else 0.0)
     hi_w = half + (tau if side is None or side > 0 else 0.0)
-    mask = (u >= -EPS) & (u <= p.length + EPS) & (z >= p.bottom - EPS) & (z <= p.top + EPS) \
-        & (w >= lo_w - EPS) & (w <= hi_w + EPS)
+    # u は端の先 τ まで(当てはめた壁の端が隣の壁の面に届かない隅の点を説明する)
+    base = (u >= -tau - EPS) & (u <= p.length + tau + EPS) & (z >= p.bottom - EPS) & (z <= p.top + EPS)
+    mask = base & (w >= lo_w - EPS) & (w <= hi_w + EPS)
+    core = base & (w >= -half - EPS) & (w <= half + EPS)  # 厚みの中(opening の小口)
     for o in p.openings:
         if o.kind != "opening":
             continue
         v = z - p.bottom
         inside = (u > o.u + EPS) & (u < o.u + o.width - EPS) & (v > o.v + EPS) & (v < o.v + o.height - EPS)
-        mask &= ~inside
+        mask &= ~inside | core
     return mask
 
 

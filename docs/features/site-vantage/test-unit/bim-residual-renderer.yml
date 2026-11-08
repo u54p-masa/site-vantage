@@ -198,6 +198,19 @@ cases:
     input: "チェックを a. オブジェクト 1・2・20・21 個 b. オブジェクト 2 と壁 1 c. オブジェクト 2 のうち 1 つが却下 d. 1 つが形を読めない。チェックの順を B・A にする"
     expected: "a の 2・20 個だけが押せる。b・c・d は押せない。つなぐの対象の列が B・A の順"
 
+  - id: UT-2718
+    type: blackbox
+    title: "オブジェクト化の再実行の確かめは区画の 1 回だけで、runObjects は部材の当てはめの確かめ confirmReplace を呼ばない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/bim.service.ts の runObjects と run の確かめ"
+    design_ref: "detailed-design.md §20.5.2"
+    spec_file: site-vantage/test/renderer/services/bim.service.test.ts
+    implemented: true
+    input: "記録に承認の壁 1・承認のオブジェクト 1・却下のオブジェクト 1・候補のオブジェクト 1 を置き、確かめの口 confirmReplace を偽物にして、オブジェクト化の範囲をクロップの箱にして runObjects を呼ぶ。続けて当てはめの範囲をクロップの箱にして run を呼ぶ"
+    expected: "confirmedObjectsInRange が 2。runObjects は confirmReplace を呼ばずに種類 objects の実行を始める。run は confirmReplace を件数 1 で 1 回呼ぶ"
+
   - id: UT-2705
     type: blackbox
     title: "bim.service はファイルの写しを名前で持ち、known に渡し、参照されなくなった名前とサイトを閉じた時に捨てる"

@@ -52,7 +52,7 @@ const loadedOf = (members: readonly BimRecordMember[], version = 'v1', files: Re
 
 const KIND_NAMES: Record<BimKindNameKey, string> = { wall: '壁', floor: '床', ceiling: '天井', column: '柱', pipe: '配管', object: 'オブジェクト' };
 
-function harness(initial: readonly BimRecordMember[], extra: { createRun?: (input: BimRunInput) => BimRunPort } = {}) {
+function harness(initial: readonly BimRecordMember[], extra: { createRun?: (input: BimRunInput) => BimRunPort; confirmReplace?: (count: number) => Promise<boolean> } = {}) {
   let loaded: BimLoaded = loadedOf(initial);
   const loads: BimLoadRequest[] = [];
   let changed: (c: BimChanged) => void = () => undefined;
@@ -95,6 +95,7 @@ function harness(initial: readonly BimRecordMember[], extra: { createRun?: (inpu
     newId: () => ids[next++]!,
     now: () => NOW,
     kindNames: () => KIND_NAMES,
+    ...(extra.confirmReplace !== undefined ? { confirmReplace: extra.confirmReplace } : {}),
   });
   return {
     service,
@@ -282,6 +283,25 @@ describe('UT-2704 つなぐはチェックしたものがオブジェクトだ�
     await h.service.runJoin();
     expect(inputs[0]!.job).toEqual({ kind: 'join', ids: [b.id, a.id] });
     expect(inputs[0]!.range.box.size[0]).toBeCloseTo(4.2, 12);
+  });
+});
+
+describe('UT-2718 オブジェクト化の再実行の確かめは区画の 1 回だけで、runObjects は部材の当てはめの確かめ confirmReplace を呼ばない', () => {
+  it('UT-2718 範囲に承認と却下のオブジェクトがあっても confirmReplace を呼ばずに objects の実行を始め、当てはめの run は呼ぶ', async () => {
+    const members = [wall(1, 'approved'), objectOf(1, { state: 'approved' }), objectOf(2, { state: 'rejected' }), objectOf(3)];
+    const inputs: BimRunInput[] = [];
+    const confirmReplace = vi.fn(async () => true);
+    const h = harness(members, { createRun: (input) => (inputs.push(input), fakeRun()), confirmReplace });
+    await h.service.siteChanged(1);
+    h.service.setObjectRange('crop');
+    expect(h.service.confirmedObjectsInRange()).toBe(2);
+    await h.service.runObjects();
+    expect(confirmReplace).not.toHaveBeenCalled();
+    expect(inputs.map((i) => i.job?.kind)).toEqual(['objects']);
+    h.service.setRange('crop');
+    await h.service.run();
+    expect(confirmReplace).toHaveBeenCalledTimes(1);
+    expect(confirmReplace).toHaveBeenCalledWith(1);
   });
 });
 

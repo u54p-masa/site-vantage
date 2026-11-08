@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { BIM_FLOOR_NAME } from './fake-ivion/bim-room.ts';
 import { WAIT_MS } from './support/app.ts';
-import { BIM_RUN_WAIT_MS, approveRows, bimLayer, bimRun, fitFloor, objectifyFloor, openRoom, printSidecarLog, relaunchAndOpen } from './support/bim.ts';
+import { BIM_RUN_WAIT_MS, bimLayer, bimRun, fitFloor, objectifyFloor, openRoom, printSidecarLog, relaunchAndOpen } from './support/bim.ts';
 import {
   type BimCase,
   type BoxName,
@@ -31,12 +31,14 @@ import {
   row,
   setChip,
   startBimCase,
+  rejectBoxesApproveRest,
   stubSave,
   wallOf,
 } from './support/bim-ft.ts';
 import { D, shotOf, waitStill } from './support/ft.ts';
 
-const SPACING = Number(process.env['SV_FT_BIM_SPACING'] ?? '0.02');
+// 点の間隔は 1 cm まで(2 cm では H 形鋼の柱の幅と鉛直の配管が当てはめで合わず、その点がオブジェクトになる。機能試験仕様 §2.11)。
+const SPACING = Number(process.env['SV_FT_BIM_SPACING'] ?? '0.01');
 const RUN_MS = 40 * 60_000;
 
 let cur: BimCase | null = null;
@@ -69,15 +71,12 @@ function bimFile(c: BimCase, file: string): string | null {
   return null;
 }
 
-/** 手順 R(Room+ 棟)・F・V(・O)。 */
+/** 手順 R(Room+ 棟)・F・VO(・O)。 */
 async function prepared(id: string, o: { objectify: boolean }): Promise<BimCase> {
   const c = await startBimCase(id, { objects: true, spacing: SPACING });
   await openRoom(c.app, c.siteName);
   await fitFloor(c.app);
-  const ids = (await record(c)).members.map((m) => m.id);
-  await approveRows(c.app, ids);
-  await expect.poll(async () => (await record(c)).members.every((m) => m.state === 'approved'), { timeout: WAIT_MS }).toBe(true);
-  for (const i of ids) await check(c, i, false);
+  await rejectBoxesApproveRest(c);
   if (o.objectify) await objectifyFloor(c.app);
   return c;
 }
@@ -114,10 +113,7 @@ test('FT-1400 範囲に部材が無い間は「残りをオブジェクト化」
   expect(await a.testId('bim-object-run-block').count()).toBe(0);
 
   // ---- FT-1401 ----
-  const ids = (await record(c)).members.map((m) => m.id);
-  await approveRows(a, ids);
-  await expect.poll(async () => (await record(c)).members.every((m) => m.state === 'approved'), { timeout: WAIT_MS }).toBe(true);
-  for (const i of ids) await check(c, i, false);
+  await rejectBoxesApproveRest(c);
   const m0 = (await record(c)).members.map((m) => ({ id: m.id, state: m.state, params: m.params }));
   await settle(c);
   const s0 = (await shotOf(a)).image;
@@ -150,8 +146,7 @@ test('FT-1400 範囲に部材が無い間は「残りをオブジェクト化」
   const rec = await record(c);
   const objs = ofKind(rec.members, 'object');
   console.log(`objects: ${JSON.stringify(objs.map((o) => ({ c: o.box!.center.map((v, i) => rel([v], 0) * 0 + (v - c.room.dump.meta.origin[i]!)).map((v) => v.toFixed(2)), s: o.box!.size.map((v) => v.toFixed(2)), t: o.touching, p: o.points })))}`);
-  // 箱 A〜C のほかに、壁の開口の脇などの説明されない点からオブジェクトができる(2026-11-08 の環境 I で 2 cm は 6 件)。数は soft で見て、以降は箱 A〜C で判定する。
-  expect.soft(objs.length, `kind object の数(期待 3)`).toBe(3);
+  expect(objs.length, `kind object の数(期待 3)`).toBe(3);
   const nObj = objs.length;
   expect(objs.every((o) => o.state === 'candidate' && o.name === null && (o as unknown as { nameCandidate: unknown }).nameCandidate === null)).toBe(true);
   expect(new Set(objs.map((o) => o.id)).size).toBe(nObj);
@@ -514,7 +509,9 @@ test('FT-1410 オブジェクト化の条件を設定で変えると再起動後
   await a.openSection('bim');
   const input = a.testId('bim-object-minClusterPoints');
   await input.scrollIntoViewIfNeeded();
-  await input.fill('100000');
+  // T: 箱 C の点の数より大きく箱 A・B より小さい(1 cm で 16,000。間隔の 2 乗に反比例させて 100 点に丸める)。
+  const T = Math.round((16_000 * (0.01 / SPACING) ** 2) / 100) * 100;
+  await input.fill(String(T));
   await input.dispatchEvent('change');
   await expect(a.testId('bim-settings-range')).toHaveCount(0);
   await a.page.waitForTimeout(1_000);
@@ -529,21 +526,19 @@ test('FT-1410 オブジェクト化の条件を設定で変えると再起動後
     await a.testId('site-list').waitFor();
   }
   await a.openSection('bim');
-  await expect(a.testId('bim-object-minClusterPoints')).toHaveValue('100000');
+  await expect(a.testId('bim-object-minClusterPoints')).toHaveValue(String(T));
   await openRoom(a, c.siteName);
   await fitFloor(a);
-  const ids = (await record(c)).members.map((m) => m.id);
-  await approveRows(a, ids);
-  await expect.poll(async () => (await record(c)).members.every((m) => m.state === 'approved'), { timeout: WAIT_MS }).toBe(true);
-  for (const i of ids) await check(c, i, false);
+  await rejectBoxesApproveRest(c);
   await objectifyFloor(a);
   const rec = await record(c);
   const run = rec.runs.find((r) => r.kind === 'objects');
   expect(run, `オブジェクト化の実行の記録が無い: ${await a.testId('bim-object-result').innerText()}`).toBeDefined();
   console.log(`conditions: ${JSON.stringify(run.conditions)} result: ${await a.testId('bim-object-result').innerText()}`);
-  expect(run.conditions['minClusterPoints']).toBe(100000);
+  expect(run.conditions['minClusterPoints']).toBe(T);
   const objs = ofKind(rec.members, 'object');
-  expect(objs.every((o) => o.points! >= 100000)).toBe(true);
+  expect(objs.length).toBeGreaterThan(0);
+  expect(objs.every((o) => o.points! >= T)).toBe(true);
   expect(objectIn(c, objs, 'C')).toBeUndefined();
   expect(await a.testId('bim-object-result').innerText()).toMatch(/捨てた塊 [1-9]/);
 });
