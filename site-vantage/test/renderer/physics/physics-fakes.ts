@@ -153,6 +153,17 @@ export class FakeShape implements ShapePort {
     return [0, 1, 2].every((i) => a.min[i]! < b.max[i]! && b.min[i]! < a.max[i]!);
   }
 
+  support(pose: ShapePose, dir: Vec3): number {
+    let best = -Infinity;
+    for (const b of this.parts) {
+      for (let c = 0; c < 8; c++) {
+        const p = rotate(pose.quaternion, [c & 4 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 1 ? b.max[2] : b.min[2]]);
+        best = Math.max(best, p[0] * dir[0] + p[1] * dir[1] + p[2] * dir[2]);
+      }
+    }
+    return best;
+  }
+
   bounds(pose: ShapePose): Box3 {
     const min = [Infinity, Infinity, Infinity];
     const max = [-Infinity, -Infinity, -Infinity];
@@ -171,6 +182,48 @@ export class FakeShape implements ShapePort {
 
 /** モデル M: x・y [−0.25, 0.25]・z [0, 0.5] の箱(原点は底面の中心)。 */
 export const modelM = (): FakeShape => new FakeShape([{ min: [-0.25, -0.25, 0], max: [0.25, 0.25, 0.5] }]);
+
+/**
+ * 任意の回転を正しく扱う 1 つの箱の形(真上・真下のレイを箱の局所座標の板で切る)。FakeShape のレイは z 軸の周りの回転しか扱わないので、傾けた姿勢の試験はこれを使う。
+ */
+export class TiltedBox extends FakeShape {
+  constructor(box: Box3) {
+    super([box]);
+  }
+
+  #ray(pose: ShapePose, from: Vec3, dz: 1 | -1): number | null {
+    const b = this.parts[0]!;
+    const o = toLocal(pose, from);
+    const d = rotate(inverse(pose.quaternion), [0, 0, dz]);
+    let t0 = 0;
+    let t1 = Infinity;
+    for (let a = 0; a < 3; a++) {
+      if (Math.abs(d[a]!) < 1e-15) {
+        if (o[a]! < b.min[a]! || o[a]! > b.max[a]!) return null;
+        continue;
+      }
+      const ta = (b.min[a]! - o[a]!) / d[a]!;
+      const tb = (b.max[a]! - o[a]!) / d[a]!;
+      t0 = Math.max(t0, Math.min(ta, tb));
+      t1 = Math.min(t1, Math.max(ta, tb));
+    }
+    if (t0 > t1) return null;
+    return from[2] + dz * t0;
+  }
+
+  override raycastUp(pose: ShapePose, from: Vec3): number | null {
+    this.calls.up++;
+    return this.#ray(pose, from, 1);
+  }
+
+  override raycastDown(pose: ShapePose, from: Vec3): number | null {
+    this.calls.down++;
+    return this.#ray(pose, from, -1);
+  }
+}
+
+/** X まわりに deg 度回す四元数。 */
+export const aboutX = (deg: number): Quat => [Math.sin((deg * Math.PI) / 360), 0, 0, Math.cos((deg * Math.PI) / 360)];
 
 /** 机: 天板 [−0.5, 0.5]² の z 0.7〜0.75、4 隅に 0.1 × 0.1 の脚(底 legBottoms[i])。 */
 export function table(legBottoms: readonly number[] = [0, 0, 0, 0], hole = false): FakeShape {

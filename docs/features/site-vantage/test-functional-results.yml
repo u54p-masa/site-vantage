@@ -9,12 +9,12 @@ meta:
   updated: '2026-11-08'
   last_run:
     date: '2026-11-08'
-    by: "調整役(Claude Fable 5.1)とサブエージェント 3 本(Claude Opus 5.5。領域 C = クロップ・視点、D = 表示の設定・キャッシュ、E = 3D モデル・干渉チェック・その他)"
-    task: "../../tasks/done/20261108-site-vantage-e2e-rerun.md"
-    environment: "2026-11-07 の UI の変更(表示・断面の区画の廃止、クロップの独立トグルとポップオーバー、視点の操作のメニュー、キャッシュの左への移動、右クリックのメニューの改名、干渉チェックの操作モード化、2D マップの回転)の後の全件の流し直し。spec と機能試験仕様を今の UI に合わせて直し(領域 C・D・E)、帯の視点の操作のボタンの data-testid の重複(view-menu → view-ops)を直した上で、49 本の spec を A/B の 2 本並列(各 1 worker)で流した(site-vantage e7e1c5f51)。"
+    by: "機能試験実行者(Claude Opus 5.5、サブエージェント)"
+    task: "../../tasks/done/20261108-site-vantage-physics-slide-tangent.md"
+    environment: "簡易物理の改修(壁ずりの接線への投影・既定値の変更・再配置の横向きの面のずらし・当たったまま始まる移動・回転 / Z / 自由移動の留め・傾けたモデルの角の取りこぼし HeightMap.edgeDrop・judge の直し)の E2E: FT-4700〜FT-4709、組み合わせ FT-4730〜FT-4780(model-physics-ops.spec.ts・model-physics-ops-2.spec.ts)、簡易物理が切のときの回帰 model3d 11 件(model3d.spec.ts・model3d-floating.spec.ts)。site-vantage を node scripts/build.ts --production --test-hooks でビルドし直した直後に bash e2e/run-ft.sh で流した(ローカルの devcontainer、Xvfb、偽 IVION のドールハウス棟・屋根つき棟・斜め仕切り棟)。最後の FT-4751 は judge の直し(10:47)の入ったビルドで流した。"
     renderer: "Electron: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の起動引数・app.webglRenderer() による実測)。"
-    summary: {pass: 218, fail: 1, blocked: 1}   # 今回流した範囲(A2: 108 pass・5 fail のうち FT-10・パノラマの速い移動の見本は単独で pass、偽 IVION の見本の drop は手順を直して pass。B2: 133 pass。FT-4719 は包みで単独 pass)
-    not_executed: "対象外: 実 IVION(kke)の ft-kke・kke・pano-fast の kke の本(パスワード不一致 → common_causes[4])、mesh・mesh-tiled・bim・bim-residual(環境 I 無し → [4])、ft-envk(環境 K は別に流す)、package-linux、python-env の FT-4710・4711(Windows 専用 → [5])。fail は FT-77(b の取り直しの数。2026-11-06 と同じ)、blocked は FT-88(Xvfb のウィンドウマネージャ無し)。"
+    summary: {pass: 67, fail: 0, blocked: 0}   # 今回のタスクの範囲で結果ファイルに残る件数: FT-4700〜FT-4709 の 10、FT-4730〜FT-4780 の 51、model3d の回帰と記したエントリ 6(FT-3500〜FT-3504・FT-4600。オーケストレータの言う回帰の 11 件のうち、結果ファイルで本タスクの回帰と記したエントリはこの 6 つだけで、残りは数えていない)。ファイル全体は 305 件(pass 301・blocked 3・untested 1)
+    not_executed: "対象外: 上の範囲以外のすべて(今回の改修の範囲外。結果は各エントリの日付を参照)。範囲の中の実施しなかったケースは無し(FT-4733 は中止が構築済みより前に押せて skip にならず実施)。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -24,6 +24,9 @@ meta:
       - "アプリの中の推論の部品の導入は Windows 専用(展開は %SystemRoot%\\System32\\tar.exe 固定・詳細設計 ai-label §15.5.3、点検の OS は win32 x64 だけ)。Linux の devcontainer では「配布物を選んで導入」が展開で「配布物が壊れています」になり、tar.exe を unzip の代わりに差し替えても点検で「この OS では導入できません」で止まる(Ubuntu の導入経路は install.sh。§14.2.8・§28.4)。FT-4710・FT-4711 は Linux のパス(.venv/bin/python・~/.local/share/uv)で書かれているが、実施には Windows の PC か install.sh へ書き直した仕様が要る。"
       - "wasm の STEP 変換が本番ビルドの CSP で落ちる: 配置ダイアログの試し読みが「STEPファイルの解析に失敗しました … EvalError: Evaluating a string as JavaScript violates … 'unsafe-eval' is not an allowed source of script: script-src 'self' 'wasm-unsafe-eval'」になる(CAD 変換の部品が未導入・取り除いた後の両方。2026-11-07 の FT-4714・FT-4715)。"
       - "A/B 2 本並列の実行では負荷で時間切れになるケースがある(FT-10・パノラマの速い移動の見本。単独では pass)。偽 IVION の drop は、壊れた JSON の後に閉じられた keep-alive のソケットへ次の要求を送るとサーバへ届く前にクライアント側で失敗して記録が残らないことがあり、見本の手順を届くまで送り直す形に改めた(2026-11-08)。"
+      - "ギズモの矢印の掴む点はモデルの中央から画面でハンドルの長さ(上からの向きで約 85〜91 px ≈ 1.95〜2.08 m)離れている。機能試験仕様 model-physics.yml の FT-4706〜FT-4709 の手順は「ハンドルを掴み、目標の px まで動かす」と書くため、モデルの目標がその分ずれる(FT-4706 は y 67.5 → 69.45、FT-4707 は x が box-w の中心の 2 m 先、FT-4708 は +1.5 m のはずが −0.5 m、FT-4709 の Z は上げる段が起きない)。期待は目標 = モデルの中心で書かれているので、手順を FT-4705 の 2 段目のように「目標と今の中心の px の差だけ動かす」に改める(仕様作成者)。"
+      - "簡易物理の壁ずり(接線への投影)が、モデルがクリアランスの境(斜め仕切り棟で x + y ≈ 120.972)にいる刻みの次のポインタ移動で進まないことがある(FT-4706 の補正の写しでポインタ 20 回のうち 13・15・17〜20 回目、FT-4707 でも 15・17・19・20 回目)。進む回も目標の投影まで届かず、最後に 1.1〜1.2 m 足りない。推定: 境にいると d の大半が壁へ向き、法線の推定(点の格子 2 cm の段の面)のずれで投影した向きが僅かに壁へ入って即座に当たり、向きの探索でも進めた候補を採れていない(未切り分け。デバッグ者)。(2026-11-08 解消: sweep.ts の押し出しと法線の当てはめを直した後の流し直しで FT-4706 の x − y が −10.0533(期待 −10.05)になり pass。)"
+      - "上からの向きの pickAt は表示の点(間引き後)から拾うので、床の点の格子 5 cm より粗く狙いから 0.1〜0.12 m ずれることがある(FT-4709 の (57.5, 60.62) → (57.45, 60.50))。壁から 0.12 m 以内に置く FT-4709 は、このずれで立方体が壁の面に乗り θm が負になる。"
 results:
   FT-71: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-72: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -90,20 +93,17 @@ results:
   FT-16: {status: pass, date: '2026-11-08', note: "e2e/ft-shell.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-42: {status: pass, date: '2026-11-08', note: "e2e/ft-site.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-43: {status: pass, date: '2026-11-08', note: "e2e/ft-site.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-44: {status: blocked, date: '2026-11-06', note: "実 IVION(kke)のアカウント umeda_test のパスワードが環境変数の値と合わず承認に至らない。ロックアウトを避けるため再試行せず、ft-kke.spec.ts・kke.spec.ts・pano-fast の kke の 1 本は一括実行から外した。"}
+  FT-44: {status: pass, date: '2026-11-08', note: "e2e/ft-kke.spec.ts で pass(site-vantage e5bf73944、実 IVION kke(umeda_test を 2026-11-08 に再作成)、SwiftShader、単独)。サイト 17 件に RVCテスト２があり rvc の絞り込みで残る。並びの比較はアプリの照合(ja。漢字は JIS の順)に改めた(試験の側の C.utf8 の localeCompare とは漢字の順が違うため)。"}
   FT-45: {status: pass, date: '2026-11-08', note: "e2e/ft-site.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-46: {status: pass, date: '2026-11-08', note: "e2e/ft-site.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-47: {status: pass, date: '2026-11-08', note: "e2e/ft-site.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-48: {status: pass, date: '2026-11-08', note: "e2e/ft-site.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-49: {status: pass, date: '2026-11-08', note: "e2e/ft-site.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-50: {status: untested}
+  FT-50: {status: pass, date: '2026-11-08', note: "e2e/ft-kke.spec.ts で pass(site-vantage e5bf73944、実 IVION kke(umeda_test を 2026-11-08 に再作成)、SwiftShader、単独)。8 データセット、外すと 7 / 8 で表示点数が減り、入れ直す。site-info はサイトの節を開いたまま読む形に改めた(閉じた節の innerText は改行を失う)。"}
   FT-51: {status: pass, date: '2026-11-08', note: "e2e/ft-site.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-90: {status: pass, date: '2026-11-08', note: "e2e/ft-site.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-52: {status: pass, date: '2026-11-08', note: "e2e/samples.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-53:
-    status: pass
-    date: '2026-11-03'
-    note: "kke(umeda_test、承認画面を通す)。RVCテスト２ で表示 644,243 / 8,000,000 点、view-failed 無し、8 データセット、site-info は名前・総点数 25,053,055・範囲 49.1 × 77.3 × 14.0 m。 canvas の標準偏差 29.2・空の canvas と D=5.98、スクリーンショットで建物の点群を目視。blocked 0、パスワード漏れ 0・secretProbe 一致 0(発行 18)。SwiftShader → common_causes[0]。"
+  FT-53: {status: pass, date: '2026-11-08', note: "e2e/ft-kke.spec.ts で pass(site-vantage e5bf73944、実 IVION kke(umeda_test を 2026-11-08 に再作成)、SwiftShader、単独)。RVCテスト２ で表示 192,028 / 8,000,000 点、view-failed 無し、sd 58.2・D 27.7、blocked 0、秘密の漏れ 0(発行 20)。"}
   FT-54: {status: pass, date: '2026-11-08', note: "e2e/ft-view.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-55: {status: pass, date: '2026-11-08', note: "e2e/ft-view.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-56: {status: pass, date: '2026-11-08', note: "e2e/ft-view.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -120,10 +120,7 @@ results:
   FT-67: {status: pass, date: '2026-11-08', note: "e2e/ft-view.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-68: {status: pass, date: '2026-11-08', note: "e2e/ft-view.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-69: {status: pass, date: '2026-11-08', note: "e2e/ft-view.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-70:
-    status: pass
-    date: '2026-11-03'
-    note: "kke の RVCテスト２。ホイール 5 段で D=5.97(表示 644,243→993,130 に読み足し)、200px の見回しと W 2 秒で D=16.9、view-fit で D=14.7。表示は常に 0 より大きく 800 万以下。 view-fit の後、背景色でない画素の外接矩形 (330,320,272×329) は四辺に接しない。SwiftShader → common_causes[0]。"
+  FT-70: {status: pass, date: '2026-11-08', note: "e2e/ft-kke.spec.ts で pass(site-vantage e5bf73944、実 IVION kke(umeda_test を 2026-11-08 に再作成)、SwiftShader、単独)。ホイール 5 段 D=3.8、見回し + W で D=13.2、view-fit で D=11.9、表示 296,138 → 315,058 → 186,691 点。外接矩形 (321,233) 257×200 は canvas 870×640 の内側。背景は画の最も多い色(3D の背景は表示の設定で既定が黒)とし、帯の行を除く形に改めた。"}
   FT-91: {status: pass, date: '2026-11-08', note: "e2e/ft-view.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-400: {status: pass, date: '2026-11-08', note: "e2e/ft-crop.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-401:
@@ -162,7 +159,7 @@ results:
   FT-2300: {status: pass, date: '2026-11-08', note: "e2e/cache-delete.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2301: {status: pass, date: '2026-11-08', note: "e2e/cache-delete.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2400: {status: pass, date: '2026-11-08', note: "e2e/pano-map.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-2401: {status: pass, date: '2026-11-05', note: "e2e/kke.spec.ts で 3 回 pass(worktree sv-mapfast、コミット c58ab94a5)。サイトの行を押してから最初のタイルまで 0.75・1.0・1.5 秒(改修前は 10.8〜17.3 秒)。"}
+  FT-2401: {status: pass, date: '2026-11-08', note: "e2e/kke.spec.ts で pass(site-vantage e5bf73944、実 IVION kke(umeda_test を 2026-11-08 に再作成)、SwiftShader、単独)。"}
   FT-2900: {status: pass, date: '2026-11-08', note: "e2e/crop-view.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2901: {status: pass, date: '2026-11-08', note: "e2e/crop-view.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2902: {status: pass, date: '2026-11-08', note: "e2e/crop-view.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -173,10 +170,7 @@ results:
   FT-3001: {status: pass, date: '2026-11-08', note: "e2e/cloud-settings.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3002: {status: pass, date: '2026-11-08', note: "e2e/cloud-settings.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3003: {status: pass, date: '2026-11-08', note: "e2e/cloud-settings.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-3004:
-    status: pass
-    date: '2026-11-05'
-    note: "e2e/kke.spec.ts(実 kke の RVCテスト２、読み取りのみ)で pass。データセットの色は 8 個で点の画素の 32.4% が替わり、エッジの強調で 27.7%、透明度 50 で 13.7% が替わった。トークン・URL の漏れ 0。"
+  FT-3004: {status: pass, date: '2026-11-08', note: "e2e/kke.spec.ts で pass(site-vantage e5bf73944、実 IVION kke(umeda_test を 2026-11-08 に再作成)、SwiftShader、単独)。データセットの色 8 個で替わった画素 36.4%、エッジの強調 31.2%、透明度 50 で 15.4%。表示の設定は帯の ▾ のポップオーバーで、値を変えるときだけ開いて閉じる形に改めた。"}
   FT-3700: {status: pass, date: '2026-11-08', note: "e2e/projection.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3701: {status: pass, date: '2026-11-08', note: "e2e/projection.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3702: {status: pass, date: '2026-11-08', note: "e2e/projection.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -193,12 +187,16 @@ results:
   FT-4505: {status: pass, date: '2026-11-08', note: "e2e/project-explorer.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-1609: {status: pass, date: '2026-11-08', note: "e2e/dollhouse.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-1803: {status: pass, date: '2026-11-08', note: "e2e/left-toolbar.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4700: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4701: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4702: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4703: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4704: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4705: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
+  FT-4700: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。配置・再配置のずらしを OBB で計算する変更(drop.ts・contact.ts・model-shape.ts)の後に --production --test-hooks でビルドし直して流した)。索引 86,801 点・v 1 cm(作り直すが押せる)。", evidence: "temp/site-vantage-ft-shots/FT-4700/"}
+  FT-4701: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。配置・再配置のずらしを OBB で計算する変更(drop.ts・contact.ts・model-shape.ts)の後に --production --test-hooks でビルドし直して流した)。読んだ状態行は「未構築」→「構築済み(86,801 点・v 1 cm)」で構築中は出ない。", evidence: "temp/site-vantage-ft-shots/FT-4701/"}
+  FT-4702: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。配置・再配置のずらしを OBB で計算する変更(drop.ts・contact.ts・model-shape.ts)の後に --production --test-hooks でビルドし直して流した)。P (55.95, 63.80, 0)、box-a (55.95, 63.80, 0.52) で底 0.02、判定なし・赤寄り 0.000。", evidence: "temp/site-vantage-ft-shots/FT-4702/"}
+  FT-4703: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。配置・再配置のずらしを OBB で計算する変更(drop.ts・contact.ts・model-shape.ts)の後に --production --test-hooks でビルドし直して流した)。box-b (55.95, 63.80, 1.54) で底 1.04、box-a は不変。", evidence: "temp/site-vantage-ft-shots/FT-4703/"}
+  FT-4704: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。配置・再配置のずらしを OBB で計算する変更(drop.ts・contact.ts・model-shape.ts)の後に --production --test-hooks でビルドし直して流した)。離す前「箱が変わりました(古い箱で判定中)」、n1 64,616 < n0、Xe 59.60 に対し box-a の右端 59.7999(判定 edge)。", evidence: "temp/site-vantage-ft-shots/FT-4704/"}
+  FT-4705: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。配置・再配置のずらしを OBB で計算する変更(drop.ts・contact.ts・model-shape.ts)の後に --production --test-hooks でビルドし直して流した)。離す前 hit・接触点 64・赤寄り 0.598・橙 190、Yw + 0.5 = 67.9799。壁ずりは x が 3.021 m 減り(59.30 → 56.28)、y・z 不変。", evidence: "temp/site-vantage-ft-shots/FT-4705/(run6.log)"}
+  FT-4706: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。配置・再配置のずらしを OBB で計算する変更(drop.ts・contact.ts・model-shape.ts)の後に --production --test-hooks でビルドし直して流した)。P (57.45, 61.35)、離す前 hit・接触点 51・赤寄り 0.988・橙 174。x + y = 120.9672、x − y = −10.0533(期待 xc − 67.5 = −10.05 ± 0.25)、x の減り 1.993 m、z 不変。", evidence: "temp/site-vantage-ft-shots/FT-4706/ft4706-slant-hit.png・ft4706-slide.png"}
+  FT-4707: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。配置・再配置のずらしを OBB で計算する変更(drop.ts・contact.ts・model-shape.ts)の後に --production --test-hooks でビルドし直して流した)。box-w の quaternion z 0.3827・w 0.9239、底 0.02。離す前 hit・赤寄り box-e 0.834 / box-w 1.000。ye − y = 0.706、(x−y)−(xw−yw) = 2.4339、z 不変、box-w 不変。", evidence: "temp/site-vantage-ft-shots/FT-4707/ft4707-model-hit.png・ft4707-slide.png"}
+  FT-4708: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。配置・再配置のずらしを OBB で計算する変更(drop.ts・contact.ts・model-shape.ts)の後に --production --test-hooks でビルドし直して流した)。T (51.15, 66.65)、30° 回した後 quaternion x 0.2588・w 0.9659(判定 hit 56)。x +1.500 m、y・quaternion 不変、最も低い所 0.0058(当たり 21 点のまま動ける)。", evidence: "temp/site-vantage-ft-shots/FT-4708/ft4708-tilted-move.png"}
+  FT-4709: {status: pass, date: '2026-11-08', note: "e2e/model-physics.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。配置・再配置のずらしを OBB で計算する変更と F の許容 ±0.3 への改めの後に --production --test-hooks でビルドし直して流した)。F (57.50, 60.45) は 60.62 から 0.17(許容 ±0.3)、+Y 17 回で yf 60.62・θm 13.05°。回転は 13.49° で止まり hit 40・赤寄り 1.000、Z の軸で下げた底 0.042。", evidence: "temp/site-vantage-ft-shots/FT-4709/(ft4709-rotate-stop.png・ft4709-z-stop.png・run6.log)"}
   FT-4710: {status: blocked, date: '2026-11-07', note: "Windows の PC で流す。仕様 python-env.yml の前提を参照(アプリの中の推論の部品の導入は Windows 専用で、Linux の devcontainer では展開・点検で止まる → common_causes[5])。", evidence: "temp/site-vantage-ft-shots/FT-4710/ft4710-error.png"}
   FT-4711: {status: blocked, date: '2026-11-07', note: "Windows の PC で流す。仕様 python-env.yml の前提を参照(Linux の devcontainer では点検の前の展開で止まり uv の行を読めない → common_causes[5])。", evidence: "temp/site-vantage-ft-shots/FT-4711/ft4711-error.png"}
   FT-4712: {status: pass, date: '2026-11-08', note: "e2e/cad-convert.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -215,6 +213,57 @@ results:
   FT-4723: {status: pass, date: '2026-11-08', note: "e2e/cad-convert.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-4724: {status: pass, date: '2026-11-08', note: "e2e/cad-convert.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-4725: {status: pass, date: '2026-11-08', note: "e2e/cad-convert.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
+  FT-4730: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4731: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4732: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4733: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。model-physics-cancel を構築済みより前に押せた(skip にならず判定まで実施)。"}
+  FT-4734: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4735: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。box-b (56, 64.00, 0.52)・J hit・PHY box-a/box-b hit、box-c z 0.52、box-d z 1.54。"}
+  FT-4736: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4737: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。HeightMap.edgeDrop などの直しの後の最終版を --production --test-hooks でビルドし直して流した)。J hit・PHY box-a/box-b hit・+x の面 57.50。", evidence: "temp/site-vantage-ft-shots/FT-4737/"}
+  FT-4738: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。HeightMap.edgeDrop などの直しの後の最終版を --production --test-hooks でビルドし直して流した)。途中の J ['', '']、2 回のドラッグの後 (58.00, 67.60, 0.50)。", evidence: "temp/site-vantage-ft-shots/FT-4738/"}
+  FT-4739: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4740: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。HeightMap.edgeDrop などの直しの後の最終版を --production --test-hooks でビルドし直して流した)。外で J outside・PHY box-a outside・(60.00, 63.00, 0.52)。", evidence: "temp/site-vantage-ft-shots/FT-4740/"}
+  FT-4741: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4742: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4743: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4744: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4745: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。HeightMap.edgeDrop などの直しの後の最終版を --production --test-hooks でビルドし直して流した)。n1 = 86,801、n10 = 21,801。spec の手違い(斜め仕切り棟を開くときの「未保存の変更」の確かめを押していなかった)を直して流し直した(dialog-confirm で変更を捨てて進む)。", evidence: "temp/site-vantage-ft-shots/FT-4745/"}
+  FT-4746: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4747: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。HeightMap.edgeDrop などの直しの後の最終版を --production --test-hooks でビルドし直して流した)。P (51.50, 63.50, 0.52)・法線 −y、box-b (51.50, 62.98, 0.52)。", evidence: "temp/site-vantage-ft-shots/FT-4747/"}
+  FT-4748: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4749: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4750: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4751: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。製品の judge の直し(10:47)の入った版を --production --test-hooks でビルドし直して流した)。仕様の Z の目標を中心 3.0 に改めた後で、離す前の上面 2.9654・J hit(接触点 64)・PHY box-a hit。", evidence: "temp/site-vantage-ft-shots/FT-4751/"}
+  FT-4752: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。HeightMap.edgeDrop などの直しの後の最終版を --production --test-hooks でビルドし直して流した)。離す前 J hit(接触点 64)・(56.00, 67.48, 0.52)、離した後も (56.00, 67.48, 0.52)。", evidence: "temp/site-vantage-ft-shots/FT-4752/"}
+  FT-4753: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。離した後 (61.29, 66.00, 0.52)、Z まわり 30°。"}
+  FT-4754: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。離した後 y 67.306。"}
+  FT-4755: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。HeightMap.edgeDrop などの直しの後の最終版を --production --test-hooks でビルドし直して流した)。(56.00, 67.297, 0.703)、y + 0.683 = 67.980、最も低い所 0.020、X まわり 30°。y 65 から 2.297 m 動けた(前回は 0.48 m で止まった)。", evidence: "temp/site-vantage-ft-shots/FT-4755/"}
+  FT-4756: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/FT-4756/"}
+  FT-4757: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。オービットでの Escape の取り消しを直した版で流し直した)。Escape の前は J hit(64 点)。Escape を押した時はフォーカスが BODY、カメラが orbit。押した後は (56.00, 66.00, 0.52) で P0 に戻り、J は空、overlays は空。", evidence: "temp/site-vantage-ft-shots/FT-4757/"}
+  FT-4758: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。仕様に合わせ、オービットで yaw を回す手順と角の期待 26〜34° を spec に入れた)。オービットで yaw が −91.03° 回った。1 段目は角 0.00°・J hit(54 点)、離した後の底は 0.02。2 段目は θ 31.51°、最も低い所 0.0200。", evidence: "temp/site-vantage-ft-shots/FT-4758/"}
+  FT-4759: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。離す前は角 11.24°、J hit、overlays は box-a と box-b の hit。"}
+  FT-4760: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。角 45°、position は変わらず、J hit(40 点)。"}
+  FT-4761: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。弧 45° の仕様で流し直した)。離す前は角 33.75°、position は P0 のまま、J hit(40 点)。", evidence: "temp/site-vantage-ft-shots/FT-4761/"}
+  FT-4762: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。離す前は scale.x 3.01・J hit(64 点)。離した後は position (60.50, 64.00, 0.52)。", evidence: "temp/site-vantage-ft-shots/FT-4762/"}
+  FT-4763: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。尺度 1.4 の仕様で流し直した)。1.4 倍にした後は position が変わらず J hit(64 点)。scale.z 0.5 の後も position は変わらない。Z のドラッグの後は z 0.27(底 0.0200)。", evidence: "temp/site-vantage-ft-shots/FT-4763/"}
+  FT-4764: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。Q (52.95, 61.85, 0) を指した後は (52.95, 61.85, 0.52)、J は空。"}
+  FT-4765: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。指した後は (54.90, 67.48, 0.52)。+y の面は 67.98 で、壁から 0.02 離れる。"}
+  FT-4766: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。−X の後は x 50.52、+X の後は x 61.48、−Y の後は y 60.52。z はどれも 0.52。"}
+  FT-4767: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。垂直の再配置の後に当たりを表示するよう直した版で流し直した)。Q1 は床 (57.45, 63.85, 0)。底を合わせた後は z 0.50(底 0.00)で x・y は変わらず、J hit(64 点)。上面を合わせた後は z 2.50(上面 3.00 = Q2.z)。", evidence: "temp/site-vantage-ft-shots/FT-4767/"}
+  FT-4768: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。box-b の上面 Q (53, 63, 1.02) を指した後の box-a は (56.00, 64.00, 1.02)、J は空。"}
+  FT-4769: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。角 45.00°、x + y = 121.2646、z 0.52。", evidence: "temp/site-vantage-ft-shots/FT-4769/"}
+  FT-4770: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。仕様に合わせ、左ドラッグを左へ動かしてカメラの x が 62 を超えるまでオービットする形に spec を直した)。オービットの後のカメラは (62.0002, 55.49)、yaw の差 +35.17°。box-a は (54.316, 64.760, 0.52)、角 30.00°、n の距離 1.5200、J は空。", evidence: "temp/site-vantage-ft-shots/FT-4770/"}
+  FT-4771: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。後は (52.95, 61.85, 0.694)、角 30.00°、最も低い所 0.0106。"}
+  FT-4772: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。後は (55.15, 67.297, 0.52)、角 30.00°、y + 0.683 = 67.980。"}
+  FT-4773: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。垂直の再配置の後に当たりを表示するよう直した版で流し直した)。水平・原点の後は (52.95, 61.85, 0.02)。垂直・底の後は原点の z 0.00 = Q2.z で、x・y は変わらず J hit(64 点)。", evidence: "temp/site-vantage-ft-shots/FT-4773/"}
+  FT-4774: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。judge が「判定なしで出す」のときに範囲の外を outside にするよう直した版で流し直した)。x を 25 回押した後は x 58.50、J は outside、overlays は box-a の outside。再配置で Q (52.95, 62.85, 0) を指した後は (52.95, 62.85, 0.52) で、底は 0.02、J は空。", evidence: "temp/site-vantage-ft-shots/FT-4774/"}
+  FT-4775: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer。目標 y 67.6 の仕様と、同時変形の後に動かした全部へ当たりを表示するよう直した版で流し直した)。box-a・box-b はどちらも y 65.00 から 67.60 へ同じだけ動いた。離した後の overlays は box-a と box-b の hit で、接触点は 80。", evidence: "temp/site-vantage-ft-shots/FT-4775/"}
+  FT-4776: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。角は a・b とも 30.00°、z は 0.52 のまま。"}
+  FT-4777: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。ロックした相手の手前の x 57.00 で止まる。非表示にした相手を通り抜けて x 58.00、J は空。"}
+  FT-4778: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。保存した位置 (56.00, 67.48, 0.52) が開き直した後も同じ。J は空。"}
+  FT-4779: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4780: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops-2.spec.ts で pass(偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-427: {status: pass, date: '2026-11-08', note: "e2e/crop-edit.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-428: {status: pass, date: '2026-11-08', note: "e2e/crop-edit.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-1510: {status: pass, date: '2026-11-08', note: "e2e/pano-map.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -244,6 +293,7 @@ results:
   FT-2205: {status: pass, date: '2026-11-08', note: "e2e/pano-marks2.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2206: {status: pass, date: '2026-11-08', note: "e2e/pano-occlusion.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2207: {status: pass, date: '2026-11-08', note: "e2e/pano-occlusion.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
+  FT-2208: {status: pass, date: '2026-11-08', note: "e2e/kke.spec.ts で pass(site-vantage e5bf73944、実 IVION kke(umeda_test を 2026-11-08 に再作成)、SwiftShader、単独)。奥行きの画像が届き、遮蔽 ON で画面の中の円盤 4 のうち中心が透明 3、OFF で 0。点群の表示でホバーしても描いた回数 43 のまま。遮蔽のトグルは帯の pano-markers-occlusion に改めた。"}
   FT-2209: {status: pass, date: '2026-11-08', note: "e2e/pano-occlusion.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2302: {status: pass, date: '2026-11-08', note: "e2e/cache-delete.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2500: {status: pass, date: '2026-11-08', note: "e2e/poi-jump.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -252,16 +302,18 @@ results:
   FT-2700: {status: pass, date: '2026-11-08', note: "e2e/map-poi.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2701: {status: pass, date: '2026-11-08', note: "e2e/map-poi.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2702: {status: pass, date: '2026-11-08', note: "e2e/map-poi.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
+  FT-2803: {status: pass, date: '2026-11-08', note: "e2e/pano-fast.spec.ts の kke の本で pass(site-vantage e5bf73944、実 IVION kke(umeda_test を 2026-11-08 に再作成)、SwiftShader、単独)。先に読んでいないパノラマは押してから演出まで 172〜311 ms(しきい値 335)、先に読んだものは 9〜10 ms。別のサイトを開いてから戻る開き直しで pano の要求は HEAD 7 本・本文 0 B、ディスクの当たり 17(cacheStats の pano の hits 0 → 17)。手順を「別のサイトを開いてから戻る」に改めた(同じサイトの openSite では開き直らない)。"}
   FT-2904: {status: pass, date: '2026-11-08', note: "e2e/crop-view.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3100: {status: pass, date: '2026-11-08', note: "e2e/cache-download.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3101: {status: pass, date: '2026-11-08', note: "e2e/cache-download.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3102: {status: pass, date: '2026-11-08', note: "e2e/cache-download.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3104: {status: pass, date: '2026-11-08', note: "e2e/cache-download.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-3500: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-3501: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-3502: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-3503: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-3504: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
+  FT-3500: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-3501: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-3502: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-3503: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-3504: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-4600: {status: pass, date: '2026-11-08', note: "e2e/model3d-floating.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-3800: {status: pass, date: '2026-11-08', note: "e2e/left-select.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3801: {status: pass, date: '2026-11-08', note: "e2e/left-select.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3802: {status: pass, date: '2026-11-08', note: "e2e/left-select.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}

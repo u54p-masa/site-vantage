@@ -61,6 +61,11 @@ test('FT-3700 一人称で平行投影を押すと、一人称のまま押した
   const orbitEnabled = orbit0.enabled;
   const orbitPressed = String(orbit0.pressed);
   await a.shot('ortho');
+  // 機能設計 §53.4 の UI イメージ(projection.png): 視点の操作のパネルを開いた姿を撮って閉じる(判定には使わない)。
+  await openViewMenu(a.page);
+  await a.shot('ortho-menu');
+  await closeViewMenu(a.page);
+  await waitStill(a);
   await wheel(a, 1);
   await waitStill(a);
   const wheeled = await doll(a);

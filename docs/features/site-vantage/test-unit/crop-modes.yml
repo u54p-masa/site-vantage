@@ -189,15 +189,15 @@ cases:
     type: blackbox
     title: "副ペインの自分の箱のリセットはサイトの箱にして保存し、サイトの箱が無ければ何もしない"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-08: 呼び手の無くなった resetPaneBox を除いた
     priority: normal
     target: "src/renderer/services/crop.service.ts の resetPaneBox"
     design_ref: "detailed-design.md §10.15.3"
     spec_file: site-vantage/test/renderer/services/crop-modes.service.test.ts
-    implemented: true
+    implemented: false
     input: "a. サイトの箱 (0, 0, 0)〜(10, 20, 12) で top-right をリセット b. サイトの箱を null にして bottom-left をリセット"
     expected: "a. paneBox が中心 (5, 10, 6)・辺 (10, 20, 12)・角 0 で、paneCrop の書き込みが 1 回 b. 箱は null のままで書き込まない"
-    note: "2026-11-07 の追加指示でポップオーバーのリセットを除いたので、resetPaneBox は今は画面から呼ばない(口は残す)"
+    note: "2026-11-07 の追加指示でポップオーバーのリセットを除いて呼び手が無くなったので、2026-11-08 に resetPaneBox とこのケースのテストを除いた"
 
   - id: UT-7530
     type: blackbox

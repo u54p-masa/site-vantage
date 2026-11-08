@@ -40,6 +40,12 @@ describe('UT-7016 形は尺度まで当てた頂点で BVH を作り、表面へ
     [0.5, -1, -0.5].forEach((v, a) => expect(b.min[a]).toBeCloseTo(v, 6));
     [1.5, 1, 0.5].forEach((v, a) => expect(b.max[a]).toBeCloseTo(v, 6));
   });
+  it('UT-7016 (support). Z 90° の姿勢で向き +x の成分の最大は 0.5、+y は 1、斜め (1, 1)/√2 は 1.5/√2(位置は含めない)', () => {
+    const p = { position: [9, 9, 9] as const, quaternion: Z90 };
+    expect(shape.support(p, [1, 0, 0])).toBeCloseTo(0.5, 6);
+    expect(shape.support(p, [0, 1, 0])).toBeCloseTo(1, 6);
+    expect(shape.support(p, [Math.SQRT1_2, Math.SQRT1_2, 0])).toBeCloseTo(1.5 * Math.SQRT1_2, 6);
+  });
 });
 
 describe('UT-7017 真下・上向きのレイと交差は姿勢つきで I の値を返し、形は尺度か形の版が替わったときだけ作り直す', () => {
@@ -68,7 +74,7 @@ describe('UT-7017 真下・上向きのレイと交差は姿勢つきで I の�
 describe('UT-7017 の分岐: 形の作り方と問い合わせの前提', () => {
   it('ModelShape でない相手とは交わらないとし、控えの無いモデルの鍵は null', () => {
     const a = shapeOf([1, 1, 1]);
-    const fake = { closestPoint: () => null, raycastDown: () => null, raycastUp: () => null, intersects: () => true, bounds: () => ({ min: [0, 0, 0], max: [1, 1, 1] }) } as const satisfies ShapePort;
+    const fake = { closestPoint: () => null, raycastDown: () => null, raycastUp: () => null, intersects: () => true, bounds: () => ({ min: [0, 0, 0], max: [1, 1, 1] }), support: () => 0 } as const satisfies ShapePort;
     expect(a.intersects({ position: [0, 0, 0], quaternion: ID }, fake, { position: [0, 0, 0], quaternion: ID })).toBe(false);
     expect(new ShapeCache().keyOf('X')).toBeNull();
   });

@@ -23,8 +23,19 @@ export const DOLLHOUSE_ROOF_DATASET_ID = 83;
 /** 屋根の色(壁と床のどれとも色の向きが違う紫)。 */
 export const DOLLHOUSE_ROOF_COLOR: Rgb = [170, 60, 200];
 
-/** 部屋の点・色・法線(データセット座標)。roof で z = 高さの屋根を足す。 */
-function roomScene(roof = false): { readonly points: Vec3[]; readonly colors: Rgb[]; readonly normals: Vec3[] } {
+/** 斜め仕切り棟(サイト座標の軸に平行でない壁の見本。簡易物理の FT-4706・FT-4707)。部屋は同じで、サイト座標の (54, 68)–(62, 60) を結ぶ全高の仕切りを足す。 */
+export const DOLLHOUSE_SLANT_SITE_ID = 152;
+export const DOLLHOUSE_SLANT_SITE_NAME = '斜め仕切り棟';
+export const DOLLHOUSE_SLANT_DATASET_ID = 84;
+/** 仕切りの色(壁・床・屋根のどれとも違うシアン)。 */
+export const DOLLHOUSE_SLANT_COLOR: Rgb = [40, 200, 220];
+/** 仕切りの両端(データセット座標。サイト座標では (54, 68)・(62, 60)、線 x + y = 122)。 */
+export const DOLLHOUSE_SLANT_ENDS: readonly [Vec3, Vec3] = [[4, 8, 0], [12, 0, 0]];
+/** 仕切りの点の間隔(m。線に沿う向きと高さの向きの両方)。 */
+const SLANT_STEP = 0.02;
+
+/** 部屋の点・色・法線(データセット座標)。roof で z = 高さの屋根を、slant で斜めの仕切り(DOLLHOUSE_SLANT_ENDS を結ぶ全高の面。法線は部屋の広い側の −x −y)を足す。 */
+function roomScene(roof = false, slant = false): { readonly points: Vec3[]; readonly colors: Rgb[]; readonly normals: Vec3[] } {
   const points: Vec3[] = [];
   const colors: Rgb[] = [];
   const normals: Vec3[] = [];
@@ -51,6 +62,19 @@ function roomScene(roof = false): { readonly points: Vec3[]; readonly colors: Rg
       normals.push([0, 0, -1]);
     }
   }
+  if (slant) {
+    const [a, b] = DOLLHOUSE_SLANT_ENDS;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    const n: Vec3 = [-Math.SQRT1_2, -Math.SQRT1_2, 0];
+    const along = Array.from({ length: Math.floor(len / SLANT_STEP + 1e-9) + 1 }, (_, i) => i * SLANT_STEP);
+    const up = Array.from({ length: Math.floor(R.z / SLANT_STEP + 1e-9) + 1 }, (_, i) => i * SLANT_STEP);
+    for (const t of along) for (const z of up) {
+      points.push([a[0] + u[0]! * t, a[1] + u[1]! * t, z]);
+      colors.push(to16(DOLLHOUSE_SLANT_COLOR));
+      normals.push(n);
+    }
+  }
   return { points, colors, normals };
 }
 
@@ -70,14 +94,19 @@ export function dollhouseRoofSite(): SiteDef {
   return roomSite(true);
 }
 
-function roomSite(roof: boolean): SiteDef {
+/** 斜め仕切りの見本のサイト(FT-4706・FT-4707。サイト座標は同じく (50, 60, 0) を足した位置)。 */
+export function dollhouseSlantSite(): SiteDef {
+  return roomSite(false, true);
+}
+
+function roomSite(roof: boolean, slant = false): SiteDef {
   const box = { min: [0, 0, 0] as Vec3, max: [DOLLHOUSE_ROOM.x, DOLLHOUSE_ROOM.y, DOLLHOUSE_ROOM.z] as Vec3 };
-  const scene = roomScene(roof);
-  const name = roof ? 'dollhouse-roof' : 'dollhouse-room';
+  const scene = roomScene(roof, slant);
+  const name = slant ? 'dollhouse-slant' : roof ? 'dollhouse-roof' : 'dollhouse-room';
   let cloud: MaterializedCloud | null = null;
   const dataset: DatasetDef = {
-    key: roof ? 'DH2' : 'DH1',
-    id: roof ? DOLLHOUSE_ROOF_DATASET_ID : DOLLHOUSE_DATASET_ID,
+    key: slant ? 'DH3' : roof ? 'DH2' : 'DH1',
+    id: slant ? DOLLHOUSE_SLANT_DATASET_ID : roof ? DOLLHOUSE_ROOF_DATASET_ID : DOLLHOUSE_DATASET_ID,
     name,
     box,
     transform: translate(DOLLHOUSE_SHIFT[0], DOLLHOUSE_SHIFT[1], DOLLHOUSE_SHIFT[2]),
@@ -91,5 +120,6 @@ function roomSite(roof: boolean): SiteDef {
         nodes: [{ name: 'r', count: scene.points.length, color: (i) => scene.colors[i]!, position: (i) => scene.points[i]!, normal: (i) => scene.normals[i]! }],
       })),
   };
+  if (slant) return { id: DOLLHOUSE_SLANT_SITE_ID, name: DOLLHOUSE_SLANT_SITE_NAME, datasets: [dataset], panoramas: [] };
   return roof ? { id: DOLLHOUSE_ROOF_SITE_ID, name: DOLLHOUSE_ROOF_SITE_NAME, datasets: [dataset], panoramas: [] } : { id: DOLLHOUSE_SITE_ID, name: DOLLHOUSE_SITE_NAME, datasets: [dataset], panoramas: [] };
 }

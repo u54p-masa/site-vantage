@@ -47,7 +47,7 @@ cases:
     steps:
       - "site-row を読む。site-filter に rvc を入れて site-row を読む。"
     expected:
-      - "RVCテスト２が一覧にある。全行が名前の昇順。"
+      - "RVCテスト２が一覧にある。全行が名前の昇順(アプリの言語 ja の照合。漢字は JIS の順で、コードポイントの順ではない)。"
       - "rvc の絞り込みの全行が大文字小文字を区別せず rvc を含み、RVCテスト２が残る。"
     cleanup: "§2.6"
 
@@ -141,7 +141,7 @@ cases:
     design_ref: "functional-design.md §2.4.4, §2.6, §4.4"
     precondition: "接続先: kke。手順 L の後、手順 K。RVCテスト２を開いて view-drawn の点数が 0 より大きくなるまで待つ(最大 300 秒)。"
     steps:
-      - "dataset-row と節の見出し、site-info を読む。表示の最初の行の dataset-toggle を外す。表示が落ち着くのを待つ。view-drawn と見出しを読む。入れ直す。"
+      - "サイトの節を開いて site-info を読み(閉じた節の文字は改行を失うので開いたまま読む)、データセットの節を開いて dataset-row と節の見出しを読む。表示の最初の行の dataset-toggle を外す。表示が落ち着くのを待つ。view-drawn と見出しを読む。入れ直す。"
     expected:
       - "行が 1 つ以上あり、見出しの数と site-info のデータセットが一致する。名前、ID、総点数、範囲が空でない。"
       - "外すと見出しの表示中の数が 1 減り、表示点数が減る(必須)。切り替えの前の画との D が 0 より大きい(補助。外したデータセットが全体表示で小さく隠れることがあり、実データでは D の大きさを問わない)。"

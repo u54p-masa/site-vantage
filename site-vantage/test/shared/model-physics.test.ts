@@ -18,8 +18,8 @@ import {
 
 describe('UT-7000 設定の既定と範囲、patch の拒み、読み込みの正規化、サイトごとの v の行', () => {
   it('a. 既定値', () => {
-    expect(DEFAULT_MODEL_PHYSICS).toEqual({ enabled: false, occupancyMin: 1, clearance: 0.02, stepHeight: 0.1, bottomSpacing: 0.05, supportRatio: 0.3, fallback: 'boxBottom', slide: true, stack: true, targets: { cloud: true, models: true }, direction: 'down', outside: 'stop' });
-    expect(findPhysicsVoxel([], 'i', 1)).toBe(0.05);
+    expect(DEFAULT_MODEL_PHYSICS).toEqual({ enabled: false, occupancyMin: 1, clearance: 0.02, stepHeight: 0.03, bottomSpacing: 0.01, supportRatio: 0.01, fallback: 'boxBottom', slide: true, stack: true, targets: { cloud: true, models: true }, direction: 'down', outside: 'stop' });
+    expect(findPhysicsVoxel([], 'i', 1)).toBe(0.01);
   });
   it('b. 範囲の中の値を受ける', () => {
     for (const voxel of [0.01, 0.07, 0.2]) expect(parseSettingsPatch({ physicsVoxel: { instanceId: 'i', siteId: 1, voxel } })).not.toBeNull();
@@ -40,7 +40,7 @@ describe('UT-7000 設定の既定と範囲、patch の拒み、読み込みの�
     expect(readModelPhysics({ direction: 'face' }).direction).toBe('down');
     expect(readModelPhysics(null)).toEqual(DEFAULT_MODEL_PHYSICS);
   });
-  it('e. v の行は 1 組を差し替えて末尾へ、500 行まで、インスタンスの削除で消え、行が無ければ 5 cm', () => {
+  it('e. v の行は 1 組を差し替えて末尾へ、500 行まで、インスタンスの削除で消え、行が無ければ 1 cm', () => {
     let rows: PhysicsVoxelRow[] = applyPhysicsVoxelPatch([], { instanceId: 'i1', siteId: 1, voxel: 0.02 });
     expect(rows).toHaveLength(1);
     rows = applyPhysicsVoxelPatch(rows, { instanceId: 'i1', siteId: 2, voxel: 0.1 });
@@ -52,7 +52,7 @@ describe('UT-7000 設定の既定と範囲、patch の拒み、読み込みの�
     expect(next.some((r) => r.instanceId === 'i2' && r.siteId === 0)).toBe(false);
     expect(filterSiteRows(rows, new Set(['other']))).toEqual([]);
     expect(readPhysicsVoxelRows([...rows, { instanceId: 'gone', siteId: 1, voxel: 0.05 }, { instanceId: 'i1', siteId: 3, voxel: 0.3 }], new Set(['i1']))).toEqual(rows);
-    expect(findPhysicsVoxel(rows, 'i9', 9)).toBe(0.05);
+    expect(findPhysicsVoxel(rows, 'i9', 9)).toBe(0.01);
   });
 });
 

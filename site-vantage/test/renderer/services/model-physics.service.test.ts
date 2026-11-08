@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../../src/shared/crop.ts';
-import type { PhysicsKeyCloud } from '../../../src/shared/model-physics.ts';
+import { DEFAULT_PHYSICS_VOXEL, type PhysicsKeyCloud } from '../../../src/shared/model-physics.ts';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import type { IndexRunInput, IndexRunOutcome, IndexRunProgress } from '../../../src/renderer/physics/index-run.ts';
 import type { OccupancyIndex } from '../../../src/renderer/physics/occupancy-index.ts';
@@ -24,6 +24,9 @@ interface Pending {
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
 };
+
+/** 四元数 ID の姿勢(サイト座標)。 */
+const at = (position: Vec3) => ({ position, quaternion: ID });
 
 function harness(options: { settled?: CropBox | null; cached?: OccupancyIndex | null; points?: readonly Vec3[] } = {}) {
   const settings = signal<AppSettings>(DEFAULT_SETTINGS);
@@ -129,7 +132,7 @@ describe('UT-7037 setEnabled・active・切ったときの後始末', () => {
     expect(h.service.progress()?.stage).toBe('points');
     await h.finish();
     expect(h.service.indexState()).toBe('ready');
-    expect(h.service.stats()).toEqual({ points: FLOOR.length, voxel: 0.05, unreadable: 1 });
+    expect(h.service.stats()).toEqual({ points: FLOOR.length, voxel: DEFAULT_PHYSICS_VOXEL, unreadable: 1 });
     expect(h.buildShape).toHaveBeenCalledTimes(2);
     expect(h.cache.write).toHaveBeenCalledTimes(1);
   });
@@ -170,7 +173,7 @@ describe('UT-7037 setEnabled・active・切ったときの後始末', () => {
     const h = harness({ points: [...FLOOR, ...wallX(1, -2, 2, 0, 2)] });
     await h.ready();
     h.service.dragBegin('A', 'x');
-    h.service.dragMove('A', [0, 0, 0.02], [2, 0, 0.02]);
+    h.service.dragMove('A', at([0, 0, 0.02]), at([2, 0, 0.02]));
     expect(h.service.judgement()).not.toBeNull();
     h.service.setEnabled(false);
     expect(h.service.indexState()).toBe('off');
@@ -259,7 +262,7 @@ describe('UT-7039 箱・サイト・点群・スペースクリア・場面の�
     h.service.refresh();
     expect(h.service.indexState()).toBe('stale');
     h.service.dragBegin('A', 'x');
-    expect(h.service.dragMove('A', [0, 0, 0.02], [0.3, 0, 0.02])).not.toBeNull();
+    expect(h.service.dragMove('A', at([0, 0, 0.02]), at([0.3, 0, 0.02]))).not.toBeNull();
   });
   it('b. settled が替わると構築の間は古い索引で判定し、終えると新しい索引に替わる', async () => {
     const h = harness();
@@ -341,26 +344,42 @@ describe('UT-7039 箱・サイト・点群・スペースクリア・場面の�
   });
 });
 
-describe('UT-7040 コントローラへの口は位置と判定を返すだけ', () => {
+describe('UT-7040 コントローラへの口は姿勢と判定を返すだけで、dragMove は from と to の姿勢を受けて軸に応じて拘束する', () => {
   const wall = [...FLOOR, ...wallX(1, -2, 2, 0, 2)];
   it('a. X の軸のドラッグは壁の手前の位置と hit を返し、層へ書かない', async () => {
     const h = harness({ points: wall });
     await h.ready();
     h.service.dragBegin('A', 'x');
     const tints = h.tints.length;
-    const r = h.service.dragMove('A', [0, 0, 0.02], [2, 0, 0.02])!;
+    const r = h.service.dragMove('A', at([0, 0, 0.02]), at([2, 0, 0.02]))!;
     expect(r.position![0]).toBeCloseTo(0.73, 2);
+    expect(r.quaternion).toEqual(ID);
     expect(h.service.judgement()?.kind).toBe('hit');
     expect(h.service.judgement()!.contacts).toBeGreaterThanOrEqual(1);
     h.service.dragEnd('A', false);
     expect(h.tints.length).toBe(tints);
   });
-  it('b. Z の軸のドラッグは位置を変えずに判定を返す', async () => {
-    const h = harness({ points: [...FLOOR, ...wallX(0.26, -1, 1, 0, 2)] });
+  it('b. Z の軸のドラッグは当たらない to をその位置と四元数で、床へ食い込む to を from の位置と四元数で返す', async () => {
+    const h = harness();
     await h.ready();
     h.service.dragBegin('A', 'z');
-    const r = h.service.dragMove('A', [0, 0, 0.02], [0, 0, 0.5])!;
-    expect(r.position).toBeNull();
+    const up = h.service.dragMove('A', at([0, 0, 0.02]), at([0, 0, 0.5]))!;
+    up.position!.forEach((v, a) => expect(v).toBeCloseTo([0, 0, 0.5][a]!, 9));
+    expect(up.quaternion).toEqual(ID);
+    expect(up.kind).toBeNull();
+    const down = h.service.dragMove('A', at([0, 0, 0.02]), at([0, 0, 0.01]))!;
+    down.position!.forEach((v, a) => expect(v).toBeCloseTo([0, 0, 0.02][a]!, 9));
+    expect(down.quaternion).toEqual(ID);
+    expect(down.kind).toBe('hit');
+  });
+  it('g. 回転のドラッグで壁へ食い込む四元数の to は from の位置と四元数を返す', async () => {
+    const h = harness({ points: [...FLOOR, ...wallX(0.3, -1, 1, 0, 2)] });
+    await h.ready();
+    h.service.dragBegin('A', null, 'rotate');
+    const q20: readonly [number, number, number, number] = [0, 0, Math.sin(Math.PI / 18), Math.cos(Math.PI / 18)];
+    const r = h.service.dragMove('A', at([0, 0, 0.02]), { position: [0, 0, 0.02], quaternion: q20 })!;
+    r.position!.forEach((v, a) => expect(v).toBeCloseTo([0, 0, 0.02][a]!, 9));
+    expect(r.quaternion).toEqual(ID);
     expect(r.kind).toBe('hit');
   });
   it('c. 回した後の settle は落とし直した z を返す', async () => {
@@ -378,6 +397,18 @@ describe('UT-7040 コントローラへの口は位置と判定を返すだけ',
     expect(r.position).toBeNull();
     expect(r.kind).toBe('hit');
     expect(r.models).toEqual(['B']);
+  });
+  it('UT-7040 (judge の範囲の外). outside が free で外接箱が範囲の外の judge は kind outside・接触点 null、stop なら今までどおり edge', async () => {
+    const h = harness();
+    await h.ready();
+    h.poses.set('A', { position: [0, 6, 0.02], quaternion: ID, scale: [1, 1, 1] });
+    expect(h.service.judge('A')!.kind).toBe('edge');
+    h.service.setSetting({ outside: 'free' });
+    const r = h.service.judge('A')!;
+    expect(r.kind).toBe('outside');
+    expect(r.contacts).toBeNull();
+    expect(r.position).toBeNull();
+    expect(h.service.judgement()?.kind).toBe('outside');
   });
   it('e. 範囲の外の手がかりの dropAt は outside で位置を変えない', async () => {
     const h = harness();
@@ -398,7 +429,7 @@ describe('UT-7037 の分岐: 入切と active の前提', () => {
   it('サイトが無い間の settings は既定の v、points は索引が無ければ 0', () => {
     const h = harness();
     h.site.set(null);
-    expect(h.service.settings().voxel).toBe(0.05);
+    expect(h.service.settings().voxel).toBe(DEFAULT_PHYSICS_VOXEL);
     expect(h.service.points()).toBe(0);
   });
   it('入っているときの入・切っているときの切は patch を呼ばない', async () => {
@@ -564,22 +595,22 @@ describe('UT-7039 の分岐: refresh の早い戻り', () => {
 describe('UT-7040 の分岐: コントローラの口の前提と落下先', () => {
   it('判定できない間・dragBegin の無い dragMove は null、別の ID の dragEnd は持ち続ける', async () => {
     const h = harness();
-    expect(h.service.dragMove('A', [0, 0, 0.02], [1, 0, 0.02])).toBeNull();
+    expect(h.service.dragMove('A', at([0, 0, 0.02]), at([1, 0, 0.02]))).toBeNull();
     expect(h.service.dropAt('A', null)).toBeNull();
     await h.ready();
-    expect(h.service.dragMove('A', [0, 0, 0.02], [1, 0, 0.02])).toBeNull();
+    expect(h.service.dragMove('A', at([0, 0, 0.02]), at([1, 0, 0.02]))).toBeNull();
     h.service.dragBegin('A', 'x');
     h.service.dragEnd('B', false);
-    expect(h.service.dragMove('A', [0, 0, 0.02], [0.1, 0, 0.02])).not.toBeNull();
+    expect(h.service.dragMove('A', at([0, 0, 0.02]), at([0.1, 0, 0.02]))).not.toBeNull();
     h.service.dragEnd('A', true);
-    expect(h.service.dragMove('A', [0, 0, 0.02], [0.1, 0, 0.02])).toBeNull();
+    expect(h.service.dragMove('A', at([0, 0, 0.02]), at([0.1, 0, 0.02]))).toBeNull();
   });
   it('outside が free で範囲の外へ出す移動は outside', async () => {
     const h = harness();
     await h.ready();
     h.service.setSetting({ outside: 'free' });
     h.service.dragBegin('A', 'y');
-    expect(h.service.dragMove('A', [0, 0, 0.02], [0, 6, 0.02])!.kind).toBe('outside');
+    expect(h.service.dragMove('A', at([0, 0, 0.02]), at([0, 6, 0.02]))!.kind).toBe('outside');
   });
   it('姿勢の無い行と読み込み中の行は相手の形を持たない', async () => {
     const h = harness();

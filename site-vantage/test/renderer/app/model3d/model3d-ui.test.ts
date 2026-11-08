@@ -146,3 +146,12 @@ describe('UT-1579 nextRelocation', () => {
     expect(nextRelocation(nextRelocation(c, { toggle: 'align' }), { toggle: 'level' })).toEqual({ ...b, levelHorizontal: true });
   });
 });
+
+describe('UT-1592 操作モードのショートカットの表示名', () => {
+  it('modeShortcuts が返すどのモードも ja・en の辞書に model3d.ops.mode.<id> を持つ', () => {
+    for (const lang of ['ja', 'en']) {
+      const dict = JSON.parse(readFileSync(join(process.cwd(), 'src', 'renderer', 'i18n', `${lang}.json`), 'utf8')) as { model3d: { ops: { mode: Record<string, string> } } };
+      for (const m of modeShortcuts(true)) expect(typeof dict.model3d.ops.mode[m], `${lang}: ${m}`).toBe('string');
+    }
+  });
+});

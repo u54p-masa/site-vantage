@@ -83,6 +83,17 @@ export class ModelShape implements ShapePort {
     const b = this.localBox.clone().applyMatrix4(poseMatrix(pose));
     return { min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] };
   }
+
+  support(pose: ShapePose, dir: Vec3): number {
+    const q = new Quaternion(pose.quaternion[0], pose.quaternion[1], pose.quaternion[2], pose.quaternion[3]);
+    const { min, max } = this.localBox;
+    let best = -Infinity;
+    for (let c = 0; c < 8; c++) {
+      tmp.set(c & 4 ? max.x : min.x, c & 2 ? max.y : min.y, c & 1 ? max.z : min.z).applyQuaternion(q);
+      best = Math.max(best, tmp.x * dir[0] + tmp.y * dir[1] + tmp.z * dir[2]);
+    }
+    return best;
+  }
 }
 
 /** 1 頂点を読む(交互配置の属性も)。 */

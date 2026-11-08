@@ -41,9 +41,9 @@ export const DEFAULT_MODEL_PHYSICS: ModelPhysicsSettings = Object.freeze({
   enabled: false,
   occupancyMin: 1,
   clearance: 0.02,
-  stepHeight: 0.1,
-  bottomSpacing: 0.05,
-  supportRatio: 0.3,
+  stepHeight: 0.03,
+  bottomSpacing: 0.01,
+  supportRatio: 0.01,
   fallback: 'boxBottom',
   slide: true,
   stack: true,
@@ -53,7 +53,7 @@ export const DEFAULT_MODEL_PHYSICS: ModelPhysicsSettings = Object.freeze({
 });
 
 /** 行の無いサイトの v(m)。 */
-export const DEFAULT_PHYSICS_VOXEL = 0.05;
+export const DEFAULT_PHYSICS_VOXEL = 0.01;
 
 /** 範囲(詳細設計 §65.2.1。正は機能設計 §65.9.1)。 */
 export const MODEL_PHYSICS_LIMITS = {
@@ -169,7 +169,7 @@ export function readPhysicsVoxelRows(v: unknown, instanceIds: ReadonlySet<string
   return readSiteRows(v, instanceIds, (key, row) => (isPhysicsVoxel(row['voxel']) ? { ...key, voxel: row['voxel'] } : null));
 }
 
-/** その組の v(行が無ければ 5 cm)。 */
+/** その組の v(行が無ければ 1 cm)。 */
 export function findPhysicsVoxel(rows: readonly PhysicsVoxelRow[], instanceId: string, siteId: number): number {
   return findSiteRow(rows, instanceId, siteId)?.voxel ?? DEFAULT_PHYSICS_VOXEL;
 }

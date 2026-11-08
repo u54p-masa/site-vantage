@@ -164,7 +164,7 @@ export interface Model3dProbe {
   readonly selectedId: string | null;
   /** 操作モード(move・rotate・scale・relocate・deform)。 */
   readonly mode: string;
-  /** ギズモのハンドルの名前と画面の px。出していなければ空。 */
+  /** ギズモのハンドルの名前と画面の px(center・x・y・z。回転のモードでは X・Y・Z まわりの輪の上で他の輪と交わらない 45° の点 rx・ry・rz も)。出していなければ空。 */
   readonly gizmoHandles: readonly (ProbePixel & { readonly name: string })[];
   /** 下書きの件数(全範囲)。 */
   readonly draftCount: number;
@@ -186,12 +186,20 @@ export interface PickProbe {
   readonly normal: ProbePoint | null;
 }
 
+/** 簡易物理の印の口(機能試験仕様 §2.19 の口 PHY)。overlays は上掛けのあるモデル(hit = 赤・outside = 灰)、contacts は描いている橙の接触点の数。 */
+export interface PhysicsProbe {
+  readonly overlays: readonly { readonly id: string; readonly title: string; readonly kind: 'hit' | 'outside' }[];
+  readonly contacts: number;
+}
+
 /** 3D モデルの口(詳細設計 §14.10)。3D 表示ができる前はどれも null を返す。 */
 export interface Model3dRendererProbe {
   model3d(): Model3dProbe | null;
   pickAt(x: number, y: number): PickProbe | null;
   /** サイト座標の点の画面の px。 */
   project(point: ProbePoint): ProbePixel | null;
+  /** 簡易物理の上掛けと接触点(3D 表示ができる前は null)。 */
+  physics(): PhysicsProbe | null;
 }
 
 // ---- AI のラベル付けの口(詳細設計 §15.11)。renderer の 3 つはメインが executeJavaScript で読み、形を確かめてから返す ----

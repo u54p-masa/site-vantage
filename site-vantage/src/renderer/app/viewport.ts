@@ -13,7 +13,7 @@ import type { Object3D } from 'three';
 import { type CadConvertRecord, cadUsable } from '../../shared/cad-api.ts';
 import { CadStatusService } from '../services/cad-status.service.ts';
 import type { Point3 } from '../../shared/model3d-api.ts';
-import { type AiWorkFilesProbe, type Model3dProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
+import { type AiWorkFilesProbe, type Model3dProbe, type PhysicsProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
 import { WORK_DIR } from '../ai/work-files.ts';
 import { AiLabelService, type PanoMarkerState } from '../services/ai-label.service.ts';
 import { LabelService } from '../services/label.service.ts';
@@ -1299,6 +1299,7 @@ export class Viewport implements OnDestroy {
         model3d: () => this.#probeModel3d(),
         pickAt: (x, y) => this.#probePick(x, y),
         project: (p) => this.controller()?.projectPoint([p.x, p.y, p.z]) ?? null,
+        physics: () => this.#probePhysics(),
         aiRun: () => this.#aiLabel.probe(),
         meshRun: () => this.mesh.probe(),
         meshLayer: () => this.mesh.layerProbe(),
@@ -1857,6 +1858,17 @@ export class Viewport implements OnDestroy {
     return { kind: hit.source === 'mesh' ? 'mesh' : 'cloud', point: { x: hit.point[0], y: hit.point[1], z: hit.point[2] }, normal: n === null ? null : { x: n[0], y: n[1], z: n[2] } };
   }
 
+  #probePhysics(): PhysicsProbe | null {
+    const layer = this.#modelLayer;
+    if (layer === null || this.#engine === null) return null;
+    const overlays: { id: string; title: string; kind: 'hit' | 'outside' }[] = [];
+    for (const r of this.#scene.rows()) {
+      const kind = layer.physicsTint(r.id);
+      if (kind !== null) overlays.push({ id: r.id, title: r.working.title, kind });
+    }
+    return { overlays, contacts: layer.physicsContactCount() };
+  }
+
   #probeModel3d(): Model3dProbe | null {
     const controller = this.controller();
     const engine = this.#engine;
@@ -1894,6 +1906,16 @@ export class Viewport implements OnDestroy {
         const p = root.localToWorld(root.position.clone().set(local[0], local[1], local[2]));
         const s = px([p.x, p.y, p.z]);
         if (s !== null) handles.push({ name, ...s });
+      }
+      // 回転のときは各軸まわりの輪(半径 0.5)の上で他の輪と交わらない 45° の点も rx(YZ の面)・ry(XZ の面)・rz(XY の面)として返す。
+      // x・y・z の点は 2 つの輪の交わりに乗るので、掴むとどちらの輪かが定まらない。
+      if (gizmo.mode === 'rotate') {
+        const r = 0.5 * Math.SQRT1_2;
+        for (const [name, local] of [['rx', [0, r, r]], ['ry', [r, 0, r]], ['rz', [r, r, 0]]] as const) {
+          const p = root.localToWorld(root.position.clone().set(local[0], local[1], local[2]));
+          const s = px([p.x, p.y, p.z]);
+          if (s !== null) handles.push({ name, ...s });
+        }
       }
     }
     const memory = engine.renderer.info.memory;

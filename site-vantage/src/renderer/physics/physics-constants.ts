@@ -16,6 +16,16 @@ export const PHYSICS_BISECT_STEPS = 8;
 export const PHYSICS_SUBSTEP_M = 0.05;
 /** 刻みの数の上限(超える移動は刻みを長くする)。 */
 export const PHYSICS_SUBSTEPS_MAX = 64;
+/** 壁ずりの向きの探索の角の刻み(度)。 */
+export const PHYSICS_SLIDE_PROBE_STEP_DEG = 15;
+/** 壁ずりの向きの探索の角の範囲(度。残りの移動の向きから ± この角まで)。 */
+export const PHYSICS_SLIDE_PROBE_MAX_DEG = 90;
+/** 壁ずりの接線への投影を採る、進んだ距離の下限(m)。これ未満なら向きの探索へ落とす。 */
+export const PHYSICS_SLIDE_MIN_ADVANCE_M = PHYSICS_SUBSTEP_M / 4;
+/** 壁ずりの押し出しの刻みの数(接線の線分の終点を、クリアランスをこの数で割った幅ずつ壁から離して試す)。 */
+export const PHYSICS_SLIDE_PUSH_DIVS = 4;
+/** 壁ずりの法線を当てはめた直線から取るとみなす、点の xy の広がりの小さい固有値 / 大きい固有値の上限。 */
+export const PHYSICS_SLIDE_LINE_RATIO_MAX = 0.25;
 /** 支持でないとした面を飛ばして探し直す回数の上限。 */
 export const PHYSICS_DROP_ITER_MAX = 16;
 /** 高さマップの格子の数の上限。超えるときはそのモデルだけ間隔を広げる。 */

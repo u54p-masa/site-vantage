@@ -1,7 +1,7 @@
 // 1 つの姿勢の当たりの判定(詳細設計 §65.9)と、形の問い合わせの口 ShapePort の型(§65.6)。three も Angular も知らない。
-// 判定は 範囲の縁 → 点群 → モデル の順。打ち切り(collect 偽)では最初の当たりで返し、示すとき(collect 真)だけ接触点を近い順に上限まで集める。
+// 判定は 範囲の縁 → 点群 → モデル の順。打ち切り(collect 偽)では点群の当たりの最短を求めたらモデルを問わずに返し(モデルは最初の当たりで返す)、示すとき(collect 真)だけ接触点を近い順に上限まで集める。
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
-import { type OccupancyIndex, forEachPointInBox, indexRange, insideOrientedBox } from './occupancy-index.ts';
+import { type OccupancyIndex, forEachPointInBox, indexRange, insideOrientedBox, rangeOutwardNormal } from './occupancy-index.ts';
 import { PHYSICS_CONTACTS_MAX } from './physics-constants.ts';
 
 /** 単位のクォータニオン(x, y, z, w)。 */
@@ -25,6 +25,8 @@ export interface ShapePort {
   intersects(pose: ShapePose, other: ShapePort, otherPose: ShapePose): boolean;
   /** I での外接箱。 */
   bounds(pose: ShapePose): Box3;
+  /** 形の局所の箱の 8 隅に姿勢の四元数だけを当てた点の、向き dir の成分の最大(位置からの相対)。壁から離すずらしを回したモデルの向きで求める(§65.10)。 */
+  support(pose: ShapePose, dir: Vec3): number;
 }
 
 /** 当たりの相手の候補のモデル。表示中で読み込み済み(形がある)で、動いていないものだけを相手にする。 */
@@ -58,9 +60,16 @@ export interface ContactResult {
   readonly contacts: readonly Vec3[];
   /** 当たった相手のモデルの ID。 */
   readonly models: readonly string[];
+  /**
+   * 当たりの水平の法線(I の単位ベクトル。モデルから相手へ向く。collect のときだけ)。点群は Σ(代表点 − 表面の最近点)、箱の縁は出ている面の外向き。
+   * モデル同士だけの当たり・水平の長さが取れない(天井だけ等)・collect 偽では null。壁ずりの接線への投影に使う(§65.11)。
+   */
+  readonly normal: Vec3 | null;
+  /** 当たった代表点・相手のうち最も近い距離(m。モデル同士の交差は 0)。collect 偽でも打ち切る前の当たりの最短は求める。当たらなければ・範囲の縁では null。当たったまま始まる移動が使う(§65.11)。 */
+  readonly nearest: number | null;
 }
 
-export const NO_CONTACT: ContactResult = Object.freeze({ hit: false, kind: null, contacts: Object.freeze([]) as readonly Vec3[], models: Object.freeze([]) as readonly string[] });
+export const NO_CONTACT: ContactResult = Object.freeze({ hit: false, kind: null, contacts: Object.freeze([]) as readonly Vec3[], models: Object.freeze([]) as readonly string[], normal: null, nearest: null });
 
 /** 距離の比べの丸めの幅(m)。 */
 const CONTACT_EPS_M = 1e-9;
@@ -75,13 +84,26 @@ export function insideRange(index: OccupancyIndex, b: Box3): boolean {
   return corners(b).every((c) => insideOrientedBox(index.box, index.margin, c[0], c[1], c[2]));
 }
 
+/** 点群の当たりの水平の法線: Σ(代表点 − 表面の最近点) の水平の成分を正規化する。点が無い・水平の長さが取れなければ null。 */
+function cloudNormal(found: readonly { readonly point: Vec3; readonly surface: Vec3 }[]): Vec3 | null {
+  let x = 0;
+  let y = 0;
+  for (const f of found) {
+    x += f.point[0] - f.surface[0];
+    y += f.point[1] - f.surface[1];
+  }
+  const len = Math.hypot(x, y);
+  return len > CONTACT_EPS_M ? [x / len, y / len, 0] : null;
+}
+
 /** 1 つの姿勢の当たり(詳細設計 §65.9)。 */
 export function judgeContact(index: OccupancyIndex, shape: ShapePort, pose: ShapePose, others: readonly ContactModel[], settings: ContactSettings, collect: boolean, contactsMax: number = PHYSICS_CONTACTS_MAX): ContactResult {
   const bounds = shape.bounds(pose);
-  if (settings.outside === 'stop' && !insideRange(index, bounds)) return { hit: true, kind: 'edge', contacts: [], models: [] };
+  if (settings.outside === 'stop' && !insideRange(index, bounds)) return { hit: true, kind: 'edge', contacts: [], models: [], normal: collect ? rangeOutwardNormal(index, bounds) : null, nearest: null };
   let kind: ContactKind | null = null;
-  const found: { readonly point: Vec3; readonly distance: number }[] = [];
+  const found: { readonly point: Vec3; readonly surface: Vec3; readonly distance: number }[] = [];
   const clr = settings.clearance;
+  let nearest: number | null = null;
   if (settings.targets.cloud && clr > 0) {
     const wide: Box3 = { min: [bounds.min[0] - clr, bounds.min[1] - clr, bounds.min[2] - clr], max: [bounds.max[0] + clr, bounds.max[1] + clr, bounds.max[2] + clr] };
     forEachPointInBox(index, wide, (x, y, z) => {
@@ -89,10 +111,12 @@ export function judgeContact(index: OccupancyIndex, shape: ShapePort, pose: Shap
       // 接地の高さ(支持 + クリアランス)で単精度の丸めが当たりにしないよう、未満を 1 nm の幅で見る。
       if (c === null || !(c.distance < clr - CONTACT_EPS_M)) return true;
       kind = 'cloud';
-      found.push({ point: [x, y, z], distance: c.distance });
-      return collect;
+      if (nearest === null || c.distance < nearest) nearest = c.distance;
+      if (collect) found.push({ point: [x, y, z], surface: c.point, distance: c.distance });
+      // 打ち切りでも最短は要るので、点の走査は最後まで回す(モデルの交差は問わずに返す)。
+      return true;
     });
-    if (kind !== null && !collect) return { hit: true, kind, contacts: [], models: [] };
+    if (kind !== null && !collect) return { hit: true, kind, contacts: [], models: [], normal: null, nearest };
   }
   const models: string[] = [];
   const modelContacts: Vec3[] = [];
@@ -104,7 +128,8 @@ export function judgeContact(index: OccupancyIndex, shape: ShapePort, pose: Shap
       if (!boxesOverlap(ob, range) || !boxesOverlap(ob, bounds)) continue;
       if (!shape.intersects(pose, o.shape, o.pose)) continue;
       kind ??= 'model';
-      if (!collect) return { hit: true, kind, contacts: [], models: [o.id] };
+      nearest = 0;
+      if (!collect) return { hit: true, kind, contacts: [], models: [o.id], normal: null, nearest };
       models.push(o.id);
       modelContacts.push([0, 1, 2].map((a) => (Math.max(ob.min[a]!, bounds.min[a]!) + Math.min(ob.max[a]!, bounds.max[a]!)) / 2) as unknown as Vec3);
     }
@@ -112,5 +137,5 @@ export function judgeContact(index: OccupancyIndex, shape: ShapePort, pose: Shap
   if (kind === null) return NO_CONTACT;
   found.sort((a, b) => a.distance - b.distance);
   const contacts = [...found.map((f) => f.point), ...modelContacts].slice(0, contactsMax);
-  return { hit: true, kind, contacts, models };
+  return { hit: true, kind, contacts, models, normal: cloudNormal(found), nearest };
 }

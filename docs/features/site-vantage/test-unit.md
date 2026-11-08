@@ -73,6 +73,6 @@ updated: 2026-11-07
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-07(タスク [20261107-site-vantage-cad-convert-followups](../../tasks/done/20261107-site-vantage-cad-convert-followups.md))。CAD 変換の部品 cad-convert-3.yml の新設 15 件(UT-7177〜7186・UT-W3036〜3040)と直した UT-7165・UT-7166
-- 合否集計: pass 17 / fail 0 / blocked 0(回帰の CAD の絞った実行 vitest 28 ファイル 437 件・pytest 27 件も全て pass。CAD 変換の分岐目標は全て達成)
-- 注記: --coverage を付けた回だけ test-hooks.test.ts 由来の EnvironmentTeardownError で vitest が exit 1(テストは全 pass、間欠。結果ファイルの common_causes[0])。全体回帰は未実施
+- 最終実施: 2026-11-08(タスク [20261108-site-vantage-physics-slide-tangent](../../tasks/done/20261108-site-vantage-physics-slide-tangent.md))。角の取りこぼし(edgeDrop)・垂直の再配置と同時変形の judge・オービットでの Escape の取り消しの後に UT-7000・7016・7018・7026・7028・7030・7031・7033・7035・7040・7045・7049〜7060 を再実施(追加の項 UT-7018 a/b・7028 e・7045 d/g/e′・7059 b を含む)
+- 合否集計: pass 23 / fail 0 / blocked 0(回帰の簡易物理 scoped + view・bridge-api の vitest 126 ファイル 1,779 件も全て pass。分岐 contact・sweep・drop・occupancy-index・height-map とも 100%)
+- 注記: renderer/physics の分岐 100% 目標は contact・sweep・drop・occupancy-index・height-map の 5 ファイルとも達成(結果ファイルの coverage_measured.physics_slide_ts_branch)。全体回帰は未実施

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import * as XLSX from 'xlsx';
 import { type AppHandle, launchApp } from './support/app.ts';
+import { chooseViewOp, closeDisplaySettings, openDisplayDetail } from './support/display.ts';
 import { kkeAccount, kkeSecrets, loginKke } from './support/kke.ts';
 import { decodePng } from './support/pixels.ts';
 
@@ -194,13 +195,14 @@ test('実 IVION のサイト RVCテスト２でドールハウスにすると手
     await loginKke(a, account!);
     await a.openSite(account!.site);
     await expect.poll(() => a.drawnPoints(), { timeout: 300_000 }).toBeGreaterThan(0);
-    await expect(a.testId('point-size-mode')).toHaveValue('attenuated');
-    // 外から斜めに見下ろし、読み込みが落ち着くまで待つ。
-    await a.testId('view-orbit').click();
+    // 表示の設定は帯の ▾ のポップオーバー(2026-11-07 に右パネルの表示の区画から移した)。canvas に重なるので、触るときだけ開いて閉じる。
+    const inDisplay = async (f: () => Promise<void>): Promise<void> => { await openDisplayDetail(a.page); await f(); await closeDisplaySettings(a.page); };
+    await inDisplay(async () => { await expect(a.testId('point-size-mode')).toHaveValue('attenuated'); });
+    // 外から斜めに見下ろし、読み込みが落ち着くまで待つ(オービットは帯の「視点の操作」のパネルの中。2026-11-07 に移した)。
+    await chooseViewOp(a.page, 'view-orbit');
     await expect.poll(async () => (await probe()).camera).toBe('orbit');
     // 印を隠し、部屋の壁が画面を占めるまで寄る(ホイールで注視点の近くへ)。
-    // POI の印は既定で出ない(機能設計 §33.6)。
-    await a.openSection('display');
+    // POI の印は既定で出ない(機能設計 §33.6)。印のトグルは帯にある。
     if ((await a.testId('pano-markers-toggle').getAttribute('aria-pressed')) === 'true') await a.testId('pano-markers-toggle').click();
     const box = (await a.testId('view-canvas').boundingBox())!;
     await a.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -213,7 +215,7 @@ test('実 IVION のサイト RVCテスト２でドールハウスにすると手
     await a.shot('normal');
     const before = await canvasPng();
 
-    await a.testId('view-dollhouse-toggle').click();
+    await inDisplay(async () => { await a.testId('view-dollhouse-toggle').click(); });
     await expect.poll(async () => (await probe()).mode).toBe('dollhouse');
     await a.page.waitForTimeout(3_000);
     expect((await probe()).orbit).toEqual(normal.orbit);
@@ -231,30 +233,29 @@ test('実 IVION のサイト RVCテスト２でドールハウスにすると手
     expect(changed / all).toBeGreaterThan(0.02);
 
     // 点の大きさ: 同じ視点で固定と減衰。背景: 白。
-    await a.testId('view-dollhouse-toggle').click();
+    await inDisplay(async () => { await a.testId('view-dollhouse-toggle').click(); });
     await a.shot('attenuated');
-    await a.testId('point-size-mode').selectOption('fixed');
+    await inDisplay(async () => { await a.testId('point-size-mode').selectOption('fixed'); });
     await a.page.waitForTimeout(2_000);
     await a.shot('fixed');
-    await a.testId('point-size-mode').selectOption('attenuated');
+    await inDisplay(async () => { await a.testId('point-size-mode').selectOption('attenuated'); });
     // 黒と白の背景で、パノラマの円盤・POI・地図の区画が読めるかを人が見る(印を出し直す)。
     await a.showAllPois();
-    await a.openSection('display');
     if ((await a.testId('pano-markers-toggle').getAttribute('aria-pressed')) !== 'true') await a.testId('pano-markers-toggle').click();
     await a.page.waitForTimeout(2_000);
     await a.shot('black-markers');
-    await a.testId('view-dollhouse-toggle').click();
+    await inDisplay(async () => { await a.testId('view-dollhouse-toggle').click(); });
     await a.page.waitForTimeout(2_000);
     await a.shot('black-dollhouse-markers');
-    await a.testId('view-dollhouse-toggle').click();
-    await a.testId('background-preset-white').click();
+    await inDisplay(async () => { await a.testId('view-dollhouse-toggle').click(); });
+    await inDisplay(async () => { await a.testId('background-preset-white').click(); });
     await a.page.waitForTimeout(2_000);
     await a.shot('white');
-    await a.testId('view-dollhouse-toggle').click();
+    await inDisplay(async () => { await a.testId('view-dollhouse-toggle').click(); });
     await a.page.waitForTimeout(2_000);
     await a.shot('white-dollhouse');
-    await a.testId('view-dollhouse-toggle').click();
-    await a.testId('background-reset').click();
+    await inDisplay(async () => { await a.testId('view-dollhouse-toggle').click(); });
+    await inDisplay(async () => { await a.testId('background-reset').click(); });
     expect(await a.blocked()).toBe(0);
     expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
   } finally {
@@ -440,7 +441,8 @@ test('FT-2208 実 IVION のサイト RVCテスト２で、パノラマの奥行�
     expect(p.occluded).toEqual([]);
     expect(on.hidden, '壁の向こうの印の画素が 1 つも隠れない').toBeGreaterThan(0);
     await a.shot('pano-occlusion-on');
-    await box.click();
+    await occlusion.click();
+    await expect(occlusion).toHaveAttribute('aria-pressed', 'false');
     await expect.poll(async () => (await pano()).depthSphere).toBe(false);
     await a.page.waitForTimeout(1_000);
     const off = await hiddenCenters();
@@ -448,7 +450,8 @@ test('FT-2208 実 IVION のサイト RVCテスト２で、パノラマの奥行�
     expect(off.hidden).toBeLessThan(on.hidden);
     await a.shot('pano-occlusion-off');
     // 点群の表示: 遮蔽 ON で点群の深度で隠し、ホバーでは点群を描き直さない(renderTimes が増えない)。
-    await box.click();
+    await occlusion.click();
+    await expect(occlusion).toHaveAttribute('aria-pressed', 'true');
     await a.testId('view-kind-cloud').click();
     await expect.poll(async () => (await pano()).kind).toBe('cloud');
     await expect.poll(async () => (await pano()).cloudDepth, { message: '点群の深度で隠さない' }).toBe(true);
@@ -557,10 +560,11 @@ test('FT-3004 実 IVION のサイト RVCテスト２で点の色・エッジの�
     await a.openSite(account!.site);
     await expect.poll(() => a.drawnPoints(), { timeout: 300_000 }).toBeGreaterThan(0);
     await a.page.waitForTimeout(45_000);
-    await a.openSection('display');
+    // 表示の設定は帯の ▾ のポップオーバー(2026-11-07 に移した)。canvas に重なるので、値を変えるときだけ開いて閉じる。
+    const inDisplay = async (f: () => Promise<void>): Promise<void> => { await openDisplayDetail(a.page); await f(); await closeDisplaySettings(a.page); };
     await a.shot('rgb');
     const base = await png();
-    await a.testId('point-color-mode').selectOption('dataset');
+    await inDisplay(async () => { await a.testId('point-color-mode').selectOption('dataset'); });
     await expect.poll(async () => (await probe()).colorMode).toBe('dataset');
     await a.page.waitForTimeout(2_000);
     const ds = await png();
@@ -569,25 +573,21 @@ test('FT-3004 実 IVION のサイト RVCテスト２で点の色・エッジの�
     console.log(`kke-cloud-settings: データセットの色 ${p.datasetColors.length} 個・替わった画素 ${(changed(base, ds) * 100).toFixed(1)}%`);
     expect(p.datasetColors.length).toBeGreaterThan(0);
     expect(changed(base, ds)).toBeGreaterThan(0.15);
-    await a.testId('point-color-mode').selectOption('rgb');
-    await a.testId('cloud-edl').check();
+    await inDisplay(async () => { await a.testId('point-color-mode').selectOption('rgb'); await a.testId('cloud-edl').check(); });
     await expect.poll(async () => (await probe()).edl).toBe(true);
     await a.page.waitForTimeout(2_000);
     const edl = await png();
     await a.shot('edl');
     console.log(`kke-cloud-settings: エッジの強調で替わった画素 ${(changed(base, edl) * 100).toFixed(1)}%`);
     expect(changed(base, edl)).toBeGreaterThan(0.05);
-    await a.testId('cloud-edl').uncheck();
-    await a.testId('point-transparency-input').fill('50');
-    await a.testId('point-transparency-input').press('Tab');
+    await inDisplay(async () => { await a.testId('cloud-edl').uncheck(); await a.testId('point-transparency-input').fill('50'); await a.testId('point-transparency-input').press('Tab'); });
     await expect.poll(async () => (await probe()).opacity).toBe(0.5);
     await a.page.waitForTimeout(2_000);
     const tp = await png();
     await a.shot('transparency-50');
     console.log(`kke-cloud-settings: 透明度 50 で替わった画素 ${(changed(base, tp) * 100).toFixed(1)}%`);
     expect(changed(base, tp)).toBeGreaterThan(0.05);
-    await a.testId('point-transparency-input').fill('0');
-    await a.testId('point-transparency-input').press('Tab');
+    await inDisplay(async () => { await a.testId('point-transparency-input').fill('0'); await a.testId('point-transparency-input').press('Tab'); });
     expect(await a.blocked()).toBe(0);
     expect(await a.findLeaks(kkeSecrets(account!))).toEqual([]);
   } finally {
