@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import { judgeContact, type ContactSettings } from '../../../src/renderer/physics/contact.ts';
-import { FLOOR, ID, SETTINGS, makeIndex, modelM, other, toI } from './physics-fakes.ts';
+import { rangeOutwardNormal } from '../../../src/renderer/physics/occupancy-index.ts';
+import { FLOOR, ID, SETTINGS, makeIndex, modelM, other, plane, toI, wallX } from './physics-fakes.ts';
 
 const S: ContactSettings = { clearance: SETTINGS.clearance, targets: SETTINGS.targets, outside: SETTINGS.outside };
 const at = (p: Vec3) => ({ position: toI(p), quaternion: ID });
@@ -29,10 +30,8 @@ describe('UT-7022 点群の当たりは表面への距離がクリアランス�
     const d = r.contacts.map((p) => p[0] - 0.25);
     expect(d).toEqual([...d].sort((a, b) => a - b));
     expect(d[63]!).toBeLessThan(0.25 + 0.001 + 0.0189 * 0.33);
-    const before = shape.calls.closest;
     const cut = judgeContact(idx, shape, at([0, 0, 0.02]), [], S, false);
     expect(cut).toMatchObject({ hit: true, kind: 'cloud', contacts: [] });
-    expect(shape.calls.closest - before).toBe(1);
   });
   it('e. targets.cloud 偽なら当たり無し', () => {
     const r = judgeContact(makeIndex([[0.269, 0, 0.3]]), modelM(), at([0, 0, 0.02]), [], { ...S, targets: { cloud: false, models: true } }, true);
@@ -83,7 +82,7 @@ describe('UT-7023 モデル同士は表示中・読み込み済み・範囲の�
 
 describe('UT-7024 outside が stop で外接箱の 8 隅のどれかが範囲の外なら edge、判定は縁 → 点群 → モデルの順', () => {
   it('a. x の最大 5.25 は edge・接触点 0', () => {
-    expect(judgeContact(makeIndex([]), modelM(), at([5, 0, 0.02]), [], S, true)).toEqual({ hit: true, kind: 'edge', contacts: [], models: [] });
+    expect(judgeContact(makeIndex([]), modelM(), at([5, 0, 0.02]), [], S, true)).toEqual({ hit: true, kind: 'edge', contacts: [], models: [], normal: [1, 0, 0], nearest: null });
   });
   it('b. x の最大 5.0 は edge でない', () => {
     expect(judgeContact(makeIndex([]), modelM(), at([4.75, 0, 0.02]), [], S, true).kind).not.toBe('edge');
@@ -99,5 +98,88 @@ describe('UT-7024 outside が stop で外接箱の 8 隅のどれかが範囲の
     const r = judgeContact(makeIndex([[0.269, 0, 0.3]]), me, at([0, 0, 0.02]), [other('B', modelM(), [0.4, 0, 0.02])], S, false);
     expect(r.kind).toBe('cloud');
     expect(me.calls.intersects).toBe(0);
+  });
+});
+
+describe('UT-7049 当たりの法線は collect 真のとき、点群は代表点 − 最近点の水平の平均、箱の縁は出ている面の外向き、モデル同士だけ・水平の成分が無い・collect 偽では null', () => {
+  const expectVec = (v: Vec3 | null, e: Vec3): void => {
+    expect(v).not.toBeNull();
+    e.forEach((x, a) => expect(v![a]).toBeCloseTo(x, 9));
+  };
+  const wall = makeIndex([...FLOOR, ...wallX(1, -2, 2, 0, 2)]);
+  it('a. 壁 x 1 の手前 (0.735, 0) は種類 cloud・normal (1, 0, 0)', () => {
+    const r = judgeContact(wall, modelM(), at([0.735, 0, 0.02]), [], S, true);
+    expect(r.kind).toBe('cloud');
+    expectVec(r.normal, [1, 0, 0]);
+  });
+  it('b. a を collect 偽は当たり・normal null', () => {
+    const r = judgeContact(wall, modelM(), at([0.735, 0, 0.02]), [], S, false);
+    expect(r.hit).toBe(true);
+    expect(r.normal).toBeNull();
+  });
+  it('c. 天井 z 0.53 だけに当たれば種類 cloud・normal null', () => {
+    const r = judgeContact(makeIndex([...FLOOR, ...plane(-1, 1, -1, 1, 0.53)]), modelM(), at([0, 0, 0.02]), [], S, true);
+    expect(r.kind).toBe('cloud');
+    expect(r.normal).toBeNull();
+  });
+  it('d. x の最大が範囲の外の (5, 0) は種類 edge・normal (1, 0, 0)', () => {
+    const r = judgeContact(makeIndex([]), modelM(), at([5, 0, 0.02]), [], S, true);
+    expect(r.kind).toBe('edge');
+    expectVec(r.normal, [1, 0, 0]);
+  });
+  it('e. x・y の最大が範囲の外の (5, 5) は種類 edge・normal (1, 1, 0)/√2', () => {
+    const r = judgeContact(makeIndex([]), modelM(), at([5, 5, 0.02]), [], S, true);
+    expect(r.kind).toBe('edge');
+    expectVec(r.normal, [Math.SQRT1_2, Math.SQRT1_2, 0]);
+  });
+  it('f. モデル同士だけの当たりは種類 model・normal null', () => {
+    const r = judgeContact(makeIndex([]), modelM(), at([0, 0, 0]), [other('B', modelM(), [0.4, 0, 0])], S, true);
+    expect(r.kind).toBe('model');
+    expect(r.normal).toBeNull();
+  });
+  it('UT-7049 分岐: x の最小・y の最大・y の最小の側面から出れば (−1, 0)・(0, 1)・(0, −1)、どの側面からも出なければ・上下の面だけなら null', () => {
+    const idx = makeIndex([]);
+    for (const [p, e] of [[[-5, 0, 0.02], [-1, 0, 0]], [[0, 5, 0.02], [0, 1, 0]], [[0, -5, 0.02], [0, -1, 0]]] as [Vec3, Vec3][]) {
+      const r = judgeContact(idx, modelM(), at(p), [], S, true);
+      expect(r.kind).toBe('edge');
+      expectVec(r.normal, e);
+    }
+    // 範囲は x・y [−5.2, 5.2]・z [−2.2, 2.2](I)。
+    expect(rangeOutwardNormal(idx, { min: [-1, -1, -1], max: [1, 1, 1] })).toBeNull();
+    expect(rangeOutwardNormal(idx, { min: [-1, -1, -1], max: [1, 1, 3] })).toBeNull();
+  });
+  it('分岐: 範囲の縁は collect 偽なら normal null、yaw のある箱では回した面の外向き', () => {
+    expect(judgeContact(makeIndex([]), modelM(), at([5, 0, 0.02]), [], S, false).normal).toBeNull();
+    const yaw = Math.PI / 6;
+    // 箱の局所の +x の面(中心から 5.2)の外へ隅が出る位置。
+    const p: Vec3 = [5.1 * Math.cos(yaw), 5.1 * Math.sin(yaw), 0.02];
+    const r = judgeContact(makeIndex([], { center: [0, 0, 1], size: [10, 10, 4], yaw }), modelM(), at(p), [], S, true);
+    expect(r.kind).toBe('edge');
+    expectVec(r.normal, [Math.cos(yaw), Math.sin(yaw), 0]);
+  });
+});
+
+describe('UT-7055 当たりの nearest は当たった代表点・相手の中で最も近い距離で、collect 偽でも最短を求め、当たらなければ null、モデル同士の交差は 0', () => {
+  it('a. x 0.269・z 0.3 の点は collect 真と偽のどちらも nearest ≈ 0.019', () => {
+    const idx = makeIndex([...FLOOR, [0.269, 0, 0.3]]);
+    for (const collect of [true, false]) expect(judgeContact(idx, modelM(), at([0, 0, 0.02]), [], S, collect).nearest).toBeCloseTo(0.019, 6);
+  });
+  it('b. 側面から 0.015 と 0.005 の 2 点を collect 偽で nearest ≈ 0.005(最初の当たりでなく最短)', () => {
+    const r = judgeContact(makeIndex([[0.265, 0, 0.3], [0.255, 0, 0.3]]), modelM(), at([0, 0, 0.02]), [], S, false);
+    expect(r.nearest).toBeCloseTo(0.005, 6);
+    const rev = judgeContact(makeIndex([[0.255, 0, 0.3], [0.265, 0, 0.3]]), modelM(), at([0, 0, 0.02]), [], S, false);
+    expect(rev.nearest).toBeCloseTo(0.005, 6);
+  });
+  it('c. 床の点だけなら当たり無し・nearest null', () => {
+    const r = judgeContact(makeIndex(FLOOR), modelM(), at([0, 0, 0.02]), [], S, false);
+    expect(r.hit).toBe(false);
+    expect(r.nearest).toBeNull();
+  });
+  it('d. モデル同士の交差は種類 model・nearest 0(collect 真と偽)', () => {
+    for (const collect of [true, false]) {
+      const r = judgeContact(makeIndex([]), modelM(), at([0, 0, 0]), [other('B', modelM(), [0.4, 0, 0])], S, collect);
+      expect(r.kind).toBe('model');
+      expect(r.nearest).toBe(0);
+    }
   });
 });

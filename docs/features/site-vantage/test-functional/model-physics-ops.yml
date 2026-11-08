@@ -1,0 +1,447 @@
+# test-functional.yml の分割パーツ(簡易物理と 3D モデルの操作の組み合わせ。FT-4730〜FT-4799)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順(手順 PH・PC・PD・PS・PR、判定 J、口 PHY、形 c1・c2・s2・s5・k1、角と半幅、止まった位置の許容)は ../test-functional.md §2.19。cleanup はすべて §2.6。
+# 各ケースは手順 PH から始めて自己完結させる(前のケースのモデルを使わない)。状態と設定の軸は XY のドラッグと再配置に、対象の軸(Z まわりに回した・傾けた・原点が中心に無い)は移動・回転・再配置に当てる。
+# 網羅外: 構築中の操作、天井を指して置く、範囲の外のモデルを相手にする、可動モデル(変形のモード)、「原点を合わせて 3D モデル読込」(機能設計 §13.11.1 で除いた)。
+# 既存の FT-4700〜FT-4709(model-physics.yml)と重なる組み合わせ(床への接地・積み重ね・箱の縁の X・+y の壁と壁ずり・斜めの仕切り・回したモデル同士・傾けたモデルの X のドラッグ・Z の輪の壁)は書かない。
+
+cases:
+  # ---- 簡易物理の状態 × 代表の操作 ----
+  - id: FT-4730
+    title: 簡易物理が切なら、配置は落とさず、Y のドラッグは壁を通り抜け、再配置も落とさない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1444"
+    design_ref: "機能設計 §65.4、機能設計 §13.19.3"
+    precondition: "手順 PH(ドールハウス棟)の後、model-physics-toggle を切る。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 66)。拾った点を P、position を (xa, ya, za) と控える。"
+      - "手順 PD(y, (xa, 69, za))で離す。position と判定 J を読む。"
+      - "model3d-move-step を 100 にして model3d-move-z-plus を 3 回押し、手順 PR(水平, origin, 床 (53, 62, 0) の pickAt の点 Q)。position を読む。"
+    expected:
+      - "za が P.z ± 0.01(落とさない。§13 の配置のまま)。"
+      - "y が 69 ± 0.05(壁 68 を通り抜ける)。判定 J は空で、口 PHY の overlays が空。"
+      - "x・y が Q と ± 0.01、z が za + 0.3 ± 0.001(落とさない)。"
+    cleanup: "§2.6"
+
+  - id: FT-4731
+    title: 壁に食い込んで赤が出ている間に簡易物理を切ると赤が消え、入れ直すと ± のボタンの判定が戻る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1449"
+    design_ref: "機能設計 §65.4、機能設計 §65.8、機能設計 §65.7.2"
+    precondition: "手順 PH(ドールハウス棟)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 67.3)。model3d-move-step を 100 にし、model3d-move-y-plus を 3 回押す。判定 J と口 PHY を読む。"
+      - "model-physics-toggle を切り、判定 J と口 PHY を読む。"
+      - "model-physics-toggle を入れて構築済みまで待ち、model3d-move-y-minus を 2 回押して判定 J を読み、model3d-move-y-plus を 1 回押して判定 J を読む。"
+    expected:
+      - "y が 67.6 ± 0.001(ボタンは止めない)。data-kind が hit、overlays に box-a の hit。"
+      - "判定 J が空、overlays が空。"
+      - "y 67.4 で data-kind が空(+y の面 67.9 は壁から 0.1 m)、y 67.5 で data-kind が hit。"
+    cleanup: "§2.6"
+
+  - id: FT-4732
+    title: クロップを切ると状態が「クロップなし」になり、ドラッグは壁を通り抜け、再配置は落とさず、入れ直すと索引を用意する
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1445"
+    design_ref: "機能設計 §65.4、機能設計 §65.11、機能設計 §9.4"
+    precondition: "手順 PH(ドールハウス棟)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 66)。帯の view-crop を押してクロップを切り、model-physics-toggle・model-physics-status・節の案内を読む。"
+      - "手順 PD(y, (56, 69, 0.52))で離して position を読む。"
+      - "model3d-move-step を 100 にして model3d-move-z-plus を 3 回押し、手順 PR(水平, origin, 床 (53, 62, 0) の pickAt の点 Q)。position を読む。"
+      - "view-crop を押してクロップを入れ、model-physics-status を 1 秒ごとに読む(上限 60 秒)。"
+    expected:
+      - "スイッチは入のまま、状態行がクロップなしで「簡易物理にはクロップが必要です。」が出る。"
+      - "y が 69 ± 0.05、判定 J は空。"
+      - "x・y が Q と ± 0.01、底(z − 0.5)が 0.32 ± 0.005(落とさない)。"
+      - "状態行がクロップなしを外れ、60 秒以内に「索引: 構築済み(n 点・v 1 cm)」になる。"
+    cleanup: "§2.6"
+
+  - id: FT-4733
+    title: 作り直しを中止して「箱が変わりました」の間も、古い索引で壁の手前で止まり、置いたモデルは床へ落とす
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1453"
+    design_ref: "機能設計 §65.4、機能設計 §65.5.3、機能設計 §65.10"
+    precondition: "手順 PH(ドールハウス棟)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 66)。model-physics-rebuild を押し、model-physics-cancel が出ている間に押す。model-physics-status を読む。"
+      - "手順 PD(y, (56, 69, 0.52))で、離す前に判定 J を読み、離して position を読む。"
+      - "手順 PC(box-b, c1, 53, 63)。box-b の position を読む。"
+    expected:
+      - "状態行が「索引: 箱が変わりました(古い箱で判定中)」。cancel が押せる前に構築済みになったら blocked(構築が速すぎて中止を挟めない)として報告する。"
+      - "離す前は data-kind が hit。+y の面(y + 0.5)が 67.93 以上 67.98 以下。"
+      - "box-b の底(z − 0.5)が 0.02 ± 0.005。"
+    cleanup: "§2.6"
+
+  - id: FT-4734
+    title: 壁ずりが切なら斜めのドラッグは壁の手前で止まるだけで、入に戻すと壁に沿って滑る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1450"
+    design_ref: "機能設計 §65.7.2、機能設計 §65.9.1"
+    precondition: "手順 PH(ドールハウス棟)の後、手順 PS(壁ずり = 切)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 66)。手順 PD(y, (56, 69, 0.52))で離し、y を Yw と控える。"
+      - "手順 PD(xy, (53, 69, 0.52))で、離す前に判定 J を読み、離して position を読む。"
+      - "手順 PS(壁ずり = 入)。手順 PD(xy, (x − 3, 69, 0.52))で離し、position を読む(x はその時の値)。"
+    expected:
+      - "Yw + 0.5 が 67.93 以上 67.98 以下。"
+      - "離す前は data-kind が hit。x が 56 ± 0.05、y が Yw ± 0.01(滑らない)。"
+      - "x が 2 段目の値から 2 m 以上減り、y が Yw ± 0.01。"
+    cleanup: "§2.6"
+
+  - id: FT-4735
+    title: 積み重ねが切なら、立方体の上面を指して置いても再配置しても床へ落ち、重なって当たりになる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1448"
+    design_ref: "機能設計 §65.6.4、機能設計 §65.6.5、機能設計 §65.7.3"
+    precondition: "手順 PH(ドールハウス棟)。手順 PC(box-a, c1, 56, 64)の後、手順 PS(積み重ね = 切)。"
+    steps:
+      - "口 project で box-a の上面の中心 (56, 64, 1.02) の px を右クリックし、「3D モデルを追加」で c1 の box-b を置く。box-b の position と判定 J・口 PHY を読む。"
+      - "手順 PC(box-c, c1, 58.5, 64)。model3d-move-step を 100 にして model3d-move-z-plus を 15 回押し、手順 PR(水平, origin, box-a の上面の中心の px)。box-c の position と口 PHY を読む。"
+      - "手順 PS(積み重ね = 入)。口 project で (56, 64, 1.02) の px を右クリックし、c1 の box-d を置いて position を読む。"
+    expected:
+      - "box-b の底(z − 0.5)が 0.02 ± 0.005(床)。data-kind が hit で、overlays に box-a と box-b の hit。"
+      - "box-c の x・y が (56, 64) ± 0.05、底が 0.02 ± 0.005、overlays に box-c の hit。"
+      - "box-d の底が、box-a・box-b・box-c のうち拾った面の上面 + 0.02 ± 0.005(1.04 ± 0.005)。"
+    cleanup: "§2.6"
+
+  - id: FT-4736
+    title: 当たり判定の相手が点群だけなら、モデルとは重なってよく、壁では止まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1449"
+    design_ref: "機能設計 §65.7.1、機能設計 §65.7.3、機能設計 §65.9.1"
+    precondition: "手順 PH(ドールハウス棟)。手順 PC(box-a, c1, 56, 64)・手順 PC(box-b, c1, 58, 64)の後、手順 PS(相手の 3D モデル = 切)。"
+    steps:
+      - "box-a を選び、手順 PD(x, (58, 64, 0.52))で、離す前に判定 J を読み、離して position を読む。"
+      - "手順 PD(y, (58, 69, 0.52))で離して position を読む。"
+    expected:
+      - "判定 J が空、x が 58 ± 0.05(box-b と重なる)。"
+      - "+y の面(y + 0.5)が 67.93 以上 67.98 以下。"
+    cleanup: "§2.6"
+
+  - id: FT-4737
+    title: 当たり判定の相手がモデルだけなら、壁は通り抜け、モデルの手前で止まり、置くと箱の底面まで落ちる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1449、AC-1446"
+    design_ref: "機能設計 §65.6.4、機能設計 §65.7.1、機能設計 §65.7.3、機能設計 §65.9.1"
+    precondition: "手順 PH(ドールハウス棟)。手順 PC(box-a, c1, 56, 64)・手順 PC(box-b, c1, 58, 64)の後、手順 PS(相手の点群 = 切)。"
+    steps:
+      - "box-a を選び、手順 PD(x, (58, 64, 0.52))で、離す前に判定 J と口 PHY を読み、離して position を読む。"
+      - "手順 PD(y, (x, 67.6, 0.52))で離して position を読む(目標は索引の範囲の中で、壁 68 を跨ぐ)。"
+      - "手順 PC(box-c, c1, 53, 62)。box-c の position を読む。"
+    expected:
+      - "離す前は data-kind が hit、overlays に box-a と box-b の hit。+x の面(x + 0.5)が 57.45 以上 57.5 以下。"
+      - "y が 67.6 ± 0.05(壁を跨いでも止まらない)。"
+      - "box-c の底(z − 0.5)が 0.000 ± 0.005(床の点を支持にせず箱の底面 0)。"
+    cleanup: "§2.6"
+
+  - id: FT-4738
+    title: 当たり判定の相手がどちらも切なら、何にも当たらず、置く・再配置は箱の底面まで落とす
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1446"
+    design_ref: "機能設計 §65.6.4、機能設計 §65.6.5、機能設計 §65.9.1"
+    precondition: "手順 PH(ドールハウス棟)の後、手順 PS(相手の点群 = 切)・手順 PS(相手の 3D モデル = 切)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 64)・手順 PC(box-b, c1, 58, 64)。box-a の position を読む。"
+      - "box-a を選び、手順 PD(x, (58, 64, z))で離し、続けて Y の軸のハンドルへ持ち替えて手順 PD(y, (58, 67.6, z))で離す(2 回のドラッグ。目標は索引の範囲の中で縁に当てない)。それぞれの途中の判定 J と離した後の position を読む。"
+      - "model3d-move-step を 100 にして model3d-move-z-plus を 5 回押し、手順 PR(水平, origin, 床 (53, 62, 0) の pickAt の点 Q)。position を読む。"
+    expected:
+      - "box-a の底(z − 0.5)が 0.000 ± 0.005。"
+      - "判定 J はいつも空。離した後の x が 58 ± 0.05、y が 67.6 ± 0.05。"
+      - "x・y が Q と ± 0.01、底が 0.000 ± 0.005。"
+    cleanup: "§2.6"
+
+  - id: FT-4739
+    title: 箱の外へのドラッグが止める(既定)なら、XY のドラッグは箱の縁で止まって縁に沿って滑り、赤は出さない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1452"
+    design_ref: "機能設計 §65.7.4、機能設計 §65.7.2、機能設計 §65.8"
+    precondition: "手順 PH(ドールハウス棟, 箱 中心 (54, 64, 1.5)・辺 (8, 8, 3)・yaw 0)。索引の範囲の x の上端は 58.2。"
+    steps:
+      - "手順 PC(box-a, c1, 55, 63)。手順 PD(x, (60, 63, 0.52))で、離す前に判定 J と口 PHY を読み、離して position を読む。"
+      - "手順 PD(xy, (60, 66, 0.52))で離して position を読む。"
+    expected:
+      - "離す前は data-kind が edge、overlays は空。+x の面(x + 0.5)が 58.15 以上 58.2 以下。"
+      - "+x の面が 58.15 以上 58.2 以下のまま、y が 65.5 以上 66.1 以下(縁に沿って +y へ滑る)。"
+    cleanup: "§2.6"
+
+  - id: FT-4740
+    title: 箱の外へのドラッグが判定なしで出すなら、外では灰色になり、範囲へ戻ると判定と落とし直しが戻る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1452"
+    design_ref: "機能設計 §65.7.4、機能設計 §65.8"
+    precondition: "手順 PH(ドールハウス棟, 箱 中心 (54, 64, 1.5)・辺 (8, 8, 3)・yaw 0)の後、手順 PS(箱の外へのドラッグ = 判定なしで出す)。"
+    steps:
+      - "手順 PC(box-a, c1, 55, 63)。model3d-move-step を 100 にして model3d-move-z-plus を 3 回押す。"
+      - "手順 PD(x, (60, 63, 0.82))で、離す前に判定 J と口 PHY を読み、画面の見本を撮り、離して position を読む。"
+      - "手順 PD(x, (56, 63, 0.82))で離して position と判定 J を読む。"
+    expected:
+      - "離す前は data-kind が outside、overlays に box-a の outside(灰)。x が 60 ± 0.05、底(z − 0.5)が 0.02 ± 0.005(範囲の中にいる間の移動で落とし直されている)。"
+      - "x が 56 ± 0.05、底が 0.02 ± 0.005(範囲の中で落とし直す)、判定 J が空。"
+    cleanup: "§2.6"
+
+  - id: FT-4741
+    title: 支持面が無いとき、落下先が箱の底面なら箱の底へ、フロアの Z なら階の床へ置く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1446"
+    design_ref: "機能設計 §65.6.3、機能設計 §65.6.4、機能設計 §65.9.1"
+    precondition: "偽 IVION の setSiteModel(150, 階 1 つ・scs_z_min 0・scs_z_max 3)の後、手順 PH(ドールハウス棟, 箱 中心 (56, 64, 1.75)・辺 (12, 8, 2.5)・yaw 0)。床の点は索引の範囲(z 0.3 以上)の外。"
+    steps:
+      - "上からの向きで +y の壁の上端 (56, 68, 3) の px を pickAt し(kind cloud)、その点 P を右クリックして c1 の box-a を置く。position を読む。"
+      - "手順 PS(落下先 = フロアの Z)。box-a を選んでロックを外し、視点の向きを鳥瞰(view-orient-bird)に替えて(上からでは Z の矢印が中央と重なって掴めない)、手順 PD(z, (x, y, z + 0.1))で離して position を読む。"
+    expected:
+      - "y + 0.5 が 67.98 ± 0.01(壁から半分の幅 + クリアランス)、x が P.x ± 0.01、底(z − 0.5)が 0.5 ± 0.005(箱の底面)。"
+      - "底が 0.000 ± 0.005(階の床)。"
+    cleanup: "§2.6"
+
+  - id: FT-4742
+    title: クリアランスを 10 cm にすると、床の上 10 cm に置かれ、壁の 10 cm 手前で止まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1446、AC-1449"
+    design_ref: "機能設計 §65.6.5、機能設計 §65.7.1、機能設計 §65.9.1"
+    precondition: "手順 PH(ドールハウス棟)の後、手順 PS(クリアランス = 10)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 66)。position を読む。"
+      - "手順 PD(y, (56, 69, z))で離して position を読む。"
+    expected:
+      - "底(z − 0.5)が 0.10 ± 0.005。"
+      - "+y の面(y + 0.5)が 67.85 以上 67.90 以下。"
+    cleanup: "§2.6"
+
+  - id: FT-4743
+    title: 段差の既定 3 cm で、2 cm の板はドラッグで乗り越えて上に乗り、5 cm の板の手前では止まる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1451"
+    design_ref: "機能設計 §65.7.2、機能設計 §65.6.5、機能設計 §65.13"
+    precondition: "手順 PH(ドールハウス棟)。手順 PC(slab-a, s2, 56, 64)・手順 PC(slab-b, s5, 53, 64)・手順 PC(box-a, c1, 56, 62)。"
+    steps:
+      - "box-a を選び、手順 PD(y, (56, 64, 0.52))で離して position を読む。"
+      - "手順 PD(x, (52, 64, z))で、離す前に判定 J と口 PHY を読み、離して position を読む。"
+    expected:
+      - "y が 64 ± 0.05、底(z − 0.5)が 0.06 ± 0.005(slab-a の上面 0.04 + クリアランス)。"
+      - "離す前は data-kind が hit、overlays に slab-b の hit。−x の面(x − 0.5)が 53.5 以上 53.55 以下、底が 0.02 ± 0.005(slab-a から降りて床)。"
+    cleanup: "§2.6"
+
+  - id: FT-4744
+    title: 段差を 0 cm にすると 2 cm の板の手前で止まり、6 cm にすると 5 cm の板にも乗る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1451"
+    design_ref: "機能設計 §65.7.2、機能設計 §65.9.1"
+    precondition: "手順 PH(ドールハウス棟)。手順 PC(slab-a, s2, 56, 64)・手順 PC(slab-b, s5, 53, 64)・手順 PC(box-a, c1, 56, 62)の後、手順 PS(段差 = 0)。"
+    steps:
+      - "box-a を選び、手順 PD(y, (56, 64, 0.52))で離して position を読む。"
+      - "手順 PS(段差 = 6)。手順 PD(y, (56, 64, z))で離して position を読み、手順 PD(x, (53, 64, z))で離して position を読む。"
+    expected:
+      - "+y の面(y + 0.5)が 63.45 以上 63.5 以下(slab-a の −y の面 63.5 の手前)。"
+      - "1 つ目で底が 0.06 ± 0.005(slab-a の上)、2 つ目で x が 53 ± 0.05・底が 0.09 ± 0.005(slab-b の上面 0.07 + クリアランス)。"
+    cleanup: "§2.6"
+
+  - id: FT-4745
+    title: v を 10 cm にすると索引が作り直されて点が減り、壁の手前で止まり、v はサイトごとに保たれる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1455"
+    design_ref: "機能設計 §65.5.2、機能設計 §65.9.1"
+    precondition: "手順 PH(ドールハウス棟)。手順 CB で斜め仕切り棟にも同じ箱を置いておく。状態行の n を n1 と控える。"
+    steps:
+      - "手順 PS(v = 10)。状態行を読む(見本の点は 5 cm の格子なので、10 cm のボクセルに格子点が 2 × 2 入る)。"
+      - "手順 PC(box-a, c1, 56, 66)。手順 PD(y, (56, 69, 0.52))で離して position を読む。"
+      - "斜め仕切り棟を開き(置いた box-a が未保存なので「未保存の変更」の確認で『変更を捨てて進む』(dialog-confirm)を押す)、構築済みまで待ち、状態行と model-physics-voxel を読む。ドールハウス棟を開き直して状態行を読む。"
+    expected:
+      - "「索引: 構築済み(n10 点・v 10 cm)」で n10 は n1 より少ない。"
+      - "+y の面(y + 0.5)が 67.93 以上 67.98 以下。"
+      - "斜め仕切り棟は v 1 cm、ドールハウス棟は v 10 cm のまま。"
+    cleanup: "§2.6"
+
+  # ---- 配置の経路 × 相手 ----
+  - id: FT-4746
+    title: 壁の上端を指して置くと、壁から半分の幅 + クリアランス離れた床の上に置かれる(+y と −x の壁)
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1446"
+    design_ref: "機能設計 §65.6.3、機能設計 §65.6.4、機能設計 §65.6.5"
+    precondition: "手順 PH(ドールハウス棟)。"
+    steps:
+      - "上からの向きで +y の壁の上端 (56, 68, 3) の px を pickAt し(kind cloud)、点 P を右クリックして c1 の box-a を置く。position を読む。"
+      - "−x の壁の上端 (50, 63, 3) の点 Q で同じに c1 の box-b を置き、position と判定 J を読む。"
+    expected:
+      - "box-a の y が 67.48 ± 0.01、x が P.x ± 0.01、底(z − 0.5)が 0.02 ± 0.005。"
+      - "box-b の x が 50.52 ± 0.01、y が Q.y ± 0.01、底が 0.02 ± 0.005。判定 J が空。"
+    cleanup: "§2.6"
+
+  - id: FT-4747
+    title: 置いた立方体の横の面を指して置くと、その面から半分の幅 + クリアランス離れた床の上に置かれる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1446、AC-1448"
+    design_ref: "機能設計 §65.6.3、機能設計 §65.6.4、機能設計 §13.19.1"
+    precondition: "手順 PH(ドールハウス棟)。手順 PC(box-a, c1, 51.5, 64)。"
+    steps:
+      - "視点の向きを鳥瞰(view-orient-bird)にし、カメラの側にある box-a の y の面(カメラが −y 側なら −y の面、+y 側なら +y の面。その向きを s = −1 / +1 とする)の中央 (51.5, 64 + 0.5 s, 0.52) の px を pickAt する。その点 P を右クリックして c1 の box-b を置く。"
+      - "box-b の position と判定 J を読む。"
+    expected:
+      - "pickAt が box-a の面を返し、P.y が 64 + 0.5 s ± 0.01。"
+      - "box-b の y が 64 + 1.02 s ± 0.01、x が P.x ± 0.01、底(z − 0.5)が 0.02 ± 0.005。判定 J が空。"
+    cleanup: "§2.6"
+
+  - id: FT-4748
+    title: 3D 表示のメニューの「3D モデルライブラリから追加」で置いたモデルも床へ落とす
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1446"
+    design_ref: "機能設計 §65.6.1、機能設計 §13.11.1、機能設計 §13.20.2"
+    precondition: "手順 PH(ドールハウス棟)。ライブラリに c1 のアイテムを登録して選ぶ(§2.19 のライブラリ)。"
+    steps:
+      - "上からの向きで床 (54, 63, 0) の px を pickAt し(点 P)、右クリックして view-menu-library を押し、配置ダイアログで置く。loaded まで待つ。"
+      - "置いた行の position と判定 J を読む。"
+    expected:
+      - "x・y が P と ± 0.01、底(z − 0.5)が 0.02 ± 0.005、判定 J が空。"
+    cleanup: "§2.6"
+
+  - id: FT-4749
+    title: ライブラリのアイテムを床と立方体の上面へドロップして置くと、それぞれ床と上面へ落とす
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1446、AC-1448"
+    design_ref: "機能設計 §65.6.1、機能設計 §13.11.2、機能設計 §13.20.2"
+    precondition: "手順 PH(ドールハウス棟)。ライブラリに c1 のアイテムを登録する。手順 PC(box-a, c1, 56, 64)。"
+    steps:
+      - "library-item を床 (58, 63, 0) の px(pickAt の点 P)へドラッグし、配置ダイアログで置く。position を読む。"
+      - "library-item を box-a の上面の中心 (56, 64, 1.02) の px へドラッグし、配置ダイアログで置く。position を読む。"
+    expected:
+      - "1 つ目は x・y が P と ± 0.01、底(z − 0.5)が 0.02 ± 0.005。"
+      - "2 つ目は x・y が (56, 64) ± 0.05、底が 1.04 ± 0.005。"
+    cleanup: "§2.6"
+
+  - id: FT-4750
+    title: 原点が中心に無いモデルも外接箱の底で床へ落とし、ドラッグでは外接箱の面で壁の手前に止まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1446、AC-1449"
+    design_ref: "機能設計 §65.6.2、機能設計 §65.6.5、機能設計 §65.7.1、機能設計 §65.7.2"
+    precondition: "手順 PH(ドールハウス棟)。"
+    steps:
+      - "手順 PC(box-k, k1, 56, 64)。position を読む。"
+      - "手順 PD(y, (56, 69, z))で離して position を読む。"
+      - "手順 PD(x, (48, y, z))で離して position を読む。"
+    expected:
+      - "原点の z(= 底)が 0.02 ± 0.005。"
+      - "原点の y + 1 が 67.93 以上 67.98 以下。"
+      - "原点の x が 50.02 以上 50.07 以下。"
+    cleanup: "§2.6"
+
+  # ---- 移動の操作 × 対象 ----
+  - id: FT-4751
+    title: Z の軸で上げると屋根の手前で留まって赤が出て、離すと床へ落とし直す
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1449"
+    design_ref: "機能設計 §65.7.2、機能設計 §65.8、機能設計 §65.6.5"
+    precondition: "手順 PH(屋根つき棟)。床が拾えるようドールハウスの表示にする(dollhouse.yml の手順に倣う)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 64)。視点の向きを鳥瞰(view-orient-bird)にする。"
+      - "手順 PD(z, (56, 64, 3.0), 60)で(鳥瞰では Z の矢印のドラッグが求めた量の 0.8 倍ほどしか上がらないので、屋根 3 を越える目標にする。最後に試す姿勢は上面 3.2 の範囲の上端の中)、離す前に position・判定 J・口 PHY を読み、画面の見本を撮る。"
+      - "離して position を読む。"
+    expected:
+      - "上面(z + 0.5)が 2.93 以上 2.98 以下、data-kind が hit、overlays に box-a の hit。"
+      - "底(z − 0.5)が 0.02 ± 0.005。"
+    cleanup: "§2.6"
+
+  - id: FT-4752
+    title: 自由移動のドラッグは壁で最後に通れた位置に留まって滑らず、離すと Z の軸と同じく落とし直す
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1449"
+    design_ref: "機能設計 §65.7.2、詳細設計 §65.15.2"
+    precondition: "手順 PH(ドールハウス棟)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 66)。model3d-move-step を 100 にして model3d-move-z-plus を 3 回押す。"
+      - "視点の向きを鳥瞰(view-orient-bird)に替え(上からでは中心のハンドルと Z の矢印が重なる)、手順 PD(center, (54, 69, 0.82))で、離す前に判定 J と position を読み、離して position を読む。"
+    expected:
+      - "離す前は data-kind が hit。+y の面(y + 0.5)が 67.80 以上 67.98 以下、x が 54.9 以上(壁に沿って滑らない)。"
+      - "離した後の底(z − 0.5)が 0.02 ± 0.005(落とし直す)。"
+    cleanup: "§2.6"
+
+  - id: FT-4753
+    title: Z まわりに 30° 回した立方体を OBJECT 座標の X の軸で +x の壁へ動かすと、角が壁の手前で止まり壁に沿って +y へ滑る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1449、AC-1450"
+    design_ref: "機能設計 §65.7.2、機能設計 §13.19.2"
+    precondition: "手順 PH(ドールハウス棟)。"
+    steps:
+      - "手順 PC(box-a, c1, 58, 64)。回転のモードで model3d-rotate-step を 30 にして model3d-rotate-z-plus を 1 回押す。"
+      - "移動のモードで座標系を OBJECT(model3d-space-object)にし、手順 PD(x, (61.464, 66, 0.52))で離す。position と quaternion を読む。"
+    expected:
+      - "Z まわりの角が 30 ± 0.1°。"
+      - "x + 0.683 が 61.93 以上 61.995 以下、y が 66 ± 0.15、Z まわりの角は 30 ± 0.1°。"
+    cleanup: "§2.6"
+
+  - id: FT-4754
+    title: Z まわりに 30° 回した立方体をサイト座標の Y の軸で +y の壁へ動かすと、角が壁の手前で止まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1449"
+    design_ref: "機能設計 §65.7.2"
+    precondition: "手順 PH(ドールハウス棟)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 65)。回転のモードで model3d-rotate-step を 30 にして model3d-rotate-z-plus を 1 回押す。"
+      - "移動のモードで座標系をサイトにし、手順 PD(y, (56, 69, 0.52))で離して position を読む。"
+    expected:
+      - "y + 0.683 が 67.93 以上 67.995 以下、x が 56 ± 0.05。"
+    cleanup: "§2.6"
+
+  - id: FT-4755
+    title: X まわりに 30° 傾けた立方体を Y のドラッグで +y の壁へ動かすと、床へ落とし直されながら壁の手前で止まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1449"
+    design_ref: "機能設計 §65.7.2、機能設計 §65.6.5"
+    precondition: "手順 PH(ドールハウス棟)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 65)。回転のモードで model3d-rotate-step を 30 にして model3d-rotate-x-plus を 1 回押す。"
+      - "移動のモードで手順 PD(y, (56, 69, z))で離して position と quaternion を読む。"
+    expected:
+      - "y + 0.683 が 67.93 以上 67.995 以下。最も低い所(z − 0.683)が 0.00 以上 0.05 以下。X まわりの角が 30 ± 0.1°。"
+    cleanup: "§2.6"

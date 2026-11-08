@@ -1,13 +1,13 @@
 // 落とす(詳細設計 §65.10。単体試験仕様 test-unit/model-physics-2.yml)。偽の ShapePort と手で並べた代表点の索引で、入力と期待はサイト座標で書く。
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
-import type { ContactModel, ShapePort } from '../../../src/renderer/physics/contact.ts';
+import type { ContactModel, Quat, ShapePort } from '../../../src/renderer/physics/contact.ts';
 import { type DropResult, drop, settleZ } from '../../../src/renderer/physics/drop.ts';
 import { buildHeightMap } from '../../../src/renderer/physics/height-map.ts';
 import type { OccupancyIndex } from '../../../src/renderer/physics/occupancy-index.ts';
 import { classifyFace } from '../../../src/renderer/physics/surface-normal.ts';
 import type { SweepSettings } from '../../../src/renderer/physics/sweep.ts';
-import { FLOOR, FakeShape, ID, O, SETTINGS, makeIndex, modelM, other, plane, site, table, toI, wallX } from './physics-fakes.ts';
+import { FLOOR, FakeShape, ID, O, SETTINGS, TiltedBox, aboutX, makeIndex, modelM, other, plane, site, table, toI, wallX } from './physics-fakes.ts';
 
 interface Case {
   readonly points: readonly Vec3[];
@@ -20,6 +20,8 @@ interface Case {
   readonly settings?: Partial<SweepSettings>;
   readonly floors?: readonly { readonly z: number; readonly inside?: boolean }[];
   readonly keepXY?: boolean;
+  /** モデルの姿勢の四元数(省けば ID)。 */
+  readonly quaternion?: Quat;
 }
 
 function run(c: Case): DropResult & { readonly site: Vec3 } {
@@ -29,10 +31,10 @@ function run(c: Case): DropResult & { readonly site: Vec3 } {
   const r = drop({
     index,
     shape,
-    quaternion: ID,
+    quaternion: c.quaternion ?? ID,
     position: toI(c.position ?? [0, 0, 0.5]),
     hint: c.hint === undefined ? null : { point: toI(c.hint.point), face: classifyFace(c.hint.normal) },
-    map: buildHeightMap(shape, ID, 0.05),
+    map: buildHeightMap(shape, c.quaternion ?? ID, 0.05),
     others: c.others ?? [],
     settings: { ...SETTINGS, ...c.settings },
     floorBelow: (_x, _y, h) => {
@@ -101,6 +103,47 @@ describe('UT-7026 天板・天井・壁の面の向きで始点を決めて落�
     const up = run({ points: desk, hint: { point: [0, 0, 0.7], normal: UP }, position: [0.1, 0.2, 1], keepXY: true });
     expect([up.site[0], up.site[1]]).toEqual([0.1, 0.2].map((v) => expect.closeTo(v, 9)));
     expect(up.site[2]).toBeCloseTo(0.72, 6);
+  });
+  const wall = [...FLOOR, ...wallX(2, -1, 1, 0, 2.5)];
+  const sideHint = { point: [2, 0, 1] as Vec3, normal: [-1, 0, 0] as Vec3 };
+  it('UT-7026 (再配置 a). 基準点が面で壁に付いた位置 x 1.75 からは 1.73 になり、半分の幅ぶん動かない', () => {
+    const r = run({ points: wall, hint: sideHint, position: [1.75, 0.4, 0.5], keepXY: true });
+    expect(r.site[0]).toBeCloseTo(1.73, 9);
+    expect(r.site[1]).toBeCloseTo(0.4, 9);
+    expect(r.site[2]).toBeCloseTo(0.02, 6);
+  });
+  it('UT-7026 (再配置 b). 外接箱の中心が原点に無い形(x 0〜0.5)は、法線と無関係な向きへずれない', () => {
+    const shape = new FakeShape([{ min: [0, -0.25, 0], max: [0.5, 0.25, 0.5] }]);
+    // 面 x 0.5 が壁 x 2 からクリアランスだけ離れる x 1.48 へ寄せる。y は保つ。
+    const r = run({ points: wall, shape, hint: sideHint, position: [1.6, 0.3, 0.5], keepXY: true });
+    expect(r.site[0]).toBeCloseTo(1.48, 9);
+    expect(r.site[1]).toBeCloseTo(0.3, 9);
+    // y の法線(壁 y 2・法線 −y)でも x は動かない。
+    const ry = run({ points: [...FLOOR, ...wallX(2, -1, 1, 0, 2.5).map((p): Vec3 => [p[1], p[0], p[2]])], shape, hint: { point: [0, 2, 1], normal: [0, -1, 0] }, position: [0.1, 1.9, 0.5], keepXY: true });
+    expect(ry.site[0]).toBeCloseTo(0.1, 9);
+    expect(ry.site[1]).toBeCloseTo(1.73, 9);
+  });
+  it('UT-7026 (再配置 c). すでにクリアランス以上離れている x 1.5 なら動かない', () => {
+    const r = run({ points: wall, hint: sideHint, position: [1.5, 0.4, 0.5], keepXY: true });
+    expect(r.site[0]).toBeCloseTo(1.5, 9);
+    expect(r.site[1]).toBeCloseTo(0.4, 9);
+  });
+  it('UT-7026 (回した形). Z まわりに 45° 回した 1 m の立方体は、姿勢を当てた箱で壁から離す', () => {
+    const cube = new FakeShape([{ min: [-0.5, -0.5, 0], max: [0.5, 0.5, 1] }]);
+    const q45: Quat = [0, 0, Math.sin(Math.PI / 8), Math.cos(Math.PI / 8)];
+    // 面が向き合う斜めの壁(法線 (−1, −1)/√2): 中心は当たった点から 0.5 + 0.02(軸に平行な外接箱なら 1.0 + 0.02)。
+    const n = [-Math.SQRT1_2, -Math.SQRT1_2] as const;
+    const diag = run({ points: FLOOR, shape: cube, quaternion: q45, hint: { point: [2, 0, 0.5], normal: [n[0], n[1], 0] } });
+    expect((diag.site[0] - 2) * n[0] + diag.site[1] * n[1]).toBeCloseTo(0.52, 9);
+    expect((diag.site[0] - 2) * n[1] - diag.site[1] * n[0]).toBeCloseTo(0, 9);
+    // 軸の壁(法線 (−1, 0))では隅が壁に向くので 0.5√2 + 0.02 ≈ 0.727(外接箱と同じ)。
+    const axis = run({ points: FLOOR, shape: cube, quaternion: q45, hint: { point: [2, 0, 0.5], normal: [-1, 0, 0] } });
+    expect(2 - axis.site[0]).toBeCloseTo(0.5 * Math.SQRT2 + 0.02, 9);
+    expect(axis.site[1]).toBeCloseTo(0, 9);
+    // 再配置(keepXY)でも同じ箱で測る: 斜めの壁に面で付いた位置からはクリアランスだけ離れる。
+    const touching: Vec3 = [2 + n[0] * 0.5, n[1] * 0.5, 0.5];
+    const keep = run({ points: FLOOR, shape: cube, quaternion: q45, hint: { point: [2, 0, 0.5], normal: [n[0], n[1], 0] }, position: touching, keepXY: true });
+    expect((keep.site[0] - 2) * n[0] + keep.site[1] * n[1]).toBeCloseTo(0.52, 9);
   });
 });
 
@@ -183,7 +226,7 @@ describe('UT-7029 支持が無い・16 回で決まらないときの落下先�
   });
 });
 
-describe('UT-7030 置いた位置で当たれば stepHeight までを二分で持ち上げ、持ち上げても当たれば置いたまま当たりを返す', () => {
+describe('UT-7030 置いた位置で当たれば置いた高さから stepHeight までを v の刻みで上へ探して当たらない最も低い刻みと 1 つ下の間を二分で詰め、どの刻みでも当たれば置いたまま当たりを返す', () => {
   const hint = { point: [0, 0, 0] as Vec3, normal: UP };
   it('a. 側面の外の 1 点は当たらない最も低い高さへ持ち上げる', () => {
     const r = run({ points: [...FLOOR, [0.26, 0, 0.03]], hint });
@@ -199,6 +242,14 @@ describe('UT-7030 置いた位置で当たれば stepHeight までを二分で�
     expect(r.site[2]).toBeLessThanOrEqual(0.12);
     expect(r.contact?.kind).toBe('cloud');
     expect(r.contact!.contacts.length).toBeGreaterThanOrEqual(1);
+  });
+  it('c. a に M の真上を覆う相手 B(底 z 0.58)を足しても a と同じ z で当たり無し(stepHeight の高さで B に当たっても持ち上げる)', () => {
+    const B = other('B', new FakeShape([{ min: [-0.5, -0.5, 0.58], max: [0.5, 0.5, 0.7] }]), [0, 0, 0]);
+    const r = run({ points: [...FLOOR, [0.26, 0, 0.03]], hint, others: [B] });
+    expect(r.kind).toBe('support');
+    expect(r.site[2]).toBeGreaterThanOrEqual(0.0473);
+    expect(r.site[2]).toBeLessThanOrEqual(0.0477);
+    expect(r.contact?.hit).toBe(false);
   });
 });
 
@@ -234,6 +285,12 @@ describe('UT-7031 落とすの分岐: v/2 の内外・targets.cloud 偽・手が
     expect(site([0, 0, settleZ(input, 0, 0, h, { requireRatio: false, minZ: toI([0, 0, 0.02])[2] }).z])[2]).toBeCloseTo(0.1, 6);
     expect(site([0, 0, settleZ(input, 0, 0, h).z])[2]).toBeCloseTo(0.02, 6);
   });
+  it('UT-7031 分岐: v が 0 なら持ち上げの刻みは stepHeight 1 つで、二分で UT-7030 a と同じ高さへ詰める', () => {
+    const r = run({ points: [...FLOOR, [0.26, 0, 0.03]], hint: { point: [0, 0, 0], normal: UP }, settings: { voxel: 0 } });
+    expect(r.site[2]).toBeGreaterThanOrEqual(0.0473);
+    expect(r.site[2]).toBeLessThanOrEqual(0.0477);
+    expect(r.contact?.hit).toBe(false);
+  });
 });
 
 describe('UT-7028 の分岐: 積み重ねの相手にしないモデル', () => {
@@ -252,5 +309,22 @@ describe('UT-7031 の分岐: 足元の無い形', () => {
     const r = run({ points: FLOOR, shape, hint: { point: [0, 0, 1], normal: null } });
     expect(r.kind).toBe('fallback');
     expect(r.site[2]).toBeCloseTo(-1, 9);
+  });
+});
+
+describe('UT-7028 傾けたモデルの最も低い角は底面の格子の中心の間に落ちても、支持 + クリアランスに来る', () => {
+  it('e. X まわり 30° に傾けた 1 m の立方体を 0.01 間隔の床へ法線 null の手がかりで落とすと、外接箱の底が 0.02 ± 0.001 で当たり無し', () => {
+    const shape = new TiltedBox({ min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] });
+    const quaternion = aboutX(30);
+    const index = makeIndex(plane(-0.8, 0.8, -0.8, 0.8, 0, 0.01));
+    const settings = { ...SETTINGS, voxel: 0.01, stepHeight: 0.03, supportRatio: 0.01 };
+    const map = buildHeightMap(shape, quaternion, 0.01);
+    const r = drop({ index, shape, quaternion, position: toI([0, 0, 1]), hint: { point: toI([0, 0, 1]), face: classifyFace(null) }, map, others: [], settings, keepXY: false });
+    expect(r.kind).toBe('support');
+    expect(site(shape.bounds({ position: r.position, quaternion }).min)[2]).toBeCloseTo(0.02, 3);
+    expect(r.contact?.hit).toBe(false);
+    // 落とし直しだけ(置いて確かめる持ち上げを通らない。ドラッグの 1 回の z)でも同じ。
+    const z = settleZ({ index, map, others: [], settings }, 0, 0, toI([0, 0, 1])[2] + map.lowest + settings.stepHeight).z;
+    expect(site(shape.bounds({ position: [0, 0, z], quaternion }).min)[2]).toBeCloseTo(0.02, 3);
   });
 });

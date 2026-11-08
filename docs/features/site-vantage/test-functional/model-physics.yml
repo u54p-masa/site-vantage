@@ -2,11 +2,12 @@
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。ドールハウス棟・口 measurePick は §2.13、クロップの口 C・手順 C・D は §2.8。cleanup はすべて §2.6。正常系の主なケースだけを置く(異常系・負荷は後の段)。
 # 床と壁のある点群が要るので、偽 IVION の追加のサイトのドールハウス棟(部屋はサイト座標で x 50〜62・y 60〜68・z 0〜3、床 z = 0)を使う。GLB の立方体を置く足場は site-vantage/e2e/model-collision.spec.ts と同じ。
+# FT-4706〜FT-4709 は、ドールハウス棟に 45° の仕切りを足した斜め仕切り棟(../test-functional.md §2.13)を使う。簡易物理の設定はすべて既定(機能設計 §65.9.1)。
 # 位置は 3D モデルの試験の口 `model3d()` の rows の position、画面の px は口 `project`・`pickAt`(詳細設計 §14.10)、当たりの印は `model-physics-judgement` の data-kind・data-contacts(詳細設計 §65.14)で読む。立方体は辺 1 m で原点が中心なので、底の z は position.z − 0.5。
 
 cases:
   - id: FT-4700
-    title: "クロップ中に簡易物理を入れると索引が作られ、状態行が「索引: 構築済み(n 点・v 5 cm)」になる"
+    title: "クロップ中に簡易物理を入れると索引が作られ、状態行が「索引: 構築済み(n 点・v 1 cm)」になる"
     origin: agent
     status: active
     priority: high
@@ -18,7 +19,7 @@ cases:
       - "model-physics-toggle を入れ、model-physics-status が構築済みになるまで待つ(上限 60 秒)。status と rebuild を読み、画面の見本を撮る。"
     expected:
       - "スイッチは切、状態行は「索引: 未構築」、作り直すは押せない、設定は畳んでいる。"
-      - "状態行が「索引: 構築済み(n 点・v 5 cm)」で、n は 1 以上かつ部屋の点の数(dollhouse-room.ts の DOLLHOUSE_POINTS)以下。読めないノードの行は出ない。作り直すが押せる。"
+      - "状態行が「索引: 構築済み(n 点・v 1 cm)」で、n は 1 以上かつ部屋の点の数(dollhouse-room.ts の DOLLHOUSE_POINTS)以下。読めないノードの行は出ない。作り直すが押せる。"
     cleanup: "§2.6"
     note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、手順 C を帯の view-crop と手順 CB(ドールハウス棟のサイトの箱を置いて開き直す)の形へ改めた。"
 
@@ -35,7 +36,7 @@ cases:
       - "ドールハウス棟を開き直し、開いた時から 100 ms ごとに model-physics-status を読んで構築済みになるまで待つ(上限 30 秒)。口 C の box を読む。"
     expected:
       - "スイッチは入のまま、状態行がクロップなしを示し、「簡易物理にはクロップが必要です。」が節に出る。"
-      - "読んだ状態行に「構築中」が一度も出ず、「索引: 構築済み(n0 点・v 5 cm)」になる。box は B0 と同じ。"
+      - "読んだ状態行に「構築中」が一度も出ず、「索引: 構築済み(n0 点・v 1 cm)」になる。box は B0 と同じ。"
     cleanup: "§2.6"
 
   - id: FT-4702
@@ -104,4 +105,77 @@ cases:
     expected:
       - "離す前は data-kind が当たり・data-contacts が 1 以上で、box-a に赤の上掛けと接触点の橙の点が見える。離した後の box-a の y の奥の端(Yw + 0.5)は 67.98 以下で 67.93 以上(+y の壁 68 − クリアランス)。x・z は ±0.01 m。"
       - "y は Yw と ±0.01 m のまま、x が xa から 2 m 以上減る(壁に沿って −x へ滑る)。z は ±0.01 m。"
+    cleanup: "§2.6"
+
+  - id: FT-4706
+    title: サイト座標の軸に 45° 斜めの仕切りへ立方体を Y の軸だけでドラッグすると、仕切りの手前で止まらずに仕切りに沿って滑る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1450"
+    design_ref: "機能設計 §65.7.1、機能設計 §65.7.2"
+    precondition: "接続先: 偽(追加のサイトに斜め仕切り棟)。手順 L の後、F1 に手順 G。斜め仕切り棟を開いて落ち着くのを待ち、手順 C(手順 CB の箱は中心 (56, 64, 1.5)・辺 (12, 8, 3)・yaw 0 で、ギズモも入れる)。3D モデルの区画を開き、model-physics-toggle を入れて model-physics-status が構築済みになるまで待つ(上限 60 秒。FT-4705 から続けるときは入のままでよい)。仕切りはサイト座標の線 x + y = 122。"
+    steps:
+      - "視点の向きを上から(view-orient-top)にして落ち着くのを待つ(床を拾う段は FT-4707〜FT-4709 も同じ)。口 project で床 (57.5, 61.5, 0) の px を求め、pickAt がその px で kind cloud・point の z 0.05 未満を返すことを確かめ、その point を P と控える。その px に FT-4702 と同じ手順で辺 1 m の立方体(box-c.glb)を置き、rows の box-c の position を (xc, yc, zc) と控える。"
+      - "一覧で box-c の行を選び、gizmoHandles の Y の軸のハンドルを掴み、その px から、口 project で求めた (xc, 67.5, zc) の px と (xc, yc, zc) の px の差だけ 20 回に分けて動かす(目標はモデルの中心の位置。FT-4705 の 2 段目と同じ形)。離す前に model-physics-judgement を読み、画面の見本を撮る。"
+      - "離して box-c の position (x, y, z) を読む。"
+    expected:
+      - "P の x・y が 57.5・61.5 から ±0.15 m 以内。xc・yc が P と ±0.01 m、底の z(zc − 0.5)が 0.02 ± 0.005 m。"
+      - "離す前は data-kind が当たり・data-contacts が 1 以上で、box-c に赤の上掛けと接触点の橙の点が見える。"
+      - "x + y が 120.90 以上 120.99 以下(+x+y の角が仕切りの手前 0.007〜0.07 m。越えていない)。x − y が xc − 67.5 ± 0.25(ポインタの位置を仕切りの線へ落とした位置まで仕切りに沿って進む)で、x が xc から 1.5 m 以上減る。z は zc と ±0.01 m。"
+    cleanup: "§2.6"
+
+  - id: FT-4707
+    title: 45° 回した辺 2 m の立方体へ別の立方体を X の軸だけでドラッグすると、法線の取れないモデル同士の当たりでも相手の面に沿って滑る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1450"
+    design_ref: "機能設計 §65.7.2、機能設計 §65.7.3、機能設計 §65.8"
+    precondition: "FT-4706 の後。斜め仕切り棟で索引が構築済み、box-c が仕切りの手前にある。"
+    steps:
+      - "視点の向きが上から(view-orient-top)であることを確かめ、口 project で床 (53, 64, 0) の px を求め、FT-4702 と同じ手順で辺 2 m の立方体(box-w.glb)を置く。box-w の行を選んでロックを外し、操作のモードを回転(model3d-mode-rotate)にして model3d-rotate-step に 45 を入れ、model3d-rotate-z-plus を 1 回押す。rows の box-w の position を (xw, yw, zw) と控え、quaternion を読む。"
+      - "口 project で床 (xw + 3, yw − 0.8, 0) の px を求め、pickAt の point を Q と控え、その px に辺 1 m の立方体(box-e.glb)を置く。rows の box-e の position を (xe, ye, ze) と控える。"
+      - "box-e の行を選んで移動のモードにし、gizmoHandles の X の軸のハンドルを掴み、その px から、口 project で求めた (xw, ye, ze) の px と (xe, ye, ze) の px の差だけ 20 回に分けて動かす。離す前に model-physics-judgement を読み、画面の見本を撮る。離して box-e の position (x, y, z) と box-w の position を読む。"
+    expected:
+      - "box-w の quaternion が z まわり 45°(|z| 0.383 ± 0.005・|w| 0.924 ± 0.005)で、底の z(zw − 1)が 0.02 ± 0.005 m。"
+      - "Q の x・y が (xw + 3, yw − 0.8) から ±0.15 m 以内で、xe・ye が Q と ±0.01 m。"
+      - "離す前は data-kind が当たりで、box-e と box-w の両方に赤の上掛けが見える(box-w は box-e に一部隠れるので、赤寄りの画素の割合は box-e より低くてよい)。"
+      - "ye − y が 0.5 以上 1.1 以下(X の軸のドラッグで −y へも進む = box-w の面に沿って −x・−y へ滑る)。x − y が xw − yw + 2.409 以上 xw − yw + 2.70 以下(box-e の −x+y の角が box-w の面に食い込まず、面から 0.2 m 以内)。z は ze と ±0.01 m。box-w の position は ±0.001 m で動かない。"
+    cleanup: "§2.6"
+
+  - id: FT-4708
+    title: X まわりに 30° 傾けた立方体を回した立方体(棚に見立てる)と壁のそばの床に置いても、水平のドラッグで 1 m 以上動ける
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1446、AC-1449"
+    design_ref: "機能設計 §65.6.5、機能設計 §65.7.2"
+    precondition: "FT-4707 の後。斜め仕切り棟で索引が構築済み、box-w が (xw, yw) にある。"
+    steps:
+      - "視点の向きを上から(view-orient-top)にして落ち着くのを待ち、口 project で床 (51.2, 66.8, 0) の px を求め、pickAt の point を T と控え、FT-4702 と同じ手順で辺 1 m の立方体(box-t.glb)を置く。"
+      - "box-t の行を選んでロックを外し、操作のモードを回転(model3d-mode-rotate)にして model3d-rotate-step に 30 を入れ、model3d-rotate-x-plus を 1 回押す。rows の box-t の position を (xt, yt, zt) と控え、quaternion と model-physics-judgement を読む。"
+      - "移動のモードにして座標系をサイト(model3d-space-site)にし、gizmoHandles の X の軸のハンドルを掴み、その px から、口 project で求めた (xt + 1.5, yt, zt) の px と (xt, yt, zt) の px の差だけ 20 回に分けて動かして離す。rows の box-t の position (x, y, z)・quaternion と model-physics-judgement を読み、画面の見本を撮る。"
+    expected:
+      - "T の x・y が (51.2, 66.8) から ±0.15 m 以内。回した後の quaternion が X まわり 30°(|x| 0.259 ± 0.005・|w| 0.966 ± 0.005)。回した後の当たりの有無は問わない。"
+      - "x − xt が 1.0 以上 1.55 以下、y は yt と ±0.02 m、quaternion は回した後と ±0.005。最も低い所(z − 0.683)が 0.00 以上 0.05 以下(床へ落とし直され、食い込んでいない)。"
+    cleanup: "§2.6"
+
+  - id: FT-4709
+    title: 壁の脇の立方体を Z まわりの回転のドラッグで壁へ食い込む向きへ回すと食い込む手前の角度で止まって赤が出て、Z の軸で床へ下げると床の手前で止まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1449"
+    design_ref: "機能設計 §65.7.1、機能設計 §65.7.2、機能設計 §65.8"
+    precondition: "FT-4708 の後。斜め仕切り棟で索引が構築済み。−y の壁はサイト座標の y = 60。"
+    steps:
+      - "視点の向きを上から(view-orient-top)にして落ち着くのを待ち、口 project で床 (57.5, 60.62, 0) の px を求め、pickAt の point を F と控え、FT-4702 と同じ手順で辺 1 m の立方体(box-f.glb)を置く。rows の box-f の y を読む。"
+      - "box-f の行を選んでロックを外し、移動のモードで model3d-move-step に 10(1 cm)を入れ、読んだ y と 60.62 の差を 1 cm 単位に丸めた回数だけ model3d-move-y-plus(差が負なら model3d-move-y-minus)を押す。rows の box-f の position を (xf, yf, zf) と控え、0.5 (cos θm + sin θm) = yf − 60.02 を満たす θm(0〜45°)を合わせた後の yf から求める。"
+      - "回転のモードにして、gizmoHandles の Z まわりの回転の輪の掴む位置を掴み、輪に沿って 45° 分の弧を 20 回に分けて動かす。離す前に box-f の quaternion と model-physics-judgement を読み、画面の見本を撮ってから離す。"
+      - "視点の向きを鳥瞰(view-orient-bird)に替えて落ち着くのを待ち、移動のモードにして gizmoHandles の Z の軸のハンドルを掴み、その px から、口 project で求めた (xf, yf, zf + 0.3) の px と (xf, yf, zf) の px の差だけ 10 回に分けて動かし、続けて (xf, yf, zf − 0.5) の px と (xf, yf, zf + 0.3) の px の差だけ 20 回に分けて動かす(離さない)。離す前に box-f の position の z を読む。"
+    expected:
+      - "F の x・y が (57.5, 60.62) から ±0.3 m 以内(上からの向きの拾いは表示点から拾うので 0.1〜0.2 m ずれる。合わせる段が吸収する)。合わせた後の yf が 60.62 ± 0.01 で、θm が 10° 以上 16° 以下(yf 60.61〜60.63 で約 11.5°〜14.6°)。"
+      - "離す前の z まわりの角(2 atan2(|z|, w))が θm − 4° 以上 θm + 1° 以下で、data-kind が当たり、box-f に赤の上掛けが見える。"
+      - "離す前の z について、底(z − 0.5)が 0.015 以上 0.07 以下(床の手前で止まり、食い込まない)。"
     cleanup: "§2.6"

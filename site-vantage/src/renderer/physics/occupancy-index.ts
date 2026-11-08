@@ -58,6 +58,41 @@ export function insideOrientedBox(box: CropBox, margin: number, x: number, y: nu
   return Math.abs(lx) <= box.size[0] / 2 + margin && Math.abs(ly) <= box.size[1] / 2 + margin && Math.abs(z) <= box.size[2] / 2 + margin;
 }
 
+/**
+ * 外接箱が範囲から出ている面の外向きの法線(詳細設計 §65.9 の箱の縁の法線)。I の外接箱 b の 8 隅を箱の局所へ移し、margin だけ広げた有向の箱のどの面の外へ出ているかを見て、出ている面の外向きの法線を平均し、水平にして正規化する。
+ * どの面からも出ていない・出ているのが上下の面だけで水平の長さが取れないときは null。
+ */
+export function rangeOutwardNormal(index: OccupancyIndex, b: Box3): Vec3 | null {
+  const { box, margin } = index;
+  const c = Math.cos(box.yaw);
+  const s = Math.sin(box.yaw);
+  const hx = box.size[0] / 2 + margin;
+  const hy = box.size[1] / 2 + margin;
+  // 出ている面の印(局所の x・y の ±)。上下の面は水平の成分を持たないので見ない。
+  let px = false;
+  let nx = false;
+  let py = false;
+  let ny = false;
+  for (let k = 0; k < 4; k++) {
+    const x = k & 2 ? b.max[0] : b.min[0];
+    const y = k & 1 ? b.max[1] : b.min[1];
+    // 箱の局所 = R(−yaw) · I(insideOrientedBox と同じ)
+    const lx = c * x + s * y;
+    const ly = -s * x + c * y;
+    px ||= lx > hx;
+    nx ||= lx < -hx;
+    py ||= ly > hy;
+    ny ||= ly < -hy;
+  }
+  // 局所の +x の外向きは I で (cos, sin)、+y は (−sin, cos)。
+  const ax = (px ? 1 : 0) - (nx ? 1 : 0);
+  const ay = (py ? 1 : 0) - (ny ? 1 : 0);
+  const vx = c * ax - s * ay;
+  const vy = s * ax + c * ay;
+  const len = Math.hypot(vx, vy);
+  return len > 0 ? [vx / len, vy / len, 0] : null;
+}
+
 /** 範囲を一辺 cell の格子で切る。セルの数が上限を超えるときはセルの一辺を倍にしていく。 */
 export function indexGrid(range: Box3, cell: number, cellsMax: number = PHYSICS_CELLS_MAX): IndexGrid {
   let c = cell;

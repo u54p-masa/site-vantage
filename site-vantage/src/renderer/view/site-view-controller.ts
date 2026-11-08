@@ -483,6 +483,9 @@ export class SiteViewController {
       click: (x, y, time, press) => after(claim.click(x, y, time, press)),
       key: (code) => after(claim.key(code)),
       lookDelayPx: () => claim.lookDelayPx(),
+      get dragging() {
+        return claim.dragging === true;
+      },
     };
   }
 

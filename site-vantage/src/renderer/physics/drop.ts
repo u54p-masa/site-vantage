@@ -36,7 +36,7 @@ export interface DropInput {
   readonly settings: DropSettings;
   /** floorZ の落下先: xy(I)と H(I)を受け、床が H 以下で最も高い階の床(I)。階が無ければ null。 */
   readonly floorBelow?: (x: number, y: number, h: number) => number | null;
-  /** 真なら今の xy を保つ(再配置。§13.19 の基準点の扱いを崩さない)。横向きの面のずらしは手がかりの点からの差分として足す。 */
+  /** 真なら今の xy を保つ(再配置。§13.19 の基準点の扱いを崩さない)。横向きの面では、壁に最も近い面が手がかりの点からクリアランスだけ離れるまでだけ法線の向きへ動かす。 */
   readonly keepXY?: boolean;
 }
 
@@ -71,8 +71,14 @@ export function dropStart(input: DropInput): { readonly x: number; readonly y: n
   const { hint, map, position, settings } = input;
   if (hint === null) return { x: position[0], y: position[1], h: position[2] + map.lowest + settings.stepHeight };
   if (input.keepXY === true) {
-    const s = dropStart({ ...input, keepXY: false });
-    return { x: position[0] + (s.x - hint.point[0]), y: position[1] + (s.y - hint.point[1]), h: s.h };
+    const h = dropStart({ ...input, keepXY: false }).h;
+    if (hint.face.kind !== 'side') return { x: position[0], y: position[1], h };
+    // 計画が決めた xy を保ち、姿勢を当てた形の箱のうち法線の向きで壁に最も近い所が当たった点からクリアランスだけ離れるまでだけ法線の向きへ動かす(すでに離れていれば動かさない)。
+    const [dx, dy] = hint.face.dir;
+    const e = -input.shape.support({ position, quaternion: input.quaternion }, [-dx, -dy, 0]);
+    const gap = position[0] * dx + position[1] * dy + e - (hint.point[0] * dx + hint.point[1] * dy);
+    const shift = Math.max(0, settings.clearance - gap);
+    return { x: position[0] + dx * shift, y: position[1] + dy * shift, h };
   }
   const [px, py, pz] = hint.point;
   switch (hint.face.kind) {
@@ -82,14 +88,9 @@ export function dropStart(input: DropInput): { readonly x: number; readonly y: n
       return { x: px, y: py, h: pz - map.height - settings.clearance };
     case 'side': {
       const [dx, dy] = hint.face.dir;
-      const hx = (map.box.max[0] - map.box.min[0]) / 2;
-      const hy = (map.box.max[1] - map.box.min[1]) / 2;
-      const half = Math.abs(dx) * hx + Math.abs(dy) * hy;
-      const cx = (map.box.min[0] + map.box.max[0]) / 2;
-      const cy = (map.box.min[1] + map.box.max[1]) / 2;
-      const d = half + settings.clearance;
-      // 外接箱の中心を当たった点から法線の向きへ半分の幅 + クリアランスだけ離す。
-      return { x: px + dx * d - cx, y: py + dy * d - cy, h: pz };
+      // 姿勢を当てた形の箱の壁に最も近い所が、当たった点から法線の向きへクリアランスだけ離れる位置(軸に平行な外接箱で測ると、回したモデルは余計に離れる)。
+      const d = input.shape.support({ position, quaternion: input.quaternion }, [-dx, -dy, 0]) + settings.clearance;
+      return { x: px + dx * d, y: py + dy * d, h: pz };
     }
   }
 }
@@ -139,8 +140,8 @@ export function settleZ(input: SettleInput, x: number, y: number, hStart: number
       // requireRatio が偽(段差の乗り越え。§65.11)なら、足元の格子のどれか 1 つでも接する最も高い支持を採る。
       const ratio = touching / base.length;
       if (!requireRatio || ratio >= settings.supportRatio) {
-        // 底 = 支持 + クリアランス(落差の最も小さい格子で釣り合う)。
-        return { z: floor(h - map.lowest - d + settings.clearance), kind: 'support', ratio };
+        // 底 = 支持 + クリアランス(落差の最も小さい格子で釣り合う)。標本の間に落ちる最も低い角の分(edgeDrop)だけ上げる。
+        return { z: floor(h - map.lowest - d + settings.clearance + map.edgeDrop), kind: 'support', ratio };
       }
       // 壁の一列・ノイズ・細いダクトを飛ばす: H を落差だけ下げ、最も高かった支持をちょうど底の高さにする(支持は底の未満を探すので次は外れる)。
       h -= d;
@@ -164,11 +165,19 @@ export function drop(input: DropInput): DropResult {
   const first = judge(settled.z, true);
   const { kind, ratio } = settled;
   if (!first.hit) return { position: at(settled.z), kind, ratio, contact: first };
-  // 6. 当たれば stepHeight までを二分で、当たらない最も低い高さへ持ち上げる。持ち上げても当たればその位置に置いたまま当たりを返す。
+  // 6. 当たれば stepHeight までを v の刻みで上へ探し、当たらない最も低い刻みとその 1 つ下の間を二分で詰める。
+  // 一度に stepHeight を試すと、上や横に物があるときに少し上げれば解ける当たりを残してしまう。どの刻みでも当たればその位置に置いたまま当たりを返す。
   const top = settled.z + settings.stepHeight;
-  if (judge(top, false).hit) return { position: at(settled.z), kind, ratio, contact: first };
   let lo = settled.z;
-  let hi = top;
+  let clear: number | null = null;
+  const step = settings.voxel > 0 ? settings.voxel : settings.stepHeight;
+  while (clear === null && lo < top) {
+    const next = Math.min(top, lo + step);
+    if (judge(next, false).hit) lo = next;
+    else clear = next;
+  }
+  if (clear === null) return { position: at(settled.z), kind, ratio, contact: first };
+  let hi = clear;
   for (let i = 0; i < PHYSICS_BISECT_STEPS; i++) {
     const mid = (lo + hi) / 2;
     if (judge(mid, false).hit) lo = mid;

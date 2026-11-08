@@ -1,28 +1,50 @@
-// 3D モデルの簡易物理の正常系(機能試験 FT-4700〜FT-4705、機能設計 §65)。偽 IVION のドールハウス棟(ID 150。部屋はサイト座標で x 50〜62・y 60〜68・z 0〜3、床 z = 0)を
+// 3D モデルの簡易物理の正常系(機能試験 FT-4700〜FT-4709、機能設計 §65)。偽 IVION のドールハウス棟(ID 150。部屋はサイト座標で x 50〜62・y 60〜68・z 0〜3、床 z = 0)を
 // クロップし、簡易物理を入れて索引を作り、辺 1 m の立方体を床と立方体の上に置いて接地を、取っ手と軸のドラッグで縁・壁・壁ずりを見る。
 // ケースは前のケースの状態を引き継ぐので 1 本の test に FT-4700 → FT-4705 を順に並べる(各段を test.step で名乗る)。
-// 位置は 3D モデルの試験の口 model3d() の rows、画面の px は口 project・pickAt、箱は口 crop()、当たりの印は model-physics-judgement の data-kind・data-contacts で読む。
-import { type Locator, expect, test } from '@playwright/test';
-import { RENDERER_MODEL3D_EXPRESSION, type Model3dProbe, type PickProbe } from '../src/shared/test-probe.ts';
-import { DOLLHOUSE_POINTS, DOLLHOUSE_SITE_ID, DOLLHOUSE_SITE_NAME, dollhouseRoomSite } from './fake-ivion/dollhouse-room.ts';
+// サイト座標の軸に平行でない壁の壁ずり(FT-4706・FT-4707)と、傾けた立方体の移動・回転と Z の軸のドラッグの止まり(FT-4708・FT-4709)は斜め仕切り棟(ID 152。同じ部屋に線 x + y = 122 の全高の仕切り)を使うので、別の test に FT-4706 → FT-4709 を並べる。
+// 補助(口の読み方・置き方・ドラッグ)は physics-helpers.ts(model-physics-ops*.spec.ts と共通)。位置は 3D モデルの試験の口 model3d() の rows、画面の px は口 project・pickAt、箱は口 crop()、当たりの印は model-physics-judgement の data-kind・data-contacts で読む。
+import { expect, test } from '@playwright/test';
+import { DOLLHOUSE_POINTS, DOLLHOUSE_SITE_ID, DOLLHOUSE_SITE_NAME, DOLLHOUSE_SLANT_SITE_ID, DOLLHOUSE_SLANT_SITE_NAME, dollhouseRoomSite, dollhouseSlantSite } from './fake-ivion/dollhouse-room.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
-import { MAP_SITE_BOX, placeSiteCrop, toggleCrop } from './support/crop.ts';
-import { decodePng, type Image } from './support/pixels.ts';
+import { chooseViewOp, MAP_SITE_BOX, placeSiteCrop, toggleCrop } from './support/crop.ts';
+import {
+  type Px,
+  type Vec3,
+  canvasImage,
+  colorAt,
+  dragPath,
+  drag,
+  EPS,
+  floorAt,
+  handle,
+  judgement,
+  orangePixels,
+  pickAt,
+  placeCube,
+  probe,
+  probeCrop,
+  project,
+  readyCount,
+  readyGizmo,
+  redRatioOnModel,
+  rotateMode,
+  row,
+  setRotateStep,
+  shifted,
+  statusOf,
+  topView,
+  waitReady,
+  xyHandle,
+  zAngleDeg,
+} from './physics-helpers.ts';
 
-interface ProbeCrop {
-  readonly box: { readonly center: readonly number[]; readonly size: readonly number[]; readonly yaw: number } | null;
-  readonly edit: boolean;
-  readonly handles: readonly { readonly kind: string; readonly id: string; readonly x: number; readonly y: number; readonly onScreen: boolean }[];
-}
-type Px = { x: number; y: number };
-type Vec3 = readonly [number, number, number];
 
 let fake: FakeIvion;
 let app: AppHandle | null = null;
 
 test.beforeEach(async () => {
-  fake = await FakeIvion.start({ extraSites: [dollhouseRoomSite()] });
+  fake = await FakeIvion.start({ extraSites: [dollhouseRoomSite(), dollhouseSlantSite()] });
 });
 
 test.afterEach(async () => {
@@ -31,225 +53,6 @@ test.afterEach(async () => {
   await fake.stop();
 });
 
-const pad4 = (b: Buffer, fill = 0): Buffer => (b.length % 4 === 0 ? b : Buffer.concat([b, Buffer.alloc(4 - (b.length % 4), fill)]));
-
-/** 辺 size m の立方体の GLB(8 頂点・12 面。原点が中心)。model-collision.spec.ts と同じ。 */
-function cubeGlb(size: number): Buffer {
-  const h = size / 2;
-  const pos: number[] = [];
-  for (let c = 0; c < 8; c++) pos.push(c & 4 ? h : -h, c & 2 ? h : -h, c & 1 ? h : -h);
-  const idx = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3];
-  const posBuf = Buffer.from(new Float32Array(pos).buffer);
-  const idxBuf = pad4(Buffer.from(new Uint16Array(idx).buffer));
-  const bin = Buffer.concat([posBuf, idxBuf]);
-  const json = {
-    asset: { version: '2.0' },
-    scene: 0,
-    scenes: [{ nodes: [0] }],
-    nodes: [{ mesh: 0 }],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }],
-    materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.2, 0.4, 1, 1] } }],
-    accessors: [
-      { bufferView: 0, componentType: 5126, count: 8, type: 'VEC3', min: [-h, -h, -h], max: [h, h, h] },
-      { bufferView: 1, componentType: 5123, count: idx.length, type: 'SCALAR' },
-    ],
-    bufferViews: [
-      { buffer: 0, byteOffset: 0, byteLength: posBuf.length },
-      { buffer: 0, byteOffset: posBuf.length, byteLength: idx.length * 2 },
-    ],
-    buffers: [{ byteLength: bin.length }],
-  };
-  const jsonBuf = pad4(Buffer.from(JSON.stringify(json)), 0x20);
-  const head = (len: number, type: number): Buffer => {
-    const b = Buffer.alloc(8);
-    b.writeUInt32LE(len, 0);
-    b.writeUInt32LE(type, 4);
-    return b;
-  };
-  const header = Buffer.alloc(12);
-  header.write('glTF', 0, 'ascii');
-  header.writeUInt32LE(2, 4);
-  header.writeUInt32LE(12 + 8 + jsonBuf.length + 8 + bin.length, 8);
-  return Buffer.concat([header, head(jsonBuf.length, 0x4e4f534a), jsonBuf, head(bin.length, 0x004e4942), bin]);
-}
-
-async function probe(a: AppHandle): Promise<Model3dProbe> {
-  const p = (await a.page.evaluate(RENDERER_MODEL3D_EXPRESSION)) as Model3dProbe | null;
-  if (p === null) throw new Error('3D モデルの試験の口がありません');
-  return p;
-}
-
-const pickAt = (a: AppHandle, at: Px): Promise<PickProbe | null> =>
-  a.page.evaluate(([px, py]) => (globalThis as unknown as { __siteVantageTestRenderer: { pickAt(x: number, y: number): unknown } }).__siteVantageTestRenderer.pickAt(px!, py!), [at.x, at.y]) as Promise<PickProbe | null>;
-
-function project(a: AppHandle, p: Vec3): Promise<Px | null> {
-  return a.page.evaluate((q) => (globalThis as unknown as { __siteVantageTestRenderer: { project(p: { x: number; y: number; z: number }): Px | null } }).__siteVantageTestRenderer.project(q), { x: p[0], y: p[1], z: p[2] });
-}
-
-function probeCrop(a: AppHandle): Promise<ProbeCrop | null> {
-  return a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer?: { crop(): ProbeCrop | null } }).__siteVantageTestRenderer?.crop() ?? null);
-}
-
-async function chooseFile(a: AppHandle, open: () => Promise<void>, input: Locator, file: { name: string; buffer: Buffer }): Promise<void> {
-  const chooser = a.page.waitForEvent('filechooser', { timeout: 10_000 }).catch(() => null);
-  await open();
-  const c = await chooser;
-  const payload = { name: file.name, mimeType: 'application/octet-stream', buffer: file.buffer };
-  if (c !== null) await c.setFiles(payload);
-  else await input.setInputFiles(payload);
-}
-
-/** canvas の上で from を押し、to まで steps 回に分けて動かす。beforeUp を離す前に呼ぶ。 */
-async function drag(a: AppHandle, from: Px, to: Px, steps: number, beforeUp?: () => Promise<void>): Promise<void> {
-  const o = (await a.testId('view-canvas').boundingBox())!;
-  await a.page.mouse.move(o.x + from.x, o.y + from.y);
-  await a.page.mouse.down();
-  for (let i = 1; i <= steps; i++) {
-    await a.page.mouse.move(o.x + from.x + ((to.x - from.x) * i) / steps, o.y + from.y + ((to.y - from.y) * i) / steps);
-    await a.page.waitForTimeout(30);
-  }
-  if (beforeUp !== undefined) await beforeUp();
-  await a.page.mouse.up();
-}
-
-const statusOf = async (a: AppHandle): Promise<{ state: string | null; points: number; text: string }> => {
-  const s = a.testId('model-physics-status');
-  return { state: await s.getAttribute('data-state'), points: Number(await s.getAttribute('data-points')), text: (await s.locator('p.line').first().innerText()).trim() };
-};
-
-/** 状態行の「索引: 構築済み(n 点・v 5 cm)」の n。 */
-function readyCount(text: string): number | null {
-  // 辞書の括弧は ASCII の ( )(仕様の文の全角の括弧と同じ扱いにする)。
-  const m = /^索引: 構築済み[((]([\d,]+) 点・v 5 cm[))]$/.exec(text);
-  return m === null ? null : Number(m[1]!.replaceAll(',', ''));
-}
-
-async function waitReady(a: AppHandle, timeout: number): Promise<number> {
-  await expect.poll(async () => (await statusOf(a)).state, { timeout }).toBe('ready');
-  const st = await statusOf(a);
-  const n = readyCount(st.text);
-  expect(n, st.text).not.toBeNull();
-  return n!;
-}
-
-const row = (p: Model3dProbe, title: string): Model3dProbe['rows'][number] => {
-  const r = p.rows.find((x) => x.title === title);
-  if (r === undefined) throw new Error(`行 ${title} がありません`);
-  return r;
-};
-
-const judgement = async (a: AppHandle): Promise<{ kind: string | null; contacts: number } | null> => {
-  const j = a.testId('model-physics-judgement');
-  if ((await j.count()) === 0) return null;
-  return { kind: await j.getAttribute('data-kind'), contacts: Number(await j.getAttribute('data-contacts')) };
-};
-
-/** canvas のスクリーンショット(CSS px → 画素の倍率つき)。 */
-async function canvasImage(a: AppHandle): Promise<{ img: Image; scale: number }> {
-  const canvas = a.testId('view-canvas');
-  const img = decodePng(await canvas.screenshot());
-  const box = (await canvas.boundingBox())!;
-  return { img, scale: img.width / box.width };
-}
-
-/** CSS px の位置の 5 × 5 画素の平均の色。 */
-function colorAt(s: { img: Image; scale: number }, at: Px): [number, number, number] {
-  const cx = Math.round(at.x * s.scale);
-  const cy = Math.round(at.y * s.scale);
-  const sum = [0, 0, 0];
-  let n = 0;
-  for (let j = cy - 2; j <= cy + 2; j++) for (let i = cx - 2; i <= cx + 2; i++) {
-    if (i < 0 || j < 0 || i >= s.img.width || j >= s.img.height) continue;
-    for (let k = 0; k < 3; k++) sum[k]! += s.img.rgb[(j * s.img.width + i) * 3 + k]!;
-    n++;
-  }
-  return [sum[0]! / n, sum[1]! / n, sum[2]! / n];
-}
-
-/** 接触点の橙(0xff8c00)に近い画素の数(全体)。部屋の黄の壁(230, 210, 40)・赤の壁(220, 40, 40)は g で外れる。 */
-function orangePixels(s: { img: Image }): number {
-  let n = 0;
-  for (let i = 0; i < s.img.rgb.length; i += 3) {
-    const r = s.img.rgb[i]!;
-    const g = s.img.rgb[i + 1]!;
-    const b = s.img.rgb[i + 2]!;
-    if (r > 220 && g > 110 && g < 170 && b < 60) n++;
-  }
-  return n;
-}
-
-/** 立方体の 8 隅の画面の px の外接矩形の中の点のうち、色が赤寄り(r > b)の画素の割合。上掛けの無い青い立方体は 0 に近い。 */
-async function redRatioOnModel(a: AppHandle, s: { img: Image; scale: number }, c: { x: number; y: number; z: number }, half = 0.5): Promise<number> {
-  const corners: Px[] = [];
-  for (let k = 0; k < 8; k++) {
-    const p = await project(a, [c.x + (k & 1 ? half : -half), c.y + (k & 2 ? half : -half), c.z + (k & 4 ? half : -half)]);
-    if (p !== null) corners.push(p);
-  }
-  const at = await project(a, [c.x, c.y, c.z]);
-  if (at === null) return 0;
-  // 中心の周りの外接矩形の 4 割の範囲(縁の背景を避ける)。
-  const xs = corners.map((p) => p.x);
-  const ys = corners.map((p) => p.y);
-  const w = (Math.max(...xs) - Math.min(...xs)) * 0.2;
-  const h = (Math.max(...ys) - Math.min(...ys)) * 0.2;
-  let red = 0;
-  let all = 0;
-  for (let y = Math.round((at.y - h) * s.scale); y <= Math.round((at.y + h) * s.scale); y++) for (let x = Math.round((at.x - w) * s.scale); x <= Math.round((at.x + w) * s.scale); x++) {
-    if (x < 0 || y < 0 || x >= s.img.width || y >= s.img.height) continue;
-    const o = (y * s.img.width + x) * 3;
-    all++;
-    if (s.img.rgb[o]! > s.img.rgb[o + 2]! + 10) red++;
-  }
-  return all === 0 ? 0 : red / all;
-}
-
-/** 立方体を px の位置に「3D モデル読込」で置き、rows の title が loaded になるまで待つ。 */
-async function placeCube(a: AppHandle, at: Px, title: string): Promise<void> {
-  const canvas = (await a.testId('view-canvas').boundingBox())!;
-  await a.page.mouse.click(canvas.x + at.x, canvas.y + at.y, { button: 'right' });
-  await a.testId('view-menu').waitFor();
-  await chooseFile(a, () => a.testId('view-menu-load').click(), a.testId('view-model-file'), { name: `${title}.glb`, buffer: cubeGlb(1) });
-  await a.testId('place-dialog').waitFor();
-  await expect(a.testId('place-validation')).toContainText(/成功|succeeded/);
-  await a.testId('place-submit').click();
-  await expect(a.testId('place-dialog')).toHaveCount(0);
-  await expect.poll(async () => (await probe(a)).rows.find((r) => r.title === title)?.loadState).toBe('loaded');
-}
-
-/** 選んだ行のロックを外し、移動のモードにする(ギズモを出す)。 */
-async function readyGizmo(a: AppHandle, title: string): Promise<void> {
-  const p = await probe(a);
-  const r = row(p, title);
-  if (p.selectedId !== r.id) {
-    await a.page.locator(`[data-testid="model3d-row"][data-id="${r.id}"]`).getByTestId('model3d-row-title').click();
-    await expect.poll(async () => (await probe(a)).selectedId).toBe(r.id);
-  }
-  if (row(await probe(a), title).locked) await a.testId('model3d-ops-lock').click();
-  await expect.poll(async () => row(await probe(a), title).locked).toBe(false);
-  if ((await probe(a)).mode !== 'move') await a.testId('model3d-mode-move').click();
-  const q = await probe(a);
-  console.log(`gizmo: mode=${q.mode} selected=${q.selectedId} rows=${JSON.stringify(q.rows.map((r) => [r.title, r.locked, r.visible, r.loadState]))} handles=${q.gizmoHandles.length}`);
-  await a.page.waitForTimeout(500);
-  if ((await probe(a)).gizmoHandles.length === 0) {
-    await a.shot('gizmo-missing');
-    console.log(`gizmo: コンソール(末尾 20 行)\n${a.consoleLines.slice(-20).join('\n')}`);
-  }
-  await expect.poll(async () => (await probe(a)).gizmoHandles.length, { timeout: 10_000 }).toBeGreaterThan(0);
-}
-
-const handle = async (a: AppHandle, name: string): Promise<Px> => {
-  const h = (await probe(a)).gizmoHandles.find((g) => g.name === name);
-  if (h === undefined) throw new Error(`ギズモのハンドル ${name} がありません`);
-  return { x: h.x, y: h.y };
-};
-
-/** XY の面のハンドル(局所 (0.3, 0.3, 0)。口は中央と軸の先 (0.5) だけを返すので、その差の 6 割ずつを足して近似する)。 */
-async function xyHandle(a: AppHandle): Promise<Px> {
-  const c = await handle(a, 'center');
-  const x = await handle(a, 'x');
-  const y = await handle(a, 'y');
-  return { x: c.x + (x.x - c.x) * 0.6 + (y.x - c.x) * 0.6, y: c.y + (x.y - c.y) * 0.6 + (y.y - c.y) * 0.6 };
-}
 
 test('FT-4700〜FT-4705 簡易物理: 索引・クロップなし・床への接地・積み重ね・箱の変更と縁・壁と壁ずり', async () => {
   test.setTimeout(20 * 60_000);
@@ -494,6 +297,268 @@ test('FT-4700〜FT-4705 簡易物理: 索引・クロップなし・床への接
     expect(Math.abs(s.z - za)).toBeLessThanOrEqual(0.01);
     await app!.shot('ft4705-slide');
     took('FT-4705');
+  });
+
+  expect(await app.findLeaks(fake.secrets())).toEqual([]);
+  console.log(`total ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+});
+
+
+test('FT-4706〜FT-4709 簡易物理: サイト座標の軸に斜めの仕切りと、45° 回した立方体の面に沿う壁ずり・傾けた立方体の移動・回転と Z の軸のドラッグの止まり', async () => {
+  test.setTimeout(20 * 60_000);
+  app = await launchApp({ caseId: 'model-physics-slant' });
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await app.setLanguage('ja');
+  await app.openSite(DOLLHOUSE_SLANT_SITE_NAME);
+  await app.waitSettled();
+
+  // 手順 C: 帯の view-crop でクロップを入れ、手順 CB でサイトの箱(ドールハウス棟と同じ)を置いて開き直す。
+  await toggleCrop(app.page, true);
+  await expect(app.testId('view-cropping')).toBeVisible();
+  await placeSiteCrop(app, fake, fake.F1, 'inst1', DOLLHOUSE_SLANT_SITE_ID, MAP_SITE_BOX, { gizmo: true });
+  await app.openSite(DOLLHOUSE_SLANT_SITE_NAME);
+  await expect(app.testId('view-cropping')).toBeVisible();
+  await app.waitSettled();
+  await app.openSection('models');
+  await app.testId('model3d-list').waitFor();
+  await app.testId('model-physics-toggle').check();
+  const n = await waitReady(app, 60_000);
+  console.log(`斜め仕切り棟 索引 ${n} 点`);
+  const t0 = Date.now();
+
+  await test.step('FT-4706 斜めの仕切りへ Y の軸だけでドラッグすると仕切りに沿って滑る', async () => {
+    await topView(app!);
+    const { at, hit } = await floorAt(app!, [57.5, 61.5, 0], 'FT-4706');
+    const P = hit.point;
+    expect(Math.abs(P.x - 57.5)).toBeLessThanOrEqual(0.15 + EPS);
+    expect(Math.abs(P.y - 61.5)).toBeLessThanOrEqual(0.15 + EPS);
+    await placeCube(app!, at, 'box-c');
+    const c0 = row(await probe(app!), 'box-c').position;
+    console.log(`FT-4706 P=${JSON.stringify(P)} box-c=${JSON.stringify(c0)}`);
+    expect(Math.abs(c0.x - P.x)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(c0.y - P.y)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(c0.z - 0.5 - 0.02)).toBeLessThanOrEqual(0.005);
+
+    await readyGizmo(app!, 'box-c');
+    // 上からの向きなので Y の矢印は Z の矢印と重ならない(FT-4705 の斜めの視点の −y 側を掴む手当ては要らない)。
+    const from = await handle(app!, 'y');
+    const to = await shifted(app!, from, [c0.x, 67.5, c0.z], [c0.x, c0.y, c0.z]);
+    console.log(`FT-4706 Y ハンドル ${JSON.stringify(from)} → ${JSON.stringify(to)}`);
+    let j: { kind: string | null; contacts: number } | null = null;
+    let red = 0;
+    let orange = 0;
+    await drag(app!, from, to, 20, async () => {
+      await app!.page.waitForTimeout(300);
+      j = await judgement(app!);
+      const pos = row(await probe(app!), 'box-c').position;
+      console.log(`FT-4706 離す前の位置 ${JSON.stringify(pos)}`);
+      const shot = await canvasImage(app!);
+      red = await redRatioOnModel(app!, shot, pos);
+      orange = orangePixels(shot);
+      await app!.shot('ft4706-slant-hit');
+    });
+    await app!.page.waitForTimeout(300);
+    const s = row(await probe(app!), 'box-c').position;
+    console.log(`FT-4706 離す前 判定=${JSON.stringify(j)} 赤寄り=${red.toFixed(3)} 橙=${orange} 離した後 ${JSON.stringify(s)} x+y=${(s.x + s.y).toFixed(4)} x−y=${(s.x - s.y).toFixed(4)}(期待 ${(c0.x - 67.5).toFixed(4)}) x の減り ${(c0.x - s.x).toFixed(3)}`);
+    expect(j).not.toBeNull();
+    expect(j!.kind).toBe('hit');
+    expect(j!.contacts).toBeGreaterThanOrEqual(1);
+    expect(red).toBeGreaterThan(0.5);
+    expect(orange).toBeGreaterThan(0);
+    expect(s.x + s.y).toBeGreaterThanOrEqual(120.9);
+    expect(s.x + s.y).toBeLessThanOrEqual(120.99);
+    expect(Math.abs(s.x - s.y - (c0.x - 67.5))).toBeLessThanOrEqual(0.25);
+    expect(c0.x - s.x).toBeGreaterThanOrEqual(1.5);
+    expect(Math.abs(s.z - c0.z)).toBeLessThanOrEqual(0.01);
+    await app!.shot('ft4706-slide');
+  });
+
+  await test.step('FT-4707 45° 回した立方体の面へ X の軸だけでドラッグすると面に沿って滑る', async () => {
+    // 視点の向きは FT-4706 の上からのまま。
+    const w = await floorAt(app!, [53, 64, 0], 'FT-4707 box-w');
+    await placeCube(app!, w.at, 'box-w', 2);
+    // 回転: 行を選んでロックを外し、回転のモードで刻み 45° にして +Z を 1 回押す。
+    await rotateMode(app!, 'box-w');
+    await setRotateStep(app!, 45);
+    await app!.testId('model3d-rotate-z-plus').click();
+    await expect.poll(async () => Math.abs(row(await probe(app!), 'box-w').quaternion.z)).toBeGreaterThan(0.3);
+    await app!.page.waitForTimeout(300);
+    const W = row(await probe(app!), 'box-w');
+    const W0 = { ...W.position };
+    console.log(`FT-4707 box-w position=${JSON.stringify(W0)} quaternion=${JSON.stringify(W.quaternion)}`);
+    expect(Math.abs(Math.abs(W.quaternion.z) - 0.383)).toBeLessThanOrEqual(0.005);
+    expect(Math.abs(Math.abs(W.quaternion.w) - 0.924)).toBeLessThanOrEqual(0.005);
+    expect(Math.abs(W0.z - 1 - 0.02)).toBeLessThanOrEqual(0.005);
+
+    const e = await floorAt(app!, [W0.x + 3, W0.y - 0.8, 0], 'FT-4707 box-e');
+    const Q = e.hit.point;
+    expect(Math.abs(Q.x - (W0.x + 3))).toBeLessThanOrEqual(0.15 + EPS);
+    expect(Math.abs(Q.y - (W0.y - 0.8))).toBeLessThanOrEqual(0.15 + EPS);
+    await placeCube(app!, e.at, 'box-e');
+    const E0 = row(await probe(app!), 'box-e').position;
+    console.log(`FT-4707 Q=${JSON.stringify(Q)} box-e=${JSON.stringify(E0)}`);
+    expect(Math.abs(E0.x - Q.x)).toBeLessThanOrEqual(0.01);
+    expect(Math.abs(E0.y - Q.y)).toBeLessThanOrEqual(0.01);
+
+    await readyGizmo(app!, 'box-e');
+    const from = await handle(app!, 'x');
+    const to = await shifted(app!, from, [W0.x, E0.y, E0.z], [E0.x, E0.y, E0.z]);
+    console.log(`FT-4707 X ハンドル ${JSON.stringify(from)} → ${JSON.stringify(to)}`);
+    let j: { kind: string | null; contacts: number } | null = null;
+    let redE = 0;
+    let redW = 0;
+    await drag(app!, from, to, 20, async () => {
+      await app!.page.waitForTimeout(300);
+      j = await judgement(app!);
+      const p = await probe(app!);
+      console.log(`FT-4707 離す前の位置 ${JSON.stringify(row(p, 'box-e').position)}`);
+      const shot = await canvasImage(app!);
+      redE = await redRatioOnModel(app!, shot, row(p, 'box-e').position);
+      redW = await redRatioOnModel(app!, shot, row(p, 'box-w').position, 1);
+      await app!.shot('ft4707-model-hit');
+    });
+    await app!.page.waitForTimeout(300);
+    const p = await probe(app!);
+    const s = row(p, 'box-e').position;
+    const w1 = row(p, 'box-w').position;
+    const base = W0.x - W0.y;
+    console.log(`FT-4707 離す前 判定=${JSON.stringify(j)} 赤寄り box-e=${redE.toFixed(3)} box-w=${redW.toFixed(3)} 離した後 box-e=${JSON.stringify(s)} box-w=${JSON.stringify(w1)} ye−y=${(E0.y - s.y).toFixed(3)} (x−y)−(xw−yw)=${(s.x - s.y - base).toFixed(4)}`);
+    expect(j).not.toBeNull();
+    expect(j!.kind).toBe('hit');
+    expect(redE).toBeGreaterThan(0.5);
+    // box-w は box-e に一部隠れうるので、中心の周りの赤寄りの割合は box-e より緩く見る。
+    expect(redW).toBeGreaterThan(0.3);
+    expect(E0.y - s.y).toBeGreaterThanOrEqual(0.5);
+    expect(E0.y - s.y).toBeLessThanOrEqual(1.1);
+    expect(s.x - s.y).toBeGreaterThanOrEqual(base + 2.409);
+    expect(s.x - s.y).toBeLessThanOrEqual(base + 2.7);
+    expect(Math.abs(s.z - E0.z)).toBeLessThanOrEqual(0.01);
+    for (const k of ['x', 'y', 'z'] as const) expect(Math.abs(w1[k] - W0[k])).toBeLessThanOrEqual(0.001);
+    await app!.shot('ft4707-slide');
+  });
+
+  await test.step('FT-4708 X まわりに 30° 傾けた立方体を壁のそばの床に置いても水平のドラッグで 1 m 以上動ける', async () => {
+    await topView(app!);
+    const t = await floorAt(app!, [51.2, 66.8, 0], 'FT-4708');
+    const T = t.hit.point;
+    expect(Math.abs(T.x - 51.2)).toBeLessThanOrEqual(0.15 + EPS);
+    expect(Math.abs(T.y - 66.8)).toBeLessThanOrEqual(0.15 + EPS);
+    await placeCube(app!, t.at, 'box-t');
+    await rotateMode(app!, 'box-t');
+    await setRotateStep(app!, 30);
+    await app!.testId('model3d-rotate-x-plus').click();
+    await expect.poll(async () => Math.abs(row(await probe(app!), 'box-t').quaternion.x)).toBeGreaterThan(0.2);
+    await app!.page.waitForTimeout(300);
+    const R0 = row(await probe(app!), 'box-t');
+    const T0 = { ...R0.position };
+    const q0 = { ...R0.quaternion };
+    console.log(`FT-4708 T=${JSON.stringify(T)} 回した後 box-t=${JSON.stringify(T0)} quaternion=${JSON.stringify(q0)} 判定=${JSON.stringify(await judgement(app!))}`);
+    expect(Math.abs(Math.abs(q0.x) - 0.259)).toBeLessThanOrEqual(0.005);
+    expect(Math.abs(Math.abs(q0.w) - 0.966)).toBeLessThanOrEqual(0.005);
+
+    await readyGizmo(app!, 'box-t');
+    await app!.testId('model3d-space-site').click();
+    await app!.page.waitForTimeout(300);
+    const from = await handle(app!, 'x');
+    const to = await shifted(app!, from, [T0.x + 1.5, T0.y, T0.z], [T0.x, T0.y, T0.z]);
+    console.log(`FT-4708 X ハンドル ${JSON.stringify(from)} → ${JSON.stringify(to)}`);
+    await drag(app!, from, to, 20);
+    await app!.page.waitForTimeout(300);
+    const R1 = row(await probe(app!), 'box-t');
+    const s = R1.position;
+    const q1 = R1.quaternion;
+    console.log(`FT-4708 離した後 box-t=${JSON.stringify(s)} quaternion=${JSON.stringify(q1)} x の増え ${(s.x - T0.x).toFixed(3)} 最も低い所 ${(s.z - 0.683).toFixed(4)} 判定=${JSON.stringify(await judgement(app!))}`);
+    await app!.shot('ft4708-tilted-move');
+    expect(s.x - T0.x).toBeGreaterThanOrEqual(1.0);
+    expect(s.x - T0.x).toBeLessThanOrEqual(1.55);
+    expect(Math.abs(s.y - T0.y)).toBeLessThanOrEqual(0.02);
+    for (const k of ['x', 'y', 'z', 'w'] as const) expect(Math.abs(q1[k] - q0[k])).toBeLessThanOrEqual(0.005);
+    expect(s.z - 0.683).toBeGreaterThanOrEqual(0);
+    expect(s.z - 0.683).toBeLessThanOrEqual(0.05);
+  });
+
+  await test.step('FT-4709 回転のドラッグは壁へ食い込む手前の角度で止まり、Z の軸で下げると床の手前で止まる', async () => {
+    await topView(app!);
+    const f = await floorAt(app!, [57.5, 60.62, 0], 'FT-4709');
+    const F = f.hit.point;
+    await placeCube(app!, f.at, 'box-f');
+    const yPlaced = row(await probe(app!), 'box-f').position.y;
+    // y を 60.62 に合わせる: 移動のモードで刻み 10 mm にし、差を 1 cm 単位に丸めた回数だけ ±Y を押す。
+    await readyGizmo(app!, 'box-f');
+    const moveStep = app!.testId('model3d-move-step');
+    await moveStep.fill('10');
+    await moveStep.dispatchEvent('change');
+    const presses = Math.round((60.62 - yPlaced) / 0.01);
+    for (let i = 0; i < Math.abs(presses); i++) await app!.testId(presses > 0 ? 'model3d-move-y-plus' : 'model3d-move-y-minus').click();
+    await app!.page.waitForTimeout(300);
+    const F0 = { ...row(await probe(app!), 'box-f').position };
+    // 0.5 (cos θ + sin θ) = yf − 60.02 を満たす θm(0〜45°)。cos θ + sin θ = √2 sin(θ + 45°)。
+    const k = (F0.y - 60.02) / 0.5 / Math.SQRT2;
+    const thetaM = k >= 1 ? 45 : (Math.asin(Math.min(Math.max(k, -1), 1)) * 180) / Math.PI - 45;
+    console.log(`FT-4709 F=${JSON.stringify(F)} 置いた y=${yPlaced.toFixed(4)} 押した回数 ${presses} box-f=${JSON.stringify(F0)} θm=${thetaM.toFixed(2)}°`);
+    // 上からの向きの拾いは表示点から拾うので 0.1〜0.2 m ずれる(合わせる段が吸収する。仕様 FT-4709)。
+    expect(Math.abs(F.x - 57.5)).toBeLessThanOrEqual(0.3 + EPS);
+    expect(Math.abs(F.y - 60.62)).toBeLessThanOrEqual(0.3 + EPS);
+    expect(Math.abs(F0.y - 60.62)).toBeLessThanOrEqual(0.01 + EPS);
+    expect(thetaM).toBeGreaterThanOrEqual(10);
+    expect(thetaM).toBeLessThanOrEqual(16);
+
+    // 回転のドラッグ: Z まわりの輪の 45° の点(口の rz)を掴み、輪の画面の楕円(中央 + (x − 中央) cos φ + (y − 中央) sin φ。x・y の点は輪の 0°・90°)に沿って φ を 45° から 90° まで 20 回に分けて動かす。
+    await rotateMode(app!, 'box-f');
+    await app!.page.waitForTimeout(500);
+    await expect.poll(async () => (await probe(app!)).gizmoHandles.some((h) => h.name === 'rz'), { timeout: 10_000 }).toBe(true);
+    const c = await handle(app!, 'center');
+    const hx = await handle(app!, 'x');
+    const hy = await handle(app!, 'y');
+    const rz = await handle(app!, 'rz');
+    const onRing = (deg: number): Px => {
+      const r = (deg * Math.PI) / 180;
+      return { x: c.x + (hx.x - c.x) * Math.cos(r) + (hy.x - c.x) * Math.sin(r), y: c.y + (hx.y - c.y) * Math.cos(r) + (hy.y - c.y) * Math.sin(r) };
+    };
+    console.log(`FT-4709 輪 中央=${JSON.stringify(c)} x=${JSON.stringify(hx)} y=${JSON.stringify(hy)} rz=${JSON.stringify(rz)} 楕円の 45°=${JSON.stringify(onRing(45))}`);
+    const legs = Array.from({ length: 20 }, (_, i) => ({ to: onRing(45 + (45 * (i + 1)) / 20), steps: 1 }));
+    let angle = 0;
+    let j: { kind: string | null; contacts: number } | null = null;
+    let red = 0;
+    await dragPath(app!, rz, legs, async () => {
+      await app!.page.waitForTimeout(300);
+      const r = row(await probe(app!), 'box-f');
+      angle = zAngleDeg(r.quaternion);
+      j = await judgement(app!);
+      const shot = await canvasImage(app!);
+      red = await redRatioOnModel(app!, shot, r.position);
+      console.log(`FT-4709 離す前 quaternion=${JSON.stringify(r.quaternion)} 角=${angle.toFixed(2)}° 判定=${JSON.stringify(j)} 赤寄り=${red.toFixed(3)}`);
+      await app!.shot('ft4709-rotate-stop');
+    });
+    await app!.page.waitForTimeout(300);
+    expect(angle).toBeGreaterThanOrEqual(thetaM - 4);
+    expect(angle).toBeLessThanOrEqual(thetaM + 1);
+    expect(j).not.toBeNull();
+    expect(j!.kind).toBe('hit');
+    expect(red).toBeGreaterThan(0.5);
+
+    // Z の軸のドラッグ: 上からの向きでは Z の矢印が中央と重なって掴めないので、鳥瞰に替えてから移動のモードで掴む。
+    await chooseViewOp(app!.page, 'view-orient-bird');
+    await app!.waitSettled();
+    await app!.page.waitForTimeout(300);
+    await readyGizmo(app!, 'box-f');
+    const zc = await handle(app!, 'center');
+    const zh = await handle(app!, 'z');
+    // (xf, yf, zf) は合わせた後の位置(回転のドラッグは位置を変えない)。上げ 10 回、続けて下げ 20 回を離さずに動かす。
+    const fz: Vec3 = [F0.x, F0.y, F0.z];
+    const upTarget: Vec3 = [fz[0], fz[1], fz[2] + 0.3];
+    const up = await shifted(app!, zh, upTarget, fz);
+    const down = await shifted(app!, up, [fz[0], fz[1], fz[2] - 0.5], upTarget);
+    console.log(`FT-4709 Z ハンドル ${JSON.stringify(zh)}(中央 ${JSON.stringify(zc)})→ ${JSON.stringify(up)} → ${JSON.stringify(down)} 今 ${JSON.stringify(row(await probe(app!), 'box-f').position)}`);
+    let zBefore = 0;
+    await dragPath(app!, zh, [{ to: up, steps: 10 }, { to: down, steps: 20 }], async () => {
+      await app!.page.waitForTimeout(300);
+      zBefore = row(await probe(app!), 'box-f').position.z;
+      console.log(`FT-4709 離す前の z ${zBefore.toFixed(4)} 底 ${(zBefore - 0.5).toFixed(4)} 判定=${JSON.stringify(await judgement(app!))}`);
+      await app!.shot('ft4709-z-stop');
+    });
+    expect(zBefore - 0.5).toBeGreaterThanOrEqual(0.015);
+    expect(zBefore - 0.5).toBeLessThanOrEqual(0.07);
   });
 
   expect(await app.findLeaks(fake.secrets())).toEqual([]);

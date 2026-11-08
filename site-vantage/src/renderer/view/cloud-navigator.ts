@@ -97,7 +97,7 @@ export interface PointerClaim {
   key(code: string): boolean;
   /** 左の押下を取らなかったとき、この量(px)を超えて動くまで見回しを始めない(ちょうどでは始めない)。 */
   lookDelayPx(): number;
-  /** 取っ手をドラッグしている(Escape を入力欄のフォーカスによらず取り消しに使う。クロップだけが持つ)。 */
+  /** 取っ手をドラッグしている(Escape を入力欄のフォーカス・視点によらず取り消しに使う。クロップの取っ手と 3D モデルのギズモが持つ)。 */
   readonly dragging?: boolean;
 }
 

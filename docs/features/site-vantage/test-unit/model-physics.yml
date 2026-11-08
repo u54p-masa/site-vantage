@@ -15,7 +15,7 @@ cases:
     spec_file: site-vantage/test/shared/model-physics.test.ts
     implemented: true
     input: "a. 既定値 b. patch に voxel 0.01・0.07・0.2、occupancyMin 100、clearance 0.2、stepHeight 0.5、bottomSpacing 0.2、supportRatio 0.01 と 1、direction 'down' c. patch に voxel 0.015・0.21、occupancyMin 0・101・1.5、clearance 0.21、stepHeight 0.51、bottomSpacing 0.005、supportRatio 0、fallback 'x'、outside 'x'、direction 'up'・'face'、型の違う値・NaN・知らないキー d. 読み込みに clearance −1・stack 'yes'・direction 'up'・direction 'face'・targets { cloud: false }・null e. v の行: 空に {i1, s1, 0.02}、続けて {i1, s2, 0.1}・{i1, s1, 0.03}、500 行ある状態に新しい組、i1 を消す、行の無い {i9, s9} を読む"
-    expected: "a. §65.2.1 の表の既定(enabled 偽・voxel 0.05・occupancyMin 1・clearance 0.02・stepHeight 0.10・bottomSpacing 0.05・supportRatio 0.30・fallback boxBottom・slide 真・stack 真・targets 両方真・direction down・outside stop) b. 受ける c. どれも invalidArgument d. clearance 0.02・stack 真・direction down(2 つとも)・targets は cloud 偽・models 真・null はすべて既定 e. 1 行 → 2 行で末尾が {i1, s1, 0.03}(s1 の行は 1 つ)→ 500 行で最も古い行が無い → i1 の行が無い → 0.05"
+    expected: "a. §65.2.1 の表の既定(enabled 偽・voxel 0.01・occupancyMin 1・clearance 0.02・stepHeight 0.03・bottomSpacing 0.01・supportRatio 0.01・fallback boxBottom・slide 真・stack 真・targets 両方真・direction down・outside stop) b. 受ける c. どれも invalidArgument d. clearance 0.02・stack 真・direction down(2 つとも)・targets は cloud 偽・models 真・null はすべて既定 e. 1 行 → 2 行で末尾が {i1, s1, 0.03}(s1 の行は 1 つ)→ 500 行で最も古い行が無い → i1 の行が無い → 0.01"
 
   - id: UT-7001
     type: whitebox
@@ -218,12 +218,12 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/physics/model-shape.ts の構築と ShapePort の表面への最短の点・I での外接箱"
+    target: "src/renderer/physics/model-shape.ts の構築と ShapePort の表面への最短の点・I での外接箱・support"
     design_ref: "詳細設計 §65.6"
     spec_file: site-vantage/test/renderer/physics/model-shape.test.ts
     implemented: true
-    input: "WebGL を持たない Scene の層に、外側の局所の箱 [−0.5, 0.5]³ の Mesh を尺度 [2, 1, 1] で載せて形を作る。a. 位置 [1, 0, 0]・回転なしで点 (2.01, 0, 0)・上限 0.02 b. 同じ姿勢で点 (1, 0.51, 0) c. 点 (2.05, 0, 0) d. Z 90° に回して I での外接箱"
-    expected: "a. 距離 0.01(±1e-6)・最短の点 (2, 0, 0) b. 距離 0.01 c. 無し(上限の外) d. [0.5, 1.5] × [−1, 1] × [−0.5, 0.5]"
+    input: "WebGL を持たない Scene の層に、外側の局所の箱 [−0.5, 0.5]³ の Mesh を尺度 [2, 1, 1] で載せて形を作る。a. 位置 [1, 0, 0]・回転なしで点 (2.01, 0, 0)・上限 0.02 b. 同じ姿勢で点 (1, 0.51, 0) c. 点 (2.05, 0, 0) d. Z 90° に回して I での外接箱 e. 位置 (9, 9, 9)・Z 90° の姿勢で support を向き +x・+y・(1, 1)/√2 に"
+    expected: "a. 距離 0.01(±1e-6)・最短の点 (2, 0, 0) b. 距離 0.01 c. 無し(上限の外) d. [0.5, 1.5] × [−1, 1] × [−0.5, 0.5] e. 0.5・1・1.5/√2(位置を含めない)"
 
   - id: UT-7017
     type: blackbox
@@ -248,8 +248,8 @@ cases:
     design_ref: "詳細設計 §65.7"
     spec_file: site-vantage/test/renderer/physics/height-map.test.ts
     implemented: true
-    input: "偽の ShapePort のモデル M、間隔 0.05"
-    expected: "格子が 10 × 10、高さがどれも 0、足元の格子と足元の下面の格子がどちらも 100"
+    input: "間隔 0.05 で a. 偽の ShapePort のモデル M b. X まわり 30° に傾けた 1 m の立方体"
+    expected: "a. 格子が 10 × 10、高さがどれも 0、足元の格子と足元の下面の格子がどちらも 100、edgeDrop 0 b. edgeDrop が 標本の最も低い高さ − 今の姿勢の外接箱の底 に等しく、0 より大きく 0.05 × tan 60° / 2 以下"
 
   - id: UT-7019
     type: blackbox

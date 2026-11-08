@@ -245,6 +245,7 @@ updated: 2026-11-07
 
 - ドールハウス棟(偽 IVION の追加のサイト。`e2e/fake-ivion/dollhouse-room.ts`、ID 150): 地図棟と同じ 12 m × 8 m × 3 m の部屋(+x 赤・−x 緑・+y 青・−y 黄・床 灰)の点群で、点に本物の kke と同じ形の `normal_oct16`(部屋の内側を向く)を持たせる(データセット 82。サイト座標はデータセット座標に (50, 60, 0) を足した位置)。法線を持たない Alpha 現場(既定のカタログ)と比べる。
 - 屋根つき棟(同じファイルの `dollhouseRoofSite`、ID 151・データセット 83): ドールハウス棟と同じ部屋に、z = 3 m の屋根(紫、法線は部屋の内側の −z)を足した点群。上から見ると屋根は裏側で、ドールハウスの間は描かれず拾われない(FT-1609)。
+- 斜め仕切り棟(同じファイルに足す見本、ID 152・データセット 84。簡易物理の FT-4706〜FT-4709): ドールハウス棟と同じ部屋に、サイト座標で (54, 68) から (62, 60) を結ぶ全高(z 0〜3 m)の仕切り(線 x + y = 122。サイト座標の軸から 45° 回った壁)を足した点群。仕切りの点は線に沿う向きと高さの向きの両方で 2 cm 間隔、色はシアン (40, 200, 220)、法線は部屋の広い側(−x −y の向き)を向く。サイト座標は同じくデータセット座標に (50, 60, 0) を足した位置で、手順 CB の箱はドールハウス棟と同じ。
 - 口 measurePick: レンダラの evaluate で `__siteVantageTestRenderer.measurePick(x, y)`(計測のクリックと同じ拾い方の当たり。サイト座標の `point`)を読む。
 - 口 D: レンダラの evaluate で `__siteVantageTestRenderer.dollhouse()`(表示の種類 `mode`・カメラの種類 `camera`・階の切り取り `cut`・切り取る高さ `ceiling`・オービットの状態 `orbit`・階の数 `floors`・描いている点のうち法線を持つ点 `withNormals` と今の視点で裏側の点 `backfacing`・今の視点 `view`(位置 `position`・方位 `yaw`・仰角 `pitch`。詳細設計 §45.8)・ビューの固定の種類 `viewLock`(`none`・`top`・`bottom`・`side`。詳細設計 §60.6))を読む。
 - 壁の画素: 口 `project` でサイト座標の点を画面の位置へ移し、`view-canvas` のスクリーンショットのその位置の 5 × 5 画素の平均の色を読む。
@@ -290,6 +291,23 @@ updated: 2026-11-07
 - 2026-11-06 から、ログイン済みの間はトップバーの言語(`language`)とテーマ(`theme`)のボタンを出さず、名前のボタン(`user-menu`)のユーザーメニューで選ぶ(機能設計 §59.4・§59.5)。これより前に書いたケースの「`language` を押す」「`theme` を押す」は、ログイン済みならユーザーメニューで他方の言語・テーマを選ぶと読み替える(`e2e/support/app.ts` の `toggleLanguage`・`toggleTheme`。ログインしていない間はこれまでどおりボタンを押す)。「`language` の文字を読む」は `languageLabel`(`<html lang>` から「日本語」/「English」)で読む。
 - 名前のボタンの名前は IVION の `/api/user` から決める(機能設計 §59.3)。偽 IVION の既定の利用者は氏名もメールも持たないので、これまでどおり `user01` と出る。
 
+### 2.19. 簡易物理と 3D モデルの操作の組み合わせ(FT-4730〜FT-4799)
+
+ケースは `test-functional/model-physics-ops.yml`。見本の部屋は §2.13 のドールハウス棟・屋根つき棟・斜め仕切り棟で、面はサイト座標で −x 50・+x 62・−y 60・+y 68・床 0(屋根つき棟の屋根 3、斜め仕切り棟の仕切り x + y = 122)。簡易物理の設定は、ケースが示さなければ既定(機能設計 §65.9.1。クリアランス 2 cm・v 1 cm・段差 3 cm)。
+
+- 手順 PH(サイト[, 箱]): 手順 L の後、F1 に手順 G。サイトを開いて落ち着くのを待ち、手順 C(手順 CB の箱は、ケースが示さなければ中心 (56, 64, 1.5)・辺 (12, 8, 3)・yaw 0。ギズモも入れる)。3D モデルの区画を開き、`model-physics-toggle` を入れて `model-physics-status` が構築済みになるまで待つ(上限 60 秒)。視点の向きを上から(`view-orient-top`)にする。
+- 形(GLB は `e2e/model-physics.spec.ts` の `cubeGlb` と同じ作り): c1 = 辺 1 m の立方体(原点が中心)、c2 = 辺 2 m の立方体、s2 = 1 m × 1 m × 0.02 m の板(原点が中心)、s5 = 1 m × 1 m × 0.05 m の板、k1 = 辺 1 m の立方体で原点が底面の −x −y の角(頂点の局所の座標が 0〜1)。
+- 手順 PC(名前, 形, x, y): 上からの向きで口 `project` が返す床 (x, y, 0) の px を `pickAt` し(kind cloud・z 0.05 未満)、右クリックの「3D モデルを追加」で形の GLB を名前.glb として置き、rows の loaded を待つ。続けてその行を選んでロックを外し、移動のモード・座標系サイト(`model3d-space-site`)・`model3d-move-step` 10(1 cm)にして、`model3d-move-x-plus`・`-minus`・`model3d-move-y-plus`・`-minus` で position の x・y を (x, y) ± 0.01 m に合わせる(± のボタンは止めず落とし直さない。機能設計 §65.7.2)。k1 の (x, y) は原点の位置。
+- 手順 PD(ハンドル, 目標[, 回数]): ハンドルの px から、口 `project` で求めた目標の中心の px と今の中心の px の差だけ、回数(既定 20)に分けて動かす。離すかはケースが書く。ハンドルは `gizmoHandles` の `x`・`y`・`z`(軸)、`xy`(XY の面。`model-physics.spec.ts` の `xyHandle` の近似)、`center`(自由移動)、回転の輪の `rx`・`ry`・`rz`(口に足す。要追加)と、尺度のモードの `x`・`y`・`z`。回転の輪は、目標の代わりに「中心のまわりに角 θ 分の弧に沿って」と書く。
+- 手順 PS(項目 = 値): `model-physics-settings` を開き、機能設計 §65.9.1 の欄(`model-physics-slide`・`-stack`・`-target-cloud`・`-target-models`・`-outside`・`-fallback`・`-clearance`・`-step`・`-voxel`)を変える。v を変えたら構築済みまで待つ。
+- 手順 PR(制限, 基準点[, 合わせる], 点): 操作のモードを再配置(`model3d-mode-relocate`)にし、`model3d-reloc-limit-horizontal` か `-vertical` を押し、`model3d-reloc-pivot` の `data-pivot`(`origin`・`top`・`bottom`・`pos-x`・`neg-x`・`pos-y`・`neg-y`)を選び、合わせるなら `model3d-reloc-align` を入れ、点の px(口 `project` か `pickAt` で決める)を Ctrl + 左クリックする。移動制限は水平と垂直の 2 つだけで、「なし」は無い。
+- 判定 J: `model-physics-judgement` の `data-kind`(`hit`・`edge`・`outside`、出ていなければ空)と `data-contacts`。
+- 口 PHY(要追加): レンダラの evaluate で `__siteVantageTestRenderer.physics()` を読み、`overlays`(上掛けのあるモデルの `{id, kind}`。kind は `hit` = 赤、`outside` = 灰)と `contacts`(描いている橙の点の数)を見る。
+- 角: Z まわりの角 = 2 atan2(q.z, q.w)、X まわりの角 = 2 atan2(q.x, q.w)(度。rows の quaternion)。c1 を Z まわりに θ 回すと x・y の半幅は 0.5 (|cos θ| + |sin θ|)(30° で 0.683)、X まわりに θ 傾けると y・z の半幅が同じ値になる。
+- 止まった位置の許容: 点群の面へは「面 − クリアランス」から手前 0.05 m 以内(越えない)、モデル同士は相手の面から 0〜0.05 m(重ならない)。
+- 階(落下先の Z): 偽 IVION の `setSiteModel(150, …)` でドールハウス棟に階 1 つ(`scs_z_min` 0・`scs_z_max` 3)を置く。
+- ライブラリ: アイテムの登録は `e2e/model3d.spec.ts` と同じ(`library-add`・`library-add-file`)。ドロップは `library-item` を `view-canvas` の点の px へドラッグする。
+
 ## 3. 方針
 
 - 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・`user-data` のファイルを判定に使う。
@@ -305,9 +323,9 @@ updated: 2026-11-07
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-07(FT-4712〜FT-4725 の CAD 変換の部品だけ。残件の直しの後の新設 FT-4720〜FT-4725 と回帰 FT-4712〜FT-4719: ローカルの Electron(Linux)+ 偽 IVION の Alpha 現場。描画は SwiftShader。FT-4710・FT-4711 と他のケースは test-functional-results.yml の各エントリの日付を参照)
-- 合否: 14 件中 pass 14 / fail 0 / blocked 0(FT-4723 は根の節名の直しの後の再実施で pass。e2e/cad-convert.spec.ts)
-- タスク: [20261107-site-vantage-cad-convert-followups](../../tasks/done/20261107-site-vantage-cad-convert-followups.md)
+- 最終実施: 2026-11-08(FT-4700〜FT-4709 の簡易物理だけ。配置・再配置のずらしを OBB で計算する変更と FT-4709 の許容の改めの後の流し直し: ローカルの Electron(Linux)+ 偽 IVION のドールハウス棟・斜め仕切り棟。描画は SwiftShader。他のケースは test-functional-results.yml の各エントリの日付を参照)
+- 合否: 10 件中 pass 10 / fail 0 / blocked 0(e2e/model-physics.spec.ts)
+- タスク: [20261108-site-vantage-physics-slide-tangent](../../tasks/done/20261108-site-vantage-physics-slide-tangent.md)
 - 最終実施(スペースクリア): 2026-11-06(FT-4404・FT-4406 だけ: ローカルの Electron + 偽 IVION の地図棟。描画は SwiftShader)
 - 合否(スペースクリア): FT-4404・FT-4406 は 2 件中 pass 2 / fail 0 / blocked 0(e2e/hide-volume.spec.ts、見本 2 件を含め 4 テスト pass)
 - タスク(スペースクリア): [20261106-site-vantage-hide-volume-outline](../../tasks/done/20261106-site-vantage-hide-volume-outline.md)

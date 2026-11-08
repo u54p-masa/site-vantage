@@ -4,8 +4,8 @@ import { computed, signal } from '@angular/core';
 import type { CropBox } from '../../shared/crop.ts';
 import { DEFAULT_MODEL_PHYSICS, findPhysicsVoxel, type ModelPhysicsPatch, type ModelPhysicsSettings, type PhysicsKeyCloud, type PhysicsIndexKey } from '../../shared/model-physics.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
-import { type ContactModel, type ContactResult, type Quat, type ShapePort, type ShapePose, judgeContact } from '../physics/contact.ts';
-import { type DropStart, drop } from '../physics/drop.ts';
+import { type ContactModel, type ContactResult, type Quat, type ShapePort, type ShapePose, insideRange, judgeContact } from '../physics/contact.ts';
+import { type DropInput, type DropStart, drop } from '../physics/drop.ts';
 import { HeightMapCache } from '../physics/height-map.ts';
 import { physicsIndexKey } from '../physics/index-cache.ts';
 import type { IndexRunInput, IndexRunOutcome, IndexRunProgress } from '../physics/index-run.ts';
@@ -97,6 +97,8 @@ export interface ModelPhysicsDeps {
 export interface PhysicsOutcome {
   /** 位置を変えるなら新しい位置、変えないなら null。 */
   readonly position: Vec3 | null;
+  /** 四元数を変えるなら新しい四元数(dragMove の通れた姿勢)、変えないなら null。 */
+  readonly quaternion: Quat | null;
   readonly kind: PhysicsJudgementKind | null;
   /** 接触点(origin からの相対の単精度。無ければ null)。 */
   readonly contacts: Float32Array | null;
@@ -281,14 +283,17 @@ export class ModelPhysicsService {
     this.#clearPaint();
   }
 
-  /** ドラッグの 1 回の移動(p0・p1 はサイト座標)。水平の移動は拘束した位置、他は位置を変えずに当たりを返す。判定しないなら null。 */
-  dragMove(id: string, p0: Vec3, p1: Vec3): PhysicsOutcome | null {
+  /**
+   * ドラッグの 1 回の移動(from は最後に通れた姿勢、to はギズモが求めた姿勢。位置はサイト座標)。通れた位置と四元数を返す。
+   * 水平の移動は拘束した位置、自由移動・Z の軸・回転は to が当たれば from の姿勢・当たらなければ to の姿勢(§65.11)。判定しないなら null。
+   */
+  dragMove(id: string, from: ShapePose, to: ShapePose): PhysicsOutcome | null {
     const ctx = this.#context(id);
     if (ctx === null || this.#drag?.id !== id) return null;
     const o = ctx.index.origin;
-    const r = sweepMove({ ...ctx.base, settings: ctx.settings }, sub(p0, o), sub(p1, o), this.#drag.horizontal);
-    const position = this.#drag.horizontal ? add(r.position, o) : null;
-    return this.#outcome(id, position, r.kind === 'outside' ? 'outside' : r.contact);
+    const local = (p: ShapePose): ShapePose => ({ position: sub(p.position, o), quaternion: p.quaternion });
+    const r = sweepMove({ ...ctx.base, settings: ctx.settings }, local(from), local(to), this.#drag.horizontal);
+    return this.#outcome(id, add(r.position, o), r.kind === 'outside' ? 'outside' : r.contact, r.quaternion);
   }
 
   dragEnd(id: string, cancelled: boolean): void {
@@ -305,6 +310,8 @@ export class ModelPhysicsService {
   judge(id: string): PhysicsOutcome | null {
     const ctx = this.#context(id);
     if (ctx === null) return null;
+    // 箱の外へ出す(outside が free)なら、外接箱が範囲から出ている間は判定なしの表示にする(機能設計 §65.7.4)。
+    if (ctx.settings.outside === 'free' && !insideRange(ctx.index, ctx.shape.bounds(ctx.pose))) return this.#outcome(id, null, 'outside');
     return this.#outcome(id, null, judgeContact(ctx.index, ctx.shape, ctx.pose, ctx.base.others, ctx.settings, true));
   }
 
@@ -430,7 +437,7 @@ export class ModelPhysicsService {
     readonly shape: ShapePort;
     readonly pose: ShapePose;
     readonly settings: SweepSettings;
-    readonly base: Omit<Parameters<typeof sweepMove>[0], 'settings'>;
+    readonly base: Omit<DropInput, 'settings' | 'position' | 'hint' | 'keepXY'>;
   } | null {
     if (!this.active()) return null;
     const index = this.#index!;
@@ -480,15 +487,15 @@ export class ModelPhysicsService {
   }
 
   /** 判定を上掛けと接触点の形にし、judgement を当てる。 */
-  #outcome(id: string, position: Vec3 | null, contact: ContactResult | 'outside' | null): PhysicsOutcome {
+  #outcome(id: string, position: Vec3 | null, contact: ContactResult | 'outside' | null, quaternion: Quat | null = null): PhysicsOutcome {
     const origin = this.#index?.origin ?? [0, 0, 0];
     if (contact === 'outside') {
       this.judgement.set({ id, kind: 'outside', contacts: 0 });
-      return { position, kind: 'outside', contacts: null, origin, models: [] };
+      return { position, quaternion, kind: 'outside', contacts: null, origin, models: [] };
     }
     const kind: PhysicsJudgementKind | null = contact === null || !contact.hit ? null : contact.kind === 'edge' ? 'edge' : 'hit';
     const points = contact === null || contact.contacts.length === 0 ? null : new Float32Array(contact.contacts.flat());
     this.judgement.set(kind === null ? null : { id, kind, contacts: contact?.contacts.length ?? 0 });
-    return { position, kind, contacts: points, origin, models: contact?.models ?? [] };
+    return { position, quaternion, kind, contacts: points, origin, models: contact?.models ?? [] };
   }
 }

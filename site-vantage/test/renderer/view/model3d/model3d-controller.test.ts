@@ -8,6 +8,7 @@ import { FOCUS_FALLBACK_RADIUS_M } from '../../../../src/renderer/view/model3d/m
 import { rowFromRecord, transformOf } from '../../../../src/renderer/services/model3d-scene.service.ts';
 import type { ModelPhysicsPort } from '../../../../src/renderer/services/model-physics.service.ts';
 import URDFLoader from 'urdf-loader';
+import { orbitKeeping } from '../../../../src/renderer/view/orbit-camera.ts';
 import { model3dHarness, nodeOf, record } from './input-fakes.ts';
 import { installDomParser } from './model3d-fakes.ts';
 
@@ -425,10 +426,10 @@ describe('Model3dController の可動モデルと同時変形(詳細設計 §14.
   });
 });
 
-describe('UT-7045 コントローラは単体のドラッグに簡易物理を挟み、確定の後は settle、数値入力と同時変形は judge、physics が無ければ今までどおり(詳細設計 §65.15)', () => {
+describe('UT-7045 コントローラは単体のドラッグに簡易物理を挟み、移動・回転は返った位置と四元数を書き戻し、尺度は当たりだけ、確定の後は settle、数値入力と同時変形は judge、physics が無ければ今までどおり(詳細設計 §65.15)', () => {
   type Physics = ModelPhysicsPort;
-  const outcome = (position: [number, number, number] | null, kind: 'hit' | 'edge' | 'outside' | null, models: string[] = []) => ({ position, kind, contacts: kind === 'hit' ? new Float32Array([0, 0, 0]) : null, origin: [0, 0, 0] as [number, number, number], models });
-  /** 偽の physics(active 真。dragMove は x を 1 で頭打ちにして hit と相手 B を返す)。実物の口の形 ModelPhysicsPort だけを持つ。 */
+  const outcome = (position: readonly [number, number, number] | null, kind: 'hit' | 'edge' | 'outside' | null, models: string[] = [], quaternion: readonly [number, number, number, number] | null = null) => ({ position, quaternion, kind, contacts: kind === 'hit' ? new Float32Array([0, 0, 0]) : null, origin: [0, 0, 0] as [number, number, number], models });
+  /** 偽の physics(active 真。dragMove は x を 1 で頭打ちにし、from の四元数・hit・相手 B を返す)。実物の口の形 ModelPhysicsPort だけを持つ。 */
   type PhysicsFake = { readonly [K in keyof Physics]: Mock<Physics[K]> } & { readonly calls: string[] };
   function fakePhysics(): PhysicsFake {
     const calls: string[] = [];
@@ -436,7 +437,7 @@ describe('UT-7045 コントローラは単体のドラッグに簡易物理を�
       calls,
       active: vi.fn<Physics['active']>(() => true),
       dragBegin: vi.fn<Physics['dragBegin']>(() => void calls.push('dragBegin')),
-      dragMove: vi.fn<Physics['dragMove']>((_id, _p0, p1) => outcome([Math.min(p1[0], 1), p1[1], p1[2]], 'hit', ['B'])),
+      dragMove: vi.fn<Physics['dragMove']>((_id, from, to) => outcome([Math.min(to.position[0], 1), to.position[1], to.position[2]], 'hit', ['B'], from.quaternion)),
       dragEnd: vi.fn<Physics['dragEnd']>(() => void calls.push('dragEnd')),
       settle: vi.fn<Physics['settle']>(() => (calls.push('settle'), outcome([0, 10, 0.5], null))),
       judge: vi.fn<Physics['judge']>(() => (calls.push('judge'), outcome(null, 'hit', ['B']))),
@@ -472,34 +473,37 @@ describe('UT-7045 コントローラは単体のドラッグに簡易物理を�
     const { h, tint, contacts } = setup(physics);
     dragX(h);
     expect(physics.dragBegin).toHaveBeenCalledWith('M', 'x', 'translate');
-    expect(physics.dragMove.mock.calls.at(-1)![2][0]).toBeGreaterThan(1);
+    expect(physics.dragMove.mock.calls.at(-1)![2].position[0]).toBeGreaterThan(1);
     expect(h.layer.get('M')!.outer.position.x).toBeCloseTo(1, 9);
     expect(tint).toHaveBeenCalledWith('M', 'hit');
     expect(tint).toHaveBeenCalledWith('B', 'hit');
     expect(contacts.mock.calls.some((c) => c[1] !== null)).toBe(true);
     expect(h.scene.row('M')!.working.position.x).toBeCloseTo(1, 9);
   });
-  it('b. Z の軸は位置を変えずに当たりを当て、離すと settle の位置を当ててから commit', () => {
+  it('b. Z の軸は返った姿勢を当てて当たりを当て、離すと settle の位置を当ててから commit', () => {
     const physics = fakePhysics();
-    physics.dragMove.mockImplementation(() => outcome(null, 'hit'));
+    physics.dragMove.mockImplementation((_id, from) => outcome([from.position[0], from.position[1], 0.25], 'hit', [], from.quaternion));
     const { h, tint } = setup(physics);
     const p = handleOf(h, [0, 0, 1]);
     h.site.navigator.down(p.x, p.y, 0, {}, 1);
     h.site.navigator.move(p.x, p.y - 20);
+    expect(physics.dragBegin).toHaveBeenCalledWith('M', 'z', 'translate');
+    expect(h.layer.get('M')!.outer.position.z).toBeCloseTo(0.25, 9);
     expect(tint).toHaveBeenCalledWith('M', 'hit');
     h.site.navigator.up(p.x, p.y - 20);
     expect(physics.calls.filter((c) => c !== 'dragBegin')).toEqual(['dragEnd', 'settle']);
     expect(h.scene.row('M')!.working.position.z).toBeCloseTo(0.5, 9);
   });
-  it('c. 尺度は形を作り直してから settle → commit', () => {
+  it('c. 尺度はドラッグ中は当たりだけ(dragMove を呼ばず judge)、形を作り直してから settle → commit', () => {
     const physics = fakePhysics();
-    physics.dragMove.mockImplementation(() => outcome(null, null));
     const { h } = setup(physics);
     h.scene.setMode('scale');
     // スケールのハンドルは軸の 0.8 の位置
     const p = handleOf(h, [0, 0, 0.8 / 0.3]);
     h.site.navigator.down(p.x, p.y, 0, {}, 1);
     h.site.navigator.move(p.x, p.y - 20);
+    expect(physics.dragMove).not.toHaveBeenCalled();
+    expect(physics.judge).toHaveBeenCalled();
     h.site.navigator.up(p.x, p.y - 20);
     expect(physics.calls.slice(-2)).toEqual(['shapeChanged', 'settle']);
     expect(h.scene.row('M')!.dirty).toBe(true);
@@ -511,6 +515,18 @@ describe('UT-7045 コントローラは単体のドラッグに簡易物理を�
     dragX(h, 20);
     expect(physics.dragBegin).not.toHaveBeenCalled();
     expect(physics.judge).toHaveBeenCalled();
+  });
+  it('d(全部). 同時変形の後は動かしたモデルの全部に judge を呼び、当たったモデルそれぞれに上掛けを当てる', () => {
+    const physics = fakePhysics();
+    physics.judge.mockImplementation(() => outcome(null, 'hit'));
+    const { h, tint, contacts } = setup(physics);
+    h.settings.simultaneous = true;
+    dragX(h, 20);
+    expect(physics.judge.mock.calls.map((c) => c[0]).sort()).toEqual(['B', 'M']);
+    expect(tint).toHaveBeenCalledWith('M', 'hit');
+    expect(tint).toHaveBeenCalledWith('B', 'hit');
+    // 接触点は 2 つの判定をつないで示す(1 件 3 成分 × 2)。
+    expect(contacts.mock.calls.at(-1)![1]).toHaveLength(6);
   });
   it('e. 取り消しは上掛けと接触点を消して押した時の位置へ戻す', () => {
     const physics = fakePhysics();
@@ -535,6 +551,28 @@ describe('UT-7045 コントローラは単体のドラッグに簡易物理を�
     expect(h.layer.get('M')!.outer.position.x).toBeCloseTo(0, 9);
     h.site.navigator.up(p.x + 80, p.y);
   });
+  for (const on of [true, false]) {
+    it(`e(Escape・${on ? '簡易物理あり' : '簡易物理なし'}). オービットの視点でギズモをドラッグ中に Escape を押すと、押した時の位置へ戻し、以後の移動・離すでは動かない`, () => {
+      const physics = on ? fakePhysics() : null;
+      const { h } = setup(physics);
+      // 今のカメラのままオービットへ(画面の px は変わらない)。オービットでは移動のキーを受けないので、Escape は持ち手の dragging でしか届かない。
+      h.site.navigator.setOrbit(orbitKeeping(h.site.navigator.camera!, [0, 10, 0]), false);
+      expect(h.site.navigator.state?.kind).toBe('orbit');
+      const p = handleOf(h, [1, 0, 0]);
+      h.site.navigator.down(p.x, p.y, 0, {}, 1);
+      h.site.navigator.move(p.x + 80, p.y);
+      expect(h.layer.get('M')!.outer.position.x).not.toBeCloseTo(0, 6);
+      const prevent = vi.fn();
+      const taken = h.site.navigator.keydown({ code: 'Escape', shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, preventDefault: prevent, target: { tagName: 'BODY' } });
+      expect(taken).toBe(true);
+      expect(prevent).toHaveBeenCalled();
+      expect(h.layer.get('M')!.outer.position.x).toBeCloseTo(0, 9);
+      if (physics !== null) expect(physics.dragEnd).toHaveBeenCalledWith('M', true);
+      h.site.navigator.move(p.x + 120, p.y);
+      h.site.navigator.up(p.x + 120, p.y);
+      expect(h.layer.get('M')!.outer.position.x).toBeCloseTo(0, 9);
+    });
+  }
   it('f. 数値の入力は judge の結果を当て、位置は替えない', () => {
     const physics = fakePhysics();
     const { h, tint } = setup(physics);
@@ -570,6 +608,28 @@ describe('UT-7045 コントローラは単体のドラッグに簡易物理を�
     expect([w.x, w.y]).toEqual(planned);
     expect(w.z).toBeCloseTo(0.25, 9);
   });
+  it('g(垂直). 垂直のみの 1 件の再配置は dropAt を呼ばず、commit の後に judge を呼んで当たりを塗る', () => {
+    const physics = fakePhysics();
+    physics.judge.mockImplementation((id) => (physics.calls.push(`judge:${id}`), outcome(null, 'hit')));
+    const { h, tint } = setup(physics);
+    // 垂直のみの再配置は z だけを当たった点へ合わせるので、点(z 0)と違う高さへ上げておく。
+    h.controller.syncLayer();
+    const row = h.scene.row('M')!;
+    h.scene.commit([{ id: 'M', transform: { ...transformOf(row.working), position: { x: 0, y: 10, z: 1 } } }]);
+    h.controller.syncLayer();
+    physics.calls.length = 0;
+    h.scene.setMode('relocate');
+    h.settings.relocation = { ...h.settings.relocation, limit: 'vertical' };
+    // 再配置はダブルクリック(2 回目の押下で当てる)。
+    for (let i = 0; i < 2; i++) {
+      h.site.navigator.down(100, 100, 0, {}, 1);
+      h.site.navigator.up(100, 100);
+    }
+    expect(physics.dropAt).not.toHaveBeenCalled();
+    expect(h.scene.row('M')!.working.position.z).not.toBeCloseTo(1, 6);
+    expect(physics.calls).toEqual(['judge:M']);
+    expect(tint).toHaveBeenCalledWith('M', 'hit');
+  });
   it('h. 待ちのある行は層に載ったら takeQueued → dropAt → commit', () => {
     const physics = fakePhysics();
     const hint = { point: [0, 5, 0] as [number, number, number], source: 'cloud' as const, normal: null, view: [0, 1, 0] as [number, number, number] };
@@ -601,5 +661,23 @@ describe('UT-7045 コントローラは単体のドラッグに簡易物理を�
     dragX(h);
     expect(h.layer.get('M')!.outer.position.x).toBeGreaterThan(1);
     expect(tint).not.toHaveBeenCalled();
+  });
+  it('k. 回すと dragBegin(id, 軸, rotate) し、dragMove に今の四元数を渡し、外側の四元数が返った四元数になる', () => {
+    const physics = fakePhysics();
+    const q: readonly [number, number, number, number] = [0, 0, Math.sin(Math.PI / 24), Math.cos(Math.PI / 24)];
+    physics.dragMove.mockImplementation((_id, from) => outcome(from.position, null, [], q));
+    const { h } = setup(physics);
+    h.scene.setMode('rotate');
+    // 試験のカメラは +Y を水平に向くので、Z の輪は真横から見えて掴めない。正面に見える Y の輪(半径 0.5 の XZ の面。45° の位置は X・Z の輪に重ならない)で回す。
+    const p = handleOf(h, [(0.5 * Math.SQRT1_2) / 0.3, 0, (0.5 * Math.SQRT1_2) / 0.3]);
+    h.site.navigator.down(p.x, p.y, 0, {}, 1);
+    h.site.navigator.move(p.x + 30, p.y + 10);
+    expect(physics.dragBegin).toHaveBeenCalledWith('M', 'y', 'rotate');
+    // to の四元数はギズモが回した外側の四元数(ID でない)。
+    const to = physics.dragMove.mock.calls.at(-1)![2].quaternion;
+    expect(Math.abs(to[3])).toBeLessThan(1);
+    const o = h.layer.get('M')!.outer.quaternion;
+    [o.x, o.y, o.z, o.w].forEach((v, a) => expect(v).toBeCloseTo(q[a]!, 9));
+    h.site.navigator.up(p.x + 30, p.y + 10);
   });
 });

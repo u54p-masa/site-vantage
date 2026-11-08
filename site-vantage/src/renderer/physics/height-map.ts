@@ -15,6 +15,11 @@ export interface HeightMap {
   readonly heights: Float64Array;
   /** 足元の格子の最も低い高さ(足元が無ければ NaN)。 */
   readonly lowest: number;
+  /**
+   * 標本の最も低い高さ lowest − 外接箱の底(0 以上。足元が無ければ 0)。傾けたモデルの最も低い角・辺は格子の中心の標本の間に落ちるので、標本の最も低い高さより低い。
+   * 落とし直し(§65.10)は lowest を支持 + クリアランスに置いたうえでこの分だけ上げ、本当の最も低い所を支持 + クリアランスに来させる。軸に平行な箱では 0。
+   */
+  readonly edgeDrop: number;
   /** 外接箱の高さ(z の幅)と位置からの相対の外接箱(xy)。 */
   readonly height: number;
   readonly box: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] };
@@ -59,7 +64,7 @@ export function buildHeightMap(shape: ShapePort, quaternion: Quat, spacing: numb
       if (h < lowest) lowest = h;
     }
   }
-  return { spacing: s, minX, minY, nx, ny, heights, lowest: lowest === Infinity ? Number.NaN : lowest, height: b.max[2] - b.min[2], box: { min: [b.min[0], b.min[1], b.min[2]], max: [b.max[0], b.max[1], b.max[2]] } };
+  return { spacing: s, minX, minY, nx, ny, heights, lowest: lowest === Infinity ? Number.NaN : lowest, edgeDrop: lowest === Infinity ? 0 : Math.max(0, lowest - b.min[2]), height: b.max[2] - b.min[2], box: { min: [b.min[0], b.min[1], b.min[2]], max: [b.max[0], b.max[1], b.max[2]] } };
 }
 
 /** 足元の格子(当たった格子)。 */

@@ -2,17 +2,27 @@
 import { describe, expect, it } from 'vitest';
 import { HeightMapCache, baseCells, buildHeightMap, footCells } from '../../../src/renderer/physics/height-map.ts';
 import { PHYSICS_FOOTPRINT_CELLS_MAX } from '../../../src/renderer/physics/physics-constants.ts';
-import { FakeShape, ID, Z90, modelM, table } from './physics-fakes.ts';
+import { FakeShape, ID, TiltedBox, Z90, aboutX, modelM, table } from './physics-fakes.ts';
 
 const STEP = 0.1;
 
 describe('UT-7018 高さマップは外接箱の xy を間隔の格子に切り、上向きのレイの高さを持ち、箱のモデルでは全部が足元の下面', () => {
-  it('M・間隔 0.05 は 10 × 10・高さ 0・足元と下面が 100', () => {
+  it('a. M・間隔 0.05 は 10 × 10・高さ 0・足元と下面が 100・edgeDrop 0', () => {
     const map = buildHeightMap(modelM(), ID, 0.05);
     expect([map.nx, map.ny]).toEqual([10, 10]);
     expect([...map.heights].every((h) => h === 0)).toBe(true);
     expect(footCells(map)).toHaveLength(100);
     expect(baseCells(map, STEP)).toHaveLength(100);
+    expect(map.edgeDrop).toBe(0);
+  });
+  it('b. X まわり 30° に傾けた 1 m の立方体・間隔 0.05 の edgeDrop は、標本の最も低い高さ − 外接箱の底で、0 より大きく 0.05 × tan60 / 2 以下', () => {
+    const shape = new TiltedBox({ min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] });
+    const q = aboutX(30);
+    const map = buildHeightMap(shape, q, 0.05);
+    const bottom = shape.bounds({ position: [0, 0, 0], quaternion: q }).min[2];
+    expect(map.edgeDrop).toBeCloseTo(map.lowest - bottom, 12);
+    expect(map.edgeDrop).toBeGreaterThan(0);
+    expect(map.edgeDrop).toBeLessThanOrEqual((0.05 * Math.tan(Math.PI / 3)) / 2 + 1e-12);
   });
 });
 
