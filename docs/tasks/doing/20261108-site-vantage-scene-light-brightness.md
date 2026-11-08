@@ -37,18 +37,22 @@ flow: design-first
 
 ## 4. 記録
 
-- 原因: §2 のとおり。光源の値(環境光 0x404040 × 0.5・平行光 白 × 0.7)が mmview2 の写しで、旧い three の単位で決めた値のため、three 0.186 では π 分暗かった。改める前の FT-3505 の実測は 90 パーセンタイル (113, 73, 27)。
+- 原因: §2 のとおり。SiteVantage の光源は mmview2 の 1 組(環境光 0x404040 × 0.5・平行光 白 × 0.7)だけで、mmview2 の CAD が受けている IVION の平行光 3 本(0x555555 × 5.5)が無かった。出力は IVION と同じ線形のままが正しく、先に足した光を受ける材質の sRGB 符号化は IVION に無い。改める前(符号化あり・mmview2 の 1 組)の FT-3505 の実測は (113, 73, 27)。
 - 対処(触ったファイル):
-  - `site-vantage/src/renderer/view/model3d/model3d-layer.ts`: 光源の定数を環境光 0xffffff × 1.0・平行光 0xffffff × 2.2 に改め、「mmview2 と同じ値」のコメントを「構成と向きは mmview2 と同じ、強さは three の物理的な単位」に直した(構成・向き・置き方は変えていない。プレビュー・メッシュの比較・描き出しは同じ `createSceneLights` を使うので一緒に変わる)。
-  - 機能設計 `functional-design/model3d-3.md` §13.18.2、詳細設計 `detailed-design/model3d-2.md` §14.6.1 の光源の値と理由。
-  - 単体試験 `test-unit/model3d-loader.yml` に UT-1450(光源の組の色・強さ・位置・照らす先)を足し、`site-vantage/test/renderer/view/model3d/model3d-layer.test.ts` に受け皿を足した。
-  - 機能試験 `test-functional/model3d-clone.yml` の FT-3505 に実測の note を足し、`site-vantage/e2e/model3d.spec.ts` のコメントの期待の色を直した(判定は変えていない)。
+  - `site-vantage/src/renderer/view/model3d/model3d-layer.ts`: `createSceneLights` を IVION の平行光 3 本 + mmview2 の 1 組の 5 つにし、名前の列 `SCENE_LIGHT_NAMES` と `isSceneLight` を足した(`ensureSceneLights` と試験の口が使う)。光を受ける材質の出力の符号化(`encodeLitOutputShader`・`isLitMaterial`・`applyLitOutputEncoding`・`applyLitOutputEncodingTo` と、`add`・`setAxes` での適用)を外した。
+  - `site-vantage/src/renderer/view/mesh/mesh-layer.ts`・`mesh-tiled/tiled-layer.ts`・`bim/bim-object-layer.ts`: 符号化と頂点色の復号の適用を外した。
+  - `site-vantage/src/renderer/view/model3d/preview-engine.ts`・`mesh/mesh-compare-view.ts`: レンダラの出力を `LinearSRGBColorSpace` にした(`mesh-render.ts` は 3D 表示のレンダラで画面外の描画先へ描くので変えていない)。
+  - `site-vantage/src/renderer/app/viewport.ts`: 試験の口の光源の名前の列を `isSceneLight` で集める。
+  - 設計: 機能設計 `functional-design/model3d-3.md` §13.18.2、詳細設計 `detailed-design/model3d-2.md` §14.6.1(光源の表と出力)、`base-s05.md`(色の管理の行に IVION 12.1.6 で確かめた事実)、`mesh-main.md` §17.5.4・`mesh-tiled-2.md` §19.5.3・`bim-residual.md` §20.5.3(符号化の記述を外した)。要件 `requirements/model3d.md` REQ-117・`requirements/model3d-2.md` AC-217 を「IVION + mmview2 と同じ光源と出力」に改めた。
+  - 単体試験: UT-1447〜UT-1449・UT-W862 と `site-vantage/test/renderer/view/model3d/lit-output-encoding.test.ts` を消した。UT-1450 を 5 つの組の値に直し、UT-1442 の光源の数を 5 にした(`test/renderer/view/model3d/model3d-layer.test.ts`)。
+  - 機能試験: FT-3505 の題と期待の文言(判定は同じ)と note の実測、`site-vantage/e2e/model3d.spec.ts` の題とコメント。
 - 確認の結果:
-  - `npx tsc --noEmit -p tsconfig.renderer.json`: エラー 0。`npx vitest run test/renderer`: 261 ファイル・2,982 件すべて合格。`node scripts/build.ts --production`: 成功。
-  - E2E `xvfb-run -a npx playwright test e2e/model3d.spec.ts -g 'FT-3505'`: 合格。面の画素 40,200・90 パーセンタイル (219, 146, 59)(§3 の見積もり、上面 sRGB 0.86 → R 219 と一致)。画は橙に見え、光の当たらない面も形が読める。
-  - `check_docs_yaml.py`・`check_unit_test_ids.py`・`check_design_refs.py`・`check_code_doc_refs.py`・`check_i18n_key_refs.py`(いずれも `--feature site-vantage`): exit 0。`lint_docs.py docs/features/site-vantage`: error 13(着手前と同じ。触ったファイルに指摘なし)。
+  - `npx tsc --noEmit -p tsconfig.renderer.json`: エラー 0。`npx vitest run test/renderer`: 260 ファイル・2,966 件すべて合格(消した lit-output-encoding.test.ts の分だけ減った)。`node scripts/build.ts --production`: 成功。
+  - E2E `xvfb-run -a npx playwright test e2e/model3d.spec.ts`(全件、`--test-hooks` でビルド): 11 件すべて合格。FT-3505 は面の画素 40,200・90 パーセンタイル (172, 71, 12)(§3 の見積もり (176, 70, 9) 前後と合う)。画は濃い橙で、光の当たらない下の面も形が読める。
+  - `check_docs_yaml.py`・`check_unit_test_ids.py`・`check_design_refs.py`・`check_code_doc_refs.py`・`check_i18n_key_refs.py`(いずれも `--feature site-vantage`): エラー 0。`lint_docs.py docs/features/site-vantage`: error 13(着手前と同じ。触ったファイルに指摘なし)。
 
 ## 5. 残した課題
 
-- 金属(glTF の metallicFactor 1)の面は環境光を拡散で受けないので、平行光の当たらない面は暗いまま。環境マップは入れていない。
-- 要件(`requirements/model3d.md` の該当節・AC-217)は「mmview2 と同じ環境光と平行光」「同じ明るさ」と書いており、値は書いていないので今回は改めていない。光源の強さが mmview2 の数値と違うことを要件の文言に合わせるか(「mmview2 と同じ見え方」へ)は要求仕様の担当の判断に残す。
+- 金属(glTF の metallicFactor 1)の面は環境光を拡散で受けないので、平行光の当たらない面は暗いまま。環境マップは入れていない(IVION も mmview2 の CAD には envMap を当てない)。
+- 単体試験の結果ファイルに UT-1447〜UT-1449・UT-W862 の結果が残っていれば、調整役が扱う(デバッグ者は結果ファイルを触っていない)。
+- `docs/features/site-vantage/README.md` のタスクの行(20261108-site-vantage-model3d-lit-output-encoding)は過去の記録として残した。

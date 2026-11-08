@@ -12,7 +12,7 @@ import { OBJECT_MARK_KINDS, type ObjectGroupKind, type ObjectGroupMesh, layerOri
 import { objectPickTargets, type BimPickTarget } from '../../bim/bim-pick.ts';
 import { splitRectangle } from '../../bim/bim-split-plane.ts';
 import type { BimDrawState } from '../../services/bim.service.ts';
-import { applyLitOutputEncoding, disposeThreeResources, ensureSceneLights } from '../model3d/model3d-layer.ts';
+import { disposeThreeResources, ensureSceneLights } from '../model3d/model3d-layer.ts';
 import { MESH_MARK_COLORS } from '../mesh/mesh-layer.ts';
 
 /** 見分け(値の正は機能設計 §19.8.5)。 */
@@ -40,7 +40,6 @@ function groupMesh(m: ObjectGroupMesh, kind: ObjectGroupKind): Mesh {
   const mat = s.gray
     ? new MeshLambertMaterial({ color: new Color('#9e9e9e'), transparent, opacity: s.opacity, depthWrite: !transparent, side: DoubleSide })
     : new MeshLambertMaterial({ vertexColors: true, transparent, opacity: s.opacity, depthWrite: !transparent, side: DoubleSide });
-  applyLitOutputEncoding(mat, { decodeVertexColors: true });
   const mesh = new Mesh(geometryOf(m), mat);
   // 確定は点群と同じ不透明の段、候補と却下は部材の透過の段の後(§18.5.5)。
   mesh.renderOrder = transparent ? 2 : 0;

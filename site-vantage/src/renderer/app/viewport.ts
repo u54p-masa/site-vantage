@@ -65,7 +65,7 @@ import { acceptedModelFileTypes, fileNameExtension } from '../view/model3d/file-
 import { resolveLoadCorrections } from '../view/model3d/load-corrections.ts';
 import { ModelLoader, discardModelObject, loadTiledModel } from '../view/model3d/model-loader.ts';
 import { Model3dController } from '../view/model3d/model3d-controller.ts';
-import { AMBIENT_LIGHT_NAME, DIRECTIONAL_LIGHT_NAME, Model3dLayer } from '../view/model3d/model3d-layer.ts';
+import { Model3dLayer, isSceneLight } from '../view/model3d/model3d-layer.ts';
 import { judgeOcctResultJson, OCCT_SOURCE_VERSION_FIELD, buildOcctGroup, serializeOcctResult } from '../view/model3d/occt-result-json.ts';
 import type { OcctReadResult } from '../view/model3d/occt.worker.ts';
 import type { PickHit } from '../view/pick.ts';
@@ -1930,7 +1930,7 @@ export class Viewport implements OnDestroy {
       reuses: this.#loads.reused,
       lastLoadMs: this.#builder.lastLoadMs,
       memory: { geometries: memory.geometries, textures: memory.textures },
-      lights: engine.scene.children.filter((c) => c.name === AMBIENT_LIGHT_NAME || c.name === DIRECTIONAL_LIGHT_NAME).map((c) => c.name),
+      lights: engine.scene.children.filter(isSceneLight).map((c) => c.name),
     };
   }
 

@@ -2,7 +2,7 @@
 // `ViewEngine.scene` に名前 `sv-model3d` の Group を 1 つ足し、モデル 1 つを外側(記録の位置・姿勢・スケール)・補正(X 軸の反転・Y-up→Z-up・
 // 原点補正)・中身(ローダの結果)の 3 段で持つ。光源の組は層の外のシーン直下に 1 回置く。補助の表示(枠・エッジ・バウンディングボックス・座標軸、
 // ギズモ・基準面)はモデルの外側の子にせず層の中の別の Group に置き、描くたびに外側の行列を写す(拾う源と選択の走査が補助の表示を辿らない)。
-// 解放は mmview2 `cad/cad-dispose.ts`、光源の構成は `cad/cad-scene-lights.ts`(強さは three の今の単位で決め直した)、座標軸は `cad/cad-axes-helper.ts`、密な箱は `cad/cad-tight-bbox.ts` の写し。
+// 解放は mmview2 `cad/cad-dispose.ts`、光源の 1 組は `cad/cad-scene-lights.ts`(ほかに IVION の平行光 3 本を置く)、座標軸は `cad/cad-axes-helper.ts`、密な箱は `cad/cad-tight-bbox.ts` の写し。
 import {
   AmbientLight,
   Box3 as ThreeBox3,
@@ -94,110 +94,61 @@ export function disposeThreeResources(root: Object3D | null | undefined): Dispos
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// 光源(構成と向きは mmview2 `cad/cad-scene-lights.ts` と同じ。強さは three の物理的な単位で決めた値。
-// mmview2 の値(環境光 0x404040 × 0.5・平行光 × 0.7)は旧い単位のもので、three 0.186 では π 分暗くなる)
+// 光源(機能設計 §13.18.2)。IVION 12.1.6 のメインビューの平行光 3 本と、mmview2 `cad/cad-scene-lights.ts` の 1 組を合わせた 5 つ。
+// mmview2 の CAD は IVION の光源と mmview2 の光源の両方を受けて見えるので、両方を置いて同じ見え方にする(IVION が IFC の層にだけ置く環境光は入れない)。
 
-const AMBIENT_LIGHT_COLOR = 0xffffff;
-const AMBIENT_LIGHT_INTENSITY = 1.0;
+/** IVION の平行光(色・強さ・向き。位置 = 向きの正規化、照らす先は原点)。 */
+const IVION_LIGHT_COLOR = 0x555555;
+const IVION_LIGHT_INTENSITY = 5.5;
+const IVION_LIGHT_DIRECTIONS: readonly (readonly [number, number, number])[] = [
+  [1, 0, 0.5],
+  [-0.7, 0.7, 0.5],
+  [-0.7, -0.7, -0.5],
+];
+/** mmview2 の 1 組。 */
+const AMBIENT_LIGHT_COLOR = 0x404040;
+const AMBIENT_LIGHT_INTENSITY = 0.5;
 const AMBIENT_LIGHT_Z = 100;
 const DIRECTIONAL_LIGHT_COLOR = 0xffffff;
-const DIRECTIONAL_LIGHT_INTENSITY = 2.2;
+const DIRECTIONAL_LIGHT_INTENSITY = 0.7;
 const DIRECTIONAL_LIGHT_POSITION = 100;
 
 /** 光源の名前(試験の口が光源の名前の列を読む。コードは名前で光源を探さない)。 */
+export const IVION_LIGHT_NAMES = ['sv-ivion-directional-light-1', 'sv-ivion-directional-light-2', 'sv-ivion-directional-light-3'] as const;
 export const AMBIENT_LIGHT_NAME = 'sv-model3d-ambient-light';
 export const DIRECTIONAL_LIGHT_NAME = 'sv-model3d-directional-light';
+/** 光源の名前の列(`createSceneLights` が返す順)。 */
+export const SCENE_LIGHT_NAMES: readonly string[] = [...IVION_LIGHT_NAMES, AMBIENT_LIGHT_NAME, DIRECTIONAL_LIGHT_NAME];
 
-/** 光源の組を新しく作る([環境光, 平行光])。平行光の target はシーンへ足さない(照らす先は原点。mmview2 と同じ)。 */
-export function createSceneLights(): readonly [AmbientLight, DirectionalLight] {
+/** 光源か(名前で見分ける。試験の口と `ensureSceneLights` が使う)。 */
+export function isSceneLight(object: Object3D): boolean {
+  return SCENE_LIGHT_NAMES.includes(object.name);
+}
+
+/**
+ * 光源の組を新しく作る([IVION の平行光 3 本, mmview2 の環境光, mmview2 の平行光])。
+ * 平行光の target はシーンへ足さない(照らす先は原点。IVION・mmview2 と同じ)。
+ */
+export function createSceneLights(): readonly [DirectionalLight, DirectionalLight, DirectionalLight, AmbientLight, DirectionalLight] {
+  const ivion = IVION_LIGHT_DIRECTIONS.map(([x, y, z], i) => {
+    const light = new DirectionalLight(IVION_LIGHT_COLOR, IVION_LIGHT_INTENSITY);
+    light.position.set(x, y, z).normalize();
+    light.name = IVION_LIGHT_NAMES[i]!;
+    return light;
+  });
   const ambient = new AmbientLight(AMBIENT_LIGHT_COLOR, AMBIENT_LIGHT_INTENSITY);
   ambient.position.z = AMBIENT_LIGHT_Z;
   ambient.name = AMBIENT_LIGHT_NAME;
   const directional = new DirectionalLight(DIRECTIONAL_LIGHT_COLOR, DIRECTIONAL_LIGHT_INTENSITY);
   directional.position.set(DIRECTIONAL_LIGHT_POSITION, DIRECTIONAL_LIGHT_POSITION, DIRECTIONAL_LIGHT_POSITION);
   directional.name = DIRECTIONAL_LIGHT_NAME;
-  return [ambient, directional];
+  return [ivion[0]!, ivion[1]!, ivion[2]!, ambient, directional];
 }
 
 /** シーン直下に光源の組が無ければ置く(1 組を超えない)。 */
 export function ensureSceneLights(scene: Scene): void {
-  if (scene.children.some((child) => child.name === AMBIENT_LIGHT_NAME || child.name === DIRECTIONAL_LIGHT_NAME)) return;
+  if (scene.children.some(isSceneLight)) return;
   scene.add(...createSceneLights());
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// 光を受ける材質の出力の符号化(詳細設計 §14.6.1)
-// 3D 表示のレンダラは出力を線形のまま(自前のシェーダは sRGB の値をそのまま通す)なので、光を受ける材質だけ光の計算の線形の結果を
-// 出力で sRGB へ符号化し、three の既定の出力(プレビュー・IVION)と同じ見え方にする。自前のレンダラで既定の出力のもの(プレビュー・
-// メッシュの比較・メッシュの描き出し)には当てない(二重になる)。
-
-/** 符号化を当てた印(断片シェーダの中のコメント。2 回目の置き換えをしない)。 */
-export const LIT_OUTPUT_MARK = '// sv-lit-srgb-output';
-/** プログラムのキャッシュの鍵(頂点色を復号しない / する)。 */
-export const LIT_OUTPUT_CACHE_KEY = 'sv-lit-srgb-output';
-export const LIT_OUTPUT_VERTEX_SRGB_CACHE_KEY = 'sv-lit-srgb-output+vertex-srgb';
-
-export interface LitOutputOptions {
-  /** 頂点色をデータの sRGB の値として読み、光の計算の前に線形へ復号する(メッシュ・タイル・部材の頂点色)。既定は偽。 */
-  readonly decodeVertexColors?: boolean;
-}
-
-const COLORSPACE_INCLUDE = '#include <colorspace_fragment>';
-const COLOR_INCLUDE = '#include <color_fragment>';
-const DECODED_COLOR_FRAGMENT = [
-  '#if defined( USE_COLOR_ALPHA )',
-  '\tdiffuseColor *= sRGBTransferEOTF( vColor );',
-  '#elif defined( USE_COLOR )',
-  '\tdiffuseColor.rgb *= sRGBTransferEOTF( vec4( vColor, 1.0 ) ).rgb;',
-  '#endif',
-].join('\n');
-
-/**
- * 断片シェーダの文字列に符号化を足す純関数。`#include <colorspace_fragment>` の直後に `sRGBTransferOETF` を通す行を足し、
- * `decodeVertexColors` なら `#include <color_fragment>` を頂点色を `sRGBTransferEOTF` で復号する形に置き換える。印があれば何もしない。
- */
-export function encodeLitOutputShader(fragmentShader: string, options: LitOutputOptions = {}): string {
-  if (fragmentShader.includes(LIT_OUTPUT_MARK) || !fragmentShader.includes(COLORSPACE_INCLUDE)) return fragmentShader;
-  let out = fragmentShader.replace(COLORSPACE_INCLUDE, `${COLORSPACE_INCLUDE}\n\tgl_FragColor = sRGBTransferOETF( gl_FragColor ); ${LIT_OUTPUT_MARK}`);
-  if (options.decodeVertexColors === true) out = out.replace(COLOR_INCLUDE, DECODED_COLOR_FRAGMENT);
-  return out;
-}
-
-/** 光を受ける材質か(環境光・平行光で陰が付く材質)。 */
-export function isLitMaterial(material: Material): boolean {
-  const m = material as Material & Partial<Record<'isMeshStandardMaterial' | 'isMeshLambertMaterial' | 'isMeshPhongMaterial' | 'isMeshToonMaterial', boolean>>;
-  return m.isMeshStandardMaterial === true || m.isMeshLambertMaterial === true || m.isMeshPhongMaterial === true || m.isMeshToonMaterial === true;
-}
-
-const litOutputApplied = new WeakSet<Material>();
-
-/**
- * 光を受ける材質に符号化を当てる(`onBeforeCompile` と `customProgramCacheKey`)。光を受けない材質と、当て済みの材質には何もしない。
- * 当てたら真を返す。材質がもとから持つ `onBeforeCompile` は先に呼ぶ。
- */
-export function applyLitOutputEncoding(material: Material, options: LitOutputOptions = {}): boolean {
-  if (!isLitMaterial(material) || litOutputApplied.has(material)) return false;
-  litOutputApplied.add(material);
-  const own = Object.prototype.hasOwnProperty.call(material, 'onBeforeCompile') ? material.onBeforeCompile : null;
-  const ownKey = Object.prototype.hasOwnProperty.call(material, 'customProgramCacheKey') ? material.customProgramCacheKey.bind(material) : null;
-  const key = options.decodeVertexColors === true ? LIT_OUTPUT_VERTEX_SRGB_CACHE_KEY : LIT_OUTPUT_CACHE_KEY;
-  material.onBeforeCompile = (shader, renderer) => {
-    own?.call(material, shader, renderer);
-    shader.fragmentShader = encodeLitOutputShader(shader.fragmentShader, options);
-  };
-  material.customProgramCacheKey = () => (ownKey === null ? key : `${ownKey()}|${key}`);
-  material.needsUpdate = true;
-  return true;
-}
-
-/** 木の下のメッシュの光を受ける材質すべてに符号化を当てる(当てた材質の数を返す)。 */
-export function applyLitOutputEncodingTo(root: Object3D, options: LitOutputOptions = {}): number {
-  let count = 0;
-  root.traverse((node) => {
-    if (!(node as Mesh).isMesh) return;
-    for (const material of materialsOf(node as Mesh)) if (applyLitOutputEncoding(material, options)) count += 1;
-  });
-  return count;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -539,8 +490,6 @@ export class Model3dLayer {
     correction.add(content);
     this.models.add(outer);
     applyResolvedLoadCorrections(correction, corrections);
-    // 頂点色は復号しない(glTF の頂点色は線形。プレビューと同じ見え方にする)
-    applyLitOutputEncodingTo(content);
     applyPose(outer, pose);
     const requestedVisible = options.visible ?? true;
     outer.visible = requestedVisible && id !== this.#checkHidden && id !== this.#drawHidden;
@@ -917,7 +866,6 @@ export class Model3dLayer {
     if (!entry) return;
     if (show && entry.axes === null) {
       entry.axes = createAxesHelper('sv-model3d-axes');
-      applyLitOutputEncodingTo(entry.axes);
       entry.pose.add(entry.axes);
     }
     if (entry.axes !== null) entry.axes.visible = show;

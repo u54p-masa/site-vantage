@@ -323,7 +323,7 @@ function modelPixels(shown: Image, hidden: Image, cx: number, cy: number, r: num
   return { count: ch[0].length, p90: [p90(ch[0]), p90(ch[1]), p90(ch[2])] };
 }
 
-test('FT-3505 橙の GLB を 3D 表示へ置くと、面が黒でなく橙に見える(光を受ける材質の出力の符号化)', async () => {
+test('FT-3505 橙の GLB を 3D 表示へ置くと、面が黒でなく橙に見える(光源と出力が IVION + mmview2 と同じ)', async () => {
   app = await launchApp({ caseId: 'FT-3505' });
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await openAlpha(app);
@@ -344,7 +344,7 @@ test('FT-3505 橙の GLB を 3D 表示へ置くと、面が黒でなく橙に見
   console.log(`FT-3505 model pixels: ${JSON.stringify(face)}`);
 
   expect(face.count).toBeGreaterThan(1000);
-  // 線形のままの出力では光の当たる面でも R が 0x2b 前後(ほぼ黒)。sRGB へ符号化し、光源を three の今の単位の強さにすると (219, 146, 59) 前後の橙になる。
+  // mmview2 の 1 組だけの光源で線形のまま出すと、光の当たる面でも R が 0x2b 前後(ほぼ黒)。IVION の平行光 3 本を足すと (172, 71, 12) 前後の橙になる。
   expect(Math.max(...face.p90)).toBeGreaterThan(0x40);
   expect(face.p90[0]).toBeGreaterThan(face.p90[1]);
   expect(face.p90[1]).toBeGreaterThan(face.p90[2]);

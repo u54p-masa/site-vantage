@@ -4,18 +4,18 @@ import { AmbientLight, BoxGeometry, DirectionalLight, Group, LineBasicMaterial, 
 import { IfcLoader } from '../../../../src/renderer/view/model3d/ifc-loader.ts';
 import type { ResolvedLoadCorrections } from '../../../../src/renderer/view/model3d/load-corrections.ts';
 import {
-  AMBIENT_LIGHT_NAME,
-  DIRECTIONAL_LIGHT_NAME,
   FRAME_RENDER_ORDER,
   MODEL3D_LAYER_NAME,
   Model3dLayer,
   type Model3dLayerEngine,
   type ModelPose,
   OVERLAY_RENDER_ORDER,
+  SCENE_LIGHT_NAMES,
   TRANSPARENT_OPACITY,
   applyOverlayDrawOrder,
   createSceneLights,
   disposeThreeResources,
+  isSceneLight,
 } from '../../../../src/renderer/view/model3d/model3d-layer.ts';
 import { fakeIfcApi } from './model3d-fakes.ts';
 
@@ -49,7 +49,7 @@ function boxContent(size = 2, material: Material = new MeshStandardMaterial()): 
 }
 
 const layersIn = (scene: Scene) => scene.children.filter((c) => c.name === MODEL3D_LAYER_NAME);
-const lightsIn = (scene: Scene) => scene.children.filter((c) => c.name === AMBIENT_LIGHT_NAME || c.name === DIRECTIONAL_LIGHT_NAME);
+const lightsIn = (scene: Scene) => scene.children.filter(isSceneLight);
 
 describe('model3d-layer', () => {
   it('UT-1442 層は名前 sv-model3d の Group 1 つで、モデルを外側・補正・中身の 3 段で持ち、光源を層の外に 1 回置く', () => {
@@ -92,28 +92,50 @@ describe('model3d-layer', () => {
     e.frame();
     expect(ea.frame.matrixWorld.elements).toEqual(ea.outer.matrixWorld.elements);
     // 4. 光源の組がシーン直下に 1 組だけ(層の外)。層をもう一度作っても 1 組・層も 1 つ
-    expect(lightsIn(e.scene).map((l) => l.name)).toEqual([AMBIENT_LIGHT_NAME, DIRECTIONAL_LIGHT_NAME]);
+    expect(lightsIn(e.scene).map((l) => l.name)).toEqual([...SCENE_LIGHT_NAMES]);
     const again = new Model3dLayer(e.port);
     expect(layersIn(e.scene)).toEqual([again.root]);
-    expect(lightsIn(e.scene)).toHaveLength(2);
+    expect(lightsIn(e.scene)).toHaveLength(5);
     again.dispose();
     new Model3dLayer(e.port);
     expect(layersIn(e.scene)).toHaveLength(1);
-    expect(lightsIn(e.scene)).toHaveLength(2);
+    expect(lightsIn(e.scene)).toHaveLength(5);
     // 拾う口の対象は中身のメッシュだけで、どのモデルかを引ける
     expect(layer.modelIdOf(a.children[0]!)).toBeNull(); // 捨てた層
   });
 
-  it('UT-1450 光源の組は白の環境光 1.0 と、(100, 100, 100) から原点を照らす白の平行光 2.2', () => {
-    const [ambient, directional] = createSceneLights();
+  it('UT-1450 光源の組は IVION の平行光 3 本(0x555555 × 5.5)と mmview2 の 1 組(環境光 0x404040 × 0.5・平行光 0xffffff × 0.7)の 5 つ', () => {
+    const lights = createSceneLights();
+    expect(lights).toHaveLength(5);
+    const dirs: [number, number, number][] = [
+      [1, 0, 0.5],
+      [-0.7, 0.7, 0.5],
+      [-0.7, -0.7, -0.5],
+    ];
+    dirs.forEach((d, i) => {
+      const l = lights[i] as DirectionalLight;
+      expect(l).toBeInstanceOf(DirectionalLight);
+      expect(l.color.getHex()).toBe(0x555555);
+      expect(l.intensity).toBe(5.5);
+      const n = Math.hypot(...d);
+      l.position.toArray().forEach((v, k) => expect(v).toBeCloseTo(d[k]! / n, 12));
+      expect(l.target.position.toArray()).toEqual([0, 0, 0]);
+    });
+    const ambient = lights[3];
     expect(ambient).toBeInstanceOf(AmbientLight);
-    expect(ambient.color.getHex()).toBe(0xffffff);
-    expect(ambient.intensity).toBe(1.0);
+    expect(ambient.color.getHex()).toBe(0x404040);
+    expect(ambient.intensity).toBe(0.5);
+    const directional = lights[4];
     expect(directional).toBeInstanceOf(DirectionalLight);
     expect(directional.color.getHex()).toBe(0xffffff);
-    expect(directional.intensity).toBe(2.2);
+    expect(directional.intensity).toBe(0.7);
     expect(directional.position.toArray()).toEqual([100, 100, 100]);
     expect(directional.target.position.toArray()).toEqual([0, 0, 0]);
+    // 名前は SCENE_LIGHT_NAMES の順で重ならず、isSceneLight で見分けられる
+    expect(lights.map((l) => l.name)).toEqual([...SCENE_LIGHT_NAMES]);
+    expect(new Set(SCENE_LIGHT_NAMES).size).toBe(5);
+    for (const l of lights) expect(isSceneLight(l)).toBe(true);
+    expect(isSceneLight(new Group())).toBe(false);
   });
 
   it('UT-1443 描く順の材質の設定', () => {
@@ -217,7 +239,7 @@ describe('model3d-layer', () => {
     layer.add('x', boxContent(), NO_CORRECTION, pose(0));
     layer.dispose();
     expect(layersIn(e.scene)).toHaveLength(0);
-    expect(lightsIn(e.scene)).toHaveLength(2);
+    expect(lightsIn(e.scene)).toHaveLength(5);
     expect(layer.ids()).toEqual([]);
     // 同じ実体は 1 回だけ数える
     const shared = new BoxGeometry();

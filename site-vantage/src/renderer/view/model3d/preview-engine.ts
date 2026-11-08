@@ -1,7 +1,7 @@
 // ダイアログの中のプレビューの描画(詳細設計 §14.1.3・§14.8.2、機能設計 §13.14.2)。移植元は MM `cad/cad-model-preview.ts` の描画の部分。
 // 3D 表示とは別の WebGL のコンテキストと three のシーンを持ち、閉じたら即時に手放す。上方向は Z 軸、回転・ズーム・パンは慣性を付けない。
-// 光源は 3D 表示と同じ値(model3d-layer.ts の createSceneLights)。補正は読み直さずに当て直す。
-import { AxesHelper, Box3, Color, EdgesGeometry, Group, LineBasicMaterial, LineSegments, type Mesh, type Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+// 光源と出力は 3D 表示と同じ(model3d-layer.ts の createSceneLights、出力 LinearSRGBColorSpace)。補正は読み直さずに当て直す。
+import { AxesHelper, Box3, Color, EdgesGeometry, Group, LineBasicMaterial, LineSegments, LinearSRGBColorSpace, type Mesh, type Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { ResolvedLoadCorrections } from './load-corrections.ts';
 import { EDGE_COLOR, EDGE_THRESHOLD_DEG, applyResolvedLoadCorrections, createSceneLights, disposeThreeResources } from './model3d-layer.ts';
@@ -30,6 +30,8 @@ export class PreviewEngine {
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
     this.#renderer = new WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    // 出力は 3D 表示・IVION と同じく線形のまま(機能設計 §13.18.2)
+    this.#renderer.outputColorSpace = LinearSRGBColorSpace;
     this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.#scene.background = new Color(PREVIEW_BACKGROUNDS[0]);
     this.#scene.add(...createSceneLights());

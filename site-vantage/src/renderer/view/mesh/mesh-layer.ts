@@ -22,7 +22,7 @@ import type { CropBox } from '../../../shared/crop.ts';
 import { MESH_MARK_KINDS, type MeshMarkKind } from '../../../shared/mesh-api.ts';
 import { facesIndex, markLayers, visibleFaces } from '../../mesh/mesh-marks.ts';
 import type { MeshDrawState } from '../../services/mesh.service.ts';
-import { applyLitOutputEncoding, disposeThreeResources, ensureSceneLights } from '../model3d/model3d-layer.ts';
+import { disposeThreeResources, ensureSceneLights } from '../model3d/model3d-layer.ts';
 
 /** 印の色(機能設計 §16.8.4。テーマに依らない)。 */
 export const MESH_MARK_COLORS: Readonly<Record<MeshMarkKind, number>> = { far: 0xff8c00, filled: 0x22aa44, suspect: 0x9b3fd6, pointed: 0xe0201b };
@@ -92,9 +92,7 @@ export class MeshLayer {
     this.#faces = src.faces;
     this.#positions = new BufferAttribute(src.positions, 3);
     this.#colors = src.colors;
-    const bodyMaterial = new MeshLambertMaterial({ vertexColors: this.#colors !== null, flatShading: true, side: DoubleSide });
-    applyLitOutputEncoding(bodyMaterial, { decodeVertexColors: true });
-    const body = new Mesh(this.#geometry(new Uint32Array(0), true), bodyMaterial);
+    const body = new Mesh(this.#geometry(new Uint32Array(0), true), new MeshLambertMaterial({ vertexColors: this.#colors !== null, flatShading: true, side: DoubleSide }));
     body.renderOrder = MESH_RENDER_ORDER;
     this.#body = body;
     this.inner.add(body);

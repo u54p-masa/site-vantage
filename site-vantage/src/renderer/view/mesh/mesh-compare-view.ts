@@ -17,6 +17,7 @@ import {
   WebGLRenderTarget,
   WebGLRenderer,
   LinearFilter,
+  LinearSRGBColorSpace,
   SRGBColorSpace,
 } from 'three';
 import type { Vec3 } from '../../../shared/node-box.ts';
@@ -77,6 +78,8 @@ export class MeshCompareView {
     this.#canvas = canvas;
     this.#layer = layer;
     this.#renderer = new WebGLRenderer({ canvas, antialias: true });
+    // 出力は 3D 表示・IVION と同じく線形のまま(機能設計 §13.18.2)
+    this.#renderer.outputColorSpace = LinearSRGBColorSpace;
     this.#renderer.setPixelRatio(window.devicePixelRatio || 1);
     this.#photoMaterial = new ShaderMaterial({ vertexShader: PHOTO_VERTEX, fragmentShader: PHOTO_FRAGMENT, uniforms: { map: { value: null }, hasMap: { value: 0 } }, side: BackSide, depthWrite: false });
     this.#photoScene.add(new Mesh(new SphereGeometry(500, 64, 32), this.#photoMaterial));
