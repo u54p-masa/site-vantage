@@ -201,6 +201,7 @@ export class TransformGizmo {
   uniformScale = false;
 
   #target: Object3D | null = null;
+  #axes: ReadonlySet<GizmoAxis> | null = null;
   #mode: GizmoMode = 'translate';
   #builtMode: GizmoMode | null = null;
   #helperGroup: Group | null = null;
@@ -237,6 +238,19 @@ export class TransformGizmo {
 
   get mode(): GizmoMode {
     return this.#mode;
+  }
+
+  /** 出す軸(null は全部。詳細設計 §62.17.1)。含まない軸のハンドル・当たり・補助線を出さない。替えると作り直す。 */
+  get axes(): ReadonlySet<GizmoAxis> | null {
+    return this.#axes;
+  }
+
+  set axes(value: ReadonlySet<GizmoAxis> | null) {
+    const same = value === this.#axes || (value !== null && this.#axes !== null && value.size === this.#axes.size && [...value].every((a) => this.#axes!.has(a)));
+    if (same) return;
+    if (this.#dragging) this.cancel();
+    this.#axes = value;
+    if (this.#builtMode !== null) this.#rebuild();
   }
 
   get hoveredAxis(): GizmoAxis | null {
@@ -563,6 +577,16 @@ export class TransformGizmo {
       });
       helper = setupGizmo(axisLines());
     }
+    const axes = this.#axes;
+    if (axes !== null) {
+      for (const g of [gizmo, picker, helper]) {
+        for (const child of [...g.children]) {
+          if (axes.has(child.name as GizmoAxis)) continue;
+          disposeTree(child);
+          child.removeFromParent();
+        }
+      }
+    }
     this.#handleMaterials.clear();
     this.#hoveredAxis = null;
     for (const child of gizmo.children) {
@@ -579,4 +603,30 @@ export class TransformGizmo {
     this.#pickerGroup = picker;
     this.root.add(gizmo, picker, helper);
   }
+}
+
+/**
+ * 試験の口のギズモの点(詳細設計 §62.23): 中心と各軸の先(移動・回転は 0.5、尺度は 0.8)の画面の px。回転は輪の上の 45° の点 rx・ry・rz も返す
+ * (x・y・z の点は 2 つの輪の交わりに乗るので掴むとどちらの輪かが定まらない)。axes が null でなければ出していない軸の点を除く。出していなければ空。
+ */
+export function gizmoProbeHandles(gizmo: TransformGizmo, px: (p: readonly [number, number, number]) => { x: number; y: number } | null): { name: string; x: number; y: number }[] {
+  const handles: { name: string; x: number; y: number }[] = [];
+  if (gizmo.target === null || !gizmo.root.visible) return handles;
+  const root = gizmo.root;
+  root.updateMatrixWorld(true);
+  const axes = gizmo.axes;
+  const shown = (axis: GizmoAxis): boolean => axes === null || axes.has(axis);
+  const put = (name: string, local: readonly [number, number, number]): void => {
+    const p = root.localToWorld(new Vector3(local[0], local[1], local[2]));
+    const s = px([p.x, p.y, p.z]);
+    if (s !== null) handles.push({ name, ...s });
+  };
+  const reach = gizmo.mode === 'scale' ? 0.8 : 0.5;
+  put('center', [0, 0, 0]);
+  for (const [name, local] of [['x', [reach, 0, 0]], ['y', [0, reach, 0]], ['z', [0, 0, reach]]] as const) if (shown(name)) put(name, local);
+  if (gizmo.mode === 'rotate') {
+    const r = 0.5 * Math.SQRT1_2;
+    for (const [name, axis, local] of [['rx', 'x', [0, r, r]], ['ry', 'y', [r, 0, r]], ['rz', 'z', [r, r, 0]]] as const) if (shown(axis)) put(name, local);
+  }
+  return handles;
 }

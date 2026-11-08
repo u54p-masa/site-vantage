@@ -109,10 +109,9 @@ cases:
     design_ref: "functional-design.md §63.4、functional-design.md §63.5、functional-design.md §62.13"
     precondition: "接続先: 偽(計測の棟)。新しい起動で手順 L の後、F1 に手順 G、Measure 棟を開き、左パネルのプロジェクトの区画で「本館 空調改修」を作る。"
     steps:
-      - "project-menu を押して project-cmd-setIntake を押し、プロジェクトを取り込み先にする。手順 RT で右パネルのスペースクリアの区画(hideVolume)を出して hide-volume-new-rect を押し、そのまま hide-volume-save を押す。project-row と project-intaken を読む。"
-      - "手順 RT で右パネルの POIツールの区画を出し、data-kind が hideVolume の行をダブルクリックする。右パネルのスペースクリアの区画(right-section-hideVolume)・hide-volume-row の選択・hide-volume-toggle・hide-volume-draft を読む。"
+      - "project-menu を押して project-cmd-setIntake を押し、プロジェクトを取り込み先にする。手順 RT で右パネルのスペースクリアの区画(hideVolume)を出し、view-canvas の中央の px で pickAt が kind cloud になる点を p として手順 HB(p)(§2.20)で矩形を置き、hide-volume-save を押す。project-row と project-intaken を読む。"
+      - "手順 RT で右パネルの POIツールの区画を出し、data-kind が hideVolume の行をダブルクリックする。右パネルのスペースクリアの区画(right-section-hideVolume)・hide-volume-row の選択・hide-volume-toggle・口 HS(§2.20)を読む。"
     expected:
       - "data-kind が hideVolume の行が 1 件で、名前が保存した立体の名前(hide-volume-name と同じ)。project-intaken にその名前が出る。"
-      - "スペースクリアの区画が出て、その立体の行が選ばれた見た目(current)になり、スイッチは入りのまま、hide-volume-draft は出ない(編集を始めない)。"
+      - "スペースクリアの区画が出て、その立体の行が選ばれた見た目(current)になり、スイッチは入りのまま、口 HS は null(編集を始めない)。"
     cleanup: "§2.6"
-    note: "2026-11-08: 2026-11-07 に表示・断面の区画を除き、スペースクリアは右パネルの独立の区画 hideVolume にあるので、区画の名前を改めた。"

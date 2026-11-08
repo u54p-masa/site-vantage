@@ -8,13 +8,13 @@ meta:
   kind: functional
   updated: '2026-11-08'
   last_run:
-    date: '2026-11-08'
+    date: '2026-11-09'
     by: "機能試験実行者(Claude Opus 5.5、サブエージェント 1 体)"
-    task: "../../tasks/doing/20261108-site-vantage-physics-drag-slow.md"
-    environment: "簡易物理のドラッグが重い不具合の修正(当たり判定の打ち切りと外接箱の近道。contact.ts・sweep.ts・drop.ts)の影響範囲の回帰: FT-4700〜FT-4709(e2e/model-physics.spec.ts)・FT-4781〜FT-4794(model-physics-mode.spec.ts)・FT-4730〜FT-4755(model-physics-ops.spec.ts)・FT-4756〜FT-4780(model-physics-ops-2.spec.ts)を spec をそのまま流した。npm run test:e2e(--production --test-hooks のビルド 1 回 + xvfb-run、workers 1)で 67 test を 59.2 分(66 pass・1 fail)、落ちた FT-4749 だけ同じビルドで xvfb-run -a npx playwright test -g で 2 回流し直した(2 pass、各約 50 秒)。偽 IVION、ローカルの devcontainer、Xvfb。site-vantage f415bac6e + 未コミットの修正。"
-    renderer: "Electron: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(FT-4781 の app.webglRenderer() による実測)。参考: bash .devcontainer/gpu/check-gpu.sh の Chrome は ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 2060), OpenGL ES 3.1)。今回の 75 件は口(project・pickAt・model3d・physics 等)の値と DOM で判定し、見た目の判定は無い。"
-    summary: {pass: 75, fail: 0, blocked: 0}   # 今回のタスクの範囲(FT-4700〜FT-4709・FT-4730〜FT-4794 の 75 件)。FT-4749 は通しの 1 回目で落ち、単独の流し直し 2 回で pass(間欠 → common_causes[15])
-    not_executed: "対象外: 上の 75 件以外のすべて(結果は各エントリの日付を参照)。範囲の中の実施しなかったケース・blocked は無し。"
+    task: "../../tasks/doing/20261108-site-vantage-hide-volume-mmview2-ops.md"
+    environment: "common_causes[16](セッションの間に向き・固定の選択肢が disabled)の修正(viewport.ts の viewOps)の後の再試験: FT-4400・FT-4401・FT-4402・FT-4404・FT-4405・FT-4406・FT-4411・FT-4417・FT-4422 の 9 件(FT-4401・FT-4402 は FT-4400 → FT-4405 の直列の途中なので一緒に流した)。e2e/support/hide-volume.ts・e2e/hide-volume.spec.ts・e2e/hide-volume-2.spec.ts の回避(tryOrient が押せないと偽を返して ORIENT_BLOCKED に記録する分岐、手順 HM のキャンセルして鳥瞰にしてから置き直す分岐、FT-4417 の同じ回避)を外し、向きの選択肢が押せることを expect(toBeEnabled)で確かめる形に戻した。npm run test:e2e -- e2e/hide-volume.spec.ts e2e/hide-volume-2.spec.ts -g ...(--production --test-hooks のビルド 1 回 + xvfb-run、workers 1)で 8 pass・1 fail(FT-4417)、同じビルドで FT-4417 単独 2 回 pass、9 件の通しをもう 1 回流して 9 pass。偽 IVION のドールハウス棟・地図棟、ローカルの devcontainer、Xvfb。site-vantage 422a102f0 + 未コミットの実装。"
+    renderer: "Electron: SwiftShader(e2e/support/app.ts の起動引数 --use-angle=swiftshader 固定。今回の実行での webglRenderer の実測はしていない。前回 FT-4410 の実測は ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero))))。参考: bash .devcontainer/gpu/check-gpu.sh の実効レンダラ(2026-11-09 実測)は ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 2060), OpenGL ES 3.1)。判定は口(hideVolume・project・pickAt・dollhouse・floorMap)・DOM・settings.json と、点の色そのままの緑・赤の点の数で、陰影・テクスチャに依らない(→ common_causes[0])。"
+    summary: {pass: 9, fail: 0, blocked: 0}   # 今回の範囲の 9 件。FT-4417 は 1 回目の通しで 1 度 fail し、流し直し 3 回は pass(→ common_causes[17])
+    not_executed: "対象外: 上の 9 件以外のすべて(FT-4403・FT-4410・FT-4412〜FT-4416・FT-4418〜FT-4421・FT-4423〜FT-4428・FT-4505 を含む。結果は各エントリの日付を参照)。範囲の中の実施しなかったケース・blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -32,6 +32,8 @@ meta:
       - "機能試験仕様 model-physics-mode.yml の FT-4788(v 5 cm)の置いた底の下限 0.039 は浮きを 0.4 v と丸めた値で、機能設計 §65.7.1 の包む球(半径 v/2 × √3)の最小の浮き (√3 − 1)/2 v ≈ 0.366 v(= 0.0183)より厳しい。床の点の格子とボクセルの中心がそろうと底 0.02 + 0.366 v = 0.0383 になり落ちる(v 1 cm の FT-4785 も 0.0237 で同じ 0.366 v)。spec は下限を 0.02 + 0.366 v へ補正した。仕様(と §65.13 の「0.4〜1.4 v」「0.37〜1.37 v」)を 0.366 v に改める(仕様作成者、2026-11-08)。"
       - "キャッシュを読む間(サービスの状態 loading)も、状態行はパネルの statusText が building と同じ文言で段階の無い「索引: 構築中 0%」を出す。タイル化のタスクで索引の読みが塊ごとの IPC(physics:index-open / index-read)になり読む時間が延びたため、再起動の後に開き直す FT-4783(回帰)・FT-4792・FT-4794 で 100 ms の読み取り・MutationObserver がこの行を拾い、仕様の「構築中が一度も出ない」で落ちた。作り直していないことは、段階付き(階層を読む・点を読む・間引く)の構築中が無いことと、口 H の ipcLog で index-open が値を返し index-read があり index-put-begin(構築の後の保存)が 0 であることで確かめ、spec の判定をそれに補正した。仕様(期待の「構築中」を「段階付きの構築中」か IPC の判定へ)と、loading の文言を構築中と分けるか(機能設計 §65.4 の状態行に loading の行が無い)を仕様作成者・機能設計者が決める(2026-11-08)。"
       - "FT-4749(ライブラリのアイテムを立方体の上面へドロップ)が 4 本の通し(67 test・約 60 分)の中で 1 回だけ、2 つ目のドロップの後に読んだ lib-c1 の 2 行目の位置が 1 つ目と同じ (57.95, 62.85, 0.52) になって落ちた。同じビルドの単独の流し直し 2 回は (56, 64.0008, 1.54) で pass。推定: ドロップの直後に口 model3d() の行を読む間の race(2 行目の位置が決まる前か行の並びの入れ替わり)。今回の当たり判定の修正(contact.ts・sweep.ts・drop.ts)は上面への接地の結果を変えていない(流し直しで期待どおり)。未切り分け(2026-11-08、タスク 20261108-site-vantage-physics-drag-slow)。"
+      - "スペースクリアのセッションの間(置く前・置いた後・編集)は、3D 表示の帯の「視点の操作」の向き(view-orient-top / -bird など)と固定の選択肢が押せない。viewport.ts の viewOps が orientOps・lockOps に hide.editing() を渡して disabled にしている(平面図で描いていた頃の名残と推定)。機能設計 §62.4.8「セッションの間もいつでも視点を動かせる」と、セッションの中で向きを変える試験の手順(手順 HM の鳥瞰・手順 HF の上からへ戻す・FT-4411 手順 2・FT-4417 の前提)に合わない。再現: ドールハウス棟で「追加」か右クリックの「スペースクリアを追加」→ 帯の視点の操作を開くと向きの 4 つが disabled。spec は押せなければ記録して、セッションの前に向きを変える回避で残りを確かめた(2026-11-08、FT-4400 ほか 7 件)。(2026-11-09 解消: viewport.ts の viewOps で orientOps・lockOps の disabled の条件から hide.editing() を外した。回避を外した spec で 7 件とも pass。)"
+      - "スペースクリアの高さのハンドルのドラッグの途中で Esc を押して離した直後、口 hideVolume の handles が Esc 前のドラッグの位置(上面 2.5 m のはずが画面 y 338 ≈ 0.6 m 付近)を返すことがある。FT-4417 の 1 回目の通し(2026-11-09)でだけ起き、3 度目の HD がハンドルを外して高さが変わらず fail、同じビルドの流し直し 3 回は y 277(2.5 m)を返して pass。推定: Esc でセッションが戻った後、ハンドルの画面位置の計算(描く前の同期)が次の描画まで走らず、離して 300 ms の待ちでは間に合わない場合がある(未切り分け。製品側で Esc の後に描き直しを頼むか、spec でハンドルの位置がセッションの top と合うまで待つか)。 2026-11-09 に spec 側で対処: FT-4417 の 3 度目のドラッグの前に、高さのハンドルの位置が Esc 前の位置(s1 のとき)に揃うまで expect.poll で待つ。同じビルドで 3 回続けて pass。"
 results:
   FT-71: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-72: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -189,7 +191,7 @@ results:
   FT-4502: {status: pass, date: '2026-11-08', note: "e2e/project-explorer.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-4503: {status: pass, date: '2026-11-08', note: "e2e/project-explorer.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-4504: {status: pass, date: '2026-11-08', note: "e2e/project-explorer.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4505: {status: pass, date: '2026-11-08', note: "e2e/project-explorer.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
+  FT-4505: {status: pass, date: '2026-11-08', note: "e2e/project-explorer.spec.ts で pass。手順 HB で置いて保存すると取り込み先に hideVolume の行 1 件(名前一致)・project-intaken に名前、POI ツールからのダブルクリックで区画が出て current・入り・口 HS null。spec の補正: Measure 棟は中央の px に点が無いので、中央から渦を巻いて最初に cloud に当たる px((419,374))を p にした。"}
   FT-1100: {status: blocked, date: '2026-11-08', note: "e2e/ft-mesh.spec.ts で blocked(環境 I(inference/.venv の本物の推論の部品、CUDA 無し)、偽 IVION、SwiftShader、単独、worktree 4d325cd02、Mesh 部屋 3 cm・大部屋 5 cm・ボクセル 5 cm)。「飛ばす段階が無い」を判定できない(CUDA の GPU が無く補完と指摘が飛ぶ → common_causes[11])。節の形・クロップ中だけ押せること等の他の期待は合う。"}
   FT-1101: {status: pass, date: '2026-11-08', note: "e2e/ft-mesh.spec.ts で pass(環境 I(inference/.venv の本物の推論の部品、CUDA 無し)、偽 IVION、SwiftShader、単独、worktree 4d325cd02、Mesh 部屋 3 cm・大部屋 5 cm・ボクセル 5 cm)。"}
   FT-1102: {status: pass, date: '2026-11-08', note: "e2e/ft-mesh.spec.ts で pass(是正 85d21139b(マージ 41d9a48b3)の後の流し直し。環境 I(inference/.venv の本物の推論の部品、CUDA 無し)、偽 IVION、SwiftShader、単独、Mesh 部屋 3 cm・大部屋 5 cm・ボクセル 5 cm)。"}
@@ -417,11 +419,29 @@ results:
   FT-4102: {status: pass, date: '2026-11-08', note: "e2e/view-lock.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-4103: {status: pass, date: '2026-11-08', note: "e2e/view-lock.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-4104: {status: pass, date: '2026-11-08', note: "e2e/view-lock.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4404:
-    status: pass
-    date: '2026-11-06'
-    note: "e2e/hide-volume.spec.ts で pass(E2E 化。偽 IVION の地図棟、1.3 分)。view-fit 後 緑 10,831・赤 10,635 → 手順 HM の後 緑 0・赤 10,635、行が選んだ見た目。押したまま頂点は HM の (47.5, 59)〜(52.5, 69) のまま、離すと x +11 m(58.5〜63.5、y 不変)で 緑 10,831・赤 0。−x へ動かす途中の Escape で頂点は手順 3 のまま、緑 10,831・赤 0。証跡 temp/site-vantage-ft-shots/FT-4404/(描画は SwiftShader → common_causes[0])。"
-  FT-4406:
-    status: pass
-    date: '2026-11-06'
-    note: "e2e/hide-volume.spec.ts で pass(偽 IVION の地図棟、1.0 分)。口 HO: 作る前 0 本 → 1 本 segments 12・HM の 4 点で底 0 / 上 3・color 15029067(0xE5534B)・widthPx 2・dashed 偽・halo 偽。底面の辺の上の点の pickAt は kind cloud。切ると 1 本 segments 12・widthPx 1.5・dashed 真、選ぶと widthPx 3・halo 真・口 F の selected 真。+x 11 m のドラッグで points が x 58.5〜63.5(y・高さ不変)、削除で 0 本。証跡 temp/site-vantage-ft-shots/FT-4406/outline.png ほか(SwiftShader → common_causes[0])。"
+  FT-4404: {status: pass, date: '2026-11-09', note: "e2e/hide-volume.spec.ts で pass(common_causes[16] の修正の後、回避を外してセッションの間に向きを押す手順で。2 回流して 2 回とも pass)。囲んで緑 0・赤 11106、地図のクリックで current、離す前は V0、+11 m で (60.5,59.5)〜(62.5,68.5)・緑 11138・赤 0、Esc の後もそのまま。"}
+  FT-4406: {status: pass, date: '2026-11-09', note: "e2e/hide-volume.spec.ts で pass(common_causes[16] の修正の後、回避を外してセッションの間に向きを押す手順で。2 回流して 2 回とも pass)。segments 12・赤・2 px 実線 / 切で 1.5 点線 / 選択で 3 halo、地図で +11 m に付いて動き、削除で 0 本、底面の辺の上の pick は cloud。"}
+  FT-4400: {status: pass, date: '2026-11-09', note: "e2e/hide-volume.spec.ts で pass(common_causes[16] の修正の後、回避を外してセッションの間に向きを押す手順で。2 回流して 2 回とも pass)。手順 HM の鳥瞰はセッションの間に押せた。前 緑 43173・赤 43162・87845 点、保存後 緑 0・赤 43162・87845 点、行 1・name「スペースクリア 1」・rect。"}
+  FT-4401: {status: pass, date: '2026-11-09', note: "e2e/hide-volume.spec.ts で pass(FT-4400 を回避なしで流した後の状態から。2 回とも pass)。切 緑 42241 → 入 0 → 選択した除去を OFF 42241・トグル切 → ON 0・トグル入。"}
+  FT-4402: {status: pass, date: '2026-11-09', note: "e2e/hide-volume.spec.ts で pass(FT-4400 を回避なしで流した後の状態から。2 回とも pass)。再起動後 行 1・「スペースクリア 1」・4 頂点・入り、緑 0・赤 43162。hideVolumes は 1 立体・rect・V0 (49.45,59.5)〜(51.45,68.5)・底 0・上 3.5・入り。"}
+  FT-4403: {status: pass, date: '2026-11-08', note: "e2e/hide-volume.spec.ts で pass。押せない理由は順に notPlaced・nameEmpty・nameTooLong・invalidShape(0.05 × 0.05 m)、名前を空にしても invalidShape が先。spec で name-input の入力・置いた直後の DOM の反映を 0.5 秒待つ(待たないと読みが前の値になる)。"}
+  FT-4405: {status: pass, date: '2026-11-09', note: "e2e/hide-volume.spec.ts で pass(common_causes[16] の修正の後、回避を外してセッションの間に向きを押す手順で。2 回流して 2 回とも pass)。手順 HF の上からへ戻すは編集のセッションの間に押せた。kind edit・targetId・V0、題「スペースクリアを編集」・編集中の印・トグルと編集は押せず緑 40443、キャンセルで緑 0・入り・V0、削除の確認の題と本文、0 行で緑 43173。"}
+  FT-4410: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。隅 (40,40) の右クリックに項目無し、並びは load・library・draw-polygon・draw-rect・hide-volume、q (55.9,63.9,0) の矩形・name「スペースクリア 1」・shape モード・embed が一覧の下、置いた後の右クリックに項目無し。spec の補正: HA の pickAt の許容 0.05 → 0.2 m(→ common_causes[10]、以下同じ)。"}
+  FT-4411: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-2.spec.ts で pass(common_causes[16] の修正の後、回避を外してセッションの間に向きを押す手順で。2 回流して 2 回とも pass)。手順 2 の上からへ戻すは押せた。placed 偽・shortcutsEnabled 偽・案内文・5 つとも「形を置くと選べます」・追加は押せない、左ドラッグで yaw 90 → 117.9°・placed 偽のまま、クリックで q の矩形、2 度目のクリックで動かない。"}
+  FT-4412: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。corner 4・ギズモ無し・クリックで不変、(+,+) を (qx+2, qy+1.5) へ、(qx−3, qy−3) で 0.05 × 0.05 m に止まる、Esc で戻り mode shape。"}
+  FT-4413: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。30° の V1 を同じ順の 4 頂点(面積正)で引き継ぎ、確認無し、vertex 4・mid 4・height 1、ツールチップ「矩形には戻せません」、どのモードでも変換とラジオ無し。spec の補正: 口 HS の space は保った値(object)を返す(詳細設計 hide-volume-session.md「値は保つ」)ので、移動の +X がサイトの +X(+0.01, 0)に動くことで判定。"}
+  FT-4414: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。頂点 0 の押下で選択、頂点 2 を (qx+1.5, qy+1.5)、中点の押して離すだけは 4 のまま、ドラッグで離す前から 5・頂点 1 (qx, qy−1.5)・selected 1、保存で 5 頂点の polygon。spec で変換の後にハンドルが描き直されるのを待つ。"}
+  FT-4415: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。未選択は「点を選んでください」、5 頂点で Delete → 4・selected 0、「選んだ点を削除」→ V2 の 2・3・4・selected 0・「頂点は 3 個より少なくできません」、Backspace で 3 のまま、保存は 3 頂点。"}
+  FT-4416: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。離す前は頂点 0 が (qx+2, qy+0.5)、離すと V3 に戻り notice intersect・「辺が交差するため、その操作はできません。」、頂点 2 の押下で notice null・空。"}
+  FT-4417: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-2.spec.ts で pass(回避を外し、HA の後にセッションのまま鳥瞰にする手順で。4 回中 3 回 pass)。離す前 top 2.5・bottom 0・topFill 真、離して偽・0.001 の倍数、Esc で 2.5・shape、下げて高さ 0.01 m で止まる。1 回目の通しだけ 3 度目の HD の掴む点が Esc 前の位置で高さが変わらず fail(→ common_causes[17])。"}
+  FT-4418: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。ギズモ center・x・y・z、ラジオ object、x の HD で中心 (qx+2, qy)、+Z で底・上 +0.1、45° で object (+0.0707, +0.0707)・site (+0.1, 0)、多角形はラジオ無し。spec の補正: ギズモの HD は §2.19 の PD と同じく中心の差だけ動かす。水平面は口に無いので xy の近似を掴み X・Y が動くことで見た。"}
+  FT-4419: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。ギズモ center・z・rz(rx・ry 無し)、x・y の 4 つは「水平の回転だけができます」、+Z で 15°、輪の 30° の弧で 45°・中心不変、Esc で 45° のまま。spec の補正: 0.1° の倍数は頂点の 0.001 m の丸めの揺れ ±0.03° の幅で見た。"}
+  FT-4420: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。ギズモ・ハンドル・ラジオ無し、vertical 既定、水平にするは「スペースクリアはいつも水平です」、水平 + 原点で中心 r、垂直 + 下面で底 r2.z・中心不変、pos-x で plate 真・origin で偽。spec の補正: 基準点の選択肢は制限で変わる(垂直に ±X は無い)ので、手順 4 は水平にしてから pos-x。"}
+  FT-4421: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。名前の既定「スペースクリア 2」、ギズモ・ハンドル無し、ダイアログ無しで保存、行は「スペースクリア 1」「柱の周り」・2 行目は入り、hideVolumes の 2 番目が「柱の周り」・入り・q の矩形。"}
+  FT-4422: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-2.spec.ts で pass(common_causes[16] の修正の後、回避を外してセッションの間に向きを押す手順で。2 回流して 2 回とも pass)。前提の手順 HM の鳥瞰は押せた。kind edit・targetId・V0・題「スペースクリアを編集」・追加は押せず・outlines に無く preview の id、保存で同じ ID・x の大きい 2 頂点 +1 m・切りのまま・緑 42607。"}
+  FT-4423: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。追加のキャンセルで確認無し・行 0・preview null・outlines 空・hideVolumes の行無し、編集の × で行 4 頂点・入り・outlines と hideVolumes が V1(rect)のまま。"}
+  FT-4424: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。チェックと編集の上のダブルクリックで view 不変(編集は始まったのでキャンセル)、名前のダブルクリックで yaw 90・pitch −45 のまま位置が移り、8 隅が 870 × 640 の中、行が current。"}
+  FT-4425: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。1 行目のホバーで 1 行目の枠線がマゼンタ・2 px・実線、2 行目は赤、hoverId が 1 行目、外すと両方赤・null、直している行のホバーでマゼンタ無し・preview の id が 1 行目。"}
+  FT-4426: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。embed で一覧の下、poi の間は shown null で口 HS と preview は残り、戻すと同じ題・shape、float で (16,16)、(200,120) のドラッグで (216,136)、始め直しても (216,136)、dock で embed・窓無し。"}
+  FT-4427: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。体積の計測を始めると口 HS と preview が null・hideVolumes の行無し、区画の行 0・追加は押せない。"}
+  FT-4428: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。再起動の後も float・(216,136)、dock にして再起動すると embed。"}

@@ -46,7 +46,8 @@ updated: 2026-11-08
 | [`test-functional/left-select.yml`](test-functional/left-select.yml) | 左パネルの選択と開く・情報のサブパネル(正常系の主なケース) | FT-3800〜FT-3809 |
 | [`test-functional/top-bar.yml`](test-functional/top-bar.yml) | トップバーの利用者名とユーザーメニュー(正常系の主なケース) | FT-4000〜FT-4009 |
 | [`test-functional/view-lock.yml`](test-functional/view-lock.yml) | ビューの固定(正常系の主なケース) | FT-4100〜FT-4109 |
-| [`test-functional/hide-volume.yml`](test-functional/hide-volume.yml) | スペースクリア(正常系の主なケース) | FT-4400〜FT-4409 |
+| [`test-functional/hide-volume.yml`](test-functional/hide-volume.yml) | スペースクリアの効き目・入切・保存・2D フロアマップ・枠線(正常系の主なケース) | FT-4400〜FT-4409 |
+| [`test-functional/hide-volume-2.yml`](test-functional/hide-volume-2.yml) | スペースクリアを 3D 表示で置いて整える操作(主なケース) | FT-4410〜FT-4429 |
 | [`test-functional/project-explorer.yml`](test-functional/project-explorer.yml) | プロジェクトエクスプローラー(正常系の基本) | FT-4500〜FT-4509 |
 | [`test-functional/cad-convert.yml`](test-functional/cad-convert.yml) | CAD 変換の部品: 導入・点検・中止・取り除き、ネイティブと wasm の変換、変換結果の再利用、配置 1 回 1 変換、モーダルの上の札の中止、属性編集のプレビュー、部品の木の節名、閉じるときの子の停止(主なケース) | FT-4712〜FT-4725 |
 | [`test-functional/model-physics-mode.yml`](test-functional/model-physics-mode.yml) | 簡易物理の索引の方式(代表点・ビットマップ)の切替、ビットマップでの止まる・置く・滑る・乗り越える(正常系の主なケース)、タイル単位の構築とキャッシュの塊の読み書き | FT-4781〜FT-4794 |
@@ -312,6 +313,30 @@ updated: 2026-11-08
 - 階(落下先の Z): 偽 IVION の `setSiteModel(150, …)` でドールハウス棟に階 1 つ(`scs_z_min` 0・`scs_z_max` 3)を置く。
 - ライブラリ: アイテムの登録は `e2e/model3d.spec.ts` と同じ(`library-add`・`library-add-file`)。ドロップは `library-item` を `view-canvas` の点の px へドラッグする。
 
+### 2.20. スペースクリアの試験(FT-4400〜FT-4429)
+
+ケースは `test-functional/hide-volume.yml`(効き目・入切・保存・2D フロアマップ・枠線)と `test-functional/hide-volume-2.yml`(3D 表示で置いて整える操作)。見本は `site-vantage/e2e/hide-volume.spec.ts`。形の表・判定の式・保存の検証・幾何の細部(自己交差の判定・高さの換算・頂点の上限・既定の名前の N)は単体試験(`test-unit/hide-volume.yml`)が持つ。
+
+- 部屋: ドールハウス棟(§2.13。ID 150)と、2D フロアマップを使うケース(FT-4404・FT-4406)の地図棟(§2.12。ID 140)。どちらも部屋はサイト座標 x 50〜62・y 60〜68・z 0〜3 で、−x の壁(x 50)が緑、+x の壁(x 62)が赤、床(z 0)が灰。偽 IVION は `extraSites` に `dollhouseRoomSite()`(足場は `e2e/dollhouse.spec.ts`)か `panoMapSite()`(足場は `e2e/map-crop.spec.ts` の launch。`setSiteModel(140, mapSiteModel())` も呼ぶ)を足して立てる。地図棟の 2D フロアマップは口 F の open が真で maps + tiles が 1 以上になるまで待つ。
+- 手順 HR(部屋): 手順 L の後、F1 に手順 G。部屋のサイトを開いて落ち着くのを待ち、手順 RT で `hideVolume` を開く。`view-fit` を押し、視点の向きを上から(`view-orient-top`)にして落ち着くのを待つ。
+- 手順 HF(数える視点): `view-fit` を押して落ち着くのを待ってから数える。数え終えたら視点の向きを上からへ戻して落ち着くのを待つ。
+- 緑・赤の画素(§2.2 の色の画素の読み替え): 枠線の赤 (229, 83, 75) とプレビューの水色を壁の色に数えないよう、赤は R が G・B の 4 倍を超える画素、緑は G が R・B の 4 倍を超える画素で数える。
+- 口 HO・HS・HH・HG: レンダラの evaluate で `__siteVantageTestRenderer.hideVolume()` を読む(機能設計 §62.9)。
+  - 口 HO(枠線): `outlines`(立体ごとの id・segments(線分の数)・points(サイト座標)・color(赤かマゼンタ)・widthPx・dashed・halo)と `preview`(`{id, segments, points, color, widthPx: {bottom, rest}}`。セッションの形を出していなければ null)。
+  - 口 HS(セッション): `session`(無ければ null)。`kind`(`create` / `edit`)・`targetId`・`placed`・`mode`(`move` / `rotate` / `relocate` / `shape` / `attributes`)・`space`(`site` / `object`)・`shape`(`rect` / `polygon` / 置く前は null)・`vertices`(サイト座標)・`bottom`・`top`・`name`・`selected`(選んだ頂点の番号か null)・`saveBlock`([保存]を押せない理由の名前 `notPlaced` / `invalidShape` / `nameEmpty` / `nameTooLong`。押せれば null)・`notice`(知らせの行の理由の名前か null)・`shortcutsEnabled`・`topFill`(上面を塗っているか)。矩形の中心は `vertices` の平均、幅・奥行は頂点 0→1・1→2 の長さ、向き θ は頂点 0 から頂点 1 への向きの角(+ は上から見て反時計回り)。
+  - 口 HH(ハンドル): `handles`(`[{kind, index, x, y, selected}]`。`kind` は `corner` / `vertex` / `mid` / `height`、x・y は `view-canvas` の左上からの px。形状編集でなければ空)。ケースの書き方は、矩形の角 `(−,−)`・`(+,−)`・`(+,+)`・`(−,+)` が corner の index 0〜3、「頂点 i」が vertex の index i、「中点 i」が mid の index i(頂点 i と i + 1 の間)、「高さ」が height。
+  - 口 HG(ギズモと姿): `gizmoHandles`(口 `model3d()` と同じ形。ケースの「ギズモの x」などは §2.19 の手順 PD の名前)・`plate`(基準面の板を出しているか)・`hoverId`(ホバーの立体の ID)・`panel`(`{dock, x, y, width, embedHeight, shown}`。ケースの「姿」は `shown`(`float` / `embed` / 出していなければ null)、「窓の位置」は x・y(中央パネルの左上からの px))。
+- 区画: コマンドバーの追加 `hide-volume-add`、行の編集 `hide-volume-edit`(ほかは機能設計 §62.3 の data-testid)。行の名前の `hide-volume-name` は `hide-volume-row` の中で引く。
+- 操作パネルの宿: 埋め込み `hide-volume-embed`(分割ハンドル `hide-volume-embed-split`。見出しの題 `hide-volume-ops-title`・フローティングにする `hide-volume-panel-float`・閉じる `hide-volume-ops-close`)と、窓 `hide-volume-floating`(`data-x`・`data-y` に位置。移動ハンドル `hide-volume-floating-head`・右パネルへ埋め込む `hide-volume-panel-dock`・閉じる `hide-volume-floating-close`)。ケースの「×」は出ている宿の閉じるボタン。
+- 操作パネルの中(宿の中で引く): ショートカット `hide-volume-mode-{move|rotate|relocate|shape|attributes}`(送り `hide-volume-mode-prev`・`-next`・`-expand`)、案内文 `hide-volume-guide`、座標系 `hide-volume-space-site`・`hide-volume-space-object`、移動 `hide-volume-move-step`(mm。10 cm は 100)・`hide-volume-move-preset`・`hide-volume-move-{x|y|z}-{plus|minus}`、回転 `hide-volume-rotate-step`(°)・`hide-volume-rotate-preset`・`hide-volume-rotate-{x|y|z}-{plus|minus}`、再配置 `hide-volume-reloc-limit-{vertical|horizontal}`・基準点 `hide-volume-reloc-pivot`(値は §2.19 の手順 PR と同じ `origin`・`top`・`bottom`・`pos-x`・`neg-x`・`pos-y`・`neg-y`)・水平にする `hide-volume-reloc-level`・選択面に合わせる `hide-volume-reloc-align`、選んだ点を削除 `hide-volume-delete-point`、領域をポリゴンにする `hide-volume-convert-polygon`、名前の欄 `hide-volume-name-input` と欄の下の文 `hide-volume-name-error`、知らせの行 `hide-volume-notice`、下端 `hide-volume-cancel`・`hide-volume-save`。押せるかは `aria-disabled`、理由はツールチップ(`title`)で読む。
+- 手順 HA(p): 口 P の `project` で p を画面へ写し、その px で `pickAt` を読む(kind が cloud で p から 0.05 m 以内であること)。当たった点を q と控え、同じ px を右クリックして `view-menu-hide-volume` を押し、`session.placed` が真になるまで待つ。
+- 手順 HB(p): `hide-volume-add` を押して `session.placed` が偽になるまで待ち、p の px の `pickAt` で q を控え、同じ px を左クリック(押して動かさずに離す)して `session.placed` が真になるまで待つ。
+- q の矩形: `shape` が `rect` で、`vertices` が (qx − 1, qy − 1)・(qx + 1, qy − 1)・(qx + 1, qy + 1)・(qx − 1, qy + 1) の順、`bottom` qz、`top` qz + 1(±0.01 m)。
+- 手順 HD(h, t[, 離さずに]): 口 HH の h(「ギズモの x」などは `gizmoHandles`)の px で左ボタンを押し、口 P の `project` で求めた t の px まで 10 回に分けて動かして離す。「離さずに」とあれば離さない。
+- 手順 HM(緑の壁を囲む): 手順 HA((50.5, 64, 0))、手順 HD((−,−), (qx − 1, 59.5, qz))、手順 HD((+,+), (qx + 1, 68.5, qz))。視点の向きを鳥瞰(`view-orient-bird`)にして落ち着くのを待ち、手順 HD(高さ, (qx, 64, 3.5))。口 HS の `vertices`・`bottom`・`top` を V0 と控えて `hide-volume-save` を押し、視点の向きを上からへ戻して落ち着くのを待つ。
+- hideVolumes: `user-data` の settings.json の `hideVolumes`(インスタンスの ID・サイトの ID・立体の列の行。機能設計 §62.8)。「F1・ドールハウス棟の行」は `instances` の F1 の ID と ID 150 の行。
+- 手順 MW(地図の位置): 口 F の `drawn.hides`(立体ごとの `{ id, points, enabled, selected }`。points は `floor-map-canvas` の左上からの px)を読む。「立体の中心」は points の平均、「x へ d m 分」は多角形の x の幅の px ÷ 立体の x の幅(m)を 1 m あたりの px とした移動。地図のドラッグは §2.8 の D と同じく 10 回に分けて動かす。
+
 ## 3. 方針
 
 - 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・`user-data` のファイルを判定に使う。
@@ -327,14 +352,15 @@ updated: 2026-11-08
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-08(メッシュ化・タイル化メッシュ・部材の当てはめ・オブジェクト化 FT-1100〜FT-1411 の active 55 件。不合格 11 件の是正の後の流し直し: ローカルの Electron(Linux)+ 偽 IVION + 環境 I(本物の推論の部品、CUDA 無し)。描画は SwiftShader。最終は site-vantage 4306bde0f)
-- 合否: 55 件中 pass 51 / fail 0 / blocked 4(FT-1100・FT-1104・FT-1110・FT-1402 の GPU に依る期待だけ判定できず。e2e/ft-mesh.spec.ts・ft-mesh-tiled.spec.ts・ft-bim.spec.ts・ft-bim-residual.spec.ts)
-- タスク: [20261108-site-vantage-ft-mesh-bim-fixes](../../tasks/done/20261108-site-vantage-ft-mesh-bim-fixes.md)
+- 最終実施: 2026-11-09(スペースクリアのセッションの間に向き・固定が押せない不具合(results の common_causes[16])の修正の後の再試験 FT-4400・FT-4401・FT-4402・FT-4404・FT-4405・FT-4406・FT-4411・FT-4417・FT-4422 の 9 件。ローカルの Electron + 偽 IVION のドールハウス棟・地図棟。描画は SwiftShader)
+- 合否: 9 件中 pass 9 / fail 0 / blocked 0(e2e/hide-volume.spec.ts・hide-volume-2.spec.ts。FT-4417 は 4 回中 1 回だけ Esc の後のハンドルの位置の読みで fail → results の common_causes[17])
+- タスク: [20261108-site-vantage-hide-volume-mmview2-ops](../../tasks/done/20261108-site-vantage-hide-volume-mmview2-ops.md)
 - 最終実施(簡易物理の索引の方式): 2026-11-08(新規 FT-4781〜FT-4790 と回帰 FT-4700〜FT-4709 の 20 件。ローカルの Electron + 偽 IVION のドールハウス棟・斜め仕切り棟。描画は SwiftShader)。合否は 20 件中 pass 20 / fail 0 / blocked 0(e2e/model-physics-mode.spec.ts・model-physics.spec.ts。FT-4788 の底の下限を 0.366 v へ補正)。タスク: [20261108-site-vantage-physics-index-bitmap](../../tasks/done/20261108-site-vantage-physics-index-bitmap.md)
 - 最終実施(簡易物理の索引のタイル単位の構築と塊の読み書き): 2026-11-08(新規 FT-4791〜FT-4794 と回帰 FT-4781〜FT-4790・FT-4700〜FT-4709 の 24 件。ローカルの Electron + 偽 IVION のドールハウス棟・斜め仕切り棟。描画は SwiftShader)。合否は 24 件中 pass 24 / fail 0 / blocked 0(e2e/model-physics-mode.spec.ts・model-physics.spec.ts。FT-4783・FT-4792・FT-4794 は、キャッシュを読む間の段階の無い「構築中 0%」を作り直しと区別する判定へ補正して流し直した)。タスク: [20261108-site-vantage-physics-index-tiled-build](../../tasks/done/20261108-site-vantage-physics-index-tiled-build.md)
 - 最終実施(簡易物理のドラッグが重い不具合の修正の回帰): 2026-11-08(FT-4700〜FT-4709・FT-4730〜FT-4794 の 75 件を e2e/model-physics.spec.ts・model-physics-mode.spec.ts・model-physics-ops.spec.ts・model-physics-ops-2.spec.ts そのままで。ローカルの Electron + 偽 IVION。描画は SwiftShader)。合否は 75 件中 pass 75 / fail 0 / blocked 0(FT-4749 は通しの 1 回目で落ち、単独の流し直し 2 回で pass の間欠)。タスク: [20261108-site-vantage-physics-drag-slow](../../tasks/done/20261108-site-vantage-physics-drag-slow.md)
 - 最終実施(スペースクリア): 2026-11-06(FT-4404・FT-4406 だけ: ローカルの Electron + 偽 IVION の地図棟。描画は SwiftShader)
 - 合否(スペースクリア): FT-4404・FT-4406 は 2 件中 pass 2 / fail 0 / blocked 0(e2e/hide-volume.spec.ts、見本 2 件を含め 4 テスト pass)
 - タスク(スペースクリア): [20261106-site-vantage-hide-volume-outline](../../tasks/done/20261106-site-vantage-hide-volume-outline.md)
+- 最終実施(スペースクリアを 3D 表示で置いて操作パネルで整える): 2026-11-08(FT-4400〜FT-4406・FT-4410〜FT-4428・FT-4505 の 27 件。ローカルの Electron + 偽 IVION のドールハウス棟・地図棟・計測の棟。描画は SwiftShader)。合否は 27 件中 pass 20 / fail 7 / blocked 0(e2e/hide-volume.spec.ts・hide-volume-2.spec.ts・project-explorer.spec.ts。fail 7 件はすべてセッションの間に視点の向きの選択肢が押せない不具合で、回避の後の期待は満たした)。タスク: [20261108-site-vantage-hide-volume-mmview2-ops](../../tasks/done/20261108-site-vantage-hide-volume-mmview2-ops.md)
 
 レビュー記録・実施記録の本体はこのファイルに置かない(規約 writing-conventions.md §6)。

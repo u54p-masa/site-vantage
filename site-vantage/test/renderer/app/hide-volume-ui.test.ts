@@ -1,12 +1,14 @@
-// hide-volume-ui.ts(詳細設計 §62.10。単体試験仕様 test-unit/hide-volume.yml の UT-6884)。名前の絞り込みと並べ替え・チェックの集合・絵柄と並べ替えの表。
+// hide-volume-ui.ts(詳細設計 §62.10。単体試験仕様 test-unit/hide-volume.yml の UT-6884 と hide-volume-3.yml の UT-7245)。埋め込みの高さ(§62.21.3)と操作パネルの表(§62.20)。名前の絞り込みと並べ替え・チェックの集合・絵柄と並べ替えの表。
 import { describe, expect, it } from 'vitest';
 import type { HideVolume } from '../../../src/shared/hide-volume.ts';
-import { HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SORT, checkedHideIds, toggleChecked, visibleHideVolumes } from '../../../src/renderer/app/hide-volume-ui.ts';
+import { HIDE_EMBED_SPLIT, HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SORT, checkedHideIds, resolveHideEmbedHeight, toggleChecked, visibleHideVolumes } from '../../../src/renderer/app/hide-volume-ui.ts';
+import { HIDE_MODE_ICONS, HIDE_MODE_LABEL_KEYS, HIDE_MODE_SHORTCUTS, HIDE_NOTICE_KEYS, HIDE_SAVE_BLOCK_KEYS, deletePointReasonKey } from '../../../src/renderer/app/hide-volume-ops-panel.ts';
 import { M3D_ICONS } from '../../../src/renderer/app/model3d/model3d-ui.ts';
 
 const vol = (id: string, name: string): HideVolume => ({
   id,
   name,
+  shape: 'polygon',
   vertices: [
     [0, 0],
     [1, 0],
@@ -52,5 +54,40 @@ describe('UT-6884 visibleHideVolumes・checkedHideIds・toggleChecked と絵柄�
     expect(HIDE_VOLUME_ICONS.hideOn).toEqual([...HIDE_VOLUME_ICONS.hideOff, 'M3 3L21 21']);
     expect(HIDE_SORT_ICONS).toEqual({ default: 'sortDefault', asc: 'sortAsc', desc: 'sortDesc' });
     expect(HIDE_SORT_LABEL_KEYS).toEqual({ default: 'hideVolume.command.sortDefault', asc: 'hideVolume.command.sortAsc', desc: 'hideVolume.command.sortDesc' });
+  });
+});
+
+describe('UT-7245 resolveHideEmbedHeight(ハンドル 6 px・両側の最小 100 px・既定 min(本体 ÷ 3, 500))と操作パネルの表', () => {
+  it('a. 本体がハンドルの高さ以下・有限でなければ出さない(null)', () => {
+    expect(HIDE_EMBED_SPLIT).toEqual({ handle: 6, min: 100, defaultMax: 500 });
+    expect(resolveHideEmbedHeight(200, 6)).toBeNull();
+    expect(resolveHideEmbedHeight(200, 0)).toBeNull();
+    expect(resolveHideEmbedHeight(200, Number.NaN)).toBeNull();
+    expect(resolveHideEmbedHeight(200, Number.POSITIVE_INFINITY)).toBeNull();
+  });
+  it('b. 両側の最小を満たせない本体(6 < h < 206)はハンドルを除いた残りを半々(候補値を見ない)', () => {
+    expect(resolveHideEmbedHeight(null, 7)).toBe(0.5);
+    expect(resolveHideEmbedHeight(150, 106)).toBe(50);
+    expect(resolveHideEmbedHeight(999, 205)).toBe(99.5);
+  });
+  it('c. それ以上は候補値(null・非有限は既定)を [100, 本体 − 106] に挟む', () => {
+    expect(resolveHideEmbedHeight(null, 206)).toBe(100);
+    expect(resolveHideEmbedHeight(null, 900)).toBe(300);
+    expect(resolveHideEmbedHeight(null, 3000)).toBe(500);
+    expect(resolveHideEmbedHeight(Number.NaN, 900)).toBe(300);
+    expect(resolveHideEmbedHeight(250, 900)).toBe(250);
+    expect(resolveHideEmbedHeight(50, 900)).toBe(100);
+    expect(resolveHideEmbedHeight(5000, 900)).toBe(794);
+  });
+  it('d. ショートカットの並び・アイコン・文言、保存の理由と知らせの文言、選んだ点を削除の理由', () => {
+    expect(HIDE_MODE_SHORTCUTS).toEqual(['move', 'rotate', 'relocate', 'shape', 'attributes']);
+    expect(HIDE_MODE_ICONS).toEqual({ move: 'move', rotate: 'rotate', relocate: 'relocate', shape: 'shapeEdit', attributes: 'attributesEdit' });
+    for (const name of Object.values(HIDE_MODE_ICONS)) expect(M3D_ICONS[name].length, name).toBeGreaterThan(0);
+    expect(HIDE_MODE_LABEL_KEYS).toEqual({ move: 'model3d.ops.mode.move', rotate: 'model3d.ops.mode.rotate', relocate: 'model3d.ops.mode.relocate', shape: 'hideVolume.editor.shapeEditMode', attributes: 'hideVolume.editor.attributesMode' });
+    expect(HIDE_SAVE_BLOCK_KEYS).toEqual({ notPlaced: 'hideVolume.editor.reason.notPlaced', invalidShape: 'hideVolume.editor.reason.invalidShape', nameEmpty: 'hideVolume.editor.name.empty', nameTooLong: 'hideVolume.editor.name.tooLong' });
+    expect(HIDE_NOTICE_KEYS).toEqual({ intersect: 'hideVolume.editor.reject.intersect', tooClose: 'hideVolume.editor.reject.tooClose', vertexLimit: 'hideVolume.editor.reject.vertexLimit', minVertices: 'hideVolume.editor.reject.minVertices' });
+    expect(deletePointReasonKey(null, 5)).toBe('hideVolume.editor.reason.selectPoint');
+    expect(deletePointReasonKey(0, 3)).toBe('hideVolume.editor.reason.minVertices');
+    expect(deletePointReasonKey(2, 4)).toBeNull();
   });
 });

@@ -66,6 +66,8 @@ describe('UT-1572 M3D_ICONS の名前と形', () => {
       'collision', 'collisionAuto', 'addModel', 'library', 'play',
       // 3D 表示で描く多角形・矩形の立体(詳細設計 §69.9)
       'drawPolygon', 'drawRect', 'drawEdit',
+      // スペースクリアのメニュー・操作のモード・形の欄(詳細設計 §62.20・§62.22)
+      'clearSpace', 'shapeEdit', 'attributesEdit', 'convertPolygon',
     ];
     expect(Object.keys(M3D_ICONS).sort()).toEqual([...names].sort());
     for (const [name, shapes] of Object.entries(M3D_ICONS)) {

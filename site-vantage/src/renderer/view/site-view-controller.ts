@@ -146,6 +146,16 @@ export interface SiteModel3d {
   cursor(): string;
 }
 
+/** SiteViewController に載せるスペースクリアのセッションの持ち手(HideSessionInput が満たす。詳細設計 §62.18)。 */
+export interface SiteHideSession extends PointerClaim {
+  /** セッションの間か(クロップの持ち手を退かせる)。 */
+  active(): boolean;
+  /** 置く前か(左クリックを POI のクリックへ渡さない)。 */
+  placing(): boolean;
+  /** ハンドル・ギズモのカーソル(無ければ空)。最も先に当てる。 */
+  cursor(): string;
+}
+
 /** 複数の持ち手を列にまとめる: down は先から問い、取った持ち手へ以後の移動・離す・取り消しを渡す。キーも先から問う。列は呼ぶたびに読む。 */
 export function combineClaims(claims: readonly PointerClaim[]): PointerClaim {
   let active: PointerClaim | null = null;
@@ -198,6 +208,8 @@ export class SiteViewController {
   #model3d: SiteModel3d | null = null;
   /** 描画の持ち手(詳細設計 §69.9)。 */
   #draw: (PointerClaim & { cursor(): string }) | null = null;
+  /** スペースクリアのセッションの持ち手(詳細設計 §62.18)。 */
+  #hide: SiteHideSession | null = null;
   readonly #now: () => number;
   readonly #schedule: (fn: () => void, ms: number) => unknown;
   #lastReselect = -Infinity;
@@ -462,6 +474,46 @@ export class SiteViewController {
     };
   }
 
+  /**
+   * スペースクリアのセッションの持ち手を載せる(詳細設計 §62.18): 持ち手の列の先頭に置き(描画とセッションは同時に無い)、カーソルを当て直すよう包む。
+   * セッションの間はクロップの取っ手を問わない(列のクロップを、active() が真の間は down で偽を返す包みに替える)。外す関数を返す。
+   */
+  useHideSession(hide: SiteHideSession): () => void {
+    this.#hide = hide;
+    const claim = this.#cursorAfter(hide);
+    this.#claims.unshift(claim);
+    const crop: PointerClaim = this.crop;
+    const quiet: PointerClaim = {
+      down: (x, y, time, press) => !hide.active() && crop.down(x, y, time, press),
+      move: (x, y) => crop.move(x, y),
+      up: (x, y, time) => crop.up(x, y, time),
+      cancel: () => crop.cancel(),
+      passCancel: () => crop.passCancel?.(),
+      hover: (x, y) => crop.hover(x, y),
+      click: (x, y, time, press) => crop.click(x, y, time, press),
+      key: (code) => crop.key(code),
+      lookDelayPx: () => crop.lookDelayPx(),
+      get dragging() {
+        return crop.dragging === true;
+      },
+    };
+    const ci = this.#claims.indexOf(crop);
+    if (ci >= 0) this.#claims[ci] = quiet;
+    return () => {
+      const i = this.#claims.indexOf(claim);
+      if (i >= 0) this.#claims.splice(i, 1);
+      const qi = this.#claims.indexOf(quiet);
+      if (qi >= 0) this.#claims[qi] = crop;
+      if (this.#hide === hide) this.#hide = null;
+      this.#applyCursor();
+    };
+  }
+
+  /** スペースクリアのカーソルが変わった(セッションの持ち手が呼ぶ)。 */
+  applyHideCursor(): void {
+    this.#applyCursor();
+  }
+
   /** 描画のカーソルが変わった(描画の持ち手が呼ぶ)。 */
   applyDrawCursor(): void {
     this.#applyCursor();
@@ -563,7 +615,8 @@ export class SiteViewController {
   #applyCursor(): void {
     const style = this.#cursorTarget?.style;
     if (style === undefined) return;
-    const draw = this.#draw?.cursor() ?? '';
+    const hide = this.#hide?.cursor() ?? '';
+    const draw = hide !== '' ? hide : (this.#draw?.cursor() ?? '');
     const top = draw !== '' ? draw : this.#cropCursor !== '' ? this.#cropCursor : (this.#model3d?.cursor() ?? '');
     const measure = this.#measureCursor === 'grab' || this.#measureCursor === 'grabbing' ? this.#measureCursor : '';
     style.cursor = top !== '' ? top : measure;
@@ -1635,6 +1688,8 @@ export class SiteViewController {
       case 'click':
         // 計測の道具を選んでいる間のクリックは計測の点を置くだけで、POI を選ばない(計測が優先)。
         if (this.measure !== null && this.measure.snapshot().kind !== null) return;
+        // スペースクリアを置く前のクリックは矩形を置くだけで、POI・パノラマ・プレートを選ばない(詳細設計 §62.18)。
+        if (this.#hide?.placing() === true) return;
         // パノラマの印は点と POI の上に重ねるので先に見る(押してから 3 px 以内で離したときだけ。cloud-navigator の click)。
         if (this.#pickPano(note.x, note.y)) return;
         // プレートの印も点と POI の上に重ねるので POI より先に見る。

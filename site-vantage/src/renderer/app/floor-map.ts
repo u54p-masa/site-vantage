@@ -371,7 +371,7 @@ export class FloorMap implements OnDestroy {
       this.#cropHover();
       this.#hide.volumes();
       this.#hide.selectedId();
-      this.#hide.draft();
+      this.#hide.session();
       this.i18n.language();
       untracked(() => this.#draw(canvas));
     });
@@ -514,7 +514,7 @@ export class FloorMap implements OnDestroy {
       ctx.stroke();
     }
     // スペースクリアの断面(機能設計 §62.7): クロップの箱の後、印の前。直している立体は描かない。
-    const hideLayout = layoutMapHide(this.#hide.volumes(), (x, y) => applyAffine(toScreen, x, y), this.#hide.draft()?.id ?? null);
+    const hideLayout = layoutMapHide(this.#hide.volumes(), (x, y) => applyAffine(toScreen, x, y), this.#hide.session()?.targetId ?? null);
     this.#hideInput.setLayout(hideLayout);
     drawMapHide(ctx, hideLayout, this.#hide.selectedId());
     const hideSelected = this.#hide.selectedId();

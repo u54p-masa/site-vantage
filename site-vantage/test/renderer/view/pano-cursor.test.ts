@@ -63,7 +63,8 @@ describe('UT-4349 パノラマの表示は右ボタンを 3 px 以内で離す�
     expect(c).toContain('if (pano === null || depth === null || depth.imageId !== pano.imageId || cam === null) return null;');
     expect(c).toContain('return panoSurfaceAlong(depth.depth, pano.quaternion, pano.position, dir);');
     const v = read('app/viewport.ts');
-    expect(v).toContain('if (place) this.menu.set({ x, y, hit, place });');
+    // スペースクリアの項目(clear)を足した後も、3D モデルを置けるとき(place)か点群の当たりで追加を始められるときだけ開く(hide-volume 詳細設計 §62.22)。
+    expect(v).toContain('if (place || clear !== null) this.menu.set({ x, y, hit, place, clear });');
     expect(v).toContain('closeMenu: () => this.closeMenu(),');
     expect(v).toContain('menuOpen: () => this.menu() !== null,');
     // 配置の手がかりの法線は、点群の当たりだけ fitPlaneAt で、メッシュとパノラマの面は持っている法線。

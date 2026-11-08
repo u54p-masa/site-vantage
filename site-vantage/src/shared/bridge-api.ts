@@ -122,6 +122,15 @@ export interface Model3dPanelSettings {
   readonly width: number;
 }
 
+/** スペースクリアの操作パネルの姿と浮いた窓の位置・幅(Model3dPanelSettings と同じ範囲と意味)と、埋め込みの高さ(px。null は既定の式。詳細設計 §62.21.1)。 */
+export interface HideVolumePanelSettings {
+  readonly dock: Model3dPanelDock;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly embedHeight: number | null;
+}
+
 /** 中央パネルのペインの種類(プライマリビュー・地図・点群の立面。詳細設計 §58.2)。 */
 export const PANE_KINDS = ['view3d', 'map'] as const;
 export type PaneKind = (typeof PANE_KINDS)[number];
@@ -179,7 +188,7 @@ export interface AppSettings {
   readonly language: Language | null;
   /** null は OS の設定。切り替えて初めて値を持つ。 */
   readonly theme: Theme | null;
-  readonly panels: { readonly left: LeftPanelSettings; readonly right: RightPanelSettings; readonly map: MapPanelSettings; readonly model3d: Model3dPanelSettings };
+  readonly panels: { readonly left: LeftPanelSettings; readonly right: RightPanelSettings; readonly map: MapPanelSettings; readonly model3d: Model3dPanelSettings; readonly hideVolume: HideVolumePanelSettings };
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
@@ -256,7 +265,7 @@ export interface Model3dSettingsPatch {
 export interface SettingsPatch {
   readonly language?: Language | null;
   readonly theme?: Theme | null;
-  readonly panels?: { readonly left?: Partial<LeftPanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings>; readonly model3d?: Partial<Model3dPanelSettings> };
+  readonly panels?: { readonly left?: Partial<LeftPanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings>; readonly model3d?: Partial<Model3dPanelSettings>; readonly hideVolume?: Partial<HideVolumePanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
   readonly pointSizeMode?: PointSizeModeSetting;
@@ -322,6 +331,8 @@ export const SETTINGS_LIMITS = {
   /** 3D モデルの操作パネルの浮いた窓の位置(詳細設計 §64.2)。 */
   model3dPanel: { min: 0, max: 20000 },
   model3dPanelWidth: { min: 280, max: 20000 },
+  /** スペースクリアの操作パネルの埋め込みの高さ(px。詳細設計 §62.21.1)。 */
+  hideVolumeEmbed: { min: 100, max: 20000 },
   pointBudget: { options: [2_000_000, 4_000_000, 8_000_000, 16_000_000, 24_000_000, 40_000_000, 60_000_000, 100_000_000], default: 8_000_000 },
   pointSize: POINT_SIZE_LIMIT,
   /** 減衰の大きさ(IVION の Attenuated の選択欄と既定にそろえる。詳細設計 §12.13)。値の正は pane-display.ts。 */
@@ -351,6 +362,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     right: { open: true, width: SETTINGS_LIMITS.rightPanel.default, section: DEFAULT_RIGHT_SECTION },
     map: { open: true, height: SETTINGS_LIMITS.mapPanel.default, rotation: 0 },
     model3d: { dock: 'embed', x: 16, y: 16, width: 280 },
+    hideVolume: { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null },
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
@@ -983,6 +995,29 @@ function parseModel3dPanelPatch(v: unknown): Partial<Model3dPanelSettings> | nul
   };
 }
 
+/** スペースクリアの操作パネルの埋め込みの高さか(null か、有限で範囲の中。詳細設計 §62.21.1)。 */
+export function isHideVolumeEmbedHeight(v: unknown): v is number | null {
+  const limit = SETTINGS_LIMITS.hideVolumeEmbed;
+  return v === null || (finite(v) && v >= limit.min && v <= limit.max);
+}
+
+/** panels.hideVolume の変更(詳細設計 §62.21.1)。知らないキー・範囲の外は null。 */
+export function parseHideVolumePanelPatch(v: unknown): Partial<HideVolumePanelSettings> | null {
+  if (!isRecord(v)) return null;
+  if (Object.keys(v).some((k) => k !== 'dock' && k !== 'x' && k !== 'y' && k !== 'width' && k !== 'embedHeight')) return null;
+  if (v['dock'] !== undefined && v['dock'] !== 'embed' && v['dock'] !== 'float') return null;
+  for (const k of ['x', 'y'] as const) if (v[k] !== undefined && !isModel3dPanelCoord(v[k])) return null;
+  if (v['width'] !== undefined && !isModel3dPanelWidth(v['width'])) return null;
+  if (v['embedHeight'] !== undefined && !isHideVolumeEmbedHeight(v['embedHeight'])) return null;
+  return {
+    ...(v['dock'] === undefined ? {} : { dock: v['dock'] as Model3dPanelDock }),
+    ...(v['x'] === undefined ? {} : { x: v['x'] as number }),
+    ...(v['y'] === undefined ? {} : { y: v['y'] as number }),
+    ...(v['width'] === undefined ? {} : { width: v['width'] as number }),
+    ...(v['embedHeight'] === undefined ? {} : { embedHeight: v['embedHeight'] as number | null }),
+  };
+}
+
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
@@ -1080,13 +1115,20 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   }
   if (v['panels'] !== undefined) {
     const p = v['panels'];
-    if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right' && k !== 'map' && k !== 'model3d')) return null;
+    if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right' && k !== 'map' && k !== 'model3d' && k !== 'hideVolume')) return null;
     const left = p['left'] === undefined ? undefined : parseLeftPanelPatch(p['left']);
     const right = p['right'] === undefined ? undefined : parseRightPanelPatch(p['right']);
     const map = p['map'] === undefined ? undefined : parseMapPanelPatch(p['map']);
     const model3d = p['model3d'] === undefined ? undefined : parseModel3dPanelPatch(p['model3d']);
-    if (left === null || right === null || map === null || model3d === null) return null;
-    out.panels = { ...(left === undefined ? {} : { left }), ...(right === undefined ? {} : { right }), ...(map === undefined ? {} : { map }), ...(model3d === undefined ? {} : { model3d }) };
+    const hideVolume = p['hideVolume'] === undefined ? undefined : parseHideVolumePanelPatch(p['hideVolume']);
+    if (left === null || right === null || map === null || model3d === null || hideVolume === null) return null;
+    out.panels = {
+      ...(left === undefined ? {} : { left }),
+      ...(right === undefined ? {} : { right }),
+      ...(map === undefined ? {} : { map }),
+      ...(model3d === undefined ? {} : { model3d }),
+      ...(hideVolume === undefined ? {} : { hideVolume }),
+    };
   }
   if (v['crop'] !== undefined) {
     const crop = parseCropPatch(v['crop']);

@@ -1,16 +1,19 @@
 // 右パネル「スペースクリア」の区画(機能設計 §62.3、詳細設計 §62.10)。移植元 MM `pc-hide-volume/pc-hide-volume-panel.html`・`.scss`(と共有の `right-panel/poi-list-panel.scss`)と、
-// `app.html` の右パネルの見出し(題・名前の絞り込み欄)。上から 見出し・コマンドバー・一覧・埋め込みの作成 / 編集の欄(下書きの間だけ)を置く。
+// `app.html` の右パネルの見出し(題・名前の絞り込み欄)。上から 見出し・コマンドバー・一覧・埋め込みの操作パネル(セッションがあり埋め込みの姿のとき。分割ハンドル付き。§62.21.3)を置く。
 // 見た目は MM の同じ class の CSS の値を写す。押せないボタンは aria-disabled で淡く描き、押下はハンドラの先頭で捨てる(MM と同じ)。
-// 一覧の状態は HideVolumeService が持ち、この部品はチェック・名前の絞り込み・並べ替えだけを持つ(右パネルは区画を隠すだけで部品を作り直さない)。
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+// 一覧の状態は HideVolumeService が持ち、この部品はチェック・名前の絞り込み・並べ替え・埋め込みの高さのドラッグの暫定値だけを持つ(右パネルは区画を隠すだけで部品を作り直さない)。
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal } from '@angular/core';
 import type { HideVolume } from '../../shared/hide-volume.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
-import { HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SORT, checkedHideIds, toggleChecked, visibleHideVolumes, type TitleSort } from './hide-volume-ui.ts';
+import { SettingsService } from '../services/settings.service.ts';
+import { HideVolumeOpsPanel } from './hide-volume-ops-panel.ts';
+import { HIDE_EMBED_SPLIT, HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SORT, checkedHideIds, resolveHideEmbedHeight, toggleChecked, visibleHideVolumes, type TitleSort } from './hide-volume-ui.ts';
 
 @Component({
   selector: 'sv-hide-volume-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [HideVolumeOpsPanel],
   template: `
     <!-- 見出し(MM app.html の .right-panel-header: 題と名前の文字列絞込の欄) -->
     <div class="panel-head hv-head" data-testid="hide-volume-panel-head">
@@ -47,7 +50,7 @@ import { HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SO
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of icons.hideOff; track $index) {<path [attr.d]="d" />}</svg>
         </button>
 
-        <!-- まとめての削除は一覧に行があるときだけ出し、選んだ行があり下書きが無いときだけ押せる -->
+        <!-- まとめての削除は一覧に行があるときだけ出し、選んだ行がありセッションが無いときだけ押せる -->
         @if (hide.volumes().length > 0) {
           <span class="group-gap"></span>
           <button type="button" class="cmd-btn cmd-delete" data-testid="hide-volume-delete-selected" [title]="i18n.t('hideVolume.command.deleteSelected')" [attr.aria-label]="i18n.t('hideVolume.command.deleteSelected')" [attr.aria-disabled]="noneChecked() || hide.editing() || null" (click)="bulkDelete()">
@@ -55,12 +58,9 @@ import { HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SO
           </button>
         }
 
-        <!-- 追加(MM は点群のクリックで矩形を置く。SiteVantage は平面図の中央に矩形を置く)と、SiteVantage だけの「多角形を描く」 -->
+        <!-- 追加(MM と同じ: 置く前のセッションを始め、次に点群をクリックした点を中心に矩形を置く。§62.10) -->
         <span class="group-gap"></span>
-        <button type="button" class="cmd-btn cmd-add-polygon" data-testid="hide-volume-new-polygon" [title]="i18n.t('hideVolume.command.addPolygon')" [attr.aria-label]="i18n.t('hideVolume.command.addPolygon')" [attr.aria-disabled]="!hide.canStart() || null" (click)="hide.canStart() && hide.startPolygon()">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of icons.polygon; track $index) {<path [attr.d]="d" />}</svg>
-        </button>
-        <button type="button" class="cmd-btn cmd-add" data-testid="hide-volume-new-rect" [title]="i18n.t('hideVolume.command.add')" [attr.aria-label]="i18n.t('hideVolume.command.add')" [attr.aria-disabled]="!hide.canStart() || null" (click)="hide.canStart() && hide.startRect()">
+        <button type="button" class="cmd-btn cmd-add" data-testid="hide-volume-add" [title]="i18n.t('hideVolume.command.add')" [attr.aria-label]="i18n.t('hideVolume.command.add')" [attr.aria-disabled]="!canAdd() || null" (click)="add()">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of icons.add; track $index) {<path [attr.d]="d" />}</svg>
         </button>
       </div>
@@ -73,8 +73,9 @@ import { HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SO
         <ul class="volume-list" data-testid="hide-volume-list">
           @for (v of rows(); track v.id) {
             @let editing = editingId() === v.id;
-            <!-- 行のダブルクリックでその立体へ視点を寄せる(チェックボックス・行のボタンの上は除く)。除去 ON の行は背景で強調する(MM と同じ) -->
-            <li class="volume-row" data-testid="hide-volume-row" [attr.data-id]="v.id" [class.editing]="editing" [class.selected]="checked().has(v.id)" [class.removing]="v.enabled" [class.current]="hide.selectedId() === v.id" (dblclick)="onRowDblclick(v, $event)">
+            <!-- 行のダブルクリックでその立体へ視点を寄せる(チェックボックス・行のボタンの上は除く)。除去 ON の行は背景で強調する(MM と同じ)。
+                 ホバーで 3D 表示の枠線をマゼンタにする(直している行は除く) -->
+            <li class="volume-row" data-testid="hide-volume-row" [attr.data-id]="v.id" [class.editing]="editing" [class.selected]="checked().has(v.id)" [class.removing]="v.enabled" [class.current]="hide.selectedId() === v.id" (dblclick)="onRowDblclick(v, $event)" (mouseenter)="!editing && hide.setHover(v.id)" (mouseleave)="!editing && hide.setHover(null)">
               <div class="volume-row-top">
                 <input type="checkbox" class="row-check" data-testid="hide-volume-row-check" [checked]="checked().has(v.id)" [attr.aria-label]="i18n.t('hideVolume.row.select')" (change)="checked.set(toggle(checked(), v.id))" />
                 <!-- 先頭のアイコン(MM は POI のアイコン。SiteVantage の立体はアイコンを持たないので、MM の代わりの四角を描く) -->
@@ -94,7 +95,7 @@ import { HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SO
                   <button type="button" class="status-icon hide-toggle" data-testid="hide-volume-toggle" [class.on]="v.enabled" [attr.aria-pressed]="v.enabled" [attr.aria-disabled]="editing || null" [title]="i18n.t(v.enabled ? 'hideVolume.row.hideOff' : 'hideVolume.row.hideOn')" [attr.aria-label]="i18n.t(v.enabled ? 'hideVolume.row.hideOff' : 'hideVolume.row.hideOn')" (click)="!editing && hide.toggle(v.id, !v.enabled)">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of v.enabled ? icons.hideOn : icons.hideOff; track $index) {<path [attr.d]="d" />}</svg>
                   </button>
-                  <button type="button" class="status-icon edit" data-testid="hide-volume-edit" [attr.aria-disabled]="!hide.canStart() || null" [title]="i18n.t('hideVolume.row.edit')" [attr.aria-label]="i18n.t('hideVolume.row.edit')" (click)="hide.canStart() && hide.startEdit(v.id)">
+                  <button type="button" class="status-icon edit" data-testid="hide-volume-edit" [attr.aria-disabled]="!hide.canStart() || editing || null" [title]="i18n.t('hideVolume.row.edit')" [attr.aria-label]="i18n.t('hideVolume.row.edit')" (click)="edit(v.id, editing)">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of icons.edit; track $index) {<path [attr.d]="d" />}</svg>
                   </button>
                 </div>
@@ -104,45 +105,14 @@ import { HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SO
         </ul>
       }
 
-      <!-- 埋め込みの作成・編集の欄(MM の埋め込みの宿 panel-embed-split と操作パネルの中身の、SiteVantage に在る部分。一覧の下、下書きの間だけ) -->
-      @if (hide.draft(); as d) {
-        <div class="embed" data-testid="hide-volume-draft">
-          <div class="embed-header">
-            <span class="embed-title" data-testid="hide-volume-draft-title">{{ i18n.t(d.id === null ? 'hideVolume.editor.titleCreate' : 'hideVolume.editor.titleEdit') }}</span>
-            <button type="button" class="icon-btn ghost close-btn" data-testid="hide-volume-draft-close" [title]="i18n.t('hideVolume.editor.cancel')" [attr.aria-label]="i18n.t('hideVolume.editor.cancel')" (click)="hide.cancel()">
-              <svg class="close-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (p of icons.close; track $index) {<path [attr.d]="p" />}</svg>
-            </button>
+      <!-- 埋め込みの操作パネル(MM panel-embed-split: 一覧の下に分割ハンドルと箱。セッションがあり埋め込みの姿のとき。§62.21.3) -->
+      @if (embedShown()) {
+        @if (embedHeight(); as h) {
+          <div class="embed-splitter" data-testid="hide-volume-embed-split" role="separator" aria-orientation="horizontal" (pointerdown)="startSplit($event)"></div>
+          <div class="embed" data-testid="hide-volume-embed" [style.height.px]="h">
+            <sv-hide-volume-ops-panel [floating]="false" />
           </div>
-          <div class="menu-root">
-            <p class="guide">{{ i18n.t(d.editor.closed ? 'hideVolume.guideEdit' : 'hideVolume.guideDraw') }}</p>
-            <label class="field name-field">
-              <span>{{ i18n.t('hideVolume.editor.nameLabel') }}</span>
-              <input type="text" data-testid="hide-volume-draft-name" maxlength="100" [value]="d.name" (input)="hide.setName(value($event))" />
-            </label>
-            <label class="field name-field">
-              <span>{{ i18n.t('hideVolume.bottom') }}</span>
-              <input type="number" data-testid="hide-volume-bottom" step="0.01" [value]="d.bottom" (input)="hide.setBottom(num($event))" />
-              <span class="unit">{{ i18n.t('hideVolume.unit') }}</span>
-            </label>
-            <label class="field name-field">
-              <span>{{ i18n.t('hideVolume.top') }}</span>
-              <input type="number" data-testid="hide-volume-top" step="0.01" [value]="d.top" (input)="hide.setTop(num($event))" />
-              <span class="unit">{{ i18n.t('hideVolume.unit') }}</span>
-            </label>
-            <p class="hint" data-testid="hide-volume-draft-vertices">{{ i18n.t('hideVolume.vertices', { count: d.editor.vertices.length }) }}</p>
-            @if (!(d.top > d.bottom)) {
-              <p class="problem" data-testid="hide-volume-height-invalid">{{ i18n.t('hideVolume.heightInvalid') }}</p>
-            }
-            @if (rejectKey(); as k) {
-              <p class="notice" role="status" data-testid="hide-volume-rejected">{{ i18n.t(k) }}</p>
-            }
-            <!-- 下段: [キャンセル](枠だけ)を左、[保存]を右に並べて幅を分け合う(MM .save-row) -->
-            <div class="save-row">
-              <button type="button" class="save-btn cancel-btn" data-testid="hide-volume-cancel" (click)="hide.cancel()">{{ i18n.t('hideVolume.editor.cancel') }}</button>
-              <button type="button" class="save-btn" data-testid="hide-volume-save" [attr.aria-disabled]="!hide.canSave() || null" (click)="hide.canSave() && hide.save()">{{ i18n.t('hideVolume.editor.save') }}</button>
-            </div>
-          </div>
-        </div>
+        }
       }
     </div>
   `,
@@ -194,39 +164,16 @@ import { HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SO
     .status-icon .icon { width: 15px; height: 15px; pointer-events: none; }
     .status-icon[aria-disabled='true'] { opacity: 0.4; cursor: default; }
     .status-icon.on { color: var(--accent); }
-    /* 埋め込みの宿(MM panel-embed-split.ts の .embed-header: 26 px、地は --surface、題は 13 px で太字にしない。閉じるはゴースト) */
-    .embed { flex: none; max-height: 60%; overflow-y: auto; display: flex; flex-direction: column; border-top: 1px solid var(--border); background: var(--panel-bg); }
-    .embed-header { flex: none; display: flex; align-items: center; gap: 2px; height: 26px; box-sizing: border-box; padding: 0 4px 0 6px; border-bottom: 1px solid var(--border); background: var(--surface); }
-    .embed-title { flex: 1; min-width: 0; font-size: 13px; font-weight: normal; color: var(--app-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
-    .icon-btn { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--muted); cursor: pointer; }
-    .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
-    .icon-btn.ghost { border-color: transparent; background: transparent; }
-    .close-btn { width: 22px; }
-    .close-icon { width: 13px; height: 13px; pointer-events: none; }
-    /* 中身(MM pc-hide-volume-op-body.scss の .menu-root・.guide・.field・.name-field・.problem・.hint・.notice・.save-row・.save-btn) */
-    .menu-root { display: flex; flex-direction: column; gap: 5px; padding: 6px 6px 6px; font-size: 13px; color: var(--app-fg); }
-    .menu-root > * { flex: none; }
-    .guide { margin: 0; font-size: 12px; color: var(--muted); }
-    .field { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .name-field input { flex: 1; min-width: 0; padding: 3px 6px; font-size: 13px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
-    .unit { flex: none; color: var(--muted); }
-    .problem { margin: 0; font-size: 12px; color: var(--state-danger-text); }
-    .hint { margin: 0; font-size: 12px; color: var(--muted); }
-    .notice { margin: 0; font-size: 12px; padding: 4px 6px; background: var(--hover-bg); border-radius: 4px; }
-    .save-row { display: flex; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); margin-top: -3px; }
-    .save-row .save-btn { flex: 1; min-width: 0; }
-    .save-btn { width: 100%; box-sizing: border-box; padding: 5px 0; border: 1px solid var(--accent-emphasis); border-radius: 6px; background: var(--accent-emphasis); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; transition: transform 0.05s ease, filter 0.1s ease; }
-    .save-btn:hover:not([aria-disabled='true']) { background-image: linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%)); }
-    .save-btn:active:not([aria-disabled='true']) { transform: scale(0.98); filter: brightness(0.95); }
-    .save-btn[aria-disabled='true'] { opacity: 0.6; cursor: default; }
-    .save-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--surface); outline: none; }
-    .save-btn.cancel-btn { background: var(--surface); color: var(--app-fg); border: 1px solid var(--border); }
-    .save-btn.cancel-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+    /* 埋め込みの宿(MM panel-embed-split.ts の .embed-splitter: 6 px の分割ハンドル。箱の高さは部品が px で当て、中は縦にスクロールする) */
+    .embed-splitter { flex: none; height: 6px; cursor: row-resize; background: var(--border); touch-action: none; }
+    .embed-splitter:hover { background: var(--accent); }
+    .embed { flex: none; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; background: var(--panel-bg); }
   `,
 })
 export class HideVolumePanel {
   protected readonly i18n = inject(I18nService);
   protected readonly hide = inject(HideVolumeService);
+  readonly #settings = inject(SettingsService);
   protected readonly icons = HIDE_VOLUME_ICONS;
   protected readonly sortIcons = HIDE_SORT_ICONS;
   protected readonly nextSort = NEXT_TITLE_SORT;
@@ -241,13 +188,68 @@ export class HideVolumePanel {
   protected readonly rows = computed(() => visibleHideVolumes(this.hide.volumes(), this.query(), this.sort()));
   protected readonly checkedIds = computed(() => checkedHideIds(this.hide.volumes(), this.checked()));
   protected readonly noneChecked = computed(() => this.checkedIds().length === 0);
-  /** 直している立体の ID(新しく描いている間と下書きが無い間は null)。 */
-  protected readonly editingId = computed(() => this.hide.draft()?.id ?? null);
-  /** 拒否の理由の文言のキー(頂点の上限だけ本機能の文言)。 */
-  protected readonly rejectKey = computed(() => {
-    const r = this.hide.rejected();
-    return r === null ? null : r === 'tooMany' ? 'hideVolume.tooMany' : `volume.reject.${r}`;
-  });
+  /** 直している立体の ID(追加のセッションとセッションが無い間は null)。 */
+  protected readonly editingId = computed(() => this.hide.session()?.targetId ?? null);
+  /** 「追加」を押せるか(始められて、立体が上限に達していない)。 */
+  protected readonly canAdd = computed(() => this.hide.canAdd());
+  /** 埋め込みの操作パネルを出すか(セッションがあり、埋め込みの姿)。 */
+  protected readonly embedShown = computed(() => this.hide.session() !== null && this.#settings.settings().panels.hideVolume.dock === 'embed');
+  /** 区画の本体の高さ(ResizeObserver で読む)。 */
+  readonly #bodyHeight = signal(0);
+  /** 分割ハンドルのドラッグの暫定値(ドラッグしていなければ null)。 */
+  readonly #dragHeight = signal<number | null>(null);
+  /** 出す高さ(px。出せなければ null)。 */
+  protected readonly embedHeight = computed(() => resolveHideEmbedHeight(this.#dragHeight() ?? this.#settings.settings().panels.hideVolume.embedHeight, this.#bodyHeight()));
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const read = (): void => this.#bodyHeight.set(host.getBoundingClientRect().height);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read);
+    observer?.observe(host);
+    read();
+    inject(DestroyRef).onDestroy(() => observer?.disconnect());
+  }
+
+  /** 追加: 置く前のセッションを始める(押せないときは捨てる)。 */
+  protected add(): void {
+    if (!this.canAdd()) return;
+    this.hide.startCreate(null);
+  }
+
+  /** 行の編集: 編集のセッションを始める(押せないとき・直している行は捨てる)。 */
+  protected edit(id: string, editing: boolean): void {
+    if (editing || !this.hide.canStart()) return;
+    this.hide.startEdit(id);
+  }
+
+  /** 分割ハンドルのドラッグ(MM PanelEmbedSplit): 左ボタンで捕捉し、移動の間は暫定値だけを替え、離す・取り消し・捕捉を失ったときに 1 回だけ保存する。 */
+  protected startSplit(e: PointerEvent): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    handle.setPointerCapture?.(e.pointerId);
+    const startY = e.clientY;
+    const start = this.embedHeight() ?? HIDE_EMBED_SPLIT.min;
+    this.#dragHeight.set(start);
+    let done = false;
+    // 一覧が上、操作パネルが下なので、上へ動かすと高くなる。
+    const move = (ev: PointerEvent): void => this.#dragHeight.set(start + (startY - ev.clientY));
+    const end = (): void => {
+      if (done) return;
+      done = true;
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      handle.removeEventListener('lostpointercapture', end);
+      const shown = this.embedHeight();
+      this.#dragHeight.set(null);
+      if (shown !== null) void this.#settings.patch({ panels: { hideVolume: { embedHeight: Math.min(Math.max(Math.round(shown), HIDE_EMBED_SPLIT.min), 20000) } } });
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    handle.addEventListener('lostpointercapture', end);
+  }
 
   /** すべて選択: 見せている行(名前で絞った行)を全部チェックする(MM selectAllVisible)。 */
   protected selectAll(): void {
@@ -269,18 +271,10 @@ export class HideVolumePanel {
     });
   }
 
-  /** 行のダブルクリック: その立体を選んで視点を寄せる(入切は変えない)。発生元がチェックボックス・行のボタンとその内側なら何もしない(MM isPcHideRowDblclickIgnored)。 */
+  /** 行のダブルクリック: その立体を選んで視点を寄せる(入切は変えない。セッションの間も寄せる)。発生元がチェックボックス・行のボタンとその内側なら何もしない(MM isPcHideRowDblclickIgnored)。 */
   protected onRowDblclick(v: HideVolume, event: Event): void {
     if (event.target instanceof Element && event.target.closest('button, input, select, textarea') !== null) return;
-    this.hide.focus(v.id, false);
+    this.hide.focusRow(v.id);
   }
 
-  protected value(e: Event): string {
-    return (e.target as HTMLInputElement).value;
-  }
-
-  protected num(e: Event): number {
-    const v = (e.target as HTMLInputElement).value;
-    return v.trim() === '' ? Number.NaN : Number(v);
-  }
 }

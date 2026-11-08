@@ -237,19 +237,36 @@ describe('UT-620 試験の口は描いている印の ID と画面の位置を�
   });
 });
 
+/** スペースクリアの口の outlines・preview 以外のキー(UT-6881 の値に添える)。 */
+const HIDE_PROBE_REST = {
+  preview: null,
+  session: null,
+  handles: [],
+  gizmoHandles: [],
+  plate: false,
+  hoverId: null,
+  panel: { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null, shown: null },
+} as const;
+
 describe('UT-6881 試験の口: parseHideVolumeProbe は outlines の形が合う値だけを受け、FloorMapProbe の drawn.hides は描いた立体の画面の多角形と入切・選択を受ける', () => {
   const outline = { id: 'a', segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0] as const), color: 0xe5534b, widthPx: 2, dashed: false, halo: false };
+  const rest = HIDE_PROBE_REST;
   it('UT-6881 a. 形の合う値と空の列はそのまま受ける', () => {
-    const v: HideVolumeProbe = { outlines: [outline, { ...outline, id: null, segments: 3, points: [[1, 2, 3], [4, 5, 6], [7, 8, 9]], widthPx: 1.5, dashed: true }] };
+    const v: HideVolumeProbe = { ...rest, outlines: [outline, { ...outline, id: null, segments: 3, points: [[1, 2, 3], [4, 5, 6], [7, 8, 9]], widthPx: 1.5, dashed: true }], preview: { id: null, segments: 9, points: [[0, 0, 0]], color: 0x00e5ff, widthPx: { bottom: 3, rest: 1.5 } } };
     expect(parseHideVolumeProbe(JSON.parse(JSON.stringify(v)))).toEqual(v);
-    expect(parseHideVolumeProbe({ outlines: [] })).toEqual({ outlines: [] });
+    expect(parseHideVolumeProbe({ ...rest, outlines: [] })).toEqual({ ...rest, outlines: [] });
   });
-  it('UT-6881 b. 未知のキー・segments が文字列・points の要素が 2 要素・id が数は null', () => {
-    expect(parseHideVolumeProbe({ outlines: [{ ...outline, extra: 1 }] })).toBeNull();
-    expect(parseHideVolumeProbe({ outlines: [], extra: 1 })).toBeNull();
-    expect(parseHideVolumeProbe({ outlines: [{ ...outline, segments: '12' }] })).toBeNull();
-    expect(parseHideVolumeProbe({ outlines: [{ ...outline, points: [[0, 0]] }] })).toBeNull();
-    expect(parseHideVolumeProbe({ outlines: [{ ...outline, id: 1 }] })).toBeNull();
+  it('UT-6881 b. 未知のキー・segments が文字列・points の要素が 2 要素・id が数・preview の形の違いは null', () => {
+    expect(parseHideVolumeProbe({ ...rest, outlines: [{ ...outline, extra: 1 }] })).toBeNull();
+    expect(parseHideVolumeProbe({ ...rest, outlines: [], extra: 1 })).toBeNull();
+    expect(parseHideVolumeProbe({ ...rest, outlines: [{ ...outline, segments: '12' }] })).toBeNull();
+    expect(parseHideVolumeProbe({ ...rest, outlines: [{ ...outline, points: [[0, 0]] }] })).toBeNull();
+    expect(parseHideVolumeProbe({ ...rest, outlines: [{ ...outline, id: 1 }] })).toBeNull();
+    expect(parseHideVolumeProbe({ ...rest, outlines: [{ ...outline, color: -1 }] })).toBeNull();
+    expect(parseHideVolumeProbe({ ...rest, outlines: [{ ...outline, widthPx: 0 }] })).toBeNull();
+    expect(parseHideVolumeProbe({ ...rest, outlines: 1 })).toBeNull();
+    expect(parseHideVolumeProbe({ ...rest, outlines: [], preview: { id: 'a', segments: 1, points: [], color: 1, widthPx: 3 } })).toBeNull();
+    expect(parseHideVolumeProbe({ ...rest, outlines: [], preview: { id: 'a', segments: 1, points: [], color: 1 } })).toBeNull();
     expect(parseHideVolumeProbe(null)).toBeNull();
     expect(parseHideVolumeProbe([])).toBeNull();
   });
@@ -265,5 +282,92 @@ describe('UT-6881 試験の口: parseHideVolumeProbe は outlines の形が合�
   });
   it('UT-6881 d. RENDERER_HIDE_VOLUME_EXPRESSION は hideVolume を呼ぶ式', () => {
     expect(RENDERER_HIDE_VOLUME_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.hideVolume?.() ?? null');
+  });
+});
+
+describe('UT-7249 試験の口: parseHideVolumeProbe はセッション・ハンドル・ギズモ・板・ホバー・パネルを含む全部のキーを確かめる', () => {
+  const session = {
+    kind: 'edit',
+    targetId: 'a',
+    placed: true,
+    mode: 'shape',
+    space: 'object',
+    shape: 'polygon',
+    vertices: [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+    ],
+    bottom: 0,
+    top: 1,
+    name: 'A',
+    selected: 1,
+    saveBlock: null,
+    notice: 'intersect',
+    shortcutsEnabled: true,
+    topFill: false,
+  } as const;
+  const full = {
+    ...HIDE_PROBE_REST,
+    outlines: [],
+    session,
+    handles: [{ kind: 'vertex', index: 0, x: 10, y: 20, selected: true }],
+    gizmoHandles: [{ name: 'z', x: 1, y: 2 }],
+    plate: true,
+    hoverId: 'b',
+    panel: { dock: 'float', x: 16, y: 16, width: 280, embedHeight: 300, shown: 'float' },
+  } as const;
+  it('a. 形の合う値はそのまま受け、置く前のセッション(形 null・底面と上面 null)も受ける', () => {
+    expect(parseHideVolumeProbe(JSON.parse(JSON.stringify(full)))).toEqual(full);
+    const before = { ...session, kind: 'create', targetId: null, placed: false, shape: null, vertices: [], bottom: null, top: null, selected: null, saveBlock: 'notPlaced', notice: null, shortcutsEnabled: false };
+    expect(parseHideVolumeProbe({ ...full, session: before })!.session).toEqual(before);
+  });
+  it('b. キーが欠ける・余る値は null', () => {
+    for (const k of ['outlines', 'preview', 'session', 'handles', 'gizmoHandles', 'plate', 'hoverId', 'panel'] as const) {
+      const { [k]: _drop, ...rest } = full;
+      expect(parseHideVolumeProbe(rest)).toBeNull();
+    }
+    const { topFill: _t, ...noTop } = session;
+    expect(parseHideVolumeProbe({ ...full, session: noTop })).toBeNull();
+    expect(parseHideVolumeProbe({ ...full, panel: { ...full.panel, extra: 1 } })).toBeNull();
+    expect(parseHideVolumeProbe({ ...full, handles: [{ ...full.handles[0], extra: 1 }] })).toBeNull();
+  });
+  it('c. 名前の列にない値・型の違う値は null', () => {
+    const bad: Record<string, unknown>[] = [
+      { session: { ...session, kind: 'add' } },
+      { session: { ...session, targetId: 1 } },
+      { session: { ...session, placed: 'yes' } },
+      { session: { ...session, mode: 'scale' } },
+      { session: { ...session, space: 'world' } },
+      { session: { ...session, shape: 'circle' } },
+      { session: { ...session, vertices: [[0]] } },
+      { session: { ...session, vertices: 'x' } },
+      { session: { ...session, bottom: 'x' } },
+      { session: { ...session, top: Number.NaN } },
+      { session: { ...session, name: 1 } },
+      { session: { ...session, selected: -1 } },
+      { session: { ...session, saveBlock: 'tooBig' } },
+      { session: { ...session, notice: 'tooMany' } },
+      { session: { ...session, shortcutsEnabled: 1 } },
+      { session: { ...session, topFill: null } },
+      { session: 1 },
+      { handles: [{ ...full.handles[0], kind: 'edge' }] },
+      { handles: [{ ...full.handles[0], index: -1 }] },
+      { handles: [{ ...full.handles[0], x: 'a' }] },
+      { handles: [{ ...full.handles[0], selected: 1 }] },
+      { handles: 1 },
+      { gizmoHandles: [{ name: 1, x: 1, y: 2 }] },
+      { gizmoHandles: [{ name: 'z', x: 1 }] },
+      { gizmoHandles: {} },
+      { plate: 1 },
+      { hoverId: 1 },
+      { panel: { ...full.panel, dock: 'side' } },
+      { panel: { ...full.panel, x: 'a' } },
+      { panel: { ...full.panel, embedHeight: 'a' } },
+      { panel: { ...full.panel, shown: 'side' } },
+      { panel: null },
+      { preview: { id: 1, segments: 1, points: [], color: 1, widthPx: { bottom: 3, rest: 1 } } },
+    ];
+    for (const b of bad) expect(parseHideVolumeProbe({ ...full, ...b }), JSON.stringify(b)).toBeNull();
   });
 });

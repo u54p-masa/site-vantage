@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(スペースクリア。shared の hide-volume.ts と設定の受け、renderer の view/hide-volume.ts・cloud-material.ts・cloud-view.ts の立体の判定、map-hide-volume.ts、HideVolumeService、SiteViewController のピックの条件、右パネルの区画と配線の原文と辞書(2026-11-07 に単独の区画へ分けた)、区画の純関数 hide-volume-ui.ts、2026-11-06 の結合の描かない点の条件と取り込み・開く、3D 表示の枠線の純関数と層 hide-volume-layer.ts・配線・試験の口)。帯は UT-6850〜UT-6899。
+# test-unit.yml の分割パーツ(スペースクリア。shared の hide-volume.ts と設定の受け、renderer の view/hide-volume.ts・cloud-material.ts・cloud-view.ts の立体の判定、map-hide-volume.ts、HideVolumeService、SiteViewController のピックの条件、右パネルの区画と配線の原文と辞書、区画の純関数 hide-volume-ui.ts、描かない点の条件と取り込み・開く、3D 表示の枠線とプレビューの純関数と層 hide-volume-layer.ts・配線・試験の口)。帯は UT-6850〜UT-6899。セッション・操作パネル・窓(詳細設計 §62.15〜§62.23)は hide-volume-2.yml・hide-volume-3.yml。
 # 枠線の層(UT-6874〜UT-6879)は WebGL を持たない three の Scene の上で HideVolumeLayer を直接作り、子の数・材質・probe の値を見る(crop-layer.test.ts と同じ形)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 純関数は値を直接渡す。CloudView は WebGL を持たない three の Scene の上(cloud-view-ceiling.test.ts と同じ形)、HideVolumeService は実物の SettingsService と NoticeService を偽の bridge の上で作る(crop.service.test.ts と同じ形)。部品と配線はテンプレートの原文と辞書を照合する。
@@ -71,16 +71,16 @@ cases:
 
   - id: UT-6855
     type: blackbox
-    title: "defaultRect は平面図の中心の正方形(辺 = 高さ ÷ 4、0.1 m 丸め、1 m 以上)、nextHideName は使われていない最小の番号、hideDraftOverlay は頂点の高さを planZ にそろえて選んだ頂点と辺の中点を返す"
+    title: "nextHideName は前後の空白を除いた名前のどれとも一致しない format(N) の最小の正の整数 N の名前を返す"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/hide-volume.ts の defaultRect・nextHideName・hideDraftOverlay"
+    target: "src/renderer/view/hide-volume.ts の nextHideName"
     design_ref: "detailed-design.md §62.4"
     spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
     implemented: true
-    input: "a. 中心 (10, 20)・高さ 41 と高さ 2 b. 名前 ['スペースクリア 1', ' スペースクリア 3 '] c. 閉じた 4 頂点で 1 番を選んだ下書きと、閉じる前の 2 頂点"
-    expected: "a. 辺 10.3 の反時計回りの 4 頂点・辺 1 b. 'スペースクリア 2' c. 位置の z がどれも planZ、状態の 1 番が selected、中点 4 個。閉じる前は中点 null"
+    input: "format は n → 'スペースクリア n'。名前の列 a. ['スペースクリア 1', ' スペースクリア 3 '] b. 空の列 c. ['スペースクリア 2', 'スペースクリア 1 ', 'スペースクリア 3'] d. ['スペースクリア 01']"
+    expected: "a. 'スペースクリア 2' b. 'スペースクリア 1' c. 'スペースクリア 4' d. 'スペースクリア 1'(文字列の一致で見る)"
 
   - id: UT-6856
     type: blackbox
@@ -110,29 +110,29 @@ cases:
 
   - id: UT-6858
     type: blackbox
-    title: "HideVolumeService は組が変わった時だけ一覧を引き、多角形を描いて閉じて保存すると入りの立体を末尾に足して保存し、平面図を始めて終える"
+    title: "HideVolumeService は組が変わった時だけ一覧を引き、startCreate(null) → place → save で入りの矩形を一覧の末尾に足して保存し、セッションを終える"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/services/hide-volume.service.ts の follow・startPolygon・add・close・setName・save・canStart・canSave"
-    design_ref: "detailed-design.md §62.7"
+    target: "src/renderer/services/hide-volume.service.ts の follow・startCreate・place・placing・editing・save"
+    design_ref: "detailed-design.md §62.7、detailed-design.md §62.15.2"
     spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
     implemented: true
-    input: "a. follow(A/1)(保存した立体 1 個)と同じ組の follow b. サイトの箱が無い・体積の計測の間の startPolygon c. startPolygon → 3 頂点を足して close → save d. 名前を空にした・上面を底面以下にしたときの canSave"
-    expected: "a. 一覧が保存した 1 個、同じ組では引き直さない b. 何もしない(beginMeasure を呼ばない) c. 下書きの名前が 'スペースクリア 2'(1 は使用中)・高さがサイトの箱の底と上、保存の hideVolume の列が 2 個で末尾が入り、beginMeasure・endMeasure を 1 回ずつ d. 偽"
+    input: "a. follow(A/1)(保存した立体 'スペースクリア 1' の 1 個)と同じ組の follow b. startCreate(null) の直後 c. place([10, 20, 3]) d. save()"
+    expected: "a. 一覧が保存した 1 個、同じ組では引き直さない b. session の kind 'create'・shape null・名前 'スペースクリア 2'、placing 真・editing 真、beforeStart を 1 回 c. placing 偽、shape が kind 'rect' で頂点 (9, 19)・(11, 19)・(11, 21)・(9, 21)・bottom 3・top 4 d. 保存の hideVolume の列が 2 個で末尾が shape 'rect'・入り・名前 'スペースクリア 2'、session null・editing 偽"
 
   - id: UT-6859
     type: blackbox
-    title: "startRect は平面図の中心に閉じた正方形を置き、startEdit は直している立体を shapes から外して名前と高さを引き、save は同じ行を置き換えて入切を保ち、cancel は保存せずに戻す"
+    title: "startEdit は直している立体を shapes から外して形・高さ・名前を引き、save は同じ行を置き換えて入切を保ち、cancel は保存せずに戻す"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/services/hide-volume.service.ts の startRect・startEdit・shapes・save・cancel・setBottom・setTop"
-    design_ref: "detailed-design.md §62.7"
+    target: "src/renderer/services/hide-volume.service.ts の startEdit・shapes・setShape・save・cancel"
+    design_ref: "detailed-design.md §62.7、detailed-design.md §62.15.2"
     spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
     implemented: true
-    input: "a. 平面図の中心 (5, 5)・高さ 20 の startRect b. 入りの立体 X の startEdit と shapes c. 底面 1・上面 4 にして save d. 別の立体の startEdit → cancel"
-    expected: "a. 下書きが閉じた 4 頂点(辺 5) b. shapes に X が無い、下書きの名前・高さが X の値 c. 保存の列の X が同じ ID・同じ位置・入りで高さ 1・4、shapes に戻る d. 保存を呼ばず、一覧と shapes が直す前のまま"
+    input: "一覧 X(入り・多角形)・Y(切り・矩形)で a. X を startEdit して shapes と session b. setShape で底面 1・上面 4 にして save c. Y を startEdit → setShape で動かす → cancel"
+    expected: "a. shapes に X が無い、session の kind 'edit'・targetId X・shape.kind 'polygon'・頂点・高さ・名前が X の値・mode 'shape'、beforeStart を 1 回 b. 保存の列の先頭が同じ ID の X で入り・底面 1・上面 4、shapes に X が戻る c. 保存を呼ばず、一覧の Y が切りのまま元の形、session null"
 
   - id: UT-6860
     type: blackbox
@@ -149,16 +149,16 @@ cases:
 
   - id: UT-6861
     type: blackbox
-    title: "mapMove は押した時の立体から頂点を動かして done の時だけ保存し、mapCancel は押した時へ戻し、下書きの間は動かさず、頂点の上限 64 で add が tooMany を返す"
+    title: "mapMove は押した時の立体から頂点を動かして done の時だけ保存し、mapCancel は押した時へ戻し、セッションの間はどちらも何もしない"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/services/hide-volume.service.ts の mapMove・mapCancel・add・dragMove"
+    target: "src/renderer/services/hide-volume.service.ts の mapMove・mapCancel"
     design_ref: "detailed-design.md §62.7"
     spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
     implemented: true
-    input: "a. mapMove(X, (1, 2), false) を 2 回(押した時から (3, 4))と done b. mapCancel c. 下書きの間の mapMove d. 64 頂点の下書きへの add と辺の中点のドラッグ"
-    expected: "a. 頂点が押した時 + (3, 4)、保存は done の 1 回 b. 押した時の頂点、保存しない c. 何もしない d. rejected が tooMany で頂点は 64"
+    input: "a. mapMove(X, (1, 2), false) を 2 回(押した時から (3, 4))と done b. mapCancel c. startCreate(null) の後の mapMove(X, (1, 0), true) と mapCancel(X)"
+    expected: "a. 頂点が押した時 + (3, 4)、保存は done の 1 回 b. 押した時の頂点、保存しない c. 一覧も保存の回数も変わらない"
 
   - id: UT-6862
     type: blackbox
@@ -188,7 +188,7 @@ cases:
 
   - id: UT-6864
     type: blackbox
-    title: "スペースクリアは右パネルの単独の区画 hideVolume にあり断面の区画に無く、区画は mmview2 の右パネルと同じ構成・順・class・CSS の値と文言(ja / en)を持ち、Viewport が立体を 3D 表示へ渡して 2 つ目の PlanInput を下書きの間だけ受け、地図が描く・押す・離すを配線する"
+    title: "スペースクリアは右パネルの単独の区画 hideVolume にあり、区画は mmview2 の右パネルと同じ構成・順・class・CSS の値と文言(ja / en)を持ち、行のダブルクリックとホバーを配線し、Viewport が立体を 3D 表示へ渡し、地図が描く・押す・離すを配線する"
     origin: agent
     status: active
     priority: high
@@ -197,8 +197,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文と辞書(SiteVantage と mmview2)"
-    expected: "1. right-panel に right-section-hideVolume の section fill と <sv-hide-volume-panel class=\"grow\" />、clip-panel.ts(断面の区画。2026-11-07 に廃止)が無い 2. 部品に hide-volume-panel-head・search・select-all・clear-selection・sort・hide-selected・unhide-selected・delete-selected・new-polygon・new-rect・empty・no-match・list・row・row-check・name・editing・toggle・edit・draft・draft-title・draft-close・draft-name・bottom・top・draft-vertices・height-invalid・rejected・save・cancel の testId があり、見出し → コマンドバー(全選択・解除・並べ替え・spacer・除去 ON・OFF・削除・多角形・追加)→ 一覧 → 作成・編集の欄の順。mmview2 の class(pc-hide-panel・cmd-btn cmd-*・volume-row・poi-icon poi-icon-fallback・volume-meta・status-icon hide-toggle・embed-header・save-row など)を持ち、hide-volume-all と行の hide-volume-delete を持たない 3. CSS の .command-bar・.cmd-btn・.volume-list・.volume-row・.volume-row.removing・.volume-name・.editing-mark・.volume-meta・.status-icon・.save-row・.save-btn.cancel-btn が mmview2 と同じ値 4. viewport に setHideShapes と hide.editing() の active、floor-map に drawMapHide と mapMove、app.config に follow と measuring の cancel とまとめての削除の確認 5. 辞書の hideVolume の全キーが ja / en で空でなく、mmview2 と同じ文言のキー(panel・command・row・editor・dialog・defaultName)は mmview2 の値({{x}} は {x})と同じ、rightToolbar.section.hideVolume が mmview2 の rightTool.pcHideVolume と同じ、notice.hideVolumeSaveFailed がある"
-    note: "2026-11-07: 右パネルの断面の区画を廃止し、クロップの入切を帯の独立したボタン、設定を ▾ のポップオーバーへ移した(詳細設計 §10.15.5)"
+    expected: "1. right-panel に right-section-hideVolume の section fill と <sv-hide-volume-panel class='grow' />、clip-panel.ts が無い 2. 部品に hide-volume-panel-head・search・select-all・clear-selection・sort・hide-selected・unhide-selected・delete-selected・add・empty・no-match・list・row・row-check・name・editing・toggle・edit の testId があり、見出し → コマンドバー(全選択・解除・並べ替え・spacer・除去 ON・OFF・削除・追加)→ 一覧 → 埋め込みの順。new-polygon・new-rect・draft・bottom・top・height-invalid・rejected の testId と hide-volume-all・行の hide-volume-delete を持たない。mmview2 の class(pc-hide-panel・cmd-btn cmd-*・volume-row・poi-icon poi-icon-fallback・volume-meta・status-icon hide-toggle・embed-header など)を持つ 3. 行に dblclick の focusRow と button, input, select, textarea の除外、mouseenter の setHover(id)・mouseleave の setHover(null)、追加と編集が startCreate(null)・startEdit(id) 4. CSS の .command-bar・.cmd-btn・.volume-list・.volume-row(user-select: none を含む)・.volume-row.removing・.volume-name・.editing-mark・.volume-meta・.status-icon が mmview2 と同じ値 5. viewport に setHideShapes、floor-map に drawMapHide と mapMove、app.config に follow とまとめての削除の確認 6. 辞書の hideVolume の全キーが ja / en で空でなく、mmview2 と同じ文言のキー(panel・command・row・dialog・defaultName)は mmview2 の値({{x}} は {x})と同じ、rightToolbar.section.hideVolume が mmview2 の rightTool.pcHideVolume と同じ、notice.hideVolumeSaveFailed がある"
 
   - id: UT-6865
     type: blackbox
@@ -230,7 +229,7 @@ cases:
 
   - id: UT-6867
     type: blackbox
-    title: "HideVolumeService の created は新規の保存だけで置き、focus は選んで切っていれば入りにして保存し、下書きが無ければ視点の口の fitSphere で立体へ寄せ、下書きの間は選ぶだけ"
+    title: "HideVolumeService の created は新規の保存だけで置き、focus は選んで切っていれば入りにして保存し、セッションが無ければ視点の口の fitSphere で立体へ寄せ、セッションの間は選ぶだけ"
     origin: agent
     status: active
     priority: high
@@ -238,8 +237,8 @@ cases:
     design_ref: "detailed-design.md §62.7"
     spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
     implemented: true
-    input: "a. 矩形の新規の保存 → 既存の立体の直しの保存 → もう一度新規の保存 b. 切っている x(0〜2 m 角・高さ 0〜3 m)と入っている y。無い ID・x を focus、x を直している間に y を focus"
-    expected: "a. { id: new1, seq: 1 } → 変わらない → { id: new2, seq: 2 } b. 無い ID は何もしない。x は選ばれ入りで保存され、fitSphere([1, 1, 1.5], √17 ÷ 2)。直している間は y を選ぶだけで fitSphere・保存・平面図の終了を呼ばず、下書きは x のまま"
+    input: "a. 追加のセッションの保存 → 既存の立体の編集のセッションの保存 → もう一度追加の保存 b. 切っている x(0〜2 m 角・高さ 0〜3 m)と入っている y。無い ID・x を focus、x を startEdit している間に y を focus"
+    expected: "a. { id: new1, seq: 1 } → 変わらない → { id: new2, seq: 2 } b. 無い ID は何もしない。x は選ばれ入りで保存され、fitSphere([1, 1, 1.5], √17 ÷ 2)。セッションの間は y を選ぶだけで fitSphere・保存を呼ばず、session は x の編集のまま"
 
   - id: UT-6868
     type: blackbox
@@ -258,7 +257,7 @@ cases:
 
   - id: UT-6869
     type: blackbox
-    title: "hideOutlineItems は一覧の順に入切によらず全立体を並べ、直している立体をその位置で下書きの形(入り・選択)に置き換え、新しい閉じた下書きを末尾に足し、選んだ ID だけ selected にする"
+    title: "hideOutlineItems は一覧の順に入切によらず全立体を並べ、セッションで直している立体をその位置でセッションの形の preview に置き換え、追加のセッションを末尾に preview で足し、プレビューでない立体だけに選択とホバーを付ける"
     origin: agent
     status: active
     priority: high
@@ -266,8 +265,8 @@ cases:
     design_ref: "詳細設計 §62.14.2"
     spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
     implemented: true
-    input: "立体 a(入り)・b(切り)・c(入り)の一覧で a. selectedId b・draft null b. draft { id: b, 閉じた 4 頂点, bottom 1, top 4 } c. draft { id: null, 閉じた 3 頂点 } と selectedId a"
-    expected: "a. id の並びが a・b・c、enabled が 真・偽・真、selected は b だけ b. 並びが a・b・c で、b の vertices・bottom・top が下書きの値で enabled 真・selected 真 c. 並びが a・b・c・null(末尾が下書きで enabled 真・selected 真)、a の selected 真"
+    input: "立体 a(入り)・b(切り)・c(入り)の一覧で a. selectedId b・hoverId c・session null b. session { id: b, 4 頂点, bottom 1, top 4 }・selectedId b・hoverId b c. session { id: null, 3 頂点 }・selectedId a"
+    expected: "a. id の並びが a・b・c、enabled が 真・偽・真、selected は b だけ、hover は c だけ、preview は全部偽 b. 並びが a・b・c で、b の vertices・bottom・top がセッションの値で preview 真・selected 偽・hover 偽 c. 並びが a・b・c・null(末尾が preview 真)、a の selected 真"
 
   - id: UT-6870
     type: blackbox
@@ -284,16 +283,16 @@ cases:
 
   - id: UT-6871
     type: blackbox
-    title: "枠線の見た目の定数は 2D フロアマップと同じ赤で、hideOutlineStyle は選択で 3 px と縁、入切で 2 px の実線と 1.5 px の点線を返す"
+    title: "枠線の見た目の定数は 2D フロアマップと同じ赤で、hideOutlineStyle は選択で 3 px と縁、入切で 2 px の実線と 1.5 px の点線、ホバーでマゼンタ、プレビューで水色の実線・縁なしを返す"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/view/hide-volume.ts の HIDE_OUTLINE_COLOR・HIDE_OUTLINE_HALO_COLOR・HIDE_OUTLINE_PX・HIDE_OUTLINE_DASH_M・HIDE_OUTLINE_OCCLUDED_OPACITY・hideOutlineStyle"
+    target: "src/renderer/view/hide-volume.ts の HIDE_OUTLINE_COLOR・HIDE_OUTLINE_HALO_COLOR・HIDE_OUTLINE_PX・HIDE_OUTLINE_DASH_M・HIDE_OUTLINE_OCCLUDED_OPACITY・HIDE_OUTLINE_HOVER_COLOR・HIDE_PREVIEW_COLOR・HIDE_PREVIEW_PX・hideOutlineStyle"
     design_ref: "詳細設計 §62.14.3"
     spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
     implemented: true
-    input: "a. 定数 b. hideOutlineStyle に (enabled, selected) = (真, 偽)・(偽, 偽)・(真, 真)・(偽, 真) の項目"
-    expected: "a. HIDE_OUTLINE_COLOR 0xe5534b で MAP_HIDE_COLOR の (229, 83, 75) と同じ色、縁 0xffffff、px が on 2・off 1.5・selected 3・halo 5、dash 0.15・gap 0.1、奥の不透明度 0.35 b. { 2, 偽, 偽 }・{ 1.5, 真, 偽 }・{ 3, 偽, 真 }・{ 3, 真, 真 }(widthPx・dashed・halo の順)"
+    input: "a. 定数 b. hideOutlineStyle に (enabled, selected) = (真, 偽)・(偽, 偽)・(真, 真)・(偽, 真) の項目 c. hover 真で入り・選択なしと、hover 真で切り・選択ありの項目 d. preview 真で切りの項目"
+    expected: "a. HIDE_OUTLINE_COLOR 0xe5534b で MAP_HIDE_COLOR の (229, 83, 75) と同じ色、縁 0xffffff、px が on 2・off 1.5・selected 3・halo 5、dash 0.15・gap 0.1、奥の不透明度 0.35、HIDE_OUTLINE_HOVER_COLOR 0xff00ff、HIDE_PREVIEW_COLOR 0x00e5ff、HIDE_PREVIEW_PX が bottom 3・rest 1.5 b. { 2, 偽, 偽 }・{ 1.5, 真, 偽 }・{ 3, 偽, 真 }・{ 3, 真, 真 }(widthPx・dashed・halo の順)で色はどれも 0xe5534b c. どちらも色 0xff00ff で、widthPx・dashed・halo は b と同じ規則({ 2, 偽, 偽 }・{ 3, 真, 真 }) d. 色 0x00e5ff・dashed 偽・halo 偽"
 
   - id: UT-6872
     type: blackbox
@@ -311,7 +310,7 @@ cases:
 
   - id: UT-6873
     type: whitebox
-    title: "hideOutlineItems と hideOutlineSegments の分岐: 閉じていない・頂点 3 個未満の下書きは描かず直している立体も消え、selectedId null・空の一覧・上面 = 底面の境界を通す"
+    title: "hideOutlineItems と hideOutlineSegments の分岐: 直している立体の選択・ホバーを無視し、session null・selectedId null・hoverId null・空の一覧・空の一覧への追加のセッション・上面 = 底面の境界を通す"
     origin: agent
     status: active
     priority: normal
@@ -319,8 +318,8 @@ cases:
     design_ref: "詳細設計 §62.14.2"
     spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
     implemented: true
-    input: "立体 a・b の一覧で a. draft { id: null, closed 偽, 2 頂点 } b. draft { id: null, closed 真, 2 頂点 } c. draft { id: a, closed 偽, 4 頂点 } d. draft { id: a, closed 真, 2 頂点 } e. selectedId null・draft null f. 空の一覧・draft null g. 上面 = 底面 + 1e-9 と 上面 = 底面 の 3 頂点"
-    expected: "a. a・b だけ b. a・b だけ c. b だけ(a を描かない) d. b だけ e. selected が全部偽 f. 空の列 g. 前者は 9 本、後者は 3 本"
+    input: "立体 a・b の一覧で a. session { id: a, 3 頂点 }・selectedId a・hoverId a b. session null・selectedId null・hoverId null c. 空の一覧・session null d. 空の一覧・session { id: null, 3 頂点 } e. 上面 = 底面 + 1e-9 と 上面 = 底面 の 3 頂点"
+    expected: "a. 先頭が a の preview 真・selected 偽・hover 偽、b は preview 偽 b. selected・hover・preview が全部偽 c. 空の列 d. preview 真の 1 項目だけ e. 前者は 9 本、後者は 3 本"
 
   - id: UT-6874
     type: blackbox
@@ -332,12 +331,12 @@ cases:
     design_ref: "詳細設計 §62.14.4、詳細設計 §62.14.6"
     spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
-    input: "WebGL を持たない Scene に層を作り、update({ volumes: [UT-6870 a の立体(入り)・別の入りの立体], selectedId: null, draft: null })"
+    input: "WebGL を持たない Scene に層を作り、update({ volumes: [UT-6870 a の立体(入り)・別の入りの立体], selectedId: null, hoverId: null, session: null })"
     expected: "群の名前が sv-hide-volume-outline で Scene の子、visible 真、position が (1000, 2000, 50)・群の renderOrder 0。LineSegments2 が 4 個(立体ごとに手前・奥の 2 個)で、同じ立体の 2 個は geometry が同じ参照、線分の数が 12。全材質が LineMaterial で color 0xe5534b・linewidth 2・dashed 偽・depthTest 真・depthWrite 偽・transparent 真。手前の段は depthFunc LessEqualDepth・opacity 1、奥の段は GreaterDepth・0.35。全オブジェクトの renderOrder が FRAME_RENDER_ORDER(900)・frustumCulled 偽。作った順で 1 つ目の立体の 2 個が先"
 
   - id: UT-6875
     type: blackbox
-    title: "層は切っている立体を 1.5 px の点線、選んでいる立体を 3 px の線と下の白 5 px の縁、直している立体を下書きの形で描き、probe の outlines が描く順に id・線分の数・サイト座標の頂点・見た目を返す"
+    title: "層は切っている立体を 1.5 px の点線、選んでいる立体を 3 px の線と下の白 5 px の縁、ホバーの立体をマゼンタ、セッションの形を水色の底面 3 px と残り 1.5 px の実線で描き、probe の outlines と preview が描く順の値を返す"
     origin: agent
     status: active
     priority: high
@@ -345,8 +344,8 @@ cases:
     design_ref: "詳細設計 §62.14.3、詳細設計 §62.14.4、詳細設計 §62.14.8"
     spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
-    input: "立体 a(入り)・b(切り)・c(切り、正方形・底面 0・上面 3)の一覧で a. selectedId c b. draft { id: a, 閉じた 3 頂点, bottom 1, top 1 } c. draft { id: null, 閉じた 4 頂点 } d. probe() を各回で読む"
-    expected: "a. b の線が linewidth 1.5・dashed 真・dashSize 0.15・gapSize 0.1 で lineDistances 属性を持つ。c は線 4 個(各段で縁 → 線の順)で縁が 0xffffff・linewidth 5・dashed 偽、線が linewidth 3・dashed 真 b. a が 3 本の線分(底面だけ)で縁あり・実線 c. 末尾に下書きの項目 d. a の回の outlines の id が a・b・c(c の回は末尾に null が足される)で、c の segments 12・points が底面の 4 頂点 (x, y, 0) と上面の 4 頂点 (x, y, 3) のサイト座標・color 0xe5534b・widthPx 3・dashed 真・halo 真。b の場合の a は points 3 個"
+    input: "立体 a(入り)・b(切り)・c(切り、正方形・底面 0・上面 3)の一覧で a. selectedId c b. hoverId a c. session { id: a, 3 頂点, bottom 1, top 2 } d. session { id: null, 4 頂点, bottom 0, top 1 } e. probe() を各回で読む"
+    expected: "a. b の線が linewidth 1.5・dashed 真・dashSize 0.15・gapSize 0.1 で lineDistances 属性を持つ。c は線 4 個(各段で縁 → 線の順)で縁が 0xffffff・linewidth 5・dashed 偽、線が linewidth 3・dashed 真 b. a の線の color 0xff00ff c. a の位置の線が color 0x00e5ff・dashed 偽で、底面の geometry の線が linewidth 3、上面と縦の辺の geometry の線が 1.5、縁を持たない d. 末尾に水色の線 e. outlines はプレビューでない項目だけ。a の回は id a・b・c で c の segments 12・points が底面 (x, y, 0) と上面 (x, y, 3) の各 4 頂点・color 0xe5534b・widthPx 3・dashed 真・halo 真、preview null。b の回の a は color 0xff00ff。c の回の outlines は b・c で preview が { id: a, segments 9, color 0x00e5ff, widthPx { bottom 3, rest 1.5 } }。d の回の preview の id は null"
 
   - id: UT-6876
     type: blackbox
@@ -358,7 +357,7 @@ cases:
     design_ref: "詳細設計 §62.14.6、詳細設計 §62.14.7、詳細設計 §62.14.9"
     spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
-    input: "a. 立体 2 個で update を 2 回(2 回目は同じ中身の新しい配列) b. 1 個を translateVolume で (1, 0) 動かして update c. 入切を替えて update d. update({ volumes: [], selectedId: null, draft: null }) と update(null) e. 立体を入れ直して dispose()。geometry と材質の dispose を vi.spyOn で見る"
+    input: "a. 立体 2 個で update を 2 回(2 回目は同じ中身の新しい配列) b. 1 個を translateVolume で (1, 0) 動かして update c. 入切を替えて update d. update({ volumes: [], selectedId: null, hoverId: null, session: null }) と update(null) e. 立体を入れ直して dispose()。geometry と材質の dispose を vi.spyOn で見る"
     expected: "a. 2 回目で子の参照が同じで dispose を呼ばない b. 前の geometry と材質の dispose が呼ばれ、新しい子の probe の points が 1 動いている c. 作り直され、その立体の線が点線 d. どちらも visible 偽・子 0 個・probe の outlines が空 e. 全 geometry と材質の dispose が呼ばれ、群の parent が null"
 
   - id: UT-6877
@@ -389,7 +388,7 @@ cases:
 
   - id: UT-6879
     type: whitebox
-    title: "update の鍵の分岐: 選択だけ・下書きの高さだけ・並びだけの変化で作り直し、原点が同じで中身が同じなら作り直さない"
+    title: "update の鍵の分岐: 選択だけ・ホバーだけ・セッションの高さだけ・並びだけの変化で作り直し、原点が同じで中身が同じなら作り直さない"
     origin: agent
     status: active
     priority: normal
@@ -397,12 +396,12 @@ cases:
     design_ref: "詳細設計 §62.14.6"
     spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
-    input: "立体 a・b を描いた層で a. selectedId を a に b. draft { id: a } の top だけを変える c. 一覧を b・a の順にする d. 一覧の立体を JSON で写した別の物で update"
-    expected: "a〜c. それぞれ子の参照が替わる(c は probe の並びが b・a) d. 子の参照が同じ"
+    input: "立体 a・b を描いた層で a. selectedId を a に b. hoverId を b に c. session { id: a } の top だけを変える d. 一覧を b・a の順にする e. 一覧の立体を JSON で写した別の物で update"
+    expected: "a〜d. それぞれ子の参照が替わる(d は probe の並びが b・a) e. 子の参照が同じ"
 
   - id: UT-6880
     type: blackbox
-    title: "配線: viewport が HideVolumeService の volumes・selectedId・draft の effect で層の update と描き直しを呼び、描く前に切り取りと解像度を当て、副ペインは only に群を足して pushView・popView し、2D フロアマップは drawn.hides を持つ"
+    title: "配線: viewport が HideVolumeService の volumes・selectedId・hoverId・session の effect で層の update と描き直しを呼び、描く前に切り取りと解像度を当て、副ペインは only に群を足して pushView・popView し、2D フロアマップは drawn.hides を持つ"
     origin: agent
     status: active
     priority: high
@@ -411,12 +410,12 @@ cases:
     spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "viewport: 1 つの effect が controller()・hide.volumes()・hide.selectedId()・hide.draft() を読み、untracked の中で HideVolumeLayer の update と requestRender を呼ぶ。#start に scene.add と beforeEachRender の setView(hideClipPlanes(c.view.crop, c.view.depth), engine.width, engine.height)、ngOnDestroy に dispose、Pane3dHost の実装に hideOutline、installRendererProbe の並びに hideVolume。pane-3d: only に hideOutline の群、before に pushView、after に popView。view-engine: localClippingEnabled = true。floor-map: layoutMapHide の結果から drawn の hides を作る。FloorMapDrawn に hides"
+    expected: "viewport: 1 つの effect が controller()・hide.volumes()・hide.selectedId()・hide.hoverId()・hide.session() を読み、untracked の中で HideVolumeLayer の update と requestRender を呼ぶ。#start に scene.add と beforeEachRender の setView(hideClipPlanes(c.view.crop, c.view.depth), engine.width, engine.height)、ngOnDestroy に dispose、Pane3dHost の実装に hideOutline、installRendererProbe の並びに hideVolume。pane-3d: only に hideOutline の群、before に pushView、after に popView。view-engine: localClippingEnabled = true。floor-map: layoutMapHide の結果から drawn の hides を作る。FloorMapDrawn に hides"
     note: "2026-11-07: 天井の高さをクロップの奥行きのスラブに置き換えた(詳細設計 §10.15.4。副ペインはプライマリの奥行きを当てない)"
 
   - id: UT-6881
     type: blackbox
-    title: "試験の口: parseHideVolumeProbe は outlines の形が合う値だけを受け、FloorMapProbe の drawn.hides は描いた立体の画面の多角形と入切・選択を受け、合わない値で null"
+    title: "試験の口: parseHideVolumeProbe は outlines と preview の形が合う値だけを受け、FloorMapProbe の drawn.hides は描いた立体の画面の多角形と入切・選択を受け、合わない値で null"
     origin: agent
     status: active
     priority: normal
@@ -424,8 +423,8 @@ cases:
     design_ref: "詳細設計 §62.14.8"
     spec_file: site-vantage/test/shared/test-probe.test.ts
     implemented: true
-    input: "a. { outlines: [{ id: 'a', segments: 12, points: [[0, 0, 0] × 8], color: 0xe5534b, widthPx: 2, dashed: false, halo: false }, { id: null, … }] } と { outlines: [] } b. a に未知のキー・segments が文字列・points の要素が 2 要素・id が数 c. 口 F の drawn に hides [{ id: 'a', points: [[10, 20], [30, 20], [30, 40]], enabled: true, selected: false }] と []、hides の enabled が文字列 d. RENDERER_HIDE_VOLUME_EXPRESSION"
-    expected: "a. 同じ値・空の列 b. どれも null c. 前 2 つは FloorMapProbe の drawn.hides として型が通り、最後は実行時の検査を持たず型で拒む(@ts-expect-error を付けた代入を typecheck が通す = 型の誤りとして検出される) d. hideVolume を呼ぶ式の文字列"
+    input: "基の値 P は UT-7249 の P(セッションの無い口)。a. P の outlines を [{ id: 'a', segments: 12, points: [[0, 0, 0] × 8], color: 0xe5534b, widthPx: 2, dashed: false, halo: false }] にし preview を { id: null, segments: 12, points: [[0, 0, 0] × 8], color: 0x00e5ff, widthPx: { bottom: 3, rest: 1.5 } } にした値と、P そのもの b. a の outlines の要素に未知のキー・segments が文字列・points の要素が 2 要素・id が数、preview の widthPx が数 c. 口 F の drawn に hides [{ id: 'a', points: [[10, 20], [30, 20], [30, 40]], enabled: true, selected: false }] と []、hides の enabled が文字列 d. RENDERER_HIDE_VOLUME_EXPRESSION"
+    expected: "a. どちらも同じ値 b. どれも null c. 前 2 つは FloorMapProbe の drawn.hides として型が通り、最後は実行時の検査を持たず型で拒む(@ts-expect-error を付けた代入を typecheck が通す = 型の誤りとして検出される) d. hideVolume を呼ぶ式の文字列"
 
   - id: UT-6882
     type: blackbox
@@ -442,7 +441,7 @@ cases:
 
   - id: UT-6883
     type: blackbox
-    title: "HideVolumeService の setEnabled は選んだ立体の入切をまとめて替えて変わるときだけ保存し、removeMany は対象が無い・下書きの間は何もせず、確認(件数)が真のときだけ除いて選択を外し、focus(id, false) は入切を変えない"
+    title: "HideVolumeService の setEnabled は選んだ立体の入切をまとめて替えて変わるときだけ保存し、removeMany は対象が無い・セッションの間は何もせず、確認(件数)が真のときだけ除いて選択を外し、focus(id, false) は入切を変えない"
     origin: agent
     status: active
     priority: high
@@ -451,7 +450,7 @@ cases:
     spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "a. 入・入・切の x・y・z で setEnabled([x, z, 無い ID], false)、同じ値の setEnabled と空の列、setEnabled([x, y, z], true) b. y を選んで removeMany([無い ID])、答えが偽で removeMany([x, y, 無い ID])、真で removeMany([x, y])、z を直している間に removeMany([z]) c. 切っている x で focus(x, false)"
-    expected: "a. 保存の列が 偽・真・偽、変わらない呼び出しは保存しない、全部真 b. 無い ID は確認を開かず偽、偽の答えは確認に 2 を渡して何もしない、真は z だけを保存して選択を外し真、下書きの間は確認を開かず偽 c. x を選び入切は偽のまま保存せず、fitSphere を 1 回呼ぶ"
+    expected: "a. 保存の列が 偽・真・偽、変わらない呼び出しは保存しない、全部真 b. 無い ID は確認を開かず偽、偽の答えは確認に 2 を渡して何もしない、真は z だけを保存して選択を外し真、セッションの間は確認を開かず偽 c. x を選び入切は偽のまま保存せず、fitSphere を 1 回呼ぶ"
 
   - id: UT-6884
     type: blackbox

@@ -2694,16 +2694,9 @@
   "hideVolume": {
     "vertices": "{count} 頂点",
     "defaultName": "スペースクリア {n}",
-    "guideDraw": "平面図をクリックして頂点を置き、始点のクリックかダブルクリックで閉じます。",
-    "guideEdit": "頂点と辺の中点をドラッグして形を直し、保存します。",
-    "bottom": "底面",
-    "top": "上面",
     "deleteConfirmTitle": "スペースクリアを削除",
     "deleteConfirmBody": "「{name}」を削除します。",
     "deleteConfirmOk": "削除",
-    "heightInvalid": "上面は底面より高くしてください。",
-    "tooMany": "頂点は 64 までです。",
-    "unit": "m",
     "panel": {
       "nameFilterPlaceholder": "名前の文字列絞込(部分一致)",
       "empty": "スペースクリアはありません",
@@ -2718,8 +2711,7 @@
       "hideSelected": "選択した除去を ON",
       "unhideSelected": "選択した除去を OFF",
       "deleteSelected": "選択したスペースクリアを削除",
-      "add": "追加",
-      "addPolygon": "多角形を描く"
+      "add": "追加"
     },
     "row": {
       "select": "選択",
@@ -2733,12 +2725,46 @@
       "titleEdit": "スペースクリアを編集",
       "nameLabel": "名前",
       "cancel": "キャンセル",
-      "save": "保存"
+      "save": "保存",
+      "shapeEditMode": "形状編集",
+      "attributesMode": "属性編集",
+      "convertPolygon": "領域をポリゴンにする",
+      "convertPolygonTip": "矩形には戻せません",
+      "deleteSelected": "選んだ点を削除",
+      "guide": {
+        "beforePlace": "点群をクリックすると、その位置に 2 m × 2 m の矩形のスペースクリアを置きます。",
+        "transform": "ギズモか下の欄で形を動かします。",
+        "relocate": "選んだ基準点を、クリックした位置へ合わせます。",
+        "shapeRect": "角をドラッグして大きさを、上面の箱をドラッグして高さを変えます。「領域をポリゴンにする」で多角形にできます。",
+        "shapePolygon": "頂点をドラッグして動かし、辺の中点をドラッグして頂点を足します。上面の箱をドラッグして高さを変えます。",
+        "attributes": "名前を付けて保存します。"
+      },
+      "reason": {
+        "notPlaced": "形を置くと選べます",
+        "horizontalOnly": "水平の回転だけができます",
+        "alwaysLevel": "スペースクリアはいつも水平です",
+        "selectPoint": "点を選んでください",
+        "minVertices": "頂点は 3 個より少なくできません",
+        "invalidShape": "形の条件を満たしていません"
+      },
+      "name": {
+        "empty": "名前を入力してください。",
+        "tooLong": "名前は 100 文字までです。"
+      },
+      "reject": {
+        "intersect": "辺が交差するため、その操作はできません。",
+        "tooClose": "頂点や辺が近すぎるため、その操作はできません。",
+        "vertexLimit": "頂点は 64 個までです。",
+        "minVertices": "頂点は 3 個以上残してください。"
+      }
     },
     "dialog": {
       "deleteTitle": "スペースクリアを削除",
       "deleteConfirm": "削除",
       "bulkDeleteMessage": "選んだ {count} 件のスペースクリアを削除します。よろしいですか?"
+    },
+    "menu": {
+      "add": "スペースクリアを追加"
     }
   },
   "project": {

@@ -7,6 +7,7 @@ import { ConfirmDialog } from './confirm-dialog.ts';
 import { InstanceAddDialog } from './instance-add-dialog.ts';
 import { LeftPanel } from './left-panel.ts';
 import { LeftToolbar } from './left-toolbar.ts';
+import { HideVolumeFloating } from './hide-volume-floating.ts';
 import { Model3dFloating } from './model3d/model3d-floating.ts';
 import { LEFT_TOOLBAR_PX } from './left-toolbar-layout.ts';
 import { NoticeBar } from './notice-bar.ts';
@@ -20,7 +21,7 @@ import { Viewport } from './viewport.ts';
 @Component({
   selector: 'sv-app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TopBar, NoticeBar, LeftToolbar, LeftPanel, Viewport, RightPanel, RightToolbar, ConfirmDialog, InstanceAddDialog, CacheDeleteDialog, Model3dFloating],
+  imports: [TopBar, NoticeBar, LeftToolbar, LeftPanel, Viewport, RightPanel, RightToolbar, ConfirmDialog, InstanceAddDialog, CacheDeleteDialog, Model3dFloating, HideVolumeFloating],
   host: { '(window:resize)': 'windowWidth.set(windowInnerWidth())' },
   template: `
     <sv-top-bar />
@@ -44,6 +45,7 @@ import { Viewport } from './viewport.ts';
     </div>
     <!-- 3D モデルの操作パネルを切り離した窓(機能設計 §64.5)。右パネルの区画に依らず残す -->
     <sv-model3d-floating />
+    <sv-hide-volume-floating />
     <sv-instance-add-dialog />
     <sv-confirm-dialog />
     <sv-cache-delete-dialog />

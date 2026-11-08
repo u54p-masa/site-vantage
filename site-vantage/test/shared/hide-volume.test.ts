@@ -1,15 +1,16 @@
-// スペースクリアの保存の形と検証(詳細設計 §62.2・§62.3。単体試験仕様 test-unit/hide-volume.yml の UT-6850〜UT-6852)。
+// スペースクリアの保存の形と検証(詳細設計 §62.2・§62.3。単体試験仕様 test-unit/hide-volume.yml の UT-6850〜UT-6852 と hide-volume-3.yml の UT-7242・UT-7243・UT-7246)。
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SETTINGS_FILE, SettingsStore } from '../../src/main/settings-store.ts';
+import { SETTINGS_FILE, SettingsStore, readHideVolumePanel } from '../../src/main/settings-store.ts';
 import { DEFAULT_SETTINGS, parseSettingsPatch } from '../../src/shared/bridge-api.ts';
-import { applyHideVolumePatch, findHideVolumes, isHideVolumeName, parseHideVolume, parseHideVolumePatch, readHideVolumeRows, type HideVolume, type HideVolumeRow } from '../../src/shared/hide-volume.ts';
+import { applyHideVolumePatch, findHideVolumes, hideRectFrame, hideRectVertices, isHideRect, isHideVolumeName, parseHideVolume, parseHideVolumePatch, readHideVolumeRows, type HideVolume, type HideVolumeRow } from '../../src/shared/hide-volume.ts';
 
 const square = (id: string, extra: Partial<HideVolume> = {}): HideVolume => ({
   id,
   name: `V${id}`,
+  shape: 'polygon',
   vertices: [
     [0, 0],
     [1, 0],
@@ -107,5 +108,96 @@ describe('UT-6852 parseSettingsPatch の hideVolume、既定の hideVolumes、Se
     ]);
     store.setInstances([instances[1]!]);
     expect(store.settings.hideVolumes).toEqual([{ instanceId: 'B', siteId: 2, volumes: [square('b')] }]);
+  });
+});
+
+const RECT: [number, number][] = [
+  [0, 0],
+  [2, 0],
+  [2, 1],
+  [0, 1],
+];
+
+describe('UT-7242 parseHideVolume の shape と高さの下限', () => {
+  it('a〜e', () => {
+    const { shape: _s, ...noShape } = square('a');
+    expect(parseHideVolume(noShape)!.shape).toBe('polygon');
+    expect(parseHideVolume({ ...square('a'), shape: 'rect', vertices: RECT })!.shape).toBe('rect');
+    expect(parseHideVolume({ ...square('a'), shape: 'rect', vertices: [[0, 0], [2, 0], [2.5, 1], [0, 1]] })!.shape).toBe('polygon');
+    expect(parseHideVolume({ ...square('a'), shape: 'circle' })).toBeNull();
+    expect(parseHideVolume({ ...square('a'), bottom: 1.2, top: 1.21 })).not.toBeNull();
+    expect(parseHideVolume({ ...square('a'), bottom: 0, top: 0.009 })).toBeNull();
+  });
+});
+
+describe('UT-7243 isHideRect・hideRectFrame・hideRectVertices', () => {
+  it('a〜d', () => {
+    expect(isHideRect(RECT)).toBe(true);
+    // 丸めの許し(1e-6 m 以内)
+    expect(isHideRect([[0, 0], [2, 0.0000004], [2, 1], [0, 1]])).toBe(true);
+    // 時計回りは偽
+    expect(isHideRect([...RECT].reverse())).toBe(false);
+    const f = hideRectFrame(RECT)!;
+    expect(f.center).toEqual([1, 0.5]);
+    expect(f.u).toEqual([1, 0]);
+    expect([f.width, f.depth, f.deg]).toEqual([2, 1, 0]);
+    expect(hideRectFrame([[0, 0], [1, 0], [0, 1]])).toBeNull();
+    const v = hideRectVertices([5, 5], 2, 1, 90);
+    const exp = [
+      [5.5, 4],
+      [5.5, 6],
+      [4.5, 6],
+      [4.5, 4],
+    ];
+    v.forEach((p, i) => {
+      expect(p[0]).toBeCloseTo(exp[i]![0]!, 9);
+      expect(p[1]).toBeCloseTo(exp[i]![1]!, 9);
+    });
+    const g = hideRectFrame(v)!;
+    expect(g.deg).toBeCloseTo(90, 9);
+    expect(g.width).toBeCloseTo(2, 9);
+    expect(g.depth).toBeCloseTo(1, 9);
+  });
+});
+
+describe('UT-7246 データと設定の分岐', () => {
+  it('a. isHideRect の各判定', () => {
+    expect(isHideRect(RECT.slice(0, 3))).toBe(false);
+    // 辺の長さが 0
+    expect(isHideRect([[0, 0], [0, 0], [0, 1], [0, 1]])).toBe(false);
+    // 向かい合う辺の和が 0 でない(台形)
+    expect(isHideRect([[0, 0], [3, 0], [2, 1], [0, 1]])).toBe(false);
+    expect(isHideRect([[0, 0], [2, 0], [2, 1], [0, 1.5]])).toBe(false);
+    // 平行四辺形(直交しない)
+    expect(isHideRect([[0, 0], [2, 0], [3, 1], [1, 1]])).toBe(false);
+  });
+  it('b. parseHideVolume の shape の 3 通り', () => {
+    expect(parseHideVolume({ ...square('a'), shape: 'polygon', vertices: RECT })!.shape).toBe('polygon');
+    expect(parseHideVolume({ ...square('a'), shape: 'rect', vertices: RECT })!.shape).toBe('rect');
+    const { shape: _s, ...noShape } = square('a', { vertices: RECT });
+    expect(parseHideVolume(noShape)!.shape).toBe('polygon');
+  });
+  it('c. readHideVolumePanel のキーごとの落とし方と物でない入力', () => {
+    const d = DEFAULT_SETTINGS.panels.hideVolume;
+    expect(readHideVolumePanel(null)).toEqual(d);
+    expect(readHideVolumePanel([1])).toEqual(d);
+    expect(readHideVolumePanel({ dock: 'float', x: 40, y: 50, width: 300, embedHeight: 220 })).toEqual({ dock: 'float', x: 40, y: 50, width: 300, embedHeight: 220 });
+    expect(readHideVolumePanel({ dock: 'side', x: -1, y: 'a', width: 10, embedHeight: 50 })).toEqual(d);
+    expect(readHideVolumePanel({ embedHeight: null })).toEqual(d);
+  });
+});
+
+describe('UT-7246 データと設定の分岐(補)', () => {
+  it('d. parseHideVolume の id・parseHideVolumePatch の物でない入力と知らないキー・readHideVolumeRows の列でない volumes', () => {
+    expect(parseHideVolume({ ...square('a'), id: 1 })).toBeNull();
+    expect(parseHideVolume({ ...square('a'), id: '' })).toBeNull();
+    expect(parseHideVolume({ ...square('a'), id: 'x'.repeat(65) })).toBeNull();
+    expect(parseHideVolume({ ...square('a'), id: 'x'.repeat(64) })).not.toBeNull();
+    expect(parseHideVolumePatch(null)).toBeNull();
+    expect(parseHideVolumePatch([])).toBeNull();
+    expect(parseHideVolumePatch({ instanceId: 'A', siteId: 1, volumes: [], extra: 1 })).toBeNull();
+    expect(readHideVolumeRows([{ instanceId: 'A', siteId: 1, volumes: 'x' }], new Set(['A']))).toEqual([]);
+    // 向かい合う辺の和は片方が 0 なら他方も 0(4 辺の和はいつも 0)
+    expect(isHideRect([[0, 0], [2, 0], [2, 1], [0, 1.0000001]])).toBe(true);
   });
 });

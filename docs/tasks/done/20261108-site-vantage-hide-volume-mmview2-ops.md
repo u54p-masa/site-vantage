@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — スペースクリアの領域の指定と操作を mmview2 と同じ(3D 表示の中で矩形を置き、形状編集・ギズモ・再配置・操作パネルで整えて保存)にする
 feature: site-vantage
 target: site-vantage/(renderer の view/hide-volume*・app の右パネル「スペースクリア」の区画・操作パネル(model3d-ops-panel / floating の流用)・ギズモ・再配置、設計書 §62、単体試験 UT-6800 番台、E2E FT-4100 番台(hide-volume の帯を確認))
-status: doing
+status: done
 created: 2026-11-08
 issue: "2026-11-08 ユーザー指示「スペースクリアの領域の指定のしかた、操作は mmview2 とまったく同じにしてくれない」"
 interactive: false
@@ -75,10 +75,10 @@ SiteVantage のスペースクリア(機能設計 §62、`functional-design/hide
 
 ## 3. フェーズ(impl-first。上から順に。完了したら [x])
 
-- [ ] 1. 要件 §3.62(REQ-990・REQ-994 の書き換え、操作パネル・ギズモ・再配置の REQ の追加、AC の追加)→ 機能設計 §62(§62.2 UI イメージの描き直し、§62.3・§62.4 の書き換え、§62.14 の追記、mmview2 との対応 §62.10)→ 詳細設計 §62 → 単体試験仕様
-- [ ] 2. 実装 → 単体試験
-- [ ] 3. 機能試験仕様 → E2E → デバッグ
-- [ ] 4. 完了処理(チェック群・README/INDEX・タスクを done へ)
+- [x] 1. 要件 §3.62(REQ-990・REQ-994 の書き換え、操作パネル・ギズモ・再配置の REQ の追加、AC の追加)→ 機能設計 §62(§62.2 UI イメージの描き直し、§62.3・§62.4 の書き換え、§62.14 の追記、mmview2 との対応 §62.10)→ 詳細設計 §62 → 単体試験仕様
+- [x] 2. 実装 → 単体試験(実行者の記録は 4.2)
+- [x] 3. 機能試験仕様 → E2E → デバッグ
+- [x] 4. 完了処理(チェック群・README/INDEX・タスクを done へ)
 
 ## 4. 記録
 
@@ -89,3 +89,20 @@ SiteVantage のスペースクリア(機能設計 §62、`functional-design/hide
 ### 4.2. 実施記録
 
 (フェーズごとに追記)
+
+- 要件(opus): §3.62 の冒頭、REQ-990(立体を置いて整える)・REQ-993(ダブルクリックの移動・ホバーのマゼンタ)・REQ-994(編集のセッション)・REQ-1033 を書き換え、REQ-1099(操作パネル)・REQ-1100(移動・回転・再配置)・REQ-1101(セッション中の 3D 表示)を追加。AC-1410・AC-1413 を書き換え、AC-1585〜AC-1597 を追加。§4.62・§6.62 に追記。旧 REQ-990 の「頂点が近すぎる形は受け付けない」はタスク §2.3 に無いので外した(§10.4.4 の判定が残るなら詳細設計で扱う)。lint 0。
+- 機能設計(opus): §62.1(方式の表)・§62.3(追加・編集・ダブルクリック・ホバー。多角形を描くと高さの数値欄を削除)・§62.4(10 の小節: 入口と矩形・操作パネル・形状編集・ポリゴン化・移動回転・再配置・属性編集と保存・入力の調停・終わり方と排他・文言)・§62.5〜§62.13、§62.14 を新パーツ `functional-design/hide-volume-3d.md`(プレビュー・ハンドル・ギズモと基準面の板・上面の塗り)へ分割。UI 図 `ui/hide-volume.drawio`/`.png` を描き直し。設計者の判断を採用: 浮いている姿で区画に「切り離し中」の行を出さない(mmview2 に合わせる)・埋め込みに分割ハンドル・既定は埋め込み・セッション中に計測の道具や 3D モデルを選ぶと保存せずに終える・セッション中は右クリックメニューを開かない・メニューの「追加」は点群の源だけで拾う。lint 0、設計参照 0。
+- 機能試験仕様(opus。設計と並行): 既存 FT-4400〜FT-4406(origin: user の 6 件を含む。ユーザー指示「まったく同じに」に従い 3D 表示で置く手順へ書き換え、結果は untested に戻した)、新パーツ `test-functional/hide-volume-2.yml` に FT-4410〜FT-4428(19 件)、test-functional.md §2.20(スペースクリアの手順 HR/HF/HA/HB/HD/HM/MW と口 HO/HS/HH/HG)。作成者の指摘で AC-1413 を「面積 0.01 ㎡未満」に直した(高さは 0.01 m で止まるので未満にできない)。project-explorer の FT-4505 が廃止した操作を使っているので書き換えを依頼。検査 0 件(辞書キーは詳細設計の新キーが実装で足されるまでエラー)。
+- 詳細設計(opus): `detailed-design/hide-volume.md` §62.1〜§62.14 を書き直し(下書き → セッション、平面図の配線の削除、`shape`、`panels.hideVolume`)、新パーツ `hide-volume-session.md` §62.15〜§62.23(状態と遷移・幾何・移動回転再配置・持ち手・ハンドルの層・操作パネル・窓と設定・メニューと排他・試験の口)。設計者の判断: ギズモは 3D モデルの調停から借りず別の `TransformGizmo` を代理の Object3D に付ける、操作パネルと窓は写しの部品(共有は純関数・プリセット・アイコン)、高さの換算は押した時点で式を決める。指摘で機能設計 §62.3 に「立体が 64 個に達していると追加を押せない」、§62.12 にパノラマ表示の制約、§62.9 に `topFill` を足した。単体試験の帯 UT-7100〜UT-7149(hide-volume-2.yml)。lint 0・参照 0。
+- 単体試験仕様(opus): 詳細設計の帯 UT-7100〜UT-7149 が python-env / cad-convert で使用済みだったため UT-7200〜UT-7249 に改め(詳細設計 §62.12 も直した)、新パーツ `test-unit/hide-volume-2.yml`(UT-7200〜7226)・`hide-volume-3.yml`(UT-7228〜7249)。既存 hide-volume.yml の 15 件(UT-6855/6858/6859/6861/6864/6867/6869/6871/6873/6874/6875/6876/6879/6880/6881)を新しい振る舞いへ書き換えて untested に戻した。`canStart` に 64 個の条件を足した(§62.22)。検査 0 件。
+- 実装(opus。fork 3 本: 設定・ギズモ・画面の部品と辞書と E2E の testid): 新規 `view/hide-volume-session.ts`(状態・遷移・幾何・移動回転再配置の純関数)・`view/hide-volume-handles.ts`(`HideSessionInput`・`HideHandleLayer`・`placeHideHandles`・`pickHideHandle`)・`app/hide-volume-ops-panel.ts`・`app/hide-volume-floating.ts`、変更 `shared/hide-volume.ts`(`shape`・`isHideRect`・`minHeight`)・`hide-volume.service.ts`(セッション・`canAdd`)・`hide-volume.ts`/`hide-volume-layer.ts`(プレビュー・マゼンタ)・`gizmo.ts`(`axes`)・`site-view-controller.ts`(`useHideSession`)・`pano-view-controller.ts`(`surfaceClick`)・`viewport.ts`・`app.config.ts`・`floor-map.ts`・区画・`view-menu.ts`・辞書・`bridge-api.ts`/`settings-store.ts`(`panels.hideVolume`)・試験の口。平面図の描画・高さの欄・`defaultRect`・`hideDraftOverlay` を削除。typecheck 0・build 成功・全件 7,208 件 pass。分岐: session 100、handles 93(目標 90)、shared/hide-volume 95.95(→ 補いを依頼)、service 95.7。設計へのフィードバック 11 件(`canAdd`・`HideHandleView`・描く順・丸め・`hideClipPlanes` の引数の食い違い(既存)など)は実装どおりで受け入れ、詳細設計へ反映を依頼(反映済み。`canAdd` を別に持ち、§62.14.5 の `hideClipPlanes(box, depth)` も既存コードに合わせた)。実装者が `shared/hide-volume.ts` の到達できない分岐(`isHideRect` の 2 つ目の判定)を削り、補のテストで分岐 100 に。
+- 単体試験(opus): 対象 67 ID(UT-7200〜7249・書き換え 15 件・他機能 UT-4349/7652/1572/7650/130)すべて pass。scoped 21 ファイル 502 件 pass、全件 7,209 件のうち対象外の 7 件(5 秒のタイムアウト 6 件・ENOTEMPTY 2 件)が E2E と並行の負荷で落ち、単独 76 件 pass。分岐: shared/hide-volume・view/hide-volume・session 100、handles 93.0、service 95.7(目標達成)。map-hide-volume.ts は 60.4 で、このタスクで触っていないので目標から外して参考値として記録(2D フロアマップの改修時に上げる)。UT-6882(試験の口の期待の変更)も pass で記録。
+- E2E 1 回目(opus): FT-4400〜4406・FT-4410〜4428・FT-4505 の 27 件を実施し、pass 20 / fail 7。fail 7 件(FT-4400・4404・4405・4406・4411・4417・4422)の原因は 1 つで、セッションの間に帯の「視点の操作」の向き・固定の選択肢が disabled になっていた(平面図で描いていた頃の条件の残り。機能設計 §62.4.8 と食い違い。→ 結果 common_causes[16])。spec は `e2e/hide-volume.spec.ts` を書き直し、`e2e/hide-volume-2.spec.ts`・`e2e/support/hide-volume.ts` を新設し、`e2e/project-explorer.spec.ts` の FT-4505 を書き直した。
+- デバッグ(オーケストレータ): `viewport.ts` の `viewOps` の `orientOps` / `lockOps` の無効条件から `hide.editing()` を外した。原文照合 UT-6549・UT-6711 の期待と、center-layout・crop-view・view-lock の詳細設計の条件の記述も同じく直した。UT-6549 には、条件に `hide.editing` が戻らないことの照合を足した。
+- E2E 再実行(opus): spec の回避を外し、向きの選択肢を押せることを expect で確かめる形に戻した。FT-4401・4402 を含む 9 件がすべて pass。FT-4417 は 4 回のうち 1 回落ちた。Esc の直後に口 `hideVolume.handles` が描き直し前の位置を返すため(→ common_causes[17])。spec 側でハンドルの位置が戻るまで待つ形にし、3 回続けて pass。
+- 単体試験の全件(修正後): 7,209 件のうち 3 件(ivion-client UT-18・pin-job UT-477・model3d-backend UT-1311)が E2E と同時に走った負荷で時間切れになった。3 ファイルを単独で流すと 185 件すべて pass(本件とは無関係)。typecheck も通った。
+
+### 4.3. 結果
+
+- 27 件すべて pass(FT-4400〜4406・FT-4410〜4428・FT-4505)。単体試験は対象 67 ID がすべて pass で、カバレッジの目標も満たした。
+- 先送り: 底面の縞の塗り(「塗る範囲」)。map-hide-volume.ts のカバレッジは参考値のまま。

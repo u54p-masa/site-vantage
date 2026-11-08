@@ -95,12 +95,14 @@ describe('UT-6549 視点の操作のボタンとパネルの原文と辞書: プ
       '<sv-view-ops-menu [lock]="viewLock()" [groups]="viewOps()" (chosen)="viewOp($event)" />',
       "{ id: 'view-orbit', label: 'view.orbit', title: 'view.orbit', icon: 'orbit', on: this.dollhouse.isOrbit(), disabled: noBox || lock !== 'none' }",
       "{ id: 'view-projection', label: 'view.ops.ortho', title: 'view.projectionTitle', icon: 'projection', on: this.ortho(), disabled: noBox || plan }",
-      "orientOps(ORIENT_BUTTONS, noBox || plan || this.hide.editing() || lock !== 'none')",
-      'lockOps(lock, noBox || plan || this.hide.editing())',
+      "orientOps(ORIENT_BUTTONS, noBox || plan || lock !== 'none')",
+      'lockOps(lock, noBox || plan)',
       "this.dollhouse.setCamera(this.dollhouse.isOrbit() ? 'firstPerson' : 'orbit')",
     ])
       expect(vp, s).toContain(s);
     expect(vp).not.toContain("id: 'view-crop'");
+    // スペースクリアのセッションの間も向き・固定を押せる(hide-volume 機能設計 §62.4.8)。
+    expect(vp).not.toMatch(/(orientOps|lockOps)\([^)]*hide\.editing/);
     expect(read('app/view-ops-menu.ts')).not.toMatch(/'crop(-own|-linked)?'/);
     // 視点の操作は点群の表示の間だけ出す。
     expect(vp).toMatch(/@if \(panoView\.kind\(\) === 'cloud'\) \{\s*<sv-view-ops-menu /);

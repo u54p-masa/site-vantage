@@ -220,25 +220,40 @@ export const appConfig: ApplicationConfig = {
         const i18n = inject(I18nService);
         const confirm = inject(ConfirmRequests);
         const volume = inject(VolumeService);
+        const draw = inject(Model3dDrawService);
+        const scene = inject(Model3dSceneService);
+        const measure = inject(MeasureService);
+        const settings = inject(SettingsService);
         const hide = new HideVolumeService({
-          settings: inject(SettingsService),
+          settings,
           notices: inject(NoticeService),
           bounds: () => site.bounds(),
-          busy: () => volume.measuring(),
+          // 体積の計測の間と描画(§69)の間は始められない(詳細設計 §62.22)。
+          busy: () => volume.measuring() || draw.active(),
           nameFor: (n) => i18n.t('hideVolume.defaultName', { n }),
+          // 始める前に 3D モデルの選択と計測の道具を外す(詳細設計 §62.22)。
+          beforeStart: () => {
+            scene.select(null);
+            measure.tool.set(null);
+          },
           confirmRemove: (name) =>
             confirm.ask({ title: i18n.t('hideVolume.deleteConfirmTitle'), body: i18n.t('hideVolume.deleteConfirmBody', { name }), confirmLabel: i18n.t('hideVolume.deleteConfirmOk') }),
           confirmRemoveMany: (count) =>
             confirm.ask({ title: i18n.t('hideVolume.dialog.deleteTitle'), body: i18n.t('hideVolume.dialog.bulkDeleteMessage', { count }), confirmLabel: i18n.t('hideVolume.dialog.deleteConfirm') }),
         });
-        // サイトの切り替えへの追従と、体積の計測を始めたら描いている立体をやめる(詳細設計 §62.7)。
+        // サイトの切り替えへの追従と、排他の終わり(体積の計測・計測の道具・3D モデルの選択で保存せずに終える。詳細設計 §62.7・§62.22)。
         effect(() => {
           const instanceId = instances.selectedId();
           const opened = site.selectedSite();
           untracked(() => hide.follow(instanceId === null || opened === null ? null : { instanceId, siteId: opened.id }));
         });
         effect(() => {
-          if (volume.measuring()) untracked(() => hide.cancel(true));
+          if (volume.measuring() || measure.tool() !== null || scene.selectedId() !== null) untracked(() => hide.cancel());
+        });
+        // 右パネルが閉じる・区画がスペースクリアでなくなったら行のホバーを消す(詳細設計 §62.22)。
+        effect(() => {
+          const right = settings.settings().panels.right;
+          if (!right.open || right.section !== 'hideVolume') untracked(() => hide.setHover(null));
         });
         return hide;
       },

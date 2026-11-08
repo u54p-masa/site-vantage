@@ -46,6 +46,7 @@ updated: 2026-11-07
 - CAD 変換の部品(パーツ `cad-convert*.yml`。UT-7120〜7176・UT-7177〜7186・UT-W3025〜3040): 分け方は詳細設計 §67.13 に従う。main は偽の spawn と実際の一時フォルダ、アプリの終了(UT-7182〜7184・UT-W3036・W3037・W3040)は終わらない偽の子と `killCadChild` の記録、`main.ts` の `before-quit` は原文の照合で見る。配置 1 回につき変換 1 回と属性編集のプレビュー(UT-7177〜7180・UT-W3038・W3039)は偽の `ModelLoader`・偽のカタログ・偽の置き場で、札の層(UT-7181)は `viewport.ts` の原文で、変換を始めた回数(UT-7186)は `CadStatusService` を直に作って見る。`place-dialog.ts`・`model-preview.ts` は `renderer/app/**` の除外どおり分母に数えない。ノードとメッシュの名前(UT-7185)は pytest で製品名を付けた STEP を変換して見る。
 - 3D モデルの簡易物理(パーツ `model-physics*.yml`。UT-7000〜UT-7099): 分け方は詳細設計 §65.19 に従う。索引の方式 `bitmap` の追加分(パーツ `model-physics-3.yml`。UT-7061〜)は、`cellBlock`・`bits` を手で組んだ索引(パーツ冒頭の B1・B2)で問い合わせを見て、期待のボクセルの中心と上面は格子の原点とボクセルの番号から手計算し本体の式を通さない。`points` の振る舞いは既存のケース(UT-7000〜UT-7060)が固定する。
 - 簡易物理のタイル単位の構築と塊の読み書き(パーツ `model-physics-4.yml`。UT-7078〜UT-7099): タイルの経路は共通のタイル T(パーツ冒頭)と小さな tileM で通し、1 タイルと複数タイルで作った索引の一致で固定する。1 GiB の上限は長さの数だけで確かめ(置き場の 1 GiB 超は疎なファイル)、1 GiB のバイト列を作らない。既存の構築のケースは外接箱全体を覆う 1 タイルで流す。
+- スペースクリアのセッション(パーツ `hide-volume-2.yml`・`hide-volume-3.yml`。UT-7200〜UT-7249): 分け方は詳細設計 §62.12 の 7 区分に従う。幾何(角・頂点・高さ・ポリゴン化・移動と回転)の期待の座標は手計算の小さな矩形と多角形で決め、本体の式を通さない。持ち手は偽の口・偽のカメラ・実物の `TransformGizmo` で、ハンドルの層は WebGL を持たない Scene の上で試す。再配置の当て方だけは `relocationPlan`・`applyRelocation` を直に当てた結果と比べる(3D モデルの再配置の式はその機能のケースが固定する)。
 - 層の分担: 単体試験は画面を持たない判定を持つ。実 IVION との接続、OS の暗号化、実際の描画と操作感、部品の見た目、性能は機能試験と総合試験が持つ。
 
 対象から除くモジュールと理由は次のとおり。
@@ -75,6 +76,6 @@ updated: 2026-11-07
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-08(タスク [20261108-site-vantage-physics-drag-slow](../../tasks/done/20261108-site-vantage-physics-drag-slow.md))。UT-7022(f・g 追加)・UT-7032(c・d)・UT-7033(e〜g)を実施
-- 合否集計: pass 3 / fail 0 / blocked 0(対象 80 件・簡易物理の回帰 716 件も全て pass)
-- 注記: カバレッジは 1 回目 contact 分岐 95.37・sweep 99.1 で未達だったが、「補」の it を足して contact・sweep・drop とも分岐 100 に戻した(results の common_causes[3])。全件・build・pytest は並行する E2E のため対象外
+- 最終実施: 2026-11-08(タスク [20261108-site-vantage-hide-volume-mmview2-ops](../../tasks/done/20261108-site-vantage-hide-volume-mmview2-ops.md))。新規 UT-7200〜7249(47 件)・書き換えた UT-6855〜6881 の 15 件・期待を直した UT-130・4349・7652・1572・7650 を実施
+- 合否集計: pass 67 / fail 0 / blocked 0(scoped 21 ファイル 502 件 pass。全件 7,209 件中 7,202 件 pass、落ちた 7 件は対象外の負荷による間欠で単独の再実行で pass)
+- 注記: カバレッジは map-hide-volume.ts の分岐 60.41 が 90 未達(results の common_causes[5])。他の目標(shared/view hide-volume・session 100、handles 93.0、service 95.68)は達成。npm ci・build・pytest は並行する E2E のため対象外

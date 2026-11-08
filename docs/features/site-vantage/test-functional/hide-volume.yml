@@ -1,146 +1,142 @@
-# test-functional.yml の分割パーツ(スペースクリア。FT-4400〜FT-4409)。
+# test-functional.yml の分割パーツ(スペースクリア。FT-4400〜FT-4409。立体の効き目・入切・保存・2D フロアマップ・枠線)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通の手順は ../test-functional.md §2。Alpha 現場は赤の D1 が [0, 16]^3、緑の D2 が x 40〜56(§2.8 のクロップの試験と同じ)。平面図の位置は体積の計測と同じ planToScreen(レンダラの試験の口)で求める。cleanup はすべて §2.6。
-# 正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/hide-volume.spec.ts。形の表・判定の式・保存の検証の細部は単体試験(test-unit/hide-volume.yml)が持つ。
-# 手順 HV(緑を囲む): スペースクリアの区画(手順 RT の hideVolume)で hide-volume-new-polygon を押し、view-fit を押して canvas の中央でホイールを奥へ 4 段、平面図のサイト座標 (36, −4)・(60, −4)・(60, 20)・(36, 20) を順にクリックし、(36, −4) をもう一度クリックして閉じ、hide-volume-save を押す。
-# 地図棟(FT-4404・FT-4406): ../test-functional.md §2.12 のサイト(ID 140。部屋はサイト座標 x 50〜62・y 60〜68・z 0〜3、−x の壁が緑 MAP_COLORS.nx、+x の壁が赤 MAP_COLORS.px)。偽 IVION を extraSites に panoMapSite() を足して立て、setSiteModel(140, mapSiteModel()) を呼ぶ(足場は site-vantage/e2e/map-crop.spec.ts の launch)。2D フロアマップは口 F の open が真で maps + tiles が 1 以上になるまで待つ(1F はカラーの地図のタイルで maps は 0)。
-# 地図棟の 3D の緑・赤の画素(§2.2 の色の画素の読み替え): 枠線の赤 (229, 83, 75) を壁の赤に数えないよう、赤は R が G・B の 4 倍を超える画素、緑は G が R・B の 4 倍を超える画素で数える。
-# 手順 HM(地図棟で緑の壁を囲む): 手順 RT で hideVolume を開き、hide-volume-new-polygon、view-fit を押し、手順 HV と同じく canvas の中央でホイールを手前へ回して少し引いてから(4 頂点が画面に入るまで)、平面図のサイト座標 (47.5, 59)・(52.5, 59)・(52.5, 69)・(47.5, 69) を順にクリックし、(47.5, 59) をもう一度クリックして閉じ、hide-volume-save を押して落ち着くのを待つ。
-# 手順 MW(地図の位置): 口 F の drawn.hides(立体ごとの { id, points, enabled, selected }。points は floor-map-canvas の左上からの px。詳細設計 §62.14)を読む。「立体の中心」はその立体の points の平均、「x へ d m 分」は多角形の x の幅の px ÷ 立体の x の幅(m)を 1 m あたりの px とした移動。地図のドラッグは §2.8 の D と同じく 10 回に分けて動かす。
-# 口 HO(3D の枠線): レンダラの evaluate で __siteVantageTestRenderer.hideVolume() の outlines(立体ごとの id・segments(線分の数)・points(サイト座標)・color・widthPx・dashed・halo。詳細設計 §62.14)を読む。
+# 共通の手順(部屋・手順 HR / HF / HA / HB / HD / HM / MW・口 HO / HS / HH / HG・操作パネルの引き方)は ../test-functional.md §2.20。cleanup はすべて §2.6。
+# 置く・整える操作のケースは hide-volume-2.yml(FT-4410〜)。
 
 cases:
   - id: FT-4400
-    title: 平面図で緑のデータセットを囲む多角形を描いて保存すると、緑の点が描かれず赤は残り、描いている点の数は変わらない
+    title: 3D 表示で矩形を置き、角と高さのハンドルで緑の壁を囲んで保存すると、緑の点が描かれず赤は残り、描いている点の数は変わらない
     origin: user
     status: active
     priority: high
     req_ref: "AC-1410"
-    design_ref: "functional-design.md §62.3、functional-design.md §62.4、functional-design.md §62.5"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    design_ref: "機能設計 §62.4.1、機能設計 §62.4.3、機能設計 §62.4.7、機能設計 §62.5"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。"
     steps:
-      - "描いている点の数を控え、canvas の緑と赤の画素の数を数える。"
-      - "手順 HV を行う(保存の前に hide-volume-draft-name・hide-volume-bottom・hide-volume-top の値を読む)。"
-      - "落ち着くのを待ち、hide-volume-row の数と名前、描いている点の数、canvas の緑と赤の画素の数を読む。"
+      - "手順 HF で、描いている点の数を控え、canvas の緑と赤の画素の数を数える。"
+      - "手順 HM を行う(保存の前に口 HS の name と shape を読む)。"
+      - "落ち着くのを待ち、hide-volume-row の数と名前、口 HS を読む。手順 HF で描いている点の数と緑と赤の画素の数を読む。"
     expected:
       - "緑・赤とも 0 より多い。"
-      - "名前が「スペースクリア 1」(en では「Clear Space 1」)、底面と上面がサイトの箱の底と上(0.00 と 16.00)。"
-      - "行が 1 つで名前が「スペースクリア 1」、点の数が手順 1 と同じ、緑が 0 で赤が 0 より多い。平面図を終えて 3D 表示に戻っている。"
+      - "name が「スペースクリア 1」(en では「Clear Space 1」)、shape が rect。"
+      - "行が 1 つで名前が「スペースクリア 1」、口 HS が null。点の数が手順 1 と同じ、緑が 0 で赤が 0 より多い。"
     cleanup: "§2.6"
-    note: "2026-11-08: en の既定の名前が「Clear Space 1」(辞書 hideVolume.defaultName)に変わり、右パネルの断面の区画が無くなってスペースクリアの区画(hideVolume)から描き始めるので、文言と手順 HV・HM・RT の区画を改めた"
 
   - id: FT-4401
-    title: 行のスイッチを切ると緑の点が戻り、入れ直すと消え、「すべて」のスイッチで全部の行がまとめて切り替わる
+    title: 行の除去のボタンを切ると緑の点が戻り、入れ直すと消え、すべて選択の後の「選択した除去を OFF / ON」で全部の行がまとめて切り替わる
     origin: user
     status: active
     priority: high
     req_ref: "AC-1411"
-    design_ref: "functional-design.md §62.3、functional-design.md §62.5"
+    design_ref: "機能設計 §62.3、機能設計 §62.5"
     precondition: "接続先: 偽。FT-4400 の後(行 1 つが入り)。"
     steps:
-      - "hide-volume-toggle を切り、落ち着いてから canvas の緑の画素の数と hide-volume-all の状態を読む。"
-      - "hide-volume-toggle を入れ、緑の画素の数と hide-volume-all の状態を読む。"
-      - "hide-volume-all を切り、緑の画素の数と hide-volume-toggle の状態を読む。続けて hide-volume-all を入れて同じものを読む。"
+      - "hide-volume-toggle を切り、手順 HF で緑の画素の数を読む。"
+      - "hide-volume-toggle を入れ、手順 HF で緑の画素の数を読む。"
+      - "hide-volume-select-all を押して hide-volume-unhide-selected を押し、緑の画素の数と hide-volume-toggle の状態を読む。続けて hide-volume-hide-selected を押して同じものを読む。"
     expected:
-      - "緑が 0 より多く、hide-volume-all は切り。"
-      - "緑が 0、hide-volume-all は入り。"
-      - "切ると緑が 0 より多くトグルが切り、入れると緑が 0 でトグルが入り。"
+      - "緑が 0 より多い。"
+      - "緑が 0。"
+      - "OFF の後は緑が 0 より多くトグルが切り、ON の後は緑が 0 でトグルが入り。"
     cleanup: "§2.6"
 
   - id: FT-4402
-    title: アプリを開き直して同じサイトを開くと、同じ立体が同じ入切で戻り、緑の点が描かれない
+    title: アプリを開き直して同じサイトを開くと、同じ立体が同じ形と入切で戻り、緑の点が描かれない
     origin: user
     status: active
     priority: high
     req_ref: "AC-1412"
-    design_ref: "functional-design.md §62.8"
+    design_ref: "機能設計 §62.8"
     precondition: "接続先: 偽。FT-4401 の後(行 1 つが入り)。"
     steps:
-      - "§2.1 の再起動をして F1 を選び、Alpha 現場を開いて落ち着くのを待つ。手順 RT で hideVolume を開く。"
-      - "hide-volume-row の数と名前と頂点の数、hide-volume-toggle の状態、canvas の緑と赤の画素の数を読む。"
-      - "settings.json の hideVolumes を読む。"
+      - "§2.1 の再起動をして F1 を選び、ドールハウス棟を開いて落ち着くのを待つ。手順 RT で hideVolume を開く。"
+      - "hide-volume-row の数と名前と頂点の数、hide-volume-toggle の状態を読み、手順 HF で緑と赤の画素の数を読む。"
+      - "hideVolumes を読む。"
     expected:
       - "開ける。"
       - "行が 1 つで名前「スペースクリア 1」・4 頂点・入り。緑が 0 で赤が 0 より多い。"
-      - "F1・Alpha 現場の行が 1 つで、立体の頂点が手順 HV の 4 点(±0.5 m)、enabled が真。"
+      - "F1・ドールハウス棟の行が 1 つで、立体の形の種類が矩形、頂点・底面・上面が FT-4400 の手順 HM で控えた V0(±0.01 m)、入切が入り。"
     cleanup: "§2.6"
 
   - id: FT-4403
-    title: 矩形を置くと平面図の中央に閉じた 4 頂点の正方形が出て、上面を底面以下にすると保存できない
+    title: 置く前・面積が 0.01 ㎡ 未満・名前が空か 100 文字超のときは[保存]を押せず、上から最初に当たった理由がツールチップに出る
     origin: user
     status: active
-    priority: medium
+    priority: normal
     req_ref: "AC-1413"
-    design_ref: "functional-design.md §62.3、functional-design.md §62.4"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、手順 RT で hideVolume を開く。"
+    design_ref: "機能設計 §62.4.2、機能設計 §62.4.3、機能設計 §62.4.7"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。"
     steps:
-      - "hide-volume-new-rect を押し、頂点の数の表示と hide-volume-save が押せるかを読む。"
-      - "hide-volume-top に hide-volume-bottom と同じ値を入れ、hide-volume-save が押せるかを読む。"
-      - "hide-volume-top に 3 を入れて hide-volume-save を押し、行の頂点の数を読む。"
+      - "hide-volume-add を押して session.placed が偽になるまで待ち、hide-volume-save と hide-volume-mode-move の aria-disabled とツールチップ、口 HS の saveBlock・shortcutsEnabled を読む。"
+      - "(56, 64, 0) の px の pickAt で q を控え、同じ px を左クリックして session.placed が真になるまで待ち、hide-volume-save の aria-disabled と saveBlock を読む。"
+      - "hide-volume-mode-attributes を押し、操作パネルの hide-volume-name-input を空にして hide-volume-save のツールチップ・hide-volume-name-error・saveBlock を読む。101 文字を入れて同じものを読み、「HV-A」を入れて hide-volume-save の aria-disabled を読む。"
+      - "hide-volume-mode-shape を押して手順 HD((+,+), (qx − 0.99, qy − 0.99, qz))。口 HS の vertices・saveBlock と hide-volume-save のツールチップを読む。"
+      - "hide-volume-mode-attributes で操作パネルの hide-volume-name-input を空にし、saveBlock と hide-volume-save のツールチップを読む。hide-volume-cancel を押して hide-volume-row の数を読む。"
     expected:
-      - "4 頂点で、保存が押せる。"
-      - "押せない。"
-      - "行が 1 つ増えて 4 頂点。"
+      - "どちらも押せず理由「形を置くと選べます」。saveBlock が notPlaced、shortcutsEnabled が偽。"
+      - "押せる。saveBlock が null。"
+      - "空: ツールチップと hide-volume-name-error が「名前を入力してください。」で saveBlock が nameEmpty。101 文字: 「名前は 100 文字までです。」で nameTooLong。HV-A: 押せる。"
+      - "幅・奥行が 0.05 m(±0.001 m)。saveBlock が invalidShape、理由「形の条件を満たしていません」。"
+      - "saveBlock は invalidShape のまま。行は 0。"
     cleanup: "§2.6"
 
   - id: FT-4404
     title: 2D フロアマップに立体の断面が描かれ、内側のクリックで選ばれ、ドラッグで動かすと 3D 表示の消える範囲も動く
     origin: user
     status: active
-    priority: medium
+    priority: normal
     req_ref: "AC-1415"
-    design_ref: "functional-design.md §62.7、functional-design.md §62.8"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待ち、2D フロアマップが出るまで待つ。view-fit を押して落ち着いた 3D 表示で緑と赤の画素がどちらも 0 より多いことを確かめ、手順 HM を行う。"
+    design_ref: "機能設計 §62.7、機能設計 §62.8"
+    precondition: "接続先: 偽。手順 HR(地図棟)。2D フロアマップが出るまで待つ。手順 HF で緑と赤の画素がどちらも 0 より多いことを確かめ、手順 HM を行う。"
     steps:
-      - "3D 表示の緑と赤の画素の数を読む。手順 MW で地図の立体の中心をクリックし、hide-volume-row の選んだ見た目を読む。"
-      - "手順 MW で立体の中心を押し、+x へ 11 m 分動かす。離す前に settings.json の hideVolumes の頂点を読む。"
-      - "離して落ち着くのを待ち、settings.json の hideVolumes の頂点と、3D 表示の緑と赤の画素の数を読む。"
-      - "手順 MW で動かした先の立体の中心を押して −x へ 5 m 分動かし、離す前に Escape を押してから離す。落ち着いてから settings.json の頂点と緑と赤の画素の数を読む。"
+      - "手順 HF で緑と赤の画素の数を読む。手順 MW で地図の立体の中心をクリックし、hide-volume-row の選んだ見た目を読む。"
+      - "手順 MW で立体の中心を押し、+x へ 11 m 分動かす。離す前に hideVolumes の頂点を読む。"
+      - "離して落ち着くのを待ち、hideVolumes の頂点を読み、手順 HF で緑と赤の画素の数を読む。"
+      - "手順 MW で動かした先の立体の中心を押して −x へ 5 m 分動かし、離す前に Escape を押してから離す。落ち着いてから hideVolumes の頂点を読み、手順 HF で緑と赤の画素の数を読む。"
     expected:
       - "緑が 0 で赤が 0 より多い。行が選んだ見た目になる。"
-      - "頂点は手順 HM の 4 点のまま(±0.01 m)。"
-      - "頂点が手順 HM の点から x を +11 m 動かした位置(±0.5 m。y は同じ)。緑が 0 より多く、赤が 0。"
+      - "頂点は V0 のまま(±0.01 m)。"
+      - "頂点が V0 から x を +11 m 動かした位置(±0.5 m。y は同じ)。緑が 0 より多く、赤が 0。"
       - "頂点は手順 3 のまま(±0.01 m)。緑が 0 より多く、赤が 0。"
     cleanup: "§2.6"
-    note: "Alpha 現場に 2D マップが無いため地図棟で行う。"
 
   - id: FT-4405
-    title: 行の編集で直している間は中の点が見え、やめると元に戻り、削除は確認の後に行が消えて点が戻る
+    title: 行の編集で直している間は中の点が見え、キャンセルすると元の形と入切に戻り、チェックした行の削除は確認の後に行が消えて点が戻る
     origin: user
     status: active
-    priority: medium
+    priority: normal
     req_ref: "AC-1416"
-    design_ref: "functional-design.md §62.3、functional-design.md §62.4"
-    precondition: "接続先: 偽。FT-4400 の後(緑を囲む立体が入り)。"
+    design_ref: "機能設計 §62.3、機能設計 §62.4.1、機能設計 §62.4.7"
+    precondition: "接続先: 偽。FT-4400 の後(緑の壁を囲む立体が入り)。"
     steps:
-      - "hide-volume-edit を押し、平面図の canvas の緑の画素の数を読む。"
-      - "hide-volume-cancel を押し、落ち着いてから 3D 表示の緑の画素の数と行のトグルを読む。"
-      - "hide-volume-delete を押し、確認のダイアログで確定する。行の数と緑の画素の数を読む。"
+      - "hide-volume-edit を押し、口 HS、hide-volume-ops-title、hide-volume-editing、その行の hide-volume-toggle と hide-volume-edit の aria-disabled を読む。手順 HF で緑の画素の数を読む。"
+      - "hide-volume-cancel を押し、手順 HF で緑の画素の数を読み、hide-volume-toggle と hideVolumes の頂点を読む。"
+      - "hide-volume-row-check を入れて hide-volume-delete-selected を押し、確認のダイアログの題と本文を読んで確定する。行の数と区画の文、手順 HF で緑の画素の数を読む。"
     expected:
-      - "緑が 0 より多い。"
-      - "緑が 0 でトグルは入り。"
-      - "行が 0 で「スペースクリアはありません」、緑が 0 より多い。"
+      - "口 HS の kind が edit、targetId がその立体、vertices が V0(±0.01 m)。題「スペースクリアを編集」、編集中の印が出て、トグルと編集は押せない。緑が 0 より多い。"
+      - "緑が 0、トグルは入り、頂点は V0(±0.01 m)。"
+      - "題「スペースクリアを削除」、本文「選んだ 1 件のスペースクリアを削除します。よろしいですか?」。行が 0 で「スペースクリアはありません」、緑が 0 より多い。"
     cleanup: "§2.6"
 
   - id: FT-4406
-    title: 3D 表示に立体の枠線が点群の上に常時描かれ、入切と選択で色が変わり、2D フロアマップで動かすと枠線も付いて動き、削除で消える
+    title: 3D 表示に立体の枠線が点群の上に常時描かれ、入切と選択で見た目が変わり、2D フロアマップで動かすと枠線も付いて動き、削除で消える
     origin: agent
     status: active
-    priority: medium
+    priority: normal
     req_ref: "AC-1457、AC-1458、AC-1459、AC-1460"
-    design_ref: "functional-design.md §62.14、functional-design.md §62.7"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待ち、2D フロアマップが出るまで待つ。"
+    design_ref: "機能設計 §62.14.1、機能設計 §62.14.2、機能設計 §62.14.6、機能設計 §62.7"
+    precondition: "接続先: 偽。手順 HR(地図棟)。2D フロアマップが出るまで待つ。"
     steps:
       - "口 HO を読む。手順 HM を行い、手順 MW で地図の立体の外でパノラマの印から離れた所をクリックして選択を外し、口 HO を読む。"
-      - "選択を外したまま view-fit を押して落ち着いてから、口 P(§2.9)の project で枠線の底面の辺の上の点 (52.5, 66, 0) を画面へ写し、その px で pickAt を読む。"
+      - "選択を外したまま view-fit を押して落ち着いてから、口 P の project で枠線の底面の辺の上の点 (qx + 1, 66, qz) を画面へ写し、その px で pickAt を読む。"
       - "hide-volume-toggle を切り、落ち着いてから口 HO を読む。"
-      - "hide-volume-toggle を入れ、hide-volume-row の名前を押して選び、口 HO を読む。"
+      - "hide-volume-toggle を入れ、行の hide-volume-name をダブルクリックして選び、口 HO を読む。"
       - "手順 MW で立体の中心を押して +x へ 11 m 分動かして離し、落ち着いてから口 HO を読む。"
-      - "hide-volume-delete を押して確認のダイアログで確定し、口 HO を読む。"
+      - "hide-volume-row-check を入れて hide-volume-delete-selected を押し、確認のダイアログで確定して口 HO を読む。"
     expected:
-      - "作る前は 0 本。作った後は 1 本で、segments が 12(底面 4・上面 4・縦 4)。points が手順 HM の 4 点(±0.01 m)で、底面がサイトの箱の底・上面が上(±0.01 m)。color が §62.14 の色、widthPx 2、dashed 偽、halo 偽。"
+      - "作る前は 0 本。作った後は 1 本で segments が 12(底面 4・上面 4・縦 4)。points・底面・上面が V0(±0.01 m)。color が赤 (229, 83, 75)、widthPx 2、dashed 偽、halo 偽。"
       - "当たりの kind が cloud(枠線には当たらず奥の点群の点に当たる)。"
-      - "1 本のまま segments が 12。color が §62.14 の色、widthPx 1.5、dashed 真、halo 偽。"
+      - "1 本のまま segments が 12。color が赤、widthPx 1.5、dashed 真、halo 偽。"
       - "widthPx 3、dashed 偽、halo 真。口 F の drawn.hides のその立体の selected が真。"
       - "points が手順 1 から x を +11 m 動かした位置(±0.5 m。y と高さは同じ)。segments は 12。"
       - "0 本。"

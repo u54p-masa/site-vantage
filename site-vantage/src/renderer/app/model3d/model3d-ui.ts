@@ -125,6 +125,12 @@ export const M3D_ICONS = {
   drawPolygon: [p('M3.5 9.5 9 4.5l7.5 2.5-1 8L8 18Z'), p('M16.5 18.5h5.5M19.25 15.75v5.5')],
   drawRect: [p(rectPath(3.5, 5, 13, 10, 0.5)), p('M16.5 18.5h5.5M19.25 15.75v5.5')],
   drawEdit: [p('M3.5 9.5 8.5 5l6 2-1 6L7 16Z'), p('M12 21h3l7-7-3-3-7 7v3Z')],
+  // スペースクリア(詳細設計 §62.20・§62.22。MM pc-hide-volume-icons.ts): 3D 表示のメニューの項目(点の入った箱に斜線)、
+  // 操作のモードの形状編集(不等辺の四角形と 4 隅の小さな四角)・属性編集(書類の枠と 3 行の点と線)、領域をポリゴンにする(五角形)
+  clearSpace: [p('M5 9l4-3h10v9l-4 3H5Z'), p('M5 9h10v9M15 9l4-3'), p(circlePath(8, 13, 0.9)), p(circlePath(11, 14, 0.9)), p(circlePath(9.5, 16, 0.9)), p('M3 3L21 21')],
+  shapeEdit: [p('M7 6.5 17 4.5M19.3 6.6 19.5 15.7M17.4 17.8 7 18.9M5 16.9 5 8.5'), p(rectPath(3, 4.5, 4, 4, 0)), p(rectPath(17, 2.6, 4, 4, 0)), p(rectPath(17.5, 15.7, 4, 4, 0)), p(rectPath(3, 16.9, 4, 4, 0))],
+  attributesEdit: [p(rectPath(5, 3, 14, 18, 2)), p(circlePath(8.5, 8, 0.9)), p(circlePath(8.5, 12, 0.9)), p(circlePath(8.5, 16, 0.9)), p('M11 8h5M11 12h5M11 16h5')],
+  convertPolygon: [p('M12 3.5l8.5 6.2-3.2 10H6.7l-3.2-10Z')],
   transparent: [p(rectPath(4, 4, 16, 16, 2)), p('M4 9h16M4 14h16M9 4v16M14 4v16', { opacity: 0.5 })],
   disp: [p(rectPath(8, 8, 12, 12, 1.5)), p('M16 4H5.5A1.5 1.5 0 0 0 4 5.5V16')],
 } as const satisfies Record<string, readonly IconShape[]>;

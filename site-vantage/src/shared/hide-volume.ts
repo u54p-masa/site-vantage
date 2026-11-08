@@ -5,13 +5,18 @@ import { findSiteRow, putSiteRow, readSiteRows, removeSiteRow } from './site-row
 /** サイト座標の水平の位置(m)。 */
 export type HideVertex = readonly [number, number];
 
+/** 立体の形の種類(詳細設計 §62.2)。 */
+export type HideVolumeShape = 'rect' | 'polygon';
+
 /** スペースクリアの立体 1 つ(詳細設計 §62.2)。 */
 export interface HideVolume {
   readonly id: string;
   readonly name: string;
-  /** 多角形の頂点(サイト座標の x・y。3〜64 個)。 */
+  /** 形の種類(古い記録で無ければ 'polygon'。'rect' は isHideRect が真の 4 頂点)。 */
+  readonly shape: HideVolumeShape;
+  /** 多角形の頂点(サイト座標の x・y。3〜64 個。矩形は 4 個)。 */
   readonly vertices: readonly HideVertex[];
-  /** 底面・上面の高さ(サイト座標の m。top > bottom)。 */
+  /** 底面・上面の高さ(サイト座標の m。top − bottom ≥ 0.01)。 */
   readonly bottom: number;
   readonly top: number;
   readonly enabled: boolean;
@@ -31,7 +36,10 @@ export interface HideVolumePatch {
   readonly volumes: readonly HideVolume[];
 }
 
-export const HIDE_VOLUME_LIMITS = { maxVolumes: 64, minVertices: 3, maxVertices: 64, maxName: 100, maxId: 64 } as const;
+export const HIDE_VOLUME_LIMITS = { maxVolumes: 64, minVertices: 3, maxVertices: 64, maxName: 100, maxId: 64, minHeight: 0.01 } as const;
+
+/** 矩形の判定の許し(m。JSON の往復の丸めを許す)。 */
+const RECT_EPS = 1e-6;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -46,8 +54,9 @@ export function isHideVolumeName(name: string): boolean {
 
 /** 立体の形と範囲。合わなければ null。名前は前後の空白を除いた値にする。 */
 export function parseHideVolume(v: unknown): HideVolume | null {
-  if (!isRecord(v) || !hasOnly(v, ['id', 'name', 'vertices', 'bottom', 'top', 'enabled'])) return null;
-  const { id, name, vertices, bottom, top, enabled } = v;
+  if (!isRecord(v) || !hasOnly(v, ['id', 'name', 'shape', 'vertices', 'bottom', 'top', 'enabled'])) return null;
+  const { id, name, shape, vertices, bottom, top, enabled } = v;
+  if (shape !== undefined && shape !== 'rect' && shape !== 'polygon') return null;
   if (typeof id !== 'string' || id.length === 0 || id.length > HIDE_VOLUME_LIMITS.maxId) return null;
   if (typeof name !== 'string' || !isHideVolumeName(name)) return null;
   if (!Array.isArray(vertices) || vertices.length < HIDE_VOLUME_LIMITS.minVertices || vertices.length > HIDE_VOLUME_LIMITS.maxVertices) return null;
@@ -56,8 +65,57 @@ export function parseHideVolume(v: unknown): HideVolume | null {
     if (!Array.isArray(p) || p.length !== 2 || !finite(p[0]) || !finite(p[1])) return null;
     out.push([p[0], p[1]]);
   }
-  if (!finite(bottom) || !finite(top) || !(top > bottom) || typeof enabled !== 'boolean') return null;
-  return { id, name: name.trim(), vertices: out, bottom, top, enabled };
+  // 高さの下限は浮動小数の引き算の誤差を許して比べる(0.01 ちょうどを受ける)。
+  if (!finite(bottom) || !finite(top) || !(top - bottom >= HIDE_VOLUME_LIMITS.minHeight - RECT_EPS) || typeof enabled !== 'boolean') return null;
+  return { id, name: name.trim(), shape: shape === 'rect' && isHideRect(out) ? 'rect' : 'polygon', vertices: out, bottom, top, enabled };
+}
+
+/** 4 頂点で、向かい合う辺のベクトルの和がどちらも 0、隣の辺が直交し、反時計回りか(どれも 1e-6 m の許し)。辺の長さが 0 なら偽。 */
+export function isHideRect(vertices: readonly HideVertex[]): boolean {
+  if (vertices.length !== 4) return false;
+  const [a, b, c, d] = vertices as readonly [HideVertex, HideVertex, HideVertex, HideVertex];
+  const ab = [b[0] - a[0], b[1] - a[1]] as const;
+  const bc = [c[0] - b[0], c[1] - b[1]] as const;
+  const cd = [d[0] - c[0], d[1] - c[1]] as const;
+  if (Math.hypot(ab[0], ab[1]) <= RECT_EPS || Math.hypot(bc[0], bc[1]) <= RECT_EPS) return false;
+  // 向かい合う辺の和: 4 辺の和はいつも 0 なので、ab + cd が 0 なら bc + da も 0(片方だけ見る)。
+  if (Math.abs(ab[0] + cd[0]) > RECT_EPS || Math.abs(ab[1] + cd[1]) > RECT_EPS) return false;
+  // 直交は単位ベクトルの内積で見る(辺の長さによらない許し)。
+  const lab = Math.hypot(ab[0], ab[1]);
+  const lbc = Math.hypot(bc[0], bc[1]);
+  if (Math.abs((ab[0] * bc[0] + ab[1] * bc[1]) / (lab * lbc)) > RECT_EPS) return false;
+  return ab[0] * bc[1] - ab[1] * bc[0] > 0;
+}
+
+/** 矩形の分解(詳細設計 §62.2): 中心(4 頂点の平均)・幅の向き u(頂点 0 → 1)・幅・奥行(頂点 0 → 3)・角(u の atan2、度)。矩形でなければ null。 */
+export interface HideRectFrame {
+  readonly center: HideVertex;
+  readonly u: HideVertex;
+  readonly width: number;
+  readonly depth: number;
+  readonly deg: number;
+}
+
+export function hideRectFrame(vertices: readonly HideVertex[]): HideRectFrame | null {
+  if (!isHideRect(vertices)) return null;
+  const [a, b, , d] = vertices as readonly [HideVertex, HideVertex, HideVertex, HideVertex];
+  const cx = (vertices[0]![0] + vertices[1]![0] + vertices[2]![0] + vertices[3]![0]) / 4;
+  const cy = (vertices[0]![1] + vertices[1]![1] + vertices[2]![1] + vertices[3]![1]) / 4;
+  const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const depth = Math.hypot(d[0] - a[0], d[1] - a[1]);
+  const u: HideVertex = [(b[0] - a[0]) / width, (b[1] - a[1]) / width];
+  return { center: [cx, cy], u, width, depth, deg: (Math.atan2(u[1], u[0]) * 180) / Math.PI };
+}
+
+/** hideRectFrame の逆: (−幅/2, −奥行/2) の隅から反時計回りの 4 頂点。 */
+export function hideRectVertices(center: HideVertex, width: number, depth: number, deg: number): HideVertex[] {
+  const r = (deg * Math.PI) / 180;
+  const c = Math.cos(r);
+  const s = Math.sin(r);
+  const at = (lx: number, ly: number): HideVertex => [center[0] + lx * c - ly * s, center[1] + lx * s + ly * c];
+  const w = width / 2;
+  const h = depth / 2;
+  return [at(-w, -h), at(w, -h), at(w, h), at(-w, h)];
 }
 
 /** 立体の列(0〜64 個、ID は重ならない)。どれかが合わなければ null。 */

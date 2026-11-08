@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Group, type Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { writeCloudCamera } from '../../../../src/renderer/view/cloud-navigator.ts';
-import { GIZMO_RENDER_ORDER, TransformGizmo } from '../../../../src/renderer/view/model3d/gizmo.ts';
+import { GIZMO_RENDER_ORDER, type GizmoAxis, TransformGizmo, gizmoProbeHandles } from '../../../../src/renderer/view/model3d/gizmo.ts';
 import { createViewCamera } from '../../../../src/renderer/view/view-engine.ts';
 import { SIZE, cameraAt } from './input-fakes.ts';
 
@@ -91,5 +91,98 @@ describe('gizmo', () => {
     for (const word of [/ivion/i, /navvis/i, /touch-?action/i, /getCamera/, /unprojectScreenCoordinates/, /stopImmediatePropagation/, /setGizmoDragging|setGizmoHovered/, /document\./, /MouseEventCoordinatesInterface/]) {
       expect(source, String(word)).not.toMatch(word);
     }
+  });
+});
+
+// ---- 出す軸の絞り込みと試験の口のギズモの点(詳細設計 §62.17.1・§62.23。単体試験仕様 test-unit/hide-volume-2.yml の UT-7224)----
+
+/** ギズモの子の群(見た目・当たり・補助線)の子の名前の集合。 */
+function names(g: TransformGizmo): string[][] {
+  return g.root.children.map((group) => [...new Set(group.children.map((c) => c.name))].sort());
+}
+
+const px =
+  (cam: ReturnType<typeof camera>) =>
+  (p: readonly [number, number, number]): { x: number; y: number } | null => {
+    const v = new Vector3(p[0], p[1], p[2]).project(cam);
+    return v.z > 1 ? null : { x: ((v.x + 1) / 2) * SIZE, y: ((1 - v.y) / 2) * SIZE };
+  };
+
+/** 位置 (0, 5, 0) に置いたギズモ(カメラは原点から +Y を向く)。 */
+function placed(mode: 'translate' | 'rotate' | 'scale', axes: ReadonlySet<GizmoAxis> | null = null): { gizmo: TransformGizmo; cam: ReturnType<typeof camera> } {
+  const cam = camera();
+  const gizmo = new TransformGizmo();
+  gizmo.axes = axes;
+  const target = new Group();
+  target.position.set(0, 5, 0);
+  gizmo.attach(target, mode);
+  gizmo.update(cam);
+  return { gizmo, cam };
+}
+
+describe('UT-7224 TransformGizmo.axes と gizmoProbeHandles', () => {
+  it('axes の既定は null で、移動は x・y・z・xy、回転は x・y・z の全部のハンドル・当たり・補助線を持つ(3D モデルの振る舞いのまま)', () => {
+    expect(new TransformGizmo().axes).toBeNull();
+    const t = placed('translate').gizmo;
+    expect(names(t)).toEqual([
+      ['x', 'xy', 'y', 'z'],
+      ['x', 'xy', 'y', 'z'],
+      ['x', 'xy', 'y', 'z'],
+    ]);
+    const r = placed('rotate').gizmo;
+    for (const n of names(r)) expect(n).toEqual(['x', 'y', 'z']);
+  });
+
+  it('回転で axes = {z} なら z の輪だけを残し、hitTest は z か null だけを返す', () => {
+    const { gizmo, cam } = placed('rotate', new Set<GizmoAxis>(['z']));
+    for (const n of names(gizmo)) expect(n).toEqual(['z']);
+    const picker = gizmo.root.children.find((c) => c.name === 'picker')!;
+    expect(picker.children.map((c) => c.name)).toEqual(['z']);
+    const seen = new Set<string | null>();
+    for (let x = 0; x <= SIZE; x += 4) for (let y = 0; y <= SIZE; y += 4) seen.add(gizmo.hitTest({ x, y, width: SIZE, height: SIZE }, cam));
+    expect([...seen].every((a) => a === null || a === 'z')).toBe(true);
+    expect(seen.has('z')).toBe(true);
+  });
+
+  it('付けた後に axes を替えると作り直し、同じ中身の集合では作り直さず、null へ戻すと全部の軸に戻る', () => {
+    const { gizmo } = placed('rotate');
+    const before = gizmo.root.children[0];
+    gizmo.axes = new Set<GizmoAxis>(['z']);
+    expect(gizmo.root.children[0]).not.toBe(before);
+    expect(names(gizmo)[0]).toEqual(['z']);
+    const built = gizmo.root.children[0];
+    gizmo.axes = new Set<GizmoAxis>(['z']);
+    expect(gizmo.root.children[0]).toBe(built);
+    gizmo.axes = null;
+    expect(names(gizmo)[0]).toEqual(['x', 'y', 'z']);
+    gizmo.dispose();
+  });
+
+  it('付ける前に axes を置いても作り直さず、付けたときに絞った形で作る', () => {
+    const g = new TransformGizmo();
+    g.axes = new Set<GizmoAxis>(['x', 'z']);
+    expect(g.root.children).toHaveLength(0);
+    g.attach(new Group(), 'translate');
+    expect(names(g)[0]).toEqual(['x', 'z']);
+  });
+
+  it('gizmoProbeHandles は移動で center・x・y・z、回転で加えて rx・ry・rz、axes で絞った軸の点だけ、出していなければ空を返す', () => {
+    const t = placed('translate');
+    expect(gizmoProbeHandles(t.gizmo, px(t.cam)).map((h) => h.name)).toEqual(['center', 'x', 'y', 'z']);
+    const r = placed('rotate');
+    expect(gizmoProbeHandles(r.gizmo, px(r.cam)).map((h) => h.name)).toEqual(['center', 'x', 'y', 'z', 'rx', 'ry', 'rz']);
+    const rz = placed('rotate', new Set<GizmoAxis>(['z']));
+    expect(gizmoProbeHandles(rz.gizmo, px(rz.cam)).map((h) => h.name)).toEqual(['center', 'z', 'rz']);
+    const s = placed('scale');
+    const handles = gizmoProbeHandles(s.gizmo, px(s.cam));
+    expect(handles.map((h) => h.name)).toEqual(['center', 'x', 'y', 'z']);
+    // 中心はギズモの位置(画面の中央)に写る。
+    expect(handles[0]!.x).toBeCloseTo(SIZE / 2, 6);
+    expect(handles[0]!.y).toBeCloseTo(SIZE / 2, 6);
+    t.gizmo.detach();
+    expect(gizmoProbeHandles(t.gizmo, px(t.cam))).toEqual([]);
+    expect(gizmoProbeHandles(new TransformGizmo(), px(t.cam))).toEqual([]);
+    // 写せない点は除く。
+    expect(gizmoProbeHandles(r.gizmo, () => null)).toEqual([]);
   });
 });

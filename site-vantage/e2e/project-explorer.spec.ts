@@ -7,6 +7,8 @@ import { MEASURE_POINTS, MEASURE_SHIFT } from './fake-ivion/catalog.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
 import { dragCanvas, waitStill } from './support/ft.ts';
+import { op, session, stepHB } from './support/hide-volume.ts';
+import { pickAt } from './physics-helpers.ts';
 
 type Vec3 = readonly [number, number, number];
 type Probe = {
@@ -205,7 +207,8 @@ test('プロジェクトエクスプローラー 作る・取り込み先・開�
   expect((await measureState(app)).items).toHaveLength(count);
 });
 
-test('プロジェクトエクスプローラー スペースクリアを置くと取り込み先に入り、開くとスペースクリアの区画で選ばれる(FT-4505)', async () => {
+test('FT-4505 取り込み先があるあいだに矩形のスペースクリアを置くとツリーの取り込み先に領域削除のアイテムが入り、ダブルクリックで右パネルのスペースクリアの区画にその立体が選ばれる', async () => {
+  test.setTimeout(5 * 60_000);
   app = await launchApp({ caseId: 'project-explorer-hide' });
   await app.setLanguage('ja');
   await app.loginWithMandate(fake, fake.F1, 'inst1');
@@ -219,10 +222,24 @@ test('プロジェクトエクスプローラー スペースクリアを置く�
   await expect(app.testId('project-intake-path')).toHaveText('本館 空調改修');
 
   // 矩形のスペースクリアを置いて保存すると、取り込み先に領域削除のアイテムが入る。
+  // 手順 HB(p): p は view-canvas の中央の px で pickAt が kind cloud になる点(機能試験仕様 §2.20)。
   await app.openSection('hideVolume');
-  await app.testId('hide-volume-new-rect').click();
-  await expect(app.testId('hide-volume-draft')).toBeVisible();
-  await app.testId('hide-volume-save').click();
+  const box = (await app.testId('view-canvas').boundingBox())!;
+  // 仕様は「中央の px で pickAt が kind cloud になる点」だが、Measure 棟は中央の px に点が無いので、中央から外へ 4 px 刻みで渦を巻いて最初に cloud に当たる px を p にする。
+  let p: { x: number; y: number } | null = null;
+  for (let r = 0; r <= 200 && p === null; r += 4) {
+    for (let k = 0; k < Math.max(1, Math.round((2 * Math.PI * r) / 4)) && p === null; k++) {
+      const t = (2 * Math.PI * k) / Math.max(1, Math.round((2 * Math.PI * r) / 4));
+      const c = { x: Math.round(box.width / 2 + r * Math.cos(t)), y: Math.round(box.height / 2 + r * Math.sin(t)) };
+      if ((await pickAt(app, c))?.kind === 'cloud') p = c;
+    }
+  }
+  console.log(`FT-4505 p=${JSON.stringify(p)} 中央=${JSON.stringify({ x: box.width / 2, y: box.height / 2 })}`);
+  expect(p).not.toBeNull();
+  await stepHB(app, p!);
+  await expect(app.testId('hide-volume-embed')).toBeVisible();
+  await op(app, 'hide-volume-save').click();
+  await expect.poll(async () => await session(app!)).toBeNull();
   await expect(app.testId('hide-volume-row')).toHaveCount(1);
   const name = (await app.testId('hide-volume-name').textContent())!.trim();
   await expect(row(app, 'hideVolume')).toHaveCount(1);
@@ -238,7 +255,8 @@ test('プロジェクトエクスプローラー スペースクリアを置く�
   await expect(app.testId('right-section-hideVolume')).toBeVisible();
   await expect(app.testId('hide-volume-row')).toHaveClass(/current/);
   await expect(app.testId('hide-volume-toggle')).toHaveAttribute('aria-pressed', 'true');
-  await expect(app.testId('hide-volume-draft')).toHaveCount(0);
+  await expect(app.testId('hide-volume-embed')).toHaveCount(0);
+  expect(await session(app)).toBeNull();
   await app.shot('hide-open');
 });
 

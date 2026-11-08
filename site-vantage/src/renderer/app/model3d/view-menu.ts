@@ -2,11 +2,12 @@
 // 「3D モデルを追加」は開いた位置で点か面を拾えたときだけ押せる。出す条件(サイト・保存先・配置に書ける)は開く側が見る。
 // 各項目の先頭にアイコン(sv-m3d-icon)を付ける。「パノラマで見る」と「原点を合わせて読込」は 2026-11-07 のユーザー指示で除いた。place が偽なら項目を出さない。
 // 「多角形を追加」「矩形を追加」(詳細設計 §69.9)は place が真で、点群の表示(draw が真)のときだけ出し、いつも押せる。
+// 「スペースクリアを追加」(詳細設計 §62.22)は clearSpace が真(開いた位置で点群に当たり、セッションを始められる)のときだけ、place によらず最後に出す。
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { I18nService } from '../../services/i18n.service.ts';
 import { Model3dIcon } from './model3d-icon.ts';
 
-export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect';
+export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect' | 'hideVolume';
 
 @Component({
   selector: 'sv-view-menu',
@@ -22,6 +23,9 @@ export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect';
           <button type="button" role="menuitem" data-testid="view-menu-draw-polygon" (click)="chosen.emit('drawPolygon')"><sv-m3d-icon name="drawPolygon" /><span>{{ i18n.t('model3d.menu.drawPolygon') }}</span></button>
           <button type="button" role="menuitem" data-testid="view-menu-draw-rect" (click)="chosen.emit('drawRect')"><sv-m3d-icon name="drawRect" /><span>{{ i18n.t('model3d.menu.drawRect') }}</span></button>
         }
+      }
+      @if (clearSpace()) {
+        <button type="button" role="menuitem" data-testid="view-menu-hide-volume" (click)="chosen.emit('hideVolume')"><sv-m3d-icon name="clearSpace" /><span>{{ i18n.t('hideVolume.menu.add') }}</span></button>
       }
     </div>
   `,
@@ -43,6 +47,8 @@ export class ViewMenu {
   readonly place = input(true);
   /** 描画の項目を出す(点群の表示のとき。詳細設計 §69.9)。 */
   readonly draw = input(false);
+  /** スペースクリアの項目を出す(詳細設計 §62.22)。 */
+  readonly clearSpace = input(false);
   readonly chosen = output<ViewMenuItem>();
   readonly closed = output();
 }

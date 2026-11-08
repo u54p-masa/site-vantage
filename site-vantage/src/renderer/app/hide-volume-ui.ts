@@ -1,4 +1,4 @@
-// 右パネル「スペースクリア」の区画の絵柄・並べ替え・絞り込みの純関数と表(詳細設計 §62.10)。Angular に依存しない。
+// 右パネル「スペースクリア」の区画の絵柄・並べ替え・絞り込み・埋め込みの高さの純関数と表(詳細設計 §62.10・§62.21.3)。Angular に依存しない。
 // 絵柄は mmview2 の pc-hide-volume-icons.ts と right-panel/list-command-icons.ts の図形データ(24 × 24 の線画)を path の d に写す。
 import { type HideVolume } from '../../shared/hide-volume.ts';
 import { NEXT_TITLE_SORT, circlePath, rectPath, type TitleSort } from './model3d/model3d-ui.ts';
@@ -21,8 +21,6 @@ export const HIDE_VOLUME_ICONS = {
   hideOff: BOX_WITH_POINTS,
   trash: ['M4 7h16M9 7V5h6v2M6.5 7l1 13h9l1-13M10 11v6M14 11v6'],
   add: ['M12 5v14M5 12h14'],
-  // 多角形を描く(SiteVantage だけの入口。絵は MM PC_HIDE_CONVERT_POLYGON_ICON の五角形)
-  polygon: ['M12 3.5l8.5 6.2-3.2 10H6.7l-3.2-10Z'],
   // 行の編集(MM LIST_EDIT_ICON)
   edit: ['M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4'],
   // 埋め込みの見出しの閉じる(MM panel-embed-split.ts の閉じる)
@@ -63,4 +61,20 @@ export function toggleChecked(checked: ReadonlySet<string>, id: string): Readonl
   const next = new Set(checked);
   if (!next.delete(id)) next.add(id);
   return next;
+}
+
+/** 埋め込みの分割ハンドルの高さ(px)・両側の最小(px)・既定の上限(px)(mmview2 MODEL3D_SPLIT_HANDLE_HEIGHT・MODEL3D_SPLIT_MIN_HEIGHT・MODEL3D_EMBED_DEFAULT_MAX_HEIGHT)。 */
+export const HIDE_EMBED_SPLIT = { handle: 6, min: 100, defaultMax: 500 } as const;
+
+/**
+ * 埋め込みの操作パネルの高さ(px。詳細設計 §62.21.3。mmview2 resolveModel3dEmbedHeight の写し)。段の判定を先に行い、そのあとで候補値を使う:
+ * 本体の高さがハンドルの高さ以下なら出さない(null)、両側の最小を満たせなければハンドルを除いた残りを半々、それ以上なら候補値(null・非有限は既定 min(本体 ÷ 3, 500))を
+ * [最小, 本体 − 最小 − ハンドル] に挟む。
+ */
+export function resolveHideEmbedHeight(candidate: number | null, bodyHeight: number): number | null {
+  const { handle, min, defaultMax } = HIDE_EMBED_SPLIT;
+  if (!Number.isFinite(bodyHeight) || bodyHeight <= handle) return null;
+  if (bodyHeight < min * 2 + handle) return (bodyHeight - handle) / 2;
+  const base = candidate !== null && Number.isFinite(candidate) ? candidate : Math.min(bodyHeight / 3, defaultMax);
+  return Math.min(Math.max(base, min), bodyHeight - min - handle);
 }

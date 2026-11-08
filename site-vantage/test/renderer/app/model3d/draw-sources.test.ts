@@ -14,7 +14,7 @@ const leaves = (d: unknown, prefix = ''): string[] =>
 describe('UT-7650 メニューの 2 項目(点群の表示のときだけ・アイコン付き)と、一覧の行の「描画を編集」(描画モデルで書ける行・表示中で読み込み済みのときだけ押せる)', () => {
   it('3D 表示のメニュー', () => {
     const menu = read('app/model3d/view-menu.ts');
-    expect(menu).toContain("export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect';");
+    expect(menu).toContain("export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect' | 'hideVolume';");
     expect(menu).toContain('readonly draw = input(false);');
     expect(menu).toMatch(/@if \(place\(\)\) \{[\s\S]*@if \(draw\(\)\) \{[\s\S]*data-testid="view-menu-draw-polygon"[\s\S]*data-testid="view-menu-draw-rect"/);
     expect(menu).toContain(`<sv-m3d-icon name="drawPolygon" /><span>{{ i18n.t('model3d.menu.drawPolygon') }}</span>`);
@@ -25,7 +25,7 @@ describe('UT-7650 メニューの 2 項目(点群の表示のときだけ・ア�
     expect(row).toMatch(/@if \(writable\(\) && drawable\(\)\) \{\s*<button type="button" class="status-icon" data-testid="model3d-row-draw-edit"/);
     expect(row).toContain('<sv-m3d-icon name="drawEdit" />');
     expect(row).toContain("protected readonly drawable = computed(() => isDrawModelFile(attributeOf(this.row().working, FILE_NAME_ATTRIBUTE) ?? ''));");
-    expect(row).toContain("protected readonly drawEditDisabled = computed(() => this.editDisabled() || !this.row().visible || this.row().load !== 'ready');");
+    expect(row).toContain("protected readonly drawEditDisabled = computed(() => this.editDisabled() || !this.row().visible || this.row().load !== 'ready' || (this.#hide?.editing() ?? false));");
     // 描画を編集は属性編集の左(右端から属性編集・描画を編集の順)。
     expect(row.indexOf('model3d-row-draw-edit')).toBeLessThan(row.indexOf('data-testid="model3d-row-edit"'));
     const panel = read('app/model3d/model3d-panel.ts');
@@ -65,7 +65,7 @@ describe('UT-7652 配線: 配置ダイアログの型 draw・viewport の描画�
     const v = read('app/viewport.ts');
     expect(v).toContain(`[draw]="panoView.kind() === 'cloud'"`);
     expect(v).toContain('<sv-model3d-draw-panel />');
-    expect(v).toContain('measureTool: () => this.measure.tool() !== null || this.#draw.active(),');
+    expect(v).toContain('measureTool: () => this.measure.tool() !== null || this.#draw.active() || this.hide.editing(),');
     expect(v).toContain("this.#draw.start(item === 'drawRect' ? 'rect' : 'polygon');");
     expect(v).toContain('this.#startDraw(engine, controller);');
     expect(v).toContain("this.#draw.openSave = (r) => this.placeRequest.set({ type: 'draw', ...r });");

@@ -11,7 +11,7 @@ describe('UT-6711 固定の選択肢の原文と辞書: 3 つの選択肢を視�
     const vp = read('app/viewport.ts');
     for (const s of [
       '<sv-view-ops-menu [lock]="viewLock()"',
-      'lockOps(lock, noBox || plan || this.hide.editing())',
+      'lockOps(lock, noBox || plan)',
       "else if (op.kind === 'lock') this.toggleViewLock(op.lock);",
       "setViewLock(this.viewLock() === lock ? 'none' : lock)",
       'viewLockChanged: (lock) => this.viewLock.set(lock)',
@@ -21,7 +21,7 @@ describe('UT-6711 固定の選択肢の原文と辞書: 3 つの選択肢を視�
     expect(vp.indexOf('lockOps(lock')).toBeGreaterThan(vp.indexOf('orientOps(ORIENT_BUTTONS'));
     // 固定の間はオービット・向き・ドールハウス(表示設定のパネルの行)を押せない。平行投影は押せる。
     expect(vp).toMatch(/id: 'view-orbit'[^}]*disabled: [^}]*lock !== 'none'/);
-    expect(vp).toContain("orientOps(ORIENT_BUTTONS, noBox || plan || this.hide.editing() || lock !== 'none')");
+    expect(vp).toContain("orientOps(ORIENT_BUTTONS, noBox || plan || lock !== 'none')");
     expect(vp).toMatch(/dollhouseRow = computed\(\(\) => \(\{ on: this\.dollhouse\.isDollhouse\(\), disabled: [^}]*this\.viewLock\(\) !== 'none' \}\)\)/);
     expect(vp).not.toMatch(/id: 'view-projection'[^}]*lock/);
     const menu = read('app/view-ops-menu.ts');

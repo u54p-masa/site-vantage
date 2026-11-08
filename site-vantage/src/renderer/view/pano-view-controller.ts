@@ -48,6 +48,8 @@ export interface PanoViewDeps {
     poiDouble?(x: number, y: number): void;
     /** パノラマの表示の間の、印の外の POI のホバー・クリック(詳細設計 §21.4.16。隠れた POI は SiteViewController の当たりで外す)。 */
     poiPointer?(note: { readonly kind: 'hover' | 'click'; readonly x: number; readonly y: number } | { readonly kind: 'leave' }): void;
+    /** パノラマの表示で印の外を左クリックした(POI のクリックより先に問う。真なら POI のクリックにしない。hit は奥行きの画像の面。詳細設計 §62.18)。 */
+    surfaceClick?(x: number, y: number, hit: PickHit | null): boolean;
     /** パノラマの表示で右ボタンを 3 px 以内で離した(メニューを開く。hit は奥行きの画像の面。無ければ null。詳細設計 §21.4.18)。 */
     menu?(x: number, y: number, hit: PickHit | null): void;
     /** パノラマの表示でメニューを閉じる操作(押下・Escape・ホイール)があった。 */
@@ -633,7 +635,7 @@ export class PanoViewController {
       const id = this.markerAt(x, y);
       // 今のパノラマの印(同じグループの今の高さ)は移らない。印の外は POI のクリック(選ぶ)。
       if (id !== null && id !== this.#current.imageId) this.#deps.events.pick(id);
-      else if (id === null) this.#deps.events.poiPointer?.({ kind: 'click', x, y });
+      else if (id === null && this.#deps.events.surfaceClick?.(x, y, this.#hitAt(x, y)) !== true) this.#deps.events.poiPointer?.({ kind: 'click', x, y });
     };
     const cancel = (e: Event): void => {
       visit = null;

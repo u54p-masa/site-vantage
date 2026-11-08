@@ -4,6 +4,7 @@
 // 同時変形が ON のとき、表示中でロックを外した行に参照アイテムの印と左端の帯を出す(詳細設計 §14.8.7。MM の行のリファレンストグル)。
 // 描画モデル(.svdraw)で書ける行には属性編集の左に「描画を編集」を出す。押せるのは表示中・読み込み済みのとき(詳細設計 §69.9)。
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { HideVolumeService } from '../../services/hide-volume.service.ts';
 import { I18nService } from '../../services/i18n.service.ts';
 import { FILE_NAME_ATTRIBUTE } from '../../services/model-load.service.ts';
 import { isDrawModelFile } from '../../view/model3d/draw-model.ts';
@@ -172,7 +173,10 @@ export class Model3dRow {
   protected readonly editDisabled = computed(() => !this.canWrite() || this.row().conflict !== null || this.row().load === 'loading');
   /** 描画モデルの行(mmviewCadFilename が .svdraw)。 */
   protected readonly drawable = computed(() => isDrawModelFile(attributeOf(this.row().working, FILE_NAME_ATTRIBUTE) ?? ''));
-  protected readonly drawEditDisabled = computed(() => this.editDisabled() || !this.row().visible || this.row().load !== 'ready');
+  /** スペースクリアのセッション(詳細設計 §62.22。提供されていなければ無いとみなす)。 */
+  readonly #hide = inject(HideVolumeService, { optional: true });
+  /** 描画を編集はスペースクリアのセッションの間も押せない(§62.22)。 */
+  protected readonly drawEditDisabled = computed(() => this.editDisabled() || !this.row().visible || this.row().load !== 'ready' || (this.#hide?.editing() ?? false));
   readonly #iconKey = computed(
     () => {
       const r = this.row();

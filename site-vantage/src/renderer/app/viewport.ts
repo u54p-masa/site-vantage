@@ -13,7 +13,7 @@ import type { Object3D } from 'three';
 import { type CadConvertRecord, cadUsable } from '../../shared/cad-api.ts';
 import { CadStatusService } from '../services/cad-status.service.ts';
 import type { Point3 } from '../../shared/model3d-api.ts';
-import { type AiWorkFilesProbe, type Model3dProbe, type PhysicsProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
+import { type AiWorkFilesProbe, type HideVolumeProbe, type Model3dProbe, type PhysicsProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
 import { WORK_DIR } from '../ai/work-files.ts';
 import { AiLabelService, type PanoMarkerState } from '../services/ai-label.service.ts';
 import { LabelService } from '../services/label.service.ts';
@@ -26,8 +26,11 @@ import { flyTarget } from '../view/plate-fly.ts';
 import type { PlateMarkerDraw } from '../view/plate-markers.ts';
 import { CropService } from '../services/crop.service.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
-import { hideClipPlanes, hideDraftOverlay } from '../view/hide-volume.ts';
+import { hideClipPlanes } from '../view/hide-volume.ts';
+import { HideHandleLayer, HideSessionInput } from '../view/hide-volume-handles.ts';
+import { saveBlock as hideSaveBlock, shortcutBlock as hideShortcutBlock } from '../view/hide-volume-session.ts';
 import { HideVolumeLayer } from '../view/hide-volume-layer.ts';
+import { TransformGizmo, gizmoProbeHandles } from '../view/model3d/gizmo.ts';
 import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
 import { VIEW_OPS_TITLES, ViewOpsMenu, lockOps, orientOps, parseViewOp, type ViewOpsGroup } from './view-ops-menu.ts';
@@ -37,7 +40,7 @@ import { DollhouseService } from '../services/dollhouse.service.ts';
 import { VolumeService } from '../services/volume.service.ts';
 import { PlanInput } from '../view/plan-input.ts';
 import { planToScreen } from '../view/plan-camera.ts';
-import { EMPTY_EDITOR, edgeMidpoints } from '../view/polygon-editor.ts';
+import { edgeMidpoints } from '../view/polygon-editor.ts';
 import { VolumeLayer, type MarkerState } from '../view/volume-layer.ts';
 import { heightRanges, legend, overlayFor, polygonPositions } from '../view/volume-overlay.ts';
 import { formatNumber } from './volume-panel.ts';
@@ -68,7 +71,7 @@ import { Model3dController } from '../view/model3d/model3d-controller.ts';
 import { Model3dLayer, isSceneLight } from '../view/model3d/model3d-layer.ts';
 import { judgeOcctResultJson, OCCT_SOURCE_VERSION_FIELD, buildOcctGroup, serializeOcctResult } from '../view/model3d/occt-result-json.ts';
 import type { OcctReadResult } from '../view/model3d/occt.worker.ts';
-import type { PickHit } from '../view/pick.ts';
+import { type PickHit, pickNearest } from '../view/pick.ts';
 import { fitPlaneAt } from '../view/model3d/plane-fit.ts';
 import type { DropHint } from '../physics/surface-normal.ts';
 import { ModelPhysicsService } from '../services/model-physics.service.ts';
@@ -254,6 +257,8 @@ interface MenuState {
   readonly hit: PickHit | null;
   /** 3D モデルの項目を出す。 */
   readonly place: boolean;
+  /** スペースクリアの項目の当たり(点群の源だけ。無ければ null。詳細設計 §62.22)。 */
+  readonly clear: PickHit | null;
 }
 
 @Component({
@@ -400,7 +405,7 @@ interface MenuState {
         <sv-cad-convert-badge />
       </div>
       @if (menu(); as m) {
-        <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" [place]="m.place" [draw]="panoView.kind() === 'cloud'" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
+        <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" [place]="m.place" [draw]="panoView.kind() === 'cloud'" [clearSpace]="m.clear !== null" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
       }
       <sv-model3d-draw-panel />
     </div>
@@ -570,15 +575,14 @@ export class Viewport implements OnDestroy {
           { id: 'view-projection', label: 'view.ops.ortho', title: 'view.projectionTitle', icon: 'projection', on: this.ortho(), disabled: noBox || plan },
         ],
       },
-      orientOps(ORIENT_BUTTONS, noBox || plan || this.hide.editing() || lock !== 'none'),
-      lockOps(lock, noBox || plan || this.hide.editing()),
+      orientOps(ORIENT_BUTTONS, noBox || plan || lock !== 'none'),
+      lockOps(lock, noBox || plan),
     ];
   });
   /** 帯のクロップの塊を出すか(点群の表示の間で、体積の計測の平面図でない。機能設計 §9.14.1)。 */
   protected readonly cropShown = computed(() => this.panoView.kind() === 'cloud' && !(this.volume.measuring() && this.volume.plan()));
   /** 表示設定のパネルのドールハウスの行(プライマリの DollhouseService の状態。固定の間とサイトの箱が無い間は押せない。機能設計 §11.3)。 */
   protected readonly dollhouseRow = computed(() => ({ on: this.dollhouse.isDollhouse(), disabled: !this.dollhouse.canToggle() || this.viewLock() !== 'none' }));
-  readonly #hideLayer = new VolumeLayer();
   /** 立体の枠線の層(詳細設計 §62.14)。 */
   readonly #hideOutline = new HideVolumeLayer();
   protected readonly measure = inject(MeasureService);
@@ -955,7 +959,7 @@ export class Viewport implements OnDestroy {
       // 2D フロアマップのドラッグの途中の箱は選び直しを間引く(詳細設計 §10.12.2)。
       untracked(() => c?.setCrop(box, this.#crop.mapLive()));
     });
-    // スペースクリアの立体を 3D 表示へ渡し、下書きを平面図に重ねる(詳細設計 §62.8)。
+    // スペースクリアの立体を 3D 表示へ渡す(詳細設計 §62.8)。
     effect(() => {
       const c = this.controller();
       const shapes = this.hide.shapes();
@@ -964,34 +968,17 @@ export class Viewport implements OnDestroy {
         this.#engine?.requestRender();
       });
     });
-    // 立体の枠線を描き直す(足す・消す・入切・選択・地図のドラッグ・下書きの形の変化は全部この signal を通る。詳細設計 §62.14.7)。
+    // 立体の枠線を描き直す(足す・消す・入切・選択・ホバー・地図のドラッグ・セッションの形の変化は全部この signal を通る。詳細設計 §62.14.7)。
     effect(() => {
       const c = this.controller();
       const volumes = this.hide.volumes();
       const selectedId = this.hide.selectedId();
-      const d = this.hide.draft();
+      const hoverId = this.hide.hoverId();
+      const session = this.hide.session();
       untracked(() => {
-        this.#hideOutline.update(c === null ? null : { volumes, selectedId, draft: d === null ? null : { id: d.id, vertices: d.editor.vertices, closed: d.editor.closed, bottom: d.bottom, top: d.top } });
-        this.#engine?.requestRender();
-      });
-    });
-    effect(() => {
-      const c = this.controller();
-      const d = this.hide.draft();
-      const invalid = this.hide.dragInvalid();
-      untracked(() => {
-        if (c === null) return;
-        const box = this.site.bounds();
-        const first = d?.editor.vertices[0];
-        if (d === null || first === undefined) {
-          this.#hideLayer.setPolygon(null, false, [], false, null);
-        } else {
-          const origin: readonly [number, number, number] = [first[0], first[1], box?.min[2] ?? 0];
-          const o = hideDraftOverlay(d.editor, origin, (box?.max[2] ?? origin[2]) - origin[2]);
-          this.#hideLayer.setOrigin(origin);
-          this.#hideLayer.setPixelRatio(c.view.sharedUniforms.uPixelRatio.value as number);
-          this.#hideLayer.setPolygon(o.arrays, d.editor.closed, o.states, invalid, o.mids);
-        }
+        const shape = session?.shape ?? null;
+        const s = session === null || shape === null ? null : { id: session.targetId, vertices: shape.vertices, bottom: shape.bottom, top: shape.top };
+        this.#hideOutline.update(c === null ? null : { volumes, selectedId, hoverId, session: s });
         this.#engine?.requestRender();
       });
     });
@@ -1221,32 +1208,7 @@ export class Viewport implements OnDestroy {
       key: (code) => volume.key(code),
     });
     this.#offPlan = planInput.attach(this.canvas().nativeElement, window);
-    // スペースクリアの下書きの平面図の入力(体積の計測の入力と同時には受けない。詳細設計 §62.8)。
     const hide = this.hide;
-    const hideInput = new PlanInput({
-      frames: engine,
-      active: () => controller.planOn && controller.inputEnabled && hide.editing(),
-      size: () => ({ width: engine.width, height: engine.height }),
-      view: () => controller.planView,
-      setView: (v) => controller.setPlanView(v),
-      box: () => controller.view.bounds(),
-      editor: () => hide.draft()?.editor ?? EMPTY_EDITOR,
-      editable: () => hide.editing(),
-      add: (p) => hide.add(p),
-      close: () => hide.close(),
-      select: (i) => hide.select(i),
-      dragMove: (kind, i, p) => hide.dragMove(kind, i, p),
-      dragEnd: () => hide.dragEnd(),
-      menu: () => undefined,
-      key: (code) => hide.key(code),
-    });
-    const offHide = hideInput.attach(this.canvas().nativeElement, window);
-    const offPlan = this.#offPlan;
-    this.#offPlan = () => {
-      offPlan();
-      offHide();
-    };
-    engine.scene.add(this.#hideLayer.group);
     // 枠線の層: 描く直前にプライマリの切り取りと線の解像度を当てる(天井は signal でないので effect でなくここで読む。詳細設計 §62.14.7)。
     engine.scene.add(this.#hideOutline.group);
     this.#off.push(engine.beforeEachRender(() => this.#hideOutline.setView(hideClipPlanes(controller.view.crop, controller.view.depth), engine.width, engine.height)));
@@ -1266,6 +1228,7 @@ export class Viewport implements OnDestroy {
     this.#startLocate(engine, controller, canvas);
     this.#startPoiLabels(engine, controller);
     this.#startModel3d(engine, controller);
+    this.#startHideSession(engine, controller);
     this.#startDraw(engine, controller);
     this.#labels.attachView(controller.view);
     this.#aiLabel.attachView(controller.view);
@@ -1307,7 +1270,7 @@ export class Viewport implements OnDestroy {
         meshTiledRun: () => this.tiled.probe(),
         meshTiledLayer: () => this.#tiledLayer?.probe() ?? null,
         bimLayer: () => this.#bimController?.probe() ?? null,
-        hideVolume: () => (this.#engine === null ? null : { outlines: this.#hideOutline.probe() }),
+        hideVolume: () => this.#probeHideVolume(),
         cadConvert: () => {
           const last = this.#cad.lastConvert();
           return {
@@ -1515,8 +1478,17 @@ export class Viewport implements OnDestroy {
         },
         // パノラマの表示の右クリックのメニュー(機能設計 §20.3.9)。当たりは奥行きの画像の面。3D モデルを置けるときだけ開き、「パノラマで見る」は出さない。
         menu: (x, y, hit) => {
+          // セッションの間はメニューを開かない(詳細設計 §62.22)。
+          if (this.hide.editing()) return;
           const place = this.canPlace();
-          if (place) this.menu.set({ x, y, hit, place });
+          const clear = hit !== null && this.hide.canAdd() ? hit : null;
+          if (place || clear !== null) this.menu.set({ x, y, hit, place, clear });
+        },
+        // スペースクリアを置く前のクリックは当たりの面の点で置く(詳細設計 §62.18)。
+        surfaceClick: (_x, _y, hit) => {
+          if (!this.hide.placing() || hit === null) return false;
+          this.hide.place(hit.point);
+          return true;
         },
         closeMenu: () => this.closeMenu(),
         // canvas の押下はこの部品が window の捕捉の段で止め、ポップオーバーの外クリックの受けへ届かないので、ここで閉じる(詳細設計 §68.10)。
@@ -1686,7 +1658,11 @@ export class Viewport implements OnDestroy {
       events: {
         openMenu: (x, y, hit) => {
           const place = this.canPlace();
-          if (place) this.menu.set({ x, y, hit, place });
+          // スペースクリアの項目は点群の源だけで拾う(3D モデルの面には置かない。詳細設計 §62.22)。
+          const query = controller.pickQuery(x, y);
+          const cloud = query === null ? null : pickNearest([controller.cloudPickable], query);
+          const clear = cloud !== null && this.hide.canAdd() ? cloud : null;
+          if (place || clear !== null) this.menu.set({ x, y, hit, place, clear });
         },
         closeMenu: () => this.menu.set(null),
         planeFitFailed: () => this.#notices.report(NOTICE_VIEW, 'planeFitFailed', 1),
@@ -1694,7 +1670,8 @@ export class Viewport implements OnDestroy {
       drawnNodes: () => controller.view.drawnNodes(),
       // 計測の道具を選んでいる間はギズモを隠して当たりを無効にし、選択とメニューも計測へ譲る(機能設計 §13.11.3)。
       // 描画の間も計測の道具と同じく退かせる(詳細設計 §69.9)。
-      measureTool: () => this.measure.tool() !== null || this.#draw.active(),
+      // スペースクリアのセッションの間も退かせる(詳細設計 §62.22)。
+      measureTool: () => this.measure.tool() !== null || this.#draw.active() || this.hide.editing(),
       menuOpen: () => this.menu() !== null,
       relocation: () => this.#ui.relocation(),
       scaleLocked: () => this.#ui.scaleLocked(),
@@ -1737,6 +1714,94 @@ export class Viewport implements OnDestroy {
     });
   }
 
+  /**
+   * スペースクリアのセッションの持ち手・ハンドルの層・ギズモを載せる(詳細設計 §62.8・§62.18・§62.19)。
+   * ギズモは 3D モデルの調停の実体を借りず別に作り、その root を 3D モデルの層の overlay へ足す(光源と描く順を共有する)。
+   */
+  #startHideSession(engine: ViewEngine, controller: SiteViewController): void {
+    const hide = this.hide;
+    const layer = new HideHandleLayer(engine.scene);
+    const gizmo = new TransformGizmo();
+    gizmo.root.name = 'sv-hide-volume-gizmo';
+    this.#modelLayer?.overlay.add(gizmo.root);
+    const input = new HideSessionInput({
+      session: () => hide.session(),
+      setShape: (shape, notice) => hide.setShape(shape, notice),
+      selectVertex: (i) => hide.selectVertex(i),
+      place: (p) => hide.place(p),
+      removeSelected: () => hide.removeSelected(),
+      camera: () => controller.camera,
+      size: () => controller.viewSize(),
+      pickQuery: (x, y) => controller.pickQuery(x, y),
+      project: (p) => controller.projectPoint(p),
+      cloudPickable: controller.cloudPickable,
+      pickables: () => controller.pickables(),
+      drawnNodes: () => controller.view.drawnNodes(),
+      gizmo,
+      layer,
+      planeFitFailed: () => this.#notices.report(NOTICE_VIEW, 'planeFitFailed', 1),
+      requestRender: () => controller.requestRender(),
+      cursorChanged: () => controller.applyHideCursor(),
+    });
+    this.#hideInput = input;
+    this.#hideGizmo = gizmo;
+    this.#hideHandles = layer;
+    this.#off.push(controller.useHideSession(input), engine.beforeEachRender(() => input.prepareFrame()), () => {
+      this.#hideInput = null;
+      this.#hideGizmo = null;
+      this.#hideHandles = null;
+      gizmo.dispose();
+      layer.dispose();
+    });
+  }
+
+  #hideInput: HideSessionInput | null = null;
+  #hideGizmo: TransformGizmo | null = null;
+  #hideHandles: HideHandleLayer | null = null;
+
+  /** スペースクリアの試験の口(詳細設計 §62.14.8・§62.23)。3D 表示が無ければ null。 */
+  #probeHideVolume(): HideVolumeProbe | null {
+    const controller = this.controller();
+    if (this.#engine === null || controller === null) return null;
+    const s = this.hide.session();
+    const input = this.#hideInput;
+    const shape = s?.shape ?? null;
+    const panelSettings = this.#settings.settings().panels;
+    const p = panelSettings.hideVolume;
+    const right = panelSettings.right;
+    const shown = s === null ? null : p.dock === 'float' ? 'float' : right.open && right.section === 'hideVolume' ? 'embed' : null;
+    const gizmo = this.#hideGizmo;
+    return {
+      outlines: this.#hideOutline.probe(),
+      preview: this.#hideOutline.probePreview(),
+      session:
+        s === null
+          ? null
+          : {
+              kind: s.kind,
+              targetId: s.targetId,
+              placed: shape !== null,
+              mode: s.mode,
+              space: s.space,
+              shape: shape?.kind ?? null,
+              vertices: shape === null ? [] : shape.vertices.map(([x, y]) => [x, y] as const),
+              bottom: shape?.bottom ?? null,
+              top: shape?.top ?? null,
+              name: s.name,
+              selected: s.selected,
+              saveBlock: hideSaveBlock(s),
+              notice: s.notice,
+              shortcutsEnabled: hideShortcutBlock(s) === null,
+              topFill: input?.topFill ?? false,
+            },
+      handles: (input?.handles ?? []).map((h) => ({ kind: h.kind, index: h.index, x: h.x, y: h.y, selected: h.selected })),
+      gizmoHandles: gizmo === null ? [] : gizmoProbeHandles(gizmo, (q) => controller.projectPoint(q)),
+      plate: this.#hideHandles?.probe().plate ?? false,
+      hoverId: this.hide.hoverId(),
+      panel: { dock: p.dock, x: p.x, y: p.y, width: p.width, embedHeight: p.embedHeight, shown },
+    };
+  }
+
   // ---- メニュー(機能設計 §13.11.1) ----
 
   /** 投影を切り替えて保存する(機能設計 §53.5)。 */
@@ -1777,7 +1842,12 @@ export class Viewport implements OnDestroy {
     const point = m.hit === null ? null : { x: m.hit.point[0], y: m.hit.point[1], z: m.hit.point[2] };
     // 簡易物理の手がかり(当たりの点・源・法線・視線の向き。詳細設計 §65.15.1)。
     const hint = m.hit === null ? undefined : this.#dropHint(m.x, m.y, m.hit);
-    if (item === 'drawPolygon' || item === 'drawRect') {
+    if (item === 'hideVolume') {
+      // スペースクリアを追加: 点群の当たりを中心に矩形を置いて始め、埋め込みなら右パネルの区画を出す(詳細設計 §62.22)。
+      if (m.clear === null) return;
+      this.hide.startCreate(m.clear.point);
+      if (this.hide.editing() && this.#settings.settings().panels.hideVolume.dock === 'embed') void this.#settings.patch({ panels: { right: { open: true, section: 'hideVolume' } } });
+    } else if (item === 'drawPolygon' || item === 'drawRect') {
       // 描画を始める(詳細設計 §69.9)。計測の道具を選んでいれば外す。
       if (this.measure.tool() !== null) this.measure.tool.set(null);
       this.#draw.start(item === 'drawRect' ? 'rect' : 'polygon');
@@ -1901,28 +1971,7 @@ export class Viewport implements OnDestroy {
         originPx: px([position.x, position.y, position.z]),
       };
     });
-    const gizmo = m3d.gizmo;
-    const handles: { name: string; x: number; y: number }[] = [];
-    if (gizmo.target !== null && gizmo.root.visible) {
-      const root = gizmo.root;
-      root.updateMatrixWorld(true);
-      const reach = gizmo.mode === 'scale' ? 0.8 : 0.5;
-      for (const [name, local] of [['center', [0, 0, 0]], ['x', [reach, 0, 0]], ['y', [0, reach, 0]], ['z', [0, 0, reach]]] as const) {
-        const p = root.localToWorld(root.position.clone().set(local[0], local[1], local[2]));
-        const s = px([p.x, p.y, p.z]);
-        if (s !== null) handles.push({ name, ...s });
-      }
-      // 回転のときは各軸まわりの輪(半径 0.5)の上で他の輪と交わらない 45° の点も rx(YZ の面)・ry(XZ の面)・rz(XY の面)として返す。
-      // x・y・z の点は 2 つの輪の交わりに乗るので、掴むとどちらの輪かが定まらない。
-      if (gizmo.mode === 'rotate') {
-        const r = 0.5 * Math.SQRT1_2;
-        for (const [name, local] of [['rx', [0, r, r]], ['ry', [r, 0, r]], ['rz', [r, r, 0]]] as const) {
-          const p = root.localToWorld(root.position.clone().set(local[0], local[1], local[2]));
-          const s = px([p.x, p.y, p.z]);
-          if (s !== null) handles.push({ name, ...s });
-        }
-      }
-    }
+    const handles = gizmoProbeHandles(m3d.gizmo, px);
     const memory = engine.renderer.info.memory;
     return {
       rows,
@@ -1986,5 +2035,6 @@ export class Viewport implements OnDestroy {
     this.#overlay?.dispose();
     for (const l of this.#paneOutlines.splice(0)) l.dispose();
     this.#hideOutline.dispose();
+    this.hide.detachView();
   }
 }

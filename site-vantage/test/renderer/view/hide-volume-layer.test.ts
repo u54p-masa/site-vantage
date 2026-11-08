@@ -1,4 +1,4 @@
-// スペースクリアの 3D 表示の枠線の層 hide-volume-layer.ts(詳細設計 §62.14。単体試験仕様 test-unit/hide-volume.yml の UT-6874〜UT-6879)。
+// スペースクリアの 3D 表示の枠線とプレビューの層 hide-volume-layer.ts(詳細設計 §62.14。単体試験仕様 test-unit/hide-volume.yml の UT-6874〜UT-6879)。
 // WebGL を持たない three の Scene の上で HideVolumeLayer を直接作り、子の数・材質・probe の値を見る(crop-layer.test.ts と同じ形)。
 import { GreaterDepth, LessEqualDepth, Raycaster, Scene, Vector3, type Object3D } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
@@ -11,10 +11,10 @@ import { translateVolume } from '../../../src/renderer/view/map-hide-volume.ts';
 import { FRAME_RENDER_ORDER } from '../../../src/renderer/view/model3d/model3d-layer.ts';
 
 /** UT-6870 a の立体。 */
-const A: HideVolume = { id: 'a', name: 'a', enabled: true, vertices: [[1000.5, 2000.2], [1002.5, 2000.2], [1002.5, 2003.2], [1000.5, 2003.2]], bottom: 50.7, top: 53.7 };
-const B: HideVolume = { id: 'b', name: 'b', enabled: true, vertices: [[1005, 2005], [1007, 2005], [1007, 2007], [1005, 2007]], bottom: 51, top: 52 };
-const sq = (id: string, enabled: boolean, x0: number): HideVolume => ({ id, name: id, enabled, vertices: [[x0, 0], [x0 + 2, 0], [x0 + 2, 2], [x0, 2]], bottom: 0, top: 3 });
-const state = (volumes: readonly HideVolume[], selectedId: string | null = null, draft: HideVolumeLayerState['draft'] = null): HideVolumeLayerState => ({ volumes, selectedId, draft });
+const A: HideVolume = { id: 'a', name: 'a', shape: 'polygon', enabled: true, vertices: [[1000.5, 2000.2], [1002.5, 2000.2], [1002.5, 2003.2], [1000.5, 2003.2]], bottom: 50.7, top: 53.7 };
+const B: HideVolume = { id: 'b', name: 'b', shape: 'polygon', enabled: true, vertices: [[1005, 2005], [1007, 2005], [1007, 2007], [1005, 2007]], bottom: 51, top: 52 };
+const sq = (id: string, enabled: boolean, x0: number): HideVolume => ({ id, name: id, shape: 'polygon', enabled, vertices: [[x0, 0], [x0 + 2, 0], [x0 + 2, 2], [x0, 2]], bottom: 0, top: 3 });
+const state = (volumes: readonly HideVolume[], selectedId: string | null = null, session: HideVolumeLayerState['session'] = null, hoverId: string | null = null): HideVolumeLayerState => ({ volumes, selectedId, hoverId, session });
 const lines = (l: HideVolumeLayer): LineSegments2[] => l.group.children.filter((o): o is LineSegments2 => o instanceof LineSegments2);
 const mat = (o: LineSegments2): LineMaterial => o.material as LineMaterial;
 
@@ -86,21 +86,44 @@ describe('UT-6875 層は切っている立体を点線、選んでいる立体�
     });
     layer.dispose();
   });
-  it('UT-6875 b. a を直している下書き(上面 = 底面)は底面だけで縁あり・実線', () => {
+  it('UT-6875 b. ホバーの立体はマゼンタ', () => {
     const layer = new HideVolumeLayer(new Scene());
-    layer.update(state([a, b, c], 'c', { id: 'a', vertices: [[0, 0], [1, 0], [0, 1]], closed: true, bottom: 1, top: 1 }));
-    const probe = layer.probe();
-    expect(probe[0]).toMatchObject({ id: 'a', segments: 3, widthPx: 3, dashed: false, halo: true });
-    expect(probe[0]!.points).toHaveLength(3);
-    const first = lines(layer).slice(0, 4).map(mat);
-    expect(first.map((m) => m.linewidth)).toEqual([5, 3, 5, 3]);
-    expect(first.every((m) => !m.dashed)).toBe(true);
+    layer.update(state([a, b, c], null, null, 'a'));
+    expect(lines(layer).slice(0, 2).map((o) => mat(o).color.getHex())).toEqual([0xff00ff, 0xff00ff]);
+    expect(layer.probe()[0]!.color).toBe(0xff00ff);
     layer.dispose();
   });
-  it('UT-6875 c. 新しい閉じた下書きは末尾', () => {
+  it('UT-6875 c. a を直しているセッションは水色の底面 3 px と残り 1.5 px の実線で縁なし', () => {
     const layer = new HideVolumeLayer(new Scene());
-    layer.update(state([a, b, c], 'c', { id: null, vertices: [[20, 0], [21, 0], [21, 1], [20, 1]], closed: true, bottom: 0, top: 1 }));
-    expect(layer.probe().map((o) => o.id)).toEqual(['a', 'b', 'c', null]);
+    layer.update(state([a, b, c], 'c', { id: 'a', vertices: [[0, 0], [1, 0], [0, 1]], bottom: 1, top: 2 }));
+    const first = lines(layer).slice(0, 4);
+    expect(first.map((o) => mat(o).color.getHex())).toEqual([0x00e5ff, 0x00e5ff, 0x00e5ff, 0x00e5ff]);
+    expect(first.map((o) => mat(o).linewidth)).toEqual([3, 3, 1.5, 1.5]);
+    expect(first.every((o) => !mat(o).dashed)).toBe(true);
+    expect(first[0]!.geometry).toBe(first[1]!.geometry);
+    expect(first[0]!.geometry).not.toBe(first[2]!.geometry);
+    expect(first[0]!.geometry.getAttribute('instanceStart').count).toBe(3);
+    expect(first[2]!.geometry.getAttribute('instanceStart').count).toBe(6);
+    // outlines はプレビューでない項目だけ
+    expect(layer.probe().map((o) => o.id)).toEqual(['b', 'c']);
+    expect(layer.probePreview()).toEqual({
+      id: 'a',
+      segments: 9,
+      points: [[0, 0, 1], [1, 0, 1], [0, 1, 1], [0, 0, 2], [1, 0, 2], [0, 1, 2]],
+      color: 0x00e5ff,
+      widthPx: { bottom: 3, rest: 1.5 },
+    });
+    layer.dispose();
+  });
+  it('UT-6875 d. 追加のセッションは末尾に水色で描き、上面 = 底面なら底面だけ', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(state([a, b, c], 'c', { id: null, vertices: [[20, 0], [21, 0], [21, 1], [20, 1]], bottom: 0, top: 0 }));
+    const last = lines(layer).slice(-2);
+    expect(last.map((o) => mat(o).color.getHex())).toEqual([0x00e5ff, 0x00e5ff]);
+    expect(layer.probe().map((o) => o.id)).toEqual(['a', 'b', 'c']);
+    expect(layer.probePreview()).toMatchObject({ id: null, segments: 4 });
+    layer.update(state([a]));
+    expect(layer.probePreview()).toBeNull();
     layer.dispose();
   });
 });
@@ -217,11 +240,18 @@ describe('UT-6879 update の鍵の分岐', () => {
     expect(l.group.children[0]).not.toBe(c0);
     l.dispose();
   });
-  it('UT-6879 b. 下書きの上面だけの変化で作り直す', () => {
+  it('UT-6879 a2. ホバーだけの変化で作り直す', () => {
     const l = fresh();
-    l.update(state([a, b], null, { id: 'a', vertices: a.vertices, closed: true, bottom: 0, top: 3 }));
     const c0 = l.group.children[0];
-    l.update(state([a, b], null, { id: 'a', vertices: a.vertices, closed: true, bottom: 0, top: 4 }));
+    l.update(state([a, b], null, null, 'a'));
+    expect(l.group.children[0]).not.toBe(c0);
+    l.dispose();
+  });
+  it('UT-6879 b. セッションの上面だけの変化で作り直す', () => {
+    const l = fresh();
+    l.update(state([a, b], null, { id: 'a', vertices: a.vertices, bottom: 0, top: 3 }));
+    const c0 = l.group.children[0];
+    l.update(state([a, b], null, { id: 'a', vertices: a.vertices, bottom: 0, top: 4 }));
     expect(l.group.children[0]).not.toBe(c0);
     l.dispose();
   });

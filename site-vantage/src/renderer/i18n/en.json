@@ -2694,16 +2694,9 @@
   "hideVolume": {
     "vertices": "{count} vertices",
     "defaultName": "Clear Space {n}",
-    "guideDraw": "Click the plan view to place vertices; click the first vertex or double-click to close.",
-    "guideEdit": "Drag vertices and edge midpoints to reshape, then save.",
-    "bottom": "Bottom",
-    "top": "Top",
     "deleteConfirmTitle": "Delete Clear Space",
     "deleteConfirmBody": "\"{name}\" will be deleted.",
     "deleteConfirmOk": "Delete",
-    "heightInvalid": "The top must be higher than the bottom.",
-    "tooMany": "Up to 64 vertices.",
-    "unit": "m",
     "panel": {
       "nameFilterPlaceholder": "Filter by name (partial match)",
       "empty": "There are no Clear Spaces.",
@@ -2718,8 +2711,7 @@
       "hideSelected": "Hide selected",
       "unhideSelected": "Unhide selected",
       "deleteSelected": "Delete selected Clear Spaces",
-      "add": "Add",
-      "addPolygon": "Draw polygon"
+      "add": "Add"
     },
     "row": {
       "select": "Select",
@@ -2733,12 +2725,46 @@
       "titleEdit": "Edit Clear Space",
       "nameLabel": "Name",
       "cancel": "Cancel",
-      "save": "Save"
+      "save": "Save",
+      "shapeEditMode": "Edit shape",
+      "attributesMode": "Edit attributes",
+      "convertPolygon": "Convert area to polygon",
+      "convertPolygonTip": "Cannot be changed back to a rectangle",
+      "deleteSelected": "Delete selected point",
+      "guide": {
+        "beforePlace": "Click the point cloud to place a 2 m × 2 m rectangular Clear Space at that point.",
+        "transform": "Move the shape with the gizmo or the fields below.",
+        "relocate": "Moves the selected reference point to the clicked position.",
+        "shapeRect": "Drag a corner to resize and the box on the top face to change the height. Use \"Convert area to polygon\" to make it a polygon.",
+        "shapePolygon": "Drag a vertex to move it and an edge midpoint to add a vertex. Drag the box on the top face to change the height.",
+        "attributes": "Name the Clear Space and save it."
+      },
+      "reason": {
+        "notPlaced": "Available after the shape is placed",
+        "horizontalOnly": "Only horizontal rotation is available",
+        "alwaysLevel": "A Clear Space is always level",
+        "selectPoint": "Select a point",
+        "minVertices": "A polygon needs at least three vertices",
+        "invalidShape": "The shape does not meet the conditions"
+      },
+      "name": {
+        "empty": "Enter a name.",
+        "tooLong": "The name can be up to 100 characters."
+      },
+      "reject": {
+        "intersect": "The operation was rejected because edges would intersect.",
+        "tooClose": "The operation was rejected because vertices or edges would be too close.",
+        "vertexLimit": "Up to 64 vertices.",
+        "minVertices": "At least three vertices must remain."
+      }
     },
     "dialog": {
       "deleteTitle": "Delete Clear Space",
       "deleteConfirm": "Delete",
       "bulkDeleteMessage": "Delete the {count} selected Clear Space(s)?"
+    },
+    "menu": {
+      "add": "Add Clear Space here"
     }
   },
   "project": {

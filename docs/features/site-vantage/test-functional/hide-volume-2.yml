@@ -1,0 +1,353 @@
+# test-functional.yml の分割パーツ(スペースクリアを 3D 表示で置いて整える。FT-4410〜FT-4429)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順(部屋・手順 HR / HF / HA / HB / HD・口 HO / HS / HH / HG・q の矩形・data-testid)は ../test-functional.md §2.20。cleanup はすべて §2.6。
+# 正常系の主なケースと設計に書かれた押せない条件だけを置く。幾何の細部(自己交差の判定・高さの換算・頂点の上限・既定の名前の N)は単体試験(test-unit/hide-volume.yml)が持つ。
+
+cases:
+  - id: FT-4410
+    title: 点群の右クリックの「スペースクリアを追加」で、押した点を中心に 2 m × 2 m・高さ 1 m の矩形が置かれ、形状編集のモードの操作パネルが出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1585、REQ-990"
+    design_ref: "機能設計 §62.4.1、機能設計 §62.4.2、機能設計 §62.14.4"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。"
+    steps:
+      - "view-canvas の四隅から 40 px 内側の点のうち pickAt が当たらない px を右クリックし、view-menu-hide-volume があるかを読む。Escape で閉じる。"
+      - "(56, 64, 0) の px を右クリックして view-menu の項目の並びを読み、手順 HA((56, 64, 0)) の残りを行う。口 HS、hide-volume-ops-title、選ばれているショートカット、panel.shown、hide-volume-embed の置き場所、preview を読む。"
+      - "(58, 65, 0) の px を右クリックし、view-menu-hide-volume があるかと口 HS の vertices を読む。"
+    expected:
+      - "無い(メニューが出ない場合を含む)。"
+      - "view-menu-hide-volume が「矩形を追加」の直後にある。口 HS が kind create・placed 真・mode shape・q の矩形・name「スペースクリア 1」。題「スペースクリアを追加」で hide-volume-mode-shape が選ばれている。shown が embed で、hide-volume-embed が right-section-hideVolume の一覧の下にある。preview の points が q の矩形の頂点。"
+      - "無い(メニューが出ない場合を含む)。vertices は手順 2 のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-4411
+    title: 区画の「追加」の後に点群をクリックするとその点を中心に矩形が置かれ、置く前の左ドラッグは視点を動かし、置いた後のクリックでは矩形が動かない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1586、REQ-990"
+    design_ref: "機能設計 §62.3、機能設計 §62.4.1、機能設計 §62.4.2、機能設計 §62.4.8"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。"
+    steps:
+      - "hide-volume-add を押す。口 HS、hide-volume-guide、5 つの hide-volume-mode-* の aria-disabled とツールチップ、hide-volume-add の aria-disabled を読む。"
+      - "view-canvas の中央から左ドラッグで 200 px 動かして離し、口 D の view と口 HS を読む。視点の向きを上からへ戻して落ち着くのを待つ。"
+      - "(55, 64, 0) の px の pickAt で q を控え、同じ px を左クリックする。口 HS と preview を読む。"
+      - "(58, 65, 0) の px を左クリックし、口 HS の vertices を読む。"
+    expected:
+      - "kind create・placed 偽・shortcutsEnabled 偽。hide-volume-guide に文が出る。ショートカットは 5 つとも押せず理由「形を置くと選べます」。hide-volume-add は押せない。"
+      - "view が変わり、placed は偽のまま。"
+      - "placed 真で q の矩形。preview の points が q の矩形の頂点。"
+      - "vertices は手順 3 のまま(±0.001 m)。"
+    cleanup: "§2.6"
+
+  - id: FT-4412
+    title: 矩形の角のドラッグで対角を固定して大きさが変わり、0.05 m で止まり、Esc で戻り、形状編集ではギズモが出ず点群のクリックで形が変わらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1587、REQ-990"
+    design_ref: "機能設計 §62.4.3、機能設計 §62.14.8"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0))。"
+    steps:
+      - "handles の kind corner の数と gizmoHandles の数を読む。(58, 66, 0) の px を左クリックし、口 HS の vertices を読む。"
+      - "手順 HD((+,+), (qx + 2, qy + 1.5, qz))。vertices を読む。"
+      - "手順 HD((+,+), (qx − 3, qy − 3, qz))。vertices を読む。"
+      - "手順 HD((−,−), (qx − 2, qy − 2, qz), 離さずに)の後 Escape を押して離し、vertices と mode を読む。"
+    expected:
+      - "corner 4 つ、gizmoHandles は空。vertices は q の矩形のまま。"
+      - "(−,−) が (qx − 1, qy − 1) のまま、(+,+) が (qx + 2, qy + 1.5)(±0.05 m)。辺は X・Y 軸に沿う。"
+      - "(−,−) はそのままで、幅・奥行が 0.05 m(±0.001 m)。"
+      - "vertices が手順 3 のまま。mode は shape のまま(セッションは続く)。"
+    cleanup: "§2.6"
+
+  - id: FT-4413
+    title: 「領域をポリゴンにする」で矩形の 4 隅を頂点にした多角形に変わり、向き・大きさ・位置・高さ・名前を引き継ぎ、矩形には戻せない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1588、REQ-990"
+    design_ref: "機能設計 §62.4.4、機能設計 §62.4.2"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0))。"
+    steps:
+      - "hide-volume-mode-rotate を押して hide-volume-rotate-z-plus を 2 回押し、vertices を V1 と控える。hide-volume-mode-shape を押し、hide-volume-convert-polygon のツールチップを読む。"
+      - "hide-volume-convert-polygon を押す。口 HS と handles を読む。"
+      - "hide-volume-mode-move・-rotate・-relocate・-attributes・-shape を順に押し、そのたびに hide-volume-convert-polygon と hide-volume-space-site・-object があるかを読む。"
+    expected:
+      - "V1 は q の矩形を中心のまわりに 30° 回した形(±0.01 m)。ツールチップ「矩形には戻せません」。"
+      - "確認のダイアログは出ない。shape が polygon で、vertices が V1 と同じ 4 点・同じ順(符号付きの面積が正)。bottom・top・name は変わらず、mode は shape。handles は vertex 4・mid 4・height 1 で corner は無い。"
+      - "どのモードでも hide-volume-convert-polygon は無い。座標系のラジオは move・rotate でも無く、space は site。"
+    cleanup: "§2.6"
+
+  - id: FT-4414
+    title: 多角形の頂点を押すと選ばれてドラッグで動き、辺の中点のドラッグで頂点が足され(押して離すだけでは足されない)、その形のまま保存できる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1588、REQ-1101"
+    design_ref: "機能設計 §62.4.3、機能設計 §62.4.7、機能設計 §62.14.4、機能設計 §62.14.8"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、hide-volume-convert-polygon を押す。"
+    steps:
+      - "handles の頂点 0 を押して動かさずに離し、session.selected と handles の selected を読む。"
+      - "手順 HD(頂点 2, (qx + 1.5, qy + 1.5, qz))。vertices と selected を読む。"
+      - "handles の中点 0 を押して動かさずに離し、vertices の数を読む。"
+      - "手順 HD(中点 0, (qx, qy − 1.5, qz), 離さずに)で vertices の数を読む。離して vertices・selected と preview の points を読む。"
+      - "hide-volume-save を押し、hide-volume-row の頂点の数と hideVolumes の立体を読む。"
+    expected:
+      - "selected が 0 で、handles の頂点 0 の selected が真。"
+      - "頂点 2 が (qx + 1.5, qy + 1.5)(±0.05 m)でほかは動かず、selected が 2。"
+      - "4 のまま。"
+      - "離す前から 5。離すと頂点 1 が (qx, qy − 1.5)(±0.05 m)で selected が 1、preview の points が vertices と同じ。"
+      - "行の頂点の数が 5。立体の形の種類が多角形で、頂点が手順 4 の vertices(±0.001 m)。"
+    cleanup: "§2.6"
+
+  - id: FT-4415
+    title: 選んだ頂点を Delete と「選んだ点を削除」で消すと前の頂点が選ばれ、頂点を選んでいないときと 3 個のときは押せない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1588、REQ-990"
+    design_ref: "機能設計 §62.4.3、機能設計 §62.4.2"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、hide-volume-convert-polygon を押す。"
+    steps:
+      - "session.selected が null であることを確かめ、hide-volume-delete-point の aria-disabled とツールチップを読む。"
+      - "手順 HD(中点 0, (qx, qy − 1.5, qz))。vertices を V2 と控え、selected を読む。Delete を押し、vertices と selected を読む。"
+      - "hide-volume-delete-point を押し、vertices と selected、hide-volume-delete-point の aria-disabled とツールチップを読む。"
+      - "Backspace を押して vertices の数を読む。hide-volume-save を押し、hideVolumes の立体の頂点を読む。"
+    expected:
+      - "押せず、理由「点を選んでください」。"
+      - "V2 は 5 頂点で selected が 1。Delete の後は V2 から頂点 1 を除いた 4 頂点で、selected が 0。"
+      - "V2 の頂点 2・3・4 の 3 頂点で、selected が 0。押せず、理由「頂点は 3 個より少なくできません」。"
+      - "3 のまま。保存した頂点が手順 3 の 3 頂点(±0.001 m)。"
+    cleanup: "§2.6"
+
+  - id: FT-4416
+    title: 頂点のドラッグで自己交差する形になると、離した時点で押した時の形へ戻り、知らせの行に理由が出て次の操作で消える
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-990"
+    design_ref: "機能設計 §62.4.3、機能設計 §62.4.2"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、hide-volume-convert-polygon を押す。"
+    steps:
+      - "vertices を V3 と控える。手順 HD(頂点 0, (qx + 2, qy + 0.5, qz), 離さずに)で vertices の頂点 0 を読み、離して vertices・session.notice・hide-volume-notice を読む。"
+      - "handles の頂点 2 を押して動かさずに離し、session.notice と hide-volume-notice を読む。"
+    expected:
+      - "離す前は頂点 0 が (qx + 2, qy + 0.5)(±0.05 m)。離すと vertices が V3 に戻り(±0.001 m)、notice が null でなく、hide-volume-notice に理由の文が出る。"
+      - "notice が null で、hide-volume-notice が空(または出ない)。"
+    cleanup: "§2.6"
+
+  - id: FT-4417
+    title: 高さのハンドルを上下にドラッグすると上面だけが動き、ドラッグ中は上面が塗られ、Esc で戻り、高さは 0.01 m で止まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1589、REQ-1101"
+    design_ref: "機能設計 §62.4.3、機能設計 §62.14.10"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、視点の向きを鳥瞰(view-orient-bird)にして落ち着くのを待つ。"
+    steps:
+      - "session.topFill を読む。手順 HD(高さ, (qx, qy, qz + 2.5), 離さずに)で bottom・top・topFill を読み、離して top・topFill を読む。"
+      - "手順 HD(高さ, (qx, qy, qz + 0.5), 離さずに)で Escape を押し、top・topFill・mode を読んでから離す。"
+      - "手順 HD(高さ, (qx, qy, qz − 1))。bottom・top を読む。"
+    expected:
+      - "押す前は topFill が偽。離す前は top が qz + 2.5(±0.05 m)、bottom は qz のまま、topFill が真。離した後は topFill が偽で、top は 0.001 m の倍数。"
+      - "top が手順 1 の離した後の値、bottom はそのまま、topFill が偽、mode は shape のまま。"
+      - "top − bottom が 0.01 m(±0.0005 m)、bottom は qz のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-4418
+    title: 移動のモードのギズモと欄で立体が動き、Z では底面と上面が一緒に動き、OBJECT とサイトの座標系で動く向きが変わり、多角形ではラジオが出ない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1590、REQ-1100"
+    design_ref: "機能設計 §62.4.5、機能設計 §62.4.2、機能設計 §62.14.9"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0))。"
+    steps:
+      - "hide-volume-mode-move を押し、gizmoHandles、handles、hide-volume-space-site・-object の有無と選ばれている方、session.space を読む。"
+      - "手順 HD(ギズモの x, (qx + 2, qy, qz))。口 HS の中心・幅・奥行・bottom・top を読む。"
+      - "hide-volume-move-step を 100(10 cm)にして hide-volume-move-z-plus を押し、bottom・top を読む。"
+      - "hide-volume-mode-rotate で hide-volume-rotate-z-plus を 3 回押して hide-volume-mode-move に戻す。object のまま hide-volume-move-x-plus を押して中心の変化を読み、hide-volume-space-site を押して hide-volume-move-x-plus を押し、中心の変化を読む。"
+      - "hide-volume-mode-shape で hide-volume-convert-polygon を押し、hide-volume-mode-move にして座標系のラジオと space を読む。"
+    expected:
+      - "gizmoHandles に X・Y・Z の矢印と水平面がある。handles は空。ラジオが出て space が object。"
+      - "中心が (qx + 2, qy)(±0.05 m)、幅・奥行は 2、bottom・top は qz・qz + 1 のまま(±0.001 m)。"
+      - "bottom・top がどちらも 0.1 m 上がる(±0.001 m)。"
+      - "object は (+0.0707, +0.0707)、site は (+0.1, 0)(±0.001 m)。"
+      - "ラジオは無く、space は site。"
+    cleanup: "§2.6"
+
+  - id: FT-4419
+    title: 回転のモードでは Z 軸まわりの輪だけが出てそれと ±Z で水平に回り、ほかの軸の回転は押せず、ドラッグ中の Esc で戻る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1590、REQ-1100"
+    design_ref: "機能設計 §62.4.5、機能設計 §62.14.9"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0))。"
+    steps:
+      - "hide-volume-mode-rotate を押し、gizmoHandles と、hide-volume-rotate-{x|y|z}-{plus|minus} の aria-disabled とツールチップを読む。"
+      - "hide-volume-rotate-z-plus を 1 回押し、口 HS の向き θ・中心・bottom・top を読む。"
+      - "gizmoHandles の Z まわりの輪の掴む位置を掴み、中心のまわりに上から見て反時計回りに 30° 分の弧に沿って 20 回に分けて動かして離す。θ と中心を読む。"
+      - "同じく 30° 分の弧を動かして離さずに Escape を押し、θ を読んでから離す。"
+    expected:
+      - "Z まわりの輪だけがあり、X・Y まわりの輪と尺度のハンドルは無い。z の 2 つは押せ、x・y の 4 つは押せず理由「水平の回転だけができます」。"
+      - "θ が 15°(±0.1°)。中心・bottom・top は変わらない(±0.001 m)。"
+      - "θ が 45°(±2°)で 0.1° の倍数。中心は変わらない(±0.01 m)。"
+      - "θ が手順 3 の値。"
+    cleanup: "§2.6"
+
+  - id: FT-4420
+    title: 再配置のモードで点を Ctrl + クリックすると、選んだ移動制限と基準点のとおりに立体が移り、基準点が面のときは基準面の板が出る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1591、REQ-1100"
+    design_ref: "機能設計 §62.4.6、機能設計 §62.14.9"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0))。"
+    steps:
+      - "hide-volume-mode-relocate を押し、gizmoHandles、handles、座標系のラジオの有無、hide-volume-reloc-limit-vertical・-horizontal の選ばれ方、hide-volume-reloc-level の aria-disabled とツールチップを読む。"
+      - "hide-volume-reloc-limit-horizontal を押し、hide-volume-reloc-pivot を origin にして、(59, 66, 0) の px の pickAt で r を控えて同じ px を Ctrl + 左クリックする。口 HS の中心と bottom を読む。"
+      - "hide-volume-mode-move で hide-volume-move-step を 100 にして hide-volume-move-z-plus を 5 回押し、hide-volume-mode-relocate に戻す。hide-volume-reloc-limit-vertical を押し、pivot を bottom にして、(57, 63, 0) の px の pickAt で r2 を控えて Ctrl + 左クリックする。中心・bottom・top を読む。"
+      - "pivot を pos-x にして plate を読み、origin に戻して plate を読む。"
+    expected:
+      - "gizmoHandles・handles は空、ラジオは無い。vertical が選ばれている。hide-volume-reloc-level は押せず理由「スペースクリアはいつも水平です」。"
+      - "中心が (r.x, r.y)(±0.01 m)、bottom は qz のまま。"
+      - "中心は手順 2 のまま、bottom が r2.z・top が r2.z + 1(±0.01 m)。"
+      - "pos-x では plate が真、origin では偽。"
+    cleanup: "§2.6"
+
+  - id: FT-4421
+    title: 属性編集のモードで名前を変えて[保存]を押すと、ダイアログなしで保存され、一覧の末尾にその名前の入っている行が足される
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1592、REQ-990"
+    design_ref: "機能設計 §62.4.7、機能設計 §62.8"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((53, 64, 0)) の後、hide-volume-save を押す(行「スペースクリア 1」)。"
+    steps:
+      - "手順 HA((59, 64, 0))。hide-volume-mode-attributes を押し、操作パネルの hide-volume-name-input の値、gizmoHandles、handles を読む。"
+      - "操作パネルの hide-volume-name-input を「柱の周り」にして hide-volume-save を押す。dialog が出たか、口 HS、行の hide-volume-name の並び、2 行目の hide-volume-toggle、hideVolumes を読む。"
+    expected:
+      - "「スペースクリア 2」。gizmoHandles も handles も空。"
+      - "ダイアログは出ず口 HS が null。行は「スペースクリア 1」「柱の周り」の順で、2 行目は入り。立体の列の 2 番目が名前「柱の周り」・入り・q の矩形。"
+    cleanup: "§2.6"
+
+  - id: FT-4422
+    title: 行の「編集」で操作パネル「スペースクリアを編集」が出て、形を直して保存すると同じ行が新しい形で置き換わり、入切が直す前のまま
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1593、REQ-994"
+    design_ref: "機能設計 §62.3、機能設計 §62.4.1、機能設計 §62.4.7、機能設計 §62.14.1"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HM の後、hide-volume-toggle を切る。"
+    steps:
+      - "hide-volume-edit を押す。口 HS、hide-volume-ops-title、hide-volume-add の aria-disabled、口 HO を読む。"
+      - "手順 HD((+,+), (V0 の (+,+) の x + 1, V0 の (+,+) の y, V0 の底面))。hide-volume-save を押し、hide-volume-row の数・hide-volume-toggle・口 HS・hideVolumes を読む。手順 HF で緑の画素の数を読む。"
+    expected:
+      - "kind edit・targetId がその行の立体・placed 真・mode shape・vertices V0。題「スペースクリアを編集」。hide-volume-add は押せない。outlines にその立体が無く、preview の id がその立体。"
+      - "行は 1 つのまま、トグルは切り、口 HS は null。立体は同じ ID で、x の大きい側の 2 頂点が +1 m(±0.05 m)、入切は切り。緑が 0 より多い。"
+    cleanup: "§2.6"
+
+  - id: FT-4423
+    title: 追加の途中で[キャンセル]を押すと何も保存されず、編集の途中で × を押すと立体が直す前の形のまま残る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1594、REQ-994"
+    design_ref: "機能設計 §62.4.7、機能設計 §62.4.2、機能設計 §62.14.4"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。"
+    steps:
+      - "手順 HA((56, 64, 0)) の後、手順 HD((+,+), (qx + 2, qy + 2, qz))。hide-volume-cancel を押し、口 HS・hide-volume-row の数・口 HO・hideVolumes を読む。"
+      - "手順 HA((56, 64, 0)) で hide-volume-save を押し、hideVolumes の立体を V1 と控える。hide-volume-edit を押し、hide-volume-convert-polygon を押して手順 HD(頂点 2, (qx + 2, qy + 2, qz))。hide-volume-ops-close を押し、口 HS・行の頂点の数・hide-volume-toggle・口 HO・hideVolumes を読む。"
+    expected:
+      - "確認は出ず口 HS は null。行は 0、preview は null で outlines は空、hideVolumes に F1・ドールハウス棟の行が無い。"
+      - "確認は出ず口 HS は null。行は 4 頂点・入り。outlines の points と hideVolumes の立体が V1(形の種類は矩形)。"
+    cleanup: "§2.6"
+
+  - id: FT-4424
+    title: 行の名前のダブルクリックで立体の全体が入る視点へ視線の向きを変えずに移り、チェックボックスとボタンの上のダブルクリックでは視点が動かない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1595、REQ-993"
+    design_ref: "機能設計 §62.3"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、hide-volume-save を押す。視点の向きを鳥瞰にし、canvas の中央でホイールを手前へ 10 段回して引き、落ち着くのを待つ。"
+    steps:
+      - "口 D の view を読む。hide-volume-row-check と hide-volume-edit の上を順にダブルクリックし、そのたびに口 D の view を読む(編集が始まったら hide-volume-cancel を押す)。"
+      - "行の hide-volume-name をダブルクリックし、落ち着いてから口 D の view、立体の 8 隅の project の px、行の見た目を読む。"
+    expected:
+      - "どちらの後も view の位置・方位・仰角が変わらない(±0.01 m・±0.1°)。"
+      - "方位・仰角は変わらず(±0.5°)、位置が変わる。8 隅の px がどれも view-canvas の中にある。行が選んだ見た目になる。"
+    cleanup: "§2.6"
+
+  - id: FT-4425
+    title: 行にマウスを載せている間だけその立体の枠線がマゼンタになり、直している立体の行では変わらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1596、REQ-993"
+    design_ref: "機能設計 §62.3、機能設計 §62.14.2"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((53, 64, 0)) と手順 HA((59, 64, 0)) の後、それぞれ hide-volume-save を押す。"
+    steps:
+      - "1 行目の hide-volume-name にマウスを載せ、outlines の 2 本の color・widthPx・dashed と hoverId を読む。"
+      - "マウスを view-canvas の上へ動かし、outlines と hoverId を読む。"
+      - "1 行目の hide-volume-edit を押し、1 行目の hide-volume-name にマウスを載せて outlines・preview を読む。hide-volume-cancel を押す。"
+    expected:
+      - "1 行目の立体の color がマゼンタ (255, 0, 255) で widthPx 2・dashed 偽。2 行目は赤 (229, 83, 75)。hoverId は 1 行目の ID。"
+      - "どちらも赤で、hoverId は null。"
+      - "outlines にマゼンタの立体は無く、preview の id が 1 行目の立体。"
+    cleanup: "§2.6"
+
+  - id: FT-4426
+    title: 操作パネルを埋め込みとフローティングの間で切り替えられ、窓は中央パネルの左上に出て見出しのドラッグで動き、区画を替えてもセッションが続く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1597、REQ-1099"
+    design_ref: "機能設計 §62.4.2"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。"
+    steps:
+      - "手順 HA((56, 64, 0))。panel.shown と hide-volume-embed の置き場所を読む。手順 RT で poi を開いて口 HS・preview・panel.shown を読み、hideVolume に戻して hide-volume-ops-title と mode を読む。"
+      - "hide-volume-panel-float を押し、panel.shown と hide-volume-floating の data-x・data-y を読む。hide-volume-floating-head を (200, 120) px ドラッグして data-x・data-y を読む。"
+      - "hide-volume-cancel を押し、手順 HA((56, 64, 0)) で始め直して panel.shown と data-x・data-y を読む。"
+      - "hide-volume-panel-dock を押し、panel.shown、hide-volume-floating と hide-volume-embed の有無を読む。"
+    expected:
+      - "embed で hide-volume-embed が一覧の下にある。poi の間は shown が null で口 HS と preview は残り、戻すと同じ題・同じ mode の中身が埋め込まれる。"
+      - "float で位置が (16, 16)。ドラッグ後は (216, 136)。"
+      - "float で (216, 136)。"
+      - "embed で、窓は無く hide-volume-embed がある。"
+    cleanup: "§2.6"
+
+  - id: FT-4427
+    title: 体積の計測を始めるとスペースクリアのセッションが保存せずに終わり、体積の計測の間は「追加」を押せない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-990"
+    design_ref: "機能設計 §62.4.9、機能設計 §62.3、機能設計 §62.13"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。"
+    steps:
+      - "手順 HA((56, 64, 0)) の後、手順 HD((+,+), (qx + 2, qy + 2, qz))。手順 RT で volume を開いて volume-start を押し、口 HS・preview・hideVolumes を読む。"
+      - "手順 RT で hideVolume を開き、hide-volume-row の数と hide-volume-add の aria-disabled を読む。"
+    expected:
+      - "口 HS と preview が null で、hideVolumes に F1・ドールハウス棟の行が無い。"
+      - "行は 0。hide-volume-add は押せない。"
+    cleanup: "§2.6"
+
+  - id: FT-4428
+    title: 操作パネルの姿と窓の位置はアプリを開き直しても前のまま戻る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1597、REQ-1099"
+    design_ref: "機能設計 §62.4.2"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、hide-volume-panel-float を押して hide-volume-floating-head を (200, 120) px ドラッグし、hide-volume-cancel を押す。"
+    steps:
+      - "§2.1 の再起動をして F1 を選び、ドールハウス棟を開いて手順 HR の残りを行う。手順 HA((56, 64, 0)) で panel.shown と hide-volume-floating の data-x・data-y を読む。"
+      - "hide-volume-panel-dock を押して hide-volume-cancel を押す。§2.1 の再起動をして同じく手順 HA((56, 64, 0)) を行い、panel.shown を読む。"
+    expected:
+      - "float で (216, 136)。"
+      - "embed。"
+    cleanup: "§2.6"
