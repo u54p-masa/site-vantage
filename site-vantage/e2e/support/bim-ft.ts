@@ -105,6 +105,36 @@ export function boxContains(c: BimCase, m: Member, name: BoxName): boolean {
   return [0, 1, 2].every((i) => Math.abs(local[i]!) <= m.box!.size[i]! / 2 + 1e-6);
 }
 
+/** 箱を柱・床と見た当てはめの部材か(手順 VO。柱は位置と下端・上端の中央、床・天井は輪郭の頂点の平均と高さの 1 cm 下が、箱を各辺 0.05 m 広げた中)。 */
+export function boxMember(c: BimCase, m: Member): boolean {
+  const rel = relOf(c);
+  let p: number[];
+  if (m.kind === 'column') p = [rel(m.params.position, 0), rel(m.params.position, 1), (m.params.bottom + m.params.top) / 2 - c.room.dump.meta.origin[2]!];
+  else if (m.kind === 'floor' || m.kind === 'ceiling') {
+    const o = m.params.outline as number[][];
+    p = [o.reduce((a, v) => a + rel(v, 0), 0) / o.length, o.reduce((a, v) => a + rel(v, 1), 0) / o.length, m.params.height - 0.01 - c.room.dump.meta.origin[2]!];
+  } else return false;
+  return (Object.keys(BOXES) as BoxName[]).some((n) => [0, 1, 2].every((i) => Math.abs(p[i]! - BOXES[n].center[i]!) <= BOXES[n].size[i]! / 2 + 0.05));
+}
+
+/** 手順 VO: 箱の部材を一覧のまとめての操作で却下し、残りを承認して、チェックを外す。 */
+export async function rejectBoxesApproveRest(c: BimCase): Promise<void> {
+  const members = (await record(c)).members;
+  const boxed = members.filter((m) => boxMember(c, m)).map((m) => m.id);
+  const rest = members.filter((m) => !boxed.includes(m.id)).map((m) => m.id);
+  console.log(`手順 VO: 却下 ${boxed.length} 件・承認 ${rest.length} 件`);
+  if (boxed.length > 0) {
+    for (const id of boxed) await check(c, id);
+    await c.app.testId('bim-bulk').locator('button').nth(1).click();
+    await expect.poll(async () => (await record(c)).members.filter((m) => boxed.includes(m.id)).every((m) => m.state === 'rejected'), { timeout: WAIT_MS }).toBe(true);
+    for (const id of boxed) await check(c, id, false);
+  }
+  for (const id of rest) await check(c, id);
+  await c.app.testId('bim-bulk').locator('button').first().click();
+  await expect.poll(async () => (await record(c)).members.filter((m) => rest.includes(m.id)).every((m) => m.state === 'approved'), { timeout: WAIT_MS }).toBe(true);
+  for (const id of rest) await check(c, id, false);
+}
+
 export const row = (c: BimCase, id: string): Locator => c.app.page.locator(`[data-testid="bim-member-row"][data-id="${id}"]`);
 /** 行を押す(名前の所)。 */
 export async function pressRow(c: BimCase, id: string): Promise<void> {

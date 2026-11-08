@@ -48,18 +48,19 @@ def test_ut_2720_grid_index(offset: np.ndarray) -> None:
 
 
 def test_ut_2721_wall() -> None:
-    """UT-2721 壁は u・高さの中で厚みの中と見えた面の外へ τ 以内を外し、既定値の厚みの壁はパノラマの側だけを広げる。"""
+    """UT-2721 壁は u が端の先 τ まで・高さの中で厚みの中と見えた面の外へ τ 以内を外し、既定値の厚みの壁はパノラマの側だけを
+    広げる。"""
     pts = [[2.0, 0.1 + 0.03, 1.0], [2.0, 0.1 + 0.031, 1.0], [2.0, 0.0, 1.0], [2.0, -0.1 - 0.03, 1.0],
-           [-0.001, 0.0, 1.0], [4.001, 0.0, 1.0], [2.0, 0.0, 3.001]]
-    assert kept(wall(), pts) == [False, True, False, False, True, True, True]
+           [-0.03, 0.0, 1.0], [4.03, 0.0, 1.0], [-0.031, 0.0, 1.0], [4.031, 0.0, 1.0], [2.0, 0.0, 3.001]]
+    assert kept(wall(), pts) == [False, True, False, False, False, False, True, True, True]
     assert kept(wall(True), pts, np.array([[2.0, 3.0, 1.5]]))[:4] == [False, True, False, True]
 
 
 def test_ut_2722_openings() -> None:
-    """UT-2722 door・window の矩形の中は壁と同じに外し、opening の矩形の中は外さない。"""
+    """UT-2722 door・window の矩形の中は壁と同じに外し、opening の矩形の中は厚みの中(小口)だけを外す。"""
     openings = (P.Opening(uid(10), "door", 0.5, 0.0, 0.9, 2.1), P.Opening(uid(11), "opening", 2.5, 0.5, 1.0, 1.0))
-    pts = [[0.9, 0.12, 1.0], [0.9, 0.0, 1.0], [3.0, 0.12, 1.0], [3.0, 0.0, 1.0]]
-    assert kept(wall(False, openings), pts) == [False, False, True, True]
+    pts = [[0.9, 0.12, 1.0], [0.9, 0.0, 1.0], [3.0, 0.12, 1.0], [3.0, 0.0, 1.0], [2.5, 0.05, 1.0], [3.0, 0.1, 1.5]]
+    assert kept(wall(False, openings), pts) == [False, False, True, False, False, False]
 
 
 def test_ut_2723_slabs() -> None:

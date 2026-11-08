@@ -32,7 +32,8 @@ cases:
     spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-602, AC-604, AC-609, AC-610, AC-613, AC-617, AC-621, AC-632"
     design_ref: "functional-design.md §19.2, §19.4.4, §19.4.5, §19.5.1, §19.8.2, §19.9.1, §19.11.1"
-    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 V。記録の部材を M0 と控える。"
+    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。記録の部材を M0 と控える。"
+    note: "当てはめは箱を柱・床と見ることがあり、それを承認すると箱の点が説明済みになって箱のオブジェクトができないので、手順 VO で却下する。"
     steps:
       - "手順 O を行う。実行の間 1 秒ごとに bim-object-progress の段の名前と「塊 n / N」の文字を控える。"
       - "bim-object-result の文字と記録を読む。記録の各オブジェクトの mesh・marks の参照のファイルを、記録に属するファイルの置き場で探す。"
@@ -54,7 +55,7 @@ cases:
     spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-618, AC-624, AC-625, AC-626"
     design_ref: "functional-design.md §19.8.3, §19.8.4, §19.8.5"
-    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 V。落ち着いた画を撮る(S0)。手順 O。"
+    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。落ち着いた画を撮る(S0)。手順 O。"
     steps:
       - "落ち着くのを待ち、画を撮る(S1)。口 B を読む。bim-filter-kinds の「オブジェクト」を切って口 B を読み、入れ直す。"
       - "bim-filter-kinds で「オブジェクト」だけを入れた状態にし、bim-count と各行の名前・寸法・確度・状態・既定値の印の有無を読む。"
@@ -79,7 +80,7 @@ cases:
     spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-620, AC-622"
     design_ref: "functional-design.md §19.8.4, §19.5.1, §19.5.3"
-    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 V。手順 O。箱 A の id を A0 と控え、箱 A の行を押す。"
+    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。箱 A の id を A0 と控え、箱 A の行を押す。"
     steps:
       - "bim-object-name に「棚」を入れて Enter。詳細の名前と状態、記録の箱 A を読む。bim-back を押し、箱 A の行の名前を読む。"
       - "箱 A の行を押し、bim-object-name を空にして欄からフォーカスを外す。詳細の名前と記録の箱 A を読む。"
@@ -97,7 +98,7 @@ cases:
     spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-622, AC-623"
     design_ref: "functional-design.md §19.5.3, §19.8.3, §19.8.4, §19.9.4"
-    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 V。手順 O。kind object の id の集合を I0 と控える。"
+    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。kind object の id の集合を I0 と控える。"
     steps:
       - "箱 A の行を押し、bim-op-approve を押す。状態と記録の state を読む。bim-op-revert を押して同じく読む。bim-op-reject を押して同じく読み、bim-op-revert で戻す。"
       - "bim-back を押す。箱 B と箱 C の行のチェックを入れ、bim-bulk の「承認」を押す。記録を読む。"
@@ -118,7 +119,7 @@ cases:
     spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-611"
     design_ref: "functional-design.md §19.6.1, §19.6.2, §19.8.3, §19.9.2, §19.11.1"
-    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 V。手順 O。箱 A と箱 B のオブジェクトを OA・OB と控える(記録の値)。"
+    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。箱 A と箱 B のオブジェクトを OA・OB と控える(記録の値)。"
     steps:
       - "箱 A、次に箱 B の行のチェックを入れる。bim-join の disabled を読み、押す。実行の間の bim-object-progress の文字を控え、口 R の state が待機に戻るまで待つ。"
       - "記録と、OA・OB の mesh のファイルの有無を読む。口 B を読む。"
@@ -138,7 +139,7 @@ cases:
     spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-612"
     design_ref: "functional-design.md §19.6.3, §19.8.6, §19.9.2"
-    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 V。手順 O。箱 A と箱 B を FT-1405 のとおりつなぐ。つないだオブジェクトを OJ と控え、その行を押して落ち着くのを待つ。"
+    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。箱 A と箱 B を FT-1405 のとおりつなぐ。つないだオブジェクトを OJ と控え、その行を押して落ち着くのを待つ。"
     steps:
       - "画を撮る(S0)。bim-op-split を押す。画を撮る(S1)。bim-split-orientation の選択と bim-split-sides を読む。bim-split-cancel を押し、画を撮る(S2)。"
       - "bim-op-split を押し、bim-split-run の disabled を読んで押す。口 R の state が待機に戻るまで待つ。"
@@ -159,7 +160,7 @@ cases:
     spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-602, AC-622, AC-629, AC-630, AC-631"
     design_ref: "functional-design.md §19.10.1, §19.10.2, §17.7.2"
-    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 V。手順 O。保存のダイアログを差し替える(§2.11)。箱 A と箱 C を承認し、箱 B は候補のままにする。"
+    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。保存のダイアログを差し替える(§2.11)。箱 A と箱 C を承認し、箱 B は候補のままにする。"
     steps:
       - "bim-menu の bim-export-ifc を押し、bim-result が出るまで待つ。出たファイルを §2.11 のとおり読む。"
       - "もう一度 bim-export-ifc を押し、別の名前で書かせて読む。"
@@ -181,7 +182,7 @@ cases:
     spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-621, AC-622"
     design_ref: "functional-design.md §19.9.1, §19.9.2, §19.8.5"
-    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 V。手順 O。箱 A の名前を「棚」に直し、箱 B を承認する。記録を R0、口 B を P0 と控える。"
+    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。箱 A の名前を「棚」に直し、箱 B を承認する。記録を R0、口 B を P0 と控える。"
     steps:
       - "手順 L の再起動(同じ user-data・環境 I)。F1 を押して Room+ 棟を開き、落ち着くのを待つ。"
       - "記録、口 B、一覧のオブジェクトの行の名前と状態を読む。箱 C の行を押し、bim-object-touching を読む。"
@@ -200,7 +201,7 @@ cases:
     spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-622, AC-627, AC-628"
     design_ref: "functional-design.md §19.8.2, §19.9.3"
-    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 V。手順 O。箱 A を承認、箱 B を却下し、箱 C は候補のままにする。記録を R0 と控える。"
+    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。箱 A を承認、箱 B を却下し、箱 C は候補のままにする。記録を R0 と控える。"
     steps:
       - "手順 O を行う(確かめの文を控える)。bim-object-result の文字と記録を読む。記録を R1 と控える。"
       - "bim-run を押し、確かめを了承して bim-result が出るまで待つ。記録を読む。"
@@ -222,12 +223,13 @@ cases:
     design_ref: "functional-design.md §19.12, §19.4.4"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。"
     steps:
-      - "手順 RT で bim を開き(区画の末尾の設定。機能設計 §21.11)、bim-objects-settings の捨てる塊の点の数を 100,000 にする。手順 L の再起動(同じ user-data・環境 I)。手順 RT で bim を開いてその値を読む。"
-      - "Room+ 棟を開き、手順 F、手順 V、手順 O。bim-object-result の文字と記録を読む。"
+      - "手順 RT で bim を開き(区画の末尾の設定。機能設計 §21.11)、bim-objects-settings の捨てる塊の点の数を T にする(T は点の間隔 1 cm で 16,000。間隔 s では 16,000 × (0.01 ÷ s)² を 100 点に丸めた値で、箱 C の点の数より大きく箱 A・B の点の数より小さい)。手順 L の再起動(同じ user-data・環境 I)。手順 RT で bim を開いてその値を読む。"
+      - "Room+ 棟を開き、手順 F、手順 VO、手順 O。bim-object-result の文字と記録を読む。"
     expected:
-      - "再起動後も捨てる塊の点の数が 100,000。"
-      - "runs の先頭(オブジェクト化)の条件の捨てる塊の点の数が 100000。"
-      - "kind object のどれも points が 100,000 以上で、箱 C に合うオブジェクトが無い。bim-object-result の捨てた塊の数が 1 以上。"
+      - "再起動後も捨てる塊の点の数が T。"
+      - "runs の先頭(オブジェクト化)の条件の捨てる塊の点の数が T。"
+      - "kind object が 1 件以上あり、どれも points が T 以上で、箱 C に合うオブジェクトが無い。bim-object-result の捨てた塊の数が 1 以上。"
+    note: "塊が 1 つもできない実行は記録を変えず実行の記録も残さない(機能設計 §19.11.2)ので、T は箱 A・B が残る値にする。"
     cleanup: "§2.6"
 
   - id: FT-1411
@@ -239,7 +241,7 @@ cases:
     spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-600, AC-601"
     design_ref: "functional-design.md §19.8.7"
-    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 V。手順 O。閉じて、同じ user-data で推論の部品なしで手順 L。F1 を押して Room+ 棟を開き、落ち着くのを待つ。"
+    precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。閉じて、同じ user-data で推論の部品なしで手順 L。F1 を押して Room+ 棟を開き、落ち着くのを待つ。"
     steps:
       - "bim-object-run の disabled と bim-object-run-block を読む。箱 A と箱 B の行のチェックを入れ、bim-join の disabled を読む。チェックを外す。"
       - "箱 A の行を押し、bim-op-split の disabled を読む。名前を「棚」に直し、bim-op-approve の有無を読む。bim-back。箱 B を承認する。箱 C を消す(確かめを了承)。記録と口 B を読む。"

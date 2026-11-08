@@ -18,7 +18,7 @@ cases:
 
   - id: UT-2721
     type: blackbox
-    title: "壁は u・高さの中で厚みの中と見えた面の外へ τ 以内を外し、既定値の厚みの壁はパノラマの側だけを広げる"
+    title: "壁は u が端の先 τ まで・高さの中で厚みの中と見えた面の外へ τ 以内を外し、既定値の厚みの壁はパノラマの側だけを広げる"
     origin: agent
     status: active
     priority: high
@@ -26,12 +26,12 @@ cases:
     design_ref: "detailed-design.md §20.7.3、functional-design.md §19.4.3"
     spec_file: site-vantage/inference/tests/test_bim_explain.py
     implemented: true
-    input: "基準線 (0,0)→(4,0)・厚み 0.2・高さ 0〜3 の壁と、w が 0.1 + 0.03・0.1 + 0.031・0・−0.1 − 0.03 の点、u が −0.001・4.001 の点、z が 3.001 の点。a. 厚みを測った壁 b. 既定値の厚みでパノラマ (2, 3, 1.5)"
-    expected: "a は w 0.13・0・−0.13 を外し、0.131・u と z の外を残す。b は w 0.13 と 0 を外し、−0.13(パノラマと反対の側の帯)を残す"
+    input: "基準線 (0,0)→(4,0)・厚み 0.2・高さ 0〜3 の壁と、w が 0.1 + 0.03・0.1 + 0.031・0・−0.1 − 0.03 の点、u が −0.03・4.03・−0.031・4.031 の点(w 0)、z が 3.001 の点。a. 厚みを測った壁 b. 既定値の厚みでパノラマ (2, 3, 1.5)"
+    expected: "a は w 0.13・0・−0.13 と u −0.03・4.03 を外し、0.131・u −0.031・4.031・z の外を残す。b は w 0.13 と 0 を外し、−0.13(パノラマと反対の側の帯)を残す"
 
   - id: UT-2722
     type: blackbox
-    title: "door・window の矩形の中は壁と同じに外し、opening の矩形の中は外さない"
+    title: "door・window の矩形の中は壁と同じに外し、opening の矩形の中は厚みの中(小口)だけを外す"
     origin: agent
     status: active
     priority: normal
@@ -39,8 +39,8 @@ cases:
     design_ref: "detailed-design.md §20.7.3、functional-design.md §19.4.3"
     spec_file: site-vantage/inference/tests/test_bim_explain.py
     implemented: true
-    input: "UT-2721 の壁(厚みを測った)に door(u 0.5・幅 0.9)と opening(u 2.5・幅 1.0)を置き、それぞれの矩形の中で w 0.12 と w 0 の点"
-    expected: "door の中の点は外す。opening の中の点は w 0 も残る"
+    input: "UT-2721 の壁(厚みを測った)に door(u 0.5・幅 0.9)と opening(u 2.5・幅 1.0)を置き、それぞれの矩形の中で w 0.12 と w 0 の点、opening の縁 u 2.5 の w 0.05 の点と矩形の中の w 0.1(見えた面の上)の点"
+    expected: "door の中の点は外す。opening の中は w 0.12(見えた面の手前の帯)だけが残り、w 0・縁の w 0.05・w 0.1 は外す"
 
   - id: UT-2723
     type: blackbox

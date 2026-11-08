@@ -116,7 +116,7 @@ export interface BimServiceDeps {
   now(): string;
   /** 書き出しの種類の表示名(書き出しの時点の言語)。 */
   kindNames(): Readonly<Record<BimKindNameKey, string>>;
-  /** 範囲の中に確定した部材があるときの確かめ(件数を出す)。 */
+  /** 部材の当てはめ(`run`)で範囲の中に確定した部材があるときの確かめ(件数を出す)。オブジェクト化には使わない。 */
   confirmReplace?(count: number): Promise<boolean>;
   /** ai:panoramas の写し(証拠のパノラマの位置)。 */
   panoramas?(): readonly AiPanorama[];
@@ -748,14 +748,12 @@ export class BimService {
     return this.#start({ handle: this.#handle, range, labels, sources: this.#deps.site.volumeSources() });
   }
 
-  /** 残りをオブジェクト化する(機能設計 §19.8.2)。 */
+  /** 残りをオブジェクト化する(機能設計 §19.8.2)。範囲の確定・却下のオブジェクトの確かめは区画(`bim-objectify-section.ts`)が 1 回だけ行い、ここでは確かめない。 */
   async runObjects(): Promise<BimRunOutcome | null> {
     if (this.objectRunBlock() !== null || this.#handle === null) return null;
     const box = this.objectRangeBox();
     const kind = this.objectRangeKind();
     if (box === null || kind === null) return null;
-    const confirmed = this.confirmedObjectsInRange();
-    if (confirmed > 0 && this.#deps.confirmReplace !== undefined && !(await this.#deps.confirmReplace(confirmed))) return null;
     const range: BimRange = kind === 'crop' ? { kind: 'crop', box } : { kind: 'floor', floorIndex: this.objectFloorIndex()!, box };
     return this.#start({ handle: this.#handle, range, labels: [], sources: this.#deps.site.volumeSources(), job: { kind: 'objects' } });
   }

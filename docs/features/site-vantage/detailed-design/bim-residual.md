@@ -272,6 +272,7 @@ GLB の形(推論の部品が書き、`inspectGlb` が確かめる):
 
 #### 20.5.2. 実行の段取りと詰め
 
+- 再実行の確かめ: 「残りをオブジェクト化」を押したとき、範囲の確定・却下のオブジェクトの数(`confirmedObjectsInRange`)が 1 以上なら、`bim-objectify-section.ts` の `run` が辞書 `bim.object.replaceBody` の文と件数で 1 回だけ確かめ、了承したら `runObjects` を呼ぶ。`runObjects` は確かめを行わない(部材の当てはめの確かめの口 `confirmReplace` は `run` だけが使う)。
 - `BimRun` は実行の種類(`fit`・`objects`・`join`・`split`。`join` は ID の列、`split` は ID と平面を添える)を受ける。種類 `objects` で、範囲・見積もり・読み込み・送りを §18.5.2 のとおり行い、最後に `bim:objectify` → `bim:commit` を呼ぶ。`join`・`split` は `objectReadBox(対象)` をクロップの箱の範囲として同じ経路で読む。部材が 0 の結果の扱い(§18.5.2)は `fit` だけに当てる。
 - 復号: 形 2 では、読み取りに `colors` を指定し、点群の元の色の属性(表示の色付けではない RGB)を復号して `node` に添える。
 - ラベル: `bim:prepare` の返すラベルの表を `no` の順に並べ、その順に `labels:load` → `label-codec.ts` で点の指しを作り、§18.5.3 の優先の順の列(番号の小さいほうが先)として worker へ渡す。種類の番号の代わりにラベルの番号を詰める。
