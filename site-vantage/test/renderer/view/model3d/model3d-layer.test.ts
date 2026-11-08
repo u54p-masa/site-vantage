@@ -159,15 +159,15 @@ describe('model3d-layer', () => {
     expect([edgeMaterial.depthWrite, edgeMaterial.depthTest, edgeMaterial.transparent]).toEqual([true, true, false]);
     // 2. 透過は transparent 真・depthWrite 偽(OFF で戻る)
     expect([translucent.transparent, translucent.depthWrite, translucent.opacity]).toEqual([true, false, TRANSPARENT_OPACITY]);
-    // 3. 枠とバウンディングボックスは transparent 真・depthTest 偽・renderOrder 900
+    // 3. 枠とバウンディングボックスは transparent 真・depthTest 真・depthWrite 偽・renderOrder 900(後ろの辺は不透明のモデルに隠れる)
     const frames = [layer.get('o')!.frame.getObjectByName('sv-model3d-bbox')!, et.frame.getObjectByName('sv-model3d-selection-bbox')!];
     for (const f of frames) {
       const m = (f as LineSegments).material as LineBasicMaterial;
-      expect([m.transparent, m.depthTest, f.renderOrder]).toEqual([true, false, FRAME_RENDER_ORDER]);
+      expect([m.transparent, m.depthTest, m.depthWrite, f.renderOrder]).toEqual([true, true, false, FRAME_RENDER_ORDER]);
     }
     expect(((frames[0] as LineSegments).material as LineBasicMaterial).opacity).toBe(1);
     expect(((frames[1] as LineSegments).material as LineBasicMaterial).opacity).toBe(0.5);
-    // 4. ギズモ・基準面・座標軸は同じ設定で renderOrder 1000(ギズモ・基準面は同じ関数で設定する)
+    // 4. ギズモ・基準面・座標軸は transparent 真・depthTest 偽で renderOrder 1000(ギズモ・基準面は同じ関数で設定する)
     const axes = layer.get('o')!.pose.getObjectByName('sv-model3d-axes')!;
     const gizmo = new Group();
     gizmo.add(new Mesh(new BoxGeometry(), new MeshBasicMaterial()));

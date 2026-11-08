@@ -66,10 +66,10 @@
 |---|---|---|
 | 点群・不透明のモデル・エッジ | `depthWrite`・`depthTest` 真 | 不透明の列 |
 | 透過のモデル | `transparent` 真・`depthWrite` 偽 | 透過の列(three が奥から並べる) |
-| 枠・バウンディングボックス | `transparent` 真(不透明度 1 でも)・`depthTest` 偽 | 透過の列、`renderOrder` 900 |
-| ギズモ・基準面・座標軸 | 同上 | 透過の列、`renderOrder` 1000 |
+| 枠・バウンディングボックス | `transparent` 真(不透明度 1 でも)・`depthTest` 真・`depthWrite` 偽 | 透過の列、`renderOrder` 900 |
+| ギズモ・基準面・座標軸 | `transparent` 真・`depthTest` 偽・`depthWrite` 偽 | 透過の列、`renderOrder` 1000 |
 
-補助の表示を `transparent` にするのは、three が不透明の列を透過の列より先に描くためで、不透明の列のままでは `renderOrder` を上げても透過のモデルより先に描かれて隠れる。
+補助の表示を `transparent` にするのは、three が不透明の列を透過の列より先に描くためで、不透明の列のままでは `renderOrder` を上げても透過のモデルより先に描かれて隠れる。枠は深度を比べる(`applyOverlayDrawOrder` の引数 `depthTest` 真)ので、不透明のモデルと点群の後ろの辺は隠れる(mmview2 の `Box3Helper` と同じ)。ギズモ・基準面・座標軸は深度を比べず、いつも手前に出る。
 
 #### 14.6.3. 拾う口
 

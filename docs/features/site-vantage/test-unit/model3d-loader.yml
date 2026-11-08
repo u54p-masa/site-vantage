@@ -195,7 +195,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/model3d/model3d-layer.test.ts
     implemented: true
     input: "不透明のモデル・透過にしたモデル・エッジ・枠・バウンディングボックス・ギズモ・基準面・座標軸を作り、材質と renderOrder を読む"
-    expected: "1. 不透明とエッジは depthWrite・depthTest 真。2. 透過は transparent 真・depthWrite 偽。3. 枠とバウンディングボックスは transparent 真・depthTest 偽・renderOrder 900。4. ギズモ・基準面・座標軸は同じ設定で renderOrder 1000"
+    expected: "1. 不透明とエッジは depthWrite・depthTest 真。2. 透過は transparent 真・depthWrite 偽。3. 枠とバウンディングボックスは transparent 真・depthTest 真・depthWrite 偽・renderOrder 900(後ろの辺は不透明のモデルに隠れる)。4. ギズモ・基準面・座標軸は transparent 真・depthTest 偽・depthWrite 偽で renderOrder 1000"
 
   - id: UT-1444
     type: blackbox

@@ -8,6 +8,9 @@ import { RENDERER_MODEL3D_EXPRESSION, type Model3dProbe, type PickProbe } from '
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
 import { setPlacePosition } from './support/misc.ts';
+import { chooseViewOp } from './support/crop.ts';
+import { dragCanvas } from './support/ft.ts';
+import { canvasImage, colorAt, project } from './physics-helpers.ts';
 import type { Image } from './support/pixels.ts';
 
 let fake: FakeIvion;
@@ -289,12 +292,12 @@ async function registerLibraryItem(a: AppHandle, file: { name: string; buffer: B
 }
 
 /** 原点に GLB を置き、読み込みが終わるまで待つ。置いた行を返す。 */
-async function placeAtOrigin(a: AppHandle, name: string, buffer: Buffer = cubeGlb()): Promise<Model3dProbe['rows'][number]> {
+async function placeAtOrigin(a: AppHandle, name: string, buffer: Buffer = cubeGlb(), position = { x: 0, y: 0, z: 0 }): Promise<Model3dProbe['rows'][number]> {
   const at = await findCloudPixel(a);
   await openViewMenu(a, at);
   await chooseFile(a, () => a.testId('view-menu-load').click(), a.testId('view-model-file'), { name, buffer });
   await a.testId('place-dialog').waitFor();
-  await setPlacePosition(a, { x: 0, y: 0, z: 0 });
+  await setPlacePosition(a, position);
   await expect(a.testId('place-validation')).toContainText(/成功|succeeded/);
   await a.testId('place-submit').click();
   await expect(a.testId('place-dialog')).toHaveCount(0);
@@ -349,6 +352,92 @@ test('FT-3505 橙の GLB を 3D 表示へ置くと、面が黒でなく橙に見
   expect(face.p90[0]).toBeGreaterThan(face.p90[1]);
   expect(face.p90[1]).toBeGreaterThan(face.p90[2]);
 });
+
+test('FT-3506 配置した箱の枠(バウンディングボックス)は、箱の面の後ろにある辺が隠れる(深度を比べる)', async () => {
+  app = await launchApp({ caseId: 'FT-3506' });
+  await app.loginWithMandate(fake, fake.F1, 'inst1');
+  await openAlpha(app);
+  // 辺 2 m の橙の箱を床の上(z 1)に置く(置いた直後はロック中で選択中。ギズモは出ない)。鳥瞰(ピッチ −45°。方位は今のまま = Alpha 現場の既定の斜め)でモデルへ視点を移すと、見える面が 3 つ・隠れる辺が 3 本の一般の向きになる。
+  const placed = await placeAtOrigin(app, 'orange.glb', cubeGlb(2, undefined, { baseColorFactor: [1, 0.4, 0.05, 1], metallicFactor: 0, roughnessFactor: 1 }), { x: 0, y: 0, z: 1 });
+  expect((await probe(app)).rows[0]!.locked).toBe(true);
+  // 既定の方位は軸に沿う(左右の面が辺に見えて辺が重なる)ので、先に左ドラッグ(一人称の look。300 px で約 45°)で方位を回しておく。鳥瞰は方位を保ち、視点を移す(dblclick)も向きを保つので、視点が箱の x・y の範囲の外に出て、見える面が 3 つの一般の向きになる。
+  await dragCanvas(app, 300, 0);
+  await app.waitSettled();
+  await chooseViewOp(app.page, 'view-orient-bird');
+  await app.waitSettled();
+  await rowOf(app, placed.id).dblclick();
+  await app.waitSettled();
+  await app.page.waitForTimeout(300);
+
+  // 12 本の辺の中点(サイト座標)を画面へ写し、拾う口で手前に箱の面があるか(中点から 0.3 m より遠い面に当たる = 隠れる辺)を分ける。
+  type P3 = [number, number, number];
+  const segs: [P3, P3][] = [];
+  for (const a of [-1, 1]) for (const b of [-1, 1]) segs.push([[a, b, 0], [a, b, 2]], [[a, -1, 1 + b], [a, 1, 1 + b]], [[-1, a, 1 + b], [1, a, 1 + b]]);
+  const at = (seg: [P3, P3], t: number): P3 => [seg[0][0] + (seg[1][0] - seg[0][0]) * t, seg[0][1] + (seg[1][1] - seg[0][1]) * t, seg[0][2] + (seg[1][2] - seg[0][2]) * t];
+  const pickAt = async (px: { x: number; y: number }): Promise<PickProbe | null> => (await app!.page.evaluate(([qx, qy]) => (globalThis as unknown as { __siteVantageTestRenderer: { pickAt(x: number, y: number): PickProbe | null } }).__siteVantageTestRenderer.pickAt(qx!, qy!), [px.x, px.y])) as PickProbe | null;
+  const edges: { seg: [P3, P3]; hidden: boolean }[] = [];
+  for (const seg of segs) {
+    const mid = at(seg, 0.5);
+    const px = await project(app, mid);
+    expect(px).not.toBeNull();
+    const hit = await pickAt(px!);
+    const dist = hit === null ? Infinity : Math.hypot(hit.point.x - mid[0], hit.point.y - mid[1], hit.point.z - mid[2]);
+    edges.push({ seg, hidden: hit?.kind === 'mesh' && dist > 0.3 });
+  }
+  expect(edges.filter((e) => e.hidden)).toHaveLength(3);
+
+  // バウンディングボックス(橙 0xffaa00・不透明度 1)を出した画(S1)と出していない画(S0)を、辺の上の点の 5 × 5 画素の平均で比べる。
+  const without = await canvasImage(app);
+  await app.testId('model3d-look-bbox').click();
+  await app.waitSettled();
+  await app.page.waitForTimeout(300);
+  const withBox = await canvasImage(app);
+  await app.shot('bbox-hidden-edges');
+  const diffAt = (px: { x: number; y: number }): number => {
+    const a = colorAt(without, px);
+    const b = colorAt(withBox, px);
+    return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+  };
+  // 隠れる辺: 辺の上の 1/4・1/2・3/4 の点のうち、S0 の 5 × 5 画素が平らな(面の内側で輪郭に掛からない)点では枠の線が描かれない(面の色のまま)。平らな点が 1 つも無い辺は判定できないので落とす。
+  const hiddenChecks: { seg: P3; flat: boolean; diff: number }[] = [];
+  for (const e of edges.filter((e) => e.hidden)) {
+    let flatPoints = 0;
+    for (const t of [0.25, 0.5, 0.75]) {
+      const px = (await project(app, at(e.seg, t)))!;
+      const flat = windowSpread(without, px) < 12;
+      const diff = diffAt(px);
+      hiddenChecks.push({ seg: at(e.seg, t), flat, diff });
+      if (flat) {
+        flatPoints++;
+        expect(diff, `hidden edge point ${JSON.stringify(at(e.seg, t))}`).toBeLessThanOrEqual(6);
+      }
+    }
+    // 深度を比べない旧い設定では、置いた直後から出ている選択の枠(青・50%)の後ろの辺が S0 に描かれ、平らな点が無くなる。
+    expect(flatPoints, `hidden edge ${JSON.stringify(e.seg)} has no flat sample (selection frame drawn behind faces?)`).toBeGreaterThan(0);
+  }
+  // 見える辺: 中点で線が描かれる(9 本のうち 6 本以上)。
+  const visibleDiffs: number[] = [];
+  for (const e of edges.filter((e) => !e.hidden)) visibleDiffs.push(diffAt((await project(app, at(e.seg, 0.5)))!));
+  console.log(`FT-3506 hidden: ${JSON.stringify(hiddenChecks)} visible: ${JSON.stringify(visibleDiffs)}`);
+  expect(visibleDiffs.filter((d) => d >= 10).length).toBeGreaterThanOrEqual(6);
+});
+
+/** CSS px の位置の 5 × 5 画素の、チャネルごとの最大と最小の差の最大(平らな面なら小さい)。 */
+function windowSpread(s: { img: Image; scale: number }, at: { x: number; y: number }): number {
+  const cx = Math.round(at.x * s.scale);
+  const cy = Math.round(at.y * s.scale);
+  const min = [255, 255, 255];
+  const max = [0, 0, 0];
+  for (let j = cy - 2; j <= cy + 2; j++) for (let i = cx - 2; i <= cx + 2; i++) {
+    if (i < 0 || j < 0 || i >= s.img.width || j >= s.img.height) continue;
+    for (let k = 0; k < 3; k++) {
+      const v = s.img.rgb[(j * s.img.width + i) * 3 + k]!;
+      min[k] = Math.min(min[k]!, v);
+      max[k] = Math.max(max[k]!, v);
+    }
+  }
+  return Math.max(max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!);
+}
 
 /** userData の下の .json のうち text を含むものの数(保存先のファイルで確かめる)。 */
 function jsonFilesContaining(dir: string, text: string): number {

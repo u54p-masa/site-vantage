@@ -160,18 +160,19 @@ export const FRAME_RENDER_ORDER = 900;
 export const OVERLAY_RENDER_ORDER = 1000;
 
 /**
- * 補助の表示を透過の列の後ろへ出す: 部分木のすべての材質を `transparent` 真(不透明度 1 でも)・`depthTest` 偽・`depthWrite` 偽にし、
- * すべてのオブジェクトの renderOrder を `renderOrder` にする。three は不透明の列を透過の列より先に描くので、不透明の列のままでは
- * renderOrder を上げても透過のモデルより先に描かれて隠れる。ギズモ(gizmo.ts)も同じ関数で設定する。
+ * 補助の表示を透過の列の後ろへ出す: 部分木のすべての材質を `transparent` 真(不透明度 1 でも)・`depthWrite` 偽にし、`depthTest` を
+ * `depthTest`(既定は偽)にして、すべてのオブジェクトの renderOrder を `renderOrder` にする。three は不透明の列を透過の列より先に描くので、
+ * 不透明の列のままでは renderOrder を上げても透過のモデルより先に描かれて隠れる。ギズモ(gizmo.ts)も同じ関数で設定する。
+ * 枠・バウンディングボックスは深度を比べ(`depthTest` 真)、不透明のモデルと点群の後ろの辺を隠す(mmview2 の Box3Helper と同じ)。
  */
-export function applyOverlayDrawOrder(object: Object3D, renderOrder: typeof FRAME_RENDER_ORDER | typeof OVERLAY_RENDER_ORDER): void {
+export function applyOverlayDrawOrder(object: Object3D, renderOrder: typeof FRAME_RENDER_ORDER | typeof OVERLAY_RENDER_ORDER, depthTest = false): void {
   object.traverse((node) => {
     node.renderOrder = renderOrder;
     const material = (node as Partial<Mesh>).material;
     for (const item of Array.isArray(material) ? material : [material]) {
       if (item === undefined) continue;
       item.transparent = true;
-      item.depthTest = false;
+      item.depthTest = depthTest;
       item.depthWrite = false;
     }
   });
@@ -998,7 +999,7 @@ export class Model3dLayer {
     const helper = new Box3Helper(entry.localBox.clone(), color);
     helper.name = name;
     helper.raycast = () => undefined;
-    applyOverlayDrawOrder(helper, FRAME_RENDER_ORDER);
+    applyOverlayDrawOrder(helper, FRAME_RENDER_ORDER, true);
     (helper.material as LineBasicMaterial).opacity = opacity;
     entry.frame.add(helper);
     return helper;
