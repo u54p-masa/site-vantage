@@ -151,14 +151,14 @@
 | | 　4.36. 色と番号の判定(dataset-style.ts)と DatasetStyleService (L39) | 2.8KB | 純関数(dataset-style.ts): |
 | | 　4.37. 番号の描き方と色を選ぶ枠 (L57) | 5.8KB | 番号(number-labels.ts): |
 | | 　5.33. 色と番号の流れ (L87) | 2.3KB | bundle が開けた: DatasetStyleService が新しい要約で覚えた色を読み、色の… |
-| [detailed-design/12-pano-equirect.md](detailed-design/12-pano-equirect.md) | (全体) | 23.4KB | 機能設計 §2.28・§4.28 の、パノラマ表示の中の見せ方の切り替え(通常 / 正距円筒)を受け… |
+| [detailed-design/12-pano-equirect.md](detailed-design/12-pano-equirect.md) | (全体) | 23.6KB | 機能設計 §2.28・§4.28 の、パノラマ表示の中の見せ方の切り替え(通常 / 正距円筒)を受け… |
 | | 　1.15. 正距円筒の表示で足すファイル (L3) | 2.6KB |  |
 | | 　2.18. 正距円筒の表示の状態 (L32) | 4.0KB | 見せ方: |
 | | 　4.38. 平面の純関数(equirect-plane.ts)と区画の範囲 (L60) | 2.9KB | 名前の群 | 受け持ち | |
 | | 　4.39. 平面の描き方(EquirectView・pano-plane.ts・層の共有) (L78) | 5.2KB | シーンとカメラ: |
 | | 　4.40. 入力と 2D マスク(写しの口) (L111) | 2.4KB | ViewController の 2D マスクの経路(カーソルの緯度経度・ハンドルと最初の頂点の画面… |
 | | 　5.34. 見せ方の切り替えと地点の移動 (L121) | 2.7KB | 1. 切り替え(通常 → 正距円筒): 置いている途中の形とドラッグを捨て(EditStore.ca… |
-| | 　5.35. 段の読み込み(段の目標) (L131) | 2.0KB | 段の目標: 通常の表示は最上段(今の流れ)。正距円筒の表示は §4.38 の読む段。 |
+| | 　5.35. 段の読み込み(段の目標) (L131) | 2.1KB | 段の目標: 通常の表示は最上段(今の流れ)。正距円筒の表示は §4.38 の読む段。 |
 | | 　5.36. 誤りと境界 (L142) | 1.0KB | 表示できない地点: ビューの理由の表示は今のまま(見せ方によらない)。平面の PanoNode が無… |
 | [detailed-design/13-blur-settings.md](detailed-design/13-blur-settings.md) | (全体) | 10.5KB | 機能設計 §2.21.1・§2.22・§2.23・§2.26・§3.8.1 の、選択中のマスクのパノ… |
 | | 　1.16. 道具の行のパノラマへの処理で足す・変えるファイル (L3) | 2.9KB |  |
@@ -431,7 +431,7 @@
 | | 4. 最新の実施状況 (L248) | 0.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system/known-objects.md](test-system/known-objects.md) | (全体) | 10.6KB | 既知の物の選び方(ST-17・ST-18): 物は、点群の上からの投影図とパノラマの画像のどちらでも… |
 | [test-system/overlay-match.md](test-system/overlay-match.md) | (全体) | 6.0KB | test-system.md §2.14 の本文。 |
-| [test-system/topview-background.md](test-system/topview-background.md) | (全体) | 5.1KB | 照合 M(上面図と点群の照合。test-system.md §2.23) |
+| [test-system/topview-background.md](test-system/topview-background.md) | (全体) | 5.5KB | 照合 M(上面図と点群の照合。test-system.md §2.23) |
 | [test-system.md](test-system.md) | (全体) | 49.3KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 0.4KB | ケースの正は test-system.yml(このファイルには書かない)。 |
 | | 2. 前提環境 (L19) | 0.0KB |  |
@@ -488,7 +488,7 @@
 | [test-functional/mask-per-volume.yml](test-functional/mask-per-volume.yml) | 定義 | 6 | FT-156 〜 FT-191 |
 | [test-functional/nvd.yml](test-functional/nvd.yml) | 定義 | 20 | FT-223 〜 FT-250 |
 | [test-functional/package.yml](test-functional/package.yml) | 定義 | 14 | FT-117 〜 FT-243 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 233 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 240 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
 | [test-system/app-edit-nfr.yml](test-system/app-edit-nfr.yml) | 定義 | 15 | ST-P10 〜 ST-O14 |
 | [test-system/app-edit-settings.yml](test-system/app-edit-settings.yml) | 定義 | 11 | ST-65 〜 ST-100 |
@@ -502,7 +502,7 @@
 | [test-system/nvd.yml](test-system/nvd.yml) | 定義 | 17 | ST-114 〜 ST-P29 |
 | [test-system/overlap-large.yml](test-system/overlap-large.yml) | 定義 | 7 | ST-124 〜 ST-P28 |
 | [test-system/package.yml](test-system/package.yml) | 定義 | 9 | ST-51 〜 ST-O16 |
-| [test-system-results.yml](test-system-results.yml) | 結果 | 166 | 実行結果(最新: meta.last_run) |
+| [test-system-results.yml](test-system-results.yml) | 結果 | 170 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 18 | ST-1 〜 ST-O4 |
 | [test-unit/app-blur-settings.yml](test-unit/app-blur-settings.yml) | 定義 | 23 | UT-902 〜 UT-W329 |
 | [test-unit/app-cloud-camera.yml](test-unit/app-cloud-camera.yml) | 定義 | 29 | UT-780 〜 UT-1603 |
@@ -517,7 +517,7 @@
 | [test-unit/app-core.yml](test-unit/app-core.yml) | 定義 | 6 | UT-400 〜 UT-W100 |
 | [test-unit/app-dataset-list.yml](test-unit/app-dataset-list.yml) | 定義 | 10 | UT-1010 〜 UT-1018 |
 | [test-unit/app-dataset-style.yml](test-unit/app-dataset-style.yml) | 定義 | 24 | UT-830 〜 UT-W293 |
-| [test-unit/app-edit-branches.yml](test-unit/app-edit-branches.yml) | 定義 | 29 | UT-W170 〜 UT-W191 |
+| [test-unit/app-edit-branches.yml](test-unit/app-edit-branches.yml) | 定義 | 30 | UT-W170 〜 UT-W191 |
 | [test-unit/app-edit-core.yml](test-unit/app-edit-core.yml) | 定義 | 14 | UT-550 〜 UT-W203 |
 | [test-unit/app-edit-draft.yml](test-unit/app-edit-draft.yml) | 定義 | 17 | UT-706 〜 UT-1262 |
 | [test-unit/app-edit-helper.yml](test-unit/app-edit-helper.yml) | 定義 | 9 | UT-660 〜 UT-W185 |
@@ -565,5 +565,5 @@
 | [test-unit/potree.yml](test-unit/potree.yml) | 定義 | 23 | UT-70 〜 UT-W27 |
 | [test-unit/project.yml](test-unit/project.yml) | 定義 | 16 | UT-110 〜 UT-W320 |
 | [test-unit/zip.yml](test-unit/zip.yml) | 定義 | 19 | UT-1 〜 UT-W5 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1048 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1262 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

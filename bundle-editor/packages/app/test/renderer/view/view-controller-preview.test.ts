@@ -110,6 +110,35 @@ describe('UT-921 戻しの読み直しは、届く前に同じ区画がまた差
   });
 });
 
+describe('UT-924 戻しの読み直しは、届く前にその区画がより上の段を貼っていたら捨てる(remove のあとに最上段が届いても下の段へ戻らない)', () => {
+  it('UT-924 段 2 まで読んだ区画を差し替えて remove し、段 2 の読み直しより先に最上段が届くと、最上段のタイルが残る', async () => {
+    const h = equirectHarness({ summary });
+    try {
+      await h.open();
+      // 段 1・2 だけ答える(最上段は求めたまま届いていない)。
+      for (const level of [1, 2]) await h.answer(h.pending().find((r) => r.args.pano === '0/P' && r.args.level === level)!);
+      const topReq = h.pending().find((r) => r.args.pano === '0/P' && r.args.level === TOP)!;
+      expect(topReq).toBeDefined();
+      const region = topReq.args.regions![0]!;
+      const sink = h.controller.previewSink();
+      expect(sink.hasOriginal(indexOf(region))).toBe(false);
+      sink.replace(indexOf(region), previewTile());
+      sink.remove(indexOf(region));
+      const reload = h.pending().at(-1)!;
+      expect(reload.args).toMatchObject({ level: 2, regions: [region] });
+      const spy = spyTiles();
+      // 最上段が先に届き、そのあとで段 2 の読み直しが届く。
+      await h.answer(topReq);
+      const topWidth = (lastTiles(spy, '0/P').get(region) as ImageBitmap).width;
+      await h.answer(reload);
+      expect((lastTiles(spy, '0/P').get(region) as ImageBitmap).width).toBe(topWidth);
+      expect(sink.hasOriginal(indexOf(region))).toBe(true);
+    } finally {
+      h.dispose();
+    }
+  });
+});
+
 describe('UT-922 差し替え中の区画は地点の移動で忘れ、移った先の段の読み込みはその区画へ貼る', () => {
   it('UT-922 P で全区画を差し替えたまま Q へ移ると、Q の段のタイルはどの区画にも貼られる', async () => {
     const h = equirectHarness({ summary });

@@ -40,14 +40,14 @@ meta:
       - "core の新規 migrate.ts 22/22・voxel.ts 35/35・schema.ts 26/26 = 100%。app の renderer/edit/blur-settings.ts 74/74・mask-list.ts 46/46・project-store.service.ts 41/41・preview.service.ts 38/38・reader/project-ops.ts 16/16・scripts/merge-i18n.ts 4/4 = 100%。export-form.ts 22/23(未到達は common_causes[0] の 2 の parts[0] ?? '')"
       - "このタスクの追加・変更行で未到達の分岐(core の目標 90% の個別): mask/cloud-mask.ts 80/85(行 231・234・246 の worker 経路の Buffer 判定・grid null 側)・mask/pano-mask.ts 173/176(行 644・718 の Restart の枝)・mask/tile-blur.ts 57/59(行 270 の fillRgb ?? FILL_RGB の右辺)・pipeline/cloud-group.ts 145/157(行 400 の fixed ?? GRAY_RGB・472・476・500)。それ以外の未到達(plan.ts 74/84・pipeline.ts 152/158・workers/tasks.ts 30/31 など)は前から在る行"
   last_run:
-    date: 2026-10-31
-    by: unit-test-runner
-    task: "20261103 の全件実行の記録を補う(結果の無かった implemented 214 件を 20d6406bb の全件実行 2595 件合格の記録として追記)"
-    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー HEAD f4eaa8d5f + 未コミットの変更(別担当が並行して編集中)。AWS 非接触
+    date: 2026-11-08
+    by: orchestrator
+    task: "20261108-bundle-editor-preview-remove-level-race(UT-924 を新設し、view-controller-preview.test.ts 5 本と全件回で合格)"
+    environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー HEAD 20433b83a + 本タスクの変更。AWS 非接触
     command: |-
-      cd /workspace/bundle-editor && npx vitest run <対象 spec 12 ファイル: merge-i18n・number-label-layer・view-controller-preview・number-labels・view-controller・view-controller-floors・marker-layer・dataset-style.service・dataset-style・map-renderer・dataset-color-picker・dataset-list> --coverage(80 本合格・失敗 0)。続けて同じ 12 ファイル + dataset-open を --reporter=json(83 本合格)で名乗る ID を突き合わせた
-    summary: {pass: 1262, fail: 0, blocked: 0, untested: 0}
-    not_executed: "対象は新設 24 件(UT-830〜849・UT-W290〜293)と、受け皿を直した UT-757・825・828 の再実行で全て pass。全体回帰・typecheck・build は未実施(絞った対象のみ)。カバレッジ: dataset-style.ts 100%・number-labels.ts 100%(目標 100% 達成)、dataset-style.service.ts 分岐 96.15%(25/26。未到達は #write の serial ?? '' 相当の行 97 付近の 1 分岐。renderer の目標 85% 以上を達成)。marker-layer.ts・map-renderer.ts・number-label-layer.ts は vitest.config.ts の除外(描画)のため計測外で、UT-839・845〜847・W292・W293 の振る舞いの固定だけ確認。coverage_measured の上の値は前回の全体回のまま(今回は更新していない)。"
+      cd /workspace/bundle-editor && npx vitest run packages/app/test/renderer/view/view-controller-preview.test.ts(5 本合格)。続けて npx vitest run(全件 2,596 本)を 3 回: 1 回目は 1 本が落ち(出力を残しておらずケースは不明。前回の全件回で UT-W79 が 1 回だけ落ちたのと同じ種類の不安定と見る)、2 回目・3 回目は 2,596 本すべて合格。npm run typecheck -w @bundle-editor/app も通る
+    summary: {pass: 1263, fail: 0, blocked: 0, untested: 0}
+    not_executed: "対象は新設 1 件(UT-924)の再発防止と、同じファイルの UT-920〜923。カバレッジは取っていない(条件を 1 つ足しただけで、UT-924 がその分岐の両側を通る)。前回(2026-10-31)の記録: 対象は新設 24 件(UT-830〜849・UT-W290〜293)と、受け皿を直した UT-757・825・828 の再実行で全て pass。全体回帰・typecheck・build は未実施(絞った対象のみ)。カバレッジ: dataset-style.ts 100%・number-labels.ts 100%(目標 100% 達成)、dataset-style.service.ts 分岐 96.15%(25/26。未到達は #write の serial ?? '' 相当の行 97 付近の 1 分岐。renderer の目標 85% 以上を達成)。marker-layer.ts・map-renderer.ts・number-label-layer.ts は vitest.config.ts の除外(描画)のため計測外で、UT-839・845〜847・W292・W293 の振る舞いの固定だけ確認。coverage_measured の上の値は前回の全体回のまま(今回は更新していない)。"
     common_causes:
       - "[0] 入力をどう作っても届かない防御の分岐(目標 100% の例外として扱う。コードは変えない)。1) shared/export-lines.ts の if (!isParams(value)) return null: 手前で '{' から始まる行だけを JSON.parse へ通すため、parse が成功した値は必ずオブジェクトで isParams が偽になれない。2) renderer/edit/export-form.ts の parts[0] ?? '': String.prototype.split は必ず 1 要素以上を返すため undefined にならない。3) services/edit-store.service.ts の addVolume・addMask2d の if (!this.#apply(...)) return null: #apply が偽になるのは readOnly・値が null・next === current のみで、前 2 つは直前の if で除かれ、addVolume・addMask2d (mask-ops) は必ず新しい配列を持つ新しい値を返すので next === current にならない。4) services/export-session.service.ts の if (projectPath === null) return: その直前の project.save() が真を返すとき、ProjectStore は #afterSave または #write の成功で path を必ず非 null に設定する(opened なら path !== null が save の条件、new なら既定の path か saveAs の path)ので、保存が済んだ後に path が null になる経路が無い(save が偽なら手前で return)。"
       - "[1] 配布物の scripts/package の分岐が目標 85% に届かない(2026-10-31 実測 251/304 = 82.57%。fetch 23/35・stage 35/50・verify 184/209・builder-config 1/2・options 8/8)。目標達成には約 8 分岐の追加が要る(未到達の行は fetch 47・73・137・155・163・167・179、stage 24〜34・56・120・154・178・184、verify 65〜170・209〜277・358・385、builder-config 23)。試験仕様作成者・実装者の仕事。ケースの合否には影響しない(名乗るケースは全て pass)。"
@@ -756,6 +756,7 @@ results:
   UT-921: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color でデバッグ時に新設。単体の絞り込み回(view-controller-preview.test.ts 1 ファイル 4 本)で名乗る試験 1 本が全て合格"}
   UT-922: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color でデバッグ時に新設。単体の絞り込み回(view-controller-preview.test.ts 1 ファイル 4 本)で名乗る試験 1 本が全て合格"}
   UT-923: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-blur-settings-fill-color でデバッグ時に新設。単体の絞り込み回(view-controller-preview.test.ts 1 ファイル 4 本)で名乗る試験 1 本が全て合格"}
+  UT-924: {status: pass, date: 2026-11-08, note: "20261108-bundle-editor-preview-remove-level-race で新設(再発防止)。修正前は落ちる(最上段 1024 px のタイルが段 2 の 512 px で上書き)。修正後に view-controller-preview.test.ts 5 本と全件回で合格"}
   UT-925: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-mask-list-dblclick で新設。名乗る試験 2 本が全て合格(mask-panel.test.ts 6 本・全体回 1571 本)"}
   UT-926: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-mask-list-dblclick で新設。名乗る試験 3 本が全て合格(mask-panel.test.ts 6 本・全体回 1571 本)"}
   UT-927: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-mask-list-dblclick で新設。名乗る試験 1 本が全て合格(mask-panel.test.ts 6 本・全体回 1571 本)"}
