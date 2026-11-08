@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import { judgeContact, type ContactSettings } from '../../../src/renderer/physics/contact.ts';
 import { type BitmapIndex, columnTop, rangeOutwardNormal } from '../../../src/renderer/physics/occupancy-index.ts';
-import { FLOOR, ID, SETTINGS, makeIndex, modelM, other, plane, toI, wallX } from './physics-fakes.ts';
+import { FLOOR, FakeShape, ID, SETTINGS, makeIndex, modelM, other, plane, toI, wallX } from './physics-fakes.ts';
 
 const S: ContactSettings = { clearance: SETTINGS.clearance, targets: SETTINGS.targets, outside: SETTINGS.outside };
 const at = (p: Vec3) => ({ position: toI(p), quaternion: ID });
@@ -277,5 +277,47 @@ describe('UT-7074 h > 0 の当たりの距離は中心から表面への最短�
     expect(judgeContact(f.index, modelM(), pose, [], S, true).hit).toBe(false);
     // 走査は包む球の外接箱で拾うので、接地の位置から 1 mm 沈めた瞬間に当たる
     expect(judgeContact(f.index, modelM(), { ...pose, position: [1, 1, top + S.clearance - 0.001] }, [], S, true).kind).toBe('cloud');
+  });
+  it('補. 外接箱の中でも表面がクリアランス + h√3 より遠いボクセルは、問うが null で当たり無し(離れた 2 つの箱の間)', () => {
+    const shape = new FakeShape([{ min: [-0.5, -0.25, 0], max: [-0.4, 0.25, 0.5] }, { min: [0.4, -0.25, 0], max: [0.5, 0.25, 0.5] }]);
+    const r = judgeContact(index, shape, { position: [c[0], c[1], c[2] - 0.25], quaternion: ID }, [], S, true);
+    expect(r.hit).toBe(false);
+    expect(shape.calls.closest).toBe(1);
+  });
+});
+
+describe('UT-7022 f・g 問い合わせの打ち切りと外接箱の近道: collect \'hit\' は最初の当たりで止め、外接箱から遠い代表点は形に問わない', () => {
+  it('f. 側面から 0.015 と 0.005 の 2 点は \'hit\' でも当たり(cloud)で、形への問い合わせは 1 回(false は 2 回)', () => {
+    const idx = makeIndex([[0.265, 0, 0.3], [0.255, 0, 0.3]]);
+    const first = modelM();
+    expect(judgeContact(idx, first, at([0, 0, 0.02]), [], S, 'hit')).toMatchObject({ hit: true, kind: 'cloud', contacts: [], normal: null });
+    expect(first.calls.closest).toBe(1);
+    const full = modelM();
+    expect(judgeContact(idx, full, at([0, 0, 0.02]), [], S, false).nearest).toBeCloseTo(0.005, 6);
+    expect(full.calls.closest).toBe(2);
+  });
+  it('g. 床の上にクリアランスちょうどで置いたモデルは、床の点を形に問わずに当たり無し(真・偽・\'hit\' のどれも)', () => {
+    for (const collect of [true, false, 'hit'] as const) {
+      const shape = modelM();
+      expect(judgeContact(makeIndex(FLOOR), shape, at([0, 0, 0.02]), [], S, collect).hit).toBe(false);
+      expect(shape.calls.closest).toBe(0);
+    }
+  });
+  it('補. { below } でモデルも相手にするとき、below より近い点が無く点群の当たりが在れば nearest = max(below, 0) でモデルを問わずに返す', () => {
+    const idx = makeIndex([[0.265, 0, 0.3]]);
+    for (const [below, want] of [[0.01, 0.01], [-0.001, 0]] as const) {
+      const shape = modelM();
+      const r = judgeContact(idx, shape, at([0, 0, 0.02]), [other('B', modelM(), [0.4, 0, 0])], S, { below });
+      expect(r).toMatchObject({ hit: true, kind: 'cloud', models: [], nearest: want });
+      expect(shape.calls.intersects).toBe(0);
+    }
+  });
+  it('補. { below } でモデルも相手にするとき、点群の当たりも無ければモデルを問う(交差ありは model・nearest 0、無しは当たり無し)', () => {
+    const hitModel = judgeContact(makeIndex([]), modelM(), at([0, 0, 0.02]), [other('B', modelM(), [0.4, 0, 0])], S, { below: 0.01 });
+    expect(hitModel).toMatchObject({ hit: true, kind: 'model', models: ['B'], nearest: 0 });
+    const shape = modelM();
+    shape.intersectAnswer = false;
+    expect(judgeContact(makeIndex([]), shape, at([0, 0, 0.02]), [other('B', modelM(), [0.4, 0, 0])], S, { below: 0.01 }).hit).toBe(false);
+    expect(shape.calls.intersects).toBe(1);
   });
 });

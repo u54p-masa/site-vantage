@@ -3,11 +3,11 @@
 // p0 → p1 を刻み、止まったら二分で詰め、壁ずりで残りの移動を壁の接線へ投影して試す(法線が取れない・進めなければ向きを回して探す)。
 // 自由移動・Z の軸・回転は to の姿勢を 1 回だけ判定し、当たれば from の姿勢に留める。from で当たっていれば、それより悪くなる姿勢だけを当たりとみなす。
 import type { Vec3 } from '../../shared/node-box.ts';
-import { type ContactModel, type ContactResult, type Quat, type ShapePort, type ShapePose, insideRange, judgeContact } from './contact.ts';
+import { type ContactModel, type ContactResult, type Quat, type ShapePort, type ShapePose, type WideCollect, forEachCloudHit, insideRange, judgeContact } from './contact.ts';
 import { type DropSettings, settleZ } from './drop.ts';
 import type { HeightMap } from './height-map.ts';
 import type { OccupancyIndex } from './occupancy-index.ts';
-import { PHYSICS_BISECT_STEPS, PHYSICS_SLIDE_LINE_RATIO_MAX, PHYSICS_SLIDE_MIN_ADVANCE_M, PHYSICS_SLIDE_PUSH_DIVS, PHYSICS_SLIDE_PROBE_MAX_DEG, PHYSICS_SLIDE_PROBE_STEP_DEG, PHYSICS_SUBSTEP_M, PHYSICS_SUBSTEPS_MAX } from './physics-constants.ts';
+import { PHYSICS_BISECT_STEPS, PHYSICS_CONTACTS_MAX, PHYSICS_SLIDE_LINE_RATIO_MAX, PHYSICS_SLIDE_MIN_ADVANCE_M, PHYSICS_SLIDE_PUSH_DIVS, PHYSICS_SLIDE_PROBE_MAX_DEG, PHYSICS_SLIDE_PROBE_STEP_DEG, PHYSICS_SUBSTEP_M, PHYSICS_SUBSTEPS_MAX } from './physics-constants.ts';
 
 /** 拘束が読む設定(落とすの設定と壁ずり)。 */
 export interface SweepSettings extends DropSettings {
@@ -74,7 +74,8 @@ export function sweepMove(input: SweepInput, from: ShapePose, to: ShapePose, hor
   const quaternion = from.quaternion;
   const h = p0[2] + map.lowest + settings.stepHeight;
   const pose = (p: Vec3): ShapePose => ({ position: p, quaternion });
-  const hits = (q: Vec3): boolean => worse(judgeContact(index, shape, pose(q), others, settings, false));
+  // ふだんは最初の当たりで打ち切る。from で当たっているとき(規則 B)は d0 − 幅より近い点を見つけた時点で打ち切る(最短を厳密に求めない)。
+  const hits = (q: Vec3): boolean => worse(judgeContact(index, shape, pose(q), others, settings, d0 === null ? 'hit' : { below: d0 - START_HIT_EPS_M }));
   const trial = (x: number, y: number): Trial => {
     const level: Vec3 = [x, y, p0[2]];
     if (settings.outside === 'free' && !insideRange(index, shape.bounds(pose(level)))) return { kind: 'outside', position: [x, y, p0[2]] };
@@ -95,7 +96,7 @@ export function sweepMove(input: SweepInput, from: ShapePose, to: ShapePose, hor
   // 刻みの間の通り抜け: 点群の面は厚みを持たないので、1 刻みでクリアランスより長く進むと面の向こう側へ抜けても距離では当たらない。
   // 刻みの中点で「クリアランス + 刻みの半分」より近い点があれば刻みを半分に割って確かめ直す(並進で面が通った点は中点の姿勢からその距離の中にある)。
   const clr = settings.clearance;
-  const nearAt = (m: Vec3, radius: number): boolean => judgeContact(index, shape, pose(m), [], { clearance: radius, targets: { cloud: true, models: false }, outside: 'free' }, false).hit;
+  const nearAt = (m: Vec3, radius: number): boolean => judgeContact(index, shape, pose(m), [], { clearance: radius, targets: { cloud: true, models: false }, outside: 'free' }, 'hit').hit;
   const crossed = (p: Vec3, q: Vec3): boolean => {
     const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
     if (!settings.targets.cloud || !(clr > 0) || len <= clr / 2) return false;
@@ -152,9 +153,11 @@ export function sweepMove(input: SweepInput, from: ShapePose, to: ShapePose, hor
   if (first.outside && first.blocked === null) return { position: first.position, quaternion, kind: 'outside', contact: null };
   if (first.blocked === null) return { position: first.position, quaternion, kind: 'free', contact: judgeAt(first.position) };
   const stop = first.position;
-  const stopContact = judgeAt(first.blocked);
-  if (!settings.slide) return { position: stop, quaternion, kind: 'stopped', contact: stopContact };
-  const best = slideLeg(stop, p1, wallNormal(index, shape, pose(first.blocked), stopContact, settings), clr, leg);
+  if (!settings.slide) return { position: stop, quaternion, kind: 'stopped', contact: judgeAt(first.blocked) };
+  // 壁ずりの法線の点(半径 クリアランス + v・底より上)は、止めた当たりと同じ走査で集める(同じ姿勢の点群を 2 度問わない)。
+  const wide: WideCollect = { z: shape.bounds(pose(first.blocked)).min[2], clearance: clr + settings.voxel, found: [] };
+  const stopContact = judgeContact(index, shape, pose(first.blocked), others, settings, true, PHYSICS_CONTACTS_MAX, wide);
+  const best = slideLeg(stop, p1, wallNormal(index, shape, pose(first.blocked), stopContact, settings, wide.found), clr, leg);
   if (best === null) return { position: stop, quaternion, kind: 'stopped', contact: stopContact };
   if (best.outside && best.blocked === null) return { position: best.position, quaternion, kind: 'outside', contact: null };
   // 滑ったときは、滑った先で止めた相手か、無ければ初めに止めた相手を返す。
@@ -166,13 +169,23 @@ export function sweepMove(input: SweepInput, from: ShapePose, to: ShapePose, hor
  * その垂線を止めた当たりの法線の側へ向ける。止めた当たりの法線(§65.9)は代表点ごとのモデル表面の最近点からの向きなので、軸に平行な箱の角が斜めの壁に当たると箱の面の法線になり、壁の向きから外れる。
  * 点群でない・法線が無いときは止めた当たりの法線、点が直線に並ばない(小さい固有値 / 大きい固有値 > `PHYSICS_SLIDE_LINE_RATIO_MAX`。1 点だけ・角)ときも止めた当たりの法線。
  */
-export function wallNormal(index: OccupancyIndex, shape: ShapePort, at: ShapePose, stopContact: ContactResult, settings: SweepSettings): Vec3 | null {
+export function wallNormal(index: OccupancyIndex, shape: ShapePort, at: ShapePose, stopContact: ContactResult, settings: SweepSettings, collected?: readonly { readonly point: Vec3; readonly distance: number }[]): Vec3 | null {
   const ref = stopContact.normal;
   if (stopContact.kind !== 'cloud' || ref === null) return ref;
-  const wide = judgeContact(index, shape, at, [], { clearance: settings.clearance + settings.voxel, targets: { cloud: true, models: false }, outside: 'free' }, true, Number.MAX_SAFE_INTEGER);
-  // 床などの支持の点(底より下)は壁の線に入れない。
-  const bottom = shape.bounds(at).min[2];
-  const pts = wide.contacts.filter((q) => q[2] > bottom);
+  // 床などの支持の点(底より下)は壁の線に入れないので、底より上だけを走査する(走査の箱の z の下限を底にする)。
+  // collected があれば、止めた当たりの判定が同じ姿勢・同じ半径・同じ底で集めた点を使う(走査し直さない)。近い順に並べる(和の順を変えない)。
+  let found = collected === undefined ? undefined : [...collected];
+  if (found === undefined) {
+    const bounds = shape.bounds(at);
+    const bottom = bounds.min[2];
+    const own: { readonly point: Vec3; readonly distance: number }[] = [];
+    forEachCloudHit(index, shape, at, bounds, settings.clearance + settings.voxel, bottom, (x, y, z, c) => {
+      if (z > bottom) own.push({ point: [x, y, z], distance: c.distance });
+      return true;
+    });
+    found = own;
+  }
+  const pts = found.sort((a, b) => a.distance - b.distance).map((f) => f.point);
   let mx = 0;
   let my = 0;
   for (const q of pts) {

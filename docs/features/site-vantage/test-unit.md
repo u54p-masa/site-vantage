@@ -75,6 +75,6 @@ updated: 2026-11-07
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-08(タスク [20261108-site-vantage-physics-index-tiled-build](../../tasks/done/20261108-site-vantage-physics-index-tiled-build.md))。タイル単位の構築と塊の読み書きの新規 UT-7078〜7098 と期待を見直した UT-7001・7005〜7008・7010〜7012・7014・7066〜7068・7076・UT-175・UT-177 を実施
-- 合否集計: pass 36 / fail 0 / blocked 0(簡易物理 scoped の vitest 27 ファイル 934 件も全て pass。全件の vitest 7,102 件では対象外の 8 件が負荷のタイムアウトで落ち、単独の再実行で pass → results の common_causes[2])
-- 注記: 分岐 100 目標(occupancy-index・index-build・physics-protocol・contact・drop・sweep・height-map・surface-normal・shared/model-physics)は全て 100%、index-run・index-cache 100・physics-index-store 96.90・model-physics.service 97.63(結果ファイルの coverage_measured.physics_tiled_ts_branch)。npm ci・build・pytest は今回の範囲外
+- 最終実施: 2026-11-08(タスク [20261108-site-vantage-physics-drag-slow](../../tasks/done/20261108-site-vantage-physics-drag-slow.md))。UT-7022(f・g 追加)・UT-7032(c・d)・UT-7033(e〜g)を実施
+- 合否集計: pass 3 / fail 0 / blocked 0(対象 80 件・簡易物理の回帰 716 件も全て pass)
+- 注記: カバレッジは 1 回目 contact 分岐 95.37・sweep 99.1 で未達だったが、「補」の it を足して contact・sweep・drop とも分岐 100 に戻した(results の common_causes[3])。全件・build・pytest は並行する E2E のため対象外

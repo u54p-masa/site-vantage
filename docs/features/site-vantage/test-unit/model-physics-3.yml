@@ -183,8 +183,8 @@ cases:
     design_ref: "詳細設計 §65.9"
     spec_file: site-vantage/test/renderer/physics/contact.test.ts
     implemented: true
-    input: "偽の ShapePort(M の箱。closestPoint の上限を控える)とボクセル 1 つの bitmap の索引(v 0.05、h√3 ≈ 0.0433013)で、中心が a. M の +x の面から 0.04 b. M の縦の辺から水平に (0.04, 0.04)(距離 0.0565685) c. 縦の辺から (0.045, 0.045)(距離 0.0636396) d. b を collect 真で e. 同じ位置に代表点を置いた points の索引で、面から 0.015 と b f. 足元に中心 z c のボクセルの層を敷き、M の底を c + h√3 + 0.02(接地)と 0.001 下に"
-    expected: "a. cloud・nearest 0 b. cloud・nearest ≈ 0.0132672(±1e-6)、closestPoint の上限 ≈ 0.0633013(±1e-9) c. 当たり無し・nearest null d. 接触点がボクセルの中心で、normal が中心 − 最近点の水平成分の向き e. 面から 0.015 は cloud・nearest 0.015、b は当たり無し、上限はどちらも 0.02 f. 接地した位置は当たり無し、0.001 下は cloud"
+    input: "偽の ShapePort(M の箱。closestPoint の上限を控える)とボクセル 1 つの bitmap の索引(v 0.05、h√3 ≈ 0.0433013)で、中心が a. M の +x の面から 0.04 b. M の縦の辺から水平に (0.04, 0.04)(距離 0.0565685) c. 縦の辺から (0.045, 0.045)(距離 0.0636396) d. b を collect 真で e. 同じ位置に代表点を置いた points の索引で、面から 0.015 と b f. 足元に中心 z c のボクセルの層を敷き、M の底を c + h√3 + 0.02(接地)と 0.001 下に g. 離れた 2 つの箱からなる形の真ん中(外接箱の中)にボクセルを置く(表面はクリアランス + h√3 より遠い)"
+    expected: "a. cloud・nearest 0 b. cloud・nearest ≈ 0.0132672(±1e-6)、closestPoint の上限 ≈ 0.0633013(±1e-9) c. 当たり無し・nearest null d. 接触点がボクセルの中心で、normal が中心 − 最近点の水平成分の向き e. 面から 0.015 は cloud・nearest 0.015、b は当たり無し、上限はどちらも 0.02 f. 接地した位置は当たり無し、0.001 下は cloud g. 外接箱の中なので形に問う(1 回)が最近点が無く、当たり無し(h > 0 で問い合わせが null を返す枝)"
 
   - id: UT-7075
     type: blackbox

@@ -1,5 +1,6 @@
 // 1 つの姿勢の当たりの判定(詳細設計 §65.9)と、形の問い合わせの口 ShapePort の型(§65.6)。three も Angular も知らない。
-// 判定は 範囲の縁 → 点群 → モデル の順。打ち切り(collect 偽)では点群の当たりの最短を求めたらモデルを問わずに返し(モデルは最初の当たりで返す)、示すとき(collect 真)だけ接触点を近い順に上限まで集める。
+// 判定は 範囲の縁 → 点群 → モデル の順。collect 偽では点群の当たりの最短を求めたらモデルを問わずに返し(モデルは最初の当たりで返す)、'hit' では最初の当たりで打ち切り、示すとき(collect 真)だけ接触点を近い順に上限まで集める。
+// 点群の代表点は、モデルの外接箱までの距離(表面までの距離の下界)がクリアランス以上なら形(BVH)に問わない(当たりの結果は変わらない)。
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
 import { type OccupancyIndex, forEachPointInBox, indexRange, insideOrientedBox, rangeOutwardNormal } from './occupancy-index.ts';
 import { PHYSICS_CONTACTS_MAX } from './physics-constants.ts';
@@ -65,7 +66,7 @@ export interface ContactResult {
    * モデル同士だけの当たり・水平の長さが取れない(天井だけ等)・collect 偽では null。壁ずりの接線への投影に使う(§65.11)。
    */
   readonly normal: Vec3 | null;
-  /** 当たった代表点・相手のうち最も近い距離(m。モデル同士の交差は 0)。collect 偽でも打ち切る前の当たりの最短は求める。当たらなければ・範囲の縁では null。当たったまま始まる移動が使う(§65.11)。 */
+  /** 当たった代表点・相手のうち最も近い距離(m。モデル同士の交差は 0)。collect 偽でも打ち切る前の当たりの最短は求める。collect 'hit' では最初に見つけた当たりの距離(最短とは限らない)。当たらなければ・範囲の縁では null。当たったまま始まる移動が使う(§65.11)。 */
   readonly nearest: number | null;
 }
 
@@ -108,26 +109,95 @@ export function hitDistance(shape: ShapePort, pose: ShapePose, p: Vec3, clr: num
   return c === null ? null : { point: c.point, distance: Math.max(0, c.distance - r) };
 }
 
+/**
+ * 判定の詳しさ。true は接触点・法線まで集める(示すとき)、false は当たりの有無と最短の距離(当たったまま始まる移動の規則 B。§65.11)、
+ * 'hit' は当たりの有無だけで、点群も最初の当たりで打ち切る(ドラッグの刻み・二分・落とし直しの持ち上げ)。
+ * { below } は当たったまま始まる移動の試す位置(§65.11 の規則 B。below = d0 − 幅)。最短を厳密に求めず、below より近い点群の点を見つけた時点で止めてその距離を nearest に返す。
+ * 無ければ点群の当たりの有無を確かめ(モデルを問うときだけ。最初の当たりで止める)、当たりがあれば nearest を below 以上(0 未満にしない)にしてモデルを問わずに返す。
+ * 「nearest < below か」は collect 偽の結果と同じになる(その他の欄は当たり候補の判定にしか使わない)。
+ */
+export type ContactCollect = boolean | 'hit' | { readonly below: number };
+
+/** 点 (x, y, z) から箱 b までの距離の 2 乗(中なら 0)。箱がモデルの外接箱なら、表面までの距離の下界。 */
+function boxDistanceSq(b: Box3, x: number, y: number, z: number): number {
+  const dx = x < b.min[0] ? b.min[0] - x : x > b.max[0] ? x - b.max[0] : 0;
+  const dy = y < b.min[1] ? b.min[1] - y : y > b.max[1] ? y - b.max[1] : 0;
+  const dz = z < b.min[2] ? b.min[2] - z : z > b.max[2] ? z - b.max[2] : 0;
+  return dx * dx + dy * dy + dz * dz;
+}
+
+/** 走査で z が z より上の代表点だけ半径を clearance に広げる注文(壁ずりの法線の点を、止めた当たりと同じ走査で集める。§65.11)。 */
+export interface CloudAbove {
+  readonly z: number;
+  readonly clearance: number;
+}
+
+/**
+ * 点群の当たりの走査(§65.9)。外接箱 + 半径の箱(z の下限は zMin)の代表点のうち、当たり(距離 < 半径 − 1 nm)になるものを visit に渡す(visit が偽を返せば止める)。
+ * 半径はふだん clr、above があれば z が above.z より上の代表点だけ max(clr, above.clearance)。
+ * 外接箱までの距離が半径より遠い代表点は形に問わない(表面までの距離 ≥ 箱までの距離なので当たりにならない)。
+ */
+export function forEachCloudHit(index: OccupancyIndex, shape: ShapePort, pose: ShapePose, bounds: Box3, clr: number, zMin: number, visit: (x: number, y: number, z: number, c: { readonly point: Vec3; readonly distance: number }) => boolean, above?: CloudAbove): void {
+  const big = above === undefined ? clr : Math.max(clr, above.clearance);
+  const wide: Box3 = { min: [bounds.min[0] - big, bounds.min[1] - big, zMin], max: [bounds.max[0] + big, bounds.max[1] + big, bounds.max[2] + big] };
+  forEachPointInBox(index, wide, (x, y, z, h) => {
+    const r = above !== undefined && z > above.z ? big : clr;
+    // 外接箱までの距離がこれ以上の代表点は当たらない(h > 0 は球の半径 h√3 を足す)。丸めの幅の半分だけ手前で切る。
+    const s = r - CONTACT_EPS_M / 2 + (h === 0 ? 0 : h * Math.sqrt(3));
+    if (s > 0 && boxDistanceSq(bounds, x, y, z) >= s * s) return true;
+    const c = hitDistance(shape, pose, [x, y, z], r, h);
+    // 接地の高さ(支持 + クリアランス)で単精度の丸めが当たりにしないよう、未満を 1 nm の幅で見る。
+    if (c === null || !(c.distance < r - CONTACT_EPS_M)) return true;
+    return visit(x, y, z, c);
+  });
+}
+
+/** 止めた当たりの判定(collect 真)と同じ走査で、底 z より上の距離 < clearance の代表点を集める注文(§65.11 の壁ずりの法線)。found に走査の順で足す。 */
+export interface WideCollect extends CloudAbove {
+  readonly found: { readonly point: Vec3; readonly distance: number }[];
+}
+
 /** 1 つの姿勢の当たり(詳細設計 §65.9)。 */
-export function judgeContact(index: OccupancyIndex, shape: ShapePort, pose: ShapePose, others: readonly ContactModel[], settings: ContactSettings, collect: boolean, contactsMax: number = PHYSICS_CONTACTS_MAX): ContactResult {
+export function judgeContact(index: OccupancyIndex, shape: ShapePort, pose: ShapePose, others: readonly ContactModel[], settings: ContactSettings, collectMode: ContactCollect, contactsMax: number = PHYSICS_CONTACTS_MAX, wide?: WideCollect): ContactResult {
+  const collect = collectMode === true;
+  const firstOnly = collectMode === 'hit';
+  const below = typeof collectMode === 'object' ? collectMode.below : null;
   const bounds = shape.bounds(pose);
   if (settings.outside === 'stop' && !insideRange(index, bounds)) return { hit: true, kind: 'edge', contacts: [], models: [], normal: collect ? rangeOutwardNormal(index, bounds) : null, nearest: null };
   let kind: ContactKind | null = null;
   const found: { readonly point: Vec3; readonly surface: Vec3; readonly distance: number }[] = [];
   const clr = settings.clearance;
   let nearest: number | null = null;
-  if (settings.targets.cloud && clr > 0) {
-    const wide: Box3 = { min: [bounds.min[0] - clr, bounds.min[1] - clr, bounds.min[2] - clr], max: [bounds.max[0] + clr, bounds.max[1] + clr, bounds.max[2] + clr] };
-    forEachPointInBox(index, wide, (x, y, z, h) => {
-      const c = hitDistance(shape, pose, [x, y, z], clr, h);
-      // 接地の高さ(支持 + クリアランス)で単精度の丸めが当たりにしないよう、未満を 1 nm の幅で見る。
-      if (c === null || !(c.distance < clr - CONTACT_EPS_M)) return true;
+  if (settings.targets.cloud && clr > 0 && below !== null) {
+    // below より近い点だけを形に問う(判定の半径を below + 1 nm にすると、forEachCloudHit の「距離 < 半径 − 1 nm」が「距離 < below」になる)。below < d0 < clr なので半径は clr より小さい。
+    let near: number | null = null;
+    if (below > 0) {
+      forEachCloudHit(index, shape, pose, bounds, below + CONTACT_EPS_M, bounds.min[2] - below - CONTACT_EPS_M, (_x, _y, _z, c) => {
+        near = c.distance;
+        return false;
+      });
+    }
+    if (near !== null) return { hit: true, kind: 'cloud', contacts: [], models: [], normal: null, nearest: near };
+    // below より近い点は無い。collect 偽は点群の当たりがあればモデルを問わずに返すので、モデルを問うときだけ点群の当たりの有無を確かめる。
+    if (!settings.targets.models || !others.some(isCounterpart)) return NO_CONTACT;
+    let any = false;
+    forEachCloudHit(index, shape, pose, bounds, clr, bounds.min[2] - clr, () => {
+      any = true;
+      return false;
+    });
+    if (any) return { hit: true, kind: 'cloud', contacts: [], models: [], normal: null, nearest: Math.max(below, 0) };
+  } else if (settings.targets.cloud && clr > 0) {
+    const above = collect && wide !== undefined ? wide : undefined;
+    forEachCloudHit(index, shape, pose, bounds, clr, bounds.min[2] - clr, (x, y, z, c) => {
+      if (above !== undefined && z > above.z && c.distance < above.clearance - CONTACT_EPS_M) above.found.push({ point: [x, y, z], distance: c.distance });
+      // 広げた半径でだけ当たる点は、この判定の当たりにしない。
+      if (!(c.distance < clr - CONTACT_EPS_M)) return true;
       kind = 'cloud';
       if (nearest === null || c.distance < nearest) nearest = c.distance;
       if (collect) found.push({ point: [x, y, z], surface: c.point, distance: c.distance });
-      // 打ち切りでも最短は要るので、点の走査は最後まで回す(モデルの交差は問わずに返す)。
-      return true;
-    });
+      // collect 偽でも最短は要るので、点の走査は最後まで回す(モデルの交差は問わずに返す)。'hit' だけ最初の当たりで止める。
+      return !firstOnly;
+    }, above);
     if (kind !== null && !collect) return { hit: true, kind, contacts: [], models: [], normal: null, nearest };
   }
   const models: string[] = [];

@@ -28,6 +28,7 @@ meta:
     physics_bitmap_ts_branch: "索引の方式(代表点 / 疎ビットマップ、20261108-site-vantage-physics-index-bitmap、2026-11-08)。簡易物理 scoped 25 ファイル 790 件で簡易物理の 16 ファイルだけを計測。分岐 100 目標: occupancy-index 100(101/101)・index-build 100(57/57)・contact 100(56/56)・shared/model-physics 100(156/156)達成、physics-protocol 92.00(23/25、未達。100・130 行目)。90 以上目標: index-run 97.37(37/38)・index-cache 100(42/42)・model-physics.service 97.51(196/201)・physics-index-store 100(36/36)・settings-store 98.94(187/189)達成。参考 sweep・drop・height-map・surface-normal 100、model-shape 94.12"
     physics_ts_branch: "分岐 100 目標: contact 100 / occupancy-index 97.8(45/46)/ drop 95.0(57/60)/ height-map 93.8(15/16)/ index-build 93.1(27/29)/ surface-normal 90.0(9/10)/ sweep 89.5(51/57)/ physics-protocol 82.6(19/23)/ shared/model-physics 91.7(133/145)は未達(contact 以外)。90 以上目標: index-cache 91.3 達成 / index-run 82.3(28/34)・model-shape 73.1(19/26)・physics-index-store 83.3(30/36)・model-physics.service 62.8(118/188)は未達。対象合計 83.5(614/735)、行 96.1"
     physics_tiled_ts_branch: "タイル単位の構築と塊の読み書き(20261108-site-vantage-physics-index-tiled-build、2026-11-08)。簡易物理 scoped 27 ファイル 934 件で簡易物理の 16 ファイルだけを計測。分岐 100 目標: occupancy-index 100(101/101)・index-build 100(128/128)・physics-protocol 100(26/26)・contact・drop・sweep・height-map・surface-normal 100・shared/model-physics 100(159/159)達成。90 以上目標: index-run 100(69/69)・index-cache 100(71/71)・physics-index-store 96.90(94/97。115・156・187 行目の if の片側が未到達)・model-physics.service 97.63(206/211。150・497・537・544 行目の ?? / || の右側と 293 行目の if)・settings-store 98.94(187/189)達成。model-shape 94.11(32/34、90 以上目標で達成)。対象合計 99.1(1329/1341)・行 99.35"
+    physics_drag_ts_branch: "ドラッグ高速化(20261108-site-vantage-physics-drag-slow、2026-11-08)。test/renderer/physics で計測: 1 回目は contact 分岐 95.37(未到達 183-188 行目)・sweep 99.1(183 行目)・drop 100。デバッグ者が「補」の it を足した後の 2 回目(415 件)は contact・sweep・drop とも分岐 100(行・関数・文も 100)"
     hide_outline_scope: "スペースクリアの 3D 枠線 UT-6869〜6882(2026-11-06)。vitest v8 は hide-volume.ts と hide-volume-layer.ts だけを回した値"
     hide_outline_ts_branch: "合計 分岐 98.68 / 行 99.55。hide-volume-layer.ts 分岐 95.45・行 98.71(116 行目が未到達)。hide-volume.ts は表に出ない(全 100%)"
     pyenv_scope: "Python の環境をアプリに閉じる UT-7100〜7115・W3020〜3024(2026-11-07)。vitest v8 は対象 3 ディレクトリだけを回した値"
@@ -35,16 +36,17 @@ meta:
   last_run:
     date: '2026-11-08'
     by: 単体試験実行者(unit-test-runner)
-    task: ../../tasks/doing/20261108-site-vantage-physics-index-tiled-build.md
-    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest・v8 カバレッジ(devcontainer の Node 22)。作業ツリーは未コミットのタイル単位の構築と塊の読み書きの改修を含む。E2E の実行者が並行して動いている"
-    command: "npm run typecheck(exit 0)→ 対象 8 ファイル群(test/main/ipc・physics-index-store・preload、renderer/app/model3d/model-physics-panel、renderer/physics、renderer/services/model-physics.service、shared/bridge-api・model-physics)173 suites 666 件 pass → 簡易物理 scoped(meta.command_scoped の 15 パス)27 ファイル 934 件 pass(--coverage.include で簡易物理の 16 ファイルを絞って計測)→ npx vitest run --coverage 全件 490 ファイル 7,102 件中 8 件 fail(→ common_causes[2]、5 ファイルの単独の再実行で 106 件 pass)。pytest・npm ci・npm run build は今回の範囲外。check_test_results・check_docs_yaml --feature site-vantage は exit 0"
-    command_scoped: "npx vitest run test/shared/model-physics test/renderer/physics test/main/physics-index-store test/main/ipc test/main/cache/cache-service test/main/settings-store test/renderer/services/model-physics.service test/renderer/services/settings.service test/renderer/services/crop.service test/renderer/view/model3d/model3d-layer test/renderer/view/model3d/model3d-controller test/renderer/app/model3d/model-physics-panel test/renderer/mesh/mesh-voxel test/shared/bridge-api test/main/preload(27 ファイル 934 件 pass・exit 0)"
-    summary: {pass: 36, fail: 0, blocked: 0, untested: 0}   # 範囲: 20261108-site-vantage-physics-index-tiled-build の新規 UT-7078〜7098 と期待を見直した UT-7001・7005・7006・7007・7008・7010・7011・7012・7014・7066・7067・7068・7076・UT-175・UT-177。全件の回帰で落ちた 8 件(UT-2046 b・UT-1743・UT-1745 ×2・UT-1747・UT-W951・UT-2094・UT-7059 b)は対象外で、results は書き換えていない
-    not_executed: "(1) meta.command の npm ci・npm run build・inference / cad / ocr の pytest は E2E の実行者が並行して node_modules とビルドを使うため、オーケストレータの指示で流していない(今回の変更は TypeScript のみ)。(2) 全件の --coverage は 8 件 fail で exit 1 のため全体のカバレッジは採らず、scoped の対象で取った。(3) 分岐の目標はすべて達成(100 目標のファイルは全て 100、90 以上目標の最小は model-shape 94.11)。未到達の分岐は physics-index-store 3(115・156・187 行目)と model-physics.service 5(150・293・497・537・544 行目)と settings-store 2(319・323 行目)と model-shape 2"
+    task: ../../tasks/doing/20261108-site-vantage-physics-drag-slow.md
+    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest・v8 カバレッジ(Node 22)。作業ツリーは未コミットのドラッグ高速化(contact・sweep・drop の問い合わせ打ち切りと外接箱の近道)を含む。E2E の実行者が並行して node_modules とビルドを使うため全件は流していない"
+    command: "npm run typecheck(exit 0)→ 対象 2 spec(contact.test.ts・sweep.test.ts)80 件 pass(UT-7022 7 件・UT-7032 4 件・UT-7033 7 件)→ 回帰 npx vitest run test/renderer/physics test/renderer/services/model-physics.service test/renderer/view/model3d test/renderer/app/model3d 47 ファイル 716 件 pass → npx vitest run --coverage test/renderer/physics 11 ファイル 352 件 pass。check_test_results・check_docs_yaml --feature site-vantage は下記の実行で exit 0"
+    command_scoped: "npx vitest run test/renderer/physics test/renderer/services/model-physics.service test/renderer/view/model3d test/renderer/app/model3d"
+    summary: {pass: 3, fail: 0, blocked: 0, untested: 0}   # 範囲: 20261108-site-vantage-physics-drag-slow の UT-7022・7032・7033 の 3 ID だけ(他の ID は触れていない)
+    not_executed: "(1) 全件の vitest・npm ci・npm run build・pytest は E2E の実行者が並行して node_modules とビルドを使うため、オーケストレータの指示で流していない。(2) カバレッジは contact・sweep の分岐が 100 に届かなかった(contact 95.37 の 183-188 行目、sweep 99.1 の 183 行目が未到達)。drop は表に出ず 100。ケースの合否は pass だが、分岐 100 の目標は未達 → common_causes[3]"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "[0] 2026-11-07 CAD の絞った実行に --coverage を付けた回で、テストは 437 件 pass のまま Unhandled Rejection『EnvironmentTeardownError: [vitest-worker]: Closing rpc while \"onUserConsoleLog\" was pending』(test/main/test-hooks.test.ts 由来)が出て vitest が exit 1(--coverage を付けたもう 1 回も 437 件 pass で exit 1。json 出力のため原因の文は未取得)。--coverage なしの同じ対象と、test-hooks 単独(--coverage あり 2 回・なし 1 回)では出ない。負荷の高いときに後片付けと console 出力が競る間欠の事象とみられる(未修正)"
       - "[1] 2026-11-08 全件の npx vitest run --coverage(inference の pytest 46 分の直後・E2E の並行実行の下)で、今回の変更と無関係の 6 件が落ちた: test/main/ivion-client の UT-18 c は一時フォルダの片付けで ENOTEMPTY(/tmp/sv-main-*)、test/main/mesh/mesh-pano の UT-2046 b と test/renderer/ai/label-candidates の UT-1745 ×2・UT-1747・UT-W951 は 5 秒のタイムアウト。3 ファイルの単独の再実行では 148 件すべて pass。負荷による間欠と見ているが、根拠は再実行の 1 回だけ"
       - "[2] 2026-11-08 全件の npx vitest run --coverage(E2E の並行実行の下)で、今回の変更と無関係の 8 件が既定の 5 秒(UT-7059 b は 60 秒)のタイムアウトで落ちた: test/main/mesh/mesh-pano の UT-2046 b、test/renderer/ai/depth-grid の UT-1743、label-candidates の UT-1745 ×2・UT-1747・UT-W951、test/renderer/mesh/mesh-voxel の UT-2094、test/renderer/physics/sweep の UT-7059 b。5 ファイルの単独の再実行で 106 件すべて pass(mesh-voxel・sweep は scoped でも pass)。common_causes[1] と同じ負荷による間欠と見ているが、根拠は再実行の 1 回だけ"
+      - "[3] 2026-11-08 ドラッグ高速化(20261108-site-vantage-physics-drag-slow)の後、test/renderer/physics の --coverage で contact.ts の分岐 95.37(183-188 行目: collect 偽でモデルを問うときの点群の当たりの確認 any の枝)と sweep.ts の分岐 99.1(183 行目)が未到達。UT-7022 f・g・UT-7032 c・d・UT-7033 e〜g は pass だが、この枝を踏む it が無い。仕様作成者がケースを足すか、実装者が不要な枝を整理する必要がある(2026-11-08 解消: デバッグ者が UT-7022・UT-7074・UT-7033 の describe に「補」の it を足し、contact・sweep・drop とも分岐 100 に戻した)"
 results:
   UT-170: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-171: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
@@ -1396,7 +1398,7 @@ results:
   UT-7019: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
   UT-7020: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 2 件すべて pass。"}
   UT-7021: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
-  UT-7022: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
+  UT-7022: {status: pass, date: '2026-11-08', note: "vitest(contact.test.ts)で該当 it 7 件(a〜e の 5 件 + f・g の 2 件)すべて pass。回帰 716 件も pass。contact の分岐は 95.37 で 100 未達 → common_causes[3]。"}
   UT-7023: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
   UT-7024: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
   UT-7025: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 2 件すべて pass。"}
@@ -1406,8 +1408,8 @@ results:
   UT-7029: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 7 件すべて pass。"}
   UT-7030: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 4 件すべて pass。"}
   UT-7031: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 8 件すべて pass。"}
-  UT-7032: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 2 件すべて pass。"}
-  UT-7033: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 4 件すべて pass。"}
+  UT-7032: {status: pass, date: '2026-11-08', note: "vitest(sweep.test.ts)で該当 it 4 件(a・b の 2 件 + c・d の 2 件)すべて pass。sweep の分岐は 99.1 で 100 未達 → common_causes[3]。"}
+  UT-7033: {status: pass, date: '2026-11-08', note: "vitest(sweep.test.ts)で該当 it 7 件(a〜d の 4 件 + e〜g の 3 件)すべて pass。"}
   UT-7034: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
   UT-7035: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 7 件すべて pass。"}
   UT-7036: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}

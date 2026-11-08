@@ -1,7 +1,7 @@
 // 落とす(詳細設計 §65.10)。three も Angular も知らない。座標はすべて I(索引の原点 o からの相対・サイトの軸)。
 // 1. 始点(xy と走査の始まりの高さ H) 2. 足元の格子ごとの支持 3. 落差と接している格子の割合 4. 割合が足りなければ H を下げて探し直す 5. 落下先 6. 置いて確かめる(持ち上げ)。
 import type { Vec3 } from '../../shared/node-box.ts';
-import { type ContactModel, type ContactResult, type ContactSettings, type Quat, type ShapePort, isCounterpart, judgeContact } from './contact.ts';
+import { type ContactCollect, type ContactModel, type ContactResult, type ContactSettings, type Quat, type ShapePort, isCounterpart, judgeContact } from './contact.ts';
 import { type FootCell, type HeightMap, baseCells, footCells } from './height-map.ts';
 import { type OccupancyIndex, columnTop, insideOrientedBox } from './occupancy-index.ts';
 import { PHYSICS_BISECT_STEPS, PHYSICS_DROP_ITER_MAX } from './physics-constants.ts';
@@ -161,7 +161,7 @@ export function drop(input: DropInput): DropResult {
   const start = dropStart(input);
   const settled = settleZ(input, start.x, start.y, start.h);
   const at = (z: number): Vec3 => [start.x, start.y, z];
-  const judge = (z: number, collect: boolean): ContactResult => judgeContact(index, shape, { position: at(z), quaternion }, others, settings, collect);
+  const judge = (z: number, collect: ContactCollect): ContactResult => judgeContact(index, shape, { position: at(z), quaternion }, others, settings, collect);
   const first = judge(settled.z, true);
   const { kind, ratio } = settled;
   if (!first.hit) return { position: at(settled.z), kind, ratio, contact: first };
@@ -173,14 +173,14 @@ export function drop(input: DropInput): DropResult {
   const step = settings.voxel > 0 ? settings.voxel : settings.stepHeight;
   while (clear === null && lo < top) {
     const next = Math.min(top, lo + step);
-    if (judge(next, false).hit) lo = next;
+    if (judge(next, 'hit').hit) lo = next;
     else clear = next;
   }
   if (clear === null) return { position: at(settled.z), kind, ratio, contact: first };
   let hi = clear;
   for (let i = 0; i < PHYSICS_BISECT_STEPS; i++) {
     const mid = (lo + hi) / 2;
-    if (judge(mid, false).hit) lo = mid;
+    if (judge(mid, 'hit').hit) lo = mid;
     else hi = mid;
   }
   return { position: at(hi), kind, ratio, contact: judge(hi, true) };

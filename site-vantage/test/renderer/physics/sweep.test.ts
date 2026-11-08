@@ -4,7 +4,8 @@ import type { Vec3 } from '../../../src/shared/node-box.ts';
 import { buildHeightMap } from '../../../src/renderer/physics/height-map.ts';
 import { settleZ } from '../../../src/renderer/physics/drop.ts';
 import { type SweepResult, type SweepSettings, sweepMove, wallNormal } from '../../../src/renderer/physics/sweep.ts';
-import { type Quat, type ShapePort, type ShapePose, judgeContact } from '../../../src/renderer/physics/contact.ts';
+import { type Quat, type ShapePort, type ShapePose, type WideCollect, judgeContact } from '../../../src/renderer/physics/contact.ts';
+import { PHYSICS_CONTACTS_MAX } from '../../../src/renderer/physics/physics-constants.ts';
 import { FLOOR, FakeShape, ID, SETTINGS, TiltedBox, aboutX, makeIndex, modelM, other, plane, site, toI, wallX, wallY } from './physics-fakes.ts';
 
 const BIG_FLOOR = plane(-5.2, 5.2, -1, 1, 0, 0.1);
@@ -437,5 +438,68 @@ describe('UT-7060 内角(x 1 と y 1 の 2 面)では点が直線に並ばない
     const r = move(points, [0.73, 0.73, 0.02], [2, 2, 0.02]);
     expect(r.kind).toBe('stopped');
     r.site.forEach((v, a) => expect(v).toBeCloseTo([0.73, 0.73, 0.02][a]!, 6));
+  });
+});
+
+describe('UT-7032 c・d 問い合わせの打ち切りと外接箱の近道: 床に置いた 1 m の立方体の 1 回の移動は、床の点を形に問わずに p1 へ進む', () => {
+  it('c. (0, 0) から (0.05, 0) へ free で進み、形への最短の問い合わせは足元の床の点の数(441)の 1/10 未満', () => {
+    const cube = new FakeShape([{ min: [-0.5, -0.5, 0], max: [0.5, 0.5, 1] }]);
+    const r = move(FLOOR, [0, 0, 0.02], [0.05, 0, 0.02], {}, true, cube);
+    expect(r.kind).toBe('free');
+    r.site.forEach((v, a) => expect(v).toBeCloseTo([0.05, 0, 0.02][a]!, 6));
+    expect(cube.calls.closest).toBeLessThan(44);
+  });
+  it('d. 床へ 0.01 沈んで当たったまま始まる (0, 0, 0.01) → (0.05, 0, 0.01) は p1 へ進み、形への最短の問い合わせは床の点の数(14,641)の 1/10 未満', () => {
+    const cube = new FakeShape([{ min: [-0.5, -0.5, 0], max: [0.5, 0.5, 1] }]);
+    const r = move(FLOOR, [0, 0, 0.01], [0.05, 0, 0.01], {}, true, cube);
+    expect(r.kind).toBe('free');
+    expect(r.site[0]).toBeCloseTo(0.05, 6);
+    expect(r.site[1]).toBeCloseTo(0, 6);
+    expect(cube.calls.closest).toBeLessThan(FLOOR.length / 10);
+  });
+});
+
+describe('UT-7033 e〜g 外接箱の近道で床の点を形に問わない: 床に置いた 1 m の立方体を壁へ斜めに押す 1 回の移動は、床の点を形に問わずに壁ずりする', () => {
+  it('e. (0.77, 0) から (0.82, 0.03) は slid で y へ進み、形への最短の問い合わせは床の点の数(14,641)の 1/10 未満', () => {
+    const cube = new FakeShape([{ min: [-0.5, -0.5, 0], max: [0.5, 0.5, 1] }]);
+    const r = move([...FLOOR, ...wallX(1.3, -2, 2, 0, 1.5)], [0.77, 0, 0.02], [0.82, 0.03, 0.02], {}, true, cube);
+    expect(r.kind).toBe('slid');
+    expect(r.site[0]).toBeLessThanOrEqual(0.78 + 1e-6);
+    expect(r.site[1]).toBeGreaterThan(0.01);
+    expect(cube.calls.closest).toBeLessThan(FLOOR.length / 10);
+  });
+  it('f. 止めた当たりの判定と同じ走査で集めた点の wallNormal は、走査し直した wallNormal と同じ法線(斜めの壁)', () => {
+    const points = [...FLOOR, ...wallX(0, -2, 2, 0, 1.5).map((p) => [1.2 + p[1] * 0.3, p[1], p[2]] as Vec3)];
+    const index = makeIndex(points);
+    const cube = new FakeShape([{ min: [-0.5, -0.5, 0], max: [0.5, 0.5, 1] }]);
+    const at: ShapePose = { position: toI([0.69, 0, 0.02]), quaternion: ID };
+    const wide: WideCollect = { z: cube.bounds(at).min[2], clearance: SETTINGS.clearance + SETTINGS.voxel, found: [] };
+    const stopContact = judgeContact(index, cube, at, [], SETTINGS, true, PHYSICS_CONTACTS_MAX, wide);
+    expect(stopContact).toEqual(judgeContact(index, cube, at, [], SETTINGS, true));
+    expect(stopContact.kind).toBe('cloud');
+    const merged = wallNormal(index, cube, at, stopContact, SETTINGS, wide.found);
+    expect(merged).not.toBeNull();
+    expect(merged).toEqual(wallNormal(index, cube, at, stopContact, SETTINGS));
+  });
+  it('g. 壁へ 5e-8 入って当たったまま始まる (0.78 + 5e-8, 0) から斜め (+0.05, +0.03) の 1 回の移動は、形への最短の問い合わせが床と壁の代表点の数の 1/10 未満', () => {
+    const points = [...FLOOR, ...wallX(1.3, -2, 2, 0, 1.5)];
+    const p0: Vec3 = [1.3 - 0.5 - 0.02 + 5e-8, 0, 0.02];
+    const start = judgeContact(makeIndex(points), new FakeShape([{ min: [-0.5, -0.5, 0], max: [0.5, 0.5, 1] }]), { position: toI(p0), quaternion: ID }, [], SETTINGS, false);
+    expect(start.hit).toBe(true);
+    expect(start.nearest!).toBeCloseTo(0.02, 6);
+    const cube = new FakeShape([{ min: [-0.5, -0.5, 0], max: [0.5, 0.5, 1] }]);
+    const r = move(points, p0, [p0[0] + 0.05, 0.03, 0.02], {}, true, cube);
+    expect(r.kind).toBe('slid');
+    expect(r.site[1]).toBeGreaterThan(0.01);
+    expect(cube.calls.closest).toBeLessThan(points.length / 10);
+  });
+  it('補. wallNormal を単体で呼ぶ(collected なし)と、底と同じ高さの床の点は走査に入っても壁の線に入れない', () => {
+    const index = makeIndex(WALL);
+    const shape = modelM();
+    // 底を床の高さ(z 0)に置き、壁 x 1 の手前で止める。
+    const at: ShapePose = { position: toI([0.74, 0, 0]), quaternion: ID };
+    const stopContact = judgeContact(index, shape, at, [], SETTINGS, true);
+    expect(stopContact.kind).toBe('cloud');
+    expectVec(wallNormal(index, shape, at, stopContact, SETTINGS), [1, 0, 0], 6);
   });
 });

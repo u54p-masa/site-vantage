@@ -6,9 +6,9 @@
 
 | ファイル | § | サイズ | 要約 |
 |---|---|---|---|
-| [README.md](README.md) | (全体) | 7.7KB | feature: site-vantage |
+| [README.md](README.md) | (全体) | 8.2KB | feature: site-vantage |
 | | 1. ドキュメント (L12) | 0.7KB | V字 | ドキュメント | |
-| | 2. 関連タスク (L26) | 6.6KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
+| | 2. 関連タスク (L26) | 7.1KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
 | [detailed-design/ai-label-provider.md](detailed-design/ai-label-provider.md) | (全体) | 11.9KB | 上位は機能設計 §14.16(functional-design/ai-label-provider… |
 | | 　15.17. 推論の口 (L3) | 11.6KB |  |
 | [detailed-design/ai-label-run.md](detailed-design/ai-label-run.md) | (全体) | 49.7KB | 一覧: GET {instance}/api/site/{siteId}/images を認証付きで… |
@@ -332,7 +332,7 @@
 | [detailed-design/model-physics-ui.md](detailed-design/model-physics-ui.md) | (全体) | 8.2KB | §65 の区画と処理の流れの部分。全体は detailed-design/model-physics… |
 | | 　65.14. 区画(`model-physics-panel.ts`) (L5) | 4.5KB | 部品 sv-model-physics-panel。入力は無く、ModelPhysicsServic… |
 | | 　65.15. 処理の流れ (L16) | 3.2KB | 置く: 3D 表示のメニューの「3D モデルを追加」「3D モデルライブラリから追加」と、ライブラリ… |
-| [detailed-design/model-physics.md](detailed-design/model-physics.md) | (全体) | 48.8KB | 機能設計は functional-design.md §65(functional-design/m… |
+| [detailed-design/model-physics.md](detailed-design/model-physics.md) | (全体) | 49.9KB | 機能設計は functional-design.md §65(functional-design/m… |
 | | 65. 3D モデルの簡易物理 (L3) | 0.7KB |  |
 | | 　65.1. ファイル構成 (L7) | 4.9KB | 置き場 src/renderer/physics/ を新しく起こす。three を知るのは mode… |
 | | 　65.2. 定数と設定の既定値 (L52) | 5.5KB | 既定・範囲・意味の正は機能設計 §65.9.1。読み込みでは範囲の外の値をその項目の既定にし、pat… |
@@ -342,17 +342,17 @@
 | | 　65.6. モデルの形(`model-shape.ts`) (L123) | 1.1KB | 構築: 層の collectRootLocalMeshes(outer, 補助の表示) で外側の局所… |
 | | 　65.7. 底面の高さマップ(`height-map.ts`) (L130) | 0.8KB | 形: 今の姿勢と尺度の外接箱の xy を bottomSpacing の格子に切り、格子の中心から上… |
 | | 　65.8. 法線と面の向き(`surface-normal.ts`) (L137) | 0.7KB | 配置のクリックの手がかり(§65.15.1)は当たった点・源(点群かメッシュ)・法線(求まらなければ… |
-| | 　65.9. 当たりの判定(`contact.ts`) (L143) | 4.3KB | 1 つの姿勢について、当たりの有無・種類(cloud・model・edge)・接触点(近い順に PH… |
+| | 　65.9. 当たりの判定(`contact.ts`) (L143) | 4.5KB | 1 つの姿勢について、当たりの有無・種類(cloud・model・edge)・接触点(近い順に PH… |
 | | 　65.10. 落とす(`drop.ts`) (L161) | 3.5KB | 入力は手がかり(無ければ今の位置)・面の向き・高さマップ・索引・相手の形・設定・落下先の高さ、出力は… |
-| | 　65.11. 止まる・滑る(`sweep.ts`) (L175) | 6.1KB | ドラッグの 1 回の移動は、最後に通れた姿勢 from(位置 p0 と四元数)と、ギズモが求めた姿勢… |
+| | 　65.11. 止まる・滑る(`sweep.ts`) (L175) | 6.4KB | ドラッグの 1 回の移動は、最後に通れた姿勢 from(位置 p0 と四元数)と、ギズモが求めた姿勢… |
 | | 　65.12. 状態のサービス(`model-physics.service.ts`) (L204) | 5.4KB | signal | 中身 | |
 | | 　65.13. 層への表示(`model3d-layer.ts`・`physics-marks.ts`) (L240) | 1.5KB | setPhysicsTint(id, tint): hit は PHYSICS_HIT_COLOR、… |
 | | 　65.14. 区画(`model-physics-panel.ts`) (L248) | 0.0KB | → model-physics-ui.md |
 | | 　65.15. 処理の流れ (L252) | 0.0KB | → model-physics-ui.md |
-| | 　65.16. なぜその構造か (L256) | 3.4KB | 判定を three に依らない純関数にし、BVH を ShapePort で包んだ: 分岐の境界(段… |
-| | 　65.17. 既知の制約 (L271) | 2.8KB | points のタイルの内外は VoxelAccumulator と同じ 0.1 mm に丸めた座標… |
-| | 　65.18. 対応関係 (L286) | 1.6KB | 単体試験の欄は test-unit/model-physics.yml・model-physics-… |
-| | 　65.19. 単体試験の分け方 (L304) | 5.2KB | shared/model-physics.ts・occupancy-index.ts・index-b… |
+| | 　65.16. なぜその構造か (L256) | 3.7KB | 判定を three に依らない純関数にし、BVH を ShapePort で包んだ: 分岐の境界(段… |
+| | 　65.17. 既知の制約 (L272) | 2.7KB | points のタイルの内外は VoxelAccumulator と同じ 0.1 mm に丸めた座標… |
+| | 　65.18. 対応関係 (L287) | 1.6KB | 単体試験の欄は test-unit/model-physics.yml・model-physics-… |
+| | 　65.19. 単体試験の分け方 (L305) | 5.6KB | shared/model-physics.ts・occupancy-index.ts・index-b… |
 | [detailed-design/model3d-2.md](detailed-design/model3d-2.md) | (全体) | 48.2KB | model-loader.ts の入口は「拡張子とバイト列と取り消しの signal」を受け、{ro… |
 | | 　14.5. ローダの移植の形 (L3) | 5.3KB |  |
 | | 　14.6. 重畳と拾う口 (L38) | 6.4KB | Model3dLayer は ViewEngine.scene に 1 つの Group(名前 sv… |
@@ -921,7 +921,7 @@
 | | 　61.10. 他の機能との関係 (L176) | 0.6KB | 3D モデル(§13): 判定はモデルの記録も保存先も変えない。操作モード「干渉チェック」はロックを… |
 | | 　61.11. 対応関係 (L183) | 1.9KB | 要件 | 機能設計 | |
 | | 　61.12. 既知の制約 (L215) | 0.9KB | 簡易は箱の判定なので、モデルの形が箱を満たさない所の点も干渉として数える(§6.61)。高精度は表面… |
-| [functional-design/model-physics.md](functional-design/model-physics.md) | (全体) | 45.3KB | 要件 §3.65(REQ-1024〜REQ-1032)を実現する。詳細設計は detailed-de… |
+| [functional-design/model-physics.md](functional-design/model-physics.md) | (全体) | 46.1KB | 要件 §3.65(REQ-1024〜REQ-1032)を実現する。詳細設計は detailed-de… |
 | | 65. 3D モデルの簡易物理 (L3) | 0.6KB |  |
 | | 　65.1. 方式の選択 (L7) | 3.4KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　65.2. 構成 (L19) | 1.8KB | !簡易物理の構成要素と、3D モデル・クロップ・点群の読み出しとの関係 |
@@ -929,13 +929,13 @@
 | | 　65.4. 区画の「簡易物理」の節 (L43) | 3.5KB | 「3D モデル」の区画の最下部(一覧・操作パネル・干渉チェックの枠の下)に「簡易物理」の節を置く。サ… |
 | | 　65.5. 占有の索引 (L69) | 7.1KB | 索引の範囲は、クロップの箱(§9.4)の各面を外へ一定の幅(内部の値。クリアランスの上限 20 cm… |
 | | 　65.6. 落として置く (L146) | 6.6KB | 簡易物理を入れて索引があるとき、次の場面でモデルの位置を落とした位置に決める。落とした位置はそのモデ… |
-| | 　65.7. ドラッグで止まる・滑る (L196) | 9.1KB | 置こうとする位置・姿勢のモデルについて、次の 2 段で当たりを見る。 |
-| | 　65.8. 表示 (L241) | 1.3KB | 3D モデルの層(§13.18)に、モデルの補助の表示として足す。拾う源と選択の対象には入れない(§… |
+| | 　65.7. ドラッグで止まる・滑る (L196) | 9.4KB | 置こうとする位置・姿勢のモデルについて、次の 2 段で当たりを見る。 |
+| | 　65.8. 表示 (L241) | 1.5KB | 3D モデルの層(§13.18)に、モデルの補助の表示として足す。拾う源と選択の対象には入れない(§… |
 | | 　65.9. 設定と保存 (L255) | 4.5KB | 設定のファイル(§3.3)に次を足す。ボクセルの大きさ v と索引の方式は、クロップの箱(§9.7)… |
 | | 　65.10. 失敗と中止 (L289) | 1.4KB | 理由 | 文言 | 振る舞い | |
 | | 　65.11. 他の機能との関係 (L302) | 1.2KB | 3D モデル(§13): 落とした位置・止まった位置は、ふだんの変形と同じく未保存の変形になる。記録… |
 | | 　65.12. 対応関係 (L311) | 0.8KB | 機能試験のケースは試験仕様のパーツ test-functional/model-physics.ym… |
-| | 　65.13. 既知の制約と後の拡張 (L327) | 3.0KB | 飲み込み: 当たりは表面までの距離で見るので、モデルが点群の塊を表面から離れた内側に丸ごと飲み込んだ… |
+| | 　65.13. 既知の制約と後の拡張 (L327) | 3.3KB | 飲み込み: 当たりは表面までの距離で見るので、モデルが点群の塊を表面から離れた内側に丸ごと飲み込んだ… |
 | [functional-design/model3d-2.md](functional-design/model3d-2.md) | (全体) | 30.7KB | 図は見え方を示すものであり、要素と条件の正は各節の本文と §13.27 の差分表とする。 |
 | | 　13.8. UI イメージ (L3) | 2.2KB |  |
 | | 　13.9. 右パネルのタブ (L33) | 1.2KB | 右パネルのタブは右ツールバー(§21)に置き換えた(2026-11-04)。 以下は置き換える前の記… |
@@ -1418,7 +1418,7 @@
 | | 　6.2. 実装の前提 (L369) | 1.6KB | 置き場はリポジトリ直下の site-vantage/、構成は Electron + Angular … |
 | | 　6.3. 既知の制約 (L382) | 1.3KB | IVION が発行した refresh token を持たないセッション(Cognito の ID … |
 | | 　6.4. 本書で補った値 (L390) | 3.7KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
-| [test-functional.md](test-functional.md) | (全体) | 67.5KB | feature: site-vantage |
+| [test-functional.md](test-functional.md) | (全体) | 68.1KB | feature: site-vantage |
 | | 1. テストケース (L11) | 6.8KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
 | | 2. 前提環境 (L59) | 0.0KB |  |
 | | 　2.1. 起動(手順 L) (L61) | 2.5KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
@@ -1441,7 +1441,7 @@
 | | 　2.18. 言語とテーマの切り替えの読み替え(2026-11-06) (L289) | 0.9KB | 見本は site-vantage/e2e/top-bar.spec.ts(FT-4000〜FT-40… |
 | | 　2.19. 簡易物理と 3D モデルの操作の組み合わせ(FT-4730〜FT-4799) (L296) | 5.7KB | ケースは test-functional/model-physics-ops.yml。見本の部屋は … |
 | | 3. 方針 (L315) | 2.2KB | 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・user-data のファイルを判… |
-| | 4. 最新の実施状況 (L326) | 2.6KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
+| | 4. 最新の実施状況 (L326) | 3.2KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system.md](test-system.md) | (全体) | 31.4KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.7KB | ケースの正は test-system.yml と、その meta.parts のパーツ(このファイル… |
 | | 2. 前提環境 (L20) | 0.0KB |  |
@@ -1459,11 +1459,11 @@
 | | 　2.12. Python の環境と CAD 変換の部品の試験の前提 (L217) | 3.8KB | ST-417〜ST-420 に共通の定義。Python の環境の作り方の正は機能設計 §66、CAD… |
 | | 3. 方針 (L243) | 2.5KB | mandate の承認の流れは、応答を作り分ける必要があるものを環境 F で判定し(ST-10〜ST… |
 | | 4. 最新の実施状況 (L256) | 1.3KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 15.0KB | feature: site-vantage |
+| [test-unit.md](test-unit.md) | (全体) | 14.6KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.9KB | ケースの正は test-unit.yml の meta.parts が指すパーツ(test-unit… |
 | | 2. 前提環境 (L21) | 1.6KB | devcontainer(Linux)の Node 22。site-vantage/ で npm c… |
 | | 3. 方針 (L31) | 10.9KB | 網羅基準: 分岐網羅(C1)。目標は meta.coverage_target。 |
-| | 4. 最新の実施状況 (L74) | 1.2KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
+| | 4. 最新の実施状況 (L74) | 0.8KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
 ## 2. 試験ケース
 
