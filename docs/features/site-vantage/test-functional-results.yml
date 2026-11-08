@@ -381,6 +381,7 @@ results:
   FT-3502: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-3503: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-3504: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-3505: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(光を受ける材質の出力の符号化 20261108-site-vantage-model3d-lit-output-encoding の再発防止。配置した橙の箱の面の画素は (113, 73, 27)。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-4600: {status: pass, date: '2026-11-08', note: "e2e/model3d-floating.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-3800: {status: pass, date: '2026-11-08', note: "e2e/left-select.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3801: {status: pass, date: '2026-11-08', note: "e2e/left-select.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}

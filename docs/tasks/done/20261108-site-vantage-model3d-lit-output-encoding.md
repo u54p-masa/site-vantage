@@ -4,7 +4,7 @@ type: bugfix
 title: SiteVantage — 3D 表示に置いた 3D モデル(GLB)がプレビューでは橙なのに配置すると黒く見える(光を受ける材質の出力の色空間)
 feature: site-vantage
 target: site-vantage/src/renderer/view/model3d/model3d-layer.ts、site-vantage/src/renderer/view/mesh/mesh-layer.ts、site-vantage/src/renderer/view/mesh-tiled/tiled-layer.ts、site-vantage/src/renderer/view/bim/bim-object-layer.ts、docs/features/site-vantage/functional-design/model3d-3.md、docs/features/site-vantage/detailed-design/model3d-2.md、docs/features/site-vantage/test-unit/model3d-loader.yml
-status: doing
+status: done
 created: 2026-11-08
 issue: "2026-11-08 ユーザー報告。橙の箱の GLB(box_sample_1.glb)が、属性編集のプレビューでは橙に見えるのに、3D 表示へ配置すると黒く見える。ユーザー指示「光源の置き方は IVION + mmview2 を参考にして。それでうまくいってるので」"
 interactive: false
@@ -58,6 +58,8 @@ flow: design-first
 - `node scripts/build.ts --production` と `--production --test-hooks`: 成功。
 - `xvfb-run -a npx playwright test e2e/model3d.spec.ts`: 11 件合格(FT-3505 を含む。光の当たる面の 90 パーセンタイル (113, 73, 27))。陰性の対照として `add` の当てる呼び出しだけを外したビルドで FT-3505 を流し、(42, 17, 3) で不合格になることを確かめてから戻した。
 - 検査: `check_docs_yaml`・`check_unit_test_ids`・`check_design_refs`・`check_code_doc_refs`・`check_i18n_key_refs`・`check_code_refs`(`--feature site-vantage`)はエラー 0。`check_spec_source_paths` のエラー 6 件は worktree に `ng-apps/node_modules` が無いことによる mmview2 の spec のもので、この変更と関係しない。`lint_docs.py docs/features/site-vantage` は error 13(着手前と同じ文書の大きさの超過だけ)。
+
+- `test-functional-results.yml` は調整役が書いた(2026-11-08。FT-3505 を pass で記録。`meta.last_run` は別セッションの進行中のタスクが書き換えるため触っていない)。デバッグ者のコミット 597fd7f26 を取り込み、タスクを done へ。
 
 ## 5. 残した課題
 
