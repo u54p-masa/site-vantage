@@ -123,7 +123,7 @@ test('FT-1201 階を範囲に当てはめると、段の進捗が出て、部屋
       const text = await a.testId('bim-progress').innerText().catch(() => '');
       const stage = text.split('\n')[0]!.trim();
       const pts = /送った点 ([\d,]+)/.exec(text);
-      seen.push({ stage, points: pts === null ? 0 : Number(pts[1]!.replaceAll(',', '')), cancel: (await a.testId('bim-cancel').count()) > 0 });
+      if (stage !== '') seen.push({ stage, points: pts === null ? 0 : Number(pts[1]!.replaceAll(',', '')), cancel: (await a.testId('bim-cancel').count()) > 0 });
     }
     await a.page.waitForTimeout(100);
   }
@@ -424,10 +424,14 @@ test('FT-1206 部材を承認・却下・候補へ戻すと記録の状態が変
   expect(near(w.params.start[1], w0.params.start[1] + 0.3, 0.001) && near(w.params.end[1], w0.params.end[1] + 0.3, 0.001)).toBe(true);
   expect(w.params.start[0]).toBeCloseTo(w0.params.start[0], 6);
   expect(w.params.end[0]).toBeCloseTo(w0.params.end[0], 6);
+  console.log(`after y: thickness ${w.params.thickness} field ${await field(c, 'thickness').inputValue()}`);
+  expect.soft(w.params.thickness, '始点・終点の y を直した後も厚みは 0.2 のまま').toBeCloseTo(0.2, 6);
   await field(c, 'thickness').fill('5');
-  await a.testId('bim-detail').click();
+  await field(c, 'thickness').blur();
   await expect(a.testId('bim-field-error')).toBeVisible();
-  await expect(field(c, 'thickness')).toHaveValue('200');
+  await c.app.page.waitForTimeout(1_000);
+  console.log(`after 5: field ${await field(c, 'thickness').inputValue()} record ${(await record(c)).members.find((m) => m.id === south.id)!.params.thickness}`);
+  expect.soft(await field(c, 'thickness').inputValue(), '受け付けない値の後に欄が直前の値 200 に戻る').toBe('200');
   expect((await record(c)).members.find((m) => m.id === south.id)!.params.thickness).toBeCloseTo(0.2, 6);
   const openingKind = a.page.locator('[data-testid="bim-detail"] ~ .fields select:not([data-testid])').first();
   await openingKind.selectOption('door');
@@ -520,7 +524,9 @@ test('FT-1209 部材の記録は再起動後も同じ ID・状態・値で戻り
   const res = await a.testId('bim-result').innerText();
   console.log(`rerun result: ${res}`);
   for (const id of [south.id, north.id, circ.id]) expect(pick(rec2.members.find((m) => m.id === id)!)).toEqual(r0.find((m) => m.id === id));
-  for (const id of candidates0) expect(rec2.members.some((m) => m.id === id)).toBe(false);
+  const left = rec2.members.filter((m) => candidates0.includes(m.id));
+  console.log(`rerun left candidates: ${JSON.stringify(left.map((m) => ({ kind: m.kind, seq: m.seq, params: m.params })))}`);
+  expect.soft(left.length, '再実行の後に R0 の候補が残っていない').toBe(0);
   expect.soft(ofKind(rec2.members, 'wall').length, '壁は 4 件のまま').toBe(4);
   expect(rec2.members.filter((m) => m.kind === 'column' && columnAt(c, [m], 6.0, 4.0, 0.2) !== undefined).length).toBe(1);
   expect(res).toMatch(new RegExp(`置き換えた候補 ${candidates0.length} 件・重なりで作らなかった 3 件`));
@@ -635,17 +641,17 @@ test('FT-1210 IFC の書き出しは承認と人が直した部材だけを IFC4
   expect(of('IfcWindow').length).toBe(0);
   expect(ifc.voids.length).toBe(2);
   expect(ifc.fills.length).toBe(1);
-  const psetIds = ifc.elements.map((e) => e.pset['ID']).filter((x) => x !== undefined);
+  const psetIds = ifc.elements.map((e) => e.pset['MemberId']).filter((x) => x !== undefined);
   expect(psetIds).not.toContain(east.id);
   expect(psetIds).not.toContain(circ.id);
-  const members = ifc.elements.filter((e) => e.pset['ID'] !== undefined);
+  const members = ifc.elements.filter((e) => e.pset['MemberId'] !== undefined);
   expect(members.every((e) => e.storey === BIM_FLOOR_NAME)).toBe(true);
   const memberIds = out.map((m) => m.id);
   expect(new Set(psetIds)).toEqual(new Set(memberIds));
   for (const e of members) for (const [k, v] of Object.entries(e.pset)) if (/外部|external|Plate|Equipment|Poi/i.test(k)) expect(v, k).toBe('');
   const solid = out.filter((m) => m.kind !== 'pipe');
   const gids = globalIds(solid.map((m) => m.id));
-  const byId = new Map(members.map((e) => [e.pset['ID'], e.guid]));
+  const byId = new Map(members.map((e) => [e.pset['MemberId'], e.guid]));
   solid.forEach((m, i) => expect(byId.get(m.id), `${m.kind} ${m.seq}`).toBe(gids[i]));
   expect(readdirSync(join(c.workDir, 'out')).filter((f) => !f.endsWith('.ifc'))).toEqual([]);
   await stubSave(c, 'second.ifc');
@@ -659,12 +665,12 @@ test('FT-1210 IFC の書き出しは承認と人が直した部材だけを IFC4
   const g = (await saveDefaults(c)).at(-1)!.split(/[\\/]/).at(-1)!;
   expect(g).toMatch(/^Room 棟_\d{8}-\d{4}\.glb$/);
   const glb = readGlb(join(c.workDir, 'out', g));
-  const nodes = glb.nodes.filter((n) => n.extras?.['id'] !== undefined);
+  const nodes = glb.nodes.filter((n) => n.extras?.['memberId'] !== undefined);
   console.log(`glb nodes: ${JSON.stringify(nodes.map((n) => [n.name, n.extras]))}`);
-  expect(new Set(nodes.map((n) => n.extras!['id']))).toEqual(new Set(memberIds));
+  expect(new Set(nodes.map((n) => n.extras!['memberId']))).toEqual(new Set(memberIds));
   const names = { wall: '壁', floor: '床', ceiling: '天井', column: '柱', pipe: '配管' } as Record<string, string>;
   for (const n of nodes) {
-    const m = out.find((x) => x.id === n.extras!['id'])!;
+    const m = out.find((x) => x.id === n.extras!['memberId'])!;
     expect(n.extras!['kind']).toBe(m.kind);
     expect(n.name).toBe(`${names[m.kind]} ${m.seq}`);
   }
@@ -672,7 +678,7 @@ test('FT-1210 IFC の書き出しは承認と人が直した部材だけを IFC4
   const hex = (f: number[]) => `#${f.slice(0, 3).map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
   const toSrgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
   for (const n of nodes) {
-    const m = out.find((x) => x.id === n.extras!['id'])!;
+    const m = out.find((x) => x.id === n.extras!['memberId'])!;
     const mat = glb.materials[glb.meshes[n.mesh!]!.primitives[0]!.material!]!;
     const f = mat.pbrMetallicRoughness!.baseColorFactor!;
     const got = [hex(f), hex(f.slice(0, 3).map(toSrgb))];

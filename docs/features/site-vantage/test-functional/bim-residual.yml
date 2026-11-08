@@ -101,12 +101,13 @@ cases:
     steps:
       - "箱 A の行を押し、bim-op-approve を押す。状態と記録の state を読む。bim-op-revert を押して同じく読む。bim-op-reject を押して同じく読み、bim-op-revert で戻す。"
       - "bim-back を押す。箱 B と箱 C の行のチェックを入れ、bim-bulk の「承認」を押す。記録を読む。"
-      - "箱 C の行を押し、bim-op-delete を押す。確かめの文を読んで了承する。記録と、箱 C の mesh・marks のファイルの有無を読む。"
+      - "箱 C の行を押し、bim-op-delete を押す(確かめが出たら了承する)。記録と、箱 C の mesh・marks のファイルの有無を読む。"
     expected:
       - "承認で「承認」・approved、候補へ戻すで「候補」・candidate、却下で「却下」・rejected。"
       - "まとめての承認で箱 B と箱 C が approved。kind object の id の集合が I0 と同じ。"
       - "消すと記録から箱 C が消え、箱 A・箱 B の id は変わらない。箱 C の mesh と marks のファイルが無い。"
     cleanup: "§2.6"
+    note: "2026-11-08: 詳細の「消す」は確かめを出さない(機能設計 §17.10.4 で件数を出して確かめるのは「選んだ部材を消す」「全部材を消す」)ので、手順を改めた。"
 
   - id: FT-1405
     title: 2 つのオブジェクトをつなぐと、先にチェックしたほうの ID で 1 つになりメッシュが張り直されて人が直したになる
@@ -165,10 +166,11 @@ cases:
       - "bim-export-glb を押し、bim-result が出るまで待つ。出たファイルを §2.11 のとおり読む。"
     expected:
       - "検証のエラーが 0。IfcBuildingElementProxy が 2 件(箱 A・箱 C)で、名前が「オブジェクト n」、形が Tessellation の IfcTriangulatedFaceSet 1 つ。箱 B の id は無い。"
-      - "2 件が IfcBuildingStorey「1F」の下にあり、GlobalId がオブジェクトの ID の GlobalId。SiteVantage_Member の ID が記録の id、接している部材の ID が記録の touching、外部のキーが空の文字列。"
+      - "2 件が IfcBuildingStorey「1F」の下にあり、GlobalId がオブジェクトの ID の GlobalId。SiteVantage_Member の MemberId が記録の id、接している部材の ID が記録の touching、外部のキーが空の文字列。"
       - "部材(壁・床など)も同じファイルに出る。2 回目のファイルの GlobalId の集合が 1 回目と同じ。"
-      - "GLB の nodes に箱 A と箱 C のノードがあり、extras の kind が object、id が記録と同じ。そのメッシュが COLOR_0 を持つ。箱 B のノードが無く、部材のノードも在る。"
+      - "GLB の nodes に箱 A と箱 C のノードがあり、extras の kind が object、memberId が記録と同じ。そのメッシュが COLOR_0 を持つ。箱 B のノードが無く、部材のノードも在る。"
     cleanup: "§2.6"
+    note: "2026-11-08: プロパティセットの ID と GLB の extras の ID のキーを実装(ifc.py の MemberId・glb.py の memberId)に合わせた。"
 
   - id: FT-1408
     title: オブジェクトは再起動後も名前・状態・接している部材・メッシュとともに戻る

@@ -69,6 +69,7 @@ cases:
       - "西の壁(x 0)と角柱 (2.0, 2.0) がある。丸柱 (6.0, 4.0)、鉛直の配管 (7.7, 0.3)、東の壁(x 8)が無い。"
       - "runs の先頭の範囲がクロップの箱で、箱が B1 と同じ。"
     cleanup: "§2.6"
+    note: "2026-11-08: spec は手順 C と face:x+ の D の代わりに、同じ結果の箱(データセットの箱 −1〜11 m の x の上端を 3.8 m へ)を手順 CB で置く。"
 
   - id: FT-1203
     title: 部材が 3D に重なり、一覧の小札の種類と確認の状態で重ねを入切でき、候補と承認は別のまとまりで描かれる
@@ -242,9 +243,10 @@ cases:
       - "既定の名前が「Room 棟_YYYYMMDD-hhmm.ifc」で、bim-result に書いた部材の数(記録の approved と edited の数)が出る。"
       - "検証のエラーが 0。IfcWall 3(PredefinedType STANDARD)、IfcSlab 1(FLOOR)、IfcCovering 1(CEILING)、IfcColumn は丸柱を除く柱の数、IfcPipeSegment 2(RIGIDSEGMENT)。"
       - "IfcOpeningElement 2 が壁を抜き、IfcDoor 1 が南の壁の開口を埋める。IfcWindow は無い。東の壁と丸柱の ID は SiteVantage_Member に無い。"
-      - "部材がすべて IfcBuildingStorey「1F」の下にある。SiteVantage_Member の ID が記録の id で、外部のキーが空の文字列。壁・床・天井・柱の GlobalId が部材の ID の GlobalId。"
+      - "部材がすべて IfcBuildingStorey「1F」の下にある。SiteVantage_Member の MemberId が記録の id で、外部のキーが空の文字列。壁・床・天井・柱の GlobalId が部材の ID の GlobalId。"
       - "out に一時の名前のファイルが残らない。2 回目のファイルの GlobalId の集合が 1 回目と同じ。"
     cleanup: "§2.6"
+    note: "2026-11-08: プロパティセットの ID の名前を実装と詳細設計 §18.7.9(ifc.py の MemberId)に合わせた。"
 
   - id: FT-1211
     title: GLB の書き出しは承認と人が直した部材だけを部材ごとのノードで種類の色で書く
@@ -261,9 +263,10 @@ cases:
       - "出たファイルを §2.11 のとおり読む。"
     expected:
       - "既定の名前が「Room 棟_YYYYMMDD-hhmm.glb」。"
-      - "nodes の部材のノードが記録の approved と edited の部材と 1 対 1 で、name が一覧の名前(「壁 1」の形)、extras の id と kind が記録と同じ。東の壁の id は無い。"
+      - "nodes の部材のノードが記録の approved と edited の部材と 1 対 1 で、name が一覧の名前(「壁 1」の形)、extras の memberId と kind が記録と同じ。東の壁の id は無い。"
       - "壁の色が #4c8bf5、床 #7cb342、天井 #ab47bc、柱 #fb8c00、配管 #00acc1 で、不透明(アルファ 1)。"
     cleanup: "§2.6"
+    note: "2026-11-08: GLB の extras の ID のキーを詳細設計 §18.7.10(glb.py の {memberId, kind})に合わせた。"
 
   - id: FT-1212
     title: 設定で壁の既定の厚みを変えると再起動後も残り、次の当てはめの既定値の壁に使われる

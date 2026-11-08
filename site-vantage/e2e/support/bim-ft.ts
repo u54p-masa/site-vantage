@@ -95,12 +95,14 @@ export function objectIn(c: BimCase, members: readonly Member[], name: BoxName):
   return members.find((m) => m.kind === 'object' && m.box !== undefined && [0, 1, 2].every((i) => Math.abs(rel(m.box!.center, i) - b.center[i]!) <= b.size[i]! / 2));
 }
 
-/** 箱の中心(部屋の座標)を外接箱が含むか。 */
+/** 箱の中心(部屋の座標)を外接箱(鉛直の軸の周りの角 yaw を持つ)が含むか。 */
 export function boxContains(c: BimCase, m: Member, name: BoxName): boolean {
   const rel = relOf(c);
   const b = BOXES[name];
-  // yaw は小さいとして軸にそろえて見る。
-  return [0, 1, 2].every((i) => Math.abs(b.center[i]! - rel(m.box!.center, i)) <= m.box!.size[i]! / 2 + 1e-6);
+  const d = [0, 1, 2].map((i) => b.center[i]! - rel(m.box!.center, i));
+  const t = m.box!.yaw;
+  const local = [d[0]! * Math.cos(t) + d[1]! * Math.sin(t), -d[0]! * Math.sin(t) + d[1]! * Math.cos(t), d[2]!];
+  return [0, 1, 2].every((i) => Math.abs(local[i]!) <= m.box!.size[i]! / 2 + 1e-6);
 }
 
 export const row = (c: BimCase, id: string): Locator => c.app.page.locator(`[data-testid="bim-member-row"][data-id="${id}"]`);
@@ -152,7 +154,8 @@ export async function confirmDialog(c: BimCase, timeout = 5_000): Promise<string
   }
   const body = await c.app.testId('dialog').innerText();
   await c.app.testId('dialog-confirm').click();
-  await expect(c.app.testId('dialog')).toHaveCount(0);
+  // 閉じるか、続けて別の確かめ(文が違う)が出るまで待つ。
+  await expect.poll(async () => (await c.app.testId('dialog').count()) === 0 || (await c.app.testId('dialog').innerText({ timeout: 500 }).catch(() => body)) !== body).toBe(true);
   return body;
 }
 
@@ -176,9 +179,19 @@ export async function saveDefaults(c: BimCase): Promise<string[]> {
 
 /** 書き出しを押して bim-result が exported(か失敗)になるまで待つ。 */
 export async function exportAs(c: BimCase, kind: 'ifc' | 'glb'): Promise<string> {
+  const before = (await c.app.testId('bim-result').count()) > 0 ? await c.app.testId('bim-result').innerText() : null;
+  const calls = (await saveDefaults(c)).length;
   await openMenu(c);
   await c.app.testId(`bim-export-${kind}`).click();
-  await expect(c.app.testId('bim-result')).toHaveAttribute('data-kind', /exported|exportFailed|empty/, { timeout: 300_000 });
+  await c.app.page.waitForTimeout(1_000);
+  // 前の結果の行が残っているので、保存のダイアログが呼ばれたら書き出しの終わり(exported)を、呼ばれなければ行が変わるのを待つ。
+  await expect.poll(async () => {
+    if ((await c.app.testId('bim-exporting').count()) > 0) return 'running';
+    const kindNow = (await c.app.testId('bim-result').count()) > 0 ? await c.app.testId('bim-result').getAttribute('data-kind') : null;
+    const text = (await c.app.testId('bim-result').count()) > 0 ? await c.app.testId('bim-result').innerText() : null;
+    if ((await saveDefaults(c)).length > calls) return kindNow === 'exported' || kindNow === 'exportFailed' ? 'done' : 'running';
+    return text !== null && text !== before ? 'done' : 'running';
+  }, { timeout: 300_000, intervals: [300] }).toBe('done');
   return c.app.testId('bim-result').innerText();
 }
 
