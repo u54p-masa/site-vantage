@@ -1,8 +1,8 @@
-# test-unit.yml の分割パーツ(3D モデルの簡易物理の索引の方式 bitmap の追加分。occupancy-index.ts の bitmap の問い合わせ、index-build.ts・physics-protocol.ts・index-run.ts の bitmap の構築、index-cache.ts の両方式のバイト列、shared の鍵と設定の行の方式、contact.ts の当たりの球化、サービスの setMode、区画と試験の口)。帯は UT-7000〜UT-7099(model-physics.yml・model-physics-2.yml と共有。このパーツは UT-7061〜UT-7099)。
+# test-unit.yml の分割パーツ(3D モデルの簡易物理の索引の方式 bitmap の追加分。occupancy-index.ts の bitmap の問い合わせ、index-build.ts・physics-protocol.ts・index-run.ts の bitmap の構築、index-cache.ts の両方式のバイト列、shared の鍵と設定の行の方式、contact.ts の当たりの球化、サービスの setMode、区画と試験の口)。帯は UT-7000〜UT-7099(model-physics.yml・model-physics-2.yml・model-physics-4.yml と共有。このパーツは UT-7061〜UT-7077。タイル単位の構築と塊の読み書きの UT-7078〜UT-7099 は model-physics-4.yml)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 区分と試し方は詳細設計 §65.19 の「索引の方式の追加分」。期待のボクセルの中心・上面は格子の原点とボクセルの番号から手計算し、本体の式を通さない。既存の points のケースは期待を変えない。共通の場面は model-physics.yml の冒頭と同じ。
 # 共通の索引 B1(手で組んだ bitmap): 格子の原点 [0, 0, 0]・v 0.05(h 0.025)・cell 0.25(m 5・w 4)・nx 3・ny 1・nz 1・cellBlock [0, −1, 1]・count 4。ボクセルを (セル, a, b', c') で A (0, 0, 0, 0)・E (0, 4, 0, 0)・B (0, 1, 2, 3)(q 86 = 語 2 の位 22)・C (2, 0, 0, 0)、中心は A (0.025, 0.025, 0.025)・E (0.225, 0.025, 0.025)・B (0.075, 0.125, 0.175)・C (0.525, 0.025, 0.025)。
-# 共通の索引 B2(手で組んだ bitmap): 格子の原点 [0, 0, 0]・v 0.05・cell 0.25・nx 1・ny 1・nz 2・cellBlock [0, 1]・count 4。P1 (0, 0, 0, 0) 上面 0.05・P2 (0, 0, 0, 4) 上面 0.25・P3 (1, 0, 0, 2) 上面 0.4・P4 (1, 3, 0, 3)(xy [0.15, 0.2] × [0, 0.05])上面 0.45。
+# 共通の流し方: 構築のケース(UT-7063〜UT-7067)は、断りの無い限り範囲の外接箱全体を覆う 1 タイルを tileBegin・tileEnd で挟んで点を流す(§65.4.2)。# 共通の索引 B2(手で組んだ bitmap): 格子の原点 [0, 0, 0]・v 0.05・cell 0.25・nx 1・ny 1・nz 2・cellBlock [0, 1]・count 4。P1 (0, 0, 0, 0) 上面 0.05・P2 (0, 0, 0, 4) 上面 0.25・P3 (1, 0, 0, 2) 上面 0.4・P4 (1, 3, 0, 3)(xy [0.15, 0.2] × [0, 0.05])上面 0.45。
 cases:
   - id: UT-7061
     type: blackbox
@@ -71,7 +71,7 @@ cases:
 
   - id: UT-7066
     type: blackbox
-    title: "bitmap は数えの配列の合計が上限を超える確保で memory、出来上がりの bits + cellBlock が上限を超えれば tooLarge になり、代表点の数の上限(tooMany)を当てない"
+    title: "bitmap は数えの配列の合計が上限を超える確保で memory、bits + cellBlock が上限を超えればタイルの終わりで tooLarge になり、代表点の数の上限(tooMany)を当てない"
     origin: agent
     status: active
     priority: normal
@@ -79,8 +79,8 @@ cases:
     design_ref: "詳細設計 §65.2.2、§65.3.3、§65.4.2"
     spec_file: site-vantage/test/renderer/physics/index-build.test.ts
     implemented: true
-    input: "方式 bitmap・v 0.05(1 セルの数えの配列 125 バイト・w 4)で a. tableLimitBytes 250 で、2 つのセルに点を足し続け、続けて 3 つ目のセルに点 b. IndexBuildParams.indexBytesLimit を L = 4 × セルの数 + 32 にして、ビットの立つセル 2 つ(と立たないセル 1 つ)・ビットの立つセル 3 つ c. ボクセル 5 個になる点を足し、finish の点の数の上限 4"
-    expected: "a. 2 つのセルの間は memory を返さず、3 つ目の点で memory、以後の addNode も memory、finish が memory b. 前者は成功(立たないセルは数えない)、後者は tooLarge c. 成功で count 5"
+    input: "方式 bitmap・v 0.05(1 セルの数えの配列 125 バイト・w 4)で a. tableLimitBytes 250 で、2 つのセルに点を足し続け、続けて 3 つ目のセルに点、タイルを閉じる b. IndexBuildParams.indexBytesLimit を L = 4 × セルの数 + 32 にして、ビットの立つセル 2 つ(と立たないセル 1 つ)・ビットの立つセル 3 つ c. ボクセル 5 個になる点を足し、代表点の上限 4"
+    expected: "a. 2 つのセルの間は memory を返さず、3 つ目の点で memory、以後の addNode も memory、tileEnd が memory b. 前者は成功(立たないセルは数えない)、後者は tileEnd が tooLarge c. 成功で count 5"
 
   - id: UT-7067
     type: blackbox
@@ -92,8 +92,8 @@ cases:
     design_ref: "詳細設計 §65.4.2"
     spec_file: site-vantage/test/renderer/physics/physics-protocol.test.ts
     implemented: true
-    input: "偽の送り口で a. 方式 bitmap の begin → node → finish b. finish が tooLarge に終わる bitmap の列 c. 方式 points の begin → node → finish"
-    expected: "a. 成功の通の索引が kind bitmap で、移すバッファの一覧が cellBlock と bits のバッファ b. 理由 tooLarge の失敗の通 c. kind points で、移すバッファが positions と cellStart(UT-7006 と同じ)"
+    input: "偽の送り口で a. 方式 bitmap の begin → tileBegin → node → tileEnd → finish b. tileEnd が tooLarge に終わる bitmap の列 c. 方式 points の begin → tileBegin → node → tileEnd → finish"
+    expected: "a. 成功の通の索引が kind bitmap で、移すバッファの一覧が cellBlock と bits のバッファ b. tileEnd の直後に理由 tooLarge の失敗の通 c. kind points で、移すバッファが positions と cellStart(UT-7006 と同じ)"
 
   - id: UT-7068
     type: blackbox
@@ -105,8 +105,8 @@ cases:
     design_ref: "詳細設計 §65.4.1"
     spec_file: site-vantage/test/renderer/physics/index-run.test.ts
     implemented: true
-    input: "UT-7007 の木と偽の worker の口で a. mode bitmap と mode points で走らせる b. worker の finish が tooLarge c. worker が count 7 の bitmap の索引を返す"
-    expected: "a. worker へ送った begin の mode がそれぞれ bitmap・points b. { ok: false, reason: 'tooLarge' } c. 成功で統計のボクセルの数 7"
+    input: "UT-7007 の木と偽の worker の口で a. mode bitmap と mode points で走らせる b. worker が tileEnd に tooLarge で答える c. worker が count 7 の bitmap の索引を返す"
+    expected: "a. worker へ送った begin の mode がそれぞれ bitmap・points で、indexBytesLimit がどちらも PHYSICS_INDEX_MAX_BYTES(1073741824) b. { ok: false, reason: 'tooLarge' } c. 成功で統計のボクセルの数 7"
 
   - id: UT-7069
     type: blackbox
@@ -210,7 +210,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/model3d/model-physics-panel.test.ts
     implemented: true
     input: "a. model-physics-panel.ts の原文 b. ja.json と en.json"
-    expected: "a. data-testid model-physics-mode の選択欄に値 points・bitmap の選択肢があり、変更で setMode を呼ぶ。状態行が status.ready と status.readyBitmap の両方を引き、選び分けは stats の方式で設定の mode を見ない。data-points は indexCount b. modelPhysics の mode.points・mode.bitmap・status.readyBitmap・failed.tooLarge が ja と en の両方にあり、status.readyBitmap が {count} と {v} を持ち、ja の failed.tooLarge が 128 MiB を含む"
+    expected: "a. data-testid model-physics-mode の選択欄に値 points・bitmap の選択肢があり、変更で setMode を呼ぶ。状態行が status.ready と status.readyBitmap の両方を引き、選び分けは stats の方式で設定の mode を見ない。data-points は indexCount b. modelPhysics の mode.points・mode.bitmap・status.readyBitmap・failed.tooLarge が ja と en の両方にあり、status.readyBitmap が {count} と {v} を持ち、ja の failed.tooLarge が 1 GiB を含み 128 MiB を含まない"
 
   - id: UT-7077
     type: blackbox

@@ -2,7 +2,7 @@
 // 入切・設定・索引の状態・形の持ち主・判定の結果・契機を持ち、Model3dController へは位置と判定を計算して返すだけの口を出す(層と場面への書き込みはコントローラが行う)。
 import { computed, signal } from '@angular/core';
 import type { CropBox } from '../../shared/crop.ts';
-import { DEFAULT_MODEL_PHYSICS, findPhysicsMode, findPhysicsVoxel, type ModelPhysicsPatch, type ModelPhysicsSettings, type PhysicsIndexMode, type PhysicsKeyCloud, type PhysicsIndexKey } from '../../shared/model-physics.ts';
+import { DEFAULT_MODEL_PHYSICS, PHYSICS_INDEX_CHUNK_BYTES, findPhysicsMode, findPhysicsVoxel, type ModelPhysicsPatch, type ModelPhysicsSettings, type PhysicsIndexMode, type PhysicsKeyCloud, type PhysicsIndexKey } from '../../shared/model-physics.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import { type ContactModel, type ContactResult, type Quat, type ShapePort, type ShapePose, insideRange, judgeContact } from '../physics/contact.ts';
 import { type DropInput, type DropStart, drop } from '../physics/drop.ts';
@@ -11,7 +11,7 @@ import { physicsIndexKey } from '../physics/index-cache.ts';
 import type { IndexRunInput, IndexRunOutcome, IndexRunProgress } from '../physics/index-run.ts';
 import { ShapeCache } from '../physics/model-shape.ts';
 import { type OccupancyIndex, indexCellSize, indexCount } from '../physics/occupancy-index.ts';
-import { PHYSICS_CELL_M, PHYSICS_INDEX_MARGIN_M } from '../physics/physics-constants.ts';
+import { PHYSICS_CELL_M, PHYSICS_INDEX_MARGIN_M, PHYSICS_TILE_M } from '../physics/physics-constants.ts';
 import { classifyFace, type DropHint } from '../physics/surface-normal.ts';
 import { type SweepSettings, sweepMove } from '../physics/sweep.ts';
 import type { HideShape } from '../view/hide-volume.ts';
@@ -89,8 +89,10 @@ export interface ModelPhysicsDeps {
   readonly floors: () => readonly PhysicsFloor[];
   readonly run: (input: IndexRunInput, signal: AbortSignal, progress: (p: IndexRunProgress) => void) => Promise<IndexRunOutcome>;
   readonly cache: {
-    read(handle: number, key: PhysicsIndexKey): Promise<OccupancyIndex | null>;
-    write(handle: number, key: PhysicsIndexKey, index: OccupancyIndex): Promise<boolean>;
+    /** chunkBytes は -read の 1 回の長さ(§65.5.4)。 */
+    read(handle: number, key: PhysicsIndexKey, chunkBytes: number): Promise<OccupancyIndex | null>;
+    /** chunkBytes は -put-chunk の塊の大きさ。 */
+    write(handle: number, key: PhysicsIndexKey, index: OccupancyIndex, chunkBytes: number): Promise<boolean>;
     remove(handle: number): Promise<void>;
   };
   /** モデルの形を作る(尺度まで当てた形。作れなければ null)。 */
@@ -113,6 +115,17 @@ export interface PhysicsOutcome {
 
 /** Model3dController が使う口(§65.12.2)。 */
 export type ModelPhysicsPort = Pick<ModelPhysicsService, 'active' | 'dragBegin' | 'dragMove' | 'dragEnd' | 'settle' | 'judge' | 'dropAt' | 'queueDrop' | 'takeQueued' | 'shapeChanged'>;
+
+/** 試験の口 physicsTuning が渡す値(§65.14)。渡さない項目は今の値のまま。 */
+export interface PhysicsTuning {
+  /** タイルの一辺の目安(m。1 以上の有限の数)。 */
+  readonly tile?: number;
+  /** キャッシュの塊の大きさ(バイト。64 KiB 以上 PHYSICS_INDEX_CHUNK_BYTES 以下の整数)。 */
+  readonly chunk?: number;
+}
+
+/** 塊の大きさの下限(試験の口が受ける値。§65.14)。 */
+const TUNING_CHUNK_MIN = 64 * 1024;
 
 const HORIZONTAL: ReadonlySet<GizmoAxis | null> = new Set(['x', 'y', 'xy']);
 const sameBox = (a: CropBox | null, b: CropBox | null): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -150,6 +163,9 @@ export class ModelPhysicsService {
   readonly #maps = new HeightMapCache();
   readonly #queued = new Map<string, DropHint>();
   #drag: { readonly id: string; readonly horizontal: boolean } | null = null;
+  /** タイルの一辺と塊の大きさ(試験の口だけが替える。再起動で既定に戻る)。 */
+  #tileM = PHYSICS_TILE_M;
+  #chunkBytes = PHYSICS_INDEX_CHUNK_BYTES;
 
   constructor(deps: ModelPhysicsDeps) {
     this.#deps = deps;
@@ -227,6 +243,16 @@ export class ModelPhysicsService {
     void this.#deps.cache.remove(site.handle).then(() => {
       if (generation === this.#generation) void this.#prepare(key, false);
     });
+  }
+
+  /**
+   * タイルの一辺(m)と塊の大きさ(バイト)を替える(試験の口 physicsTuning だけが呼ぶ。§65.12.2・§65.14)。範囲の外の項目は無視し、渡さない項目は今の値のまま。
+   * 次の構築(IndexRunInput.tileM)と次の読み書き(read・write の塊の大きさ)から使い、走っている構築と読み書きは替えない。
+   */
+  setTuning(tuning: PhysicsTuning): void {
+    const { tile, chunk } = tuning;
+    if (typeof tile === 'number' && Number.isFinite(tile) && tile >= 1) this.#tileM = tile;
+    if (Number.isSafeInteger(chunk) && (chunk as number) >= TUNING_CHUNK_MIN && (chunk as number) <= PHYSICS_INDEX_CHUNK_BYTES) this.#chunkBytes = chunk as number;
   }
 
   /** 構築を止める。失敗にせず、古い索引があれば stale、無ければ off の表示へ(入のまま)。 */
@@ -374,7 +400,7 @@ export class ModelPhysicsService {
     this.failure.set(null);
     if (useCache) {
       this.indexState.set('loading');
-      const cached = await this.#deps.cache.read(site.handle, key);
+      const cached = await this.#deps.cache.read(site.handle, key, this.#chunkBytes);
       if (generation !== this.#generation) return;
       if (cached !== null) {
         this.#adopt(cached, keyText, key.voxel);
@@ -383,7 +409,7 @@ export class ModelPhysicsService {
     }
     this.indexState.set('building');
     this.progress.set({ stage: 'hierarchy', done: 0, total: 0 });
-    const input: IndexRunInput = { mode: key.mode, sources: this.#deps.sources(), box: key.box, margin: key.margin, cell: key.cell, voxel: key.voxel, occupancyMin: key.occupancyMin, hide: this.#deps.hide(), generation: ++this.#workerGeneration };
+    const input: IndexRunInput = { mode: key.mode, sources: this.#deps.sources(), box: key.box, margin: key.margin, cell: key.cell, voxel: key.voxel, occupancyMin: key.occupancyMin, hide: this.#deps.hide(), generation: ++this.#workerGeneration, tileM: this.#tileM };
     const outcome = await this.#deps.run(input, abort.signal, (p) => {
       if (generation === this.#generation) this.progress.set(p);
     });
@@ -393,7 +419,7 @@ export class ModelPhysicsService {
     this.progress.set(null);
     if (outcome.ok) {
       this.#adopt(outcome.index, keyText, key.voxel);
-      void this.#deps.cache.write(site.handle, key, outcome.index);
+      void this.#deps.cache.write(site.handle, key, outcome.index, this.#chunkBytes);
     } else if (outcome.reason === 'aborted') {
       this.indexState.set(this.#index !== null ? 'stale' : 'off');
     } else {

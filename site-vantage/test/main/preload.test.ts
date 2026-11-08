@@ -219,8 +219,11 @@ describe('preload', () => {
     await bridge.volumeLoad(1, 'r');
     await bridge.volumeSave(1, save);
     await bridge.volumeDelete(1, 'r');
-    await bridge.physicsIndexGet(1, {} as never);
-    await bridge.physicsIndexPut(1, {} as never, new ArrayBuffer(0));
+    await bridge.physicsIndexOpen(1, {} as never);
+    await bridge.physicsIndexRead(1, 0, 16);
+    await bridge.physicsIndexPutBegin(1, {} as never, 16);
+    await bridge.physicsIndexPutChunk(1, 0, new ArrayBuffer(16));
+    await bridge.physicsIndexPutEnd(1);
     await bridge.physicsIndexDelete(1);
     const m = { id: 'm', kind: 'point', name: 'n', visible: true, points: [[0, 0, 0]], createdAt: 0 } as const;
     await bridge.measureList(3);
@@ -484,5 +487,32 @@ describe('UT-7155 preload の cad の口とイベントの形の検査', () => {
     emitter.emit(CAD_EVENTS.installProgress, sender, progress);
     expect(statuses).toEqual([CAD_STATUS]);
     expect(progresses).toEqual([progress]);
+  });
+});
+
+describe('UT-7089 preload は physicsIndexOpen・Read・PutBegin・PutChunk・PutEnd・Delete を physics:index-* へ引数のまま渡し、physicsIndexGet・physicsIndexPut を持たない', () => {
+  it('6 つの口と、無い口', async () => {
+    const { bridge, invoke } = await load();
+    const key = { format: 2 } as never;
+    const chunk = new ArrayBuffer(16);
+    await bridge.physicsIndexOpen(1, key);
+    await bridge.physicsIndexRead(1, 0, 16);
+    await bridge.physicsIndexPutBegin(1, key, 16);
+    await bridge.physicsIndexPutChunk(1, 0, chunk);
+    await bridge.physicsIndexPutEnd(1);
+    await bridge.physicsIndexDelete(1);
+    expect(invoke.mock.calls).toEqual([
+      ['physics:index-open', 1, key],
+      ['physics:index-read', 1, 0, 16],
+      ['physics:index-put-begin', 1, key, 16],
+      ['physics:index-put-chunk', 1, 0, chunk],
+      ['physics:index-put-end', 1],
+      ['physics:index-delete', 1],
+    ]);
+    expect(invoke.mock.calls[3]![3]).toBe(chunk);
+    expect(Object.keys(bridge)).not.toContain('physicsIndexGet');
+    expect(Object.keys(bridge)).not.toContain('physicsIndexPut');
+    expect(Object.values(CHANNELS)).not.toContain('physics:index-get');
+    expect(Object.values(CHANNELS)).not.toContain('physics:index-put');
   });
 });

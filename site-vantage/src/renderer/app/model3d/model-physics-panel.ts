@@ -3,6 +3,7 @@
 // v・クリアランス・段差・格子は cm、割合は % で見せ、保存は m と 0〜1。
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MODEL_PHYSICS_LIMITS, isPhysicsIndexMode, isPhysicsVoxel, type ModelPhysicsPatch, type PhysicsFallback, type PhysicsIndexMode, type PhysicsOutside } from '../../../shared/model-physics.ts';
+import type { IndexRunProgress } from '../../physics/index-run.ts';
 import { I18nService } from '../../services/i18n.service.ts';
 import { ModelPhysicsService } from '../../services/model-physics.service.ts';
 
@@ -13,6 +14,21 @@ function parseScaled(raw: string, scale: number, range: { readonly min: number; 
   if (!Number.isFinite(n) || (integer && !Number.isInteger(n))) return null;
   const v = Math.round((n / scale) * 1e6) / 1e6;
   return v >= range.min && v <= range.max ? v : null;
+}
+
+/**
+ * 構築の %(§65.14)。タイルがあれば (終えたタイルの数 + 今のタイルの割合) / タイルの数で、タイルを等分する(今のタイルの割合は voxel 以外の段の done / total、hierarchy の段は 0)。
+ * タイルが無ければ段の done / total。voxel の段は終われば 100、それまで 99。100 は voxel の段の終わりだけ。
+ */
+export function physicsBuildPercent(p: IndexRunProgress | null): number {
+  if (p === null) return 0;
+  if (p.stage === 'voxel') return p.done >= p.total ? 100 : 99;
+  const part = p.total > 0 ? Math.min(1, p.done / p.total) : 0;
+  if (p.tile !== undefined && p.tile.total > 0) {
+    const within = p.stage === 'hierarchy' ? 0 : part;
+    return Math.min(99, Math.floor((100 * (p.tile.done + within)) / p.tile.total));
+  }
+  return Math.min(99, Math.floor(100 * part));
 }
 
 @Component({
@@ -146,12 +162,7 @@ export class ModelPhysicsPanel {
   protected readonly outsides: readonly PhysicsOutside[] = ['stop', 'free'];
   protected readonly modes: readonly PhysicsIndexMode[] = ['points', 'bitmap'];
 
-  protected readonly percent = computed(() => {
-    const p = this.svc.progress();
-    if (p === null) return 0;
-    if (p.stage === 'voxel') return p.done >= p.total ? 100 : 99;
-    return p.total > 0 ? Math.min(99, Math.floor((100 * p.done) / p.total)) : 0;
-  });
+  protected readonly percent = computed(() => physicsBuildPercent(this.svc.progress()));
 
   protected readonly statusText = computed(() => {
     this.i18n.language();
@@ -160,7 +171,10 @@ export class ModelPhysicsPanel {
       case 'loading':
       case 'building': {
         const p = this.svc.progress();
-        const stage = p === null ? '' : `(${this.i18n.t('modelPhysics.stage.' + p.stage)})`;
+        const stageText = p === null ? '' : this.i18n.t('modelPhysics.stage.' + p.stage);
+        // タイルがあれば段階を「{stage}・タイル {i} / {n}」で包む(i は終えたタイルの数 + 1 で n を超えない)。
+        const tiled = p?.tile !== undefined && p.tile.total > 0 ? this.i18n.t('modelPhysics.stage.tile', { stage: stageText, i: Math.min(p.tile.done + 1, p.tile.total), n: p.tile.total }) : stageText;
+        const stage = p === null ? '' : `(${tiled})`;
         return `${this.i18n.t('modelPhysics.status.building', { percent: this.percent() })}${stage}`;
       }
       case 'ready': {

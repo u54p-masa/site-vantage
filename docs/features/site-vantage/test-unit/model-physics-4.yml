@@ -1,0 +1,277 @@
+# test-unit.yml の分割パーツ(3D モデルの簡易物理のタイル単位の構築と塊の読み書き。index-run.ts のタイルの切り方・タイルごとの読み取り・進み具合と中止、index-build.ts・physics-protocol.ts のタイルの経路、preload・IPC・physics-index-store.ts の塊の口、index-cache.ts の塊の読み書き、サービスの setTuning、区画のタイルの段階と試験の口 physicsTuning)。帯は UT-7000〜UT-7099(model-physics.yml・model-physics-2.yml・model-physics-3.yml と共有。このパーツは UT-7078〜UT-7099。UT-7099 は予備)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 区分と試し方は詳細設計 §65.19 の「タイル単位の構築と塊の読み書き」。共通の場面は model-physics.yml の冒頭、索引 B1 は model-physics-3.yml の冒頭と同じ。判定と索引の形のケースは期待を変えない。
+# 共通のタイル T: 共通の場面の箱・v 0.05・tileM 3(両方式で k 60、一辺 3 m)。I での範囲の外接箱は [−5.2, 5.2]² × [−2.2, 2.2] で、タイルは x 4・y 4・z 2 の 32 個、番号は ix + 4 iy + 16 iz。
+cases:
+  - id: UT-7078
+    type: blackbox
+    title: "physicsTiles のタイルの一辺は単位 u(points は v、bitmap は cell)の整数倍で、一辺のボクセルの数 k = (u / v) × max(1, round(tileM / u))"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-run.ts の physicsTiles(タイルの一辺)"
+    design_ref: "詳細設計 §65.2.2、§65.4.1"
+    spec_file: site-vantage/test/renderer/physics/index-run.test.ts
+    implemented: true
+    input: "共通の場面の箱で (方式, v, tileM) を a. (points, 0.01, 10) b. (points, 0.03, 10) c. (bitmap, 0.01, 10) d. (bitmap, 0.03, 10) e. (points, 0.07, 1) f. (bitmap, 0.2, 2.9) g. (bitmap, 0.05, 0.1) h. (points, 0.05, 0.01)"
+    expected: "タイルの size(k)と一辺 k × v が a. 1000・10 b. 333・9.99 c. 1000・10 d. 333・9.99 e. 14・0.98 f. 14・2.8 g. 5・0.25(1 セル) h. 1・0.05(一辺は ±1e-9)"
+
+  - id: UT-7079
+    type: blackbox
+    title: "physicsTiles は範囲の外接箱を格子の原点からボクセルの番号の半開区間 [lo, lo + k) で切り、各軸の数を ceil(幅 / v / k)(割り切れる幅で増やさない)にし、範囲と交わらないタイルを除いて z・y・x の順に 0 から番号を振る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/index-run.ts の physicsTiles(分け方と番号)"
+    design_ref: "詳細設計 §65.3.1、§65.4.1"
+    spec_file: site-vantage/test/renderer/physics/index-run.test.ts
+    implemented: true
+    input: "中心はどれも (0, 0, 1)・points・v 0.05・tileM 3。a. タイル T b. 3 辺 [5.6, 5.6, 5.6](I の外接箱の幅 6 m) c. 3 辺 [10, 0.4, 0.4]・yaw 45°(外接箱の xy の幅 11.2 / √2 ≈ 7.92 m、z 0.8 m)"
+    expected: "a. 32 個で、番号 0・1・4・16・31 の lo が [0, 0, 0]・[60, 0, 0]・[0, 60, 0]・[0, 0, 60]・[180, 180, 60]、size はどれも 60 b. 8 個(各軸 2。27 個にならない) c. 格子 3 × 3 × 1 のうち (ix, iy) = (2, 0)・(0, 2) を除く 7 個で、番号 0〜6 の (ix, iy) が (0, 0)・(1, 0)・(0, 1)・(1, 1)・(2, 1)・(1, 2)・(2, 2)、番号 4 の lo が [120, 60, 0]"
+
+  - id: UT-7080
+    type: blackbox
+    title: "tileNodeFilter はノードの箱がタイルの箱(o を足してサイトへ移した軸に沿った箱)と境を含めて交わり、かつ範囲の boxFilter を通るときだけ割合 1 を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-run.ts の tileNodeFilter"
+    design_ref: "詳細設計 §65.4.1"
+    spec_file: site-vantage/test/renderer/physics/index-run.test.ts
+    implemented: true
+    input: "サイトの座標のノードの箱で、タイル T の番号 0(サイトの [−5.2, −2.2]² × [−1.2, 1.8])に a. [−4, −3]² × [0, 1] b. [−2.2, −1] × [−4, −3] × [0, 1](最小の面がタイルの最大の面) c. b を x へ 1e-6 ずらす d. [−1, 0] × [−4, −3] × [0, 1]。UT-7079 の c の番号 2(I の x [−3.96, −0.96]・y [−0.96, 2.04])に e. [−3.9, −3.5] × [1.5, 2] × [0.8, 1.2](タイルの中で範囲の外) f. [−1.5, −1] × [−1, −0.5] × [0.8, 1.2](両方にかかる) g. [0, 0.5]² × [0.8, 1.2](範囲にだけかかる)"
+    expected: "a・b・f. 1 c・d・e・g. 0"
+
+  - id: UT-7081
+    type: whitebox
+    title: "worker はタイルを開いていない間の node・tileEnd と開いている間の tileBegin・finish を invalid にし、tileEnd の失敗をその場で返して以後の通に応じず、古い世代のタイルの通を捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/physics-protocol.ts の handlePhysicsMessage(タイルの通の順)"
+    design_ref: "詳細設計 §65.4.2"
+    spec_file: site-vantage/test/renderer/physics/physics-protocol.test.ts
+    implemented: true
+    input: "偽の送り口・方式 points で世代 1 の begin の後に a. node b. tileEnd c. tileBegin → tileBegin d. tileBegin → finish e. tileBegin → tileEnd → tileBegin → tileEnd → finish f. tileBegin → node(表があふれる量)→ tileEnd → tileBegin → node → tileEnd → finish g. 世代 2 の begin の後に世代 1 の tileBegin・node・tileEnd、続けて世代 2 の tileBegin → node → tileEnd → finish"
+    expected: "a〜d. どれも理由 invalid の失敗の通 e. 成功の通が 1 つ f. 1 つ目の tileEnd の直後に memory の失敗の通が 1 つで、以後は応答の通を返さない g. 世代 1 の通に応じず、世代 2 の成功が 1 つで世代 1 の点を含まない"
+
+  - id: UT-7082
+    type: blackbox
+    title: "node はタイルの外の点を捨て、タイルの内外をボクセルの番号を外接箱の番号の範囲へ寄せた値で決め、範囲の面ちょうどの点を最後のタイルに入れる(両方式)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/index-build.ts の IndexBuilder のタイルの内外"
+    design_ref: "詳細設計 §65.3.1、§65.4.2"
+    spec_file: site-vantage/test/renderer/physics/index-build.test.ts
+    implemented: true
+    input: "タイル T・occupancyMin 1 で、I の点 P (−3, 0, 0)(ボクセル x 44)・Q (−2, 0, 0)(x 64)・R (5.2, 0, 0)(範囲の +x の面。x 208 を 207 へ寄せる)を 1 つのノードにして(サイトは o を足す・行列は単位)、i. 番号 4 だけ ii. 番号 5 だけ iii. 番号 7 だけ iv. 番号 0 だけ v. 4・5・7・0 の順に全部、のタイルで流して finish。a. 方式 points b. 方式 bitmap"
+    expected: "a・b とも i. 索引の点(bitmap はボクセルの中心)が P の 1 つ ii. Q の 1 つ iii. R の 1 つ iv. count 0 v. count 3 で P・Q・R が 1 つずつ"
+
+  - id: UT-7083
+    type: blackbox
+    title: "溜め先はタイルごとに作って tileEnd で手放し、表の上限はタイル 1 つ分に、代表点の上限と索引のバイト数の上限はタイルを通した合計に当て、超えたタイルの tileEnd で返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-build.ts の IndexBuilder の溜め先と上限(タイル)"
+    design_ref: "詳細設計 §65.3.3、§65.4.2"
+    spec_file: site-vantage/test/renderer/physics/index-build.test.ts
+    implemented: true
+    input: "タイル T で I の点 P (−3, 0, 0)・P′ (−2.5, 0, 0)(どちらも番号 4 で別のセル)・Q (−2, 0, 0)(番号 5)。a. bitmap・tableLimitBytes 125(1 セル分)で番号 4 に P、番号 5 に Q を流して finish b. a の上限で番号 4 に P と P′ c. points・代表点の上限 2 で番号 4 に P・P′、番号 5 に Q d. c を上限 3 で e. bitmap・indexBytesLimit L = 4 × セルの数 + 32 で番号 4 に P・P′、番号 5 に Q f. e で番号 5 に点の無いノードだけ"
+    expected: "a. 成功で count 2 b. 番号 4 の tileEnd が memory c. 番号 5 の tileEnd が tooMany d. 成功で count 3 e. 番号 4 の tileEnd は成功、番号 5 の tileEnd が tooLarge f. 成功で count 2"
+
+  - id: UT-7084
+    type: blackbox
+    title: "同じ点群を 1 タイルと複数タイルで作った索引は等しい(bitmap は cellBlock・bits・count、points は count・cellStart とセルごとの代表点の集まり)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/index-build.ts の IndexBuilder(tileBegin・tileEnd・finish)、index-run.ts の physicsTiles"
+    design_ref: "詳細設計 §65.3.1、§65.4.1、§65.4.2"
+    spec_file: site-vantage/test/renderer/physics/index-build.test.ts
+    implemented: true
+    input: "中心 (0, 0, 1)・3 辺 [6, 4, 2]・yaw 30° の箱、v 0.05、occupancyMin 2、箱の中の 0.5 m の立方体の立体 1 つ。種を固定した乱数の 50,000 点を範囲の外接箱より 0.3 m 広く撒き、格子の原点から 1 m・0.3 m・0.25 m の倍数の面の上の点と範囲の面の上の点を足す。physicsTiles の tileM 100(1 タイル)・1・0.3 のタイルのすべてに同じノードを流して finish。a. 方式 bitmap b. 方式 points"
+    expected: "tileM 1・0.3 のタイルの数は 2 以上。a. 3 つの索引の cellBlock・bits・count が等しい b. count と cellStart が等しく、セルごとに並べ替えた代表点の集まりが ±1e-6 で等しい"
+
+  - id: UT-7085
+    type: whitebox
+    title: "bitmap の finish はタイルの順に振ったブロックの番号をセルの番号の順へ振り直して bits のブロックを並べ替え、points の finish はタイルを通した代表点をセルの番号で並べる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-build.ts の finish(bitmap のブロックの振り直し・points の sortIntoCells)"
+    design_ref: "詳細設計 §65.3.1、§65.4.2"
+    spec_file: site-vantage/test/renderer/physics/index-build.test.ts
+    implemented: true
+    input: "共通の場面の箱・v 0.05・tileM 0.5(両方式で k 10。bitmap は 1 タイルに 2 × 2 × 2 セル、セルは nx 42・ny 42・nz 18)で、セル (cx, cy, cz) の Z (1, 0, 0)・X (3, 0, 0)・Y (0, 1, 0)・W (0, 0, 1)(番号 1・3・42・1764。X だけ番号 1 のタイル、他は番号 0 のタイル)の中の q が Z 0・X 1・Y 2・W 3 のボクセルの中心に 1 点ずつ。a. 方式 bitmap b. a を tileM 100(1 タイル)で c. 方式 points"
+    expected: "a. cellBlock が [1] 0・[3] 1・[42] 2・[1764] 3 で他は −1、bits が [1, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0] b. a と等しい c. positions が Z・X・Y・W の点の順で、その 4 つのセルの cellStart の差が 1・末尾 4"
+
+  - id: UT-7086
+    type: blackbox
+    title: "index-run はタイルごとに tileNodeFilter の読み取りを 1 つずつ作り、begin → タイルごとに tileBegin・node・tileEnd → finish の順で流し、境をまたぐノードを各タイルで読み、統計を延べで数える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/index-run.ts(タイルごとの読み取り)"
+    design_ref: "詳細設計 §65.4.1"
+    spec_file: site-vantage/test/renderer/physics/index-run.test.ts
+    implemented: true
+    input: "UT-7007 の木で、x だけが隣り合う子 2 つを rA = [0, 4]³・rB = [4, 8] × [0, 4]² とする。箱は中心 [4.25, 2, 2]・3 辺 [2.6, 0.6, 0.6]・yaw 0(範囲の x [2.75, 5.75])、points・v 0.05。a. tileM 1(k 20) b. tileM 100"
+    expected: "a. 読み取りを 3 つ作り、次の読み取りは前のタイルの tileEnd を送った後に作る。worker への通は begin(タイルの一辺を持たない)→ tileBegin {index 0, lo [0, 0, 0], size 20} → r・rA → tileEnd → tileBegin {1, [20, 0, 0], 20} → r・rA・rB → tileEnd → tileBegin {2, [40, 0, 0], 20} → r・rB → tileEnd → finish(タイルの中の node の順は問わない)。統計は読んだノード 7・点 28 b. タイル 1 つで r・rA・rB を 1 度ずつ"
+
+  - id: UT-7087
+    type: blackbox
+    title: "index-run の進み具合はタイルの中の stage・done・total に tile {done, total}(終えたタイルの数・タイルの数)を添え、finish の後の voxel の段は tile を持たない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-run.ts の IndexRunProgress.tile"
+    design_ref: "詳細設計 §65.4.1、§65.12.1"
+    spec_file: site-vantage/test/renderer/physics/index-run.test.ts
+    implemented: true
+    input: "UT-7086 の a で進み具合を記録する"
+    expected: "読みの段(hierarchy・points)の進み具合はどれも tile.total 3 で、tile.done は番号 0 のタイルの間 0・番号 1 の間 1・番号 2 の間 2。points の段の done はタイルの中で送った点の数で、各タイルの最後が 8・12・8。voxel の段は tile を持たず、その後に読みの段が出ない"
+
+  - id: UT-7088
+    type: blackbox
+    title: "index-run はタイルの途中と間の取り消しで cancel を送って次のタイルを読まずに aborted、worker の tileEnd への早い失敗で次のタイルへ進まず、読めないノードを重ねて数えない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-run.ts(取り消し・早い失敗・読めないノードの数)"
+    design_ref: "詳細設計 §65.4.1"
+    spec_file: site-vantage/test/renderer/physics/index-run.test.ts
+    implemented: true
+    input: "UT-7086 の a で a. 番号 1 のタイルの最初の node を送った後に signal を切る b. 番号 0 の tileEnd を受けた偽の worker の中で signal を切る c. 偽の worker が番号 0 の tileEnd にその場で tooLarge で答える d. 同じく memory で e. rB の読み取りが offline で失敗する"
+    expected: "a. 番号 1 の読み取りが止まり、worker へ cancel を送り、番号 2 の tileBegin と finish を送らず reason 'aborted' b. 番号 1 の読み取りを作らず tileBegin も送らず、cancel を送って 'aborted' c. 番号 1 の読み取りを作らず reason 'tooLarge' d. reason 'memory' e. 成功で、rB を番号 1・2 のタイルで点 0 の node として送り、読めないノードの数は 1"
+
+  - id: UT-7089
+    type: blackbox
+    title: "preload は physicsIndexOpen・Read・PutBegin・PutChunk・PutEnd・Delete を CHANNELS の physics:index-* へ引数のまま渡し、physicsIndexGet・physicsIndexPut を持たない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/preload/preload.ts の physicsIndex* の口、src/shared/bridge-api.ts の CHANNELS"
+    design_ref: "詳細設計 §65.5.2"
+    spec_file: site-vantage/test/main/preload.test.ts
+    implemented: true
+    input: "偽の ipcRenderer で 6 つの口を呼ぶ(-read は (1, 0, 16)、-put-chunk は (1, 0, 16 バイトの ArrayBuffer))"
+    expected: "それぞれ physics:index-open・-read・-put-begin・-put-chunk・-put-end・-delete へ同じ引数を invoke し、ArrayBuffer がそのまま渡る。bridge に physicsIndexGet・physicsIndexPut が無く、CHANNELS に physics:index-get・physics:index-put が無い"
+
+  - id: UT-7090
+    type: whitebox
+    title: "IPC の塊の口は控え・書きかけの無い呼び出し、整数でない offset・length、1〜32 MiB の外の長さ、1〜1 GiB の外の全体の長さ、ArrayBuffer でない塊、offset の順の外れ、範囲の超えを invalidArgument にし、上限ちょうどは受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ipc.ts の physics:index-read・-put-begin・-put-chunk・-put-end の検証"
+    design_ref: "詳細設計 §65.2.2、§65.5.2"
+    spec_file: site-vantage/test/main/ipc.test.ts
+    implemented: true
+    input: "開いたサイトの handle で a. -open の前の -read b. 本体 N = 32 MiB + 8 を -open した後の -read の (offset, length) = (1.5, 8)・(0, '8')・(0, 0)・(0, 32 MiB + 1)・(16, N − 15)・(0, 32 MiB)・(32 MiB, 8) c. -put-begin の bytes 0・1 GiB + 1・1.5・1 GiB d. -put-begin の前の -put-chunk・-put-end e. bytes 20 で書き始め直しながら -put-chunk の (offset, 塊) = (0, Uint8Array 10)・(0, 0 バイト)・(5, 10 バイト)・(0, 21 バイト)、続けて (0, 10 バイト)→ (10, 10 バイト)"
+    expected: "a・d. invalidArgument b. 前の 5 つは invalidArgument で置き場の read を呼ばず、後の 2 つは read を呼ぶ c. 前の 3 つは invalidArgument で書き始めず、1 GiB は beginPut を呼ぶ e. 前の 4 つは invalidArgument で putChunk を呼ばず、最後の 2 つは putChunk を順に呼ぶ"
+
+  - id: UT-7091
+    type: blackbox
+    title: "置き場の open は先頭と鍵だけを読んで照合し本体のバイト数を返し、read は呼ぶたびに範囲を読み、open の後にファイルの大きさか時刻が替われば null、本体が 1 GiB を超えるファイルは消して null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/physics-index-store.ts の open・read"
+    design_ref: "詳細設計 §65.2.2、§65.5.3"
+    spec_file: site-vantage/test/main/physics-index-store.test.ts
+    implemented: true
+    input: "mkdtemp の userData で、i1・サイト 7・鍵 K に 100 バイトの本体 B を 3 塊(40・40・20)で書く。a. open(K) の後に read(0, 100)・read(40, 20)・read(90, 10) b. open の後に 120 バイトの本体で書き直して read c. open の後に書いた時刻だけを替えて read d. open せずに read・別のサイトの組で read e. 先頭と K の後の本体を 1 GiB + 1 バイトにした疎なファイルで open f. インスタンス ID '../x' で open・beginPut"
+    expected: "a. open が 100、read がそれぞれ B の 0〜99・40〜59・90〜99 b・c・d. null e. null でファイルが消えている f. null・偽で userData の外に何も作らない"
+
+  - id: UT-7092
+    type: blackbox
+    title: "書きかけは .tmp に置いて endPut で置き換え、長さの足りない endPut・abortPut・次の beginPut・removeSite で書きかけを消し、途中で止まっても前の索引を残し、書き終えた後の見直しで異常終了の残りの .tmp を消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/physics-index-store.ts の beginPut・putChunk・endPut・abortPut・removeSite"
+    design_ref: "詳細設計 §65.5.3"
+    spec_file: site-vantage/test/main/physics-index-store.test.ts
+    implemented: true
+    input: "i1・サイト 7 に鍵 K の本体 B0(100 バイト)を書いた store で、A = 鍵 K2・100 バイトで beginPut → putChunk(40 バイト)。a. A の時点の .tmp と open(K)・read b. A に続けて putChunk(60)→ endPut c. A に続けて endPut d. A に続けて abortPut e. A に続けて鍵 K3・10 バイトで beginPut → putChunk(10)→ endPut f. A に続けて removeSite(i1, 7) g. 書きかけの無い putChunk・endPut h. 別のインスタンスのフォルダに古い .tmp を置いて b"
+    expected: "a. <サイトの鍵>.bin.tmp があり、open(K) が 100・read が B0 b. 真で .tmp が無く、open(K2) が 100・open(K) が null c. 偽で .tmp が無く B0 のまま d. .tmp が無く B0 のまま e. 真で open(K3) が 10 で、K2 の 40 バイトを含まない f. .bin も .tmp も無い g. 偽 h. その .tmp が消えている"
+
+  - id: UT-7093
+    type: blackbox
+    title: "PhysicsIndexCache.read は -open のバイト数で確保し、chunkBytes ごとに -read を先頭から 1 つずつ順に呼んで詰めて decodeIndex し、途中の null・失敗・例外・確保できない長さで null を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/index-cache.ts の PhysicsIndexCache.read"
+    design_ref: "詳細設計 §65.5.4、§65.5.5"
+    spec_file: site-vantage/test/renderer/physics/index-cache.test.ts
+    implemented: true
+    input: "UT-7009 の a の索引のバイト列 E(長さ n)を返す偽の bridge で read(h, K, 16) を a. -read が E の範囲を返す b. -open が null c. 2 回目の -read が null d. 2 回目の -read が失敗の Result・例外 e. -open が 2⁵³ を返す f. 識別を替えた E を返す"
+    expected: "a. 元の索引と一致し、-read の (offset, length) が (0, 16)・(16, 16)・… で最後の length が残りの長さ、前の答えを受けてから次を呼ぶ b. null で -read を呼ばない c・d. null で 3 回目を呼ばない e. null で例外を出さない f. null"
+
+  - id: UT-7094
+    type: blackbox
+    title: "PhysicsIndexCache.write は encodedIndexBytes で -put-begin、encodeIndexRange の塊を -put-chunk で順に、-put-end で終え、偽・失敗で黙って止め、書き込みを 1 つずつ順に行う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-cache.ts の PhysicsIndexCache.write"
+    design_ref: "詳細設計 §65.5.4、§65.5.5"
+    spec_file: site-vantage/test/renderer/physics/index-cache.test.ts
+    implemented: true
+    input: "偽の bridge で索引 X(UT-7009 の a)を chunkBytes 16 で a. 全部が真 b. -put-begin が偽 c. 2 回目の -put-chunk が偽・例外 d. X の 2 回目の -put-chunk の答えを待たせている間に索引 Y の write、その後に答える"
+    expected: "a. -put-begin の bytes が encodedIndexBytes(X)、-put-chunk の offset が 0・16・… で、塊を継いだものが encodeIndex(X) と等しく、最後に -put-end が 1 回 b. -put-chunk・-put-end を呼ばない c. 3 回目の -put-chunk と -put-end を呼ばず、write が例外を出さない d. X は 3 回目の -put-chunk も -put-end も呼ばず、Y の -put-begin は X の 2 回目の答えの後で、それより後に X の塊が無い"
+
+  - id: UT-7095
+    type: blackbox
+    title: "encodeIndexRange の塊を先頭から継ぐと encodeIndex と等しく、encodedIndexBytes がその長さで、先頭と 2 つの配列の境をまたぐ範囲も同じ値を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/physics/index-cache.ts の encodedIndexBytes・encodeIndexRange"
+    design_ref: "詳細設計 §65.5.5"
+    spec_file: site-vantage/test/renderer/physics/index-cache.test.ts
+    implemented: true
+    input: "索引 B1・UT-7009 の a の points の索引・UT-7069 の b の空の bitmap の索引で a. encodedIndexBytes b. 塊の大きさ 1・3・7・64・全体の長さで先頭から継ぐ c. 先頭と 1 つ目の配列の境・2 つの配列の境の前後 4 バイトをまたぐ範囲"
+    expected: "a. encodeIndex の byteLength と等しい b. どれも encodeIndex とバイト単位で等しい c. encodeIndex の同じ範囲と等しい"
+
+  - id: UT-7096
+    type: blackbox
+    title: "setTuning はタイルの一辺(1 m 以上の有限の数)と塊の大きさ(64 KiB〜32 MiB の整数)を項目ごとに受けて範囲の外を無視し、次の構築の tileM と次の read・write の塊に使い、走っている構築を替えず、新しいサービスは既定"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/model-physics.service.ts の setTuning"
+    design_ref: "詳細設計 §65.2.2、§65.12.2、§65.14"
+    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    implemented: true
+    input: "偽の箱・場面・層・構築・キャッシュの口で a. 何も呼ばずに入れる b. setTuning({ tile: 3 }) の後に rebuild c. 続けて setTuning({ chunk: 1048576 }) の後にサイトを開き直して読み、rebuild して書く d. tile 0.99・NaN・Infinity・'3'、chunk 65535・33554433・65536.5 をそれぞれ e. tile 1、chunk 65536 と 33554432 f. 構築を待たせている間に setTuning({ tile: 5 })、構築を終えて rebuild g. サイトを開く前に setTuning({ tile: 2 }) h. 新しいサービス"
+    expected: "a. 構築の tileM 10、read・write の塊の大きさ 33554432 b. tileM 3、塊は 33554432 c. tileM 3 のまま、read と write の塊が 1048576 d. どれも無視して直前の値のまま e. 受ける f. 待たせた構築は 3、次は 5 g. 最初の構築が 2 h. a と同じ"
+
+  - id: UT-7097
+    type: blackbox
+    title: "区画の状態行は progress に tile があれば段階を stage.tile で包み、% を (tile.done + 今のタイルの割合) / tile.total で出し、辞書の stage.tile が ja / en にある"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/model3d/model-physics-panel.ts の原文、src/renderer/i18n/{ja,en}.json"
+    design_ref: "詳細設計 §65.14"
+    spec_file: site-vantage/test/renderer/app/model3d/model-physics-panel.test.ts
+    implemented: true
+    input: "a. model-physics-panel.ts の原文 b. ja.json と en.json"
+    expected: "a. 状態行が modelPhysics.stage.tile を {stage}・{i}・{n} で引き、i が tile.done + 1 と tile.total の小さいほう、n が tile.total。percent が tile のあるとき tile.done と tile.total を使い、今のタイルの割合を voxel 以外の段の done / total(hierarchy の段は 0)で出す。tile の無い進み具合は今の式のまま b. modelPhysics.stage.tile が ja と en の両方にあって {stage}・{i}・{n} を持ち、ja が「{stage}・タイル {i} / {n}」"
+
+  - id: UT-7098
+    type: blackbox
+    title: "試験の口 physicsTuning({tile?, chunk?}) は Model3dRendererProbe にあり、viewport.ts が ModelPhysicsService.setTuning へそのまま渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の Model3dRendererProbe.physicsTuning、src/renderer/app/viewport.ts の原文"
+    design_ref: "詳細設計 §65.14"
+    spec_file: site-vantage/test/renderer/app/model3d/model-physics-panel.test.ts
+    implemented: true
+    input: "a. test-probe.ts の原文 b. viewport.ts の原文"
+    expected: "a. Model3dRendererProbe が physicsTuning を持ち、引数が tile と chunk を任意で持つ形 b. physicsTuning の口が引数をサービスの setTuning へ渡し、他の試験の口と同じく test-hooks のビルドで出す口の中にある"

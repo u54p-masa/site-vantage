@@ -68,8 +68,8 @@ import type { MeshBackendHooks } from './mesh/mesh-service.ts';
 import type { BimBackendHooks } from './bim/bim-service.ts';
 import type { TiledBackendHooks } from './mesh-tiled/tiled-service.ts';
 import { type CropBox, findCrop } from '../shared/crop.ts';
-import { type PhysicsIndexKey, acceptsPhysicsIndexBytes, parsePhysicsIndexKey } from '../shared/model-physics.ts';
-import type { PhysicsIndexStore } from './physics-index-store.ts';
+import { type PhysicsIndexKey, acceptsPhysicsIndexBytes, acceptsPhysicsIndexChunk, parsePhysicsIndexKey } from '../shared/model-physics.ts';
+import { PHYSICS_STORE_INVALID, type PhysicsIndexStore } from './physics-index-store.ts';
 import type { PlateBackendHooks } from './plates/plate-service.ts';
 import type { Model3dHandlers, OpenSite, SiteScopes } from './model3d/model3d-backend.ts';
 import type { PlacementScope } from './model3d/storage-provider.ts';
@@ -124,9 +124,12 @@ export interface IpcHandlers {
   volumeLoad(handle: number, id: string): VolumeLoaded;
   volumeSave(handle: number, request: VolumeSaveRequest): VolumeSaved;
   volumeDelete(handle: number, id: string): void;
-  /** 簡易物理の索引のキャッシュ(詳細設計 §65.5.2)。 */
-  physicsIndexGet(handle: number, key: PhysicsIndexKey): ArrayBuffer | null;
-  physicsIndexPut(handle: number, key: PhysicsIndexKey, bytes: ArrayBuffer): boolean;
+  /** 簡易物理の索引のキャッシュ(詳細設計 §65.5.2)。塊で読み書きする。 */
+  physicsIndexOpen(handle: number, key: PhysicsIndexKey): number | null;
+  physicsIndexRead(handle: number, offset: number, length: number): ArrayBuffer | null;
+  physicsIndexPutBegin(handle: number, key: PhysicsIndexKey, bytes: number): boolean;
+  physicsIndexPutChunk(handle: number, offset: number, chunk: ArrayBuffer): boolean;
+  physicsIndexPutEnd(handle: number): boolean;
   physicsIndexDelete(handle: number): void;
   measureList(handle: number): MeasureList;
   measurePut(handle: number, measurement: Measurement): MeasurePutResult;
@@ -286,19 +289,39 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
     return handlers.volumeSave(intId(h), request);
   });
   handle(CHANNELS.volumeDelete, (h, id) => handlers.volumeDelete(intId(h), recordId(id)));
-  // 簡易物理の索引のキャッシュ(詳細設計 §65.5.2)。置き場はメインが組で決め、鍵の形と本体の大きさを確かめる。
+  // 簡易物理の索引のキャッシュ(詳細設計 §65.5.2)。置き場はメインが組で決め、鍵の形・塊と全体の長さ・位置を確かめる(控えに照らす検証はハンドラ)。
   const physicsKey = (v: unknown): PhysicsIndexKey => {
     const key = parsePhysicsIndexKey(v);
     if (key === null) throw badArgument();
     return key;
   };
-  handle(CHANNELS.physicsIndexGet, (h, k) => handlers.physicsIndexGet(intId(h), physicsKey(k)));
-  handle(CHANNELS.physicsIndexPut, (h, k, b) => {
+  const physicsOffset = (v: unknown): number => {
+    if (!Number.isSafeInteger(v) || (v as number) < 0) throw badArgument();
+    return v as number;
+  };
+  handle(CHANNELS.physicsIndexOpen, (h, k) => {
+    const handleId = intId(h);
+    return handlers.physicsIndexOpen(handleId, physicsKey(k));
+  });
+  handle(CHANNELS.physicsIndexRead, (h, o, l) => {
+    const handleId = intId(h);
+    const offset = physicsOffset(o);
+    if (!acceptsPhysicsIndexChunk(l) || !Number.isSafeInteger(offset + l)) throw badArgument();
+    return handlers.physicsIndexRead(handleId, offset, l);
+  });
+  handle(CHANNELS.physicsIndexPutBegin, (h, k, b) => {
     const handleId = intId(h);
     const key = physicsKey(k);
-    if (!(b instanceof ArrayBuffer) || !acceptsPhysicsIndexBytes(b.byteLength)) throw badArgument();
-    return handlers.physicsIndexPut(handleId, key, b);
+    if (!acceptsPhysicsIndexBytes(b)) throw badArgument();
+    return handlers.physicsIndexPutBegin(handleId, key, b);
   });
+  handle(CHANNELS.physicsIndexPutChunk, (h, o, c) => {
+    const handleId = intId(h);
+    const offset = physicsOffset(o);
+    if (!(c instanceof ArrayBuffer) || !acceptsPhysicsIndexChunk(c.byteLength)) throw badArgument();
+    return handlers.physicsIndexPutChunk(handleId, offset, c);
+  });
+  handle(CHANNELS.physicsIndexPutEnd, (h) => handlers.physicsIndexPutEnd(intId(h)));
   handle(CHANNELS.physicsIndexDelete, (h) => handlers.physicsIndexDelete(intId(h)));
   handle(CHANNELS.measureList, (h) => handlers.measureList(intId(h)));
   handle(CHANNELS.measurePut, (h, v) => {
@@ -433,7 +456,7 @@ export interface BackendDeps {
   /** 体積の計測の記録(詳細設計 §11.9)。 */
   readonly volumes: Pick<VolumeStore, 'list' | 'load' | 'save' | 'delete' | 'removeInstance'>;
   /** 簡易物理の索引のキャッシュ(詳細設計 §65.5)。無ければ読めず書けない。 */
-  readonly physicsIndex?: Pick<PhysicsIndexStore, 'get' | 'put' | 'removeSite' | 'removeInstance'>;
+  readonly physicsIndex?: Pick<PhysicsIndexStore, 'open' | 'openedBytes' | 'read' | 'beginPut' | 'putProgress' | 'putChunk' | 'endPut' | 'abortPut' | 'removeSite' | 'removeInstance'>;
   /** AI のラベル付け(詳細設計 §15.1.4): 開いたサイトを渡し、閉じる・ログイン状態の喪失で実行を取り消し、インスタンスの削除でラベルを消す。 */
   readonly ai?: AiBackendHooks;
   /** メッシュ化(詳細設計 §17.1.6): 開いたサイトを渡し、閉じる・選択の変更・ログイン状態の喪失で実行を取り消して作業を捨てる。 */
@@ -830,6 +853,8 @@ export class Backend implements IpcHandlers, SiteScopes {
 
   siteClose(): void {
     const wasOpen = this.#session !== null;
+    // 簡易物理の索引の書きかけを捨てる(詳細設計 §65.5.2)。
+    this.#deps.physicsIndex?.abortPut();
     this.#session?.close();
     this.#session = null;
     this.#volumeTarget = null;
@@ -1046,14 +1071,44 @@ export class Backend implements IpcHandlers, SiteScopes {
     return key.datasets.map((id) => this.#session?.datasetVersionOf(id) ?? null);
   }
 
-  physicsIndexGet(handle: number, key: PhysicsIndexKey): ArrayBuffer | null {
+  physicsIndexOpen(handle: number, key: PhysicsIndexKey): number | null {
     const t = this.#volumeSite(handle);
-    return this.#deps.physicsIndex?.get(t.instanceId, t.siteId, key, this.#physicsVersions(key)) ?? null;
+    return this.#deps.physicsIndex?.open(t.instanceId, t.siteId, key, this.#physicsVersions(key)) ?? null;
   }
 
-  physicsIndexPut(handle: number, key: PhysicsIndexKey, bytes: ArrayBuffer): boolean {
+  /** 控えが無い・範囲が本体の外なら置き場を読まずに invalidArgument(詳細設計 §65.5.2)。キャッシュの無い構成も控えが無いのと同じ。 */
+  physicsIndexRead(handle: number, offset: number, length: number): ArrayBuffer | null {
     const t = this.#volumeSite(handle);
-    return this.#deps.physicsIndex?.put(t.instanceId, t.siteId, key, this.#physicsVersions(key), new Uint8Array(bytes)) ?? false;
+    const store = this.#deps.physicsIndex;
+    const bytes = store?.openedBytes(t.instanceId, t.siteId) ?? null;
+    if (store === undefined || bytes === null || offset + length > bytes) throw badArgument();
+    const r = store.read(t.instanceId, t.siteId, offset, length);
+    if (r === PHYSICS_STORE_INVALID) throw badArgument();
+    return r;
+  }
+
+  physicsIndexPutBegin(handle: number, key: PhysicsIndexKey, bytes: number): boolean {
+    const t = this.#volumeSite(handle);
+    return this.#deps.physicsIndex?.beginPut(t.instanceId, t.siteId, key, this.#physicsVersions(key), bytes) ?? false;
+  }
+
+  /** 書きかけが無い・offset が書いた長さと違う(順に送る)・bytes を超えるなら置き場へ渡さずに invalidArgument。 */
+  physicsIndexPutChunk(handle: number, offset: number, chunk: ArrayBuffer): boolean {
+    const t = this.#volumeSite(handle);
+    const store = this.#deps.physicsIndex;
+    const put = store?.putProgress(t.instanceId, t.siteId) ?? null;
+    if (store === undefined || put === null || offset !== put.written || offset + chunk.byteLength > put.bytes) throw badArgument();
+    const r = store.putChunk(t.instanceId, t.siteId, offset, chunk);
+    if (r === PHYSICS_STORE_INVALID) throw badArgument();
+    return r;
+  }
+
+  /** 書きかけが無ければ invalidArgument。 */
+  physicsIndexPutEnd(handle: number): boolean {
+    const t = this.#volumeSite(handle);
+    const r = this.#deps.physicsIndex?.endPut(t.instanceId, t.siteId) ?? PHYSICS_STORE_INVALID;
+    if (r === PHYSICS_STORE_INVALID) throw badArgument();
+    return r;
   }
 
   physicsIndexDelete(handle: number): void {

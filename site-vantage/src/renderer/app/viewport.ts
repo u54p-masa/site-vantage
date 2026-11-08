@@ -1300,6 +1300,7 @@ export class Viewport implements OnDestroy {
         pickAt: (x, y) => this.#probePick(x, y),
         project: (p) => this.controller()?.projectPoint([p.x, p.y, p.z]) ?? null,
         physics: () => this.#probePhysics(),
+        physicsTuning: (t) => this.#physics?.setTuning(t),
         aiRun: () => this.#aiLabel.probe(),
         meshRun: () => this.mesh.probe(),
         meshLayer: () => this.mesh.layerProbe(),

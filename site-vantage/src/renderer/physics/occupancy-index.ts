@@ -75,6 +75,12 @@ export function voxelsPerCell(cell: number, voxel: number): number | null {
   return m >= 1 && Math.abs(r - m) <= DIVIDE_EPS ? m : null;
 }
 
+/** 範囲の外接箱を格子の原点から覆う各軸のボクセルの数(幅 / v の割り算は 1e-9 を引いてから切り上げる。1 未満は 1。§65.4.1)。 */
+export function rangeVoxels(range: Box3, voxel: number): Vec3 {
+  const n = (a: number): number => Math.max(1, Math.ceil((range.max[a]! - range.min[a]!) / voxel - DIVIDE_EPS));
+  return [n(0), n(1), n(2)];
+}
+
 /** 1 ブロックの語数 w = ceil(m³ / 32)。 */
 export const blockWords = (m: number): number => Math.ceil((m * m * m) / 32);
 

@@ -53,8 +53,11 @@ export const CHANNELS = {
   volumeLoad: 'volume:load',
   volumeSave: 'volume:save',
   volumeDelete: 'volume:delete',
-  physicsIndexGet: 'physics:index-get',
-  physicsIndexPut: 'physics:index-put',
+  physicsIndexOpen: 'physics:index-open',
+  physicsIndexRead: 'physics:index-read',
+  physicsIndexPutBegin: 'physics:index-put-begin',
+  physicsIndexPutChunk: 'physics:index-put-chunk',
+  physicsIndexPutEnd: 'physics:index-put-end',
   physicsIndexDelete: 'physics:index-delete',
   measureList: 'measure:list',
   measurePut: 'measure:put',
@@ -830,10 +833,17 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   volumeLoad(handle: number, id: string): Promise<Result<VolumeLoaded>>;
   volumeSave(handle: number, request: VolumeSaveRequest): Promise<Result<VolumeSaved>>;
   volumeDelete(handle: number, id: string): Promise<Result<void>>;
-  /** 簡易物理の索引のキャッシュ(詳細設計 §65.5.2)。一致するものが無ければ null。 */
-  physicsIndexGet(handle: number, key: PhysicsIndexKey): Promise<Result<ArrayBuffer | null>>;
-  /** 書けたか。 */
-  physicsIndexPut(handle: number, key: PhysicsIndexKey, bytes: ArrayBuffer): Promise<Result<boolean>>;
+  /** 簡易物理の索引のキャッシュ(詳細設計 §65.5.2)。一致するファイルの本体のバイト数(無い・鍵か版が違う・壊れていれば null)。読みの控えをサイトに 1 つ持つ。 */
+  physicsIndexOpen(handle: number, key: PhysicsIndexKey): Promise<Result<number | null>>;
+  /** -open で控えた本体の [offset, offset + length) の範囲(length は 1〜PHYSICS_INDEX_CHUNK_BYTES。ファイルが替わった・読めなければ null)。 */
+  physicsIndexRead(handle: number, offset: number, length: number): Promise<Result<ArrayBuffer | null>>;
+  /** 本体のバイト数 bytes の書きかけを始めたか(版が求まっていなければ偽。前の書きかけは捨てる)。 */
+  physicsIndexPutBegin(handle: number, key: PhysicsIndexKey, bytes: number): Promise<Result<boolean>>;
+  /** 塊を順に足したか(offset は書いた長さと等しい。書けなければ書きかけを捨てて偽)。 */
+  physicsIndexPutChunk(handle: number, offset: number, chunk: ArrayBuffer): Promise<Result<boolean>>;
+  /** 書きかけで置き換えたか(書いた長さが bytes に足りなければ書きかけを捨てて偽)。 */
+  physicsIndexPutEnd(handle: number): Promise<Result<boolean>>;
+  /** そのサイトの索引と書きかけを消す。 */
   physicsIndexDelete(handle: number): Promise<Result<void>>;
   /** 開いているサイトの計測(詳細設計 §13.4)。 */
   measureList(handle: number): Promise<Result<MeasureList>>;

@@ -1,11 +1,12 @@
 // 簡易物理の worker との受け渡しと 1 通の処理 handlePhysicsMessage(詳細設計 §65.1・§65.4.2)。入口(physics.worker.ts)は処理を呼ぶだけ。
 // どの通も世代を持ち、今の世代(最後の begin)と違う通は捨てる。cancel はその世代を捨てる。途中の進み具合は返さない(§65.4.1)。
+// 順は begin → (tileBegin → node × n → tileEnd) × タイルの数 → finish。順の外れは invalid、tileEnd の失敗はその場で返し、以後の通を受けない。
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import type { CropBox } from '../../shared/crop.ts';
 import type { PhysicsIndexMode } from '../../shared/model-physics.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { HideShape } from '../view/hide-volume.ts';
-import { IndexBuilder } from './index-build.ts';
+import { IndexBuilder, type PhysicsTileSpec } from './index-build.ts';
 import type { IndexGrid } from './occupancy-index.ts';
 
 export interface PhysicsBegin {
@@ -42,6 +43,19 @@ export interface PhysicsNode {
   readonly positions: Float32Array;
 }
 
+/** タイルの始まり(詳細設計 §65.4.2)。タイルを浮動小数の箱で運ばず、ボクセルの番号で運ぶ。 */
+export interface PhysicsTileBegin {
+  readonly type: 'tileBegin';
+  readonly generation: number;
+  readonly tile: PhysicsTileSpec;
+}
+
+/** タイルの終わり(溜め先を片付ける。失敗はその場で PhysicsFailure を返す)。 */
+export interface PhysicsTileEnd {
+  readonly type: 'tileEnd';
+  readonly generation: number;
+}
+
 export interface PhysicsFinish {
   readonly type: 'finish';
   readonly generation: number;
@@ -52,7 +66,7 @@ export interface PhysicsCancel {
   readonly generation: number;
 }
 
-export type PhysicsRequest = PhysicsBegin | PhysicsNode | PhysicsFinish | PhysicsCancel;
+export type PhysicsRequest = PhysicsBegin | PhysicsTileBegin | PhysicsNode | PhysicsTileEnd | PhysicsFinish | PhysicsCancel;
 
 interface PhysicsDoneBase {
   readonly type: 'done';
@@ -83,15 +97,12 @@ export type PhysicsPost = (message: PhysicsResponse, transfer: ArrayBuffer[]) =>
 export interface PhysicsWorkerState {
   generation: number | null;
   builder: IndexBuilder | null;
-  pointsMax: number;
-  /** 表が上限に達した(以後の node を捨て、finish に memory を返す)。 */
-  memory: boolean;
   /** failure を返した後は通を受けない。 */
   failed: boolean;
 }
 
 export function newPhysicsWorkerState(): PhysicsWorkerState {
-  return { generation: null, builder: null, pointsMax: 0, memory: false, failed: false };
+  return { generation: null, builder: null, failed: false };
 }
 
 function fail(state: PhysicsWorkerState, post: PhysicsPost, reason: PhysicsFailure['reason']): void {
@@ -103,33 +114,37 @@ function fail(state: PhysicsWorkerState, post: PhysicsPost, reason: PhysicsFailu
 /** 1 通の処理。世代の違う通は捨てる。begin は世代を替えて状態を作り直す。 */
 export function handlePhysicsMessage(state: PhysicsWorkerState, message: PhysicsRequest, post: PhysicsPost): void {
   if (message.type === 'begin') {
-    Object.assign(state, newPhysicsWorkerState(), { generation: message.generation, pointsMax: message.pointsMax });
+    Object.assign(state, newPhysicsWorkerState(), { generation: message.generation });
     try {
       state.builder = new IndexBuilder(message);
     } catch {
       fail(state, post, 'invalid');
-      return;
     }
-    state.memory = state.builder.memory;
     return;
   }
   if (message.generation !== state.generation || state.failed) return;
+  const builder = state.builder;
+  if (message.type === 'cancel') {
+    Object.assign(state, newPhysicsWorkerState());
+    return;
+  }
+  if (builder === null) return;
   switch (message.type) {
-    case 'cancel':
-      Object.assign(state, newPhysicsWorkerState());
+    case 'tileBegin':
+      if (builder.tileBegin(message.tile) === 'invalid') fail(state, post, 'invalid');
       return;
-    case 'node': {
-      if (state.memory || state.builder === null) return;
-      const r = state.builder.addNode(message.dataset, message.nodeMin, message.positions, message.points);
-      if (r === 'invalid') fail(state, post, 'invalid');
-      else if (r === 'memory') state.memory = true;
+    case 'node':
+      // memory はそのタイルの以後の点を捨て、tileEnd で返す。
+      if (builder.addNode(message.dataset, message.nodeMin, message.positions, message.points) === 'invalid') fail(state, post, 'invalid');
+      return;
+    case 'tileEnd': {
+      const r = builder.tileEnd();
+      if (r !== 'ok') fail(state, post, r);
       return;
     }
     case 'finish': {
-      const builder = state.builder;
-      if (builder === null) return;
       state.builder = null;
-      const r = builder.finish(state.pointsMax);
+      const r = builder.finish();
       if (!r.ok) {
         fail(state, post, r.reason);
         return;

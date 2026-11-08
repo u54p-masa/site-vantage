@@ -74,11 +74,16 @@ export const MODEL_PHYSICS_LIMITS = {
   supportRatio: { min: 0.01, max: 1 },
 } as const;
 
-/** 口が受ける 1 つの索引のバイト列の上限(128 MiB。詳細設計 §65.2.2)。 */
-export const PHYSICS_INDEX_MAX_BYTES = 128 * 1024 * 1024;
+/** 口が受ける 1 つの索引のバイト列の上限(1 GiB。詳細設計 §65.2.2)。 */
+export const PHYSICS_INDEX_MAX_BYTES = 1024 * 1024 * 1024;
+/** キャッシュを main と受け渡す塊の大きさの既定と、1 回の受け渡しの長さの上限(32 MiB。詳細設計 §65.2.2・§65.5.2)。 */
+export const PHYSICS_INDEX_CHUNK_BYTES = 32 * 1024 * 1024;
 
-/** 口が受ける本体の大きさか(上限ちょうどまで受ける)。 */
-export const acceptsPhysicsIndexBytes = (byteLength: number): boolean => Number.isSafeInteger(byteLength) && byteLength >= 0 && byteLength <= PHYSICS_INDEX_MAX_BYTES;
+/** 口が受ける本体の大きさか(1 から上限ちょうどまで受ける)。 */
+export const acceptsPhysicsIndexBytes = (byteLength: unknown): byteLength is number => Number.isSafeInteger(byteLength) && (byteLength as number) >= 1 && (byteLength as number) <= PHYSICS_INDEX_MAX_BYTES;
+
+/** 口が受ける 1 回の受け渡しの長さか(-read の length・-put-chunk の塊。1 から PHYSICS_INDEX_CHUNK_BYTES ちょうどまで受ける)。 */
+export const acceptsPhysicsIndexChunk = (byteLength: unknown): byteLength is number => Number.isSafeInteger(byteLength) && (byteLength as number) >= 1 && (byteLength as number) <= PHYSICS_INDEX_CHUNK_BYTES;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

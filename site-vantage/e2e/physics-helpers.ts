@@ -597,3 +597,37 @@ export async function dropLibraryItem(a: AppHandle, at: Px, title: string): Prom
   await expect(a.testId('place-dialog')).toHaveCount(0);
   await expect.poll(async () => (await probe(a)).rows.filter((r) => r.title === title && r.loadState === 'loaded').length).toBe(before + 1);
 }
+
+/** 口 PT: タイルの一辺(m)・キャッシュの塊の大きさ(バイト)を差し替える(機能試験仕様 §2.19。test-hooks ビルドだけ。再起動で既定に戻る)。口が出るまで待ってから呼ぶ。 */
+export async function physicsTuning(a: AppHandle, t: { readonly tile?: number; readonly chunk?: number }): Promise<void> {
+  type Hook = { __siteVantageTestRenderer?: { physicsTuning?(v: unknown): void } };
+  await expect.poll(() => a.page.evaluate(() => typeof (globalThis as unknown as Hook).__siteVantageTestRenderer?.physicsTuning === 'function'), { timeout: 30_000 }).toBe(true);
+  await a.page.evaluate((v) => (globalThis as unknown as Hook).__siteVantageTestRenderer!.physicsTuning!(v), t);
+}
+
+/** model-physics-status の状態行(p.line)の文字が変わるたびにレンダラ側で集め始める(MutationObserver。100 ms の読み取りでは拾えない速い構築の途中の行を逃さない)。 */
+export async function startStatusRecorder(a: AppHandle): Promise<void> {
+  await a.page.evaluate(() => {
+    const g = globalThis as unknown as { __svStatusLog?: string[]; __svStatusObs?: MutationObserver };
+    g.__svStatusObs?.disconnect();
+    const log: string[] = [];
+    g.__svStatusLog = log;
+    const read = (): void => {
+      const t = document.querySelector('[data-testid="model-physics-status"] p.line')?.textContent?.trim() ?? null;
+      if (t !== null && log[log.length - 1] !== t) log.push(t);
+    };
+    read();
+    const obs = new MutationObserver(read);
+    obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+    g.__svStatusObs = obs;
+  });
+}
+
+/** startStatusRecorder が集めた状態行の並びを返して止める。 */
+export async function stopStatusRecorder(a: AppHandle): Promise<string[]> {
+  return a.page.evaluate(() => {
+    const g = globalThis as unknown as { __svStatusLog?: string[]; __svStatusObs?: MutationObserver };
+    g.__svStatusObs?.disconnect();
+    return [...(g.__svStatusLog ?? [])];
+  });
+}

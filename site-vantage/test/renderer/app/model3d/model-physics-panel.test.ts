@@ -66,7 +66,7 @@ describe('UT-7076 区画は v の隣に選択欄 model-physics-mode(points・bit
       expect(at(d, 'status.readyBitmap')).toContain('{count}');
       expect(at(d, 'status.readyBitmap')).toContain('{v}');
     }
-    expect(at(dict('ja'), 'failed.tooLarge')).toContain('128 MiB');
+    expect(at(dict('ja'), 'failed.tooLarge')).toContain('1 GiB');
     expect(at(dict('ja'), 'status.readyBitmap')).toBe('索引: 構築済み({count} ボクセル・v {v} cm・ビットマップ)');
   });
 });
@@ -84,5 +84,56 @@ describe('UT-7077 試験の口 physics() は index に出来ている索引の�
     expect(body).toContain('index: this.#physics?.index() ?? null');
     const svc = read('src/renderer/services/model-physics.service.ts');
     expect(svc).toContain('return this.#index === null ? null : { kind: this.#index.kind, count: indexCount(this.#index) };');
+  });
+});
+
+describe('UT-7097 区画の状態行は progress に tile があれば段階を stage.tile で包み、% を (tile.done + 今のタイルの割合) / tile.total で出し、辞書の stage.tile が ja / en にある', () => {
+  const src = read('src/renderer/app/model3d/model-physics-panel.ts');
+  it('a. 状態行が stage.tile を {stage}・{i}・{n} で引き、i は tile.done + 1 と tile.total の小さいほう', () => {
+    expect(src).toContain("this.i18n.t('modelPhysics.stage.tile', { stage: stageText, i: Math.min(p.tile.done + 1, p.tile.total), n: p.tile.total })");
+  });
+  it('a. % は tile のあるとき (tile.done + 今のタイルの割合) / tile.total、hierarchy の段は割合 0、tile の無い進み具合は今の式のまま', async () => {
+    const { physicsBuildPercent } = await import('../../../../src/renderer/app/model3d/model-physics-panel.ts');
+    const tile = (done: number, total: number) => ({ done, total });
+    expect(physicsBuildPercent(null)).toBe(0);
+    expect(physicsBuildPercent({ stage: 'points', done: 50, total: 100, tile: tile(1, 4) })).toBe(37);
+    expect(physicsBuildPercent({ stage: 'hierarchy', done: 3, total: 4, tile: tile(2, 4) })).toBe(50);
+    expect(physicsBuildPercent({ stage: 'points', done: 200, total: 100, tile: tile(3, 4) })).toBe(99);
+    expect(physicsBuildPercent({ stage: 'points', done: 0, total: 0, tile: tile(0, 3) })).toBe(0);
+    expect(physicsBuildPercent({ stage: 'points', done: 1, total: 4, tile: tile(0, 0) })).toBe(25);
+    expect(physicsBuildPercent({ stage: 'points', done: 1, total: 4 })).toBe(25);
+    expect(physicsBuildPercent({ stage: 'hierarchy', done: 0, total: 0 })).toBe(0);
+    expect(physicsBuildPercent({ stage: 'voxel', done: 0, total: 1 })).toBe(99);
+    expect(physicsBuildPercent({ stage: 'voxel', done: 1, total: 1 })).toBe(100);
+  });
+  it('b. modelPhysics.stage.tile が ja と en にあって {stage}・{i}・{n} を持ち、ja は「{stage}・タイル {i} / {n}」', () => {
+    for (const lang of ['ja', 'en'] as const) {
+      const v = at(dict(lang), 'stage.tile') as string;
+      for (const name of ['{stage}', '{i}', '{n}']) expect(v, `${lang} ${name}`).toContain(name);
+    }
+    expect(at(dict('ja'), 'stage.tile')).toBe('{stage}・タイル {i} / {n}');
+  });
+  it('補. failed.tooLarge の文言は上限 1 GiB', () => {
+    expect(at(dict('ja'), 'failed.tooLarge')).toContain('1 GiB');
+    expect(at(dict('en'), 'failed.tooLarge')).toContain('1 GiB');
+  });
+});
+
+describe('UT-7098 試験の口 physicsTuning({tile?, chunk?}) は Model3dRendererProbe にあり、viewport.ts が ModelPhysicsService.setTuning へそのまま渡す', () => {
+  it('a. Model3dRendererProbe が physicsTuning を持ち、引数が tile と chunk を任意で持つ', () => {
+    const src = read('src/shared/test-probe.ts');
+    const probe = /export interface Model3dRendererProbe \{([\s\S]*?)\n\}/.exec(src)?.[1] ?? '';
+    expect(probe).toContain('physicsTuning(tuning: PhysicsTuningProbe): void;');
+    const t = /export interface PhysicsTuningProbe \{([\s\S]*?)\n\}/.exec(src)?.[1] ?? '';
+    expect(t).toContain('readonly tile?: number;');
+    expect(t).toContain('readonly chunk?: number;');
+  });
+  it('b. viewport.ts の試験の口が引数をサービスの setTuning へ渡し、test-hooks のビルドの口の中にある', () => {
+    const src = read('src/renderer/app/viewport.ts');
+    const at = src.indexOf('physicsTuning: (t) => this.#physics?.setTuning(t),');
+    expect(at).toBeGreaterThan(0);
+    const hooks = src.lastIndexOf('if (__SV_TEST_HOOKS__)', at);
+    expect(hooks).toBeGreaterThan(0);
+    expect(src.slice(hooks, at)).toContain('physics: () => this.#probePhysics(),');
   });
 });

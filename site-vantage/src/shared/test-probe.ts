@@ -202,6 +202,14 @@ export interface Model3dRendererProbe {
   project(point: ProbePoint): ProbePixel | null;
   /** 簡易物理の上掛けと接触点(3D 表示ができる前は null)。 */
   physics(): PhysicsProbe | null;
+  /** 簡易物理のタイルの一辺(m)と塊の大きさ(バイト)を替える(詳細設計 §65.14。渡さない・範囲の外の項目は今の値のまま。再起動で既定に戻る)。 */
+  physicsTuning(tuning: PhysicsTuningProbe): void;
+}
+
+/** 試験の口 physicsTuning の値(tile は 1 m 以上の有限の数、chunk は 64 KiB 以上 32 MiB 以下の整数)。 */
+export interface PhysicsTuningProbe {
+  readonly tile?: number;
+  readonly chunk?: number;
 }
 
 // ---- AI のラベル付けの口(詳細設計 §15.11)。renderer の 3 つはメインが executeJavaScript で読み、形を確かめてから返す ----

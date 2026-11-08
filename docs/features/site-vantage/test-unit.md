@@ -45,6 +45,7 @@ updated: 2026-11-07
 - 部材の残りの点群のオブジェクト化(パーツ `bim-residual*.yml`): 分け方は詳細設計 §20.11 に従う。TS と Python に 2 つある GLB と印のファイルの読み(`inspectGlb`・`parseMarks` と `objfiles.py`)は `inference/tests/vectors/bim-object-files.json` を、点群の奥行きの格子(メッシュ化の `mesh-depth.ts` と `objview.py`)は `bim-object-depth.json` を両側で読んでずれを見る。精度(外接箱 ±2 cm・接触面 5 mm・体積 ±5%)は箱 A・B・C を足した間隔 5 mm の合成の部屋(§20.8)を、真の要素を部材として渡してラベルありとなしで流し、`score_objects` で数える。孫の時間切れは上限を短くした条件で見る。
 - CAD 変換の部品(パーツ `cad-convert*.yml`。UT-7120〜7176・UT-7177〜7186・UT-W3025〜3040): 分け方は詳細設計 §67.13 に従う。main は偽の spawn と実際の一時フォルダ、アプリの終了(UT-7182〜7184・UT-W3036・W3037・W3040)は終わらない偽の子と `killCadChild` の記録、`main.ts` の `before-quit` は原文の照合で見る。配置 1 回につき変換 1 回と属性編集のプレビュー(UT-7177〜7180・UT-W3038・W3039)は偽の `ModelLoader`・偽のカタログ・偽の置き場で、札の層(UT-7181)は `viewport.ts` の原文で、変換を始めた回数(UT-7186)は `CadStatusService` を直に作って見る。`place-dialog.ts`・`model-preview.ts` は `renderer/app/**` の除外どおり分母に数えない。ノードとメッシュの名前(UT-7185)は pytest で製品名を付けた STEP を変換して見る。
 - 3D モデルの簡易物理(パーツ `model-physics*.yml`。UT-7000〜UT-7099): 分け方は詳細設計 §65.19 に従う。索引の方式 `bitmap` の追加分(パーツ `model-physics-3.yml`。UT-7061〜)は、`cellBlock`・`bits` を手で組んだ索引(パーツ冒頭の B1・B2)で問い合わせを見て、期待のボクセルの中心と上面は格子の原点とボクセルの番号から手計算し本体の式を通さない。`points` の振る舞いは既存のケース(UT-7000〜UT-7060)が固定する。
+- 簡易物理のタイル単位の構築と塊の読み書き(パーツ `model-physics-4.yml`。UT-7078〜UT-7099): タイルの経路は共通のタイル T(パーツ冒頭)と小さな tileM で通し、1 タイルと複数タイルで作った索引の一致で固定する。1 GiB の上限は長さの数だけで確かめ(置き場の 1 GiB 超は疎なファイル)、1 GiB のバイト列を作らない。既存の構築のケースは外接箱全体を覆う 1 タイルで流す。
 - 層の分担: 単体試験は画面を持たない判定を持つ。実 IVION との接続、OS の暗号化、実際の描画と操作感、部品の見た目、性能は機能試験と総合試験が持つ。
 
 対象から除くモジュールと理由は次のとおり。
@@ -74,6 +75,6 @@ updated: 2026-11-07
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-08(タスク [20261108-site-vantage-physics-index-bitmap](../../tasks/done/20261108-site-vantage-physics-index-bitmap.md))。索引の方式(代表点 / 疎ビットマップ)の新規 UT-7061〜7077 と期待を見直した UT-7001・7002・7009・7010・7037・7038 を実施
-- 合否集計: pass 23 / fail 0 / blocked 0(簡易物理 scoped の vitest 25 ファイル 790 件も全て pass。全件の vitest 6,983 件では対象外の 6 件が負荷のタイムアウト等で落ち、単独の再実行で pass → results の common_causes[1])
-- 注記: 分岐 occupancy-index・index-build・contact・shared/model-physics 100%、index-run 97.37・index-cache 100・model-physics.service 97.51。physics-protocol は 92.00(23/25)で 100% 目標に未達(結果ファイルの coverage_measured.physics_bitmap_ts_branch)。npm ci と OCR の pytest は未実施
+- 最終実施: 2026-11-08(タスク [20261108-site-vantage-physics-index-tiled-build](../../tasks/done/20261108-site-vantage-physics-index-tiled-build.md))。タイル単位の構築と塊の読み書きの新規 UT-7078〜7098 と期待を見直した UT-7001・7005〜7008・7010〜7012・7014・7066〜7068・7076・UT-175・UT-177 を実施
+- 合否集計: pass 36 / fail 0 / blocked 0(簡易物理 scoped の vitest 27 ファイル 934 件も全て pass。全件の vitest 7,102 件では対象外の 8 件が負荷のタイムアウトで落ち、単独の再実行で pass → results の common_causes[2])
+- 注記: 分岐 100 目標(occupancy-index・index-build・physics-protocol・contact・drop・sweep・height-map・surface-normal・shared/model-physics)は全て 100%、index-run・index-cache 100・physics-index-store 96.90・model-physics.service 97.63(結果ファイルの coverage_measured.physics_tiled_ts_branch)。npm ci・build・pytest は今回の範囲外

@@ -1,8 +1,8 @@
-<!-- detailed-design.md のパーツ(§65 3D モデルの簡易物理。§65.3〜§65.5 の占有の索引は model-physics-index.md)。節番号(§)は通し番号。目次: ../detailed-design.md -->
+<!-- detailed-design.md のパーツ(§65 3D モデルの簡易物理。§65.3〜§65.5 の占有の索引は model-physics-index.md、§65.14〜§65.15 の区画と処理の流れは model-physics-ui.md)。節番号(§)は通し番号。目次: ../detailed-design.md -->
 
 ## 65. 3D モデルの簡易物理
 
-機能設計は functional-design.md §65(functional-design/model-physics.md)、要件は REQ-1024〜REQ-1032。物理エンジンを持たず、クロップの箱の中の点群の占有の索引と、モデルごとのメッシュの BVH への静的な問い合わせだけで「落として置く」「当たったら止まる」を行う。索引の形・構築・キャッシュ(§65.3〜§65.5)は [model-physics-index.md](model-physics-index.md) に置く。単体試験は `test-unit/model-physics.yml`・`model-physics-2.yml`(UT-7000〜UT-7099)の `design_ref` が本章の § を指す。
+機能設計は functional-design.md §65(functional-design/model-physics.md)、要件は REQ-1024〜REQ-1032。物理エンジンを持たず、クロップの箱の中の点群の占有の索引と、モデルごとのメッシュの BVH への静的な問い合わせだけで「落として置く」「当たったら止まる」を行う。索引の形・構築・キャッシュ(§65.3〜§65.5)は [model-physics-index.md](model-physics-index.md)、区画と処理の流れ(§65.14〜§65.15)は [model-physics-ui.md](model-physics-ui.md) に置く。単体試験は `test-unit/model-physics.yml`・`model-physics-2.yml`(UT-7000〜UT-7099)の `design_ref` が本章の § を指す。
 
 ### 65.1. ファイル構成
 
@@ -36,7 +36,7 @@
 | `src/main/site-session.ts` | 変更 | `datasetVersionOf()`: 鍵に足す点群の版(§65.5.1) |
 | `src/main/safe-log.ts` | 変更 | キャッシュの失敗の事象名 2 つ(§65.5.3) |
 | `src/main/physics-index-store.ts` | 新規 | 索引のキャッシュのファイル(§65.5)。点群もトークンも見ない |
-| `src/main/ipc.ts`・`src/main/main.ts`・`src/preload/**`・`src/shared/bridge-api.ts` | 変更 | 口 `physics:index-*` 3 つと、ストアの生成。インスタンスの削除で `removeInstance` を呼ぶ |
+| `src/main/ipc.ts`・`src/main/main.ts`・`src/preload/**`・`src/shared/bridge-api.ts` | 変更 | 塊で読み書きする口 `physics:index-*` 6 つ(§65.5.2)と、ストアの生成。インスタンスの削除で `removeInstance`、サイトを閉じる・終了で書きかけの破棄を呼ぶ |
 | `src/main/cache/cache-service.ts` | 変更 | キャッシュの削除(§35)で索引も消す |
 | `src/shared/bridge-api.ts`・`src/main/settings-store.ts`・`src/renderer/services/settings.service.ts` | 変更 | 設定のキー `modelPhysics`・`physicsVoxels` と patch のキー `modelPhysics`・`physicsVoxel`(§65.12.4) |
 | `src/renderer/mesh/mesh-voxel.ts` | 変更 | `VoxelAccumulator.finish` に点の数の下限を足す(既定 1) |
@@ -44,7 +44,7 @@
 | `src/renderer/i18n/{ja,en}.json` | 変更 | 名前空間 `modelPhysics`(§65.14) |
 | `package.json` | 変更 | 依存 `three-mesh-bvh` を `0.9.18` で固定 |
 | `vitest.config.ts` | 変更 | 数えない対象に `physics.worker.ts`・`physics-marks.ts` |
-| `src/shared/test-probe.ts`・`src/renderer/app/viewport.ts` | 変更 | 試験の口 `physics()` に索引の方式と数 `index`(§65.14) |
+| `src/shared/test-probe.ts`・`src/renderer/app/viewport.ts` | 変更 | 試験の口 `physics()` に索引の方式と数 `index`、タイルの一辺と塊の大きさを替える `physicsTuning`(§65.14) |
 | `e2e/model-physics.spec.ts` | 新規 | 正常系の E2E(偽 IVION) |
 
 点は既存の `cloud:read-hierarchy`・`cloud:read-node` で読み、IVION へ新しく問い合わせる口は足さない。
@@ -101,10 +101,12 @@
 | `PHYSICS_OUTSIDE_COLOR`・`PHYSICS_OUTSIDE_OPACITY` | `#808080`・0.35 | 判定なしのモデルの上掛け |
 | `PHYSICS_CONTACT_COLOR`・`PHYSICS_CONTACT_SIZE_PX` | `#ff8c00`・6 | 接触点(§61.7 の赤い点と見分ける) |
 | `PHYSICS_CACHE_LIMIT_BYTES` | 2 GiB | main のキャッシュの全体の上限の既定(超えたら古く書いたものから消す。置き場は `physics-index-store.ts`。ストアの生成の引数 `limitBytes` で差し替える) |
-| `PHYSICS_INDEX_MAX_BYTES` | 128 MiB | 口が受ける 1 つの索引のバイト列の上限。`bitmap` の構築は `bits` + `cellBlock` がこれを超えたら `tooLarge`(置き場は `shared/model-physics.ts`) |
+| `PHYSICS_INDEX_MAX_BYTES` | 1 GiB | 1 つの索引のバイト列の上限(`-put-begin` の `bytes` と置き場の本体で確かめる)。`bitmap` の構築は `bits` + `cellBlock` がこれを超えたら `tooLarge`(置き場は `shared/model-physics.ts`) |
+| `PHYSICS_INDEX_CHUNK_BYTES` | 32 MiB | キャッシュを main と受け渡す塊の大きさの既定と、`-read` の `length`・`-put-chunk` の塊が受ける 1 回の長さの上限(置き場は `shared/model-physics.ts`。§65.5.2) |
+| `PHYSICS_TILE_M` | 10 | 構築のタイルの一辺の目安(m)。実の一辺は単位(`points` は v、`bitmap` は cell)の整数倍に丸める(§65.4.1) |
 | `PHYSICS_INDEX_FORMAT` | 2 | キャッシュの鍵と本体の形式の版(置き場は `shared/model-physics.ts`。版 1 の控えは読まない。§65.5) |
 
-色と大きさの値の正は機能設計 §65.8。
+色と大きさの値の正は機能設計 §65.8。タイルの一辺と塊の大きさは試験の口 `physicsTuning`(§65.14)で差し替える(既定はこの表の値)。
 
 ### 65.3. データ(占有の索引)
 
@@ -207,7 +209,7 @@
 |---|---|
 | `settings` | 全体の設定と、開いているサイトの v・`mode` を合わせた値(`SettingsService` の写しから) |
 | `indexState` | `off`(未構築)・`noCrop`・`loading`(キャッシュを読む)・`building`・`ready`・`stale`(箱が変わった)・`failed` |
-| `progress`・`failure`・`stats` | 構築の段階と進み具合・失敗の理由(`hierarchy`・`invalid`・`tooMany`・`tooLarge`・`memory`)・統計(方式・ボクセルの数 `indexCount`・v・読めないノード) |
+| `progress`・`failure`・`stats` | 構築の段階と進み具合(`IndexRunProgress`。構築中はタイルの `tile: {done, total}` を含む。§65.4.1)・失敗の理由(`hierarchy`・`invalid`・`tooMany`・`tooLarge`・`memory`)・統計(方式・ボクセルの数 `indexCount`・v・読めないノード) |
 | `judgement` | 最後の判定の結果(対象のモデル・種類 `hit`・`edge`・`outside`・null・接触点の数) |
 
 - 索引の本体・モデルの形・高さマップはサービスの中に持ち、signal にしない(大きく、画面が読まないため)。
@@ -217,6 +219,7 @@
 
 - `setEnabled(on)`: 入れるときに確定した箱が無ければ入れずに案内を出す(設定は切のまま)。入れたら設定を保存し、キャッシュ → 構築の順に索引を用意し、載っているモデルの形を作る。切ったら索引・形・高さマップ・判定の結果を捨て、層の上掛けと接触点を消す。
 - `setSetting(patch)`・`setVoxel(v)`・`setMode(mode)`: 受けた値だけを保存する(v と方式は今の相方といっしょに 1 つの行で)。v・`mode`・`occupancyMin` が替われば索引を作り直す。`bottomSpacing` が替われば高さマップを捨てる。他は索引を作り直さない(クリアランスは索引の範囲の幅の中で効く)。
+- `setTuning({tile?, chunk?})`(試験の口 `physicsTuning` だけが呼ぶ。§65.14): タイルの一辺(m)と塊の大きさ(バイト)をサービスの中に持ち、構築では `IndexRunInput.tileM`、キャッシュでは `read`・`write` の塊の大きさとして渡す。
 - `rebuild()`: キャッシュを消してから作り直す。`cancel()`: 構築を止め、失敗にはせず、古い索引があれば `stale`、無ければ `off` の表示へ戻す(入のまま)。
 - Model3dController への口(`physics` 依存): `active()`、`dragBegin(id, 軸)`・`dragMove(id, from, to)`(位置と四元数の姿勢を受け、通れる位置と四元数(`PhysicsOutcome.quaternion`)を返す)・`dragEnd(id, cancelled)`、`settle(id)`(水平でない移動・尺度を離した後の落とし直し)、`judge(id)`(数値の入力・± のボタン・同時変形の後に当たりだけを求める。`outside` が `free` で範囲の外なら `outside`。`#drop` と同じ)、`dropAt(id, hint)`(再配置と置いた直後)、`queueDrop(id, hint)`・`takeQueued(id)`(置いた直後の待ち。`queueDrop` は手がかりを必ず受け、`takeQueued` は待ちが無ければ null を返す)。どれも位置と判定を計算して返すだけで、層と場面への書き込みはコントローラが行う。
 
@@ -244,44 +247,11 @@
 
 ### 65.14. 区画(`model-physics-panel.ts`)
 
-- 部品 `sv-model-physics-panel`。入力は無く、`ModelPhysicsService`・`CropService`・`I18nService` を読む。`model3d-panel.ts` が区画の最下部に置き、サイトを開いている間はモデルを選んでいなくても出す。見た目は操作パネルの `.op-block` に揃える。
-- テスト ID(機能設計 §65.4・§65.9.1): `model-physics`(枠)・`model-physics-toggle`・`model-physics-status`(`data-state` に `indexState`、`data-points` に `indexCount` の数。方式によらず同じ属性)・`model-physics-rebuild`・`model-physics-cancel`・`model-physics-settings`(折りたたみ。開閉は保存しない)・`model-physics-voxel`・`model-physics-mode`(v の隣の選択欄。値は `points`・`bitmap`)・`model-physics-occupancy`・`model-physics-clearance`・`model-physics-step`・`model-physics-grid`・`model-physics-support`・`model-physics-fallback`・`model-physics-slide`・`model-physics-stack`・`model-physics-target-cloud`・`model-physics-target-models`・`model-physics-direction`・`model-physics-outside`。判定の結果は状態に `model-physics-judgement`(`data-kind`・`data-contacts`)で添える。
-- 数値の欄は打った都度、受けられる値だけをサービスへ渡し、受けない値では欄の文字を残す(§61.8 と同じ)。v・クリアランス・段差・格子は cm、割合は % で見せ、保存は m と 0〜1。
-- 辞書 `modelPhysics` のキー: `title`・`toggle`・`needCrop`・`status.off`・`status.building`(`{percent}`)・`stage.hierarchy`・`stage.points`・`stage.voxel`・`status.ready`(`{count}`・`{v}`。`points`)・`status.readyBitmap`(`{count}`・`{v}`。`bitmap`。「索引: 構築済み({count} ボクセル・v {v} cm・ビットマップ)」)・`unreadable`(`{n}`)・`status.stale`・`status.noCrop`・`rebuild`・`cancel`・`settings`・`voxel`・`mode.points`・`mode.bitmap`・`occupancy`・`clearance`・`step`・`grid`・`support`・`fallback.boxBottom`・`fallback.floorZ`・`slide`・`stack`・`targetCloud`・`targetModels`・`direction.down`・`outside.stop`・`outside.free`・`judgement.hit`・`judgement.edge`・`judgement.outside`・`failed.hierarchy`・`failed.invalid`・`failed.tooMany`・`failed.tooLarge`(「索引が大きすぎます(上限 128 MiB)。v を大きくするか、箱を小さくしてください。」)・`failed.memory`。`mode.*`・`fallback.*`・`direction.down`・`outside.*`・`targetCloud`・`targetModels` の値は見出しを含む文(例「支持面が無いときの落下先: 箱の底面」)で、見出しだけのキーは持たない。文言の正は機能設計 §65.4・§65.9.1・§65.10。ja と en の両方に足す。
-- 方式の選択欄は v と同じく開いているサイトの値を見せ、変えたら `setMode` を呼ぶ。状態行の構築済みの文言は索引の方式(`stats` の方式)で `status.ready`・`status.readyBitmap` を選ぶ(設定の値でなく、出来ている索引の方式で選ぶ。作り直しの間に古い索引の文言が設定と食い違わないため)。
-- 試験の口: `shared/test-probe.ts` の `PhysicsProbe` に `index: { kind, count } | null`(索引が無ければ null)を足し、`viewport.ts` の `physics()` がサービスの索引から埋める。E2E が方式とボクセルの数を確かめる。
+→ [model-physics-ui.md](model-physics-ui.md)
 
 ### 65.15. 処理の流れ
 
-#### 65.15.1. 配置のクリック
-
-- 置く: 3D 表示のメニューの「3D モデルを追加」「3D モデルライブラリから追加」と、ライブラリのドロップで配置ダイアログを開くとき、`viewport.ts` は当たり(点・源・法線・視線の向き)を手がかりとして要求に添える。「原点を合わせて 3D モデル読込」は手がかりを添えない(落とさない)。ダイアログは置いた行の ID が返ったら、手がかりがあれば `queueDrop` に渡す(位置の欄を変えていれば法線を外して上向きとして扱う)。表示の読み込みが済んで層に載ったら、コントローラが `takeQueued` → `dropAt` → 位置を当てて `#commit` する(未保存の変形になる。機能設計 §65.6.1)。
-- 再配置(`#relocateAt`): 移動制限が「垂直のみ」なら落とさず、位置を当てた後に `judge` で当たりだけを示す。それ以外で対象が 1 件なら、再配置の計画(移動制限・基準点・姿勢補正)で xy と姿勢を決めた後、当たりを手がかりにして `dropAt` を `keepXY` で呼び、返った位置を当てて `#commit` する。xy は §13.19 の計画のままで、横向きの面だけ壁に最も近い面がクリアランスだけ離れるまでずらす(§65.10 の 1)。基準点が面で壁に付けたモデルが半分の幅ぶん浮かず、原点が中心に無いモデルもずれないためである。
-- `dropAt` が `outside` を返したら位置を変えず、判定なしの上掛けにする。
-
-#### 65.15.2. ドラッグと変形の確定
-
-- `#gizmoBegin`: `active()` で対象が 1 件なら `dragBegin`(高さマップと相手の候補を用意し、p0 = 押した時の位置)。同時変形では呼ばない。
-- `#gizmoChanged`: 尺度でなければ、ギズモが外側へ書いた姿勢を to として `dragMove` を呼び、返った位置と四元数を外側へ書き戻して from を更新する。尺度は姿勢を変えずに当たりだけを求める。どちらも返った判定で上掛けと接触点を当てる。
-- `#gizmoEnd`: 取り消しなら上掛けと接触点を消して今までどおり押した時へ戻す。確定なら、自由移動・Z の軸だけ・回転・尺度の後は `settle` で落とし直した位置を当て(尺度なら先に形を作り直す)、判定を当ててから `#commit` する。
-- 数値の入力・± のボタン・同時変形の後: 位置は変えず、`judge` の結果を上掛けと接触点に当てる。同時変形ではいっしょに動かしたモデル全部(`[drag.id, ...drag.others]`)をそれぞれ塗る。
-
-```mermaid
-sequenceDiagram
-    participant G as TransformGizmo
-    participant C as Model3dController
-    participant S as ModelPhysicsService
-    participant W as sweep
-    participant L as Model3dLayer
-    G->>C: onChange(外側の姿勢 = to)
-    C->>S: dragMove(id, from, to)
-    S->>W: 刻みごとに 落とし直し + 当たり
-    W->>W: 当たれば 二分探索 → 壁ずり(接線 → 向きの探索)
-    W-->>S: 通れる姿勢・当たり
-    S-->>C: 位置・判定
-    C->>L: 外側の姿勢を書き戻す・上掛け・接触点
-    C->>C: from = 返った姿勢
-```
+→ [model-physics-ui.md](model-physics-ui.md)
 
 ### 65.16. なぜその構造か
 
@@ -290,6 +260,8 @@ sequenceDiagram
 - 粗いセルの配列(並べた点と始まりの列)にした: 構築が数え上げの並べ替え 1 回で済み、そのままバイト列にできる。ボクセルの表は 1 項目 36 バイトと重く、箱の中の走査が鍵の総当たりになる。
 - 索引の方式を 2 つ持ち、読む口を 3 つに保った: 代表点は平らな面の上に乗り誤差が小さいが、v = 1 cm では部屋 1 つで上限に近い。ビットマップは位置を持たず格子から復元するので大きな箱を作れる代わりに最大 v/2 ずれる。どちらかに寄せず箱で選べるようにし、ずれは `visit` の h と包む球の半径を引く距離で contact の中に閉じ込めた(drop・sweep は方式を知らない)。
 - ビットマップを占有のあるセルだけの密なブロックにした: 面のあるセルだけを持てば空の空間に場所を取らず、セルの中は番号の計算だけで引ける。セルの一辺を v の整数倍にするのは、ボクセルがセルの境をまたがず、セルの番号とボクセルの番号だけで中心が決まるため。
+- 構築をタイルに切った: 密なビットマップの数えの配列は箱全体だと 1 B/ボクセルで GB 級になるが、出来上がりの索引はその数十分の一なので、壁は構築の途中にある。タイルごとに数えてビットへ落とせば途中の量はタイル 1 つ分で済む。タイルの境をまたぐノードは読み直す(点を次のタイルへ持ち越す表を持たないため)。
+- キャッシュを塊で受け渡す: 1 回の IPC で GB 級の `ArrayBuffer` を写すと main と renderer の両方に一時の写しができる。塊なら一時の量は塊 1 つ分で、上限の検証も塊ごとに閉じる。書きかけは一時のファイルに置き、`-put-end` で名前を替えるので、途中で止まっても前の索引は壊れない。
 - 失敗の理由を `tooMany` と `tooLarge` に分けた: 上限の性質(点の数とバイト数)と直し方の案内が違い、文言を方式で切り替える分岐を区画に持たせないため。
 - キャッシュを main のファイルにした: この機能群はレンダラの IndexedDB・OPFS を永続の置き場に採らない(機能設計 §7.1・§10・§13.1)。削除(§35)と同じ所で消せ、点群の版(§7.3)も main が持つ。
 - 当たりの色を上掛けにした: モデルの材質を書き換えると、透過・選択の枠・干渉チェックの隠しの覚えと絡む。
@@ -298,6 +270,7 @@ sequenceDiagram
 
 ### 65.17. 既知の制約
 
+- `points` のタイルの内外は `VoxelAccumulator` と同じ 0.1 mm に丸めた座標で決め、`tileNodeFilter` の許しは 1e-9 なので、ノードの箱がタイルの外 0.1 mm 以内にあり、その隙間の点が丸めでそのタイルに入る極めてまれな場合に、その点が索引から落ちうる。
 - 置いた直後に落とした位置は、未保存の変形として残る(配置の記録はダイアログの位置で先に保存される)。保存の操作で確定する。
 - 同時変形の間は止めず、落とし直さない(当たりの表示だけ)。
 - モデルの形の構築は表示のスレッドで行うので、三角形の多い CAD では入れた時・読み込みの直後・尺度を変えた後に一瞬止まる。worker での構築は後の拡張とする。
@@ -305,24 +278,26 @@ sequenceDiagram
 - `bitmap` は面に垂直な方向で h(√3 − 1)〜h(√3 + 1)(v = 1 cm で 0.37〜1.37 cm。斜めの面では最大 2h√3)手前に止まり、床では球の頂に置くので真の床から h(√3 − 1)〜h(√3 + 1)(v = 1 cm で 0.4〜1.4 cm)浮く(機能設計 §65.13。クリアランスを下げて相殺できる。自動の補正はしない)。§65.9 の距離はボクセルを包む球で見るので、どの向きでも突き抜ける側にはずれない。
 - `stepHeight` より低い物はドラッグで乗り越える(§65.11)。避けたいときは段差の高さを下げる。
 - 点群の版が求まっていないデータセットを含むサイトでは、キャッシュを使わずに毎回作る。
+- 索引はレンダラのメモリに丸ごと持つ(100 m 四方・高さ 3 m・v = 1 cm の `bitmap` で約 800 MB)。キャッシュの全体の上限 2 GiB には 1 GiB 近い索引が 2 つで当たり、古いほうが消える(機能設計 §65.13)。構築は全解像度で読むので、その大きさでは数分〜10 分かかる。モデルの周りだけを常駐させる先読みの窓と、2 段の疎な構造は後の拡張とする。
+- タイルの境をまたぐノードはタイルごとに読み直すので、読む量はタイル無しより増える(タイルの一辺を小さくするほど増える)。
 - ポインタを細かく動かすと、凹みにはまった状態は残りの移動が `PHYSICS_SLIDE_MIN_ADVANCE_M` を超えるまで止まり、1.25 cm 刻みのカクつきに見えうる。
 - 内角(2 枚の壁の角)へ押し込むと、接線は一方の壁に当たり、探索の向きもどちらかの壁へ近づくので、角で止まる(`stopped`)。角から抜けるには壁から離れる向きへ動かす。
 
 ### 65.18. 対応関係
 
-単体試験の欄は `test-unit/model-physics.yml`・`model-physics-2.yml` の区分。
+単体試験の欄は `test-unit/model-physics.yml`・`model-physics-2.yml`・`model-physics-3.yml`・`model-physics-4.yml` の区分(§65.19)。
 
 | 機能設計 | 本章 | 単体試験 |
 |---|---|---|
 | §65.1 方式の選択 | §65.16 | — |
 | §65.2 構成 | §65.1 | — |
-| §65.3 UI イメージ・§65.4 区画の「簡易物理」の節 | §65.12.2・§65.14 | (区画・サービス・方式の区画) |
-| §65.5 占有の索引(§65.5.2 の 2 方式を含む) | §65.3・§65.4・§65.12.3 | (索引・構築・索引の bitmap・構築の bitmap) |
+| §65.3 UI イメージ・§65.4 区画の「簡易物理」の節(構築中のタイルの段階を含む) | §65.12.2・§65.14 | (区画・サービス・方式の区画・タイルの進み具合と中止・試験の口) |
+| §65.5 占有の索引(§65.5.2 の 2 方式・§65.5.3 のタイル単位の流れを含む) | §65.3・§65.4・§65.12.3 | (索引・構築・索引の bitmap・構築の bitmap・タイルの切り方・worker のタイルの経路) |
 | §65.6 落として置く | §65.7・§65.8・§65.10・§65.15.1 | (高さマップ・法線・落とす) |
 | §65.7 ドラッグで止まる・滑る(§65.7.1) | §65.6・§65.9・§65.11・§65.15.2 | (当たり・滑る・当たりの箱化) |
 | §65.8 表示 | §65.2.2・§65.13 | (層) |
-| §65.9 設定と保存(§65.9.1 の方式の行・§65.9.2 の鍵) | §65.2.1・§65.5・§65.12.4 | (設定・キャッシュ・設定の行の方式・キャッシュの両方式) |
-| §65.10 失敗と中止(`tooLarge` を含む) | §65.4.1・§65.4.2・§65.12.1・§65.12.2 | (サービス・構築の bitmap) |
+| §65.9 設定と保存(§65.9.1 の方式の行・§65.9.2 の鍵と塊の読み書き) | §65.2.1・§65.5・§65.12.4 | (設定・キャッシュ・設定の行の方式・キャッシュの両方式・塊の IPC・置き場の塊) |
+| §65.10 失敗と中止(`tooLarge` の 1 GiB を含む) | §65.2.2・§65.4.1・§65.4.2・§65.12.1・§65.12.2 | (サービス・構築の bitmap・タイルの進み具合と中止) |
 | §65.11 他の機能との関係 | §65.12.3 | (サービス) |
 | §65.13 既知の制約と後の拡張 | §65.17 | — |
 
@@ -336,10 +311,17 @@ sequenceDiagram
 - `model-shape.ts`・`model3d-layer.ts` の追加分: WebGL を持たない three の `Scene`(単体試験仕様の `meta.framework` の 6)。
 - `model-physics.service.ts`: 偽の箱・場面・層・構築・キャッシュの口で状態と契機を見る。
 - 区画: テンプレートの原文と辞書の照合。見た目と一連の流れは E2E(`e2e/model-physics.spec.ts`)で見る。
-- 索引の方式の追加分は帯 UT-7061〜UT-7099(`test-unit/model-physics-2.yml`)に置く。既存の `points` のケースは期待を変えない。
+- 索引の方式の追加分は帯 UT-7061〜UT-7077(`test-unit/model-physics-3.yml`)に置く。既存の `points` のケースは期待を変えない。
   - 索引の bitmap(`occupancy-index.ts`): 手で組んだ `cellBlock`・`bits` で、セルの境・セルの中のボクセルの番号(x が最も速く回る)・空のセル(−1)・h だけ広げた重なり・`columnTop` の球の頂と H の境・`indexCount`。
   - 構築の bitmap(`index-build.ts`・`physics-protocol.ts`・`index-run.ts`): 数え・255 の飽和・`occupancyMin` の下限ちょうど(1 も同じ経路)、セルの一辺 v × ceil(`PHYSICS_CELL_M` / v)(割り切れる v で 1 つ増えないこと)、`memory`・`tooLarge`、理由 `tooLarge` が `begin` から結果まで届くこと。
   - キャッシュの両方式(`index-cache.ts`・`shared/model-physics.ts`): 符号化と復号の往復、方式と鍵の `mode` の食い違い・長さ・`cellBlock` の並び・`count` の不一致で null、版 1 の鍵と本体を読まない、鍵の検証の `mode`。
   - 設定の行(`shared/model-physics.ts`・`settings-store.ts`): `mode` が無い・不正で `points`、patch の不正な方式の拒否、`findPhysicsMode`。
   - 当たりの球化(`contact.ts`): 最短の距離 − h√3(負は 0)、問いの上限 + h√3、接地の高さで当たらないこと、接触点が中心。
   - 方式の区画(`model-physics-panel.ts`・サービス・試験の口): 選択欄 `model-physics-mode`、方式の変更で作り直すこと、状態行の `status.readyBitmap`、辞書のキー、`physics()` の `index`。
+- タイル単位の構築と塊の読み書きは帯 UT-7078〜UT-7099(`test-unit/model-physics-4.yml`)に置く。判定と索引の形のケースは期待を変えない。
+  - タイルの切り方(`index-run.ts` の `physicsTiles`・`tileNodeFilter`): 単位(`points` は v、`bitmap` は cell)の整数倍への丸め(1 未満は 1)、外接箱の分割の数と半開区間、範囲(有向の箱)と交わらないタイルを除くこと、`NodeFilter` がタイルの箱と範囲の両方と交わるノードだけを通すこと。
+  - worker のタイルの経路(`index-build.ts`・`physics-protocol.ts`): `tileBegin` → `node` → `tileEnd` の順の検証(順の外れは `invalid`)、タイルの外の点を捨てること(面ちょうどの点が最後のタイルに入る)、溜め先の片付け、`tileEnd` での `memory`・`tooMany`・`tooLarge`、同じ点群を 1 タイルと複数タイルで作った結果の一致(`bitmap` は `cellBlock`・`bits`・`count`、`points` は `count`・`cellStart` とセルごとの代表点の集まり)。
+  - 進み具合と中止(`index-run.ts`・区画): `tile` の数え、区画の % と段階の文言、タイルの途中と間の中止で `cancel` を送り次のタイルを読まないこと、worker の早い失敗で次のタイルへ進まないこと、読めないノードを重ねて数えないこと。
+  - 塊の IPC と検証(`shared/model-physics.ts`・`ipc.ts`・preload): 6 つの口の登録、塊の長さと全体の長さの上限ちょうどと 1 つ超え、`offset` の順の外れ、開いていない・書き始めていないときの `invalidArgument`。
+  - 置き場の塊(`physics-index-store.ts`): 実際の一時フォルダで `open` の鍵の照合と本体の長さ、`read` の範囲、`open` の後に置き換わったファイルで null、`-put-begin/chunk/end` の置き換え、長さの足りない `-put-end`、次の `-put-begin`・`abortPut`・`removeSite` で一時のファイルが消えること、異常終了の残りの `.tmp` の片付け。
+  - renderer のキャッシュと試験の口(`index-cache.ts`・サービス・`viewport.ts`): 偽の bridge で `-open` → `-read` の順と範囲、途中の null・例外で null、`encodeIndexRange` の塊を継いだものが `encodeIndex` と等しいこと、書き込みの直列と追い越し、`physicsTuning` の部分の更新・範囲の外の無視・次の構築と読み書きから効くこと。

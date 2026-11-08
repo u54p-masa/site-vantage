@@ -49,7 +49,7 @@ updated: 2026-11-08
 | [`test-functional/hide-volume.yml`](test-functional/hide-volume.yml) | スペースクリア(正常系の主なケース) | FT-4400〜FT-4409 |
 | [`test-functional/project-explorer.yml`](test-functional/project-explorer.yml) | プロジェクトエクスプローラー(正常系の基本) | FT-4500〜FT-4509 |
 | [`test-functional/cad-convert.yml`](test-functional/cad-convert.yml) | CAD 変換の部品: 導入・点検・中止・取り除き、ネイティブと wasm の変換、変換結果の再利用、配置 1 回 1 変換、モーダルの上の札の中止、属性編集のプレビュー、部品の木の節名、閉じるときの子の停止(主なケース) | FT-4712〜FT-4725 |
-| [`test-functional/model-physics-mode.yml`](test-functional/model-physics-mode.yml) | 簡易物理の索引の方式(代表点・ビットマップ)の切替、ビットマップでの止まる・置く・滑る・乗り越える(正常系の主なケース) | FT-4781〜FT-4799 |
+| [`test-functional/model-physics-mode.yml`](test-functional/model-physics-mode.yml) | 簡易物理の索引の方式(代表点・ビットマップ)の切替、ビットマップでの止まる・置く・滑る・乗り越える(正常系の主なケース)、タイル単位の構築とキャッシュの塊の読み書き | FT-4781〜FT-4794 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -306,6 +306,7 @@ updated: 2026-11-08
 - 手順 PR(制限, 基準点[, 合わせる], 点): 操作のモードを再配置(`model3d-mode-relocate`)にし、`model3d-reloc-limit-horizontal` か `-vertical` を押し、`model3d-reloc-pivot` の `data-pivot`(`origin`・`top`・`bottom`・`pos-x`・`neg-x`・`pos-y`・`neg-y`)を選び、合わせるなら `model3d-reloc-align` を入れ、点の px(口 `project` か `pickAt` で決める)を Ctrl + 左クリックする。移動制限は水平と垂直の 2 つだけで、「なし」は無い。
 - 判定 J: `model-physics-judgement` の `data-kind`(`hit`・`edge`・`outside`、出ていなければ空)と `data-contacts`。
 - 口 PHY(要追加): レンダラの evaluate で `__siteVantageTestRenderer.physics()` を読み、`overlays`(上掛けのあるモデルの `{id, kind}`。kind は `hit` = 赤、`outside` = 灰)と `contacts`(描いている橙の点の数)を見る。
+- 口 PT: レンダラの evaluate で `__siteVantageTestRenderer.physicsTuning({tile?, chunk?})` を呼び、タイルの一辺(m。機能設計 §65.5.3)とキャッシュの塊の大きさ(バイト。機能設計 §65.9.2)を差し替える。次の構築・保存から効き、渡さない項目は今の値のまま。値はレンダラが持つので再起動で既定(10 m 程度・32 MiB)に戻り、再起動の後に効かせるときはサイトを開く前に呼び直す。test-hooks ビルドだけで効く(詳細設計 §65.14)。ドールハウス棟の箱(12 × 8 × 3 m)でもタイル・塊が複数になるよう、ケースは tile 3・chunk 1 MiB を使う。
 - 角: Z まわりの角 = 2 atan2(q.z, q.w)、X まわりの角 = 2 atan2(q.x, q.w)(度。rows の quaternion)。c1 を Z まわりに θ 回すと x・y の半幅は 0.5 (|cos θ| + |sin θ|)(30° で 0.683)、X まわりに θ 傾けると y・z の半幅が同じ値になる。
 - 止まった位置の許容: 点群の面へは「面 − クリアランス」から手前 0.05 m 以内(越えない)、モデル同士は相手の面から 0〜0.05 m(重ならない)。
 - 階(落下先の Z): 偽 IVION の `setSiteModel(150, …)` でドールハウス棟に階 1 つ(`scs_z_min` 0・`scs_z_max` 3)を置く。
@@ -330,6 +331,7 @@ updated: 2026-11-08
 - 合否: 55 件中 pass 51 / fail 0 / blocked 4(FT-1100・FT-1104・FT-1110・FT-1402 の GPU に依る期待だけ判定できず。e2e/ft-mesh.spec.ts・ft-mesh-tiled.spec.ts・ft-bim.spec.ts・ft-bim-residual.spec.ts)
 - タスク: [20261108-site-vantage-ft-mesh-bim-fixes](../../tasks/done/20261108-site-vantage-ft-mesh-bim-fixes.md)
 - 最終実施(簡易物理の索引の方式): 2026-11-08(新規 FT-4781〜FT-4790 と回帰 FT-4700〜FT-4709 の 20 件。ローカルの Electron + 偽 IVION のドールハウス棟・斜め仕切り棟。描画は SwiftShader)。合否は 20 件中 pass 20 / fail 0 / blocked 0(e2e/model-physics-mode.spec.ts・model-physics.spec.ts。FT-4788 の底の下限を 0.366 v へ補正)。タスク: [20261108-site-vantage-physics-index-bitmap](../../tasks/done/20261108-site-vantage-physics-index-bitmap.md)
+- 最終実施(簡易物理の索引のタイル単位の構築と塊の読み書き): 2026-11-08(新規 FT-4791〜FT-4794 と回帰 FT-4781〜FT-4790・FT-4700〜FT-4709 の 24 件。ローカルの Electron + 偽 IVION のドールハウス棟・斜め仕切り棟。描画は SwiftShader)。合否は 24 件中 pass 24 / fail 0 / blocked 0(e2e/model-physics-mode.spec.ts・model-physics.spec.ts。FT-4783・FT-4792・FT-4794 は、キャッシュを読む間の段階の無い「構築中 0%」を作り直しと区別する判定へ補正して流し直した)。タスク: [20261108-site-vantage-physics-index-tiled-build](../../tasks/done/20261108-site-vantage-physics-index-tiled-build.md)
 - 最終実施(スペースクリア): 2026-11-06(FT-4404・FT-4406 だけ: ローカルの Electron + 偽 IVION の地図棟。描画は SwiftShader)
 - 合否(スペースクリア): FT-4404・FT-4406 は 2 件中 pass 2 / fail 0 / blocked 0(e2e/hide-volume.spec.ts、見本 2 件を含め 4 テスト pass)
 - タスク(スペースクリア): [20261106-site-vantage-hide-volume-outline](../../tasks/done/20261106-site-vantage-hide-volume-outline.md)

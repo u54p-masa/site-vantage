@@ -4,10 +4,12 @@ import { parseSettingsPatch } from '../../src/shared/bridge-api.ts';
 import { MAX_SITE_ROWS, filterSiteRows } from '../../src/shared/site-rows.ts';
 import {
   DEFAULT_MODEL_PHYSICS,
+  PHYSICS_INDEX_CHUNK_BYTES,
   PHYSICS_INDEX_FORMAT,
   PHYSICS_INDEX_MAX_BYTES,
   type PhysicsVoxelRow,
   acceptsPhysicsIndexBytes,
+  acceptsPhysicsIndexChunk,
   applyPhysicsVoxelPatch,
   findPhysicsMode,
   findPhysicsVoxel,
@@ -71,7 +73,7 @@ const KEY = {
   clouds: [{ datasetId: 3, points: 10, boundingBox: { min: [0, 0, 0], max: [1, 1, 1] }, firstChunkSize: 22, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], visibilityFirstChunkSize: null }],
 } as const;
 
-describe('UT-7001 キャッシュの鍵の形の検証と、バイト列の上限 128 MiB の境界', () => {
+describe('UT-7001 キャッシュの鍵の形の検証と、バイト列の全体の長さ 1 GiB と塊の長さ 32 MiB の上限の境界', () => {
   it('a. そろった鍵を受ける', () => {
     expect(parsePhysicsIndexKey(KEY)).toEqual(KEY);
   });
@@ -91,10 +93,15 @@ describe('UT-7001 キャッシュの鍵の形の検証と、バイト列の上�
   it('d. 知らないキーを足した鍵を拒む', () => {
     expect(parsePhysicsIndexKey({ ...KEY, extra: 1 })).toBeNull();
   });
-  it('e. 128 MiB は受け、+1 は拒む', () => {
-    expect(PHYSICS_INDEX_MAX_BYTES).toBe(134217728);
-    expect(acceptsPhysicsIndexBytes(PHYSICS_INDEX_MAX_BYTES)).toBe(true);
-    expect(acceptsPhysicsIndexBytes(PHYSICS_INDEX_MAX_BYTES + 1)).toBe(false);
+  it('e. 全体の長さは 1 と 1 GiB だけ受け、0・1 GiB + 1・1.5・NaN は拒む', () => {
+    expect([0, 1, PHYSICS_INDEX_MAX_BYTES, PHYSICS_INDEX_MAX_BYTES + 1, 1.5, Number.NaN].map(acceptsPhysicsIndexBytes)).toEqual([false, true, true, false, false, false]);
+  });
+  it('f. 塊の長さは 1 と 32 MiB だけ受け、0・32 MiB + 1・1.5 は拒む', () => {
+    expect([0, 1, PHYSICS_INDEX_CHUNK_BYTES, PHYSICS_INDEX_CHUNK_BYTES + 1, 1.5].map(acceptsPhysicsIndexChunk)).toEqual([false, true, true, false, false]);
+  });
+  it('g. PHYSICS_INDEX_MAX_BYTES は 1073741824、PHYSICS_INDEX_CHUNK_BYTES は 33554432', () => {
+    expect(PHYSICS_INDEX_MAX_BYTES).toBe(1073741824);
+    expect(PHYSICS_INDEX_CHUNK_BYTES).toBe(33554432);
   });
 });
 

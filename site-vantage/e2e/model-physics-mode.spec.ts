@@ -1,4 +1,4 @@
-// 簡易物理の索引の方式(代表点 / ビットマップ)の機能試験(FT-4781〜FT-4790、test-functional/model-physics-mode.yml、機能試験仕様 §2.19 の「方式」、機能設計 §65.4・§65.7.1・§65.9.1・§65.13)。
+// 簡易物理の索引の方式(代表点 / ビットマップ)とタイル単位の構築・キャッシュの塊(FT-4781〜FT-4794)の機能試験(test-functional/model-physics-mode.yml、機能試験仕様 §2.19 の「方式」、機能設計 §65.4・§65.7.1・§65.9.1・§65.13)。
 // 1 ケース 1 test で、どのケースも手順 PH から自己完結する。手順 PC・PD・PS・判定 J・口 PHY は physics-helpers.ts。部屋の面はサイト座標で −x 50・+x 62・−y 60・+y 68・床 0。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,6 +15,7 @@ import {
   openPhysicsSite,
   overlaysOf,
   physicsProbe,
+  physicsTuning,
   placeShape,
   positionOf,
   probeCrop,
@@ -22,7 +23,9 @@ import {
   readyCount,
   selectMove,
   setPhysics,
+  startStatusRecorder,
   statusOf,
+  stopStatusRecorder,
   waitReady,
   waitReadyMode,
 } from './physics-helpers.ts';
@@ -146,6 +149,9 @@ test('FT-4783 ビットマップの索引を作ったサイトを再起動して
 
   await a.close();
   await relaunch(a, fake, 'inst1');
+  // 手順の補正: 口 H の印を付け、MutationObserver の記録も取る(判定は expectNotRebuilt。2026-11-08 タイル化のタスク)。
+  const mark = (await ipcLog(a)).length;
+  await startStatusRecorder(a);
   await a.openSite(DH.name);
   const seen = new Set<string>();
   const deadline = Date.now() + 30_000;
@@ -162,8 +168,9 @@ test('FT-4783 ビットマップの索引を作ったサイトを再起動して
     if (Date.now() > deadline) break;
     await a.page.waitForTimeout(100);
   }
-  console.log(`FT-4783 seen=${JSON.stringify([...seen])}`);
-  expect([...seen].some((t) => t.includes('構築中'))).toBe(false);
+  const observed = await stopStatusRecorder(a);
+  console.log(`FT-4783 seen=${JSON.stringify([...seen])} observed=${JSON.stringify(observed)}`);
+  await expectNotRebuilt(a, mark, 'FT-4783', [...seen], observed);
   expect(st.state).toBe('ready');
   expect(readyBitmapCount(st.text)).toBe(nb);
   await a.waitSettled();
@@ -351,4 +358,156 @@ test('FT-4790 索引の方式の選択欄とビットマップの状態行の文
   const ja2 = await read();
   console.log(`FT-4790 ja に戻した後 ${JSON.stringify(ja2)}`);
   expect(ja2).toEqual(ja1);
+});
+
+type IpcEntry = { channel: string; args: unknown; result?: unknown };
+const ipcLog = async (a: AppHandle): Promise<IpcEntry[]> => (await a.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { ipcLog(): unknown[] } }).__siteVantageTest.ipcLog())) as IpcEntry[];
+
+/**
+ * 「作り直していない」の判定(FT-4783・FT-4792・FT-4794 の手順の補正)。キャッシュを読む間の状態 loading も状態行は段階の無い「索引: 構築中 0%」を出す(パネルの statusText が loading と building を同じ文言で出す)ので、
+ * 「構築中」の有無ではなく、(1) 段階の括弧の付いた構築中の行(構築の段階 hierarchy・points・voxel)が 100 ms の読み取りにも MutationObserver の記録にも無いこと、(2) 口 H の ipcLog で、印の後に physics:index-open が値を返し physics:index-read が 1 回以上あり、physics:index-put-begin(構築の後の保存)が無いこと、で見る。
+ */
+async function expectNotRebuilt(a: AppHandle, mark: number, label: string, seen: readonly string[], observed: readonly string[]): Promise<void> {
+  const staged = /構築中.*[((]/;
+  const after = (await ipcLog(a)).slice(mark).filter((e) => e.channel.startsWith('physics:index-'));
+  const count = (ch: string): number => after.filter((e) => e.channel === ch).length;
+  const opens = after.filter((e) => e.channel === 'physics:index-open').map((e) => e.result);
+  console.log(`${label} 段階なしの構築中(loading): seen=${seen.filter((t) => t.includes('構築中')).length} observed=${observed.filter((t) => t.includes('構築中')).length}、ipc: open=${JSON.stringify(opens)} read=${count('physics:index-read')} put-begin=${count('physics:index-put-begin')} put-chunk=${count('physics:index-put-chunk')}`);
+  expect(seen.filter((t) => staged.test(t)), 'seen の段階付きの構築中').toEqual([]);
+  expect(observed.filter((t) => staged.test(t)), 'observed の段階付きの構築中').toEqual([]);
+  expect(opens.length).toBeGreaterThanOrEqual(1);
+  expect(JSON.stringify(opens.at(-1))).not.toMatch(/null|false/);
+  expect(count('physics:index-read')).toBeGreaterThanOrEqual(1);
+  expect(count('physics:index-put-begin')).toBe(0);
+}
+
+/** 再起動の後にサイトを開き、開いた時から 100 ms ごとに状態行を読んで構築済みまで待つ(上限 30 秒。FT-4783 と同じ読み方)。読んだ行と、MutationObserver で集めた行も返す。 */
+async function openAndWatch(a: AppHandle, name: string): Promise<{ seen: string[]; observed: string[]; mark: number; st: { state: string | null; points: number; text: string } }> {
+  const mark = (await ipcLog(a)).length;
+  await startStatusRecorder(a);
+  await a.openSite(name);
+  const seen = new Set<string>();
+  const deadline = Date.now() + 30_000;
+  let st = { state: null as string | null, points: 0, text: '' };
+  for (;;) {
+    if ((await a.testId('model-physics-status').count()) > 0) {
+      st = await statusOf(a);
+      seen.add(st.text);
+      if (st.state === 'ready') break;
+    } else if ((await a.testId('right-tool-models').count()) > 0 && (await a.testId('model3d-list').count()) === 0) {
+      await a.openSection('models').catch(() => undefined);
+    }
+    if (Date.now() > deadline) break;
+    await a.page.waitForTimeout(100);
+  }
+  const observed = await stopStatusRecorder(a);
+  return { seen: [...seen], observed, mark, st };
+}
+
+test('FT-4791 タイルの一辺を 3 m にしてビットマップで作り直すと、構築中の状態行に「タイル i / n」が出て、ボクセル数がタイルを切らないときと同じになる', async () => {
+  const a = await start('FT-4791');
+  await openPhysicsSite(a, fake, DH);
+  await setPhysics(a, { mode: 'bitmap' });
+  const nb = readyBitmapCount((await statusOf(a)).text)!;
+  console.log(`FT-4791 nb=${nb}`);
+  await physicsTuning(a, { tile: 3 });
+  // 手順の補正: 100 ms ごとの読み取りに加え、状態行の変化を MutationObserver で集める(構築が速く、途中の行を 100 ms では拾えないことがある)。
+  await startStatusRecorder(a);
+  await a.testId('model-physics-rebuild').click();
+  const seen = new Set<string>();
+  const t0 = Date.now();
+  let started = false;
+  for (;;) {
+    const st = await statusOf(a);
+    seen.add(st.text);
+    if (st.state !== 'ready') started = true;
+    if ((started || Date.now() - t0 > 3_000) && st.state === 'ready' && readyBitmapCount(st.text) !== null) break;
+    if (Date.now() - t0 > 60_000) break;
+    await a.page.waitForTimeout(100);
+  }
+  const observed = await stopStatusRecorder(a);
+  console.log(`FT-4791 seen=${JSON.stringify([...seen])} observed=${JSON.stringify(observed)}`);
+  const re = /^索引: 構築中 .*%.*タイル (\d+) \/ (\d+)/;
+  const tiles = [...new Set([...seen, ...observed])].map((t) => re.exec(t)).filter((m): m is RegExpExecArray => m !== null).map((m) => [Number(m[1]), Number(m[2])] as const);
+  console.log(`FT-4791 tiles=${JSON.stringify(tiles)} (100 ms の読み取りで拾えた行: ${[...seen].filter((t) => re.test(t)).length})`);
+  expect(tiles.length).toBeGreaterThanOrEqual(1);
+  for (const [i, n] of tiles) {
+    expect(n).toBeGreaterThanOrEqual(2);
+    within(i, 1, n, 'i');
+  }
+  const r = await readIndex(a, 'FT-4791 タイル 3 m');
+  expect(readyBitmapCount(r.text)).toBe(nb);
+  expect(r.points).toBe(nb);
+  expect(r.index).toEqual({ kind: 'bitmap', count: nb });
+  await a.shot('ft4791-tiled');
+});
+
+test('FT-4792 塊を 1 MiB にしてビットマップの索引を保存し、再起動して塊 1 MiB のまま同じ箱・方式で開き直すと、作り直さずに構築済みになる', async () => {
+  const a = await start('FT-4792');
+  await openPhysicsSite(a, fake, DH);
+  await physicsTuning(a, { chunk: 1048576 });
+  await setPhysics(a, { mode: 'bitmap' });
+  const st0 = await statusOf(a);
+  const nb = readyBitmapCount(st0.text);
+  console.log(`FT-4792 nb=${nb} status=${JSON.stringify(st0)}`);
+  expect(nb, st0.text).not.toBeNull();
+  await a.page.waitForTimeout(5_000);
+
+  await a.close();
+  await relaunch(a, fake, 'inst1');
+  await physicsTuning(a, { chunk: 1048576 });
+  const { seen, observed, mark, st } = await openAndWatch(a, DH.name);
+  console.log(`FT-4792 seen=${JSON.stringify(seen)} observed=${JSON.stringify(observed)}`);
+  await expectNotRebuilt(a, mark, 'FT-4792', seen, observed);
+  expect(st.state).toBe('ready');
+  expect(readyBitmapCount(st.text)).toBe(nb);
+  await a.waitSettled();
+  const m = await modeSelect(a);
+  const r = await readIndex(a, 'FT-4792 再起動の後');
+  expect(m.value).toBe('bitmap');
+  expect(r.index).toEqual({ kind: 'bitmap', count: nb });
+});
+
+test('FT-4793 代表点の方式でもタイルの一辺を 3 m にして作り直すと、点の数がタイルを切らないときと同じになる', async () => {
+  const a = await start('FT-4793');
+  const n0 = await openPhysicsSite(a, fake, DH);
+  console.log(`FT-4793 n0=${n0}`);
+  await physicsTuning(a, { tile: 3 });
+  await startStatusRecorder(a);
+  await a.testId('model-physics-rebuild').click();
+  // 押した後に構築中を経て構築済みへ戻るまで待つ(構築中を拾えなくても 3 秒経てば構築済みで抜ける)。
+  const t0 = Date.now();
+  await expect.poll(async () => {
+    const st = await statusOf(a);
+    return Date.now() - t0 > 3_000 && st.state === 'ready' && readyCount(st.text) !== null;
+  }, { timeout: 60_000 }).toBe(true);
+  const observed = await stopStatusRecorder(a);
+  console.log(`FT-4793 observed=${JSON.stringify(observed)}`);
+  expect(observed.some((t) => t.includes('構築中'))).toBe(true);
+  const m = await modeSelect(a);
+  const r = await readIndex(a, 'FT-4793 タイル 3 m');
+  expect(m.value).toBe('points');
+  expect(readyCount(r.text)).toBe(n0);
+  expect(r.points).toBe(n0);
+  expect(r.index).toEqual({ kind: 'points', count: n0 });
+});
+
+test('FT-4794 タイルを切らずに保存した索引を、再起動してタイルの一辺 3 m で同じ箱・方式で開き直すと、作り直さずに構築済みになる', async () => {
+  const a = await start('FT-4794');
+  await openPhysicsSite(a, fake, DH);
+  await setPhysics(a, { mode: 'bitmap' });
+  const nb = readyBitmapCount((await statusOf(a)).text)!;
+  console.log(`FT-4794 nb=${nb}`);
+  await a.page.waitForTimeout(5_000);
+
+  await a.close();
+  await relaunch(a, fake, 'inst1');
+  await physicsTuning(a, { tile: 3 });
+  const { seen, observed, mark, st } = await openAndWatch(a, DH.name);
+  console.log(`FT-4794 seen=${JSON.stringify(seen)} observed=${JSON.stringify(observed)}`);
+  await expectNotRebuilt(a, mark, 'FT-4794', seen, observed);
+  expect(st.state).toBe('ready');
+  expect(readyBitmapCount(st.text)).toBe(nb);
+  const r = await readIndex(a, 'FT-4794 再起動の後');
+  expect(r.index).toEqual({ kind: 'bitmap', count: nb });
 });

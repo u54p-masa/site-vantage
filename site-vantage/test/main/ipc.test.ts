@@ -89,8 +89,11 @@ const validArgs = (channel: string): unknown[] => {
     [CHANNELS.volumeLoad]: [1, 'id'],
     [CHANNELS.volumeSave]: [1, validVolumeSave()],
     [CHANNELS.volumeDelete]: [1, 'id'],
-    [CHANNELS.physicsIndexGet]: [1, physicsKey()],
-    [CHANNELS.physicsIndexPut]: [1, physicsKey(), new ArrayBuffer(8)],
+    [CHANNELS.physicsIndexOpen]: [1, physicsKey()],
+    [CHANNELS.physicsIndexRead]: [1, 0, 8],
+    [CHANNELS.physicsIndexPutBegin]: [1, physicsKey(), 8],
+    [CHANNELS.physicsIndexPutChunk]: [1, 0, new ArrayBuffer(8)],
+    [CHANNELS.physicsIndexPutEnd]: [1],
     [CHANNELS.physicsIndexDelete]: [1],
     [CHANNELS.cacheClear]: ['cloud'],
     [CHANNELS.cachePin]: [1, false],
@@ -144,7 +147,7 @@ describe('registerIpc', () => {
     const e = make();
     const handlers = allHandlers();
     registerIpc(ipcMain, getApp ?? (() => e.sender), handlers as unknown as IpcHandlers);
-    expect(routes.size).toBe(47);
+    expect(routes.size).toBe(50);
     for (const [channel, route] of routes) await expect(route(e, ...validArgs(channel)), channel).rejects.toThrow();
     for (const fn of Object.values(handlers)) expect(fn).not.toHaveBeenCalled();
   });
@@ -1646,46 +1649,177 @@ describe('サイトごとのダウンロードの口(詳細設計 §49.2・§49.
   });
 });
 
-describe('UT-7014 簡易物理の索引のキャッシュの口(詳細設計 §65.5.2)', () => {
-  const setup = () => {
-    const store = { get: vi.fn((): ArrayBuffer | null => new ArrayBuffer(4)), put: vi.fn(() => true), removeSite: vi.fn(), removeInstance: vi.fn() };
-    const m = makeBackend(tmp(), {}, { physicsIndex: store });
-    const v = loggedInHarness(m);
-    const { ipcMain, routes } = fakeIpcMain();
-    registerIpc(ipcMain, () => appContents, m.b);
-    const call = (ch: string, ...a: unknown[]) => routes.get(ch)!(event(), ...a) as Promise<{ ok: boolean; value?: unknown; error?: { kind: string } }>;
-    return { m, v, store, call };
+/** 簡易物理の索引のキャッシュの偽の置き場(実物の口の型から作る。控えと書きかけを持つ)。 */
+function fakePhysicsStore(openBytes: number | null = 4) {
+  let opened: { instanceId: string; siteId: number; bytes: number } | null = null;
+  let put: { instanceId: string; siteId: number; bytes: number; written: number } | null = null;
+  const store = {
+    open: vi.fn((instanceId: string, siteId: number): number | null => {
+      opened = openBytes === null ? null : { instanceId, siteId, bytes: openBytes };
+      return openBytes;
+    }),
+    openedBytes: vi.fn((instanceId: string, siteId: number): number | null => (opened !== null && opened.instanceId === instanceId && opened.siteId === siteId ? opened.bytes : null)),
+    read: vi.fn((_i: string, _s: number, _o: number, length: number): ArrayBuffer | null | 'invalid' => new ArrayBuffer(length)),
+    beginPut: vi.fn((instanceId: string, siteId: number, _k: unknown, _v: unknown, bytes: number): boolean => {
+      put = { instanceId, siteId, bytes, written: 0 };
+      return true;
+    }),
+    putProgress: vi.fn((instanceId: string, siteId: number) => (put !== null && put.instanceId === instanceId && put.siteId === siteId ? { bytes: put.bytes, written: put.written } : null)),
+    putChunk: vi.fn((_i: string, _s: number, _o: number, chunk: ArrayBuffer): boolean | 'invalid' => {
+      put!.written += chunk.byteLength;
+      return true;
+    }),
+    endPut: vi.fn((): boolean | 'invalid' => {
+      put = null;
+      return true;
+    }),
+    abortPut: vi.fn(() => {
+      put = null;
+    }),
+    removeSite: vi.fn(),
+    removeInstance: vi.fn(),
+  } satisfies NonNullable<Parameters<typeof makeBackend>[2]>['physicsIndex'];
+  return store;
+}
+const physicsHarness = (store: ReturnType<typeof fakePhysicsStore> | null) => {
+  const m = makeBackend(tmp(), {}, store === null ? {} : { physicsIndex: store });
+  const v = loggedInHarness(m);
+  const { ipcMain, routes } = fakeIpcMain();
+  registerIpc(ipcMain, () => appContents, m.b);
+  const call = (ch: string, ...a: unknown[]) => routes.get(ch)!(event(), ...a) as Promise<{ ok: boolean; value?: unknown; error?: { kind: string } }>;
+  const open = async (): Promise<number> => {
+    await m.b.sitesList();
+    return (await m.b.siteOpen(7)).handle;
   };
-  const open = async (b: Backend): Promise<number> => {
-    await b.sitesList();
-    return (await b.siteOpen(7)).handle;
-  };
-  it('a. get・put・delete はその handle のインスタンス ID とサイト ID でストアを呼び、put のバイト列は ArrayBuffer のまま渡る', async () => {
-    const { m, v, store, call } = setup();
-    const h = await open(m.b);
-    expect((await call(CHANNELS.physicsIndexGet, h, physicsKey())).ok).toBe(true);
-    const bytes = new ArrayBuffer(16);
-    expect(await call(CHANNELS.physicsIndexPut, h, physicsKey(), bytes)).toEqual({ ok: true, value: true });
+  return { m, v, call, routes, open };
+};
+
+describe('UT-7014 IPC の physics:index-* の 6 つの口を置き場の口へつなぎ、鍵の形の違いを invalidArgument にし、書きかけをサイトを閉じる・終了で片付け、インスタンスの削除で removeInstance を呼ぶ', () => {
+  it('a. open・read・beginPut・putChunk・endPut・removeSite がその handle のインスタンス ID とサイト ID で呼ばれ、塊は ArrayBuffer のまま渡る', async () => {
+    const store = fakePhysicsStore();
+    const { v, call, open } = physicsHarness(store);
+    const h = await open();
+    expect(await call(CHANNELS.physicsIndexOpen, h, physicsKey())).toEqual({ ok: true, value: 4 });
+    const r = await call(CHANNELS.physicsIndexRead, h, 0, 4);
+    expect(r.ok && (r.value as ArrayBuffer).byteLength).toBe(4);
+    expect(await call(CHANNELS.physicsIndexPutBegin, h, physicsKey(), 4)).toEqual({ ok: true, value: true });
+    const chunk = new ArrayBuffer(4);
+    expect(await call(CHANNELS.physicsIndexPutChunk, h, 0, chunk)).toEqual({ ok: true, value: true });
+    expect(await call(CHANNELS.physicsIndexPutEnd, h)).toEqual({ ok: true, value: true });
     expect((await call(CHANNELS.physicsIndexDelete, h)).ok).toBe(true);
-    expect(store.get.mock.calls[0]!.slice(0, 2)).toEqual([v.id, 7]);
-    expect(store.put.mock.calls[0]!.slice(0, 2)).toEqual([v.id, 7]);
-    expect((store.put.mock.calls[0] as unknown[])[4]).toBeInstanceOf(Uint8Array);
-    expect(((store.put.mock.calls[0] as unknown[])[4] as Uint8Array).buffer).toBe(bytes);
+    for (const f of [store.open, store.read, store.beginPut, store.putChunk, store.endPut]) expect((f.mock.calls[0] as unknown[]).slice(0, 2)).toEqual([v.id, 7]);
+    expect(store.putChunk.mock.calls[0]![3]).toBe(chunk);
     expect(store.removeSite).toHaveBeenCalledWith(v.id, 7);
   });
-  it('b・c. 項目の欠けた鍵と 128 MiB + 1 のバイト列は invalidArgument でストアを呼ばない', async () => {
-    const { m, store, call } = setup();
-    const h = await open(m.b);
+  it('b. 項目の欠けた鍵の -open・-put-begin は invalidArgument で置き場を呼ばない', async () => {
+    const store = fakePhysicsStore();
+    const { call, open } = physicsHarness(store);
+    const h = await open();
     const { voxel: _voxel, ...broken } = physicsKey();
-    expect((await call(CHANNELS.physicsIndexGet, h, broken)).error?.kind).toBe('invalidArgument');
-    expect((await call(CHANNELS.physicsIndexPut, h, broken, new ArrayBuffer(4))).error?.kind).toBe('invalidArgument');
-    expect((await call(CHANNELS.physicsIndexPut, h, physicsKey(), new ArrayBuffer(128 * 1024 * 1024 + 1))).error?.kind).toBe('invalidArgument');
-    expect(store.get).not.toHaveBeenCalled();
-    expect(store.put).not.toHaveBeenCalled();
+    expect((await call(CHANNELS.physicsIndexOpen, h, broken)).error?.kind).toBe('invalidArgument');
+    expect((await call(CHANNELS.physicsIndexPutBegin, h, broken, 4)).error?.kind).toBe('invalidArgument');
+    expect(store.open).not.toHaveBeenCalled();
+    expect(store.beginPut).not.toHaveBeenCalled();
   });
-  it('d. インスタンスの削除で removeInstance', () => {
-    const { m, v, store } = setup();
+  it('c. サイトを閉じると書きかけを abortPut で捨てる', async () => {
+    const store = fakePhysicsStore();
+    const { m, call, open } = physicsHarness(store);
+    const h = await open();
+    await call(CHANNELS.physicsIndexPutBegin, h, physicsKey(), 4);
+    store.abortPut.mockClear();
+    m.b.siteClose();
+    expect(store.abortPut).toHaveBeenCalledTimes(1);
+  });
+  it('d. main.ts の before-quit が置き場の abortPut を呼ぶ', () => {
+    const src = readFileSync(join(process.cwd(), 'src/main/main.ts'), 'utf8');
+    const quit = src.slice(src.indexOf("app.on('before-quit'"), src.indexOf("app.on('second-instance'"));
+    expect(quit).toContain('physicsIndex.abortPut()');
+  });
+  it('e. インスタンスの削除で removeInstance', () => {
+    const store = fakePhysicsStore();
+    const { m, v } = physicsHarness(store);
     m.b.instancesRemove(v.id);
     expect(store.removeInstance).toHaveBeenCalledWith(v.id);
+  });
+  it('f. 6 つの口があり、physics:index-get・physics:index-put が無い', () => {
+    const { routes } = physicsHarness(fakePhysicsStore());
+    const names = [...routes.keys()].filter((k) => k.startsWith('physics:'));
+    expect(names.sort()).toEqual(['physics:index-delete', 'physics:index-open', 'physics:index-put-begin', 'physics:index-put-chunk', 'physics:index-put-end', 'physics:index-read']);
+  });
+  it('補. 置き場の無い構成では -open が null・-put-begin が偽、-read・-put-chunk・-put-end は invalidArgument', async () => {
+    const { call, open } = physicsHarness(null);
+    const h = await open();
+    expect(await call(CHANNELS.physicsIndexOpen, h, physicsKey())).toEqual({ ok: true, value: null });
+    expect(await call(CHANNELS.physicsIndexPutBegin, h, physicsKey(), 4)).toEqual({ ok: true, value: false });
+    expect((await call(CHANNELS.physicsIndexRead, h, 0, 4)).error?.kind).toBe('invalidArgument');
+    expect((await call(CHANNELS.physicsIndexPutChunk, h, 0, new ArrayBuffer(4))).error?.kind).toBe('invalidArgument');
+    expect((await call(CHANNELS.physicsIndexPutEnd, h)).error?.kind).toBe('invalidArgument');
+  });
+  it('補. 置き場が INVALID を返したら invalidArgument', async () => {
+    const store = fakePhysicsStore();
+    const { call, open } = physicsHarness(store);
+    const h = await open();
+    await call(CHANNELS.physicsIndexOpen, h, physicsKey());
+    store.read.mockReturnValueOnce('invalid');
+    expect((await call(CHANNELS.physicsIndexRead, h, 0, 4)).error?.kind).toBe('invalidArgument');
+    await call(CHANNELS.physicsIndexPutBegin, h, physicsKey(), 4);
+    store.putChunk.mockReturnValueOnce('invalid');
+    expect((await call(CHANNELS.physicsIndexPutChunk, h, 0, new ArrayBuffer(4))).error?.kind).toBe('invalidArgument');
+    store.endPut.mockReturnValueOnce('invalid');
+    expect((await call(CHANNELS.physicsIndexPutEnd, h)).error?.kind).toBe('invalidArgument');
+  });
+});
+
+describe('UT-7090 IPC の塊の口は控え・書きかけの無い呼び出し、整数でない offset・length、1〜32 MiB の外の長さ、1〜1 GiB の外の全体の長さ、ArrayBuffer でない塊、offset の順の外れ、範囲の超えを invalidArgument にし、上限ちょうどは受ける', () => {
+  const MiB = 1024 * 1024;
+  const N = 32 * MiB + 8;
+  it('a. -open の前の -read は invalidArgument', async () => {
+    const store = fakePhysicsStore(N);
+    const { call, open } = physicsHarness(store);
+    const h = await open();
+    expect((await call(CHANNELS.physicsIndexRead, h, 0, 8)).error?.kind).toBe('invalidArgument');
+    expect(store.read).not.toHaveBeenCalled();
+  });
+  it('b. 本体 32 MiB + 8 の -read は形の違い・範囲の超えを invalidArgument にして置き場を読まず、(0, 32 MiB)・(32 MiB, 8) は読む', async () => {
+    const store = fakePhysicsStore(N);
+    const { call, open } = physicsHarness(store);
+    const h = await open();
+    await call(CHANNELS.physicsIndexOpen, h, physicsKey());
+    for (const [o, l] of [[1.5, 8], [0, '8'], [0, 0], [0, 32 * MiB + 1], [16, N - 15], [-1, 8]] as [unknown, unknown][]) expect((await call(CHANNELS.physicsIndexRead, h, o, l)).error?.kind).toBe('invalidArgument');
+    expect(store.read).not.toHaveBeenCalled();
+    expect((await call(CHANNELS.physicsIndexRead, h, 0, 32 * MiB)).ok).toBe(true);
+    expect((await call(CHANNELS.physicsIndexRead, h, 32 * MiB, 8)).ok).toBe(true);
+    expect(store.read.mock.calls.map((c) => c.slice(2))).toEqual([[0, 32 * MiB], [32 * MiB, 8]]);
+  });
+  it('c. -put-begin の bytes 0・1 GiB + 1・1.5 は invalidArgument で書き始めず、1 GiB は beginPut を呼ぶ', async () => {
+    const store = fakePhysicsStore(N);
+    const { call, open } = physicsHarness(store);
+    const h = await open();
+    for (const b of [0, 1024 * MiB + 1, 1.5]) expect((await call(CHANNELS.physicsIndexPutBegin, h, physicsKey(), b)).error?.kind).toBe('invalidArgument');
+    expect(store.beginPut).not.toHaveBeenCalled();
+    expect(await call(CHANNELS.physicsIndexPutBegin, h, physicsKey(), 1024 * MiB)).toEqual({ ok: true, value: true });
+    expect(store.beginPut).toHaveBeenCalledTimes(1);
+  });
+  it('d. -put-begin の前の -put-chunk・-put-end は invalidArgument', async () => {
+    const store = fakePhysicsStore(N);
+    const { call, open } = physicsHarness(store);
+    const h = await open();
+    store.endPut.mockReturnValueOnce('invalid');
+    expect((await call(CHANNELS.physicsIndexPutChunk, h, 0, new ArrayBuffer(4))).error?.kind).toBe('invalidArgument');
+    expect((await call(CHANNELS.physicsIndexPutEnd, h)).error?.kind).toBe('invalidArgument');
+    expect(store.putChunk).not.toHaveBeenCalled();
+  });
+  it('e. bytes 20 の -put-chunk は ArrayBuffer でない・0 バイト・位置の外れ・長さの超えを invalidArgument にし、(0, 10)→(10, 10) は順に呼ぶ', async () => {
+    const store = fakePhysicsStore(N);
+    const { call, open } = physicsHarness(store);
+    const h = await open();
+    await call(CHANNELS.physicsIndexPutBegin, h, physicsKey(), 20);
+    for (const [o, c] of [[0, new Uint8Array(10)], [0, new ArrayBuffer(0)], [5, new ArrayBuffer(10)], [0, new ArrayBuffer(21)], [-1, new ArrayBuffer(1)], [0.5, new ArrayBuffer(1)]] as [number, unknown][]) {
+      expect((await call(CHANNELS.physicsIndexPutChunk, h, o, c)).error?.kind).toBe('invalidArgument');
+    }
+    expect(store.putChunk).not.toHaveBeenCalled();
+    expect(await call(CHANNELS.physicsIndexPutChunk, h, 0, new ArrayBuffer(10))).toEqual({ ok: true, value: true });
+    expect(await call(CHANNELS.physicsIndexPutChunk, h, 10, new ArrayBuffer(10))).toEqual({ ok: true, value: true });
+    expect(store.putChunk.mock.calls.map((c) => c[2])).toEqual([0, 10]);
   });
 });

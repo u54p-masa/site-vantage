@@ -562,6 +562,8 @@ async function start(): Promise<void> {
     mesh.shutdown();
     bim.shutdown();
     viewer.siteClosed();
+    // 簡易物理の索引の書きかけを捨てる(詳細設計 §65.5.2)。
+    physicsIndex.abortPut();
     // プレートの実行を捨て、データベースの worker に close を送って最大 2 秒待つ(§16.8.6)。
     const platesDown = plates.shutdown().catch(() => undefined).then(() => plateStore.shutdown().catch(() => undefined));
     // CAD 変換の部品は導入のジョブと変換の子を木ごと止め、子の停止だけを待つ(§67.4.1)。

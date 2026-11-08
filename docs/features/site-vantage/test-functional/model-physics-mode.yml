@@ -1,6 +1,7 @@
 # test-functional.yml の分割パーツ(簡易物理の索引の方式。FT-4781〜FT-4799)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順(手順 PH・PC・PD・PS、判定 J、口 PHY、形 c1・s2・s5、止まった位置の許容、状態行と方式の読み方)は ../test-functional.md §2.19。ドールハウス棟・斜め仕切り棟は §2.13。cleanup はすべて §2.6。
+# タイル単位の構築と塊の読み書き(FT-4791〜FT-4794)は口 PT でタイルの一辺・塊の大きさを小さくして通す(§2.19)。
 # 各ケースは手順 PH から始めて自己完結させる。正常系の主なケースだけを置く(上限 128 MiB の失敗・構築中の方式の変更は後の段)。
 # ビットマップの偏り(機能設計 §65.7.1・§65.13): 点群の面へ止まる位置・置く高さは、代表点の方式の位置より手前・上にずれる(突き抜ける側・食い込む側には出ない)。許容の幅はケースに書く。
 
@@ -51,7 +52,7 @@ cases:
       - "§2.1 の再起動(同じ user-data で手順 L)。F1 に接続し、ドールハウス棟を開いた時から 100 ms ごとに model-physics-status を読んで構築済みになるまで待つ(上限 30 秒)。"
       - "model-physics-settings を開き、model-physics-mode の値、口 PHY の index、口 C の box を読む。"
     expected:
-      - "読んだ状態行に「構築中」が一度も出ず、「索引: 構築済み(nb ボクセル・v 1 cm・ビットマップ)」になる。"
+      - "読んだ状態行に段階付き(階層を読む・点を読む・間引く)の「構築中」が一度も出ず(キャッシュを読む間の段階の無い「構築中 0%」は出てよい。機能設計 §65.4)、main の IPC の記録で `physics:index-open` が値を返し `physics:index-read` が 1 回以上・`physics:index-put-begin` が 0 回で、「索引: 構築済み(nb ボクセル・v 1 cm・ビットマップ)」になる。"
       - "model-physics-mode が bitmap、index の kind が bitmap・count が nb、box が B0 と同じ。"
     cleanup: "§2.6"
 
@@ -168,4 +169,68 @@ cases:
       - "選択肢が ja.json の `modelPhysics.mode.points`・`modelPhysics.mode.bitmap`(「代表点(平均)」「ビットマップ」を含む)、状態行が「索引: 構築済み(nb ボクセル・v 1 cm・ビットマップ)」。"
       - "選択肢が en.json の `modelPhysics.mode.points`・`modelPhysics.mode.bitmap`、状態行が en.json の `modelPhysics.status.readyBitmap` に nb と 1 を入れた文字。値は bitmap のまま、日本語の文字が残らない。"
       - "1 段目と同じ文字に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-4791
+    title: "タイルの一辺を 3 m にしてビットマップで作り直すと、構築中の状態行に「タイル i / n」が出て、ボクセル数がタイルを切らないときと同じになる"
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1584、REQ-1025"
+    design_ref: "機能設計 §65.4、機能設計 §65.5.2、機能設計 §65.5.3"
+    precondition: "手順 PH(ドールハウス棟)の後、手順 PS(方式 = ビットマップ)。状態行の数を nb と控える。"
+    steps:
+      - "口 PT で `physicsTuning({tile: 3})` を呼ぶ。"
+      - "`model-physics-rebuild` を押し、押した時から 100 ms ごとに model-physics-status の文字を読んで構築済みになるまで待つ(上限 60 秒)。"
+      - "model-physics-status の文字・data-points と口 PHY の index を読む。"
+    expected:
+      - "読んだ状態行のうち 1 回以上が「索引: 構築中 …%」に「タイル i / n」を添えた形で、n が 2 以上・i が 1 以上 n 以下。"
+      - "状態行が「索引: 構築済み(nb ボクセル・v 1 cm・ビットマップ)」、data-points と index の count が nb、index の kind が bitmap。"
+    cleanup: "§2.6"
+
+  - id: FT-4792
+    title: 塊を 1 MiB にしてビットマップの索引を保存し、再起動して塊 1 MiB のまま同じ箱・方式で開き直すと、作り直さずに構築済みになる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1454、REQ-1031"
+    design_ref: "機能設計 §65.5.3、機能設計 §65.9.2"
+    precondition: "手順 PH(ドールハウス棟)。"
+    steps:
+      - "口 PT で `physicsTuning({chunk: 1048576})` を呼び、手順 PS(方式 = ビットマップ)。状態行の数を nb と控え、5 秒待つ(保存の書き込みを終えさせる)。"
+      - "§2.1 の再起動(同じ user-data で手順 L)。F1 に接続し、ドールハウス棟を開く前に口 PT で `physicsTuning({chunk: 1048576})` を呼ぶ。"
+      - "ドールハウス棟を開いた時から 100 ms ごとに model-physics-status を読んで構築済みになるまで待つ(上限 30 秒)。model-physics-mode の値と口 PHY の index を読む。"
+    expected:
+      - "状態行が「索引: 構築済み(nb ボクセル・v 1 cm・ビットマップ)」の形。"
+      - "読んだ状態行に段階付き(階層を読む・点を読む・間引く)の「構築中」が一度も出ず(キャッシュを読む間の段階の無い「構築中 0%」は出てよい。機能設計 §65.4)、main の IPC の記録で `physics:index-open` が値を返し `physics:index-read` が 1 回以上・`physics:index-put-begin` が 0 回で、「索引: 構築済み(nb ボクセル・v 1 cm・ビットマップ)」になる。model-physics-mode が bitmap、index の kind が bitmap・count が nb。"
+    cleanup: "§2.6"
+
+  - id: FT-4793
+    title: 代表点の方式でもタイルの一辺を 3 m にして作り直すと、点の数がタイルを切らないときと同じになる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1584、REQ-1025"
+    design_ref: "機能設計 §65.4、機能設計 §65.5.2、機能設計 §65.5.3"
+    precondition: "手順 PH(ドールハウス棟)。状態行の n を n0 と控える。"
+    steps:
+      - "口 PT で `physicsTuning({tile: 3})` を呼ぶ。"
+      - "`model-physics-rebuild` を押して構築済みまで待つ(上限 60 秒)。model-physics-mode の値、model-physics-status の文字・data-points と口 PHY の index を読む。"
+    expected:
+      - "model-physics-mode が points、状態行が「索引: 構築済み(n0 点・v 1 cm)」、data-points と index の count が n0、index の kind が points。"
+    cleanup: "§2.6"
+
+  - id: FT-4794
+    title: タイルを切らずに保存した索引を、再起動してタイルの一辺 3 m で同じ箱・方式で開き直すと、作り直さずに構築済みになる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1454、REQ-1031"
+    design_ref: "機能設計 §65.5.3、機能設計 §65.9.2"
+    precondition: "手順 PH(ドールハウス棟)の後、手順 PS(方式 = ビットマップ)。状態行の数を nb と控え、5 秒待つ。"
+    steps:
+      - "§2.1 の再起動(同じ user-data で手順 L)。F1 に接続し、ドールハウス棟を開く前に口 PT で `physicsTuning({tile: 3})` を呼ぶ。"
+      - "ドールハウス棟を開いた時から 100 ms ごとに model-physics-status を読んで構築済みになるまで待つ(上限 30 秒)。口 PHY の index を読む。"
+    expected:
+      - "読んだ状態行に段階付き(階層を読む・点を読む・間引く)の「構築中」が一度も出ず(キャッシュを読む間の段階の無い「構築中 0%」は出てよい。機能設計 §65.4)、main の IPC の記録で `physics:index-open` が値を返し `physics:index-read` が 1 回以上・`physics:index-put-begin` が 0 回で、「索引: 構築済み(nb ボクセル・v 1 cm・ビットマップ)」になる。index の kind が bitmap・count が nb(鍵にタイルの一辺を入れない)。"
     cleanup: "§2.6"

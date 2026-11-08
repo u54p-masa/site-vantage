@@ -6,6 +6,8 @@ export const PHYSICS_INDEX_MARGIN_M = 0.2;
 export const PHYSICS_CELL_M = 0.25;
 /** セルの数の上限。超えるときはセルの一辺を倍にしていく。 */
 export const PHYSICS_CELLS_MAX = 2 ** 24;
+/** 構築のタイルの一辺の目安(m)。実の一辺は単位(points は v、bitmap は cell)の整数倍に丸める(§65.4.1)。 */
+export const PHYSICS_TILE_M = 10;
 /** 代表点の数の上限(メッシュ化の間引きと同じ。超えたら tooMany)。 */
 export const PHYSICS_POINTS_MAX = 4_194_304;
 /** 間引きの表の上限(バイト。超えたら memory で失敗)。 */

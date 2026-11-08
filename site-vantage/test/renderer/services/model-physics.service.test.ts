@@ -722,3 +722,77 @@ describe('UT-7075 setMode は方式を今の v といっしょに 1 つの行で
     expect(h.service.settings().mode).toBe('points');
   });
 });
+
+describe('UT-7096 setTuning はタイルの一辺と塊の大きさを項目ごとに受けて範囲の外を無視し、次の構築の tileM と次の read・write の塊に使い、走っている構築を替えず、新しいサービスは既定', () => {
+  const MiB = 1024 * 1024;
+  const lastTile = (h: ReturnType<typeof harness>): number | undefined => h.pending.at(-1)!.input.tileM;
+  const chunkOf = (calls: unknown[][], at: number): unknown => calls.at(-1)![at];
+  /** 作り直して構築を終える(キャッシュの書き込みまで)。 */
+  const rebuild = async (h: ReturnType<typeof harness>): Promise<void> => {
+    h.service.rebuild();
+    await flush();
+    await h.finish();
+  };
+  it('a・h. 何も呼ばずに入れると tileM 10、read・write の塊は 32 MiB(新しいサービスも同じ)', async () => {
+    for (let i = 0; i < 2; i++) {
+      const h = harness();
+      await h.ready();
+      expect(h.pending[0]!.input.tileM).toBe(10);
+      expect(chunkOf(h.cache.read.mock.calls, 2)).toBe(32 * MiB);
+      expect(chunkOf(h.cache.write.mock.calls, 3)).toBe(32 * MiB);
+    }
+  });
+  it('b・c. tile 3 の後の rebuild は tileM 3・塊 32 MiB、続けて chunk 1 MiB の後はサイトを開き直した read と write の塊が 1 MiB で tileM 3 のまま', async () => {
+    const h = harness();
+    await h.ready();
+    h.service.setTuning({ tile: 3 });
+    await rebuild(h);
+    expect(lastTile(h)).toBe(3);
+    expect(chunkOf(h.cache.write.mock.calls, 3)).toBe(32 * MiB);
+    h.service.setTuning({ chunk: MiB });
+    h.site.set({ handle: 4, instanceId: 'i1', siteId: 8 });
+    h.service.refresh();
+    await flush();
+    expect(chunkOf(h.cache.read.mock.calls, 2)).toBe(MiB);
+    await h.finish();
+    expect(lastTile(h)).toBe(3);
+    expect(chunkOf(h.cache.write.mock.calls, 3)).toBe(MiB);
+  });
+  it('d・e. 範囲の外の値は無視し、tile 1・chunk 64 KiB と 32 MiB は受ける', async () => {
+    const h = harness();
+    await h.ready();
+    h.service.setTuning({ tile: 3, chunk: MiB });
+    for (const t of [0.99, Number.NaN, Number.POSITIVE_INFINITY, '3' as unknown as number]) h.service.setTuning({ tile: t });
+    for (const c of [65535, 32 * MiB + 1, 65536.5]) h.service.setTuning({ chunk: c });
+    await rebuild(h);
+    expect(lastTile(h)).toBe(3);
+    expect(chunkOf(h.cache.write.mock.calls, 3)).toBe(MiB);
+    h.service.setTuning({ tile: 1, chunk: 65536 });
+    await rebuild(h);
+    expect(lastTile(h)).toBe(1);
+    expect(chunkOf(h.cache.write.mock.calls, 3)).toBe(65536);
+    h.service.setTuning({ chunk: 32 * MiB });
+    await rebuild(h);
+    expect(chunkOf(h.cache.write.mock.calls, 3)).toBe(32 * MiB);
+  });
+  it('f. 構築を待たせている間の tile 5 はその構築を替えず、次の構築から', async () => {
+    const h = harness();
+    h.service.setTuning({ tile: 3 });
+    h.service.setEnabled(true);
+    await flush();
+    const first = h.pending.at(-1)!.input;
+    h.service.setTuning({ tile: 5 });
+    expect(first.tileM).toBe(3);
+    await h.finish();
+    await rebuild(h);
+    expect(lastTile(h)).toBe(5);
+  });
+  it('g. サイトを開く前の tile 2 は最初の構築に効く', async () => {
+    const h = harness();
+    h.site.set(null);
+    h.service.setTuning({ tile: 2 });
+    h.site.set({ handle: 3, instanceId: 'i1', siteId: 7 });
+    await h.ready();
+    expect(h.pending[0]!.input.tileM).toBe(2);
+  });
+});

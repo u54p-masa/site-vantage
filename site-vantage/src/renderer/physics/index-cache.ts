@@ -1,8 +1,8 @@
-// 索引のキャッシュの renderer の側(詳細設計 §65.5)。索引の本体とバイト列の相互の変換、鍵の組み立て、main の口(physics:index-get/put/delete)の呼び出し。
-// 置き場を知らない(main の physics-index-store.ts が決める)。点群の版は main が鍵に足して照合する。
+// 索引のキャッシュの renderer の側(詳細設計 §65.5)。索引の本体とバイト列の相互の変換、鍵の組み立て、main の口(physics:index-*)の呼び出し。
+// バイト列は塊(既定 PHYSICS_INDEX_CHUNK_BYTES)に分けて読み書きする。置き場を知らない(main の physics-index-store.ts が決める)。点群の版は main が鍵に足して照合する。
 import type { SiteVantageBridge } from '../../shared/bridge-api.ts';
 import type { CropBox } from '../../shared/crop.ts';
-import { PHYSICS_INDEX_FORMAT, type PhysicsIndexKey, type PhysicsIndexMode, type PhysicsKeyCloud, type PhysicsKeyHide } from '../../shared/model-physics.ts';
+import { PHYSICS_INDEX_CHUNK_BYTES, PHYSICS_INDEX_FORMAT, type PhysicsIndexKey, type PhysicsIndexMode, type PhysicsKeyCloud, type PhysicsKeyHide } from '../../shared/model-physics.ts';
 import { type OccupancyIndex, blockWords, voxelsPerCell } from './occupancy-index.ts';
 
 /** 本体の識別('SVIB' の little-endian)と、先頭の固定の長さ。 */
@@ -38,13 +38,19 @@ export function physicsIndexKey(input: PhysicsKeyInput): PhysicsIndexKey {
   };
 }
 
-/**
- * 索引の本体をバイト列にする(little-endian。§65.5.5)。先頭 72 バイトに識別・版・格子の原点・cell・nx・ny・nz・読めないノードの数・方式・count・続く 2 つの配列の要素の数を置き、
- * 続きは points なら cellStart・positions、bitmap なら cellBlock・bits。
- */
-export function encodeIndex(index: OccupancyIndex): ArrayBuffer {
-  const [a, b] = index.kind === 'points' ? [index.cellStart, index.positions] : [index.cellBlock, index.bits];
-  const buf = new ArrayBuffer(HEADER_BYTES + a.length * 4 + b.length * 4);
+/** 本体の続く 2 つの配列(points は cellStart・positions、bitmap は cellBlock・bits)。 */
+const bodyArrays = (index: OccupancyIndex): readonly [Uint32Array | Int32Array, Uint32Array | Float32Array] => (index.kind === 'points' ? [index.cellStart, index.positions] : [index.cellBlock, index.bits]);
+
+/** 本体のバイト列の全体の長さ(§65.5.5)。 */
+export function encodedIndexBytes(index: OccupancyIndex): number {
+  const [a, b] = bodyArrays(index);
+  return HEADER_BYTES + a.length * 4 + b.length * 4;
+}
+
+/** 先頭の固定の長さ(識別・版・格子の原点・cell・nx・ny・nz・読めないノードの数・方式・count・続く 2 つの配列の要素の数)。 */
+function encodeHeader(index: OccupancyIndex): Uint8Array {
+  const [a, b] = bodyArrays(index);
+  const buf = new ArrayBuffer(HEADER_BYTES);
   const v = new DataView(buf);
   const g = index.grid;
   v.setUint32(0, BODY_MAGIC, true);
@@ -59,10 +65,36 @@ export function encodeIndex(index: OccupancyIndex): ArrayBuffer {
   v.setUint32(60, index.count, true);
   v.setUint32(64, a.length, true);
   v.setUint32(68, b.length, true);
-  // 4 バイトの要素はどれも同じ並びなので、語のまま写す(Int32・Float32 のビットを変えない)。
-  new Uint32Array(buf, HEADER_BYTES, a.length).set(new Uint32Array(a.buffer, a.byteOffset, a.length));
-  new Uint32Array(buf, HEADER_BYTES + a.length * 4, b.length).set(new Uint32Array(b.buffer, b.byteOffset, b.length));
-  return buf;
+  return new Uint8Array(buf);
+}
+
+/**
+ * encodeIndex が返すバイト列の [offset, offset + length) を、先頭と 2 つの配列から直に写して返す(全体の写しを作らない。§65.5.5)。
+ * 4 バイトの要素はどれも同じ並び(little-endian の実行環境の語のまま)なので、配列のバイトをそのまま写す。範囲は全体の長さの中に切り詰める。
+ */
+export function encodeIndexRange(index: OccupancyIndex, offset: number, length: number): ArrayBuffer {
+  const [a, b] = bodyArrays(index);
+  const total = encodedIndexBytes(index);
+  const from = Math.max(0, Math.min(offset, total));
+  const to = Math.max(from, Math.min(offset + length, total));
+  const out = new Uint8Array(to - from);
+  const parts: readonly Uint8Array[] = [encodeHeader(index), new Uint8Array(a.buffer, a.byteOffset, a.length * 4), new Uint8Array(b.buffer, b.byteOffset, b.length * 4)];
+  let at = 0;
+  for (const part of parts) {
+    const lo = Math.max(from, at);
+    const hi = Math.min(to, at + part.length);
+    if (lo < hi) out.set(part.subarray(lo - at, hi - at), lo - from);
+    at += part.length;
+  }
+  return out.buffer;
+}
+
+/**
+ * 索引の本体をバイト列にする(little-endian。§65.5.5)。先頭 72 バイトに識別・版・格子の原点・cell・nx・ny・nz・読めないノードの数・方式・count・続く 2 つの配列の要素の数を置き、
+ * 続きは points なら cellStart・positions、bitmap なら cellBlock・bits。
+ */
+export function encodeIndex(index: OccupancyIndex): ArrayBuffer {
+  return encodeIndexRange(index, 0, encodedIndexBytes(index));
 }
 
 /** 立っているビットの数。 */
@@ -80,6 +112,7 @@ function popcount(bits: Uint32Array): number {
 /**
  * バイト列を索引へ戻す(箱・原点・幅・v は鍵から)。方式の札で読み分ける。
  * 識別・版が違う、方式が鍵の mode と違う、全体の長さが固定の長さ + 2 つの配列と合わない、方式ごとの検査(§65.5.5)に通らなければ null。
+ * 2 つの配列は受けたバッファの view で作り、写さない(先頭の固定の長さは 4 の倍数なので揃う)。
  */
 export function decodeIndex(bytes: ArrayBuffer, key: PhysicsIndexKey): OccupancyIndex | null {
   if (bytes.byteLength < HEADER_BYTES) return null;
@@ -102,13 +135,13 @@ export function decodeIndex(bytes: ArrayBuffer, key: PhysicsIndexKey): Occupancy
   const endA = HEADER_BYTES + lenA * 4;
   if (key.mode === 'points') {
     if (lenA !== cells + 1 || lenB !== count * 3) return null;
-    const cellStart = new Uint32Array(bytes.slice(HEADER_BYTES, endA));
+    const cellStart = new Uint32Array(bytes, HEADER_BYTES, lenA);
     if (cellStart[0] !== 0 || cellStart[cells] !== count) return null;
-    return { ...common, kind: 'points', cellStart, positions: new Float32Array(bytes.slice(endA)) };
+    return { ...common, kind: 'points', cellStart, positions: new Float32Array(bytes, endA, lenB) };
   }
   const m = voxelsPerCell(cell, key.voxel);
   if (lenA !== cells || m === null) return null;
-  const cellBlock = new Int32Array(bytes.slice(HEADER_BYTES, endA));
+  const cellBlock = new Int32Array(bytes, HEADER_BYTES, lenA);
   // −1 でない値がセルの番号の順に 0, 1, 2, … と並ぶ(その数がブロックの数)。
   let blocks = 0;
   for (const b of cellBlock) {
@@ -117,34 +150,83 @@ export function decodeIndex(bytes: ArrayBuffer, key: PhysicsIndexKey): Occupancy
     blocks++;
   }
   if (lenB !== blocks * blockWords(m)) return null;
-  const bits = new Uint32Array(bytes.slice(endA));
+  const bits = new Uint32Array(bytes, endA, lenB);
   if (popcount(bits) !== count) return null;
   return { ...common, kind: 'bitmap', voxel: key.voxel, cellBlock, bits };
 }
 
-/** main の口を呼ぶ薄い包み。失敗は null・偽にして投げない(知らせない。機能設計 §65.9.2)。 */
-export class PhysicsIndexCache {
-  readonly #bridge: Pick<SiteVantageBridge, 'physicsIndexGet' | 'physicsIndexPut' | 'physicsIndexDelete'>;
+/** renderer が使う main の口(§65.5.2)。 */
+export type PhysicsIndexBridge = Pick<SiteVantageBridge, 'physicsIndexOpen' | 'physicsIndexRead' | 'physicsIndexPutBegin' | 'physicsIndexPutChunk' | 'physicsIndexPutEnd' | 'physicsIndexDelete'>;
 
-  constructor(bridge: Pick<SiteVantageBridge, 'physicsIndexGet' | 'physicsIndexPut' | 'physicsIndexDelete'>) {
+/** 書き込みの 1 回(新しい書き込みが来たら stopped に印を付け、前は次の塊の手前で止まる)。 */
+interface WriteJob {
+  stopped: boolean;
+  done: Promise<boolean>;
+}
+
+/** main の口を呼ぶ薄い包み。失敗は null・偽にして投げない(知らせない。機能設計 §65.9.2)。書き込みは 1 つずつ順に行う(詳細設計 §65.5.4)。 */
+export class PhysicsIndexCache {
+  readonly #bridge: PhysicsIndexBridge;
+  #writing: WriteJob | null = null;
+
+  constructor(bridge: PhysicsIndexBridge) {
     this.#bridge = bridge;
   }
 
-  /** 一致する索引(無い・壊れている・読めなければ null)。 */
-  async read(handle: number, key: PhysicsIndexKey): Promise<OccupancyIndex | null> {
+  /**
+   * 一致する索引(無い・壊れている・読めなければ null)。-open で本体のバイト数を得て確保し、chunkBytes ごとに -read を先頭から順に呼んで詰めて復号する。
+   * 途中の null・失敗・例外(確保できない場合を含む)は null。
+   */
+  async read(handle: number, key: PhysicsIndexKey, chunkBytes: number = PHYSICS_INDEX_CHUNK_BYTES): Promise<OccupancyIndex | null> {
     try {
-      const r = await this.#bridge.physicsIndexGet(handle, key);
-      return r.ok && r.value !== null ? decodeIndex(r.value, key) : null;
+      const opened = await this.#bridge.physicsIndexOpen(handle, key);
+      if (!opened.ok || opened.value === null) return null;
+      const total = opened.value;
+      const body = new Uint8Array(total);
+      for (let offset = 0; offset < total; offset += chunkBytes) {
+        const length = Math.min(chunkBytes, total - offset);
+        const r = await this.#bridge.physicsIndexRead(handle, offset, length);
+        if (!r.ok || r.value === null || r.value.byteLength !== length) return null;
+        body.set(new Uint8Array(r.value), offset);
+      }
+      return decodeIndex(body.buffer, key);
     } catch {
       return null;
     }
   }
 
-  /** 書く(待たずに呼ぶ)。書けたか。 */
-  async write(handle: number, key: PhysicsIndexKey, index: OccupancyIndex): Promise<boolean> {
+  /**
+   * 書く(待たずに呼ぶ)。書けたか。-put-begin の後、encodeIndexRange で切った塊を -put-chunk で順に送り、-put-end で終える。どこかで偽・失敗なら黙って止める。
+   * 前の書き込みが走っていれば印を付けて止まるのを待ってから始める(前の塊が新しい書きかけへ紛れ込まないため)。
+   */
+  async write(handle: number, key: PhysicsIndexKey, index: OccupancyIndex, chunkBytes: number = PHYSICS_INDEX_CHUNK_BYTES): Promise<boolean> {
+    const prev = this.#writing;
+    if (prev !== null) prev.stopped = true;
+    const job: WriteJob = { stopped: false, done: Promise.resolve(false) };
+    this.#writing = job;
+    job.done = (async (): Promise<boolean> => {
+      if (prev !== null) await prev.done;
+      return this.#put(job, handle, key, index, chunkBytes);
+    })();
+    const r = await job.done;
+    if (this.#writing === job) this.#writing = null;
+    return r;
+  }
+
+  async #put(job: WriteJob, handle: number, key: PhysicsIndexKey, index: OccupancyIndex, chunkBytes: number): Promise<boolean> {
     try {
-      const r = await this.#bridge.physicsIndexPut(handle, key, encodeIndex(index));
-      return r.ok && r.value;
+      if (job.stopped) return false;
+      const total = encodedIndexBytes(index);
+      const begun = await this.#bridge.physicsIndexPutBegin(handle, key, total);
+      if (!begun.ok || !begun.value) return false;
+      for (let offset = 0; offset < total; offset += chunkBytes) {
+        if (job.stopped) return false;
+        const r = await this.#bridge.physicsIndexPutChunk(handle, offset, encodeIndexRange(index, offset, chunkBytes));
+        if (!r.ok || !r.value) return false;
+      }
+      if (job.stopped) return false;
+      const end = await this.#bridge.physicsIndexPutEnd(handle);
+      return end.ok && end.value;
     } catch {
       return false;
     }

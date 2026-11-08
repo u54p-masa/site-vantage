@@ -2820,7 +2820,8 @@
     "stage": {
       "hierarchy": "reading the hierarchy",
       "points": "reading points",
-      "voxel": "thinning"
+      "voxel": "thinning",
+      "tile": "{stage}, tile {i} / {n}"
     },
     "unreadable": "Built without {n} unreadable nodes.",
     "rebuild": "Rebuild",
@@ -2860,7 +2861,7 @@
       "hierarchy": "Could not read the point cloud hierarchy.",
       "invalid": "The point cloud data is broken.",
       "tooMany": "Too many index points (limit 4,194,304). Increase v or make the box smaller.",
-      "tooLarge": "The index is too large (limit 128 MiB). Increase v or make the box smaller.",
+      "tooLarge": "The index is too large (limit 1 GiB). Increase v or make the box smaller.",
       "memory": "Could not build the index."
     }
   },
