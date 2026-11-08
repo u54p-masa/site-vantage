@@ -586,14 +586,19 @@ export function depthMeters(depth): Float32Array; // 奥行きの画像の mm �
 
 // src/renderer/view/mark-composite.ts(点群の表示の遮蔽。描画先の作り方と renderer は差し替えられる)
 export function biasedDepth(z: number, near: number, far: number, ortho: boolean, bias: number): number; // 窓の深度を視線の奥へ bias m 寄せた窓の深度(1 以上は 1、0〜1 に収める)
+export function compositeDepth(z: number, solid: number | null, near: number, far: number, ortho: boolean, bias: number): number; // min(biasedDepth(z), solid)。solid が null なら biasedDepth(z)
+export function hasVisibleMesh(root: Object3D): boolean;  // 根と途中の親が見えていて、その下に Mesh があるか
+export function createSolidDepthTarget(width: number, height: number): WebGLRenderTarget; // 深度だけの描画先(深度テクスチャ、MSAA なし)
 export interface MarkLayer { readonly scene: Scene; before(): void }
 export class MarkComposite {
-  constructor(factory?: TargetFactory);                  // 既定は cloud-edl.ts の createDepthTarget(色 MSAA 4・深度テクスチャ)
-  target(renderer, width, height): WebGLRenderTarget;   // 大きさが違えば作り直す
-  compose(renderer, layer: MarkLayer, camera): boolean; // 描画先の色と寄せた深度を画面へ写し、印を地なし・消さずに描く。描画先が無ければ偽
+  constructor(factory?: TargetFactory, solidFactory?: TargetFactory); // 既定は cloud-edl.ts の createDepthTarget(色 MSAA 4・深度テクスチャ)と createSolidDepthTarget
+  target(width, height): WebGLRenderTarget;             // 大きさが違えば作り直す(深度だけの描画先も捨てる)
+  drawSolids(renderer, scene, roots: Iterable<Object3D>, camera): boolean; // 置いた物の層の根だけを深度だけの描画先へ描く。描く根が無ければ捨てて偽
+  readonly solid: boolean;                              // 深度だけの描画先を描いているか
+  compose(renderer, layer: MarkLayer, camera): boolean; // 描画先の色と compositeDepth の深度を画面へ写し、印を地なし・消さずに描く。描画先が無ければ偽
   dispose(): void;
 }
-// ViewEngine: setMarkLayer(layer: MarkLayer | null)・renderMarks(): void
+// ViewEngine: setMarkLayer(layer: MarkLayer | null)・renderMarks(): void・registerOccluder(root: Object3D): () => void
 
 // src/renderer/view/pano-depth-sphere.ts(three と WebGL の配線。単体試験のカバレッジに数えない)
 export const PANO_DEPTH_SPHERE_RENDER_ORDER = -10;
@@ -617,7 +622,9 @@ export class PanoDepthSphere {
   - 奥行きの球のシェーダ: 頂点は写真の球と同じ。断片で、撮影位置から断片の位置への方向 d を向きの逆で局所へ戻し、写真の球と同じ正距円筒の式で奥行きのテクスチャを引く(m)。0 なら `discard`、在れば点 = 撮影位置 + d × (m + `MARK_OCCLUDE_BIAS_M`) を `uViewProj`(描く直前の `onBeforeRender` でカメラの `projectionMatrix × matrixWorldInverse`)で写し、`gl_FragDepth = ndc.z × 0.5 + 0.5`(0〜1 に収める)。材質は `colorWrite: false`・`depthWrite: true`・`depthTest: true`・`depthFunc: AlwaysDepth`(深度の比較を切ると WebGL は深度も書かないため)・`side: BackSide`・不透明(印の半透明の列より先に描く)。描く順 `PANO_DEPTH_SPHERE_RENDER_ORDER`。
   - 重ねの renderer は深度バッファを持ち(`WebGLRenderer` の既定)、`autoClear` で描くたびに色と深度を消す。カメラは 3D 表示と同じ `engine.activeCamera`(近平面・遠平面も同じ)。
   - 点群の表示の画素ごとの遮蔽(2026-11-05): 遮蔽 ON かつ点群の表示の間は `MarkOverlay.setComposite(true)`(`setOcclusion`・`enter`・`exit` で当て直す)。`MarkOverlay` は `engine.setMarkLayer({ scene, before })`(before は重ねの描く前の関数)を渡し、自分の canvas を一度消して透明にする。
-  - `ViewEngine` の描く関数: 印の層が無ければ今までどおり。在れば (1) `MarkComposite.target` の描画先へ `CloudEdlPass.render(renderer, scene, camera, 描画先)` で描き(エッジの強調の 3 段も描画先へ。`CloudEdlPass.render` に出力の描画先の引数を足し、既定は null = 画面)、(2) `compose`: 画面へ全面の四角形で描画先の色を写し `gl_FragDepth = biasedDepth(描画先の深度)`(`depthFunc: AlwaysDepth`)、(3) `layer.before()` の後に `autoClear` を切って背景を外し印のシーンを描く。
+  - `ViewEngine` の描く関数: 印の層が無ければ今までどおり。在れば (1) `MarkComposite.target` の描画先へ `CloudEdlPass.render(renderer, scene, camera, 描画先)` で描き(エッジの強調の 3 段も描画先へ。`CloudEdlPass.render` に出力の描画先の引数を足し、既定は null = 画面)、(1') `drawSolids(renderer, scene, 登録された根, camera)` で置いた物の層を深度だけの描画先へ描き、(2) `compose`: 画面へ全面の四角形で描画先の色を写し `gl_FragDepth = compositeDepth(描画先の深度, 深度だけの描画先の深度)`(`depthFunc: AlwaysDepth`。深度だけの描画先が無ければ `biasedDepth(描画先の深度)`)、(3) `layer.before()` の後に `autoClear` を切って背景を外し印のシーンを描く。副ペインの合成(§58.7 の `marks.occlude`)も (1)(1')(2)(3) を同じ順に描く((1') はそのペインで描く根だけ)。
+  - 置いた物の根の登録(2026-11-08): `ViewEngine.registerOccluder(root)` は寄せ無しの深度で印を隠す根(シーンの直下の子)を持ち、戻り値で外す(足す・外すで描き直しを求める)。名前で探さない。登録するのは `Model3dLayer`(作ったときに自分の根 `sv-model3d` を登録し、`dispose` で外す。`Model3dLayerEngine` の `registerOccluder` は省ける)と、`Viewport` が作る `MeshLayer`・`TiledLayer`・`BimObjectLayer` の根(`Viewport` の後片付けで外す)。半透明の面(メッシュの重ね・不透明度 1 未満のタイル・候補と却下のオブジェクト・分ける平面)は材質が `depthWrite` 偽なので深度だけの描画先にも書かれず、印を隠さない。部材の重ね `BimLayer` は面が半透明で深度を書かないので登録しない。
+  - `drawSolids`: 合成の描画先が無い・登録された根のうちシーンの直下の子で `hasVisibleMesh` が真のものが無ければ、深度だけの描画先を捨てて偽。在れば合成の描画先と同じ大きさの深度だけの描画先(大きさが違えば作り直す)へ、シーンの直下の子のうちその根と光源(材質の版を変えないため)だけを見える状態にし、背景を外し、`autoClear` を真にし、`renderer.state.buffers.color` の `setMask(false)`・`setLocked(true)` で色を書かずに描く。後で色の書き込み・描く先(null)・`autoClear`・背景・子の見え方を元へ戻す。材質はそのまま使う(両面・`depthWrite` は層の材質のとおり)。
   - `MarkOverlay.renderNow()` は合成の間、3D 表示の描いた直後(`afterEachRender`)からは描かず(3D 表示の (3) で描き済み)後の関数だけを呼び、それ以外(ホバーの `requestRender`)は `engine.renderMarks()` を呼ぶ。`renderMarks` は描画先が今の大きさで在れば (2)(3) だけを描き(点群は描き直さない。`afterEachRender` も呼ばない)、無ければ `requestRender()`。
   - `biasedDepth`: 透視は 視線の奥行き v = near × far ÷ (far − z × (far − near)) に bias を足し z' = far × (v' − near) ÷ (v' × (far − near))、平行投影は z' = z + bias ÷ (far − near)。z が 1 以上(点の無い画素)は 1。
   - 中心 1 点の判定(`pickAt` して `hiddenByHit`、視点の鍵 `poseKey`、止まって 150 ms の測り直し)は除く。
@@ -644,7 +651,7 @@ export class MarkIdPass {
 // PanoDiscs.pickItems(): { items, targets: MarkTarget[] }   // グループの円盤 → サブマーカーの円盤の順に ID 0, 1, …
 // MarkOverlay.pick(x, y, items, keep): number | null | undefined
 // ViewEngine.pickMarks(scene, x, y, items, keep): number | null | undefined
-// MarkComposite.depthAt(renderer, camera, u, v): boolean     // 描画先の (u, v) の寄せた深度だけを書く(色は書かない)
+// MarkComposite.depthAt(renderer, camera, u, v): boolean     // 描画先の (u, v) の写す段と同じ深度(compositeDepth)だけを書く(色は書かない)
 ```
 
 - `PanoViewController.#targetAt(x, y)`: 幾何の当たり `pickMark` で候補が無ければ null。遮蔽 OFF なら候補をそのまま。遮蔽 ON なら `PanoDiscs.pickItems()` を `MarkOverlay.pick` へ渡し、ID が在ればその的、null なら当たり無し、undefined(判定できない。合成の描画先がまだ無い)なら幾何の候補。ホバー・クリック・ダブルクリック・押下・`markerAt` はみなこれを通る。読むのはカーソルが動いた・押した・離したときで、幾何の候補があるときだけ。

@@ -426,7 +426,7 @@ export interface SelectionBoxStyle {
 }
 
 /** 層が使うエンジンの口。 */
-export type Model3dLayerEngine = Pick<ViewEngine, 'scene' | 'beforeEachRender' | 'requestRender'>;
+export type Model3dLayerEngine = Pick<ViewEngine, 'scene' | 'beforeEachRender' | 'requestRender'> & Partial<Pick<ViewEngine, 'registerOccluder'>>;
 
 /** モデル 1 つの 3 段と補助の表示。 */
 export interface Model3dEntry {
@@ -489,6 +489,7 @@ export class Model3dLayer {
   readonly #entries = new Map<string, EntryState>();
   readonly #boundsChanged = new Set<() => void>();
   readonly #offFrame: () => void;
+  readonly #offOccluder: () => void;
   #disposed = false;
   /** 干渉チェックの「モデルを非表示」で隠すモデル(詳細設計 §61.7)。 */
   #checkHidden: string | null = null;
@@ -523,6 +524,8 @@ export class Model3dLayer {
     engine.scene.add(this.root);
     ensureSceneLights(engine.scene);
     this.#offFrame = engine.beforeEachRender(() => this.syncHelpers());
+    // 遮蔽 ON の間、層の面はロケーションマーカーを寄せ無しの深度で隠す(詳細設計 §21.4.16)。
+    this.#offOccluder = engine.registerOccluder?.(this.root) ?? (() => undefined);
   }
 
   /**
@@ -1008,6 +1011,7 @@ export class Model3dLayer {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#offFrame();
+    this.#offOccluder();
     for (const id of [...this.#entries.keys()]) this.#detach(id);
     this.setCollisionPoints(null, null);
     this.setCollisionPreview(null);

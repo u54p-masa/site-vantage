@@ -2,13 +2,15 @@
 // 足したサイト(パノラマ 3(x = 9)は仕切りの向こう、パノラマ 2(x = 6)は手前)で、(1) 点群の表示でパノラマ 1 の撮影位置から +x を見ると、
 // 遮蔽 ON で 3 の円盤の内側の仕切りの点の画素が点群の深度で印より手前に出て(仕切りの色のまま)2 は床の点に隠れず、OFF で 3 も仕切りの点の上に描かれる(FT-2206)、(2) パノラマの表示でパノラマ 1 に入ると奥行きの画像が届き、ON で印の重ねの
 // canvas の 3 の円盤の中心の画素が透明(画素ごとに隠れる)で 2 の中心には色があり、OFF で両方に色がある(FT-2207)、(3) パノラマの表示で POI にカーソルを載せると名札、クリックで選んで名札が残り、仕切りの向こうの visibility_check の POI は
-// 描かず当たりにも使わない(FT-2209)、を見る。
+// 描かず当たりにも使わない(FT-2209)、(4) 仕切りの無いサイトで印 2 の円盤へ半分かかる箱を置くと、遮蔽 ON で箱の面の上の円盤の画素は寄せ無しで隠れ当たらず、床の上は描かれる(FT-2210)、を見る。
 import { expect, test } from '@playwright/test';
 import type { PanoViewProbe } from '../src/shared/test-probe.ts';
 import { MAP_COLORS, MAP_SHIFT, MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
 import type { PoiCatalog } from './fake-ivion/poi.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
+import { boxGlb, chooseFile, probe as model3dProbe } from './physics-helpers.ts';
 import { AppHandle } from './support/app.ts';
+import { findCloudPixel, setPlacePosition } from './support/misc.ts';
 
 let fake: FakeIvion;
 let app: AppHandle | null = null;
@@ -34,8 +36,8 @@ const POIS: PoiCatalog = {
   groups: [{ id: 902, name: { ja: '防災設備', en: 'Safety' } }],
 };
 
-async function openPartition(caseId: string, pois?: PoiCatalog): Promise<AppHandle> {
-  const site = await panoMapSite({ partitionX: 7.5 });
+async function openPartition(caseId: string, pois?: PoiCatalog, partitionX: number | undefined = 7.5): Promise<AppHandle> {
+  const site = await panoMapSite(partitionX === undefined ? {} : { partitionX });
   fake = await FakeIvion.start({ catalog: 'none', extraSites: [pois === undefined ? site : { ...site, pois }] });
   fake.setSiteModel(MAP_SITE_ID, mapSiteModel());
   const a = new AppHandle({ caseId });
@@ -293,4 +295,87 @@ test('FT-2209 パノラマの表示 POI にカーソルを載せると名札、�
   await expect(hover).toHaveCount(0);
   expect((await panoProbe(a)).kind).toBe('pano');
   await a.shot('pano-poi-selected');
+});
+
+/** 橙の箱(辺 2 m、baseColorFactor (1, 0.4, 0.05)・metallicFactor 0・roughnessFactor 1。FT-3505 と同じ材質)を、底面が床の高さで中心が部屋の (cx, cy) の位置に置く。 */
+async function placeOrangeBox(a: AppHandle, title: string, cx: number, cy: number): Promise<void> {
+  const at = await findCloudPixel(a);
+  const view = (await a.testId('view-canvas').boundingBox())!;
+  await a.page.mouse.click(view.x + at.x, view.y + at.y, { button: 'right' });
+  await a.testId('view-menu').waitFor();
+  const glb = boxGlb([-1, -1, -1], [1, 1, 1], { baseColorFactor: [1, 0.4, 0.05, 1], metallicFactor: 0, roughnessFactor: 1 });
+  await chooseFile(a, () => a.testId('view-menu-load').click(), a.testId('view-model-file'), { name: `${title}.glb`, buffer: glb });
+  await a.testId('place-dialog').waitFor();
+  await setPlacePosition(a, { x: MAP_SHIFT[0] + cx, y: MAP_SHIFT[1] + cy, z: MAP_SHIFT[2] + 1 });
+  await expect(a.testId('place-validation')).toContainText(/成功|succeeded/);
+  await a.testId('place-submit').click();
+  await expect(a.testId('place-dialog')).toHaveCount(0);
+  await expect.poll(async () => (await model3dProbe(a)).rows.find((r) => r.title === title)?.loadState).toBe('loaded');
+}
+
+test('FT-2210 点群の表示 遮蔽 ON で、置いた箱へ半分入った印の箱の面の上の画素は描かれず床の上の画素は描かれ、OFF で両方描かれる', async () => {
+  test.setTimeout(6 * 60_000);
+  const a = await openPartition('ft-2210', undefined, undefined);
+  // 印 2(部屋の (6, 4))の円盤(半径 0.4 m)の +x の半分へ、手前の面が x = 6 の橙の箱を置く(パノラマ 1 から +x を見ると、箱の面が円盤の奥の半分を覆う)。
+  await placeOrangeBox(a, 'box2', 7, 4);
+  await enterPano1(a);
+  await a.page.keyboard.press('Escape');
+  await expect.poll(async () => (await panoProbe(a)).kind).toBe('cloud');
+  await a.waitSettled();
+  await setOcclusion(a, true);
+  await expect.poll(async () => (await panoProbe(a)).cloudDepth).toBe(true);
+  await a.waitSettled();
+  const m2 = (await panoProbe(a)).markers.find((x) => x.imageId === 2)!;
+  const on = await snapDisc(a, m2);
+  await a.shot('box-on');
+  await setOcclusion(a, false);
+  await expect.poll(async () => (await panoProbe(a)).cloudDepth).toBe(false);
+  await expect.poll(async () => (await snapDisc(a, m2)).overlay.filter((v) => v > 0).length, { message: 'OFF で印 2 を重ねに描かない' }).toBeGreaterThan(0);
+  const off = await snapDisc(a, m2);
+  await a.shot('box-off');
+  // 印を切った画(円盤の無い地)。
+  await a.testId('pano-markers-toggle').click();
+  await expect(a.testId('pano-markers-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await a.waitSettled();
+  await expect.poll(async () => (await snapDisc(a, m2)).overlay.filter((v) => v > 0).length).toBe(0);
+  const base = await snapDisc(a, m2);
+  await a.shot('box-base');
+  const same = (c: number[], d: number[]) => c.every((v, j) => Math.abs(v - d[j]!) <= 6);
+  const isBox = (c: number[]) => c[0]! > c[2]! + 25 && c[0]! > c[1]! && c[1]! >= c[2]!;
+  const isFloor = (c: number[]) => same(c, [...MAP_COLORS.floor]);
+  const disc = off.overlay.map((v) => v > 0);
+  const boxIdx = disc.flatMap((d, i) => (d && isBox(base.rgb[i]!) ? [i] : []));
+  const floorIdx = disc.flatMap((d, i) => (d && isFloor(base.rgb[i]!) ? [i] : []));
+  const r = {
+    disc: disc.filter(Boolean).length,
+    box: boxIdx.length,
+    floor: floorIdx.length,
+    boxHiddenOn: boxIdx.filter((i) => same(on.rgb[i]!, base.rgb[i]!)).length,
+    boxHiddenOff: boxIdx.filter((i) => same(off.rgb[i]!, base.rgb[i]!)).length,
+    floorDrawnOn: floorIdx.filter((i) => !same(on.rgb[i]!, base.rgb[i]!)).length,
+    sampleBox: boxIdx.slice(0, 3).map((i) => ({ base: base.rgb[i]!.map(Math.round), on: on.rgb[i]!.map(Math.round), off: off.rgb[i]!.map(Math.round) })),
+  };
+  console.log(`FT-2210: ${JSON.stringify(r)}`);
+  expect(r.box, '円盤の画素の中に箱の面の画素が無い').toBeGreaterThan(r.disc * 0.2);
+  expect(r.floor, '円盤の画素の中に床の画素が無い').toBeGreaterThan(r.disc * 0.03);
+  // 円盤は床の 0.01 m 上にあるので、箱の面の下端のすぐ上の細い帯には円盤の手前の半分(箱の外)が見える(隠れないのが正しい)。その分を見込んで 0.8。
+  expect(r.boxHiddenOn, '遮蔽 ON で箱の面の上に円盤が描かれる').toBeGreaterThanOrEqual(r.box * 0.8);
+  expect(r.boxHiddenOff, 'OFF で箱の面の上に円盤が描かれない').toBe(0);
+  expect(r.floorDrawnOn, '遮蔽 ON で床の上の円盤が床の点に隠れる').toBeGreaterThanOrEqual(r.floor * 0.9);
+  // 当たりも同じ深度: 箱の面に隠れた画素は当たらず、箱の外で円盤が描かれた画素は 2 に当たる。
+  const hiddenAt = interiorPixel(on, (i) => disc[i]! && isBox(base.rgb[i]!) && same(on.rgb[i]!, base.rgb[i]!));
+  const shownAt = interiorPixel(on, (i) => disc[i]! && !isBox(base.rgb[i]!) && !same(on.rgb[i]!, base.rgb[i]!));
+  expect(hiddenAt, '箱の面に隠れた画素が無い').not.toBeNull();
+  expect(shownAt, '円盤の描かれた画素が無い').not.toBeNull();
+  await a.testId('pano-markers-toggle').click();
+  await setOcclusion(a, true);
+  await expect.poll(async () => (await panoProbe(a)).cloudDepth).toBe(true);
+  await a.waitSettled();
+  const view = (await a.testId('view-canvas').boundingBox())!;
+  await a.page.mouse.move(view.x + 5, view.y + view.height - 5);
+  await a.page.mouse.move(view.x + hiddenAt!.x, view.y + hiddenAt!.y, { steps: 3 });
+  await a.page.waitForTimeout(500);
+  expect((await panoProbe(a)).hover, '箱の面に隠れた画素にホバーが当たる').toBeNull();
+  await a.page.mouse.move(view.x + shownAt!.x, view.y + shownAt!.y, { steps: 3 });
+  await expect.poll(async () => (await panoProbe(a)).hover, { message: '円盤の描かれた画素にホバーが当たらない' }).toBe(2);
 });

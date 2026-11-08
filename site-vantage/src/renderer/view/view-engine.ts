@@ -206,6 +206,8 @@ export class ViewEngine {
   readonly #composite = new MarkComposite();
   #markLayer: MarkLayer | null = null;
   #idPass: MarkIdPass | null = null;
+  /** 遮蔽の合成で寄せ無しの深度で印を隠す、置いた物の層の根(シーンの直下の子。詳細設計 §21.4.16)。 */
+  readonly #occluders = new Set<Object3D>();
   /** 副ペインと、そのエッジの強調の描画先・ロケーションマーカーの遮蔽の合成(詳細設計 §58.7)。 */
   readonly #subViews = new Map<SubView, { readonly edl: CloudEdlPass; readonly composite: MarkComposite }>();
   /** setSize に渡した CSS px。 */
@@ -237,7 +239,7 @@ export class ViewEngine {
     this.resize();
   }
 
-  /** 描く: 印の層が無ければ今までどおり画面へ。在れば描画先へ描いてから、色と寄せた深度を写して印を描く。 */
+  /** 描く: 印の層が無ければ今までどおり画面へ。在れば描画先へ描き、置いた物の層を深度だけの描画先へ描いてから、色と深度を写して印を描く。 */
   #draw(): void {
     if (this.#subViews.size > 0) this.#drawSubViews();
     const camera = this.cameras.activeCamera;
@@ -248,6 +250,7 @@ export class ViewEngine {
     }
     const [w, h] = this.#bufferSize();
     this.#edl.render(this.renderer, this.scene, camera, this.#composite.target(w, h));
+    this.#composite.drawSolids(this.renderer, this.scene, this.#occluders, camera);
     this.#composite.compose(this.renderer, layer, camera);
   }
 
@@ -276,8 +279,9 @@ export class ViewEngine {
       const marks = f.marks ?? null;
       try {
         if (marks !== null && marks.occlude) {
-          // プライマリの遮蔽の合成と同じ: 点群を描画先へ描き、色と寄せた深度を写してから印を深度の比較付きで描く。
+          // プライマリの遮蔽の合成と同じ: 点群を描画先へ、置いた物の層(このペインで描く根だけ)を深度だけの描画先へ描き、色と深度を写してから印を深度の比較付きで描く。
           edl.render(renderer, scene, f.camera, composite.target(dw, dh), { width: dw, height: dh });
+          composite.drawSolids(renderer, scene, this.#occluders, f.camera);
           composite.compose(renderer, { scene: marks.scene, before: () => marks.before(vh) }, f.camera);
         } else {
           edl.render(renderer, scene, f.camera, null, { width: dw, height: dh });
@@ -321,6 +325,18 @@ export class ViewEngine {
     return [Math.max(1, Math.floor(size.x)), Math.max(1, Math.floor(size.y))];
   }
 
+  /**
+   * 遮蔽の合成で印を寄せ無しの深度で隠す、置いた物の層の根を登録する(シーンの直下の子。戻り値で外す。詳細設計 §21.4.16)。
+   * 遮蔽 ON の間、登録された根に見える Mesh があれば、描画先を描いた後に根だけを深度だけの描画先へ描く。
+   */
+  registerOccluder(root: Object3D): () => void {
+    this.#occluders.add(root);
+    this.requestRender();
+    return () => {
+      if (this.#occluders.delete(root)) this.requestRender();
+    };
+  }
+
   /** 点群の表示の遮蔽の間に 3D 表示の canvas へ深度の比較付きで描く印の層(null で切る。詳細設計 §21.4.16)。 */
   setMarkLayer(layer: MarkLayer | null): void {
     if (layer === this.#markLayer) return;
@@ -341,7 +357,7 @@ export class ViewEngine {
   }
 
   /**
-   * 合成の間の印の当たり: CSS の px の位置 (x, y) で、点群の深度(合成の描画先の寄せた深度)を通って見えている円盤の ID(詳細設計 §21.4.17)。
+   * 合成の間の印の当たり: CSS の px の位置 (x, y) で、合成の写す段と同じ深度(描画先の寄せた深度と置いた物の深度の小さいほう)を通って見えている円盤の ID(詳細設計 §21.4.17)。
    * 合成していない・描画先が無ければ undefined(呼び手は幾何の当たりを使う)。
    */
   pickMarks(scene: Scene, x: number, y: number, items: readonly MarkPickItem[], keep: (o: Object3D) => boolean): number | null | undefined {

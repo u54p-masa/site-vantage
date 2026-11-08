@@ -180,3 +180,27 @@ cases:
       - "hover の名札に「手前の消火器」(英語では Near extinguisher)。"
       - "selected の名札が同じ題名で残り、hover の名札は無く、kind が pano のまま。"
     cleanup: "§2.6"
+
+  - id: FT-2210
+    title: 点群の表示で、遮蔽 ON にすると置いた箱へ半分入った印の、箱の面の上の画素は描かれず当たらず、床の上の画素は描かれて当たり、OFF で箱の面の上にも描かれる
+    origin: agent
+    status: active
+    priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    req_ref: "AC-1007, AC-1008"
+    design_ref: "functional-design.md §20.5.12、detailed-design.md §21.4.16, §21.4.17"
+    precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)を開き、落ち着くまで待つ。"
+    steps:
+      - "3D 表示を右クリックし、「3D モデルを追加」(view-menu-load)で辺 2 m・baseColorFactor (1, 0.4, 0.05)・metallicFactor 0・roughnessFactor 1 の直方体の GLB を選び、中心を部屋の (7, 4, 1)(手前の面が x = 6 で印 2 の円盤の +x の半分を覆う)にして置く。"
+      - "markers のパノラマ 1 をクリックして撮影位置へ動き、view-kind-pano で入って +x のやや下を向き、Escape で点群の表示へ戻って落ち着くまで待つ。"
+      - "pano-markers-occlusion を入れ、口 V の cloudDepth を読み、markers のパノラマ 2 の円盤の外接の四角の見えている色(3D 表示の canvas の上に印の重ねの canvas を重ねた色)を読み、画面を残す(ON)。"
+      - "pano-markers-occlusion を切り、同じ四角を読み、画面を残す(OFF)。続けて pano-markers-toggle を切り、同じ四角を読み、画面を残す(地)。"
+      - "OFF で重ねに円盤が描かれた画素を円盤の画素とし、その中で地の色が箱の面(R > B + 25・R > G ≥ B)の画素と床の点の色(128, 128, 128 ±6)の画素を分け、ON・OFF の色が地と同じ(±6)画素を数える。"
+      - "pano-markers-toggle と pano-markers-occlusion を入れ直し、箱の面の上で ON が地と同じ画素へカーソルを載せて口 V の hover を読み、次に箱の外で ON が地と違う(円盤が描かれた)画素へ載せて hover を読む。"
+    expected:
+      - "cloudDepth が真。"
+      - "箱の面の画素が円盤の画素の 20% を超え、床の点の画素が 3% を超える。"
+      - "箱の面の画素のうち ON で地と同じ(円盤が描かれない)画素が 80% 以上、OFF で地と同じ画素が 0。床の点の画素のうち ON で地と違う(円盤が描かれた)画素が 90% 以上(床の点には隠れない)。80% は、円盤が床の 0.01 m 上にあるので箱の面の下端のすぐ上に円盤の手前の半分(箱の外)が見える細い帯を見込んだ値(直す前は 13%)。"
+      - "箱の面に隠れた画素の hover が null、円盤が描かれた画素の hover が 2。"
+    cleanup: "§2.6"
