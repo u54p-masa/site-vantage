@@ -39,7 +39,7 @@
 
 #### 14.6.1. シーンの形
 
-`Model3dLayer` は `ViewEngine.scene` に 1 つの `Group`(名前 `sv-model3d`)を足し、モデル 1 つを次の 3 段で持つ。光源の組(MM `cad-scene-lights.ts` の値)は層の外のシーン直下に、3D 表示を作ったときに 1 回置く。
+`Model3dLayer` は `ViewEngine.scene` に 1 つの `Group`(名前 `sv-model3d`)を足し、モデル 1 つを次の 3 段で持つ。光源の組(`createSceneLights`。白の環境光 1.0 と、(100, 100, 100) から原点を照らす白の平行光 2.2。構成と向きは MM `cad-scene-lights.ts` と同じで、強さは three の物理的な単位の値)は層の外のシーン直下に、3D 表示を作ったときに 1 回置く。
 
 | 段 | 持つもの |
 |---|---|

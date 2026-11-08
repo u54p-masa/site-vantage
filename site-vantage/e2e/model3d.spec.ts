@@ -344,7 +344,7 @@ test('FT-3505 橙の GLB を 3D 表示へ置くと、面が黒でなく橙に見
   console.log(`FT-3505 model pixels: ${JSON.stringify(face)}`);
 
   expect(face.count).toBeGreaterThan(1000);
-  // 線形のままの出力では光の当たる面でも R が 0x2b 前後(ほぼ黒)。sRGB へ符号化すると 0x70 前後の橙になる。
+  // 線形のままの出力では光の当たる面でも R が 0x2b 前後(ほぼ黒)。sRGB へ符号化し、光源を three の今の単位の強さにすると (219, 146, 59) 前後の橙になる。
   expect(Math.max(...face.p90)).toBeGreaterThan(0x40);
   expect(face.p90[0]).toBeGreaterThan(face.p90[1]);
   expect(face.p90[1]).toBeGreaterThan(face.p90[2]);

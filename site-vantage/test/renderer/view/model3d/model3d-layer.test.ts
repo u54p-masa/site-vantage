@@ -1,6 +1,6 @@
 // model3d-layer.ts(詳細設計 §14.6.1・§14.6.2・§14.6.4、機能設計 §13.18)。WebGL の無い Node で three のオブジェクトだけを作る。
 import { describe, expect, it, vi } from 'vitest';
-import { BoxGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, Points, PointsMaterial, Scene, Texture, type Material } from 'three';
+import { AmbientLight, BoxGeometry, DirectionalLight, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, Points, PointsMaterial, Scene, Texture, type Material } from 'three';
 import { IfcLoader } from '../../../../src/renderer/view/model3d/ifc-loader.ts';
 import type { ResolvedLoadCorrections } from '../../../../src/renderer/view/model3d/load-corrections.ts';
 import {
@@ -14,6 +14,7 @@ import {
   OVERLAY_RENDER_ORDER,
   TRANSPARENT_OPACITY,
   applyOverlayDrawOrder,
+  createSceneLights,
   disposeThreeResources,
 } from '../../../../src/renderer/view/model3d/model3d-layer.ts';
 import { fakeIfcApi } from './model3d-fakes.ts';
@@ -101,6 +102,18 @@ describe('model3d-layer', () => {
     expect(lightsIn(e.scene)).toHaveLength(2);
     // 拾う口の対象は中身のメッシュだけで、どのモデルかを引ける
     expect(layer.modelIdOf(a.children[0]!)).toBeNull(); // 捨てた層
+  });
+
+  it('UT-1450 光源の組は白の環境光 1.0 と、(100, 100, 100) から原点を照らす白の平行光 2.2', () => {
+    const [ambient, directional] = createSceneLights();
+    expect(ambient).toBeInstanceOf(AmbientLight);
+    expect(ambient.color.getHex()).toBe(0xffffff);
+    expect(ambient.intensity).toBe(1.0);
+    expect(directional).toBeInstanceOf(DirectionalLight);
+    expect(directional.color.getHex()).toBe(0xffffff);
+    expect(directional.intensity).toBe(2.2);
+    expect(directional.position.toArray()).toEqual([100, 100, 100]);
+    expect(directional.target.position.toArray()).toEqual([0, 0, 0]);
   });
 
   it('UT-1443 描く順の材質の設定', () => {

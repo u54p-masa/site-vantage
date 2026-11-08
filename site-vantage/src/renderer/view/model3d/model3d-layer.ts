@@ -2,7 +2,7 @@
 // `ViewEngine.scene` に名前 `sv-model3d` の Group を 1 つ足し、モデル 1 つを外側(記録の位置・姿勢・スケール)・補正(X 軸の反転・Y-up→Z-up・
 // 原点補正)・中身(ローダの結果)の 3 段で持つ。光源の組は層の外のシーン直下に 1 回置く。補助の表示(枠・エッジ・バウンディングボックス・座標軸、
 // ギズモ・基準面)はモデルの外側の子にせず層の中の別の Group に置き、描くたびに外側の行列を写す(拾う源と選択の走査が補助の表示を辿らない)。
-// 解放は mmview2 `cad/cad-dispose.ts`、光源は `cad/cad-scene-lights.ts`、座標軸は `cad/cad-axes-helper.ts`、密な箱は `cad/cad-tight-bbox.ts` の写し。
+// 解放は mmview2 `cad/cad-dispose.ts`、光源の構成は `cad/cad-scene-lights.ts`(強さは three の今の単位で決め直した)、座標軸は `cad/cad-axes-helper.ts`、密な箱は `cad/cad-tight-bbox.ts` の写し。
 import {
   AmbientLight,
   Box3 as ThreeBox3,
@@ -94,13 +94,14 @@ export function disposeThreeResources(root: Object3D | null | undefined): Dispos
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// 光源(mmview2 `cad/cad-scene-lights.ts`。値は同じ)
+// 光源(構成と向きは mmview2 `cad/cad-scene-lights.ts` と同じ。強さは three の物理的な単位で決めた値。
+// mmview2 の値(環境光 0x404040 × 0.5・平行光 × 0.7)は旧い単位のもので、three 0.186 では π 分暗くなる)
 
-const AMBIENT_LIGHT_COLOR = 0x404040;
-const AMBIENT_LIGHT_INTENSITY = 0.5;
+const AMBIENT_LIGHT_COLOR = 0xffffff;
+const AMBIENT_LIGHT_INTENSITY = 1.0;
 const AMBIENT_LIGHT_Z = 100;
 const DIRECTIONAL_LIGHT_COLOR = 0xffffff;
-const DIRECTIONAL_LIGHT_INTENSITY = 0.7;
+const DIRECTIONAL_LIGHT_INTENSITY = 2.2;
 const DIRECTIONAL_LIGHT_POSITION = 100;
 
 /** 光源の名前(試験の口が光源の名前の列を読む。コードは名前で光源を探さない)。 */

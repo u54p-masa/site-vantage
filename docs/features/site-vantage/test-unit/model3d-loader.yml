@@ -171,6 +171,19 @@ cases:
     input: "Scene に層を作り、モデルを 2 つ足し、補助の表示(枠・座標軸)を出して 1 フレーム進める。層をもう一度作る"
     expected: "1. scene の子に sv-model3d が 1 つ。2. 各モデルの外側が記録の変形、その子の補正、その子がローダの結果。3. 補助の表示は外側の子でなく別の Group にあり、行列が外側と同じ。4. 光源の組がシーン直下に 1 組だけ"
 
+  - id: UT-1450
+    type: blackbox
+    title: "光源の組は白の環境光 1.0 と、(100, 100, 100) から原点を照らす白の平行光 2.2"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/model3d-layer.ts の createSceneLights"
+    design_ref: "detailed-design.md §14.6.1、functional-design.md §13.18.2"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer.test.ts
+    implemented: true
+    input: "createSceneLights() で光源の組を作り、色・強さ・位置・照らす先を読む"
+    expected: "1. 1 つ目が AmbientLight で色 0xffffff・強さ 1.0。2. 2 つ目が DirectionalLight で色 0xffffff・強さ 2.2・位置 (100, 100, 100)・target の位置 (0, 0, 0)"
+
   - id: UT-1443
     type: blackbox
     title: "描く順の材質の設定"

@@ -30,4 +30,18 @@ flow: design-first
 
 ## 4. 記録
 
+- 原因: §2 のとおり。光源の値(環境光 0x404040 × 0.5・平行光 白 × 0.7)が mmview2 の写しで、旧い three の単位で決めた値のため、three 0.186 では π 分暗かった。改める前の FT-3505 の実測は 90 パーセンタイル (113, 73, 27)。
+- 対処(触ったファイル):
+  - `site-vantage/src/renderer/view/model3d/model3d-layer.ts`: 光源の定数を環境光 0xffffff × 1.0・平行光 0xffffff × 2.2 に改め、「mmview2 と同じ値」のコメントを「構成と向きは mmview2 と同じ、強さは three の物理的な単位」に直した(構成・向き・置き方は変えていない。プレビュー・メッシュの比較・描き出しは同じ `createSceneLights` を使うので一緒に変わる)。
+  - 機能設計 `functional-design/model3d-3.md` §13.18.2、詳細設計 `detailed-design/model3d-2.md` §14.6.1 の光源の値と理由。
+  - 単体試験 `test-unit/model3d-loader.yml` に UT-1450(光源の組の色・強さ・位置・照らす先)を足し、`site-vantage/test/renderer/view/model3d/model3d-layer.test.ts` に受け皿を足した。
+  - 機能試験 `test-functional/model3d-clone.yml` の FT-3505 に実測の note を足し、`site-vantage/e2e/model3d.spec.ts` のコメントの期待の色を直した(判定は変えていない)。
+- 確認の結果:
+  - `npx tsc --noEmit -p tsconfig.renderer.json`: エラー 0。`npx vitest run test/renderer`: 261 ファイル・2,982 件すべて合格。`node scripts/build.ts --production`: 成功。
+  - E2E `xvfb-run -a npx playwright test e2e/model3d.spec.ts -g 'FT-3505'`: 合格。面の画素 40,200・90 パーセンタイル (219, 146, 59)(§3 の見積もり、上面 sRGB 0.86 → R 219 と一致)。画は橙に見え、光の当たらない面も形が読める。
+  - `check_docs_yaml.py`・`check_unit_test_ids.py`・`check_design_refs.py`・`check_code_doc_refs.py`・`check_i18n_key_refs.py`(いずれも `--feature site-vantage`): exit 0。`lint_docs.py docs/features/site-vantage`: error 13(着手前と同じ。触ったファイルに指摘なし)。
+
 ## 5. 残した課題
+
+- 金属(glTF の metallicFactor 1)の面は環境光を拡散で受けないので、平行光の当たらない面は暗いまま。環境マップは入れていない。
+- 要件(`requirements/model3d.md` の該当節・AC-217)は「mmview2 と同じ環境光と平行光」「同じ明るさ」と書いており、値は書いていないので今回は改めていない。光源の強さが mmview2 の数値と違うことを要件の文言に合わせるか(「mmview2 と同じ見え方」へ)は要求仕様の担当の判断に残す。
