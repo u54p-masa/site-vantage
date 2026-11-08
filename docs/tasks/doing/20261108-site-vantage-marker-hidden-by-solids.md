@@ -37,4 +37,31 @@ flow: design-first
 
 ## 4. 記録
 
+### 4.1. 切り分け(2026-11-08、偽 IVION の仕切りの無い地図棟、FT-2210 の手順)
+
+- 置き方: 辺 2 m の橙の箱(metallicFactor 0)の中心を部屋の (7, 4, 1) に置き、手前の面 x = 6 が印 2(部屋の (6, 4)、半径 0.4 m)の円盤の +x の半分を覆う。パノラマ 1(3, 4, 1.5)から +x のやや下を見る。
+- 再現(直す前): 遮蔽 ON で、OFF の重ねに円盤が描かれた 7,128 画素のうち地(印を切った画)が箱の面の 3,206 画素で、ON で地のまま(円盤が描かれない)のは 430(13%)。箱の面の画素は地 (56, 34, 6) に対し ON でも (56, 34, 6) は面の上の方だけで、下の方は円盤が重なった色(ユーザー報告と同じ画)。
+- H1 の確認: `mark-composite.ts` の寄せ `uBias` だけを一時的に 0 にした本番ビルドで同じ手順を流すと、箱の面の 3,206 画素のうち 2,798(87%)が地のまま(円盤が箱の面で欠ける)。一方で床の点の上の円盤の画素は 527 のうち 505 に減った(寄せ 0 では床の点そのものに隠れ始める)。寄せを戻した。
+- H2 の否定: 寄せ 0 で箱の面が円盤を隠したので、合成の描画先の深度には箱の面の深度が入っている(写す段が書く深度は描画先の深度テクスチャだけから作る)。幾何でも、パノラマ 1 から見て箱の手前の面と、その奥の床の円盤の点の視線の上の距離は 0.2 m 前後で、寄せの 0.3 m の中に入る。
+- 原因: 床の円盤が床の点に隠れないための 0.3 m の寄せを、合成の描画先の深度(点群と置いた物の両方の深度)に一律に掛けていた。箱へ半分入った円盤の、箱の手前の面から 0.3 m 以内の奥の部分は面より奥なのに隠れない。
+
+### 4.2. 対処
+
+- `site-vantage/src/renderer/view/mark-composite.ts`: 純関数 `compositeDepth`(寄せた深度と置いた物の深度の小さいほう)・`hasVisibleMesh`、深度だけの描画先 `createSolidDepthTarget`、`MarkComposite.drawSolids`(登録された根と光源だけを見える状態にし、`renderer.state.buffers.color` の mask を切って lock し、合成の描画先と同じ大きさの描画先へ描いて戻す。描く根が無ければ捨てる)・`solid`。写す段のシェーダに `tSolid`・`uSolid` を足し、`compose` と当たりの `depthAt` の両方に渡す。
+- `site-vantage/src/renderer/view/view-engine.ts`: `registerOccluder(root)` を足し、`#draw` と副ペインの合成(`#drawSubViews` の `marks.occlude`)で描画先を描いた直後に `drawSolids` を呼ぶ。
+- `site-vantage/src/renderer/view/model3d/model3d-layer.ts`: 作ったときに根を `registerOccluder` で登録し、`dispose` で外す(口は省ける)。
+- `site-vantage/src/renderer/app/viewport.ts`: `MeshLayer`・`TiledLayer`・`BimObjectLayer` の根を登録し、後片付けで外す。
+- 設計: 機能設計 pano-map §20.5.9・§20.5.12、model3d-3 §13.18.2(1 文)、center-layout §58 の副ペインの遮蔽の文、詳細設計 pano-map §21.4.16・§21.4.17、center-layout の副ペインの描き方。
+- 試験: 単体 UT-4350〜UT-4352(`test-unit/pano-marks.yml`、`test/renderer/view/mark-composite.test.ts`)、機能 FT-2210(`test-functional/pano-marks.yml`、`e2e/pano-occlusion.spec.ts`。`e2e/physics-helpers.ts` の `boxGlb` に材質の引数を足した)。
+
+### 4.3. 確認の結果
+
+- FT-2210(直した後): 箱の面の 3,206 画素のうち ON で地のまま 2,798(87%。寄せ 0 の実験と同じ値)、OFF で地のまま 0、床の点の上の 527 画素は ON で全部描かれる(床の点に隠れない)。箱の面に隠れた画素のホバーは null、円盤が描かれた画素のホバーは 2。残る 13% は、円盤が床の 0.01 m 上にあるため、箱の面の下端のすぐ上に円盤の手前の半分(x < 6、箱の外)が見える細い帯(隠れないのが正しい)。直す前のコードでは 430(13%)で、判定(80% 以上)で落ちる。
+- `npx tsc --noEmit -p tsconfig.renderer.json`: エラーなし。`npx vitest run test/renderer`: 261 ファイル・2,984 件すべて通過。`node scripts/build.ts --production`(`--test-hooks` 付き): 成功。
+- E2E `e2e/pano-occlusion.spec.ts`(FT-2206・FT-2207・FT-2209・FT-2210)と `e2e/model3d.spec.ts`(FT-3500〜FT-3505 と見本 6 本): 15 件すべて通過。
+- 検査: `check_docs_yaml`・`check_unit_test_ids`・`check_design_refs`・`check_code_doc_refs`・`check_i18n_key_refs`(いずれも `--feature site-vantage`)エラー 0、`lint_docs.py` は着手前と同じ 13 件。
+
 ## 5. 残した課題
+
+- 副ペインの点群の表示の遮蔽(`marks.occlude`)で置いた物に隠れることは、コードはプライマリと同じ関数を通るが、E2E では確かめていない(副ペインの遮蔽の E2E がまだ無い)。
+- 置いた物の層の補助の表示のうち深度を書くもの(`sv-model3d` の根の下のエッジ・枠など)も深度だけの描画先に入る。線は細いので見た目への影響は小さいが、ギズモなどの形が印を隠すと感じられたら、層ごとに描く子を絞る。

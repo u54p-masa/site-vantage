@@ -1589,6 +1589,8 @@ export class Viewport implements OnDestroy {
     this.tiled.attachReader(controller.view);
     this.tiled.attachView(tiledLayer);
     this.#off.push(engine.beforeEachRender(() => tiledLayer.frame()));
+    // 遮蔽 ON の間、メッシュ・タイル化したモデルの面はロケーションマーカーを寄せ無しの深度で隠す(詳細設計 §21.4.16)。
+    this.#off.push(engine.registerOccluder(mc.layer.root), engine.registerOccluder(tiledLayer.root));
     const DRAG_PX = 4;
     let down: { x: number; y: number; rect: boolean } | null = null;
     const local = (e: PointerEvent): { x: number; y: number } => {
@@ -1670,6 +1672,8 @@ export class Viewport implements OnDestroy {
       setSplitPlane: (patch) => void bim.setSplitPlane(patch),
     });
     this.#bimController = bc;
+    // 遮蔽 ON の間、オブジェクトの重ねの不透明な面はロケーションマーカーを寄せ無しの深度で隠す(詳細設計 §21.4.16)。
+    this.#off.push(engine.registerOccluder(bc.objectLayer.root));
     bim.attachReader(controller.view);
     bim.attachView(bc);
     const physics = this.#physics;

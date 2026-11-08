@@ -17,8 +17,8 @@ export type Vec3 = readonly [number, number, number];
 
 const pad4 = (b: Buffer, fill = 0): Buffer => (b.length % 4 === 0 ? b : Buffer.concat([b, Buffer.alloc(4 - (b.length % 4), fill)]));
 
-/** 直方体の GLB(8 頂点・12 面)。局所の頂点は min〜max。model-collision.spec.ts の cubeGlb と同じ作り。 */
-export function boxGlb(min: Vec3, max: Vec3): Buffer {
+/** 直方体の GLB(8 頂点・12 面)。局所の頂点は min〜max。model-collision.spec.ts の cubeGlb と同じ作り。pbr を渡せば pbrMetallicRoughness をその値にする。 */
+export function boxGlb(min: Vec3, max: Vec3, pbr?: { readonly baseColorFactor: readonly number[]; readonly metallicFactor: number; readonly roughnessFactor: number }): Buffer {
   const pos: number[] = [];
   for (let c = 0; c < 8; c++) pos.push(c & 4 ? max[0] : min[0], c & 2 ? max[1] : min[1], c & 1 ? max[2] : min[2]);
   const idx = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3];
@@ -31,7 +31,7 @@ export function boxGlb(min: Vec3, max: Vec3): Buffer {
     scenes: [{ nodes: [0] }],
     nodes: [{ mesh: 0 }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }],
-    materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.2, 0.4, 1, 1] } }],
+    materials: [{ pbrMetallicRoughness: pbr ?? { baseColorFactor: [0.2, 0.4, 1, 1] } }],
     accessors: [
       { bufferView: 0, componentType: 5126, count: 8, type: 'VEC3', min: [...min], max: [...max] },
       { bufferView: 1, componentType: 5123, count: idx.length, type: 'SCALAR' },
