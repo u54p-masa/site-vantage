@@ -52,8 +52,8 @@ cases:
     design_ref: "detailed-design.md §17.3.1"
     spec_file: site-vantage/test/shared/mesh-api.test.ts
     implemented: true
-    input: "a. 正しい引数 b. 辺が CROP_MIN_SIZE・CROP_MAX_SIZE c. 辺が CROP_MIN_SIZE の直下・CROP_MAX_SIZE の直上 d. datasets が [] e. estimate が 0・−1・1.5・2^53 f. conditions の depth 13"
-    expected: "a・b・e の 0 は通る。c・d・e の −1・1.5・2^53・f は invalidArgument"
+    input: "a. 正しい引数 b. 辺が CROP_MIN_SIZE・CROP_MAX_SIZE c. 辺が CROP_MIN_SIZE の直下・CROP_MAX_SIZE の直上 d. datasets が [] e. estimate が 0・−1・1.5・2^53 f. conditions の depth 13 g. range が {kind: floor, floorId: f-1}・{kind: result, workId: UUID}・無し h. range が {kind: crop}・floorId が空・workId が UUID の形でない・余分なキー・null"
+    expected: "a・b・e の 0・g は通る(g の range はそのまま返し、無ければ range を持たない)。c・d・e の −1・1.5・2^53・f・h は invalidArgument"
 
   - id: UT-2004
     type: blackbox

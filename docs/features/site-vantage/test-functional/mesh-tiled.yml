@@ -64,7 +64,6 @@ cases:
       - "時間の見積もりが「約 H 時間 M 分」の形で仮の係数で求めた旨を添え、ディスクに見積もりと空きが出て、mesh-tiled-confirm-start が有効。"
       - "キャンセルすると mesh-tiled-confirm が閉じ、state が idle、mesh-tiled-work が出ない。"
     cleanup: "§2.6"
-    note: "2026-11-08: 口 T の meshTiledRun は途中の結果が無いと null を返す(test-probe.ts の説明は state idle と書く)ので、spec は null を idle と読む。"
 
   - id: FT-1303
     title: 実行の間にタイルの状態ごとの数と実行中のタイルの段階が出て、済んだタイルから 3D 表示に出て、全部が済むと結果になる

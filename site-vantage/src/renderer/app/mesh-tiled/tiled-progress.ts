@@ -23,7 +23,7 @@ import { tiledErrorText, type Translate } from './tiled-range.ts';
           <div class="sub">{{ w.name ?? i18n.t('meshTiled.result.unsaved') }}</div>
         }
         <div data-testid="mesh-tiled-counts">
-          {{ i18n.t('meshTiled.progress.counts', { done: svc.counts().done, failed: svc.counts().failed, skipped: svc.counts().skipped, running: svc.runningTiles().length, wait: svc.counts().wait }) }}
+          {{ i18n.t('meshTiled.progress.counts', svc.progress()) }}
         </div>
         @if (svc.running()) {
           @if (svc.remainingSec(); as s) {

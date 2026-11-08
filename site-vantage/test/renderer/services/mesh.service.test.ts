@@ -107,6 +107,43 @@ describe('mesh.service', () => {
     expect(d.service.deletedCount()).toBe(1);
   });
 
+  it('UT-2121 範囲の出どころ: やり直しは出している結果の箱と作業 ID を mesh:prepare に添え、階の範囲(閾値以下)は角 0 の箱と階の ID を添え、範囲が無ければ noCrop', async () => {
+    // a. 開き直した結果のやり直し: クロップを切っていても結果の箱で、出どころは結果。
+    const a = meshHarness();
+    await a.service.open('res-1');
+    a.crop.set(null);
+    const box0 = a.service.result()!.box;
+    a.bridge.meshPrepare.mockClear();
+    await a.service.rerun();
+    expect(a.bridge.meshPrepare).toHaveBeenCalledTimes(1);
+    const req = a.bridge.meshPrepare.mock.calls[0]![0];
+    expect(req.box).toEqual(box0);
+    expect(req.range).toEqual({ kind: 'result', workId: WORK_ID });
+    // b. 階の範囲: 渡した箱と階の ID で mesh:prepare。
+    const floorBox = { center: [10, 20, 1.5] as [number, number, number], size: [6.9, 5.6, 3] as [number, number, number], yaw: 0 };
+    const b = meshHarness({ range: () => ({ box: floorBox, floorId: 'f-1' }) });
+    b.crop.set(null);
+    expect(b.service.runBlock()).toBeNull();
+    await b.service.run();
+    expect(b.bridge.meshPrepare.mock.calls[0]![0]).toMatchObject({ box: floorBox, range: { kind: 'floor', floorId: 'f-1' } });
+    // c. クロップの箱: 出どころを添えない。
+    const c = meshHarness();
+    await c.service.run();
+    expect(c.bridge.meshPrepare.mock.calls[0]![0]).not.toHaveProperty('range');
+    // d. 範囲が無い: noCrop。
+    const d = meshHarness({ range: () => null });
+    expect(d.service.runBlock()).toBe('noCrop');
+  });
+
+  it('UT-2122 結果に使ったデータセットの名前と推論の部品の形を持つ(実行は表示の行の名前と今の形、開き直しは記録の値)', async () => {
+    const a = meshHarness();
+    await a.service.run();
+    expect(a.service.result()).toMatchObject({ datasetNames: ['mesh-room'], form: 'native', variant: 'gpu' });
+    const b = meshHarness();
+    await b.service.open('res-1');
+    expect(b.service.result()).toMatchObject({ datasetNames: ['DS'], form: 'native', variant: 'cpu' });
+  });
+
   it('UT-2118 推論の部品が使えないときも保存した結果を開いて見る・登録・PLY・削除は使え、見比べとやり直しは出さない', async () => {
     const h = meshHarness({ status: aiStatus(meshStatus({ meshing: { usable: false, reason: 'notInstalled' }, reasons: ['notInstalled'] }), { installed: false, judgement: 'notInstalled' }) });
     h.bridge.meshList.mockResolvedValueOnce({ ok: true, value: { items: [listItem('res-1', '部屋A', '2026-11-03T10:00:00.000Z')] } });

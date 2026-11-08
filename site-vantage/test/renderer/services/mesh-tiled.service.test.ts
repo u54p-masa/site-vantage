@@ -2,12 +2,12 @@
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { AiStatus } from '../../../src/shared/ai-api.ts';
-import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
+import { DEFAULT_SETTINGS, type AppSettings, type FloorView, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../../src/shared/crop.ts';
 import type { MeshTiledChanged, MeshTiledPlanned, MeshTiledWorkSummary, TiledManifest, TiledStats, TiledTile } from '../../../src/shared/mesh-tiled-api.ts';
 import { err, ok } from '../../../src/shared/result.ts';
 import type { TiledPlanOutcome, TiledRunOutcome } from '../../../src/renderer/mesh-tiled/tiled-run.ts';
-import { boxGeometry, floorGeometry, MeshTiledService, TILED_CAPACITY_WARN_BYTES, type MeshTiledServiceBridge, type MeshTiledServiceDeps, type TiledRunPort, type TiledViewPort } from '../../../src/renderer/services/mesh-tiled.service.ts';
+import { boxGeometry, floorGeometry, MeshTiledService, progressCounts, TILED_CAPACITY_WARN_BYTES, type MeshTiledServiceBridge, type MeshTiledServiceDeps, type TiledRunPort, type TiledViewPort } from '../../../src/renderer/services/mesh-tiled.service.ts';
 import { mergeSettings } from '../../../src/renderer/services/settings.service.ts';
 import { doneFiles, TILE_STATS, tiledManifest } from '../../shared/tiled-fixture.ts';
 import { aiStatus, meshHarness, meshStatus } from './mesh-fakes.ts';
@@ -73,7 +73,7 @@ function plannedValue(): MeshTiledPlanned {
   };
 }
 
-function harness(over: { status?: AiStatus; meshBusy?: () => boolean; work?: MeshTiledWorkSummary | null; plan?: TiledPlanOutcome; handle?: () => number | null } = {}) {
+function harness(over: { status?: AiStatus; meshBusy?: () => boolean; work?: MeshTiledWorkSummary | null; plan?: TiledPlanOutcome; handle?: () => number | null; floors?: readonly FloorView[] } = {}) {
   const settings = signal<AppSettings>(DEFAULT_SETTINGS);
   const patch = vi.fn(async (p: SettingsPatch) => {
     settings.set(mergeSettings(settings(), p));
@@ -108,9 +108,9 @@ function harness(over: { status?: AiStatus; meshBusy?: () => boolean; work?: Mes
     bridge,
     status: () => over.status ?? aiStatus(),
     settings: { settings, patch },
-    site: { handle: over.handle ?? (() => 1), datasets: () => [{ id: 5, visible: true }], volumeSources: () => [{ id: 5 } as never] },
+    site: { handle: over.handle ?? (() => 1), datasets: () => [{ id: 5, visible: true, label: 'mesh-room-tiled' }, { id: 6, visible: false, label: '隠したもの' }], volumeSources: () => [{ id: 5 } as never] },
     crop: () => crop(),
-    floors: () => null,
+    floors: () => over.floors ?? null,
     meshBusy: over.meshBusy ?? (() => false),
     putSaved,
     createRun: () => {
@@ -179,6 +179,32 @@ describe('mesh-tiled.service', () => {
     await startRun(c);
     expect(mesh.service.runBlock()).toBe('tiled');
     expect(mesh.service.canRun()).toBe(false);
+  });
+
+  it('UT-2558 閾値以下の階の全体とクロップの箱は §16 の 1 つの箱で流し(角 0 の箱と階の ID)、閾値を超える範囲と階を選んでいない階の全体はタイル化で流す', () => {
+    const small: FloorView = { name: '1F', building: null, floor: 0, top: 3, id: 'f-1', region: { xMin: -3.45, yMin: -2.8, xMax: 3.45, yMax: 2.8 } };
+    const large: FloorView = { name: '2F', building: null, floor: 3, top: 6, id: 'f-2', region: { xMin: 0, yMin: 0, xMax: 18, yMax: 14 } };
+    const h = harness({ floors: [small, large] });
+    // a. 閾値(15 m)を超えるクロップの箱(30 × 10)はタイル化。
+    expect(h.service.useTiled()).toBe(true);
+    expect(h.service.singleRange()).toBeNull();
+    // b. 閾値以下のクロップの箱は §16 で、箱のまま。
+    const box: CropBox = { center: [1, 2, 1.5], size: [4, 3, 3], yaw: 0.3 };
+    h.crop.set(box);
+    expect(h.service.useTiled()).toBe(false);
+    expect(h.service.singleRange()).toEqual({ box });
+    // c. 階の全体で階を選んでいない: タイル化の欄(範囲が無い)。
+    h.service.setRangeKind('floor');
+    expect(h.service.useTiled()).toBe(true);
+    expect(h.service.singleRange()).toBeNull();
+    // d. 閾値以下の階(6.9 × 5.6): §16 で、区画を囲む角 0 の箱(床から上端)と階の ID。
+    h.service.setFloor('f-1');
+    expect(h.service.useTiled()).toBe(false);
+    expect(h.service.singleRange()).toEqual({ box: { center: [0, 0, 1.5], size: [6.9, 5.6, 3], yaw: 0 }, floorId: 'f-1' });
+    // e. 閾値を超える階(18 × 14): タイル化。
+    h.service.setFloor('f-2');
+    expect(h.service.useTiled()).toBe(true);
+    expect(h.service.singleRange()).toBeNull();
   });
 
   it('UT-2543 面を削る・元に戻すたびに、そのタイルの今の全体を mesh-tiled:delete-faces で送る', async () => {
@@ -252,6 +278,40 @@ describe('mesh-tiled.service', () => {
     refuse.bridge.meshTiledSave.mockResolvedValueOnce(err('noSpace'));
     expect(await refuse.service.save('部屋 B')).toBe(false);
     expect(refuse.putSaved).not.toHaveBeenCalled();
+  });
+
+  it('UT-2555 見積もりの確認の範囲には、計画を作ったときに送った表示中のデータセットの名前を出す', async () => {
+    const h = harness();
+    expect(h.service.planDatasets()).toEqual([]);
+    await h.service.plan();
+    expect(h.service.phase()).toBe('confirm');
+    expect(h.service.planDatasets()).toEqual(['mesh-room-tiled']);
+  });
+
+  it('UT-2556 進捗の状態ごとの数は、実行中のタイルを待ちから除いて数え、和がタイルの数になる', async () => {
+    const tiles = [{ name: 'A1', state: 'done' }, { name: 'B1', state: 'wait' }, { name: 'B2', state: 'wait' }, { name: 'A2', state: 'skipped' }] as const;
+    expect(progressCounts(tiles, ['B1'])).toEqual({ done: 1, failed: 0, skipped: 1, running: 1, wait: 1 });
+    expect(progressCounts(tiles, [])).toEqual({ done: 1, failed: 0, skipped: 1, running: 0, wait: 2 });
+    // 実行中の名前が待ちのタイルでない(済んだ知らせが先に届いた)ときは数えない。
+    expect(progressCounts(tiles, ['A1', 'B1', 'B2'])).toEqual({ done: 1, failed: 0, skipped: 1, running: 2, wait: 0 });
+    const h = harness();
+    await startRun(h);
+    h.send({ ...changedOf(RUN, []), running: [{ name: 'A1', step: 'prepare', stage: null, ratio: 0 }] });
+    const p = h.service.progress();
+    expect(p).toEqual({ done: 0, failed: 0, skipped: 0, running: 1, wait: 2 });
+    expect(p.done + p.failed + p.skipped + p.running + p.wait).toBe(3);
+  });
+
+  it('UT-2557 試験の口の renderer の側は、作業を開いていなければ途中の結果の要約の状態と数を、要約も無ければ idle と 0 を返す(null を返さない)', async () => {
+    const none = harness();
+    await none.service.siteChanged(1);
+    expect(none.service.probe()).toEqual({ state: 'idle', counts: { wait: 0, done: 0, failed: 0, skipped: 0 }, n: null, running: [] });
+    const paused = harness({ work: { state: 'paused', counts: { wait: 2, done: 1, failed: 0, skipped: 0 }, bytes: 10, resumable: true } });
+    await paused.service.siteChanged(1);
+    expect(paused.service.probe()).toEqual({ state: 'paused', counts: { wait: 2, done: 1, failed: 0, skipped: 0 }, n: null, running: [] });
+    // 開いた後は作業の状態と目録の数。
+    await paused.service.openWork();
+    expect(paused.service.probe()).toMatchObject({ state: 'paused', counts: { wait: 0, done: 2, failed: 1, skipped: 0 } });
   });
 
   it('UT-W1343 mesh-tiled.service の分岐(計画の拒否・取りやめ・取り消し・再開・失敗・保存・PLY・やり直し・範囲)', async () => {

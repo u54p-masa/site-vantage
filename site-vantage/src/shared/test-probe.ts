@@ -279,7 +279,7 @@ export interface MeshRendererProbe {
 export const RENDERER_MESH_TILED_RUN_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.meshTiledRun?.() ?? null';
 export const RENDERER_MESH_TILED_LAYER_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.meshTiledLayer?.() ?? null';
 
-/** タイル化メッシュの実行の状態(実行の無いときも state idle・数 0 で返す)。 */
+/** タイル化メッシュの実行の状態。作業を開いていないときは途中の結果の要約の状態と数を、要約も無ければ state idle・数 0 を返す(null にしない)。 */
 export interface MeshTiledRunProbe {
   /** 実行の状態(idle・planning・running・cancelling・paused・done)。 */
   readonly state: string;

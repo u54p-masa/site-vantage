@@ -1739,7 +1739,15 @@
       "noMask": "Masking was not applied",
       "depth": "Depth {depth}",
       "depthAuto": "Auto ({depth})",
-      "duration": "Took {seconds} s"
+      "duration": "Took {seconds} s",
+      "panoSkipped": "Skipped panoramas: membrane {membrane}; hole filling {holes}; pointing out {pointing}",
+      "panoCount": "{reason} {count}",
+      "none": "none",
+      "conditions": "Conditions: voxel {voxel} cm, Poisson depth {depth}, density lower {density}%, mark distance {distance} cm, hole filling {holeFill}",
+      "on": "on",
+      "off": "off",
+      "datasets": "Datasets: {names}",
+      "run": "Ran: {at}, {form}"
     },
     "display": {
       "label": "Display",
@@ -1906,6 +1914,7 @@
       "range": "Range",
       "rangeBox": "Crop box · {x} × {y} × {z} m",
       "rangeFloor": "Whole floor {name} · {x} × {y} × {z} m",
+      "rangeDatasets": " · datasets {names}",
       "tiles": "Tiles",
       "tilesValue": "{cols} × {rows} = {count} ({size} m, overlap {overlap} m)",
       "run": "Tiles to run",

@@ -18,7 +18,7 @@ cases:
 
   - id: UT-2031
     type: blackbox
-    title: "箱は保存の行 findCrop と各値の差 1e-9 以内で一致するときだけ受ける"
+    title: "箱は出どころごとの箱(保存の行 findCrop・階の範囲・出している作業の箱)と各値の差 1e-9 以内で一致するときだけ受ける"
     origin: agent
     status: active
     priority: normal
@@ -26,8 +26,8 @@ cases:
     design_ref: "detailed-design.md §17.4.1"
     spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
     implemented: true
-    input: "保存の行の箱 中心 (1000.25, 2000.5, 50)・辺 (4, 3, 3)・yaw 0.3 に対し、a. 同じ b. 中心の x が 1e-9 ずれる c. 1.1e-9 ずれる d. 辺の 1 つが 1.1e-9 ずれる e. yaw が 1.1e-9 ずれる f. 保存の行が無い"
-    expected: "a・b は受ける。c・d・e・f は rangeMismatch"
+    input: "保存の行の箱 中心 (1000.25, 2000.5, 50)・辺 (4, 3, 3)・yaw 0.3 に対し、a. 同じ b. 中心の x が 1e-9 ずれる c. 1.1e-9 ずれる d. 辺の 1 つが 1.1e-9 ずれる e. yaw が 1.1e-9 ずれる f. 保存の行が無い。g. 保存の行が無く range floor(f-1): 階の区画・床・上端の角 0 の箱と同じ箱、yaw 0.1 の箱、無い階 f-9、上端の無い階、階を読めない(network) h. 結果を出した後に保存の行を消し: range なし、range result で yaw が 0.01 ずれる箱、別の作業 ID、出している作業 ID と同じ箱"
+    expected: "a・b は受ける。c・d・e・f は rangeMismatch。g は同じ箱だけ受け、yaw のずれ・無い階・上端の無い階は rangeMismatch、読めないときは network で錠が空く。h は出している作業 ID と同じ箱だけ受け、他は rangeMismatch"
 
   - id: UT-2032
     type: blackbox

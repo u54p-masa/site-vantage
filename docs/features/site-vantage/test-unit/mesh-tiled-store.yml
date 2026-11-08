@@ -161,6 +161,19 @@ cases:
     input: "a. 保存した結果を mesh-tiled:load b. a の作業で 40 MiB の A1 の l0 を tile-glb c. 目録の levels の bytes が実物と違う B1 の tile-glb"
     expected: "a. getResult → parseTiledManifest で作り、置き場に files/ のファイルが無く、全タイルの src が base b. FileRef {area: 'result', scope, id, name} の readFile を 16 MiB 以下の区切りで 3 回呼び、{glb, marks, distances, deleted} c. B1 だけ読めない旨で、他のタイルは読める"
 
+  - id: UT-2512
+    type: blackbox
+    title: "開き直しの戻りの目録は記録の name・savedAt を持ち、置き場に書く目録は持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mesh-tiled/tiled-repository.ts の open"
+    design_ref: "detailed-design.md §19.4.7、detailed-design.md §19.2.4、functional-design.md §18.10.1"
+    spec_file: site-vantage/test/main/mesh-tiled/tiled-repository.test.ts
+    implemented: true
+    input: "「タイル 保存」の名前で保存した記録を open で開き直す"
+    expected: "戻りの目録の name が「タイル 保存」、savedAt が記録の savedAt。置き場に書いた目録は name・savedAt を持たず、それ以外は戻りの目録と同じ"
+
   - id: UT-2502
     type: blackbox
     title: "登録の準備は .svtiles の目録と印を除く全 GLB を library の区画へ写し、files を返す"

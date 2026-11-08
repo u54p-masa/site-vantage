@@ -16,6 +16,7 @@ import {
   type MeshPlanItem,
   type MeshPointedFaces,
   type MeshPointedRecord,
+  type MeshPrepareRange,
   type MeshRecordConditions,
   type MeshStats,
   type MeshVariant,
@@ -78,8 +79,14 @@ export interface MeshDrawState {
 /** サービスが使うサイトの口(SiteService)。 */
 export interface MeshSitePort {
   handle(): number | null;
-  datasets(): readonly { readonly id: number; readonly visible: boolean }[];
+  datasets(): readonly { readonly id: number; readonly label?: string; readonly visible: boolean }[];
   volumeSources(): FullResSource[];
+}
+
+/** §16 の 1 つの箱で流す範囲(クロップの箱か、閾値以下の階の全体を角 0 の箱にしたもの。機能設計 §18.2.1)。floorId は階の範囲のときだけ。 */
+export interface MeshRange {
+  readonly box: CropBox;
+  readonly floorId?: string;
 }
 
 export interface MeshServiceDeps {
@@ -89,6 +96,8 @@ export interface MeshServiceDeps {
   readonly site: MeshSitePort;
   /** クロップしている箱(クロップしていなければ null)。 */
   crop(): CropBox | null;
+  /** 今の範囲(範囲の種類と階の選択に従う。無ければ crop() の箱)。決まらなければ null。 */
+  range?(): MeshRange | null;
   /** 階層の段階(FullResReader.plan)。失敗は投げる。 */
   planNodes(sources: readonly FullResSource[], filter: NodeFilter, signal: AbortSignal, view: MeshReaderView | null): Promise<PlannedNode[]>;
   /** 1 回の実行を作る(view は 3D 表示ができる前は null)。 */
@@ -131,6 +140,10 @@ export interface MeshResultView {
   readonly conditions: MeshRecordConditions;
   readonly ranAt: string;
   readonly variant: MeshVariant;
+  /** 使ったデータセットの名前(統計の条件。機能設計 §16.8.2)。 */
+  readonly datasetNames: readonly string[];
+  /** 推論の部品の形(Windows・WSL2。分からなければ null)。 */
+  readonly form: 'native' | 'wsl' | null;
   readonly glb: Uint8Array;
   readonly marks: Uint8Array;
   readonly distances: Float32Array;
@@ -245,7 +258,7 @@ export class MeshService {
     const s = this.status();
     if (s === null || s.mesh.reasons.includes('probing')) return 'probing';
     if (this.#deps.site.handle() === null) return 'noSite';
-    if (this.#deps.crop() === null) return 'noCrop';
+    if (this.#range() === null) return 'noCrop';
     if (this.#deps.tiledActive?.() === true) return 'tiled';
     if (s.running !== null && s.running !== 'mesh') return 'busy';
     return null;
@@ -389,17 +402,24 @@ export class MeshService {
 
   // ---- 実行 ----
 
-  /** この範囲をメッシュ化(クロップの箱)。出している結果は確かめの後に捨てる。 */
-  async run(): Promise<void> {
-    if (!this.canRun()) return;
+  /** 今の範囲(依存の range、無ければクロップの箱)。 */
+  #range(): MeshRange | null {
+    if (this.#deps.range !== undefined) return this.#deps.range();
     const box = this.#deps.crop();
-    if (box === null) return;
-    const ids = this.#deps.site.datasets().filter((d) => d.visible).map((d) => d.id);
-    if (!(await this.#leaveResult())) return;
-    await this.#start(box, ids);
+    return box === null ? null : { box };
   }
 
-  /** やり直す: 結果の箱・データセットで今の条件で作り直す。人が削った面は引き継がない。 */
+  /** この範囲をメッシュ化(クロップの箱か、閾値以下の階の全体)。出している結果は確かめの後に捨てる。 */
+  async run(): Promise<void> {
+    if (!this.canRun()) return;
+    const range = this.#range();
+    if (range === null) return;
+    const ids = this.#deps.site.datasets().filter((d) => d.visible).map((d) => d.id);
+    if (!(await this.#leaveResult())) return;
+    await this.#start(range.box, ids, range.floorId === undefined ? undefined : { kind: 'floor', floorId: range.floorId });
+  }
+
+  /** やり直す: 結果の箱・データセットで今の条件で作り直す(クロップを切っていても。main は出している作業の箱と照らす)。人が削った面は引き継がない。 */
   async rerun(): Promise<void> {
     const r = this.result();
     if (r === null || !this.ops().rerun) return;
@@ -412,7 +432,7 @@ export class MeshService {
       this.failure.set({ kind: 'mesh', reason: 'datasetNotReady' });
       return;
     }
-    await this.#start(r.box, ids);
+    await this.#start(r.box, ids, { kind: 'result', workId: r.workId });
   }
 
   /** 出している結果を捨ててよいかを確かめて捨てる。偽なら何もしない。 */
@@ -425,7 +445,7 @@ export class MeshService {
     return true;
   }
 
-  async #start(box: CropBox, datasetIds: readonly number[]): Promise<void> {
+  async #start(box: CropBox, datasetIds: readonly number[], origin?: MeshPrepareRange): Promise<void> {
     const handle = this.#deps.site.handle();
     if (handle === null) return;
     const generation = this.#generation;
@@ -465,7 +485,7 @@ export class MeshService {
       return;
     }
     this.phase.set('preparing');
-    const prepared = await this.#deps.bridge.meshPrepare({ handle, box, datasets: [...ids], conditions, estimate });
+    const prepared = await this.#deps.bridge.meshPrepare({ handle, box, datasets: [...ids], conditions, estimate, ...(origin === undefined ? {} : { range: origin }) });
     if (generation !== this.#generation || abort.signal.aborted) {
       if (prepared.ok) void this.#deps.bridge.meshCancel(prepared.value.runId);
       return;
@@ -556,6 +576,8 @@ export class MeshService {
       conditions: { ...ctx.conditions, depthUsed: built.depth.value, depthAuto: built.depth.auto },
       ranAt: ctx.ranAt,
       variant: this.status()?.mesh.variant ?? 'gpu',
+      datasetNames: ctx.datasets.map((id) => this.#deps.site.datasets().find((d) => d.id === id)?.label ?? String(id)),
+      form: this.status()?.form ?? null,
       glb: built.glb,
       marks: withPointed(built.marks, pointed.faces),
       distances: built.distances,
@@ -696,6 +718,8 @@ export class MeshService {
       conditions: record.conditions,
       ranAt: record.ranAt,
       variant: record.inference.variant,
+      datasetNames: record.datasets.map((d) => d.name),
+      form: record.inference.form,
       glb,
       marks,
       distances,
@@ -739,6 +763,8 @@ export class MeshService {
         resultId: v.resultId,
         name: record.name,
         stats: record.stats,
+        datasetNames: record.datasets.map((d) => d.name),
+        form: record.inference.form,
         glb: v.glb,
         marks: v.marks,
         distances: v.distances,
