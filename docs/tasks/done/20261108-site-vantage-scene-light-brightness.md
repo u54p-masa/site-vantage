@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 3D 表示とプレビューの光源と出力を IVION 12.1.6 + mmview2 と同じにする(配置した 3D モデルがまだ暗い)
 feature: site-vantage
 target: site-vantage/src/renderer/view/model3d/model3d-layer.ts、site-vantage/src/renderer/view/model3d/preview-engine.ts、site-vantage/src/renderer/view/mesh/mesh-layer.ts、site-vantage/src/renderer/view/mesh-tiled/tiled-layer.ts、site-vantage/src/renderer/view/bim/bim-object-layer.ts、docs/features/site-vantage/functional-design/model3d-3.md、docs/features/site-vantage/detailed-design/model3d-2.md、docs/features/site-vantage/test-unit/model3d-loader.yml
-status: doing
+status: done
 created: 2026-11-08
 issue: "2026-11-08 ユーザー報告「色は少しマシになりましたが、まだ暗い」(出力の符号化 20261108-site-vantage-model3d-lit-output-encoding の後)。橙 (1, 0.4, 0.05) の箱の光の当たる面が (113, 73, 27) で、橙に見えない。ユーザー指示「mmview2 だけでなく IVION のレンダラーや光源等も調べて同じ表示を目指して」"
 interactive: false

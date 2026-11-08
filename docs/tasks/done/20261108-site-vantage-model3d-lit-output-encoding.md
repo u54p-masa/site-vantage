@@ -67,3 +67,4 @@ flow: design-first
 - 材質の色(16 進の `color`、IFC の色、部材の灰色 `#9e9e9e`、PLY の基色)は `ColorManagement` を切っているため sRGB の値のまま線形として扱われ、符号化の後は IVION(色の管理あり)よりやや明るく出る。プレビューとは同じ見え方。合わせるなら材質の色も線形へ戻す別の変更になる。
 - ギズモの材質(`gizmo.ts` の `MeshStandardMaterial`)には当てていないので、座標軸(当てた)とギズモで同じ赤・緑・青の明るさがわずかに違う。
 - メッシュの比較 `mesh-compare-view.ts` とメッシュの描き出し `mesh-render.ts` は頂点色を線形へ戻していない(three の既定の出力で、頂点色は sRGB の値のまま)ので、3D 表示のメッシュとは明るさが違う。
+- **2026-11-08 追記**: IVION 12.1.6 の配信物を読んだところ、IVION も色の管理を切って線形のまま表示しており、この符号化は IVION に無かった。`20261108-site-vantage-scene-light-brightness` で符号化を外し、明るさは IVION の平行光 3 本 + mmview2 の 1 組で合わせた(FT-3505 は残した)。

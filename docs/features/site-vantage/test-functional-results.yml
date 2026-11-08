@@ -368,6 +368,7 @@ results:
   FT-2207: {status: pass, date: '2026-11-08', note: "e2e/pano-occlusion.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2208: {status: pass, date: '2026-11-08', note: "e2e/kke.spec.ts で pass(site-vantage e5bf73944、実 IVION kke(umeda_test を 2026-11-08 に再作成)、SwiftShader、単独)。奥行きの画像が届き、遮蔽 ON で画面の中の円盤 4 のうち中心が透明 3、OFF で 0。点群の表示でホバーしても描いた回数 43 のまま。遮蔽のトグルは帯の pano-markers-occlusion に改めた。"}
   FT-2209: {status: pass, date: '2026-11-08', note: "e2e/pano-occlusion.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
+  FT-2210: {status: pass, date: '2026-11-08', note: "e2e/pano-occlusion.spec.ts で pass(遮蔽 ON で置いた物に隠れない件の是正 20261108-site-vantage-marker-hidden-by-solids の再発防止。箱の面の上の円盤の画素 3,206 のうち 87% が隠れ、OFF では 0。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-2302: {status: pass, date: '2026-11-08', note: "e2e/cache-delete.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2500: {status: pass, date: '2026-11-08', note: "e2e/poi-jump.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2501: {status: pass, date: '2026-11-08', note: "e2e/poi-jump.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -386,7 +387,7 @@ results:
   FT-3502: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-3503: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-3504: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
-  FT-3505: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(光を受ける材質の出力の符号化 20261108-site-vantage-model3d-lit-output-encoding の再発防止。配置した橙の箱の面の画素は (113, 73, 27)。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
+  FT-3505: {status: pass, date: '2026-11-08', note: "e2e/model3d.spec.ts で pass(光源と出力を IVION 12.1.6 + mmview2 と同じにした 20261108-site-vantage-scene-light-brightness の後。配置した橙の箱の上面の画素は (172, 71, 12)。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-4600: {status: pass, date: '2026-11-08', note: "e2e/model3d-floating.spec.ts で pass(簡易物理の改修 20261108-site-vantage-physics-slide-tangent の後の回帰。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-3800: {status: pass, date: '2026-11-08', note: "e2e/left-select.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3801: {status: pass, date: '2026-11-08', note: "e2e/left-select.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}

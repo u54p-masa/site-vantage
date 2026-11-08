@@ -4,7 +4,7 @@ type: bugfix
 title: SiteVantage — 遮蔽 ON でもロケーションマーカーが配置した 3D モデルに隠れない
 feature: site-vantage
 target: site-vantage/src/renderer/view/view-engine.ts、site-vantage/src/renderer/view/mark-composite.ts、site-vantage/src/renderer/view/mark-overlay.ts、site-vantage/src/renderer/view/cloud-edl.ts、site-vantage/src/renderer/view/site-view-controller.ts、docs/features/site-vantage/functional-design/pano-map.md、docs/features/site-vantage/detailed-design/pano-map.md
-status: doing
+status: done
 created: 2026-11-08
 issue: "2026-11-08 ユーザー報告「マーカーが隠れてない」「遮蔽 ON でこの表示だよ」「遮蔽 OFF はちゃんと前面に見えてるよ」「よく調べて」。遮蔽 ON で、配置した 3D モデルの箱の手前の面の上に、床のロケーションマーカーの円盤(箱の中へ半分入ったもの)がそのまま描かれる"
 interactive: false
