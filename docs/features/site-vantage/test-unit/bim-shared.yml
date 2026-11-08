@@ -211,6 +211,19 @@ cases:
     input: "中心 (0,0,1)・大きさ (4,2,2)・yaw 45° の範囲と、memberBox の中心が a. 範囲の局所の (1.999, 0, 0) b. (2, 0, 0)(境) c. (2.001, 0, 0) d. 局所の (0, 1, 1)(角) になる柱。遠い座標でも"
     expected: "a・b・d は中、c は外。遠い座標でも同じ"
 
+  - id: UT-8603
+    type: blackbox
+    title: "inRange は床を上面、天井を下面(点を当てた面)の高さで判定する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bim-match.ts の inRange・rangePoint"
+    design_ref: "detailed-design.md §18.4.2、functional-design.md §17.10.3"
+    spec_file: site-vantage/test/shared/bim-match.test.ts
+    implemented: true
+    input: "中心 (1,1,1.4)・大きさ (10,10,2.9)・yaw 0 の範囲(z −0.05〜2.85)と、輪郭 [0,2]² の a. 高さ 0・厚み 0.2 と高さ −0.05・厚み 0.3 の床 b. 高さ 2.8・厚み 0.2 と高さ 2.85・厚み 0.3 の天井 c. 高さ −0.051 の床、高さ 2.851 の天井、高さ −0.25・厚み 0.25 の天井 d. a〜c を遠い座標へ移したもの"
+    expected: "a・b は中(厚みの箱の中心が範囲の外でも)。c は外。d も同じ"
+
   - id: UT-2217
     type: blackbox
     title: "壁の同じ部材は 5° 以内で平行・距離 max(厚み/2, 0.1 m) 以内・短いほうの 50% 以上の重なり"

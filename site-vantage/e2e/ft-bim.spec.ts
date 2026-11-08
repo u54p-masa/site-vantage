@@ -39,6 +39,11 @@ import { D, shotOf, waitStill } from './support/ft.ts';
 
 /** 部屋の点の間隔(m)。 */
 const SPACING = Number(process.env['SV_FT_BIM_SPACING'] ?? '0.01');
+/**
+ * FT-1201 の点の間隔(m。null は定義の 5 mm)。壁の上端の期待は定義の間隔を前提とする(配管の陰の上に残る高さ 4 cm の帯が
+ * 1 cm では面の塊にならず、北の壁の上端が陰の下端で切れる。機能設計 §17.14.1)。
+ */
+const SPACING_1201 = process.env['SV_FT_BIM_1201_SPACING'] === undefined ? null : Number(process.env['SV_FT_BIM_1201_SPACING']);
 const RUN_MS = 40 * 60_000;
 
 let cur: BimCase | null = null;
@@ -104,7 +109,7 @@ test('FT-1200 部材の当てはめの節は CPU のみの形で使えて、範�
 // 束ねたケース: FT-1201(当てはめの進捗と記録)・FT-1204(一覧)・FT-1205(詳細と前・次・3D の選択)・FT-1208(残差の色分け)・FT-1203(重ねの入切。状態を変えるので最後)。
 test('FT-1201 階を範囲に当てはめると、段の進捗が出て、部屋の壁・開口・床・天井・柱・配管が候補として記録に残る(FT-1203・FT-1204・FT-1205・FT-1208 を束ねる)', async () => {
   test.setTimeout(RUN_MS);
-  cur = await startBimCase('ft-1201', { objects: false, spacing: SPACING });
+  cur = await startBimCase('ft-1201', { objects: false, spacing: SPACING_1201 });
   const c = cur;
   const a = c.app;
   const rel = relOf(c);

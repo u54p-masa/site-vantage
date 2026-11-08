@@ -1,4 +1,4 @@
-// 部材の突き合わせ(詳細設計 §18.4.2、機能設計 §17.10.3)。部材の箱 memberBox、範囲の中の判定 inRange、同じ部材の判定 sameMember、
+// 部材の突き合わせ(詳細設計 §18.4.2、機能設計 §17.10.3)。部材の箱 memberBox、範囲の中の判定 inRange(代表点 rangePoint)、同じ部材の判定 sameMember、
 // 輪郭の重なりの面積 polygonOverlapArea。main の mergeRun、renderer の確認の件数、試験の数え方が使う純関数。
 // 同じ判定を推論の部品の tests/bim_score.py の same_member が持ち、試験ベクトル bim-match.json で突き合わせる。
 import type { BimShape, ColumnParams, PipeParams, SlabParams, Vec2Tuple, Vec3Tuple, WallParams } from './bim-api.ts';
@@ -101,8 +101,17 @@ export function inRotatedBox(p: Vec3Tuple, box: CropBox): boolean {
   return Math.abs(lx) <= box.size[0] / 2 + EPS && Math.abs(ly) <= box.size[1] / 2 + EPS && Math.abs(dz) <= box.size[2] / 2 + EPS;
 }
 
-/** memberBox の中心が範囲の箱の中(境を含む)にあるか。 */
-export const inRange = (shape: BimShape, range: CropBox): boolean => inRotatedBox(boxCenter(memberBox(shape)), range);
+/**
+ * 範囲の中の判定に使う部材の代表点。床と天井は点を当てた面(床は上面、天井は下面)の高さに輪郭の外接矩形の中心を置いた点、
+ * 他は memberBox の中心。床と天井の厚みは範囲の外へ伸びうるため、厚みの箱の中心では範囲の端の床・天井を落とす。
+ */
+export function rangePoint(shape: BimShape): Vec3Tuple {
+  const c = boxCenter(memberBox(shape));
+  return shape.kind === 'floor' || shape.kind === 'ceiling' ? [c[0], c[1], shape.params.height] : c;
+}
+
+/** rangePoint が範囲の箱の中(境を含む)にあるか。 */
+export const inRange = (shape: BimShape, range: CropBox): boolean => inRotatedBox(rangePoint(shape), range);
 
 // ---- 同じ部材 ----
 

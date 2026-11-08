@@ -36,7 +36,8 @@ cases:
     spec_file: site-vantage/e2e/ft-bim.spec.ts
     req_ref: "AC-481, AC-483, AC-487, AC-490, AC-491, AC-492, AC-493, AC-494, AC-495, AC-497, AC-507, AC-516"
     design_ref: "functional-design.md §17.2, §17.4.1, §17.5.4, §17.5.5, §17.6.2, §17.9.2, §17.10.1, §17.11"
-    precondition: "接続先: 偽。手順 R(Room 棟)。"
+    precondition: "接続先: 偽。手順 R(Room 棟)。部屋の点の間隔は定義の 5 mm(§2.11 の dump の既定)とし、粗くしない。"
+    note: "2026-11-08: 壁の上端の期待は定義の間隔を前提とする。北の壁は水平の配管の陰(高さ 2.64〜2.76 m)の上に高さ 4 cm の帯しか見えず、1 cm の間隔ではこの帯が面の塊にならないため、上端が陰の下端(約 2.61 m)で切れて天井へそろわない(機能設計 §17.5.4・§17.14.1)。"
     steps:
       - "手順 F を行う。実行の間 1 秒ごとに bim-progress の段の名前と点の数の文字、bim-cancel の有無を控える。"
       - "bim-result の文字、bim-count を読む。記録の members と runs を読む。"

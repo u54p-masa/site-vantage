@@ -79,6 +79,32 @@ describe('UT-2216 inRange は箱の中心が回した範囲の箱の中(境を�
   }
 });
 
+describe('UT-8603 inRange は床を上面、天井を下面(点を当てた面)の高さで判定する', () => {
+  // 階の範囲: 床の高さ 0 − 0.05 から上端 2.8 + 0.05 まで(機能設計 §17.4.1)。
+  const range = { center: [1, 1, 1.4] as const, size: [10, 10, 2.9] as const, yaw: 0 };
+  it('a 範囲の下端に近い床は、厚みの箱の中心が下端より下でも中', () => {
+    expect(inRange(slab('floor', sq(0, 0, 2), 0, 0.2), range)).toBe(true);
+    expect(inRange(slab('floor', sq(0, 0, 2), -0.05, 0.3), range)).toBe(true);
+  });
+  it('b 範囲の上端に近い天井は、厚みの箱の中心が上端より上でも中', () => {
+    expect(inRange(slab('ceiling', sq(0, 0, 2), 2.8, 0.2), range)).toBe(true);
+    expect(inRange(slab('ceiling', sq(0, 0, 2), 2.85, 0.3), range)).toBe(true);
+  });
+  it('c 面が範囲の外の床・天井は外', () => {
+    expect(inRange(slab('floor', sq(0, 0, 2), -0.051, 0.2), range)).toBe(false);
+    expect(inRange(slab('ceiling', sq(0, 0, 2), 2.851, 0.2), range)).toBe(false);
+    // 下の階の天井(下面が下端より下、厚みが範囲へ食い込む)は外。
+    expect(inRange(slab('ceiling', sq(0, 0, 2), -0.25, 0.25), range)).toBe(false);
+  });
+  it('d 遠い座標でも同じ', () => {
+    const far = { ...range, center: [FAR[0] + 1, FAR[1] + 1, 1.4] as const };
+    const sqFar = sq(FAR[0], FAR[1], 2);
+    expect(inRange(slab('floor', sqFar, 0, 0.2), far)).toBe(true);
+    expect(inRange(slab('ceiling', sqFar, 2.8, 0.2), far)).toBe(true);
+    expect(inRange(slab('floor', sqFar, -0.051, 0.2), far)).toBe(false);
+  });
+});
+
 describe('UT-2217 壁の同じ部材は 5° 以内で平行・距離 max(厚み/2, 0.1 m) 以内・短いほうの 50% 以上の重なり', () => {
   const base = wall([0, 0], [4, 0], 0.15);
   it('a 4.9° は同じ、5.1° は同じでない', () => {
