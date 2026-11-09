@@ -233,3 +233,20 @@ describe('UT-7042 mergeSettings は modelPhysics と physicsVoxel を main と�
     expect(mergeSettings(b, { modelPhysics: { targets: { cloud: false } } }).modelPhysics.targets).toEqual({ cloud: false, models: true });
   });
 });
+
+describe('UT-7271 レンダラの設定の重ねは panels.hideVolume を浅く重ねて fill を通し、fill を持たない変更では今の fill を残す', () => {
+  it('UT-7271 a・b. mergeSettings', () => {
+    const a = mergeSettings(DEFAULT_SETTINGS, { panels: { hideVolume: { fill: 'all' } } });
+    expect(a.panels.hideVolume).toEqual({ ...DEFAULT_SETTINGS.panels.hideVolume, fill: 'all' });
+    const b = mergeSettings(a, { panels: { hideVolume: { embedHeight: 240 } } });
+    expect(b.panels.hideVolume).toEqual({ ...DEFAULT_SETTINGS.panels.hideVolume, fill: 'all', embedHeight: 240 });
+  });
+  it('UT-7271 c. 保存できなくても写しの fill は当てた値', async () => {
+    const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (p) => ok({ settings: mergeSettings(DEFAULT_SETTINGS, p), saved: false }));
+    const s = new SettingsService({ settingsGet: async () => ok({ settings: DEFAULT_SETTINGS, osLanguage: 'ja', encryptionAvailable: true, loadFailed: false }), settingsUpdate });
+    await s.load();
+    await s.patch({ panels: { hideVolume: { fill: 'all' } } });
+    expect(settingsUpdate).toHaveBeenCalledWith({ panels: { hideVolume: { fill: 'all' } } });
+    expect(s.settings().panels.hideVolume.fill).toBe('all');
+  });
+});

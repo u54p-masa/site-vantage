@@ -47,6 +47,7 @@ updated: 2026-11-07
 - 3D モデルの簡易物理(パーツ `model-physics*.yml`。UT-7000〜UT-7099): 分け方は詳細設計 §65.19 に従う。索引の方式 `bitmap` の追加分(パーツ `model-physics-3.yml`。UT-7061〜)は、`cellBlock`・`bits` を手で組んだ索引(パーツ冒頭の B1・B2)で問い合わせを見て、期待のボクセルの中心と上面は格子の原点とボクセルの番号から手計算し本体の式を通さない。`points` の振る舞いは既存のケース(UT-7000〜UT-7060)が固定する。
 - 簡易物理のタイル単位の構築と塊の読み書き(パーツ `model-physics-4.yml`。UT-7078〜UT-7099): タイルの経路は共通のタイル T(パーツ冒頭)と小さな tileM で通し、1 タイルと複数タイルで作った索引の一致で固定する。1 GiB の上限は長さの数だけで確かめ(置き場の 1 GiB 超は疎なファイル)、1 GiB のバイト列を作らない。既存の構築のケースは外接箱全体を覆う 1 タイルで流す。
 - スペースクリアのセッション(パーツ `hide-volume-2.yml`・`hide-volume-3.yml`。UT-7200〜UT-7249): 分け方は詳細設計 §62.12 の 7 区分に従う。幾何(角・頂点・高さ・ポリゴン化・移動と回転)の期待の座標は手計算の小さな矩形と多角形で決め、本体の式を通さない。持ち手は偽の口・偽のカメラ・実物の `TransformGizmo` で、ハンドルの層は WebGL を持たない Scene の上で試す。再配置の当て方だけは `relocationPlan`・`applyRelocation` を直に当てた結果と比べる(3D モデルの再配置の式はその機能のケースが固定する)。
+- スペースクリアの塗り(パーツ `hide-volume-4.yml`。UT-7250〜UT-7279): 分け方は詳細設計 §62.24.11 に従う。面の頂点・UV・面積は手計算の正方形・長方形・L 字で決め、本体の式を通さない。縞の描き方は偽の描く口で呼んだ順を見て、画素の色・継ぎ目・隠れの見え方は E2E に任せる。層の塗りは WebGL を持たない Scene の上の実物の層で、メッシュの参照と `dispose` の呼び出しで使い回しを見る。
 - 層の分担: 単体試験は画面を持たない判定を持つ。実 IVION との接続、OS の暗号化、実際の描画と操作感、部品の見た目、性能は機能試験と総合試験が持つ。
 
 対象から除くモジュールと理由は次のとおり。
@@ -76,6 +77,6 @@ updated: 2026-11-07
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-08(タスク [20261108-site-vantage-hide-volume-mmview2-ops](../../tasks/done/20261108-site-vantage-hide-volume-mmview2-ops.md))。新規 UT-7200〜7249(47 件)・書き換えた UT-6855〜6881 の 15 件・期待を直した UT-130・4349・7652・1572・7650 を実施
-- 合否集計: pass 67 / fail 0 / blocked 0(scoped 21 ファイル 502 件 pass。全件 7,209 件中 7,202 件 pass、落ちた 7 件は対象外の負荷による間欠で単独の再実行で pass)
-- 注記: カバレッジは map-hide-volume.ts の分岐 60.41 が 90 未達(results の common_causes[5])。他の目標(shared/view hide-volume・session 100、handles 93.0、service 95.68)は達成。npm ci・build・pytest は並行する E2E のため対象外
+- 最終実施: 2026-11-09(タスク [20261109-site-vantage-hide-volume-stripe-fill](../../tasks/done/20261109-site-vantage-hide-volume-stripe-fill.md))。新規 UT-7250〜7279(30 件)・期待を直した UT-6864〜6882 の 8 件・UT-7244・7246・7249・UT-130 を実施
+- 合否集計: pass 42 / fail 0 / blocked 0(scoped 22 ファイル 557 件 pass。全件 7,266 件中 7,255 件 pass、落ちた 11 件は対象外のタイムアウトで単独の再実行で pass)
+- 注記: カバレッジは hide-volume-fill.ts の分岐 86.36(19/22)が 100 未達(results の common_causes[7])。他の目標は達成。npm ci・build・pytest は対象外

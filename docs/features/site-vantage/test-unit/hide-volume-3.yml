@@ -229,7 +229,7 @@ cases:
     spec_file: site-vantage/test/main/hide-volume-panel-settings.test.ts
     implemented: true
     input: "a. DEFAULT_SETTINGS.panels.hideVolume と SETTINGS_LIMITS.hideVolumeEmbed b. panels.hideVolume の変更 { dock: 'float' }・{ embedHeight: 100 }・{ embedHeight: 20000 }・{ embedHeight: null }・{ width: 280 } と、embedHeight 99・20001・'300'、dock 'side'、width 279、知らないキー c. 読み直しに { dock: 'float', x: 120, y: 40, width: 420, embedHeight: 300 }・{ dock: 'Float', x: −1, embedHeight: 50 }・値なし d. 既定に { hideVolume: { embedHeight: 240 } } を重ねる、{ model3d: { x: 50 } } を重ねる"
-    expected: "a. { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null }、100〜20000 b. 前の 5 つは受け、後ろはどれも parseSettingsPatch が null c. そのまま、dock 'embed'・x 16・embedHeight null(ほかは既定)、既定 d. hideVolume の embedHeight 240 で model3d は既定のまま、model3d の x 50 で hideVolume は既定のまま"
+    expected: "a. { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null, fill: 'bottom' }、100〜20000 b. 前の 5 つは受け、後ろはどれも parseSettingsPatch が null c. そのまま(fill は 'bottom')、dock 'embed'・x 16・embedHeight null(ほかは既定)、既定 d. hideVolume の embedHeight 240 で model3d は既定のまま、model3d の x 50 で hideVolume は既定のまま"
 
   - id: UT-7245
     type: blackbox
@@ -295,5 +295,5 @@ cases:
     design_ref: "detailed-design.md §62.23"
     spec_file: site-vantage/test/shared/test-probe.test.ts
     implemented: true
-    input: "P = { outlines: [], preview: null, session: null, handles: [], gizmoHandles: [], plate: false, hoverId: null, panel: { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null, shown: null } } で a. P b. session を { kind: 'create', targetId: null, placed: true, mode: 'shape', space: 'object', shape: 'rect', vertices: [[9, 19], [11, 19], [11, 21], [9, 21]], bottom: 3, top: 4, name: 'スペースクリア 1', selected: null, saveBlock: null, notice: null, shortcutsEnabled: true, topFill: false }、handles を [{ kind: 'corner', index: 0, x: 10, y: 20, selected: false }]、plate 真、hoverId 'a'、panel.shown 'float' にした値 c. P から 1 つのキーを除いた値(キーごと) d. session の mode 'scale'・saveBlock 'other'・notice 'x'・shape 'circle'、handles の kind 'edge'、panel の dock 'side'・shown 'side'・embedHeight '300'"
+    input: "P = { outlines: [], preview: null, session: null, handles: [], gizmoHandles: [], plate: false, hoverId: null, panel: { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null, shown: null }, fill: { mode: 'bottom', faces: [] } } で a. P b. session を { kind: 'create', targetId: null, placed: true, mode: 'shape', space: 'object', shape: 'rect', vertices: [[9, 19], [11, 19], [11, 21], [9, 21]], bottom: 3, top: 4, name: 'スペースクリア 1', selected: null, saveBlock: null, notice: null, shortcutsEnabled: true, topFill: false }、handles を [{ kind: 'corner', index: 0, x: 10, y: 20, selected: false }]、plate 真、hoverId 'a'、panel.shown 'float' にした値 c. P から 1 つのキーを除いた値(キーごと) d. session の mode 'scale'・saveBlock 'other'・notice 'x'・shape 'circle'、handles の kind 'edge'、panel の dock 'side'・shown 'side'・embedHeight '300'"
     expected: "a. 同じ値 b. 同じ値 c. どれも null d. どれも null"

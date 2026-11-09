@@ -11,6 +11,7 @@ import {
   type MapPanelSettings,
   type Model3dPanelSettings,
   type HideVolumePanelSettings,
+  isHideFillMode,
   isHideVolumeEmbedHeight,
   isModel3dPanelCoord,
   isModel3dPanelWidth,
@@ -98,6 +99,8 @@ export function readHideVolumePanel(v: unknown): HideVolumePanelSettings {
     y: isModel3dPanelCoord(o['y']) ? o['y'] : d.y,
     width: isModel3dPanelWidth(o['width']) ? o['width'] : d.width,
     embedHeight: isHideVolumeEmbedHeight(o['embedHeight']) ? o['embedHeight'] : d.embedHeight,
+    // 塗る範囲(詳細設計 §62.24.7)。無い・知らない値は既定へ落とし、書き戻さない。
+    fill: isHideFillMode(o['fill']) ? o['fill'] : d.fill,
   };
 }
 

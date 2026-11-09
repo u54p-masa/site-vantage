@@ -10,11 +10,11 @@ meta:
   last_run:
     date: '2026-11-09'
     by: "機能試験実行者(Claude Opus 5.5、サブエージェント 1 体)"
-    task: "../../tasks/doing/20261108-site-vantage-hide-volume-mmview2-ops.md"
-    environment: "common_causes[16](セッションの間に向き・固定の選択肢が disabled)の修正(viewport.ts の viewOps)の後の再試験: FT-4400・FT-4401・FT-4402・FT-4404・FT-4405・FT-4406・FT-4411・FT-4417・FT-4422 の 9 件(FT-4401・FT-4402 は FT-4400 → FT-4405 の直列の途中なので一緒に流した)。e2e/support/hide-volume.ts・e2e/hide-volume.spec.ts・e2e/hide-volume-2.spec.ts の回避(tryOrient が押せないと偽を返して ORIENT_BLOCKED に記録する分岐、手順 HM のキャンセルして鳥瞰にしてから置き直す分岐、FT-4417 の同じ回避)を外し、向きの選択肢が押せることを expect(toBeEnabled)で確かめる形に戻した。npm run test:e2e -- e2e/hide-volume.spec.ts e2e/hide-volume-2.spec.ts -g ...(--production --test-hooks のビルド 1 回 + xvfb-run、workers 1)で 8 pass・1 fail(FT-4417)、同じビルドで FT-4417 単独 2 回 pass、9 件の通しをもう 1 回流して 9 pass。偽 IVION のドールハウス棟・地図棟、ローカルの devcontainer、Xvfb。site-vantage 422a102f0 + 未コミットの実装。"
-    renderer: "Electron: SwiftShader(e2e/support/app.ts の起動引数 --use-angle=swiftshader 固定。今回の実行での webglRenderer の実測はしていない。前回 FT-4410 の実測は ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero))))。参考: bash .devcontainer/gpu/check-gpu.sh の実効レンダラ(2026-11-09 実測)は ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 2060), OpenGL ES 3.1)。判定は口(hideVolume・project・pickAt・dollhouse・floorMap)・DOM・settings.json と、点の色そのままの緑・赤の点の数で、陰影・テクスチャに依らない(→ common_causes[0])。"
-    summary: {pass: 9, fail: 0, blocked: 0}   # 今回の範囲の 9 件。FT-4417 は 1 回目の通しで 1 度 fail し、流し直し 3 回は pass(→ common_causes[17])
-    not_executed: "対象外: 上の 9 件以外のすべて(FT-4403・FT-4410・FT-4412〜FT-4416・FT-4418〜FT-4421・FT-4423〜FT-4428・FT-4505 を含む。結果は各エントリの日付を参照)。範囲の中の実施しなかったケース・blocked は無し。"
+    task: "../../tasks/doing/20261109-site-vantage-hide-volume-stripe-fill.md"
+    environment: "スペースクリアの縞の塗りと塗る範囲の新規 FT-4430〜FT-4436 の 7 件。e2e/hide-volume-3.spec.ts を新設(手順 HY の画素の数えは spec の中の関数、手順 HA・HD・HR・再起動は e2e/support/hide-volume.ts)。npm run test:e2e -- e2e/hide-volume-3.spec.ts --reporter=line(--production --test-hooks のビルド + xvfb-run、workers 1)で 7 件と参考の 1 本の計 8 pass(6.0 分)。偽 IVION のドールハウス棟、ローカルの devcontainer、Xvfb。site-vantage 6a8c1a0d3 + 未コミットの実装。画素のしきい値(黄 = R・G が B より 40 以上・黒の縞 = 床の 0.85 倍未満・FT-4432 の 1.2 倍・FT-4436 の 5%)は仕様の仮の値のまま補正なしで足りた。"
+    renderer: "Electron: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(FT-4430 の webglRenderer の実測。e2e/support/app.ts の --use-angle=swiftshader 固定)。参考: bash .devcontainer/gpu/check-gpu.sh の実効レンダラ(2026-11-09 実測)は ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 2060), OpenGL ES 3.1) で、Electron の E2E には使っていない。縞の黄・黒は単色の MeshBasicMaterial(不透明度 0.3)と点の色の重ねで陰影に依らないため、SwiftShader のまま画素で判定した(→ common_causes[0])。"
+    summary: {pass: 7, fail: 0, blocked: 0}   # 今回の範囲の 7 件
+    not_executed: "対象外: FT-4430〜FT-4436 以外のすべて(結果は各エントリの日付を参照)。範囲の中の実施しなかったケース・blocked は無し。参考の観察(底面を床にじかに置いたときの縞)は判定なしで 1 回測った。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -445,3 +445,10 @@ results:
   FT-4426: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。embed で一覧の下、poi の間は shown null で口 HS と preview は残り、戻すと同じ題・shape、float で (16,16)、(200,120) のドラッグで (216,136)、始め直しても (216,136)、dock で embed・窓無し。"}
   FT-4427: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。体積の計測を始めると口 HS と preview が null・hideVolumes の行無し、区画の行 0・追加は押せない。"}
   FT-4428: {status: pass, date: '2026-11-08', note: "e2e/hide-volume-2.spec.ts で pass。再起動の後も float・(216,136)、dock にして再起動すると embed。"}
+  FT-4430: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-3.spec.ts で pass。aria-pressed 偽・title「側面・上面も塗る」・fill bottom、HL は bottom で 1 項目(preview 偽・bottom 1・top none・sides 0)。底面の内側 5,476 px で黄 2,152・黒の縞 2,470(床の輝度 124.9)、外側の帯の黄 0、底面の辺の 2 px 以内の赤 740。ホバーでも HL・黄 2,152 は同じ。"}
+  FT-4431: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-3.spec.ts で pass。5 頂点の凹形でへこみ側 (qy − 0.6) の 0.4 m 角の黄 0、内側 (qy + 0.6) の黄 104。y = qy + 0.8 の線の入れ替わり S1 12(40.8 px/m)、ホイール 3 段で 56.4 px/m に寄って S2 13(±1 以内)。"}
+  FT-4432: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-3.spec.ts で pass。鳥瞰で箱の黄 Yb 1,945、押すと pressed 真・HL all(bottom 1・top stripe・sides 4)・fill all・Ya 4,224(2.17 倍)、もう一度で偽・bottom(top none・sides 0)・fill bottom・黄 1,945。除去は入・チェック無しのまま。"}
+  FT-4433: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-3.spec.ts で pass。全面にして再起動すると pressed 真・HL all(top stripe・sides 4)、底面のみに戻して再起動すると pressed 偽・HL bottom(top none・sides 0)。"}
+  FT-4434: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-3.spec.ts で pass。行 0 件で aria-disabled 無し、押すと pressed 真・all・faces 空。置く前は保存した 1 項目(preview 偽・top stripe・sides 4)だけ、置くと preview 真(id null・bottom 1・top stripe・sides 4)が加わる。押すと 2 項目とも top none・sides 0、create・placed 真・shape のまま。1 行目の編集で faces は 1 項目(その id・preview 真)。"}
+  FT-4435: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-3.spec.ts で pass。全面で preview は top stripe・sides 4。高さのドラッグ中は top plain・sides 4・bottom 1・topFill 真、離すと stripe。底面のみでドラッグ中は top plain・sides 0、離すと top none・sides 0。"}
+  FT-4436: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-3.spec.ts で pass。底面 −0.5・除去切で HL bottom 1、底面の内側の黄 Y1 0(4,900 px)。編集で +0.6(底面 0.1)にして保存すると除去は切のまま、黄 Y2 2,152。Y1/Y2 = 0。"}

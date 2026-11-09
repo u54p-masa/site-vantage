@@ -5,6 +5,7 @@ import type { CloudView } from '../renderer/view/cloud-view.ts';
 import { countBackfacing } from '../renderer/view/dollhouse-cull.ts';
 import { cropHandleId, type PlacedCropHandle } from '../renderer/view/crop-box.ts';
 import type { CropController } from '../renderer/view/crop-controller.ts';
+import { isHideFillMode, type HideFillMode } from './bridge-api.ts';
 import type { CropBox } from './crop.ts';
 import type { MeasureController } from '../renderer/view/measure-controller.ts';
 import type { MeasureValues } from '../renderer/view/measure-math.ts';
@@ -521,6 +522,23 @@ export interface HidePanelProbe {
   readonly shown: 'float' | 'embed' | null;
 }
 
+/** 塗りの項目 1 つ(詳細設計 §62.24.9)。top の 'plain' は高さのドラッグ中の水色の面。 */
+export interface HideFillFaceProbe {
+  readonly id: string | null;
+  readonly preview: boolean;
+  readonly bottom: number;
+  readonly top: 'none' | 'stripe' | 'plain';
+  readonly sides: number;
+}
+
+export const HIDE_PROBE_FILL_TOPS = ['none', 'stripe', 'plain'] as const;
+
+/** 塗りの口(詳細設計 §62.24.9)。faces は描く順で、切り取りで描かない立体は除く。 */
+export interface HideFillProbe {
+  readonly mode: HideFillMode;
+  readonly faces: readonly HideFillFaceProbe[];
+}
+
 export interface HideVolumeProbe {
   readonly outlines: readonly HideOutlineProbe[];
   readonly preview: HidePreviewProbeValue | null;
@@ -530,6 +548,7 @@ export interface HideVolumeProbe {
   readonly plate: boolean;
   readonly hoverId: string | null;
   readonly panel: HidePanelProbe;
+  readonly fill: HideFillProbe;
 }
 
 /** renderer のスペースクリアの口(層が無ければ null)。 */
@@ -538,7 +557,8 @@ export interface HideVolumeRendererProbe {
 }
 
 const OUTLINE_KEYS = ['id', 'segments', 'points', 'color', 'widthPx', 'dashed', 'halo'] as const;
-const PROBE_KEYS = ['outlines', 'preview', 'session', 'handles', 'gizmoHandles', 'plate', 'hoverId', 'panel'] as const;
+const PROBE_KEYS = ['outlines', 'preview', 'session', 'handles', 'gizmoHandles', 'plate', 'hoverId', 'panel', 'fill'] as const;
+const FILL_FACE_KEYS = ['id', 'preview', 'bottom', 'top', 'sides'] as const;
 const PREVIEW_KEYS = ['id', 'segments', 'points', 'color', 'widthPx'] as const;
 const SESSION_KEYS = ['kind', 'targetId', 'placed', 'mode', 'space', 'shape', 'vertices', 'bottom', 'top', 'name', 'selected', 'saveBlock', 'notice', 'shortcutsEnabled', 'topFill'] as const;
 const HANDLE_KEYS = ['kind', 'index', 'x', 'y', 'selected'] as const;
@@ -632,7 +652,24 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
   const { dock, x, y, width, embedHeight, shown } = p;
   if ((dock !== 'embed' && dock !== 'float') || !probeFinite(x) || !probeFinite(y) || !probeFinite(width) || !(embedHeight === null || probeFinite(embedHeight))) return null;
   if (!(shown === null || shown === 'float' || shown === 'embed')) return null;
-  return { outlines, preview, session, handles, gizmoHandles, plate, hoverId, panel: { dock, x, y, width, embedHeight, shown } };
+  const fill = parseHideFillProbe(v['fill']);
+  if (fill === null) return null;
+  return { outlines, preview, session, handles, gizmoHandles, plate, hoverId, panel: { dock, x, y, width, embedHeight, shown }, fill };
+}
+
+/** hideVolume().fill を確かめる(詳細設計 §62.24.9)。形・名前・数の型が合わなければ null。 */
+function parseHideFillProbe(v: unknown): HideFillProbe | null {
+  const r = probeRecord(v, ['mode', 'faces']);
+  if (r === null || !isHideFillMode(r['mode']) || !Array.isArray(r['faces'])) return null;
+  const faces: HideFillFaceProbe[] = [];
+  for (const f of r['faces'] as unknown[]) {
+    const x = probeRecord(f, FILL_FACE_KEYS);
+    if (x === null) return null;
+    const { id, preview, bottom, top, sides } = x;
+    if (!probeIdOrNull(id) || typeof preview !== 'boolean' || !probeCount(bottom) || !probeOneOf(HIDE_PROBE_FILL_TOPS, top) || !probeCount(sides)) return null;
+    faces.push({ id, preview, bottom, top, sides });
+  }
+  return { mode: r['mode'], faces };
 }
 
 /** メインの plates() の値(§16.13)。パスは返さない。 */

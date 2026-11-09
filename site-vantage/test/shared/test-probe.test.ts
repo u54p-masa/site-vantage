@@ -246,6 +246,7 @@ const HIDE_PROBE_REST = {
   plate: false,
   hoverId: null,
   panel: { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null, shown: null },
+  fill: { mode: 'bottom', faces: [] },
 } as const;
 
 describe('UT-6881 試験の口: parseHideVolumeProbe は outlines の形が合う値だけを受け、FloorMapProbe の drawn.hides は描いた立体の画面の多角形と入切・選択を受ける', () => {
@@ -323,7 +324,7 @@ describe('UT-7249 試験の口: parseHideVolumeProbe はセッション・ハン
     expect(parseHideVolumeProbe({ ...full, session: before })!.session).toEqual(before);
   });
   it('b. キーが欠ける・余る値は null', () => {
-    for (const k of ['outlines', 'preview', 'session', 'handles', 'gizmoHandles', 'plate', 'hoverId', 'panel'] as const) {
+    for (const k of ['outlines', 'preview', 'session', 'handles', 'gizmoHandles', 'plate', 'hoverId', 'panel', 'fill'] as const) {
       const { [k]: _drop, ...rest } = full;
       expect(parseHideVolumeProbe(rest)).toBeNull();
     }
@@ -369,5 +370,36 @@ describe('UT-7249 試験の口: parseHideVolumeProbe はセッション・ハン
       { preview: { id: 1, segments: 1, points: [], color: 1, widthPx: { bottom: 3, rest: 1 } } },
     ];
     for (const b of bad) expect(parseHideVolumeProbe({ ...full, ...b }), JSON.stringify(b)).toBeNull();
+  });
+});
+
+describe('UT-7278 試験の口: parseHideVolumeProbe は fill の形・mode と top の名前・数の型を確かめ、合わなければ全体を null にする', () => {
+  const P = { ...HIDE_PROBE_REST, outlines: [] } as const;
+  const face = { id: 'a', preview: false, bottom: 1, top: 'stripe', sides: 4 } as const;
+  it('UT-7278 a・b. 形の合う値はそのまま受ける', () => {
+    expect(parseHideVolumeProbe(JSON.parse(JSON.stringify(P)))).toEqual(P);
+    const b = { ...P, fill: { mode: 'all', faces: [face, { id: null, preview: true, bottom: 0, top: 'plain', sides: 0 }] } };
+    expect(parseHideVolumeProbe(JSON.parse(JSON.stringify(b)))).toEqual(b);
+  });
+  it('UT-7278 c. fill の欠け・null・faces が物は null', () => {
+    const { fill: _f, ...noFill } = P;
+    expect(parseHideVolumeProbe(noFill)).toBeNull();
+    expect(parseHideVolumeProbe({ ...P, fill: null })).toBeNull();
+    expect(parseHideVolumeProbe({ ...P, fill: { mode: 'bottom', faces: {} } })).toBeNull();
+  });
+  it('UT-7278 d. 名前の列にない値・型の違い・未知のキー・キーの欠けは null', () => {
+    const { sides: _s, ...noSides } = face;
+    const bad: unknown[] = [
+      { mode: 'side', faces: [] },
+      { mode: 'all', faces: [{ ...face, top: 'dashed' }] },
+      { mode: 'all', faces: [{ ...face, bottom: '1' }] },
+      { mode: 'all', faces: [{ ...face, sides: null }] },
+      { mode: 'all', faces: [{ ...face, id: 1 }] },
+      { mode: 'all', faces: [{ ...face, preview: 'true' }] },
+      { mode: 'all', faces: [{ ...face, extra: 1 }] },
+      { mode: 'all', faces: [noSides] },
+      { mode: 'all', faces: [], extra: 1 },
+    ];
+    for (const fill of bad) expect(parseHideVolumeProbe({ ...P, fill }), JSON.stringify(fill)).toBeNull();
   });
 });

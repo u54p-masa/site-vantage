@@ -1,22 +1,23 @@
-<!-- detailed-design.md のパーツ(§62 スペースクリア)。節番号(§)は通し番号。§62.15〜 はパーツ hide-volume-session.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md のパーツ(§62 スペースクリア)。節番号(§)は通し番号。§62.15〜§62.23 はパーツ hide-volume-session.md、§62.24〜 はパーツ hide-volume-fill.md。目次: ../detailed-design.md -->
 
 ## 62. スペースクリア(立体の中の点群を描かない)
 
-機能設計は functional-design.md §62(パーツ hide-volume.md・hide-volume-3d.md)。移植元は mmview2 の pointcloud-hide-volume(詳細設計 §3.3 のシェーダへの差し込みと形の表、§4.2 の幾何、セッションと操作パネル)。判定の式・形の表の詰め方・上限は移植元と同じにし、差し込み(IVION の素材への `onBeforeCompile`)は自前の材質の原文に置き換える。立体を置いて整えるセッション(状態・幾何・持ち手・ハンドル・操作パネル・窓)はパーツ hide-volume-session.md の §62.15〜§62.23 に置く。
+機能設計は functional-design.md §62(パーツ hide-volume.md・hide-volume-3d.md)。移植元は mmview2 の pointcloud-hide-volume(詳細設計 §3.3 のシェーダへの差し込みと形の表、§4.2 の幾何、セッションと操作パネル)。判定の式・形の表の詰め方・上限は移植元と同じにし、差し込み(IVION の素材への `onBeforeCompile`)は自前の材質の原文に置き換える。立体を置いて整えるセッション(状態・幾何・持ち手・ハンドル・操作パネル・窓)はパーツ hide-volume-session.md の §62.15〜§62.23、底面の縞の塗りと塗る範囲はパーツ hide-volume-fill.md の §62.24 に置く。
 
 ### 62.1. ファイル構成
 
 | ファイル | 区分 | 中身 |
 |---|---|---|
 | `src/shared/hide-volume.ts` | 新規 | 立体・保存の行・書き込みの操作の型、検証、矩形の判定と分解、行の列へ操作を当てる純関数(§62.2) |
-| `src/shared/bridge-api.ts` | 変更 | `Settings.hideVolumes`・`SettingsPatch.hideVolume`・`panels.hideVolume`・既定値・`parseSettingsPatch` の受け(§62.3・§62.21.1) |
-| `src/main/settings-store.ts` | 変更 | 読み・当て・インスタンスの削除での除き、`readHideVolumePanel`(§62.3) |
+| `src/shared/bridge-api.ts` | 変更 | `Settings.hideVolumes`・`SettingsPatch.hideVolume`・`panels.hideVolume`(塗る範囲 `fill` を含む)・既定値・`parseSettingsPatch` の受け(§62.3・§62.21.1・§62.24.7) |
+| `src/main/settings-store.ts` | 変更 | 読み・当て・インスタンスの削除での除き、`readHideVolumePanel`(§62.3・§62.24.7) |
 | `src/main/ipc.ts` | 変更 | `hideVolume` のインスタンスが登録済みかの確かめ(§62.3) |
 | `src/renderer/services/settings.service.ts` | 変更 | 写しへの当てと `panels.hideVolume` の重ね(§62.3) |
 | `src/renderer/view/hide-volume.ts` | 新規 | 上限、形の表、テクスチャ、ノードの行列、内外の判定、既定の名前、寄せる球(§62.4)。3D の枠線の描く項目・線分・見た目(§62.14) |
 | `src/renderer/view/hide-volume-session.ts` | 新規 | セッションの状態・遷移・保存の条件と理由・形状編集と高さの幾何・ポリゴン化・移動回転と再配置の式(§62.15〜§62.17)。three に触らない |
 | `src/renderer/view/hide-volume-handles.ts` | 新規 | 入力の持ち手 `HideSessionInput`(§62.18)、ハンドルの置き場と当たり、ハンドルの層 `HideHandleLayer`(§62.19) |
-| `src/renderer/view/hide-volume-layer.ts` | 新規 | 3D 表示の枠線とプレビューの層 `HideVolumeLayer`(§62.14) |
+| `src/renderer/view/hide-volume-layer.ts` | 新規 | 3D 表示の枠線とプレビューと塗りの層 `HideVolumeLayer`(§62.14・§62.24) |
+| `src/renderer/view/hide-volume-fill.ts` | 新規 | 縞の定数と描き方、塗りの面の頂点と UV、試験の口の数え方(§62.24) |
 | `src/renderer/view/model3d/gizmo.ts` | 変更 | `TransformGizmo.axes`(出す軸を絞る。§62.17.1)と `gizmoProbeHandles`(§62.23) |
 | `src/renderer/view/pick-hidden.ts`・`pick.ts`・`cloud-material.ts`・`cloud-view.ts` | 変更 | 描かない判定とピック(§62.5・§62.6、§12.12.3) |
 | `src/renderer/view/site-view-controller.ts` | 変更 | 計測の `accept` に `hiddenAt`(§62.6)、`useHideSession`(§62.18) |
@@ -25,18 +26,18 @@
 | `src/renderer/services/hide-volume.service.ts` | 新規 | 一覧・入切・セッション・保存・ホバー・2D フロアマップの移動(§62.7) |
 | `src/renderer/services/project-ports.ts` | 変更 | 領域削除の候補・名前・開く(§62.13、§63.6) |
 | `src/renderer/app.config.ts` | 変更 | `HideVolumeService` の提供、サイトの追従、始める前の片付けと排他の effect(§62.7・§62.22) |
-| `src/renderer/app/hide-volume-panel.ts`・`hide-volume-ui.ts` | 新規 | 右パネルの区画「スペースクリア」と埋め込み、区画の純関数と表(§62.10・§62.21.3) |
+| `src/renderer/app/hide-volume-panel.ts`・`hide-volume-ui.ts` | 新規 | 右パネルの区画「スペースクリア」と埋め込み、区画の純関数と表、塗る範囲のトグル(§62.10・§62.21.3・§62.24.8) |
 | `src/renderer/app/hide-volume-ops-panel.ts` | 新規 | 操作パネル `sv-hide-volume-ops-panel`(§62.20) |
 | `src/renderer/app/hide-volume-floating.ts` | 新規 | 浮く窓 `sv-hide-volume-floating`(§62.21.2) |
 | `src/renderer/app/app-shell.ts` | 変更 | 外枠に `<sv-hide-volume-floating />` |
 | `src/renderer/app/model3d/view-menu.ts`・`model3d-ui.ts` | 変更 | メニューの項目 `hideVolume`、アイコン `clearSpace`・`shapeEdit`・`attributesEdit`・`convertPolygon`(§62.22・§62.20) |
 | `src/renderer/app/model3d/model3d-row.ts`・`model3d-panel.ts` | 変更 | 「描画を編集」をセッションの間押せなくする(§62.22) |
 | `src/renderer/app/right-panel.ts`・`right-toolbar-layout.ts`・`src/shared/right-sections.ts` | 変更 | 区画 `hideVolume` の置き場・絵柄・名前(§62.10、§22.2・§22.3) |
-| `src/renderer/app/viewport.ts` | 変更 | 立体を 3D 表示へ渡す effect、枠線の層、セッションの持ち手と層とギズモの作成、メニュー、試験の口(§62.8・§62.14.7) |
+| `src/renderer/app/viewport.ts` | 変更 | 立体を 3D 表示へ渡す effect、枠線と塗りの層、セッションの持ち手と層とギズモの作成、メニュー、試験の口(§62.8・§62.14.7・§62.24.5・§62.24.6) |
 | `src/renderer/app/pane-3d.ts` | 変更 | `Pane3dHost.hideOutline` を副ペインに描く(§62.14.7) |
 | `src/renderer/app/floor-map.ts`・`services/floor-map.service.ts` | 変更 | 2D フロアマップの配線と `FloorMapDrawn.hides`(§62.9・§62.14.8) |
 | `src/renderer/view/view-engine.ts` | 変更 | `renderer.localClippingEnabled` を真にする(§62.14.5) |
-| `src/shared/test-probe.ts`・`src/main/test-hooks.ts` | 変更 | `hideVolume()` の口(§62.14.8・§62.23) |
+| `src/shared/test-probe.ts`・`src/main/test-hooks.ts` | 変更 | `hideVolume()` の口(§62.14.8・§62.23・§62.24.9) |
 | `src/renderer/i18n/{ja,en}.json` | 変更 | 名前空間 `hideVolume`(§62.11) |
 
 - 平面図(§10.4.3)でスペースクリアを描く・直す部品(2 つ目の `PlanInput`・2 つ目の `VolumeLayer`・`defaultRect`・`hideDraftOverlay`・高さの数値欄)は持たない。平面図と試験の口 `planToScreen` は体積の計測が使うので残る。
@@ -68,7 +69,7 @@
 - `settings-store.ts`: 読みで `readHideVolumeRows(o['hideVolumes'], instanceIds)`、更新で `applyHideVolumePatch`、インスタンスの削除で `filterSiteRows` を当てる(クロップの `crops` と同じ箇所に並べる)。
 - `ipc.ts`: `patch.hideVolume` のインスタンスが登録済みでなければ `badArgument`(クロップと同じ)。
 - `settings.service.ts`: 写しへ `applyHideVolumePatch` を当てる(main と同じ関数)。
-- 操作パネルの姿と位置は表示設定の `panels.hideVolume`(§62.21.1)。立体の行とは別に持つ(サイトによらない)。
+- 操作パネルの姿と位置は表示設定の `panels.hideVolume`(§62.21.1)、塗る範囲は同じ行の `fill`(§62.24.7)。立体の行とは別に持つ(サイトによらない)。
 
 ### 62.4. 純関数(`src/renderer/view/hide-volume.ts`)
 
@@ -183,7 +184,7 @@
 
 | 用途 | キー |
 |---|---|
-| 一覧・区画 | `hideVolume.vertices`・`hideVolume.defaultName`・`hideVolume.panel.*`(`nameFilterPlaceholder`・`empty`・`noMatch`)・`hideVolume.command.*`(`selectAll`・`clearSelection`・`sortDefault`・`sortAsc`・`sortDesc`・`hideSelected`・`unhideSelected`・`deleteSelected`・`add`)・`hideVolume.row.*`(`select`・`hideOn`・`hideOff`・`edit`・`editing`)・`hideVolume.dialog.*`(`deleteTitle`・`deleteConfirm`・`bulkDeleteMessage`)・`hideVolume.deleteConfirmTitle`・`hideVolume.deleteConfirmBody`・`hideVolume.deleteConfirmOk` |
+| 一覧・区画 | `hideVolume.vertices`・`hideVolume.defaultName`・`hideVolume.panel.*`(`nameFilterPlaceholder`・`empty`・`noMatch`)・`hideVolume.command.*`(`selectAll`・`clearSelection`・`sortDefault`・`sortAsc`・`sortDesc`・`hideSelected`・`unhideSelected`・`fillAllFaces`・`deleteSelected`・`add`)・`hideVolume.row.*`(`select`・`hideOn`・`hideOff`・`edit`・`editing`)・`hideVolume.dialog.*`(`deleteTitle`・`deleteConfirm`・`bulkDeleteMessage`)・`hideVolume.deleteConfirmTitle`・`hideVolume.deleteConfirmBody`・`hideVolume.deleteConfirmOk` |
 | メニュー | `hideVolume.menu.add` |
 | 操作パネル | `hideVolume.editor.titleCreate`・`titleEdit`・`nameLabel`・`cancel`・`save`・`shapeEditMode`・`attributesMode`・`convertPolygon`・`convertPolygonTip`・`deleteSelected`、`hideVolume.editor.guide.*`(§62.20.3)、`hideVolume.editor.reason.*`(`notPlaced`・`horizontalOnly`・`alwaysLevel`・`selectPoint`・`minVertices`・`invalidShape`)、`hideVolume.editor.name.*`(`empty`・`tooLong`)、`hideVolume.editor.reject.*`(`intersect`・`tooClose`・`vertexLimit`・`minVertices`) |
 | 帯・区画の名前 | `notice.hideVolumeSaveFailed`・`rightToolbar.section.hideVolume` |
@@ -196,7 +197,7 @@
 
 | 機能設計 | 詳細設計 |
 |---|---|
-| §62.3 | §62.7・§62.10 |
+| §62.3 | §62.7・§62.10・§62.24.8 |
 | §62.4.1 | §62.15・§62.18・§62.22 |
 | §62.4.2 | §62.20・§62.21 |
 | §62.4.3・§62.4.4 | §62.16・§62.18.1 |
@@ -208,12 +209,12 @@
 | §62.5 | §62.4・§62.5・§62.6 |
 | §62.6 | §62.6 |
 | §62.7 | §62.9 |
-| §62.8 | §62.2・§62.3・§62.7 |
-| §62.9 | §62.14.8・§62.23 |
+| §62.8 | §62.2・§62.3・§62.7・§62.24.7 |
+| §62.9 | §62.14.8・§62.23・§62.24.9 |
 | §62.13 | §62.6・§62.7・§62.13・§62.22 |
-| §62.14 | §62.14・§62.19 |
+| §62.14 | §62.14・§62.19・§62.24(§62.14.10〜§62.14.12) |
 
-単体試験は test-unit/hide-volume.yml(UT-6850〜UT-6899。§62.2〜§62.14)と test-unit/hide-volume-2.yml・hide-volume-3.yml(UT-7200〜UT-7249。§62.15〜§62.23 と、§62.2・§62.3 の足した分)に置く。hide-volume-2.yml の帯の区分:
+単体試験は test-unit/hide-volume.yml(UT-6850〜UT-6899。§62.2〜§62.14)と test-unit/hide-volume-2.yml・hide-volume-3.yml(UT-7200〜UT-7249。§62.15〜§62.23 と、§62.2・§62.3 の足した分)に置き、塗り(§62.24)は UT-7250〜UT-7279(帯の区分は §62.24.11)に置く。hide-volume-2.yml の帯の区分:
 
 | 帯 | 対象 | 試し方 |
 |---|---|---|
@@ -235,7 +236,7 @@
 
 ### 62.14. 3D 表示の枠線の層(`hide-volume-layer.ts`)
 
-機能設計 §62.14・§62.9。描き方の元は mmview2 の `pc-hide-volume-scene.ts`(`PcHideOutlineScene`: 底面・上面の多角形と縦の辺を `LineSegments2` で、手前と奥の 2 回描き)。保存した立体の色・太さ・線の種類は 2D フロアマップ(§62.9 の `MAP_HIDE_*`)に揃える。セッションのプレビューは移植元の水色の線、行のホバーは移植元のマゼンタにする。縞の塗りは持たない。ハンドル・上面の塗り・基準面の板・ギズモはこの層に入れず、§62.19 の層に置く(深度の描き分けをせずいつも手前に描くので、材質と描く順が違う)。
+機能設計 §62.14・§62.9。描き方の元は mmview2 の `pc-hide-volume-scene.ts`(`PcHideOutlineScene`: 底面・上面の多角形と縦の辺を `LineSegments2` で、手前と奥の 2 回描き)。保存した立体の色・太さ・線の種類は 2D フロアマップ(§62.9 の `MAP_HIDE_*`)に揃える。セッションのプレビューは移植元の水色の線、行のホバーは移植元のマゼンタにする。縞の塗りは同じ群の子の群に置く(§62.24)。ハンドル・高さのドラッグ中の水色の上面・基準面の板・ギズモはこの層に入れず、§62.19 の層に置く(深度の描き分けをせずいつも手前に描くので、材質と描く順が違う)。
 
 #### 62.14.1. 責務の分割
 
@@ -292,11 +293,11 @@
 
 | 口 | 中身 |
 |---|---|
-| `group` | 名前 `sv-hide-volume-outline` の `Group`。項目が無ければ `visible` 偽 |
-| `update(state)` | `hideOutlineItems` と原点から作る鍵が前と同じなら何もしない。違えば中身を解放して作り直す。null は空と同じ |
+| `group` | 名前 `sv-hide-volume-outline` の `Group`。項目が無ければ `visible` 偽。塗りの子の群を持つ(§62.24.5) |
+| `update(state)` | `hideOutlineItems` と原点と塗る範囲から作る鍵が前と同じなら何もしない。違えば枠線を解放して作り直し、塗りは項目ごとに使い回す(§62.24.5)。null は空と同じ |
 | `setView(planes, width, height)` | プライマリの切り取りと線の解像度(CSS px)。値が前と同じなら材質に触らない |
 | `pushView(planes, width, height)`・`popView()` | 副ペインを描く間だけ差し替え、戻す(`CloudView.pushCrop` と同じ形) |
-| `probe()` | 試験の口の `outlines`(§62.14.8) |
+| `probe()` | 試験の口の `outlines`(§62.14.8)。塗りの口 `probeFill()` と `setTopFill(on)` は §62.24.6・§62.24.9 |
 | `dispose()` | geometry と材質を解放し、群をシーンから外す |
 
 - ピックに掛けない: 全オブジェクトの `raycast` を空にし、`frustumCulled` を偽にする。点を拾う側(`cloudPickable`)は点群のノードだけを見、印の ID の段(`pickMarks`)は群でない対象を `keep` で落とすので、層を拾う源にも 3D モデルの選択(model3d の当たり)にも登録しない。3D 表示で線を押しても立体は選ばない。
@@ -304,7 +305,7 @@
 
 #### 62.14.7. 更新の契機(`viewport.ts`)
 
-- effect: `controller()`・`hide.volumes()`・`hide.selectedId()`・`hide.hoverId()`・`hide.session()` を読み、untracked で `update(c === null ? null : state)` と `requestRender()`。足す・消す・保存・入切・すべての入切・選択・ホバー・2D フロアマップのドラッグ(途中の `mapMove(…, false)` と取り消しの `mapCancel` も `volumes` を替える)・セッションの形の変化(ドラッグの途中を含む)は全部この signal を通る。サイト・インスタンスの切り替えは `follow` が一覧を置き換えてセッションを捨てるので、前のサイトの線は残らない。
+- effect: `controller()`・`hide.volumes()`・`hide.selectedId()`・`hide.hoverId()`・`hide.session()`・設定の `panels.hideVolume.fill` を読み、untracked で `update(c === null ? null : state)` と `requestRender()`。足す・消す・保存・入切・すべての入切・選択・ホバー・2D フロアマップのドラッグ(途中の `mapMove(…, false)` と取り消しの `mapCancel` も `volumes` を替える)・セッションの形の変化(ドラッグの途中を含む)は全部この signal を通る。サイト・インスタンスの切り替えは `follow` が一覧を置き換えてセッションを捨てるので、前のサイトの線は残らない。
 - 描く前の同期: `#start` で `engine.beforeEachRender` に、`setView(hideClipPlanes(c.view.crop, c.view.depth), engine.width, engine.height)` を登録する。奥行きのスラブは `CloudView` が持ち signal でないこと、クロップとスラブを替える操作は必ず描き直しを頼むことから、effect でなく描く直前に読む。大きさの変化も同じ所で拾う。
 - 層は field で作り、`#start` で `engine.scene.add(group)`。`ngOnDestroy` で同期の登録を外して `dispose()`。
 - 副ペイン(`pane-3d.ts`): `Pane3dHost.hideOutline()`(層か null)を足す。`prepare` は点群・パノラマのどちらの分岐でも群を `only` に足し、`before(scale)` でペインのクロップを当てた後に `pushView(hideClipPlanes(c.view.crop, c.view.depth), f.width × scale, f.height × scale)`、`after` で `popView()`。

@@ -313,9 +313,9 @@ updated: 2026-11-08
 - 階(落下先の Z): 偽 IVION の `setSiteModel(150, …)` でドールハウス棟に階 1 つ(`scs_z_min` 0・`scs_z_max` 3)を置く。
 - ライブラリ: アイテムの登録は `e2e/model3d.spec.ts` と同じ(`library-add`・`library-add-file`)。ドロップは `library-item` を `view-canvas` の点の px へドラッグする。
 
-### 2.20. スペースクリアの試験(FT-4400〜FT-4429)
+### 2.20. スペースクリアの試験(FT-4400〜FT-4439)
 
-ケースは `test-functional/hide-volume.yml`(効き目・入切・保存・2D フロアマップ・枠線)と `test-functional/hide-volume-2.yml`(3D 表示で置いて整える操作)。見本は `site-vantage/e2e/hide-volume.spec.ts`。形の表・判定の式・保存の検証・幾何の細部(自己交差の判定・高さの換算・頂点の上限・既定の名前の N)は単体試験(`test-unit/hide-volume.yml`)が持つ。
+ケースは `test-functional/hide-volume.yml`(効き目・入切・保存・2D フロアマップ・枠線)と `test-functional/hide-volume-2.yml`(3D 表示で置いて整える操作)と `test-functional/hide-volume-3.yml`(縞の塗りと塗る範囲)。見本は `site-vantage/e2e/hide-volume.spec.ts`。形の表・判定の式・保存の検証・幾何の細部(自己交差の判定・高さの換算・頂点の上限・既定の名前の N)は単体試験(`test-unit/hide-volume.yml`)が持つ。
 
 - 部屋: ドールハウス棟(§2.13。ID 150)と、2D フロアマップを使うケース(FT-4404・FT-4406)の地図棟(§2.12。ID 140)。どちらも部屋はサイト座標 x 50〜62・y 60〜68・z 0〜3 で、−x の壁(x 50)が緑、+x の壁(x 62)が赤、床(z 0)が灰。偽 IVION は `extraSites` に `dollhouseRoomSite()`(足場は `e2e/dollhouse.spec.ts`)か `panoMapSite()`(足場は `e2e/map-crop.spec.ts` の launch。`setSiteModel(140, mapSiteModel())` も呼ぶ)を足して立てる。地図棟の 2D フロアマップは口 F の open が真で maps + tiles が 1 以上になるまで待つ。
 - 手順 HR(部屋): 手順 L の後、F1 に手順 G。部屋のサイトを開いて落ち着くのを待ち、手順 RT で `hideVolume` を開く。`view-fit` を押し、視点の向きを上から(`view-orient-top`)にして落ち着くのを待つ。
@@ -336,6 +336,10 @@ updated: 2026-11-08
 - 手順 HM(緑の壁を囲む): 手順 HA((50.5, 64, 0))、手順 HD((−,−), (qx − 1, 59.5, qz))、手順 HD((+,+), (qx + 1, 68.5, qz))。視点の向きを鳥瞰(`view-orient-bird`)にして落ち着くのを待ち、手順 HD(高さ, (qx, 64, 3.5))。口 HS の `vertices`・`bottom`・`top` を V0 と控えて `hide-volume-save` を押し、視点の向きを上からへ戻して落ち着くのを待つ。
 - hideVolumes: `user-data` の settings.json の `hideVolumes`(インスタンスの ID・サイトの ID・立体の列の行。機能設計 §62.8)。「F1・ドールハウス棟の行」は `instances` の F1 の ID と ID 150 の行。
 - 手順 MW(地図の位置): 口 F の `drawn.hides`(立体ごとの `{ id, points, enabled, selected }`。points は `floor-map-canvas` の左上からの px)を読む。「立体の中心」は points の平均、「x へ d m 分」は多角形の x の幅の px ÷ 立体の x の幅(m)を 1 m あたりの px とした移動。地図のドラッグは §2.8 の D と同じく 10 回に分けて動かす。
+- 塗り(FT-4430〜): トグル `hide-volume-fill`(`aria-pressed` が真 = 全面、題は `title`)。設定は settings.json の `panels.hideVolume.fill`。口 HL は `hideVolume().fill` の `mode`(`bottom` / `all`)と `faces`(項目ごとに `{id, preview, bottom, top, sides}`。`top` は `none` / `stripe` / `plain`(水色の面))。
+- 黄の画素は R と G がともに B より 40 以上大きい画素(枠線の赤・壁の緑・床の灰を数えない)、黒の縞の画素は黄でなく R・G・B の差が 30 以内で、輝度が手順 HY の外側の床の平均の 0.85 倍未満の画素。
+- 手順 HY(範囲): 範囲を口 P の `project` で px の多角形に写し、その中の `view-canvas` の画素を数える。「底面の内側」は底面の多角形を 0.1 m 内側へ縮めた範囲、「底面の外側」は 0.1〜0.4 m 外側の帯、「箱」は立体の 8 隅の px の凸包、「p の 0.4 m 角」は p を中心とする水平な 0.4 m 四方。
+- 手順 HU(p): 手順 HA(p) の後、`hide-volume-mode-move` で `hide-volume-move-step` を 100 にして `hide-volume-move-z-plus` を 1 回押し(底面 qz + 0.1)、`hide-volume-save` を押す。
 
 ## 3. 方針
 
@@ -352,9 +356,9 @@ updated: 2026-11-08
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-09(スペースクリアのセッションの間に向き・固定が押せない不具合(results の common_causes[16])の修正の後の再試験 FT-4400・FT-4401・FT-4402・FT-4404・FT-4405・FT-4406・FT-4411・FT-4417・FT-4422 の 9 件。ローカルの Electron + 偽 IVION のドールハウス棟・地図棟。描画は SwiftShader)
-- 合否: 9 件中 pass 9 / fail 0 / blocked 0(e2e/hide-volume.spec.ts・hide-volume-2.spec.ts。FT-4417 は 4 回中 1 回だけ Esc の後のハンドルの位置の読みで fail → results の common_causes[17])
-- タスク: [20261108-site-vantage-hide-volume-mmview2-ops](../../tasks/done/20261108-site-vantage-hide-volume-mmview2-ops.md)
+- 最終実施: 2026-11-09(スペースクリアの縞の塗りと塗る範囲の新規 FT-4430〜FT-4436 の 7 件。ローカルの Electron + 偽 IVION のドールハウス棟。描画は SwiftShader)
+- 合否: 7 件中 pass 7 / fail 0 / blocked 0(e2e/hide-volume-3.spec.ts。画素のしきい値は仕様の仮の値のまま)
+- タスク: [20261109-site-vantage-hide-volume-stripe-fill](../../tasks/done/20261109-site-vantage-hide-volume-stripe-fill.md)
 - 最終実施(簡易物理の索引の方式): 2026-11-08(新規 FT-4781〜FT-4790 と回帰 FT-4700〜FT-4709 の 20 件。ローカルの Electron + 偽 IVION のドールハウス棟・斜め仕切り棟。描画は SwiftShader)。合否は 20 件中 pass 20 / fail 0 / blocked 0(e2e/model-physics-mode.spec.ts・model-physics.spec.ts。FT-4788 の底の下限を 0.366 v へ補正)。タスク: [20261108-site-vantage-physics-index-bitmap](../../tasks/done/20261108-site-vantage-physics-index-bitmap.md)
 - 最終実施(簡易物理の索引のタイル単位の構築と塊の読み書き): 2026-11-08(新規 FT-4791〜FT-4794 と回帰 FT-4781〜FT-4790・FT-4700〜FT-4709 の 24 件。ローカルの Electron + 偽 IVION のドールハウス棟・斜め仕切り棟。描画は SwiftShader)。合否は 24 件中 pass 24 / fail 0 / blocked 0(e2e/model-physics-mode.spec.ts・model-physics.spec.ts。FT-4783・FT-4792・FT-4794 は、キャッシュを読む間の段階の無い「構築中 0%」を作り直しと区別する判定へ補正して流し直した)。タスク: [20261108-site-vantage-physics-index-tiled-build](../../tasks/done/20261108-site-vantage-physics-index-tiled-build.md)
 - 最終実施(簡易物理のドラッグが重い不具合の修正の回帰): 2026-11-08(FT-4700〜FT-4709・FT-4730〜FT-4794 の 75 件を e2e/model-physics.spec.ts・model-physics-mode.spec.ts・model-physics-ops.spec.ts・model-physics-ops-2.spec.ts そのままで。ローカルの Electron + 偽 IVION。描画は SwiftShader)。合否は 75 件中 pass 75 / fail 0 / blocked 0(FT-4749 は通しの 1 回目で落ち、単独の流し直し 2 回で pass の間欠)。タスク: [20261108-site-vantage-physics-drag-slow](../../tasks/done/20261108-site-vantage-physics-drag-slow.md)

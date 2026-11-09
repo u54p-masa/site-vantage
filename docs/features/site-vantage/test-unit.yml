@@ -15,7 +15,7 @@
 meta:
   feature: site-vantage
   kind: unit
-  updated: 2026-11-08
+  updated: 2026-11-09
   framework: |-
     vitest + @vitest/coverage-v8(版は bundle-editor と同じ。詳細設計 §1.1)。実行環境は devcontainer の Node 22。cwd は site-vantage/。対象は test/**/*.test.ts。
     1. Electron は起こさない。main と preload は test/main/fake-electron.ts と vi.mock('electron') で差し替える。safeStorage・session・shell・ipcMain も偽物にする。
@@ -75,7 +75,7 @@ meta:
     # CAD 変換の部品(TS): npx vitest run test/shared/cad-api test/shared/result test/shared/test-probe test/main/cad test/main/preload test/main/ipc test/main/test-hooks test/renderer/view/model3d/occt-convert-switch test/renderer/view/model3d/model-loader test/renderer/view/model3d/occt-result-json test/renderer/services/cad-status.service test/renderer/services/model-load.service test/renderer/app/model3d/cad-convert-dialog test/renderer/app/model3d/cad-convert-badge test/renderer/app/model3d/model3d-clone-sources test/renderer/app/model3d/place-dialog test/renderer/app/model3d/model-preview test/scripts/package/builder-config test/scripts/package/verify
     # CAD 変換の部品(sv_cad。OCP の入った cad の環境): cd /workspace/site-vantage/cad && uv run pytest tests
     # パノラマの画質調整: npx vitest run test/shared/pano-adjust test/renderer/view/pano-adjust-math test/renderer/view/pano-adjust-sampler test/renderer/view/pano-adjust-shader test/renderer/view/pano-sphere test/renderer/services/pano-adjust.service test/renderer/app/pano-adjust-sources test/renderer/app/center-layout-sources test/shared/bridge-api test/main/settings-store test/renderer/services/settings.service
-    # スペースクリア: npx vitest run test/shared/hide-volume test/shared/bridge-api test/shared/test-probe test/main/settings-store test/main/hide-volume-panel-settings test/main/test-hooks test/renderer/view/hide-volume test/renderer/view/hide-volume-layer test/renderer/view/hide-volume-session test/renderer/view/hide-volume-handles test/renderer/view/model3d/gizmo test/renderer/view/model3d/input-arbiter test/renderer/view/pick-hidden test/renderer/view/site-view-controller test/renderer/services/hide-volume.service test/renderer/services/settings.service test/renderer/app/hide-volume-ui test/renderer/app/hide-volume-sources test/renderer/app/model3d/draw-sources test/renderer/app/model3d/model3d-ui
+    # スペースクリア: npx vitest run test/shared/hide-volume test/shared/bridge-api test/shared/test-probe test/main/settings-store test/main/hide-volume-panel-settings test/main/test-hooks test/renderer/view/hide-volume test/renderer/view/hide-volume-layer test/renderer/view/hide-volume-fill test/renderer/view/hide-volume-session test/renderer/view/hide-volume-handles test/renderer/view/model3d/gizmo test/renderer/view/model3d/input-arbiter test/renderer/view/pick-hidden test/renderer/view/site-view-controller test/renderer/services/hide-volume.service test/renderer/services/settings.service test/renderer/app/hide-volume-ui test/renderer/app/hide-volume-sources test/renderer/app/model3d/draw-sources test/renderer/app/model3d/model3d-ui
     # 3D 表示で描く多角形・矩形の立体: npx vitest run test/renderer/view/model3d/draw-geometry test/renderer/view/model3d/draw-model test/renderer/view/model3d/draw-session test/renderer/view/model3d/draw-controller test/renderer/services/model3d-draw.service test/renderer/app/model3d/draw-sources test/renderer/app/model3d/model3d-ui test/renderer/view/model3d/model-loader test/renderer/services/placement-catalog.service
   command: |-
     cd /workspace/site-vantage
@@ -114,7 +114,7 @@ meta:
     3D モデルの簡易物理: shared/model-physics.ts、renderer/physics/ の occupancy-index.ts・index-build.ts・physics-protocol.ts・surface-normal.ts・height-map.ts・contact.ts・drop.ts・sweep.ts は分岐 100%。index-run.ts・index-cache.ts・model-shape.ts、main/physics-index-store.ts、services/model-physics.service.ts は分岐 90% 以上。除外は physics.worker.ts(入口)・view/model3d/physics-marks.ts・app/model3d/model-physics-panel.ts(詳細設計 §65.1)。
     Python の環境(共通の作り方): main/python-env/ の pyenv-paths.ts・pyenv-builder.ts・pyenv-check.ts は分岐 100%。scripts/fetch-uv.ts・scripts/package/uv-bundle.ts は分岐 90% 以上(詳細設計 §66)。
     CAD 変換の部品: shared/cad-api.ts、main/cad/cad-paths.ts・cad-record.ts・cad-check.ts・glb-to-occt.ts は分岐 100%。main/cad/cad-install-job.ts・cad-convert-run.ts・cad-service.ts・cad-ipc.ts、services/cad-status.service.ts は分岐 90% 以上。view/model3d/occt-convert-switch.ts は分岐 100%。除外は app/model3d/cad-convert-dialog.ts と変換の札(app/** の除外どおり。原文と辞書の照合で見る)。sv_cad は pytest-cov の分岐 90% 以上(詳細設計 §67)。
-    スペースクリア: shared/hide-volume.ts、view/hide-volume.ts・hide-volume-session.ts は分岐 100%。view/hide-volume-handles.ts、services/hide-volume.service.ts は分岐 90% 以上(map-hide-volume.ts はこのタスクで触っていないので今の値 60% を参考として記録し、2D フロアマップの改修時に 90% へ上げる)。app/hide-volume-ui.ts は renderer/app/** の除外どおり分母に数えない(詳細設計 §62.12)。
+    スペースクリア: shared/hide-volume.ts、view/hide-volume.ts・hide-volume-session.ts・hide-volume-fill.ts は分岐 100%。view/hide-volume-handles.ts、services/hide-volume.service.ts は分岐 90% 以上(map-hide-volume.ts はこのタスクで触っていないので今の値 60% を参考として記録し、2D フロアマップの改修時に 90% へ上げる)。app/hide-volume-ui.ts は renderer/app/** の除外どおり分母に数えない(詳細設計 §62.12)。
     パノラマの表示と 2D フロアマップ: shared/viewer-api.ts、main/viewer/gridmap.ts、view/pano-look.ts・floor-map-geom.ts は分岐 100%。main/viewer/viewer-service.ts・viewer-ipc.ts、services/pano-view.service.ts・floor-map.service.ts は分岐 90% 以上。除外は view/pano-sphere.ts・pano-view-controller.ts・app/floor-map.ts(詳細設計 §21.6)。
   parts:                                # ケース本体(この順で連結して読む)
     - test-unit/main-ivion.yml          # IvionClient・AuthFlow(帯は UT-1〜UT-49 / UT-W1〜UT-W19)
@@ -220,6 +220,7 @@ meta:
     - test-unit/hide-volume.yml         # スペースクリア: 保存の形と検証・形の表と判定の純関数・材質と CloudView・HideVolumeService・2D フロアマップの純関数・ピックの条件・小区画と配線の原文と辞書・3D 表示の枠線とプレビューの層(hide-volume-layer.ts)と試験の口(帯は UT-6850〜UT-6899)
     - test-unit/hide-volume-2.yml       # スペースクリアのセッション 1: 状態と遷移・保存の条件・形状編集の幾何・移動と回転と再配置の式・TransformGizmo.axes(帯は UT-7200〜UT-7249 を hide-volume-2・3 で分ける。ここは UT-7200〜UT-7227。UT-7209・UT-7219・UT-7227 は予備)
     - test-unit/hide-volume-3.yml       # スペースクリアのセッション 2: 持ち手 HideSessionInput と層 HideHandleLayer・HideVolumeService のセッション・データと設定 panels.hideVolume・操作パネルと窓と埋め込みとメニューの原文と辞書・試験の口(UT-7228〜UT-7249)
+    - test-unit/hide-volume-4.yml       # スペースクリアの塗り: 縞の定数と描き方・面の幾何(hide-volume-fill.ts)・層の塗りの子の群・高さのドラッグ中の上面・設定 panels.hideVolume.fill・トグルと絵柄と辞書・試験の口 fill(帯は UT-7250〜UT-7279。区分は詳細設計 §62.24.11)
     - test-unit/project-explorer.yml    # プロジェクトエクスプローラー: 文書の検証とツリーの純関数・main の保存と口・ProjectService と配線・各機能の created・区画の原文と辞書(帯は UT-6900〜UT-6949)
     - test-unit/model3d-floating.yml    # 3D モデルの操作パネルの切り離し: 窓の位置の純関数・設定の panels.model3d・宿と窓の原文と辞書(帯は UT-6950〜UT-6999)
     - test-unit/model-physics.yml      # 3D モデルの簡易物理: 設定と鍵・索引の純関数と worker・実行・キャッシュと main の置き場と IPC・形・高さマップ・面の向き・当たり(帯は UT-7000〜UT-7099 を model-physics*.yml の 4 パーツで分ける。このパーツは UT-7000〜UT-7024)

@@ -1,4 +1,4 @@
-<!-- detailed-design.md のパーツ(§62.15〜 スペースクリアのセッション・操作パネル)。節番号(§)は通し番号。§62.1〜§62.14 は hide-volume.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md のパーツ(§62.15〜§62.23 スペースクリアのセッション・操作パネル)。節番号(§)は通し番号。§62.1〜§62.14 は hide-volume.md、§62.24〜 は hide-volume-fill.md。目次: ../detailed-design.md -->
 
 ### 62.15. セッションの状態と遷移(`view/hide-volume-session.ts`)
 
@@ -138,7 +138,7 @@ stateDiagram-v2
 | 矩形の角 | 白の地に水色の縁の四角、12 px |
 | 頂点の印(形状編集以外) | 水色の円、6 px |
 | 高さのハンドル | 水色の箱。幅 22 px、厚さ 22 × 0.6 px(上面の中心の奥行きでの 1 px の長さを掛けた m) |
-| 上面の塗り | 高さのドラッグの間だけ、上面の形(`ShapeGeometry`。凹形も形どおり)を水色・不透明度 0.3 |
+| 上面の塗り | 高さのドラッグの間だけ、上面の形(`ShapeGeometry`。凹形も形どおり)を水色・不透明度 0.3。全面のときは塗りの層がプレビューの縞の上面を隠す(§62.24.6) |
 | 基準面の板 | `hidePivotPlate` の 4 隅の面を `0xff6600`・不透明度 0.6、両面 |
 
 - 口: `group`(名前 `sv-hide-volume-handles`)・`update(view)`(`HideHandleView` = `camera`・`heightPx`(描く面の CSS px の高さ。px の大きさを m へ直す `metersPerPx` に使う)・ハンドル・印・上面・板。null で全部消す)・`probe()`・`dispose()`。円と四角はカメラへ向けた面を、`metersPerPx` で画面の px の大きさに縮める(§69 の draw-layer.ts と同じ作法)。
@@ -191,7 +191,7 @@ stateDiagram-v2
 
 #### 62.21.1. 設定 `panels.hideVolume`
 
-- `HideVolumePanelSettings` = `dock`(`'embed' \| 'float'`)・`x`・`y`・`width`(§64.2 の `Model3dPanelSettings` と同じ範囲と意味)・`embedHeight`(埋め込みの高さの px。null は既定の式)。既定 `{ dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null }`。
+- `HideVolumePanelSettings` = `dock`(`'embed' \| 'float'`)・`x`・`y`・`width`(§64.2 の `Model3dPanelSettings` と同じ範囲と意味)・`embedHeight`(埋め込みの高さの px。null は既定の式)・`fill`(塗る範囲。§62.24.7)。既定 `{ dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null, fill: 'bottom' }`。
 - `AppSettings.panels.hideVolume` と `SettingsPatch.panels.hideVolume?: Partial<…>`。`parseSettingsPatch` の `panels` に `hideVolume` を足し、`parseHideVolumePanelPatch` は知らないキー・範囲の外で null。`embedHeight` は null か `SETTINGS_LIMITS.hideVolumeEmbed`(100〜20000)の数。読み直し `readHideVolumePanel` は §64.2 の `readModel3dPanel` と同じ落とし方(範囲の外は既定)。重ねは他の `panels` と同じ。
 - 3D モデルの `panels.model3d` と別の行にする: 姿と位置を別に覚える(機能設計 §62.4.2)。
 

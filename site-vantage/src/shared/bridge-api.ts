@@ -122,13 +122,22 @@ export interface Model3dPanelSettings {
   readonly width: number;
 }
 
-/** スペースクリアの操作パネルの姿と浮いた窓の位置・幅(Model3dPanelSettings と同じ範囲と意味)と、埋め込みの高さ(px。null は既定の式。詳細設計 §62.21.1)。 */
+/** スペースクリアの塗る範囲(底面だけか、全面か。詳細設計 §62.24.7)。 */
+export const HIDE_FILL_MODES = ['bottom', 'all'] as const;
+export type HideFillMode = (typeof HIDE_FILL_MODES)[number];
+
+export function isHideFillMode(v: unknown): v is HideFillMode {
+  return (HIDE_FILL_MODES as readonly unknown[]).includes(v);
+}
+
+/** スペースクリアの操作パネルの姿と浮いた窓の位置・幅(Model3dPanelSettings と同じ範囲と意味)と、埋め込みの高さ(px。null は既定の式。詳細設計 §62.21.1)と、塗る範囲(§62.24.7)。 */
 export interface HideVolumePanelSettings {
   readonly dock: Model3dPanelDock;
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly embedHeight: number | null;
+  readonly fill: HideFillMode;
 }
 
 /** 中央パネルのペインの種類(プライマリビュー・地図・点群の立面。詳細設計 §58.2)。 */
@@ -362,7 +371,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     right: { open: true, width: SETTINGS_LIMITS.rightPanel.default, section: DEFAULT_RIGHT_SECTION },
     map: { open: true, height: SETTINGS_LIMITS.mapPanel.default, rotation: 0 },
     model3d: { dock: 'embed', x: 16, y: 16, width: 280 },
-    hideVolume: { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null },
+    hideVolume: { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null, fill: 'bottom' },
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
@@ -1004,17 +1013,19 @@ export function isHideVolumeEmbedHeight(v: unknown): v is number | null {
 /** panels.hideVolume の変更(詳細設計 §62.21.1)。知らないキー・範囲の外は null。 */
 export function parseHideVolumePanelPatch(v: unknown): Partial<HideVolumePanelSettings> | null {
   if (!isRecord(v)) return null;
-  if (Object.keys(v).some((k) => k !== 'dock' && k !== 'x' && k !== 'y' && k !== 'width' && k !== 'embedHeight')) return null;
+  if (Object.keys(v).some((k) => k !== 'dock' && k !== 'x' && k !== 'y' && k !== 'width' && k !== 'embedHeight' && k !== 'fill')) return null;
   if (v['dock'] !== undefined && v['dock'] !== 'embed' && v['dock'] !== 'float') return null;
   for (const k of ['x', 'y'] as const) if (v[k] !== undefined && !isModel3dPanelCoord(v[k])) return null;
   if (v['width'] !== undefined && !isModel3dPanelWidth(v['width'])) return null;
   if (v['embedHeight'] !== undefined && !isHideVolumeEmbedHeight(v['embedHeight'])) return null;
+  if (v['fill'] !== undefined && !isHideFillMode(v['fill'])) return null;
   return {
     ...(v['dock'] === undefined ? {} : { dock: v['dock'] as Model3dPanelDock }),
     ...(v['x'] === undefined ? {} : { x: v['x'] as number }),
     ...(v['y'] === undefined ? {} : { y: v['y'] as number }),
     ...(v['width'] === undefined ? {} : { width: v['width'] as number }),
     ...(v['embedHeight'] === undefined ? {} : { embedHeight: v['embedHeight'] as number | null }),
+    ...(v['fill'] === undefined ? {} : { fill: v['fill'] as HideFillMode }),
   };
 }
 

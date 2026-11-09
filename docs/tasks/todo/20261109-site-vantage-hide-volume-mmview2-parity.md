@@ -16,7 +16,7 @@ flow: impl-first
 
 ## 1. やりたいこと
 
-mmview2 のコード(`ng-apps/projects/mmview2` の `pc-hide-volume-*` と `cad/cad-transform-gizmo.ts`)を正として、スペースクリアの操作と表示の違いをなくす。設計書と mmview2 のコードが食い違うときはコードを採る。塗り(縞・塗る範囲)は [20261109-site-vantage-hide-volume-stripe-fill](../doing/20261109-site-vantage-hide-volume-stripe-fill.md) で扱う。
+mmview2 のコード(`ng-apps/projects/mmview2` の `pc-hide-volume-*` と `cad/cad-transform-gizmo.ts`)を正として、スペースクリアの操作と表示の違いをなくす。設計書と mmview2 のコードが食い違うときはコードを採る。塗り(縞・塗る範囲)は [20261109-site-vantage-hide-volume-stripe-fill](../done/20261109-site-vantage-hide-volume-stripe-fill.md) で扱う。
 
 ## 2. 決定事項(interactive: false。推奨で進める)
 

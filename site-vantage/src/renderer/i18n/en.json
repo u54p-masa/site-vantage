@@ -2710,6 +2710,7 @@
       "sortDesc": "Order: name, Z to A (click to restore the default order)",
       "hideSelected": "Hide selected",
       "unhideSelected": "Unhide selected",
+      "fillAllFaces": "Fill side and top faces",
       "deleteSelected": "Delete selected Clear Spaces",
       "add": "Add"
     },

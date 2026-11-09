@@ -3,7 +3,7 @@
 // 判定の順と式は頂点シェーダ(cloud-material.ts の svHidden)と同じにする(移植元は mmview2 pointcloud-hide-volume 詳細設計 §3.3・§4.2)。
 import { depthClipPlanes, type DepthSlab } from './crop-mode.ts';
 import { DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three';
-import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
+import type { AffineMatrix12, HideFillMode } from '../../shared/bridge-api.ts';
 import { HIDE_VOLUME_LIMITS, type HideVolume } from '../../shared/hide-volume.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { Vec2 } from '../volume/polygon.ts';
@@ -180,6 +180,8 @@ export interface HideVolumeLayerState {
   readonly selectedId: string | null;
   readonly hoverId: string | null;
   readonly session: HideOutlineSession | null;
+  /** 塗る範囲(無ければ底面だけ。詳細設計 §62.24.5)。hideOutlineItems は見ない。 */
+  readonly fill?: HideFillMode;
 }
 
 /** 描く項目 1 つ(id は追加のセッションなら null)。 */

@@ -21,6 +21,8 @@ export const HIDE_VOLUME_ICONS = {
   hideOff: BOX_WITH_POINTS,
   trash: ['M4 7h16M9 7V5h6v2M6.5 7l1 13h9l1-13M10 11v6M14 11v6'],
   add: ['M12 5v14M5 12h14'],
+  // 塗る範囲の全面(MM PC_HIDE_FILL_ALL_ICON。立方体の線画の手前の面に斜線。詳細設計 §62.24.8)
+  fillAll: ['M4 9l4-4h12v11l-4 4H4Z', 'M4 9h12v11M16 9l4-4', 'M4 13l4-4M4 17l8-8M7 20l9-9M11 20l5-5'],
   // 行の編集(MM LIST_EDIT_ICON)
   edit: ['M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4'],
   // 埋め込みの見出しの閉じる(MM panel-embed-split.ts の閉じる)

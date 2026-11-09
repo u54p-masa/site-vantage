@@ -2710,6 +2710,7 @@
       "sortDesc": "並び順: 名前の降順(押すと元の並び)",
       "hideSelected": "選択した除去を ON",
       "unhideSelected": "選択した除去を OFF",
+      "fillAllFaces": "側面・上面も塗る",
       "deleteSelected": "選択したスペースクリアを削除",
       "add": "追加"
     },

@@ -50,6 +50,12 @@ import { HIDE_EMBED_SPLIT, HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_IC
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of icons.hideOff; track $index) {<path [attr.d]="d" />}</svg>
         </button>
 
+        <!-- 塗る範囲(底面だけ / 全面)のトグル。いつも押せる(§62.24.8) -->
+        <span class="group-gap"></span>
+        <button type="button" class="cmd-btn cmd-fill" data-testid="hide-volume-fill" [class.fill-all-active]="fillAll()" [attr.aria-pressed]="fillAll()" [title]="i18n.t('hideVolume.command.fillAllFaces')" [attr.aria-label]="i18n.t('hideVolume.command.fillAllFaces')" (click)="toggleFill()">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of icons.fillAll; track $index) {<path [attr.d]="d" />}</svg>
+        </button>
+
         <!-- まとめての削除は一覧に行があるときだけ出し、選んだ行がありセッションが無いときだけ押せる -->
         @if (hide.volumes().length > 0) {
           <span class="group-gap"></span>
@@ -134,6 +140,7 @@ import { HIDE_EMBED_SPLIT, HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_IC
     .cmd-btn:hover:not([aria-disabled='true']) { color: var(--accent); border-color: var(--accent); background: var(--hover-bg); }
     .cmd-btn:active:not([aria-disabled='true']) { transform: scale(0.9); background: var(--active-bg); }
     .cmd-btn.title-sort-active { color: var(--accent); border-color: var(--accent); }
+    .cmd-btn.fill-all-active { color: var(--accent); border-color: var(--accent); }
     .cmd-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
     .cmd-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
     .group-gap { flex: none; width: 4px; }
@@ -190,6 +197,8 @@ export class HideVolumePanel {
   protected readonly noneChecked = computed(() => this.checkedIds().length === 0);
   /** 直している立体の ID(追加のセッションとセッションが無い間は null)。 */
   protected readonly editingId = computed(() => this.hide.session()?.targetId ?? null);
+  /** 塗る範囲が全面か(詳細設計 §62.24.8)。 */
+  protected readonly fillAll = computed(() => this.#settings.settings().panels.hideVolume.fill === 'all');
   /** 「追加」を押せるか(始められて、立体が上限に達していない)。 */
   protected readonly canAdd = computed(() => this.hide.canAdd());
   /** 埋め込みの操作パネルを出すか(セッションがあり、埋め込みの姿)。 */
@@ -249,6 +258,11 @@ export class HideVolumePanel {
     handle.addEventListener('pointerup', end);
     handle.addEventListener('pointercancel', end);
     handle.addEventListener('lostpointercapture', end);
+  }
+
+  /** 塗る範囲のトグル: 底面だけ ⇔ 全面を設定へ書くだけ(チェック・並べ替え・絞り込み・入切・セッションに触れない)。 */
+  protected toggleFill(): void {
+    void this.#settings.patch({ panels: { hideVolume: { fill: this.fillAll() ? 'bottom' : 'all' } } });
   }
 
   /** すべて選択: 見せている行(名前で絞った行)を全部チェックする(MM selectAllVisible)。 */

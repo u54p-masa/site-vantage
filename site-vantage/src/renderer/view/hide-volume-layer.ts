@@ -2,15 +2,23 @@
 // three に触るのはこのファイルだけ。状態は HideVolumeLayerState で受け、HideVolumeService も CloudView も知らない。
 // 線は LineSegments2(画面 px の太さ)で、手前の段(LessEqualDepth・不透明度 1)と奥の段(GreaterDepth・不透明度 0.35)の 2 回で描き分ける。
 // 群を描く項目の原点に置き、線分は原点からの相対の単精度で作る(CropLayer と同じ桁落ちの避け方)。
-import { Color, GreaterDepth, Group, LessEqualDepth, Plane, Vector3, type DepthModes, type Scene } from 'three';
+// 縞の塗り(詳細設計 §62.24)は同じ群の子の群に置き、項目ごとに使い回す(枠線の作り直しでは触らない)。
+import { BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, GreaterDepth, Group, LessEqualDepth, Mesh, MeshBasicMaterial, Plane, RepeatWrapping, SRGBColorSpace, Vector3, type DepthModes, type Scene } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import type { HideFillMode } from '../../shared/bridge-api.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
+import type { HideFillFaceProbe } from '../../shared/test-probe.ts';
+import { HIDE_FILL_OPACITY, HIDE_FILL_TEXTURE_PX, HIDE_FILL_TILE_M, drawHideStripes, hideFillClipped, hideFillFaces, type HideFillArrays } from './hide-volume-fill.ts';
 import { HIDE_MAX_VERTICES, HIDE_OUTLINE_DASH_M, HIDE_PREVIEW_PX, HIDE_OUTLINE_HALO_COLOR, HIDE_OUTLINE_OCCLUDED_OPACITY, HIDE_OUTLINE_PX, hideOrigin, hideOutlineHasTop, hideOutlineItems, hideOutlineSegments, hideOutlineStyle, type HideClipPlane, type HideOutlineItem, type HideVolumeLayerState } from './hide-volume.ts';
 import { FRAME_RENDER_ORDER } from './model3d/model3d-layer.ts';
 
 export const HIDE_OUTLINE_GROUP_NAME = 'sv-hide-volume-outline';
+/** 塗りの子の群の名前(詳細設計 §62.24.5)。 */
+export const HIDE_FILL_GROUP_NAME = 'sv-hide-volume-fill';
+/** 塗りの描く順: 透過のモデル・メッシュの後、枠線とバウンディングボックス・選択の枠の前(詳細設計 §62.24.4)。 */
+export const HIDE_FILL_RENDER_ORDER = FRAME_RENDER_ORDER - 1;
 
 /** 試験の口の項目 1 つ(詳細設計 §62.14.8)。 */
 export interface HideOutlineProbeItem {
@@ -41,6 +49,16 @@ interface ViewState {
 
 const noRaycast = (): void => {};
 
+/** 項目 1 つの塗りのメッシュ(null の面は作らない)。 */
+interface FillEntry {
+  readonly key: string;
+  readonly item: HideOutlineItem;
+  readonly bottom: Mesh | null;
+  readonly top: Mesh | null;
+  readonly sides: Mesh | null;
+  readonly sideCount: number;
+}
+
 /** 線分の数と、底面の多角形の頂点・続いて上面の多角形の頂点のサイト座標(上面を描かないときは底面だけ)。 */
 function probeShape(item: HideOutlineItem): { segments: number; points: [number, number, number][] } {
   const verts = item.vertices.slice(0, HIDE_MAX_VERTICES);
@@ -60,27 +78,41 @@ export class HideVolumeLayer {
   #origin: Vec3 = [0, 0, 0];
   #key = '';
   #view: ViewState = { planes: [], width: 1, height: 1 };
+  /** プライマリの切り取り(setView の値。試験の口の塗りで描かない立体を除く)。 */
+  #primaryPlanes: readonly HideClipPlane[] = [];
   readonly #stack: ViewState[] = [];
+  /** 塗りの子の群と、項目ごとの塗り(描く順)・共有の材質とテクスチャ(最初に塗りを作る時に作る)。 */
+  readonly #fillGroup = new Group();
+  #fills: FillEntry[] = [];
+  #fillMode: HideFillMode = 'bottom';
+  #fillMaterial: MeshBasicMaterial | null = null;
+  #fillTexture: CanvasTexture | null = null;
+  #topFill = false;
 
   constructor(scene?: Scene) {
     this.group.name = HIDE_OUTLINE_GROUP_NAME;
     this.group.visible = false;
+    this.#fillGroup.name = HIDE_FILL_GROUP_NAME;
+    this.group.add(this.#fillGroup);
     scene?.add(this.group);
   }
 
-  /** 描き直す(null は空と同じ)。描く項目と原点が前と同じなら何もしない。 */
+  /** 描き直す(null は空と同じ)。描く項目と原点と塗る範囲が前と同じなら何もしない。 */
   update(state: HideVolumeLayerState | null): void {
     const items = state === null ? [] : hideOutlineItems(state);
     const origin = hideOrigin(items);
-    const key = JSON.stringify([items, origin]);
+    const mode: HideFillMode = state?.fill ?? 'bottom';
+    const key = JSON.stringify([items, origin, mode]);
     if (key === this.#key) return;
     this.#key = key;
     this.#clear();
     this.#items = items;
     this.#origin = origin;
+    this.#fillMode = mode;
     this.group.visible = items.length > 0;
     this.group.position.set(origin[0], origin[1], origin[2]);
     this.group.updateMatrixWorld();
+    this.#updateFills(items, mode, origin);
     for (const item of items) {
       const style = hideOutlineStyle(item);
       // プレビューは底面(太い)と上面・縦の辺(細い)の 2 つの geometry、ほかは 1 つを手前と奥の 2 段で共有する。
@@ -109,7 +141,35 @@ export class HideVolumeLayer {
 
   /** プライマリの切り取りと線の解像度(CSS px)。値が前と同じなら材質に触らない。 */
   setView(planes: readonly HideClipPlane[], width: number, height: number): void {
+    this.#primaryPlanes = planes;
     this.#apply({ planes, width, height });
+  }
+
+  /** 高さのドラッグ中か(詳細設計 §62.24.6)。真の間はプレビューの縞の上面を隠す(水色の上面はハンドルの層が描く)。geometry は作り直さない。 */
+  setTopFill(on: boolean): void {
+    this.#topFill = on;
+    for (const f of this.#fills) if (f.item.preview && f.top !== null) f.top.visible = !on;
+  }
+
+  /** 試験の口の fill(詳細設計 §62.24.9)。プライマリの切り取りのどれか 1 枚の外に収まる項目は除く。 */
+  probeFill(): { mode: HideFillMode; faces: HideFillFaceProbe[] } {
+    const faces: HideFillFaceProbe[] = [];
+    for (const f of this.#fills) {
+      if (hideFillClipped(f.item, this.#primaryPlanes)) continue;
+      const top: HideFillFaceProbe['top'] = f.item.preview && this.#topFill ? 'plain' : f.top !== null ? 'stripe' : 'none';
+      faces.push({ id: f.item.id, preview: f.item.preview, bottom: f.bottom === null ? 0 : 1, top, sides: f.sideCount });
+    }
+    return { mode: this.#fillMode, faces };
+  }
+
+  /** 塗りの共有の材質(試験で描き方を確かめる。まだ塗りを作っていなければ null)。 */
+  fillMaterial(): MeshBasicMaterial | null {
+    return this.#fillMaterial;
+  }
+
+  /** 塗りの子の群(試験で子を数える)。 */
+  get fillGroup(): Group {
+    return this.#fillGroup;
   }
 
   /** 副ペインを描く間だけ切り取りと解像度を差し替える。 */
@@ -154,7 +214,87 @@ export class HideVolumeLayer {
     this.#clear();
     this.#items = [];
     this.#key = '';
+    for (const f of this.#fills) this.#dropFill(f);
+    this.#fills = [];
+    this.#fillMaterial?.dispose();
+    this.#fillTexture?.dispose();
+    this.#fillMaterial = null;
+    this.#fillTexture = null;
     this.group.removeFromParent();
+  }
+
+  /** 項目ごとの塗りを作り直す。鍵が前と同じ項目はメッシュを使い回し、無くなった項目の geometry を解放する(材質とテクスチャは残す)。 */
+  #updateFills(items: readonly HideOutlineItem[], mode: HideFillMode, origin: Vec3): void {
+    const old = new Map<string, FillEntry[]>();
+    for (const f of this.#fills) {
+      const list = old.get(f.key);
+      if (list === undefined) old.set(f.key, [f]);
+      else list.push(f);
+    }
+    const next: FillEntry[] = [];
+    for (const item of items) {
+      const key = JSON.stringify([item.vertices, item.bottom, item.top, mode, origin, item.preview]);
+      const reused = old.get(key)?.shift();
+      next.push(reused === undefined ? this.#makeFill(key, item, mode, origin) : { ...reused, item });
+    }
+    for (const list of old.values()) for (const f of list) this.#dropFill(f);
+    this.#fills = next;
+    // 描く順を項目の順にそろえる(群の子の並び)。
+    for (const o of [...this.#fillGroup.children]) o.removeFromParent();
+    for (const f of next) for (const m of [f.bottom, f.top, f.sides]) if (m !== null) this.#fillGroup.add(m);
+    this.setTopFill(this.#topFill);
+  }
+
+  #makeFill(key: string, item: HideOutlineItem, mode: HideFillMode, origin: Vec3): FillEntry {
+    const faces = hideFillFaces(item, mode, origin);
+    return { key, item, bottom: this.#fillMesh(faces.bottom), top: this.#fillMesh(faces.top), sides: this.#fillMesh(faces.sides), sideCount: faces.sideCount };
+  }
+
+  #fillMesh(arrays: HideFillArrays | null): Mesh | null {
+    if (arrays === null) return null;
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(arrays.positions, 3));
+    geometry.setAttribute('uv', new Float32BufferAttribute(arrays.uvs, 2));
+    const mesh = new Mesh(geometry, this.#sharedFillMaterial());
+    mesh.renderOrder = HIDE_FILL_RENDER_ORDER;
+    mesh.frustumCulled = false;
+    mesh.raycast = noRaycast;
+    return mesh;
+  }
+
+  #dropFill(f: FillEntry): void {
+    for (const m of [f.bottom, f.top, f.sides]) {
+      if (m === null) continue;
+      m.removeFromParent();
+      m.geometry.dispose();
+    }
+  }
+
+  /** 全ての面で共有する材質(詳細設計 §62.24.4)。深度を比べて書かず、切り取りの平面は枠線の材質と同じ配列。 */
+  #sharedFillMaterial(): MeshBasicMaterial {
+    if (this.#fillMaterial !== null) return this.#fillMaterial;
+    const m = new MeshBasicMaterial({ color: 0xffffff, map: this.#stripeTexture(), opacity: HIDE_FILL_OPACITY, transparent: true, side: DoubleSide, depthTest: true, depthWrite: false });
+    m.depthFunc = LessEqualDepth;
+    m.clippingPlanes = this.#planes;
+    this.#fillMaterial = m;
+    return m;
+  }
+
+  /** 縞のテクスチャ(詳細設計 §62.24.2)。2D の文脈が取れない環境では何も描かない canvas のテクスチャになる。 */
+  #stripeTexture(): CanvasTexture {
+    const canvas = typeof document === 'undefined' ? undefined : document.createElement('canvas');
+    if (canvas !== undefined) {
+      canvas.width = canvas.height = HIDE_FILL_TEXTURE_PX;
+      const ctx = canvas.getContext('2d');
+      if (ctx !== null) drawHideStripes(ctx, HIDE_FILL_TEXTURE_PX);
+    }
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    texture.wrapS = RepeatWrapping;
+    texture.wrapT = RepeatWrapping;
+    texture.repeat.set(1 / HIDE_FILL_TILE_M, 1 / HIDE_FILL_TILE_M);
+    this.#fillTexture = texture;
+    return texture;
   }
 
   #apply(next: ViewState): void {
@@ -193,7 +333,8 @@ export class HideVolumeLayer {
   }
 
   #clear(): void {
-    for (const o of [...this.group.children]) o.removeFromParent();
+    // 塗りの子の群は残す(塗りは項目ごとに使い回す。詳細設計 §62.24.5)。
+    for (const o of [...this.group.children]) if (o !== this.#fillGroup) o.removeFromParent();
     for (const g of this.#geometries) g.dispose();
     for (const m of this.#materials) m.dispose();
     this.#geometries.length = 0;

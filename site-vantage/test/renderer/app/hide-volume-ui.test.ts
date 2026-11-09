@@ -1,4 +1,6 @@
-// hide-volume-ui.ts(詳細設計 §62.10。単体試験仕様 test-unit/hide-volume.yml の UT-6884 と hide-volume-3.yml の UT-7245)。埋め込みの高さ(§62.21.3)と操作パネルの表(§62.20)。名前の絞り込みと並べ替え・チェックの集合・絵柄と並べ替えの表。
+// hide-volume-ui.ts(詳細設計 §62.10・§62.24.8。hide-volume-4.yml の UT-7274。単体試験仕様 test-unit/hide-volume.yml の UT-6884 と hide-volume-3.yml の UT-7245)。埋め込みの高さ(§62.21.3)と操作パネルの表(§62.20)。名前の絞り込みと並べ替え・チェックの集合・絵柄と並べ替えの表。
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { HideVolume } from '../../../src/shared/hide-volume.ts';
 import { HIDE_EMBED_SPLIT, HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SORT, checkedHideIds, resolveHideEmbedHeight, toggleChecked, visibleHideVolumes } from '../../../src/renderer/app/hide-volume-ui.ts';
@@ -89,5 +91,15 @@ describe('UT-7245 resolveHideEmbedHeight(ハンドル 6 px・両側の最小 100
     expect(deletePointReasonKey(null, 5)).toBe('hideVolume.editor.reason.selectPoint');
     expect(deletePointReasonKey(0, 3)).toBe('hideVolume.editor.reason.minVertices');
     expect(deletePointReasonKey(2, 4)).toBeNull();
+  });
+});
+
+describe('UT-7274 絵柄 HIDE_VOLUME_ICONS.fillAll は mmview2 の PC_HIDE_FILL_ALL_ICON と同じ 3 本の path を持つ', () => {
+  it('UT-7274 並びと d の文字列が一致する', () => {
+    const mm = readFileSync(join(process.cwd(), '..', 'ng-apps', 'projects', 'mmview2', 'src', 'app', 'pc-hide-volume', 'pc-hide-volume-icons.ts'), 'utf8');
+    const block = /export const PC_HIDE_FILL_ALL_ICON[\s\S]*?\n\};/.exec(mm)![0];
+    const ds = [...block.matchAll(/d: '([^']+)'/g)].map((m) => m[1]);
+    expect(ds).toHaveLength(3);
+    expect(HIDE_VOLUME_ICONS.fillAll).toEqual(ds);
   });
 });

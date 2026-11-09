@@ -1,7 +1,13 @@
-// スペースクリアの区画と配線の原文と辞書(詳細設計 §62.8・§62.10・§62.11・§62.21.3。単体試験仕様 test-unit/hide-volume.yml の UT-6864)。3D 表示の枠線の層の配線(詳細設計 §62.14.7・§62.14.8。UT-6880)。操作パネル・窓・埋め込み・メニュー・入口・排他の原文と辞書(詳細設計 §62.18〜§62.23。hide-volume-3.yml の UT-7247・UT-7248)。
+// スペースクリアの区画と配線の原文と辞書(詳細設計 §62.8・§62.10・§62.11・§62.21.3・§62.24。塗りは hide-volume-4.yml の UT-7267・UT-7272・UT-7273・UT-7275。単体試験仕様 test-unit/hide-volume.yml の UT-6864)。3D 表示の枠線の層の配線(詳細設計 §62.14.7・§62.14.8。UT-6880)。操作パネル・窓・埋め込み・メニュー・入口・排他の原文と辞書(詳細設計 §62.18〜§62.23。hide-volume-3.yml の UT-7247・UT-7248)。
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { DestroyRef, ElementRef, Injector, computed, runInInjectionContext, signal } from '@angular/core';
+import { describe, expect, it, vi } from 'vitest';
+import { HideVolumePanel } from '../../../src/renderer/app/hide-volume-panel.ts';
+import { HideVolumeService } from '../../../src/renderer/services/hide-volume.service.ts';
+import { I18nService } from '../../../src/renderer/services/i18n.service.ts';
+import { SettingsService, mergeSettings } from '../../../src/renderer/services/settings.service.ts';
+import { DEFAULT_SETTINGS, type AppSettings, type HideFillMode, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
 import { HIDE_MODE_LABEL_KEYS, HIDE_NOTICE_KEYS, HIDE_SAVE_BLOCK_KEYS } from '../../../src/renderer/app/hide-volume-ops-panel.ts';
 
 const ROOT = join(process.cwd(), 'src', 'renderer');
@@ -23,6 +29,7 @@ const KEYS = [
   'command.sortDesc',
   'command.hideSelected',
   'command.unhideSelected',
+  'command.fillAllFaces',
   'command.deleteSelected',
   'command.add',
   'row.select',
@@ -76,6 +83,7 @@ const MM_SAME: Readonly<Record<string, string>> = {
   'command.sortDesc': 'pcHideVolume.command.sortDesc',
   'command.hideSelected': 'pcHideVolume.command.hideSelected',
   'command.unhideSelected': 'pcHideVolume.command.unhideSelected',
+  'command.fillAllFaces': 'pcHideVolume.command.fillAllFaces',
   'command.deleteSelected': 'pcHideVolume.command.deleteSelected',
   'command.add': 'pcHideVolume.command.add',
   'row.select': 'pcHideVolume.row.select',
@@ -122,15 +130,15 @@ describe('UT-6864 区画・配線の原文と辞書', () => {
   });
   it('2. 区画の要素は mmview2 の右パネル「スペースクリア」と同じ構成・順・class(追加は 1 つで、平面図で描く入口と高さの欄・下書きの欄は持たない)', () => {
     const s = read('app/hide-volume-panel.ts');
-    for (const id of ['panel-head', 'search', 'select-all', 'clear-selection', 'sort', 'hide-selected', 'unhide-selected', 'delete-selected', 'add', 'empty', 'no-match', 'list', 'row', 'row-check', 'name', 'editing', 'toggle', 'edit', 'embed-split', 'embed'])
+    for (const id of ['panel-head', 'search', 'select-all', 'clear-selection', 'sort', 'hide-selected', 'unhide-selected', 'fill', 'delete-selected', 'add', 'empty', 'no-match', 'list', 'row', 'row-check', 'name', 'editing', 'toggle', 'edit', 'embed-split', 'embed'])
       expect(s, id).toContain(`data-testid="hide-volume-${id}"`);
     for (const gone of ['new-polygon', 'new-rect', 'draft', 'draft-title', 'draft-close', 'draft-name', 'bottom', 'top', 'draft-vertices', 'height-invalid', 'rejected'])
       expect(s, gone).not.toContain(`data-testid="hide-volume-${gone}"`);
     // 見出し → コマンドバー → 一覧 → 分割ハンドル → 埋め込みの順。コマンドバーは 全選択・解除・並べ替え・(空き)・除去 ON・OFF・削除・追加 の順。
-    const order = ['hide-volume-panel-head', 'class="command-bar"', 'hide-volume-select-all', 'hide-volume-clear-selection', 'hide-volume-sort', 'class="spacer"', 'hide-volume-hide-selected', 'hide-volume-unhide-selected', 'hide-volume-delete-selected', 'hide-volume-add', 'class="volume-list"', 'hide-volume-embed-split', 'data-testid="hide-volume-embed"'].map((t) => s.indexOf(t));
+    const order = ['hide-volume-panel-head', 'class="command-bar"', 'hide-volume-select-all', 'hide-volume-clear-selection', 'hide-volume-sort', 'class="spacer"', 'hide-volume-hide-selected', 'hide-volume-unhide-selected', 'hide-volume-fill', 'hide-volume-delete-selected', 'hide-volume-add', 'class="volume-list"', 'hide-volume-embed-split', 'data-testid="hide-volume-embed"'].map((t) => s.indexOf(t));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    for (const cls of ['pc-hide-panel', 'cmd-btn cmd-select-all', 'cmd-btn cmd-clear-selection', 'cmd-btn cmd-sort', 'cmd-btn cmd-hide', 'cmd-btn cmd-unhide', 'cmd-btn cmd-delete', 'cmd-btn cmd-add', 'group-gap', 'volume-row', 'volume-row-top', 'row-check', 'poi-icon poi-icon-fallback', 'volume-info', 'volume-title-line', 'volume-name', 'editing-mark', 'volume-meta', 'row-actions', 'status-icon hide-toggle', 'status-icon edit', 'embed-splitter'])
+    for (const cls of ['pc-hide-panel', 'cmd-btn cmd-select-all', 'cmd-btn cmd-clear-selection', 'cmd-btn cmd-sort', 'cmd-btn cmd-hide', 'cmd-btn cmd-unhide', 'cmd-btn cmd-fill', 'cmd-btn cmd-delete', 'cmd-btn cmd-add', 'group-gap', 'volume-row', 'volume-row-top', 'row-check', 'poi-icon poi-icon-fallback', 'volume-info', 'volume-title-line', 'volume-name', 'editing-mark', 'volume-meta', 'row-actions', 'status-icon hide-toggle', 'status-icon edit', 'embed-splitter'])
       expect(s, cls).toContain(cls);
     expect(s).toContain('[class.removing]="v.enabled"');
     expect(s).toContain('[class.selected]="checked().has(v.id)"');
@@ -209,11 +217,11 @@ describe('UT-6880 枠線の層の配線: viewport の effect と描く前の同�
   it('UT-6880 viewport は 1 つの effect で volumes・selectedId・hoverId・session を読み、untracked で update と requestRender を呼ぶ', () => {
     const vp = read('app/viewport.ts');
     expect(vp).toMatch(
-      /effect\(\(\) => \{\s*const c = this\.controller\(\);\s*const volumes = this\.hide\.volumes\(\);\s*const selectedId = this\.hide\.selectedId\(\);\s*const hoverId = this\.hide\.hoverId\(\);\s*const session = this\.hide\.session\(\);\s*untracked\(\(\) => \{[\s\S]*?this\.#hideOutline\.update\(c === null \? null : \{ volumes, selectedId, hoverId, session: s \}\);\s*this\.#engine\?\.requestRender\(\);/,
+      /effect\(\(\) => \{\s*const c = this\.controller\(\);\s*const volumes = this\.hide\.volumes\(\);\s*const selectedId = this\.hide\.selectedId\(\);\s*const hoverId = this\.hide\.hoverId\(\);\s*const session = this\.hide\.session\(\);\s*const fill = this\.#hideFill\(\);\s*untracked\(\(\) => \{[\s\S]*?this\.#hideOutline\.update\(c === null \? null : \{ volumes, selectedId, hoverId, session: s, fill \}\);\s*this\.#engine\?\.requestRender\(\);/,
     );
     expect(vp).toContain('readonly #hideOutline = new HideVolumeLayer();');
     expect(vp).toContain('engine.scene.add(this.#hideOutline.group);');
-    expect(vp).toContain('engine.beforeEachRender(() => this.#hideOutline.setView(hideClipPlanes(controller.view.crop, controller.view.depth), engine.width, engine.height))');
+    expect(vp).toMatch(/engine\.beforeEachRender\(\(\) => \{\s*this\.#hideOutline\.setView\(hideClipPlanes\(controller\.view\.crop, controller\.view\.depth\), engine\.width, engine\.height\);/);
     expect(vp).toMatch(/ngOnDestroy\(\): void \{[\s\S]*?this\.#hideOutline\.dispose\(\);/);
     expect(vp).toMatch(/pane3dHost: Pane3dHost = \{[\s\S]*?hideOutline: \(\) =>/);
     expect(vp).toMatch(/installRendererProbe\(globalThis, \{[\s\S]*?hideVolume: \(\) => this\.#probeHideVolume\(\)/);
@@ -364,5 +372,128 @@ describe('UT-7248 区画・メニュー・描画を編集の原文と辞書の j
     expect(svc).toContain('if (this.#hide?.placing() === true) return;');
     const pano = read('view/pano-view-controller.ts');
     expect(pano).toContain("else if (id === null && this.#deps.events.surfaceClick?.(x, y, this.#hitAt(x, y)) !== true) this.#deps.events.poiPointer?.({ kind: 'click', x, y });");
+  });
+});
+
+describe('UT-7267 配線: viewport は塗る範囲を設定から層の状態へ渡す effect、描く前の setTopFill、試験の口の fill を持つ', () => {
+  it('UT-7267 1〜4', () => {
+    const vp = read('app/viewport.ts');
+    expect(vp).toContain('readonly #hideFill = computed(() => this.#settings.settings().panels.hideVolume.fill);');
+    expect(vp).toMatch(/const fill = this\.#hideFill\(\);\s*untracked\(\(\) => \{[\s\S]*?this\.#hideOutline\.update\(c === null \? null : \{ volumes, selectedId, hoverId, session: s, fill \}\);/);
+    expect(vp).toMatch(/engine\.beforeEachRender\(\(\) => \{\s*this\.#hideOutline\.setView\([^\n]*\);\s*this\.#hideOutline\.setTopFill\(this\.#hideInput\?\.topFill \?\? false\);\s*\}\)/);
+    expect(vp).toMatch(/#probeHideVolume\(\): HideVolumeProbe \| null \{[\s\S]*?fill: this\.#hideOutline\.probeFill\(\),/);
+    // 塗る範囲を書くのはトグルだけ(effect の中で fill を patch しない)。
+    expect(vp).not.toMatch(/patch\(\{ panels: \{ hideVolume: \{ fill/);
+  });
+});
+
+/** コマンドバーの中の hide-volume-fill のボタンの要素(開きタグから閉じタグまで)。 */
+const fillButton = (src: string): string => /<button[^>]*data-testid="hide-volume-fill"[\s\S]*?<\/button>/.exec(src)![0];
+/** CSS の規則の宣言。 */
+const rule = (src: string, sel: string): string => new RegExp(`${sel.replace(/\./g, '\\.')} \\{([^}]*)\\}`).exec(src)![1]!.trim();
+
+describe('UT-7272 区画のトグル hide-volume-fill は除去 OFF の後の group-gap の後に 1 つだけのグループで置かれ、全面のときアクセントと aria-pressed を出し、いつも押せる', () => {
+  it('UT-7272 1〜5', () => {
+    const src = read('app/hide-volume-panel.ts');
+    const order = ['hide-volume-unhide-selected', 'hide-volume-fill', 'hide-volume-delete-selected', 'hide-volume-add'].map((t) => src.indexOf(`data-testid="${t}"`));
+    expect(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1]!))).toBe(true);
+    // 除去 OFF のボタンの閉じ → group-gap → hide-volume-fill のボタン → 次の group-gap(1 つだけのグループ)
+    expect(src).toMatch(/data-testid="hide-volume-unhide-selected"[\s\S]*?<\/button>\s*(<!--[\s\S]*?-->\s*)?<span class="group-gap"><\/span>\s*<button[^>]*data-testid="hide-volume-fill"[\s\S]*?<\/button>\s*(<!--[\s\S]*?-->\s*)?@if \(hide\.volumes\(\)\.length > 0\) \{\s*<span class="group-gap"><\/span>/);
+    const btn = fillButton(src);
+    expect(btn).toContain('class="cmd-btn cmd-fill"');
+    expect(btn).toContain('[class.fill-all-active]="fillAll()"');
+    expect(btn).toContain('[attr.aria-pressed]="fillAll()"');
+    expect(btn).toContain(`[title]="i18n.t('hideVolume.command.fillAllFaces')"`);
+    expect(btn).toContain(`[attr.aria-label]="i18n.t('hideVolume.command.fillAllFaces')"`);
+    expect(btn).toContain('icons.fillAll');
+    expect(btn).toContain('(click)="toggleFill()"');
+    expect(btn).not.toContain('aria-disabled');
+    expect(btn).not.toContain('disabled');
+    expect(rule(src, '.cmd-btn.fill-all-active')).toBe(rule(src, '.cmd-btn.title-sort-active'));
+    expect(src).toContain("protected readonly fillAll = computed(() => this.#settings.settings().panels.hideVolume.fill === 'all');");
+  });
+});
+
+type FakeSettings = Pick<SettingsService, 'settings' | 'patch'>;
+type HideCalls = Pick<HideVolumeService, 'volumes' | 'session' | 'editing' | 'selectedId' | 'canAdd' | 'canStart' | 'setEnabled' | 'toggle' | 'startCreate' | 'startEdit' | 'setHover' | 'removeMany' | 'focusRow'>;
+
+/** 部品の押下の口と画面の間の状態(protected を試験から読む)。 */
+interface PanelView {
+  fillAll(): boolean;
+  toggleFill(): void;
+  checked: { (): ReadonlySet<string>; set(v: ReadonlySet<string>): void };
+  sort: { (): string; set(v: 'default' | 'asc' | 'desc'): void };
+  query: { (): string; set(v: string): void };
+}
+
+function makePanel(fill: HideFillMode): { panel: PanelView; patches: SettingsPatch[]; hideCalls: () => number } {
+  const settings = signal<AppSettings>(mergeSettings(DEFAULT_SETTINGS, { panels: { hideVolume: { fill } } }));
+  const patches: SettingsPatch[] = [];
+  const fakeSettings: FakeSettings = {
+    settings,
+    patch: async (p: SettingsPatch) => {
+      patches.push(p);
+      return true;
+    },
+  };
+  const fn = vi.fn();
+  const hide: HideCalls = {
+    volumes: signal([]),
+    session: signal(null),
+    editing: computed(() => false),
+    selectedId: signal(null),
+    canAdd: computed(() => true),
+    canStart: computed(() => true),
+    setEnabled: (...a) => void fn('setEnabled', ...a),
+    toggle: (...a) => void fn('toggle', ...a),
+    startCreate: (...a) => void fn('startCreate', ...a),
+    startEdit: (...a) => void fn('startEdit', ...a),
+    setHover: (...a) => void fn('setHover', ...a),
+    removeMany: async (...a) => (fn('removeMany', ...a), true),
+    focusRow: (...a) => void fn('focusRow', ...a),
+  };
+  const injector = Injector.create({
+    providers: [
+      { provide: SettingsService, useValue: fakeSettings },
+      { provide: HideVolumeService, useValue: hide },
+      { provide: I18nService, useValue: { t: (k: string) => k } satisfies Pick<I18nService, 't'> },
+      { provide: ElementRef, useValue: new ElementRef({ getBoundingClientRect: () => ({ height: 0 }) }) },
+      { provide: DestroyRef, useValue: { onDestroy: () => () => {} } satisfies Pick<DestroyRef, 'onDestroy'> },
+    ],
+  });
+  const panel = runInInjectionContext(injector, () => new HideVolumePanel()) as unknown as PanelView;
+  return { panel, patches, hideCalls: () => fn.mock.calls.length };
+}
+
+describe('UT-7273 トグルの押下は塗る範囲を反転する patch だけを呼び、チェック・並べ替え・絞り込み・入切・セッションに触れない', () => {
+  it('UT-7273 a〜c', () => {
+    for (const [from, to] of [
+      ['bottom', 'all'],
+      ['all', 'bottom'],
+    ] as const) {
+      const { panel, patches, hideCalls } = makePanel(from);
+      panel.checked.set(new Set(['x']));
+      panel.sort.set('asc');
+      panel.query.set('q');
+      expect(panel.fillAll()).toBe(from === 'all');
+      panel.toggleFill();
+      expect(patches).toEqual([{ panels: { hideVolume: { fill: to } } }]);
+      expect([...panel.checked()]).toEqual(['x']);
+      expect(panel.sort()).toBe('asc');
+      expect(panel.query()).toBe('q');
+      expect(hideCalls()).toBe(0);
+    }
+  });
+});
+
+describe('UT-7275 辞書 hideVolume.command.fillAllFaces が ja / en にあり、mmview2 の値と同じ', () => {
+  it('UT-7275 ja・en', () => {
+    const want = { ja: '側面・上面も塗る', en: 'Fill side and top faces' } as const;
+    for (const lang of ['ja', 'en'] as const) {
+      const dict = JSON.parse(read(`i18n/${lang}.json`)) as unknown;
+      const mm = JSON.parse(readFileSync(join(MM_I18N, `${lang}.json`), 'utf8')) as unknown;
+      expect(lookup(dict, 'hideVolume.command.fillAllFaces')).toBe(want[lang]);
+      expect(lookup(mm, 'pcHideVolume.command.fillAllFaces')).toBe(want[lang]);
+    }
   });
 });

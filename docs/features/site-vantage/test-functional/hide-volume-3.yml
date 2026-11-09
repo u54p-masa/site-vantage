@@ -1,0 +1,136 @@
+# test-functional.yml の分割パーツ(スペースクリアの縞の塗りと塗る範囲。FT-4430〜FT-4439)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順(部屋・手順 HR / HA / HB / HD / HY / HU・口 HO / HS / HH / HL・黄と黒の縞の画素・q の矩形・data-testid)は ../test-functional.md §2.20。cleanup はすべて §2.6。
+# 縞の定数・継ぎ目(側面のつながり・上面のそろい)・面の幾何・読めない設定の値は単体試験(test-unit/hide-volume-4.yml)が持つ。
+
+cases:
+  - id: FT-4430
+    title: 初めて開いたときは底面のみで、保存した立体の底面が黄と黒の縞で塗られ、外は塗られず、底面の枠線は隠れない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1598、AC-1599、AC-1603、REQ-1102、REQ-1103"
+    design_ref: "機能設計 §62.14.11、機能設計 §62.14.12、機能設計 §62.3、機能設計 §62.8、機能設計 §62.9"
+    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HU((56, 64, 0))。"
+    steps:
+      - "hide-volume-fill の aria-pressed と title、settings.json の panels.hideVolume.fill、口 HL を読む。"
+      - "手順 HY で底面の内側の黄の画素と黒の縞の画素、底面の外側の黄の画素を数える。底面の 4 辺の px から 2 px 以内の枠線の赤の画素((229, 83, 75) から各成分 ±30 以内)を数える。"
+      - "1 行目の hide-volume-name にマウスを載せ、口 HL と底面の内側の黄の画素を読む。"
+    expected:
+      - "aria-pressed が偽、title「側面・上面も塗る」。fill は無いか bottom。mode が bottom で、faces が保存した立体の 1 項目(preview 偽・bottom 1・top none・sides 0)。"
+      - "内側の黄も黒の縞も 0 より多い。外側の黄は 0。赤は 0 より多い。"
+      - "faces は手順 1 と同じ。黄は 0 より多い。"
+    cleanup: "§2.6"
+
+  - id: FT-4431
+    title: 凹形の多角形はへこみの部分が塗られず、寄っても縞の幅(m)が変わらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1598、REQ-1102"
+    design_ref: "機能設計 §62.14.11"
+    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、hide-volume-convert-polygon を押して手順 HD(中点 0, (qx, qy + 0.5, qz))。hide-volume-mode-move で hide-volume-move-step を 100 にして hide-volume-move-z-plus を 1 回押し、hide-volume-save を押す。"
+    steps:
+      - "手順 HY で (qx, qy − 0.6, qz + 0.1) の 0.4 m 角と (qx − 0.6, qy + 0.6, qz + 0.1) の 0.4 m 角の黄の画素を数える。"
+      - "y = qy + 0.8・z = qz + 0.1 の線の上を x = qx − 0.9 から qx + 0.9 まで 0.01 m おきに口 P の project で写し、その px が黄の画素かどうかの列を読み、黄と黄でないの入れ替わりの回数 S1 を数える。"
+      - "view-canvas の中央でホイールを奥へ 3 段回して寄り、落ち着くのを待って同じ列の入れ替わりの回数 S2 を数える。"
+    expected:
+      - "へこみの側(qy − 0.6)の黄は 0。内側(qy + 0.6)の黄は 0 より多い。"
+      - "S1 が 2 以上。"
+      - "S2 が S1 と同じ(±1)。"
+    cleanup: "§2.6"
+
+  - id: FT-4432
+    title: トグル「側面・上面も塗る」を押すと全ての面が縞で塗られて設定に書かれ、もう一度押すと底面だけに戻り、除去の入切とチェックは変わらない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1600、REQ-1103"
+    design_ref: "機能設計 §62.3、機能設計 §62.14.12、機能設計 §62.8、機能設計 §62.9"
+    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HU((56, 64, 0)) の後、視点の向きを鳥瞰(view-orient-bird)にして落ち着くのを待つ。"
+    steps:
+      - "手順 HY で箱の黄の画素 Yb を数え、hide-volume-toggle と hide-volume-row-check の状態を読む。"
+      - "hide-volume-fill を押す。aria-pressed、口 HL、settings.json の panels.hideVolume.fill、箱の黄の画素 Ya、hide-volume-toggle と hide-volume-row-check の状態を読む。"
+      - "hide-volume-fill を押す。aria-pressed、口 HL、panels.hideVolume.fill、箱の黄の画素を読む。"
+    expected:
+      - "Yb が 0 より多い。トグルは入り、チェックは無し。"
+      - "aria-pressed が真。mode が all で、立体の項目が bottom 1・top stripe・sides 4。fill が all。Ya が Yb の 1.2 倍以上。トグルとチェックは手順 1 のまま。"
+      - "aria-pressed が偽。mode が bottom で、項目が bottom 1・top none・sides 0。fill が bottom。黄が Yb(±10%)。"
+    cleanup: "§2.6"
+
+  - id: FT-4433
+    title: 全面にしてアプリを開き直すと全面のままで、底面のみに戻して開き直すと底面のみのまま
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1603、REQ-1103"
+    design_ref: "機能設計 §62.8、機能設計 §62.14.12"
+    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HU((56, 64, 0))。"
+    steps:
+      - "hide-volume-fill を押す。§2.1 の再起動をして F1 を選び、ドールハウス棟を開いて手順 HR の残りを行う。hide-volume-fill の aria-pressed と口 HL を読む。"
+      - "hide-volume-fill を押す。同じく再起動して手順 HR の残りを行い、aria-pressed と口 HL を読む。"
+    expected:
+      - "aria-pressed が真。mode が all で、立体の項目が top stripe・sides 4。"
+      - "aria-pressed が偽。mode が bottom で、立体の項目が top none・sides 0。"
+    cleanup: "§2.6"
+
+  - id: FT-4434
+    title: トグルは一覧が空のときもセッション中も押せ、保存した立体とプレビューにまとめて効き、置く前と直している立体の保存した形は塗らない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1600、REQ-1102、REQ-1103"
+    design_ref: "機能設計 §62.3、機能設計 §62.14.11、機能設計 §62.14.12、機能設計 §62.9"
+    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。"
+    steps:
+      - "hide-volume-row が 0 件であることを確かめ、hide-volume-fill の aria-disabled を読んで押す。aria-pressed と口 HL を読む。"
+      - "手順 HA((53, 64, 0)) で hide-volume-save を押す。hide-volume-add を押して session.placed が偽になるまで待ち、口 HL を読む。手順 HB の残り((59, 64, 0))を行い、口 HL を読む。"
+      - "hide-volume-fill を押す。aria-pressed、口 HL、口 HS の kind・placed・mode を読む。"
+      - "hide-volume-cancel を押し、1 行目の hide-volume-edit を押して口 HL を読む。hide-volume-cancel を押す。"
+    expected:
+      - "押せる(aria-disabled が真でない)。aria-pressed が真、mode が all、faces は空。"
+      - "置く前は faces が保存した立体の 1 項目(preview 偽・top stripe・sides 4)だけ。置いた後は preview 真の項目(bottom 1・top stripe・sides 4)が加わる。"
+      - "aria-pressed が偽、mode が bottom。2 項目とも bottom 1・top none・sides 0。kind create・placed 真・mode shape のまま。"
+      - "faces は 1 項目だけで、id が 1 行目の立体・preview 真。"
+    cleanup: "§2.6"
+
+  - id: FT-4435
+    title: 高さのハンドルのドラッグ中はプレビューの上面が水色の面になり、全面では側面・底面が縞のままで、離すと縞の上面に戻る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1602、REQ-1103、REQ-1101"
+    design_ref: "機能設計 §62.14.10、機能設計 §62.14.12、機能設計 §62.9"
+    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、視点の向きを鳥瞰(view-orient-bird)にして落ち着くのを待つ。"
+    steps:
+      - "hide-volume-fill を押し、口 HL のプレビューの項目を読む。"
+      - "手順 HD(高さ, (qx, qy, qz + 2), 離さずに)でプレビューの項目と session.topFill を読む。離してプレビューの項目を読む。"
+      - "hide-volume-fill を押す。手順 HD(高さ, (qx, qy, qz + 1.5), 離さずに)でプレビューの項目を読む。離してプレビューの項目を読む。"
+    expected:
+      - "preview 真・bottom 1・top stripe・sides 4。"
+      - "離す前は top plain・sides 4・bottom 1 で topFill が真。離した後は top stripe・sides 4。"
+      - "離す前は top plain・sides 0・bottom 1。離した後は top none・sides 0。"
+    cleanup: "§2.6"
+
+  - id: FT-4436
+    title: 底面が点群の床の裏に入ると塗りが描かれず、床の上へ出すと描かれる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1599、REQ-1102"
+    design_ref: "機能設計 §62.14.11、機能設計 §62.14.3"
+    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、hide-volume-mode-move で hide-volume-move-step を 100 にして hide-volume-move-z-minus を 5 回押し(底面 qz − 0.5)、hide-volume-save を押して hide-volume-toggle を切る。"
+    steps:
+      - "口 HL を読み、手順 HY で底面の内側の黄の画素 Y1 を数える。"
+      - "hide-volume-edit を押し、hide-volume-mode-move で hide-volume-move-step を 100 にして hide-volume-move-z-plus を 6 回押し、hide-volume-save を押す。hide-volume-toggle を読み、底面の内側の黄の画素 Y2 を数える。"
+    expected:
+      - "立体の項目が bottom 1。"
+      - "トグルは切りのまま。Y2 が 0 より多く、Y1 が Y2 の 5% 以下。"
+    cleanup: "§2.6"

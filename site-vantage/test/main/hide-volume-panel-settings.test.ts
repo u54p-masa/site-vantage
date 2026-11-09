@@ -1,13 +1,13 @@
-// 設定の panels.hideVolume(詳細設計 §62.21.1。単体試験仕様 test-unit/hide-volume-3.yml の UT-7244)。スペースクリアの操作パネルの姿・窓の位置と幅・埋め込みの高さ。
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+// 設定の panels.hideVolume(詳細設計 §62.21.1・§62.24.7。単体試験仕様 test-unit/hide-volume-3.yml の UT-7244、hide-volume-4.yml の UT-7268〜UT-7270)。スペースクリアの操作パネルの姿・窓の位置と幅・埋め込みの高さ・塗る範囲。
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SETTINGS_FILE, SettingsStore, normalizeSettings, readHideVolumePanel } from '../../src/main/settings-store.ts';
 import { mergeSettings } from '../../src/renderer/services/settings.service.ts';
-import { DEFAULT_SETTINGS, SETTINGS_LIMITS, isHideVolumeEmbedHeight, parseHideVolumePanelPatch, parseSettingsPatch } from '../../src/shared/bridge-api.ts';
+import { DEFAULT_SETTINGS, HIDE_FILL_MODES, SETTINGS_LIMITS, isHideFillMode, isHideVolumeEmbedHeight, parseHideVolumePanelPatch, parseSettingsPatch } from '../../src/shared/bridge-api.ts';
 
-const DEFAULT = { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null };
+const DEFAULT = { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null, fill: 'bottom' };
 
 describe('UT-7244 parseHideVolumePanelPatch と parseSettingsPatch の panels.hideVolume', () => {
   it('a 既定の値と埋め込みの高さの範囲', () => {
@@ -48,7 +48,7 @@ describe('UT-7244 readHideVolumePanel の読み直しと settings-store・settin
   it('a 読み直し: 合う値は採り、合わない値は鍵ごとに既定へ戻す', () => {
     expect(readHideVolumePanel(undefined)).toEqual(DEFAULT);
     expect(readHideVolumePanel('float')).toEqual(DEFAULT);
-    expect(readHideVolumePanel({ dock: 'float', x: 120, y: 40, width: 420, embedHeight: 333 })).toEqual({ dock: 'float', x: 120, y: 40, width: 420, embedHeight: 333 });
+    expect(readHideVolumePanel({ dock: 'float', x: 120, y: 40, width: 420, embedHeight: 333 })).toEqual({ dock: 'float', x: 120, y: 40, width: 420, embedHeight: 333, fill: 'bottom' });
     expect(readHideVolumePanel({ dock: 'embed', embedHeight: null })).toEqual(DEFAULT);
     expect(readHideVolumePanel({ dock: 'Float', x: -1, y: 'a', width: 100, embedHeight: 99 })).toEqual(DEFAULT);
     expect(readHideVolumePanel({ x: 20001, embedHeight: 20001 })).toEqual(DEFAULT);
@@ -77,5 +77,67 @@ describe('UT-7244 readHideVolumePanel の読み直しと settings-store・settin
     expect(next.panels.hideVolume).toEqual({ ...DEFAULT, width: 360, embedHeight: 150 });
     expect(next.panels.model3d).toEqual(DEFAULT_SETTINGS.panels.model3d);
     expect(mergeSettings(DEFAULT_SETTINGS, { panels: { model3d: { x: 1 } } }).panels.hideVolume).toEqual(DEFAULT);
+  });
+});
+
+describe('UT-7268 isHideFillMode は bottom と all だけを真にし、HIDE_FILL_MODES はその 2 つ、既定の fill は bottom', () => {
+  it('UT-7268 a〜c', () => {
+    expect(isHideFillMode('bottom')).toBe(true);
+    expect(isHideFillMode('all')).toBe(true);
+    for (const bad of ['Bottom', 'ALL', '', null, undefined, 1, ['all']]) expect(isHideFillMode(bad), JSON.stringify(bad)).toBe(false);
+    expect(HIDE_FILL_MODES).toEqual(['bottom', 'all']);
+    expect(DEFAULT_SETTINGS.panels.hideVolume.fill).toBe('bottom');
+  });
+});
+
+describe('UT-7269 panels.hideVolume の変更は fill が bottom か all なら受け、ほかの値なら変更の全体を拒む', () => {
+  it('UT-7269 a. 受ける', () => {
+    for (const v of [{ fill: 'all' }, { fill: 'bottom' }, { fill: 'all', dock: 'float' }]) {
+      expect(parseHideVolumePanelPatch(v)).toEqual(v);
+      expect(parseSettingsPatch({ panels: { hideVolume: v } })).toEqual({ panels: { hideVolume: v } });
+    }
+  });
+  it('UT-7269 b・c. ほかの値と、範囲の外の鍵を伴う変更は全体を拒む', () => {
+    for (const v of [{ fill: 'side' }, { fill: null }, { fill: 1 }, { fill: 'All' }, { fill: 'all', width: 279 }]) expect(parseSettingsPatch({ panels: { hideVolume: v } }), JSON.stringify(v)).toBeNull();
+  });
+});
+
+describe('UT-7270 読み直しは fill が all か bottom ならその値、ほかは bottom に落として書き戻さず、当てた fill は残り、書けなくても当てた値を返す', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+  const tmp = (): string => {
+    const d = mkdtempSync(join(tmpdir(), 'sv-hide-fill-'));
+    dirs.push(d);
+    return d;
+  };
+  it('UT-7270 a. readHideVolumePanel', () => {
+    expect(readHideVolumePanel({ fill: 'all' })).toEqual({ ...DEFAULT, fill: 'all' });
+    expect(readHideVolumePanel({ fill: 'bottom' })).toEqual(DEFAULT);
+    for (const v of [{}, { fill: 'ALL' }, { fill: 1 }, { fill: null }]) expect(readHideVolumePanel(v), JSON.stringify(v)).toEqual(DEFAULT);
+    expect(readHideVolumePanel({ dock: 'float', fill: 'side' })).toEqual({ ...DEFAULT, dock: 'float' });
+  });
+  it('UT-7270 b. ファイルの side は bottom で読み、読んだだけでは書き戻さない', () => {
+    const d = tmp();
+    const body = JSON.stringify({ version: 1, panels: { hideVolume: { fill: 'side' } } });
+    writeFileSync(join(d, SETTINGS_FILE), body);
+    expect(new SettingsStore(d).settings.panels.hideVolume.fill).toBe('bottom');
+    expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(body);
+  });
+  it('UT-7270 c. 当てた fill は保存と読み直しで残る', () => {
+    const d = tmp();
+    const r = new SettingsStore(d).patch({ panels: { hideVolume: { fill: 'all' } } });
+    expect(r.saved).toBe(true);
+    expect(new SettingsStore(d).settings.panels.hideVolume).toEqual({ ...DEFAULT, fill: 'all' });
+  });
+  it('UT-7270 d. 書けなくても当てた値を返す', () => {
+    const d = tmp();
+    const s = new SettingsStore(d);
+    // settings.json の所を中身のあるフォルダにして書き込みを失敗させる(UT-808 と同じ)。
+    mkdirSync(join(d, SETTINGS_FILE, 'x'), { recursive: true });
+    const r = s.patch({ panels: { hideVolume: { fill: 'all' } } });
+    expect(r.saved).toBe(false);
+    expect(r.settings.panels.hideVolume.fill).toBe('all');
   });
 });

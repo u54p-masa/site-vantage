@@ -197,7 +197,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文と辞書(SiteVantage と mmview2)"
-    expected: "1. right-panel に right-section-hideVolume の section fill と <sv-hide-volume-panel class='grow' />、clip-panel.ts が無い 2. 部品に hide-volume-panel-head・search・select-all・clear-selection・sort・hide-selected・unhide-selected・delete-selected・add・empty・no-match・list・row・row-check・name・editing・toggle・edit の testId があり、見出し → コマンドバー(全選択・解除・並べ替え・spacer・除去 ON・OFF・削除・追加)→ 一覧 → 埋め込みの順。new-polygon・new-rect・draft・bottom・top・height-invalid・rejected の testId と hide-volume-all・行の hide-volume-delete を持たない。mmview2 の class(pc-hide-panel・cmd-btn cmd-*・volume-row・poi-icon poi-icon-fallback・volume-meta・status-icon hide-toggle・embed-header など)を持つ 3. 行に dblclick の focusRow と button, input, select, textarea の除外、mouseenter の setHover(id)・mouseleave の setHover(null)、追加と編集が startCreate(null)・startEdit(id) 4. CSS の .command-bar・.cmd-btn・.volume-list・.volume-row(user-select: none を含む)・.volume-row.removing・.volume-name・.editing-mark・.volume-meta・.status-icon が mmview2 と同じ値 5. viewport に setHideShapes、floor-map に drawMapHide と mapMove、app.config に follow とまとめての削除の確認 6. 辞書の hideVolume の全キーが ja / en で空でなく、mmview2 と同じ文言のキー(panel・command・row・dialog・defaultName)は mmview2 の値({{x}} は {x})と同じ、rightToolbar.section.hideVolume が mmview2 の rightTool.pcHideVolume と同じ、notice.hideVolumeSaveFailed がある"
+    expected: "1. right-panel に right-section-hideVolume の section fill と <sv-hide-volume-panel class='grow' />、clip-panel.ts が無い 2. 部品に hide-volume-panel-head・search・select-all・clear-selection・sort・hide-selected・unhide-selected・fill・delete-selected・add・empty・no-match・list・row・row-check・name・editing・toggle・edit の testId があり、見出し → コマンドバー(全選択・解除・並べ替え・spacer・除去 ON・OFF・塗る範囲・削除・追加)→ 一覧 → 埋め込みの順。new-polygon・new-rect・draft・bottom・top・height-invalid・rejected の testId と hide-volume-all・行の hide-volume-delete を持たない。mmview2 の class(pc-hide-panel・cmd-btn cmd-*・volume-row・poi-icon poi-icon-fallback・volume-meta・status-icon hide-toggle・embed-header など)を持つ 3. 行に dblclick の focusRow と button, input, select, textarea の除外、mouseenter の setHover(id)・mouseleave の setHover(null)、追加と編集が startCreate(null)・startEdit(id) 4. CSS の .command-bar・.cmd-btn・.volume-list・.volume-row(user-select: none を含む)・.volume-row.removing・.volume-name・.editing-mark・.volume-meta・.status-icon が mmview2 と同じ値 5. viewport に setHideShapes、floor-map に drawMapHide と mapMove、app.config に follow とまとめての削除の確認 6. 辞書の hideVolume の全キーが ja / en で空でなく、mmview2 と同じ文言のキー(panel・command・row・dialog・defaultName)は mmview2 の値({{x}} は {x})と同じ、rightToolbar.section.hideVolume が mmview2 の rightTool.pcHideVolume と同じ、notice.hideVolumeSaveFailed がある"
 
   - id: UT-6865
     type: blackbox
@@ -332,7 +332,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
     input: "WebGL を持たない Scene に層を作り、update({ volumes: [UT-6870 a の立体(入り)・別の入りの立体], selectedId: null, hoverId: null, session: null })"
-    expected: "群の名前が sv-hide-volume-outline で Scene の子、visible 真、position が (1000, 2000, 50)・群の renderOrder 0。LineSegments2 が 4 個(立体ごとに手前・奥の 2 個)で、同じ立体の 2 個は geometry が同じ参照、線分の数が 12。全材質が LineMaterial で color 0xe5534b・linewidth 2・dashed 偽・depthTest 真・depthWrite 偽・transparent 真。手前の段は depthFunc LessEqualDepth・opacity 1、奥の段は GreaterDepth・0.35。全オブジェクトの renderOrder が FRAME_RENDER_ORDER(900)・frustumCulled 偽。作った順で 1 つ目の立体の 2 個が先"
+    expected: "群の名前が sv-hide-volume-outline で Scene の子、visible 真、position が (1000, 2000, 50)・群の renderOrder 0。LineSegments2 が 4 個(立体ごとに手前・奥の 2 個)で、同じ立体の 2 個は geometry が同じ参照、線分の数が 12。線の全材質が LineMaterial で color 0xe5534b・linewidth 2・dashed 偽・depthTest 真・depthWrite 偽・transparent 真。手前の段は depthFunc LessEqualDepth・opacity 1、奥の段は GreaterDepth・0.35。線の全オブジェクトの renderOrder が FRAME_RENDER_ORDER(900)・frustumCulled 偽(塗りの子の群は UT-7260)。作った順で 1 つ目の立体の 2 個が先"
 
   - id: UT-6875
     type: blackbox
@@ -358,7 +358,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
     input: "a. 立体 2 個で update を 2 回(2 回目は同じ中身の新しい配列) b. 1 個を translateVolume で (1, 0) 動かして update c. 入切を替えて update d. update({ volumes: [], selectedId: null, hoverId: null, session: null }) と update(null) e. 立体を入れ直して dispose()。geometry と材質の dispose を vi.spyOn で見る"
-    expected: "a. 2 回目で子の参照が同じで dispose を呼ばない b. 前の geometry と材質の dispose が呼ばれ、新しい子の probe の points が 1 動いている c. 作り直され、その立体の線が点線 d. どちらも visible 偽・子 0 個・probe の outlines が空 e. 全 geometry と材質の dispose が呼ばれ、群の parent が null"
+    expected: "a. 2 回目で子の参照が同じで dispose を呼ばない b. 前の geometry と材質の dispose が呼ばれ、新しい子の probe の points が 1 動いている c. 作り直され、その立体の線が点線 d. どちらも visible 偽・線の子 0 個・塗りの群の子 0 個・probe の outlines が空 e. 全 geometry と材質の dispose が呼ばれ、群の parent が null"
 
   - id: UT-6877
     type: blackbox
@@ -371,7 +371,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
     input: "立体 2 個を描いた層で a. setView(UT-6872 b の 6 枚, 800, 600) b. 同じ値で setView c. pushView([[0, 0, −1, 3]], 400, 300) → popView() d. setView の後に update で作り直す"
-    expected: "a. 全材質の clippingPlanes が同じ配列の参照で 6 枚の normal と constant が渡した値、resolution が (800, 600) b. 材質の version が増えない c. push の間は 1 枚・(400, 300)、pop で 6 枚・(800, 600) に戻る d. 新しい材質も同じ配列と (800, 600) を持つ"
+    expected: "a. 全材質の clippingPlanes が同じ配列の参照で 6 枚の normal と constant が渡した値、線の材質の resolution が (800, 600) b. 材質の version が増えない c. push の間は 1 枚・(400, 300)、pop で 6 枚・(800, 600) に戻る d. 新しい材質も同じ配列と (800, 600) を持つ"
 
   - id: UT-6878
     type: blackbox
@@ -397,7 +397,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
     input: "立体 a・b を描いた層で a. selectedId を a に b. hoverId を b に c. session { id: a } の top だけを変える d. 一覧を b・a の順にする e. 一覧の立体を JSON で写した別の物で update"
-    expected: "a〜d. それぞれ子の参照が替わる(d は probe の並びが b・a) e. 子の参照が同じ"
+    expected: "a〜d. それぞれ線の子の参照が替わる(d は probe の並びが b・a) e. 線の子の参照が同じ"
 
   - id: UT-6880
     type: blackbox

@@ -1,12 +1,14 @@
 // スペースクリアの 3D 表示の枠線とプレビューの層 hide-volume-layer.ts(詳細設計 §62.14。単体試験仕様 test-unit/hide-volume.yml の UT-6874〜UT-6879)。
+// 縞の塗りの子の群(詳細設計 §62.24.4〜§62.24.6・§62.24.9。test-unit/hide-volume-4.yml の UT-7260〜UT-7266・UT-7277)。
 // WebGL を持たない three の Scene の上で HideVolumeLayer を直接作り、子の数・材質・probe の値を見る(crop-layer.test.ts と同じ形)。
-import { GreaterDepth, LessEqualDepth, Raycaster, Scene, Vector3, type Object3D } from 'three';
+import { CanvasTexture, DoubleSide, GreaterDepth, Group, LessEqualDepth, Mesh, MeshBasicMaterial, Raycaster, RepeatWrapping, SRGBColorSpace, Scene, Vector3, type Object3D } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HideVolume } from '../../../src/shared/hide-volume.ts';
 import { hideClipPlanes, type HideVolumeLayerState } from '../../../src/renderer/view/hide-volume.ts';
-import { HIDE_OUTLINE_GROUP_NAME, HideVolumeLayer } from '../../../src/renderer/view/hide-volume-layer.ts';
+import { HIDE_FILL_GROUP_NAME, HIDE_FILL_RENDER_ORDER, HIDE_OUTLINE_GROUP_NAME, HideVolumeLayer } from '../../../src/renderer/view/hide-volume-layer.ts';
+import { HIDE_FILL_TILE_M } from '../../../src/renderer/view/hide-volume-fill.ts';
 import { translateVolume } from '../../../src/renderer/view/map-hide-volume.ts';
 import { FRAME_RENDER_ORDER } from '../../../src/renderer/view/model3d/model3d-layer.ts';
 
@@ -151,19 +153,21 @@ describe('UT-6876 update は同じ状態なら作り直さず、違えば解放�
     expect(matSpies.every((s) => s.mock.calls.length > 0)).toBe(true);
     expect(layer.probe()[0]!.points[0]).toEqual([1, 0, 0]);
     // c. 入切を替える
-    const kept = [...layer.group.children];
+    const kept = lines(layer);
     layer.update(state([translateVolume({ ...v1, enabled: false }, 1, 0), v2]));
-    expect(layer.group.children[0]).not.toBe(kept[0]);
+    expect(lines(layer)[0]).not.toBe(kept[0]);
     expect(mat(lines(layer)[0]!).dashed).toBe(true);
     // d. 空と null
     layer.update(state([]));
     expect(layer.group.visible).toBe(false);
-    expect(layer.group.children).toHaveLength(0);
+    expect(lines(layer)).toHaveLength(0);
+    expect(layer.fillGroup.children).toHaveLength(0);
     expect(layer.probe()).toEqual([]);
     layer.update(state([v1]));
     layer.update(null);
     expect(layer.group.visible).toBe(false);
-    expect(layer.group.children).toHaveLength(0);
+    expect(lines(layer)).toHaveLength(0);
+    expect(layer.fillGroup.children).toHaveLength(0);
     expect(layer.probe()).toEqual([]);
     // e. dispose
     layer.update(state([v1, v2]));
@@ -235,39 +239,361 @@ describe('UT-6879 update の鍵の分岐', () => {
   };
   it('UT-6879 a. 選択だけの変化で作り直す', () => {
     const l = fresh();
-    const c0 = l.group.children[0];
+    const c0 = lines(l)[0];
     l.update(state([a, b], 'a'));
-    expect(l.group.children[0]).not.toBe(c0);
+    expect(lines(l)[0]).not.toBe(c0);
     l.dispose();
   });
   it('UT-6879 a2. ホバーだけの変化で作り直す', () => {
     const l = fresh();
-    const c0 = l.group.children[0];
+    const c0 = lines(l)[0];
     l.update(state([a, b], null, null, 'a'));
-    expect(l.group.children[0]).not.toBe(c0);
+    expect(lines(l)[0]).not.toBe(c0);
     l.dispose();
   });
   it('UT-6879 b. セッションの上面だけの変化で作り直す', () => {
     const l = fresh();
     l.update(state([a, b], null, { id: 'a', vertices: a.vertices, bottom: 0, top: 3 }));
-    const c0 = l.group.children[0];
+    const c0 = lines(l)[0];
     l.update(state([a, b], null, { id: 'a', vertices: a.vertices, bottom: 0, top: 4 }));
-    expect(l.group.children[0]).not.toBe(c0);
+    expect(lines(l)[0]).not.toBe(c0);
     l.dispose();
   });
   it('UT-6879 c. 並びだけの変化で作り直す', () => {
     const l = fresh();
-    const c0 = l.group.children[0];
+    const c0 = lines(l)[0];
     l.update(state([b, a]));
-    expect(l.group.children[0]).not.toBe(c0);
+    expect(lines(l)[0]).not.toBe(c0);
     expect(l.probe().map((o) => o.id)).toEqual(['b', 'a']);
     l.dispose();
   });
   it('UT-6879 d. JSON で写した同じ中身は作り直さない', () => {
     const l = fresh();
-    const c0 = l.group.children[0];
+    const c0 = lines(l)[0];
     l.update(state(JSON.parse(JSON.stringify([a, b])) as HideVolume[]));
-    expect(l.group.children[0]).toBe(c0);
+    expect(lines(l)[0]).toBe(c0);
     l.dispose();
+  });
+});
+
+// ---- 縞の塗り(詳細設計 §62.24) ----
+
+const fills = (l: HideVolumeLayer): Mesh[] => l.fillGroup.children.filter((o): o is Mesh => o instanceof Mesh);
+const withFill = (st: HideVolumeLayerState, fill: 'bottom' | 'all' | undefined): HideVolumeLayerState => (fill === undefined ? st : { ...st, fill });
+const PREVIEW = { id: null, vertices: [[20, 0], [22, 0], [22, 2], [20, 2]] as [number, number][], bottom: 0, top: 1 };
+
+describe('UT-7260 層は子の群 sv-hide-volume-fill に塗りのメッシュを置き、全ての面で 1 つの縞の材質を共有し、枠線の 1 つ前の段で描く', () => {
+  it('UT-7260 1〜4', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(state([A, B]));
+    const groups = layer.group.children.filter((o) => o instanceof Group && !(o instanceof LineSegments2));
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.name).toBe(HIDE_FILL_GROUP_NAME);
+    expect(groups[0]).toBe(layer.fillGroup);
+    const ms = fills(layer);
+    expect(ms).toHaveLength(2);
+    expect(layer.fillGroup.children).toHaveLength(2);
+    const m = ms[0]!.material as MeshBasicMaterial;
+    expect(ms[1]!.material).toBe(m);
+    expect(m).toBeInstanceOf(MeshBasicMaterial);
+    expect(m.color.getHex()).toBe(0xffffff);
+    expect(m.opacity).toBe(0.3);
+    expect(m.transparent).toBe(true);
+    expect(m.side).toBe(DoubleSide);
+    expect(m.depthTest).toBe(true);
+    expect(m.depthFunc).toBe(LessEqualDepth);
+    expect(m.depthWrite).toBe(false);
+    const map = m.map as CanvasTexture;
+    expect(map).toBeInstanceOf(CanvasTexture);
+    expect(map.wrapS).toBe(RepeatWrapping);
+    expect(map.wrapT).toBe(RepeatWrapping);
+    expect(map.repeat.x).toBeCloseTo(1 / HIDE_FILL_TILE_M, 12);
+    expect(map.repeat.y).toBeCloseTo(1 / HIDE_FILL_TILE_M, 12);
+    expect(map.colorSpace).toBe(SRGBColorSpace);
+    expect(HIDE_FILL_RENDER_ORDER).toBe(FRAME_RENDER_ORDER - 1);
+    expect(HIDE_FILL_RENDER_ORDER).toBe(899);
+    for (const o of ms) {
+      expect(o.renderOrder).toBe(HIDE_FILL_RENDER_ORDER);
+      expect(o.frustumCulled).toBe(false);
+      expect(o.geometry.getAttribute('position')).toBeDefined();
+      expect(o.geometry.getAttribute('uv')).toBeDefined();
+      expect(o.geometry.getAttribute('normal')).toBeUndefined();
+    }
+    const six = hideClipPlanes({ center: [0, 0, 1], size: [2, 4, 2], yaw: 0 }, null);
+    layer.setView(six, 800, 600);
+    expect(m.clippingPlanes).toBe(mat(lines(layer)[0]!).clippingPlanes);
+    expect(m.clippingPlanes).toHaveLength(6);
+    layer.pushView([[0, 0, -1, 3]], 400, 300);
+    expect(m.clippingPlanes).toHaveLength(1);
+    layer.popView();
+    layer.dispose();
+  });
+});
+
+describe('UT-7261 塗る対象は描く項目の全部で、直している立体の保存した形は塗らず、全面では項目ごとに 3 つを作る', () => {
+  const a = sq('a', true, 0);
+  const b = sq('b', false, 5);
+  const c = sq('c', true, 10);
+  it('UT-7261 a〜d', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(withFill(state([a, b, c], 'b', null, 'c'), 'bottom'));
+    expect(fills(layer)).toHaveLength(3);
+    layer.update(withFill(state([a, b, c], 'b', null, 'c'), 'all'));
+    expect(fills(layer)).toHaveLength(9);
+    layer.update(withFill(state([a, b, c], null, { id: 'a', vertices: [[0, 0], [2, 0], [2, 2], [0, 2]], bottom: 1, top: 2 }), 'all'));
+    expect(fills(layer)).toHaveLength(9);
+    expect(layer.probeFill().faces.map((f) => [f.id, f.preview])).toEqual([
+      ['a', true],
+      ['b', false],
+      ['c', false],
+    ]);
+    layer.update(withFill(state([a, b, c], null, PREVIEW), 'bottom'));
+    expect(fills(layer)).toHaveLength(4);
+    layer.dispose();
+  });
+});
+
+describe('UT-7262 塗りは項目ごとに使い回し、形が変わった項目だけ作り直し、原点が変わると全部作り直し、材質とテクスチャは残す', () => {
+  it('UT-7262 a〜e', () => {
+    const a = sq('a', true, 0);
+    const b = sq('b', true, 5);
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(withFill(state([a, b]), 'all'));
+    const material = layer.fillMaterial()!;
+    const matSpy = vi.spyOn(material, 'dispose');
+    const texSpy = vi.spyOn(material.map!, 'dispose');
+    const first = fills(layer);
+    expect(first).toHaveLength(6);
+    const spies = first.map((m) => vi.spyOn(m.geometry, 'dispose'));
+    const same = (): void => {
+      const now = fills(layer);
+      expect(now.every((m, i) => m === first[i] && m.geometry === first[i]!.geometry)).toBe(true);
+      expect(spies.some((x) => x.mock.calls.length > 0)).toBe(false);
+    };
+    let line0 = lines(layer)[0];
+    for (const next of [state([a, b], 'a'), state([a, b], null, null, 'b'), state([{ ...a, enabled: false }, b])]) {
+      layer.update(withFill(next, 'all'));
+      expect(lines(layer)[0]).not.toBe(line0);
+      line0 = lines(layer)[0];
+      same();
+    }
+    // d. b だけを動かす
+    layer.update(withFill(state([{ ...a, enabled: false }, translateVolume(b, 1, 0)]), 'all'));
+    const d = fills(layer);
+    expect(d.slice(0, 3).every((m, i) => m === first[i])).toBe(true);
+    expect(d.slice(3).every((m) => !first.includes(m))).toBe(true);
+    expect(spies.slice(0, 3).some((x) => x.mock.calls.length > 0)).toBe(false);
+    expect(spies.slice(3).every((x) => x.mock.calls.length > 0)).toBe(true);
+    expect(first.slice(3).every((m) => m.parent === null)).toBe(true);
+    // e. 原点を変える遠い立体(原点は x・y の最小なので、負の側へ 1000 m 離す)
+    const far = sq('c', true, -1000);
+    layer.update(withFill(state([{ ...a, enabled: false }, translateVolume(b, 1, 0), far]), 'all'));
+    expect(layer.origin[0]).toBe(-1000);
+    expect(fills(layer).every((m) => !d.includes(m))).toBe(true);
+    expect(matSpy).not.toHaveBeenCalled();
+    expect(texSpy).not.toHaveBeenCalled();
+    expect(fills(layer).every((m) => m.material === material)).toBe(true);
+    layer.dispose();
+  });
+});
+
+describe('UT-7263 塗る範囲の切り替えは早い戻りの鍵に入り、上面と側面を足し外し、fill なしは底面のみ、項目が無ければ塗りを持たない', () => {
+  const a = sq('a', true, 0);
+  const b = sq('b', true, 5);
+  it('UT-7263 a. fill なしと bottom は同じ', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(state([a, b]));
+    const l0 = lines(layer);
+    const f0 = fills(layer);
+    layer.update(withFill(state([a, b]), 'bottom'));
+    expect(lines(layer).every((o, i) => o === l0[i])).toBe(true);
+    expect(fills(layer).every((o, i) => o === f0[i])).toBe(true);
+    layer.dispose();
+  });
+  it('UT-7263 b〜d. bottom ⇔ all と空・null', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(withFill(state([a, b]), 'bottom'));
+    const two = fills(layer);
+    const s2 = two.map((m) => vi.spyOn(m.geometry, 'dispose'));
+    layer.update(withFill(state([a, b]), 'all'));
+    const six = fills(layer);
+    expect(six).toHaveLength(6);
+    expect(six.every((m) => !two.includes(m))).toBe(true);
+    expect(s2.every((x) => x.mock.calls.length > 0)).toBe(true);
+    const s6 = six.map((m) => vi.spyOn(m.geometry, 'dispose'));
+    layer.update(withFill(state([a, b]), 'bottom'));
+    expect(fills(layer)).toHaveLength(2);
+    expect(s6.every((x) => x.mock.calls.length > 0)).toBe(true);
+    layer.update(withFill(state([a, b]), 'all'));
+    const again = fills(layer).map((m) => vi.spyOn(m.geometry, 'dispose'));
+    layer.update(withFill(state([]), 'all'));
+    expect(layer.group.visible).toBe(false);
+    expect(layer.fillGroup.children).toHaveLength(0);
+    expect(again.every((x) => x.mock.calls.length > 0)).toBe(true);
+    layer.update(withFill(state([a]), 'all'));
+    const last = fills(layer).map((m) => vi.spyOn(m.geometry, 'dispose'));
+    layer.update(null);
+    expect(layer.group.visible).toBe(false);
+    expect(layer.fillGroup.children).toHaveLength(0);
+    expect(last.every((x) => x.mock.calls.length > 0)).toBe(true);
+    layer.dispose();
+  });
+});
+
+describe('UT-7264 dispose は塗りの geometry・共有の材質・テクスチャを解放し、テクスチャは最初の塗りで作り、2D の文脈が無くても例外にせず、塗りはピックに掛からない', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  it('UT-7264 a. dispose', () => {
+    const scene = new Scene();
+    const layer = new HideVolumeLayer(scene);
+    layer.update(withFill(state([sq('a', true, 0)]), 'all'));
+    const gs = fills(layer).map((m) => vi.spyOn(m.geometry, 'dispose'));
+    const m = layer.fillMaterial()!;
+    const ms = vi.spyOn(m, 'dispose');
+    const ts = vi.spyOn(m.map!, 'dispose');
+    layer.dispose();
+    expect(gs.every((x) => x.mock.calls.length > 0)).toBe(true);
+    expect(ms).toHaveBeenCalled();
+    expect(ts).toHaveBeenCalled();
+    expect(layer.group.parent).toBeNull();
+  });
+  it('UT-7264 b. 塗りを作っていない層はテクスチャを持たない', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(state([]));
+    expect(layer.fillMaterial()).toBeNull();
+    const spy = vi.spyOn(CanvasTexture.prototype, 'dispose');
+    layer.dispose();
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+  it('UT-7264 c. getContext が null の DOM でも例外にしない', () => {
+    const canvas = { width: 0, height: 0, getContext: (): null => null };
+    vi.stubGlobal('document', { createElement: (tag: string) => (tag === 'canvas' ? canvas : null) });
+    const layer = new HideVolumeLayer(new Scene());
+    expect(() => layer.update(state([sq('a', true, 0)]))).not.toThrow();
+    const image = layer.fillMaterial()!.map!.image as typeof canvas;
+    expect(image).toBe(canvas);
+    expect([image.width, image.height]).toEqual([128, 128]);
+    layer.dispose();
+  });
+  it('UT-7264 d. 塗りはピックに掛からない', () => {
+    const scene = new Scene();
+    const layer = new HideVolumeLayer(scene);
+    layer.update(withFill(state([sq('a', true, 0)]), 'all'));
+    scene.updateMatrixWorld(true);
+    const ray = new Raycaster(new Vector3(1, 1, 10), new Vector3(0, 0, -1));
+    expect(ray.intersectObjects(fills(layer), true)).toHaveLength(0);
+    expect(fills(layer).every((m) => m.raycast !== Mesh.prototype.raycast)).toBe(true);
+    layer.dispose();
+  });
+});
+
+describe('UT-7265 層の塗りの分岐: 鍵の各要素の変化・同じ形のプレビューと一覧・null の面・テクスチャの作成済み・空から戻す', () => {
+  const a = sq('a', true, 0);
+  it('UT-7265 a. 頂点・bottom・top の変化で作り直す', () => {
+    for (const changed of [{ ...a, vertices: [[0, 0], [2, 0], [2, 2.5], [0, 2]] as [number, number][] }, { ...a, bottom: 0.5 }, { ...a, top: 4 }]) {
+      const layer = new HideVolumeLayer(new Scene());
+      layer.update(withFill(state([a]), 'all'));
+      const before = fills(layer);
+      layer.update(withFill(state([changed]), 'all'));
+      expect(fills(layer).every((m) => !before.includes(m))).toBe(true);
+      layer.dispose();
+    }
+  });
+  it('UT-7265 b. 同じ形の一覧とプレビューは別の Mesh', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(withFill(state([a], null, { id: null, vertices: a.vertices as [number, number][], bottom: a.bottom, top: a.top }), 'all'));
+    const ms = fills(layer);
+    expect(ms).toHaveLength(6);
+    expect(new Set(ms).size).toBe(6);
+    layer.dispose();
+  });
+  it('UT-7265 c. 2 頂点のプレビューは Mesh を作らない', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(withFill(state([a], null, { id: null, vertices: [[20, 0], [21, 0]], bottom: 0, top: 1 }), 'all'));
+    expect(fills(layer)).toHaveLength(3);
+    expect(layer.probeFill().faces.at(-1)).toEqual({ id: null, preview: true, bottom: 0, top: 'none', sides: 0 });
+    layer.dispose();
+  });
+  it('UT-7265 d・e. テクスチャは 1 枚のまま、空から戻しても材質は同じ', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(withFill(state([a]), 'all'));
+    const m = layer.fillMaterial()!;
+    const map = m.map;
+    layer.update(withFill(state([a, sq('b', true, 5)]), 'all'));
+    expect(layer.fillMaterial()).toBe(m);
+    expect(m.map).toBe(map);
+    expect(new Set(fills(layer).map((x) => (x.material as MeshBasicMaterial).map)).size).toBe(1);
+    layer.update(withFill(state([]), 'all'));
+    layer.update(withFill(state([a]), 'all'));
+    expect(fills(layer)).toHaveLength(3);
+    expect(fills(layer).every((x) => x.material === m)).toBe(true);
+    expect(m.map).toBe(map);
+    layer.dispose();
+  });
+});
+
+describe('UT-7266 setTopFill(on) はプレビューの縞の上面だけの visible を !on にして作り直さず、口のプレビューの top を on なら plain にする', () => {
+  const a = sq('a', true, 0);
+  it('UT-7266 a. 全面', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(withFill(state([a], null, PREVIEW), 'all'));
+    const ms = fills(layer);
+    expect(ms).toHaveLength(6);
+    const geoms = ms.map((m) => m.geometry);
+    const previewTop = ms[4]!;
+    layer.setTopFill(true);
+    expect(previewTop.visible).toBe(false);
+    expect(ms.filter((m) => m !== previewTop).every((m) => m.visible)).toBe(true);
+    expect(fills(layer).map((m) => m.geometry)).toEqual(geoms);
+    expect(layer.probeFill().faces.map((f) => f.top)).toEqual(['stripe', 'plain']);
+    layer.setTopFill(false);
+    expect(previewTop.visible).toBe(true);
+    expect(layer.probeFill().faces.map((f) => f.top)).toEqual(['stripe', 'stripe']);
+    layer.dispose();
+  });
+  it('UT-7266 b. 底面のみ', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(withFill(state([a], null, PREVIEW), 'bottom'));
+    layer.setTopFill(true);
+    expect(layer.probeFill().faces.map((f) => f.top)).toEqual(['none', 'plain']);
+    layer.setTopFill(false);
+    expect(layer.probeFill().faces.map((f) => f.top)).toEqual(['none', 'none']);
+    layer.dispose();
+  });
+});
+
+describe('UT-7277 probeFill は塗る範囲と項目ごとの底面・上面・側面の枚数を返し、切り取りで描かない項目を除き、3 頂点未満の項目を底面 0 で載せる', () => {
+  const a = sq('a', true, 0);
+  const b = sq('b', false, 5);
+  it('UT-7277 a〜e', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(withFill(state([a, b]), 'all'));
+    expect(layer.probeFill()).toEqual({
+      mode: 'all',
+      faces: [
+        { id: 'a', preview: false, bottom: 1, top: 'stripe', sides: 4 },
+        { id: 'b', preview: false, bottom: 1, top: 'stripe', sides: 4 },
+      ],
+    });
+    layer.update(withFill(state([a, b]), 'bottom'));
+    expect(layer.probeFill()).toEqual({
+      mode: 'bottom',
+      faces: [
+        { id: 'a', preview: false, bottom: 1, top: 'none', sides: 0 },
+        { id: 'b', preview: false, bottom: 1, top: 'none', sides: 0 },
+      ],
+    });
+    layer.update(withFill(state([a, b]), 'all'));
+    // b(x 5〜7)の頂点を全部外す 1 枚(x ≤ 4 を残す)
+    layer.setView([[-1, 0, 0, 4]], 800, 600);
+    expect(layer.probeFill().faces.map((f) => f.id)).toEqual(['a']);
+    layer.setView([], 800, 600);
+    layer.update(withFill(state([a, b], null, { id: null, vertices: [[20, 0], [21, 0]], bottom: 0, top: 1 }), 'all'));
+    expect(layer.probeFill().faces.at(-1)).toEqual({ id: null, preview: true, bottom: 0, top: 'none', sides: 0 });
+    layer.update(withFill(state([]), 'all'));
+    expect(layer.probeFill().faces).toEqual([]);
+    layer.dispose();
   });
 });

@@ -1,0 +1,409 @@
+# test-unit.yml の分割パーツ(スペースクリアの塗り: 縞の定数と描き方・面の幾何の純関数 hide-volume-fill.ts、HideVolumeLayer の塗りの子の群、高さのドラッグ中の上面、設定 panels.hideVolume.fill、トグルと絵柄と辞書、試験の口 hideVolume().fill)。帯は UT-7250〜UT-7279(区分は詳細設計 §62.24.11 の表)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: T = HIDE_FILL_TILE_M(0.4√2 ≈ 0.565685 m)。正方形 S = (1, 1)・(3, 1)・(3, 3)・(1, 3)・底面 1・上面 3、長方形 R = (0, 0)・(3, 0)・(3, 1)・(0, 1)(反時計回り)、L 字 L = (0, 0)・(2, 0)・(2, 1)・(1, 1)・(1, 2)・(0, 2)・底面 0・上面 1。期待の座標・UV・面積は手計算(本体の式を通さない)。比較は 1e-6(単精度)。
+# 層は WebGL を持たない three の Scene の上で HideVolumeLayer を直接作る(UT-6874 と同じ形)。dispose は vi.spyOn で見る。部品と配線は原文と辞書の照合。
+# 除外: 縞の画素の色・継ぎ目・隠れの見え方は単体試験で数えず、E2E の見本(e2e/hide-volume.spec.ts)で描いた画素を見る。
+cases:
+  # ---- 縞の定数・描き方・位相の原点(詳細設計 §62.24.2・§62.24.3) ----
+
+  - id: UT-7250
+    type: blackbox
+    title: "縞の定数は黄黒・幅 0.1 m・不透明度 0.3・128 px・1 枚に 2 組で、1 枚の長さは幅 × √2 × 2 × 2"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-fill.ts の HIDE_FILL_STRIPE_COLORS・HIDE_FILL_STRIPE_WIDTH_M・HIDE_FILL_OPACITY・HIDE_FILL_TEXTURE_PX・HIDE_FILL_PAIRS_PER_TILE・HIDE_FILL_TILE_M"
+    design_ref: "detailed-design.md §62.24.2"
+    spec_file: site-vantage/test/renderer/view/hide-volume-fill.test.ts
+    implemented: true
+    input: "各定数"
+    expected: "[0xffd600, 0x000000]・0.1・0.3・128・2・0.4√2(0.565685)"
+
+  - id: UT-7251
+    type: blackbox
+    title: "drawHideStripes は黒で全体を塗ってから、x + y が帯の長さの偶数番目の区間を黄の平行四辺形で塗る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-fill.ts の drawHideStripes"
+    design_ref: "detailed-design.md §62.24.2"
+    spec_file: site-vantage/test/renderer/view/hide-volume-fill.test.ts
+    implemented: true
+    input: "fillStyle の代入と fillRect・beginPath・moveTo・lineTo・closePath・fill の呼び出しを順に記録する偽の口で drawHideStripes(ctx, 128)"
+    expected: "1. 最初が fillStyle 黒(0x000000)→ fillRect(0, 0, 128, 128) 2. 続いて fillStyle 黄(0xffd600)で、beginPath → moveTo → lineTo … → closePath → fill の組が 4 つ(帯の長さ 32 px、x + y の区間 [0, 32)・[64, 96)・[128, 160)・[192, 224)) 3. 各組の頂点は x + y がその区間の両端のどちらかの直線の上 4. 記録に挙げた口のほかを呼ばない"
+
+  - id: UT-7252
+    type: blackbox
+    title: "hideStripeAnchor は原点の X・Y を T の倍数へ切り下げ、Z を見ない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-fill.ts の hideStripeAnchor"
+    design_ref: "detailed-design.md §62.24.3"
+    spec_file: site-vantage/test/renderer/view/hide-volume-fill.test.ts
+    implemented: true
+    input: "a. 原点 (0, 0, 0) b. (1, −0.1, 50) c. (T, 2T, 0) d. (T − 1e-9, 0, 0) e. (1, 1, 0) と (1, 1, 999)"
+    expected: "a. (0, 0) b. (T, −T) c. (T, 2T) d. (0, 0) e. 同じ値 (T, T)"
+
+  - id: UT-7253
+    type: whitebox
+    title: "縞の描き方と原点の分岐: 区間のループの端・大きさの違い・負の座標と倍数ちょうどの切り下げを通す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-fill.ts の drawHideStripes・hideStripeAnchor"
+    design_ref: "detailed-design.md §62.24.2、detailed-design.md §62.24.3"
+    spec_file: site-vantage/test/renderer/view/hide-volume-fill.test.ts
+    implemented: true
+    input: "a. drawHideStripes(偽の口, 64) b. drawHideStripes(偽の口, 128) の最後の組 c. hideStripeAnchor の x に −T・−T − 1e-9・−1e-12・0"
+    expected: "a. fillRect(0, 0, 64, 64) と黄の組 4 つ(帯の長さ 16 px) b. x + y の区間 [192, 224) の組で、[224, 256) の組は無い c. −T・−2T・−T・0"
+
+  # ---- 面の幾何(詳細設計 §62.24.3) ----
+
+  - id: UT-7254
+    type: blackbox
+    title: "hideFillFaces は底面のみで、多角形を三角形に分けて底面の高さに置き、UV をサイトの X・Y から位相の原点を引いた m にし、上面と側面を作らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-fill.ts の hideFillFaces"
+    design_ref: "detailed-design.md §62.24.3"
+    spec_file: site-vantage/test/renderer/view/hide-volume-fill.test.ts
+    implemented: true
+    input: "S の項目で a. hideFillFaces(S, 'bottom', 原点 (0, 0, 0)) b. hideFillFaces(S, 'bottom', 原点 (1, 1, 0.5))"
+    expected: "a. bottom の positions が 18 個(三角形 2 枚・添字なし)・uvs が 12 個、全頂点の z が 1、xy の集合が S の 4 頂点、三角形の面積の和が 4、各頂点の uv が (x, y)。top・sides が null、sideCount 0 b. 全頂点が (x − 1, y − 1, 0.5)、uv が (x − T, y − T)"
+
+  - id: UT-7255
+    type: blackbox
+    title: "hideFillFaces は全面で、底面と同じ三角形を上面の高さに置いて UV を底面と同じにし、側面を辺ごとの長方形 1 つの配列にまとめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-fill.ts の hideFillFaces"
+    design_ref: "detailed-design.md §62.24.3"
+    spec_file: site-vantage/test/renderer/view/hide-volume-fill.test.ts
+    implemented: true
+    input: "hideFillFaces(S, 'all', 原点 (1, 1, 0.5))"
+    expected: "bottom は UT-7254 b と同じ。top の positions は bottom の xy と同じ並びで z が 2.5、uvs が bottom の uvs と同じ値。sides の positions が 72 個(辺 4 × 三角形 2 × 頂点 3)・uvs が 48 個で、xyz が原点からの相対(z は 0.5 か 2.5)。sideCount 4"
+
+  - id: UT-7256
+    type: blackbox
+    title: "凹形はへこみを塗らずに三角形に分け、側面はへこみの辺にも立てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-fill.ts の hideFillFaces"
+    design_ref: "detailed-design.md §62.24.3"
+    spec_file: site-vantage/test/renderer/view/hide-volume-fill.test.ts
+    implemented: true
+    input: "a. hideFillFaces(L, 'all', 原点 (0, 0, 0)) b. a の三角形ごとの重心"
+    expected: "a. bottom の三角形 4 枚(positions 36 個)で面積の和が 3、top も 4 枚、sideCount 6・sides の positions 108 個 b. どの重心も L の中にあり、へこみ (1, 1)〜(2, 2) の中に無い"
+
+  - id: UT-7257
+    type: blackbox
+    title: "hideSideFaces は u を周に沿った長さの累積、v を底面からの高さにし、最後の辺の終点が周の長さになり、時計回りなら u の符号を反転する"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-fill.ts の hideSideFaces"
+    design_ref: "detailed-design.md §62.24.3"
+    spec_file: site-vantage/test/renderer/view/hide-volume-fill.test.ts
+    implemented: true
+    input: "a. hideSideFaces(R, 1, 3) b. R を逆の順 (0, 1)・(3, 1)・(3, 0)・(0, 0)(時計回り)にして同じ高さ"
+    expected: "a. count 4。辺ごとの長方形の u が [0, 3]・[3, 4]・[4, 7]・[7, 8](辺の始点が小さい方)、v は z = 1 の頂点で 0・z = 3 の頂点で 2、xyz はサイト座標 b. count 4。u が [0, −3]・[−3, −4]・[−4, −7]・[−7, −8]、v は a と同じ"
+
+  - id: UT-7258
+    type: blackbox
+    title: "面の境界: 長さ 0 の辺は面を作らず u も進めず、3 頂点未満は全部 null、全面でも高さ 0 なら上面と側面を作らず、頂点の上限を超える分を捨て、自己交差で例外にしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-fill.ts の hideFillFaces・hideSideFaces"
+    design_ref: "detailed-design.md §62.24.3、detailed-design.md §62.24.10"
+    spec_file: site-vantage/test/renderer/view/hide-volume-fill.test.ts
+    implemented: true
+    input: "a. hideSideFaces((0, 0)・(3, 0)・(3, 0)・(3, 1)・(0, 1), 0, 1) b. 2 頂点の項目を 'all' c. S の上面 = 底面 1 を 'all' d. 正 65 角形(底面 0・上面 1)を 'all' e. 交差する (0, 0)・(2, 2)・(2, 0)・(0, 2) を 'all'"
+    expected: "a. count 4、u が [0, 3]・[3, 4]・[4, 7]・[7, 8] b. bottom・top・sides が null、sideCount 0 c. bottom は UT-7254 と同じ形、top・sides が null、sideCount 0 d. bottom の三角形 62 枚、sideCount 64、どの頂点も 65 番目の頂点を使わない e. 例外を投げず結果を返す"
+
+  - id: UT-7259
+    type: whitebox
+    title: "面の分岐: 範囲 × 高さの組・三角形 0 枚・向きの両側・長さ 0 の辺・上限の切り捨ての有無を通す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-fill.ts の hideFillFaces・hideSideFaces"
+    design_ref: "detailed-design.md §62.24.3"
+    spec_file: site-vantage/test/renderer/view/hide-volume-fill.test.ts
+    implemented: true
+    input: "a. S を 'bottom'・'all' と、上面 = 底面の S を 'bottom'・'all' b. vi.spyOn で ShapeUtils.triangulateShape が [] を返すときの S を 'all' c. 反時計回りと時計回りの R(UT-7257) d. 長さ 0 の辺の有無(UT-7258 a と R) e. 64 頂点ちょうどと 65 頂点の多角形 f. hideSideFaces に 2 頂点、hideFillFaces に同じ点 3 つ(辺が全部長さ 0)・上面 1・'all'"
+    expected: "a. 上面と側面を作るのは 'all' かつ上面 > 底面の 1 通りだけ b. bottom・top が null c. u の符号が逆 d. count 4 で同じ u e. 64 頂点は全部使い sideCount 64、65 頂点は先頭の 64 頂点で sideCount 64 f. 2 頂点は positions・uvs が空で count 0、同じ点 3 つは sideCount 0 で sides が null"
+
+  # ---- 層の塗り(詳細設計 §62.24.4・§62.24.5) ----
+
+  - id: UT-7260
+    type: blackbox
+    title: "層は子の群 sv-hide-volume-fill に塗りのメッシュを置き、全ての面で 1 つの縞の材質(白・縞のテクスチャ・0.3・両面・深度を比べて書かない・枠線と同じ切り取りの配列)を共有し、枠線の 1 つ前の段で描く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-layer.ts の HideVolumeLayer の update・HIDE_FILL_GROUP_NAME・HIDE_FILL_RENDER_ORDER"
+    design_ref: "detailed-design.md §62.24.2、detailed-design.md §62.24.4、detailed-design.md §62.24.5"
+    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    implemented: true
+    input: "UT-6874 の層に同じ立体 2 個で update(fill なし)、続けて setView(UT-6872 b の 6 枚, 800, 600) と pushView([[0, 0, −1, 3]], 400, 300)"
+    expected: "1. 群の子に名前 sv-hide-volume-fill の Group が 1 つで、その子が Mesh 2 個(立体ごとに底面だけ) 2. 2 個の材質が同じ参照の MeshBasicMaterial で color 白・opacity 0.3・transparent 真・side DoubleSide・depthTest 真・depthFunc LessEqualDepth・depthWrite 偽。map が CanvasTexture で wrapS・wrapT RepeatWrapping・repeat (1 / T, 1 / T)・colorSpace SRGBColorSpace 3. renderOrder が HIDE_FILL_RENDER_ORDER(= FRAME_RENDER_ORDER − 1 = 899)・frustumCulled 偽、geometry が position と uv を持ち normal を持たない 4. 材質の clippingPlanes が線の材質と同じ配列の参照で、pushView の間は 1 枚"
+
+  - id: UT-7261
+    type: blackbox
+    title: "塗る対象は描く項目の全部(入り・切り・選択・ホバー・プレビュー)で、直している立体の保存した形は塗らず、全面では項目ごとに底面・上面・側面の 3 つを作る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-layer.ts の update"
+    design_ref: "detailed-design.md §62.24.5"
+    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    implemented: true
+    input: "立体 a(入り)・b(切り)・c(入り)で a. selectedId b・hoverId c・fill 'bottom' b. a と同じで fill 'all' c. session { id: a, 4 頂点, bottom 1, top 2 }・fill 'all' d. session { id: null, 4 頂点 }・fill 'bottom'"
+    expected: "a. 塗りの Mesh 3 個 b. 9 個 c. 9 個(b・c とプレビューの各 3 個。a の保存した形の分は無い) d. 4 個(プレビューの底面を含む)"
+
+  - id: UT-7262
+    type: blackbox
+    title: "塗りは項目ごとに使い回し、選択・ホバー・入切の変化では作り直さず、形が変わった項目だけ geometry を解放して作り直し、原点が変わると全部作り直し、材質とテクスチャは残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-layer.ts の update の塗りの鍵と使い回し"
+    design_ref: "detailed-design.md §62.24.5"
+    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    implemented: true
+    input: "立体 a・b を fill 'all' で描いた層で a. selectedId を a に b. hoverId を b に c. a の入切を替える d. b を translateVolume で (1, 0) 動かす e. 原点を変える遠い立体 c(負の側へ 1000 m 先。原点は x・y の最小で決まる)を足す"
+    expected: "a〜c. 線の子の参照は替わり、塗りの Mesh の参照と geometry が同じで geometry の dispose を呼ばない d. a の 3 個は同じ参照、b の 3 個は新しい参照で前の 3 個の geometry の dispose が呼ばれ外れる e. 全部の塗りの Mesh が新しい参照。a〜e を通して材質とテクスチャの dispose を呼ばず、材質の参照が同じ"
+
+  - id: UT-7263
+    type: blackbox
+    title: "塗る範囲の切り替えは早い戻りの鍵に入り、底面のみと全面の間で上面と側面を足し外し、fill なしは底面のみ、項目が無ければ塗りのメッシュを持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-layer.ts の HideVolumeLayerState.fill・update"
+    design_ref: "detailed-design.md §62.24.5"
+    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    implemented: true
+    input: "立体 a・b で a. fill なし → 同じ中身で fill 'bottom' b. fill 'bottom' → 'all' c. 'all' → 'bottom' d. 'all' のまま update({ volumes: [], … }) と update(null)"
+    expected: "a. 2 回目で線の子と塗りの子の参照が同じ(fill なし = 'bottom') b. 塗りの Mesh が 2 → 6 個で全部新しい参照(鍵に範囲が入る)、前の 2 個の geometry の dispose が呼ばれる c. 6 → 2 個で、前の 6 個の geometry の dispose が呼ばれる d. どちらも群の visible 偽・塗りの群の子 0 個で、それまでの geometry の dispose が呼ばれる"
+
+  - id: UT-7264
+    type: blackbox
+    title: "dispose は塗りの geometry・共有の材質・テクスチャを解放し、テクスチャは最初の塗りで作り、2D の文脈が取れない環境でも例外にせず、塗りはピックに掛からない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-layer.ts の dispose・塗りのテクスチャの作成・raycast"
+    design_ref: "detailed-design.md §62.24.2、detailed-design.md §62.24.4、detailed-design.md §62.24.5"
+    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    implemented: true
+    input: "a. 立体を描いた層(fill 'all')で dispose() b. 空の一覧だけを update した層で dispose() c. getContext('2d') が null の DOM で立体を描く d. 底面の中を真上から通る Raycaster で intersectObject(group, true)"
+    expected: "a. 全塗りの geometry と材質と CanvasTexture の dispose がそれぞれ呼ばれ、群の parent が null b. CanvasTexture の dispose を呼ばない(作っていない) c. 例外を投げず、map の image が 128 × 128 の canvas d. 当たり 0 件、塗りの Mesh の raycast が Mesh.prototype.raycast と異なる"
+
+  - id: UT-7265
+    type: whitebox
+    title: "層の塗りの分岐: fill の有無・鍵の各要素(頂点・底面・上面・範囲・原点・プレビュー)の変化・null の面・項目 0 個・テクスチャの作成済みを通す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-layer.ts の update の塗りの経路"
+    design_ref: "detailed-design.md §62.24.5"
+    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    implemented: true
+    input: "立体 a を fill 'all' で描いた層で a. a の頂点 1 つ・bottom・top をそれぞれ変える b. 同じ形の a をプレビュー(session { id: null } に同じ 4 頂点)と一覧の両方に置く c. 2 頂点のプレビュー d. 2 個目の立体を足す(テクスチャ作成済み) e. 一覧を空にしてから a を戻す"
+    expected: "a. どれも a の塗りの Mesh が新しい参照 b. 2 組の別の Mesh(鍵の preview が違う) c. その項目の Mesh を作らない d. CanvasTexture のコンストラクタの呼び出しが 1 回のまま e. 戻した a の Mesh が作られ、材質の参照は前と同じ"
+
+  # ---- 高さのドラッグ中の上面(詳細設計 §62.24.6) ----
+
+  - id: UT-7266
+    type: blackbox
+    title: "setTopFill(on) はプレビューの縞の上面だけの visible を !on にして geometry を作り直さず、口のプレビューの top を on なら塗る範囲によらず 'plain' にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-layer.ts の setTopFill・probeFill"
+    design_ref: "detailed-design.md §62.24.6、detailed-design.md §62.24.9"
+    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    implemented: true
+    input: "立体 a と session { id: null, 4 頂点, bottom 0, top 1 } を描いた層で a. fill 'all' で setTopFill(true) → setTopFill(false) b. fill 'bottom' で setTopFill(true) → setTopFill(false)"
+    expected: "a. true の間はプレビューの上面の Mesh が visible 偽、底面・側面と a の上面は visible 真のまま、geometry の参照が同じ。probeFill のプレビューの top が 'plain'・a の top が 'stripe'。false で上面が visible 真・プレビューの top が 'stripe' b. true でプレビューの top が 'plain'、false で 'none'。a の top はどちらも 'none'"
+
+  - id: UT-7267
+    type: blackbox
+    title: "配線: viewport は塗る範囲を設定から層の状態へ渡す effect、描く前の setTopFill、試験の口の fill を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/viewport.ts の原文"
+    design_ref: "detailed-design.md §62.14.7、detailed-design.md §62.24.5、detailed-design.md §62.24.6、detailed-design.md §62.24.9"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "原文"
+    expected: "1. 層の update を呼ぶ effect が panels.hideVolume.fill を読み、状態に fill として渡す 2. #start の beforeEachRender に setTopFill(this.#hideInput?.topFill ?? false) がある 3. #probeHideVolume が層の probeFill() を fill に入れる 4. 塗る範囲を書く settings.patch を effect の中に持たない"
+
+  # ---- 設定 panels.hideVolume.fill(詳細設計 §62.24.7・§62.21.1) ----
+
+  - id: UT-7268
+    type: blackbox
+    title: "isHideFillMode は 'bottom' と 'all' だけを真にし、HIDE_FILL_MODES はその 2 つ、既定の panels.hideVolume.fill は 'bottom'"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bridge-api.ts の HideFillMode・HIDE_FILL_MODES・isHideFillMode・DEFAULT_SETTINGS"
+    design_ref: "detailed-design.md §62.24.7、detailed-design.md §62.21.1"
+    spec_file: site-vantage/test/main/hide-volume-panel-settings.test.ts
+    implemented: true
+    input: "a. isHideFillMode に 'bottom'・'all'・'Bottom'・'ALL'・''・null・undefined・1・['all'] b. HIDE_FILL_MODES c. DEFAULT_SETTINGS.panels.hideVolume.fill"
+    expected: "a. 真・真・残りは全部偽 b. ['bottom', 'all'] c. 'bottom'"
+
+  - id: UT-7269
+    type: blackbox
+    title: "panels.hideVolume の変更は fill が 'bottom' か 'all' なら受け、ほかの値なら変更の全体を拒む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bridge-api.ts の parseHideVolumePanelPatch・parseSettingsPatch"
+    design_ref: "detailed-design.md §62.24.7、detailed-design.md §62.21.1"
+    spec_file: site-vantage/test/main/hide-volume-panel-settings.test.ts
+    implemented: true
+    input: "panels.hideVolume の変更 a. { fill: 'all' }・{ fill: 'bottom' }・{ fill: 'all', dock: 'float' } b. { fill: 'side' }・{ fill: null }・{ fill: 1 }・{ fill: 'All' } c. { fill: 'all', width: 279 }"
+    expected: "a. どれも受け、fill がその値の変更 b. どれも parseSettingsPatch が null c. null"
+
+  - id: UT-7270
+    type: blackbox
+    title: "読み直しは fill が 'all' か 'bottom' ならその値、無い・ほかの値は 'bottom' に落として書き戻さず、当てた fill は保存と読み直しで残り、書けなくても当てた値を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts の readHideVolumePanel・SettingsStore の update"
+    design_ref: "detailed-design.md §62.24.7"
+    spec_file: site-vantage/test/main/hide-volume-panel-settings.test.ts
+    implemented: true
+    input: "a. readHideVolumePanel に { fill: 'all' }・{ fill: 'bottom' }・fill なし・{ fill: 'ALL' }・{ fill: 1 }・{ fill: null } b. 設定のファイルの panels.hideVolume.fill が 'side' の SettingsStore を読む c. update の panels.hideVolume { fill: 'all' } を当てて別の SettingsStore で読み直す d. 書き込みが失敗する置き場で c と同じ update"
+    expected: "a. 'all'・'bottom'・残りは全部 'bottom'(ほかのキーは今までどおり) b. fill 'bottom' で、読んだだけではファイルの中身が変わらない c. fill 'all' で、ほかのキーは既定のまま d. saved 偽で、返す設定の fill が 'all'"
+
+  - id: UT-7271
+    type: blackbox
+    title: "レンダラの設定の重ねは panels.hideVolume を浅く重ねて fill を通し、fill を持たない変更では今の fill を残す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/settings.service.ts の mergeSettings・SettingsService.patch"
+    design_ref: "detailed-design.md §62.24.7"
+    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    implemented: true
+    input: "a. 既定に { panels: { hideVolume: { fill: 'all' } } } を重ねる b. a の結果に { panels: { hideVolume: { embedHeight: 240 } } } を重ねる c. 偽の bridge の上の SettingsService で patch({ panels: { hideVolume: { fill: 'all' } } })。bridge は当てた値と saved 偽を返す"
+    expected: "a. fill 'all' で dock・x・y・width・embedHeight は既定のまま b. fill 'all' のまま embedHeight 240 c. bridge へ渡る変更が { panels: { hideVolume: { fill: 'all' } } } で、settings().panels.hideVolume.fill が 'all'"
+
+  # ---- 右パネルのトグル・絵柄・辞書(詳細設計 §62.24.8・§62.11) ----
+
+  - id: UT-7272
+    type: blackbox
+    title: "区画のトグル hide-volume-fill は除去 OFF の後の group-gap の後に 1 つだけのグループで置かれ、全面のときアクセントの class と aria-pressed を出し、文言は 1 つで、いつも押せる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-panel.ts の原文"
+    design_ref: "detailed-design.md §62.24.8"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "原文"
+    expected: "1. コマンドバーの並びが除去 OFF(hide-volume-unhide-selected)→ group-gap → hide-volume-fill → 削除 → 追加で、hide-volume-fill の要素だけのグループがある 2. ボタンの class が cmd-btn cmd-fill、[class.fill-all-active] と [attr.aria-pressed] に fillAll()、title と aria-label が hideVolume.command.fillAllFaces、絵柄が HIDE_VOLUME_ICONS.fillAll 3. そのボタンに aria-disabled・disabled の束縛が無い 4. styles に .cmd-btn.fill-all-active があり、宣言が .cmd-btn.title-sort-active と同じ 5. fillAll が computed で settings().panels.hideVolume.fill === 'all'"
+
+  - id: UT-7273
+    type: blackbox
+    title: "トグルの押下は塗る範囲を反転する patch だけを呼び、チェック・並べ替え・絞り込み・入切・セッションに触れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-panel.ts の fillAll・toggleFill"
+    design_ref: "detailed-design.md §62.24.8"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "偽の SettingsService(settings の signal と patch の記録)と記録する偽の HideVolumeService を Injector.create で与えて部品のクラスを作り a. fill 'bottom' で toggleFill() b. fill 'all' で toggleFill() c. a・b の前後のチェックの集合・並べ替え・絞り込みの値"
+    expected: "a. fillAll() 偽、patch が 1 回で { panels: { hideVolume: { fill: 'all' } } } b. fillAll() 真、patch が { panels: { hideVolume: { fill: 'bottom' } } } c. どれも前と同じ値で、HideVolumeService の口の呼び出しが 0 回"
+
+  - id: UT-7274
+    type: blackbox
+    title: "絵柄 HIDE_VOLUME_ICONS.fillAll は mmview2 の PC_HIDE_FILL_ALL_ICON と同じ 3 本の path を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/hide-volume-ui.ts の HIDE_VOLUME_ICONS.fillAll、mmview2 の pc-hide-volume-icons.ts の PC_HIDE_FILL_ALL_ICON"
+    design_ref: "detailed-design.md §62.24.8"
+    spec_file: site-vantage/test/renderer/app/hide-volume-ui.test.ts
+    implemented: true
+    input: "HIDE_VOLUME_ICONS.fillAll と mmview2 の原文の PC_HIDE_FILL_ALL_ICON の path の d"
+    expected: "3 本で、並びと d の文字列が一致する"
+
+  - id: UT-7275
+    type: blackbox
+    title: "辞書 hideVolume.command.fillAllFaces が ja / en にあり、mmview2 の値と同じ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/i18n/{ja,en}.json の hideVolume.command.fillAllFaces、mmview2 の pc-hide-volume/i18n/{ja,en}.json"
+    design_ref: "detailed-design.md §62.11、detailed-design.md §62.24.1"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "辞書(SiteVantage と mmview2)"
+    expected: "ja が '側面・上面も塗る'、en が 'Fill side and top faces' で、mmview2 の command.fillAllFaces と同じ"
+
+  # ---- 試験の口(詳細設計 §62.24.9) ----
+
+  - id: UT-7276
+    type: blackbox
+    title: "hideFillClipped は切り取りの平面のどれか 1 枚の残さない側に底面と上面の頂点が全部入るときだけ真で、平面の上の頂点は残す側に数え、平面の交わりの外でもどの 1 枚の外にも収まらなければ偽"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-fill.ts の hideFillClipped"
+    design_ref: "detailed-design.md §62.24.9"
+    spec_file: site-vantage/test/renderer/view/hide-volume-fill.test.ts
+    implemented: true
+    input: "項目 (0, 0)・(2, 0)・(2, 2)・(0, 2)・底面 0・上面 1(平面は n · p + c ≥ 0 を残す)で a. [] b. [[1, 0, 0, −5]] c. [[1, 0, 0, −2]] d. [[1, 0, 0, −2.001]] e. [[0, 0, 1, −0.5]] と [[0, 0, 1, −1.5]] f. [[1, 0, 0, −1], [−1, 0, 0, 0.5]] g. [[0, 0, 1, 10], [1, 0, 0, −5]]"
+    expected: "a. 偽 b. 真 c. 偽(x = 2 の頂点が平面の上) d. 真 e. 偽・真 f. 偽(既知の制約) g. 真"
+
+  - id: UT-7277
+    type: blackbox
+    title: "probeFill は塗る範囲と描く順の項目ごとの底面・上面・側面の枚数を返し、切り取りで描かない項目を除き、3 頂点未満の項目を底面 0 で載せる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-layer.ts の probeFill"
+    design_ref: "detailed-design.md §62.24.9、detailed-design.md §62.24.10"
+    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    implemented: true
+    input: "立体 a(入り)・b(切り)で a. fill 'all' b. fill 'bottom' c. a の 'all' で setView に b の頂点を全部外す 1 枚 d. session { id: null, 2 頂点 }・fill 'all' e. 空の一覧"
+    expected: "a. mode 'all'、faces が [{ id: a, preview: false, bottom: 1, top: 'stripe', sides: 4 }, { id: b, … 同じ }] b. mode 'bottom'、どれも bottom 1・top 'none'・sides 0 c. faces が a だけ d. 末尾に { id: null, preview: true, bottom: 0, top: 'none', sides: 0 } e. faces が空"
+
+  - id: UT-7278
+    type: blackbox
+    title: "parseHideVolumeProbe は fill の形・mode と top の名前・数の型を確かめ、合わなければ全体を null にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の HideFillProbe・HideVolumeProbe.fill・parseHideVolumeProbe"
+    design_ref: "detailed-design.md §62.24.9"
+    spec_file: site-vantage/test/shared/test-probe.test.ts
+    implemented: true
+    input: "UT-7249 の P(fill は { mode: 'bottom', faces: [] })で a. P b. fill.faces を [{ id: 'a', preview: false, bottom: 1, top: 'stripe', sides: 4 }, { id: null, preview: true, bottom: 0, top: 'plain', sides: 0 }]・mode 'all' にした値 c. fill を除く・fill null・faces が物 d. mode 'side'、faces の要素の top 'dashed'・bottom '1'・sides null・id 1・preview 'true'・未知のキー・キーの欠け"
+    expected: "a. 同じ値 b. 同じ値 c. どれも null d. どれも null"
+
+  - id: UT-7279
+    type: whitebox
+    title: "切り取りの数え方の分岐: 平面のループの 1 枚目・2 枚目での真、どれも外さない偽、頂点のループの途中で残す側の頂点に当たる偽、底面の頂点だけが残す側の偽を通す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-fill.ts の hideFillClipped"
+    design_ref: "detailed-design.md §62.24.9"
+    spec_file: site-vantage/test/renderer/view/hide-volume-fill.test.ts
+    implemented: true
+    input: "UT-7276 の項目で a. [[1, 0, 0, −5], [1, 0, 0, 10]] b. [[1, 0, 0, 10], [1, 0, 0, −5]] c. [[1, 0, 0, 10], [0, 1, 0, 10]] d. [[1, 0, 0, −1]](x = 0 は外、x = 2 は残す) e. [[0, 0, −1, 0.5]](底面は残す側、上面は外) f. 頂点が空の項目と [[1, 0, 0, −5]]"
+    expected: "a. 真 b. 真 c. 偽 d. 偽 e. 偽 f. 偽"

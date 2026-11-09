@@ -553,6 +553,8 @@ export class Viewport implements OnDestroy {
   protected readonly viewLock = signal<ViewLock>('none');
   /** 平行投影を選んでいるか(設定 projection。機能設計 §53.5)。 */
   protected readonly ortho = computed(() => this.#settings.settings().projection === 'ortho');
+  /** スペースクリアの塗る範囲(詳細設計 §62.24.5)。設定のほかの値の変化で枠線の effect を流さない。 */
+  readonly #hideFill = computed(() => this.#settings.settings().panels.hideVolume.fill);
   readonly #crop = this.crop;
   protected readonly dollhouse = inject(DollhouseService);
   protected readonly volume = inject(VolumeService);
@@ -968,17 +970,19 @@ export class Viewport implements OnDestroy {
         this.#engine?.requestRender();
       });
     });
-    // 立体の枠線を描き直す(足す・消す・入切・選択・ホバー・地図のドラッグ・セッションの形の変化は全部この signal を通る。詳細設計 §62.14.7)。
+    // 立体の枠線と塗りを描き直す(足す・消す・入切・選択・ホバー・地図のドラッグ・セッションの形の変化は全部この signal を通る。詳細設計 §62.14.7)。
+    // 塗る範囲は設定の panels.hideVolume.fill(詳細設計 §62.24.5)。
     effect(() => {
       const c = this.controller();
       const volumes = this.hide.volumes();
       const selectedId = this.hide.selectedId();
       const hoverId = this.hide.hoverId();
       const session = this.hide.session();
+      const fill = this.#hideFill();
       untracked(() => {
         const shape = session?.shape ?? null;
         const s = session === null || shape === null ? null : { id: session.targetId, vertices: shape.vertices, bottom: shape.bottom, top: shape.top };
-        this.#hideOutline.update(c === null ? null : { volumes, selectedId, hoverId, session: s });
+        this.#hideOutline.update(c === null ? null : { volumes, selectedId, hoverId, session: s, fill });
         this.#engine?.requestRender();
       });
     });
@@ -1210,8 +1214,14 @@ export class Viewport implements OnDestroy {
     this.#offPlan = planInput.attach(this.canvas().nativeElement, window);
     const hide = this.hide;
     // 枠線の層: 描く直前にプライマリの切り取りと線の解像度を当てる(天井は signal でないので effect でなくここで読む。詳細設計 §62.14.7)。
+    // 高さのドラッグ中かも持ち手のフィールドなので、ここで読んで縞の上面を差し替える(詳細設計 §62.24.6)。
     engine.scene.add(this.#hideOutline.group);
-    this.#off.push(engine.beforeEachRender(() => this.#hideOutline.setView(hideClipPlanes(controller.view.crop, controller.view.depth), engine.width, engine.height)));
+    this.#off.push(
+      engine.beforeEachRender(() => {
+        this.#hideOutline.setView(hideClipPlanes(controller.view.crop, controller.view.depth), engine.width, engine.height);
+        this.#hideOutline.setTopFill(this.#hideInput?.topFill ?? false);
+      }),
+    );
     hide.attachView(controller);
     volume.attachView({
       beginMeasure: () => controller.beginMeasure(),
@@ -1759,7 +1769,7 @@ export class Viewport implements OnDestroy {
   #hideGizmo: TransformGizmo | null = null;
   #hideHandles: HideHandleLayer | null = null;
 
-  /** スペースクリアの試験の口(詳細設計 §62.14.8・§62.23)。3D 表示が無ければ null。 */
+  /** スペースクリアの試験の口(詳細設計 §62.14.8・§62.23・§62.24.9)。3D 表示が無ければ null。 */
   #probeHideVolume(): HideVolumeProbe | null {
     const controller = this.controller();
     if (this.#engine === null || controller === null) return null;
@@ -1799,6 +1809,7 @@ export class Viewport implements OnDestroy {
       plate: this.#hideHandles?.probe().plate ?? false,
       hoverId: this.hide.hoverId(),
       panel: { dock: p.dock, x: p.x, y: p.y, width: p.width, embedHeight: p.embedHeight, shown },
+      fill: this.#hideOutline.probeFill(),
     };
   }
 
