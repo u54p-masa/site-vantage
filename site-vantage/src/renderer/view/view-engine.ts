@@ -1,7 +1,9 @@
 // WebGL・シーン・カメラ・描く時機(詳細設計 §1.5)。変化があったときと動きの間だけ描く。
 // シーンはサイト座標のまま置き、camera.up を +z にする。色の管理は切り、点の色をそのまま出す。
 import { Color, ColorManagement, LinearSRGBColorSpace, OrthographicCamera, PerspectiveCamera, Scene, Vector2, WebGLRenderer, type Object3D } from 'three';
-import { ORTHO_DEPTH_M, upAxis, viewDirection, type CloudCamera } from './cloud-camera.ts';
+import { ORTHO_DEPTH_M, ORTHO_FAR_M, ORTHO_NEAR_M, upAxis, viewDirection, type CloudCamera } from './cloud-camera.ts';
+
+export { ORTHO_NEAR_M };
 import { CloudEdlPass } from './cloud-edl.ts';
 import { type MarkLayer, MarkComposite } from './mark-composite.ts';
 import { MarkIdPass, type MarkPickItem } from './mark-pick.ts';
@@ -83,12 +85,10 @@ export function createViewCamera(): PerspectiveCamera {
   return camera;
 }
 
-/** 点群の平行投影のカメラの近い面(m。カメラは視点の ORTHO_DEPTH_M 後ろに置く。詳細設計 §53.5)。 */
-export const ORTHO_NEAR_M = 1;
 
 /** 点群の平行投影のカメラ(+z を上にする)。 */
 export function createOrthoViewCamera(): OrthographicCamera {
-  const camera = new OrthographicCamera(-1, 1, 1, -1, ORTHO_NEAR_M, 2 * ORTHO_DEPTH_M);
+  const camera = new OrthographicCamera(-1, 1, 1, -1, ORTHO_NEAR_M, ORTHO_FAR_M);
   camera.up.set(0, 0, 1);
   return camera;
 }
@@ -109,7 +109,7 @@ export function writeOrthoCamera(cam: CloudCamera, camera: OrthographicCamera, a
   camera.bottom = -half;
   camera.zoom = 1;
   camera.near = ORTHO_NEAR_M;
-  camera.far = 2 * ORTHO_DEPTH_M;
+  camera.far = ORTHO_FAR_M;
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
 }

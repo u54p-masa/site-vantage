@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { ORTHO_DEPTH_M, cameraMetersPerPx, metersPerPx, orthoHeightAt, projectToScreen, screenRay, screenRayDir, type CloudCamera, type Vec3 } from '../../../src/renderer/view/cloud-camera.ts';
+import { ORTHO_DEPTH_M, ORTHO_FAR_M, cameraMetersPerPx, metersPerPx, orthoHeightAt, projectToScreen, screenRay, screenRayDir, type CloudCamera, type Vec3 } from '../../../src/renderer/view/cloud-camera.ts';
 import { FIRST_PERSON_ORTHO_DISTANCE, interpolateCamera, orbitToCamera, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
 import { sameNavState } from '../../../src/renderer/view/cloud-preset.ts';
 import { CloudNavigator } from '../../../src/renderer/view/cloud-navigator.ts';
@@ -156,7 +156,7 @@ describe('UT-6306 ViewCameras.activeCamera は平面図 > 点群の平行投影 
     const cam = c.orthoCamera;
     writeOrthoCamera({ ...ORTHO, position: [1, 2, 3] }, cam, 2);
     close(cam.position.toArray(), [1 - ORTHO_DEPTH_M, 2, 3]);
-    expect([cam.top, cam.bottom, cam.right, cam.left, cam.near, cam.far]).toEqual([5, -5, 10, -10, ORTHO_NEAR_M, 2 * ORTHO_DEPTH_M]);
+    expect([cam.top, cam.bottom, cam.right, cam.left, cam.near, cam.far]).toEqual([5, -5, 10, -10, ORTHO_NEAR_M, ORTHO_FAR_M]);
     const ndc = new Vector3(1, 2, 3).project(cam);
     close([ndc.x, ndc.y], [0, 0], 1e-6);
     const corner = new Vector3(-50, 2 - 10, 3 + 5).project(cam);

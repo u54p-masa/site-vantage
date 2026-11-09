@@ -27,7 +27,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
     input: "+x を向く見える高さ 10 m の平行投影(200 × 100 px)の右上の隅と中央、同じ向きの透視の (30, 70)"
-    expected: "平行投影の向きはどちらも (1, 0, 0)、右上の起点は (−10000, −10, 5)、中央の起点は (−10000, 0, 0)。screenRayDir も (1, 0, 0)。透視は起点が視点で向きが screenRayDir と同じ"
+    expected: "平行投影の向きはどちらも (1, 0, 0)、右上の起点は (−300, −10, 5)、中央の起点は (−300, 0, 0)(−ORTHO_DEPTH_M)。screenRayDir も (1, 0, 0)。透視は起点が視点で向きが screenRayDir と同じ"
 
   - id: UT-6302
     type: blackbox
@@ -92,7 +92,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
     input: "setCloudOrtho(平行投影)・setPlan(平面図)・setPlan(null)・setCloudOrtho(透視の CloudCamera)・setCloudOrtho(null) の順。視点 (1, 2, 3)・見える高さ 10・aspect 2 の写し"
-    expected: "activeCamera は 平行投影 → 平面図 → 平行投影 → 透視 → 透視。写しは位置 (1 − 10000, 2, 3)、top 5・bottom −5・right 10・left −10・near 1・far 20000、視点は NDC の中央、右上の隅の点は (1, 1)"
+    expected: "activeCamera は 平行投影 → 平面図 → 平行投影 → 透視 → 透視。写しは位置 (1 − 300, 2, 3)、top 5・bottom −5・right 10・left −10・near 0.1・far 20000、視点は NDC の中央、右上の隅の点は (1, 1)"
 
   - id: UT-6307
     type: blackbox
@@ -105,7 +105,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
     input: "UT-6301 の平行投影の中央で a. 視点の前 20 m と後ろ 3 m の点 b. 横に 1 m(10 px)と 0.5 m(5 px)の点 c. pickDepth を平行投影と透視の行列で"
-    expected: "a は後ろの点を選び、奥行きは 10000 − 3。b は 1 m の点は当たらず 0.5 m の点は当たる。c は平行投影が起点からの視線の向きの距離、透視が同次座標の w"
+    expected: "a は後ろの点を選び、奥行きは 300 − 3(ORTHO_DEPTH_M − 3)。b は 1 m の点は当たらず 0.5 m の点は当たる。c は平行投影が起点からの視線の向きの距離、透視が同次座標の w"
 
   - id: UT-6308
     type: blackbox
@@ -117,8 +117,8 @@ cases:
     design_ref: "detailed-design.md §53.8"
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
-    input: "UT-6301 の平行投影で a. frustumCorners(aspect 2、−20〜20) b. 視点の後ろの箱を近い面 −10000 と 0.1 で置く c. cursorRay(10, 20)"
-    expected: "a は近い面の (−,−) が (−20, 10, −5)、遠い面の (+,+) が (20, −10, 5)。b は −10000 で角の四角が 8 つ出て面の丸の px が projectToScreen と同じ、0.1 では点の取っ手が出ない。c は screenRay と同じ"
+    input: "UT-6301 の平行投影で a. frustumCorners(aspect 2、−20〜20) b. 視点の後ろの箱を近い面 −ORTHO_DEPTH_M(−300)と 0.1 で置く c. cursorRay(10, 20)"
+    expected: "a は近い面の (−,−) が (−20, 10, −5)、遠い面の (+,+) が (20, −10, 5)。b は −300 で角の四角が 8 つ出て面の丸の px が projectToScreen と同じ、0.1 では点の取っ手が出ない。c は screenRay と同じ"
 
   - id: UT-6309
     type: blackbox
@@ -209,7 +209,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "平行投影の一人称で a. pickQuery(150, 30) b. 視点から視線に沿って 7 m 先の点の projectPoint c. 透視へ戻して pickQuery"
-    expected: "a は ortho の 1 px の長さが見える高さ ÷ 100、near 0、向きが視線、起点が視点から視線に沿って −10000。b は画面の中央 (100, 50)。c は ortho を持たない"
+    expected: "a は ortho の 1 px の長さが見える高さ ÷ 100、near 0、向きが視線、起点が視点から視線に沿って −300(ORTHO_DEPTH_M)。b は画面の中央 (100, 50)。c は ortho を持たない"
 
   - id: UT-6316
     type: blackbox

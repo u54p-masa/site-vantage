@@ -147,7 +147,7 @@ export interface SubView {
 - `fitHeightAbout(points, center, yaw, aspect)`: `2 × max(|z − cz|, |u − cu| ÷ aspect) × ELEVATION_FIT_MARGIN` を挟む(中心を動かさずに収める)。
 - `projectElevation(view, facing, w, h, p)`: `k = h ÷ height`、`x = w/2 + (p·right − cu) × k`、`y = h/2 − (p.z − cz) × k`。`unprojectElevation(view, facing, w, h, x, y)`: `{ u, z }`。
 - `sightMarks(cam: { position; yaw; pitch; fov }, aspect, facing, view, w, h)`: `{ at: { x, y }, rays: { kind: 'center' | 'edge'; x; y }[] }`。3 つの向き(`direction(yaw, pitch)` と、水平の半画角 `atan(aspect × tan(fov/2))` だけ yaw を左右へずらした 2 つ)を (右の成分, z の成分) へ写し、長さが `SIGHT_MIN_RATIO` 未満なら除き、他は正規化して `SIGHT_PX` 延ばした端点。
-- `writeElevationCamera(camera: OrthographicCamera, view, facing, aspect)`: 注視 = `right × cu + dir × cd + (0, 0, cz)`、位置 = 注視 − `dir × ORTHO_DEPTH_M`、上 = +z、範囲 = `±height/2 × aspect` と `±height/2`、近い面 1・遠い面 `2 × ORTHO_DEPTH_M`(注視の前後 10 km を描く。cd を持たなかった版は原点の前後 10 km だけを描き、原点から遠いサイトで真っ黒になった)。
+- `writeElevationCamera(camera: OrthographicCamera, view, facing, aspect)`: 注視 = `right × cu + dir × cd + (0, 0, cz)`、位置 = 注視 − `dir × ORTHO_DEPTH_M`、上 = +z、範囲 = `±height/2 × aspect` と `±height/2`、近い面 `ORTHO_NEAR_M`・遠い面 `ORTHO_FAR_M`(注視の手前 300 m から奥 19.7 km を描く。点群の平行投影と同じ。cd を持たなかった版は原点のまわりだけを描き、原点から遠いサイトで真っ黒になった)。
 
 ### 58.9. `ElevationPane`(`elevation-pane.ts`)
 

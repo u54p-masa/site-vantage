@@ -1308,12 +1308,12 @@ results:
   UT-5915: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cloudset、ブランチ site-vantage-cloud-settings)で pass。全体 367 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
   UT-5916: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cloudset、ブランチ site-vantage-cloud-settings)で pass。全体 367 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 だけ。"}
   UT-6300: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
-  UT-6301: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6301: {status: pass, date: '2026-11-09', note: "vitest で pass(平行投影のカメラを IVION 12.1.6 と同じく視点の 300 m 後ろ・近い面 0.1・遠い面 20,000 に改めた後。test/renderer の 266 ファイル 3,194 件 pass)。"}
   UT-6302: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
   UT-6303: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
   UT-6304: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
   UT-6305: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
-  UT-6306: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6306: {status: pass, date: '2026-11-09', note: "vitest で pass(平行投影のカメラを IVION 12.1.6 と同じく視点の 300 m 後ろ・近い面 0.1・遠い面 20,000 に改めた後。test/renderer の 266 ファイル 3,194 件 pass)。"}
   UT-6307: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
   UT-6308: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
   UT-6309: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
@@ -1322,7 +1322,7 @@ results:
   UT-6312: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
   UT-6313: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
   UT-6314: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
-  UT-6315: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6315: {status: pass, date: '2026-11-09', note: "vitest で pass(平行投影のカメラを IVION 12.1.6 と同じく視点の 300 m 後ろ・近い面 0.1・遠い面 20,000 に改めた後。test/renderer の 266 ファイル 3,194 件 pass)。"}
   UT-6316: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
   UT-828: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
   UT-845: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-fit、ブランチ site-vantage-fit)の test/renderer/view の全件 866 件で pass。全体では worktree で必ず落ちる UT-2784 と、負荷で落ちる時間の試験(UT-1902・UT-2046・UT-2047・UT-2475)だけが落ち、どれも視点と無関係。"}
@@ -1823,3 +1823,4 @@ results:
   UT-6857: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-1494: {status: pass, date: '2026-11-09', note: "vitest(gizmo.test.ts)で 2 件 pass。修正前は x・z とも 2.5025 / 1.5015 m(期待の約半分)で落ちることを確かめた。test/renderer/view/model3d の 24 ファイル 234 件 pass。"}
   UT-6830: {status: pass, date: '2026-11-09', note: "vitest(collision-points.test.ts)で 3 件 pass。test/renderer/view/model3d の 25 ファイル 237 件 pass。"}
+  UT-6514: {status: pass, date: '2026-11-09', note: "vitest で pass(平行投影のカメラを IVION 12.1.6 と同じく視点の 300 m 後ろ・近い面 0.1・遠い面 20,000 に改めた後。test/renderer の 266 ファイル 3,194 件 pass)。"}

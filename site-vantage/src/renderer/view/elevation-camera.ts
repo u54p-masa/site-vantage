@@ -5,7 +5,7 @@
 import type { OrthographicCamera } from 'three';
 import type { ElevationFacing } from '../../shared/bridge-api.ts';
 import type { Box3 } from '../../shared/node-box.ts';
-import { cross, direction, dot, ORTHO_DEPTH_M, type Vec3 } from './cloud-camera.ts';
+import { cross, direction, dot, ORTHO_DEPTH_M, ORTHO_FAR_M, ORTHO_NEAR_M, type Vec3 } from './cloud-camera.ts';
 import { sideLockOrbit, sideRotate } from './view-lock.ts';
 
 /** 向きの名前か方位(度。direction(yaw, 0) が視線。東 0・北 90)。 */
@@ -144,7 +144,7 @@ export function sightMarks(cam: { readonly position: Vec3; readonly yaw: number;
   return { at, rays };
 }
 
-/** three の平行投影のカメラへ写す: 中心の ORTHO_DEPTH_M 後ろから視線の向きに見て、上は +z、範囲は ±height/2 × aspect と ±height/2、近い面 1・遠い面 2 × ORTHO_DEPTH_M。 */
+/** three の平行投影のカメラへ写す: 中心の ORTHO_DEPTH_M 後ろから視線の向きに見て、上は +z、範囲は ±height/2 × aspect と ±height/2、近い面 ORTHO_NEAR_M・遠い面 ORTHO_FAR_M(点群の平行投影と同じ。IVION 12.1.6 と同じ値)。 */
 export function writeElevationCamera(camera: OrthographicCamera, view: ElevationView, facing: ElevationYaw, aspect: number): void {
   const dir = facingDir(facing);
   const right = facingRight(facing);
@@ -157,8 +157,8 @@ export function writeElevationCamera(camera: OrthographicCamera, view: Elevation
   camera.top = half;
   camera.bottom = -half;
   camera.zoom = 1;
-  camera.near = 1;
-  camera.far = 2 * ORTHO_DEPTH_M;
+  camera.near = ORTHO_NEAR_M;
+  camera.far = ORTHO_FAR_M;
   // 奥行きの中心(cd)まで視線の向きに進めた点を注視点にする(サイトが原点から遠くても遠い面の内に入れる)。
   const cd = view.cd ?? 0;
   const ax = tx + dir[0] * cd;

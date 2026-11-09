@@ -132,14 +132,14 @@ describe('UT-6513 sightMarks は位置の印と、視線と水平の画角の両
   });
 });
 
-describe('UT-6514 writeElevationCamera は中心の 10 km 後ろから視線の向きに見る平行投影にし、範囲を見せる高さ × aspect にする', () => {
+describe('UT-6514 writeElevationCamera は中心の ORTHO_DEPTH_M(300 m)後ろから視線の向きに見る平行投影にし、範囲を見せる高さ × aspect にする', () => {
   it('北・中心 (2, 3)・高さ 10・aspect 2', () => {
     const camera = new OrthographicCamera();
     writeElevationCamera(camera, { cu: 2, cz: 3, height: 10 }, 'north', 2);
     expect(camera.position.x).toBeCloseTo(2, 9);
     expect(camera.position.y).toBeCloseTo(-ORTHO_DEPTH_M, 9);
     expect(camera.position.z).toBeCloseTo(3, 9);
-    expect(ORTHO_DEPTH_M).toBe(10_000);
+    expect(ORTHO_DEPTH_M).toBe(300);
     const dir = camera.getWorldDirection(new Vector3());
     expect(dir.x).toBeCloseTo(0, 9);
     expect(dir.y).toBeCloseTo(1, 9);
@@ -147,7 +147,7 @@ describe('UT-6514 writeElevationCamera は中心の 10 km 後ろから視線の�
     const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
     expect(up.z).toBeCloseTo(1, 9);
     expect([camera.left, camera.right, camera.top, camera.bottom]).toEqual([-10, 10, 5, -5]);
-    expect([camera.near, camera.far]).toEqual([1, 20_000]);
+    expect([camera.near, camera.far]).toEqual([0.1, 20_000]);
   });  it('奥行きの中心 cd が遠くても注視点を cd に置く(原点から遠いサイト)', () => {
     const camera = new OrthographicCamera();
     writeElevationCamera(camera, { cu: 2, cz: 3, height: 10, cd: 60_000 }, 'north', 2);

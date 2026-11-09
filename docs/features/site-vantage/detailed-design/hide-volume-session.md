@@ -108,7 +108,7 @@ stateDiagram-v2
 
 - 受ける: 再配置のモードで、Ctrl(Meta)+ 左ボタンの押下の時点と、`dblclick` の時点(§62.18)。どちらも `relocateHide(s, hit, normal)` を呼ぶ口 `#relocateAt(x, y)` で、拾えたら真を返す。
 - 拾う源: `cloudPickable` だけ(点群の点。3D モデルの面と立体の枠線は入れない)。当たりが無い・カメラから 1000 m を超えるなら偽。パノラマの表示では受けない(§62.18)。
-- 平行投影のときは 1000 m の上限を見ない(光線の起点を視点の後ろ 10,000 m に下げるため、起点からの距離が上限の意味を持たない)。
+- 平行投影のときは 1000 m の上限を見ない(光線の起点を視点の後ろ `ORTHO_DEPTH_M`(300 m)に下げるため、起点からの距離が上限の意味を持たない)。
 - 選択面に合わせるの法線: `fitPlaneAt(drawnNodes, query, point)`。求まらなければ 3D モデルと同じ帯(`planeFitFailed`)を出し、回さずに移動だけを当てる。
 - 当て方: 代理の物を形から置き、`relocationPlan`(relocation.ts)へ `RelocationTarget` = 代理の位置・向き・尺度 1・局所の箱 `hideLocalBox(shape)`・`axisPoint: { x: 0, y: 0 }` を渡す。`plan.rotation` があれば Z 軸まわりの角にして `rotateHideShape` を先に当て(多角形で null なら回転を捨てる)、回した後の形で `relocationPivotPoint` を求め直し、押した点までの差に `relocationOffset`(移動制限のマスクと不感帯)を当てて `translateHideShape` を当てる。形が変わらなくても、拾えたら受けたとする。
 - relocation.ts の変更: `RelocationTarget.axisPoint?`(上面中心・下面中心の局所の x・y)を足し、`pivotLocalPoint(box, pivot, axisPoint?)` は `'top'`・`'bottom'` でそれを使う(無ければ箱の中心。3D モデルは渡さない)。スペースクリアは局所の原点が面積の重心なので (0, 0) を渡す。

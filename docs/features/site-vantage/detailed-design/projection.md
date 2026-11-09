@@ -30,7 +30,9 @@
 
 ```ts
 export interface CloudCamera { /* 既存の position・yaw・pitch・fov */ readonly orthoHeight?: number }
-export const ORTHO_DEPTH_M = 10_000;
+export const ORTHO_DEPTH_M = 300;
+export const ORTHO_NEAR_M = 0.1;
+export const ORTHO_FAR_M = 20_000;
 export function orthoHeightAt(fov: number, distance: number): number;            // 2 × distance × tan(fov ÷ 2)
 export function cameraMetersPerPx(cam: Pick<CloudCamera, 'fov' | 'orthoHeight'>, depth: number, heightPx: number): number;
 export function screenRay(cam: CloudCamera, x: number, y: number, width: number, height: number): { readonly origin: Vec3; readonly dir: Vec3 };
@@ -75,11 +77,11 @@ projected?(cam: CloudCamera): void;
 readonly orthoCamera: OrthographicCamera;                 // up は +z
 setCloudOrtho(cam: CloudCamera | null): void;            // null で透視へ戻す
 export function writeOrthoCamera(cam: CloudCamera, camera: OrthographicCamera, aspect: number): void;
-export const ORTHO_NEAR_M = 1;
+export { ORTHO_NEAR_M };                                  // cloud-camera.ts の値を出し直す
 ```
 
 - `activeCamera`: 平面図の間は平面図のカメラ、そうでなく `setCloudOrtho` が CloudCamera を持てば `orthoCamera`、どちらでもなければ透視のカメラ。
-- `writeOrthoCamera`: 位置を `cam.position − 視線 × ORTHO_DEPTH_M`、向きを `writeCloudCamera` と同じ(上の軸で lookAt してから up を +z に戻す)、`top = −bottom = orthoHeight ÷ 2`、`right = −left = top × aspect`、`zoom = 1`、`near = ORTHO_NEAR_M`、`far = 2 × ORTHO_DEPTH_M`。
+- `writeOrthoCamera`: 位置を `cam.position − 視線 × ORTHO_DEPTH_M`、向きを `writeCloudCamera` と同じ(上の軸で lookAt してから up を +z に戻す)、`top = −bottom = orthoHeight ÷ 2`、`right = −left = top × aspect`、`zoom = 1`、`near = ORTHO_NEAR_M`、`far = ORTHO_FAR_M`。
 - `resize` は平行投影の間は aspect を当て直す。`ViewEngine.setCloudOrtho` は `cameras.setCloudOrtho` の後に描き直しを求める。
 
 ### 53.6. `SiteViewController`
@@ -140,7 +142,7 @@ export function pickDepth(query: Pick<PickQuery, 'viewProjection' | 'ray' | 'ort
 - `PanoDiscs` の画面への写し: 平行投影は x・y をビューの座標 ÷ 半幅・半高で求め、半径の px を同じ 1 px の長さで求める。奥行きはビューの z の符号を替えたもの。`PanoViewController.screenMarkers`・`screenSubs` は `activeCamera` で写す。
 - `plate-markers.ts` の頂点シェーダ: 最小の大きさは平行投影(`projectionMatrix[3][3] == 1.0`)では `PLATE_MARKER_MIN_PX × uPxToWorld`、透視は今までどおり奥行きを掛ける。
 - `Gizmo.update(camera)`: 平行投影(`isOrthographicCamera`)は大きさを `(top − bottom) ÷ zoom × GIZMO_ORTHO_SIZE_FACTOR`(0.2。mmview2 `cad-transform-gizmo.ts` の `ORTHO_SIZE_FACTOR` と同じ。スペースクリアのギズモと同じ部品なので両方に効く。§62.17.1)とする。
-- `Gizmo.begin`・`Gizmo.drag` のドラッグの平面との交点: 平行投影の光線は、画面の点の近い面(NDC の z = −1 を `unproject`)を起点に、カメラの視線の向きへ平行に作る。平面の向きを決める視線もカメラの向きから採る(画面のどこでも同じ)。透視は今までどおりカメラの位置から画面の点の遠い面へ向ける。透視の形の光線を平行投影に使うと、カメラを視点の `ORTHO_DEPTH_M` 後ろ・遠い面を `2 × ORTHO_DEPTH_M` に置くため(§53.5)、視点の深さでずれが半分になり、ドラッグ量の半分しか動かない。
+- `Gizmo.begin`・`Gizmo.drag` のドラッグの平面との交点: 平行投影の光線は、画面の点の近い面(NDC の z = −1 を `unproject`)を起点に、カメラの視線の向きへ平行に作る。平面の向きを決める視線もカメラの向きから採る(画面のどこでも同じ)。透視は今までどおりカメラの位置から画面の点の遠い面へ向ける。透視の形の光線を平行投影に使うと、視点の深さでのずれが「カメラから視点までの距離 ÷ 遠い面」の割合に縮み、ドラッグ量どおりに動かない。
 
 ### 53.10. 設定と画面
 
@@ -158,14 +160,15 @@ export function pickDepth(query: Pick<PickQuery, 'viewProjection' | 'ray' | 'ort
 
 | 名前 | 値 | 置き場 |
 |---|---|---|
-| `ORTHO_DEPTH_M` | 10,000 m(平行投影のカメラを視点の後ろに置く距離。光線の起点) | `cloud-camera.ts` |
-| `ORTHO_NEAR_M` | 1 m | `view-engine.ts` |
+| `ORTHO_DEPTH_M` | 300 m(平行投影のカメラを視点の後ろに置く距離。光線の起点。IVION の `ORTHOGRAPHIC_CAMERA_PROJECTION_DISTANCE`) | `cloud-camera.ts` |
+| `ORTHO_NEAR_M` | 0.1 m(IVION と同じ) | `cloud-camera.ts`(`view-engine.ts` からも出す) |
+| `ORTHO_FAR_M` | 20,000 m(IVION と同じ) | `cloud-camera.ts` |
 | `GIZMO_ORTHO_SIZE_FACTOR` | 0.2 | `model3d/gizmo.ts` |
 
 ### 53.13. なぜその構造か
 
 - 平行投影の状態はナビゲータの旗 1 つにし、`OrbitState` に持たせない: オービットを置く経路(全体を表示・クロップ・向きのボタン・計測の前の視点の戻し)が多く、どの経路も旗を引き継げば平行投影が保たれる。見える高さを距離から決めるので、透視と平行投影の行き来で注視点の物の大きさが変わらず、距離の範囲とホイールをそのまま使える。
-- 平行投影のカメラを視点の 10 km 後ろに置く: 近い面を正にでき、拾う・写す・印の口が今までの「近い面より手前を除く」の判定のまま動く。深度は線形なので 20 km でも 1.2 mm の分解能がある。
+- 平行投影のカメラを視点の 300 m 後ろに置き、近い面 0.1 m・遠い面 20 km にする(IVION 12.1.6 と同じ): 近い面を正にでき、拾う・写す・印の口が今までの「近い面より手前を除く」の判定のまま動く。深度は線形なので 20 km でも 1.2 mm の分解能がある。カメラを遠く(以前は 10 km)に置くと、シェーダのビュー座標が大きくなって float32 の刻みが 1 mm ほどになり、面の向きを画素の差分から求める材質(法線の無い GLB・OBJ・3MF・メッシュ化の層の `flatShading`)に縞が出る。
 - 透視のカメラ(`engine.camera`)は平行投影の間も視点の位置と向きで書き続ける: パノラマの表示の写真の球の置き方・遠い面の計算・取っ手の向きが透視のカメラを読むため。
 
 ### 53.14. 単体試験の対象とカバレッジの除外

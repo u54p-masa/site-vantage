@@ -16,8 +16,16 @@ export interface CloudCamera {
   readonly orthoHeight?: number;
 }
 
-/** 平行投影のカメラを視点の後ろに置く距離(m)。光線の起点もここに置き、視点の後ろの物にも届かせる(詳細設計 §53.2)。 */
-export const ORTHO_DEPTH_M = 10_000;
+/**
+ * 平行投影のカメラを視点の後ろに置く距離(m)。光線の起点もここに置き、視点の後ろの物にも届かせる(詳細設計 §53.2)。
+ * IVION 12.1.6 の OrbitCameraController の ORTHOGRAPHIC_CAMERA_PROJECTION_DISTANCE と同じ 300。遠く置くとシェーダのビュー座標が大きくなり、
+ * float32 の刻みで面の向きを画素の差分から求める材質(flatShading)に縞が出る。
+ */
+export const ORTHO_DEPTH_M = 300;
+/** 平行投影のカメラの近い面(m。IVION と同じ 0.1)。 */
+export const ORTHO_NEAR_M = 0.1;
+/** 平行投影のカメラの遠い面(m。IVION と同じ 20,000)。 */
+export const ORTHO_FAR_M = 20_000;
 
 /** 仰角の制限(度)。 */
 export const PITCH_LIMIT = 89.99;

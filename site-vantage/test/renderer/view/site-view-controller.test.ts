@@ -1508,7 +1508,7 @@ describe('UT-6315 平行投影の間の pickQuery は光線を視線に平行に
     const f = [Math.cos((cam.pitch * Math.PI) / 180) * Math.cos((cam.yaw * Math.PI) / 180), Math.cos((cam.pitch * Math.PI) / 180) * Math.sin((cam.yaw * Math.PI) / 180), Math.sin((cam.pitch * Math.PI) / 180)];
     close3(q.ray.direction, f, 1e-12);
     const back = q.ray.origin.map((v, i) => v - cam.position[i]!).reduce((a, v, i) => a + v * f[i]!, 0);
-    expect(back).toBeCloseTo(-10_000, 6);
+    expect(back).toBeCloseTo(-300, 6);
     // 一人称の平行投影でも視線の上の点は画面の中央に写る
     const target = [0, 1, 2].map((k) => cam.position[k]! + f[k]! * 7) as [number, number, number];
     const p = h.c.projectPoint(target);
