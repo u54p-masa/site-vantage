@@ -25,7 +25,7 @@ import {
 import type { BufferAttribute, InterleavedBufferAttribute, Material, Object3D, Scene, Texture } from 'three';
 import type { Box3 as SiteBox } from '../../../shared/node-box.ts';
 import type { ViewEngine } from '../view-engine.ts';
-import { COLLISION_SPHERE_RADIUS_DEFAULT, createCollisionHighlight, createCollisionPoints } from './collision-points.ts';
+import { COLLISION_DIAMETER_KEY, COLLISION_SPHERE_RADIUS_DEFAULT, createCollisionHighlight, createCollisionPoints } from './collision-points.ts';
 import { createCollisionPreview } from './collision-preview.ts';
 import type { CollisionPreview } from '../../model-collision/collision-judge.ts';
 import { type PhysicsTint, createPhysicsContacts, createTintMesh } from './physics-marks.ts';
@@ -652,6 +652,7 @@ export class Model3dLayer {
     if (!(radius > 0) || !Number.isFinite(radius)) return;
     this.#collisionRadius = radius;
     if (this.#collision !== null) {
+      this.#collision.userData[COLLISION_DIAMETER_KEY] = radius * 2;
       (this.#collision.material as PointsMaterial).size = radius * 2;
       this.#engine.requestRender();
     }

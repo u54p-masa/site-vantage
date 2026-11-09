@@ -392,3 +392,16 @@ cases:
     implemented: true
     input: "a. 部品の原文 b. ja / en の辞書を、テストが持つ melco の melcoCollision.*・melco.msg.KAN_005・KAN_006・KAN_028 の値と照合"
     expected: "a. model-collision-mode-box・model-collision-mode-mesh・model-collision-clusters・model-collision-cluster・model-collision-zoom の testid、.seg → 方式 → 実行 → 結果 → 付記 → クラスター → 接地面 → マージンの順、表面マージンの名前と title の切り替え、重ねと ⌖ の呼び出し、高精度の帯は verdictLine、melco の .seg-btn.on・.kind-ok・.list の CSS b. 12 キーが melco の値(`{{x}}` は `{x}`)と同じで、failedReason.mesh がある"
+
+  - id: UT-6830
+    type: blackbox
+    title: "干渉点の大きさは平行投影で直径を見える高さあたりの px に換え、透視は直径のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/collision-points.ts の collisionPointSize・createCollisionPoints の onBeforeRender"
+    design_ref: "detailed-design.md §61.7"
+    spec_file: site-vantage/test/renderer/view/model3d/collision-points.test.ts
+    implemented: true
+    input: "a. 透視のカメラで直径 0.04 m・CSS の高さ 500 px b. top 5・bottom −5 の平行投影で zoom 1 と 2 c. 干渉点の組(半径 0.02)と強調の組(半径 0.05)の onBeforeRender を平行投影・透視で呼び、userData の直径を 0.1 に替えて平行投影で呼ぶ"
+    expected: "a. 0.04 b. 2 と 4 c. 平行投影は 直径 × 500 ÷ 10、透視は直径、直径を替えた後は 5"

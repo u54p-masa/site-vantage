@@ -1822,3 +1822,4 @@ results:
   UT-6853: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.test.ts)で該当 it 2 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-6857: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-1494: {status: pass, date: '2026-11-09', note: "vitest(gizmo.test.ts)で 2 件 pass。修正前は x・z とも 2.5025 / 1.5015 m(期待の約半分)で落ちることを確かめた。test/renderer/view/model3d の 24 ファイル 234 件 pass。"}
+  UT-6830: {status: pass, date: '2026-11-09', note: "vitest(collision-points.test.ts)で 3 件 pass。test/renderer/view/model3d の 25 ファイル 237 件 pass。"}

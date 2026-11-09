@@ -1,6 +1,7 @@
 // 干渉チェックで干渉した点の組(詳細設計 §61.7)。赤・深度の判定なしで、モデルの補助の表示より後に描く。
 // 点の大きさは「球半径(m)」の直径(距離で変わる。mmview2 の干渉球の半径 `updateVisualizationRadius` の写し)。
-import { BufferAttribute, BufferGeometry, Points, PointsMaterial } from 'three';
+// three の点は平行投影では大きさをそのまま px にするので、描くたびに直径を見える高さあたりの px へ換える(詳細設計 §61.7)。
+import { BufferAttribute, BufferGeometry, type Camera, type OrthographicCamera, Points, PointsMaterial, Vector2 } from 'three';
 import type { Vec3 } from '../../../shared/node-box.ts';
 
 export const COLLISION_POINTS_NAME = 'sv-model3d-collision';
@@ -9,6 +10,20 @@ export const COLLISION_POINT_COLOR = 0xff0000;
 export const COLLISION_SPHERE_RADIUS_DEFAULT = 0.02;
 /** OVERLAY_RENDER_ORDER(1000)より後。 */
 export const COLLISION_RENDER_ORDER = 1100;
+
+/** 点の組の userData に置く直径(m)のキー。 */
+export const COLLISION_DIAMETER_KEY = 'collisionDiameter';
+
+/**
+ * 描くときの PointsMaterial.size。透視は直径(m)のまま(three が 描画の高さ ÷ 2 ÷ 奥行き を掛ける)。
+ * 平行投影は three が距離で割らず size × 画素比 を px にするので、直径 × CSS の高さ ÷ 見える高さ(m)にする。
+ */
+export function collisionPointSize(diameter: number, camera: Camera, cssHeight: number): number {
+  const ortho = camera as Partial<OrthographicCamera>;
+  if (ortho.isOrthographicCamera !== true) return diameter;
+  const visible = ((ortho.top ?? 1) - (ortho.bottom ?? -1)) / (ortho.zoom ?? 1);
+  return visible > 0 ? (diameter * cssHeight) / visible : diameter;
+}
 
 /** origin からの相対の位置(単精度)で点の組を作り、組の位置を origin に置く。点の大きさは球半径の直径(m)。 */
 export function createCollisionPoints(origin: Vec3, positions: Float32Array, radius = COLLISION_SPHERE_RADIUS_DEFAULT): Points {
@@ -21,6 +36,11 @@ export function createCollisionPoints(origin: Vec3, positions: Float32Array, rad
   points.renderOrder = COLLISION_RENDER_ORDER;
   points.frustumCulled = false;
   points.raycast = () => undefined;
+  points.userData[COLLISION_DIAMETER_KEY] = radius * 2;
+  const size = new Vector2();
+  points.onBeforeRender = (renderer, _scene, camera) => {
+    material.size = collisionPointSize(points.userData[COLLISION_DIAMETER_KEY] as number, camera, renderer.getSize(size).y);
+  };
   return points;
 }
 
