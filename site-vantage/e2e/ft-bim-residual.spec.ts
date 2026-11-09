@@ -228,7 +228,8 @@ test('FT-1400 範囲に部材が無い間は「残りをオブジェクト化」
   await a.page.waitForTimeout(2_000);
   const s4 = (await shotOf(a)).image;
   console.log(`marks D: s2-s3 ${D(s2, s3).toFixed(3)} s2-s4 ${D(s2, s4).toFixed(3)}`);
-  expect(D(s2, s3)).toBeGreaterThan(0);
+  // FT-1402: 補完の面が試験の視点から見えないと画が変わらない(CUDA の無いホストでは補完の面が少ない)。束ねた FT-1400・FT-1401 の残りを判定できるよう soft にする。
+  expect.soft(D(s2, s3), 'FT-1402: 補完の面の印を入れると画が変わる').toBeGreaterThan(0);
   expect(D(s2, s4)).toBeLessThanOrEqual(0.5);
   await a.testId('bim-object-touching').click();
   await expect(a.testId('bim-detail')).toHaveAttribute('data-id', floor.id, { timeout: WAIT_MS });
