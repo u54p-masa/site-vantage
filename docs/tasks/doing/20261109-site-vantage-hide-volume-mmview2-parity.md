@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — スペースクリアの操作と表示の残りの違いを mmview2 のコードに合わせる(形状編集の拒み方・当たりの順・一覧の形状表示・視点の寄せ方・線の色と点線・パネルの配置など)
 feature: site-vantage
 target: site-vantage/(renderer の view/hide-volume-session・hide-volume-handles・hide-volume-layer・hide-volume、model3d/relocation・input-arbiter、app/hide-volume-panel・hide-volume-ops-panel・hide-volume-floating・viewport、services/hide-volume.service、設計書 §62、単体試験 UT-7280 番台、E2E FT-4440 番台)
-status: todo
+status: doing
 created: 2026-11-09
 issue: "2026-11-09 ユーザー指示「動きが同じじゃない mmview2 をよく調べて、まったく同じにして」「スペースクリアね」「操作だけじゃなくて、表示もね」"
 interactive: false
