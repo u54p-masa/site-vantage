@@ -1824,3 +1824,6 @@ results:
   UT-1494: {status: pass, date: '2026-11-09', note: "vitest(gizmo.test.ts)で 2 件 pass。修正前は x・z とも 2.5025 / 1.5015 m(期待の約半分)で落ちることを確かめた。test/renderer/view/model3d の 24 ファイル 234 件 pass。"}
   UT-6830: {status: pass, date: '2026-11-09', note: "vitest(collision-points.test.ts)で 3 件 pass。test/renderer/view/model3d の 25 ファイル 237 件 pass。"}
   UT-6514: {status: pass, date: '2026-11-09', note: "vitest で pass(平行投影のカメラを IVION 12.1.6 と同じく視点の 300 m 後ろ・近い面 0.1・遠い面 20,000 に改めた後。test/renderer の 266 ファイル 3,194 件 pass)。"}
+  UT-1535: {status: pass, date: '2026-11-09', note: "vitest で pass(gizmoClaim はハンドルの左だけを受ける)。取り込んだ後の test/renderer 266 ファイル 3,197 件 pass。"}
+  UT-1536: {status: pass, date: '2026-11-09', note: "vitest で pass(panoClaim の配線とパノラマの表示のドラッグ)。取り込んだ後の test/renderer 266 ファイル 3,197 件 pass。"}
+  UT-1537: {status: pass, date: '2026-11-09', note: "vitest で pass(PanoViewController の配線の原文)。取り込んだ後の test/renderer 266 ファイル 3,197 件 pass。"}
