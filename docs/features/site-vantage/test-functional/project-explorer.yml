@@ -101,17 +101,17 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-4505
-    title: 取り込み先があるあいだに矩形のスペースクリアを置くとツリーの取り込み先に領域削除のアイテムが入り、ダブルクリックで右パネルのスペースクリアの区画にその立体が選ばれる
+    title: 取り込み先があるあいだに矩形のスペースクリアを置くとツリーの取り込み先に領域削除のアイテムが入り、ダブルクリックで右パネルのスペースクリアの区画が出てその立体の除去が入り、その立体を見る視点へ移る
     origin: agent
     status: active
     priority: normal
     req_ref: "AC-1422、AC-1423"
-    design_ref: "functional-design.md §63.4、functional-design.md §63.5、functional-design.md §62.13"
+    design_ref: "functional-design.md §63.4、functional-design.md §63.5、functional-design.md §62.13、functional-design.md §62.3"
     precondition: "接続先: 偽(計測の棟)。新しい起動で手順 L の後、F1 に手順 G、Measure 棟を開き、左パネルのプロジェクトの区画で「本館 空調改修」を作る。"
     steps:
       - "project-menu を押して project-cmd-setIntake を押し、プロジェクトを取り込み先にする。手順 RT で右パネルのスペースクリアの区画(hideVolume)を出し、view-canvas の中央の px で pickAt が kind cloud になる点を p として手順 HB(p)(§2.20)で矩形を置き、hide-volume-save を押す。project-row と project-intaken を読む。"
-      - "手順 RT で右パネルの POIツールの区画を出し、data-kind が hideVolume の行をダブルクリックする。右パネルのスペースクリアの区画(right-section-hideVolume)・hide-volume-row の選択・hide-volume-toggle・口 HS(§2.20)を読む。"
+      - "手順 RT で右パネルの POIツールの区画を出し、口 D の view を読んでから data-kind が hideVolume の行をダブルクリックする。落ち着いてから右パネルのスペースクリアの区画(right-section-hideVolume)・hide-volume-row-check・hide-volume-toggle・hide-volume-outline-toggle・口 HS を読み、判定 HW(§2.20)を行う。"
     expected:
       - "data-kind が hideVolume の行が 1 件で、名前が保存した立体の名前(hide-volume-name と同じ)。project-intaken にその名前が出る。"
-      - "スペースクリアの区画が出て、その立体の行が選ばれた見た目(current)になり、スイッチは入りのまま、口 HS は null(編集を始めない)。"
+      - "スペースクリアの区画が出て、チェックは無く、除去が入り(保存の直後は切り)、形状の表示は切りのまま、口 HS は null(編集を始めない)。判定 HW を満たす。"
     cleanup: "§2.6"

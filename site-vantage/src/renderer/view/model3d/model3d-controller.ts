@@ -58,6 +58,8 @@ export interface Model3dControllerDeps {
   measureTool(): boolean;
   /** 3D 表示のメニューが開いている。 */
   menuOpen(): boolean;
+  /** スペースクリアのセッションの間: ギズモの当たりの押下だけを受ける(詳細設計 §62.22)。省けば偽。 */
+  gizmoOnly?(): boolean;
   /** 再配置の設定(操作パネル)。 */
   relocation(): RelocationSettings;
   /** スケールの比の固定。 */
@@ -379,7 +381,16 @@ export class Model3dController implements SiteModel3d {
       menuOpen: this.#deps.menuOpen(),
       gizmoHit,
       visibleModels: this.#deps.scene.rows().some((r) => r.visible),
+      gizmoOnly: this.#deps.gizmoOnly?.() ?? false,
     };
+  }
+
+  /** 画面の点が選んでいる 3D モデルのギズモに当たるか(計測の道具の間は偽)。スペースクリアの持ち手が押下の順 2 に使う(詳細設計 §62.22)。 */
+  gizmoHitAt(x: number, y: number): boolean {
+    if (this.#deps.measureTool()) return false;
+    this.#syncGizmo();
+    const { width, height } = this.#deps.site.viewSize();
+    return this.gizmo.hitTest({ x, y, width, height }, this.#deps.site.camera) !== null;
   }
 
   #down(x: number, y: number, time: number, press: ClaimPress): boolean {

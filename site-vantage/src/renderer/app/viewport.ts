@@ -970,19 +970,19 @@ export class Viewport implements OnDestroy {
         this.#engine?.requestRender();
       });
     });
-    // 立体の枠線と塗りを描き直す(足す・消す・入切・選択・ホバー・地図のドラッグ・セッションの形の変化は全部この signal を通る。詳細設計 §62.14.7)。
+    // 立体の枠線と塗りを描き直す(足す・消す・保存・形状の表示・ホバー・セッションの形の変化は全部この signal を通る。詳細設計 §62.14.7)。
     // 塗る範囲は設定の panels.hideVolume.fill(詳細設計 §62.24.5)。
     effect(() => {
       const c = this.controller();
       const volumes = this.hide.volumes();
-      const selectedId = this.hide.selectedId();
+      const outlined = this.hide.outlined();
       const hoverId = this.hide.hoverId();
       const session = this.hide.session();
       const fill = this.#hideFill();
       untracked(() => {
         const shape = session?.shape ?? null;
         const s = session === null || shape === null ? null : { id: session.targetId, vertices: shape.vertices, bottom: shape.bottom, top: shape.top };
-        this.#hideOutline.update(c === null ? null : { volumes, selectedId, hoverId, session: s, fill });
+        this.#hideOutline.update(c === null ? null : { volumes, outlined, hoverId, session: s, fill });
         this.#engine?.requestRender();
       });
     });
@@ -1214,7 +1214,7 @@ export class Viewport implements OnDestroy {
     this.#offPlan = planInput.attach(this.canvas().nativeElement, window);
     const hide = this.hide;
     // 枠線の層: 描く直前にプライマリの切り取りと線の解像度を当てる(天井は signal でないので effect でなくここで読む。詳細設計 §62.14.7)。
-    // 高さのドラッグ中かも持ち手のフィールドなので、ここで読んで縞の上面を差し替える(詳細設計 §62.24.6)。
+    // 高さのドラッグ中かも持ち手のフィールドなので、ここで読んで水色の上面と縞の上面を差し替える(詳細設計 §62.24.6)。
     engine.scene.add(this.#hideOutline.group);
     this.#off.push(
       engine.beforeEachRender(() => {
@@ -1222,7 +1222,14 @@ export class Viewport implements OnDestroy {
         this.#hideOutline.setTopFill(this.#hideInput?.topFill ?? false);
       }),
     );
-    hide.attachView(controller);
+    hide.attachView({
+      camera: () => controller.navigator.camera,
+      aspect: () => {
+        const { width, height } = controller.viewSize();
+        return height > 0 ? width / height : 1;
+      },
+      placeViewAt: (camera, target) => controller.placeViewAt(camera, target),
+    });
     volume.attachView({
       beginMeasure: () => controller.beginMeasure(),
       endMeasure: () => controller.endMeasure(),
@@ -1491,7 +1498,7 @@ export class Viewport implements OnDestroy {
           // セッションの間はメニューを開かない(詳細設計 §62.22)。
           if (this.hide.editing()) return;
           const place = this.canPlace();
-          const clear = hit !== null && this.hide.canAdd() ? hit : null;
+          const clear = hit !== null && this.hide.canStart() ? hit : null;
           if (place || clear !== null) this.menu.set({ x, y, hit, place, clear });
         },
         // スペースクリアを置く前のクリックは当たりの面の点で置く(詳細設計 §62.18)。
@@ -1671,7 +1678,7 @@ export class Viewport implements OnDestroy {
           // スペースクリアの項目は点群の源だけで拾う(3D モデルの面には置かない。詳細設計 §62.22)。
           const query = controller.pickQuery(x, y);
           const cloud = query === null ? null : pickNearest([controller.cloudPickable], query);
-          const clear = cloud !== null && this.hide.canAdd() ? cloud : null;
+          const clear = cloud !== null && this.hide.canStart() ? cloud : null;
           if (place || clear !== null) this.menu.set({ x, y, hit, place, clear });
         },
         closeMenu: () => this.menu.set(null),
@@ -1680,8 +1687,9 @@ export class Viewport implements OnDestroy {
       drawnNodes: () => controller.view.drawnNodes(),
       // 計測の道具を選んでいる間はギズモを隠して当たりを無効にし、選択とメニューも計測へ譲る(機能設計 §13.11.3)。
       // 描画の間も計測の道具と同じく退かせる(詳細設計 §69.9)。
-      // スペースクリアのセッションの間も退かせる(詳細設計 §62.22)。
-      measureTool: () => this.measure.tool() !== null || this.#draw.active() || this.hide.editing(),
+      measureTool: () => this.measure.tool() !== null || this.#draw.active(),
+      // スペースクリアのセッションの間はギズモの当たりの押下だけを受ける(ギズモは出したまま。詳細設計 §62.22)。
+      gizmoOnly: () => this.hide.editing(),
       menuOpen: () => this.menu() !== null,
       relocation: () => this.#ui.relocation(),
       scaleLocked: () => this.#ui.scaleLocked(),
@@ -1737,6 +1745,7 @@ export class Viewport implements OnDestroy {
     const input = new HideSessionInput({
       session: () => hide.session(),
       setShape: (shape, notice) => hide.setShape(shape, notice),
+      reject: (notice) => hide.reject(notice),
       selectVertex: (i) => hide.selectVertex(i),
       place: (p) => hide.place(p),
       removeSelected: () => hide.removeSelected(),
@@ -1745,13 +1754,13 @@ export class Viewport implements OnDestroy {
       pickQuery: (x, y) => controller.pickQuery(x, y),
       project: (p) => controller.projectPoint(p),
       cloudPickable: controller.cloudPickable,
-      pickables: () => controller.pickables(),
       drawnNodes: () => controller.view.drawnNodes(),
       gizmo,
       layer,
+      // 選んでいる 3D モデルのギズモに当たれば押下を 3D モデルへ渡す(詳細設計 §62.18 の順 2)。
+      otherGizmoHit: (x, y) => this.#model3d?.gizmoHitAt(x, y) ?? false,
       planeFitFailed: () => this.#notices.report(NOTICE_VIEW, 'planeFitFailed', 1),
       requestRender: () => controller.requestRender(),
-      cursorChanged: () => controller.applyHideCursor(),
     });
     this.#hideInput = input;
     this.#hideGizmo = gizmo;
@@ -1803,10 +1812,16 @@ export class Viewport implements OnDestroy {
               notice: s.notice,
               shortcutsEnabled: hideShortcutBlock(s) === null,
               topFill: input?.topFill ?? false,
+              dragging: input?.dragKind ?? null,
             },
       handles: (input?.handles ?? []).map((h) => ({ kind: h.kind, index: h.index, x: h.x, y: h.y, selected: h.selected })),
       gizmoHandles: gizmo === null ? [] : gizmoProbeHandles(gizmo, (q) => controller.projectPoint(q)),
+      proxy: (() => {
+        const pose = input?.proxyPose() ?? null;
+        return pose === null ? null : { position: [pose.position[0], pose.position[1], pose.position[2]] as const, deg: pose.deg };
+      })(),
       plate: this.#hideHandles?.probe().plate ?? false,
+      axes: this.#hideHandles?.probe().axes ?? false,
       hoverId: this.hide.hoverId(),
       panel: { dock: p.dock, x: p.x, y: p.y, width: p.width, embedHeight: p.embedHeight, shown },
       fill: this.#hideOutline.probeFill(),

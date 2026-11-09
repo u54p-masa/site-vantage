@@ -97,6 +97,8 @@ export interface PointerClaim {
   key(code: string): boolean;
   /** 左の押下を取らなかったとき、この量(px)を超えて動くまで見回しを始めない(ちょうどでは始めない)。 */
   lookDelayPx(): number;
+  /** canvas の dblclick(描く面の左上からの px)。真なら先の持ち手で止める。無ければ知らせない(スペースクリアの再配置。詳細設計 §62.22)。 */
+  dblclick?(x: number, y: number): boolean;
   /** 取っ手をドラッグしている(Escape を入力欄のフォーカス・視点によらず取り消しに使う。クロップの取っ手と 3D モデルのギズモが持つ)。 */
   readonly dragging?: boolean;
 }
@@ -651,6 +653,12 @@ export class CloudNavigator {
     });
   }
 
+  /** canvas の dblclick: 入力が有効なら持ち手へ渡す(詳細設計 §62.22)。持ち手が受けたら真。 */
+  dblclick(x: number, y: number): boolean {
+    if (!this.#deps.active() || this.#cam === null) return false;
+    return this.#deps.pointerClaim?.dblclick?.(x, y) ?? false;
+  }
+
   /** ポインタ・ホイール・contextmenu・キーの聞き手を付ける。外す関数を返す。 */
   attach(canvas: Pick<HTMLElement, 'addEventListener' | 'removeEventListener' | 'getBoundingClientRect' | 'setPointerCapture'>, win: Pick<Window, 'addEventListener' | 'removeEventListener'>): () => void {
     const local = (e: { clientX: number; clientY: number }): [number, number] => {
@@ -691,6 +699,10 @@ export class CloudNavigator {
       const [x, y] = local(e);
       this.wheel(x, y, e.deltaY);
     };
+    const dblclick = (e: MouseEvent): void => {
+      const [x, y] = local(e);
+      this.dblclick(x, y);
+    };
     // ブラウザの右クリックのメニューは出さない(3D 表示のメニューは 3D モデルの持ち手が開く)。
     const menu = (e: Event): void => e.preventDefault();
     const keydown = (e: KeyboardEvent): void => void this.keydown(e);
@@ -703,6 +715,7 @@ export class CloudNavigator {
     canvas.addEventListener('pointerleave', pointerleave);
     canvas.addEventListener('wheel', wheel as EventListener, { passive: false });
     canvas.addEventListener('contextmenu', menu);
+    canvas.addEventListener('dblclick', dblclick as EventListener);
     win.addEventListener('keydown', keydown);
     win.addEventListener('keyup', keyup);
     win.addEventListener('blur', blur);
@@ -714,6 +727,7 @@ export class CloudNavigator {
       canvas.removeEventListener('pointerleave', pointerleave);
       canvas.removeEventListener('wheel', wheel as EventListener);
       canvas.removeEventListener('contextmenu', menu);
+      canvas.removeEventListener('dblclick', dblclick as EventListener);
       win.removeEventListener('keydown', keydown);
       win.removeEventListener('keyup', keyup);
       win.removeEventListener('blur', blur);

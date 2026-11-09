@@ -14,7 +14,7 @@
 # - 試験データは自己完結させる: precondition で自分で作り、cleanup で自分が作ったものだけを消す
 #   既存データ(他の試験・利用者・過去の実行が作ったもの)を変更・削除の対象にしない(参照は可)
 #
-# 手順 L・環境 K は test-functional.md §2.1、手順 A・口 H・落ち着くのを待つ・N / B / D・判定 X は §2.2、偽 IVION・手順 G / T / S は §2.3、手順 K は §2.4、手順 M は §2.5、後片付けは §2.6、キャッシュの手順 P・口 C / V・環境 G・測り値・印・断つ / 戻すは §2.7、クロップの口 C・手順 C・D・手順 W は §2.8、メッシュ化の手順 I・MB・MP・MR・SD と口 R・P は §2.9、タイル化の口 T・手順 TR は §2.10、部材の当てはめとオブジェクト化の部屋のサイト・環境 I・手順 R / F / V / O・口 R / B は §2.11、ドールハウス棟・口 D・壁の画素は §2.13、スペースクリアの部屋・手順 HR / HF / HA / HB / HD / HM / MW / HY / HU・口 HO / HS / HH / HG / HL は §2.20。
+# 手順 L・環境 K は test-functional.md §2.1、手順 A・口 H・落ち着くのを待つ・N / B / D・判定 X は §2.2、偽 IVION・手順 G / T / S は §2.3、手順 K は §2.4、手順 M は §2.5、後片付けは §2.6、キャッシュの手順 P・口 C / V・環境 G・測り値・印・断つ / 戻すは §2.7、クロップの口 C・手順 C・D・手順 W は §2.8、メッシュ化の手順 I・MB・MP・MR・SD と口 R・P は §2.9、タイル化の口 T・手順 TR は §2.10、部材の当てはめとオブジェクト化の部屋のサイト・環境 I・手順 R / F / V / O・口 R / B は §2.11、ドールハウス棟・口 D・壁の画素は §2.13、スペースクリアの部屋・手順 HR / HF / HA / HB / HD / HM / HV / MW / HY / HU・判定 HW・口 HO / HS / HH / HG / HL は §2.20。
 
 meta:
   feature: site-vantage
@@ -58,9 +58,10 @@ meta:
     - test-functional/top-bar.yml  # トップバーの利用者名とユーザーメニュー、正常系の主なケース(FT-4000〜FT-4009)
     - test-functional/view-lock.yml  # ビューの固定(トップ・ボトム・サイド)、正常系の主なケース(FT-4100〜FT-4109)
     - test-functional/model-collision.yml  # 3D モデルと点群の干渉チェック、正常系の主なケース(FT-4300〜FT-4309)
-    - test-functional/hide-volume.yml  # スペースクリア(立体の中の点群を描かない)の効き目・入切・保存・2D フロアマップ・枠線、正常系の主なケース(FT-4400〜FT-4409)
+    - test-functional/hide-volume.yml  # スペースクリア(立体の中の点群を描かない)の効き目・入切・保存・枠線、正常系の主なケース(FT-4400〜FT-4409)
     - test-functional/hide-volume-2.yml  # スペースクリアを 3D 表示で置いて整える(右クリック・追加・形状編集・ポリゴン化・高さ・ギズモ・再配置・属性編集と保存・編集・キャンセル・ダブルクリック・ホバー・操作パネルの姿)、主なケース(FT-4410〜FT-4429)
     - test-functional/hide-volume-3.yml  # スペースクリアの縞の塗りと塗る範囲のトグル(底面のみ / 全面・設定に覚える・高さのドラッグ中の上面・隠れ)、主なケース(FT-4430〜FT-4439)
+    - test-functional/hide-volume-4.yml  # スペースクリアの形状の表示・除去 ON の上限・立体を見る視点・3D モデルのギズモとの同居・2D フロアマップに描かない・まとめての削除の確認・ツールチップ、主なケース(FT-4440〜FT-4449)
     - test-functional/project-explorer.yml  # プロジェクトエクスプローラー、正常系の基本(FT-4500〜FT-4509)
     - test-functional/model3d-floating.yml  # 3D モデルの操作パネルの切り離し、正常系の主なケース(FT-4600〜FT-4609)
     - test-functional/model-physics.yml  # 3D モデルの簡易物理、正常系の主なケース(FT-4700〜FT-4709)

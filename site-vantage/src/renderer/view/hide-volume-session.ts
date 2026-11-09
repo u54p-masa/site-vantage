@@ -1,5 +1,5 @@
 // スペースクリアを置いて整えるセッションの状態・遷移・保存の条件と理由、形状編集と高さの幾何、ポリゴン化、移動回転と再配置の式(詳細設計 §62.15〜§62.17)。
-// 移植元は mmview2 の pc-hide-volume-session.service.ts(状態と遷移)・pc-hide-volume-geometry.ts(幾何)・pc-hide-volume-model.ts(定数)。
+// 移植元は mmview2 の pc-hide-volume-session.service.ts・pc-hide-volume-session-model.ts(状態と遷移)・pc-hide-volume-geometry.ts・pc-hide-volume-transform.ts(幾何)・pc-hide-volume-model.ts(定数)。
 // 状態は不変の値 HideSession で持ち、遷移は全部このファイルの純関数にする(signal に載せるのは HideVolumeService、入力を遷移へ替えるのは hide-volume-handles.ts)。
 // three のオブジェクトには触らない(回転・移動は角と位置の数で受ける)。
 import { HIDE_VOLUME_LIMITS, hideRectFrame, hideRectVertices, isHideVolumeName, type HideVertex, type HideVolume, type HideVolumeShape } from '../../shared/hide-volume.ts';
@@ -36,8 +36,8 @@ export const HIDE_SESSION = {
 export type HideOpMode = 'move' | 'rotate' | 'relocate' | 'shape' | 'attributes';
 /** 座標系(効くのは矩形の移動・回転だけ)。 */
 export type HideSpace = 'site' | 'object';
-/** 知らせの行の理由。 */
-export type HideNotice = 'intersect' | 'tooClose' | 'vertexLimit' | 'minVertices';
+/** 知らせの行の理由(近すぎる頂点も自己交差にまとめる。§62.16)。 */
+export type HideNotice = 'intersect' | 'vertexLimit' | 'minVertices';
 /** [保存]を押せない理由。 */
 export type HideSaveBlock = 'notPlaced' | 'invalidShape' | 'nameEmpty' | 'nameTooLong';
 /** ショートカットを押せない理由。 */
@@ -92,11 +92,11 @@ const base = (kind: HideSession['kind'], name: string, shape: HideSessionShape |
   before,
 });
 
-/** 置く矩形: p を中心にサイトの軸に沿った 2 m × 2 m、底面 p.z・上面 p.z + 1(座標は 0.001 m に丸める)。 */
+/** 置く矩形: p を中心にサイトの軸に沿った 2 m × 2 m、底面 p.z・上面 p.z + 1(p は丸めない)。 */
 export function defaultHideRect(p: Vec3): HideSessionShape {
-  const cx = roundMm(p[0]);
-  const cy = roundMm(p[1]);
-  const bottom = roundMm(p[2]);
+  const cx = p[0];
+  const cy = p[1];
+  const bottom = p[2];
   const h = HIDE_SESSION.rectSide / 2;
   return {
     kind: 'rect',
@@ -107,7 +107,7 @@ export function defaultHideRect(p: Vec3): HideSessionShape {
       [cx - h, cy + h],
     ],
     bottom,
-    top: roundMm(bottom + HIDE_SESSION.rectHeight),
+    top: bottom + HIDE_SESSION.rectHeight,
   };
 }
 
@@ -129,7 +129,10 @@ export function placeRect(s: HideSession, p: Vec3): HideSession {
 
 /** モードを替える(置く前は替えない。選んだ頂点は保つ)。 */
 export function setMode(s: HideSession, mode: HideOpMode): HideSession {
-  return s.shape === null || s.mode === mode ? s : { ...s, mode, notice: null };
+  if (s.shape === null) return s;
+  // 同じモードでも受け付けた遷移として知らせを消す(知らせが無ければ同じ物)。
+  if (s.mode === mode) return s.notice === null ? s : { ...s, notice: null };
+  return { ...s, mode, notice: null };
 }
 
 export function setSpace(s: HideSession, space: HideSpace): HideSession {
@@ -167,6 +170,11 @@ export function selectVertex(s: HideSession, index: number | null): HideSession 
 export function toPolygon(s: HideSession): HideSession {
   if (s.shape === null || s.shape.kind !== 'rect' || s.mode !== 'shape') return s;
   return { ...s, shape: { ...s.shape, kind: 'polygon' }, selected: null, notice: null };
+}
+
+/** 形を変えずに知らせだけを置く(拒んだ形の変更)。 */
+export function rejectWith(s: HideSession, notice: HideNotice): HideSession {
+  return { ...s, notice };
 }
 
 /** 形を置き換える(ドラッグの途中と確定。検査は呼び手)。選んだ頂点が範囲の外になったら外す。 */
@@ -211,21 +219,9 @@ export function toSavedVolume(s: HideSession, id: string, enabled: boolean): Hid
   return { id, name: s.name.trim(), shape: kind, vertices, bottom, top, enabled };
 }
 
-/** 案内文のキー(詳細設計 §62.20.3)。 */
+/** 案内文のキー(詳細設計 §62.20.3): 置く前と置いた後の 2 種(モードによらない)。 */
 export function hideSessionGuideKey(s: HideSession): string {
-  const k = (name: string): string => `hideVolume.editor.guide.${name}`;
-  if (s.shape === null) return k('beforePlace');
-  switch (s.mode) {
-    case 'move':
-    case 'rotate':
-      return k('transform');
-    case 'relocate':
-      return k('relocate');
-    case 'shape':
-      return k(s.shape.kind === 'rect' ? 'shapeRect' : 'shapePolygon');
-    default:
-      return k('attributes');
-  }
+  return s.shape === null ? 'hideVolume.editor.guide.beforePlace' : 'hideVolume.editor.guide.placed';
 }
 
 // ---- 形状編集の幾何(詳細設計 §62.16)----
@@ -253,7 +249,7 @@ const CORNER_SIGNS: readonly (readonly [number, number])[] = [
   [-1, 1],
 ];
 
-/** 角のドラッグ: 対角を固定し、p を矩形の軸へ写して辺を求める(元の側に留め、0.05 m で止め、0.001 m に丸める)。矩形でなければ形のまま。 */
+/** 角のドラッグ: 対角を固定し、p を矩形の軸へ写して辺を求める(元の側に留め、0.05 m で止める。丸めない)。矩形でなければ形のまま。 */
 export function dragCorner(shape: HideSessionShape, corner: number, p: Vec2): HideSessionShape {
   const frame = shape.kind === 'rect' ? hideRectFrame(shape.vertices) : null;
   const signs = CORNER_SIGNS[corner];
@@ -264,25 +260,27 @@ export function dragCorner(shape: HideSessionShape, corner: number, p: Vec2): Hi
   const dx = p[0] - f[0];
   const dy = p[1] - f[1];
   const [su, sv] = signs;
-  const width = Math.max(HIDE_SESSION.minRectSide, roundMm(su * (dx * u[0] + dy * u[1])));
-  const depth = Math.max(HIDE_SESSION.minRectSide, roundMm(sv * (dx * v[0] + dy * v[1])));
+  const width = Math.max(HIDE_SESSION.minRectSide, su * (dx * u[0] + dy * u[1]));
+  const depth = Math.max(HIDE_SESSION.minRectSide, sv * (dx * v[0] + dy * v[1]));
   const center: Vec2 = [f[0] + (su * width * u[0] + sv * depth * v[0]) / 2, f[1] + (su * width * u[1] + sv * depth * v[1]) / 2];
   return { ...shape, vertices: hideRectVertices(center, width, depth, frame.deg) };
 }
 
-/** 多角形の頂点 i を p(0.001 m に丸め)へ動かす。検査しない。 */
-export function moveVertex(shape: HideSessionShape, i: number, p: Vec2): HideSessionShape {
+/** 多角形の頂点 i を p(丸めない)へ動かした形。hideShapeIssue が当たればその理由(mmview2 moveVertex)。 */
+export function tryMoveVertex(shape: HideSessionShape, i: number, p: Vec2): HideSessionShape | HideNotice {
   if (i < 0 || i >= shape.vertices.length) return shape;
-  return { ...shape, vertices: shape.vertices.map((q, k) => (k === i ? ([roundMm(p[0]), roundMm(p[1])] as const) : q)) };
+  const vertices = shape.vertices.map((q, k) => (k === i ? ([p[0], p[1]] as const) : q));
+  return hideShapeIssue(vertices) ?? { ...shape, vertices };
 }
 
-/** 辺 edge(頂点 edge と edge + 1 の間)の後ろに p を入れる。頂点が上限なら 'vertexLimit'。 */
-export function insertVertex(shape: HideSessionShape, edge: number, p: Vec2): { readonly shape: HideSessionShape; readonly index: number } | 'vertexLimit' {
+/** 辺 edge(頂点 edge と edge + 1 の間)の後ろに p(丸めない)を入れる。頂点が上限なら 'vertexLimit'、入れた形が成り立たなければその理由。 */
+export function insertVertex(shape: HideSessionShape, edge: number, p: Vec2): { readonly shape: HideSessionShape; readonly index: number } | HideNotice {
   if (shape.vertices.length >= HIDE_SESSION.maxVertices) return 'vertexLimit';
   const index = edge + 1;
   const vertices = [...shape.vertices];
-  vertices.splice(index, 0, [roundMm(p[0]), roundMm(p[1])]);
-  return { shape: { ...shape, vertices }, index };
+  vertices.splice(index, 0, [p[0], p[1]]);
+  const issue = hideShapeIssue(vertices);
+  return issue ?? { shape: { ...shape, vertices }, index };
 }
 
 /** 頂点 i を消す。下限なら 'minVertices'、消した後の形が成り立たなければその理由。成り立てば消した頂点の前の番号を選ぶ。 */
@@ -294,11 +292,11 @@ export function removeVertex(shape: HideSessionShape, i: number): { readonly sha
   return { shape: { ...shape, vertices }, selected: i <= 0 ? 0 : i - 1 };
 }
 
-/** 形の判定(§10.4.4 の validatePolygon を閉じた形として当てる。面積の不足は保存の条件で見るので咎めない)。 */
+/** 形の判定(§10.4.4 の validatePolygon を閉じた形として当て、自己交差と近すぎる頂点を 'intersect' にまとめる。面積の不足は保存の条件で見るので咎めない)。 */
 export function hideShapeIssue(vertices: readonly HideVertex[]): HideNotice | null {
   if (vertices.length > HIDE_SESSION.maxVertices) return 'vertexLimit';
   const issue = validatePolygon(relative(vertices), true);
-  return issue === 'intersect' || issue === 'tooClose' ? issue : null;
+  return issue === 'intersect' || issue === 'tooClose' ? 'intersect' : null;
 }
 
 /** 形の中心: 矩形は 4 頂点の平均、多角形は面積の重心(面積 0 なら平均)。 */
@@ -367,19 +365,6 @@ export function topFromDrag(shape: HideSessionShape, top0: number, delta: number
 
 // ---- 移動・回転・再配置(詳細設計 §62.17)----
 
-/** 頂点を c のまわりに deg(上から見て反時計回りが正)回してから d.x・d.y を足し、底面・上面に d.z を足す。 */
-export function transformShape(shape: HideSessionShape, c: Vec2, deg: number, d: Vec3): HideSessionShape {
-  const r = (deg * Math.PI) / 180;
-  const cos = Math.cos(r);
-  const sin = Math.sin(r);
-  const vertices = shape.vertices.map(([x, y]) => {
-    const lx = x - c[0];
-    const ly = y - c[1];
-    return [c[0] + lx * cos - ly * sin + d[0], c[1] + lx * sin + ly * cos + d[1]] as const;
-  });
-  return { ...shape, vertices, bottom: shape.bottom + d[2], top: shape.top + d[2] };
-}
-
 /** 代理の物の姿勢: 位置は底面の高さの中心、向きは矩形なら Z 軸まわりの角(度)、多角形は 0。 */
 export interface HideProxyPose {
   readonly position: Vec3;
@@ -392,31 +377,79 @@ export function hideProxyPose(shape: HideSessionShape): HideProxyPose {
   return { position: [c[0], c[1], shape.bottom], deg: frame?.deg ?? 0 };
 }
 
-/** 押した時の形 s0 と代理の姿勢 p0 から、今の姿勢 p の形: 移動を軸ごとに 0.001 m、角を 0.1° に丸めて transformShape を当てる。 */
-export function shapeFromProxy(s0: HideSessionShape, p0: HideProxyPose, p: HideProxyPose): HideSessionShape {
-  const d: Vec3 = [roundMm(p.position[0] - p0.position[0]), roundMm(p.position[1] - p0.position[1]), roundMm(p.position[2] - p0.position[2])];
-  let deg = p.deg - p0.deg;
-  deg = ((((deg + 180) % 360) + 360) % 360) - 180;
-  return transformShape(s0, shapeCenter(s0), roundDeg(deg), d);
+/** 移動(mmview2 translateShape): 矩形は中心、多角形は各頂点に (d.x, d.y) を足して 0.001 m に丸め、底面・上面に d.z を足して丸める。矩形は作り直す。 */
+export function translateHideShape(shape: HideSessionShape, d: Vec3): HideSessionShape {
+  const bottom = roundMm(shape.bottom + d[2]);
+  const top = roundMm(shape.top + d[2]);
+  const frame = shape.kind === 'rect' ? hideRectFrame(shape.vertices) : null;
+  if (frame !== null) {
+    const center: Vec2 = [roundMm(frame.center[0] + d[0]), roundMm(frame.center[1] + d[1])];
+    return { ...shape, vertices: hideRectVertices(center, frame.width, frame.depth, frame.deg), bottom, top };
+  }
+  const vertices = shape.vertices.map(([x, y]) => [roundMm(x + d[0]), roundMm(y + d[1])] as const);
+  return { ...shape, vertices, bottom, top };
+}
+
+/** (-180, 180] へ寄せる。 */
+const wrapDeg = (deg: number): number => {
+  const w = ((((deg + 180) % 360) + 360) % 360) - 180;
+  return w === -180 ? 180 : w;
+};
+
+/**
+ * 回転(度。上から見て反時計回りが正。mmview2 rotateShape): 矩形は向きを round(今の角 + deg, 0.1°) にして中心・幅・奥行を保って作り直す。
+ * 多角形は重心のまわりに round(deg, 0.1°) 回した頂点を 0.001 m に丸め、自己交差か面積の下限割れなら null。
+ */
+export function rotateHideShape(shape: HideSessionShape, deg: number): HideSessionShape | null {
+  const frame = shape.kind === 'rect' ? hideRectFrame(shape.vertices) : null;
+  if (frame !== null) return { ...shape, vertices: hideRectVertices(frame.center, frame.width, frame.depth, wrapDeg(roundDeg(frame.deg + deg))) };
+  const c = shapeCenter(shape);
+  const r = (roundDeg(deg) * Math.PI) / 180;
+  const cos = Math.cos(r);
+  const sin = Math.sin(r);
+  const vertices = shape.vertices.map(([x, y]) => {
+    const lx = x - c[0];
+    const ly = y - c[1];
+    return [roundMm(c[0] + lx * cos - ly * sin), roundMm(c[1] + lx * sin + ly * cos)] as const;
+  });
+  if (hideShapeIssue(vertices) !== null || polygonArea(relative(vertices)) < HIDE_SESSION.minArea - EPS) return null;
+  return { ...shape, vertices };
+}
+
+/**
+ * 押した時の形 s0 と代理の姿勢 p0 から、今の姿勢 p の結果(§62.17.1)。移動は translateHideShape(s0, p − p0)、回転は ±180° に収めた角で rotateHideShape。
+ * pose は代理へ書き戻す姿勢: 位置は結果の形の hideProxyPose、角は矩形なら結果の向き、多角形なら p0.deg + 丸めた角。多角形の回転を拒めば null。
+ */
+export function shapeFromProxy(s0: HideSessionShape, p0: HideProxyPose, p: HideProxyPose, mode: 'move' | 'rotate'): { readonly shape: HideSessionShape; readonly pose: HideProxyPose } | null {
+  if (mode === 'move') {
+    const shape = translateHideShape(s0, [p.position[0] - p0.position[0], p.position[1] - p0.position[1], p.position[2] - p0.position[2]]);
+    return { shape, pose: { position: hideProxyPose(shape).position, deg: p0.deg } };
+  }
+  const deg = roundDeg(wrapDeg(p.deg - p0.deg));
+  const shape = rotateHideShape(s0, deg);
+  if (shape === null) return null;
+  const pose = hideProxyPose(shape);
+  return { shape, pose: { position: pose.position, deg: shape.kind === 'rect' ? pose.deg : p0.deg + deg } };
 }
 
 /** 欄の移動の ±: 移動量 × sign を、矩形の OBJECT 座標なら矩形の軸、ほかはサイトの軸に沿って足す(Z はいつもサイトの Z)。 */
 export function nudgeMove(s: HideSession, axis: 'x' | 'y' | 'z', sign: 1 | -1): HideSession {
   const shape = s.shape;
   if (shape === null) return s;
-  const amount = roundMm((s.moveStepMm / 1000) * sign);
-  if (axis === 'z') return withShape(s, transformShape(shape, [0, 0], 0, [0, 0, amount]));
+  const amount = (s.moveStepMm / 1000) * sign;
+  if (axis === 'z') return withShape(s, translateHideShape(shape, [0, 0, amount]));
   const frame = shape.kind === 'rect' && s.space === 'object' ? hideRectFrame(shape.vertices) : null;
   let dir: Vec2 = axis === 'x' ? [1, 0] : [0, 1];
   if (frame !== null) dir = axis === 'x' ? frame.u : [-frame.u[1], frame.u[0]];
-  return withShape(s, transformShape(shape, [0, 0], 0, [dir[0] * amount, dir[1] * amount, 0]));
+  return withShape(s, translateHideShape(shape, [dir[0] * amount, dir[1] * amount, 0]));
 }
 
-/** 欄の回転の ±(Z 軸だけ): 回転量 × sign を 0.1° に丸め、形の中心のまわりに回す。 */
+/** 欄の回転の ±(Z 軸だけ): rotateHideShape(回転量 × sign)。多角形で拒めば s のまま。 */
 export function nudgeRotate(s: HideSession, sign: 1 | -1): HideSession {
   const shape = s.shape;
   if (shape === null) return s;
-  return withShape(s, transformShape(shape, shapeCenter(shape), roundDeg(s.rotateStepDeg * sign), [0, 0, 0]));
+  const next = rotateHideShape(shape, s.rotateStepDeg * sign);
+  return next === null ? s : withShape(s, next);
 }
 
 /** 再配置の局所の箱(代理の物の座標。底面の中心が原点): 矩形は (±幅/2, ±奥行/2, 0〜高さ)、多角形は頂点 − 重心の外接箱 × (0〜高さ)。 */
@@ -494,4 +527,12 @@ export function hideMarkerPoints(s: HideSession): readonly Vec3[] {
   if (s.shape === null || s.shape.kind !== 'polygon' || s.mode === 'shape') return [];
   const z = s.shape.bottom;
   return s.shape.vertices.map(([x, y]) => [x, y, z] as const);
+}
+
+/** 再配置の XYZ 軸(§62.17.3): 再配置のモードで置いた後なら原点(底面の高さの中心)・Z 軸まわりの角・寸法、ほかは null。 */
+export function hideRelocationAxes(s: HideSession): { readonly origin: Vec3; readonly deg: number; readonly size: Vec3 } | null {
+  if (s.shape === null || s.mode !== 'relocate') return null;
+  const pose = hideProxyPose(s.shape);
+  const box = hideLocalBox(s.shape);
+  return { origin: pose.position, deg: pose.deg, size: [box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]] };
 }

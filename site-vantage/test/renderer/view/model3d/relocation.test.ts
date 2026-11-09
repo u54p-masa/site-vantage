@@ -166,3 +166,20 @@ describe('relocation', () => {
     expect(applyRelocation({ rotation: null, offset: null }, ref, [ref])).toBe(false);
   });
 });
+
+describe('UT-7457 pivotLocalPoint の axisPoint', () => {
+  const box = new Box3(new Vector3(-1, -2, 0), new Vector3(3, 2, 5));
+  it('a〜d', () => {
+    expect(pivotLocalPoint(box, 'top', { x: 0.5, y: -0.25 }).toArray()).toEqual([0.5, -0.25, 5]);
+    expect(pivotLocalPoint(box, 'bottom', { x: 0.5, y: -0.25 }).toArray()).toEqual([0.5, -0.25, 0]);
+    expect(pivotLocalPoint(box, 'top').toArray()).toEqual([1, 0, 5]);
+    expect(pivotLocalPoint(box, 'bottom').toArray()).toEqual([1, 0, 0]);
+    expect(pivotLocalPoint(box, 'pos-x', { x: 9, y: 9 }).toArray()).toEqual(pivotLocalPoint(box, 'pos-x').toArray());
+    // d. axisPoint を持たない 3D モデルの対象は今までどおり箱の中心
+    const target = { position: new Vector3(10, 0, 0), quaternion: new Quaternion(), scale: new Vector3(1, 1, 1), localBox: box };
+    const plan = relocationPlan(target, { x: 0, y: 0, z: 20 }, settings({ limit: 'vertical', pivot: 'top' }), null);
+    expect(plan.offset!.toArray()).toEqual([0, 0, 15]);
+    const withAxis = relocationPlan({ ...target, axisPoint: { x: 0.5, y: -0.25 } }, { x: 0, y: 0, z: 20 }, settings({ limit: 'vertical', pivot: 'top' }), null);
+    expect(withAxis.offset!.toArray()).toEqual([0, 0, 15]);
+  });
+});

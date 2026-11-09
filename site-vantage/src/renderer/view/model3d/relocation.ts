@@ -101,14 +101,19 @@ export function alignRotation(quaternion: Quaternion, pivot: RelocationPivot, su
   return angle === null ? null : new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), angle);
 }
 
-/** OBJECT 座標の箱の上の、基準点の局所の点(MM relocationPivotLocalPoint)。 */
-export function pivotLocalPoint(box: Box3, pivot: RelocationPivot): Vector3 {
+/**
+ * OBJECT 座標の箱の上の、基準点の局所の点(MM relocationPivotLocalPoint)。上面中心・下面中心の x・y は axisPoint があればそれ、
+ * 無ければ箱の中心(スペースクリアは面積の重心を渡す。詳細設計 §62.17.3)。
+ */
+export function pivotLocalPoint(box: Box3, pivot: RelocationPivot, axisPoint?: { readonly x: number; readonly y: number }): Vector3 {
   const center = box.getCenter(new Vector3());
+  const ax = axisPoint?.x ?? center.x;
+  const ay = axisPoint?.y ?? center.y;
   switch (pivot) {
     case 'top':
-      return new Vector3(center.x, center.y, box.max.z);
+      return new Vector3(ax, ay, box.max.z);
     case 'bottom':
-      return new Vector3(center.x, center.y, box.min.z);
+      return new Vector3(ax, ay, box.min.z);
     case 'pos-x':
       return new Vector3(box.max.x, center.y, center.z);
     case 'neg-x':
@@ -129,6 +134,8 @@ export interface RelocationTarget {
   readonly scale: Vector3;
   /** OBJECT 座標の密な箱(Model3dLayer.localBox。基準点が原点なら要らない。無ければ原点を基準点にする)。 */
   readonly localBox: Box3 | null;
+  /** 上面中心・下面中心の局所の x・y(無ければ箱の中心。3D モデルは渡さない)。 */
+  readonly axisPoint?: { readonly x: number; readonly y: number };
 }
 
 export interface RelocationPlan {
@@ -142,7 +149,7 @@ export interface RelocationPlan {
 export function relocationPivotPoint(target: RelocationTarget, pivot: RelocationPivot): Vector3 {
   if (pivot === 'origin' || target.localBox === null) return target.position.clone();
   const m = new Matrix4().compose(target.position, target.quaternion, target.scale);
-  return pivotLocalPoint(target.localBox, pivot).applyMatrix4(m);
+  return pivotLocalPoint(target.localBox, pivot, target.axisPoint).applyMatrix4(m);
 }
 
 /**

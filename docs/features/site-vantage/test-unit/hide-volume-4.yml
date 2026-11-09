@@ -1,7 +1,7 @@
 # test-unit.yml の分割パーツ(スペースクリアの塗り: 縞の定数と描き方・面の幾何の純関数 hide-volume-fill.ts、HideVolumeLayer の塗りの子の群、高さのドラッグ中の上面、設定 panels.hideVolume.fill、トグルと絵柄と辞書、試験の口 hideVolume().fill)。帯は UT-7250〜UT-7279(区分は詳細設計 §62.24.11 の表)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: T = HIDE_FILL_TILE_M(0.4√2 ≈ 0.565685 m)。正方形 S = (1, 1)・(3, 1)・(3, 3)・(1, 3)・底面 1・上面 3、長方形 R = (0, 0)・(3, 0)・(3, 1)・(0, 1)(反時計回り)、L 字 L = (0, 0)・(2, 0)・(2, 1)・(1, 1)・(1, 2)・(0, 2)・底面 0・上面 1。期待の座標・UV・面積は手計算(本体の式を通さない)。比較は 1e-6(単精度)。
-# 層は WebGL を持たない three の Scene の上で HideVolumeLayer を直接作る(UT-6874 と同じ形)。dispose は vi.spyOn で見る。部品と配線は原文と辞書の照合。
+# 層は WebGL を持たない three の Scene の上で HideVolumeLayer を直接作る(UT-6874 と同じ形)。2026-11-09 から層の状態は outlined を持ち、特に断らなければ立体は outlined に入れて描く(selectedId は無い)。dispose は vi.spyOn で見る。部品と配線は原文と辞書の照合。
 # 除外: 縞の画素の色・継ぎ目・隠れの見え方は単体試験で数えず、E2E の見本(e2e/hide-volume.spec.ts)で描いた画素を見る。
 cases:
   # ---- 縞の定数・描き方・位相の原点(詳細設計 §62.24.2・§62.24.3) ----
@@ -155,7 +155,7 @@ cases:
 
   - id: UT-7261
     type: blackbox
-    title: "塗る対象は描く項目の全部(入り・切り・選択・ホバー・プレビュー)で、直している立体の保存した形は塗らず、全面では項目ごとに底面・上面・側面の 3 つを作る"
+    title: "塗る対象は描く項目の全部(形状の表示が入っている立体・ホバー・プレビュー)で、形状の表示が切りの立体と直している立体の保存した形は塗らず、全面では項目ごとに底面・上面・側面の 3 つを作る"
     origin: agent
     status: active
     priority: normal
@@ -163,12 +163,13 @@ cases:
     design_ref: "detailed-design.md §62.24.5"
     spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
-    input: "立体 a(入り)・b(切り)・c(入り)で a. selectedId b・hoverId c・fill 'bottom' b. a と同じで fill 'all' c. session { id: a, 4 頂点, bottom 1, top 2 }・fill 'all' d. session { id: null, 4 頂点 }・fill 'bottom'"
-    expected: "a. 塗りの Mesh 3 個 b. 9 個 c. 9 個(b・c とプレビューの各 3 個。a の保存した形の分は無い) d. 4 個(プレビューの底面を含む)"
+    input: "立体 a(入り)・b(切り)・c(入り)・d(入り)で a. outlined {a, b}・hoverId c・fill 'bottom' b. a と同じで fill 'all' c. outlined {a, b, c}・session { id: a, 4 頂点, bottom 1, top 2 }・fill 'all' d. outlined {}・session { id: null, 4 頂点 }・fill 'bottom'"
+    expected: "a. 塗りの Mesh 3 個(d は塗らない) b. 9 個 c. 9 個(b・c とプレビューの各 3 個。a の保存した形の分は無い) d. 1 個(プレビューの底面だけ)"
+    note: "2026-11-09: 塗る対象を除去の入切から形状の表示へ替えた(詳細設計 §62.24.5)"
 
   - id: UT-7262
     type: blackbox
-    title: "塗りは項目ごとに使い回し、選択・ホバー・入切の変化では作り直さず、形が変わった項目だけ geometry を解放して作り直し、原点が変わると全部作り直し、材質とテクスチャは残す"
+    title: "塗りは項目ごとに使い回し、ホバー・並び・入切の変化では作り直さず、形が変わった項目だけ geometry を解放して作り直し、原点が変わると全部作り直し、材質とテクスチャは残す"
     origin: agent
     status: active
     priority: high
@@ -176,8 +177,8 @@ cases:
     design_ref: "detailed-design.md §62.24.5"
     spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
-    input: "立体 a・b を fill 'all' で描いた層で a. selectedId を a に b. hoverId を b に c. a の入切を替える d. b を translateVolume で (1, 0) 動かす e. 原点を変える遠い立体 c(負の側へ 1000 m 先。原点は x・y の最小で決まる)を足す"
-    expected: "a〜c. 線の子の参照は替わり、塗りの Mesh の参照と geometry が同じで geometry の dispose を呼ばない d. a の 3 個は同じ参照、b の 3 個は新しい参照で前の 3 個の geometry の dispose が呼ばれ外れる e. 全部の塗りの Mesh が新しい参照。a〜e を通して材質とテクスチャの dispose を呼ばず、材質の参照が同じ"
+    input: "立体 a・b を outlined に入れ fill 'all' で描いた層で a. hoverId を a に(並びが b・a に替わる) b. hoverId を b に c. a の入切を替える d. b の頂点を全部 (1, 0) 動かす e. 原点を変える遠い立体 c(負の側へ 1000 m 先。原点は x・y の最小で決まる)を足す"
+    expected: "a・b. 線の子の参照は替わり、c は線の子の参照も同じ。a〜c とも塗りの Mesh の参照と geometry が同じで geometry の dispose を呼ばない d. a の 3 個は同じ参照、b の 3 個は新しい参照で前の 3 個の geometry の dispose が呼ばれ外れる e. 全部の塗りの Mesh が新しい参照。a〜e を通して材質とテクスチャの dispose を呼ばず、材質の参照が同じ"
 
   - id: UT-7263
     type: blackbox
@@ -222,7 +223,7 @@ cases:
 
   - id: UT-7266
     type: blackbox
-    title: "setTopFill(on) はプレビューの縞の上面だけの visible を !on にして geometry を作り直さず、口のプレビューの top を on なら塗る範囲によらず 'plain' にする"
+    title: "setTopFill(on) は塗りの子の群の水色の上面 #plainTop の visible を on、プレビューの縞の上面の visible を !on にして geometry を作り直さず、口のプレビューの top を on なら塗る範囲によらず 'plain' にする"
     origin: agent
     status: active
     priority: normal
@@ -230,8 +231,9 @@ cases:
     design_ref: "detailed-design.md §62.24.6、detailed-design.md §62.24.9"
     spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
-    input: "立体 a と session { id: null, 4 頂点, bottom 0, top 1 } を描いた層で a. fill 'all' で setTopFill(true) → setTopFill(false) b. fill 'bottom' で setTopFill(true) → setTopFill(false)"
-    expected: "a. true の間はプレビューの上面の Mesh が visible 偽、底面・側面と a の上面は visible 真のまま、geometry の参照が同じ。probeFill のプレビューの top が 'plain'・a の top が 'stripe'。false で上面が visible 真・プレビューの top が 'stripe' b. true でプレビューの top が 'plain'、false で 'none'。a の top はどちらも 'none'"
+    input: "立体 a(outlined)と session { id: null, 4 頂点, bottom 0, top 1 } を描いた層で a. fill 'all' で setTopFill(true) → setTopFill(false) b. fill 'bottom' で setTopFill(true) → setTopFill(false)"
+    expected: "a. true の間は水色の上面が visible 真・プレビューの縞の上面が visible 偽、底面・側面と a の上面は visible 真のまま、geometry の参照が同じ。probeFill のプレビューの top が 'plain'・a の top が 'stripe'。false で水色の上面が visible 偽・縞の上面が visible 真・プレビューの top が 'stripe' b. true で水色の上面が visible 真・プレビューの top が 'plain'、false で水色の上面が visible 偽・'none'。a の top はどちらも 'none'。水色の上面の材質は UT-7292"
+    note: "2026-11-09: 水色の上面をハンドルの層から塗りの層へ移した(詳細設計 §62.24.6)"
 
   - id: UT-7267
     type: blackbox
@@ -244,7 +246,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "1. 層の update を呼ぶ effect が panels.hideVolume.fill を読み、状態に fill として渡す 2. #start の beforeEachRender に setTopFill(this.#hideInput?.topFill ?? false) がある 3. #probeHideVolume が層の probeFill() を fill に入れる 4. 塗る範囲を書く settings.patch を effect の中に持たない"
+    expected: "1. 層の update を呼ぶ effect が panels.hideVolume.fill と hide.outlined() を読み、状態に fill と outlined として渡す 2. #start の beforeEachRender に setTopFill(this.#hideInput?.topFill ?? false) がある 3. #probeHideVolume が層の probeFill() を fill に入れる 4. 塗る範囲を書く settings.patch を effect の中に持たない"
 
   # ---- 設定 panels.hideVolume.fill(詳細設計 §62.24.7・§62.21.1) ----
 
@@ -304,7 +306,7 @@ cases:
 
   - id: UT-7272
     type: blackbox
-    title: "区画のトグル hide-volume-fill は除去 OFF の後の group-gap の後に 1 つだけのグループで置かれ、全面のときアクセントの class と aria-pressed を出し、文言は 1 つで、いつも押せる"
+    title: "区画のトグル hide-volume-fill は形状の非表示の後の group-gap の後に 1 つだけのグループで置かれ、全面のときアクセントの class と aria-pressed を出し、文言は 1 つで、いつも押せる"
     origin: agent
     status: active
     priority: high
@@ -313,7 +315,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "1. コマンドバーの並びが除去 OFF(hide-volume-unhide-selected)→ group-gap → hide-volume-fill → 削除 → 追加で、hide-volume-fill の要素だけのグループがある 2. ボタンの class が cmd-btn cmd-fill、[class.fill-all-active] と [attr.aria-pressed] に fillAll()、title と aria-label が hideVolume.command.fillAllFaces、絵柄が HIDE_VOLUME_ICONS.fillAll 3. そのボタンに aria-disabled・disabled の束縛が無い 4. styles に .cmd-btn.fill-all-active があり、宣言が .cmd-btn.title-sort-active と同じ 5. fillAll が computed で settings().panels.hideVolume.fill === 'all'"
+    expected: "1. コマンドバーの並びが除去 OFF(hide-volume-unhide-selected)→ 形状表示 → 形状非表示(hide-volume-hide-outline-selected)→ group-gap → hide-volume-fill → 削除 → 追加で、hide-volume-fill の要素だけのグループがある 2. ボタンの class が cmd-btn cmd-fill、[class.fill-all-active] と [attr.aria-pressed] に fillAll()、aria-label と svTooltip が hideVolume.command.fillAllFaces(title 属性は無い)、絵柄が HIDE_VOLUME_ICONS.fillAll 3. そのボタンに aria-disabled・disabled の束縛が無い 4. styles に .cmd-btn.fill-all-active があり、宣言が .cmd-btn.title-sort-active と同じ 5. fillAll が computed で settings().panels.hideVolume.fill === 'all'"
 
   - id: UT-7273
     type: blackbox

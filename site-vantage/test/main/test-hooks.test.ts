@@ -471,14 +471,16 @@ describe('UT-6882 main の試験の口 hideVolume() はレンダラの式を評�
     const hooks = hooksGlobal()!;
     const exec = vi.mocked(fake.webContents()!.executeJavaScript);
     const value = {
-      outlines: [{ id: 'a', segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0]), color: 0xe5534b, widthPx: 2, dashed: false, halo: false }],
+      outlines: [{ id: 'a', segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0]), color: 0x00e5ff, widthPx: 1.5 }],
       preview: null,
       session: null,
       handles: [],
       gizmoHandles: [],
+      proxy: null,
       plate: false,
+      axes: false,
       hoverId: null,
-      panel: { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null, shown: null },
+      panel: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, shown: null },
       fill: { mode: 'bottom', faces: [] },
     };
     exec.mockResolvedValueOnce(value);

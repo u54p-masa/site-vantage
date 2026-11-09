@@ -23,6 +23,9 @@ export const HIDE_VOLUME_ICONS = {
   add: ['M12 5v14M5 12h14'],
   // 塗る範囲の全面(MM PC_HIDE_FILL_ALL_ICON。立方体の線画の手前の面に斜線。詳細設計 §62.24.8)
   fillAll: ['M4 9l4-4h12v11l-4 4H4Z', 'M4 9h12v11M16 9l4-4', 'M4 13l4-4M4 17l8-8M7 20l9-9M11 20l5-5'],
+  // 形状の表示(MM LIST_EYE_ICON)・非表示(LIST_EYE_OFF_ICON)
+  eye: ['M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z', circlePath(12, 12, 2.6)],
+  eyeOff: ['M3 3l18 18M10.6 5.1A10 10 0 0 1 22 12a15 15 0 0 1-3.2 3.8M6.6 6.6A14 14 0 0 0 2 12s3.5 6.5 10 6.5c1.4 0 2.7-.3 3.9-.8'],
   // 行の編集(MM LIST_EDIT_ICON)
   edit: ['M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4'],
   // 埋め込みの見出しの閉じる(MM panel-embed-split.ts の閉じる)
@@ -56,6 +59,15 @@ export function visibleHideVolumes(volumes: readonly HideVolume[], query: string
 /** チェックの付いた行のうち、今の一覧に残っている ID(一覧の順)。 */
 export function checkedHideIds(volumes: readonly HideVolume[], checked: ReadonlySet<string>): readonly string[] {
   return volumes.filter((v) => checked.has(v.id)).map((v) => v.id);
+}
+
+/**
+ * まとめての削除の対象: 見せている行のうちチェックした行で、直している行を除いたもの(ids)と、
+ * チェックしたが対象から外した数(excluded。絞り込みで隠れている行・直している行)。checked は一覧に残る ID だけを渡す(checkedHideIds の値)。
+ */
+export function bulkDeleteTargets(visible: readonly HideVolume[], checked: ReadonlySet<string>, editingId: string | null): { readonly ids: readonly string[]; readonly excluded: number } {
+  const ids = visible.filter((v) => checked.has(v.id) && v.id !== editingId).map((v) => v.id);
+  return { ids, excluded: checked.size - ids.length };
 }
 
 /** 1 つの ID のチェックを反転した集合。 */

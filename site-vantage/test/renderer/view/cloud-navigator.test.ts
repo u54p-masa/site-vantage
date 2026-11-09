@@ -1217,3 +1217,30 @@ describe('UT-6705 サイドの固定の間は左ドラッグが方位だけを�
     expect(h.nav.viewLock).toBe('none');
   });
 });
+
+describe('UT-7464 canvas の dblclick は持ち手の dblclick へ', () => {
+  it('a〜c', () => {
+    const dblclick = vi.fn<NonNullable<PointerClaim['dblclick']>>(() => true);
+    const claim = { ...fakeClaim(), dblclick } satisfies PointerClaim;
+    const h = harness(claim);
+    const t = targets();
+    const canvas = Object.assign(t.canvas, { getBoundingClientRect: () => ({ left: 10, top: 20 }) });
+    h.nav.attach(canvas, t.win);
+    h.nav.set(CAM);
+    // a. canvas の左上からの px
+    t.fire(canvas, 'dblclick', { clientX: 210, clientY: 120 });
+    expect(dblclick).toHaveBeenCalledTimes(1);
+    expect(dblclick).toHaveBeenCalledWith(200, 100);
+    // b. 入力が止まっている間は呼ばない
+    h.setActive(false);
+    t.fire(canvas, 'dblclick', { clientX: 210, clientY: 120 });
+    expect(dblclick).toHaveBeenCalledTimes(1);
+    // c. dblclick を持たない持ち手でも例外を投げない
+    const plain = harness(fakeClaim());
+    const t2 = targets();
+    plain.nav.attach(t2.canvas, t2.win);
+    plain.nav.set(CAM);
+    expect(() => t2.fire(t2.canvas, 'dblclick', { clientX: 1, clientY: 1 })).not.toThrow();
+    expect(plain.nav.dblclick(1, 1)).toBe(false);
+  });
+});

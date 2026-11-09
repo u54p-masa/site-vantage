@@ -139,7 +139,7 @@ export function pickDepth(query: Pick<PickQuery, 'viewProjection' | 'ray' | 'ort
 - `PanoDiscs.update(camera, heightPx)`: 平行投影は 1 px の長さを `(top − bottom) ÷ zoom ÷ heightPx` として `discScale` で最小の px へ広げる(透視は今までどおり距離から)。
 - `PanoDiscs` の画面への写し: 平行投影は x・y をビューの座標 ÷ 半幅・半高で求め、半径の px を同じ 1 px の長さで求める。奥行きはビューの z の符号を替えたもの。`PanoViewController.screenMarkers`・`screenSubs` は `activeCamera` で写す。
 - `plate-markers.ts` の頂点シェーダ: 最小の大きさは平行投影(`projectionMatrix[3][3] == 1.0`)では `PLATE_MARKER_MIN_PX × uPxToWorld`、透視は今までどおり奥行きを掛ける。
-- `Gizmo.update(camera)`: 平行投影(`isOrthographicCamera`)は大きさを `(top − bottom) ÷ zoom × GIZMO_ORTHO_SIZE_FACTOR`(0.26。画角 60° の透視で注視点の距離に置いたときの見かけ)とする。
+- `Gizmo.update(camera)`: 平行投影(`isOrthographicCamera`)は大きさを `(top − bottom) ÷ zoom × GIZMO_ORTHO_SIZE_FACTOR`(0.2。mmview2 `cad-transform-gizmo.ts` の `ORTHO_SIZE_FACTOR` と同じ。スペースクリアのギズモと同じ部品なので両方に効く。§62.17.1)とする。
 
 ### 53.10. 設定と画面
 
@@ -159,7 +159,7 @@ export function pickDepth(query: Pick<PickQuery, 'viewProjection' | 'ray' | 'ort
 |---|---|---|
 | `ORTHO_DEPTH_M` | 10,000 m(平行投影のカメラを視点の後ろに置く距離。光線の起点) | `cloud-camera.ts` |
 | `ORTHO_NEAR_M` | 1 m | `view-engine.ts` |
-| `GIZMO_ORTHO_SIZE_FACTOR` | 0.26 | `model3d/gizmo.ts` |
+| `GIZMO_ORTHO_SIZE_FACTOR` | 0.2 | `model3d/gizmo.ts` |
 
 ### 53.13. なぜその構造か
 

@@ -7,7 +7,7 @@ import { MEASURE_POINTS, MEASURE_SHIFT } from './fake-ivion/catalog.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { type AppHandle, launchApp } from './support/app.ts';
 import { dragCanvas, waitStill } from './support/ft.ts';
-import { op, session, stepHB } from './support/hide-volume.ts';
+import { hideRows, judgeHW, op, session, stepHB, viewOf } from './support/hide-volume.ts';
 import { pickAt } from './physics-helpers.ts';
 
 type Vec3 = readonly [number, number, number];
@@ -65,6 +65,8 @@ async function locate(a: AppHandle, name: keyof typeof MEASURE_POINTS): Promise<
   return { x: box.x + found!.x, y: box.y + found!.y };
 }
 
+/** settings.json の hideVolumes の全行の立体(このケースは Measure 棟の 1 行だけ)。 */
+const hideVolumesOf = (a: AppHandle) => hideRows(a).flatMap((r) => r.volumes);
 const row = (a: AppHandle, kind: string) => a.page.locator(`[data-testid="project-row"][data-kind="${kind}"]`);
 
 async function nameDialog(a: AppHandle, value?: string): Promise<string> {
@@ -207,7 +209,7 @@ test('プロジェクトエクスプローラー 作る・取り込み先・開�
   expect((await measureState(app)).items).toHaveLength(count);
 });
 
-test('FT-4505 取り込み先があるあいだに矩形のスペースクリアを置くとツリーの取り込み先に領域削除のアイテムが入り、ダブルクリックで右パネルのスペースクリアの区画にその立体が選ばれる', async () => {
+test('FT-4505 取り込み先があるあいだに矩形のスペースクリアを置くとツリーの取り込み先に領域削除のアイテムが入り、ダブルクリックで右パネルのスペースクリアの区画が出てその立体の除去が入り、その立体を見る視点へ移る', async () => {
   test.setTimeout(5 * 60_000);
   app = await launchApp({ caseId: 'project-explorer-hide' });
   await app.setLanguage('ja');
@@ -245,18 +247,28 @@ test('FT-4505 取り込み先があるあいだに矩形のスペースクリア
   await expect(row(app, 'hideVolume')).toHaveCount(1);
   await expect(row(app, 'hideVolume').getByTestId('project-row-name')).toHaveText(name);
   await expect(app.testId('project-intaken')).toContainText(name);
-  await expect(app.testId('hide-volume-row')).not.toHaveClass(/current/);
+  await expect(app.testId('hide-volume-toggle')).toHaveAttribute('aria-pressed', 'false');
   await app.shot('hide-intake');
 
-  // 別の区画にしてからダブルクリックで開くと、スペースクリアの区画が出てその立体が選ばれ、編集は始まらない。
+  // 別の区画にしてからダブルクリックで開くと、スペースクリアの区画が出てその立体の除去が入り、その立体を見る視点へ移る。編集は始まらない。
   await app.openSection('poi');
   await expect(app.testId('right-section-hideVolume')).toBeHidden();
+  const vb = (await viewOf(app))!;
   await row(app, 'hideVolume').dblclick();
   await expect(app.testId('right-section-hideVolume')).toBeVisible();
-  await expect(app.testId('hide-volume-row')).toHaveClass(/current/);
+  await app.page.waitForTimeout(1500);
+  await app.waitSettled();
+  await waitStill(app);
+  await expect(app.testId('hide-volume-row-check')).not.toBeChecked();
   await expect(app.testId('hide-volume-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(app.testId('hide-volume-outline-toggle')).toHaveAttribute('aria-pressed', 'false');
   await expect(app.testId('hide-volume-embed')).toHaveCount(0);
   expect(await session(app)).toBeNull();
+  const saved = hideVolumesOf(app);
+  expect(saved).toHaveLength(1);
+  const hw = await judgeHW(app, saved[0]!, vb);
+  console.log(`FT-4505 vb=${JSON.stringify(vb)} hw=${JSON.stringify(hw)}`);
+  expect.soft(hw.ok, JSON.stringify(hw.detail)).toBe(true);
   await app.shot('hide-open');
 });
 

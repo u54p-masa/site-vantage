@@ -68,8 +68,9 @@
 | 透過のモデル | `transparent` 真・`depthWrite` 偽 | 透過の列(three が奥から並べる) |
 | 枠・バウンディングボックス | `transparent` 真(不透明度 1 でも)・`depthTest` 真・`depthWrite` 偽 | 透過の列、`renderOrder` 900 |
 | ギズモ・基準面・座標軸 | `transparent` 真・`depthTest` 偽・`depthWrite` 偽 | 透過の列、`renderOrder` 1000 |
+| ギズモの回転の輪と向きの矢印 | `transparent` 真・`depthTest`・`depthWrite` 真、clip の z を近平面へ寄せる(`createSelfOccludingOverlayMaterial`。§62.17.1) | 透過の列、`renderOrder` 1000 |
 
-補助の表示を `transparent` にするのは、three が不透明の列を透過の列より先に描くためで、不透明の列のままでは `renderOrder` を上げても透過のモデルより先に描かれて隠れる。枠は深度を比べる(`applyOverlayDrawOrder` の引数 `depthTest` 真)ので、不透明のモデルと点群の後ろの辺は隠れる(mmview2 の `Box3Helper` と同じ)。ギズモ・基準面・座標軸は深度を比べず、いつも手前に出る。
+補助の表示を `transparent` にするのは、three が不透明の列を透過の列より先に描くためで、不透明の列のままでは `renderOrder` を上げても透過のモデルより先に描かれて隠れる。枠は深度を比べる(`applyOverlayDrawOrder` の引数 `depthTest` 真)ので、不透明のモデルと点群の後ろの辺は隠れる(mmview2 の `Box3Helper` と同じ)。ギズモ・基準面・座標軸は深度を比べず、いつも手前に出る。回転の輪だけは近平面へ寄せた深度で書いて比べ、点群とモデルより手前のまま、輪の奥側の半分を手前の半分が隠す(mmview2 と同じ)。
 
 #### 14.6.3. 拾う口
 
@@ -121,6 +122,7 @@ stateDiagram-v2
 #### 14.7.3. 決めごと
 
 - 計測の道具を選んでいる間は、`context` のギズモの当たりを常に偽にし、ギズモを隠す。選択とメニューの持ち手も `pass` だけを返す(順 3 の計測が押下を受ける)。
+- スペースクリアのセッションの間は `context.gizmoOnly` が真で、ギズモの当たりの押下だけを受け、Ctrl の再配置・クリックの選択・メニューを出さない(ギズモは出したまま。§62.22)。
 - 再配置のモードの単独の左クリックは、選択を 400 ms 遅らせ、その間に 2 回目のクリックが来たら選択を出さずに再配置にする。1 回目で選択が別のモデルへ移ってから再配置する誤りを防ぐためである。ダブルクリックの判定(400 ms・3 px)は計測と同じ値を `constants.ts` に置いて共有する。
 - `relocateHold` と `gizmo` の間は canvas に `setPointerCapture` し、`lostpointercapture` と window の `blur` を取り消しとして扱う。ウィンドウの外で離しても状態が残らない(AC-205)。5 秒の時間切れは `setTimer` の命令で `Model3dController` が置く。
 - 左の押下を `pass` するとき、表示中のモデルがあれば持ち手の `lookDelayPx()` を 3 にする(クリックで選ぶ間に視点が回らない)。無ければ 0 で、点群だけのときの見回しの手応えを変えない。

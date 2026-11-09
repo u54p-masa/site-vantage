@@ -41,7 +41,12 @@ export interface ArbiterContext {
   readonly gizmoHit: boolean;
   /** 表示中のモデルがある。 */
   readonly visibleModels: boolean;
+  /** スペースクリアのセッションの間: ギズモの当たりの押下だけを受け、Ctrl の再配置・クリックの選択・メニューを出さない(詳細設計 §62.22)。 */
+  readonly gizmoOnly?: boolean;
 }
+
+/** 選択・メニュー・再配置を出さない間か(計測の道具・スペースクリアのセッション)。 */
+const quiet = (c: ArbiterContext): boolean => c.measureTool || c.gizmoOnly === true;
 
 export type ArbiterEvent =
   | { readonly type: 'down'; readonly x: number; readonly y: number; readonly button: number; readonly ctrl: boolean; readonly shift: boolean; readonly alt: boolean; readonly time: number }
@@ -98,7 +103,7 @@ function dispatchDown(state: ArbiterState, e: Extract<ArbiterEvent, { type: 'dow
   if (left && !c.measureTool && c.gizmoHit) {
     return { state: { mode: 'gizmo', press, first: null, lookDelayPx: state.lookDelayPx }, commands: [...(first === null ? [] : [CLEAR_TIMER]), CLAIM, { type: 'gizmoBegin', x: e.x, y: e.y }] };
   }
-  if (left && !c.measureTool && c.relocateMode && e.ctrl) {
+  if (left && !quiet(c) && c.relocateMode && e.ctrl) {
     return { state: { mode: 'relocateHold', press, first: null, lookDelayPx: state.lookDelayPx }, commands: [...(first === null ? [] : [CLEAR_TIMER]), CLAIM, { type: 'setTimer', ms: RELOCATE_HOLD_TIMEOUT_MS }] };
   }
   const lookDelayPx = left ? (c.visibleModels ? LOOK_DELAY_WITH_MODELS_PX : 0) : state.lookDelayPx;
@@ -107,8 +112,8 @@ function dispatchDown(state: ArbiterState, e: Extract<ArbiterEvent, { type: 'dow
 
 /** 3 px 以内で離した押下(pending)の振り分け。 */
 function released(state: ArbiterState, x: number, y: number, button: number, time: number, c: ArbiterContext): ArbiterStep {
-  // 計測の道具の間は選択もメニューも出さない(順 3 の計測が受ける)。
-  if (c.measureTool) return idle(state);
+  // 計測の道具の間は選択もメニューも出さない(順 3 の計測が受ける)。スペースクリアのセッションの間も出さない(§62.22)。
+  if (quiet(c)) return idle(state);
   if (button === 0) {
     if (c.relocateMode) return { state: { mode: 'clickWait', press: null, first: { x, y, time }, lookDelayPx: state.lookDelayPx }, commands: [{ type: 'setTimer', ms: DOUBLE_CLICK_MS }] };
     return idle(state, [{ type: 'selectAt', x, y }]);
@@ -201,7 +206,7 @@ export function step(state: ArbiterState, event: ArbiterEvent, context: ArbiterC
           const button = event.type === 'click' ? event.button : (p?.button ?? 0);
           if (p !== null && moved(p, event.x, event.y) > CLICK_MOVE_PX) return same({ ...s, press: null });
           const delayed: ArbiterCommand = { type: 'selectAt', x: first.x, y: first.y };
-          if (context.measureTool) return idle(s, [CLEAR_TIMER]);
+          if (quiet(context)) return idle(s, [CLEAR_TIMER]);
           if (button === 0 && event.time - first.time <= DOUBLE_CLICK_MS && within(event.x - first.x, event.y - first.y, DOUBLE_CLICK_PX)) {
             // 2 回目のクリック: 選択を出さずに再配置にする(詳細設計 §14.7.3)。
             return idle(s, [CLEAR_TIMER, { type: 'relocateAt', x: event.x, y: event.y }]);

@@ -1,0 +1,419 @@
+# test-unit.yml の分割パーツ(スペースクリアを mmview2 のコードへ揃えた分 1: HideVolumeService の形状の表示・除去 ON の上限・引き継ぎ・視点、立体を見る視点の純関数、区画の純関数、枠線の層の足し分、丸めない幾何と移動・回転の書き戻し、入力の持ち手、3D モデルのギズモとの同居)。帯は UT-7280〜UT-7299・UT-7450〜UT-7465(区分は詳細設計 §62.12 の帯の表)。続きは hide-volume-6.yml(UT-7466〜UT-7499)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: HideVolumeService は実物の SettingsService と NoticeService を偽の bridge の上で作り、視点の口 HideVolumeViewPort は camera・aspect・placeViewAt を記録する偽物(UT-6858 と同じ形)。持ち手は偽の口(HideSessionInputDeps)・偽のカメラ・実物の TransformGizmo、層は WebGL を持たない three の Scene の上で直接作る(UT-7228 と同じ形)。期待の座標は手計算(本体の式を通さない)。比較は 1e-9(丸めた値は 0.001 の格子で一致)。
+# 矩形 R0 = 中心 (0, 0)・幅 2・奥行 2・角 0・底面 0・上面 1。L 字 L = (0, 0)・(4, 0)・(4, 1)・(1, 1)・(1, 3)・(0, 3)(重心 (1.5, 1))。「入り 64 個」は除去 ON の立体を 64 個持つ一覧。
+cases:
+  # ---- HideVolumeService(詳細設計 §62.7) ----
+
+  - id: UT-7280
+    type: blackbox
+    title: "setOutlined・setOutlinedMany は形状の表示の集合だけを替えて保存せず除去の入切を変えず、まとめては直している立体を除き、受け付けると知らせを消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の outlined・setOutlined・setOutlinedMany・notice"
+    design_ref: "detailed-design.md §62.7"
+    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    implemented: true
+    input: "入りの x・切りの y・入りの z で a. follow の直後の outlined b. setOutlined(y, true) → setOutlined(y, false) c. notice が 'hideLimit' の状態で setOutlined(x, true) d. z を startEdit している間に setOutlinedMany([x, y, z, 無い ID], true) → setOutlinedMany([x, y], false)"
+    expected: "a. 空の集合 b. {y} → 空、patch を呼ばず、y の enabled は偽のまま c. outlined {x}・notice null d. {x, y}(z と無い ID は入らない)→ 空。どの呼び出しでも patch を呼ばない"
+
+  - id: UT-7281
+    type: blackbox
+    title: "toggle は除去 ON が 64 個のとき切りの立体を入れず知らせ hideLimit を置いて保存せず、切る操作と 63 個からの入りは受けて知らせを消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の toggle・enabledCount・notice、src/shared/hide-volume.ts の HIDE_VOLUME_LIMITS.maxEnabled"
+    design_ref: "detailed-design.md §62.7、detailed-design.md §62.2"
+    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    implemented: true
+    input: "入り 64 個と切りの w の一覧で a. toggle(w, true) b. 続けて toggle(入りの 1 個, false) c. 続けて toggle(w, true) d. HIDE_VOLUME_LIMITS.maxEnabled"
+    expected: "a. w は切りのまま・notice 'hideLimit'・patch を呼ばない・enabledCount 64 b. 受けて保存し notice null・enabledCount 63 c. w が入りで保存・enabledCount 64・notice null d. 64"
+
+  - id: UT-7282
+    type: blackbox
+    title: "setEnabled の ON は一覧の元の並びの順に 64 個に達するまで入れ、入れられなかった立体があれば hideLimit を置き、shapes は入りの立体を一覧の順に先頭の 64 個だけ返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の setEnabled・shapes・notice"
+    design_ref: "detailed-design.md §62.7、detailed-design.md §62.2"
+    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    implemented: true
+    input: "a. 入り 62 個の後に切りの p・q・r が並ぶ一覧で setEnabled([r, q, p], true)(渡す順は逆) b. 入り 70 個を持つ行を設定から読んだ一覧の shapes と enabledCount c. 入り 64 個の一覧で setEnabled([入りの 1 個], true)"
+    expected: "a. 一覧の順で先の p・q が入り、r は切りのまま、保存 1 回、notice 'hideLimit' b. 読みで捨てずに 70 個の一覧、shapes が一覧の先頭の 64 個、enabledCount 70 c. 変わる立体が無いので保存せず、notice null"
+
+  - id: UT-7283
+    type: blackbox
+    title: "一覧を置き換えるときは outlined を残る ID だけに絞り(mmview2 の carryOver)、編集の保存は除去の入切と形状の表示を保ち、同じ組の follow は outlined を保つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/hide-volume.service.ts の #put・save・follow"
+    design_ref: "detailed-design.md §62.7"
+    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    implemented: true
+    input: "入りの x・切りの y を outlined {x, y} にして a. x を startEdit → 形を変えて save b. 同じ組の follow c. 追加のセッションを save"
+    expected: "a. 保存の列の x が enabled 真で形が新しく、outlined が {x, y} のまま b. outlined {x, y}・一覧を引き直さない c. 末尾に足した立体が outlined に入らず {x, y} のまま"
+
+  - id: UT-7284
+    type: blackbox
+    title: "removeMany はセッションの間も行い、直している立体を対象から除いて確認(件数)の後に除き、セッションは続く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の removeMany・confirmRemoveMany の口"
+    design_ref: "detailed-design.md §62.7、detailed-design.md §62.10"
+    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    implemented: true
+    input: "x・y・z の一覧で a. z を startEdit している間に確認の答えが真で removeMany([x, z]) b. 同じ状態で removeMany([z]) c. 追加のセッション(置く前)の間に答えが真で removeMany([y])"
+    expected: "a. 確認の件数 1、保存の列が y・z、真を返し、session は z の編集のまま b. 確認を開かず偽 c. 保存の列から y が消えて真、session は追加の置く前のまま"
+
+  - id: UT-7285
+    type: blackbox
+    title: "viewVolume と viewSession は視点の口から今のカメラと縦横比を読んで hideViewpoint の値で placeViewAt を 1 回呼び、口が無い・カメラが null・一覧に無い ID・置く前は何もしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/hide-volume.service.ts の attachView・viewVolume・viewSession"
+    design_ref: "detailed-design.md §62.7、detailed-design.md §62.4"
+    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    implemented: true
+    input: "立体 X(0〜2 m 角・高さ 0〜2 m)で a. attachView の前の viewVolume('X') b. camera() が null の口で viewVolume('X') c. camera() が (11, 1, 1)・縦の視野角 60°・aspect 2 の口で viewVolume('X') と viewVolume('none') d. 置く前の viewSession"
+    expected: "a・b. placeViewAt を呼ばない c. 'X' は placeViewAt(hideViewpoint(hideVolumeBox(X), カメラ, 2) の camera, target) を 1 回で target (1, 1, 1)、'none' は呼ばない d. 呼ばない。どの回も入切・outlined・session を替えない"
+
+  - id: UT-7286
+    type: whitebox
+    title: "サービスの揃えた分の分岐: toggle の上限の判定(入れる・切る・既に入り)、setEnabled の OFF と変化なし、setOutlinedMany の空の列、focus の 3 通り(無い・直している・切り)、removeMany の対象 0 件を通す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/hide-volume.service.ts の toggle・setEnabled・setOutlinedMany・focus・removeMany"
+    design_ref: "detailed-design.md §62.7"
+    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    implemented: true
+    input: "入り 64 個の一覧で a. toggle(入りの 1 個, true) b. setEnabled([入りの 2 個], false) と setEnabled([], false) c. setOutlinedMany([], true) d. focus('none')・直している立体の focus・入りの立体の focus e. removeMany([])"
+    expected: "a. 入りのまま・notice null(上限の知らせを出さない) b. 2 個を切って保存 1 回・notice null、空は保存なし c. outlined が空のまま d. 何もしない・入切を変えず視点だけ・入切を変えず視点だけ e. 確認を開かず偽"
+
+  # ---- 立体を見る視点と区画の純関数(詳細設計 §62.4・§62.10) ----
+
+  - id: UT-7287
+    type: blackbox
+    title: "hideVolumeBox は頂点の x・y の外接矩形 × 底面〜上面の箱を返し、effectiveFovDeg は縦と横の視野角の小さいほうを返して不正な値を 90°・縦横比 1 として扱う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume.ts の hideVolumeBox・effectiveFovDeg・HIDE_VIEWPOINT"
+    design_ref: "detailed-design.md §62.4"
+    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    implemented: true
+    input: "a. hideVolumeBox(頂点 (0, 0)・(4, 0)・(4, 2)・(1, 3)、底面 −1・上面 5) b. effectiveFovDeg(60, 2)・(60, 0.5)・(60, 1) c. effectiveFovDeg(NaN, 1)・(0, 1)・(60, NaN)・(60, 0) d. HIDE_VIEWPOINT"
+    expected: "a. min (0, 0, −1)・max (4, 3, 5) b. 60・2 atan(tan 30° × 0.5)(≒ 32.204)・60 c. 90・90・60・60 d. elevationDeg 45・minRadius 0.25・minDistance 1・overheadEps 0.01"
+
+  - id: UT-7288
+    type: blackbox
+    title: "hideViewpoint は注視点を箱の中心、半径を対角の半分(下限 0.25 m)、距離を r ÷ sin(実効の視野角 ÷ 2)(下限 1 m)にして、今の視点の水平の向きから仰角 45° の位置に c を向くカメラを置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume.ts の hideViewpoint"
+    design_ref: "detailed-design.md §62.4"
+    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    implemented: true
+    input: "箱 B = (0, 0, 0)〜(2, 2, 2)(c = (1, 1, 1)、r = √3) で a. カメラ (11, 1, 1)・縦の視野角 60°・aspect 2 b. a のカメラで aspect 0.5 c. 1 点の箱 (5, 5, 5)〜(5, 5, 5) と a のカメラ d. カメラ (1.005, 1, 9)(水平の距離 0.005 m)で今の yaw が +y を向く e. 平行投影のカメラ(orthoHeight 20)で a の位置"
+    expected: "a. target (1, 1, 1)、位置 (1 + 2√3 cos45°, 1, 1 + 2√3 sin45°)、pitch −45、yaw が c を向く向き(−x)、fov 60 b. 距離が √3 ÷ sin(16.102°) c. 距離 1(0.25 ÷ sin30° = 0.5 を下限で 1 に) d. 水平の向きが yaw の逆(−y)で位置の y が 1 − d cos45° e. 返すカメラに orthoHeight を持たせない"
+
+  - id: UT-7289
+    type: blackbox
+    title: "bulkDeleteTargets は見せている行のうちチェックした行から直している行を除いた ID と、チェックしたが外した数を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/hide-volume-ui.ts の bulkDeleteTargets・checkedHideIds"
+    design_ref: "detailed-design.md §62.10"
+    spec_file: site-vantage/test/renderer/app/hide-volume-ui.test.ts
+    implemented: true
+    input: "見せている行 a・b・c で a. checked {a, c}・editingId c b. checked {a, c}・editingId null c. checked {}・editingId c d. checked {b}・editingId b e. checkedHideIds に一覧 a・b・c と {c, 無い ID}"
+    expected: "a. { ids: [a], excluded: 1 } b. { ids: [a, c], excluded: 0 } c. { ids: [], excluded: 0 } d. { ids: [], excluded: 1 } e. [c](一覧に無い ID は数えない)"
+
+  # ---- 枠線の層の足し分(詳細設計 §62.14・§62.24.6) ----
+
+  - id: UT-7290
+    type: blackbox
+    title: "プレビューは底面と残りの 2 つの geometry のそれぞれに手前の実線と奥の点線を持ち、ホバーの立体は最後に作られて上に出る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-layer.ts の update"
+    design_ref: "detailed-design.md §62.14.4"
+    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    implemented: true
+    input: "a. 一覧 a・b を outlined、session { id: null, 4 頂点, bottom 0, top 1 } b. 一覧 a・b を outlined、session null、hoverId a"
+    expected: "a. プレビューの LineSegments2 が 4 個(底面・残り × 手前・奥)、奥の 2 個が dashed 真・dashSize 0.07・gapSize 0.05・opacity 1・depthFunc GreaterDepth、底面の 2 個が linewidth 4・残りの 2 個が 1.5 b. 群の子の並びで a の 2 個が b の 2 個より後"
+
+  - id: UT-7292
+    type: blackbox
+    title: "高さのドラッグ中の水色の上面は塗りの子の群の 1 つのメッシュで、色 0x00e5ff・不透明度 0.3・深度を比べて書かない・枠線と同じ切り取りの配列で描き、プレビューの鍵が変わったときだけ作り直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-layer.ts の #plainTop・HIDE_TOP_FACE_OPACITY・setTopFill・update"
+    design_ref: "detailed-design.md §62.24.6"
+    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    implemented: true
+    input: "a. 立体なしで session { id: null, 4 頂点, bottom 0, top 1 } を描いて setTopFill(true) b. a の後に hoverId だけを替えて update c. session の top を 2 にして update d. session を null にして update"
+    expected: "a. 名前 sv-hide-volume-fill の群の子に MeshBasicMaterial の color 0x00e5ff・opacity 0.3・transparent 真・DoubleSide・depthTest 真・depthFunc LessEqualDepth・depthWrite 偽・map なしのメッシュが 1 つ、renderOrder HIDE_FILL_RENDER_ORDER、clippingPlanes が線の材質と同じ配列、頂点の z が 1 b. 同じ geometry の参照 c. 新しい geometry で z が 2、前の geometry の dispose が呼ばれる d. 水色の上面を持たない。ハンドルの層の群に不透明度 0.3 の面が無い"
+
+  # ---- 丸めない幾何と移動・回転の書き戻し(詳細設計 §62.16・§62.17.1) ----
+
+  - id: UT-7295
+    type: blackbox
+    title: "rotateHideShape は多角形を shapeCenter のまわりに 0.1° に丸めた角で回して頂点を 0.001 m に丸め、hideShapeIssue に当たるか面積が 0.01 ㎡ 未満なら null を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-session.ts の rotateHideShape"
+    design_ref: "detailed-design.md §62.17.1"
+    spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
+    implemented: true
+    input: "a. 多角形 (0, 0)・(4, 0)・(4, 4)・(0, 4)・底面 0・上面 1 を 45.04° b. 三角形 (0, 0)・(0.1, 0)・(0, 0.1)(面積 0.005)を 10° c. 2 頂点が 0.005 m 離れた 4 頂点の多角形を 10° d. L を 0°"
+    expected: "a. 頂点 (2, −0.828)・(4.828, 2)・(2, 4.828)・(−0.828, 2)、底面・上面は同じ、kind 'polygon' b. null c. null d. 同じ頂点"
+
+  - id: UT-7296
+    type: blackbox
+    title: "shapeFromProxy は押した時の形と代理の姿勢から、移動は translateHideShape、回転は ±180° に収めた差の角で rotateHideShape を当て、代理へ書き戻す丸めた姿勢を一緒に返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-session.ts の shapeFromProxy・hideProxyPose"
+    design_ref: "detailed-design.md §62.17.1"
+    spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
+    implemented: true
+    input: "p0 = hideProxyPose(s0) で a. s0 = R0、'move' で p の位置が p0 + (1.23456, 0, 0.5) b. s0 = R0、'rotate' で p.deg = 190 c. s0 = L(底面 0)、'rotate' で p.deg = 12.34 d. s0 = UT-7295 b の三角形、'rotate' で p.deg = 10 e. hideProxyPose(L) と hideProxyPose(角 30° の矩形)"
+    expected: "a. 中心 (1.235, 0)・底面 0.5・上面 1.5 の矩形、pose の位置 (1.235, 0, 0.5)・deg 0 b. 矩形の角 −170、pose の deg が −170(±180 に収めた向き) c. 頂点を (1.5, 1) のまわりに 12.3° 回した形、pose の deg 12.3 d. null e. 位置 (1.5, 1, 0)・deg 0、位置が中心と底面の高さ・deg 30"
+
+  - id: UT-7297
+    type: whitebox
+    title: "移動・回転の分岐: translateHideShape の矩形と多角形、rotateHideShape の矩形・多角形の受け・自己交差・面積の拒否、shapeFromProxy の移動・回転・±180° の両端・null を通す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-session.ts の translateHideShape・rotateHideShape・shapeFromProxy"
+    design_ref: "detailed-design.md §62.17.1"
+    spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
+    implemented: true
+    input: "a. L を translateHideShape(形, [0.0004, 0.0006, 0]) b. 角 170° の矩形を rotateHideShape(形, 20) c. shapeFromProxy の回転で差 −190°・180°・−180° d. UT-7295 b・c の形での shapeFromProxy の回転"
+    expected: "a. 各頂点 + (0, 0.001)、kind 'polygon' b. 角 −170(190 を ±180 に収めた向き)・isHideRect 真 c. 差 −190° は 170° を当てた形、差 180° と −180° は同じ形 d. どちらも null"
+
+  # ---- 入力の持ち手(詳細設計 §62.18・§62.16・§62.17.3) ----
+
+  - id: UT-7450
+    type: blackbox
+    title: "down は左だけを見て、セッションのギズモ → 3D モデルのギズモ(偽を返して渡す)→ 再配置のモードの Ctrl → 形状編集のハンドル の順に先に当てはまったものが取る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の down・otherGizmoHit の口"
+    design_ref: "detailed-design.md §62.18"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "a. 移動のモードでセッションのギズモと otherGizmoHit の両方に当たる左 down b. 移動のモードでセッションのギズモに当たらず otherGizmoHit が真 c. 再配置のモードで otherGizmoHit が真の Ctrl + 左 down d. 形状編集で角の上かつ otherGizmoHit が真の左 down e. 形状編集で角の上かつ otherGizmoHit が偽の左 down"
+    expected: "a. 真でセッションのギズモのドラッグを始める b. 偽(3D モデルの持ち手へ渡る)・#relocateAt を呼ばない c. 偽・再配置しない d. 偽・ハンドルを掴まない e. 真で角のドラッグを始める"
+
+  - id: UT-7451
+    type: blackbox
+    title: "高さのハンドルは 1 px あたりの m が有限の正でなければ掴まず、カメラの後ろのハンドルは当たりに入らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の down、placeHideHandles"
+    design_ref: "detailed-design.md §62.18、detailed-design.md §62.18.1、detailed-design.md §62.16"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "形状編集の矩形で a. closestZOnVertical が null で size() の高さが 0 のときの高さのハンドルの上の左 down b. 同じで高さ 600 のとき c. project が角 2 にだけ深度 1.5(カメラの後ろ)を返すとき、角 2 の画面の位置の左 down"
+    expected: "a. 偽・dragging 偽 b. 真・dragging 真 c. placeHideHandles の結果に角 2 が無く、down が偽"
+
+  - id: UT-7452
+    type: blackbox
+    title: "頂点のドラッグは移動のたびに押した時の形から tryMoveVertex を求め、拒めば形を最後に受け付けたまま reject で知らせを出してドラッグを続け、受け付けられる位置へ戻ると追い、離した時は何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の move・up・prepareFrame(頂点のドラッグ)"
+    design_ref: "detailed-design.md §62.16、detailed-design.md §62.18"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "多角形 (0, 0)・(4, 0)・(4, 4)・(0, 4) の頂点 1 を押して a. (5, 0) へ動かす b. 続けて (−1, 2)(自己交差)へ動かす c. 続けて (5, 1) へ動かす d. 離す e. 1 フレームの間に move を 3 回呼んでから prepareFrame"
+    expected: "a. setShape(頂点 1 が (5, 0) の形, null) b. setShape を呼ばず reject('intersect') を 1 回、dragging 真のまま c. setShape(頂点 1 が (5, 1) の形, null) d. setShape・reject を呼ばない・dragging 偽 e. setShape が 1 回で最後の位置の値"
+
+  - id: UT-7453
+    type: blackbox
+    title: "中点のドラッグは最初の移動で insertVertex を当てて足した頂点を選び、拒めば reject してドラッグを終え、Esc は先に選択を外してから押した時の形へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の move・key・cancel(中点のドラッグ)"
+    design_ref: "detailed-design.md §62.16、detailed-design.md §62.18"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "a. 4 頂点の多角形の中点 0 を押して 0.5 px だけ動かす b. 64 頂点の多角形の中点を押して動かす c. 4 頂点の多角形の中点 0 を押して自己交差する位置へ動かし、続けて move・up d. a の後に Escape e. a の後に cancel"
+    expected: "a. 最初の移動で setShape(insertVertex の形)と selectVertex(1)(px のしきい値なし) b. reject('vertexLimit')・setShape を呼ばない・dragging 偽 c. reject('intersect') でドラッグが終わり、続く move・up で setShape を呼ばない d. 真、selectVertex(null) の後に setShape(押した時の形)の順 e. d と同じ順"
+
+  - id: UT-7454
+    type: blackbox
+    title: "再配置のモードの Ctrl(Meta)+ 左の押下は押下の時点で #relocateAt を当て、拾えたら真を返してその押下の移動と離すでは何もせず、拾えなければ偽で視点の操作へ渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の down・move・up・#relocateAt"
+    design_ref: "detailed-design.md §62.17.3、detailed-design.md §62.18"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "再配置のモードの矩形で cloudPickable が (10, 5, 2) を返す口と返さない口 a. Ctrl + 左 down b. Meta + 左 down c. a の後に 20 px の move と up(時間を 6 秒進める) d. 当たりなしの Ctrl + 左 down e. Ctrl なしの左 down"
+    expected: "a. down の中で setShape を 1 回・真 b. a と同じ c. setShape を増やさず、視点の操作も起きない(動いた量・時間切れを見ない) d. 偽・setShape を呼ばない e. 偽"
+
+  - id: UT-7455
+    type: blackbox
+    title: "dblclick はハンドルを掴んだ押下の後なら真を返してほかへ渡さず、再配置のモードなら #relocateAt の結果、ほかは偽を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の dblclick・#grabbed"
+    design_ref: "detailed-design.md §62.18"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "a. 形状編集で角を掴んだ down → up の後の dblclick b. 形状編集でハンドルの外の down → up の後の dblclick c. 再配置のモードで当たりありの dblclick と当たりなしの dblclick d. 移動のモードの dblclick e. a の後にハンドルの外の down をしてからの dblclick"
+    expected: "a. 真・setShape を増やさない b. 偽 c. 真で setShape を 1 回・偽 d. 偽 e. 偽(#grabbed は押下のたびに偽へ戻る)"
+
+  - id: UT-7456
+    type: blackbox
+    title: "再配置の拾う源は cloudPickable だけで、カメラから 1000 m を超える当たりは受けず、relocationPlan へ axisPoint (0, 0) と局所の箱 hideLocalBox を渡し、levelHorizontal は偽で渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-handles.ts の #relocateAt、src/renderer/view/hide-volume-session.ts の hideLocalBox"
+    design_ref: "detailed-design.md §62.17.3"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "再配置のモードで a. pickQuery を記録する口で Ctrl + 左 down b. カメラから 1000.5 m の当たり c. relocationPlan を spy して矩形(幅 4・奥行 2・高さ 2)と L(高さ 2)で当てる d. 設定で levelHorizontal を真にした relocation"
+    expected: "a. pickNearest へ渡す源が [cloudPickable] だけ(3D モデルの源を含まない) b. 偽・setShape を呼ばない c. RelocationTarget の axisPoint が { x: 0, y: 0 }・尺度 1、箱が矩形で (±2, ±1, 0〜2)、L で x −1.5〜2.5・y −1〜2・z 0〜2 d. 渡る levelHorizontal が偽"
+
+  - id: UT-7457
+    type: blackbox
+    title: "relocation.ts の pivotLocalPoint は top・bottom で axisPoint があればその局所の x・y を使い、無ければ箱の中心を使い、ほかの基準点は axisPoint を見ない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/relocation.ts の pivotLocalPoint・RelocationTarget.axisPoint"
+    design_ref: "detailed-design.md §62.17.3"
+    spec_file: site-vantage/test/renderer/view/model3d/relocation.test.ts
+    implemented: true
+    input: "箱 (−1, −2, 0)〜(3, 2, 5) で a. pivotLocalPoint(箱, 'top', { x: 0.5, y: −0.25 }) と 'bottom' b. axisPoint なしの 'top'・'bottom' c. 'pos-x' に axisPoint { x: 9, y: 9 } d. axisPoint を持たない 3D モデルの RelocationTarget で relocationPlan"
+    expected: "a. (0.5, −0.25, 5)・(0.5, −0.25, 0) b. (1, 0, 5)・(1, 0, 0) c. axisPoint なしと同じ値 d. 既存の 3D モデルの再配置の試験と同じ結果"
+
+  - id: UT-7458
+    type: blackbox
+    title: "hideRelocationAxes は再配置のモードで置いた後だけ、原点を底面の高さの shapeCenter、角を代理の角、寸法を矩形の幅・奥行・高さ(多角形はサイトの軸の外接箱と高さ)で返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-session.ts の hideRelocationAxes"
+    design_ref: "detailed-design.md §62.17.3"
+    spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
+    implemented: true
+    input: "a. 中心 (5, 5)・幅 4・奥行 2・角 30°・底面 1・上面 3 の矩形の 'relocate' b. L(底面 0・上面 2)の 'relocate' c. a の 'move'・'shape' d. 置く前の 'relocate'"
+    expected: "a. { origin (5, 5, 1), deg 30, size (4, 2, 2) } b. { origin (1.5, 1, 0), deg 0, size (4, 3, 2) } c. null d. null"
+
+  # ---- 3D モデルのギズモとの同居(詳細設計 §62.22・§62.17.1、§14.6.2・§14.7.3・§53.9) ----
+
+  - id: UT-7459
+    type: blackbox
+    title: "input-arbiter の step は context.gizmoOnly が真の間、ギズモの当たりの左の押下だけを受け、Ctrl の再配置・クリックの選択・メニューを出さず、ギズモの当たりを偽にしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/input-arbiter.ts の step・ArbiterContext.gizmoOnly"
+    design_ref: "detailed-design.md §14.7.3、detailed-design.md §62.22"
+    spec_file: site-vantage/test/renderer/view/model3d/input-arbiter.test.ts
+    implemented: true
+    input: "gizmoOnly 真の context で a. ギズモに当たる左の押下 → 移動 → 離す b. ギズモの外の左の押下 → 3 px 以内で離す c. 再配置のモードの Ctrl + 左の押下 → 離す、と 400 ms 以内の 2 回のクリック d. 右の押下 → 3 px 以内で離す e. gizmoOnly 偽で b〜d"
+    expected: "a. gizmoBegin・gizmoDrag・gizmoEnd の命令 b. pass だけで selectAt を出さない c. relocateHold に入らず relocateAt を出さない d. openMenu を出さない e. それぞれ selectAt・relocateAt・openMenu(既存の振る舞いのまま)"
+
+  - id: UT-7460
+    type: blackbox
+    title: "Model3dController.gizmoHitAt は計測の道具の間は偽、ほかはギズモを同期して hitTest に当たるかを返し、gizmoOnly の口を調停の context へ渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/model3d-controller.ts の gizmoHitAt・Model3dControllerDeps.gizmoOnly"
+    design_ref: "detailed-design.md §62.22"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "モデル 1 つを選んでギズモを出した Model3dController で a. ギズモの X の矢印の上と外で gizmoHitAt b. measureTool が真の口で a の位置 c. gizmoOnly が真を返す口で、モデルの上のギズモの外のクリック"
+    expected: "a. 真・偽 b. 偽 c. select を呼ばず、選択とギズモはそのまま"
+
+  - id: UT-7461
+    type: blackbox
+    title: "配線: app.config の beforeStart は計測の道具を外すだけで 3D モデルの選択を外さず、セッションを終える effect は体積の計測と計測の道具だけを見て、viewport が gizmoOnly と otherGizmoHit を渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app.config.ts・src/renderer/app/viewport.ts の原文"
+    design_ref: "detailed-design.md §62.22、detailed-design.md §62.8"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "原文"
+    expected: "1. beforeStart の本文が tool.set(null) を持ち select(null) を持たない 2. cancel() を呼ぶ effect が measuring() と tool() を読み、Model3dSceneService の selectedId() を読まない 3. setHover(null) の effect が右パネルの開閉と区画を読む 4. viewport の Model3dController の口に gizmoOnly: () => hide.editing()、HideSessionInput の口に otherGizmoHit が gizmoHitAt を呼ぶ形"
+
+  - id: UT-7462
+    type: blackbox
+    title: "TransformGizmo の回転の輪と向きの矢印は自己遮蔽の素材(深度を比べて書き、clip の z を近平面へ寄せる)で、ほかのハンドルは深度を見ない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/gizmo.ts の createSelfOccludingOverlayMaterial・TransformGizmo"
+    design_ref: "detailed-design.md §62.17.1、detailed-design.md §14.6.2"
+    spec_file: site-vantage/test/renderer/view/model3d/gizmo.test.ts
+    implemented: true
+    input: "WebGL を持たない Scene で a. attach(対象, 'rotate') の輪の材質 b. 向きの矢印の材質 c. attach(対象, 'translate') の矢印と面の材質 d. 自己遮蔽の材質の頂点シェーダの原文"
+    expected: "a・b. transparent 真・depthTest 真・depthWrite 真・renderOrder 1000 c. depthTest 偽・depthWrite 偽 d. clip の z を mix(z, −w, 0.999) で寄せる式を含む"
+
+  - id: UT-7463
+    type: blackbox
+    title: "Gizmo.update は平行投影で大きさを (top − bottom) ÷ zoom × GIZMO_ORTHO_SIZE_FACTOR(0.2)にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/gizmo.ts の GIZMO_ORTHO_SIZE_FACTOR・update"
+    design_ref: "detailed-design.md §53.9、detailed-design.md §53.12"
+    spec_file: site-vantage/test/renderer/view/model3d/gizmo.test.ts
+    implemented: true
+    input: "a. GIZMO_ORTHO_SIZE_FACTOR b. top 10・bottom −10・zoom 1 の平行投影のカメラで update c. b で zoom 2"
+    expected: "a. 0.2 b. 根の尺度が 4 c. 2"
+
+  - id: UT-7464
+    type: blackbox
+    title: "CloudNavigator は canvas の dblclick で入力が有効なら持ち手の dblclick を呼び、入力が止まっている間・持ち手が dblclick を持たないときは呼ばない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-navigator.ts の attach の dblclick・PointerClaim.dblclick"
+    design_ref: "detailed-design.md §62.22"
+    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    implemented: true
+    input: "偽の canvas に attach して a. dblclick(200, 100) を送る b. setInputEnabled(false) の後に送る c. dblclick を持たない持ち手で送る"
+    expected: "a. 持ち手の dblclick(200, 100) を 1 回(canvas の左上からの px) b. 呼ばない c. 例外を投げない"
+
+  - id: UT-7465
+    type: blackbox
+    title: "SiteViewController の combineClaims は dblclick を列の先から問って最初に真を返した持ち手で止め、包みは dblclick をそのまま渡し、useHideSession は持ち手を先頭へ入れ、placeViewAt は fitSphere と同じ後処理をする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の combineClaims・useHideSession・placeViewAt・#cursorAfter・クロップの包み"
+    design_ref: "detailed-design.md §62.22、detailed-design.md §62.18、detailed-design.md §62.7"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "a. 持ち手 A(偽)・B(真)・C(真)の列の dblclick b. #cursorAfter とクロップの包みを通した dblclick c. useHideSession(持ち手) の後の列の先頭と、セッションの間のクロップの持ち手の down d. placeViewAt(カメラ, target)"
+    expected: "a. A・B を問って C を問わず真 b. 中の持ち手の dblclick の結果をそのまま返す c. 先頭がその持ち手で、クロップの持ち手の down が偽 d. カメラがその値になり、クロップのカメラの同期・ビューの固定の当て直し・userMoved・選び直しが fitSphere と同じ回数で起きる"

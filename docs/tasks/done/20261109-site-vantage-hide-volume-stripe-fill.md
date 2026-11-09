@@ -57,4 +57,4 @@ flow: impl-first
 ### 4.3. 結果
 
 - 単体 42 件・E2E 7 件すべて pass。カバレッジの目標を満たした。
-- 積み残し: なし。操作と表示の残りの違いは [20261109-site-vantage-hide-volume-mmview2-parity](../doing/20261109-site-vantage-hide-volume-mmview2-parity.md) で扱う。
+- 積み残し: なし。操作と表示の残りの違いは [20261109-site-vantage-hide-volume-mmview2-parity](../done/20261109-site-vantage-hide-volume-mmview2-parity.md) で扱う。

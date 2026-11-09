@@ -465,8 +465,6 @@ export interface HideOutlineProbe {
   readonly points: readonly (readonly [number, number, number])[];
   readonly color: number;
   readonly widthPx: number;
-  readonly dashed: boolean;
-  readonly halo: boolean;
 }
 
 /** セッションのプレビュー(詳細設計 §62.14.8)。 */
@@ -480,8 +478,10 @@ export interface HidePreviewProbeValue {
 
 export const HIDE_PROBE_MODES = ['move', 'rotate', 'relocate', 'shape', 'attributes'] as const;
 export const HIDE_PROBE_SAVE_BLOCKS = ['notPlaced', 'invalidShape', 'nameEmpty', 'nameTooLong'] as const;
-export const HIDE_PROBE_NOTICES = ['intersect', 'tooClose', 'vertexLimit', 'minVertices'] as const;
+export const HIDE_PROBE_NOTICES = ['intersect', 'vertexLimit', 'minVertices'] as const;
 export const HIDE_PROBE_HANDLE_KINDS = ['corner', 'vertex', 'mid', 'height'] as const;
+/** ドラッグしているもの(詳細設計 §62.23)。 */
+export const HIDE_PROBE_DRAGGING = ['corner', 'vertex', 'mid', 'height', 'gizmo'] as const;
 
 /** セッションの口(詳細設計 §62.23)。 */
 export interface HideSessionProbe {
@@ -501,6 +501,7 @@ export interface HideSessionProbe {
   readonly notice: (typeof HIDE_PROBE_NOTICES)[number] | null;
   readonly shortcutsEnabled: boolean;
   readonly topFill: boolean;
+  readonly dragging: (typeof HIDE_PROBE_DRAGGING)[number] | null;
 }
 
 /** 形状編集のハンドル(view-canvas の左上からの画面の px)。 */
@@ -545,7 +546,11 @@ export interface HideVolumeProbe {
   readonly session: HideSessionProbe | null;
   readonly handles: readonly HideHandleProbeValue[];
   readonly gizmoHandles: readonly { readonly name: string; readonly x: number; readonly y: number }[];
+  /** ギズモを付けている間の代理の姿勢(付けていなければ null)。 */
+  readonly proxy: { readonly position: readonly [number, number, number]; readonly deg: number } | null;
   readonly plate: boolean;
+  /** 再配置の XYZ 軸を出しているか。 */
+  readonly axes: boolean;
   readonly hoverId: string | null;
   readonly panel: HidePanelProbe;
   readonly fill: HideFillProbe;
@@ -556,11 +561,11 @@ export interface HideVolumeRendererProbe {
   hideVolume(): HideVolumeProbe | null;
 }
 
-const OUTLINE_KEYS = ['id', 'segments', 'points', 'color', 'widthPx', 'dashed', 'halo'] as const;
-const PROBE_KEYS = ['outlines', 'preview', 'session', 'handles', 'gizmoHandles', 'plate', 'hoverId', 'panel', 'fill'] as const;
+const OUTLINE_KEYS = ['id', 'segments', 'points', 'color', 'widthPx'] as const;
+const PROBE_KEYS = ['outlines', 'preview', 'session', 'handles', 'gizmoHandles', 'proxy', 'plate', 'axes', 'hoverId', 'panel', 'fill'] as const;
 const FILL_FACE_KEYS = ['id', 'preview', 'bottom', 'top', 'sides'] as const;
 const PREVIEW_KEYS = ['id', 'segments', 'points', 'color', 'widthPx'] as const;
-const SESSION_KEYS = ['kind', 'targetId', 'placed', 'mode', 'space', 'shape', 'vertices', 'bottom', 'top', 'name', 'selected', 'saveBlock', 'notice', 'shortcutsEnabled', 'topFill'] as const;
+const SESSION_KEYS = ['kind', 'targetId', 'placed', 'mode', 'space', 'shape', 'vertices', 'bottom', 'top', 'name', 'selected', 'saveBlock', 'notice', 'shortcutsEnabled', 'topFill', 'dragging'] as const;
 const HANDLE_KEYS = ['kind', 'index', 'x', 'y', 'selected'] as const;
 const PANEL_KEYS = ['dock', 'x', 'y', 'width', 'embedHeight', 'shown'] as const;
 
@@ -581,14 +586,14 @@ function parseHideSessionProbe(v: unknown): HideSessionProbe | null | undefined 
   if (v === null) return null;
   const r = probeRecord(v, SESSION_KEYS);
   if (r === null) return undefined;
-  const { kind, targetId, placed, mode, space, shape, vertices, bottom, top, name, selected, saveBlock, notice, shortcutsEnabled, topFill } = r;
+  const { kind, targetId, placed, mode, space, shape, vertices, bottom, top, name, selected, saveBlock, notice, shortcutsEnabled, topFill, dragging } = r;
   if (kind !== 'create' && kind !== 'edit') return undefined;
   if (!probeIdOrNull(targetId) || typeof placed !== 'boolean' || !probeOneOf(HIDE_PROBE_MODES, mode) || (space !== 'site' && space !== 'object')) return undefined;
   if (!(shape === null || shape === 'rect' || shape === 'polygon')) return undefined;
   if (!Array.isArray(vertices) || !vertices.every((p) => Array.isArray(p) && p.length === 2 && p.every(probeFinite))) return undefined;
   if (!(bottom === null || probeFinite(bottom)) || !(top === null || probeFinite(top)) || typeof name !== 'string' || !(selected === null || probeCount(selected))) return undefined;
   if (!(saveBlock === null || probeOneOf(HIDE_PROBE_SAVE_BLOCKS, saveBlock)) || !(notice === null || probeOneOf(HIDE_PROBE_NOTICES, notice))) return undefined;
-  if (typeof shortcutsEnabled !== 'boolean' || typeof topFill !== 'boolean') return undefined;
+  if (typeof shortcutsEnabled !== 'boolean' || typeof topFill !== 'boolean' || !(dragging === null || probeOneOf(HIDE_PROBE_DRAGGING, dragging))) return undefined;
   return {
     kind,
     targetId,
@@ -605,6 +610,7 @@ function parseHideSessionProbe(v: unknown): HideSessionProbe | null | undefined 
     notice,
     shortcutsEnabled,
     topFill,
+    dragging,
   };
 }
 
@@ -616,10 +622,10 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
   for (const o of v['outlines'] as unknown[]) {
     const r = probeRecord(o, OUTLINE_KEYS);
     if (r === null) return null;
-    const { id, segments, points, color, widthPx, dashed, halo } = r;
+    const { id, segments, points, color, widthPx } = r;
     if (!probeIdOrNull(id) || !probeCount(segments) || !probePoints3(points)) return null;
-    if (!probeColor(color) || !probeFinite(widthPx) || widthPx <= 0 || typeof dashed !== 'boolean' || typeof halo !== 'boolean') return null;
-    outlines.push({ id, segments, points: points.map((p) => [p[0]!, p[1]!, p[2]!] as const), color, widthPx, dashed, halo });
+    if (!probeColor(color) || !probeFinite(widthPx) || widthPx <= 0) return null;
+    outlines.push({ id, segments, points: points.map((p) => [p[0]!, p[1]!, p[2]!] as const), color, widthPx });
   }
   let preview: HidePreviewProbeValue | null = null;
   if (v['preview'] !== null) {
@@ -645,8 +651,16 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
     if (r === null || typeof r['name'] !== 'string' || !probeFinite(r['x']) || !probeFinite(r['y'])) return null;
     gizmoHandles.push({ name: r['name'], x: r['x'], y: r['y'] });
   }
-  const { plate, hoverId } = v;
-  if (typeof plate !== 'boolean' || !probeIdOrNull(hoverId)) return null;
+  const { plate, axes, hoverId } = v;
+  if (typeof plate !== 'boolean' || typeof axes !== 'boolean' || !probeIdOrNull(hoverId)) return null;
+  let proxy: HideVolumeProbe['proxy'] = null;
+  if (v['proxy'] !== null) {
+    const r = probeRecord(v['proxy'], ['position', 'deg']);
+    const pos = r?.['position'];
+    if (r === null || !Array.isArray(pos) || pos.length !== 3 || !pos.every(probeFinite) || !probeFinite(r['deg'])) return null;
+    const [px, py, pz] = pos as number[];
+    proxy = { position: [px!, py!, pz!], deg: r['deg'] };
+  }
   const p = probeRecord(v['panel'], PANEL_KEYS);
   if (p === null) return null;
   const { dock, x, y, width, embedHeight, shown } = p;
@@ -654,7 +668,7 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
   if (!(shown === null || shown === 'float' || shown === 'embed')) return null;
   const fill = parseHideFillProbe(v['fill']);
   if (fill === null) return null;
-  return { outlines, preview, session, handles, gizmoHandles, plate, hoverId, panel: { dock, x, y, width, embedHeight, shown }, fill };
+  return { outlines, preview, session, handles, gizmoHandles, proxy, plate, axes, hoverId, panel: { dock, x, y, width, embedHeight, shown }, fill };
 }
 
 /** hideVolume().fill を確かめる(詳細設計 §62.24.9)。形・名前・数の型が合わなければ null。 */
@@ -773,8 +787,6 @@ export interface FloorMapProbe {
     readonly poiHover: number | null;
     /** クロップの箱(クロップ中だけ。corners は 4 隅の px、handles は取っ手の識別と px、hover はホバー・ドラッグ中の取っ手。詳細設計 §10.12.5)。 */
     readonly crop: { readonly corners: readonly (readonly [number, number])[]; readonly handles: readonly { readonly id: string; readonly x: number; readonly y: number }[]; readonly hover: string | null } | null;
-    /** 描いたスペースクリアの立体(描く順。points は多角形の頂点の画面の px、直している立体は含まない。詳細設計 §62.14.8)。 */
-    readonly hides: readonly { readonly id: string; readonly points: readonly (readonly [number, number])[]; readonly enabled: boolean; readonly selected: boolean }[];
   } | null;
 }
 

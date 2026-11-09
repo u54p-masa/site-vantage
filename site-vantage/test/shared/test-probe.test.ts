@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FloorView } from '../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../src/shared/crop.ts';
 import type { ViewMode } from '../../src/shared/dollhouse.ts';
-import { type FloorMapProbe, type HideVolumeProbe, type MeasureProbeSource, RENDERER_BUDGET_EXPRESSION, RENDERER_HIDE_VOLUME_EXPRESSION, parseHideVolumeProbe, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parsePoiMarkers, parseRendererBudget, type RendererBudgetSource, type RendererCropSource, type RendererDollhouseSource, parseVolumeProbe, type VolumeProbe, type VolumeProbeSource } from '../../src/shared/test-probe.ts';
+import { type HideVolumeProbe, type MeasureProbeSource, RENDERER_BUDGET_EXPRESSION, RENDERER_HIDE_VOLUME_EXPRESSION, parseHideVolumeProbe, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parsePoiMarkers, parseRendererBudget, type RendererBudgetSource, type RendererCropSource, type RendererDollhouseSource, parseVolumeProbe, type VolumeProbe, type VolumeProbeSource } from '../../src/shared/test-probe.ts';
 import type { PlacedCropHandle } from '../../src/renderer/view/crop-box.ts';
 import type { Measurement } from '../../src/shared/measure.ts';
 import { measureValues } from '../../src/renderer/view/measure-math.ts';
@@ -243,22 +243,27 @@ const HIDE_PROBE_REST = {
   session: null,
   handles: [],
   gizmoHandles: [],
+  proxy: null,
   plate: false,
+  axes: false,
   hoverId: null,
-  panel: { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null, shown: null },
+  panel: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, shown: null },
   fill: { mode: 'bottom', faces: [] },
 } as const;
 
-describe('UT-6881 試験の口: parseHideVolumeProbe は outlines の形が合う値だけを受け、FloorMapProbe の drawn.hides は描いた立体の画面の多角形と入切・選択を受ける', () => {
-  const outline = { id: 'a', segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0] as const), color: 0xe5534b, widthPx: 2, dashed: false, halo: false };
+describe('UT-6881 試験の口: parseHideVolumeProbe は outlines と preview の形が合う値だけを受け、撤去した項目(dashed・halo)を持つ値で null', () => {
+  const outline = { id: 'a', segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0] as const), color: 0x00e5ff, widthPx: 1.5 };
   const rest = HIDE_PROBE_REST;
-  it('UT-6881 a. 形の合う値と空の列はそのまま受ける', () => {
-    const v: HideVolumeProbe = { ...rest, outlines: [outline, { ...outline, id: null, segments: 3, points: [[1, 2, 3], [4, 5, 6], [7, 8, 9]], widthPx: 1.5, dashed: true }], preview: { id: null, segments: 9, points: [[0, 0, 0]], color: 0x00e5ff, widthPx: { bottom: 3, rest: 1.5 } } };
+  const preview = { id: null, segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0] as const), color: 0x00e5ff, widthPx: { bottom: 4, rest: 1.5 } };
+  it('UT-6881 a. 形の合う値と P はそのまま受ける', () => {
+    const v: HideVolumeProbe = { ...rest, outlines: [outline], preview };
     expect(parseHideVolumeProbe(JSON.parse(JSON.stringify(v)))).toEqual(v);
     expect(parseHideVolumeProbe({ ...rest, outlines: [] })).toEqual({ ...rest, outlines: [] });
   });
-  it('UT-6881 b. 未知のキー・segments が文字列・points の要素が 2 要素・id が数・preview の形の違いは null', () => {
+  it('UT-6881 b. 未知のキー・dashed・halo・segments が文字列・points の要素が 2 要素・id が数・preview の widthPx が数は null', () => {
     expect(parseHideVolumeProbe({ ...rest, outlines: [{ ...outline, extra: 1 }] })).toBeNull();
+    expect(parseHideVolumeProbe({ ...rest, outlines: [{ ...outline, dashed: false }] })).toBeNull();
+    expect(parseHideVolumeProbe({ ...rest, outlines: [{ ...outline, halo: false }] })).toBeNull();
     expect(parseHideVolumeProbe({ ...rest, outlines: [], extra: 1 })).toBeNull();
     expect(parseHideVolumeProbe({ ...rest, outlines: [{ ...outline, segments: '12' }] })).toBeNull();
     expect(parseHideVolumeProbe({ ...rest, outlines: [{ ...outline, points: [[0, 0]] }] })).toBeNull();
@@ -266,27 +271,17 @@ describe('UT-6881 試験の口: parseHideVolumeProbe は outlines の形が合�
     expect(parseHideVolumeProbe({ ...rest, outlines: [{ ...outline, color: -1 }] })).toBeNull();
     expect(parseHideVolumeProbe({ ...rest, outlines: [{ ...outline, widthPx: 0 }] })).toBeNull();
     expect(parseHideVolumeProbe({ ...rest, outlines: 1 })).toBeNull();
-    expect(parseHideVolumeProbe({ ...rest, outlines: [], preview: { id: 'a', segments: 1, points: [], color: 1, widthPx: 3 } })).toBeNull();
+    expect(parseHideVolumeProbe({ ...rest, outlines: [], preview: { ...preview, widthPx: 4 } })).toBeNull();
     expect(parseHideVolumeProbe({ ...rest, outlines: [], preview: { id: 'a', segments: 1, points: [], color: 1 } })).toBeNull();
     expect(parseHideVolumeProbe(null)).toBeNull();
     expect(parseHideVolumeProbe([])).toBeNull();
   });
-  it('UT-6881 c. 口 F の drawn.hides は立体の画面の多角形と入切・選択の形を受け、enabled が文字列の値は型で拒む', () => {
-    type Hides = NonNullable<FloorMapProbe['drawn']>['hides'];
-    const one: Hides = [{ id: 'a', points: [[10, 20], [30, 20], [30, 40]], enabled: true, selected: false }];
-    const none: Hides = [];
-    // @ts-expect-error enabled は真偽(文字列は型が合わない)
-    const bad: Hides = [{ id: 'a', points: [[10, 20]], enabled: 'true', selected: false }];
-    expect(one[0]!.points).toHaveLength(3);
-    expect(none).toEqual([]);
-    expect(bad).toHaveLength(1);
-  });
-  it('UT-6881 d. RENDERER_HIDE_VOLUME_EXPRESSION は hideVolume を呼ぶ式', () => {
+  it('UT-6881 c. RENDERER_HIDE_VOLUME_EXPRESSION は hideVolume を呼ぶ式', () => {
     expect(RENDERER_HIDE_VOLUME_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.hideVolume?.() ?? null');
   });
 });
 
-describe('UT-7249 試験の口: parseHideVolumeProbe はセッション・ハンドル・ギズモ・板・ホバー・パネルを含む全部のキーを確かめる', () => {
+describe('UT-7249 試験の口: parseHideVolumeProbe はセッション・ハンドル・ギズモ・代理・板・軸・ホバー・パネルを含む全部のキーを確かめる', () => {
   const session = {
     kind: 'edit',
     targetId: 'a',
@@ -307,6 +302,7 @@ describe('UT-7249 試験の口: parseHideVolumeProbe はセッション・ハン
     notice: 'intersect',
     shortcutsEnabled: true,
     topFill: false,
+    dragging: null,
   } as const;
   const full = {
     ...HIDE_PROBE_REST,
@@ -324,7 +320,7 @@ describe('UT-7249 試験の口: parseHideVolumeProbe はセッション・ハン
     expect(parseHideVolumeProbe({ ...full, session: before })!.session).toEqual(before);
   });
   it('b. キーが欠ける・余る値は null', () => {
-    for (const k of ['outlines', 'preview', 'session', 'handles', 'gizmoHandles', 'plate', 'hoverId', 'panel', 'fill'] as const) {
+    for (const k of ['outlines', 'preview', 'session', 'handles', 'gizmoHandles', 'proxy', 'plate', 'axes', 'hoverId', 'panel', 'fill'] as const) {
       const { [k]: _drop, ...rest } = full;
       expect(parseHideVolumeProbe(rest)).toBeNull();
     }
@@ -349,6 +345,7 @@ describe('UT-7249 試験の口: parseHideVolumeProbe はセッション・ハン
       { session: { ...session, selected: -1 } },
       { session: { ...session, saveBlock: 'tooBig' } },
       { session: { ...session, notice: 'tooMany' } },
+      { session: { ...session, notice: 'tooClose' } },
       { session: { ...session, shortcutsEnabled: 1 } },
       { session: { ...session, topFill: null } },
       { session: 1 },
@@ -370,6 +367,32 @@ describe('UT-7249 試験の口: parseHideVolumeProbe はセッション・ハン
       { preview: { id: 1, segments: 1, points: [], color: 1, widthPx: { bottom: 3, rest: 1 } } },
     ];
     for (const b of bad) expect(parseHideVolumeProbe({ ...full, ...b }), JSON.stringify(b)).toBeNull();
+  });
+});
+
+describe('UT-7488 試験の口: parseHideVolumeProbe は session.dragging・proxy・axes を確かめる', () => {
+  const session = { kind: 'create', targetId: null, placed: true, mode: 'shape', space: 'object', shape: 'rect', vertices: [[9, 19], [11, 19], [11, 21], [9, 21]], bottom: 3, top: 4, name: 'スペースクリア 1', selected: null, saveBlock: null, notice: null, shortcutsEnabled: true, topFill: false, dragging: null };
+  const B = { ...HIDE_PROBE_REST, outlines: [], session, handles: [{ kind: 'corner', index: 0, x: 10, y: 20, selected: false }], plate: true, hoverId: 'a', panel: { ...HIDE_PROBE_REST.panel, shown: 'float' } };
+  it('UT-7488 a. dragging の 5 つの名前と null', () => {
+    for (const d of ['corner', 'vertex', 'mid', 'height', 'gizmo', null]) {
+      const v = { ...B, session: { ...session, dragging: d } };
+      expect(parseHideVolumeProbe(JSON.parse(JSON.stringify(v)))).toEqual(v);
+    }
+  });
+  it('UT-7488 b. proxy と axes', () => {
+    const v = { ...B, proxy: { position: [1, 2, 3], deg: 30 }, axes: true };
+    expect(parseHideVolumeProbe(JSON.parse(JSON.stringify(v)))).toEqual(v);
+  });
+  it('UT-7488 c. 合わない値は null', () => {
+    const bad: Record<string, unknown>[] = [
+      { session: { ...session, dragging: 'edge' } },
+      { session: { ...session, dragging: 'scale' } },
+      { proxy: { position: [1, 2, 3] } },
+      { proxy: { position: [1, 2], deg: 0 } },
+      { proxy: { position: [1, 2, 3], deg: 0, extra: 1 } },
+      { axes: 'true' },
+    ];
+    for (const b of bad) expect(parseHideVolumeProbe({ ...B, ...b }), JSON.stringify(b)).toBeNull();
   });
 });
 

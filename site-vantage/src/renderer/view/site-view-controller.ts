@@ -185,6 +185,8 @@ export function combineClaims(claims: readonly PointerClaim[]): PointerClaim {
       for (const c of claims) c.click(x, y, time, press);
     },
     key: (code) => claims.some((c) => c.key(code)),
+    // dblclick は先から問い、最初に真を返した持ち手で止める(詳細設計 §62.22)。
+    dblclick: (x, y) => claims.some((c) => c.dblclick?.(x, y) === true),
     lookDelayPx: () => Math.max(0, ...claims.map((c) => c.lookDelayPx())),
     get dragging() {
       return active?.dragging === true;
@@ -492,6 +494,7 @@ export class SiteViewController {
       hover: (x, y) => crop.hover(x, y),
       click: (x, y, time, press) => crop.click(x, y, time, press),
       key: (code) => crop.key(code),
+      dblclick: (x, y) => crop.dblclick?.(x, y) ?? false,
       lookDelayPx: () => crop.lookDelayPx(),
       get dragging() {
         return crop.dragging === true;
@@ -534,6 +537,7 @@ export class SiteViewController {
       hover: (x, y) => after(claim.hover(x, y)),
       click: (x, y, time, press) => after(claim.click(x, y, time, press)),
       key: (code) => after(claim.key(code)),
+      dblclick: (x, y) => after(claim.dblclick?.(x, y) ?? false),
       lookDelayPx: () => claim.lookDelayPx(),
       get dragging() {
         return claim.dragging === true;
@@ -591,6 +595,16 @@ export class SiteViewController {
     const next = fitSphereView(cam, center, radius, this.#engine.width / Math.max(1, this.#engine.height));
     if (next === null) return;
     this.#placeView(next, center);
+    this.#syncCropCamera(false);
+    this.#relock();
+    this.#userMoved = true;
+    this.reselectNow();
+  }
+
+  /** 求めた視点を置く(スペースクリアの立体を見る視点。詳細設計 §62.7)。後処理は fitSphere と同じ(クロップのカメラの同期・ビューの固定の当て直し・userMoved・選び直し)。 */
+  placeViewAt(camera: CloudCamera, target: Vec3): void {
+    if (this.navigator.camera === null) return;
+    this.#placeView(camera, target);
     this.#syncCropCamera(false);
     this.#relock();
     this.#userMoved = true;

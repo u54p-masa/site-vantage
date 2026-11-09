@@ -681,3 +681,36 @@ describe('UT-7045 コントローラは単体のドラッグに簡易物理を�
     h.site.navigator.up(p.x + 30, p.y + 10);
   });
 });
+
+describe('UT-7460 gizmoHitAt と gizmoOnly', () => {
+  it('a. ギズモの上で真・外で偽', () => {
+    const h = model3dHarness();
+    h.addModel('N', [3, 10, 0]);
+    h.scene.select('N');
+    const handle = zHandle(h);
+    expect(h.controller.gizmoHitAt(handle.x, handle.y)).toBe(true);
+    expect(h.controller.gizmoHitAt(1, 1)).toBe(false);
+    // b. 計測の道具の間は偽
+    h.settings.measureTool = true;
+    expect(h.controller.gizmoHitAt(handle.x, handle.y)).toBe(false);
+  });
+  it('c. gizmoOnly が真の間はモデルの上のクリックで選ばない', () => {
+    let only = true;
+    const h = model3dHarness({ over: { gizmoOnly: () => only } });
+    h.addModel('M', [0, 10, 0]);
+    h.addModel('N', [3, 10, 0]);
+    h.scene.select('N');
+    h.site.navigator.down(100, 100, 0, {}, 1);
+    h.site.navigator.up(100, 100);
+    expect(h.scene.selectedId()).toBe('N');
+    // ギズモの当たりは受ける
+    const handle = zHandle(h);
+    h.site.navigator.down(handle.x, handle.y, 0, {}, 1);
+    expect(h.controller.state.mode).toBe('gizmo');
+    h.site.navigator.up(handle.x, handle.y);
+    only = false;
+    h.site.navigator.down(100, 100, 0, {}, 1);
+    h.site.navigator.up(100, 100);
+    expect(h.scene.selectedId()).toBe('M');
+  });
+});

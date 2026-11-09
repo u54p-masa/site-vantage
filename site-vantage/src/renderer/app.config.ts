@@ -221,7 +221,6 @@ export const appConfig: ApplicationConfig = {
         const confirm = inject(ConfirmRequests);
         const volume = inject(VolumeService);
         const draw = inject(Model3dDrawService);
-        const scene = inject(Model3dSceneService);
         const measure = inject(MeasureService);
         const settings = inject(SettingsService);
         const hide = new HideVolumeService({
@@ -231,24 +230,25 @@ export const appConfig: ApplicationConfig = {
           // 体積の計測の間と描画(§69)の間は始められない(詳細設計 §62.22)。
           busy: () => volume.measuring() || draw.active(),
           nameFor: (n) => i18n.t('hideVolume.defaultName', { n }),
-          // 始める前に 3D モデルの選択と計測の道具を外す(詳細設計 §62.22)。
-          beforeStart: () => {
-            scene.select(null);
-            measure.tool.set(null);
-          },
-          confirmRemove: (name) =>
-            confirm.ask({ title: i18n.t('hideVolume.deleteConfirmTitle'), body: i18n.t('hideVolume.deleteConfirmBody', { name }), confirmLabel: i18n.t('hideVolume.deleteConfirmOk') }),
-          confirmRemoveMany: (count) =>
-            confirm.ask({ title: i18n.t('hideVolume.dialog.deleteTitle'), body: i18n.t('hideVolume.dialog.bulkDeleteMessage', { count }), confirmLabel: i18n.t('hideVolume.dialog.deleteConfirm') }),
+          // 始める前に計測の道具を外す。3D モデルの選択は外さない(詳細設計 §62.22)。
+          beforeStart: () => measure.tool.set(null),
+          confirmRemoveMany: (count, excluded) =>
+            confirm.ask({
+              title: i18n.t('hideVolume.dialog.deleteTitle'),
+              body: i18n.t('hideVolume.dialog.bulkDeleteMessage', { count }),
+              ...(excluded > 0 ? { lines: [i18n.t('hideVolume.dialog.bulkDeleteExcluded', { count: excluded })] } : {}),
+              confirmLabel: i18n.t('hideVolume.dialog.deleteConfirm'),
+              layout: 'framed',
+            }),
         });
-        // サイトの切り替えへの追従と、排他の終わり(体積の計測・計測の道具・3D モデルの選択で保存せずに終える。詳細設計 §62.7・§62.22)。
+        // サイトの切り替えへの追従と、排他の終わり(体積の計測・計測の道具で保存せずに終える。3D モデルの選択では終えない。詳細設計 §62.7・§62.22)。
         effect(() => {
           const instanceId = instances.selectedId();
           const opened = site.selectedSite();
           untracked(() => hide.follow(instanceId === null || opened === null ? null : { instanceId, siteId: opened.id }));
         });
         effect(() => {
-          if (volume.measuring() || measure.tool() !== null || scene.selectedId() !== null) untracked(() => hide.cancel());
+          if (volume.measuring() || measure.tool() !== null) untracked(() => hide.cancel());
         });
         // 右パネルが閉じる・区画がスペースクリアでなくなったら行のホバーを消す(詳細設計 §62.22)。
         effect(() => {

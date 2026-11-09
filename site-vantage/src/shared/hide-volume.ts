@@ -36,7 +36,8 @@ export interface HideVolumePatch {
   readonly volumes: readonly HideVolume[];
 }
 
-export const HIDE_VOLUME_LIMITS = { maxVolumes: 64, minVertices: 3, maxVertices: 64, maxName: 100, maxId: 64, minHeight: 0.01 } as const;
+/** 上限(詳細設計 §62.2)。maxEnabled は除去 ON の数の上限(シェーダの上限)で、立体の数には上限を置かない。 */
+export const HIDE_VOLUME_LIMITS = { maxEnabled: 64, minVertices: 3, maxVertices: 64, maxName: 100, maxId: 64, minHeight: 0.01 } as const;
 
 /** 矩形の判定の許し(m。JSON の往復の丸めを許す)。 */
 const RECT_EPS = 1e-6;
@@ -118,9 +119,9 @@ export function hideRectVertices(center: HideVertex, width: number, depth: numbe
   return [at(-w, -h), at(w, -h), at(w, h), at(-w, h)];
 }
 
-/** 立体の列(0〜64 個、ID は重ならない)。どれかが合わなければ null。 */
+/** 立体の列(0 個以上、ID は重ならない)。どれかが合わなければ null。 */
 function parseVolumes(v: unknown): HideVolume[] | null {
-  if (!Array.isArray(v) || v.length > HIDE_VOLUME_LIMITS.maxVolumes) return null;
+  if (!Array.isArray(v)) return null;
   const out: HideVolume[] = [];
   const ids = new Set<string>();
   for (const item of v) {
@@ -147,7 +148,7 @@ export function applyHideVolumePatch(rows: readonly HideVolumeRow[], patch: Hide
   return putSiteRow(rows, { instanceId: patch.instanceId, siteId: patch.siteId, volumes: patch.volumes });
 }
 
-/** 読んだ値を確かめる: 行の中の合わない立体・重なる ID・上限を超える分だけを捨て、残りが空の行は捨てる。他は readSiteRows の規則。 */
+/** 読んだ値を確かめる: 行の中の合わない立体・重なる ID だけを捨て、残りが空の行は捨てる。他は readSiteRows の規則。 */
 export function readHideVolumeRows(v: unknown, instanceIds: ReadonlySet<string>): HideVolumeRow[] {
   return readSiteRows(v, instanceIds, (key, row) => {
     const list = row['volumes'];
@@ -156,7 +157,7 @@ export function readHideVolumeRows(v: unknown, instanceIds: ReadonlySet<string>)
     const ids = new Set<string>();
     for (const item of list) {
       const volume = parseHideVolume(item);
-      if (volume === null || ids.has(volume.id) || volumes.length >= HIDE_VOLUME_LIMITS.maxVolumes) continue;
+      if (volume === null || ids.has(volume.id)) continue;
       ids.add(volume.id);
       volumes.push(volume);
     }

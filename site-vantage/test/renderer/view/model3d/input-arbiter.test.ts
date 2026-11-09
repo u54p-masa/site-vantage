@@ -285,3 +285,32 @@ describe('input-arbiter', () => {
     }
   });
 });
+
+describe('UT-7459 gizmoOnly の間はギズモの当たりの押下だけを受ける', () => {
+  it('a〜e', () => {
+    const g = ctx({ gizmoOnly: true });
+    // a
+    const a = run([[down(10, 10), { ...g, gizmoHit: true }], [{ type: 'move', x: 20, y: 10 }, g], [up(20, 10, 5), g]]);
+    expect(types(a.commands)).toEqual(['claim', 'gizmoBegin', 'gizmoDrag', 'gizmoEnd']);
+    // b
+    const b = run([[down(10, 10), g], [click(11, 10, 0, 5), g]]);
+    expect(types(b.commands)).toEqual(['pass']);
+    // c
+    const rg = { ...g, relocateMode: true };
+    const c = run([[down(10, 10, 0, { ctrl: true }), rg], [up(10, 10, 5), rg]]);
+    expect(c.state.mode).not.toBe('relocateHold');
+    expect(types(c.commands)).not.toContain('relocateAt');
+    const c2 = run([[down(10, 10, 0, { time: 0 }), rg], [click(10, 10, 0, 10), rg], [down(10, 10, 0, { time: 100 }), rg], [click(10, 10, 0, 110), rg]]);
+    expect(types(c2.commands)).not.toContain('relocateAt');
+    expect(types(c2.commands)).not.toContain('selectAt');
+    // d
+    const d = run([[down(10, 10, 2), g], [click(10, 10, 2, 5), g]]);
+    expect(types(d.commands)).not.toContain('openMenu');
+    // e. gizmoOnly 偽は今までどおり
+    const n = ctx({ gizmoOnly: false });
+    expect(types(run([[down(10, 10), n], [click(11, 10, 0, 5), n]]).commands)).toContain('selectAt');
+    const rn = { ...n, relocateMode: true };
+    expect(types(run([[down(10, 10, 0, { ctrl: true }), rn], [up(10, 10, 5), rn]]).commands)).toContain('relocateAt');
+    expect(types(run([[down(10, 10, 2), n], [click(10, 10, 2, 5), n]]).commands)).toContain('openMenu');
+  });
+});

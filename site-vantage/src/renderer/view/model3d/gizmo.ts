@@ -38,8 +38,8 @@ export type GizmoAxis = 'x' | 'y' | 'z' | 'xy' | 'xyz';
 export const GIZMO_RENDER_ORDER = 1000;
 /** カメラからの距離に対する見かけの大きさの係数(移植元と同じ)。 */
 export const GIZMO_SCREEN_SIZE_FACTOR = 0.3;
-/** 平行投影の大きさの係数(見える高さに掛ける。画角 60° の透視で注視点の距離に置いたときの見かけ。詳細設計 §53.9)。 */
-export const GIZMO_ORTHO_SIZE_FACTOR = 0.26;
+/** 平行投影の大きさの係数(見える高さに掛ける。mmview2 cad-transform-gizmo.ts の ORTHO_SIZE_FACTOR と同じ。詳細設計 §53.9・§62.17.1)。 */
+export const GIZMO_ORTHO_SIZE_FACTOR = 0.2;
 
 const AXIS_VECTORS: Record<'x' | 'y' | 'z', Vector3> = {
   x: new Vector3(1, 0, 0),
@@ -60,6 +60,20 @@ const HIGHLIGHT_EMISSIVE = 1.2;
 function createColorMaterial(hex: number, opacity = 1): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.35, metalness: 0, roughness: 0.35, depthTest: false, depthWrite: false, fog: false, toneMapped: false, transparent: true, opacity });
   material.userData = { baseColor: hex, baseEmissiveIntensity: 0.35, baseOpacity: opacity } satisfies HandleMaterialBase;
+  return material;
+}
+
+/**
+ * 回転の輪と向きの矢印の素材(mmview2 cad-transform-gizmo.ts の createSelfOccludingOverlayMaterial の写し。詳細設計 §62.17.1)。
+ * depthTest・depthWrite を真にしたまま、頂点シェーダで clip の z を近平面へ寄せる。点群とモデルより手前に出たまま、輪の奥側の半分を手前の半分が隠す。
+ */
+export function createSelfOccludingOverlayMaterial(hex: number, opacity = 1): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.35, metalness: 0, roughness: 0.35, depthTest: true, depthWrite: true, fog: false, toneMapped: false, transparent: true, opacity });
+  material.userData = { baseColor: hex, baseEmissiveIntensity: 0.35, baseOpacity: opacity } satisfies HandleMaterialBase;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  gl_Position.z = mix(gl_Position.z, -gl_Position.w, 0.999);`);
+  };
   return material;
 }
 
@@ -528,18 +542,21 @@ export class TransformGizmo {
       const ringPickerGeometry = (): TorusGeometry => new TorusGeometry(0.5, 0.08, 4, 16);
       const helperArcGeometry = (): TorusGeometry => new TorusGeometry(0.6, 0.008, 8, 32, Math.PI);
       const r = (0.5 * Math.SQRT2) / 2;
+      const rotRed = (): MeshStandardMaterial => createSelfOccludingOverlayMaterial(0xff0000);
+      const rotGreen = (): MeshStandardMaterial => createSelfOccludingOverlayMaterial(0x00ff00);
+      const rotBlue = (): MeshStandardMaterial => createSelfOccludingOverlayMaterial(0x0000ff);
       gizmo = setupGizmo({
         x: [
-          [new Mesh(ringGeometry(), matRed()), [0, 0, 0], [0, Math.PI / 2, 0]],
-          [new Mesh(bakeDirectionalCone(rotateDirectionArrowGeometry(), [0, r, -r], [0, r, r]), matRed())],
+          [new Mesh(ringGeometry(), rotRed()), [0, 0, 0], [0, Math.PI / 2, 0]],
+          [new Mesh(bakeDirectionalCone(rotateDirectionArrowGeometry(), [0, r, -r], [0, r, r]), rotRed())],
         ],
         y: [
-          [new Mesh(ringGeometry(), matGreen()), [0, 0, 0], [Math.PI / 2, 0, 0]],
-          [new Mesh(bakeDirectionalCone(rotateDirectionArrowGeometry(), [r, 0, r], [-r, 0, r]), matGreen())],
+          [new Mesh(ringGeometry(), rotGreen()), [0, 0, 0], [Math.PI / 2, 0, 0]],
+          [new Mesh(bakeDirectionalCone(rotateDirectionArrowGeometry(), [r, 0, r], [-r, 0, r]), rotGreen())],
         ],
         z: [
-          [new Mesh(ringGeometry(), matBlue()), [0, 0, 0]],
-          [new Mesh(bakeDirectionalCone(rotateDirectionArrowGeometry(), [r, r, 0], [-r, r, 0]), matBlue())],
+          [new Mesh(ringGeometry(), rotBlue()), [0, 0, 0]],
+          [new Mesh(bakeDirectionalCone(rotateDirectionArrowGeometry(), [r, r, 0], [-r, r, 0]), rotBlue())],
         ],
       });
       picker = setupGizmo({

@@ -1,6 +1,6 @@
 // スペースクリアの操作パネルの浮いた窓(詳細設計 §62.21.2、機能設計 §62.4.2)。アプリの外枠に sv-model3d-floating と並べて 1 つ置く。
 // 構成・CSS・中央パネルの箱の読み方・位置と幅の挟み方・ドラッグと伸縮の保存の契機は 3D モデルの窓(model3d-floating.ts、§64.5)の写しで、純関数は model3d-dock/floating-layout.ts を共有する。
-// 違い: 移動ハンドルの題はセッションの題、ロック・表示は置かない(「右パネルへ埋め込む」と閉じるだけ)、閉じるはキャンセル、移動ハンドルのダブルクリックは形へ視点を寄せる、保存先は panels.hideVolume。
+// 違い: 移動ハンドルの題はセッションの題、ロック・表示は置かない(「右パネルへ埋め込む」と閉じるだけ)、閉じるはキャンセル(ツールチップは「閉じる」)、移動ハンドルのダブルクリックはその形を見る視点へ移る(viewSession)、保存先は panels.hideVolume。
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FLOAT_MIN_HEIGHT_PX, FLOAT_WIDTH_PX, clampFloat, dragFloat, floatMaxHeight, floatWidthToSave, type FloatPos } from '../model3d-dock/floating-layout.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
@@ -9,6 +9,7 @@ import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { HideVolumeOpsPanel } from './hide-volume-ops-panel.ts';
 import { Model3dIcon } from './model3d/model3d-icon.ts';
+import { SvTooltip } from './tooltip.ts';
 
 interface Area {
   readonly left: number;
@@ -23,7 +24,7 @@ const RESIZE_SAVE_DELAY_MS = 300;
 @Component({
   selector: 'sv-hide-volume-floating',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HideVolumeOpsPanel, Model3dIcon],
+  imports: [HideVolumeOpsPanel, Model3dIcon, SvTooltip],
   template: `
     @if (shown()) {
       @let p = pos();
@@ -45,15 +46,15 @@ const RESIZE_SAVE_DELAY_MS = 300;
         (pointerdown)="$event.stopPropagation()"
         (wheel)="$event.stopPropagation()"
       >
-        <!-- 全幅のヘッダーバー = 移動ハンドル(移動の印 + セッションの題。ダブルクリックで形へ視点を寄せる) -->
-        <button type="button" class="drag-handle" data-testid="hide-volume-floating-head" [attr.aria-label]="i18n.t('model3d.dock.move')" [title]="title()" (pointerdown)="startDrag($event)" (dblclick)="hide.fitSession()">
+        <!-- 全幅のヘッダーバー = 移動ハンドル(移動の印 + セッションの題。ダブルクリックでその形を見る視点へ移る) -->
+        <button type="button" class="drag-handle" data-testid="hide-volume-floating-head" [attr.aria-label]="i18n.t('model3d.dock.move')" (pointerdown)="startDrag($event)" (dblclick)="hide.viewSession()">
           <sv-m3d-icon class="drag-icon" name="dragMove" />
           <span class="drag-title">{{ title() }}</span>
         </button>
-        <button type="button" class="dock-btn" data-testid="hide-volume-panel-dock" [title]="i18n.t('model3d.dock.dock')" [attr.aria-label]="i18n.t('model3d.dock.dock')" (pointerdown)="$event.stopPropagation()" (click)="dock()"><sv-m3d-icon name="dock" /></button>
-        <button type="button" class="close-btn" data-testid="hide-volume-floating-close" [title]="i18n.t('hideVolume.editor.cancel')" [attr.aria-label]="i18n.t('hideVolume.editor.cancel')" (pointerdown)="$event.stopPropagation()" (click)="hide.cancel()"><sv-m3d-icon class="close-icon" name="closeBar" /></button>
+        <button type="button" class="dock-btn" data-testid="hide-volume-panel-dock" [svTooltip]="i18n.t('model3d.dock.dock')" svTooltipPosition="left" [attr.aria-label]="i18n.t('model3d.dock.dock')" (pointerdown)="$event.stopPropagation()" (click)="dock()"><sv-m3d-icon name="dock" /></button>
+        <button type="button" class="close-btn" data-testid="hide-volume-floating-close" [svTooltip]="i18n.t('hideVolume.editor.close')" svTooltipPosition="left" [attr.aria-label]="i18n.t('hideVolume.editor.close')" (pointerdown)="$event.stopPropagation()" (click)="hide.cancel()"><sv-m3d-icon class="close-icon" name="closeBar" /></button>
         <div class="floating-panel-body">
-          <sv-hide-volume-ops-panel [floating]="true" />
+          <sv-hide-volume-ops-panel />
         </div>
       </div>
     }

@@ -9,7 +9,7 @@ import { project, type Px, type Vec3 } from './physics-helpers.ts';
 import type { AppHandle } from './support/app.ts';
 import { wheel, waitStill } from './support/ft.ts';
 import {
-  HEIGHT, birdView, dollhouseVolumes, hv, log, mode, mustSession, op, pagePx, pickNear, pressN, reopen, session, setStep, startDollhouse, stepHA, stepHD, stepHR,
+  HEIGHT, birdView, dollhouseVolumes, hv, log, mode, mustSession, op, pagePx, pickNear, pressN, reopen, session, setRowToggle, setStep, startDollhouse, stepHA, stepHD, stepHR, tooltip,
 } from './support/hide-volume.ts';
 
 let fake: FakeIvion | null = null;
@@ -35,7 +35,7 @@ async function setup(caseId: string): Promise<AppHandle> {
 const YELLOW_MARGIN = 40;
 /** 黒の縞: 黄でなく R・G・B の差が 30 以内で、輝度が外側の床の平均の BLACK_RATIO 倍未満。 */
 const BLACK_RATIO = 0.85;
-const OUTLINE_RED: [number, number, number] = [229, 83, 75];
+const OUTLINE_CYAN: [number, number, number] = [0, 229, 255];
 
 const isYellow = (r: number, g: number, b: number): boolean => r - b >= YELLOW_MARGIN && g - b >= YELLOW_MARGIN;
 const lum = (r: number, g: number, b: number): number => 0.299 * r + 0.587 * g + 0.114 * b;
@@ -168,8 +168,8 @@ async function boxYellow(a: AppHandle, c: { cx: number; cy: number; hx: number; 
   return countIn(sh, hull(pts), null, null);
 }
 
-/** 底面の 4 辺の px から 2 px 以内の枠線の赤((229, 83, 75) から各成分 ±30 以内)。 */
-async function outlineRedNearBottom(a: AppHandle, s: Shot, c: { cx: number; cy: number; hx: number; hy: number; z: number }): Promise<number> {
+/** 底面の 4 辺の px から 2 px 以内の枠線の水色((0, 229, 255) から各成分 ±30 以内)。 */
+async function outlineCyanNearBottom(a: AppHandle, s: Shot, c: { cx: number; cy: number; hx: number; hy: number; z: number }): Promise<number> {
   const P = (await projectAll(a, rect3(c.cx, c.cy, c.hx, c.hy, c.z))).map((p) => ({ x: p.x * s.sx, y: p.y * s.sy }));
   const d2seg = (x: number, y: number, p: Px, q: Px): number => {
     const vx = q.x - p.x, vy = q.y - p.y;
@@ -183,7 +183,7 @@ async function outlineRedNearBottom(a: AppHandle, s: Shot, c: { cx: number; cy: 
     const near = P.some((p, i) => d2seg(x + 0.5, y + 0.5, p, P[(i + 1) % 4]!) <= 2 * s.sx);
     if (!near) continue;
     const i = (y * s.image.width + x) * 3;
-    if (Math.abs(s.image.rgb[i]! - OUTLINE_RED[0]) <= 30 && Math.abs(s.image.rgb[i + 1]! - OUTLINE_RED[1]) <= 30 && Math.abs(s.image.rgb[i + 2]! - OUTLINE_RED[2]) <= 30) n++;
+    if (Math.abs(s.image.rgb[i]! - OUTLINE_CYAN[0]) <= 30 && Math.abs(s.image.rgb[i + 1]! - OUTLINE_CYAN[1]) <= 30 && Math.abs(s.image.rgb[i + 2]! - OUTLINE_CYAN[2]) <= 30) n++;
   }
   return n;
 }
@@ -209,11 +209,13 @@ async function moveZ(a: AppHandle, id: 'hide-volume-move-z-plus' | 'hide-volume-
   await pressN(a, id, n);
 }
 
-/** 手順 HU(p)。q を返す。 */
+/** 手順 HU(p)。q を返す。保存の後に行の除去と形状の表示を入れる。 */
 async function stepHU(a: AppHandle, p: Vec3): Promise<Vec3> {
   const q = await stepHA(a, p, 'HU');
   await moveZ(a, 'hide-volume-move-z-plus', 1);
   await save(a);
+  await setRowToggle(a, 0, 'hide-volume-toggle', true);
+  await setRowToggle(a, 0, 'hide-volume-outline-toggle', true);
   return q;
 }
 
@@ -225,27 +227,28 @@ async function pressFill(a: AppHandle): Promise<void> {
   await a.page.waitForTimeout(500);
 }
 
-test('FT-4430 初めて開いたときは底面のみで、保存した立体の底面が黄と黒の縞で塗られ、外は塗られず、底面の枠線は隠れない', async () => {
+test('FT-4430 初めて開いたときは底面のみで、形状の表示を入れた立体の底面が黄と黒の縞で塗られ、外は塗られず、底面の枠線は隠れない', async () => {
   test.setTimeout(5 * 60_000);
   const a = await setup('FT-4430');
   const q = await stepHU(a, [56, 64, 0]);
   const b = savedBox(a);
   // 1.
   const pressed = await fillBtn(a).getAttribute('aria-pressed');
-  const title = await fillBtn(a).getAttribute('title');
+  const title = await tooltip(fillBtn(a));
+  const titleAttr = await fillBtn(a).getAttribute('title');
   const setting = fillSetting(a);
   const hl1 = await fillOf(a);
   // 2.
   const s = await shot(a);
   const c = await bottomInner(a, b, s);
-  const red = await outlineRedNearBottom(a, s, b);
+  const cyan = await outlineCyanNearBottom(a, s, b);
   await a.shot('fill-bottom');
   // 3.
   await a.testId('hide-volume-row').first().getByTestId('hide-volume-name').hover();
   await a.page.waitForTimeout(500);
   const hl3 = await fillOf(a);
   const c3 = await bottomInner(a, b);
-  log('FT-4430', { renderer: await a.webglRenderer(), q, b, pressed, title, setting, hl1, inner: c.inner, band: c.band, floorLum: c.floorLum, red, hl3, inner3: c3.inner });
+  log('FT-4430', { renderer: await a.webglRenderer(), q, b, pressed, title, titleAttr, setting, hl1, inner: c.inner, band: c.band, floorLum: c.floorLum, cyan, hl3, inner3: c3.inner });
   expect.soft(pressed).toBe('false');
   expect.soft(title).toBe('側面・上面も塗る');
   expect.soft(setting === null || setting === 'bottom', String(setting)).toBe(true);
@@ -255,7 +258,7 @@ test('FT-4430 初めて開いたときは底面のみで、保存した立体の
   expect.soft(c.inner.yellow).toBeGreaterThan(0);
   expect.soft(c.inner.black).toBeGreaterThan(0);
   expect.soft(c.band.yellow).toBe(0);
-  expect.soft(red).toBeGreaterThan(0);
+  expect.soft(cyan).toBeGreaterThan(0);
   expect.soft(hl3).toEqual(hl1);
   expect.soft(c3.inner.yellow).toBeGreaterThan(0);
 });
@@ -271,6 +274,8 @@ test('FT-4431 凹形の多角形はへこみの部分が塗られず、寄って
   const sv = await mustSession(a);
   await moveZ(a, 'hide-volume-move-z-plus', 1);
   await save(a);
+  await setRowToggle(a, 0, 'hide-volume-toggle', true);
+  await setRowToggle(a, 0, 'hide-volume-outline-toggle', true);
   const z = q[2] + 0.1;
   // 1.
   const s = await shot(a);
@@ -360,16 +365,23 @@ test('FT-4433 全面にしてアプリを開き直すと全面のままで、底
   const b = savedBox(a);
   await pressFill(a);
   await reopen(a, fake!);
-  await expect.poll(async () => (await fillOf(a)).faces.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect(a.testId('hide-volume-row')).toHaveCount(1);
+  await a.page.waitForTimeout(500);
   const p1 = await fillBtn(a).getAttribute('aria-pressed');
+  const hl1a = await fillOf(a);
+  await setRowToggle(a, 0, 'hide-volume-outline-toggle', true);
+  await expect.poll(async () => (await fillOf(a)).faces.length, { timeout: 15_000 }).toBeGreaterThan(0);
   const hl1 = await fillOf(a);
   await pressFill(a);
   await reopen(a, fake!);
-  await expect.poll(async () => (await fillOf(a)).faces.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect(a.testId('hide-volume-row')).toHaveCount(1);
   const p2 = await fillBtn(a).getAttribute('aria-pressed');
+  await setRowToggle(a, 0, 'hide-volume-outline-toggle', true);
+  await expect.poll(async () => (await fillOf(a)).faces.length, { timeout: 15_000 }).toBeGreaterThan(0);
   const hl2 = await fillOf(a);
-  log('FT-4433', { b, p1, hl1, p2, hl2 });
+  log('FT-4433', { b, p1, hl1a, hl1, p2, hl2 });
   expect.soft(p1).toBe('true');
+  expect.soft(hl1a).toEqual({ mode: 'all', faces: [] });
   expect.soft(hl1.mode).toBe('all');
   expect.soft(hl1.faces.find((f) => f.id === b.id)).toMatchObject({ top: 'stripe', sides: 4 });
   expect.soft(p2).toBe('false');
@@ -389,6 +401,7 @@ test('FT-4434 トグルは一覧が空のときもセッション中も押せ、
   // 2.
   await stepHA(a, [53, 64, 0], 'FT-4434');
   await save(a);
+  await setRowToggle(a, 0, 'hide-volume-outline-toggle', true);
   const b = savedBox(a);
   await a.testId('hide-volume-add').click();
   await expect.poll(async () => (await session(a))?.placed ?? null, { timeout: 15_000 }).toBe(false);
@@ -468,7 +481,7 @@ test('FT-4436 底面が点群の床の裏に入ると塗りが描かれず、床
   await stepHA(a, [56, 64, 0], 'FT-4436');
   await moveZ(a, 'hide-volume-move-z-minus', 5);
   await save(a);
-  await a.testId('hide-volume-toggle').first().click();
+  await setRowToggle(a, 0, 'hide-volume-outline-toggle', true);
   await expect(a.testId('hide-volume-toggle').first()).toHaveAttribute('aria-pressed', 'false');
   const b1 = savedBox(a);
   // 1.
@@ -481,12 +494,14 @@ test('FT-4436 底面が点群の床の裏に入ると塗りが描かれず、床
   await moveZ(a, 'hide-volume-move-z-plus', 6);
   await save(a);
   const t2 = await a.testId('hide-volume-toggle').first().getAttribute('aria-pressed');
+  const o2 = await a.testId('hide-volume-outline-toggle').first().getAttribute('aria-pressed');
   const b2 = savedBox(a);
   const c2 = await bottomInner(a, b2);
   await a.shot('above-floor');
-  log('FT-4436', { b1, hl1, y1: c1.inner, b2, t2, y2: c2.inner, ratio: c1.inner.yellow / Math.max(1, c2.inner.yellow) });
+  log('FT-4436', { b1, hl1, y1: c1.inner, b2, t2, o2, y2: c2.inner, ratio: c1.inner.yellow / Math.max(1, c2.inner.yellow) });
   expect.soft(faceShape(hl1.faces.find((f) => f.id === b1.id))?.bottom).toBe(1);
   expect.soft(t2).toBe('false');
+  expect.soft(o2).toBe('true');
   expect.soft(c2.inner.yellow).toBeGreaterThan(0);
   expect.soft(c1.inner.yellow).toBeLessThanOrEqual(0.05 * c2.inner.yellow);
 });

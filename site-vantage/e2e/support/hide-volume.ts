@@ -91,7 +91,7 @@ export async function reopen(a: AppHandle, fake: FakeIvion, site = DOLLHOUSE_SIT
 
 /**
  * 壁の緑・赤の画素(§2.20)。仕様の「G が R・B の 4 倍を超える」は、ドールハウス棟の緑の壁 (40, 200, 60) が B の 4 倍(240)に届かず数えられないので、
- * 緑は G が R・B の 2.5 倍を超える画素で数える(2026-11-06 の FT-4404・FT-4406 の見本と同じ)。赤は R が G・B の 4 倍を超える画素(枠線の赤 (229, 83, 75) は 3 倍未満で外れる)。
+ * 緑は G が R・B の 2.5 倍を超える画素で数える(2026-11-06 の FT-4404・FT-4406 の見本と同じ)。赤は R が G・B の 4 倍を超える画素(枠線の水色 (0, 229, 255)・マゼンタはどちらにも入らない)。
  */
 export async function wallColors(a: AppHandle): Promise<{ green: number; red: number }> {
   await a.waitSettled();
@@ -296,8 +296,69 @@ export function op(a: AppHandle, id: string): Locator {
 }
 
 export const ariaDisabled = async (l: Locator): Promise<boolean> => (await l.getAttribute('aria-disabled')) === 'true';
-/** ツールチップ: 自分の title、無ければ先祖の最も近い title。 */
-export const tooltip = (l: Locator): Promise<string> => l.evaluate((el) => { let e: Element | null = el; while (e !== null) { const t = e.getAttribute('title'); if (t !== null && t !== '') return t; e = e.parentElement; } return ''; });
+/**
+ * ツールチップ(§2.20): 引き金にポインタを載せて 1200 ms 待ち、document.body の sv-tooltip-bubble の文を読む(出なければ '')。
+ * 読んだらポインタを (2, 2) へ外し、吹き出しが消えるのを待つ(1 つずつ読む)。
+ */
+export async function tooltip(l: Locator, waitMs = 1200): Promise<string> {
+  const page = l.page();
+  // 既にポインタが載っていると hover では pointerenter が来ないので、いったん外してから載せる。
+  await page.mouse.move(2, 2);
+  await page.waitForTimeout(150);
+  await l.hover();
+  await page.waitForTimeout(waitMs);
+  const bubble = page.locator('body > sv-tooltip-bubble');
+  const text = (await bubble.count()) === 0 ? '' : ((await bubble.first().textContent()) ?? '').trim();
+  await page.mouse.move(2, 2);
+  await expect.poll(async () => await bubble.count(), { timeout: 2_000 }).toBe(0).catch(() => undefined);
+  return text;
+}
+
+/** 行の部品(n 行目の hide-volume-row の中の testid)。 */
+export const rowPart = (a: AppHandle, n: number, id: string): Locator => a.testId('hide-volume-row').nth(n).getByTestId(id);
+export const pressed = async (l: Locator): Promise<boolean> => (await l.getAttribute('aria-pressed')) === 'true';
+
+/** 行の除去・形状の表示のトグルを want にする(違えば押して待つ)。 */
+export async function setRowToggle(a: AppHandle, n: number, id: 'hide-volume-toggle' | 'hide-volume-outline-toggle', want: boolean): Promise<void> {
+  const l = rowPart(a, n, id);
+  if ((await pressed(l)) !== want) await l.click();
+  await expect(l).toHaveAttribute('aria-pressed', String(want));
+  await a.page.waitForTimeout(300);
+}
+
+/**
+ * 判定 HW(立体を見る視点。§2.20): 箱の中心 C について、仰角 45° の見下ろし(±0.5°)、C の px が view-canvas の中央(±2 px)、C と position の距離 1 m 以上、8 隅の px が view-canvas の中。
+ * before を渡すと「(向き)」も見る: C から position への水平の向きが、移る前の view の position への向きと同じ(±0.5°)。
+ */
+export async function judgeHW(
+  a: AppHandle,
+  vol: { vertices: readonly (readonly number[])[]; bottom: number; top: number },
+  before?: { position: readonly number[] } | null,
+): Promise<{ ok: boolean; detail: Record<string, unknown> }> {
+  const xs = vol.vertices.map((p) => p[0]!);
+  const ys = vol.vertices.map((p) => p[1]!);
+  const min: Vec3 = [Math.min(...xs), Math.min(...ys), vol.bottom];
+  const max: Vec3 = [Math.max(...xs), Math.max(...ys), vol.top];
+  const C: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  const v = (await viewOf(a))!;
+  const box = (await a.testId('view-canvas').boundingBox())!;
+  const cp = await project(a, C);
+  const corners: (Px | null)[] = [];
+  for (const z of [min[2], max[2]]) for (const [x, y] of [[min[0], min[1]], [max[0], min[1]], [max[0], max[1]], [min[0], max[1]]] as const) corners.push(await project(a, [x, y, z]));
+  const dist = Math.hypot(v.position[0] - C[0], v.position[1] - C[1], v.position[2] - C[2]);
+  const elev = (Math.atan2(v.position[2] - C[2], Math.hypot(v.position[0] - C[0], v.position[1] - C[1])) * 180) / Math.PI;
+  const az = (p: readonly number[]): number => (Math.atan2(p[1]! - C[1], p[0]! - C[0]) * 180) / Math.PI;
+  const dAz = before == null ? null : ((((az(v.position) - az(before.position)) % 360) + 540) % 360) - 180;
+  const checks = {
+    pitch: Math.abs(Math.abs(v.pitch) - 45) <= 0.5 && v.pitch < 0,
+    elev: Math.abs(elev - 45) <= 0.5,
+    center: cp !== null && Math.abs(cp.x - box.width / 2) <= 2 && Math.abs(cp.y - box.height / 2) <= 2,
+    dist: dist >= 1 - 1e-6,
+    corners: corners.every((c) => c !== null && c.x >= 0 && c.y >= 0 && c.x <= box.width && c.y <= box.height),
+    azimuth: dAz === null || Math.abs(dAz) <= 0.5,
+  };
+  return { ok: Object.values(checks).every(Boolean), detail: { checks, view: v, C, cp, size: [box.width, box.height], dist, elev, dAz, corners } };
+}
 
 /** 移動・回転の刻みの欄を変える。 */
 export async function setStep(a: AppHandle, id: 'hide-volume-move-step' | 'hide-volume-rotate-step', v: number): Promise<void> {

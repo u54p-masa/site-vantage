@@ -1,17 +1,16 @@
-// スペースクリアの効き目・入切・保存・2D フロアマップ・枠線(機能設計 §62、試験仕様 test-functional/hide-volume.yml の FT-4400〜FT-4406。共通の手順は §2.20)。
-// FT-4400・FT-4401・FT-4402・FT-4405 はドールハウス棟で、前のケースの状態を引き継ぐので 1 つの起動を直列に使う。FT-4403 はドールハウス棟の別の起動、FT-4404・FT-4406 は地図棟。
+// スペースクリアの効き目・入切・保存・枠線(機能設計 §62、試験仕様 test-functional/hide-volume.yml の FT-4400〜FT-4406。共通の手順は §2.20)。
+// FT-4400・FT-4401・FT-4402・FT-4405 はドールハウス棟で、前のケースの状態を引き継ぐので 1 つの起動を直列に使う。FT-4403・FT-4406 はドールハウス棟の別の起動。
+// 2026-11-09 に FT-4404(2D フロアマップの立体)を撤去し(後継は hide-volume-4.spec.ts の FT-4446)、FT-4406 を形状の表示のトグルの枠線へ書き直した(タスク 20261109-site-vantage-hide-volume-mmview2-parity)。
 // 2026-11-08 に、置き方を平面図の多角形の描画から 3D 表示の矩形と操作パネル(手順 HA / HD / HM)へ書き直した(タスク 20261108-site-vantage-hide-volume-mmview2-ops)。
-import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import type { FloorMapProbe, PickProbe } from '../src/shared/test-probe.ts';
-import { MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
-import { FakeIvion } from './fake-ivion/server.ts';
+import type { PickProbe } from '../src/shared/test-probe.ts';
+import type { FakeIvion } from './fake-ivion/server.ts';
 import { pickAt, project } from './physics-helpers.ts';
-import { AppHandle } from './support/app.ts';
-import { JA_ENV, waitStill } from './support/ft.ts';
+import type { AppHandle } from './support/app.ts';
+import { waitStill } from './support/ft.ts';
 import {
-  CORNER, R, afterOpen, ariaDisabled, dollhouseVolumes, hfAll, hfColors, hv, log, mode, mustSession, nearXY, op, pagePx, pickNear, rectOf, reopen, rowVertexCount, session, startDollhouse,
-  stepHD, stepHM, stepHR, tooltip,
+  CORNER, ariaDisabled, dollhouseVolumes, hfAll, hfColors, hv, log, mode, mustSession, nearXY, op, pagePx, pickNear, pressed, rectOf, reopen, rowPart, rowVertexCount, session, setRowToggle,
+  startDollhouse, stepHD, stepHM, stepHR, tooltip, topView,
 } from './support/hide-volume.ts';
 
 const NAME1 = 'スペースクリア 1';
@@ -44,9 +43,11 @@ test.describe.serial('ドールハウス棟の直列', () => {
     const rows = await a.testId('hide-volume-row').count();
     const name = (await a.testId('hide-volume-name').first().innerText()).trim();
     const s3 = await session(a);
+    const t0 = { remove: await pressed(rowPart(a, 0, 'hide-volume-toggle')), outline: await pressed(rowPart(a, 0, 'hide-volume-outline-toggle')) };
+    await setRowToggle(a, 0, 'hide-volume-toggle', true);
     const c3 = await hfAll(a);
     await a.shot('hidden');
-    log('FT-4400', { c1, hm, rows, name, s3, c3 });
+    log('FT-4400', { c1, hm, rows, name, s3, t0, c3 });
     expect.soft(c1.green).toBeGreaterThan(0);
     expect.soft(c1.red).toBeGreaterThan(0);
     expect.soft(hm.name).toBe(NAME1);
@@ -54,6 +55,7 @@ test.describe.serial('ドールハウス棟の直列', () => {
     expect.soft(rows).toBe(1);
     expect.soft(name).toBe(NAME1);
     expect.soft(s3).toBeNull();
+    expect.soft(t0, '保存した行は除去・形状の表示とも切り(手順 HM)').toEqual({ remove: false, outline: false });
     expect.soft(c3.points).toBe(c1.points);
     expect.soft(c3.green).toBe(0);
     expect.soft(c3.red).toBeGreaterThan(0);
@@ -231,17 +233,15 @@ test.describe('ドールハウス棟の単独', () => {
     expect.soft(Math.abs(r4.w - 0.05)).toBeLessThanOrEqual(0.001);
     expect.soft(Math.abs(r4.d - 0.05)).toBeLessThanOrEqual(0.001);
     expect.soft(s4.saveBlock).toBe('invalidShape');
-    expect.soft(tip4).toBe('形の条件を満たしていません');
+    expect.soft(tip4).toBe('形が条件を満たしていません');
     expect.soft(s5.saveBlock).toBe('invalidShape');
-    expect.soft(tip5).toBe('形の条件を満たしていません');
+    expect.soft(tip5).toBe('形が条件を満たしていません');
     expect.soft(rows).toBe(0);
   });
 });
 
-// ---- 地図棟(2D フロアマップを持つ偽のサイト。pano-map-site.ts。FT-4404・FT-4406)----
-// 部屋はサイト座標の x 50〜62・y 60〜68・z 0〜3。地図の位置は口 F の drawn.hides(手順 MW)、3D の枠線は口 HO で読む。
-test.describe('地図棟', () => {
-  type MapHide = NonNullable<FloorMapProbe['drawn']>['hides'][number];
+// ---- FT-4406(ドールハウス棟の別の起動)----
+test.describe('枠線', () => {
   let fake: FakeIvion | null = null;
   let app: AppHandle | null = null;
   test.afterEach(async () => {
@@ -251,115 +251,26 @@ test.describe('地図棟', () => {
     fake = null;
   });
 
-  const mapProbe = (a: AppHandle): Promise<FloorMapProbe | null> => a.page.evaluate(`${R}.floorMap()`) as Promise<FloorMapProbe | null>;
-  const mapHides = async (a: AppHandle): Promise<readonly MapHide[]> => (await mapProbe(a))?.drawn?.hides ?? [];
   const outlines = async (a: AppHandle) => (await hv(a)).outlines;
-  const verticesOf = (a: AppHandle): [number, number][] => dollhouseVolumes(a, MAP_SITE_ID)?.[0]?.vertices ?? [];
-  const shifted = (v: readonly (readonly number[])[], dx: number): [number, number][] => v.map((p) => [p[0]! + dx, p[1]!]);
-
-  async function launchMapSite(caseId: string): Promise<AppHandle> {
-    fake = await FakeIvion.start({ catalog: 'none', extraSites: [await panoMapSite()] });
-    fake.setSiteModel(MAP_SITE_ID, mapSiteModel());
-    const a = new AppHandle({ caseId, extraEnv: { ...JA_ENV } });
-    const { rmSync } = await import('node:fs');
-    rmSync(a.workDir, { recursive: true, force: true });
-    app = a;
-    await a.launch();
-    await a.loginWithMandate(fake, fake.F1, 'inst1');
-    await a.setLanguage('ja');
-    await a.openSite(MAP_SITE_NAME);
-    await a.waitSettled();
-    await expect.poll(async () => {
-      const m = await mapProbe(a);
-      return m != null && m.open && (m.drawn?.maps ?? 0) + (m.drawn?.tiles ?? 0) >= 1;
-    }).toBe(true);
-    await afterOpen(a);
-    return a;
-  }
-
-  /** 地図の立体(1 個目)の中心の px と、1 m あたりの px。 */
-  async function mapShape(a: AppHandle, widthM: number): Promise<{ cx: number; cy: number; pxPerM: number }> {
-    let hides: readonly MapHide[] = [];
-    await expect.poll(async () => (hides = await mapHides(a)).length).toBe(1);
-    const h = hides[0]!;
-    const xs = h.points.map((p) => p[0]);
-    return { cx: xs.reduce((s, v) => s + v, 0) / xs.length, cy: h.points.reduce((s, p) => s + p[1], 0) / h.points.length, pxPerM: (Math.max(...xs) - Math.min(...xs)) / widthM };
-  }
-
-  async function mapDrag(a: AppHandle, from: { x: number; y: number }, to: { x: number; y: number }, before?: () => Promise<void>): Promise<void> {
-    const r = (await a.testId('floor-map-canvas').boundingBox())!;
-    await a.page.mouse.move(r.x + from.x, r.y + from.y);
-    await a.page.mouse.down();
-    for (let i = 1; i <= 10; i++) await a.page.mouse.move(r.x + from.x + ((to.x - from.x) * i) / 10, r.y + from.y + ((to.y - from.y) * i) / 10);
-    if (before !== undefined) await before();
-    await a.page.mouse.up();
-  }
-
   async function moveToCanvas(a: AppHandle): Promise<void> {
     const b = (await a.testId('view-canvas').boundingBox())!;
     await a.page.mouse.move(b.x + b.width - 30, b.y + 30);
     await a.page.waitForTimeout(500);
   }
 
-  async function mapClick(a: AppHandle, x: number, y: number): Promise<void> {
-    const r = (await a.testId('floor-map-canvas').boundingBox())!;
-    await a.page.mouse.click(r.x + x, r.y + y);
-  }
-
-  test('FT-4404 2D フロアマップに立体の断面が描かれ、内側のクリックで選ばれ、ドラッグで動かすと 3D 表示の消える範囲も動く', async () => {
+  test('FT-4406 形状の表示を入れた立体の枠線が水色の 1.5 px で描かれ、除去の入切では変わらず、編集で形を直すと付いて動き、形状の表示を切る・削除すると消える', async () => {
     test.setTimeout(6 * 60_000);
-    const a = await launchMapSite('FT-4404');
-    const pre = await hfColors(a);
-    const { v0 } = await stepHM(a);
-    const W = rectOf(v0.vertices).w;
+    const s = await startDollhouse('FT-4406');
+    fake = s.fake;
+    app = s.app;
+    const a = app;
+    await stepHR(a, fake);
     // 1.
-    const c1 = await hfColors(a);
-    const s0 = await mapShape(a, W);
-    await mapClick(a, s0.cx, s0.cy);
-    await a.page.waitForTimeout(500);
-    const cls1 = (await a.testId('hide-volume-row').getAttribute('class')) ?? '';
-    await a.shot('selected');
-    // 2〜3.
-    let during: [number, number][] = [];
-    await mapDrag(a, { x: s0.cx, y: s0.cy }, { x: s0.cx + 11 * s0.pxPerM, y: s0.cy }, async () => { during = verticesOf(a); });
-    await expect.poll(() => nearXY(verticesOf(a), shifted(v0.vertices, 11), 0.5), { timeout: 15_000 }).toBe(true);
-    const moved = verticesOf(a);
-    const c3 = await hfColors(a);
-    await a.shot('moved');
-    await a.testId('floor-map').screenshot({ path: join(a.shotDir, 'floor-map-moved.png') });
-    // 4.
-    const s1 = await mapShape(a, W);
-    await mapDrag(a, { x: s1.cx, y: s1.cy }, { x: s1.cx - 5 * s1.pxPerM, y: s1.cy }, async () => { await a.page.keyboard.press('Escape'); });
-    await a.waitSettled();
-    await a.page.waitForTimeout(500);
-    const escaped = verticesOf(a);
-    const c4 = await hfColors(a);
-    log('FT-4404', { pre, v0, c1, cls1, during, moved, c3, escaped, c4, pxPerM: s0.pxPerM });
-    expect.soft(pre.green).toBeGreaterThan(0);
-    expect.soft(pre.red).toBeGreaterThan(0);
-    expect.soft(c1.green).toBe(0);
-    expect.soft(c1.red).toBeGreaterThan(0);
-    expect.soft(cls1).toMatch(/current/);
-    expect.soft(nearXY(during, v0.vertices, 0.01)).toBe(true);
-    expect.soft(nearXY(moved, shifted(v0.vertices, 11), 0.5)).toBe(true);
-    expect.soft(c3.green).toBeGreaterThan(0);
-    expect.soft(c3.red).toBe(0);
-    expect.soft(nearXY(escaped, moved, 0.01)).toBe(true);
-    expect.soft(c4.green).toBeGreaterThan(0);
-    expect.soft(c4.red).toBe(0);
-  });
-
-  test('FT-4406 3D 表示に立体の枠線が点群の上に常時描かれ、入切と選択で見た目が変わり、2D フロアマップで動かすと枠線も付いて動き、削除で消える', async () => {
-    test.setTimeout(6 * 60_000);
-    const a = await launchMapSite('FT-4406');
     const o0 = await outlines(a);
     const { q, v0 } = await stepHM(a);
-    const W = rectOf(v0.vertices).w;
-    // 選択を外す: 地図の立体の外でパノラマの印から離れた所(立体の右下)。
-    const s0 = await mapShape(a, W);
-    await mapClick(a, s0.cx + 13 * s0.pxPerM, s0.cy + 5 * s0.pxPerM);
-    await expect(a.testId('hide-volume-row')).not.toHaveClass(/current/);
-    await expect.poll(async () => (await outlines(a))[0]?.halo ?? null).toBe(false);
+    const o1a = await outlines(a);
+    await setRowToggle(a, 0, 'hide-volume-outline-toggle', true);
+    await moveToCanvas(a);
     const o1 = await outlines(a);
     // 2.
     await a.testId('view-fit').click();
@@ -368,46 +279,56 @@ test.describe('地図棟', () => {
     await a.shot('outline');
     const px = await project(a, [q[0] + 1, 66, q[2]]);
     const hit: PickProbe | null = px === null ? null : await pickAt(a, px);
+    await topView(a, 'FT-4406 手順 2');
     // 3.
-    await a.testId('hide-volume-toggle').click();
-    // 押した後もマウスが行の上に残ると、行のホバーで枠線がマゼンタになる(FT-4425 の振る舞い)。読む前に 3D 表示の上へ外す。
+    await setRowToggle(a, 0, 'hide-volume-toggle', true);
     await moveToCanvas(a);
-    await expect.poll(async () => (await outlines(a))[0]?.dashed ?? null).toBe(true);
-    const o3 = await outlines(a);
+    const o3a = await outlines(a);
+    await setRowToggle(a, 0, 'hide-volume-toggle', false);
+    await moveToCanvas(a);
+    const o3b = await outlines(a);
     // 4.
-    await a.testId('hide-volume-toggle').click();
-    await a.testId('hide-volume-name').dblclick();
+    await a.testId('hide-volume-edit').click();
+    await expect.poll(async () => (await session(a))?.placed ?? null).toBe(true);
+    // 編集に入った直後はハンドルの画面位置が次の描画まで決まらない(口 hideVolume の handles が空)。出るまで待つ(結果ファイルの common_causes[19])。
+    await expect.poll(async () => (await hv(a)).handles.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    await stepHD(a, CORNER.pp, [q[0] + 2, 68.5, q[2]]);
+    await op(a, 'hide-volume-save').click();
+    await expect.poll(async () => await session(a)).toBeNull();
     await moveToCanvas(a);
-    await expect.poll(async () => (await outlines(a))[0]?.halo ?? null).toBe(true);
     const o4 = await outlines(a);
-    await expect.poll(async () => (await mapHides(a))[0]?.selected ?? null).toBe(true);
     // 5.
-    const s1 = await mapShape(a, W);
-    await mapDrag(a, { x: s1.cx, y: s1.cy }, { x: s1.cx + 11 * s1.pxPerM, y: s1.cy });
-    await expect.poll(() => nearXY(verticesOf(a), shifted(v0.vertices, 11), 0.5), { timeout: 15_000 }).toBe(true);
-    await a.waitSettled();
-    const o5 = await outlines(a);
-    await a.shot('moved');
-    // 6.
+    await setRowToggle(a, 0, 'hide-volume-outline-toggle', false);
+    await moveToCanvas(a);
+    const o5a = await outlines(a);
+    await setRowToggle(a, 0, 'hide-volume-outline-toggle', true);
     await a.testId('hide-volume-row-check').check();
     await a.testId('hide-volume-delete-selected').click();
     await a.testId('dialog-confirm').click();
     await expect(a.testId('hide-volume-row')).toHaveCount(0);
-    await expect.poll(async () => (await outlines(a)).length).toBe(0);
-    const o6 = await outlines(a);
-    log('FT-4406', { o0, v0, o1, px, hit, o3, o4, o5, o6 });
+    await a.page.waitForTimeout(300);
+    const o5b = await outlines(a);
+    log('FT-4406', { o0, v0, o1a, o1, px, hit, o3a, o3b, o4, o5a, o5b });
     const want = [...v0.vertices.map(([x, y]) => [x, y, v0.bottom]), ...v0.vertices.map(([x, y]) => [x, y, v0.top])];
-    const near3 = (got: readonly (readonly number[])[], dx: number, tol: number): boolean => got.length === want.length && got.every((p, i) => Math.abs(p[0]! - (want[i]![0]! + dx)) <= tol && Math.abs(p[1]! - want[i]![1]!) <= tol && Math.abs(p[2]! - want[i]![2]!) <= 0.01);
+    const near3 = (got: readonly (readonly number[])[], tol: number, dxOf: (i: number) => number = () => 0): boolean =>
+      got.length === want.length && got.every((p, i) => Math.abs(p[0]! - (want[i]![0]! + dxOf(i))) <= tol && Math.abs(p[1]! - want[i]![1]!) <= tol && Math.abs(p[2]! - want[i]![2]!) <= 0.01);
+    const CYAN = 0x00e5ff;
     expect.soft(o0).toHaveLength(0);
+    expect.soft(o1a).toHaveLength(0);
     expect.soft(o1).toHaveLength(1);
-    expect.soft(o1[0]).toMatchObject({ segments: 12, color: 0xe5534b, widthPx: 2, dashed: false, halo: false });
-    expect.soft(near3(o1[0]?.points ?? [], 0, 0.01)).toBe(true);
+    expect.soft(o1[0]).toMatchObject({ segments: 12, color: CYAN, widthPx: 1.5 });
+    expect.soft(near3(o1[0]?.points ?? [], 0.01)).toBe(true);
     expect.soft(hit?.kind).toBe('cloud');
-    expect.soft(o3).toHaveLength(1);
-    expect.soft(o3[0]).toMatchObject({ segments: 12, color: 0xe5534b, widthPx: 1.5, dashed: true, halo: false });
-    expect.soft(o4[0]).toMatchObject({ widthPx: 3, dashed: false, halo: true });
-    expect.soft(o5[0]?.segments).toBe(12);
-    expect.soft(near3(o5[0]?.points ?? [], 11, 0.5)).toBe(true);
-    expect.soft(o6).toHaveLength(0);
+    for (const o of [o3a, o3b]) {
+      expect.soft(o).toHaveLength(1);
+      expect.soft(o[0]).toMatchObject({ segments: 12, color: CYAN, widthPx: 1.5 });
+      expect.soft(JSON.stringify(o[0]?.points)).toBe(JSON.stringify(o1[0]?.points));
+    }
+    expect.soft(o4).toHaveLength(1);
+    expect.soft(o4[0]?.color).toBe(CYAN);
+    // x の大きい側(頂点 1・2 と上面の 5・6)が +1 m。
+    expect.soft(near3(o4[0]?.points ?? [], 0.05, (i) => ([1, 2, 5, 6].includes(i) ? 1 : 0))).toBe(true);
+    expect.soft(o5a).toHaveLength(0);
+    expect.soft(o5b).toHaveLength(0);
   });
 });

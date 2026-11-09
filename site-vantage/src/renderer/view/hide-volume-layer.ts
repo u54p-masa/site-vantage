@@ -1,8 +1,8 @@
 // スペースクリアの立体の枠線を 3D 表示に描く層(詳細設計 §62.14、機能設計 §62.14)。移植元は mmview2 の pc-hide-volume-scene.ts(PcHideOutlineScene)。
 // three に触るのはこのファイルだけ。状態は HideVolumeLayerState で受け、HideVolumeService も CloudView も知らない。
-// 線は LineSegments2(画面 px の太さ)で、手前の段(LessEqualDepth・不透明度 1)と奥の段(GreaterDepth・不透明度 0.35)の 2 回で描き分ける。
+// 線は LineSegments2(画面 px の太さ)で、手前の段(LessEqualDepth・実線)と奥の段(GreaterDepth・点線)の 2 回で描き分ける(どちらも不透明度 1)。
 // 群を描く項目の原点に置き、線分は原点からの相対の単精度で作る(CropLayer と同じ桁落ちの避け方)。
-// 縞の塗り(詳細設計 §62.24)は同じ群の子の群に置き、項目ごとに使い回す(枠線の作り直しでは触らない)。
+// 縞の塗りと高さのドラッグ中の水色の上面(詳細設計 §62.24)は同じ群の子の群に置き、塗りは項目ごとに使い回す(枠線の作り直しでは触らない)。
 import { BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, GreaterDepth, Group, LessEqualDepth, Mesh, MeshBasicMaterial, Plane, RepeatWrapping, SRGBColorSpace, Vector3, type DepthModes, type Scene } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -11,7 +11,7 @@ import type { HideFillMode } from '../../shared/bridge-api.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { HideFillFaceProbe } from '../../shared/test-probe.ts';
 import { HIDE_FILL_OPACITY, HIDE_FILL_TEXTURE_PX, HIDE_FILL_TILE_M, drawHideStripes, hideFillClipped, hideFillFaces, type HideFillArrays } from './hide-volume-fill.ts';
-import { HIDE_MAX_VERTICES, HIDE_OUTLINE_DASH_M, HIDE_PREVIEW_PX, HIDE_OUTLINE_HALO_COLOR, HIDE_OUTLINE_OCCLUDED_OPACITY, HIDE_OUTLINE_PX, hideOrigin, hideOutlineHasTop, hideOutlineItems, hideOutlineSegments, hideOutlineStyle, type HideClipPlane, type HideOutlineItem, type HideVolumeLayerState } from './hide-volume.ts';
+import { HIDE_MAX_VERTICES, HIDE_OUTLINE_COLOR, HIDE_OUTLINE_DASH_M, HIDE_PREVIEW_PX, hideOrigin, hideOutlineHasTop, hideOutlineItems, hideOutlineSegments, hideOutlineStyle, type HideClipPlane, type HideOutlineItem, type HideVolumeLayerState } from './hide-volume.ts';
 import { FRAME_RENDER_ORDER } from './model3d/model3d-layer.ts';
 
 export const HIDE_OUTLINE_GROUP_NAME = 'sv-hide-volume-outline';
@@ -19,6 +19,8 @@ export const HIDE_OUTLINE_GROUP_NAME = 'sv-hide-volume-outline';
 export const HIDE_FILL_GROUP_NAME = 'sv-hide-volume-fill';
 /** 塗りの描く順: 透過のモデル・メッシュの後、枠線とバウンディングボックス・選択の枠の前(詳細設計 §62.24.4)。 */
 export const HIDE_FILL_RENDER_ORDER = FRAME_RENDER_ORDER - 1;
+/** 高さのドラッグ中の水色の上面の不透明度(mmview2 createTopFace。詳細設計 §62.24.6)。 */
+export const HIDE_TOP_FACE_OPACITY = 0.3;
 
 /** 試験の口の項目 1 つ(詳細設計 §62.14.8)。 */
 export interface HideOutlineProbeItem {
@@ -28,8 +30,6 @@ export interface HideOutlineProbeItem {
   readonly points: readonly (readonly [number, number, number])[];
   readonly color: number;
   readonly widthPx: number;
-  readonly dashed: boolean;
-  readonly halo: boolean;
 }
 
 /** 試験の口のプレビュー(詳細設計 §62.14.8)。 */
@@ -88,6 +88,10 @@ export class HideVolumeLayer {
   #fillMaterial: MeshBasicMaterial | null = null;
   #fillTexture: CanvasTexture | null = null;
   #topFill = false;
+  /** 高さのドラッグ中の水色の上面(プレビューの底面の三角形を上面の高さに置いたもの。プレビューが無ければ null)と、その鍵・材質。 */
+  #plainTop: Mesh | null = null;
+  #plainTopKey = '';
+  #plainTopMaterial: MeshBasicMaterial | null = null;
 
   constructor(scene?: Scene) {
     this.group.name = HIDE_OUTLINE_GROUP_NAME;
@@ -128,13 +132,9 @@ export class HideVolumeLayer {
         const geometry = new LineSegmentsGeometry();
         geometry.setPositions(positions);
         this.#geometries.push(geometry);
-        for (const [depthFunc, opacity] of [
-          [LessEqualDepth, 1],
-          [GreaterDepth, HIDE_OUTLINE_OCCLUDED_OPACITY],
-        ] as const) {
-          if (style.halo) this.#addLine(geometry, this.#material(HIDE_OUTLINE_HALO_COLOR, HIDE_OUTLINE_PX.halo, false, depthFunc, opacity));
-          this.#addLine(geometry, this.#material(style.color, widthPx, style.dashed, depthFunc, opacity));
-        }
+        // 見える部分は実線、点群・3D モデル・パノラマに隠れた部分は点線(比較が排他なので 1 画素に出るのはどちらか一方)。
+        this.#addLine(geometry, this.#material(style.color, widthPx, false, LessEqualDepth));
+        this.#addLine(geometry, this.#material(style.color, widthPx, true, GreaterDepth));
       }
     }
   }
@@ -145,10 +145,16 @@ export class HideVolumeLayer {
     this.#apply({ planes, width, height });
   }
 
-  /** 高さのドラッグ中か(詳細設計 §62.24.6)。真の間はプレビューの縞の上面を隠す(水色の上面はハンドルの層が描く)。geometry は作り直さない。 */
+  /** 高さのドラッグ中か(詳細設計 §62.24.6)。真の間は水色の上面を出し、プレビューの縞の上面を隠す。geometry は作り直さない。 */
   setTopFill(on: boolean): void {
     this.#topFill = on;
+    if (this.#plainTop !== null) this.#plainTop.visible = on;
     for (const f of this.#fills) if (f.item.preview && f.top !== null) f.top.visible = !on;
+  }
+
+  /** 水色の上面のメッシュ(試験で材質と見え方を確かめる。プレビューが無ければ null)。 */
+  plainTop(): Mesh | null {
+    return this.#plainTop;
   }
 
   /** 試験の口の fill(詳細設計 §62.24.9)。プライマリの切り取りのどれか 1 枚の外に収まる項目は除く。 */
@@ -189,7 +195,7 @@ export class HideVolumeLayer {
       .filter((item) => !item.preview)
       .map((item) => {
         const style = hideOutlineStyle(item);
-        return { id: item.id, ...probeShape(item), color: style.color, widthPx: style.widthPx, dashed: style.dashed, halo: style.halo };
+        return { id: item.id, ...probeShape(item), color: style.color, widthPx: style.widthPx };
       });
   }
 
@@ -216,6 +222,9 @@ export class HideVolumeLayer {
     this.#key = '';
     for (const f of this.#fills) this.#dropFill(f);
     this.#fills = [];
+    this.#dropPlainTop();
+    this.#plainTopMaterial?.dispose();
+    this.#plainTopMaterial = null;
     this.#fillMaterial?.dispose();
     this.#fillTexture?.dispose();
     this.#fillMaterial = null;
@@ -242,7 +251,51 @@ export class HideVolumeLayer {
     // 描く順を項目の順にそろえる(群の子の並び)。
     for (const o of [...this.#fillGroup.children]) o.removeFromParent();
     for (const f of next) for (const m of [f.bottom, f.top, f.sides]) if (m !== null) this.#fillGroup.add(m);
+    this.#updatePlainTop(items.find((x) => x.preview) ?? null, origin);
     this.setTopFill(this.#topFill);
+  }
+
+  /** 水色の上面: プレビューの鍵が変わったときだけ作り直す(詳細設計 §62.24.6)。 */
+  #updatePlainTop(item: HideOutlineItem | null, origin: Vec3): void {
+    const key = item === null ? '' : JSON.stringify([item.vertices, item.bottom, item.top, origin]);
+    if (key === this.#plainTopKey) {
+      if (this.#plainTop !== null) this.#fillGroup.add(this.#plainTop);
+      return;
+    }
+    this.#plainTopKey = key;
+    this.#dropPlainTop();
+    if (item === null) return;
+    const bottom = hideFillFaces(item, 'bottom', origin).bottom;
+    if (bottom === null) return;
+    const positions = Float32Array.from(bottom.positions);
+    const dz = item.top - item.bottom;
+    for (let i = 2; i < positions.length; i += 3) positions[i] = positions[i]! + dz;
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    const mesh = new Mesh(geometry, this.#sharedPlainTopMaterial());
+    mesh.renderOrder = HIDE_FILL_RENDER_ORDER;
+    mesh.frustumCulled = false;
+    mesh.raycast = noRaycast;
+    mesh.visible = this.#topFill;
+    this.#plainTop = mesh;
+    this.#fillGroup.add(mesh);
+  }
+
+  #dropPlainTop(): void {
+    if (this.#plainTop === null) return;
+    this.#plainTop.removeFromParent();
+    this.#plainTop.geometry.dispose();
+    this.#plainTop = null;
+  }
+
+  /** 水色の上面の材質(mmview2 createTopFace と同じ。深度を比べて点群・3D モデル・パノラマに隠れる。縞なし)。 */
+  #sharedPlainTopMaterial(): MeshBasicMaterial {
+    if (this.#plainTopMaterial !== null) return this.#plainTopMaterial;
+    const m = new MeshBasicMaterial({ color: HIDE_OUTLINE_COLOR, opacity: HIDE_TOP_FACE_OPACITY, transparent: true, side: DoubleSide, depthTest: true, depthWrite: false });
+    m.depthFunc = LessEqualDepth;
+    m.clippingPlanes = this.#planes;
+    this.#plainTopMaterial = m;
+    return m;
   }
 
   #makeFill(key: string, item: HideOutlineItem, mode: HideFillMode, origin: Vec3): FillEntry {
@@ -314,8 +367,8 @@ export class HideVolumeLayer {
     });
   }
 
-  #material(color: number, widthPx: number, dashed: boolean, depthFunc: DepthModes, opacity: number): LineMaterial {
-    const m = new LineMaterial({ color: new Color(color).getHex(), linewidth: widthPx, transparent: true, opacity, depthTest: true, depthWrite: false, dashed, dashSize: HIDE_OUTLINE_DASH_M.dash, gapSize: HIDE_OUTLINE_DASH_M.gap });
+  #material(color: number, widthPx: number, dashed: boolean, depthFunc: DepthModes): LineMaterial {
+    const m = new LineMaterial({ color: new Color(color).getHex(), linewidth: widthPx, transparent: true, opacity: 1, depthTest: true, depthWrite: false, dashed, dashSize: HIDE_OUTLINE_DASH_M.dash, gapSize: HIDE_OUTLINE_DASH_M.gap });
     m.depthFunc = depthFunc;
     m.resolution.set(this.#view.width, this.#view.height);
     m.clippingPlanes = this.#planes;

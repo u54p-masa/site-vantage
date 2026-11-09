@@ -1,4 +1,4 @@
-// スペースクリアの純関数・材質・CloudView・2D フロアマップ・ピックの条件(詳細設計 §62.4〜§62.6・§62.9。単体試験仕様 test-unit/hide-volume.yml の UT-6853〜UT-6857・UT-6862・UT-6863・UT-6868)。3D 表示の枠線の純関数(詳細設計 §62.14。UT-6869〜UT-6873)。
+// スペースクリアの純関数・材質・CloudView・ピックの条件(詳細設計 §62.4〜§62.6。単体試験仕様 test-unit/hide-volume.yml の UT-6853〜UT-6857・UT-6863)。立体を見る視点(§62.4。hide-volume-5.yml の UT-7287・UT-7288)。3D 表示の枠線の純関数(詳細設計 §62.14。UT-6869〜UT-6873)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FloatType, Matrix4, NearestFilter, PerspectiveCamera, Scene, type BufferGeometry, type Points, type ShaderMaterial } from 'three';
@@ -12,12 +12,10 @@ import { CloudView, type NodeLoader } from '../../../src/renderer/view/cloud-vie
 import {
   HIDE_OUTLINE_COLOR,
   HIDE_OUTLINE_HOVER_COLOR,
-  HIDE_PREVIEW_COLOR,
   HIDE_PREVIEW_PX,
   HIDE_OUTLINE_DASH_M,
-  HIDE_OUTLINE_HALO_COLOR,
-  HIDE_OUTLINE_OCCLUDED_OPACITY,
   HIDE_OUTLINE_PX,
+  HIDE_VIEWPOINT,
   HIDE_TABLE_HEIGHT,
   HIDE_TABLE_WIDTH,
   hideClipPlanes,
@@ -27,14 +25,15 @@ import {
   hiddenByShapes,
   hideNodeMatrix,
   hideOrigin,
-  hideVolumeSphere,
+  effectiveFovDeg,
+  hideViewpoint,
+  hideVolumeBox,
   nextHideName,
   packHideTable,
   shapeContains,
   type HideShape,
 } from '../../../src/renderer/view/hide-volume.ts';
 import type { LodSelector } from '../../../src/renderer/view/lod-selector.ts';
-import { MAP_HIDE_COLOR, MapHideInput, layoutMapHide, pickMapHide, translateVolume } from '../../../src/renderer/view/map-hide-volume.ts';
 import type { DecodedNode } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 
@@ -213,23 +212,6 @@ describe('UT-6857 CloudView.setHideShapes・hideShapes・hiddenAt', () => {
   });
 });
 
-describe('UT-6862 layoutMapHide・pickMapHide・translateVolume', () => {
-  const vol = (id: string, x0: number, y0: number, x1: number, y1: number, enabled = true): HideVolume => ({ id, name: id, shape: 'polygon', ...sq(x0, y0, x1, y1), enabled });
-  it('a〜c', () => {
-    const vols = [vol('a', 0, 0, 10, 10), vol('b', 20, 20, 30, 30), vol('c', 5, 5, 15, 15, false)];
-    const layout = layoutMapHide(vols, (x, y) => [x * 2, -y], 'b');
-    expect(layout.map((s) => s.id)).toEqual(['a', 'c']);
-    expect(layout[0]!.points[2]).toEqual([20, -10]);
-    expect(layout[1]!.enabled).toBe(false);
-    expect(pickMapHide(layout, 16, -8)).toBe('c');
-    expect(pickMapHide(layout, 4, -2)).toBe('a');
-    expect(pickMapHide(layout, 100, -100)).toBeNull();
-    const moved = translateVolume(vols[0]!, 1, -1);
-    expect(moved.vertices[2]).toEqual([11, 9]);
-    expect({ ...moved, vertices: [] }).toEqual({ ...vols[0]!, vertices: [] });
-  });
-});
-
 describe('UT-6863 ピックの accept はクロップと天井だけで、計測の accept だけが断面の走査のために立体の中を落とし、#shownAt と hiddenAt は描かない点の条件の 1 か所を使う', () => {
   it('原文', () => {
     const src = readFileSync(join(process.cwd(), 'src', 'renderer', 'view', 'site-view-controller.ts'), 'utf8');
@@ -245,98 +227,36 @@ describe('UT-6863 ピックの accept はクロップと天井だけで、計測
   });
 });
 
-describe('UT-6865 MapHideInput', () => {
-  const vol = (id: string, x0: number, y0: number, x1: number, y1: number): HideVolume => ({ id, name: id, shape: 'polygon', ...sq(x0, y0, x1, y1), enabled: true });
-  const make = () => {
-    const vols = [vol('a', 0, 0, 10, 10), vol('b', 20, 0, 30, 10)];
-    let selected: string | null = 'a';
-    let editing = false;
-    const port = {
-      volumes: () => vols,
-      selectedId: () => selected,
-      editing: () => editing,
-      selectVolume: vi.fn((id: string | null) => void (selected = id)),
-      mapMove: vi.fn(),
-      mapCancel: vi.fn(),
-    };
-    const input = new MapHideInput(port, 4);
-    input.setLayout(layoutMapHide(vols, (x, y) => [x, y], null));
-    return { input, port, setEditing: (v: boolean) => (editing = v), selected: () => selected };
-  };
-  it('a. ドラッグにしない押下', () => {
-    const h = make();
-    expect(h.input.down(25, 5, [25, 5])).toBe(false);
-    expect(h.input.down(50, 5, [50, 5])).toBe(false);
-    h.setEditing(true);
-    expect(h.input.down(5, 5, [5, 5])).toBe(false);
-  });
-  it('b. 動かして離す c. 動かさずに離す d. 取り消す', () => {
-    const h = make();
-    expect(h.input.down(5, 5, [5, 5])).toBe(true);
-    h.input.move(8, 5, [8, 5]);
-    expect(h.port.mapMove).not.toHaveBeenCalled();
-    h.input.move(15, 5, [15, 6]);
-    expect(h.port.mapMove).toHaveBeenLastCalledWith(h.port.volumes()[0], 10, 1, false);
-    expect(h.input.up()).toBe('moved');
-    expect(h.port.mapMove).toHaveBeenLastCalledWith(h.port.volumes()[0], 10, 1, true);
-    // c
-    h.port.mapMove.mockClear();
-    h.input.down(5, 5, [5, 5]);
-    expect(h.input.up()).toBe('click');
-    expect(h.port.mapMove).not.toHaveBeenCalled();
-    // d
-    h.input.down(5, 5, [5, 5]);
-    h.input.move(15, 5, [15, 5]);
-    expect(h.input.cancel()).toBe(true);
-    expect(h.port.mapCancel).toHaveBeenCalledWith(h.port.volumes()[0]);
-    expect(h.input.dragging).toBe(false);
-  });
-  it('e. クリック', () => {
-    const h = make();
-    expect(h.input.click(25, 5)).toBe(true);
-    expect(h.selected()).toBe('b');
-    expect(h.input.click(25, 5)).toBe(false);
-    expect(h.selected()).toBe('b');
-    expect(h.input.click(50, 50)).toBe(false);
-    expect(h.selected()).toBeNull();
-  });
-});
-
-describe('UT-6868 hideVolumeSphere は外接箱の中心と対角の半分の球を返し、半径は 0.1 m 以上', () => {
-  it('a・b', () => {
-    const s = hideVolumeSphere({ vertices: [[0, 0], [4, 0], [4, 2], [1, 3]], bottom: -1, top: 5 });
-    expect(s.center).toEqual([2, 1.5, 2]);
-    expect(s.radius).toBeCloseTo(Math.hypot(4, 3, 6) / 2, 9);
-    expect(hideVolumeSphere({ vertices: [[1, 1], [1, 1], [1, 1]], bottom: 2, top: 2.01 }).radius).toBe(0.1);
-  });
-});
-
 // ---- 3D 表示の枠線(詳細設計 §62.14)----
 
 const vol = (id: string, enabled: boolean, x0 = 0, bottom = 0, top = 3): HideVolume => ({ id, name: id, shape: 'polygon', enabled, vertices: [[x0, 0], [x0 + 2, 0], [x0 + 2, 2], [x0, 2]], bottom, top });
 const tri: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [0, 1]];
 
-describe('UT-6869 hideOutlineItems は一覧の順に全立体を並べ、直している立体をセッションの形の preview に置き換え、追加のセッションを末尾に足す', () => {
+describe('UT-6869 hideOutlineItems は形状の表示とホバーの立体を一覧の順に並べてホバーを最後へ回し、直している立体をセッションの形の preview に置き換え、追加のセッションを末尾に足す', () => {
   const list = [vol('a', true), vol('b', false, 5), vol('c', true, 10)];
-  it('UT-6869 a. selectedId b・hoverId c・session null', () => {
-    const items = hideOutlineItems({ volumes: list, selectedId: 'b', hoverId: 'c', session: null });
-    expect(items.map((i) => i.id)).toEqual(['a', 'b', 'c']);
-    expect(items.map((i) => i.enabled)).toEqual([true, false, true]);
-    expect(items.map((i) => i.selected)).toEqual([false, true, false]);
+  it('UT-6869 a. outlined {b, c}・hoverId a・session null(切りの b も描き、ホバーの a を最後へ)', () => {
+    const items = hideOutlineItems({ volumes: list, outlined: new Set(['b', 'c']), hoverId: 'a', session: null });
+    expect(items.map((i) => i.id)).toEqual(['b', 'c', 'a']);
     expect(items.map((i) => i.hover)).toEqual([false, false, true]);
     expect(items.every((i) => !i.preview)).toBe(true);
+    for (const i of items) {
+      expect(i).not.toHaveProperty('selected');
+      expect(i).not.toHaveProperty('enabled');
+    }
   });
-  it('UT-6869 b. b を直しているセッション', () => {
+  it('UT-6869 b. outlined 空・hoverId null は空の列', () => {
+    expect(hideOutlineItems({ volumes: list, outlined: new Set(), hoverId: null, session: null })).toEqual([]);
+  });
+  it('UT-6869 c. b を直しているセッションは outlined によらずその位置の preview', () => {
     const verts = [[5, 5], [6, 5], [6, 6], [5, 6]] as const;
-    const items = hideOutlineItems({ volumes: list, selectedId: null, hoverId: null, session: { id: 'b', vertices: verts, bottom: 1, top: 4 } });
+    const items = hideOutlineItems({ volumes: list, outlined: new Set(['a', 'c']), hoverId: 'b', session: { id: 'b', vertices: verts, bottom: 1, top: 4 } });
     expect(items.map((i) => i.id)).toEqual(['a', 'b', 'c']);
-    expect(items[1]).toEqual({ id: 'b', vertices: verts, bottom: 1, top: 4, enabled: true, selected: false, hover: false, preview: true });
+    expect(items[1]).toEqual({ id: 'b', vertices: verts, bottom: 1, top: 4, hover: false, preview: true });
   });
-  it('UT-6869 c. 追加のセッションは末尾', () => {
-    const items = hideOutlineItems({ volumes: list, selectedId: 'a', hoverId: null, session: { id: null, vertices: tri, bottom: 0, top: 1 } });
-    expect(items.map((i) => i.id)).toEqual(['a', 'b', 'c', null]);
-    expect(items[3]!.preview).toBe(true);
-    expect(items[0]!.selected).toBe(true);
+  it('UT-6869 d. 追加のセッションは末尾に preview', () => {
+    const items = hideOutlineItems({ volumes: list, outlined: new Set(['a']), hoverId: null, session: { id: null, vertices: tri, bottom: 0, top: 1 } });
+    expect(items.map((i) => i.id)).toEqual(['a', null]);
+    expect(items[1]!.preview).toBe(true);
   });
 });
 
@@ -373,35 +293,23 @@ describe('UT-6870 hideOutlineSegments は底面・上面の閉じた多角形と
   });
 });
 
-describe('UT-6871 枠線の見た目の定数と hideOutlineStyle', () => {
-  it('UT-6871 a. 定数は 2D フロアマップと同じ赤', () => {
-    expect(HIDE_OUTLINE_COLOR).toBe(0xe5534b);
-    const [r, g, b] = MAP_HIDE_COLOR.match(/\d+/g)!.map(Number);
-    expect(((r! << 16) | (g! << 8) | b!) >>> 0).toBe(HIDE_OUTLINE_COLOR);
-    expect(HIDE_OUTLINE_HALO_COLOR).toBe(0xffffff);
-    expect(HIDE_OUTLINE_PX).toEqual({ on: 2, off: 1.5, selected: 3, halo: 5 });
-    expect(HIDE_OUTLINE_DASH_M).toEqual({ dash: 0.15, gap: 0.1 });
-    expect(HIDE_OUTLINE_OCCLUDED_OPACITY).toBe(0.35);
+describe('UT-6871 枠線の見た目の定数は mmview2 の値で、hideOutlineStyle はプレビューを水色の 4 px、ほかをホバーならマゼンタ・でなければ水色の 1.5 px で返す', () => {
+  it('UT-6871 a. 定数', () => {
+    expect(HIDE_OUTLINE_COLOR).toBe(0x00e5ff);
     expect(HIDE_OUTLINE_HOVER_COLOR).toBe(0xff00ff);
-    expect(HIDE_PREVIEW_COLOR).toBe(0x00e5ff);
-    expect(HIDE_PREVIEW_PX).toEqual({ bottom: 3, rest: 1.5 });
+    expect(HIDE_OUTLINE_PX).toBe(1.5);
+    expect(HIDE_PREVIEW_PX).toEqual({ bottom: 4, rest: 1.5 });
+    expect(HIDE_OUTLINE_DASH_M).toEqual({ dash: 0.07, gap: 0.05 });
   });
-  it('UT-6871 b. 入切と選択の 4 通り', () => {
-    const c = HIDE_OUTLINE_COLOR;
-    expect(hideOutlineStyle({ enabled: true, selected: false })).toEqual({ color: c, widthPx: 2, dashed: false, halo: false });
-    expect(hideOutlineStyle({ enabled: false, selected: false })).toEqual({ color: c, widthPx: 1.5, dashed: true, halo: false });
-    expect(hideOutlineStyle({ enabled: true, selected: true })).toEqual({ color: c, widthPx: 3, dashed: false, halo: true });
-    expect(hideOutlineStyle({ enabled: false, selected: true })).toEqual({ color: c, widthPx: 3, dashed: true, halo: true });
-  });
-  it('UT-6871 c. ホバーはマゼンタで太さ・点線・縁は同じ規則', () => {
-    expect(hideOutlineStyle({ enabled: true, selected: false, hover: true })).toEqual({ color: 0xff00ff, widthPx: 2, dashed: false, halo: false });
-    expect(hideOutlineStyle({ enabled: false, selected: true, hover: true })).toEqual({ color: 0xff00ff, widthPx: 3, dashed: true, halo: true });
-  });
-  it('UT-6871 d. プレビューは水色の実線・縁なし', () => {
-    const p = hideOutlineStyle({ enabled: false, selected: true, hover: true, preview: true });
+  it('UT-6871 b〜d. 通常・ホバー・プレビュー', () => {
+    expect(hideOutlineStyle({ hover: false, preview: false })).toEqual({ color: 0x00e5ff, widthPx: 1.5 });
+    expect(hideOutlineStyle({ hover: true, preview: false })).toEqual({ color: 0xff00ff, widthPx: 1.5 });
+    const p = hideOutlineStyle({ hover: false, preview: true });
     expect(p.color).toBe(0x00e5ff);
-    expect(p.dashed).toBe(false);
-    expect(p.halo).toBe(false);
+    expect(p.widthPx).toBe(HIDE_PREVIEW_PX.bottom);
+    expect(HIDE_PREVIEW_PX.rest).toBe(1.5);
+    expect(p).not.toHaveProperty('dashed');
+    expect(p).not.toHaveProperty('halo');
   });
 });
 
@@ -442,27 +350,95 @@ describe('UT-6872 hideClipPlanes はクロップの箱の 6 枚と天井の 1 �
 
 describe('UT-6873 hideOutlineItems と hideOutlineSegments の分岐', () => {
   const list = [vol('a', true), vol('b', true, 5)];
-  it('UT-6873 a. 直している立体の選択・ホバーを無視する', () => {
-    const items = hideOutlineItems({ volumes: list, selectedId: 'a', hoverId: 'a', session: { id: 'a', vertices: tri, bottom: 0, top: 1 } });
-    expect(items[0]).toMatchObject({ id: 'a', preview: true, selected: false, hover: false });
+  it('UT-6873 a. 直している立体のホバーを無視する', () => {
+    const items = hideOutlineItems({ volumes: list, outlined: new Set(['b']), hoverId: 'a', session: { id: 'a', vertices: tri, bottom: 0, top: 1 } });
+    expect(items.map((i) => i.id)).toEqual(['a', 'b']);
+    expect(items[0]).toMatchObject({ id: 'a', preview: true, hover: false });
     expect(items[1]!.preview).toBe(false);
   });
-  it('UT-6873 b. selectedId・hoverId が null なら selected・hover・preview は全部偽', () => {
-    expect(hideOutlineItems({ volumes: list, selectedId: null, hoverId: null, session: null }).every((i) => !i.selected && !i.hover && !i.preview)).toBe(true);
+  it('UT-6873 b. ホバーと形状の表示が重なっても 1 つだけで最後', () => {
+    const items = hideOutlineItems({ volumes: list, outlined: new Set(['a', 'b']), hoverId: 'a', session: null });
+    expect(items.map((i) => i.id)).toEqual(['b', 'a']);
+    expect(items[1]!.hover).toBe(true);
   });
-  it('UT-6873 c. 空の一覧は空の列', () => {
-    expect(hideOutlineItems({ volumes: [], selectedId: null, hoverId: null, session: null })).toEqual([]);
+  it('UT-6873 c. 一覧に無い ID は描かない', () => {
+    expect(hideOutlineItems({ volumes: list, outlined: new Set(['none']), hoverId: 'none', session: null })).toEqual([]);
   });
-  it('UT-6873 d. 空の一覧への追加のセッションは preview の 1 項目だけ', () => {
-    const items = hideOutlineItems({ volumes: [], selectedId: null, hoverId: null, session: { id: null, vertices: tri, bottom: 0, top: 1 } });
+  it('UT-6873 d. 空の一覧は空の列', () => {
+    expect(hideOutlineItems({ volumes: [], outlined: new Set(), hoverId: null, session: null })).toEqual([]);
+  });
+  it('UT-6873 e. 空の一覧への追加のセッションは preview の 1 項目だけ', () => {
+    const items = hideOutlineItems({ volumes: [], outlined: new Set(), hoverId: null, session: { id: null, vertices: tri, bottom: 0, top: 1 } });
     expect(items).toHaveLength(1);
     expect(items[0]!.preview).toBe(true);
   });
-  it('UT-6873 e. 上面 = 底面 + 1e-9 は 9 本、上面 = 底面は 3 本。part で底面だけ・残りだけ', () => {
+  it('UT-6873 f. 上面 = 底面 + 1e-9 は 9 本、上面 = 底面は 3 本。part で底面だけ・残りだけ', () => {
     expect(hideOutlineSegments({ vertices: tri, bottom: 1, top: 1 + 1e-9 }, [0, 0, 0]).length / 6).toBe(9);
     expect(hideOutlineSegments({ vertices: tri, bottom: 1, top: 1 }, [0, 0, 0]).length / 6).toBe(3);
     expect(hideOutlineSegments({ vertices: tri, bottom: 1, top: 2 }, [0, 0, 0], 'bottom').length / 6).toBe(3);
     expect(hideOutlineSegments({ vertices: tri, bottom: 1, top: 2 }, [0, 0, 0], 'rest').length / 6).toBe(6);
     expect(hideOutlineSegments({ vertices: tri, bottom: 1, top: 1 }, [0, 0, 0], 'rest')).toHaveLength(0);
+  });
+});
+
+// ---- 立体を見る視点(詳細設計 §62.4)----
+
+describe('UT-7287 hideVolumeBox は外接矩形 × 底面〜上面の箱、effectiveFovDeg は縦と横の小さいほうを返し不正な値を 90°・縦横比 1 として扱う', () => {
+  it('UT-7287 a. hideVolumeBox', () => {
+    expect(hideVolumeBox({ vertices: [[0, 0], [4, 0], [4, 2], [1, 3]], bottom: -1, top: 5 })).toEqual({ min: [0, 0, -1], max: [4, 3, 5] });
+  });
+  it('UT-7287 b. 縦と横の小さいほう', () => {
+    expect(effectiveFovDeg(60, 2)).toBeCloseTo(60, 9);
+    const h = (2 * Math.atan(Math.tan(Math.PI / 6) * 0.5) * 180) / Math.PI;
+    expect(effectiveFovDeg(60, 0.5)).toBeCloseTo(h, 9);
+    expect(effectiveFovDeg(60, 0.5)).toBeCloseTo(32.204, 3);
+    expect(effectiveFovDeg(60, 1)).toBeCloseTo(60, 9);
+  });
+  it('UT-7287 c. 不正な値', () => {
+    expect(effectiveFovDeg(Number.NaN, 1)).toBeCloseTo(90, 9);
+    expect(effectiveFovDeg(0, 1)).toBeCloseTo(90, 9);
+    expect(effectiveFovDeg(60, Number.NaN)).toBeCloseTo(60, 9);
+    expect(effectiveFovDeg(60, 0)).toBeCloseTo(60, 9);
+  });
+  it('UT-7287 d. HIDE_VIEWPOINT', () => {
+    expect(HIDE_VIEWPOINT).toEqual({ elevationDeg: 45, minRadius: 0.25, minDistance: 1, overheadEps: 0.01 });
+  });
+});
+
+describe('UT-7288 hideViewpoint は箱の中心を注視点に、今の視点の水平の向きから仰角 45° で距離 r ÷ sin(実効の視野角 ÷ 2)(下限 1 m)に置く', () => {
+  const B = { min: [0, 0, 0] as Vec3, max: [2, 2, 2] as Vec3 };
+  const cam = { position: [11, 1, 1] as Vec3, yaw: 180, pitch: 0, fov: 60 };
+  const close = (got: readonly number[], want: readonly number[]): void => got.forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 9));
+  const c45 = Math.SQRT1_2;
+  it('UT-7288 a. 透視・aspect 2', () => {
+    const v = hideViewpoint(B, cam, 2);
+    close(v.target, [1, 1, 1]);
+    const d = Math.sqrt(3) / Math.sin(Math.PI / 6);
+    close(v.camera.position, [1 + d * c45, 1, 1 + d * c45]);
+    expect(v.camera.pitch).toBe(-45);
+    expect(v.camera.yaw).toBeCloseTo(180, 9);
+    expect(v.camera.fov).toBe(60);
+  });
+  it('UT-7288 b. aspect 0.5 は横の視野角で距離を決める', () => {
+    const v = hideViewpoint(B, cam, 0.5);
+    const theta = (2 * Math.atan(Math.tan(Math.PI / 6) * 0.5) * 180) / Math.PI;
+    const d = Math.sqrt(3) / Math.sin(((theta / 2) * Math.PI) / 180);
+    expect(Math.hypot(v.camera.position[0] - 1, v.camera.position[1] - 1, v.camera.position[2] - 1)).toBeCloseTo(d, 9);
+    expect(theta / 2).toBeCloseTo(16.102, 3);
+  });
+  it('UT-7288 c. 1 点の箱は距離の下限 1 m', () => {
+    const v = hideViewpoint({ min: [5, 5, 5], max: [5, 5, 5] }, cam, 2);
+    expect(Math.hypot(v.camera.position[0] - 5, v.camera.position[1] - 5, v.camera.position[2] - 5)).toBeCloseTo(1, 9);
+  });
+  it('UT-7288 d. 真上近くは今の yaw の逆の向き', () => {
+    const v = hideViewpoint(B, { position: [1.005, 1, 9], yaw: 90, pitch: -89, fov: 60 }, 2);
+    const d = Math.sqrt(3) / Math.sin(Math.PI / 6);
+    close(v.camera.position, [1, 1 - d * c45, 1 + d * c45]);
+    expect(v.camera.yaw).toBeCloseTo(90, 9);
+  });
+  it('UT-7288 e. 平行投影のカメラでも orthoHeight を持たせない', () => {
+    const v = hideViewpoint(B, { ...cam, orthoHeight: 20 }, 2);
+    expect(v.camera).not.toHaveProperty('orthoHeight');
+    close(v.camera.position, hideViewpoint(B, cam, 2).camera.position);
   });
 });

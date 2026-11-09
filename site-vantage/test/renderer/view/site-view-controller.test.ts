@@ -1800,3 +1800,52 @@ describe('UT-276 全体を表示は今の向きのまま見せる範囲の 8 頂
     expect(h.c.navigator.camera).toEqual(fitView({ min: [0, 0, 0], max: [80, 80, 80] }, 2).camera);
   });
 });
+
+describe('UT-7465 dblclick の列・包み・useHideSession・placeViewAt', () => {
+  const withDbl = (name: string, result: boolean, log: string[]): PointerClaim => ({ ...claimOf(name, false, log), dblclick: () => (log.push(`${name}.dblclick`), result) });
+  it('a. combineClaims は先から問い、最初に真を返した持ち手で止める', () => {
+    const log: string[] = [];
+    const c = combineClaims([withDbl('A', false, log), withDbl('B', true, log), withDbl('C', true, log)]);
+    expect(c.dblclick!(1, 2)).toBe(true);
+    expect(log).toEqual(['A.dblclick', 'B.dblclick']);
+    expect(combineClaims([claimOf('X', false, [])]).dblclick!(0, 0)).toBe(false);
+  });
+  it('b・c. useHideSession は持ち手を先頭へ入れ、包みは dblclick をそのまま渡し、セッションの間はクロップの持ち手を退かせる', () => {
+    const h = cropHarness();
+    let active = true;
+    const log: string[] = [];
+    const hide = { ...withDbl('hide', true, log), active: () => active, placing: () => false, cursor: () => '' };
+    const off = h.c.useHideSession(hide);
+    const list = h.c.pointerClaims;
+    expect(list[0]!.dblclick!(3, 4)).toBe(true);
+    expect(log).toContain('hide.dblclick');
+    // クロップの持ち手の位置(先頭の次)は、セッションの間 down で偽を返す包みに替わる
+    const quiet = list[1]!;
+    expect(list).not.toContain(h.c.crop);
+    const cropDown = vi.spyOn(h.c.crop, 'down');
+    expect(quiet.down(0, 0, 0, LEFT)).toBe(false);
+    expect(cropDown).not.toHaveBeenCalled();
+    expect(quiet.dblclick!(0, 0)).toBe(false);
+    active = false;
+    quiet.down(0, 0, 0, LEFT);
+    expect(cropDown).toHaveBeenCalledTimes(1);
+    off();
+    expect(h.c.pointerClaims).toContain(h.c.crop);
+  });
+  it('d. placeViewAt は視点を置いて fitSphere と同じ後処理をする', () => {
+    const h = cropHarness();
+    const target: [number, number, number] = [4, 4, 4];
+    const cam = { position: [0, -5, 9] as [number, number, number], yaw: 90, pitch: -45, fov: 60 };
+    const re = vi.spyOn(h.c, 'reselectNow');
+    expect(h.c.userMoved).toBe(false);
+    h.c.placeViewAt(cam, target);
+    closeCam(h.c.navigator.camera, cam);
+    expect(h.c.userMoved).toBe(true);
+    expect(re).toHaveBeenCalledTimes(1);
+    const g = cropHarness();
+    const re2 = vi.spyOn(g.c, 'reselectNow');
+    g.c.fitSphere(target, 1);
+    expect(re2).toHaveBeenCalledTimes(re.mock.calls.length);
+    expect(g.c.userMoved).toBe(true);
+  });
+});

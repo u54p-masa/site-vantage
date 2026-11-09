@@ -1,7 +1,24 @@
 // hide-volume-handles.ts(詳細設計 §62.17〜§62.19。単体試験仕様 test-unit/hide-volume-2.yml の UT-7225・UT-7226 と hide-volume-3.yml の UT-7228〜UT-7235)。
 // WebGL の無い three のカメラ・実物の TransformGizmo・セッションの純関数で持ち手を組み、拾う口だけを偽にする(偽は Pickable の形のまま)。
-import { Mesh, OrthographicCamera, Raycaster, Scene, Vector3 } from 'three';
+// 単体試験仕様 hide-volume-5.yml の UT-7450〜UT-7456 もここに置く。relocationPlan・pickNearest・fitPlaneAt は実物を包んだ spy にする。
+import { LineSegments, Mesh, type MeshBasicMaterial, OrthographicCamera, Raycaster, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+vi.mock('../../../src/renderer/view/model3d/relocation.ts', async (orig) => {
+  const a = await orig<typeof import('../../../src/renderer/view/model3d/relocation.ts')>();
+  return { ...a, relocationPlan: vi.fn(a.relocationPlan) };
+});
+vi.mock('../../../src/renderer/view/pick.ts', async (orig) => {
+  const a = await orig<typeof import('../../../src/renderer/view/pick.ts')>();
+  return { ...a, pickNearest: vi.fn(a.pickNearest) };
+});
+vi.mock('../../../src/renderer/view/model3d/plane-fit.ts', async (orig) => {
+  const a = await orig<typeof import('../../../src/renderer/view/model3d/plane-fit.ts')>();
+  return { ...a, fitPlaneAt: vi.fn(a.fitPlaneAt) };
+});
+import { relocationPlan } from '../../../src/renderer/view/model3d/relocation.ts';
+import { pickNearest } from '../../../src/renderer/view/pick.ts';
+import { fitPlaneAt } from '../../../src/renderer/view/model3d/plane-fit.ts';
+import { hideRectFrame, hideRectVertices } from '../../../src/shared/hide-volume.ts';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
 import { screenRayDir } from '../../../src/renderer/view/cloud-camera.ts';
@@ -18,9 +35,9 @@ import {
   type HideHandleView,
   type HideSessionInputDeps,
 } from '../../../src/renderer/view/hide-volume-handles.ts';
-import { type HideSession, type HideSessionShape, setMode, setRelocation, setSpace, startCreateSession, startEditSession, toPolygon, withShape, removeVertex, selectVertex } from '../../../src/renderer/view/hide-volume-session.ts';
+import { type HideSession, type HideSessionShape, hidePivotPlate, insertVertex, rejectWith, setMode, setRelocation, setSpace, startCreateSession, startEditSession, toPolygon, withShape, selectVertex } from '../../../src/renderer/view/hide-volume-session.ts';
 import { TransformGizmo, gizmoProbeHandles } from '../../../src/renderer/view/model3d/gizmo.ts';
-import { OVERLAY_RENDER_ORDER } from '../../../src/renderer/view/model3d/model3d-layer.ts';
+import { OVERLAY_RENDER_ORDER, relocationAxisLength } from '../../../src/renderer/view/model3d/model3d-layer.ts';
 import { PICK_RADIUS_PX, type PickHit, type PickQuery, type Pickable } from '../../../src/renderer/view/pick.ts';
 import { createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
@@ -56,14 +73,15 @@ function harness(session0: HideSession | null, o: { cloud?: CloudCamera; hit?: P
   const hit = o.hit === undefined ? null : o.hit;
   const cloudHit = o.cloudHit === undefined ? hit : o.cloudHit;
   const cloudPickable: Pickable = { pick: vi.fn(() => cloudHit) };
-  const meshPickable: Pickable = { pick: vi.fn(() => hit) };
   const gizmo = new TransformGizmo();
   const layer = { update: vi.fn<HideHandleLayer['update']>() };
-  const scheduled: (() => void)[] = [];
   const deps: HideSessionInputDeps = {
     session: () => s,
     setShape: vi.fn((shape, notice) => {
       if (s !== null && s.shape !== null) s = withShape(s, shape, notice);
+    }),
+    reject: vi.fn((notice) => {
+      if (s !== null) s = rejectWith(s, notice);
     }),
     selectVertex: vi.fn((i) => {
       if (s !== null) s = selectVertex(s, i);
@@ -88,23 +106,19 @@ function harness(session0: HideSession | null, o: { cloud?: CloudCamera; hit?: P
       return v.z > 1 ? null : { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H };
     },
     cloudPickable,
-    pickables: () => [cloudPickable, meshPickable],
     drawnNodes: () => [],
     gizmo,
     layer,
+    otherGizmoHit: vi.fn(() => false),
     planeFitFailed: vi.fn(),
     requestRender: vi.fn(),
-    cursorChanged: vi.fn(),
-    schedule: (fn) => {
-      scheduled.push(fn);
-      return scheduled.length;
-    },
-    cancelSchedule: () => undefined,
-  };
-  const runTimers = (): void => {
-    for (const f of scheduled.splice(0)) f();
   };
   const input = new HideSessionInput(deps);
+  /** 移動を控えて描く前に当てる(持ち手は移動を prepareFrame で当てる)。 */
+  const drag = (x: number, y: number): void => {
+    input.move(x, y);
+    input.prepareFrame();
+  };
   return {
     input,
     deps,
@@ -118,10 +132,11 @@ function harness(session0: HideSession | null, o: { cloud?: CloudCamera; hit?: P
       s = v;
     },
     px: (p: Vec3) => deps.project(p)!,
-    runTimers,
+    drag,
   };
 }
 
+const hideProxyPoseX = (shape: HideSessionShape): number => (shape.vertices[0]![0] + shape.vertices[2]![0]) / 2;
 const handleOf = (hs: readonly HideHandle[], kind: HideHandle['kind'], index = 0): HideHandle => hs.find((h) => h.kind === kind && h.index === index)!;
 
 describe('UT-7228 placeHideHandles・hideMarkerPoints', () => {
@@ -144,22 +159,25 @@ describe('UT-7228 placeHideHandles・hideMarkerPoints', () => {
 });
 
 describe('UT-7229 pickHideHandle の順', () => {
-  const h = (kind: HideHandle['kind'], x: number, index = 0): HideHandle => ({ kind, index, x, y: 0, p: [0, 0, 0], selected: false });
-  it('a〜d', () => {
-    // 高さは 16 px 以内で頂点より先
-    expect(pickHideHandle([h('vertex', 0), h('height', 15)], 0, 0)!.kind).toBe('height');
-    expect(pickHideHandle([h('vertex', 0), h('height', 17)], 0, 0)!.kind).toBe('vertex');
-    // 頂点・角は 14 px、中点より先
-    expect(pickHideHandle([h('mid', 0), h('corner', 13)], 0, 0)!.kind).toBe('corner');
-    expect(pickHideHandle([h('mid', 0), h('vertex', 15)], 0, 0)!.kind).toBe('mid');
-    // 同じ種類は近いもの
-    expect(pickHideHandle([h('vertex', 10, 0), h('vertex', 3, 1)], 0, 0)!.index).toBe(1);
-    expect(pickHideHandle([h('mid', 15)], 0, 0)).toBeNull();
+  const h = (kind: HideHandle['kind'], index: number, x: number, y: number): HideHandle => ({ kind, index, x, y, p: [0, 0, 0], selected: false });
+  const hs = [h('height', 0, 100, 100), h('vertex', 0, 110, 100), h('vertex', 1, 130, 100), h('mid', 0, 100, 120)];
+  const at = (x: number, y: number): string | null => {
+    const r = pickHideHandle(hs, x, y);
+    return r === null ? null : `${r.kind}${r.index}`;
+  };
+  it('a〜h. 頂点・角(14 px)→ 高さ(16 px)→ 中点(14 px)', () => {
+    expect(at(105, 100)).toBe('vertex0');
+    expect(at(100, 90)).toBe('height0');
+    expect(at(100, 116)).toBe('height0');
+    expect(at(100, 116.1)).toBe('mid0');
+    expect(at(124, 100)).toBe('vertex1');
+    expect(at(96, 100)).toBe('vertex0');
+    expect(at(100, 134.1)).toBeNull();
+    expect(pickHideHandle([], 0, 0)).toBeNull();
   });
 });
-
 describe('UT-7230 HideSessionInput の down と click', () => {
-  it('a. セッションが無い・置く前・左でない・修飾キー付きは次へ渡す', () => {
+  it('a. セッションが無い・置く前・左でない・3D モデルのギズモの上は次へ渡す。修飾キーは見ない', () => {
     const h = harness(null);
     expect(h.input.down(0, 0, 0, LEFT)).toBe(false);
     h.s = startCreateSession('N', null);
@@ -167,23 +185,29 @@ describe('UT-7230 HideSessionInput の down と click', () => {
     h.s = rectSession();
     const c = h.px([1, 1, 0]);
     expect(h.input.down(c.x, c.y, 0, RIGHT)).toBe(false);
-    expect(h.input.down(c.x, c.y, 0, { ...LEFT, shift: true })).toBe(false);
-    expect(h.input.down(c.x, c.y, 0, { ...LEFT, alt: true })).toBe(false);
-    // Ctrl は再配置へ回す(形状編集のモードでは取らない)
-    expect(h.input.down(c.x, c.y, 0, CTRL)).toBe(false);
+    // 修飾キーを見ない(Shift・Alt・Ctrl でも形状編集のハンドルを取る)
+    for (const press of [{ ...LEFT, shift: true }, { ...LEFT, alt: true }, CTRL]) {
+      expect(h.input.down(c.x, c.y, 0, press)).toBe(true);
+      h.input.up(c.x, c.y, 1);
+    }
     // ハンドルの外は取らない
     expect(h.input.down(5, 5, 0, LEFT)).toBe(false);
+    // 選んでいる 3D モデルのギズモに当たれば渡す
+    vi.mocked(h.deps.otherGizmoHit).mockReturnValue(true);
+    expect(h.input.down(c.x, c.y, 0, LEFT)).toBe(false);
     expect(h.input.active()).toBe(true);
     expect(h.input.placing()).toBe(false);
   });
-  it('b. 形状編集でハンドルに当たればドラッグを始めて取る', () => {
+  it('b. 形状編集でハンドルに当たればドラッグを始めて取る。カーソルは変えない', () => {
     const h = harness(rectSession());
     const c = h.px([1, 1, 0]);
     expect(h.input.down(c.x, c.y, 0, LEFT)).toBe(true);
     expect(h.input.dragging).toBe(true);
-    expect(h.input.cursor()).toBe('grabbing');
+    expect(h.input.dragKind).toBe('corner');
+    expect(h.input.cursor()).toBe('');
     h.input.up(c.x, c.y, 1);
     expect(h.input.dragging).toBe(false);
+    expect(h.input.dragKind).toBeNull();
   });
   it('c. click は置く前の左だけ点群の当たりで place する', () => {
     const hit: PickHit = { point: [3, 4, 5], depth: 1, source: 'cloud' };
@@ -201,16 +225,15 @@ describe('UT-7230 HideSessionInput の down と click', () => {
     expect(none.deps.place).not.toHaveBeenCalled();
   });
 });
-
 describe('UT-7231 ハンドルのドラッグ', () => {
   it('a. 角は押した時の形から毎回求め直す', () => {
     const h = harness(rectSession());
     const c = h.px([1, 1, 0]);
     h.input.down(c.x, c.y, 0, LEFT);
     const t = h.px([2, 1.5, 0]);
-    h.input.move(t.x, t.y);
-    h.input.move(c.x + 50, c.y);
-    h.input.move(t.x, t.y);
+    h.drag(t.x, t.y);
+    h.drag(c.x + 50, c.y);
+    h.drag(t.x, t.y);
     const v = h.s!.shape!.vertices;
     expect(v[0]).toEqual([-1, -1]);
     expect(v[2]![0]).toBeCloseTo(2, 3);
@@ -218,46 +241,52 @@ describe('UT-7231 ハンドルのドラッグ', () => {
     h.input.up(t.x, t.y, 1);
     expect(h.s!.shape!.kind).toBe('rect');
   });
-  it('b. 中点は最初の移動で頂点を足し、動かさずに離せば何もしない', () => {
+  it('b. 中点は最初の移動で頂点を足し(しきい値なし)、動かさずに離せば何もしない', () => {
     const h = harness(polySession());
     const m = h.px([1, 0, 0]);
     h.input.down(m.x, m.y, 0, LEFT);
-    h.input.move(m.x + 1, m.y);
-    expect(h.s!.shape!.vertices).toHaveLength(4);
-    h.input.up(m.x + 1, m.y, 1);
+    h.input.up(m.x, m.y, 1);
     expect(h.s!.shape!.vertices).toHaveLength(4);
     h.input.down(m.x, m.y, 0, LEFT);
-    const t = h.px([2, 0, 0]);
-    h.input.move(t.x, t.y);
+    h.drag(m.x + 1, m.y);
     expect(h.s!.shape!.vertices).toHaveLength(5);
     expect(h.s!.selected).toBe(2);
+    expect(h.input.dragKind).toBe('mid');
     const t2 = h.px([1.5, 0.2, 0]);
-    h.input.move(t2.x, t2.y);
+    h.drag(t2.x, t2.y);
     expect(h.s!.shape!.vertices).toHaveLength(5);
     expect(h.s!.shape!.vertices[2]![0]).toBeCloseTo(1.5, 3);
     h.input.up(t2.x, t2.y, 1);
     expect(h.s!.notice).toBeNull();
   });
-  it('c. 離した時の自己交差は押した時の形と知らせへ戻す(頂点・中点)', () => {
+  it('c. 移動のたびに自己交差を拒み、最後に受け付けた形で止めて知らせる(離しても戻さない)', () => {
     const h = harness(polySession());
-    const base = h.s!.shape!;
     const v0 = h.px([-1, -1, 0]);
     h.input.down(v0.x, v0.y, 0, LEFT);
     expect(h.s!.selected).toBe(0);
-    const t = h.px([2, 0, 0]);
-    h.input.move(t.x, t.y);
-    h.input.up(t.x, t.y, 1);
-    expect(h.s!.shape).toEqual(base);
+    const ok = h.px([-1.5, -1.5, 0]);
+    h.drag(ok.x, ok.y);
+    const accepted = h.s!.shape!;
+    expect(accepted.vertices[0]![0]).toBeCloseTo(-1.5, 3);
+    const bad = h.px([2, 0, 0]);
+    h.drag(bad.x, bad.y);
+    expect(h.s!.shape).toBe(accepted);
     expect(h.s!.notice).toBe('intersect');
-    // 中点で足した頂点を交差させると戻して選択を外す
-    const m = h.px([0, -1, 0]);
-    h.input.down(m.x, m.y, 0, LEFT);
-    const far = h.px([0, 2, 0]);
-    h.input.move(far.x, far.y);
-    h.input.up(far.x, far.y, 1);
-    expect(h.s!.shape!.vertices).toHaveLength(4);
-    expect(h.s!.notice).toBe('intersect');
-    expect(h.s!.selected).toBeNull();
+    expect(h.input.dragging).toBe(true);
+    // 受け付けられる位置へ戻ると追い、知らせは消える
+    h.drag(ok.x, ok.y + 1);
+    expect(h.s!.notice).toBeNull();
+    h.input.up(ok.x, ok.y + 1, 1);
+    expect(h.s!.shape!.vertices[0]![0]).toBeCloseTo(-1.5, 1);
+    // 中点の最初の移動で交差するなら頂点を足さずに知らせてドラッグを終える
+    const g = harness(polySession());
+    const m = g.px([0, -1, 0]);
+    g.input.down(m.x, m.y, 0, LEFT);
+    const far = g.px([0, 2, 0]);
+    g.drag(far.x, far.y);
+    expect(g.s!.shape!.vertices).toHaveLength(4);
+    expect(g.s!.notice).toBe('intersect');
+    expect(g.input.dragging).toBe(false);
   });
   it('d. 中点の頂点の上限で知らせを出して終える', () => {
     // 中心 (0, 10)・半径 10 の 64 角形(頂点 48 が原点。手前の辺は画面で頂点どうしが 14 px より離れる)
@@ -267,7 +296,7 @@ describe('UT-7231 ハンドルのドラッグ', () => {
     const mid = handleOf(hs, 'mid', 48);
     expect(pickHideHandle(hs, mid.x, mid.y)).toBe(mid);
     h.input.down(mid.x, mid.y, 0, LEFT);
-    h.input.move(mid.x + 20, mid.y + 20);
+    h.drag(mid.x + 20, mid.y + 20);
     expect(h.s!.notice).toBe('vertexLimit');
     expect(h.input.dragging).toBe(false);
   });
@@ -277,7 +306,8 @@ describe('UT-7231 ハンドルのドラッグ', () => {
     h.input.down(top.x, top.y, 0, LEFT);
     expect(h.input.topFill).toBe(true);
     const up = h.px([0, 0, 1.5]);
-    h.input.move(up.x, up.y);
+    h.drag(up.x, up.y);
+    expect(h.layer.update.mock.lastCall![0]!.heightDragging).toBe(true);
     expect(h.s!.shape!.top).toBeCloseTo(1.5, 2);
     // 視線が鉛直線と近すぎる動き(null)は捨てる: 画面の外の遠い点でも上面は跳ばない
     h.input.move(up.x, up.y - 2000);
@@ -290,7 +320,7 @@ describe('UT-7231 ハンドルのドラッグ', () => {
     const h = harness(rectSession(), { cloud });
     const top = h.px([0, 0, 1]);
     h.input.down(top.x, top.y, 0, LEFT);
-    h.input.move(top.x, top.y - 30);
+    h.drag(top.x, top.y - 30);
     const k = (2 * 9 * Math.tan(Math.PI / 6)) / H;
     expect(h.s!.shape!.top).toBeCloseTo(1 + Math.round(30 * k * 1000) / 1000, 2);
     // 平行投影のカメラでも式を決められる
@@ -303,18 +333,24 @@ describe('UT-7231 ハンドルのドラッグ', () => {
     const t = o.px([0, 0, 1]);
     o.input.down(t.x, t.y, 0, LEFT);
     o.input.move(t.x, t.y - 20);
+    o.input.up(t.x, t.y - 20, 1);
     expect(o.s!.shape!.top).toBeCloseTo(1 + (15 / H) * 20, 3);
+    // 1 px の長さが求まらない(画面の高さ 0)なら高さのハンドルを掴まない
+    const z = harness(rectSession(), { cloud });
+    const zt = z.px([0, 0, 1]);
+    z.deps.size = () => ({ width: W, height: 0 });
+    expect(z.input.down(zt.x, zt.y, 0, LEFT)).toBe(false);
   });
 });
-
 describe('UT-7232 key・cancel・passCancel', () => {
   it('a〜d', () => {
     const h = harness(polySession());
     const base = h.s!.shape!;
     const v = h.px([1, 1, 0]);
     h.input.down(v.x, v.y, 0, LEFT);
-    const t = h.px([2, 2, 0]);
-    h.input.move(t.x, t.y);
+    const t = h.px([1.5, 1.5, 0]);
+    h.drag(t.x, t.y);
+    expect(h.s!.shape).not.toEqual(base);
     expect(h.input.key('Enter')).toBe(false);
     expect(h.input.key('Escape')).toBe(true);
     expect(h.s!.shape).toEqual(base);
@@ -331,7 +367,7 @@ describe('UT-7232 key・cancel・passCancel', () => {
     const m = h.px([0, -1, 0]);
     h.input.down(m.x, m.y, 0, LEFT);
     const far = h.px([0, -1.5, 0]);
-    h.input.move(far.x, far.y);
+    h.drag(far.x, far.y);
     expect(h.s!.shape!.vertices).toHaveLength(5);
     h.input.cancel();
     expect(h.s!.shape).toEqual(base);
@@ -344,8 +380,27 @@ describe('UT-7232 key・cancel・passCancel', () => {
     expect(r.input.key('Delete')).toBe(false);
   });
 });
-
 describe('UT-7233 prepareFrame と hover', () => {
+  it('代理は底面の高さの shapeCenter と矩形の角に置く(角 30° の矩形)', () => {
+    const r30: HideSessionShape = { kind: 'rect', vertices: hideRectVertices([5, 5], 4, 2, 30), bottom: 1, top: 3 };
+    const h = harness(setMode({ ...rectSession(), shape: r30 }, 'move'));
+    h.input.prepareFrame();
+    expect(h.gizmo.target).toBe(h.input.proxy);
+    const p = h.input.proxy.position;
+    expect([p.x, p.y, p.z].map((v) => Math.round(v * 1e9) / 1e9)).toEqual([5, 5, 1]);
+    expect((2 * Math.atan2(h.input.proxy.quaternion.z, h.input.proxy.quaternion.w) * 180) / Math.PI).toBeCloseTo(30, 9);
+    expect(h.input.proxyPose()!.deg).toBeCloseTo(30, 9);
+    for (const mode of ['shape', 'relocate', 'attributes'] as const) {
+      h.s = setMode(h.s!, mode);
+      h.input.prepareFrame();
+      expect(h.gizmo.target).toBeNull();
+    }
+    h.s = setMode(h.s!, 'shape');
+    h.input.prepareFrame();
+    const v = h.layer.update.mock.lastCall![0]!;
+    expect(v.handles).toHaveLength(placeHideHandles(h.s, (q) => h.deps.project(q)).length);
+    expect(v.axes).toBeNull();
+  });
   it('a. 移動・回転のモードだけ代理の物にギズモを付け、回転は軸 { z }', () => {
     const h = harness(rectSession());
     h.input.prepareFrame();
@@ -391,28 +446,32 @@ describe('UT-7233 prepareFrame と hover', () => {
     expect(h.gizmo.target).toBeNull();
     expect(h.layer.update).toHaveBeenLastCalledWith(null);
   });
-  it('b. hover はハンドルとギズモの上で grab', () => {
+  it('b. hover はセッションのギズモのハイライトだけを替え、カーソルは変えない', () => {
     const h = harness(rectSession());
     const c = h.px([1, 1, 0]);
     h.input.hover(c.x, c.y);
-    expect(h.input.cursor()).toBe('grab');
-    h.input.hover(5, 5);
     expect(h.input.cursor()).toBe('');
     h.s = setMode(h.s!, 'move');
     h.input.prepareFrame();
     const gx = gizmoProbeHandles(h.gizmo, (p) => h.deps.project(p)).find((g) => g.name === 'x')!;
     h.input.hover(gx.x, gx.y);
-    expect(h.input.cursor()).toBe('grab');
-    h.input.hover(null, null);
+    expect(h.gizmo.hoveredAxis).toBe('x');
     expect(h.input.cursor()).toBe('');
-    expect(h.deps.cursorChanged).toHaveBeenCalled();
+    h.input.hover(null, null);
+    expect(h.gizmo.hoveredAxis).toBeNull();
+    expect(h.deps.requestRender).toHaveBeenCalled();
+    // 再配置のモードは XYZ 軸を渡す
+    h.s = setMode(h.s, 'relocate');
+    h.input.prepareFrame();
+    expect(h.layer.update.mock.lastCall![0]!.axes).toMatchObject({ origin: [0, 0, 0], deg: 0, size: [2, 2, 1] });
+    expect(h.input.proxyPose()).toBeNull();
   });
 });
 
 describe('UT-7234 HideHandleLayer', () => {
   const { camera } = makeCamera();
   const handles = (s: HideSession): HideHandle[] => placeHideHandles(s, () => ({ x: 0, y: 0 }));
-  const view = (over: Partial<HideHandleView> = {}): HideHandleView => ({ camera, heightPx: H, handles: [], markers: [], top: null, plate: null, ...over });
+  const view = (over: Partial<HideHandleView> = {}): HideHandleView => ({ camera, heightPx: H, handles: [], markers: [], heightDragging: false, plate: null, axes: null, ...over });
   const meshes = (l: HideHandleLayer): Mesh[] => l.group.children.filter((o): o is Mesh => o instanceof Mesh && o.visible);
   it('a. 群と材質', () => {
     const scene = new Scene();
@@ -429,9 +488,10 @@ describe('UT-7234 HideHandleLayer', () => {
     expect(colors).toContain(HIDE_HANDLE_STYLE.color);
     expect(colors).toContain(HIDE_HANDLE_STYLE.selectedColor);
     expect(colors).toContain(HIDE_HANDLE_STYLE.plateColor);
+    expect(colors).toContain(HIDE_HANDLE_STYLE.edgeColor);
     layer.dispose();
   });
-  it('b. ハンドル・印・高さの箱・上面の塗り・板を描き、OVERLAY_RENDER_ORDER 以上で拾う源に入らない', () => {
+  it('b. ハンドル・印・高さの箱と縁・板を描き、OVERLAY_RENDER_ORDER 以上で拾う源に入らない', () => {
     const layer = new HideHandleLayer(new Scene());
     const s = { ...polySession(), selected: 1 };
     const plate: Vec3[] = [
@@ -440,13 +500,17 @@ describe('UT-7234 HideHandleLayer', () => {
       [1, 1, 0],
       [0, 1, 0],
     ];
-    layer.update(view({ handles: handles(s), markers: [[0, 0, 0]], top: s.shape, plate }));
-    // 頂点 3 + 選んだ頂点 2 + 中点 4 + 高さ 1 + 印 1 + 上面 1 + 板 1
+    layer.update(view({ handles: handles(s), markers: [[0, 0, 0]], plate }));
+    // 頂点 3 + 選んだ頂点 2 + 中点 4 + 高さ 1 + 印 1 + 板 1
     const ms = meshes(layer);
-    expect(ms).toHaveLength(13);
+    expect(ms).toHaveLength(12);
     expect(ms.every((m) => m.renderOrder >= OVERLAY_RENDER_ORDER && m.frustumCulled === false)).toBe(true);
-    expect(layer.probe()).toEqual({ handles: 9, markers: 1, topFill: true, plate: true });
+    expect(layer.probe()).toEqual({ handles: 9, markers: 1, plate: true, axes: false });
     expect(layer.group.visible).toBe(true);
+    // 高さの箱の辺を白の線で重ねる(+2)
+    const edges = layer.group.children.filter((o): o is LineSegments => o instanceof LineSegments && o.visible);
+    expect(edges).toHaveLength(1);
+    expect(edges[0]!.renderOrder).toBe(OVERLAY_RENDER_ORDER + 2);
     // 頂点の円の大きさは 24 px × 1 px の長さ
     const vertex = ms.find((m) => (m.material as { opacity: number }).opacity === 1 && m.scale.z === m.scale.x && m.position.x === -1 && m.position.y === -1)!;
     const d = new Vector3(-1, -1, 0).distanceTo(new Vector3(0, -6, 6));
@@ -457,174 +521,390 @@ describe('UT-7234 HideHandleLayer', () => {
       scene.updateMatrixWorld(true);
       expect(new Raycaster(new Vector3(-1, -1, 10), new Vector3(0, 0, -1)).intersectObject(layer.group, true)).toHaveLength(0);
     }
-    // 同じ上面・板は作り直さず、矩形の角は 2 枚の四角
-    const topMesh = ms.find((m) => m.position.z === s.shape!.top && m.geometry.type === 'ShapeGeometry');
-    layer.update(view({ handles: handles(rectSession()), top: s.shape, plate }));
-    expect(meshes(layer).find((m) => m.geometry.type === 'ShapeGeometry')).toBe(topMesh);
-    expect(meshes(layer).filter((m) => m.geometry.type === 'PlaneGeometry')).toHaveLength(8);
+    // 矩形の角は水色の四角 1 枚ずつ。高さのドラッグの間は箱を 0xff3d00 にする
+    layer.update(view({ handles: handles(rectSession()), plate, heightDragging: true }));
+    const squares = meshes(layer).filter((m) => m.geometry.type === 'PlaneGeometry');
+    expect(squares).toHaveLength(4);
+    expect(squares.every((m) => (m.material as MeshBasicMaterial).color.getHex() === HIDE_HANDLE_STYLE.color)).toBe(true);
+    const box = meshes(layer).find((m) => m.geometry.type === 'BoxGeometry')!;
+    expect((box.material as MeshBasicMaterial).color.getHex()).toBe(HIDE_HANDLE_STYLE.heightDragColor);
+    layer.update(view({ handles: handles(rectSession()) }));
+    expect((box.material as MeshBasicMaterial).color.getHex()).toBe(HIDE_HANDLE_STYLE.color);
+    // 再配置の XYZ 軸
+    layer.update(view({ axes: { origin: [1, 2, 3], deg: 90, size: [2, 2, 1] } }));
+    expect(layer.axes.visible).toBe(true);
+    expect(layer.axes.position.toArray()).toEqual([1, 2, 3]);
+    expect(layer.axes.quaternion.z).toBeCloseTo(Math.SQRT1_2, 9);
+    expect(layer.probe().axes).toBe(true);
     layer.dispose();
   });
   it('c. null で全部消し、dispose は外す・平行投影のカメラ', () => {
     const scene = new Scene();
     const layer = new HideHandleLayer(scene);
     const ortho = new OrthographicCamera(-10, 10, 7.5, -7.5, 0.1, 100);
-    layer.update(view({ camera: ortho, handles: handles(polySession()), top: polySession().shape, plate: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }));
+    layer.update(view({ camera: ortho, handles: handles(polySession()), plate: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], axes: { origin: [0, 0, 0], deg: 0, size: [1, 1, 1] } }));
     expect(meshes(layer)[0]!.scale.x).toBeCloseTo(24 * (15 / H), 6);
     layer.update(null);
     expect(meshes(layer)).toHaveLength(0);
+    expect(layer.axes.visible).toBe(false);
     expect(layer.group.visible).toBe(false);
-    expect(layer.probe()).toEqual({ handles: 0, markers: 0, topFill: false, plate: false });
-    // 3 頂点未満の上面・4 隅でない板は描かない
-    layer.update(view({ top: { kind: 'polygon', vertices: [[0, 0]], bottom: 0, top: 1 }, plate: [[0, 0, 0]] }));
+    expect(layer.probe()).toEqual({ handles: 0, markers: 0, plate: false, axes: false });
+    // 4 隅でない板は描かない
+    layer.update(view({ plate: [[0, 0, 0]] }));
     expect(meshes(layer)).toHaveLength(0);
     layer.dispose();
     expect(layer.group.parent).toBeNull();
   });
 });
+describe('UT-7450 down の順', () => {
+  it('a〜e. セッションのギズモ → 3D モデルのギズモ → 再配置の Ctrl → 形状編集のハンドル', () => {
+    // a
+    const a = harness(setMode(rectSession(), 'move'));
+    a.input.prepareFrame();
+    vi.mocked(a.deps.otherGizmoHit).mockReturnValue(true);
+    const gx = gizmoProbeHandles(a.gizmo, (p) => a.deps.project(p)).find((g) => g.name === 'x')!;
+    expect(a.input.down(gx.x, gx.y, 0, LEFT)).toBe(true);
+    expect(a.input.dragKind).toBe('gizmo');
+    // b
+    const b = harness(setMode(rectSession(), 'move'), { hit: { point: [1, 1, 1], depth: 1, source: 'cloud' } });
+    b.input.prepareFrame();
+    vi.mocked(b.deps.otherGizmoHit).mockReturnValue(true);
+    expect(b.input.down(5, 5, 0, LEFT)).toBe(false);
+    expect(b.deps.setShape).not.toHaveBeenCalled();
+    // c
+    const c = harness(setMode(rectSession(), 'relocate'), { hit: { point: [1, 1, 1], depth: 1, source: 'cloud' } });
+    vi.mocked(c.deps.otherGizmoHit).mockReturnValue(true);
+    expect(c.input.down(100, 100, 0, CTRL)).toBe(false);
+    expect(c.deps.setShape).not.toHaveBeenCalled();
+    // d・e
+    const d = harness(rectSession());
+    const corner = d.px([1, 1, 0]);
+    vi.mocked(d.deps.otherGizmoHit).mockReturnValue(true);
+    expect(d.input.down(corner.x, corner.y, 0, LEFT)).toBe(false);
+    expect(d.input.dragging).toBe(false);
+    vi.mocked(d.deps.otherGizmoHit).mockReturnValue(false);
+    expect(d.input.down(corner.x, corner.y, 0, LEFT)).toBe(true);
+    expect(d.input.dragKind).toBe('corner');
+  });
+});
 
-describe('UT-7235 再配置の調停の分岐', () => {
-  it('a. ギズモに当たる押下は gizmoBegin・gizmoDrag・gizmoEnd を実行する', () => {
+describe('UT-7451 高さのハンドルの換算とカメラの後ろ', () => {
+  it('a〜c', () => {
+    const cloud: CloudCamera = { position: [0, 0, 10], yaw: 90, pitch: -89.9, fov: 60 };
+    const a = harness(rectSession(), { cloud });
+    const top = a.px([0, 0, 1]);
+    a.deps.size = () => ({ width: W, height: 0 });
+    expect(a.input.down(top.x, top.y, 0, LEFT)).toBe(false);
+    expect(a.input.dragging).toBe(false);
+    const b = harness(rectSession(), { cloud });
+    b.deps.size = () => ({ width: W, height: 600 });
+    expect(b.input.down(top.x, top.y, 0, LEFT)).toBe(true);
+    expect(b.input.dragging).toBe(true);
+    // c. 角 2 だけカメラの後ろ(写した深度 1.5 → project が null)
+    const c = harness(rectSession());
+    const c2 = c.px([1, 1, 0]);
+    const real = c.deps.project;
+    c.deps.project = (p) => (p[0] === 1 && p[1] === 1 && p[2] === 0 ? null : real(p));
+    expect(placeHideHandles(c.s, (p) => c.deps.project(p)).some((h) => h.kind === 'corner' && h.index === 2)).toBe(false);
+    expect(c.input.down(c2.x, c2.y, 0, LEFT)).toBe(false);
+  });
+});
+
+describe('UT-7452 頂点のドラッグは移動ごとに判定して拒み、離した時は何もしない', () => {
+  it('a〜e', () => {
+    const h = harness({ ...polySession(), shape: { kind: 'polygon', vertices: [[0, 0], [4, 0], [4, 4], [0, 4]], bottom: 0, top: 1 } });
+    const v1 = h.px([4, 0, 0]);
+    h.input.down(v1.x, v1.y, 0, LEFT);
+    const setShape = vi.mocked(h.deps.setShape);
+    const reject = vi.mocked(h.deps.reject);
+    const to = (x: number, y: number) => h.px([x, y, 0]);
+    // a
+    let t = to(5, 0);
+    h.drag(t.x, t.y);
+    expect(setShape).toHaveBeenCalledTimes(1);
+    expect(setShape.mock.lastCall![0].vertices[1]![0]).toBeCloseTo(5, 3);
+    expect(setShape.mock.lastCall![1]).toBeNull();
+    // b
+    t = to(-1, 2);
+    h.drag(t.x, t.y);
+    expect(setShape).toHaveBeenCalledTimes(1);
+    expect(reject).toHaveBeenCalledTimes(1);
+    expect(reject).toHaveBeenLastCalledWith('intersect');
+    expect(h.input.dragging).toBe(true);
+    // c
+    t = to(5, 1);
+    h.drag(t.x, t.y);
+    expect(setShape).toHaveBeenCalledTimes(2);
+    expect(setShape.mock.lastCall![0].vertices[1]![1]).toBeCloseTo(1, 3);
+    // d
+    h.input.up(t.x, t.y, 1);
+    expect(setShape).toHaveBeenCalledTimes(2);
+    expect(reject).toHaveBeenCalledTimes(1);
+    expect(h.input.dragging).toBe(false);
+    // e. 1 フレームの間の移動は最後の 1 回だけ当てる
+    h.input.down(t.x, t.y, 2, LEFT);
+    setShape.mockClear();
+    for (const [x, y] of [[4.5, 0.5], [4.6, 0.5], [4.7, 0.5]] as const) {
+      const q = to(x, y);
+      h.input.move(q.x, q.y);
+    }
+    h.input.prepareFrame();
+    expect(setShape).toHaveBeenCalledTimes(1);
+    expect(setShape.mock.lastCall![0].vertices[1]![0]).toBeCloseTo(4.7, 3);
+  });
+});
+
+describe('UT-7453 中点のドラッグ', () => {
+  const quad = (): HideSession => ({ ...polySession(), shape: { kind: 'polygon', vertices: [[0, 0], [4, 0], [4, 4], [0, 4]], bottom: 0, top: 1 } });
+  it('a. 最初の移動で頂点を足して選ぶ(しきい値なし)', () => {
+    const h = harness(quad());
+    const m = h.px([2, 0, 0]);
+    h.input.down(m.x, m.y, 0, LEFT);
+    h.drag(m.x + 0.5, m.y);
+    const first = vi.mocked(h.deps.setShape).mock.calls[0]![0];
+    const expected = insertVertex(quad().shape!, 0, first.vertices[1]!);
+    if (typeof expected === 'string') throw new Error(expected);
+    expect(first.vertices).toEqual(expected.shape.vertices);
+    expect(h.deps.selectVertex).toHaveBeenLastCalledWith(1);
+  });
+  it('b・c. 拒めば reject してドラッグを終える', () => {
+    const ring = Array.from({ length: 64 }, (_, i) => [Math.cos((i / 64) * 2 * Math.PI) * 10, 10 + Math.sin((i / 64) * 2 * Math.PI) * 10] as const);
+    const b = harness({ ...polySession(), shape: { kind: 'polygon', vertices: ring, bottom: 0, top: 1 } });
+    const mid = handleOf(placeHideHandles(b.s, (p) => b.deps.project(p)), 'mid', 48);
+    b.input.down(mid.x, mid.y, 0, LEFT);
+    b.drag(mid.x + 20, mid.y + 20);
+    expect(b.deps.reject).toHaveBeenCalledWith('vertexLimit');
+    expect(b.deps.setShape).not.toHaveBeenCalled();
+    expect(b.input.dragging).toBe(false);
+    const c = harness(quad());
+    const m = c.px([2, 0, 0]);
+    c.input.down(m.x, m.y, 0, LEFT);
+    const far = c.px([2, 8, 0]);
+    c.drag(far.x, far.y);
+    expect(c.deps.reject).toHaveBeenCalledWith('intersect');
+    expect(c.input.dragging).toBe(false);
+    c.input.move(far.x + 3, far.y);
+    c.input.up(far.x + 3, far.y, 1);
+    c.input.prepareFrame();
+    expect(c.deps.setShape).not.toHaveBeenCalled();
+  });
+  it('d・e. Esc と cancel は先に選択を外してから押した時の形へ戻す', () => {
+    for (const how of ['escape', 'cancel'] as const) {
+      const h = harness(quad());
+      const m = h.px([2, 0, 0]);
+      h.input.down(m.x, m.y, 0, LEFT);
+      h.drag(m.x + 0.5, m.y);
+      const sel = vi.mocked(h.deps.selectVertex);
+      const set = vi.mocked(h.deps.setShape);
+      sel.mockClear();
+      set.mockClear();
+      if (how === 'escape') expect(h.input.key('Escape')).toBe(true);
+      else h.input.cancel();
+      expect(sel).toHaveBeenCalledWith(null);
+      expect(set.mock.lastCall![0]).toEqual(quad().shape);
+      expect(sel.mock.invocationCallOrder[0]!).toBeLessThan(set.mock.invocationCallOrder[0]!);
+    }
+  });
+});
+
+describe('UT-7454 再配置のモードの Ctrl(Meta)+ 左の押下', () => {
+  const hit: PickHit = { point: [10, 5, 2], depth: 1, source: 'cloud' };
+  it('a〜e', () => {
+    // a・b(Meta は CloudNavigator が ctrl に入れて渡す)
+    const a = harness(setMode(rectSession(), 'relocate'), { hit });
+    expect(a.input.down(100, 100, 0, CTRL)).toBe(true);
+    expect(a.deps.setShape).toHaveBeenCalledTimes(1);
+    // c. 取った押下の移動と離すは何もしない(動いた量・時間切れを見ない)
+    a.input.move(120, 100);
+    a.input.up(120, 100, 6000);
+    a.input.prepareFrame();
+    expect(a.deps.setShape).toHaveBeenCalledTimes(1);
+    expect(a.input.dragging).toBe(false);
+    // d
+    const d = harness(setMode(rectSession(), 'relocate'), { cloudHit: null });
+    expect(d.input.down(100, 100, 0, CTRL)).toBe(false);
+    expect(d.deps.setShape).not.toHaveBeenCalled();
+    // e
+    const e = harness(setMode(rectSession(), 'relocate'), { hit });
+    expect(e.input.down(100, 100, 0, LEFT)).toBe(false);
+    expect(e.deps.setShape).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-7455 dblclick', () => {
+  const hit: PickHit = { point: [10, 5, 2], depth: 1, source: 'cloud' };
+  it('a〜e', () => {
+    const a = harness(rectSession(), { hit });
+    const c = a.px([1, 1, 0]);
+    a.input.down(c.x, c.y, 0, LEFT);
+    a.input.up(c.x, c.y, 1);
+    const n = vi.mocked(a.deps.setShape).mock.calls.length;
+    expect(a.input.dblclick(c.x, c.y)).toBe(true);
+    expect(vi.mocked(a.deps.setShape).mock.calls.length).toBe(n);
+    // e. 押下のたびに戻る
+    a.input.down(5, 5, 2, LEFT);
+    a.input.up(5, 5, 3);
+    expect(a.input.dblclick(5, 5)).toBe(false);
+    // b
+    const b = harness(rectSession(), { hit });
+    b.input.down(5, 5, 0, LEFT);
+    b.input.up(5, 5, 1);
+    expect(b.input.dblclick(5, 5)).toBe(false);
+    // c
+    const r = harness(setMode(rectSession(), 'relocate'), { hit });
+    expect(r.input.dblclick(100, 100)).toBe(true);
+    expect(r.deps.setShape).toHaveBeenCalledTimes(1);
+    const miss = harness(setMode(rectSession(), 'relocate'), { cloudHit: null });
+    expect(miss.input.dblclick(100, 100)).toBe(false);
+    // d
+    const m = harness(setMode(rectSession(), 'move'), { hit });
+    expect(m.input.dblclick(100, 100)).toBe(false);
+  });
+});
+
+describe('UT-7456 再配置の拾う源・距離の上限・relocationPlan へ渡す値', () => {
+  const rect42: HideSessionShape = { kind: 'rect', vertices: hideRectVertices([0, 0], 4, 2, 0), bottom: 0, top: 2 };
+  const L: HideSessionShape = { kind: 'polygon', vertices: [[0, 0], [4, 0], [4, 1], [1, 1], [1, 3], [0, 3]], bottom: 0, top: 2 };
+  it('a. 拾う源は cloudPickable だけ', () => {
+    const h = harness(setMode(rectSession(), 'relocate'), { hit: { point: [1, 1, 1], depth: 1, source: 'cloud' } });
+    vi.mocked(pickNearest).mockClear();
+    h.input.down(100, 100, 0, CTRL);
+    expect(vi.mocked(pickNearest).mock.calls).toHaveLength(1);
+    expect(vi.mocked(pickNearest).mock.calls[0]![0]).toEqual([h.deps.cloudPickable]);
+  });
+  it('b. カメラから 1000 m を超える当たりは受けない', () => {
+    const h = harness(setMode(rectSession(), 'relocate'), { hit: { point: [0, -6 + 1000.5, 6], depth: 1, source: 'cloud' } });
+    expect(h.input.down(100, 100, 0, CTRL)).toBe(false);
+    expect(h.deps.setShape).not.toHaveBeenCalled();
+  });
+  it('c・d. axisPoint (0, 0)・尺度 1・局所の箱、levelHorizontal は偽', () => {
+    const box = (shape: HideSessionShape) => {
+      const h = harness(setRelocation(setMode({ ...rectSession(), shape }, 'relocate'), { toggle: 'level' }), { hit: { point: [9, 9, 9], depth: 1, source: 'cloud' } });
+      h.s = { ...h.s!, relocation: { ...h.s!.relocation, levelHorizontal: true } };
+      vi.mocked(relocationPlan).mockClear();
+      h.input.down(100, 100, 0, CTRL);
+      const [target, , settings] = vi.mocked(relocationPlan).mock.calls[0]!;
+      expect(target.axisPoint).toEqual({ x: 0, y: 0 });
+      expect(target.scale.toArray()).toEqual([1, 1, 1]);
+      expect(settings.levelHorizontal).toBe(false);
+      return [...target.localBox!.min.toArray(), ...target.localBox!.max.toArray()].map((v) => Math.round(v * 1e9) / 1e9);
+    };
+    expect(box(rect42)).toEqual([-2, -1, 0, 2, 1, 2]);
+    expect(box(L)).toEqual([-1.5, -1, 0, 2.5, 2, 2]);
+  });
+});
+describe('UT-7225 再配置は点群の当たりへ基準点を合わせる', () => {
+  const base: HideSessionShape = { kind: 'rect', vertices: hideRectVertices([0, 0], 4, 2, 0), bottom: 1, top: 3 };
+  const hit: PickHit = { point: [10, 5, 2], depth: 1, source: 'cloud' };
+  const session = (over: Parameters<typeof setRelocation>[1][] = []): HideSession => over.reduce((s, a) => setRelocation(s, a), setMode({ ...rectSession(), shape: base }, 'relocate'));
+  const center = (s: HideSession) => hideRectFrame(s.shape!.vertices)!.center;
+  it('a. 基準点 origin の Ctrl + 左(既定の移動制限は垂直のみなので Z だけ、水平のみは X・Y だけ)', () => {
+    const v = harness(session(), { hit });
+    expect(v.input.down(100, 100, 0, CTRL)).toBe(true);
+    expect([v.s!.shape!.bottom, v.s!.shape!.top]).toEqual([2, 4]);
+    expect(center(v.s!).map((x) => Math.round(x * 1e9) / 1e9)).toEqual([0, 0]);
+    const h = harness(session([{ limit: 'horizontal' }]), { hit });
+    h.input.down(100, 100, 0, CTRL);
+    expect(center(h.s!).map((x) => Math.round(x * 1e9) / 1e9)).toEqual([10, 5]);
+    expect([h.s!.shape!.bottom, h.s!.shape!.top]).toEqual([1, 3]);
+  });
+  it('b. 基準点 top の dblclick は上面を当たりの Z へ', () => {
+    const h = harness(session([{ pivot: 'top' }]), { hit });
+    expect(h.input.dblclick(100, 100)).toBe(true);
+    expect([h.s!.shape!.bottom, h.s!.shape!.top]).toEqual([0, 2]);
+  });
+  it('c. 選択面に合わせるは relocationPlan の角を rotateHideShape で当ててから +X の面の中心を合わせる', () => {
+    vi.mocked(fitPlaneAt).mockReturnValueOnce({ normal: [0, 1, 0], used: 10, ratio: 0 });
+    const h = harness(session([{ limit: 'horizontal' }, { pivot: 'pos-x' }, { toggle: 'align' }]), { hit });
+    h.input.down(100, 100, 0, CTRL);
+    const out = h.s!.shape!;
+    expect(out.kind).toBe('rect');
+    expect(Math.abs(Math.abs(hideRectFrame(out.vertices)!.deg) - 90)).toBeLessThan(1e-6);
+    const plate = hidePivotPlate(out, 'pos-x')!;
+    expect(plate.reduce((a, p) => a + p[0], 0) / 4).toBeCloseTo(10, 6);
+    expect(plate.reduce((a, p) => a + p[1], 0) / 4).toBeCloseTo(5, 6);
+    expect(out.top - out.bottom).toBeCloseTo(2, 9);
+    expect(h.deps.planeFitFailed).not.toHaveBeenCalled();
+  });
+  it('d. 当たりなしは setShape を呼ばず偽', () => {
+    const h = harness(session(), { cloudHit: null });
+    expect(h.input.down(100, 100, 0, CTRL)).toBe(false);
+    expect(h.deps.setShape).not.toHaveBeenCalled();
+  });
+  it('e. 面が求まらなければ planeFitFailed を出し、向きを変えずに移動だけ', () => {
+    const h = harness(session([{ limit: 'horizontal' }, { toggle: 'align' }]), { hit });
+    h.input.down(100, 100, 0, CTRL);
+    expect(h.deps.planeFitFailed).toHaveBeenCalledTimes(1);
+    expect(center(h.s!).map((x) => Math.round(x * 1e9) / 1e9)).toEqual([10, 5]);
+    expect(hideRectFrame(h.s!.shape!.vertices)!.deg).toBeCloseTo(0, 9);
+  });
+});
+describe('UT-7226 ギズモのドラッグ', () => {
+  const grab = (s: HideSession, axis: string) => {
+    const h = harness(s);
+    h.input.prepareFrame();
+    const g = gizmoProbeHandles(h.gizmo, (p) => h.deps.project(p)).find((x) => x.name === axis)!;
+    expect(h.input.down(g.x, g.y, 0, LEFT)).toBe(true);
+    return h;
+  };
+  it('a. 移動は丸めた形を置き、代理を丸めた位置へ書き戻す', () => {
+    const h = grab(setSpace(setMode(rectSession(), 'move'), 'site'), 'x');
+    h.input.proxy.position.x += 0.12345;
+    h.gizmo.onChange!();
+    const f = hideRectFrame(h.s!.shape!.vertices)!;
+    expect(f.center[0]).toBeCloseTo(0.123, 9);
+    expect(h.input.proxy.position.x).toBeCloseTo(0.123, 9);
+  });
+  it('b. 回転は矩形の角を 0.1° に丸め、代理の角も 12.3° に書き戻す', () => {
+    const h = grab(setMode(rectSession(), 'rotate'), 'rz');
+    h.input.proxy.quaternion.setFromAxisAngle(new Vector3(0, 0, 1), (12.34 * Math.PI) / 180);
+    h.gizmo.onChange!();
+    expect(hideRectFrame(h.s!.shape!.vertices)!.deg).toBeCloseTo(12.3, 9);
+    expect(h.input.proxyPose()!.deg).toBeCloseTo(12.3, 9);
+  });
+  it('c. 途中の Escape は gizmo.cancel と押した時の形', () => {
+    const h = grab(setSpace(setMode(rectSession(), 'move'), 'site'), 'x');
+    const base = h.s!.shape!;
+    const cancel = vi.spyOn(h.gizmo, 'cancel');
+    h.input.proxy.position.x += 0.5;
+    h.gizmo.onChange!();
+    expect(h.input.key('Escape')).toBe(true);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(h.deps.setShape).toHaveBeenLastCalledWith(base, null);
+    expect(h.input.dragging).toBe(false);
+  });
+  it('d. 矩形の object は local、site と多角形は world', () => {
     const h = harness(setMode(rectSession(), 'move'));
     h.input.prepareFrame();
-    const gx = gizmoProbeHandles(h.gizmo, (p) => h.deps.project(p)).find((g) => g.name === 'x')!;
-    expect(h.input.down(gx.x, gx.y, 0, LEFT)).toBe(true);
-    expect(h.input.dragging).toBe(true);
-    h.input.move(gx.x + 40, gx.y);
-    h.input.up(gx.x + 40, gx.y, 1);
-    expect(h.input.dragging).toBe(false);
-    expect(h.s!.shape!.vertices[0]![0]).toBeGreaterThan(-1);
-  });
-  it('b. 再配置のモードの Ctrl + 左クリックとダブルクリックは relocateAt、右ボタンは取らない、選択は捨てる', () => {
-    const hit: PickHit = { point: [0, 0, 5], depth: 1, source: 'cloud' };
-    const h = harness(setMode(rectSession(), 'relocate'), { hit });
-    expect(h.input.down(100, 100, 0, CTRL)).toBe(true);
-    h.input.move(101, 100);
-    h.input.up(101, 100, 10);
-    expect(h.s!.shape!.bottom).toBe(5);
-    // ダブルクリック
-    h.s = withShape(h.s!, { ...h.s!.shape!, bottom: 0, top: 1 });
-    expect(h.input.down(100, 100, 0, LEFT)).toBe(false);
-    h.input.click(100, 100, 10, LEFT);
-    expect(h.input.down(100, 100, 100, LEFT)).toBe(false);
-    h.input.click(100, 100, 110, LEFT);
-    expect(h.s!.shape!.bottom).toBe(5);
-    // 右ボタンは取らず、メニューも開かない
-    expect(h.input.down(100, 100, 1000, RIGHT)).toBe(false);
-    h.input.click(100, 100, 1010, RIGHT);
-    // 形状編集以外のモードの左クリック(選択)は何もしない
-    const m = harness(setMode(rectSession(), 'move'), { hit });
-    const before = m.s!.shape;
-    m.input.down(5, 5, 0, LEFT);
-    m.input.click(5, 5, 10, LEFT);
-    expect(m.s!.shape).toBe(before);
-    // Ctrl + 左を押して動かして離すと再配置しない
-    const n = harness(setMode(rectSession(), 'relocate'), { hit });
-    n.input.down(100, 100, 0, CTRL);
-    n.input.up(160, 100, 10);
-    expect(n.s!.shape!.bottom).toBe(0);
-    n.input.down(100, 100, 0, CTRL);
-    n.input.cancel();
-    n.input.passCancel();
-    expect(n.input.key('Escape')).toBe(false);
-  });
-});
-
-describe('UT-7225 再配置は代理の物に relocationPlan と applyRelocation を当てて形を求める', () => {
-  it('a〜d', () => {
-    // a. 垂直のみ・基準点 origin: 底面の中心を当たりの Z へ
-    const hit: PickHit = { point: [3, 4, 2.5], depth: 1, source: 'cloud' };
-    const h = harness(setMode(rectSession(), 'relocate'), { hit });
-    h.input.down(100, 100, 0, CTRL);
-    h.input.up(100, 100, 1);
-    expect([h.s!.shape!.bottom, h.s!.shape!.top]).toEqual([2.5, 3.5]);
-    expect(h.s!.shape!.vertices[0]).toEqual([-1, -1]);
-    // b. 水平のみ・基準点 pos-x: 右の面の中心を当たりの xy へ
-    h.s = setRelocation(setRelocation(h.s!, { limit: 'horizontal' }), { pivot: 'pos-x' });
-    h.input.down(100, 100, 10, CTRL);
-    h.input.up(100, 100, 11);
-    const v = h.s!.shape!.vertices;
-    expect(v[1]![0]).toBeCloseTo(3, 6);
-    expect((v[1]![1] + v[2]![1]) / 2).toBeCloseTo(4, 6);
-    // c. 選択面に合わせる: 点群で面が求まらなければ planeFitFailed、メッシュの法線は使う
-    h.s = setRelocation(h.s!, { toggle: 'align' });
-    h.input.down(100, 100, 20, CTRL);
-    h.input.up(100, 100, 21);
-    expect(h.deps.planeFitFailed).toHaveBeenCalledTimes(1);
-    const mesh = harness(setRelocation(setRelocation(setRelocation(setMode(rectSession(), 'relocate'), { limit: 'horizontal' }), { pivot: 'pos-x' }), { toggle: 'align' }), { hit: { point: [5, 0, 0], depth: 0.5, source: 'mesh', normal: [0, -1, 0] }, cloudHit: null });
-    mesh.input.down(100, 100, 0, CTRL);
-    mesh.input.up(100, 100, 1);
-    expect(mesh.deps.planeFitFailed).not.toHaveBeenCalled();
-    expect(mesh.s!.shape!.kind).toBe('rect');
-    // d. 当たりが無ければ動かさない
-    const miss = harness(setMode(rectSession(), 'relocate'), { hit: null, cloudHit: null });
-    const before = miss.s!.shape;
-    miss.input.down(100, 100, 0, CTRL);
-    miss.input.up(100, 100, 1);
-    expect(miss.s!.shape).toBe(before);
-    // 同じ位置へは動かない(計画が空)
-    const same = harness(setMode(rectSession(), 'relocate'), { hit: { point: [0, 0, 0], depth: 1, source: 'cloud' } });
-    const s0 = same.s!.shape;
-    same.input.down(100, 100, 0, CTRL);
-    same.input.up(100, 100, 1);
-    expect(same.s!.shape).toBe(s0);
-  });
-});
-
-describe('UT-7226 ギズモのドラッグは移動を 0.001 m・角を 0.1° に丸め、Esc で押した時の形へ戻す', () => {
-  it('a. 移動と取り消し', () => {
-    const h = harness(setSpace(setMode(rectSession(), 'move'), 'site'));
+    expect(h.gizmo.space).toBe('local');
+    h.s = setSpace(h.s!, 'site');
     h.input.prepareFrame();
-    const base = h.s!.shape!;
-    const gx = gizmoProbeHandles(h.gizmo, (p) => h.deps.project(p)).find((g) => g.name === 'x')!;
-    h.input.down(gx.x, gx.y, 0, LEFT);
-    h.input.move(gx.x + 33, gx.y + 1);
-    const dx = h.s!.shape!.vertices[0]![0] - base.vertices[0]![0];
-    expect(dx).toBeGreaterThan(0);
-    expect(Math.abs(dx * 1000 - Math.round(dx * 1000))).toBeLessThan(1e-6);
-    expect(h.s!.shape!.vertices[0]![1]).toBe(base.vertices[0]![1]);
-    expect(h.input.key('Escape')).toBe(true);
-    expect(h.s!.shape).toEqual(base);
-    expect(h.input.dragging).toBe(false);
-  });
-  it('b. 回転は Z 軸まわりで 0.1° に丸め、矩形のまま', () => {
-    const h = harness(setMode(rectSession(), 'rotate'));
+    expect(h.gizmo.space).toBe('world');
+    h.s = setSpace(setMode(polySession(), 'move'), 'object');
     h.input.prepareFrame();
-    const rz = gizmoProbeHandles(h.gizmo, (p) => h.deps.project(p)).find((g) => g.name === 'rz')!;
-    expect(h.input.down(rz.x, rz.y, 0, LEFT)).toBe(true);
-    h.input.move(rz.x - 30, rz.y + 10);
-    h.input.up(rz.x - 30, rz.y + 10, 1);
-    const shape = h.s!.shape!;
-    expect(shape.kind).toBe('rect');
-    const deg = (Math.atan2(shape.vertices[1]![1] - shape.vertices[0]![1], shape.vertices[1]![0] - shape.vertices[0]![0]) * 180) / Math.PI;
-    expect(Math.abs(deg)).toBeGreaterThan(0.05);
-    expect(Math.abs(deg * 10 - Math.round(deg * 10))).toBeLessThan(1e-6);
-    expect([shape.bottom, shape.top]).toEqual([0, 1]);
-    // 置く前・ギズモの当たりが無いときの gizmoBegin は何もしない
-    const none = harness(setMode(rectSession(), 'move'));
-    none.input.prepareFrame();
-    expect(none.input.down(1, 1, 0, LEFT)).toBe(false);
-    void removeVertex;
+    expect(h.gizmo.space).toBe('world');
+  });
+  it('e. 多角形の回転で拒めば setShape を呼ばず、代理を直前に受け付けた姿勢へ戻す', () => {
+    const tiny: HideSessionShape = { kind: 'polygon', vertices: [[0, 0], [0.1, 0], [0, 0.1]], bottom: 0, top: 1 };
+    const h = grab(setMode({ ...polySession(), shape: tiny }, 'rotate'), 'rz');
+    const set = vi.mocked(h.deps.setShape);
+    set.mockClear();
+    h.input.proxy.quaternion.setFromAxisAngle(new Vector3(0, 0, 1), (10 * Math.PI) / 180);
+    h.gizmo.onChange!();
+    expect(set).not.toHaveBeenCalled();
+    expect(h.deps.reject).not.toHaveBeenCalled();
+    expect(h.input.proxyPose()!.deg).toBeCloseTo(0, 9);
   });
 });
-
-describe('UT-7235 再配置の調停の分岐(守りの分岐)', () => {
-  it('c. 時計切れ・拾えない問い・ドラッグ中にセッションが消える・既定の時計', () => {
-    const hit: PickHit = { point: [0, 0, 5], depth: 1, source: 'mesh' };
-    const h = harness(setMode(rectSession(), 'relocate'), { hit });
-    // Ctrl + 左を押したまま時計が切れると再配置しない
-    h.input.down(100, 100, 0, CTRL);
-    h.runTimers();
-    h.input.up(100, 100, 6000);
-    expect(h.s!.shape!.bottom).toBe(0);
-    // 問いが作れない(視点が無い)と拾わない
-    h.deps.pickQuery = () => null;
-    h.input.down(100, 100, 0, CTRL);
-    h.input.up(100, 100, 1);
-    expect(h.s!.shape!.bottom).toBe(0);
+describe('UT-7231 ハンドルのドラッグ(守りの分岐)', () => {
+  it('拾えない問い・ドラッグ中にセッションが消える', () => {
     const p = harness(startCreateSession('N', null));
     p.deps.pickQuery = () => null;
     p.input.click(1, 1, 0, LEFT);
     expect(p.deps.place).not.toHaveBeenCalled();
+    const relocate = harness(setMode(rectSession(), 'relocate'), { hit: { point: [0, 0, 5], depth: 1, source: 'cloud' } });
+    relocate.deps.pickQuery = () => null;
+    expect(relocate.input.down(100, 100, 0, CTRL)).toBe(false);
     // 問いが作れないハンドルのドラッグは動かさない
     const r = harness(rectSession());
     const c = r.px([1, 1, 0]);
@@ -648,14 +928,77 @@ describe('UT-7235 再配置の調停の分岐(守りの分岐)', () => {
     g.s = null;
     g.input.up(gx.x, gx.y, 1);
     expect(g.input.dragging).toBe(false);
-    // 法線の無いメッシュの当たりで選択面に合わせる
-    const m = harness(setRelocation(setRelocation(setMode(rectSession(), 'relocate'), { limit: 'horizontal' }), { toggle: 'align' }), { hit: { point: [3, 0, 0], depth: 1, source: 'mesh' } });
-    m.input.down(100, 100, 0, CTRL);
-    m.input.up(100, 100, 1);
-    expect(m.s!.shape!.vertices[0]![0]).toBeCloseTo(2, 6);
-    // 既定の時計(setTimeout)で組める
-    const { schedule: _s, cancelSchedule: _c, ...plain } = h.deps;
-    const d = new HideSessionInput(plain);
-    expect(d.lookDelayPx()).toBe(0);
+  });
+});
+
+describe('UT-7466 矩形の角と高さのハンドルの見た目', () => {
+  const { camera } = makeCamera();
+  const view = (over: Partial<HideHandleView> = {}): HideHandleView => ({ camera, heightPx: H, handles: [], markers: [], heightDragging: false, plate: null, axes: null, ...over });
+  it('a〜c', () => {
+    const layer = new HideHandleLayer(new Scene());
+    const handles = placeHideHandles(rectSession(), (p) => ({ x: p[0], y: p[1] }));
+    layer.update(view({ handles }));
+    const visible = layer.group.children.filter((o) => o.visible);
+    const squares = visible.filter((o): o is Mesh => o instanceof Mesh && o.geometry.type === 'PlaneGeometry');
+    expect(squares).toHaveLength(4);
+    const eye = new Vector3(0, -6, 6);
+    for (const q of squares) {
+      expect((q.material as MeshBasicMaterial).color.getHex()).toBe(0x00e5ff);
+      const d = q.position.distanceTo(eye);
+      expect(q.scale.x).toBeCloseTo(12 * ((2 * d * Math.tan(Math.PI / 6)) / H), 6);
+    }
+    const box = visible.find((o): o is Mesh => o instanceof Mesh && o.geometry.type === 'BoxGeometry')!;
+    const edge = visible.find((o): o is LineSegments => o instanceof LineSegments)!;
+    expect(edge.geometry.type).toBe('EdgesGeometry');
+    expect((edge.material as MeshBasicMaterial).color.getHex()).toBe(0xffffff);
+    expect((box.material as MeshBasicMaterial).color.getHex()).toBe(0x00e5ff);
+    const k = (2 * box.position.distanceTo(eye) * Math.tan(Math.PI / 6)) / H;
+    expect(box.scale.x).toBeCloseTo(22 * k, 6);
+    expect(box.scale.z).toBeCloseTo(22 * 0.6 * k, 6);
+    layer.update(view({ handles, heightDragging: true }));
+    expect((box.material as MeshBasicMaterial).color.getHex()).toBe(0xff3d00);
+    expect((edge.material as MeshBasicMaterial).color.getHex()).toBe(0xffffff);
+    layer.update(view({ handles }));
+    expect((box.material as MeshBasicMaterial).color.getHex()).toBe(0x00e5ff);
+    layer.dispose();
+  });
+});
+
+describe('UT-7467 再配置の XYZ 軸と描く段', () => {
+  const { camera } = makeCamera();
+  const view = (over: Partial<HideHandleView> = {}): HideHandleView => ({ camera, heightPx: H, handles: [], markers: [], heightDragging: false, plate: null, axes: null, ...over });
+  it('a〜c', () => {
+    const layer = new HideHandleLayer(new Scene());
+    const axes = { origin: [5, 5, 1] as Vec3, deg: 30, size: [4, 2, 2] as Vec3 };
+    layer.update(view({ axes }));
+    expect(layer.axes.name).toBe('sv-hide-volume-axes');
+    expect(layer.axes.visible).toBe(true);
+    expect(layer.axes.position.toArray()).toEqual([5, 5, 1]);
+    expect((2 * Math.atan2(layer.axes.quaternion.z, layer.axes.quaternion.w) * 180) / Math.PI).toBeCloseTo(30, 9);
+    const cyl = (layer.axes.userData as { cylinders: { x: Mesh } }).cylinders.x;
+    expect(cyl.scale.y).toBeCloseTo(relocationAxisLength({ x: 4, y: 2, z: 2 }), 9);
+    expect(layer.probe().axes).toBe(true);
+    // b. 描く段
+    const s = { ...polySession(), selected: 0 };
+    const handles = placeHideHandles(s, (p) => ({ x: p[0], y: p[1] })).filter((h) => (h.kind === 'vertex' && h.index === 0) || h.kind === 'height');
+    const plate: Vec3[] = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]];
+    layer.update(view({ axes, plate, handles }));
+    const visible = layer.group.children.filter((o) => o.visible);
+    const meshes = visible.filter((o): o is Mesh => o instanceof Mesh);
+    const order = (pred: (m: Mesh) => boolean) => meshes.filter(pred).map((m) => m.renderOrder);
+    expect(order((m) => m.geometry.type === 'BufferGeometry')).toEqual([OVERLAY_RENDER_ORDER]);
+    layer.axes.traverse((o) => expect(o.renderOrder).toBe(OVERLAY_RENDER_ORDER));
+    expect(order((m) => m.geometry.type === 'BoxGeometry')).toEqual([OVERLAY_RENDER_ORDER + 1]);
+    const discs = meshes.filter((m) => m.geometry.type === 'CircleGeometry');
+    const inner = discs.find((m) => (m.material as MeshBasicMaterial).color.getHex() === HIDE_HANDLE_STYLE.selectedColor)!;
+    const outer = discs.find((m) => (m.material as MeshBasicMaterial).color.getHex() === HIDE_HANDLE_STYLE.edgeColor)!;
+    expect(outer.renderOrder).toBe(OVERLAY_RENDER_ORDER + 1);
+    expect(inner.renderOrder).toBe(OVERLAY_RENDER_ORDER + 2);
+    expect(visible.find((o) => o instanceof LineSegments)!.renderOrder).toBe(OVERLAY_RENDER_ORDER + 2);
+    // c
+    layer.update(view());
+    expect(layer.axes.visible).toBe(false);
+    expect(layer.probe().axes).toBe(false);
+    layer.dispose();
   });
 });

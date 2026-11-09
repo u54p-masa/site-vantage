@@ -1,0 +1,180 @@
+# test-functional.yml の分割パーツ(スペースクリアの形状の表示・除去の上限・視点・3D モデルとの同居・2D フロアマップ・まとめての削除の確認・ツールチップ。FT-4440〜FT-4449)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順(部屋・手順 HR / HF / HA / HB / HD / HM / HV・判定 HW・口 HO / HS / HH / HG / HL・ツールチップの読み方)は ../test-functional.md §2.20、3D モデルの手順 PC / PD は §2.19。cleanup はすべて §2.6。
+# 隠れた部分の点線・ツールチップの置き方の候補・確認の区切りの線は単体試験(test-unit/hide-volume*.yml)に任せる。
+
+cases:
+  - id: FT-4440
+    title: 保存した直後の立体は除去も形状の表示も切りで中の点が消えず枠線も塗りも無く、行の目のトグルで枠線と塗りが出て消え、除去は変わらない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1604、AC-1457、REQ-1104"
+    design_ref: "機能設計 §62.3、機能設計 §62.4.7、機能設計 §62.14.1、機能設計 §62.14.11"
+    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。"
+    steps:
+      - "手順 HM。行の hide-volume-toggle と hide-volume-outline-toggle の aria-pressed、hideVolumes の立体の enabled、口 HO の outlines、口 HL の faces を読み、手順 HF で緑の画素を数える。"
+      - "hide-volume-outline-toggle を押す。aria-pressed、口 HO、口 HL、hide-volume-toggle の aria-pressed を読み、手順 HF で緑の画素を数える。"
+      - "hide-volume-outline-toggle を押す。aria-pressed、口 HO、口 HL、hide-volume-toggle の aria-pressed を読む。"
+    expected:
+      - "どちらのトグルも偽、enabled が偽。outlines と faces は空。緑が 0 より多い。"
+      - "aria-pressed が真。outlines が 1 本(points が V0・水色・widthPx 1.5)、faces が 1 項目(bottom 1)。除去は偽のまま、緑は 0 より多い。"
+      - "aria-pressed が偽。outlines と faces は空。除去は偽のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-4441
+    title: チェックした行にコマンドバーの「選択した形状を表示 / 非表示」を押すと、その行の枠線と塗りがまとめて出て消え、チェックが無ければ押せず、除去は変わらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1605、REQ-1104"
+    design_ref: "機能設計 §62.3、機能設計 §62.14.1、機能設計 §62.14.5"
+    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((53, 64, 0)) と手順 HA((59, 64, 0)) の後、それぞれ hide-volume-save を押す。"
+    steps:
+      - "hide-volume-show-outline-selected と hide-volume-hide-outline-selected の aria-disabled を読む。"
+      - "1 行目の hide-volume-row-check を入れて hide-volume-show-outline-selected を押す。各行の hide-volume-outline-toggle と hide-volume-toggle の aria-pressed、outlines の id を読む。"
+      - "hide-volume-select-all を押して hide-volume-show-outline-selected を押し、各行の両トグル・outlines の数・口 HL の faces の数を読む。"
+      - "hide-volume-hide-outline-selected を押し、各行の両トグル・outlines・faces を読む。"
+    expected:
+      - "どちらも押せない。"
+      - "1 行目だけ形状の表示が入り、outlines は 1 行目の立体の 1 本。除去はどちらも切り。"
+      - "両方の形状の表示が入り、outlines 2 本・faces 2 項目。除去はどちらも切り。"
+      - "両方の形状の表示が切り、outlines と faces は空。除去はどちらも切り。"
+    cleanup: "§2.6"
+
+  - id: FT-4442
+    title: 除去と形状の表示を入れてアプリを開き直すと、除去は入ったまま戻り、形状の表示は切れている
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1606、REQ-1104、REQ-996"
+    design_ref: "機能設計 §62.8、機能設計 §62.3、機能設計 §62.12"
+    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HM の後、行の hide-volume-toggle と hide-volume-outline-toggle を入れ、口 HO の outlines が 1 本であることを確かめる。"
+    steps:
+      - "§2.1 の再起動をして F1 を選び、ドールハウス棟を開いて手順 HR の残りを行う。"
+      - "行の hide-volume-toggle と hide-volume-outline-toggle の aria-pressed、口 HO の outlines、口 HL の faces、hideVolumes の立体の enabled を読み、手順 HF で緑の画素を数える。"
+    expected:
+      - "開ける。"
+      - "除去が真、形状の表示が偽。outlines と faces は空。enabled が真。緑が 0。"
+    cleanup: "§2.6"
+
+  - id: FT-4443
+    title: 操作パネルの題のダブルクリックで、置いた後はその形を見る視点へ移り、置く前は視点が動かず、どちらもセッションは続く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1106"
+    design_ref: "機能設計 §62.4.2、機能設計 §62.3"
+    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。視点の向きを鳥瞰にし、canvas の中央でホイールを手前へ 10 段回して引き、落ち着くのを待つ。"
+    steps:
+      - "hide-volume-add を押して session.placed が偽になるまで待つ。口 D の view を読み、hide-volume-ops-title をダブルクリックして view と口 HS を読む。"
+      - "(56, 64, 0) の px で手順 HB の残りを行う(引いた視点なので q は p から 0.5 m 以内でよい)。口 D の view を読み、hide-volume-ops-title をダブルクリックする。落ち着いてから口 HS の vertices・bottom・top の箱で判定 HW(向き)を行い、口 HS の kind・placed・mode を読む。"
+    expected:
+      - "view の位置・方位・仰角が変わらない(±0.01 m・±0.1°)。口 HS は kind create・placed 偽のまま。"
+      - "判定 HW(向き)を満たす。kind create・placed 真・mode shape のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-4444
+    title: 除去を入れた立体が 64 個のとき、65 個目の除去は入らず知らせの行に出て、ほかを切れば入れられ、除去を切った立体は 65 個目以降も足せる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1608、REQ-1107"
+    design_ref: "機能設計 §62.3、機能設計 §62.5、機能設計 §62.8"
+    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    precondition: "接続先: 偽。手順 HV(65, 64)。"
+    steps:
+      - "hide-volume-row の数、hide-volume-toggle が真の行の数、hide-volume-notice があるかを読む。"
+      - "名前 V64 の行の hide-volume-toggle を押す。その aria-pressed、hide-volume-notice の文、hideVolumes の enabled が真の数を読む。"
+      - "V0 の行の hide-volume-toggle を押して切り、hide-volume-notice があるかを読む。V64 の行の hide-volume-toggle を押し、aria-pressed と enabled が真の数を読む。"
+      - "hide-volume-select-all を押して hide-volume-hide-selected を押し、V0 の行の aria-pressed、hide-volume-notice の文、enabled が真の数を読む。"
+      - "hide-volume-add の aria-disabled を読む。手順 HA((56, 64, 0)) で hide-volume-save を押し、行の数と末尾の行の hide-volume-toggle を読む。"
+    expected:
+      - "65 行で、真が 64 行。知らせの行は無い。"
+      - "偽のまま。文「除去を同時に有効にできるのは 64 個までです。」。enabled の真は 64 で V64 は偽。"
+      - "切った後は知らせの行が無い。V64 が真になり、enabled の真は 64。"
+      - "V0 は偽のまま、上限の知らせが出る。enabled の真は 64。"
+      - "hide-volume-add は押せる。保存の後は 66 行で、末尾の行の除去は偽。"
+    cleanup: "§2.6"
+
+  - id: FT-4445
+    title: 3D モデルを選んだままスペースクリアの追加を始めると選択とギズモが残り、セッション中にそのギズモで 3D モデルを動かせ、セッションのギズモは立体だけを動かす
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1609、REQ-1108"
+    design_ref: "機能設計 §62.4.8、機能設計 §62.4.9、機能設計 §62.13"
+    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 RT で models を開いて手順 PC(m1, c1, 60, 66)(§2.19。移動のモードで選んだまま)、手順 RT で hideVolume に戻す。"
+    steps:
+      - "口 model3d() の gizmoHandles と m1 の position (x1, y1, z1) を読む。手順 HA((53, 64, 0))。口 model3d() の gizmoHandles、口 HS の mode、口 HG の gizmoHandles を読む。"
+      - "3D モデルのギズモで手順 PD(x, (x1 + 1, y1, z1))を行って離す。m1 の position と口 HS の vertices を読む。"
+      - "hide-volume-mode-move を押し、手順 HD(ギズモの x, (qx + 1, qy, qz))。口 HS の中心と m1 の position を読む。"
+    expected:
+      - "前後とも 3D モデルの gizmoHandles が空でない。mode が shape で、口 HG の gizmoHandles は空。"
+      - "position が (x1 + 1, y1, z1)(±0.05 m)。vertices は q の矩形のまま(±0.001 m)。"
+      - "中心が (qx + 1, qy)(±0.05 m)。m1 の position は手順 2 のまま(±0.001 m)。"
+    cleanup: "§2.6"
+
+  - id: FT-4446
+    title: 除去と形状の表示を入れた立体があっても 2D フロアマップには何も描かれず、地図のクリック・ドラッグで立体が選ばれも動きもしない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1415、REQ-995"
+    design_ref: "機能設計 §62.7"
+    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    precondition: "接続先: 偽。手順 HR(地図棟)。2D フロアマップが出るまで待つ。手順 HA((56, 64, 0))、手順 HD((−,−), (49.5, 59.5, qz))、手順 HD((+,+), (62.5, 68.5, qz))、鳥瞰で手順 HD(高さ, (56, 64, 3.5))の後、hide-volume-save を押し、行の hide-volume-toggle と hide-volume-outline-toggle を入れて視点の向きを上からへ戻す。"
+    steps:
+      - "口 F の drawn を読む。hideVolumes の立体を W と控え、手順 HF で緑と赤の画素を数える。"
+      - "floor-map-canvas の中央(drawn のパノラマの印から 30 px 以内なら、中央から 40 px ずつずらした最初の px)を P としてクリックする。行の hide-volume-row-check・両トグル、口 HS、hideVolumes を読む。"
+      - "P を押して (+80, 0) px を 10 回に分けて動かして離す。口 F の drawn の view、hideVolumes を読み、手順 HF で緑と赤の画素を数える。"
+    expected:
+      - "drawn にスペースクリアの項目が無い。緑・赤とも 0。"
+      - "チェックは無く、除去・形状の表示とも入りのまま。口 HS は null、hideVolumes は W のまま。"
+      - "view が手順 2 から変わる(地図が動く)。hideVolumes は W のまま。緑・赤とも 0。"
+    cleanup: "§2.6"
+
+  - id: FT-4447
+    title: まとめての削除はセッション中も押せ、確認は外した件数を添え、背景の押下と Esc では閉じず、削除ボタンは赤の文字と枠だけで、直している立体は残る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1416、REQ-993"
+    design_ref: "機能設計 §62.3、機能設計 §62.3.1、機能設計 §62.4.9"
+    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((53, 64, 0)) と手順 HA((59, 64, 0)) の後、それぞれ hide-volume-save を押す。"
+    steps:
+      - "2 行目の hide-volume-edit を押す。hide-volume-select-all を押し、hide-volume-delete-selected の aria-disabled を読んで押す。dialog の題と本文(本文は .framed-body、添え書きは dialog-body の外の p.line)、dialog の幅とウィンドウの幅、dialog-confirm の背景色・文字色・枠の色を読む。"
+      - "Escape を押して dialog があるかを読む。ウィンドウの (5, 5) px を押して dialog があるかを読む。dialog-cancel を押し、dialog と行の数を読む。"
+      - "hide-volume-delete-selected を押して dialog-confirm を押す。行の数と名前、口 HS の kind・targetId、hideVolumes の立体を読む。"
+    expected:
+      - "押せる。題「スペースクリアを削除」、本文「選んだ 1 件のスペースクリアを削除します。よろしいですか?」と「(隠れている・編集できない 1 件は削除しません)」。幅が 36rem とウィンドウの幅 − 3rem の小さいほう(±1 px)。確定の背景はパネル色(--panel-bg。mmview2 の .confirm-run.danger と同じ)で赤の塗りでなく、文字と枠が赤。"
+      - "Escape の後も (5, 5) の後も dialog がある。キャンセルで閉じ、行は 2 のまま。"
+      - "行は「スペースクリア 2」の 1 つ。kind edit で targetId が 2 行目の立体(続く)。hideVolumes は 2 行目の立体だけ。"
+    cleanup: "§2.6"
+
+  - id: FT-4448
+    title: 区画と操作パネルのボタンの名前と押せない理由は 1000 ms 待って mmview2 と同じ見た目の吹き出しで出て、離れると消え、行のボタンでは左を先に試して隣のボタンを塞ぐなら下に出る(mmview2 の LibTooltip と同じ)
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-993、REQ-1099"
+    design_ref: "機能設計 §62.3.2、機能設計 §62.3、機能設計 §62.4.2、機能設計 §62.4.10"
+    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、hide-volume-save を押す。"
+    steps:
+      - "hide-volume-add にポインタを載せ、500 ms 後と 1200 ms 後に sv-tooltip-bubble の文・見えるか・背景色・文字の色と大きさ・padding・角丸・aria-hidden を読む。hide-volume-add の title 属性と aria-label を読む。"
+      - "ポインタを view-canvas の上へ外し、50 ms 後と 400 ms 後に吹き出しが見えるかを読む。"
+      - "行の hide-volume-outline-toggle にポインタを載せ、1200 ms 後に吹き出しの文と箱、ボタンの箱を読む(svTooltipPosition left。候補は左・右・下・上の順で、吹き出しの 6 点(横 0.1・0.5・0.9 × 縦 0.25・0.75)のどれかが隣の操作要素に掛かる候補は飛ばす。行のボタンは 20 px を 4 px 間隔で並べる(mmview2 と同じ)ので、左は除去のトグル、右は編集のボタンに掛かる)。"
+      - "hide-volume-add を押して session.placed が偽になるまで待つ。hide-volume-save と hide-volume-ops-close のツールチップ、hide-volume-save の aria-describedby が指す要素の文を読む。hide-volume-cancel を押す。"
+    expected:
+      - "500 ms では見えない。1200 ms で文「追加」、背景 rgba(31, 35, 40, 0.92)・白・11 px・padding 4px 8px・角丸 4 px、aria-hidden が真。title 属性は無く、aria-label が「追加」。"
+      - "50 ms では見え、400 ms では見えない。"
+      - "文「形状を表示」。吹き出しは下に出る(吹き出しの上端がボタンの下端より下にあり、左右の隣のボタンの箱に 6 点のどれも入らない)。"
+      - "保存は「形を置くと選べます」で aria-describedby の文も同じ。閉じるは「閉じる」。"
+    cleanup: "§2.6"

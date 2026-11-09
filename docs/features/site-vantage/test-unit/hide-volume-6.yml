@@ -1,0 +1,274 @@
+# test-unit.yml の分割パーツ(スペースクリアを mmview2 のコードへ揃えた分 2: ハンドルの層の足し分、区画・操作パネル・埋め込み・窓の原文と振る舞い、ツールチップの部品 SvTooltip、まとめての削除の確認の見た目、辞書、試験の口、2D フロアマップが立体を持たないこと)。帯は UT-7466〜UT-7499(UT-7493〜UT-7499 は予備)。前半は hide-volume-5.yml。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 層は WebGL を持たない three の Scene の上で直接作る。部品と配線はテンプレート・styles の原文と辞書(SiteVantage と mmview2)を照合し、振る舞いは偽のサービスを Injector.create で与えて部品のクラスを作る(UT-7273 と同じ形)。ツールチップの時間は vi.useFakeTimers で進める。
+# 除外: 吹き出し・パネルの見え方とドラッグの操作感は単体試験で数えず、E2E の見本(e2e/hide-volume.spec.ts)で見る。
+cases:
+  # ---- ハンドルの層(詳細設計 §62.19) ----
+
+  - id: UT-7466
+    type: blackbox
+    title: "矩形の角は水色の塗りの 12 px の四角 1 枚だけで、高さのハンドルは水色の箱と白の縁の線(EdgesGeometry)を持ち、ドラッグの間は箱を 0xff3d00 にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-handles.ts の HideHandleLayer の update・HIDE_HANDLE_STYLE"
+    design_ref: "detailed-design.md §62.19"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "WebGL を持たない Scene の層に a. 角 4・高さ 1 の HideHandleView(heightDragging 偽) b. a を heightDragging 真で c. 続けて heightDragging 偽"
+    expected: "a. 角ごとのメッシュが 1 個で材質の色 0x00e5ff・大きさ 12 × metersPerPx、内側の四角を持たない。高さのハンドルが色 0x00e5ff の箱(画面で幅 22 px・厚さ 0.6 倍)と、EdgesGeometry の LineSegments で色 0xffffff の縁 b. 箱の色が 0xff3d00・縁は白のまま c. 箱の色が 0x00e5ff に戻る"
+
+  - id: UT-7467
+    type: blackbox
+    title: "再配置の XYZ 軸は createAxesHelper('sv-hide-volume-axes') を hideRelocationAxes の位置と Z 軸まわりの角に置いて relocationAxisLength の長さにし、描く段は板と軸 +0・ハンドルと印 +1・重ねる内側 +2"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-handles.ts の HideHandleLayer の update・probe"
+    design_ref: "detailed-design.md §62.19、detailed-design.md §62.17.3"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "a. axes { origin (5, 5, 1), deg 30, size (4, 2, 2) } の HideHandleView b. a に板・頂点 1(選択)・高さ 1 を足したもの c. axes null"
+    expected: "a. 名前 sv-hide-volume-axes の軸が位置 (5, 5, 1)・Z 軸まわり 30°、長さが relocationAxisLength((4, 2, 2)) の値、probe の axes 真 b. renderOrder が板と軸 OVERLAY_RENDER_ORDER、頂点と高さの箱 +1、選んだ頂点の 30 px と高さの縁の線 +2 c. 軸を持たず probe の axes 偽"
+
+  # ---- 区画(詳細設計 §62.10) ----
+
+  - id: UT-7469
+    type: blackbox
+    title: "行の右端は除去・形状の表示の目・編集の順で、目は形状の表示で on と aria-pressed と eye / eyeOff の絵とツールチップを替え、知らせの行は区画の最下段に notice があるときだけ出る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-panel.ts の原文"
+    design_ref: "detailed-design.md §62.10"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "原文"
+    expected: "1. 行の中の並びが hide-volume-toggle → hide-volume-outline-toggle → hide-volume-edit 2. outline-toggle の class が status-icon outline-toggle、[class.on] と [attr.aria-pressed] が outlined の判定、絵が eye と eyeOff の切り替え、svTooltip が hideVolume.row.hideOutline / showOutline の切り替え 3. 直している行で 3 つのボタンが押せない 4. <p class=\"notice\" role=\"status\" data-testid=\"hide-volume-notice\"> が @if (notice()) の中で埋め込みの後に 1 つ、文が hideVolume.notice.hideLimit で max に 64 5. styles の .notice が font-size 12px・padding 6px 8px・border-top 1px solid var(--border)"
+
+  - id: UT-7470
+    type: blackbox
+    title: "見出しの行は 34 px・padding 0 6px 0 12px・13 px・600、検索のクリアの × は stroke-width 2、ボタンは aria-label と svTooltip で名前を出して title 属性を持たず、選んだ立体の印を持たない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/hide-volume-panel.ts の原文と styles"
+    design_ref: "detailed-design.md §62.10"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "原文"
+    expected: "1. .hide-volume-panel-head の height 34px・padding 0 6px 0 12px、名前の font-size 13px・font-weight 600 2. 検索のクリアの svg が stroke-width=\"2\" 3. テンプレートに title= と [title] と [attr.title] が無く、ボタンが aria-label と svTooltip を持ち、行のボタンが svTooltipPosition=\"left\" 4. 行に選んだ立体の class(selected-volume・focused など)の束縛が無く、[class.selected] がチェック、[class.removing] が除去 ON 5. i アイコン・更新のボタンを持たない"
+
+  - id: UT-7471
+    type: blackbox
+    title: "区画のまとめての操作はチェックした ID で setEnabled・setOutlinedMany・removeMany を呼び、削除が真なら消えた ID のチェックを外し、チェックが無ければ何もせず、削除はセッションの間も押せる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-panel.ts のまとめての操作・行の目の押下"
+    design_ref: "detailed-design.md §62.10"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "記録する偽の HideVolumeService(一覧 a・b・c、removeMany は真)で部品を作り a. a・b をチェックして除去 ON・除去 OFF・形状表示・形状非表示・削除を順に押す b. チェック無しで 5 つを押す c. c を直しているセッションの間に a・c をチェックして削除 d. 行 b の目を押す(outlined に b あり / なし)"
+    expected: "a. setEnabled([a, b], true)・setEnabled([a, b], false)・setOutlinedMany([a, b], true)・setOutlinedMany([a, b], false)・removeMany([a, b])、削除の後にチェックが空 b. どれも口を呼ばず、5 つが aria-disabled c. removeMany([a])・削除ボタンは aria-disabled でない d. setOutlined(b, false) / setOutlined(b, true)"
+
+  # ---- 操作パネル・埋め込み・窓(詳細設計 §62.20・§62.21) ----
+
+  - id: UT-7472
+    type: blackbox
+    title: "操作パネルは案内文をモードの欄の下、領域をポリゴンにするを案内文の下の左寄せの inline-flex のボタンに置き、選んだ点を削除は絵なしの 13 px の文字ボタン、名前のラベルに必須の印、保存の行に上線を持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-ops-panel.ts の原文と styles"
+    design_ref: "detailed-design.md §62.20.2"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "原文"
+    expected: "1. テンプレートの並びがショートカット → 座標系・欄 → hide-volume-guide → hide-volume-convert-polygon → 知らせ → 保存の行 2. .btn.convert-polygon が display inline-flex・align-self flex-start・gap 4px、絵 14px・文字 10px、svTooltip が convertPolygonTip 3. hide-volume-delete-point が .reloc-btn.delete-selected で svg を持たず font-size 13px 4. 名前のラベルの後に <span class=\"required\">*</span> 5. .save-row が padding-top 6px・border-top 1px solid var(--border)・margin-top -3px 6. hide-volume-ops-notice が role=\"status\" で session の notice があるときだけ"
+
+  - id: UT-7473
+    type: blackbox
+    title: "移動量・回転量の欄は打つたびに有限の正の数だけを反映して min・step を持たず、▲▼・すべて表示は置く前も押せる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/hide-volume-ops-panel.ts の量の欄・hide-volume-mode-prev・next・expand"
+    design_ref: "detailed-design.md §62.17.2、detailed-design.md §62.20.2"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "原文と、記録する偽の HideVolumeService で部品を作り a. 移動量の欄の input に '25'・'0'・'-3'・'abc'・'' b. 回転量の欄の input に '7.5' c. 置く前のセッションで ▲・▼・すべて表示を押す"
+    expected: "1. 量の欄が (input) で値を読み、min・step の属性を持たない a. setMoveStep(25) だけを 1 回 b. setRotateStep(7.5) c. ショートカットの行の位置と展開が替わり、3 つに aria-disabled が無い(モードのボタンは notPlaced で押せない)"
+
+  - id: UT-7474
+    type: blackbox
+    title: "押せないボタンは aria-disabled で描いてクリックの先頭で捨て、理由の文を .float-btn-reason の見えない要素に置いて aria-describedby で指し、理由と知らせのキーは詳細設計の対応のとおり"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/hide-volume-ops-panel.ts の理由と知らせの対応・保存のボタン"
+    design_ref: "detailed-design.md §62.20.2、detailed-design.md §62.10.2"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "原文と、偽の HideVolumeService で saveBlock を notPlaced・invalidShape・nameEmpty・nameTooLong、session の notice を intersect・vertexLimit・minVertices にした部品"
+    expected: "1. 保存の理由の文が hideVolume.editor.reason.notPlaced・reason.invalidShape・name.empty・name.tooLong、知らせが reject.intersect・reject.vertexLimit・reject.minVertices 2. 保存が aria-disabled で、押しても save を呼ばない 3. 理由の要素が class float-btn-reason でボタンの aria-describedby がその id を指す 4. 押せないボタンに disabled 属性が無い"
+
+  - id: UT-7475
+    type: blackbox
+    title: "埋め込みの見出し .embed-header はスクロールの外で 26 px・題の右余白 56 px・題の dblclick で viewSession、閉じるのツールチップは「閉じる」、分割ハンドルは 10 px の当たりに 1 px の線と 24 × 2 px の握りを持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/hide-volume-panel.ts の埋め込みと分割ハンドルの原文と styles"
+    design_ref: "detailed-design.md §62.21.3"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "原文"
+    expected: "1. .embed-header が .embed-body の外で height 26px・padding 0 4px 0 6px・下の線 2. .embed-title(hide-volume-ops-title)が font-size 13px・font-weight normal・margin-right 56px、(dblclick) が viewSession() 3. hide-volume-ops-close の svTooltip と aria-label が hideVolume.editor.close、押下が cancel() 4. .embed-splitter が height 10px・margin -2px 0・cursor row-resize、::before が高さ 1px の線、::after が width 24px・height 2px・var(--muted) でホバーが var(--accent)"
+
+  - id: UT-7476
+    type: blackbox
+    title: "浮く窓は既定で 3D 表示の左上から (12, 12) に出て、移動ハンドルの題がセッションの題で dblclick が viewSession、右端が姿の切り替えと閉じるだけで、閉じるは cancel"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/hide-volume-floating.ts の原文、src/shared/bridge-api.ts の DEFAULT_SETTINGS.panels.hideVolume"
+    design_ref: "detailed-design.md §62.21.1、detailed-design.md §62.21.2"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "原文と既定の設定"
+    expected: "1. DEFAULT_SETTINGS.panels.hideVolume の x 12・y 12 2. 位置の起点が sv-viewport の箱(canvas と同じ)の左上 3. hide-volume-floating-head の題が titleCreate / titleEdit、(dblclick) が viewSession() 4. 右端のボタンが hide-volume-panel-dock と hide-volume-floating-close の 2 つだけで、閉じるの svTooltip と aria-label が hideVolume.editor.close、押下が cancel()"
+
+  # ---- ツールチップの部品と確認の見た目(詳細設計 §62.10.1・§62.10.2) ----
+
+  - id: UT-7480
+    type: blackbox
+    title: "ツールチップの定数は待ち 1000 ms・消すまでの猶予 100 ms(lib と同じ)で、向きごとの候補の順を持つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/tooltip.ts の SV_TOOLTIP_DELAY_MS・SV_TOOLTIP_HIDE_GRACE_MS・SV_TOOLTIP_POSITIONS、lib の TOOLTIP_HOVER_DELAY_MS・TOOLTIP_HIDE_GRACE_MS"
+    design_ref: "detailed-design.md §62.10.2"
+    spec_file: site-vantage/test/renderer/app/tooltip.test.ts
+    implemented: true
+    input: "定数と lib の原文"
+    expected: "1000・100 で lib の値と同じ。SV_TOOLTIP_POSITIONS が below [below, above, right, left]・above [above, below, right, left]・left [left, right, below, above]・right [right, left, below, above]"
+
+  - id: UT-7481
+    type: blackbox
+    title: "placeSvTooltip は候補の順に間隔 6 px で置き、画面の端から 8 px の内に収まり blocked が偽の最初の候補を採り、無ければ収まる最初の候補、それも無ければ余白の内に見える面積が最大の候補を端の内へ押し戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/tooltip.ts の placeSvTooltip"
+    design_ref: "detailed-design.md §62.10.2"
+    spec_file: site-vantage/test/renderer/app/tooltip.test.ts
+    implemented: true
+    input: "画面 800 × 600、吹き出し 60 × 24 で a. 引き金 (100, 100)〜(140, 120)・'below' b. 引き金 (100, 570)〜(140, 590)・'below' c. a で blocked が下の箱だけ真 d. a で blocked がいつも真 e. 吹き出し 900 × 700 で a、および吹き出し 780 × 24 で引き金 (10, 300)〜(50, 320)・'below' f. 引き金 (2, 100)〜(42, 120)・'left' g. svTooltipCovers に 100 × 20 の箱と、点 (10, 5) に掛かる箱・点の間 x 20〜40 だけに掛かる箱・幅 0 の箱・空の列"
+    expected: "a. 下(top 126) b. 上(bottom が 564) c. 上 d. 下(収まる最初の候補) e. 余白の内に見える面積が最大の候補(この入力では右)を押し戻した位置 { left: 146, top: 8 }(例外を投げない)、780 × 24 は収まる候補が無く { left: 12, top: 298 } f. 右(left が 48) g. 真・偽・偽・偽(lib と同じ 6 点)"
+
+  - id: UT-7482
+    type: blackbox
+    title: "SvTooltip はマウス・ペンの pointerenter から 1000 ms で出し、pointerleave から 100 ms の猶予で消し(吹き出しへ移れば消さない)、pointerdown・Escape・文が空になる・破棄で消し、出ている間の文の変化で文を替える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/tooltip.ts の SvTooltip"
+    design_ref: "detailed-design.md §62.10.2"
+    spec_file: site-vantage/test/renderer/app/tooltip.test.ts
+    implemented: true
+    input: "偽の時計と DOM で指令を付けた要素に a. マウスの pointerenter → 999 ms → 1 ms b. 出た後に pointerleave → 99 ms → 1 ms c. 出た後に pointerleave → 50 ms で吹き出しへ pointerenter → 200 ms d. 出た後に pointerdown・Escape・svTooltip を '' に・指令の破棄(それぞれ) e. 出た後に svTooltip を '別の文' に f. タッチの pointerenter → 2000 ms g. svTooltip null で pointerenter → 1000 ms"
+    expected: "a. 999 ms では無く 1000 ms で document.body に吹き出しが 1 つ b. 99 ms では残り 100 ms で消える c. 消えない d. どれも消える e. 吹き出しの文が '別の文' f. 出ない g. 出ない"
+
+  - id: UT-7483
+    type: blackbox
+    title: "吹き出しは文書に 1 つで aria-hidden を持ち、styles が lib の LibTooltipBubble の写しで、svTooltipTextOf が要素の今の文を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/tooltip.ts の SvTooltipBubble・svTooltipTextOf、lib の LibTooltipBubble"
+    design_ref: "detailed-design.md §62.10.2"
+    spec_file: site-vantage/test/renderer/app/tooltip.test.ts
+    implemented: true
+    input: "a. 2 つの要素で続けて吹き出しを出す b. 吹き出しの要素 c. SvTooltipBubble と lib の LibTooltipBubble の styles の原文 d. svTooltipTextOf に指令の付いた要素(文 '保存')と付いていない要素 e. tooltip.ts の import"
+    expected: "a. document.body の吹き出しが 1 つで、後の要素の文 b. aria-hidden=\"true\"・position fixed c. 宣言(色・背景・角丸・余白・文字の大きさ・影)が同じ d. '保存'・'' e. @angular/cdk と lib の LibTooltip を import しない"
+
+  - id: UT-7484
+    type: blackbox
+    title: "確認の layout 'framed' は見出し・本文・フッタを線で区切った幅 min(36rem, 100vw − 3rem) の枠で確定を赤の文字と枠のボタンにし、背景の押下と Escape で閉じず、既定の layout は今のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/confirm-dialog.ts の ConfirmRequest.layout・close・styles"
+    design_ref: "detailed-design.md §62.10.1"
+    spec_file: site-vantage/test/renderer/app/confirm-dialog.test.ts
+    implemented: true
+    input: "原文と、偽の ConfirmRequests で部品を作り a. layout 'framed' の確認で背景の押下・Escape・キャンセル・確定 b. layout なしの確認で背景の押下・Escape"
+    expected: "1. styles の .modal.framed が width min(36rem, calc(100vw - 3rem))、.modal-title・.body・.btn-row の境に 1px の線、.btn-danger-outline が赤の文字と赤の枠・背景 transparent 2. framed で確定ボタンの class が btn-danger-outline a. 背景と Escape では閉じず答えを返さない、キャンセルで偽・確定で真 b. 今までどおり閉じて偽"
+
+  - id: UT-7485
+    type: blackbox
+    title: "まとめての削除の確認は題・本文・外した件数の行・確定の文言のキーと layout 'framed' で ConfirmRequests.ask を呼ぶ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app.config.ts の confirmRemoveMany の口"
+    design_ref: "detailed-design.md §62.7、detailed-design.md §62.10.1"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "app.config.ts の原文"
+    expected: "confirmRemoveMany の本文が ConfirmRequests.ask に題 hideVolume.dialog.deleteTitle・本文 hideVolume.dialog.bulkDeleteMessage(count)・excluded が 1 以上のときだけ lines に hideVolume.dialog.bulkDeleteExcluded・確定 hideVolume.dialog.deleteConfirm・layout 'framed' を渡す。1 件ずつの削除の口(remove・confirmRemove)が無い"
+
+  # ---- 辞書・試験の口・2D フロアマップ(詳細設計 §62.11・§62.23・§62.9) ----
+
+  - id: UT-7486
+    type: blackbox
+    title: "辞書は形状の表示・知らせ・案内文・閉じるのキーを ja / en に持ち、mmview2 に同じものがある文言は mmview2 の値と同じで、invalidShape と vertexLimit の ja が設計の文"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/i18n/{ja,en}.json の hideVolume、mmview2 の pc-hide-volume/i18n/{ja,en}.json"
+    design_ref: "detailed-design.md §62.11"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "辞書(SiteVantage と mmview2)"
+    expected: "1. command.showOutlines・hideOutlines、row.showOutline・hideOutline、notice.hideLimit、editor.close、editor.guide.beforePlace・placed が ja / en で空でない 2. command・row・notice・editor.guide のうち mmview2 に同じ名前のキーがあるものは値が同じ({{x}} は {x}) 3. ja の editor.reason.invalidShape が「形が条件を満たしていません」、editor.reject.vertexLimit が「頂点は 64 個までです。」"
+
+  - id: UT-7487
+    type: blackbox
+    title: "辞書は案内文を 2 つ・拒否を 3 つ・確認を 4 つだけ持ち、1 件ずつの削除の確認・モード別の案内文・近すぎる頂点の拒否の文を持たない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/i18n/{ja,en}.json の hideVolume"
+    design_ref: "detailed-design.md §62.11"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "辞書"
+    expected: "ja / en とも hideVolume.editor.guide のキーが beforePlace・placed、hideVolume.editor.reject が intersect・vertexLimit・minVertices、hideVolume.dialog が deleteTitle・deleteConfirm・bulkDeleteMessage・bulkDeleteExcluded だけ。ja と en のキーの集合が同じ"
+
+  - id: UT-7488
+    type: blackbox
+    title: "parseHideVolumeProbe は session.dragging の 5 つの名前と null、proxy の { position, deg } と null、axes の真偽を受け、ほかの値で全体を null にする"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の HideVolumeProbe・parseHideVolumeProbe"
+    design_ref: "detailed-design.md §62.23"
+    spec_file: site-vantage/test/shared/test-probe.test.ts
+    implemented: true
+    input: "UT-7249 の b の値で a. session.dragging を 'corner'・'vertex'・'mid'・'height'・'gizmo'・null b. proxy を { position: [1, 2, 3], deg: 30 }、axes を true c. dragging 'edge'・'scale'、proxy の deg が無い・position が 2 要素・未知のキー、axes 'true'"
+    expected: "a. どれも同じ値 b. 同じ値 c. どれも null"
+
+  - id: UT-7489
+    type: blackbox
+    title: "2D フロアマップはスペースクリアを読まず、立体の描画・当たり・ドラッグ・試験の口の項目を持たず、map-hide-volume.ts が無い"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/floor-map.ts・src/renderer/services/floor-map.service.ts・src/shared/test-probe.ts の FloorMapProbe・src/renderer/view/map-hide-volume.ts の有無"
+    design_ref: "detailed-design.md §62.9"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "原文とファイルの有無"
+    expected: "1. src/renderer/view/map-hide-volume.ts が無い 2. floor-map.ts と floor-map.service.ts に HideVolumeService・hideVolume・drawMapHide・mapMove・layoutMapHide・MapHideInput が無い 3. FloorMapDrawn と FloorMapProbe に hides が無い 4. HideVolumeService に mapMove・mapCancel が無い"

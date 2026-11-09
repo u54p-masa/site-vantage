@@ -2694,9 +2694,6 @@
   "hideVolume": {
     "vertices": "{count} 頂点",
     "defaultName": "スペースクリア {n}",
-    "deleteConfirmTitle": "スペースクリアを削除",
-    "deleteConfirmBody": "「{name}」を削除します。",
-    "deleteConfirmOk": "削除",
     "panel": {
       "nameFilterPlaceholder": "名前の文字列絞込(部分一致)",
       "empty": "スペースクリアはありません",
@@ -2710,6 +2707,8 @@
       "sortDesc": "並び順: 名前の降順(押すと元の並び)",
       "hideSelected": "選択した除去を ON",
       "unhideSelected": "選択した除去を OFF",
+      "showOutlines": "選択した形状を表示",
+      "hideOutlines": "選択した形状を非表示",
       "fillAllFaces": "側面・上面も塗る",
       "deleteSelected": "選択したスペースクリアを削除",
       "add": "追加"
@@ -2718,12 +2717,18 @@
       "select": "選択",
       "hideOn": "除去を ON にする",
       "hideOff": "除去を OFF にする",
+      "showOutline": "形状を表示",
+      "hideOutline": "形状を非表示",
       "edit": "編集",
       "editing": "編集中"
+    },
+    "notice": {
+      "hideLimit": "除去を同時に有効にできるのは {max} 個までです。"
     },
     "editor": {
       "titleCreate": "スペースクリアを追加",
       "titleEdit": "スペースクリアを編集",
+      "close": "閉じる",
       "nameLabel": "名前",
       "cancel": "キャンセル",
       "save": "保存",
@@ -2734,11 +2739,7 @@
       "deleteSelected": "選んだ点を削除",
       "guide": {
         "beforePlace": "点群をクリックすると、その位置に 2 m × 2 m の矩形のスペースクリアを置きます。",
-        "transform": "ギズモか下の欄で形を動かします。",
-        "relocate": "選んだ基準点を、クリックした位置へ合わせます。",
-        "shapeRect": "角をドラッグして大きさを、上面の箱をドラッグして高さを変えます。「領域をポリゴンにする」で多角形にできます。",
-        "shapePolygon": "頂点をドラッグして動かし、辺の中点をドラッグして頂点を足します。上面の箱をドラッグして高さを変えます。",
-        "attributes": "名前を付けて保存します。"
+        "placed": "ギズモ・数値の欄・角のドラッグで形を整えます。形状編集のモードの「領域をポリゴンにする」で多角形にできます。"
       },
       "reason": {
         "notPlaced": "形を置くと選べます",
@@ -2746,7 +2747,7 @@
         "alwaysLevel": "スペースクリアはいつも水平です",
         "selectPoint": "点を選んでください",
         "minVertices": "頂点は 3 個より少なくできません",
-        "invalidShape": "形の条件を満たしていません"
+        "invalidShape": "形が条件を満たしていません"
       },
       "name": {
         "empty": "名前を入力してください。",
@@ -2754,7 +2755,6 @@
       },
       "reject": {
         "intersect": "辺が交差するため、その操作はできません。",
-        "tooClose": "頂点や辺が近すぎるため、その操作はできません。",
         "vertexLimit": "頂点は 64 個までです。",
         "minVertices": "頂点は 3 個以上残してください。"
       }
@@ -2762,7 +2762,8 @@
     "dialog": {
       "deleteTitle": "スペースクリアを削除",
       "deleteConfirm": "削除",
-      "bulkDeleteMessage": "選んだ {count} 件のスペースクリアを削除します。よろしいですか?"
+      "bulkDeleteMessage": "選んだ {count} 件のスペースクリアを削除します。よろしいですか?",
+      "bulkDeleteExcluded": "(隠れている・編集できない {count} 件は削除しません)"
     },
     "menu": {
       "add": "スペースクリアを追加"

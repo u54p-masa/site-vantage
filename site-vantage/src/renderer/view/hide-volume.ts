@@ -1,4 +1,4 @@
-// スペースクリアの描かない判定の純関数(詳細設計 §62.4)。形の表の原点と詰め方、テクスチャ、ノードの行列、内外の判定、名前の既定、寄せる球。
+// スペースクリアの描かない判定の純関数(詳細設計 §62.4)。形の表の原点と詰め方、テクスチャ、ノードの行列、内外の判定、名前の既定、立体を見る視点。
 // 3D 表示の枠線の描く項目・線分・見た目・切り取りの平面と定数(詳細設計 §62.14)。three に触らない。
 // 判定の順と式は頂点シェーダ(cloud-material.ts の svHidden)と同じにする(移植元は mmview2 pointcloud-hide-volume 詳細設計 §3.3・§4.2)。
 import { depthClipPlanes, type DepthSlab } from './crop-mode.ts';
@@ -7,9 +7,10 @@ import type { AffineMatrix12, HideFillMode } from '../../shared/bridge-api.ts';
 import { HIDE_VOLUME_LIMITS, type HideVolume } from '../../shared/hide-volume.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { Vec2 } from '../volume/polygon.ts';
+import type { CloudCamera } from './cloud-camera.ts';
 import { cropAxes, type CropBox } from './crop-box.ts';
 
-export const HIDE_MAX_VOLUMES = HIDE_VOLUME_LIMITS.maxVolumes;
+export const HIDE_MAX_VOLUMES = HIDE_VOLUME_LIMITS.maxEnabled;
 export const HIDE_MAX_VERTICES = HIDE_VOLUME_LIMITS.maxVertices;
 /** 形の表の寸法(列 0〜上限−1 が頂点、上限が外接矩形、上限+1 が高さと頂点の数)。 */
 export const HIDE_TABLE_WIDTH = HIDE_MAX_VERTICES + 2;
@@ -130,8 +131,8 @@ export function nextHideName(names: readonly string[], format: (n: number) => st
   }
 }
 
-/** 視点を寄せる球(詳細設計 §62.4): 中心は頂点の外接矩形の中心と高さの中、半径は外接箱の対角の半分(0.1 m 以上)。 */
-export function hideVolumeSphere(v: HideShape): { readonly center: Vec3; readonly radius: number } {
+/** 立体の箱: 頂点の x・y の外接矩形 × 底面〜上面(詳細設計 §62.4)。 */
+export function hideVolumeBox(v: HideShape): { readonly min: Vec3; readonly max: Vec3 } {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -142,29 +143,53 @@ export function hideVolumeSphere(v: HideShape): { readonly center: Vec3; readonl
     maxX = Math.max(maxX, x);
     maxY = Math.max(maxY, y);
   }
-  const radius = Math.hypot(maxX - minX, maxY - minY, v.top - v.bottom) / 2;
-  return { center: [(minX + maxX) / 2, (minY + maxY) / 2, (v.bottom + v.top) / 2], radius: Math.max(radius, 0.1) };
+  return { min: [minX, minY, v.bottom], max: [maxX, maxY, v.top] };
+}
+
+/** 立体を見る視点の定数(mmview2 computePcHideViewpoint と同じ値)。 */
+export const HIDE_VIEWPOINT = { elevationDeg: 45, minRadius: 0.25, minDistance: 1, overheadEps: 0.01 } as const;
+
+const DEG = Math.PI / 180;
+
+/** 実効の視野角(度): 縦と横(縦と縦横比から)の小さいほう。縦が有限の正でなければ 90、縦横比が有限の正でなければ 1 として求める。 */
+export function effectiveFovDeg(fovV: number, aspect: number): number {
+  const v = Number.isFinite(fovV) && fovV > 0 ? fovV : 90;
+  const a = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
+  const h = (2 * Math.atan(Math.tan((v * DEG) / 2) * a)) / DEG;
+  return Math.min(v, h);
+}
+
+/** 立体を見る視点(mmview2 computePcHideViewpoint): 注視点は箱の中心、仰角 45°、方位は注視点から今の視点への水平の向き、
+ * 距離は max(max(対角 ÷ 2, 0.25) ÷ sin(実効の視野角 ÷ 2), 1)。返すカメラは注視点を向き、fov は今の値(平行投影の見える高さは持たせない)。 */
+export function hideViewpoint(box: { readonly min: Vec3; readonly max: Vec3 }, camera: CloudCamera, aspect: number): { readonly camera: CloudCamera; readonly target: Vec3 } {
+  const { min, max } = box;
+  const c: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  const r = Math.max(Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2, HIDE_VIEWPOINT.minRadius);
+  const theta = effectiveFovDeg(camera.fov, aspect);
+  const d = Math.max(r / Math.sin((theta * DEG) / 2), HIDE_VIEWPOINT.minDistance);
+  const dx = camera.position[0] - c[0];
+  const dy = camera.position[1] - c[1];
+  const horizontal = Math.hypot(dx, dy);
+  const [ux, uy] = horizontal < HIDE_VIEWPOINT.overheadEps ? [-Math.cos(camera.yaw * DEG), -Math.sin(camera.yaw * DEG)] : [dx / horizontal, dy / horizontal];
+  const e = HIDE_VIEWPOINT.elevationDeg * DEG;
+  const along = d * Math.cos(e);
+  const position: Vec3 = [c[0] + along * ux, c[1] + along * uy, c[2] + d * Math.sin(e)];
+  const yaw = ((((Math.atan2(-uy, -ux) / DEG) % 360) + 360) % 360);
+  return { camera: { position, yaw, pitch: -HIDE_VIEWPOINT.elevationDeg, fov: camera.fov }, target: c };
 }
 
 // ---- 3D 表示の枠線(詳細設計 §62.14)----
 
-/** 枠線の色((229, 83, 75)。2D フロアマップの MAP_HIDE_COLOR と同じ色)。 */
-export const HIDE_OUTLINE_COLOR = 0xe5534b;
-/** 選んでいる立体の縁の色。 */
-export const HIDE_OUTLINE_HALO_COLOR = 0xffffff;
-/** 線の太さ(画面の CSS px)。 */
-export const HIDE_OUTLINE_PX = { on: 2, off: 1.5, selected: 3, halo: 5 } as const;
-/** 切っている立体の点線の刻み(現場の m)。 */
-export const HIDE_OUTLINE_DASH_M = { dash: 0.15, gap: 0.1 } as const;
-/** 点群・3D モデル・パノラマより奥の部分の不透明度。 */
-export const HIDE_OUTLINE_OCCLUDED_OPACITY = 0.35;
-
+/** 枠線の色(水色。mmview2 PC_HIDE_VOLUME_LINE_COLOR。プレビューも同じ色)。 */
+export const HIDE_OUTLINE_COLOR = 0x00e5ff;
 /** 行のホバーの枠線の色(マゼンタ。mmview2 PC_HIDE_VOLUME_HOVER_LINE_COLOR)。 */
 export const HIDE_OUTLINE_HOVER_COLOR = 0xff00ff;
-/** セッションのプレビューの色(水色。mmview2 PC_HIDE_VOLUME_LINE_COLOR)。 */
-export const HIDE_PREVIEW_COLOR = 0x00e5ff;
-/** プレビューの線の太さ(底面・上面と縦の辺。画面の CSS px)。 */
-export const HIDE_PREVIEW_PX = { bottom: 3, rest: 1.5 } as const;
+/** 線の太さ(画面の CSS px。どの行も同じ)。 */
+export const HIDE_OUTLINE_PX = 1.5;
+/** プレビューの線の太さ(底面と、上面・縦の辺。画面の CSS px)。 */
+export const HIDE_PREVIEW_PX = { bottom: 4, rest: 1.5 } as const;
+/** 隠れた部分の点線の刻み(現場の m。mmview2 PC_HIDE_HIDDEN_DASH_SIZE・GAP_SIZE)。 */
+export const HIDE_OUTLINE_DASH_M = { dash: 0.07, gap: 0.05 } as const;
 
 /** 置いた後のセッションの形(id は直している立体の ID、追加は null)。 */
 export interface HideOutlineSession {
@@ -177,7 +202,8 @@ export interface HideOutlineSession {
 /** 枠線の層へ渡す状態(詳細設計 §62.14.2)。 */
 export interface HideVolumeLayerState {
   readonly volumes: readonly HideVolume[];
-  readonly selectedId: string | null;
+  /** 形状の表示が入っている立体の ID。 */
+  readonly outlined: ReadonlySet<string>;
   readonly hoverId: string | null;
   readonly session: HideOutlineSession | null;
   /** 塗る範囲(無ければ底面だけ。詳細設計 §62.24.5)。hideOutlineItems は見ない。 */
@@ -190,8 +216,6 @@ export interface HideOutlineItem {
   readonly vertices: readonly Vec2[];
   readonly bottom: number;
   readonly top: number;
-  readonly enabled: boolean;
-  readonly selected: boolean;
   readonly hover: boolean;
   readonly preview: boolean;
 }
@@ -200,25 +224,30 @@ export interface HideOutlineItem {
 export interface HideOutlineStyle {
   readonly color: number;
   readonly widthPx: number;
-  readonly dashed: boolean;
-  readonly halo: boolean;
 }
 
 /** three の Plane の形 [nx, ny, nz, constant](n · p + constant ≥ 0 を残す)。 */
 export type HideClipPlane = readonly [number, number, number, number];
 
-/** 描く項目: 一覧の順。直している立体はその位置でセッションの形(プレビュー)に置き換え、追加のセッションは末尾にプレビューで足す。 */
+/** 描く項目: 一覧の順に、形状の表示が入っている立体とホバーの立体を並べ、ホバーの立体を最後へ回す(除去の入切は見ない)。
+ * 直している立体は形状の表示によらずその位置でセッションの形(プレビュー)に置き換え、追加のセッションは末尾にプレビューで足す。 */
 export function hideOutlineItems(state: HideVolumeLayerState): HideOutlineItem[] {
   const s = state.session;
-  const fromSession = (x: HideOutlineSession): HideOutlineItem => ({ id: x.id, vertices: x.vertices, bottom: x.bottom, top: x.top, enabled: true, selected: false, hover: false, preview: true });
+  const fromSession = (x: HideOutlineSession): HideOutlineItem => ({ id: x.id, vertices: x.vertices, bottom: x.bottom, top: x.top, hover: false, preview: true });
   const out: HideOutlineItem[] = [];
+  let hovered: HideOutlineItem | null = null;
   for (const v of state.volumes) {
     if (s !== null && s.id !== null && s.id === v.id) {
       out.push(fromSession(s));
       continue;
     }
-    out.push({ id: v.id, vertices: v.vertices, bottom: v.bottom, top: v.top, enabled: v.enabled, selected: v.id === state.selectedId, hover: v.id === state.hoverId, preview: false });
+    const hover = v.id === state.hoverId;
+    if (!hover && !state.outlined.has(v.id)) continue;
+    const item: HideOutlineItem = { id: v.id, vertices: v.vertices, bottom: v.bottom, top: v.top, hover, preview: false };
+    if (hover) hovered = item;
+    else out.push(item);
   }
+  if (hovered !== null) out.push(hovered);
   if (s !== null && s.id === null) out.push(fromSession(s));
   return out;
 }
@@ -262,16 +291,10 @@ export function hideOutlineSegments(item: Pick<HideOutlineItem, 'vertices' | 'bo
   return out;
 }
 
-/** 線の見た目: プレビューは水色の実線で縁なし(太さは HIDE_PREVIEW_PX の底面の値)。ほかは選んでいれば 3 px で縁あり、でなければ入切で 2 / 1.5 px、
- * 切っていれば点線、ホバーならマゼンタ。 */
-export function hideOutlineStyle(item: Pick<HideOutlineItem, 'enabled' | 'selected'> & Partial<Pick<HideOutlineItem, 'hover' | 'preview'>>): HideOutlineStyle {
-  if (item.preview === true) return { color: HIDE_PREVIEW_COLOR, widthPx: HIDE_PREVIEW_PX.bottom, dashed: false, halo: false };
-  return {
-    color: item.hover === true ? HIDE_OUTLINE_HOVER_COLOR : HIDE_OUTLINE_COLOR,
-    widthPx: item.selected ? HIDE_OUTLINE_PX.selected : item.enabled ? HIDE_OUTLINE_PX.on : HIDE_OUTLINE_PX.off,
-    dashed: !item.enabled,
-    halo: item.selected,
-  };
+/** 線の見た目: プレビューは水色で太さは HIDE_PREVIEW_PX の底面の値。ほかはホバーならマゼンタ、でなければ水色で HIDE_OUTLINE_PX。 */
+export function hideOutlineStyle(item: Pick<HideOutlineItem, 'hover' | 'preview'>): HideOutlineStyle {
+  if (item.preview) return { color: HIDE_OUTLINE_COLOR, widthPx: HIDE_PREVIEW_PX.bottom };
+  return { color: item.hover ? HIDE_OUTLINE_HOVER_COLOR : HIDE_OUTLINE_COLOR, widthPx: HIDE_OUTLINE_PX };
 }
 
 /** 切り取りの平面: クロップの箱があれば 6 枚、奥行きのスラブがあれば 2 枚(POI の印の出し方と同じ範囲を残す。詳細設計 §10.15.4)。 */

@@ -4,9 +4,10 @@ import { expect, test } from '@playwright/test';
 import type { FakeIvion } from './fake-ivion/server.ts';
 import { drag, pickAt, project, type Vec3 } from './physics-helpers.ts';
 import type { AppHandle } from './support/app.ts';
+import { waitStill } from './support/ft.ts';
 import {
-  CORNER, HEIGHT, ariaDisabled, birdView, centerOf, ctrlClick, dollhouseVolumes, dragRingZ, handlesOf, hfColors, hv, isQRect, log, mode, mustSession, nearXY, op, pagePx, pickNear, pressN,
-  qRect, rectOf, reopen, rowVertexCount, session, setStep, signedArea, startDollhouse, stepHA, stepHD, stepHM, stepHR, tap, tooltip, topView, viewOf,
+  CORNER, HEIGHT, ariaDisabled, birdView, centerOf, ctrlClick, dollhouseVolumes, dragRingZ, handlesOf, hfColors, hv, isQRect, judgeHW, log, mode, mustSession, nearXY, op, pagePx, pickNear,
+  pressed, pressN, qRect, rectOf, reopen, rowPart, rowVertexCount, session, setRowToggle, setStep, signedArea, startDollhouse, stepHA, stepHD, stepHM, stepHR, tap, tooltip, topView, viewOf,
 } from './support/hide-volume.ts';
 
 let fake: FakeIvion | null = null;
@@ -29,7 +30,7 @@ async function setup(caseId: string): Promise<AppHandle> {
 
 const MODES = ['move', 'rotate', 'relocate', 'shape', 'attributes'] as const;
 const NOT_PLACED = '形を置くと選べます';
-const RED = 0xe5534b;
+const CYAN = 0x00e5ff;
 const MAGENTA = 0xff00ff;
 const xyOf = (pts: readonly (readonly number[])[], n = 4): [number, number][] => pts.slice(0, n).map((p) => [p[0]!, p[1]!]);
 const rotAbout = (v: readonly (readonly number[])[], c: readonly number[], deg: number): [number, number][] => {
@@ -319,7 +320,7 @@ test('FT-4415 選んだ頂点を Delete と「選んだ点を削除」で消す�
   expect.soft(nearXY(saved?.vertices ?? [], s3.vertices, 0.001)).toBe(true);
 });
 
-test('FT-4416 頂点のドラッグで自己交差する形になると、離した時点で押した時の形へ戻り、知らせの行に理由が出て次の操作で消える', async () => {
+test('FT-4416 多角形の頂点を自己交差する位置へドラッグすると、頂点は最後に受け付けた位置で止まって離す前に知らせが出て、受け付けられる位置へ戻すと追い、離しても形は戻らない', async () => {
   test.setTimeout(5 * 60_000);
   const a = await setup('FT-4416');
   const q = await stepHA(a, [56, 64, 0]);
@@ -327,21 +328,54 @@ test('FT-4416 頂点のドラッグで自己交差する形になると、離し
   await expect.poll(async () => (await session(a))?.shape).toBe('polygon');
   await expect.poll(async () => (await handlesOf(a, 'vertex')).length).toBeGreaterThan(0);
   const V3 = (await mustSession(a)).vertices;
-  let during: readonly number[] = [];
-  await stepHD(a, { kind: 'vertex', index: 0 }, [q[0] + 2, q[1] + 0.5, q[2]], { beforeUp: async () => { during = (await mustSession(a)).vertices[0]!; } });
-  const s1 = await mustSession(a);
-  const notice1 = (await op(a, 'hide-volume-notice').count()) === 0 ? '' : (await op(a, 'hide-volume-notice').innerText()).trim();
-  const v2 = (await handlesOf(a, 'vertex')).find((h) => h.index === 2)!;
-  await tap(a, { x: v2.x, y: v2.y });
-  const s2 = await mustSession(a);
-  const notice2 = (await op(a, 'hide-volume-notice').count()) === 0 ? '' : (await op(a, 'hide-volume-notice').innerText()).trim();
-  log('FT-4416', { q, V3, during, s1: { v: s1.vertices, notice: s1.notice }, notice1, s2notice: s2.notice, notice2 });
-  expect.soft(nearXY([during], [[q[0] + 2, q[1] + 0.5]], 0.05)).toBe(true);
-  expect.soft(nearXY(s1.vertices, V3, 0.001)).toBe(true);
-  expect.soft(s1.notice).not.toBeNull();
-  expect.soft(notice1.length).toBeGreaterThan(0);
-  expect.soft(s2.notice).toBeNull();
-  expect.soft(notice2).toBe('');
+  const target: [number, number] = [q[0] + 2, q[1] + 0.5];
+  const back: [number, number] = [q[0] + 0.5, q[1] - 0.5];
+  let s1: Awaited<ReturnType<typeof mustSession>> | null = null;
+  let notice1 = '';
+  let s2: Awaited<ReturnType<typeof mustSession>> | null = null;
+  await stepHD(a, { kind: 'vertex', index: 0 }, [target[0], target[1], q[2]], {
+    beforeUp: async () => {
+      await a.page.waitForTimeout(300);
+      s1 = await mustSession(a);
+      const n = op(a, 'hide-volume-ops-notice');
+      notice1 = (await n.count()) === 0 ? '' : (await n.innerText()).trim();
+      await a.shot('intersect-during');
+      // 2. 離さずに back の px まで 5 回に分けて動かす。
+      const from = (await project(a, [target[0], target[1], q[2]]))!;
+      const to = (await project(a, [back[0], back[1], q[2]]))!;
+      for (let i = 1; i <= 5; i++) {
+        const pg = await pagePx(a, { x: from.x + ((to.x - from.x) * i) / 5, y: from.y + ((to.y - from.y) * i) / 5 });
+        await a.page.mouse.move(pg.x, pg.y);
+        await a.page.waitForTimeout(50);
+      }
+      await a.page.waitForTimeout(300);
+      s2 = await mustSession(a);
+    },
+  });
+  const s3 = await mustSession(a);
+  const t1 = s1!;
+  const t2 = s2!;
+  // V3 の頂点 0 から目標への線分までの距離。
+  const p0 = V3[0]!;
+  const segDist = (p: readonly number[]): number => {
+    const vx = target[0] - p0[0], vy = target[1] - p0[1];
+    const t = Math.max(0, Math.min(1, ((p[0]! - p0[0]) * vx + (p[1]! - p0[1]) * vy) / (vx * vx + vy * vy)));
+    return Math.hypot(p[0]! - (p0[0] + t * vx), p[1]! - (p0[1] + t * vy));
+  };
+  log('FT-4416', { q, V3, s1: { v: t1.vertices, notice: t1.notice, dragging: t1.dragging }, notice1, s2: { v0: t2.vertices[0], notice: t2.notice }, s3: { v: s3.vertices, notice: s3.notice }, segDist: segDist(t1.vertices[0]!) });
+  const v10 = t1.vertices[0]!;
+  expect.soft(Math.hypot(v10[0] - target[0], v10[1] - target[1])).toBeGreaterThan(0.05);
+  expect.soft(segDist(v10)).toBeLessThanOrEqual(0.05);
+  expect.soft(v10[0]).toBeLessThan(q[0] + 1);
+  expect.soft(nearXY(t1.vertices.slice(1), V3.slice(1), 1e-6)).toBe(true);
+  expect.soft(t1.notice).toBe('intersect');
+  expect.soft(t1.dragging).toBe('vertex');
+  expect.soft(notice1).toBe('辺が交差するため、その操作はできません。');
+  expect.soft(nearXY([t2.vertices[0]!], [back], 0.05)).toBe(true);
+  expect.soft(t2.notice).toBeNull();
+  expect.soft(nearXY([s3.vertices[0]!], [t2.vertices[0]!], 1e-6)).toBe(true);
+  expect.soft(nearXY([s3.vertices[0]!], [V3[0]!], 0.01)).toBe(false);
+  expect.soft(s3.notice).toBeNull();
 });
 
 test('FT-4417 高さのハンドルを上下にドラッグすると上面だけが動き、ドラッグ中は上面が塗られ、Esc で戻り、高さは 0.01 m で止まる', async () => {
@@ -350,8 +384,8 @@ test('FT-4417 高さのハンドルを上下にドラッグすると上面だけ
   const q = await stepHA(a, [56, 64, 0]);
   await birdView(a, 'FT-4417 前提');
   const fill0 = (await mustSession(a)).topFill;
-  let d1: { bottom: number | null; top: number | null; topFill: boolean } | null = null;
-  await stepHD(a, HEIGHT, [q[0], q[1], q[2] + 2.5], { beforeUp: async () => { const s = await mustSession(a); d1 = { bottom: s.bottom, top: s.top, topFill: s.topFill }; } });
+  let d1: { bottom: number | null; top: number | null; topFill: boolean; dragging: string | null } | null = null;
+  await stepHD(a, HEIGHT, [q[0], q[1], q[2] + 2.5], { beforeUp: async () => { const s = await mustSession(a); d1 = { bottom: s.bottom, top: s.top, topFill: s.topFill, dragging: s.dragging }; } });
   const s1 = await mustSession(a);
   const h1 = (await handlesOf(a, 'height'))[0];
   let d2: { top: number | null; topFill: boolean; mode: string } | null = null;
@@ -359,7 +393,7 @@ test('FT-4417 高さのハンドルを上下にドラッグすると上面だけ
   const s2 = await mustSession(a);
   // Esc で戻した後、高さのハンドルの画面位置は次の描画で描き直される。戻った位置(Esc 前の s1 のときの位置)に揃うまで待ってから次を掴む。
   await a.page.mouse.move(5, 5);
-  await expect.poll(async () => { const h = (await handlesOf(a, 'height'))[0]; return Math.hypot(h.x - h1.x, h.y - h1.y); }, { timeout: 5_000 }).toBeLessThanOrEqual(2);
+  await expect.poll(async () => { const h = (await handlesOf(a, 'height'))[0]; return Math.hypot(h!.x - h1!.x, h!.y - h1!.y); }, { timeout: 5_000 }).toBeLessThanOrEqual(2);
   await stepHD(a, HEIGHT, [q[0], q[1], q[2] - 1]);
   const s3 = await mustSession(a);
   log('FT-4417', { q, fill0, d1, s1: { b: s1.bottom, t: s1.top, f: s1.topFill }, d2, s2: { b: s2.bottom, t: s2.top }, s3: { b: s3.bottom, t: s3.top } });
@@ -367,6 +401,7 @@ test('FT-4417 高さのハンドルを上下にドラッグすると上面だけ
   expect.soft(Math.abs(d1!.top! - (q[2] + 2.5))).toBeLessThanOrEqual(0.05);
   expect.soft(Math.abs(d1!.bottom! - q[2])).toBeLessThanOrEqual(0.001);
   expect.soft(d1!.topFill).toBe(true);
+  expect.soft(d1!.dragging).toBe('height');
   expect.soft(s1.topFill).toBe(false);
   expect.soft(Math.abs(s1.top! * 1000 - Math.round(s1.top! * 1000))).toBeLessThan(1e-6);
   expect.soft(d2!.top).toBe(s1.top);
@@ -492,6 +527,7 @@ test('FT-4420 再配置のモードで点を Ctrl + クリックすると、選�
   await mode(a, 'relocate');
   await a.page.waitForTimeout(500);
   const p1 = await hv(a);
+  await a.shot('relocate-axes-top');
   const radios = (await op(a, 'hide-volume-space-site').count()) + (await op(a, 'hide-volume-space-object').count());
   const vert = await op(a, 'hide-volume-reloc-limit-vertical').getAttribute('aria-pressed');
   const horiz = await op(a, 'hide-volume-reloc-limit-horizontal').getAttribute('aria-pressed');
@@ -519,13 +555,29 @@ test('FT-4420 再配置のモードで点を Ctrl + クリックすると、選�
   await op(a, 'hide-volume-reloc-limit-horizontal').click();
   await pivot('pos-x').click();
   await a.page.waitForTimeout(300);
-  const plateX = (await hv(a)).plate;
+  const pivotPressed = await pivot('pos-x').first().getAttribute('aria-pressed');
+  // 板の口は描く前の同期(prepareFrame)で決まるので、最大 5 秒まで待つ。出なければ 3D 表示の上でポインタを動かして描き直しを促し、その後の値も控える(診断)。
+  const plateX = await expect.poll(async () => (await hv(a)).plate, { timeout: 5_000 }).toBe(true).then(() => true, () => false);
+  let plateAfterMove: boolean | null = null;
+  if (!plateX) {
+    const cb = (await a.testId('view-canvas').boundingBox())!;
+    await a.page.mouse.move(cb.x + 50, cb.y + 50);
+    await a.page.mouse.move(cb.x + 60, cb.y + 60);
+    await a.page.waitForTimeout(500);
+    plateAfterMove = (await hv(a)).plate;
+  }
+  await a.shot('relocate-pivot-pos-x');
   await pivot('origin').click();
   await a.page.waitForTimeout(300);
   const plateO = (await hv(a)).plate;
-  log('FT-4420', { q, gizmo: p1.gizmoHandles, handles: p1.handles.length, radios, vert, horiz, levelDis, levelTip, r, c2, b2: s2.bottom, sBefore: [sBefore.bottom, sBefore.top], r2, c3, b3: [s3.bottom, s3.top], plateX, plateO });
+  // 観察(判定なし): 再配置の XYZ 軸の見え方を鳥瞰で撮る。
+  await birdView(a, 'FT-4420 観察');
+  await a.shot('relocate-axes-bird');
+  const axesBird = (await hv(a)).axes;
+  log('FT-4420', { pivotPressed, plateAfterMove, axes: p1.axes, axesBird, q, gizmo: p1.gizmoHandles, handles: p1.handles.length, radios, vert, horiz, levelDis, levelTip, r, c2, b2: s2.bottom, sBefore: [sBefore.bottom, sBefore.top], r2, c3, b3: [s3.bottom, s3.top], plateX, plateO });
   expect.soft(p1.gizmoHandles).toHaveLength(0);
   expect.soft(p1.handles).toHaveLength(0);
+  expect.soft(p1.axes).toBe(true);
   expect.soft(radios).toBe(0);
   expect.soft(vert).toBe('true');
   expect.soft(levelDis).toBe(true);
@@ -539,7 +591,7 @@ test('FT-4420 再配置のモードで点を Ctrl + クリックすると、選�
   expect.soft(plateO).toBe(false);
 });
 
-test('FT-4421 属性編集のモードで名前を変えて[保存]を押すと、ダイアログなしで保存され、一覧の末尾にその名前の入っている行が足される', async () => {
+test('FT-4421 属性編集のモードで名前を変えて[保存]を押すと、ダイアログなしで保存され、一覧の末尾にその名前の行が除去 OFF・形状 非表示で足される', async () => {
   test.setTimeout(5 * 60_000);
   const a = await setup('FT-4421');
   await stepHA(a, [53, 64, 0]);
@@ -556,17 +608,22 @@ test('FT-4421 属性編集のモードで名前を変えて[保存]を押すと�
   const s2 = await session(a);
   const names = await a.testId('hide-volume-name').allInnerTexts();
   const t2 = await a.testId('hide-volume-row').nth(1).getByTestId('hide-volume-toggle').getAttribute('aria-pressed');
+  const o2 = await a.testId('hide-volume-row').nth(1).getByTestId('hide-volume-outline-toggle').getAttribute('aria-pressed');
+  const ho = await hv(a);
   const vols = dollhouseVolumes(a) ?? [];
-  log('FT-4421', { q, name1, gizmo: p1.gizmoHandles.length, handles: p1.handles.length, dialogs, s2, names, t2, vols });
+  log('FT-4421', { q, name1, gizmo: p1.gizmoHandles.length, handles: p1.handles.length, dialogs, s2, names, t2, o2, outlines: ho.outlines, preview: ho.preview, vols });
   expect.soft(name1).toBe('スペースクリア 2');
   expect.soft(p1.gizmoHandles).toHaveLength(0);
   expect.soft(p1.handles).toHaveLength(0);
   expect.soft(dialogs).toBe(0);
   expect.soft(s2).toBeNull();
   expect.soft(names.map((n) => n.trim())).toEqual(['スペースクリア 1', '柱の周り']);
-  expect.soft(t2).toBe('true');
+  expect.soft(t2).toBe('false');
+  expect.soft(o2).toBe('false');
+  expect.soft(ho.outlines).toHaveLength(0);
+  expect.soft(ho.preview).toBeNull();
   expect.soft(vols[1]?.name).toBe('柱の周り');
-  expect.soft(vols[1]?.enabled).toBe(true);
+  expect.soft(vols[1]?.enabled).toBe(false);
   expect.soft(nearXY(vols[1]?.vertices ?? [], qRect(q), 0.01)).toBe(true);
   expect.soft(Math.abs((vols[1]?.bottom ?? NaN) - q[2]) + Math.abs((vols[1]?.top ?? NaN) - q[2] - 1)).toBeLessThanOrEqual(0.02);
 });
@@ -575,7 +632,6 @@ test('FT-4422 行の「編集」で操作パネル「スペースクリアを編
   test.setTimeout(6 * 60_000);
   const a = await setup('FT-4422');
   const { v0 } = await stepHM(a);
-  await a.testId('hide-volume-toggle').click();
   await expect(a.testId('hide-volume-toggle')).toHaveAttribute('aria-pressed', 'false');
   const id = (await a.testId('hide-volume-row').getAttribute('data-id'))!;
   await a.testId('hide-volume-edit').click();
@@ -622,6 +678,7 @@ test('FT-4423 追加の途中で[キャンセル]を押すと何も保存され�
   const q2 = await stepHA(a, [56, 64, 0]);
   await op(a, 'hide-volume-save').click();
   await expect.poll(async () => await session(a)).toBeNull();
+  await setRowToggle(a, 0, 'hide-volume-outline-toggle', true);
   const V1 = dollhouseVolumes(a)![0]!;
   await a.testId('hide-volume-edit').click();
   await expect.poll(async () => (await session(a))?.placed ?? null).toBe(true);
@@ -646,14 +703,14 @@ test('FT-4423 追加の途中で[キャンセル]を押すと何も保存され�
   expect.soft(d2).toBe(0);
   expect.soft(p2.session).toBeNull();
   expect.soft(rowN).toBe(4);
-  expect.soft(tog).toBe('true');
+  expect.soft(tog).toBe('false');
   expect.soft(nearXY(xyOf(p2.outlines[0]?.points ?? []), V1.vertices, 0.001)).toBe(true);
   expect.soft(nearXY(vol2?.vertices ?? [], V1.vertices, 1e-6)).toBe(true);
   expect.soft(vol2?.shape ?? 'polygon').toBe(V1.shape ?? 'polygon');
   expect.soft(V1.shape).toBe('rect');
 });
 
-test('FT-4424 行の名前のダブルクリックで立体の全体が入る視点へ視線の向きを変えずに移り、チェックボックスとボタンの上のダブルクリックでは視点が動かない', async () => {
+test('FT-4424 行の名前のダブルクリックで、立体の箱の中心を仰角 45° で同じ水平の向きから見る視点へ移り、行は選ばれず、チェックボックスとボタンの上のダブルクリックでは視点が動かない', async () => {
   test.setTimeout(5 * 60_000);
   const a = await setup('FT-4424');
   await stepHA(a, [56, 64, 0]);
@@ -664,32 +721,39 @@ test('FT-4424 行の名前のダブルクリックで立体の全体が入る視
   await a.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   for (let i = 0; i < 10; i++) { await a.page.mouse.wheel(0, 100); await a.page.waitForTimeout(50); }
   await a.waitSettled();
+  await waitStill(a);
   const v0 = (await viewOf(a))!;
   await a.testId('hide-volume-row-check').dblclick();
   await a.page.waitForTimeout(800);
   const v1 = (await viewOf(a))!;
+  if (await a.testId('hide-volume-row-check').isChecked()) await a.testId('hide-volume-row-check').uncheck();
   await a.testId('hide-volume-edit').dblclick();
   await a.page.waitForTimeout(800);
   const v2 = (await viewOf(a))!;
   const started = (await session(a)) !== null;
   if (started) { await op(a, 'hide-volume-cancel').click(); await expect.poll(async () => await session(a)).toBeNull(); }
+  // 2.
+  const vb = (await viewOf(a))!;
   await a.testId('hide-volume-name').dblclick();
   await a.page.waitForTimeout(1500);
   await a.waitSettled();
-  const v3 = (await viewOf(a))!;
+  await waitStill(a);
   const vol = dollhouseVolumes(a)![0]!;
-  const corners: ({ x: number; y: number } | null)[] = [];
-  for (const z of [vol.bottom, vol.top]) for (const v of vol.vertices) corners.push(await project(a, [v[0], v[1], z]));
-  const cls = (await a.testId('hide-volume-row').getAttribute('class')) ?? '';
-  log('FT-4424', { v0, v1, v2, started, v3, corners, cls, size: [box.width, box.height] });
+  const hw = await judgeHW(a, vol, vb);
+  const check = await a.testId('hide-volume-row-check').isChecked();
+  const tog = await pressed(rowPart(a, 0, 'hide-volume-toggle'));
+  const otog = await pressed(rowPart(a, 0, 'hide-volume-outline-toggle'));
+  const s2 = await session(a);
+  await a.shot('viewpoint');
+  log('FT-4424', { v0, v1, v2, started, vb, hw, check, tog, otog, s2 });
   const same = (x: typeof v0, y: typeof v0): boolean => x.position.every((p, i) => Math.abs(p - y.position[i]!) <= 0.01) && Math.abs(x.yaw - y.yaw) <= 0.1 && Math.abs(x.pitch - y.pitch) <= 0.1;
   expect.soft(same(v1, v0)).toBe(true);
   expect.soft(same(v2, v0)).toBe(true);
-  expect.soft(Math.abs(v3.yaw - v0.yaw)).toBeLessThanOrEqual(0.5);
-  expect.soft(Math.abs(v3.pitch - v0.pitch)).toBeLessThanOrEqual(0.5);
-  expect.soft(v3.position.some((p, i) => Math.abs(p - v0.position[i]!) > 0.01)).toBe(true);
-  expect.soft(corners.every((c) => c !== null && c.x >= 0 && c.y >= 0 && c.x <= box.width && c.y <= box.height)).toBe(true);
-  expect.soft(cls).toMatch(/current/);
+  expect.soft(hw.ok, JSON.stringify(hw.detail)).toBe(true);
+  expect.soft(check).toBe(false);
+  expect.soft(tog).toBe(false);
+  expect.soft(otog).toBe(false);
+  expect.soft(s2).toBeNull();
 });
 
 test('FT-4425 行にマウスを載せている間だけその立体の枠線がマゼンタになり、直している立体の行では変わらない', async () => {
@@ -701,6 +765,7 @@ test('FT-4425 行にマウスを載せている間だけその立体の枠線が
     await expect.poll(async () => await session(a)).toBeNull();
   }
   await expect(a.testId('hide-volume-row')).toHaveCount(2);
+  await setRowToggle(a, 1, 'hide-volume-outline-toggle', true);
   const ids = await a.testId('hide-volume-row').evaluateAll((els) => els.map((e) => e.getAttribute('data-id')));
   await a.testId('hide-volume-name').first().hover();
   await a.page.waitForTimeout(500);
@@ -715,20 +780,18 @@ test('FT-4425 行にマウスを載せている間だけその立体の枠線が
   await a.page.waitForTimeout(500);
   const p3 = await hv(a);
   await op(a, 'hide-volume-cancel').click();
-  const brief = (p: typeof p1) => p.outlines.map((o) => ({ id: o.id, color: o.color, widthPx: o.widthPx, dashed: o.dashed }));
-  log('FT-4425', { ids, o1: brief(p1), hover1: p1.hoverId, o2: brief(p2), hover2: p2.hoverId, o3: brief(p3), preview3: p3.preview?.id });
-  const o1a = p1.outlines.find((o) => o.id === ids[0]);
-  const o1b = p1.outlines.find((o) => o.id === ids[1]);
-  expect.soft(o1a).toMatchObject({ color: MAGENTA, widthPx: 2, dashed: false });
-  expect.soft(o1b?.color).toBe(RED);
+  const brief = (p: typeof p1) => p.outlines.map((o) => ({ id: o.id, color: o.color, widthPx: o.widthPx }));
+  log('FT-4425', { ids, o1: brief(p1), hover1: p1.hoverId, o2: brief(p2), hover2: p2.hoverId, o3: brief(p3), preview3: p3.preview?.id, hover3: p3.hoverId });
+  expect.soft(brief(p1)).toEqual([{ id: ids[1], color: CYAN, widthPx: 1.5 }, { id: ids[0], color: MAGENTA, widthPx: 1.5 }]);
   expect.soft(p1.hoverId).toBe(ids[0]);
-  expect.soft(p2.outlines.map((o) => o.color)).toEqual([RED, RED]);
+  expect.soft(brief(p2)).toEqual([{ id: ids[1], color: CYAN, widthPx: 1.5 }]);
   expect.soft(p2.hoverId).toBeNull();
   expect.soft(p3.outlines.some((o) => o.color === MAGENTA)).toBe(false);
   expect.soft(p3.preview?.id).toBe(ids[0]);
+  expect.soft(p3.hoverId).toBe(ids[0]);
 });
 
-test('FT-4426 操作パネルを埋め込みとフローティングの間で切り替えられ、窓は中央パネルの左上に出て見出しのドラッグで動き、区画を替えてもセッションが続く', async () => {
+test('FT-4426 操作パネルを埋め込みとフローティングの間で切り替えられ、窓は 3D 表示の左上から (12, 12) px に出て見出しのドラッグで動き、区画を替えてもセッションが続く', async () => {
   test.setTimeout(5 * 60_000);
   const a = await setup('FT-4426');
   await stepHA(a, [56, 64, 0]);
@@ -776,10 +839,10 @@ test('FT-4426 操作パネルを埋め込みとフローティングの間で切
   expect.soft(mode1).toBe('shape');
   expect.soft(embedBack).toBe(1);
   expect.soft(shown2).toBe('float');
-  expect.soft(xy2.map(Number)).toEqual([16, 16]);
-  expect.soft(xy2b.map(Number)).toEqual([216, 136]);
+  expect.soft(xy2.map(Number)).toEqual([12, 12]);
+  expect.soft(xy2b.map(Number)).toEqual([212, 132]);
   expect.soft(shown3).toBe('float');
-  expect.soft(xy3?.map(Number)).toEqual([216, 136]);
+  expect.soft(xy3?.map(Number)).toEqual([212, 132]);
   expect.soft(shown4).toBe('embed');
   expect.soft(fl4).toBe(0);
   expect.soft(em4).toBe(1);
@@ -838,8 +901,8 @@ test('FT-4428 操作パネルの姿と窓の位置はアプリを開き直して
   await stepHA(a, [56, 64, 0]);
   const shown2 = (await hv(a)).panel.shown;
   log('FT-4428', { before, shown1, xy1, shown2 });
-  expect.soft(before.map(Number)).toEqual([216, 136]);
+  expect.soft(before.map(Number)).toEqual([212, 132]);
   expect.soft(shown1).toBe('float');
-  expect.soft(xy1?.map(Number)).toEqual([216, 136]);
+  expect.soft(xy1?.map(Number)).toEqual([212, 132]);
   expect.soft(shown2).toBe('embed');
 });

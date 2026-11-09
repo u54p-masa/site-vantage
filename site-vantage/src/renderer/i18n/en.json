@@ -2694,9 +2694,6 @@
   "hideVolume": {
     "vertices": "{count} vertices",
     "defaultName": "Clear Space {n}",
-    "deleteConfirmTitle": "Delete Clear Space",
-    "deleteConfirmBody": "\"{name}\" will be deleted.",
-    "deleteConfirmOk": "Delete",
     "panel": {
       "nameFilterPlaceholder": "Filter by name (partial match)",
       "empty": "There are no Clear Spaces.",
@@ -2710,6 +2707,8 @@
       "sortDesc": "Order: name, Z to A (click to restore the default order)",
       "hideSelected": "Hide selected",
       "unhideSelected": "Unhide selected",
+      "showOutlines": "Show selected outlines",
+      "hideOutlines": "Hide selected outlines",
       "fillAllFaces": "Fill side and top faces",
       "deleteSelected": "Delete selected Clear Spaces",
       "add": "Add"
@@ -2718,12 +2717,18 @@
       "select": "Select",
       "hideOn": "Hide points",
       "hideOff": "Show points",
+      "showOutline": "Show outline",
+      "hideOutline": "Hide outline",
       "edit": "Edit",
       "editing": "Editing"
+    },
+    "notice": {
+      "hideLimit": "Up to {max} Clear Spaces can be hidden at once."
     },
     "editor": {
       "titleCreate": "Add Clear Space",
       "titleEdit": "Edit Clear Space",
+      "close": "Close",
       "nameLabel": "Name",
       "cancel": "Cancel",
       "save": "Save",
@@ -2734,11 +2739,7 @@
       "deleteSelected": "Delete selected point",
       "guide": {
         "beforePlace": "Click the point cloud to place a 2 m × 2 m rectangular Clear Space at that point.",
-        "transform": "Move the shape with the gizmo or the fields below.",
-        "relocate": "Moves the selected reference point to the clicked position.",
-        "shapeRect": "Drag a corner to resize and the box on the top face to change the height. Use \"Convert area to polygon\" to make it a polygon.",
-        "shapePolygon": "Drag a vertex to move it and an edge midpoint to add a vertex. Drag the box on the top face to change the height.",
-        "attributes": "Name the Clear Space and save it."
+        "placed": "Adjust the shape with the gizmo, the fields, or by dragging a corner. Use \"Convert area to polygon\" in Edit shape mode to make it a polygon."
       },
       "reason": {
         "notPlaced": "Available after the shape is placed",
@@ -2754,7 +2755,6 @@
       },
       "reject": {
         "intersect": "The operation was rejected because edges would intersect.",
-        "tooClose": "The operation was rejected because vertices or edges would be too close.",
         "vertexLimit": "Up to 64 vertices.",
         "minVertices": "At least three vertices must remain."
       }
@@ -2762,7 +2762,8 @@
     "dialog": {
       "deleteTitle": "Delete Clear Space",
       "deleteConfirm": "Delete",
-      "bulkDeleteMessage": "Delete the {count} selected Clear Space(s)?"
+      "bulkDeleteMessage": "Delete the {count} selected Clear Space(s)?",
+      "bulkDeleteExcluded": "({count} hidden or non-editable Clear Space(s) will not be deleted.)"
     },
     "menu": {
       "add": "Add Clear Space here"

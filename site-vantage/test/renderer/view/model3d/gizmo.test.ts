@@ -1,10 +1,10 @@
 // gizmo.ts(詳細設計 §14.1.3・§14.6.2、機能設計 §13.19.2)。WebGL の無い three のカメラで、ハンドルの当たり・見かけの大きさ・ドラッグを試す。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Group, type Mesh, Vector3 } from 'three';
+import { Group, type Mesh, type MeshStandardMaterial, OrthographicCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { writeCloudCamera } from '../../../../src/renderer/view/cloud-navigator.ts';
-import { GIZMO_RENDER_ORDER, type GizmoAxis, TransformGizmo, gizmoProbeHandles } from '../../../../src/renderer/view/model3d/gizmo.ts';
+import { GIZMO_ORTHO_SIZE_FACTOR, GIZMO_RENDER_ORDER, type GizmoAxis, TransformGizmo, createSelfOccludingOverlayMaterial, gizmoProbeHandles } from '../../../../src/renderer/view/model3d/gizmo.ts';
 import { createViewCamera } from '../../../../src/renderer/view/view-engine.ts';
 import { SIZE, cameraAt } from './input-fakes.ts';
 
@@ -51,7 +51,7 @@ describe('gizmo', () => {
     expect(Math.abs(lengths[0]! - lengths[1]!)).toBeLessThanOrEqual(1);
     expect(lengths[0]).toBeGreaterThan(10);
 
-    // 描く順は透過の列の最後で、深度を比べない(詳細設計 §14.6.2)。
+    // 描く順は透過の列の最後(詳細設計 §14.6.2)。回転の輪と向きの矢印だけは自己遮蔽の素材で深度を比べて書き、ほかは深度を比べない(§62.17.1)。
     const g = new TransformGizmo();
     g.attach(new Group(), 'rotate');
     g.root.traverse((o) => {
@@ -60,7 +60,8 @@ describe('gizmo', () => {
       expect(m.renderOrder).toBe(GIZMO_RENDER_ORDER);
       const mat = Array.isArray(m.material) ? m.material[0]! : m.material;
       expect(mat.transparent).toBe(true);
-      expect(mat.depthTest).toBe(false);
+      const selfOccluding = mat.depthTest && mat.depthWrite;
+      expect(selfOccluding || !mat.depthTest).toBe(true);
     });
     g.dispose();
 
@@ -184,5 +185,64 @@ describe('UT-7224 TransformGizmo.axes と gizmoProbeHandles', () => {
     expect(gizmoProbeHandles(new TransformGizmo(), px(t.cam))).toEqual([]);
     // 写せない点は除く。
     expect(gizmoProbeHandles(r.gizmo, () => null)).toEqual([]);
+  });
+});
+
+describe('UT-7462 回転の輪と向きの矢印は自己遮蔽の素材', () => {
+  const visibleMeshes = (g: TransformGizmo): Mesh[] => {
+    const out: Mesh[] = [];
+    g.root.traverse((o) => {
+      const m = o as Mesh;
+      if (m.isMesh !== true) return;
+      const mat = m.material as MeshStandardMaterial;
+      if (mat.opacity > 0) out.push(m);
+    });
+    return out;
+  };
+  it('a〜d', () => {
+    const g = new TransformGizmo();
+    g.attach(new Group(), 'rotate');
+    const rot = visibleMeshes(g);
+    const rings = rot.filter((m) => m.geometry.type === 'TorusGeometry' && (m.material as MeshStandardMaterial).isMeshStandardMaterial === true);
+    const arrows = rot.filter((m) => m.geometry.type === 'CylinderGeometry');
+    expect(rings.length).toBe(3);
+    expect(arrows.length).toBe(3);
+    for (const m of [...rings, ...arrows]) {
+      const mat = m.material as MeshStandardMaterial;
+      expect(mat.transparent).toBe(true);
+      expect(mat.depthTest).toBe(true);
+      expect(mat.depthWrite).toBe(true);
+      expect(m.renderOrder).toBe(1000);
+    }
+    g.attach(new Group(), 'translate');
+    for (const m of visibleMeshes(g)) {
+      const mat = m.material as MeshStandardMaterial;
+      expect(mat.depthTest).toBe(false);
+      expect(mat.depthWrite).toBe(false);
+    }
+    g.dispose();
+    const mat = createSelfOccludingOverlayMaterial(0xff0000);
+    const shader = { vertexShader: 'void main() {\n#include <project_vertex>\n}' } as Parameters<NonNullable<typeof mat.onBeforeCompile>>[0];
+    mat.onBeforeCompile(shader, undefined as never);
+    expect(shader.vertexShader).toContain('gl_Position.z = mix(gl_Position.z, -gl_Position.w, 0.999);');
+    mat.dispose();
+  });
+});
+
+describe('UT-7463 平行投影の大きさの係数', () => {
+  it('a〜c', () => {
+    expect(GIZMO_ORTHO_SIZE_FACTOR).toBe(0.2);
+    const g = new TransformGizmo();
+    g.attach(new Group(), 'translate');
+    const cam = new OrthographicCamera(-10, 10, 10, -10, 0.1, 100);
+    cam.position.set(0, 0, 50);
+    cam.updateMatrixWorld(true);
+    g.update(cam);
+    expect(g.root.scale.x).toBeCloseTo(4, 9);
+    cam.zoom = 2;
+    cam.updateProjectionMatrix();
+    g.update(cam);
+    expect(g.root.scale.x).toBeCloseTo(2, 9);
+    g.dispose();
   });
 });

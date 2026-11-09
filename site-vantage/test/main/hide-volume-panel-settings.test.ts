@@ -7,7 +7,7 @@ import { SETTINGS_FILE, SettingsStore, normalizeSettings, readHideVolumePanel } 
 import { mergeSettings } from '../../src/renderer/services/settings.service.ts';
 import { DEFAULT_SETTINGS, HIDE_FILL_MODES, SETTINGS_LIMITS, isHideFillMode, isHideVolumeEmbedHeight, parseHideVolumePanelPatch, parseSettingsPatch } from '../../src/shared/bridge-api.ts';
 
-const DEFAULT = { dock: 'embed', x: 16, y: 16, width: 280, embedHeight: null, fill: 'bottom' };
+const DEFAULT = { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom' };
 
 describe('UT-7244 parseHideVolumePanelPatch と parseSettingsPatch の panels.hideVolume', () => {
   it('a 既定の値と埋め込みの高さの範囲', () => {

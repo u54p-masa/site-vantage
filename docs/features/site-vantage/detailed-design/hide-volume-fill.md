@@ -2,7 +2,7 @@
 
 ### 62.24. 塗り(縞の面と塗る範囲)
 
-機能設計 §62.14.10〜§62.14.12(塗りの見え方)・§62.3(トグル `hide-volume-fill`)・§62.8(`panels.hideVolume.fill`)・§62.9(口 `hideVolume().fill`)。移植元は mmview2 の pointcloud-hide-volume 詳細設計 §4.4.5(底面の塗り。s04a.md)と §4.19(塗る範囲。s04e-fill-mode.md)で、縞の色・幅・不透明度・テクスチャの描き方・側面の UV の決め方は移植元と同じにする。違うのは、塗りを枠線の層 `HideVolumeLayer`(§62.14)の群に置くこと、隠れを自前の点群の深度と比べること、塗る範囲をアプリの設定に覚えることの 3 点。
+機能設計 §62.14.10〜§62.14.12(塗りの見え方)・§62.3(トグル `hide-volume-fill`)・§62.8(`panels.hideVolume.fill`)・§62.9(口 `hideVolume().fill`)。移植元は mmview2 の `pc-hide-volume-scene.ts` の `createStripeFills`・`createTopFace` で、縞の色・幅・不透明度・テクスチャの描き方・側面の UV の決め方・水色の上面の材質は移植元と同じにする。違うのは、塗りを枠線の層 `HideVolumeLayer`(§62.14)の群に置くこと、隠れを自前の点群の深度と比べること、塗る範囲をアプリの設定に覚えることの 3 点。
 
 #### 62.24.1. 責務の分割
 
@@ -11,7 +11,7 @@
 | `src/shared/bridge-api.ts` | 型 `HideFillMode`(`'bottom' \| 'all'`)と `HIDE_FILL_MODES`・`isHideFillMode`、`HideVolumePanelSettings.fill`、既定値、`parseHideVolumePanelPatch` の受け |
 | `src/main/settings-store.ts` | `readHideVolumePanel` の `fill` の読み |
 | `src/renderer/view/hide-volume-fill.ts`(新規・純関数) | 縞の定数、縞の描き方 `drawHideStripes`、面の頂点と UV の配列 `hideFillFaces`、側面 `hideSideFaces`、縞の位相の原点 `hideStripeAnchor`、試験の口の数え方 `hideFillClipped`。WebGL とオブジェクトに触らない(三角形分割と向きの判定に three の `ShapeUtils` だけを使う) |
-| `src/renderer/view/hide-volume-layer.ts` | 縞のテクスチャと材質の作成・面のメッシュの作り直しと使い回し・高さのドラッグ中の上面の差し替え・試験の口の値・解放 |
+| `src/renderer/view/hide-volume-layer.ts` | 縞のテクスチャと材質の作成・面のメッシュの作り直しと使い回し・高さのドラッグ中の水色の上面・試験の口の値・解放 |
 | `src/renderer/app/viewport.ts` | 塗る範囲を層の状態へ渡す effect、描く前の `setTopFill`、試験の口 `fill` |
 | `src/renderer/app/hide-volume-panel.ts`・`hide-volume-ui.ts` | トグル `hide-volume-fill` と絵柄 `HIDE_VOLUME_ICONS.fillAll` |
 | `src/shared/test-probe.ts` | `HideVolumeProbe.fill` と `parseHideVolumeProbe` の確かめ |
@@ -64,20 +64,21 @@
 
 #### 62.24.5. `HideVolumeLayer` への組み込み
 
-- 状態: `HideVolumeLayerState` に `fill?: HideFillMode` を足す(無ければ `'bottom'`)。`hideOutlineItems` はこれを見ない。塗る対象は `hideOutlineItems` の項目全部(一覧の立体・ホバーの立体・プレビュー。直している立体の保存した形は項目に入らないので塗られない)で、入切・選択・ホバーでは塗りを変えない。
+- 状態: `HideVolumeLayerState` に `fill?: HideFillMode` を足す(無ければ `'bottom'`)。`hideOutlineItems` はこれを見ない。塗る対象は `hideOutlineItems` の項目全部(形状の表示が入っている立体・ホバーの立体・プレビュー。直している立体の保存した形は項目に入らないので塗られない)で、除去の入切とホバーでは塗りを変えない。
 - 置き場: 層の `group` の下に子の群(名前 `HIDE_FILL_GROUP_NAME` = `sv-hide-volume-fill`)を置き、塗りのメッシュはそこへ足す。枠線の作り直し(`update` の中の解放)は子の群に触らない。
-- 使い回し: 項目ごとに鍵 `[vertices, bottom, top, mode, origin, preview]` を作り、前の `update` と同じ鍵の項目はメッシュをそのまま使う。鍵が無くなった項目のメッシュは geometry を解放して外す(材質とテクスチャは残す)。ホバー・選択・入切の変化は鍵を変えないので面を作り直さない。原点が変わると全部の鍵が変わり、全部作り直す。
-- 1 項目のメッシュは底面・上面・側面の最大 3 つ(`hideFillFaces` が null の面は作らない)。側面を辺ごとのメッシュにしないのは、上限(64 個 × 64 頂点)で描画の呼び出しが数千に増えるため。3 面を 1 つの geometry にしないのは、プレビューの上面だけを差し替える(§62.24.6)ため。
+- 使い回し: 項目ごとに鍵 `[vertices, bottom, top, mode, origin, preview]` を作り、前の `update` と同じ鍵の項目はメッシュをそのまま使う。鍵が無くなった項目のメッシュは geometry を解放して外す(材質とテクスチャは残す)。ホバー・除去の入切の変化は鍵を変えないので面を作り直さない。原点が変わると全部の鍵が変わり、全部作り直す。
+- 1 項目のメッシュは底面・上面・側面の最大 3 つ(`hideFillFaces` が null の面は作らない)。側面を辺ごとのメッシュにしないのは、64 頂点の立体を多く塗ると描画の呼び出しが数千に増えるため。3 面を 1 つの geometry にしないのは、プレビューの上面だけを差し替える(§62.24.6)ため。
 - `update` の早い戻り(§62.14.6 の鍵が同じなら何もしない)の鍵に `mode` を足す。塗る範囲を替えると次の描画で描き直す(セッション中・ドラッグ中も)。
 - 群の `visible` は今どおり項目があるかで決める。項目が 0 個なら塗りのメッシュも持たない。
 - `dispose` は塗りのメッシュの geometry・共有の材質・テクスチャを解放する。
 
 #### 62.24.6. 高さのドラッグ中の上面
 
-- 水色の上面(機能設計 §62.14.10)は今どおりハンドルの層 `HideHandleLayer`(§62.19)が描く。塗りの層はこれに代えて、プレビューの縞の上面のメッシュを `visible` 偽にする。
-- 口 `setTopFill(on)`: 高さのドラッグ中かを受け、プレビューの縞の上面のメッシュの `visible` を `!on` にする。geometry は作り直さない。値は試験の口(§62.24.9)にも使う。
-- `viewport.ts` は `#start` の描く前の同期(§62.14.7 の `setView` と同じ `beforeEachRender`)で `setTopFill(this.#hideInput?.topFill ?? false)` を呼ぶ。ドラッグの状態 `HideSessionInput.topFill` は signal でなく持ち手のフィールドなので、effect でなく描く直前に読む(持ち手がドラッグの始めと終わりで描き直しを頼むので、次の描画で揃う)。
-- 縞の上面を消して水色の面を足す形にし、水色の面を塗りの層へ移さない: 水色の面は深度を比べずいつも手前に描く(ハンドルの層の材質と描く順)ので、塗りの層の材質・描く順と相容れない。
+- 水色の上面(機能設計 §62.14.10)は塗りの子の群に置く 1 つのメッシュ `#plainTop` で描く。材質は層に 1 つの `MeshBasicMaterial`(色 `HIDE_OUTLINE_COLOR`・不透明度 `HIDE_TOP_FACE_OPACITY` 0.3・`transparent` 真・`DoubleSide`・`depthTest` 真(`LessEqualDepth`)・`depthWrite` 偽・縞なし・`clippingPlanes` は枠線と同じ配列)で、`renderOrder` は `HIDE_FILL_RENDER_ORDER`。mmview2 の `createTopFace` と同じく点群・3D モデル・パノラマに隠れる。
+- geometry はプレビューの項目の底面の三角形(`hideFillFaces` の `bottom`)を上面の高さに置いたもので、プレビューの鍵が変わったときだけ作り直す。プレビューが無ければ持たない。
+- 口 `setTopFill(on)`: 高さのドラッグ中かを受け、`#plainTop` の `visible` を `on`、プレビューの縞の上面の `visible` を `!on` にする(全面のときに縞の上面の代わりに描く)。geometry は作り直さない。値は試験の口(§62.24.9)にも使う。
+- `viewport.ts` は描く前の同期(§62.14.7)で `setTopFill(input.topFill)` を呼ぶ。ドラッグの状態 `HideSessionInput.topFill` は signal でなく持ち手のフィールドなので、effect でなく描く直前に読む。
+- 水色の上面をハンドルの層に置かない: ハンドルの層は深度を比べずいつも手前に描くので、点群に隠れる見え方(機能設計 §62.14.10)にならない。塗りの層は同じ隠れ方・切り取り・描く順をすでに持つ。
 
 #### 62.24.7. 設定 `panels.hideVolume.fill`
 
@@ -89,16 +90,16 @@
 
 #### 62.24.8. 右パネルのトグル(`hide-volume-panel.ts`)
 
-- 並び: 「選択した除去を OFF」(`hide-volume-unhide-selected`)の後に `group-gap` を置き、ボタン `hide-volume-fill`(class `cmd-btn cmd-fill`)1 つのグループにする。まとめての削除・追加のグループはその後で、削除を出さないときは追加の左に来る。
+- 並び: 「選択した形状を非表示」(`hide-volume-hide-outline-selected`)の後に `group-gap` を置き、ボタン `hide-volume-fill`(class `cmd-btn cmd-fill`)1 つのグループにする。まとめての削除・追加のグループはその後で、削除を出さないときは追加の左に来る。
 - 部品の `fillAll`(`computed`。`settings().panels.hideVolume.fill === 'all'`)で、全面のとき class `fill-all-active` を付け、`aria-pressed` に `fillAll()` を出す。`.cmd-btn.fill-all-active` は並べ替えの `title-sort-active` と同じ規則(文字色と枠線をアクセント色)を部品の `styles` に足す。
-- `title` と `aria-label` は `hideVolume.command.fillAllFaces`(オンとオフで変えない)。`aria-disabled` は付けない(いつも押せる)。
+- `aria-label` とツールチップ(`svTooltip`。`title` 属性は付けない。§62.10)は `hideVolume.command.fillAllFaces`(オンとオフで変えない)。`aria-disabled` は付けない(いつも押せる)。
 - 押下 `toggleFill()`: `settings.patch({ panels: { hideVolume: { fill: fillAll() ? 'bottom' : 'all' } } })` を呼ぶだけで、チェック・並べ替え・絞り込み・入切・セッションに触れない。
 - 絵柄 `HIDE_VOLUME_ICONS.fillAll`: mmview2 の `PC_HIDE_FILL_ALL_ICON`(`pc-hide-volume-icons.ts`。立方体の線画の手前の面に斜線)の 3 本の path の d をそのまま写す(24 × 24 の座標が同じ)。
 
 #### 62.24.9. 試験の口 `hideVolume().fill`
 
 - `HideVolumeProbe.fill` = `HideFillProbe`(`shared/test-probe.ts`): `mode`(`HideFillMode`)と `faces` の列。`faces` は描く順の項目ごとに `{ id, preview, bottom, top, sides }`: `bottom` は底面の枚数(0 か 1)、`top` は `'none' \| 'stripe' \| 'plain'`(`'plain'` は高さのドラッグ中の水色の面)、`sides` は側面の枚数(`sideCount`)。
-- プレビューの `top`: `setTopFill` の値が真なら塗る範囲によらず `'plain'`(ハンドルの層が水色の面を描くので)、偽なら縞の上面があれば `'stripe'`、無ければ `'none'`。プレビューでない項目は `'stripe'` か `'none'`。
+- プレビューの `top`: `setTopFill` の値が真なら塗る範囲によらず `'plain'`(水色の上面を描くので)、偽なら縞の上面があれば `'stripe'`、無ければ `'none'`。プレビューでない項目は `'stripe'` か `'none'`。
 - 描かない立体を数えない: `hideFillClipped(item, planes)` がプライマリの切り取りの平面(`setView` の値)のどれか 1 枚の残さない側に、項目の底面と上面の頂点が全部入るときに真で、その項目を `faces` から除く。平面ごとに見るだけなので、角の外にかかる立体のように平面の交わりの外にあってどの 1 枚の外にも収まらない場合は数えたままになる(試験で使う切り取りは箱か奥行きの片側で、この差は出ない)。
 - 口は層の `probeFill()` で、`viewport.ts` の `#probeHideVolume` が `fill` に入れる。`parseHideVolumeProbe` は `fill` の形・`mode` と `top` の名前・数の型を確かめ、合わなければ全体を null にする。縞の色そのものは口に出さず、E2E が描いた画素で見る(機能設計 §62.9)。
 
@@ -107,7 +108,7 @@
 - 頂点が 3 個未満の項目は塗らない(`faces` には `bottom` 0 で載る)。`top > bottom` でなければ上面と側面を作らない。
 - 側面の継ぎ目は最初の頂点の縦の辺の 1 か所だけに残る(周の長さが縞の 1 組の長さの倍数でない限り)。
 - パノラマの表示でもパノラマの深度と比べて塗る。副ペインは枠線と同じ群を描くので、ペインのクロップの外は塗らない(§62.14.7)。
-- 塗りの三角形は全面・上限いっぱいでも数千枚で、点群の描画に比べて小さい。カメラの移動では作り直さない。
+- 塗るのは形状の表示を入れた立体とホバー・プレビューだけで、三角形は入れた数に比例する(64 頂点の立体 64 個を全面で塗っても数千枚)。カメラの移動では作り直さない。
 
 #### 62.24.11. 対応関係と単体試験の帯
 

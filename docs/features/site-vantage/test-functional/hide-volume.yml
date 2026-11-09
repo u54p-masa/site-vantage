@@ -1,11 +1,11 @@
-# test-functional.yml の分割パーツ(スペースクリア。FT-4400〜FT-4409。立体の効き目・入切・保存・2D フロアマップ・枠線)。
+# test-functional.yml の分割パーツ(スペースクリア。FT-4400〜FT-4409。立体の効き目・入切・保存・枠線)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順(部屋・手順 HR / HF / HA / HB / HD / HM / MW・口 HO / HS / HH / HG・操作パネルの引き方)は ../test-functional.md §2.20。cleanup はすべて §2.6。
 # 置く・整える操作のケースは hide-volume-2.yml(FT-4410〜)。
 
 cases:
   - id: FT-4400
-    title: 3D 表示で矩形を置き、角と高さのハンドルで緑の壁を囲んで保存すると、緑の点が描かれず赤は残り、描いている点の数は変わらない
+    title: 3D 表示で矩形を置き、角と高さのハンドルで緑の壁を囲んで保存し、その行の除去を入れると、緑の点が描かれず赤は残り、描いている点の数は変わらない
     origin: user
     status: active
     priority: high
@@ -15,11 +15,11 @@ cases:
     steps:
       - "手順 HF で、描いている点の数を控え、canvas の緑と赤の画素の数を数える。"
       - "手順 HM を行う(保存の前に口 HS の name と shape を読む)。"
-      - "落ち着くのを待ち、hide-volume-row の数と名前、口 HS を読む。手順 HF で描いている点の数と緑と赤の画素の数を読む。"
+      - "落ち着くのを待ち、hide-volume-row の数と名前、口 HS を読む。行の hide-volume-toggle を入れ、手順 HF で描いている点の数と緑と赤の画素の数を読む。"
     expected:
       - "緑・赤とも 0 より多い。"
       - "name が「スペースクリア 1」(en では「Clear Space 1」)、shape が rect。"
-      - "行が 1 つで名前が「スペースクリア 1」、口 HS が null。点の数が手順 1 と同じ、緑が 0 で赤が 0 より多い。"
+      - "行が 1 つで名前が「スペースクリア 1」、口 HS が null。除去を入れた後は、点の数が手順 1 と同じ、緑が 0 で赤が 0 より多い。"
     cleanup: "§2.6"
 
   - id: FT-4401
@@ -76,14 +76,14 @@ cases:
       - "どちらも押せず理由「形を置くと選べます」。saveBlock が notPlaced、shortcutsEnabled が偽。"
       - "押せる。saveBlock が null。"
       - "空: ツールチップと hide-volume-name-error が「名前を入力してください。」で saveBlock が nameEmpty。101 文字: 「名前は 100 文字までです。」で nameTooLong。HV-A: 押せる。"
-      - "幅・奥行が 0.05 m(±0.001 m)。saveBlock が invalidShape、理由「形の条件を満たしていません」。"
+      - "幅・奥行が 0.05 m(±0.001 m)。saveBlock が invalidShape、理由「形が条件を満たしていません」。"
       - "saveBlock は invalidShape のまま。行は 0。"
     cleanup: "§2.6"
 
   - id: FT-4404
     title: 2D フロアマップに立体の断面が描かれ、内側のクリックで選ばれ、ドラッグで動かすと 3D 表示の消える範囲も動く
     origin: user
-    status: active
+    status: obsolete            # 2026-11-09: 2D フロアマップにスペースクリアを描かず当たりも持たなくした(機能設計 §62.7)。後継は FT-4446
     priority: normal
     req_ref: "AC-1415"
     design_ref: "機能設計 §62.7、機能設計 §62.8"
@@ -119,26 +119,24 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-4406
-    title: 3D 表示に立体の枠線が点群の上に常時描かれ、入切と選択で見た目が変わり、2D フロアマップで動かすと枠線も付いて動き、削除で消える
+    title: 形状の表示を入れた立体の枠線が水色の 1.5 px で描かれ、除去の入切では変わらず、編集で形を直すと付いて動き、形状の表示を切る・削除すると消える
     origin: agent
     status: active
     priority: normal
     req_ref: "AC-1457、AC-1458、AC-1459、AC-1460"
-    design_ref: "機能設計 §62.14.1、機能設計 §62.14.2、機能設計 §62.14.6、機能設計 §62.7"
-    precondition: "接続先: 偽。手順 HR(地図棟)。2D フロアマップが出るまで待つ。"
+    design_ref: "機能設計 §62.14.1、機能設計 §62.14.2、機能設計 §62.14.5、機能設計 §62.14.6、機能設計 §62.4.7"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。"
     steps:
-      - "口 HO を読む。手順 HM を行い、手順 MW で地図の立体の外でパノラマの印から離れた所をクリックして選択を外し、口 HO を読む。"
-      - "選択を外したまま view-fit を押して落ち着いてから、口 P の project で枠線の底面の辺の上の点 (qx + 1, 66, qz) を画面へ写し、その px で pickAt を読む。"
-      - "hide-volume-toggle を切り、落ち着いてから口 HO を読む。"
-      - "hide-volume-toggle を入れ、行の hide-volume-name をダブルクリックして選び、口 HO を読む。"
-      - "手順 MW で立体の中心を押して +x へ 11 m 分動かして離し、落ち着いてから口 HO を読む。"
-      - "hide-volume-row-check を入れて hide-volume-delete-selected を押し、確認のダイアログで確定して口 HO を読む。"
+      - "口 HO を読む。手順 HM を行って口 HO を読む。行の hide-volume-outline-toggle を入れ、口 HO を読む。"
+      - "view-fit を押して落ち着いてから、口 P の project で枠線の底面の辺の上の点 (qx + 1, 66, qz) を画面へ写し、その px で pickAt を読む。視点の向きを上からへ戻す。"
+      - "hide-volume-toggle を入れて口 HO を読み、切って口 HO を読む。"
+      - "hide-volume-edit を押して手順 HD((+,+), (qx + 2, 68.5, qz))、hide-volume-save を押して口 HO を読む。"
+      - "hide-volume-outline-toggle を切って口 HO を読む。入れ直し、hide-volume-row-check を入れて hide-volume-delete-selected を押し、確認のダイアログで確定して口 HO を読む。"
     expected:
-      - "作る前は 0 本。作った後は 1 本で segments が 12(底面 4・上面 4・縦 4)。points・底面・上面が V0(±0.01 m)。color が赤 (229, 83, 75)、widthPx 2、dashed 偽、halo 偽。"
+      - "作る前も保存の直後も 0 本。入れた後は 1 本で segments が 12(底面 4・上面 4・縦 4)。points・底面・上面が V0(±0.01 m)。color が水色 (0, 229, 255)、widthPx 1.5。"
       - "当たりの kind が cloud(枠線には当たらず奥の点群の点に当たる)。"
-      - "1 本のまま segments が 12。color が赤、widthPx 1.5、dashed 真、halo 偽。"
-      - "widthPx 3、dashed 偽、halo 真。口 F の drawn.hides のその立体の selected が真。"
-      - "points が手順 1 から x を +11 m 動かした位置(±0.5 m。y と高さは同じ)。segments は 12。"
-      - "0 本。"
+      - "どちらも 1 本のまま segments 12・水色・widthPx 1.5・points は手順 1 のまま。"
+      - "1 本で、x の大きい側の点の x が V0 の +1 m(±0.05 m)、ほかは V0 のまま。color は水色。"
+      - "切ると 0 本。削除の後も 0 本。"
     cleanup: "§2.6"
     note: "AC-1459 のサイト切替は、地図棟の起動ではほかのサイトが一覧に出ないため、このケースでは見ない。"

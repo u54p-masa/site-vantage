@@ -17,6 +17,8 @@ export interface ConfirmRequest {
   /** 入力がこの文字列と一致するまで確定を押せない。 */
   readonly match?: string;
   readonly matchLabel?: string;
+  /** 見た目。'framed' は mmview2 のまとめての削除の確認(見出し・本文・フッタを線で区切り、確定は赤の文字と枠だけ。背景の押下と Escape で閉じない。詳細設計 §62.10.1)。 */
+  readonly layout?: 'default' | 'framed';
 }
 
 /** 3D モデルの確認の受け口。ask は確定で真、キャンセルで偽。前の確認が残っていればキャンセルとして閉じる。 */
@@ -60,24 +62,42 @@ export class ConfirmRequests {
         </div>
       </div>
     } @else if (requests.current(); as r) {
-      <div class="modal-backdrop" (pointerdown)="close()"></div>
-      <div class="modal" role="dialog" aria-modal="true" data-testid="dialog">
-        <h2 class="modal-title">{{ r.title }}</h2>
-        <p class="body" data-testid="dialog-body">{{ r.body }}</p>
-        @for (line of r.lines ?? []; track $index) {
-          <p class="body line">{{ line }}</p>
-        }
-        @if (r.match !== undefined) {
-          <label class="match">
-            <span>{{ r.matchLabel }}</span>
-            <input type="text" data-testid="dialog-match" [value]="typed()" (input)="typed.set($any($event.target).value)" />
-          </label>
-        }
-        <div class="btn-row">
-          <button type="button" class="btn" data-testid="dialog-cancel" (click)="close()">{{ i18n.t('dialog.cancel') }}</button>
-          <button type="button" class="btn btn-danger" data-testid="dialog-confirm" [disabled]="r.match !== undefined && typed() !== r.match" (click)="confirmRequest()">{{ r.confirmLabel }}</button>
+      @if (r.layout === 'framed') {
+        <!-- まとめての削除の確認(mmview2 の lib ConfirmDialog の見た目。背景の押下と Escape では閉じない) -->
+        <div class="modal-backdrop"></div>
+        <div class="modal framed" role="dialog" aria-modal="true" data-testid="dialog">
+          <div class="framed-head"><h2 class="modal-title">{{ r.title }}</h2></div>
+          <div class="framed-body">
+            <p class="body" data-testid="dialog-body">{{ r.body }}</p>
+            @for (line of r.lines ?? []; track $index) {
+              <p class="body line">{{ line }}</p>
+            }
+          </div>
+          <div class="btn-row framed-foot">
+            <button type="button" class="btn" data-testid="dialog-cancel" (click)="requests.answer(false)">{{ i18n.t('dialog.cancel') }}</button>
+            <button type="button" class="btn btn-danger-outline" data-testid="dialog-confirm" (click)="confirmRequest()">{{ r.confirmLabel }}</button>
+          </div>
         </div>
-      </div>
+      } @else {
+        <div class="modal-backdrop" (pointerdown)="close()"></div>
+        <div class="modal" role="dialog" aria-modal="true" data-testid="dialog">
+          <h2 class="modal-title">{{ r.title }}</h2>
+          <p class="body" data-testid="dialog-body">{{ r.body }}</p>
+          @for (line of r.lines ?? []; track $index) {
+            <p class="body line">{{ line }}</p>
+          }
+          @if (r.match !== undefined) {
+            <label class="match">
+              <span>{{ r.matchLabel }}</span>
+              <input type="text" data-testid="dialog-match" [value]="typed()" (input)="typed.set($any($event.target).value)" />
+            </label>
+          }
+          <div class="btn-row">
+            <button type="button" class="btn" data-testid="dialog-cancel" (click)="close()">{{ i18n.t('dialog.cancel') }}</button>
+            <button type="button" class="btn btn-danger" data-testid="dialog-confirm" [disabled]="r.match !== undefined && typed() !== r.match" (click)="confirmRequest()">{{ r.confirmLabel }}</button>
+          </div>
+        </div>
+      }
     } @else if (target(); as t) {
       <div class="modal-backdrop" (pointerdown)="close()"></div>
       <div class="modal" role="dialog" aria-modal="true" data-testid="dialog">
@@ -106,6 +126,15 @@ export class ConfirmRequests {
     .line { color: var(--muted); }
     .warn { color: var(--state-warning-text); }
     .match { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 12px; }
+    /* 'framed'(mmview2 lib ConfirmDialog の .confirm-modal・.confirm-head・.confirm-body・.confirm-foot・.confirm-run.danger の値) */
+    .modal.framed { width: min(36rem, calc(100vw - 3rem)); max-width: 100%; max-height: 85vh; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .framed-head { flex: none; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .framed-head .modal-title { margin: 0; }
+    .framed-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; background: var(--surface); }
+    .framed-body .body:last-child { margin-bottom: 0; }
+    .framed-foot { flex: none; margin-top: 0; padding: 12px 16px; border-top: 1px solid var(--border); }
+    .btn-danger-outline { color: var(--state-danger-text); background: var(--panel-bg); border-color: var(--state-danger); }
+    .btn.btn-danger-outline:hover:not([aria-disabled='true']) { background: var(--panel-bg); border-color: var(--state-danger); }
     .match input { padding: 4px 6px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
   `,
 })
@@ -123,8 +152,10 @@ export class ConfirmDialog {
     return d?.type === 'remove' ? d.instance : null;
   });
 
+  /** 背景の押下と Escape。'framed' の確認はこれで閉じない(詳細設計 §62.10.1)。 */
   protected close(): void {
     if (this.unsaved() !== null) this.guard.answer(false);
+    else if (this.requests.current()?.layout === 'framed') return;
     else if (this.requests.current() !== null) this.requests.answer(false);
     else if (this.target() !== null) this.#instances.dialog.set(null);
     else if (this.measureTarget() !== null) this.#measure.cancelRemove();

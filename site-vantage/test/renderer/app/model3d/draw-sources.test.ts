@@ -65,7 +65,7 @@ describe('UT-7652 配線: 配置ダイアログの型 draw・viewport の描画�
     const v = read('app/viewport.ts');
     expect(v).toContain(`[draw]="panoView.kind() === 'cloud'"`);
     expect(v).toContain('<sv-model3d-draw-panel />');
-    expect(v).toContain('measureTool: () => this.measure.tool() !== null || this.#draw.active() || this.hide.editing(),');
+    expect(v).toContain('measureTool: () => this.measure.tool() !== null || this.#draw.active(),');
     expect(v).toContain("this.#draw.start(item === 'drawRect' ? 'rect' : 'polygon');");
     expect(v).toContain('this.#startDraw(engine, controller);');
     expect(v).toContain("this.#draw.openSave = (r) => this.placeRequest.set({ type: 'draw', ...r });");

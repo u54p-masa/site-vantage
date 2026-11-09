@@ -49,9 +49,12 @@ describe('UT-6850 parseHideVolume は形と範囲が合う立体だけを受け�
 describe('UT-6851 parseHideVolumePatch・applyHideVolumePatch・readHideVolumeRows・findHideVolumes', () => {
   it('a. 操作の検証', () => {
     expect(parseHideVolumePatch({ instanceId: 'A', siteId: 1, volumes: [square('x'), square('x')] })).toBeNull();
-    expect(parseHideVolumePatch({ instanceId: 'A', siteId: 1, volumes: Array.from({ length: 65 }, (_, i) => square(`v${i}`)) })).toBeNull();
+    // 数の上限は置かない(65 個も受ける)
+    expect(parseHideVolumePatch({ instanceId: 'A', siteId: 1, volumes: Array.from({ length: 65 }, (_, i) => square(`v${i}`)) })!.volumes).toHaveLength(65);
     expect(parseHideVolumePatch({ instanceId: 'A', siteId: 1, volumes: [] })).toEqual({ instanceId: 'A', siteId: 1, volumes: [] });
     expect(parseHideVolumePatch({ instanceId: 'A', siteId: -1, volumes: [] })).toBeNull();
+    // volumes が配列でなければ拒む
+    expect(parseHideVolumePatch({ instanceId: 'A', siteId: 1, volumes: { 0: square('x') } })).toBeNull();
   });
   it('b. 当てる', () => {
     const rows: HideVolumeRow[] = [
